@@ -1637,4 +1637,107 @@ theorem bucketsOf_inv {w : Percolator.UserSecurity.World}
     (h : Percolator.UserSecurity.WorldInv w) : Inv (bucketsOf w) :=
   ⟨h.stockExact, h.splBacked⟩
 
+/-! ===========================================================================
+    NON-VACUITY WITNESSES — every theorem's hypotheses hold together in a concrete world
+    =========================================================================== -/
+
+/-- Escrow PDA = 1, satellite / hook program = 2. -/
+def cEx : Ctx := ⟨1, 2⟩
+
+def resolvedFlags : Flags := ⟨false, false, false, true⟩
+
+/-- Mint 20: account 10 (owner 5) holds the NFT, account 11 (owner 6) is empty. -/
+def tokEx : Tok :=
+  ⟨[10, 11], fun x => if x = 10 then 5 else 6, fun _ => true, fun x => if x = 10 then 1 else 0⟩
+
+/-- Portfolio 30 escrowed to `E = 1` with capital 100, bound to mint 20, last holder 5;
+    core buckets C = 100, R = 50, V = T = 150. -/
+def wEx (f : Flags) : W :=
+  { pfl := fun x => if x = 30 then some ⟨1, 100, f⟩ else none,
+    recs := fun x => if x = 30 then some ⟨20, 5⟩ else none,
+    tok := fun m => if m = 20 then tokEx else Tok.empty,
+    cfg := fun m => if m = 20 then some (pinned cEx) else none,
+    b := ⟨100, 0, 50, 0, 0, 150, 150⟩ }
+
+theorem wEx_inv (f : Flags) : Inv (wEx f).b := ⟨rfl, Nat.le_refl _⟩
+
+theorem wEx_bound (f : Flags) : Bound cEx (wEx f) := by
+  intro p r hr
+  by_cases hp : p = 30
+  · subst hp
+    simp only [wEx, ite_true, Option.some.injEq] at hr
+    subst hr
+    refine ⟨⟨_, rfl, rfl⟩, rfl, by decide, ⟨show tokEx.accts.Nodup by decide,
+      show supply tokEx ≤ 1 by decide, fun _ =>
+      ⟨10, show 10 ∈ tokEx.accts by decide, rfl, rfl, rfl⟩⟩, ?_⟩
+    intro p2 r2 h2 _
+    by_cases e : p2 = 30
+    · exact e
+    · simp [wEx, e] at h2
+  · simp [wEx, hp] at hr
+
+theorem wEx_holds (f : Flags) : holds (wEx f) 20 10 5 :=
+  ⟨show 10 ∈ tokEx.accts by decide, rfl, rfl, rfl⟩
+
+/-- D1 / D5 / B8 hypotheses are satisfiable: the holder exits even with a resolved receipt. -/
+example : ∃ w', step cEx .hookFree (wEx resolvedFlags) (.relayWithdraw 30 10 5 100) = some w' :=
+  (exit_liveness_hookFree (wEx_bound _) (r := ⟨20, 5⟩) (pf := ⟨1, 100, resolvedFlags⟩) rfl rfl
+    (wEx_holds _) (by decide) (by decide)).elim fun w' h => ⟨w', h.1⟩
+
+example : canAct cEx (wEx resolvedFlags) 30 5 ∧ ¬ canAct cEx (wEx resolvedFlags) 30 6 := by
+  refine ⟨((ownership_mirror (wEx_bound _) (r := ⟨20, 5⟩) rfl).1 5).2 ⟨by decide, 10, wEx_holds _⟩,
+    fun h => ?_⟩
+  obtain ⟨_, a, ha, ho, _, hb⟩ := ((ownership_mirror (wEx_bound _) (r := ⟨20, 5⟩) rfl).1 6).1 h
+  have : a = 10 := holder_unique tokEx (by decide) (by decide) ha hb (by decide) rfl
+  subst this; cases ho
+
+/-- D3 / D4: with the hook in the exit path the same state is bricked for every run, while the
+    hook-free two-step trace [claim; withdraw] empties the portfolio to its holder. -/
+example : ∀ ops w', run cEx .hookInPath (wEx resolvedFlags) ops = some w' →
+    ∃ pf', w'.pfl 30 = some pf' ∧ 100 ≤ pf'.capital := fun _ _ h =>
+  (hookInPath_bricks_forever (pf := ⟨1, 100, resolvedFlags⟩) rfl rfl h).elim
+    fun pf' ⟨h1, _, h3⟩ => ⟨pf', h1, h3⟩
+
+example : ((run cEx .hookFree (wEx resolvedFlags)
+    [.claim 30 10 5 50, .relayWithdraw 30 10 5 150]).bind fun w => (w.pfl 30).map Pfl.capital)
+      = some 0 := by decide
+
+example : (step cEx .hookInPath (wEx resolvedFlags) (.relayWithdraw 30 10 5 100)).isNone = true := by
+  decide
+
+/-- B2 / B3 / B4: a clean transfer 10 → 11 succeeds and moves the NFT to owner 6. -/
+example : (step cEx .hookFree (wEx Flags.clean) (.transfer 30 20 10 11)).isSome = true := by decide
+
+example : ((step cEx .hookFree (wEx Flags.clean) (.transfer 30 20 10 11)).map
+    fun w => ((w.tok 20).bal 10, (w.tok 20).bal 11, (w.recs 30).map Rec.lastHolder)) =
+      some (0, 1, some 6) := by decide
+
+/-- B5: the same transfer with a resolved receipt is refused by the hook (atomic revert). -/
+example : step cEx .hookFree (wEx resolvedFlags) (.transfer 30 20 10 11) = none :=
+  transfer_atomic_on_gate (pf := ⟨1, 100, resolvedFlags⟩) rfl rfl
+
+/-- B6: a spoofed direct `Execute` passes validation but changes nothing (lastHolder stays 5). -/
+example : ((step cEx .hookFree (wEx Flags.clean) (.spoofExec 30 20)).map
+    fun w => (w.recs 30).map Rec.lastHolder) = some (some 5) := by decide
+
+/-- D5 second branch: a direct Token-2022 burn (no hook) then the permissionless reconcile. -/
+example : ((run cEx .hookFree (wEx Flags.clean) [.directBurn 20 10 5, .reconcile 30]).bind
+    fun w => (w.pfl 30).map Pfl.capital) = some 0 := by decide
+
+/-- E2: a fresh portfolio can be minted; the existing one never again. -/
+example : (step cEx .hookFree (wEx Flags.clean) (.mint 31 21 12 7)).isSome = true := by decide
+example : step cEx .hookFree (wEx Flags.clean) (.mint 30 21 12 7) = none :=
+  portfolio_bound_at_most_once (ops := []) (by simp [wEx]) rfl 21 12 7
+
+/-- E3: the live mint 20 cannot be re-created or minted into. -/
+example : step cEx .hookFree (wEx Flags.clean) (.advMint 20 12 7) = none :=
+  (live_mint_not_remintable (wEx_bound _) (r := ⟨20, 5⟩) (p := 30) rfl 12 7).1
+
+/-- F3: two non-holders (7, 8) are indistinguishable for every signer-gated op. -/
+example : ∀ m', holds (wEx Flags.clean) m' 10 7 ↔ holds (wEx Flags.clean) m' 10 8 := by
+  intro m'
+  by_cases e : m' = 20
+  · subst e; simp [holds, wEx, tokEx]
+  · simp [holds, wEx, e, Tok.empty]
+
 end Percolator.NftMath
