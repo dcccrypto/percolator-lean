@@ -1037,4 +1037,276 @@ theorem burned_authorizes_nothing {p a s : Key}
 
 end Uniqueness
 
+/-! ===========================================================================
+    PART B7 — the ownership invariant `Bound` and its preservation
+    =========================================================================== -/
+
+/-- The token ledger of a bound mint is well-formed and the recorded `lastHolder` holds the unit
+    whenever it exists. -/
+def TokOk (t : Tok) (lh : Key) : Prop :=
+  t.accts.Nodup ∧ supply t ≤ 1 ∧
+  (supply t = 1 → ∃ a, a ∈ t.accts ∧ t.owner a = lh ∧ t.init a = true ∧ t.bal a = 1)
+
+/-- **Bound**: every live NFT record has an escrowed portfolio (owner = `E`), a pinned mint
+    config, a real last holder (≠ `E`), a well-formed 1-of-1 ledger held by that last holder,
+    and no two live records share a mint. -/
+def Bound (c : Ctx) (w : W) : Prop :=
+  ∀ p r, w.recs p = some r →
+    (∃ pf, w.pfl p = some pf ∧ pf.owner = c.E) ∧
+    w.cfg r.mint = some (pinned c) ∧
+    r.lastHolder ≠ c.E ∧
+    TokOk (w.tok r.mint) r.lastHolder ∧
+    (∀ p2 r2, w.recs p2 = some r2 → r2.mint = r.mint → p2 = p)
+
+theorem TokOk_openTok {t : Tok} {lh a o : Key} (ha : a ∉ t.accts) (h : TokOk t lh) :
+    TokOk (openTok t a o) lh := by
+  obtain ⟨hnd, hs, hh⟩ := h
+  have hsup : supply (openTok t a o) = supply t := by
+    simp only [supply, openTok, List.map_cons, List.sum_cons, upd_same,
+      sum_map_upd_notin _ _ _ ha, Nat.zero_add]
+  refine ⟨List.nodup_cons.mpr ⟨ha, hnd⟩, hsup ▸ hs, fun h1 => ?_⟩
+  obtain ⟨a', ha', ho, hi, hb⟩ := hh (hsup ▸ h1)
+  have hne : a' ≠ a := fun e => ha (e ▸ ha')
+  refine ⟨a', List.mem_cons_of_mem _ ha', ?_, ?_, ?_⟩
+  · simp only [openTok, upd_ne _ _ hne, ho]
+  · simp only [openTok, upd_ne _ _ hne, hi]
+  · simp only [openTok, upd_ne _ _ hne, hb]
+
+theorem TokOk_burnOne {t : Tok} {lh a : Key} (ha : a ∈ t.accts) (hb : 1 ≤ t.bal a)
+    (h : TokOk t lh) : TokOk { t with bal := upd t.bal a (t.bal a - 1) } lh := by
+  obtain ⟨hnd, hs, _⟩ := h
+  have hm := sum_map_upd_mem t.accts t.bal (t.bal a - 1) hnd ha
+  have hle := le_sum_of_mem t.accts t.bal ha
+  unfold supply at hs
+  have h0 : supply { t with bal := upd t.bal a (t.bal a - 1) } = 0 := by
+    unfold supply; dsimp only; omega
+  exact ⟨hnd, by omega, fun h1 => by omega⟩
+
+/-- Frame lemma: `Bound` survives any step that keeps the records, keeps bound mints' configs,
+    keeps escrowed owners, and keeps every bound ledger `TokOk`. -/
+theorem bound_frame {c : Ctx} {w w' : W} (hB : Bound c w) (hrecs : w'.recs = w.recs)
+    (hcfg : ∀ p r, w.recs p = some r → w'.cfg r.mint = w.cfg r.mint)
+    (hpfl : ∀ p pf, w.pfl p = some pf → pf.owner = c.E →
+      ∃ pf', w'.pfl p = some pf' ∧ pf'.owner = c.E)
+    (htok : ∀ p r, w.recs p = some r → TokOk (w.tok r.mint) r.lastHolder →
+      TokOk (w'.tok r.mint) r.lastHolder) : Bound c w' := by
+  intro p r hr
+  rw [hrecs] at hr
+  obtain ⟨⟨pf, hp, ho⟩, hc, hl, ht, hinj⟩ := hB p r hr
+  exact ⟨hpfl p pf hp ho, (hcfg p r hr).trans hc, hl, htok p r hr ht,
+    fun p2 r2 h2 => hinj p2 r2 (hrecs ▸ h2)⟩
+
+/-- A mint whose config is not `pinned` is not the mint of any live record. -/
+theorem not_bound_mint {c : Ctx} {w : W} (hB : Bound c w) {m : Key}
+    (hm : w.cfg m ≠ some (pinned c)) : ∀ p r, w.recs p = some r → r.mint ≠ m := by
+  intro p r hr e
+  exact hm (e ▸ (hB p r hr).2.1)
+
+/-- Updating `pfl q` to a portfolio with the same owner keeps escrowed owners. -/
+theorem pfl_owner_keep {c : Ctx} {w : W} {q : Key} {pf0 : Pfl} (hq : w.pfl q = some pf0)
+    (v : Pfl) (hv : v.owner = pf0.owner) :
+    ∀ p pf, w.pfl p = some pf → pf.owner = c.E →
+      ∃ pf', upd w.pfl q (some v) p = some pf' ∧ pf'.owner = c.E := by
+  intro p pf hp ho
+  by_cases e : p = q
+  · subst e; rw [hp] at hq; cases hq
+    exact ⟨v, upd_same _ _ _, hv.trans ho⟩
+  · exact ⟨pf, by rw [upd_ne _ _ e, hp], ho⟩
+
+section BoundPres
+variable {c : Ctx} {md : Mode} {w w' : W}
+
+theorem keep_cfg (h : w'.cfg = w.cfg) : ∀ p r, w.recs p = some r → w'.cfg r.mint = w.cfg r.mint :=
+  fun _ _ _ => by rw [h]
+
+theorem keep_pfl (h : w'.pfl = w.pfl) : ∀ p pf, w.pfl p = some pf → pf.owner = c.E →
+    ∃ pf', w'.pfl p = some pf' ∧ pf'.owner = c.E := fun p pf hp ho => ⟨pf, by rw [h, hp], ho⟩
+
+theorem keep_tok (h : w'.tok = w.tok) : ∀ p r, w.recs p = some r →
+    TokOk (w.tok r.mint) r.lastHolder → TokOk (w'.tok r.mint) r.lastHolder :=
+  fun _ _ _ ht => by rw [h]; exact ht
+
+/-- Token update at a mint that is not bound keeps every bound ledger. -/
+theorem keep_tok_unbound (hB : Bound c w) {m : Key} {t : Tok} (hm : w.cfg m ≠ some (pinned c)) :
+    ∀ p r, w.recs p = some r → TokOk (w.tok r.mint) r.lastHolder →
+      TokOk (upd w.tok m t r.mint) r.lastHolder := by
+  intro p r hr ht
+  rw [upd_ne _ _ (not_bound_mint hB hm p r hr)]; exact ht
+
+/-- Updating config at a mint that is not bound keeps bound configs. -/
+theorem keep_cfg_unbound (hB : Bound c w) {m : Key} {v : Option Cfg}
+    (hm : w.cfg m ≠ some (pinned c)) :
+    ∀ p r, w.recs p = some r → upd w.cfg m v r.mint = w.cfg r.mint := by
+  intro p r hr
+  rw [upd_ne _ _ (not_bound_mint hB hm p r hr)]
+
+/-- **B7** `Bound` is preserved by every step (both modes). -/
+theorem bound_preserved {op : Op} (hB : Bound c w) (h : step c md w op = some w') :
+    Bound c w' := by
+  cases op with
+  | mint p m a s =>
+    obtain ⟨hsE, hs0, hpn, hrn, hcn, rfl⟩ := mint_spec h
+    have hmb : ∀ q r, w.recs q = some r → r.mint ≠ m :=
+      not_bound_mint hB (by rw [hcn]; simp)
+    intro q r hr
+    try dsimp only at hr ⊢
+    by_cases e : q = p
+    · subst e
+      simp only [upd_same, Option.some.injEq] at hr
+      subst hr
+      refine ⟨⟨_, upd_same _ _ _, rfl⟩, upd_same _ _ _, hsE, ?_, ?_⟩
+      · simp only [upd_same]
+        refine ⟨List.nodup_cons.mpr ⟨by simp, List.nodup_nil⟩, ?_, fun _ => ?_⟩
+        · simp [supply, mintTok]
+        · exact ⟨a, by simp [mintTok], rfl, rfl, by simp [mintTok]⟩
+      · intro p2 r2 h2 hm2
+        try dsimp only at h2
+        by_cases e2 : p2 = q
+        · exact e2
+        · rw [upd_ne _ _ e2] at h2
+          exact absurd hm2 (hmb p2 r2 h2)
+    · rw [upd_ne _ _ e] at hr
+      obtain ⟨⟨pf, hp, ho⟩, hc, hl, ht, hinj⟩ := hB q r hr
+      have hrm := hmb q r hr
+      have hqp : q ≠ p := e
+      refine ⟨⟨pf, ?_, ho⟩, ?_, hl, ?_, ?_⟩
+      · rw [upd_ne _ _ hqp]; exact hp
+      · rw [upd_ne _ _ hrm]; exact hc
+      · rw [upd_ne _ _ hrm]; exact ht
+      · intro p2 r2 h2 hm2
+        try dsimp only at h2
+        by_cases e2 : p2 = p
+        · subst e2; simp only [upd_same, Option.some.injEq] at h2; subst h2
+          exact absurd hm2.symm hrm
+        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
+  | openAcct m a o =>
+    obtain ⟨_, ha, rfl⟩ := openAcct_spec h
+    refine bound_frame hB rfl (keep_cfg rfl) (keep_pfl rfl) ?_
+    intro p r hr ht
+    try dsimp only
+    by_cases e : r.mint = m
+    · rw [e, upd_same]; rw [e] at ht; exact TokOk_openTok ha ht
+    · rw [upd_ne _ _ e]; exact ht
+  | transfer p m src dst =>
+    obtain ⟨r0, pf0, hr0, hp0, hc0, hm0, _, hsrc, hdst, hne, _, hid, hb, _, hd0, hdE, rfl⟩ :=
+      transfer_spec h
+    obtain ⟨_, _, _, ⟨hnd, hs, _⟩, hinj0⟩ := hB p r0 hr0
+    rw [hm0] at hnd hs
+    intro q r hr
+    try dsimp only at hr ⊢
+    by_cases e : q = p
+    · subst e
+      simp only [upd_same, Option.some.injEq] at hr
+      subst hr
+      obtain ⟨⟨pf, hp, ho⟩, hc, _, _, hinj⟩ := hB q r0 hr0
+      refine ⟨⟨pf, hp, ho⟩, hc, hdE, ?_, ?_⟩
+      · rw [hm0, upd_same]
+        have h2 := two_le_sum (w.tok m).accts (w.tok m).bal hnd hsrc hdst hne
+        have hsum := sum_upd2 (w.tok m).accts (w.tok m).bal 0 ((w.tok m).bal dst + 1) hnd hsrc hdst hne
+        unfold supply at hs
+        have hsup : supply { (w.tok m) with
+            bal := upd (upd (w.tok m).bal src 0) dst ((w.tok m).bal dst + 1) } = 1 := by
+          unfold supply; dsimp only; omega
+        refine ⟨hnd, by unfold supply; dsimp only; omega, fun _ => ⟨dst, hdst, rfl, hid, ?_⟩⟩
+        dsimp only; rw [upd_same]; omega
+      · intro p2 r2 h2 hm2
+        try dsimp only at h2
+        by_cases e2 : p2 = q
+        · exact e2
+        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
+    · rw [upd_ne _ _ e] at hr
+      obtain ⟨hpf, hc, hl, ht, hinj⟩ := hB q r hr
+      have hrm : r.mint ≠ m := fun em => e (hinj0 q r hr (em.trans hm0.symm))
+      refine ⟨hpf, hc, hl, ?_, ?_⟩
+      · rw [upd_ne _ _ hrm]; exact ht
+      · intro p2 r2 h2 hm2
+        try dsimp only at h2
+        by_cases e2 : p2 = p
+        · subst e2; simp only [upd_same, Option.some.injEq] at h2; subst h2
+          exact absurd (hm2.symm.trans hm0) hrm
+        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
+  | plainTransfer m src dst =>
+    obtain ⟨_, hpin, _, _, _, _, rfl⟩ := plainTransfer_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_pfl rfl) (keep_tok_unbound hB hpin)
+  | spoofExec p m => rw [spoofExec_spec h]; exact hB
+  | directBurn m a s =>
+    obtain ⟨ha, _, _, hb1, rfl⟩ := directBurn_spec h
+    refine bound_frame hB rfl (keep_cfg rfl) (keep_pfl rfl) ?_
+    intro p r hr ht
+    try dsimp only
+    by_cases e : r.mint = m
+    · rw [e, upd_same]; rw [e] at ht; exact TokOk_burnOne ha hb1 ht
+    · rw [upd_ne _ _ e]; exact ht
+  | burn p a s =>
+    obtain ⟨r0, pf0, hr0, _, _, _, _, _, rfl⟩ := burn_spec h
+    have hinj0 := (hB p r0 hr0).2.2.2.2
+    intro q r hr
+    try dsimp only at hr ⊢
+    by_cases e : q = p
+    · subst e; simp at hr
+    · rw [upd_ne _ _ e] at hr
+      obtain ⟨hpf, hc, hl, ht, hinj⟩ := hB q r hr
+      have hrm : r.mint ≠ r0.mint := fun em => e (hinj0 q r hr em)
+      refine ⟨hpf, by rw [upd_ne _ _ hrm]; exact hc, hl, by rw [upd_ne _ _ hrm]; exact ht, ?_⟩
+      intro p2 r2 h2 hm2
+      try dsimp only at h2
+      by_cases e2 : p2 = p
+      · subst e2; simp at h2
+      · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
+  | reconcile p =>
+    obtain ⟨r0, pf0, hr0, hp0, _, _, _, rfl⟩ := reconcile_spec h
+    have hinj0 := (hB p r0 hr0).2.2.2.2
+    intro q r hr
+    try dsimp only at hr ⊢
+    by_cases e : q = p
+    · subst e; simp at hr
+    · rw [upd_ne _ _ e] at hr
+      obtain ⟨⟨pf, hp, ho⟩, hc, hl, ht, hinj⟩ := hB q r hr
+      have hrm : r.mint ≠ r0.mint := fun em => e (hinj0 q r hr em)
+      refine ⟨⟨pf, by rw [upd_ne _ _ e]; exact hp, ho⟩, by rw [upd_ne _ _ hrm]; exact hc, hl,
+        by rw [upd_ne _ _ hrm]; exact ht, ?_⟩
+      intro p2 r2 h2 hm2
+      try dsimp only at h2
+      by_cases e2 : p2 = p
+      · subst e2; simp at h2
+      · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
+  | relayWithdraw p a s amt =>
+    obtain ⟨_, pf0, _, hp0, _, _, _, _, _, rfl⟩ := relayWithdraw_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
+  | claim p a s x =>
+    obtain ⟨_, pf0, _, hp0, _, _, _, _, _, _, rfl⟩ := claim_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
+  | deposit p amt =>
+    obtain ⟨pf0, hp0, rfl⟩ := deposit_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
+  | crank p =>
+    obtain ⟨pf0, hp0, rfl⟩ := crank_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
+  | coreEvent p f =>
+    obtain ⟨pf0, hp0, rfl⟩ := coreEvent_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
+  | donate d => rw [donate_spec h]; exact hB
+  | advMint m a s =>
+    obtain ⟨hcn, _, rfl⟩ := advMint_spec h
+    have hpin : w.cfg m ≠ some (pinned c) := by rw [hcn]; simp
+    exact bound_frame hB rfl (keep_cfg_unbound hB hpin) (keep_pfl rfl) (keep_tok_unbound hB hpin)
+  | advMintTo m a =>
+    obtain ⟨cf, hcf, hma, _, rfl⟩ := advMintTo_spec h
+    have hpin : w.cfg m ≠ some (pinned c) := by
+      rw [hcf]; intro e; cases e; exact hma rfl
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_pfl rfl) (keep_tok_unbound hB hpin)
+
+/-- `Bound` along any run. -/
+theorem run_bound {ops : List Op} (hB : Bound c w) (h : run c md w ops = some w') : Bound c w' := by
+  induction ops generalizing w with
+  | nil => simp only [run] at h; cases h; exact hB
+  | cons op ops ih =>
+    simp only [run] at h
+    split at h
+    · cases h
+    · rename_i w1 h1
+      exact ih (bound_preserved hB h1) h
+
+end BoundPres
+
 end Percolator.NftMath
