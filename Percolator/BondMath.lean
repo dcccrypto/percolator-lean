@@ -645,4 +645,351 @@ example : claimAfter 1_100 1_000 1_000 = some 0 ∧ claimAfter 1_100 333 1_000 =
   by decide
 example : bondMint 100 1_000 1_000 = some 100 ∧ bondRedeem 100 1_100 1_100 = some 100 := by decide
 
+/-! ===========================================================================
+    PART D: junior withdrawal gate with bonds (tag 97)
+    =========================================================================== -/
+
+/-- Non-deprecated `if`-elimination helper (proved, not assumed). -/
+theorem ite_neg' {α : Sort _} {c : Prop} [Decidable c] (h : ¬c) (a b : α) :
+    (if c then a else b) = b := by simp [h]
+
+/-- `bps_floor`: `(x / B) * b + ((x % B) * b) / B`, fail-closed when `b > B`. -/
+def bpsFloor (x b : Nat) : Option Nat :=
+  if b > BPS then none else some ((x / BPS) * b + ((x % BPS) * b) / BPS)
+
+/-- `bps_ceil`: the same decomposition plus one when the remainder product is not a multiple. -/
+def bpsCeil (x b : Nat) : Option Nat :=
+  if b > BPS then none else
+    some ((x / BPS) * b + ((x % BPS) * b) / BPS + (if ((x % BPS) * b) % BPS = 0 then 0 else 1))
+
+/-- The Rust decomposition IS the exact floor `x * b / B`. -/
+theorem bpsDecomp_floor (x b : Nat) :
+    (x / BPS) * b + ((x % BPS) * b) / BPS = x * b / BPS := by
+  have hB : 0 < BPS := by decide
+  have hx : x * b = BPS * ((x / BPS) * b) + (x % BPS) * b := by
+    conv => lhs; rw [← Nat.div_add_mod x BPS]
+    rw [Nat.add_mul, Nat.mul_assoc]
+  rw [hx, Nat.mul_add_div hB]
+
+theorem bpsFloor_eq (x b : Nat) (hb : b ≤ BPS) : bpsFloor x b = some (x * b / BPS) := by
+  unfold bpsFloor
+  rw [ite_neg' (by omega), bpsDecomp_floor]
+
+/-- `bps_ceil` is a true ceiling: `x*b ≤ ceil*B < x*b + B`. -/
+theorem bpsCeil_spec (x b : Nat) (hb : b ≤ BPS) :
+    ∃ c, bpsCeil x b = some c ∧ x * b ≤ c * BPS ∧ c * BPS < x * b + BPS := by
+  have hB : 0 < BPS := by decide
+  refine ⟨_, by unfold bpsCeil; rw [ite_neg' (by omega)], ?_⟩
+  have hx : x * b = BPS * ((x / BPS) * b) + (x % BPS) * b := by
+    conv => lhs; rw [← Nat.div_add_mod x BPS]
+    rw [Nat.add_mul, Nat.mul_assoc]
+  have hr := Nat.div_add_mod ((x % BPS) * b) BPS
+  have hrlt := Nat.mod_lt ((x % BPS) * b) hB
+  generalize (x / BPS) * b = q at hx ⊢
+  generalize (x % BPS) * b = r at hx hr hrlt ⊢
+  generalize x * b = xb at hx ⊢
+  generalize r / BPS = rq at hr ⊢
+  generalize r % BPS = rm at hr hrlt ⊢
+  subst hx
+  generalize BPS = B at *
+  generalize hQ : B * q = Bq at *
+  generalize hR : B * rq = Brq at *
+  by_cases h0 : rm = 0
+  · simp only [h0, ite_true, Nat.add_zero] at hr ⊢
+    simp only [Nat.add_mul, Nat.mul_comm q B, Nat.mul_comm rq B, hQ, hR]
+    omega
+  · simp only [h0, ite_false]
+    simp only [Nat.add_mul, Nat.one_mul, Nat.mul_comm q B, Nat.mul_comm rq B, hQ, hR]
+    omega
+
+theorem bpsCeil_some_le (x b c : Nat) (h : bpsCeil x b = some c) : b ≤ BPS := by
+  unfold bpsCeil at h; split at h
+  · exact absurd h (by simp)
+  · omega
+
+/-- `junior_withdraw_allowed3` (exact V2.2 port): seniors covered by the pots alone, then
+    `amount + ceil-floor ≤` the THREE-way junior residual. -/
+def juniorWithdrawAllowed3 (V Cs K cover a fbps : Nat) : Bool :=
+  if cover < Cs then false else
+    match bpsCeil Cs fbps with
+    | none => false
+    | some fl => decide (a + fl ≤ jun V Cs K)
+
+/-- M1's exact V2.2 two-way gate `junior_withdraw_allowed`. -/
+def juniorWithdrawAllowedV22 (V C backing a fbps : Nat) : Bool :=
+  if backing < C then false else
+    match bpsCeil C fbps with
+    | none => false
+    | some fl => decide (a + fl ≤ (split V C).2)
+
+theorem allowed3_unfold (V Cs K cover a fbps : Nat)
+    (h : juniorWithdrawAllowed3 V Cs K cover a fbps = true) :
+    Cs ≤ cover ∧ ∃ fl, bpsCeil Cs fbps = some fl ∧ a + fl ≤ jun V Cs K := by
+  unfold juniorWithdrawAllowed3 at h
+  split at h
+  · exact absurd h (by simp)
+  · split at h
+    · exact absurd h (by simp)
+    · rename_i fl hfl
+      exact ⟨by omega, fl, hfl, of_decide_eq_true h⟩
+
+/-- **D1 `junior_withdraw3_preserves_other_layers`**: an admitted junior withdrawal of `a`
+    takes value ONLY from the junior layer (senior and bond layers are unchanged), leaves at
+    least the ceil-floor in the junior, and the seniors are covered by the pots. -/
+theorem junior_withdraw3_preserves_other_layers (V Cs K cover a fbps : Nat)
+    (h : juniorWithdrawAllowed3 V Cs K cover a fbps = true) :
+    a ≤ jun V Cs K ∧ sen (V - a) Cs = sen V Cs ∧ bnd (V - a) Cs K = bnd V Cs K ∧
+    jun (V - a) Cs K = jun V Cs K - a ∧ Cs ≤ cover ∧
+    ∃ fl, bpsCeil Cs fbps = some fl ∧ Cs * fbps ≤ fl * BPS ∧ fl ≤ jun (V - a) Cs K := by
+  obtain ⟨hc, fl, hfl, hle⟩ := allowed3_unfold V Cs K cover a fbps h
+  obtain ⟨c, hc', hlo, _⟩ := bpsCeil_spec Cs fbps (bpsCeil_some_le _ _ _ hfl)
+  rw [hc'] at hfl; simp only [Option.some.injEq] at hfl; subst hfl
+  have hcons := split3_conservation V Cs K
+  have hb := split3_bounds V Cs K
+  have hs : sen (V - a) Cs = sen V Cs := by simp only [jun, bnd, sen] at *; omega
+  have hbd : bnd (V - a) Cs K = bnd V Cs K := by simp only [jun, bnd, sen] at *; omega
+  have hj : jun (V - a) Cs K = jun V Cs K - a := by simp only [jun, bnd, sen] at *; omega
+  exact ⟨by omega, hs, hbd, hj, hc, c, hc', hlo, by omega⟩
+
+/-- **D1b `junior_withdraw3_whole_when_moving`**: whenever the gate admits a withdrawal that
+    moves money or carries a positive floor, seniors AND bonds are whole and
+    `V − a ≥ Cs + K + floor`. -/
+theorem junior_withdraw3_whole_when_moving (V Cs K cover a fbps fl : Nat)
+    (h : juniorWithdrawAllowed3 V Cs K cover a fbps = true) (hfl : bpsCeil Cs fbps = some fl)
+    (hpos : 0 < a + fl) :
+    sen V Cs = Cs ∧ bnd V Cs K = K ∧ Cs + K + fl ≤ V - a := by
+  obtain ⟨_, fl', hfl', hle⟩ := allowed3_unfold V Cs K cover a fbps h
+  rw [hfl] at hfl'; cases hfl'
+  have hw := junior_pos_all_whole V Cs K (by omega)
+  have hcons := split3_conservation V Cs K
+  omega
+
+/-- MISMATCH M-6: the unconditional floor form is FALSE for the V2.2 gate — a zero-amount,
+    zero-floor withdrawal is admitted while the bonds are impaired. -/
+example : juniorWithdrawAllowed3 5 5 10 5 0 0 = true ∧ ¬ (5 + 10 + 0 ≤ 5 - 0) := by decide
+
+/-- **D2 `two_way_reduction`**: with no bond claim the gate IS M1's V2.2 gate. -/
+theorem junior_gate_two_way_reduction (V Cs cover a fbps : Nat) :
+    juniorWithdrawAllowed3 V Cs 0 cover a fbps = juniorWithdrawAllowedV22 V Cs cover a fbps := by
+  have : jun V Cs 0 = (split V Cs).2 := by simp only [split, jun, bnd, sen]; omega
+  simp only [juniorWithdrawAllowed3, juniorWithdrawAllowedV22, this]
+
+/-- **D3 `gate_antitone_in_bond_claim`**: a larger bond claim (Rust passes the upper bound
+    `claim_upper_bound_at(now) ≥ K`) or a larger gated amount (`amount + cushion_locked`) only
+    tightens the gate. -/
+theorem gate_antitone (V Cs K K' cover a a' fbps : Nat) (hK : K ≤ K') (ha : a ≤ a')
+    (h : juniorWithdrawAllowed3 V Cs K' cover a' fbps = true) :
+    juniorWithdrawAllowed3 V Cs K cover a fbps = true := by
+  obtain ⟨hc, fl, hfl, hle⟩ := allowed3_unfold V Cs K' cover a' fbps h
+  have hj : jun V Cs K' ≤ jun V Cs K := by simp only [jun, bnd, sen]; omega
+  unfold juniorWithdrawAllowed3
+  rw [ite_neg' (by omega), hfl]
+  exact decide_eq_true (by omega)
+
+-- Part D non-vacuity / Rust unit tests
+example : juniorWithdrawAllowed3 2_000 1_000 0 1_000 900 1_000 = true := by decide
+example : juniorWithdrawAllowed3 2_000 1_000 500 1_000 401 1_000 = false := by decide
+example : juniorWithdrawAllowed3 2_000 1_000 500 1_000 400 1_000 = true := by decide
+example : juniorWithdrawAllowed3 2_000 1_000 0 1_000 800 1_000 =
+    juniorWithdrawAllowedV22 2_000 1_000 1_000 800 1_000 := by decide
+example : bpsCeil 1_000 1_000 = some 100 := by decide
+
+/-! ===========================================================================
+    PART E: coupon leg arithmetic (tag 78)
+    =========================================================================== -/
+
+/-- `BOND_COUPON_MAX_LEG_BPS`. -/
+def COUPON_MAX_LEG_BPS : Nat := 5_000
+
+/-- `bond_coupon_split`: `coupon = min(due, floor(avail * 5000 / 1e4))`, `rest = avail − coupon`.
+    (`bps_floor(_, 5000)` never fails, so Rust's `unwrap_or(0)` is dead code.) -/
+def bondCouponSplit (avail due : Nat) : Nat × Nat :=
+  let cap := (bpsFloor avail COUPON_MAX_LEG_BPS).getD 0
+  (min due cap, avail - min due cap)
+
+/-- **E1 `coupon_split`**: the coupon is paid only from the fee leg, never more than half of it,
+    never more than what is due, and coupon + rest = leg exactly. -/
+theorem coupon_split (avail due : Nat) :
+    (bondCouponSplit avail due).1 + (bondCouponSplit avail due).2 = avail ∧
+    (bondCouponSplit avail due).1 ≤ due ∧
+    (bondCouponSplit avail due).1 = min due (avail * COUPON_MAX_LEG_BPS / BPS) ∧
+    2 * (bondCouponSplit avail due).1 ≤ avail := by
+  have hcap : bpsFloor avail COUPON_MAX_LEG_BPS = some (avail * COUPON_MAX_LEG_BPS / BPS) :=
+    bpsFloor_eq _ _ (by decide)
+  have hhalf : 2 * (avail * COUPON_MAX_LEG_BPS / BPS) ≤ avail := by
+    unfold COUPON_MAX_LEG_BPS BPS; omega
+  simp only [bondCouponSplit, hcap, Option.getD_some]
+  generalize avail * COUPON_MAX_LEG_BPS / BPS = c at *
+  exact ⟨by omega, by omega, trivial, by omega⟩
+
+/-- `coupon_pay_from_leg`: `(coupon, rest, R − coupon)`; the claim `K` is not an input. -/
+def couponPayFromLeg (avail R : Nat) : Nat × Nat × Nat :=
+  ((bondCouponSplit avail R).1, (bondCouponSplit avail R).2, R - (bondCouponSplit avail R).1)
+
+/-- **E2 `coupon_pay_from_leg`**: the receivable falls by exactly the coupon paid. -/
+theorem coupon_pay_from_leg (avail R : Nat) :
+    (couponPayFromLeg avail R).2.2 + (couponPayFromLeg avail R).1 = R ∧
+    (couponPayFromLeg avail R).1 + (couponPayFromLeg avail R).2.1 = avail := by
+  have := coupon_split avail R
+  simp only [couponPayFromLeg]; omega
+
+/-- `coupon_settle_in` (GH#571), Nat model. Returns `(x, rem')`. (MISMATCH: Rust's
+    `u64::try_from(num % denom)` can fail only for `denom > 2^64`; production
+    `denom = 1e4 * 78.84e6 < 2^40`.) -/
+def couponSettle (K U rem rate dslots : Nat) (isOpen : Bool) (bv year denom : Nat) :
+    Option (Nat × Nat) :=
+  if !isOpen then some (0, rem) else if denom = 0 then none else
+    let num := min K bv * rate * min dslots year + rem
+    let cap := (K - U) * rate * year / denom
+    if num / denom > cap - U then some (cap - U, 0) else some (num / denom, num % denom)
+
+/-- **E3 `coupon_settle_cap`**: a settlement never pushes the meter `U` above its cap (if it was
+    within it), never accrues more than the floored interval coupon, and nothing accrues with the
+    gate closed. -/
+theorem coupon_settle_cap (K U rem rate dslots : Nat) (isOpen : Bool) (bv year denom x rem' : Nat)
+    (h : couponSettle K U rem rate dslots isOpen bv year denom = some (x, rem')) :
+    (isOpen = false → x = 0 ∧ rem' = rem) ∧
+    (isOpen = true →
+      U + x ≤ max ((K - U) * rate * year / denom) U ∧
+      x ≤ (min K bv * rate * min dslots year + rem) / denom ∧ rem' < denom) := by
+  unfold couponSettle at h
+  cases isOpen with
+  | false =>
+    simp only [Bool.not_false, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+    exact ⟨fun _ => ⟨h.1.symm, h.2.symm⟩, fun h' => absurd h' (by simp)⟩
+  | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
+    refine ⟨fun h' => absurd h' (by simp), fun _ => ?_⟩
+    split at h
+    · exact absurd h (by simp)
+    · rename_i hd
+      split at h
+      · rename_i hgt
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        refine ⟨by omega, by omega, by omega⟩
+      · rename_i hgt
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨by omega, Nat.le_refl _, Nat.mod_lt _ (by omega)⟩
+
+-- Part E non-vacuity / Rust unit tests
+example : bondCouponSplit 100 30 = (30, 70) ∧ bondCouponSplit 100 300 = (50, 50) ∧
+    bondCouponSplit 101 300 = (50, 51) := by decide
+example : couponPayFromLeg 100 300 = (50, 50, 250) := by decide
+example : couponSettle 1_000 0 0 800 10 true 1_000 100 1_000_000 = some (8, 0) := by decide
+example : couponSettle 1_000 0 7 800 10 false 1_000 100 1_000_000 = some (0, 7) := by decide
+
+/-! ===========================================================================
+    PART F: bond exit liveness (tag 110) — DEPARTURE from Thm 4a/4b
+    =========================================================================== -/
+
+/-- `bond_withdraw_lock_ok`: capacity after the exit must cover max-side OI and the LP's own
+    effective inventory; growth off (`none`) passes only with nothing open. -/
+def lockOk (nAfter : Option Nat) (oiL oiS lpEff : Nat) : Bool :=
+  match nAfter with
+  | some n => decide (max (max oiL oiS) lpEff ≤ n)
+  | none => decide (max (max oiL oiS) lpEff = 0)
+
+/-- u64 ceiling for the saturating cooldown add. -/
+def U64MAX : Nat := 2 ^ 64 - 1
+
+/-- `bond_cooldown_elapsed`: `now ≥ request.saturating_add(cooldown)`. -/
+def cooldownElapsed (now req cd : Nat) : Bool := decide (min (req + cd) U64MAX ≤ now)
+
+/-- The tag-110 Live admission of one exit with payout `p` (draw halt, cooldown, slippage,
+    OI lock, engine liquidity `free`). -/
+def bondExitLive (now req cd draw p minOut free : Nat) (nAfter : Option Nat)
+    (oiL oiS lpEff : Nat) : Option Nat :=
+  if cooldownElapsed now req cd = false then none
+  else if draw ≠ 0 then none
+  else if p < minOut then none
+  else if lockOk nAfter oiL oiS lpEff = false then none
+  else if free < p then none
+  else some p
+
+/-- **F1 `bondExitLive_eq_none_iff`**: the exit is refused EXACTLY for one of the five reasons
+    (nothing else refuses), and otherwise pays `p`. -/
+theorem bondExitLive_eq_none_iff (now req cd draw p minOut free : Nat) (nAfter : Option Nat)
+    (oiL oiS lpEff : Nat) :
+    (bondExitLive now req cd draw p minOut free nAfter oiL oiS lpEff = none ↔
+      (cooldownElapsed now req cd = false ∨ draw ≠ 0 ∨ p < minOut ∨
+        lockOk nAfter oiL oiS lpEff = false ∨ free < p)) ∧
+    (bondExitLive now req cd draw p minOut free nAfter oiL oiS lpEff = none ∨
+      bondExitLive now req cd draw p minOut free nAfter oiL oiS lpEff = some p) := by
+  unfold bondExitLive
+  cases hc : cooldownElapsed now req cd <;> cases hl : lockOk nAfter oiL oiS lpEff <;>
+    by_cases h2 : draw = 0 <;> by_cases h3 : p < minOut <;> by_cases h5 : free < p <;>
+    simp [h2, h3, h5]
+
+/-- **F2 `lock_passes_when_flat`**: with no open interest and a flat LP the lock passes for every
+    capacity reading (growth on or off); with a capacity number it is exactly `need ≤ n`. -/
+theorem lock_passes_when_flat (nAfter : Option Nat) (oiL oiS lpEff n : Nat) :
+    (max (max oiL oiS) lpEff = 0 → lockOk nAfter oiL oiS lpEff = true) ∧
+    (lockOk (some n) oiL oiS lpEff = true ↔ max (max oiL oiS) lpEff ≤ n) := by
+  refine ⟨fun h => ?_, by simp [lockOk]⟩
+  cases nAfter <;> simp [lockOk, h]
+
+/-- **F3 `bond_exit_refused_while_solvent`** (the DEPARTURE counter-witness): a whole tranche, an
+    elapsed cooldown, no senior draw, a payout within the slippage bound and within engine
+    liquidity — and the exit is still refused (the OI lock binds). So Thm 4a's
+    can_always_withdraw does NOT hold for bond holders. -/
+theorem bond_exit_refused_while_solvent :
+    ∃ (V Cs K now req cd p minOut free n oiL : Nat),
+      bondImpaired V Cs K = false ∧ cooldownElapsed now req cd = true ∧ minOut ≤ p ∧
+      p ≤ free ∧ bondExitLive now req cd 0 p minOut free (some n) oiL 0 0 = none :=
+  ⟨1_200, 1_000, 200, 9_000, 0, 9_000, 100, 0, 1_000, 50, 100, by decide, by decide,
+    by decide, by decide, by decide⟩
+
+/-- **F4 `bond_exit_recovery`**: the cooldown, once elapsed, stays elapsed; and an exit refused
+    only by the lock is admitted (paying the same `p`) once OI and LP inventory are flat. -/
+theorem bond_exit_recovery (now now' req cd draw p minOut free : Nat) (nAfter' : Option Nat)
+    (hle : now ≤ now')
+    (hc : cooldownElapsed now req cd = true) (hd : draw = 0) (hp : minOut ≤ p) (hf : p ≤ free) :
+    cooldownElapsed now' req cd = true ∧
+    bondExitLive now' req cd draw p minOut free nAfter' 0 0 0 = some p := by
+  have hc' : cooldownElapsed now' req cd = true := by
+    simp only [cooldownElapsed, decide_eq_true_eq] at *; omega
+  refine ⟨hc', ?_⟩
+  have hl : lockOk nAfter' 0 0 0 = true := (lock_passes_when_flat nAfter' 0 0 0 0).1 (by simp)
+  unfold bondExitLive
+  rw [hc', hl]
+  simp only [Bool.true_eq_false, ↓reduceIte, hd, ne_eq, not_true_eq_false,
+    show ¬ p < minOut by omega, show ¬ free < p by omega]
+
+-- Part F non-vacuity / Rust unit tests
+example : lockOk (some 100) 100 40 0 = true ∧ lockOk (some 99) 100 40 0 = false ∧
+    lockOk (some 99) 0 0 100 = false ∧ lockOk none 0 0 0 = true ∧ lockOk none 1 0 0 = false := by
+  decide
+example : cooldownElapsed 9_000 0 9_000 = true ∧ cooldownElapsed 8_999 0 9_000 = false := by decide
+example : bondExitLive 9_000 0 9_000 0 100 100 100 (some 0) 0 0 0 = some 100 := by decide
+
+/-! ===========================================================================
+    NON-VACUITY: every theorem with hypotheses, instantiated at concrete satisfying values
+    =========================================================================== -/
+
+example := slice_gap 400 1_000 80 150 (by decide) (by decide) (by decide)
+example := impaired_antitone 870 880 800 150 (by decide) (by decide)
+example := deposit_prices_at_claim 1_000 1_100 800 150 (by decide) (by decide) (by decide)
+example := bond_deposit_layer_exact 1_000 800 150 100 30 20 (by decide) (by decide) (by decide)
+  (by decide)
+example := bond_exit_layer_exact 880 800 150 100 40 (by decide) (by decide)
+example := bond_exit_worse_price 860 880 800 150 100 40 (by decide) (by decide) (by decide)
+example := bond_roundtrip_no_profit 1_000 800 150 100 30 20 (by decide) (by decide) (by decide)
+  (by decide)
+example := bond_roundtrip_genesis 1_000 800 50 (by decide)
+example := claim_after_redemption 1_100 333 1_000 734 (by decide)
+example := bond_principal_conservation [.deposit 1_000, .coupon 10, .exit 400]
+  ⟨0, 0, 0, 0, 0, 0, 0⟩ ⟨606, 600, 1_000, 404, 10, 1_000, 400⟩ (by decide)
+example := genesis_invariant_run [.deposit 1_000, .exit 1_000] ⟨0, 0, 0, 0, 0, 0, 0⟩
+  ⟨0, 0, 1_000, 1_000, 0, 1_000, 1_000⟩ (by unfold GenInv; decide) (by decide)
+example := sequential_exits_solvent 800 [50, 50] 880 150 100 80 800 0 0 (by decide)
+example := junior_withdraw3_preserves_other_layers 2_000 1_000 500 1_000 400 1_000 (by decide)
+example := junior_withdraw3_whole_when_moving 2_000 1_000 500 1_000 400 1_000 100 (by decide)
+  (by decide) (by decide)
+example := gate_antitone 2_000 1_000 400 500 1_000 300 400 1_000 (by decide) (by decide) (by decide)
+example := coupon_settle_cap 1_000 0 0 800 10 true 1_000 100 1_000_000 8 0 (by decide)
+example := bond_exit_recovery 9_000 9_500 0 9_000 0 100 100 100 none (by decide) (by decide)
+  (by decide) (by decide) (by decide)
+
 end Percolator.BondMath
