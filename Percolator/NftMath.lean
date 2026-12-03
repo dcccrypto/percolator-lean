@@ -1309,4 +1309,332 @@ theorem run_bound {ops : List Op} (hB : Bound c w) (h : run c md w ops = some w'
 
 end BoundPres
 
+/-! ===========================================================================
+    PART B8 / D — ownership mirror, exit liveness under `Bound`, no stranding
+    =========================================================================== -/
+
+section Mirror
+variable {c : Ctx} {md : Mode} {w : W}
+
+/-- **B8** Ownership mirror: on a live record, the parties that can act on the portfolio are
+    exactly the (non-PDA) holders of the bound NFT, and there is at most one of them. -/
+theorem ownership_mirror (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r) :
+    (∀ s, canAct c w p s ↔ (s ≠ c.E ∧ ∃ a, holds w r.mint a s)) ∧
+    (∀ s1 s2, canAct c w p s1 → canAct c w p s2 → s1 = s2) := by
+  obtain ⟨⟨pf, hp, ho⟩, _, _, ⟨hnd, hs, _⟩, _⟩ := hB p r hr
+  have mir : ∀ s, canAct c w p s ↔ (s ≠ c.E ∧ ∃ a, holds w r.mint a s) := by
+    intro s
+    constructor
+    · rintro ⟨hsE, r', pf', a, hr', _, _, hh⟩
+      rw [hr] at hr'; cases hr'
+      exact ⟨hsE, a, hh⟩
+    · rintro ⟨hsE, a, hh⟩
+      exact ⟨hsE, r, pf, a, hr, hp, ho, hh⟩
+  refine ⟨mir, fun s1 s2 h1 h2 => ?_⟩
+  obtain ⟨_, a1, ha1, ho1, _, hb1⟩ := (mir s1).1 h1
+  obtain ⟨_, a2, ha2, ho2, _, hb2⟩ := (mir s2).1 h2
+  have := holder_unique (w.tok r.mint) hnd hs ha1 hb1 ha2 hb2
+  subst this
+  exact ho1.symm.trans ho2
+
+/-- **D1** Exit liveness (hook-free design): under `Bound`, the holder of a live NFT can withdraw
+    any amount core Op 7 allows, for EVERY value of the gate flags. -/
+theorem exit_liveness_hookFree (hB : Bound c w) {p a s : Key} {amt : Nat} {r : Rec} {pf : Pfl}
+    (hr : w.recs p = some r) (hp : w.pfl p = some pf) (hh : holds w r.mint a s) (hs : s ≠ c.E)
+    (hok : coreOk w.b pf amt) :
+    ∃ w', step c .hookFree w (.relayWithdraw p a s amt) = some w' ∧
+      w'.pfl p = some { pf with capital := pf.capital - amt } ∧
+      w'.b.C = w.b.C - amt ∧ w'.b.V = w.b.V - amt ∧ w'.b.T = w.b.T - amt ∧ w'.b.I = w.b.I := by
+  obtain ⟨⟨pf', hp', ho⟩, _⟩ := hB p r hr
+  rw [hp] at hp'; cases hp'
+  exact ⟨_, relayWithdraw_hookFree_eq hr hp ho hh hs hok, upd_same _ _ _, rfl, rfl, rfl, rfl⟩
+
+/-- **D6** The recorded last holder holds the NFT whenever it exists. -/
+theorem lastHolder_is_holder (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r)
+    (h1 : supply (w.tok r.mint) = 1) : ∃ a, holds w r.mint a r.lastHolder :=
+  (hB p r hr).2.2.2.1.2.2 h1 |>.elim fun a ⟨ha, ho, hi, hb⟩ => ⟨a, ha, ho, hi, hb⟩
+
+/-- **D5** No stranding: on a live record either exactly one party can act (and D1 lets it exit),
+    or the NFT was burned directly through Token-2022 (no hook) and the permissionless
+    reconcile pays the whole capital out (to `lastHolder`). -/
+theorem no_stranding (hB : Bound c w) {p : Key} {r : Rec} {pf : Pfl}
+    (hr : w.recs p = some r) (hp : w.pfl p = some pf) (hok : coreOk w.b pf pf.capital) :
+    (∃ s, canAct c w p s ∧ ∀ s', canAct c w p s' → s' = s) ∨
+    (supply (w.tok r.mint) = 0 ∧ ∃ w', step c .hookFree w (.reconcile p) = some w' ∧
+      w'.pfl p = some { pf with capital := 0 }) := by
+  obtain ⟨_, _, hlE, ⟨_, hs, _⟩, _⟩ := hB p r hr
+  have hmir := ownership_mirror hB hr
+  rcases Nat.lt_or_ge (supply (w.tok r.mint)) 1 with h0 | h1
+  · right
+    have h0' : supply (w.tok r.mint) = 0 := by omega
+    have hstep : step c .hookFree w (.reconcile p) =
+        some { w with pfl := upd w.pfl p (some { pf with capital := 0 }),
+                      recs := upd w.recs p none, tok := upd w.tok r.mint Tok.empty,
+                      cfg := upd w.cfg r.mint none,
+                      b := { w.b with C := w.b.C - pf.capital, V := w.b.V - pf.capital,
+                                      T := w.b.T - pf.capital } } := by
+      simp only [step, hr, hp]
+      rw [ite_eq_left ⟨h0', hok, Or.inl rfl⟩]
+    exact ⟨h0', _, hstep, upd_same _ _ _⟩
+  · left
+    obtain ⟨a, ha⟩ := lastHolder_is_holder hB hr (by omega)
+    have hact : canAct c w p r.lastHolder := (hmir.1 _).2 ⟨hlE, a, ha⟩
+    exact ⟨r.lastHolder, hact, fun s' hs' => hmir.2 s' _ hs' hact⟩
+
+end Mirror
+
+/-! ===========================================================================
+    PART E3 / F — live mints cannot be re-minted; pinned hook; unsignable escrow; no key
+    =========================================================================== -/
+
+section PinZeroKey
+variable {c : Ctx} {md : Mode} {w : W}
+
+/-- **E3** A live record's mint can be neither re-created nor minted into. -/
+theorem live_mint_not_remintable (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r)
+    (a s : Key) :
+    step c md w (.advMint r.mint a s) = none ∧ step c md w (.advMintTo r.mint a) = none := by
+  have hc := (hB p r hr).2.1
+  constructor
+  · cases h : step c md w (.advMint r.mint a s) with
+    | none => rfl
+    | some _ => obtain ⟨hn, _⟩ := advMint_spec h; rw [hc] at hn; cases hn
+  · cases h : step c md w (.advMintTo r.mint a) with
+    | none => rfl
+    | some _ =>
+      obtain ⟨cf, hcf, hma, _⟩ := advMintTo_spec h
+      rw [hc] at hcf; cases hcf; exact absurd rfl hma
+
+/-- **F1** While a record is live its mint config is exactly `pinned`: hook program = the
+    satellite, hook / close authority = the PDA `E`, no mint authority. -/
+theorem cfg_pinned_while_live (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r) :
+    w.cfg r.mint = some ⟨c.SAT, c.E, c.E, none⟩ := (hB p r hr).2.1
+
+/-- **F2** The escrow PDA can never be the signer of any signer-gated step. -/
+theorem escrow_unsignable (p m a : Key) (amt x : Nat) :
+    step c md w (.mint p m a c.E) = none ∧ step c md w (.burn p a c.E) = none ∧
+    step c md w (.relayWithdraw p a c.E amt) = none ∧ step c md w (.claim p a c.E x) = none ∧
+    step c md w (.directBurn m a c.E) = none ∧ step c md w (.advMint m a c.E) = none := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · cases h : step c md w (.mint p m a c.E) with
+    | none => rfl
+    | some _ => exact absurd rfl (mint_spec h).1
+  · cases h : step c md w (.burn p a c.E) with
+    | none => rfl
+    | some _ => obtain ⟨_, _, _, _, hs, _⟩ := burn_spec h; exact absurd rfl hs
+  · cases h : step c md w (.relayWithdraw p a c.E amt) with
+    | none => rfl
+    | some _ => obtain ⟨_, _, _, _, hs, _⟩ := relayWithdraw_spec h; exact absurd rfl hs
+  · cases h : step c md w (.claim p a c.E x) with
+    | none => rfl
+    | some _ => obtain ⟨_, _, _, _, hs, _⟩ := claim_spec h; exact absurd rfl hs
+  · cases h : step c md w (.directBurn m a c.E) with
+    | none => rfl
+    | some _ => obtain ⟨_, _, hs, _⟩ := directBurn_spec h; exact absurd rfl hs
+  · cases h : step c md w (.advMint m a c.E) with
+    | none => rfl
+    | some _ => obtain ⟨_, hs, _⟩ := advMint_spec h; exact absurd rfl hs
+
+theorem isSome_ite {α : Type} {q : Prop} [Decidable q] (x : α) :
+    (if q then some x else none).isSome = decide q := by
+  by_cases hq : q <;> simp [hq]
+
+/-- **F3** No privileged key: two signers (neither the PDA, neither zero) with the same NFT
+    holdings get exactly the same enabledness for every signer-gated satellite op. -/
+theorem no_privileged_key {p m a s1 s2 : Key} {amt x : Nat}
+    (h1 : s1 ≠ c.E) (h2 : s2 ≠ c.E) (h10 : s1 ≠ 0) (h20 : s2 ≠ 0)
+    (hH : ∀ m', holds w m' a s1 ↔ holds w m' a s2) :
+    (step c md w (.relayWithdraw p a s1 amt)).isSome =
+        (step c md w (.relayWithdraw p a s2 amt)).isSome ∧
+    (step c md w (.claim p a s1 x)).isSome = (step c md w (.claim p a s2 x)).isSome ∧
+    (step c md w (.burn p a s1)).isSome = (step c md w (.burn p a s2)).isSome ∧
+    (step c md w (.mint p m a s1)).isSome = (step c md w (.mint p m a s2)).isSome := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [step]
+    split
+    · rw [isSome_ite, isSome_ite]
+      exact decide_eq_decide.mpr
+        ⟨fun ⟨_, g2, g3, g4, g5⟩ => ⟨h2, g2, (hH _).1 g3, g4, g5⟩,
+         fun ⟨_, g2, g3, g4, g5⟩ => ⟨h1, g2, (hH _).2 g3, g4, g5⟩⟩
+    · rfl
+  · simp only [step]
+    split
+    · rw [isSome_ite, isSome_ite]
+      exact decide_eq_decide.mpr
+        ⟨fun ⟨_, g2, g3, g4, g5, g6⟩ => ⟨h2, g2, (hH _).1 g3, g4, g5, g6⟩,
+         fun ⟨_, g2, g3, g4, g5, g6⟩ => ⟨h1, g2, (hH _).2 g3, g4, g5, g6⟩⟩
+    · rfl
+  · simp only [step]
+    split
+    · rw [isSome_ite, isSome_ite]
+      exact decide_eq_decide.mpr
+        ⟨fun ⟨_, g2, g3, g4⟩ => ⟨h2, g2, (hH _).1 g3, g4⟩,
+         fun ⟨_, g2, g3, g4⟩ => ⟨h1, g2, (hH _).2 g3, g4⟩⟩
+    · rfl
+  · simp only [step]
+    rw [isSome_ite, isSome_ite]
+    exact decide_eq_decide.mpr
+      ⟨fun ⟨_, _, g3, g4, g5⟩ => ⟨h2, h20, g3, g4, g5⟩,
+       fun ⟨_, _, g3, g4, g5⟩ => ⟨h1, h10, g3, g4, g5⟩⟩
+
+end PinZeroKey
+
+/-! ===========================================================================
+    PART G — isolation footprint
+    =========================================================================== -/
+
+/-- The portfolio / record an op may write. -/
+def Op.pflKey : Op → Option Key
+  | .mint p _ _ _ | .transfer p _ _ _ | .spoofExec p _ | .burn p _ _ | .reconcile p
+  | .relayWithdraw p _ _ _ | .claim p _ _ _ | .deposit p _ | .crank p | .coreEvent p _ => some p
+  | _ => none
+
+/-- The mint an op names explicitly (burn / reconcile write the mint of their own record). -/
+def Op.mintKey : Op → Option Key
+  | .mint _ m _ _ | .openAcct m _ _ | .transfer _ m _ _ | .plainTransfer m _ _ | .spoofExec _ m
+  | .directBurn m _ _ | .advMint m _ _ | .advMintTo m _ => some m
+  | _ => none
+
+section Footprint
+variable {c : Ctx} {md : Mode} {w w' : W}
+
+theorem ne_of_some_ne {a b : Key} (h : some a ≠ some b) : a ≠ b := fun e => h (e ▸ rfl)
+
+/-- **G1** Footprint: an NFT op writes only its own portfolio / record and its own mint (for
+    burn / reconcile: the mint of the record it closes). Every other user's portfolio, record,
+    token ledger and mint config is untouched. -/
+theorem footprint {op : Op} (h : step c md w op = some w') :
+    (∀ q, op.pflKey ≠ some q → w'.pfl q = w.pfl q ∧ w'.recs q = w.recs q) ∧
+    (∀ m, op.mintKey ≠ some m →
+      (∀ p r, op.pflKey = some p → w.recs p = some r → r.mint ≠ m) →
+      w'.tok m = w.tok m ∧ w'.cfg m = w.cfg m) := by
+  cases op with
+  | mint p m0 a s =>
+    obtain ⟨_, _, _, _, _, rfl⟩ := mint_spec h
+    refine ⟨fun q hq => ?_, fun m hm _ => ?_⟩
+    · have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
+    · have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
+  | openAcct m0 a o =>
+    obtain ⟨_, _, rfl⟩ := openAcct_spec h
+    refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
+    have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
+  | transfer p m0 src dst =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := transfer_spec h
+    refine ⟨fun q hq => ?_, fun m hm _ => ?_⟩
+    · have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
+    · have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
+  | plainTransfer m0 src dst =>
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := plainTransfer_spec h
+    refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
+    have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
+  | spoofExec p m0 =>
+    rw [spoofExec_spec h]; exact ⟨fun _ _ => ⟨rfl, rfl⟩, fun _ _ _ => ⟨rfl, rfl⟩⟩
+  | directBurn m0 a s =>
+    obtain ⟨_, _, _, _, rfl⟩ := directBurn_spec h
+    refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
+    have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
+  | burn p a s =>
+    obtain ⟨r0, _, hr0, _, _, _, _, _, rfl⟩ := burn_spec h
+    refine ⟨fun q hq => ?_, fun m _ hrm => ?_⟩
+    · have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
+    · have e := hrm p r0 rfl hr0; simp [upd_ne _ _ (Ne.symm e)]
+  | reconcile p =>
+    obtain ⟨r0, _, hr0, _, _, _, _, rfl⟩ := reconcile_spec h
+    refine ⟨fun q hq => ?_, fun m _ hrm => ?_⟩
+    · have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
+    · have e := hrm p r0 rfl hr0; simp [upd_ne _ _ (Ne.symm e)]
+  | relayWithdraw p a s amt =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := relayWithdraw_spec h
+    refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
+    have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
+  | claim p a s x =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := claim_spec h
+    refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
+    have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
+  | deposit p amt =>
+    obtain ⟨_, _, rfl⟩ := deposit_spec h
+    refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
+    have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
+  | crank p =>
+    obtain ⟨_, _, rfl⟩ := crank_spec h
+    refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
+    have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
+  | coreEvent p f =>
+    obtain ⟨_, _, rfl⟩ := coreEvent_spec h
+    refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
+    have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
+  | donate d => rw [donate_spec h]; exact ⟨fun _ _ => ⟨rfl, rfl⟩, fun _ _ _ => ⟨rfl, rfl⟩⟩
+  | advMint m0 a s =>
+    obtain ⟨_, _, rfl⟩ := advMint_spec h
+    refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
+    have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
+  | advMintTo m0 a =>
+    obtain ⟨_, _, _, _, rfl⟩ := advMintTo_spec h
+    refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
+    have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
+
+end Footprint
+
+/-! ===========================================================================
+    PART D7 — V2.2 burn-path decision: Burn or EmergencyBurn is always available
+    =========================================================================== -/
+
+/-- A V2.2 portfolio leg, reduced to what `verify_bound_leg` / `emergency_burn_ok` read. -/
+structure Leg where
+  active     : Bool
+  assetIndex : Nat
+  marketId   : Nat
+  basis      : Int
+deriving DecidableEq, Repr
+
+/-- `active_leg_slot_for_asset`: the first active leg for the asset. -/
+def activeLeg (legs : List Leg) (ai : Nat) : Option Leg :=
+  legs.find? (fun l => l.active && l.assetIndex == ai)
+
+/-- `verify_bound_leg`: an active leg for the asset carrying the minted market id. -/
+def verifyBoundLeg (legs : List Leg) (ai mid : Nat) : Bool :=
+  match activeLeg legs ai with
+  | none => false
+  | some l => l.marketId == mid
+
+/-- `emergency_burn_ok`: no active leg, or a different (reused-slot) market id, or flat. -/
+def emergencyBurnOk (legs : List Leg) (ai mid : Nat) : Bool :=
+  match activeLeg legs ai with
+  | none => true
+  | some l => l.marketId != mid || l.basis == 0
+
+/-- **D7** The holder can always burn: normal Burn (bound leg intact) or EmergencyBurn. -/
+theorem bound_leg_or_emergency (legs : List Leg) (ai mid : Nat) :
+    verifyBoundLeg legs ai mid = true ∨ emergencyBurnOk legs ai mid = true := by
+  unfold verifyBoundLeg emergencyBurnOk
+  cases activeLeg legs ai with
+  | none => exact Or.inr rfl
+  | some l =>
+    by_cases e : l.marketId = mid
+    · exact Or.inl (by simp [e])
+    · exact Or.inr (by simp [e])
+
+example : verifyBoundLeg [⟨true, 9, 100, 500⟩] 9 100 = true ∧
+    emergencyBurnOk [⟨true, 9, 100, 500⟩] 9 100 = false ∧
+    emergencyBurnOk [⟨true, 9, 205, 9999⟩] 9 100 = true ∧
+    verifyBoundLeg [] 9 100 = false ∧ emergencyBurnOk [] 9 100 = true := by decide
+
+/-! ===========================================================================
+    PART C5 — bridge to the compiled core state
+    =========================================================================== -/
+
+/-- The compiled core state as buckets. -/
+def bucketsOf (w : Percolator.UserSecurity.World) : Buckets :=
+  { C := Percolator.UserSecurity.worldDexC w, I := Percolator.UserSecurity.worldDexI w,
+    R := Percolator.UserSecurity.worldDexR w, S := Percolator.UserSecurity.worldDexS w,
+    F := Percolator.UserSecurity.worldDexF w, V := Percolator.UserSecurity.worldDexV w,
+    T := Percolator.UserSecurity.worldSplVaultBalance w }
+
+/-- **C5** Every compiled core state satisfying `WorldInv` (preserved across all 24 opcodes by
+    `unified_24op_trace_solvent`) satisfies the abstract `Inv`, so NftMath's `Inv`-preservation
+    (C1/C2) starts from the real core invariant. -/
+theorem bucketsOf_inv {w : Percolator.UserSecurity.World}
+    (h : Percolator.UserSecurity.WorldInv w) : Inv (bucketsOf w) :=
+  ⟨h.stockExact, h.splBacked⟩
+
 end Percolator.NftMath
