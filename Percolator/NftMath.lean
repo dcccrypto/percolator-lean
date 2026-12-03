@@ -880,6 +880,46 @@ theorem exit_gate_independent {p a s : Key} {amt : Nat} (f : Flags) :
       · rw [ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.1⟩),
             ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, (hh _).1 h'.2.2.1, h'.2.2.2.1⟩)]
 
+/-- **D2 (reconcile)** The permissionless reconcile never reads the gate flags either. -/
+theorem reconcile_gate_independent {p : Key} (f : Flags) :
+    (step c .hookFree w (.reconcile p)).map W.b =
+      (step c .hookFree (setFlags w p f) (.reconcile p)).map W.b := by
+  cases hr : w.recs p with
+  | none => simp [step, setFlags, hr]
+  | some r =>
+    cases hp : w.pfl p with
+    | none => simp [step, setFlags, hr, hp, upd]
+    | some pf =>
+      simp only [step, setFlags, hr, hp, upd_same, Option.map_some]
+      by_cases g : supply (w.tok r.mint) = 0 ∧ coreOk w.b pf pf.capital
+      · rw [ite_eq_left ⟨g.1, g.2, Or.inl rfl⟩, ite_eq_left ⟨g.1, g.2, Or.inl rfl⟩]
+        rfl
+      · rw [ite_eq_right (fun h' => g ⟨h'.1, h'.2.1⟩), ite_eq_right (fun h' => g ⟨h'.1, h'.2.1⟩)]
+
+/-- **D2 (claim)** The relayed claim reads only the `resolved` receipt (its own precondition),
+    never the lock / stale / closing flags. -/
+theorem claim_gate_independent {p a s : Key} {x : Nat} (f : Flags)
+    (hres : ∀ pf, w.pfl p = some pf → f.resolved = pf.flags.resolved) :
+    (step c .hookFree w (.claim p a s x)).map W.b =
+      (step c .hookFree (setFlags w p f) (.claim p a s x)).map W.b := by
+  cases hr : w.recs p with
+  | none => simp [step, setFlags, hr]
+  | some r =>
+    cases hp : w.pfl p with
+    | none => simp [step, setFlags, hr, hp, upd]
+    | some pf =>
+      have hf := hres pf hp
+      have hh : ∀ m, holds (setFlags w p f) m a s ↔ holds w m a s := fun _ => Iff.rfl
+      simp only [step, setFlags, hr, hp, upd_same, Option.map_some]
+      by_cases g : s ≠ c.E ∧ pf.owner = c.E ∧ holds w r.mint a s ∧ pf.flags.resolved = true ∧
+          x ≤ w.b.R
+      · rw [ite_eq_left ⟨g.1, g.2.1, g.2.2.1, g.2.2.2.1, g.2.2.2.2, Or.inl rfl⟩,
+            ite_eq_left ⟨g.1, g.2.1, (hh _).2 g.2.2.1, hf.trans g.2.2.2.1, g.2.2.2.2, Or.inl rfl⟩]
+        rfl
+      · rw [ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.1, h'.2.2.2.2.1⟩),
+            ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, (hh _).1 h'.2.2.1,
+              hf.symm.trans h'.2.2.2.1, h'.2.2.2.2.1⟩)]
+
 end Liveness
 
 section Brick
@@ -1732,6 +1772,30 @@ example : step cEx .hookFree (wEx Flags.clean) (.mint 30 21 12 7) = none :=
 /-- E3: the live mint 20 cannot be re-created or minted into. -/
 example : step cEx .hookFree (wEx Flags.clean) (.advMint 20 12 7) = none :=
   (live_mint_not_remintable (wEx_bound _) (r := ⟨20, 5⟩) (p := 30) rfl 12 7).1
+
+/-- **D4** The brick is real and the hook-free design avoids it: a concrete escrowed world
+    satisfying `Bound` and `Inv`, whose holder has a resolved payout, is frozen forever when the
+    hook sits in the exit path, but is emptied to its holder by the hook-free trace. -/
+theorem brick_is_real : ∃ (c : Ctx) (w : W) (p a s : Key) (pf : Pfl),
+    Bound c w ∧ Inv w.b ∧ w.pfl p = some pf ∧ 0 < pf.capital ∧ canAct c w p s ∧
+    (∀ ops w', run c .hookInPath w ops = some w' →
+      ∃ pf', w'.pfl p = some pf' ∧ pf.capital ≤ pf'.capital) ∧
+    ∃ w', run c .hookFree w [.claim p a s 50, .relayWithdraw p a s 150] = some w' ∧
+      (w'.pfl p).map Pfl.capital = some 0 := by
+  refine ⟨cEx, wEx resolvedFlags, 30, 10, 5, ⟨1, 100, resolvedFlags⟩, wEx_bound _, wEx_inv _, rfl,
+    by decide, ⟨by decide, ⟨20, 5⟩, _, 10, rfl, rfl, rfl, wEx_holds _⟩, fun _ _ h => ?_, ?_⟩
+  · obtain ⟨pf', h1, _, h3⟩ :=
+      hookInPath_bricks_forever (p := 30) (pf := ⟨1, 100, resolvedFlags⟩) rfl rfl h
+    exact ⟨pf', h1, h3⟩
+  · cases hrun : run cEx .hookFree (wEx resolvedFlags)
+        [.claim 30 10 5 50, .relayWithdraw 30 10 5 150] with
+    | none => exact absurd hrun (by decide)
+    | some w' =>
+      refine ⟨w', rfl, ?_⟩
+      have := (show ((run cEx .hookFree (wEx resolvedFlags)
+        [.claim 30 10 5 50, .relayWithdraw 30 10 5 150]).bind fun w => (w.pfl 30).map Pfl.capital)
+          = some 0 by decide)
+      rw [hrun] at this; exact this
 
 /-- F3: two non-holders (7, 8) are indistinguishable for every signer-gated op. -/
 example : ∀ m', holds (wEx Flags.clean) m' 10 7 ↔ holds (wEx Flags.clean) m' 10 8 := by
