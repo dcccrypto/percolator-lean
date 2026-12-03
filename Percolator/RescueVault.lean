@@ -43,7 +43,9 @@
     D4 `d4_rescue_adds_no_gate`, `d4_rescue_never_lowers_exit`, `d4_junior_no_new_refusal` —
        redemption after a rescue is refused only by core liquidity (same rule as before; rescue
        shares are ordinary senior shares); free capital only grows; no incumbent's payout falls
-       (L5); the junior gate was already closed whenever a rescue is admitted.
+       (L5); `d4_rescue_keeps_exit`: every incumbent redemption allowed before a rescue (with a
+       1-atom liquidity margin) is still allowed after it; the junior gate was already closed
+       whenever a rescue is admitted.
     D5 `d5_zero_key` — no admin field; rescue books are independent of the signer and receipt;
        bond-tranche rescue (`tranche ≠ 0`) is refused.
 
@@ -672,6 +674,67 @@ theorem d4_rescue_never_lowers_exit (w w' : World) (u r tr x : Nat) (hI : WInv w
     rw [hS]
     exact incumbent_redemption_not_lowered _ _ _ _ _ sh hst
 
+
+/-- On an admitted reading the capped value equals the uncapped one (`v = V_raw`): the cap
+(`C` or the pricing claim `C_p`) never binds while impaired. -/
+theorem admitted_v_eq_raw (st : RS) (hvc : st.readings.2 < st.c) :
+    st.readings.2 = st.readings.1 := by
+  obtain ⟨c, nav, e, neg, b, S⟩ := st
+  simp only [RS.readings, boundReadings, netOfBackstop, pricingClaim] at hvc ⊢
+  cases neg <;> simp at hvc ⊢ <;> omega
+
+/-- A rescue of `x` raises the capped reading by at most `x`. -/
+theorem rescue_reading_rise_le (st st' : RS) (x m dC : Nat)
+    (h : rescueStep st x = some (st', m, dC)) : st'.readings.2 ≤ st.readings.2 + x := by
+  have ⟨hadm, _, _, _, hst'⟩ := rescueStep_spec st x st' m dC h
+  have ⟨_, _, hvc, _⟩ := admitted_v_pos _ _ _ _ hadm
+  have heq := admitted_v_eq_raw st hvc
+  subst hst'
+  obtain ⟨c, nav, e, neg, b, S⟩ := st
+  simp only [RS.readings, boundReadings, netOfBackstop, pricingClaim] at heq ⊢
+  cases neg <;> simp at heq ⊢ <;> omega
+
+/-- **D4 `d4_rescue_keeps_exit`** (STRENGTHENING): every incumbent redemption that was allowed
+before a rescue with at least a 1-atom liquidity margin is still allowed after it (and pays at
+least as much). Proof: the reading rises by at most `x`, so the payout rises by at most `x + 1`
+(floor dust) while free capital rises by exactly `x`. -/
+theorem d4_rescue_keeps_exit (w w' : World) (u r tr x : Nat) (hI : WInv w)
+    (h : rescue w u r tr x = some w') (u' r' sh : Nat) (hr : r' ≠ r)
+    (hlock : w.rv.lockedIm ≤ w.core.cVault)
+    (hok : w.rcptOwner r' = u' ∧ 0 < sh ∧ sh ≤ w.rcptShares r' ∧ w.payout sh + 1 ≤ w.free) :
+    (∃ w'', seniorRedeem w' u' r' sh = some w'') ∧ w.payout sh ≤ w'.payout sh := by
+  obtain ⟨m, dC, hst, _, hW', _, _, _, _, _, _⟩ := rescue_spec w w' u r tr x hI h
+  have hex := d4_rescue_never_lowers_exit w w' u r tr x hI h
+  have hfree := hex.2.1 hlock
+  have ⟨hsh', hown'⟩ := hex.2.2.1 r' hr
+  have hpay := hex.2.2.2.1 sh
+  have hS' := (rescue_leaves_backstop _ _ _ _ _ hst).2.2.2.2.2
+  have hadm := (rescueStep_spec _ _ _ _ _ hst).1
+  have ⟨_, _, _, hS⟩ := admitted_v_pos _ _ _ _ hadm
+  have hshS : sh ≤ w.rv.rs.S := by
+    have := rcpt_le_owned w hI r'; have := hI.2.1; omega
+  -- payout' ≤ payout + x + 1
+  have hrise := rescue_reading_rise_le _ _ _ _ _ hst
+  have hSm : 0 < w.rv.rs.S + m := by omega
+  have hp' : w'.payout sh ≤ w.payout sh + x + 1 := by
+    unfold World.payout
+    rw [hS']
+    have e1 : sh * w'.rv.rs.readings.2 / (w.rv.rs.S + m) ≤
+        sh * (w.rv.rs.readings.2 + x) / (w.rv.rs.S + m) :=
+      Nat.div_le_div_right (Nat.mul_le_mul_left _ hrise)
+    have ⟨_, e2⟩ := floor_add_split (sh * w.rv.rs.readings.2) (sh * x) (w.rv.rs.S + m) hSm
+    rw [← Nat.mul_add] at e2
+    have e3 : sh * w.rv.rs.readings.2 / (w.rv.rs.S + m) ≤ sh * w.rv.rs.readings.2 / w.rv.rs.S :=
+      Nat.div_le_div_left (by omega) hS
+    have e4 : sh * x / (w.rv.rs.S + m) ≤ x := by
+      apply Nat.div_le_of_le_mul
+      exact Nat.mul_le_mul_right x (show sh ≤ w.rv.rs.S + m by omega)
+    omega
+  refine ⟨(d4_redeem_gate w' u' r' sh).mpr ⟨by rw [hown']; exact hok.1, hok.2.1,
+    by rw [hsh']; exact hok.2.2.1, by omega⟩, ?_⟩
+  rw [hS'] at hpay
+  unfold World.payout; rw [hS']; exact hpay
+
 /-- **D4 `d4_junior_no_new_refusal`**: whenever a rescue is admitted, the junior withdrawal was
 ALREADY refused before it (impaired ⇒ junior gate closed, M1 C1), so a rescue never refuses a
 junior withdrawal that was allowed. -/
@@ -771,6 +834,10 @@ example : ∃ w₁ w₂, rescue w0 9 9 0 310_000_000 = some w₁ ∧ rescue w0 9
   obtain ⟨w₁, h₁⟩ := w0_rescue
   obtain ⟨w₂, h₂⟩ : ∃ w', rescue w0 9 8 0 310_000_000 = some w' := ⟨_, rfl⟩
   exact ⟨w₁, w₂, h₁, h₂, d5_zero_key _ _ _ _ _ _ _ _ w0_inv h₁ h₂⟩
+example : ∃ w', rescue w0 9 9 0 310_000_000 = some w' ∧ ∃ w'', seniorRedeem w' 7 7 1_000 = some w'' := by
+  obtain ⟨w', h⟩ := w0_rescue
+  exact ⟨w', h, (d4_rescue_keeps_exit _ _ _ _ _ _ w0_inv h 7 7 1_000 (by decide) (by decide)
+    ⟨rfl, by decide, by decide, by decide⟩).1⟩
 example : (∃ w', seniorRedeem w0 7 7 1_000 = some w') :=
   (d4_redeem_gate w0 7 7 1_000).mpr ⟨rfl, by decide, by decide, by decide⟩
 example : ∃ w', runOps w0 [.rescue 9 9 0 310_000_000, .insTopup 1 0 10_000_000] = some w' ∧
