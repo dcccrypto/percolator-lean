@@ -7,6 +7,7 @@ import Percolator.OracleAdapter
 import Percolator.RewardModule
 import Percolator.PercolatorVault
 import Percolator.RescueMath
+import Percolator.RescueVault
 import Percolator.AbiProofs
 import Percolator.EwmaOracle
 import Percolator.DispatchCore
