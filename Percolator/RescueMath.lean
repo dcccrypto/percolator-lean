@@ -633,4 +633,295 @@ example : 100 * (100 + 50) ≤ (100 + 31) * 100 + 50 * (100 - 62) :=
 /-- P7w: the entry-reading per-share value does fall (1.00 → 0.873). -/
 theorem nonbound_entry_dilution_witness : (100 + 31) * 100 < 100 * (100 + 50) := by decide
 
+/-! ===========================================================================
+    PART U: insurance units (item 6): mint/burn no-dilution, entitlement
+    =========================================================================== -/
+
+/-- `ins_units_for_topup x U I_mint`: `floor(x*U/I_mint)`, genesis 1:1. -/
+def unitsForTopup (x U Imint : Nat) : Option Nat :=
+  if U = 0 then some x else if Imint = 0 then none else some (x * U / Imint)
+
+/-- `ins_units_to_burn a U I_free`: `ceil(a*U/I_free)` (Rust `mul_div_ceil`). -/
+def unitsToBurn (a U Ifree : Nat) : Option Nat :=
+  if U = 0 ∨ Ifree = 0 ∨ Ifree < a then none
+  else match mulDivCeil a U Ifree with
+    | none => none
+    | some b => if U < b then none else some b
+
+/-- `ins_units_value u U I`: `floor(u*I/U)`, 0 when `U = 0`. -/
+def unitsValue (u U I : Nat) : Option Nat :=
+  if U = 0 then some 0 else if U < u then none else some (u * I / U)
+
+/-- `ins_mint_admissible` (W-1). -/
+def mintAdmissible (x minted U Imint : Nat) : Bool :=
+  if x = 0 then true
+  else if minted = 0 then false
+  else if U = 0 then decide (INS_UNITS_GENESIS_MIN_ATOMS ≤ x)
+  else decide (x - minted * Imint / U ≤ x / BPS + 1)
+
+/-- `ins_burn_admissible` (R-2). -/
+def burnAdmissible (a burned U Ifree cls : Nat) : Bool :=
+  if a = 0 ∨ burned = cls then true
+  else if U = 0 then false
+  else decide (burned * Ifree / U - a ≤ a / BPS + 1)
+
+/-- U1 `topup_no_dilution` (`ins_mint_no_dilution`, Kani `kani_s3_units_mint_burn_no_dilution`). -/
+theorem topup_no_dilution (x U Imint minted : Nat) (_hU : 0 < U) (_hI : 0 < Imint)
+    (hmint : minted = x * U / Imint) : Imint * (U + minted) ≤ (Imint + x) * U := by
+  have h := floor_mul_le (x * U) Imint
+  rw [← hmint] at h
+  rw [Nat.mul_add, Nat.add_mul, Nat.mul_comm Imint minted]; omega
+
+example : 200 * (100 + 31 * 100 / 200) ≤ (200 + 31) * 100 :=
+  topup_no_dilution 31 100 200 _ (by decide) (by decide) rfl
+
+/-- U2 genesis / reset. -/
+theorem topup_genesis (x I : Nat) : unitsForTopup x 0 I = some x := by simp [unitsForTopup]
+theorem topup_reset_needed (x U : Nat) (hU : 0 < U) : unitsForTopup x U 0 = none := by
+  simp [unitsForTopup, Nat.pos_iff_ne_zero.mp hU]
+example : unitsForTopup 5 3 0 = none := topup_reset_needed 5 3 (by decide)
+
+/-- Unfolding the burn on its `some` path. -/
+theorem unitsToBurn_spec (a U Ifree b : Nat) (h : unitsToBurn a U Ifree = some b) :
+    0 < U ∧ 0 < Ifree ∧ a ≤ Ifree ∧ b ≤ U ∧ a * U ≤ b * Ifree ∧ b * Ifree < a * U + Ifree := by
+  unfold unitsToBurn at h
+  by_cases h0 : U = 0 ∨ Ifree = 0 ∨ Ifree < a
+  · simp [h0] at h
+  · simp only [h0, ite_false] at h
+    split at h
+    · cases h
+    · rename_i c hc
+      by_cases hb : U < c
+      · simp [hb] at h
+      · simp only [hb, ite_false, Option.some.injEq] at h
+        subst h
+        have := mulDivCeil_spec a U Ifree c hc
+        omega
+
+/-- U3 `burn_no_dilution` (`ins_burn_no_dilution`). -/
+theorem burn_no_dilution (a U Ifree b : Nat) (h : unitsToBurn a U Ifree = some b) :
+    Ifree * (U - b) ≤ (Ifree - a) * U ∧ a ≤ Ifree ∧ b ≤ U := by
+  have ⟨_, _, ha, hb, hab, _⟩ := unitsToBurn_spec a U Ifree b h
+  refine ⟨?_, ha, hb⟩
+  rw [Nat.mul_sub, Nat.sub_mul, Nat.mul_comm Ifree b]; omega
+
+example : 10 * (100 - 30) ≤ (10 - 3) * 100 ∧ 3 ≤ 10 ∧ 30 ≤ 100 :=
+  burn_no_dilution 3 100 10 30 (by decide)
+
+/-- U4 `burn_backed`: a withdrawer never takes more than its burned units are worth. -/
+theorem burn_backed (a U Ifree b : Nat) (h : unitsToBurn a U Ifree = some b) :
+    a * U ≤ b * Ifree := (unitsToBurn_spec a U Ifree b h).2.2.2.2.1
+
+example : 3 * 100 ≤ 30 * 10 := burn_backed 3 100 10 30 (by decide)
+
+/-- U5 `burn_cap_branch_dead` (RM6): the Rust `b > U` arm cannot fire. -/
+theorem burn_cap_branch_dead (a U Ifree c : Nat) (_hI : 0 < Ifree) (ha : a ≤ Ifree)
+    (hc : mulDivCeil a U Ifree = some c) : c ≤ U := by
+  have ⟨_, _, h2⟩ := mulDivCeil_spec a U Ifree c hc
+  have h3 : a * U ≤ Ifree * U := Nat.mul_le_mul_right U ha
+  have h4 : c * Ifree < (U + 1) * Ifree := by
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm U Ifree]; omega
+  have := Nat.lt_of_mul_lt_mul_right h4
+  omega
+
+example : 30 ≤ 100 := burn_cap_branch_dead 3 100 10 30 (by decide) (by decide) (by decide)
+
+/-- U6 `burn_some_iff`. -/
+theorem burn_some_iff (a U Ifree : Nat) :
+    unitsToBurn a U Ifree ≠ none ↔ 0 < U ∧ 0 < Ifree ∧ a ≤ Ifree := by
+  constructor
+  · intro h
+    match hb : unitsToBurn a U Ifree with
+    | none => exact absurd hb h
+    | some b => have := unitsToBurn_spec a U Ifree b hb; omega
+  · intro ⟨hU, hI, ha⟩
+    obtain ⟨c, hc⟩ := mulDivCeil_some a U Ifree hI
+    have hcU := burn_cap_branch_dead a U Ifree c hI ha hc
+    unfold unitsToBurn
+    have h0 : ¬ (U = 0 ∨ Ifree = 0 ∨ Ifree < a) := by omega
+    simp only [h0, ite_false, hc]
+    simp [Nat.not_lt.mpr hcU]
+
+example : unitsToBurn 3 100 10 ≠ none := (burn_some_iff 3 100 10).mpr (by decide)
+
+/-- Sequential burns: `(U, I)` updated by each admitted burn; `none` if any is refused. Returns
+`(U', I', paid)`. -/
+def burnFold : Nat → Nat → List Nat → Option (Nat × Nat × Nat)
+  | U, I, [] => some (U, I, 0)
+  | U, I, a :: as =>
+    match unitsToBurn a U I with
+    | none => none
+    | some b =>
+      match burnFold (U - b) (I - a) as with
+      | none => none
+      | some (U', I', p) => some (U', I', a + p)
+
+/-- U7 `sequential_withdrawals_solvent`: any list of admitted sequential burns pays exactly
+`I - I'` (so in total ≤ the initial fund), never burns more units than exist, and the per-unit
+value of the remaining units never falls: `I * U' ≤ I' * U`. -/
+theorem sequential_withdrawals_solvent (as : List Nat) :
+    ∀ U I U' I' p, burnFold U I as = some (U', I', p) →
+      p + I' = I ∧ U' ≤ U ∧ I * U' ≤ I' * U := by
+  induction as with
+  | nil => intro U I U' I' p h; simp [burnFold] at h; obtain ⟨rfl, rfl, rfl⟩ := h; simp
+  | cons a as ih =>
+    intro U I U' I' p h
+    simp only [burnFold] at h
+    split at h
+    · cases h
+    · rename_i b hb
+      split at h
+      · cases h
+      · rename_i U2 I2 p2 hf
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        have ⟨hU, hI, ha, hbU, hab, _⟩ := unitsToBurn_spec a U I b hb
+        have ⟨hnd, _, _⟩ := burn_no_dilution a U I b hb
+        have ⟨e1, e2, e3⟩ := ih (U - b) (I - a) U2 I2 p2 hf
+        refine ⟨by omega, by omega, ?_⟩
+        -- I*U2 ≤ I2*U  from  (I-a)*U2 ≤ I2*(U-b)  and  I*(U-b) ≤ (I-a)*U
+        by_cases hUb : U - b = 0
+        · -- then U2 = 0
+          have : U2 = 0 := by omega
+          subst this; simp
+        · have hpos : 0 < U - b := Nat.pos_of_ne_zero hUb
+          have f1 : I * U2 * (U - b) ≤ I2 * U * (U - b) := by
+            calc I * U2 * (U - b) = I * (U - b) * U2 := by
+                  rw [Nat.mul_assoc, Nat.mul_comm U2, ← Nat.mul_assoc]
+              _ ≤ (I - a) * U * U2 := Nat.mul_le_mul_right _ hnd
+              _ = (I - a) * U2 * U := by
+                  rw [Nat.mul_assoc, Nat.mul_comm U U2, ← Nat.mul_assoc]
+              _ ≤ I2 * (U - b) * U := Nat.mul_le_mul_right _ e3
+              _ = I2 * U * (U - b) := by
+                  rw [Nat.mul_assoc, Nat.mul_comm (U - b) U, ← Nat.mul_assoc]
+          exact Nat.le_of_mul_le_mul_right f1 hpos
+
+example : ∃ r, burnFold 100 10 [3, 2] = some r := ⟨_, rfl⟩
+example (U' I' p : Nat) (h : burnFold 100 10 [3, 2] = some (U', I', p)) :
+    p + I' = 10 ∧ U' ≤ 100 ∧ 10 * U' ≤ I' * 100 :=
+  sequential_withdrawals_solvent [3, 2] 100 10 U' I' p h
+
+/-- U8 `mint_admissible_loss_bound` (W-1): an admitted top-up mints something and loses at most
+1 bp + 1 atom to rounding. -/
+theorem mint_admissible_loss_bound (x minted U I : Nat) (hU : 0 < U)
+    (h : mintAdmissible x minted U I = true) (hx : 0 < x) :
+    0 < minted ∧ x ≤ minted * I / U + x / BPS + 1 := by
+  unfold mintAdmissible at h
+  have hx0 : x ≠ 0 := by omega
+  have hU0 : U ≠ 0 := by omega
+  by_cases hm : minted = 0
+  · simp [hx0, hm] at h
+  · simp only [hx0, hm, hU0, ite_false, decide_eq_true_eq] at h
+    omega
+
+example : 0 < 31 ∧ 31 ≤ 31 * 200 / 200 + 31 / BPS + 1 :=
+  mint_admissible_loss_bound 31 31 200 200 (by decide) (by decide) (by decide)
+
+/-- U8 genesis arm. -/
+theorem mint_admissible_genesis (x minted I : Nat) :
+    mintAdmissible x minted 0 I = true ↔ x = 0 ∨ (0 < minted ∧ INS_UNITS_GENESIS_MIN_ATOMS ≤ x) := by
+  unfold mintAdmissible
+  by_cases hx : x = 0
+  · simp [hx]
+  · by_cases hm : minted = 0
+    · simp [hx, hm]
+    · simp [hx, hm]; omega
+
+example : mintAdmissible 1_000_000 1_000_000 0 0 = true :=
+  (mint_admissible_genesis _ _ _).mpr (Or.inr ⟨by decide, by decide⟩)
+
+/-- U9 `burn_admissible_overpay_bound` (R-2): a partial-class burn overpays at most 1 bp + 1. -/
+theorem burn_admissible_overpay_bound (a b U I cls : Nat)
+    (h : burnAdmissible a b U I cls = true) (ha : 0 < a) (hcls : b ≠ cls) (hU : 0 < U) :
+    b * I / U ≤ a + a / BPS + 1 := by
+  unfold burnAdmissible at h
+  have h0 : ¬ (a = 0 ∨ b = cls) := by omega
+  have hU0 : U ≠ 0 := by omega
+  simp only [h0, hU0, ite_false, decide_eq_true_eq] at h
+  omega
+
+example : 30 * 10 / 100 ≤ 3 + 3 / BPS + 1 :=
+  burn_admissible_overpay_bound 3 30 100 10 50 (by decide) (by decide) (by decide) (by decide)
+
+/-- U10 `units_value_le_fund` (single holding). -/
+theorem units_value_le_fund (u U I w : Nat) (h : unitsValue u U I = some w) : w ≤ I := by
+  unfold unitsValue at h
+  by_cases hU : U = 0
+  · simp [hU] at h; omega
+  · by_cases hu : U < u
+    · simp [hU, hu] at h
+    · simp only [hU, hu, ite_false, Option.some.injEq] at h
+      subst h
+      have hu' : u * I ≤ U * I := Nat.mul_le_mul_right I (by omega)
+      exact Nat.div_le_of_le_mul hu'
+
+example : 3 ≤ 10 := units_value_le_fund 30 100 10 3 (by decide)
+
+/-- Sum of floored values over a list of holdings. -/
+def sumFloor (U I : Nat) : List Nat → Nat
+  | [] => 0
+  | u :: us => u * I / U + sumFloor U I us
+
+theorem sumFloor_mul_le (U I : Nat) (us : List Nat) : sumFloor U I us * U ≤ us.sum * I := by
+  induction us with
+  | nil => simp [sumFloor]
+  | cons u us ih =>
+    simp only [sumFloor, List.sum_cons, Nat.add_mul]
+    have := floor_mul_le (u * I) U
+    omega
+
+/-- U10 (partition): the values of any holdings summing to `U` total at most `I` (no unit
+holder can be paid out of another's entitlement). -/
+theorem units_value_partition_le (U I : Nat) (us : List Nat) (hU : 0 < U) (hsum : us.sum = U) :
+    sumFloor U I us ≤ I := by
+  have h := sumFloor_mul_le U I us
+  rw [hsum, Nat.mul_comm U I] at h
+  exact Nat.le_of_mul_le_mul_right h hU
+
+example : sumFloor 100 10 [30, 70] ≤ 10 :=
+  units_value_partition_le 100 10 [30, 70] (by decide) (by decide)
+
+/-! ===========================================================================
+    PART B: backstop netting (the G9 receivable is senior to the rescue)
+    =========================================================================== -/
+
+/-- `vault_value_net_of_backstop` (saturating). -/
+def netOfBackstop (V b : Nat) : Nat := V - b
+
+/-- `vault_lp_senior_pricing_claim c d jsur = c - (d - jsur)` (saturating). -/
+def pricingClaim (c d jsur : Nat) : Nat := c - (d - jsur)
+
+/-- `rescue_bound_readings c nav lp_equity_better backstop`; the signed `i128` equity is
+`(neg, e)`: `+e` when `neg = false`, `-e` when `neg = true`. Returns `(uncapped V, v)`. -/
+def boundReadings (c nav e : Nat) (neg : Bool) (b : Nat) : Nat × Nat :=
+  if !neg then
+    let vr := netOfBackstop (nav + e) b
+    (vr, min vr c)
+  else
+    let cp := pricingClaim c e (nav - c)
+    let vr := netOfBackstop (nav - e) b
+    (vr, min vr cp)
+
+/-- `backstop_recovery_split`. -/
+def backstopRecoverySplit (r o : Nat) : Nat × Nat := (min r o, r - min r o)
+
+/-- B1 `rescue_prices_net_of_backstop`: the rescuer's reading never counts the receivable. -/
+theorem rescue_prices_net_of_backstop (c nav e : Nat) (neg : Bool) (b : Nat) :
+    (boundReadings c nav e neg b).1 = (boundReadings c nav e neg 0).1 - b ∧
+      (boundReadings c nav e neg b).2 ≤ (boundReadings c nav e neg 0).2 := by
+  cases neg <;> simp [boundReadings, netOfBackstop] <;> omega
+
+example : (boundReadings 100 70 5 false 10).1 = (boundReadings 100 70 5 false 0).1 - 10 ∧
+    (boundReadings 100 70 5 false 10).2 ≤ (boundReadings 100 70 5 false 0).2 :=
+  rescue_prices_net_of_backstop 100 70 5 false 10
+
+/-- B3 `recovery_split_exact`: backstop repaid first, exact split. -/
+theorem recovery_split_exact (r o : Nat) :
+    (backstopRecoverySplit r o).1 + (backstopRecoverySplit r o).2 = r ∧
+      (backstopRecoverySplit r o).1 = min r o := by
+  simp [backstopRecoverySplit]; omega
+
+example : (backstopRecoverySplit 7 3).1 + (backstopRecoverySplit 7 3).2 = 7 ∧
+    (backstopRecoverySplit 7 3).1 = min 7 3 := recovery_split_exact 7 3
+
 end Percolator.RescueMath
