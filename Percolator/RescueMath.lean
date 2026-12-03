@@ -327,4 +327,310 @@ theorem x_eff_no_dilution (v x xe S : Nat) (hxe : xe ≤ x) :
 example : 62 * (100 + 30 * 100 / 62) ≤ (62 + 31) * 100 ∧ 30 * 100 / 62 ≤ 31 * 100 / 62 :=
   x_eff_no_dilution 62 31 30 100 (by decide)
 
+/-! ===========================================================================
+    PART P: Pareto bound vs "hold through the loss without the rescue" (THE departure)
+
+    Model (bound vault, lp-equity ≥ 0 branch, no backstop, so the rescue reading is `v = V < C`;
+    junior = 0 at the rescue instant). After the rescue the vault's existing inventory moves by
+    the SAME absolute amount in both worlds: recovery `Δ` (`V ↦ V + Δ`) or loss `L ≤ v`.
+    Senior pool = `min(V, C)` (M1 `split`), junior = `V - min(V, C)`.
+    =========================================================================== -/
+
+/-- Incumbent seniors' value WITHOUT the rescue, after recovery `Δ`. -/
+def incSen0 (v C Δ : Nat) : Nat := min (v + Δ) C
+/-- Junior value WITHOUT the rescue, after recovery `Δ`. -/
+def jun0 (v C Δ : Nat) : Nat := (v + Δ) - min (v + Δ) C
+/-- Incumbent seniors' (floored, pro-rata) value WITH the rescue, after recovery `Δ`. -/
+def incSen1 (v C S x m dC Δ : Nat) : Nat := S * min (v + x + Δ) (C + dC) / (S + m)
+/-- Junior value WITH the rescue, after recovery `Δ`. -/
+def jun1 (v C x dC Δ : Nat) : Nat := (v + x + Δ) - min (v + x + Δ) (C + dC)
+/-- Rescuer's (floored, pro-rata) senior value WITH the rescue. -/
+def rescuerVal (v C S x m dC Δ : Nat) : Nat := m * min (v + x + Δ) (C + dC) / (S + m)
+
+/-- Key cross fact: the rescue pool covers incumbents' pre-rescue value `v` per `S` shares. -/
+theorem pool_cover (v C S x m dC : Nat) (hS : 0 < S) (hv : v < C) (hm : m * v ≤ x * S)
+    (hdC : dC = m * C / S) : v * (S + m) ≤ S * min (v + x) (C + dC) := by
+  have h1 := rescue_value_no_dilution v x S m hm
+  have h2 := rescue_claim_no_dilution v C S m dC hS hv hdC
+  rw [Nat.mul_comm S]
+  rcases Nat.le_total (v + x) (C + dC) with h | h
+  · rw [Nat.min_eq_left h]; exact h1
+  · rw [Nat.min_eq_right h]; exact h2
+
+/-- P1 `pareto_at_rescue_reading` (= L-RES instantiated): with no further move, incumbent seniors
+and the junior are both no worse off with the rescue. -/
+theorem pareto_at_rescue_reading (v C S x m dC : Nat) (hS : 0 < S) (hv : v < C)
+    (hm : m * v ≤ x * S) (hdC : dC = m * C / S) :
+    incSen0 v C 0 ≤ incSen1 v C S x m dC 0 ∧ jun0 v C 0 ≤ jun1 v C x dC 0 := by
+  unfold incSen0 incSen1 jun0 jun1
+  simp only [Nat.add_zero]
+  refine ⟨?_, ?_⟩
+  · rw [Nat.min_eq_left (Nat.le_of_lt hv), Nat.le_div_iff_mul_le (by omega)]
+    exact pool_cover v C S x m dC hS hv hm hdC
+  · omega
+
+example : incSen0 62 100 0 ≤ incSen1 62 100 100 31 50 50 0 ∧ jun0 62 100 0 ≤ jun1 62 100 31 50 0 :=
+  pareto_at_rescue_reading 62 100 100 31 50 50 (by decide) (by decide) (by decide) (by decide)
+
+/-- P2 `pareto_on_further_loss`: on every further loss `L ≤ v` the incumbents (seniors: floored
+pro-rata share; junior: 0 either way) are no worse off with the rescue. No rounding slack. -/
+theorem pareto_on_further_loss (v C S x m dC L : Nat) (hS : 0 < S) (hv : v < C)
+    (hm : m * v ≤ x * S) (hdC : dC = m * C / S) (hL : L ≤ v) :
+    v - L ≤ S * min (v + x - L) (C + dC) / (S + m) ∧
+      (v - L) - min (v - L) C ≤ (v + x - L) - min (v + x - L) (C + dC) := by
+  refine ⟨?_, by omega⟩
+  rw [Nat.le_div_iff_mul_le (by omega)]
+  have hw : v + x - L = (v - L) + x := by omega
+  rw [hw]
+  generalize hW : v - L = w
+  have hwv : w ≤ v := by omega
+  have h2 := rescue_claim_no_dilution v C S m dC hS hv hdC
+  have h3 : w * (S + m) ≤ v * (S + m) := Nat.mul_le_mul_right _ hwv
+  have h4 : m * w ≤ m * v := Nat.mul_le_mul_left _ hwv
+  have h1 : w * (S + m) ≤ (w + x) * S := by
+    apply rescue_value_no_dilution; exact Nat.le_trans h4 hm
+  rw [Nat.mul_comm S]
+  rcases Nat.le_total (w + x) (C + dC) with h | h
+  · rw [Nat.min_eq_left h]; exact h1
+  · rw [Nat.min_eq_right h]; omega
+
+example : 62 - 20 ≤ 100 * min (62 + 31 - 20) (100 + 50) / (100 + 50) ∧
+    (62 - 20) - min (62 - 20) 100 ≤ (62 + 31 - 20) - min (62 + 31 - 20) (100 + 50) :=
+  pareto_on_further_loss 62 100 100 31 50 50 20 (by decide) (by decide) (by decide) (by decide)
+    (by decide)
+
+/-- Core polynomial inequality behind P3 (uncapped case). With `J = v + δ`:
+`(v+x)(S+m)(v+δ) ≤ (v+x)S(v+x+δ) + (S+m)xδ` whenever `m*v ≤ x*S`. -/
+theorem p3_core (v x S m δ : Nat) (hm : m * v ≤ x * S) :
+    (v + x) * (S + m) * (v + δ) ≤ (v + x) * S * (v + x + δ) + (S + m) * x * δ := by
+  have h1 : (v + x) * (m * v) ≤ (v + x) * (x * S) := Nat.mul_le_mul_left _ hm
+  have h2 : δ * (m * v) ≤ δ * (x * S) := Nat.mul_le_mul_left _ hm
+  grind
+
+/-- P3 (FINDING F-M4-1) `senior_recovery_harm_bound`, cross-multiplied frozen form:
+`(v+x)(S+m)·incSen0 ≤ (v+x)·S·min(v+x+Δ, C+dC) + (S+m)·x·(C-v) + (v+x)(S+m)`, i.e. incumbent
+seniors lose at most the fraction `x/(v+x)` of their impairment gap `C - v`, plus 1 atom. -/
+theorem senior_recovery_harm_bound (v C S x m dC Δ : Nat) (hS : 0 < S) (_hv0 : 0 < v)
+    (hv : v < C) (hm : m * v ≤ x * S) (hdC : dC = m * C / S) :
+    (v + x) * (S + m) * incSen0 v C Δ ≤
+      (v + x) * S * min (v + x + Δ) (C + dC) + (S + m) * x * (C - v) + (v + x) * (S + m) := by
+  unfold incSen0
+  rcases Nat.le_total (v + x + Δ) (C + dC) with hcap | hcap
+  · -- cap does not bind: J = min(v+Δ, C) = v + δ, δ ≤ Δ, δ ≤ C - v
+    rw [Nat.min_eq_left hcap]
+    obtain ⟨δ, hδ1, hδ2, hJ⟩ : ∃ δ, δ ≤ Δ ∧ δ ≤ C - v ∧ min (v + Δ) C = v + δ :=
+      ⟨min Δ (C - v), by omega, by omega, by omega⟩
+    rw [hJ]
+    have hc := p3_core v x S m δ hm
+    have e1 : (v + x) * S * (v + x + δ) ≤ (v + x) * S * (v + x + Δ) :=
+      Nat.mul_le_mul_left _ (by omega)
+    have e2 : (S + m) * x * δ ≤ (S + m) * x * (C - v) := Nat.mul_le_mul_left _ hδ2
+    omega
+  · -- cap binds: incSen0 ≤ C and C(S+m) ≤ S(C+dC) + (S+m)
+    rw [Nat.min_eq_right hcap]
+    have ⟨_, hpar⟩ := par_per_share_not_raised C S m dC hS hdC
+    have hJ : min (v + Δ) C ≤ C := Nat.min_le_right _ _
+    have e1 : (v + x) * (S + m) * min (v + Δ) C ≤ (v + x) * (S + m) * C :=
+      Nat.mul_le_mul_left _ hJ
+    have e2 : (v + x) * (C * (S + m)) ≤ (v + x) * ((C + dC) * S + (S + m)) :=
+      Nat.mul_le_mul_left _ (by omega)
+    have e3 : (v + x) * (S + m) * C = (v + x) * (C * (S + m)) := by
+      rw [Nat.mul_assoc, Nat.mul_comm (S + m) C]
+    have e4 : (v + x) * ((C + dC) * S + (S + m)) = (v + x) * S * (C + dC) + (v + x) * (S + m) := by
+      rw [Nat.mul_add, Nat.mul_comm (C + dC) S, ← Nat.mul_assoc]
+    omega
+
+example : (62 + 31) * (100 + 50) * incSen0 62 100 38 ≤
+    (62 + 31) * 100 * min (62 + 31 + 38) (100 + 50) + (100 + 50) * 31 * (100 - 62) +
+      (62 + 31) * (100 + 50) :=
+  senior_recovery_harm_bound 62 100 100 31 50 50 38 (by decide) (by decide) (by decide)
+    (by decide) (by decide)
+
+/-- P3' (STRENGTHENING, floored form of F-M4-1): `incSen0 ≤ incSen1 + floor(x(C-v)/(v+x)) + 1`. -/
+theorem senior_recovery_harm_floor (v C S x m dC Δ : Nat) (hS : 0 < S) (hv0 : 0 < v)
+    (hv : v < C) (hm : m * v ≤ x * S) (hdC : dC = m * C / S) :
+    incSen0 v C Δ ≤ incSen1 v C S x m dC Δ + x * (C - v) / (v + x) + 1 := by
+  unfold incSen1
+  have hSm : 0 < S + m := by omega
+  have hvx : 0 < v + x := by omega
+  generalize hM : min (v + x + Δ) (C + dC) = M
+  generalize hA : S * M / (S + m) = A
+  generalize hB : x * (C - v) / (v + x) = B
+  have hAf : S * M < A * (S + m) + (S + m) := by rw [← hA]; exact lt_floor_succ_mul _ _ hSm
+  have hBf : x * (C - v) < B * (v + x) + (v + x) := by rw [← hB]; exact lt_floor_succ_mul _ _ hvx
+  rcases Nat.le_total (v + x + Δ) (C + dC) with hcap | hcap
+  · -- uncapped: (v+x)(S+m) I0 ≤ (v+x) S M + (S+m) x (C-v)  (no +1 needed)
+    have hM' : M = v + x + Δ := by rw [← hM]; exact Nat.min_eq_left hcap
+    obtain ⟨δ, hδ1, hδ2, hJ⟩ : ∃ δ, δ ≤ Δ ∧ δ ≤ C - v ∧ incSen0 v C Δ = v + δ :=
+      ⟨min Δ (C - v), by omega, by omega, by unfold incSen0; omega⟩
+    rw [hJ]
+    have hc := p3_core v x S m δ hm
+    have e1 : (v + x) * S * (v + x + δ) ≤ (v + x) * S * M :=
+      Nat.mul_le_mul_left _ (by omega)
+    have e2 : (S + m) * x * δ ≤ (S + m) * x * (C - v) := Nat.mul_le_mul_left _ hδ2
+    -- (v+x)(S+m)(v+δ) < (v+x)(S+m)(A+B+2)
+    have e3 : (v + x) * (S * M) ≤ (v + x) * (A * (S + m) + (S + m)) :=
+      Nat.mul_le_mul_left _ (Nat.le_of_lt hAf)
+    have e4 : (S + m) * (x * (C - v)) < (S + m) * (B * (v + x) + (v + x)) :=
+      Nat.mul_lt_mul_of_pos_left hBf hSm
+    have key : (v + x) * (S + m) * (v + δ) < (v + x) * (S + m) * (A + B + 2) := by
+      have r1 : (v + x) * S * M = (v + x) * (S * M) := Nat.mul_assoc _ _ _
+      have r2 : (S + m) * x * (C - v) = (S + m) * (x * (C - v)) := Nat.mul_assoc _ _ _
+      have r3 : (v + x) * (S + m) * (A + B + 2) =
+          (v + x) * (A * (S + m) + (S + m)) + (S + m) * (B * (v + x) + (v + x)) := by grind
+      omega
+    have := Nat.lt_of_mul_lt_mul_left key
+    omega
+  · -- capped: A + 1 ≥ C ≥ incSen0
+    have hM' : M = C + dC := by rw [← hM]; exact Nat.min_eq_right hcap
+    have ⟨_, hpar⟩ := par_per_share_not_raised C S m dC hS hdC
+    have hJ : incSen0 v C Δ ≤ C := by unfold incSen0; exact Nat.min_le_right _ _
+    have hAC : C ≤ A + 1 := by
+      rw [hM'] at hAf
+      have h5 : C * (S + m) < (A + 2) * (S + m) := by
+        have : (A + 2) * (S + m) = A * (S + m) + (S + m) + (S + m) := by grind
+        rw [Nat.mul_comm S (C + dC)] at hAf
+        omega
+      have := Nat.lt_of_mul_lt_mul_right h5
+      omega
+    omega
+
+example : incSen0 62 100 38 ≤ incSen1 62 100 100 31 50 50 38 + 31 * (100 - 62) / (62 + 31) + 1 :=
+  senior_recovery_harm_floor 62 100 100 31 50 50 38 (by decide) (by decide) (by decide)
+    (by decide) (by decide)
+
+/-- P3w `senior_harm_witness` (F-M4-1 is REAL, machine-checked): small scale
+`S=C=100, v=62, x=31, m=50, dC=50, Δ=38` (recovery to par): incumbents 100 without the rescue,
+87 with it. -/
+theorem senior_harm_witness_small :
+    incSen0 62 100 38 = 100 ∧ incSen1 62 100 100 31 50 50 38 = 87 := by decide
+
+/-- P3w at the ADMITTED Rust-test scale (`rescue_rules`): incumbents `1e9 → 873_333_333`. -/
+theorem senior_harm_witness :
+    ∃ v C S x m dC Δ, rescueAdmitted x v C S = .ok () ∧ rescueShares x S v = some m ∧
+      dC = m * C / S ∧ incSen1 v C S x m dC Δ < incSen0 v C Δ :=
+  ⟨620_000_000, 1_000_000_000, 1_000_000_000, 310_000_000, 500_000_000, 500_000_000, 380_000_000,
+    rust_test_admitted, by unfold rescueShares; simp, by decide,
+    by unfold incSen1 incSen0; decide⟩
+
+theorem senior_harm_witness_values :
+    incSen0 620_000_000 1_000_000_000 380_000_000 = 1_000_000_000 ∧
+      incSen1 620_000_000 1_000_000_000 1_000_000_000 310_000_000 500_000_000 500_000_000
+        380_000_000 = 873_333_333 := by
+  unfold incSen0 incSen1; decide
+
+/-- P4 (FINDING F-M4-2) `junior_recovery_harm`: the junior loses at most `dC - x` on any
+recovery, and exactly that (`jun1 + dC = jun0 + x`) on a full recovery. -/
+theorem junior_recovery_harm (v C x dC Δ : Nat) :
+    jun0 v C Δ ≤ jun1 v C x dC Δ + (dC - x) ∧
+      (C ≤ v + Δ → C + dC ≤ v + x + Δ → jun1 v C x dC Δ + dC = jun0 v C Δ + x) := by
+  unfold jun0 jun1; omega
+
+example : jun0 62 100 88 ≤ jun1 62 100 31 50 88 + (50 - 31) ∧
+    (100 ≤ 62 + 88 → 100 + 50 ≤ 62 + 31 + 88 → jun1 62 100 31 50 88 + 50 = jun0 62 100 88 + 31) :=
+  junior_recovery_harm 62 100 31 50 88
+
+/-- P4 with L7: the junior's harm `dC - x` is at most `x*(C-v)/v` (cross-multiplied) and `≤ x`. -/
+theorem junior_harm_le (x v C S m dC : Nat) (hS : 0 < S) (_hv : v < C)
+    (hfloor : C * RESCUE_NAV_FLOOR_BPS ≤ v * BPS) (hm : m * v ≤ x * S) (hdC : dC = m * C / S) :
+    (dC - x) * v ≤ x * (C - v) ∧ dC - x ≤ x := by
+  have ⟨h1, h2⟩ := claim_growth_bound x v C S m dC hS hfloor hm hdC
+  refine ⟨?_, by omega⟩
+  rw [Nat.sub_mul, Nat.mul_sub]; omega
+
+example : (50 - 31) * 62 ≤ 31 * (100 - 62) ∧ 50 - 31 ≤ 31 :=
+  junior_harm_le 31 62 100 100 50 50 (by decide) (by decide) (by decide) (by decide) (by decide)
+
+/-- P4w `junior_harm_witness` small scale: `Δ = 88`: junior 50 without, 31 with (harm 19 = dC-x). -/
+theorem junior_harm_witness_small : jun0 62 100 88 = 50 ∧ jun1 62 100 31 50 88 = 31 := by decide
+
+/-- P4w at the ADMITTED Rust-test scale: junior `500e6 → 310e6`. -/
+theorem junior_harm_witness :
+    ∃ v C S x m dC Δ, rescueAdmitted x v C S = .ok () ∧ rescueShares x S v = some m ∧
+      dC = m * C / S ∧ jun1 v C x dC Δ < jun0 v C Δ :=
+  ⟨620_000_000, 1_000_000_000, 1_000_000_000, 310_000_000, 500_000_000, 500_000_000, 880_000_000,
+    rust_test_admitted, by unfold rescueShares; simp, by decide, by unfold jun1 jun0; decide⟩
+
+theorem junior_harm_witness_values :
+    jun0 620_000_000 1_000_000_000 880_000_000 = 500_000_000 ∧
+      jun1 620_000_000 1_000_000_000 310_000_000 500_000_000 880_000_000 = 310_000_000 := by
+  unfold jun0 jun1; decide
+
+/-- Two floors of a split numerator: `a/n + b/n ≤ (a+b)/n ≤ a/n + b/n + 1`. -/
+theorem floor_add_split (a b n : Nat) (hn : 0 < n) :
+    a / n + b / n ≤ (a + b) / n ∧ (a + b) / n ≤ a / n + b / n + 1 := by
+  have ha := Nat.div_add_mod a n
+  have hb := Nat.div_add_mod b n
+  have hra := Nat.mod_lt a hn
+  have hrb := Nat.mod_lt b hn
+  constructor
+  · rw [Nat.le_div_iff_mul_le hn, Nat.add_mul, Nat.mul_comm (a / n), Nat.mul_comm (b / n)]; omega
+  · have : (a + b) < (a / n + b / n + 1 + 1) * n := by
+      rw [Nat.add_mul, Nat.add_mul, Nat.add_mul, Nat.one_mul, Nat.mul_comm (a / n),
+        Nat.mul_comm (b / n)]; omega
+    have := (Nat.div_lt_iff_lt_mul hn).mpr this
+    omega
+
+/-- P5 `rescuer_gain_is_junior_loss`: on a full recovery nothing is created; at most 1 atom of
+floor dust stays in the pool; the rescuer holds at most `dC` of par, incumbents at most `C`. -/
+theorem rescuer_gain_is_junior_loss (v C S x m dC Δ : Nat) (hS : 0 < S) (hdC : dC = m * C / S)
+    (hfull : C + dC ≤ v + x + Δ) :
+    rescuerVal v C S x m dC Δ ≤ dC ∧ incSen1 v C S x m dC Δ ≤ C ∧
+      incSen1 v C S x m dC Δ + rescuerVal v C S x m dC Δ + jun1 v C x dC Δ ≤ v + x + Δ ∧
+      v + x + Δ ≤ incSen1 v C S x m dC Δ + rescuerVal v C S x m dC Δ + jun1 v C x dC Δ + 1 := by
+  unfold rescuerVal incSen1 jun1
+  rw [Nat.min_eq_right hfull]
+  have hSm : 0 < S + m := by omega
+  have ⟨hpar1, _⟩ := par_per_share_not_raised C S m dC hS hdC
+  have hfl := lt_floor_succ_mul (m * C) S hS
+  rw [← hdC] at hfl
+  have hsum : S * (C + dC) + m * (C + dC) = (C + dC) * (S + m) := by
+    rw [← Nat.add_mul, Nat.mul_comm]
+  have ⟨f1, f2⟩ := floor_add_split (S * (C + dC)) (m * (C + dC)) (S + m) hSm
+  rw [hsum, Nat.mul_div_cancel _ hSm] at f1 f2
+  refine ⟨?_, ?_, by omega, by omega⟩
+  · -- m(C+dC) < (dC+1)(S+m)
+    have : m * (C + dC) < (dC + 1) * (S + m) := by
+      have e : (dC + 1) * (S + m) = dC * S + S + dC * m + m := by grind
+      rw [e, Nat.mul_add, Nat.mul_comm m dC]; omega
+    have := (Nat.div_lt_iff_lt_mul hSm).mpr this
+    omega
+  · apply Nat.div_le_of_le_mul
+    rw [Nat.mul_comm (S + m) C, Nat.mul_comm S (C + dC)]; exact hpar1
+
+example : rescuerVal 62 100 100 31 50 50 88 ≤ 50 ∧ incSen1 62 100 100 31 50 50 88 ≤ 100 ∧
+    incSen1 62 100 100 31 50 50 88 + rescuerVal 62 100 100 31 50 50 88 + jun1 62 100 31 50 88 ≤
+      62 + 31 + 88 ∧
+    62 + 31 + 88 ≤ incSen1 62 100 100 31 50 50 88 + rescuerVal 62 100 100 31 50 50 88 +
+      jun1 62 100 31 50 88 + 1 :=
+  rescuer_gain_is_junior_loss 62 100 100 31 50 50 88 (by decide) (by decide) (by decide)
+
+/-- Incumbents' value after a Toly-style plain deposit of `x` (same `m` shares) into a FLAT pool
+worth `pool` (no par, no claim, no cap). -/
+def flatIncumbent (S m pool : Nat) : Nat := S * pool / (S + m)
+
+/-- P6 `flat_nav_deposit_equivalence`: when the cap does not bind, the rescue gives incumbents
+exactly what a plain NAV deposit into a flat pool would. Hence F-M4-1 is NOT specific to the
+departure; F-M4-2 IS (it comes only from `dC`). -/
+theorem flat_nav_deposit_equivalence (v C S x m dC Δ : Nat) (hcap : v + x + Δ ≤ C + dC) :
+    incSen1 v C S x m dC Δ = flatIncumbent S m (v + x + Δ) := by
+  unfold incSen1 flatIncumbent; rw [Nat.min_eq_left hcap]
+
+example : incSen1 62 100 100 31 50 50 38 = flatIncumbent 100 50 (62 + 31 + 38) :=
+  flat_nav_deposit_equivalence 62 100 100 31 50 50 38 (by decide)
+
+/-- P7 `nonbound_entry_reading_dilution` (non-bound vaults, RM4): priced at the EXIT reading
+`v < par`, the rescue dilutes the ENTRY reading by at most `m*(par - v)`. -/
+theorem nonbound_entry_reading_dilution (par v S x m : Nat) (hv : v ≤ par) (hm : m * v ≤ x * S) :
+    par * (S + m) ≤ (par + x) * S + m * (par - v) := by
+  rw [Nat.mul_add, Nat.add_mul, Nat.mul_sub, Nat.mul_comm par S, Nat.mul_comm m par]
+  have : m * v ≤ par * m := by rw [Nat.mul_comm par m]; exact Nat.mul_le_mul_left _ hv
+  omega
+
+example : 100 * (100 + 50) ≤ (100 + 31) * 100 + 50 * (100 - 62) :=
+  nonbound_entry_reading_dilution 100 62 100 31 50 (by decide) (by decide)
+
+/-- P7w: the entry-reading per-share value does fall (1.00 → 0.873). -/
+theorem nonbound_entry_dilution_witness : (100 + 31) * 100 < 100 * (100 + 50) := by decide
+
 end Percolator.RescueMath
