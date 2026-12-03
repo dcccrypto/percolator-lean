@@ -924,4 +924,179 @@ theorem recovery_split_exact (r o : Nat) :
 example : (backstopRecoverySplit 7 3).1 + (backstopRecoverySplit 7 3).2 = 7 ∧
     (backstopRecoverySplit 7 3).1 = min 7 3 := recovery_split_exact 7 3
 
+/-! ===========================================================================
+    PART L (full reading): the tag-112 handler step, L4 / L5 / B2
+    =========================================================================== -/
+
+/-- Bound-vault state read by the rescue: senior claim `c`, combined NAV `nav`, vault-LP equity
+at the better price `(neg, e)`, backstop receivable `b`, senior shares outstanding `S`. -/
+structure RS where
+  c : Nat
+  nav : Nat
+  e : Nat
+  neg : Bool
+  b : Nat
+  S : Nat
+  deriving Repr
+
+/-- `rescue_readings` on the bound path: `(uncapped V, v)`. -/
+def RS.readings (st : RS) : Nat × Nat := boundReadings st.c st.nav st.e st.neg st.b
+
+/-- `handle_rescue_deposit`, bound path, phases 1 (readings + admission), 3 (pot deposit:
+`nav += x`), 3b (`x_eff = min(V_after - V_before, x)`), 4-5 (mint `m = floor(x_eff*S/v)`,
+refuse `m = 0`, fail-closed L-RES value check) and 6 (`dC = floor(m*C/S)`, fail-closed claim
+check, `C += dC`). Returns `(state', m, dC)`; `none` = refused. -/
+def rescueStep (st : RS) (x : Nat) : Option (RS × Nat × Nat) :=
+  match rescueAdmitted x st.readings.2 st.c st.S with
+  | .error _ => none
+  | .ok () =>
+    let st1 : RS := { st with nav := st.nav + x }
+    let xe := min (st1.readings.1 - st.readings.1) x
+    match rescueShares xe st.S st.readings.2 with
+    | none => none
+    | some m =>
+      if m = 0 then none
+      else if ¬ (st.readings.2 * (st.S + m) ≤ (st.readings.2 + xe) * st.S) then none
+      else match rescueClaimDelta m st.c st.S with
+        | none => none
+        | some dC =>
+          if ¬ (st.readings.2 * (st.S + m) ≤ (st.c + dC) * st.S) then none
+          else some ({ st1 with c := st.c + dC, S := st.S + m }, m, dC)
+
+/-- Everything a successful rescue step establishes (the unpacking lemma). -/
+theorem rescueStep_spec (st : RS) (x : Nat) (st' : RS) (m dC : Nat)
+    (h : rescueStep st x = some (st', m, dC)) :
+    rescueAdmitted x st.readings.2 st.c st.S = .ok () ∧
+      m * st.readings.2 ≤ min ((({ st with nav := st.nav + x } : RS)).readings.1 - st.readings.1) x * st.S ∧
+      0 < m ∧ dC = m * st.c / st.S ∧
+      st' = { st with nav := st.nav + x, c := st.c + dC, S := st.S + m } := by
+  unfold rescueStep at h
+  split at h
+  · cases h
+  · rename_i hadm
+    simp only at h
+    split at h
+    · cases h
+    · rename_i m0 hm0
+      have ⟨hmv, _⟩ := rescuer_pays_at_least_impaired_price _ _ _ _ hm0
+      by_cases hz : m0 = 0
+      · simp [hz] at h
+      · simp only [hz, ite_false] at h
+        split at h
+        · cases h
+        · split at h
+          · cases h
+          · rename_i d0 hd0
+            split at h
+            · cases h
+            · simp only [Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨rfl, rfl, rfl⟩ := h
+              unfold rescueClaimDelta at hd0
+              have hS : st.S ≠ 0 := by
+                have := admitted_v_pos _ _ _ _ hadm; omega
+              simp only [hS, ite_false, Option.some.injEq] at hd0
+              exact ⟨hadm, hmv, Nat.pos_of_ne_zero hz, hd0.symm, rfl⟩
+
+/-- Linear core of L4: after the rescue the capped reading is at least `min(v + x_eff, C + dC)`. -/
+theorem reading_after_ge (st : RS) (x dC : Nat) (hv : 0 < st.readings.2) :
+    min (st.readings.2 + min ((({ st with nav := st.nav + x } : RS)).readings.1 - st.readings.1) x)
+        (st.c + dC) ≤
+      (({ st with nav := st.nav + x, c := st.c + dC } : RS)).readings.2 := by
+  obtain ⟨c, nav, e, neg, b, S⟩ := st
+  simp only [RS.readings, boundReadings, netOfBackstop, pricingClaim] at hv ⊢
+  cases neg <;> simp at hv ⊢ <;> omega
+
+/-- L4 `rescue_lres_full` (STRENGTHENING, the property L-RES is named for, on the FULL certified
+reading incl. the `lp_equity_better < 0` pricing-claim branch, RM3): incumbents' per-share exit
+value at the SAME reading is not lower after a rescue: `v * (S + m) ≤ S * v'`. -/
+theorem rescue_lres_full (st st' : RS) (x m dC : Nat) (h : rescueStep st x = some (st', m, dC)) :
+    st.readings.2 * (st.S + m) ≤ st.S * st'.readings.2 := by
+  have ⟨hadm, hmv, _, hdC, hst'⟩ := rescueStep_spec st x st' m dC h
+  have ⟨hv0, _, hvc, hS⟩ := admitted_v_pos _ _ _ _ hadm
+  have hcover := pool_cover st.readings.2 st.c st.S
+    (min ((({ st with nav := st.nav + x } : RS)).readings.1 - st.readings.1) x) m dC hS hvc hmv hdC
+  have hge := reading_after_ge st x dC hv0
+  subst hst'
+  exact Nat.le_trans hcover (Nat.mul_le_mul_left _ hge)
+
+/-- L5 `incumbent_redemption_not_lowered`: every incumbent's floored redemption payout
+(M1 `seniorRedeem` = `k * v / S`) is not lowered by a rescue at the rescue reading.
+(Strengthened: `k ≤ S` not needed.) -/
+theorem incumbent_redemption_not_lowered (st st' : RS) (x m dC k : Nat)
+    (h : rescueStep st x = some (st', m, dC)) :
+    k * st.readings.2 / st.S ≤ k * st'.readings.2 / (st.S + m) := by
+  have hl := rescue_lres_full st st' x m dC h
+  have ⟨hadm, _⟩ := rescueStep_spec st x st' m dC h
+  have ⟨_, _, _, hS⟩ := admitted_v_pos _ _ _ _ hadm
+  apply div_le_div_of_cross _ _ _ _ hS
+  rw [Nat.mul_assoc, Nat.mul_assoc]
+  apply Nat.mul_le_mul_left
+  rw [Nat.mul_comm st'.readings.2]; exact hl
+
+/-- B2 `rescue_leaves_backstop` (+ frame of the step: equity reading untouched). -/
+theorem rescue_leaves_backstop (st st' : RS) (x m dC : Nat)
+    (h : rescueStep st x = some (st', m, dC)) :
+    st'.b = st.b ∧ st'.e = st.e ∧ st'.neg = st.neg ∧ st'.nav = st.nav + x ∧
+      st'.c = st.c + dC ∧ st'.S = st.S + m := by
+  have ⟨_, _, _, _, hst'⟩ := rescueStep_spec st x st' m dC h
+  subst hst'; simp
+
+/-- RM3 coverage / liveness of the fail-closed checks: on an admitted input with a positive
+mint, the two on-chain L-RES checks NEVER refuse (they are redundant given L1/L2). -/
+theorem rescueStep_some_of_admitted (st : RS) (x : Nat)
+    (hadm : rescueAdmitted x st.readings.2 st.c st.S = .ok ())
+    (hm : min ((({ st with nav := st.nav + x } : RS)).readings.1 - st.readings.1) x * st.S /
+      st.readings.2 ≠ 0) :
+    ∃ r, rescueStep st x = some r := by
+  have ⟨hv0, _, hvc, hS⟩ := admitted_v_pos _ _ _ _ hadm
+  generalize hxe : min ((({ st with nav := st.nav + x } : RS)).readings.1 - st.readings.1) x = xe
+    at hm
+  have hS0 : st.S ≠ 0 := by omega
+  have hv00 : st.readings.2 ≠ 0 := by omega
+  have hmv := floor_mul_le (xe * st.S) st.readings.2
+  have c1 := rescue_value_no_dilution st.readings.2 xe st.S _ hmv
+  have c2 := rescue_claim_no_dilution st.readings.2 st.c st.S (xe * st.S / st.readings.2)
+    (xe * st.S / st.readings.2 * st.c / st.S) hS hvc rfl
+  unfold rescueStep
+  simp only [hadm]
+  rw [hxe]
+  simp only [rescueShares, hS0, hv00, or_self, ite_false, hm, rescueClaimDelta]
+  simp only [c1, c2, not_true_eq_false, ite_false]
+  exact ⟨_, rfl⟩
+
+/-- Rust-test state (`rescue_rules` scale): bound, lp equity ≥ 0, no backstop. -/
+def rustSt : RS := ⟨1_000_000_000, 620_000_000, 0, false, 0, 1_000_000_000⟩
+/-- Same economics on the `lp_equity_better < 0` branch with a backstop receivable outstanding. -/
+def negSt : RS := ⟨1_000_000_000, 1_100_000_000, 400_000_000, true, 50_000_000, 1_000_000_000⟩
+
+theorem rustSt_step :
+    rescueStep rustSt 310_000_000 =
+      some (⟨1_500_000_000, 930_000_000, 0, false, 0, 1_500_000_000⟩, 500_000_000, 500_000_000) :=
+  rfl
+
+theorem negSt_readings : negSt.readings = (650_000_000, 650_000_000) := by decide
+
+theorem negSt_step_some : ∃ r, rescueStep negSt 310_000_000 = some r := ⟨_, rfl⟩
+
+-- non-vacuity of L4 / L5 / B2 on both branches
+example : rustSt.readings.2 * (rustSt.S + 500_000_000) ≤
+    rustSt.S * (⟨1_500_000_000, 930_000_000, 0, false, 0, 1_500_000_000⟩ : RS).readings.2 :=
+  rescue_lres_full _ _ _ _ _ rustSt_step
+example : ∃ st' m dC, rescueStep negSt 310_000_000 = some (st', m, dC) ∧
+    negSt.readings.2 * (negSt.S + m) ≤ negSt.S * st'.readings.2 := by
+  obtain ⟨⟨st', m, dC⟩, h⟩ := negSt_step_some
+  exact ⟨st', m, dC, h, rescue_lres_full _ _ _ _ _ h⟩
+example (k : Nat) : k * rustSt.readings.2 / rustSt.S ≤
+    k * (⟨1_500_000_000, 930_000_000, 0, false, 0, 1_500_000_000⟩ : RS).readings.2 /
+      (rustSt.S + 500_000_000) :=
+  incumbent_redemption_not_lowered _ _ _ _ _ k rustSt_step
+example : (⟨1_500_000_000, 930_000_000, 0, false, 0, 1_500_000_000⟩ : RS).b = rustSt.b :=
+  (rescue_leaves_backstop _ _ _ _ _ rustSt_step).1
+example : ∃ r, rescueStep rustSt 310_000_000 = some r :=
+  rescueStep_some_of_admitted rustSt 310_000_000
+    (by
+      show rescueAdmitted 310_000_000 rustSt.readings.2 1_000_000_000 1_000_000_000 = _
+      rw [show rustSt.readings.2 = 620_000_000 by decide]; exact rust_test_admitted)
+    (by decide)
+
 end Percolator.RescueMath
