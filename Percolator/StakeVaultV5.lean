@@ -74,7 +74,7 @@
      most ONE unit's value, `r2_exempt_overpay_le_one_unit`, which is large exactly when `U` is
      small). *Alternative:* a permanent dead-unit floor at genesis and no class exemption
      (`r2_full_exit_needs_no_exemption` shows a genuine full exit never needs it).
-  4. **Dead shares (V2.2 fact, not a port decision).** Genesis locks `MINIMUM_LIQUIDITY = 1000` LP
+  4. **Dead shares — DECIDED (Khubair, 4 Dec 2026 06:24 GMT): match shipped V2.2 stake, as M1 gfloor = 1000.** Genesis locks `MINIMUM_LIQUIDITY = 1000` LP
      that nobody owns, priced with the N7 `+1/+1` offset. This contradicts frozen StakeMath's
      "no dead shares" note (that kernel describes @50bf3d2); the frozen kernel is not changed.
   5. **Abstract, not compiled; single reading.** The wrapper's ENTRY and EXIT readings are one
