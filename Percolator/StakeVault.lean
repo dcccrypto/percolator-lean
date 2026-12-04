@@ -2,6 +2,27 @@
   Percolator.StakeVault
   **M2 satellite — first-loss insurance stake pool over an abstract footprint world.**
 
+  ## STATUS (gfix, 4 Dec 2026 GMT): LEGACY PRE-v5 MODEL, SUPERSEDED by `Percolator.StakeVaultV5`
+  Gemini REVIEW-M2 (claim-checked in `seats/m2-gfix/CLAIM-CHECK.md`) showed this model is NOT the
+  V2.2 stake line: in `percolator-stake` @c83fc2d `FlushToInsurance` (tag 3) and
+  `RecoverFlushedInsurance` (tag 23) return `DeprecatedV5` (processor.rs:432, :464), a legacy
+  mode-0 pool cannot be created (processor.rs:546), FIRST_LOSS prices on `liquid + deployed`, and
+  deployment is the permissionless `SyncInsuranceDeployment`. The theorems below remain TRUE
+  statements about this abstract pre-v5 model, which is kept unchanged (no statement weakened).
+  They are NOT V2.2 claims. In particular this model admits the recovery snipe and the C9 orphan brick
+  (it lacks both v5 pricing and the legacy A-H2 deposit gate, processor.rs:1110-1140), and its
+  `ZeroKeyW` omits the insurance operator. The V2.2 SV1-SV5 statements are in `StakeVaultV5`.
+  Corrections to the prose below:
+    * "Source semantics … @c83fc2d" is wrong: the handlers follow the pre-v5 stake. The wrapper's Live
+      insurance withdrawal in V2.2 is tag 57 `WithdrawInsuranceAsset`, not tag 23.
+    * SPEC DEPARTURE 4: Rust does NOT refuse a worthless ledger (`U ≠ 0 ∧ I = 0`). It RESETS it
+      (`ins_units_reset_needed`, p4_rescue_ins.rs:42), so this model refuses MORE, and
+      `sv3_creator_flush`'s `uc` clause does not cover the reset path (handled in V5).
+    * `rv_w1_flush_dos` is NOT "liveness only": with `U` small the R-2 class exemption
+      (`burned == class_units`, p4_rescue_ins.rs:154) lets one recovery burn the whole stake class
+      and the excess value goes to the creator class (finding F-M2-R2; V5 `rv_r2_sync_forfeit`,
+      `rv_r2_gh654_forfeit`, size bound `r2_exempt_overpay_le_one_unit`).
+
   Builds the M2 stake pool as a satellite world in the style of M1 `TrancheVault`, M3 `BondVault`
   and M4 `RescueVault` (pure `Nat` kernels + explicit frame fields, NOT compiled sBPF), and proves
   the five core-invariant ties at world level. Re-uses the frozen M2 kernel `Percolator.StakeMath`
@@ -1294,8 +1315,9 @@ theorem rv_w1_bypass_to_U1 :
 
 /-- **`rv_w1_flush_dos`**: from `U = 1`, a 15-token fee inflow makes the admin's 0.5-token flush
 mint zero units, so the W-1 gate refuses it (deployment DoS), while the same flush after an
-honest genesis without the bypass is admitted. Liveness only: the stake class still owns every
-unit, nothing is taken from anyone. -/
+honest genesis without the bypass is admitted. RETRACTED (gfix): this is NOT "liveness only".
+In this `U = 1` state any recovery burns the whole stake class (R-2 exemption) and can forfeit
+almost all of the stake's value to the creator class (F-M2-R2; see `StakeVaultV5`). -/
 theorem rv_w1_flush_dos :
     (runOps w0 [.flush 7 1000000, .recover 3 999999 true, .feeIn 15000000,
       .flush 7 500000]).isNone = true ∧

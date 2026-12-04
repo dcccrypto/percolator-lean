@@ -61,3 +61,4 @@ import Percolator.BondMath
 import Percolator.BondMathGfix
 import Percolator.BondVault
 import Percolator.NftMath
+import Percolator.StakeVaultV5
