@@ -39,6 +39,34 @@
   NAV-priced entry would (`senior_recovery_harm_bound`, finding F-M4-1). So the loss is partly
   socialised onto incumbents' FUTURE upside rather than masked at par.
 
+  **KHUBAIR DECISION 05:06 GMT 4 Dec 2026 (frozen): JUNIORS BEAR THE EXTRA PAR.** F-M4-2 (the
+  rescuer's unfunded par gap `dC − x`) is ACCEPTED AS DESIGN and borne by the junior (creator)
+  tranche on the frozen 3-way statement P4-3way: junior first, then bond holders once the
+  junior's recovery is exhausted. Recovery order unchanged. Proved: `junior_bears_extra_par`
+  (exact accounting identity `b0 + j0 + x = b1 + j1 + dC`; junior charged `min(j0, dC − x)`, bonds
+  the rest) + admitted witness `junior_bears_extra_par_witness`. The Gemini 100% bond-wipeout
+  witness (`bond_wipeout_witness`) stays logged as a finding under this decision; the decision
+  stands.
+
+  **F-M4-3 (Gemini P1-2, flagged for Khubair, design fix open).** A rescue is a FIXED POINT of
+  the impairment ratio (`rescue_ratio_fixed_point`: `v/C` unchanged up to floor dust), so a
+  still-impaired vault re-admits a rescue of up to `10 v'` at once (`rescue_readmissible`);
+  `RESCUE_MAX_MULT` bounds only ONE call. `k` rescues grow the claim up to `11^k`
+  (`chain_claim_bound`), attained (`iterated_rescue_witness`: `1e9 → 1331e9` in 3 calls).
+  Every P3/P4/P4-3way bound above is per rescue (with cumulative totals it still holds, but `x`
+  is then unbounded relative to `v`): `iterated_senior_harm_witness` (incumbents recover 0.075% of
+  their gap), `iterated_bond_wipeout_witness` (a 40e9 bond tranche wiped). Candidate Rust fixes
+  (not decided here): a per-impairment-episode cap on cumulative rescue claim growth, a cooldown,
+  or a recorded episode ceiling on `C`.
+
+  **P1-6 (documented, flagged for Khubair).** Tag 112 does not halt while
+  `senior_draw_outstanding > 0`; `vault_lp_restore_seniors_first` later restores that outstanding
+  draw into the POOLED claim, so the rescuer takes a pro-rata part of the incumbents' booked draw
+  recovery (`draw_restore_windfall`, witness `draw_restore_windfall_witness`: rescuer par
+  `800e6 → 900e6`, incumbents `900e6` instead of `1e9`). L3 (I-RS2) holds at the rescue instant
+  only. Options for Khubair: halt tag 112 while a draw is outstanding, or scale/zero it into `C`
+  before pricing `dC`, or accept.
+
   **What we prove instead (Part P).** Rescue is Pareto-nonnegative for incumbents (a) at the
   rescue reading itself (`pareto_at_rescue_reading`, L-RES) and (b) on every further-loss path
   (`pareto_on_further_loss`). It is NOT pathwise Pareto-nonnegative on recovery paths: the exact
@@ -62,6 +90,13 @@
 
   Bond three-way split: M3 `BondMath` Part A (`sen`/`bnd`/`jun`/`split3`) is COPIED verbatim
   (M3 worktree f7d03a1, not imported); the one M3 fact used is re-proved locally (`bnd_add_jun`).
+
+  Insurance units (Gemini P0-2 / P1-4): the GH#654 genesis (`insGenesisDue`) and the reset
+  (`insResetNeeded`) are ported; `topup_no_capture` / `genesis_topup_no_capture` are the kernel
+  halves of the strengthened D3. F-M4-W1 (V2.2 Rust, logged, dead-unit floor is a follow-up
+  decision): W-1's 1e6 genesis minimum bounds only the first top-up — a partial burn leaves
+  `U = 1` (`w1_partial_burn_to_dust`), after which any top-up worth less than the whole fund is
+  refused (`topup_below_unit_refused`, `w1_dust_admissible_mod`, `w1_dos_witness`).
 
   Other port notes: `Nat` arithmetic drops the Rust u128 overflow arms (overflow = fail closed in
   Rust; every statement is about the `some`/`ok` path, RM6). The dead `|| v == 0` admission arm
@@ -1326,5 +1361,431 @@ example : min ((({ rustSt with nav := rustSt.nav + 310_000_000 } : RS)).readings
       rw [show rustSt.readings.2 = 620_000_000 by decide]; exact rust_test_admitted)
 -- the exit reading is STRICTLY worse in the witness (so L4w is not just L4 restated)
 example : (rustSt.readingsAt 50_000_000 true).2 < rustSt.readings.2 := by decide
+
+/-! ===========================================================================
+    GEMINI REVIEW FIXES (4 Dec 2026, seat port-m4-gfix) — kernel half
+    P0-2 GH#654 genesis/reset · F-M4-3 iterated rescue (P1-2) · Khubair decision 05:06 GMT
+    `junior_bears_extra_par` · P1-1 bond wipeout · F-M4-W1 (P1-4) · P1-6 draw-restore windfall
+    =========================================================================== -/
+
+/-- `ins_units_reset_needed` (p4_rescue_ins.rs): units outstanding while the MINT reading is 0
+(every unit is worth exactly 0); `ins_units_apply_mint` then zeroes the ledger first. -/
+def insResetNeeded (U Imint : Nat) : Bool := U != 0 && Imint == 0
+
+/-- `ins_units_genesis_due` (GH#654): the fund holds value while NO unit exists; the unit hook
+(`ins_units_pre_op`) re-runs the genesis BEFORE any mint or burn, crediting that value to the
+CREATOR class 1:1 at the mint reading. W-1: on Live it needs `I_mint + x ≥ 1_000_000`. -/
+def insGenesisDue (U Imint : Nat) (live : Bool) (x : Nat) : Bool :=
+  U == 0 && Imint != 0 && (!live || decide (INS_UNITS_GENESIS_MIN_ATOMS ≤ Imint + x))
+
+/-- Live genesis condition, unfolded. -/
+theorem genesis_due_live_iff (U Im x : Nat) :
+    insGenesisDue U Im true x = true ↔ U = 0 ∧ 0 < Im ∧ INS_UNITS_GENESIS_MIN_ATOMS ≤ Im + x := by
+  unfold insGenesisDue; simp; omega
+
+/-- Reset condition, unfolded. -/
+theorem reset_needed_iff (U Im : Nat) : insResetNeeded U Im = true ↔ 0 < U ∧ Im = 0 := by
+  unfold insResetNeeded; simp; omega
+
+/-- Genesis and reset never both fire (`U = 0` vs `U ≠ 0`), so their order in the hook is irrelevant. -/
+theorem genesis_reset_disjoint (U Im x : Nat) (live : Bool) (h : insGenesisDue U Im live x = true) :
+    insResetNeeded U Im = false := by
+  unfold insGenesisDue at h; unfold insResetNeeded; simp at h ⊢; omega
+
+/-- While a Live genesis waits (ununitised value below the W-1 minimum together with the
+top-up), a unit-less top-up is REFUSED: nobody can mint against ununitised insurance. -/
+theorem live_genesis_waits_refused (Im x : Nat) (hx : 0 < x)
+    (hnd : insGenesisDue 0 Im true x = false) (hIm : 0 < Im) :
+    mintAdmissible x x 0 Im = false := by
+  have : ¬ (INS_UNITS_GENESIS_MIN_ATOMS ≤ Im + x) := by
+    intro h; have := (genesis_due_live_iff 0 Im x).mpr ⟨rfl, hIm, h⟩; rw [this] at hnd; cases hnd
+  unfold mintAdmissible
+  have hx0 : x ≠ 0 := by omega
+  simp only [hx0, ite_false, ite_true, decide_eq_false_iff_not]
+  omega
+
+/-- **P0-2 kernel `genesis_topup_no_capture`**: after the GH#654 genesis (`U := I_mint = I + b`, all
+creator) a top-up of `x` mints exactly `x`, the top-upper's units are worth at most `x` at the free
+reading, and the creator's units are worth at least the pre-existing free insurance `I`. -/
+theorem genesis_topup_no_capture (I b x : Nat) (hIm : 0 < I + b) :
+    x * (I + b) / (I + b) = x ∧ x * (I + x) / ((I + b) + x) ≤ x ∧
+      I ≤ (I + b) * (I + x) / ((I + b) + x) := by
+  refine ⟨Nat.mul_div_cancel x hIm, ?_, ?_⟩
+  · apply Nat.div_le_of_le_mul
+    rw [Nat.mul_comm ((I + b) + x) x]
+    exact Nat.mul_le_mul_left x (by omega)
+  · rw [Nat.le_div_iff_mul_le (by omega)]
+    simp only [Nat.mul_add, Nat.mul_comm]
+    omega
+
+/-- **P0-2 kernel `topup_no_capture`** (D3 strengthening): a top-up of `x` minting `m` units
+(priced at the mint reading `Im ≥ I`, `m*Im ≤ x*U`) raises its class's entitlement (free reading)
+by at most `x`: `(u+m)(I+x)/(U+m) ≤ u*I/U + x`. Nobody captures value they did not pay. -/
+theorem topup_no_capture (u U I Im x m : Nat) (hu : u ≤ U) (hU : 0 < U) (hm : m * Im ≤ x * U)
+    (hI : I ≤ Im) : (u + m) * (I + x) / (U + m) ≤ u * I / U + x := by
+  have hmI : m * I ≤ x * U := Nat.le_trans (Nat.mul_le_mul_left m hI) hm
+  obtain ⟨d, rfl⟩ : ∃ d, U = u + d := ⟨U - u, by omega⟩
+  have key : (u + d) * ((u + m) * (I + x)) ≤ (u * I + x * (u + d)) * (u + d + m) := by
+    have h1 : d * (m * I) ≤ d * (x * (u + d)) := Nat.mul_le_mul_left d hmI
+    simp only [Nat.mul_add, Nat.mul_comm, Nat.mul_left_comm] at h1 ⊢
+    omega
+  have hq := lt_floor_succ_mul (u * I) (u + d) hU
+  generalize u * I / (u + d) = q at hq ⊢
+  have h2 : (u * I + x * (u + d)) * (u + d + m) < ((q + 1 + x) * (u + d)) * (u + d + m) := by
+    apply Nat.mul_lt_mul_of_pos_right _ (by omega)
+    simp only [Nat.add_mul, Nat.one_mul] at hq ⊢
+    omega
+  have h3 : (u + d) * ((u + m) * (I + x)) < (u + d) * ((q + 1 + x) * (u + d + m)) := by
+    have : ((q + 1 + x) * (u + d)) * (u + d + m) = (u + d) * ((q + 1 + x) * (u + d + m)) := by
+      simp only [Nat.mul_comm, Nat.mul_left_comm]
+    omega
+  have h4 := Nat.lt_of_mul_lt_mul_left h3
+  have h5 : (u + m) * (I + x) / (u + d + m) < q + 1 + x := by
+    rw [Nat.div_lt_iff_lt_mul (by omega)]; exact h4
+  omega
+
+/-- The rescue mint is exactly the floor `m = floor(x_eff * S / v)` (unpacking lemma). -/
+theorem rescueStep_m_eq (st : RS) (x : Nat) (st' : RS) (m dC : Nat)
+    (h : rescueStep st x = some (st', m, dC)) :
+    m = min ((({ st with nav := st.nav + x } : RS)).readings.1 - st.readings.1) x * st.S /
+      st.readings.2 := by
+  unfold rescueStep at h
+  split at h
+  · cases h
+  · rename_i hadm
+    simp only at h
+    split at h
+    · cases h
+    · rename_i m0 hm0
+      unfold rescueShares at hm0
+      have hS : ¬ (st.S = 0 ∨ st.readings.2 = 0) := by
+        have := admitted_v_pos _ _ _ _ hadm; omega
+      simp only [hS, ite_false, Option.some.injEq] at hm0
+      by_cases hz : m0 = 0
+      · simp [hz] at h
+      · simp only [hz, ite_false] at h
+        split at h
+        · cases h
+        · split at h
+          · cases h
+          · split at h
+            · cases h
+            · simp only [Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨_, rfl, _⟩ := h
+              exact hm0.symm
+
+/-- **F-M4-3 `rescue_ratio_fixed_point`** (Gemini P1-2): a rescue is a FIXED POINT of the
+impairment ratio `v / C` up to floor dust: (a) `v * C' ≤ v' * C` — the ratio never falls (so the
+50% NAV floor still holds afterwards), and (b) `v' * C * S < v * C' * S + v * S + v * C` — it
+rises by less than `v/C + v/S` (one atom of each floor). Rescue does NOT cure impairment. -/
+theorem rescue_ratio_fixed_point (st st' : RS) (x m dC : Nat)
+    (h : rescueStep st x = some (st', m, dC)) :
+    st.readings.2 * st'.c ≤ st'.readings.2 * st.c ∧
+      st'.readings.2 * st.c * st.S <
+        st.readings.2 * st'.c * st.S + st.readings.2 * st.S + st.readings.2 * st.c := by
+  have ⟨hadm, hmv, _, hdC, hst'⟩ := rescueStep_spec st x st' m dC h
+  have hm := rescueStep_m_eq st x st' m dC h
+  have hxe := x_eff_eq_x st x hadm
+  rw [hxe] at hmv hm
+  have ⟨hv0, _, hvc, hS⟩ := admitted_v_pos _ _ _ _ hadm
+  have hfl : st.c * RESCUE_NAV_FLOOR_BPS ≤ st.readings.2 * BPS := by
+    have := (admitted_iff _ _ _ _).mp hadm; unfold RESCUE_NAV_FLOOR_BPS; omega
+  have ⟨hg, _⟩ := claim_growth_bound x st.readings.2 st.c st.S m dC hS hfl hmv hdC
+  have hge := reading_after_ge st x dC hv0
+  rw [hxe] at hge
+  have hrise := rescue_reading_rise_le_worse st st' x m dC h st.e st.neg (Int.le_refl _)
+  have hc' : st'.c = st.c + dC := by rw [hst']
+  have hv'eq : st'.readings.2 = (({ st with nav := st.nav + x, c := st.c + dC } : RS)).readings.2 := by
+    rw [hst']; rfl
+  have hrd : (st'.readingsAt st.e st.neg).2 = st'.readings.2 := by
+    rw [hst']; rfl
+  have hrd0 : (st.readingsAt st.e st.neg).2 = st.readings.2 := rfl
+  rw [hrd, hrd0] at hrise
+  rw [← hv'eq] at hge
+  rw [hc']
+  generalize st.readings.2 = v at *
+  generalize st'.readings.2 = v' at *
+  generalize st.c = C at *
+  generalize st.S = S at *
+  have hq1 := lt_floor_succ_mul (x * S) v hv0
+  rw [← hm] at hq1
+  have hq2 := lt_floor_succ_mul (m * C) S hS
+  rw [← hdC] at hq2
+  constructor
+  · by_cases hcap : C + dC ≤ v'
+    · have e1 : v * (C + dC) ≤ C * (C + dC) := Nat.mul_le_mul_right _ (by omega)
+      have e2 : (C + dC) * C ≤ v' * C := Nat.mul_le_mul_right _ hcap
+      rw [Nat.mul_comm C (C + dC)] at e1
+      omega
+    · have hvx : v + x ≤ v' := by omega
+      have e2 : (v + x) * C ≤ v' * C := Nat.mul_le_mul_right _ hvx
+      simp only [Nat.mul_add, Nat.mul_comm] at e2 hg ⊢
+      omega
+  · have h1 : x * S * C < (m * v + v) * C := Nat.mul_lt_mul_of_pos_right hq1 (by omega)
+    have h2 : m * C * v < (dC * S + S) * v := Nat.mul_lt_mul_of_pos_right hq2 hv0
+    have h3 : v' * C * S ≤ (v + x) * C * S := Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hrise)
+    simp only [Nat.mul_add, Nat.mul_comm, Nat.mul_left_comm] at h1 h2 h3 ⊢
+    omega
+
+
+/-- **F-M4-3 `rescue_readmissible`**: if a vault is still impaired after an admitted rescue, a
+SECOND rescue of any `x2 ∈ [RESCUE_MIN_ATOMS, RESCUE_MAX_MULT * v']` is admitted at once (even in
+the same transaction): the per-call cap `RESCUE_MAX_MULT` is measured against the NEW reading. -/
+theorem rescue_readmissible (st st' : RS) (x m dC x2 : Nat)
+    (h : rescueStep st x = some (st', m, dC)) (himp : st'.readings.2 < st'.c)
+    (hmin : RESCUE_MIN_ATOMS ≤ x2) (hmax : x2 ≤ RESCUE_MAX_MULT * st'.readings.2) :
+    rescueAdmitted x2 st'.readings.2 st'.c st'.S = .ok () := by
+  have ⟨hfp, _⟩ := rescue_ratio_fixed_point st st' x m dC h
+  have ⟨hadm, _, _, _, hst'⟩ := rescueStep_spec st x st' m dC h
+  have hA := (admitted_iff _ _ _ _).mp hadm
+  have hS' : st'.S = st.S + m := by rw [hst']
+  rw [admitted_iff]
+  unfold RESCUE_MAX_MULT at hmax
+  refine ⟨by omega, by omega, himp, ?_, hmin, by omega⟩
+  -- c' * 5000 * c ≤ v * c' * BPS ≤ v' * c * BPS
+  have hc0 : 0 < st.c := by omega
+  have e1 : st'.c * 5000 * st.c ≤ st'.c * (st.readings.2 * BPS) := by
+    rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left _ (by rw [Nat.mul_comm]; exact hA.2.2.2.1)
+  have e2 : st.readings.2 * st'.c * BPS ≤ st'.readings.2 * st.c * BPS := Nat.mul_le_mul_right _ hfp
+  have e3 : st'.c * 5000 * st.c ≤ st'.readings.2 * BPS * st.c := by
+    simp only [Nat.mul_comm, Nat.mul_left_comm] at e1 e2 ⊢; omega
+  exact Nat.le_of_mul_le_mul_right e3 hc0
+
+/-- **F-M4-3 per-step bound**: one rescue multiplies the senior claim by at most
+`RESCUE_MAX_MULT + 1 = 11` (`dC ≤ 10 C`). -/
+theorem rescue_claim_le_mult (st st' : RS) (x m dC : Nat)
+    (h : rescueStep st x = some (st', m, dC)) : st'.c ≤ (RESCUE_MAX_MULT + 1) * st.c := by
+  have ⟨hadm, hmv, _, hdC, hst'⟩ := rescueStep_spec st x st' m dC h
+  have hxe := x_eff_eq_x st x hadm
+  rw [hxe] at hmv
+  have hA := (admitted_iff _ _ _ _).mp hadm
+  have ⟨hv0, _, _, hS⟩ := admitted_v_pos _ _ _ _ hadm
+  have hfl : st.c * RESCUE_NAV_FLOOR_BPS ≤ st.readings.2 * BPS := by
+    unfold RESCUE_NAV_FLOOR_BPS; omega
+  have ⟨hg, _⟩ := claim_growth_bound x st.readings.2 st.c st.S m dC hS hfl hmv hdC
+  have hc' : st'.c = st.c + dC := by rw [hst']
+  have hx10 : x * st.c ≤ (10 * st.c) * st.readings.2 :=
+    calc x * st.c ≤ 10 * st.readings.2 * st.c := Nat.mul_le_mul_right st.c hA.2.2.2.2.2
+      _ = 10 * st.c * st.readings.2 := by
+        rw [Nat.mul_assoc, Nat.mul_comm st.readings.2, ← Nat.mul_assoc]
+  have hd : dC ≤ 10 * st.c := Nat.le_of_mul_le_mul_right (Nat.le_trans hg hx10) hv0
+  unfold RESCUE_MAX_MULT; omega
+
+/-- `k` consecutive tag-112 rescues (bound path) on one vault. -/
+def rescueChain : RS → List Nat → Option RS
+  | st, [] => some st
+  | st, x :: xs => match rescueStep st x with
+    | none => none
+    | some (st', _, _) => rescueChain st' xs
+
+/-- **F-M4-3 iterated bound `chain_claim_bound`**: after `k` rescues the claim is at most
+`11^k` times the initial claim — and `iterated_rescue_witness` ATTAINS `11^3`: the cap has no
+multi-transaction teeth, only a per-call exponential. -/
+theorem chain_claim_bound (xs : List Nat) :
+    ∀ st st', rescueChain st xs = some st' → st'.c ≤ (RESCUE_MAX_MULT + 1) ^ xs.length * st.c := by
+  induction xs with
+  | nil => intro st st' h; simp only [rescueChain, Option.some.injEq] at h; subst h; simp
+  | cons x xs ih =>
+    intro st st' h
+    simp only [rescueChain] at h
+    split at h
+    · cases h
+    · rename_i st1 m dC hs
+      have h1 := rescue_claim_le_mult st st1 x m dC hs
+      have h2 := ih st1 st' h
+      rw [List.length_cons, Nat.pow_succ]
+      calc st'.c ≤ (RESCUE_MAX_MULT + 1) ^ xs.length * st1.c := h2
+        _ ≤ (RESCUE_MAX_MULT + 1) ^ xs.length * ((RESCUE_MAX_MULT + 1) * st.c) :=
+          Nat.mul_le_mul_left _ h1
+        _ = (RESCUE_MAX_MULT + 1) ^ xs.length * (RESCUE_MAX_MULT + 1) * st.c :=
+          (Nat.mul_assoc _ _ _).symm
+
+/-- Chain states of the max-multiplier witness (impairment ratio 62% at every step). -/
+def chainSt1 : RS := ⟨11_000_000_000, 6_820_000_000, 0, false, 0, 11_000_000_000⟩
+def chainSt2 : RS := ⟨121_000_000_000, 75_020_000_000, 0, false, 0, 121_000_000_000⟩
+def chainSt3 : RS := ⟨1_331_000_000_000, 825_220_000_000, 0, false, 0, 1_331_000_000_000⟩
+
+theorem chain_step1 :
+    rescueStep rustSt 6_200_000_000 = some (chainSt1, 10_000_000_000, 10_000_000_000) := rfl
+theorem chain_step2 :
+    rescueStep chainSt1 68_200_000_000 = some (chainSt2, 110_000_000_000, 110_000_000_000) := rfl
+theorem chain_step3 :
+    rescueStep chainSt2 750_200_000_000 = some (chainSt3, 1_210_000_000_000, 1_210_000_000_000) := rfl
+
+/-- **F-M4-3 witness `iterated_rescue_witness`** (Rust-test vault, every step at the cap
+`x_k = 10 * v_k`): three admitted rescues pump `C` from `1e9` to `1331e9 = 11^3 * C`, the
+unfunded gap `C - v` by the same `11^3`, keep the ratio `v/C = 62%` EXACTLY, and a fourth rescue of
+`7.5022e12` is admitted. -/
+theorem iterated_rescue_witness :
+    rescueChain rustSt [6_200_000_000, 68_200_000_000, 750_200_000_000] = some chainSt3 ∧
+      6_200_000_000 = RESCUE_MAX_MULT * rustSt.readings.2 ∧
+      68_200_000_000 = RESCUE_MAX_MULT * chainSt1.readings.2 ∧
+      750_200_000_000 = RESCUE_MAX_MULT * chainSt2.readings.2 ∧
+      chainSt3.c = (RESCUE_MAX_MULT + 1) ^ 3 * rustSt.c ∧
+      chainSt3.c - chainSt3.readings.2 = (RESCUE_MAX_MULT + 1) ^ 3 * (rustSt.c - rustSt.readings.2) ∧
+      chainSt3.readings.2 * rustSt.c = rustSt.readings.2 * chainSt3.c ∧
+      rescueAdmitted 7_502_200_000_000 chainSt3.readings.2 chainSt3.c chainSt3.S = .ok () := by
+  refine ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+  rw [admitted_iff]; decide
+
+/-- F-M4-3 x F-M4-1: after the 3-rescue chain (totals `x = 824.6e9`, `m = dC = 1330e9`) a
+recovery of the ORIGINAL loss (`Δ = 380e6`) returns incumbents `620_285_499` instead of `1e9`:
+they recover 0.075% of their impairment gap (the single-rescue bound `x(C-v)/(v+x)` with the
+cumulative `x` tends to the whole gap). -/
+theorem iterated_senior_harm_witness :
+    incSen0 620_000_000 1_000_000_000 380_000_000 = 1_000_000_000 ∧
+      incSen1 620_000_000 1_000_000_000 1_000_000_000 824_600_000_000 1_330_000_000_000
+        1_330_000_000_000 380_000_000 = 620_285_499 := by decide
+
+/-- F-M4-3 x F-M4-2: after the same chain a 40e9 bond tranche that a `40.38e9` recovery would
+make whole without rescue receives 0. -/
+theorem iterated_bond_wipeout_witness :
+    split3 (620_000_000 + 40_380_000_000) 1_000_000_000 40_000_000_000 =
+        (1_000_000_000, 40_000_000_000, 0) ∧
+      split3 (620_000_000 + 824_600_000_000 + 40_380_000_000)
+        (1_000_000_000 + 1_330_000_000_000) 40_000_000_000 = (865_600_000_000, 0, 0) := by
+  simp only [split3, jun, bnd, sen]; decide
+
+/-- **KHUBAIR DECISION 05:06 GMT 4 Dec — `junior_bears_extra_par`** (F-M4-2 accepted as
+design, on the frozen 3-way statement P4-3way). On any recovery where the seniors are whole in
+both worlds (`C ≤ v+Δ`, `C+dC ≤ v+x+Δ`): the senior layer pays par on the rescuer's claim too
+(`sen1 = sen0 + dC`), and the EXACT accounting identity `b0 + j0 + x = b1 + j1 + dC` holds — the
+rescuer's unfunded par gap `dC − x` is charged entirely to the sub-senior layers; when `x ≤ dC`
+the JUNIOR is charged first, exactly `min(j0, dC − x)` (`j1 = j0 − (dC − x)`), and the BOND
+holders only the remainder (`b1 = b0 − ((dC − x) − j0)`). Recovery order unchanged. -/
+theorem junior_bears_extra_par (v C K x dC Δ : Nat) (hs0 : C ≤ v + Δ) (hs1 : C + dC ≤ v + x + Δ) :
+    (split3 (v + x + Δ) (C + dC) K).1 = (split3 (v + Δ) C K).1 + dC ∧
+      (split3 (v + Δ) C K).2.1 + (split3 (v + Δ) C K).2.2 + x =
+        (split3 (v + x + Δ) (C + dC) K).2.1 + (split3 (v + x + Δ) (C + dC) K).2.2 + dC ∧
+      (x ≤ dC →
+        (split3 (v + Δ) C K).2.1 + (split3 (v + Δ) C K).2.2 =
+          (split3 (v + x + Δ) (C + dC) K).2.1 + (split3 (v + x + Δ) (C + dC) K).2.2 + (dC - x) ∧
+        (split3 (v + x + Δ) (C + dC) K).2.2 = (split3 (v + Δ) C K).2.2 - (dC - x) ∧
+        (split3 (v + x + Δ) (C + dC) K).2.1 =
+          (split3 (v + Δ) C K).2.1 - ((dC - x) - (split3 (v + Δ) C K).2.2)) := by
+  simp only [split3, jun, bnd, sen]; omega
+
+/-- Admitted witness (Rust-test scale, `K = 100e6`, `Δ = 880e6`): junior `400e6 → 210e6`
+(charged the whole `190e6 = dC − x`), bonds `100e6 → 100e6`. -/
+theorem junior_bears_extra_par_witness :
+    rescueAdmitted 310_000_000 620_000_000 1_000_000_000 1_000_000_000 = .ok () ∧
+      rescueShares 310_000_000 1_000_000_000 620_000_000 = some 500_000_000 ∧
+      500_000_000 = 500_000_000 * 1_000_000_000 / 1_000_000_000 ∧
+      split3 (620_000_000 + 880_000_000) 1_000_000_000 100_000_000 =
+        (1_000_000_000, 100_000_000, 400_000_000) ∧
+      split3 (620_000_000 + 310_000_000 + 880_000_000) (1_000_000_000 + 500_000_000) 100_000_000 =
+        (1_500_000_000, 100_000_000, 210_000_000) := by
+  refine ⟨rust_test_admitted, by unfold rescueShares; simp, by decide, ?_, ?_⟩ <;>
+    simp only [split3, jun, bnd, sen] <;> decide
+
+/-- **P1-1 `bond_wipeout_witness`** (Gemini, ADMITTED, Rust-test scale; logged as a finding under
+the Khubair 05:06 decision, which stands): `K = 190e6`, `Δ = 570e6` — without rescue bonds recover
+100% (`190e6`), with one rescue they get `0` (100% bond-recovery wipeout; junior 0 in both). -/
+theorem bond_wipeout_witness :
+    ∃ v C S K x m dC Δ, rescueAdmitted x v C S = .ok () ∧ rescueShares x S v = some m ∧
+      dC = m * C / S ∧ 0 < K ∧
+      (split3 (v + Δ) C K).2.1 = K ∧ (split3 (v + x + Δ) (C + dC) K).2.1 = 0 :=
+  ⟨620_000_000, 1_000_000_000, 1_000_000_000, 190_000_000, 310_000_000, 500_000_000,
+    500_000_000, 570_000_000, rust_test_admitted, by unfold rescueShares; simp, by decide,
+    by decide, by simp only [split3, bnd, sen]; decide, by simp only [split3, bnd, sen]; decide⟩
+
+/-- **F-M4-W1 `w1_partial_burn_to_dust`** (Gemini P1-4, V2.2 Rust): the W-1 genesis minimum
+bounds only the FIRST top-up: from the minimal genesis (`U = I = 1e6`, one class) a partial burn
+of `999_999` is admitted (burn and R-2) and leaves `U = 1`. -/
+theorem w1_partial_burn_to_dust :
+    unitsToBurn 999_999 1_000_000 1_000_000 = some 999_999 ∧
+      burnAdmissible 999_999 999_999 1_000_000 1_000_000 1_000_000 = true ∧
+      mintAdmissible 1_000_000 1_000_000 0 0 = true ∧ 1_000_000 - 999_999 = 1 := by decide
+
+/-- F-M4-W1 DoS: a top-up worth less than one unit (`x*U < I_mint`) mints 0 and is refused. With
+`U = 1` one unit is ALL of `I`. -/
+theorem topup_below_unit_refused (x U Im minted : Nat) (hx : 0 < x) (hU : 0 < U) (h : x * U < Im)
+    (hm : unitsForTopup x U Im = some minted) : mintAdmissible x minted U Im = false := by
+  unfold unitsForTopup at hm
+  have hU0 : U ≠ 0 := by omega
+  have hI0 : Im ≠ 0 := by omega
+  simp only [hU0, hI0, ite_false, Option.some.injEq] at hm
+  have : minted = 0 := by rw [← hm]; exact Nat.div_eq_of_lt h
+  subst this
+  unfold mintAdmissible
+  have hx0 : x ≠ 0 := by omega
+  simp [hx0]
+
+/-- F-M4-W1 DoS (exact): at `U = 1` a top-up is admitted only if `x mod I_mint ≤ x/10_000 + 1`,
+i.e. only within a 1-bp window just above a multiple of the whole fund. -/
+theorem w1_dust_admissible_mod (x J : Nat) (_hJ : 0 < J)
+    (h : mintAdmissible x (x * 1 / J) 1 J = true) : x % J ≤ x / BPS + 1 := by
+  rw [Nat.mul_one] at h
+  unfold mintAdmissible at h
+  by_cases hx : x = 0
+  · subst hx; simp
+  · by_cases hm : x / J = 0
+    · simp [hx, hm] at h
+    · have h1 : (1 : Nat) ≠ 0 := by decide
+      simp only [hx, hm, h1, ite_false, decide_eq_true_eq, Nat.div_one] at h
+      have e := Nat.div_add_mod x J
+      have e2 : x / J * J = J * (x / J) := Nat.mul_comm _ _
+      omega
+
+/-- F-M4-W1 witness: `U = 1`, `I = 15e6` (fees): top-ups of `5e6` and `100e6` are both refused. -/
+theorem w1_dos_witness :
+    unitsForTopup 5_000_000 1 15_000_000 = some 0 ∧
+      mintAdmissible 5_000_000 0 1 15_000_000 = false ∧
+      unitsForTopup 100_000_000 1 15_000_000 = some 6 ∧
+      mintAdmissible 100_000_000 6 1 15_000_000 = false := by decide
+
+/-- **P1-6 `draw_restore_windfall`** (documented, flagged): when `vault_lp_restore_seniors_first`
+later restores `D` of the incumbents' booked `senior_draw_outstanding` into the POOLED claim, the
+rescuer's `m` shares take at least `floor(m*D/(S+m))` of it on top of their par. -/
+theorem draw_restore_windfall (m S Cp D : Nat) (hS : 0 < S + m) :
+    m * Cp / (S + m) + m * D / (S + m) ≤ m * (Cp + D) / (S + m) := by
+  rw [Nat.mul_add]; exact (floor_add_split _ _ _ hS).1
+
+/-- P1-6 witness (Gemini numbers: `C = 800e6`, `S = 1e9`, net reading `v = 500e6`, outstanding draw
+`200e6`, `x = 500e6`, admitted): rescuer par `800e6 → 900e6` after restoration; incumbents get
+`900e6` instead of the `1e9` they would have recovered without the rescue. -/
+theorem draw_restore_windfall_witness :
+    rescueAdmitted 500_000_000 500_000_000 800_000_000 1_000_000_000 = .ok () ∧
+      rescueShares 500_000_000 1_000_000_000 500_000_000 = some 1_000_000_000 ∧
+      1_000_000_000 * 800_000_000 / 1_000_000_000 = 800_000_000 ∧
+      1_000_000_000 * (800_000_000 + 800_000_000 + 200_000_000) / (1_000_000_000 + 1_000_000_000) =
+        900_000_000 ∧
+      800_000_000 < 900_000_000 ∧ 900_000_000 < 800_000_000 + 200_000_000 := by
+  refine ⟨?_, by unfold rescueShares; simp, by decide, by decide, by decide, by decide⟩
+  rw [admitted_iff]; unfold BPS RESCUE_MIN_ATOMS; omega
+
+-- non-vacuity (Gemini review fixes)
+example : insGenesisDue 0 10_000_000 true 0 = true := by decide
+example : insResetNeeded 5 0 = true := (reset_needed_iff 5 0).mpr ⟨by decide, rfl⟩
+example : insResetNeeded 0 10_000_000 = false :=
+  genesis_reset_disjoint 0 10_000_000 0 true (by decide)
+example : mintAdmissible 5 5 0 10 = false := live_genesis_waits_refused 10 5 (by decide) (by decide) (by decide)
+example : 1_000_000 * 10_000_000 / 10_000_000 = 1_000_000 ∧
+    1_000_000 * (10_000_000 + 1_000_000) / (10_000_000 + 1_000_000) ≤ 1_000_000 ∧
+    10_000_000 ≤ (10_000_000 + 0) * (10_000_000 + 1_000_000) / ((10_000_000 + 0) + 1_000_000) :=
+  genesis_topup_no_capture 10_000_000 0 1_000_000 (by decide)
+example : (300 + 31 * 500 / 600) * (500 + 31) / (500 + 31 * 500 / 600) ≤ 300 * 500 / 500 + 31 :=
+  topup_no_capture 300 500 500 600 31 _ (by decide) (by decide) (Nat.div_mul_le_self _ _) (by decide)
+example : (500_000_000 : Nat) = min ((({ rustSt with nav := rustSt.nav + 310_000_000 } : RS)).readings.1 -
+    rustSt.readings.1) 310_000_000 * rustSt.S / rustSt.readings.2 :=
+  rescueStep_m_eq _ _ _ _ _ rustSt_step
+example : rustSt.readings.2 * chainSt1.c ≤ chainSt1.readings.2 * rustSt.c :=
+  (rescue_ratio_fixed_point _ _ _ _ _ chain_step1).1
+example : rescueAdmitted 68_200_000_000 chainSt1.readings.2 chainSt1.c chainSt1.S = .ok () :=
+  rescue_readmissible _ _ _ _ _ _ chain_step1 (by decide) (by decide) (by decide)
+example : chainSt1.c ≤ (RESCUE_MAX_MULT + 1) * rustSt.c := rescue_claim_le_mult _ _ _ _ _ chain_step1
+example : chainSt3.c ≤ (RESCUE_MAX_MULT + 1) ^ 3 * rustSt.c :=
+  chain_claim_bound [6_200_000_000, 68_200_000_000, 750_200_000_000] _ _ iterated_rescue_witness.1
+example : (split3 (620_000_000 + 310_000_000 + 880_000_000) (1_000_000_000 + 500_000_000)
+      100_000_000).2.2 = (split3 (620_000_000 + 880_000_000) 1_000_000_000 100_000_000).2.2 -
+      (500_000_000 - 310_000_000) :=
+  ((junior_bears_extra_par 620_000_000 1_000_000_000 100_000_000 310_000_000 500_000_000
+    880_000_000 (by decide) (by decide)).2.2 (by decide)).2.1
+example : mintAdmissible 5 0 1 15 = false := topup_below_unit_refused 5 1 15 0 (by decide) (by decide)
+  (by decide) (by decide)
+example : (30 : Nat) % 15 ≤ 30 / BPS + 1 := w1_dust_admissible_mod 30 15 (by decide) (by decide)
+example : 1_000_000_000 * 800_000_000 / 2_000_000_000 + 1_000_000_000 * 200_000_000 / 2_000_000_000 ≤
+    1_000_000_000 * (800_000_000 + 200_000_000) / (1_000_000_000 + 1_000_000_000) :=
+  draw_restore_windfall _ _ _ _ (by decide)
 
 end Percolator.RescueMath
