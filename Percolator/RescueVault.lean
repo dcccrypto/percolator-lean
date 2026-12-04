@@ -54,14 +54,24 @@
        `d3_ins_topup_nonparticipant` — a rescue never changes `I`, `U`, any class's units or the
        backstop, so every unit holder's entitlement is unchanged; an insurance withdrawal is fully
        backed (`a*U ≤ b*I`) and never lowers a non-participant class's entitlement; a top-up never
-       lowers it either (at the free reading AND the mint reading).
-    D4 `d4_redeem_gate`, `d4_rescue_never_lowers_exit`, `d4_junior_no_new_refusal` —
-       redemption after a rescue is refused only by pot liquidity (same rule as before; rescue
-       shares are ordinary senior shares); free pot principal only grows; no incumbent's payout
-       falls at the EXIT (worse) reading (L5w) nor at the rescue reading (L5);
-       `d4_rescue_keeps_exit`: every incumbent tag-77 redemption (exit reading) allowed before a
-       rescue (with a 1-atom liquidity margin) is still allowed after it; the junior gate was
-       already closed in the pre-state whenever a rescue is admitted.
+       lowers it either (at the free reading AND the mint reading). Gemini P0-2 (4 Dec): both unit
+       hooks now run the GH#654 genesis (`ins_units_genesis_due`) and the mint path the reset
+       (`ins_units_reset_needed`) FIRST (`preBooks` / `World.prep`); STRENGTHENED by
+       `d3_topup_no_capture` (a top-up raises its class's entitlement by at most `x`) and
+       `d3_gh654_closed` (with `U = 0` a STAKE top-up leaves STAKE ≤ `x` and the CREATOR ≥ all
+       pre-existing `I`); the reviewed theft is refused (`gh654_theft_refused`). D3 models Live
+       `INS_OP_BURN` only (tag-41 terminal cross-class burn out of model).
+    D4 `d4_redeem_gate`, `d4_redeem_gate_frozen`, `d4_rescue_never_lowers_exit`,
+       `d4_rescue_keeps_exit`, `d4_junior_no_new_refusal` — redemption after a rescue is refused
+       only by the tag-77 guard (owner, `0 < sh ≤ receipt`, `0 < S ∧ sh ≤ S`, positive payout within
+       own-pot liquidity and the NAV reading, OI-reservation gate — M1 v3 `redeemGuard` +
+       `seniorRedeemG`, Gemini P1-5); with the gate off and a positive payout this is exactly the
+       frozen `owner ∧ 0<sh≤receipt ∧ payout ≤ free` (`d4_redeem_gate_frozen`). Rescue shares are
+       ordinary senior shares; free pot principal only grows; no incumbent's payout falls at the
+       EXIT (worse) reading (L5w) nor at the rescue reading (L5); `d4_rescue_keeps_exit`: every
+       incumbent tag-77 redemption allowed before a rescue with a 1-atom margin (liquidity, NAV,
+       and the OI gate at a 1-atom-lower post-exit reading) is still allowed after it; the junior
+       gate was already closed in the pre-state whenever a rescue is admitted.
     D5 `d5_zero_key` — no admin field; rescue books are independent of the signer and receipt;
        bond-tranche rescue (`tranche ≠ 0`) is refused.
 
@@ -86,14 +96,29 @@
   6. **draw/book is a parameter.** `vault_lp_draw_then_book` is not re-proved here; D1'/D2' for
      tag 112 hold for every draw/book meeting `DrawFrame` (the P3/M1 obligation); non-vacuity
      with the identity (`drawNone`) and a real draw (`drawMove`).
+  7. **OI-reservation gate kept (M1 v3 Decision 2, departure from Toly Thm 4a).** Senior
+     redemption carries the tag-77 `execute_redemption_oi_reservation_check` on the post-exit
+     own-pot reading (`World.gateBinds`, fields `thr`/`scale`/`outstanding`); a rescue does not
+     change `thr`, `scale` or the liened backing. *Alternative:* `thr = 0` (`gate_off_thr0`,
+     `d4_redeem_gate_frozen`).
+  8. **Out-of-model `handle_rescue_deposit` refusals (refusal-only, Gemini P2-3).** `registry.paused`,
+     non-Live mode, `backing_bucket_authority` / ledger / vault-token key checks, empty own
+     ledger, price lag (D-1 / P_last), harvestable fees ≠ 0, pending draw record, `min_shares`
+     slippage, `shares ≤ u64::MAX`. Each only refuses more; every D statement is about the
+     admitted path. Tag 112 does NOT refuse while `senior_draw_outstanding > 0` (P1-6, see the
+     RescueMath header / F-M4-1 note). The unit hooks model a Live market only (W-1 genesis
+     minimum applies); terminal tag-41 burns are out of model.
   4. **Abstractions.** `nav` (the combined NAV reading) and `potOwn` move together by `x` on a
      rescue but are not otherwise coupled (V2.2 NAV also counts the sibling pot / LP value).
      Senior redemption prices on the EXIT reading (worse LP equity `(ew, negw)`, assumed
-     `≤` the rescue equity, `World.ExitWorse`) and pays from the own pot only (the sibling pot
-     and the tag-77 lag/OI/crank-first gates are M1's concern, see M1 v3 G1–G4); the junior gate is modelled only by its impaired arm (M1 C1
+     `≤` the rescue equity, `World.ExitWorse`) and pays from the own pot only (the sibling pot,
+     earnings/fee-share recall and the tag-77 lag / crank-first gates are M1's concern, see M1 v3
+     G1–G4; the OI gate IS modelled, item 7); a junior withdrawal (tag 97) leaves the vault-LP
+     portfolio and lowers both LP-equity readings by `a`, not the pot NAV; the junior gate is modelled only by its impaired arm (M1 C1
      proves impaired ⇒ refused; the floor arm only refuses more). The handler's `min_shares`
-     slippage guard only refuses more and is not modelled. A unit top-up is refused when the
-     mint reading is 0 while units are outstanding (the Rust caller resets the ledger first).
+     slippage guard only refuses more and is not modelled. A unit top-up with units outstanding
+     and a zero mint reading first RESETS the ledger, as Rust `ins_units_apply_mint` does (the
+     pre-fix model refused it instead; Gemini P0-2).
 
   STRICTLY PURE KERNEL LEAN: no `sorry`, no custom axioms, no `native_decide`/`bv_decide`, no
   heartbeat bumps.
@@ -172,6 +197,9 @@ structure RV where
   clsOwner : Nat → Key
   creator  : Key
   mktId    : Nat
+  thr      : Nat
+  scale    : Nat
+  outstanding : Nat
 
 structure World where
   core       : Core
@@ -201,6 +229,10 @@ def WInv (w : World) : Prop :=
   (∀ ks : List Key, ks.Nodup → (ks.map w.rcptShares).sum ≤ w.rv.owned) ∧
   w.rv.uCls 0 + w.rv.uCls 1 = w.rv.U
 
+/-- Entitlement of class `k`, as a plain number (`unitsValue` on its `some` path; `0` if `U = 0`). -/
+def World.ent (w : World) (k : Nat) : Nat :=
+  if w.rv.U = 0 then 0 else w.rv.uCls k * w.core.I / w.rv.U
+
 /-! ### Handlers -/
 
 /-- Tag 112 `RescueDeposit` (bound path): tranche must be 0 (bond rescue refused, RM5); tokens from
@@ -218,39 +250,90 @@ def rescue (w : World) (u r tr x : Nat) : Option World :=
         rcptShares := upd w.rcptShares r (w.rcptShares r + m) }
   else none
 
-/-- Insurance top-up by the owner of class `cls` (units at the MINT reading `I + backstop`). -/
+/-- Unit-ledger pre-op (Gemini P0-2): Rust `ins_units_pre_op` runs the GH#654 genesis
+(`ins_units_genesis_due`, Live: `U = 0 ∧ I_mint ≠ 0 ∧ I_mint + x ≥ 1e6` → `U := I_mint`, creator
+units `:= I_mint`) BEFORE any mint or burn; on the mint path `ins_units_apply_mint` then resets
+the ledger when `ins_units_reset_needed` (`U ≠ 0 ∧ I_mint = 0`: every unit is worth 0). The two
+never both fire (`genesis_reset_disjoint`). Live market only (D-part scope). -/
+def preBooks (U : Nat) (uc : Nat → Nat) (Im x : Nat) (mint : Bool) : Nat × (Nat → Nat) :=
+  if insGenesisDue U Im true x = true then (Im, upd uc 1 Im)
+  else if mint = true ∧ insResetNeeded U Im = true then (0, upd (upd uc 0 0) 1 0)
+  else (U, uc)
+
+/-- The world after the unit hook's pre-op normalisation (mint reading `I + backstop`). -/
+def World.prep (w : World) (x : Nat) (mint : Bool) : World :=
+  { w with rv := { w.rv with
+      U := (preBooks w.rv.U w.rv.uCls (w.core.I + w.rv.rs.b) x mint).1,
+      uCls := (preBooks w.rv.U w.rv.uCls (w.core.I + w.rv.rs.b) x mint).2 } }
+
+/-- Insurance top-up core (on the pre-op books): units at the MINT reading `I + backstop`. -/
+def insTopupCore (w : World) (u cls x : Nat) : Option World :=
+  match unitsForTopup x w.rv.U (w.core.I + w.rv.rs.b) with
+  | none => none
+  | some minted =>
+    if mintAdmissible x minted w.rv.U (w.core.I + w.rv.rs.b) = true then
+      some { w with
+        core := w.core.insIn w.rv.mktId x
+        rv := { w.rv with U := w.rv.U + minted,
+                          uCls := upd w.rv.uCls cls (w.rv.uCls cls + minted) }
+        tok := upd w.tok u (w.tok u - x) }
+    else none
+
+/-- Insurance top-up by the owner of class `cls` (Live `INS_OP_MINT`): genesis/reset pre-op,
+then the core mint. (The pre-fix guard "refuse if `U ≠ 0 ∧ I_mint = 0`" is replaced by the
+Rust reset.) -/
 def insTopup (w : World) (u cls x : Nat) : Option World :=
-  if cls ≤ 1 ∧ u = w.rv.clsOwner cls ∧ x ≤ w.tok u ∧ 0 < x ∧
-      ¬ (w.rv.U ≠ 0 ∧ w.core.I + w.rv.rs.b = 0) then
-    match unitsForTopup x w.rv.U (w.core.I + w.rv.rs.b) with
-    | none => none
-    | some minted =>
-      if mintAdmissible x minted w.rv.U (w.core.I + w.rv.rs.b) = true then
-        some { w with
-          core := w.core.insIn w.rv.mktId x
-          rv := { w.rv with U := w.rv.U + minted,
-                            uCls := upd w.rv.uCls cls (w.rv.uCls cls + minted) }
-          tok := upd w.tok u (w.tok u - x) }
-      else none
+  if cls ≤ 1 ∧ u = w.rv.clsOwner cls ∧ x ≤ w.tok u ∧ 0 < x then
+    insTopupCore (w.prep x true) u cls x
   else none
 
-/-- Insurance withdrawal by the owner of class `cls` (burn at the FREE reading `I`). -/
+/-- Insurance withdrawal core (on the pre-op books): burn at the FREE reading `I`. -/
+def insWithdrawCore (w : World) (u cls a : Nat) : Option World :=
+  match unitsToBurn a w.rv.U w.core.I with
+  | none => none
+  | some b =>
+    if b ≤ w.rv.uCls cls ∧ burnAdmissible a b w.rv.U w.core.I (w.rv.uCls cls) = true then
+      some { w with
+        core := w.core.insOut w.rv.mktId a
+        rv := { w.rv with U := w.rv.U - b, uCls := upd w.rv.uCls cls (w.rv.uCls cls - b) }
+        tok := upd w.tok u (w.tok u + a) }
+    else none
+
+/-- Insurance withdrawal by the owner of class `cls` — Live `INS_OP_BURN`
+(`handle_withdraw_insurance_asset`) ONLY; the tag-41 terminal cross-class burn
+(`ins_units_terminal_burn`) is not modelled (P2-2). `0 < a` (Rust rejects `amount == 0`);
+genesis pre-op (`x = 0`, no reset on the burn path), then the core burn. `I_free = I_gross = I`
+here (Rust `I_free ≤ I_gross`; only strengthens `I_mint ≥ I_free`). -/
 def insWithdraw (w : World) (u cls a : Nat) : Option World :=
-  if cls ≤ 1 ∧ u = w.rv.clsOwner cls then
-    match unitsToBurn a w.rv.U w.core.I with
-    | none => none
-    | some b =>
-      if b ≤ w.rv.uCls cls ∧ burnAdmissible a b w.rv.U w.core.I (w.rv.uCls cls) = true then
-        some { w with
-          core := w.core.insOut w.rv.mktId a
-          rv := { w.rv with U := w.rv.U - b, uCls := upd w.rv.uCls cls (w.rv.uCls cls - b) }
-          tok := upd w.tok u (w.tok u + a) }
-      else none
+  if cls ≤ 1 ∧ u = w.rv.clsOwner cls ∧ 0 < a then
+    insWithdrawCore (w.prep 0 false) u cls a
   else none
 
-/-- Senior redemption (M1 rule): owner-gated, `0 < sh ≤ receipt`, refused only by core liquidity. -/
+/-- Tag-77 OI-reservation gate at a post-exit pot reading `nav` (M1 v3 Decision 2,
+`execute_redemption_oi_reservation_check`): binds iff `thr ≠ 0 ∧ nav·scale·thr/10000 <
+outstanding` (valid liened backing). `thr = 0` is the Thm-4a (Toly) alternative. -/
+abbrev World.gateBindsAt (w : World) (nav : Nat) : Prop :=
+  w.rv.thr ≠ 0 ∧ nav * w.rv.scale * w.rv.thr / BPS < w.rv.outstanding
+/-- The gate for a redemption of `sh`: post-exit own-pot reading `free − payout`. -/
+abbrev World.gateBinds (w : World) (sh : Nat) : Prop := w.gateBindsAt (w.free - w.payout sh)
+
+/-- Liquidity condition (mirrors M1 v3 `liquid`): positive payout (`atoms == 0` refused,
+`LpVaultZeroAmount`), own-pot liquidity, and the payout does not exceed the NAV reading (no `Nat`
+truncation of `rs.nav`; redundant when `potOwn ≤ nav`, `nav_guard_redundant`). -/
+abbrev World.liquid (w : World) (sh : Nat) : Prop :=
+  0 < w.payout sh ∧ w.payout sh ≤ w.free ∧ w.payout sh ≤ w.rv.rs.nav
+
+/-- Full tag-77 redemption guard (Gemini P1-5, mirrors M1 v3 `redeemGuard` + `seniorRedeemG`):
+owner, `0 < sh ≤ receipt`, `0 < S ∧ sh ≤ S` (`senior_atoms_for_redemption` fails closed),
+`liquid`, and the OI gate does not bind. -/
+abbrev World.redeemGuard (w : World) (u r sh : Nat) : Prop :=
+  w.rcptOwner r = u ∧ 0 < sh ∧ sh ≤ w.rcptShares r ∧ 0 < w.rv.rs.S ∧ sh ≤ w.rv.rs.S ∧
+    w.liquid sh ∧ ¬ w.gateBinds sh
+
+/-- Senior redemption (tag 77, M1 v3 rule incl. the OI gate), paid from the own pot at the EXIT
+reading. -/
 def seniorRedeem (w : World) (u r sh : Nat) : Option World :=
-  if w.rcptOwner r = u ∧ 0 < sh ∧ sh ≤ w.rcptShares r ∧ w.payout sh ≤ w.free then
+  if w.redeemGuard u r sh then
     some { w with
       core := w.core.potOut w.rv.ownDom (w.payout sh)
       rv := { w.rv with
@@ -262,12 +345,21 @@ def seniorRedeem (w : World) (u r sh : Nat) : Option World :=
       rcptShares := upd w.rcptShares r (w.rcptShares r - sh) }
   else none
 
-/-- Junior (creator) withdrawal: refused while impaired (M1 C1 impaired arm) or illiquid. -/
+/-- Signed LP equity after `a` leaves the vault-LP portfolio: `sgn' = sgn − a`. -/
+def eqSub (e : Nat) (neg : Bool) (a : Nat) : Nat × Bool :=
+  if neg then (e + a, true) else if a ≤ e then (e - a, false) else (a - e, true)
+
+/-- Junior (creator) withdrawal (tag 97): refused while impaired (M1 C1 impaired arm) or
+illiquid; paid out of the vault-LP portfolio, so it lowers BOTH LP-equity readings (better and
+exit) by `a` — NOT the pot NAV (Gemini P1-5 fix). -/
 def juniorWithdraw (w : World) (u a : Nat) : Option World :=
   if u = w.rv.creator ∧ w.rv.rs.c ≤ w.rv.rs.readings.2 ∧ a ≤ w.lpFree then
     some { w with
       core := w.core.withdraw a
-      rv := { w.rv with rs := { w.rv.rs with nav := w.rv.rs.nav - a } }
+      rv := { w.rv with
+        rs := { w.rv.rs with e := (eqSub w.rv.rs.e w.rv.rs.neg a).1,
+                             neg := (eqSub w.rv.rs.e w.rv.rs.neg a).2 }
+        ew := (eqSub w.rv.ew w.rv.negw a).1, negw := (eqSub w.rv.ew w.rv.negw a).2 }
       tok := upd w.tok u (w.tok u + a) }
   else none
 
@@ -395,62 +487,186 @@ theorem rescue_spec (w w' : World) (u r tr x : Nat) (hI : WInv w) (h : rescue w 
       · intro k hk; simp only [upd_ne _ _ hk]
   · cases h
 
-theorem insTopup_spec (w w' : World) (u cls x : Nat) (hI : WInv w)
-    (h : insTopup w u cls x = some w') :
-    ∃ minted, unitsForTopup x w.rv.U (w.core.I + w.rv.rs.b) = some minted ∧ cls ≤ 1 ∧
-      u = w.rv.clsOwner cls ∧
+/-! ### Unit-ledger pre-op (GH#654 genesis / reset) — helper facts -/
+
+theorem prep_core (w : World) (x : Nat) (mint : Bool) :
+    (w.prep x mint).core = w.core ∧ (w.prep x mint).tok = w.tok ∧
+      (w.prep x mint).rcptShares = w.rcptShares ∧ (w.prep x mint).rcptOwner = w.rcptOwner ∧
+      (w.prep x mint).rv.rs = w.rv.rs ∧ (w.prep x mint).rv.mktId = w.rv.mktId ∧
+      (w.prep x mint).rv.clsOwner = w.rv.clsOwner :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- The three pre-op cases. -/
+theorem prep_cases (w : World) (x : Nat) (mint : Bool) :
+    (insGenesisDue w.rv.U (w.core.I + w.rv.rs.b) true x = true ∧
+        (w.prep x mint).rv.U = w.core.I + w.rv.rs.b ∧
+        (w.prep x mint).rv.uCls = upd w.rv.uCls 1 (w.core.I + w.rv.rs.b)) ∨
+      (insGenesisDue w.rv.U (w.core.I + w.rv.rs.b) true x = false ∧ mint = true ∧
+        insResetNeeded w.rv.U (w.core.I + w.rv.rs.b) = true ∧ (w.prep x mint).rv.U = 0 ∧
+        (w.prep x mint).rv.uCls = upd (upd w.rv.uCls 0 0) 1 0) ∨
+      (insGenesisDue w.rv.U (w.core.I + w.rv.rs.b) true x = false ∧
+        ¬ (mint = true ∧ insResetNeeded w.rv.U (w.core.I + w.rv.rs.b) = true) ∧
+        (w.prep x mint).rv.U = w.rv.U ∧ (w.prep x mint).rv.uCls = w.rv.uCls) := by
+  by_cases hg : insGenesisDue w.rv.U (w.core.I + w.rv.rs.b) true x = true
+  · left; exact ⟨hg, by simp [World.prep, preBooks, hg], by simp [World.prep, preBooks, hg]⟩
+  · have hg' : insGenesisDue w.rv.U (w.core.I + w.rv.rs.b) true x = false := by
+      cases h : insGenesisDue w.rv.U (w.core.I + w.rv.rs.b) true x
+      · rfl
+      · exact absurd h hg
+    by_cases hr : mint = true ∧ insResetNeeded w.rv.U (w.core.I + w.rv.rs.b) = true
+    · right; left
+      exact ⟨hg', hr.1, hr.2, by simp [World.prep, preBooks, hg', hr],
+        by simp [World.prep, preBooks, hg', hr]⟩
+    · right; right
+      exact ⟨hg', hr, by simp [World.prep, preBooks, hg', hr], by simp [World.prep, preBooks, hg', hr]⟩
+
+theorem prep_inv (w : World) (x : Nat) (mint : Bool) (hI : WInv w) : WInv (w.prep x mint) := by
+  obtain ⟨hC, hO, hR, hU⟩ := hI
+  refine ⟨hC, hO, hR, ?_⟩
+  rcases prep_cases w x mint with ⟨hg, hU', hc'⟩ | ⟨_, _, _, hU', hc'⟩ | ⟨_, _, hU', hc'⟩
+  · rw [hU', hc', upd_same, upd_ne _ _ (by decide)]
+    have := (genesis_due_live_iff _ _ _).mp hg; omega
+  · rw [hU', hc', upd_same, upd_ne _ _ (by decide), upd_same]
+  · rw [hU', hc']; exact hU
+
+/-- A pre-op never lowers any class's entitlement (it fires only when every unit was worth 0:
+no units, or a worthless fund). -/
+theorem prep_ent_mono (w : World) (x : Nat) (mint : Bool) (k : Nat) :
+    w.ent k ≤ (w.prep x mint).ent k := by
+  rcases prep_cases w x mint with ⟨hg, _, _⟩ | ⟨_, _, hr, _, _⟩ | ⟨_, _, hU', hc'⟩
+  · have := (genesis_due_live_iff _ _ _).mp hg
+    unfold World.ent; simp [this.1]
+  · have := (reset_needed_iff _ _).mp hr
+    unfold World.ent
+    have hI0 : w.core.I = 0 := by omega
+    simp [hI0]
+  · unfold World.ent; rw [show (w.prep x mint).core = w.core from rfl, hU', hc']; exact Nat.le_refl _
+
+/-- The STAKE class's entitlement is not changed by a pre-op. -/
+theorem prep_ent_stake (w : World) (x : Nat) (mint : Bool) (hI : WInv w) :
+    (w.prep x mint).ent 0 = w.ent 0 := by
+  have hU := hI.2.2.2
+  rcases prep_cases w x mint with ⟨hg, hU', hc'⟩ | ⟨_, _, hr, hU', hc'⟩ | ⟨_, _, hU', hc'⟩
+  · have := (genesis_due_live_iff _ _ _).mp hg
+    unfold World.ent
+    rw [show (w.prep x mint).core = w.core from rfl, hU', hc', upd_ne _ _ (by decide)]
+    have h0 : w.rv.uCls 0 = 0 := by omega
+    simp [this.1, h0]
+  · have := (reset_needed_iff _ _).mp hr
+    unfold World.ent
+    rw [hU']
+    have hI0 : w.core.I = 0 := by omega
+    simp [hI0]
+  · unfold World.ent; rw [show (w.prep x mint).core = w.core from rfl, hU', hc']
+
+/-- After a Live genesis the pre-existing value belongs 100% to the CREATOR class: creator units
+`= U = I_mint`, so the creator's entitlement is exactly the free insurance `I`, the stake's 0. -/
+theorem prep_genesis_creator (w : World) (x : Nat) (mint : Bool) (hI : WInv w)
+    (hg : insGenesisDue w.rv.U (w.core.I + w.rv.rs.b) true x = true) :
+    (w.prep x mint).rv.U = w.core.I + w.rv.rs.b ∧
+      (w.prep x mint).rv.uCls 1 = w.core.I + w.rv.rs.b ∧ (w.prep x mint).rv.uCls 0 = 0 ∧
+      (w.prep x mint).ent 1 = w.core.I ∧ (w.prep x mint).ent 0 = 0 := by
+  have hU := hI.2.2.2
+  have hgd := (genesis_due_live_iff _ _ _).mp hg
+  rcases prep_cases w x mint with ⟨_, hU', hc'⟩ | ⟨hg', _⟩ | ⟨hg', _⟩
+  · have h0 : w.rv.uCls 0 = 0 := by omega
+    have hIm : w.core.I + w.rv.rs.b ≠ 0 := by omega
+    refine ⟨hU', by rw [hc', upd_same], by rw [hc', upd_ne _ _ (by decide), h0], ?_, ?_⟩
+    · unfold World.ent
+      rw [show (w.prep x mint).core = w.core from rfl, hU', hc', upd_same]
+      simp only [hIm, ite_false]
+      rw [Nat.mul_comm]; exact Nat.mul_div_cancel _ (by omega)
+    · unfold World.ent
+      rw [show (w.prep x mint).core = w.core from rfl, hU', hc', upd_ne _ _ (by decide), h0]
+      simp
+  · rw [hg] at hg'; cases hg'
+  · rw [hg] at hg'; cases hg'
+
+theorem insTopupCore_spec (w w' : World) (u cls x : Nat) (hI : WInv w) (hcls : cls ≤ 1)
+    (hx : x ≤ w.tok u) (h : insTopupCore w u cls x = some w') :
+    ∃ minted, unitsForTopup x w.rv.U (w.core.I + w.rv.rs.b) = some minted ∧
+      mintAdmissible x minted w.rv.U (w.core.I + w.rv.rs.b) = true ∧
       WInv w' ∧ TokFlow w w' u ∧ w'.core = w.core.insIn w.rv.mktId x ∧
       w'.rv = { w.rv with U := w.rv.U + minted, uCls := upd w.rv.uCls cls (w.rv.uCls cls + minted) } ∧
       w'.rcptShares = w.rcptShares ∧ w'.rcptOwner = w.rcptOwner := by
+  unfold insTopupCore at h
+  split at h
+  · cases h
+  · rename_i minted hmint
+    split at h
+    · rename_i hadm
+      simp only [Option.some.injEq] at h; subst h
+      obtain ⟨hC, hO, hR, hU⟩ := hI
+      refine ⟨minted, hmint, hadm, ⟨core_insIn_inv _ _ _ hC, hO, hR, ?_⟩, ⟨?_, ?_⟩,
+        rfl, rfl, rfl, rfl⟩
+      · simp only
+        rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcls with h0 | h1
+        · subst h0; rw [upd_same, upd_ne _ _ (by decide)]; omega
+        · subst h1; rw [upd_same, upd_ne _ _ (by decide)]; omega
+      · simp only [Core.insIn, upd_same]; omega
+      · intro k hk; simp only [upd_ne _ _ hk]
+    · cases h
+
+theorem insTopup_spec (w w' : World) (u cls x : Nat) (hI : WInv w)
+    (h : insTopup w u cls x = some w') :
+    ∃ minted, unitsForTopup x (w.prep x true).rv.U (w.core.I + w.rv.rs.b) = some minted ∧
+      cls ≤ 1 ∧ u = w.rv.clsOwner cls ∧
+      WInv w' ∧ TokFlow w w' u ∧ w'.core = w.core.insIn w.rv.mktId x ∧
+      w'.rv = { (w.prep x true).rv with
+                U := (w.prep x true).rv.U + minted,
+                uCls := upd (w.prep x true).rv.uCls cls ((w.prep x true).rv.uCls cls + minted) } ∧
+      w'.rcptShares = w.rcptShares ∧ w'.rcptOwner = w.rcptOwner ∧ 0 < x ∧
+      mintAdmissible x minted (w.prep x true).rv.U (w.core.I + w.rv.rs.b) = true := by
   unfold insTopup at h
   split at h
   · rename_i hg
-    split at h
-    · cases h
-    · rename_i minted hmint
-      split at h
-      · simp only [Option.some.injEq] at h; subst h
-        obtain ⟨hC, hO, hR, hU⟩ := hI
-        refine ⟨minted, hmint, hg.1, hg.2.1, ⟨core_insIn_inv _ _ _ hC, hO, hR, ?_⟩, ⟨?_, ?_⟩,
-          rfl, rfl, rfl, rfl⟩
-        · simp only
-          rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hg.1 with h0 | h1
-          · subst h0; rw [upd_same, upd_ne _ _ (by decide)]; omega
-          · subst h1; rw [upd_same, upd_ne _ _ (by decide)]; omega
-        · simp only [Core.insIn, upd_same]; have := hg.2.2.1; omega
-        · intro k hk; simp only [upd_ne _ _ hk]
-      · cases h
+    obtain ⟨minted, h1, h2, h3, h4, h5, h6, h7, h8⟩ :=
+      insTopupCore_spec (w.prep x true) w' u cls x (prep_inv w x true hI) hg.1 hg.2.2.1 h
+    exact ⟨minted, h1, hg.1, hg.2.1, h3, h4, h5, h6, h7, h8, hg.2.2.2, h2⟩
   · cases h
 
-theorem insWithdraw_spec (w w' : World) (u cls a : Nat) (hI : WInv w)
-    (h : insWithdraw w u cls a = some w') :
-    ∃ b, unitsToBurn a w.rv.U w.core.I = some b ∧ b ≤ w.rv.uCls cls ∧ cls ≤ 1 ∧
-      u = w.rv.clsOwner cls ∧
+theorem insWithdrawCore_spec (w w' : World) (u cls a : Nat) (hI : WInv w) (hcls : cls ≤ 1)
+    (h : insWithdrawCore w u cls a = some w') :
+    ∃ b, unitsToBurn a w.rv.U w.core.I = some b ∧ b ≤ w.rv.uCls cls ∧
       WInv w' ∧ TokFlow w w' u ∧ w'.core = w.core.insOut w.rv.mktId a ∧
       w'.rv = { w.rv with U := w.rv.U - b, uCls := upd w.rv.uCls cls (w.rv.uCls cls - b) } ∧
       w'.rcptShares = w.rcptShares ∧ w'.rcptOwner = w.rcptOwner := by
+  unfold insWithdrawCore at h
+  split at h
+  · cases h
+  · rename_i b hb
+    split at h
+    · rename_i hb2
+      simp only [Option.some.injEq] at h; subst h
+      obtain ⟨hC, hO, hR, hU⟩ := hI
+      have hsp := unitsToBurn_spec _ _ _ _ hb
+      refine ⟨b, hb, hb2.1, ⟨core_insOut_inv _ _ _ hC hsp.2.2.1, hO, hR, ?_⟩,
+        ⟨?_, ?_⟩, rfl, rfl, rfl, rfl⟩
+      · simp only
+        rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcls with h0 | h1
+        · subst h0; rw [upd_same, upd_ne _ _ (by decide)]; have := hb2.1; omega
+        · subst h1; rw [upd_same, upd_ne _ _ (by decide)]; have := hb2.1; omega
+      · have hT : a ≤ w.core.T := by
+          have := hC.1; have := hC.2; have := hsp.2.2.1; unfold Core.C at *; omega
+        simp only [Core.insOut, upd_same]; omega
+      · intro k hk; simp only [upd_ne _ _ hk]
+    · cases h
+
+theorem insWithdraw_spec (w w' : World) (u cls a : Nat) (hI : WInv w)
+    (h : insWithdraw w u cls a = some w') :
+    ∃ b, unitsToBurn a (w.prep 0 false).rv.U w.core.I = some b ∧
+      b ≤ (w.prep 0 false).rv.uCls cls ∧ cls ≤ 1 ∧ u = w.rv.clsOwner cls ∧
+      WInv w' ∧ TokFlow w w' u ∧ w'.core = w.core.insOut w.rv.mktId a ∧
+      w'.rv = { (w.prep 0 false).rv with
+                U := (w.prep 0 false).rv.U - b,
+                uCls := upd (w.prep 0 false).rv.uCls cls ((w.prep 0 false).rv.uCls cls - b) } ∧
+      w'.rcptShares = w.rcptShares ∧ w'.rcptOwner = w.rcptOwner ∧ 0 < a := by
   unfold insWithdraw at h
   split at h
   · rename_i hg
-    split at h
-    · cases h
-    · rename_i b hb
-      split at h
-      · rename_i hb2
-        simp only [Option.some.injEq] at h; subst h
-        obtain ⟨hC, hO, hR, hU⟩ := hI
-        have hsp := unitsToBurn_spec _ _ _ _ hb
-        refine ⟨b, hb, hb2.1, hg.1, hg.2, ⟨core_insOut_inv _ _ _ hC hsp.2.2.1, hO, hR, ?_⟩,
-          ⟨?_, ?_⟩, rfl, rfl, rfl, rfl⟩
-        · simp only
-          rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hg.1 with h0 | h1
-          · subst h0; rw [upd_same, upd_ne _ _ (by decide)]; have := hb2.1; omega
-          · subst h1; rw [upd_same, upd_ne _ _ (by decide)]; have := hb2.1; omega
-        · have hT : a ≤ w.core.T := by
-            have := hC.1; have := hC.2; have := hsp.2.2.1; unfold Core.C at *; omega
-          simp only [Core.insOut, upd_same]; omega
-        · intro k hk; simp only [upd_ne _ _ hk]
-      · cases h
+    obtain ⟨b, h1, h2, h3, h4, h5, h6, h7, h8⟩ :=
+      insWithdrawCore_spec (w.prep 0 false) w' u cls a (prep_inv w 0 false hI) hg.1 h
+    exact ⟨b, h1, h2, hg.1, hg.2.1, h3, h4, h5, h6, h7, h8, hg.2.2⟩
   · cases h
 
 theorem seniorRedeem_spec (w w' : World) (u r sh : Nat) (hI : WInv w)
@@ -458,17 +674,18 @@ theorem seniorRedeem_spec (w w' : World) (u r sh : Nat) (hI : WInv w)
     WInv w' ∧ TokFlow w w' u ∧ w'.core = w.core.potOut w.rv.ownDom (w.payout sh) ∧
       w'.tok u = w.tok u + w.payout sh ∧ w'.rv.U = w.rv.U ∧ w'.rv.uCls = w.rv.uCls ∧
       w'.rv.rs.b = w.rv.rs.b ∧
-      (∀ k, k ≠ r → w'.rcptShares k = w.rcptShares k ∧ w'.rcptOwner k = w.rcptOwner k) := by
+      (∀ k, k ≠ r → w'.rcptShares k = w.rcptShares k ∧ w'.rcptOwner k = w.rcptOwner k) ∧
+      w'.rv.rs.nav + w.payout sh = w.rv.rs.nav ∧ 0 < w.payout sh := by
   unfold seniorRedeem at h
   split at h
   · rename_i hg
-    obtain ⟨_, _, hsh, hpay⟩ := hg
+    obtain ⟨_, _, hsh, _, _, ⟨hp0, hpay, hnav⟩, _⟩ := hg
     simp only [Option.some.injEq] at h; subst h
     obtain ⟨hC, hO, hR, hU⟩ := hI
     have hpc : w.payout sh ≤ w.core.potOwn := by unfold World.free at hpay; omega
     have hown : w.rcptShares r ≤ w.rv.owned := rcpt_le_owned w ⟨hC, hO, hR, hU⟩ r
     refine ⟨⟨core_potOut_inv _ _ _ hC hpc, ?_, ?_, hU⟩, ⟨?_, ?_⟩, rfl, upd_same _ _ _, rfl, rfl, rfl,
-      fun k hk => ⟨upd_ne _ _ hk, rfl⟩⟩
+      fun k hk => ⟨upd_ne _ _ hk, rfl⟩, by simp only; omega, hp0⟩
     · simp only; omega
     · intro ks hnd
       have hs := sum_upd w.rcptShares r (w.rcptShares r - sh) ks hnd
@@ -484,11 +701,24 @@ theorem seniorRedeem_spec (w w' : World) (u r sh : Nat) (hI : WInv w)
     · intro k hk; simp only [upd_ne _ _ hk]
   · cases h
 
+/-- The signed equity really drops by `a`. -/
+theorem eqSub_sgn (e : Nat) (neg : Bool) (a : Nat) :
+    sgnEq (eqSub e neg a).1 (eqSub e neg a).2 = sgnEq e neg - a := by
+  unfold eqSub sgnEq
+  cases neg
+  · by_cases h : a ≤ e
+    · simp [h]; omega
+    · simp [h]; omega
+  · simp; omega
+
 theorem juniorWithdraw_spec (w w' : World) (u a : Nat) (hI : WInv w)
     (h : juniorWithdraw w u a = some w') :
     WInv w' ∧ TokFlow w w' u ∧ w'.core = w.core.withdraw a ∧ w'.rv.U = w.rv.U ∧
       w'.rv.uCls = w.rv.uCls ∧ w'.rv.rs.b = w.rv.rs.b ∧
-      w'.rcptShares = w.rcptShares ∧ w'.rcptOwner = w.rcptOwner := by
+      w'.rcptShares = w.rcptShares ∧ w'.rcptOwner = w.rcptOwner ∧
+      sgnEq w'.rv.rs.e w'.rv.rs.neg = sgnEq w.rv.rs.e w.rv.rs.neg - a ∧
+      sgnEq w'.rv.ew w'.rv.negw = sgnEq w.rv.ew w.rv.negw - a ∧
+      w'.rv.rs.nav = w.rv.rs.nav ∧ w'.rv.rs.c = w.rv.rs.c ∧ w'.rv.rs.S = w.rv.rs.S := by
   unfold juniorWithdraw at h
   split at h
   · rename_i hg
@@ -496,7 +726,8 @@ theorem juniorWithdraw_spec (w w' : World) (u a : Nat) (hI : WInv w)
     simp only [Option.some.injEq] at h; subst h
     obtain ⟨hC, hO, hR, hU⟩ := hI
     have ha : a ≤ w.core.cVault := by unfold World.lpFree at hfree; omega
-    refine ⟨⟨core_withdraw_inv _ _ hC ha, hO, hR, hU⟩, ⟨?_, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    refine ⟨⟨core_withdraw_inv _ _ hC ha, hO, hR, hU⟩, ⟨?_, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl,
+      eqSub_sgn _ _ _, eqSub_sgn _ _ _, rfl, rfl, rfl⟩
     · have hT : a ≤ w.core.T := by have := hC.1; have := hC.2; unfold Core.C at *; omega
       simp only [Core.withdraw, upd_same]; omega
     · intro k hk; simp only [upd_ne _ _ hk]
@@ -788,9 +1019,6 @@ theorem value_mono (k I U I' U' : Nat) (hU : 0 < U) (hU' : 0 < U') (h : I * U' �
       _ = k * I' * U := (Nat.mul_assoc _ _ _).symm
   exact Nat.le_of_mul_le_mul_right h2 hU
 
-/-- Entitlement of class `k`, as a plain number (`unitsValue` on its `some` path; `0` if `U = 0`). -/
-def World.ent (w : World) (k : Nat) : Nat :=
-  if w.rv.U = 0 then 0 else w.rv.uCls k * w.core.I / w.rv.U
 
 theorem ent_eq_unitsValue (w : World) (hI : WInv w) (k : Nat) (hk : k ≤ 1) :
     unitsValue (w.rv.uCls k) w.rv.U w.core.I = some (w.ent k) := by
@@ -802,18 +1030,17 @@ theorem ent_eq_unitsValue (w : World) (hI : WInv w) (k : Nat) (hk : k ≤ 1) :
       rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk with h | h <;> subst h <;> omega
     simp [h0, this]
 
-/-- **D3 `d3_ins_withdraw_nonparticipant`**: an insurance withdrawal of `a` burning `b` units is
-fully backed (`a*U ≤ b*I`: the withdrawer never takes more than its burned units are worth) and
-never lowers the entitlement of the OTHER class (whose units are untouched). -/
-theorem d3_ins_withdraw_nonparticipant (w w' : World) (u cls a : Nat) (hI : WInv w)
-    (h : insWithdraw w u cls a = some w') (k : Nat) (hk : k ≤ 1) (hkc : k ≠ cls) :
-    (∃ b, unitsToBurn a w.rv.U w.core.I = some b ∧ a * w.rv.U ≤ b * w.core.I) ∧
+/-- D3 core (withdraw, on the pre-op books). -/
+theorem d3_withdraw_core (w w' : World) (u cls a : Nat) (hI : WInv w) (hcls : cls ≤ 1)
+    (h : insWithdrawCore w u cls a = some w') (k : Nat) (hk : k ≤ 1) (hkc : k ≠ cls) :
+    (∃ b, unitsToBurn a w.rv.U w.core.I = some b ∧ b ≤ w.rv.uCls cls ∧
+        a * w.rv.U ≤ b * w.core.I) ∧
       w'.rv.uCls k = w.rv.uCls k ∧ w.ent k ≤ w'.ent k := by
-  obtain ⟨b, hb, _, _, _, hI', _, hc, hrv, _⟩ := insWithdraw_spec w w' u cls a hI h
+  obtain ⟨b, hb, hbc, hI', _, hc, hrv, _⟩ := insWithdrawCore_spec w w' u cls a hI hcls h
   have hsp := unitsToBurn_spec _ _ _ _ hb
   have ⟨hnd, _, _⟩ := burn_no_dilution _ _ _ _ hb
   have hk' : w'.rv.uCls k = w.rv.uCls k := by rw [hrv]; exact upd_ne _ _ hkc
-  refine ⟨⟨b, hb, hsp.2.2.2.2.1⟩, hk', ?_⟩
+  refine ⟨⟨b, hb, hbc, hsp.2.2.2.2.1⟩, hk', ?_⟩
   unfold World.ent
   rw [hk', hc, hrv]
   simp only [Core.insOut]
@@ -836,12 +1063,46 @@ theorem d3_ins_withdraw_nonparticipant (w w' : World) (u cls a : Nat) (hI : WInv
   · simp only [hU', ite_false]
     exact value_mono _ _ _ _ _ (by omega) (by omega) hnd
 
-/-- **D3 `d3_ins_topup_nonparticipant`**: a top-up never lowers the other class's entitlement
-(at the free reading `I`, with units priced at the mint reading `I + backstop ≥ I`). -/
-theorem d3_ins_topup_nonparticipant (w w' : World) (u cls x : Nat) (hI : WInv w)
-    (h : insTopup w u cls x = some w') (k : Nat) (_hk : k ≤ 1) (hkc : k ≠ cls) :
+/-- **D3 `d3_ins_withdraw_nonparticipant`** (Live `INS_OP_BURN` only — the tag-41 terminal
+cross-class burn is out of model, P2-2): an insurance withdrawal of `a` burning `b` units (on the
+pre-op books, after the GH#654 genesis) is fully backed (`a*U ≤ b*I`: the withdrawer never takes
+more than its burned units are worth) and never changes the OTHER class's units nor lowers its
+entitlement. (A STAKE withdrawal while ununitised is refused: its class holds 0 units.) -/
+theorem d3_ins_withdraw_nonparticipant (w w' : World) (u cls a : Nat) (hI : WInv w)
+    (h : insWithdraw w u cls a = some w') (k : Nat) (hk : k ≤ 1) (hkc : k ≠ cls) :
+    (∃ b, unitsToBurn a (w.prep 0 false).rv.U w.core.I = some b ∧
+        a * (w.prep 0 false).rv.U ≤ b * w.core.I) ∧
+      w'.rv.uCls k = w.rv.uCls k ∧ w.ent k ≤ w'.ent k := by
+  unfold insWithdraw at h
+  split at h
+  · rename_i hg
+    have hP := prep_inv w 0 false hI
+    obtain ⟨⟨b, hb, hbc, hback⟩, hk', hent⟩ := d3_withdraw_core _ w' u cls a hP hg.1 h k hk hkc
+    refine ⟨⟨b, hb, hback⟩, ?_, Nat.le_trans (prep_ent_mono w 0 false k) hent⟩
+    rw [hk']
+    have hU := hI.2.2.2
+    rcases prep_cases w 0 false with ⟨hgd, hU', hc'⟩ | ⟨_, hm, _⟩ | ⟨_, _, _, hc'⟩
+    · have hgd' := (genesis_due_live_iff _ _ _).mp hgd
+      by_cases hk1 : k = 1
+      · -- cls = 0 (stake) burning while ununitised: impossible, the stake holds 0 units
+        exfalso
+        have hcls0 : cls = 0 := by omega
+        rw [hcls0, hc', upd_ne _ _ (by decide)] at hbc
+        have hb0 : b = 0 := by omega
+        have hsp := unitsToBurn_spec _ _ _ _ hb
+        rw [hb0, hU'] at hsp
+        have : 0 < a * (w.core.I + w.rv.rs.b) := Nat.mul_pos hg.2.2 (by omega)
+        omega
+      · rw [hc', upd_ne _ _ hk1]
+    · cases hm
+    · rw [hc']
+  · cases h
+
+/-- D3 core (top-up, on the pre-op books). -/
+theorem d3_topup_core (w w' : World) (u cls x : Nat) (hI : WInv w) (hcls : cls ≤ 1)
+    (hx : x ≤ w.tok u) (h : insTopupCore w u cls x = some w') (k : Nat) (hkc : k ≠ cls) :
     w'.rv.uCls k = w.rv.uCls k ∧ w.ent k ≤ w'.ent k := by
-  obtain ⟨minted, hmint, _, _, _, _, hc, hrv, _⟩ := insTopup_spec w w' u cls x hI h
+  obtain ⟨minted, hmint, _, _, _, hc, hrv, _⟩ := insTopupCore_spec w w' u cls x hI hcls hx h
   have hk' : w'.rv.uCls k = w.rv.uCls k := by rw [hrv]; exact upd_ne _ _ hkc
   refine ⟨hk', ?_⟩
   unfold World.ent
@@ -866,23 +1127,186 @@ theorem d3_ins_topup_nonparticipant (w w' : World) (u cls x : Nat) (hI : WInv w)
       apply value_mono _ _ _ _ _ (by omega) (by omega)
       rw [Nat.mul_add, Nat.add_mul, Nat.mul_comm w.core.I minted]; omega
 
+/-- **D3 `d3_ins_topup_nonparticipant`**: a top-up never lowers the other class's entitlement
+(at the free reading `I`, with units priced at the mint reading `I + backstop ≥ I`). The other
+class's UNITS are unchanged except when the pre-op fired — the GH#654 genesis (`U = 0`: the
+creator is credited the ununitised value) or the reset (`I + b = 0`: every unit was worth 0). -/
+theorem d3_ins_topup_nonparticipant (w w' : World) (u cls x : Nat) (hI : WInv w)
+    (h : insTopup w u cls x = some w') (k : Nat) (_hk : k ≤ 1) (hkc : k ≠ cls) :
+    (w'.rv.uCls k = w.rv.uCls k ∨ w.rv.U = 0 ∨ w.core.I + w.rv.rs.b = 0) ∧ w.ent k ≤ w'.ent k := by
+  unfold insTopup at h
+  split at h
+  · rename_i hg
+    obtain ⟨hk', hent⟩ := d3_topup_core _ w' u cls x (prep_inv w x true hI) hg.1 hg.2.2.1 h k hkc
+    refine ⟨?_, Nat.le_trans (prep_ent_mono w x true k) hent⟩
+    rw [hk']
+    rcases prep_cases w x true with ⟨hgd, _, _⟩ | ⟨_, _, hr, _, _⟩ | ⟨_, _, _, hc'⟩
+    · exact Or.inr (Or.inl ((genesis_due_live_iff _ _ _).mp hgd).1)
+    · exact Or.inr (Or.inr ((reset_needed_iff _ _).mp hr).2)
+    · exact Or.inl (by rw [hc'])
+  · cases h
+
+/-- No-capture core: on books where an empty ledger means an empty (or waiting-genesis) fund,
+a top-up of `x` raises its class's entitlement by at most `x`. -/
+theorem topup_core_no_capture (w w' : World) (u cls x : Nat) (hI : WInv w) (hcls : cls ≤ 1)
+    (hx : x ≤ w.tok u) (h : insTopupCore w u cls x = some w')
+    (hU0 : w.rv.U = 0 → w.core.I = 0 ∨ w.core.I + w.rv.rs.b + x < INS_UNITS_GENESIS_MIN_ATOMS) :
+    w'.ent cls ≤ w.ent cls + x := by
+  obtain ⟨minted, hmint, hadm, _, _, hc, hrv, _⟩ := insTopupCore_spec w w' u cls x hI hcls hx h
+  have hU := hI.2.2.2
+  have hucls : w.rv.uCls cls ≤ w.rv.U := by
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hcls with h0 | h1 <;> subst_vars <;> omega
+  unfold World.ent
+  rw [hc, hrv]
+  simp only [Core.insIn, upd_same]
+  by_cases hUz : w.rv.U = 0
+  · have hm : minted = x := by
+      unfold unitsForTopup at hmint; simp only [hUz, ite_true, Option.some.injEq] at hmint
+      exact hmint.symm
+    subst hm
+    have hu0 : w.rv.uCls cls = 0 := by omega
+    rw [hu0, hUz]
+    simp only [Nat.zero_add, ite_true]
+    rcases hU0 hUz with hI0 | hsmall
+    · rw [hI0, Nat.zero_add]
+      by_cases hx0 : minted = 0
+      · simp [hx0]
+      · simp only [hx0, ite_false]; rw [Nat.mul_div_cancel _ (by omega)]; omega
+    · rw [hUz] at hadm
+      rcases (mint_admissible_genesis _ _ _).mp hadm with hx0 | ⟨_, hbig⟩
+      · subst hx0; simp
+      · omega
+  · have hIm : w.core.I + w.rv.rs.b ≠ 0 := by
+      intro h0; unfold unitsForTopup at hmint; simp [hUz, h0] at hmint
+    have hm : minted = x * w.rv.U / (w.core.I + w.rv.rs.b) := by
+      unfold unitsForTopup at hmint; simp only [hUz, hIm, ite_false, Option.some.injEq] at hmint
+      exact hmint.symm
+    have hU' : w.rv.U + minted ≠ 0 := by omega
+    simp only [hUz, hU', ite_false]
+    have hfl := floor_mul_le (x * w.rv.U) (w.core.I + w.rv.rs.b)
+    rw [← hm] at hfl
+    exact topup_no_capture _ _ _ _ _ _ hucls (by omega) hfl (by omega)
+
+/-- **D3 STRENGTHENING `d3_topup_no_capture`** (Gemini P0-2): a top-up of `x` raises the
+top-upper's class entitlement by at most `x` over its pre-op entitlement; for the STAKE class
+(whose pre-op entitlement is unchanged) over its entitlement before the call. Nobody — in
+particular STAKE — can capture insurance it did not pay for. -/
+theorem d3_topup_no_capture (w w' : World) (u cls x : Nat) (hI : WInv w)
+    (h : insTopup w u cls x = some w') :
+    w'.ent cls ≤ (w.prep x true).ent cls + x ∧ (cls = 0 → w'.ent 0 ≤ w.ent 0 + x) := by
+  have hcore : w'.ent cls ≤ (w.prep x true).ent cls + x := by
+    unfold insTopup at h
+    split at h
+    · rename_i hg
+      apply topup_core_no_capture _ w' u cls x (prep_inv w x true hI) hg.1 hg.2.2.1 h
+      intro hU0
+      rcases prep_cases w x true with ⟨hgd, hU', _⟩ | ⟨_, _, hr, _, _⟩ | ⟨hgd, _, hU', _⟩
+      · have := (genesis_due_live_iff _ _ _).mp hgd
+        rw [hU'] at hU0; omega
+      · have := (reset_needed_iff _ _).mp hr
+        left; show w.core.I = 0; omega
+      · rw [hU'] at hU0
+        show w.core.I = 0 ∨ w.core.I + w.rv.rs.b + x < INS_UNITS_GENESIS_MIN_ATOMS
+        have hnd : ¬ (w.rv.U = 0 ∧ 0 < w.core.I + w.rv.rs.b ∧
+            INS_UNITS_GENESIS_MIN_ATOMS ≤ w.core.I + w.rv.rs.b + x) := by
+          intro hc; rw [(genesis_due_live_iff _ _ _).mpr hc] at hgd; cases hgd
+        omega
+    · cases h
+  refine ⟨hcore, ?_⟩
+  intro h0; subst h0
+  rw [← prep_ent_stake w x true hI]; exact hcore
+
+/-- **D3 STRENGTHENING `d3_gh654_closed`** (Gemini P0-2, the reviewed theft): on a ledger with
+NO units (`U = 0`, e.g. fees landed in `I` before any top-up or after a full exit), a STAKE
+top-up of `x` leaves STAKE entitled to at most `x`, and the CREATOR entitled to at least ALL the
+pre-existing free insurance `I` (GH#654 genesis credits it to the creator 1:1 first). -/
+theorem d3_gh654_closed (w w' : World) (u x : Nat) (hI : WInv w) (hU0 : w.rv.U = 0)
+    (h : insTopup w u 0 x = some w') : w'.ent 0 ≤ x ∧ w.core.I ≤ w'.ent 1 := by
+  have h1 := (d3_topup_no_capture w w' u 0 x hI h).2 rfl
+  have hw0 : w.ent 0 = 0 := by unfold World.ent; simp [hU0]
+  refine ⟨by omega, ?_⟩
+  by_cases hI0 : w.core.I = 0
+  · omega
+  · unfold insTopup at h
+    split at h
+    · rename_i hg
+      by_cases hgd : insGenesisDue w.rv.U (w.core.I + w.rv.rs.b) true x = true
+      · have hcr := (prep_genesis_creator w x true hI hgd).2.2.2.1
+        have := (d3_topup_core _ w' u 0 x (prep_inv w x true hI) hg.1 hg.2.2.1 h 1 (by decide)).2
+        omega
+      · exfalso
+        have hgd' : ¬ (w.rv.U = 0 ∧ 0 < w.core.I + w.rv.rs.b ∧
+            INS_UNITS_GENESIS_MIN_ATOMS ≤ w.core.I + w.rv.rs.b + x) := fun hc =>
+          hgd ((genesis_due_live_iff _ _ _).mpr hc)
+        have hsmall : x < INS_UNITS_GENESIS_MIN_ATOMS := by omega
+        obtain ⟨minted, hmint, hadm, _⟩ :=
+          insTopupCore_spec _ w' u 0 x (prep_inv w x true hI) hg.1 hg.2.2.1 h
+        rcases prep_cases w x true with ⟨hg2, _⟩ | ⟨_, _, hr, _⟩ | ⟨_, _, hU', _⟩
+        · exact hgd hg2
+        · have := (reset_needed_iff _ _).mp hr; omega
+        · rw [show (w.prep x true).core = w.core from rfl, hU', hU0] at hadm
+          rcases (mint_admissible_genesis _ _ _).mp hadm with hx0 | ⟨_, hbig⟩
+          · have := hg.2.2.2; omega
+          · omega
+    · cases h
+
 /-! ===========================================================================
     SECTION 5: D4 can_always_withdraw tie, D5 zero-key
     =========================================================================== -/
 
-/-- **D4 `d4_rescue_adds_no_gate`**: in ANY state (in particular right after a rescue) a receipt
-owner's redemption of `0 < sh ≤ receipt shares` is refused ONLY by core liquidity
-(`payout ≤ free`, the condition Thm 4a also needs). Rescue shares are ordinary senior shares:
-there is no rescue-specific lockup, impairment gate or key. -/
+/-- **D4 `d4_redeem_gate`** (RESTATED, Gemini P1-5 — mirrors M1 v3 `redeemGuard` +
+`seniorRedeemG`): in ANY state (in particular right after a rescue) a redemption succeeds iff the
+tag-77 guard holds: owner, `0 < sh ≤ receipt`, `0 < S ∧ sh ≤ S`, positive payout within own-pot
+liquidity and the NAV reading, and the OI-reservation gate does not bind (M1 v3 Decision 2
+departure). There is no RESCUE-specific gate, lockup or key: rescue shares are ordinary senior
+shares. -/
 theorem d4_redeem_gate (w : World) (u r sh : Nat) :
-    (∃ w', seniorRedeem w u r sh = some w') ↔
-      (w.rcptOwner r = u ∧ 0 < sh ∧ sh ≤ w.rcptShares r ∧ w.payout sh ≤ w.free) := by
+    (∃ w', seniorRedeem w u r sh = some w') ↔ w.redeemGuard u r sh := by
   unfold seniorRedeem
   constructor
-  · intro ⟨w', h⟩; split at h
-    · assumption
-    · cases h
-  · intro hg; simp only [hg, and_self, ite_true]; exact ⟨_, rfl⟩
+  · intro ⟨w', h⟩
+    by_cases hg : w.redeemGuard u r sh
+    · exact hg
+    · simp only [hg, ite_false] at h; cases h
+  · intro hg
+    split
+    · exact ⟨_, rfl⟩
+    · contradiction
+
+/-- `thr = 0` turns the OI gate off (the Thm-4a / Toly alternative, M1 `seniorRedeemG_thr0`). -/
+theorem gate_off_thr0 (w : World) (sh : Nat) (h0 : w.rv.thr = 0) : ¬ w.gateBinds sh := by
+  intro ⟨h, _⟩; exact h h0
+
+/-- The gate is antitone in the post-exit reading: more pot never makes it bind. -/
+theorem gate_mono (w : World) (n n' : Nat) (hn : n ≤ n') (h : ¬ w.gateBindsAt n) :
+    ¬ w.gateBindsAt n' := by
+  intro ⟨ht, hlt⟩
+  apply h
+  refine ⟨ht, Nat.lt_of_le_of_lt ?_ hlt⟩
+  exact Nat.div_le_div_right (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hn))
+
+/-- The NAV arm of `liquid` is redundant when the own pot is inside the NAV reading (as in
+V2.2, where the combined NAV counts the pots): it refuses nothing Rust admits. -/
+theorem nav_guard_redundant (w : World) (sh : Nat) (hc : w.core.potOwn ≤ w.rv.rs.nav)
+    (h : w.payout sh ≤ w.free) : w.payout sh ≤ w.rv.rs.nav := by
+  unfold World.free at h; omega
+
+/-- **D4 frozen-shape corollary `d4_redeem_gate_frozen`**: under the satellite invariant, with
+the own pot inside the NAV reading, a positive payout and the OI gate inactive (`thr = 0`, the
+Thm-4a alternative), the gate is exactly the frozen M1-D4 / Thm-4a analogue
+`owner ∧ 0 < sh ≤ receipt ∧ payout ≤ free`. -/
+theorem d4_redeem_gate_frozen (w : World) (hI : WInv w) (u r sh : Nat)
+    (hc : w.core.potOwn ≤ w.rv.rs.nav) (h0 : w.rv.thr = 0) (hp : 0 < w.payout sh) :
+    (∃ w', seniorRedeem w u r sh = some w') ↔
+      (w.rcptOwner r = u ∧ 0 < sh ∧ sh ≤ w.rcptShares r ∧ w.payout sh ≤ w.free) := by
+  rw [d4_redeem_gate]
+  constructor
+  · intro ⟨h1, h2, h3, _, _, ⟨_, h4, _⟩, _⟩; exact ⟨h1, h2, h3, h4⟩
+  · intro ⟨h1, h2, h3, h4⟩
+    have hr := rcpt_le_owned w hI r
+    have ho := hI.2.1
+    exact ⟨h1, h2, h3, by omega, by omega, ⟨hp, h4, nav_guard_redundant w sh hc h4⟩,
+      gate_off_thr0 w sh h0⟩
 
 /-- A rescue leaves both LP-equity readings untouched, so "exit equity ≤ rescue equity" is
 preserved. -/
@@ -940,27 +1364,38 @@ theorem rescue_reading_rise_le (st st' : RS) (x m dC : Nat)
   simp only [RS.readings, boundReadings, netOfBackstop, pricingClaim] at heq ⊢
   cases neg <;> simp at heq ⊢ <;> omega
 
-/-- **D4 `d4_rescue_keeps_exit`** (STRENGTHENING, RESTATED at the EXIT reading, review fix 3):
-every incumbent redemption that was allowed before a rescue — tag 77 at the worse reading, out
-of the own pot — with at least a 1-atom liquidity margin is still allowed after it, and pays at
-least as much. Proof: the exit reading rises by at most `x` (the cap never binds below `C` at
-any equity, `reading_rise_le_at`), so the payout rises by at most `x + 1` (floor dust) while the
-own pot's free principal rises by exactly `x`. Excludes the rescuer's own receipt (`r' ≠ r`). -/
+/-- **D4 `d4_rescue_keeps_exit`** (STRENGTHENING, RESTATED at the EXIT reading, review fix 3;
+guard + OI gate per Gemini P1-5): every incumbent tag-77 redemption that was allowed before a
+rescue with a 1-atom margin — payout `+ 1 ≤` own-pot free principal and `≤` NAV reading, and the
+OI gate not binding even at a post-exit reading 1 atom lower — is still allowed after it, and
+pays at least as much. Proof: the exit reading rises by at most `x` (`reading_rise_le_at`), so
+the payout rises by at most `x + 1` (floor dust) while free principal and NAV rise by exactly
+`x`; the post-exit reading `free − payout` falls by at most 1 atom (Gemini's razor-edge case), so
+the margin carries the gate (`gate_mono`). Excludes the rescuer's own receipt (`r' ≠ r`). -/
 theorem d4_rescue_keeps_exit (w w' : World) (u r tr x : Nat) (hI : WInv w)
     (h : rescue w u r tr x = some w') (hW : w.ExitWorse) (u' r' sh : Nat) (hr : r' ≠ r)
     (hlock : w.rv.potLocked ≤ w.core.potOwn)
-    (hok : w.rcptOwner r' = u' ∧ 0 < sh ∧ sh ≤ w.rcptShares r' ∧ w.payout sh + 1 ≤ w.free) :
+    (hok : w.rcptOwner r' = u' ∧ 0 < sh ∧ sh ≤ w.rcptShares r' ∧ 0 < w.payout sh ∧
+      w.payout sh + 1 ≤ w.free ∧ w.payout sh + 1 ≤ w.rv.rs.nav ∧
+      ¬ w.gateBindsAt (w.free - w.payout sh - 1)) :
     (∃ w'', seniorRedeem w' u' r' sh = some w'') ∧ w.payout sh ≤ w'.payout sh := by
   obtain ⟨m, dC, hst, _, hW', _, _, hrv, _, _, _⟩ := rescue_spec w w' u r tr x hI h
   have hex := d4_rescue_never_lowers_exit w w' u r tr x hI h hW
   have hfree := hex.2.1 hlock
   have ⟨hsh', hown'⟩ := hex.2.2.1 r' hr
   have hpay := hex.2.2.2.1 sh
-  have hS' := (rescue_leaves_backstop _ _ _ _ _ hst).2.2.2.2.2
+  have hb := rescue_leaves_backstop _ _ _ _ _ hst
+  have hS' := hb.2.2.2.2.2
+  have hnav' := hb.2.2.2.1
   have hew : w'.rv.ew = w.rv.ew := by rw [hrv]
   have hnw : w'.rv.negw = w.rv.negw := by rw [hrv]
+  have hthr : w'.rv.thr = w.rv.thr := by rw [hrv]
+  have hsc : w'.rv.scale = w.rv.scale := by rw [hrv]
+  have hout : w'.rv.outstanding = w.rv.outstanding := by rw [hrv]
   have hadm := (rescueStep_spec _ _ _ _ _ hst).1
   have ⟨_, _, _, hS⟩ := admitted_v_pos _ _ _ _ hadm
+  have hshS : sh ≤ w.rv.rs.S := by
+    have := rcpt_le_owned w hI r'; have := hI.2.1; omega
   -- payout' ≤ payout + x + 1
   have hrise := rescue_reading_rise_le_worse _ _ _ _ _ hst _ _ hW
   have hSm : 0 < w.rv.rs.S + m := by omega
@@ -977,12 +1412,16 @@ theorem d4_rescue_keeps_exit (w w' : World) (u r tr x : Nat) (hI : WInv w)
       Nat.div_le_div_left (by omega) hS
     have e4 : sh * x / (w.rv.rs.S + m) ≤ x := by
       apply Nat.div_le_of_le_mul
-      have hshS : sh ≤ w.rv.rs.S := by
-        have := rcpt_le_owned w hI r'; have := hI.2.1; omega
       exact Nat.mul_le_mul_right x (show sh ≤ w.rv.rs.S + m by omega)
     omega
-  exact ⟨(d4_redeem_gate w' u' r' sh).mpr ⟨by rw [hown']; exact hok.1, hok.2.1,
-    by rw [hsh']; exact hok.2.2.1, by omega⟩, hpay⟩
+  obtain ⟨ho, hsh0, hshr, hp0, hpf, hpn, hgate⟩ := hok
+  refine ⟨(d4_redeem_gate w' u' r' sh).mpr ⟨by rw [hown']; exact ho, hsh0, by rw [hsh']; exact hshr,
+    by rw [hS']; omega, by rw [hS']; omega, ⟨by omega, by omega, by rw [hnav']; omega⟩, ?_⟩, hpay⟩
+  -- gate: the post-exit reading falls by at most 1 atom
+  have hge : w.free - w.payout sh - 1 ≤ w'.free - w'.payout sh := by omega
+  have hg' := gate_mono w _ _ hge hgate
+  unfold World.gateBinds World.gateBindsAt at *
+  rw [hthr, hsc, hout]; exact hg'
 
 /-- **D4 `d4_junior_no_new_refusal`**: whenever a rescue is admitted, the junior withdrawal was
 ALREADY refused in the PRE-state (impaired ⇒ junior gate closed, M1 C1), so a rescue never refuses
@@ -1031,7 +1470,8 @@ def w0 : World where
   rv := { rs := rustSt, owned := 1_000_000_000, lockedIm := 0, potLocked := 0, ownDom := 0,
           sibDom := 1, ew := 50_000_000, negw := true, U := 500_000_000,
           uCls := fun k => if k = 0 then 300_000_000 else if k = 1 then 200_000_000 else 0,
-          clsOwner := fun k => k + 1, creator := 2, mktId := 0 }
+          clsOwner := fun k => k + 1, creator := 2, mktId := 0,
+          thr := 5_000, scale := 1, outstanding := 1 }
   tok := fun k => if k = 9 then 400_000_000 else if k = 1 then 50_000_000 else 0
   rcptOwner := fun k => k
   rcptShares := fun k => if k = 7 then 1_000_000_000 else 0
@@ -1124,5 +1564,140 @@ example : ∃ w', tag112 drawNone w0 9 9 0 310_000_000 = some w' ∧ WInv w' := 
 -- the draw in the witness really moves value (DrawFrame is not the identity)
 example : ∃ w1, drawMove 20_000_000 w0 = some w1 ∧ w1.core.cVault ≠ w0.core.cVault ∧
     w1.rv.rs.c ≠ w0.rv.rs.c := ⟨_, rfl, by decide, by decide⟩
+
+/-! ### Gemini review fixes (4 Dec) — non-vacuity and regression witnesses -/
+
+/-- A junior withdrawal lowers both LP-equity readings by the same `a`, so "exit equity ≤ rescue
+equity" is preserved. -/
+theorem juniorWithdraw_preserves_exitWorse (w w' : World) (u a : Nat) (hI : WInv w)
+    (h : juniorWithdraw w u a = some w') (hW : w.ExitWorse) : w'.ExitWorse := by
+  obtain ⟨_, _, _, _, _, _, _, _, he, hew, _⟩ := juniorWithdraw_spec w w' u a hI h
+  unfold World.ExitWorse at *; rw [he, hew]; omega
+
+/-- A redemption is refused whenever no senior shares exist (Gemini P1-5: `S = 0` admitted
+before the fix). -/
+theorem redeem_refused_S0 (w : World) (u r sh : Nat) (h0 : w.rv.rs.S = 0) :
+    seniorRedeem w u r sh = none := by
+  unfold seniorRedeem
+  split
+  · rename_i hg; have := hg.2.2.2.1; omega
+  · rfl
+
+/-- Non-impaired world (`c = 500e6 ≤ v = 500e6`): the junior gate is open. -/
+def wJ : World := { w0 with rv := { w0.rv with rs := ⟨500_000_000, 620_000_000, 0, false, 0, 1_000_000_000⟩ } }
+theorem wJ_inv : WInv wJ := w0_inv
+theorem wJ_junior : ∃ w', juniorWithdraw wJ 2 50_000_000 = some w' := ⟨_, rfl⟩
+-- P2-3: `juniorWithdraw_spec` non-vacuity (the junior handler really fires on an invariant world)
+example : ∃ w', juniorWithdraw wJ 2 50_000_000 = some w' ∧ WInv w' ∧ w'.core = wJ.core.withdraw 50_000_000 ∧
+    sgnEq w'.rv.rs.e w'.rv.rs.neg = sgnEq wJ.rv.rs.e wJ.rv.rs.neg - 50_000_000 ∧ w'.rv.rs.nav = wJ.rv.rs.nav := by
+  obtain ⟨w', h⟩ := wJ_junior
+  obtain ⟨h1, _, h3, _, _, _, _, _, h4, _, h5, _⟩ := juniorWithdraw_spec _ _ _ _ wJ_inv h
+  exact ⟨w', h, h1, h3, h4, h5⟩
+example : ∃ w', juniorWithdraw wJ 2 50_000_000 = some w' ∧ w'.ExitWorse := by
+  obtain ⟨w', h⟩ := wJ_junior
+  exact ⟨w', h, juniorWithdraw_preserves_exitWorse _ _ _ _ wJ_inv h
+    (by show sgnEq 50_000_000 true ≤ sgnEq 0 false; decide)⟩
+
+-- P1-5: zero-payout burn refused; no phantom NAV; S = 0 refused; frozen-shape corollary
+theorem redeem_zero_payout_refused : seniorRedeem w0 7 7 1 = none := rfl
+example : ∃ w', seniorRedeem w0 7 7 1_000 = some w' ∧ w'.rv.rs.nav + w0.payout 1_000 = w0.rv.rs.nav := by
+  obtain ⟨w', h⟩ := w0_redeem
+  exact ⟨w', h, (seniorRedeem_spec _ _ _ _ _ w0_inv h).2.2.2.2.2.2.2.2.1⟩
+example : seniorRedeem { w0 with rv := { w0.rv with rs := { w0.rv.rs with S := 0 } } } 7 7 1_000 = none :=
+  redeem_refused_S0 _ _ _ _ rfl
+def w0thr0 : World := { w0 with rv := { w0.rv with thr := 0 } }
+example : (∃ w', seniorRedeem w0thr0 7 7 1_000 = some w') ↔
+    (w0thr0.rcptOwner 7 = 7 ∧ 0 < 1_000 ∧ 1_000 ≤ w0thr0.rcptShares 7 ∧
+      w0thr0.payout 1_000 ≤ w0thr0.free) :=
+  d4_redeem_gate_frozen w0thr0 w0_inv 7 7 1_000 (by decide) rfl (by decide)
+example : ¬ w0thr0.gateBinds 1_000 := gate_off_thr0 _ _ rfl
+example : ¬ w0.gateBindsAt 10 := gate_mono w0 2 10 (by decide) (by decide)
+example : w0.payout 1_000 ≤ w0.rv.rs.nav := nav_guard_redundant w0 1_000 (by decide) (by decide)
+-- the OI gate is ACTIVE in w0 (thr = 5000) and binds on a dry pot
+example : w0.gateBindsAt 1 := by decide
+example : (∃ w', seniorRedeem w0 7 7 1_000 = some w') := (d4_redeem_gate w0 7 7 1_000).mpr (by decide)
+
+-- P0-2: GH#654 genesis. `wUnunitised`: 10e6 of insurance and NO units (fees before any top-up).
+def wUnunitised : World :=
+  { w0 with core := { w0.core with I := 10_000_000, V := 730_000_000, T := 730_000_000 },
+            rv := { w0.rv with U := 0, uCls := fun _ => 0 } }
+theorem wUnunitised_inv : WInv wUnunitised := by
+  refine ⟨⟨by decide, by decide⟩, by decide, ?_, by decide⟩
+  intro ks hnd
+  have := sum_le_single w0.rcptShares 7 (fun k hk => by simp [w0, hk]) ks hnd
+  simpa [wUnunitised, w0] using this
+/-- The reviewed theft (STAKE tops up 1e6, then withdraws 11e6) is now REFUSED. -/
+theorem gh654_theft_refused :
+    runOps wUnunitised [.insTopup 1 0 1_000_000, .insWithdraw 1 0 11_000_000] = none := rfl
+theorem gh654_topup_ok : ∃ w', insTopup wUnunitised 1 0 1_000_000 = some w' := ⟨_, rfl⟩
+example : ∃ w', insTopup wUnunitised 1 0 1_000_000 = some w' ∧ w'.ent 0 ≤ 1_000_000 ∧
+    wUnunitised.core.I ≤ w'.ent 1 := by
+  obtain ⟨w', h⟩ := gh654_topup_ok
+  exact ⟨w', h, d3_gh654_closed _ _ _ _ wUnunitised_inv rfl h⟩
+example : ∃ w', insTopup wUnunitised 1 0 1_000_000 = some w' ∧
+    w'.ent 0 ≤ (wUnunitised.prep 1_000_000 true).ent 0 + 1_000_000 := by
+  obtain ⟨w', h⟩ := gh654_topup_ok
+  exact ⟨w', h, (d3_topup_no_capture _ _ _ _ _ wUnunitised_inv h).1⟩
+example : ∃ w', insTopup wUnunitised 1 0 1_000_000 = some w' ∧ wUnunitised.ent 1 ≤ w'.ent 1 := by
+  obtain ⟨w', h⟩ := gh654_topup_ok
+  exact ⟨w', h, (d3_ins_topup_nonparticipant _ _ _ _ _ wUnunitised_inv h 1 (by decide) (by decide)).2⟩
+example : (wUnunitised.prep 0 false).ent 1 = wUnunitised.core.I :=
+  (prep_genesis_creator _ _ _ wUnunitised_inv (by decide)).2.2.2.1
+/-- The creator can now withdraw the ununitised insurance (refused before the fix). -/
+theorem gh654_creator_withdraws : ∃ w', insWithdraw wUnunitised 2 1 10_000_000 = some w' := ⟨_, rfl⟩
+example : ∃ w', insWithdraw wUnunitised 2 1 10_000_000 = some w' ∧ w'.rv.uCls 0 = wUnunitised.rv.uCls 0 := by
+  obtain ⟨w', h⟩ := gh654_creator_withdraws
+  exact ⟨w', h, (d3_ins_withdraw_nonparticipant _ _ _ _ _ wUnunitised_inv h 0 (by decide) (by decide)).2.1⟩
+/-- STAKE cannot withdraw ununitised insurance (its class holds 0 units after the genesis). -/
+theorem gh654_stake_withdraw_refused : insWithdraw wUnunitised 1 0 1_000_000 = none := rfl
+example : wUnunitised.ent 0 ≤ (wUnunitised.prep 0 false).ent 0 := prep_ent_mono _ _ _ _
+example : (wUnunitised.prep 0 false).ent 0 = wUnunitised.ent 0 := prep_ent_stake _ _ _ wUnunitised_inv
+example : WInv (wUnunitised.prep 0 false) := prep_inv _ _ _ wUnunitised_inv
+-- reset branch fires (units outstanding, fund AND receivable empty): top-up is a fresh genesis
+def wWorthless : World :=
+  { w0 with core := { w0.core with I := 0, V := 720_000_000, T := 720_000_000 } }
+theorem wWorthless_reset : ∃ w', insTopup wWorthless 1 0 1_000_000 = some w' := ⟨_, rfl⟩
+
+-- F-M4-W1 (V2.2 Rust behaviour, faithfully modelled): bypass to U = 1, ratchet, top-up DoS
+def wFresh : World :=
+  { w0 with core := { w0.core with I := 0, V := 720_000_000, T := 720_000_000 },
+            rv := { w0.rv with U := 0, uCls := fun _ => 0 } }
+theorem wFresh_inv : WInv wFresh := by
+  refine ⟨⟨by decide, by decide⟩, by decide, ?_, by decide⟩
+  intro ks hnd
+  have := sum_le_single w0.rcptShares 7 (fun k hk => by simp [w0, hk]) ks hnd
+  simpa [wFresh, w0] using this
+/-- **F-M4-W1 `w1_vault_bypass`**: minimal genesis (1e6) then a partial withdrawal of 999_999
+leaves the ledger at `U = 1`, `I = 1`, on an invariant world. -/
+theorem w1_vault_bypass :
+    ∃ w', runOps wFresh [.insTopup 1 0 1_000_000, .insWithdraw 1 0 999_999] = some w' ∧
+      w'.rv.U = 1 ∧ w'.core.I = 1 ∧ WInv w' := by
+  have hs : (runOps wFresh [.insTopup 1 0 1_000_000, .insWithdraw 1 0 999_999]).isSome = true := rfl
+  have h := (Option.some_get hs).symm
+  exact ⟨_, h, rfl, rfl, (d1_conservation_trace _ _ _ wFresh_inv h).1⟩
+def wDust : World :=
+  { w0 with core := { w0.core with I := 2, V := 720_000_002, T := 720_000_002 },
+            rv := { w0.rv with U := 1, uCls := fun k => if k = 0 then 1 else 0 } }
+/-- **F-M4-W1 `w1_vault_ratchet`**: at `U = 1` (after a 1-atom fee: `I = 2`) a sole holder's
+top-up `I + 1` / withdraw `I` cycle raises `I/U` by 1 per cycle (`2 → 4` in two cycles). -/
+theorem w1_vault_ratchet :
+    ∃ w', runOps wDust [.insTopup 1 0 3, .insWithdraw 1 0 2, .insTopup 1 0 4, .insWithdraw 1 0 3] =
+      some w' ∧ w'.rv.U = 1 ∧ w'.core.I = 4 := by
+  have hs : (runOps wDust
+      [.insTopup 1 0 3, .insWithdraw 1 0 2, .insTopup 1 0 4, .insWithdraw 1 0 3]).isSome = true := rfl
+  exact ⟨_, (Option.some_get hs).symm, rfl, rfl⟩
+def wDoS : World :=
+  { w0 with core := { w0.core with I := 15_000_000, V := 735_000_000, T := 735_000_000 },
+            rv := { w0.rv with U := 1, uCls := fun k => if k = 0 then 1 else 0 },
+            tok := fun k => if k = 1 then 200_000_000 else w0.tok k }
+theorem wDoS_inv : WInv wDoS := by
+  refine ⟨⟨by decide, by decide⟩, by decide, ?_, by decide⟩
+  intro ks hnd
+  have := sum_le_single w0.rcptShares 7 (fun k hk => by simp [w0, hk]) ks hnd
+  simpa [wDoS, w0] using this
+/-- **F-M4-W1 `w1_vault_dos`**: at `U = 1`, `I = 15e6` (fees), top-ups of `5e6` and `100e6` are both
+refused on an invariant world. -/
+theorem w1_vault_dos : insTopup wDoS 1 0 5_000_000 = none ∧ insTopup wDoS 1 0 100_000_000 = none :=
+  ⟨rfl, rfl⟩
 
 end Percolator.RescueVault
