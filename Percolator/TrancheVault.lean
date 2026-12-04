@@ -28,7 +28,10 @@
                                     written; `cOthers`, `pfl`, `I`, `R`, `S`, `F`, `insMkt`, `mkt`,
                                     every other receipt and every other token account are frame.
     D3 `d3_insurance_untouched`   — `I` and every per-market insurance are unchanged; no M1 path
-                                    draws insurance.
+                                    draws insurance. (V2.2 differs: tag 77 credits the stub
+                                    `gross_consumed - earnings_portion` to `header.insurance` and
+                                    tag 78 moves the LP fee share out of it; the satellite reaches
+                                    the core only via Op 6/7, so those flows are not modelled.)
     D4 (v2, SUPERSEDED by v3 G1–G4 for the shipped handler; proved for the ungated core)
        `d4_senior_can_always_redeem`, `d4_senior_redeem_near_max` — a receipt owner's redemption
                                     is refused ONLY by the core WithdrawCollateral liquidity
@@ -62,15 +65,32 @@
      only for the ungated core. *Spec-compliant alternative:* threshold 0 disables the gate and
      restores the Thm-4a handler (`seniorRedeemG_thr0`). V2.2's crank-first refusals (pending
      draw, harvest pending, price lag) remain unmodelled.
+     fix1 (independent review): `gross` is Rust `gross_consumed = ceil(ep·10000/fee_share)`
+     (P0-1, v3 used `earnings_portion`, recreating bug 89382f1); the redemption guard now carries
+     V2.2's zero-payout, supply-range and earnings refusals (P1-2, `World.liquid`), so G1 reads
+     "liquidity/recall shortfall OR gate" (`oi_gate_exact`; frozen shape under positive payout +
+     admissible earnings: `oi_gate_exact_frozen`). G1's "nothing else" is scoped to this
+     satellite model; tag-77 refusals not modelled are listed in Section 5b.
   4'. **AMENDMENT v3 / Decision 3 — no dead shares in the senior genesis (departure from Toly's
      `DEAD_PV_SHARES`).** The vault's senior mint is the V2.2 processor rule
      `seniorDepositV22 gfloor` (pure 1:1 genesis + zero-mint refusal + genesis floor). `gfloor = 0`
-     is Decision 3 read literally; the V2.2 tag-77 processor actually ships
+     is Decision 3 read literally; the V2.2 tag-75 deposit processor actually ships
      `gfloor = LP_VAULT_MINIMUM_LIQUIDITY = 1000` (`TrancheMath.n2c_processor_genesis_floor`).
      All D1–D5/G theorems hold for EVERY `gfloor`. Exposure is proved in `TrancheMath` (N2a–c):
-     with `gfloor = 0` a donor CAN skim the next depositor (exhibited); with `gfloor ≥ 1` they
-     cannot. *Spec-compliant alternative:* re-enable dead shares (`gfloor ≥ 1`, or
-     `PercolatorVault`'s DEAD rule).
+     with `gfloor = 0` a donor CAN skim the next depositor (exhibited); with `gfloor ≥ 1` a single
+     victim cannot be skimmed. *Spec-compliant alternative:* re-enable dead shares (`gfloor ≥ 1`,
+     or `PercolatorVault`'s DEAD rule).
+     **fix1 — KHUBAIR'S DECISION STANDS: the port ships `gfloor = 0`** (witness worlds use 0).
+     FLAGGED FOR KHUBAIR (review P1-4): at `gfloor = 0` a sole first holder can SELF-RATCHET the
+     share price from one 1-atom senior fee crank by repeating deposit `2C-1` / redeem 1 share
+     (machine-checked here: `runRatchetV`, `C = 2 → 13` in 5 cycles; victim `25 → 19`). Bounded
+     in `TrancheMath`: claim grows by exactly the attacker's own net outlay, ≤ 1.5× per cycle
+     (`self_ratchet_growth_bound`), next depositor's loss ≤ `(C-1)/2 + 1`
+     (`self_ratchet_victim_loss`). FACT (not acted on): V2.2's tag-75 deposit handler carves
+     1000 dead shares at senior genesis (`n2c_processor_genesis_floor`).
+     Genesis fix (P1-1): a deposit at `S = 0` RESETS the claim to the deposit (tag 75,
+     v16_program.rs:32676) and `WInv` has `S = 0 → C = 0` (`genesis_deposit_reset`); a senior
+     deposit grows the pot's available principal (P1-3).
   5. **Flat vault value.** The vault value `V_v` is the vault portfolio's capital `cVault` (the
      multi-pot backing / harvestable leg / LP-value decomposition of V2.2 is abstracted; the
      harvestable leg is assumed cranked, cf. `TrancheMath.crank_*`), and junior backing cover is
@@ -154,22 +174,27 @@ def World.free (w : World) : Nat := w.core.cVault - w.tv.lockedIm
 def World.senior (w : World) : Nat := (split w.Vv w.tv.claim).1
 
 /-- Satellite invariants: core conservation, genesis dead-share floor (`gfloor`), receipts sum
-    ≤ owned. -/
+    ≤ owned, no orphaned senior claim without shares (fix1, review P1-1: `S = 0 → C = 0`),
+    earnings ledger never over-withdrawn (fix1, review P1-2: `earnW ≤ earn`). -/
 def WInv (w : World) : Prop :=
   w.core.Inv ∧
   ((w.tv.S = 0 ∧ w.tv.owned = 0) ∨ w.tv.owned + w.tv.gfloor ≤ w.tv.S) ∧
-  (∀ ks : List Key, ks.Nodup → (ks.map w.rcptShares).sum ≤ w.tv.owned)
+  (∀ ks : List Key, ks.Nodup → (ks.map w.rcptShares).sum ≤ w.tv.owned) ∧
+  (w.tv.S = 0 → w.tv.claim = 0) ∧
+  w.tv.earnW ≤ w.tv.earn
 
 /-! ### Handlers -/
 
-/-- V2.2 tag-77 senior deposit admission (v3): refuse if impaired, else the PROCESSOR mint
+/-- V2.2 tag-75 senior deposit admission (v3): refuse if impaired, else the PROCESSOR mint
     (`seniorMintProc`: pure 1:1 genesis, zero-mint refusal, genesis floor `F`).
     Returns `(minted to depositor, new supply)`. -/
 def seniorDepositV22 (F V Ceff amount S : Nat) : Option (Nat × Nat) :=
   if seniorImpaired V Ceff then none else seniorMintProc F amount S Ceff
 
 /-- Senior (Earn) deposit: tokens from `u`, CPI core deposit, `seniorDepositV22` with the vault's
-    genesis floor, credit receipt `r` (fresh or owned by `u`). -/
+    genesis floor, credit receipt `r` (fresh or owned by `u`). fix1: at genesis (`S = 0`) the
+    senior claim RESETS to `a` (tag 75, v16_program.rs:32676 — orphaned claim dust stays with the
+    junior; review P1-1), and the deposit grows the pot's available principal (review P1-3). -/
 def seniorDeposit (w : World) (u r : Key) (a : Nat) : Option World :=
   if a ≤ w.tok u ∧ (w.rcptOwner r = u ∨ w.rcptShares r = 0) then
     match seniorDepositV22 w.tv.gfloor w.Vv w.tv.claim a w.tv.S with
@@ -177,7 +202,8 @@ def seniorDeposit (w : World) (u r : Key) (a : Nat) : Option World :=
     | some (m, S') =>
         some { w with
           core := w.core.deposit a
-          tv := { w.tv with claim := w.tv.claim + a, S := S', owned := w.tv.owned + m }
+          tv := { w.tv with claim := (if w.tv.S = 0 then a else w.tv.claim + a), S := S',
+                            owned := w.tv.owned + m, potAvail := w.tv.potAvail + a }
           tok := upd w.tok u (w.tok u - a)
           rcptOwner := upd w.rcptOwner r u
           rcptShares := upd w.rcptShares r (w.rcptShares r + m) }
@@ -188,14 +214,39 @@ def World.payout (w : World) (sh : Nat) : Nat := sh * w.senior / w.tv.S
 
 /-- Principal portion drawn from the pot (`live_bound_principal_portion = min(payout, avail)`). -/
 def World.principal (w : World) (sh : Nat) : Nat := min (w.payout sh) w.tv.potAvail
-/-- Gross earnings chunk consumed (the rest of the payout). -/
-def World.gross (w : World) (sh : Nat) : Nat := w.payout sh - w.principal sh
+/-- Rust `earnings_portion = atoms - principal_portion` (the LP's slice of the payout). -/
+def World.earningsPortion (w : World) (sh : Nat) : Nat := w.payout sh - w.principal sh
 
-/-- UNGATED senior redemption core (v2 handler; V2.2 has no dead-share redemption guard — dead
-    supply is unowned): payout `floor(sh * senior / S)`, refused only if not owner, `sh` out of
-    range, or core liquidity. Books the pot reading (principal out, earnings withdrawn). -/
+/-- Rust `gross_consumed = ceil(earnings_portion * 10_000 / fee_share_bps)` (0 when
+    `earnings_portion = 0`; v16_program.rs:34062-34108, bug-fix of 89382f1). fix1 (review P0-1):
+    v3 used `earnings_portion` here. With `fee_share = 0` and `ep > 0` Rust refuses
+    (`VaultLpRedeemNeedsRecall`); that case is excluded by `earnOk`, so the value is irrelevant. -/
+def World.gross (w : World) (sh : Nat) : Nat :=
+  if w.earningsPortion sh = 0 then 0
+  else (w.earningsPortion sh * BPS + w.tv.feeShare - 1) / w.tv.feeShare
+
+/-- Earnings-side admission (fix1, review P1-2): `ep > 0 → fee_share > 0` (else refused, needs
+    recall), `fee_share ≤ 10000` (`lp_vault_nav_atoms_floored` fails closed), and the gross chunk
+    is available (`earnW + gross ≤ earn`: the earnings availability gate / checked_sub). -/
+abbrev World.earnOk (w : World) (sh : Nat) : Prop :=
+  (w.earningsPortion sh = 0 ∨ 0 < w.tv.feeShare) ∧ w.tv.feeShare ≤ BPS ∧
+  w.tv.earnW + w.gross sh ≤ w.tv.earn
+
+/-- Liquidity / recall condition of a redemption: positive payout (`atoms == 0` refused,
+    `LpVaultZeroAmount`, v16:34035), core liquidity `payout ≤ free`, earnings admission. -/
+abbrev World.liquid (w : World) (sh : Nat) : Prop :=
+  0 < w.payout sh ∧ w.payout sh ≤ w.free ∧ w.earnOk sh
+
+/-- Full guard of the core redemption (fix1: adds `0 < S ∧ sh ≤ S` — `senior_atoms_for_redemption`
+    fails closed, vault_lp_v18.rs:145 — and `liquid`). -/
+abbrev World.redeemGuard (w : World) (u r : Key) (sh : Nat) : Prop :=
+  w.rcptOwner r = u ∧ 0 < sh ∧ sh ≤ w.rcptShares r ∧ 0 < w.tv.S ∧ sh ≤ w.tv.S ∧ w.liquid sh
+
+/-- UNGATED senior redemption core (V2.2 has no dead-share redemption guard — dead supply is
+    unowned): payout `floor(sh * senior / S)`, refused only by `redeemGuard`. Books the pot
+    reading (principal out, GROSS earnings withdrawn). -/
 def seniorRedeem (w : World) (u r : Key) (sh : Nat) : Option World :=
-  if w.rcptOwner r = u ∧ 0 < sh ∧ sh ≤ w.rcptShares r ∧ w.payout sh ≤ w.free then
+  if w.redeemGuard u r sh then
     some { w with
       core := w.core.withdraw (w.payout sh)
       tv := { w.tv with claim := w.tv.claim - sh * w.tv.claim / w.tv.S, S := w.tv.S - sh,
@@ -209,10 +260,9 @@ def seniorRedeem (w : World) (u r : Key) (sh : Nat) : Option World :=
     v16_program.rs:33508, call :34301) -/
 
 /-- `nav_post = lp_vault_nav_atoms_floored(available_pre - principal, earnings,
-    earnings_withdrawn + gross, 0, 0, fee_share_bps)` = available principal after the exit +
-    floor(net earnings * fee_share / 10000). (Truncating `Nat` subtraction: in V2.2 the checked
-    underflows are pre-empted — principal ≤ available by `min`, earnings by the earnings-
-    availability gate, a liquidity refusal folded into `payout ≤ free`; see D-STATUS.) -/
+    earnings_withdrawn + gross_consumed, 0, 0, fee_share_bps)` = available principal after the
+    exit + floor(net earnings * fee_share / 10000). The subtractions cannot truncate on an
+    admitted redemption: principal ≤ available by `min`, `earnW + gross ≤ earn` by `earnOk`. -/
 def World.navPost (w : World) (sh : Nat) : Nat :=
   (w.tv.potAvail - w.principal sh) + (w.tv.earn - (w.tv.earnW + w.gross sh)) * w.tv.feeShare / BPS
 
@@ -316,7 +366,7 @@ theorem sum_upd (f : Key → Nat) (r : Key) (v : Nat) (ks : List Key) (hnd : ks.
         simp only [hn, hrk, ↓reduceIte] at this ⊢; omega
 
 theorem rcpt_le_owned (w : World) (hI : WInv w) (r : Key) : w.rcptShares r ≤ w.tv.owned := by
-  have := hI.2.2 [r] (by simp)
+  have := hI.2.2.1 [r] (by simp)
   simpa using this
 
 theorem payout_le_free_le_cVault (w : World) (sh : Nat) (h : w.payout sh ≤ w.free) :
@@ -347,7 +397,7 @@ def VaultFlow (w w' : World) : Prop :=
 /-- Supply bookkeeping of the V2.2 processor mint: `S' = S + minted (+ F dead at genesis)`. -/
 theorem seniorDepositV22_supply (F V C a S m S' : Nat)
     (h : seniorDepositV22 F V C a S = some (m, S')) :
-    S' = S + m + (if S = 0 then F else 0) := by
+    S' = S + m + (if S = 0 then F else 0) ∧ 0 < m := by
   unfold seniorDepositV22 at h
   by_cases hi : seniorImpaired V C = true
   · simp [hi] at h
@@ -366,7 +416,7 @@ theorem seniorDepositV22_supply (F V C a S m S' : Nat)
             obtain ⟨rfl, rfl⟩ := h; simp only [hS, ↓reduceIte]; omega
           · simp [h0, hS, hF] at h
         · simp only [h0, hS, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h; simp only [hS, ↓reduceIte, Nat.add_zero]
+          obtain ⟨rfl, rfl⟩ := h; exact ⟨by simp [hS], Nat.pos_of_ne_zero h0⟩
 
 theorem seniorDeposit_spec (w w' : World) (u r : Key) (a : Nat) (hI : WInv w)
     (h : seniorDeposit w u r a = some w') :
@@ -380,11 +430,12 @@ theorem seniorDeposit_spec (w w' : World) (u r : Key) (a : Nat) (hI : WInv w)
     · exact absurd h (by simp)
     · rename_i m S' hdep
       simp only [Option.some.injEq] at h; subst h
-      obtain ⟨hC, hS, hR⟩ := hI
-      refine ⟨⟨core_deposit_inv _ _ hC, ?_, ?_⟩, ⟨?_, ?_⟩, ?_, rfl,
+      obtain ⟨hC, hS, hR, _, hE⟩ := hI
+      have hsup2 := seniorDepositV22_supply _ _ _ _ _ _ _ hdep
+      refine ⟨⟨core_deposit_inv _ _ hC, ?_, ?_, fun h0 => ?_, hE⟩, ⟨?_, ?_⟩, ?_, rfl,
         fun k hk => ⟨upd_ne _ _ hk, upd_ne _ _ hk⟩⟩
       · -- genesis dead-share floor (`gfloor`)
-        have hsup := seniorDepositV22_supply _ _ _ _ _ _ _ hdep
+        have hsup := hsup2.1
         right; simp only
         by_cases hS0 : w.tv.S = 0
         · simp only [hS0, ↓reduceIte] at hsup
@@ -400,6 +451,8 @@ theorem seniorDeposit_spec (w w' : World) (u r : Key) (a : Nat) (hI : WInv w)
         by_cases hr : r ∈ ks
         · simp only [hr, ↓reduceIte] at hs; omega
         · simp only [hr, ↓reduceIte] at hs; omega
+      · -- a deposit leaves S' > 0, so the orphan-claim clause is vacuous
+        simp only at h0; have := hsup2.1; have := hsup2.2; omega
       · simp only [Core.deposit, upd_same]; omega
       · intro k hk; simp only [upd_ne _ _ hk]
       · simp only [VaultFlow, Core.deposit]; omega
@@ -413,13 +466,13 @@ theorem seniorRedeem_spec (w w' : World) (u r : Key) (sh : Nat) (hI : WInv w)
   unfold seniorRedeem at h
   split at h
   · rename_i hg
-    obtain ⟨_, hpos, hsh, hpay⟩ := hg
+    obtain ⟨_, hpos, hsh, hS0, hshS, _, hpay, _, _, hE3⟩ := hg
     simp only [Option.some.injEq] at h; subst h
-    obtain ⟨hC, hS, hR⟩ := hI
+    have hown : w.rcptShares r ≤ w.tv.owned := rcpt_le_owned w hI r
+    obtain ⟨hC, hS, hR, _, _⟩ := hI
     have hpc := payout_le_free_le_cVault w sh hpay
-    have hown : w.rcptShares r ≤ w.tv.owned := rcpt_le_owned w ⟨hC, hS, hR⟩ r
-    refine ⟨⟨core_withdraw_inv _ _ hC hpc, ?_, ?_⟩, ⟨?_, ?_⟩, ?_, rfl, upd_same _ _ _,
-      fun k hk => ⟨upd_ne _ _ hk, rfl⟩⟩
+    refine ⟨⟨core_withdraw_inv _ _ hC hpc, ?_, ?_, fun h0 => ?_, hE3⟩, ⟨?_, ?_⟩, ?_, rfl,
+      upd_same _ _ _, fun k hk => ⟨upd_ne _ _ hk, rfl⟩⟩
     · right; simp only
       rcases hS with ⟨h0, h1⟩ | ho
       · omega
@@ -432,6 +485,10 @@ theorem seniorRedeem_spec (w w' : World) (u r : Key) (sh : Nat) (hI : WInv w)
         simp only [hr, ↓reduceIte] at hs; omega
       · have hk := hR (r :: ks) (List.nodup_cons.mpr ⟨hr, hnd⟩)
         simp only [hr, ↓reduceIte, List.map_cons, List.sum_cons] at hs hk; omega
+    · -- full exit (sh = S) removes the whole claim: no orphaned claim
+      simp only at h0 ⊢
+      have hshe : sh = w.tv.S := by omega
+      rw [hshe, Nat.mul_div_cancel_left _ hS0, Nat.sub_self]
     · have hT : w.payout sh ≤ w.core.T := by
         have := hC.1; have := hC.2; omega
       simp only [Core.withdraw, upd_same]; omega
@@ -448,8 +505,8 @@ theorem juniorDeposit_spec (w w' : World) (u : Key) (a : Nat) (hI : WInv w)
   · rename_i hg
     have hga := hg.2
     simp only [Option.some.injEq] at h; subst h
-    obtain ⟨hC, hS, hR⟩ := hI
-    refine ⟨⟨core_deposit_inv _ _ hC, hS, hR⟩, ⟨?_, ?_⟩, ?_, rfl, rfl, rfl, rfl⟩
+    obtain ⟨hC, hS, hR, hZ, hE⟩ := hI
+    refine ⟨⟨core_deposit_inv _ _ hC, hS, hR, hZ, hE⟩, ⟨?_, ?_⟩, ?_, rfl, rfl, rfl, rfl⟩
     · simp only [Core.deposit, upd_same]; omega
     · intro k hk; simp only [upd_ne _ _ hk]
     · simp only [VaultFlow, Core.deposit]; omega
@@ -466,10 +523,10 @@ theorem juniorWithdraw_spec (w w' : World) (u : Key) (a : Nat) (hI : WInv w)
   · rename_i hg
     obtain ⟨_, hgate, hfree⟩ := hg
     simp only [Option.some.injEq] at h; subst h
-    obtain ⟨hC, hS, hR⟩ := hI
+    obtain ⟨hC, hS, hR, hZ, hE⟩ := hI
     have hc1 := junior_withdraw_keeps_floor _ _ _ _ _ hgate
     have ha : a ≤ w.core.cVault := by unfold World.free at hfree; omega
-    refine ⟨⟨core_withdraw_inv _ _ hC ha, hS, hR⟩, ⟨?_, ?_⟩, ?_, rfl, rfl, rfl, rfl, ?_, ?_⟩
+    refine ⟨⟨core_withdraw_inv _ _ hC ha, hS, hR, hZ, hE⟩, ⟨?_, ?_⟩, ?_, rfl, rfl, rfl, rfl, ?_, ?_⟩
     · have hT : a ≤ w.core.T := by have := hC.1; have := hC.2; omega
       simp only [Core.withdraw, upd_same]; omega
     · intro k hk; simp only [upd_ne _ _ hk]
@@ -479,13 +536,54 @@ theorem juniorWithdraw_spec (w w' : World) (u : Key) (a : Nat) (hI : WInv w)
   · exact absurd h (by simp)
 
 /-- The core redemption succeeds whenever its guard holds, paying exactly `payout sh`. -/
-theorem seniorRedeem_ok (w : World) (u r : Key) (sh : Nat)
-    (hOwn : w.rcptOwner r = u) (hPos : 0 < sh) (hLe : sh ≤ w.rcptShares r)
-    (hLiq : w.payout sh ≤ w.free) :
+theorem seniorRedeem_ok (w : World) (u r : Key) (sh : Nat) (hg : w.redeemGuard u r sh) :
     ∃ w', seniorRedeem w u r sh = some w' ∧ w'.tok u = w.tok u + w.payout sh := by
   unfold seniorRedeem
-  rw [ite_pos' ⟨hOwn, hPos, hLe, hLiq⟩]
+  rw [ite_pos' hg]
   exact ⟨_, rfl, upd_same _ _ _⟩
+
+/-- Under the invariant, a burn `0 < sh ≤ receipt shares` satisfies the supply range guard. -/
+theorem S_guards (w : World) (hI : WInv w) (r : Key) (sh : Nat) (hPos : 0 < sh)
+    (hLe : sh ≤ w.rcptShares r) : 0 < w.tv.S ∧ sh ≤ w.tv.S := by
+  have h1 := rcpt_le_owned w hI r
+  rcases hI.2.1 with ⟨_, h0⟩ | ho <;> omega
+
+/-- Guard from the invariant + owner/range + liquidity. -/
+theorem redeemGuard_of (w : World) (hI : WInv w) (u r : Key) (sh : Nat)
+    (hOwn : w.rcptOwner r = u) (hPos : 0 < sh) (hLe : sh ≤ w.rcptShares r) (hLiq : w.liquid sh) :
+    w.redeemGuard u r sh :=
+  let h := S_guards w hI r sh hPos hLe
+  ⟨hOwn, hPos, hLe, h.1, h.2, hLiq⟩
+
+theorem payout_mono (w : World) {a b : Nat} (h : a ≤ b) : w.payout a ≤ w.payout b :=
+  Nat.div_le_div_right (Nat.mul_le_mul_right _ h)
+
+theorem earningsPortion_mono (w : World) {a b : Nat} (h : a ≤ b) :
+    w.earningsPortion a ≤ w.earningsPortion b := by
+  have hp := payout_mono w h
+  unfold World.earningsPortion World.principal; omega
+
+/-- `gross_consumed` is monotone in the burn (ceil of a monotone quantity). -/
+theorem gross_mono (w : World) {a b : Nat} (h : a ≤ b) : w.gross a ≤ w.gross b := by
+  have he := earningsPortion_mono w h
+  unfold World.gross
+  by_cases ha : w.earningsPortion a = 0
+  · simp only [ha, ↓reduceIte]; exact Nat.zero_le _
+  · have hb : w.earningsPortion b ≠ 0 := by omega
+    simp only [ha, hb, ↓reduceIte]
+    apply Nat.div_le_div_right
+    have := Nat.mul_le_mul_right BPS he
+    omega
+
+/-- Earnings admission is downward closed in the burn. -/
+theorem earnOk_mono (w : World) {a b : Nat} (h : a ≤ b) (hb : w.earnOk b) : w.earnOk a := by
+  obtain ⟨h1, h2, h3⟩ := hb
+  have he := earningsPortion_mono w h
+  have hg := gross_mono w h
+  refine ⟨?_, h2, by omega⟩
+  rcases h1 with h1 | h1
+  · left; omega
+  · exact Or.inr h1
 
 /-- A successful GATED redemption is the ungated core redemption (the gate only refuses). -/
 theorem seniorRedeemG_some {w w' : World} {u r : Key} {sh : Nat}
@@ -601,12 +699,12 @@ theorem d3_insurance_untouched (ops : List Op) :
     alternative, OI threshold 0, cf. `seniorRedeemG_thr0`): a receipt owner burning
     `0 < sh ≤ receipt shares` is refused ONLY if the payout exceeds the vault portfolio's free
     capital; the junior floor / senior impairment are NOT gates on seniors. -/
-theorem d4_senior_can_always_redeem (w : World) (u r : Key) (sh : Nat) (_hI : WInv w)
+theorem d4_senior_can_always_redeem (w : World) (u r : Key) (sh : Nat) (hI : WInv w)
     (hOwn : w.rcptOwner r = u) (hPos : 0 < sh) (hLe : sh ≤ w.rcptShares r)
-    (hLiq : w.payout sh ≤ w.free) :
+    (hLiq : w.liquid sh) :
     ∃ w', seniorRedeem w u r sh = some w' ∧ w'.tok u = w.tok u + w.payout sh ∧
       w.payout sh * w.tv.S ≤ sh * w.senior := by
-  obtain ⟨w', h1, h2⟩ := seniorRedeem_ok w u r sh hOwn hPos hLe hLiq
+  obtain ⟨w', h1, h2⟩ := seniorRedeem_ok w u r sh (redeemGuard_of w hI u r sh hOwn hPos hLe hLiq)
   exact ⟨w', h1, h2, Nat.div_mul_le_self _ _⟩
 
 /-- Pure lemma: a maximal admissible burn exists. -/
@@ -627,9 +725,11 @@ theorem max_burn (v S f : Nat) : ∀ sh, ∃ sh' ≤ sh, sh' * v / S ≤ f ∧ (
     nothing if a single share is worth more than the free capital) a payout `p` with
     `p ≤ min(entitlement, free)` and `min(entitlement, free) ≤ p + senior/S + 1`, where
     `entitlement` is the payout of the whole receipt. -/
-theorem d4_senior_redeem_near_max (w : World) (u r : Key) (hI : WInv w) (hOwn : w.rcptOwner r = u) :
+theorem d4_senior_redeem_near_max (w : World) (u r : Key) (hI : WInv w) (hOwn : w.rcptOwner r = u)
+    (hE : w.earnOk (w.rcptShares r)) :
     ∃ sh ≤ w.rcptShares r,
-      (sh = 0 ∨ ∃ w', seniorRedeem w u r sh = some w' ∧ w'.tok u = w.tok u + w.payout sh) ∧
+      (sh = 0 ∨ w.payout sh = 0 ∨
+        ∃ w', seniorRedeem w u r sh = some w' ∧ w'.tok u = w.tok u + w.payout sh) ∧
       w.payout sh ≤ min (w.payout (w.rcptShares r)) w.free ∧
       min (w.payout (w.rcptShares r)) w.free ≤ w.payout sh + w.senior / w.tv.S + 1 := by
   obtain ⟨sh, hle, hf, hor⟩ := max_burn w.senior w.tv.S w.free (w.rcptShares r)
@@ -638,8 +738,11 @@ theorem d4_senior_redeem_near_max (w : World) (u r : Key) (hI : WInv w) (hOwn : 
   refine ⟨sh, hle, ?_, ?_, ?_⟩
   · by_cases h0 : sh = 0
     · exact Or.inl h0
-    · obtain ⟨w', h1, h2, _⟩ := d4_senior_can_always_redeem w u r sh hI hOwn (by omega) hle hf
-      exact Or.inr ⟨w', h1, h2⟩
+    · by_cases hp0 : w.payout sh = 0
+      · exact Or.inr (Or.inl hp0)
+      · obtain ⟨w', h1, h2, _⟩ := d4_senior_can_always_redeem w u r sh hI hOwn (by omega) hle
+          ⟨Nat.pos_of_ne_zero hp0, hf, earnOk_mono w hle hE⟩
+        exact Or.inr (Or.inr ⟨w', h1, h2⟩)
   · exact Nat.le_min.mpr ⟨hmono, hf⟩
   · rcases hor with rfl | hlt
     · have : min (w.payout (w.rcptShares r)) w.free ≤ w.payout (w.rcptShares r) :=
@@ -658,29 +761,54 @@ theorem d4_senior_redeem_near_max (w : World) (u r : Key) (hI : WInv w) (hOwn : 
 /-! ===========================================================================
     SECTION 5b: AMENDMENT v3 DECISION 2 — OI-reservation gate (G1–G4)
     DEPARTURE from Toly Thm 4a `can_always_withdraw`.
+    fix1: `gross` is Rust `gross_consumed` (review P0-1); the redemption guard carries V2.2's
+    zero-payout / supply-range / earnings refusals (review P1-2), collected in `World.liquid`
+    ("liquidity / recall condition"). SCOPE (review P2-5): "nothing else refuses" is within this
+    4-op satellite model. Full V2.2 tag 77 also refuses on cooldown, market mode / terminal-flat,
+    harvest / residual / price-lag / pending-draw prerequisites, Wave-A `min_payout` and
+    `dip_floor`, and the post-gate source-credit watermark (`EarnExitWouldUnderBackClaims`);
+    Toly's core replaces those buckets here. Unmodelled, not claimed.
     =========================================================================== -/
 
-/-- **G1 `oi_gate_exact`**: for a receipt owner burning `0 < sh ≤ receipt shares`, the shipped
-    senior redemption fails EXACTLY for a liquidity shortfall OR the OI gate binding; nothing
-    else. -/
-theorem oi_gate_exact (w : World) (u r : Key) (sh : Nat)
+/-- **G1 `oi_gate_exact`** (fix1 restatement, logged): for a receipt owner burning
+    `0 < sh ≤ receipt shares` in an invariant state, the shipped redemption fails EXACTLY for a
+    liquidity/recall shortfall (`¬ liquid`: zero payout, `payout > free`, or earnings not
+    admissible) OR the OI gate binding. -/
+theorem oi_gate_exact (w : World) (u r : Key) (sh : Nat) (hI : WInv w)
     (hOwn : w.rcptOwner r = u) (hPos : 0 < sh) (hLe : sh ≤ w.rcptShares r) :
     seniorRedeemG w u r sh = none ↔
-      ¬ (w.payout sh ≤ w.free) ∨ (w.gateActive ∧ w.covered sh < w.outstandingPost sh) := by
+      ¬ w.liquid sh ∨ (w.gateActive ∧ w.covered sh < w.outstandingPost sh) := by
   unfold seniorRedeemG
   by_cases hb : w.gateBinds sh
   · rw [ite_pos' hb]; exact ⟨fun _ => Or.inr hb, fun _ => rfl⟩
   · rw [ite_neg' hb]
-    unfold seniorRedeem
-    by_cases hl : w.payout sh ≤ w.free
-    · rw [ite_pos' ⟨hOwn, hPos, hLe, hl⟩]
+    by_cases hl : w.liquid sh
+    · obtain ⟨w', h1, _⟩ := seniorRedeem_ok w u r sh (redeemGuard_of w hI u r sh hOwn hPos hLe hl)
+      rw [h1]
       constructor
       · intro h; exact absurd h (by simp)
       · rintro (h | h)
         · exact absurd hl h
         · exact absurd h hb
-    · rw [ite_neg' (fun hg => hl hg.2.2.2)]
+    · unfold seniorRedeem
+      rw [ite_neg' (fun hg => hl hg.2.2.2.2.2)]
       exact ⟨fun _ => Or.inl hl, fun _ => rfl⟩
+
+/-- **G1 in the frozen shape**: when the payout is positive and the earnings leg is admissible,
+    the refusal is EXACTLY `payout > free` or the gate binding (Amendment v3 wording). -/
+theorem oi_gate_exact_frozen (w : World) (u r : Key) (sh : Nat) (hI : WInv w)
+    (hOwn : w.rcptOwner r = u) (hPos : 0 < sh) (hLe : sh ≤ w.rcptShares r)
+    (hP : 0 < w.payout sh) (hE : w.earnOk sh) :
+    seniorRedeemG w u r sh = none ↔
+      ¬ (w.payout sh ≤ w.free) ∨ (w.gateActive ∧ w.covered sh < w.outstandingPost sh) := by
+  rw [oi_gate_exact w u r sh hI hOwn hPos hLe]
+  constructor
+  · rintro (h | h)
+    · left; intro hf; exact h ⟨hP, hf, hE⟩
+    · exact Or.inr h
+  · rintro (h | h)
+    · left; intro hl; exact h hl.2.1
+    · exact Or.inr h
 
 /-- **G2 `oi_gate_binds_only_with_real_oi`**: the gate binds only with real liened OI
     (`outstanding_post > 0`) and a nonzero threshold. -/
@@ -701,11 +829,11 @@ theorem seniorRedeemG_thr0 (w : World) (u r : Key) (sh : Nat) (h0 : w.tv.thr = 0
   unfold seniorRedeemG
   rw [ite_neg' (fun hb => hb.1.1 h0)]
 
-/-- **G3 `weaker_withdraw_liveness`** (DEPARTURE): a receipt owner with `payout ≤ free` redeems,
-    UNLESS the OI gate binds. -/
-theorem weaker_withdraw_liveness (w : World) (u r : Key) (sh : Nat)
+/-- **G3 `weaker_withdraw_liveness`** (DEPARTURE): a receipt owner whose redemption is liquid
+    (positive payout ≤ free, earnings admissible) redeems, UNLESS the OI gate binds. -/
+theorem weaker_withdraw_liveness (w : World) (u r : Key) (sh : Nat) (hI : WInv w)
     (hOwn : w.rcptOwner r = u) (hPos : 0 < sh) (hLe : sh ≤ w.rcptShares r)
-    (hLiq : w.payout sh ≤ w.free) :
+    (hLiq : w.liquid sh) :
     (∃ w', seniorRedeemG w u r sh = some w' ∧ w'.tok u = w.tok u + w.payout sh) ∨
       (w.gateActive ∧ w.covered sh < w.outstandingPost sh) := by
   by_cases hb : w.gateBinds sh
@@ -713,16 +841,14 @@ theorem weaker_withdraw_liveness (w : World) (u r : Key) (sh : Nat)
   · left
     unfold seniorRedeemG
     rw [ite_neg' hb]
-    exact seniorRedeem_ok w u r sh hOwn hPos hLe hLiq
+    exact seniorRedeem_ok w u r sh (redeemGuard_of w hI u r sh hOwn hPos hLe hLiq)
 
 /-! ### Monotonicity of the gate in the burn size -/
 
-theorem payout_mono (w : World) {a b : Nat} (h : a ≤ b) : w.payout a ≤ w.payout b :=
-  Nat.div_le_div_right (Nat.mul_le_mul_right _ h)
-
 theorem navPost_antitone (w : World) {a b : Nat} (h : a ≤ b) : w.navPost b ≤ w.navPost a := by
   have hp := payout_mono w h
-  unfold World.navPost World.gross World.principal
+  have hg := gross_mono w h
+  unfold World.navPost World.principal
   apply Nat.add_le_add
   · omega
   · apply Nat.div_le_div_right
@@ -754,48 +880,66 @@ theorem first_true (p : Nat → Prop) [DecidablePred p] :
       exact ⟨m, Nat.le_succ_of_le hm, hpm, hor⟩
     · exact ⟨k + 1, Nat.le_refl _, h, Or.inr (by simpa using hk)⟩
 
-/-- **G4a `partial_exit_always_available`**: if the gate binds at `sh` (with liquidity), there is
-    a MAXIMAL `sh' < sh` — every burn in `(sh', sh]` is refused by the gate — and either
-    `sh' = 0` (the gate binds already at one share: no partial exit until OI unwinds; witness
-    `oi_gate_blocks_every_exit`) or the owner CAN redeem `sh'` now. -/
-theorem partial_exit_always_available (w : World) (u r : Key) (sh : Nat)
+/-- **G4a `partial_exit_always_available`** (fix1: strengthened per review P2-3, and adjusted for
+    the zero-payout refusal per P1-2; logged). If the gate binds at `sh` (redemption otherwise
+    liquid), there is `sh' < sh` such that
+      * EVERY burn `k > sh'` is refused by the gate (not only those `≤ sh`);
+      * if `sh' > 0`, the gate binds at NO `k ≤ sh'`;
+      * `sh' > 0` whenever the gate does not bind at one share;
+      * and `sh' = 0`, or the payout at `sh'` is 0 (dust: V2.2 refuses), or the owner CAN redeem
+        `sh'` now.
+    `sh' = 0` is real: `oi_gate_blocks_every_exit`. -/
+theorem partial_exit_always_available (w : World) (u r : Key) (sh : Nat) (hI : WInv w)
     (hOwn : w.rcptOwner r = u) (hPos : 0 < sh) (hLe : sh ≤ w.rcptShares r)
-    (hLiq : w.payout sh ≤ w.free) (hBind : w.gateBinds sh) :
-    ∃ sh' < sh, (∀ k, sh' < k → k ≤ sh → seniorRedeemG w u r k = none) ∧
-      (sh' = 0 ∨ ∃ w', seniorRedeemG w u r sh' = some w' ∧
+    (hLiq : w.liquid sh) (hBind : w.gateBinds sh) :
+    ∃ sh' < sh, (∀ k, sh' < k → seniorRedeemG w u r k = none) ∧
+      (0 < sh' → ∀ k ≤ sh', ¬ w.gateBinds k) ∧
+      (¬ w.gateBinds 1 → 0 < sh') ∧
+      (sh' = 0 ∨ w.payout sh' = 0 ∨ ∃ w', seniorRedeemG w u r sh' = some w' ∧
         w'.tok u = w.tok u + w.payout sh') := by
   obtain ⟨m, hm, hbm, hor⟩ := first_true (fun k => w.gateBinds k) sh hBind
   have hrefuse : ∀ k, m ≤ k → seniorRedeemG w u r k = none := fun k hk => by
     unfold seniorRedeemG; rw [ite_pos' (gateBinds_mono w hk hbm)]
   rcases hor with h0 | hprev
-  · -- binds at 0: every burn refused
-    subst h0
-    exact ⟨0, hPos, fun k _ _ => hrefuse k (Nat.zero_le k), Or.inl rfl⟩
+  · subst h0
+    exact ⟨0, hPos, fun k _ => hrefuse k (Nat.zero_le k), fun h => absurd h (Nat.lt_irrefl 0),
+      fun h1 => absurd (gateBinds_mono w (Nat.zero_le 1) hbm) h1, Or.inl rfl⟩
   · have hm0 : 0 < m := by
       rcases Nat.eq_zero_or_pos m with h | h
       · subst h; exact absurd hbm hprev
       · exact h
-    refine ⟨m - 1, by omega, fun k hk _ => hrefuse k (by omega), ?_⟩
-    by_cases hz : m - 1 = 0
-    · exact Or.inl hz
-    · right
-      have hl : w.payout (m - 1) ≤ w.free := Nat.le_trans (payout_mono w (by omega)) hLiq
-      unfold seniorRedeemG
-      rw [ite_neg' hprev]
-      exact seniorRedeem_ok w u r (m - 1) hOwn (by omega) (by omega) hl
+    refine ⟨m - 1, by omega, fun k hk => hrefuse k (by omega),
+      fun _ k hk hbk => hprev (gateBinds_mono w hk hbk), fun h1 => ?_, ?_⟩
+    · -- m ≥ 2, else the gate would bind at 1
+      rcases Nat.lt_or_ge m 2 with hlt | hge
+      · exact absurd (gateBinds_mono w (show m ≤ 1 by omega) hbm) h1
+      · omega
+    · by_cases hz : m - 1 = 0
+      · exact Or.inl hz
+      · by_cases hp0 : w.payout (m - 1) = 0
+        · exact Or.inr (Or.inl hp0)
+        · right; right
+          have hle : m - 1 ≤ sh := by omega
+          have hl : w.liquid (m - 1) :=
+            ⟨Nat.pos_of_ne_zero hp0, Nat.le_trans (payout_mono w hle) hLiq.2.1,
+             earnOk_mono w hle hLiq.2.2⟩
+          unfold seniorRedeemG
+          rw [ite_neg' hprev]
+          exact seniorRedeem_ok w u r (m - 1)
+            (redeemGuard_of w hI u r (m - 1) hOwn (by omega) (by omega) hl)
 
 /-- **G4b `full_exit_after_oi_unwind`**: once the liened OI is gone (`outstanding_post = 0`), the
-    gate never binds and the FULL entitlement is withdrawable whenever the core liquidity allows
-    it (exactly Thm 4a's condition again). -/
-theorem full_exit_after_oi_unwind (w : World) (u r : Key)
+    gate never binds and the FULL entitlement is withdrawable whenever it is liquid (Thm 4a's
+    condition plus V2.2's zero-payout / earnings admission). -/
+theorem full_exit_after_oi_unwind (w : World) (u r : Key) (hI : WInv w)
     (hOut : w.tv.outstanding = 0) (hOwn : w.rcptOwner r = u) (hPos : 0 < w.rcptShares r)
-    (hLiq : w.payout (w.rcptShares r) ≤ w.free) :
+    (hLiq : w.liquid (w.rcptShares r)) :
     (∀ sh, ¬ w.gateBinds sh) ∧
     ∃ w', seniorRedeemG w u r (w.rcptShares r) = some w' ∧
       w'.tok u = w.tok u + w.payout (w.rcptShares r) := by
   refine ⟨fun sh hb => by have := (oi_gate_binds_only_with_real_oi w sh hb).1; simp_all, ?_⟩
   rw [seniorRedeemG_no_oi w u r _ hOut]
-  exact seniorRedeem_ok w u r _ hOwn hPos (Nat.le_refl _) hLiq
+  exact seniorRedeem_ok w u r _ (redeemGuard_of w hI u r _ hOwn hPos (Nat.le_refl _) hLiq)
 
 /-! ===========================================================================
     SECTION 6: D5 — zero key
@@ -808,13 +952,48 @@ def World.withCreator (w : World) (c : Key) (fb : Nat) : World :=
 /-- Core redemption is independent of the creator key and the junior floor. -/
 theorem seniorRedeem_creator_indep (w : World) (c : Key) (fb : Nat) (u r : Key) (sh : Nat) :
     seniorRedeem (w.withCreator c fb) u r sh = (seniorRedeem w u r sh).map (·.withCreator c fb) := by
+  have hg : (w.withCreator c fb).redeemGuard u r sh ↔ w.redeemGuard u r sh := Iff.rfl
   unfold seniorRedeem
-  simp only [World.withCreator, World.payout, World.senior, World.Vv, World.free, World.principal,
-    World.gross]
-  by_cases hg : w.rcptOwner r = u ∧ 0 < sh ∧ sh ≤ w.rcptShares r ∧
-      sh * (split w.core.cVault w.tv.claim).1 / w.tv.S ≤ w.core.cVault - w.tv.lockedIm
-  · simp only [hg, and_self, ↓reduceIte, Option.map_some]
-  · simp only [hg, ↓reduceIte, Option.map_none]
+  by_cases h : w.redeemGuard u r sh
+  · rw [ite_pos' (hg.mpr h), ite_pos' h]; rfl
+  · rw [ite_neg' (fun h' => h (hg.mp h')), ite_neg' h]; rfl
+
+/-- Configuration fields no M1 handler can change (no admin path; review P2-3). -/
+def TV.config (t : TV) : Nat × Nat × Nat × Nat × Key × Nat × Bool × Nat :=
+  (t.thr, t.feeShare, t.gfloor, t.floorBps, t.creator, t.scale, t.bResolved, t.lockedIm)
+
+/-- **D5 strengthening `d5_config_immutable`**: every successful M1 handler leaves the OI
+    threshold, fee share, genesis floor, junior floor, creator, scale, resolved flag and IM
+    requirement unchanged — in particular nobody can raise `thr` to freeze senior exits. -/
+theorem d5_config_immutable (w w' : World) (op : Op) (h : step w op = some w') :
+    w'.tv.config = w.tv.config := by
+  cases op with
+  | seniorDeposit u r a =>
+    change seniorDeposit w u r a = some w' at h
+    unfold seniorDeposit at h
+    split at h
+    · split at h
+      · exact absurd h (by simp)
+      · simp only [Option.some.injEq] at h; subst h; rfl
+    · exact absurd h (by simp)
+  | seniorRedeem u r sh =>
+    have h := seniorRedeemG_some h
+    unfold seniorRedeem at h
+    split at h
+    · simp only [Option.some.injEq] at h; subst h; rfl
+    · exact absurd h (by simp)
+  | juniorDeposit u a =>
+    change juniorDeposit w u a = some w' at h
+    unfold juniorDeposit at h
+    split at h
+    · simp only [Option.some.injEq] at h; subst h; rfl
+    · exact absurd h (by simp)
+  | juniorWithdraw u a =>
+    change juniorWithdraw w u a = some w' at h
+    unfold juniorWithdraw at h
+    split at h
+    · simp only [Option.some.injEq] at h; subst h; rfl
+    · exact absurd h (by simp)
 
 /-- **D5 `d5_zero_key`** (v3: stated for the SHIPPED gated redemption `seniorRedeemG`):
     1. senior handlers are INDEPENDENT of the creator key and the junior floor: running them on
@@ -840,7 +1019,7 @@ theorem d5_zero_key (w : World) (c : Key) (fb : Nat) :
     by_cases hg : a ≤ w.tok u ∧ (w.rcptOwner r = u ∨ w.rcptShares r = 0)
     · cases hd : seniorDepositV22 w.tv.gfloor w.core.cVault w.tv.claim a w.tv.S with
       | none => simp [hg]
-      | some p => obtain ⟨m, S'⟩ := p; simp [hg]
+      | some p => obtain ⟨m, S'⟩ := p; by_cases hS0 : w.tv.S = 0 <;> simp [hg, hS0]
     · simp [hg]
   · intro u r sh
     have hb : (w.withCreator c fb).gateBinds sh ↔ w.gateBinds sh := Iff.rfl
@@ -868,13 +1047,14 @@ theorem d5_zero_key (w : World) (c : Key) (fb : Nat) :
     =========================================================================== -/
 
 /-- A concrete invariant-satisfying world: core with 10_000 vault capital and other buckets,
-    senior claim 8_000 over 8_000 shares (1_000 dead = V2.2 processor genesis floor), 7_000 owned
-    by receipt 1 (owner 7); OI gate ACTIVE (threshold 50%) but zero liened OI. -/
+    senior claim 8_000 over 8_000 shares (genesis floor 0 per Khubair's decision; 1_000 shares sit
+    with other, unmodelled receipts), 7_000 owned by receipt 1 (owner 7); OI gate ACTIVE
+    (threshold 50%) but zero liened OI. -/
 def w0 : World where
   core := { cVault := 10_000, cOthers := 5_000, I := 300, R := 200, S := 100, F := 50,
             V := 15_650, T := 16_000, pfl := fun _ => 0, insMkt := fun _ => 300, mkt := fun _ => 0 }
   tv := { lockedIm := 1_000, claim := 8_000, S := 8_000, owned := 7_000, floorBps := 1_000,
-          creator := 9, gfloor := 1_000,
+          creator := 9, gfloor := 0,
           thr := 5_000, bResolved := false, potAvail := 8_000, earn := 0, earnW := 0,
           feeShare := 0, outstanding := 0, scale := 1 }
   tok := fun _ => 5_000
@@ -882,7 +1062,7 @@ def w0 : World where
   rcptShares := fun k => if k = 1 then 7_000 else 0
 
 theorem w0_inv : WInv w0 := by
-  refine ⟨by simp [w0, Core.Inv], Or.inr (by simp [w0]), ?_⟩
+  refine ⟨by simp [w0, Core.Inv], Or.inr (by simp [w0]), ?_, by simp [w0], by simp [w0]⟩
   intro ks hnd
   have hz : ∀ l : List Key, (l.map fun _ => (0 : Nat)).sum = 0 := by
     intro l
@@ -903,6 +1083,7 @@ example : (seniorRedeem w0 7 1 1_000).isSome = true := by decide
 example : (seniorDeposit w0 7 1 800).isSome = true := by decide
 example : (juniorDeposit w0 9 500).isSome = true := by decide
 example : (juniorWithdraw w0 9 1_000).isSome = true := by decide
+example : ∃ w', step w0 (.seniorRedeem 7 1 1_000) = some w' := ⟨_, rfl⟩
 -- and the gates bite: wrong owner, junior below floor, non-creator
 example : (seniorRedeem w0 8 1 1_000).isSome = false := by decide
 example : (juniorWithdraw w0 9 1_201).isSome = false := by decide
@@ -918,28 +1099,35 @@ example : ∃ w', seniorRedeem w0 7 1 1_000 = some w' ∧ w'.tok 7 = w0.tok 7 + 
   let ⟨w', h1, h2, _⟩ := d4_senior_can_always_redeem w0 7 1 1_000 w0_inv rfl (by decide) (by decide)
     (by decide)
   ⟨w', h1, h2⟩
+example : w0.earnOk (w0.rcptShares 1) := by decide
+-- D5 strengthening hypothesis satisfiable
+example : ∃ w', step w0 (.seniorDeposit 7 1 800) = some w' := ⟨_, rfl⟩
 
 /-! ### v3 Decision 2 witnesses (G1–G4 non-vacuity + Thm 4a counter-witness) -/
 
-/-- `w0` with 100_000 of liened OI against the pot: covered ≤ 4_000 < 100_000 at every burn. -/
-def w1 : World := { w0 with tv := { w0.tv with outstanding := 100_000 } }
+/-- `w0` with 5_000 of liened OI against the pot (fix1, review P2-1: PHYSICAL — 5_000 ≤
+    potAvail·scale = 8_000; v3 used an unreachable 100_000): covered(0) = 4_000 < 5_000, so the
+    gate binds at every burn. -/
+def w1 : World := { w0 with tv := { w0.tv with outstanding := 5_000 } }
 /-- `w0` with 3_000 of liened OI: covered(sh) = (8_000 - sh)/2, binds iff sh > 2_000. -/
 def w2 : World := { w0 with tv := { w0.tv with outstanding := 3_000 } }
 
 theorem w1_inv : WInv w1 := w0_inv
 theorem w2_inv : WInv w2 := w0_inv
 
-/-- **G3 counter-witness `oi_gate_refuses_thm4a_allowed`**: an invariant state where the owner's
-    exit passes Toly's Thm-4a condition (`payout ≤ free`; the ungated core pays it) but the
+example : w1.tv.outstanding ≤ w1.tv.potAvail * w1.tv.scale := by decide
+
+/-- **G3 counter-witness `oi_gate_refuses_thm4a_allowed`**: a PHYSICAL invariant state where the
+    owner's exit is liquid (passes Toly's Thm-4a condition; the ungated core pays it) but the
     shipped V2.2 handler REFUSES it. Thm 4a does NOT hold for TrancheVault as shipped. -/
 theorem oi_gate_refuses_thm4a_allowed :
     ∃ w u r sh, WInv w ∧ w.rcptOwner r = u ∧ 0 < sh ∧ sh ≤ w.rcptShares r ∧
-      w.payout sh ≤ w.free ∧ (seniorRedeem w u r sh).isSome = true ∧
-      seniorRedeemG w u r sh = none :=
-  ⟨w1, 7, 1, 1_000, w1_inv, rfl, by decide, by decide, by decide, by decide, by decide⟩
+      w.liquid sh ∧ w.tv.outstanding ≤ w.tv.potAvail * w.tv.scale ∧
+      (seniorRedeem w u r sh).isSome = true ∧ seniorRedeemG w u r sh = none :=
+  ⟨w1, 7, 1, 1_000, w1_inv, rfl, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
-/-- The `sh' = 0` branch of G4a is real: with liened OI above `thr`-coverage of the whole pot,
-    EVERY senior exit is refused until the OI unwinds. -/
+/-- The `sh' = 0` branch of G4a is real (physical state): with liened OI above `thr`-coverage of
+    the whole pot, EVERY senior exit is refused until the OI unwinds. -/
 theorem oi_gate_blocks_every_exit : ∀ sh, seniorRedeemG w1 7 1 sh = none := by
   intro sh
   have h0 : w1.gateBinds 0 := by decide
@@ -949,20 +1137,115 @@ theorem oi_gate_blocks_every_exit : ∀ sh, seniorRedeemG w1 7 1 sh = none := by
 -- G1 / G3 / G4a: a positive partial exit exists on `w2` (2_000 passes, 2_001 refused)
 example : (seniorRedeemG w2 7 1 2_000).isSome = true := by decide
 example : seniorRedeemG w2 7 1 2_001 = none := by decide
-example : w2.gateBinds 3_000 ∧ w2.payout 3_000 ≤ w2.free := by decide
-example : ∃ sh' < 3_000, (∀ k, sh' < k → k ≤ 3_000 → seniorRedeemG w2 7 1 k = none) ∧
-    (sh' = 0 ∨ ∃ w', seniorRedeemG w2 7 1 sh' = some w' ∧ w'.tok 7 = w2.tok 7 + w2.payout sh') :=
-  partial_exit_always_available w2 7 1 3_000 rfl (by decide) (by decide) (by decide) (by decide)
--- G1 both directions are inhabited
+example : w2.gateBinds 3_000 ∧ w2.liquid 3_000 := by decide
+example : ¬ w2.gateBinds 1 := by decide
+example := partial_exit_always_available w2 7 1 3_000 w2_inv rfl (by decide) (by decide)
+  (by decide) (by decide)
+-- G1 both directions are inhabited; frozen-shape G1 hypotheses satisfiable
 example : seniorRedeemG w1 7 1 1_000 = none ∧ (seniorRedeemG w0 7 1 1_000).isSome = true := by
   decide
+example : 0 < w0.payout 1_000 ∧ w0.earnOk 1_000 := by decide
 -- G2 hypothesis satisfiable
 example : w1.gateActive ∧ w1.covered 1 < w1.outstandingPost 1 := by decide
 -- G4b on `w0` (gate active, zero liened OI): full exit of the 7_000-share receipt
 example : ∃ w', seniorRedeemG w0 7 1 7_000 = some w' ∧ w'.tok 7 = w0.tok 7 + w0.payout 7_000 :=
-  (full_exit_after_oi_unwind w0 7 1 rfl rfl (by decide) (by decide)).2
--- v3 Decision 3 in the vault: genesis with the V2.2 floor locks 1_000 dead shares
+  (full_exit_after_oi_unwind w0 7 1 w0_inv rfl rfl (by decide) (by decide)).2
+-- v3 Decision 3 in the vault: genesis with floor 1_000 vs the shipped floor 0
 example : seniorDepositV22 1_000 0 0 5_000 0 = some (4_000, 5_000) := by decide
 example : seniorDepositV22 0 0 0 5_000 0 = some (5_000, 5_000) := by decide
+
+/-! ### fix1 — the review's machine-checked counterexamples, re-run against the fixed model -/
+
+/-- P0-1: `potAvail 1_000, earn 2_000, feeShare 5_000, thr 10_000, outstanding 600`, burn 1_500
+    (payout 1_500, principal 1_000, earnings_portion 500). Rust: `gross_consumed = 1_000`,
+    `nav_post = 500`, `covered = 500 < 600` ⇒ REFUSE. The fixed model agrees. -/
+def wP0 : World :=
+  { w0 with tv := { w0.tv with potAvail := 1_000, earn := 2_000, earnW := 0, feeShare := 5_000,
+                               thr := 10_000, scale := 1, outstanding := 600 } }
+example : wP0.earningsPortion 1_500 = 500 ∧ wP0.gross 1_500 = 1_000 ∧ wP0.navPost 1_500 = 500 ∧
+    wP0.covered 1_500 = 500 ∧ seniorRedeemG wP0 7 1 1_500 = none := by decide
+/-- …and with the OI satisfied the redemption books the GROSS chunk (`earnW` += 1_000). -/
+example : (seniorRedeemG { wP0 with tv := { wP0.tv with outstanding := 500 } } 7 1 1_500).map
+    (·.tv.earnW) = some 1_000 := by decide
+
+/-- P1-2: dust burn (payout 0) refused; `feeShare = 0` with earnings refused; `S = 0` refused. -/
+example : seniorRedeemG { w0 with tv := { w0.tv with claim := 100 } } 7 1 1 = none := by decide
+example : seniorRedeemG { w0 with tv := { w0.tv with potAvail := 1_000, feeShare := 0 } } 7 1 1_500
+    = none := by decide
+example : seniorRedeemG { w0 with tv := { w0.tv with S := 0, owned := 0 } } 7 1 1 = none := by decide
+
+/-- P1-1: orphaned claim at `S = 0` is RESET by a genesis deposit (now also excluded by `WInv`):
+    deposit 2_000 at `S = 0, C = 10_000` ⇒ `C' = 2_000, S' = 2_000`; redeeming all 2_000 shares
+    pays ≤ 2_000 (no theft). -/
+def wOrphan : World :=
+  { w0 with tv := { w0.tv with claim := 10_000, S := 0, owned := 0 },
+            rcptShares := fun _ => 0 }
+example : ((seniorDeposit wOrphan 7 3 2_000).map fun w' => (w'.tv.claim, w'.tv.S, w'.payout 2_000))
+    = some (2_000, 2_000, 2_000) := by decide
+
+/-- P1-1 as a theorem: after ANY genesis deposit the claim is the deposit, the supply is the
+    deposit, and no burn pays more than its share count (price ≤ 1). -/
+theorem genesis_deposit_reset (w w' : World) (u r : Key) (a : Nat) (hS : w.tv.S = 0)
+    (h : seniorDeposit w u r a = some w') :
+    w'.tv.claim = a ∧ w'.tv.S = a ∧ ∀ sh, w'.payout sh ≤ sh := by
+  unfold seniorDeposit at h
+  split at h
+  · split at h
+    · exact absurd h (by simp)
+    · rename_i m S' hdep
+      simp only [Option.some.injEq] at h; subst h
+      have hS' : S' = a := by
+        unfold seniorDepositV22 at hdep
+        by_cases hi : seniorImpaired w.Vv w.tv.claim = true
+        · simp [hi] at hdep
+        · simp only [hi, Bool.false_eq_true, ↓reduceIte] at hdep
+          rw [hS] at hdep
+          exact (seniorMintProc_genesis_roundtrip _ _ _ 0 _ _ hdep (Nat.zero_le _)).1
+      refine ⟨by simp, hS', fun sh => ?_⟩
+      simp only [World.payout, World.senior, World.Vv, split, hS']
+      exact Nat.div_le_of_le_mul
+        (by rw [Nat.mul_comm a sh]; exact Nat.mul_le_mul_left _ (Nat.min_le_right _ _))
+  · exact absurd h (by simp)
+
+example : ∃ w', seniorDeposit wOrphan 7 3 2_000 = some w' := ⟨_, rfl⟩
+
+/-- P1-3: a deposit grows the pot; from a fresh genesis with 1 unit of liened OI the depositor
+    can redeem (v3 falsely refused). -/
+def wFresh : World where
+  core := { cVault := 0, cOthers := 0, I := 0, R := 0, S := 0, F := 0, V := 0, T := 0,
+            pfl := fun _ => 0, insMkt := fun _ => 0, mkt := fun _ => 0 }
+  tv := { lockedIm := 0, claim := 0, S := 0, owned := 0, floorBps := 0, creator := 9,
+          gfloor := 0, thr := 5_000, bResolved := false, potAvail := 0, earn := 0, earnW := 0,
+          feeShare := 0, outstanding := 1, scale := 1 }
+  tok := fun _ => 10_000
+  rcptOwner := fun _ => 0
+  rcptShares := fun _ => 0
+example : ((seniorDeposit wFresh 1 1 5_000).bind fun w' => seniorRedeemG w' 1 1 1).isSome = true := by
+  decide
+
+/-- P1-4 (gfloor = 0 self-ratchet, flagged departure risk): the review's trace runs unchanged on
+    the fixed vault — from `S = 1, C = 2` five deposit/redeem cycles reach `C = 13`; a victim
+    depositing 25 gets 1 share redeemable for 19 and the sole holder exits with 19. Bounds:
+    `TrancheMath.self_ratchet_*`. -/
+def ratchetCycleV (w : World) (u r : Key) : Option World :=
+  (seniorDeposit w u r (2 * w.tv.claim - 1)).bind fun w1 => seniorRedeemG w1 u r 1
+
+def runRatchetV : Nat → World → Key → Key → Option World
+  | 0, w, _, _ => some w
+  | n + 1, w, u, r => (ratchetCycleV w u r).bind fun w1 => runRatchetV n w1 u r
+
+def wRatchet : World :=
+  { wFresh with
+    core := wFresh.core.deposit 2
+    tv := { wFresh.tv with claim := 2, S := 1, owned := 1, potAvail := 2, thr := 0, outstanding := 0 }
+    tok := fun k => if k = 1 then 998 else 1_000
+    rcptOwner := fun k => if k = 1 then 1 else 0
+    rcptShares := fun k => if k = 1 then 1 else 0 }
+
+example : ((runRatchetV 5 wRatchet 1 1).map fun w => (w.tv.S, w.tv.claim, w.tok 1))
+    = some (1, 13, 987) := by decide
+example : (((runRatchetV 5 wRatchet 1 1).bind fun w => seniorDeposit w 2 2 25).bind
+    fun w => seniorRedeemG w 1 1 1).map (·.tok 1) = some 1_006 := by decide
+example : ratchetIter 2 5 = 13 := by decide
 
 end Percolator.TrancheVault
