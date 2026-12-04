@@ -46,6 +46,7 @@
 import Percolator.Verify.T6ShareMath
 import Percolator.Verify.T4Fronting
 import Percolator.ChainBuckets
+import Percolator.ChainDexTrace
 
 namespace Percolator.StakeMath
 
@@ -720,6 +721,46 @@ theorem bucketsOf_inv_trace
     Inv (bucketsOf df cₙ) :=
   bucketsOf_inv (ChainBuckets.chainDexConserved_readers_trace df tcb hNotAllowed hInboundNeU
     hInboundNeVault hInv₀ hBnd₀ hRecPos₀ hTr)
+
+/-- **F0-trace, dex-only hypotheses (new)** Same conclusion as `bucketsOf_inv_trace` from weaker
+    start hypotheses: no watched user / portfolio / market / receipt, no `ChainReceiptsBounded`,
+    no receipt-share positivity, no `u`-signer separation. Needs only `ChainDexConserved` and the
+    birth-immutable `ChainDexMktRewBpsLe` at `c₀`, plus the vault PDA not being an allowed inbound-CPI
+    PDA signer (`ChainDexTrace.percolator_boundedTrace_preserves_dexConserved`). -/
+theorem bucketsOf_inv_trace_dexOnly
+    (df : Percolator.Verify.DeploymentFacts) {vaultBump : UInt8}
+    (tcb : Percolator.Verify.PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+    {allowedSigners allowedInboundPdas : LeanSVM.Verify.Pubkey → Prop}
+    {c₀ cₙ : LeanSVM.Verify.Chain}
+    (hInboundNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
+    (hDex₀ : Percolator.Verify.ChainCommit.ChainDexConserved df c₀)
+    (hRew₀ : Percolator.Verify.ChainCommit.ChainDexMktRewBpsLe df c₀)
+    (hTr : Percolator.Verify.ChainBridge.PercolatorBoundedTrace df tcb allowedSigners
+      allowedInboundPdas c₀ cₙ) :
+    Inv (bucketsOf df cₙ) :=
+  bucketsOf_inv (ChainDexTrace.percolator_boundedTrace_preserves_dexConserved df tcb
+    hInboundNeVault hDex₀ hRew₀ hTr).1
+
+/-- The upstream-bundle trace theorem factors through the dex-only one (same conclusion). -/
+theorem bucketsOf_inv_trace_of_dexOnly
+    (df : Percolator.Verify.DeploymentFacts) {vaultBump : UInt8}
+    (tcb : Percolator.Verify.PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+    {allowedSigners allowedInboundPdas : LeanSVM.Verify.Pubkey → Prop}
+    {u pKey mKey rKey : LeanSVM.Verify.Pubkey} {c₀ cₙ : LeanSVM.Verify.Chain}
+    (hInboundNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
+    (hInv₀ : Percolator.Verify.ChainCommit.ChainWatchInv df u pKey mKey rKey c₀)
+    (hTr : Percolator.Verify.ChainBridge.PercolatorBoundedTrace df tcb allowedSigners
+      allowedInboundPdas c₀ cₙ) :
+    Inv (bucketsOf df cₙ) :=
+  bucketsOf_inv_trace_dexOnly df tcb hInboundNeVault hInv₀.1 hInv₀.2.2.2.2 hTr
+
+/-- Non-vacuity of the dex-only hypotheses on the concrete mainnet-key witness. -/
+theorem bucketsOf_inv_trace_dexOnly_nonvacuous :
+    Percolator.Verify.ChainCommit.ChainDexConserved
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain ∧
+    Percolator.Verify.ChainCommit.ChainDexMktRewBpsLe
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain :=
+  ⟨ChainDexTrace.dexOnly_hyps_nonvacuous.1, ChainDexTrace.dexOnly_hyps_nonvacuous.2.1⟩
 
 /-- **F0 non-vacuity**: on the concrete `ChainBuckets.wChain` (real mainnet dex / vault keys,
     `mainnetDeploymentFacts`) `ChainDexConserved` holds and the bridged buckets are non-trivial. -/
