@@ -9,33 +9,55 @@
   of `percolator-prog` V2.2 (`nft_holder_auth_decision`, `authorize_owner_or_nft_holder`,
   `b3_check_and_rewrite_owner`, `unwrap_check_and_rewrite_owner`, `is_pinned_nft_program`,
   `handle_withdraw` E2 path).
-  Statements: `~/v22-lean-1203/port-notes/STATEMENTS-M5-nft.md` (Parts A–G).
+  Statements: `~/v22-lean-1203/port-notes/STATEMENTS-M5-nft.md` (Parts A–G, + "Review fixes (4 Dec)").
 
   SPEC DEPARTURE
   * What departs. Toly's core has no transferable position token and no external program in any
     exit path: `Portfolio.owner` is written only by `InitPortfolio` and every exit is a core op
-    signed by that owner. V2.2 adds (1) a Token-2022 NFT whose holder controls an escrowed
-    portfolio, (2) a transfer-hook program that gates NFT transfers, (3) an escrow owner (the NFT
-    program's `mint_authority` PDA) so that the NFT program sits between the holder and the core.
+    signed by that owner (Thm 4a `op7_withdraw_succeeds_on_flat`). V2.2 adds (1) a Token-2022 NFT
+    whose holder controls an escrowed portfolio, (2) a transfer-hook program that gates NFT
+    transfers, (3) an escrow owner (the NFT program's `mint_authority` PDA) so that the NFT program
+    sits between the holder and the core.
   * Port design forced by the Lean core (no owner-rewrite op): the satellite creates the portfolio
-    already owned by the escrow PDA `E` and RELAYS owner-gated core ops (Op 7 withdraw, Op 17 claim)
-    after checking the holder proof. The satellite is in the exit path; the Token-2022 hook is NOT
-    (it is only in the transfer path). V2.2 can hand a live position back unwrapped (tag 82); the
-    port cannot, so port Burn needs an empty portfolio and exit is relay-withdraw.
+    already owned by the escrow PDA `E` and RELAYS owner-gated core ops (Op 7 withdraw, Op 17 claim,
+    trades) after checking the control proof. The satellite is in the exit path; the Token-2022
+    hook is NOT (it is only in the transfer path). Consequences, stated as departures:
+    (a) exit liveness depends on the satellite's code AND its BPF upgrade authority (M10);
+    (b) `E` is ONE shared owner for every NFT portfolio, so Thm 4a's censorship half
+        (`can_always_withdraw_after_nonsigning_trace`, trace not signed by the owner) does not
+        transfer as stated — it needs a per-portfolio replacement (satellite obligation S3);
+    (c) because `E` signs for everyone, the satellite must bind the portfolio account it passes to
+        the core to the record's portfolio (confused deputy, satellite obligation S4).
+  * V2.2 hands a live position back unwrapped (tag 82) on Burn and on ReconcileBurnedNft. The port
+    cannot rewrite the owner, so it REBINDS instead: permissionless `reconcile` (after a direct
+    Token-2022 burn) marks the record `recovered` and binds control to `lastHolder` (no payout;
+    capital, open legs and any pending receipt stay in place and remain operable by that key);
+    satellite `burn` needs capital = 0 and no pending receipt and CLOSES the portfolio (the core
+    CloseAccount as `E`), so no later deposit can land in an orphan.
   * Spec-compliant alternative (documented, not adopted): an NFT that only MIRRORS ownership
     (no escrow, no relay); withdraw is the plain core Op 7 by the owner and never touches the NFT
     program or its hook.
-  * The hook-in-exit-path variant (`Mode.hookInPath`) is modelled and proved UNSAFE
-    (`hookInPath_bricks_forever`); the V2.2 / port design (`Mode.hookFree`) is proved live
-    (`exit_liveness_hookFree`, `no_stranding`).
-  * Port hardening vs V2.2 (strengthening, logged): the hook also refuses a destination token
-    account owned by the escrow PDA `E` (V2.2 only refuses the zero pubkey); without it a holder
-    can send the NFT to an account nobody can ever sign for and brick the position.
+  * The verbatim transfer gate placed in the exit path (including claim) is a permanent brick
+    (`hookInPath_bricks_forever`; one-line reason `claim_never_hookInPath`: claim needs the
+    resolved receipt that the gate refuses). This is ONE variant, not a proof that every
+    hook-in-exit design is unsafe; the general reason to keep the hook out of the exit path is
+    that it is an external, upgradable program (M10). The V2.2 / port design (`Mode.hookFree`) is
+    proved live (`exit_liveness_hookFree`, `no_stranding`, `no_unreachable`).
+  * Port hardening vs V2.2 (strengthenings, logged): the hook refuses a destination token account
+    owned by `E` (M13; V2.2 refuses only the zero pubkey) and a destination WITHOUT ImmutableOwner
+    (M12; otherwise Token-2022 `SetAuthority(AccountOwner)` moves control with no hook, bypassing
+    both the transfer gate and the `lastHolder` record). Modelled by `Tok.immut`, `Op.setOwner`
+    and the hook guard; proved by `setOwner_keeps_holder` / `holder_immutable`.
+  * Model over-approximations (stronger adversary): `transfer` takes no signer (Token-2022 enforces
+    owner/delegate authority; trust base, like M10); `coreEvent` sets flags / flatness / a receipt
+    arbitrarily; the relay's Op 7 guard `op7Guard` keeps only the NECESSARY conditions of Op 7
+    (amount > 0, ≤ capital, buckets) and ignores the margin check, so every compiled Op 7 success
+    is a model success. Liveness is stated under `coreOk` = `op7Guard` ∧ flat (= Thm 4a's
+    hypotheses), which the satellite must refine (S1).
 
-  TIES TO THE CORE. Abstract five-bucket record `Buckets`; `bucketsOf_inv` maps the compiled
-  `UserSecurity.WorldInv` to `Inv`. Conservation is Toly's form `C + I + R + S + F = V ∧ V ≤ T`.
-  `coreOk` is the abstract stand-in for compiled Op 7 enabledness (Thm 4a supplies it for flat
-  portfolios); refinement to a compiled satellite is a later stage.
+  TIES TO THE CORE. Abstract five-bucket record `Buckets`; `bucketsOf_inv` is a BRIDGE from the
+  compiled `UserSecurity.WorldInv` to `Inv` (not yet a refinement of relay steps — that is S2).
+  Conservation is Toly's form `C + I + R + S + F = V ∧ V ≤ T_actual`.
 
   STRICTLY PURE KERNEL: `[propext, Classical.choice, Quot.sound]` only. No sorry, no axiom,
   no native_decide, no bv_decide, no maxHeartbeats.
@@ -141,18 +163,20 @@ def upd {β : Type} (f : Key → β) (k : Key) (v : β) : Key → β := fun x =>
 theorem upd_ne {β : Type} (f : Key → β) {k x : Key} (v : β) (h : x ≠ k) : upd f k v x = f x := by
   simp [upd, h]
 
-/-- The token accounts of one mint: addresses, owner wallet, initialized flag, balance. -/
+/-- The token accounts of one mint: addresses, owner wallet, initialized flag, balance, and
+    whether the account's owner is immutable (Token-2022 ImmutableOwner; canonical ATAs). -/
 structure Tok where
   accts : List Key
   owner : Key → Key
   init  : Key → Bool
   bal   : Key → Nat
+  immut : Key → Bool
 
 /-- Total supply of the mint = sum of balances over its token accounts. -/
 def supply (t : Tok) : Nat := (t.accts.map t.bal).sum
 
 /-- No token accounts (a closed or never-created mint). -/
-def Tok.empty : Tok := ⟨[], fun _ => 0, fun _ => false, fun _ => 0⟩
+def Tok.empty : Tok := ⟨[], fun _ => 0, fun _ => false, fun _ => 0, fun _ => false⟩
 
 theorem sum_map_upd_notin (l : List Key) (f : Key → Nat) {k : Key} (v : Nat) (hk : k ∉ l) :
     (l.map (upd f k v)).sum = (l.map f).sum := by
@@ -213,14 +237,17 @@ theorem holder_unique (t : Tok) (hnd : t.accts.Nodup) (hs : supply t ≤ 1) {a1 
     unfold supply at hs; omega
 
 example : ∃ t : Tok, t.accts.Nodup ∧ supply t ≤ 1 ∧ 10 ∈ t.accts ∧ t.bal 10 = 1 :=
-  ⟨⟨[10, 11], fun _ => 5, fun _ => true, fun x => if x = 10 then 1 else 0⟩, by decide⟩
+  ⟨⟨[10, 11], fun _ => 5, fun _ => true, fun x => if x = 10 then 1 else 0, fun _ => true⟩,
+    by decide⟩
 
 /-! ===========================================================================
     PART B (world) — escrowed portfolios, NFT records, mint configs, core buckets
     =========================================================================== -/
 
 /-- Abstract transfer-gate flags (V2.2 `leg_transfer_gate` / B-3 guardrail 3:
-    liquidation lock, stale, close in progress, resolved payout receipt present). -/
+    liquidation lock, stale, close in progress, resolved payout receipt present).
+    (V2.2's gate also refuses when there is NO active bound leg; the port position is born
+    empty, so that conjunct is dropped — departure M4b.) -/
 structure Flags where
   liqLock  : Bool
   stale    : Bool
@@ -233,26 +260,38 @@ def gate (f : Flags) : Bool := !f.liqLock && !f.stale && !f.closing && !f.resolv
 
 def Flags.clean : Flags := ⟨false, false, false, false⟩
 
-/-- A core portfolio, abstracted to owner, free capital and gate flags. -/
+/-- A core portfolio, abstracted to owner, free capital, gate flags, the per-portfolio resolved
+    payout receipt (meaningful while `flags.resolved`), flatness (no legs, no locked margin:
+    Thm 4a's precondition) and the core `MAGIC_CLOSED` stamp. -/
 structure Pfl where
   owner   : Key
   capital : Nat
   flags   : Flags
+  receipt : Nat
+  flat    : Bool
+  closed  : Bool
 deriving DecidableEq, Repr
 
-/-- The satellite's PositionNft record for one portfolio. -/
+/-- The portfolio the satellite creates at MintPositionNft: owned by `E`, empty, flat, open. -/
+def Pfl.fresh (E : Key) : Pfl := ⟨E, 0, Flags.clean, 0, true, false⟩
+
+/-- The satellite's PositionNft record for one portfolio. `recovered = true` after the
+    permissionless reconcile of a directly-burned NFT: control is then bound to `lastHolder`
+    (the port's analogue of V2.2's unwrap-to-`last_holder`). -/
 structure Rec where
   mint       : Key
   lastHolder : Key
+  recovered  : Bool
 deriving DecidableEq, Repr
 
 /-- Token-2022 mint authorities relevant here (TransferHook program + authority, close
-    authority, mint authority). -/
+    authority, freeze authority, mint authority). -/
 structure Cfg where
-  hookProg  : Key
-  hookAuth  : Key
-  closeAuth : Key
-  mintAuth  : Option Key
+  hookProg   : Key
+  hookAuth   : Key
+  closeAuth  : Key
+  freezeAuth : Key
+  mintAuth   : Option Key
 deriving DecidableEq, Repr
 
 /-- Core five buckets plus `T` = actual SPL vault balance. -/
@@ -275,9 +314,9 @@ structure Ctx where
   E   : Key
   SAT : Key
 
-/-- Mint config written at MintPositionNft: hook = satellite, every authority = the PDA,
-    mint authority burned (`set_mint_authority_none`). -/
-def pinned (c : Ctx) : Cfg := ⟨c.SAT, c.E, c.E, none⟩
+/-- Mint config written at MintPositionNft: hook = satellite, every authority (hook, close,
+    freeze — V2.2 #121) = the PDA, mint authority burned (`set_mint_authority_none`). -/
+def pinned (c : Ctx) : Cfg := ⟨c.SAT, c.E, c.E, c.E, none⟩
 
 structure W where
   pfl : Key → Option Pfl
@@ -302,51 +341,100 @@ def holds (w : W) (m a s : Key) : Prop :=
 
 instance (w : W) (m a s : Key) : Decidable (holds w m a s) := by unfold holds; infer_instance
 
-/-- Abstract compiled Op 7 enabledness for amount `amt` (Thm 4a discharges it on flat portfolios). -/
-def coreOk (b : Buckets) (pf : Pfl) (amt : Nat) : Prop :=
-  amt ≤ pf.capital ∧ amt ≤ b.C ∧ amt ≤ b.V ∧ amt ≤ b.T
+/-- The satellite's control proof for record `r`: the holder of the live NFT (account `a`), or,
+    once recovered, the bound `lastHolder` (no NFT needed). -/
+def auth (w : W) (r : Rec) (a s : Key) : Prop :=
+  (r.recovered = true ∧ s = r.lastHolder) ∨ (r.recovered = false ∧ holds w r.mint a s)
+
+instance (w : W) (r : Rec) (a s : Key) : Decidable (auth w r a s) := by
+  unfold auth; infer_instance
+
+/-- The NECESSARY conditions of compiled Op 7 for amount `amt` (Program.lean:1122-1163:
+    `amount > 0`, free capital, vault buckets). The margin check is NOT modelled, so the relay
+    step over-approximates Op 7 enabledness (sound for safety). -/
+def op7Guard (b : Buckets) (pf : Pfl) (amt : Nat) : Prop :=
+  0 < amt ∧ amt ≤ pf.capital ∧ amt ≤ b.C ∧ amt ≤ b.V ∧ amt ≤ b.T
+
+instance (b : Buckets) (pf : Pfl) (amt : Nat) : Decidable (op7Guard b pf amt) := by
+  unfold op7Guard; infer_instance
+
+/-- Liveness hypothesis = Thm 4a's hypotheses (`op7_withdraw_succeeds_on_flat`): Op 7's guard on
+    a FLAT portfolio. Under it the compiled Op 7 succeeds (refinement = satellite obligation S1). -/
+def coreOk (b : Buckets) (pf : Pfl) (amt : Nat) : Prop := op7Guard b pf amt ∧ pf.flat = true
 
 instance (b : Buckets) (pf : Pfl) (amt : Nat) : Decidable (coreOk b pf amt) := by
   unfold coreOk; infer_instance
 
-/-- A fresh 1-of-1 mint: one account `a` owned by `s` holding the unit. -/
-def mintTok (s a : Key) : Tok := ⟨[a], fun _ => s, fun _ => true, fun x => if x = a then 1 else 0⟩
+/-- A fresh 1-of-1 mint: one canonical ATA `a` (ImmutableOwner) owned by `s` holding the unit. -/
+def mintTok (s a : Key) : Tok :=
+  ⟨[a], fun _ => s, fun _ => true, fun x => if x = a then 1 else 0, fun _ => true⟩
 
-/-- `s` can act on portfolio `p` (holder path; the owner path needs signer = `E`, impossible). -/
+/-- `s` can act on portfolio `p` through the satellite (the owner path needs signer = `E`,
+    impossible). -/
 def canAct (c : Ctx) (w : W) (p s : Key) : Prop :=
-  s ≠ c.E ∧ ∃ r pf a, w.recs p = some r ∧ w.pfl p = some pf ∧ pf.owner = c.E ∧ holds w r.mint a s
+  s ≠ c.E ∧ ∃ r pf a, w.recs p = some r ∧ w.pfl p = some pf ∧ pf.owner = c.E ∧ auth w r a s
 
-/-- Add a fresh (balance 0, initialized) token account `a` owned by `o`. -/
-def openTok (t : Tok) (a o : Key) : Tok :=
-  ⟨a :: t.accts, upd t.owner a o, upd t.init a true, upd t.bal a 0⟩
+/-- Add a fresh (balance 0, initialized) token account `a` owned by `o`; `im` = ImmutableOwner. -/
+def openTok (t : Tok) (a o : Key) (im : Bool) : Tok :=
+  ⟨a :: t.accts, upd t.owner a o, upd t.init a true, upd t.bal a 0, upd t.immut a im⟩
+
+/-- The world after reconciling record `r` of portfolio `p`: control rebound to `lastHolder`,
+    the burned mint closed. Portfolio and buckets untouched. -/
+def reconciled (w : W) (p : Key) (r : Rec) : W :=
+  { w with recs := upd w.recs p (some { r with recovered := true }),
+           tok := upd w.tok r.mint Tok.empty, cfg := upd w.cfg r.mint none }
+
+/-- Satellite burn closes the mint only if the record still owns it (a recovered record's mint
+    was already closed at reconcile and its address may have been reused). -/
+def burnTok (w : W) (r : Rec) : Key → Tok :=
+  if r.recovered = true then w.tok else upd w.tok r.mint Tok.empty
+
+def burnCfg (w : W) (r : Rec) : Key → Option Cfg :=
+  if r.recovered = true then w.cfg else upd w.cfg r.mint none
+
+theorem burnTok_at {w : W} {r : Rec} {m : Key} (h : r.recovered = true ∨ r.mint ≠ m) :
+    burnTok w r m = w.tok m ∧ burnCfg w r m = w.cfg m := by
+  unfold burnTok burnCfg
+  cases hr : r.recovered
+  · rcases h with h | h
+    · rw [hr] at h; cases h
+    · simp only [Bool.false_eq_true, ite_false]
+      exact ⟨upd_ne _ _ (Ne.symm h), upd_ne _ _ (Ne.symm h)⟩
+  · simp
 
 inductive Op where
   /-- Satellite MintPositionNft (port: creates portfolio `p` owned by `E`, mint `m`, ATA `a`). -/
   | mint (p m a s : Key)
-  /-- Create token account `a` of mint `m` for owner `o` (ATA program; permissionless). -/
-  | openAcct (m a o : Key)
-  /-- Token-2022 TransferChecked of a pinned NFT; runs the hook (gate + last_holder record). -/
+  /-- Create token account `a` of mint `m` for owner `o` (`im` = ImmutableOwner; permissionless). -/
+  | openAcct (m a o : Key) (im : Bool)
+  /-- Token-2022 TransferChecked of a pinned NFT; runs the hook (gate + last_holder record).
+      No signer in the model (over-approximation; Token-2022 enforces owner/delegate). -/
   | transfer (p m src dst : Key)
+  /-- Token-2022 `SetAuthority(AccountOwner)` by the account owner `s` (no hook runs). -/
+  | setOwner (m a o s : Key)
   /-- Token-2022 transfer of a NON-pinned mint (no hook of ours). -/
   | plainTransfer (m src dst : Key)
   /-- Direct `Execute` call with no transfer in flight: validates, records nothing. -/
   | spoofExec (p m : Key)
   /-- Token-2022 Burn by the account owner — does NOT invoke the hook. -/
   | directBurn (m a s : Key)
-  /-- Satellite Burn (holder, empty portfolio): closes record + mint. -/
+  /-- Satellite Burn (controller, empty portfolio, no pending receipt): closes record, mint and
+      the portfolio (core CloseAccount as `E`). -/
   | burn (p a s : Key)
-  /-- Permissionless ReconcileBurnedNft: supply 0 → pay all capital to `lastHolder`. -/
+  /-- Permissionless ReconcileBurnedNft: supply 0 → rebind control to `lastHolder`. -/
   | reconcile (p : Key)
-  /-- Satellite relay of core Op 7 for the holder (pays the holder). -/
+  /-- Satellite relay of core Op 7 for the controller (pays the controller). -/
   | relayWithdraw (p a s amt : Nat)
-  /-- Satellite relay of core Op 17 for the holder (R → C, clears the resolved receipt). -/
-  | claim (p a s x : Nat)
-  /-- Core Op 6 (permissionless deposit). -/
+  /-- Satellite relay of core Op 17 for the controller: moves exactly this portfolio's receipt
+      R → C and clears it. -/
+  | claim (p a s : Nat)
+  /-- Core Op 6 (permissionless deposit; refused on a closed portfolio). -/
   | deposit (p amt : Nat)
   /-- Permissionless keeper progress: clears lock / stale / closing (never `resolved`). -/
   | crank (p : Key)
-  /-- Adversarial core event: sets lock / stale / closing arbitrarily, may SET `resolved`. -/
-  | coreEvent (p : Key) (f : Flags)
+  /-- Adversarial core event (trades, liquidation, resolution): sets lock / stale / closing and
+      flatness arbitrarily, may SET `resolved` together with a receipt `rc`. -/
+  | coreEvent (p : Key) (f : Flags) (rc : Nat) (fl : Bool)
   /-- Unsolicited SPL donation to the core vault. -/
   | donate (d : Nat)
   /-- Adversary creates its own mint at a closed/unused address with its own authorities. -/
@@ -357,28 +445,33 @@ inductive Op where
 def step (c : Ctx) (md : Mode) (w : W) : Op → Option W
   | .mint p m a s =>
     if s ≠ c.E ∧ s ≠ 0 ∧ w.pfl p = none ∧ w.recs p = none ∧ w.cfg m = none then
-      some { w with pfl := upd w.pfl p (some ⟨c.E, 0, Flags.clean⟩),
-                    recs := upd w.recs p (some ⟨m, s⟩),
+      some { w with pfl := upd w.pfl p (some (Pfl.fresh c.E)),
+                    recs := upd w.recs p (some ⟨m, s, false⟩),
                     tok := upd w.tok m (mintTok s a),
                     cfg := upd w.cfg m (some (pinned c)) }
     else none
-  | .openAcct m a o =>
+  | .openAcct m a o im =>
     if w.cfg m ≠ none ∧ a ∉ (w.tok m).accts then
-      some { w with tok := upd w.tok m (openTok (w.tok m) a o) }
+      some { w with tok := upd w.tok m (openTok (w.tok m) a o im) }
     else none
   | .transfer p m src dst =>
     match w.recs p, w.pfl p with
     | some r, some pf =>
-      if w.cfg m = some (pinned c) ∧ r.mint = m ∧ gate pf.flags = true ∧
+      if w.cfg m = some (pinned c) ∧ r.mint = m ∧ r.recovered = false ∧ gate pf.flags = true ∧
           src ∈ (w.tok m).accts ∧ dst ∈ (w.tok m).accts ∧ src ≠ dst ∧
           (w.tok m).init src = true ∧ (w.tok m).init dst = true ∧ (w.tok m).bal src = 1 ∧
-          (w.tok m).owner src ≠ c.E ∧ (w.tok m).owner dst ≠ 0 ∧ (w.tok m).owner dst ≠ c.E then
+          (w.tok m).owner src ≠ c.E ∧ (w.tok m).owner dst ≠ 0 ∧ (w.tok m).owner dst ≠ c.E ∧
+          (w.tok m).immut dst = true then
         some { w with
           tok := upd w.tok m { (w.tok m) with
             bal := upd (upd (w.tok m).bal src 0) dst ((w.tok m).bal dst + 1) },
           recs := upd w.recs p (some { r with lastHolder := (w.tok m).owner dst }) }
       else none
     | _, _ => none
+  | .setOwner m a o s =>
+    if a ∈ (w.tok m).accts ∧ (w.tok m).owner a = s ∧ s ≠ c.E ∧ (w.tok m).immut a = false then
+      some { w with tok := upd w.tok m { (w.tok m) with owner := upd (w.tok m).owner a o } }
+    else none
   | .plainTransfer m src dst =>
     if w.cfg m ≠ none ∧ w.cfg m ≠ some (pinned c) ∧ src ∈ (w.tok m).accts ∧
         dst ∈ (w.tok m).accts ∧ src ≠ dst ∧ 1 ≤ (w.tok m).bal src then
@@ -388,7 +481,8 @@ def step (c : Ctx) (md : Mode) (w : W) : Op → Option W
   | .spoofExec p m =>
     match w.recs p, w.pfl p with
     | some r, some pf =>
-      if w.cfg m = some (pinned c) ∧ r.mint = m ∧ gate pf.flags = true then some w else none
+      if w.cfg m = some (pinned c) ∧ r.mint = m ∧ r.recovered = false ∧ gate pf.flags = true then
+        some w else none
     | _, _ => none
   | .directBurn m a s =>
     if a ∈ (w.tok m).accts ∧ (w.tok m).owner a = s ∧ s ≠ c.E ∧ 1 ≤ (w.tok m).bal a then
@@ -398,64 +492,72 @@ def step (c : Ctx) (md : Mode) (w : W) : Op → Option W
   | .burn p a s =>
     match w.recs p, w.pfl p with
     | some r, some pf =>
-      if s ≠ c.E ∧ pf.owner = c.E ∧ holds w r.mint a s ∧ pf.capital = 0 then
-        some { w with recs := upd w.recs p none, tok := upd w.tok r.mint Tok.empty,
-                      cfg := upd w.cfg r.mint none }
+      if s ≠ c.E ∧ pf.owner = c.E ∧ pf.closed = false ∧ auth w r a s ∧ pf.capital = 0 ∧
+          pf.flags.resolved = false then
+        some { w with pfl := upd w.pfl p (some { pf with closed := true }),
+                      recs := upd w.recs p none, tok := burnTok w r, cfg := burnCfg w r }
       else none
     | _, _ => none
   | .reconcile p =>
     match w.recs p, w.pfl p with
     | some r, some pf =>
-      if supply (w.tok r.mint) = 0 ∧ coreOk w.b pf pf.capital ∧ modeOk md pf.flags then
-        some { w with pfl := upd w.pfl p (some { pf with capital := 0 }),
-                      recs := upd w.recs p none, tok := upd w.tok r.mint Tok.empty,
-                      cfg := upd w.cfg r.mint none,
-                      b := { w.b with C := w.b.C - pf.capital, V := w.b.V - pf.capital,
-                                      T := w.b.T - pf.capital } }
+      if r.recovered = false ∧ supply (w.tok r.mint) = 0 ∧ pf.closed = false ∧
+          modeOk md pf.flags then
+        some (reconciled w p r)
       else none
     | _, _ => none
   | .relayWithdraw p a s amt =>
     match w.recs p, w.pfl p with
     | some r, some pf =>
-      if s ≠ c.E ∧ pf.owner = c.E ∧ holds w r.mint a s ∧ coreOk w.b pf amt ∧
+      if s ≠ c.E ∧ pf.owner = c.E ∧ pf.closed = false ∧ auth w r a s ∧ op7Guard w.b pf amt ∧
           modeOk md pf.flags then
         some { w with pfl := upd w.pfl p (some { pf with capital := pf.capital - amt }),
                       b := { w.b with C := w.b.C - amt, V := w.b.V - amt, T := w.b.T - amt } }
       else none
     | _, _ => none
-  | .claim p a s x =>
+  | .claim p a s =>
     match w.recs p, w.pfl p with
     | some r, some pf =>
-      if s ≠ c.E ∧ pf.owner = c.E ∧ holds w r.mint a s ∧ pf.flags.resolved = true ∧
-          x ≤ w.b.R ∧ modeOk md pf.flags then
+      if s ≠ c.E ∧ pf.owner = c.E ∧ pf.closed = false ∧ auth w r a s ∧
+          pf.flags.resolved = true ∧ pf.receipt ≤ w.b.R ∧ modeOk md pf.flags then
         some { w with
-          pfl := upd w.pfl p (some { pf with capital := pf.capital + x,
-                                             flags := { pf.flags with resolved := false } }),
-          b := { w.b with R := w.b.R - x, C := w.b.C + x } }
+          pfl := upd w.pfl p (some { pf with capital := pf.capital + pf.receipt,
+                                             flags := { pf.flags with resolved := false },
+                                             receipt := 0 }),
+          b := { w.b with R := w.b.R - pf.receipt, C := w.b.C + pf.receipt } }
       else none
     | _, _ => none
   | .deposit p amt =>
     match w.pfl p with
     | some pf =>
-      some { w with pfl := upd w.pfl p (some { pf with capital := pf.capital + amt }),
-                    b := { w.b with C := w.b.C + amt, V := w.b.V + amt, T := w.b.T + amt } }
+      if pf.closed = false then
+        some { w with pfl := upd w.pfl p (some { pf with capital := pf.capital + amt }),
+                      b := { w.b with C := w.b.C + amt, V := w.b.V + amt, T := w.b.T + amt } }
+      else none
     | none => none
   | .crank p =>
     match w.pfl p with
     | some pf =>
-      some { w with pfl := upd w.pfl p (some { pf with
-        flags := { pf.flags with liqLock := false, stale := false, closing := false } }) }
+      if pf.closed = false then
+        some { w with pfl := upd w.pfl p (some { pf with
+          flags := { pf.flags with liqLock := false, stale := false, closing := false } }) }
+      else none
     | none => none
-  | .coreEvent p f =>
+  | .coreEvent p f rc fl =>
     match w.pfl p with
     | some pf =>
-      some { w with pfl := upd w.pfl p (some { pf with
-        flags := { f with resolved := pf.flags.resolved || f.resolved } }) }
+      if pf.closed = false then
+        some { w with pfl := upd w.pfl p (some { pf with
+          flags := { f with resolved := pf.flags.resolved || f.resolved },
+          receipt := if pf.flags.resolved = false ∧ f.resolved = true then rc else pf.receipt,
+          flat := fl }) }
+      else none
     | none => none
   | .donate d => some { w with b := { w.b with T := w.b.T + d } }
   | .advMint m a s =>
     if w.cfg m = none ∧ s ≠ c.E then
-      some { w with tok := upd w.tok m (mintTok s a), cfg := upd w.cfg m (some ⟨s, s, s, some s⟩) }
+      some { w with tok := upd w.tok m (mintTok s a),
+                    cfg := upd w.cfg m (some ⟨s, s, s, s, some s⟩) }
     else none
   | .advMintTo m a =>
     match w.cfg m with
@@ -482,33 +584,31 @@ section Specs
 variable {c : Ctx} {md : Mode} {w w' : W}
 
 theorem mint_spec {p m a s : Key} (h : step c md w (.mint p m a s) = some w') :
-    s ≠ c.E ∧ s ≠ 0 ∧ w.pfl p = none ∧ w.recs p = none ∧ w.cfg m = none ∧
-    w' = { w with pfl := upd w.pfl p (some ⟨c.E, 0, Flags.clean⟩),
-                  recs := upd w.recs p (some ⟨m, s⟩),
+    (s ≠ c.E ∧ s ≠ 0 ∧ w.pfl p = none ∧ w.recs p = none ∧ w.cfg m = none) ∧
+    w' = { w with pfl := upd w.pfl p (some (Pfl.fresh c.E)),
+                  recs := upd w.recs p (some ⟨m, s, false⟩),
                   tok := upd w.tok m (mintTok s a),
                   cfg := upd w.cfg m (some (pinned c)) } := by
   simp only [step] at h
   split at h
-  · rename_i hg
-    obtain ⟨g1, g2, g3, g4, g5⟩ := hg
-    exact ⟨g1, g2, g3, g4, g5, (Option.some.inj h).symm⟩
+  · rename_i hg; exact ⟨hg, (Option.some.inj h).symm⟩
   · cases h
 
-theorem openAcct_spec {m a o : Key} (h : step c md w (.openAcct m a o) = some w') :
-    w.cfg m ≠ none ∧ a ∉ (w.tok m).accts ∧
-    w' = { w with tok := upd w.tok m (openTok (w.tok m) a o) } := by
+theorem openAcct_spec {m a o : Key} {im : Bool} (h : step c md w (.openAcct m a o im) = some w') :
+    (w.cfg m ≠ none ∧ a ∉ (w.tok m).accts) ∧
+    w' = { w with tok := upd w.tok m (openTok (w.tok m) a o im) } := by
   simp only [step] at h
   split at h
-  · rename_i hg
-    exact ⟨hg.1, hg.2, (Option.some.inj h).symm⟩
+  · rename_i hg; exact ⟨hg, (Option.some.inj h).symm⟩
   · cases h
 
 theorem transfer_spec {p m src dst : Key} (h : step c md w (.transfer p m src dst) = some w') :
     ∃ r pf, w.recs p = some r ∧ w.pfl p = some pf ∧
-      w.cfg m = some (pinned c) ∧ r.mint = m ∧ gate pf.flags = true ∧
+      (w.cfg m = some (pinned c) ∧ r.mint = m ∧ r.recovered = false ∧ gate pf.flags = true ∧
       src ∈ (w.tok m).accts ∧ dst ∈ (w.tok m).accts ∧ src ≠ dst ∧
       (w.tok m).init src = true ∧ (w.tok m).init dst = true ∧ (w.tok m).bal src = 1 ∧
       (w.tok m).owner src ≠ c.E ∧ (w.tok m).owner dst ≠ 0 ∧ (w.tok m).owner dst ≠ c.E ∧
+      (w.tok m).immut dst = true) ∧
       w' = { w with
           tok := upd w.tok m { (w.tok m) with
             bal := upd (upd (w.tok m).bal src 0) dst ((w.tok m).bal dst + 1) },
@@ -517,23 +617,26 @@ theorem transfer_spec {p m src dst : Key} (h : step c md w (.transfer p m src ds
   split at h
   · rename_i r pf hr hp
     split at h
-    · rename_i hg
-      obtain ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12⟩ := hg
-      exact ⟨r, pf, hr, hp, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12,
-        (Option.some.inj h).symm⟩
+    · rename_i hg; exact ⟨r, pf, hr, hp, hg, (Option.some.inj h).symm⟩
     · cases h
   · cases h
 
+theorem setOwner_spec {m a o s : Key} (h : step c md w (.setOwner m a o s) = some w') :
+    (a ∈ (w.tok m).accts ∧ (w.tok m).owner a = s ∧ s ≠ c.E ∧ (w.tok m).immut a = false) ∧
+    w' = { w with tok := upd w.tok m { (w.tok m) with owner := upd (w.tok m).owner a o } } := by
+  simp only [step] at h
+  split at h
+  · rename_i hg; exact ⟨hg, (Option.some.inj h).symm⟩
+  · cases h
+
 theorem plainTransfer_spec {m src dst : Key} (h : step c md w (.plainTransfer m src dst) = some w') :
-    w.cfg m ≠ none ∧ w.cfg m ≠ some (pinned c) ∧ src ∈ (w.tok m).accts ∧
-    dst ∈ (w.tok m).accts ∧ src ≠ dst ∧ 1 ≤ (w.tok m).bal src ∧
+    (w.cfg m ≠ none ∧ w.cfg m ≠ some (pinned c) ∧ src ∈ (w.tok m).accts ∧
+    dst ∈ (w.tok m).accts ∧ src ≠ dst ∧ 1 ≤ (w.tok m).bal src) ∧
     w' = { w with tok := upd w.tok m { (w.tok m) with
       bal := upd (upd (w.tok m).bal src ((w.tok m).bal src - 1)) dst ((w.tok m).bal dst + 1) } } := by
   simp only [step] at h
   split at h
-  · rename_i hg
-    obtain ⟨g1, g2, g3, g4, g5, g6⟩ := hg
-    exact ⟨g1, g2, g3, g4, g5, g6, (Option.some.inj h).symm⟩
+  · rename_i hg; exact ⟨hg, (Option.some.inj h).symm⟩
   · cases h
 
 theorem spoofExec_spec {p m : Key} (h : step c md w (.spoofExec p m) = some w') : w' = w := by
@@ -545,110 +648,110 @@ theorem spoofExec_spec {p m : Key} (h : step c md w (.spoofExec p m) = some w') 
   · cases h
 
 theorem directBurn_spec {m a s : Key} (h : step c md w (.directBurn m a s) = some w') :
-    a ∈ (w.tok m).accts ∧ (w.tok m).owner a = s ∧ s ≠ c.E ∧ 1 ≤ (w.tok m).bal a ∧
+    (a ∈ (w.tok m).accts ∧ (w.tok m).owner a = s ∧ s ≠ c.E ∧ 1 ≤ (w.tok m).bal a) ∧
     w' = { w with tok := upd w.tok m { (w.tok m) with
         bal := upd (w.tok m).bal a ((w.tok m).bal a - 1) } } := by
   simp only [step] at h
   split at h
-  · rename_i hg
-    obtain ⟨g1, g2, g3, g4⟩ := hg
-    exact ⟨g1, g2, g3, g4, (Option.some.inj h).symm⟩
+  · rename_i hg; exact ⟨hg, (Option.some.inj h).symm⟩
   · cases h
 
 theorem burn_spec {p a s : Key} (h : step c md w (.burn p a s) = some w') :
     ∃ r pf, w.recs p = some r ∧ w.pfl p = some pf ∧
-      s ≠ c.E ∧ pf.owner = c.E ∧ holds w r.mint a s ∧ pf.capital = 0 ∧
-      w' = { w with recs := upd w.recs p none, tok := upd w.tok r.mint Tok.empty,
-                    cfg := upd w.cfg r.mint none } := by
+      (s ≠ c.E ∧ pf.owner = c.E ∧ pf.closed = false ∧ auth w r a s ∧ pf.capital = 0 ∧
+        pf.flags.resolved = false) ∧
+      w' = { w with pfl := upd w.pfl p (some { pf with closed := true }),
+                    recs := upd w.recs p none, tok := burnTok w r, cfg := burnCfg w r } := by
   simp only [step] at h
   split at h
   · rename_i r pf hr hp
     split at h
-    · rename_i hg
-      obtain ⟨g1, g2, g3, g4⟩ := hg
-      exact ⟨r, pf, hr, hp, g1, g2, g3, g4, (Option.some.inj h).symm⟩
+    · rename_i hg; exact ⟨r, pf, hr, hp, hg, (Option.some.inj h).symm⟩
     · cases h
   · cases h
 
 theorem reconcile_spec {p : Key} (h : step c md w (.reconcile p) = some w') :
     ∃ r pf, w.recs p = some r ∧ w.pfl p = some pf ∧
-      supply (w.tok r.mint) = 0 ∧ coreOk w.b pf pf.capital ∧ modeOk md pf.flags ∧
-      w' = { w with pfl := upd w.pfl p (some { pf with capital := 0 }),
-                    recs := upd w.recs p none, tok := upd w.tok r.mint Tok.empty,
-                    cfg := upd w.cfg r.mint none,
-                    b := { w.b with C := w.b.C - pf.capital, V := w.b.V - pf.capital,
-                                    T := w.b.T - pf.capital } } := by
+      (r.recovered = false ∧ supply (w.tok r.mint) = 0 ∧ pf.closed = false ∧
+        modeOk md pf.flags) ∧
+      w' = reconciled w p r := by
   simp only [step] at h
   split at h
   · rename_i r pf hr hp
     split at h
-    · rename_i hg
-      obtain ⟨g1, g2, g3⟩ := hg
-      exact ⟨r, pf, hr, hp, g1, g2, g3, (Option.some.inj h).symm⟩
+    · rename_i hg; exact ⟨r, pf, hr, hp, hg, (Option.some.inj h).symm⟩
     · cases h
   · cases h
 
-theorem relayWithdraw_spec {p a s : Key} {amt : Nat} (h : step c md w (.relayWithdraw p a s amt) = some w') :
+theorem relayWithdraw_spec {p a s : Key} {amt : Nat}
+    (h : step c md w (.relayWithdraw p a s amt) = some w') :
     ∃ r pf, w.recs p = some r ∧ w.pfl p = some pf ∧
-      s ≠ c.E ∧ pf.owner = c.E ∧ holds w r.mint a s ∧ coreOk w.b pf amt ∧ modeOk md pf.flags ∧
+      (s ≠ c.E ∧ pf.owner = c.E ∧ pf.closed = false ∧ auth w r a s ∧ op7Guard w.b pf amt ∧
+        modeOk md pf.flags) ∧
       w' = { w with pfl := upd w.pfl p (some { pf with capital := pf.capital - amt }),
                     b := { w.b with C := w.b.C - amt, V := w.b.V - amt, T := w.b.T - amt } } := by
   simp only [step] at h
   split at h
   · rename_i r pf hr hp
     split at h
-    · rename_i hg
-      obtain ⟨g1, g2, g3, g4, g5⟩ := hg
-      exact ⟨r, pf, hr, hp, g1, g2, g3, g4, g5, (Option.some.inj h).symm⟩
+    · rename_i hg; exact ⟨r, pf, hr, hp, hg, (Option.some.inj h).symm⟩
     · cases h
   · cases h
 
-theorem claim_spec {p a s : Key} {x : Nat} (h : step c md w (.claim p a s x) = some w') :
+theorem claim_spec {p a s : Key} (h : step c md w (.claim p a s) = some w') :
     ∃ r pf, w.recs p = some r ∧ w.pfl p = some pf ∧
-      s ≠ c.E ∧ pf.owner = c.E ∧ holds w r.mint a s ∧ pf.flags.resolved = true ∧
-      x ≤ w.b.R ∧ modeOk md pf.flags ∧
+      (s ≠ c.E ∧ pf.owner = c.E ∧ pf.closed = false ∧ auth w r a s ∧
+        pf.flags.resolved = true ∧ pf.receipt ≤ w.b.R ∧ modeOk md pf.flags) ∧
       w' = { w with
-          pfl := upd w.pfl p (some { pf with capital := pf.capital + x,
-                                             flags := { pf.flags with resolved := false } }),
-          b := { w.b with R := w.b.R - x, C := w.b.C + x } } := by
+          pfl := upd w.pfl p (some { pf with capital := pf.capital + pf.receipt,
+                                             flags := { pf.flags with resolved := false },
+                                             receipt := 0 }),
+          b := { w.b with R := w.b.R - pf.receipt, C := w.b.C + pf.receipt } } := by
   simp only [step] at h
   split at h
   · rename_i r pf hr hp
     split at h
-    · rename_i hg
-      obtain ⟨g1, g2, g3, g4, g5, g6⟩ := hg
-      exact ⟨r, pf, hr, hp, g1, g2, g3, g4, g5, g6, (Option.some.inj h).symm⟩
+    · rename_i hg; exact ⟨r, pf, hr, hp, hg, (Option.some.inj h).symm⟩
     · cases h
   · cases h
 
 theorem deposit_spec {p : Key} {amt : Nat} (h : step c md w (.deposit p amt) = some w') :
-    ∃ pf, w.pfl p = some pf ∧
+    ∃ pf, w.pfl p = some pf ∧ pf.closed = false ∧
       w' = { w with pfl := upd w.pfl p (some { pf with capital := pf.capital + amt }),
                     b := { w.b with C := w.b.C + amt, V := w.b.V + amt, T := w.b.T + amt } } := by
   simp only [step] at h
   split at h
   · rename_i pf hp
-    exact ⟨pf, hp, (Option.some.inj h).symm⟩
+    split at h
+    · rename_i hg; exact ⟨pf, hp, hg, (Option.some.inj h).symm⟩
+    · cases h
   · cases h
 
 theorem crank_spec {p : Key} (h : step c md w (.crank p) = some w') :
-    ∃ pf, w.pfl p = some pf ∧
+    ∃ pf, w.pfl p = some pf ∧ pf.closed = false ∧
       w' = { w with pfl := upd w.pfl p (some { pf with
         flags := { pf.flags with liqLock := false, stale := false, closing := false } }) } := by
   simp only [step] at h
   split at h
   · rename_i pf hp
-    exact ⟨pf, hp, (Option.some.inj h).symm⟩
+    split at h
+    · rename_i hg; exact ⟨pf, hp, hg, (Option.some.inj h).symm⟩
+    · cases h
   · cases h
 
-theorem coreEvent_spec {p : Key} {f : Flags} (h : step c md w (.coreEvent p f) = some w') :
-    ∃ pf, w.pfl p = some pf ∧
+theorem coreEvent_spec {p : Key} {f : Flags} {rc : Nat} {fl : Bool}
+    (h : step c md w (.coreEvent p f rc fl) = some w') :
+    ∃ pf, w.pfl p = some pf ∧ pf.closed = false ∧
       w' = { w with pfl := upd w.pfl p (some { pf with
-        flags := { f with resolved := pf.flags.resolved || f.resolved } }) } := by
+        flags := { f with resolved := pf.flags.resolved || f.resolved },
+        receipt := if pf.flags.resolved = false ∧ f.resolved = true then rc else pf.receipt,
+        flat := fl }) } := by
   simp only [step] at h
   split at h
   · rename_i pf hp
-    exact ⟨pf, hp, (Option.some.inj h).symm⟩
+    split at h
+    · rename_i hg; exact ⟨pf, hp, hg, (Option.some.inj h).symm⟩
+    · cases h
   · cases h
 
 theorem donate_spec {d : Nat} (h : step c md w (.donate d) = some w') :
@@ -657,27 +760,94 @@ theorem donate_spec {d : Nat} (h : step c md w (.donate d) = some w') :
   exact (Option.some.inj h).symm
 
 theorem advMint_spec {m a s : Key} (h : step c md w (.advMint m a s) = some w') :
-    w.cfg m = none ∧ s ≠ c.E ∧
+    (w.cfg m = none ∧ s ≠ c.E) ∧
     w' = { w with tok := upd w.tok m (mintTok s a),
-                  cfg := upd w.cfg m (some ⟨s, s, s, some s⟩) } := by
+                  cfg := upd w.cfg m (some ⟨s, s, s, s, some s⟩) } := by
   simp only [step] at h
   split at h
-  · rename_i hg
-    exact ⟨hg.1, hg.2, (Option.some.inj h).symm⟩
+  · rename_i hg; exact ⟨hg, (Option.some.inj h).symm⟩
   · cases h
 
 theorem advMintTo_spec {m a : Key} (h : step c md w (.advMintTo m a) = some w') :
-    ∃ cf, w.cfg m = some cf ∧ cf.mintAuth ≠ none ∧ a ∈ (w.tok m).accts ∧
+    ∃ cf, w.cfg m = some cf ∧ (cf.mintAuth ≠ none ∧ a ∈ (w.tok m).accts) ∧
       w' = { w with tok := upd w.tok m { (w.tok m) with
           bal := upd (w.tok m).bal a ((w.tok m).bal a + 1) } } := by
   simp only [step] at h
   split at h
   · rename_i cf hc
     split at h
-    · rename_i hg
-      exact ⟨cf, hc, hg.1, hg.2, (Option.some.inj h).symm⟩
+    · rename_i hg; exact ⟨cf, hc, hg, (Option.some.inj h).symm⟩
     · cases h
   · cases h
+
+/-- Shape of every step on the portfolio map: unchanged, or one portfolio `q` rewritten, where
+    either `q` was fresh (mint) or `q` was OPEN and keeps its owner. -/
+theorem step_pfl_shape {op : Op} (h : step c md w op = some w') :
+    w'.pfl = w.pfl ∨ ∃ q v, w'.pfl = upd w.pfl q (some v) ∧
+      (w.pfl q = none ∨ ∃ pf0, w.pfl q = some pf0 ∧ pf0.closed = false ∧ v.owner = pf0.owner) := by
+  cases op with
+  | mint p m a s =>
+    obtain ⟨⟨_, _, hpn, _⟩, rfl⟩ := mint_spec h; exact Or.inr ⟨p, _, rfl, Or.inl hpn⟩
+  | openAcct m a o im => obtain ⟨_, rfl⟩ := openAcct_spec h; exact Or.inl rfl
+  | transfer p m src dst => obtain ⟨_, _, _, _, _, rfl⟩ := transfer_spec h; exact Or.inl rfl
+  | setOwner m a o s => obtain ⟨_, rfl⟩ := setOwner_spec h; exact Or.inl rfl
+  | plainTransfer m src dst => obtain ⟨_, rfl⟩ := plainTransfer_spec h; exact Or.inl rfl
+  | spoofExec p m => rw [spoofExec_spec h]; exact Or.inl rfl
+  | directBurn m a s => obtain ⟨_, rfl⟩ := directBurn_spec h; exact Or.inl rfl
+  | burn p a s =>
+    obtain ⟨_, pf, _, hp, ⟨_, _, hcl, _⟩, rfl⟩ := burn_spec h
+    exact Or.inr ⟨p, _, rfl, Or.inr ⟨pf, hp, hcl, rfl⟩⟩
+  | reconcile p => obtain ⟨_, _, _, _, _, rfl⟩ := reconcile_spec h; exact Or.inl rfl
+  | relayWithdraw p a s amt =>
+    obtain ⟨_, pf, _, hp, ⟨_, _, hcl, _⟩, rfl⟩ := relayWithdraw_spec h
+    exact Or.inr ⟨p, _, rfl, Or.inr ⟨pf, hp, hcl, rfl⟩⟩
+  | claim p a s =>
+    obtain ⟨_, pf, _, hp, ⟨_, _, hcl, _⟩, rfl⟩ := claim_spec h
+    exact Or.inr ⟨p, _, rfl, Or.inr ⟨pf, hp, hcl, rfl⟩⟩
+  | deposit p amt =>
+    obtain ⟨pf, hp, hcl, rfl⟩ := deposit_spec h
+    exact Or.inr ⟨p, _, rfl, Or.inr ⟨pf, hp, hcl, rfl⟩⟩
+  | crank p =>
+    obtain ⟨pf, hp, hcl, rfl⟩ := crank_spec h
+    exact Or.inr ⟨p, _, rfl, Or.inr ⟨pf, hp, hcl, rfl⟩⟩
+  | coreEvent p f rc fl =>
+    obtain ⟨pf, hp, hcl, rfl⟩ := coreEvent_spec h
+    exact Or.inr ⟨p, _, rfl, Or.inr ⟨pf, hp, hcl, rfl⟩⟩
+  | donate d => rw [donate_spec h]; exact Or.inl rfl
+  | advMint m a s => obtain ⟨_, rfl⟩ := advMint_spec h; exact Or.inl rfl
+  | advMintTo m a => obtain ⟨_, _, _, rfl⟩ := advMintTo_spec h; exact Or.inl rfl
+
+/-- Shape of every step on the record map: unchanged, or one record `q` rewritten, where either
+    `q`'s portfolio was fresh (mint), or `q`'s record was live and NOT recovered (transfer,
+    reconcile), or the record is cleared (burn). A recovered record is only ever cleared. -/
+theorem step_recs_shape {op : Op} (h : step c md w op = some w') :
+    w'.recs = w.recs ∨ ∃ q v, w'.recs = upd w.recs q v ∧
+      (w.pfl q = none ∨ ∃ r, w.recs q = some r ∧ (v = none ∨ r.recovered = false)) := by
+  cases op with
+  | mint p m a s =>
+    obtain ⟨⟨_, _, hpn, _⟩, rfl⟩ := mint_spec h; exact Or.inr ⟨p, _, rfl, Or.inl hpn⟩
+  | openAcct m a o im => obtain ⟨_, rfl⟩ := openAcct_spec h; exact Or.inl rfl
+  | transfer p m src dst =>
+    obtain ⟨r, _, hr, _, ⟨_, _, hrec, _⟩, rfl⟩ := transfer_spec h
+    exact Or.inr ⟨p, _, rfl, Or.inr ⟨r, hr, Or.inr hrec⟩⟩
+  | setOwner m a o s => obtain ⟨_, rfl⟩ := setOwner_spec h; exact Or.inl rfl
+  | plainTransfer m src dst => obtain ⟨_, rfl⟩ := plainTransfer_spec h; exact Or.inl rfl
+  | spoofExec p m => rw [spoofExec_spec h]; exact Or.inl rfl
+  | directBurn m a s => obtain ⟨_, rfl⟩ := directBurn_spec h; exact Or.inl rfl
+  | burn p a s =>
+    obtain ⟨r, _, hr, _, _, rfl⟩ := burn_spec h
+    exact Or.inr ⟨p, _, rfl, Or.inr ⟨r, hr, Or.inl rfl⟩⟩
+  | reconcile p =>
+    obtain ⟨r, _, hr, _, ⟨hrec, _⟩, rfl⟩ := reconcile_spec h
+    exact Or.inr ⟨p, _, rfl, Or.inr ⟨r, hr, Or.inr hrec⟩⟩
+  | relayWithdraw p a s amt => obtain ⟨_, _, _, _, _, rfl⟩ := relayWithdraw_spec h; exact Or.inl rfl
+  | claim p a s => obtain ⟨_, _, _, _, _, rfl⟩ := claim_spec h; exact Or.inl rfl
+  | deposit p amt => obtain ⟨_, _, _, rfl⟩ := deposit_spec h; exact Or.inl rfl
+  | crank p => obtain ⟨_, _, _, rfl⟩ := crank_spec h; exact Or.inl rfl
+  | coreEvent p f rc fl => obtain ⟨_, _, _, rfl⟩ := coreEvent_spec h; exact Or.inl rfl
+  | donate d => rw [donate_spec h]; exact Or.inl rfl
+  | advMint m a s => obtain ⟨_, rfl⟩ := advMint_spec h; exact Or.inl rfl
+  | advMintTo m a => obtain ⟨_, _, _, rfl⟩ := advMintTo_spec h; exact Or.inl rfl
 
 end Specs
 
@@ -700,7 +870,7 @@ variable {c : Ctx} {md : Mode} {w w' : W}
 theorem transfer_preserves_supply {p m src dst : Key} (hnd : (w.tok m).accts.Nodup)
     (h : step c md w (.transfer p m src dst) = some w') :
     ∀ m', supply (w'.tok m') = supply (w.tok m') := by
-  obtain ⟨r, pf, _, _, _, _, _, hsrc, hdst, hne, _, _, hb, _, _, _, rfl⟩ := transfer_spec h
+  obtain ⟨r, pf, _, _, ⟨_, _, _, _, hsrc, hdst, hne, _⟩, rfl⟩ := transfer_spec h
   intro m'
   by_cases hm : m' = m
   · subst hm
@@ -714,7 +884,7 @@ theorem transfer_preserves_supply {p m src dst : Key} (hnd : (w.tok m).accts.Nod
 theorem transfer_moves_holder {p m src dst : Key} (hnd : (w.tok m).accts.Nodup)
     (hs : supply (w.tok m) ≤ 1) (h : step c md w (.transfer p m src dst) = some w') :
     holds w' m dst ((w.tok m).owner dst) ∧ (w'.tok m).bal src = 0 := by
-  obtain ⟨r, pf, _, _, _, _, _, hsrc, hdst, hne, _, hid, hb, _, _, _, rfl⟩ := transfer_spec h
+  obtain ⟨r, pf, _, _, ⟨_, _, _, _, hsrc, hdst, hne, _, hid, hb, _⟩, rfl⟩ := transfer_spec h
   have h2 := two_le_sum (w.tok m).accts (w.tok m).bal hnd hsrc hdst hne
   unfold supply at hs
   have hd0 : (w.tok m).bal dst = 0 := by omega
@@ -730,7 +900,7 @@ theorem transfer_moves_holder {p m src dst : Key} (hnd : (w.tok m).accts.Nodup)
     (in particular the escrow owner `E` stays). -/
 theorem transfer_core_frame {p m src dst : Key}
     (h : step c md w (.transfer p m src dst) = some w') : w'.b = w.b ∧ w'.pfl = w.pfl := by
-  obtain ⟨r, pf, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := transfer_spec h
+  obtain ⟨r, pf, _, _, _, rfl⟩ := transfer_spec h
   exact ⟨rfl, rfl⟩
 
 /-- **B5** Hook rejection is atomic: if the gate fails, the whole transfer reverts. -/
@@ -739,8 +909,17 @@ theorem transfer_atomic_on_gate {p m src dst : Key} {pf : Pfl} (hp : w.pfl p = s
   cases hs : step c md w (.transfer p m src dst) with
   | none => rfl
   | some w' =>
-    obtain ⟨r, pf', _, hp', _, _, hg', _⟩ := transfer_spec hs
+    obtain ⟨r, pf', _, hp', ⟨_, _, _, hg', _⟩, _⟩ := transfer_spec hs
     rw [hp] at hp'; cases hp'; rw [hg] at hg'; cases hg'
+
+/-- **B5' (M12 hook hardening)** The hook refuses a destination without ImmutableOwner. -/
+theorem transfer_needs_immutable_dst {p m src dst : Key} (hi : (w.tok m).immut dst = false) :
+    step c md w (.transfer p m src dst) = none := by
+  cases hs : step c md w (.transfer p m src dst) with
+  | none => rfl
+  | some w' =>
+    obtain ⟨_, _, _, _, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hi'⟩, _⟩ := transfer_spec hs
+    rw [hi] at hi'; cases hi'
 
 /-- **B6** A direct `Execute` with no transfer in flight changes nothing (no last-holder forgery). -/
 theorem spoof_exec_no_effect {p m : Key} (h : step c md w (.spoofExec p m) = some w') : w' = w :=
@@ -760,36 +939,30 @@ theorem step_conservation {op : Op} (hI : Inv w.b) (h : step c md w op = some w'
     Inv w'.b ∧ w'.b.I = w.b.I := by
   unfold Inv at *
   cases op with
-  | mint p m a s => obtain ⟨_, _, _, _, _, rfl⟩ := mint_spec h; exact ⟨hI, rfl⟩
-  | openAcct m a o => obtain ⟨_, _, rfl⟩ := openAcct_spec h; exact ⟨hI, rfl⟩
-  | transfer p m src dst =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := transfer_spec h
-    exact ⟨hI, rfl⟩
-  | plainTransfer m src dst =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := plainTransfer_spec h; exact ⟨hI, rfl⟩
+  | mint p m a s => obtain ⟨_, rfl⟩ := mint_spec h; exact ⟨hI, rfl⟩
+  | openAcct m a o im => obtain ⟨_, rfl⟩ := openAcct_spec h; exact ⟨hI, rfl⟩
+  | transfer p m src dst => obtain ⟨_, _, _, _, _, rfl⟩ := transfer_spec h; exact ⟨hI, rfl⟩
+  | setOwner m a o s => obtain ⟨_, rfl⟩ := setOwner_spec h; exact ⟨hI, rfl⟩
+  | plainTransfer m src dst => obtain ⟨_, rfl⟩ := plainTransfer_spec h; exact ⟨hI, rfl⟩
   | spoofExec p m => rw [spoofExec_spec h]; exact ⟨hI, rfl⟩
-  | directBurn m a s => obtain ⟨_, _, _, _, rfl⟩ := directBurn_spec h; exact ⟨hI, rfl⟩
-  | burn p a s => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := burn_spec h; exact ⟨hI, rfl⟩
-  | reconcile p =>
-    obtain ⟨_, pf, _, _, _, ⟨h1, h2, h3, h4⟩, _, rfl⟩ := reconcile_spec h
-    exact ⟨⟨by dsimp only; omega, by dsimp only; omega⟩, rfl⟩
+  | directBurn m a s => obtain ⟨_, rfl⟩ := directBurn_spec h; exact ⟨hI, rfl⟩
+  | burn p a s => obtain ⟨_, _, _, _, _, rfl⟩ := burn_spec h; exact ⟨hI, rfl⟩
+  | reconcile p => obtain ⟨_, _, _, _, _, rfl⟩ := reconcile_spec h; exact ⟨hI, rfl⟩
   | relayWithdraw p a s amt =>
-    obtain ⟨_, pf, _, _, _, _, _, ⟨h1, h2, h3, h4⟩, _, rfl⟩ := relayWithdraw_spec h
+    obtain ⟨_, pf, _, _, ⟨_, _, _, _, ⟨_, h1, h2, h3, h4⟩, _⟩, rfl⟩ := relayWithdraw_spec h
     exact ⟨⟨by dsimp only; omega, by dsimp only; omega⟩, rfl⟩
-  | claim p a s x =>
-    obtain ⟨_, pf, _, _, _, _, _, _, hx, _, rfl⟩ := claim_spec h
-    refine ⟨⟨?_, ?_⟩, rfl⟩
-    · dsimp only; omega
-    · dsimp only; omega
+  | claim p a s =>
+    obtain ⟨_, pf, _, _, ⟨_, _, _, _, _, hx, _⟩, rfl⟩ := claim_spec h
+    exact ⟨⟨by dsimp only; omega, by dsimp only; omega⟩, rfl⟩
   | deposit p amt =>
-    obtain ⟨pf, _, rfl⟩ := deposit_spec h
+    obtain ⟨pf, _, _, rfl⟩ := deposit_spec h
     exact ⟨⟨by dsimp only; omega, by dsimp only; omega⟩, rfl⟩
-  | crank p => obtain ⟨_, _, rfl⟩ := crank_spec h; exact ⟨hI, rfl⟩
-  | coreEvent p f => obtain ⟨_, _, rfl⟩ := coreEvent_spec h; exact ⟨hI, rfl⟩
+  | crank p => obtain ⟨_, _, _, rfl⟩ := crank_spec h; exact ⟨hI, rfl⟩
+  | coreEvent p f rc fl => obtain ⟨_, _, _, rfl⟩ := coreEvent_spec h; exact ⟨hI, rfl⟩
   | donate d =>
     rw [donate_spec h]; exact ⟨⟨by dsimp only; omega, by dsimp only; omega⟩, rfl⟩
-  | advMint m a s => obtain ⟨_, _, rfl⟩ := advMint_spec h; exact ⟨hI, rfl⟩
-  | advMintTo m a => obtain ⟨_, _, _, _, rfl⟩ := advMintTo_spec h; exact ⟨hI, rfl⟩
+  | advMint m a s => obtain ⟨_, rfl⟩ := advMint_spec h; exact ⟨hI, rfl⟩
+  | advMintTo m a => obtain ⟨_, _, _, rfl⟩ := advMintTo_spec h; exact ⟨hI, rfl⟩
 
 /-- **C2** Conservation along any run. -/
 theorem run_conservation {ops : List Op} (hI : Inv w.b) (h : run c md w ops = some w') :
@@ -805,29 +978,43 @@ theorem run_conservation {ops : List Op} (hI : Inv w.b) (h : run c md w ops = so
       have ⟨hI2, hEq2⟩ := ih hI1 h
       exact ⟨hI2, hEq2.trans hEq1⟩
 
-/-- The ops that move money (all others are bucket-identities). -/
+/-- The ops that move money (all others are bucket-identities). Reconcile is no longer one:
+    it rebinds control and moves nothing. -/
 def Op.money : Op → Bool
-  | .reconcile _ | .relayWithdraw _ _ _ _ | .claim _ _ _ _ | .deposit _ _ | .donate _ => true
+  | .relayWithdraw _ _ _ _ | .claim _ _ _ | .deposit _ _ | .donate _ => true
   | _ => false
 
-/-- **C3** Every non-money NFT op (mint, transfers, spoof, burns, flags, adversarial mints) leaves
-    all of C, I, R, S, F, V, T unchanged. -/
+/-- **C3** Every non-money NFT op (mint, transfers, owner change, spoof, burns, reconcile, flags,
+    adversarial mints) leaves all of C, I, R, S, F, V, T unchanged. -/
 theorem nonmoney_ops_frame {op : Op} (hm : op.money = false) (h : step c md w op = some w') :
     w'.b = w.b := by
   cases op with
-  | mint p m a s => obtain ⟨_, _, _, _, _, rfl⟩ := mint_spec h; rfl
-  | openAcct m a o => obtain ⟨_, _, rfl⟩ := openAcct_spec h; rfl
+  | mint p m a s => obtain ⟨_, rfl⟩ := mint_spec h; rfl
+  | openAcct m a o im => obtain ⟨_, rfl⟩ := openAcct_spec h; rfl
   | transfer p m src dst => exact (transfer_core_frame h).1
-  | plainTransfer m src dst => obtain ⟨_, _, _, _, _, _, rfl⟩ := plainTransfer_spec h; rfl
+  | setOwner m a o s => obtain ⟨_, rfl⟩ := setOwner_spec h; rfl
+  | plainTransfer m src dst => obtain ⟨_, rfl⟩ := plainTransfer_spec h; rfl
   | spoofExec p m => rw [spoofExec_spec h]
-  | directBurn m a s => obtain ⟨_, _, _, _, rfl⟩ := directBurn_spec h; rfl
-  | burn p a s => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := burn_spec h; rfl
-  | crank p => obtain ⟨_, _, rfl⟩ := crank_spec h; rfl
-  | coreEvent p f => obtain ⟨_, _, rfl⟩ := coreEvent_spec h; rfl
-  | advMint m a s => obtain ⟨_, _, rfl⟩ := advMint_spec h; rfl
-  | advMintTo m a => obtain ⟨_, _, _, _, rfl⟩ := advMintTo_spec h; rfl
-  | reconcile _ | relayWithdraw _ _ _ _ | claim _ _ _ _ | deposit _ _ | donate _ =>
-    simp [Op.money] at hm
+  | directBurn m a s => obtain ⟨_, rfl⟩ := directBurn_spec h; rfl
+  | burn p a s => obtain ⟨_, _, _, _, _, rfl⟩ := burn_spec h; rfl
+  | reconcile p => obtain ⟨_, _, _, _, _, rfl⟩ := reconcile_spec h; rfl
+  | crank p => obtain ⟨_, _, _, rfl⟩ := crank_spec h; rfl
+  | coreEvent p f rc fl => obtain ⟨_, _, _, rfl⟩ := coreEvent_spec h; rfl
+  | advMint m a s => obtain ⟨_, rfl⟩ := advMint_spec h; rfl
+  | advMintTo m a => obtain ⟨_, _, _, rfl⟩ := advMintTo_spec h; rfl
+  | relayWithdraw _ _ _ _ | claim _ _ _ | deposit _ _ | donate _ => simp [Op.money] at hm
+
+/-- **F-6 / G1-R** A claim moves EXACTLY this portfolio's own receipt from R to its capital and
+    clears it; every other portfolio is untouched (no portfolio can draw another's entitlement
+    or the global R). -/
+theorem claim_moves_own_receipt {p a s : Key} (h : step c md w (.claim p a s) = some w') :
+    ∃ pf, w.pfl p = some pf ∧ pf.flags.resolved = true ∧ pf.receipt ≤ w.b.R ∧
+      w'.b = { w.b with R := w.b.R - pf.receipt, C := w.b.C + pf.receipt } ∧
+      w'.pfl p = some { pf with capital := pf.capital + pf.receipt,
+                                flags := { pf.flags with resolved := false }, receipt := 0 } ∧
+      ∀ q, q ≠ p → w'.pfl q = w.pfl q := by
+  obtain ⟨_, pf, _, hp, ⟨_, _, _, _, hres, hx, _⟩, rfl⟩ := claim_spec h
+  exact ⟨pf, hp, hres, hx, rfl, upd_same _ _ _, fun q hq => upd_ne _ _ hq⟩
 
 end Conservation
 
@@ -844,46 +1031,51 @@ theorem modeOk_hookInPath_iff (f : Flags) : modeOk .hookInPath f ↔ gate f = tr
 section Liveness
 variable {c : Ctx} {w : W}
 
-/-- **D1 (core form)** Hook-free exit: the holder of an escrowed portfolio's NFT can relay ANY
-    amount that core Op 7 would allow, whatever the gate flags are. The NFT layer adds exactly
-    the holder check — no hook verdict, no transfer gate. -/
+/-- **D1 (core form)** Hook-free exit: the controller of an escrowed open portfolio can relay
+    ANY amount Op 7's guard allows, whatever the gate flags are. The NFT layer adds exactly the
+    control check — no hook verdict, no transfer gate. -/
 theorem relayWithdraw_hookFree_eq {p a s : Key} {amt : Nat} {r : Rec} {pf : Pfl}
     (hr : w.recs p = some r) (hp : w.pfl p = some pf) (hown : pf.owner = c.E)
-    (hh : holds w r.mint a s) (hs : s ≠ c.E) (hok : coreOk w.b pf amt) :
+    (hcl : pf.closed = false) (hh : auth w r a s) (hs : s ≠ c.E) (hok : op7Guard w.b pf amt) :
     step c .hookFree w (.relayWithdraw p a s amt) =
       some { w with pfl := upd w.pfl p (some { pf with capital := pf.capital - amt }),
                     b := { w.b with C := w.b.C - amt, V := w.b.V - amt, T := w.b.T - amt } } := by
   simp only [step, hr, hp]
-  rw [ite_eq_left ⟨hs, hown, hh, hok, Or.inl rfl⟩]
+  rw [ite_eq_left ⟨hs, hown, hcl, hh, hok, Or.inl rfl⟩]
 
 /-- Replace the gate flags of portfolio `p`. -/
 def setFlags (w : W) (p : Key) (f : Flags) : W :=
   { w with pfl := upd w.pfl p ((w.pfl p).map fun pf => { pf with flags := f }) }
 
-/-- **D2** In the hook-free design the relayed withdraw does not read the gate flags at all:
-    its outcome on the buckets is identical for every flag value. -/
-theorem exit_gate_independent {p a s : Key} {amt : Nat} (f : Flags) :
-    (step c .hookFree w (.relayWithdraw p a s amt)).map W.b =
-      (step c .hookFree (setFlags w p f) (.relayWithdraw p a s amt)).map W.b := by
-  cases hr : w.recs p with
-  | none => simp [step, setFlags, hr]
-  | some r =>
-    cases hp : w.pfl p with
-    | none => simp [step, setFlags, hr, hp, upd]
-    | some pf =>
-      have hh : ∀ m, holds (setFlags w p f) m a s ↔ holds w m a s := fun _ => Iff.rfl
-      simp only [step, setFlags, hr, hp, upd_same, Option.map_some]
-      by_cases g : s ≠ c.E ∧ pf.owner = c.E ∧ holds w r.mint a s ∧ coreOk w.b pf amt
-      · rw [ite_eq_left ⟨g.1, g.2.1, g.2.2.1, g.2.2.2, Or.inl rfl⟩,
-            ite_eq_left ⟨g.1, g.2.1, (hh _).2 g.2.2.1, g.2.2.2, Or.inl rfl⟩]
-        rfl
-      · rw [ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.1⟩),
-            ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, (hh _).1 h'.2.2.1, h'.2.2.2.1⟩)]
+/-- The observable outcome of an exit step at `p`: buckets and `p`'s capital. -/
+def exitObs (p : Key) (w : W) : Buckets × Option Nat := (w.b, (w.pfl p).map Pfl.capital)
 
-/-- **D2 (reconcile)** The permissionless reconcile never reads the gate flags either. -/
+/-- **D2** In the hook-free design the relayed withdraw does not read the gate flags at all:
+    its outcome on the buckets AND on `p`'s capital is identical for every flag value. -/
+theorem exit_gate_independent {p a s : Key} {amt : Nat} (f : Flags) :
+    (step c .hookFree w (.relayWithdraw p a s amt)).map (exitObs p) =
+      (step c .hookFree (setFlags w p f) (.relayWithdraw p a s amt)).map (exitObs p) := by
+  cases hr : w.recs p with
+  | none => simp [step, setFlags, hr]
+  | some r =>
+    cases hp : w.pfl p with
+    | none => simp [step, setFlags, hr, hp, upd]
+    | some pf =>
+      have hh : auth (setFlags w p f) r a s ↔ auth w r a s := Iff.rfl
+      simp only [step, setFlags, hr, hp, upd_same, Option.map_some]
+      by_cases g : s ≠ c.E ∧ pf.owner = c.E ∧ pf.closed = false ∧ auth w r a s ∧
+          op7Guard w.b pf amt
+      · rw [ite_eq_left ⟨g.1, g.2.1, g.2.2.1, g.2.2.2.1, g.2.2.2.2, Or.inl rfl⟩,
+            ite_eq_left ⟨g.1, g.2.1, g.2.2.1, hh.2 g.2.2.2.1, g.2.2.2.2, Or.inl rfl⟩]
+        simp [exitObs]
+      · rw [ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.1, h'.2.2.2.2.1⟩),
+            ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1, hh.1 h'.2.2.2.1, h'.2.2.2.2.1⟩)]
+
+/-- **D2 (reconcile)** The permissionless reconcile never reads the gate flags either (it moves
+    no money and leaves `p`'s capital; it rebinds the record identically). -/
 theorem reconcile_gate_independent {p : Key} (f : Flags) :
-    (step c .hookFree w (.reconcile p)).map W.b =
-      (step c .hookFree (setFlags w p f) (.reconcile p)).map W.b := by
+    (step c .hookFree w (.reconcile p)).map (fun w' => (exitObs p w', w'.recs p)) =
+      (step c .hookFree (setFlags w p f) (.reconcile p)).map (fun w' => (exitObs p w', w'.recs p)) := by
   cases hr : w.recs p with
   | none => simp [step, setFlags, hr]
   | some r =>
@@ -891,17 +1083,18 @@ theorem reconcile_gate_independent {p : Key} (f : Flags) :
     | none => simp [step, setFlags, hr, hp, upd]
     | some pf =>
       simp only [step, setFlags, hr, hp, upd_same, Option.map_some]
-      by_cases g : supply (w.tok r.mint) = 0 ∧ coreOk w.b pf pf.capital
-      · rw [ite_eq_left ⟨g.1, g.2, Or.inl rfl⟩, ite_eq_left ⟨g.1, g.2, Or.inl rfl⟩]
-        rfl
-      · rw [ite_eq_right (fun h' => g ⟨h'.1, h'.2.1⟩), ite_eq_right (fun h' => g ⟨h'.1, h'.2.1⟩)]
+      by_cases g : r.recovered = false ∧ supply (w.tok r.mint) = 0 ∧ pf.closed = false
+      · rw [ite_eq_left ⟨g.1, g.2.1, g.2.2, Or.inl rfl⟩, ite_eq_left ⟨g.1, g.2.1, g.2.2, Or.inl rfl⟩]
+        simp [exitObs, reconciled, hp]
+      · rw [ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1⟩),
+            ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1⟩)]
 
 /-- **D2 (claim)** The relayed claim reads only the `resolved` receipt (its own precondition),
     never the lock / stale / closing flags. -/
-theorem claim_gate_independent {p a s : Key} {x : Nat} (f : Flags)
+theorem claim_gate_independent {p a s : Key} (f : Flags)
     (hres : ∀ pf, w.pfl p = some pf → f.resolved = pf.flags.resolved) :
-    (step c .hookFree w (.claim p a s x)).map W.b =
-      (step c .hookFree (setFlags w p f) (.claim p a s x)).map W.b := by
+    (step c .hookFree w (.claim p a s)).map (exitObs p) =
+      (step c .hookFree (setFlags w p f) (.claim p a s)).map (exitObs p) := by
   cases hr : w.recs p with
   | none => simp [step, setFlags, hr]
   | some r =>
@@ -909,85 +1102,95 @@ theorem claim_gate_independent {p a s : Key} {x : Nat} (f : Flags)
     | none => simp [step, setFlags, hr, hp, upd]
     | some pf =>
       have hf := hres pf hp
-      have hh : ∀ m, holds (setFlags w p f) m a s ↔ holds w m a s := fun _ => Iff.rfl
+      have hh : auth (setFlags w p f) r a s ↔ auth w r a s := Iff.rfl
       simp only [step, setFlags, hr, hp, upd_same, Option.map_some]
-      by_cases g : s ≠ c.E ∧ pf.owner = c.E ∧ holds w r.mint a s ∧ pf.flags.resolved = true ∧
-          x ≤ w.b.R
-      · rw [ite_eq_left ⟨g.1, g.2.1, g.2.2.1, g.2.2.2.1, g.2.2.2.2, Or.inl rfl⟩,
-            ite_eq_left ⟨g.1, g.2.1, (hh _).2 g.2.2.1, hf.trans g.2.2.2.1, g.2.2.2.2, Or.inl rfl⟩]
-        rfl
-      · rw [ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.1, h'.2.2.2.2.1⟩),
-            ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, (hh _).1 h'.2.2.1,
-              hf.symm.trans h'.2.2.2.1, h'.2.2.2.2.1⟩)]
+      by_cases g : s ≠ c.E ∧ pf.owner = c.E ∧ pf.closed = false ∧ auth w r a s ∧
+          pf.flags.resolved = true ∧ pf.receipt ≤ w.b.R
+      · obtain ⟨g1, g2, g3, g4, g5, g6⟩ := g
+        rw [ite_eq_left ⟨g1, g2, g3, g4, g5, g6, Or.inl rfl⟩,
+            ite_eq_left ⟨g1, g2, g3, hh.2 g4, hf.trans g5, g6, Or.inl rfl⟩]
+        simp [exitObs]
+      · rw [ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1, h'.2.2.2.1, h'.2.2.2.2.1,
+              h'.2.2.2.2.2.1⟩),
+            ite_eq_right (fun h' => g ⟨h'.1, h'.2.1, h'.2.2.1, hh.1 h'.2.2.2.1,
+              hf.symm.trans h'.2.2.2.2.1, h'.2.2.2.2.2.1⟩)]
 
 end Liveness
 
 section Brick
 variable {c : Ctx} {w w' : W}
 
-/-- One step of any kind, in the hook-in-exit-path variant, keeps a resolved portfolio resolved
-    and never lowers its capital. -/
+/-- **R5 (one-line reason for D3)** With the verbatim transfer gate in the exit path, claim is
+    unsatisfiable by construction: it needs the resolved receipt, which the gate refuses. -/
+theorem claim_never_hookInPath (p a s : Key) : step c .hookInPath w (.claim p a s) = none := by
+  cases h : step c .hookInPath w (.claim p a s) with
+  | none => rfl
+  | some w' =>
+    obtain ⟨_, pf, _, _, ⟨_, _, _, _, hres, _, hmd⟩, _⟩ := claim_spec h
+    rw [modeOk_hookInPath_iff, gate_false_of_resolved hres] at hmd; cases hmd
+
+/-- One step of any kind, in the verbatim-gate-in-exit variant, keeps a resolved portfolio
+    resolved and never lowers its capital. -/
 theorem brick_step {op : Op} {p : Key} {pf : Pfl} (hp : w.pfl p = some pf)
     (hres : pf.flags.resolved = true) (h : step c .hookInPath w op = some w') :
     ∃ pf', w'.pfl p = some pf' ∧ pf'.flags.resolved = true ∧ pf.capital ≤ pf'.capital := by
   have hgate : gate pf.flags = false := gate_false_of_resolved hres
   have keep : w'.pfl = w.pfl → ∃ pf', w'.pfl p = some pf' ∧ pf'.flags.resolved = true ∧
       pf.capital ≤ pf'.capital := fun e => ⟨pf, by rw [e, hp], hres, Nat.le_refl _⟩
+  have other : ∀ q v, w'.pfl = upd w.pfl q (some v) → p ≠ q → ∃ pf', w'.pfl p = some pf' ∧
+      pf'.flags.resolved = true ∧ pf.capital ≤ pf'.capital :=
+    fun q v e hne => ⟨pf, by rw [e, upd_ne _ _ hne, hp], hres, Nat.le_refl _⟩
   cases op with
   | mint q m a s =>
-    obtain ⟨_, _, hq, _, _, rfl⟩ := mint_spec h
+    obtain ⟨⟨_, _, hq, _⟩, rfl⟩ := mint_spec h
     by_cases e : p = q
     · subst e; rw [hp] at hq; cases hq
-    · exact ⟨pf, by simp only [upd_ne _ _ e, hp], hres, Nat.le_refl _⟩
-  | openAcct m a o => obtain ⟨_, _, rfl⟩ := openAcct_spec h; exact keep rfl
+    · exact other q _ rfl e
+  | openAcct m a o im => obtain ⟨_, rfl⟩ := openAcct_spec h; exact keep rfl
   | transfer q m src dst => exact keep (transfer_core_frame h).2
-  | plainTransfer m src dst => obtain ⟨_, _, _, _, _, _, rfl⟩ := plainTransfer_spec h; exact keep rfl
+  | setOwner m a o s => obtain ⟨_, rfl⟩ := setOwner_spec h; exact keep rfl
+  | plainTransfer m src dst => obtain ⟨_, rfl⟩ := plainTransfer_spec h; exact keep rfl
   | spoofExec q m => exact keep (by rw [spoofExec_spec h])
-  | directBurn m a s => obtain ⟨_, _, _, _, rfl⟩ := directBurn_spec h; exact keep rfl
-  | burn q a s => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := burn_spec h; exact keep rfl
-  | reconcile q =>
-    obtain ⟨_, pf1, _, hq, _, _, hmd, rfl⟩ := reconcile_spec h
+  | directBurn m a s => obtain ⟨_, rfl⟩ := directBurn_spec h; exact keep rfl
+  | burn q a s =>
+    obtain ⟨_, pf1, _, hq, ⟨_, _, _, _, _, hr1⟩, rfl⟩ := burn_spec h
     by_cases e : p = q
-    · subst e; rw [hp] at hq; cases hq
-      rw [modeOk_hookInPath_iff, hgate] at hmd; cases hmd
-    · exact ⟨pf, by simp only [upd_ne _ _ e, hp], hres, Nat.le_refl _⟩
+    · subst e; rw [hp] at hq; cases hq; rw [hres] at hr1; cases hr1
+    · exact other q _ rfl e
+  | reconcile q => obtain ⟨_, _, _, _, _, rfl⟩ := reconcile_spec h; exact keep rfl
   | relayWithdraw q a s amt =>
-    obtain ⟨_, pf1, _, hq, _, _, _, _, hmd, rfl⟩ := relayWithdraw_spec h
+    obtain ⟨_, pf1, _, hq, ⟨_, _, _, _, _, hmd⟩, rfl⟩ := relayWithdraw_spec h
     by_cases e : p = q
     · subst e; rw [hp] at hq; cases hq
       rw [modeOk_hookInPath_iff, hgate] at hmd; cases hmd
-    · exact ⟨pf, by simp only [upd_ne _ _ e, hp], hres, Nat.le_refl _⟩
-  | claim q a s x =>
-    obtain ⟨_, pf1, _, hq, _, _, _, _, _, hmd, rfl⟩ := claim_spec h
-    by_cases e : p = q
-    · subst e; rw [hp] at hq; cases hq
-      rw [modeOk_hookInPath_iff, hgate] at hmd; cases hmd
-    · exact ⟨pf, by simp only [upd_ne _ _ e, hp], hres, Nat.le_refl _⟩
+    · exact other q _ rfl e
+  | claim q a s => rw [claim_never_hookInPath] at h; cases h
   | deposit q amt =>
-    obtain ⟨pf1, hq, rfl⟩ := deposit_spec h
+    obtain ⟨pf1, hq, _, rfl⟩ := deposit_spec h
     by_cases e : p = q
     · subst e; rw [hp] at hq; cases hq
       exact ⟨_, upd_same _ _ _, hres, Nat.le_add_right _ _⟩
-    · exact ⟨pf, by simp only [upd_ne _ _ e, hp], hres, Nat.le_refl _⟩
+    · exact other q _ rfl e
   | crank q =>
-    obtain ⟨pf1, hq, rfl⟩ := crank_spec h
+    obtain ⟨pf1, hq, _, rfl⟩ := crank_spec h
     by_cases e : p = q
     · subst e; rw [hp] at hq; cases hq
       exact ⟨_, upd_same _ _ _, hres, Nat.le_refl _⟩
-    · exact ⟨pf, by simp only [upd_ne _ _ e, hp], hres, Nat.le_refl _⟩
-  | coreEvent q f =>
-    obtain ⟨pf1, hq, rfl⟩ := coreEvent_spec h
+    · exact other q _ rfl e
+  | coreEvent q f rc fl =>
+    obtain ⟨pf1, hq, _, rfl⟩ := coreEvent_spec h
     by_cases e : p = q
     · subst e; rw [hp] at hq; cases hq
       exact ⟨_, upd_same _ _ _, by simp [hres], Nat.le_refl _⟩
-    · exact ⟨pf, by simp only [upd_ne _ _ e, hp], hres, Nat.le_refl _⟩
+    · exact other q _ rfl e
   | donate d => exact keep (by rw [donate_spec h])
-  | advMint m a s => obtain ⟨_, _, rfl⟩ := advMint_spec h; exact keep rfl
-  | advMintTo m a => obtain ⟨_, _, _, _, rfl⟩ := advMintTo_spec h; exact keep rfl
+  | advMint m a s => obtain ⟨_, rfl⟩ := advMint_spec h; exact keep rfl
+  | advMintTo m a => obtain ⟨_, _, _, rfl⟩ := advMintTo_spec h; exact keep rfl
 
-/-- **D3** Hook in the exit path ⇒ permanent brick: once a resolved-payout receipt is present,
-    NO sequence of ops (by anyone, including adversarial core events and keeper cranks) ever
-    clears it or lowers the portfolio's capital — the holder can never exit. -/
+/-- **D3** The verbatim transfer gate placed in the exit path (including claim) is a permanent
+    brick: once a resolved-payout receipt is present, NO sequence of ops (by anyone, including
+    adversarial core events and keeper cranks) ever clears it or lowers the portfolio's capital.
+    (Holds by construction — see `claim_never_hookInPath`; it covers this ONE variant only.) -/
 theorem hookInPath_bricks_forever {ops : List Op} {p : Key} {pf : Pfl}
     (hp : w.pfl p = some pf) (hres : pf.flags.resolved = true)
     (h : run c .hookInPath w ops = some w') :
@@ -1006,7 +1209,7 @@ theorem hookInPath_bricks_forever {ops : List Op} {p : Key} {pf : Pfl}
 end Brick
 
 /-! ===========================================================================
-    PART E — mint / burn uniqueness (portfolio persistence, burned records)
+    PART E — portfolio persistence, closed portfolios frozen, record lifecycle
     =========================================================================== -/
 
 section Uniqueness
@@ -1016,31 +1219,12 @@ variable {c : Ctx} {md : Mode} {w w' : W}
     `InitPortfolio` needs a fresh account). -/
 theorem step_pfl_persist {op : Op} {p : Key} (hp : w.pfl p ≠ none)
     (h : step c md w op = some w') : w'.pfl p ≠ none := by
-  have keep : w'.pfl = w.pfl → w'.pfl p ≠ none := fun e => by rw [e]; exact hp
-  have viaUpd : ∀ (q : Key) (v : Pfl), w'.pfl = upd w.pfl q (some v) → w'.pfl p ≠ none := by
-    intro q v e
-    rw [e]
+  rcases step_pfl_shape h with e | ⟨q, v, e, _⟩
+  · rw [e]; exact hp
+  · rw [e]
     by_cases hq : p = q
     · subst hq; simp
     · rw [upd_ne _ _ hq]; exact hp
-  cases op with
-  | mint q m a s => obtain ⟨_, _, _, _, _, rfl⟩ := mint_spec h; exact viaUpd q _ rfl
-  | openAcct m a o => obtain ⟨_, _, rfl⟩ := openAcct_spec h; exact keep rfl
-  | transfer q m src dst => exact keep (transfer_core_frame h).2
-  | plainTransfer m src dst => obtain ⟨_, _, _, _, _, _, rfl⟩ := plainTransfer_spec h; exact keep rfl
-  | spoofExec q m => rw [spoofExec_spec h]; exact hp
-  | directBurn m a s => obtain ⟨_, _, _, _, rfl⟩ := directBurn_spec h; exact keep rfl
-  | burn q a s => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := burn_spec h; exact keep rfl
-  | reconcile q => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := reconcile_spec h; exact viaUpd q _ rfl
-  | relayWithdraw q a s amt =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := relayWithdraw_spec h; exact viaUpd q _ rfl
-  | claim q a s x => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := claim_spec h; exact viaUpd q _ rfl
-  | deposit q amt => obtain ⟨_, _, rfl⟩ := deposit_spec h; exact viaUpd q _ rfl
-  | crank q => obtain ⟨_, _, rfl⟩ := crank_spec h; exact viaUpd q _ rfl
-  | coreEvent q f => obtain ⟨_, _, rfl⟩ := coreEvent_spec h; exact viaUpd q _ rfl
-  | donate d => rw [donate_spec h]; exact hp
-  | advMint m a s => obtain ⟨_, _, rfl⟩ := advMint_spec h; exact keep rfl
-  | advMintTo m a => obtain ⟨_, _, _, _, rfl⟩ := advMintTo_spec h; exact keep rfl
 
 theorem run_pfl_persist {ops : List Op} {p : Key} (hp : w.pfl p ≠ none)
     (h : run c md w ops = some w') : w'.pfl p ≠ none := by
@@ -1053,6 +1237,30 @@ theorem run_pfl_persist {ops : List Op} {p : Key} (hp : w.pfl p ≠ none)
     · rename_i w1 h1
       exact ih (step_pfl_persist hp h1) h
 
+/-- A CLOSED portfolio is frozen: no step changes it (deposits, events and relays are refused). -/
+theorem closed_frozen {op : Op} {p : Key} {pf : Pfl} (hp : w.pfl p = some pf)
+    (hcl : pf.closed = true) (h : step c md w op = some w') : w'.pfl p = some pf := by
+  rcases step_pfl_shape h with e | ⟨q, v, e, hq⟩
+  · rw [e]; exact hp
+  · rw [e]
+    by_cases hpq : p = q
+    · subst hpq
+      rcases hq with hn | ⟨pf0, hp0, hc0, _⟩
+      · rw [hp] at hn; cases hn
+      · rw [hp] at hp0; cases hp0; rw [hcl] at hc0; cases hc0
+    · rw [upd_ne _ _ hpq]; exact hp
+
+theorem run_closed_frozen {ops : List Op} {p : Key} {pf : Pfl} (hp : w.pfl p = some pf)
+    (hcl : pf.closed = true) (h : run c md w ops = some w') : w'.pfl p = some pf := by
+  induction ops generalizing w with
+  | nil => simp only [run] at h; cases h; exact hp
+  | cons op ops ih =>
+    simp only [run] at h
+    split at h
+    · cases h
+    · rename_i w1 h1
+      exact ih (closed_frozen hp hcl h1) h
+
 /-- **E2** A portfolio address is bound to an NFT at most once, ever: after any run, minting a
     second NFT on a portfolio that already existed always reverts. -/
 theorem portfolio_bound_at_most_once {ops : List Op} {p : Key} (hp : w.pfl p ≠ none)
@@ -1060,20 +1268,107 @@ theorem portfolio_bound_at_most_once {ops : List Op} {p : Key} (hp : w.pfl p ≠
   cases hs : step c md w' (.mint p m a s) with
   | none => rfl
   | some w'' =>
-    obtain ⟨_, _, hnone, _⟩ := mint_spec hs
+    obtain ⟨⟨_, _, hnone, _⟩, _⟩ := mint_spec hs
     exact absurd hnone (run_pfl_persist hp h)
 
-/-- **E4** After Burn or Reconcile the record is gone, so nobody can act on the portfolio through
-    an NFT any more (a look-alike mint re-created at the burned address authorizes nothing). -/
-theorem burned_authorizes_nothing {p a s : Key}
-    (h : step c md w (.burn p a s) = some w' ∨ step c md w (.reconcile p) = some w') :
-    ∀ s', ¬ canAct c w' p s' := by
-  intro s' ⟨_, r, _, _, hr, _⟩
-  rcases h with h | h
-  · obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := burn_spec h
-    simp at hr
-  · obtain ⟨_, _, _, _, _, _, _, rfl⟩ := reconcile_spec h
-    simp at hr
+/-- A cleared record on an existing portfolio is never re-created. -/
+theorem step_recs_none {op : Op} {p : Key} (hr : w.recs p = none) (hp : w.pfl p ≠ none)
+    (h : step c md w op = some w') : w'.recs p = none := by
+  rcases step_recs_shape h with e | ⟨q, v, e, hq⟩
+  · rw [e]; exact hr
+  · rw [e]
+    by_cases hpq : p = q
+    · subst hpq
+      rcases hq with hn | ⟨r, hr', _⟩
+      · exact absurd hn hp
+      · rw [hr] at hr'; cases hr'
+    · rw [upd_ne _ _ hpq]; exact hr
+
+theorem run_recs_none {ops : List Op} {p : Key} (hr : w.recs p = none) (hp : w.pfl p ≠ none)
+    (h : run c md w ops = some w') : w'.recs p = none := by
+  induction ops generalizing w with
+  | nil => simp only [run] at h; cases h; exact hr
+  | cons op ops ih =>
+    simp only [run] at h
+    split at h
+    · cases h
+    · rename_i w1 h1
+      exact ih (step_recs_none hr hp h1) (step_pfl_persist hp h1) h
+
+/-- A recovered record is never rewritten: it stays, or it is cleared (by burn). -/
+theorem step_recs_recovered {op : Op} {p : Key} {r : Rec} (hr : w.recs p = some r)
+    (hrec : r.recovered = true) (hp : w.pfl p ≠ none) (h : step c md w op = some w') :
+    w'.recs p = some r ∨ w'.recs p = none := by
+  rcases step_recs_shape h with e | ⟨q, v, e, hq⟩
+  · rw [e]; exact Or.inl hr
+  · rw [e]
+    by_cases hpq : p = q
+    · subst hpq
+      rcases hq with hn | ⟨r', hr', hv⟩
+      · exact absurd hn hp
+      · rw [hr] at hr'; cases hr'
+        rcases hv with hv | hv
+        · subst hv; exact Or.inr (upd_same _ _ _)
+        · rw [hrec] at hv; cases hv
+    · rw [upd_ne _ _ hpq]; exact Or.inl hr
+
+theorem run_recs_recovered {ops : List Op} {p : Key} {r : Rec} (hr : w.recs p = some r)
+    (hrec : r.recovered = true) (hp : w.pfl p ≠ none) (h : run c md w ops = some w') :
+    w'.recs p = some r ∨ w'.recs p = none := by
+  induction ops generalizing w with
+  | nil => simp only [run] at h; cases h; exact Or.inl hr
+  | cons op ops ih =>
+    simp only [run] at h
+    split at h
+    · cases h
+    · rename_i w1 h1
+      have hp1 := step_pfl_persist hp h1
+      rcases step_recs_recovered hr hrec hp h1 with h1r | h1n
+      · exact ih h1r hp1 h
+      · exact Or.inr (run_recs_none h1n hp1 h)
+
+/-- Nobody can act on a portfolio without a record. -/
+theorem not_canAct_of_none {p s : Key} (hr : w.recs p = none) : ¬ canAct c w p s := by
+  rintro ⟨_, r, _, _, hr', _⟩; rw [hr] at hr'; cases hr'
+
+/-- On a recovered record only `lastHolder` can act, whatever tokens exist. -/
+theorem canAct_recovered_only {p s : Key} {r : Rec} (hr : w.recs p = some r)
+    (hrec : r.recovered = true) (h : canAct c w p s) : s = r.lastHolder := by
+  obtain ⟨_, r', _, _, hr', _, _, hauth⟩ := h
+  rw [hr] at hr'; cases hr'
+  rcases hauth with ⟨_, e⟩ | ⟨hf, _⟩
+  · exact e
+  · rw [hrec] at hf; cases hf
+
+/-- **E4** After Burn nobody can act on the portfolio, at that point and after ANY later run
+    (a look-alike mint re-created at the burned address authorizes nothing). -/
+theorem burned_authorizes_nothing {p a s : Key} {ops : List Op} {w'' : W}
+    (h : step c md w (.burn p a s) = some w') (hrun : run c md w' ops = some w'') :
+    ∀ s', ¬ canAct c w' p s' ∧ ¬ canAct c w'' p s' := by
+  obtain ⟨_, pf, _, hp, _, rfl⟩ := burn_spec h
+  have hn : (upd w.recs p none) p = none := upd_same _ _ _
+  have hpp : (upd w.pfl p (some { pf with closed := true })) p ≠ none := by simp
+  intro s'
+  exact ⟨not_canAct_of_none hn, not_canAct_of_none (run_recs_none hn hpp hrun)⟩
+
+/-- **E4 (reconcile)** After Reconcile only the recorded `lastHolder` can ever act on the
+    portfolio, at that point and after ANY later run — in particular no holder of a look-alike
+    mint re-created at the closed mint address. -/
+theorem reconciled_only_lastHolder {p : Key} {r : Rec} {ops : List Op} {w'' : W}
+    (hr : w.recs p = some r) (h : step c md w (.reconcile p) = some w')
+    (hrun : run c md w' ops = some w'') :
+    ∀ s', (canAct c w' p s' → s' = r.lastHolder) ∧ (canAct c w'' p s' → s' = r.lastHolder) := by
+  obtain ⟨r0, pf, hr0, hp, _, rfl⟩ := reconcile_spec h
+  rw [hr] at hr0; cases hr0
+  have hr' : (reconciled w p r).recs p = some { r with recovered := true } := upd_same _ _ _
+  have hpp : (reconciled w p r).pfl p ≠ none := by simp [reconciled, hp]
+  intro s'
+  refine ⟨fun hc => by
+    have := canAct_recovered_only (r := { r with recovered := true }) hr' rfl hc; exact this,
+    fun hc => ?_⟩
+  rcases run_recs_recovered (r := { r with recovered := true }) hr' rfl hpp hrun with h1 | h1
+  · have := canAct_recovered_only (r := { r with recovered := true }) h1 rfl hc; exact this
+  · exact absurd hc (not_canAct_of_none h1)
 
 end Uniqueness
 
@@ -1081,260 +1376,374 @@ end Uniqueness
     PART B7 — the ownership invariant `Bound` and its preservation
     =========================================================================== -/
 
-/-- The token ledger of a bound mint is well-formed and the recorded `lastHolder` holds the unit
-    whenever it exists. -/
+/-- The token ledger of a bound mint is well-formed, the recorded `lastHolder` holds the unit
+    whenever it exists, and every account holding a unit has an immutable owner (M12). -/
 def TokOk (t : Tok) (lh : Key) : Prop :=
   t.accts.Nodup ∧ supply t ≤ 1 ∧
-  (supply t = 1 → ∃ a, a ∈ t.accts ∧ t.owner a = lh ∧ t.init a = true ∧ t.bal a = 1)
+  (supply t = 1 → ∃ a, a ∈ t.accts ∧ t.owner a = lh ∧ t.init a = true ∧ t.bal a = 1) ∧
+  (∀ a, a ∈ t.accts → 1 ≤ t.bal a → t.immut a = true)
 
-/-- **Bound**: every live NFT record has an escrowed portfolio (owner = `E`), a pinned mint
-    config, a real last holder (≠ `E`), a well-formed 1-of-1 ledger held by that last holder,
-    and no two live records share a mint. -/
-def Bound (c : Ctx) (w : W) : Prop :=
-  ∀ p r, w.recs p = some r →
-    (∃ pf, w.pfl p = some pf ∧ pf.owner = c.E) ∧
-    w.cfg r.mint = some (pinned c) ∧
-    r.lastHolder ≠ c.E ∧
-    TokOk (w.tok r.mint) r.lastHolder ∧
-    (∀ p2 r2, w.recs p2 = some r2 → r2.mint = r.mint → p2 = p)
+/-- A live record: its portfolio exists, is escrowed (owner `E`) and OPEN; its `lastHolder` is a
+    real key; and while not recovered, its mint is pinned, its ledger is `TokOk`, and no other
+    non-recovered record shares the mint. -/
+def RecOk (c : Ctx) (w : W) (p : Key) (r : Rec) : Prop :=
+  (∃ pf, w.pfl p = some pf ∧ pf.owner = c.E ∧ pf.closed = false) ∧
+  r.lastHolder ≠ c.E ∧
+  (r.recovered = false →
+    w.cfg r.mint = some (pinned c) ∧ TokOk (w.tok r.mint) r.lastHolder ∧
+    ∀ p2 r2, w.recs p2 = some r2 → r2.recovered = false → r2.mint = r.mint → p2 = p)
 
-theorem TokOk_openTok {t : Tok} {lh a o : Key} (ha : a ∉ t.accts) (h : TokOk t lh) :
-    TokOk (openTok t a o) lh := by
-  obtain ⟨hnd, hs, hh⟩ := h
-  have hsup : supply (openTok t a o) = supply t := by
+/-- An escrowed portfolio WITHOUT a record (after a satellite burn) is closed, empty and has no
+    pending receipt. -/
+def Orphan (c : Ctx) (w : W) : Prop :=
+  ∀ p pf, w.pfl p = some pf → pf.owner = c.E → w.recs p = none →
+    pf.closed = true ∧ pf.capital = 0 ∧ pf.flags.resolved = false
+
+/-- **Bound** (the M5 invariant). -/
+def Bound (c : Ctx) (w : W) : Prop := (∀ p r, w.recs p = some r → RecOk c w p r) ∧ Orphan c w
+
+theorem TokOk_openTok {t : Tok} {lh a o : Key} {im : Bool} (ha : a ∉ t.accts) (h : TokOk t lh) :
+    TokOk (openTok t a o im) lh := by
+  obtain ⟨hnd, hs, hh, himm⟩ := h
+  have hsup : supply (openTok t a o im) = supply t := by
     simp only [supply, openTok, List.map_cons, List.sum_cons, upd_same,
       sum_map_upd_notin _ _ _ ha, Nat.zero_add]
-  refine ⟨List.nodup_cons.mpr ⟨ha, hnd⟩, hsup ▸ hs, fun h1 => ?_⟩
-  obtain ⟨a', ha', ho, hi, hb⟩ := hh (hsup ▸ h1)
-  have hne : a' ≠ a := fun e => ha (e ▸ ha')
-  refine ⟨a', List.mem_cons_of_mem _ ha', ?_, ?_, ?_⟩
-  · simp only [openTok, upd_ne _ _ hne, ho]
-  · simp only [openTok, upd_ne _ _ hne, hi]
-  · simp only [openTok, upd_ne _ _ hne, hb]
+  refine ⟨List.nodup_cons.mpr ⟨ha, hnd⟩, hsup ▸ hs, fun h1 => ?_, fun x hx hb => ?_⟩
+  · obtain ⟨a', ha', ho, hi, hb⟩ := hh (hsup ▸ h1)
+    have hne : a' ≠ a := fun e => ha (e ▸ ha')
+    refine ⟨a', List.mem_cons_of_mem _ ha', ?_, ?_, ?_⟩
+    · simp only [openTok, upd_ne _ _ hne, ho]
+    · simp only [openTok, upd_ne _ _ hne, hi]
+    · simp only [openTok, upd_ne _ _ hne, hb]
+  · by_cases e : x = a
+    · subst e; simp [openTok] at hb
+    · simp only [openTok, upd_ne _ _ e] at hb ⊢
+      rcases List.mem_cons.mp hx with h' | h'
+      · exact absurd h' e
+      · exact himm x h' hb
 
 theorem TokOk_burnOne {t : Tok} {lh a : Key} (ha : a ∈ t.accts) (hb : 1 ≤ t.bal a)
     (h : TokOk t lh) : TokOk { t with bal := upd t.bal a (t.bal a - 1) } lh := by
-  obtain ⟨hnd, hs, _⟩ := h
+  obtain ⟨hnd, hs, _, _⟩ := h
   have hm := sum_map_upd_mem t.accts t.bal (t.bal a - 1) hnd ha
   have hle := le_sum_of_mem t.accts t.bal ha
   unfold supply at hs
   have h0 : supply { t with bal := upd t.bal a (t.bal a - 1) } = 0 := by
     unfold supply; dsimp only; omega
-  exact ⟨hnd, by omega, fun h1 => by omega⟩
+  refine ⟨hnd, by omega, fun h1 => by omega, fun x hx hbx => ?_⟩
+  have := le_sum_of_mem t.accts (upd t.bal a (t.bal a - 1)) hx
+  unfold supply at h0; dsimp only at h0 hbx; omega
 
-/-- Frame lemma: `Bound` survives any step that keeps the records, keeps bound mints' configs,
-    keeps escrowed owners, and keeps every bound ledger `TokOk`. -/
-theorem bound_frame {c : Ctx} {w w' : W} (hB : Bound c w) (hrecs : w'.recs = w.recs)
-    (hcfg : ∀ p r, w.recs p = some r → w'.cfg r.mint = w.cfg r.mint)
-    (hpfl : ∀ p pf, w.pfl p = some pf → pf.owner = c.E →
-      ∃ pf', w'.pfl p = some pf' ∧ pf'.owner = c.E)
-    (htok : ∀ p r, w.recs p = some r → TokOk (w.tok r.mint) r.lastHolder →
-      TokOk (w'.tok r.mint) r.lastHolder) : Bound c w' := by
-  intro p r hr
-  rw [hrecs] at hr
-  obtain ⟨⟨pf, hp, ho⟩, hc, hl, ht, hinj⟩ := hB p r hr
-  exact ⟨hpfl p pf hp ho, (hcfg p r hr).trans hc, hl, htok p r hr ht,
-    fun p2 r2 h2 => hinj p2 r2 (hrecs ▸ h2)⟩
+theorem TokOk_setOwner {t : Tok} {lh a o : Key} (hi : t.immut a = false) (h : TokOk t lh) :
+    TokOk { t with owner := upd t.owner a o } lh := by
+  obtain ⟨hnd, hs, hh, himm⟩ := h
+  refine ⟨hnd, hs, fun h1 => ?_, himm⟩
+  obtain ⟨a', ha', ho, hin, hb⟩ := hh h1
+  have hne : a' ≠ a := by
+    intro e; subst e; rw [himm a' ha' (by omega)] at hi; cases hi
+  exact ⟨a', ha', by simp only [upd_ne _ _ hne, ho], hin, hb⟩
 
-/-- A mint whose config is not `pinned` is not the mint of any live record. -/
-theorem not_bound_mint {c : Ctx} {w : W} (hB : Bound c w) {m : Key}
-    (hm : w.cfg m ≠ some (pinned c)) : ∀ p r, w.recs p = some r → r.mint ≠ m := by
-  intro p r hr e
-  exact hm (e ▸ (hB p r hr).2.1)
+theorem TokOk_transfer {t : Tok} {lh src dst : Key} (h : TokOk t lh)
+    (hsrc : src ∈ t.accts) (hdst : dst ∈ t.accts) (hne : src ≠ dst) (hb : t.bal src = 1)
+    (hid : t.init dst = true) (himd : t.immut dst = true) :
+    TokOk { t with bal := upd (upd t.bal src 0) dst (t.bal dst + 1) } (t.owner dst) := by
+  obtain ⟨hnd, hs, _, himm⟩ := h
+  have h2 := two_le_sum t.accts t.bal hnd hsrc hdst hne
+  have hsum := sum_upd2 t.accts t.bal 0 (t.bal dst + 1) hnd hsrc hdst hne
+  unfold supply at hs
+  refine ⟨hnd, by unfold supply; dsimp only; omega,
+    fun _ => ⟨dst, hdst, rfl, hid, ?_⟩, fun x hx hbx => ?_⟩
+  · dsimp only; rw [upd_same]; omega
+  · dsimp only at hbx ⊢
+    by_cases ed : x = dst
+    · subst ed; exact himd
+    · rw [upd_ne _ _ ed] at hbx
+      by_cases es : x = src
+      · subst es; rw [upd_same] at hbx; omega
+      · rw [upd_ne _ _ es] at hbx; exact himm x hx hbx
 
-/-- Updating `pfl q` to a portfolio with the same owner keeps escrowed owners. -/
-theorem pfl_owner_keep {c : Ctx} {w : W} {q : Key} {pf0 : Pfl} (hq : w.pfl q = some pf0)
-    (v : Pfl) (hv : v.owner = pf0.owner) :
-    ∀ p pf, w.pfl p = some pf → pf.owner = c.E →
-      ∃ pf', upd w.pfl q (some v) p = some pf' ∧ pf'.owner = c.E := by
-  intro p pf hp ho
+/-- How a step changes the portfolio map, for the `Bound` frame: every portfolio keeps its
+    existence, owner and closed stamp, and only an un-escrowed one or one WITH a record may
+    otherwise change. -/
+def PflFrame (c : Ctx) (w w' : W) : Prop :=
+  ∀ p, (w.pfl p = none ∧ w'.pfl p = none) ∨
+    ∃ pf pf', w.pfl p = some pf ∧ w'.pfl p = some pf' ∧ pf'.owner = pf.owner ∧
+      pf'.closed = pf.closed ∧ (pf' = pf ∨ pf.owner ≠ c.E ∨ w.recs p ≠ none)
+
+theorem pflFrame_of_eq {c : Ctx} {w w' : W} (h : w'.pfl = w.pfl) : PflFrame c w w' := by
+  intro p
+  cases hp : w.pfl p with
+  | none => exact Or.inl ⟨rfl, by rw [h, hp]⟩
+  | some pf => exact Or.inr ⟨pf, pf, rfl, by rw [h, hp], rfl, rfl, Or.inl rfl⟩
+
+theorem pflFrame_upd {c : Ctx} {w w' : W} {q : Key} {pf0 v : Pfl} (hq : w.pfl q = some pf0)
+    (h : w'.pfl = upd w.pfl q (some v)) (ho : v.owner = pf0.owner) (hc : v.closed = pf0.closed)
+    (hx : v = pf0 ∨ pf0.owner ≠ c.E ∨ w.recs q ≠ none) : PflFrame c w w' := by
+  intro p
   by_cases e : p = q
-  · subst e; rw [hp] at hq; cases hq
-    exact ⟨v, upd_same _ _ _, hv.trans ho⟩
-  · exact ⟨pf, by rw [upd_ne _ _ e, hp], ho⟩
+  · subst e; exact Or.inr ⟨pf0, v, hq, by rw [h, upd_same], ho, hc, hx⟩
+  · have hp' : w'.pfl p = w.pfl p := by rw [h, upd_ne _ _ e]
+    cases hp : w.pfl p with
+    | none => exact Or.inl ⟨rfl, by rw [hp', hp]⟩
+    | some pf => exact Or.inr ⟨pf, pf, rfl, by rw [hp', hp], rfl, rfl, Or.inl rfl⟩
+
+/-- Frame lemma: `Bound` survives any step that keeps the records, keeps live mints' configs,
+    keeps every live ledger `TokOk`, and is a `PflFrame`. -/
+theorem bound_frame {c : Ctx} {w w' : W} (hB : Bound c w) (hrecs : w'.recs = w.recs)
+    (hcfg : ∀ p r, w.recs p = some r → r.recovered = false → w'.cfg r.mint = w.cfg r.mint)
+    (htok : ∀ p r, w.recs p = some r → r.recovered = false →
+      TokOk (w.tok r.mint) r.lastHolder → TokOk (w'.tok r.mint) r.lastHolder)
+    (hpfl : PflFrame c w w') : Bound c w' := by
+  refine ⟨fun p r hr => ?_, fun p pf' hp' ho hn => ?_⟩
+  · rw [hrecs] at hr
+    obtain ⟨⟨pf, hp, ho, hcl⟩, hl, hlive⟩ := hB.1 p r hr
+    refine ⟨?_, hl, fun hrec => ?_⟩
+    · rcases hpfl p with ⟨hn, _⟩ | ⟨pf1, pf', hp1, hp', ho', hc', _⟩
+      · rw [hp] at hn; cases hn
+      · rw [hp] at hp1; cases hp1
+        exact ⟨pf', hp', ho'.trans ho, hc'.trans hcl⟩
+    · obtain ⟨hc, ht, hinj⟩ := hlive hrec
+      exact ⟨(hcfg p r hr hrec).trans hc, htok p r hr hrec ht,
+        fun p2 r2 h2 => hinj p2 r2 (by rw [← hrecs]; exact h2)⟩
+  · rw [hrecs] at hn
+    rcases hpfl p with ⟨_, hn'⟩ | ⟨pf, pf1, hp, hp1, ho', hc', hx⟩
+    · rw [hp'] at hn'; cases hn'
+    · rw [hp'] at hp1; cases hp1
+      rcases hx with e | hne | hne
+      · subst e; exact hB.2 p _ hp ho hn
+      · exact absurd (ho'.symm.trans ho) hne
+      · exact absurd hn hne
+
+/-- A mint whose config is not `pinned` is not the mint of any live non-recovered record. -/
+theorem not_bound_mint {c : Ctx} {w : W} (hB : Bound c w) {m : Key}
+    (hm : w.cfg m ≠ some (pinned c)) :
+    ∀ p r, w.recs p = some r → r.recovered = false → r.mint ≠ m := by
+  intro p r hr hrec e
+  exact hm (e ▸ ((hB.1 p r hr).2.2 hrec).1)
+
+/-- An open escrowed portfolio has a record (so an un-recorded escrowed portfolio is closed). -/
+theorem open_escrowed_has_rec {c : Ctx} {w : W} (hB : Bound c w) {q : Key} {pf : Pfl}
+    (hq : w.pfl q = some pf) (hcl : pf.closed = false) : pf.owner ≠ c.E ∨ w.recs q ≠ none := by
+  by_cases ho : pf.owner = c.E
+  · by_cases hr : w.recs q = none
+    · rw [(hB.2 q pf hq ho hr).1] at hcl; cases hcl
+    · exact Or.inr hr
+  · exact Or.inl ho
 
 section BoundPres
 variable {c : Ctx} {md : Mode} {w w' : W}
 
-theorem keep_cfg (h : w'.cfg = w.cfg) : ∀ p r, w.recs p = some r → w'.cfg r.mint = w.cfg r.mint :=
-  fun _ _ _ => by rw [h]
+theorem keep_cfg (h : w'.cfg = w.cfg) :
+    ∀ p r, w.recs p = some r → r.recovered = false → w'.cfg r.mint = w.cfg r.mint :=
+  fun _ _ _ _ => by rw [h]
 
-theorem keep_pfl (h : w'.pfl = w.pfl) : ∀ p pf, w.pfl p = some pf → pf.owner = c.E →
-    ∃ pf', w'.pfl p = some pf' ∧ pf'.owner = c.E := fun p pf hp ho => ⟨pf, by rw [h, hp], ho⟩
-
-theorem keep_tok (h : w'.tok = w.tok) : ∀ p r, w.recs p = some r →
+theorem keep_tok (h : w'.tok = w.tok) : ∀ p r, w.recs p = some r → r.recovered = false →
     TokOk (w.tok r.mint) r.lastHolder → TokOk (w'.tok r.mint) r.lastHolder :=
-  fun _ _ _ ht => by rw [h]; exact ht
+  fun _ _ _ _ ht => by rw [h]; exact ht
 
-/-- Token update at a mint that is not bound keeps every bound ledger. -/
+/-- Token update at a mint that is not bound keeps every live ledger. -/
 theorem keep_tok_unbound (hB : Bound c w) {m : Key} {t : Tok} (hm : w.cfg m ≠ some (pinned c)) :
-    ∀ p r, w.recs p = some r → TokOk (w.tok r.mint) r.lastHolder →
+    ∀ p r, w.recs p = some r → r.recovered = false → TokOk (w.tok r.mint) r.lastHolder →
       TokOk (upd w.tok m t r.mint) r.lastHolder := by
-  intro p r hr ht
-  rw [upd_ne _ _ (not_bound_mint hB hm p r hr)]; exact ht
+  intro p r hr hrec ht
+  rw [upd_ne _ _ (not_bound_mint hB hm p r hr hrec)]; exact ht
 
-/-- Updating config at a mint that is not bound keeps bound configs. -/
+/-- Updating config at a mint that is not bound keeps live configs. -/
 theorem keep_cfg_unbound (hB : Bound c w) {m : Key} {v : Option Cfg}
     (hm : w.cfg m ≠ some (pinned c)) :
-    ∀ p r, w.recs p = some r → upd w.cfg m v r.mint = w.cfg r.mint := by
-  intro p r hr
-  rw [upd_ne _ _ (not_bound_mint hB hm p r hr)]
+    ∀ p r, w.recs p = some r → r.recovered = false → upd w.cfg m v r.mint = w.cfg r.mint := by
+  intro p r hr hrec
+  rw [upd_ne _ _ (not_bound_mint hB hm p r hr hrec)]
+
+/-- Token update at mint `m` that is `TokOk`-preserving for every ledger state. -/
+theorem keep_tok_at {m : Key} {f : Tok → Tok} (hf : ∀ lh, TokOk (w.tok m) lh → TokOk (f (w.tok m)) lh) :
+    ∀ p r, w.recs p = some r → r.recovered = false → TokOk (w.tok r.mint) r.lastHolder →
+      TokOk (upd w.tok m (f (w.tok m)) r.mint) r.lastHolder := by
+  intro p r _ _ ht
+  by_cases e : r.mint = m
+  · rw [e, upd_same]; rw [e] at ht; exact hf _ ht
+  · rw [upd_ne _ _ e]; exact ht
 
 /-- **B7** `Bound` is preserved by every step (both modes). -/
 theorem bound_preserved {op : Op} (hB : Bound c w) (h : step c md w op = some w') :
     Bound c w' := by
   cases op with
   | mint p m a s =>
-    obtain ⟨hsE, hs0, hpn, hrn, hcn, rfl⟩ := mint_spec h
-    have hmb : ∀ q r, w.recs q = some r → r.mint ≠ m :=
-      not_bound_mint hB (by rw [hcn]; simp)
-    intro q r hr
-    try dsimp only at hr ⊢
-    by_cases e : q = p
-    · subst e
-      simp only [upd_same, Option.some.injEq] at hr
-      subst hr
-      refine ⟨⟨_, upd_same _ _ _, rfl⟩, upd_same _ _ _, hsE, ?_, ?_⟩
-      · simp only [upd_same]
-        refine ⟨List.nodup_cons.mpr ⟨by simp, List.nodup_nil⟩, ?_, fun _ => ?_⟩
-        · simp [supply, mintTok]
-        · exact ⟨a, by simp [mintTok], rfl, rfl, by simp [mintTok]⟩
-      · intro p2 r2 h2 hm2
-        try dsimp only at h2
-        by_cases e2 : p2 = q
-        · exact e2
-        · rw [upd_ne _ _ e2] at h2
-          exact absurd hm2 (hmb p2 r2 h2)
-    · rw [upd_ne _ _ e] at hr
-      obtain ⟨⟨pf, hp, ho⟩, hc, hl, ht, hinj⟩ := hB q r hr
-      have hrm := hmb q r hr
-      have hqp : q ≠ p := e
-      refine ⟨⟨pf, ?_, ho⟩, ?_, hl, ?_, ?_⟩
-      · rw [upd_ne _ _ hqp]; exact hp
-      · rw [upd_ne _ _ hrm]; exact hc
-      · rw [upd_ne _ _ hrm]; exact ht
-      · intro p2 r2 h2 hm2
-        try dsimp only at h2
+    obtain ⟨⟨hsE, _, hpn, hrn, hcn⟩, rfl⟩ := mint_spec h
+    have hmb := not_bound_mint hB (m := m) (by rw [hcn]; simp)
+    refine ⟨fun q r hr => ?_, fun q pf hq ho hn => ?_⟩
+    · dsimp only at hr ⊢
+      by_cases e : q = p
+      · subst e
+        simp only [upd_same, Option.some.injEq] at hr
+        subst hr
+        refine ⟨⟨_, upd_same _ _ _, rfl, rfl⟩, hsE, fun _ => ⟨upd_same _ _ _, ?_, ?_⟩⟩
+        · simp only [upd_same]
+          refine ⟨List.nodup_cons.mpr ⟨by simp, List.nodup_nil⟩, ?_, fun _ => ?_,
+            fun _ _ _ => rfl⟩
+          · simp [supply, mintTok]
+          · exact ⟨a, by simp [mintTok], rfl, rfl, by simp [mintTok]⟩
+        · intro p2 r2 h2 hrec2 hm2
+          dsimp only at h2
+          by_cases e2 : p2 = q
+          · exact e2
+          · rw [upd_ne _ _ e2] at h2
+            exact absurd hm2 (hmb p2 r2 h2 hrec2)
+      · rw [upd_ne _ _ e] at hr
+        obtain ⟨⟨pf, hp, ho, hcl⟩, hl, hlive⟩ := hB.1 q r hr
+        refine ⟨⟨pf, by dsimp only; rw [upd_ne _ _ e]; exact hp, ho, hcl⟩, hl, fun hrec => ?_⟩
+        obtain ⟨hc, ht, hinj⟩ := hlive hrec
+        have hrm := hmb q r hr hrec
+        refine ⟨by dsimp only; rw [upd_ne _ _ hrm]; exact hc, by dsimp only; rw [upd_ne _ _ hrm]; exact ht, ?_⟩
+        intro p2 r2 h2 hrec2 hm2
+        dsimp only at h2
         by_cases e2 : p2 = p
         · subst e2; simp only [upd_same, Option.some.injEq] at h2; subst h2
           exact absurd hm2.symm hrm
-        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
-  | openAcct m a o =>
-    obtain ⟨_, ha, rfl⟩ := openAcct_spec h
-    refine bound_frame hB rfl (keep_cfg rfl) (keep_pfl rfl) ?_
-    intro p r hr ht
-    try dsimp only
-    by_cases e : r.mint = m
-    · rw [e, upd_same]; rw [e] at ht; exact TokOk_openTok ha ht
-    · rw [upd_ne _ _ e]; exact ht
+        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hrec2 hm2
+    · dsimp only at hq hn
+      by_cases e : q = p
+      · subst e; simp at hn
+      · rw [upd_ne _ _ e] at hq hn; exact hB.2 q pf hq ho hn
+  | openAcct m a o im =>
+    obtain ⟨⟨_, ha⟩, rfl⟩ := openAcct_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok_at (f := fun t => openTok t a o im) (fun _ ht => TokOk_openTok ha ht))
+      (pflFrame_of_eq rfl)
   | transfer p m src dst =>
-    obtain ⟨r0, pf0, hr0, hp0, hc0, hm0, _, hsrc, hdst, hne, _, hid, hb, _, hd0, hdE, rfl⟩ :=
-      transfer_spec h
-    obtain ⟨_, _, _, ⟨hnd, hs, _⟩, hinj0⟩ := hB p r0 hr0
-    rw [hm0] at hnd hs
-    intro q r hr
-    try dsimp only at hr ⊢
-    by_cases e : q = p
-    · subst e
-      simp only [upd_same, Option.some.injEq] at hr
-      subst hr
-      obtain ⟨⟨pf, hp, ho⟩, hc, _, _, hinj⟩ := hB q r0 hr0
-      refine ⟨⟨pf, hp, ho⟩, hc, hdE, ?_, ?_⟩
-      · rw [hm0, upd_same]
-        have h2 := two_le_sum (w.tok m).accts (w.tok m).bal hnd hsrc hdst hne
-        have hsum := sum_upd2 (w.tok m).accts (w.tok m).bal 0 ((w.tok m).bal dst + 1) hnd hsrc hdst hne
-        unfold supply at hs
-        have hsup : supply { (w.tok m) with
-            bal := upd (upd (w.tok m).bal src 0) dst ((w.tok m).bal dst + 1) } = 1 := by
-          unfold supply; dsimp only; omega
-        refine ⟨hnd, by unfold supply; dsimp only; omega, fun _ => ⟨dst, hdst, rfl, hid, ?_⟩⟩
-        dsimp only; rw [upd_same]; omega
-      · intro p2 r2 h2 hm2
-        try dsimp only at h2
-        by_cases e2 : p2 = q
-        · exact e2
-        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
-    · rw [upd_ne _ _ e] at hr
-      obtain ⟨hpf, hc, hl, ht, hinj⟩ := hB q r hr
-      have hrm : r.mint ≠ m := fun em => e (hinj0 q r hr (em.trans hm0.symm))
-      refine ⟨hpf, hc, hl, ?_, ?_⟩
-      · rw [upd_ne _ _ hrm]; exact ht
-      · intro p2 r2 h2 hm2
-        try dsimp only at h2
+    obtain ⟨r0, pf0, hr0, hp0, ⟨_, hm0, hrec0, _, hsrc, hdst, hne, _, hid, hb, _, _, hdE, himd⟩,
+      rfl⟩ := transfer_spec h
+    obtain ⟨⟨pf, hp, ho, hcl⟩, _, hlive0⟩ := hB.1 p r0 hr0
+    obtain ⟨hc0, ht0, hinj0⟩ := hlive0 hrec0
+    rw [hm0] at ht0
+    refine ⟨fun q r hr => ?_, fun q pf' hq ho' hn => ?_⟩
+    · dsimp only at hr ⊢
+      by_cases e : q = p
+      · subst e
+        simp only [upd_same, Option.some.injEq] at hr
+        subst hr
+        refine ⟨⟨pf, hp, ho, hcl⟩, hdE, fun _ => ⟨hc0, ?_, ?_⟩⟩
+        · dsimp only; rw [hm0, upd_same]; exact TokOk_transfer ht0 hsrc hdst hne hb hid himd
+        · intro p2 r2 h2 hrec2 hm2
+          dsimp only at h2
+          by_cases e2 : p2 = q
+          · exact e2
+          · rw [upd_ne _ _ e2] at h2; exact hinj0 p2 r2 h2 hrec2 hm2
+      · rw [upd_ne _ _ e] at hr
+        obtain ⟨hpf, hl, hlive⟩ := hB.1 q r hr
+        refine ⟨hpf, hl, fun hrec => ?_⟩
+        obtain ⟨hc, ht, hinj⟩ := hlive hrec
+        have hrm : r.mint ≠ m := fun em => e (hinj0 q r hr hrec (em.trans hm0.symm))
+        refine ⟨hc, by dsimp only; rw [upd_ne _ _ hrm]; exact ht, ?_⟩
+        intro p2 r2 h2 hrec2 hm2
+        dsimp only at h2
         by_cases e2 : p2 = p
         · subst e2; simp only [upd_same, Option.some.injEq] at h2; subst h2
           exact absurd (hm2.symm.trans hm0) hrm
-        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
+        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hrec2 hm2
+    · dsimp only at hq hn
+      by_cases e : q = p
+      · subst e; simp at hn
+      · rw [upd_ne _ _ e] at hn; exact hB.2 q pf' hq ho' hn
+  | setOwner m a o s =>
+    obtain ⟨⟨_, _, _, hi⟩, rfl⟩ := setOwner_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok_at (f := fun t => { t with owner := upd t.owner a o }) (fun _ ht => TokOk_setOwner hi ht))
+      (pflFrame_of_eq rfl)
   | plainTransfer m src dst =>
-    obtain ⟨_, hpin, _, _, _, _, rfl⟩ := plainTransfer_spec h
-    exact bound_frame hB rfl (keep_cfg rfl) (keep_pfl rfl) (keep_tok_unbound hB hpin)
+    obtain ⟨⟨_, hpin, _⟩, rfl⟩ := plainTransfer_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok_unbound hB hpin) (pflFrame_of_eq rfl)
   | spoofExec p m => rw [spoofExec_spec h]; exact hB
   | directBurn m a s =>
-    obtain ⟨ha, _, _, hb1, rfl⟩ := directBurn_spec h
-    refine bound_frame hB rfl (keep_cfg rfl) (keep_pfl rfl) ?_
-    intro p r hr ht
-    try dsimp only
-    by_cases e : r.mint = m
-    · rw [e, upd_same]; rw [e] at ht; exact TokOk_burnOne ha hb1 ht
-    · rw [upd_ne _ _ e]; exact ht
+    obtain ⟨⟨ha, _, _, hb1⟩, rfl⟩ := directBurn_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok_at (f := fun t => { t with bal := upd t.bal a (t.bal a - 1) }) (fun _ ht => TokOk_burnOne ha hb1 ht))
+      (pflFrame_of_eq rfl)
   | burn p a s =>
-    obtain ⟨r0, pf0, hr0, _, _, _, _, _, rfl⟩ := burn_spec h
-    have hinj0 := (hB p r0 hr0).2.2.2.2
-    intro q r hr
-    try dsimp only at hr ⊢
-    by_cases e : q = p
-    · subst e; simp at hr
-    · rw [upd_ne _ _ e] at hr
-      obtain ⟨hpf, hc, hl, ht, hinj⟩ := hB q r hr
-      have hrm : r.mint ≠ r0.mint := fun em => e (hinj0 q r hr em)
-      refine ⟨hpf, by rw [upd_ne _ _ hrm]; exact hc, hl, by rw [upd_ne _ _ hrm]; exact ht, ?_⟩
-      intro p2 r2 h2 hm2
-      try dsimp only at h2
-      by_cases e2 : p2 = p
-      · subst e2; simp at h2
-      · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
+    obtain ⟨r0, pf0, hr0, hp0, ⟨_, ho0, _, _, hcap, hres⟩, rfl⟩ := burn_spec h
+    have hlive0 := (hB.1 p r0 hr0).2.2
+    have hat : ∀ q r, w.recs q = some r → q ≠ p → r.recovered = false →
+        burnTok w r0 r.mint = w.tok r.mint ∧ burnCfg w r0 r.mint = w.cfg r.mint := by
+      intro q r hr e hrec
+      apply burnTok_at
+      cases hr0r : r0.recovered
+      · exact Or.inr (fun em => e ((hlive0 hr0r).2.2 q r hr hrec em.symm))
+      · exact Or.inl rfl
+    refine ⟨fun q r hr => ?_, fun q pf' hq ho' hn => ?_⟩
+    · dsimp only at hr ⊢
+      by_cases e : q = p
+      · subst e; simp at hr
+      · rw [upd_ne _ _ e] at hr
+        obtain ⟨⟨pf, hp, ho, hcl⟩, hl, hlive⟩ := hB.1 q r hr
+        refine ⟨⟨pf, by dsimp only; rw [upd_ne _ _ e]; exact hp, ho, hcl⟩, hl, fun hrec => ?_⟩
+        obtain ⟨hc, ht, hinj⟩ := hlive hrec
+        obtain ⟨htk, hcf⟩ := hat q r hr e hrec
+        refine ⟨by dsimp only; rw [hcf]; exact hc, by dsimp only; rw [htk]; exact ht, ?_⟩
+        intro p2 r2 h2 hrec2 hm2
+        dsimp only at h2
+        by_cases e2 : p2 = p
+        · subst e2; simp at h2
+        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hrec2 hm2
+    · dsimp only at hq hn
+      by_cases e : q = p
+      · subst e; rw [upd_same] at hq; cases hq
+        exact ⟨rfl, hcap, hres⟩
+      · rw [upd_ne _ _ e] at hq hn; exact hB.2 q pf' hq ho' hn
   | reconcile p =>
-    obtain ⟨r0, pf0, hr0, hp0, _, _, _, rfl⟩ := reconcile_spec h
-    have hinj0 := (hB p r0 hr0).2.2.2.2
-    intro q r hr
-    try dsimp only at hr ⊢
-    by_cases e : q = p
-    · subst e; simp at hr
-    · rw [upd_ne _ _ e] at hr
-      obtain ⟨⟨pf, hp, ho⟩, hc, hl, ht, hinj⟩ := hB q r hr
-      have hrm : r.mint ≠ r0.mint := fun em => e (hinj0 q r hr em)
-      refine ⟨⟨pf, by rw [upd_ne _ _ e]; exact hp, ho⟩, by rw [upd_ne _ _ hrm]; exact hc, hl,
-        by rw [upd_ne _ _ hrm]; exact ht, ?_⟩
-      intro p2 r2 h2 hm2
-      try dsimp only at h2
-      by_cases e2 : p2 = p
-      · subst e2; simp at h2
-      · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hm2
+    obtain ⟨r0, pf0, hr0, hp0, ⟨hrec0, _⟩, rfl⟩ := reconcile_spec h
+    obtain ⟨hpf0, hl0, hlive0⟩ := hB.1 p r0 hr0
+    have hinj0 := (hlive0 hrec0).2.2
+    refine ⟨fun q r hr => ?_, fun q pf' hq ho' hn => ?_⟩
+    · simp only [reconciled] at hr ⊢
+      by_cases e : q = p
+      · subst e
+        simp only [upd_same, Option.some.injEq] at hr
+        subst hr
+        exact ⟨hpf0, hl0, fun h' => by simp at h'⟩
+      · rw [upd_ne _ _ e] at hr
+        obtain ⟨hpf, hl, hlive⟩ := hB.1 q r hr
+        refine ⟨hpf, hl, fun hrec => ?_⟩
+        obtain ⟨hc, ht, hinj⟩ := hlive hrec
+        have hrm : r.mint ≠ r0.mint := fun em => e (hinj0 q r hr hrec em)
+        refine ⟨by dsimp only; rw [upd_ne _ _ hrm]; exact hc, by dsimp only; rw [upd_ne _ _ hrm]; exact ht, ?_⟩
+        intro p2 r2 h2 hrec2 hm2
+        dsimp only at h2
+        by_cases e2 : p2 = p
+        · subst e2; simp only [upd_same, Option.some.injEq] at h2; subst h2
+          simp at hrec2
+        · rw [upd_ne _ _ e2] at h2; exact hinj p2 r2 h2 hrec2 hm2
+    · simp only [reconciled] at hq hn
+      by_cases e : q = p
+      · subst e; simp at hn
+      · rw [upd_ne _ _ e] at hn; exact hB.2 q pf' hq ho' hn
   | relayWithdraw p a s amt =>
-    obtain ⟨_, pf0, _, hp0, _, _, _, _, _, rfl⟩ := relayWithdraw_spec h
-    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
-  | claim p a s x =>
-    obtain ⟨_, pf0, _, hp0, _, _, _, _, _, _, rfl⟩ := claim_spec h
-    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
+    obtain ⟨_, pf0, hr0, hp0, _, rfl⟩ := relayWithdraw_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok rfl)
+      (pflFrame_upd hp0 rfl rfl rfl (Or.inr (Or.inr (by rw [hr0]; simp))))
+  | claim p a s =>
+    obtain ⟨_, pf0, hr0, hp0, _, rfl⟩ := claim_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok rfl)
+      (pflFrame_upd hp0 rfl rfl rfl (Or.inr (Or.inr (by rw [hr0]; simp))))
   | deposit p amt =>
-    obtain ⟨pf0, hp0, rfl⟩ := deposit_spec h
-    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
+    obtain ⟨pf0, hp0, hcl, rfl⟩ := deposit_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok rfl)
+      (pflFrame_upd hp0 rfl rfl rfl (Or.inr (open_escrowed_has_rec hB hp0 hcl)))
   | crank p =>
-    obtain ⟨pf0, hp0, rfl⟩ := crank_spec h
-    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
-  | coreEvent p f =>
-    obtain ⟨pf0, hp0, rfl⟩ := coreEvent_spec h
-    exact bound_frame hB rfl (keep_cfg rfl) (pfl_owner_keep hp0 _ rfl) (keep_tok rfl)
+    obtain ⟨pf0, hp0, hcl, rfl⟩ := crank_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok rfl)
+      (pflFrame_upd hp0 rfl rfl rfl (Or.inr (open_escrowed_has_rec hB hp0 hcl)))
+  | coreEvent p f rc fl =>
+    obtain ⟨pf0, hp0, hcl, rfl⟩ := coreEvent_spec h
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok rfl)
+      (pflFrame_upd hp0 rfl rfl rfl (Or.inr (open_escrowed_has_rec hB hp0 hcl)))
   | donate d => rw [donate_spec h]; exact hB
   | advMint m a s =>
-    obtain ⟨hcn, _, rfl⟩ := advMint_spec h
+    obtain ⟨⟨hcn, _⟩, rfl⟩ := advMint_spec h
     have hpin : w.cfg m ≠ some (pinned c) := by rw [hcn]; simp
-    exact bound_frame hB rfl (keep_cfg_unbound hB hpin) (keep_pfl rfl) (keep_tok_unbound hB hpin)
+    exact bound_frame hB rfl (keep_cfg_unbound hB hpin) (keep_tok_unbound hB hpin)
+      (pflFrame_of_eq rfl)
   | advMintTo m a =>
-    obtain ⟨cf, hcf, hma, _, rfl⟩ := advMintTo_spec h
+    obtain ⟨cf, hcf, ⟨hma, _⟩, rfl⟩ := advMintTo_spec h
     have hpin : w.cfg m ≠ some (pinned c) := by
       rw [hcf]; intro e; cases e; exact hma rfl
-    exact bound_frame hB rfl (keep_cfg rfl) (keep_pfl rfl) (keep_tok_unbound hB hpin)
+    exact bound_frame hB rfl (keep_cfg rfl) (keep_tok_unbound hB hpin) (pflFrame_of_eq rfl)
 
 /-- `Bound` along any run. -/
 theorem run_bound {ops : List Op} (hB : Bound c w) (h : run c md w ops = some w') : Bound c w' := by
@@ -1350,26 +1759,30 @@ theorem run_bound {ops : List Op} (hB : Bound c w) (h : run c md w ops = some w'
 end BoundPres
 
 /-! ===========================================================================
-    PART B8 / D — ownership mirror, exit liveness under `Bound`, no stranding
+    PART B8 / D — ownership mirror, exit liveness, no stranding, nothing unreachable
     =========================================================================== -/
 
 section Mirror
 variable {c : Ctx} {md : Mode} {w : W}
 
-/-- **B8** Ownership mirror: on a live record, the parties that can act on the portfolio are
-    exactly the (non-PDA) holders of the bound NFT, and there is at most one of them. -/
-theorem ownership_mirror (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r) :
+/-- **B8** Ownership mirror: on a live (non-recovered) record, the parties that can act on the
+    portfolio are exactly the (non-PDA) holders of the bound NFT, and there is at most one. -/
+theorem ownership_mirror (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r)
+    (hrec : r.recovered = false) :
     (∀ s, canAct c w p s ↔ (s ≠ c.E ∧ ∃ a, holds w r.mint a s)) ∧
     (∀ s1 s2, canAct c w p s1 → canAct c w p s2 → s1 = s2) := by
-  obtain ⟨⟨pf, hp, ho⟩, _, _, ⟨hnd, hs, _⟩, _⟩ := hB p r hr
+  obtain ⟨⟨pf, hp, ho, _⟩, _, hlive⟩ := hB.1 p r hr
+  obtain ⟨_, ⟨hnd, hs, _, _⟩, _⟩ := hlive hrec
   have mir : ∀ s, canAct c w p s ↔ (s ≠ c.E ∧ ∃ a, holds w r.mint a s) := by
     intro s
     constructor
-    · rintro ⟨hsE, r', pf', a, hr', _, _, hh⟩
+    · rintro ⟨hsE, r', pf', a, hr', _, _, hauth⟩
       rw [hr] at hr'; cases hr'
-      exact ⟨hsE, a, hh⟩
+      rcases hauth with ⟨ht, _⟩ | ⟨_, hh⟩
+      · rw [hrec] at ht; cases ht
+      · exact ⟨hsE, a, hh⟩
     · rintro ⟨hsE, a, hh⟩
-      exact ⟨hsE, r, pf, a, hr, hp, ho, hh⟩
+      exact ⟨hsE, r, pf, a, hr, hp, ho, Or.inr ⟨hrec, hh⟩⟩
   refine ⟨mir, fun s1 s2 h1 h2 => ?_⟩
   obtain ⟨_, a1, ha1, ho1, _, hb1⟩ := (mir s1).1 h1
   obtain ⟨_, a2, ha2, ho2, _, hb2⟩ := (mir s2).1 h2
@@ -1377,49 +1790,186 @@ theorem ownership_mirror (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = s
   subst this
   exact ho1.symm.trans ho2
 
-/-- **D1** Exit liveness (hook-free design): under `Bound`, the holder of a live NFT can withdraw
-    any amount core Op 7 allows, for EVERY value of the gate flags. -/
+/-- **B8' (recovered)** After reconcile, exactly `lastHolder` can act (no NFT involved). -/
+theorem canAct_recovered (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r)
+    (hrec : r.recovered = true) : ∀ s, canAct c w p s ↔ s = r.lastHolder := by
+  obtain ⟨⟨pf, hp, ho, _⟩, hlE, _⟩ := hB.1 p r hr
+  intro s
+  refine ⟨canAct_recovered_only hr hrec, fun e => ?_⟩
+  subst e
+  exact ⟨hlE, r, pf, 0, hr, hp, ho, Or.inl ⟨hrec, rfl⟩⟩
+
+/-- **D6** The recorded last holder holds the live NFT whenever it exists. -/
+theorem lastHolder_is_holder (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r)
+    (hrec : r.recovered = false) (h1 : supply (w.tok r.mint) = 1) :
+    ∃ a, holds w r.mint a r.lastHolder := by
+  obtain ⟨a, ha, ho, hi, hb⟩ := ((hB.1 p r hr).2.2 hrec).2.1.2.2.1 h1
+  exact ⟨a, ha, ho, hi, hb⟩
+
+/-- **D6' (M12)** Every account holding a live NFT has an immutable owner. -/
+theorem holder_immutable (hB : Bound c w) {p a s : Key} {r : Rec} (hr : w.recs p = some r)
+    (hrec : r.recovered = false) (hh : holds w r.mint a s) : (w.tok r.mint).immut a = true :=
+  ((hB.1 p r hr).2.2 hrec).2.1.2.2.2 a hh.1 (Nat.le_of_eq hh.2.2.2.symm)
+
+/-- **D6'' (M12 hardening, proved)** Token-2022 `SetAuthority(AccountOwner)` can never move
+    control of a live NFT: after any successful owner change, the holders of every live NFT are
+    exactly the same parties as before. (So D6 holds with `setOwner` in the op set.) -/
+theorem setOwner_keeps_holder (hB : Bound c w) {p m a o s : Key} {r : Rec} {w' : W}
+    (hr : w.recs p = some r) (hrec : r.recovered = false)
+    (h : step c md w (.setOwner m a o s) = some w') :
+    ∀ a' s', holds w' r.mint a' s' ↔ holds w r.mint a' s' := by
+  obtain ⟨⟨_, _, _, hi⟩, rfl⟩ := setOwner_spec h
+  intro a' s'
+  by_cases em : r.mint = m
+  · subst em
+    unfold holds
+    simp only [upd_same]
+    by_cases ea : a' = a
+    · subst ea
+      have hnot : ¬ (a' ∈ (w.tok r.mint).accts ∧ (w.tok r.mint).bal a' = 1) := by
+        rintro ⟨ha, hb⟩
+        have := ((hB.1 p r hr).2.2 hrec).2.1.2.2.2 a' ha (Nat.le_of_eq hb.symm)
+        rw [this] at hi; cases hi
+      constructor
+      · rintro ⟨ha, _, _, hb⟩; exact absurd ⟨ha, hb⟩ hnot
+      · rintro ⟨ha, _, _, hb⟩; exact absurd ⟨ha, hb⟩ hnot
+    · simp only [upd_ne _ _ ea]
+  · unfold holds; simp only [upd_ne _ _ em]
+
+/-- At most one party can act on a recorded portfolio (live NFT: B1; recovered: `lastHolder`). -/
+theorem canAct_unique (hB : Bound c w) {p s1 s2 : Key} (h1 : canAct c w p s1)
+    (h2 : canAct c w p s2) : s1 = s2 := by
+  obtain ⟨r, _, _, hr, _⟩ := h1.2
+  cases hrec : r.recovered
+  · exact (ownership_mirror hB hr hrec).2 s1 s2 h1 h2
+  · exact (canAct_recovered_only hr hrec h1).trans (canAct_recovered_only hr hrec h2).symm
+
+/-- `s` can relay every owner-gated op on `p` in the hook-free design: Op 7 for every amount
+    Thm 4a allows, the claim of the pending receipt (when R backs it), and the closing burn. -/
+def Live (c : Ctx) (w : W) (p s : Key) : Prop :=
+  ∃ a r pf, w.recs p = some r ∧ w.pfl p = some pf ∧
+    (∀ amt, coreOk w.b pf amt → step c .hookFree w (.relayWithdraw p a s amt) =
+        some { w with pfl := upd w.pfl p (some { pf with capital := pf.capital - amt }),
+                      b := { w.b with C := w.b.C - amt, V := w.b.V - amt, T := w.b.T - amt } }) ∧
+    (pf.flags.resolved = true → pf.receipt ≤ w.b.R →
+        ∃ w', step c .hookFree w (.claim p a s) = some w' ∧
+          (w'.pfl p).map Pfl.capital = some (pf.capital + pf.receipt)) ∧
+    (pf.capital = 0 → pf.flags.resolved = false →
+        (step c .hookFree w (.burn p a s)).isSome = true)
+
+/-- **D5a** Whoever can act can relay every owner-gated op (whatever the gate flags are). -/
+theorem canAct_live (hB : Bound c w) {p s : Key} (h : canAct c w p s) : Live c w p s := by
+  obtain ⟨hs, r, pf, a, hr, hp, ho, hauth⟩ := h
+  obtain ⟨⟨pf', hp', _, hcl⟩, _⟩ := hB.1 p r hr
+  rw [hp] at hp'; cases hp'
+  refine ⟨a, r, pf, hr, hp, fun amt hok => ?_, fun hres hx => ?_, fun hcap hres => ?_⟩
+  · simp only [step, hr, hp]; rw [ite_eq_left ⟨hs, ho, hcl, hauth, hok.1, Or.inl rfl⟩]
+  · refine ⟨{ w with
+          pfl := upd w.pfl p (some { pf with capital := pf.capital + pf.receipt,
+                                             flags := { pf.flags with resolved := false },
+                                             receipt := 0 }),
+          b := { w.b with R := w.b.R - pf.receipt, C := w.b.C + pf.receipt } }, ?_, ?_⟩
+    · simp only [step, hr, hp]; rw [ite_eq_left ⟨hs, ho, hcl, hauth, hres, hx, Or.inl rfl⟩]
+    · simp
+  · simp only [step, hr, hp]; rw [ite_eq_left ⟨hs, ho, hcl, hauth, hcap, hres⟩]; rfl
+
+/-- **D1** Exit liveness (hook-free design): under `Bound`, whoever controls a recorded portfolio
+    (NFT holder, or `lastHolder` after reconcile) can withdraw any amount Thm 4a's hypotheses
+    allow, for EVERY value of the gate flags. -/
 theorem exit_liveness_hookFree (hB : Bound c w) {p a s : Key} {amt : Nat} {r : Rec} {pf : Pfl}
-    (hr : w.recs p = some r) (hp : w.pfl p = some pf) (hh : holds w r.mint a s) (hs : s ≠ c.E)
+    (hr : w.recs p = some r) (hp : w.pfl p = some pf) (hh : auth w r a s) (hs : s ≠ c.E)
     (hok : coreOk w.b pf amt) :
     ∃ w', step c .hookFree w (.relayWithdraw p a s amt) = some w' ∧
       w'.pfl p = some { pf with capital := pf.capital - amt } ∧
       w'.b.C = w.b.C - amt ∧ w'.b.V = w.b.V - amt ∧ w'.b.T = w.b.T - amt ∧ w'.b.I = w.b.I := by
-  obtain ⟨⟨pf', hp', ho⟩, _⟩ := hB p r hr
+  obtain ⟨⟨pf', hp', ho, hcl⟩, _⟩ := hB.1 p r hr
   rw [hp] at hp'; cases hp'
-  exact ⟨_, relayWithdraw_hookFree_eq hr hp ho hh hs hok, upd_same _ _ _, rfl, rfl, rfl, rfl⟩
+  exact ⟨_, relayWithdraw_hookFree_eq hr hp ho hcl hh hs hok.1, upd_same _ _ _, rfl, rfl, rfl, rfl⟩
 
-/-- **D6** The recorded last holder holds the NFT whenever it exists. -/
-theorem lastHolder_is_holder (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r)
-    (h1 : supply (w.tok r.mint) = 1) : ∃ a, holds w r.mint a r.lastHolder :=
-  (hB p r hr).2.2.2.1.2.2 h1 |>.elim fun a ⟨ha, ho, hi, hb⟩ => ⟨a, ha, ho, hi, hb⟩
+/-- **D1 (NFT form)** The holder of a live NFT exits. -/
+theorem exit_liveness_holder (hB : Bound c w) {p a s : Key} {amt : Nat} {r : Rec} {pf : Pfl}
+    (hr : w.recs p = some r) (hrec : r.recovered = false) (hp : w.pfl p = some pf)
+    (hh : holds w r.mint a s) (hs : s ≠ c.E) (hok : coreOk w.b pf amt) :
+    ∃ w', step c .hookFree w (.relayWithdraw p a s amt) = some w' ∧
+      w'.pfl p = some { pf with capital := pf.capital - amt } ∧
+      w'.b.C = w.b.C - amt ∧ w'.b.V = w.b.V - amt ∧ w'.b.T = w.b.T - amt ∧ w'.b.I = w.b.I :=
+  exit_liveness_hookFree hB hr hp (Or.inr ⟨hrec, hh⟩) hs hok
 
-/-- **D5** No stranding: on a live record either exactly one party can act (and D1 lets it exit),
-    or the NFT was burned directly through Token-2022 (no hook) and the permissionless
-    reconcile pays the whole capital out (to `lastHolder`). -/
+/-- **D5** No stranding (restated, no `coreOk` escape hatch): for EVERY recorded portfolio there
+    is a state `w'` — `w` itself, or `w` after the permissionless reconcile of a directly burned
+    NFT — with the same portfolios and buckets, in which `lastHolder` is the UNIQUE party that can
+    act and it can relay every owner-gated op (withdraw / claim the pending receipt / close).
+    Holds for open positions too (nothing is paid out; control is rebound).
+    Assumes, as the model does, that every key other than `E` can sign (M13). -/
 theorem no_stranding (hB : Bound c w) {p : Key} {r : Rec} {pf : Pfl}
-    (hr : w.recs p = some r) (hp : w.pfl p = some pf) (hok : coreOk w.b pf pf.capital) :
-    (∃ s, canAct c w p s ∧ ∀ s', canAct c w p s' → s' = s) ∨
-    (supply (w.tok r.mint) = 0 ∧ ∃ w', step c .hookFree w (.reconcile p) = some w' ∧
-      w'.pfl p = some { pf with capital := 0 }) := by
-  obtain ⟨_, _, hlE, ⟨_, hs, _⟩, _⟩ := hB p r hr
-  have hmir := ownership_mirror hB hr
-  rcases Nat.lt_or_ge (supply (w.tok r.mint)) 1 with h0 | h1
-  · right
-    have h0' : supply (w.tok r.mint) = 0 := by omega
-    have hstep : step c .hookFree w (.reconcile p) =
-        some { w with pfl := upd w.pfl p (some { pf with capital := 0 }),
-                      recs := upd w.recs p none, tok := upd w.tok r.mint Tok.empty,
-                      cfg := upd w.cfg r.mint none,
-                      b := { w.b with C := w.b.C - pf.capital, V := w.b.V - pf.capital,
-                                      T := w.b.T - pf.capital } } := by
-      simp only [step, hr, hp]
-      rw [ite_eq_left ⟨h0', hok, Or.inl rfl⟩]
-    exact ⟨h0', _, hstep, upd_same _ _ _⟩
-  · left
-    obtain ⟨a, ha⟩ := lastHolder_is_holder hB hr (by omega)
-    have hact : canAct c w p r.lastHolder := (hmir.1 _).2 ⟨hlE, a, ha⟩
-    exact ⟨r.lastHolder, hact, fun s' hs' => hmir.2 s' _ hs' hact⟩
+    (hr : w.recs p = some r) (hp : w.pfl p = some pf) :
+    ∃ w', (w' = w ∨ (r.recovered = false ∧ supply (w.tok r.mint) = 0 ∧
+              step c .hookFree w (.reconcile p) = some w')) ∧
+      Bound c w' ∧ w'.pfl = w.pfl ∧ w'.b = w.b ∧
+      (∀ s, canAct c w' p s ↔ s = r.lastHolder) ∧ Live c w' p r.lastHolder := by
+  obtain ⟨⟨pf0, hp0, _, hcl⟩, hlE, hlive⟩ := hB.1 p r hr
+  rw [hp] at hp0; cases hp0
+  rcases Bool.eq_false_or_eq_true r.recovered with hrec | hrec
+  · have hact := canAct_recovered hB hr hrec
+    exact ⟨w, Or.inl rfl, hB, rfl, rfl, hact, canAct_live hB ((hact _).2 rfl)⟩
+  · obtain ⟨_, ⟨_, hs, _, _⟩, _⟩ := hlive hrec
+    rcases Nat.lt_or_ge (supply (w.tok r.mint)) 1 with h0 | h1
+    · have h0' : supply (w.tok r.mint) = 0 := by omega
+      have hstep : step c .hookFree w (.reconcile p) = some (reconciled w p r) := by
+        simp only [step, hr, hp]; rw [ite_eq_left ⟨hrec, h0', hcl, Or.inl rfl⟩]
+      have hB' := bound_preserved hB hstep
+      have hr' : (reconciled w p r).recs p = some { r with recovered := true } := upd_same _ _ _
+      have hact := canAct_recovered hB' hr' rfl
+      exact ⟨_, Or.inr ⟨hrec, h0', hstep⟩, hB', rfl, rfl, hact, canAct_live hB' ((hact _).2 rfl)⟩
+    · obtain ⟨a, ha⟩ := lastHolder_is_holder hB hr hrec (by omega)
+      have hmir := ownership_mirror hB hr hrec
+      have hl : canAct c w p r.lastHolder := (hmir.1 _).2 ⟨hlE, a, ha⟩
+      have hact : ∀ s, canAct c w p s ↔ s = r.lastHolder :=
+        fun s => ⟨fun hs' => hmir.2 _ _ hs' hl, fun e => e ▸ hl⟩
+      exact ⟨w, Or.inl rfl, hB, rfl, rfl, hact, canAct_live hB hl⟩
+
+/-- **D5b (nothing unreachable)** Every escrowed portfolio is either controlled (D5: a unique key,
+    possibly after the permissionless reconcile, can relay every owner-gated op on it), or it is
+    a CLOSED, EMPTY portfolio with no pending receipt that stays exactly so forever (no deposit
+    can ever land in it). In particular after a satellite burn or reconcile no capital and no
+    receipt is unreachable. -/
+theorem no_unreachable (hB : Bound c w) {p : Key} {pf : Pfl} (hp : w.pfl p = some pf)
+    (ho : pf.owner = c.E) :
+    (∃ r, w.recs p = some r ∧ ∃ w', (w' = w ∨ step c .hookFree w (.reconcile p) = some w') ∧
+        w'.pfl = w.pfl ∧ w'.b = w.b ∧ (∀ s, canAct c w' p s ↔ s = r.lastHolder) ∧
+        Live c w' p r.lastHolder) ∨
+    (w.recs p = none ∧ pf.closed = true ∧ pf.capital = 0 ∧ pf.flags.resolved = false ∧
+        ∀ md ops w', run c md w ops = some w' → w'.pfl p = some pf) := by
+  cases hr : w.recs p with
+  | some r =>
+    obtain ⟨w', hw, _, h1, h2, h3, h4⟩ := no_stranding hB hr hp
+    exact Or.inl ⟨r, rfl, w', hw.imp id (fun h => h.2.2), h1, h2, h3, h4⟩
+  | none =>
+    obtain ⟨hcl, hcap, hres⟩ := hB.2 p pf hp ho hr
+    exact Or.inr ⟨rfl, hcl, hcap, hres, fun _ _ _ h => run_closed_frozen hp hcl h⟩
+
+/-- **D5c (after burn)** A satellite burn leaves the portfolio closed, empty, receipt-free and
+    record-less, and frozen for every later run. -/
+theorem after_burn_closed {p a s : Key} {w' : W} (h : step c md w (.burn p a s) = some w') :
+    ∃ pf', w'.pfl p = some pf' ∧ pf'.closed = true ∧ pf'.capital = 0 ∧
+      pf'.flags.resolved = false ∧ w'.recs p = none ∧
+      ∀ md' ops w'', run c md' w' ops = some w'' → w''.pfl p = some pf' := by
+  obtain ⟨_, pf, _, _, ⟨_, _, _, _, hcap, hres⟩, rfl⟩ := burn_spec h
+  exact ⟨_, upd_same _ _ _, rfl, hcap, hres, upd_same _ _ _,
+    fun _ _ _ hrun => run_closed_frozen (upd_same _ _ _) rfl hrun⟩
+
+/-- **D5d (after reconcile)** Reconcile moves nothing (portfolios and buckets identical) and
+    leaves `lastHolder` as the unique party, able to relay every owner-gated op. -/
+theorem after_reconcile_rebound (hB : Bound c w) {p : Key} {r : Rec} {w' : W}
+    (hr : w.recs p = some r) (h : step c md w (.reconcile p) = some w') :
+    w'.pfl = w.pfl ∧ w'.b = w.b ∧ (∀ s, canAct c w' p s ↔ s = r.lastHolder) ∧
+      Live c w' p r.lastHolder := by
+  have hB' := bound_preserved hB h
+  obtain ⟨r0, _, hr0, _, _, rfl⟩ := reconcile_spec h
+  rw [hr] at hr0; cases hr0
+  have hr' : (reconciled w p r).recs p = some { r with recovered := true } := upd_same _ _ _
+  have hact := canAct_recovered hB' hr' rfl
+  exact ⟨rfl, rfl, hact, canAct_live hB' ((hact _).2 rfl)⟩
 
 end Mirror
 
@@ -1432,90 +1982,145 @@ variable {c : Ctx} {md : Mode} {w : W}
 
 /-- **E3** A live record's mint can be neither re-created nor minted into. -/
 theorem live_mint_not_remintable (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r)
-    (a s : Key) :
+    (hrec : r.recovered = false) (a s : Key) :
     step c md w (.advMint r.mint a s) = none ∧ step c md w (.advMintTo r.mint a) = none := by
-  have hc := (hB p r hr).2.1
+  have hc := ((hB.1 p r hr).2.2 hrec).1
   constructor
   · cases h : step c md w (.advMint r.mint a s) with
     | none => rfl
-    | some _ => obtain ⟨hn, _⟩ := advMint_spec h; rw [hc] at hn; cases hn
+    | some _ => obtain ⟨⟨hn, _⟩, _⟩ := advMint_spec h; rw [hc] at hn; cases hn
   · cases h : step c md w (.advMintTo r.mint a) with
     | none => rfl
     | some _ =>
-      obtain ⟨cf, hcf, hma, _⟩ := advMintTo_spec h
+      obtain ⟨cf, hcf, ⟨hma, _⟩, _⟩ := advMintTo_spec h
       rw [hc] at hcf; cases hcf; exact absurd rfl hma
 
-/-- **F1** While a record is live its mint config is exactly `pinned`: hook program = the
-    satellite, hook / close authority = the PDA `E`, no mint authority. -/
-theorem cfg_pinned_while_live (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r) :
-    w.cfg r.mint = some ⟨c.SAT, c.E, c.E, none⟩ := (hB p r hr).2.1
+/-- **F1** While a record's NFT is live its mint config is exactly `pinned`: hook program = the
+    satellite, hook / close / freeze authority = the PDA `E`, no mint authority. -/
+theorem cfg_pinned_while_live (hB : Bound c w) {p : Key} {r : Rec} (hr : w.recs p = some r)
+    (hrec : r.recovered = false) : w.cfg r.mint = some ⟨c.SAT, c.E, c.E, c.E, none⟩ :=
+  ((hB.1 p r hr).2.2 hrec).1
 
-/-- **F2** The escrow PDA can never be the signer of any signer-gated step. -/
-theorem escrow_unsignable (p m a : Key) (amt x : Nat) :
+/-- **F2** The escrow PDA can never be the signer of any signer-gated step (the transfer step
+    has no signer in the model; its source owner is required ≠ `E`). -/
+theorem escrow_unsignable (p m a o : Key) (amt : Nat) :
     step c md w (.mint p m a c.E) = none ∧ step c md w (.burn p a c.E) = none ∧
-    step c md w (.relayWithdraw p a c.E amt) = none ∧ step c md w (.claim p a c.E x) = none ∧
-    step c md w (.directBurn m a c.E) = none ∧ step c md w (.advMint m a c.E) = none := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    step c md w (.relayWithdraw p a c.E amt) = none ∧ step c md w (.claim p a c.E) = none ∧
+    step c md w (.directBurn m a c.E) = none ∧ step c md w (.advMint m a c.E) = none ∧
+    step c md w (.setOwner m a o c.E) = none := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · cases h : step c md w (.mint p m a c.E) with
     | none => rfl
-    | some _ => exact absurd rfl (mint_spec h).1
+    | some _ => exact absurd rfl (mint_spec h).1.1
   · cases h : step c md w (.burn p a c.E) with
     | none => rfl
-    | some _ => obtain ⟨_, _, _, _, hs, _⟩ := burn_spec h; exact absurd rfl hs
+    | some _ => obtain ⟨_, _, _, _, ⟨hs, _⟩, _⟩ := burn_spec h; exact absurd rfl hs
   · cases h : step c md w (.relayWithdraw p a c.E amt) with
     | none => rfl
-    | some _ => obtain ⟨_, _, _, _, hs, _⟩ := relayWithdraw_spec h; exact absurd rfl hs
-  · cases h : step c md w (.claim p a c.E x) with
+    | some _ => obtain ⟨_, _, _, _, ⟨hs, _⟩, _⟩ := relayWithdraw_spec h; exact absurd rfl hs
+  · cases h : step c md w (.claim p a c.E) with
     | none => rfl
-    | some _ => obtain ⟨_, _, _, _, hs, _⟩ := claim_spec h; exact absurd rfl hs
+    | some _ => obtain ⟨_, _, _, _, ⟨hs, _⟩, _⟩ := claim_spec h; exact absurd rfl hs
   · cases h : step c md w (.directBurn m a c.E) with
     | none => rfl
-    | some _ => obtain ⟨_, _, hs, _⟩ := directBurn_spec h; exact absurd rfl hs
+    | some _ => obtain ⟨⟨_, _, hs, _⟩, _⟩ := directBurn_spec h; exact absurd rfl hs
   · cases h : step c md w (.advMint m a c.E) with
     | none => rfl
-    | some _ => obtain ⟨_, hs, _⟩ := advMint_spec h; exact absurd rfl hs
+    | some _ => obtain ⟨⟨_, hs⟩, _⟩ := advMint_spec h; exact absurd rfl hs
+  · cases h : step c md w (.setOwner m a o c.E) with
+    | none => rfl
+    | some _ => obtain ⟨⟨_, _, hs, _⟩, _⟩ := setOwner_spec h; exact absurd rfl hs
 
 theorem isSome_ite {α : Type} {q : Prop} [Decidable q] (x : α) :
     (if q then some x else none).isSome = decide q := by
   by_cases hq : q <;> simp [hq]
 
-/-- **F3** No privileged key: two signers (neither the PDA, neither zero) with the same NFT
-    holdings get exactly the same enabledness for every signer-gated satellite op. -/
-theorem no_privileged_key {p m a s1 s2 : Key} {amt x : Nat}
+theorem auth_congr {r : Rec} {a s1 s2 : Key}
+    (hH : holds w r.mint a s1 ↔ holds w r.mint a s2)
+    (hR : r.recovered = true → (s1 = r.lastHolder ↔ s2 = r.lastHolder)) :
+    auth w r a s1 ↔ auth w r a s2 := by
+  unfold auth
+  constructor
+  · rintro (⟨h, e⟩ | ⟨h, hh⟩)
+    · exact Or.inl ⟨h, (hR h).1 e⟩
+    · exact Or.inr ⟨h, hH.1 hh⟩
+  · rintro (⟨h, e⟩ | ⟨h, hh⟩)
+    · exact Or.inl ⟨h, (hR h).2 e⟩
+    · exact Or.inr ⟨h, hH.2 hh⟩
+
+/-- **F3 (noninterference form)** Two signers (neither the PDA, neither zero) with the same NFT
+    holdings and the same recovered bindings get exactly the same enabledness for every
+    signer-gated satellite op. (Kept as a lemma; the positive form is F3+ below. The model has no
+    admin / strategist / operator op at all, so "no privileged key" is structural here; the real
+    check is satellite-stage + M10.) -/
+theorem no_privileged_key {p m a s1 s2 : Key} {amt : Nat}
     (h1 : s1 ≠ c.E) (h2 : s2 ≠ c.E) (h10 : s1 ≠ 0) (h20 : s2 ≠ 0)
-    (hH : ∀ m', holds w m' a s1 ↔ holds w m' a s2) :
+    (hH : ∀ m', holds w m' a s1 ↔ holds w m' a s2)
+    (hR : ∀ r, w.recs p = some r → r.recovered = true → (s1 = r.lastHolder ↔ s2 = r.lastHolder)) :
     (step c md w (.relayWithdraw p a s1 amt)).isSome =
         (step c md w (.relayWithdraw p a s2 amt)).isSome ∧
-    (step c md w (.claim p a s1 x)).isSome = (step c md w (.claim p a s2 x)).isSome ∧
+    (step c md w (.claim p a s1)).isSome = (step c md w (.claim p a s2)).isSome ∧
     (step c md w (.burn p a s1)).isSome = (step c md w (.burn p a s2)).isSome ∧
     (step c md w (.mint p m a s1)).isSome = (step c md w (.mint p m a s2)).isSome := by
+  have hA : ∀ r, w.recs p = some r → (auth w r a s1 ↔ auth w r a s2) :=
+    fun r hr => auth_congr (hH r.mint) (hR r hr)
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [step]
     split
-    · rw [isSome_ite, isSome_ite]
+    · next r pf hr _ =>
+      rw [isSome_ite, isSome_ite]
       exact decide_eq_decide.mpr
-        ⟨fun ⟨_, g2, g3, g4, g5⟩ => ⟨h2, g2, (hH _).1 g3, g4, g5⟩,
-         fun ⟨_, g2, g3, g4, g5⟩ => ⟨h1, g2, (hH _).2 g3, g4, g5⟩⟩
+        ⟨fun ⟨_, g2, g3, g4, g5⟩ => ⟨h2, g2, g3, (hA r hr).1 g4, g5⟩,
+         fun ⟨_, g2, g3, g4, g5⟩ => ⟨h1, g2, g3, (hA r hr).2 g4, g5⟩⟩
     · rfl
   · simp only [step]
     split
-    · rw [isSome_ite, isSome_ite]
+    · next r pf hr _ =>
+      rw [isSome_ite, isSome_ite]
       exact decide_eq_decide.mpr
-        ⟨fun ⟨_, g2, g3, g4, g5, g6⟩ => ⟨h2, g2, (hH _).1 g3, g4, g5, g6⟩,
-         fun ⟨_, g2, g3, g4, g5, g6⟩ => ⟨h1, g2, (hH _).2 g3, g4, g5, g6⟩⟩
+        ⟨fun ⟨_, g2, g3, g4, g5⟩ => ⟨h2, g2, g3, (hA r hr).1 g4, g5⟩,
+         fun ⟨_, g2, g3, g4, g5⟩ => ⟨h1, g2, g3, (hA r hr).2 g4, g5⟩⟩
     · rfl
   · simp only [step]
     split
-    · rw [isSome_ite, isSome_ite]
+    · next r pf hr _ =>
+      rw [isSome_ite, isSome_ite]
       exact decide_eq_decide.mpr
-        ⟨fun ⟨_, g2, g3, g4⟩ => ⟨h2, g2, (hH _).1 g3, g4⟩,
-         fun ⟨_, g2, g3, g4⟩ => ⟨h1, g2, (hH _).2 g3, g4⟩⟩
+        ⟨fun ⟨_, g2, g3, g4, g5⟩ => ⟨h2, g2, g3, (hA r hr).1 g4, g5⟩,
+         fun ⟨_, g2, g3, g4, g5⟩ => ⟨h1, g2, g3, (hA r hr).2 g4, g5⟩⟩
     · rfl
   · simp only [step]
     rw [isSome_ite, isSome_ite]
     exact decide_eq_decide.mpr
       ⟨fun ⟨_, _, g3, g4, g5⟩ => ⟨h2, h20, g3, g4, g5⟩,
        fun ⟨_, _, g3, g4, g5⟩ => ⟨h1, h10, g3, g4, g5⟩⟩
+
+/-- **F3+ (positive form)** Every successful owner-gated relay (withdraw, claim, burn) was signed
+    by a party that `canAct` on that portfolio — under `Bound`, THE unique controller (B8/D5). -/
+theorem relay_requires_canAct {p a s : Key} {amt : Nat} {w' : W} :
+    (step c md w (.relayWithdraw p a s amt) = some w' → canAct c w p s) ∧
+    (step c md w (.claim p a s) = some w' → canAct c w p s) ∧
+    (step c md w (.burn p a s) = some w' → canAct c w p s) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · obtain ⟨r, pf, hr, hp, ⟨hs, ho, _, hauth, _⟩, _⟩ := relayWithdraw_spec h
+    exact ⟨hs, r, pf, a, hr, hp, ho, hauth⟩
+  · obtain ⟨r, pf, hr, hp, ⟨hs, ho, _, hauth, _⟩, _⟩ := claim_spec h
+    exact ⟨hs, r, pf, a, hr, hp, ho, hauth⟩
+  · obtain ⟨r, pf, hr, hp, ⟨hs, ho, _, hauth, _⟩, _⟩ := burn_spec h
+    exact ⟨hs, r, pf, a, hr, hp, ho, hauth⟩
+
+/-- **F3+ (unique controller)** Under `Bound`, the signer of any successful owner-gated relay is
+    the only party that can act on that portfolio. -/
+theorem relay_only_by_controller (hB : Bound c w) {p a s : Key} {amt : Nat} {w' : W}
+    (h : step c md w (.relayWithdraw p a s amt) = some w' ∨ step c md w (.claim p a s) = some w' ∨
+      step c md w (.burn p a s) = some w') :
+    canAct c w p s ∧ ∀ s', canAct c w p s' → s' = s := by
+  have hc : canAct c w p s := by
+    rcases h with h | h | h
+    · exact relay_requires_canAct.1 h
+    · exact (relay_requires_canAct (amt := amt)).2.1 h
+    · exact (relay_requires_canAct (amt := amt)).2.2 h
+  exact ⟨hc, fun s' hs' => canAct_unique hB hs' hc⟩
 
 end PinZeroKey
 
@@ -1526,13 +2131,14 @@ end PinZeroKey
 /-- The portfolio / record an op may write. -/
 def Op.pflKey : Op → Option Key
   | .mint p _ _ _ | .transfer p _ _ _ | .spoofExec p _ | .burn p _ _ | .reconcile p
-  | .relayWithdraw p _ _ _ | .claim p _ _ _ | .deposit p _ | .crank p | .coreEvent p _ => some p
+  | .relayWithdraw p _ _ _ | .claim p _ _ | .deposit p _ | .crank p | .coreEvent p _ _ _ => some p
   | _ => none
 
 /-- The mint an op names explicitly (burn / reconcile write the mint of their own record). -/
 def Op.mintKey : Op → Option Key
-  | .mint _ m _ _ | .openAcct m _ _ | .transfer _ m _ _ | .plainTransfer m _ _ | .spoofExec _ m
-  | .directBurn m _ _ | .advMint m _ _ | .advMintTo m _ => some m
+  | .mint _ m _ _ | .openAcct m _ _ _ | .transfer _ m _ _ | .setOwner m _ _ _
+  | .plainTransfer m _ _ | .spoofExec _ m | .directBurn m _ _ | .advMint m _ _
+  | .advMintTo m _ => some m
   | _ => none
 
 section Footprint
@@ -1541,8 +2147,8 @@ variable {c : Ctx} {md : Mode} {w w' : W}
 theorem ne_of_some_ne {a b : Key} (h : some a ≠ some b) : a ≠ b := fun e => h (e ▸ rfl)
 
 /-- **G1** Footprint: an NFT op writes only its own portfolio / record and its own mint (for
-    burn / reconcile: the mint of the record it closes). Every other user's portfolio, record,
-    token ledger and mint config is untouched. -/
+    burn / reconcile: the mint of the record it closes). Every other user's portfolio (incl. its
+    receipt), record, token ledger and mint config is untouched. -/
 theorem footprint {op : Op} (h : step c md w op = some w') :
     (∀ q, op.pflKey ≠ some q → w'.pfl q = w.pfl q ∧ w'.recs q = w.recs q) ∧
     (∀ m, op.mintKey ≠ some m →
@@ -1550,73 +2156,77 @@ theorem footprint {op : Op} (h : step c md w op = some w') :
       w'.tok m = w.tok m ∧ w'.cfg m = w.cfg m) := by
   cases op with
   | mint p m0 a s =>
-    obtain ⟨_, _, _, _, _, rfl⟩ := mint_spec h
+    obtain ⟨_, rfl⟩ := mint_spec h
     refine ⟨fun q hq => ?_, fun m hm _ => ?_⟩
     · have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
     · have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
-  | openAcct m0 a o =>
-    obtain ⟨_, _, rfl⟩ := openAcct_spec h
+  | openAcct m0 a o im =>
+    obtain ⟨_, rfl⟩ := openAcct_spec h
     refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
     have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
   | transfer p m0 src dst =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := transfer_spec h
+    obtain ⟨_, _, _, _, _, rfl⟩ := transfer_spec h
     refine ⟨fun q hq => ?_, fun m hm _ => ?_⟩
     · have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
     · have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
+  | setOwner m0 a o s =>
+    obtain ⟨_, rfl⟩ := setOwner_spec h
+    refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
+    have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
   | plainTransfer m0 src dst =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := plainTransfer_spec h
+    obtain ⟨_, rfl⟩ := plainTransfer_spec h
     refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
     have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
   | spoofExec p m0 =>
     rw [spoofExec_spec h]; exact ⟨fun _ _ => ⟨rfl, rfl⟩, fun _ _ _ => ⟨rfl, rfl⟩⟩
   | directBurn m0 a s =>
-    obtain ⟨_, _, _, _, rfl⟩ := directBurn_spec h
+    obtain ⟨_, rfl⟩ := directBurn_spec h
     refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
     have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
   | burn p a s =>
-    obtain ⟨r0, _, hr0, _, _, _, _, _, rfl⟩ := burn_spec h
+    obtain ⟨r0, _, hr0, _, _, rfl⟩ := burn_spec h
     refine ⟨fun q hq => ?_, fun m _ hrm => ?_⟩
     · have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
-    · have e := hrm p r0 rfl hr0; simp [upd_ne _ _ (Ne.symm e)]
+    · exact burnTok_at (Or.inr (hrm p r0 rfl hr0))
   | reconcile p =>
-    obtain ⟨r0, _, hr0, _, _, _, _, rfl⟩ := reconcile_spec h
+    obtain ⟨r0, _, hr0, _, _, rfl⟩ := reconcile_spec h
     refine ⟨fun q hq => ?_, fun m _ hrm => ?_⟩
-    · have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
-    · have e := hrm p r0 rfl hr0; simp [upd_ne _ _ (Ne.symm e)]
+    · have e := ne_of_some_ne hq; simp [reconciled, upd_ne _ _ (Ne.symm e)]
+    · have e := hrm p r0 rfl hr0; simp [reconciled, upd_ne _ _ (Ne.symm e)]
   | relayWithdraw p a s amt =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, rfl⟩ := relayWithdraw_spec h
+    obtain ⟨_, _, _, _, _, rfl⟩ := relayWithdraw_spec h
     refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
     have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
-  | claim p a s x =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := claim_spec h
+  | claim p a s =>
+    obtain ⟨_, _, _, _, _, rfl⟩ := claim_spec h
     refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
     have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
   | deposit p amt =>
-    obtain ⟨_, _, rfl⟩ := deposit_spec h
+    obtain ⟨_, _, _, rfl⟩ := deposit_spec h
     refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
     have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
   | crank p =>
-    obtain ⟨_, _, rfl⟩ := crank_spec h
+    obtain ⟨_, _, _, rfl⟩ := crank_spec h
     refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
     have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
-  | coreEvent p f =>
-    obtain ⟨_, _, rfl⟩ := coreEvent_spec h
+  | coreEvent p f rc fl =>
+    obtain ⟨_, _, _, rfl⟩ := coreEvent_spec h
     refine ⟨fun q hq => ?_, fun _ _ _ => ⟨rfl, rfl⟩⟩
     have e := ne_of_some_ne hq; simp [upd_ne _ _ (Ne.symm e)]
   | donate d => rw [donate_spec h]; exact ⟨fun _ _ => ⟨rfl, rfl⟩, fun _ _ _ => ⟨rfl, rfl⟩⟩
   | advMint m0 a s =>
-    obtain ⟨_, _, rfl⟩ := advMint_spec h
+    obtain ⟨_, rfl⟩ := advMint_spec h
     refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
     have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
   | advMintTo m0 a =>
-    obtain ⟨_, _, _, _, rfl⟩ := advMintTo_spec h
+    obtain ⟨_, _, _, rfl⟩ := advMintTo_spec h
     refine ⟨fun _ _ => ⟨rfl, rfl⟩, fun m hm _ => ?_⟩
     have e := ne_of_some_ne hm; simp [upd_ne _ _ (Ne.symm e)]
 
 end Footprint
 
 /-! ===========================================================================
-    PART D7 — V2.2 burn-path decision: Burn or EmergencyBurn is always available
+    PART D7 — V2.2-ONLY leg-eligibility decision (not part of the port model, which has no legs)
     =========================================================================== -/
 
 /-- A V2.2 portfolio leg, reduced to what `verify_bound_leg` / `emergency_burn_ok` read. -/
@@ -1643,7 +2253,9 @@ def emergencyBurnOk (legs : List Leg) (ai mid : Nat) : Bool :=
   | none => true
   | some l => l.marketId != mid || l.basis == 0
 
-/-- **D7** The holder can always burn: normal Burn (bound leg intact) or EmergencyBurn. -/
+/-- **D7 (V2.2 only)** The V2.2 leg-eligibility checks of Burn (`verify_bound_leg`) and
+    EmergencyBurn (`emergency_burn_ok`) never jointly refuse. (This covers ONLY the leg check;
+    Burn / EmergencyBurn also need the holder proof and the unwrap CPI.) -/
 theorem bound_leg_or_emergency (legs : List Leg) (ai mid : Nat) :
     verifyBoundLeg legs ai mid = true ∨ emergencyBurnOk legs ai mid = true := by
   unfold verifyBoundLeg emergencyBurnOk
@@ -1670,9 +2282,10 @@ def bucketsOf (w : Percolator.UserSecurity.World) : Buckets :=
     F := Percolator.UserSecurity.worldDexF w, V := Percolator.UserSecurity.worldDexV w,
     T := Percolator.UserSecurity.worldSplVaultBalance w }
 
-/-- **C5** Every compiled core state satisfying `WorldInv` (preserved across all 24 opcodes by
-    `unified_24op_trace_solvent`) satisfies the abstract `Inv`, so NftMath's `Inv`-preservation
-    (C1/C2) starts from the real core invariant. -/
+/-- **C5 (bridge)** Every compiled core state satisfying `WorldInv` (preserved across all 24
+    opcodes by `unified_24op_trace_solvent`) satisfies the abstract `Inv`, so NftMath's
+    `Inv`-preservation (C1/C2) starts from the real core invariant. This is a bridge, not a tie:
+    "relay step ≙ compiled Op 7 on `bucketsOf`" is satellite obligation S2. -/
 theorem bucketsOf_inv {w : Percolator.UserSecurity.World}
     (h : Percolator.UserSecurity.WorldInv w) : Inv (bucketsOf w) :=
   ⟨h.stockExact, h.splBacked⟩
@@ -1686,64 +2299,93 @@ def cEx : Ctx := ⟨1, 2⟩
 
 def resolvedFlags : Flags := ⟨false, false, false, true⟩
 
-/-- Mint 20: account 10 (owner 5) holds the NFT, account 11 (owner 6) is empty. -/
+/-- Mint 20: account 10 (owner 5) holds the NFT, account 11 (owner 6) is empty; both canonical
+    ATAs (ImmutableOwner). -/
 def tokEx : Tok :=
-  ⟨[10, 11], fun x => if x = 10 then 5 else 6, fun _ => true, fun x => if x = 10 then 1 else 0⟩
+  ⟨[10, 11], fun x => if x = 10 then 5 else 6, fun _ => true, fun x => if x = 10 then 1 else 0,
+    fun _ => true⟩
 
-/-- Portfolio 30 escrowed to `E = 1` with capital 100, bound to mint 20, last holder 5;
-    core buckets C = 100, R = 50, V = T = 150. -/
+/-- Portfolio 30 escrowed to `E = 1` with capital 100, receipt 50, flat, open; bound to mint 20,
+    last holder 5; core buckets C = 100, R = 80, V = T = 180 (R exceeds the receipt, so the
+    per-portfolio receipt is observable). -/
 def wEx (f : Flags) : W :=
-  { pfl := fun x => if x = 30 then some ⟨1, 100, f⟩ else none,
-    recs := fun x => if x = 30 then some ⟨20, 5⟩ else none,
+  { pfl := fun x => if x = 30 then some ⟨1, 100, f, 50, true, false⟩ else none,
+    recs := fun x => if x = 30 then some ⟨20, 5, false⟩ else none,
     tok := fun m => if m = 20 then tokEx else Tok.empty,
     cfg := fun m => if m = 20 then some (pinned cEx) else none,
-    b := ⟨100, 0, 50, 0, 0, 150, 150⟩ }
+    b := ⟨100, 0, 80, 0, 0, 180, 180⟩ }
 
 theorem wEx_inv (f : Flags) : Inv (wEx f).b := ⟨rfl, Nat.le_refl _⟩
 
 theorem wEx_bound (f : Flags) : Bound cEx (wEx f) := by
-  intro p r hr
-  by_cases hp : p = 30
-  · subst hp
-    simp only [wEx, ite_true, Option.some.injEq] at hr
-    subst hr
-    refine ⟨⟨_, rfl, rfl⟩, rfl, by decide, ⟨show tokEx.accts.Nodup by decide,
-      show supply tokEx ≤ 1 by decide, fun _ =>
-      ⟨10, show 10 ∈ tokEx.accts by decide, rfl, rfl, rfl⟩⟩, ?_⟩
-    intro p2 r2 h2 _
-    by_cases e : p2 = 30
-    · exact e
-    · simp [wEx, e] at h2
-  · simp [wEx, hp] at hr
+  refine ⟨fun p r hr => ?_, fun p pf hp _ hn => ?_⟩
+  · by_cases hp : p = 30
+    · subst hp
+      simp only [wEx, ite_true, Option.some.injEq] at hr
+      subst hr
+      refine ⟨⟨_, rfl, rfl, rfl⟩, by decide, fun _ => ⟨rfl, ⟨show tokEx.accts.Nodup by decide,
+        show supply tokEx ≤ 1 by decide, fun _ =>
+        ⟨10, show 10 ∈ tokEx.accts by decide, rfl, rfl, rfl⟩, fun _ _ _ => rfl⟩, ?_⟩⟩
+      intro p2 r2 h2 _ _
+      by_cases e : p2 = 30
+      · exact e
+      · simp [wEx, e] at h2
+    · simp [wEx, hp] at hr
+  · by_cases e : p = 30
+    · subst e; simp [wEx] at hn
+    · simp [wEx, e] at hp
 
 theorem wEx_holds (f : Flags) : holds (wEx f) 20 10 5 :=
   ⟨show 10 ∈ tokEx.accts by decide, rfl, rfl, rfl⟩
 
-/-- D1 / D5 / B8 hypotheses are satisfiable: the holder exits even with a resolved receipt. -/
-example : ∃ w', step cEx .hookFree (wEx resolvedFlags) (.relayWithdraw 30 10 5 100) = some w' :=
-  (exit_liveness_hookFree (wEx_bound _) (r := ⟨20, 5⟩) (pf := ⟨1, 100, resolvedFlags⟩) rfl rfl
-    (wEx_holds _) (by decide) (by decide)).elim fun w' h => ⟨w', h.1⟩
+theorem wEx_canAct (f : Flags) : canAct cEx (wEx f) 30 5 :=
+  ⟨by decide, ⟨20, 5, false⟩, _, 10, rfl, rfl, rfl, Or.inr ⟨rfl, wEx_holds f⟩⟩
 
-example : canAct cEx (wEx resolvedFlags) 30 5 ∧ ¬ canAct cEx (wEx resolvedFlags) 30 6 := by
-  refine ⟨((ownership_mirror (wEx_bound _) (r := ⟨20, 5⟩) rfl).1 5).2 ⟨by decide, 10, wEx_holds _⟩,
-    fun h => ?_⟩
-  obtain ⟨_, a, ha, ho, _, hb⟩ := ((ownership_mirror (wEx_bound _) (r := ⟨20, 5⟩) rfl).1 6).1 h
-  have : a = 10 := holder_unique tokEx (by decide) (by decide) ha hb (by decide) rfl
-  subst this; cases ho
+theorem isSome_exists {o : Option W} (h : o.isSome = true) : ∃ w, o = some w :=
+  Option.isSome_iff_exists.mp h
+
+/-- D1 hypotheses are satisfiable (holder exits even with a resolved receipt, any flags). -/
+example : ∃ w', step cEx .hookFree (wEx resolvedFlags) (.relayWithdraw 30 10 5 100) = some w' :=
+  (exit_liveness_hookFree (wEx_bound _) (r := ⟨20, 5, false⟩) (pf := ⟨1, 100, resolvedFlags, 50, true, false⟩)
+    rfl rfl (Or.inr ⟨rfl, wEx_holds _⟩) (by decide) (by decide)).elim fun w' h => ⟨w', h.1⟩
+
+example : ∃ w', step cEx .hookFree (wEx Flags.clean) (.relayWithdraw 30 10 5 1) = some w' :=
+  (exit_liveness_holder (wEx_bound _) (r := ⟨20, 5, false⟩) (pf := ⟨1, 100, Flags.clean, 50, true, false⟩)
+    rfl rfl rfl (wEx_holds _) (by decide) (by decide)).elim fun w' h => ⟨w', h.1⟩
+
+/-- F-3: Op 7 needs amount > 0 — the relay of 0 is refused (R4 fixed). -/
+example : step cEx .hookFree (wEx Flags.clean) (.relayWithdraw 30 10 5 0) = none := by decide
+
+/-- B8 / canAct_unique: 5 acts, 6 does not. -/
+example : canAct cEx (wEx resolvedFlags) 30 5 ∧ ¬ canAct cEx (wEx resolvedFlags) 30 6 :=
+  ⟨wEx_canAct _, fun h => absurd (canAct_unique (wEx_bound _) h (wEx_canAct _)) (by decide)⟩
 
 /-- D3 / D4: with the hook in the exit path the same state is bricked for every run, while the
     hook-free two-step trace [claim; withdraw] empties the portfolio to its holder. -/
 example : ∀ ops w', run cEx .hookInPath (wEx resolvedFlags) ops = some w' →
     ∃ pf', w'.pfl 30 = some pf' ∧ 100 ≤ pf'.capital := fun _ _ h =>
-  (hookInPath_bricks_forever (pf := ⟨1, 100, resolvedFlags⟩) rfl rfl h).elim
+  (hookInPath_bricks_forever (pf := ⟨1, 100, resolvedFlags, 50, true, false⟩) rfl rfl h).elim
     fun pf' ⟨h1, _, h3⟩ => ⟨pf', h1, h3⟩
 
 example : ((run cEx .hookFree (wEx resolvedFlags)
-    [.claim 30 10 5 50, .relayWithdraw 30 10 5 150]).bind fun w => (w.pfl 30).map Pfl.capital)
+    [.claim 30 10 5, .relayWithdraw 30 10 5 150]).bind fun w => (w.pfl 30).map Pfl.capital)
       = some 0 := by decide
 
 example : (step cEx .hookInPath (wEx resolvedFlags) (.relayWithdraw 30 10 5 100)).isNone = true := by
   decide
+
+/-- R5: claim is never enabled in the hookInPath variant (here: the very state that the
+    hook-free design claims from). -/
+example : step cEx .hookInPath (wEx resolvedFlags) (.claim 30 10 5) = none :=
+  claim_never_hookInPath 30 10 5
+
+/-- F-6: claim moves exactly the portfolio's receipt (50), not all of R (80): R3 fixed. -/
+example : ((step cEx .hookFree (wEx resolvedFlags) (.claim 30 10 5)).map
+    fun w => (w.b.R, w.b.C, (w.pfl 30).map Pfl.capital, (w.pfl 30).map Pfl.receipt)) =
+      some (30, 150, some 150, some 0) := by decide
+
+example : ∃ w', step cEx .hookFree (wEx resolvedFlags) (.claim 30 10 5) = some w' :=
+  isSome_exists (by decide)
 
 /-- B2 / B3 / B4: a clean transfer 10 → 11 succeeds and moves the NFT to owner 6. -/
 example : (step cEx .hookFree (wEx Flags.clean) (.transfer 30 20 10 11)).isSome = true := by decide
@@ -1754,15 +2396,103 @@ example : ((step cEx .hookFree (wEx Flags.clean) (.transfer 30 20 10 11)).map
 
 /-- B5: the same transfer with a resolved receipt is refused by the hook (atomic revert). -/
 example : step cEx .hookFree (wEx resolvedFlags) (.transfer 30 20 10 11) = none :=
-  transfer_atomic_on_gate (pf := ⟨1, 100, resolvedFlags⟩) rfl rfl
+  transfer_atomic_on_gate (pf := ⟨1, 100, resolvedFlags, 50, true, false⟩) rfl rfl
+
+/-- B5' (M12): sending into a fresh NON-immutable account 12 is refused by the hook, while a
+    fresh immutable one works. -/
+example : (run cEx .hookFree (wEx Flags.clean) [.openAcct 20 12 6 false, .transfer 30 20 10 12])
+    = none := by decide
+example : (run cEx .hookFree (wEx Flags.clean)
+    [.openAcct 20 12 6 true, .transfer 30 20 10 12]).isSome = true := by decide
 
 /-- B6: a spoofed direct `Execute` passes validation but changes nothing (lastHolder stays 5). -/
 example : ((step cEx .hookFree (wEx Flags.clean) (.spoofExec 30 20)).map
     fun w => (w.recs 30).map Rec.lastHolder) = some (some 5) := by decide
 
-/-- D5 second branch: a direct Token-2022 burn (no hook) then the permissionless reconcile. -/
-example : ((run cEx .hookFree (wEx Flags.clean) [.directBurn 20 10 5, .reconcile 30]).bind
-    fun w => (w.pfl 30).map Pfl.capital) = some 0 := by decide
+/-- D6'' (M12): the owner of the holding ATA cannot be changed (immutable) … -/
+example : step cEx .hookFree (wEx Flags.clean) (.setOwner 20 10 7 5) = none := by decide
+
+/-- … the hypotheses of `setOwner_keeps_holder` are satisfiable (owner change of a fresh,
+    non-immutable, EMPTY account succeeds) … -/
+example : ∃ w', step cEx .hookFree
+    ({ wEx Flags.clean with tok := fun m => if m = 20 then openTok tokEx 12 6 false else Tok.empty })
+    (.setOwner 20 12 7 6) = some w' := isSome_exists (by decide)
+
+/-- … and the immutability conjunct of `TokOk` is load-bearing: in a V2.2-like ledger whose
+    holding account lacks ImmutableOwner, `SetAuthority` moves control of the NFT to 7 with no
+    hook, while `lastHolder` stays 5 (the M12 bypass the port closes). -/
+example : ((step cEx .hookFree
+    ({ wEx Flags.clean with tok := fun m => if m = 20 then { tokEx with immut := fun _ => false }
+                                            else Tok.empty })
+    (.setOwner 20 10 7 5)).map fun w => ((w.tok 20).owner 10, (w.recs 30).map Rec.lastHolder)) =
+      some (7, some 5) := by decide
+
+/-- D5 second branch (F-1, R1 fixed): a direct Token-2022 burn (no hook) then the permissionless
+    reconcile rebinds control to lastHolder 5, who then claims the pending receipt and withdraws
+    everything; a stranger (6) can do neither. -/
+example : ((run cEx .hookFree (wEx resolvedFlags)
+    [.directBurn 20 10 5, .reconcile 30, .claim 30 0 5, .relayWithdraw 30 0 5 150]).bind
+      fun w => (w.pfl 30).map Pfl.capital) = some 0 := by decide
+example : (run cEx .hookFree (wEx resolvedFlags)
+    [.directBurn 20 10 5, .reconcile 30, .claim 30 0 6]).isSome = false := by decide
+/-- Reconcile pays nothing and works on a NON-flat (open) position too. -/
+example : ((run cEx .hookFree (wEx Flags.clean)
+    [.coreEvent 30 Flags.clean 0 false, .directBurn 20 10 5, .reconcile 30]).map
+      fun w => (w.b, (w.pfl 30).map Pfl.capital, (w.recs 30).map Rec.recovered)) =
+      some (⟨100, 0, 80, 0, 0, 180, 180⟩, some 100, some true) := by decide
+
+/-- After reconcile, a look-alike mint re-created at the closed address 20 by the adversary
+    (owner 9) authorizes nothing: 9 cannot withdraw, 5 still can. -/
+example : (run cEx .hookFree (wEx Flags.clean)
+    [.directBurn 20 10 5, .reconcile 30, .advMint 20 13 9, .relayWithdraw 30 13 9 1]).isSome
+      = false := by decide
+example : (run cEx .hookFree (wEx Flags.clean)
+    [.directBurn 20 10 5, .reconcile 30, .advMint 20 13 9, .relayWithdraw 30 13 5 1]).isSome
+      = true := by decide
+
+/-- Hypotheses of `reconciled_only_lastHolder` / `after_reconcile_rebound` / D5 reconcile branch
+    are satisfiable. -/
+example : ∃ w1 w', step cEx .hookFree (wEx Flags.clean) (.directBurn 20 10 5) = some w1 ∧
+    step cEx .hookFree w1 (.reconcile 30) = some w' := by
+  obtain ⟨w1, h1⟩ := isSome_exists
+    (o := step cEx .hookFree (wEx Flags.clean) (.directBurn 20 10 5)) (by decide)
+  obtain ⟨w', h2⟩ := isSome_exists (o := step cEx .hookFree w1 (.reconcile 30)) (by
+    have : (run cEx .hookFree (wEx Flags.clean) [.directBurn 20 10 5, .reconcile 30]).isSome
+        = true := by decide
+    simp only [run, h1] at this
+    revert this; cases step cEx .hookFree w1 (.reconcile 30) <;> simp)
+  exact ⟨w1, w', h1, h2⟩
+
+/-- R2 fixed: an empty, receipt-free portfolio is burned, which CLOSES it; a later deposit is
+    refused (no orphan sink). Hypotheses of `after_burn_closed` / `burned_authorizes_nothing`
+    are satisfiable. -/
+def wZero : W :=
+  { wEx Flags.clean with
+    pfl := fun x => if x = 30 then some ⟨1, 0, Flags.clean, 0, true, false⟩ else none,
+    b := ⟨0, 0, 80, 0, 0, 80, 80⟩ }
+
+example : ∃ w', step cEx .hookFree wZero (.burn 30 10 5) = some w' := isSome_exists (by decide)
+example : (run cEx .hookFree wZero [.burn 30 10 5, .deposit 30 77]) = none := by decide
+example : ((step cEx .hookFree wZero (.burn 30 10 5)).map fun w => (w.pfl 30).map Pfl.closed) =
+    some (some true) := by decide
+/-- Burn is refused while a receipt is pending (no receipt can be burned away). -/
+example : step cEx .hookFree
+    { wZero with pfl := fun x => if x = 30 then some ⟨1, 0, resolvedFlags, 50, true, false⟩ else none }
+    (.burn 30 10 5) = none := by decide
+
+/-- D5 / D5b hypotheses are satisfiable (holder branch at `wEx`; the reconcile branch is
+    exercised by the concrete traces above). -/
+example := no_stranding (wEx_bound Flags.clean) (p := 30) (r := ⟨20, 5, false⟩)
+  (pf := ⟨1, 100, Flags.clean, 50, true, false⟩) rfl rfl
+example := no_unreachable (wEx_bound Flags.clean) (p := 30)
+  (pf := ⟨1, 100, Flags.clean, 50, true, false⟩) rfl rfl
+example : Live cEx (wEx resolvedFlags) 30 5 := canAct_live (wEx_bound _) (wEx_canAct _)
+
+/-- F3+: the hypotheses of `relay_requires_canAct` / `relay_only_by_controller` hold. -/
+example : canAct cEx (wEx Flags.clean) 30 5 ∧ ∀ s', canAct cEx (wEx Flags.clean) 30 s' → s' = 5 := by
+  obtain ⟨w', h⟩ := isSome_exists
+    (o := step cEx .hookFree (wEx Flags.clean) (.relayWithdraw 30 10 5 10)) (by decide)
+  exact relay_only_by_controller (wEx_bound _) (Or.inl h)
 
 /-- E2: a fresh portfolio can be minted; the existing one never again. -/
 example : (step cEx .hookFree (wEx Flags.clean) (.mint 31 21 12 7)).isSome = true := by decide
@@ -1771,29 +2501,29 @@ example : step cEx .hookFree (wEx Flags.clean) (.mint 30 21 12 7) = none :=
 
 /-- E3: the live mint 20 cannot be re-created or minted into. -/
 example : step cEx .hookFree (wEx Flags.clean) (.advMint 20 12 7) = none :=
-  (live_mint_not_remintable (wEx_bound _) (r := ⟨20, 5⟩) (p := 30) rfl 12 7).1
+  (live_mint_not_remintable (wEx_bound _) (r := ⟨20, 5, false⟩) (p := 30) rfl rfl 12 7).1
 
 /-- **D4** The brick is real and the hook-free design avoids it: a concrete escrowed world
     satisfying `Bound` and `Inv`, whose holder has a resolved payout, is frozen forever when the
-    hook sits in the exit path, but is emptied to its holder by the hook-free trace. -/
+    verbatim gate sits in the exit path, but is emptied to its holder by the hook-free trace. -/
 theorem brick_is_real : ∃ (c : Ctx) (w : W) (p a s : Key) (pf : Pfl),
     Bound c w ∧ Inv w.b ∧ w.pfl p = some pf ∧ 0 < pf.capital ∧ canAct c w p s ∧
     (∀ ops w', run c .hookInPath w ops = some w' →
       ∃ pf', w'.pfl p = some pf' ∧ pf.capital ≤ pf'.capital) ∧
-    ∃ w', run c .hookFree w [.claim p a s 50, .relayWithdraw p a s 150] = some w' ∧
+    ∃ w', run c .hookFree w [.claim p a s, .relayWithdraw p a s 150] = some w' ∧
       (w'.pfl p).map Pfl.capital = some 0 := by
-  refine ⟨cEx, wEx resolvedFlags, 30, 10, 5, ⟨1, 100, resolvedFlags⟩, wEx_bound _, wEx_inv _, rfl,
-    by decide, ⟨by decide, ⟨20, 5⟩, _, 10, rfl, rfl, rfl, wEx_holds _⟩, fun _ _ h => ?_, ?_⟩
+  refine ⟨cEx, wEx resolvedFlags, 30, 10, 5, ⟨1, 100, resolvedFlags, 50, true, false⟩,
+    wEx_bound _, wEx_inv _, rfl, by decide, wEx_canAct _, fun _ _ h => ?_, ?_⟩
   · obtain ⟨pf', h1, _, h3⟩ :=
-      hookInPath_bricks_forever (p := 30) (pf := ⟨1, 100, resolvedFlags⟩) rfl rfl h
+      hookInPath_bricks_forever (p := 30) (pf := ⟨1, 100, resolvedFlags, 50, true, false⟩) rfl rfl h
     exact ⟨pf', h1, h3⟩
   · cases hrun : run cEx .hookFree (wEx resolvedFlags)
-        [.claim 30 10 5 50, .relayWithdraw 30 10 5 150] with
+        [.claim 30 10 5, .relayWithdraw 30 10 5 150] with
     | none => exact absurd hrun (by decide)
     | some w' =>
       refine ⟨w', rfl, ?_⟩
       have := (show ((run cEx .hookFree (wEx resolvedFlags)
-        [.claim 30 10 5 50, .relayWithdraw 30 10 5 150]).bind fun w => (w.pfl 30).map Pfl.capital)
+        [.claim 30 10 5, .relayWithdraw 30 10 5 150]).bind fun w => (w.pfl 30).map Pfl.capital)
           = some 0 by decide)
       rw [hrun] at this; exact this
 
@@ -1803,5 +2533,9 @@ example : ∀ m', holds (wEx Flags.clean) m' 10 7 ↔ holds (wEx Flags.clean) m'
   by_cases e : m' = 20
   · subst e; simp [holds, wEx, tokEx]
   · simp [holds, wEx, e, Tok.empty]
+
+/-- F2: the PDA can sign nothing (e.g. it cannot withdraw from its own escrow). -/
+example : step cEx .hookFree (wEx Flags.clean) (.relayWithdraw 30 10 1 10) = none :=
+  (escrow_unsignable (c := cEx) 30 20 10 0 10).2.2.1
 
 end Percolator.NftMath
