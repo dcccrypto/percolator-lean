@@ -60,3 +60,4 @@ import Percolator.StakeVault
 import Percolator.BondMath
 import Percolator.BondMathGfix
 import Percolator.BondVault
+import Percolator.NftMath
