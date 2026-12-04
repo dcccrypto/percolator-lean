@@ -35,8 +35,13 @@
      the G9 BACKSTOP outstanding (draw-halt input = senior draw + backstop in Live, GH#561);
      token accounts/balance; the post-move A4 check; and the ENGINE FLAT-LP REQUIREMENT
      (`withdraw_not_atomic` refuses any LP portfolio with an active leg: one dust position
-     against the vault LP blocks every Live bond exit, security review M-3, accepted) — the
-     main Live liveness departure. The extended model `bondExitLiveFull`
+     against the vault LP blocks every Live bond exit WITH A POSITIVE PAYOUT, security review
+     M-3, accepted; Rust guards it behind `if payout != 0`, so a zero-payout exit skips it and
+     burns the shares for nothing) — the main Live liveness departure. Further Live refusals
+     (Gemini review): matured permissionless-resolve, the `lev_nav_flow` NAV sample,
+     `shares > B` / `B == 0`, `payout > u64::MAX`; the Rust-faithful set is
+     `bondExitLiveRust_eq_none_iff` in `Percolator.BondMathGfix` (F1x below is exact for
+     payout > 0, `bondExitLiveRust_agrees_full`, and conservative at payout 0). The extended model `bondExitLiveFull`
      (`bondExitLiveFull_eq_none_iff`, `live_exit_refused_backstop`,
      `live_exit_refused_active_leg`, `bondExitLiveFull_reduces`) carries the backstop, lag,
      harvest, nav, deficit and active-leg guards; mode / token / A4 stay out (refusal-only).

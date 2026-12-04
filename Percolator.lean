@@ -45,4 +45,5 @@ import Percolator.Verify.Liveness
 import Percolator.Verify.UserLpInvariants
 import Percolator.Verify.Composition
 import Percolator.BondMath
+import Percolator.BondMathGfix
 import Percolator.BondVault
