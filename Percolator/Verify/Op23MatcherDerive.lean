@@ -959,10 +959,10 @@ theorem op23_handleTradeWithMatcher_accessed_nonDup
     op23_accessed_nonDup_of_valid rfl (by rw [hLenS]; exact hB.1) hvW hCall
   exact ⟨k, hk1, hk8, hLenS ▸ h6k, fun j hj hlt => hPre j (hLenS ▸ hj) hlt, fun h7 => hEx (hLenS ▸ h7)⟩
 
-/-- **HELPER 2a (`commitTx_skips_dup_slots`)**:
+/-- **HELPER 2a (`commitTx_readOnly_or_writable_nonDup`)**:
     `commitTx` ONLY commits non-duplicate writable slots (`isDup = false`) — every duplicate slot
     (`isDup = true`) is completely skipped! -/
-theorem commitTx_skips_dup_slots (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey)
+theorem commitTx_readOnly_or_writable_nonDup (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey)
     (sPost : SvmState) (k : Pubkey) :
     (commitTx c metas signers sPost).accts k = c.accts k ∨
     ∃ (j : Nat) (hj : j < metas.length),

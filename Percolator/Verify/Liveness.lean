@@ -33,7 +33,6 @@
   ZERO `sorry`, ZERO `bv_decide`, ZERO `maxHeartbeats` bumps, ZERO warnings!
 -/
 import Percolator.Verify.Assumptions
-import Percolator.Verify.T1Conservation
 import Percolator.Verify.T2OutflowAuth
 
 namespace Percolator.Verify.Liveness

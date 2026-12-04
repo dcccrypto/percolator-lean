@@ -19,7 +19,6 @@
   ZERO `sorry`, ZERO `bv_decide`, ZERO `maxHeartbeats` bumps, ZERO warnings!
 -/
 import Percolator.Verify.ChainOpSwap
-import Percolator.Verify.T4InsReceiptTrace
 
 namespace Percolator.Verify.ChainOpFrames
 

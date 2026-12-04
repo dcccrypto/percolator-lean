@@ -96,11 +96,11 @@ private theorem mkt_slot_rewBps_of_eq (df : DeploymentFacts) (c : Chain) (metas 
   have hI := slotInfo c metas signers ix df.percProgId hB hjm hndM
   have hPD := dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) jm) (by rw [hMSz] at hI; omega)
   have hLenEq : (sPost.readU64 (accPtr ACC_MEM_LO (txAccSpecs c metas signers) jm + ABI.accDataLenOffset)).toNat = MktOff.size.toNat := by
-    unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rwa [ChainCommit.readByteArray_size] at hSz
+    unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rwa [readByteArray_size] at hSz
   have hPreMag : (serializeTx c metas signers ix df.percProgId).readU32 (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) jm)) = MAGIC_MARKET := by
     unfold readChainAcctFromSlot at hMag; dsimp only at hMag
     rw [show MktOff.magic.toNat = 0 from rfl,
-      ChainCommit.byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide) (by rw [hPD, hLenEq]; rw [hMSz] at hI; have : MktOff.size.toNat = 416 := rfl; omega),
+      byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide) (by rw [hPD, hLenEq]; rw [hMSz] at hI; have : MktOff.size.toNat = 416 := rfl; omega),
       show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at hMag
     exact (show sPost.readU32 _ = (serializeTx c metas signers ix df.percProgId).readU32 _ by simpa [MktOff.magic, u64_add_0] using hMagEq).symm.trans hMag
   exact mkt_slot_rewBps_preserved df c metas signers ix sPost hB hRew0 hjm hkj hndM hWrt hMSz hHdr.1 hHdr.2 hPreMag hRewEq hOwn
@@ -147,7 +147,7 @@ private theorem slot_magic_eq (c : Chain) (metas : List TxAccMeta) (signers : Li
     {old : ChainAcct} (hOr : c.acctOrEmpty (metas[j]'hj).key = old) (hGe4 : 4 ≤ old.data.size) :
     (serializeTx c metas signers ix progId).readU32 (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j)) = byteArrayReadU32 old.data 0 := by
   have h := serializeTx_slot_readU32 c metas signers ix progId hB hj hnd 0 (by rw [hOr]; omega)
-  dsimp only at h; rwa [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h
+  rwa [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h
 
 private theorem pfl_owner_signer_ne_pKey (df : DeploymentFacts) (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray)
     {u pKey : Pubkey} (hNotSig : u ∉ signers) (hB : AgaveTxBounds c metas signers ix) (hUsr : ChainIdleUserOk df u pKey c)
@@ -475,7 +475,7 @@ theorem targetTx_op0_ok (df : DeploymentFacts) (c : Chain) (metas : List TxAccMe
     (hUnchK _ hRAcc (by rw [hRSz0]; decide) (fun hs => by rw [hRSz0] at hs; exact absurd hs (by decide)))
     (commitTx_dexMktRewBpsLe_of_slots df c metas signers sPost hRew0 fun k j hj hkj hnd _ hOwn hSz hMag => by
       by_cases hEqV : j = jv
-      · subst hEqV; unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rw [ChainCommit.readByteArray_size, hVLenPost] at hSz; exact absurd hSz (by decide)
+      · subst hEqV; unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rw [readByteArray_size, hVLenPost] at hSz; exact absurd hSz (by decide)
       · by_cases hEqD : j = jd
         · subst hEqD
           have hL : ∀ x, inSpanNat (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + 80) 8 x → sPost.mem x = sPre.mem x := fun x hx => by
@@ -555,11 +555,12 @@ theorem targetTx_op2_ok (df : DeploymentFacts) {vaultBump : UInt8} (tcb : Percol
       have ⟨hBal, hMem⟩ := (hCfNe0 hcf).2.2.2.2.2.2.2 hNat0 (hPtrNe hjd hNeD hndD) (hPtrNe hjm hNeM hndM)
       refine ⟨hBal, fun x hx253 hNot64 => hMem x hx253 hNot64 (Or.inr fun hCT => ?_)⟩
       have hD := serializeTx_nonDup_disj_slots c metas signers ix df.percProgId hB hj hjct (hVaultNeCT j hj hnd hkj hcf) hnd hndCT
+      have h10k : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
       unfold inSpanNat at hx253 hCT; rcases hD with d | d <;> omega
     · have hAll253 : ∀ x, inSpanNat (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) 253 x → sPost.mem x = sPre.mem x := fun x hx =>
         hStep j hj hnd hNeM (hVaultNeCT j hj hnd hkj) (fun hcf h => hEqFV ⟨hcf, h⟩) x
           (by unfold inSpanNat at hx; omega) (by unfold inSpanNat at hx; omega) (by unfold inSpanNat at hx; rw [hOr, hVInit.2.1]; omega)
-          (fun hin => by unfold inSpanNat at hx hin; rw [hNM136] at hin; have hDisj := serializeTx_nonDup_disj_slots c metas signers ix df.percProgId hB hj hjd hNeD hnd hndD; rw [hOr, hVInit.2.1] at hDisj; rcases hDisj with d | d <;> omega)
+          (fun hin => by unfold inSpanNat at hx hin; rw [hNM136] at hin; have hDisj := serializeTx_nonDup_disj_slots c metas signers ix df.percProgId hB hj hjd hNeD hnd hndD; have h10k : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl; rw [hOr, hVInit.2.1] at hDisj; rcases hDisj with d | d <;> omega)
       have hBalEq := ChainOpSplSwaps.splBalance_eq_of_mem_agree (s1 := sPost) (s2 := sPre) hI.1 (by rw [hOr, hVInit.2.1] at hI; omega) fun x _ hx => hAll253 x hx
       exact ⟨by rw [hBalEq]; exact Nat.le_refl _, fun x hx _ => hAll253 x hx⟩
   have hDex' : ChainDexConserved df (commitTx c metas signers sPost) :=
@@ -597,7 +598,7 @@ theorem targetTx_op2_ok (df : DeploymentFacts) {vaultBump : UInt8} (tcb : Percol
       · subst hEqM; have hI := slotInfo c metas signers ix df.percProgId hB hj hnd
         have hPD := dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (by rw [hMSz] at hI; omega)
         have hLenEq : (sPost.readU64 (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + ABI.accDataLenOffset)).toNat = MktOff.size.toNat := by
-          unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rwa [ChainCommit.readByteArray_size] at hSz
+          unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rwa [readByteArray_size] at hSz
         unfold readChainAcctFromSlot; dsimp only
         rw [byteArrayReadU64_readByteArray sPost _ _ MktOff.rewardBps.toNat (by rw [hLenEq]; decide)
           (by rw [hPD]; rw [hMSz] at hI; have : MktOff.size.toNat = 416 := rfl; have : MktOff.rewardBps.toNat = 352 := rfl; omega)]
@@ -1040,9 +1041,9 @@ theorem targetTx_op19_ok (df : DeploymentFacts) (c : Chain) (metas : List TxAccM
     (fun _ _ _ _ _ hSz hMag => by
       exfalso; have hPDa := dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) ja) (by omega)
       unfold readChainAcctFromSlot at hSz hMag; dsimp only at hSz hMag
-      have hLenEq : (sPost.readU64 (accPtr ACC_MEM_LO (txAccSpecs c metas signers) ja + ABI.accDataLenOffset)).toNat = MktOff.size.toNat := by rwa [ChainCommit.readByteArray_size] at hSz
+      have hLenEq : (sPost.readU64 (accPtr ACC_MEM_LO (txAccSpecs c metas signers) ja + ABI.accDataLenOffset)).toNat = MktOff.size.toNat := by rwa [readByteArray_size] at hSz
       rw [show MktOff.magic.toNat = 0 from rfl,
-        ChainCommit.byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide) (by rw [hPDa, hLenEq]; have : MktOff.size.toNat = 416 := rfl; omega),
+        byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide) (by rw [hPDa, hLenEq]; have : MktOff.size.toNat = 416 := rfl; omega),
         show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0, hClosed] at hMag; exact absurd hMag (by decide))
 
 /-- **Op 22 (`SetPortfolioMatcher`)** on `serializeTx` → `commitTx`. -/

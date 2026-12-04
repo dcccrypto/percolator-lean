@@ -12,7 +12,6 @@
 -/
 import Percolator.Verify.ChainCommit
 import Percolator.Verify.T3NonSigner
-import Percolator.Verify.T4InsReceiptTrace
 import Percolator.Verify.T2OutflowAuth
 
 namespace Percolator.Verify.ChainLift
@@ -140,7 +139,7 @@ theorem readU64_with_cpi {s : SvmState} {h : (UInt64 → UInt8) → CpiInvocatio
     ({ s with cpiHandler := h }).readU64 p = s.readU64 p := rfl
 theorem user_readPubkey_with_cpi {s : SvmState} {h : (UInt64 → UInt8) → CpiInvocation → UInt64 × (UInt64 → UInt8)} {p : Ptr} :
     UserSecurity.readPubkey { s with cpiHandler := h } p = UserSecurity.readPubkey s p := rfl
-theorem splBalance_with_cpi {s : SvmState} {h : (UInt64 → UInt8) → CpiInvocation → UInt64 × (UInt64 → UInt8)} {a : AccountView} :
+theorem user_splBalance_with_cpi {s : SvmState} {h : (UInt64 → UInt8) → CpiInvocation → UInt64 × (UInt64 → UInt8)} {a : AccountView} :
     UserSecurity.splBalance { s with cpiHandler := h } a = UserSecurity.splBalance s a := rfl
 theorem dexFiveSum_with_cpi {s : SvmState} {h : (UInt64 → UInt8) → CpiInvocation → UInt64 × (UInt64 → UInt8)} {p : Ptr} :
     UserSecurity.dexFiveSum { s with cpiHandler := h } p = UserSecurity.dexFiveSum s p := rfl
@@ -175,7 +174,8 @@ theorem slotInfo
     (∀ i : Nat, i < (c.acctOrEmpty (metas[j]'hj).key).data.size →
       (serializeTx c metas signers ix progId).mem (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat i) =
         byteArrayRead (c.acctOrEmpty (metas[j]'hj).key).data i) :=
-  serializeTx_slot_info c metas signers ix progId hB hj hnd
+  let h := serializeTx_slot_info c metas signers ix progId hB hj hnd
+  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2⟩
 
 theorem slot_size_eq_of_readU64
     (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
@@ -195,7 +195,7 @@ theorem parseIxOnly_progId_eq
     (h0 : Input.parseIxOnly ACC_MEM_LO (serializeTx c metas signers ix progId) = .ok (n, acc0, ixS, progPtr) (serializeTx c metas signers ix progId)) :
     LeanSVM.Verify.readPubkey (serializeTx c metas signers ix progId) progPtr = progId := by
   have hv := serializeTx_valid_input c metas signers ix progId hB.1 hB.2.1 hB.2.2
-  have hP := ChainDispatch.ValidSerializedInput.parseIxOnly_valid hv
+  have hP := ValidSerializedInput.parseIxOnly_valid hv
   have hEq := hP.symm.trans h0; injection hEq with hTup
   have hPid : progPtr = afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers) + 8 + UInt64.ofNat ix.size := (congrArg (fun t => t.2.2.2) hTup).symm
   rw [hPid]; exact serializeTx_progId_eq c metas signers ix progId hB
@@ -209,7 +209,7 @@ theorem parseIxOnly_progPtr_info
       ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false →
       (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j).toNat + 88 + (c.acctOrEmpty (metas[j]'hj).key).data.size + 10240 ≤ progPtr.toNat) := by
   have hv := serializeTx_valid_input c metas signers ix progId hB.1 hB.2.1 hB.2.2
-  have hP := ChainDispatch.ValidSerializedInput.parseIxOnly_valid hv
+  have hP := ValidSerializedInput.parseIxOnly_valid hv
   have hEq := hP.symm.trans h0; injection hEq with hTup
   have hPid : progPtr = afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers) + 8 + UInt64.ofNat ix.size := (congrArg (fun t => t.2.2.2) hTup).symm
   have hAft : (afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers)).toNat = ACC_MEM_LO.toNat + 8 + totalAccsBytes (txAccSpecs c metas signers) := by
@@ -231,7 +231,7 @@ theorem parseIxOnly_progPtr_info
   rw [← hStr] at hBnd
   have hSizeLt := hB.2.1 (metas[j]'hj) (List.getElem_mem hj)
   have hDlen : ((txAccSpecs c metas signers)[j]'hj').dataLen.toNat = (c.acctOrEmpty (metas[j]'hj).key).data.size := by
-    rw [hFlds.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
+    rw [hFlds.2.2.2.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
   have h10k : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
   omega
 
@@ -628,7 +628,7 @@ theorem foreign_vault_not_user_src
   rw [hOrV, show UInt64.ofNat 72 = (72 : UInt64) from rfl] at hDel
   rcases hAuthOrDel with hO | hD
   · rw [hOwn, hIa.2.2.2.1] at hO
-    have hSO : ChainCommit.byteArrayReadPubkey vA.data 32 = df.vaultPdaKey := hVOwn
+    have hSO : byteArrayReadPubkey vA.data 32 = df.vaultPdaKey := hVOwn
     rw [hSO] at hO
     exact hVaultNotSig (hO ▸ hIa.2.2.2.2.2.2.2.1.mp hAuthSig)
   · rw [hDel] at hD; exact absurd (hVDel.symm.trans hD) (by decide)
@@ -707,7 +707,7 @@ theorem slot_size_ne_mkt_not_mkt
       hHdrL x (by unfold inSpan at hx; unfold inSpanNat; have : (8 : UInt64).toNat = 8 := rfl; exact ⟨hx.1, hx.2⟩),
       hI.2.2.2.2.2.2.1]
   unfold readChainAcctFromSlot at hSzPost; dsimp only at hSzPost
-  rw [ChainCommit.readByteArray_size, hLenEq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)] at hSzPost
+  rw [readByteArray_size, hLenEq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)] at hSzPost
   exact hSzNe hSzPost
 
 theorem mkt_slot_rewBps_preserved
@@ -734,7 +734,7 @@ theorem mkt_slot_rewBps_preserved
     rw [hMSz] at hEmp; exact absurd hEmp (by decide)
   | some old =>
     have hOr : c.acctOrEmpty (metas[jm]'hjm).key = old := by unfold Chain.acctOrEmpty; rw [hkj, hC]
-    obtain ⟨a', hA', hAOwn, _, _, _, _, hAU64, _⟩ :=
+    obtain ⟨a', hA', hAOwn, _, _, _, _, _, hAU64, _⟩ :=
       commitTx_writable_slot_read c metas signers ix df.percProgId sPost k old hB hC jm hjm hkj hndM hWrt hHdrO hHdrL
     have hA'Eq : a' = readChainAcctFromSlot sPost k (accPtr ACC_MEM_LO (txAccSpecs c metas signers) jm) (c.acctOrEmpty k).executable := by
       obtain ⟨j', hj', hkj', hnd', hc'⟩ := commitTx_writable_slot c metas signers sPost hWrt
@@ -744,7 +744,7 @@ theorem mkt_slot_rewBps_preserved
     have hOldSz : old.data.size = MktOff.size.toNat := by rw [← hOr]; exact hMSz
     have hOldMag : byteArrayReadU32 old.data MktOff.magic.toNat = MAGIC_MARKET := by
       have h := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hjm hndM 0 (by rw [hOr, hOldSz]; decide)
-      dsimp only at h; rw [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h
+      rw [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h
       exact h.symm.trans hPreMag
     have hPreRew := hRew0 k old hC (hAOwn.symm.trans hOwn) hOldSz hOldMag
     rw [hAU64 MktOff.rewardBps.toNat (by rw [hOldSz]; decide), show UInt64.ofNat MktOff.rewardBps.toNat = MktOff.rewardBps from rfl, hRewEq]
@@ -875,7 +875,7 @@ theorem commitTx_dex_vault_pair_conserved
   have hOrV : c.acctOrEmpty (metas[jv]'hjv).key = vA := by unfold Chain.acctOrEmpty; rw [hVpEqK, hVAcc]
   have hIv := slotInfo c metas signers ix df.percProgId hB hjv hndV
   have hPDv := dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) jv) (by omega)
-  obtain ⟨dexA', hD', hDO', hDSz', _, _, hDU32, hDU64, hDPk⟩ :=
+  obtain ⟨dexA', hD', hDO', hDSz', _, _, _, hDU32, hDU64, hDPk⟩ :=
     commitTx_writable_slot_read c metas signers ix df.percProgId sPost df.dexKey dexA hB hDAcc jd hjd hDexEq hndD hWrtD hHdrD.1 hHdrD.2
   have hMagPre := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hjd hndD DexOff.magic.toNat (by rw [hOrD, hDSz0]; decide)
   rw [hOrD, show UInt64.ofNat DexOff.magic.toNat = DexOff.magic from rfl] at hMagPre
@@ -901,10 +901,10 @@ theorem commitTx_dex_vault_pair_conserved
     rw [hDU64 DexOff.vaultBalance.toNat (by rw [hDSz0]; decide)]; rfl
   have hDMag'2 : byteArrayReadU32 dexA'.data DexOff.magic.toNat = MAGIC_DEX := by
     rw [hDU32 DexOff.magic.toNat (by rw [hDSz0]; decide), show UInt64.ofNat DexOff.magic.toNat = DexOff.magic from rfl, hDMag', hMagPre]; exact hDMag
-  have hDVp'2 : ChainCommit.byteArrayReadPubkey dexA'.data DexOff.vaultPda.toNat = df.vaultTokKey := by
+  have hDVp'2 : byteArrayReadPubkey dexA'.data DexOff.vaultPda.toNat = df.vaultTokKey := by
     rw [hDPk DexOff.vaultPda.toNat (by rw [hDSz0]; decide), show UInt64.ofNat DexOff.vaultPda.toNat = DexOff.vaultPda from rfl, readPubkey_eq_of_user hDVp', hVpPre]; exact hDVp
   by_cases hWrtV : metaIsWritable metas df.vaultTokKey
-  · obtain ⟨vA', hV', hVO, hVSz, hVByte, _, hVU32, hVU64, hVPk⟩ :=
+  · obtain ⟨vA', hV', hVO, hVSz, _, hVByte, _, hVU32, hVU64, hVPk⟩ :=
       commitTx_writable_slot_read c metas signers ix df.percProgId sPost df.vaultTokKey vA hB hVAcc jv hjv hVpEqK hndV hWrtV hHdrV.1 hHdrV.2
     rw [hOrV, hVInit.2.1] at hIv
     have h64 : (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) jv) + 64).toNat =
@@ -919,7 +919,7 @@ theorem commitTx_dex_vault_pair_conserved
       rw [hEqM, hIv.2.2.2.2.2.2.2.2 i hi]
     have hSt : vA'.splState = 1 := by unfold ChainAcct.splState; rw [hVByteUnch 108 (by decide) (by decide)]; exact hVInit.2.2
     have hOwnV : vA'.splOwner = df.vaultPdaKey := by
-      rw [show vA'.splOwner = ChainCommit.byteArrayReadPubkey vA'.data 32 from rfl, hVPk 32 (by rw [hVInit.2.1]; decide)]
+      rw [show vA'.splOwner = byteArrayReadPubkey vA'.data 32 from rfl, hVPk 32 (by rw [hVInit.2.1]; decide)]
       have h32 : (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) jv) + UInt64.ofNat 32).toNat = (accPtr ACC_MEM_LO (txAccSpecs c metas signers) jv).toNat + 88 + 32 := by
         rw [u64_add_ofNat_toNat_noWrap (by rw [hPDv]; omega), hPDv]
       rw [readPubkey_eq_of_mem_agree (s2 := sPre) (by rw [h32]; omega) (by rw [h32]; omega) fun x _ hx => by
@@ -985,7 +985,7 @@ theorem commitTx_mkt_ins_of_nav
       chainMktInsurance (commitTx c metas signers sPost) mKey * chainMktTotalInsShares c mKey := by
   obtain ⟨mA, hMAcc, hMOwn, hMSz0, hMMag, hMDex, hMSt, hMFb, hMInsPos, hMShPos⟩ := hMkt0
   by_cases hWrtM : metaIsWritable metas mKey
-  · obtain ⟨mA', hM', hMO, hMSzPost, hMByte, hMU16, hMU32, hMU64, hMPk⟩ :=
+  · obtain ⟨mA', hM', hMO, hMSzPost, _, hMByte, hMU16, hMU32, hMU64, hMPk⟩ :=
       commitTx_writable_slot_read c metas signers ix df.percProgId sPost mKey mA hB hMAcc jm hjm hHitM hndM hWrtM hHdrM.1 hHdrM.2
     have hOrM : c.acctOrEmpty (metas[jm]'hjm).key = mA := by unfold Chain.acctOrEmpty; rw [hHitM, hMAcc]
     have hIm := slotInfo c metas signers ix df.percProgId hB hjm hndM

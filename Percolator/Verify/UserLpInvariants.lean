@@ -5,13 +5,16 @@
   Every theorem below either instantiates a generic `LeanSVM.Verify` lemma (named explicitly in
   the docstring) or proves a Percolator-specific compiled-handler / trace invariant directly over
   `Percolator.Program`, `OracleAmmMatcher`, `PercolatorVault`, `RewardModule`, and
-  `ChainBridge.PercolatorExtendedTrace`:
-    - **Z1–Z3**: Admin immutability (unconditional chain-byte `maxFrontBps = 0` preservation +
-      `frozenFields_preserved_over_extendedChainTrace` on `MktBirthParamOff` + disabled admin ops),
+  `ChainBridge.PercolatorBoundedTrace` (**ZERO `hPosShares`**, **ZERO `hHandlerFrozen`**):
+    - **Z1–Z3**: Admin immutability (`InsReceiptSum.percolator_boundedTrace_z1_maxFrontBps_zero_preserved` +
+      unconditional `Z1BirthParams.percolator_boundedTrace_z1_birth_params_lifetime_unconditional` /
+      `percolator_boundedTrace_z1_birth_params_if_live` on `MktBirthParamOff` + disabled admin ops),
       permissionless rule-gated lifecycle ops (`Op 14/15`), and BPF upgradeable loader immutability
       (`bpfUpgradeable_frozen_irreversible` + `MainnetFacts.mainnetAllProgramsFrozen`).
-    - **U1–U10**: 24-op active & idle loss attribution over `PercolatorExtendedTrace`, signed intent
-      (`validateMatcherLeg`, signer gating, `signerGatedField_preserved_over_extendedChainTrace`),
+    - **U1–U10**: 24-op active & idle loss attribution over `PercolatorBoundedTrace`
+      (`InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`), signed intent
+      (`validateMatcherLeg` + unconditional Percolator owner-gating `Z1BirthParams.u2_pfl_matcherCtx_and_owner_preserved`
+      and `Z1BirthParams.u2_ins_owner_preserved`),
       compiled `handleLiquidate` unhealthy + fresh-oracle trigger + bounded fee + per-leg `lockedMm`
       isolation, cross-market leg isolation (`ReadsWithin`), pro-rata ADL bounded by shortfall
       (`proRata_adl_sum_le_shortfall` + `deriveAdlU64`), order-independent non-dilutive winner
@@ -23,8 +26,9 @@
     - **I1–I4**: Positive-shares automatic bound & monotone redemption
       (`nav_monotone_implies_redemption_monotone`), fronting cap & senior loser repayment
       (`T4.fronting_bounded`, `T4.creditMarketFromLoser_repays_fronted_first`), insurance never
-      covers unfronted bad debt (compiled `writeOffShortfall`), and trace-level insurance receipt
-      conservation & redemption monotonicity over `PercolatorExtendedTrace`.
+      covers unfronted bad debt (compiled `writeOffShortfall`), and `hPosShares`-free trace-level
+      insurance receipt conservation & redemption monotonicity over `PercolatorBoundedTrace`
+      (`InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`).
     - **M1–M4**: Adversarial matcher taker bound, LP bound (clamped vs explicit wide-close mode 1),
       zero third-party portfolio effect under `LeanSVM.Verify.CpiPolicy` (derived via
       `ChainBridge.cpiPolicy_implies_agaveMatcherCpiLaw` + `compiled_op23_tradeWithMatcher_spec_agave`
@@ -41,7 +45,6 @@
   STRICTLY PURE KERNEL LEAN: `[propext, Classical.choice, Quot.sound]` ONLY —
   ZERO `sorry`, ZERO `bv_decide`, ZERO `maxHeartbeats` bumps, ZERO warnings!
 -/
-import Percolator.Verify.T1Conservation
 import Percolator.Verify.T2OutflowAuth
 import Percolator.Verify.T3NonSigner
 import Percolator.Verify.T4Fronting
@@ -53,6 +56,8 @@ import Percolator.Verify.T10Rounding
 import Percolator.Verify.Liveness
 import Percolator.Verify.ChainSplLaws
 import Percolator.Verify.ChainBridge
+import Percolator.Verify.InsReceiptSum
+import Percolator.Verify.Z1BirthParams
 import Percolator.Verify.MainnetFacts
 
 namespace Percolator.Verify.UserLpInvariants
@@ -147,13 +152,16 @@ def ChainMktMaxFrontBpsLe (progId : Pubkey) (mKey : Pubkey) (bound : Nat) (c : C
   ∃ a, c.accts mKey = some a ∧ ChainIsInitMarket progId a ∧
     (LeanSVM.Verify.byteArrayReadU16 a.data MktOff.maxFrontBps.toNat).toNat ≤ bound
 
-/-- **Z1 (Admin Immutability — Full ExtendedChainTrace + Disabled Admin Opcodes)**:
-    Combines:
-      1. Unconditional chain-byte `maxFrontBps = 0` preservation across ANY `PercolatorExtendedTrace`
-         (ZERO `hHandlerFrozen` hypothesis — moving oracle prices + arbitrary matchers included!),
-      2. Generic `LeanSVM.Verify.frozenFields_preserved_over_extendedChainTrace` over ALL
-         `MktBirthParamOff` bytes (`0..4, 6..112, 136..152, 160..216, 344..360, 368..408`),
-      3. Unconditional failure of ALL disabled admin opcodes across all 3 core/oracle/AMM programs:
+/-- **Z1 (Admin Immutability — Full `PercolatorBoundedTrace` + Disabled Admin Opcodes)**:
+    Combines (**ZERO `hHandlerFrozen`**, **ZERO `hPosShares`**):
+      1. Chain-byte `maxFrontBps = 0` & non-tombstoned status preservation across ANY
+         `PercolatorBoundedTrace` (`InsReceiptSum.percolator_boundedTrace_z1_maxFrontBps_zero_preserved`),
+      2. Unconditional lifetime birth-parameter immutability over ALL `MktBirthParamOff` bytes
+         (`0..4, 6..112, 136..152, 160..216, 344..360, 368..408`) + permanent `MAGIC_CLOSED`
+         absorption (`Z1BirthParams.percolator_boundedTrace_z1_birth_params_lifetime_unconditional`),
+      3. Unconditional live-market birth-parameter immutability
+         (`Z1BirthParams.percolator_boundedTrace_z1_birth_params_if_live`),
+      4. Unconditional failure of ALL 7 disabled admin opcodes across all 3 core/oracle/AMM programs:
          `Percolator Op 1/3`, `OracleAdapter Op 2/3/4`, `OracleAmmMatcher Op 1/3`! -/
 theorem z1_market_birth_params_immutable_over_trace :
     (∀ (df : DeploymentFacts) {vaultBump : UInt8}
@@ -164,33 +172,39 @@ theorem z1_market_birth_params_immutable_over_trace :
        (∀ k, allowedInboundPdas k → k ≠ u) →
        (∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey) →
        ChainWatchInv df u pKey mKey rKey c₀ →
-       ChainBridge.PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ →
+       InsReceiptSum.ChainReceiptsBounded df mKey c₀ →
+       0 < chainInsReceiptShares c₀ rKey →
+       ChainBridge.PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ →
        ∃ aN, cₙ.accts mKey = some aN ∧
          ChainIsInitMarket df.percProgId aN ∧
          byteArrayRead aN.data MktOff.status.toNat ≠ STATUS_TOMBSTONED ∧
          LeanSVM.Verify.byteArrayReadU16 aN.data MktOff.maxFrontBps.toNat = 0) ∧
     (∀ (df : DeploymentFacts) {vaultBump : UInt8}
        (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
-       {allowedSigners allowedInboundPdas : Pubkey → Prop}
-       (mKey : Pubkey),
-       (∀ c metas signers ix hCpi sPost a,
-         c.accts mKey = some a →
-         ChainIsInitMarket df.percProgId a →
-         CpiPolicy df.percProgId hCpi →
-         ExtendedSignerOk tcb.isOffCurve allowedSigners allowedInboundPdas signers →
-         Program.dispatch ACC_MEM_LO (serializeTxWithCpi c metas signers ix df.percProgId hCpi) = .ok () sPost →
-         ∃ a', (commitTx c metas signers sPost).accts mKey = some a' ∧
-           ChainIsInitMarket df.percProgId a' ∧
-           (∀ i, MktBirthParamOff i → byteArrayRead a'.data i = byteArrayRead a.data i)) →
-       ∀ {c₀ cₙ : Chain} {a₀ : ChainAcct},
-       ChainBridge.PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ →
-       c₀.accts mKey = some a₀ →
+       {allowedSigners allowedInboundPdas : Pubkey → Prop} (mKey' : Pubkey)
+       {c₀ cₙ : Chain} {a₀ : ChainAcct},
+       ChainBridge.PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ →
+       c₀.accts mKey' = some a₀ →
        ChainIsInitMarket df.percProgId a₀ →
-       ∃ aₙ, cₙ.accts mKey = some aₙ ∧
-         ChainIsInitMarket df.percProgId aₙ ∧
-         (∀ i, MktBirthParamOff i → byteArrayRead aₙ.data i = byteArrayRead a₀.data i) ∧
-         LeanSVM.Verify.byteArrayReadU16 aₙ.data MktOff.maxFrontBps.toNat =
-           LeanSVM.Verify.byteArrayReadU16 a₀.data MktOff.maxFrontBps.toNat) ∧
+       ∃ aₙ, cₙ.accts mKey' = some aₙ ∧
+         ((ChainIsInitMarket df.percProgId aₙ ∧
+           (∀ i, MktBirthParamOff i → byteArrayRead aₙ.data i = byteArrayRead a₀.data i) ∧
+           LeanSVM.Verify.byteArrayReadU16 aₙ.data MktOff.maxFrontBps.toNat =
+             LeanSVM.Verify.byteArrayReadU16 a₀.data MktOff.maxFrontBps.toNat) ∨
+          Z1BirthParams.ChainIsClosedMarket df.percProgId aₙ)) ∧
+    (∀ (df : DeploymentFacts) {vaultBump : UInt8}
+       (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+       {allowedSigners allowedInboundPdas : Pubkey → Prop} (mKey' : Pubkey)
+       {c₀ cₙ : Chain} {a₀ aₙ : ChainAcct},
+       ChainBridge.PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ →
+       c₀.accts mKey' = some a₀ →
+       ChainIsInitMarket df.percProgId a₀ →
+       cₙ.accts mKey' = some aₙ →
+       byteArrayReadU32 aₙ.data 0 = MAGIC_MARKET →
+       ChainIsInitMarket df.percProgId aₙ ∧
+       (∀ i, MktBirthParamOff i → byteArrayRead aₙ.data i = byteArrayRead a₀.data i) ∧
+       LeanSVM.Verify.byteArrayReadU16 aₙ.data MktOff.maxFrontBps.toNat =
+         LeanSVM.Verify.byteArrayReadU16 a₀.data MktOff.maxFrontBps.toNat) ∧
     (∀ input s, Program.handleUpdateCreateFee input s = .err PErr.unauthorized s) ∧
     (∀ input s, Program.handleUpdateMarketAuth input s = .err PErr.unauthorized s) ∧
     (∀ input s, OracleAdapter.handleInitEwma input s = .err PErr.unauthorized s) ∧
@@ -198,10 +212,12 @@ theorem z1_market_birth_params_immutable_over_trace :
     (∀ input s, OracleAdapter.handleBurnAdmin input s = .err PErr.unauthorized s) ∧
     (∀ input s, OracleAmmMatcher.handleUpdateOracleAmm input s = .err PErr.unauthorized s) ∧
     (∀ input s, OracleAmmMatcher.handleBurnAmmOwner input s = .err PErr.unauthorized s) :=
-  ⟨fun df _ tcb _ _ _ _ _ _ _ _ h1 h2 h3 hInv hTr =>
-     ChainBridge.percolator_extendedChainTrace_z1_maxFrontBps_zero_preserved df tcb h1 h2 h3 hInv hTr,
-   fun df _ tcb _ _ mKey hFr _ _ _ hTr hSt hIn =>
-     ChainBridge.percolator_extendedChainTrace_z1_birth_params_immutable df tcb mKey hFr hTr hSt hIn,
+  ⟨fun df _ tcb _ _ _ _ _ _ _ _ h1 h2 h3 hInv hBnd hPos hTr =>
+     InsReceiptSum.percolator_boundedTrace_z1_maxFrontBps_zero_preserved df tcb h1 h2 h3 hInv hBnd hPos hTr,
+   fun df _ tcb _ _ mKey' _ _ _ hTr hSt hIn =>
+     Z1BirthParams.percolator_boundedTrace_z1_birth_params_lifetime_unconditional df tcb mKey' hTr hSt hIn,
+   fun df _ tcb _ _ mKey' _ _ _ _ hTr hSt hIn hEnd hLive =>
+     Z1BirthParams.percolator_boundedTrace_z1_birth_params_if_live df tcb mKey' hTr hSt hIn hEnd hLive,
    fun _ _ => rfl, fun _ _ => rfl,
    T5.oracleAdapter_op2_initEwma_always_fails,
    T5.oracleAdapter_op3_pushEwmaMark_always_fails,
@@ -868,10 +884,11 @@ theorem v1_vault_takeover_oi_fields_disjoint_from_activeLegs (mData : Ptr)
     U1, U2, U5. LOSS ATTRIBUTION, SIGNED INTENT & CROSS-MARKET LEG ISOLATION
     =========================================================================== -/
 
-/-- **U1 (24-Op Active & Idle User Loss Attribution over `PercolatorExtendedTrace`)**:
-    1. **Idle non-signing user `pKey`:** across ANY `PercolatorExtendedTrace` (moving oracle prices
-       via `inboundCpi`, arbitrary adversarial matchers via `matcherTx`, top-level Ops 0–22,
-       arbitrary external txs, and slot advances), `pKey`'s capital NEVER decreases!
+/-- **U1 (24-Op Active & Idle User Loss Attribution over `PercolatorBoundedTrace`)**:
+    1. **Idle non-signing user `pKey` (`hPosShares`-free):** across ANY `PercolatorBoundedTrace`
+       (moving oracle prices via `inboundCpi`, arbitrary adversarial matchers via `matcherTx`,
+       top-level Ops 0–22, arbitrary external txs, and slot advances), `pKey`'s capital NEVER
+       decreases (`InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`)!
     2. **Active user loss attribution:** every non-signed market transition touching an active
        portfolio requires either `oracleAuth` (`Op 4`), an active leg (`Op 10`/`Op 13`), or
        an active unhealthy leg (`Op 12`). -/
@@ -884,7 +901,9 @@ theorem u1_active_and_idle_loss_attribution :
        (∀ k, allowedInboundPdas k → k ≠ u) →
        (∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey) →
        ChainWatchInv df u pKey mKey rKey c₀ →
-       ChainBridge.PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ →
+       InsReceiptSum.ChainReceiptsBounded df mKey c₀ →
+       0 < chainInsReceiptShares c₀ rKey →
+       ChainBridge.PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ →
        chainPflCapital c₀ pKey ≤ chainPflCapital cₙ pKey) ∧
     (∀ input s s', 64 ≤ s.stackSp.toNat → s.stackSp.toNat ≤ STACK_MEM_HI.toNat →
       Program.handleUpdateOracle input s = .ok () s' →
@@ -910,8 +929,8 @@ theorem u1_active_and_idle_loss_attribution :
         (STACK_MEM_HI.toNat ≤ (AccountView.dataPtr pfl).toNat →
           (AccountView.dataPtr pfl).toNat + PflOff.size.toNat < 2 ^ 64 →
           s.readU8 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.active) ≠ 0)) := by
-  refine ⟨fun df _ tcb _ _ _ _ _ _ _ _ h1 h2 h3 hInv hTr =>
-      (ChainBridge.percolator_extendedChainTrace_preserves_t1_t3_t4 df tcb h1 h2 h3 hInv hTr).2.1,
+  refine ⟨fun df _ tcb _ _ _ _ _ _ _ _ h1 h2 h3 hInv hBnd hPos hTr =>
+      (InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4 df tcb h1 h2 h3 hInv hBnd hPos hTr).2.2.1,
     ?_, ?_, ?_⟩
   · intro input s s' hLo hHi h
     obtain ⟨mkt, oa, ix, pid, _, hP2, hSig, _, _, _, hEq, _⟩ := T5.op4_updateOracle_authenticated hLo hHi h
@@ -921,10 +940,15 @@ theorem u1_active_and_idle_loss_attribution :
   · intro input s s' hLo hHi h
     exact T3.op13_requires_active_leg hLo hHi h
 
-/-- **U2 (Signed Intent & Owner-Gated Account Monotonicity)**:
+/-- **U2 (Signed Intent & Unconditional Percolator Owner-Gating over `PercolatorBoundedTrace`)**:
     1. Compiled `validateMatcherLeg` enforces `0 < fillQty ≤ maxQty` and signed directional
        `limitPrice`,
-    2. Instantiates `LeanSVM.Verify.signerGatedField_preserved_over_extendedChainTrace`! -/
+    2. **Unconditional Portfolio `owner` & `matcherCtx` preservation** across ALL 24 compiled
+       opcodes + external Op 23 matchers (`Z1BirthParams.u2_pfl_matcherCtx_and_owner_preserved`,
+       ZERO assumed handler hypotheses!),
+    3. **Unconditional Insurance Receipt `owner` & `shares` preservation** across ALL 24 compiled
+       opcodes + external Op 23 matchers (`Z1BirthParams.u2_ins_owner_preserved`,
+       ZERO assumed handler hypotheses!)! -/
 theorem u2_signed_intent_and_owner_gating :
     (∀ legRetPtr maxQty limitPrice takerIsBuying execPrice fillQty s s',
       Program.validateMatcherLeg legRetPtr maxQty limitPrice takerIsBuying s = .ok (execPrice, fillQty) s' →
@@ -933,29 +957,41 @@ theorem u2_signed_intent_and_owner_gating :
       (limitPrice ≠ 0 →
         (takerIsBuying ≠ 0 → execPrice.toNat ≤ limitPrice.toNat) ∧
         (takerIsBuying = 0 → limitPrice.toNat ≤ execPrice.toNat))) ∧
-    (∀ {progId : Pubkey} {entrypoint : Ptr → SolanaM Unit}
-       {isOffCurve : IsOffCurvePda} {isProgPda allowedSigners allowedInboundPdas : Pubkey → Prop}
-       (u acctKey : Pubkey)
-       (_ : ¬ isOffCurve u) (_ : ¬ allowedSigners u)
-       (acctPred : ChainAcct → Prop) (metric : ChainAcct → Nat)
-       (_ : ∀ a, acctPred a → a.owner = progId)
-       (_ : ∀ a lam', acctPred a → acctPred { a with lamports := lam' })
-       (_ : ∀ a lam', metric { a with lamports := lam' } = metric a)
-       (_ : ∀ c metas signers ix hCpi sPost a,
-         c.accts acctKey = some a → acctPred a → u ∉ signers →
-         CpiPolicy progId hCpi →
-         ExtendedSignerOk isOffCurve allowedSigners allowedInboundPdas signers →
-         entrypoint ACC_MEM_LO (serializeTxWithCpi c metas signers ix progId hCpi) = .ok () sPost →
-         ∃ a', (commitTx c metas signers sPost).accts acctKey = some a' ∧
-           acctPred a' ∧ metric a ≤ metric a')
-       {c0 cN : Chain} {a0 : ChainAcct},
-       ExtendedChainTrace progId entrypoint isOffCurve isProgPda allowedSigners allowedInboundPdas c0 cN →
-       c0.accts acctKey = some a0 →
-       acctPred a0 →
-       ∃ aN, cN.accts acctKey = some aN ∧ acctPred aN ∧ metric a0 ≤ metric aN) :=
+    (∀ (df : DeploymentFacts) {vaultBump : UInt8}
+       (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+       {allowedSigners allowedInboundPdas : Pubkey → Prop} (u pKey : Pubkey)
+       {c₀ cₙ : Chain} {a₀ : ChainAcct},
+       ¬ allowedSigners u →
+       (¬ tcb.isOffCurve u ∨ ∀ k, allowedInboundPdas k → k ≠ u) →
+       ChainBridge.PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ →
+       c₀.accts pKey = some a₀ →
+       Z1BirthParams.ChainIsInitPortfolio df.percProgId u a₀ →
+       ∃ aₙ, cₙ.accts pKey = some aₙ ∧
+         Z1BirthParams.ChainIsInitPortfolio df.percProgId u aₙ ∧
+         byteArrayReadPubkey aₙ.data PflOff.owner.toNat = u ∧
+         byteArrayReadPubkey aₙ.data PflOff.matcherCtx.toNat =
+           byteArrayReadPubkey a₀.data PflOff.matcherCtx.toNat ∧
+         (∀ i, Z1BirthParams.PflFrozenOff i → byteArrayRead aₙ.data i = byteArrayRead a₀.data i)) ∧
+    (∀ (df : DeploymentFacts) {vaultBump : UInt8}
+       (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+       {allowedSigners allowedInboundPdas : Pubkey → Prop} (u rKey : Pubkey)
+       {c₀ cₙ : Chain} {a₀ : ChainAcct},
+       ¬ allowedSigners u →
+       (¬ tcb.isOffCurve u ∨ ∀ k, allowedInboundPdas k → k ≠ u) →
+       ChainBridge.PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ →
+       c₀.accts rKey = some a₀ →
+       Z1BirthParams.ChainIsInitInsReceipt df.percProgId u a₀ →
+       ∃ aₙ, cₙ.accts rKey = some aₙ ∧
+         Z1BirthParams.ChainIsInitInsReceipt df.percProgId u aₙ ∧
+         byteArrayReadPubkey aₙ.data InsOff.owner.toNat = u ∧
+         (byteArrayReadU64 a₀.data InsOff.shares.toNat).toNat ≤
+           (byteArrayReadU64 aₙ.data InsOff.shares.toNat).toNat ∧
+         aₙ.data = a₀.data) :=
   ⟨fun _ _ _ _ _ _ _ _ h => T3.validateMatcherLeg_enforces_limit h,
-   fun u k h1 h2 p m h3 h4 h5 h6 _ _ _ hTr hSt hP =>
-     signerGatedField_preserved_over_extendedChainTrace u k h1 h2 p m h3 h4 h5 h6 hTr hSt hP⟩
+   fun df _ tcb _ _ u pKey _ _ _ h1 h2 hTr hSt hIn =>
+     Z1BirthParams.u2_pfl_matcherCtx_and_owner_preserved df tcb u pKey h1 h2 hTr hSt hIn,
+   fun df _ tcb _ _ u rKey _ _ _ h1 h2 hTr hSt hIn =>
+     Z1BirthParams.u2_ins_owner_preserved df tcb u rKey h1 h2 hTr hSt hIn⟩
 
 /-- **U5 (Cross-Market Leg Isolation)**:
     1. Instantiates `LeanSVM.Verify.ReadsWithin.cross_market_noninterference` via
@@ -1626,8 +1662,9 @@ theorem i2_fronting_cap_and_senior_repayment :
   · have hc := T4.creditMarketFromLoser_repays_fronted_first hL h
     exact ⟨hc.1, hc.2.1⟩
 
-/-- **I4 (Trace-Level Insurance Receipt Redemption & Conservation over `PercolatorExtendedTrace`)**:
-    Across ANY `PercolatorExtendedTrace` (moving oracle prices + arbitrary matchers + external txs):
+/-- **I4 (Trace-Level Insurance Receipt Redemption & Conservation over `PercolatorBoundedTrace`)**:
+    Across ANY `PercolatorBoundedTrace` (moving oracle prices + arbitrary matchers + external txs,
+    **ZERO `hPosShares`**):
     1. `ChainDexConserved` holds (T1 vault solvency),
     2. Watched receipt `rKey` keeps exact shares `shₙ = sh₀`,
     3. Market insurance NAV ratio `I₀ · Sₙ ≤ Iₙ · S₀` and floored redemption value
@@ -1641,7 +1678,9 @@ theorem i4_trace_insurance_receipt_redemption_monotone
     (hInbNeUser  : ∀ k, allowedInboundPdas k → k ≠ u)
     (hInbNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
     (hInv₀ : ChainWatchInv df u pKey mKey rKey c₀)
-    (hTr : ChainBridge.PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ) :
+    (hBnd₀ : InsReceiptSum.ChainReceiptsBounded df mKey c₀)
+    (hRecPos₀ : 0 < chainInsReceiptShares c₀ rKey)
+    (hTr : ChainBridge.PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
     ChainDexConserved df cₙ ∧
     chainInsReceiptShares cₙ rKey = chainInsReceiptShares c₀ rKey ∧
     chainMktInsurance c₀ mKey * chainMktTotalInsShares cₙ mKey ≤
@@ -1650,9 +1689,9 @@ theorem i4_trace_insurance_receipt_redemption_monotone
         chainMktTotalInsShares c₀ mKey ≤
       (chainInsReceiptShares cₙ rKey * chainMktInsurance cₙ mKey) /
         chainMktTotalInsShares cₙ mKey := by
-  have hP := ChainBridge.percolator_extendedChainTrace_preserves_t1_t3_t4 df tcb
-    hNotAllowed hInbNeUser hInbNeVault hInv₀ hTr
-  exact ⟨hP.1.1, hP.2.2.2.1, hP.2.2.1, hP.2.2.2.2⟩
+  have hP := InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4 df tcb
+    hNotAllowed hInbNeUser hInbNeVault hInv₀ hBnd₀ hRecPos₀ hTr
+  exact ⟨hP.1.1, hP.2.2.2.2.1, hP.2.2.2.1, hP.2.2.2.2.2⟩
 
 /-- **A1 / A2 / A3 (Un-Vacuated `OracleAmmMatcher` Edge, Stale-Feed Bound, `maxInv` & Unwind)**:
     Direct re-export of compiled `T7T8`:

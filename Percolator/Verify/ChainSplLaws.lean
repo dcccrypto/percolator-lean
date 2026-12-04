@@ -454,7 +454,7 @@ private theorem splTransfer_nonNative_post
       rw [← hMidToS_pk _ (by omega) (by omega), ← hMidToS_pk _ (by omega) (by omega)]
       exact (memEq32_iff_readPubkey_eq sMid _ _).mp hOw
     · right
-      rw [← hMidToS_u32 _ (by omega) (by omega), ← ChainCpi.memReadU32_eq_readU32]; exact hDel1
+      rw [← hMidToS_u32 _ (by omega) (by omega), ← memReadU32_eq_readU32]; exact hDel1
   refine ⟨hBalGe', hSrcSpl, hDstSpl, hAuth', ?_, ?_⟩
   · intro hNe
     have hDNe : AccountView.dataPtr src ≠ AccountView.dataPtr dst := by
@@ -523,7 +523,7 @@ private theorem splTransfer_nonNative_post
         suffices hProp : propMem a = sMid.mem a by rw [hProp]; split <;> exact hMemAcc a haLo
         rcases haDel with hDel0 | hOutDel
         · have hDel0M : memReadU32 sMid.mem (AccountView.dataPtr src + 72) = 0 := by
-            rw [ChainCpi.memReadU32_eq_readU32, hMidToS_u32 _ (by omega) (by omega)]; exact hDel0
+            rw [memReadU32_eq_readU32, hMidToS_u32 _ (by omega) (by omega)]; exact hDel0
           exact (defaultCpiHandler_splTransferChecked_delZero_frame sMid.mem propMem inv _ _ _ _ []
             hTokInv (by rw [hDLen]; decide) hOp12 hInfos hPropCall hDel0M hSNat
             (by dsimp only; rw [hSrcD64]; omega) (by dsimp only; rw [hDstD64]; omega)).2 a
@@ -622,7 +622,7 @@ theorem safeSplCpiHandler_splLaw (dexKey vaultPdaKey : LeanSVM.Verify.Pubkey) :
       u64_add_toNat_noWrap (by have : (72 : UInt64).toNat = 72 := rfl; omega)
     have hDel0S : s.readU32 (AccountView.dataPtr src + 72) = 0 := by
       rw [← readU32_eq_of_memEqRange (by omega) (fun x hx => hMemAcc x (by unfold inSpan at hx; omega))]
-      rw [← ChainCpi.memReadU32_eq_readU32]; exact hDel0M
+      rw [← memReadU32_eq_readU32]; exact hDel0M
     have hPost := splTransfer_nonNative_post s sMid s' (s.stackSp - 448) tokProg src mint dst pda
       amt (s.stackSp - 104 + 88) 1 propMem hMemAcc hPropDef hMem' hDLen hOp12 hAmt hTokInv
       hSB.1 hSB.2 hDB.1 hDB.2 hAB.1 hAB.2 hInfos hSNat hDisjOrSame
@@ -748,7 +748,7 @@ theorem tokenTransferChecked_swap_to_safe
       (fun x hx => hMemAcc x (Nat.le_trans hTokLo (Nat.le_trans (Nat.le_add_right _ 8) (hKTok ▸ hx.1))))]
     exact hTokProg
   have hMidU32 : ∀ p : Ptr, ACC_MEM_LO.toNat ≤ p.toNat → p.toNat + 4 ≤ 2 ^ 64 → memReadU32 sMid.mem p = s.readU32 p :=
-    fun p hlo hhi => by rw [ChainCpi.memReadU32_eq_readU32]; exact readU32_eq_of_memEqRange hhi (fun x hx => hMemAcc x (Nat.le_trans hlo hx.1))
+    fun p hlo hhi => by rw [memReadU32_eq_readU32]; exact readU32_eq_of_memEqRange hhi (fun x hx => hMemAcc x (Nat.le_trans hlo hx.1))
   have hSrc109 : (AccountView.dataPtr src + 109).toNat = src.toNat + 197 := by
     rw [u64_add_toNat_noWrap (by rw [hDSrc]; have : (109 : UInt64).toNat = 109 := rfl; omega), hDSrc]; rfl
   have hDst109 : (AccountView.dataPtr dst + 109).toNat = dst.toNat + 197 := by
@@ -842,7 +842,7 @@ theorem tokenTransferCheckedSigned_swap_to_safe
       (fun x hx => hMemAcc x (Nat.le_trans hTokLo (Nat.le_trans (Nat.le_add_right _ 8) (hKTok ▸ hx.1))))]
     exact hTokProg
   have hMidU32 : ∀ p : Ptr, ACC_MEM_LO.toNat ≤ p.toNat → p.toNat + 4 ≤ 2 ^ 64 → memReadU32 sMid.mem p = s.readU32 p :=
-    fun p hlo hhi => by rw [ChainCpi.memReadU32_eq_readU32]; exact readU32_eq_of_memEqRange hhi (fun x hx => hMemAcc x (Nat.le_trans hlo hx.1))
+    fun p hlo hhi => by rw [memReadU32_eq_readU32]; exact readU32_eq_of_memEqRange hhi (fun x hx => hMemAcc x (Nat.le_trans hlo hx.1))
   have hSrc32 : (AccountView.dataPtr src + 32).toNat = src.toNat + 120 := by
     rw [u64_add_toNat_noWrap (by rw [hDSrc]; have : (32 : UInt64).toNat = 32 := rfl; omega), hDSrc]; rfl
   have hSrc72 : (AccountView.dataPtr src + 72).toNat = src.toNat + 160 := by
@@ -996,7 +996,7 @@ theorem defaultCpi_tokenTransferChecked_general_ok
         rw [u64_add_toNat_noWrap (by rw [hDSrc]; have : (72 : UInt64).toNat = 72 := rfl; omega), hDSrc]; rfl
       rw [← readU32_eq_of_memEqRange (by rw [hSrc72]; omega)
             (fun x hx => hMemAcc x (Nat.le_trans hSrcLo (Nat.le_trans (Nat.le_add_right _ 160) (hSrc72 ▸ hx.1)))),
-          ← ChainCpi.memReadU32_eq_readU32]
+          ← memReadU32_eq_readU32]
       exact hDel1
   · intro x hxLo hxS hxD
     rw [hMem' x]
@@ -1023,9 +1023,9 @@ theorem defaultCpi_tokenTransferChecked_general_ok
     have hDst109 : (AccountView.dataPtr dst + 109).toNat = dst.toNat + 197 := by
       rw [u64_add_toNat_noWrap (by rw [hDDst]; have : (109 : UInt64).toNat = 109 := rfl; omega), hDDst]; rfl
     have hEqNat := hGen.1
-    rw [ChainCpi.memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hSrc109]; omega)
+    rw [memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hSrc109]; omega)
           (fun x hx => hMemAcc x (Nat.le_trans hSrcLo (Nat.le_trans (Nat.le_add_right _ 197) (hSrc109 ▸ hx.1)))),
-        ChainCpi.memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hDst109]; omega)
+        memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hDst109]; omega)
           (fun x hx => hMemAcc x (Nat.le_trans hDstLo (Nat.le_trans (Nat.le_add_right _ 197) (hDst109 ▸ hx.1))))] at hEqNat
     constructor <;> intro h0
     · rw [h0] at hEqNat; simp only [bne_self_eq_false] at hEqNat; exact bne_eq_false_iff_eq.mp hEqNat.symm
@@ -1034,7 +1034,7 @@ theorem defaultCpi_tokenTransferChecked_general_ok
     have hDst109 : (AccountView.dataPtr dst + 109).toNat = dst.toNat + 197 := by
       rw [u64_add_toNat_noWrap (by rw [hDDst]; have : (109 : UInt64).toNat = 109 := rfl; omega), hDDst]; rfl
     have hDNatM : memReadU32 sMid.mem (AccountView.dataPtr dst + 109) = 0 := by
-      rw [ChainCpi.memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hDst109]; omega)
+      rw [memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hDst109]; omega)
         (fun x hx => hMemAcc x (Nat.le_trans hDstLo (Nat.le_trans (Nat.le_add_right _ 197) (hDst109 ▸ hx.1))))]
       exact hDNat
     have hSNatM : memReadU32 sMid.mem (AccountView.dataPtr src + 109) = 0 := by
@@ -1371,7 +1371,7 @@ theorem defaultCpi_tokenTransferCheckedSigned_general_ok
             readPubkey_eq_of_memEqRange (by rw [hKPda]; omega)
               (fun x hx => hMemAcc x (Nat.le_trans hPdaLo (Nat.le_trans (Nat.le_add_right _ 8) (hKPda ▸ hx.1))))] at h1
         exact h1.symm.trans hSrcOwn
-      · rw [ChainCpi.memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hSrc72]; omega)
+      · rw [memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hSrc72]; omega)
               (fun x hx => hMemAcc x (Nat.le_trans hSrcLo (Nat.le_trans (Nat.le_add_right _ 160) (hSrc72 ▸ hx.1)))),
             hDel0] at hDel1
         cases hDel1
@@ -1445,9 +1445,9 @@ theorem defaultCpi_tokenTransferCheckedSigned_general_ok
     have hDst109 : (AccountView.dataPtr dst + 109).toNat = dst.toNat + 197 := by
       rw [u64_add_toNat_noWrap (by rw [hDDst]; have : (109 : UInt64).toNat = 109 := rfl; omega), hDDst]; rfl
     have hEqNat := hGen.1
-    rw [ChainCpi.memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hSrc109]; omega)
+    rw [memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hSrc109]; omega)
           (fun x hx => hMemAcc x (Nat.le_trans hSrcLo (Nat.le_trans (Nat.le_add_right _ 197) (hSrc109 ▸ hx.1)))),
-        ChainCpi.memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hDst109]; omega)
+        memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hDst109]; omega)
           (fun x hx => hMemAcc x (Nat.le_trans hDstLo (Nat.le_trans (Nat.le_add_right _ 197) (hDst109 ▸ hx.1))))] at hEqNat
     constructor <;> intro h0
     · rw [h0] at hEqNat; simp only [bne_self_eq_false] at hEqNat; exact bne_eq_false_iff_eq.mp hEqNat.symm
@@ -1456,7 +1456,7 @@ theorem defaultCpi_tokenTransferCheckedSigned_general_ok
     have hDst109 : (AccountView.dataPtr dst + 109).toNat = dst.toNat + 197 := by
       rw [u64_add_toNat_noWrap (by rw [hDDst]; have : (109 : UInt64).toNat = 109 := rfl; omega), hDDst]; rfl
     have hDNatM : memReadU32 sMid.mem (AccountView.dataPtr dst + 109) = 0 := by
-      rw [ChainCpi.memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hDst109]; omega)
+      rw [memReadU32_eq_readU32, readU32_eq_of_memEqRange (by rw [hDst109]; omega)
         (fun x hx => hMemAcc x (Nat.le_trans hDstLo (Nat.le_trans (Nat.le_add_right _ 197) (hDst109 ▸ hx.1))))]
       exact hDNat
     have hSNatM : memReadU32 sMid.mem (AccountView.dataPtr src + 109) = 0 := by

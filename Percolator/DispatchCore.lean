@@ -20,7 +20,6 @@
 import LeanSVM
 import Percolator.Layout
 import Percolator.Program
-import Percolator.AbiProofs
 
 namespace Percolator.UserSecurity
 

@@ -4,10 +4,10 @@
     1. **Z1 Birth-Parameter Immutability** (`MktBirthParamOff` across ALL 24 opcodes of compiled
        `Program.dispatch`, including arbitrary external Op 23 matchers under `CpiPolicy`,
        and permanent `MAGIC_CLOSED` anti-revival after Op 19 `CloseAccount` on tombstoned markets)
-       lifted to `PercolatorExtendedTrace` with **ZERO `hHandlerFrozen` hypothesis**.
+       lifted to `PercolatorBoundedTrace` with **ZERO `hHandlerFrozen` hypothesis**.
     2. **U2 Part 2 Owner-Gated Field Preservation** (`PflOff.owner`, `PflOff.matcherCtx`,
        `InsOff.owner`, `InsOff.shares`) directly on compiled `Program.dispatch` across all 24
-       opcodes and instantiated over `PercolatorExtendedTrace` and
+       opcodes and instantiated over `PercolatorBoundedTrace` and
        `LeanSVM.Verify.signerGatedField_preserved_over_extendedChainTrace` with **ZERO assumed
        handler hypotheses**.
 
@@ -22,7 +22,7 @@ open LeanSVM hiding addU64At subU64At requireNonDup requireSigner requireWritabl
 open LeanSVM.Input
 open LeanSVM.Math
 open LeanSVM.CPI
-open LeanSVM.Verify hiding byteArrayReadPubkey
+open LeanSVM.Verify
 open Percolator
 open Percolator.Program
 open Percolator.Verify
@@ -1633,6 +1633,7 @@ private theorem prot_not_other_data {c : Chain} {metas : List TxAccMeta} {signer
   have hPDk := dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) k) (by omega)
   have hD := serializeTx_nonDup_disj_slots c metas signers ix progId hB hj hk hjk hndJ hndK
   have ⟨_, _, hBx⟩ := prot_in_slot hB hP
+  have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
   unfold inSpanNat at hIn; rcases hD with d | d <;> omega
 
 private theorem prot_not_other_slot253 {c : Chain} {metas : List TxAccMeta} {signers : List Pubkey}
@@ -1645,6 +1646,7 @@ private theorem prot_not_other_slot253 {c : Chain} {metas : List TxAccMeta} {sig
   intro hIn
   have hD := serializeTx_nonDup_disj_slots c metas signers ix progId hB hj hk hjk hndJ hndK
   have ⟨_, _, hBx⟩ := prot_in_slot hB hP
+  have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
   unfold inSpanNat at hIn; rcases hD with d | d <;> omega
 
 private theorem prot_not_dex {c : Chain} {metas : List TxAccMeta} {signers : List Pubkey}
@@ -1677,7 +1679,7 @@ private theorem prot_not_mktMut {c : Chain} {metas : List TxAccMeta} {signers : 
     have hP80 := u64_add_toNat_noWrap (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (b := 80) (by omega)
     have hMagB : byteArrayReadU32 (c.acctOrEmpty (metas[j]'hj).key).data 0 = MAGIC_MARKET := by
       have h32 := serializeTx_slot_readU32 c metas signers ix progId hB hj hndJ 0 (by rw [hMSz]; decide)
-      dsimp only at h32; rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h32; exact h32.symm.trans hMMag
+      rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h32; exact h32.symm.trans hMMag
     unfold inSpanNat at hIn
     rcases hP.2 with ⟨_, _, h1 | h2 | ⟨i, hi, hBi, hX⟩⟩ | ⟨_, hMc, _⟩ | ⟨hS, _⟩ | ⟨hS, _⟩
     · unfold inSpanNat at h1; omega
@@ -1730,7 +1732,7 @@ private theorem prot_not_fresh {c : Chain} {metas : List TxAccMeta} {signers : L
   prot_not_other_data (hndK := hndF) hB (fun hEq => by
     subst hEq
     have h32 := serializeTx_slot_readU32 c metas signers ix progId hB hj hndJ 0 (by omega)
-    dsimp only at h32; rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h32
+    rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h32
     have h0 : byteArrayReadU32 (c.acctOrEmpty (metas[j]'hj).key).data 0 = 0 := h32.symm.trans hMag0
     rcases hP.2 with ⟨_, hM, _⟩ | ⟨_, hM, _⟩ | ⟨_, hM, _⟩ | ⟨_, hM, _⟩ <;> (rw [h0] at hM; exact absurd hM (by decide))) hSz hP
 
@@ -2703,7 +2705,7 @@ private theorem op19_slotPres {c : Chain} {metas : List TxAccMeta} {signers : Li
       sPre.readU32 (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) ja)) =
         byteArrayReadU32 (c.acctOrEmpty (metas[ja]'hja).key).data 0 := fun h4 => by
     have h32 := serializeTx_slot_readU32 c metas signers ix progId hB hja hndA 0 h4
-    dsimp only at h32; rwa [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h32
+    rwa [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h32
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro j hj hnd; dsimp only; intro _ hSz hMag
     refine ⟨(hHdrOk hj hnd).1, (hHdrOk hj hnd).2, ?_⟩
@@ -7100,6 +7102,7 @@ private theorem op23_matcher_slotPres {c : Chain} {metas : List TxAccMeta} {sign
     have hNe : j ≠ jmc := fun hEq => by subst hEq; exact hMcOwnNe hP.1
     have hD := serializeTx_nonDup_disj_slots c metas signers ix progId hB hj hjmc hNe hnd hNd5
     have ⟨_, _, hBx⟩ := prot_in_slot hB hP
+    have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
     rcases hD with d | d <;> omega
   exact (hFrame x hLo hND hNT hNL hNM hNMc).trans (congrFun hMemW x)
 
@@ -7258,7 +7261,7 @@ private theorem byteArrayReadU64_eq_of_bytes {a b : ByteArray} {off : Nat}
 private theorem byteArrayReadPubkey_eq_of_bytes {a b : ByteArray} {off : Nat}
     (h : ∀ k, k < 32 → byteArrayRead a (off + k) = byteArrayRead b (off + k)) :
     byteArrayReadPubkey a off = byteArrayReadPubkey b off := by
-  unfold ChainCommit.byteArrayReadPubkey
+  unfold LeanSVM.Verify.byteArrayReadPubkey
   have g0 := byteArrayReadU64_eq_of_bytes (a := a) (b := b) (off := off) fun k hk => h k (by omega)
   have g1 := byteArrayReadU64_eq_of_bytes (a := a) (b := b) (off := off + 8) fun k hk => by simpa [Nat.add_assoc] using h (8 + k) (by omega)
   have g2 := byteArrayReadU64_eq_of_bytes (a := a) (b := b) (off := off + 16) fun k hk => by simpa [Nat.add_assoc] using h (16 + k) (by omega)
@@ -7281,7 +7284,7 @@ private theorem commitTx_mktBirth_or_closed_of_slotPres
   · obtain ⟨j, hj, hkj, hnd, _⟩ := commitTx_writable_slot c metas signers sPost hWrt
     have hOr : c.acctOrEmpty (metas[j]'hj).key = a := by unfold Chain.acctOrEmpty; rw [hkj, hGet]
     have ⟨hOwnU, hLenU, hCase⟩ := hPres.mktBirthOrClose j hj hnd (by rw [hOr]; exact hInit.1) (by rw [hOr]; exact hInit.2.1) (by rw [hOr]; exact hInit.2.2)
-    obtain ⟨a', hA', hOwn', hSz', hByte', _, hU32', _, _⟩ :=
+    obtain ⟨a', hA', hOwn', hSz', _, hByte', _, hU32', _, _⟩ :=
       commitTx_writable_slot_read c metas signers ix progId sPost mKey a hB hGet j hj hkj hnd hWrt hOwnU hLenU
     have hI := slotInfo c metas signers ix progId hB hj hnd
     rcases hCase with hBirth | ⟨hTomb, hClosed⟩
@@ -7339,7 +7342,7 @@ private theorem commitTx_pflFrozen_of_slotPres
     have ⟨hOwnU, hLenU, hFr⟩ := hPres.pflFrozen j hj hnd
       (by rw [hOr]; exact hInit.1) (by rw [hOr]; exact hInit.2.1)
       (by rw [hOr]; exact hInit.2.2.1) (by rw [hOr, hInit.2.2.2]; exact hNotSig)
-    obtain ⟨a', hA', hOwn', hSz', hByte', _, _, _, _⟩ :=
+    obtain ⟨a', hA', hOwn', hSz', _, hByte', _, _, _, _⟩ :=
       commitTx_writable_slot_read c metas signers ix progId sPost pKey a hB hGet j hj hkj hnd hWrt hOwnU hLenU
     have hI := slotInfo c metas signers ix progId hB hj hnd
     have hBytes : ∀ i, PflFrozenOff i → byteArrayRead a'.data i = byteArrayRead a.data i := fun i hi => by
@@ -7515,7 +7518,7 @@ theorem percolator_op23_matcher_preserves_ins_owner_and_shares
   commitTx_insFrozen_of_slotPres hB hGet hInit hNotSig (percolator_op23_matcher_slotPres hB hPol hOp23 hDisp)
 
 /-! ===========================================================================
-    SECTION 6: UNCONDITIONAL `PercolatorExtendedTrace` LIFTS & CONCRETE U2 INSTANTIATIONS
+    SECTION 6: UNCONDITIONAL `PercolatorBoundedTrace` LIFTS & CONCRETE U2 INSTANTIATIONS
     =========================================================================== -/
 
 private theorem maxFrontBps_eq_of_birth {a b : ByteArray}
@@ -7527,19 +7530,19 @@ private theorem maxFrontBps_eq_of_birth {a b : ByteArray}
     h 6 (Or.inr (Or.inl ⟨by decide, by decide⟩)),
     h 7 (Or.inr (Or.inl ⟨by decide, by decide⟩))]
 
-/-- **Z1 UNCONDITIONAL LIFETIME BIRTH-PARAMETER IMMUTABILITY OVER `PercolatorExtendedTrace`**
-    (**ZERO `hHandlerFrozen`, ZERO `ChainWatchInv`!**):
-    For ANY initialized `MAGIC_MARKET` account `mKey'` and ANY multi-tx `PercolatorExtendedTrace`
+/-- **Z1 UNCONDITIONAL LIFETIME BIRTH-PARAMETER IMMUTABILITY OVER `PercolatorBoundedTrace`**
+    (**ZERO `hHandlerFrozen`, ZERO `ChainWatchInv`, ZERO `hPosShares`!**):
+    For ANY initialized `MAGIC_MARKET` account `mKey'` and ANY multi-tx `PercolatorBoundedTrace`
     (arbitrary ticks, external txs, target txs, inbound CPIs, and Op 23 external matchers),
     either `mKey'` remains `ChainIsInitMarket` with EVERY `MktBirthParamOff` byte (including
     `maxFrontBps`) identical to `a₀`, OR it was permanently closed via Op 19 (`MAGIC_CLOSED`)
     and can NEVER be revived! -/
-theorem percolator_extendedChainTrace_z1_birth_params_lifetime_unconditional
+theorem percolator_boundedTrace_z1_birth_params_lifetime_unconditional
     (df : DeploymentFacts) {vaultBump : UInt8}
     (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
-    {allowedSigners allowedInboundPdas : Pubkey → Prop} (mKey mKey' : Pubkey)
+    {allowedSigners allowedInboundPdas : Pubkey → Prop} (mKey' : Pubkey)
     {c₀ cₙ : Chain} {a₀ : ChainAcct}
-    (hTr : PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ)
+    (hTr : PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ)
     (hStart : c₀.accts mKey' = some a₀) (hStartInit : ChainIsInitMarket df.percProgId a₀) :
     ∃ aₙ, cₙ.accts mKey' = some aₙ ∧
       ((ChainIsInitMarket df.percProgId aₙ ∧
@@ -7581,8 +7584,8 @@ theorem percolator_extendedChainTrace_z1_birth_params_lifetime_unconditional
           exact ⟨{ a1 with lamports := lam' }, hGet2, Or.inl ⟨hInit1, hEq1⟩⟩
         · obtain ⟨lam', _, hGet2⟩ := hProg mKey' a1 hGet1 hClosed1.1
           exact ⟨{ a1 with lamports := lam' }, hGet2, Or.inr hClosed1⟩
-      | targetTx metas signers ix _ hB _ => exact hStepDispatch metas signers ix hB
-      | inboundCpi metas signers ix _ hB _ => exact hStepDispatch metas signers ix hB
+      | targetTx metas signers ix _ hB => exact hStepDispatch metas signers ix hB
+      | inboundCpi metas signers ix _ hB => exact hStepDispatch metas signers ix hB
       | matcherTx metas signers ix hCpi hPol hOp23 _ hB =>
         unfold executeChainTxnWithCpi; dsimp only
         cases hDisp : Program.dispatch ACC_MEM_LO (serializeTxWithCpi c1 metas signers ix df.percProgId hCpi) with
@@ -7602,15 +7605,15 @@ theorem percolator_extendedChainTrace_z1_birth_params_lifetime_unconditional
   · exact ⟨aₙ, hGetN, Or.inr hClosedN⟩
 
 /-- **Z1 UNCONDITIONAL BIRTH-PARAMETER IMMUTABILITY FOR ANY LIVE MARKET**
-    (**ZERO `hHandlerFrozen`, ZERO `ChainWatchInv`!**):
-    If market `mKey'` is still live (`MAGIC_MARKET`) at the end of ANY `PercolatorExtendedTrace`,
+    (**ZERO `hHandlerFrozen`, ZERO `ChainWatchInv`, ZERO `hPosShares`!**):
+    If market `mKey'` is still live (`MAGIC_MARKET`) at the end of ANY `PercolatorBoundedTrace`,
     then EVERY byte in `MktBirthParamOff` (and `maxFrontBps`) equals its birth value `a₀`! -/
-theorem percolator_extendedChainTrace_z1_birth_params_if_live
+theorem percolator_boundedTrace_z1_birth_params_if_live
     (df : DeploymentFacts) {vaultBump : UInt8}
     (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
-    {allowedSigners allowedInboundPdas : Pubkey → Prop} (mKey mKey' : Pubkey)
+    {allowedSigners allowedInboundPdas : Pubkey → Prop} (mKey' : Pubkey)
     {c₀ cₙ : Chain} {a₀ aₙ : ChainAcct}
-    (hTr : PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ)
+    (hTr : PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ)
     (hStart : c₀.accts mKey' = some a₀) (hStartInit : ChainIsInitMarket df.percProgId a₀)
     (hEnd : cₙ.accts mKey' = some aₙ) (hEndLive : byteArrayReadU32 aₙ.data 0 = MAGIC_MARKET) :
     ChainIsInitMarket df.percProgId aₙ ∧
@@ -7618,36 +7621,9 @@ theorem percolator_extendedChainTrace_z1_birth_params_if_live
     LeanSVM.Verify.byteArrayReadU16 aₙ.data MktOff.maxFrontBps.toNat =
       LeanSVM.Verify.byteArrayReadU16 a₀.data MktOff.maxFrontBps.toNat := by
   obtain ⟨aₙ', hGet', hLive | hClosed⟩ :=
-    percolator_extendedChainTrace_z1_birth_params_lifetime_unconditional df tcb mKey mKey' hTr hStart hStartInit
+    percolator_boundedTrace_z1_birth_params_lifetime_unconditional df tcb mKey' hTr hStart hStartInit
   · rw [hEnd] at hGet'; cases hGet'; exact hLive
   · rw [hEnd] at hGet'; cases hGet'; have hC := hClosed.2.2; rw [hEndLive] at hC; exact absurd hC (by decide)
-
-/-- **Z1 COMPLETELY UNCONDITIONAL BIRTH-PARAMETER IMMUTABILITY OVER `PercolatorExtendedTrace`**
-    (**ZERO `hHandlerFrozen`!** — completely discharges Re-check 7 Gap 1!):
-    Under `ChainWatchInv df u pKey mKey rKey c₀`, `mKey` stays live (`ChainIsInitMarket`) with
-    ALL `MktBirthParamOff` bytes (and `maxFrontBps`) equal to `a₀` across ANY `PercolatorExtendedTrace`. -/
-theorem percolator_extendedChainTrace_z1_birth_params_unconditional
-    (df : DeploymentFacts) {vaultBump : UInt8}
-    (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
-    {allowedSigners allowedInboundPdas : Pubkey → Prop} {u pKey mKey rKey : Pubkey} {c₀ cₙ : Chain}
-    {a₀ : ChainAcct}
-    (hNotAllowed : ¬ allowedSigners u)
-    (hInbNeUser : ∀ k, allowedInboundPdas k → k ≠ u)
-    (hInbNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
-    (hInv₀ : ChainWatchInv df u pKey mKey rKey c₀)
-    (hStart : c₀.accts mKey = some a₀)
-    (hTr : PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ) :
-    ∃ aₙ, cₙ.accts mKey = some aₙ ∧ ChainIsInitMarket df.percProgId aₙ ∧
-      (∀ i, MktBirthParamOff i → byteArrayRead aₙ.data i = byteArrayRead a₀.data i) ∧
-      LeanSVM.Verify.byteArrayReadU16 aₙ.data MktOff.maxFrontBps.toNat =
-        LeanSVM.Verify.byteArrayReadU16 a₀.data MktOff.maxFrontBps.toNat := by
-  obtain ⟨mA0, hM0, hOwn0, hSz0, hMag0, _⟩ := hInv₀.2.2.1
-  rw [hStart] at hM0; cases hM0
-  obtain ⟨aₙ, hGetN, hInitN, _, _⟩ :=
-    percolator_extendedChainTrace_z1_maxFrontBps_zero_preserved df tcb hNotAllowed hInbNeUser hInbNeVault hInv₀ hTr
-  have ⟨_, hBytes, hMfb⟩ :=
-    percolator_extendedChainTrace_z1_birth_params_if_live df tcb mKey mKey hTr hStart ⟨hOwn0, hSz0, hMag0⟩ hGetN hInitN.2.2
-  exact ⟨aₙ, hGetN, hInitN, hBytes, hMfb⟩
 
 private theorem extSigner_not_in {isOffCurve : IsOffCurvePda}
     {allowedSigners allowedInboundPdas : Pubkey → Prop} {u : Pubkey} {signers : List Pubkey}
@@ -7659,19 +7635,19 @@ private theorem extSigner_not_in {isOffCurve : IsOffCurvePda}
     hNoInbound.elim (fun hOn => hOn h.2) (fun hNe => hNe u h.1 rfl)
 
 /-- **U2 PART 2 UNCONDITIONAL PORTFOLIO `owner` (56..88) & `matcherCtx` (112..144) PRESERVATION**
-    (**ZERO assumed handler hypotheses!** — completely discharges Re-check 7 Gap 2 for portfolios):
-    Across ANY `PercolatorExtendedTrace` where `u` is not an allowed signer (and either on-curve
+    (**ZERO assumed handler hypotheses, ZERO `hPosShares`!**):
+    Across ANY `PercolatorBoundedTrace` where `u` is not an allowed signer (and either on-curve
     `¬ tcb.isOffCurve u` or excluded from `allowedInboundPdas`), EVERY `PflFrozenOff` byte —
     specifically `PflOff.magic` (0..4), `PflOff.dex` (24..56), `PflOff.owner` (56..88), and
     `PflOff.matcherCtx` (112..144) — on `u`'s portfolio `pKey` is NEVER mutated! -/
 theorem u2_pfl_matcherCtx_and_owner_preserved
     (df : DeploymentFacts) {vaultBump : UInt8}
     (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
-    {allowedSigners allowedInboundPdas : Pubkey → Prop} (mKey u pKey : Pubkey)
+    {allowedSigners allowedInboundPdas : Pubkey → Prop} (u pKey : Pubkey)
     {c₀ cₙ : Chain} {a₀ : ChainAcct}
     (hNotAllowed : ¬ allowedSigners u)
     (hNoInbound : ¬ tcb.isOffCurve u ∨ ∀ k, allowedInboundPdas k → k ≠ u)
-    (hTr : PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ)
+    (hTr : PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ)
     (hStart : c₀.accts pKey = some a₀) (hStartInit : ChainIsInitPortfolio df.percProgId u a₀) :
     ∃ aₙ, cₙ.accts pKey = some aₙ ∧
       ChainIsInitPortfolio df.percProgId u aₙ ∧
@@ -7703,9 +7679,9 @@ theorem u2_pfl_matcherCtx_and_owner_preserved
     | externalTx hProg _ _ _ =>
       obtain ⟨lam', _, hGet2⟩ := hProg pKey a1 hGet1 hInit1.1
       exact ⟨{ a1 with lamports := lam' }, hGet2, hInit1, hInit1.2.2.2, hMc1, hFr1⟩
-    | targetTx metas signers ix hSign hB _ =>
+    | targetTx metas signers ix hSign hB =>
       exact hStepDisp metas signers ix (fun hu => hNotAllowed (hSign u hu).1) hB
-    | inboundCpi metas signers ix hSign hB _ =>
+    | inboundCpi metas signers ix hSign hB =>
       exact hStepDisp metas signers ix (extSigner_not_in hNotAllowed hNoInbound hSign) hB
     | matcherTx metas signers ix hCpi hPol hOp23 hSign hB =>
       unfold executeChainTxnWithCpi; dsimp only
@@ -7719,19 +7695,19 @@ theorem u2_pfl_matcherCtx_and_owner_preserved
         exact ⟨a2, hA2, hInit2, hInit2.2.2.2, hMc2.trans hMc1, fun i hi => (hFr2 i hi).trans (hFr1 i hi)⟩
 
 /-- **U2 PART 2 UNCONDITIONAL INSURANCE RECEIPT `owner` (16..48) & `shares` (80..88) PRESERVATION**
-    (**ZERO assumed handler hypotheses!** — completely discharges Re-check 7 Gap 2 for receipts):
-    Across ANY `PercolatorExtendedTrace` where `u` is not an allowed signer (and either on-curve
+    (**ZERO assumed handler hypotheses, ZERO `hPosShares`!**):
+    Across ANY `PercolatorBoundedTrace` where `u` is not an allowed signer (and either on-curve
     `¬ tcb.isOffCurve u` or excluded from `allowedInboundPdas`), EVERY byte of `u`'s `MAGIC_INSURANCE`
     receipt `rKey` (including `InsOff.owner` at bytes `16..48` and `InsOff.shares` at bytes `80..88`)
     is completely unchanged (hence `InsOff.shares` never decreases)! -/
 theorem u2_ins_owner_preserved
     (df : DeploymentFacts) {vaultBump : UInt8}
     (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
-    {allowedSigners allowedInboundPdas : Pubkey → Prop} (mKey u rKey : Pubkey)
+    {allowedSigners allowedInboundPdas : Pubkey → Prop} (u rKey : Pubkey)
     {c₀ cₙ : Chain} {a₀ : ChainAcct}
     (hNotAllowed : ¬ allowedSigners u)
     (hNoInbound : ¬ tcb.isOffCurve u ∨ ∀ k, allowedInboundPdas k → k ≠ u)
-    (hTr : PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ)
+    (hTr : PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ)
     (hStart : c₀.accts rKey = some a₀) (hStartInit : ChainIsInitInsReceipt df.percProgId u a₀) :
     ∃ aₙ, cₙ.accts rKey = some aₙ ∧
       ChainIsInitInsReceipt df.percProgId u aₙ ∧
@@ -7764,9 +7740,9 @@ theorem u2_ins_owner_preserved
     | externalTx hProg _ _ _ =>
       obtain ⟨lam', _, hGet2⟩ := hProg rKey a1 hGet1 hInit1.1
       exact ⟨{ a1 with lamports := lam' }, hGet2, hInit1, hInit1.2.2.2, by rw [hData1]; exact Nat.le_refl _, hData1⟩
-    | targetTx metas signers ix hSign hB _ =>
+    | targetTx metas signers ix hSign hB =>
       exact hStepDisp metas signers ix (fun hu => hNotAllowed (hSign u hu).1) hB
-    | inboundCpi metas signers ix hSign hB _ =>
+    | inboundCpi metas signers ix hSign hB =>
       exact hStepDisp metas signers ix (extSigner_not_in hNotAllowed hNoInbound hSign) hB
     | matcherTx metas signers ix hCpi hPol hOp23 hSign hB =>
       unfold executeChainTxnWithCpi; dsimp only

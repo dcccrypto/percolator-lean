@@ -53,6 +53,141 @@ private theorem slot_not_in_other_data (c : Chain) (metas : List TxAccMeta) (sig
     ¬ inSpanNat (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) k)) n x :=
   fun hin => (slot_disj_other_nonDup c metas signers ix progId hB hj hk hne hndJ hndK x h1 h2).1 (by unfold inSpanNat at hin ⊢; omega)
 
+private theorem ite_loadU8_pure_bind_ok {c : Prop} [Decidable c] {base off : Ptr} {d0 : UInt8}
+    {k : UInt8 → SolanaM Unit} {s s' : SvmState}
+    (h : (if c then (do let v ← loadU8 base off; k v) else (do let v ← pure d0; k v)) s = .ok () s') :
+    k (if c then s.readU8 (base + off) else d0) s = .ok () s' := by
+  by_cases hc : c
+  · simp only [hc, ↓reduceIte] at h ⊢
+    obtain ⟨v, st, hv, hk⟩ := bind_ok_elim h; have ⟨hv', hst⟩ := UserSecurity.loadU8_ok_pure hv; subst hv'; subst hst; exact hk
+  · simp only [hc, ↓reduceIte] at h ⊢; exact h
+
+private theorem ite_pure_loadU64_bind_ok {c : Bool} {base off : Ptr} {d0 : UInt64}
+    {k : UInt64 → SolanaM Unit} {s s' : SvmState}
+    (h : (if c = true then (do let v ← pure d0; k v) else (do let v ← loadU64 base off; k v)) s = .ok () s') :
+    k (if c = true then d0 else s.readU64 (base + off)) s = .ok () s' := by
+  cases c
+  · simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
+    obtain ⟨v, st, hv, hk⟩ := bind_ok_elim h; have ⟨hv', hst⟩ := UserSecurity.loadU64_ok_pure hv; subst hv'; subst hst; exact hk
+  · simp only [↓reduceIte] at h ⊢; exact h
+
+/-- **Op 8 (`handleDepositInsurance`) Donate-Frame or Existing-Receipt Owner-Signer Lemma**:
+    Directly on compiled `Program.handleDepositInsurance`:
+      - If `donate ≠ 0`: writes ONLY `dex.{vaultBalance, totalInsurance}`, `mkt.insurance`,
+        `lpTok.{amount, delegate}`, and `vaultPda.amount` (NEVER touches any `InsReceipt`!).
+      - If `donate = 0`: whenever `receipt.magic = MAGIC_INSURANCE`, `lp` MUST sign AND
+        `lp.key = receipt.owner`! -/
+theorem op8_donate_frame_or_owner_signer {input : Ptr} {s s' : SvmState}
+    (hSplLaw : UserSecurity.SplTokenV1RuntimeLaw UserSecurity.ACC_MEM_LO s.cpiHandler)
+    (h : Program.handleDepositInsurance input s = .ok () s') :
+    ∃ (dex mkt receipt lp lpTok mint vaultPda tokProg : AccountView)
+      (ix : LeanSVM.ByteSlice) (progId : Ptr),
+      Input.parse8 input s = .ok (dex, mkt, receipt, lp, lpTok, mint, vaultPda, tokProg, ix, progId) s ∧
+      s.mem (lp + ABI.accIsSignerOffset) ≠ 0 ∧
+      s.readU64 (dex + ABI.accDataLenOffset) = DexOff.size ∧
+      s.readU32 (AccountView.dataPtr dex) = MAGIC_DEX ∧
+      s.readU64 (mkt + ABI.accDataLenOffset) = MktOff.size ∧
+      s.readU32 (AccountView.dataPtr mkt) = MAGIC_MARKET ∧
+      (((UserSecurity.SplTokAcc s lpTok ∧ UserSecurity.SplTokAcc s vaultPda ∧ UserSecurity.ValidAccBuf dex DexOff.size →
+        UserSecurity.ValidAccBuf mkt MktOff.size →
+        ∀ a : UInt64, UserSecurity.ACC_MEM_LO.toNat ≤ a.toNat →
+          ¬ UserSecurity.inSpan (AccountView.dataPtr dex + DexOff.vaultBalance) 8 a →
+          ¬ UserSecurity.inSpan (AccountView.dataPtr dex + DexOff.totalInsurance) 8 a →
+          ¬ UserSecurity.inSpan (AccountView.dataPtr mkt + MktOff.insurance) 8 a →
+          ¬ UserSecurity.inSpan (AccountView.dataPtr lpTok + UserSecurity.SPL_TOKEN_AMOUNT_OFF) 8 a →
+          ¬ UserSecurity.inSpan (AccountView.dataPtr vaultPda + UserSecurity.SPL_TOKEN_AMOUNT_OFF) 8 a →
+          ¬ UserSecurity.inSpan (AccountView.dataPtr lpTok + 72) 57 a →
+          s'.mem a = s.mem a) ∧
+        (UserSecurity.SplTokAcc s lpTok ∧ UserSecurity.SplTokAcc s vaultPda)) ∨
+       (s.readU32 (AccountView.dataPtr receipt) = MAGIC_INSURANCE →
+         UserSecurity.readPubkey s (AccountView.keyPtr lp) =
+           UserSecurity.readPubkey s (AccountView.dataPtr receipt + InsOff.owner))) := by
+  unfold Program.handleDepositInsurance at h
+  obtain ⟨⟨dex, mkt, receipt, lp, lpTok, mint, vaultPda, tokProg, ix, progId⟩, s0, h0, k0⟩ := bind_ok_elim h
+  have hs0 := UserSecurity.parse8_ok_pure h0; subst s0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireNonDup_ok_pure h1] at k0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireNonDup_ok_pure h1] at k0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireNonDup_ok_pure h1] at k0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireNonDup_ok_pure h1] at k0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireNonDup_ok_pure h1] at k0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireNonDup_ok_pure h1] at k0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireNonDup_ok_pure h1] at k0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.require_ok_elim h1; subst st
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨hst, hLpSig⟩ := UserSecurity.requireSigner_ok_pure h1; subst st
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireWritable_ok_pure h1] at k0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireWritable_ok_pure h1] at k0
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨hst, _, hDexLen, hDexMag⟩ := UserSecurity.checkOwnedMagic_ok_pure h1; subst st
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨hst, _, hMktLen, hMktMag⟩ := UserSecurity.checkOwnedMagic_ok_pure h1; subst st
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨hst, _⟩ := UserSecurity.requireKeyEq_ok_pure h1; subst st
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨hst, hTokId, _, _⟩ := UserSecurity.checkDexVaultAndMint_ok_pure h1; subst st
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨hst, hLpNeVp⟩ := UserSecurity.requireKeyNe_ok_pure h1; subst st
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU8_ok_pure h1; subst st
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.require_ok_elim h1; subst st
+  obtain ⟨amt, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU64_ok_pure h1; subst st
+  obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.require_ok_elim h1; subst st
+  have k0 := ite_loadU8_pure_bind_ok k0
+  generalize (if ix.len ≥ 10 then s.readU8 (ix.ptr + 9) else 0) = donate at k0
+  obtain ⟨dec, st, hDec, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU8_ok_pure hDec; subst st
+  refine ⟨dex, mkt, receipt, lp, lpTok, mint, vaultPda, tokProg, ix, progId,
+    h0, hLpSig, hDexLen, hDexMag, hMktLen, hMktMag, ?_⟩
+  by_cases hDon : (donate != 0) = true
+  · left
+    simp -zeta only [hDon, ↓reduceIte] at k0
+    obtain ⟨_, s1, hCpi, k0⟩ := bind_ok_elim k0
+    obtain ⟨_, s2, hA1, k0⟩ := bind_ok_elim k0; rw [prog_addU64At_ok_iff] at hA1; rcases hA1 with ⟨_, rfl⟩
+    obtain ⟨_, s3, hA2, hA3⟩ := bind_ok_elim k0; rw [prog_addU64At_ok_iff] at hA2; rcases hA2 with ⟨_, rfl⟩
+    rw [prog_addU64At_ok_iff] at hA3; rcases hA3 with ⟨_, rfl⟩
+    have hSplStep := hSplLaw.1 tokProg lpTok mint vaultPda lp amt dec s s1 rfl hTokId hCpi
+    have hLtTok := hSplStep.2.1
+    have hVpTok := hSplStep.2.2.1
+    have hLtNeVp : lpTok ≠ vaultPda := fun heq => hLpNeVp (by rw [heq])
+    have hCpiFrame := (hSplStep.2.2.2.2.2.2.1 hLtNeVp).2.2
+    refine ⟨fun ⟨_, _, hDexBuf⟩ hMktBuf a haLo hDV hDI hMI hLtA hVpA hLtD => ?_, hLtTok, hVpTok⟩
+    have hDD := UserSecurity.validAccBuf_dataPtr hDexBuf
+    have hMD := UserSecurity.validAccBuf_dataPtr hMktBuf
+    have hDV_NW : (AccountView.dataPtr dex + DexOff.vaultBalance).toNat + 8 ≤ 2 ^ 64 := by
+      have hOff : DexOff.vaultBalance.toNat + 8 ≤ DexOff.size.toNat := by decide
+      have hAdd := UserSecurity.u64_add_toNat_noWrap (AccountView.dataPtr dex) DexOff.vaultBalance (by omega)
+      omega
+    have hDI_NW : (AccountView.dataPtr dex + DexOff.totalInsurance).toNat + 8 ≤ 2 ^ 64 := by
+      have hOff : DexOff.totalInsurance.toNat + 8 ≤ DexOff.size.toNat := by decide
+      have hAdd := UserSecurity.u64_add_toNat_noWrap (AccountView.dataPtr dex) DexOff.totalInsurance (by omega)
+      omega
+    have hMI_NW : (AccountView.dataPtr mkt + MktOff.insurance).toNat + 8 ≤ 2 ^ 64 := by
+      have hOff : MktOff.insurance.toNat + 8 ≤ MktOff.size.toNat := by decide
+      have hAdd := UserSecurity.u64_add_toNat_noWrap (AccountView.dataPtr mkt) MktOff.insurance (by omega)
+      omega
+    rw [mem_writeU64_outside_span _ _ a _ hMI_NW hMI,
+        mem_writeU64_outside_span _ _ a _ hDI_NW hDI,
+        mem_writeU64_outside_span _ _ a _ hDV_NW hDV]
+    exact hCpiFrame a haLo hLtA hVpA (Or.inr hLtD)
+  · right
+    simp -zeta only [hDon, Bool.false_eq_true, ↓reduceIte] at k0
+    intro hRecMag
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU64_ok_pure h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU64_ok_pure h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU64_ok_pure h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU64_ok_pure h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU64_ok_pure h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU64_ok_pure h1; subst st
+    have k0 := ite_pure_loadU64_bind_ok k0
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.require_ok_elim h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireNonDup_ok_pure h1] at k0
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; rw [UserSecurity.requireWritable_ok_pure h1] at k0
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨hst, _⟩ := UserSecurity.requireKeyEq_ok_pure h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; unfold AccountView.dataLen at h1; have ⟨_, hst⟩ := UserSecurity.rawLoadU64_ok_pure h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.require_ok_elim h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU64_ok_pure h1; subst st
+    obtain ⟨mag, st, h1, k0⟩ := bind_ok_elim k0; have ⟨hmag, hst⟩ := UserSecurity.loadU32_ok_pure h1; subst st
+    have hMagEq : mag = MAGIC_INSURANCE := by
+      rw [hmag, show InsOff.magic = 0 from rfl, UInt64.add_zero]; exact hRecMag
+    have hNeZ : (mag == 0) = false := by rw [hMagEq]; decide
+    simp -zeta only [hNeZ, Bool.false_eq_true, ↓reduceIte] at k0
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.loadU32_ok_pure h1; subst st
+    obtain ⟨_, st, h1, k0⟩ := bind_ok_elim k0; have ⟨_, hst⟩ := UserSecurity.require_ok_elim h1; subst st
+    obtain ⟨_, st, h1, _⟩ := bind_ok_elim k0; have ⟨_, hOwnEq⟩ := UserSecurity.requireKeyEq_ok_pure h1
+    exact hOwnEq
+
 private theorem slot_key_ne_of_field_pk (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
     (hB : AgaveTxBounds c metas signers ix) {k target : Pubkey} {a : ChainAcct} {j1 j2 : Nat} (off : UInt64)
     (hAcc : c.accts k = some a) (hj1 : j1 < metas.length) (hj2 : j2 < metas.length)
@@ -60,7 +195,7 @@ private theorem slot_key_ne_of_field_pk (c : Chain) (metas : List TxAccMeta) (si
     (hnd2 : ((txAccSpecs c metas signers)[j2]'(by rw [txAccSpecs_length]; exact hj2)).isDup = false) (hFit : off.toNat + 32 ≤ a.data.size)
     (hLink : LeanSVM.Verify.readPubkey (serializeTx c metas signers ix progId) (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j1) + off) =
              LeanSVM.Verify.readPubkey (serializeTx c metas signers ix progId) (AccountView.keyPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j2)))
-    (hFld : ChainCommit.byteArrayReadPubkey a.data off.toNat = target) (hNe : (metas[j2]'hj2).key ≠ target) : (metas[j1]'hj1).key ≠ k := fun hEq => by
+    (hFld : byteArrayReadPubkey a.data off.toNat = target) (hNe : (metas[j2]'hj2).key ≠ target) : (metas[j1]'hj1).key ≠ k := fun hEq => by
   have hOr : c.acctOrEmpty (metas[j1]'hj1).key = a := by unfold Chain.acctOrEmpty; rw [hEq, hAcc]
   have hPk := serializeTx_slot_readPubkey c metas signers ix progId hB hj1 hnd1 off.toNat (by rw [hOr]; exact hFit)
   rw [hOr, UInt64.ofNat_toNat] at hPk; exact hNe ((slotInfo c metas signers ix progId hB hj2 hnd2).2.2.2.1.symm.trans (hLink.symm.trans (hPk.trans hFld)))
@@ -68,7 +203,7 @@ private theorem slot_key_ne_of_field_pk (c : Chain) (metas : List TxAccMeta) (si
 private theorem rec_not_hit_of_owner_sig (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
     (hB : AgaveTxBounds c metas signers ix) {u rKey : Pubkey} {rA : ChainAcct} {jr jl : Nat}
     (hNotSig : u ∉ signers) (hRAcc : c.accts rKey = some rA) (hRSz0 : rA.data.size = InsOff.size.toNat)
-    (hROwner : ChainCommit.byteArrayReadPubkey rA.data InsOff.owner.toNat = u) (hjr : jr < metas.length) (hjl : jl < metas.length)
+    (hROwner : byteArrayReadPubkey rA.data InsOff.owner.toNat = u) (hjr : jr < metas.length) (hjl : jl < metas.length)
     (hndR : ((txAccSpecs c metas signers)[jr]'(by rw [txAccSpecs_length]; exact hjr)).isDup = false)
     (hndL : ((txAccSpecs c metas signers)[jl]'(by rw [txAccSpecs_length]; exact hjl)).isDup = false)
     (hLpSig : (serializeTx c metas signers ix progId).mem (accPtr ACC_MEM_LO (txAccSpecs c metas signers) jl + ABI.accIsSignerOffset) ≠ 0)
@@ -454,7 +589,7 @@ theorem targetTx_op8_ok
             (dp hjm hjv hMNeV hndM hndV hMSz hVSz) (dp hjm hjlt (idx_ne_of_sz_ne hMSz hLTSz (by decide)) hndM hndLT hMSz hLTSz)
         exact ⟨amt, hSpl', hVb', hFive', hDMag', hDVp', hMeta', hNav8⟩
     unfold UserSecurity.MktMetaEq at hMeta'; unfold UserSecurity.MktInsOp8Nav at hNav8
-    simp only [sSwap, readU64_with_cpi, readU32_with_cpi, readU16_with_cpi, readU8_with_cpi, user_readPubkey_with_cpi, splBalance_with_cpi, dexFiveSum_with_cpi, mktIns_with_cpi] at hSpl' hVb' hFive' hDMag' hDVp' hMeta' hNav8
+    simp only [sSwap, readU64_with_cpi, readU32_with_cpi, readU16_with_cpi, readU8_with_cpi, user_readPubkey_with_cpi, user_splBalance_with_cpi, dexFiveSum_with_cpi, mktIns_with_cpi] at hSpl' hVb' hFive' hDMag' hDVp' hMeta' hNav8
     have hDNeLT : jd ≠ jlt := fun h => by
       subst h; obtain ⟨dexA, _, _, hDAcc, _, hDOwn, _, _, _, _, _, _, _, _, _⟩ := hDex0; have hOr : c.acctOrEmpty (metas[jd]'hjd).key = dexA := by unfold Chain.acctOrEmpty; rw [hDexEq, hDAcc]
       exact df.percProgNeSpl (((si hjd hndD).2.2.2.2.1.trans (by rw [hOr]; exact hDOwn)).symm.trans hLTOwnPre)
@@ -473,7 +608,7 @@ theorem targetTx_op8_ok
       (fun x hx hNot64 => hVpMem x (by unfold inSpanNat at hx ⊢; rw [hPDv] at hx; omega) hNot64) hDMag' hDVp' ⟨by rw [hFive', hVb', hFivePre], by rw [hVb', hSpl']; exact Nat.add_le_add_right hBackPre _⟩
     have ⟨hRecPost, hRecShEq⟩ := chainInsReceipt_of_unchanged (c' := commitTx c metas signers sPost) hRec0 fun old hOld => by
       obtain ⟨rA, hRAcc, hROwn, hRSz0, hRMag, hROwner, _⟩ := hRec0; rw [hRAcc] at hOld; cases hOld
-      obtain ⟨d3, m3, r3, l3, lt3, mi3, vp3, tp3, ix3, pid3, hP8_3, _, _, _, _, _, hDonOrOwn⟩ := T4InsReceipt.op8_donate_frame_or_owner_signer (safeSplLaw df.dexKey df.vaultPdaKey) hSwapCall
+      obtain ⟨d3, m3, r3, l3, lt3, mi3, vp3, tp3, ix3, pid3, hP8_3, _, _, _, _, _, hDonOrOwn⟩ := op8_donate_frame_or_owner_signer (safeSplLaw df.dexKey df.vaultPdaKey) hSwapCall
       have hEq3 : Input.parse8 ACC_MEM_LO sPre = .ok (d3, m3, r3, l3, lt3, mi3, vp3, tp3, ix3, pid3) sPre := by
         have hC := (ChainOpFrames.cfs_parse8 (R := fun _ => False) ACC_MEM_LO).1 defaultCpiHandler sSwap sSwap _ hP8_3; rwa [with_cpi_default hRes.2.2.1] at hC
       rw [hP8_0] at hEq3; cases hEq3
@@ -493,7 +628,7 @@ theorem targetTx_op8_ok
           ⟨idx_ne_of_acct_sz hRAcc hkj hRSz0 hDSz (by decide), idx_ne_of_acct_sz hRAcc hkj hRSz0 hMSz (by decide), fun jr hjr hndR hREq _ _ h => by
             subst h; rw [← hREq] at hOwnEqFn; have hOr : c.acctOrEmpty (metas[j]'hj).key = old := by unfold Chain.acctOrEmpty; rw [hkj, hRAcc]
             have hPreRMag := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hj hndR InsOff.magic.toNat (by rw [hOr, hRSz0]; decide)
-            dsimp only at hPreRMag; rw [hOr, show UInt64.ofNat InsOff.magic.toNat = (0 : UInt64) from rfl, u64_add_0] at hPreRMag
+            rw [hOr, show UInt64.ofNat InsOff.magic.toNat = (0 : UInt64) from rfl, u64_add_0] at hPreRMag
             have hOwnEq := hOwnEqFn (hPreRMag.trans hRMag); simp only [user_readPubkey_with_cpi] at hOwnEq
             exact rec_not_hit_of_owner_sig c metas signers ix df.percProgId hB hNotSig hRAcc hRSz0 hROwner hj hjl hndR hndL hLSig hOwnEq hkj⟩
     have ⟨hMktPost, hNav⟩ :=
@@ -535,7 +670,7 @@ theorem targetTx_op8_ok
           rcases hRPre with hMag0 | hRM
           · have hOr : c.acctOrEmpty (metas[j]'hj).key = rA := by unfold Chain.acctOrEmpty; rw [hkj, hRAcc]
             have hPreMag := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hj hndR 0 (by rw [hOr, hRSz0]; decide)
-            dsimp only at hPreMag; rw [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at hPreMag; exact absurd (hRMag.symm.trans (hPreMag.symm.trans hMag0)) (by decide)
+            rw [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at hPreMag; exact absurd (hRMag.symm.trans (hPreMag.symm.trans hMag0)) (by decide)
           · exact slot_key_ne_of_field_pk c metas signers ix df.percProgId hB InsOff.market hRAcc hj hjm hndR hndM (by rw [hRSz0]; decide) hRM hRMkt hMktNeM hkj⟩
     exact ⟨⟨hDexPost, hUsrPost, hMktPost, hRecPost, hRewOut⟩, hCapLe, hNav, hRecShEq⟩
 
@@ -662,7 +797,7 @@ theorem targetTx_op9_ok
            dp hjm' hjv' hMNeV hndM' hndV' hMSz' hVSz', dp hjm' hjdt' (idx_ne_of_sz_ne hMSz' hDTSz' (by decide)) hndM' hndDT' hMSz' hDTSz',
            dp hjr' hjv' hRNeV hndR' hndV' hRSz' hVSz', dp hjr' hjdt' (idx_ne_of_sz_ne hRSz' hDTSz' (by decide)) hndR' hndDT' hRSz' hDTSz'⟩
     unfold UserSecurity.MktMetaEq at hMeta'; unfold UserSecurity.MktInsOp9Nav at hNav9
-    simp only [readU64_with_cpi, readU32_with_cpi, readU16_with_cpi, readU8_with_cpi, user_readPubkey_with_cpi, splBalance_with_cpi, dexFiveSum_with_cpi, mktIns_with_cpi] at hSplIf hVb' hFive' hDMag' hDVp' hMeta' hFrame' hNav9
+    simp only [readU64_with_cpi, readU32_with_cpi, readU16_with_cpi, readU8_with_cpi, user_readPubkey_with_cpi, user_splBalance_with_cpi, dexFiveSum_with_cpi, mktIns_with_cpi] at hSplIf hVb' hFive' hDMag' hDVp' hMeta' hFrame' hNav9
     have hHdrAll : ∀ (j : Nat) (hj : j < metas.length) (hnd : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false),
         (∀ x, inSpanNat (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + 40) 32 x → sPost.mem x = sPre.mem x) ∧ (∀ x, inSpanNat (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + 80) 8 x → sPost.mem x = sPre.mem x) := fun j hj hnd => by
       have hStep : ∀ x, (inSpanNat (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + 40) 32 x ∨ inSpanNat (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + 80) 8 x) → sPost.mem x = sPre.mem x := fun x hx =>
@@ -706,7 +841,7 @@ theorem targetTx_op9_ok
       if hHitM : (metas[jm']'hjm').key = mKey then by
         obtain ⟨mA, hMAcc, _, hMSz0, _, _, _, _, _, _⟩ := hMkt0
         exact commitTx_mkt_ins_of_nav df c metas signers ix sPost mKey hB hInv0.2.2.1 hjm' hHitM hndM' (hHdrAll jm' hjm' hndM') hMeta' hNav9.1 hNav9.2 fun hWrtM => by
-          obtain ⟨mA', hM', _, _, _, _, _, hMU64, _⟩ := commitTx_writable_slot_read c metas signers ix df.percProgId sPost mKey mA hB hMAcc jm' hjm' hHitM hndM' hWrtM (hHdrAll jm' hjm' hndM').1 (hHdrAll jm' hjm' hndM').2
+          obtain ⟨mA', hM', _, _, _, _, _, _, hMU64, _⟩ := commitTx_writable_slot_read c metas signers ix df.percProgId sPost mKey mA hB hMAcc jm' hjm' hHitM hndM' hWrtM (hHdrAll jm' hjm' hndM').1 (hHdrAll jm' hjm' hndM').2
           unfold chainMktTotalInsShares Chain.acctOrEmpty at hPosShares; rw [hM', hMU64 MktOff.totalInsShares.toNat (by rw [hMSz0]; decide), UInt64.ofNat_toNat] at hPosShares; exact hPosShares
       else chainMktIns_of_unchanged (c' := commitTx c metas signers sPost) hMkt0 fun old hOld => by
         obtain ⟨mA, hMAcc, _, hMSz0, _, _, _, _, _, _⟩ := hMkt0; rw [hMAcc] at hOld; cases hOld

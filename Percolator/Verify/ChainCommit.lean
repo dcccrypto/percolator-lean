@@ -20,7 +20,6 @@
   STRICTLY PURE KERNEL LEAN: `[propext, Classical.choice, Quot.sound]` ONLY —
   ZERO `sorry`, ZERO `bv_decide`, ZERO `maxHeartbeats` bumps, ZERO warnings!
 -/
-import Percolator.Verify.T4InsReceiptTrace
 import Percolator.Verify.ChainOpFrames
 import Percolator.Verify.ChainOpSplSwaps
 import Percolator.Verify.ChainOpInsSwaps
@@ -42,17 +41,6 @@ open Percolator.Verify.ChainOpSplSwaps
 /-! ===========================================================================
     SECTION 1: PERSISTENT `Chain` INVARIANTS (T1 / T3 / T4Ins / T4InsReceipt)
     =========================================================================== -/
-
-/-- Read a little-endian `UInt16` at byte offset `off` from a `ByteArray`. -/
-def byteArrayReadU16 (ba : ByteArray) (off : Nat) : UInt16 :=
-  (byteArrayRead ba off).toUInt16 ||| ((byteArrayRead ba (off + 1)).toUInt16 <<< 8)
-
-/-- Read a 32-byte `Pubkey` at byte offset `off` from a `ByteArray`. -/
-def byteArrayReadPubkey (ba : ByteArray) (off : Nat) : Pubkey :=
-  ⟨byteArrayReadU64 ba off,
-   byteArrayReadU64 ba (off + 8),
-   byteArrayReadU64 ba (off + 16),
-   byteArrayReadU64 ba (off + 24)⟩
 
 /-- Persistent DEX 5-bucket conservation & non-native SPL Token v1 vault backing on `Chain`! -/
 def ChainDexConserved (df : DeploymentFacts) (c : Chain) : Prop :=
@@ -155,69 +143,8 @@ def ChainStepOk (df : DeploymentFacts) (u pKey mKey rKey : Pubkey) (c c' : Chain
   chainInsReceiptShares c' rKey = chainInsReceiptShares c rKey
 
 /-! ===========================================================================
-    SECTION 2: `ByteArray` / `SvmState` BYTE-LEVEL READING BRIDGES
+    SECTION 2: `serializeTx` `AccInTx` SLOT LOOKUP & DISJOINTNESS BRIDGES
     =========================================================================== -/
-
-theorem readByteArray_size (s : SvmState) (base : Ptr) (n : Nat) :
-    (readByteArray s base n).size = n := by
-  unfold readByteArray ByteArray.size
-  exact Array.size_ofFn
-
-private theorem ptr_add_ofNat_add (base : Ptr) (off k : Nat) (hNoWrap : base.toNat + off + k < 2 ^ 64) :
-    base + UInt64.ofNat off + UInt64.ofNat k = base + UInt64.ofNat (off + k) := by
-  apply UInt64.toNat_inj.mp
-  rw [u64_add_ofNat_toNat_noWrap (by rw [u64_add_ofNat_toNat_noWrap (by omega)]; omega),
-      u64_add_ofNat_toNat_noWrap (by omega), u64_add_ofNat_toNat_noWrap (by omega)]
-  omega
-
-theorem byteArrayReadU16_readByteArray (s : SvmState) (base : Ptr) (len off : Nat)
-    (hfit : off + 2 ≤ len) (hNoWrap : base.toNat + len < 2 ^ 64) :
-    byteArrayReadU16 (readByteArray s base len) off = s.readU16 (base + UInt64.ofNat off) := by
-  unfold byteArrayReadU16 SvmState.readU16
-  have hb0 := byteArrayRead_readByteArray s base len off (by omega)
-  have hb1 := byteArrayRead_readByteArray s base len (off + 1) (by omega)
-  have h1 : base + UInt64.ofNat off + 1 = base + UInt64.ofNat (off + 1) :=
-    ptr_add_ofNat_add base off 1 (by omega)
-  rw [hb0, hb1, h1]
-
-theorem byteArrayReadU32_readByteArray (s : SvmState) (base : Ptr) (len off : Nat)
-    (hfit : off + 4 ≤ len) (hNoWrap : base.toNat + len < 2 ^ 64) :
-    byteArrayReadU32 (readByteArray s base len) off = s.readU32 (base + UInt64.ofNat off) := by
-  unfold byteArrayReadU32 SvmState.readU32
-  have e1 : base + UInt64.ofNat off + 1 = base + UInt64.ofNat (off + 1) := ptr_add_ofNat_add base off 1 (by omega)
-  have e2 : base + UInt64.ofNat off + 2 = base + UInt64.ofNat (off + 2) := ptr_add_ofNat_add base off 2 (by omega)
-  have e3 : base + UInt64.ofNat off + 3 = base + UInt64.ofNat (off + 3) := ptr_add_ofNat_add base off 3 (by omega)
-  rw [byteArrayRead_readByteArray s base len off (by omega),
-      byteArrayRead_readByteArray s base len (off + 1) (by omega),
-      byteArrayRead_readByteArray s base len (off + 2) (by omega),
-      byteArrayRead_readByteArray s base len (off + 3) (by omega), e1, e2, e3]
-
-theorem byteArrayReadPubkey_readByteArray (s : SvmState) (base : Ptr) (len off : Nat)
-    (hfit : off + 32 ≤ len) (hNoWrap : base.toNat + len < 2 ^ 64) :
-    byteArrayReadPubkey (readByteArray s base len) off = LeanSVM.Verify.readPubkey s (base + UInt64.ofNat off) := by
-  unfold byteArrayReadPubkey LeanSVM.Verify.readPubkey
-  have h0 := byteArrayReadU64_readByteArray s base len off (by omega) (by omega)
-  have h1 := byteArrayReadU64_readByteArray s base len (off + 8) (by omega) (by omega)
-  have h2 := byteArrayReadU64_readByteArray s base len (off + 16) (by omega) (by omega)
-  have h3 := byteArrayReadU64_readByteArray s base len (off + 24) (by omega) (by omega)
-  have e8 : base + UInt64.ofNat off + 8 = base + UInt64.ofNat (off + 8) := ptr_add_ofNat_add base off 8 (by omega)
-  have e16 : base + UInt64.ofNat off + 16 = base + UInt64.ofNat (off + 16) := ptr_add_ofNat_add base off 16 (by omega)
-  have e24 : base + UInt64.ofNat off + 24 = base + UInt64.ofNat (off + 24) := ptr_add_ofNat_add base off 24 (by omega)
-  rw [h0, h1, h2, h3, e8, e16, e24]
-
-theorem byteArray_ext_of_read_eq {a b : ByteArray} (hsz : a.size = b.size)
-    (h : ∀ i : Nat, i < a.size → byteArrayRead a i = byteArrayRead b i) : a = b := by
-  cases a with | mk da =>
-  cases b with | mk db =>
-  congr 1
-  apply Array.ext
-  · exact hsz
-  · intro i hi1 hi2
-    have hEq := h i hi1
-    unfold byteArrayRead at hEq
-    change (if h1 : i < da.size then da[i]'h1 else 0) = (if h2 : i < db.size then db[i]'h2 else 0) at hEq
-    simp only [hi1, hi2, ↓reduceDIte] at hEq
-    exact hEq
 
 private theorem accOffsetNat_add_stride_le_of_lt :
     ∀ {specs : List SerializedAccSpec} {i j : Nat} (hlt : i < j) (hj : j < specs.length),
@@ -230,162 +157,6 @@ private theorem accOffsetNat_add_stride_le_of_lt :
     simp only [accOffsetNat, List.getElem_cons_succ]
     have ih := accOffsetNat_add_stride_le_of_lt (specs := rest) (Nat.lt_of_succ_lt_succ hlt) (Nat.lt_of_succ_lt_succ hj)
     omega
-
-private theorem txAccSpecsAux_nonDup_isWritable (c : Chain) (allMetas : List TxAccMeta) (signers : List Pubkey) :
-    ∀ (seenRev : List Pubkey) (ms : List TxAccMeta) (j : Nat) (hj : j < ms.length),
-      ((txAccSpecsAux c allMetas signers seenRev ms)[j]'(by rw [txAccSpecsAux_length]; exact hj)).isDup = false →
-      ((txAccSpecsAux c allMetas signers seenRev ms)[j]'(by rw [txAccSpecsAux_length]; exact hj)).isWritable =
-        if metaIsWritable allMetas (ms[j]'hj).key then 1 else 0 := by
-  intro seenRev ms
-  induction ms generalizing seenRev with
-  | nil => intro j hj; simp at hj
-  | cons m rest ih =>
-    intro j hj
-    cases j with
-    | zero =>
-      simp only [txAccSpecsAux, List.getElem_cons_zero]
-      cases hFind : findKeyIdx m.key seenRev.reverse with
-      | some _ => intro h; cases h
-      | none => intro _; rfl
-    | succ j' =>
-      exact ih (m.key :: seenRev) j' (by simpa using hj)
-
-/-! ===========================================================================
-    SECTION 3: `serializeTx` SLOT LOOKUP, DISJOINTNESS & READ EQUALITIES
-    =========================================================================== -/
-
-theorem serializeTx_slot_info
-    (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
-    (hB : AgaveTxBounds c metas signers ix)
-    {j : Nat} (hj : j < metas.length)
-    (hnd : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false) :
-    let sPre := serializeTx c metas signers ix progId
-    let specs := txAccSpecs c metas signers
-    let p := accPtr ACC_MEM_LO specs j
-    let acct := c.acctOrEmpty (metas[j]'hj).key
-    ACC_MEM_LO.toNat ≤ p.toNat ∧
-    p.toNat + 88 + acct.data.size + 10240 < 2 ^ 64 ∧
-    sPre.mem p = ABI.nonDupMarker ∧
-    LeanSVM.Verify.readPubkey sPre (AccountView.keyPtr p) = (metas[j]'hj).key ∧
-    LeanSVM.Verify.readPubkey sPre (AccountView.ownerPtr p) = acct.owner ∧
-    sPre.readU64 (p + ABI.accLamportsOffset) = acct.lamports ∧
-    sPre.readU64 (p + ABI.accDataLenOffset) = UInt64.ofNat acct.data.size ∧
-    (sPre.mem (p + ABI.accIsSignerOffset) ≠ 0 ↔ (metas[j]'hj).key ∈ signers) ∧
-    (∀ i : Nat, i < acct.data.size → sPre.mem (AccountView.dataPtr p + UInt64.ofNat i) = byteArrayRead acct.data i) := by
-  intro sPre specs p acct
-  have hv := serializeTx_valid_input c metas signers ix progId hB.1 hB.2.1 hB.2.2
-  have hj' : j < specs.length := by rw [txAccSpecs_length]; exact hj
-  have hp : p.toNat = ACC_MEM_LO.toNat + 8 + accOffsetNat specs j := hv.accPtr_toNat (Nat.le_of_lt hj')
-  have hslot := hv.slotsValid j hj'
-  unfold ValidAccSlot at hslot; simp only [hnd, Bool.false_eq_true, ↓reduceIte] at hslot
-  have hFlds := txAccSpecs_nonDup_fields c metas signers hj hnd
-  have hTot : accOffsetNat specs j + (specs[j]'hj').stride.toNat ≤ totalAccsBytes specs := accOffsetNat_add_stride_le_total hj'
-  have hStr : (specs[j]'hj').stride = ((specs[j]'hj').dataLen + ABI.accStrideRoundAdd) &&& ABI.align8Mask := by
-    unfold SerializedAccSpec.stride; simp [specs, hnd]
-  have hBnd := accStride_bounds (specs[j]'hj').dataLen hslot.2.2.2.2.2.2.2.2
-  rw [← hStr] at hBnd
-  have hSizeLt := hB.2.1 (metas[j]'hj) (List.getElem_mem hj)
-  have hDlenNat : (specs[j]'hj').dataLen.toNat = acct.data.size := by
-    rw [hFlds.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
-  have h10k : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
-  have hno : ACC_MEM_LO.toNat + 8 + totalAccsBytes specs + 8 + ix.size + 32 < 2 ^ 64 := hB.2.2
-  have hSig := serializeTx_isSigner_iff c metas signers ix progId hB.1 hB.2.1 hB.2.2 hj hnd
-  refine ⟨by omega, by omega, hslot.1, hslot.2.2.2.2.1.trans hFlds.1,
-    hslot.2.2.2.2.2.1.trans hFlds.2.1, hslot.2.2.2.2.2.2.1.trans hFlds.2.2.1,
-    hslot.2.2.2.2.2.2.2.1.trans hFlds.2.2.2, hSig,
-    fun i hi => serializeTx_data_byte c metas signers ix progId hB.2.1 hB.2.2 hj hnd hi⟩
-
-theorem serializeTx_slot_readU16
-    (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
-    (hB : AgaveTxBounds c metas signers ix) {j : Nat} (hj : j < metas.length)
-    (hnd : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false)
-    (off : Nat) (hfit : off + 2 ≤ (c.acctOrEmpty (metas[j]'hj).key).data.size) :
-    let sPre := serializeTx c metas signers ix progId
-    let p := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j
-    sPre.readU16 (AccountView.dataPtr p + UInt64.ofNat off) =
-      byteArrayReadU16 (c.acctOrEmpty (metas[j]'hj).key).data off := by
-  dsimp only
-  have hI := serializeTx_slot_info c metas signers ix progId hB hj hnd
-  have hD := dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (by omega)
-  have h1 : AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat off + 1 =
-      AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat (off + 1) :=
-    ptr_add_ofNat_add _ off 1 (by omega)
-  unfold SvmState.readU16 byteArrayReadU16
-  rw [hI.2.2.2.2.2.2.2.2 off (by omega), h1, hI.2.2.2.2.2.2.2.2 (off + 1) (by omega)]
-
-theorem serializeTx_slot_readU32
-    (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
-    (hB : AgaveTxBounds c metas signers ix) {j : Nat} (hj : j < metas.length)
-    (hnd : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false)
-    (off : Nat) (hfit : off + 4 ≤ (c.acctOrEmpty (metas[j]'hj).key).data.size) :
-    let sPre := serializeTx c metas signers ix progId
-    let p := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j
-    sPre.readU32 (AccountView.dataPtr p + UInt64.ofNat off) =
-      byteArrayReadU32 (c.acctOrEmpty (metas[j]'hj).key).data off := by
-  dsimp only
-  have hI := serializeTx_slot_info c metas signers ix progId hB hj hnd
-  have hD := dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (by omega)
-  have e1 : AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat off + 1 =
-      AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat (off + 1) :=
-    ptr_add_ofNat_add _ off 1 (by omega)
-  have e2 : AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat off + 2 =
-      AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat (off + 2) :=
-    ptr_add_ofNat_add _ off 2 (by omega)
-  have e3 : AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat off + 3 =
-      AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat (off + 3) :=
-    ptr_add_ofNat_add _ off 3 (by omega)
-  unfold SvmState.readU32 byteArrayReadU32
-  rw [e1, e2, e3,
-      hI.2.2.2.2.2.2.2.2 off (by omega), hI.2.2.2.2.2.2.2.2 (off + 1) (by omega),
-      hI.2.2.2.2.2.2.2.2 (off + 2) (by omega), hI.2.2.2.2.2.2.2.2 (off + 3) (by omega)]
-
-theorem serializeTx_slot_readU64
-    (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
-    (hB : AgaveTxBounds c metas signers ix) {j : Nat} (hj : j < metas.length)
-    (hnd : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false)
-    (off : Nat) (hfit : off + 8 ≤ (c.acctOrEmpty (metas[j]'hj).key).data.size) :
-    let sPre := serializeTx c metas signers ix progId
-    let p := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j
-    sPre.readU64 (AccountView.dataPtr p + UInt64.ofNat off) =
-      byteArrayReadU64 (c.acctOrEmpty (metas[j]'hj).key).data off := by
-  dsimp only
-  have hI := serializeTx_slot_info c metas signers ix progId hB hj hnd
-  have hD := dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (by omega)
-  have e4 : AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat off + 4 =
-      AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat (off + 4) :=
-    ptr_add_ofNat_add _ off 4 (by omega)
-  unfold SvmState.readU64 byteArrayReadU64
-  rw [e4,
-      serializeTx_slot_readU32 c metas signers ix progId hB hj hnd off (by omega),
-      serializeTx_slot_readU32 c metas signers ix progId hB hj hnd (off + 4) (by omega)]
-
-theorem serializeTx_slot_readPubkey
-    (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
-    (hB : AgaveTxBounds c metas signers ix) {j : Nat} (hj : j < metas.length)
-    (hnd : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false)
-    (off : Nat) (hfit : off + 32 ≤ (c.acctOrEmpty (metas[j]'hj).key).data.size) :
-    let sPre := serializeTx c metas signers ix progId
-    let p := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j
-    LeanSVM.Verify.readPubkey sPre (AccountView.dataPtr p + UInt64.ofNat off) =
-      byteArrayReadPubkey (c.acctOrEmpty (metas[j]'hj).key).data off := by
-  dsimp only
-  have hI := serializeTx_slot_info c metas signers ix progId hB hj hnd
-  have hD := dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (by omega)
-  have e8 : AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat off + 8 =
-      AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat (off + 8) :=
-    ptr_add_ofNat_add _ off 8 (by omega)
-  have e16 : AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat off + 16 =
-      AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat (off + 16) :=
-    ptr_add_ofNat_add _ off 16 (by omega)
-  have e24 : AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat off + 24 =
-      AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) + UInt64.ofNat (off + 24) :=
-    ptr_add_ofNat_add _ off 24 (by omega)
-  unfold LeanSVM.Verify.readPubkey byteArrayReadPubkey
-  rw [e8, e16, e24,
-      serializeTx_slot_readU64 c metas signers ix progId hB hj hnd off (by omega),
-      serializeTx_slot_readU64 c metas signers ix progId hB hj hnd (off + 8) (by omega),
-      serializeTx_slot_readU64 c metas signers ix progId hB hj hnd (off + 16) (by omega),
-      serializeTx_slot_readU64 c metas signers ix progId hB hj hnd (off + 24) (by omega)]
 
 /-- Every `AccInTx` cursor in `serializeTx` points to an exact slot `j < metas.length`,
     and if `sPre.mem acc = ABI.nonDupMarker` then `specs[j].isDup = false`. -/
@@ -404,7 +175,7 @@ theorem serializeTx_accInTx_idx
   let sPre := serializeTx c metas signers ix progId
   let specs := txAccSpecs c metas signers
   have hv := serializeTx_valid_input c metas signers ix progId hB.1 hB.2.1 hB.2.2
-  have hP := ChainDispatch.ValidSerializedInput.parseIxOnly_valid hv
+  have hP := ValidSerializedInput.parseIxOnly_valid hv
   rw [hP] at h0; injection h0 with hTup _; rcases hTup with ⟨rfl, rfl, rfl, rfl⟩
   have hLenEq : specs.length = metas.length := txAccSpecs_length c metas signers
   have hN : (UInt64.ofNat specs.length).toNat = metas.length := by
@@ -465,7 +236,7 @@ theorem serializeTx_slotDisj
   have hFldsB := txAccSpecs_nonDup_fields c metas signers hib hndb
   have hSizeLtB := hB.2.1 (metas[ib]'hib) (List.getElem_mem hib)
   have hDlenNat : (specs[ib]'hib').dataLen.toNat = (c.acctOrEmpty (metas[ib]'hib).key).data.size := by
-    rw [hFldsB.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
+    rw [hFldsB.2.2.2.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
   have hDlenRead : (sPre.readU64 (b + ABI.accDataLenOffset)).toNat = (c.acctOrEmpty (metas[ib]'hib).key).data.size := by
     rw [hbEq, hIb.2.2.2.2.2.2.1, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
   have h10k : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
@@ -520,198 +291,12 @@ theorem serializeTx_nonDup_validAccBuf
     UserSecurity.ValidAccBuf (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) sz := by
   have hI := serializeTx_slot_info c metas signers ix progId hB hj hnd
   have hLoEq : UserSecurity.ACC_MEM_LO.toNat = ACC_MEM_LO.toNat := rfl
+  have h10k : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
   exact ⟨by omega, by omega⟩
 
-theorem serializeTx_nonDup_disj_slots
-    (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
-    (hB : AgaveTxBounds c metas signers ix)
-    {i j : Nat} (hi : i < metas.length) (hj : j < metas.length) (hne : i ≠ j)
-    (hndi : ((txAccSpecs c metas signers)[i]'(by rw [txAccSpecs_length]; exact hi)).isDup = false)
-    (hndj : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false) :
-    let specs := txAccSpecs c metas signers
-    let pi := accPtr ACC_MEM_LO specs i
-    let pj := accPtr ACC_MEM_LO specs j
-    pi.toNat + 88 + (c.acctOrEmpty (metas[i]'hi).key).data.size + 10240 ≤ pj.toNat ∨
-    pj.toNat + 88 + (c.acctOrEmpty (metas[j]'hj).key).data.size + 10240 ≤ pi.toNat := by
-  intro specs pi pj
-  have hv := serializeTx_valid_input c metas signers ix progId hB.1 hB.2.1 hB.2.2
-  have hi' : i < specs.length := by rw [txAccSpecs_length]; exact hi
-  have hj' : j < specs.length := by rw [txAccSpecs_length]; exact hj
-  have hpi : pi.toNat = ACC_MEM_LO.toNat + 8 + accOffsetNat specs i := hv.accPtr_toNat (Nat.le_of_lt hi')
-  have hpj : pj.toNat = ACC_MEM_LO.toNat + 8 + accOffsetNat specs j := hv.accPtr_toNat (Nat.le_of_lt hj')
-  have h10k : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
-  rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-  · left
-    have hLe := accOffsetNat_add_stride_le_of_lt hlt hj'
-    have hS := hv.slotsValid i hi'; unfold ValidAccSlot at hS; simp only [hndi, Bool.false_eq_true, ↓reduceIte] at hS
-    have hStr : (specs[i]'hi').stride = ((specs[i]'hi').dataLen + ABI.accStrideRoundAdd) &&& ABI.align8Mask := by
-      unfold SerializedAccSpec.stride; simp [specs, hndi]
-    have hBnd := accStride_bounds (specs[i]'hi').dataLen hS.2.2.2.2.2.2.2.2; rw [← hStr] at hBnd
-    have hF := txAccSpecs_nonDup_fields c metas signers hi hndi
-    have hSz := hB.2.1 (metas[i]'hi) (List.getElem_mem hi)
-    have hDN : (specs[i]'hi').dataLen.toNat = (c.acctOrEmpty (metas[i]'hi).key).data.size := by
-      rw [hF.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
-    omega
-  · right
-    have hLe := accOffsetNat_add_stride_le_of_lt hgt hi'
-    have hS := hv.slotsValid j hj'; unfold ValidAccSlot at hS; simp only [hndj, Bool.false_eq_true, ↓reduceIte] at hS
-    have hStr : (specs[j]'hj').stride = ((specs[j]'hj').dataLen + ABI.accStrideRoundAdd) &&& ABI.align8Mask := by
-      unfold SerializedAccSpec.stride; simp [specs, hndj]
-    have hBnd := accStride_bounds (specs[j]'hj').dataLen hS.2.2.2.2.2.2.2.2; rw [← hStr] at hBnd
-    have hF := txAccSpecs_nonDup_fields c metas signers hj hndj
-    have hSz := hB.2.1 (metas[j]'hj) (List.getElem_mem hj)
-    have hDN : (specs[j]'hj').dataLen.toNat = (c.acctOrEmpty (metas[j]'hj).key).data.size := by
-      rw [hF.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
-    omega
-
 /-! ===========================================================================
-    SECTION 4: `commitTx` DATA-PRESERVATION & UPDATED-SLOT BRIDGES
+    SECTION 3: `commitTx` SPL CREDIT & PERCOLATOR INVARIANT PRESERVATION
     =========================================================================== -/
-
-/-- **DATA-ONLY `commitTx` PRESERVATION (`commitTx_data_unchanged_of_mem_agree`)**:
-    Even if `sPost` modifies `lamports[72..80)` (e.g. Ops 0, 2, 19), if `sPost` agrees with
-    `sPre` on `owner[40..72)`, `dataLen[80..88)`, and `data[88..88+old.data.size)` whenever `k`
-    appears at a non-dup slot `j`, then `commitTx` preserves `owner`, `data`, and `executable`
-    EXACTLY (changing at most `lamports`)! -/
-theorem commitTx_data_unchanged_of_mem_agree
-    (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
-    (sPost : SvmState) (k : Pubkey) (oldAcct : ChainAcct)
-    (hB : AgaveTxBounds c metas signers ix)
-    (hOld : c.accts k = some oldAcct)
-    (hUnch : ∀ (j : Nat) (hj : j < metas.length),
-      (metas[j]'hj).key = k →
-      ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false →
-      let p := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j
-      (∀ x : UInt64, inSpanNat (p + 40) 32 x → sPost.mem x = (serializeTx c metas signers ix progId).mem x) ∧
-      (∀ x : UInt64, inSpanNat (p + 80) 8 x → sPost.mem x = (serializeTx c metas signers ix progId).mem x) ∧
-      (∀ x : UInt64, inSpanNat (AccountView.dataPtr p) oldAcct.data.size x → sPost.mem x = (serializeTx c metas signers ix progId).mem x)) :
-    ∃ a', (commitTx c metas signers sPost).accts k = some a' ∧
-      a'.owner = oldAcct.owner ∧ a'.data = oldAcct.data ∧ a'.executable = oldAcct.executable := by
-  by_cases hWrt : metaIsWritable metas k = true
-  · obtain ⟨j, hj, hkj, hnd, hCommit⟩ := commitTx_writable_slot c metas signers sPost hWrt
-    refine ⟨readChainAcctFromSlot sPost k (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (c.acctOrEmpty k).executable, hCommit, ?_⟩
-    have ⟨hMemOwn, hMemLen, hMemData⟩ := hUnch j hj hkj hnd
-    have hI := serializeTx_slot_info c metas signers ix progId hB hj hnd
-    have hOr : c.acctOrEmpty (metas[j]'hj).key = oldAcct := by unfold Chain.acctOrEmpty; rw [hkj, hOld]
-    let sPre := serializeTx c metas signers ix progId
-    let p := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j
-    have hPLo : ACC_MEM_LO.toNat ≤ p.toNat := hI.1
-    have hPHi : p.toNat + 88 + oldAcct.data.size + 10240 < 2 ^ 64 := by rw [← hOr]; exact hI.2.1
-    have hP40 : (p + 40).toNat = p.toNat + 40 := u64_add_toNat_noWrap (by have : (40 : UInt64).toNat = 40 := rfl; omega)
-    have hP80 : (p + ABI.accDataLenOffset).toNat = p.toNat + 80 := u64_add_toNat_noWrap (by have : ABI.accDataLenOffset.toNat = 80 := rfl; omega)
-    have hPD := dataPtr_toNat (a := p) (by omega)
-    have hOwnEq : LeanSVM.Verify.readPubkey sPost (AccountView.ownerPtr p) = oldAcct.owner := by
-      have hOwP : AccountView.ownerPtr p = p + 40 := rfl
-      have h1 : LeanSVM.Verify.readPubkey sPost (p + 40) = LeanSVM.Verify.readPubkey sPre (p + 40) :=
-        readPubkey_eq_of_mem_agree (by rw [hP40]; omega) (by rw [hP40]; omega) fun x _ hx => hMemOwn x hx
-      rw [hOwP, h1, ← hOwP, hI.2.2.2.2.1, hOr]
-    have hLenEq : sPost.readU64 (p + ABI.accDataLenOffset) = UInt64.ofNat oldAcct.data.size := by
-      have h1 : sPost.readU64 (p + ABI.accDataLenOffset) = sPre.readU64 (p + ABI.accDataLenOffset) :=
-        readU64_eq_of_memEqRange (by rw [hP80]; omega) fun x hx =>
-          hMemLen x (by unfold inSpan at hx; unfold inSpanNat; have : (8 : UInt64).toNat = 8 := rfl; exact ⟨hx.1, hx.2⟩)
-      rw [h1, hI.2.2.2.2.2.2.1, hOr]
-    have hSizeLt := hB.2.1 (metas[j]'hj) (List.getElem_mem hj); rw [hOr] at hSizeLt
-    have hLenNat : (sPost.readU64 (p + ABI.accDataLenOffset)).toNat = oldAcct.data.size := by
-      rw [hLenEq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
-    have hDataEq : readByteArray sPost (AccountView.dataPtr p) (sPost.readU64 (p + ABI.accDataLenOffset)).toNat = oldAcct.data := by
-      rw [hLenNat]
-      apply byteArray_ext_of_read_eq (readByteArray_size sPost _ _)
-      intro i hi
-      have hi' : i < oldAcct.data.size := by rw [readByteArray_size] at hi; exact hi
-      rw [byteArrayRead_readByteArray sPost (AccountView.dataPtr p) oldAcct.data.size i hi']
-      have hAddr := u64_add_ofNat_toNat_noWrap (a := AccountView.dataPtr p) (k := i) (by rw [hPD]; omega)
-      have hInD : inSpanNat (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j)) oldAcct.data.size
-          (AccountView.dataPtr p + UInt64.ofNat i) := ⟨by change (AccountView.dataPtr p).toNat ≤ _; omega, by change _ < (AccountView.dataPtr p).toNat + _; omega⟩
-      rw [hMemData _ hInD]
-      have hb := hI.2.2.2.2.2.2.2.2 i (by rw [hOr]; exact hi')
-      rw [hOr] at hb; exact hb
-    unfold readChainAcctFromSlot
-    refine ⟨hOwnEq, hDataEq, ?_⟩
-    unfold Chain.acctOrEmpty; rw [hOld]
-  · have hRO := commitTx_readOnly_eq c metas signers sPost (Bool.eq_false_iff.mpr hWrt)
-    exact ⟨oldAcct, by rw [hRO, hOld], rfl, rfl, rfl⟩
-
-/-- **WRITABLE-SLOT `commitTx` READER (`commitTx_writable_slot_read`)**:
-    When `k` is writable at non-dup slot `j` (`p := accPtr ... j`) and `sPost` preserves
-    `owner[40..72)` and `dataLen[80..88)`, `commitTx` stores `a'` with `a'.owner = old.owner`,
-    `a'.data.size = old.data.size`, and every `byteArrayRead*` on `a'.data` matching `sPost`! -/
-theorem commitTx_writable_slot_read
-    (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
-    (sPost : SvmState) (k : Pubkey) (oldAcct : ChainAcct)
-    (hB : AgaveTxBounds c metas signers ix)
-    (hOld : c.accts k = some oldAcct)
-    (j : Nat) (hj : j < metas.length) (hkj : (metas[j]'hj).key = k)
-    (hnd : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false)
-    (hWrt : metaIsWritable metas k = true)
-    (hOwnUnch : ∀ x : UInt64, inSpanNat (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + 40) 32 x →
-      sPost.mem x = (serializeTx c metas signers ix progId).mem x)
-    (hLenUnch : ∀ x : UInt64, inSpanNat (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + 80) 8 x →
-      sPost.mem x = (serializeTx c metas signers ix progId).mem x) :
-    let p := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j
-    ∃ a', (commitTx c metas signers sPost).accts k = some a' ∧
-      a'.owner = oldAcct.owner ∧
-      a'.data.size = oldAcct.data.size ∧
-      (∀ i : Nat, i < oldAcct.data.size → byteArrayRead a'.data i = sPost.mem (AccountView.dataPtr p + UInt64.ofNat i)) ∧
-      (∀ off : Nat, off + 2 ≤ oldAcct.data.size → byteArrayReadU16 a'.data off = sPost.readU16 (AccountView.dataPtr p + UInt64.ofNat off)) ∧
-      (∀ off : Nat, off + 4 ≤ oldAcct.data.size → byteArrayReadU32 a'.data off = sPost.readU32 (AccountView.dataPtr p + UInt64.ofNat off)) ∧
-      (∀ off : Nat, off + 8 ≤ oldAcct.data.size → byteArrayReadU64 a'.data off = sPost.readU64 (AccountView.dataPtr p + UInt64.ofNat off)) ∧
-      (∀ off : Nat, off + 32 ≤ oldAcct.data.size → byteArrayReadPubkey a'.data off = LeanSVM.Verify.readPubkey sPost (AccountView.dataPtr p + UInt64.ofNat off)) := by
-  intro p
-  obtain ⟨j', hj', hkj', hnd', hCommit⟩ := commitTx_writable_slot c metas signers sPost hWrt
-  have hjj : j' = j :=
-    if hEq : j' = j then hEq
-    else absurd (hkj'.trans hkj.symm) (txAccSpecs_nonDup_key_ne c metas signers hj' hj hEq hnd' hnd)
-  subst j'
-  have hI := serializeTx_slot_info c metas signers ix progId hB hj hnd
-  have hOr : c.acctOrEmpty (metas[j]'hj).key = oldAcct := by unfold Chain.acctOrEmpty; rw [hkj, hOld]
-  let sPre := serializeTx c metas signers ix progId
-  have hPLo : ACC_MEM_LO.toNat ≤ p.toNat := hI.1
-  have hPHi : p.toNat + 88 + oldAcct.data.size + 10240 < 2 ^ 64 := by rw [← hOr]; exact hI.2.1
-  have hP40 : (p + 40).toNat = p.toNat + 40 := u64_add_toNat_noWrap (by have : (40 : UInt64).toNat = 40 := rfl; omega)
-  have hP80 : (p + ABI.accDataLenOffset).toNat = p.toNat + 80 := u64_add_toNat_noWrap (by have : ABI.accDataLenOffset.toNat = 80 := rfl; omega)
-  have hPD := dataPtr_toNat (a := p) (by omega)
-  have hOwnEq : LeanSVM.Verify.readPubkey sPost (AccountView.ownerPtr p) = oldAcct.owner := by
-    have hOwP : AccountView.ownerPtr p = p + 40 := rfl
-    have h1 : LeanSVM.Verify.readPubkey sPost (p + 40) = LeanSVM.Verify.readPubkey sPre (p + 40) :=
-      readPubkey_eq_of_mem_agree (by rw [hP40]; omega) (by rw [hP40]; omega) fun x _ hx => hOwnUnch x hx
-    rw [hOwP, h1, ← hOwP, hI.2.2.2.2.1, hOr]
-  have hLenEq : sPost.readU64 (p + ABI.accDataLenOffset) = UInt64.ofNat oldAcct.data.size := by
-    have h1 : sPost.readU64 (p + ABI.accDataLenOffset) = sPre.readU64 (p + ABI.accDataLenOffset) :=
-      readU64_eq_of_memEqRange (by rw [hP80]; omega) fun x hx =>
-        hLenUnch x (by unfold inSpan at hx; unfold inSpanNat; have : (8 : UInt64).toNat = 8 := rfl; exact ⟨hx.1, hx.2⟩)
-    rw [h1, hI.2.2.2.2.2.2.1, hOr]
-  have hSizeLt := hB.2.1 (metas[j]'hj) (List.getElem_mem hj); rw [hOr] at hSizeLt
-  have hLenNat : (sPost.readU64 (p + ABI.accDataLenOffset)).toNat = oldAcct.data.size := by
-    rw [hLenEq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
-  have hDNW : (AccountView.dataPtr p).toNat + oldAcct.data.size < 2 ^ 64 := by rw [hPD]; omega
-  refine ⟨readChainAcctFromSlot sPost k p (c.acctOrEmpty k).executable, hCommit, hOwnEq,
-    by unfold readChainAcctFromSlot; rw [hLenNat]; exact readByteArray_size sPost _ _,
-    fun i hi => by unfold readChainAcctFromSlot; rw [hLenNat]; exact byteArrayRead_readByteArray sPost _ _ i hi,
-    fun off hfit => by unfold readChainAcctFromSlot; rw [hLenNat]; exact byteArrayReadU16_readByteArray sPost _ _ off hfit hDNW,
-    fun off hfit => by unfold readChainAcctFromSlot; rw [hLenNat]; exact byteArrayReadU32_readByteArray sPost _ _ off hfit hDNW,
-    fun off hfit => by unfold readChainAcctFromSlot; rw [hLenNat]; exact byteArrayReadU64_readByteArray sPost _ _ off hfit (by omega),
-    fun off hfit => by unfold readChainAcctFromSlot; rw [hLenNat]; exact byteArrayReadPubkey_readByteArray sPost _ _ off hfit hDNW⟩
-
-/-- `sPre.mem (p + ABI.accIsWritableOffset) ≠ 0` implies `metaIsWritable metas k = true`! -/
-theorem metaIsWritable_of_slot_writable
-    (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (progId : Pubkey)
-    (hB : AgaveTxBounds c metas signers ix)
-    {j : Nat} (hj : j < metas.length)
-    (hnd : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).isDup = false)
-    (hW : (serializeTx c metas signers ix progId).mem
-      (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + ABI.accIsWritableOffset) ≠ 0) :
-    metaIsWritable metas (metas[j]'hj).key = true := by
-  have hv := serializeTx_valid_input c metas signers ix progId hB.1 hB.2.1 hB.2.2
-  have hj' : j < (txAccSpecs c metas signers).length := by rw [txAccSpecs_length]; exact hj
-  have hslot := hv.slotsValid j hj'
-  unfold ValidAccSlot at hslot; simp only [hnd, Bool.false_eq_true, ↓reduceIte] at hslot
-  have hNe0 : ((txAccSpecs c metas signers)[j]'hj').isWritable ≠ 0 := by rw [← hslot.2.2.1]; exact hW
-  have hF := txAccSpecsAux_nonDup_isWritable c metas signers [] metas j hj hnd
-  change ((txAccSpecsAux c metas signers [] metas)[j]'(by rw [txAccSpecsAux_length]; exact hj)).isWritable ≠ 0 at hNe0
-  rw [hF] at hNe0
-  cases hw : metaIsWritable metas (metas[j]'hj).key with
-  | true => rfl
-  | false => simp [hw] at hNe0
 
 /-- **NON-NATIVE SPL CREDIT PRESERVATION ON `commitTx`**:
     If `sPost` preserves every byte of `vaultTok` outside `dataPtr + 64 [8]` (or preserves `vaultTok`
@@ -758,7 +343,7 @@ theorem commitTx_spl_credit_preserves
     have hLenU : ∀ x, inSpanNat (p + 80) 8 x → sPost.mem x = sPre.mem x := fun x hx =>
       hFrame x (by change inSpanNat p 253 x; unfold inSpanNat at hx ⊢; rw [hP80] at hx; omega)
         (by change ¬ inSpan (AccountView.dataPtr p + 64) 8 x; unfold inSpan; unfold inSpanNat at hx; rw [hP80] at hx; rw [hP64]; have : (8 : UInt64).toNat = 8 := rfl; omega)
-    obtain ⟨a', hA', hOwn', hSz', hByte', _, _, hU64', _⟩ :=
+    obtain ⟨a', hA', hOwn', hSz', _, hByte', _, _, hU64', _⟩ :=
       commitTx_writable_slot_read c metas signers ix progId sPost k oldAcct hB hOld j hj hkj hnd hWrt hOwnU hLenU
     have hByteUnch : ∀ i : Nat, i < 165 → (i < 64 ∨ 72 ≤ i) → byteArrayRead a'.data i = byteArrayRead oldAcct.data i := fun i hi hOut => by
       rw [hByte' i (by omega)]
@@ -768,7 +353,7 @@ theorem commitTx_spl_credit_preserves
       have hNot64 : ¬ inSpan (AccountView.dataPtr p + 64) 8 (AccountView.dataPtr p + UInt64.ofNat i) := by
         unfold inSpan; rw [hP64, hAi]; have : (8 : UInt64).toNat = 8 := rfl; omega
       rw [hFrame (AccountView.dataPtr p + UInt64.ofNat i) hIn253 hNot64]
-      have hb := hI.2.2.2.2.2.2.2.2 i (by rw [hOr, hSz165]; exact hi); rw [hOr] at hb; exact hb
+      have hb := hI.2.2.2.2.2.2.2.2.2 i (by rw [hOr, hSz165]; exact hi); rw [hOr] at hb; exact hb
     have hStateEq : a'.splState = oldAcct.splState := hByteUnch 108 (by decide) (by right; decide)
     have hDelEq : a'.splDelegateOpt = oldAcct.splDelegateOpt := by
       unfold ChainAcct.splDelegateOpt byteArrayReadU32
@@ -879,7 +464,7 @@ theorem slot_unchanged_preserves_rewBps
     have hInD : inSpanNat (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j)) (c.acctOrEmpty k).data.size
         (AccountView.dataPtr p + UInt64.ofNat i) := ⟨by change (AccountView.dataPtr p).toNat ≤ _; omega, by change _ < (AccountView.dataPtr p).toNat + _; omega⟩
     rw [hMem.2.2 _ hInD]
-    have hb := hI.2.2.2.2.2.2.2.2 i (by rw [hkj]; exact hi'); rw [hkj] at hb; exact hb
+    have hb := hI.2.2.2.2.2.2.2.2.2 i (by rw [hkj]; exact hi'); rw [hkj] at hb; exact hb
   cases hC : c.accts k with
   | none =>
     have hEmp : (c.acctOrEmpty k).data = ByteArray.empty := by unfold Chain.acctOrEmpty; rw [hC]
@@ -1131,7 +716,7 @@ theorem commitTx_dex_conserved_of_fiveSum_eq
   by_cases hWrt : metaIsWritable metas df.dexKey = true
   · obtain ⟨j, hj, hkj, hnd, _⟩ := commitTx_writable_slot c metas signers sPost hWrt
     have ⟨hOwnU, hLenU, hMeta, hFiveEq⟩ := hDexSlot j hj hkj hnd hWrt
-    obtain ⟨dexA', hD', hDO', hDSz', _, _, hU32', hU64', hPk'⟩ :=
+    obtain ⟨dexA', hD', hDO', hDSz', _, _, _, hU32', hU64', hPk'⟩ :=
       commitTx_writable_slot_read c metas signers ix df.percProgId sPost df.dexKey dexA hB hDEq j hj hkj hnd hWrt hOwnU hLenU
     have hOr : c.acctOrEmpty (metas[j]'hj).key = dexA := by unfold Chain.acctOrEmpty; rw [hkj, hDEq]
     have hPreU32 : ∀ (off : UInt64), off.toNat + 4 ≤ DexOff.size.toNat →
@@ -1213,7 +798,7 @@ theorem commitTx_mkt_ins_of_pres
   by_cases hWrt : metaIsWritable metas mKey = true
   · obtain ⟨j, hj, hkj, hnd, _⟩ := commitTx_writable_slot c metas signers sPost hWrt
     have ⟨hOwnU, hLenU, hMag', hDex', hSt', hPres⟩ := hMktSlot j hj hkj hnd hWrt
-    obtain ⟨mA', hM', hMO', hMSz', hByte', hU16', hU32', hU64', hPk'⟩ :=
+    obtain ⟨mA', hM', hMO', hMSz', _, hByte', hU16', hU32', hU64', hPk'⟩ :=
       commitTx_writable_slot_read c metas signers ix df.percProgId sPost mKey mA hB hMEq j hj hkj hnd hWrt hOwnU hLenU
     have hOr : c.acctOrEmpty (metas[j]'hj).key = mA := by unfold Chain.acctOrEmpty; rw [hkj, hMEq]
     have hPreU16 := serializeTx_slot_readU16 c metas signers ix df.percProgId hB hj hnd MktOff.maxFrontBps.toNat (by rw [hOr, hMSz]; decide)

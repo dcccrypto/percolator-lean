@@ -302,7 +302,7 @@ theorem targetTx_op12_ok
     · -- SUB-BRANCH A1: `mode = 0` (backstop / ADL liquidation, 7 accounts)
       obtain ⟨hSplIf, _, hFeeLeVb, hVb', hFive', _, _, _, _, hDMag', _, hDVp', _, hMeta', _, hFrame', hInsPres⟩ := hOp12.1 hm0
       unfold UserSecurity.MktMetaEq at hMeta'; unfold UserSecurity.MktInsPres at hInsPres
-      simp only [readU64_with_cpi, readU32_with_cpi, readU16_with_cpi, readU8_with_cpi, user_readPubkey_with_cpi, splBalance_with_cpi, dexFiveSum_with_cpi, mktIns_with_cpi] at hSplIf hFeeLeVb hVb' hFive' hDMag' hDVp' hMeta' hFrame' hInsPres
+      simp only [readU64_with_cpi, readU32_with_cpi, readU16_with_cpi, readU8_with_cpi, user_readPubkey_with_cpi, user_splBalance_with_cpi, dexFiveSum_with_cpi, mktIns_with_cpi] at hSplIf hFeeLeVb hVb' hFive' hDMag' hDVp' hMeta' hFrame' hInsPres
       exact hFinishA (fun _ => True) (fun x h1 h2 h3 h4 _ h5 => hFrame' x h1 h2 h3 h4 h5) (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ => trivial) (fun hPos => ⟨(hSplIf hPos).1, (hSplIf hPos).2.1⟩) hFeeLeVb hVb' hFive' hDMag' hDVp' hMeta' hInsPres
     · -- SUB-BRANCH A2: `mode = 1` (liquidator takeover, 9 accounts: `liqPfl` & `liqOwner` signed!)
       have hM1 : mode = 1 := UInt8.toNat_inj.mp (by have hne : mode.toNat ≠ 0 := fun h => hm0 (UInt8.toNat_inj.mp h); have : (1 : UInt8).toNat = 1 := rfl; omega)
@@ -348,7 +348,7 @@ theorem targetTx_op12_ok
           mkDataD hjlp' hjlt' (fun h => by subst h; have hL := hLTSzOf hPos; rw [hLPSz'] at hL; exact absurd hL (by decide)) hndLP' hndLT' (Nat.le_of_eq hLPSz'.symm) (Nat.le_of_eq (hLTSzOf hPos).symm),
           (mkHV hjlo' hndLO' hPos).1, (mkHV hjlo' hndLO' hPos).2⟩) hPidInfo.2.1 hKP_d hKP_p hKeyOrPidSafe
       unfold UserSecurity.MktMetaEq at hMeta'; unfold UserSecurity.MktInsPres at hInsPres
-      simp only [readU64_with_cpi, readU32_with_cpi, readU16_with_cpi, readU8_with_cpi, user_readPubkey_with_cpi, splBalance_with_cpi, dexFiveSum_with_cpi, mktIns_with_cpi] at hLoOwn' hSplIf hFeeLeVb hVb' hFive' hDMag' hDVp' hMeta' hFrame' hInsPres
+      simp only [readU64_with_cpi, readU32_with_cpi, readU16_with_cpi, readU8_with_cpi, user_readPubkey_with_cpi, user_splBalance_with_cpi, dexFiveSum_with_cpi, mktIns_with_cpi] at hLoOwn' hSplIf hFeeLeVb hVb' hFive' hDMag' hDVp' hMeta' hFrame' hInsPres
       have hLiqPflNeP : (metas[jlp']'hjlp').key ≠ pKey := fun hEq => by
         obtain ⟨pA, hPAcc, _, hPSz0, _, _, hPOwner, _, _⟩ := hUsr0; have hIlo := mkInfo hjlo' hndLO'
         exact hNotSig ((hIlo.2.2.2.1.symm.trans ((readPubkey_eq_of_user hLoOwn').trans ((hSlotPk hjlp' hndLP' (hAcctEq hPAcc hEq) PflOff.owner (by rw [hPSz0]; decide)).trans hPOwner))) ▸ hIlo.2.2.2.2.2.2.2.1.mp hLoSig')

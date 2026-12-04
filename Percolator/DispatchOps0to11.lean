@@ -32,7 +32,6 @@ open LeanSVM.Input
 open LeanSVM.Math
 open LeanSVM.CPI
 open Percolator
-open Percolator.AbiProofs
 
 theorem readU16_eq_of_memEqRange (s' s : SvmState) {base p sz off : UInt64}
     (hp : p = base + off) (hp' : p = base + off)

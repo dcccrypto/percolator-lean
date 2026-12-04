@@ -648,4 +648,70 @@ theorem zero_maxFrontBps_insurance_monotone
     rw [hZero] at hPos; exact absurd hPos (by decide)
   exact ⟨hEq, by omega⟩
 
+/-! ### 4. Per-Share NAV Ratio Arithmetic & `DeploymentFacts` Fronting Cap Bound -/
+
+/-- Transitivity of per-share NAV ratio `I₀ / S₀ ≤ I₁ / S₁ ≤ I₂ / S₂` when `S₁ > 0`. -/
+theorem nav_ratio_trans {I₀ S₀ I₁ S₁ I₂ S₂ : Nat}
+    (h01 : I₀ * S₁ ≤ I₁ * S₀) (h12 : I₁ * S₂ ≤ I₂ * S₁) (hS1 : 0 < S₁) :
+    I₀ * S₂ ≤ I₂ * S₀ := by
+  have hmul : (I₀ * S₂) * S₁ ≤ (I₂ * S₀) * S₁ := by
+    calc (I₀ * S₂) * S₁
+        = (I₀ * S₁) * S₂ := by rw [Nat.mul_right_comm]
+      _ ≤ (I₁ * S₀) * S₂ := Nat.mul_le_mul_right S₂ h01
+      _ = (I₁ * S₂) * S₀ := by rw [Nat.mul_right_comm]
+      _ ≤ (I₂ * S₁) * S₀ := Nat.mul_le_mul_right S₀ h12
+      _ = (I₂ * S₀) * S₁ := by rw [Nat.mul_right_comm]
+  exact Nat.le_of_mul_le_mul_right hmul hS1
+
+/-- Positive initial insurance + positive final shares + non-decreasing NAV ratio ⇒ positive final insurance. -/
+theorem nav_ratio_pos_ins {I₀ S₀ I₁ S₁ : Nat}
+    (hI0 : 0 < I₀) (hS1 : 0 < S₁) (hNav : I₀ * S₁ ≤ I₁ * S₀) : 0 < I₁ := by
+  have hPos : 0 < I₀ * S₁ := Nat.mul_pos hI0 hS1
+  have h1 : 0 < I₁ * S₀ := Nat.lt_of_lt_of_le hPos hNav
+  rcases Nat.eq_zero_or_pos I₁ with h0 | hp
+  · simp [h0] at h1
+  · exact hp
+
+/-- Non-decreasing per-share NAV (`I₀ * S₁ ≤ I₁ * S₀`) implies exact floored on-chain redemption
+    payout `⌊sh * I / S⌋` is non-decreasing for EVERY fixed share balance `sh`! -/
+theorem nav_ratio_redemption_monotone {I₀ S₀ I₁ S₁ : Nat} (sh : Nat)
+    (hS0 : 0 < S₀) (hS1 : 0 < S₁) (hNav : I₀ * S₁ ≤ I₁ * S₀) :
+    (sh * I₀) / S₀ ≤ (sh * I₁) / S₁ :=
+  nav_monotone_implies_redemption_monotone sh I₀ S₀ I₁ S₁ hS0 hS1 hNav
+
+/-- **GENERAL `maxFrontBps > 0` T4 BOUND LINKED TO `DeploymentFacts` (`deployed_fronting_cap_bound`)**:
+    Directly on compiled `Percolator.Program.realizeWinnerPnl`, linked to `df.maxFrontBpsBound`:
+    Whenever a deployed market has `maxFrontBps ≤ df.maxFrontBpsBound`:
+      1. If `df.maxFrontBpsBound = 0`, `insurance` NEVER decreases (`ins' = ins`),
+      2. For general `df.maxFrontBpsBound ≥ 0`, whenever fronting occurs (`ins' < ins`),
+         total insurance NAV `ins + insFronted` is conserved AND cumulative fronting obeys
+         `insFronted' ≤ ⌊(ins + insFronted) * df.maxFrontBpsBound / BPS_DEN⌋`! -/
+theorem deployed_fronting_cap_bound
+    (df : DeploymentFacts)
+    {d m f want curSlot : UInt64} {forceH : Bool} {s s' : SvmState} {paid : UInt64}
+    (hL : FrontingLayout d m f)
+    (hSpLo : 16 ≤ s.stackSp.toNat) (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+    (hMfbLe : (s.readU16 (m + MktOff.maxFrontBps)).toNat ≤ df.maxFrontBpsBound.toNat)
+    (hok : Program.realizeWinnerPnl d m f want curSlot forceH s = .ok paid s') :
+    let ins0 := (s.readU64 (m + MktOff.insurance)).toNat
+    let ins1 := (s'.readU64 (m + MktOff.insurance)).toNat
+    let fr0  := (s.readU64 (m + MktOff.insFronted)).toNat
+    let fr1  := (s'.readU64 (m + MktOff.insFronted)).toNat
+    (df.maxFrontBpsBound = 0 → ins1 = ins0) ∧
+    (ins1 < ins0 →
+      ins1 + fr1 = ins0 + fr0 ∧
+      fr1 ≤ ((ins0 + fr0) * df.maxFrontBpsBound.toNat) / BPS_DEN.toNat) := by
+  have hT4 := fronting_bounded hL hSpLo hSpHi hok
+  refine ⟨fun hB0 => ?_, fun hLt => ?_⟩
+  · have hMfb0 : s.readU16 (m + MktOff.maxFrontBps) = 0 := by
+      have : (s.readU16 (m + MktOff.maxFrontBps)).toNat = 0 := by
+        rw [hB0] at hMfbLe; exact Nat.eq_zero_of_le_zero hMfbLe
+      cases h : s.readU16 (m + MktOff.maxFrontBps) with
+      | ofBitVec bv => congr 1; exact BitVec.eq_of_toNat_eq (by simpa [h] using this)
+    exact (zero_maxFrontBps_insurance_monotone hL hSpLo hSpHi hMfb0 hok).1
+  · have hFr := hT4.2.2 hLt
+    have hCap := hFr.2.2.2.2.2.2
+    refine ⟨hT4.2.1, Nat.le_trans hCap ?_⟩
+    exact Nat.div_le_div_right (Nat.mul_le_mul_left _ hMfbLe)
+
 end Percolator.Verify.T4

@@ -22,8 +22,9 @@
   STRICTLY PURE KERNEL LEAN: `[propext, Classical.choice, Quot.sound]` ONLY —
   ZERO `sorry`, ZERO `bv_decide`, ZERO `maxHeartbeats` bumps, ZERO warnings!
 -/
+import Percolator.DispatchOps12to23
 import Percolator.Verify.ChainCpi
-import Percolator.Verify.T4InsReceiptTrace
+import Percolator.Verify.T4Fronting
 
 namespace Percolator.Verify.ChainDispatch
 
@@ -46,180 +47,6 @@ private theorem require_ok_elim {c : Bool} {e : UInt64} {s s' : SvmState}
     SECTION 1: `serializeTx` CURSOR, SLOT VALIDITY, & `commitTx` FRAME BRIDGE
     =========================================================================== -/
 
-/-- Under `ValidSerializedInput`, `Input.parseIxOnly` succeeds with exact `(n, acc0, ixSlice, progId)`. -/
-theorem ValidSerializedInput.parseIxOnly_valid {s : SvmState} {input : Ptr}
-    {accs : List SerializedAccSpec} {ixLen : UInt64}
-    (hv : ValidSerializedInput s input accs ixLen) :
-    Input.parseIxOnly input s =
-      .ok (UInt64.ofNat accs.length,
-           accPtr input accs 0,
-           { ptr := afterAccsPtr input accs + 8, len := ixLen },
-           afterAccsPtr input accs + 8 + ixLen) s := by
-  unfold Input.parseIxOnly Input.numAccounts
-  simp only [bind_ok_iff, rawLoadU64_ok_iff, pure_ok_iff]
-  have h0 : accPtr input accs 0 = Input.firstAccount input := by
-    unfold accPtr Input.firstAccount
-    have : accOffsetNat accs 0 = 0 := by cases accs <;> rfl
-    rw [this]; exact u64_add_0 _
-  refine ⟨UInt64.ofNat accs.length, s, ⟨hv.numAccsEq.symm, rfl⟩,
-    afterAccsPtr input accs, s, by rw [← h0]; simpa using hv.skipAccounts_valid 0 (Nat.zero_le _),
-    ixLen, s, ⟨hv.ixLenEq.symm, rfl⟩, ?_, rfl⟩
-  rw [h0]
-
-private theorem accOffsetNat_len_eq (specs : List SerializedAccSpec) :
-    accOffsetNat specs specs.length = totalAccsBytes specs := by
-  induction specs with
-  | nil => rfl
-  | cons a rest ih =>
-    change a.stride.toNat + accOffsetNat rest rest.length = a.stride.toNat + totalAccsBytes rest
-    rw [ih]
-
-private theorem afterAccsPtr_toNat (specs : List SerializedAccSpec)
-    (hNW : ACC_MEM_LO.toNat + 8 + totalAccsBytes specs + 8 < 2 ^ 64) :
-    (afterAccsPtr ACC_MEM_LO specs).toNat = ACC_MEM_LO.toNat + 8 + totalAccsBytes specs := by
-  unfold afterAccsPtr accPtr
-  have h8 : (8 : UInt64).toNat = 8 := rfl
-  have ha8 : (ACC_MEM_LO + 8).toNat = ACC_MEM_LO.toNat + 8 := by rw [u64_add_toNat_noWrap (by omega), h8]
-  rw [accOffsetNat_len_eq, u64_add_ofNat_toNat_noWrap (by rw [ha8]; omega), ha8]
-
-private theorem u64Byte_lo_eq (v : UInt64) (i : Nat) (hi : i < 4) :
-    u64Byte v i = (v.toUInt32 >>> UInt32.ofNat (8 * i)).toUInt8 := by
-  unfold u64Byte
-  rcases show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega with rfl | rfl | rfl | rfl <;>
-    (apply UInt8.toBitVec_inj.mp; apply BitVec.eq_of_getLsbD_eq; intro j hj;
-     simp [hj, show 8 + j < 32 by omega, show 16 + j < 32 by omega, show 24 + j < 32 by omega,
-           show 8 + j < 64 by omega, show 16 + j < 64 by omega, show 24 + j < 64 by omega])
-
-private theorem u64Byte_hi_eq (v : UInt64) (i : Nat) (hi : i < 4) :
-    u64Byte v (4 + i) = ((v >>> 32).toUInt32 >>> UInt32.ofNat (8 * i)).toUInt8 := by
-  unfold u64Byte
-  rcases show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega with rfl | rfl | rfl | rfl <;>
-    (apply UInt8.toBitVec_inj.mp; apply BitVec.eq_of_getLsbD_eq; intro j hj;
-     simp [hj, show 8 + j < 32 by omega, show 16 + j < 32 by omega, show 24 + j < 32 by omega,
-           show 32 + j < 64 by omega, show 32 + (8 + j) = 40 + j by omega,
-           show 32 + (16 + j) = 48 + j by omega, show 32 + (24 + j) = 56 + j by omega])
-
-private theorem u32_from_shift_bytes (v : UInt32) :
-    (v.toUInt8.toUInt32 ||| (v >>> 8).toUInt8.toUInt32 <<< 8 |||
-     (v >>> 16).toUInt8.toUInt32 <<< 16 ||| (v >>> 24).toUInt8.toUInt32 <<< 24) = v := by
-  apply UInt32.toBitVec_inj.mp; apply BitVec.eq_of_getLsbD_eq; intro i hi
-  simp only [UInt32.toBitVec_or, UInt32.toBitVec_shiftLeft, UInt8.toBitVec_toUInt32,
-    UInt32.toBitVec_toUInt8, UInt32.toBitVec_shiftRight,
-    BitVec.getLsbD_or, BitVec.getLsbD_setWidth]
-  have h4 : i < 8 ∨ (8 ≤ i ∧ i < 16) ∨ (16 ≤ i ∧ i < 24) ∨ (24 ≤ i ∧ i < 32) := by omega
-  rcases h4 with hc | hc | hc | hc
-  · simp [hc, hi, show i < 16 by omega, show i < 24 by omega]
-  · simp [show ¬ (i < 8) by omega, show i < 16 by omega, show i < 24 by omega,
-          show i - 8 < 8 by omega, hi, show 8 + (i - 8) = i by omega]
-  · simp [show ¬ (i < 8) by omega, show ¬ (i < 16) by omega, show i < 24 by omega,
-          show ¬ (i - 8 < 8) by omega, show i - 16 < 8 by omega, hi, show 16 + (i - 16) = i by omega]
-  · simp [show ¬ (i < 8) by omega, show ¬ (i < 16) by omega, show ¬ (i < 24) by omega,
-          show ¬ (i - 8 < 8) by omega, show ¬ (i - 16 < 8) by omega,
-          show i - 24 < 8 by omega, hi, show 24 + (i - 24) = i by omega]
-
-private theorem u64_reconstruct_from_bytes (w : UInt64) :
-    (((u64Byte w 0).toUInt32 ||| (u64Byte w 1).toUInt32 <<< 8 |||
-      (u64Byte w 2).toUInt32 <<< 16 ||| (u64Byte w 3).toUInt32 <<< 24).toUInt64 |||
-     ((u64Byte w 4).toUInt32 ||| (u64Byte w 5).toUInt32 <<< 8 |||
-      (u64Byte w 6).toUInt32 <<< 16 ||| (u64Byte w 7).toUInt32 <<< 24).toUInt64 <<< 32) = w := by
-  have hLo : ((u64Byte w 0).toUInt32 ||| (u64Byte w 1).toUInt32 <<< 8 |||
-      (u64Byte w 2).toUInt32 <<< 16 ||| (u64Byte w 3).toUInt32 <<< 24) = w.toUInt32 := by
-    rw [show u64Byte w 0 = w.toUInt32.toUInt8 by simpa using u64Byte_lo_eq w 0 (by decide),
-        u64Byte_lo_eq w 1 (by decide), u64Byte_lo_eq w 2 (by decide), u64Byte_lo_eq w 3 (by decide)]
-    exact u32_from_shift_bytes w.toUInt32
-  have hHi : ((u64Byte w 4).toUInt32 ||| (u64Byte w 5).toUInt32 <<< 8 |||
-      (u64Byte w 6).toUInt32 <<< 16 ||| (u64Byte w 7).toUInt32 <<< 24) = (w >>> 32).toUInt32 := by
-    rw [show u64Byte w 4 = (w >>> 32).toUInt32.toUInt8 by simpa using u64Byte_hi_eq w 0 (by decide),
-        show u64Byte w 5 = ((w >>> 32).toUInt32 >>> 8).toUInt8 from u64Byte_hi_eq w 1 (by decide),
-        show u64Byte w 6 = ((w >>> 32).toUInt32 >>> 16).toUInt8 from u64Byte_hi_eq w 2 (by decide),
-        show u64Byte w 7 = ((w >>> 32).toUInt32 >>> 24).toUInt8 from u64Byte_hi_eq w 3 (by decide)]
-    exact u32_from_shift_bytes (w >>> 32).toUInt32
-  rw [hLo, hHi]
-  apply UInt64.toBitVec_inj.mp; apply BitVec.eq_of_getLsbD_eq; intro k hk
-  simp only [UInt64.toBitVec_or, UInt64.toBitVec_shiftLeft, UInt32.toBitVec_toUInt64,
-    UInt64.toBitVec_toUInt32, UInt64.toBitVec_shiftRight,
-    BitVec.getLsbD_or, BitVec.getLsbD_setWidth]
-  by_cases hlt : k < 32
-  · simp [hk, hlt]
-  · simp [hk, hlt, show k - 32 < 32 by omega, show 32 + (k - 32) = k by omega]
-
-/-- `progIdPtr` of `serializeTx` holds `progId`! -/
-theorem serializeTx_progId_eq (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey)
-    (ix : ByteArray) (progId : Pubkey)
-    (hB : AgaveTxBounds c metas signers ix) :
-    let specs := txAccSpecs c metas signers
-    let sPre := serializeTx c metas signers ix progId
-    LeanSVM.Verify.readPubkey sPre (afterAccsPtr ACC_MEM_LO specs + 8 + UInt64.ofNat ix.size) = progId := by
-  have hNoWrap := hB.2.2
-  have hAfter := afterAccsPtr_toNat (txAccSpecs c metas signers) (by omega)
-  have h8 : (8 : UInt64).toNat = 8 := rfl
-  have hIx8 : (afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers) + 8).toNat =
-      ACC_MEM_LO.toNat + 8 + totalAccsBytes (txAccSpecs c metas signers) + 8 := by
-    rw [u64_add_toNat_noWrap (by rw [hAfter, h8]; omega), hAfter, h8]
-  have hProgPtr : (afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers) + 8 + UInt64.ofNat ix.size).toNat =
-      ACC_MEM_LO.toNat + 8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size := by
-    rw [u64_add_ofNat_toNat_noWrap (by rw [hIx8]; omega), hIx8]
-  let p := afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers) + 8 + UInt64.ofNat ix.size
-  have hpVal : p.toNat = ACC_MEM_LO.toNat + 8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size := hProgPtr
-  have hByte : ∀ k : Nat, k < 32 →
-      (serializeTx c metas signers ix progId).mem (p + UInt64.ofNat k) = pubkeyByte progId k := by
-    intro k hk
-    have hpk : (p + UInt64.ofNat k).toNat = p.toNat + k :=
-      u64_add_ofNat_toNat_noWrap (by omega)
-    unfold serializeTx serializeMem
-    dsimp only
-    have hGe : ¬ ((p + UInt64.ofNat k).toNat < ACC_MEM_LO.toNat) := by omega
-    have hr : (p + UInt64.ofNat k).toNat - ACC_MEM_LO.toNat =
-        8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size + k := by omega
-    simp only [hGe, ↓reduceIte, hr,
-      show ¬ (8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size + k < 8) by omega,
-      show ¬ (8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size + k <
-        8 + totalAccsBytes (txAccSpecs c metas signers)) by omega,
-      show ¬ (8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size + k <
-        8 + totalAccsBytes (txAccSpecs c metas signers) + 8) by omega,
-      show ¬ (8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size + k <
-        8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size) by omega,
-      show 8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size + k <
-        8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size + 32 by omega,
-      show 8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size + k -
-        (8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size) = k by omega]
-  have hWord : ∀ (off : Nat) (w : UInt64), off + 8 ≤ 32 →
-      (∀ i < 8, pubkeyByte progId (off + i) = u64Byte w i) →
-      (serializeTx c metas signers ix progId).readU64 (p + UInt64.ofNat off) = w := by
-    intro off w hoff hw
-    have ha : ∀ i : Nat, i < 8 → p + UInt64.ofNat off + UInt64.ofNat i = p + UInt64.ofNat (off + i) := by
-      intro i hi; rw [u64_add_assoc]; congr 1; apply UInt64.toNat_inj.mp
-      simp [UInt64.toNat_add, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega : off < 2 ^ 64),
-        Nat.mod_eq_of_lt (by omega : i < 2 ^ 64), Nat.mod_eq_of_lt (by omega : off + i < 2 ^ 64)]
-    unfold SvmState.readU64 SvmState.readU32
-    rw [show p + UInt64.ofNat off + 4 + 1 = p + UInt64.ofNat off + UInt64.ofNat 5 by rw [u64_add_assoc]; rfl,
-        show p + UInt64.ofNat off + 4 + 2 = p + UInt64.ofNat off + UInt64.ofNat 6 by rw [u64_add_assoc]; rfl,
-        show p + UInt64.ofNat off + 4 + 3 = p + UInt64.ofNat off + UInt64.ofNat 7 by rw [u64_add_assoc]; rfl,
-        show p + UInt64.ofNat off + 1 = p + UInt64.ofNat off + UInt64.ofNat 1 from rfl,
-        show p + UInt64.ofNat off + 2 = p + UInt64.ofNat off + UInt64.ofNat 2 from rfl,
-        show p + UInt64.ofNat off + 3 = p + UInt64.ofNat off + UInt64.ofNat 3 from rfl,
-        show p + UInt64.ofNat off + 4 = p + UInt64.ofNat off + UInt64.ofNat 4 from rfl,
-        ha 1 (by decide), ha 2 (by decide), ha 3 (by decide), ha 4 (by decide),
-        ha 5 (by decide), ha 6 (by decide), ha 7 (by decide),
-        hByte off (by omega), hByte (off + 1) (by omega), hByte (off + 2) (by omega), hByte (off + 3) (by omega),
-        hByte (off + 4) (by omega), hByte (off + 5) (by omega), hByte (off + 6) (by omega), hByte (off + 7) (by omega),
-        show pubkeyByte progId off = u64Byte w 0 from hw 0 (by decide),
-        hw 1 (by decide), hw 2 (by decide), hw 3 (by decide),
-        hw 4 (by decide), hw 5 (by decide), hw 6 (by decide), hw 7 (by decide)]
-    exact u64_reconstruct_from_bytes w
-  change LeanSVM.Verify.readPubkey (serializeTx c metas signers ix progId) p = progId
-  unfold LeanSVM.Verify.readPubkey
-  rcases progId with ⟨w0, w1, w2, w3⟩
-  have h0 := hWord 0 w0 (by decide) (fun i hi => by unfold pubkeyByte; simp [hi])
-  have h1 := hWord 8 w1 (by decide) (fun i hi => by unfold pubkeyByte; simp [show ¬ (8 + i < 8) by omega, show 8 + i < 16 by omega])
-  have h2 := hWord 16 w2 (by decide) (fun i hi => by unfold pubkeyByte; simp [show ¬ (16 + i < 8) by omega, show ¬ (16 + i < 16) by omega, show 16 + i < 24 by omega])
-  have h3 := hWord 24 w3 (by decide) (fun i hi => by unfold pubkeyByte; simp [show ¬ (24 + i < 8) by omega, show ¬ (24 + i < 16) by omega, show ¬ (24 + i < 24) by omega])
-  rw [show p + UInt64.ofNat 0 = p from u64_add_0 p] at h0
-  rw [show p + 8 = p + UInt64.ofNat 8 from rfl,
-      show p + 16 = p + UInt64.ofNat 16 from rfl,
-      show p + 24 = p + UInt64.ofNat 24 from rfl,
-      h0, h1, h2, h3]
-
 /-- For any non-duplicate slot `j < metas.length` in `serializeTx`, `ValidAccBuf` holds AND
     `accPtr j` is disjoint from `progIdPtr`! -/
 theorem serializeTx_slot_valid_and_disj_progId
@@ -236,38 +63,17 @@ theorem serializeTx_slot_valid_and_disj_progId
     spansDisjoint progPtr 32 p (88 + dlen) ∧
     UserSecurity.ValidAccBuf p dlen := by
   dsimp only
-  have hv := serializeTx_valid_input c metas signers ix progId hB.1 hB.2.1 hB.2.2
-  have hj' : j < (txAccSpecs c metas signers).length := by rw [txAccSpecs_length]; exact hj
-  have hp := hv.accPtr_toNat (Nat.le_of_lt hj')
-  have hslot := hv.slotsValid j hj'
-  unfold ValidAccSlot at hslot
-  simp only [hnd, Bool.false_eq_true, ↓reduceIte] at hslot
-  have hStr : ((txAccSpecs c metas signers)[j]'hj').stride =
-      (((txAccSpecs c metas signers)[j]'hj').dataLen + ABI.accStrideRoundAdd) &&& ABI.align8Mask := by
-    unfold SerializedAccSpec.stride; simp [hnd]
-  have hBnd := accStride_bounds ((txAccSpecs c metas signers)[j]'hj').dataLen hslot.2.2.2.2.2.2.2.2
-  rw [← hStr] at hBnd
-  have hTot := accOffsetNat_add_stride_le_total hj'
-  have hno := hB.2.2
-  have hAfter := afterAccsPtr_toNat (txAccSpecs c metas signers) (by omega)
-  have h8 : (8 : UInt64).toNat = 8 := rfl
-  have hIx8 : (afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers) + 8).toNat =
-      ACC_MEM_LO.toNat + 8 + totalAccsBytes (txAccSpecs c metas signers) + 8 := by
-    rw [u64_add_toNat_noWrap (by rw [hAfter, h8]; omega), hAfter, h8]
-  have hProg : (afterAccsPtr ACC_MEM_LO (txAccSpecs c metas signers) + 8 + UInt64.ofNat ix.size).toNat =
-      ACC_MEM_LO.toNat + 8 + totalAccsBytes (txAccSpecs c metas signers) + 8 + ix.size := by
-    rw [u64_add_ofNat_toNat_noWrap (by rw [hIx8]; omega), hIx8]
-  have h88 : (88 : UInt64).toNat = 88 := rfl
-  have h10k : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
-  have hAdd88 : (88 + ((txAccSpecs c metas signers)[j]'hj').dataLen).toNat =
-      88 + ((txAccSpecs c metas signers)[j]'hj').dataLen.toNat := by
-    rw [u64_add_toNat_noWrap (by omega), h88]
-  have hLo : ACC_MEM_LO.toNat ≤ (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j).toNat := by omega
-  have hNoWrapP : (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j).toNat + 88 +
-      ((txAccSpecs c metas signers)[j]'hj').dataLen.toNat + 10240 < 2 ^ 64 := by omega
-  refine ⟨hLo, by rw [h10k]; exact hNoWrapP, ?_, ⟨hLo, by omega⟩⟩
-  unfold spansDisjoint
-  right; rw [hAdd88, hProg, hp]; omega
+  have hI := serializeTx_slot_info c metas signers ix progId hB hj hnd
+  have hP := serializeTx_nonDup_disj_progId c metas signers ix progId hB hj hnd
+  have hF := txAccSpecs_nonDup_fields c metas signers hj hnd
+  have hSz := hB.2.1 (metas[j]'hj) (List.getElem_mem hj)
+  have hDN : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).dataLen.toNat =
+      (c.acctOrEmpty (metas[j]'hj).key).data.size := by
+    rw [hF.2.2.2.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
+  have hAdd88 : (88 + ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).dataLen).toNat =
+      88 + ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).dataLen.toNat := by
+    rw [u64_add_toNat_noWrap (by have : (88 : UInt64).toNat = 88 := rfl; omega)]; rfl
+  refine ⟨hI.1, by rw [hDN]; exact hI.2.1, Or.inr (by rw [hAdd88, hDN]; omega), ⟨hI.1, by omega⟩⟩
 
 /-- If two non-duplicate slots `i, j` in `serializeTx` have `i ≠ j`, their full `[p, p + 88 + dataLen)`
     spans are `spansDisjoint`, AND their keys are strictly distinct! -/
@@ -286,52 +92,30 @@ theorem serializeTx_nonDup_pair_disjoint
     spansDisjoint pi (88 + di) pj (88 + dj) ∧
     spansDisjoint (AccountView.dataPtr pi) di (AccountView.dataPtr pj) dj := by
   dsimp only
-  have hv := serializeTx_valid_input c metas signers ix progId hB.1 hB.2.1 hB.2.2
-  have hi' : i < (txAccSpecs c metas signers).length := by rw [txAccSpecs_length]; exact hi
-  have hj' : j < (txAccSpecs c metas signers).length := by rw [txAccSpecs_length]; exact hj
-  have hDisj := hv.slots_disjoint hi' hj' hne
-  have hsi := hv.slotsValid i hi'
-  have hsj := hv.slotsValid j hj'
-  unfold ValidAccSlot at hsi hsj
-  simp only [hndi, hndj, Bool.false_eq_true, ↓reduceIte] at hsi hsj
-  have hbi := accStride_bounds ((txAccSpecs c metas signers)[i]'hi').dataLen hsi.2.2.2.2.2.2.2.2
-  have hbj := accStride_bounds ((txAccSpecs c metas signers)[j]'hj').dataLen hsj.2.2.2.2.2.2.2.2
-  have hStrI : ((txAccSpecs c metas signers)[i]'hi').stride =
-      (((txAccSpecs c metas signers)[i]'hi').dataLen + ABI.accStrideRoundAdd) &&& ABI.align8Mask := by
-    unfold SerializedAccSpec.stride; simp [hndi]
-  have hStrJ : ((txAccSpecs c metas signers)[j]'hj').stride =
-      (((txAccSpecs c metas signers)[j]'hj').dataLen + ABI.accStrideRoundAdd) &&& ABI.align8Mask := by
-    unfold SerializedAccSpec.stride; simp [hndj]
-  rw [← hStrI] at hbi; rw [← hStrJ] at hbj
-  have h88 : (88 : UInt64).toNat = 88 := rfl
-  have hpi := hv.accPtr_toNat (Nat.le_of_lt hi')
-  have hpj := hv.accPtr_toNat (Nat.le_of_lt hj')
-  have hTotI := accOffsetNat_add_stride_le_total hi'
-  have hTotJ := accOffsetNat_add_stride_le_total hj'
-  have hno := hB.2.2
-  have hAddI : (88 + ((txAccSpecs c metas signers)[i]'hi').dataLen).toNat =
-      88 + ((txAccSpecs c metas signers)[i]'hi').dataLen.toNat := by
-    rw [u64_add_toNat_noWrap (by omega), h88]
-  have hAddJ : (88 + ((txAccSpecs c metas signers)[j]'hj').dataLen).toNat =
-      88 + ((txAccSpecs c metas signers)[j]'hj').dataLen.toNat := by
-    rw [u64_add_toNat_noWrap (by omega), h88]
-  have hdpi : (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) i)).toNat =
-      (accPtr ACC_MEM_LO (txAccSpecs c metas signers) i).toNat + 88 := by
-    unfold AccountView.dataPtr; rw [u64_add_toNat_noWrap (by have : ABI.accDataOffset.toNat = 88 := rfl; omega)]; rfl
-  have hdpj : (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j)).toNat =
-      (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j).toNat + 88 := by
-    unfold AccountView.dataPtr; rw [u64_add_toNat_noWrap (by have : ABI.accDataOffset.toNat = 88 := rfl; omega)]; rfl
+  have hIi := serializeTx_slot_info c metas signers ix progId hB hi hndi
+  have hIj := serializeTx_slot_info c metas signers ix progId hB hj hndj
+  have hD := serializeTx_nonDup_disj_slots c metas signers ix progId hB hi hj hne hndi hndj
+  have hFi := txAccSpecs_nonDup_fields c metas signers hi hndi
+  have hFj := txAccSpecs_nonDup_fields c metas signers hj hndj
+  have hSzi := hB.2.1 (metas[i]'hi) (List.getElem_mem hi)
+  have hSzj := hB.2.1 (metas[j]'hj) (List.getElem_mem hj)
+  have hDNi : ((txAccSpecs c metas signers)[i]'(by rw [txAccSpecs_length]; exact hi)).dataLen.toNat =
+      (c.acctOrEmpty (metas[i]'hi).key).data.size := by
+    rw [hFi.2.2.2.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
+  have hDNj : ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).dataLen.toNat =
+      (c.acctOrEmpty (metas[j]'hj).key).data.size := by
+    rw [hFj.2.2.2.2.2.2, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
+  have hAddI : (88 + ((txAccSpecs c metas signers)[i]'(by rw [txAccSpecs_length]; exact hi)).dataLen).toNat = 88 + (c.acctOrEmpty (metas[i]'hi).key).data.size := by
+    rw [u64_add_toNat_noWrap (by have : (88 : UInt64).toNat = 88 := rfl; omega), hDNi]; rfl
+  have hAddJ : (88 + ((txAccSpecs c metas signers)[j]'(by rw [txAccSpecs_length]; exact hj)).dataLen).toNat = 88 + (c.acctOrEmpty (metas[j]'hj).key).data.size := by
+    rw [u64_add_toNat_noWrap (by have : (88 : UInt64).toNat = 88 := rfl; omega), hDNj]; rfl
+  have hdpi := dataPtr_toNat_of_lt (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) i) (by omega)
+  have hdpj := dataPtr_toNat_of_lt (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (by omega)
   refine ⟨txAccSpecs_nonDup_key_ne c metas signers hi hj hne hndi hndj, ?_, ?_⟩
-  · unfold spansDisjoint at hDisj ⊢
-    rw [hAddI, hAddJ]
-    rcases hDisj with h1 | h2
-    · left; omega
-    · right; omega
-  · unfold spansDisjoint at hDisj ⊢
-    rw [hdpi, hdpj]
-    rcases hDisj with h1 | h2
-    · left; omega
-    · right; omega
+  · unfold spansDisjoint; rw [hAddI, hAddJ]
+    exact hD.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (by omega))
+  · unfold spansDisjoint; rw [hdpi, hdpj, hDNi, hDNj]
+    exact hD.elim (fun h => Or.inl (by omega)) (fun h => Or.inr (by omega))
 
 /-- If `sPost` agrees with `sPre = serializeTx c metas signers ix progId` on `[accPtr j + 40, +88 + dlen)`
     (owner, lamports, dataLen, data) whenever `k` is writable in `metas` at its unique non-dup slot `j`,
@@ -350,103 +134,9 @@ theorem commitTx_acct_eq_of_slot_unchanged
         sPost.mem x = (serializeTx c metas signers ix progId).mem x) :
     ∃ a', (commitTx c metas signers sPost).accts k = some a' ∧
       a'.owner = oldAcct.owner ∧ a'.lamports = oldAcct.lamports ∧
-      a'.data = oldAcct.data ∧ a'.executable = oldAcct.executable := by
-  by_cases hWrt : metaIsWritable metas k = true
-  · obtain ⟨j, hj, hkj, hnd, hCommit⟩ := commitTx_writable_slot c metas signers sPost hWrt
-    refine ⟨readChainAcctFromSlot sPost k (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (c.acctOrEmpty k).executable, hCommit, ?_⟩
-    have hMem := hUnch j hj hkj hnd
-    let sPre := serializeTx c metas signers ix progId
-    let specs := txAccSpecs c metas signers
-    let p := accPtr ACC_MEM_LO specs j
-    have hv := serializeTx_valid_input c metas signers ix progId hB.1 hB.2.1 hB.2.2
-    have hj' : j < specs.length := by rw [txAccSpecs_length]; exact hj
-    have hp : p.toNat = ACC_MEM_LO.toNat + 8 + accOffsetNat specs j := hv.accPtr_toNat (Nat.le_of_lt hj')
-    have hslot := hv.slotsValid j hj'
-    unfold ValidAccSlot at hslot; simp only [hnd, Bool.false_eq_true, ↓reduceIte] at hslot
-    have hFlds := txAccSpecs_nonDup_fields c metas signers hj hnd
-    have hOrEmpty : c.acctOrEmpty k = oldAcct := by unfold Chain.acctOrEmpty; rw [hOld]
-    have hOrEmptyJ : c.acctOrEmpty (metas[j]'hj).key = oldAcct := by rw [hkj]; exact hOrEmpty
-    have hTot := accOffsetNat_add_stride_le_total hj'
-    have hno := hB.2.2
-    have hSizeLt64 : oldAcct.data.size + ABI.accStrideRoundAdd.toNat < 2 ^ 64 := by
-      have hm := hB.2.1 (metas[j]'hj) (List.getElem_mem hj)
-      rwa [hOrEmptyJ] at hm
-    have hStr : (specs[j]'hj').stride = ((specs[j]'hj').dataLen + ABI.accStrideRoundAdd) &&& ABI.align8Mask := by
-      unfold SerializedAccSpec.stride; simp [specs, hnd]
-    have hBnd := accStride_bounds (specs[j]'hj').dataLen hslot.2.2.2.2.2.2.2.2
-    rw [← hStr] at hBnd
-    have hDlenSpec : (specs[j]'hj').dataLen = UInt64.ofNat oldAcct.data.size := by
-      have h1 := hFlds.2.2.2; rwa [hOrEmptyJ] at h1
-    have hDlenNat : (specs[j]'hj').dataLen.toNat = oldAcct.data.size := by
-      rw [hDlenSpec, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
-    have hPNoWrap : p.toNat + 88 + oldAcct.data.size < 2 ^ 64 := by
-      have h10k : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
-      rw [h10k] at hBnd
-      have hTot' : accOffsetNat specs j + (specs[j]'hj').stride.toNat ≤ totalAccsBytes specs := hTot
-      have hno' : ACC_MEM_LO.toNat + 8 + totalAccsBytes specs + 8 + ix.size + 32 < 2 ^ 64 := hno
-      omega
-    have hP40 : (p + 40).toNat = p.toNat + 40 := by
-      rw [u64_add_toNat_noWrap (by have : (40 : UInt64).toNat = 40 := rfl; omega)]; rfl
-    have hP72 : (p + ABI.accLamportsOffset).toNat = p.toNat + 72 := by
-      rw [u64_add_toNat_noWrap (by have : ABI.accLamportsOffset.toNat = 72 := rfl; omega)]; rfl
-    have hP80 : (p + ABI.accDataLenOffset).toNat = p.toNat + 80 := by
-      rw [u64_add_toNat_noWrap (by have : ABI.accDataLenOffset.toNat = 80 := rfl; omega)]; rfl
-    have hP88 : (AccountView.dataPtr p).toNat = p.toNat + 88 := by
-      unfold AccountView.dataPtr
-      rw [u64_add_toNat_noWrap (by have : ABI.accDataOffset.toNat = 88 := rfl; omega)]; rfl
-    have hLamEq : sPost.readU64 (p + ABI.accLamportsOffset) = oldAcct.lamports := by
-      have h1 : sPost.readU64 (p + ABI.accLamportsOffset) = sPre.readU64 (p + ABI.accLamportsOffset) :=
-        readU64_eq_of_memEqRange (by rw [hP72]; omega) (fun x hx => by
-          unfold inSpan at hx; rw [hP72] at hx; have h8 : (8 : UInt64).toNat = 8 := rfl
-          exact hMem x ⟨by rw [hP40]; omega, by rw [hP40]; omega⟩)
-      rw [h1, hslot.2.2.2.2.2.2.1, hFlds.2.2.1, hOrEmptyJ]
-    have hOwnEq : LeanSVM.Verify.readPubkey sPost (AccountView.ownerPtr p) = oldAcct.owner := by
-      have hOwPtr : AccountView.ownerPtr p = p + 40 := rfl
-      have h1 : LeanSVM.Verify.readPubkey sPost (AccountView.ownerPtr p) =
-          LeanSVM.Verify.readPubkey sPre (AccountView.ownerPtr p) :=
-        readPubkey_eq_of_memEqRange (by rw [hOwPtr, hP40]; omega) (fun x hx => by
-          unfold inSpan at hx; rw [hOwPtr, hP40] at hx; have h32 : (32 : UInt64).toNat = 32 := rfl
-          exact hMem x ⟨by rw [hP40]; omega, by rw [hP40]; omega⟩)
-      rw [h1, hslot.2.2.2.2.2.1, hFlds.2.1, hOrEmptyJ]
-    have hDLenEq : sPost.readU64 (p + ABI.accDataLenOffset) = UInt64.ofNat oldAcct.data.size := by
-      have h1 : sPost.readU64 (p + ABI.accDataLenOffset) = sPre.readU64 (p + ABI.accDataLenOffset) :=
-        readU64_eq_of_memEqRange (by rw [hP80]; omega) (fun x hx => by
-          unfold inSpan at hx; rw [hP80] at hx; have h8 : (8 : UInt64).toNat = 8 := rfl
-          exact hMem x ⟨by rw [hP40]; omega, by rw [hP40]; omega⟩)
-      rw [h1, hslot.2.2.2.2.2.2.2.1, hDlenSpec]
-    have hDataEq : readByteArray sPost (AccountView.dataPtr p) (sPost.readU64 (p + ABI.accDataLenOffset)).toNat =
-        oldAcct.data := by
-      have hN : (sPost.readU64 (p + ABI.accDataLenOffset)).toNat = oldAcct.data.size := by
-        rw [hDLenEq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have : ABI.accStrideRoundAdd.toNat = 10343 := rfl; omega)]
-      rw [hN]
-      apply ByteArray.ext
-      apply Array.ext
-      · change (readByteArray sPost (AccountView.dataPtr p) oldAcct.data.size).size = oldAcct.data.size
-        exact readByteArray_size sPost (AccountView.dataPtr p) oldAcct.data.size
-      · intro i hi1 hi2
-        have hi : i < oldAcct.data.size := hi2
-        have h1 := byteArrayRead_readByteArray sPost (AccountView.dataPtr p) oldAcct.data.size i hi
-        have h2 := serializeTx_data_byte c metas signers ix progId hB.2.1 hB.2.2 hj hnd
-          (show i < (c.acctOrEmpty (metas[j]'hj).key).data.size by rw [hOrEmptyJ]; exact hi)
-        have hAddr : (AccountView.dataPtr p + UInt64.ofNat i).toNat = p.toNat + 88 + i := by
-          rw [u64_add_ofNat_toNat_noWrap (by rw [hP88]; omega), hP88]
-        have hm := hMem (AccountView.dataPtr p + UInt64.ofNat i) ⟨by rw [hP40]; omega, by rw [hP40]; omega⟩
-        change (readByteArray sPost (AccountView.dataPtr p) oldAcct.data.size).data[i] = oldAcct.data.data[i]
-        have hl : byteArrayRead (readByteArray sPost (AccountView.dataPtr p) oldAcct.data.size) i =
-            (readByteArray sPost (AccountView.dataPtr p) oldAcct.data.size).data[i] := by
-          unfold byteArrayRead
-          have hsz : i < (readByteArray sPost (AccountView.dataPtr p) oldAcct.data.size).size := by
-            rw [readByteArray_size]; exact hi
-          simp [hsz]; rfl
-        have hr : byteArrayRead oldAcct.data i = oldAcct.data.data[i] := by
-          unfold byteArrayRead; simp [hi]; rfl
-        have h2' : sPre.mem (AccountView.dataPtr p + UInt64.ofNat i) = byteArrayRead oldAcct.data i := by
-          rw [hOrEmptyJ] at h2; exact h2
-        rw [← hl, ← hr, h1, hm, h2']
-    unfold readChainAcctFromSlot; dsimp only
-    exact ⟨hOwnEq, hLamEq, hDataEq, by rw [hOrEmpty]⟩
-  · have hF : metaIsWritable metas k = false := by cases hq : metaIsWritable metas k <;> simp [hq] at hWrt ⊢
-    exact ⟨oldAcct, by rw [commitTx_readOnly_eq c metas signers sPost hF, hOld], rfl, rfl, rfl, rfl⟩
+      a'.data = oldAcct.data ∧ a'.executable = oldAcct.executable :=
+  ⟨oldAcct, commitTx_acct_unchanged_of_mem_agree c metas signers ix progId sPost k oldAcct hB hOld hUnch,
+    rfl, rfl, rfl, rfl⟩
 
 /-! ===========================================================================
     SECTION 2: DERIVED `defaultCpiHandler` SPECS FOR `LeanSVM.CPI` HELPERS
@@ -640,7 +330,7 @@ theorem defaultCpi_systemTransfer_ok
       s8.callerProgramId s8.txDataAllocated).dataLen = 12 := by
     unfold decodeCpiInvocation; dsimp only; rw [memReadU64_eq_readU64]; exact hSp8.2.2.2.2.2.2.2.2.1
   have hOpVal : memReadU32 s8.mem (s.stackSp - 200 + 184) = 2 := by
-    rw [ChainCpi.memReadU32_eq_readU32]
+    rw [memReadU32_eq_readU32]
     have hDisjBuf : ∀ (p : UInt64) (len : Nat), p.toNat + len ≤ (s.stackSp - 200).toNat + 184 →
         ∀ x, inSpan (s.stackSp - 200 + 184) 4 x → ¬ inSpanNat p len x := by
       intro p len hle x hx hin
@@ -666,7 +356,7 @@ theorem defaultCpi_systemTransfer_ok
     rw [hEq2, h2, u64_add_0, readU32_writeU32_same]
   have hB0 : s8.mem (s.stackSp - 200 + 184) = 2 := by
     have h1 := congrArg UInt32.toUInt8 hOpVal
-    rw [ChainCpi.memReadU32_eq_readU32] at h1
+    rw [memReadU32_eq_readU32] at h1
     unfold SvmState.readU32 at h1
     dsimp only at h1
     rw [u32_byte0] at h1
@@ -980,7 +670,7 @@ theorem defaultCpi_systemAllocateSigned_ok
     have hm4 := hSp4.2.2.2.2.2.2.2 x (fun hin => by unfold inSpanNat at hx hin; rw [hBufOff 40 (by decide)] at hin; have : (40 : UInt64).toNat = 40 := rfl; omega)
     exact hm7.trans (hm6.trans (hm5.trans hm4))
   have hOp8 : memReadU32 s7.mem inv.dataPtr = 8 := by
-    rw [hInvData, ChainCpi.memReadU32_eq_readU32]
+    rw [hInvData, memReadU32_eq_readU32]
     have h112 := hBufOff 112 (by decide); have h112N : (112 : UInt64).toNat = 112 := rfl
     have hEq : s7.readU32 (s.stackSp - 200 + 112) = s2.readU32 (s.stackSp - 200 + 112) := by
       apply readU32_eq_of_memEqRange (by omega)
@@ -1215,7 +905,7 @@ theorem defaultCpi_systemAssignSigned_ok
       exact hSysProg
     exact isSystemProgInv_of_zero s7 inv (by rw [hInvProg]; exact hSys7)
   have hOp1 : memReadU32 s7.mem inv.dataPtr = 1 := by
-    rw [hInvData, ChainCpi.memReadU32_eq_readU32]
+    rw [hInvData, memReadU32_eq_readU32]
     have h112 := hBufOff 112 (by decide); have h112N : (112 : UInt64).toNat = 112 := rfl
     have hEq : s7.readU32 (s.stackSp - 224 + 112) = s2.readU32 (s.stackSp - 224 + 112) := by
       apply readU32_eq_of_memEqRange (by omega)
@@ -1437,3 +1127,345 @@ theorem defaultCpi_tokenInitializeAccount3_ok
   rw [hFrame]; split <;> exact hAccPre x hxLo
 
 end Percolator.Verify.ChainDispatch
+
+
+namespace Percolator.UserSecurity
+
+open LeanSVM hiding addU64At subU64At requireNonDup requireSigner requireWritable requireKeyEq requireKeyNe getClockSlot
+open LeanSVM.Input
+
+/-- Bounded tx-account membership: `acc` is at 0-based index `idx < n` in the Solana input buffer
+    starting at `acc0` (strictly excluding trailing instruction data and unallocated memory!). -/
+def AccInTx (n : UInt64) (acc0 : AccountView) (s : SvmState) (acc : AccountView) : Prop :=
+  ∃ idx : Nat, idx < n.toNat ∧ CursorReachableN acc0 s idx acc
+
+theorem resolveDup_eq_or {raw orig res : AccountView} {idx : UInt8} {err : UInt64} {s : SvmState}
+    (h : AccountView.resolveDup raw idx orig err s = .ok res s) :
+    res = raw ∨ res = orig :=
+  (resolveDup_ok_pure h).2
+
+private theorem skipAccounts_cons {cur nxt after : Ptr} {rem : UInt64} {s : SvmState}
+    (hPos : 1 ≤ rem.toNat)
+    (hStep : AccountView.nextCursor cur s = .ok nxt s)
+    (hRest : skipAccounts nxt (rem - 1) s = .ok after s) :
+    skipAccounts cur rem s = .ok after s := by
+  rw [skipAccounts]
+  have hne : rem ≠ 0 := fun h0 => by rw [h0] at hPos; exact absurd hPos (by decide)
+  simp only [hne, ↓reduceDIte, Bind.bind, SolanaM.bind, hStep, hRest]
+
+private theorem parseIxOnly_of_skip {input after : Ptr} {n : UInt64} {s : SvmState}
+    (hN : s.readU64 input = n)
+    (hSkip : skipAccounts (firstAccount input) n s = .ok after s) :
+    parseIxOnly input s = .ok (n, firstAccount input,
+      { ptr := after + 8, len := s.readU64 after }, after + 8 + s.readU64 after) s := by
+  unfold parseIxOnly numAccounts rawLoadU64
+  simp only [Bind.bind, SolanaM.bind, Pure.pure, SolanaM.pure, hN, hSkip]
+
+private theorem u64_sub_step (n k : UInt64) (h : k.toNat + 1 ≤ n.toNat) :
+    n - k - 1 = n - (k + 1) := by
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  apply u64_eq_of_toNat
+  have hnk := u64_sub_toNat_noWrap' n k (by omega)
+  have hk1 := u64_add_toNat_noWrap k 1 (by have := n.toNat_lt; omega)
+  rw [u64_sub_toNat_noWrap' (n - k) 1 (by omega), u64_sub_toNat_noWrap' n (k + 1) (by omega), hnk, hk1, h1]
+  omega
+
+private theorem skipAccounts_step {acc next after : Ptr} {n : UInt64} {s : SvmState}
+    (k : UInt64) (hk : k.toNat + 1 ≤ n.toNat)
+    (hStep : AccountView.nextCursor acc s = .ok next s)
+    (hRest : skipAccounts next (n - (k + 1)) s = .ok after s) :
+    skipAccounts acc (n - k) s = .ok after s :=
+  skipAccounts_cons (by rw [u64_sub_toNat_noWrap' n k (by omega)]; omega) hStep
+    (by rw [u64_sub_step n k hk]; exact hRest)
+
+theorem parse1_reach {input : UInt64} {a0 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parse1 input s = .ok (a0, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧ AccInTx n a0 s a0 := by
+  unfold parse1 numAccounts at h
+  obtain ⟨n, s1, h1, k1⟩ := bind_ok_elim h; have ⟨hnEq, hs1⟩ := rawLoadU64_ok_pure h1; subst s1
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have ⟨hnB, hs2⟩ := require_ok_elim h2; subst s2
+  have hn : 1 ≤ n.toNat := UInt64.le_iff_toNat_le.mp (of_decide_eq_true hnB)
+  obtain ⟨aft0, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := nextCursor_ok_pure h3; subst s3
+  obtain ⟨aft, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := skipAccounts_ok_pure h4; subst s4
+  obtain ⟨ixL, s5, h5, k5⟩ := bind_ok_elim k4; have ⟨hixL, hs5⟩ := rawLoadU64_ok_pure h5; subst s5
+  injection k5 with hEq _; rcases hEq with ⟨rfl, rfl, rfl⟩
+  have hSk : skipAccounts (firstAccount input) n s = .ok aft s := skipAccounts_cons hn h3 h4
+  have hP := parseIxOnly_of_skip hnEq.symm hSk
+  rw [← hixL] at hP
+  exact ⟨n, hP, ⟨0, by omega, .zero⟩⟩
+
+private theorem accNonDup_pure {acc : AccountView} {err : UInt64} {s s' : SvmState}
+    (h : AccountView.requireNonDup acc err s = .ok () s') : s' = s :=
+  ((AccountView.requireNonDup_ok_iff acc err s s').mp h).2
+
+theorem parseStrict1_reach {input err : UInt64} {a0 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parseStrict1 input err s = .ok (a0, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧ AccInTx n a0 s a0 := by
+  unfold parseStrict1 at h
+  obtain ⟨⟨x0, ix', p'⟩, s1, h1, k1⟩ := bind_ok_elim h
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have hs2 := accNonDup_pure h2; subst s2
+  injection k2 with hEq hs1; subst s1; rcases hEq with ⟨rfl, rfl, rfl⟩
+  exact parse1_reach h1
+
+theorem parse2_reach {input : UInt64} {a0 a1 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parse2 input s = .ok (a0, a1, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccountView.nextCursor a0 s = .ok a1 s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 := by
+  unfold parse2 numAccounts at h
+  obtain ⟨n, s1, h1, k1⟩ := bind_ok_elim h; have ⟨hnEq, hs1⟩ := rawLoadU64_ok_pure h1; subst s1
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have ⟨hnB, hs2⟩ := require_ok_elim h2; subst s2
+  have hn : 2 ≤ n.toNat := UInt64.le_iff_toNat_le.mp (of_decide_eq_true hnB)
+  obtain ⟨x1, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := nextCursor_ok_pure h3; subst s3
+  obtain ⟨aft1, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := nextCursor_ok_pure h4; subst s4
+  obtain ⟨aft, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := skipAccounts_ok_pure h5; subst s5
+  obtain ⟨ixL, s6, h6, k6⟩ := bind_ok_elim k5; have ⟨hixL, hs6⟩ := rawLoadU64_ok_pure h6; subst s6
+  injection k6 with hEq _; rcases hEq with ⟨rfl, rfl, rfl, rfl⟩
+  have hSk1 := skipAccounts_step 1 (by have : (1 : UInt64).toNat = 1 := rfl; omega) h4 h5
+  have hSk0 := skipAccounts_cons (by omega) h3 hSk1
+  have hP := parseIxOnly_of_skip hnEq.symm hSk0; rw [← hixL] at hP
+  exact ⟨n, hP, h3, ⟨0, by omega, .zero⟩, ⟨1, by omega, .next .zero h3⟩⟩
+
+theorem parseStrict2_reach {input err : UInt64} {a0 a1 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parseStrict2 input err s = .ok (a0, a1, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccountView.nextCursor a0 s = .ok a1 s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 := by
+  unfold parseStrict2 at h
+  obtain ⟨⟨x0, x1, ix', p'⟩, s1, h1, k1⟩ := bind_ok_elim h
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have hs2 := accNonDup_pure h2; subst s2
+  obtain ⟨_, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := accNonDup_pure h3; subst s3
+  injection k3 with hEq hs1; subst s1; rcases hEq with ⟨rfl, rfl, rfl, rfl⟩
+  exact parse2_reach h1
+
+theorem parse3_reach {input : UInt64} {a0 a1 a2 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parse3 input s = .ok (a0, a1, a2, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccountView.nextCursor a0 s = .ok a1 s ∧
+      AccountView.nextCursor a1 s = .ok a2 s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 := by
+  unfold parse3 numAccounts at h
+  obtain ⟨n, s1, h1, k1⟩ := bind_ok_elim h; have ⟨hnEq, hs1⟩ := rawLoadU64_ok_pure h1; subst s1
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have ⟨hnB, hs2⟩ := require_ok_elim h2; subst s2
+  have hn : 3 ≤ n.toNat := UInt64.le_iff_toNat_le.mp (of_decide_eq_true hnB)
+  obtain ⟨x1, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := nextCursor_ok_pure h3; subst s3
+  obtain ⟨x2, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := nextCursor_ok_pure h4; subst s4
+  obtain ⟨aft2, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := nextCursor_ok_pure h5; subst s5
+  obtain ⟨aft, s6, h6, k6⟩ := bind_ok_elim k5; have hs6 := skipAccounts_ok_pure h6; subst s6
+  obtain ⟨ixL, s7, h7, k7⟩ := bind_ok_elim k6; have ⟨hixL, hs7⟩ := rawLoadU64_ok_pure h7; subst s7
+  injection k7 with hEq _; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl⟩
+  have hSk2 := skipAccounts_step 2 (by have : (2 : UInt64).toNat = 2 := rfl; omega) h5 h6
+  have hSk1 := skipAccounts_step 1 (by have : (1 : UInt64).toNat = 1 := rfl; omega) h4 hSk2
+  have hSk0 := skipAccounts_cons (by omega) h3 hSk1
+  have hP := parseIxOnly_of_skip hnEq.symm hSk0; rw [← hixL] at hP
+  exact ⟨n, hP, h3, h4, ⟨0, by omega, .zero⟩, ⟨1, by omega, .next .zero h3⟩, ⟨2, by omega, .next (.next .zero h3) h4⟩⟩
+
+theorem parseStrict3_reach {input err : UInt64} {a0 a1 a2 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parseStrict3 input err s = .ok (a0, a1, a2, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccountView.nextCursor a0 s = .ok a1 s ∧
+      AccountView.nextCursor a1 s = .ok a2 s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 := by
+  unfold parseStrict3 at h
+  obtain ⟨⟨x0, x1, x2, ix', p'⟩, s1, h1, k1⟩ := bind_ok_elim h
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have hs2 := accNonDup_pure h2; subst s2
+  obtain ⟨_, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := accNonDup_pure h3; subst s3
+  obtain ⟨_, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := accNonDup_pure h4; subst s4
+  injection k4 with hEq hs1; subst s1; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl⟩
+  exact parse3_reach h1
+
+theorem parse4_reach {input : UInt64} {a0 a1 a2 a3 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parse4 input s = .ok (a0, a1, a2, a3, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 ∧ AccInTx n a0 s a3 := by
+  unfold parse4 numAccounts at h
+  obtain ⟨n, s1, h1, k1⟩ := bind_ok_elim h; have ⟨hnEq, hs1⟩ := rawLoadU64_ok_pure h1; subst s1
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have ⟨hnB, hs2⟩ := require_ok_elim h2; subst s2
+  have hn : 4 ≤ n.toNat := UInt64.le_iff_toNat_le.mp (of_decide_eq_true hnB)
+  obtain ⟨x1, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := nextCursor_ok_pure h3; subst s3
+  obtain ⟨x2, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := nextCursor_ok_pure h4; subst s4
+  obtain ⟨x3, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := nextCursor_ok_pure h5; subst s5
+  obtain ⟨aft3, s6, h6, k6⟩ := bind_ok_elim k5; have hs6 := nextCursor_ok_pure h6; subst s6
+  obtain ⟨aft, s7, h7, k7⟩ := bind_ok_elim k6; have hs7 := skipAccounts_ok_pure h7; subst s7
+  obtain ⟨ixL, s8, h8, k8⟩ := bind_ok_elim k7; have ⟨hixL, hs8⟩ := rawLoadU64_ok_pure h8; subst s8
+  injection k8 with hEq _; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hSk3 := skipAccounts_step 3 (by have : (3 : UInt64).toNat = 3 := rfl; omega) h6 h7
+  have hSk2 := skipAccounts_step 2 (by have : (2 : UInt64).toNat = 2 := rfl; omega) h5 hSk3
+  have hSk1 := skipAccounts_step 1 (by have : (1 : UInt64).toNat = 1 := rfl; omega) h4 hSk2
+  have hSk0 := skipAccounts_cons (by omega) h3 hSk1
+  have hP := parseIxOnly_of_skip hnEq.symm hSk0; rw [← hixL] at hP
+  exact ⟨n, hP, ⟨0, by omega, .zero⟩, ⟨1, by omega, .next .zero h3⟩,
+    ⟨2, by omega, .next (.next .zero h3) h4⟩, ⟨3, by omega, .next (.next (.next .zero h3) h4) h5⟩⟩
+
+theorem parseStrict4_reach {input err : UInt64} {a0 a1 a2 a3 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parseStrict4 input err s = .ok (a0, a1, a2, a3, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 ∧ AccInTx n a0 s a3 := by
+  unfold parseStrict4 at h
+  obtain ⟨⟨x0, x1, x2, x3, ix', p'⟩, s1, h1, k1⟩ := bind_ok_elim h
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have hs2 := accNonDup_pure h2; subst s2
+  obtain ⟨_, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := accNonDup_pure h3; subst s3
+  obtain ⟨_, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := accNonDup_pure h4; subst s4
+  obtain ⟨_, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := accNonDup_pure h5; subst s5
+  injection k5 with hEq hs1; subst s1; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact parse4_reach h1
+
+theorem parse6_reach {input : UInt64} {a0 a1 a2 a3 a4 a5 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parse6 input s = .ok (a0, a1, a2, a3, a4, a5, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 ∧
+      AccInTx n a0 s a3 ∧ AccInTx n a0 s a4 ∧ AccInTx n a0 s a5 := by
+  unfold parse6 numAccounts at h
+  obtain ⟨n, s1, h1, k1⟩ := bind_ok_elim h; have ⟨hnEq, hs1⟩ := rawLoadU64_ok_pure h1; subst s1
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have ⟨hnB, hs2⟩ := require_ok_elim h2; subst s2
+  have hn : 6 ≤ n.toNat := UInt64.le_iff_toNat_le.mp (of_decide_eq_true hnB)
+  obtain ⟨x1, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := nextCursor_ok_pure h3; subst s3
+  obtain ⟨x2, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := nextCursor_ok_pure h4; subst s4
+  obtain ⟨x3, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := nextCursor_ok_pure h5; subst s5
+  obtain ⟨x4, s6, h6, k6⟩ := bind_ok_elim k5; have hs6 := nextCursor_ok_pure h6; subst s6
+  obtain ⟨x5, s7, h7, k7⟩ := bind_ok_elim k6; have hs7 := nextCursor_ok_pure h7; subst s7
+  obtain ⟨aft5, s8, h8, k8⟩ := bind_ok_elim k7; have hs8 := nextCursor_ok_pure h8; subst s8
+  obtain ⟨aft, s9, h9, k9⟩ := bind_ok_elim k8; have hs9 := skipAccounts_ok_pure h9; subst s9
+  obtain ⟨ixL, s10, h10, k10⟩ := bind_ok_elim k9; have ⟨hixL, hs10⟩ := rawLoadU64_ok_pure h10; subst s10
+  injection k10 with hEq _; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hSk5 := skipAccounts_step 5 (by have : (5 : UInt64).toNat = 5 := rfl; omega) h8 h9
+  have hSk4 := skipAccounts_step 4 (by have : (4 : UInt64).toNat = 4 := rfl; omega) h7 hSk5
+  have hSk3 := skipAccounts_step 3 (by have : (3 : UInt64).toNat = 3 := rfl; omega) h6 hSk4
+  have hSk2 := skipAccounts_step 2 (by have : (2 : UInt64).toNat = 2 := rfl; omega) h5 hSk3
+  have hSk1 := skipAccounts_step 1 (by have : (1 : UInt64).toNat = 1 := rfl; omega) h4 hSk2
+  have hSk0 := skipAccounts_cons (by omega) h3 hSk1
+  have hP := parseIxOnly_of_skip hnEq.symm hSk0; rw [← hixL] at hP
+  have r1 : CursorReachableN (firstAccount input) s 1 a1 := .next .zero h3
+  have r2 : CursorReachableN (firstAccount input) s 2 a2 := .next r1 h4
+  have r3 : CursorReachableN (firstAccount input) s 3 a3 := .next r2 h5
+  have r4 : CursorReachableN (firstAccount input) s 4 a4 := .next r3 h6
+  exact ⟨n, hP, ⟨0, by omega, .zero⟩, ⟨1, by omega, r1⟩, ⟨2, by omega, r2⟩,
+    ⟨3, by omega, r3⟩, ⟨4, by omega, r4⟩, ⟨5, by omega, .next r4 h7⟩⟩
+
+theorem parseStrict6_reach {input err : UInt64} {a0 a1 a2 a3 a4 a5 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parseStrict6 input err s = .ok (a0, a1, a2, a3, a4, a5, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 ∧
+      AccInTx n a0 s a3 ∧ AccInTx n a0 s a4 ∧ AccInTx n a0 s a5 := by
+  unfold parseStrict6 at h
+  obtain ⟨⟨x0, x1, x2, x3, x4, x5, ix', p'⟩, s1, h1, k1⟩ := bind_ok_elim h
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have hs2 := accNonDup_pure h2; subst s2
+  obtain ⟨_, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := accNonDup_pure h3; subst s3
+  obtain ⟨_, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := accNonDup_pure h4; subst s4
+  obtain ⟨_, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := accNonDup_pure h5; subst s5
+  obtain ⟨_, s6, h6, k6⟩ := bind_ok_elim k5; have hs6 := accNonDup_pure h6; subst s6
+  obtain ⟨_, s7, h7, k7⟩ := bind_ok_elim k6; have hs7 := accNonDup_pure h7; subst s7
+  injection k7 with hEq hs1; subst s1; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact parse6_reach h1
+
+theorem parse7_reach {input : UInt64} {a0 a1 a2 a3 a4 a5 a6 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parse7 input s = .ok (a0, a1, a2, a3, a4, a5, a6, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 ∧
+      AccInTx n a0 s a3 ∧ AccInTx n a0 s a4 ∧ AccInTx n a0 s a5 ∧ AccInTx n a0 s a6 := by
+  unfold parse7 numAccounts at h
+  obtain ⟨n, s1, h1, k1⟩ := bind_ok_elim h; have ⟨hnEq, hs1⟩ := rawLoadU64_ok_pure h1; subst s1
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have ⟨hnB, hs2⟩ := require_ok_elim h2; subst s2
+  have hn : 7 ≤ n.toNat := UInt64.le_iff_toNat_le.mp (of_decide_eq_true hnB)
+  obtain ⟨x1, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := nextCursor_ok_pure h3; subst s3
+  obtain ⟨x2, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := nextCursor_ok_pure h4; subst s4
+  obtain ⟨x3, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := nextCursor_ok_pure h5; subst s5
+  obtain ⟨x4, s6, h6, k6⟩ := bind_ok_elim k5; have hs6 := nextCursor_ok_pure h6; subst s6
+  obtain ⟨x5, s7, h7, k7⟩ := bind_ok_elim k6; have hs7 := nextCursor_ok_pure h7; subst s7
+  obtain ⟨x6, s8, h8, k8⟩ := bind_ok_elim k7; have hs8 := nextCursor_ok_pure h8; subst s8
+  obtain ⟨aft6, s9, h9, k9⟩ := bind_ok_elim k8; have hs9 := nextCursor_ok_pure h9; subst s9
+  obtain ⟨aft, s10, h10, k10⟩ := bind_ok_elim k9; have hs10 := skipAccounts_ok_pure h10; subst s10
+  obtain ⟨ixL, s11, h11, k11⟩ := bind_ok_elim k10; have ⟨hixL, hs11⟩ := rawLoadU64_ok_pure h11; subst s11
+  injection k11 with hEq _; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hSk6 := skipAccounts_step 6 (by have : (6 : UInt64).toNat = 6 := rfl; omega) h9 h10
+  have hSk5 := skipAccounts_step 5 (by have : (5 : UInt64).toNat = 5 := rfl; omega) h8 hSk6
+  have hSk4 := skipAccounts_step 4 (by have : (4 : UInt64).toNat = 4 := rfl; omega) h7 hSk5
+  have hSk3 := skipAccounts_step 3 (by have : (3 : UInt64).toNat = 3 := rfl; omega) h6 hSk4
+  have hSk2 := skipAccounts_step 2 (by have : (2 : UInt64).toNat = 2 := rfl; omega) h5 hSk3
+  have hSk1 := skipAccounts_step 1 (by have : (1 : UInt64).toNat = 1 := rfl; omega) h4 hSk2
+  have hSk0 := skipAccounts_cons (by omega) h3 hSk1
+  have hP := parseIxOnly_of_skip hnEq.symm hSk0; rw [← hixL] at hP
+  have r1 : CursorReachableN (firstAccount input) s 1 a1 := .next .zero h3
+  have r2 : CursorReachableN (firstAccount input) s 2 a2 := .next r1 h4
+  have r3 : CursorReachableN (firstAccount input) s 3 a3 := .next r2 h5
+  have r4 : CursorReachableN (firstAccount input) s 4 a4 := .next r3 h6
+  have r5 : CursorReachableN (firstAccount input) s 5 a5 := .next r4 h7
+  exact ⟨n, hP, ⟨0, by omega, .zero⟩, ⟨1, by omega, r1⟩, ⟨2, by omega, r2⟩,
+    ⟨3, by omega, r3⟩, ⟨4, by omega, r4⟩, ⟨5, by omega, r5⟩, ⟨6, by omega, .next r5 h8⟩⟩
+
+theorem parseStrict7_reach {input err : UInt64} {a0 a1 a2 a3 a4 a5 a6 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parseStrict7 input err s = .ok (a0, a1, a2, a3, a4, a5, a6, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 ∧
+      AccInTx n a0 s a3 ∧ AccInTx n a0 s a4 ∧ AccInTx n a0 s a5 ∧ AccInTx n a0 s a6 := by
+  unfold parseStrict7 at h
+  obtain ⟨⟨x0, x1, x2, x3, x4, x5, x6, ix', p'⟩, s1, h1, k1⟩ := bind_ok_elim h
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have hs2 := accNonDup_pure h2; subst s2
+  obtain ⟨_, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := accNonDup_pure h3; subst s3
+  obtain ⟨_, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := accNonDup_pure h4; subst s4
+  obtain ⟨_, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := accNonDup_pure h5; subst s5
+  obtain ⟨_, s6, h6, k6⟩ := bind_ok_elim k5; have hs6 := accNonDup_pure h6; subst s6
+  obtain ⟨_, s7, h7, k7⟩ := bind_ok_elim k6; have hs7 := accNonDup_pure h7; subst s7
+  obtain ⟨_, s8, h8, k8⟩ := bind_ok_elim k7; have hs8 := accNonDup_pure h8; subst s8
+  injection k8 with hEq hs1; subst s1; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact parse7_reach h1
+
+theorem parse8_reach {input : UInt64} {a0 a1 a2 a3 a4 a5 a6 a7 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parse8 input s = .ok (a0, a1, a2, a3, a4, a5, a6, a7, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccountView.nextCursor a0 s = .ok a1 s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 ∧ AccInTx n a0 s a3 ∧
+      AccInTx n a0 s a4 ∧ AccInTx n a0 s a5 ∧ AccInTx n a0 s a6 ∧ AccInTx n a0 s a7 := by
+  unfold parse8 numAccounts at h
+  obtain ⟨n, s1, h1, k1⟩ := bind_ok_elim h; have ⟨hnEq, hs1⟩ := rawLoadU64_ok_pure h1; subst s1
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have ⟨hnB, hs2⟩ := require_ok_elim h2; subst s2
+  have hn : 8 ≤ n.toNat := UInt64.le_iff_toNat_le.mp (of_decide_eq_true hnB)
+  obtain ⟨x1, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := nextCursor_ok_pure h3; subst s3
+  obtain ⟨x2, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := nextCursor_ok_pure h4; subst s4
+  obtain ⟨x3, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := nextCursor_ok_pure h5; subst s5
+  obtain ⟨x4, s6, h6, k6⟩ := bind_ok_elim k5; have hs6 := nextCursor_ok_pure h6; subst s6
+  obtain ⟨x5, s7, h7, k7⟩ := bind_ok_elim k6; have hs7 := nextCursor_ok_pure h7; subst s7
+  obtain ⟨x6, s8, h8, k8⟩ := bind_ok_elim k7; have hs8 := nextCursor_ok_pure h8; subst s8
+  obtain ⟨x7, s9, h9, k9⟩ := bind_ok_elim k8; have hs9 := nextCursor_ok_pure h9; subst s9
+  obtain ⟨aft7, s10, h10, k10⟩ := bind_ok_elim k9; have hs10 := nextCursor_ok_pure h10; subst s10
+  obtain ⟨aft, s11, h11, k11⟩ := bind_ok_elim k10; have hs11 := skipAccounts_ok_pure h11; subst s11
+  obtain ⟨ixL, s12, h12, k12⟩ := bind_ok_elim k11; have ⟨hixL, hs12⟩ := rawLoadU64_ok_pure h12; subst s12
+  injection k12 with hEq _; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hSk7 := skipAccounts_step 7 (by have : (7 : UInt64).toNat = 7 := rfl; omega) h10 h11
+  have hSk6 := skipAccounts_step 6 (by have : (6 : UInt64).toNat = 6 := rfl; omega) h9 hSk7
+  have hSk5 := skipAccounts_step 5 (by have : (5 : UInt64).toNat = 5 := rfl; omega) h8 hSk6
+  have hSk4 := skipAccounts_step 4 (by have : (4 : UInt64).toNat = 4 := rfl; omega) h7 hSk5
+  have hSk3 := skipAccounts_step 3 (by have : (3 : UInt64).toNat = 3 := rfl; omega) h6 hSk4
+  have hSk2 := skipAccounts_step 2 (by have : (2 : UInt64).toNat = 2 := rfl; omega) h5 hSk3
+  have hSk1 := skipAccounts_step 1 (by have : (1 : UInt64).toNat = 1 := rfl; omega) h4 hSk2
+  have hSk0 := skipAccounts_cons (by omega) h3 hSk1
+  have hP := parseIxOnly_of_skip hnEq.symm hSk0; rw [← hixL] at hP
+  have r1 : CursorReachableN (firstAccount input) s 1 a1 := .next .zero h3
+  have r2 : CursorReachableN (firstAccount input) s 2 a2 := .next r1 h4
+  have r3 : CursorReachableN (firstAccount input) s 3 a3 := .next r2 h5
+  have r4 : CursorReachableN (firstAccount input) s 4 a4 := .next r3 h6
+  have r5 : CursorReachableN (firstAccount input) s 5 a5 := .next r4 h7
+  have r6 : CursorReachableN (firstAccount input) s 6 a6 := .next r5 h8
+  exact ⟨n, hP, h3, ⟨0, by omega, .zero⟩, ⟨1, by omega, r1⟩, ⟨2, by omega, r2⟩, ⟨3, by omega, r3⟩,
+    ⟨4, by omega, r4⟩, ⟨5, by omega, r5⟩, ⟨6, by omega, r6⟩, ⟨7, by omega, .next r6 h9⟩⟩
+
+theorem parseStrict8_reach {input err : UInt64} {a0 a1 a2 a3 a4 a5 a6 a7 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr} {s : SvmState}
+    (h : parseStrict8 input err s = .ok (a0, a1, a2, a3, a4, a5, a6, a7, ix, progId) s) :
+    ∃ n, parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      AccInTx n a0 s a0 ∧ AccInTx n a0 s a1 ∧ AccInTx n a0 s a2 ∧ AccInTx n a0 s a3 ∧
+      AccInTx n a0 s a4 ∧ AccInTx n a0 s a5 ∧ AccInTx n a0 s a6 ∧ AccInTx n a0 s a7 := by
+  unfold parseStrict8 at h
+  obtain ⟨⟨x0, x1, x2, x3, x4, x5, x6, x7, ix', p'⟩, s1, h1, k1⟩ := bind_ok_elim h
+  obtain ⟨_, s2, h2, k2⟩ := bind_ok_elim k1; have hs2 := accNonDup_pure h2; subst s2
+  obtain ⟨_, s3, h3, k3⟩ := bind_ok_elim k2; have hs3 := accNonDup_pure h3; subst s3
+  obtain ⟨_, s4, h4, k4⟩ := bind_ok_elim k3; have hs4 := accNonDup_pure h4; subst s4
+  obtain ⟨_, s5, h5, k5⟩ := bind_ok_elim k4; have hs5 := accNonDup_pure h5; subst s5
+  obtain ⟨_, s6, h6, k6⟩ := bind_ok_elim k5; have hs6 := accNonDup_pure h6; subst s6
+  obtain ⟨_, s7, h7, k7⟩ := bind_ok_elim k6; have hs7 := accNonDup_pure h7; subst s7
+  obtain ⟨_, s8, h8, k8⟩ := bind_ok_elim k7; have hs8 := accNonDup_pure h8; subst s8
+  obtain ⟨_, s9, h9, k9⟩ := bind_ok_elim k8; have hs9 := accNonDup_pure h9; subst s9
+  injection k9 with hEq hs1; subst s1; rcases hEq with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have ⟨n, hP, _, r0, r1, r2, r3, r4, r5, r6, r7⟩ := parse8_reach h1
+  exact ⟨n, hP, r0, r1, r2, r3, r4, r5, r6, r7⟩
+
+end Percolator.UserSecurity

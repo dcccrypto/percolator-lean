@@ -5,7 +5,7 @@
   Directly on compiled `Percolator.Program` handlers (ALL 24 opcodes, WITHOUT requiring
   `allLegsEmpty` and WITHOUT requiring `matcherCtx = 0`), and lifted over multi-transaction
   `LeanSVM.Verify.ExtendedChainTrace` via `LeanSVM.Verify.extendedChainTrace_preserves_of_handler`
-  and fully discharged over `ChainBridge.PercolatorExtendedTrace` (covering `tick`, `externalTx`,
+  and fully discharged over `ChainBridge.PercolatorBoundedTrace` (covering `tick`, `externalTx`,
   `targetTx`, `inboundCpi`, and arbitrary external `matcherTx` Op 23!).
 
   STRICTLY PURE KERNEL LEAN 4:
@@ -47,7 +47,7 @@ def chainPflLegActive (c : Chain) (pKey : Pubkey) (idx : Nat) : Bool :=
 
 /-- Market pubkey stored in leg slot `idx` of portfolio `pKey`. -/
 def chainPflLegMarket (c : Chain) (pKey : Pubkey) (idx : Nat) : Pubkey :=
-  ChainCommit.byteArrayReadPubkey (c.acctOrEmpty pKey).data
+  LeanSVM.Verify.byteArrayReadPubkey (c.acctOrEmpty pKey).data
     (PflOff.headerSize.toNat + idx * PflOff.legStride.toNat + LegOff.market.toNat)
 
 /-- Claimable positive PnL (`LegOff.posPnl`) in active leg slot `idx` of portfolio `pKey`. -/
@@ -76,7 +76,7 @@ def chainPflHasActiveLeg (c : Chain) (pKey mktKey : Pubkey) : Prop :=
 
 /-- Optional opted-in PropAMM matcher context (`PflOff.matcherCtx`) of portfolio `pKey`. -/
 def chainPflMatcherCtx (c : Chain) (pKey : Pubkey) : Pubkey :=
-  ChainCommit.byteArrayReadPubkey (c.acctOrEmpty pKey).data PflOff.matcherCtx.toNat
+  LeanSVM.Verify.byteArrayReadPubkey (c.acctOrEmpty pKey).data PflOff.matcherCtx.toNat
 
 /-- Immutable DEX & SPL Token v1 vault metadata on `Chain` (strictly weaker than `ChainDexConserved`). -/
 def ChainVaultMetaOk (df : DeploymentFacts) (c : Chain) : Prop :=
@@ -87,7 +87,7 @@ def ChainVaultMetaOk (df : DeploymentFacts) (c : Chain) : Prop :=
     dexAcct.owner = df.percProgId ∧
     dexAcct.data.size = DexOff.size.toNat ∧
     byteArrayReadU32 dexAcct.data DexOff.magic.toNat = MAGIC_DEX ∧
-    ChainCommit.byteArrayReadPubkey dexAcct.data DexOff.vaultPda.toNat = df.vaultTokKey ∧
+    LeanSVM.Verify.byteArrayReadPubkey dexAcct.data DexOff.vaultPda.toNat = df.vaultTokKey ∧
     vaultAcct.isInitSplTokenV1 ∧
     vaultAcct.splOwner = df.vaultPdaKey ∧
     vaultAcct.splDelegateOpt = 0 ∧
@@ -106,8 +106,8 @@ def ChainActivePflOk (df : DeploymentFacts) (u pKey : Pubkey) (c : Chain) : Prop
     pflAcct.owner = df.percProgId ∧
     pflAcct.data.size = PflOff.size.toNat ∧
     byteArrayReadU32 pflAcct.data PflOff.magic.toNat = MAGIC_PORTFOLIO ∧
-    ChainCommit.byteArrayReadPubkey pflAcct.data PflOff.dex.toNat = df.dexKey ∧
-    ChainCommit.byteArrayReadPubkey pflAcct.data PflOff.owner.toNat = u
+    LeanSVM.Verify.byteArrayReadPubkey pflAcct.data PflOff.dex.toNat = df.dexKey ∧
+    LeanSVM.Verify.byteArrayReadPubkey pflAcct.data PflOff.owner.toNat = u
 
 /-- Permanently closed (`MAGIC_CLOSED`) zero-capital portfolio `pKey` on `Chain`. -/
 def ChainClosedPflOk (df : DeploymentFacts) (pKey : Pubkey) (c : Chain) : Prop :=
@@ -872,20 +872,20 @@ private theorem commitTx_vaultMeta_of_dex_and_spl_amt (df : DeploymentFacts) (c 
   obtain ⟨dA, vA, hVpEq, hDEq, hVEq, hDOwn, hDSz, hDMag, hDVp, hVInit, hVOwn, hVDel, hVNat⟩ := hV0
   have hDex' : ∃ dA', (commitTx c metas signers sPost).accts df.dexKey = some dA' ∧ dA'.owner = df.percProgId ∧
       dA'.data.size = DexOff.size.toNat ∧ byteArrayReadU32 dA'.data DexOff.magic.toNat = MAGIC_DEX ∧
-      ChainCommit.byteArrayReadPubkey dA'.data DexOff.vaultPda.toNat = df.vaultTokKey := by
+      LeanSVM.Verify.byteArrayReadPubkey dA'.data DexOff.vaultPda.toNat = df.vaultTokKey := by
     rcases commitTx_accts_cases c metas signers sPost df.dexKey with hEq | ⟨j, hj, hkj, hWrt, hnd, hVal⟩
     · exact ⟨dA, hEq.trans hDEq, hDOwn, hDSz, hDMag, hDVp⟩
     · have ⟨⟨hO, hL⟩, hMagEq, hVpEqM⟩ := hDexSlot j hj hkj hnd
       have hOr : c.acctOrEmpty (metas[j]'hj).key = dA := by unfold Chain.acctOrEmpty; rw [hkj, hDEq]
       have hRead := commitTx_writable_slot_read c metas signers ix df.percProgId sPost df.dexKey dA hB hDEq j hj hkj hnd hWrt hO hL
-      obtain ⟨dA', hDA', hOwn', hSz', _, _, hR32, _, hRPk⟩ := hRead
+      obtain ⟨dA', hDA', hOwn', hSz', _, _, _, hR32, _, hRPk⟩ := hRead
       have hPreM := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hj hnd 0 (by rw [hOr, hDSz]; decide)
       have hPreV := serializeTx_slot_readPubkey c metas signers ix df.percProgId hB hj hnd DexOff.vaultPda.toNat (by rw [hOr, hDSz]; decide)
       rw [hOr] at hPreM hPreV
       refine ⟨dA', hDA', hOwn'.trans hDOwn, hSz'.trans hDSz, ?_, ?_⟩
       · rw [show DexOff.magic.toNat = 0 from rfl, hR32 0 (by rw [hDSz]; decide)]
         have hM := hMagEq; rw [show DexOff.magic = (0 : UInt64) from rfl, u64_add_0] at hM
-        dsimp only at hPreM; rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at hPreM ⊢
+        rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at hPreM ⊢
         exact hM.trans (hPreM.trans hDMag)
       · rw [hRPk DexOff.vaultPda.toNat (by rw [hDSz]; decide), UInt64.ofNat_toNat]
         exact (readPubkey_eq_of_user hVpEqM).trans (by simpa [UInt64.ofNat_toNat] using hPreV.trans hDVp)
@@ -908,7 +908,7 @@ private theorem commitTx_vaultMeta_of_dex_and_spl_amt (df : DeploymentFacts) (c 
         have h80 := u64_add_toNat_noWrap (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (b := 80) (by have : (80 : UInt64).toNat = 80 := rfl; rw [hVSz] at hI; omega)
         exact hM x (by unfold inSpanNat at hx ⊢; rw [h80] at hx; have : (80 : UInt64).toNat = 80 := rfl; omega) (by unfold inSpanNat at hx; unfold inSpan; rw [h80] at hx; rw [hA64]; have : (80 : UInt64).toNat = 80 := rfl; have : (8 : UInt64).toNat = 8 := rfl; omega)
       have hRead := commitTx_writable_slot_read c metas signers ix df.percProgId sPost df.vaultTokKey vA hB hVEq j hj hkj hnd hWrt hO hL
-      obtain ⟨vA', hVA', hOwn', hSz', hRB, _, _, _, _⟩ := hRead
+      obtain ⟨vA', hVA', hOwn', hSz', _, hRB, _, _, _, _⟩ := hRead
       have hByteEq : ∀ i : Nat, i < 165 → (i < 64 ∨ 72 ≤ i) → byteArrayRead vA'.data i = byteArrayRead vA.data i := fun i hi hOut => by
         rw [hRB i (by rw [hVInit.2.1]; exact hi)]
         have hiA := u64_add_ofNat_toNat_noWrap (a := AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j)) (k := i) (by rw [hPD]; rw [hVSz] at hI; omega)
@@ -995,7 +995,7 @@ private theorem vaultMeta_not_user_src (df : DeploymentFacts) (c : Chain) (metas
   have hDel := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hjSrc hndSrc 72 (by rw [hOrV, hVInit.2.1]; decide)
   rw [hOrV, show UInt64.ofNat 32 = (32 : UInt64) from rfl] at hOwn; rw [hOrV, show UInt64.ofNat 72 = (72 : UInt64) from rfl] at hDel
   rcases hAuthOrDel with hO | hD
-  · rw [hOwn, hIa.2.2.2.1] at hO; have hSO : ChainCommit.byteArrayReadPubkey vA.data 32 = df.vaultPdaKey := hVOwn; rw [hSO] at hO
+  · rw [hOwn, hIa.2.2.2.1] at hO; have hSO : LeanSVM.Verify.byteArrayReadPubkey vA.data 32 = df.vaultPdaKey := hVOwn; rw [hSO] at hO
     exact hVaultNotSig (hO ▸ hIa.2.2.2.2.2.2.2.1.mp hAuthSig)
   · rw [hDel] at hD; exact absurd (hVDel.symm.trans hD) (by decide)
 
@@ -1028,7 +1028,7 @@ private theorem commitTx_activePfl_of_metaEq (df : DeploymentFacts) (c : Chain) 
     unfold chainPflTotalCap chainPflFreeCap chainPflTotalLocked Chain.acctOrEmpty; rw [hEq]
   · have hjj : j' = jp := if h : j' = jp then h else absurd (hkj'.trans hkj.symm) (txAccSpecs_nonDup_key_ne c metas signers hj' hjp h hnd' hndP)
     subst j'
-    obtain ⟨pA', hPA', hOwn', hSz', _, _, hR32, hR64, hRPk⟩ :=
+    obtain ⟨pA', hPA', hOwn', hSz', _, _, _, hR32, hR64, hRPk⟩ :=
       commitTx_writable_slot_read c metas signers ix df.percProgId sPost pKey pA hB hPEq jp hjp hkj hndP hWrt' hHdr.1 hHdr.2
     have hPreM := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hjp hndP 0 (by rw [hOr, hPSz]; decide)
     have hPreD := serializeTx_slot_readPubkey c metas signers ix df.percProgId hB hjp hndP PflOff.dex.toNat (by rw [hOr, hPSz]; decide)
@@ -1037,7 +1037,7 @@ private theorem commitTx_activePfl_of_metaEq (df : DeploymentFacts) (c : Chain) 
     refine ⟨⟨pA', hPA', hOwn'.trans hPOwn, hSz'.trans hPSz, ?_, ?_, ?_⟩, Or.inl ?_, hCapPre⟩
     · rw [show PflOff.magic.toNat = 0 from rfl, hR32 0 (by rw [hPSz]; decide)]
       have hM := hMeta.1; rw [show PflOff.magic = (0 : UInt64) from rfl, u64_add_0] at hM
-      dsimp only at hPreM; rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at hPreM ⊢; exact hM.trans (hPreM.trans hPMag)
+      rw [show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at hPreM ⊢; exact hM.trans (hPreM.trans hPMag)
     · rw [hRPk PflOff.dex.toNat (by rw [hPSz]; decide), UInt64.ofNat_toNat]
       exact (readPubkey_eq_of_user hMeta.2.1).trans (by simpa [UInt64.ofNat_toNat] using hPreD.trans hPDex)
     · rw [hRPk PflOff.owner.toNat (by rw [hPSz]; decide), UInt64.ofNat_toNat]
@@ -1118,7 +1118,7 @@ private theorem closedPfl_ne_of_magic_portfolio (df : DeploymentFacts) (c : Chai
   obtain ⟨pA, hPEq, _, hPSz, hPMag, _⟩ := hCl
   have hOr : c.acctOrEmpty (metas[jp]'hjp).key = pA := by unfold Chain.acctOrEmpty; rw [hkj, hPEq]
   have h0 := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hjp hndP 0 (by rw [hOr, hPSz]; decide)
-  dsimp only at h0; rw [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h0
+  rw [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h0
   exact absurd (hMag.symm.trans (h0.trans hPMag)) (by decide)
 
 private theorem mkt_slot_rewBps_eq (df : DeploymentFacts) (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray)
@@ -1137,11 +1137,11 @@ private theorem mkt_slot_rewBps_eq (df : DeploymentFacts) (c : Chain) (metas : L
   have hI := slotInfo c metas signers ix df.percProgId hB hjm hndM
   have hPD := ChainLift.dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) jm) (by rw [hMSz] at hI; omega)
   have hLenEq : (sPost.readU64 (accPtr ACC_MEM_LO (txAccSpecs c metas signers) jm + ABI.accDataLenOffset)).toNat = MktOff.size.toNat := by
-    unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rwa [ChainCommit.readByteArray_size] at hSz
+    unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rwa [LeanSVM.Verify.readByteArray_size] at hSz
   have hPreMag : (serializeTx c metas signers ix df.percProgId).readU32 (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) jm)) = MAGIC_MARKET := by
     unfold readChainAcctFromSlot at hMag; dsimp only at hMag
     rw [show MktOff.magic.toNat = 0 from rfl,
-      ChainCommit.byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide) (by rw [hPD, hLenEq]; rw [hMSz] at hI; have : MktOff.size.toNat = 416 := rfl; omega),
+      LeanSVM.Verify.byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide) (by rw [hPD, hLenEq]; rw [hMSz] at hI; have : MktOff.size.toNat = 416 := rfl; omega),
       show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at hMag
     exact (show sPost.readU32 _ = (serializeTx c metas signers ix df.percProgId).readU32 _ by simpa [MktOff.magic, u64_add_0] using hMagEq).symm.trans hMag
   exact mkt_slot_rewBps_preserved df c metas signers ix sPost hB hRew0 hjm hkj hndM hWrt hMSz hHdr.1 hHdr.2 hPreMag hRewEq hOwn
@@ -1366,7 +1366,7 @@ private theorem slot_magic_read (c : Chain) (metas : List TxAccMeta) (signers : 
     {old : ChainAcct} (hOr : c.acctOrEmpty (metas[j]'hj).key = old) (hGe4 : 4 ≤ old.data.size) :
     (serializeTx c metas signers ix progId).readU32 (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j)) = byteArrayReadU32 old.data 0 := by
   have h := serializeTx_slot_readU32 c metas signers ix progId hB hj hnd 0 (by rw [hOr]; omega)
-  dsimp only at h; rwa [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h
+  rwa [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h
 
 /-- Single-market-only mutation active-user step (handles Ops 4, 14, 18). -/
 private theorem activeStepPost_of_mkt_only (df : DeploymentFacts) (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey)
@@ -1441,7 +1441,7 @@ private theorem targetTx_op0_active (df : DeploymentFacts) (c : Chain) (metas : 
   have hRew' : ChainDexMktRewBpsLe df (commitTx c metas signers sPost) :=
     commitTx_dexMktRewBpsLe_of_slots df c metas signers sPost hInv.2.1 fun k j hj hkj hnd _ hOwn hSz hMag => by
       by_cases hEqV : j = jv
-      · subst hEqV; unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rw [ChainCommit.readByteArray_size, hVLenPost] at hSz; exact absurd hSz (by decide)
+      · subst hEqV; unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rw [LeanSVM.Verify.readByteArray_size, hVLenPost] at hSz; exact absurd hSz (by decide)
       · by_cases hEqD : j = jd
         · subst hEqD
           have hL : ∀ x, inSpanNat (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + 80) 8 x → sPost.mem x = sPre.mem x := fun x hx => by
@@ -1541,17 +1541,18 @@ private theorem targetTx_op2_active (df : DeploymentFacts)
             txAccSpecs_nonDup_key_ne c metas signers hj hk hne hnd hndK (by rw [← hI.2.2.2.1, heq, (slotInfo c metas signers ix df.percProgId hB hk hndK).2.2.2.1])
           exact (hCfNe0 hcf).2.2.2.2.2.2.2 hNat0 (hPtrNe hjd hNeD hndD) (hPtrNe hjm hNeM hndM) |>.2 x hx hNot64 (Or.inr fun hCT => by
             have hD := serializeTx_nonDup_disj_slots c metas signers ix df.percProgId hB hj hjct (hVaultNeCT j hj hnd hkj hcf) hnd hndCT
+            have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
             unfold inSpanNat at hx hCT; rcases hD with d | d <;> omega)
         · exact hStep j hj hnd hNeM (hVaultNeCT j hj hnd hkj) (fun hcf h => hEqFV ⟨hcf, h⟩) x
             (by unfold inSpanNat at hx; omega) (by unfold inSpanNat at hx; omega) (by unfold inSpanNat at hx; rw [hOr, hVInit.2.1]; omega)
-            (fun hin => by unfold inSpanNat at hx hin; rw [hNM136] at hin; have hDisj := serializeTx_nonDup_disj_slots c metas signers ix df.percProgId hB hj hjd hNeD hnd hndD; rw [hOr, hVInit.2.1] at hDisj; rcases hDisj with d | d <;> omega))
+            (fun hin => by unfold inSpanNat at hx hin; rw [hNM136] at hin; have hDisj := serializeTx_nonDup_disj_slots c metas signers ix df.percProgId hB hj hjd hNeD hnd hndD; rw [hOr, hVInit.2.1] at hDisj; have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl; rcases hDisj with d | d <;> omega))
   have hRew' : ChainDexMktRewBpsLe df (commitTx c metas signers sPost) :=
     commitTx_dexMktRewBpsLe_of_slots df c metas signers sPost hInv.2.1 fun k j hj hkj hnd _ hOwn hSz hMag => by
       by_cases hEqM : j = jm
       · subst hEqM; have hI := slotInfo c metas signers ix df.percProgId hB hj hnd
         have hPD := ChainLift.dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (by rw [hMSz] at hI; omega)
         have hLenEq : (sPost.readU64 (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + ABI.accDataLenOffset)).toNat = MktOff.size.toNat := by
-          unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rwa [ChainCommit.readByteArray_size] at hSz
+          unfold readChainAcctFromSlot at hSz; dsimp only at hSz; rwa [LeanSVM.Verify.readByteArray_size] at hSz
         unfold readChainAcctFromSlot; dsimp only
         rw [byteArrayReadU64_readByteArray sPost _ _ MktOff.rewardBps.toNat (by rw [hLenEq]; decide)
           (by rw [hPD]; rw [hMSz] at hI; have : MktOff.size.toNat = 416 := rfl; have : MktOff.rewardBps.toNat = 352 := rfl; omega)]
@@ -2061,9 +2062,9 @@ private theorem targetTx_op19_active (df : DeploymentFacts) (c : Chain) (metas :
       by_cases hA : j = ja
       · subst hA; exfalso; have hPDa := ChainLift.dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (by omega)
         unfold readChainAcctFromSlot at hSz hMag; dsimp only at hSz hMag
-        have hLenEq : (sPost.readU64 (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + ABI.accDataLenOffset)).toNat = MktOff.size.toNat := by rwa [ChainCommit.readByteArray_size] at hSz
+        have hLenEq : (sPost.readU64 (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j + ABI.accDataLenOffset)).toNat = MktOff.size.toNat := by rwa [LeanSVM.Verify.readByteArray_size] at hSz
         rw [show MktOff.magic.toNat = 0 from rfl,
-          ChainCommit.byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide) (by rw [hPDa, hLenEq]; have : MktOff.size.toNat = 416 := rfl; omega),
+          LeanSVM.Verify.byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide) (by rw [hPDa, hLenEq]; have : MktOff.size.toNat = 416 := rfl; omega),
           show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0, hClosed] at hMag; exact absurd hMag (by decide)
       · have hU := hUnch j hj hnd hA
         exact slot_unchanged_preserves_rewBps df c metas signers ix sPost hB hInv.2.1 k j hj hkj hnd ⟨hU.1.1, hU.1.2, fun x hx => hU.2 x (by rw [hkj]; exact hx)⟩ hOwn hSz hMag
@@ -2090,7 +2091,7 @@ private theorem targetTx_op19_active (df : DeploymentFacts) (c : Chain) (metas :
         exact ⟨hV', hRew', Or.inl hAct', .closedFlat, ⟨hSigU, hPreCap0⟩, fun _ => rfl, by rw [hCapEq]; exact Int.sub_self _⟩
       · have hjj : j' = ja := if h : j' = ja then h else absurd (hkj'.trans hHit.symm) (txAccSpecs_nonDup_key_ne c metas signers hj' hja h hnd' hndA)
         subst j'
-        obtain ⟨pA', hPA', hOwn', hSz', _, _, hR32, hR64, _⟩ :=
+        obtain ⟨pA', hPA', hOwn', hSz', _, _, _, hR32, hR64, _⟩ :=
           commitTx_writable_slot_read c metas signers ix df.percProgId sPost pKey pA hB hPAcc ja hja hHit hndA hWrt' (hHdr ja hja hndA).1 (hHdr ja hja hndA).2
         have hPostCap0 : chainPflTotalCap (commitTx c metas signers sPost) pKey = 0 := by
           unfold chainPflTotalCap chainPflFreeCap chainPflTotalLocked Chain.acctOrEmpty
@@ -3932,6 +3933,7 @@ private theorem op23_matcher_extract_active
     have hD := serializeTx_nonDup_disj_slots c metas signers ix df.percProgId hB (i := 5) (j := j) (by omega) hj hj5.symm hND5 hndj
     have hPD := ChainLift.dataPtr_toNat (a := accPtr ACC_MEM_LO (txAccSpecs c metas signers) j) (by omega)
     unfold UserSecurity.inSpan at ha; rw [hPD] at ha
+    have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
     rcases hD with d | d <;> omega
   have hMpKeyB : ACC_MEM_LO.toNat ≤ (AccountView.keyPtr matcherProg).toNat ∧ (AccountView.keyPtr matcherProg).toNat + 32 < 2 ^ 64 := by
     rw [hMpEq, ChainLift.keyPtr_toNat (by omega)]; omega
@@ -3992,7 +3994,7 @@ private theorem op23_matcher_extract_active
       have hOldSz : mA.data.size = MktOff.size.toNat := hOr ▸ hSz
       have hMagM : byteArrayReadU32 mA.data 0 = MAGIC_MARKET := by
         have h := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hidx hnd 0 (by rw [hOr, hOldSz]; decide)
-        dsimp only at h; rw [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h; exact h.symm.trans ((hR32 _).symm.trans hMM)
+        rw [hOr, show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0] at h; exact h.symm.trans ((hR32 _).symm.trans hMM)
       have h64 := serializeTx_slot_readU64 c metas signers ix df.percProgId hB hidx hnd MktOff.rewardBps.toNat (by rw [hOr, hOldSz]; decide)
       rw [hOr, show UInt64.ofNat MktOff.rewardBps.toNat = MktOff.rewardBps from rfl] at h64
       rw [h64]; exact hInv.2.1 _ mA hC (by rw [← hOr, ← hIm.2.2.2.2.1]; exact (readPubkey_eq_of_user ((hUPk _).symm.trans (hMO.trans (hUPk _)))).trans hProgEq) hOldSz hMagM
@@ -4085,7 +4087,7 @@ theorem matcherTx_active_user_ledger_step
         rw [show accPtr ACC_MEM_LO (txAccSpecs c metas signers) 5 + 40 = AccountView.ownerPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) 5) from rfl, hP40] at hx
         omega
       · have hD := serializeTx_nonDup_disj_slots c metas signers ix df.percProgId hB (i := 5) (j := j) (by omega) hj (Ne.symm hj5) (hND05 5 (by omega) (by decide)) hndj
-        have hBnd := hNB.1 x (Or.inl hx)
+        have hBnd := hNB.1 x (Or.inl hx); have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl
         rcases hD with d | d <;> omega
   have hHdrUnch : ∀ j (hj : j < metas.length), j ≠ 5 → SlotND c metas signers j hj →
       SlotHdr c metas signers ix df.percProgId sPost j := fun j hj hj5 hndj => by
@@ -4093,7 +4095,7 @@ theorem matcherTx_active_user_ledger_step
     have hD := serializeTx_nonDup_disj_slots c metas signers ix df.percProgId hB (i := 5) (j := j) (by omega) hj (Ne.symm hj5) (hND05 5 (by omega) (by decide)) hndj
     refine ⟨hOwnUnch j hj hndj, fun x hx => hFrameOf x (hNB.1 x (Or.inr hx)).1
       (fun k' hk' len hfit hTag => hdr_not_data c metas signers ix df.percProgId hB hj hk' hndj (hTagNonDup k' hk' hTag) (Or.inr hx) len hfit)
-      (by have hBnd := hNB.1 x (Or.inr hx); rcases hD with d | d <;> omega)⟩
+      (by have hBnd := hNB.1 x (Or.inr hx); have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl; rcases hD with d | d <;> omega)⟩
   have hSlotUnch : ∀ j (hj : j < metas.length), SlotND c metas signers j hj → j ≠ 0 → j ≠ 1 → j ≠ 3 → j ≠ 5 →
       accPtr ACC_MEM_LO (txAccSpecs c metas signers) j ∉ mkts → SlotFullUnch c metas signers ix df.percProgId sPost j hj := fun j hj hndj h0 h1 h3 h5 hNM => by
     have hNB := slot_nonLam_bounds c metas signers ix df.percProgId hB hj hndj
@@ -4107,7 +4109,7 @@ theorem matcherTx_active_user_ledger_step
           · exact h3 rfl
           · exact hNM hm
         data_not_other_data c metas signers ix df.percProgId hB hj hk' hne hndj (hTagNonDup k' hk' hMut) hx len hfit)
-      (by have hBnd := hNB.2 x hx; rcases hD with d | d <;> omega)⟩
+      (by have hBnd := hNB.2 x hx; have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl; rcases hD with d | d <;> omega)⟩
   have hVPost : ChainVaultMetaOk df (commitTx c metas signers sPost) :=
     commitTx_vaultMeta_of_dex_and_spl_amt df c metas signers ix sPost hB hInv.1
       (fun j hj hkj hnd => by
@@ -4149,7 +4151,7 @@ theorem matcherTx_active_user_ledger_step
           have hD := (slot_disj_other_nonDup c metas signers ix df.percProgId hB hj hk' hne hnd (hTagNonDup k' hk' hMut) x
             (by unfold inSpanNat at hx; omega) (by unfold inSpanNat at hx; rw [hSz165]; omega)).1
           intro hin; unfold UserSecurity.inSpan at hin; unfold inSpanNat at hD; omega)
-          (by unfold inSpanNat at hx; rw [hSz165] at hD5; rcases hD5 with d | d <;> omega))
+          (by unfold inSpanNat at hx; rw [hSz165] at hD5; have : ABI.maxPermittedDataIncrease.toNat = 10240 := rfl; rcases hD5 with d | d <;> omega))
   have hRewPost : ChainDexMktRewBpsLe df (commitTx c metas signers sPost) :=
     commitTx_dexMktRewBpsLe_of_slots df c metas signers sPost hInv.2.1 fun k j hj hkj hnd hWrt hOwn hSz hMag => by
       by_cases hM : accPtr ACC_MEM_LO (txAccSpecs c metas signers) j ∈ mkts
@@ -4227,7 +4229,7 @@ def ActivePflLedgerTracePost (df : DeploymentFacts) (u pKey : Pubkey) (userCanSi
       .closedFlat ∈ events ∧
       (0 : Int) - (chainPflTotalCap c₀ pKey : Int) = eventsNetDelta events)
 
-/-- Full multi-transaction active-user ledger state over `PercolatorExtendedTrace`
+/-- Full multi-transaction active-user ledger state over `PercolatorBoundedTrace`
     (additionally tracks `ChainVaultMetaOk` and `ChainDexMktRewBpsLe` across every step). -/
 def ActiveLedgerTracePost (df : DeploymentFacts) (u pKey : Pubkey) (userCanSign : Bool) (c₀ c : Chain) : Prop :=
   (ActiveUserLedgerInv df u pKey c ∧
@@ -4308,23 +4310,23 @@ theorem extendedChainTrace_active_user_ledger
     hTr
     (Or.inl ⟨hStart, [], (fun _ h => by cases h), by simp [eventsNetDelta]⟩)
 
-/-- **HEADLINE FULLY-DISCHARGED ACTIVE-USER EQUITY LEDGER OVER `PercolatorExtendedTrace`**
-    (`percolator_extendedTrace_active_user_ledger` — ZERO `hHandler`, ALL 24 compiled opcodes + arbitrary external Op 23 matchers!):
+/-- **HEADLINE FULLY-DISCHARGED ACTIVE-USER EQUITY LEDGER OVER `PercolatorBoundedTrace`**
+    (`percolator_boundedTrace_active_user_ledger` — ZERO `hHandler`, ALL 24 compiled opcodes + arbitrary external Op 23 matchers!):
     For ANY active portfolio `pKey` owned by `u` (with arbitrary open legs `0..7` and optional opted-in `matcherCtx`),
-    across ANY multi-transaction `PercolatorExtendedTrace` (`tick`, `externalTx`, `targetTx`, `inboundCpi`, `matcherTx`):
+    across ANY multi-transaction `PercolatorBoundedTrace` (`tick`, `externalTx`, `targetTx`, `inboundCpi`, `matcherTx`):
     - Either `pKey` remains active (`ActiveUserLedgerInv`) and there exists a concrete list `events : List EquityEvent`
       of authorized events whose net delta equals `chainPflTotalCap cₙ pKey - chainPflTotalCap c₀ pKey` EXACTLY,
     - Or (`userCanSign = true` ONLY!) `u` signed a flat `closeAccount` (`.closedFlat ∈ events`) bringing collateral
       to `0` with exact ledger telescoping `(0 : Int) - chainPflTotalCap c₀ pKey = eventsNetDelta events`. -/
-theorem percolator_extendedTrace_active_user_ledger
+theorem percolator_boundedTrace_active_user_ledger
     (df : DeploymentFacts) {vaultBump : UInt8}
     (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
     {allowedSigners allowedInboundPdas : Pubkey → Prop}
-    {u pKey mKey : Pubkey} (userCanSign : Bool) {c₀ cₙ : Chain}
+    {u pKey : Pubkey} (userCanSign : Bool) {c₀ cₙ : Chain}
     (hSignGate : userCanSign = false → ¬ allowedSigners u ∧ ∀ k, allowedInboundPdas k → k ≠ u)
     (hInboundNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
     (hInv₀ : ActiveUserLedgerInv df u pKey c₀)
-    (hTr : PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ) :
+    (hTr : PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
     ActiveLedgerTracePost df u pKey userCanSign c₀ cₙ := by
   have hExtNotVault : ∀ signers, ExtendedSignerOk tcb.isOffCurve allowedSigners allowedInboundPdas signers → df.vaultPdaKey ∉ signers :=
     fun signers hS hv => (hS df.vaultPdaKey hv).elim (fun h => h.2 tcb.vaultPdaIsOffCurve) (fun h => hInboundNeVault df.vaultPdaKey h.1 rfl)
@@ -4380,11 +4382,11 @@ theorem percolator_extendedTrace_active_user_ledger
               unfold chainPflTotalCap chainPflFreeCap chainPflTotalLocked Chain.acctOrEmpty; rw [hPA', hPA]
             exact Or.inl ⟨⟨hV₂, hRew₂, ⟨{ pA with lamports := pLam' }, hPA', hPO, hPS, hPM, hPD, hPOw⟩⟩, events, hAll, by rw [hCapEq]; exact hSum⟩
           · exact Or.inr hCl
-      | targetTx metas signers ix hSign hBounds _ =>
+      | targetTx metas signers ix hSign hBounds =>
           exact activeLedgerTracePost_step_of_activeStepPost
             (fun hF hu => (hSignGate hF).1 (hSign u hu).1) ih
             (fun hInv1 => hExecStep c1 metas signers ix hInv1 (offCurve_not_in_signers tcb.vaultPdaIsOffCurve (fun k hk => (hSign k hk).2)) hBounds)
-      | inboundCpi metas signers ix hSign hBounds _ =>
+      | inboundCpi metas signers ix hSign hBounds =>
           exact activeLedgerTracePost_step_of_activeStepPost (hExtSignGate signers hSign) ih
             (fun hInv1 => hExecStep c1 metas signers ix hInv1 (hExtNotVault signers hSign) hBounds)
       | matcherTx metas signers ix hCpi hPol hOp23 hSign hBounds =>
@@ -4413,28 +4415,28 @@ theorem percolator_extendedTrace_active_user_ledger
                     IxOp.claimReward, IxOp.setPortfolioMatcher, IxOp.tradeWithMatcher] using k2
                 exact matcherTx_active_user_ledger_step df c1 metas signers ix hCpi sPost hPol hBounds hInv1 hOp23Call
 
-/-- **Non-Signing Active-User Corollary (`percolator_extendedTrace_nonsigning_active_user_ledger`)**:
+/-- **Non-Signing Active-User Corollary (`percolator_boundedTrace_nonsigning_active_user_ledger`)**:
     When `u` never signs (`¬ allowedSigners u ∧ ∀ k, allowedInboundPdas k → k ≠ u`), EVEN WITH
     arbitrary open legs `0..7` and optional opted-in `matcherCtx`:
     - `pKey` stays permanently active (`ActiveUserLedgerInv df u pKey cₙ`),
     - NO `signedWithdraw`, NO taker/Op-11 `signedTrade`, and NO `closedFlat` can EVER occur,
     - Every single unit of collateral delta `chainPflTotalCap cₙ pKey - chainPflTotalCap c₀ pKey`
       is accounted for by `eventsNetDelta events` where every event satisfies `EventAllowedFor false`! -/
-theorem percolator_extendedTrace_nonsigning_active_user_ledger
+theorem percolator_boundedTrace_nonsigning_active_user_ledger
     (df : DeploymentFacts) {vaultBump : UInt8}
     (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
     {allowedSigners allowedInboundPdas : Pubkey → Prop}
-    {u pKey mKey : Pubkey} {c₀ cₙ : Chain}
+    {u pKey : Pubkey} {c₀ cₙ : Chain}
     (hNotAllowed : ¬ allowedSigners u)
     (hInboundNeU : ∀ k, allowedInboundPdas k → k ≠ u)
     (hInboundNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
     (hInv₀ : ActiveUserLedgerInv df u pKey c₀)
-    (hTr : PercolatorExtendedTrace df tcb allowedSigners allowedInboundPdas mKey c₀ cₙ) :
+    (hTr : PercolatorBoundedTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
     ActiveUserLedgerInv df u pKey cₙ ∧
     ∃ events : List EquityEvent,
       (∀ e ∈ events, EventAllowedFor false e) ∧
       (chainPflTotalCap cₙ pKey : Int) - (chainPflTotalCap c₀ pKey : Int) = eventsNetDelta events := by
-  rcases percolator_extendedTrace_active_user_ledger df tcb false (fun _ => ⟨hNotAllowed, hInboundNeU⟩) hInboundNeVault hInv₀ hTr with hOk | ⟨hAbs, _⟩
+  rcases percolator_boundedTrace_active_user_ledger df tcb false (fun _ => ⟨hNotAllowed, hInboundNeU⟩) hInboundNeVault hInv₀ hTr with hOk | ⟨hAbs, _⟩
   · exact hOk
   · exact absurd hAbs (by decide)
 

@@ -407,7 +407,7 @@ theorem targetTx_op6_ok
         (dpj hB hjd' hjot' hDNeOT hndD' hndOT' (Nat.le_of_eq hDSz'.symm) (Nat.le_of_eq hOTSz'.symm))
         (dpj hB hjp' hjv' hPNeV hndP' hndV' (Nat.le_of_eq hPSz'.symm) (Nat.le_of_eq hVSz'.symm)) (dpj hB hjp' hjot' hPNeOT hndP' hndOT' (Nat.le_of_eq hPSz'.symm) (Nat.le_of_eq hOTSz'.symm))
     unfold UserSecurity.PflMetaEq at hPflMeta'
-    simp only [readU64_with_cpi, readU32_with_cpi, user_readPubkey_with_cpi, splBalance_with_cpi, dexFiveSum_with_cpi, pflCap_with_cpi] at hSpl' hVb' hPflCap' hFive' hDMag' hDVp' hPflMeta' hFrame'
+    simp only [readU64_with_cpi, readU32_with_cpi, user_readPubkey_with_cpi, user_splBalance_with_cpi, dexFiveSum_with_cpi, pflCap_with_cpi] at hSpl' hVb' hPflCap' hFive' hDMag' hDVp' hPflMeta' hFrame'
     have ⟨hHdrAll, hDexPost⟩ := real_dex_of_field_frame hB hDex0 hjd' hjv' hndD' hndV' hDexEq' hVpKey' hVSz' hDWrtM
       (Or.inl (by rw [← hVpKey']; exact metaIsWritable_of_slot_writable c metas signers ix df.percProgId hB hjv' hndV' hVpWrtM))
       hDMag' hDVp' (fun hF hBk => ⟨by rw [hFive', hVb', hF], by rw [hVb', hSpl']; omega⟩) fun x hx hNotV hNF =>
@@ -418,7 +418,7 @@ theorem targetTx_op6_ok
       by_cases hHitP : (metas[jp']'hjp').key = pKey
       · by_cases hWrtP : metaIsWritable metas pKey
         · obtain ⟨pA, hPAcc, hPOwn, hPSz0, hPMag, hPDex, hPOwner, hPMCtx, hPLegs⟩ := hUsr0
-          obtain ⟨pA', hP', hPO, hPSzPost, hPByte, _, hPU32, hPU64, hPPk⟩ :=
+          obtain ⟨pA', hP', hPO, hPSzPost, _, hPByte, _, hPU32, hPU64, hPPk⟩ :=
             commitTx_writable_slot_read c metas signers ix df.percProgId sPost pKey pA hB hPAcc jp' hjp' hHitP hndP' hWrtP (hHdrAll jp' hjp' hndP').1 (hHdrAll jp' hjp' hndP').2
           have hOrP : c.acctOrEmpty (metas[jp']'hjp').key = pA := by unfold Chain.acctOrEmpty; rw [hHitP, hPAcc]
           have hIp' := slotInfo c metas signers ix df.percProgId hB hjp' hndP'; rw [hOrP, hPSz0] at hIp'
@@ -539,7 +539,7 @@ theorem targetTx_op7_ok
         (dpj hB hjd' hjdt' hDNeDT hndD' hndDT' (Nat.le_of_eq hDSz'.symm) (Nat.le_of_eq hDTSz'.symm))
         (dpj hB hjp' hjv' hPNeV hndP' hndV' (Nat.le_of_eq hPSz'.symm) (Nat.le_of_eq hVSz'.symm)) (dpj hB hjp' hjdt' hPNeDT hndP' hndDT' (Nat.le_of_eq hPSz'.symm) (Nat.le_of_eq hDTSz'.symm))
         (kdj hB hjt' hjd' hndT' hndD' (Nat.le_of_eq hDSz'.symm)) (kdj hB hjt' hjp' hndT' hndP' (Nat.le_of_eq hPSz'.symm))
-    simp only [readU64_with_cpi, readU32_with_cpi, user_readPubkey_with_cpi, splBalance_with_cpi, dexFiveSum_with_cpi] at hAmtSpl hAmtVb hSpl' hVb' hFive' hDMag' hDVp' hFrame'
+    simp only [readU64_with_cpi, readU32_with_cpi, user_readPubkey_with_cpi, user_splBalance_with_cpi, dexFiveSum_with_cpi] at hAmtSpl hAmtVb hSpl' hVb' hFive' hDMag' hDVp' hFrame'
     have ⟨hHdrAll, hDexPost⟩ := real_dex_of_field_frame hB hDex0 hjd' hjv' hndD' hndV' hDexEq' hVpKey' hVSz' hDWrtM
       (Or.inr (by rw [hVb']; omega)) hDMag' hDVp' (fun hF hBk => ⟨by rw [hFive', hVb', hF], by rw [hVb', hSpl']; omega⟩) fun x hx hNotV hNF =>
         hFrame' x hx (hNF jd' hjd' hndD' hDNeV DexOff.vaultBalance 8 (by rw [hDSz']; decide)) (hNF jd' hjd' hndD' hDNeV DexOff.totalCapital 8 (by rw [hDSz']; decide))
@@ -622,7 +622,7 @@ theorem targetTx_op20_ok
       hBody hVBD (vab hB hjv' hndV' UserSecurity.SPL_TOKEN_SIZE (by rw [hVSz']; decide)) (vab hB hjfv' hndFV' UserSecurity.SPL_TOKEN_SIZE (by rw [hFVSz']; decide)) hVBT0
         (dpj hB hjd' hjv' hDNeV hndD' hndV' (Nat.le_of_eq hDSz'.symm) (Nat.le_of_eq hVSz'.symm))
         (dpj hB hjd' hjfv' hDNeFV hndD' hndFV' (Nat.le_of_eq hDSz'.symm) (Nat.le_of_eq hFVSz'.symm)) (kdj hB hjt' hjd' hndT' hndD' (Nat.le_of_eq hDSz'.symm))
-    simp only [readU64_with_cpi, readU32_with_cpi, user_readPubkey_with_cpi, splBalance_with_cpi, dexFiveSum_with_cpi] at hAmtSpl hAmtVb hSpl' hVb' hFive' hDMag' hDVp' hFrame'
+    simp only [readU64_with_cpi, readU32_with_cpi, user_readPubkey_with_cpi, user_splBalance_with_cpi, dexFiveSum_with_cpi] at hAmtSpl hAmtVb hSpl' hVb' hFive' hDMag' hDVp' hFrame'
     have ⟨_, hDexPost⟩ := real_dex_of_field_frame hB hDex0 hjd' hjv' hndD' hndV' hDexEq' hVpKey' hVSz' hDWrtM
       (Or.inr (by rw [hVb']; omega)) hDMag' hDVp' (fun hF hBk => ⟨by rw [hFive', hVb', hF], by rw [hVb', hSpl']; omega⟩) fun x hx hNotV hNF =>
         hFrame' x hx (hNF jd' hjd' hndD' hDNeV DexOff.totalSurplus 8 (by rw [hDSz']; decide)) (hNF jd' hjd' hndD' hDNeV DexOff.vaultBalance 8 (by rw [hDSz']; decide)) hNotV
@@ -700,7 +700,7 @@ theorem targetTx_op21_ok
             hL x (by unfold inSpan at hx; unfold inSpanNat; have : (8 : UInt64).toNat = 8 := rfl; exact ⟨hx.1, hx.2⟩), hIm.2.2.2.2.2.2.1]
         have hPreMag : sPre.readU32 (AccountView.dataPtr (accPtr ACC_MEM_LO (txAccSpecs c metas signers) j)) = MAGIC_MARKET := by
           unfold readChainAcctFromSlot at hMag; dsimp only at hMag
-          rw [show MktOff.magic.toNat = 0 from rfl, ChainCommit.byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide)
+          rw [show MktOff.magic.toNat = 0 from rfl, byteArrayReadU32_readByteArray sPost _ _ 0 (by rw [hLenEq]; decide)
               (by rw [hPDm, hLenEq]; have : (UInt64.ofNat MktOff.size.toNat).toNat = 416 := rfl; omega),
               show UInt64.ofNat 0 = (0 : UInt64) from rfl, u64_add_0, hMktMagEq hV hDT] at hMag; exact hMag
         exact mkt_slot_rewBps_preserved df c metas signers ix sPost hB hRew0 hj hkj hnd hWrt hMSz hO hL hPreMag (hMktU64Eq hV hDT MktOff.rewardBps (by decide)) hOwn
@@ -720,7 +720,7 @@ theorem targetTx_op21_ok
       subst hEqJ
       have hPreMag := serializeTx_slot_readU32 c metas signers ix df.percProgId hB hj hnd MktOff.magic.toNat (by rw [hOrM, hMS]; decide)
       have hPreDex := serializeTx_slot_readPubkey c metas signers ix df.percProgId hB hj hnd MktOff.dex.toNat (by rw [hOrM, hMS]; decide)
-      have hPreSt := hIm.2.2.2.2.2.2.2.2 MktOff.status.toNat (by decide); dsimp only at hPreMag hPreDex
+      have hPreSt := hIm.2.2.2.2.2.2.2.2 MktOff.status.toNat (by decide)
       rw [hOrM, show UInt64.ofNat MktOff.magic.toNat = 0 from rfl, u64_add_0] at hPreMag
       rw [hOrM, show UInt64.ofNat MktOff.dex.toNat = MktOff.dex from rfl] at hPreDex; rw [hOrM, show UInt64.ofNat MktOff.status.toNat = MktOff.status from rfl] at hPreSt
       have ⟨hO, hL⟩ := hHdrUnch j hj hnd hNV hNDT
@@ -763,7 +763,7 @@ theorem targetTx_op21_ok
         (dpj hB hjd' hjdt' hDNeDT hndD' hndDT' (Nat.le_of_eq hDSz'.symm) (Nat.le_of_eq hDTSz'.symm))
         (dpj hB hjm' hjv' hMNeV' hndM' hndV' (Nat.le_of_eq hMSz'.symm) (Nat.le_of_eq hVSz'.symm)) (dpj hB hjm' hjdt' hMNeDT' hndM' hndDT' (Nat.le_of_eq hMSz'.symm) (Nat.le_of_eq hDTSz'.symm))
         (kdj hB hjt' hjd' hndT' hndD' (Nat.le_of_eq hDSz'.symm)) (kdj hB hjt' hjm' hndT' hndM' (Nat.le_of_eq hMSz'.symm))
-    simp only [readU64_with_cpi, readU32_with_cpi, user_readPubkey_with_cpi, splBalance_with_cpi, dexFiveSum_with_cpi] at hAmtSpl hAmtVb hSpl' hVb' hFive' hDMag' hDVp' hFrame'
+    simp only [readU64_with_cpi, readU32_with_cpi, user_readPubkey_with_cpi, user_splBalance_with_cpi, dexFiveSum_with_cpi] at hAmtSpl hAmtVb hSpl' hVb' hFive' hDMag' hDVp' hFrame'
     have ⟨_, hDexPost⟩ := real_dex_of_field_frame hB hDex0 hjd' hjv' hndD' hndV' hDexEq' hVpKey' hVSz' hDWrtM
       (Or.inr (by rw [hVb']; omega)) hDMag' hDVp' (fun hF hBk => ⟨by rw [hFive', hVb', hF], by rw [hVb', hSpl']; omega⟩) fun x hx hNotV hNF =>
         hFrame' x hx (hNF jm' hjm' hndM' hMNeV' MktOff.rewardAccrued 8 (by rw [hMSz']; decide)) (hNF jd' hjd' hndD' hDNeV DexOff.totalRewards 8 (by rw [hDSz']; decide))

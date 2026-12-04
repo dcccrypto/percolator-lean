@@ -114,14 +114,17 @@ structure DeploymentFacts where
   /-- Protected on-chain user owner keys (Prizes 1–3). -/
   isProtectedOwner       : Pubkey → Prop
   /-- **Proof obligation (NOT a bare `Prop` data field!)**: no deployed external program can
-      derive a PDA (within Solana's ≤ 512-byte seed limit) matching any protected owner key,
-      ruling out inbound-CPI PDA signing authority over protected user records. -/
+      derive a valid Agave PDA (within Solana's ≤ 512-byte seed limit AND off the Ed25519 curve,
+      `ConcreteIsOffCurvePda pk`) matching any protected owner key, ruling out inbound-CPI PDA
+      signing authority over protected user records. -/
   noInboundCpiPdaAuth_holds :
-    ∀ (extProg ownerKey : Pubkey) (seeds : List UInt8),
+    ∀ (extProg ownerKey pk : Pubkey) (seeds : List UInt8),
       isDeployedExternalProg extProg →
       isProtectedOwner ownerKey →
       seeds.length ≤ 512 →
-      pdaDerive seeds (pubkeyToBytes extProg) ≠ pubkeyToBytes ownerKey
+      pdaDerive seeds (pubkeyToBytes extProg) = pubkeyToBytes pk →
+      ConcreteIsOffCurvePda pk →
+      pk ≠ ownerKey
   /-- Deployed `oracle_amm_matcher.so` ELF SHA-256 hex digest (verified on mainnet at `16c2140`). -/
   ammMatcherElfSha256  : String
   /-- **Proof obligation**: deployed `oracle_amm_matcher.so` matches the certified `217e27a`
