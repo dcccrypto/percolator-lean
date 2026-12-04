@@ -23,27 +23,39 @@
      *Spec-compliant alternative (documented, not adopted):* separate flat `PercolatorVault`
      instances (one per risk class), no waterfall inside one vault; the creator's cushion would
      then be an ordinary LP position with no priority.
-  2'. **AMENDMENT v3 / Decision 3 — NO dead shares on senior genesis (departure FROM Toly's
-     spec).** Khubair decision: keep V2.2's 1:1 senior genesis (`seniorMintV22`, N1). This gives
-     up `PercolatorVault`'s `DEAD_PV_SHARES` first-depositor defense. Proved exposure: victim
-     loss ≤ one post-deposit share price (`n2a_victim_loss_bound`); with NO floor a donor CAN
-     profit (`n2b_profitable_skim_floor0`, profit ≤ victim loss, worst case ≈ d/2 at S = 1);
-     with ANY floor ≥ 1 the donor cannot profit (`n2b_donor_no_profit_with_floor`).
-     NOTE: the V2.2 tag-75 (deposit) PROCESSOR does lock `LP_VAULT_MINIMUM_LIQUIDITY = 1000` dead shares
-     at genesis on the senior path too (`seniorMintProc`, `n2c_processor_genesis_floor`); only
-     the pure fn is 1:1. *Spec-compliant alternative:* re-enable DEAD (item 2 below, retained
-     and still proved as `seniorMint` / `genesis_dead_shares`).
-     **fix1 — KHUBAIR'S DECISION STANDS: the port ships genesis floor 0.** FLAGGED RISK for
-     Khubair (review P1-4): at floor 0 a SOLE first holder can SELF-RATCHET the share price with
-     no donation beyond one 1-atom senior fee crank (`self_ratchet_cycle`: deposit `2C-1`, redeem
-     1 share). Proved bounds: the claim grows by exactly the attacker's own net outlay per cycle
-     (capital-neutral for them), at most 1.5× per cycle (`self_ratchet_growth_bound`:
-     `2^k·C_k ≤ 3^k·C_0`), and the NEXT depositor loses ≤ `(C-1)/2 + 1`, i.e. at most half the
-     attacker's own capital at risk (`self_ratchet_victim_loss`); review witness `C = 2 → 13` in
-     5 cycles, victim `25 → 19`. FACT for Khubair (not acted on): V2.2's tag-75 deposit handler
-     already carves 1000 dead shares at senior genesis (N2c), which kills both the N2b skim and
-     the ratchet for a single victim.
-  2. **(v1/v2, SUPERSEDED by 2') Genesis dead shares added to the senior mint (departure from
+  2'. **AMENDMENT v3 / Decision 3 + gfloor = 1000 DECISION (Khubair, 4 Dec 2026 05:06 GMT).**
+     The senior mint is the V2.2 pure fn with its 1:1 genesis (`seniorMintV22`, N1) wrapped in the
+     V2.2 tag-75 (deposit) PROCESSOR rule `seniorMintProc F` (v16_program.rs:32522–32559), and the
+     port SHIPS `F = GFLOOR = LP_VAULT_MINIMUM_LIQUIDITY = 1000` — exactly shipped V2.2: the first
+     senior deposit must exceed 1000, the depositor gets `amount - 1000`, the supply grows by the
+     full `amount`, and the 1000-share difference is dead supply never minted to any account and
+     never redeemable (`n2c_processor_genesis_floor`, `gfloor_genesis_cost`). This SUPERSEDES the
+     earlier "port ships gfloor = 0" decision.
+     *Relation to Toly's spec:* with `F = 1000` the "no dead shares" departure DISAPPEARS at senior
+     genesis: like `PercolatorVault`'s `DEAD_PV_SHARES = 1000`, 1000 unowned shares are created at
+     the first deposit (`DEAD_eq`). Residual difference (precise): Toly mints `amount - DEAD` and
+     sets the supply to `senior + amount` (`seniorMint`, Issue-#13 rule, which also counts any
+     pre-existing senior value); V2.2/the port take the 1:1 pure-fn share count `amount` as the
+     supply and reset the claim to `amount` at genesis (tag 75 claim reset). On a fresh vault
+     (`senior = 0`) the two are EQUAL (`gfloor_genesis_eq_toly`).
+     Exposure (proved, kernel-generic in `F`): victim loss ≤ one post-deposit share price
+     (`n2a_victim_loss_bound`, `victim_loss_bound_gen`); with `F ≥ 1` a single victim cannot be
+     skimmed for profit (`n2b_donor_no_profit_with_floor`); with `F = 1000` (`S ≥ 1000` in every
+     reachable state with shares) victim loss ≤ `(C - S)/1001 + 2` (`n2c_worst_case_processor`,
+     `victim_loss_gfloor`) and the self-ratchet cycle moves the price by < `(p + 1)/1001` per
+     cycle (`ratchet_cycle_blocked`, from `deposit_price_step` / `redeem_price_step`).
+     RESIDUAL: the genesis depositor forfeits the dead shares' value (1000 atoms at price 1;
+     later, the dead shares' pro-rata slice) — a cost to the attacker/first depositor, not a
+     theft from anyone else.
+     *REJECTED VARIANT `F = 0` (kept as proved facts, not shipped):* Decision 3 read literally
+     (pure 1:1 genesis, no floor). There a donor CAN skim (`n2b_profitable_skim_floor0`, profit ≤
+     victim loss, worst case ≈ d/2 at S = 1, `n2c_worst_case_S1`), and a sole `S = 1` holder can
+     SELF-RATCHET from one 1-atom senior fee crank (review P1-4, `self_ratchet_cycle`: deposit
+     `2C-1`, redeem 1; ≤ 1.5× per cycle, `self_ratchet_growth_bound`; next depositor loses ≤
+     `(C-1)/2 + 1`, `self_ratchet_victim_loss`; review witness `C = 2 → 13`, victim `25 → 19`).
+     *Spec-compliant alternative:* Toly's own `seniorMint` / `DEAD_PV_SHARES` rule (item 2 below,
+     retained and proved as `genesis_dead_shares` / `seniorMint_agrees_pvMint`).
+  2. **(v1/v2, SUPERSEDED by 2'; retained as the spec-compliant alternative) Genesis dead shares added to the senior mint (departure from
      V2.2 Rust, TOWARD Toly's spec).** V2.2 `senior_shares_for_deposit` mints 1:1 at `S = 0` with no dead shares. This
      port uses `PercolatorVault`'s Issue-#13 rule (`DEAD_PV_SHARES`, `S' = senior + amount`), so
      `seniorMint` agrees with `pvMintSharesNat` on every admitted deposit
@@ -699,7 +711,8 @@ def LP_VAULT_MINIMUM_LIQUIDITY : Nat := 1_000
     genesis floor `F`: shares from the pure fn; zero shares refused (Custom 41); at genesis the
     depositor gets `shares - F` (must be `> 0`, Custom 50) while the supply grows by the FULL
     `shares`, so `F` shares are dead. Returns `(minted to depositor, new supply)`.
-    V2.2 ships `F = LP_VAULT_MINIMUM_LIQUIDITY`; `F = 0` is Decision 3 read literally. -/
+    V2.2 ships `F = LP_VAULT_MINIMUM_LIQUIDITY`, and so does the port (`GFLOOR`, Khubair 4 Dec
+    05:06); `F = 0` (Decision 3 read literally) is the REJECTED variant. -/
 def seniorMintProc (F amount S senior : Nat) : Option (Nat × Nat) :=
   match seniorMintV22 amount S senior with
   | none => none
@@ -811,7 +824,7 @@ example : 0 < (n2Victim 3 14 9).1 := by decide
 def n2DonorOut (F a0 d av : Nat) : Nat :=
   (a0 - F) * (a0 + d + av) / (a0 + (n2Victim a0 (a0 + d) av).1)
 
-/-- **N2b EXHIBIT (floor 0 = Decision 3 literal): a PROFITABLE skim exists.** `a0 = 1, d = 58`:
+/-- **N2b EXHIBIT (REJECTED variant floor 0 = Decision 3 literal): a PROFITABLE skim exists.** `a0 = 1, d = 58`:
     the donor pays `59`; a victim depositing `117` gets 1 share and can redeem only `88`; the donor
     redeems `88`. Donor profit `29` = victim loss `29` (= `d/2`). LOGGED AS A FINDING. -/
 theorem n2b_profitable_skim_floor0 :
@@ -945,7 +958,8 @@ theorem seniorMintProc_roundtrip_no_profit (F amount S senior m S' : Nat) (hS : 
 example : seniorMintProc 0 500 1_000 2_000 = some (250, 1_250) := by decide
 example : seniorMintProc 0 2_000 0 10_000 = some (2_000, 2_000) := by decide
 
-/-! ### fix1 (review P1-4): the `gfloor = 0` SELF-RATCHET — documented departure risk
+/-! ### fix1 (review P1-4): the `gfloor = 0` SELF-RATCHET — REJECTED VARIANT (not shipped since the
+    gfloor = 1000 decision, 4 Dec 05:06; blocked at the shipped floor: `ratchet_cycle_blocked`)
 
 With no genesis dead shares, a SOLE holder of `S = 1` share over a whole senior claim `C ≥ 2`
 (reachable from a 1-atom genesis + ONE 1-atom senior fee crank) can repeat
@@ -1035,5 +1049,196 @@ theorem self_ratchet_victim_loss (C av : Nat) (hC : 1 ≤ C)
     `25` gets 1 share redeemable for `19` (loss 6 ≤ (13-1)/2 + 1 = 7). -/
 example : ratchetIter 2 5 = 13 ∧ n2Victim 1 13 25 = (1, 19) := by decide
 example : 0 < (n2Victim 1 13 25).1 := by decide
+
+/-! ===========================================================================
+    gfloor = 1000 DECISION (Khubair, 4 Dec 2026 05:06 GMT): the port's genesis floor is
+    `GFLOOR = LP_VAULT_MINIMUM_LIQUIDITY = 1000` (= shipped V2.2 tag-75 processor). The
+    `gfloor = 0` results above (`n2b_profitable_skim_floor0`, `self_ratchet_*`) are kept as
+    facts about the REJECTED variant. Below: the self-ratchet is BLOCKED at `S ≥ 1000`.
+    =========================================================================== -/
+
+/-- The port's shipped senior genesis floor (Khubair 05:06 decision = V2.2). -/
+def GFLOOR : Nat := LP_VAULT_MINIMUM_LIQUIDITY
+
+theorem GFLOOR_eq : GFLOOR = 1_000 := rfl
+
+/-- **Genesis with the shipped floor**: admitted iff `amount > 1000`; the supply becomes
+    `amount ≥ 1001`, the depositor gets `amount - 1000`, and redeeming ALL of the depositor's
+    shares at the reset claim `amount` pays exactly `amount - 1000`. RESIDUAL COST: the genesis
+    depositor forfeits exactly `1000` atoms (the dead shares' value at price 1) — cost, not theft. -/
+theorem gfloor_genesis_cost (amount senior m S' : Nat)
+    (h : seniorMintProc GFLOOR amount 0 senior = some (m, S')) :
+    1_001 ≤ S' ∧ S' = amount ∧ m + 1_000 = amount ∧ m * amount / S' = m := by
+  rw [GFLOOR, n2c_processor_genesis_floor] at h
+  by_cases ha : 1_000 < amount
+  · simp only [ha, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨by omega, rfl, by omega, Nat.mul_div_cancel _ (by omega)⟩
+  · simp [ha] at h
+
+example : seniorMintProc GFLOOR 1_001 0 0 = some (1, 1_001) := by decide
+
+/-- **Toly-equivalence on a fresh vault**: with the shipped floor, the V2.2 processor genesis on a
+    fresh senior (`senior = 0`) is EXACTLY `PercolatorVault`'s DEAD rule (`seniorMint`, which
+    agrees with `pvMintSharesNat`): the no-dead-shares departure disappears at senior genesis. -/
+theorem gfloor_genesis_eq_toly (amount : Nat) :
+    seniorMintProc GFLOOR amount 0 0 = seniorMint amount 0 0 := by
+  rw [GFLOOR, n2c_processor_genesis_floor]
+  unfold seniorMint
+  rw [DEAD_eq]
+  simp
+
+example : seniorMintProc GFLOOR 5_000 0 0 = some (4_000, 5_000) ∧
+    pvMintSharesNat 5_000 0 0 = (4_000, 5_000) := by decide
+/-- The rejected-variant ratchet's 1-atom / 2-atom genesis is REFUSED at the shipped floor. -/
+example : seniorMintProc GFLOOR 1 0 0 = none ∧ seniorMintProc GFLOOR 2 0 0 = none := by decide
+
+/-- **Deposit price step** (any floor, incumbent `S > 0`): an admitted processor mint raises the
+    claim-per-share by LESS than one part in `S'`: `(c + a) · S < c · S' + c`, i.e.
+    `p' < p · (1 + 1/S')`; equivalently the depositor's rounding gift is `< c/S` (one share). -/
+theorem deposit_price_step (F a S c m S' : Nat) (hS : 0 < S)
+    (h : seniorMintProc F a S c = some (m, S')) :
+    S' = S + m ∧ m * c ≤ a * S ∧ a * S < (m + 1) * c ∧ (c + a) * S < c * S' + c := by
+  have hc : c ≠ 0 := by
+    intro hz; unfold seniorMintProc seniorMintV22 at h; simp [show S ≠ 0 by omega, hz] at h
+  obtain ⟨hS', _, _⟩ := seniorMintProc_no_dilution F a S c m S' hS h
+  unfold seniorMintProc seniorMintV22 at h
+  simp only [show S ≠ 0 by omega, hc, ↓reduceIte] at h
+  by_cases hm : a * S / c = 0
+  · simp [hm] at h
+  · simp only [hm, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, _⟩ := h
+    have hcp : 0 < c := Nat.pos_of_ne_zero hc
+    have h1 : a * S / c * c ≤ a * S := Nat.div_mul_le_self _ _
+    have h2 : a * S < c * (a * S / c + 1) := Nat.lt_mul_div_succ _ hcp
+    have h2' : a * S < (a * S / c + 1) * c := by rw [Nat.mul_comm (a * S / c + 1)]; exact h2
+    refine ⟨hS', h1, h2', ?_⟩
+    rw [hS']
+    have e1 : (c + a) * S = c * S + a * S := Nat.add_mul _ _ _
+    have e2 : c * (S + a * S / c) = c * S + c * (a * S / c) := Nat.mul_add _ _ _
+    have e3 : c * (a * S / c + 1) = c * (a * S / c) + c := by rw [Nat.mul_add, Nat.mul_one]
+    omega
+
+/-- **Redemption price step** (any `S > 0`, `sh ≤ S`): the remaining claim-per-share rises by
+    LESS than `1/S'` atom: `c' · S < c · (S - sh) + S` where `c' = c - floor(sh·c/S)`. -/
+theorem redeem_price_step (c sh S c' : Nat) (h : claimAfterRedeem c sh S = some c') :
+    c' * S < c * (S - sh) + S := by
+  unfold claimAfterRedeem at h
+  split at h
+  · exact absurd h (by simp)
+  · rename_i hc
+    simp only [Option.some.injEq] at h; subst h
+    have hS : 0 < S := by omega
+    have hshS : sh ≤ S := by omega
+    have hq : sh * c / S ≤ c := Nat.div_le_of_le_mul (Nat.mul_le_mul_right c hshS)
+    have h2 : sh * c < S * (sh * c / S + 1) := Nat.lt_mul_div_succ _ hS
+    generalize hq' : sh * c / S = q at hq h2
+    have e1 : (c - q) * S + q * S = c * S := by rw [← Nat.add_mul, Nat.sub_add_cancel hq]
+    have e2 : c * (S - sh) + c * sh = c * S := by rw [← Nat.mul_add, Nat.sub_add_cancel (by omega)]
+    have e3 : S * (q + 1) = q * S + S := by rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm]
+    rw [Nat.mul_comm sh c] at h2
+    omega
+
+example : claimAfterRedeem 2_002 1 2_002 = some 2_001 := by decide
+
+/-- **Ratchet cycle at `S ≥ 1001` (gfloor = 1000 BLOCKS the self-ratchet).** The rejected-variant
+    cycle (deposit `2c - 1`, redeem 1 share) from `(S, c)` with `S ≥ 1001` — the least supply a
+    gfloor-1000 vault can have while any receipt holds a share — mints the pro-rata
+    `m = ⌊(2c-1)·S/c⌋` shares (`m · c ≤ (2c-1)·S < (m+1)·c`, so `m ≈ 2S`, NOT the single share
+    that loses ~half a share's value at `S = 1`) and leaves claim `c₂` over supply `S₂ ≥ S` with
+    `c₂ · S < c · S₂ + c + S`, i.e. the price rises by less than `(p + 1)/S₂ ≤ (p + 1)/1001`
+    per cycle (vs up to `+50%` per cycle at `S = 1`, `self_ratchet_cycle`). -/
+theorem ratchet_cycle_blocked (S c m S1 c2 : Nat) (hS : 1_001 ≤ S)
+    (hd : seniorMintProc GFLOOR (2 * c - 1) S c = some (m, S1))
+    (hr : claimAfterRedeem (c + (2 * c - 1)) 1 S1 = some c2) :
+    m * c ≤ (2 * c - 1) * S ∧ (2 * c - 1) * S < (m + 1) * c ∧
+    S ≤ S1 - 1 ∧ c2 * S < c * (S1 - 1) + c + S := by
+  obtain ⟨hS1, h1, h2, h3⟩ := deposit_price_step GFLOOR (2 * c - 1) S c m S1 (by omega) hd
+  have h4 := redeem_price_step (c + (2 * c - 1)) 1 S1 c2 hr
+  have hm : 0 < m := (seniorMintProc_no_dilution GFLOOR _ S c m S1 (by omega) hd).2.1
+  refine ⟨h1, h2, by omega, ?_⟩
+  -- combine: c2·S1 < c1·S2 + S1 and c1·S ≤ c·S1 + c - 1, with S2 = S1 - 1 < S1
+  generalize hc1 : c + (2 * c - 1) = c1 at h3 h4
+  generalize hS2 : S1 - 1 = S2 at h4 ⊢
+  have hS12 : S1 = S2 + 1 := by omega
+  subst hS12
+  apply Nat.lt_of_not_le
+  intro hcon
+  -- multiply the negation by S1 = S2 + 1 and chain the two step bounds
+  have hA := Nat.mul_le_mul_right (S2 + 1) hcon
+  have hB : c2 * (S2 + 1) * S + S ≤ (c1 * S2 + (S2 + 1)) * S := by
+    have := Nat.mul_le_mul_right S (Nat.succ_le_of_lt h4); rwa [Nat.succ_mul] at this
+  have hC : c1 * S * S2 + S2 ≤ (c * (S2 + 1) + c) * S2 := by
+    have := Nat.mul_le_mul_right S2 (Nat.succ_le_of_lt h3); rwa [Nat.succ_mul] at this
+  have e1 : c2 * S * (S2 + 1) = c2 * (S2 + 1) * S := by ac_rfl
+  have e2 : (c1 * S2 + (S2 + 1)) * S = c1 * S * S2 + S * (S2 + 1) := by
+    rw [Nat.add_mul, Nat.mul_right_comm, Nat.mul_comm (S2 + 1) S]
+  have e3 : (c * (S2 + 1) + c) * S2 = c * (S2 + 1) * S2 + c * S2 := Nat.add_mul _ _ _
+  have e4 : (c * S2 + c + S) * (S2 + 1) =
+      c * (S2 + 1) * S2 + (c * S2 + c) + S * (S2 + 1) := by
+    simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one]; ac_rfl
+  rw [e1, e4] at hA; rw [e2] at hB; rw [e3] at hC
+  omega
+
+/-- Non-vacuity: the cycle from the minimal gfloor-1000 vault (`S = 1001`, `c = 1001`, just
+    after a 1001-atom genesis) mints 2001 shares and leaves the price EXACTLY 1. -/
+example : seniorMintProc GFLOOR (2 * 1_001 - 1) 1_001 1_001 = some (2_001, 3_002) ∧
+    claimAfterRedeem (1_001 + (2 * 1_001 - 1)) 1 3_002 = some 3_001 := by decide
+/-- …and from an inflated price (`S = 1001`, `c = 2002`, price 2) the cycle mints 1000 shares. -/
+example : seniorMintProc GFLOOR (2 * 2_002 - 1) 1_001 2_002 = some (2_001, 3_002) := by decide
+
+/-- **Generalised N2a** (any senior value `P > 0`, any supply `S > 0`): a victim minting
+    `mv ≥ 1` shares loses at most `(P - 1)/(S + mv) + 1` on immediate redemption. -/
+theorem victim_loss_bound_gen (S P av : Nat) (hS : 0 < S) (hP : 0 < P)
+    (hmv : 0 < (n2Victim S P av).1) :
+    av - (n2Victim S P av).2 ≤ (P - 1) / (S + (n2Victim S P av).1) + 1 := by
+  have hPe : P = S + (P - S) ∨ P < S := by omega
+  rcases hPe with hPe | hlt
+  · have h := n2a_victim_loss_bound S (P - S) av hS (by rw [← hPe]; exact hmv)
+    rw [← hPe] at h
+    have : P - S + S - 1 = P - 1 := by omega
+    rw [this] at h; exact h
+  · -- price below 1: loss ≤ 1 by the same floor algebra
+    simp only [n2Victim] at *
+    generalize hmvdef : av * S / P = mv at *
+    have hT : 0 < S + mv := by omega
+    have h2 : av * S < P * (mv + 1) := by rw [← hmvdef]; exact Nat.lt_mul_div_succ (av * S) hP
+    have h1 : mv * (P + av) < (S + mv) * (mv * (P + av) / (S + mv) + 1) :=
+      Nat.lt_mul_div_succ _ hT
+    generalize mv * (P + av) / (S + mv) = red at *
+    have hq : (P - 1) / (S + mv) = 0 := Nat.div_eq_of_lt (by omega)
+    rw [hq]
+    apply Nat.le_of_not_lt
+    intro hlt2
+    have hle : red + 2 ≤ av := by omega
+    have hm := Nat.mul_le_mul_left (S + mv) hle
+    have e1 : (S + mv) * (red + 2) = (S + mv) * (red + 1) + (S + mv) := by
+      rw [Nat.mul_add, Nat.mul_add]; omega
+    have e2 : (S + mv) * av = av * S + mv * av := by rw [Nat.add_mul, Nat.mul_comm S av]
+    have e3 : mv * (P + av) = mv * P + mv * av := Nat.mul_add _ _ _
+    have e4 : P * (mv + 1) = mv * P + P := by rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm]
+    rw [e1, e2] at hm; rw [e3] at h1; rw [e4] at h2
+    omega
+
+example : 0 < (n2Victim 2_000 1_500 3_000).1 := by decide
+
+/-- **gfloor = 1000 victim bound (any reachable state)**: whenever the senior supply is at least
+    the dead-share floor (`S ≥ 1000` — true in EVERY reachable gfloor-1000 state with shares,
+    `TrancheVault.gfloor_supply_floor_run`), a victim's immediate-redemption loss is at most
+    `1/1001` of the claim inflation `C - S` (whatever produced it: fee cranks, donations, any
+    run of deposit/redeem ratchet cycles) plus 2 atoms of rounding. -/
+theorem victim_loss_gfloor (S C av : Nat) (hS : 1_000 ≤ S) (hC : 0 < C)
+    (hmv : 0 < (n2Victim S C av).1) :
+    av - (n2Victim S C av).2 ≤ (C - S) / 1_001 + 2 := by
+  by_cases hCS : S ≤ C
+  · have hCe : C = S + (C - S) := by omega
+    rw [hCe] at hmv ⊢
+    have := n2c_worst_case_processor S (C - S) av hS hmv
+    rwa [Nat.add_sub_cancel_left]
+  · have h := victim_loss_bound_gen S C av (by omega) hC hmv
+    have hq : (C - 1) / (S + (n2Victim S C av).1) = 0 := Nat.div_eq_of_lt (by omega)
+    omega
+
+example : 0 < (n2Victim 1_001 1_001 25).1 ∧ 25 - (n2Victim 1_001 1_001 25).2 = 0 := by decide
 
 end Percolator.TrancheMath
