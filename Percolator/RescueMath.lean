@@ -30,7 +30,11 @@
   (`C/S` per share) on every share, i.e. a claim `dC ≈ x*C/v > x` for `x` paid (up to `2x` at
   the 50% NAV floor, `claim_growth_bound`). The loss is therefore NOT fully served at the impaired
   price: the gap `dC - x` is a senior claim nobody paid for, funded out of future recovery that
-  without the rescue would have gone to the JUNIOR (creator) tranche (`junior_recovery_harm`,
+  without the rescue would have gone to the JUNIOR (creator) tranche and THEN — when a bond
+  tranche exists (tag 112 admits a tranche-0 rescue while bonds are outstanding; M3 recovery
+  order seniors → bonds → junior) — to the BOND holders once the junior's recovery is exhausted
+  (`junior_recovery_harm`; three-way `junior_bond_recovery_harm` (a) bonds + junior lose at most
+  `dC - x`, (b) `b1 < b0 → j1 = 0`; admitted witness `bond_harm_witness`: bonds `500e6 → 310e6`;
   finding F-M4-2). The rescuer also shares pro rata in the seniors' recovery back to par, as any
   NAV-priced entry would (`senior_recovery_harm_bound`, finding F-M4-1). So the loss is partly
   socialised onto incumbents' FUTURE upside rather than masked at par.
@@ -39,14 +43,25 @@
   rescue reading itself (`pareto_at_rescue_reading`, L-RES) and (b) on every further-loss path
   (`pareto_on_further_loss`). It is NOT pathwise Pareto-nonnegative on recovery paths: the exact
   worst-case harm to incumbent seniors is `≤ x*(C-v)/(v+x) + 1` atom (`senior_recovery_harm_bound`,
-  `senior_recovery_harm_floor`) and to the junior `≤ dC - x ≤ x*(C-v)/v ≤ x`
-  (`junior_recovery_harm`, `junior_harm_le`); machine-checked witnesses
-  (`senior_harm_witness`, `junior_harm_witness`, admitted at the Rust-test scale) show both are
-  strictly positive. Logged as findings F-M4-1 / F-M4-2.
+  `senior_recovery_harm_floor`) and to the junior + bond holders together `≤ dC - x ≤
+  x*(C-v)/v ≤ x` (`junior_recovery_harm`, `junior_bond_recovery_harm`, `junior_harm_le`);
+  machine-checked witnesses (`senior_harm_witness`, `junior_harm_witness`, `bond_harm_witness`,
+  admitted at the Rust-test scale) show all three are strictly positive. Logged as findings
+  F-M4-1 / F-M4-2.
+
+  **Reading (review fix 3).** The rescue prices at the BETTER reading (`lp_equity_better`, the
+  tag-75 entry-fairness rule); incumbents EXIT (tag 77) at the WORSE reading (`lp_equity_worse`).
+  L4/L5 (`rescue_lres_full`, `incumbent_redemption_not_lowered`) are at the rescue reading;
+  L4w/L5w (`rescue_lres_worse`, `incumbent_redemption_not_lowered_worse`) prove the same
+  no-dilution at EVERY reading with signed equity ≤ the rescue's, in particular the exit reading.
 
   **Spec-compliant alternative (documented, NOT adopted).** No rescue; recapitalisation only by a
   plain deposit at current NAV into a flat (Toly) vault, which carries no par claim. That removes
-  F-M4-2; F-M4-1 remains (inherent to any NAV-priced entry, `flat_nav_deposit_equivalence`).
+  F-M4-2 (for junior AND bond holders); F-M4-1 remains (inherent to any NAV-priced entry,
+  `flat_nav_deposit_equivalence`, under the model's absolute-Δ assumption).
+
+  Bond three-way split: M3 `BondMath` Part A (`sen`/`bnd`/`jun`/`split3`) is COPIED verbatim
+  (M3 worktree f7d03a1, not imported); the one M3 fact used is re-proved locally (`bnd_add_jun`).
 
   Other port notes: `Nat` arithmetic drops the Rust u128 overflow arms (overflow = fail closed in
   Rust; every statement is about the `some`/`ok` path, RM6). The dead `|| v == 0` admission arm
@@ -555,6 +570,74 @@ theorem junior_harm_witness_values :
     jun0 620_000_000 1_000_000_000 880_000_000 = 500_000_000 ∧
       jun1 620_000_000 1_000_000_000 310_000_000 500_000_000 880_000_000 = 310_000_000 := by
   unfold jun0 jun1; decide
+
+/-! ### P4-3way (review fix 1): with a bond tranche the F-M4-2 transfer is paid by the junior,
+then by the bond holders. The three-way split is M3 `BondMath` Part A, COPIED here verbatim
+(definitions `sen`/`bnd`/`jun`/`split3`, M3 `wt-m3-bonds` f7d03a1) and the one M3 fact used
+(`two_way_reductions` (b)) re-proved locally as `bnd_add_jun`; M3's worktree is not imported. -/
+
+/-- M3 senior layer `min V Cs`. -/
+def sen (V Cs : Nat) : Nat := min V Cs
+/-- M3 bond layer `min (V − senior) K`. -/
+def bnd (V Cs K : Nat) : Nat := min (V - sen V Cs) K
+/-- M3 junior residual `V − senior − bond`. -/
+def jun (V Cs K : Nat) : Nat := V - sen V Cs - bnd V Cs K
+/-- M3 `split3` = Rust `tranche_split3`: `(senior, bond, junior)`; recovery order seniors →
+bonds (up to `K`) → junior. -/
+def split3 (V Cs K : Nat) : Nat × Nat × Nat := (sen V Cs, bnd V Cs K, jun V Cs K)
+
+/-- Local copy of M3 `two_way_reductions` (b): bonds + junior = the two-way junior. -/
+theorem bnd_add_jun (V Cs K : Nat) : bnd V Cs K + jun V Cs K = V - min V Cs := by
+  simp only [jun, bnd, sen]; omega
+
+example : bnd 150 100 20 + jun 150 100 20 = 150 - min 150 100 := bnd_add_jun 150 100 20
+
+/-- **P4-3way (FINDING F-M4-2 with bonds) `junior_bond_recovery_harm`**: with
+`(_, b0, j0) = split3 (v+Δ) C K` (no rescue) and `(_, b1, j1) = split3 (v+x+Δ) (C+dC) K`
+(rescue), (a) bonds + junior together lose at most `dC − x`; (b) bonds are hit only once the
+junior's recovery is exhausted (`b1 < b0 → j1 = 0`). STRENGTHENING: (c) the combined layer-wise
+harm `(b0 − b1) + (j0 − j1) ≤ dC − x`, and (d) the bond harm alone `b0 − b1 ≤ dC − x`. -/
+theorem junior_bond_recovery_harm (v C K x dC Δ : Nat) :
+    (split3 (v + Δ) C K).2.1 + (split3 (v + Δ) C K).2.2 ≤
+        (split3 (v + x + Δ) (C + dC) K).2.1 + (split3 (v + x + Δ) (C + dC) K).2.2 + (dC - x) ∧
+      ((split3 (v + x + Δ) (C + dC) K).2.1 < (split3 (v + Δ) C K).2.1 →
+        (split3 (v + x + Δ) (C + dC) K).2.2 = 0) ∧
+      ((split3 (v + Δ) C K).2.1 - (split3 (v + x + Δ) (C + dC) K).2.1) +
+          ((split3 (v + Δ) C K).2.2 - (split3 (v + x + Δ) (C + dC) K).2.2) ≤ dC - x ∧
+      (split3 (v + Δ) C K).2.1 - (split3 (v + x + Δ) (C + dC) K).2.1 ≤ dC - x := by
+  simp only [split3, jun, bnd, sen]; omega
+
+example : (split3 (62 + 88) 100 20).2.1 + (split3 (62 + 88) 100 20).2.2 ≤
+      (split3 (62 + 31 + 88) (100 + 50) 20).2.1 + (split3 (62 + 31 + 88) (100 + 50) 20).2.2 +
+        (50 - 31) :=
+  (junior_bond_recovery_harm 62 100 20 31 50 88).1
+
+/-- P4-3way reduces to P4 when there are no bonds (`K = 0`): bonds 0, junior = `jun0`/`jun1`. -/
+theorem p4_3way_no_bonds (v C x dC Δ : Nat) :
+    split3 (v + Δ) C 0 = (incSen0 v C Δ, 0, jun0 v C Δ) ∧
+      split3 (v + x + Δ) (C + dC) 0 = (min (v + x + Δ) (C + dC), 0, jun1 v C x dC Δ) := by
+  simp [split3, jun, bnd, sen, incSen0, jun0, jun1]
+
+example : split3 (62 + 88) 100 0 = (incSen0 62 100 88, 0, jun0 62 100 88) :=
+  (p4_3way_no_bonds 62 100 31 50 88).1
+
+/-- P4-3w `bond_harm_witness` (ADMITTED, Rust-test scale, bond tranche `K = 500e6`): on a
+recovery `Δ = 880e6` the BOND holders lose `190e6 = dC − x` (bonds `500e6 → 310e6`, junior 0 in
+both worlds): with bonds, F-M4-2 is paid by bond holders once the junior is exhausted. -/
+theorem bond_harm_witness :
+    ∃ v C S K x m dC Δ, rescueAdmitted x v C S = .ok () ∧ rescueShares x S v = some m ∧
+      dC = m * C / S ∧ 0 < K ∧
+      (split3 (v + x + Δ) (C + dC) K).2.1 < (split3 (v + Δ) C K).2.1 :=
+  ⟨620_000_000, 1_000_000_000, 1_000_000_000, 500_000_000, 310_000_000, 500_000_000,
+    500_000_000, 880_000_000, rust_test_admitted, by unfold rescueShares; simp, by decide,
+    by decide, by simp only [split3, bnd, sen]; decide⟩
+
+theorem bond_harm_witness_values :
+    split3 (620_000_000 + 880_000_000) 1_000_000_000 500_000_000 =
+        (1_000_000_000, 500_000_000, 0) ∧
+      split3 (620_000_000 + 310_000_000 + 880_000_000) (1_000_000_000 + 500_000_000) 500_000_000 =
+        (1_500_000_000, 310_000_000, 0) := by
+  simp only [split3, jun, bnd, sen]; decide
 
 /-- Two floors of a split numerator: `a/n + b/n ≤ (a+b)/n ≤ a/n + b/n + 1`. -/
 theorem floor_add_split (a b n : Nat) (hn : 0 < n) :
@@ -1098,5 +1181,150 @@ example : ∃ r, rescueStep rustSt 310_000_000 = some r :=
       show rescueAdmitted 310_000_000 rustSt.readings.2 1_000_000_000 1_000_000_000 = _
       rw [show rustSt.readings.2 = 620_000_000 by decide]; exact rust_test_admitted)
     (by decide)
+
+
+/-! ===========================================================================
+    PART L (exit reading, review fix 3): L4w / L5w — the rescue prices at the BETTER
+    (`lp_equity_better`, tag-75 entry-fairness) reading, incumbents EXIT (tag 77) at the WORSE
+    reading (`lp_equity_worse`, `live_exit_senior_value_net_backstop`). L4/L5 above are stated
+    at the rescue reading; L4w/L5w restate them at EVERY reading whose signed LP equity is ≤
+    the rescue's, in particular the exit reading.
+    =========================================================================== -/
+
+/-- The signed `i128` LP equity `(neg, e)` as an integer. -/
+def sgnEq (e : Nat) (neg : Bool) : Int := if neg then -(e : Int) else (e : Int)
+
+/-- The bound reading of the same vault state at another LP equity `(e, neg)` (same `c`, `nav`,
+backstop): with the worse equity this is the tag-77 exit reading. -/
+def RS.readingsAt (st : RS) (e : Nat) (neg : Bool) : Nat × Nat :=
+  boundReadings st.c st.nav e neg st.b
+
+/-- The capped reading is monotone in the signed LP equity. -/
+theorem reading_mono_equity (c nav b e e' : Nat) (neg neg' : Bool)
+    (h : sgnEq e' neg' ≤ sgnEq e neg) :
+    (boundReadings c nav e' neg' b).2 ≤ (boundReadings c nav e neg b).2 := by
+  cases neg <;> cases neg' <;>
+    simp [sgnEq, boundReadings, netOfBackstop, pricingClaim] at h ⊢ <;> omega
+
+example : (boundReadings 100 70 9 true 0).2 ≤ (boundReadings 100 70 5 false 0).2 :=
+  reading_mono_equity 100 70 0 5 9 false true (by decide)
+
+/-- Linear core of L4w: at ANY equity, after `nav += x`, `c += dC` the capped reading is at least
+`min(v_e + x, c + dC)` when `v_e > 0`. -/
+theorem reading_after_ge_at (c nav e : Nat) (neg : Bool) (b x dC : Nat)
+    (hv : 0 < (boundReadings c nav e neg b).2) :
+    min ((boundReadings c nav e neg b).2 + x) (c + dC) ≤
+      (boundReadings (c + dC) (nav + x) e neg b).2 := by
+  cases neg <;> simp [boundReadings, netOfBackstop, pricingClaim] at hv ⊢ <;> omega
+
+example : min ((boundReadings 100 70 5 false 0).2 + 31) (100 + 50) ≤
+    (boundReadings (100 + 50) (70 + 31) 5 false 0).2 :=
+  reading_after_ge_at 100 70 5 false 0 31 50 (by decide)
+
+/-- Below the senior claim the cap never binds at ANY equity, so the reading rises by at most
+`x` when `nav += x` (whatever `dC` is). -/
+theorem reading_rise_le_at (c nav e : Nat) (neg : Bool) (b x dC : Nat)
+    (hvc : (boundReadings c nav e neg b).2 < c) :
+    (boundReadings (c + dC) (nav + x) e neg b).2 ≤ (boundReadings c nav e neg b).2 + x := by
+  cases neg <;> simp [boundReadings, netOfBackstop, pricingClaim] at hvc ⊢ <;> omega
+
+example : (boundReadings (100 + 50) (62 + 31) 0 false 0).2 ≤
+    (boundReadings 100 62 0 false 0).2 + 31 :=
+  reading_rise_le_at 100 62 0 false 0 31 50 (by decide)
+
+/-- **L4w `rescue_lres_worse`** (review fix 3; STRENGTHENING of L4 to the exit reading): for
+every LP equity `(ew, negw)` with signed `ew ≤` the rescue's better equity, the incumbents'
+per-share value at that reading is not lowered by the rescue:
+`vw * (S + m) ≤ S * vw'`, `vw = (boundReadings c nav ew b).2`,
+`vw' = (boundReadings (c+dC) (nav+x) ew b).2`, with `m`, `dC` from `rescueStep` at the better
+reading. With `ew = eb` this is L4. -/
+theorem rescue_lres_worse (st st' : RS) (x m dC : Nat) (h : rescueStep st x = some (st', m, dC))
+    (ew : Nat) (negw : Bool) (hw : sgnEq ew negw ≤ sgnEq st.e st.neg) :
+    (st.readingsAt ew negw).2 * (st.S + m) ≤ st.S * (st'.readingsAt ew negw).2 := by
+  have ⟨hadm, hmv, _, hdC, hst'⟩ := rescueStep_spec st x st' m dC h
+  have ⟨_, _, hvc, hS⟩ := admitted_v_pos _ _ _ _ hadm
+  have hmono := reading_mono_equity st.c st.nav st.b st.e ew st.neg negw hw
+  generalize hvw : (st.readingsAt ew negw).2 = vw
+  have hvw' : (boundReadings st.c st.nav ew negw st.b).2 = vw := hvw
+  rw [hvw'] at hmono
+  have hle : vw ≤ st.readings.2 := hmono
+  rcases Nat.eq_zero_or_pos vw with h0 | hpos
+  · subst h0; simp
+  · -- m * vw ≤ m * v ≤ xe * S ≤ x * S
+    have hxe : min ((({ st with nav := st.nav + x } : RS)).readings.1 - st.readings.1) x ≤ x :=
+      Nat.min_le_right _ _
+    have hmw : m * vw ≤ x * st.S :=
+      Nat.le_trans (Nat.mul_le_mul_left m hle)
+        (Nat.le_trans hmv (Nat.mul_le_mul_right _ hxe))
+    have hcov := pool_cover vw st.c st.S x m dC hS (Nat.lt_of_le_of_lt hle hvc) hmw hdC
+    have hge := reading_after_ge_at st.c st.nav ew negw st.b x dC (by rw [hvw']; exact hpos)
+    rw [hvw'] at hge
+    subst hst'
+    exact Nat.le_trans hcov (Nat.mul_le_mul_left _ hge)
+
+/-- **L5w `incumbent_redemption_not_lowered_worse`**: every incumbent's floored redemption payout
+`k * vw / S` at the exit (worse) reading is not lowered by a rescue. -/
+theorem incumbent_redemption_not_lowered_worse (st st' : RS) (x m dC k : Nat)
+    (h : rescueStep st x = some (st', m, dC))
+    (ew : Nat) (negw : Bool) (hw : sgnEq ew negw ≤ sgnEq st.e st.neg) :
+    k * (st.readingsAt ew negw).2 / st.S ≤ k * (st'.readingsAt ew negw).2 / (st.S + m) := by
+  have hl := rescue_lres_worse st st' x m dC h ew negw hw
+  have ⟨hadm, _⟩ := rescueStep_spec st x st' m dC h
+  have ⟨_, _, _, hS⟩ := admitted_v_pos _ _ _ _ hadm
+  apply div_le_div_of_cross _ _ _ _ hS
+  rw [Nat.mul_assoc, Nat.mul_assoc]
+  apply Nat.mul_le_mul_left
+  rw [Nat.mul_comm (st'.readingsAt ew negw).2]; exact hl
+
+/-- At the exit (worse) reading a rescue of `x` raises the capped reading by at most `x`. -/
+theorem rescue_reading_rise_le_worse (st st' : RS) (x m dC : Nat)
+    (h : rescueStep st x = some (st', m, dC))
+    (ew : Nat) (negw : Bool) (hw : sgnEq ew negw ≤ sgnEq st.e st.neg) :
+    (st'.readingsAt ew negw).2 ≤ (st.readingsAt ew negw).2 + x := by
+  have ⟨hadm, _, _, _, hst'⟩ := rescueStep_spec st x st' m dC h
+  have ⟨_, _, hvc, _⟩ := admitted_v_pos _ _ _ _ hadm
+  have hmono := reading_mono_equity st.c st.nav st.b st.e ew st.neg negw hw
+  have hlt : (boundReadings st.c st.nav ew negw st.b).2 < st.c :=
+    Nat.lt_of_le_of_lt hmono hvc
+  subst hst'
+  exact reading_rise_le_at st.c st.nav ew negw st.b x dC hlt
+
+/-- Optional review note: on EVERY admitted step `x_eff = x` (the reading is uncapped and
+unsaturated while impaired, so the pot deposit adds exactly `x`): the `min` in phase 3b and L8
+are never exercised in the model; they are a Rust defence only. -/
+theorem x_eff_eq_x (st : RS) (x : Nat)
+    (hadm : rescueAdmitted x st.readings.2 st.c st.S = .ok ()) :
+    min ((({ st with nav := st.nav + x } : RS)).readings.1 - st.readings.1) x = x := by
+  have ⟨hv0, _⟩ := admitted_v_pos _ _ _ _ hadm
+  obtain ⟨c, nav, e, neg, b, S⟩ := st
+  simp only [RS.readings, boundReadings, netOfBackstop, pricingClaim] at hv0 ⊢
+  cases neg <;> simp at hv0 ⊢ <;> omega
+
+-- non-vacuity of L4w / L5w / rise / x_eff on the Rust-test state, exit equity strictly worse
+-- (`-50e6` vs the rescue's `0`) and on the negative branch (`negSt`, exit equity `-450e6`)
+example : (rustSt.readingsAt 50_000_000 true).2 * (rustSt.S + 500_000_000) ≤
+    rustSt.S * (RS.readingsAt ⟨1_500_000_000, 930_000_000, 0, false, 0, 1_500_000_000⟩
+      50_000_000 true).2 :=
+  rescue_lres_worse _ _ _ _ _ rustSt_step 50_000_000 true (by decide)
+example : ∃ st' m dC, rescueStep negSt 310_000_000 = some (st', m, dC) ∧
+    (negSt.readingsAt 450_000_000 true).2 * (negSt.S + m) ≤
+      negSt.S * (st'.readingsAt 450_000_000 true).2 := by
+  obtain ⟨⟨st', m, dC⟩, h⟩ := negSt_step_some
+  exact ⟨st', m, dC, h, rescue_lres_worse _ _ _ _ _ h 450_000_000 true (by decide)⟩
+example (k : Nat) : k * (rustSt.readingsAt 50_000_000 true).2 / rustSt.S ≤
+    k * (RS.readingsAt ⟨1_500_000_000, 930_000_000, 0, false, 0, 1_500_000_000⟩
+      50_000_000 true).2 / (rustSt.S + 500_000_000) :=
+  incumbent_redemption_not_lowered_worse _ _ _ _ _ k rustSt_step 50_000_000 true (by decide)
+example : (RS.readingsAt ⟨1_500_000_000, 930_000_000, 0, false, 0, 1_500_000_000⟩
+      50_000_000 true).2 ≤ (rustSt.readingsAt 50_000_000 true).2 + 310_000_000 :=
+  rescue_reading_rise_le_worse _ _ _ _ _ rustSt_step 50_000_000 true (by decide)
+example : min ((({ rustSt with nav := rustSt.nav + 310_000_000 } : RS)).readings.1 -
+    rustSt.readings.1) 310_000_000 = 310_000_000 :=
+  x_eff_eq_x rustSt 310_000_000
+    (by
+      show rescueAdmitted 310_000_000 rustSt.readings.2 1_000_000_000 1_000_000_000 = _
+      rw [show rustSt.readings.2 = 620_000_000 by decide]; exact rust_test_admitted)
+-- the exit reading is STRICTLY worse in the witness (so L4w is not just L4 restated)
+example : (rustSt.readingsAt 50_000_000 true).2 < rustSt.readings.2 := by decide
 
 end Percolator.RescueMath
