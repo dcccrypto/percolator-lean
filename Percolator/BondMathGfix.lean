@@ -553,7 +553,10 @@ theorem resolved_lockout_witness :
 /-- Tag 110 Resolved with the single-pot withdrawal: the payout is priced on the COMBINED
     physical backing of both pots of the asset pair (`vault_physical_idle_backing_atoms` sums
     `domain` and its sibling) but `vault_pot_principal_withdraw` debits ONE `source_domain` pot and
-    refuses when `fresh_unliened_backing < payout` (only when `payout ≠ 0`). -/
+    refuses when `fresh_unliened_backing < payout` (only when `payout ≠ 0`).
+    Out of model here (Gemini post-fix P2-3, refusal-only): `shares == 0`, `B == 0`, `B < shares`
+    (`bond_atoms_for_redemption` → `None`) and `payout > u64::MAX`; the payout `p` is an input.
+    `Percolator.BondVault.exitRes` carries `0 < pending ≤ B` and prices `p` itself. -/
 def bondExitResolvedPot (now req cd sd bs : Nat) (flat resid auth : Bool) (p minOut pot : Nat) :
     Option Nat :=
   match bondExitResolved now req cd sd bs flat resid auth p minOut with
@@ -636,6 +639,14 @@ theorem tag78_ignores_backstop (live : Bool) (K sd bs bv avail R : Nat) :
 theorem tag78_pays_while_backstop :
     tag78Pay true 0 0 100 0 100 50 = (50, 0) ∧ tag78Fixed true 0 0 100 0 100 50 = (0, 50) ∧
     tag78Pay true 200 0 100 300 100 30 = (30, 0) := by decide
+
+/-- **G3b witness at a REACHABLE bond value** (Gemini post-fix P2-3): `tranche_split3` gives
+    `bv ≤ K`, so the realistic whole-tranche reading is `bv = K = 200` (the witness above used
+    `bv = 300`); the payment while the backstop is outstanding is the same `(30, 0)`, and the
+    fixed variant pays nothing. -/
+theorem tag78_pays_while_backstop_realistic :
+    tag78Pay true 200 0 100 200 100 30 = (30, 0) ∧ tag78Fixed true 200 0 100 200 100 30 = (0, 30) ∧
+    (split3 1_200 1_000 200).2.1 = 200 := by decide
 
 /-- **G3b fixed variant halts**: with the backstop in the draw input, nothing is paid while a
     backstop is outstanding. -/
@@ -749,5 +760,10 @@ example := resolved_split_pot_deadlock 9_000 0 9_000 0 0 true false true 100 0 6
 example := restore_iter_stuck 2 950 800 100 100 (by decide)
 -- G3b
 example := tag78Fixed_halts true 0 0 100 0 100 50 (by decide)
+-- Gemini post-fix P2-3: explicit instantiations of C6w and the ceil-div helper
+example := sequential_exits_worse_price 1_000 [(100, 100), (100, 100)] 1_200 200 200 100 1_100 0 0
+  worse_price_gap_witness.1
+example := ceilDiv_mul_ge 7 3 (by decide)
+example : ceilDiv 7 3 * 3 = 9 := by decide
 
 end Percolator.BondMath

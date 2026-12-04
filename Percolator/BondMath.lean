@@ -49,6 +49,11 @@
      `resolved_escape_witness` — in Resolved there is no OI lock, no flat-LP guard and no
      backstop halt; refusals are exactly cooldown, senior draw outstanding, not terminal-flat,
      residual/stray pending, authority, slippage; the payout never exceeds the claim slice.
+     With the single `source_domain` pot modelled (F5p `bondExitResolvedPot_eq_none_iff`,
+     `Percolator.BondMathGfix`) a non-zero payout is ALSO refused when the chosen pot is short,
+     and the senior-draw restore can lock the escape out for good (`resolved_lockout`); both
+     are finding F-M3-RES (`resolved_split_pot_deadlock`; world level in
+     `Percolator.BondVault.g4c_split_pot_refused`).
      *Why:* V2.2 Phase-4 product (bond capital raises growth capacity; coupon paid from the LP
      fee leg, at most half of a leg).
      *Spec-compliant alternative (documented, not adopted):* separate flat `PercolatorVault`
@@ -62,8 +67,11 @@
      donations ONLY (review fix 4): rounding at the current price is bounded by one share's
      worth (`deposit_rounding_bound`, C8), and a SOLE holder can ratchet `K / B` ×≈1.5 per
      deposit/exit cycle via the floored slice (`sole_holder_ratchet_witness`, `ratchet_cycle`;
-     finding F-M3-R, low: later depositors then lose < K/B atoms to rounding). Spec-compliant
-     alternative: bond dead shares / a minimum B.
+     finding F-M3-R: later depositors then lose < K/B atoms each to rounding; severity RAISED
+     after the Gemini review: within the tag-108 cap `K ≤ cap/3 ≤ (Cs+j)/6` the ratchet is a
+     ~25% victim skim plus a DoS of every deposit below one share's worth, bootstrapping from a
+     deposit of 5 (`Percolator.BondMathGfix` C7c; `seats/m3-gfix/FINDINGS.md` #4; owner
+     decision open). Spec-compliant alternative: bond dead shares / a minimum B.
   3. **Rust edge mismatches proved, not hidden.** (a) the unconditional junior-floor form
      `V − a ≥ Cs + K + floor` is FALSE for `junior_withdraw_allowed3` (counter-example in Part
      D) — the true form is `junior_withdraw3_preserves_other_layers` / `..._whole_when_moving`;
@@ -531,7 +539,9 @@ theorem step_conserves (o : BondOp) (t t' : BT) (h : o.step t = some t') :
     · exact absurd h (by simp)
     · simp only [Option.some.injEq] at h; subst h; constructor <;> simp only <;> omega
 
-/-- **C5 `bond_principal_conservation`**: over any admitted trace,
+/-- **C5 `bond_principal_conservation`** (LEDGER IDENTITY of the `K`/`B` accumulators, not a
+    value bound; payouts are bounded by C5p / C5t `exit_payouts_le_slices`): over any admitted
+    trace,
     `K_final + Σ slices = K_0 + Σ deposits + Σ coupons` and
     `B_final + Σ burned = B_0 + Σ minted` (accumulators start anywhere; from zero they are the
     exact sums). -/
@@ -1101,8 +1111,10 @@ def bondExitLive (now req cd draw p minOut free : Nat) (nAfter : Option Nat)
   else if free < p then none
   else some p
 
-/-- **F1 `bondExitLive_eq_none_iff`**: the exit is refused EXACTLY for one of the five reasons
-    (nothing else refuses), and otherwise pays `p`. -/
+/-- **F1 `bondExitLive_eq_none_iff`**: the five-guard KERNEL exit is refused EXACTLY for one of
+    its five reasons (nothing else refuses IN THIS KERNEL), and otherwise pays `p`. The real
+    tag-110 Live handler refuses on more: extended model F1x `bondExitLiveFull_eq_none_iff`
+    below, Rust-faithful F1r `bondExitLiveRust_eq_none_iff` in `Percolator.BondMathGfix`. -/
 theorem bondExitLive_eq_none_iff (now req cd draw p minOut free : Nat) (nAfter : Option Nat)
     (oiL oiS lpEff : Nat) :
     (bondExitLive now req cd draw p minOut free nAfter oiL oiS lpEff = none ↔
@@ -1248,8 +1260,11 @@ theorem live_exit_refused_backstop (g : LiveGuards) (now req cd sd bs p minOut f
   (bondExitLiveFull_eq_none_iff g now req cd sd bs p minOut free nAfter oiL oiS lpEff).1.mpr
     (by omega)
 
-/-- **Flat-LP requirement (F1x, security review M-3)**: ONE active leg on the vault LP, even
-    dust, refuses every Live bond exit. -/
+/-- **Flat-LP requirement (F1x, security review M-3)**: in the F1x model ONE active leg on the
+    vault LP, even dust, refuses every Live bond exit. Rust guards `withdraw_not_atomic` behind
+    `if payout != 0`, so this is exact only for POSITIVE payouts (F1r
+    `live_exit_refused_active_leg_pos`); a zero-payout exit is admitted and burns the shares
+    (`live_zero_payout_skips_flat_lp`). -/
 theorem live_exit_refused_active_leg (g : LiveGuards) (now req cd sd bs p minOut free : Nat)
     (nAfter : Option Nat) (oiL oiS lpEff : Nat) (hleg : 0 < g.activeLegs) :
     bondExitLiveFull g now req cd sd bs p minOut free nAfter oiL oiS lpEff = none :=
