@@ -36,7 +36,8 @@
   Headline theorems (core ties):
     SV1 `sv1_conservation_tie`, `sv1_conservation_trace`, `sv1_value_flow`, `sv1_liquid_is_vault`,
         `sv1_no_orphan`, `sv1_supply_stays_positive` — Toly `C+I+R+S+F = V ∧ V ≤ T_actual`
-        (bridge to the compiled core: frozen `StakeMath.bucketsOf_inv`); value moves 1:1 between
+        (bridge to the compiled core: `StakeMath.bucketsOf_inv`, over `Chain` /
+        `ChainDexConserved` since 9a1eedf4); value moves 1:1 between
         the signer, the stake vault and `T_actual`; the C9 orphan state is unreachable (dead shares).
     SV2 `sv2_footprint`, `sv2_isolation_trace` — per-market isolation.
     SV3 `sv3_creator_sync`, `sv3_gh654_genesis_credit`, `sv3_recover_burns_stake_only`,

@@ -17,7 +17,8 @@
      directly as the stake, no authority at all.
   2. First-loss subordination. Toly's `I` is one pro-rata class. V2.2 makes the stake-funded tranche
      of `I` absorb a loss before the rest of `I` (Part B, `firstLoss`). Alternative: pro-rata
-     receipts (`T4Ins.ins_pot_trace_monotone`).
+     receipts (upstream 9a1eedf4: `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`, receipt
+     redemption monotone over `PercolatorBoundedTrace`).
   3. No dead shares. V2.2 stake refuses the two orphan states (`supply = 0, pv > 0` and
      `supply > 0, pv = 0`, C9 fix) instead of PercolatorVault's `DEAD_PV_SHARES`. Alternative:
      PercolatorVault's dead-share genesis (`T6.first_deposit_locks_donation`).
@@ -26,8 +27,13 @@
      under both burns. After both, the admin-gated FlushToInsurance is unreachable (owner decision).
 
   TIES TO THE CORE (Part F). Stated over an abstract five-bucket record `Buckets` whose starting
-  state is exactly the compiled core state: `bucketsOf_inv` maps `UserSecurity.WorldInv w` (the
-  invariant `T1.worldTrace_solvent` preserves across all 24 opcodes) to `Inv (bucketsOf w)`.
+  state is exactly the compiled core state read from bytes on the persistent account database
+  `Chain`: `bucketsOf df c` reads the dex bucket fields at `df.dexKey` and the SPL vault `amount` at
+  `df.vaultTokKey` (`Percolator.ChainBuckets`), and `bucketsOf_inv` maps upstream's
+  `ChainCommit.ChainDexConserved df c` (preserved over every `PercolatorBoundedTrace` step by
+  `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`) to `Inv (bucketsOf df c)`;
+  `bucketsOf_inv_trace` states that trace-level reading directly.
+  (Before 9a1eedf4 this bridge was over the deleted `UserSecurity.World` / `WorldInv`.)
   Conservation is Toly's form `C + I + R + S + F = V ∧ V ≤ T_actual` (NOT `V = T_actual`).
   Refinement of `coreStakeStep` to a compiled satellite program is a later stage.
 
@@ -38,7 +44,8 @@
   no native_decide, no bv_decide, no maxHeartbeats.
 -/
 import Percolator.Verify.T6ShareMath
-import Percolator.Verify.T4InsTrace
+import Percolator.Verify.T4Fronting
+import Percolator.ChainBuckets
 
 namespace Percolator.StakeMath
 
@@ -238,7 +245,7 @@ theorem first_loss_uncovered_zero_iff (st ins L : Nat) :
     PART C — stake entitlement ≤ receipt-backed share of I
     =========================================================================== -/
 
-/-- On-chain insurance receipt redemption value (same formula as `T4Ins`). -/
+/-- On-chain insurance receipt redemption value (same formula as `T4.nav_ratio_redemption_monotone`). -/
 def receiptValue (recSh I S : Nat) : Nat := recSh * I / S
 
 /-- **C1** A receipt never redeems more than the whole pot. -/
@@ -266,11 +273,12 @@ theorem stakers_total_le_I {recSh I S s pv tot : Nat} {lps : List Nat}
     (Nat.le_trans hPv (receipt_value_le_I hS hRec))
 
 /-- **C5** Receipt backing is monotone in the per-share insurance NAV
-    (directly `T4Ins.nav_ratio_redemption_monotone`, the step of `ins_pot_trace_monotone`). -/
+    (directly `T4.nav_ratio_redemption_monotone`, the step of the receipt-redemption monotonicity in
+    `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`). -/
 theorem receipt_backing_nav_monotone {recSh I₀ S₀ I₁ S₁ : Nat}
     (hS0 : 0 < S₀) (hS1 : 0 < S₁) (hNav : I₀ * S₁ ≤ I₁ * S₀) :
     receiptValue recSh I₀ S₀ ≤ receiptValue recSh I₁ S₁ :=
-  Percolator.Verify.T4Ins.nav_ratio_redemption_monotone recSh hS0 hS1 hNav
+  Percolator.Verify.T4.nav_ratio_redemption_monotone recSh hS0 hS1 hNav
 
 /-! ===========================================================================
     PART D — zero-key after burns; insurance authority bound only via the core CPI
@@ -677,18 +685,53 @@ deriving DecidableEq, Repr
 /-- Toly's conservation form: `C + I + R + S + F = V ∧ V ≤ T_actual`. -/
 def Inv (b : Buckets) : Prop := b.C + b.I + b.R + b.S + b.F = b.V ∧ b.V ≤ b.T
 
-/-- The compiled core state as buckets. -/
-def bucketsOf (w : Percolator.UserSecurity.World) : Buckets :=
-  { C := Percolator.UserSecurity.worldDexC w, I := Percolator.UserSecurity.worldDexI w,
-    R := Percolator.UserSecurity.worldDexR w, S := Percolator.UserSecurity.worldDexS w,
-    F := Percolator.UserSecurity.worldDexF w, V := Percolator.UserSecurity.worldDexV w,
-    T := Percolator.UserSecurity.worldSplVaultBalance w }
+/-- The compiled core state as buckets, read from the real bytes on `Chain`: the dex account at
+    `df.dexKey` (`DexOff` bucket fields) and the SPL vault token account at `df.vaultTokKey`
+    (`amount`). Total readers (`Chain.acctOrEmpty`), mirroring the deleted `worldDex*` readers. -/
+def bucketsOf (df : Percolator.Verify.DeploymentFacts) (c : LeanSVM.Verify.Chain) : Buckets :=
+  { C := ChainBuckets.chainDexC df c, I := ChainBuckets.chainDexI df c,
+    R := ChainBuckets.chainDexR df c, S := ChainBuckets.chainDexS df c,
+    F := ChainBuckets.chainDexF df c, V := ChainBuckets.chainDexV df c,
+    T := ChainBuckets.chainSplVaultBalance df c }
 
-/-- **F0** The abstract invariant holds at every compiled core state satisfying `WorldInv`
-    (hence after any `WorldTrace`, by `T1.worldTrace_solvent`). -/
-theorem bucketsOf_inv {w : Percolator.UserSecurity.World}
-    (h : Percolator.UserSecurity.WorldInv w) : Inv (bucketsOf w) :=
-  ⟨h.stockExact, h.splBacked⟩
+/-- **F0** The abstract invariant holds at every compiled core state satisfying upstream's
+    `ChainCommit.ChainDexConserved` (hence after any `PercolatorBoundedTrace`, by
+    `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`; see `bucketsOf_inv_trace`). -/
+theorem bucketsOf_inv {df : Percolator.Verify.DeploymentFacts} {c : LeanSVM.Verify.Chain}
+    (h : Percolator.Verify.ChainCommit.ChainDexConserved df c) : Inv (bucketsOf df c) :=
+  ChainBuckets.chainDexConserved_readers h
+
+/-- **F0-trace (new on 9a1eedf4)** Trace-level form: from any start state satisfying the upstream
+    watched-invariant bundle, `Inv (bucketsOf df cₙ)` holds at EVERY `PercolatorBoundedTrace`
+    end state (all 24 compiled opcodes, external txs, CPIs, matcher txs). Hypotheses are exactly
+    those of `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`. -/
+theorem bucketsOf_inv_trace
+    (df : Percolator.Verify.DeploymentFacts) {vaultBump : UInt8}
+    (tcb : Percolator.Verify.PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+    {allowedSigners allowedInboundPdas : LeanSVM.Verify.Pubkey → Prop}
+    {u pKey mKey rKey : LeanSVM.Verify.Pubkey} {c₀ cₙ : LeanSVM.Verify.Chain}
+    (hNotAllowed : ¬ allowedSigners u) (hInboundNeU : ∀ k, allowedInboundPdas k → k ≠ u)
+    (hInboundNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
+    (hInv₀ : Percolator.Verify.ChainCommit.ChainWatchInv df u pKey mKey rKey c₀)
+    (hBnd₀ : Percolator.Verify.InsReceiptSum.ChainReceiptsBounded df mKey c₀)
+    (hRecPos₀ : 0 < Percolator.Verify.ChainCommit.chainInsReceiptShares c₀ rKey)
+    (hTr : Percolator.Verify.ChainBridge.PercolatorBoundedTrace df tcb allowedSigners
+      allowedInboundPdas c₀ cₙ) :
+    Inv (bucketsOf df cₙ) :=
+  bucketsOf_inv (ChainBuckets.chainDexConserved_readers_trace df tcb hNotAllowed hInboundNeU
+    hInboundNeVault hInv₀ hBnd₀ hRecPos₀ hTr)
+
+/-- **F0 non-vacuity**: on the concrete `ChainBuckets.wChain` (real mainnet dex / vault keys,
+    `mainnetDeploymentFacts`) `ChainDexConserved` holds and the bridged buckets are non-trivial. -/
+theorem bucketsOf_inv_nonvacuous :
+    Percolator.Verify.ChainCommit.ChainDexConserved
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain ∧
+    bucketsOf Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain =
+      ⟨100, 50, 30, 15, 5, 200, 250⟩ ∧
+    Inv (bucketsOf Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain) := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := ChainBuckets.wChain_readers
+  refine ⟨ChainBuckets.wChain_dexConserved, ?_, bucketsOf_inv ChainBuckets.wChain_dexConserved⟩
+  simp only [bucketsOf, h1, h2, h3, h4, h5, h6, h7]
 
 inductive CoreStakeOp where
   /-- deposit / withdraw / accrue / config / auth ops: no core bucket write. -/

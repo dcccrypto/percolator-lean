@@ -74,15 +74,21 @@
     hypotheses), which the satellite must refine (S1).
 
   TIES TO THE CORE. Abstract five-bucket record `Buckets`; `bucketsOf_inv` is a BRIDGE from the
-  compiled `UserSecurity.WorldInv` to `Inv` (not yet a refinement of relay steps — that is S2).
+  upstream core invariant `ChainCommit.ChainDexConserved df c` on the persistent account database
+  `Chain` (buckets read from the real dex / SPL vault bytes, `Percolator.ChainBuckets`) to `Inv`
+  (not yet a refinement of relay steps — that is S2); `bucketsOf_inv_trace` is the
+  `PercolatorBoundedTrace` form.
   Conservation is Toly's form `C + I + R + S + F = V ∧ V ≤ T_actual` (`step_conservation`,
   `run_conservation`); insurance: no satellite op writes `I` (`sat_ops_keep_I`), `I` moves only by
   the core dust sweep (`sweep_insurance`); the satellite's real obligation (S2) is "never CPI Op 9;
-  every core CPI is a verified `Program.dispatch` step", inheriting `T1Conservation.worldTrace_solvent`
-  and `T4InsTrace.ins_pot_trace_monotone`. Per-market isolation / footprint: `footprint` (G1) +
+  every core CPI is a verified `Program.dispatch` step", inheriting upstream 9a1eedf4's
+  `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4` (conservation + insurance receipt
+  monotonicity over `PercolatorBoundedTrace`). Per-market isolation / footprint: `footprint` (G1) +
   `coreClaim_moves_own_receipt` / `claim_moves_own_receipt`. can_always_withdraw (Thm 4a/4b, compiled
   `DispatchOps0to11.compiled_op7_withdrawCollateral_spec`, `UserLpInvariants.u9_collateral_exit_reads_zero_markets_when_flat`,
-  `T3NonSigner.idle_user_no_unauthorized_loss`): abstract layer `exit_liveness_hookFree` / `no_stranding`
+  idle-user capital non-loss, now `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`
+  (`chainPflCapital c₀ pKey ≤ chainPflCapital cₙ pKey`; `T3NonSigner.idle_user_no_unauthorized_loss`
+  was deleted upstream)): abstract layer `exit_liveness_hookFree` / `no_stranding`
   / `no_unreachable`, refined by S1–S8 (STATEMENTS-M5-nft.md).
 
   V2.2 FINDING (Gemini P0-3, our code, logged for Khubair, Rust not edited): Part A′ proves that
@@ -93,7 +99,7 @@
   STRICTLY PURE KERNEL: `[propext, Classical.choice, Quot.sound]` only. No sorry, no axiom,
   no native_decide, no bv_decide, no maxHeartbeats.
 -/
-import Percolator.UserSecurityWorld
+import Percolator.ChainBuckets
 
 namespace Percolator.NftMath
 
@@ -1179,8 +1185,8 @@ theorem run_conservation {ops : List Op} (hI : Inv w.b) (h : run c md w ops = so
 /-- **C4 (satellite content, Gemini P0-2)** No satellite op (instruction, hook, or relay as `E`)
     ever changes `I`. With S2 (the satellite never CPIs Op 9 `WithdrawInsurance`, and every core
     CPI it issues is a verified `Program.dispatch` step) this is the satellite's whole insurance
-    obligation: `I` moves only through compiled core steps, which inherit `WorldInv` and
-    `T4InsTrace.ins_pot_trace_monotone`. -/
+    obligation: `I` moves only through compiled core steps, which inherit `ChainCommit.ChainDexConserved`
+    and the insurance receipt monotonicity of `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`. -/
 theorem sat_ops_keep_I {op : Op} (hs : op.sat = true) (hI : Inv w.b)
     (h : step c md w op = some w') : w'.b.I = w.b.I :=
   (step_conservation hI h).2 (by cases op <;> simp_all [Op.sat, Op.writesI])
@@ -2603,20 +2609,55 @@ example : verifyBoundLeg [⟨true, 9, 100, 500⟩] 9 100 = true ∧
     PART C5 — bridge to the compiled core state
     =========================================================================== -/
 
-/-- The compiled core state as buckets. -/
-def bucketsOf (w : Percolator.UserSecurity.World) : Buckets :=
-  { C := Percolator.UserSecurity.worldDexC w, I := Percolator.UserSecurity.worldDexI w,
-    R := Percolator.UserSecurity.worldDexR w, S := Percolator.UserSecurity.worldDexS w,
-    F := Percolator.UserSecurity.worldDexF w, V := Percolator.UserSecurity.worldDexV w,
-    T := Percolator.UserSecurity.worldSplVaultBalance w }
+/-- The compiled core state as buckets, read from the real bytes on `Chain`: the dex account at
+    `df.dexKey` (`DexOff` bucket fields) and the SPL vault token account at `df.vaultTokKey`
+    (`amount`). Total readers (`Chain.acctOrEmpty`), mirroring the deleted `worldDex*` readers. -/
+def bucketsOf (df : Percolator.Verify.DeploymentFacts) (c : LeanSVM.Verify.Chain) : Buckets :=
+  { C := ChainBuckets.chainDexC df c, I := ChainBuckets.chainDexI df c,
+    R := ChainBuckets.chainDexR df c, S := ChainBuckets.chainDexS df c,
+    F := ChainBuckets.chainDexF df c, V := ChainBuckets.chainDexV df c,
+    T := ChainBuckets.chainSplVaultBalance df c }
 
-/-- **C5 (bridge)** Every compiled core state satisfying `WorldInv` (preserved across all 24
-    opcodes by `unified_24op_trace_solvent`) satisfies the abstract `Inv`, so NftMath's
-    `Inv`-preservation (C1/C2) starts from the real core invariant. This is a bridge, not a tie:
-    "relay step ≙ compiled Op 7 on `bucketsOf`" is satellite obligation S2. -/
-theorem bucketsOf_inv {w : Percolator.UserSecurity.World}
-    (h : Percolator.UserSecurity.WorldInv w) : Inv (bucketsOf w) :=
-  ⟨h.stockExact, h.splBacked⟩
+/-- **C5 (bridge)** Every compiled core state satisfying upstream's `ChainCommit.ChainDexConserved`
+    (preserved over every `PercolatorBoundedTrace` step — all 24 compiled opcodes — by
+    `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`) satisfies the abstract `Inv`, so
+    NftMath's `Inv`-preservation (C1/C2) starts from the real core invariant. This is a bridge, not
+    a tie: "relay step ≙ compiled Op 7 on `bucketsOf`" is satellite obligation S2. -/
+theorem bucketsOf_inv {df : Percolator.Verify.DeploymentFacts} {c : LeanSVM.Verify.Chain}
+    (h : Percolator.Verify.ChainCommit.ChainDexConserved df c) : Inv (bucketsOf df c) :=
+  ChainBuckets.chainDexConserved_readers h
+
+/-- **C5-trace (new on 9a1eedf4)** Trace-level form: from any start state satisfying the upstream
+    watched-invariant bundle, `Inv (bucketsOf df cₙ)` holds at EVERY `PercolatorBoundedTrace`
+    end state. Hypotheses are exactly those of
+    `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`. -/
+theorem bucketsOf_inv_trace
+    (df : Percolator.Verify.DeploymentFacts) {vaultBump : UInt8}
+    (tcb : Percolator.Verify.PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+    {allowedSigners allowedInboundPdas : LeanSVM.Verify.Pubkey → Prop}
+    {u pKey mKey rKey : LeanSVM.Verify.Pubkey} {c₀ cₙ : LeanSVM.Verify.Chain}
+    (hNotAllowed : ¬ allowedSigners u) (hInboundNeU : ∀ k, allowedInboundPdas k → k ≠ u)
+    (hInboundNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
+    (hInv₀ : Percolator.Verify.ChainCommit.ChainWatchInv df u pKey mKey rKey c₀)
+    (hBnd₀ : Percolator.Verify.InsReceiptSum.ChainReceiptsBounded df mKey c₀)
+    (hRecPos₀ : 0 < Percolator.Verify.ChainCommit.chainInsReceiptShares c₀ rKey)
+    (hTr : Percolator.Verify.ChainBridge.PercolatorBoundedTrace df tcb allowedSigners
+      allowedInboundPdas c₀ cₙ) :
+    Inv (bucketsOf df cₙ) :=
+  bucketsOf_inv (ChainBuckets.chainDexConserved_readers_trace df tcb hNotAllowed hInboundNeU
+    hInboundNeVault hInv₀ hBnd₀ hRecPos₀ hTr)
+
+/-- **C5 non-vacuity**: on the concrete `ChainBuckets.wChain` (real mainnet dex / vault keys,
+    `mainnetDeploymentFacts`) `ChainDexConserved` holds and the bridged buckets are non-trivial. -/
+theorem bucketsOf_inv_nonvacuous :
+    Percolator.Verify.ChainCommit.ChainDexConserved
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain ∧
+    bucketsOf Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain =
+      ⟨100, 50, 30, 15, 5, 200, 250⟩ ∧
+    Inv (bucketsOf Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain) := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := ChainBuckets.wChain_readers
+  refine ⟨ChainBuckets.wChain_dexConserved, ?_, bucketsOf_inv ChainBuckets.wChain_dexConserved⟩
+  simp only [bucketsOf, h1, h2, h3, h4, h5, h6, h7]
 
 /-! ===========================================================================
     NON-VACUITY WITNESSES — every theorem's hypotheses hold together in a concrete world

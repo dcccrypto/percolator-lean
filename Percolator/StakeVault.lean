@@ -87,7 +87,7 @@
      any trader capital and pro rata between the creator and stake classes. This is closer to
      Toly than the subordination of frozen Part B (`firstLoss st ins`), which remains true as pure
      math but is NOT V2.2's FIRST_LOSS allocation (finding F-M2-B). *Alternative:* plain T4
-     receipts (`T4Ins.ins_pot_trace_monotone`).
+     receipts (upstream 9a1eedf4: `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`).
   3. **Units ledger with a genesis rule** (GH#654) and the W-1 1-bp admissibility gate instead of
      dead units; the W-1 minimum is enforced at genesis only, so a permissionless recovery can
      leave `U = 1` (finding F-M2-W1, `rv_w1_bypass_to_U1`, `rv_w1_flush_dos`).
