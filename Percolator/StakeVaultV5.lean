@@ -1338,15 +1338,6 @@ theorem topup_units_le (u : Units) (I a m : Nat) (hu : u.uc + u.us = u.U) (ha0 :
         omega
       · exfalso
         rw [hU] at hm hadm
-        have hI0 : I ≠ 0 := by
-          intro e; rw [e] at hlt; unfold GEN_MIN at hlt
-          rw [e] at hm hadm
-          unfold unitsForTopup at hm
-          simp only [↓reduceIte, Option.some.injEq] at hm
-          subst hm
-          unfold mintAdmissible at hadm
-          simp only [Nat.ne_of_gt ha0, ↓reduceIte, decide_eq_true_eq] at hadm
-          unfold GEN_MIN at hadm; omega
         exact topup_nogen_refused ha0 hlt hm hadm
     · have hI0 : I ≠ 0 := fun e => hnr ⟨hU, e⟩
       obtain ⟨_, hmI⟩ := topup_mint_le hU hm
@@ -1428,5 +1419,641 @@ theorem sv3_absorb (w w' : World) (L : Nat) (hI : WInv w) (h : absorb w L = some
     · exact Nat.div_le_div_right (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
   · unfold World.creatorEnt World.deployed; simp only [Nat.ne_of_gt hU, ↓reduceIte]
     exact split_floor_bounds _ _ _ _ hI.2.2.2.1 hU
+
+/-! ===========================================================================
+    SECTION 7: SV4 — staker withdrawal: exact c83fc2d refusal set
+    =========================================================================== -/
+
+theorem calcCol_eq_payout (w : World) (l : Nat) (hS : w.sp.supply ≠ 0) :
+    calcCol w.sp.supply w.pv5 l = some (w.payout l) := by
+  unfold calcCol World.payout; simp only [hS, ↓reduceIte]
+
+/-- **SV4 `sv4_withdraw_ok`**: every withdrawal outside the refusal set succeeds and pays exactly
+the N7 payout from the stake vault. -/
+theorem sv4_withdraw_ok (w : World) (u l now : Nat) (hI : WInv w) (hl0 : 0 < l) (hl : l ≤ w.lp u)
+    (hcd : w.slot u + w.sp.cooldown < now) (hp0 : 0 < w.payout l) (hpl : w.payout l ≤ w.liquid) :
+    withdraw w u l now = some { w with
+        sp := { w.sp with wd := w.sp.wd + w.payout l, supply := w.sp.supply - l,
+                          sv := w.sp.sv - w.payout l }
+        tok := upd w.tok u (w.tok u + w.payout l)
+        lp := upd w.lp u (w.lp u - l) } := by
+  have hlu := lp_le_live_supply w hI u
+  have hS : w.sp.supply ≠ 0 := by omega
+  have hsv := hI.2.2.1
+  unfold withdraw
+  simp only [show (0 < l ∧ l ≤ w.lp u ∧ w.slot u + w.sp.cooldown < now) from ⟨hl0, hl, hcd⟩,
+    and_self, ↓reduceIte, calcCol_eq_payout w l hS]
+  simp only [show (0 < w.payout l ∧ w.payout l ≤ w.liquid ∧ w.payout l ≤ w.sp.sv) from
+    ⟨hp0, hpl, hsv ▸ hpl⟩, and_self, ↓reduceIte]
+
+/-- **SV4 `sv4_withdraw_exact`** (Gemini P0-2): under the invariant a FIRST_LOSS withdrawal is
+refused EXACTLY when the amount is zero, exceeds the depositor's LP, the cooldown has not
+elapsed — EXCLUSIVE, `now ≤ last + cooldown` refuses (GH#268) — the N7 payout floors to zero
+(`ZeroAmount`), or the payout exceeds the LIQUID value (`LiquidityBufferExhausted`). No key,
+no burn and no resolution appears: nobody can block an exit; but the deployed part is NOT
+withdrawable until a sync recovers it (can_always_withdraw holds up to the liquid value). -/
+theorem sv4_withdraw_exact (w : World) (u l now : Nat) (hI : WInv w) :
+    withdraw w u l now = none ↔
+      (l = 0 ∨ w.lp u < l ∨ now ≤ w.slot u + w.sp.cooldown ∨ w.payout l = 0 ∨
+        w.liquid < w.payout l) := by
+  constructor
+  · intro hn
+    by_cases hd : l = 0 ∨ w.lp u < l ∨ now ≤ w.slot u + w.sp.cooldown ∨ w.payout l = 0 ∨
+        w.liquid < w.payout l
+    · exact hd
+    · exfalso
+      simp only [not_or, Nat.not_lt, Nat.not_le] at hd
+      rw [sv4_withdraw_ok w u l now hI (by omega) hd.2.1 hd.2.2.1 (by omega) hd.2.2.2.2] at hn
+      exact absurd hn (by simp)
+  · intro hd
+    cases hw : withdraw w u l now with
+    | none => rfl
+    | some w' =>
+      exfalso
+      obtain ⟨c, hl0, hl, hcd, hcr, hc0, hcl, _, _⟩ := withdraw_spec hw
+      have hlu := lp_le_live_supply w hI u
+      have hS : w.sp.supply ≠ 0 := by omega
+      rw [calcCol_eq_payout w l hS, Option.some.injEq] at hcr
+      subst hcr
+      omega
+
+/-- **SV4 `sv4_withdraw_guards`**: a successful withdrawal pays exactly the N7 payout, which is
+nonzero (no zero-payout burn), within the liquid value (no `Nat` truncation of the books), and
+the supply stays at or above the dead shares. -/
+theorem sv4_withdraw_guards (w w' : World) (u l now : Nat) (hI : WInv w)
+    (h : withdraw w u l now = some w') :
+    w'.tok u = w.tok u + w.payout l ∧ 0 < w.payout l ∧ w.payout l ≤ w.liquid ∧
+      MIN_LIQ ≤ w'.sp.supply ∧ w'.sp.supply = w.sp.supply - l := by
+  obtain ⟨c, hl0, hl, _, hcr, hc0, hcl, _, rfl⟩ := withdraw_spec h
+  have hlu := lp_le_live_supply w hI u
+  have hS : w.sp.supply ≠ 0 := by omega
+  rw [calcCol_eq_payout w l hS, Option.some.injEq] at hcr
+  subst hcr
+  refine ⟨by simp [upd_same], hc0, hcl, by simp only; unfold MIN_LIQ at *; omega, rfl⟩
+
+/-- **SV4 `sv4_payout_le_pool`**: an exit of at most one's own LP is paid at most the pool value
+`liquid + deployed` (the virtual share keeps a sliver: the dead shares are never redeemed). -/
+theorem sv4_payout_le_pool (w : World) (u l : Nat) (hI : WInv w) (hl : l ≤ w.lp u) :
+    w.payout l ≤ w.pv5 := by
+  have hlu := lp_le_live_supply w hI u
+  exact calcCol_le_pool _ _ _ (by omega)
+
+/-- **SV4 `sv4_roundtrip_no_profit`** (N7 math, world form): a deposit followed by redeeming the
+minted LP at the post-deposit state never returns more than was deposited. -/
+theorem sv4_roundtrip_no_profit (S P amt m c : Nat) (hS : 0 < S)
+    (hm : calcLp S P amt = some m) (hc : calcCol (S + m) (P + amt) m = some c) : c ≤ amt :=
+  calc_roundtrip_no_profit S P amt m c hS hm hc
+
+/-- **SV4 `sv4_trader_backing`** (Thm 4a/4b tie): no stake instruction or sync touches trader
+capital, and `C ≤ V ≤ T_actual` holds after every op, so every withdrawal that Thm 4a/4b allows
+before a stake op is still fully backed after it. -/
+theorem sv4_trader_backing (w w' : World) (op : Op) (hI : WInv w) (h : step w op = some w')
+    (he : op.isEnv = false) :
+    w'.core.C = w.core.C ∧ w'.core.C ≤ w'.core.V ∧ w'.core.V ≤ w'.core.T := by
+  have hI' := sv1_conservation_tie w w' op hI h
+  have hC := (sv2_footprint w w' op h).2.2.2.2.2.2.2.1 he
+  obtain ⟨hE, hT⟩ := hI'.1
+  exact ⟨hC, by omega, hT⟩
+
+/-! ===========================================================================
+    SECTION 8: SV5 — zero key (frozen D3 + operator + upgrade authority); Part D items
+    =========================================================================== -/
+
+/-- Frozen v1 `ZeroKey` (STATEMENTS-M2 FROZEN v1, D2; absent from StakeMath — Gemini P2-1). -/
+def ZeroKey (pda : Nat → Nat) (pool : Nat) (a : Auth) : Prop :=
+  a.assetAdmin = 0 ∧ a.poolAdmin = 0 ∧ a.pending = 0 ∧ a.insAuth = pda pool
+
+/-- **D3 `zero_key_absorbing`** (frozen v1 statement, via the frozen `burned_absorbing`). -/
+theorem zero_key_absorbing {pda : Nat → Nat} {pool : Nat} {a : Auth} (hz : ZeroKey pda pool a) :
+    ∀ ops, authRun pda pool a ops = a :=
+  burned_absorbing hz.1 hz.2.1 hz.2.2.1 hz.2.2.2
+
+/-- **D2a `burned_unbound_residual_key`** (frozen v1 statement): with both admins burned but
+`insAuth` NOT bound to the pool PDA, the only remaining power is the current holder rotating
+itself via core tag 65 — a residual key; such a pool is not zero-key. -/
+theorem burned_unbound_residual_key {pda : Nat → Nat} {pool : Nat} {a a' : Auth} {op : AuthOp}
+    (hA : a.assetAdmin = 0) (hP : a.poolAdmin = 0) (hPe : a.pending = 0)
+    (_hU : a.insAuth ≠ pda pool) (h : authStep pda pool a op = some a') :
+    a' = a ∨ ∃ new, op = .coreTag65 a.insAuth new true ∧ a.insAuth ≠ 0 ∧
+      a' = { a with insAuth := new } := by
+  cases op with
+  | proposeAdmin sg new => simp [authStep, hP] at h
+  | acceptAdmin sg => simp [authStep, hPe] at h
+  | burnPoolAdmin sg => simp [authStep, hP] at h
+  | burnAssetAdmin sg => simp [authStep, hA] at h
+  | adminGated sg => simp [authStep, hP] at h
+  | bindViaCore sg => simp [authStep, hP] at h
+  | rotateViaCore sg tgt ts => simp [authStep, hP] at h
+  | coreTag65 sg new ns =>
+    simp only [authStep] at h
+    split at h
+    · rename_i hc
+      simp only [Option.some.injEq] at h
+      obtain ⟨⟨hsg0, hsg⟩, _, hns, _, _⟩ := hc
+      have hsgI : sg = a.insAuth := by
+        rcases hsg with e | e
+        · exact e
+        · exact absurd (e.trans hA) hsg0
+      subst hsgI hns
+      exact Or.inr ⟨new, rfl, hsg0, h.symm⟩
+    · exact absurd h (by simp)
+
+/-- **D2b `not_zero_key_witness`** (frozen v1 statement). -/
+theorem not_zero_key_witness :
+    ∃ (pda : Nat → Nat) (pool : Nat) (a : Auth) (op : AuthOp) (a' : Auth),
+      a.assetAdmin = 0 ∧ a.poolAdmin = 0 ∧ a.pending = 0 ∧ a.insAuth ≠ pda pool ∧
+      authStep pda pool a op = some a' ∧ a'.insAuth ≠ a.insAuth :=
+  ⟨fun _ => 9, 0, ⟨0, 0, 0, 5⟩, .coreTag65 5 6 true, ⟨0, 0, 0, 6⟩, rfl, rfl, rfl, by decide,
+    by decide, by decide⟩
+
+/-- **`ZeroKeyW`** (Gemini P0-4; strengthens the b754dcf form): frozen D3 `ZeroKey` of the pool's
+authority record AND the insurance OPERATOR bound to the pool PDA (M-2) AND the stake program's
+BPF upgrade authority burned (a deployment precondition, as Toly's `DeploymentFacts`). -/
+def ZeroKeyW (w : World) : Prop :=
+  ZeroKey w.pda w.sp.pool w.sp.auth ∧ w.sp.insOp = w.pda w.sp.pool ∧ w.upAuth = 0
+
+/-- The authority machine under D3 refuses every op. -/
+theorem zero_key_authStep_none {pda : Nat → Nat} {pool : Nat} {a : Auth}
+    (hz : ZeroKey pda pool a) (op : AuthOp) : authStep pda pool a op = none := by
+  obtain ⟨hA, hP, hPe, hB⟩ := hz
+  cases op with
+  | proposeAdmin sg new => simp [authStep, hP]
+  | acceptAdmin sg => simp [authStep, hPe]
+  | burnPoolAdmin sg => simp [authStep, hP]
+  | burnAssetAdmin sg => simp [authStep, hA]
+  | adminGated sg => simp [authStep, hP]
+  | bindViaCore sg => simp [authStep, hP]
+  | rotateViaCore sg tgt ts => simp [authStep, hP]
+  | coreTag65 sg new ns =>
+    simp only [authStep]
+    split
+    · rename_i hc
+      obtain ⟨⟨hsg0, hsg⟩, hpda, _⟩ := hc
+      rcases hsg with e | e
+      · exact absurd (e.trans hB) hpda
+      · exact absurd (e.trans hA) hsg0
+    · rfl
+
+/-- **SV5 `sv5_admin_ops_refused`**: with zero key, every keyed op is refused: ReturnInsurance,
+SetMarketResolved, bind, the stake BurnAssetAdmin, deploy-target changes (admin AND upgrade
+authority), direct operator rotation, and every authority-machine op. -/
+theorem sv5_admin_ops_refused (w : World) (hz : ZeroKeyW w) (u amt bps sg new : Nat) (ns : Bool)
+    (op : AuthOp) :
+    returnIns w u amt = none ∧ setResolved w u = none ∧ bind w u = none ∧
+      burnAssetViaStake w u = none ∧ setTarget w u bps = none ∧ opTag65 w sg new ns = none ∧
+      authOp w op = none := by
+  obtain ⟨⟨hA, hP, hPe, hB⟩, hO, hUp⟩ := hz
+  have hzk : ZeroKey w.pda w.sp.pool w.sp.auth := ⟨hA, hP, hPe, hB⟩
+  refine ⟨by simp [returnIns, hP], by simp [setResolved, hP], ?_, by simp [burnAssetViaStake, hP],
+    by simp [setTarget, hUp, hP], ?_, ?_⟩
+  · unfold bind; rw [zero_key_authStep_none hzk]
+  · unfold opTag65
+    split
+    · rename_i hc
+      obtain ⟨⟨hsg0, hsg⟩, hpda, _⟩ := hc
+      rcases hsg with e | e
+      · exact absurd (e.trans hO) hpda
+      · exact absurd (e.trans hA) hsg0
+    · rfl
+  · cases op with
+    | bindViaCore sg => rfl
+    | rotateViaCore sg t ts => rfl
+    | proposeAdmin sg new => simp only [authOp, zero_key_authStep_none hzk]
+    | acceptAdmin sg => simp only [authOp, zero_key_authStep_none hzk]
+    | burnPoolAdmin sg => simp only [authOp, zero_key_authStep_none hzk]
+    | burnAssetAdmin sg => simp only [authOp, zero_key_authStep_none hzk]
+    | adminGated sg => simp only [authOp, zero_key_authStep_none hzk]
+    | coreTag65 sg new ns => simp only [authOp, zero_key_authStep_none hzk]
+
+/-- **SV5 `sv5_zero_key_step`**: with zero key, no op (stake, sync or environment) changes any
+key, the operator binding, the upgrade authority, the resolved flag, the deploy configuration or
+the burn flag; zero key is preserved. -/
+theorem sv5_zero_key_step (w w' : World) (op : Op) (hz : ZeroKeyW w) (h : step w op = some w') :
+    ZeroKeyW w' ∧ w'.sp.auth = w.sp.auth ∧ w'.sp.insOp = w.sp.insOp ∧ w'.upAuth = w.upAuth ∧
+      w'.sp.resolved = w.sp.resolved ∧ w'.sp.tgt = w.sp.tgt ∧ w'.sp.buf = w.sp.buf ∧
+      w'.sp.hys = w.sp.hys ∧ w'.sp.burned = w.sp.burned ∧ w'.pda = w.pda ∧
+      w'.sp.pool = w.sp.pool := by
+  have hr := sv5_admin_ops_refused w hz 0 0 0 0 0 false (.adminGated 0)
+  have same : ∀ w1 : World, w1.sp.auth = w.sp.auth → w1.sp.insOp = w.sp.insOp →
+      w1.upAuth = w.upAuth → w1.pda = w.pda → w1.sp.pool = w.sp.pool → ZeroKeyW w1 := by
+    intro w1 e1 e2 e3 e4 e5
+    obtain ⟨⟨hA, hP, hPe, hB⟩, hO, hUp⟩ := hz
+    exact ⟨⟨e1 ▸ hA, e1 ▸ hP, e1 ▸ hPe, by rw [e1, e4, e5]; exact hB⟩,
+      by rw [e2, e4, e5]; exact hO, e3 ▸ hUp⟩
+  cases op with
+  | deposit u amt now =>
+    obtain ⟨m, _, _, _, _, _, _, rfl⟩ := deposit_spec h
+    exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | withdraw u l now =>
+    obtain ⟨c, _, _, _, _, _, _, _, rfl⟩ := withdraw_spec h
+    exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | sync capOk =>
+    obtain ⟨_, _, ⟨a, _, ht⟩ | ⟨r, _, hr'⟩⟩ := sync_spec h
+    · obtain ⟨m, _, _, _, _, _, _, _, rfl⟩ := topUp_spec ht
+      exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · obtain ⟨b, _, _, _, _, _, _, rfl⟩ := recoverIns_spec hr'
+      exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | returnIns u amt =>
+    have := (sv5_admin_ops_refused w hz u amt 0 0 0 false (.adminGated 0)).1
+    simp only [step, this] at h; exact absurd h (by simp)
+  | setResolved u =>
+    have := (sv5_admin_ops_refused w hz u 0 0 0 0 false (.adminGated 0)).2.1
+    simp only [step, this] at h; exact absurd h (by simp)
+  | bind u =>
+    have := (sv5_admin_ops_refused w hz u 0 0 0 0 false (.adminGated 0)).2.2.1
+    simp only [step, this] at h; exact absurd h (by simp)
+  | burnAssetViaStake u =>
+    have := (sv5_admin_ops_refused w hz u 0 0 0 0 false (.adminGated 0)).2.2.2.1
+    simp only [step, this] at h; exact absurd h (by simp)
+  | setTarget u bps =>
+    have := (sv5_admin_ops_refused w hz u 0 bps 0 0 false (.adminGated 0)).2.2.2.2.1
+    simp only [step, this] at h; exact absurd h (by simp)
+  | opTag65 sg new ns =>
+    have := (sv5_admin_ops_refused w hz 0 0 0 sg new ns (.adminGated 0)).2.2.2.2.2.1
+    simp only [step, this] at h; exact absurd h (by simp)
+  | auth op =>
+    have := (sv5_admin_ops_refused w hz 0 0 0 0 0 false op).2.2.2.2.2.2
+    simp only [step, this] at h; exact absurd h (by simp)
+  | feeIn x =>
+    obtain ⟨_, rfl⟩ := feeIn_spec h
+    exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | absorb L =>
+    have h' := absorb_spec h; subst h'
+    exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- **SV5 `sv5_zero_key_trace`**: trace form — once zero-key, always zero-key, and the keys, the
+operator binding, the upgrade authority, the deploy configuration and the flags are frozen. -/
+theorem sv5_zero_key_trace (ops : List Op) :
+    ∀ w w', ZeroKeyW w → runOps w ops = some w' →
+      ZeroKeyW w' ∧ w'.sp.auth = w.sp.auth ∧ w'.sp.insOp = w.sp.insOp ∧ w'.upAuth = w.upAuth ∧
+      w'.sp.resolved = w.sp.resolved ∧ w'.sp.tgt = w.sp.tgt ∧ w'.sp.burned = w.sp.burned := by
+  induction ops with
+  | nil => intro w w' hz h; simp only [runOps, Option.some.injEq] at h; subst h; simp [hz]
+  | cons o os ih =>
+    intro w w' hz h
+    simp only [runOps] at h
+    cases hs : step w o with
+    | none => rw [hs] at h; exact absurd h (by simp)
+    | some w1 =>
+      rw [hs] at h
+      obtain ⟨hz1, e1, e2, e3, e4, e5, _, _, e8, _⟩ := sv5_zero_key_step w w1 o hz hs
+      obtain ⟨hz', f1, f2, f3, f4, f5, f6⟩ := ih w1 w' hz1 h
+      exact ⟨hz', f1.trans e1, f2.trans e2, f3.trans e3, f4.trans e4, f5.trans e5, f6.trans e8⟩
+
+/-- **SV5 `sv5_no_key_blocks_exit`**: whether a staker can withdraw does not depend on any key —
+changing the authority record, the operator or the upgrade authority never turns a withdrawal
+from allowed to refused or back. -/
+theorem sv5_no_key_blocks_exit (w : World) (u l now : Nat) (hI : WInv w) (a : Auth) (o k : Key) :
+    withdraw w u l now = none ↔
+      withdraw { w with sp := { w.sp with auth := a, insOp := o }, upAuth := k } u l now = none := by
+  have hI' : WInv { w with sp := { w.sp with auth := a, insOp := o }, upAuth := k } := hI
+  rw [sv4_withdraw_exact w u l now hI, sv4_withdraw_exact _ u l now hI']
+  rfl
+
+/-! ### F-M2-BURN: the direct wrapper burn of the asset admin -/
+
+/-- The authority machine never sets the asset admin to a NEW nonzero key. -/
+theorem authStep_assetAdmin {pda : Nat → Nat} {pool : Nat} {a a' : Auth} {op : AuthOp}
+    (h : authStep pda pool a op = some a') : a'.assetAdmin = a.assetAdmin ∨ a'.assetAdmin = 0 := by
+  cases op with
+  | proposeAdmin sg new =>
+    simp only [authStep] at h; split at h
+    · simp only [Option.some.injEq] at h; subst h; exact Or.inl rfl
+    · exact absurd h (by simp)
+  | acceptAdmin sg =>
+    simp only [authStep] at h; split at h
+    · simp only [Option.some.injEq] at h; subst h; exact Or.inl rfl
+    · exact absurd h (by simp)
+  | burnPoolAdmin sg =>
+    simp only [authStep] at h; split at h
+    · simp only [Option.some.injEq] at h; subst h; exact Or.inl rfl
+    · exact absurd h (by simp)
+  | burnAssetAdmin sg =>
+    simp only [authStep] at h; split at h
+    · simp only [Option.some.injEq] at h; subst h; exact Or.inr rfl
+    · exact absurd h (by simp)
+  | adminGated sg =>
+    simp only [authStep] at h; split at h
+    · simp only [Option.some.injEq] at h; subst h; exact Or.inl rfl
+    · exact absurd h (by simp)
+  | bindViaCore sg =>
+    simp only [authStep] at h; split at h
+    · simp only [Option.some.injEq] at h; subst h; exact Or.inl rfl
+    · exact absurd h (by simp)
+  | rotateViaCore sg tgt ts =>
+    simp only [authStep] at h; split at h
+    · simp only [Option.some.injEq] at h; subst h; exact Or.inl rfl
+    · exact absurd h (by simp)
+  | coreTag65 sg new ns =>
+    simp only [authStep] at h; split at h
+    · simp only [Option.some.injEq] at h; subst h; exact Or.inl rfl
+    · exact absurd h (by simp)
+
+theorem burn_step (w w' : World) (op : Op) (hA : w.sp.auth.assetAdmin = 0)
+    (hB : w.sp.burned = false) (h : step w op = some w') :
+    w'.sp.auth.assetAdmin = 0 ∧ w'.sp.burned = false := by
+  cases op with
+  | deposit u amt now => obtain ⟨m, _, _, _, _, _, _, rfl⟩ := deposit_spec h; exact ⟨hA, hB⟩
+  | withdraw u l now => obtain ⟨c, _, _, _, _, _, _, _, rfl⟩ := withdraw_spec h; exact ⟨hA, hB⟩
+  | sync capOk =>
+    obtain ⟨_, _, ⟨a, _, ht⟩ | ⟨r, _, hr⟩⟩ := sync_spec h
+    · obtain ⟨m, _, _, _, _, _, _, _, rfl⟩ := topUp_spec ht; exact ⟨hA, hB⟩
+    · obtain ⟨b, _, _, _, _, _, _, rfl⟩ := recoverIns_spec hr; exact ⟨hA, hB⟩
+  | returnIns u amt => obtain ⟨_, _, _, _, _, rfl⟩ := returnIns_spec h; exact ⟨hA, hB⟩
+  | setResolved u => obtain ⟨_, _, _, rfl⟩ := setResolved_spec h; exact ⟨hA, hB⟩
+  | bind u =>
+    obtain ⟨a', ha, _, rfl⟩ := bind_spec h
+    rcases authStep_assetAdmin ha with e | e <;> exact ⟨by simp only; omega, hB⟩
+  | burnAssetViaStake u =>
+    obtain ⟨_, _, _, _, _, a', ha, _⟩ := burnAssetViaStake_spec h
+    simp [authStep, hA] at ha
+  | setTarget u bps => obtain ⟨_, _, _, rfl⟩ := setTarget_spec h; exact ⟨hA, hB⟩
+  | opTag65 sg new ns => obtain ⟨_, _, _, _, _, rfl⟩ := opTag65_spec h; exact ⟨hA, hB⟩
+  | auth op =>
+    obtain ⟨_, _, a', ha, rfl⟩ := authOp_spec h
+    rcases authStep_assetAdmin ha with e | e <;> exact ⟨by simp only; omega, hB⟩
+  | feeIn x => obtain ⟨_, rfl⟩ := feeIn_spec h; exact ⟨hA, hB⟩
+  | absorb L => have h' := absorb_spec h; subst h'; exact ⟨hA, hB⟩
+
+/-- **F-M2-BURN `direct_burn_disables_topup`** (V2.2, new): once the wrapper asset admin is 0
+while the pool's BurnAssetAdmin flag is still clear — which a DIRECT wrapper tag-65 burn produces,
+skipping the stake's M-2 custody check — the flag can never be set (the stake BurnAssetAdmin
+needs a live asset admin), so EVERY later top-up is refused: deployment is disabled for good. -/
+theorem direct_burn_disables_topup (ops : List Op) :
+    ∀ w w', w.sp.auth.assetAdmin = 0 → w.sp.burned = false → runOps w ops = some w' →
+      w'.sp.burned = false ∧ ∀ a, topUp w' a = none := by
+  induction ops with
+  | nil =>
+    intro w w' _ hB h
+    simp only [runOps, Option.some.injEq] at h; subst h
+    exact ⟨hB, fun a => by simp [topUp, hB]⟩
+  | cons o os ih =>
+    intro w w' hA hB h
+    simp only [runOps] at h
+    cases hs : step w o with
+    | none => rw [hs] at h; exact absurd h (by simp)
+    | some w1 =>
+      rw [hs] at h
+      obtain ⟨hA1, hB1⟩ := burn_step w w1 o hA hB hs
+      exact ih w1 w' hA1 hB1 h
+
+/-! ===========================================================================
+    SECTION 9: findings (machine-checked) and NON-VACUITY witnesses
+    =========================================================================== -/
+
+/-- A FIRST_LOSS pool just after its genesis deposit: staker 5 owns `1e9` LP, `MIN_LIQ` dead LP,
+`1_000_001_000` atoms liquid, nothing deployed, Live market with 20 tokens of trader capital and
+no insurance. `pa` = pool admin, `ua` = upgrade authority; the asset admin is burned through the
+stake (flag set), both insurance keys bound to the pool PDA (`pda = id`, pool 9). -/
+def wb (tgt hys pa ua : Nat) : World :=
+  { core := { C := 20000000, I := 0, R := 0, S := 0, F := 0, V := 20000000, T := 20000000,
+              pfl := fun _ => 0 }
+    adl := 0
+    others := fun _ => 0
+    live := true
+    un := { U := 0, uc := 0, us := 0 }
+    sp := { dep := 1000001000, wd := 0, fl := 0, ret := 0, supply := 1000001000, sv := 1000001000,
+            cooldown := 0, pool := 9, resolved := false, burned := true, tgt := tgt, buf := 3000,
+            hys := hys, auth := ⟨0, pa, 0, 9⟩, insOp := 9 }
+    pda := id
+    upAuth := ua
+    tok := upd (fun _ => 0) 7 5000000
+    lp := upd (fun _ => 0) 5 1000000000
+    slot := fun _ => 0 }
+
+theorem wb_inv (tgt hys pa ua : Nat) : WInv (wb tgt hys pa ua) :=
+  ⟨⟨rfl, Nat.le_refl _⟩, (by decide : 0 + 0 ≤ 1000001000 + 0), rfl, rfl,
+    Or.inr (by decide : MIN_LIQ ≤ 1000001000),
+    fun h => absurd h (by decide : ¬ (1000001000 = 0)),
+    fun ks hnd => Nat.le_trans (sum_single_le 5 1000000000 ks hnd)
+      (by decide : 1000000000 ≤ 1000001000 - MIN_LIQ)⟩
+
+/-- The default-configured pool (target 5000 bps, hysteresis 500 bps), admin 7, upgrade auth 1. -/
+def wG : World := wb 5000 500 7 1
+theorem wG_inv : WInv wG := wb_inv _ _ _ _
+
+/-- The same pool with ZERO KEY: both admins burned, both insurance keys bound, upgrade authority
+burned. -/
+def wZ : World := wb 5000 500 0 0
+theorem wZ_zero : ZeroKeyW wZ := ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+
+/-- A pre-genesis pool (no supply, nothing booked). -/
+def w00 : World :=
+  { wG with sp := { wG.sp with dep := 0, supply := 0, sv := 0 }, lp := fun _ => 0 }
+theorem w00_inv : WInv w00 :=
+  ⟨⟨rfl, Nat.le_refl _⟩, Nat.le_refl _, rfl, rfl, Or.inl rfl,
+    fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩, fun ks _ => by
+      show (ks.map (fun _ => 0)).sum ≤ 0 - MIN_LIQ
+      rw [sum_zero]; exact Nat.zero_le _⟩
+
+theorem reach_inv (w : World) (hw : WInv w) (ops : List Op) (h : (runOps w ops).isSome = true) :
+    WInv ((runOps w ops).get h) :=
+  sv1_conservation_trace ops w _ hw (Option.some_get h).symm
+
+/-- **`sv5_deploy_after_burn`** (Gemini P0-1 / SV5 reversal): with ZERO KEY, deployment is still
+live and permissionless — a sync tops up the market's insurance (the b754dcf claim that
+deployment dies with the admin is false for c83fc2d). -/
+theorem sv5_deploy_after_burn :
+    WInv wZ ∧ ZeroKeyW wZ ∧
+      (runOps wZ [.sync true]).map (fun w => (w.sp.fl, w.deployed, w.un.us)) =
+        some (500000500, 500000500, 500000500) :=
+  ⟨wb_inv _ _ _ _, wZ_zero, by decide⟩
+
+/-- **`sv4_liquidity_can_block_exit`** (Gemini P0-2): after the (permissionless) default deployment,
+the sole staker's FULL exit is refused only by the liquidity buffer (`LiquidityBufferExhausted`):
+nonzero LP, cooldown elapsed, payout nonzero but above the liquid value; half the position exits. -/
+theorem sv4_liquidity_can_block_exit :
+    (runOps wG [.sync true]).map (fun w =>
+      ((withdraw w 5 1000000000 1).isNone, w.payout 1000000000, w.liquid,
+        (withdraw w 5 500000000 1).isSome)) =
+      some (true, 1000000000, 500000500, true) := by decide
+
+/-- **`rv_cooldown_exclusive`** (GH#268): at the boundary slot `now = last + cooldown` the
+withdrawal is refused; one slot later it succeeds. -/
+theorem rv_cooldown_exclusive :
+    withdraw wG 5 1000 0 = none ∧ (withdraw wG 5 1000 1).isSome = true := by decide
+
+/-- **`rv_dead_shares`** (V2.2 N7 + `MINIMUM_LIQUIDITY`): the genesis deposit of `1_000_001_000`
+mints `1_000_001_000` LP of which `1000` are dead; the depositor holds `1e9`, and a genesis deposit
+of at most `MIN_LIQ` is refused. -/
+theorem rv_dead_shares :
+    (runOps w00 [.deposit 7 1000000 0]).map (fun w => (w.sp.supply, w.lp 7)) =
+      some (1000000, 999000) ∧ deposit w00 7 1000 0 = none := by decide
+
+/-- The W-1 trace: target lowered to 10 bps by the protocol authority's configuration, hysteresis 0;
+three permissionless syncs and two partial exits. -/
+def opsW1 : List Op :=
+  [.sync true, .withdraw 5 999000000 1, .sync true, .withdraw 5 999500 2, .sync true]
+
+/-- **`rv_w1_sync_small_U`** (F-M2-W1, Gemini P1-4, on the c83fc2d path): from a valid genesis pool,
+permissionless syncs and ordinary exits shrink the units ledger to `U = 1` (the W-1 minimum binds
+only at genesis). -/
+theorem rv_w1_sync_small_U :
+    (runOps (wb 10 0 7 1) opsW1).map (fun w => (w.un.U, w.un.us, w.core.I)) = some (1, 1, 1) := by
+  decide
+
+/-- **`rv_w1_topup_dos`** (F-M2-W1): at `U = 1`, a 15-token fee inflow makes every top-up below
+15 tokens mint zero units, so the stake refuses it (`InsuranceUnitsMismatch`): deployment DoS. -/
+theorem rv_w1_topup_dos :
+    (runOps (wb 10 0 7 1) (opsW1 ++ [.feeIn 15000000])).map (fun w =>
+      ((topUp w 1000000).isNone, expTopup 1000000 w.un.U w.core.I)) = some (true, 0) := by decide
+
+/-- **`rv_r2_gh654_forfeit`** (F-M2-R2 with GH#654, Gemini P0-3, on the c83fc2d path): from the
+`U = 1` state after a 15-token fee inflow, the protocol authority's target change and ONE
+permissionless sync recover only half of the stake's deployed value: the R-2 class exemption
+burns the stake's single unit, the pool value halves (`15_001_500 → 7_500_750`) and `7_500_750`
+atoms stay in `I` with no unit; the NEXT permissionless sync runs the GH#654 genesis and credits
+all of it to the CREATOR class. -/
+theorem rv_r2_gh654_forfeit :
+    (runOps (wb 10 0 7 1) (opsW1 ++ [.feeIn 15000000])).map (fun w => w.pv5) = some 15001500 ∧
+    (runOps (wb 10 0 7 1) (opsW1 ++ [.feeIn 15000000, .setTarget 1 5000, .sync true])).map
+      (fun w => (w.pv5, w.un.U, w.un.us, w.core.I)) = some (7500750, 0, 0, 7500750) ∧
+    (runOps (wb 10 0 7 1) (opsW1 ++ [.feeIn 15000000, .setTarget 1 5000, .sync true,
+      .sync true])).map (fun w => (w.un.uc, w.creatorEnt)) = some (7500750, 7500750) := by
+  decide
+
+/-- A pool whose ledger has two units, one per class, after fee growth (`I = 30` tokens). -/
+def wR : World :=
+  { wG with
+    core := { wG.core with I := 30000000, V := 50000000, T := 50000000 }
+    un := { U := 2, uc := 1, us := 1 }
+    sp := { wG.sp with dep := 11001000, fl := 1001000, supply := 11001000, sv := 10000000 }
+    lp := upd (fun _ => 0) 5 11000000 }
+
+theorem wR_inv : WInv wR :=
+  ⟨⟨rfl, Nat.le_refl _⟩, (by decide : 0 + 1001000 ≤ 11001000 + 0), rfl, rfl,
+    Or.inr (by decide : MIN_LIQ ≤ 11001000),
+    fun h => absurd h (by decide : ¬ (11001000 = 0)),
+    fun ks hnd => Nat.le_trans (sum_single_le 5 11000000 ks hnd)
+      (by decide : 11000000 ≤ 11001000 - MIN_LIQ)⟩
+
+/-- **`rv_r2_sync_forfeit`** (F-M2-R2, direct): one permissionless sync recovers `2.5M` by burning
+the stake's single unit (exempt as `burned == class_units`; WITHOUT the exemption the 1-bp test
+refuses it), and the creator class's value jumps `15M → 27.5M`: `12.5M` of stakers' deployed
+insurance moves to the creator. The pool value falls `25M → 12.5M`. -/
+theorem rv_r2_sync_forfeit :
+    (runOps wR [.sync true]).map (fun w => (w.creatorEnt, w.pv5, w.un.us, w.sp.ret)) =
+      some (27500000, 12500000, 0, 2500000) ∧
+    wR.creatorEnt = 15000000 ∧ wR.pv5 = 25000000 ∧
+    burnAdmissible 2500000 1 2 30000000 1 = true ∧
+    burnAdmissibleFixed 2500000 1 2 30000000 = false := by decide
+
+/-- A pool whose admin is about to burn the asset admin DIRECTLY in the wrapper. -/
+def wD : World := { wG with sp := { wG.sp with burned := false, auth := ⟨7, 7, 0, 9⟩ } }
+theorem wD_inv : WInv wD := wG_inv
+
+/-- **`rv_direct_burn_disables_topup`** (F-M2-BURN): a direct wrapper burn of the asset admin
+(frozen `AuthOp.burnAssetAdmin`, no M-2 check, no pool flag) makes the stake BurnAssetAdmin fail
+and every sync top-up fail forever (`direct_burn_disables_topup`), while the stake route works. -/
+theorem rv_direct_burn_disables_topup :
+    (runOps wD [.auth (.burnAssetAdmin 7), .burnAssetViaStake 7]).isNone = true ∧
+    (runOps wD [.auth (.burnAssetAdmin 7), .sync true]).isNone = true ∧
+    (runOps wD [.burnAssetViaStake 7, .sync true]).isSome = true ∧
+    (∀ ops w', runOps ((runOps wD [.auth (.burnAssetAdmin 7)]).get (by decide)) ops = some w' →
+      ∀ a, topUp w' a = none) :=
+  ⟨by decide, by decide, by decide, fun ops w' h =>
+    (direct_burn_disables_topup ops _ w' (by decide) (by decide) h).2⟩
+
+/-- **`rv_reset_not_bricked`** (Gemini P1-1, CLOSED): after a loss wipes `I` with units
+outstanding, the next sync RESETS the ledger and mints 1:1 (b754dcf refused here forever). -/
+theorem rv_reset_not_bricked :
+    (runOps wG [.sync true, .absorb 500000500, .sync true]).map
+      (fun w => (w.un.U, w.un.uc, w.un.us, w.core.I)) =
+      some (250000250, 0, 250000250, 250000250) := by decide
+
+/-- **`rv_recover_needs_live`** (Gemini P1-2): no sync on a non-Live market or a resolved pool. -/
+theorem rv_recover_needs_live :
+    (runOps wR [.sync true]).isSome = true ∧
+    sync { wR with live := false } true = none ∧
+    sync { wR with sp := { wR.sp with resolved := true } } true = none := by decide
+
+/-! ### Non-vacuity witnesses, one per theorem family -/
+
+-- mintBase_cases: all three branches are inhabited.
+example : (mintBase ⟨0, 0, 0⟩ 5000000 1000000).uc = 5000000 ∧
+    (mintBase ⟨4, 1, 3⟩ 0 7).U = 0 ∧ (mintBase ⟨4, 1, 3⟩ 8 7).U = 4 ∧
+    (mintBase ⟨4, 1, 3⟩ 8 7).uc = 1 ∧ (mintBase ⟨4, 1, 3⟩ 8 7).us = 3 := by decide
+-- topup_poly / topup_deployed_le, recover_poly / recover_deployed_le, split_floor_bounds,
+-- floor_add_le
+example : ∃ us U I a m : Nat, us ≤ U ∧ 0 < U ∧ m * I ≤ a * U ∧ 0 < m ∧ us < U :=
+  ⟨1, 2, 4, 4, 2, by decide⟩
+example : ∃ us U I r b : Nat, b ≤ us ∧ us ≤ U ∧ r ≤ I ∧ r * U ≤ b * I ∧ 0 < U ∧ 0 < r ∧ us < U :=
+  ⟨1, 2, 30, 2, 1, by decide⟩
+example : ∃ uc us U I : Nat, uc + us = U ∧ 0 < U ∧ 0 < uc ∧ 0 < us ∧
+    uc * I / U + us * I / U + 1 = I := ⟨1, 1, 2, 3, by decide⟩
+example : (5 + 5) / 3 = 5 / 3 + 5 / 3 + 1 := by decide
+-- topup_mint_le, topup_nogen_refused (its hypotheses are jointly unsatisfiable by design: the
+-- lemma IS the refusal; each hypothesis alone is satisfiable)
+example : unitsForTopup 3 2 4 = some 1 ∧ unitsForTopup 5 0 7 = some 5 ∧ 7 + 5 < GEN_MIN ∧
+    mintAdmissible 5 5 0 7 = false := by decide
+-- topup_units_le: a plain-branch top-up
+example : ∃ u : Units, ∃ I a m : Nat, u.uc + u.us = u.U ∧ 0 < a ∧ 0 < u.uc ∧
+    unitsForTopup a (mintBase u I a).U I = some m ∧ mintAdmissible a m (mintBase u I a).U I = true :=
+  ⟨⟨2000000, 1000000, 1000000⟩, 2000000, 1000000, 1000000, by decide⟩
+-- r2_exempt_overpay_le_one_unit: tight (1 atom asked, a whole 15M unit burned)
+example : unitsToBurn 1 1 15000001 = some 1 ∧ 1 * 15000001 / 1 - 1 = 15000000 ∧
+    1 * 15000001 / 1 ≤ 1 + 15000001 / 1 := by decide
+-- r2_full_exit_needs_no_exemption: a genuine full exit of a class smaller than U
+example : ∃ cls U If b, cls < U ∧ unitsToBurn (cls * If / U) U If = some b ∧ 0 < b :=
+  ⟨1, 3, 10, 1, by decide⟩
+-- calcCol_le_pool, calc_roundtrip_no_profit / sv4_roundtrip_no_profit
+example : calcCol 10 7 10 = some 7 ∧ calcLp 10 7 5 = some 6 ∧ calcCol 16 12 6 = some 4 := by
+  decide
+-- handler specs / SV1 tie, trace, value flow / SV2 footprint, isolation / SV4 trader backing:
+-- every op kind succeeds from an invariant state.
+example : WInv wG ∧ (step wG (.deposit 7 1000000 0)).isSome = true ∧
+    (step wG (.withdraw 5 1000 1)).isSome = true ∧ (step wG (.sync true)).isSome = true ∧
+    (step wG (.setResolved 7)).isSome = true ∧ (step wG (.setTarget 7 4000)).isSome = true ∧
+    (step wG (.setTarget 1 6000)).isSome = true ∧
+    (step wG (.auth (.burnPoolAdmin 7))).isSome = true ∧ (step wG (.feeIn 1000)).isSome = true ∧
+    (step wG (.absorb 1000)).isSome = true :=
+  ⟨wG_inv, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide⟩
+example : (runOps wG [.sync true, .withdraw 5 1000 1, .returnIns 7 1000]).isSome = true ∧
+    (runOps wD [.bind 7, .burnAssetViaStake 7]).isSome = true ∧
+    (step { wD with sp := { wD.sp with insOp := 7 } } (.opTag65 7 8 true)).isSome = true := by
+  decide
+-- sv1_no_orphan: the pre-genesis state satisfies the invariant and accepts the genesis deposit.
+example : WInv w00 ∧ w00.sp.supply = 0 ∧ (step w00 (.deposit 7 1000000 0)).isSome = true :=
+  ⟨w00_inv, rfl, by decide⟩
+-- supply_step / sv1_supply_stays_positive
+example : WInv wG ∧ MIN_LIQ ≤ wG.sp.supply := ⟨wG_inv, by decide⟩
+-- sv3_creator_sync (creator class present, both branches) and the reset branch
+example : ∃ w w', WInv w ∧ 0 < w.creatorEnt ∧ sync w true = some w' :=
+  ⟨wR, _, wR_inv, by decide, (Option.some_get (by decide)).symm⟩
+example : ∃ w w', WInv w ∧ w.un.U ≠ 0 ∧ w.core.I = 0 ∧ sync w true = some w' :=
+  ⟨(runOps wG [.sync true, .absorb 500000500]).get (by decide), _, reach_inv _ wG_inv _ _,
+    by decide, by decide, (Option.some_get (by decide)).symm⟩
+-- sv3_gh654_genesis_credit (U = 0 < I, a top-up succeeds)
+example : ∃ w w', WInv w ∧ w.un.U = 0 ∧ 0 < w.core.I ∧ topUp w 1000000 = some w' :=
+  ⟨(runOps wG [.feeIn 5000000]).get (by decide), _, reach_inv _ wG_inv _ _, by decide, by decide,
+    (Option.some_get (by decide)).symm⟩
+-- sv3_recover_burns_stake_only, sv3_sync_recover_cost_le_one_unit: exempt and non-exempt burns
+example : ∃ w w', WInv w ∧ recoverIns w 2500000 true = some w' :=
+  ⟨wR, _, wR_inv, (Option.some_get (by decide)).symm⟩
+example : ∃ w w', WInv w ∧ 1 < w.un.us ∧ recoverIns w 1000000 true = some w' :=
+  ⟨(runOps wG [.sync true]).get (by decide), _, reach_inv _ wG_inv _ _, by decide,
+    (Option.some_get (by decide)).symm⟩
+-- sv3_sync_no_price_rise: both sync branches from invariant states
+example : (sync wG true).isSome = true ∧ (sync wR true).isSome = true := by decide
+-- sv3_absorb: a loss beyond I (residual > 0) with units outstanding
+example : ∃ w w', WInv w ∧ 0 < w.un.U ∧ w.core.I < 600000000 ∧ absorb w 600000000 = some w' :=
+  ⟨(runOps wG [.sync true]).get (by decide), _, reach_inv _ wG_inv _ _, by decide, by decide, rfl⟩
+-- sv4_withdraw_ok / sv4_withdraw_guards / sv4_payout_le_pool
+example : WInv wG ∧ 0 < 1000 ∧ 1000 ≤ wG.lp 5 ∧ wG.slot 5 + wG.sp.cooldown < 1 ∧
+    0 < wG.payout 1000 ∧ wG.payout 1000 ≤ wG.liquid := ⟨wG_inv, by decide⟩
+-- sv4_withdraw_exact: every refusal branch is inhabited, and so is success
+example : withdraw wG 5 0 1 = none ∧ withdraw wG 5 1000000001 1 = none ∧
+    withdraw wG 5 1000 0 = none ∧ (withdraw wG 5 1000 1).isSome = true := by decide
+example : (runOps wG [.sync true, .absorb 500000500]).map
+    (fun w => (w.payout 1, (withdraw w 5 1 1).isNone)) = some (0, true) := by decide
+-- ZeroKeyW / sv5_admin_ops_refused / sv5_zero_key_step / sv5_zero_key_trace /
+-- sv5_no_key_blocks_exit: a zero-key invariant world in which ops still succeed
+example : ZeroKeyW wZ ∧ WInv wZ ∧ (step wZ (.deposit 7 1000000 0)).isSome = true ∧
+    (step wZ (.withdraw 5 1000 1)).isSome = true ∧ (step wZ (.sync true)).isSome = true :=
+  ⟨wZ_zero, wb_inv _ _ _ _, by decide, by decide, by decide⟩
+-- zero_key_absorbing (ZeroKey satisfiable); burned_unbound_residual_key (via D2b's witness)
+example : ZeroKey id 9 ⟨0, 0, 0, 9⟩ := ⟨rfl, rfl, rfl, rfl⟩
+-- authStep_assetAdmin / burn_step / direct_burn_disables_topup: see rv_direct_burn_disables_topup.
 
 end Percolator.StakeVaultV5

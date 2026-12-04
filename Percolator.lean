@@ -46,3 +46,4 @@ import Percolator.Verify.UserLpInvariants
 import Percolator.Verify.Composition
 import Percolator.StakeMath
 import Percolator.StakeVault
+import Percolator.StakeVaultV5
