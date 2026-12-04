@@ -51,3 +51,5 @@ import Percolator.Verify.U4U6Compiled
 import Percolator.Verify.UserLedger
 import Percolator.Verify.Composition
 import Percolator.Verify.HygieneCheck
+import Percolator.TrancheMath
+import Percolator.TrancheVault
