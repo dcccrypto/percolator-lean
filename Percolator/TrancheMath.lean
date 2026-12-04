@@ -23,8 +23,18 @@
      *Spec-compliant alternative (documented, not adopted):* separate flat `PercolatorVault`
      instances (one per risk class), no waterfall inside one vault; the creator's cushion would
      then be an ordinary LP position with no priority.
-  2. **Genesis dead shares added to the senior mint (departure from V2.2 Rust, TOWARD Toly's
-     spec).** V2.2 `senior_shares_for_deposit` mints 1:1 at `S = 0` with no dead shares. This
+  2'. **AMENDMENT v3 / Decision 3 — NO dead shares on senior genesis (departure FROM Toly's
+     spec).** Khubair decision: keep V2.2's 1:1 senior genesis (`seniorMintV22`, N1). This gives
+     up `PercolatorVault`'s `DEAD_PV_SHARES` first-depositor defense. Proved exposure: victim
+     loss ≤ one post-deposit share price (`n2a_victim_loss_bound`); with NO floor a donor CAN
+     profit (`n2b_profitable_skim_floor0`, profit ≤ victim loss, worst case ≈ d/2 at S = 1);
+     with ANY floor ≥ 1 the donor cannot profit (`n2b_donor_no_profit_with_floor`).
+     NOTE: the V2.2 tag-77 PROCESSOR does lock `LP_VAULT_MINIMUM_LIQUIDITY = 1000` dead shares
+     at genesis on the senior path too (`seniorMintProc`, `n2c_processor_genesis_floor`); only
+     the pure fn is 1:1. *Spec-compliant alternative:* re-enable DEAD (item 2 below, retained
+     and still proved as `seniorMint` / `genesis_dead_shares`).
+  2. **(v1/v2, SUPERSEDED by 2') Genesis dead shares added to the senior mint (departure from
+     V2.2 Rust, TOWARD Toly's spec).** V2.2 `senior_shares_for_deposit` mints 1:1 at `S = 0` with no dead shares. This
      port uses `PercolatorVault`'s Issue-#13 rule (`DEAD_PV_SHARES`, `S' = senior + amount`), so
      `seniorMint` agrees with `pvMintSharesNat` on every admitted deposit
      (`seniorMint_agrees_pvMint`). Alternative: V2.2 1:1 genesis (rejected: first-depositor
@@ -507,7 +517,12 @@ theorem sum_redemptions_snapshot_solvent (bs : List Nat) (senior S : Nat)
   refine Nat.le_trans (hstep bs) (Nat.div_le_of_le_mul ?_)
   exact Nat.mul_le_mul_right senior hsum
 
-/-! ### B6 — genesis dead shares -/
+/-! ### B6 — genesis dead shares
+
+    **SUPERSEDED by Amendment v3 (Decision 3).** `seniorMint` / `genesis_dead_shares` model the
+    `PercolatorVault` dead-share rule; they stay as PROVED facts about the spec-compliant
+    alternative ("re-enable DEAD"). The V2.2 rules the port now follows are `seniorMintV22`
+    (pure fn, N1) and `seniorMintProc` (tag-77 processor, N2c) at the end of this file. -/
 
 /-- **B6 `genesis_dead_shares`** (`first_deposit_locks_donation` analogue): at senior genesis with
     any pre-existing senior value `don` (donated / backlog), an admitted deposit
@@ -646,5 +661,219 @@ example : juniorWithdrawAllowed 1_000 100 99 1 0 = false := by decide
 example : juniorWithdrawAllowed 70 0 0 70 1_000 = true := by decide
 example : seniorImpaired 90 100 = true := by decide
 example : seniorDeposit 150 100 50 1_000 = some (500, 1_500) := by decide
+
+/-! ===========================================================================
+    AMENDMENT v3 — DECISION 3: V2.2 1:1 senior genesis (N1, N2a–c)
+    =========================================================================== -/
+
+/-- EXACT port of `vault_lp_v18::senior_shares_for_deposit`, returning
+    `(minted, post-deposit senior value)`: genesis (`S = 0`) mints `amount` 1:1 with NO dead
+    shares; `senior = 0` with supply fails closed; otherwise `floor(amount * S / senior)`
+    (the pure fn does not refuse a zero mint — the processor does, see `seniorMintProc`). -/
+def seniorMintV22 (amount S senior : Nat) : Option (Nat × Nat) :=
+  if S = 0 then some (amount, senior + amount)
+  else if senior = 0 then none
+  else some (amount * S / senior, senior + amount)
+
+/-- **N1 `genesis_v22_one_to_one`** (frozen form): the V2.2 genesis mints exactly `amount`. -/
+theorem genesis_v22_one_to_one (amount senior : Nat) :
+    seniorMintV22 amount 0 senior = some (amount, senior + amount) := by
+  simp [seniorMintV22]
+
+example : seniorMintV22 1 0 0 = some (1, 1) := genesis_v22_one_to_one 1 0
+
+/-- `LP_VAULT_MINIMUM_LIQUIDITY` (v16_program.rs:1045). -/
+def LP_VAULT_MINIMUM_LIQUIDITY : Nat := 1_000
+
+/-- Tag-77 PROCESSOR rule (`handle_deposit_to_lp_vault`, v16_program.rs:32522–32559) with a
+    genesis floor `F`: shares from the pure fn; zero shares refused (Custom 41); at genesis the
+    depositor gets `shares - F` (must be `> 0`, Custom 50) while the supply grows by the FULL
+    `shares`, so `F` shares are dead. Returns `(minted to depositor, new supply)`.
+    V2.2 ships `F = LP_VAULT_MINIMUM_LIQUIDITY`; `F = 0` is Decision 3 read literally. -/
+def seniorMintProc (F amount S senior : Nat) : Option (Nat × Nat) :=
+  match seniorMintV22 amount S senior with
+  | none => none
+  | some (sh, _) =>
+    if sh = 0 then none
+    else if S = 0 then (if F < sh then some (sh - F, S + sh) else none)
+    else some (sh, S + sh)
+
+/-- With `F = 0` the processor is the pure V2.2 fn plus the zero-mint refusal. -/
+theorem seniorMintProc_zero_floor (amount S senior m S' : Nat)
+    (h : seniorMintProc 0 amount S senior = some (m, S')) :
+    0 < m ∧ S' = S + m ∧ seniorMintV22 amount S senior = some (m, senior + amount) := by
+  unfold seniorMintProc at h
+  unfold seniorMintV22 at h ⊢
+  by_cases hS : S = 0
+  · simp only [hS, ↓reduceIte] at h ⊢
+    by_cases ha : amount = 0
+    · simp [ha] at h
+    · simp only [ha, ↓reduceIte, show 0 < amount by omega, Nat.sub_zero, Option.some.injEq,
+        Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h; exact ⟨by omega, by omega, rfl⟩
+  · simp only [hS, ↓reduceIte] at h ⊢
+    by_cases hz : senior = 0
+    · simp [hz] at h
+    · simp only [hz, ↓reduceIte] at h ⊢
+      by_cases hm : amount * S / senior = 0
+      · simp [hm] at h
+      · simp only [hm, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h; exact ⟨Nat.pos_of_ne_zero hm, rfl, rfl⟩
+
+example : seniorMintProc 0 5 0 0 = some (5, 5) := by decide
+
+/-- **N2c (floor PRESENT in the processor)**: the V2.2 tag-77 genesis locks
+    `LP_VAULT_MINIMUM_LIQUIDITY = 1000` dead shares: a genesis deposit of `amount` is admitted iff
+    `amount > 1000`, mints `amount - 1000` to the depositor and sets the supply to `amount`. -/
+theorem n2c_processor_genesis_floor (amount senior : Nat) :
+    seniorMintProc LP_VAULT_MINIMUM_LIQUIDITY amount 0 senior =
+      if 1_000 < amount then some (amount - 1_000, amount) else none := by
+  unfold seniorMintProc seniorMintV22 LP_VAULT_MINIMUM_LIQUIDITY
+  by_cases ha : amount = 0
+  · simp [ha]
+  · simp only [↓reduceIte, ha, Nat.zero_add]
+
+example : seniorMintProc LP_VAULT_MINIMUM_LIQUIDITY 1_500 0 0 = some (500, 1_500) := by decide
+example : seniorMintProc LP_VAULT_MINIMUM_LIQUIDITY 1_000 0 0 = none := by decide
+
+/-! ### N2 — first-depositor / donation exposure (pure kernel)
+
+Scenario (frozen): genesis deposit `a0` ⇒ supply `S = a0`, senior value `senior0 = a0`; a donor
+raises the senior value by `d` (in V2.2 the ONLY channel is the senior fee-share crank,
+`BookOp.crank`: a direct token donation raises `V` but not `C`, so it lands in the JUNIOR —
+`split` caps the senior at `C`); then a victim deposits `av` at senior value `P = a0 + d`:
+`mv = floor(av*S/P)` (must be `> 0`, the processor refuses a zero mint) and can immediately
+redeem `floor(mv*(P+av)/(S+mv))`. -/
+
+/-- Victim `(shares, immediately redeemable)` at supply `S`, senior value `P`. -/
+def n2Victim (S P av : Nat) : Nat × Nat :=
+  (av * S / P, (av * S / P) * (P + av) / (S + av * S / P))
+
+/-- The frozen N2a bound `loss ≤ d*mv/(S+mv) + 1` is FALSE (not only by rounding: in reals the
+    loss here is 3.25 > 2.75 + 0). Counter-witness `a0 = 3, d = 11, av = 9`: `mv = 1`,
+    redeemable `5`, loss `4 > 11*1/4 + 1 = 3`. -/
+theorem n2a_frozen_form_false :
+    let S := 3; let d := 11; let av := 9
+    let mv := (n2Victim S (S + d) av).1; let red := (n2Victim S (S + d) av).2
+    0 < mv ∧ ¬ (av - red ≤ d * mv / (S + mv) + 1) := by decide
+
+/-- **N2a `victim_loss_bound`** (corrected, PROVED): the victim's loss is at most one
+    post-deposit share price: `loss ≤ (d + S - 1)/(S + mv) + 1`. The skim is bounded by the value
+    the donor/first depositor put in (`d` plus their own `S`), divided over `S + mv ≥ S + 1`. -/
+theorem n2a_victim_loss_bound (S d av : Nat) (hS : 0 < S)
+    (hmv : 0 < (n2Victim S (S + d) av).1) :
+    av - (n2Victim S (S + d) av).2 ≤ (d + S - 1) / (S + (n2Victim S (S + d) av).1) + 1 := by
+  simp only [n2Victim] at *
+  generalize hmvdef : av * S / (S + d) = mv at *
+  have hP : 0 < S + d := by omega
+  have hT : 0 < S + mv := by omega
+  -- floor facts
+  have h2 : av * S < (S + d) * (mv + 1) := by
+    rw [← hmvdef]; exact Nat.lt_mul_div_succ (av * S) hP
+  have h1 : mv * (S + d + av) < (S + mv) * (mv * (S + d + av) / (S + mv) + 1) :=
+    Nat.lt_mul_div_succ _ hT
+  have h3 : d + S - 1 < (S + mv) * ((d + S - 1) / (S + mv) + 1) := Nat.lt_mul_div_succ _ hT
+  generalize mv * (S + d + av) / (S + mv) = red at *
+  generalize (d + S - 1) / (S + mv) = q at *
+  -- expand products into linear facts over product atoms
+  have e1 : (S + d) * (mv + 1) = mv * S + mv * d + (S + d) := by
+    rw [Nat.mul_add, Nat.mul_one, Nat.add_mul, Nat.mul_comm S mv, Nat.mul_comm d mv]
+  have e2 : mv * (S + d + av) = mv * S + mv * d + mv * av := by rw [Nat.mul_add, Nat.mul_add]
+  have e3 : (S + mv) * (red + 1) = S * red + mv * red + (S + mv) := by
+    rw [Nat.mul_add, Nat.mul_one, Nat.add_mul]
+  have e4 : (S + mv) * (q + 1) = S * q + mv * q + (S + mv) := by
+    rw [Nat.mul_add, Nat.mul_one, Nat.add_mul]
+  apply Nat.le_of_not_lt
+  intro hlt
+  have hle : red + q + 2 ≤ av := by omega
+  have hm := Nat.mul_le_mul_left (S + mv) hle
+  have e5 : (S + mv) * (red + q + 2) = S * red + mv * red + (S * q + mv * q) + 2 * (S + mv) := by
+    rw [Nat.mul_add, Nat.mul_add, Nat.add_mul, Nat.add_mul]; omega
+  have e6 : (S + mv) * av = av * S + mv * av := by rw [Nat.add_mul, Nat.mul_comm S av]
+  rw [e5, e6] at hm
+  rw [e1] at h2; rw [e2, e3] at h1; rw [e4] at h3
+  omega
+
+example : 0 < (n2Victim 3 14 9).1 := by decide
+
+/-- Donor (= genesis depositor, holding `a0 - F` of the `a0` supply; `F` dead) redeems all after
+    the victim. Donor paid `a0 + d`. -/
+def n2DonorOut (F a0 d av : Nat) : Nat :=
+  (a0 - F) * (a0 + d + av) / (a0 + (n2Victim a0 (a0 + d) av).1)
+
+/-- **N2b EXHIBIT (floor 0 = Decision 3 literal): a PROFITABLE skim exists.** `a0 = 1, d = 58`:
+    the donor pays `59`; a victim depositing `117` gets 1 share and can redeem only `88`; the donor
+    redeems `88`. Donor profit `29` = victim loss `29` (= `d/2`). LOGGED AS A FINDING. -/
+theorem n2b_profitable_skim_floor0 :
+    n2DonorOut 0 1 58 117 = 88 ∧ 1 + 58 < n2DonorOut 0 1 58 117 ∧
+    n2Victim 1 59 117 = (1, 88) := by decide
+
+/-- **N2b bound (floor 0)**: the donor's profit never exceeds the victim's loss (the skim is a
+    pure transfer from the victim, never value created). -/
+theorem n2b_profit_le_victim_loss (a0 d av : Nat) (ha : 0 < a0) :
+    n2DonorOut 0 a0 d av ≤ (a0 + d) + (av - (n2Victim a0 (a0 + d) av).2) := by
+  simp only [n2DonorOut, n2Victim, Nat.sub_zero]
+  generalize av * a0 / (a0 + d) = mv
+  have hT : 0 < a0 + mv := by omega
+  have hsum := (floor_add_bounds (a0 * (a0 + d + av)) (mv * (a0 + d + av)) (a0 + mv) hT).1
+  rw [← Nat.add_mul, Nat.mul_div_cancel_left _ hT] at hsum
+  omega
+
+/-- **N2b `donor_no_profit` (any genesis floor `F ≥ 1`, incl. V2.2's processor `F = 1000`)**:
+    once at least one dead share exists, the donor/first depositor can NEVER take out more than
+    they put in (`a0 + d`), whatever the victim deposits. -/
+theorem n2b_donor_no_profit_with_floor (F a0 d av : Nat) (hF : 1 ≤ F) (hFa : F < a0)
+    (hmv : 0 < (n2Victim a0 (a0 + d) av).1) :
+    n2DonorOut F a0 d av ≤ a0 + d := by
+  simp only [n2DonorOut, n2Victim] at *
+  generalize hmvdef : av * a0 / (a0 + d) = mv at *
+  have hP : 0 < a0 + d := by omega
+  have hT : 0 < a0 + mv := by omega
+  have h2 : av * a0 < (a0 + d) * (mv + 1) := by rw [← hmvdef]; exact Nat.lt_mul_div_succ _ hP
+  -- (a0 - F)(P + av) ≤ (a0 - 1)(P + av)
+  have hmono : (a0 - F) * (a0 + d + av) ≤ (a0 - 1) * (a0 + d + av) :=
+    Nat.mul_le_mul_right _ (by omega)
+  have eY : (a0 - 1) * (a0 + d + av) + (a0 + d + av) = a0 * (a0 + d) + av * a0 := by
+    rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel (by omega), Nat.mul_add,
+      Nat.mul_comm a0 av]
+  have eP : (a0 + d) * (mv + 1) = (a0 + d) * mv + (a0 + d) := by rw [Nat.mul_add, Nat.mul_one]
+  have eR : (a0 + mv) * (a0 + d + 1) = a0 * (a0 + d) + (a0 + d) * mv + (a0 + mv) := by
+    rw [Nat.mul_add, Nat.mul_one, Nat.add_mul, Nat.mul_comm mv (a0 + d)]
+  have hkey : (a0 - F) * (a0 + d + av) < (a0 + mv) * (a0 + d + 1) := by
+    rw [eR]; rw [eP] at h2; omega
+  have hdiv := Nat.div_mul_le_self ((a0 - F) * (a0 + d + av)) (a0 + mv)
+  have hlt : (a0 - F) * (a0 + d + av) / (a0 + mv) * (a0 + mv) < (a0 + d + 1) * (a0 + mv) := by
+    rw [Nat.mul_comm (a0 + d + 1)]; omega
+  have := Nat.lt_of_mul_lt_mul_right hlt
+  omega
+
+example : 0 < (n2Victim 1_500 (1_500 + 10) 3_000).1 := by decide
+
+/-- **N2c worst case at `S = 1` (floor 0)**: the victim's loss is at most `d/2 + 1`, and this is
+    attained (`d = 58`: loss `29`, which the donor captures — `n2b_profitable_skim_floor0`). -/
+theorem n2c_worst_case_S1 (d av : Nat) (hmv : 0 < (n2Victim 1 (1 + d) av).1) :
+    av - (n2Victim 1 (1 + d) av).2 ≤ d / 2 + 1 := by
+  have h := n2a_victim_loss_bound 1 d av (by decide) hmv
+  have hd : (d + 1 - 1) / (1 + (n2Victim 1 (1 + d) av).1) ≤ d / 2 := by
+    rw [Nat.add_sub_cancel]; exact Nat.div_le_div_left (by omega) (by decide)
+  omega
+
+example : 117 - (n2Victim 1 (1 + 58) 117).2 = 58 / 2 := by decide
+
+/-- **N2c with the V2.2 processor floor (`S ≥ 1000` after genesis)**: victim loss ≤ `d/1001 + 2`
+    — about 0.1% of the donor's injection, and the donor cannot profit
+    (`n2b_donor_no_profit_with_floor`). -/
+theorem n2c_worst_case_processor (S d av : Nat) (hS : 1_000 ≤ S)
+    (hmv : 0 < (n2Victim S (S + d) av).1) :
+    av - (n2Victim S (S + d) av).2 ≤ d / 1_001 + 2 := by
+  have h := n2a_victim_loss_bound S d av (by omega) hmv
+  generalize (n2Victim S (S + d) av).1 = mv at h hmv
+  have h1 : (d + S - 1) / (S + mv) ≤ (d + (S + 1)) / (S + 1) :=
+    Nat.div_le_div (by omega) (by omega) (by omega)
+  rw [Nat.add_div_right d (by omega)] at h1
+  have h2 : d / (S + 1) ≤ d / 1_001 := Nat.div_le_div_left (by omega) (by decide)
+  omega
+
+example : 0 < (n2Victim 1_000 (1_000 + 50_000) 60_000).1 := by decide
 
 end Percolator.TrancheMath
