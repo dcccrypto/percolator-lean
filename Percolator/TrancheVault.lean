@@ -71,23 +71,30 @@
      "liquidity/recall shortfall OR gate" (`oi_gate_exact`; frozen shape under positive payout +
      admissible earnings: `oi_gate_exact_frozen`). G1's "nothing else" is scoped to this
      satellite model; tag-77 refusals not modelled are listed in Section 5b.
-  4'. **AMENDMENT v3 / Decision 3 — no dead shares in the senior genesis (departure from Toly's
-     `DEAD_PV_SHARES`).** The vault's senior mint is the V2.2 processor rule
-     `seniorDepositV22 gfloor` (pure 1:1 genesis + zero-mint refusal + genesis floor). `gfloor = 0`
-     is Decision 3 read literally; the V2.2 tag-75 deposit processor actually ships
-     `gfloor = LP_VAULT_MINIMUM_LIQUIDITY = 1000` (`TrancheMath.n2c_processor_genesis_floor`).
-     All D1–D5/G theorems hold for EVERY `gfloor`. Exposure is proved in `TrancheMath` (N2a–c):
-     with `gfloor = 0` a donor CAN skim the next depositor (exhibited); with `gfloor ≥ 1` a single
-     victim cannot be skimmed. *Spec-compliant alternative:* re-enable dead shares (`gfloor ≥ 1`,
-     or `PercolatorVault`'s DEAD rule).
-     **fix1 — KHUBAIR'S DECISION STANDS: the port ships `gfloor = 0`** (witness worlds use 0).
-     FLAGGED FOR KHUBAIR (review P1-4): at `gfloor = 0` a sole first holder can SELF-RATCHET the
-     share price from one 1-atom senior fee crank by repeating deposit `2C-1` / redeem 1 share
-     (machine-checked here: `runRatchetV`, `C = 2 → 13` in 5 cycles; victim `25 → 19`). Bounded
-     in `TrancheMath`: claim grows by exactly the attacker's own net outlay, ≤ 1.5× per cycle
-     (`self_ratchet_growth_bound`), next depositor's loss ≤ `(C-1)/2 + 1`
-     (`self_ratchet_victim_loss`). FACT (not acted on): V2.2's tag-75 deposit handler carves
-     1000 dead shares at senior genesis (`n2c_processor_genesis_floor`).
+  4'. **AMENDMENT v3 / Decision 3 + gfloor = 1000 DECISION (Khubair, 4 Dec 2026 05:06 GMT).**
+     The vault's senior mint is the V2.2 processor rule `seniorDepositV22 gfloor` (pure 1:1
+     genesis + zero-mint refusal + genesis floor). The port SHIPS `gfloor = GFLOOR = 1000` =
+     V2.2 `LP_VAULT_MINIMUM_LIQUIDITY` (v16_program.rs:1045; tag-75 genesis carve-out :32541-32559);
+     all witness worlds use it (`w0`, `wFresh`, `wGen`). This SUPERSEDES "port ships gfloor = 0".
+     All D1–D5/G theorems remain GENERIC in `gfloor` (hold for every value).
+     *Relation to Toly's spec:* with `gfloor = 1000` the no-dead-shares departure DISAPPEARS at
+     senior genesis — 1000 unowned, never-redeemable shares are created at the first senior
+     deposit, matching V2.2 and equal in size/effect to `PercolatorVault`'s `DEAD_PV_SHARES` on a
+     fresh vault (`TrancheMath` header item 2' states the residual formula difference). The OI
+     reservation gate departure (item 4, G1–G4) is UNCHANGED by this decision.
+     Proved here (Section 8): every invariant/reachable gfloor-1000 state has `S = 0 ∨
+     S ≥ 1000 + owned` (`gfloor_supply_floor`, trace `gfloor_supply_floor_run`), so the
+     self-ratchet's sole-holder start `S = 1` is unreachable (`ratchet_start_unreachable`,
+     `wRatchet_not_inv_gfloor`); dead shares are never redeemed (`dead_shares_never_redeemed`,
+     `dead_shares_unowned`); after ANY run from genesis a victim's loss is ≤ `(C - S)/1001 + 2`
+     (`gfloor_victim_bound_run`, `victim_loss_vault`); `runRatchetV` from a gfloor-1000 state is
+     refused or harmless (`runRatchetV_gfloor_blocked`; the review's 5-cycle trace leaves the
+     price exactly 1 and the 25-atom victim whole). RESIDUAL: the attacker/first depositor loses
+     the dead shares' value (witness: exits with 999_000 of 1_000_000) — cost, not theft.
+     *REJECTED VARIANT `gfloor = 0` (kept as proved facts):* Decision 3 read literally; a donor
+     can skim (`TrancheMath.n2b_profitable_skim_floor0`) and a sole `S = 1` holder can
+     SELF-RATCHET (review P1-4; `runRatchetV` on `wRatchet`, `C = 2 → 13` in 5 cycles, victim
+     `25 → 19`; bounds `TrancheMath.self_ratchet_*`).
      Genesis fix (P1-1): a deposit at `S = 0` RESETS the claim to the deposit (tag 75,
      v16_program.rs:32676) and `WInv` has `S = 0 → C = 0` (`genesis_deposit_reset`); a senior
      deposit grows the pot's available principal (P1-3).
@@ -145,8 +152,8 @@ structure TV where
   owned    : Nat   -- Σ receipt-owned senior shares
   floorBps : Nat   -- junior floor
   creator  : Key   -- junior owner (owner key, NOT admin; SPEC DEPARTURE 2)
-  gfloor   : Nat   -- senior genesis dead-share floor (v3 Decision 3: V2.2 processor = 1000;
-                   -- 0 = Decision 3 read literally)
+  gfloor   : Nat   -- senior genesis dead-share floor; SHIPPED = GFLOOR = 1000 (= V2.2
+                   -- processor; Khubair 4 Dec 05:06). 0 = rejected variant (Decision 3 literal)
   -- v3 Decision 2: tag-77 OI-reservation gate inputs (registry + backing ledger readings)
   thr         : Nat   -- registry.oi_reservation_threshold_bps
   bResolved   : Bool  -- bound tail ∧ group mode 1 (bound resolved withdraw)
@@ -1047,14 +1054,14 @@ theorem d5_zero_key (w : World) (c : Key) (fb : Nat) :
     =========================================================================== -/
 
 /-- A concrete invariant-satisfying world: core with 10_000 vault capital and other buckets,
-    senior claim 8_000 over 8_000 shares (genesis floor 0 per Khubair's decision; 1_000 shares sit
-    with other, unmodelled receipts), 7_000 owned by receipt 1 (owner 7); OI gate ACTIVE
-    (threshold 50%) but zero liened OI. -/
+    senior claim 8_000 over 8_000 shares, of which 1_000 are the genesis DEAD shares (shipped
+    floor `gfloor = GFLOOR = 1000`, Khubair 4 Dec 05:06) and 7_000 are owned by receipt 1
+    (owner 7); OI gate ACTIVE (threshold 50%) but zero liened OI. -/
 def w0 : World where
   core := { cVault := 10_000, cOthers := 5_000, I := 300, R := 200, S := 100, F := 50,
             V := 15_650, T := 16_000, pfl := fun _ => 0, insMkt := fun _ => 300, mkt := fun _ => 0 }
   tv := { lockedIm := 1_000, claim := 8_000, S := 8_000, owned := 7_000, floorBps := 1_000,
-          creator := 9, gfloor := 0,
+          creator := 9, gfloor := GFLOOR,
           thr := 5_000, bResolved := false, potAvail := 8_000, earn := 0, earnW := 0,
           feeShare := 0, outstanding := 0, scale := 1 }
   tok := fun _ => 5_000
@@ -1062,7 +1069,7 @@ def w0 : World where
   rcptShares := fun k => if k = 1 then 7_000 else 0
 
 theorem w0_inv : WInv w0 := by
-  refine ⟨by simp [w0, Core.Inv], Or.inr (by simp [w0]), ?_, by simp [w0], by simp [w0]⟩
+  refine ⟨by simp [w0, Core.Inv], Or.inr (by simp [w0, GFLOOR, LP_VAULT_MINIMUM_LIQUIDITY]), ?_, by simp [w0], by simp [w0]⟩
   intro ks hnd
   have hz : ∀ l : List Key, (l.map fun _ => (0 : Nat)).sum = 0 := by
     intro l
@@ -1150,8 +1157,8 @@ example : w1.gateActive ∧ w1.covered 1 < w1.outstandingPost 1 := by decide
 -- G4b on `w0` (gate active, zero liened OI): full exit of the 7_000-share receipt
 example : ∃ w', seniorRedeemG w0 7 1 7_000 = some w' ∧ w'.tok 7 = w0.tok 7 + w0.payout 7_000 :=
   (full_exit_after_oi_unwind w0 7 1 w0_inv rfl rfl (by decide) (by decide)).2
--- v3 Decision 3 in the vault: genesis with floor 1_000 vs the shipped floor 0
-example : seniorDepositV22 1_000 0 0 5_000 0 = some (4_000, 5_000) := by decide
+-- Genesis in the vault: the SHIPPED floor 1_000 (Khubair 05:06) vs the REJECTED floor 0
+example : seniorDepositV22 GFLOOR 0 0 5_000 0 = some (4_000, 5_000) := by decide
 example : seniorDepositV22 0 0 0 5_000 0 = some (5_000, 5_000) := by decide
 
 /-! ### fix1 — the review's machine-checked counterexamples, re-run against the fixed model -/
@@ -1209,13 +1216,13 @@ theorem genesis_deposit_reset (w w' : World) (u r : Key) (a : Nat) (hS : w.tv.S 
 
 example : ∃ w', seniorDeposit wOrphan 7 3 2_000 = some w' := ⟨_, rfl⟩
 
-/-- P1-3: a deposit grows the pot; from a fresh genesis with 1 unit of liened OI the depositor
-    can redeem (v3 falsely refused). -/
+/-- P1-3: a deposit grows the pot; from a fresh genesis (shipped floor 1_000) with 1 unit of
+    liened OI the depositor can redeem (v3 falsely refused). -/
 def wFresh : World where
   core := { cVault := 0, cOthers := 0, I := 0, R := 0, S := 0, F := 0, V := 0, T := 0,
             pfl := fun _ => 0, insMkt := fun _ => 0, mkt := fun _ => 0 }
   tv := { lockedIm := 0, claim := 0, S := 0, owned := 0, floorBps := 0, creator := 9,
-          gfloor := 0, thr := 5_000, bResolved := false, potAvail := 0, earn := 0, earnW := 0,
+          gfloor := GFLOOR, thr := 5_000, bResolved := false, potAvail := 0, earn := 0, earnW := 0,
           feeShare := 0, outstanding := 1, scale := 1 }
   tok := fun _ => 10_000
   rcptOwner := fun _ => 0
@@ -1223,10 +1230,11 @@ def wFresh : World where
 example : ((seniorDeposit wFresh 1 1 5_000).bind fun w' => seniorRedeemG w' 1 1 1).isSome = true := by
   decide
 
-/-- P1-4 (gfloor = 0 self-ratchet, flagged departure risk): the review's trace runs unchanged on
-    the fixed vault — from `S = 1, C = 2` five deposit/redeem cycles reach `C = 13`; a victim
-    depositing 25 gets 1 share redeemable for 19 and the sole holder exits with 19. Bounds:
-    `TrancheMath.self_ratchet_*`. -/
+/-- P1-4 — REJECTED VARIANT `gfloor = 0` (kept as a fact, not shipped): the review's trace runs
+    on the vault with floor 0 — from `S = 1, C = 2` five deposit/redeem cycles reach `C = 13`; a
+    victim depositing 25 gets 1 share redeemable for 19 and the sole holder exits with 19.
+    Bounds: `TrancheMath.self_ratchet_*`. At the SHIPPED floor 1_000 the start state is not an
+    invariant state (`wRatchet_not_inv_gfloor`) and the cycle is harmless (section below). -/
 def ratchetCycleV (w : World) (u r : Key) : Option World :=
   (seniorDeposit w u r (2 * w.tv.claim - 1)).bind fun w1 => seniorRedeemG w1 u r 1
 
@@ -1237,7 +1245,8 @@ def runRatchetV : Nat → World → Key → Key → Option World
 def wRatchet : World :=
   { wFresh with
     core := wFresh.core.deposit 2
-    tv := { wFresh.tv with claim := 2, S := 1, owned := 1, potAvail := 2, thr := 0, outstanding := 0 }
+    tv := { wFresh.tv with claim := 2, S := 1, owned := 1, potAvail := 2, thr := 0, outstanding := 0,
+                           gfloor := 0 }
     tok := fun k => if k = 1 then 998 else 1_000
     rcptOwner := fun k => if k = 1 then 1 else 0
     rcptShares := fun k => if k = 1 then 1 else 0 }
@@ -1247,5 +1256,273 @@ example : ((runRatchetV 5 wRatchet 1 1).map fun w => (w.tv.S, w.tv.claim, w.tok 
 example : (((runRatchetV 5 wRatchet 1 1).bind fun w => seniorDeposit w 2 2 25).bind
     fun w => seniorRedeemG w 1 1 1).map (·.tok 1) = some 1_006 := by decide
 example : ratchetIter 2 5 = 13 := by decide
+
+/-! ===========================================================================
+    SECTION 8: gfloor = 1000 DECISION (Khubair, 4 Dec 2026 05:06 GMT) — self-ratchet BLOCKED
+    The port's genesis floor is `GFLOOR = LP_VAULT_MINIMUM_LIQUIDITY = 1000` (shipped V2.2,
+    v16_program.rs:1045, tag-75 genesis carve-out :32541-32559). All D1–D5/G theorems above are
+    generic in `gfloor`; the theorems below are specific to the shipped value.
+    =========================================================================== -/
+
+/-- **Supply floor**: in every invariant state with the shipped floor, either no senior shares
+    exist or the supply exceeds the receipt-owned shares by at least the 1000 dead shares. -/
+theorem gfloor_supply_floor (w : World) (hI : WInv w) (hg : w.tv.gfloor = GFLOOR) :
+    w.tv.S = 0 ∨ 1_000 + w.tv.owned ≤ w.tv.S := by
+  rcases hI.2.1 with ⟨h0, _⟩ | h
+  · exact Or.inl h0
+  · right; rw [hg, GFLOOR_eq] at h; omega
+
+/-- **The ratchet's start state is unreachable**: no invariant gfloor-1000 state has
+    `S ∈ [1, 999]`; in particular never the sole-holder `S = 1` the self-ratchet needs. -/
+theorem ratchet_start_unreachable (w : World) (hI : WInv w) (hg : w.tv.gfloor = GFLOOR) :
+    w.tv.S ≠ 1 ∧ (0 < w.tv.S → 1_000 ≤ w.tv.S) := by
+  rcases gfloor_supply_floor w hI hg with h | h <;> omega
+
+/-- The review's `S = 1, C = 2` ratchet start, re-labelled with the shipped floor, violates the
+    invariant (it cannot arise from any run). -/
+theorem wRatchet_not_inv_gfloor : ¬ WInv { wRatchet with tv := { wRatchet.tv with gfloor := GFLOOR } } :=
+  fun hI => (ratchet_start_unreachable _ hI rfl).1 rfl
+
+/-- The genesis floor is configuration: every run keeps it. -/
+theorem runOps_gfloor (ops : List Op) :
+    ∀ w w', runOps w ops = some w' → w'.tv.gfloor = w.tv.gfloor := by
+  induction ops with
+  | nil => intro w w' h; simp only [runOps, Option.some.injEq] at h; subst h; rfl
+  | cons o os ih =>
+    intro w w' h
+    simp only [runOps] at h
+    cases hs : step w o with
+    | none => simp [hs] at h
+    | some w1 =>
+      simp only [hs] at h
+      rw [ih w1 w' h]
+      exact congrArg (fun t => t.2.2.1) (d5_config_immutable w w1 o hs)
+
+/-- **Dead shares are never redeemable**: an admitted (gated) redemption in a gfloor-1000
+    invariant state burns at most `S - 1000` shares and leaves at least 1000 shares outstanding. -/
+theorem dead_shares_never_redeemed (w w' : World) (u r : Key) (sh : Nat) (hI : WInv w)
+    (hg : w.tv.gfloor = GFLOOR) (h : seniorRedeemG w u r sh = some w') :
+    sh + 1_000 ≤ w.tv.S ∧ w'.tv.S = w.tv.S - sh ∧ 1_000 ≤ w'.tv.S := by
+  have h := seniorRedeemG_some h
+  have hown := rcpt_le_owned w hI r
+  unfold seniorRedeem at h
+  split at h
+  · rename_i hgd
+    obtain ⟨_, hpos, hsh, hS0, _⟩ := hgd
+    simp only [Option.some.injEq] at h; subst h
+    rcases gfloor_supply_floor w hI hg with h0 | h0
+    · omega
+    · exact ⟨by omega, rfl, by simp only; omega⟩
+  · exact absurd h (by simp)
+
+/-- One step from a state with senior shares keeps the floor (`S' ≥ 1000 + owned'`). -/
+theorem step_supply_persist (w w' : World) (op : Op) (hI : WInv w) (hg : w.tv.gfloor = GFLOOR)
+    (hS : 0 < w.tv.S) (h : step w op = some w') : 1_000 + w'.tv.owned ≤ w'.tv.S := by
+  have hI' := (d1_conservation_tie w w' op hI h).1
+  have hg' : w'.tv.gfloor = GFLOOR := by
+    rw [← hg]; exact congrArg (fun t => t.2.2.1) (d5_config_immutable w w' op h)
+  have hS' : w'.tv.S ≠ 0 := by
+    cases op with
+    | seniorDeposit u r a =>
+      change seniorDeposit w u r a = some w' at h
+      unfold seniorDeposit at h
+      split at h
+      · split at h
+        · exact absurd h (by simp)
+        · rename_i m S' hdep
+          simp only [Option.some.injEq] at h; subst h
+          have := (seniorDepositV22_supply _ _ _ _ _ _ _ hdep).1
+          simp only; omega
+      · exact absurd h (by simp)
+    | seniorRedeem u r sh =>
+      have := (dead_shares_never_redeemed w w' u r sh hI hg h).2.2; omega
+    | juniorDeposit u a =>
+      rw [(juniorDeposit_spec w w' u a hI h).2.2.2.1]; omega
+    | juniorWithdraw u a =>
+      rw [(juniorWithdraw_spec w w' u a hI h).2.2.2.1]; omega
+  rcases gfloor_supply_floor w' hI' hg' with h0 | h0
+  · exact absurd h0 hS'
+  · exact h0
+
+/-- **Trace form (any run from genesis)**: from ANY invariant gfloor-1000 state — in particular a
+    fresh genesis `S = 0` — every finite run of senior deposits/redemptions and junior ops ends in
+    an invariant gfloor-1000 state that is never the ratchet start (`S ≠ 1`, `S ∉ [1, 999]`), and
+    once senior shares exist they never fall below `1000 + owned` again. -/
+theorem gfloor_supply_floor_run (ops : List Op) :
+    ∀ w w', WInv w → w.tv.gfloor = GFLOOR → runOps w ops = some w' →
+      WInv w' ∧ w'.tv.gfloor = GFLOOR ∧ w'.tv.S ≠ 1 ∧ (w'.tv.S = 0 ∨ 1_000 + w'.tv.owned ≤ w'.tv.S) ∧
+      (0 < w.tv.S → 1_000 + w'.tv.owned ≤ w'.tv.S) := by
+  induction ops with
+  | nil =>
+    intro w w' hI hg h; simp only [runOps, Option.some.injEq] at h; subst h
+    refine ⟨hI, hg, (ratchet_start_unreachable _ hI hg).1, gfloor_supply_floor _ hI hg, ?_⟩
+    intro hS; rcases gfloor_supply_floor _ hI hg with h0 | h0 <;> omega
+  | cons o os ih =>
+    intro w w' hI hg h
+    simp only [runOps] at h
+    cases hs : step w o with
+    | none => simp [hs] at h
+    | some w1 =>
+      simp only [hs] at h
+      have hI1 := (d1_conservation_tie w w1 o hI hs).1
+      have hg1 : w1.tv.gfloor = GFLOOR := by
+        rw [← hg]; exact congrArg (fun t => t.2.2.1) (d5_config_immutable w w1 o hs)
+      obtain ⟨a1, a2, a3, a4, a5⟩ := ih w1 w' hI1 hg1 h
+      refine ⟨a1, a2, a3, a4, fun hS => a5 ?_⟩
+      have := step_supply_persist w w1 o hI hg hS hs; omega
+
+/-- Incumbent senior deposit, unfolded (helper, proved). -/
+theorem seniorDeposit_incumbent (w w' : World) (u r : Key) (a : Nat) (hS : 0 < w.tv.S)
+    (h : seniorDeposit w u r a = some w') :
+    0 < w.tv.claim ∧ w.tv.claim ≤ w.Vv ∧ 0 < a * w.tv.S / w.tv.claim ∧
+      w'.tv.S = w.tv.S + a * w.tv.S / w.tv.claim ∧ w'.tv.claim = w.tv.claim + a ∧
+      w'.Vv = w.Vv + a ∧ w'.rcptShares r = w.rcptShares r + a * w.tv.S / w.tv.claim := by
+  unfold seniorDeposit at h
+  split at h
+  · split at h
+    · exact absurd h (by simp)
+    · rename_i m S' hdep
+      simp only [Option.some.injEq] at h; subst h
+      unfold seniorDepositV22 seniorImpaired at hdep
+      have hS0 : w.tv.S ≠ 0 := by omega
+      by_cases hi : w.Vv < w.tv.claim
+      · simp [hi] at hdep
+      · simp only [hi, decide_false, Bool.false_eq_true, ↓reduceIte] at hdep
+        unfold seniorMintProc seniorMintV22 at hdep
+        by_cases hc : w.tv.claim = 0
+        · simp [hS0, hc] at hdep
+        · simp only [hS0, hc, ↓reduceIte] at hdep
+          by_cases hm : a * w.tv.S / w.tv.claim = 0
+          · simp [hm] at hdep
+          · simp only [hm, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hdep
+            obtain ⟨rfl, rfl⟩ := hdep
+            exact ⟨Nat.pos_of_ne_zero hc, by omega, Nat.pos_of_ne_zero hm, rfl,
+              by simp [hS0], rfl, upd_same _ _ _⟩
+  · exact absurd h (by simp)
+
+/-- **Victim unharmed beyond `1/1001` of the inflation (vault form, any reachable state)**: in
+    every invariant gfloor-1000 state with senior shares, a victim's admitted deposit of `av`
+    mints `mv = ⌊av·S/C⌋ ≥ 1` shares into their receipt, and the redemption value of exactly
+    those shares is at least `av - ((C - S)/1001 + 2)`, where `C - S` is the claim inflation
+    above the 1:1 genesis price — however it arose (fee cranks, donations, any run of
+    ratchet cycles; reuses `TrancheMath.n2c_worst_case_processor`). -/
+theorem victim_loss_vault (w w' : World) (v rv : Key) (av : Nat) (hI : WInv w)
+    (hg : w.tv.gfloor = GFLOOR) (hS : 0 < w.tv.S) (h : seniorDeposit w v rv av = some w') :
+    w'.rcptShares rv = w.rcptShares rv + av * w.tv.S / w.tv.claim ∧ 0 < av * w.tv.S / w.tv.claim ∧
+    av - w'.payout (av * w.tv.S / w.tv.claim) ≤ (w.tv.claim - w.tv.S) / 1_001 + 2 := by
+  obtain ⟨hc, hcV, hm0, hS', hC', hV', hr⟩ := seniorDeposit_incumbent w w' v rv av hS h
+  have hfl : 1_000 ≤ w.tv.S := (ratchet_start_unreachable w hI hg).2 hS
+  refine ⟨hr, hm0, ?_⟩
+  have hpay : w'.payout (av * w.tv.S / w.tv.claim) = (n2Victim w.tv.S w.tv.claim av).2 := by
+    have hmin : min w'.Vv w'.tv.claim = w.tv.claim + av := by rw [hV', hC']; omega
+    simp only [World.payout, World.senior, split, hmin, hS', n2Victim]
+  rw [hpay]
+  exact victim_loss_gfloor _ _ _ hfl hc (by simp only [n2Victim]; exact hm0)
+
+/-- **Over any run from genesis** (the exact ratchet-blocked statement): for any start state
+    satisfying the invariant with the shipped floor (e.g. a fresh `S = 0` genesis) and ANY run
+    `ops` (any interleaving of senior deposits, gated redemptions, junior ops — including any
+    number of rejected-variant ratchet cycles), every later victim deposit is harmed by at most
+    `(C - S)/1001 + 2` atoms. -/
+theorem gfloor_victim_bound_run (ops : List Op) (w w1 w2 : World) (v rv : Key) (av : Nat)
+    (hI : WInv w) (hg : w.tv.gfloor = GFLOOR) (hrun : runOps w ops = some w1)
+    (hS : 0 < w1.tv.S) (hd : seniorDeposit w1 v rv av = some w2) :
+    av - w2.payout (av * w1.tv.S / w1.tv.claim) ≤ (w1.tv.claim - w1.tv.S) / 1_001 + 2 := by
+  obtain ⟨hI1, hg1, _⟩ := gfloor_supply_floor_run ops w w1 hI hg hrun
+  exact (victim_loss_vault w1 w2 v rv av hI1 hg1 hS hd).2.2
+
+/-- `runRatchetV` is a run of `step`s (helper, proved). -/
+theorem runRatchetV_runOps (n : Nat) :
+    ∀ w u r w1, runRatchetV n w u r = some w1 → ∃ ops, runOps w ops = some w1 := by
+  induction n with
+  | zero => intro w u r w1 h; exact ⟨[], h⟩
+  | succ n ih =>
+    intro w u r w1 h
+    simp only [runRatchetV] at h
+    cases hc : ratchetCycleV w u r with
+    | none => simp [hc] at h
+    | some wa =>
+      simp only [hc, Option.bind_some] at h
+      obtain ⟨ops, hops⟩ := ih wa u r w1 h
+      unfold ratchetCycleV at hc
+      cases hd : seniorDeposit w u r (2 * w.tv.claim - 1) with
+      | none => simp [hd] at hc
+      | some wb =>
+        simp only [hd, Option.bind_some] at hc
+        refine ⟨.seniorDeposit u r (2 * w.tv.claim - 1) :: .seniorRedeem u r 1 :: ops, ?_⟩
+        simp only [runOps, step, hd, hc, hops]
+
+/-- **Trace-level P1-4 closure (`runRatchetV` at the shipped floor)**: from any invariant
+    gfloor-1000 state, any number of rejected-variant ratchet cycles either is refused or ends in
+    an invariant gfloor-1000 state that is never the sole-holder `S = 1`, and the next victim's
+    redemption value is within `(C - S)/1001 + 2` of their deposit. -/
+theorem runRatchetV_gfloor_blocked (n : Nat) (w : World) (u r : Key) (hI : WInv w)
+    (hg : w.tv.gfloor = GFLOOR) :
+    runRatchetV n w u r = none ∨
+    (∃ w1', runRatchetV n w u r = some w1' ∧ WInv w1' ∧ w1'.tv.S ≠ 1 ∧
+      ∀ v rv av w2, 0 < w1'.tv.S → seniorDeposit w1' v rv av = some w2 →
+        av - w2.payout (av * w1'.tv.S / w1'.tv.claim) ≤ (w1'.tv.claim - w1'.tv.S) / 1_001 + 2) := by
+  cases h : runRatchetV n w u r with
+  | none => exact Or.inl rfl
+  | some w1' =>
+    right
+    obtain ⟨ops, hops⟩ := runRatchetV_runOps n w u r w1' h
+    obtain ⟨hI1, _, hS1, _⟩ := gfloor_supply_floor_run ops w w1' hI hg hops
+    exact ⟨w1', rfl, hI1, hS1, fun v rv av w2 hS hd =>
+      gfloor_victim_bound_run ops w w1' w2 v rv av hI hg hops hS hd⟩
+
+/-! ### Non-vacuity + the review's trace at the shipped floor -/
+
+/-- A fresh gfloor-1000 genesis world (no OI, ample tokens). -/
+def wGen : World :=
+  { wFresh with tv := { wFresh.tv with outstanding := 0 }, tok := fun _ => 1_000_000 }
+
+theorem wGen_inv : WInv wGen := by
+  refine ⟨by simp [wGen, wFresh, Core.Inv], Or.inl ⟨rfl, rfl⟩, ?_, fun _ => rfl, Nat.le_refl _⟩
+  intro ks _
+  have hz : ∀ l : List Key, (l.map wGen.rcptShares).sum = 0 := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons k l ih => simp only [List.map_cons, List.sum_cons, ih]; rfl
+  rw [hz]; exact Nat.zero_le _
+
+-- the rejected variant's 1/2-atom genesis is refused at the shipped floor
+example : seniorDeposit wGen 1 1 1 = none ∧ seniorDeposit wGen 1 1 2 = none := by decide
+/-- Attacker genesis (1001 atoms: 1 share to the attacker, 1000 dead) then FIVE ratchet cycles:
+    the price stays EXACTLY 1 (`S = C = 243_001`), the attacker owns 242_001 shares. -/
+def wAtk : Option World := (seniorDeposit wGen 1 1 1_001).bind fun w => runRatchetV 5 w 1 1
+example : wAtk.map (fun w => (w.tv.S, w.tv.claim, w.tv.owned, w.tok 1)) =
+    some (243_001, 243_001, 242_001, 756_999) := by decide
+/-- The victim depositing 25 gets 25 shares and redeems all 25 (UNHARMED; vs `25 → 19` at floor 0). -/
+example : ((wAtk.bind fun w => seniorDeposit w 2 2 25).bind
+    fun w => seniorRedeemG w 2 2 25).map (·.tok 2) = some 1_000_000 := by decide
+/-- RESIDUAL (cost, not theft): the attacker exits with `999_000` of their `1_000_000` — exactly the
+    1_000 atoms locked behind the dead shares are lost. -/
+example : (wAtk.bind fun w => seniorRedeemG w 1 1 242_001).map (·.tok 1) = some 999_000 := by decide
+-- non-vacuity for the trace theorems' hypotheses (`runOps`/`runRatchetV` succeed from genesis)
+example : ((seniorDeposit wGen 1 1 1_001).bind fun w => runRatchetV 5 w 1 1).isSome = true := by
+  decide
+example : (runOps wGen [.seniorDeposit 1 1 1_001, .seniorDeposit 1 1 2_001,
+    .seniorRedeem 1 1 1]).map (fun w => decide (0 < w.tv.S)) = some true := by decide
+example : ((runOps wGen [.seniorDeposit 1 1 1_001]).bind fun w => seniorDeposit w 2 2 25).isSome
+    = true := by decide
+example : ∀ w', seniorRedeemG w0 7 1 1_000 = some w' → 1_000 ≤ w'.tv.S :=
+  fun w' h => (dead_shares_never_redeemed w0 w' 7 1 1_000 w0_inv rfl h).2.2
+
+/-- **Dead-share residual (any state)**: with the shipped floor, the receipt-owned shares of any
+    distinct receipts sum to at most `S - 1000`, so the 1000 dead shares' pro-rata slice of the
+    senior tranche is claimable by NO receipt — the genesis depositor's cost, never a third
+    party's loss. -/
+theorem dead_shares_unowned (w : World) (hI : WInv w) (hg : w.tv.gfloor = GFLOOR)
+    (hS : 0 < w.tv.S) :
+    (∀ ks : List Key, ks.Nodup → (ks.map w.rcptShares).sum + 1_000 ≤ w.tv.S) ∧
+    ∀ r, w.payout (w.rcptShares r) ≤ w.payout (w.tv.S - 1_000) := by
+  have hfl := gfloor_supply_floor w hI hg
+  refine ⟨fun ks hnd => ?_, fun r => payout_mono w ?_⟩
+  · have := hI.2.2.1 ks hnd; omega
+  · have := rcpt_le_owned w hI r; omega
+
+example := dead_shares_unowned w0 w0_inv rfl (by decide)
 
 end Percolator.TrancheVault
