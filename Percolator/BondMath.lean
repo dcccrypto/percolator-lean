@@ -26,9 +26,24 @@
      the Earn seniors and the creator junior: losses hit junior → bonds → seniors
      (`loss_order`), gains go seniors → bonds (up to `K`) → junior (`layers_monotone`,
      `recover3_order`). Bond exits are also gated by a cooldown and an open-interest lock, so
-     bond holders do NOT get a Thm-4a-style can_always_withdraw (Part F: exact refusal set
-     `bondExitLive_eq_none_iff`, counter-witness `bond_exit_refused_while_solvent`, recovery
-     `lock_passes_when_flat`).
+     bond holders do NOT get a Thm-4a-style can_always_withdraw (Part F: exact refusal set OF
+     THE FIVE-GUARD KERNEL `bondExitLive_eq_none_iff`, counter-witness
+     `bond_exit_refused_while_solvent(_tied)`, recovery `lock_passes_when_flat`,
+     `bond_exit_recovery(_partial)`).
+     *Live-exit refusals the kernel omits* (tag 110 Live, review fix 1): `shares == 0`; mode
+     neither Live nor Resolved; D-1 price lag; harvest pending; `nav < c_eff`; undrawn deficit;
+     the G9 BACKSTOP outstanding (draw-halt input = senior draw + backstop in Live, GH#561);
+     token accounts/balance; the post-move A4 check; and the ENGINE FLAT-LP REQUIREMENT
+     (`withdraw_not_atomic` refuses any LP portfolio with an active leg: one dust position
+     against the vault LP blocks every Live bond exit, security review M-3, accepted) — the
+     main Live liveness departure. The extended model `bondExitLiveFull`
+     (`bondExitLiveFull_eq_none_iff`, `live_exit_refused_backstop`,
+     `live_exit_refused_active_leg`, `bondExitLiveFull_reduces`) carries the backstop, lag,
+     harvest, nav, deficit and active-leg guards; mode / token / A4 stay out (refusal-only).
+     *Resolved escape* (review fix 2): `resolved_escape`, `resolved_escape_admits`,
+     `resolved_escape_witness` — in Resolved there is no OI lock, no flat-LP guard and no
+     backstop halt; refusals are exactly cooldown, senior draw outstanding, not terminal-flat,
+     residual/stray pending, authority, slippage; the payout never exceeds the claim slice.
      *Why:* V2.2 Phase-4 product (bond capital raises growth capacity; coupon paid from the LP
      fee leg, at most half of a leg).
      *Spec-compliant alternative (documented, not adopted):* separate flat `PercolatorVault`
@@ -36,9 +51,14 @@
      ordinary flat LP position, no priority, no OI lock.
   2. **No bond dead shares (V2.2 behaviour kept).** `bond_shares_for_deposit` mints 1:1 at
      `B = 0`, ignoring `K` and the bond value. This is sound only under the reachable-state
-     invariant `B = 0 ↔ K = 0` (`genesis_invariant_run`), and a donation cannot move the bond
+     invariant `B = 0 ↔ K = 0` (`genesis_invariant_run`), and a DONATION cannot move the bond
      price `K / B` at all (`donation_cannot_move_bond_price`): the bond layer is capped by its
-     claim, so the ERC-4626 donation lever does not exist for bonds.
+     claim, so the ERC-4626 donation lever does not exist for bonds. The claim is about
+     donations ONLY (review fix 4): rounding at the current price is bounded by one share's
+     worth (`deposit_rounding_bound`, C8), and a SOLE holder can ratchet `K / B` ×≈1.5 per
+     deposit/exit cycle via the floored slice (`sole_holder_ratchet_witness`, `ratchet_cycle`;
+     finding F-M3-R, low: later depositors then lose < K/B atoms to rounding). Spec-compliant
+     alternative: bond dead shares / a minimum B.
   3. **Rust edge mismatches proved, not hidden.** (a) the unconditional junior-floor form
      `V − a ≥ Cs + K + floor` is FALSE for `junior_withdraw_allowed3` (counter-example in Part
      D) — the true form is `junior_withdraw3_preserves_other_layers` / `..._whole_when_moving`;
@@ -48,9 +68,11 @@
      the slice of `K` — the stayers are still not diluted (`bond_exit_worse_price`).
 
   Core-invariant ties (conservation `C+I+R+S+F = V ≤ T_actual`, isolation/footprint, insurance
-  entitlement, can_always_withdraw Thm 4a/4b) are Part G, stated in the statements file, to be
-  proved in the satellite after statement review. The kernel facts they rest on are here:
-  each M3 op changes exactly one tranche layer (`bond_deposit_layer_exact`,
+  entitlement, can_always_withdraw Thm 4a/4b) are Part G, proved over an abstract footprint
+  model in `Percolator.BondVault` (compiled satellite not done). The kernel facts they rest on are here:
+  payouts never exceed the claim slices removed (`exit_payout_le_slice`, trace
+  `exit_payouts_le_slices`, `bond_payouts_bounded`; C5 `bond_principal_conservation` is only a
+  ledger identity), each M3 op changes exactly one tranche layer (`bond_deposit_layer_exact`,
   `bond_exit_layer_exact`, `junior_withdraw3_preserves_other_layers`) and the senior layer is
   independent of `K` (`two_way_reductions`).
 
@@ -278,7 +300,7 @@ example : vaultValueWorse 1_000 300 200 = 1_200 ∧ vaultValueWorse 1_000 300 40
 /-- **B4 `deposit_prices_at_claim`** (tag 108, MISMATCH M-3): the mint reads the bond layer at
     the effective value `V` while impairment is checked at the worse value `Vw ≤ V`; whenever the
     deposit is admitted the layer it prices at is exactly `K`. -/
-theorem deposit_prices_at_claim (Vw V Cs K : Nat) (hle : Vw ≤ V) (_hC : Cs ≤ Vw)
+theorem deposit_prices_at_claim (Vw V Cs K : Nat) (hle : Vw ≤ V)
     (hni : bondImpaired Vw Cs K = false) : bnd V Cs K = K := by
   have : ¬ (Vw < Cs + K ∧ 0 < K) := by
     rw [← bond_impaired_iff]; simp [hni]
@@ -637,6 +659,172 @@ theorem donation_cannot_move_bond_price (V Cs K B a d : Nat) :
   have hb : bnd (V + d) Cs K = bnd V Cs K := by simp only [bnd, sen]; omega
   refine ⟨by simp only [sen]; omega, hb, by simp only [jun, bnd, sen]; omega, by rw [hb]⟩
 
+/-! ### C5p / C5t — payout ≤ slice (the substantive conservation fact; C5 is a ledger identity) -/
+
+/-- **C5p `exit_payout_le_slice`** (review fix 3): a bond exit priced at ANY reading `V` (the
+    effective value, the Live worse value `Vw`, or the Resolved physical backing) pays at most the
+    slice `floor(sh*K/B)` of the claim it removes. No hypothesis is needed (stronger than the
+    review's `sh ≤ B → 0 < B → …`): the bond layer never exceeds `K`. -/
+theorem exit_payout_le_slice (V Cs K B sh : Nat) : sh * bnd V Cs K / B ≤ sh * K / B :=
+  slice_mono sh B _ _ (split3_bounds V Cs K).2.1
+
+/-- C5p at the admitted-redemption level (`bond_atoms_for_redemption`), Live worse price and
+    Resolved physical reading. -/
+theorem exit_payout_le_slice_redeem (V Cs K B sh p : Nat)
+    (h : bondRedeem sh B (bnd V Cs K) = some p) :
+    p ≤ sh * K / B ∧ p ≤ bnd V Cs K := by
+  unfold bondRedeem at h
+  split at h
+  · exact absurd h (by simp)
+  · rename_i hc
+    simp only [Option.some.injEq] at h; subst h
+    exact ⟨exit_payout_le_slice V Cs K B sh, slice_le sh B _ (by omega)⟩
+
+theorem exit_payout_le_slice_resolved (P Cs K B sh : Nat) :
+    sh * resolvedBondValue P Cs K / B ≤ sh * K / B := exit_payout_le_slice P Cs K B sh
+
+/-- Bond tranche with vault value, payout and slice accumulators (trace model for C5t). -/
+structure BX where
+  V : Nat
+  K : Nat
+  B : Nat
+  paid : Nat
+  sl : Nat
+  dep : Nat
+  cp : Nat
+  deriving DecidableEq, Repr
+
+/-- Ops for C5t: deposit (priced at `K`, B4), coupon settlement (only on `K > 0`), and an exit of
+    `sh` shares priced at the reading `V − w` (any discount `w`: the worse price, a lagged mark,
+    anything ≤ the current value). -/
+inductive BondOpX
+  | deposit (a : Nat)
+  | coupon (x : Nat)
+  | exit (sh w : Nat)
+  deriving DecidableEq, Repr
+
+def BondOpX.step (Cs : Nat) : BondOpX → BX → Option BX
+  | .deposit a, t =>
+      match bondMint a t.B t.K with
+      | none => none
+      | some m => if m = 0 then none else
+          some { t with V := t.V + a, K := t.K + a, B := t.B + m, dep := t.dep + a }
+  | .coupon x, t =>
+      if t.K = 0 ∧ 0 < x then none else some { t with K := t.K + x, cp := t.cp + x }
+  | .exit sh w, t =>
+      if t.B = 0 ∨ t.B < sh then none else
+        some { t with V := t.V - sh * bnd (t.V - w) Cs t.K / t.B, K := t.K - sh * t.K / t.B,
+                      B := t.B - sh, paid := t.paid + sh * bnd (t.V - w) Cs t.K / t.B,
+                      sl := t.sl + sh * t.K / t.B }
+
+def runX (Cs : Nat) : List BondOpX → BX → Option BX
+  | [], t => some t
+  | o :: os, t => match o.step Cs t with
+    | none => none
+    | some t' => runX Cs os t'
+
+theorem stepX_spec (Cs : Nat) (o : BondOpX) (t t' : BX) (h : o.step Cs t = some t') :
+    t'.paid + t.sl ≤ t.paid + t'.sl ∧
+    t'.K + t'.sl + t.dep + t.cp = t.K + t.sl + t'.dep + t'.cp := by
+  cases o with
+  | deposit a =>
+    simp only [BondOpX.step] at h
+    split at h
+    · exact absurd h (by simp)
+    · split at h
+      · exact absurd h (by simp)
+      · simp only [Option.some.injEq] at h; subst h; simp only; omega
+  | coupon x =>
+    simp only [BondOpX.step] at h
+    split at h
+    · exact absurd h (by simp)
+    · simp only [Option.some.injEq] at h; subst h; simp only; omega
+  | exit sh w =>
+    simp only [BondOpX.step] at h
+    split at h
+    · exact absurd h (by simp)
+    · rename_i hc
+      simp only [Option.some.injEq] at h; subst h; simp only
+      have h1 := exit_payout_le_slice (t.V - w) Cs t.K t.B sh
+      have h2 := slice_le sh t.B t.K (by omega)
+      omega
+
+/-- **C5t `exit_payouts_le_slices`** (review fix 3, trace form): over any admitted trace of
+    deposits, coupon settlements and exits priced at arbitrary readings ≤ the current value,
+    `Σ payouts ≤ Σ slices`, and the claim ledger identity holds alongside. -/
+theorem exit_payouts_le_slices (Cs : Nat) (os : List BondOpX) :
+    ∀ t t', runX Cs os t = some t' →
+      t'.paid + t.sl ≤ t.paid + t'.sl ∧
+      t'.K + t'.sl + t.dep + t.cp = t.K + t.sl + t'.dep + t'.cp := by
+  induction os with
+  | nil => intro t t' h; simp only [runX, Option.some.injEq] at h; subst h; omega
+  | cons o os ih =>
+    intro t t' h
+    simp only [runX] at h
+    split at h
+    · exact absurd h (by simp)
+    · rename_i t1 h1
+      have a := stepX_spec Cs o t t1 h1
+      have b := ih t1 t' h
+      omega
+
+/-- C5t corollary from zero accumulators: bond holders as a class never take out more than
+    `K_0 + Σ deposits + Σ coupons − K_final`. -/
+theorem bond_payouts_bounded (Cs : Nat) (os : List BondOpX) (V K B : Nat) (t' : BX)
+    (h : runX Cs os ⟨V, K, B, 0, 0, 0, 0⟩ = some t') :
+    t'.paid + t'.K ≤ K + t'.dep + t'.cp := by
+  have := exit_payouts_le_slices Cs os _ t' h
+  simp only at this; omega
+
+/-! ### C8 — deposit rounding bound and the sole-holder K/B ratchet (finding F-M3-R) -/
+
+/-- **C8 `deposit_rounding_bound`** (review fix 4): an incumbent-tranche deposit mints
+    `m = floor(a*B/K)` shares, so the depositor's rounding shortfall is strictly less than one
+    share's worth: `m*K ≤ a*B < (m+1)*K`. -/
+theorem deposit_rounding_bound (a B K m : Nat) (hB : 0 < B) (hK : 0 < K)
+    (hm : bondMint a B K = some m) : m * K ≤ a * B ∧ a * B < (m + 1) * K := by
+  rw [bondMint_ok a B K hB hK] at hm
+  cases hm
+  have h := Nat.div_add_mod (a * B) K
+  have hl := Nat.mod_lt (a * B) hK
+  generalize a * B = N at *
+  generalize N / K = q at *
+  generalize N % K = r at *
+  rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm q K]
+  generalize K * q = kq at *
+  omega
+
+/-- C8 is tight in the sense of the finding: one ratchet cycle from `B = 1, K = 2` (deposit
+    `2K−1 = 3` mints one share; exit one share removes the floored slice 2) leaves `B = 1, K = 3`
+    (K/B × 1.5); the stayer keeps the ceiling. -/
+theorem sole_holder_ratchet_witness :
+    runB [.deposit 3, .exit 1] ⟨2, 1, 0, 0, 0, 0, 0⟩ = some ⟨3, 1, 3, 2, 0, 1, 1⟩ := by decide
+
+/-- Iterated: four cycles take `K/B` from 2 to 9 (2 → 3 → 4 → 6 → 9) with one share outstanding throughout. -/
+theorem sole_holder_ratchet_four :
+    (runB [.deposit 3, .exit 1, .deposit 5, .exit 1, .deposit 7, .exit 1, .deposit 11, .exit 1]
+      ⟨2, 1, 0, 0, 0, 0, 0⟩).map (fun t => (t.K, t.B)) = some (9, 1) := by decide
+
+/-- General ratchet cycle (sole holder, `B = 1`, `K ≥ 1`): depositing `2K − 1` mints exactly one
+    share, and exiting it leaves `B = 1` with claim `K' = (3K−1) − floor((3K−1)/2)`, so
+    `2K' ≥ 3K − 1` (K/B grows ×≈1.5 per cycle). -/
+theorem ratchet_cycle (K d s c mn br : Nat) (hK : 0 < K) :
+    ∃ t', runB [.deposit (2 * K - 1), .exit 1] ⟨K, 1, d, s, c, mn, br⟩ = some t' ∧
+      t'.B = 1 ∧ 3 * K - 1 ≤ 2 * t'.K := by
+  have hdiv : (2 * K - 1) * 1 / K = 1 := by
+    rw [Nat.mul_one]; exact Nat.div_eq_of_lt_le (by omega) (by omega)
+  have hm : bondMint (2 * K - 1) 1 K = some 1 := by
+    rw [bondMint_ok _ _ _ (by decide) hK, hdiv]
+  refine ⟨⟨K + (2 * K - 1) - 1 * (K + (2 * K - 1)) / (1 + 1), 1 + 1 - 1, d + (2 * K - 1),
+    s + 1 * (K + (2 * K - 1)) / (1 + 1), c, mn + 1, br + 1⟩, ?_, rfl, ?_⟩
+  · simp only [runB, BondOp.step, hm, Nat.one_ne_zero, ↓reduceIte]
+    simp only [show ¬ (1 + 1 = 0 ∨ 1 + 1 < 1) by omega, ↓reduceIte]
+  · simp only [Nat.one_mul]; omega
+
+/-- A later depositor into the ratcheted tranche (`K = 3, B = 1`) pays 5, gets 1 share, now
+    worth `floor(8/2) = 4`: a rounding loss of 1 atom < K/B = 3 (C8 bound). -/
+example : bondMint 5 1 3 = some 1 ∧ 1 * (3 + 5) / (1 + 1) = 4 := by decide
+
 -- Part C non-vacuity / Rust unit tests
 example : bondMint 100 0 0 = some 100 ∧ bondMint 100 1_000 1_100 = some 90 ∧
     bondMint 100 1_000 0 = none := by decide
@@ -957,6 +1145,179 @@ theorem bond_exit_recovery (now now' req cd draw p minOut free : Nat) (nAfter' :
   simp only [Bool.true_eq_false, ↓reduceIte, hd, ne_eq, not_true_eq_false,
     show ¬ p < minOut by omega, show ¬ free < p by omega]
 
+/-- **F3t** (review optional, strengthening of F3): the counter-witness with the payout TIED to
+    the tranche, `p = floor(sh * bnd V Cs K / B)` (a real exit, not a free number). -/
+theorem bond_exit_refused_while_solvent_tied :
+    ∃ (V Cs K B sh now req cd minOut free n oiL : Nat),
+      sh ≤ B ∧ bondImpaired V Cs K = false ∧ cooldownElapsed now req cd = true ∧
+      minOut ≤ sh * bnd V Cs K / B ∧ sh * bnd V Cs K / B ≤ free ∧
+      bondExitLive now req cd 0 (sh * bnd V Cs K / B) minOut free (some n) oiL 0 0 = none :=
+  ⟨1_200, 1_000, 200, 200, 100, 9_000, 0, 9_000, 0, 1_000, 50, 100, by decide, by decide,
+    by decide, by decide, by decide, by decide⟩
+
+/-- **F4p** (review optional, generalisation of F4): recovery does not need a fully flat market;
+    once max-side OI and LP inventory fit the post-exit capacity (`need ≤ n`) the exit passes. -/
+theorem bond_exit_recovery_partial (now req cd draw p minOut free n oiL oiS lpEff : Nat)
+    (hc : cooldownElapsed now req cd = true) (hd : draw = 0) (hp : minOut ≤ p) (hf : p ≤ free)
+    (hn : max (max oiL oiS) lpEff ≤ n) :
+    bondExitLive now req cd draw p minOut free (some n) oiL oiS lpEff = some p := by
+  have hl : lockOk (some n) oiL oiS lpEff = true := (lock_passes_when_flat (some n) oiL oiS lpEff n).2.mpr hn
+  unfold bondExitLive
+  rw [hc, hl]
+  simp only [Bool.true_eq_false, ↓reduceIte, hd, ne_eq, not_true_eq_false,
+    show ¬ p < minOut by omega, show ¬ free < p by omega]
+
+/-! ### F1x — the extended Live model (review fix 1): the guards the five-guard kernel omits -/
+
+/-- Draw-halt input of tag 110: senior draw outstanding plus, in Live ONLY, the G9 backstop
+    (`backstop_halt = if live { backstop } else { 0 }`, GH#561). -/
+def drawHaltInput (live : Bool) (sd bs : Nat) : Nat := sd + (if live then bs else 0)
+
+/-- Extra tag-110 Live guards outside the kernel: D-1 price lag, harvest pending,
+    `nav < c_eff`, undrawn deficit, and the number of active legs on the vault LP portfolio
+    (`withdraw_not_atomic` is flat-only, security review M-3). -/
+structure LiveGuards where
+  lagged : Bool
+  harvestPending : Bool
+  navLtCeff : Bool
+  undrawnDeficit : Bool
+  activeLegs : Nat
+  deriving DecidableEq, Repr
+
+def LiveGuards.clear (g : LiveGuards) : Bool :=
+  !g.lagged && !g.harvestPending && !g.navLtCeff && !g.undrawnDeficit && g.activeLegs == 0
+
+/-- Extended tag-110 Live admission: extra guards, then the kernel with `draw := sd + bs`.
+    Out of model (refusal-only): mode, token accounts/balance, the post-move A4 check. -/
+def bondExitLiveFull (g : LiveGuards) (now req cd sd bs p minOut free : Nat) (nAfter : Option Nat)
+    (oiL oiS lpEff : Nat) : Option Nat :=
+  if g.clear = false then none
+  else bondExitLive now req cd (drawHaltInput true sd bs) p minOut free nAfter oiL oiS lpEff
+
+/-- **F1x `bondExitLiveFull_eq_none_iff`**: the extended Live exit is refused exactly when a
+    modelled guard fails: price lag, harvest pending, `nav < c_eff`, undrawn deficit, an active
+    LP leg, cooldown, senior draw OR backstop outstanding, slippage, OI lock, liquidity. -/
+theorem bondExitLiveFull_eq_none_iff (g : LiveGuards) (now req cd sd bs p minOut free : Nat)
+    (nAfter : Option Nat) (oiL oiS lpEff : Nat) :
+    (bondExitLiveFull g now req cd sd bs p minOut free nAfter oiL oiS lpEff = none ↔
+      (g.lagged = true ∨ g.harvestPending = true ∨ g.navLtCeff = true ∨
+        g.undrawnDeficit = true ∨ 0 < g.activeLegs ∨
+        cooldownElapsed now req cd = false ∨ sd ≠ 0 ∨ bs ≠ 0 ∨ p < minOut ∨
+        lockOk nAfter oiL oiS lpEff = false ∨ free < p)) ∧
+    (bondExitLiveFull g now req cd sd bs p minOut free nAfter oiL oiS lpEff = none ∨
+      bondExitLiveFull g now req cd sd bs p minOut free nAfter oiL oiS lpEff = some p) := by
+  have hk := bondExitLive_eq_none_iff now req cd (drawHaltInput true sd bs) p minOut free nAfter
+    oiL oiS lpEff
+  have hd : drawHaltInput true sd bs ≠ 0 ↔ (sd ≠ 0 ∨ bs ≠ 0) := by
+    simp only [drawHaltInput, ↓reduceIte]; omega
+  have hclr : g.clear = false ↔ (g.lagged = true ∨ g.harvestPending = true ∨
+      g.navLtCeff = true ∨ g.undrawnDeficit = true ∨ 0 < g.activeLegs) := by
+    obtain ⟨l, h, n, u, a⟩ := g
+    cases l <;> cases h <;> cases n <;> cases u <;> by_cases ha : a = 0 <;>
+      simp [LiveGuards.clear, ha] <;> omega
+  unfold bondExitLiveFull
+  by_cases hg : g.clear = false
+  · simp only [hg, ↓reduceIte]
+    exact ⟨iff_of_true trivial (by
+      rcases hclr.1 hg with h | h | h | h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (Or.inl h))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))), Or.inl trivial⟩
+  · have hg' : g.clear = true := by simpa using hg
+    simp only [hg', Bool.true_eq_false, ↓reduceIte]
+    refine ⟨?_, hk.2⟩
+    rw [hk.1, hd]
+    have hn := mt hclr.2 hg
+    simp only [not_or, Bool.not_eq_true, Nat.not_lt] at hn
+    obtain ⟨h1, h2, h3, h4, h5⟩ := hn
+    rw [h1, h2, h3, h4, @or_assoc (sd ≠ 0)]
+    simp only [Bool.false_eq_true, false_or, show ¬ 0 < g.activeLegs by omega]
+
+/-- **G3 backstop halt (F1x)**: a Live bond exit is REFUSED while a G9 backstop is outstanding,
+    whatever the other readings: bonds can never be paid insurance lent to the LP. -/
+theorem live_exit_refused_backstop (g : LiveGuards) (now req cd sd bs p minOut free : Nat)
+    (nAfter : Option Nat) (oiL oiS lpEff : Nat) (hbs : 0 < bs) :
+    bondExitLiveFull g now req cd sd bs p minOut free nAfter oiL oiS lpEff = none :=
+  (bondExitLiveFull_eq_none_iff g now req cd sd bs p minOut free nAfter oiL oiS lpEff).1.mpr
+    (by omega)
+
+/-- **Flat-LP requirement (F1x, security review M-3)**: ONE active leg on the vault LP, even
+    dust, refuses every Live bond exit. -/
+theorem live_exit_refused_active_leg (g : LiveGuards) (now req cd sd bs p minOut free : Nat)
+    (nAfter : Option Nat) (oiL oiS lpEff : Nat) (hleg : 0 < g.activeLegs) :
+    bondExitLiveFull g now req cd sd bs p minOut free nAfter oiL oiS lpEff = none :=
+  (bondExitLiveFull_eq_none_iff g now req cd sd bs p minOut free nAfter oiL oiS lpEff).1.mpr
+    (by omega)
+
+/-- F1x reduction: with every extra guard clear and no backstop the extended model IS the
+    kernel (so F1-F4 are statements about the full model on that domain). -/
+theorem bondExitLiveFull_reduces (g : LiveGuards) (now req cd sd p minOut free : Nat)
+    (nAfter : Option Nat) (oiL oiS lpEff : Nat) (hg : g.clear = true) :
+    bondExitLiveFull g now req cd sd 0 p minOut free nAfter oiL oiS lpEff =
+      bondExitLive now req cd sd p minOut free nAfter oiL oiS lpEff := by
+  simp only [bondExitLiveFull, hg, Bool.true_eq_false, ↓reduceIte, drawHaltInput, Nat.add_zero]
+
+/-! ### F5 — the Resolved escape (review fix 2) -/
+
+/-- Tag 110 Resolved admission (`bond_withdraw_resolved_core` + the shared prefix): cooldown, the
+    draw halt on `drawHaltInput false sd bs` (= `sd`: the backstop is NOT counted in Resolved),
+    terminal-flat, residual/stray pending (F-14), backing authority, slippage. NO OI lock, NO
+    LP-inventory input, NO active-leg guard. Out of model (refusal-only): source-domain pair,
+    token accounts/balance, `vault_pot_principal_withdraw` gates. -/
+def bondExitResolved (now req cd sd bs : Nat) (flat residPending authOk : Bool)
+    (p minOut : Nat) : Option Nat :=
+  if cooldownElapsed now req cd = false then none
+  else if drawHaltInput false sd bs ≠ 0 then none
+  else if flat = false then none
+  else if residPending = true then none
+  else if authOk = false then none
+  else if p < minOut then none
+  else some p
+
+/-- **F5 `resolved_escape`**: (a) the Resolved exit is refused EXACTLY on cooldown, senior draw
+    outstanding, not terminal-flat, residual/stray pending, authority mismatch or slippage —
+    never on the backstop (the result is independent of `bs`); (b) when admitted it pays `p`;
+    (c) priced at the Resolved bond value, `p = floor(sh*resolvedBondValue P Cs K/B)` never
+    exceeds the claim slice it removes. -/
+theorem resolved_escape (now req cd sd bs bs' : Nat) (flat residPending authOk : Bool)
+    (p minOut P Cs K B sh : Nat) :
+    (bondExitResolved now req cd sd bs flat residPending authOk p minOut = none ↔
+      (cooldownElapsed now req cd = false ∨ sd ≠ 0 ∨ flat = false ∨ residPending = true ∨
+        authOk = false ∨ p < minOut)) ∧
+    bondExitResolved now req cd sd bs flat residPending authOk p minOut =
+      bondExitResolved now req cd sd bs' flat residPending authOk p minOut ∧
+    (bondExitResolved now req cd sd bs flat residPending authOk p minOut = none ∨
+      bondExitResolved now req cd sd bs flat residPending authOk p minOut = some p) ∧
+    sh * resolvedBondValue P Cs K / B ≤ sh * K / B := by
+  refine ⟨?_, ?_, ?_, exit_payout_le_slice_resolved P Cs K B sh⟩ <;>
+    unfold bondExitResolved <;>
+    simp only [drawHaltInput, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] <;>
+    cases cooldownElapsed now req cd <;> cases flat <;> cases residPending <;> cases authOk <;>
+      by_cases h2 : sd = 0 <;> by_cases h3 : p < minOut <;> simp_all
+
+/-- **F5 escape vs Live**: for EVERY Live state (any guards, any backstop, any OI / capacity /
+    inventory), once the market is Resolved, terminal-flat, residual-free, authority ok, cooldown
+    elapsed, no senior draw and `minOut ≤ p`, the Resolved exit is admitted and pays `p` — none of
+    the Live departure guards (OI lock, flat-LP, backstop halt, price lag) can refuse it. -/
+theorem resolved_escape_admits (now req cd sd bs p minOut : Nat)
+    (hc : cooldownElapsed now req cd = true) (hsd : sd = 0) (hp : minOut ≤ p) :
+    bondExitResolved now req cd sd bs true false true p minOut = some p := by
+  unfold bondExitResolved
+  simp only [hc, hsd, drawHaltInput, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
+    Nat.add_zero, ne_eq, not_true_eq_false, show ¬ p < minOut by omega]
+
+/-- F5 witness: a state where the Live exit is refused by the backstop, an active LP leg AND the
+    OI lock at once, while the Resolved exit with the same cooldown and payout is admitted. -/
+theorem resolved_escape_witness :
+    ∃ (g : LiveGuards) (now req cd bs p n oiL : Nat),
+      0 < bs ∧ 0 < g.activeLegs ∧ lockOk (some n) oiL 0 0 = false ∧
+      bondExitLiveFull g now req cd 0 bs p 0 p (some n) oiL 0 0 = none ∧
+      bondExitResolved now req cd 0 bs true false true p 0 = some p :=
+  ⟨⟨false, false, false, false, 1⟩, 9_000, 0, 9_000, 7, 100, 50, 100,
+    by decide, by decide, by decide, by decide, by decide⟩
+
 -- Part F non-vacuity / Rust unit tests
 example : lockOk (some 100) 100 40 0 = true ∧ lockOk (some 99) 100 40 0 = false ∧
     lockOk (some 99) 0 0 100 = false ∧ lockOk none 0 0 0 = true ∧ lockOk none 1 0 0 = false := by
@@ -970,7 +1331,7 @@ example : bondExitLive 9_000 0 9_000 0 100 100 100 (some 0) 0 0 0 = some 100 := 
 
 example := slice_gap 400 1_000 80 150 (by decide) (by decide) (by decide)
 example := impaired_antitone 870 880 800 150 (by decide) (by decide)
-example := deposit_prices_at_claim 1_000 1_100 800 150 (by decide) (by decide) (by decide)
+example := deposit_prices_at_claim 1_000 1_100 800 150 (by decide) (by decide)
 example := bond_deposit_layer_exact 1_000 800 150 100 30 20 (by decide) (by decide) (by decide)
   (by decide)
 example := bond_exit_layer_exact 880 800 150 100 40 (by decide) (by decide)
@@ -991,5 +1352,26 @@ example := gate_antitone 2_000 1_000 400 500 1_000 300 400 1_000 (by decide) (by
 example := coupon_settle_cap 1_000 0 0 800 10 true 1_000 100 1_000_000 8 0 (by decide)
 example := bond_exit_recovery 9_000 9_500 0 9_000 0 100 100 100 none (by decide) (by decide)
   (by decide) (by decide) (by decide)
+
+example := exit_payout_le_slice_redeem 880 800 150 100 40 32 (by decide)
+example := bond_payouts_bounded 800 [.deposit 100, .exit 40 20] 880 150 100
+  ⟨942, 190, 126, 38, 60, 100, 0⟩ (by decide)
+example := exit_payouts_le_slices 800 [.coupon 0, .exit 40 20] ⟨880, 150, 100, 0, 0, 0, 0⟩
+  ⟨856, 90, 60, 24, 60, 0, 0⟩ (by decide)
+example := stepX_spec 800 (.exit 40 20) ⟨880, 150, 100, 0, 0, 0, 0⟩ ⟨856, 90, 60, 24, 60, 0, 0⟩
+  (by decide)
+example := deposit_rounding_bound 5 1 3 1 (by decide) (by decide) (by decide)
+example := ratchet_cycle 2 0 0 0 0 0 (by decide)
+example := bond_exit_recovery_partial 9_000 0 9_000 0 100 100 100 150 100 40 0 (by decide)
+  (by decide) (by decide) (by decide) (by decide)
+example := live_exit_refused_backstop ⟨false, false, false, false, 0⟩ 9_000 0 9_000 0 1 100 100 100
+  (some 0) 0 0 0 (by decide)
+example := live_exit_refused_active_leg ⟨false, false, false, false, 1⟩ 9_000 0 9_000 0 0 100 100
+  100 (some 0) 0 0 0 (by decide)
+example := bondExitLiveFull_reduces ⟨false, false, false, false, 0⟩ 9_000 0 9_000 0 100 100 100
+  (some 0) 0 0 0 (by decide)
+example := resolved_escape_admits 9_000 0 9_000 0 5 100 100 (by decide) rfl (by decide)
+example : bondExitLiveFull ⟨false, false, false, false, 0⟩ 9_000 0 9_000 0 0 100 100 100 (some 0)
+    0 0 0 = some 100 := by decide
 
 end Percolator.BondMath
