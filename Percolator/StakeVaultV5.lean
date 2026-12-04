@@ -24,8 +24,9 @@
     * keys: insurance authority AND insurance operator (bound together by tag 19), the M-2
       custody guard on the stake BurnAssetAdmin (processor.rs:2565-2582), no rotation on
       FIRST_LOSS (`NotSupportedOnFirstLoss`, :2660, :2757), the direct wrapper tag-65 burn of the
-      asset admin (no M-2, no pool flag), and the BPF upgrade authority's deploy-target power
-      (ProposeDeployTarget, :5585-5640).
+      asset admin (no M-2, no pool flag), and the deploy target's two-step change:
+      ProposeDeployTarget (tag 32, :5585-5640; upgrade authority raises, pool admin lowers) and the
+      PERMISSIONLESS CommitDeployTarget (tag 33, :5644-5673) after the 216 000-slot timelock.
 
   Re-uses the frozen kernel `Percolator.StakeMath` (`Auth`, `authStep`, `authRun`, D3
   `burned_absorbing`, B6) and the units kernel of `Percolator.StakeVault` (`genesisDue`,
@@ -46,23 +47,30 @@
         `sv4_roundtrip_no_profit`, `sv4_trader_backing` — the EXACT c83fc2d refusal set of a
         FIRST_LOSS withdraw (zero amount, over balance, cooldown (exclusive), zero payout,
         liquidity buffer); can_always_withdraw holds only up to the liquid value (P0-2).
-    SV5 `ZeroKeyW` (D3 `ZeroKey` + operator bound + upgrade authority burned),
-        `sv5_admin_ops_refused`, `sv5_zero_key_step`, `sv5_zero_key_trace`,
-        `sv5_no_key_blocks_exit`, `sv5_deploy_after_burn` — no key survives, and deployment
-        stays live and permissionless after the burns.
+    SV5 `ZeroKeyW` (D3 `ZeroKey` + operator bound + upgrade authority burned + no pending
+        deploy-target proposal), `sv5_admin_ops_refused`, `sv5_zero_key_step`,
+        `sv5_zero_key_trace`, `sv5_commit_drains_pending`, `sv5_no_key_blocks_exit`,
+        `sv5_deploy_after_burn` — no key and no armed proposal survives, and deployment stays
+        live and permissionless after the burns (`rv_pending_target_commits_after_burn` shows the
+        no-pending clause is needed).
     Frozen v1 Part D items missing from StakeMath (Gemini P2-1): `ZeroKey`, `zero_key_absorbing` (D3),
         `burned_unbound_residual_key` (D2a), `not_zero_key_witness` (D2b).
     Findings: `r2_exempt_overpay_le_one_unit`, `r2_full_exit_needs_no_exemption`,
         `rv_r2_sync_forfeit`, `rv_w1_sync_small_U`, `rv_w1_topup_dos`, `rv_r2_gh654_forfeit`
         (F-M2-R2 / F-M2-W1); `direct_burn_disables_topup`, `rv_direct_burn_disables_topup`
-        (F-M2-BURN).
+        (F-M2-BURN); `rv_deposit_needs_live` (terminal-market deposit refusal).
 
   ## SPEC DEPARTURE
   1. **Authority-bound pool.** Toly's core is adminless; V2.2 binds the market's insurance
      authority and insurance operator to the pool's `vault_auth` PDA and keeps a pool admin
      (and the stake program's BPF upgrade authority keeps the deploy-target raise). Zero-key only
      under `ZeroKeyW` (both admin burns, both insurance keys bound, upgrade authority burned —
-     the last one is a DEPLOYMENT precondition like Toly's `DeploymentFacts`).
+     the last one is a DEPLOYMENT precondition like Toly's `DeploymentFacts` — and no deploy-target
+     proposal pending). **Port-added op:** the pool-admin burn (frozen `AuthOp.burnPoolAdmin`) has
+     NO counterpart in shipped c83fc2d: `pool.admin` is only ever set to the creator
+     (processor.rs:800) or to an accepted `pending_admin` that signed (:2115), never to `[0; 32]`.
+     So `ZeroKeyW` is not reachable on c83fc2d as shipped; it is the target state for a V2.2 pool
+     once an admin-burn instruction exists (or the admin hands over to an unusable key).
      *Alternative:* T4 insurance receipts as the stake, no authority.
   2. **First loss = insurance before traders, pro rata inside `I`.** V2.2 deploys part of the stake
      into the market's insurance as stake-class units; a loss is borne by insurance before trader
@@ -80,10 +88,16 @@
   5. **Abstract, not compiled; single reading.** The wrapper's ENTRY and EXIT readings are one
      value `I` (no G9 receivable, no reservation): c83fc2d refuses deposits (with stake units out)
      and every sync while they differ (processor.rs:1188-1196, :5455-5462), so this is the only
-     state where those ops run. Out of model (each only REFUSES more or applies off the modelled
-     state): deposit cap, consent bytes, account checks, sync cooldown, the wrapper per-call caps
-     (`capOk`), fee accrual (`total_fees_earned`, `pre_accrue_fee_modes`), the deploy-target
-     timelock (commit is modelled atomically), D8 maturity haircut (needs a terminal slot; this is
+     state where those ops run. The wrapper's `InsuranceUnitsV20` ledger is ASSUMED ALREADY CREATED:
+     on an existing ledger the deposit/withdraw tag-116 refresh only updates snapshots
+     (v16_program.rs:40105-40117), so `deposit`/`withdraw` leave `un` unchanged; the
+     first-creation genesis and its `< GEN_MIN` refusal (:40118-40180) are not modelled on those
+     ops. The deploy target's propose/commit timelock IS modelled (re-review P1-1: the commit is
+     permissionless, so an atomic model would have hidden a post-burn target change). Out of
+     model (each only REFUSES more or applies off the modelled state): deposit cap, consent bytes
+     (incl. S-5 `consent_target_bps` of a pending raise), account checks, sync cooldown, the
+     wrapper per-call caps (`capOk`), fee accrual (`total_fees_earned`, `pre_accrue_fee_modes`),
+     D8 maturity haircut (needs a terminal slot; this is
      a Live, non-terminal market), terminal recovery (stake tag 29 / wrapper tag 41, which CAN burn
      creator units), close-out, FEE_ONLY pools. HWM and tranches cannot be enabled on a FIRST_LOSS
      pool (processor.rs:3570-3572, :3649), so they are not in the refusal set. Raw SPL donations
@@ -181,6 +195,11 @@ structure SP where
   hys      : Nat
   auth     : Auth
   insOp    : Key
+  /-- `pending_target_bps` / `pending_target_slot` (0 = no proposal) /
+  `_v5_reserved[V5_RESERVED_IDX_PENDING_BY_PROTOCOL]` (processor.rs:5628-5630). -/
+  pTgt     : Nat
+  pSlot    : Nat
+  pProto   : Bool
 
 /-- World. `adl` counts loss NOT covered by insurance (socialised / ADL, outside `C`).
 `upAuth` = the stake program's BPF upgrade authority (0 = burned). -/
@@ -218,10 +237,11 @@ def WInv (w : World) : Prop :=
 
 /-! ### Handlers -/
 
-/-- Stake `Deposit` (FIRST_LOSS): not resolved, nonzero, funded; N7 mint at `pv5`; zero mint
+/-- Stake `Deposit` (FIRST_LOSS): not resolved, Live market (`reject_deposit_into_terminal_market`,
+processor.rs:967 — re-review P2-1), nonzero, funded; N7 mint at `pv5`; zero mint
 refused (`ZeroSharesMinted`); genesis locks `MIN_LIQ` (refused if the mint does not exceed it). -/
 def deposit (w : World) (u amt now : Nat) : Option World :=
-  if w.sp.resolved = false ∧ 0 < amt ∧ amt ≤ w.tok u then
+  if w.sp.resolved = false ∧ w.live = true ∧ 0 < amt ∧ amt ≤ w.tok u then
     match calcLp w.sp.supply w.pv5 amt with
     | none => none
     | some m =>
@@ -335,13 +355,30 @@ def burnAssetViaStake (w : World) (u : Nat) : Option World :=
     | some a' => some { w with sp := { w.sp with auth := a', burned := true } }
   else none
 
-/-- `ProposeDeployTarget` + `CommitDeployTarget` (atomic): bounds (≤ 8000, target + buffer ≤
-10000); the upgrade authority may set any value, the pool admin may only LOWER. -/
-def setTarget (w : World) (u bps : Nat) : Option World :=
+/-- `ProposeDeployTarget` (tag 32, processor.rs:5585-5640): bounds (≤ `DEPLOY_TARGET_MAX_BPS` =
+8000, target + buffer ≤ 10000); the BPF upgrade authority ("protocol") may propose any value, the
+pool admin only a LOWER one, and (S-6) an admin proposal may not overwrite a pending PROTOCOL
+proposal. Records the proposal, its slot (`max now 1`, so never 0) and who made it. -/
+def proposeTarget (w : World) (u bps now : Nat) : Option World :=
   if bps ≤ 8000 ∧ bps + w.sp.buf ≤ 10000 ∧
       ((w.upAuth ≠ 0 ∧ u = w.upAuth) ∨
-        (bps < w.sp.tgt ∧ w.sp.auth.poolAdmin ≠ 0 ∧ u = w.sp.auth.poolAdmin)) then
-    some { w with sp := { w.sp with tgt := bps } }
+        (bps < w.sp.tgt ∧ w.sp.auth.poolAdmin ≠ 0 ∧ u = w.sp.auth.poolAdmin ∧
+          (w.sp.pSlot = 0 ∨ w.sp.pProto = false))) then
+    some { w with sp := { w.sp with pTgt := bps, pSlot := max now 1,
+                                    pProto := decide (w.upAuth ≠ 0 ∧ u = w.upAuth) } }
+  else none
+
+/-- `deploy_target_timelock_slots` (processor.rs:5581, S-6): at least
+`DEPLOY_TARGET_TIMELOCK_MIN_SLOTS = 216_000`. -/
+def lockSlots (w : World) : Nat := max w.sp.cooldown 216000
+
+/-- `CommitDeployTarget` (tag 33, processor.rs:5644-5673): PERMISSIONLESS — no signer check
+beyond "some signer"; needs a pending proposal whose timelock has elapsed (`now ≥ slot + lock`;
+Rust saturates the sum at `u64::MAX`, unreachable for slots) and a `u16`-sized target; installs
+it and clears the proposal. No resolved / Live check. -/
+def commitTarget (w : World) (now : Nat) : Option World :=
+  if w.sp.pSlot ≠ 0 ∧ w.sp.pSlot + lockSlots w ≤ now ∧ w.sp.pTgt < 65536 then
+    some { w with sp := { w.sp with tgt := w.sp.pTgt, pTgt := 0, pSlot := 0, pProto := false } }
   else none
 
 /-- Direct wrapper tag 65 for the insurance OPERATOR (kind 2): current holder (or the asset
@@ -383,7 +420,8 @@ inductive Op
   | setResolved (u : Nat)
   | bind (u : Nat)
   | burnAssetViaStake (u : Nat)
-  | setTarget (u bps : Nat)
+  | proposeTarget (u bps now : Nat)
+  | commitTarget (now : Nat)
   | opTag65 (sg new : Nat) (ns : Bool)
   | auth (op : AuthOp)
   | feeIn (x : Nat)
@@ -409,7 +447,8 @@ def step (w : World) : Op → Option World
   | .setResolved u => setResolved w u
   | .bind u => bind w u
   | .burnAssetViaStake u => burnAssetViaStake w u
-  | .setTarget u bps => setTarget w u bps
+  | .proposeTarget u bps now => proposeTarget w u bps now
+  | .commitTarget now => commitTarget w now
   | .opTag65 sg new ns => opTag65 w sg new ns
   | .auth op => authOp w op
   | .feeIn x => feeIn w x
@@ -641,7 +680,7 @@ theorem calc_roundtrip_no_profit (S P amt m c : Nat) (hS : 0 < S)
 /-! ### Handler specs -/
 
 theorem deposit_spec {w w' : World} {u amt now : Nat} (h : deposit w u amt now = some w') :
-    ∃ m, w.sp.resolved = false ∧ 0 < amt ∧ amt ≤ w.tok u ∧
+    ∃ m, w.sp.resolved = false ∧ w.live = true ∧ 0 < amt ∧ amt ≤ w.tok u ∧
       calcLp w.sp.supply w.pv5 amt = some m ∧ 0 < m ∧ ¬ (w.sp.supply = 0 ∧ m ≤ MIN_LIQ) ∧
       w' = { w with
         sp := { w.sp with dep := w.sp.dep + amt, supply := w.sp.supply + m, sv := w.sp.sv + amt }
@@ -658,7 +697,7 @@ theorem deposit_spec {w w' : World} {u amt now : Nat} (h : deposit w u amt now =
       · exact absurd h (by simp)
       · rename_i hm0
         simp only [Option.some.injEq] at h
-        exact ⟨m, hc.1, hc.2.1, hc.2.2, hm, Nat.pos_of_ne_zero (fun e => hm0 (Or.inl e)),
+        exact ⟨m, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2, hm, Nat.pos_of_ne_zero (fun e => hm0 (Or.inl e)),
           fun e => hm0 (Or.inr e), h.symm⟩
   · exact absurd h (by simp)
 
@@ -789,14 +828,26 @@ theorem burnAssetViaStake_spec {w w' : World} {u : Nat} (h : burnAssetViaStake w
       exact ⟨hc.1, hc.2.1, hc.2.2.1, hc.2.2.2.1, hc.2.2.2.2, a', ha, h.symm⟩
   · exact absurd h (by simp)
 
-theorem setTarget_spec {w w' : World} {u bps : Nat} (h : setTarget w u bps = some w') :
-    bps ≤ 8000 ∧ bps + w.sp.buf ≤ 10000 ∧
+theorem proposeTarget_spec {w w' : World} {u bps now : Nat}
+    (h : proposeTarget w u bps now = some w') :
+    (bps ≤ 8000 ∧ bps + w.sp.buf ≤ 10000 ∧
       ((w.upAuth ≠ 0 ∧ u = w.upAuth) ∨
-        (bps < w.sp.tgt ∧ w.sp.auth.poolAdmin ≠ 0 ∧ u = w.sp.auth.poolAdmin)) ∧
-      w' = { w with sp := { w.sp with tgt := bps } } := by
-  unfold setTarget at h
+        (bps < w.sp.tgt ∧ w.sp.auth.poolAdmin ≠ 0 ∧ u = w.sp.auth.poolAdmin ∧
+          (w.sp.pSlot = 0 ∨ w.sp.pProto = false)))) ∧
+      w' = { w with sp := { w.sp with pTgt := bps, pSlot := max now 1,
+                                      pProto := decide (w.upAuth ≠ 0 ∧ u = w.upAuth) } } := by
+  unfold proposeTarget at h
   split at h
-  · rename_i hc; simp only [Option.some.injEq] at h; exact ⟨hc.1, hc.2.1, hc.2.2, h.symm⟩
+  · rename_i hc; simp only [Option.some.injEq] at h; exact ⟨hc, h.symm⟩
+  · exact absurd h (by simp)
+
+theorem commitTarget_spec {w w' : World} {now : Nat} (h : commitTarget w now = some w') :
+    (w.sp.pSlot ≠ 0 ∧ w.sp.pSlot + lockSlots w ≤ now ∧ w.sp.pTgt < 65536) ∧
+      w' = { w with sp := { w.sp with tgt := w.sp.pTgt, pTgt := 0, pSlot := 0,
+                                      pProto := false } } := by
+  unfold commitTarget at h
+  split at h
+  · rename_i hc; simp only [Option.some.injEq] at h; exact ⟨hc, h.symm⟩
   · exact absurd h (by simp)
 
 theorem opTag65_spec {w w' : World} {sg new : Nat} {ns : Bool} (h : opTag65 w sg new ns = some w') :
@@ -876,7 +927,7 @@ theorem lp_le_live_supply (w : World) (hI : WInv w) (u : Key) : w.lp u ≤ w.sp.
 
 theorem deposit_inv {w w' : World} {u amt now : Nat} (hI : WInv w)
     (h : deposit w u amt now = some w') : WInv w' := by
-  obtain ⟨m, _, _, _, _, hm0, hgen, rfl⟩ := deposit_spec h
+  obtain ⟨m, _, _, _, _, _, hm0, hgen, rfl⟩ := deposit_spec h
   obtain ⟨hc, hb, hsv, hu, hlock, hpre, hs⟩ := hI
   unfold World.liquid at hsv
   refine ⟨hc, by simp only; omega, by simp only [World.liquid]; omega, hu, ?_, ?_, ?_⟩
@@ -950,7 +1001,8 @@ theorem sv1_conservation_tie (w w' : World) (op : Op) (hI : WInv w) (h : step w 
   | setResolved u => obtain ⟨_, _, _, rfl⟩ := setResolved_spec h; exact hI
   | bind u => obtain ⟨_, _, _, rfl⟩ := bind_spec h; exact hI
   | burnAssetViaStake u => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := burnAssetViaStake_spec h; exact hI
-  | setTarget u bps => obtain ⟨_, _, _, rfl⟩ := setTarget_spec h; exact hI
+  | proposeTarget u bps now => obtain ⟨_, rfl⟩ := proposeTarget_spec h; exact hI
+  | commitTarget now => obtain ⟨_, rfl⟩ := commitTarget_spec h; exact hI
   | opTag65 sg new ns => obtain ⟨_, _, _, _, _, rfl⟩ := opTag65_spec h; exact hI
   | auth op => obtain ⟨_, _, _, _, rfl⟩ := authOp_spec h; exact hI
   | feeIn x =>
@@ -982,7 +1034,7 @@ theorem sv1_value_flow (w w' : World) (op : Op) (hI : WInv w) (h : step w op = s
       w'.tok op.signer + w'.sp.sv + w'.core.T = w.tok op.signer + w.sp.sv + w.core.T := by
   cases op with
   | deposit u amt now =>
-    obtain ⟨m, _, _, hat, _, _, _, rfl⟩ := deposit_spec h
+    obtain ⟨m, _, _, _, hat, _, _, _, rfl⟩ := deposit_spec h
     refine ⟨fun k hk => upd_ne _ _ hk, ?_⟩
     simp only [Op.signer, upd_same]; omega
   | withdraw u l now =>
@@ -1008,7 +1060,8 @@ theorem sv1_value_flow (w w' : World) (op : Op) (hI : WInv w) (h : step w op = s
   | bind u => obtain ⟨_, _, _, rfl⟩ := bind_spec h; exact ⟨fun _ _ => rfl, rfl⟩
   | burnAssetViaStake u =>
     obtain ⟨_, _, _, _, _, _, _, rfl⟩ := burnAssetViaStake_spec h; exact ⟨fun _ _ => rfl, rfl⟩
-  | setTarget u bps => obtain ⟨_, _, _, rfl⟩ := setTarget_spec h; exact ⟨fun _ _ => rfl, rfl⟩
+  | proposeTarget u bps now => obtain ⟨_, rfl⟩ := proposeTarget_spec h; exact ⟨fun _ _ => rfl, rfl⟩
+  | commitTarget now => obtain ⟨_, rfl⟩ := commitTarget_spec h; exact ⟨fun _ _ => rfl, rfl⟩
   | opTag65 sg new ns => obtain ⟨_, _, _, _, _, rfl⟩ := opTag65_spec h; exact ⟨fun _ _ => rfl, rfl⟩
   | auth op => obtain ⟨_, _, _, _, rfl⟩ := authOp_spec h; exact ⟨fun _ _ => rfl, rfl⟩
   | feeIn x => obtain ⟨_, rfl⟩ := feeIn_spec h; exact ⟨fun _ _ => rfl, rfl⟩
@@ -1043,7 +1096,7 @@ theorem sv1_no_orphan (w : World) (hI : WInv w) (h0 : w.sp.supply = 0) :
 theorem supply_step (w w' : World) (op : Op) (hI : WInv w) (hS : MIN_LIQ ≤ w.sp.supply)
     (h : step w op = some w') : MIN_LIQ ≤ w'.sp.supply := by
   cases op with
-  | deposit u amt now => obtain ⟨m, _, _, _, _, _, _, rfl⟩ := deposit_spec h; simp only; omega
+  | deposit u amt now => obtain ⟨m, _, _, _, _, _, _, _, rfl⟩ := deposit_spec h; simp only; omega
   | withdraw u l now =>
     obtain ⟨c, hl0, hl, _, _, _, _, _, rfl⟩ := withdraw_spec h
     have := lp_le_live_supply w hI u
@@ -1056,7 +1109,8 @@ theorem supply_step (w w' : World) (op : Op) (hI : WInv w) (hS : MIN_LIQ ≤ w.s
   | setResolved u => obtain ⟨_, _, _, rfl⟩ := setResolved_spec h; exact hS
   | bind u => obtain ⟨_, _, _, rfl⟩ := bind_spec h; exact hS
   | burnAssetViaStake u => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := burnAssetViaStake_spec h; exact hS
-  | setTarget u bps => obtain ⟨_, _, _, rfl⟩ := setTarget_spec h; exact hS
+  | proposeTarget u bps now => obtain ⟨_, rfl⟩ := proposeTarget_spec h; exact hS
+  | commitTarget now => obtain ⟨_, rfl⟩ := commitTarget_spec h; exact hS
   | opTag65 sg new ns => obtain ⟨_, _, _, _, _, rfl⟩ := opTag65_spec h; exact hS
   | auth op => obtain ⟨_, _, _, _, rfl⟩ := authOp_spec h; exact hS
   | feeIn x => obtain ⟨_, rfl⟩ := feeIn_spec h; exact hS
@@ -1096,7 +1150,7 @@ theorem sv2_footprint (w w' : World) (op : Op) (h : step w op = some w') :
   have nenv : ∀ (P : Prop), (false = true → P) := fun _ he => absurd he (by simp)
   cases op with
   | deposit u amt now =>
-    obtain ⟨m, _, _, _, _, _, _, rfl⟩ := deposit_spec h
+    obtain ⟨m, _, _, _, _, _, _, _, rfl⟩ := deposit_spec h
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl,
       fun k hk => ⟨upd_ne _ _ hk, upd_ne _ _ hk, upd_ne _ _ hk⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
@@ -1129,8 +1183,12 @@ theorem sv2_footprint (w w' : World) (op : Op) (h : step w op = some w') :
     obtain ⟨_, _, _, _, _, _, _, rfl⟩ := burnAssetViaStake_spec h
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
-  | setTarget u bps =>
-    obtain ⟨_, _, _, rfl⟩ := setTarget_spec h
+  | proposeTarget u bps now =>
+    obtain ⟨_, rfl⟩ := proposeTarget_spec h
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+      fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
+  | commitTarget now =>
+    obtain ⟨_, rfl⟩ := commitTarget_spec h
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | opTag65 sg new ns =>
@@ -1498,7 +1556,8 @@ theorem sv4_payout_le_pool (w : World) (u l : Nat) (hI : WInv w) (hl : l ≤ w.l
   have hlu := lp_le_live_supply w hI u
   exact calcCol_le_pool _ _ _ (by omega)
 
-/-- **SV4 `sv4_roundtrip_no_profit`** (N7 math, world form): a deposit followed by redeeming the
+/-- **SV4 `sv4_roundtrip_no_profit`** (N7 math; PURE KERNEL form — an alias of
+`calc_roundtrip_no_profit` over `S P amt m c : Nat`, not a world statement): a deposit followed by redeeming the
 minted LP at the post-deposit state never returns more than was deposited. -/
 theorem sv4_roundtrip_no_profit (S P amt m c : Nat) (hS : 0 < S)
     (hm : calcLp S P amt = some m) (hc : calcCol (S + m) (P + amt) m = some c) : c ≤ amt :=
@@ -1566,11 +1625,17 @@ theorem not_zero_key_witness :
   ⟨fun _ => 9, 0, ⟨0, 0, 0, 5⟩, .coreTag65 5 6 true, ⟨0, 0, 0, 6⟩, rfl, rfl, rfl, by decide,
     by decide, by decide⟩
 
-/-- **`ZeroKeyW`** (Gemini P0-4; strengthens the b754dcf form): frozen D3 `ZeroKey` of the pool's
-authority record AND the insurance OPERATOR bound to the pool PDA (M-2) AND the stake program's
-BPF upgrade authority burned (a deployment precondition, as Toly's `DeploymentFacts`). -/
+/-- **`ZeroKeyW`** (Gemini P0-4; strengthens the b754dcf form; re-review P1-1): frozen D3 `ZeroKey`
+of the pool's authority record AND the insurance OPERATOR bound to the pool PDA (M-2) AND the
+stake program's BPF upgrade authority burned (a deployment precondition, as Toly's
+`DeploymentFacts`) AND NO PENDING deploy-target proposal (`pending_target_slot = 0`).
+The last clause is the analogue of `Auth.pending = 0` for `AcceptAdmin`: `CommitDeployTarget` is
+PERMISSIONLESS (processor.rs:5644-5673) and there is no cancel instruction, so a proposal armed
+before the burns would otherwise still change the target afterwards
+(`rv_pending_target_commits_after_burn`). -/
 def ZeroKeyW (w : World) : Prop :=
-  ZeroKey w.pda w.sp.pool w.sp.auth ∧ w.sp.insOp = w.pda w.sp.pool ∧ w.upAuth = 0
+  ZeroKey w.pda w.sp.pool w.sp.auth ∧ w.sp.insOp = w.pda w.sp.pool ∧ w.upAuth = 0 ∧
+    w.sp.pSlot = 0
 
 /-- The authority machine under D3 refuses every op. -/
 theorem zero_key_authStep_none {pda : Nat → Nat} {pool : Nat} {a : Auth}
@@ -1595,17 +1660,18 @@ theorem zero_key_authStep_none {pda : Nat → Nat} {pool : Nat} {a : Auth}
     · rfl
 
 /-- **SV5 `sv5_admin_ops_refused`**: with zero key, every keyed op is refused: ReturnInsurance,
-SetMarketResolved, bind, the stake BurnAssetAdmin, deploy-target changes (admin AND upgrade
-authority), direct operator rotation, and every authority-machine op. -/
-theorem sv5_admin_ops_refused (w : World) (hz : ZeroKeyW w) (u amt bps sg new : Nat) (ns : Bool)
-    (op : AuthOp) :
+SetMarketResolved, bind, the stake BurnAssetAdmin, deploy-target PROPOSALS (admin AND upgrade
+authority), the permissionless deploy-target COMMIT (nothing pending), direct operator rotation,
+and every authority-machine op. -/
+theorem sv5_admin_ops_refused (w : World) (hz : ZeroKeyW w) (u amt bps now sg new : Nat)
+    (ns : Bool) (op : AuthOp) :
     returnIns w u amt = none ∧ setResolved w u = none ∧ bind w u = none ∧
-      burnAssetViaStake w u = none ∧ setTarget w u bps = none ∧ opTag65 w sg new ns = none ∧
-      authOp w op = none := by
-  obtain ⟨⟨hA, hP, hPe, hB⟩, hO, hUp⟩ := hz
+      burnAssetViaStake w u = none ∧ proposeTarget w u bps now = none ∧
+      commitTarget w now = none ∧ opTag65 w sg new ns = none ∧ authOp w op = none := by
+  obtain ⟨⟨hA, hP, hPe, hB⟩, hO, hUp, hPs⟩ := hz
   have hzk : ZeroKey w.pda w.sp.pool w.sp.auth := ⟨hA, hP, hPe, hB⟩
   refine ⟨by simp [returnIns, hP], by simp [setResolved, hP], ?_, by simp [burnAssetViaStake, hP],
-    by simp [setTarget, hUp, hP], ?_, ?_⟩
+    by simp [proposeTarget, hUp, hP], by simp [commitTarget, hPs], ?_, ?_⟩
   · unfold bind; rw [zero_key_authStep_none hzk]
   · unfold opTag65
     split
@@ -1626,60 +1692,56 @@ theorem sv5_admin_ops_refused (w : World) (hz : ZeroKeyW w) (u amt bps sg new : 
     | coreTag65 sg new ns => simp only [authOp, zero_key_authStep_none hzk]
 
 /-- **SV5 `sv5_zero_key_step`**: with zero key, no op (stake, sync or environment) changes any
-key, the operator binding, the upgrade authority, the resolved flag, the deploy configuration or
-the burn flag; zero key is preserved. -/
+key, the operator binding, the upgrade authority, the resolved flag, the deploy configuration,
+the pending deploy-target proposal or the burn flag; zero key is preserved. -/
 theorem sv5_zero_key_step (w w' : World) (op : Op) (hz : ZeroKeyW w) (h : step w op = some w') :
     ZeroKeyW w' ∧ w'.sp.auth = w.sp.auth ∧ w'.sp.insOp = w.sp.insOp ∧ w'.upAuth = w.upAuth ∧
       w'.sp.resolved = w.sp.resolved ∧ w'.sp.tgt = w.sp.tgt ∧ w'.sp.buf = w.sp.buf ∧
       w'.sp.hys = w.sp.hys ∧ w'.sp.burned = w.sp.burned ∧ w'.pda = w.pda ∧
       w'.sp.pool = w.sp.pool := by
-  have hr := sv5_admin_ops_refused w hz 0 0 0 0 0 false (.adminGated 0)
+  have hr := sv5_admin_ops_refused w hz
   have same : ∀ w1 : World, w1.sp.auth = w.sp.auth → w1.sp.insOp = w.sp.insOp →
-      w1.upAuth = w.upAuth → w1.pda = w.pda → w1.sp.pool = w.sp.pool → ZeroKeyW w1 := by
-    intro w1 e1 e2 e3 e4 e5
-    obtain ⟨⟨hA, hP, hPe, hB⟩, hO, hUp⟩ := hz
+      w1.upAuth = w.upAuth → w1.pda = w.pda → w1.sp.pool = w.sp.pool →
+      w1.sp.pSlot = w.sp.pSlot → ZeroKeyW w1 := by
+    intro w1 e1 e2 e3 e4 e5 e6
+    obtain ⟨⟨hA, hP, hPe, hB⟩, hO, hUp, hPs⟩ := hz
     exact ⟨⟨e1 ▸ hA, e1 ▸ hP, e1 ▸ hPe, by rw [e1, e4, e5]; exact hB⟩,
-      by rw [e2, e4, e5]; exact hO, e3 ▸ hUp⟩
+      by rw [e2, e4, e5]; exact hO, e3 ▸ hUp, e6 ▸ hPs⟩
   cases op with
   | deposit u amt now =>
-    obtain ⟨m, _, _, _, _, _, _, rfl⟩ := deposit_spec h
-    exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨m, _, _, _, _, _, _, _, rfl⟩ := deposit_spec h
+    exact ⟨same _ rfl rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | withdraw u l now =>
     obtain ⟨c, _, _, _, _, _, _, _, rfl⟩ := withdraw_spec h
-    exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨same _ rfl rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | sync capOk =>
     obtain ⟨_, _, ⟨a, _, ht⟩ | ⟨r, _, hr'⟩⟩ := sync_spec h
     · obtain ⟨m, _, _, _, _, _, _, _, rfl⟩ := topUp_spec ht
-      exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨same _ rfl rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨b, _, _, _, _, _, _, rfl⟩ := recoverIns_spec hr'
-      exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨same _ rfl rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | returnIns u amt =>
-    have := (sv5_admin_ops_refused w hz u amt 0 0 0 false (.adminGated 0)).1
-    simp only [step, this] at h; exact absurd h (by simp)
+    rw [step, (hr u amt 0 0 0 0 false (.adminGated 0)).1] at h; exact absurd h (by simp)
   | setResolved u =>
-    have := (sv5_admin_ops_refused w hz u 0 0 0 0 false (.adminGated 0)).2.1
-    simp only [step, this] at h; exact absurd h (by simp)
+    rw [step, (hr u 0 0 0 0 0 false (.adminGated 0)).2.1] at h; exact absurd h (by simp)
   | bind u =>
-    have := (sv5_admin_ops_refused w hz u 0 0 0 0 false (.adminGated 0)).2.2.1
-    simp only [step, this] at h; exact absurd h (by simp)
+    rw [step, (hr u 0 0 0 0 0 false (.adminGated 0)).2.2.1] at h; exact absurd h (by simp)
   | burnAssetViaStake u =>
-    have := (sv5_admin_ops_refused w hz u 0 0 0 0 false (.adminGated 0)).2.2.2.1
-    simp only [step, this] at h; exact absurd h (by simp)
-  | setTarget u bps =>
-    have := (sv5_admin_ops_refused w hz u 0 bps 0 0 false (.adminGated 0)).2.2.2.2.1
-    simp only [step, this] at h; exact absurd h (by simp)
+    rw [step, (hr u 0 0 0 0 0 false (.adminGated 0)).2.2.2.1] at h; exact absurd h (by simp)
+  | proposeTarget u bps now =>
+    rw [step, (hr u 0 bps now 0 0 false (.adminGated 0)).2.2.2.2.1] at h; exact absurd h (by simp)
+  | commitTarget now =>
+    rw [step, (hr 0 0 0 now 0 0 false (.adminGated 0)).2.2.2.2.2.1] at h; exact absurd h (by simp)
   | opTag65 sg new ns =>
-    have := (sv5_admin_ops_refused w hz 0 0 0 sg new ns (.adminGated 0)).2.2.2.2.2.1
-    simp only [step, this] at h; exact absurd h (by simp)
+    rw [step, (hr 0 0 0 0 sg new ns (.adminGated 0)).2.2.2.2.2.2.1] at h; exact absurd h (by simp)
   | auth op =>
-    have := (sv5_admin_ops_refused w hz 0 0 0 0 0 false op).2.2.2.2.2.2
-    simp only [step, this] at h; exact absurd h (by simp)
+    rw [step, (hr 0 0 0 0 0 0 false op).2.2.2.2.2.2.2] at h; exact absurd h (by simp)
   | feeIn x =>
     obtain ⟨_, rfl⟩ := feeIn_spec h
-    exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨same _ rfl rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | absorb L =>
     have h' := absorb_spec h; subst h'
-    exact ⟨same _ rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨same _ rfl rfl rfl rfl rfl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **SV5 `sv5_zero_key_trace`**: trace form — once zero-key, always zero-key, and the keys, the
 operator binding, the upgrade authority, the deploy configuration and the flags are frozen. -/
@@ -1753,7 +1815,7 @@ theorem burn_step (w w' : World) (op : Op) (hA : w.sp.auth.assetAdmin = 0)
     (hB : w.sp.burned = false) (h : step w op = some w') :
     w'.sp.auth.assetAdmin = 0 ∧ w'.sp.burned = false := by
   cases op with
-  | deposit u amt now => obtain ⟨m, _, _, _, _, _, _, rfl⟩ := deposit_spec h; exact ⟨hA, hB⟩
+  | deposit u amt now => obtain ⟨m, _, _, _, _, _, _, _, rfl⟩ := deposit_spec h; exact ⟨hA, hB⟩
   | withdraw u l now => obtain ⟨c, _, _, _, _, _, _, _, rfl⟩ := withdraw_spec h; exact ⟨hA, hB⟩
   | sync capOk =>
     obtain ⟨_, _, ⟨a, _, ht⟩ | ⟨r, _, hr⟩⟩ := sync_spec h
@@ -1767,7 +1829,8 @@ theorem burn_step (w w' : World) (op : Op) (hA : w.sp.auth.assetAdmin = 0)
   | burnAssetViaStake u =>
     obtain ⟨_, _, _, _, _, a', ha, _⟩ := burnAssetViaStake_spec h
     simp [authStep, hA] at ha
-  | setTarget u bps => obtain ⟨_, _, _, rfl⟩ := setTarget_spec h; exact ⟨hA, hB⟩
+  | proposeTarget u bps now => obtain ⟨_, rfl⟩ := proposeTarget_spec h; exact ⟨hA, hB⟩
+  | commitTarget now => obtain ⟨_, rfl⟩ := commitTarget_spec h; exact ⟨hA, hB⟩
   | opTag65 sg new ns => obtain ⟨_, _, _, _, _, rfl⟩ := opTag65_spec h; exact ⟨hA, hB⟩
   | auth op =>
     obtain ⟨_, _, a', ha, rfl⟩ := authOp_spec h
@@ -1814,7 +1877,7 @@ def wb (tgt hys pa ua : Nat) : World :=
     un := { U := 0, uc := 0, us := 0 }
     sp := { dep := 1000001000, wd := 0, fl := 0, ret := 0, supply := 1000001000, sv := 1000001000,
             cooldown := 0, pool := 9, resolved := false, burned := true, tgt := tgt, buf := 3000,
-            hys := hys, auth := ⟨0, pa, 0, 9⟩, insOp := 9 }
+            hys := hys, auth := ⟨0, pa, 0, 9⟩, insOp := 9, pTgt := 0, pSlot := 0, pProto := false }
     pda := id
     upAuth := ua
     tok := upd (fun _ => 0) 7 5000000
@@ -1835,7 +1898,7 @@ theorem wG_inv : WInv wG := wb_inv _ _ _ _
 /-- The same pool with ZERO KEY: both admins burned, both insurance keys bound, upgrade authority
 burned. -/
 def wZ : World := wb 5000 500 0 0
-theorem wZ_zero : ZeroKeyW wZ := ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+theorem wZ_zero : ZeroKeyW wZ := ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
 
 /-- A pre-genesis pool (no supply, nothing booked). -/
 def w00 : World :=
@@ -1899,16 +1962,17 @@ theorem rv_w1_topup_dos :
       ((topUp w 1000000).isNone, expTopup 1000000 w.un.U w.core.I)) = some (true, 0) := by decide
 
 /-- **`rv_r2_gh654_forfeit`** (F-M2-R2 with GH#654, Gemini P0-3, on the c83fc2d path): from the
-`U = 1` state after a 15-token fee inflow, the protocol authority's target change and ONE
+`U = 1` state after a 15-token fee inflow, the protocol authority's target change (proposed at
+slot 3, committed permissionlessly once the 216 000-slot timelock elapsed) and ONE
 permissionless sync recover only half of the stake's deployed value: the R-2 class exemption
 burns the stake's single unit, the pool value halves (`15_001_500 → 7_500_750`) and `7_500_750`
 atoms stay in `I` with no unit; the NEXT permissionless sync runs the GH#654 genesis and credits
 all of it to the CREATOR class. -/
 theorem rv_r2_gh654_forfeit :
     (runOps (wb 10 0 7 1) (opsW1 ++ [.feeIn 15000000])).map (fun w => w.pv5) = some 15001500 ∧
-    (runOps (wb 10 0 7 1) (opsW1 ++ [.feeIn 15000000, .setTarget 1 5000, .sync true])).map
+    (runOps (wb 10 0 7 1) (opsW1 ++ [.feeIn 15000000, .proposeTarget 1 5000 3, .commitTarget 216003, .sync true])).map
       (fun w => (w.pv5, w.un.U, w.un.us, w.core.I)) = some (7500750, 0, 0, 7500750) ∧
-    (runOps (wb 10 0 7 1) (opsW1 ++ [.feeIn 15000000, .setTarget 1 5000, .sync true,
+    (runOps (wb 10 0 7 1) (opsW1 ++ [.feeIn 15000000, .proposeTarget 1 5000 3, .commitTarget 216003, .sync true,
       .sync true])).map (fun w => (w.un.uc, w.creatorEnt)) = some (7500750, 7500750) := by
   decide
 
@@ -1967,6 +2031,48 @@ theorem rv_recover_needs_live :
     sync { wR with live := false } true = none ∧
     sync { wR with sp := { wR.sp with resolved := true } } true = none := by decide
 
+/-- The default pool after the upgrade authority PROPOSED a raise to 7000 bps at slot 10, the
+pool admin was burned, and (off-model deployment step) the upgrade authority was burned. -/
+def wArmed : World :=
+  { (runOps wG [.proposeTarget 1 7000 10, .auth (.burnPoolAdmin 7)]).get (by decide) with
+    upAuth := 0 }
+
+/-- **`rv_pending_target_commits_after_burn`** (Gemini re-review P1-1; why `ZeroKeyW` needs
+`pSlot = 0`): in a valid pool where every key is burned — frozen D3 `ZeroKey`, operator bound,
+upgrade authority burned — but a deploy-target proposal is still pending, ANYONE can commit it
+once the timelock elapses (CommitDeployTarget is permissionless, processor.rs:5644-5673), moving
+the target `5000 → 7000`. Before the timelock it is refused. Such a world is NOT `ZeroKeyW`. -/
+theorem rv_pending_target_commits_after_burn :
+    WInv wArmed ∧ ZeroKey wArmed.pda wArmed.sp.pool wArmed.sp.auth ∧
+      wArmed.sp.insOp = wArmed.pda wArmed.sp.pool ∧ wArmed.upAuth = 0 ∧ ¬ ZeroKeyW wArmed ∧
+      wArmed.sp.tgt = 5000 ∧ commitTarget wArmed 216009 = none ∧
+      (step wArmed (.commitTarget 216010)).map (fun w => (w.sp.tgt, w.sp.pSlot)) = some (7000, 0) :=
+  ⟨reach_inv _ wG_inv _ _, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl,
+    fun hz => absurd hz.2.2.2 (by decide), rfl, by decide, by decide⟩
+
+/-- **`sv5_commit_drains_pending`**: a commit always clears the proposal, so once the pending
+proposal has been committed (and the keys are burned) the world IS `ZeroKeyW` — the armed state
+of `rv_pending_target_commits_after_burn` is transient: after its one commit, no key and no
+proposal can ever move the target again (`sv5_zero_key_trace`). -/
+theorem sv5_commit_drains_pending (w w' : World) (now : Nat)
+    (hk : ZeroKey w.pda w.sp.pool w.sp.auth) (hO : w.sp.insOp = w.pda w.sp.pool)
+    (hU : w.upAuth = 0) (h : commitTarget w now = some w') :
+    ZeroKeyW w' ∧ w'.sp.tgt = w.sp.pTgt := by
+  obtain ⟨_, rfl⟩ := commitTarget_spec h
+  exact ⟨⟨hk, hO, hU, rfl⟩, rfl⟩
+
+/-- **`rv_deposit_needs_live`** (Gemini re-review P2-1, `reject_deposit_into_terminal_market`,
+processor.rs:967): a deposit into a non-Live (terminal) market is refused even while the pool's
+own resolved flag is still clear; the same deposit into the Live market succeeds. -/
+theorem rv_deposit_needs_live :
+    wG.sp.resolved = false ∧ deposit { wG with live := false } 7 1000000 1 = none ∧
+      (deposit wG 7 1000000 1).isSome = true := by decide
+
+/-- A pool with BOTH unit classes and no hysteresis, after a genesis fee inflow, a first sync and
+a further deposit: the next sync is a TOP-UP. -/
+def wT : World :=
+  (runOps (wb 5000 0 7 1) [.feeIn 5000000, .sync true, .deposit 7 5000000 1]).get (by decide)
+
 /-! ### Non-vacuity witnesses, one per theorem family -/
 
 -- mintBase_cases: all three branches are inhabited.
@@ -2003,8 +2109,9 @@ example : calcCol 10 7 10 = some 7 ∧ calcLp 10 7 5 = some 6 ∧ calcCol 16 12 
 -- every op kind succeeds from an invariant state.
 example : WInv wG ∧ (step wG (.deposit 7 1000000 0)).isSome = true ∧
     (step wG (.withdraw 5 1000 1)).isSome = true ∧ (step wG (.sync true)).isSome = true ∧
-    (step wG (.setResolved 7)).isSome = true ∧ (step wG (.setTarget 7 4000)).isSome = true ∧
-    (step wG (.setTarget 1 6000)).isSome = true ∧
+    (step wG (.setResolved 7)).isSome = true ∧
+    (step wG (.proposeTarget 7 4000 1)).isSome = true ∧
+    (step wG (.proposeTarget 1 6000 1)).isSome = true ∧
     (step wG (.auth (.burnPoolAdmin 7))).isSome = true ∧ (step wG (.feeIn 1000)).isSome = true ∧
     (step wG (.absorb 1000)).isSome = true :=
   ⟨wG_inv, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
@@ -2018,9 +2125,23 @@ example : WInv w00 ∧ w00.sp.supply = 0 ∧ (step w00 (.deposit 7 1000000 0)).i
   ⟨w00_inv, rfl, by decide⟩
 -- supply_step / sv1_supply_stays_positive
 example : WInv wG ∧ MIN_LIQ ≤ wG.sp.supply := ⟨wG_inv, by decide⟩
--- sv3_creator_sync (creator class present, both branches) and the reset branch
+-- sv3_creator_sync (creator class present, both branches: Recover from `wR`, TopUp from `wT`)
+-- and the reset branch
 example : ∃ w w', WInv w ∧ 0 < w.creatorEnt ∧ sync w true = some w' :=
   ⟨wR, _, wR_inv, by decide, (Option.some_get (by decide)).symm⟩
+example : ∃ w w' a, WInv w ∧ 0 < w.creatorEnt ∧ 0 < w.un.us ∧
+    syncPlan w.liquid w.deployed w.sp.tgt w.sp.buf w.sp.hys = some (.topUp a) ∧
+    sync w true = some w' :=
+  ⟨wT, _, _, reach_inv _ (wb_inv _ _ _ _) _ _, by decide, by decide, rfl,
+    (Option.some_get (by decide)).symm⟩
+-- proposeTarget / commitTarget specs: propose then permissionless commit after the timelock
+example : (runOps wG [.proposeTarget 1 6000 1, .commitTarget 216001]).map (fun w => w.sp.tgt) =
+    some 6000 ∧ (runOps wG [.proposeTarget 1 6000 1, .commitTarget 216000]).isNone = true ∧
+    (runOps wG [.proposeTarget 1 6000 1, .proposeTarget 7 4000 2]).isNone = true := by decide
+-- sv5_commit_drains_pending: hypotheses jointly satisfiable (the armed world commits)
+example : ∃ w w', ZeroKey w.pda w.sp.pool w.sp.auth ∧ w.sp.insOp = w.pda w.sp.pool ∧
+    w.upAuth = 0 ∧ commitTarget w 216010 = some w' :=
+  ⟨wArmed, _, ⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, (Option.some_get (by decide)).symm⟩
 example : ∃ w w', WInv w ∧ w.un.U ≠ 0 ∧ w.core.I = 0 ∧ sync w true = some w' :=
   ⟨(runOps wG [.sync true, .absorb 500000500]).get (by decide), _, reach_inv _ wG_inv _ _,
     by decide, by decide, (Option.some_get (by decide)).symm⟩
