@@ -57,3 +57,6 @@ import Percolator.TrancheMath
 import Percolator.TrancheVault
 import Percolator.StakeMath
 import Percolator.StakeVault
+import Percolator.BondMath
+import Percolator.BondMathGfix
+import Percolator.BondVault
