@@ -171,35 +171,27 @@ theorem mainnet_only_you_or_your_opted_in_matcher_can_trade
     (mainnet_dispatch_summary hUnique) mainnet_inboundPdas_avoid_vault hTr hU h0 hLive0 hDex0 hOwn0
 
 /-- **MAINNET PROMISE 4 — Trade Fees & Funding Bounded**:
-    Birth-frozen fee/reward/funding parameters, exact S2 trade-fee split (`rewFee + remFee = totalFee`),
-    and compiled `checkFundingCfg` + `computeBuiltInFunding` bounds. -/
+    Birth-frozen fee/funding/recipient parameters, 100% of trade fees routed to `Market.rewardAccrued`
+    & `Dex.totalRewards` ($0 to insurance, $0 to DEX admin), and compiled `checkFundingCfg` +
+    `computeBuiltInFunding` bounds. -/
 theorem mainnet_trade_fee_and_funding_bounded
     (hUnique : MainnetVaultUnique) {allowedSigners : Pubkey → Prop}
     {c0 cN : Chain} {mKey : Pubkey} {a0 aN : ChainAcct}
     (hTr : PercolatorAgaveTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
              allowedSigners mainnetAllowedInboundPdas c0 cN)
-    (hInv0 : ChainGlobalInv mainnetDeploymentFacts c0)
     (h0 : c0.accts mKey = some a0) (hLive0 : isLiveMktAcct MAINNET_PERCOLATOR_PROG a0)
-    (hDex0 : acctMktDex a0 = MAINNET_DEX)
     (hN : cN.accts mKey = some aN) (hLiveN : isLiveMktAcct MAINNET_PERCOLATOR_PROG aN) :
     (acctMktTradeFeeBps aN = acctMktTradeFeeBps a0 ∧
-     acctMktRewardBps aN = acctMktRewardBps a0 ∧
      acctMktFundingCfg aN = acctMktFundingCfg a0 ∧
-     acctMktRewardRecipient aN = acctMktRewardRecipient a0 ∧
-     (acctMktRewardBps aN).toNat ≤ BPS_DEN.toNat) ∧
+     acctMktRewardRecipient aN = acctMktRewardRecipient a0) ∧
     (∀ (dData mData totalFee : UInt64) (s s' : SvmState),
-      8 ≤ s.stackSp.toNat → s.stackSp.toNat ≤ STACK_MEM_HI.toNat →
-      (ACC_MEM_LO.toNat ≤ dData.toNat ∧ dData.toNat + DexOff.size.toNat ≤ 2 ^ 64) →
-      (ACC_MEM_LO.toNat ≤ mData.toNat ∧ mData.toNat + MktOff.size.toNat ≤ 2 ^ 64) →
+      dData.toNat + DexOff.size.toNat ≤ 2 ^ 64 →
+      mData.toNat + MktOff.size.toNat ≤ 2 ^ 64 →
       (dData.toNat + DexOff.size.toNat ≤ mData.toNat ∨ mData.toNat + MktOff.size.toNat ≤ dData.toNat) →
-      (s.readU64 (mData + MktOff.rewardBps)).toNat ≤ BPS_DEN.toNat →
       Program.creditTradeFee dData mData totalFee s = .ok () s' →
-      let rewBps := (s.readU64 (mData + MktOff.rewardBps)).toNat
-      let rewFee := T10.floorMulDiv totalFee.toNat rewBps BPS_DEN.toNat
-      let remFee := totalFee.toNat - rewFee
-      rewFee + remFee = totalFee.toNat ∧
-      (s'.readU64 (mData + MktOff.insurance)).toNat = (s.readU64 (mData + MktOff.insurance)).toNat + remFee ∧
-      (s'.readU64 (mData + MktOff.rewardAccrued)).toNat = (s.readU64 (mData + MktOff.rewardAccrued)).toNat + rewFee ∧
+      s'.readU64 (mData + MktOff.insurance) = s.readU64 (mData + MktOff.insurance) ∧
+      (s'.readU64 (mData + MktOff.rewardAccrued)).toNat =
+        (s.readU64 (mData + MktOff.rewardAccrued)).toNat + totalFee.toNat ∧
       (s'.readU64 (dData + DexOff.totalCapital)).toNat +
         (s'.readU64 (dData + DexOff.totalInsurance)).toNat +
         (s'.readU64 (dData + DexOff.totalResidual)).toNat +
@@ -208,16 +200,14 @@ theorem mainnet_trade_fee_and_funding_bounded
         (s.readU64 (dData + DexOff.totalInsurance)).toNat +
         (s.readU64 (dData + DexOff.totalResidual)).toNat +
         (s.readU64 (dData + DexOff.totalRewards)).toNat) ∧
-    (∀ (fundingCfg tradeFeeBps maxMoveBps rewardBps : UInt64) (s s' : SvmState),
-      Program.checkFundingCfg fundingCfg tradeFeeBps maxMoveBps rewardBps s = .ok () s' →
+    (∀ (fundingCfg tradeFeeBps maxMoveBps : UInt64) (s s' : SvmState),
+      Program.checkFundingCfg fundingCfg tradeFeeBps maxMoveBps s = .ok () s' →
       s' = s ∧
       (fundingCfg ≠ 0 →
-        let maxFundBps  := ((fundingCfg >>> 32) &&& 0xFFFF).toNat
-        let decaySlots  := ((fundingCfg >>> 48) &&& 0xFFFF).toNat
-        let irrecFeeBps := (tradeFeeBps.toNat * rewardBps.toNat) / BPS_DEN.toNat
-        let feeBudget   := irrecFeeBps * SLOTS_PER_8H.toNat
-        rewardBps.toNat ≤ BPS_DEN.toNat ∧
-        0 < irrecFeeBps ∧
+        let maxFundBps := ((fundingCfg >>> 32) &&& 0xFFFF).toNat
+        let decaySlots := ((fundingCfg >>> 48) &&& 0xFFFF).toNat
+        let feeBudget  := tradeFeeBps.toNat * SLOTS_PER_8H.toNat
+        0 < tradeFeeBps.toNat ∧
         maxFundBps ≤ MAX_FUND_8H_BPS.toNat ∧
         maxFundBps * decaySlots ≤ feeBudget ∧
         maxMoveBps.toNat * decaySlots ≤ feeBudget)) ∧
@@ -234,7 +224,7 @@ theorem mainnet_trade_fee_and_funding_bounded
           (POS_SCALE.toNat * SLOTS_PER_8H.toNat))) :=
   trade_fee_and_funding_bounded
     (mainnet_dispatch_summary hUnique) mainnet_inboundPdas_avoid_vault
-    hTr hInv0 h0 hLive0 hDex0 hN hLiveN
+    hTr h0 hLive0 hN hLiveN
 
 /-- **MAINNET PROMISE 5 — Mark-Price Speed Limit & K=4 Blackout Survival**:
     Birth-frozen oracle/IM/MM/maxMove parameters, compiled per-slot speed-limit clamp,

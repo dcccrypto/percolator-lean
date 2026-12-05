@@ -2,14 +2,13 @@
   Percolator.Verify.Spec
   Unified v2 Chain-level Specification for `percolator-lean`:
     1. Pure `Nat` fixed-point, saturating `mulDiv`, pro-rata haircut, and derived ADL helpers.
-    2. Total `ChainAcct` & `Chain` byte readers for `Dex` (128 B), `Market` (368 B),
+    2. Total `ChainAcct` & `Chain` byte readers for `Dex` (128 B), `Market` (360 B),
        `Portfolio` (976 B = 144 B header + 8 × 104 B `Leg`), and `InsReceipt` (88 B).
     3. Birth-frozen byte predicates (`DexBirthFrozenOff`, `MktBirthFrozenOff`,
        `PflBirthFrozenOff`, `InsBirthFrozenOff`) and field-preservation lemmas.
     4. Core Chain invariants:
        - `ChainDexConserved` (4-bucket `C + I + R + F = V ≤ vaultAcct.splAmount`),
-       - `ChainDexMktRewBpsLe` (`rewardBps ≤ BPS_DEN`),
-       - `ChainReceiptsBounded` / `ChainAllReceiptsBounded`,
+       - `ChainReceiptsBounded` / `ChainAllReceiptsBounded` (via `LeanSVM.Verify.SharePool`),
        - `ChainMktNoBankruptcyNoAdl` (S1(a): `deficitMode = 0 → oi = rawBasis ∧ adl = ADL_ONE`),
        - `ChainMktAdlProRataInv` + pro-rata effective-OI sum bound,
        - `ChainActivePflOk`, `ChainClosedPflOk`, `ChainActiveInsOk`.
@@ -34,22 +33,17 @@ open Percolator.Verify
     SECTION 1: PURE `Nat` ARITHMETIC & ECONOMIC HELPERS
     =========================================================================== -/
 
-/-- Exact unsigned absolute difference `|a - b|` in `Nat`. -/
-def natAbsDiff (a b : Nat) : Nat :=
-  if a ≥ b then a - b else b - a
+export LeanSVM.Verify.MathSpecs (natAbsDiff natAbsDiff_self)
 
-theorem natAbsDiff_comm (a b : Nat) : natAbsDiff a b = natAbsDiff b a := by
-  unfold natAbsDiff; split <;> split <;> omega
-
-theorem natAbsDiff_self (a : Nat) : natAbsDiff a a = 0 := by
-  unfold natAbsDiff; simp
+theorem natAbsDiff_comm (a b : Nat) : natAbsDiff a b = natAbsDiff b a :=
+  MathSpecs.natAbsDiff_symm a b
 
 theorem natAbsDiff_zero_right (a : Nat) : natAbsDiff a 0 = a := by
   unfold natAbsDiff; simp
 
 theorem natAbsDiff_le_of_le {a b k : Nat} (h1 : a ≤ b + k) (h2 : b ≤ a + k) :
-    natAbsDiff a b ≤ k := by
-  unfold natAbsDiff; split <;> omega
+    natAbsDiff a b ≤ k :=
+  MathSpecs.natAbsDiff_le_of_bounds h1 h2
 
 /-- Overflow-saturated `min (2^64 - 1) ⌊a * b / d⌋`. -/
 def mulDivSatNat (a b d : Nat) : Nat :=
@@ -200,7 +194,7 @@ def chainDexTotalInsurance (c : Chain) (k : Pubkey) : UInt64 := acctDexTotalInsu
 def chainDexTotalResidual  (c : Chain) (k : Pubkey) : UInt64 := acctDexTotalResidual  (c.acctOrEmpty k)
 def chainDexTotalRewards   (c : Chain) (k : Pubkey) : UInt64 := acctDexTotalRewards   (c.acctOrEmpty k)
 
-/-! #### 2.2 `Market` Readers (368 B, Isolated Per-Market Risk Domain) -/
+/-! #### 2.2 `Market` Readers (360 B, Isolated Per-Market Risk Domain) -/
 
 def acctMktStatus          (a : ChainAcct) : UInt8  := byteArrayRead       a.data MktOff.status.toNat
 def acctMktDeficitMode     (a : ChainAcct) : UInt8  := byteArrayRead       a.data MktOff.deficitMode.toNat
@@ -235,7 +229,6 @@ def acctMktResolvedNum     (a : ChainAcct) : UInt64 := byteArrayReadU64    a.dat
 def acctMktResolvedDen     (a : ChainAcct) : UInt64 := byteArrayReadU64    a.data MktOff.resolvedDen.toNat
 def acctMktActiveLegs      (a : ChainAcct) : UInt64 := byteArrayReadU64    a.data MktOff.activeLegs.toNat
 def acctMktMinMm           (a : ChainAcct) : UInt64 := byteArrayReadU64    a.data MktOff.minMm.toNat
-def acctMktRewardBps       (a : ChainAcct) : UInt64 := byteArrayReadU64    a.data MktOff.rewardBps.toNat
 def acctMktRewardAccrued   (a : ChainAcct) : UInt64 := byteArrayReadU64    a.data MktOff.rewardAccrued.toNat
 def acctMktRewardRecipient (a : ChainAcct) : Pubkey := byteArrayReadPubkey a.data MktOff.rewardRecipient.toNat
 def acctMktFundingCfg      (a : ChainAcct) : UInt64 := byteArrayReadU64    a.data MktOff.fundingCfg.toNat
@@ -274,7 +267,6 @@ def chainMktResolvedNum     (c : Chain) (k : Pubkey) : UInt64 := acctMktResolved
 def chainMktResolvedDen     (c : Chain) (k : Pubkey) : UInt64 := acctMktResolvedDen     (c.acctOrEmpty k)
 def chainMktActiveLegs      (c : Chain) (k : Pubkey) : UInt64 := acctMktActiveLegs      (c.acctOrEmpty k)
 def chainMktMinMm           (c : Chain) (k : Pubkey) : UInt64 := acctMktMinMm           (c.acctOrEmpty k)
-def chainMktRewardBps       (c : Chain) (k : Pubkey) : UInt64 := acctMktRewardBps       (c.acctOrEmpty k)
 def chainMktRewardAccrued   (c : Chain) (k : Pubkey) : UInt64 := acctMktRewardAccrued   (c.acctOrEmpty k)
 def chainMktRewardRecipient (c : Chain) (k : Pubkey) : Pubkey := acctMktRewardRecipient (c.acctOrEmpty k)
 def chainMktFundingCfg      (c : Chain) (k : Pubkey) : UInt64 := acctMktFundingCfg      (c.acctOrEmpty k)
@@ -443,20 +435,20 @@ def chainInsShares (c : Chain) (k : Pubkey) : UInt64 := acctInsShares (c.acctOrE
     `decimals`, `allowFreeze`, `quoteMint`, `vaultPda`; excludes counters & 4 buckets). -/
 def DexBirthFrozenOff (i : Nat) : Prop := i < 72
 
-/-- Birth-frozen byte offsets of compact v2 `Market` (368 B):
+/-- Birth-frozen byte offsets of compact v2 `Market` (360 B):
     - `[0, 4)`: `magic`
     - `[8, 80)`: `marketId`, `dex`, `oracleAuth`
     - `[104, 120)`: `exitWindow`, `maxStaleness`
     - `[128, 176)`: `imBps`, `mmBps`, `liqFeeBps`, `tradeFeeBps`, `maxMoveBps`, `maxOi`
-    - `[296, 312)`: `minMm`, `rewardBps`
-    - `[320, 360)`: `rewardRecipient`, `fundingCfg` -/
+    - `[296, 304)`: `minMm`
+    - `[312, 352)`: `rewardRecipient`, `fundingCfg` -/
 def MktBirthFrozenOff (i : Nat) : Prop :=
   i < 4 ∨
   (8 ≤ i ∧ i < 80) ∨
   (104 ≤ i ∧ i < 120) ∨
   (128 ≤ i ∧ i < 176) ∨
-  (296 ≤ i ∧ i < 312) ∨
-  (320 ≤ i ∧ i < 360)
+  (296 ≤ i ∧ i < 304) ∨
+  (312 ≤ i ∧ i < 352)
 
 /-- Birth-frozen byte offsets of `Portfolio` (`magic`, `portfolioId`, `dex`, `owner`). -/
 def PflBirthFrozenOff (i : Nat) : Prop :=
@@ -498,7 +490,6 @@ theorem mktBirthFrozen_preserves_fields {a1 a2 : ChainAcct}
     acctMktMaxMoveBps a2 = acctMktMaxMoveBps a1 ∧
     acctMktMaxOi a2 = acctMktMaxOi a1 ∧
     acctMktMinMm a2 = acctMktMinMm a1 ∧
-    acctMktRewardBps a2 = acctMktRewardBps a1 ∧
     acctMktRewardRecipient a2 = acctMktRewardRecipient a1 ∧
     acctMktFundingCfg a2 = acctMktFundingCfg a1 := by
   refine ⟨byteArrayReadU32_eq_of_bytes (fun j hj => by rw [Nat.zero_add]; exact h j (Or.inl (by omega))),
@@ -514,9 +505,8 @@ theorem mktBirthFrozen_preserves_fields {a1 a2 : ChainAcct}
     byteArrayReadU64_eq_of_bytes (fun j hj => h (160 + j) (Or.inr (Or.inr (Or.inr (Or.inl (by omega)))))),
     byteArrayReadU64_eq_of_bytes (fun j hj => h (168 + j) (Or.inr (Or.inr (Or.inr (Or.inl (by omega)))))),
     byteArrayReadU64_eq_of_bytes (fun j hj => h (296 + j) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (by omega))))))),
-    byteArrayReadU64_eq_of_bytes (fun j hj => h (304 + j) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (by omega))))))),
-    byteArrayReadPubkey_eq_of_bytes (fun j hj => h (320 + j) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (by omega))))))),
-    byteArrayReadU64_eq_of_bytes (fun j hj => h (352 + j) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (by omega)))))))⟩
+    byteArrayReadPubkey_eq_of_bytes (fun j hj => h (312 + j) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (by omega))))))),
+    byteArrayReadU64_eq_of_bytes (fun j hj => h (344 + j) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (by omega)))))))⟩
 
 /-! ===========================================================================
     SECTION 4: CORE CHAIN INVARIANTS
@@ -542,33 +532,27 @@ def ChainDexConserved (df : DeploymentFacts) (c : Chain) : Prop :=
     vAcct.splDelegateOpt = 0 ∧
     (acctDexVaultBalance dAcct).toNat ≤ vAcct.splAmount.toNat
 
-/-- Every live `Market` belonging to `df.dexKey` satisfies `rewardBps ≤ BPS_DEN` (S2 invariant). -/
-def ChainDexMktRewBpsLe (df : DeploymentFacts) (c : Chain) : Prop :=
-  ∀ mKey a, c.accts mKey = some a →
-    isLiveMktAcct df.percProgId a →
-    acctMktDex a = df.dexKey →
-    (acctMktRewardBps a).toNat ≤ BPS_DEN.toNat
+/-- Every positive-share live `InsReceipt` points to a live/closed market, AND for any
+    pairwise-distinct list of live `InsReceipt`s for market `mKey`, their summed shares never
+    exceed `mkt.totalInsShares`. Direct instantiation of `LeanSVM.Verify.SharePool.ReceiptPoolBounded`. -/
+abbrev ChainReceiptsBounded (df : DeploymentFacts) (mKey : Pubkey) (c : Chain) : Prop :=
+  SharePool.ReceiptPoolBounded
+    (isLiveMktAcct df.percProgId)
+    (fun a => isLiveMktAcct df.percProgId a ∨ isClosedAcct df.percProgId a)
+    (fun a => (acctMktTotalInsShares a).toNat)
+    (fun k a => isLiveInsAcct df.percProgId a ∧ acctInsMarket a = k)
+    (fun a => (acctInsShares a).toNat)
+    mKey c
 
-/-- Every positive-share live `InsReceipt` points to a live market, AND for any pairwise-distinct
-    list of live `InsReceipt`s for market `mKey`, their summed shares never exceed
-    `mkt.totalInsShares` (eliminates external `hPosShares` hypothesis and is inductive under
-    `CreateMarket`, `DepositInsurance`, `WithdrawInsurance`, and `CloseAccount`!). -/
-def ChainReceiptsBounded (df : DeploymentFacts) (mKey : Pubkey) (c : Chain) : Prop :=
-  (∀ rKey rAcct,
-    c.accts rKey = some rAcct →
-    isLiveInsAcct df.percProgId rAcct →
-    acctInsMarket rAcct = mKey →
-    0 < (acctInsShares rAcct).toNat →
-    ∃ mAcct, c.accts mKey = some mAcct ∧
-      (isLiveMktAcct df.percProgId mAcct ∨ isClosedAcct df.percProgId mAcct)) ∧
-  (∀ (rKeys : List Pubkey) (mAcct : ChainAcct),
-    rKeys.Nodup →
-    c.accts mKey = some mAcct →
-    isLiveMktAcct df.percProgId mAcct →
-    (∀ rKey ∈ rKeys, ∃ rAcct, c.accts rKey = some rAcct ∧
-      isLiveInsAcct df.percProgId rAcct ∧ acctInsMarket rAcct = mKey) →
-    listSum (rKeys.map (fun rKey => (chainInsShares c rKey).toNat)) ≤
-      (acctMktTotalInsShares mAcct).toNat)
+/-- Universal receipt-share bound across all markets on `c`. -/
+abbrev ChainAllReceiptsBounded (df : DeploymentFacts) (c : Chain) : Prop :=
+  SharePool.AllReceiptPoolsBounded
+    (isLiveMktAcct df.percProgId)
+    (fun a => isLiveMktAcct df.percProgId a ∨ isClosedAcct df.percProgId a)
+    (fun a => (acctMktTotalInsShares a).toNat)
+    (fun k a => isLiveInsAcct df.percProgId a ∧ acctInsMarket a = k)
+    (fun a => (acctInsShares a).toNat)
+    c
 
 /-- Single-receipt corollary of `ChainReceiptsBounded`: every live receipt for `mKey` has
     `shares ≤ mkt.totalInsShares`. -/
@@ -578,15 +562,24 @@ theorem chainReceiptsBounded_single {df : DeploymentFacts} {mKey rKey : Pubkey} 
     (hR : c.accts rKey = some rAcct) (hM : c.accts mKey = some mAcct)
     (hLiveR : isLiveInsAcct df.percProgId rAcct) (hLiveM : isLiveMktAcct df.percProgId mAcct)
     (hMktEq : acctInsMarket rAcct = mKey) :
-    (acctInsShares rAcct).toNat ≤ (acctMktTotalInsShares mAcct).toNat := by
-  have h1 := hBnd.2 [rKey] mAcct (by simp) hM hLiveM (fun k hk => by
-    have hkEq : k = rKey := List.mem_singleton.mp hk
-    subst hkEq; exact ⟨rAcct, hR, hLiveR, hMktEq⟩)
-  simpa [listSum, chainInsShares, Chain.acctOrEmpty, hR] using h1
+    (acctInsShares rAcct).toNat ≤ (acctMktTotalInsShares mAcct).toNat :=
+  (SharePool.receiptPoolBounded_implies_single_le_total hBnd hM hLiveM hR ⟨hLiveR, hMktEq⟩).1
 
-/-- Universal receipt-share bound across all markets on `c`. -/
-def ChainAllReceiptsBounded (df : DeploymentFacts) (c : Chain) : Prop :=
-  ∀ mKey : Pubkey, ChainReceiptsBounded df mKey c
+export LeanSVM.Verify.SharePool (
+  receiptPoolBounded_of_no_receipts
+  receiptPoolBounded_implies_single_le_total
+  receiptPoolBounded_of_untouched
+  receiptPoolBounded_of_pool_shares_mono
+  receiptPoolBounded_of_mint
+  receiptPoolBounded_of_burn
+  receiptPoolBounded_of_close_zero_receipt
+  receiptPoolBounded_of_init_pool
+  receiptPoolBounded_proRata_solvency
+  receiptPoolBounded_single_redemption_le_nav
+  nav_monotone_implies_redemption_monotone
+  mint_nav_monotone
+  burn_nav_monotone
+  donate_nav_monotone)
 
 /-- **S1(a) Global Market Invariant (`ChainMktNoBankruptcyNoAdl`)**:
     1. Whenever `deficitMode = 0` (no bankruptcy bad debt since last flat reset), the market has
@@ -937,7 +930,7 @@ def BoundedEventValid (df : DeploymentFacts) (u pKey : Pubkey)
 /-- **Unified Single-Pass Chain Step Summary (`ChainStepSummary`)**:
     Captures ALL 8 core invariants & per-step event guarantees in ONE structure for
     any `Chain` transition `c₁ → c₂` with top-level `signers`:
-      1. Global 4-bucket conservation, `rewardBps ≤ BPS_DEN`, and receipt-share bounds.
+      1. Global 4-bucket conservation and receipt-share bounds.
       2. Explicit `dirtyKeys` write-set and untouched-account preservation.
       3. Birth-frozen bytes preservation for live `Dex` & `Market` + `MAGIC_CLOSED` absorbing.
       4. Owner-gating for `Portfolio` (`owner`, `matcherCtx`) & `InsReceipt` (`owner`, `shares`).
@@ -947,8 +940,7 @@ def BoundedEventValid (df : DeploymentFacts) (u pKey : Pubkey)
       8. P10/P12 per-portfolio `BoundedStepEvent` classification. -/
 structure ChainStepSummary (df : DeploymentFacts) (c1 c2 : Chain) (signers : List Pubkey) where
   -- 1. Core global invariant preservation
-  dexConservedPres    : ChainDexConserved df c1 → ChainDexMktRewBpsLe df c1 → ChainDexConserved df c2
-  rewBpsLePres        : ChainDexMktRewBpsLe df c1 → ChainDexMktRewBpsLe df c2
+  dexConservedPres    : ChainDexConserved df c1 → ChainDexConserved df c2
   receiptsBoundedPres : ChainAllReceiptsBounded df c1 → ChainAllReceiptsBounded df c2
   -- 2. Dirty-key frame
   dirtyKeys           : Pubkey → Prop
@@ -984,7 +976,7 @@ structure ChainStepSummary (df : DeploymentFacts) (c1 c2 : Chain) (signers : Lis
   -- 5. Insurance per-share NAV monotonicity (whenever LP shares exist: `0 < S₁`)
   insNavMonotone :
     ∀ mKey a1 a2,
-      ChainDexMktRewBpsLe df c1 → ChainReceiptsBounded df mKey c1 →
+      ChainReceiptsBounded df mKey c1 →
       c1.accts mKey = some a1 → c2.accts mKey = some a2 →
       isLiveMktAcct df.percProgId a1 → isLiveMktAcct df.percProgId a2 →
       acctMktDex a1 = df.dexKey →
@@ -1002,13 +994,11 @@ structure ChainStepSummary (df : DeploymentFacts) (c1 c2 : Chain) (signers : Lis
       e.shortfall ≤ (settleRecords.filter (fun r => r.mktKey == e.mktKey)).foldl (fun acc r => acc + r.shortfall) 0
   mktNoBankruptcyNoAdlPres :
     ∀ mKey a1 a2, c1.accts mKey = some a1 → c2.accts mKey = some a2 →
-      ChainDexMktRewBpsLe df c1 →
       ChainMktNoBankruptcyNoAdl df.percProgId a1 →
       ChainMktAdlProRataInv df.percProgId a1 →
       ChainMktNoBankruptcyNoAdl df.percProgId a2
   mktAdlProRataPres :
     ∀ mKey a1 a2, c1.accts mKey = some a1 → c2.accts mKey = some a2 →
-      ChainDexMktRewBpsLe df c1 →
       ChainMktNoBankruptcyNoAdl df.percProgId a1 →
       ChainMktAdlProRataInv df.percProgId a1 →
       ChainMktAdlProRataInv df.percProgId a2
@@ -1016,7 +1006,6 @@ structure ChainStepSummary (df : DeploymentFacts) (c1 c2 : Chain) (signers : Lis
     ∀ mKey a1 a2, c1.accts mKey = some a1 → c2.accts mKey = some a2 →
       isLiveMktAcct df.percProgId a1 → isLiveMktAcct df.percProgId a2 →
       acctMktDex a1 = df.dexKey →
-      ChainDexMktRewBpsLe df c1 →
       ChainMktNoBankruptcyNoAdl df.percProgId a1 →
       ChainMktAdlProRataInv df.percProgId a1 →
       ∃ e : MktValueEvent, (e ∈ mktEvents ∨ e = MktValueEvent.zero mKey) ∧
@@ -1029,25 +1018,13 @@ structure ChainStepSummary (df : DeploymentFacts) (c1 c2 : Chain) (signers : Lis
 /-- Reflexive (no-op / tick) `ChainStepSummary` for any state `c` whose accounts did not change. -/
 def ChainStepSummary.ofAcctsEq (df : DeploymentFacts) {c1 c2 : Chain} (signers : List Pubkey)
     (hAccts : ∀ k, c2.accts k = c1.accts k) : ChainStepSummary df c1 c2 signers where
-  dexConservedPres := fun h _ => by
+  dexConservedPres := fun h => by
     rcases h with ⟨hVt, d, v, hd, hlive, hm, hp, h4, hv, hinit, hvm, hvo, hdel, hle⟩
     exact ⟨hVt, d, v, by rw [hAccts]; exact hd, hlive, hm, hp, h4,
       by rw [hAccts]; exact hv, hinit, hvm, hvo, hdel, hle⟩
-  rewBpsLePres := fun h mKey a hm => h mKey a (by rw [← hAccts]; exact hm)
   receiptsBoundedPres := fun h mKey =>
-    ⟨fun rKey rAcct hr hlive hmk hpos => by
-       obtain ⟨mAcct, hm, hmlive⟩ := (h mKey).1 rKey rAcct (by rw [← hAccts]; exact hr) hlive hmk hpos
-       exact ⟨mAcct, by rw [hAccts]; exact hm, hmlive⟩,
-     fun rKeys mAcct hnodup hm hmlive hall => by
-       have hEqMap : rKeys.map (fun rKey => (chainInsShares c2 rKey).toNat) =
-           rKeys.map (fun rKey => (chainInsShares c1 rKey).toNat) := by
-         apply List.map_congr_left
-         intro rKey _; unfold chainInsShares Chain.acctOrEmpty; rw [hAccts]
-       rw [hEqMap]
-       exact (h mKey).2 rKeys mAcct hnodup (by rw [← hAccts]; exact hm) hmlive
-         (fun rKey hrk => by
-           obtain ⟨rAcct, hr, hl, hmk⟩ := hall rKey hrk
-           exact ⟨rAcct, by rw [← hAccts]; exact hr, hl, hmk⟩)⟩
+    SharePool.receiptPoolBounded_of_untouched (h mKey) (hAccts mKey) fun rKey _ hr2 _ =>
+      (hAccts rKey).symm.trans hr2
   dirtyKeys := fun _ => False
   untouchedPres := fun k _ => hAccts k
   dexBirthFrozen := fun a1 a2 h1 h2 hlive => by
@@ -1061,18 +1038,18 @@ def ChainStepSummary.ofAcctsEq (df : DeploymentFacts) {c1 c2 : Chain} (signers :
     ⟨a1, by rw [hAccts]; exact h1, hlive, rfl, rfl, rfl⟩
   insOwnerGated := fun rKey a1 h1 hlive _ =>
     ⟨a1, by rw [hAccts]; exact h1, hlive, rfl, rfl, rfl⟩
-  insNavMonotone := fun mKey a1 a2 _ _ h1 h2 _ _ _ _ => by
+  insNavMonotone := fun mKey a1 a2 _ h1 h2 _ _ _ _ => by
     rw [hAccts] at h2; rw [h1] at h2; cases h2; exact Nat.le_refl _
   settleRecords := []
   settleRecordsValid := fun _ h => by cases h
   settleCrossMktIso := fun _ h => by cases h
   mktEvents := []
   mktShortfallFromSettle := fun _ h => by cases h
-  mktNoBankruptcyNoAdlPres := fun mKey a1 a2 h1 h2 _ hInv _ => by
+  mktNoBankruptcyNoAdlPres := fun mKey a1 a2 h1 h2 hInv _ => by
     rw [hAccts] at h2; rw [h1] at h2; cases h2; exact hInv
-  mktAdlProRataPres := fun mKey a1 a2 h1 h2 _ _ hInv => by
+  mktAdlProRataPres := fun mKey a1 a2 h1 h2 _ hInv => by
     rw [hAccts] at h2; rw [h1] at h2; cases h2; exact hInv
-  mktValueConserved := fun mKey a1 a2 h1 h2 _ _ _ _ _ _ => by
+  mktValueConserved := fun mKey a1 a2 h1 h2 _ _ _ _ _ => by
     rw [hAccts] at h2; rw [h1] at h2; cases h2
     exact ⟨MktValueEvent.zero mKey, Or.inr rfl, rfl, MktValueEvent.zero_valid mKey a1⟩
   pflBoundedEvent := fun u pKey hOk => by

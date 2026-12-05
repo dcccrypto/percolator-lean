@@ -23,23 +23,13 @@ open Percolator.OracleAmmMatcher
     =========================================================================== -/
 
 /-- Exact integer ceiling division `⌈a / b⌉` (`0` if `a = 0` or `b = 0`). -/
-def ceilDiv (a b : Nat) : Nat :=
-  if b = 0 || a = 0 then 0 else (a + b - 1) / b
+abbrev ceilDiv := MathSpecs.ceilDiv
 
-theorem mul_le_ceilDiv_mul {a b : Nat} (hb : 0 < b) : a ≤ ceilDiv a b * b := by
-  unfold ceilDiv; by_cases ha : a = 0
-  · simp [ha]
-  · have hb0 : b ≠ 0 := by omega
-    simp only [hb0, ha, Bool.false_or, decide_false, Bool.false_eq_true, ↓reduceIte]
-    have hmod := Nat.div_add_mod (a + b - 1) b; have hlt := Nat.mod_lt (a + b - 1) hb
-    rw [Nat.mul_comm] at hmod; omega
+theorem mul_le_ceilDiv_mul {a b : Nat} (hb : 0 < b) : a ≤ ceilDiv a b * b :=
+  MathSpecs.ceilDiv_mul_ge a b hb
 
 theorem ceilDiv_mul_le {a b : Nat} (hb : 0 < b) : ceilDiv a b * b ≤ a + b - 1 := by
-  unfold ceilDiv; by_cases ha : a = 0
-  · simp [ha]
-  · have hb0 : b ≠ 0 := by omega
-    simp only [hb0, ha, Bool.false_or, decide_false, Bool.false_eq_true, ↓reduceIte]
-    have hmod := Nat.div_add_mod (a + b - 1) b; rw [Nat.mul_comm] at hmod; omega
+  have : ceilDiv a b * b < a + b := (MathSpecs.ceilDiv_exact_sandwich a b hb).2; omega
 
 /-- **T7A (`oracle_clamp_step_compound`)**: upward compounding bound across `n` clamped steps. -/
 theorem oracle_clamp_step_compound (P : Nat → Nat) (maxMoveBps : Nat) :
@@ -329,16 +319,12 @@ private theorem u64_max_toNat (a b : UInt64) : (if a > b then a else b).toNat = 
   · have : ¬ (b.toNat < a.toNat) := h; omega
 
 private theorem readU16_eq_of_memAbove {sA sB : SvmState} (hMem : MemAboveEq sA sB)
-    {a : UInt64} (haLo : ACC_MEM_LO.toNat ≤ a.toNat) (haHi : a.toNat + 2 ≤ 2 ^ 64) : sA.readU16 a = sB.readU16 a := by
-  have h1 := u64_add_nw (a := a) (b := 1) (by change a.toNat + 1 < 2 ^ 64; omega)
-  unfold SvmState.readU16; rw [hMem a haLo, hMem (a + 1) (by omega)]
+    {a : UInt64} (haLo : ACC_MEM_LO.toNat ≤ a.toNat) (haHi : a.toNat + 2 ≤ 2 ^ 64) : sA.readU16 a = sB.readU16 a :=
+  readU16_eq_of_memEqRange haHi fun x hx => hMem x (by unfold inSpan at hx; omega)
 
 private theorem readU32_eq_of_memAbove {sA sB : SvmState} (hMem : MemAboveEq sA sB)
-    {a : UInt64} (haLo : ACC_MEM_LO.toNat ≤ a.toNat) (haHi : a.toNat + 4 ≤ 2 ^ 64) : sA.readU32 a = sB.readU32 a := by
-  have h1 := u64_add_nw (a := a) (b := 1) (by change a.toNat + 1 < 2 ^ 64; omega)
-  have h2 := u64_add_nw (a := a) (b := 2) (by change a.toNat + 2 < 2 ^ 64; omega)
-  have h3 := u64_add_nw (a := a) (b := 3) (by change a.toNat + 3 < 2 ^ 64; omega)
-  unfold SvmState.readU32; rw [hMem a haLo, hMem (a + 1) (by omega), hMem (a + 2) (by omega), hMem (a + 3) (by omega)]
+    {a : UInt64} (haLo : ACC_MEM_LO.toNat ≤ a.toNat) (haHi : a.toNat + 4 ≤ 2 ^ 64) : sA.readU32 a = sB.readU32 a :=
+  readU32_eq_of_memEqRange haHi fun x hx => hMem x (by unfold inSpan at hx; omega)
 
 private theorem readU64_eq_of_memAbove {sA sB : SvmState} (hMem : MemAboveEq sA sB)
     {a : UInt64} (haLo : ACC_MEM_LO.toNat ≤ a.toNat) (haHi : a.toNat + 8 ≤ 2 ^ 64) : sA.readU64 a = sB.readU64 a :=
@@ -348,15 +334,10 @@ private theorem pubkeyEq_of_memAbove {sA sB : SvmState} (hMem : MemAboveEq sA sB
     {p q : Ptr} (hpLo : ACC_MEM_LO.toNat ≤ p.toNat) (hpHi : p.toNat + 32 ≤ 2 ^ 64)
     (hqLo : ACC_MEM_LO.toNat ≤ q.toNat) (hqHi : q.toNat + 32 ≤ 2 ^ 64)
     {b : Bool} (h : pubkeyEq p q sA = .ok b sA) : pubkeyEq p q sB = .ok b sB := by
-  rw [pubkeyEq_ok_iff] at h ⊢; refine ⟨?_, rfl⟩
-  have hEq : ∀ k : UInt64, k.toNat + 8 ≤ 32 →
-      sA.readU64 (p + k) = sB.readU64 (p + k) ∧ sA.readU64 (q + k) = sB.readU64 (q + k) := fun k hk => by
-    have := u64_add_nw (a := p) (b := k) (by omega); have := u64_add_nw (a := q) (b := k) (by omega)
-    exact ⟨readU64_eq_of_memAbove hMem (by omega) (by omega), readU64_eq_of_memAbove hMem (by omega) (by omega)⟩
-  have h0 := hEq 0 (by decide); have h8 := hEq 8 (by decide)
-  have h16 := hEq 16 (by decide); have h24 := hEq 24 (by decide)
-  simp only [UInt64.add_zero] at h0; rw [h.1]; unfold readPubkey
-  rw [h0.1, h0.2, h8.1, h8.2, h16.1, h16.2, h24.1, h24.2]
+  rw [pubkeyEq_ok_iff] at h ⊢
+  have hp := readPubkey_eq_of_memEqRange hpHi fun x hx => hMem x (by unfold inSpan at hx; omega)
+  have hq := readPubkey_eq_of_memEqRange hqHi fun x hx => hMem x (by unfold inSpan at hx; omega)
+  exact ⟨by rw [h.1, hp, hq], rfl⟩
 
 private structure StackInv (s0 s : SvmState) (rem : Nat) : Prop where
   spLo : rem ≤ s.stackSp.toNat
@@ -380,21 +361,12 @@ private abbrev StackDropLe {α : Type} (k : Nat) (m : SolanaM α) : Prop := Stac
 private theorem sd_pureM {α : Type} {m : SolanaM α} (hP : PureM m) : StackDropLe 0 m := fun s r s' _ _ h => by
   rw [hP s r s' h]; exact ⟨trivial, by omega, Nat.le_refl _, fun _ _ => rfl⟩
 
-private theorem sd_drop8_core {s s' : SvmState} (hSp : 8 ≤ s.stackSp.toNat) (hHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
-    (hsp : s'.stackSp = s.stackSp ∨ s'.stackSp = s.stackSp - 8)
-    (hmem : ∀ x, x < s.stackSp - 8 ∨ s.stackSp ≤ x → s'.mem x = s.mem x) :
-    s.stackSp.toNat - 8 ≤ s'.stackSp.toNat ∧ s'.stackSp.toNat ≤ s.stackSp.toNat ∧ MemAboveEq s' s := by
-  have hAcc : STACK_MEM_HI.toNat < ACC_MEM_LO.toNat := by decide
-  have h8 : (8 : UInt64).toNat = 8 := rfl
-  refine ⟨?_, ?_, fun x hx => hmem x (Or.inr (UInt64.le_iff_toNat_le.mpr (by omega)))⟩ <;>
-  · rcases hsp with hEq | hEq <;> rw [hEq]
-    · omega
-    · rw [u64_sub_toNat_noWrap (by omega), h8]; omega
-
 private theorem sd_md64 (a b d : UInt64) : StackDropLe 8 (Math.mulDiv64 a b d) := fun s r s' hSp hHi h =>
-  let ⟨_, _, hsp, hmem⟩ := Math.mulDiv64_ok_spec a b d r s s' hSp h; ⟨trivial, sd_drop8_core hSp hHi hsp hmem⟩
+  let ⟨_, _, _, _, hSt, _, hAbv, _⟩ := MathSpecs.mulDiv64_full_spec a b d r s s' ⟨hSp, hHi⟩ h
+  ⟨trivial, hSt.1, hSt.2, fun x hx => hAbv x (UInt64.le_iff_toNat_le.mpr hx)⟩
 private theorem sd_md64c (a b d : UInt64) : StackDropLe 8 (Math.mulDiv64Ceil a b d) := fun s r s' hSp hHi h =>
-  let ⟨_, _, hsp, hmem⟩ := Math.mulDiv64Ceil_ok_spec a b d r s s' hSp h; ⟨trivial, sd_drop8_core hSp hHi hsp hmem⟩
+  let ⟨_, _, _, _, _, hSt, _, hAbv, _⟩ := MathSpecs.mulDiv64Ceil_full_spec a b d r s s' ⟨hSp, hHi⟩ h
+  ⟨trivial, hSt.1, hSt.2, fun x hx => hAbv x (UInt64.le_iff_toNat_le.mpr hx)⟩
 
 private def Reaches {α β : Type} (k : Nat) (P : α → Prop) (K : α → SolanaM β) (s0 : SvmState) (r : β) (s' : SvmState) : Prop :=
   ∃ x s1, P x ∧ s0.stackSp.toNat - k ≤ s1.stackSp.toNat ∧ s1.stackSp.toNat ≤ s0.stackSp.toNat ∧
@@ -474,12 +446,12 @@ private theorem bind_loadU64_ok {α : Type} (p o : UInt64) (K : UInt64 → Solan
   simp only [bind_ok_iff, loadU64_ok_iff]
   exact ⟨fun ⟨_, _, ⟨h1, h2⟩, h3⟩ => h1 ▸ h2 ▸ h3, fun h => ⟨_, _, ⟨rfl, rfl⟩, h⟩⟩
 private theorem peel_req {α : Type} {c : Bool} {e : UInt64} {K : Unit → SolanaM α} {s s' : SvmState} {r : α}
-    (h : (SolanaM.require c e >>= K) s = .ok r s') : c = true ∧ K () s = .ok r s' := by
-  rw [bind_ok_iff] at h; rcases h with ⟨_, _, h1, h2⟩; rcases (require_ok_iff _ _ _ _ _).mp h1 with ⟨hc, rfl⟩; exact ⟨hc, h2⟩
+    (h : (SolanaM.require c e >>= K) s = .ok r s') : c = true ∧ K () s = .ok r s' :=
+  (DoStep.do_require_bind_ok c e K r s s').mp h
 private theorem peel_add {α : Type} {a b : UInt64} {K : UInt64 → SolanaM α} {s s' : SvmState} {r : α}
     (h : (checkedAdd64 a b >>= K) s = .ok r s') : ∃ v, v.toNat = a.toNat + b.toNat ∧ K v s = .ok r s' := by
-  rw [bind_ok_iff] at h; rcases h with ⟨v, _, h1, h2⟩; rcases (checkedAdd64_ok_iff _ _ _ _ _).mp h1 with ⟨_, _, hn, rfl⟩
-  exact ⟨v, hn, h2⟩
+  rcases (DoStep.do_bind_ok_iff ..).mp h with ⟨v, _, h1, h2⟩
+  rcases MathSpecs.checkedAdd64_exact_spec a b v _ _ h1 with ⟨_, _, hn, rfl⟩; exact ⟨v, hn, h2⟩
 private theorem peel_ite_pure {α β : Type} {c : Prop} [Decidable c] {A B : SolanaM α} {vA vB : α}
     (K : α → SolanaM β) {s0 s' : SvmState} {r : β}
     (hA : ∀ x s1, A s0 = .ok x s1 → x = vA ∧ s1 = s0) (hB : ∀ x s1, B s0 = .ok x s1 → x = vB ∧ s1 = s0)
@@ -895,18 +867,20 @@ theorem compiled_oracleAmmQuoteBody_nonReducing_refines_quote
       (r_ite (P := fun cp : UInt64 => cp.toNat =
         if feedC.toNat > 0 ∧ confMult.toNat > 0 then (feedC.toNat * confMult.toNat + BPS_DEN.toNat - 1) / BPS_DEN.toNat else 0)
         (fun hCnd h => r_last (k := 8) (fun st cp s1 hSp hHi hCP => by
-          have ⟨_, hCPNat, hsp, hmem⟩ := Math.mulDiv64Ceil_ok_spec feedC confMult BPS_DEN cp st s1 hSp hCP
+          have ⟨_, hCPNat, _, _, _, hSt, _, hAbv, _⟩ := MathSpecs.mulDiv64Ceil_full_spec feedC confMult BPS_DEN cp st s1 ⟨hSp, hHi⟩ hCP
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hCnd
           have hPos : feedC.toNat > 0 ∧ confMult.toNat > 0 := ⟨UInt64.lt_iff_toNat_lt.mp hCnd.1, UInt64.lt_iff_toNat_lt.mp hCnd.2⟩
-          exact ⟨by simp [hPos, hCPNat], sd_drop8_core hSp hHi hsp hmem⟩) (by have := hInv.spLo; omega) hInv.spHi h)
+          exact ⟨by simp [hPos, hCPNat, MathSpecs.ceilMulDiv, MathSpecs.ceilDiv],
+                 hSt.1, hSt.2, fun x hx => hAbv x (UInt64.le_iff_toNat_le.mpr hx)⟩) (by have := hInv.spLo; omega) hInv.spHi h)
         (fun hCnd => r_pure (by
           have hNP : ¬ (feedC.toNat > 0 ∧ confMult.toNat > 0) := fun ⟨h1, h2⟩ => hCnd (by
             simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨UInt64.lt_iff_toNat_lt.mpr h1, UInt64.lt_iff_toNat_lt.mpr h2⟩)
           simp [hNP])) hOk)
     obtain ⟨maxMoveDelta, sCur, hMMDNat, hInv, hOk⟩ := r_inv (rem := 192) hInv
       (r_last (k := 8) (P := fun v : UInt64 => v.toNat = (markP.toNat * maxMove.toNat) / BPS_DEN.toNat)
-        (fun st v s1 hSp hHi hM => let ⟨_, hN, hsp, hmem⟩ := Math.mulDiv64_ok_spec markP maxMove BPS_DEN v st s1 hSp hM
-          ⟨hN, sd_drop8_core hSp hHi hsp hmem⟩) (by have := hInv.spLo; omega) hInv.spHi hOk)
+        (fun st v s1 hSp hHi hM =>
+          let ⟨_, hN, _, _, hSt, _, hAbv, _⟩ := MathSpecs.mulDiv64_full_spec markP maxMove BPS_DEN v st s1 ⟨hSp, hHi⟩ hM
+          ⟨hN, hSt.1, hSt.2, fun x hx => hAbv x (UInt64.le_iff_toNat_le.mpr hx)⟩) (by have := hInv.spLo; omega) hInv.spHi hOk)
     rcases peel_add hOk with ⟨markHi, hMarkHiNat, hOk⟩; peel_loads hOk
     -- 4. Active-leg check (192 → 192), prev EWMA reads, curVol (192 → 176), curFlow (176 → 160)
     have hOk := peel_ite_active_leg hOk; peel_loads hOk

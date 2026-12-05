@@ -475,12 +475,13 @@ pub fn test_boring_simple_long_short_profit_and_loss(elf: &[u8]) {
     let alice = e.create_trader(1_000 * POS_SCALE, 100 * POS_SCALE);
     let bob = e.create_trader(1_000 * POS_SCALE, 100 * POS_SCALE);
 
-    // Open 2 BTC @ $100 -> notional $200, 10 bps fee = $0.20 each ($0.40 total routed to market insurance!)
+    // Open 2 BTC @ $100 -> notional $200, 10 bps fee = $0.20 each ($0.40 total routed 100% to rewardAccrued, $0 to insurance!)
     e.trade(btc, &alice, &bob, 0, 2 * POS_SCALE);
     assert_eq!(e.oi_long(btc), 2 * POS_SCALE);
     assert_eq!(e.capital(&alice), 99_800_000);
     assert_eq!(e.capital(&bob), 99_800_000);
-    assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 400_000); // market insurance = $0.40
+    assert_eq!(read_u64(&e.svm, &btc, MKT_REWARD_ACCRUED), 400_000); // 100% of trade fees -> rewardAccrued = $0.40
+    assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 0);            // insurance never receives trade fees!
     e.check("t2-open");
 
     // Rally $100 -> $103 (+$6 Long, -$6 Short)
@@ -495,16 +496,17 @@ pub fn test_boring_simple_long_short_profit_and_loss(elf: &[u8]) {
     // Exact micro-USDC accounting:
     // Alice: $100 - $0.20 (open fee) + $6.00 = $105.80
     // Bob:   $100 - $0.20 (open fee) - $6.00 = $93.80
-    // Insurance: $0.40
+    // Rewards: $0.40 (Insurance: $0.00)
     assert_eq!(e.capital(&alice), 105_800_000);
     assert_eq!(e.capital(&bob), 93_800_000);
-    assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 400_000);
+    assert_eq!(read_u64(&e.svm, &btc, MKT_REWARD_ACCRUED), 400_000);
+    assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 0);
 
     e.withdraw_all(&alice);
     e.withdraw_all(&bob);
     assert_eq!(e.spl(&alice), alice.init_spl + 5_800_000);
     assert_eq!(e.spl(&bob), bob.init_spl - 6_200_000);
-    assert_eq!(token_amount(&e.svm, &e.dex_vault), 400_000); // exact retained insurance
+    assert_eq!(token_amount(&e.svm, &e.dex_vault), 400_000); // exact retained rewardAccrued
     e.check("t2-final");
 }
 
@@ -1148,15 +1150,20 @@ pub fn test_boring_matcher_amm_single_signer_fills(elf: &[u8], matcher_elf: &[u8
 ///     OI-gated withdraw rejection (`Custom(118)`), then pro-rata redemption to the exact micro-USDC!
 pub fn test_boring_insurance_lp_deposit_fee_yield_withdraw(elf: &[u8]) {
     let mut e = BoringEnv::new(elf);
-    // 50 bps per side = 1.00% total notional fee -> routed to market insurance while totalInsShares > 0!
+    // 50 bps per side = 1.00% total notional fee -> routed 100% to rewardAccrued ($0 to insurance!);
+    // insurance LP NAV yield comes from direct `donate = true` donations (never from trade fees!).
     let btc = e.create_market(100 * POS_SCALE, 10, 1000, 500, 100, 50, 400);
 
     let lp1 = Keypair::new();
     let lp2 = Keypair::new();
+    let donor = Keypair::new();
     e.svm.airdrop(&lp1.pubkey(), 10_000_000_000).unwrap();
     e.svm.airdrop(&lp2.pubkey(), 10_000_000_000).unwrap();
+    e.svm.airdrop(&donor.pubkey(), 10_000_000_000).unwrap();
     let lp1_tok = create_tok_acc(&mut e.svm, &e.mint, &lp1.pubkey(), 1_000 * POS_SCALE);
     let lp2_tok = create_tok_acc(&mut e.svm, &e.mint, &lp2.pubkey(), 1_000 * POS_SCALE);
+    let donor_tok = create_tok_acc(&mut e.svm, &e.mint, &donor.pubkey(), 1_000 * POS_SCALE);
+    let rew_tok = create_tok_acc(&mut e.svm, &e.mint, &e.admin.pubkey(), 0);
     let r1 = create_prog_acc(&mut e.svm, &e.prog_id, INS_SIZE);
     let r2 = create_prog_acc(&mut e.svm, &e.prog_id, INS_SIZE);
 
@@ -1170,11 +1177,20 @@ pub fn test_boring_insurance_lp_deposit_fee_yield_withdraw(elf: &[u8]) {
     assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 100 * POS_SCALE);
     assert_eq!(read_u64(&e.svm, &r1, 80), 100 * POS_SCALE);
 
-    // Alice & Bob open 20 BTC @ $100 ($2,000 notional -> $10 fee each = $20 total fee into insurance!)
+    // Alice & Bob open 20 BTC @ $100 ($2,000 notional -> $10 fee each = $20 total fee into rewardAccrued, $0 to insurance!)
     let alice = e.create_trader(2_000 * POS_SCALE, 500 * POS_SCALE);
     let bob   = e.create_trader(2_000 * POS_SCALE, 500 * POS_SCALE);
     e.trade(btc, &alice, &bob, 0, 20 * POS_SCALE);
-    assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 120 * POS_SCALE, "Insurance grew $100 -> $120 from open fees");
+    assert_eq!(read_u64(&e.svm, &btc, MKT_REWARD_ACCRUED), 20 * POS_SCALE, "100% of trade fees ($20) routed to rewardAccrued!");
+    assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 100 * POS_SCALE, "Insurance MUST NEVER receive trade fees!");
+    // Direct `donate = true` of $20 lifts LP1 NAV $1.00 -> $1.20/share (0 shares minted!)
+    send_ok(
+        &mut e.svm,
+        ix_deposit_insurance_ext(e.prog_id, e.dex, btc, btc, donor.pubkey(), donor_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, 20 * POS_SCALE, true),
+        &e.payer,
+        &[&e.payer, &donor],
+    );
+    assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 120 * POS_SCALE, "Insurance grew $100 -> $120 from direct donate=1");
     e.check("t13-open-fees");
 
     // LP1 cannot withdraw while OI > 0 -> NonzeroOi (118)
@@ -1198,8 +1214,17 @@ pub fn test_boring_insurance_lp_deposit_fee_yield_withdraw(elf: &[u8]) {
     assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 180 * POS_SCALE);
     e.check("t13-lp2-join");
 
-    // Open another 10 BTC @ $100 -> +$10 fee ($5 each) -> ins = $190, then close all 30 BTC (fee-free closes) -> OI = 0!
+    // Open another 10 BTC @ $100 -> +$10 fee ($5 each) -> rewardAccrued = $30, ins stays $180;
+    // direct donate = $10 -> ins = $190; then close all 30 BTC (fee-free closes) -> OI = 0!
     e.trade(btc, &alice, &bob, 0, 10 * POS_SCALE);
+    assert_eq!(read_u64(&e.svm, &btc, MKT_REWARD_ACCRUED), 30 * POS_SCALE);
+    assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 180 * POS_SCALE);
+    send_ok(
+        &mut e.svm,
+        ix_deposit_insurance_ext(e.prog_id, e.dex, btc, btc, donor.pubkey(), donor_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, 10 * POS_SCALE, true),
+        &e.payer,
+        &[&e.payer, &donor],
+    );
     assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 190 * POS_SCALE);
     e.trade(btc, &alice, &bob, 1, 30 * POS_SCALE);
     assert_eq!(e.oi_long(btc), 0);
@@ -1222,6 +1247,16 @@ pub fn test_boring_insurance_lp_deposit_fee_yield_withdraw(elf: &[u8]) {
     assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 0);
     assert_eq!(token_amount(&e.svm, &lp1_tok), 1_000 * POS_SCALE + 26_666_666);
     assert_eq!(token_amount(&e.svm, &lp2_tok), 1_000 * POS_SCALE + 3_333_334);
+
+    // RewardRecipient (`e.admin`) claims 100% of accrued trade fees ($30)!
+    send_ok(
+        &mut e.svm,
+        ix_claim_reward(e.prog_id, e.dex, btc, e.admin.pubkey(), e.mint, e.dex_vault, rew_tok, TOKEN_PROGRAM_ID, 0),
+        &e.payer,
+        &[&e.payer, &e.admin],
+    );
+    assert_eq!(token_amount(&e.svm, &rew_tok), 30 * POS_SCALE);
+    assert_eq!(read_u64(&e.svm, &btc, MKT_REWARD_ACCRUED), 0);
 
     e.withdraw_all(&alice);
     e.withdraw_all(&bob);
@@ -1845,7 +1880,7 @@ pub fn test_17_ins_fronting_lp_nav_sweep_and_freeze_flag(elf: &[u8]) {
         ix_create_market_with_reward(
             e.prog_id, e.dex, dust_mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
             100 * POS_SCALE, 10, 50, 0, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 1,
-            500, rew_auth.pubkey(),
+            rew_auth.pubkey(),
         ),
         &e.payer, &[&e.payer, &e.admin],
     );
@@ -3848,15 +3883,15 @@ pub fn test_27_builtin_percolator_funding_and_wash_attack_immunity(elf: &[u8], a
             ix_create_market_with_reward(
                 e.prog_id, e.dex, bad_mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
                 100_000 * POS_SCALE, 10, 3000, cfg,
-                1000, 600, 50, fee_bps, 100, 10_000 * POS_SCALE, 1, 10_000, e.admin.pubkey(),
+                1000, 600, 50, fee_bps, 100, 10_000 * POS_SCALE, 1, e.admin.pubkey(),
             ),
             &e.payer, &[&e.payer, &e.admin], 103, label,
         );
     }
-    // Audit Fix A3 + S2 (`irrecFeeBps = tradeFeeBps * rewardBps / 10_000` Coalition Funding Wash Guard):
-    //   - `rewardBps = 0` (`irrecFeeBps = 0`) with nonzero `fundingCfg` MUST REJECT (Custom 103)!
-    //   - `tradeFeeBps = 4, rewardBps = 5_000` (`irrecFeeBps = 2`, `100 * 1440 <= 2 * 72_000`) SUCCEEDS!
-    //   - `tradeFeeBps = 2, rewardBps = 5_000` (`irrecFeeBps = 1`, `100 * 1440 > 1 * 72_000`) REJECTS (Custom 103)!
+    // Anti-stranding + S2 100%-trade-fees-to-rewards Coalition Funding Wash Guard:
+    //   - `tradeFeeBps > 0` with missing/zero `rewardRecipient` MUST REJECT (Custom 103)!
+    //   - `tradeFeeBps = 2` (`100 * 1440 = 144_000 <= 2 * 72_000`) SUCCEEDS!
+    //   - `tradeFeeBps = 1` (`100 * 1440 = 144_000 > 1 * 72_000`) REJECTS (Custom 103)!
     {
         let buyburn_cfg = pack_funding_cfg(100, 500, 100, 1440);
         let bad_0pct_rew_mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
@@ -3865,10 +3900,20 @@ pub fn test_27_builtin_percolator_funding_and_wash_attack_immunity(elf: &[u8], a
             ix_create_market_full(
                 e.prog_id, e.dex, bad_0pct_rew_mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
                 100_000 * POS_SCALE, 1000, 600, 50, 2, 100, 10_000 * POS_SCALE, 10, 3000, 1,
-                Some((0, Address::new_from_array([0u8; 32]))), buyburn_cfg,
+                Some(Address::new_from_array([0u8; 32])), buyburn_cfg,
             ),
             &e.payer, &[&e.payer, &e.admin], 103,
-            "S2 / Audit A3: rewardBps=0 (irrecFeeBps=0) with fundingCfg!=0 MUST reject (Custom 103)!",
+            "Anti-stranding: tradeFeeBps>0 with zero rewardRecipient MUST reject (Custom 103)!",
+        );
+        send_err_custom(
+            &mut e.svm,
+            ix_create_market_full(
+                e.prog_id, e.dex, bad_0pct_rew_mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
+                100_000 * POS_SCALE, 1000, 600, 50, 2, 100, 10_000 * POS_SCALE, 10, 3000, 1,
+                None, 0,
+            ),
+            &e.payer, &[&e.payer, &e.admin], 103,
+            "Anti-stranding: tradeFeeBps>0 with missing rewardRecipient (81 B ix) MUST reject (Custom 103)!",
         );
         let ok_rew_mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
         send_ok(
@@ -3876,7 +3921,7 @@ pub fn test_27_builtin_percolator_funding_and_wash_attack_immunity(elf: &[u8], a
             ix_create_market_with_reward(
                 e.prog_id, e.dex, ok_rew_mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
                 100_000 * POS_SCALE, 10, 3000, buyburn_cfg,
-                1000, 600, 50, 4, 100, 10_000 * POS_SCALE, 1, 5_000, e.admin.pubkey(),
+                1000, 600, 50, 2, 100, 10_000 * POS_SCALE, 1, e.admin.pubkey(),
             ),
             &e.payer, &[&e.payer, &e.admin],
         );
@@ -3887,10 +3932,10 @@ pub fn test_27_builtin_percolator_funding_and_wash_attack_immunity(elf: &[u8], a
             ix_create_market_with_reward(
                 e.prog_id, e.dex, bad_1bp_mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
                 100_000 * POS_SCALE, 10, 3000, buyburn_cfg,
-                1000, 600, 50, 2, 100, 10_000 * POS_SCALE, 1, 5_000, e.admin.pubkey(),
+                1000, 600, 50, 1, 100, 10_000 * POS_SCALE, 1, e.admin.pubkey(),
             ),
             &e.payer, &[&e.payer, &e.admin], 103,
-            "S2 / Audit A3: irrecFeeBps=1 with 100*1440 fundingCfg MUST reject (Custom 103)",
+            "S2 / Audit A3: tradeFeeBps=1 with 100*1440 fundingCfg MUST reject (Custom 103)",
         );
         // External oracle attempting to inject fake `fundE6 != 0` on a loaded built-in-funding market MUST REJECT (103)!
         let f1 = e.create_trader(20_000 * POS_SCALE, 20_000 * POS_SCALE);
@@ -3906,7 +3951,7 @@ pub fn test_27_builtin_percolator_funding_and_wash_attack_immunity(elf: &[u8], a
     }
 
     // 2. Pre-derive tamper-proof Pyth Pull OracleAdapter PDA & create adminless BTC market
-    //    ($100,000, tradeFee=5bps, rewardBps=10_000 -> irrecFeeBps=5, maxMove=100bps, Percolator built-in funding, oracleAuth = orac_pda from birth)!
+    //    ($100,000, tradeFee=5bps -> 100% to rewards, maxMove=100bps, Percolator built-in funding, oracleAuth = orac_pda from birth)!
     let adp_kp = create_prog_acc_kp(&mut e.svm, &adp_prog, ADP_SIZE);
     let adp = adp_kp.pubkey();
     let (orac_pda, orac_bump) = Address::find_program_address(&[b"orac", adp.as_ref()], &adp_prog);
@@ -3917,7 +3962,7 @@ pub fn test_27_builtin_percolator_funding_and_wash_attack_immunity(elf: &[u8], a
         ix_create_market_with_reward(
             e.prog_id, e.dex, mkt, e.mint, orac_pda, e.admin.pubkey(),
             btc_init, 10, 3000, good_cfg,
-            1000, 600, 50, 5, 100, 10_000 * POS_SCALE, 1, 10_000, e.admin.pubkey(),
+            1000, 600, 50, 5, 100, 10_000 * POS_SCALE, 1, e.admin.pubkey(),
         ),
         &e.payer, &[&e.payer, &e.admin],
     );
@@ -4400,7 +4445,7 @@ pub fn test_28_critical_exploit_kill_suite_and_positive_pnl_principal_exit(
         &mut e.svm,
         ix_create_market_with_reward(
             e.prog_id, e.dex, dead_m, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
-            100 * POS_SCALE, 10, 50, 0, 1000, 500, 50, 10, 80, 1_000_000 * POS_SCALE, 1, 5000, rew_pda,
+            100 * POS_SCALE, 10, 50, 0, 1000, 500, 50, 10, 80, 1_000_000 * POS_SCALE, 1, rew_pda,
         ),
         &e.payer, &[&e.payer, &e.admin],
     );
@@ -4953,21 +4998,21 @@ pub fn test_30_user_pov_adversarial_counterexamples(elf: &[u8], limit_matcher_el
     }
 
     // -------------------------------------------------------------------------
-    // 3. TARGET #3 (S2): Trade Fee Routing (`rewardBps` -> `rewardAccrued` [F], remainder -> `insurance` [I], $0 to DEX!)
+    // 3. TARGET #3 (S2): Trade Fee Routing (100% -> `rewardAccrued` [F], $0 -> `insurance` [I], $0 -> DEX!)
     // -------------------------------------------------------------------------
     {
         let coal = Keypair::new();
         e.svm.airdrop(&coal.pubkey(), 2_000_000_000).unwrap();
         let coal_tok = create_tok_acc(&mut e.svm, &e.mint, &coal.pubkey(), 1_000 * POS_SCALE);
         let mf_cfg = pack_funding_cfg(100, 500, 100, 1800);
-        // `rewardBps = 5000` (50%), `tradeFeeBps = 10` -> `irrecFeeBps = 5` (50% to RewardModule/rewardAccrued, 50% to Market.insurance!)
+        // `tradeFeeBps = 10` -> 100% of trade fees route to `MktOff.rewardAccrued` ($0 to `Market.insurance`!)
         let m_coal = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
         send_ok(
             &mut e.svm,
             ix_create_market_with_reward(
                 e.prog_id, e.dex, m_coal, e.mint, e.oracle.pubkey(), coal.pubkey(),
                 100 * POS_SCALE, 10, 3000, mf_cfg,
-                1000, 600, 50, 10, 100, 10_000 * POS_SCALE, 1, 5000, coal.pubkey(),
+                1000, 600, 50, 10, 100, 10_000 * POS_SCALE, 1, coal.pubkey(),
             ),
             &e.payer, &[&e.payer, &coal],
         );
@@ -4980,12 +5025,12 @@ pub fn test_30_user_pov_adversarial_counterexamples(elf: &[u8], limit_matcher_el
         let ins_pre = read_u64(&e.svm, &m_coal, MKT_INSURANCE);
         let rew_pre = read_u64(&e.svm, &m_coal, MKT_REWARD_ACCRUED);
         // Coalition wash-trades 100 units @ $100 ($10,000 notional -> 10 bps = $10/side = $20 total fee):
-        //   $10 -> MktOff.rewardAccrued (50% irrecoverable burn/reward), $10 -> MktOff.insurance (50% remainder)!
+        //   100% ($20) -> MktOff.rewardAccrued, $0 -> MktOff.insurance!
         e.trade(m_coal, &w1, &w2, 0, 100 * POS_SCALE);
         let ins_post = read_u64(&e.svm, &m_coal, MKT_INSURANCE);
         let rew_post = read_u64(&e.svm, &m_coal, MKT_REWARD_ACCRUED);
-        assert_eq!(rew_post - rew_pre, 10 * POS_SCALE, "Target #3 (S2): 50% ($10) routed to MktOff.rewardAccrued!");
-        assert_eq!(ins_post - ins_pre, 10 * POS_SCALE, "Target #3 (S2): Remaining 50% ($10) routed to MktOff.insurance!");
+        assert_eq!(rew_post - rew_pre, 20 * POS_SCALE, "Target #3 (S2): 100% ($20) routed to MktOff.rewardAccrued!");
+        assert_eq!(ins_post, ins_pre, "Target #3 (S2): $0 routed to MktOff.insurance!");
     }
 
     // -------------------------------------------------------------------------
@@ -5223,8 +5268,17 @@ pub fn test_32_issue117_active_oi_insurance_withdraw_liveness(elf: &[u8]) {
     // 2. Attacker opens a balanced, heavily over-collateralized self-dealt pair (pinning OI > 0 forever!).
     let atk_l = e.create_trader(5_000 * POS_SCALE, 5_000 * POS_SCALE);
     let atk_s = e.create_trader(5_000 * POS_SCALE, 5_000 * POS_SCALE);
-    e.trade(btc, &atk_l, &atk_s, 0, 1 * POS_SCALE); // +$1.00 open fee into insurance ($23 -> $24)
+    e.trade(btc, &atk_l, &atk_s, 0, 1 * POS_SCALE); // +$1.00 open fee routed 100% to rewardAccrued ($0 to insurance!)
     assert!(e.oi_long(btc) > 0 && read_u64(&e.svm, &btc, MKT_OI_SHORT) > 0);
+    assert_eq!(read_u64(&e.svm, &btc, MKT_REWARD_ACCRUED), POS_SCALE);
+    assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 23 * POS_SCALE);
+    // Direct `donate = true` of $1.00 lifts insurance NAV ($23 -> $24) without minting shares!
+    send_ok(
+        &mut e.svm,
+        ix_deposit_insurance_ext(e.prog_id, e.dex, btc, btc, lp.pubkey(), lp_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID, POS_SCALE, true),
+        &e.payer,
+        &[&e.payer, &lp],
+    );
     assert_eq!(read_u64(&e.svm, &btc, MKT_INSURANCE), 24 * POS_SCALE);
 
     // 3. Anti-JIT-fee-sniping check: within < 160 slots of DepositInsurance while OI > 0,
@@ -6156,7 +6210,7 @@ pub fn test_37_issue124_funding_dt_gt_decay_slots_wash_negative_ev(elf: &[u8]) {
         ix_create_market_with_reward(
             e.prog_id, e.dex, mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
             100_000 * POS_SCALE, 10, 9_000, cfg,
-            1000, 600, 50, 2, 100, 10_000 * POS_SCALE, 1, 10_000, e.admin.pubkey(),
+            1000, 600, 50, 2, 100, 10_000 * POS_SCALE, 1, e.admin.pubkey(),
         ),
         &e.payer, &[&e.payer, &e.admin],
     );
@@ -6563,7 +6617,7 @@ pub fn test_39_bounty5_dumb_operator_isolation(
     let rew_cfg = rew_cfg_kp.pubkey();
     let (rew_pda, rew_bump) = Address::find_program_address(&[b"rewm", rew_cfg.as_ref()], &rew_prog);
     let rew_mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
-    send_ok(&mut e.svm, ix_create_market_with_reward(e.prog_id, e.dex, rew_mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(), 100 * POS_SCALE, 10, 500, 0, 1000, 500, 50, 10, 75, 1_000_000 * POS_SCALE, 1, 5000, rew_pda), &e.payer, &[&e.payer, &e.admin]);
+    send_ok(&mut e.svm, ix_create_market_with_reward(e.prog_id, e.dex, rew_mkt, e.mint, e.oracle.pubkey(), e.admin.pubkey(), 100 * POS_SCALE, 10, 500, 0, 1000, 500, 50, 10, 75, 1_000_000 * POS_SCALE, 1, rew_pda), &e.payer, &[&e.payer, &e.admin]);
     e.markets.push(rew_mkt);
     let rew_qv = create_tok_acc(&mut e.svm, &e.mint, &rew_pda, 0);
 
@@ -6879,7 +6933,7 @@ pub fn test_40_issue13_and_full_audit_regressions(
     let rew_cfg = rew_cfg_kp.pubkey();
     let (rew_pda, rew_bump) = Address::find_program_address(&[b"rewm", rew_cfg.as_ref()], &rew_prog);
     let m_rew = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
-    send_ok(&mut e.svm, ix_create_market_with_reward(e.prog_id, e.dex, m_rew, e.mint, e.oracle.pubkey(), e.payer.pubkey(), 100 * POS_SCALE, 10, 100, 0, 1000, 500, 50, 20, 80, 10_000 * POS_SCALE, 1, 5_000, rew_pda), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_create_market_with_reward(e.prog_id, e.dex, m_rew, e.mint, e.oracle.pubkey(), e.payer.pubkey(), 100 * POS_SCALE, 10, 100, 0, 1000, 500, 50, 20, 80, 10_000 * POS_SCALE, 1, rew_pda), &e.payer, &[&e.payer]);
     e.markets.push(m_rew);
     let t_mint = Address::new_unique();
     {
@@ -7061,7 +7115,7 @@ pub fn test_41_ewma_oracle_after_hours_and_terminal_resolution(elf: &[u8], ewma_
         ix_create_market_with_reward(
             e.prog_id, e.dex, m_ah, e.mint, pda_ah, e.payer.pubkey(),
             100 * POS_SCALE, 10, 100, fund_cfg_ah, 1000, 500, 50, 10, 80, 10_000 * POS_SCALE,
-            1, 10_000, e.admin.pubkey(),
+            1, e.admin.pubkey(),
         ),
         &e.payer, &[&e.payer],
     );
@@ -7200,7 +7254,7 @@ pub fn test_41_ewma_oracle_after_hours_and_terminal_resolution(elf: &[u8], ewma_
         ix_create_market_with_reward(
             e.prog_id, e.dex, m_yes, e.mint, pda_yes, e.payer.pubkey(),
             1_500_000, 10, 50, fund_cfg_pm, 5000, 4500, 50, 25, 500, 10_000 * POS_SCALE,
-            1, 10_000, e.admin.pubkey(),
+            1, e.admin.pubkey(),
         ),
         &e.payer, &[&e.payer],
     );
@@ -7315,7 +7369,7 @@ pub fn test_41_ewma_oracle_after_hours_and_terminal_resolution(elf: &[u8], ewma_
         ix_create_market_with_reward(
             e.prog_id, e.dex, m_no, e.mint, pda_no, e.payer.pubkey(),
             1_500_000, 10, 50, fund_cfg_pm, 5000, 4500, 50, 25, 500, 10_000 * POS_SCALE,
-            1, 10_000, e.admin.pubkey(),
+            1, e.admin.pubkey(),
         ),
         &e.payer, &[&e.payer],
     );

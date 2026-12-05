@@ -123,10 +123,10 @@ namespace DexOff
   def totalRewards    : UInt64 := 120 -- u64 (F_tot = Σ m.rewardAccrued; disjoint from C, I, R!)
 end DexOff
 
-/-! ### Exact Byte Offsets: `Market` (368 bytes — Per-Market Isolated Risk, Funding & Reward Domain) -/
+/-! ### Exact Byte Offsets: `Market` (360 bytes — Per-Market Isolated Risk, Funding & Reward Domain) -/
 
 namespace MktOff
-  def size            : UInt64 := 368
+  def size            : UInt64 := 360
   def magic           : UInt64 := 0   -- u32 ("MKTP")
   def status          : UInt64 := 4   -- u8
   def deficitMode     : UInt64 := 5   -- u8 (1 iff bad debt occurred; escrows scarce R_m until rawBasis == 0 for order-independent pro-rata fairness!)
@@ -162,11 +162,10 @@ namespace MktOff
   def resolvedDen     : UInt64 := 280 -- u64
   def activeLegs      : UInt64 := 288 -- u64
   def minMm           : UInt64 := 296 -- u64 (mandatory nonzero MM floor > 0; prevents dust griefing!)
-  def rewardBps       : UInt64 := 304 -- u64 (0..10000 bps of tradeFee routed to this market's reward module; immutable!)
-  def rewardAccrued   : UInt64 := 312 -- u64 (F_m: accrued quote collateral claimable ONLY by rewardRecipient!)
-  def rewardRecipient : UInt64 := 320 -- Pubkey (32B immutable reward-module authority PDA; non-zero iff rewardBps > 0)
-  def fundingCfg      : UInt64 := 352 -- u64 (immutable packed: baseIntE6:u16 | deadbandE6:u16<<16 | maxFund8hBps:u16<<32 | decaySlots:u16<<48; 0=off)
-  def premiumEwma     : UInt64 := 360 -- u64 (biased by PREM_ZERO: signed E6 perp-vs-spot premium EWMA, 100 = 1 bps)
+  def rewardAccrued   : UInt64 := 304 -- u64 (F_m: accrued quote collateral claimable ONLY by rewardRecipient; receives 100% of trade fees!)
+  def rewardRecipient : UInt64 := 312 -- Pubkey (32B immutable reward-module authority PDA; non-zero required whenever tradeFeeBps > 0)
+  def fundingCfg      : UInt64 := 344 -- u64 (immutable packed: baseIntE6:u16 | deadbandE6:u16<<16 | maxFund8hBps:u16<<32 | decaySlots:u16<<48; 0=off)
+  def premiumEwma     : UInt64 := 352 -- u64 (biased by PREM_ZERO: signed E6 perp-vs-spot premium EWMA, 100 = 1 bps)
 end MktOff
 
 /-! ### Exact Byte Offsets: `Portfolio` (976 bytes = 144B header + 8 × 104B `Leg` slots) -/

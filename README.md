@@ -4,7 +4,7 @@
 >
 > This repository, on-chain programs, and formal proofs are provided **strictly for educational and research purposes**. This code has **not** undergone an independent third-party security audit and is **not** intended for production deployment or handling real user funds. Provided **"AS IS"** without warranty of any kind under the [Apache License 2.0](LICENSE).
 
-`percolator-lean` is a minimal, composable, **zero-operator-key**, formally verified Solana perpetuals DEX written in **Lean 4** and compiled directly to zero-heap **sBPF v3** (`e_flags = 3`) bytecode via [`lean-svm`](https://github.com/aeyakovenko/lean-svm) (which provides the shared reusable SVM world-model & verification SDK `LeanSVM.Verify` W1–W9, **1,898** hygiene-audited theorems).
+`percolator-lean` is a minimal, composable, **zero-operator-key**, formally verified Solana perpetuals DEX written in **Lean 4** and compiled directly to zero-heap **sBPF v3** (`e_flags = 3`) bytecode via [`lean-svm`](https://github.com/aeyakovenko/lean-svm) (which provides the shared reusable SVM world-model & verification SDK `LeanSVM.Verify` W1–W9 + `DoStep`, `MathSpecs`, `SharePool`, `SplTokenSpecs`, and `ChainLiveness` — **2,567** hygiene-audited theorems).
 
 ---
 
@@ -33,7 +33,7 @@ All 13 promises are proved generically in [`Percolator/Verify/Promises.lean`](Pe
 | **1. Deposit** | Every dollar in the exchange is backed 1-to-1 in the off-curve vault PDA (`C + I + R + F = V ≤ vaultSplAmount`, no SPL delegate). If you deposit and stay idle (no open positions, no matcher enabled, no signature), nobody can touch or shrink your balance against all actions of all other users. | FTX commingling; fractional reserves; idle balance theft. | [`deposit_credited_and_vault_solvent`](Percolator/Verify/Promises.lean) / [`mainnet_deposit_credited_and_vault_solvent`](Percolator/Verify/Composition.lean) | Unsolicited SPL token transfers into the vault can raise `T_actual` above `V` (`V ≤ T_actual`). |
 | **2. Withdraw** | Whenever your total collateral minus your withdrawal stays at or above your initial margin (with fresh oracles), you have a concrete signed `SanitizedTx` that withdraws in **1 transaction** with zero revert; every withdrawal strictly requires your wallet signature. | Exchange withdrawal halts; unauthorized outflows. | [`withdraw_above_im_in_one_tx`](Percolator/Verify/Promises.lean) / [`mainnet_withdraw_above_im_in_one_tx`](Percolator/Verify/Composition.lean) | Assumes block inclusion and fresh oracle slots for active legs (`ChainWithdrawReady`); does not prevent MEV ordering another tx ahead of yours. |
 | **3. Trade** | Without your signature, nobody can withdraw your funds, close your account, open signed trades, or change your `owner`/`matcherCtx`. Any non-signing change to your positions or collateral can *only* come from: (a) a matcher you explicitly opted into (within core fill/spread bounds), (b) a below-MM liquidation, (c) own-market PnL/dead-leg settlement, or (d) post-outage wind-down/claim. | Account takeover; unauthorized fills; stealth delegate hijacks. | [`only_you_or_your_opted_in_matcher_can_trade`](Percolator/Verify/Promises.lean) / [`mainnet_only_you_or_your_opted_in_matcher_can_trade`](Percolator/Verify/Composition.lean) | Op 23 mode-1 reduce with `limitPrice ≠ 0` intentionally allows wide outage closes (still gated by signed `limitPrice`). |
-| **4. Fees & Funding** | Every market's trade fee, reward split, and funding cap are permanently frozen at market creation. Every trade fee splits cleanly between market rewards (`⌊fee × rewardBps / 10,000⌋`) and market insurance (the rest) — **$0** DEX/admin fee — and per-slot funding is bounded by the birth-checked 8-hour rate cap (`irrecFeeBps` wash-safe budget). | Mid-position fee hikes; hidden admin skimming; runaway funding spikes. | [`trade_fee_and_funding_bounded`](Percolator/Verify/Promises.lean) / [`mainnet_trade_fee_and_funding_bounded`](Percolator/Verify/Composition.lean) | If `fundingCfg = 0`, the market's `oracleAuth` controls external `fundE6` within `maxAllowed − |Δmark|`. |
+| **4. Fees & Funding** | Every market's trade fee, reward recipient, and funding cap are permanently frozen at market creation. **100% of every trade fee** routes directly into `Market.rewardAccrued` / `Dex.totalRewards` — **$0** to `Market.insurance` and **$0** to any DEX admin — so insurance deposits can never self-recapture wash-trade fees to game funding, and custom reward programs can distribute yield/points however they want. Per-slot funding is bounded by the birth-checked 8-hour rate cap against `tradeFeeBps × SLOTS_PER_8H`. | Mid-position fee hikes; hidden admin skimming; insurance-recapture funding hacks; runaway funding spikes. | [`trade_fee_and_funding_bounded`](Percolator/Verify/Promises.lean) / [`mainnet_trade_fee_and_funding_bounded`](Percolator/Verify/Composition.lean) | If `fundingCfg = 0`, the market's `oracleAuth` controls external `fundE6` within `maxAllowed − |Δmark|`. Traders should verify that a market's immutable `rewardRecipient` is a fair/competitive reward program. |
 | **5. Hold a Position** | A market's `oracleAuth`, `maxMoveBps`, `imBps`, and `mmBps` are permanently frozen. Every oracle update strictly advances the slot and clamps mark moves to `≤ oldPrice × maxMoveBps / 10,000` (halved on consecutive slots). Positions opened at IM survive clamped steps above MM, and under a 4-slot minority-leader blackout (`< 3.81%` 5-slot move at `75 bps/slot`), incur zero bad debt. | Flash-crash cascades; same-slot oracle sandwiches. | [`price_speed_limit_and_survival`](Percolator/Verify/Promises.lean) / [`mainnet_price_speed_limit_and_survival`](Percolator/Verify/Composition.lean) | Trusts `oracleAuth` within the speed limit; empty markets (`OI = 0`) snap immediately by design. |
 | **6. Cross-Margin Across Markets** | **True rug isolation (no `hNoMktB`):** Even if another market `R` blows up and wipes 100% of every cross-margined trader's shared free collateral to zero, `R` can **never** inject bad debt or trigger ADL in your healthy market `B`. Any shortfall in `B` is strictly bounded by `B`'s own `Σ (loss − posPnl − lockedMm)` (shared `freeCap` and other markets disappear completely). | Mango Markets cross-collateral contagion; Binance unified-account depeg. | [`cross_market_rug_isolation`](Percolator/Verify/Promises.lean) / [`mainnet_cross_market_rug_isolation`](Percolator/Verify/Composition.lean) | Losing in `R` *can* drain your shared `freeCap` and trigger a *solvent* liquidation in `B`; `B`'s `lockedMm` firewall still prevents `R` from causing bad debt/ADL in `B`. |
 | **7. Liquidation** | You can only be liquidated on a leg when below MM (or already bankrupt). Solvent liquidations (`mode = 1`) require `shortfall = 0` and never trigger ADL; bankruptcy liquidations (`mode = 0`) require `shortfall > 0`. Fees are capped & deficit-scaled, your other 7 legs are untouched byte-for-byte, and collateral loss never exceeds `freeCap + that leg's lockedMm`. | Wick liquidations; solvent-liquidation ADL bugs; cross-leg fee raids. | [`liquidation_only_below_mm_with_capped_fee`](Percolator/Verify/Promises.lean) / [`mainnet_liquidation_only_below_mm_with_capped_fee`](Percolator/Verify/Composition.lean) | S1(a) enforces `mode == 1 ∨ shortfall > 0` on-chain, eliminating the live `WithdrawInsurance` pin bug. |
@@ -57,47 +57,47 @@ All 13 promises are proved generically in [`Percolator/Verify/Promises.lean`](Pe
 
 ---
 
-## 2. Proof Suite Map (`Percolator/Verify/` — 18 Modules, 3,058 Audited Kernel Theorems)
+## 2. Proof Suite Map (`Percolator/Verify/` — 18 Modules, 3,116 Audited Kernel Theorems)
 
-Built directly on native `LeanSVM.Verify` W1–W9 (**1,898** shared theorems in `../lean-svm`), with **0** legacy `UserSecurity.*` duplication and automatic build-enforced auditing via [`Percolator/Verify/HygieneCheck.lean`](Percolator/Verify/HygieneCheck.lean):
+Built directly on native `LeanSVM.Verify` W1–W9 + `DoStep`, `MathSpecs`, `SharePool`, `SplTokenSpecs`, and `ChainLiveness` (**2,567** shared theorems in `../lean-svm`), with **0** legacy `UserSecurity.*` duplication and automatic build-enforced auditing via [`Percolator/Verify/HygieneCheck.lean`](Percolator/Verify/HygieneCheck.lean):
 
 | Module | LoC | Public Thms | Role |
 |---|---:|---:|---|
-| [`Assumptions.lean`](Percolator/Verify/Assumptions.lean) | 503 | 35 | `PercolatorTCB`, `DeploymentFacts`, W1 `Ed25519CryptoAssumptions`, compact 128 B/368 B `FieldSpan` layouts, dead-op rejection |
-| [`MainnetFacts.lean`](Percolator/Verify/MainnetFacts.lean) | 344 | 13 | Concrete 0-hyp `mainnetDeploymentFacts`, 1-hyp `mainnetPercolatorTCB`, v2 ELF SHA-256 constants, W4 `LoaderLinkedTrace` freeze helpers |
-| [`Spec.lean`](Percolator/Verify/Spec.lean) | 1,141 | 31 | 4-bucket `ChainDexConserved` (`C+I+R+F = V ≤ T`), `Nodup` `ChainAllReceiptsBounded`, S1(a) `ChainMktNoBankruptcyNoAdl`, `BoundedStepEvent`, unified `ChainStepSummary` |
-| [`KernelSpecs.lean`](Percolator/Verify/KernelSpecs.lean) | 5,402 | 92 | Compiled specs for all 12 shared internal kernels (`creditTradeFee`, `computeBuiltInFunding`, `settleFirewallLoss`, `realizeWinnerPnl`, `applyAdlToSide`, `settleAndRefreshLeg`, `tradeCore`, etc.) |
-| [`HandlerFramesA.lean`](Percolator/Verify/HandlerFramesA.lean) | 10,430 | 8 | Compiled `ChainStepSummary` + market lifecycle for Ops `0, 2, 4, 5, 6, 7, 8, 9` |
-| [`HandlerFramesB.lean`](Percolator/Verify/HandlerFramesB.lean) | 18,037 | 8 | Compiled `ChainStepSummary` + market lifecycle for Ops `10–17` (incl. S1(a) Mode 0/1 `Liquidate`) |
-| [`HandlerFramesC.lean`](Percolator/Verify/HandlerFramesC.lean) | 10,679 | 8 | Compiled `ChainStepSummary` + market lifecycle for Ops `18, 19, 21, 22, 23` (W2 `CpiPolicyAgave` Op 23 + 0-hyp realloc matcher witness) + dead ops |
+| [`Assumptions.lean`](Percolator/Verify/Assumptions.lean) | 503 | 35 | `PercolatorTCB`, `DeploymentFacts`, W1 `Ed25519CryptoAssumptions`, compact 128 B/360 B `FieldSpan` layouts, dead-op rejection |
+| [`MainnetFacts.lean`](Percolator/Verify/MainnetFacts.lean) | 344 | 13 | Concrete 0-hyp `mainnetDeploymentFacts`, 1-hyp `mainnetPercolatorTCB`, v2.1 ELF SHA-256 constants, W4 `LoaderLinkedTrace` freeze helpers |
+| [`Spec.lean`](Percolator/Verify/Spec.lean) | 1,118 | 30 | 4-bucket `ChainDexConserved` (`C+I+R+F = V ≤ T`), `SharePool.ReceiptPoolBounded` receipts, S1(a) `ChainMktNoBankruptcyNoAdl`, `BoundedStepEvent`, unified `ChainStepSummary` |
+| [`KernelSpecs.lean`](Percolator/Verify/KernelSpecs.lean) | 5,230 | 87 | Compiled specs for all 12 shared internal kernels (3-line 100%-to-rewards `creditTradeFee`, `computeBuiltInFunding`, `settleFirewallLoss`, `realizeWinnerPnl`, `applyAdlToSide`, `settleAndRefreshLeg`, `tradeCore`, etc.) |
+| [`HandlerFramesA.lean`](Percolator/Verify/HandlerFramesA.lean) | 7,085 | 8 | Compiled `ChainStepSummary` + market lifecycle for Ops `0, 2, 4, 5, 6, 7, 8, 9` (via `SplTokenSpecs` + `SharePool` + `DoStep`) |
+| [`HandlerFramesB.lean`](Percolator/Verify/HandlerFramesB.lean) | 15,278 | 8 | Compiled `ChainStepSummary` + market lifecycle for Ops `10–17` (incl. S1(a) Mode 0/1 `Liquidate` via `SharePool` + `InputCpiSpecs`) |
+| [`HandlerFramesC.lean`](Percolator/Verify/HandlerFramesC.lean) | 9,264 | 8 | Compiled `ChainStepSummary` + market lifecycle for Ops `18, 19, 21, 22, 23` (W2 `CpiPolicyAgave` Op 23 + 0-hyp realloc matcher witness) + dead ops |
 | [`HandlerFrames.lean`](Percolator/Verify/HandlerFrames.lean) | 299 | 1 | Master 21-op + dead-op `dispatch_chainStepSummary` discharging `PercolatorDispatchStepSummary` |
-| [`T2OutflowAuth.lean`](Percolator/Verify/T2OutflowAuth.lean) | 677 | 7 | Compiled 4-site SPL outflow authorization (`Op 7, 9, 12, 21`) & S1(a) `Op 12` mode separation |
-| [`T5OracleAuth.lean`](Percolator/Verify/T5OracleAuth.lean) | 1,023 | 12 | Compiled `handleUpdateOracle` speed-limit, S2 `checkFundingCfg`, survival slots, dead ops in `OracleAdapter` / `OracleAmmMatcher` |
-| [`T6ShareMath.lean`](Percolator/Verify/T6ShareMath.lean) | 306 | 8 | `PercolatorVault` anti-inflation (`DEAD_PV_SHARES = 1_000`), no round-trip profit, owner-gated withdraw |
-| [`T7BlackoutAndT8AmmEdge.lean`](Percolator/Verify/T7BlackoutAndT8AmmEdge.lean) | 1,132 | 27 | K=4 blackout (`< 381 bps`), compiled `oracleAmmQuoteBody` full-edge & Pyth-staleness bounds (`T8G/H/I`) |
-| [`T9RewardModule.lean`](Percolator/Verify/T9RewardModule.lean) | 1,250 | 5 | `RewardModule` Gavel $xy=k$ batch auction conservation, solvency, quiet-epoch cap & derived SPL law |
-| [`T10Rounding.lean`](Percolator/Verify/T10Rounding.lean) | 960 | 18 | Compiled rounding monotonicity (`creditTradeFee` S2 exact split, `haircutPayoutU64`, `deriveAdlU64`, `deltaK` zero-sum) |
-| [`Liveness.lean`](Percolator/Verify/Liveness.lean) | 5,503 | 13 | Constructive 1-tx `SanitizedTx` withdrawal (`p7_sanitized_withdraw_tx_exists`), bounded outage exit (`≤ OI₀ + 4` txs), dead-market non-interference |
-| [`Promises.lean`](Percolator/Verify/Promises.lean) | 2,505 | 47 | Single-pass trace folds, all 13 plain-English user product-action headline theorems, W1 `SanitizedTx` & W4 `LoaderLinkedTrace` lifts |
-| [`Composition.lean`](Percolator/Verify/Composition.lean) | 730 | 22 | Mainnet-Beta instantiation of all 13 promises, W1/W4 lifts, Prizes 1–3 bounty corollary & 0-hyp non-vacuity witnesses |
-| [`HygieneCheck.lean`](Percolator/Verify/HygieneCheck.lean) | 19 | — | Build-enforced `LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify."` (`3,058` theorems audited) |
-| **Total (`Percolator/Verify/`)** | **60,940** | **355** | **1,018 declarations (`3,058` kernel theorems audited), 0 `sorry`, 0 warnings, 0 unconstrained existentials** |
+| [`T2OutflowAuth.lean`](Percolator/Verify/T2OutflowAuth.lean) | 562 | 7 | Compiled 4-site SPL outflow authorization (`Op 7, 9, 12, 21`) & S1(a) `Op 12` mode separation |
+| [`T5OracleAuth.lean`](Percolator/Verify/T5OracleAuth.lean) | 840 | 12 | Compiled `handleUpdateOracle` speed-limit, 3-arg `checkFundingCfg`, survival slots, dead ops in `OracleAdapter` / `OracleAmmMatcher` |
+| [`T6ShareMath.lean`](Percolator/Verify/T6ShareMath.lean) | 198 | 8 | `PercolatorVault` anti-inflation (`DEAD_PV_SHARES = 1_000`), no round-trip profit (via `LeanSVM.Verify.SharePool`), owner-gated withdraw |
+| [`T7BlackoutAndT8AmmEdge.lean`](Percolator/Verify/T7BlackoutAndT8AmmEdge.lean) | 1,106 | 27 | K=4 blackout (`< 381 bps`), compiled `oracleAmmQuoteBody` full-edge & Pyth-staleness bounds (`T8G/H/I`) |
+| [`T9RewardModule.lean`](Percolator/Verify/T9RewardModule.lean) | 673 | 6 | `RewardModule` Gavel $xy=k$ batch auction conservation, solvency, quiet-epoch cap & `SplTokenSpecs` SPL transfer proof |
+| [`T10Rounding.lean`](Percolator/Verify/T10Rounding.lean) | 588 | 17 | Compiled rounding monotonicity via `LeanSVM.Verify.MathSpecs` + 100%-to-rewards `creditTradeFee` conservation |
+| [`Liveness.lean`](Percolator/Verify/Liveness.lean) | 3,506 | 11 | Constructive 1-tx `SanitizedTx` withdrawal (via `LeanSVM.Verify.ChainLiveness`), bounded outage exit (`≤ OI₀ + 4` txs), dead-market non-interference |
+| [`Promises.lean`](Percolator/Verify/Promises.lean) | 2,485 | 47 | Single-pass trace folds, all 13 plain-English user product-action headline theorems, W1 `SanitizedTx` & W4 `LoaderLinkedTrace` lifts |
+| [`Composition.lean`](Percolator/Verify/Composition.lean) | 720 | 22 | Mainnet-Beta instantiation of all 13 promises, W1/W4 lifts, Prizes 1–3 bounty corollary & 0-hyp non-vacuity witnesses |
+| [`HygieneCheck.lean`](Percolator/Verify/HygieneCheck.lean) | 19 | — | Build-enforced `LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify."` (`3,116` theorems audited) |
+| **Total (`Percolator/Verify/`)** | **49,818** | **347** | **993 declarations (`3,116` kernel theorems audited), 0 `sorry`, 0 warnings, 0 unconstrained existentials** |
 
 ---
 
 ## 3. Certified Program Suite (8 sBPF v3 Binaries, 0 B Heap, 0 B `.rodata`)
 
-| Program | Certified `.so` Size | sBPF Insns | Stack | Heap | `--certify` (`validateProgramRefinement`) | v2 ELF SHA-256 |
+| Program | Certified `.so` Size | sBPF Insns | Stack | Heap | `--certify` (`validateProgramRefinement`) | Certified ELF SHA-256 |
 |---|---:|---:|---:|---:|---|---|
-| **[`Percolator.Program`](Percolator/Program.lean)** (Core DEX) | **100,608 B** | 12,534 | 864 B | 0 B | **CERTIFIED** (1,005 opt steps, 0 unverified rewrites) | `0cc3ddc029de71de…` |
+| **[`Percolator.Program`](Percolator/Program.lean)** (Core DEX) | **100,536 B** | 12,525 | 864 B | 0 B | **CERTIFIED** (1,002 opt steps, 0 unverified rewrites) | `b259fb8ca9cc351a…` |
 | **[`Percolator.Matcher`](Percolator/Matcher.lean)** (CPI-Out PropAMM) | **6,416 B** | 760 | 72 B | 0 B | **CERTIFIED** (246 opt steps, 0 unverified rewrites) | `ca9ca4fe52ceddff…` |
-| **[`Percolator.LimitMatcher`](Percolator/LimitMatcher.lean)** (Orderbook) | **14,832 B** | 1,812 | 312 B | 0 B | **CERTIFIED** (366 opt steps, 0 unverified rewrites) | `c53875352ae7e39c…` |
-| **[`Percolator.OracleAmmMatcher`](Percolator/OracleAmmMatcher.lean)** (Oracle AMM) | **23,672 B** | 2,917 | 392 B | 0 B | **CERTIFIED** (266 opt steps, 0 unverified rewrites) | `98f73507a0fae358…` |
-| **[`Percolator.OracleAdapter`](Percolator/OracleAdapter.lean)** (Oracle Bridge) | **18,656 B** | 2,290 | 544 B | 0 B | **CERTIFIED** (178 opt steps, 0 unverified rewrites) | `35f113b5ccf7e35c…` |
-| **[`Percolator.EwmaOracle`](Percolator/EwmaOracle.lean)** (After-Hours / Terminal) | **22,032 B** | 2,712 | 312 B | 0 B | **CERTIFIED** (255 opt steps, 0 unverified rewrites) | `387778c9208b3610…` |
-| **[`Percolator.PercolatorVault`](Percolator/PercolatorVault.lean)** (LP Vault) | **29,640 B** | 3,663 | 2,032 B | 0 B | **CERTIFIED** (510 opt steps, 0 unverified rewrites) | `65da374f1ccdc33a…` |
-| **[`Percolator.RewardModule`](Percolator/RewardModule.lean)** (Buy & Burn) | **21,856 B** | 2,690 | 704 B | 0 B | **CERTIFIED** (445 opt steps, 0 unverified rewrites) | `cab282b0d02715d2…` |
-| **Total (9 program files, 8,558 LoC, 61 inline pub thms)** | **8 certified ELFs** | — | — | **0 B** | **8 / 8 CERTIFIED** | Verified bit-for-bit in `MainnetFacts.lean` |
+| **[`Percolator.LimitMatcher`](Percolator/LimitMatcher.lean)** (Orderbook) | **14,832 B** | 1,812 | 312 B | 0 B | **CERTIFIED** (366 opt steps, 0 unverified rewrites) | `96a8c70f133030a4…` |
+| **[`Percolator.OracleAmmMatcher`](Percolator/OracleAmmMatcher.lean)** (Oracle AMM) | **23,672 B** | 2,917 | 392 B | 0 B | **CERTIFIED** (266 opt steps, 0 unverified rewrites) | `c5fd347caa6b355b…` |
+| **[`Percolator.OracleAdapter`](Percolator/OracleAdapter.lean)** (Oracle Bridge) | **18,656 B** | 2,290 | 544 B | 0 B | **CERTIFIED** (178 opt steps, 0 unverified rewrites) | `c92e7b41b1a5d195…` |
+| **[`Percolator.EwmaOracle`](Percolator/EwmaOracle.lean)** (After-Hours / Terminal) | **21,984 B** | 2,706 | 312 B | 0 B | **CERTIFIED** (254 opt steps, 0 unverified rewrites) | `8cfbb9e79f015f03…` |
+| **[`Percolator.PercolatorVault`](Percolator/PercolatorVault.lean)** (LP Vault) | **29,640 B** | 3,663 | 2,032 B | 0 B | **CERTIFIED** (510 opt steps, 0 unverified rewrites) | `d20eb9eebea95bd5…` |
+| **[`Percolator.RewardModule`](Percolator/RewardModule.lean)** (Buy & Burn) | **21,856 B** | 2,690 | 704 B | 0 B | **CERTIFIED** (445 opt steps, 0 unverified rewrites) | `a3e99306d9138c2b…` |
+| **Total (9 program files, 8,541 LoC, 61 inline pub thms)** | **8 certified ELFs** | — | — | **0 B** | **8 / 8 CERTIFIED** | Verified bit-for-bit in `MainnetFacts.lean` |
 
 ---
 
@@ -113,10 +113,10 @@ Built directly on native `LeanSVM.Verify` W1–W9 (**1,898** shared theorems in 
               └───────────────────────────┐  │  ┌───────────────────────────┘
                                           ▼  ▼  ▼  CPI-Out (`MRET`) · TradeWithMatcher
 ┌─────────────────────────────────────────────────────────────────────────────────────────┐
-│       percolator-lean v2 Core (100,608 B · 21 live ops · sBPF v3 · 0 heap · 0 KEYS)     │
+│       percolator-lean Core (100,536 B · 21 live ops · sBPF v3 · 0 heap · 0 KEYS)        │
 │ • Realizable 8-Leg Cross-Margin        • Per-Leg `lockedMm` Firewall                    │
 │ • 4-Bucket Exact C+I+R+F = V ≤ T       • S1(a) Pure ADL iff `shortfall > 0` (`minMm>0`) │
-│ • S2 Per-Market Fee Split (0% DEX)     • Built-In Deadband + `irrecFeeBps` Funding      │
+│ • 100% Trade Fees → Reward Pool (0% DEX/Ins) • Built-In Deadband + `tradeFeeBps` Funding │
 │ • Same-Slot Coherent Freshness (`k`/ADL)• Order-Independent Deficit Escrow              │
 │ • Mode-4 Atomic Netting / Flip         • K+1=5 Exact-Ceil Compounded Oracle Envelope    │
 └─────────────────────────▲─────────────────────────────────────▲─────────────────────────┘
@@ -134,7 +134,7 @@ Built directly on native `LeanSVM.Verify` W1–W9 (**1,898** shared theorems in 
 | Account | Magic | Size | Key Fields |
 |---|---|---:|---|
 | **`Dex`** | `PDEX` | **128 B** | `quoteMint`, `vaultPda`, `vaultBump`, `decimals`, `allowFreeze`, `nextMarketId`, `nextPortfolioId`, `vaultBalance (V)`, `totalCapital (C)`, `totalInsurance (I)`, `totalResidual (R)`, `totalRewards (F)` |
-| **`Market`** | `MKTP` | **368 B** | `status`, `deficitMode`, `marketId`, `dex`, `oracleAuth`, `markPrice`, `lastOracleSlot`, `windDownSlot`, `lastRampSlot`, immutable risk params (`imBps`, `mmBps`, `liqFeeBps`, `tradeFeeBps`, `maxMoveBps`, `maxOi`, `exitWindow`, `maxStaleness`, `minMm > 0`, `rewardBps`, `rewardRecipient`, `fundingCfg`), `premiumEwma`, `realizedPool`, `insurance`, `totalPosPnl`, `totalInsShares`, `oiLong/Short`, `rawBasisLong/Short`, `adlLong/Short`, `kLong/Short`, `resolvedNum/Den`, `activeLegs`, `rewardAccrued` |
+| **`Market`** | `MKTP` | **360 B** | `status`, `deficitMode`, `marketId`, `dex`, `oracleAuth`, `markPrice`, `lastOracleSlot`, `windDownSlot`, `lastRampSlot`, immutable risk params (`imBps`, `mmBps`, `liqFeeBps`, `tradeFeeBps`, `maxMoveBps`, `maxOi`, `exitWindow`, `maxStaleness`, `minMm > 0`, `rewardRecipient`, `fundingCfg`), `premiumEwma`, `realizedPool`, `insurance`, `totalPosPnl`, `totalInsShares`, `oiLong/Short`, `rawBasisLong/Short`, `adlLong/Short`, `kLong/Short`, `resolvedNum/Den`, `activeLegs`, `rewardAccrued` |
 | **`Portfolio`** | `PFLO` | **976 B** | 144 B header (`legCount`, `portfolioId`, `totalLockedMm`, `dex`, `owner`, `capital`, `totalMm`, `totalIm`, `matcherCtx`) + **8 × 104 B `Leg` slots** |
 | **`InsReceipt`** | `INSR` | **88 B** | `marketId`, `owner`, `market`, `shares`, `lastDepositBucket` |
 | **`OracleAdapter`** | `ORAC` | **312 B** | Zero-admin oracle feed/EWMA config (`AdpOff.unused32B` & `lastEwmaSlot` removed) |
@@ -147,7 +147,7 @@ Built directly on native `LeanSVM.Verify` W1–W9 (**1,898** shared theorems in 
 | Op | Instruction | Purpose |
 |---:|---|---|
 | 0 | `InitDex` | Initialize `Dex` (128 B), reject hostile Token-2022 extensions (`6`/`12`/`14`), create/initialize `DexVault` PDA |
-| 2 | `CreateMarket` | Permissionlessly create isolated `Market` (368 B) enforcing `minMm > 0`, exact-ceil `K+1=5` solvency envelope, `MAX_MKT_NOTIONAL`, and S2 `irrecFeeBps` funding guard |
+| 2 | `CreateMarket` | Permissionlessly create isolated `Market` (360 B) enforcing `minMm > 0`, exact-ceil `K+1=5` solvency envelope, `MAX_MKT_NOTIONAL`, anti-stranding `rewardRecipient ≠ 0` when `tradeFeeBps > 0`, and `tradeFeeBps` funding guard |
 | 4 | `UpdateOracle` | Rate-limited (`curSlot > lastOracleSlot`), clamped mark price + built-in funding step + runtime `checkFundingCfg` guard |
 | 5 | `InitPortfolio` | Initialize 8-leg shared cross-margin `Portfolio` (976 B, EOA or PDA owner) |
 | 6 | `DepositCollateral` | Permissionlessly deposit quote SPL tokens into any portfolio's shared `capital` |
@@ -155,7 +155,7 @@ Built directly on native `LeanSVM.Verify` W1–W9 (**1,898** shared theorems in 
 | 8 | `DepositInsurance` | Mint isolated LP shares for `I_m` (`MIN_FIRST_INS_DEPOSIT`), or permanently donate (`donate=1`) |
 | 9 | `WithdrawInsurance` | Burn LP shares for pro-rata `I_m` (immediate when flat; live while `OI > 0` when `adl == ADL_ONE` after 160-slot cooldown; allows worthless share burn post-tombstone) |
 | 10 | `RefreshLeg` | Permissionless $O(1)$ settle (`allowBankrupt = false`), backed `posPnl` realization (escrowed in deficit mode), firewall sync |
-| 11 | `Trade` | Bilateral open (`mode=0`), proportional reduce (`mode=1`), same-side hand-off (`mode=2/3`), or atomic netting/flip (`mode=4`) with S2 fee split |
+| 11 | `Trade` | Bilateral open (`mode=0`), proportional reduce (`mode=1`), same-side hand-off (`mode=2/3`), or atomic netting/flip (`mode=4`) routing 100% of trade fees to `Market.rewardAccrued` |
 | 12 | `Liquidate` | Permissionless liquidation enforcing S1(a) `mode == 1 ∨ shortfall > 0`: `mode=0` Pure-ADL bankruptcy fallback (`shortfall > 0`) or `mode=1` zero-ADL solvent takeover (`shortfall == 0`) |
 | 13 | `ClearDeadLeg` | Permissionlessly clear zero-OI post-ADL leg & reset `adlSide → ADL_ONE` |
 | 14 | `StartWindDown` | Strictly permissionless stale-oracle transition to `WindDown` |
@@ -173,7 +173,7 @@ Built directly on native `LeanSVM.Verify` W1–W9 (**1,898** shared theorems in 
 ## 5. Build & Reproduce
 
 ```bash
-# 1. Verify all 18 pure-kernel Percolator/Verify/ modules (3,058 kernel theorems audited by
+# 1. Verify all 18 pure-kernel Percolator/Verify/ modules (3,116 kernel theorems audited by
 #    HygieneCheck: 0 sorry, 0 warnings, 0 unconstrained existentials, pure Lean 4 axioms),
 #    compile & --certify all 8 production sBPF v3 .so binaries, and run all 17 LiteSVM suites:
 ./scripts/build-and-test.sh

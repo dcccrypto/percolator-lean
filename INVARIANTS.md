@@ -2,7 +2,7 @@
 
 Every plain-English user product-action promise (**Deposit, Withdraw, Trade, Fees & Funding, Hold/Price Speed Limit, Cross-Margin Rug Isolation, Liquidation, ADL, Collecting Winnings, Outage Exit, Provide Insurance/LP, No Admin/Frozen Rules, Exact Balance History** — covering **P1–P12**), 4-bucket vault conservation (`C + I + R + F = V ≤ T_actual`), S1(a) bankruptcy-only ADL (`mode == 1 ∨ shortfall > 0`), S2 per-market fee split (`0%` DEX admin fee), W1 `SanitizedTx`, W2 `CpiPolicyAgave`, W3 `AgaveExternalIxStep`, W4 frozen `LoaderLinkedTrace`, and 1-hypothesis Mainnet-Beta composition is formalized and machine-checked in Lean 4 with **0 `sorry`**, **0 custom axioms**, **0 warnings**, **0 heartbeat bumps**, and **0 unconstrained existentials**.
 
-The verification suite lives in **[`Percolator/Verify/`](Percolator/Verify/Composition.lean)** (**18 modules**, **60,940 LoC**, **355 public theorems** / 1,018 declarations; **3,058** kernel theorems audited automatically on every `lake build` by [`Percolator/Verify/HygieneCheck.lean`](Percolator/Verify/HygieneCheck.lean) via `LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify."` with **0 unconstrained existentials** and strictly **`[propext, Classical.choice, Quot.sound]`** ONLY). All 32 legacy duplicate proof files (`UserSecurity.*`, `DispatchCore`, 16 `Chain*` files, `T4Fronting`, `UserPromises*`, `BoundedLedger`, etc.) have been removed and shared SVM world-model machinery (W1–W9, **1,898** hygiene-audited theorems) lives natively in [`lean-svm`](https://github.com/aeyakovenko/lean-svm).
+The verification suite lives in **[`Percolator/Verify/`](Percolator/Verify/Composition.lean)** (**18 modules**, **49,818 LoC**, **347 public theorems** / 993 declarations; **3,116** kernel theorems audited automatically on every `lake build` by [`Percolator/Verify/HygieneCheck.lean`](Percolator/Verify/HygieneCheck.lean) via `LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify."` with **0 unconstrained existentials** and strictly **`[propext, Classical.choice, Quot.sound]`** ONLY). All 32 legacy duplicate proof files (`UserSecurity.*`, `DispatchCore`, 16 `Chain*` files, `T4Fronting`, `UserPromises*`, `BoundedLedger`, etc.) have been removed and shared SVM world-model & SDK machinery (W1–W9 + `DoStep`, `MathSpecs`, `SharePool`, `SplTokenSpecs`, `ChainLiveness`, **2,567** hygiene-audited theorems) lives natively in [`lean-svm`](https://github.com/aeyakovenko/lean-svm).
 
 ---
 
@@ -11,7 +11,7 @@ The verification suite lives in **[`Percolator/Verify/`](Percolator/Verify/Compo
 ### 1.1 Honest Scope Boundaries
 - **Global 4-bucket custody conservation:** **`C + I + R + F = V ∧ V ≤ T_actual`** (not `V = T_actual`, because unsolicited SPL Token transfers into `vaultTok` strictly increase `T_actual − V`). `Dex.totalSurplus`, `Dex.feeVault`, `Dex.createFee`, and `SweepSurplus` (`Op 20`) are deleted in v2.
 - **S1(a) Bankruptcy-Only ADL (`mode == 1 ∨ shortfall > 0`) & Mandatory `minMm > 0`:** Enforced directly in `Program.handleLiquidate` and `Program.handleCreateMarket`, fixing the Round 4 solvent-liquidation ADL pin bug that could lock `WithdrawInsurance`.
-- **S2 Per-Market Fee Split (`0%` DEX fee):** Every trade fee splits cleanly via `creditTradeFee` into `rewFee = ⌊totalFee × rewardBps / 10,000⌋` → `Market.rewardAccrued` (`F`) and `remFee = totalFee − rewFee` → `Market.insurance` (`I`). `checkFundingCfg` enforces the wash-trading budget strictly on `irrecFeeBps = ⌊tradeFeeBps × rewardBps / 10,000⌋` at `CreateMarket`, runtime `UpdateOracle`, and `EwmaOracle`.
+- **100% Trade Fees to Reward Pool (`0%` DEX fee, `0%` insurance trade-fee recapture):** `MktOff.rewardBps` is deleted (`Market = 360 B`). `creditTradeFee` routes **100%** of every trade fee directly into `Market.rewardAccrued` / `Dex.totalRewards` (`$0` to `Market.insurance`, `$0` to any DEX admin), `CreateMarket` enforces `rewardRecipient ≠ 0` whenever `tradeFeeBps > 0`, and `checkFundingCfg` enforces the wash-trading budget directly against `tradeFeeBps × SLOTS_PER_8H` at `CreateMarket`, runtime `UpdateOracle`, and `EwmaOracle`. Custom reward programs can distribute yield/points to insurance depositors independently without touching core DEX code.
 - **True P1 Cross-Market Rug Isolation (NO `hNoMktB`):** `Promises.cross_market_rug_isolation` bounds market `B`'s cumulative shortfall purely by `Σ_{r ∈ settleRecordsB} (r.loss − r.posPnl − r.lockedMm)` — shared `freeCap` and other markets disappear completely. *(Honest caveat: losing in rug market `R` can drain shared `freeCap` and trigger a solvent liquidation in `B`, while `B`'s `lockedMm` prevents bad debt/ADL in `B`.)*
 - **True Whole-Trace P4 ADL & Value-Haircut Conservation:** `Promises.adl_only_on_own_market_bankruptcy_and_value_bounded` enforces `e.adlTriggered = true → 0 < e.shortfall` across every trace step, proves exact pure-`Nat` whole-trace value conservation, and bounds cumulative haircuts by `R_N + sumDustB + sumShortfallB ≤ R_N + sumDustB + sumFirewallB`.
 - **Chain-Level Constructive `SanitizedTx` P7 & Bounded P8 Outage Exit:** `Liveness.p7_sanitized_withdraw_tx_exists` constructs an actual signed `SanitizedTx` withdrawing in 1 transaction from any `ChainWithdrawReady` state; `Liveness.can_always_exit_stale_market_bounded` bounds stale-oracle exit to `≤ OI₀ + 4` permissionless transactions. *(Honest caveat: assumes block inclusion; does not prevent leader tx-ordering/MEV; live fresh-oracle closes require a counterparty or waiting for staleness.)*
@@ -25,7 +25,7 @@ The verification suite lives in **[`Percolator/Verify/`](Percolator/Verify/Compo
 
 | TCB Item | Formal Status | Audit Check |
 |---|---|---|
-| **Lean 4 Kernel & Build-Enforced Hygiene** | `[propext, Classical.choice, Quot.sound]` | `0 sorry`, `0 warnings`, `0 bv_decide`, `0 native_decide`, `0` heartbeat bumps, `0` unconstrained existentials across all **3,058** `Percolator.Verify.*` kernel theorems (plus **1,898** shared `LeanSVM.Verify.*` theorems). |
+| **Lean 4 Kernel & Build-Enforced Hygiene** | `[propext, Classical.choice, Quot.sound]` | `0 sorry`, `0 warnings`, `0 bv_decide`, `0 native_decide`, `0` heartbeat bumps, `0` unconstrained existentials across all **3,116** `Percolator.Verify.*` kernel theorems (plus **2,567** shared `LeanSVM.Verify.*` theorems). |
 | **Kernel SHA-256 & Ed25519 PDA Verification (`LeanSVM.Verify.CryptoPda`)** | **0-hyp** `mainnetDeploymentFacts`; **1-hyp** `hUnique` | FIPS 180-4 SHA-256 + 255-bit Ed25519 curve decompression decided in-kernel (`by decide`, 0 axioms) for all 5 deployed PDAs, off-curve vault, on-curve owner, and distinct PDA list. Only bounded ≤ 512 B SHA-256 second-preimage resistance (`hUnique`) and Ed25519 signature unforgeability remain as named crypto hypotheses. |
 | **Shared `lean-svm` World Model (W1–W4)** | Native `SanitizedTx`, `CpiPolicyAgave`, `AgaveExternalIxStep`, `LoaderLinkedTrace` | Agave runtime/syscall faithfulness and SPL Token v1 handler semantics remain in the runtime TCB. |
 | **Mainnet Upgrade Authority** | Outside theorems until burned (`A3Mu2n…`) | W4 `mainnet_frozen_loaderLinked_promises` activates permanently once `mainnetAllProgramsFrozen` holds on all 4 `ProgramData` accounts. |
@@ -36,14 +36,14 @@ The verification suite lives in **[`Percolator/Verify/`](Percolator/Verify/Compo
 
 | Program | Certified Size | Insns | Stack | v2 ELF SHA-256 (`build/*.so` & `MainnetFacts.lean`) |
 |---|---:|---:|---:|---|
-| `percolator.so` | 100,608 B | 12,534 | 864 B | `0cc3ddc029de71dea028f733ee95591cf7ce6360c94754adfc85d387443fd140` |
+| `percolator.so` | 100,536 B | 12,525 | 864 B | `b259fb8ca9cc351aa3d643dc1a463f5bc5db8e7ee2597f0eacf70694ba587d2a` |
 | `matcher.so` | 6,416 B | 760 | 72 B | `ca9ca4fe52ceddffc538b23f62b3eb21a534c7437d520d8a6672795f93db069e` |
-| `limit_matcher.so` | 14,832 B | 1,812 | 312 B | `c53875352ae7e39c9c43787af122b59bb695b7290fdb25ef6ddee29325a7a0e5` |
-| `oracle_amm_matcher.so` | 23,672 B | 2,917 | 392 B | `98f73507a0fae358eb8676c8d4784cbcacdf2b34ebcec516df69b50e32a3cf77` |
-| `oracle_adapter.so` | 18,656 B | 2,290 | 544 B | `35f113b5ccf7e35cdbf81426c3190a08e5c21789296db2e8a4dc0250883a32a8` |
-| `ewma_oracle.so` | 22,032 B | 2,712 | 312 B | `387778c9208b36104c9885489c03be2fac1537e763ae1ed88384d307b775e5df` |
-| `percolator_vault.so` | 29,640 B | 3,663 | 2,032 B | `65da374f1ccdc33a5937b13d9697b6c211289d9d746135a310e1d8a9956fd956` |
-| `reward_module.so` | 21,856 B | 2,690 | 704 B | `cab282b0d02715d2c4770d4584af9ff95c7898d35ab9a9f596677a8eb229c888` |
+| `limit_matcher.so` | 14,832 B | 1,812 | 312 B | `96a8c70f133030a4ee7c1d9fd7447bbe2e1355088d541fe63ce65e17e0bde058` |
+| `oracle_amm_matcher.so` | 23,672 B | 2,917 | 392 B | `c5fd347caa6b355b0064530b42ec6816b23b654ce9c5eb0274d7e8c2aaaf607a` |
+| `oracle_adapter.so` | 18,656 B | 2,290 | 544 B | `c92e7b41b1a5d19576d001c5d51add6903114b381ec40c014624ddec0b69bd53` |
+| `ewma_oracle.so` | 21,984 B | 2,706 | 312 B | `8cfbb9e79f015f03df742b68863f1533d179851a46b4c4a6417fea8387ed3be2` |
+| `percolator_vault.so` | 29,640 B | 3,663 | 2,032 B | `d20eb9eebea95bd53658def520e5ecee37e67e05dc8868e629494b32e7d88192` |
+| `reward_module.so` | 21,856 B | 2,690 | 704 B | `a3e99306d9138c2bb5a1a316f7eea51234195470d91bbd106431016e19cf046c` |
 
 ---
 

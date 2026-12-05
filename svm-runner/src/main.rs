@@ -39,7 +39,7 @@ const DEX_TOTAL_INSURANCE: usize = 104;
 const DEX_TOTAL_RESIDUAL: usize = 112;
 const DEX_TOTAL_REWARDS: usize = 120;
 
-const MKT_SIZE: usize = 368;
+const MKT_SIZE: usize = 360;
 const MKT_MAGIC: usize = 0;
 const MKT_STATUS: usize = 4;
 const MKT_DEFICIT_MODE: usize = 5;
@@ -74,11 +74,10 @@ const MKT_RESOLVED_NUM: usize = 272;
 const MKT_RESOLVED_DEN: usize = 280;
 const MKT_ACTIVE_LEGS: usize = 288;
 const MKT_MIN_MM: usize = 296;
-const MKT_REWARD_BPS: usize = 304;
-const MKT_REWARD_ACCRUED: usize = 312;
-const MKT_REWARD_RECIPIENT: usize = 320;
-const MKT_FUNDING_CFG: usize = 352;
-const MKT_PREMIUM_EWMA: usize = 360;
+const MKT_REWARD_ACCRUED: usize = 304;
+const MKT_REWARD_RECIPIENT: usize = 312;
+const MKT_FUNDING_CFG: usize = 344;
+const MKT_PREMIUM_EWMA: usize = 352;
 
 const ADP_SIZE: usize = 312;
 const ADP_MAGIC: usize = 0;
@@ -676,10 +675,10 @@ fn ix_create_market_full(
     creator: Address,
     init_price: u64, im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
     max_move_bps: u64, max_oi: u64, exit_window: u64, max_staleness: u64, min_mm: u64,
-    reward: Option<(u64, Address)>,
+    reward_recipient: Option<Address>,
     funding_cfg: u64,
 ) -> Instruction {
-    let len = if funding_cfg != 0 { 129 } else if reward.is_some() { 121 } else { 81 };
+    let len = if funding_cfg != 0 { 121 } else if reward_recipient.is_some() { 113 } else { 81 };
     let mut data = vec![0u8; len];
     data[0] = 2;
     data[1..9].copy_from_slice(&init_price.to_le_bytes());
@@ -692,12 +691,11 @@ fn ix_create_market_full(
     data[57..65].copy_from_slice(&exit_window.to_le_bytes());
     data[65..73].copy_from_slice(&max_staleness.to_le_bytes());
     data[73..81].copy_from_slice(&min_mm.to_le_bytes());
-    if let Some((reward_bps, reward_recipient)) = reward {
-        data[81..89].copy_from_slice(&reward_bps.to_le_bytes());
-        data[89..121].copy_from_slice(reward_recipient.as_ref());
+    if let Some(recipient) = reward_recipient {
+        data[81..113].copy_from_slice(recipient.as_ref());
     }
     if funding_cfg != 0 {
-        data[121..129].copy_from_slice(&funding_cfg.to_le_bytes());
+        data[113..121].copy_from_slice(&funding_cfg.to_le_bytes());
     }
     Instruction {
         program_id: prog,
@@ -720,11 +718,12 @@ fn ix_create_market_ext(
     im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
     max_move_bps: u64, max_oi: u64, min_mm: u64,
 ) -> Instruction {
+    let reward_recipient = if trade_fee_bps > 0 { Some(creator) } else { None };
     ix_create_market_full(
         prog, dex, mkt, mint, oracle_auth, creator,
         init_price, im_bps, mm_bps, liq_fee_bps, trade_fee_bps,
         max_move_bps, max_oi, exit_window, max_staleness, min_mm,
-        None, 0,
+        reward_recipient, 0,
     )
 }
 
@@ -751,13 +750,13 @@ fn ix_create_market_with_reward(
     init_price: u64, exit_window: u64, max_staleness: u64, funding_cfg: u64,
     im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
     max_move_bps: u64, max_oi: u64, min_mm: u64,
-    reward_bps: u64, reward_recipient: Address,
+    reward_recipient: Address,
 ) -> Instruction {
     ix_create_market_full(
         prog, dex, mkt, mint, oracle_auth, creator,
         init_price, im_bps, mm_bps, liq_fee_bps, trade_fee_bps,
         max_move_bps, max_oi, exit_window, max_staleness, min_mm,
-        Some((reward_bps, reward_recipient)), funding_cfg,
+        Some(reward_recipient), funding_cfg,
     )
 }
 
@@ -2243,7 +2242,7 @@ fn main() {
         &mut svm,
         ix_create_market_with_reward(prog_id, dex, comp_mkt, mint, comp_orc1.pubkey(), lp.pubkey(),
             100 * POS_SCALE, 10, 50, 0, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 5 * POS_SCALE,
-            500, comp_rew.pubkey()),
+            comp_rew.pubkey()),
         &payer,
         &[&payer, &lp],
     );
@@ -3727,35 +3726,36 @@ fn main() {
     send_ok(&mut svm, ix_deposit_collateral(prog_id, r_dex, r_trader_pfl, r_trader.pubkey(), r_trader_tok, mint, r_vault, TOKEN_PROGRAM_ID, 20_000 * POS_SCALE), &payer, &[&payer, &r_trader]);
     send_ok(&mut svm, ix_deposit_collateral(prog_id, r_dex, r_mm_pfl, r_mm.pubkey(), r_mm_tok, mint, r_vault, TOKEN_PROGRAM_ID, 20_000 * POS_SCALE), &payer, &[&payer, &r_mm]);
 
-    // 13.1 Negative config checks on CreateMarket reward fields
+    // 13.1 Negative config checks on CreateMarket reward fields (anti-stranding guard!)
     let r_bad_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
     let r_zero_addr = Address::from([0u8; 32]);
     send_err_custom(
         &mut svm,
-        ix_create_market_with_reward(prog_id, r_dex, r_bad_mkt, mint, r_orc.pubkey(), r_trader.pubkey(),
-            100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 100, 75, 1_000_000 * POS_SCALE, 1,
-            10_001, Keypair::new().pubkey()),
+        ix_create_market_full(prog_id, r_dex, r_bad_mkt, mint, r_orc.pubkey(), r_trader.pubkey(),
+            100 * POS_SCALE, 1000, 500, 100, 100, 75, 1_000_000 * POS_SCALE, 10, 500, 1,
+            None, 0),
         &payer,
         &[&payer, &r_trader],
         103,
-        "CreateMarket rejects rewardBps > 10000",
+        "CreateMarket rejects tradeFeeBps > 0 with missing rewardRecipient (ix.len < 113)",
     );
     send_err_custom(
         &mut svm,
         ix_create_market_with_reward(prog_id, r_dex, r_bad_mkt, mint, r_orc.pubkey(), r_trader.pubkey(),
             100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 100, 75, 1_000_000 * POS_SCALE, 1,
-            5000, r_zero_addr),
+            r_zero_addr),
         &payer,
         &[&payer, &r_trader],
         103,
-        "CreateMarket rejects rewardBps > 0 with zero rewardRecipient",
+        "CreateMarket rejects tradeFeeBps > 0 with zero rewardRecipient",
     );
 
     // 13.2 Create 8 permissionless markets under ONE DEX, each with its own UNIQUE Gavel `xy=k` Batch RewardModule:
     //   - Markets 0..6: 6 distinct SPL Token mints (burnMode = 0, real SPL Burn reducing supply!)
     //   - Market  6   : Token-2022 mint (burnMode = 0, real Token-2022 Burn reducing supply!)
     //   - Market  7   : wSOL NativeMint (burnMode = 1, permanent dead-sink PDA owned by rewAuthPda!)
-    let reward_bps_cfg: [u64; 8] = [5000, 6000, 7000, 8000, 9000, 10000, 7500, 5000];
+    //   100% of trade fees on every market route directly to its `rewardRecipient` (`MktOff.rewardAccrued`),
+    //   and 0% ever routes to `Market.insurance` or the DEX!
     let mut r_mkts: Vec<Address> = Vec::with_capacity(8);
     let mut r_cfgs: Vec<Address> = Vec::with_capacity(8);
     let mut r_pdas: Vec<Address> = Vec::with_capacity(8);
@@ -3789,7 +3789,7 @@ fn main() {
             ix_create_market_with_reward(
                 prog_id, r_dex, mkt, mint, r_orc.pubkey(), creator.pubkey(),
                 100 * POS_SCALE, 10, 2000, 0, 1000, 500, 100, 100, 75, 1_000_000 * POS_SCALE, 1,
-                reward_bps_cfg[i], rew_pda,
+                rew_pda,
             ),
             &payer,
             &[&payer, &creator],
@@ -3909,13 +3909,13 @@ fn main() {
         };
         send_ok(&mut svm, with_trailing_markets(trade_ix, &r_mkts[0..i]), &payer, &[&payer, &r_trader, &r_mm]);
         let fee2 = 20 * POS_SCALE;
-        let rew_fee = (fee2 * reward_bps_cfg[i]) / 10_000;
-        let ins_fee = fee2 - rew_fee;
+        let rew_fee = fee2;
+        let ins_fee = 0u64;
         expected_rew[i] = rew_fee;
         expected_ins[i] = ins_fee;
         total_expected_rew += rew_fee;
-        assert_eq!(read_u64(&svm, &r_mkts[i], MKT_REWARD_ACCRUED), rew_fee, "Market {} rewardAccrued mismatch", i);
-        assert_eq!(read_u64(&svm, &r_mkts[i], MKT_INSURANCE), ins_fee, "Market {} insurance split mismatch", i);
+        assert_eq!(read_u64(&svm, &r_mkts[i], MKT_REWARD_ACCRUED), rew_fee, "Market {} rewardAccrued (100% of trade fee) mismatch", i);
+        assert_eq!(read_u64(&svm, &r_mkts[i], MKT_INSURANCE), 0, "Market {} insurance MUST receive 0 trade fees", i);
     }
     assert_eq!(read_u8(&svm, &r_trader_pfl, 4), 8, "Single user holds ALL 8 cross-margin legs!");
     assert_eq!(read_u64(&svm, &r_dex, DEX_TOTAL_REWARDS), total_expected_rew, "Dex.totalRewards mismatch!");
@@ -4139,7 +4139,7 @@ fn main() {
         let sp_bidder_t = create_tok_acc(&mut svm, &sp_t_mint, &r_spammer.pubkey(), 100);
         send_ok(&mut svm, ix_create_market_with_reward(
             prog_id, r_dex, sp_mkt, mint, r_orc.pubkey(), sp_creator.pubkey(),
-            100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 10, 75, 1_000_000 * POS_SCALE, 1, 10_000, sp_pda,
+            100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 10, 75, 1_000_000 * POS_SCALE, 1, sp_pda,
         ), &payer, &[&payer, &sp_creator]);
         // #111: `initReserveRateE6 = 1 < MIN_RATE_E6 (1_000)` MUST be rejected (`Custom(103)`)!
         send_err_custom(&mut svm, ix_init_reward(
@@ -5044,14 +5044,17 @@ fn main() {
         //   Then hand off Short 2.0 (`mode = 3`) from `p_scam_l` to `p_btc_s`: `p_btc_s` MUST pay exact 0.50% = $1.00 fee!
         send_ok(&mut svm, ix_deposit_collateral(prog_id, x_dex, p_atk, p_atk_kp.pubkey(), p_atk_tok, mint, x_vault, TOKEN_PROGRAM_ID, 200 * POS_SCALE), &payer, &[&payer, &p_atk_kp]);
         send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, x_fee_mkt, p_btc_s, p_btc_s_kp.pubkey(), p_scam_l, p_scam_l_kp.pubkey(), 0, 2 * POS_SCALE), &[x_btc_mkt]), &payer, &[&payer, &p_btc_s_kp, &p_scam_l_kp]);
-        let fee_ins_0 = read_u64(&svm, &x_fee_mkt, MKT_INSURANCE); // $1 + $1 = $2 from mode=0 open
-        assert_eq!(fee_ins_0, 2 * POS_SCALE);
+        let fee_rew_0 = read_u64(&svm, &x_fee_mkt, MKT_REWARD_ACCRUED); // $1 + $1 = $2 from mode=0 open (100% to rewards!)
+        assert_eq!(fee_rew_0, 2 * POS_SCALE);
+        assert_eq!(read_u64(&svm, &x_fee_mkt, MKT_INSURANCE), 0, "16D: Market.insurance MUST receive $0 from trade fees!");
         // Mode 2 (L->L hand-off: p_btc_s exits Long 2.0, p_atk enters Long 2.0) -> p_atk pays $1.00 tradeFee!
         send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, x_fee_mkt, p_btc_s, p_btc_s_kp.pubkey(), p_atk, p_atk_kp.pubkey(), 2, 2 * POS_SCALE), &[x_btc_mkt]), &payer, &[&payer, &p_btc_s_kp, &p_atk_kp]);
-        assert_eq!(read_u64(&svm, &x_fee_mkt, MKT_INSURANCE), 3 * POS_SCALE, "16D: mode=2 hand-off MUST charge tradeFeeBps to incoming opening buyer!");
+        assert_eq!(read_u64(&svm, &x_fee_mkt, MKT_REWARD_ACCRUED), 3 * POS_SCALE, "16D: mode=2 hand-off MUST charge tradeFeeBps to incoming opening buyer!");
+        assert_eq!(read_u64(&svm, &x_fee_mkt, MKT_INSURANCE), 0, "16D: mode=2 tradeFee MUST NOT credit Market.insurance!");
         // Mode 3 (S->S hand-off: p_scam_l exits Short 2.0, p_btc_s enters Short 2.0) -> p_btc_s pays $1.00 tradeFee!
         send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, x_fee_mkt, p_scam_l, p_scam_l_kp.pubkey(), p_btc_s, p_btc_s_kp.pubkey(), 3, 2 * POS_SCALE), &[x_btc_mkt]), &payer, &[&payer, &p_scam_l_kp, &p_btc_s_kp]);
-        assert_eq!(read_u64(&svm, &x_fee_mkt, MKT_INSURANCE), 4 * POS_SCALE, "16D: mode=3 hand-off MUST charge tradeFeeBps to incoming opening buyer!");
+        assert_eq!(read_u64(&svm, &x_fee_mkt, MKT_REWARD_ACCRUED), 4 * POS_SCALE, "16D: mode=3 hand-off MUST charge tradeFeeBps to incoming opening buyer!");
+        assert_eq!(read_u64(&svm, &x_fee_mkt, MKT_INSURANCE), 0, "16D: mode=3 tradeFee MUST NOT credit Market.insurance!");
 
         // 16E: Percolator-UX Capital Efficiency + Safety Under -20% Crash (4x deeper than Isolated Margin cliff!)
         //   Alice deposits $100 (exact ∑ IM = $50 BTC + $50 ETH, 10x gross leverage!).
@@ -5197,10 +5200,10 @@ fn main() {
         let f_atk_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
         let f_atk_orc = Keypair::new();
 
-        // Create BTC market with 50% reward split (`rewardBps = 5000`, `tradeFeeBps = 20`) & `oracle_adapter` PDA!
+        // Create BTC market with 100%-to-rewards (`tradeFeeBps = 20`, `rewardRecipient = f_rew_pda`) & `oracle_adapter` PDA!
         send_ok(&mut svm, ix_create_market_with_reward(
             prog_id, f_dex, f_btc_mkt, mint, f_btc_orac_pda, dex_admin.pubkey(),
-            100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 20, 75, 1_000_000 * POS_SCALE, 1, 5000, f_rew_pda,
+            100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 20, 75, 1_000_000 * POS_SCALE, 1, f_rew_pda,
         ), &payer, &[&payer, &dex_admin]);
         // Init `oracle_adapter.so` (Chainlink OCR2 feed) for BTC!
         let mut f_btc_spot_e8: i128 = 10_000_000_000; // $100.00 at 8 decimals

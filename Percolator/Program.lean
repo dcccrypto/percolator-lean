@@ -688,18 +688,17 @@ def handleInitDex (input : Ptr) : SolanaM Unit := do
     - bits `16..31`: `deadbandE6` (`500` = `±0.05%`, must be `<= MAX_FUND_DEADBAND_E6`),
     - bits `32..47`: `maxFund8hBps` (`1..MAX_FUND_8H_BPS`, e.g. `100` = `±1% / 8h`),
     - bits `48..63`: `premDecaySlots` (`>= 1`, e.g. `1440` ≈ 10 min).
-    Enforces negative-EV coalition wash-manipulation guard strictly against the IRRECOVERABLE
-    competitive reward-auction fee budget `irrecFeeBps = floor(tradeFeeBps * rewardBps / BPS_DEN)`! -/
-@[inline] def checkFundingCfg (fundingCfg tradeFeeBps maxMoveBps rewardBps : UInt64) : SolanaM Unit := do
+    Enforces negative-EV coalition wash-manipulation guard strictly against the 100%-irrecoverable
+    trade-fee reward budget `tradeFeeBps * SLOTS_PER_8H`! -/
+@[inline] def checkFundingCfg (fundingCfg tradeFeeBps maxMoveBps : UInt64) : SolanaM Unit := do
   if fundingCfg != 0 then
     let baseIntE6   := fundingCfg &&& 0xFFFF
     let deadbandE6  := (fundingCfg >>> 16) &&& 0xFFFF
     let maxFundBps  := (fundingCfg >>> 32) &&& 0xFFFF
     let decaySlots  := (fundingCfg >>> 48) &&& 0xFFFF
-    let irrecFeeBps := (tradeFeeBps * rewardBps) / BPS_DEN
-    let feeBudget   := irrecFeeBps * SLOTS_PER_8H
-    SolanaM.require (tradeFeeBps <= 1000 && rewardBps <= BPS_DEN && maxMoveBps <= 1500 &&
-                     irrecFeeBps > 0 && maxFundBps >= 1 && maxFundBps <= MAX_FUND_8H_BPS &&
+    let feeBudget   := tradeFeeBps * SLOTS_PER_8H
+    SolanaM.require (tradeFeeBps > 0 && tradeFeeBps <= 1000 && maxMoveBps <= 1500 &&
+                     maxFundBps >= 1 && maxFundBps <= MAX_FUND_8H_BPS &&
                      decaySlots >= 1 && baseIntE6 <= maxFundBps * 100 &&
                      deadbandE6 <= MAX_FUND_DEADBAND_E6 &&
                      maxFundBps * decaySlots <= feeBudget &&
@@ -796,10 +795,10 @@ def handleInitDex (input : Ptr) : SolanaM Unit := do
       pure (cur - step)
   storeU64 mData MktOff.premiumEwma nextBiased
 
-/-- Op 2 (`CreateMarket`): Permissionlessly create an isolated `368 B` adminless market.
+/-- Op 2 (`CreateMarket`): Permissionlessly create an isolated `360 B` adminless market.
     Accounts (5): `0. dex (W)`, `1. mkt (W)`, `2. mint (R)`, `3. oracleAuth (R)`,
       `4. creator (S, may duplicate oracleAuth @ 3)`.
-    Ix data (`>= 81 B`, optional `+40 B` reward @ 81..121, optional `+8 B` fundingCfg @ 121..129):
+    Ix data (`>= 81 B`, optional `+32 B` rewardRecipient @ 81..113, optional `+8 B` fundingCfg @ 113..121):
       - `0`: `op (u8)` (`2`)
       - `1`: `initPrice (u64)`
       - `9`: `imBps (u64)`
@@ -811,9 +810,8 @@ def handleInitDex (input : Ptr) : SolanaM Unit := do
       - `57`: `exitWindow (u64)`
       - `65`: `maxStaleness (u64)`
       - `73`: `minMm (u64)` (mandatory! `minMm > 0`)
-      - `81`: *(optional `ix.len >= 121`)* `rewardBps (u64)`
-      - `89`: *(optional `ix.len >= 121`)* `rewardRecipient (32 B)`
-      - `121`: *(optional `ix.len >= 129`)* `fundingCfg (u64)` -/
+      - `81`: *(optional `ix.len >= 113`; required non-zero whenever `tradeFeeBps > 0`)* `rewardRecipient (32 B)`
+      - `113`: *(optional `ix.len >= 121`)* `fundingCfg (u64)` -/
 def handleCreateMarket (input : Ptr) : SolanaM Unit := do
   let (dex, mkt, mint, oracleAuth, creatorRaw, ix, progId) ← parse5 input
   requireNonDup dex; requireNonDup mkt; requireNonDup mint; requireNonDup oracleAuth
@@ -836,13 +834,12 @@ def handleCreateMarket (input : Ptr) : SolanaM Unit := do
   let exitWindow   ← loadU64 ix.ptr 57
   let maxStaleness ← loadU64 ix.ptr 65
   let minMm        ← loadU64 ix.ptr 73
-  let rewardBps    ← if ix.len >= 121 then loadU64 ix.ptr 81 else pure 0
-  let fundingCfg   ← if ix.len >= 129 then loadU64 ix.ptr 121 else pure 0
+  let fundingCfg   ← if ix.len >= 121 then loadU64 ix.ptr 113 else pure 0
 
   SolanaM.require (minMm > 0) PErr.invalidParams
-  SolanaM.require (rewardBps <= BPS_DEN) PErr.invalidParams
-  if rewardBps > 0 then
-    SolanaM.require (!(← pubkeyIsZero (ix.ptr + 89))) PErr.invalidParams
+  if tradeFeeBps > 0 then
+    SolanaM.require (ix.len >= 113) PErr.invalidParams
+    SolanaM.require (!(← pubkeyIsZero (ix.ptr + 81))) PErr.invalidParams
   SolanaM.require (initPrice > 0 && initPrice <= MAX_PRICE) PErr.invalidParams
   SolanaM.require (exitWindow >= MIN_EXIT_WINDOW && exitWindow <= MAX_EXIT_WINDOW &&
                    maxStaleness >= 1 && maxStaleness <= MAX_STALENESS) PErr.invalidParams
@@ -857,7 +854,7 @@ def handleCreateMarket (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← checkedAdd64 k5MoveBps liqAtP5) <= mmBps &&
                    (← checkedAdd64 mmBps maxMoveBps) <= imBps) PErr.invalidParams
   SolanaM.require (tradeFeeBps <= 1000 && maxOi > 0 && maxOi <= MAX_OI) PErr.invalidParams
-  checkFundingCfg fundingCfg tradeFeeBps maxMoveBps rewardBps
+  checkFundingCfg fundingCfg tradeFeeBps maxMoveBps
   let initNot ← mulDiv64Ceil maxOi initPrice POS_SCALE
   SolanaM.require (initNot <= MAX_MKT_NOTIONAL) PErr.invalidParams
 
@@ -886,9 +883,8 @@ def handleCreateMarket (input : Ptr) : SolanaM Unit := do
   storeU64 mData MktOff.kLong K_ZERO
   storeU64 mData MktOff.kShort K_ZERO
   storeU64 mData MktOff.minMm minMm
-  storeU64 mData MktOff.rewardBps rewardBps
-  if rewardBps > 0 then
-    pubkeyCopy (mData + MktOff.rewardRecipient) (ix.ptr + 89)
+  if ix.len >= 113 then
+    pubkeyCopy (mData + MktOff.rewardRecipient) (ix.ptr + 81)
   storeU64 mData MktOff.fundingCfg fundingCfg
   storeU64 mData MktOff.premiumEwma PREM_ZERO
 
@@ -946,8 +942,7 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
       SolanaM.require (fundE6 == 0) PErr.invalidParams
       SolanaM.require (diff <= maxAllowed) PErr.oracleClamp
       let tradeFeeBps ← loadU64 mData MktOff.tradeFeeBps
-      let rewardBps   ← loadU64 mData MktOff.rewardBps
-      checkFundingCfg fundingCfg tradeFeeBps rawMaxMove rewardBps
+      checkFundingCfg fundingCfg tradeFeeBps rawMaxMove
       let remBudget := maxAllowed - diff
       let dtRaw := curSlot - lastSlot
       let maxStale ← loadU64 mData MktOff.maxStaleness
@@ -1304,22 +1299,13 @@ def applyExecSpread (mData fLData fSData : Ptr) (qty execPrice : UInt64)
       storeU64 fSData PflOff.capital (cS - spread)
       addU64At fLData PflOff.capital spread
 
-/-- Route `totalFee` (already debited from `totalCapital`) according to immutable `m.rewardBps`
-    (shared identically by `mode = 0` and `mode = 2/3`!):
-    - `rewFee = floor(totalFee * rewardBps / BPS_DEN)` → `m.rewardAccrued` (`DexOff.totalRewards`).
-    - `remFee = totalFee - rewFee` → `m.insurance` (`DexOff.totalInsurance`).
-    Zero funds ever route to the DEX; 100% 4-bucket conserved (`C + I + R + F = V`)! -/
+/-- Route 100% of `totalFee` (already debited from `totalCapital`) directly to `m.rewardAccrued`
+    (`DexOff.totalRewards`) — shared identically by `mode = 0` and `mode = 2/3`!
+    Zero trade fees ever route to `Market.insurance` or the DEX; 100% 4-bucket conserved (`C + I + R + F = V`)! -/
 def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
   subU64At dData DexOff.totalCapital totalFee
-  let rewBps ← loadU64 mData MktOff.rewardBps
-  let rewFee ← if rewBps == 0 then pure 0 else mulDiv64 totalFee rewBps BPS_DEN
-  let remFee := totalFee - rewFee
-  if remFee > 0 then
-    addU64At mData MktOff.insurance      remFee
-    addU64At dData DexOff.totalInsurance remFee
-  if rewFee > 0 then
-    addU64At mData MktOff.rewardAccrued  rewFee
-    addU64At dData DexOff.totalRewards   rewFee
+  addU64At mData MktOff.rewardAccrued totalFee
+  addU64At dData DexOff.totalRewards totalFee
 
 /-- Shared core bilateral trade execution (used identically by `Trade` and CPI-Out `TradeWithMatcher`).
     Takes 5 pointer args (`argsPtr` = `[mktKeyPtr:u64, mode:u64, qty:u64, execPrice:u64]`) so both

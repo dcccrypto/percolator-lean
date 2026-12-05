@@ -284,17 +284,15 @@ def handleInitEwmaOracle (input : Ptr) : SolanaM Unit := do
   let initMark    ← loadU64 mData MktOff.markPrice
   let rawMaxMove  ← loadU64 mData MktOff.maxMoveBps
   let tradeFeeBps ← loadU64 mData MktOff.tradeFeeBps
-  let rewardBps   ← loadU64 mData MktOff.rewardBps
   let fundingCfg  ← loadU64 mData MktOff.fundingCfg
   SolanaM.require (initMark >= BPS_DEN && initMark <= MAX_PRICE &&
                    rawMaxMove >= 2 && rawMaxMove <= BPS_DEN &&
-                   tradeFeeBps <= BPS_DEN && rewardBps <= BPS_DEN &&
+                   tradeFeeBps <= BPS_DEN &&
                    fundingCfg != 0) PErr.invalidParams
   let maxFundBps  := (fundingCfg >>> 32) &&& 0xFFFF
   let decaySlots  := (fundingCfg >>> 48) &&& 0xFFFF
-  let irrecFeeBps := (tradeFeeBps * rewardBps) / BPS_DEN
-  SolanaM.require (irrecFeeBps > 0 && decaySlots >= 1 && maxFundBps <= MAX_FUND_8H_BPS) EErr.badFeeBudget
-  SolanaM.require (evBudgetOkU64 rawMaxMove maxFundBps decaySlots irrecFeeBps markHorizonSlots) EErr.badFeeBudget
+  SolanaM.require (tradeFeeBps > 0 && decaySlots >= 1 && maxFundBps <= MAX_FUND_8H_BPS) EErr.badFeeBudget
+  SolanaM.require (evBudgetOkU64 rawMaxMove maxFundBps decaySlots tradeFeeBps markHorizonSlots) EErr.badFeeBudget
 
   let settleFeed ← if n >= 6 then do
       let sf ← AccountView.nextCursor liveFeed
