@@ -2654,6 +2654,56 @@ theorem bucketsOf_inv_trace_nonvacuous :
       Percolator.Verify.MainnetFacts.mainnetAllowedInboundPdas :=
   ⟨ChainBuckets.wChain_globalInv, ChainBuckets.mainnet_inboundAvoidVault⟩
 
+/-- **C5-trace (dex-only)** Same conclusion as `bucketsOf_inv_trace`, from a start state that
+    needs only `Spec.ChainDexConserved` and `Spec.ChainDexMktRewBpsLe` (no receipt bounds, no
+    S1(a) ADL invariants): `ChainBuckets.chainDexConserved_trace_dexOnly`. -/
+theorem bucketsOf_inv_trace_dexOnly
+    (df : Percolator.Verify.DeploymentFacts) {vaultBump : UInt8}
+    (tcb : Percolator.Verify.PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+    {allowedSigners allowedInboundPdas : LeanSVM.Verify.Pubkey → Prop}
+    {c₀ cₙ : LeanSVM.Verify.Chain}
+    (hAvoid : Percolator.Verify.Promises.InboundPdasAvoidVault df allowedInboundPdas)
+    (hCons₀ : Percolator.Verify.Spec.ChainDexConserved df c₀)
+    (hRew₀ : Percolator.Verify.Spec.ChainDexMktRewBpsLe df c₀)
+    (hTr : Percolator.Verify.Promises.PercolatorAgaveTrace df tcb allowedSigners
+      allowedInboundPdas c₀ cₙ) :
+    Inv (bucketsOf df cₙ) :=
+  bucketsOf_inv (ChainBuckets.chainDexConserved_trace_dexOnly df tcb hAvoid hCons₀ hRew₀ hTr)
+
+/-- `bucketsOf_inv_trace` re-derived through the dex-only theorem (`ChainGlobalInv` start). -/
+theorem bucketsOf_inv_trace_of_dexOnly
+    (df : Percolator.Verify.DeploymentFacts) {vaultBump : UInt8}
+    (tcb : Percolator.Verify.PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+    {allowedSigners allowedInboundPdas : LeanSVM.Verify.Pubkey → Prop}
+    {c₀ cₙ : LeanSVM.Verify.Chain}
+    (hAvoid : Percolator.Verify.Promises.InboundPdasAvoidVault df allowedInboundPdas)
+    (hInv₀ : Percolator.Verify.Promises.ChainGlobalInv df c₀)
+    (hTr : Percolator.Verify.Promises.PercolatorAgaveTrace df tcb allowedSigners
+      allowedInboundPdas c₀ cₙ) :
+    Inv (bucketsOf df cₙ) :=
+  bucketsOf_inv_trace_dexOnly df tcb hAvoid hInv₀.1 hInv₀.2.1 hTr
+
+/-- Non-vacuity (and strictness) of the dex-only trace hypotheses: on `ChainBuckets.wChainR`
+    (mainnet dex / vault / USDC keys plus one orphan insurance receipt) the dex-only start holds,
+    the full `ChainGlobalInv` does NOT, the real mainnet inbound-PDA side condition holds, and the
+    bridged buckets satisfy `Inv`. The same start also holds on `ChainBuckets.wChain`. -/
+theorem bucketsOf_inv_trace_dexOnly_nonvacuous :
+    Percolator.Verify.Spec.ChainDexConserved
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChainR ∧
+    Percolator.Verify.Spec.ChainDexMktRewBpsLe
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChainR ∧
+    ¬ Percolator.Verify.Promises.ChainGlobalInv
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChainR ∧
+    Percolator.Verify.Promises.InboundPdasAvoidVault
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts
+      Percolator.Verify.MainnetFacts.mainnetAllowedInboundPdas ∧
+    Inv (bucketsOf Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChainR) ∧
+    ChainBuckets.ChainDexOnlyInv
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain :=
+  ⟨ChainBuckets.wChainR_dexOnlyInv.1, ChainBuckets.wChainR_dexOnlyInv.2,
+   ChainBuckets.wChainR_not_globalInv, ChainBuckets.mainnet_inboundAvoidVault,
+   bucketsOf_inv ChainBuckets.wChainR_dexOnlyInv.1, ChainBuckets.wChain_dexOnlyInv⟩
+
 /-- **C5 non-vacuity**: on the concrete `ChainBuckets.wChain` (real mainnet dex / vault / USDC keys,
     `mainnetDeploymentFacts`) `ChainDexConserved` holds and the bridged buckets are non-trivial. -/
 theorem bucketsOf_inv_nonvacuous :
