@@ -2,6 +2,12 @@
   Percolator.ChainBuckets — V2.2 port helper (M2 StakeMath / M5 NftMath bridges), re-based onto
   upstream percolator-lean 74d0e1ba.
 
+  Upstream 87290e9e routes 100% of trade fees to `F` (`creditTradeFee`: `C -= fee`, `F += fee`; the
+  `rewardBps` field, `Spec.ChainDexMktRewBpsLe` and `ChainStepSummary.rewBpsLePres` are gone), so
+  `ChainStepSummary.dexConservedPres : ChainDexConserved c1 → ChainDexConserved c2` needs no side
+  condition and `Promises.ChainGlobalInv` has three conjuncts (dex conservation, receipt bounds,
+  per-market S1(a)). Market accounts are 360 bytes; the dex is still 128 bytes, same offsets.
+
   Upstream 74d0e1ba deleted `Verify.ChainCommit`, `Verify.ChainBridge` and `Verify.InsReceiptSum`
   and moved to a 128-byte `Dex` with FOUR buckets (`C + I + R + F = V`; the S bucket
   `totalSurplus` is gone, dust now lands in `I` or `F`). The core invariant is now
@@ -16,8 +22,9 @@
     * `chainSplVaultBalance df c` — the SPL Token v1 `amount` (byte 64) of the vault token account
       at `df.vaultTokKey`.
   `chainDexConserved_readers` turns `Spec.ChainDexConserved df c` into the two bucket facts on these
-  readers; `chainDexConserved_readers_trace` lifts that along any `PercolatorAgaveTrace` from a
-  `ChainGlobalInv` start state.
+  readers. `chainDexConserved_trace_dexOnly` lifts `ChainDexConserved` alone along any
+  `PercolatorAgaveTrace` (side condition: upstream `InboundPdasAvoidVault`);
+  `chainDexConserved_readers_trace` (the `ChainGlobalInv` start form) is derived from it.
 
   NON-VACUITY: `wChain` is a concrete `Chain` holding a 128-byte dex account at the REAL mainnet
   `MAINNET_DEX` key and an initialized SPL Token v1 USDC vault at the REAL `MAINNET_VAULT_PDA`, for
@@ -68,21 +75,6 @@ theorem chainDexConserved_readers {df : DeploymentFacts} {c : Chain}
   rw [acctOrEmpty_of_some hDex, acctOrEmpty_of_some hVault]
   exact ⟨hStock, hBacked⟩
 
-/-- Trace-level reading: from any start state satisfying upstream's `ChainGlobalInv`, every
-    `PercolatorAgaveTrace` end state (ticks, external txs, user txs, inbound CPIs, matcher txs)
-    still satisfies `ChainDexConserved` (`PercolatorAgaveTrace.preserves_globalInv`, with the
-    dispatch obligation discharged by `HandlerFrames.dispatch_chainStepSummary`). The only side
-    condition is upstream's own: allowed inbound-CPI PDAs avoid the vault PDA. -/
-theorem chainDexConserved_readers_trace
-    (df : DeploymentFacts) {vaultBump : UInt8}
-    (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
-    {allowedSigners allowedInboundPdas : Pubkey → Prop} {c₀ cₙ : Chain}
-    (hAvoid : Promises.InboundPdasAvoidVault df allowedInboundPdas)
-    (hInv₀ : Promises.ChainGlobalInv df c₀)
-    (hTr : Promises.PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
-    Spec.ChainDexConserved df cₙ :=
-  (Promises.PercolatorAgaveTrace.preserves_globalInv
-    (HandlerFrames.dispatch_chainStepSummary df tcb) hAvoid hTr hInv₀).1
 
 /-! ### Non-vacuity witness on the real mainnet dex / vault / USDC keys -/
 
@@ -175,7 +167,7 @@ theorem wVault_read (i : Nat) (hi : i < 165) : byteArrayRead wVaultData i = wVau
 theorem wDexData_size : wDexData.size = 128 := Array.size_ofFn
 theorem wVaultData_size : wVaultData.size = 165 := Array.size_ofFn
 
-/-- No account on `wChain` is a live `Market` (sizes 128 / 165 ≠ 368). -/
+/-- No account on `wChain` is a live `Market` (sizes 128 / 165 ≠ 360 = `MktOff.size`). -/
 theorem wChain_noLiveMkt {k : Pubkey} {a : ChainAcct} (h : wChain.accts k = some a) (p : Pubkey) :
     ¬ Spec.isLiveMktAcct p a := by
   rintro ⟨_, hSz, _⟩
@@ -183,7 +175,7 @@ theorem wChain_noLiveMkt {k : Pubkey} {a : ChainAcct} (h : wChain.accts k = some
   · rw [show wDexAcct.data.size = 128 from wDexData_size] at hSz; exact absurd hSz (by decide)
   · rw [show wVaultAcct.data.size = 165 from wVaultData_size] at hSz; exact absurd hSz (by decide)
 
-/-- No account on `wChain` is a live `InsReceipt` (sizes 128 / 165 ≠ 88). -/
+/-- No account on `wChain` is a live `InsReceipt` (sizes 128 / 165 ≠ 88 = `InsOff.size`). -/
 theorem wChain_noLiveIns {k : Pubkey} {a : ChainAcct} (h : wChain.accts k = some a) (p : Pubkey) :
     ¬ Spec.isLiveInsAcct p a := by
   rintro ⟨_, hSz, _⟩
@@ -211,13 +203,11 @@ theorem wChain_dexConserved :
     `wChain` (market / receipt / S1(a) clauses hold because `wChain` has no live market or receipt). -/
 theorem wChain_globalInv :
     Promises.ChainGlobalInv MainnetFacts.mainnetDeploymentFacts wChain := by
-  refine ⟨wChain_dexConserved, ?_, ?_, ?_⟩
-  · intro mKey a h hLive _
-    exact absurd hLive (wChain_noLiveMkt h _)
+  refine ⟨wChain_dexConserved, ?_, ?_⟩
   · intro mKey
     refine ⟨?_, ?_⟩
-    · intro rKey rAcct h hLive _ _
-      exact absurd hLive (wChain_noLiveIns h _)
+    · intro rKey rAcct h hLive _
+      exact absurd hLive.1 (wChain_noLiveIns h _)
     · intro rKeys mAcct _ hM hLive _
       exact absurd hLive (wChain_noLiveMkt hM _)
   · intro m a h
@@ -248,25 +238,28 @@ theorem mainnet_inboundAvoidVault :
       MainnetFacts.mainnetAllowedInboundPdas :=
   MainnetFacts.mainnetAllowedInboundPdas_ne_vault
 
-/-! ### Dex-only trace preservation (no receipts / S1(a) start hypotheses)
 
-Upstream's per-step `Spec.ChainStepSummary` already splits the two dex-level fields:
-`dexConservedPres : ChainDexConserved → ChainDexMktRewBpsLe → ChainDexConserved` and
-`rewBpsLePres : ChainDexMktRewBpsLe → ChainDexMktRewBpsLe`. Neither uses the receipt bounds or
-the per-market S1(a) ADL invariants, so the pair `ChainDexConserved ∧ ChainDexMktRewBpsLe` is
-inductive on its own along `PercolatorAgaveTrace`. `ChainDexMktRewBpsLe` cannot be dropped: the
-`creditTradeFee` wrap (`remFee := totalFee - rewFee`) breaks the 4-bucket sum when
-`rewardBps > BPS_DEN` (see seat notes). -/
+/-! ### Dex-only trace preservation (start needs only `ChainDexConserved`)
 
-/-- The dex-only start state: 4-bucket conservation plus `rewardBps ≤ BPS_DEN` on every live
-    market of the dex. Nothing about receipts or ADL state. -/
+On 87290e9e the per-step `Spec.ChainStepSummary.dexConservedPres` is
+`ChainDexConserved c1 → ChainDexConserved c2` with no side condition (the `creditTradeFee` wrap and
+`rewardBps` are gone), and it does not use the receipt bounds or the per-market S1(a) ADL
+invariants. So `ChainDexConserved` is inductive on its own along `PercolatorAgaveTrace`.
+
+The one hypothesis kept is upstream's `Promises.InboundPdasAvoidVault`, a property of the trace
+parameters (not of the start state): `PercolatorAgaveStep.stepSummary` needs it to show
+`df.vaultPdaKey ∉ signers` on `inboundCpi` / `matcherTx` steps, which is a premise of the dispatch
+summary `HandlerFrames.dispatch_chainStepSummary`. -/
+
+/-- The dex-only start state. On 87290e9e this is exactly `Spec.ChainDexConserved` (before, it also
+    carried `ChainDexMktRewBpsLe`, which upstream deleted). Nothing about receipts or ADL state. -/
 def ChainDexOnlyInv (df : DeploymentFacts) (c : Chain) : Prop :=
-  Spec.ChainDexConserved df c ∧ Spec.ChainDexMktRewBpsLe df c
+  Spec.ChainDexConserved df c
 
 /-- The full upstream invariant implies the dex-only one. -/
 theorem chainDexOnlyInv_of_globalInv {df : DeploymentFacts} {c : Chain}
     (h : Promises.ChainGlobalInv df c) : ChainDexOnlyInv df c :=
-  ⟨h.1, h.2.1⟩
+  h.1
 
 /-- One `PercolatorAgaveStep` preserves `ChainDexOnlyInv` (dispatch obligation discharged by
     upstream `HandlerFrames.dispatch_chainStepSummary`; `hAvoid` is the upstream signer condition
@@ -279,22 +272,20 @@ theorem chainDexOnlyInv_step
     (hS : Promises.PercolatorAgaveStep df tcb allowedSigners allowedInboundPdas c₁ c₂ signers)
     (h : ChainDexOnlyInv df c₁) : ChainDexOnlyInv df c₂ := by
   rcases hS.stepSummary (HandlerFrames.dispatch_chainStepSummary df tcb) hAvoid with ⟨w⟩
-  exact ⟨w.core.dexConservedPres h.1 h.2, w.core.rewBpsLePres h.2⟩
+  exact w.core.dexConservedPres h
 
-/-- **Dex-only trace theorem.** Along any `PercolatorAgaveTrace`, `ChainDexConserved ∧
-    ChainDexMktRewBpsLe` is preserved, starting only from those two facts (no receipt bounds, no
-    S1(a) ADL invariants). -/
+/-- **Dex-only trace theorem.** Along any `PercolatorAgaveTrace`, `ChainDexConserved` is preserved,
+    starting only from `ChainDexConserved` (no receipt bounds, no S1(a) ADL invariants). -/
 theorem chainDexOnlyInv_trace
     (df : DeploymentFacts) {vaultBump : UInt8}
     (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
     {allowedSigners allowedInboundPdas : Pubkey → Prop} {c₀ cₙ : Chain}
     (hAvoid : Promises.InboundPdasAvoidVault df allowedInboundPdas)
     (hCons₀ : Spec.ChainDexConserved df c₀)
-    (hRew₀ : Spec.ChainDexMktRewBpsLe df c₀)
     (hTr : Promises.PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
     ChainDexOnlyInv df cₙ := by
   induction hTr with
-  | refl => exact ⟨hCons₀, hRew₀⟩
+  | refl => exact hCons₀
   | step _ hS ih => exact chainDexOnlyInv_step df tcb hAvoid hS ih
 
 /-- **Dex-only `ChainDexConserved` trace theorem** (the four-bucket form). -/
@@ -304,10 +295,9 @@ theorem chainDexConserved_trace_dexOnly
     {allowedSigners allowedInboundPdas : Pubkey → Prop} {c₀ cₙ : Chain}
     (hAvoid : Promises.InboundPdasAvoidVault df allowedInboundPdas)
     (hCons₀ : Spec.ChainDexConserved df c₀)
-    (hRew₀ : Spec.ChainDexMktRewBpsLe df c₀)
     (hTr : Promises.PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
     Spec.ChainDexConserved df cₙ :=
-  (chainDexOnlyInv_trace df tcb hAvoid hCons₀ hRew₀ hTr).1
+  chainDexOnlyInv_trace df tcb hAvoid hCons₀ hTr
 
 /-- Reader form of the dex-only trace theorem: `C + I + R + F = V ≤ T` at every end state. -/
 theorem chainDexConserved_readers_trace_dexOnly
@@ -316,11 +306,24 @@ theorem chainDexConserved_readers_trace_dexOnly
     {allowedSigners allowedInboundPdas : Pubkey → Prop} {c₀ cₙ : Chain}
     (hAvoid : Promises.InboundPdasAvoidVault df allowedInboundPdas)
     (hCons₀ : Spec.ChainDexConserved df c₀)
-    (hRew₀ : Spec.ChainDexMktRewBpsLe df c₀)
     (hTr : Promises.PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
     chainDexC df cₙ + chainDexI df cₙ + chainDexR df cₙ + chainDexF df cₙ = chainDexV df cₙ ∧
     chainDexV df cₙ ≤ chainSplVaultBalance df cₙ :=
-  chainDexConserved_readers (chainDexConserved_trace_dexOnly df tcb hAvoid hCons₀ hRew₀ hTr)
+  chainDexConserved_readers (chainDexConserved_trace_dexOnly df tcb hAvoid hCons₀ hTr)
+
+/-- Trace-level reading from a `ChainGlobalInv` start (ticks, external txs, user txs, inbound CPIs,
+    matcher txs): every end state satisfies `ChainDexConserved`. Derived from the dex-only theorem
+    (only the first conjunct of `ChainGlobalInv` is used). The only side condition is upstream's
+    own: allowed inbound-CPI PDAs avoid the vault PDA. -/
+theorem chainDexConserved_readers_trace
+    (df : DeploymentFacts) {vaultBump : UInt8}
+    (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+    {allowedSigners allowedInboundPdas : Pubkey → Prop} {c₀ cₙ : Chain}
+    (hAvoid : Promises.InboundPdasAvoidVault df allowedInboundPdas)
+    (hInv₀ : Promises.ChainGlobalInv df c₀)
+    (hTr : Promises.PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
+    Spec.ChainDexConserved df cₙ :=
+  chainDexConserved_trace_dexOnly df tcb hAvoid hInv₀.1 hTr
 
 /-- The existing `ChainGlobalInv` trace theorem is a special case of the dex-only one. -/
 theorem chainDexConserved_readers_trace_of_dexOnly
@@ -331,23 +334,31 @@ theorem chainDexConserved_readers_trace_of_dexOnly
     (hInv₀ : Promises.ChainGlobalInv df c₀)
     (hTr : Promises.PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
     Spec.ChainDexConserved df cₙ :=
-  chainDexConserved_trace_dexOnly df tcb hAvoid hInv₀.1 hInv₀.2.1 hTr
+  chainDexConserved_readers_trace df tcb hAvoid hInv₀ hTr
 
-/-- `ChainDexMktRewBpsLe` holds on `wChain` (no live market). -/
-theorem wChain_rewBpsLe :
-    Spec.ChainDexMktRewBpsLe MainnetFacts.mainnetDeploymentFacts wChain :=
-  fun _ _ h hLive _ => absurd hLive (wChain_noLiveMkt h _)
+/-- Cross-check: the dex-only theorem agrees with upstream's own
+    `PercolatorAgaveTrace.preserves_globalInv` on a `ChainGlobalInv` start. -/
+theorem chainDexConserved_readers_trace_upstream
+    (df : DeploymentFacts) {vaultBump : UInt8}
+    (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+    {allowedSigners allowedInboundPdas : Pubkey → Prop} {c₀ cₙ : Chain}
+    (hAvoid : Promises.InboundPdasAvoidVault df allowedInboundPdas)
+    (hInv₀ : Promises.ChainGlobalInv df c₀)
+    (hTr : Promises.PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c₀ cₙ) :
+    Spec.ChainDexConserved df cₙ :=
+  (Promises.PercolatorAgaveTrace.preserves_globalInv
+    (HandlerFrames.dispatch_chainStepSummary df tcb) hAvoid hTr hInv₀).1
 
 /-- Non-vacuity of the dex-only start on the mainnet-key witness. -/
 theorem wChain_dexOnlyInv :
     ChainDexOnlyInv MainnetFacts.mainnetDeploymentFacts wChain :=
-  ⟨wChain_dexConserved, wChain_rewBpsLe⟩
+  wChain_dexConserved
 
 /-! #### Strictness witness: the dex-only start is strictly weaker than `ChainGlobalInv`
 
 `wChainR` is `wChain` plus one live 88-byte `InsReceipt` with 1 share pointing at a market key
-that has no account. `ChainDexConserved` and `ChainDexMktRewBpsLe` still hold (the dex and vault
-are unchanged and there is no live market), but `ChainAllReceiptsBounded` fails, so
+that has no account. `ChainDexConserved` still holds (the dex and vault
+are unchanged), but `ChainAllReceiptsBounded` fails, so
 `ChainGlobalInv` fails. The dex-only theorem applies from `wChainR`; the old one does not. -/
 
 /-- Key of the orphan receipt (not a mainnet key). -/
@@ -397,7 +408,6 @@ theorem wChainR_dexOnlyInv :
     ChainDexOnlyInv MainnetFacts.mainnetDeploymentFacts wChainR := by
   have hD : MainnetFacts.mainnetDeploymentFacts.dexKey ≠ wRcptKey := by decide
   have hV : MainnetFacts.mainnetDeploymentFacts.vaultTokKey ≠ wRcptKey := by decide
-  refine ⟨?_, fun _ _ h hLive _ => absurd hLive (wChainR_noLiveMkt h _)⟩
   obtain ⟨hTok, d, v, hd, rest⟩ := wChain_dexConserved
   obtain ⟨hl, hm, hp, h4, hv, rest⟩ := rest
   exact ⟨hTok, d, v, by rw [wChainR_other hD]; exact hd, hl, hm, hp, h4,
@@ -406,12 +416,12 @@ theorem wChainR_dexOnlyInv :
 /-- `ChainGlobalInv` fails on `wChainR` (the orphan receipt violates `ChainAllReceiptsBounded`). -/
 theorem wChainR_not_globalInv :
     ¬ Promises.ChainGlobalInv MainnetFacts.mainnetDeploymentFacts wChainR := by
-  rintro ⟨_, _, hRec, _⟩
+  rintro ⟨_, hRec, _⟩
   have hLive : Spec.isLiveInsAcct MainnetFacts.mainnetDeploymentFacts.percProgId wRcptAcct :=
     ⟨rfl, wRcptData_size, by decide +kernel⟩
   have hMkt : Spec.acctInsMarket wRcptAcct = wOrphanMkt := by decide +kernel
   have hPos : 0 < (Spec.acctInsShares wRcptAcct).toNat := by decide +kernel
-  obtain ⟨mAcct, hM, _⟩ := (hRec wOrphanMkt).1 wRcptKey wRcptAcct wChainR_rcpt hLive hMkt hPos
+  obtain ⟨mAcct, hM, _⟩ := (hRec wOrphanMkt).1 wRcptKey wRcptAcct wChainR_rcpt ⟨hLive, hMkt⟩ hPos
   have h1 : wOrphanMkt ≠ wRcptKey := by decide
   have h2 : wOrphanMkt ≠ MainnetFacts.MAINNET_DEX := by decide
   have h3 : wOrphanMkt ≠ MainnetFacts.MAINNET_VAULT_PDA := by decide
