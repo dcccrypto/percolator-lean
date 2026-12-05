@@ -73,22 +73,22 @@
     is a model success. Liveness is stated under `coreOk` = `op7Guard` ∧ flat (= Thm 4a's
     hypotheses), which the satellite must refine (S1).
 
-  TIES TO THE CORE. Abstract five-bucket record `Buckets`; `bucketsOf_inv` is a BRIDGE from the
-  upstream core invariant `ChainCommit.ChainDexConserved df c` on the persistent account database
-  `Chain` (buckets read from the real dex / SPL vault bytes, `Percolator.ChainBuckets`) to `Inv`
-  (not yet a refinement of relay steps — that is S2); `bucketsOf_inv_trace` is the
-  `PercolatorBoundedTrace` form.
-  Conservation is Toly's form `C + I + R + S + F = V ∧ V ≤ T_actual` (`step_conservation`,
+  TIES TO THE CORE. Abstract FOUR-bucket record `Buckets` (upstream 74d0e1ba removed the S bucket);
+  `bucketsOf_inv` is a BRIDGE from the upstream core invariant `Spec.ChainDexConserved df c` on the
+  persistent account database `Chain` (buckets read from the real dex / SPL vault bytes,
+  `Percolator.ChainBuckets`) to `Inv` (not yet a refinement of relay steps — that is S2);
+  `bucketsOf_inv_trace` is the `Promises.PercolatorAgaveTrace` form from a `ChainGlobalInv` start.
+  Option B (comparison only): `Buckets5` / `Inv5` / `bucketsOf5_inv` with `S` read as 0.
+  Conservation is Toly's form `C + I + R + F = V ∧ V ≤ T_actual` (`step_conservation`,
   `run_conservation`); insurance: no satellite op writes `I` (`sat_ops_keep_I`), `I` moves only by
-  the core dust sweep (`sweep_insurance`); the satellite's real obligation (S2) is "never CPI Op 9;
-  every core CPI is a verified `Program.dispatch` step", inheriting upstream 9a1eedf4's
-  `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4` (conservation + insurance receipt
-  monotonicity over `PercolatorBoundedTrace`). Per-market isolation / footprint: `footprint` (G1) +
+  the core dust sweep (`sweep_insurance`, whose non-insurance sink is now `F`); the satellite's real
+  obligation (S2) is "never CPI Op 9; every core CPI is a verified `Program.dispatch` step",
+  inheriting upstream 74d0e1ba's `Promises.PercolatorAgaveTrace.preserves_globalInv` (4-bucket
+  conservation + receipt-share bound). Per-market isolation / footprint: `footprint` (G1) +
   `coreClaim_moves_own_receipt` / `claim_moves_own_receipt`. can_always_withdraw (Thm 4a/4b, compiled
-  `DispatchOps0to11.compiled_op7_withdrawCollateral_spec`, `UserLpInvariants.u9_collateral_exit_reads_zero_markets_when_flat`,
-  idle-user capital non-loss, now `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`
-  (`chainPflCapital c₀ pKey ≤ chainPflCapital cₙ pKey`; `T3NonSigner.idle_user_no_unauthorized_loss`
-  was deleted upstream)): abstract layer `exit_liveness_hookFree` / `no_stranding`
+  Op 7 withdraw; on 74d0e1ba the per-portfolio trace facts are `Promises.pfl_ownerGated_over_trace`
+  and the bounded ledger fold `Promises.fold_boundedLedgerChain_of_active`, not re-checked against
+  this abstract layer here): abstract layer `exit_liveness_hookFree` / `no_stranding`
   / `no_unreachable`, refined by S1–S8 (STATEMENTS-M5-nft.md).
 
   V2.2 FINDING (Gemini P0-3, our code, logged for Khubair, Rust not edited): Part A′ proves that
@@ -100,7 +100,6 @@
   no native_decide, no bv_decide, no maxHeartbeats.
 -/
 import Percolator.ChainBuckets
-import Percolator.ChainDexTrace
 
 namespace Percolator.NftMath
 
@@ -411,19 +410,19 @@ structure Cfg where
   mintAuth   : Option Key
 deriving DecidableEq, Repr
 
-/-- Core five buckets plus `T` = actual SPL vault balance. -/
+/-- Core four buckets (upstream 74d0e1ba 128-byte dex: no `S` / `totalSurplus`) plus `T` = actual
+    SPL vault balance. -/
 structure Buckets where
   C : Nat
   I : Nat
   R : Nat
-  S : Nat
   F : Nat
   V : Nat
   T : Nat
 deriving DecidableEq, Repr
 
-/-- Toly's conservation form: `C + I + R + S + F = V ∧ V ≤ T_actual`. -/
-def Inv (b : Buckets) : Prop := b.C + b.I + b.R + b.S + b.F = b.V ∧ b.V ≤ b.T
+/-- Toly's 4-bucket conservation form: `C + I + R + F = V ∧ V ≤ T_actual`. -/
+def Inv (b : Buckets) : Prop := b.C + b.I + b.R + b.F = b.V ∧ b.V ≤ b.T
 
 /-- Deployment constants: the escrow PDA `E` (`["mint_authority"]` of the satellite) and the
     satellite / hook program id `SAT`. -/
@@ -552,9 +551,10 @@ inductive Op where
       owner check — Gemini P0-2). Credits this portfolio's own receipt R → C into its capital;
       nobody is paid, so permissionlessness moves nothing between users. -/
   | coreClaim (p : Key)
-  /-- Core `sweepResolvedDust` (Program.lean:129-148), run by Op 17 after the final claim:
-      floor dust `R → I` when insurance shares exist (`toI`), else `R → S`, and (no shares) an
-      orphan insurance balance `I → S`. Modelled as a separate adversarially-timed step (an
+  /-- Core `sweepResolvedDust` (74d0e1ba Program.lean), run by Op 17 after the final claim:
+      floor dust `R → I` (`toI`: insurance shares exist, or no reward recipient), else (no shares,
+      reward recipient set) `R → F` and an orphan insurance balance `I → F` (the S bucket is gone
+      upstream; the sink is now `totalRewards`). Modelled as a separate adversarially-timed step (an
       over-approximation of when it may run). The ONLY op that writes `I`. -/
   | sweep (dust : Nat) (toI : Bool) (orphan : Nat)
   /-- Core Op 6 (permissionless deposit of `amt > 0`; refused on a closed portfolio). -/
@@ -672,7 +672,7 @@ def step (c : Ctx) (md : Mode) (w : W) : Op → Option W
     if dust ≤ w.b.R ∧ orphan ≤ w.b.I ∧ (toI = true → orphan = 0) then
       some { w with b := { w.b with R := w.b.R - dust,
                                     I := if toI = true then w.b.I + dust else w.b.I - orphan,
-                                    S := if toI = true then w.b.S else w.b.S + dust + orphan } }
+                                    F := if toI = true then w.b.F else w.b.F + dust + orphan } }
     else none
   | .deposit p amt =>
     match w.pfl p with
@@ -882,7 +882,7 @@ theorem sweep_spec {dust orphan : Nat} {toI : Bool} (h : step c md w (.sweep dus
     (dust ≤ w.b.R ∧ orphan ≤ w.b.I ∧ (toI = true → orphan = 0)) ∧
     w' = { w with b := { w.b with R := w.b.R - dust,
                                   I := if toI = true then w.b.I + dust else w.b.I - orphan,
-                                  S := if toI = true then w.b.S else w.b.S + dust + orphan } } := by
+                                  F := if toI = true then w.b.F else w.b.F + dust + orphan } } := by
   simp only [step] at h
   split at h
   · rename_i hg; exact ⟨hg, (Option.some.inj h).symm⟩
@@ -1075,7 +1075,7 @@ theorem transfer_moves_holder {p m src dst : Key} (hnd : (w.tok m).accts.Nodup)
   · simp only [upd_same]
     rw [upd_ne _ _ hne, upd_same]
 
-/-- **B4** A transfer never changes the core buckets (C, I, R, S, F, V, T) nor any portfolio
+/-- **B4** A transfer never changes the core buckets (C, I, R, F, V, T) nor any portfolio
     (in particular the escrow owner `E` stays). -/
 theorem transfer_core_frame {p m src dst : Key}
     (h : step c md w (.transfer p m src dst) = some w') : w'.b = w.b ∧ w'.pfl = w.pfl := by
@@ -1126,7 +1126,7 @@ def Op.sat : Op → Bool
   | .relayWithdraw _ _ _ _ | .claim _ _ _ => true
   | _ => false
 
-/-- **C1 + C4 (corrected, Gemini P0-2)** Every step preserves `C + I + R + S + F = V ∧ V ≤ T`, and
+/-- **C1 + C4 (corrected, Gemini P0-2)** Every step preserves `C + I + R + F = V ∧ V ≤ T`, and
     every step other than the core dust sweep leaves `I` unchanged. (The pre-review form "no step
     changes I" was a frame fact of a model that omitted compiled Op 17's `sweepResolvedDust`;
     narrowed for truth, see the STATEMENTS log. On the old op set the statement is unchanged.) -/
@@ -1186,21 +1186,22 @@ theorem run_conservation {ops : List Op} (hI : Inv w.b) (h : run c md w ops = so
 /-- **C4 (satellite content, Gemini P0-2)** No satellite op (instruction, hook, or relay as `E`)
     ever changes `I`. With S2 (the satellite never CPIs Op 9 `WithdrawInsurance`, and every core
     CPI it issues is a verified `Program.dispatch` step) this is the satellite's whole insurance
-    obligation: `I` moves only through compiled core steps, which inherit `ChainCommit.ChainDexConserved`
-    and the insurance receipt monotonicity of `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`. -/
+    obligation: `I` moves only through compiled core steps, which inherit `Spec.ChainDexConserved`
+    and the receipt-share bound of `Promises.ChainGlobalInv` (`PercolatorAgaveTrace.preserves_globalInv`). -/
 theorem sat_ops_keep_I {op : Op} (hs : op.sat = true) (hI : Inv w.b)
     (h : step c md w op = some w') : w'.b.I = w.b.I :=
   (step_conservation hI h).2 (by cases op <;> simp_all [Op.sat, Op.writesI])
 
 /-- **C4' (insurance entitlement under the core dust sweep)** The sweep either ADDS the dust to `I`
-    (insurance shares exist) and leaves `S`, or (no insurance shares) moves dust and an orphan
-    insurance balance to `S`: `I` decreases only in the no-shares branch, and exactly what leaves
-    `I` lands in `S` (compiled `sweepResolvedDust`, Program.lean:129-148). -/
+    (insurance shares exist, or no reward recipient) and leaves `F`, or (no insurance shares,
+    reward recipient set) moves dust and an orphan insurance balance to `F`: `I` decreases only in
+    that branch, and exactly what leaves `I` lands in `F` (compiled `sweepResolvedDust`, 74d0e1ba;
+    before 74d0e1ba the sink was the deleted S bucket). -/
 theorem sweep_insurance {dust orphan : Nat} {toI : Bool}
     (h : step c md w (.sweep dust toI orphan) = some w') :
     w'.b.C = w.b.C ∧ w'.b.R = w.b.R - dust ∧
-    (toI = true → w'.b.I = w.b.I + dust ∧ w'.b.S = w.b.S) ∧
-    (toI = false → w'.b.I = w.b.I - orphan ∧ w'.b.S = w.b.S + dust + orphan ∧ orphan ≤ w.b.I) := by
+    (toI = true → w'.b.I = w.b.I + dust ∧ w'.b.F = w.b.F) ∧
+    (toI = false → w'.b.I = w.b.I - orphan ∧ w'.b.F = w.b.F + dust + orphan ∧ orphan ≤ w.b.I) := by
   obtain ⟨⟨_, h2, _⟩, rfl⟩ := sweep_spec h
   refine ⟨rfl, rfl, fun ht => ?_, fun hf => ?_⟩
   · subst ht; simp
@@ -1214,7 +1215,7 @@ def Op.money : Op → Bool
   | _ => false
 
 /-- **C3** Every non-money NFT op (mint, transfers, owner change, spoof, burns, reconcile, flags,
-    adversarial mints) leaves all of C, I, R, S, F, V, T unchanged. -/
+    adversarial mints) leaves all of C, I, R, F, V, T unchanged. -/
 theorem nonmoney_ops_frame {op : Op} (hm : op.money = false) (h : step c md w op = some w') :
     w'.b = w.b := by
   cases op with
@@ -2612,93 +2613,116 @@ example : verifyBoundLeg [⟨true, 9, 100, 500⟩] 9 100 = true ∧
 
 /-- The compiled core state as buckets, read from the real bytes on `Chain`: the dex account at
     `df.dexKey` (`DexOff` bucket fields) and the SPL vault token account at `df.vaultTokKey`
-    (`amount`). Total readers (`Chain.acctOrEmpty`), mirroring the deleted `worldDex*` readers. -/
+    (`amount`). Total readers (`Chain.acctOrEmpty`). -/
 def bucketsOf (df : Percolator.Verify.DeploymentFacts) (c : LeanSVM.Verify.Chain) : Buckets :=
   { C := ChainBuckets.chainDexC df c, I := ChainBuckets.chainDexI df c,
-    R := ChainBuckets.chainDexR df c, S := ChainBuckets.chainDexS df c,
-    F := ChainBuckets.chainDexF df c, V := ChainBuckets.chainDexV df c,
-    T := ChainBuckets.chainSplVaultBalance df c }
+    R := ChainBuckets.chainDexR df c, F := ChainBuckets.chainDexF df c,
+    V := ChainBuckets.chainDexV df c, T := ChainBuckets.chainSplVaultBalance df c }
 
-/-- **C5 (bridge)** Every compiled core state satisfying upstream's `ChainCommit.ChainDexConserved`
-    (preserved over every `PercolatorBoundedTrace` step — all 24 compiled opcodes — by
-    `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`) satisfies the abstract `Inv`, so
-    NftMath's `Inv`-preservation (C1/C2) starts from the real core invariant. This is a bridge, not
-    a tie: "relay step ≙ compiled Op 7 on `bucketsOf`" is satellite obligation S2. -/
+/-- **C5 (bridge)** Every compiled core state satisfying upstream's 4-bucket
+    `Spec.ChainDexConserved` (part of `Promises.ChainGlobalInv`, preserved over every
+    `PercolatorAgaveTrace` step) satisfies the abstract `Inv`, so NftMath's `Inv`-preservation
+    (C1/C2) starts from the real core invariant. This is a bridge, not a tie: "relay step ≙ compiled
+    Op 7 on `bucketsOf`" is satellite obligation S2. -/
 theorem bucketsOf_inv {df : Percolator.Verify.DeploymentFacts} {c : LeanSVM.Verify.Chain}
-    (h : Percolator.Verify.ChainCommit.ChainDexConserved df c) : Inv (bucketsOf df c) :=
+    (h : Percolator.Verify.Spec.ChainDexConserved df c) : Inv (bucketsOf df c) :=
   ChainBuckets.chainDexConserved_readers h
 
-/-- **C5-trace (new on 9a1eedf4)** Trace-level form: from any start state satisfying the upstream
-    watched-invariant bundle, `Inv (bucketsOf df cₙ)` holds at EVERY `PercolatorBoundedTrace`
-    end state. Hypotheses are exactly those of
-    `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`. -/
+/-- **C5-trace (re-based on 74d0e1ba)** Trace-level form: from any start state satisfying upstream's
+    `Promises.ChainGlobalInv`, `Inv (bucketsOf df cₙ)` holds at EVERY `PercolatorAgaveTrace` end
+    state. Hypotheses are exactly those of `PercolatorAgaveTrace.preserves_globalInv` (dispatch
+    obligation discharged upstream by `HandlerFrames.dispatch_chainStepSummary`). -/
 theorem bucketsOf_inv_trace
     (df : Percolator.Verify.DeploymentFacts) {vaultBump : UInt8}
     (tcb : Percolator.Verify.PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
     {allowedSigners allowedInboundPdas : LeanSVM.Verify.Pubkey → Prop}
-    {u pKey mKey rKey : LeanSVM.Verify.Pubkey} {c₀ cₙ : LeanSVM.Verify.Chain}
-    (hNotAllowed : ¬ allowedSigners u) (hInboundNeU : ∀ k, allowedInboundPdas k → k ≠ u)
-    (hInboundNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
-    (hInv₀ : Percolator.Verify.ChainCommit.ChainWatchInv df u pKey mKey rKey c₀)
-    (hBnd₀ : Percolator.Verify.InsReceiptSum.ChainReceiptsBounded df mKey c₀)
-    (hRecPos₀ : 0 < Percolator.Verify.ChainCommit.chainInsReceiptShares c₀ rKey)
-    (hTr : Percolator.Verify.ChainBridge.PercolatorBoundedTrace df tcb allowedSigners
+    {c₀ cₙ : LeanSVM.Verify.Chain}
+    (hAvoid : Percolator.Verify.Promises.InboundPdasAvoidVault df allowedInboundPdas)
+    (hInv₀ : Percolator.Verify.Promises.ChainGlobalInv df c₀)
+    (hTr : Percolator.Verify.Promises.PercolatorAgaveTrace df tcb allowedSigners
       allowedInboundPdas c₀ cₙ) :
     Inv (bucketsOf df cₙ) :=
-  bucketsOf_inv (ChainBuckets.chainDexConserved_readers_trace df tcb hNotAllowed hInboundNeU
-    hInboundNeVault hInv₀ hBnd₀ hRecPos₀ hTr)
+  bucketsOf_inv (ChainBuckets.chainDexConserved_readers_trace df tcb hAvoid hInv₀ hTr)
 
-/-- **C5-trace, dex-only hypotheses (new)** Same conclusion as `bucketsOf_inv_trace` from weaker
-    start hypotheses: no watched user / portfolio / market / receipt, no `ChainReceiptsBounded`,
-    no receipt-share positivity, no `u`-signer separation. Needs only `ChainDexConserved` and the
-    birth-immutable `ChainDexMktRewBpsLe` at `c₀`, plus the vault PDA not being an allowed inbound-CPI
-    PDA signer (`ChainDexTrace.percolator_boundedTrace_preserves_dexConserved`). -/
-theorem bucketsOf_inv_trace_dexOnly
+/-- Non-vacuity of the trace hypotheses on the concrete mainnet-key witness and the real mainnet
+    inbound-PDA set. -/
+theorem bucketsOf_inv_trace_nonvacuous :
+    Percolator.Verify.Promises.ChainGlobalInv
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain ∧
+    Percolator.Verify.Promises.InboundPdasAvoidVault
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts
+      Percolator.Verify.MainnetFacts.mainnetAllowedInboundPdas :=
+  ⟨ChainBuckets.wChain_globalInv, ChainBuckets.mainnet_inboundAvoidVault⟩
+
+/-- **C5 non-vacuity**: on the concrete `ChainBuckets.wChain` (real mainnet dex / vault / USDC keys,
+    `mainnetDeploymentFacts`) `ChainDexConserved` holds and the bridged buckets are non-trivial. -/
+theorem bucketsOf_inv_nonvacuous :
+    Percolator.Verify.Spec.ChainDexConserved
+      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain ∧
+    bucketsOf Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain =
+      ⟨100, 50, 30, 20, 200, 250⟩ ∧
+    Inv (bucketsOf Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain) := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := ChainBuckets.wChain_readers
+  refine ⟨ChainBuckets.wChain_dexConserved, ?_, bucketsOf_inv ChainBuckets.wChain_dexConserved⟩
+  simp only [bucketsOf, h1, h2, h3, h4, h5, h6]
+
+/-! #### Option B (comparison only): the pre-74d0e1ba five-bucket form, `S` read as 0
+
+  Kept side by side so the old bridge statements can be compared with Option A. Upstream 74d0e1ba
+  has no `S` field, so `bucketsOf5` reads `S := 0`; `inv5_iff_inv` shows the invariants agree.
+  (Only the bridge is duplicated; the satellite step model itself is four-bucket, because the
+  compiled sweep's old `S` sink is now `F`.) -/
+
+/-- Pre-74d0e1ba five-bucket record (`S` = the deleted `totalSurplus`). -/
+structure Buckets5 where
+  C : Nat
+  I : Nat
+  R : Nat
+  S : Nat
+  F : Nat
+  V : Nat
+  T : Nat
+deriving DecidableEq, Repr
+
+/-- Pre-74d0e1ba conservation form: `C + I + R + S + F = V ∧ V ≤ T_actual`. -/
+def Inv5 (b : Buckets5) : Prop := b.C + b.I + b.R + b.S + b.F = b.V ∧ b.V ≤ b.T
+
+/-- Embed a four-bucket record as a five-bucket one with `S = 0`. -/
+def Buckets.toBuckets5 (b : Buckets) : Buckets5 := ⟨b.C, b.I, b.R, 0, b.F, b.V, b.T⟩
+
+/-- Five-bucket reading of the compiled core (`S` read as 0: the field no longer exists). -/
+def bucketsOf5 (df : Percolator.Verify.DeploymentFacts) (c : LeanSVM.Verify.Chain) : Buckets5 :=
+  (bucketsOf df c).toBuckets5
+
+/-- With `S = 0` the old five-bucket invariant is exactly the new four-bucket one. -/
+theorem inv5_iff_inv (b : Buckets) : Inv5 b.toBuckets5 ↔ Inv b := by
+  unfold Inv5 Inv Buckets.toBuckets5; simp only [Nat.add_zero]
+
+/-- **C5 (Option B)** Old-form bridge: `Spec.ChainDexConserved` gives the five-bucket `Inv5`. -/
+theorem bucketsOf5_inv {df : Percolator.Verify.DeploymentFacts} {c : LeanSVM.Verify.Chain}
+    (h : Percolator.Verify.Spec.ChainDexConserved df c) : Inv5 (bucketsOf5 df c) :=
+  (inv5_iff_inv _).2 (bucketsOf_inv h)
+
+/-- **C5-trace (Option B)** Old-form trace bridge, same hypotheses as `bucketsOf_inv_trace`. -/
+theorem bucketsOf5_inv_trace
     (df : Percolator.Verify.DeploymentFacts) {vaultBump : UInt8}
     (tcb : Percolator.Verify.PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
     {allowedSigners allowedInboundPdas : LeanSVM.Verify.Pubkey → Prop}
     {c₀ cₙ : LeanSVM.Verify.Chain}
-    (hInboundNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
-    (hDex₀ : Percolator.Verify.ChainCommit.ChainDexConserved df c₀)
-    (hRew₀ : Percolator.Verify.ChainCommit.ChainDexMktRewBpsLe df c₀)
-    (hTr : Percolator.Verify.ChainBridge.PercolatorBoundedTrace df tcb allowedSigners
+    (hAvoid : Percolator.Verify.Promises.InboundPdasAvoidVault df allowedInboundPdas)
+    (hInv₀ : Percolator.Verify.Promises.ChainGlobalInv df c₀)
+    (hTr : Percolator.Verify.Promises.PercolatorAgaveTrace df tcb allowedSigners
       allowedInboundPdas c₀ cₙ) :
-    Inv (bucketsOf df cₙ) :=
-  bucketsOf_inv (ChainDexTrace.percolator_boundedTrace_preserves_dexConserved df tcb
-    hInboundNeVault hDex₀ hRew₀ hTr).1
+    Inv5 (bucketsOf5 df cₙ) :=
+  (inv5_iff_inv _).2 (bucketsOf_inv_trace df tcb hAvoid hInv₀ hTr)
 
-/-- The upstream-bundle trace theorem factors through the dex-only one (same conclusion). -/
-theorem bucketsOf_inv_trace_of_dexOnly
-    (df : Percolator.Verify.DeploymentFacts) {vaultBump : UInt8}
-    (tcb : Percolator.Verify.PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
-    {allowedSigners allowedInboundPdas : LeanSVM.Verify.Pubkey → Prop}
-    {u pKey mKey rKey : LeanSVM.Verify.Pubkey} {c₀ cₙ : LeanSVM.Verify.Chain}
-    (hInboundNeVault : ∀ k, allowedInboundPdas k → k ≠ df.vaultPdaKey)
-    (hInv₀ : Percolator.Verify.ChainCommit.ChainWatchInv df u pKey mKey rKey c₀)
-    (hTr : Percolator.Verify.ChainBridge.PercolatorBoundedTrace df tcb allowedSigners
-      allowedInboundPdas c₀ cₙ) :
-    Inv (bucketsOf df cₙ) :=
-  bucketsOf_inv_trace_dexOnly df tcb hInboundNeVault hInv₀.1 hInv₀.2.2.2.2 hTr
-
-/-- Non-vacuity of the dex-only hypotheses on the concrete mainnet-key witness. -/
-theorem bucketsOf_inv_trace_dexOnly_nonvacuous :
-    Percolator.Verify.ChainCommit.ChainDexConserved
-      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain ∧
-    Percolator.Verify.ChainCommit.ChainDexMktRewBpsLe
-      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain :=
-  ⟨ChainDexTrace.dexOnly_hyps_nonvacuous.1, ChainDexTrace.dexOnly_hyps_nonvacuous.2.1⟩
-
-/-- **C5 non-vacuity**: on the concrete `ChainBuckets.wChain` (real mainnet dex / vault keys,
-    `mainnetDeploymentFacts`) `ChainDexConserved` holds and the bridged buckets are non-trivial. -/
-theorem bucketsOf_inv_nonvacuous :
-    Percolator.Verify.ChainCommit.ChainDexConserved
-      Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain ∧
-    bucketsOf Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain =
-      ⟨100, 50, 30, 15, 5, 200, 250⟩ ∧
-    Inv (bucketsOf Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain) := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := ChainBuckets.wChain_readers
-  refine ⟨ChainBuckets.wChain_dexConserved, ?_, bucketsOf_inv ChainBuckets.wChain_dexConserved⟩
-  simp only [bucketsOf, h1, h2, h3, h4, h5, h6, h7]
+/-- **C5 non-vacuity (Option B)** on the mainnet-key witness. -/
+theorem bucketsOf5_inv_nonvacuous :
+    bucketsOf5 Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain =
+      ⟨100, 50, 30, 0, 20, 200, 250⟩ ∧
+    Inv5 (bucketsOf5 Percolator.Verify.MainnetFacts.mainnetDeploymentFacts ChainBuckets.wChain) := by
+  refine ⟨?_, bucketsOf5_inv ChainBuckets.wChain_dexConserved⟩
+  unfold bucketsOf5; rw [bucketsOf_inv_nonvacuous.2.1]; rfl
 
 /-! ===========================================================================
     NON-VACUITY WITNESSES — every theorem's hypotheses hold together in a concrete world
@@ -2723,7 +2747,7 @@ def wEx (f : Flags) : W :=
     recs := fun x => if x = 30 then some ⟨20, 5, false⟩ else none,
     tok := fun m => if m = 20 then tokEx else Tok.empty,
     cfg := fun m => if m = 20 then some (pinned cEx) else none,
-    b := ⟨100, 0, 80, 0, 0, 180, 180⟩ }
+    b := ⟨100, 0, 80, 0, 180, 180⟩ }
 
 theorem wEx_inv (f : Flags) : Inv (wEx f).b := ⟨rfl, Nat.le_refl _⟩
 
@@ -2849,7 +2873,7 @@ example : (run cEx .hookFree (wEx resolvedFlags)
 example : ((run cEx .hookFree (wEx Flags.clean)
     [.coreEvent 30 Flags.clean 0 false, .directBurn 20 10 5, .reconcile 30]).map
       fun w => (w.b, (w.pfl 30).map Pfl.capital, (w.recs 30).map Rec.recovered)) =
-      some (⟨100, 0, 80, 0, 0, 180, 180⟩, some 100, some true) := by decide
+      some (⟨100, 0, 80, 0, 180, 180⟩, some 100, some true) := by decide
 
 /-- After reconcile, a look-alike mint re-created at the closed address 20 by the adversary
     (owner 9) authorizes nothing: 9 cannot withdraw, 5 still can. -/
@@ -2879,7 +2903,7 @@ example : ∃ w1 w', step cEx .hookFree (wEx Flags.clean) (.directBurn 20 10 5) 
 def wZero : W :=
   { wEx Flags.clean with
     pfl := fun x => if x = 30 then some ⟨1, 0, Flags.clean, 0, true, false⟩ else none,
-    b := ⟨0, 0, 80, 0, 0, 80, 80⟩ }
+    b := ⟨0, 0, 80, 0, 80, 80⟩ }
 
 example : ∃ w', step cEx .hookFree wZero (.burn 30 10 5) = some w' := isSome_exists (by decide)
 example : (run cEx .hookFree wZero [.burn 30 10 5, .deposit 30 77]) = none := by decide
@@ -3019,11 +3043,11 @@ example : ((step cEx .hookFree (wEx resolvedFlags) (.coreClaim 30)).map
 example : ∃ w', step cEx .hookFree (wEx resolvedFlags) (.coreClaim 30) = some w' :=
   isSome_exists (by decide)
 /-- P0-2: `sweepResolvedDust` writes `I` (so `writesI = false` in C4 is load-bearing): dust to
-    `I` when shares exist, then (no shares) the orphan `I` moves to `S`; `Inv` holds throughout. -/
+    `I` when shares exist, then (no shares) the orphan `I` moves to `F`; `Inv` holds throughout. -/
 example : ((run cEx .hookFree (wEx Flags.clean) [.sweep 10 true 0]).map fun w => (w.b.I, w.b.R))
     = some (10, 70) := by decide
 example : ((run cEx .hookFree (wEx Flags.clean) [.sweep 10 true 0, .sweep 5 false 10]).map
-    fun w => (w.b.I, w.b.R, w.b.S)) = some (0, 65, 15) := by decide
+    fun w => (w.b.I, w.b.R, w.b.F)) = some (0, 65, 15) := by decide
 example : ∃ w', step cEx .hookFree (wEx Flags.clean) (.sweep 10 true 0) = some w' ∧
     Inv w'.b ∧ w'.b.I = 10 := by
   obtain ⟨w', h⟩ := isSome_exists (o := step cEx .hookFree (wEx Flags.clean) (.sweep 10 true 0))
@@ -3032,7 +3056,7 @@ example : ∃ w', step cEx .hookFree (wEx Flags.clean) (.sweep 10 true 0) = some
     rw [(sweep_insurance h).2.2.1 rfl |>.1]; rfl⟩
 /-- the orphan branch of `sweep_insurance` is reachable (orphan 10 ≤ I = 10). -/
 example : (step cEx .hookFree
-    { wEx Flags.clean with b := ⟨100, 10, 70, 0, 0, 180, 180⟩ } (.sweep 5 false 10)).isSome = true := by
+    { wEx Flags.clean with b := ⟨100, 10, 70, 0, 180, 180⟩ } (.sweep 5 false 10)).isSome = true := by
   decide
 /-- C4 (satellite) hypotheses are satisfiable: a relayed withdraw keeps `I`. -/
 example : ∃ w', step cEx .hookFree (wEx Flags.clean) (.relayWithdraw 30 10 5 1) = some w' ∧

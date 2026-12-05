@@ -36,7 +36,7 @@
   `v16_program.rs::ins_units_pre_op`, TopUpInsurance tag 9, WithdrawInsuranceLimited tag 23).
 
   Model.
-    * `Core`: the bound market's five buckets in Toly's form `C + I + R + S + F = V ∧ V ≤ T_actual`
+    * `Core`: the bound market's four buckets (upstream 74d0e1ba layout, no `S`) in Toly's form `C + I + R + F = V ∧ V ≤ T_actual`
       plus the per-portfolio frame `pfl`. Every OTHER market is the frame `World.others`.
     * `Units`: the wrapper's insurance-units ledger of the bound market (`U` total, `uc` creator
       class, `us` stake class; the stake class is the pool's `vault_auth` PDA).
@@ -55,10 +55,10 @@
 
   Headline theorems (the five core ties):
     SV1 `sv1_conservation_tie`, `sv1_conservation_trace`, `sv1_value_flow`,
-        `sv1_pool_value_is_vault` — Toly's `C+I+R+S+F = V ∧ V ≤ T_actual` step + trace; value
+        `sv1_pool_value_is_vault` — Toly's `C+I+R+F = V ∧ V ≤ T_actual` step + trace; value
         moves 1:1 between the signer's token account, the stake vault and `T_actual`; the V2.2
         pool value is always defined and equals the stake vault balance (no phantom value).
-    SV2 `sv2_footprint`, `sv2_isolation_trace` — every op leaves every other market, `R/S/F`,
+    SV2 `sv2_footprint`, `sv2_isolation_trace` — every op leaves every other market, `R/F`,
         the portfolios and every non-signer's balances untouched; stake ops never touch `C`;
         only `flush`/`recover` touch the core, and only `I, V, T` of the bound market.
     SV3 `sv3_creator_flush`, `sv3_gh654_genesis_credit`, `sv3_creator_recover`,
@@ -87,7 +87,7 @@
      any trader capital and pro rata between the creator and stake classes. This is closer to
      Toly than the subordination of frozen Part B (`firstLoss st ins`), which remains true as pure
      math but is NOT V2.2's FIRST_LOSS allocation (finding F-M2-B). *Alternative:* plain T4
-     receipts (upstream 9a1eedf4: `InsReceiptSum.percolator_boundedTrace_preserves_t1_t3_t4`).
+     receipts (upstream 74d0e1ba: receipt-share bound inside `Promises.ChainGlobalInv`).
   3. **Units ledger with a genesis rule** (GH#654) and the W-1 1-bp admissibility gate instead of
      dead units; the W-1 minimum is enforced at genesis only, so a permissionless recovery can
      leave `U = 1` (finding F-M2-W1, `rv_w1_bypass_to_U1`, `rv_w1_flush_dos`).
@@ -166,19 +166,19 @@ def burnAdmissible (a b U If cls : Nat) : Bool :=
     SECTION 2: world model
     =========================================================================== -/
 
-/-- The bound market's core books (Toly's 5 buckets; `T` = `T_actual`) + portfolio frame. -/
+/-- The bound market's core books (Toly's 4 buckets, upstream 74d0e1ba layout; `T` = `T_actual`)
+    + portfolio frame. -/
 structure Core where
   C : Nat
   I : Nat
   R : Nat
-  S : Nat
   F : Nat
   V : Nat
   T : Nat
   pfl : Key → Nat
 
-/-- Toly's conservation form: `C + I + R + S + F = V ∧ V ≤ T_actual`. -/
-def Core.Inv (c : Core) : Prop := c.C + c.I + c.R + c.S + c.F = c.V ∧ c.V ≤ c.T
+/-- Toly's conservation form: `C + I + R + F = V ∧ V ≤ T_actual`. -/
+def Core.Inv (c : Core) : Prop := c.C + c.I + c.R + c.F = c.V ∧ c.V ≤ c.T
 
 /-- Core tag 9 TopUpInsurance (asset 0): tokens into the market vault and `I`. -/
 def Core.insIn (c : Core) (a : Nat) : Core := { c with I := c.I + a, V := c.V + a, T := c.T + a }
@@ -778,7 +778,7 @@ theorem returnIns_inv {w w' : World} {u amt : Nat} (hI : WInv w) (h : returnIns 
   · simp only; omega
 
 /-- **SV1 `sv1_conservation_tie`**: every op (stake instruction or environment event) preserves the
-satellite invariant, in particular Toly's `C + I + R + S + F = V ∧ V ≤ T_actual` for the bound
+satellite invariant, in particular Toly's `C + I + R + F = V ∧ V ≤ T_actual` for the bound
 market, the stake books (`pool value = stake vault`, `returned ≤ flushed`), the unit-class
 partition `uc + us = U` and `Σ LP ≤ supply`. -/
 theorem sv1_conservation_tie (w w' : World) (op : Op) (hI : WInv w) (h : step w op = some w') :
@@ -874,13 +874,13 @@ theorem pvV22_extends {dep wd fl ret v : Nat} (h : poolValue dep wd fl ret = som
     SECTION 5: SV2 — footprint / per-market isolation
     =========================================================================== -/
 
-/-- **SV2 `sv2_footprint`**: every op leaves every OTHER market, the PDA map, `R`, `S`, `F` and all
+/-- **SV2 `sv2_footprint`**: every op leaves every OTHER market, the PDA map, `R`, `F` and all
 portfolios untouched, and every non-signer's token / LP / cooldown entry untouched. Stake
 instructions never touch trader capital `C`; only `flush` / `recover` reach the core at all, and
 then only `I, V, T` of the bound market. Environment events touch neither the stake books, the
 units ledger nor any token account. -/
 theorem sv2_footprint (w w' : World) (op : Op) (h : step w op = some w') :
-    w'.others = w.others ∧ w'.pda = w.pda ∧ w'.core.R = w.core.R ∧ w'.core.S = w.core.S ∧
+    w'.others = w.others ∧ w'.pda = w.pda ∧ w'.core.R = w.core.R ∧
     w'.core.F = w.core.F ∧ w'.core.pfl = w.core.pfl ∧
     (∀ k, k ≠ op.signer → w'.tok k = w.tok k ∧ w'.lp k = w.lp k ∧ w'.slot k = w.slot k) ∧
     (op.isEnv = false → w'.core.C = w.core.C) ∧
@@ -889,60 +889,60 @@ theorem sv2_footprint (w w' : World) (op : Op) (h : step w op = some w') :
   cases op with
   | deposit u amt now =>
     obtain ⟨m, _, _, _, _, _, rfl⟩ := deposit_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨rfl, rfl, rfl, rfl, rfl,
       fun k hk => ⟨upd_ne _ _ hk, upd_ne _ _ hk, upd_ne _ _ hk⟩,
       fun _ => rfl, fun _ _ => rfl, fun he => absurd he (by simp [Op.isEnv])⟩
   | withdraw u l now =>
     obtain ⟨c, _, _, _, _, _, _, rfl⟩ := withdraw_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨rfl, rfl, rfl, rfl, rfl,
       fun k hk => ⟨upd_ne _ _ hk, upd_ne _ _ hk, rfl⟩,
       fun _ => rfl, fun _ _ => rfl, fun he => absurd he (by simp [Op.isEnv])⟩
   | flush u amt =>
     obtain ⟨m, _, _, _, _, _, _, _, _, _, rfl⟩ := flush_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ hr => absurd hr (by simp [Op.reachesCore]),
       fun he => absurd he (by simp [Op.isEnv])⟩
   | recover u amt capOk =>
     obtain ⟨b, _, _, _, _, _, _, rfl⟩ := recover_spec (u := u) h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ hr => absurd hr (by simp [Op.reachesCore]),
       fun he => absurd he (by simp [Op.isEnv])⟩
   | returnIns u amt =>
     obtain ⟨_, _, _, _, _, rfl⟩ := returnIns_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ⟨upd_ne _ _ hk, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun k hk => ⟨upd_ne _ _ hk, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => rfl, fun he => absurd he (by simp [Op.isEnv])⟩
   | setResolved u =>
     obtain ⟨_, _, rfl⟩ := setResolved_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => rfl, fun he => absurd he (by simp [Op.isEnv])⟩
   | bindOperator u =>
     obtain ⟨_, _, rfl⟩ := bindOperator_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => rfl, fun he => absurd he (by simp [Op.isEnv])⟩
   | rotateOperator u =>
     obtain ⟨_, _, rfl⟩ := rotateOperator_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => rfl, fun he => absurd he (by simp [Op.isEnv])⟩
   | auth u op =>
     obtain ⟨_, _, rfl⟩ := authOp_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => rfl, fun he => absurd he (by simp [Op.isEnv])⟩
   | feeIn x =>
     obtain ⟨_, rfl⟩ := feeIn_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun he => absurd he (by simp [Op.isEnv]), fun he => absurd he (by simp [Op.isEnv]),
       fun _ => ⟨rfl, rfl, rfl⟩⟩
   | absorb L =>
     have h' := absorb_spec h; subst h'
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun he => absurd he (by simp [Op.isEnv]), fun he => absurd he (by simp [Op.isEnv]),
       fun _ => ⟨rfl, rfl, rfl⟩⟩
 
-/-- **SV2 `sv2_isolation_trace`**: over any trace, every other market, `R`, `S`, `F`, the
+/-- **SV2 `sv2_isolation_trace`**: over any trace, every other market, `R`, `F`, the
 portfolios and the PDA map are untouched. -/
 theorem sv2_isolation_trace (ops : List Op) :
     ∀ w w', runOps w ops = some w' →
-      w'.others = w.others ∧ w'.core.R = w.core.R ∧ w'.core.S = w.core.S ∧
+      w'.others = w.others ∧ w'.core.R = w.core.R ∧
       w'.core.F = w.core.F ∧ w'.core.pfl = w.core.pfl ∧ w'.pda = w.pda := by
   induction ops with
   | nil => intro w w' h; simp only [runOps, Option.some.injEq] at h; subst h; simp
@@ -953,9 +953,9 @@ theorem sv2_isolation_trace (ops : List Op) :
     | none => rw [hs] at h; exact absurd h (by simp)
     | some w1 =>
       rw [hs] at h
-      obtain ⟨e1, e2, e3, e4, e5, e6⟩ := ih w1 w' h
-      obtain ⟨f1, f2, f3, f4, f5, f6, _⟩ := sv2_footprint w w1 o hs
-      exact ⟨e1.trans f1, e2.trans f3, e3.trans f4, e4.trans f5, e5.trans f6, e6.trans f2⟩
+      obtain ⟨e1, e2, e3, e4, e5⟩ := ih w1 w' h
+      obtain ⟨f1, f2, f3, f4, f5, _⟩ := sv2_footprint w w1 o hs
+      exact ⟨e1.trans f1, e2.trans f3, e3.trans f4, e4.trans f5, e5.trans f2⟩
 
 /-! ===========================================================================
     SECTION 6: SV3 — insurance entitlement of non-participants, first-loss order
@@ -1157,7 +1157,7 @@ theorem sv4_trader_backing (w w' : World) (op : Op) (hI : WInv w) (h : step w op
     (hst : op.isEnv = false) :
     w'.core.C = w.core.C ∧ w'.core.C ≤ w'.core.V ∧ w'.core.V ≤ w'.core.T := by
   have hI' := sv1_conservation_tie w w' op hI h
-  obtain ⟨_, _, _, _, _, _, _, hC, _⟩ := sv2_footprint w w' op h
+  obtain ⟨_, _, _, _, _, _, hC, _⟩ := sv2_footprint w w' op h
   obtain ⟨hE, hT⟩ := hI'.1
   exact ⟨hC hst, by omega, hT⟩
 
@@ -1264,7 +1264,7 @@ theorem sum_single_le (r v : Nat) (ks : List Key) (hnd : ks.Nodup) :
 bound (`pda = id`, `insAuth = 9`), operator bound, Live market with 20 tokens of trader capital, no
 insurance, empty units ledger. -/
 def w0 : World :=
-  { core := { C := 20000000, I := 0, R := 0, S := 0, F := 0, V := 20000000, T := 20000000,
+  { core := { C := 20000000, I := 0, R := 0, F := 0, V := 20000000, T := 20000000,
               pfl := fun _ => 0 }
     others := fun _ => 0
     live := true

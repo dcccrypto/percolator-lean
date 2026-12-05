@@ -35,9 +35,9 @@
 
   Headline theorems (core ties):
     SV1 `sv1_conservation_tie`, `sv1_conservation_trace`, `sv1_value_flow`, `sv1_liquid_is_vault`,
-        `sv1_no_orphan`, `sv1_supply_stays_positive` — Toly `C+I+R+S+F = V ∧ V ≤ T_actual`
-        (bridge to the compiled core: `StakeMath.bucketsOf_inv`, over `Chain` /
-        `ChainDexConserved` since 9a1eedf4); value moves 1:1 between
+        `sv1_no_orphan`, `sv1_supply_stays_positive` — Toly `C+I+R+F = V ∧ V ≤ T_actual`
+        (bridge to the compiled core: `StakeMath.bucketsOf_inv`, over `Chain` / 4-bucket
+        `Spec.ChainDexConserved` since 74d0e1ba); value moves 1:1 between
         the signer, the stake vault and `T_actual`; the C9 orphan state is unreachable (dead shares).
     SV2 `sv2_footprint`, `sv2_isolation_trace` — per-market isolation.
     SV3 `sv3_creator_sync`, `sv3_gh654_genesis_credit`, `sv3_recover_burns_stake_only`,
@@ -989,7 +989,7 @@ theorem returnIns_inv {w w' : World} {u amt : Nat} (hI : WInv w) (h : returnIns 
   intro h0; have := hpre h0; omega
 
 /-- **SV1 `sv1_conservation_tie`**: every op (stake instruction, permissionless sync or
-environment event) preserves the satellite invariant: Toly's `C + I + R + S + F = V ∧ V ≤ T_actual`
+environment event) preserves the satellite invariant: Toly's `C + I + R + F = V ∧ V ≤ T_actual`
 for the bound market, `stake vault = liquid value`, the unit-class partition `uc + us = U`, the
 dead-share lock, and `Σ LP ≤ supply − MIN_LIQ`. -/
 theorem sv1_conservation_tie (w w' : World) (op : Op) (hI : WInv w) (h : step w op = some w') :
@@ -1136,13 +1136,13 @@ theorem sv1_supply_stays_positive (ops : List Op) :
     SECTION 5: SV2 — footprint / per-market isolation
     =========================================================================== -/
 
-/-- **SV2 `sv2_footprint`**: every op leaves every OTHER market, the PDA map, `R`, `S`, `F` and all
+/-- **SV2 `sv2_footprint`**: every op leaves every OTHER market, the PDA map, `R`, `F` and all
 portfolios untouched, and every non-signer's token / LP / cooldown entry untouched. Stake
 instructions never touch trader capital `C`; only the sync reaches the core at all (then only
 `I, V, T` of the bound market); environment events touch neither the stake books, the units
 ledger nor any token account. -/
 theorem sv2_footprint (w w' : World) (op : Op) (h : step w op = some w') :
-    w'.others = w.others ∧ w'.pda = w.pda ∧ w'.core.R = w.core.R ∧ w'.core.S = w.core.S ∧
+    w'.others = w.others ∧ w'.pda = w.pda ∧ w'.core.R = w.core.R ∧
     w'.core.F = w.core.F ∧ w'.core.pfl = w.core.pfl ∧
     (∀ k, k ≠ op.signer → w'.tok k = w.tok k ∧ w'.lp k = w.lp k ∧ w'.slot k = w.slot k) ∧
     (op.isEnv = false → w'.core.C = w.core.C) ∧
@@ -1152,70 +1152,70 @@ theorem sv2_footprint (w w' : World) (op : Op) (h : step w op = some w') :
   cases op with
   | deposit u amt now =>
     obtain ⟨m, _, _, _, _, _, _, _, rfl⟩ := deposit_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨rfl, rfl, rfl, rfl, rfl,
       fun k hk => ⟨upd_ne _ _ hk, upd_ne _ _ hk, upd_ne _ _ hk⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | withdraw u l now =>
     obtain ⟨c, _, _, _, _, _, _, _, rfl⟩ := withdraw_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl,
+    exact ⟨rfl, rfl, rfl, rfl, rfl,
       fun k hk => ⟨upd_ne _ _ hk, upd_ne _ _ hk, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | sync capOk =>
     obtain ⟨_, _, ⟨a, _, ht⟩ | ⟨r, _, hr⟩⟩ := sync_spec h
     · obtain ⟨m, _, _, _, _, _, _, _, rfl⟩ := topUp_spec ht
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+      exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
         fun _ => rfl, fun _ hn => absurd rfl (hn capOk), nenv _⟩
     · obtain ⟨b, _, _, _, _, _, _, rfl⟩ := recoverIns_spec hr
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+      exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
         fun _ => rfl, fun _ hn => absurd rfl (hn capOk), nenv _⟩
   | returnIns u amt =>
     obtain ⟨_, _, _, _, _, rfl⟩ := returnIns_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun k hk => ⟨upd_ne _ _ hk, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun k hk => ⟨upd_ne _ _ hk, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | setResolved u =>
     obtain ⟨_, _, _, rfl⟩ := setResolved_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | bind u =>
     obtain ⟨_, _, _, rfl⟩ := bind_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | burnAssetViaStake u =>
     obtain ⟨_, _, _, _, _, _, _, rfl⟩ := burnAssetViaStake_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | proposeTarget u bps now =>
     obtain ⟨_, rfl⟩ := proposeTarget_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | commitTarget now =>
     obtain ⟨_, rfl⟩ := commitTarget_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | opTag65 sg new ns =>
     obtain ⟨_, _, _, _, _, rfl⟩ := opTag65_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | auth op =>
     obtain ⟨_, _, _, _, rfl⟩ := authOp_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩, nenv _⟩
   | feeIn x =>
     obtain ⟨_, rfl⟩ := feeIn_spec h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun he => absurd he (by simp [Op.isEnv]), fun he => absurd he (by simp [Op.isEnv]),
       fun _ => ⟨rfl, rfl, rfl⟩⟩
   | absorb L =>
     have h' := absorb_spec h; subst h'
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩,
       fun he => absurd he (by simp [Op.isEnv]), fun he => absurd he (by simp [Op.isEnv]),
       fun _ => ⟨rfl, rfl, rfl⟩⟩
 
-/-- **SV2 `sv2_isolation_trace`**: over any trace, every other market, `R`, `S`, `F`, the
+/-- **SV2 `sv2_isolation_trace`**: over any trace, every other market, `R`, `F`, the
 portfolios and the PDA map are untouched. -/
 theorem sv2_isolation_trace (ops : List Op) :
     ∀ w w', runOps w ops = some w' →
-      w'.others = w.others ∧ w'.core.R = w.core.R ∧ w'.core.S = w.core.S ∧
+      w'.others = w.others ∧ w'.core.R = w.core.R ∧
       w'.core.F = w.core.F ∧ w'.core.pfl = w.core.pfl ∧ w'.pda = w.pda := by
   induction ops with
   | nil => intro w w' h; simp only [runOps, Option.some.injEq] at h; subst h; simp
@@ -1226,9 +1226,9 @@ theorem sv2_isolation_trace (ops : List Op) :
     | none => rw [hs] at h; exact absurd h (by simp)
     | some w1 =>
       rw [hs] at h
-      obtain ⟨e1, e2, e3, e4, e5, e6⟩ := ih w1 w' h
-      obtain ⟨f1, f2, f3, f4, f5, f6, _⟩ := sv2_footprint w w1 o hs
-      exact ⟨e1.trans f1, e2.trans f3, e3.trans f4, e4.trans f5, e5.trans f6, e6.trans f2⟩
+      obtain ⟨e1, e2, e3, e4, e5⟩ := ih w1 w' h
+      obtain ⟨f1, f2, f3, f4, f5, _⟩ := sv2_footprint w w1 o hs
+      exact ⟨e1.trans f1, e2.trans f3, e3.trans f4, e4.trans f5, e5.trans f2⟩
 
 /-! ===========================================================================
     SECTION 6: SV3 — insurance entitlement, no recovery snipe, first loss
@@ -1571,7 +1571,7 @@ theorem sv4_trader_backing (w w' : World) (op : Op) (hI : WInv w) (h : step w op
     (he : op.isEnv = false) :
     w'.core.C = w.core.C ∧ w'.core.C ≤ w'.core.V ∧ w'.core.V ≤ w'.core.T := by
   have hI' := sv1_conservation_tie w w' op hI h
-  have hC := (sv2_footprint w w' op h).2.2.2.2.2.2.2.1 he
+  have hC := (sv2_footprint w w' op h).2.2.2.2.2.2.1 he
   obtain ⟨hE, hT⟩ := hI'.1
   exact ⟨hC, by omega, hT⟩
 
@@ -1870,7 +1870,7 @@ theorem direct_burn_disables_topup (ops : List Op) :
 no insurance. `pa` = pool admin, `ua` = upgrade authority; the asset admin is burned through the
 stake (flag set), both insurance keys bound to the pool PDA (`pda = id`, pool 9). -/
 def wb (tgt hys pa ua : Nat) : World :=
-  { core := { C := 20000000, I := 0, R := 0, S := 0, F := 0, V := 20000000, T := 20000000,
+  { core := { C := 20000000, I := 0, R := 0, F := 0, V := 20000000, T := 20000000,
               pfl := fun _ => 0 }
     adl := 0
     others := fun _ => 0
