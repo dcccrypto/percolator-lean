@@ -20,7 +20,6 @@ def MAX_PRICE        : UInt64 := 1_000_000_000_000      -- $1,000,000 at E6
 def MAX_OI           : UInt64 := 10_000_000_000_000     -- 10,000,000 units at E6
 def MAX_MKT_NOTIONAL : UInt64 := 100_000_000_000_000_000 -- $100B notional cap per market (`8 * 10^17 << 2^64`)
 def MAX_RAW          : UInt64 := 10_000_000_000_000_000 -- 1000x MAX_OI post-ADL rawBasis cap
-def MAX_CREATE_FEE   : UInt64 := 10_000_000_000     -- 10,000 quote units at E6
 def MIN_EXIT_WINDOW  : UInt64 := 10                 -- minimum wind-down exit window (slots)
 def MAX_EXIT_WINDOW  : UInt64 := 216_000            -- maximum wind-down exit window (~24h at 400ms/slot)
 def MAX_STALENESS    : UInt64 := 9_000              -- maximum oracle staleness (~1h at 400ms/slot)
@@ -104,78 +103,70 @@ namespace PErr
   def invalidMatcher       : UInt64 := 131
 end PErr
 
-/-! ### Exact Byte Offsets: `Dex` (208 bytes) -/
+/-! ### Exact Byte Offsets: `Dex` (128 bytes — 4-Bucket Conservation `C + I + R + F = V`, Zero DEX Admin!) -/
 
 namespace DexOff
-  def size            : UInt64 := 208
+  def size            : UInt64 := 128
   def magic           : UInt64 := 0   -- u32 ("PDEX")
   def version         : UInt64 := 4   -- u8  (2)
   def vaultBump       : UInt64 := 5   -- u8
   def decimals        : UInt64 := 6   -- u8
   def allowFreeze     : UInt64 := 7   -- u8  (0 = forbid freeze_authority; 1 = allow blessed issuer mint)
-  def unused32B       : UInt64 := 8   -- reserved 32B zero padding (permanently 0; zero DEX admin!)
-  def quoteMint       : UInt64 := 40  -- Pubkey (32)
-  def vaultPda        : UInt64 := 72  -- Pubkey (32)
-  def feeVault        : UInt64 := 104 -- Pubkey (32)
-  def nextMarketId    : UInt64 := 136 -- u64
-  def nextPortfolioId : UInt64 := 144 -- u64
-  def createFee       : UInt64 := 152 -- u64
-  def vaultBalance    : UInt64 := 160 -- u64 (V)
-  def totalCapital    : UInt64 := 168 -- u64 (C_tot)
-  def totalInsurance  : UInt64 := 176 -- u64 (I_tot)
-  def totalResidual   : UInt64 := 184 -- u64 (R_tot)
-  def totalSurplus    : UInt64 := 192 -- u64 (S_tot)
-  def totalRewards    : UInt64 := 200 -- u64 (F_tot = Σ m.rewardAccrued; disjoint from C, I, R, S!)
+  def quoteMint       : UInt64 := 8   -- Pubkey (32)
+  def vaultPda        : UInt64 := 40  -- Pubkey (32)
+  def nextMarketId    : UInt64 := 72  -- u64
+  def nextPortfolioId : UInt64 := 80  -- u64
+  def vaultBalance    : UInt64 := 88  -- u64 (V)
+  def totalCapital    : UInt64 := 96  -- u64 (C_tot)
+  def totalInsurance  : UInt64 := 104 -- u64 (I_tot)
+  def totalResidual   : UInt64 := 112 -- u64 (R_tot)
+  def totalRewards    : UInt64 := 120 -- u64 (F_tot = Σ m.rewardAccrued; disjoint from C, I, R!)
 end DexOff
 
-/-! ### Exact Byte Offsets: `Market` (416 bytes — Per-Market Isolated Risk, Funding & Reward Domain) -/
+/-! ### Exact Byte Offsets: `Market` (368 bytes — Per-Market Isolated Risk, Funding & Reward Domain) -/
 
 namespace MktOff
-  def size            : UInt64 := 416
-  def magic          : UInt64 := 0   -- u32 ("MKTP")
-  def status         : UInt64 := 4   -- u8
-  def deficitMode    : UInt64 := 5   -- u8 (1 iff unfronted bad debt occurred; escrows scarce R_m until rawBasis == 0 for order-independent pro-rata fairness!)
-  def maxFrontBps    : UInt64 := 6   -- u16 (0..10000 bps of I_m usable for I_m-contained cross-PnL fronting)
-  def marketId       : UInt64 := 8   -- u64
-  def dex            : UInt64 := 16  -- Pubkey (32)
-  def oracleAuth     : UInt64 := 48  -- Pubkey (32)
-  def unused32B      : UInt64 := 80  -- reserved 32B zero padding (permanently 0; zero market admin!)
-  def markPrice      : UInt64 := 112 -- u64 (E6)
-  def lastOracleSlot : UInt64 := 120 -- u64
-  def windDownSlot   : UInt64 := 128 -- u64
-  def exitWindow     : UInt64 := 136 -- u64
-  def maxStaleness   : UInt64 := 144 -- u64
-  -- bytes 152..159 (previously reserved zero padding): saturated-ramp slot tracker (0 ABI change!)
-  def lastRampSlot   : UInt64 := 152 -- u64 (last slot with saturated oracle ramp move; pauses new `I_m` fronting during outage catch-up)
-  def imBps          : UInt64 := 160 -- u64
-  def mmBps          : UInt64 := 168 -- u64
-  def liqFeeBps      : UInt64 := 176 -- u64
-  def tradeFeeBps    : UInt64 := 184 -- u64
-  def maxMoveBps     : UInt64 := 192 -- u64
-  def maxInsDrawBps  : UInt64 := 200 -- u64
-  def maxOi          : UInt64 := 208 -- u64
-  def realizedPool   : UInt64 := 216 -- u64 (R_m: isolated market-m loser backing!)
-  def insurance      : UInt64 := 224 -- u64 (I_m: isolated market-m insurance!)
-  def insFronted     : UInt64 := 232 -- u64 (F_m: senior USD fronted from I_m to winners, repaid first by losers!)
-  def totalPosPnl    : UInt64 := 240 -- u64 (P^+_m)
-  def totalInsShares : UInt64 := 248 -- u64
-  def oiLong         : UInt64 := 256 -- u64
-  def oiShort        : UInt64 := 264 -- u64
-  def rawBasisLong   : UInt64 := 272 -- u64
-  def rawBasisShort  : UInt64 := 280 -- u64
-  def adlLong        : UInt64 := 288 -- u64
-  def adlShort       : UInt64 := 296 -- u64
-  def kLong          : UInt64 := 304 -- u64 (biased by K_ZERO)
-  def kShort         : UInt64 := 312 -- u64 (biased by K_ZERO)
-  def resolvedNum    : UInt64 := 320 -- u64
-  def resolvedDen    : UInt64 := 328 -- u64
-  def activeLegs      : UInt64 := 336 -- u64
-  def minMm           : UInt64 := 344 -- u64 (minimum nonzero MM floor; prevents dust griefing)
-  def rewardBps       : UInt64 := 352 -- u64 (0..10000 bps of tradeFee routed to this market's reward module; immutable!)
-  def rewardAccrued   : UInt64 := 360 -- u64 (F_m: accrued quote collateral claimable ONLY by rewardRecipient!)
-  def rewardRecipient : UInt64 := 368 -- Pubkey (32B immutable reward-module authority PDA; non-zero iff rewardBps > 0)
-  def fundingCfg      : UInt64 := 400 -- u64 (immutable packed: baseIntE6:u16 | deadbandE6:u16<<16 | maxFund8hBps:u16<<32 | decaySlots:u16<<48; 0=off)
-  def premiumEwma     : UInt64 := 408 -- u64 (biased by PREM_ZERO: signed E6 perp-vs-spot premium EWMA, 100 = 1 bps)
+  def size            : UInt64 := 368
+  def magic           : UInt64 := 0   -- u32 ("MKTP")
+  def status          : UInt64 := 4   -- u8
+  def deficitMode     : UInt64 := 5   -- u8 (1 iff bad debt occurred; escrows scarce R_m until rawBasis == 0 for order-independent pro-rata fairness!)
+  -- bytes 6..7: pad
+  def marketId        : UInt64 := 8   -- u64
+  def dex             : UInt64 := 16  -- Pubkey (32)
+  def oracleAuth      : UInt64 := 48  -- Pubkey (32)
+  def markPrice       : UInt64 := 80  -- u64 (E6)
+  def lastOracleSlot  : UInt64 := 88  -- u64
+  def windDownSlot    : UInt64 := 96  -- u64
+  def exitWindow      : UInt64 := 104 -- u64
+  def maxStaleness    : UInt64 := 112 -- u64
+  def lastRampSlot    : UInt64 := 120 -- u64 (last slot with saturated oracle ramp move; pauses PropAMM quoting during outage catch-up)
+  def imBps           : UInt64 := 128 -- u64
+  def mmBps           : UInt64 := 136 -- u64
+  def liqFeeBps       : UInt64 := 144 -- u64
+  def tradeFeeBps     : UInt64 := 152 -- u64
+  def maxMoveBps      : UInt64 := 160 -- u64
+  def maxOi           : UInt64 := 168 -- u64
+  def realizedPool    : UInt64 := 176 -- u64 (R_m: isolated market-m loser backing!)
+  def insurance       : UInt64 := 184 -- u64 (I_m: isolated market-m insurance!)
+  def totalPosPnl     : UInt64 := 192 -- u64 (P^+_m)
+  def totalInsShares  : UInt64 := 200 -- u64
+  def oiLong          : UInt64 := 208 -- u64
+  def oiShort         : UInt64 := 216 -- u64
+  def rawBasisLong    : UInt64 := 224 -- u64
+  def rawBasisShort   : UInt64 := 232 -- u64
+  def adlLong         : UInt64 := 240 -- u64
+  def adlShort        : UInt64 := 248 -- u64
+  def kLong           : UInt64 := 256 -- u64 (biased by K_ZERO)
+  def kShort          : UInt64 := 264 -- u64 (biased by K_ZERO)
+  def resolvedNum     : UInt64 := 272 -- u64
+  def resolvedDen     : UInt64 := 280 -- u64
+  def activeLegs      : UInt64 := 288 -- u64
+  def minMm           : UInt64 := 296 -- u64 (mandatory nonzero MM floor > 0; prevents dust griefing!)
+  def rewardBps       : UInt64 := 304 -- u64 (0..10000 bps of tradeFee routed to this market's reward module; immutable!)
+  def rewardAccrued   : UInt64 := 312 -- u64 (F_m: accrued quote collateral claimable ONLY by rewardRecipient!)
+  def rewardRecipient : UInt64 := 320 -- Pubkey (32B immutable reward-module authority PDA; non-zero iff rewardBps > 0)
+  def fundingCfg      : UInt64 := 352 -- u64 (immutable packed: baseIntE6:u16 | deadbandE6:u16<<16 | maxFund8hBps:u16<<32 | decaySlots:u16<<48; 0=off)
+  def premiumEwma     : UInt64 := 360 -- u64 (biased by PREM_ZERO: signed E6 perp-vs-spot premium EWMA, 100 = 1 bps)
 end MktOff
 
 /-! ### Exact Byte Offsets: `Portfolio` (976 bytes = 144B header + 8 × 104B `Leg` slots) -/
@@ -236,13 +227,11 @@ theorem layout_sizes_valid :
     InsOff.shares + 8 ≤ InsOff.size ∧ InsOff.size % 8 == 0 := by
   decide
 
-/-! ### Instruction Opcodes (24 minimal unified instructions) -/
+/-! ### Instruction Opcodes (21 minimal unified instructions) -/
 
 namespace IxOp
   def initDex             : UInt8 := 0
-  def updateCreateFee     : UInt8 := 1
   def createMarket        : UInt8 := 2
-  def updateMarketAuth    : UInt8 := 3
   def updateOracle        : UInt8 := 4
   def initPortfolio       : UInt8 := 5
   def depositCollateral   : UInt8 := 6
@@ -259,7 +248,6 @@ namespace IxOp
   def claimResolved       : UInt8 := 17
   def tombstoneMarket     : UInt8 := 18
   def closeAccount        : UInt8 := 19
-  def sweepSurplus        : UInt8 := 20
   def claimReward         : UInt8 := 21
   def setPortfolioMatcher : UInt8 := 22
   def tradeWithMatcher    : UInt8 := 23
@@ -274,7 +262,6 @@ end IxOp
     - `5` (`withdraw`)     : `(5, portfolioId, amount, newCapital, 0)`
     - `6` (`forceClose`)   : `(6, marketId, closedQty, remainingOi, slot)`
     - `7` (`resolve`)      : `(7, marketId, resolvedNum, resolvedDen, 0)`
-    - `8` (`sweepSurplus`) : `(8, sweepAmt, remainingSurplus, 0, 0)`
     - `9` (`claimReward`)  : `(9, marketId, claimAmt, remainingReward, 0)` -/
 
 namespace EvtTag
@@ -285,7 +272,6 @@ namespace EvtTag
   def withdraw     : UInt64 := 5
   def forceClose   : UInt64 := 6
   def resolve      : UInt64 := 7
-  def sweepSurplus : UInt64 := 8
   def claimReward  : UInt64 := 9
 end EvtTag
 

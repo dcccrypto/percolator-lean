@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 mod boring_tests;
 
 use litesvm::LiteSVM;
@@ -20,12 +21,107 @@ const SYSTEM_PROGRAM_ID: Address =
     Address::from_str_const("11111111111111111111111111111111");
 const SPL_TOKEN_RENT_MIN: u64 = 2_039_280;
 
-// Exact v2 layout constants matching Percolator/Layout.lean & Percolator/RewardModule.lean
-const DEX_SIZE: usize = 208;
-const MKT_SIZE: usize = 416;
+// Exact Wave 1A compact layout constants matching Percolator/Layout.lean, OracleAdapter.lean,
+// OracleAmmMatcher.lean, PercolatorVault.lean, and RewardModule.lean
+const DEX_SIZE: usize = 128;
+const DEX_MAGIC: usize = 0;
+const DEX_VERSION: usize = 4;
+const DEX_VAULT_BUMP: usize = 5;
+const DEX_DECIMALS: usize = 6;
+const DEX_ALLOW_FREEZE: usize = 7;
+const DEX_QUOTE_MINT: usize = 8;
+const DEX_VAULT_PDA: usize = 40;
+const DEX_NEXT_MARKET_ID: usize = 72;
+const DEX_NEXT_PORTFOLIO_ID: usize = 80;
+const DEX_VAULT_BALANCE: usize = 88;
+const DEX_TOTAL_CAPITAL: usize = 96;
+const DEX_TOTAL_INSURANCE: usize = 104;
+const DEX_TOTAL_RESIDUAL: usize = 112;
+const DEX_TOTAL_REWARDS: usize = 120;
+
+const MKT_SIZE: usize = 368;
+const MKT_MAGIC: usize = 0;
+const MKT_STATUS: usize = 4;
+const MKT_DEFICIT_MODE: usize = 5;
+const MKT_MARKET_ID: usize = 8;
+const MKT_DEX: usize = 16;
+const MKT_ORACLE_AUTH: usize = 48;
+const MKT_MARK_PRICE: usize = 80;
+const MKT_LAST_ORACLE_SLOT: usize = 88;
+const MKT_WIND_DOWN_SLOT: usize = 96;
+const MKT_EXIT_WINDOW: usize = 104;
+const MKT_MAX_STALENESS: usize = 112;
+const MKT_LAST_RAMP_SLOT: usize = 120;
+const MKT_IM_BPS: usize = 128;
+const MKT_MM_BPS: usize = 136;
+const MKT_LIQ_FEE_BPS: usize = 144;
+const MKT_TRADE_FEE_BPS: usize = 152;
+const MKT_MAX_MOVE_BPS: usize = 160;
+const MKT_MAX_OI: usize = 168;
+const MKT_REALIZED_POOL: usize = 176;
+const MKT_INSURANCE: usize = 184;
+const MKT_TOTAL_POS_PNL: usize = 192;
+const MKT_TOTAL_INS_SHARES: usize = 200;
+const MKT_OI_LONG: usize = 208;
+const MKT_OI_SHORT: usize = 216;
+const MKT_RAW_BASIS_LONG: usize = 224;
+const MKT_RAW_BASIS_SHORT: usize = 232;
+const MKT_ADL_LONG: usize = 240;
+const MKT_ADL_SHORT: usize = 248;
+const MKT_K_LONG: usize = 256;
+const MKT_K_SHORT: usize = 264;
+const MKT_RESOLVED_NUM: usize = 272;
+const MKT_RESOLVED_DEN: usize = 280;
+const MKT_ACTIVE_LEGS: usize = 288;
+const MKT_MIN_MM: usize = 296;
+const MKT_REWARD_BPS: usize = 304;
+const MKT_REWARD_ACCRUED: usize = 312;
+const MKT_REWARD_RECIPIENT: usize = 320;
+const MKT_FUNDING_CFG: usize = 352;
+const MKT_PREMIUM_EWMA: usize = 360;
+
+const ADP_SIZE: usize = 312;
+const ADP_MAGIC: usize = 0;
+const ADP_PDA_BUMP: usize = 4;
+const ADP_FEED_TYPE: usize = 5;
+const ADP_QUOTE_FEED_TYPE: usize = 6;
+const ADP_FLAGS: usize = 7;
+const ADP_PERC_PROG: usize = 8;
+const ADP_MARKET: usize = 40;
+const ADP_FEED_ACCOUNT: usize = 72;
+const ADP_MAX_FEED_AGE: usize = 104;
+const ADP_MAX_CONF_BPS: usize = 112;
+const ADP_FUNDING_BPS_PER_STEP: usize = 120;
+const ADP_FEED_OWNER: usize = 128;
+const ADP_FEED_ID: usize = 160;
+const ADP_QUOTE_FEED: usize = 192;
+const ADP_QUOTE_FEED_OWNER: usize = 224;
+const ADP_QUOTE_FEED_ID: usize = 256;
+const ADP_EWMA_ALPHA_BPS: usize = 288;
+const ADP_EWMA_PRICE: usize = 296;
+const ADP_EWMA_MAX_DEV_BPS: usize = 304;
+
 const PFL_SIZE: usize = 976;
 const INS_SIZE: usize = 88;
-const ORACLE_AMM_SIZE: usize = 1744;
+
+const ORACLE_AMM_SIZE: usize = 1712;
+const AMM_BASE_SPREAD_BPS: usize = 144;
+const AMM_REDUCE_SPREAD_BPS: usize = 152;
+const AMM_MAX_SKEW_BPS: usize = 160;
+const AMM_PAUSED: usize = 168;
+const AMM_ALLOWED_COUNT: usize = 169;
+const AMM_CROSS_BETA_BPS: usize = 170;
+const AMM_TOXIC_FLOW_MAX_BPS: usize = 172;
+const AMM_BASIS_SURCHARGE_BPS: usize = 174;
+const AMM_ALLOWED_MARKETS: usize = 176;
+const AMM_IMPACT_BPS: usize = 240;
+const AMM_CONF_MULT_BPS: usize = 248;
+const AMM_MAX_UTIL_BPS: usize = 256;
+const AMM_QUAD_IMPACT_BPS: usize = 264;
+const AMM_VOL_MULT_BPS: usize = 266;
+const AMM_EWMA_DECAY_SLOTS: usize = 268;
+const AMM_PERCOLATOR_PROG: usize = 272;
+const AMM_SLOTS_BASE: usize = 304;
 
 fn open_leg_markets_for_pfl(svm: &LiteSVM, pfl: &Address, exclude: &[Address]) -> Vec<Address> {
     let mut out = Vec::new();
@@ -155,50 +251,24 @@ fn ix_init_oracle_amm(
     )
 }
 
-fn ix_update_oracle_amm(
-    amm_prog: Address, ctx: Address, owner: Address, paused: u8,
-    base_spread_bps: u64, reduce_spread_bps: u64, max_skew_bps: u64, impact_bps: u64,
-    conf_mult_bps: u64, max_inv_qty: u64, max_fill_qty: u64, max_util_bps: u64,
-) -> Instruction {
-    let mut data = vec![0u8; 80];
-    data[0] = 1;
-    data[1] = paused;
-    data[2] = 0; // slotIdx = 0
-    data[3] = 1; // updateSlotFlag = 1
-    data[4..12].copy_from_slice(&base_spread_bps.to_le_bytes());
-    data[12..20].copy_from_slice(&reduce_spread_bps.to_le_bytes());
-    data[20..28].copy_from_slice(&max_skew_bps.to_le_bytes());
-    data[28..36].copy_from_slice(&impact_bps.to_le_bytes());
-    data[36..44].copy_from_slice(&conf_mult_bps.to_le_bytes());
-    data[44..52].copy_from_slice(&max_util_bps.to_le_bytes());
-    // bytes 52..64 = EV+ u16 params = 0
-    data[64..72].copy_from_slice(&max_inv_qty.to_le_bytes());
-    data[72..80].copy_from_slice(&max_fill_qty.to_le_bytes());
-    Instruction {
-        program_id: amm_prog,
-        accounts: vec![
-            AccountMeta::new(ctx, false),
-            AccountMeta::new_readonly(owner, true),
-        ],
-        data,
-    }
-}
-
-fn ix_burn_amm_owner(amm_prog: Address, ctx: Address, owner: Address) -> Instruction {
-    Instruction {
-        program_id: amm_prog,
-        accounts: vec![
-            AccountMeta::new(ctx, false),
-            AccountMeta::new_readonly(owner, true),
-        ],
-        data: vec![3],
-    }
-}
 const REW_SIZE: usize = 400;
 const EPOCH_SIZE: usize = 104;
 const BID_SIZE: usize = 120;
 const PROP_AMM_SIZE: usize = 272;
-const PV_SIZE: usize = 296;
+const PV_SIZE: usize = 264;
+const PV_MAGIC: usize = 0;
+const PV_PDA_BUMP: usize = 4;
+const PV_ALLOWED_COUNT: usize = 5;
+const PV_PERC_PROG: usize = 8;
+const PV_DEX: usize = 40;
+const PV_VAULT_PORTFOLIO: usize = 72;
+const PV_VAULT_FEE_TOK: usize = 104;
+const PV_LOCKUP_SLOTS: usize = 136;
+const PV_DEPOSIT_CAP: usize = 144;
+const PV_TOTAL_SHARES: usize = 152;
+const PV_MIN_DEPOSIT: usize = 160;
+const PV_ALLOWED_MATCHER_PROG: usize = 168;
+const PV_ALLOWED_MARKETS: usize = 200;
 const PV_REC_SIZE: usize = 88;
 const MAX_LEGS: usize = 8;
 const LEG_HEADER: usize = 144;
@@ -492,36 +562,35 @@ fn assert_dex_invariants(
     portfolios: &[Address],
     label: &str,
 ) {
-    let v = read_u64(svm, dex, 160);
-    let c_tot = read_u64(svm, dex, 168);
-    let i_tot = read_u64(svm, dex, 176);
-    let r_tot = read_u64(svm, dex, 184);
-    let s_tot = read_u64(svm, dex, 192);
-    let f_tot = read_u64(svm, dex, 200);
+    let v = read_u64(svm, dex, DEX_VAULT_BALANCE);
+    let c_tot = read_u64(svm, dex, DEX_TOTAL_CAPITAL);
+    let i_tot = read_u64(svm, dex, DEX_TOTAL_INSURANCE);
+    let r_tot = read_u64(svm, dex, DEX_TOTAL_RESIDUAL);
+    let f_tot = read_u64(svm, dex, DEX_TOTAL_REWARDS);
     let spl = token_amount(svm, dex_vault);
 
     assert_eq!(v, spl, "[{}] Dex.vaultBalance ({}) != SPL balance ({})", label, v, spl);
     assert_eq!(
-        c_tot as u128 + i_tot as u128 + r_tot as u128 + s_tot as u128 + f_tot as u128,
+        c_tot as u128 + i_tot as u128 + r_tot as u128 + f_tot as u128,
         v as u128,
-        "[{}] EXACT 5-bucket stock equality violated: C({}) + I({}) + R({}) + S({}) + F({}) != V({})",
-        label, c_tot, i_tot, r_tot, s_tot, f_tot, v
+        "[{}] EXACT 4-bucket stock equality violated: C({}) + I({}) + R({}) + F({}) != V({})",
+        label, c_tot, i_tot, r_tot, f_tot, v
     );
 
     let mut sum_i: u64 = 0;
     let mut sum_r: u64 = 0;
     let mut sum_f: u64 = 0;
     for m in markets {
-        let r_m = read_u64(svm, m, 216);
-        let i_m = read_u64(svm, m, 224);
-        let f_m = read_u64(svm, m, 360);
-        let oi_l = read_u64(svm, m, 256);
-        let oi_s = read_u64(svm, m, 264);
-        let raw_l = read_u64(svm, m, 272);
-        let raw_s = read_u64(svm, m, 280);
-        let adl_l = read_u64(svm, m, 288);
-        let adl_s = read_u64(svm, m, 296);
-        let max_oi = read_u64(svm, m, 208);
+        let r_m = read_u64(svm, m, MKT_REALIZED_POOL);
+        let i_m = read_u64(svm, m, MKT_INSURANCE);
+        let f_m = read_u64(svm, m, MKT_REWARD_ACCRUED);
+        let oi_l = read_u64(svm, m, MKT_OI_LONG);
+        let oi_s = read_u64(svm, m, MKT_OI_SHORT);
+        let raw_l = read_u64(svm, m, MKT_RAW_BASIS_LONG);
+        let raw_s = read_u64(svm, m, MKT_RAW_BASIS_SHORT);
+        let adl_l = read_u64(svm, m, MKT_ADL_LONG);
+        let adl_s = read_u64(svm, m, MKT_ADL_SHORT);
+        let max_oi = read_u64(svm, m, MKT_MAX_OI);
 
         assert_eq!(oi_l, oi_s, "[{}] Market OI imbalanced: {} != {}", label, oi_l, oi_s);
         assert!(oi_l <= max_oi, "[{}] Market OI {} > maxOi {}", label, oi_l, max_oi);
@@ -536,7 +605,6 @@ fn assert_dex_invariants(
     assert_eq!(sum_i, i_tot, "[{}] Σ m.insurance ({}) != Dex.totalInsurance ({})", label, sum_i, i_tot);
     assert_eq!(sum_r, r_tot, "[{}] Σ m.realizedPool ({}) != Dex.totalResidual ({})", label, sum_r, r_tot);
     assert_eq!(sum_f, f_tot, "[{}] Σ m.rewardAccrued ({}) != Dex.totalRewards ({})", label, sum_f, f_tot);
-    let _ = s_tot;
 
     let mut sum_c: u64 = 0;
     for p in portfolios {
@@ -574,20 +642,20 @@ fn assert_dex_invariants(
 }
 
 // ============================================================================
-// Instruction Builders (19 Unified v2 Instructions)
+// Instruction Builders (21 Minimal Unified Wave 1A Instructions)
 // ============================================================================
 
 fn ix_init_dex(
     prog: Address, dex: Address, admin: Address, mint: Address,
-    vault_pda: Address, fee_vault: Address, tok_prog: Address, sys_prog: Address,
-    bump: u8, decimals: u8, create_fee: u64, rent_lamports: u64,
+    vault_pda: Address, tok_prog: Address, sys_prog: Address,
+    bump: u8, decimals: u8, allow_freeze: u8, rent_lamports: u64,
 ) -> Instruction {
-    let mut data = vec![0u8; 20];
+    let mut data = vec![0u8; 12];
     data[0] = 0;
     data[1] = bump;
     data[2] = decimals;
-    data[4..12].copy_from_slice(&create_fee.to_le_bytes());
-    data[12..20].copy_from_slice(&rent_lamports.to_le_bytes());
+    data[3] = allow_freeze;
+    data[4..12].copy_from_slice(&rent_lamports.to_le_bytes());
     Instruction {
         program_id: prog,
         accounts: vec![
@@ -595,7 +663,6 @@ fn ix_init_dex(
             AccountMeta::new(admin, true),
             AccountMeta::new_readonly(mint, false),
             AccountMeta::new(vault_pda, false),
-            AccountMeta::new_readonly(fee_vault, false),
             AccountMeta::new_readonly(tok_prog, false),
             AccountMeta::new_readonly(sys_prog, false),
         ],
@@ -603,60 +670,35 @@ fn ix_init_dex(
     }
 }
 
-fn ix_sweep_surplus(
-    prog: Address, dex: Address, admin: Address, mint: Address,
-    vault_pda: Address, fee_vault: Address, tok_prog: Address, amount: u64,
-) -> Instruction {
-    let mut data = vec![0u8; 9];
-    data[0] = 20;
-    data[1..9].copy_from_slice(&amount.to_le_bytes());
-    Instruction {
-        program_id: prog,
-        accounts: vec![
-            AccountMeta::new(dex, false),
-            AccountMeta::new_readonly(admin, true),
-            AccountMeta::new_readonly(mint, false),
-            AccountMeta::new(vault_pda, false),
-            AccountMeta::new(fee_vault, false),
-            AccountMeta::new_readonly(tok_prog, false),
-        ],
-        data,
-    }
-}
-
-fn ix_update_create_fee(prog: Address, dex: Address, admin: Address, new_fee: u64, new_admin: Option<Address>) -> Instruction {
-    let mut data = vec![0u8; 9];
-    data[0] = 1;
-    data[1..9].copy_from_slice(&new_fee.to_le_bytes());
-    let mut accounts = vec![AccountMeta::new(dex, false), AccountMeta::new_readonly(admin, true)];
-    if let Some(na) = new_admin {
-        accounts.push(AccountMeta::new_readonly(na, false));
-    }
-    Instruction { program_id: prog, accounts, data }
-}
-
 #[allow(clippy::too_many_arguments)]
-fn ix_create_market_ext(
+fn ix_create_market_full(
     prog: Address, dex: Address, mkt: Address, mint: Address, oracle_auth: Address,
-    creator: Address, creator_tok: Address, fee_vault: Address,
-    init_price: u64, exit_window: u64, max_staleness: u64, warmup_slots: u64,
-    im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
-    max_move_bps: u64, max_ins_draw_bps: u64, max_oi: u64, min_mm: u64,
+    creator: Address,
+    init_price: u64, im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
+    max_move_bps: u64, max_oi: u64, exit_window: u64, max_staleness: u64, min_mm: u64,
+    reward: Option<(u64, Address)>,
+    funding_cfg: u64,
 ) -> Instruction {
-    let mut data = vec![0u8; 100];
+    let len = if funding_cfg != 0 { 129 } else if reward.is_some() { 121 } else { 81 };
+    let mut data = vec![0u8; len];
     data[0] = 2;
-    data[4..12].copy_from_slice(&init_price.to_le_bytes());
-    data[12..20].copy_from_slice(&exit_window.to_le_bytes());
-    data[20..28].copy_from_slice(&max_staleness.to_le_bytes());
-    data[28..36].copy_from_slice(&warmup_slots.to_le_bytes());
-    data[36..44].copy_from_slice(&im_bps.to_le_bytes());
-    data[44..52].copy_from_slice(&mm_bps.to_le_bytes());
-    data[52..60].copy_from_slice(&liq_fee_bps.to_le_bytes());
-    data[60..68].copy_from_slice(&trade_fee_bps.to_le_bytes());
-    data[68..76].copy_from_slice(&max_move_bps.to_le_bytes());
-    data[76..84].copy_from_slice(&max_ins_draw_bps.to_le_bytes());
-    data[84..92].copy_from_slice(&max_oi.to_le_bytes());
-    data[92..100].copy_from_slice(&min_mm.to_le_bytes());
+    data[1..9].copy_from_slice(&init_price.to_le_bytes());
+    data[9..17].copy_from_slice(&im_bps.to_le_bytes());
+    data[17..25].copy_from_slice(&mm_bps.to_le_bytes());
+    data[25..33].copy_from_slice(&liq_fee_bps.to_le_bytes());
+    data[33..41].copy_from_slice(&trade_fee_bps.to_le_bytes());
+    data[41..49].copy_from_slice(&max_move_bps.to_le_bytes());
+    data[49..57].copy_from_slice(&max_oi.to_le_bytes());
+    data[57..65].copy_from_slice(&exit_window.to_le_bytes());
+    data[65..73].copy_from_slice(&max_staleness.to_le_bytes());
+    data[73..81].copy_from_slice(&min_mm.to_le_bytes());
+    if let Some((reward_bps, reward_recipient)) = reward {
+        data[81..89].copy_from_slice(&reward_bps.to_le_bytes());
+        data[89..121].copy_from_slice(reward_recipient.as_ref());
+    }
+    if funding_cfg != 0 {
+        data[121..129].copy_from_slice(&funding_cfg.to_le_bytes());
+    }
     Instruction {
         program_id: prog,
         accounts: vec![
@@ -665,46 +707,58 @@ fn ix_create_market_ext(
             AccountMeta::new_readonly(mint, false),
             AccountMeta::new_readonly(oracle_auth, false),
             AccountMeta::new_readonly(creator, true),
-            AccountMeta::new(creator_tok, false),
-            AccountMeta::new(fee_vault, false),
-            AccountMeta::new_readonly(TOKEN_PROGRAM_ID, false),
         ],
         data,
     }
 }
 
 #[allow(clippy::too_many_arguments)]
+fn ix_create_market_ext(
+    prog: Address, dex: Address, mkt: Address, mint: Address, oracle_auth: Address,
+    creator: Address,
+    init_price: u64, exit_window: u64, max_staleness: u64,
+    im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
+    max_move_bps: u64, max_oi: u64, min_mm: u64,
+) -> Instruction {
+    ix_create_market_full(
+        prog, dex, mkt, mint, oracle_auth, creator,
+        init_price, im_bps, mm_bps, liq_fee_bps, trade_fee_bps,
+        max_move_bps, max_oi, exit_window, max_staleness, min_mm,
+        None, 0,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn ix_create_market(
     prog: Address, dex: Address, mkt: Address, mint: Address, oracle_auth: Address,
-    creator: Address, creator_tok: Address, fee_vault: Address,
-    init_price: u64, exit_window: u64, max_staleness: u64, warmup_slots: u64,
+    creator: Address,
+    init_price: u64, exit_window: u64, max_staleness: u64,
     im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
-    max_move_bps: u64, max_ins_draw_bps: u64, max_oi: u64,
+    max_move_bps: u64, max_oi: u64,
 ) -> Instruction {
-    ix_create_market_ext(prog, dex, mkt, mint, oracle_auth, creator, creator_tok, fee_vault,
-        init_price, exit_window, max_staleness, warmup_slots, im_bps, mm_bps, liq_fee_bps,
-        trade_fee_bps, max_move_bps, max_ins_draw_bps, max_oi, 0)
+    ix_create_market_ext(
+        prog, dex, mkt, mint, oracle_auth, creator,
+        init_price, exit_window, max_staleness,
+        im_bps, mm_bps, liq_fee_bps, trade_fee_bps,
+        max_move_bps, max_oi, 1,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
 fn ix_create_market_with_reward(
     prog: Address, dex: Address, mkt: Address, mint: Address, oracle_auth: Address,
-    creator: Address, creator_tok: Address, fee_vault: Address,
-    init_price: u64, exit_window: u64, max_staleness: u64, warmup_slots: u64,
+    creator: Address,
+    init_price: u64, exit_window: u64, max_staleness: u64, funding_cfg: u64,
     im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
-    max_move_bps: u64, max_ins_draw_bps: u64, max_oi: u64, min_mm: u64,
+    max_move_bps: u64, max_oi: u64, min_mm: u64,
     reward_bps: u64, reward_recipient: Address,
 ) -> Instruction {
-    let mut ix = ix_create_market_ext(
-        prog, dex, mkt, mint, oracle_auth, creator, creator_tok, fee_vault,
-        init_price, exit_window, max_staleness, warmup_slots,
-        im_bps, mm_bps, liq_fee_bps, trade_fee_bps,
-        max_move_bps, max_ins_draw_bps, max_oi, min_mm,
-    );
-    ix.data.resize(140, 0);
-    ix.data[100..108].copy_from_slice(&reward_bps.to_le_bytes());
-    ix.data[108..140].copy_from_slice(reward_recipient.as_ref());
-    ix
+    ix_create_market_full(
+        prog, dex, mkt, mint, oracle_auth, creator,
+        init_price, im_bps, mm_bps, liq_fee_bps, trade_fee_bps,
+        max_move_bps, max_oi, exit_window, max_staleness, min_mm,
+        Some((reward_bps, reward_recipient)), funding_cfg,
+    )
 }
 
 fn ix_claim_reward(
@@ -1138,26 +1192,6 @@ fn ix_claim_quote(
     }
 }
 
-fn ix_burn_market_admin(prog: Address, mkt: Address, admin: Address) -> Instruction {
-    Instruction {
-        program_id: prog,
-        accounts: vec![AccountMeta::new(mkt, false), AccountMeta::new_readonly(admin, true)],
-        data: vec![3, 0],
-    }
-}
-
-fn ix_update_market_auth(prog: Address, mkt: Address, admin: Address, role: u8, new_key: Address) -> Instruction {
-    Instruction {
-        program_id: prog,
-        accounts: vec![
-            AccountMeta::new(mkt, false),
-            AccountMeta::new_readonly(admin, true),
-            AccountMeta::new_readonly(new_key, false),
-        ],
-        data: vec![3, role],
-    }
-}
-
 fn ix_close_account(prog: Address, acc: Address, authority: Address, dest: Address) -> Instruction {
     Instruction {
         program_id: prog,
@@ -1215,8 +1249,8 @@ fn step_oracle(
     svm: &mut LiteSVM, prog: Address, mkt: Address, oracle: &Keypair,
     target_price: u64, payer: &Keypair,
 ) -> u64 {
-    let max_move_bps = read_u64(svm, &mkt, 192);
-    let mut cur = read_u64(svm, &mkt, 112);
+    let max_move_bps = read_u64(svm, &mkt, MKT_MAX_MOVE_BPS);
+    let mut cur = read_u64(svm, &mkt, MKT_MARK_PRICE);
     let mut last_cu = 0u64;
     let mut guard = 0u32;
     while cur != target_price {
@@ -1224,7 +1258,7 @@ fn step_oracle(
         assert!(guard < 400, "step_oracle did not converge: cur={} target={}", cur, target_price);
         let next_slot = get_slot(svm) + 1;
         set_slot(svm, next_slot);
-        let last_sl = read_u64(svm, &mkt, 120);
+        let last_sl = read_u64(svm, &mkt, MKT_LAST_ORACLE_SLOT);
         let eff_bps = if next_slot == last_sl + 1 && max_move_bps > 1 { max_move_bps / 2 } else { max_move_bps };
         let max_step = (((cur as u128 * eff_bps as u128) / 10_000) as u64).max(1);
         let next_p = if target_price > cur {
@@ -1243,10 +1277,10 @@ fn step_two_oracles(
     svm: &mut LiteSVM, prog: Address, mkt1: Address, orc1: &Keypair,
     mkt2: Address, orc2: &Keypair, target_price: u64, payer: &Keypair,
 ) -> u64 {
-    let bps1 = read_u64(svm, &mkt1, 192);
-    let bps2 = read_u64(svm, &mkt2, 192);
-    let mut c1 = read_u64(svm, &mkt1, 112);
-    let mut c2 = read_u64(svm, &mkt2, 112);
+    let bps1 = read_u64(svm, &mkt1, MKT_MAX_MOVE_BPS);
+    let bps2 = read_u64(svm, &mkt2, MKT_MAX_MOVE_BPS);
+    let mut c1 = read_u64(svm, &mkt1, MKT_MARK_PRICE);
+    let mut c2 = read_u64(svm, &mkt2, MKT_MARK_PRICE);
     let mut last_cu = 0u64;
     let mut guard = 0u32;
     while c1 != target_price || c2 != target_price {
@@ -1255,14 +1289,14 @@ fn step_two_oracles(
         let next_slot = get_slot(svm) + 1;
         set_slot(svm, next_slot);
         if c1 != target_price {
-            let l1 = read_u64(svm, &mkt1, 120);
+            let l1 = read_u64(svm, &mkt1, MKT_LAST_ORACLE_SLOT);
             let eb1 = if next_slot == l1 + 1 && bps1 > 1 { bps1 / 2 } else { bps1 };
             let ms = (((c1 as u128 * eb1 as u128) / 10_000) as u64).max(1);
             c1 = if target_price > c1 { c1.saturating_add(ms).min(target_price) } else { c1.saturating_sub(ms).max(target_price) };
             last_cu = send_ok(svm, ix_update_oracle(prog, mkt1, orc1.pubkey(), c1, 0, 0), payer, &[payer, orc1]);
         }
         if c2 != target_price {
-            let l2 = read_u64(svm, &mkt2, 120);
+            let l2 = read_u64(svm, &mkt2, MKT_LAST_ORACLE_SLOT);
             let eb2 = if next_slot == l2 + 1 && bps2 > 1 { bps2 / 2 } else { bps2 };
             let ms = (((c2 as u128 * eb2 as u128) / 10_000) as u64).max(1);
             c2 = if target_price > c2 { c2.saturating_add(ms).min(target_price) } else { c2.saturating_sub(ms).max(target_price) };
@@ -1641,8 +1675,6 @@ fn main() {
     )
     .unwrap();
 
-    let fee_vault = create_tok_acc(&mut svm, &mint, &dex_admin.pubkey(), 0);
-    let admin_tok = create_tok_acc(&mut svm, &mint, &dex_admin.pubkey(), 10_000_000_000);
     let alice_tok = create_tok_acc(&mut svm, &mint, &alice.pubkey(), 10_000_000_000);
     let bob_tok = create_tok_acc(&mut svm, &mint, &bob.pubkey(), 10_000_000_000);
     let lp_tok = create_tok_acc(&mut svm, &mint, &lp.pubkey(), 10_000_000_000);
@@ -1668,7 +1700,7 @@ fn main() {
     // 1a. Reject fake Token Program ID
     send_err(
         &mut svm,
-        ix_init_dex(prog_id, dex, dex_admin.pubkey(), mint, dex_vault, fee_vault, fake_tok_prog, SYSTEM_PROGRAM_ID, dex_bump, 6, 1_000_000, SPL_TOKEN_RENT_MIN),
+        ix_init_dex(prog_id, dex, dex_admin.pubkey(), mint, dex_vault, fake_tok_prog, SYSTEM_PROGRAM_ID, dex_bump, 6, 0, SPL_TOKEN_RENT_MIN),
         &payer,
         &[&payer, &dex_admin],
         "InitDex with fake tokenProg",
@@ -1676,7 +1708,7 @@ fn main() {
     // 1b. Reject fake System Program ID
     send_err(
         &mut svm,
-        ix_init_dex(prog_id, dex, dex_admin.pubkey(), mint, dex_vault, fee_vault, TOKEN_PROGRAM_ID, fake_tok_prog, dex_bump, 6, 1_000_000, SPL_TOKEN_RENT_MIN),
+        ix_init_dex(prog_id, dex, dex_admin.pubkey(), mint, dex_vault, TOKEN_PROGRAM_ID, fake_tok_prog, dex_bump, 6, 0, SPL_TOKEN_RENT_MIN),
         &payer,
         &[&payer, &dex_admin],
         "InitDex with fake sysProg",
@@ -1684,7 +1716,7 @@ fn main() {
     // 1c. Reject wrong PDA bump
     send_err(
         &mut svm,
-        ix_init_dex(prog_id, dex, dex_admin.pubkey(), mint, dex_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, dex_bump.wrapping_sub(1), 6, 1_000_000, SPL_TOKEN_RENT_MIN),
+        ix_init_dex(prog_id, dex, dex_admin.pubkey(), mint, dex_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, dex_bump.wrapping_sub(1), 6, 0, SPL_TOKEN_RENT_MIN),
         &payer,
         &[&payer, &dex_admin],
         "InitDex with wrong PDA bump",
@@ -1693,7 +1725,7 @@ fn main() {
     // 1d. InitDex creates the real SPL Token PDA vault on-chain despite 1-lamport pre-funding!
     let cu_init_dex = send_ok(
         &mut svm,
-        ix_init_dex(prog_id, dex, dex_admin.pubkey(), mint, dex_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, dex_bump, 6, 1_000_000, SPL_TOKEN_RENT_MIN),
+        ix_init_dex(prog_id, dex, dex_admin.pubkey(), mint, dex_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, dex_bump, 6, 0, SPL_TOKEN_RENT_MIN),
         &payer,
         &[&payer, &dex_admin],
     );
@@ -1718,16 +1750,16 @@ fn main() {
     //   2) Gap #1/K+1=5 catch: `maxMove 80` gives `k5(80)+liqAtP5 = 408+105 = 513 > mmBps 500` -> Custom(103)!
     send_err(
         &mut svm,
-        ix_create_market(prog_id, dex, bad_mkt, mint, btc_oracle.pubkey(), alice.pubkey(), alice_tok, fee_vault,
-            100 * POS_SCALE, 20, 200, 0, 1000, 500, 100, 0, 500, 2500, 1_000_000 * POS_SCALE),
+        ix_create_market(prog_id, dex, bad_mkt, mint, btc_oracle.pubkey(), alice.pubkey(),
+            100 * POS_SCALE, 20, 200, 1000, 500, 100, 0, 500, 1_000_000 * POS_SCALE),
         &payer,
         &[&payer, &alice],
         "CreateMarket violating solvency envelope",
     );
     send_err_custom(
         &mut svm,
-        ix_create_market(prog_id, dex, bad_mkt, mint, btc_oracle.pubkey(), alice.pubkey(), alice_tok, fee_vault,
-            100 * POS_SCALE, 20, 200, 0, 1000, 500, 100, 0, 80, 2500, 1_000_000 * POS_SCALE),
+        ix_create_market(prog_id, dex, bad_mkt, mint, btc_oracle.pubkey(), alice.pubkey(),
+            100 * POS_SCALE, 20, 200, 1000, 500, 100, 0, 80, 1_000_000 * POS_SCALE),
         &payer,
         &[&payer, &alice],
         103,
@@ -1736,55 +1768,59 @@ fn main() {
     // Reject Gap B same-slot sandwich envelope violation (mmBps 500 + maxMove 75 = 575 > imBps 550!)
     send_err_custom(
         &mut svm,
-        ix_create_market(prog_id, dex, bad_mkt, mint, btc_oracle.pubkey(), alice.pubkey(), alice_tok, fee_vault,
-            100 * POS_SCALE, 20, 200, 0, 550, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+        ix_create_market(prog_id, dex, bad_mkt, mint, btc_oracle.pubkey(), alice.pubkey(),
+            100 * POS_SCALE, 20, 200, 550, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
         &payer,
         &[&payer, &alice],
         103,
         "CreateMarket violating Gap B mmBps + maxMoveBps <= imBps",
     );
-    // Reject Gap #2 fronting bypass (`maxFrontBps = 5000 > maxInsDrawBps = 2500` -> Custom(103)!)
-    {
-        let mut front_ix = ix_create_market(prog_id, dex, bad_mkt, mint, btc_oracle.pubkey(), alice.pubkey(), alice_tok, fee_vault,
-            100 * POS_SCALE, 20, 200, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE);
-        front_ix.data[2..4].copy_from_slice(&5000u16.to_le_bytes());
-        send_err_custom(&mut svm, front_ix, &payer, &[&payer, &alice], 103,
-            "CreateMarket violating Gap #2 maxFrontBps <= maxInsDrawBps");
-    }
+    // S1(a) Regression: CreateMarket with minMm == 0 MUST fail Custom(103) (PErr.invalidParams)!
+    send_err_custom(
+        &mut svm,
+        ix_create_market_ext(prog_id, dex, bad_mkt, mint, btc_oracle.pubkey(), alice.pubkey(),
+            100 * POS_SCALE, 20, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 0),
+        &payer,
+        &[&payer, &alice],
+        103,
+        "S1(a): CreateMarket with minMm == 0 MUST fail Custom(103)",
+    );
 
     // Truly permissionless equal markets (zero special market 0, zero admin whitelist!):
     // BTC, ETH, and attacker-created SCAM all share the DEX base collateral mint & K+1=5 clamp (maxMove=75).
     let cu_create_mkt = send_ok(
         &mut svm,
-        ix_create_market(prog_id, dex, btc_mkt, mint, btc_oracle.pubkey(), dex_admin.pubkey(), admin_tok, fee_vault,
-            100 * POS_SCALE, 20, 200, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+        ix_create_market(prog_id, dex, btc_mkt, mint, btc_oracle.pubkey(), dex_admin.pubkey(),
+            100 * POS_SCALE, 20, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
         &payer,
         &[&payer, &dex_admin],
     );
     send_ok(
         &mut svm,
-        ix_create_market(prog_id, dex, eth_mkt, mint, eth_oracle.pubkey(), dex_admin.pubkey(), admin_tok, fee_vault,
-            100 * POS_SCALE, 20, 200, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+        ix_create_market(prog_id, dex, eth_mkt, mint, eth_oracle.pubkey(), dex_admin.pubkey(),
+            100 * POS_SCALE, 20, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
         &payer,
         &[&payer, &dex_admin],
     );
     send_ok(
         &mut svm,
-        ix_create_market(prog_id, dex, scam_mkt, mint, scam_oracle.pubkey(), attacker.pubkey(), attacker_tok, fee_vault,
-            100 * POS_SCALE, 20, 200, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+        ix_create_market(prog_id, dex, scam_mkt, mint, scam_oracle.pubkey(), attacker.pubkey(),
+            100 * POS_SCALE, 20, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
         &payer,
         &[&payer, &attacker],
     );
-    assert_eq!(token_amount(&svm, &fee_vault), 3_000_000);
 
-    // 100% Adminless DEX Regression: `InitDex` ALWAYS leaves `DexOff.admin == 0` (bytes 8..40),
-    // and `UpdateCreateFee` (Op 1) UNCONDITIONALLY fails `PErr.unauthorized (102)` (`createFee` is immutable!)
-    assert_eq!(
-        svm.get_account(&dex).unwrap().data[8..40],
-        [0u8; 32],
-        "InitDex MUST always leave DexOff.admin == 0 (100% adminless DEX!)"
-    );
-    send_err_custom(&mut svm, ix_update_create_fee(prog_id, dex, dex_admin.pubkey(), 0, None), &payer, &[&payer, &dex_admin], 102, "UpdateCreateFee MUST always fail unauthorized (102) on adminless DEX");
+    // Removed dead opcodes (Op 1 UpdateCreateFee, Op 3 UpdateMarketAuth, Op 20 SweepSurplus) MUST fail Custom(123)!
+    for dead_op in [1u8, 3u8, 20u8] {
+        send_err_custom(
+            &mut svm,
+            Instruction { program_id: prog_id, accounts: vec![AccountMeta::new(dex, false)], data: vec![dead_op] },
+            &payer,
+            &[&payer],
+            123,
+            &format!("Removed op {} MUST fail PErr.invalidInstruction (123)", dead_op),
+        );
+    }
 
     // Deposit isolated insurance to BTC ($1000), ETH ($500), SCAM ($100)
     let btc_ins = create_prog_acc(&mut svm, &prog_id, INS_SIZE);
@@ -1919,8 +1955,8 @@ fn main() {
         let stale_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
         let stale_orc = Keypair::new();
         svm.airdrop(&stale_orc.pubkey(), 10_000_000_000).unwrap();
-        send_ok(&mut svm, ix_create_market(prog_id, dex, stale_mkt, mint, stale_orc.pubkey(), attacker.pubkey(), attacker_tok, fee_vault,
-            100 * POS_SCALE, 10, 5, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
+        send_ok(&mut svm, ix_create_market(prog_id, dex, stale_mkt, mint, stale_orc.pubkey(), attacker.pubkey(),
+            100 * POS_SCALE, 10, 5, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
         let st_pfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
         send_ok(&mut svm, ix_init_portfolio(prog_id, dex, st_pfl, alice.pubkey()), &payer, &[&payer, &alice]);
         send_ok(&mut svm, ix_deposit_collateral(prog_id, dex, st_pfl, alice.pubkey(), alice_tok, mint, dex_vault, TOKEN_PROGRAM_ID, 50 * POS_SCALE), &payer, &[&payer, &alice]);
@@ -1946,11 +1982,11 @@ fn main() {
         send_ok(&mut svm, ix_close_account(prog_id, stale_mkt, attacker.pubkey(), keeper.pubkey()), &payer, &[&payer, &attacker]);
     }
 
-    let btc_ins_before = read_u64(&svm, &btc_mkt, 224);
-    let eth_ins_before = read_u64(&svm, &eth_mkt, 224);
+    let btc_ins_before = read_u64(&svm, &btc_mkt, MKT_INSURANCE);
+    let eth_ins_before = read_u64(&svm, &eth_mkt, MKT_INSURANCE);
     let bob_cap_before = pfl_total_capital(&svm, &bob_pfl);
-    let btc_mid = read_u64(&svm, &btc_mkt, 8);
-    let scam_mid = read_u64(&svm, &scam_mkt, 8);
+    let btc_mid = read_u64(&svm, &btc_mkt, MKT_MARKET_ID);
+    let scam_mid = read_u64(&svm, &scam_mkt, MKT_MARKET_ID);
     let alice_btc_lock_before = leg_locked_mm_for_mkt(&svm, &alice_pfl, btc_mid);
     assert!(alice_btc_lock_before > 0, "Alice BTC leg must hold lockedMm firewall before SCAM pump!");
 
@@ -1979,21 +2015,21 @@ fn main() {
     assert_eq!(read_u8(&svm, &alice_pfl, 4), 1, "Bug 1C: bankrupt partial SCAM liq MUST force full close of SCAM leg (only BTC remains)!");
     // Unrelated honest Bob (no SCAM leg) & I_BTC / I_ETH are 100% BIT-FOR-BIT UNTOUCHED!
     assert_eq!(pfl_total_capital(&svm, &bob_pfl), bob_cap_before, "Unrelated user Bob capital untouched by SCAM!");
-    assert_eq!(read_u64(&svm, &btc_mkt, 224), btc_ins_before, "I_BTC must be bit-for-bit untouched!");
-    assert_eq!(read_u64(&svm, &eth_mkt, 224), eth_ins_before, "I_ETH must be bit-for-bit untouched!");
+    assert_eq!(read_u64(&svm, &btc_mkt, MKT_INSURANCE), btc_ins_before, "I_BTC must be bit-for-bit untouched!");
+    assert_eq!(read_u64(&svm, &eth_mkt, MKT_INSURANCE), eth_ins_before, "I_ETH must be bit-for-bit untouched!");
     // Top up Alice's BTC portfolio ($100) so Alice's BTC leg remains healthy for Suite 5+!
     send_ok(&mut svm, ix_deposit_collateral(prog_id, dex, alice_pfl, alice.pubkey(), alice_tok, mint, dex_vault, TOKEN_PROGRAM_ID, 100 * POS_SCALE), &payer, &[&payer, &alice]);
     send_err(&mut svm, ix_liquidate(prog_id, dex, btc_mkt, alice_pfl, keeper_tok, mint, dex_vault, TOKEN_PROGRAM_ID), &payer, &[&payer], "Alice re-margined BTC leg is healthy!");
 
     // Attacker claims paper profits on SCAM via ClearDeadLeg + RefreshLeg(forceHaircut=true)
     // Strictly bounded by R_SCAM!
-    let scam_r_before = read_u64(&svm, &scam_mkt, 216);
+    let scam_r_before = read_u64(&svm, &scam_mkt, MKT_REALIZED_POOL);
     let attacker_cap_before = pfl_total_capital(&svm, &attacker_pfl);
     send_ok(&mut svm, ix_clear_dead_leg(prog_id, dex, scam_mkt, attacker_pfl), &payer, &[&payer]);
     send_ok(&mut svm, ix_refresh_leg_signed(prog_id, dex, scam_mkt, attacker_pfl, attacker.pubkey(), true), &payer, &[&payer, &attacker]);
     let attacker_gain = pfl_total_capital(&svm, &attacker_pfl) - attacker_cap_before;
     assert!(attacker_gain <= scam_r_before, "Attacker extracted {} > R_SCAM ({})!", attacker_gain, scam_r_before);
-    assert_eq!(read_u64(&svm, &btc_mkt, 224), btc_ins_before, "I_BTC still untouched after Attacker claim!");
+    assert_eq!(read_u64(&svm, &btc_mkt, MKT_INSURANCE), btc_ins_before, "I_BTC still untouched after Attacker claim!");
     assert_dex_invariants(&svm, &dex, &dex_vault, &all_mkts, &all_pfls, "post-scam-containment");
 
     // 4B: Bug 1B + Multi-Market Firewall Regression (3 Permissionless Cross-Margin Markets `SOL` + `BTC2` + `RUG`)
@@ -2005,7 +2041,7 @@ fn main() {
     {
         let s_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
         let (s_vault, s_bump) = derive_dex_vault(&prog_id, &s_dex);
-        send_ok(&mut svm, ix_init_dex(prog_id, s_dex, dex_admin.pubkey(), mint, s_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, s_bump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_init_dex(prog_id, s_dex, dex_admin.pubkey(), mint, s_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, s_bump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
         let sol_orac = Keypair::new();
         let btc2_orac = Keypair::new();
         let rug_orac = Keypair::new();
@@ -2013,9 +2049,9 @@ fn main() {
         let btc2_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
         let rug_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
         let sol_ins = create_prog_acc(&mut svm, &prog_id, INS_SIZE);
-        send_ok(&mut svm, ix_create_market(prog_id, s_dex, sol_mkt, mint, sol_orac.pubkey(), dex_admin.pubkey(), admin_tok, fee_vault, 100 * POS_SCALE, 20, 200, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
-        send_ok(&mut svm, ix_create_market(prog_id, s_dex, btc2_mkt, mint, btc2_orac.pubkey(), dex_admin.pubkey(), admin_tok, fee_vault, 100 * POS_SCALE, 20, 200, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
-        send_ok(&mut svm, ix_create_market(prog_id, s_dex, rug_mkt, mint, rug_orac.pubkey(), attacker.pubkey(), attacker_tok, fee_vault, POS_SCALE, 20, 200, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
+        send_ok(&mut svm, ix_create_market(prog_id, s_dex, sol_mkt, mint, sol_orac.pubkey(), dex_admin.pubkey(), 100 * POS_SCALE, 20, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_create_market(prog_id, s_dex, btc2_mkt, mint, btc2_orac.pubkey(), dex_admin.pubkey(), 100 * POS_SCALE, 20, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_create_market(prog_id, s_dex, rug_mkt, mint, rug_orac.pubkey(), attacker.pubkey(), POS_SCALE, 20, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
         send_ok(&mut svm, ix_deposit_insurance(prog_id, s_dex, sol_mkt, sol_ins, lp.pubkey(), lp_tok, mint, s_vault, TOKEN_PROGRAM_ID, 500 * POS_SCALE), &payer, &[&payer, &lp]);
 
         let a1 = Keypair::new(); let b1 = Keypair::new();
@@ -2031,9 +2067,9 @@ fn main() {
         send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, s_dex, btc2_mkt, a1_pfl, a1.pubkey(), b1_pfl, b1.pubkey(), 0, 9 * POS_SCALE), &[sol_mkt]), &payer, &[&payer, &a1, &b1]);
         send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, s_dex, rug_mkt, a1_pfl, a1.pubkey(), b1_pfl, b1.pubkey(), 0, 10 * POS_SCALE), &[sol_mkt, btc2_mkt]), &payer, &[&payer, &a1, &b1]);
         assert_eq!(read_u8(&svm, &a1_pfl, 4), 3, "4B: Alice1 crosses SOL + BTC2 + permissionless RUG in 1 portfolio!");
-        let sol_mid = read_u64(&svm, &sol_mkt, 8);
-        let btc2_mid = read_u64(&svm, &btc2_mkt, 8);
-        let rug_mid = read_u64(&svm, &rug_mkt, 8);
+        let sol_mid = read_u64(&svm, &sol_mkt, MKT_MARKET_ID);
+        let btc2_mid = read_u64(&svm, &btc2_mkt, MKT_MARKET_ID);
+        let rug_mid = read_u64(&svm, &rug_mkt, MKT_MARKET_ID);
         assert_eq!(leg_locked_mm_for_mkt(&svm, &a1_pfl, sol_mid), 50 * POS_SCALE);
         assert_eq!(leg_locked_mm_for_mkt(&svm, &a1_pfl, btc2_mid), 45 * POS_SCALE);
         assert_eq!(leg_locked_mm_for_mkt(&svm, &a1_pfl, rug_mid), 500_000);
@@ -2041,7 +2077,7 @@ fn main() {
 
         // Crash SOL from $100 -> $78 respecting K+1=5 per-slot clamp (-$220 loss on Long 10 SOL > $154.50 SOL-accessible equity -> shortfall = $65.50!)
         step_oracle(&mut svm, prog_id, sol_mkt, &sol_orac, 78 * POS_SCALE, &payer);
-        let sol_ins_pre = read_u64(&svm, &sol_mkt, 224);
+        let sol_ins_pre = read_u64(&svm, &sol_mkt, MKT_INSURANCE);
         send_ixs_ok(&mut svm, &[
             ix_refresh_leg(prog_id, s_dex, btc2_mkt, a1_pfl, false),
             ix_refresh_leg(prog_id, s_dex, rug_mkt, a1_pfl, false),
@@ -2053,7 +2089,7 @@ fn main() {
         assert_eq!(leg_locked_mm_for_mkt(&svm, &a1_pfl, sol_mid), 0, "Bug 1B: SOL.lockedMm MUST be 0 on bankruptcy!");
         assert_eq!(leg_locked_mm_for_mkt(&svm, &a1_pfl, btc2_mid), 45 * POS_SCALE, "Firewall: BTC2.lockedMm 100% protected from SOL crash!");
         assert_eq!(leg_locked_mm_for_mkt(&svm, &a1_pfl, rug_mid), 500_000, "Firewall: RUG.lockedMm 100% protected from SOL crash!");
-        let ins_drawn = sol_ins_pre - read_u64(&svm, &sol_mkt, 224);
+        let ins_drawn = sol_ins_pre - read_u64(&svm, &sol_mkt, MKT_INSURANCE);
         assert_eq!(ins_drawn, 0, "Pure ADL on bankruptcy: I_SOL draw == EXACT 0!");
         // Bob1 receives 100% of Alice1's accessible equity ($154.50) via R_SOL on force-haircut / close; $65.50 shortfall is ADL'd!
         send_ok(&mut svm, ix_clear_dead_leg(prog_id, s_dex, sol_mkt, b1_pfl), &payer, &[&payer]);
@@ -2106,8 +2142,8 @@ fn main() {
     let adl_ins = create_prog_acc(&mut svm, &prog_id, INS_SIZE);
     send_ok(
         &mut svm,
-        ix_create_market(prog_id, dex, adl_mkt, mint, adl_oracle.pubkey(), lp.pubkey(), lp_tok, fee_vault,
-            100 * POS_SCALE, 10, 20, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+        ix_create_market(prog_id, dex, adl_mkt, mint, adl_oracle.pubkey(), lp.pubkey(),
+            100 * POS_SCALE, 10, 20, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
         &payer,
         &[&payer, &lp],
     );
@@ -2128,24 +2164,28 @@ fn main() {
 
     // T1 (Long 1 @ $100, cap=$15) vs T2 (Short 1 @ $100)
     send_ok(&mut svm, ix_trade(prog_id, dex, adl_mkt, t1_pfl, t1.pubkey(), t2_pfl, t2.pubkey(), 0, POS_SCALE), &payer, &[&payer, &t1, &t2]);
-    // Crash price to $85 respecting K=4 per-slot clamp so T1 drops below MM and gets liquidated!
-    step_oracle(&mut svm, prog_id, adl_mkt, &adl_oracle, 85 * POS_SCALE, &payer);
+    // S1(a) Regression: crash to $86 (eq=$1 < MM=$4.30, shortfall==0 solvent) -> mode=0 Pure ADL MUST fail Custom(103)!
+    step_oracle(&mut svm, prog_id, adl_mkt, &adl_oracle, 86 * POS_SCALE, &payer);
+    send_err_custom(&mut svm, ix_liquidate(prog_id, dex, adl_mkt, t1_pfl, keeper_tok, mint, dex_vault, TOKEN_PROGRAM_ID), &payer, &[&payer], 103, "S1(a): mode=0 Pure ADL on solvent leg (shortfall==0) MUST fail Custom(103)");
+    // Crash further to $84 (loss $16 > cap $15 -> shortfall==$1 > 0 bankrupt) -> mode=0 Pure ADL succeeds!
+    step_oracle(&mut svm, prog_id, adl_mkt, &adl_oracle, 84 * POS_SCALE, &payer);
     send_ok_assert_log(&mut svm, ix_liquidate(prog_id, dex, adl_mkt, t1_pfl, keeper_tok, mint, dex_vault, TOKEN_PROGRAM_ID), &payer, &[&payer], "Program log: 0x3,");
-    assert_eq!(read_u64(&svm, &adl_mkt, 256), 0); // oiLong == 0
-    assert_eq!(read_u64(&svm, &adl_mkt, 280), POS_SCALE); // rawBasisShort == 1.0 (dead leg!)
+    assert_eq!(read_u64(&svm, &adl_mkt, MKT_OI_LONG), 0); // oiLong == 0
+    assert_eq!(read_u64(&svm, &adl_mkt, MKT_RAW_BASIS_SHORT), POS_SCALE); // rawBasisShort == 1.0 (dead leg!)
     // WithdrawInsurance MUST fail while dead leg rawBasis > 0!
     send_err(&mut svm, ix_withdraw_insurance(prog_id, dex, adl_mkt, adl_ins, lp.pubkey(), lp_tok, mint, dex_vault, TOKEN_PROGRAM_ID, 200 * POS_SCALE), &payer, &[&payer, &lp], "WithdrawInsurance while dead rawBasis > 0");
-    // ClearDeadLeg resets rawBasisShort -> 0 AND adlShort -> ADL_ONE!
+    // ClearDeadLeg resets rawBasisShort -> 0 AND adlShort -> ADL_ONE; then T2 claims backed $15 via forceHaircut to clear deficitMode -> 0!
     let cu_clear = send_ok(&mut svm, ix_clear_dead_leg(prog_id, dex, adl_mkt, t2_pfl), &payer, &[&payer]);
-    assert_eq!(read_u64(&svm, &adl_mkt, 280), 0);
-    assert_eq!(read_u64(&svm, &adl_mkt, 296), ADL_ONE);
+    assert_eq!(read_u64(&svm, &adl_mkt, MKT_RAW_BASIS_SHORT), 0);
+    assert_eq!(read_u64(&svm, &adl_mkt, MKT_ADL_SHORT), ADL_ONE);
+    send_ok(&mut svm, ix_refresh_leg_signed(prog_id, dex, adl_mkt, t2_pfl, t2.pubkey(), true), &payer, &[&payer, &t2]);
+    assert_eq!(read_u8(&svm, &adl_mkt, MKT_DEFICIT_MODE), 0);
 
     // Market recovered! Re-open a fresh pair (T1 adds collateral, opens Long 1 vs T2 Short 1),
-    // then burn admin, go stale -> permissionless WindDown -> ForceClosePair -> Resolve -> WithdrawIns -> Tombstone!
+    // go stale -> permissionless WindDown -> ForceClosePair -> Resolve -> WithdrawIns -> Tombstone!
     send_ok_assert_log(&mut svm, ix_deposit_collateral(prog_id, dex, t1_pfl, t1.pubkey(), t1_tok, mint, dex_vault, TOKEN_PROGRAM_ID, 50 * POS_SCALE), &payer, &[&payer, &t1], "Program log: 0x4,");
     send_ok(&mut svm, ix_trade(prog_id, dex, adl_mkt, t1_pfl, t1.pubkey(), t2_pfl, t2.pubkey(), 0, POS_SCALE), &payer, &[&payer, &t1, &t2]);
-    assert_eq!(&svm.get_account(&adl_mkt).unwrap().data[80..112], &[0u8; 32], "adl_mkt is born adminless (marketAdmin == 0)");
-    send_err_custom(&mut svm, ix_burn_market_admin(prog_id, adl_mkt, lp.pubkey()), &payer, &[&payer, &lp], 102, "UpdateMarketAuth always fails unauthorized (102)");
+    send_err_custom(&mut svm, Instruction { program_id: prog_id, accounts: vec![AccountMeta::new(adl_mkt, false)], data: vec![3] }, &payer, &[&payer], 123, "Removed Op 3 UpdateMarketAuth fails Custom(123)");
     send_err(&mut svm, ix_start_wind_down(prog_id, adl_mkt, keeper.pubkey()), &payer, &[&payer, &keeper], "StartWindDown while oracle fresh");
 
     // Advance slot past maxStaleness (20) -> permissionless WindDown!
@@ -2161,8 +2201,7 @@ fn main() {
     let _ = send_ixs_try(&mut svm, &[ix_claim_resolved(prog_id, dex, adl_mkt, t2_pfl)], &payer, &[&payer]);
     send_ok(&mut svm, ix_withdraw_insurance(prog_id, dex, adl_mkt, adl_ins, lp.pubkey(), lp_tok, mint, dex_vault, TOKEN_PROGRAM_ID, 200 * POS_SCALE), &payer, &[&payer, &lp]);
     send_ok(&mut svm, ix_tombstone_market(prog_id, adl_mkt), &payer, &[&payer]);
-    assert_eq!(read_u8(&svm, &adl_mkt, 4), 3); // STATUS_TOMBSTONED
-    send_err(&mut svm, ix_burn_market_admin(prog_id, adl_mkt, lp.pubkey()), &payer, &[&payer, &lp], "BurnAdmin on tombstoned market");
+    assert_eq!(read_u8(&svm, &adl_mkt, MKT_STATUS), 3); // STATUS_TOMBSTONED
 
     // Test CloseAccount rent reclaim on empty InsReceipt, empty Portfolio, and Tombstoned Market!
     // 6a. Reject closing non-empty Portfolio (t1_pfl still has capital > 0!)
@@ -2187,39 +2226,34 @@ fn main() {
     println!("[PASS] Suite 6: Post-ADL ClearDeadLeg ({} CU) + WindDown/Tombstone + CloseAccount Rent Reclaim ({} CU)!", cu_clear, cu_close);
 
     // =========================================================================
-    // SUITE 7 (NEW COMPOSABILITY): Bounded execPrice Spread, Authority Rotation,
+    // SUITE 7 (NEW COMPOSABILITY): Bounded execPrice Spread, Adminless Immutability,
     //          minMm Dust Floor, and Permissionless Insurance Donation!
     // =========================================================================
     let comp_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
     let comp_orc1 = Keypair::new();
     let comp_orc2 = Keypair::new();
-    let comp_adm2 = Keypair::new();
-    for kp in [&comp_orc1, &comp_orc2, &comp_adm2] {
+    let comp_rew = Keypair::new();
+    for kp in [&comp_orc1, &comp_orc2, &comp_rew] {
         svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap();
     }
-    // Create market with minMm = $5.00 (5_000_000) to prevent dust positions!
+    let comp_rew_tok = create_tok_acc(&mut svm, &mint, &comp_rew.pubkey(), 0);
+    // Create market with minMm = $5.00 (5_000_000) and rewardRecipient = comp_rew (tradeFeeBps=0)
+    // so orphan donated insurance sweeps cleanly into rewardAccrued (F) on ResolveMarket!
     send_ok(
         &mut svm,
-        ix_create_market_ext(prog_id, dex, comp_mkt, mint, comp_orc1.pubkey(), lp.pubkey(), lp_tok, fee_vault,
-            100 * POS_SCALE, 10, 50, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE, 5 * POS_SCALE),
+        ix_create_market_with_reward(prog_id, dex, comp_mkt, mint, comp_orc1.pubkey(), lp.pubkey(),
+            100 * POS_SCALE, 10, 50, 0, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 5 * POS_SCALE,
+            500, comp_rew.pubkey()),
         &payer,
         &[&payer, &lp],
     );
     // 7a. Permissionless insurance donation (donate=true, 0 LP shares minted!)
     send_ok(&mut svm, ix_deposit_insurance_ext(prog_id, dex, comp_mkt, comp_mkt, lp.pubkey(), lp_tok, mint, dex_vault, TOKEN_PROGRAM_ID, 25 * POS_SCALE, true), &payer, &[&payer, &lp]);
-    assert_eq!(read_u64(&svm, &comp_mkt, 224), 25 * POS_SCALE); // insurance == $25
-    assert_eq!(read_u64(&svm, &comp_mkt, 248), 0);              // totalInsShares == 0!
+    assert_eq!(read_u64(&svm, &comp_mkt, MKT_INSURANCE), 25 * POS_SCALE); // insurance == $25
+    assert_eq!(read_u64(&svm, &comp_mkt, MKT_TOTAL_INS_SHARES), 0);       // totalInsShares == 0!
 
-    // 7b. Adminless Markets Regression: `CreateMarket` ALWAYS leaves `MktOff.marketAdmin == 0`,
-    //     and `UpdateMarketAuth` (Op 3) UNCONDITIONALLY fails `PErr.unauthorized (102)` (no admin transfer, no oracle rotation)!
-    assert_eq!(
-        svm.get_account(&comp_mkt).unwrap().data[80..112],
-        [0u8; 32],
-        "CreateMarket MUST always leave MktOff.marketAdmin == 0 (adminless market!)"
-    );
-    send_err_custom(&mut svm, ix_update_market_auth(prog_id, comp_mkt, lp.pubkey(), 1, comp_orc2.pubkey()), &payer, &[&payer, &lp], 102, "UpdateMarketAuth (rotate oracle) MUST always fail unauthorized (102)");
-    send_err_custom(&mut svm, ix_update_market_auth(prog_id, comp_mkt, lp.pubkey(), 0, comp_adm2.pubkey()), &payer, &[&payer, &lp], 102, "UpdateMarketAuth (transfer admin) MUST always fail unauthorized (102)");
-    send_err_custom(&mut svm, ix_burn_market_admin(prog_id, comp_mkt, lp.pubkey()), &payer, &[&payer, &lp], 102, "UpdateMarketAuth (burn admin) MUST always fail unauthorized (102)");
+    // 7b. Adminless Markets Regression: Op 3 (UpdateMarketAuth) is removed -> Custom(123)!
+    send_err_custom(&mut svm, Instruction { program_id: prog_id, accounts: vec![AccountMeta::new(comp_mkt, false)], data: vec![3] }, &payer, &[&payer], 123, "Removed Op 3 UpdateMarketAuth MUST fail Custom(123)");
     let s7_orc = get_slot(&svm) + 2;
     set_slot(&mut svm, s7_orc);
     send_err(&mut svm, ix_update_oracle(prog_id, comp_mkt, comp_orc2.pubkey(), 100_700_000, 0, 0), &payer, &[&payer, &comp_orc2], "Non-oracleAuth signer rejected");
@@ -2247,16 +2281,19 @@ fn main() {
     assert_eq!(pfl_total_capital(&svm, &t2_pfl), t2_cap_0 + 600_000, "Short (LP/matcher) must receive exact $0.60 spread");
 
     // 7e. Donated-only market clean lifecycle: close OI -> stale WindDown -> ResolveMarket sweeps orphan $25
-    //     donated insurance (totalInsShares == 0) into dex.totalSurplus -> TombstoneMarket succeeds!
+    //     donated insurance (totalInsShares == 0, rewardRecipient != 0) into rewardAccrued (F) -> ClaimReward -> TombstoneMarket!
     send_ok_assert_log(&mut svm, ix_trade(prog_id, dex, comp_mkt, dust_pfl, dust_kp.pubkey(), t2_pfl, t2.pubkey(), 1, POS_SCALE), &payer, &[&payer, &dust_kp, &t2], "Program log: 0x2,");
-    let surp_before_donate_sweep = read_u64(&svm, &dex, 192);
+    let rew_before_donate_sweep = read_u64(&svm, &dex, DEX_TOTAL_REWARDS);
     set_slot(&mut svm, s7_orc + 55); // > comp_mkt lastOracleSlot + maxStaleness(50)
     send_ok(&mut svm, ix_start_wind_down(prog_id, comp_mkt, keeper.pubkey()), &payer, &[&payer, &keeper]);
     send_ok_assert_log(&mut svm, ix_resolve_market(prog_id, dex, comp_mkt), &payer, &[&payer], "Program log: 0x7,");
-    assert_eq!(read_u64(&svm, &comp_mkt, 224), 0, "Orphan donated insurance must sweep to 0 on Resolve!");
-    assert_eq!(read_u64(&svm, &dex, 192), surp_before_donate_sweep + 25 * POS_SCALE, "Orphan donated insurance must credit dex.totalSurplus!");
+    assert_eq!(read_u64(&svm, &comp_mkt, MKT_INSURANCE), 0, "Orphan donated insurance must sweep to 0 on Resolve!");
+    assert_eq!(read_u64(&svm, &comp_mkt, MKT_REWARD_ACCRUED), 25 * POS_SCALE, "Orphan donated insurance must credit mkt.rewardAccrued!");
+    assert_eq!(read_u64(&svm, &dex, DEX_TOTAL_REWARDS), rew_before_donate_sweep + 25 * POS_SCALE, "Orphan donated insurance must credit dex.totalRewards!");
+    send_ok(&mut svm, ix_claim_reward(prog_id, dex, comp_mkt, comp_rew.pubkey(), mint, dex_vault, comp_rew_tok, TOKEN_PROGRAM_ID, 0), &payer, &[&payer, &comp_rew]);
+    assert_eq!(token_amount(&svm, &comp_rew_tok), 25 * POS_SCALE, "ClaimReward extracts swept $25 orphan donation!");
     send_ok(&mut svm, ix_tombstone_market(prog_id, comp_mkt), &payer, &[&payer]);
-    assert_eq!(read_u8(&svm, &comp_mkt, 4), 3, "Donated-only market must reach STATUS_TOMBSTONED!");
+    assert_eq!(read_u8(&svm, &comp_mkt, MKT_STATUS), 3, "Donated-only market must reach STATUS_TOMBSTONED!");
 
     let all_mkts3 = vec![btc_mkt, eth_mkt, scam_mkt, comp_mkt];
     let all_pfls3 = vec![alice_pfl, bob_pfl, attacker_pfl, t2_pfl, dust_pfl];
@@ -2273,7 +2310,7 @@ fn main() {
     // =========================================================================
     let f_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
     let (f_vault, f_bump) = derive_dex_vault(&prog_id, &f_dex);
-    send_ok(&mut svm, ix_init_dex(prog_id, f_dex, dex_admin.pubkey(), mint, f_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, f_bump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
+    send_ok(&mut svm, ix_init_dex(prog_id, f_dex, dex_admin.pubkey(), mint, f_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, f_bump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
 
     let s8_start = get_slot(&svm) + 10;
     set_slot(&mut svm, s8_start);
@@ -2289,8 +2326,8 @@ fn main() {
         let ins = create_prog_acc(&mut svm, &prog_id, INS_SIZE);
         send_ok(
             &mut svm,
-            ix_create_market(prog_id, f_dex, mkt, mint, orc.pubkey(), dex_admin.pubkey(), alice_tok, fee_vault,
-                f_prices[m_i], 10, 500, 0, 1000, 500, 100, 5, 75, 2500, 10_000 * POS_SCALE),
+            ix_create_market(prog_id, f_dex, mkt, mint, orc.pubkey(), dex_admin.pubkey(),
+                f_prices[m_i], 10, 500, 1000, 500, 100, 5, 75, 10_000 * POS_SCALE),
             &payer,
             &[&payer, &dex_admin],
         );
@@ -2338,7 +2375,7 @@ fn main() {
             let mag = (rng.range(60) + 10) as i64; // 0.1% .. 0.69%
             let dir = if rng.range(4) == 0 { -trend_dir[mi] } else { trend_dir[mi] };
             let bps_delta = (dir * mag).clamp(-69, 69);
-            let cur_p = read_u64(&svm, &f_mkts[mi], 112);
+            let cur_p = read_u64(&svm, &f_mkts[mi], MKT_MARK_PRICE);
             let mut new_p = ((cur_p as i128) * (10_000 + bps_delta as i128) / 10_000) as u64;
             new_p = new_p.clamp(5 * POS_SCALE, 500 * POS_SCALE);
             let fund_sign = rng.range(2) as u8;
@@ -2460,7 +2497,7 @@ fn main() {
 
     // 9A: OracleAdapter CPI composition (Custom + Pyth V2 + Chainlink OCR2 + Switchboard + 2-Leg Ratio!)
     let comp_mkt2 = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-    let adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+    let adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
     let adp_acc = adp_kp.pubkey();
     let (orac_pda, orac_bump) = Address::find_program_address(&[b"orac", adp_acc.as_ref()], &adapter_prog);
     // External on-chain price feed account (32B: magic="FEED", price, conf, publishSlot)
@@ -2481,8 +2518,8 @@ fn main() {
     // (im=3000, mm=2500, liqFee=100, maxMove=400 satisfies K+1=5 exact: k5(400)+liqAtP5 = 2192+122 = 2314 <= 2500!)
     send_ok(
         &mut svm,
-        ix_create_market(prog_id, dex, comp_mkt2, mint, orac_pda, lp.pubkey(), lp_tok, fee_vault,
-            100 * POS_SCALE, 10, 50, 0, 3000, 2500, 100, 0, 400, 2500, 1_000_000 * POS_SCALE),
+        ix_create_market(prog_id, dex, comp_mkt2, mint, orac_pda, lp.pubkey(),
+            100 * POS_SCALE, 10, 50, 3000, 2500, 100, 0, 400, 1_000_000 * POS_SCALE),
         &payer,
         &[&payer, &lp],
     );
@@ -2604,7 +2641,7 @@ fn main() {
     send_ok(&mut svm, ix_deposit_collateral(prog_id, dex, c9_sp, c9_s.pubkey(), c9_st, mint, dex_vault, TOKEN_PROGRAM_ID, 100 * POS_SCALE), &payer, &[&payer, &c9_s]);
     send_ok(&mut svm, ix_trade(prog_id, dex, comp_mkt2, c9_lp, c9_l.pubkey(), c9_sp, c9_s.pubkey(), 0, POS_SCALE), &payer, &[&payer, &c9_l, &c9_s]);
 
-    let k_long_pre_crank = read_u64(&svm, &comp_mkt2, 304);
+    let k_long_pre_crank = read_u64(&svm, &comp_mkt2, MKT_K_LONG);
     let mut cu_crank = 0u64;
     for step in 1..=4u64 {
         let sl = s0 + 20 + step * 2;
@@ -2612,8 +2649,8 @@ fn main() {
         write_feed(&mut svm, 115 * POS_SCALE, 50_000, sl);
         cu_crank = send_ok_assert_log(&mut svm, ix_crank(), &payer, &[&payer], "Program log: 0x1,");
     }
-    assert_eq!(read_u64(&svm, &comp_mkt2, 112), 115 * POS_SCALE, "OracleAdapter converged smoothly to $115!");
-    let k_long_delta = read_u64(&svm, &comp_mkt2, 304) - k_long_pre_crank;
+    assert_eq!(read_u64(&svm, &comp_mkt2, MKT_MARK_PRICE), 115 * POS_SCALE, "OracleAdapter converged smoothly to $115!");
+    let k_long_delta = read_u64(&svm, &comp_mkt2, MKT_K_LONG) - k_long_pre_crank;
     assert!(k_long_delta > 15 * POS_SCALE, "PR #9 crank funding guard fix: step 4 MUST pay nonzero funding (kLong delta={} <= 15e6)!", k_long_delta);
     // Cleanly close temporary 1.0 OI & withdraw so `all_pfls4` invariants remain exact!
     send_ok(&mut svm, ix_refresh_leg(prog_id, dex, comp_mkt2, c9_sp, false), &payer, &[&payer]);
@@ -2675,11 +2712,11 @@ fn main() {
     let pyth_fid = [0xABu8; 32];
     let pyth_feed = Keypair::new().pubkey();
     let pyth_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-    let pyth_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+    let pyth_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
     let pyth_adp = pyth_adp_kp.pubkey();
     let (pyth_pda, pyth_bump) = Address::find_program_address(&[b"orac", pyth_adp.as_ref()], &adapter_prog);
     svm.set_account(pyth_feed, Account { lamports: 10_000_000, data: make_pyth_v2(pyth_fid, 10_300_000_000, 5_000_000, -8, 1_750_000_000, s0 + 30, 1), owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
-    send_ok(&mut svm, ix_create_market(prog_id, dex, pyth_mkt, mint, pyth_pda, lp.pubkey(), lp_tok, fee_vault, 100 * POS_SCALE, 10, 50, 0, 3000, 2500, 100, 0, 400, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
+    send_ok(&mut svm, ix_create_market(prog_id, dex, pyth_mkt, mint, pyth_pda, lp.pubkey(), 100 * POS_SCALE, 10, 50, 3000, 2500, 100, 0, 400, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
     let mut pyth_init = vec![0u8; 60];
     pyth_init[0] = 0; pyth_init[1] = pyth_bump; pyth_init[2] = 1;
     pyth_init[4..12].copy_from_slice(&30u64.to_le_bytes());
@@ -2704,16 +2741,16 @@ fn main() {
     send_err_custom(&mut svm, ix_pyth_crank(), &payer, &[&payer], 300, "Pyth rejects stale publish_time");
     svm.set_account(pyth_feed, Account { lamports: 10_000_000, data: make_pyth_v2(pyth_fid, 10_300_000_000, 5_000_000, -8, 1_750_000_004, s0 + 32, 1), owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
     let cu_pyth = send_ok_assert_log(&mut svm, ix_pyth_crank(), &payer, &[&payer], "Program log: 0x1,");
-    assert_eq!(read_u64(&svm, &pyth_mkt, 112), 103 * POS_SCALE, "Pyth V2 parsed $103.00 (expo -8 -> E6)!");
+    assert_eq!(read_u64(&svm, &pyth_mkt, MKT_MARK_PRICE), 103 * POS_SCALE, "Pyth V2 parsed $103.00 (expo -8 -> E6)!");
 
     // (b) Chainlink OCR2 Parser Test ($100 -> $102.50, ring-buffer wraparound live_cursor=0, live_len=4, decimals=8)
     let cl_feed = Keypair::new().pubkey();
     let cl_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-    let cl_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+    let cl_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
     let cl_adp = cl_adp_kp.pubkey();
     let (cl_pda, cl_bump) = Address::find_program_address(&[b"orac", cl_adp.as_ref()], &adapter_prog);
     svm.set_account(cl_feed, Account { lamports: 10_000_000, data: make_chainlink_ocr2(8, 4, 0, s0 + 32, 10_250_000_000i128), owner: cl_prog_id, executable: false, rent_epoch: 0 }).unwrap();
-    send_ok(&mut svm, ix_create_market(prog_id, dex, cl_mkt, mint, cl_pda, lp.pubkey(), lp_tok, fee_vault, 100 * POS_SCALE, 10, 50, 0, 3000, 2500, 100, 0, 400, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
+    send_ok(&mut svm, ix_create_market(prog_id, dex, cl_mkt, mint, cl_pda, lp.pubkey(), 100 * POS_SCALE, 10, 50, 3000, 2500, 100, 0, 400, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
     let mut cl_init = vec![0u8; 28];
     cl_init[0] = 0; cl_init[1] = cl_bump; cl_init[2] = 2;
     cl_init[4..12].copy_from_slice(&10u64.to_le_bytes());
@@ -2729,18 +2766,18 @@ fn main() {
         AccountMeta::new_readonly(cl_feed, false), AccountMeta::new_readonly(cl_pda, false),
         AccountMeta::new_readonly(prog_id, false),
     ], data: vec![1] }, &payer, &[&payer], "Program log: 0x1,");
-    assert_eq!(read_u64(&svm, &cl_mkt, 112), 102_500_000, "Chainlink OCR2 parsed $102.50 with ring wraparound!");
+    assert_eq!(read_u64(&svm, &cl_mkt, MKT_MARK_PRICE), 102_500_000, "Chainlink OCR2 parsed $102.50 with ring wraparound!");
 
     // (c) Switchboard On-Demand Parser Test ($100 -> $104.00, full 128-bit PRECISION=18 scaling!)
     let sb_feed = Keypair::new().pubkey();
     let sb_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-    let sb_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+    let sb_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
     let sb_adp = sb_adp_kp.pubkey();
     let (sb_pda, sb_bump) = Address::find_program_address(&[b"orac", sb_adp.as_ref()], &adapter_prog);
     let sb_val: i128 = 104i128 * 1_000_000_000_000_000_000i128;
     let sb_std: i128 = 100_000_000_000_000_000i128;
     svm.set_account(sb_feed, Account { lamports: 10_000_000, data: make_switchboard(sb_val, sb_std, 5, s0 + 34), owner: sb_prog_id, executable: false, rent_epoch: 0 }).unwrap();
-    send_ok(&mut svm, ix_create_market(prog_id, dex, sb_mkt, mint, sb_pda, lp.pubkey(), lp_tok, fee_vault, 100 * POS_SCALE, 10, 50, 0, 3000, 2500, 100, 0, 400, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
+    send_ok(&mut svm, ix_create_market(prog_id, dex, sb_mkt, mint, sb_pda, lp.pubkey(), 100 * POS_SCALE, 10, 50, 3000, 2500, 100, 0, 400, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
     let mut sb_init = vec![0u8; 28];
     sb_init[0] = 0; sb_init[1] = sb_bump; sb_init[2] = 3;
     sb_init[4..12].copy_from_slice(&10u64.to_le_bytes());
@@ -2756,11 +2793,11 @@ fn main() {
         AccountMeta::new_readonly(sb_feed, false), AccountMeta::new_readonly(sb_pda, false),
         AccountMeta::new_readonly(prog_id, false),
     ], data: vec![1] }, &payer, &[&payer], "Program log: 0x1,");
-    assert_eq!(read_u64(&svm, &sb_mkt, 112), 104 * POS_SCALE, "Switchboard On-Demand parsed $104.00 (128-bit E18 -> E6)!");
+    assert_eq!(read_u64(&svm, &sb_mkt, MKT_MARK_PRICE), 104 * POS_SCALE, "Switchboard On-Demand parsed $104.00 (128-bit E18 -> E6)!");
 
     // (d) 2-Leg Composite Ratio Market (`Pyth V2 $500` / `Chainlink OCR2 $125` = `4.00` — e.g. STOXX/SOL!)
     let rat_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-    let rat_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+    let rat_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
     let rat_adp = rat_adp_kp.pubkey();
     let (rat_pda, rat_bump) = Address::find_program_address(&[b"orac", rat_adp.as_ref()], &adapter_prog);
     let stoxx_feed = Keypair::new().pubkey();
@@ -2768,7 +2805,7 @@ fn main() {
     let stoxx_fid  = [0x55u8; 32];
     svm.set_account(stoxx_feed, Account { lamports: 10_000_000, data: make_pyth_v2(stoxx_fid, 50_000_000_000, 10_000_000, -8, 1_750_000_007, s0 + 36, 1), owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
     svm.set_account(sol_feed,   Account { lamports: 10_000_000, data: make_chainlink_ocr2(8, 4, 2, s0 + 36, 12_500_000_000i128), owner: cl_prog_id, executable: false, rent_epoch: 0 }).unwrap();
-    send_ok(&mut svm, ix_create_market(prog_id, dex, rat_mkt, mint, rat_pda, lp.pubkey(), lp_tok, fee_vault, 3_950_000, 10, 50, 0, 3000, 2500, 100, 0, 400, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
+    send_ok(&mut svm, ix_create_market(prog_id, dex, rat_mkt, mint, rat_pda, lp.pubkey(), 3_950_000, 10, 50, 3000, 2500, 100, 0, 400, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
     let mut rat_init = vec![0u8; 60];
     rat_init[0] = 0; rat_init[1] = rat_bump; rat_init[2] = 1; rat_init[3] = 2;
     rat_init[4..12].copy_from_slice(&30u64.to_le_bytes());
@@ -2785,14 +2822,14 @@ fn main() {
         AccountMeta::new_readonly(stoxx_feed, false), AccountMeta::new_readonly(rat_pda, false),
         AccountMeta::new_readonly(prog_id, false), AccountMeta::new_readonly(sol_feed, false),
     ], data: vec![1] }, &payer, &[&payer], "Program log: 0x1,");
-    assert_eq!(read_u64(&svm, &rat_mkt, 112), 4 * POS_SCALE, "2-Leg Ratio Pyth($500)/Chainlink($125) converged to exact 4.00!");
+    assert_eq!(read_u64(&svm, &rat_mkt, MKT_MARK_PRICE), 4 * POS_SCALE, "2-Leg Ratio Pyth($500)/Chainlink($125) converged to exact 4.00!");
 
-    // (e) EWMA Smoothing + Hybrid After-Hours 2-Leg STOXX/SOL (100% Zero-Admin: `PushEwmaMark` & `BurnAdmin` dead!)
+    // (e) EWMA Smoothing + Hybrid After-Hours 2-Leg STOXX/SOL (100% Zero-Admin: Op 2/3/4 removed!)
     let ewma_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-    let ewma_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+    let ewma_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
     let ewma_adp = ewma_adp_kp.pubkey();
     let (ewma_pda, ewma_bump) = Address::find_program_address(&[b"orac", ewma_adp.as_ref()], &adapter_prog);
-    send_ok(&mut svm, ix_create_market(prog_id, dex, ewma_mkt, mint, ewma_pda, lp.pubkey(), lp_tok, fee_vault, 4 * POS_SCALE, 10, 50, 0, 3000, 2500, 100, 0, 400, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
+    send_ok(&mut svm, ix_create_market(prog_id, dex, ewma_mkt, mint, ewma_pda, lp.pubkey(), 4 * POS_SCALE, 10, 50, 3000, 2500, 100, 0, 400, 1_000_000 * POS_SCALE), &payer, &[&payer, &lp]);
     let mut ewma_init = vec![0u8; 117];
     ewma_init[0] = 0; ewma_init[1] = ewma_bump; ewma_init[2] = 1; ewma_init[3] = 2; // 100% zero-admin!
     ewma_init[4..12].copy_from_slice(&30u64.to_le_bytes());
@@ -2808,20 +2845,14 @@ fn main() {
         AccountMeta::new_readonly(prog_id, false), AccountMeta::new_readonly(ewma_mkt, false),
         AccountMeta::new_readonly(stoxx_feed, false), AccountMeta::new_readonly(sol_feed, false),
     ], data: ewma_init }, &payer, &[&payer, &ewma_adp_kp]);
-    assert_eq!(svm.get_account(&ewma_adp).unwrap().data[8..40], [0u8; 32], "OracleAdapter unused32B permanently 0 from birth!");
-    // Op 2 (InitEwma): permanently disabled (`PErr.unauthorized = 102`) — zero post-init keypair backdoor!
-    let mut init_ewma_data = vec![0u8; 26];
-    init_ewma_data[0] = 2;
-    init_ewma_data[1] = 1;
-    init_ewma_data[2..10].copy_from_slice(&2000u64.to_le_bytes());
-    init_ewma_data[10..18].copy_from_slice(&500u64.to_le_bytes());
-    init_ewma_data[18..26].copy_from_slice(&(500 * POS_SCALE).to_le_bytes());
-    let ix_init_ewma = Instruction {
-        program_id: adapter_prog,
-        accounts: vec![AccountMeta::new(ewma_adp, true), AccountMeta::new_readonly(lp.pubkey(), false)],
-        data: init_ewma_data,
-    };
-    send_err_custom(&mut svm, ix_init_ewma, &payer, &[&payer, &ewma_adp_kp], 102, "Op 2 InitEwma permanently disabled (102)");
+    // Removed adapter ops 2, 3, 4 MUST fail PErr.invalidInstruction (123)!
+    for dead_op in [2u8, 3u8, 4u8] {
+        send_err_custom(&mut svm, Instruction {
+            program_id: adapter_prog,
+            accounts: vec![AccountMeta::new(ewma_adp, false)],
+            data: vec![dead_op],
+        }, &payer, &[&payer], 123, &format!("OracleAdapter removed op {} fails Custom(123)", dead_op));
+    }
 
     let ix_ewma_crank = || Instruction {
         program_id: adapter_prog,
@@ -2832,24 +2863,14 @@ fn main() {
         ],
         data: vec![1],
     };
-    let ix_push_ewma = |signer: Address, mark_e6: u64| {
-        let mut d = vec![0u8; 9];
-        d[0] = 3;
-        d[1..9].copy_from_slice(&mark_e6.to_le_bytes());
-        Instruction {
-            program_id: adapter_prog,
-            accounts: vec![AccountMeta::new(ewma_adp, false), AccountMeta::new_readonly(signer, true)],
-            data: d,
-        }
-    };
 
     // (e1) Live hours: STOXX jumps $500 -> $510 (fresh Pyth), SOL=$125 (fresh Chainlink)
     let mut c5: Clock = svm.get_sysvar(); c5.slot = s0 + 40; c5.unix_timestamp = 1_750_000_010; svm.set_sysvar(&c5);
     svm.set_account(stoxx_feed, Account { lamports: 10_000_000, data: make_pyth_v2(stoxx_fid, 51_000_000_000, 10_000_000, -8, 1_750_000_009, s0 + 40, 1), owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
     svm.set_account(sol_feed,   Account { lamports: 10_000_000, data: make_chainlink_ocr2(8, 4, 2, s0 + 40, 12_500_000_000i128), owner: cl_prog_id, executable: false, rent_epoch: 0 }).unwrap();
     let cu_ewma_live = send_ok_assert_log(&mut svm, ix_ewma_crank(), &payer, &[&payer], "Program log: 0x1,");
-    assert_eq!(read_u64(&svm, &ewma_adp, 328), 502 * POS_SCALE, "Live EWMA(20%) $500->$510 = $502.00!");
-    assert_eq!(read_u64(&svm, &ewma_mkt, 112), 4_016_000, "Live EWMA STOXX/SOL = 502/125 = 4.016!");
+    assert_eq!(read_u64(&svm, &ewma_adp, ADP_EWMA_PRICE), 502 * POS_SCALE, "Live EWMA(20%) $500->$510 = $502.00!");
+    assert_eq!(read_u64(&svm, &ewma_mkt, MKT_MARK_PRICE), 4_016_000, "Live EWMA STOXX/SOL = 502/125 = 4.016!");
 
     // (e2) After-hours: STOXX closes (stale by +3,600s > 30s!), SOL moves live $125 -> $128!
     let mut c6: Clock = svm.get_sysvar(); c6.slot = s0 + 42; c6.unix_timestamp = 1_750_003_610; svm.set_sysvar(&c6);
@@ -2861,31 +2882,22 @@ fn main() {
     send_err_custom(&mut svm, ix_ewma_crank(), &payer, &[&payer], 300, "After-hours still rejects stale 24/7 quote feed");
     svm.set_account(sol_feed,   Account { lamports: 10_000_000, data: make_chainlink_ocr2(8, 4, 2, s0 + 42, 12_800_000_000i128), owner: cl_prog_id, executable: false, rent_epoch: 0 }).unwrap();
     let cu_ewma_ah = send_ok_assert_log(&mut svm, ix_ewma_crank(), &payer, &[&payer], "Program log: 0x1,");
-    assert_eq!(read_u64(&svm, &ewma_adp, 328), 502 * POS_SCALE, "After-hours carries EWMA base=$502!");
-    assert_eq!(read_u64(&svm, &ewma_mkt, 112), 3_921_875, "After-hours STOXX/SOL = 502/128 = 3.921875!");
-
-    // (e3) Bounty-5 Zero-Admin: Op 3 (`PushEwmaMark`) and Op 4 (`BurnAdmin`) unconditionally fail `Custom(102)`!
-    send_err_custom(&mut svm, ix_push_ewma(attacker.pubkey(), 510 * POS_SCALE), &payer, &[&payer, &attacker], 102, "PushEwmaMark permanently disabled (102)");
-    send_err_custom(&mut svm, ix_push_ewma(lp.pubkey(), 520 * POS_SCALE), &payer, &[&payer, &lp], 102, "PushEwmaMark permanently disabled even for creator (102)");
-    send_err_custom(&mut svm, Instruction {
-        program_id: adapter_prog,
-        accounts: vec![AccountMeta::new(ewma_adp, true), AccountMeta::new_readonly(lp.pubkey(), false)],
-        data: vec![4],
-    }, &payer, &[&payer, &ewma_adp_kp], 102, "BurnAdmin permanently disabled (102)");
+    assert_eq!(read_u64(&svm, &ewma_adp, ADP_EWMA_PRICE), 502 * POS_SCALE, "After-hours carries EWMA base=$502!");
+    assert_eq!(read_u64(&svm, &ewma_mkt, MKT_MARK_PRICE), 3_921_875, "After-hours STOXX/SOL = 502/128 = 3.921875!");
 
     // (e4) Market re-open: Pyth STOXX resumes live at $512.00 -> EWMA smoothly blends $502->$512 (20%) = $504.00!
     let mut c8: Clock = svm.get_sysvar(); c8.slot = s0 + 46; c8.unix_timestamp = 1_750_003_620; svm.set_sysvar(&c8);
     svm.set_account(stoxx_feed, Account { lamports: 10_000_000, data: make_pyth_v2(stoxx_fid, 51_200_000_000, 10_000_000, -8, 1_750_003_619, s0 + 46, 1), owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
     svm.set_account(sol_feed,   Account { lamports: 10_000_000, data: make_chainlink_ocr2(8, 4, 2, s0 + 46, 12_800_000_000i128), owner: cl_prog_id, executable: false, rent_epoch: 0 }).unwrap();
     send_ok_assert_log(&mut svm, ix_ewma_crank(), &payer, &[&payer], "Program log: 0x1,");
-    assert_eq!(read_u64(&svm, &ewma_adp, 328), 504_000_000, "Market re-open smoothly blends EWMA $502->$512 = $504.00!");
+    assert_eq!(read_u64(&svm, &ewma_adp, ADP_EWMA_PRICE), 504_000_000, "Market re-open smoothly blends EWMA $502->$512 = $504.00!");
     println!(
         "       Oracle Parsers: PythV2={} CU, ChainlinkOCR2={} CU, Switchboard128={} CU, Ratio(Pyth/CL)={} CU, EWMA(live={} / AH={} CU, zero-admin)",
         cu_pyth, cu_cl, cu_sb, cu_ratio, cu_ewma_live, cu_ewma_ah
     );
 
     // 9B: Pure 0-Signer CPI-Out PropAMM Composition (Single-Signer Taker Open & Close, 100% EOA LP Custody!)
-    let comp_mkt2_mid = read_u64(&svm, &comp_mkt2, 8);
+    let comp_mkt2_mid = read_u64(&svm, &comp_mkt2, MKT_MARKET_ID);
     let mtch_ctx = create_prog_acc(&mut svm, &matcher_prog, PROP_AMM_SIZE);
     send_ok(
         &mut svm,
@@ -2960,7 +2972,7 @@ fn main() {
         ix_trade_with_matcher(prog_id, dex, comp_mkt2, taker_pfl, taker_kp.pubkey(), lp_pfl, matcher_prog, mtch_ctx, None, 1, true, 2 * POS_SCALE, 113 * POS_SCALE),
         &payer, &[&payer, &taker_kp],
     );
-    assert_eq!(read_u64(&svm, &comp_mkt2, 256), 0, "OI must return to 0 after single-signer close!");
+    assert_eq!(read_u64(&svm, &comp_mkt2, MKT_OI_LONG), 0, "OI must return to 0 after single-signer close!");
     assert_eq!(pfl_total_capital(&svm, &lp_pfl), 504_140_000, "LP must earn ANOTHER exact $2.07 spread on 2.0 close at Bid $113.965!");
 
     // LP owner withdraws $100 DIRECTLY from their EOA-owned portfolio (ZERO PDA custody!)
@@ -2986,11 +2998,11 @@ fn main() {
     let (cu_crank_bundle, wire_crank_bundle, cu_k4_liq) = {
         let b_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
         let (b_vault, b_bump) = derive_dex_vault(&prog_id, &b_dex);
-        send_ok(&mut svm, ix_init_dex(prog_id, b_dex, dex_admin.pubkey(), mint, b_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, b_bump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_init_dex(prog_id, b_dex, dex_admin.pubkey(), mint, b_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, b_bump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
         let b_sol_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
         let b_eth_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-        let b_sol_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
-        let b_eth_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+        let b_sol_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
+        let b_eth_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
         let b_sol_adp = b_sol_adp_kp.pubkey();
         let b_eth_adp = b_eth_adp_kp.pubkey();
         let (b_sol_pda, b_sol_bump) = Address::find_program_address(&[b"orac", b_sol_adp.as_ref()], &adapter_prog);
@@ -3010,8 +3022,8 @@ fn main() {
         write_custom(&mut svm, b_sol_feed, 100 * POS_SCALE, b_sl0);
         write_custom(&mut svm, b_eth_feed, 100 * POS_SCALE, b_sl0);
         // maxMoveBps=75 (0.75%/slot), mmBps=500 (5%), liqFeeBps=100 (1%), maxStaleness=150 -> K+1=5 compounded safe (486 <= 500)!
-        send_ok(&mut svm, ix_create_market(prog_id, b_dex, b_sol_mkt, mint, b_sol_pda, dex_admin.pubkey(), admin_tok, fee_vault, 100 * POS_SCALE, 20, 150, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
-        send_ok(&mut svm, ix_create_market(prog_id, b_dex, b_eth_mkt, mint, b_eth_pda, dex_admin.pubkey(), admin_tok, fee_vault, 100 * POS_SCALE, 20, 150, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_create_market(prog_id, b_dex, b_sol_mkt, mint, b_sol_pda, dex_admin.pubkey(), 100 * POS_SCALE, 20, 150, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_create_market(prog_id, b_dex, b_eth_mkt, mint, b_eth_pda, dex_admin.pubkey(), 100 * POS_SCALE, 20, 150, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
         let b_sol_ins = create_prog_acc(&mut svm, &prog_id, INS_SIZE);
         send_ok(&mut svm, ix_deposit_insurance(prog_id, b_dex, b_sol_mkt, b_sol_ins, lp.pubkey(), lp_tok, mint, b_vault, TOKEN_PROGRAM_ID, 500 * POS_SCALE), &payer, &[&payer, &lp]);
         for (adp_kp, mkt, fd, bump) in [(&b_sol_adp_kp, b_sol_mkt, b_sol_feed, b_sol_bump), (&b_eth_adp_kp, b_eth_mkt, b_eth_feed, b_eth_bump)] {
@@ -3094,7 +3106,7 @@ fn main() {
         }
         // Refresh U right at MM boundary (~$52 capital vs ~$47.6 MM): still healthy!
         send_ok(&mut svm, ix_refresh_leg(prog_id, b_dex, b_sol_mkt, u_pfl, false), &payer, &[&payer]);
-        let ins_before_k4 = read_u64(&svm, &b_sol_mkt, 224);
+        let ins_before_k4 = read_u64(&svm, &b_sol_mkt, MKT_INSURANCE);
         // K+1=5 consecutive censored oracle slots (-0.7%/step, ZERO liquidations!)
         for st in 10..=14u64 {
             let sl = b_sl0 + st * 2;
@@ -3103,10 +3115,18 @@ fn main() {
             write_custom(&mut svm, b_sol_feed, p_sol, sl);
             send_ok(&mut svm, ix_b_crank(b_sol_adp, b_sol_mkt, b_sol_feed, b_sol_pda), &payer, &[&payer]);
         }
-        // Honest leader arrives and liquidates U: ZERO bad debt & I_SOL bit-for-bit untouched!
-        let cu_k4 = send_ok(&mut svm, ix_liquidate(prog_id, b_dex, b_sol_mkt, u_pfl, keeper_tok, mint, b_vault, TOKEN_PROGRAM_ID), &payer, &[&payer]);
-        assert_eq!(read_u64(&svm, &b_sol_mkt, 224), ins_before_k4, "K+1=5 censored oracle slots produced ZERO bad debt (I_SOL untouched)!");
-        assert_dex_invariants(&svm, &b_dex, &b_vault, &[b_sol_mkt, b_eth_mkt], &[h_pfl, lp_b_pfl, u_pfl], "post-9C-atomic-bundle-and-k4");
+        // S1(a): U is solvent (shortfall == 0) after K+1=5 censored slots -> mode=0 Pure ADL fails Custom(103),
+        // while mode=1 takeover liquidates cleanly with ZERO bad debt, ZERO ADL, and I_SOL untouched!
+        send_err_custom(&mut svm, ix_liquidate(prog_id, b_dex, b_sol_mkt, u_pfl, keeper_tok, mint, b_vault, TOKEN_PROGRAM_ID), &payer, &[&payer], 103, "9C S1(a): mode=0 on solvent K+1=5 leg rejected");
+        let k_b_tok = create_tok_acc(&mut svm, &mint, &keeper.pubkey(), 1_000 * POS_SCALE);
+        let k_b_pfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        send_ok(&mut svm, ix_init_portfolio(prog_id, b_dex, k_b_pfl, keeper.pubkey()), &payer, &[&payer, &keeper]);
+        send_ok(&mut svm, ix_deposit_collateral(prog_id, b_dex, k_b_pfl, keeper.pubkey(), k_b_tok, mint, b_vault, TOKEN_PROGRAM_ID, 500 * POS_SCALE), &payer, &[&payer, &keeper]);
+        let cu_k4 = send_ok(&mut svm, ix_liquidate_ext(prog_id, b_dex, b_sol_mkt, u_pfl, keeper_tok, mint, b_vault, TOKEN_PROGRAM_ID, 1, 0, Some((k_b_pfl, keeper.pubkey()))), &payer, &[&payer, &keeper]);
+        assert_eq!(read_u64(&svm, &b_sol_mkt, MKT_INSURANCE), ins_before_k4, "K+1=5 censored oracle slots produced ZERO bad debt (I_SOL untouched)!");
+        assert_eq!(read_u64(&svm, &b_sol_mkt, MKT_ADL_LONG), ADL_ONE, "9C takeover: adlLong == ADL_ONE!");
+        assert_eq!(read_u64(&svm, &b_sol_mkt, MKT_ADL_SHORT), ADL_ONE, "9C takeover: adlShort == ADL_ONE!");
+        assert_dex_invariants(&svm, &b_dex, &b_vault, &[b_sol_mkt, b_eth_mkt], &[h_pfl, lp_b_pfl, u_pfl, k_b_pfl], "post-9C-atomic-bundle-and-k4");
         (cu_bndl, wire_bndl, cu_k4)
     };
     println!(
@@ -3116,21 +3136,21 @@ fn main() {
 
     // =========================================================================
     // SUITE 10: CORE HARDENING + FAIR TRANSPARENT LIQUIDATIONS (NO TTP!)
-    //   10a. Unbounded maxStaleness / exitWindow / warmupSlots!=0 REJECTED!
+    //   10a. Unbounded maxStaleness / exitWindow / invalid fundingCfg REJECTED!
     //   10b. Trade(mode=1) execPrice cross-margin bypass REJECTED!
-    //   10c. Partial Liquidation + Permissionless Counterparty Takeover (ZERO ADL!) + Gradual Fee!
+    //   10c. S1(a) Solvent mode=0 Rejected + Partial Permissionless Takeover (ZERO ADL!) + Gradual Fee!
     // =========================================================================
     // 10a. Unbounded parameter DoS rejections
     let bad_mkt2 = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-    send_err(&mut svm, ix_create_market(prog_id, dex, bad_mkt2, mint, btc_oracle.pubkey(), alice.pubkey(), alice_tok, fee_vault,
-        100 * POS_SCALE, 300_000, 50, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+    send_err(&mut svm, ix_create_market(prog_id, dex, bad_mkt2, mint, btc_oracle.pubkey(), alice.pubkey(),
+        100 * POS_SCALE, 300_000, 50, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
         &payer, &[&payer, &alice], "exitWindow > MAX_EXIT_WINDOW rejected");
-    send_err(&mut svm, ix_create_market(prog_id, dex, bad_mkt2, mint, btc_oracle.pubkey(), alice.pubkey(), alice_tok, fee_vault,
-        100 * POS_SCALE, 20, 50_000, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+    send_err(&mut svm, ix_create_market(prog_id, dex, bad_mkt2, mint, btc_oracle.pubkey(), alice.pubkey(),
+        100 * POS_SCALE, 20, 50_000, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
         &payer, &[&payer, &alice], "maxStaleness > MAX_STALENESS rejected");
-    send_err(&mut svm, ix_create_market(prog_id, dex, bad_mkt2, mint, btc_oracle.pubkey(), alice.pubkey(), alice_tok, fee_vault,
-        100 * POS_SCALE, 20, 50, 1, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
-        &payer, &[&payer, &alice], "non-zero warmupSlots rejected");
+    send_err_custom(&mut svm, ix_create_market_full(prog_id, dex, bad_mkt2, mint, btc_oracle.pubkey(), alice.pubkey(),
+        100 * POS_SCALE, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 20, 50, 1, None, 1),
+        &payer, &[&payer, &alice], 103, "non-zero fundingCfg with 0 irrecFeeBps rejected");
 
     // 10b + 10c on fresh fair-liq market `fair_mkt` ($100, IM=10%, MM=5%, liqFee=1%, maxMove=0.75%)
     let fair_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
@@ -3148,8 +3168,8 @@ fn main() {
     let pv_pfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
     let cp_pfl  = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
 
-    send_ok(&mut svm, ix_create_market(prog_id, dex, fair_mkt, mint, fair_orc.pubkey(), lp.pubkey(), lp_tok, fee_vault,
-        100 * POS_SCALE, 20, 50, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+    send_ok(&mut svm, ix_create_market(prog_id, dex, fair_mkt, mint, fair_orc.pubkey(), lp.pubkey(),
+        100 * POS_SCALE, 20, 50, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
         &payer, &[&payer, &lp]);
     send_ok(&mut svm, ix_init_portfolio(prog_id, dex, vic_pfl, victim.pubkey()), &payer, &[&payer, &victim]);
     send_ok(&mut svm, ix_init_portfolio(prog_id, dex, pv_pfl, pv_lp.pubkey()), &payer, &[&payer, &pv_lp]);
@@ -3167,7 +3187,10 @@ fn main() {
     send_err(&mut svm, ix_trade_ext(prog_id, dex, fair_mkt, vic_pfl, victim.pubkey(), cp_pfl, cparty.pubkey(), 1, 10_000, 93_900_000),
         &payer, &[&payer, &victim, &cparty], "Trade(mode=1) execPrice draining below totalMm rejected");
 
-    // 10c. Fair Partial Liquidation + Permissionless Takeover (**ZERO ADL ON INNOCENT COUNTERPARTY!**)
+    // 10c. S1(a) Regression: solvent below-MM leg (shortfall == 0) MUST reject mode=0 Pure ADL (Custom 103),
+    //      while Fair Partial Permissionless Takeover (mode=1) SUCCEEDS with ZERO ADL!
+    send_err_custom(&mut svm, ix_liquidate(prog_id, dex, fair_mkt, vic_pfl, keeper_tok, mint, dex_vault, TOKEN_PROGRAM_ID),
+        &payer, &[&payer], 103, "10c S1(a): mode=0 Pure ADL on solvent below-MM leg MUST fail Custom(103)");
     let pv_tok_0 = token_amount(&svm, &pv_tok);
     let cu_part_take = send_ok(
         &mut svm,
@@ -3181,9 +3204,9 @@ fn main() {
     assert!(fee_paid > 0 && fee_paid < max_part_fee, "Gradual deficit fee ({}) must be strictly < maxFee ({})!", fee_paid, max_part_fee);
     assert_eq!(read_u64(&svm, &vic_pfl, LEG_HEADER + 48), 6 * POS_SCALE, "Victim must retain 6.0 units after partial liquidation!");
     assert_eq!(read_u64(&svm, &pv_pfl, LEG_HEADER + 48), 4 * POS_SCALE, "Liquidator must hold 4.0 taken-over units!");
-    assert_eq!(read_u64(&svm, &fair_mkt, 256), 10 * POS_SCALE, "OI must stay 10.0 (takeover, no OI destroy)!");
-    assert_eq!(read_u64(&svm, &fair_mkt, 288), ADL_ONE, "adlLong MUST remain ADL_ONE (ZERO ADL)!");
-    assert_eq!(read_u64(&svm, &fair_mkt, 296), ADL_ONE, "adlShort MUST remain ADL_ONE (ZERO ADL)!");
+    assert_eq!(read_u64(&svm, &fair_mkt, MKT_OI_LONG), 10 * POS_SCALE, "OI must stay 10.0 (takeover, no OI destroy)!");
+    assert_eq!(read_u64(&svm, &fair_mkt, MKT_ADL_LONG), ADL_ONE, "adlLong MUST remain ADL_ONE (ZERO ADL)!");
+    assert_eq!(read_u64(&svm, &fair_mkt, MKT_ADL_SHORT), ADL_ONE, "adlShort MUST remain ADL_ONE (ZERO ADL)!");
     send_err(&mut svm, ix_liquidate(prog_id, dex, fair_mkt, vic_pfl, keeper_tok, mint, dex_vault, TOKEN_PROGRAM_ID),
         &payer, &[&payer], "Victim is healthy after partial liquidation!");
 
@@ -3214,7 +3237,7 @@ fn main() {
     let (w_vault, w_bump) = derive_dex_vault(&prog_id, &w_dex);
     send_ok(
         &mut svm,
-        ix_init_dex(prog_id, w_dex, dex_admin.pubkey(), mint, w_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, w_bump, 6, 0, SPL_TOKEN_RENT_MIN),
+        ix_init_dex(prog_id, w_dex, dex_admin.pubkey(), mint, w_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, w_bump, 6, 0, SPL_TOKEN_RENT_MIN),
         &payer,
         &[&payer, &dex_admin],
     );
@@ -3234,11 +3257,11 @@ fn main() {
     for i in 0..MAX_LEGS {
         let mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
         let ins = create_prog_acc(&mut svm, &prog_id, INS_SIZE);
-        // Market i: $100, exitWindow=10, maxStaleness=200, IM=10%, MM=5%, liqFee=1%, tradeFee=0, maxMove=0.95% (K=4 exact), insDraw=25%
+        // Market i: $100, exitWindow=10, maxStaleness=200, IM=10%, MM=5%, liqFee=1%, tradeFee=0, maxMove=0.75% (K+1=5 exact)
         send_ok(
             &mut svm,
-            ix_create_market(prog_id, w_dex, mkt, mint, w_orc_shared.pubkey(), dex_admin.pubkey(), admin_tok, fee_vault,
-                100 * POS_SCALE, 10, 200, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+            ix_create_market(prog_id, w_dex, mkt, mint, w_orc_shared.pubkey(), dex_admin.pubkey(),
+                100 * POS_SCALE, 10, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
             &payer,
             &[&payer, &dex_admin],
         );
@@ -3249,7 +3272,7 @@ fn main() {
             &[&payer, &lp],
         );
         // Also wire an OracleAdapter CPI feed on a second set of adapters? We can rotate oracleAuth later for crank test!
-        let adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+        let adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
         let adp = adp_kp.pubkey();
         let (opda, obump) = Address::find_program_address(&[b"orac", adp.as_ref()], &adapter_prog);
         let feed = Keypair::new().pubkey();
@@ -3390,29 +3413,31 @@ fn main() {
     //   with bounded execPrice spread ($104.00 vs $103.50 mark = +$0.50/unit -> Keeper pays $0.25 to User A).
     w_slot += 1;
     set_slot(&mut svm, w_slot);
-    let m0_oi_0 = read_u64(&svm, &w_mkts[0], 256);
-    let m0_rl_0 = read_u64(&svm, &w_mkts[0], 272);
-    let m0_adl_0 = read_u64(&svm, &w_mkts[0], 288);
+    let m0_oi_0 = read_u64(&svm, &w_mkts[0], MKT_OI_LONG);
+    let m0_rl_0 = read_u64(&svm, &w_mkts[0], MKT_RAW_BASIS_LONG);
+    let m0_adl_0 = read_u64(&svm, &w_mkts[0], MKT_ADL_LONG);
     let mut ho_ixs: Vec<Instruction> = (1..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wk_pfl, false)).collect();
     ho_ixs.push(with_trailing_markets(ix_trade_ext(prog_id, w_dex, w_mkts[0], wu_pfl, w_user.pubkey(), wk_pfl, w_keep.pubkey(), 2, POS_SCALE / 2, 101_200_000), &w_mkts));
     let (cu_handoff_l, wire_handoff_l) = send_ixs_ok_measured(&mut svm, &ho_ixs, &payer, &[&payer, &w_user, &w_keep]);
-    assert_eq!(read_u64(&svm, &w_mkts[0], 256), m0_oi_0, "B4 Long->Long handoff must leave oiLong bit-for-bit invariant!");
-    assert_eq!(read_u64(&svm, &w_mkts[0], 272), m0_rl_0, "B4 Long->Long handoff must leave rawBasisLong invariant!");
-    assert_eq!(read_u64(&svm, &w_mkts[0], 288), m0_adl_0, "B4 Long->Long handoff must leave adlLong invariant!");
+    assert_eq!(read_u64(&svm, &w_mkts[0], MKT_OI_LONG), m0_oi_0, "B4 Long->Long handoff must leave oiLong bit-for-bit invariant!");
+    assert_eq!(read_u64(&svm, &w_mkts[0], MKT_RAW_BASIS_LONG), m0_rl_0, "B4 Long->Long handoff must leave rawBasisLong invariant!");
+    assert_eq!(read_u64(&svm, &w_mkts[0], MKT_ADL_LONG), m0_adl_0, "B4 Long->Long handoff must leave adlLong invariant!");
     assert_eq!(read_u8(&svm, &wk_pfl, 4), 8, "Keeper now holds ALL 8 LEGS!");
     //   Also test B4 mode=3 (Short->Short handoff on mkt 4 from User A to Aux)!
-    let m4_oi_0 = read_u64(&svm, &w_mkts[4], 264);
+    let m4_oi_0 = read_u64(&svm, &w_mkts[4], MKT_OI_SHORT);
     let mut ho_s_ixs: Vec<Instruction> = (1..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wa_pfl, false)).collect();
     ho_s_ixs.push(with_trailing_markets(ix_trade_ext(prog_id, w_dex, w_mkts[4], wu_pfl, w_user.pubkey(), wa_pfl, w_aux.pubkey(), 3, POS_SCALE / 2, 100_200_000), &w_mkts));
     let (cu_handoff_s, _) = send_ixs_ok_measured(&mut svm, &ho_s_ixs, &payer, &[&payer, &w_user, &w_aux]);
-    assert_eq!(read_u64(&svm, &w_mkts[4], 264), m4_oi_0, "B4 Short->Short handoff must leave oiShort bit-for-bit invariant!");
+    assert_eq!(read_u64(&svm, &w_mkts[4], MKT_OI_SHORT), m4_oi_0, "B4 Short->Short handoff must leave oiShort bit-for-bit invariant!");
     assert_dex_invariants(&svm, &w_dex, &w_vault, &w_mkts, &w_all_pfls, "suite11-post-b4-handoff");
 
     // 11.6 LIQUIDATION KEEPER WORST-CASE (8-LEG VICTIM + 8-LEG LIQUIDATOR + A2 POST-ADL RECOVERY!):
     //   Pump mkts 4..7 (User A is Short) over 19 slots (0.7%/slot) to drain freeCapital near 0
     //   without making mkts 4..7 bankrupt (`shortfall == 0`, honoring #109),
-    //   and drop mkt 0 (User A is Long 1.6) 4 slots (-2.8%) so mkt 0 is underwater (`0 < free+lock < legMm`)
-    //   and partial liquidation (`reqQty = 0.8`) restores health (`postEq >= remMm`, honoring #107)!
+    //   and drop mkt 0 (User A is Long 1.6) 4 slots (-2.8%) so mkt 0 is solvent below-MM (`shortfall == 0`):
+    //   verify S1(a) rejects mode=0 on solvent 8-leg portfolio, then drop mkt 0 further so User A is
+    //   bankrupt (`shortfall > 0`) on mkt 0 and 11.6a Tier-3 Pure-ADL fallback closes User A's 1.6 Long
+    //   while Keeper's 0.5 Long stays open -> exact PARTIAL ADL (`0 < oiShort < rawBasisShort`)!
     let mut p0 = 100_700_000u64;
     let mut p_hi = 100_700_000u64;
     for step_idx in 0..19 {
@@ -3429,18 +3454,51 @@ fn main() {
         }
         send_ixs_ok(&mut svm, &step_ixs, &payer, &[&payer, &w_orc_shared]);
     }
-    //   11.6a Worst-Case 8-Leg Tier-3 Fallback Liquidation (`mode = 0`, partial 0.8 on mkt 0 -> triggers partial ADL!)
-    //   Atomic ONE-tx: [7x RefreshLeg(wu_pfl, mkts 1..8) + Liquidate(mode=0, reqQty=0.8, mkt 0, wu_pfl)]!
+    //   11.6a S1(a) check: solvent below-MM 8-leg portfolio MUST reject mode=0 Pure ADL (`Custom(103)`)!
+    {
+        let mut s1a_ixs: Vec<Instruction> = (1..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wu_pfl, false)).collect();
+        s1a_ixs.push(with_trailing_markets(ix_liquidate_ext(prog_id, w_dex, w_mkts[0], wu_pfl, wk_tok, mint, w_vault, TOKEN_PROGRAM_ID, 0, 800_000, None), &w_mkts));
+        send_ixs_err(&mut svm, &s1a_ixs, &payer, &[&payer], "11.6a S1(a): solvent 8-leg mode=0 rejected");
+    }
+    //   11.6b WORST-CASE DOUBLE-8-LEG TAKEOVER (`mode = 1`, `reqQty = 800_000` partial takeover):
+    //   BOTH Victim `wu_pfl` AND Liquidator `wk_pfl` hold ALL 8 LEGS!
+    //   Execute ONE SINGLE ATOMIC TX: [7x RefreshLeg(wu_pfl) + 7x RefreshLeg(wk_pfl) + Liquidate(mode=1, mkt 0)]!
+    //   Leaves `ADL_ONE` bit-for-bit untouched AND leaves `wu_pfl` with 0.8 Long on mkt 0!
+    let m0_oi_pre = read_u64(&svm, &w_mkts[0], MKT_OI_LONG);
+    let m0_rl_pre = read_u64(&svm, &w_mkts[0], MKT_RAW_BASIS_LONG);
+    let m0_rs_pre = read_u64(&svm, &w_mkts[0], MKT_RAW_BASIS_SHORT);
+    let mut take16_ixs: Vec<Instruction> = (1..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wu_pfl, false)).collect();
+    take16_ixs.extend((1..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wk_pfl, false)));
+    take16_ixs.push(with_trailing_markets(ix_liquidate_ext(prog_id, w_dex, w_mkts[0], wu_pfl, wk_tok, mint, w_vault, TOKEN_PROGRAM_ID,
+        1, 800_000, Some((wk_pfl, w_keep.pubkey()))), &w_mkts));
+    let (cu_liq16_takeover, wire_liq16_takeover) = send_ixs_ok_measured(&mut svm, &take16_ixs, &payer, &[&payer, &w_keep]);
+    assert!(cu_liq16_takeover < 200_000 && wire_liq16_takeover <= 1232, "Double-8-leg Takeover exceeded limits: {} CU, {} B", cu_liq16_takeover, wire_liq16_takeover);
+    assert_eq!(read_u64(&svm, &w_mkts[0], MKT_OI_LONG), m0_oi_pre, "Takeover must preserve oiLong!");
+    assert_eq!(read_u64(&svm, &w_mkts[0], MKT_RAW_BASIS_LONG), m0_rl_pre, "Takeover must preserve rawBasisLong!");
+    assert_eq!(read_u64(&svm, &w_mkts[0], MKT_RAW_BASIS_SHORT), m0_rs_pre, "Takeover must preserve rawBasisShort!");
+    assert_eq!(read_u64(&svm, &w_mkts[0], MKT_ADL_LONG), ADL_ONE, "S1(a) Takeover preserves adlLong == ADL_ONE!");
+    assert_eq!(read_u64(&svm, &w_mkts[0], MKT_ADL_SHORT), ADL_ONE, "S1(a) Takeover preserves adlShort == ADL_ONE!");
+
+    //   11.6c WORST-CASE 8-LEG TIER-3 FALLBACK LIQUIDATION (`mode = 0`, bankrupt -> partial ADL + Gap #4B + deficitMode guard):
+    //   Drop mkt 0 further (20 steps of -0.7%) so User A's remaining 0.8 Long is bankrupt (`shortfall > 0`)!
+    for _ in 0..20 {
+        w_slot += 2;
+        set_slot(&mut svm, w_slot);
+        p0 = p0 - (p0 * 7) / 1000;
+        send_ok(&mut svm, ix_update_oracle(prog_id, w_mkts[0], w_orc_shared.pubkey(), p0, 0, 0), &payer, &[&payer, &w_orc_shared]);
+    }
+    //   Atomic ONE-tx: [7x RefreshLeg(wu_pfl, mkts 1..8) + Liquidate(mode=0, mkt 0, wu_pfl)]!
     let mut liq0_ixs: Vec<Instruction> = (1..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wu_pfl, false)).collect();
-    liq0_ixs.push(with_trailing_markets(ix_liquidate_ext(prog_id, w_dex, w_mkts[0], wu_pfl, wk_tok, mint, w_vault, TOKEN_PROGRAM_ID, 0, 800_000, None), &w_mkts));
+    liq0_ixs.push(with_trailing_markets(ix_liquidate_ext(prog_id, w_dex, w_mkts[0], wu_pfl, wk_tok, mint, w_vault, TOKEN_PROGRAM_ID, 0, 0, None), &w_mkts));
     let (cu_liq8_fallback, wire_liq8_fallback) = send_ixs_ok_measured(&mut svm, &liq0_ixs, &payer, &[&payer]);
     assert!(cu_liq8_fallback < 200_000 && wire_liq8_fallback <= 1232, "8-leg fallback Liquidate exceeded limits: {} CU, {} B", cu_liq8_fallback, wire_liq8_fallback);
-    //   Verify partial ADL occurred on mkt 0 (`0 < oiShort < rawBasisShort`, `adlShort < ADL_ONE`)!
-    let m0_oi_adl = read_u64(&svm, &w_mkts[0], 264);
-    let m0_rs_adl = read_u64(&svm, &w_mkts[0], 280);
-    let m0_adls   = read_u64(&svm, &w_mkts[0], 296);
+    //   Verify partial ADL occurred on mkt 0 (`0 < oiShort < rawBasisShort`, `adlShort < ADL_ONE`, `deficitMode == 1`)!
+    let m0_oi_adl = read_u64(&svm, &w_mkts[0], MKT_OI_SHORT);
+    let m0_rs_adl = read_u64(&svm, &w_mkts[0], MKT_RAW_BASIS_SHORT);
+    let m0_adls   = read_u64(&svm, &w_mkts[0], MKT_ADL_SHORT);
     assert!(m0_oi_adl > 0 && m0_oi_adl < m0_rs_adl && m0_adls < ADL_ONE,
         "Expected partial ADL on mkt 0: oi={}, rawS={}, adlS={}", m0_oi_adl, m0_rs_adl, m0_adls);
+    assert_eq!(read_u8(&svm, &w_mkts[0], MKT_DEFICIT_MODE), 1, "Bankrupt Pure ADL must latch deficitMode = 1");
 
     //   11.6a-Gap4B: Asymmetric-ADL Zero-Sum Oracle Settlement Check!
     //   mkt 0 currently has ASYMMETRIC ADL (`oiLong == rawBasisLong`, `oiShort < rawBasisShort`)!
@@ -3448,71 +3506,36 @@ fn main() {
     //   confirm `kShort` drop >= `kLong` rise scaled by rawBasis (ZERO under-collection)!
     w_slot += 2;
     set_slot(&mut svm, w_slot);
-    let k_l0 = read_u64(&svm, &w_mkts[0], 304);
-    let k_s0 = read_u64(&svm, &w_mkts[0], 312);
-    let rl0  = read_u64(&svm, &w_mkts[0], 272) as u128;
-    let rs0  = read_u64(&svm, &w_mkts[0], 280) as u128;
+    let k_l0 = read_u64(&svm, &w_mkts[0], MKT_K_LONG);
+    let k_s0 = read_u64(&svm, &w_mkts[0], MKT_K_SHORT);
+    let rl0  = read_u64(&svm, &w_mkts[0], MKT_RAW_BASIS_LONG) as u128;
+    let rs0  = read_u64(&svm, &w_mkts[0], MKT_RAW_BASIS_SHORT) as u128;
     let p0_up = p0 + (p0 * 5) / 1000;
     send_ok(&mut svm, ix_update_oracle(prog_id, w_mkts[0], w_orc_shared.pubkey(), p0_up, 0, 0), &payer, &[&payer, &w_orc_shared]);
-    let dk_l = (read_u64(&svm, &w_mkts[0], 304) - k_l0) as u128;
-    let dk_s = (k_s0 - read_u64(&svm, &w_mkts[0], 312)) as u128;
+    let dk_l = (read_u64(&svm, &w_mkts[0], MKT_K_LONG) - k_l0) as u128;
+    let dk_s = (k_s0 - read_u64(&svm, &w_mkts[0], MKT_K_SHORT)) as u128;
     assert!(rs0 * dk_s >= rl0 * dk_l, "Gap #4B violation: asymmetric-ADL losing Shorts under-collected ({} < {})!", rs0 * dk_s, rl0 * dk_l);
-    //   Step mkt 0 down so User A's restored 0.8 Long becomes underwater again for 11.6c Takeover!
-    let mut p0_cur = p0_up;
-    for _ in 0..5 {
-        w_slot += 2;
-        set_slot(&mut svm, w_slot);
-        p0_cur = p0_cur - (p0_cur * 7) / 1000;
-        send_ok(&mut svm, ix_update_oracle(prog_id, w_mkts[0], w_orc_shared.pubkey(), p0_cur, 0, 0), &payer, &[&payer, &w_orc_shared]);
-    }
 
-    //   11.6b A2 POST-ADL RECOVERY #1: Post-ADL `Trade(mode = 0)` new open on partially-ADL'd mkt 0!
-    //   Refresh Aux & Keeper legs, then open 0.5 new OI on partially-ADL'd mkt 0!
+    //   Verify Target #1 `deficitMode == 1` rejects new `Trade(mode = 0)` opens (`Custom(115)`)!
     w_slot += 1;
     set_slot(&mut svm, w_slot);
     let mut post_adl_open_ixs: Vec<Instruction> = (0..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wk_pfl, false)).collect();
     post_adl_open_ixs.extend((1..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wa_pfl, false)));
     post_adl_open_ixs.push(with_trailing_markets(ix_trade(prog_id, w_dex, w_mkts[0], wk_pfl, w_keep.pubkey(), wa_pfl, w_aux.pubkey(), 0, 500_000), &w_mkts));
-    let (cu_post_adl_open, wire_post_adl_open) = send_ixs_ok_measured(&mut svm, &post_adl_open_ixs, &payer, &[&payer, &w_keep, &w_aux]);
-    let m0_adls_after_open = read_u64(&svm, &w_mkts[0], 296);
-    assert!(m0_adls_after_open <= m0_adls, "A2 post-ADL open must NEVER inflate adlShort ({} > {})!", m0_adls_after_open, m0_adls);
-    assert_eq!(read_u64(&svm, &w_mkts[0], 256), m0_oi_adl + 500_000, "A2 post-ADL open increased OI cleanly!");
-
-    //   11.6c A2 POST-ADL RECOVERY #2 + WORST-CASE DOUBLE-8-LEG TAKEOVER (`mode = 1`):
-    //   BOTH Victim (wu_pfl, 8 legs) AND Liquidator (wk_pfl, 8 legs!) hold ALL 8 LEGS on a partially-ADL'd market!
-    //   Test ONE SINGLE ATOMIC TX: [7x RefreshLeg(wu_pfl) + 7x RefreshLeg(wk_pfl) + Liquidate(mode=1, mkt 0)]!
-    w_slot += 1;
-    set_slot(&mut svm, w_slot);
-    let m0_oi_pre = read_u64(&svm, &w_mkts[0], 256);
-    let m0_rl_pre = read_u64(&svm, &w_mkts[0], 272);
-    let m0_rs_pre = read_u64(&svm, &w_mkts[0], 280);
-    let m0_adll_pre = read_u64(&svm, &w_mkts[0], 288);
-    let m0_adls_pre = read_u64(&svm, &w_mkts[0], 296);
-    let mut take16_ixs: Vec<Instruction> = (1..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wu_pfl, false)).collect();
-    take16_ixs.extend((1..MAX_LEGS).map(|i| ix_refresh_leg(prog_id, w_dex, w_mkts[i], wk_pfl, false)));
-    take16_ixs.push(with_trailing_markets(ix_liquidate_ext(prog_id, w_dex, w_mkts[0], wu_pfl, wk_tok, mint, w_vault, TOKEN_PROGRAM_ID,
-        1, 0, Some((wk_pfl, w_keep.pubkey()))), &w_mkts));
-    let (cu_liq16_takeover, wire_liq16_takeover) = send_ixs_ok_measured(&mut svm, &take16_ixs, &payer, &[&payer, &w_keep]);
-    assert!(cu_liq16_takeover < 200_000 && wire_liq16_takeover <= 1232, "Double-8-leg Takeover exceeded limits: {} CU, {} B", cu_liq16_takeover, wire_liq16_takeover);
-    //   Verify Post-ADL Takeover preserved ALL market OI/rawBasis/ADL fields BIT-FOR-BIT!
-    assert_eq!(read_u64(&svm, &w_mkts[0], 256), m0_oi_pre, "Post-ADL Takeover must preserve oiLong!");
-    assert_eq!(read_u64(&svm, &w_mkts[0], 272), m0_rl_pre, "Post-ADL Takeover must preserve rawBasisLong!");
-    assert_eq!(read_u64(&svm, &w_mkts[0], 280), m0_rs_pre, "Post-ADL Takeover must preserve rawBasisShort!");
-    assert_eq!(read_u64(&svm, &w_mkts[0], 288), m0_adll_pre, "Post-ADL Takeover must preserve adlLong!");
-    assert_eq!(read_u64(&svm, &w_mkts[0], 296), m0_adls_pre, "Post-ADL Takeover must preserve adlShort!");
+    send_ixs_err(&mut svm, &post_adl_open_ixs, &payer, &[&payer, &w_keep, &w_aux], "Target #1: Trade(mode=0) rejected while deficitMode == 1");
 
     // 11.7 CRANK WORST-CASE: 8 dedicated adminless markets created directly with `w_orac_pdas[i]` as `oracleAuth`
     //      and cranked via `OracleAdapter` CPI (zero `UpdateMarketAuth` rotation needed on adminless markets!)
     let mut w_adp_mkts = Vec::new();
     for i in 0..MAX_LEGS {
         let adp_m = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-        let adp_a_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+        let adp_a_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
         let adp_a = adp_a_kp.pubkey();
         let (opda, obump) = Address::find_program_address(&[b"orac", adp_a.as_ref()], &adapter_prog);
         send_ok(
             &mut svm,
-            ix_create_market(prog_id, w_dex, adp_m, mint, opda, dex_admin.pubkey(), admin_tok, fee_vault,
-                100 * POS_SCALE, 10, 200, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE),
+            ix_create_market(prog_id, w_dex, adp_m, mint, opda, dex_admin.pubkey(),
+                100 * POS_SCALE, 10, 200, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE),
             &payer,
             &[&payer, &dex_admin],
         );
@@ -3544,7 +3567,7 @@ fn main() {
     let mut cpi_crank_total_cu = 0u64;
     for i in 0..MAX_LEGS {
         let (adp_m, adp_a, opda) = w_adp_mkts[i];
-        let cur_p = read_u64(&svm, &adp_m, 112);
+        let cur_p = read_u64(&svm, &adp_m, MKT_MARK_PRICE);
         let mut fd = vec![0u8; 32];
         fd[0..4].copy_from_slice(&0x44454546u32.to_le_bytes());
         fd[8..16].copy_from_slice(&((cur_p * 1009) / 1000).to_le_bytes());
@@ -3585,7 +3608,7 @@ fn main() {
     for i in 0..MAX_LEGS {
         // Force-close all (Long, Short) pairs among the 4 portfolios until OI == 0
         for _round in 0..6 {
-            if read_u64(&svm, &w_mkts[i], 256) == 0 { break; }
+            if read_u64(&svm, &w_mkts[i], MKT_OI_LONG) == 0 { break; }
             for &p_l in &w_all_pfls {
                 for &p_s in &w_all_pfls {
                     if p_l == p_s { continue; }
@@ -3612,8 +3635,7 @@ fn main() {
     println!("       User 16-leg Trade    [16xRef + Trade]         : {:>6} CU | {:>4} B / 1232 B", cu_user_16trd, wire_user_16trd);
     println!("       B4 Position Hand-Off [7xRef + L->L / S->S]    : {:>6} / {:>5} CU | {:>4} B (OI/ADL bit-for-bit invariant!)", cu_handoff_l, cu_handoff_s, wire_handoff_l);
     println!("       Keeper 8-leg Liq(m0) [7xRef + Fallback]       : {:>6} CU | {:>4} B / 1232 B", cu_liq8_fallback, wire_liq8_fallback);
-    println!("       A2 Post-ADL Open     [15xRef + Trade(m0)]     : {:>6} CU | {:>4} B / 1232 B (adl monotone!)", cu_post_adl_open, wire_post_adl_open);
-    println!("       Keeper 16-leg Liq(m1)[14xRef + Takeover(ADL)] : {:>6} CU | {:>4} B / 1232 B", cu_liq16_takeover, wire_liq16_takeover);
+    println!("       Keeper 16-leg Liq(m1)[14xRef + Takeover]      : {:>6} CU | {:>4} B / 1232 B (ADL_ONE preserved!)", cu_liq16_takeover, wire_liq16_takeover);
     println!("       Crank 8-mkt Batch    [8x UpdateOracle 1 tx]   : {:>6} CU | {:>4} B / 1232 B", cu_crank_8orc, wire_8orc);
     println!("       Crank 8-mkt CPI/Sweep[OracleAdapter max/8x]   : {:>6} / {:>5} CU | ForceClose max={} CU, Resolve max={} CU", cpi_crank_max_cu, cpi_crank_total_cu, max_fc_cu, max_res_cu);
     // =========================================================================
@@ -3662,7 +3684,7 @@ fn main() {
     let (r_vault, r_bump) = derive_dex_vault(&prog_id, &r_dex);
     send_ok(
         &mut svm,
-        ix_init_dex(prog_id, r_dex, dex_admin.pubkey(), mint, r_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, r_bump, 6, 0, SPL_TOKEN_RENT_MIN),
+        ix_init_dex(prog_id, r_dex, dex_admin.pubkey(), mint, r_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, r_bump, 6, 0, SPL_TOKEN_RENT_MIN),
         &payer,
         &[&payer, &dex_admin],
     );
@@ -3710,8 +3732,8 @@ fn main() {
     let r_zero_addr = Address::from([0u8; 32]);
     send_err_custom(
         &mut svm,
-        ix_create_market_with_reward(prog_id, r_dex, r_bad_mkt, mint, r_orc.pubkey(), r_trader.pubkey(), r_trader_tok, fee_vault,
-            100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 100, 75, 2500, 1_000_000 * POS_SCALE, 0,
+        ix_create_market_with_reward(prog_id, r_dex, r_bad_mkt, mint, r_orc.pubkey(), r_trader.pubkey(),
+            100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 100, 75, 1_000_000 * POS_SCALE, 1,
             10_001, Keypair::new().pubkey()),
         &payer,
         &[&payer, &r_trader],
@@ -3720,8 +3742,8 @@ fn main() {
     );
     send_err_custom(
         &mut svm,
-        ix_create_market_with_reward(prog_id, r_dex, r_bad_mkt, mint, r_orc.pubkey(), r_trader.pubkey(), r_trader_tok, fee_vault,
-            100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 100, 75, 2500, 1_000_000 * POS_SCALE, 0,
+        ix_create_market_with_reward(prog_id, r_dex, r_bad_mkt, mint, r_orc.pubkey(), r_trader.pubkey(),
+            100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 100, 75, 1_000_000 * POS_SCALE, 1,
             5000, r_zero_addr),
         &payer,
         &[&payer, &r_trader],
@@ -3755,7 +3777,6 @@ fn main() {
     for i in 0..MAX_LEGS {
         let creator = Keypair::new();
         svm.airdrop(&creator.pubkey(), 1_000_000_000).unwrap();
-        let creator_tok = create_tok_acc(&mut svm, &mint, &creator.pubkey(), 0);
 
         let mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
         let cfg_kp = create_prog_acc_kp(&mut svm, &rew_prog, REW_SIZE);
@@ -3766,8 +3787,8 @@ fn main() {
         send_ok(
             &mut svm,
             ix_create_market_with_reward(
-                prog_id, r_dex, mkt, mint, r_orc.pubkey(), creator.pubkey(), creator_tok, fee_vault,
-                100 * POS_SCALE, 10, 2000, 0, 1000, 500, 100, 100, 75, 2500, 1_000_000 * POS_SCALE, 0,
+                prog_id, r_dex, mkt, mint, r_orc.pubkey(), creator.pubkey(),
+                100 * POS_SCALE, 10, 2000, 0, 1000, 500, 100, 100, 75, 1_000_000 * POS_SCALE, 1,
                 reward_bps_cfg[i], rew_pda,
             ),
             &payer,
@@ -3893,18 +3914,18 @@ fn main() {
         expected_rew[i] = rew_fee;
         expected_ins[i] = ins_fee;
         total_expected_rew += rew_fee;
-        assert_eq!(read_u64(&svm, &r_mkts[i], 360), rew_fee, "Market {} rewardAccrued mismatch", i);
-        assert_eq!(read_u64(&svm, &r_mkts[i], 224), ins_fee, "Market {} insurance split mismatch", i);
+        assert_eq!(read_u64(&svm, &r_mkts[i], MKT_REWARD_ACCRUED), rew_fee, "Market {} rewardAccrued mismatch", i);
+        assert_eq!(read_u64(&svm, &r_mkts[i], MKT_INSURANCE), ins_fee, "Market {} insurance split mismatch", i);
     }
     assert_eq!(read_u8(&svm, &r_trader_pfl, 4), 8, "Single user holds ALL 8 cross-margin legs!");
-    assert_eq!(read_u64(&svm, &r_dex, 200), total_expected_rew, "Dex.totalRewards mismatch!");
+    assert_eq!(read_u64(&svm, &r_dex, DEX_TOTAL_REWARDS), total_expected_rew, "Dex.totalRewards mismatch!");
     assert_dex_invariants(&svm, &r_dex, &r_vault, &r_mkts, &[r_trader_pfl, r_mm_pfl], "suite13-post-8leg-open");
 
-    // 13.4 Core isolation checks: dexAdmin SweepSurplus cannot touch totalRewards; unauthorized ClaimReward rejected!
+    // 13.4 Core isolation checks: removed Op 20 SweepSurplus fails Custom(123); unauthorized ClaimReward rejected!
     send_err_custom(
         &mut svm,
-        ix_sweep_surplus(prog_id, r_dex, dex_admin.pubkey(), mint, r_vault, fee_vault, TOKEN_PROGRAM_ID, 0),
-        &payer, &[&payer, &dex_admin], 103, "dexAdmin SweepSurplus must NEVER steal totalRewards!",
+        Instruction { program_id: prog_id, accounts: vec![AccountMeta::new(r_dex, false)], data: vec![20] },
+        &payer, &[&payer], 123, "Removed Op 20 SweepSurplus fails Custom(123)!",
     );
     send_err_custom(
         &mut svm,
@@ -3923,13 +3944,13 @@ fn main() {
             ix_start_epoch(rew_prog, r_cfgs[i], ep1, r_dex, r_mkts[i], r_pdas[i], mint, r_vault, r_q_vaults[i], TOKEN_PROGRAM_ID, prog_id),
             &payer, &[&payer],
         );
-        assert_eq!(read_u64(&svm, &r_mkts[i], 360), 0, "Mkt {} rewardAccrued pulled into Epoch 1", i);
+        assert_eq!(read_u64(&svm, &r_mkts[i], MKT_REWARD_ACCRUED), 0, "Mkt {} rewardAccrued pulled into Epoch 1", i);
         assert_eq!(token_amount(&svm, &r_q_vaults[i]), expected_rew[i], "Mkt {} quoteVault funded", i);
         assert_eq!(read_u64(&svm, &ep1, 48), expected_rew[i], "Epoch 1 quotePot");
         assert_eq!(read_u64(&svm, &ep1, 56), expected_rew[i] / 2, "Epoch 1 virtBids = Q * 0.5");
         r_ep1.push(ep1);
     }
-    assert_eq!(read_u64(&svm, &r_dex, 200), 0, "All 8 markets' rewards pulled cleanly!");
+    assert_eq!(read_u64(&svm, &r_dex, DEX_TOTAL_REWARDS), 0, "All 8 markets' rewards pulled cleanly!");
     assert_dex_invariants(&svm, &r_dex, &r_vault, &r_mkts, &[r_trader_pfl, r_mm_pfl], "suite13-post-start-ep1");
 
     // 13.6 Unlimited AMM-Style Bidding + R1/R4 Spam Bid Attack + R5 Quiet-Epoch 1-Atom Snipe!
@@ -4098,7 +4119,7 @@ fn main() {
 
         // Cross-market isolation: EVERY market's insurance pool untouched!
         for j in 0..MAX_LEGS {
-            assert_eq!(read_u64(&svm, &r_mkts[j], 224), expected_ins[j], "Settle/Claim({}) modified Market {} insurance!", i, j);
+            assert_eq!(read_u64(&svm, &r_mkts[j], MKT_INSURANCE), expected_ins[j], "Settle/Claim({}) modified Market {} insurance!", i, j);
         }
     }
     // 13.8 Small-pot `virtBids` ceil regression (`totalPot * resRate < 1_000_000` -> `virtBids == 1 > 0`!):
@@ -4116,10 +4137,9 @@ fn main() {
         svm.set_account(sp_t_mint, Account { lamports: 10_000_000, data: make_spl_mint(6, 1_000_000, &payer.pubkey()), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 }).unwrap();
         let sp_t_escrow = create_tok_acc(&mut svm, &sp_t_mint, &sp_pda, 0);
         let sp_bidder_t = create_tok_acc(&mut svm, &sp_t_mint, &r_spammer.pubkey(), 100);
-        let sp_creator_tok = create_tok_acc(&mut svm, &mint, &sp_creator.pubkey(), 0);
         send_ok(&mut svm, ix_create_market_with_reward(
-            prog_id, r_dex, sp_mkt, mint, r_orc.pubkey(), sp_creator.pubkey(), sp_creator_tok, fee_vault,
-            100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 10, 75, 2500, 1_000_000 * POS_SCALE, 0, 10_000, sp_pda,
+            prog_id, r_dex, sp_mkt, mint, r_orc.pubkey(), sp_creator.pubkey(),
+            100 * POS_SCALE, 10, 500, 0, 1000, 500, 100, 10, 75, 1_000_000 * POS_SCALE, 1, 10_000, sp_pda,
         ), &payer, &[&payer, &sp_creator]);
         // #111: `initReserveRateE6 = 1 < MIN_RATE_E6 (1_000)` MUST be rejected (`Custom(103)`)!
         send_err_custom(&mut svm, ix_init_reward(
@@ -4145,7 +4165,7 @@ fn main() {
         send_ok(&mut svm, ix_deposit_collateral(prog_id, r_dex, sp_lp, sp_l.pubkey(), sp_lt, mint, r_vault, TOKEN_PROGRAM_ID, POS_SCALE), &payer, &[&payer, &sp_l]);
         send_ok(&mut svm, ix_deposit_collateral(prog_id, r_dex, sp_sp, sp_s.pubkey(), sp_st, mint, r_vault, TOKEN_PROGRAM_ID, POS_SCALE), &payer, &[&payer, &sp_s]);
         send_ok(&mut svm, ix_trade(prog_id, r_dex, sp_mkt, sp_lp, sp_l.pubkey(), sp_sp, sp_s.pubkey(), 0, 1_000), &payer, &[&payer, &sp_l, &sp_s]);
-        let accrued = read_u64(&svm, &sp_mkt, 360);
+        let accrued = read_u64(&svm, &sp_mkt, MKT_REWARD_ACCRUED);
         assert_eq!(accrued, 200, "Small-pot accrued exactly 200 micro-USDC (< 1_000_000)");
         let sp_ep = create_prog_acc(&mut svm, &rew_prog, EPOCH_SIZE);
         send_ok(&mut svm, ix_start_epoch(rew_prog, sp_cfg, sp_ep, r_dex, sp_mkt, sp_pda, mint, r_vault, sp_q_vault, TOKEN_PROGRAM_ID, prog_id), &payer, &[&payer]);
@@ -4486,7 +4506,7 @@ fn main() {
     for kp in [&h_lp1, &h_lp2, &h_taker, &h_flat_lp, &h_victim] {
         svm.airdrop(&kp.pubkey(), 10_000_000_000).unwrap();
     }
-    send_ok(&mut svm, ix_init_dex(prog_id, h_dex, dex_admin.pubkey(), mint, h_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, h_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
+    send_ok(&mut svm, ix_init_dex(prog_id, h_dex, dex_admin.pubkey(), mint, h_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, h_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
 
     let mut h_slot = get_slot(&svm) + 10;
     let mut h_ts: i64 = 1_755_000_000;
@@ -4504,7 +4524,7 @@ fn main() {
     let mut h_fids: Vec<[u8; 32]> = Vec::new();
     for i in 0..3usize {
         let m = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-        let adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+        let adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
         let adp = adp_kp.pubkey();
         let (orac_pda, orac_bump) = Address::find_program_address(&[b"orac", adp.as_ref()], &adapter_prog);
         let feed = Keypair::new().pubkey();
@@ -4515,8 +4535,8 @@ fn main() {
             owner: pyth_prog_id, executable: false, rent_epoch: 0,
         }).unwrap();
         send_ok(&mut svm, ix_create_market(
-            prog_id, h_dex, m, mint, orac_pda, dex_admin.pubkey(), admin_tok, fee_vault,
-            100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE,
+            prog_id, h_dex, m, mint, orac_pda, dex_admin.pubkey(),
+            100 * POS_SCALE, 20, 500, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE,
         ), &payer, &[&payer, &dex_admin]);
         let mut adp_ix = vec![0u8; 60];
         adp_ix[0] = 0; adp_ix[1] = orac_bump; adp_ix[2] = 1; // FEED_PYTH_V2
@@ -4587,11 +4607,11 @@ fn main() {
     assert_eq!(read_u64(&svm, &h_taker_pfl, LEG_HEADER + 48), 2 * POS_SCALE);
     assert_eq!(read_u8(&svm, &h_flat_pfl, LEG_HEADER + 1), 2, "Flat LP absorbed Short 3 + opened Short 2 = Short 5!");
     assert_eq!(read_u64(&svm, &h_flat_pfl, LEG_HEADER + 48), 5 * POS_SCALE);
-    assert_eq!(read_u64(&svm, &h_mkts[0], 256), 5 * POS_SCALE, "OI grew cleanly from 3 -> 5 (hand-off 3 OI-invariant + open 2)!");
+    assert_eq!(read_u64(&svm, &h_mkts[0], MKT_OI_LONG), 5 * POS_SCALE, "OI grew cleanly from 3 -> 5 (hand-off 3 OI-invariant + open 2)!");
     // Cleanly close h_taker & h_cp1 & h_flat_pfl back to 0 on mkt0
     send_ok(&mut svm, ix_trade(prog_id, h_dex, h_mkts[0], h_flat_pfl, h_flat_lp.pubkey(), h_taker_pfl, h_taker.pubkey(), 4, 2 * POS_SCALE), &payer, &[&payer, &h_flat_lp, &h_taker]);
     send_ok(&mut svm, ix_trade(prog_id, h_dex, h_mkts[0], h_flat_pfl, h_flat_lp.pubkey(), h_cp1_pfl, h_cp1.pubkey(), 4, 3 * POS_SCALE), &payer, &[&payer, &h_flat_lp, &h_cp1]);
-    assert_eq!(read_u64(&svm, &h_mkts[0], 256), 0, "Mkt0 returned cleanly to 0 OI!");
+    assert_eq!(read_u64(&svm, &h_mkts[0], MKT_OI_LONG), 0, "Mkt0 returned cleanly to 0 OI!");
 
     // 15B. Multi-Market (`k=3`) PropAMM Atomic Basket Flip (`mode=4`) on standalone EOA LP portfolio (`h_flat_pfl`)!
     let h_mids: Vec<u64> = h_mkts.iter().map(|m| read_u64(&svm, m, 8)).collect();
@@ -4660,8 +4680,6 @@ fn main() {
         pv_prog, pv_vault, payer.pubkey(), h_dex, pv_pfl, pv_pda, pv_fee_tok, prog_id,
         amm_prog, pv_bump, 10, 0, POS_SCALE, &h_mids,
     ), &payer, &[&payer, &pv_vault_kp]);
-    assert_eq!(read_u8(&svm, &pv_vault, 5), 0, "PvOff.unusedU8 permanently 0!");
-    assert_eq!(&svm.get_account(&pv_vault).unwrap().data[8..40], &[0u8; 32], "PvOff.unused32B permanently 0!");
 
     // Attack 1 (PR #4 + Issue #13 Shareless Donation Capture & Dead Shares): attacker donates $10 directly to pv_pfl while totalShares == 0,
     // then deposits $5 via DepositVault -> $10 + 1_000 dead shares permanently locked; attacker ONLY gets $5 - 1_000 back!
@@ -4669,7 +4687,7 @@ fn main() {
     let atk_rec = create_prog_acc(&mut svm, &pv_prog, PV_REC_SIZE);
     let atk_tok_pre = token_amount(&svm, &h_atk_tok);
     send_ok(&mut svm, ix_deposit_pv(pv_prog, pv_vault, atk_rec, attacker.pubkey(), h_atk_tok, h_dex, pv_pfl, mint, h_vault, TOKEN_PROGRAM_ID, prog_id, 5 * POS_SCALE), &payer, &[&payer, &attacker]);
-    assert_eq!(read_u64(&svm, &pv_vault, 184), 15 * POS_SCALE, "PercolatorVault locked 10M direct donation + 1_000 dead shares!");
+    assert_eq!(read_u64(&svm, &pv_vault, PV_TOTAL_SHARES), 15 * POS_SCALE, "PercolatorVault locked 10M direct donation + 1_000 dead shares!");
     assert_eq!(read_u64(&svm, &atk_rec, 72), 5 * POS_SCALE - 1_000);
 
     // Attack 2 (Lockup enforcement): withdraw before +10 slots REJECTED (Custom(501))!
@@ -4743,7 +4761,7 @@ fn main() {
 
     //   2) Victim opens Long 10.0 on mkt0 vs h_cp1 ($105 capital -> IM=$100, MM=$50); Pyth V2 + OracleAdapter step $100 -> $94!
     send_ok(&mut svm, ix_trade(prog_id, h_dex, h_mkts[0], h_vic_pfl, h_victim.pubkey(), h_cp1_pfl, h_cp1.pubkey(), 0, 10 * POS_SCALE), &payer, &[&payer, &h_victim, &h_cp1]);
-    let mut cur_p0 = read_u64(&svm, &h_mkts[0], 112);
+    let mut cur_p0 = read_u64(&svm, &h_mkts[0], MKT_MARK_PRICE);
     while cur_p0 > 94 * POS_SCALE {
         h_slot += 2; h_ts += 2;
         { let mut clk: Clock = svm.get_sysvar(); clk.slot = h_slot; clk.unix_timestamp = h_ts; svm.set_sysvar(&clk); }
@@ -4756,7 +4774,7 @@ fn main() {
                 AccountMeta::new_readonly(prog_id, false),
             ], data: vec![1],
         }, &payer, &[&payer]);
-        cur_p0 = read_u64(&svm, &h_mkts[0], 112);
+        cur_p0 = read_u64(&svm, &h_mkts[0], MKT_MARK_PRICE);
     }
     assert_eq!(cur_p0, 94 * POS_SCALE);
 
@@ -4773,8 +4791,8 @@ fn main() {
         pv_prog, liq_vault, liq_amm_ctx, h_dex, h_mkts[0], h_vic_pfl, liq_fee_tok,
         mint, h_vault, TOKEN_PROGRAM_ID, liq_pfl, liq_pda, prog_id, h_feeds[0], 0,
     ), &payer, &[&payer]);
-    assert_eq!(read_u64(&svm, &h_mkts[0], 288), ADL_ONE, "PercolatorVault takeover caused ZERO ADL on longs!");
-    assert_eq!(read_u64(&svm, &h_mkts[0], 296), ADL_ONE, "PercolatorVault takeover caused ZERO ADL on shorts!");
+    assert_eq!(read_u64(&svm, &h_mkts[0], MKT_ADL_LONG), ADL_ONE, "PercolatorVault takeover caused ZERO ADL on longs!");
+    assert_eq!(read_u64(&svm, &h_mkts[0], MKT_ADL_SHORT), ADL_ONE, "PercolatorVault takeover caused ZERO ADL on shorts!");
     assert_eq!(token_amount(&svm, &liq_fee_tok), 0, "100% of keeper liquidation fee swept from vaultFeeTok into liq_pfl!");
     assert!(pfl_total_capital(&svm, &liq_pfl) > liq_cap_pre, "Liq Vault Portfolio capital grew from auto-compounded liquidation takeover fee!");
 
@@ -4838,7 +4856,7 @@ fn main() {
     {
         let x_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
         let (x_vault, x_vbump) = derive_dex_vault(&prog_id, &x_dex);
-        send_ok(&mut svm, ix_init_dex(prog_id, x_dex, dex_admin.pubkey(), mint, x_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, x_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_init_dex(prog_id, x_dex, dex_admin.pubkey(), mint, x_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, x_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
         let x_sl = get_slot(&svm) + 10;
         set_slot(&mut svm, x_sl);
 
@@ -4850,11 +4868,11 @@ fn main() {
         let x_btc_ins = create_prog_acc(&mut svm, &prog_id, INS_SIZE);
 
         // Honest BTC (`M_real`): $100, im=10%, mm=5%, liqFee=1%, maxMove=0.75% (K+1=5 safe)
-        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_btc_mkt, mint, x_btc_orc.pubkey(), dex_admin.pubkey(), admin_tok, fee_vault, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_btc_mkt, mint, x_btc_orc.pubkey(), dex_admin.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
         // Permissionless attacker market (`M_atk`): $100, same params, attacker controls `x_atk_orc`
-        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_atk_mkt, mint, x_atk_orc.pubkey(), attacker.pubkey(), attacker_tok, fee_vault, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
+        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_atk_mkt, mint, x_atk_orc.pubkey(), attacker.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
         // Fee-bearing market for 16D (`tradeFeeBps = 50` = 0.50%)
-        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_fee_mkt, mint, x_btc_orc.pubkey(), dex_admin.pubkey(), admin_tok, fee_vault, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 50, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_fee_mkt, mint, x_btc_orc.pubkey(), dex_admin.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 50, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
 
         // Seed honest I_BTC with $500!
         send_ok(&mut svm, ix_deposit_insurance(prog_id, x_dex, x_btc_mkt, x_btc_ins, lp.pubkey(), lp_tok, mint, x_vault, TOKEN_PROGRAM_ID, 500 * POS_SCALE), &payer, &[&payer, &lp]);
@@ -4910,28 +4928,36 @@ fn main() {
         assert_eq!(leg_locked_mm_for_mkt(&svm, &p_atk, x_btc_mid), 50 * POS_SCALE, "16A FIREWALL: BTC.lockedMm == $50 BIT-FOR-BIT INTACT despite M_atk bankruptcy + liqFee!");
 
         // Honest BTC ticks down -0.75% ($100 -> $99.25): P_atk equity on BTC = $50 - $7.50 = $42.50 < MM ($49.625)!
-        // Keeper liquidates P_atk on BTC: full -$7.50 loss + $9.925 liqFee paid strictly out of BTC.lockedMm ($50)!
-        let i_btc_pre = read_u64(&svm, &x_btc_mkt, 224);
+        // S1(a): P_atk is solvent (shortfall == 0) -> mode=0 Pure ADL fails Custom(103), while mode=1 takeover
+        // pays full -$7.50 loss + liqFee strictly out of BTC.lockedMm ($50) with ZERO I_BTC draw and ZERO ADL!
+        let i_btc_pre = read_u64(&svm, &x_btc_mkt, MKT_INSURANCE);
         set_slot(&mut svm, sl_16a + 2);
         send_ok(&mut svm, ix_update_oracle(prog_id, x_btc_mkt, x_btc_orc.pubkey(), 99_250_000, 0, 0), &payer, &[&payer, &x_btc_orc]);
-        send_ok(&mut svm, ix_liquidate(prog_id, x_dex, x_btc_mkt, p_atk, keeper_tok, mint, x_vault, TOKEN_PROGRAM_ID), &payer, &[&payer]);
-        assert_eq!(read_u64(&svm, &x_btc_mkt, 224), i_btc_pre, "16A PROVEN: ZERO cross-market contagion! Honest I_BTC draw == 0!");
-        assert_eq!(read_u64(&svm, &x_btc_mkt, 216), 7_500_000, "16A PROVEN: Honest BTC counterparty receives 100% of $7.50 profit in R_BTC!");
-        assert_dex_invariants(&svm, &x_dex, &x_vault, &[x_btc_mkt, x_atk_mkt, x_fee_mkt], &[p_atk, p_btc_s, p_scam_l], "16A-post-contagion-defeated");
+        send_err_custom(&mut svm, ix_liquidate(prog_id, x_dex, x_btc_mkt, p_atk, keeper_tok, mint, x_vault, TOKEN_PROGRAM_ID), &payer, &[&payer], 103, "16A S1(a): mode=0 on solvent BTC leg rejected");
+        let x_keep_tok = create_tok_acc(&mut svm, &mint, &keeper.pubkey(), 1_000 * POS_SCALE);
+        let x_keep_pfl = create_prog_acc(&mut svm, &prog_id, PFL_SIZE);
+        send_ok(&mut svm, ix_init_portfolio(prog_id, x_dex, x_keep_pfl, keeper.pubkey()), &payer, &[&payer, &keeper]);
+        send_ok(&mut svm, ix_deposit_collateral(prog_id, x_dex, x_keep_pfl, keeper.pubkey(), x_keep_tok, mint, x_vault, TOKEN_PROGRAM_ID, 500 * POS_SCALE), &payer, &[&payer, &keeper]);
+        send_ok(&mut svm, ix_liquidate_ext(prog_id, x_dex, x_btc_mkt, p_atk, keeper_tok, mint, x_vault, TOKEN_PROGRAM_ID, 1, 0, Some((x_keep_pfl, keeper.pubkey()))), &payer, &[&payer, &keeper]);
+        assert_eq!(read_u64(&svm, &x_btc_mkt, MKT_INSURANCE), i_btc_pre, "16A PROVEN: ZERO cross-market contagion! Honest I_BTC draw == 0!");
+        assert_eq!(read_u64(&svm, &x_btc_mkt, MKT_REALIZED_POOL), 7_500_000, "16A PROVEN: Honest BTC counterparty receives 100% of $7.50 profit in R_BTC!");
+        assert_eq!(read_u64(&svm, &x_btc_mkt, MKT_ADL_LONG), ADL_ONE, "16A: ZERO ADL on BTC longs!");
+        assert_eq!(read_u64(&svm, &x_btc_mkt, MKT_ADL_SHORT), ADL_ONE, "16A: ZERO ADL on BTC shorts!");
+        assert_dex_invariants(&svm, &x_dex, &x_vault, &[x_btc_mkt, x_atk_mkt, x_fee_mkt], &[p_atk, p_btc_s, p_scam_l, x_keep_pfl], "16A-post-contagion-defeated");
 
         // 16B & 16C: Anonymous M_scam drain via OracleAmmMatcher (Custom(201)) + PercolatorVault Rug Vectors (Custom(507/508))!
         // Create a dedicated Pyth V2 OracleAdapter-backed honest market `x_btc_adp_mkt` for PercolatorVault + OracleAmmMatcher!
         let x_sl2 = get_slot(&svm) + 2;
         let x_ts2: i64 = 1_756_000_000;
         { let mut clk: Clock = svm.get_sysvar(); clk.slot = x_sl2; clk.unix_timestamp = x_ts2; svm.set_sysvar(&clk); }
-        let x_btc_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+        let x_btc_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
         let x_btc_adp = x_btc_adp_kp.pubkey();
         let (x_btc_orac_pda, x_btc_orac_bump) = Address::find_program_address(&[b"orac", x_btc_adp.as_ref()], &adapter_prog);
         let x_btc_feed = Keypair::new().pubkey();
         let x_btc_fid = [0x61u8; 32];
         svm.set_account(x_btc_feed, Account { lamports: 10_000_000, data: make_pyth_v2(x_btc_fid, 10_000_000_000, 5_000_000, -8, x_ts2, x_sl2, 1), owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
         let x_btc_adp_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_btc_adp_mkt, mint, x_btc_orac_pda, dex_admin.pubkey(), admin_tok, fee_vault, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_btc_adp_mkt, mint, x_btc_orac_pda, dex_admin.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
         let mut x_adp_ix = vec![0u8; 60];
         x_adp_ix[0] = 0; x_adp_ix[1] = x_btc_orac_bump; x_adp_ix[2] = 1;
         x_adp_ix[4..12].copy_from_slice(&60u64.to_le_bytes());
@@ -4942,17 +4968,17 @@ fn main() {
             AccountMeta::new_readonly(prog_id, false), AccountMeta::new_readonly(x_btc_adp_mkt, false),
             AccountMeta::new_readonly(x_btc_feed, false),
         ], data: x_adp_ix }, &payer, &[&payer, &x_btc_adp_kp]);
-        let x_btc_adp_mid = read_u64(&svm, &x_btc_adp_mkt, 8);
+        let x_btc_adp_mid = read_u64(&svm, &x_btc_adp_mkt, MKT_MARKET_ID);
 
         // Also wire `x_atk_adp_mkt` (Pyth-backed attacker market) to test allowlist superset rejection (508)
-        let x_atk_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+        let x_atk_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
         let x_atk_adp = x_atk_adp_kp.pubkey();
         let (x_atk_orac_pda, x_atk_orac_bump) = Address::find_program_address(&[b"orac", x_atk_adp.as_ref()], &adapter_prog);
         let x_atk_feed = Keypair::new().pubkey();
         let x_atk_fid = [0x62u8; 32];
         svm.set_account(x_atk_feed, Account { lamports: 10_000_000, data: make_pyth_v2(x_atk_fid, 10_000_000_000, 5_000_000, -8, x_ts2, x_sl2, 1), owner: pyth_prog_id, executable: false, rent_epoch: 0 }).unwrap();
         let x_atk_adp_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_atk_adp_mkt, mint, x_atk_orac_pda, attacker.pubkey(), attacker_tok, fee_vault, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
+        send_ok(&mut svm, ix_create_market(prog_id, x_dex, x_atk_adp_mkt, mint, x_atk_orac_pda, attacker.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
         let mut x_atk_adp_ix = vec![0u8; 60];
         x_atk_adp_ix[0] = 0; x_atk_adp_ix[1] = x_atk_orac_bump; x_atk_adp_ix[2] = 1;
         x_atk_adp_ix[4..12].copy_from_slice(&60u64.to_le_bytes());
@@ -5009,23 +5035,23 @@ fn main() {
         send_err_custom(&mut svm, ix_pv_takeover_liquidate(pv_prog, x_pv_vault, x_good_amm, x_dex, x_atk_mkt, p_scam_l, x_pv_fee_tok, mint, x_vault, TOKEN_PROGRAM_ID, x_pv_pfl, x_pv_pda, prog_id, x_btc_feed, 0), &payer, &[&payer], 508, "16C-3: VaultTakeoverLiquidate rejects unlisted M_atk");
 
         // 16D: `mode = 2/3` Hand-Off Trade-Fee Bypass FIXED!
-        //   First clear dead legs from 16A (`ClearDeadLeg` frees `p_btc_s` completely; refresh `p_scam_l` on x_atk_mkt)!
-        send_ok(&mut svm, ix_clear_dead_leg(prog_id, x_dex, x_btc_mkt, p_btc_s), &payer, &[&payer]);
+        //   Clear dead leg on `x_atk_mkt` & refresh `p_btc_s`'s live BTC leg (which survived 16A with 0 ADL)!
+        send_ok(&mut svm, ix_refresh_leg(prog_id, x_dex, x_btc_mkt, p_btc_s, false), &payer, &[&payer]);
         send_ok(&mut svm, ix_clear_dead_leg(prog_id, x_dex, x_atk_mkt, p_scam_l), &payer, &[&payer]);
         let _ = send_ixs_try(&mut svm, &[ix_refresh_leg(prog_id, x_dex, x_atk_mkt, p_scam_l, false)], &payer, &[&payer]);
         //   Open Long 2.0 on `p_btc_s` vs Short 2.0 on `p_scam_l` on `x_fee_mkt` (`tradeFeeBps = 50` = 0.50%).
         //   Then hand off Long 2.0 (`mode = 2`) to `p_atk` (re-funded): `p_atk` MUST pay exact 0.50% = $1.00 fee!
         //   Then hand off Short 2.0 (`mode = 3`) from `p_scam_l` to `p_btc_s`: `p_btc_s` MUST pay exact 0.50% = $1.00 fee!
         send_ok(&mut svm, ix_deposit_collateral(prog_id, x_dex, p_atk, p_atk_kp.pubkey(), p_atk_tok, mint, x_vault, TOKEN_PROGRAM_ID, 200 * POS_SCALE), &payer, &[&payer, &p_atk_kp]);
-        send_ok(&mut svm, ix_trade(prog_id, x_dex, x_fee_mkt, p_btc_s, p_btc_s_kp.pubkey(), p_scam_l, p_scam_l_kp.pubkey(), 0, 2 * POS_SCALE), &payer, &[&payer, &p_btc_s_kp, &p_scam_l_kp]);
-        let fee_ins_0 = read_u64(&svm, &x_fee_mkt, 224); // $1 + $1 = $2 from mode=0 open
+        send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, x_fee_mkt, p_btc_s, p_btc_s_kp.pubkey(), p_scam_l, p_scam_l_kp.pubkey(), 0, 2 * POS_SCALE), &[x_btc_mkt]), &payer, &[&payer, &p_btc_s_kp, &p_scam_l_kp]);
+        let fee_ins_0 = read_u64(&svm, &x_fee_mkt, MKT_INSURANCE); // $1 + $1 = $2 from mode=0 open
         assert_eq!(fee_ins_0, 2 * POS_SCALE);
         // Mode 2 (L->L hand-off: p_btc_s exits Long 2.0, p_atk enters Long 2.0) -> p_atk pays $1.00 tradeFee!
-        send_ok(&mut svm, ix_trade(prog_id, x_dex, x_fee_mkt, p_btc_s, p_btc_s_kp.pubkey(), p_atk, p_atk_kp.pubkey(), 2, 2 * POS_SCALE), &payer, &[&payer, &p_btc_s_kp, &p_atk_kp]);
-        assert_eq!(read_u64(&svm, &x_fee_mkt, 224), 3 * POS_SCALE, "16D: mode=2 hand-off MUST charge tradeFeeBps to incoming opening buyer!");
+        send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, x_fee_mkt, p_btc_s, p_btc_s_kp.pubkey(), p_atk, p_atk_kp.pubkey(), 2, 2 * POS_SCALE), &[x_btc_mkt]), &payer, &[&payer, &p_btc_s_kp, &p_atk_kp]);
+        assert_eq!(read_u64(&svm, &x_fee_mkt, MKT_INSURANCE), 3 * POS_SCALE, "16D: mode=2 hand-off MUST charge tradeFeeBps to incoming opening buyer!");
         // Mode 3 (S->S hand-off: p_scam_l exits Short 2.0, p_btc_s enters Short 2.0) -> p_btc_s pays $1.00 tradeFee!
-        send_ok(&mut svm, ix_trade(prog_id, x_dex, x_fee_mkt, p_scam_l, p_scam_l_kp.pubkey(), p_btc_s, p_btc_s_kp.pubkey(), 3, 2 * POS_SCALE), &payer, &[&payer, &p_scam_l_kp, &p_btc_s_kp]);
-        assert_eq!(read_u64(&svm, &x_fee_mkt, 224), 4 * POS_SCALE, "16D: mode=3 hand-off MUST charge tradeFeeBps to incoming opening buyer!");
+        send_ok(&mut svm, with_trailing_markets(ix_trade(prog_id, x_dex, x_fee_mkt, p_scam_l, p_scam_l_kp.pubkey(), p_btc_s, p_btc_s_kp.pubkey(), 3, 2 * POS_SCALE), &[x_btc_mkt]), &payer, &[&payer, &p_scam_l_kp, &p_btc_s_kp]);
+        assert_eq!(read_u64(&svm, &x_fee_mkt, MKT_INSURANCE), 4 * POS_SCALE, "16D: mode=3 hand-off MUST charge tradeFeeBps to incoming opening buyer!");
 
         // 16E: Percolator-UX Capital Efficiency + Safety Under -20% Crash (4x deeper than Isolated Margin cliff!)
         //   Alice deposits $100 (exact ∑ IM = $50 BTC + $50 ETH, 10x gross leverage!).
@@ -5039,7 +5065,7 @@ fn main() {
         let px_eth = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
         let px_sol = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
         for (m, orc) in [(px_btc, &px_btc_orc), (px_eth, &px_eth_orc), (px_sol, &px_sol_orc)] {
-            send_ok(&mut svm, ix_create_market(prog_id, x_dex, m, mint, orc.pubkey(), dex_admin.pubkey(), admin_tok, fee_vault, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 0, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+            send_ok(&mut svm, ix_create_market(prog_id, x_dex, m, mint, orc.pubkey(), dex_admin.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
         }
         let px_u = Keypair::new();
         let px_mm = Keypair::new();
@@ -5086,7 +5112,7 @@ fn main() {
         ], &payer, &[&payer, &px_u, &px_mm]);
         assert_eq!(read_u8(&svm, &px_u_pfl, 4), 3, "16E: Alice opened 3rd leg (Long $200 SOL) using released cross-margin WITHOUT closing BTC/ETH!");
         assert_eq!(pfl_total_capital(&svm, &px_u_pfl), 100 * POS_SCALE);
-        assert_dex_invariants(&svm, &x_dex, &x_vault, &[x_btc_mkt, x_atk_mkt, x_fee_mkt, x_btc_adp_mkt, x_atk_adp_mkt, px_btc, px_eth, px_sol], &[p_atk, p_btc_s, p_scam_l, x_pv_pfl, px_u_pfl, px_mm_pfl], "16E-final");
+        assert_dex_invariants(&svm, &x_dex, &x_vault, &[x_btc_mkt, x_atk_mkt, x_fee_mkt, x_btc_adp_mkt, x_atk_adp_mkt, px_btc, px_eth, px_sol], &[p_atk, p_btc_s, p_scam_l, x_keep_pfl, x_pv_pfl, px_u_pfl, px_mm_pfl], "16E-final");
     }
     println!("[PASS] Suite 16: Full Red-Team + Percolator-UX Capital Efficiency Regressions (16A M_atk->I_BTC Defeated, 16B PropAMM Allowlist, 16C PercolatorVault Rugs Blocked, 16D Mode 2/3 Fee, 16E -20% Hedged Survival & 3rd-Leg Cross Reuse!)");
 
@@ -5096,7 +5122,7 @@ fn main() {
     //   Drives ALL 5 production .so binaries (`percolator.so`, `matcher.so`,
     //   `percolator_vault.so`, `reward_module.so`, `oracle_adapter.so`) + `evil_matcher.so`
     //   simultaneously under randomized adversarial sequences, asserting:
-    //     - Exact 5-bucket stock equality `V == C + I + R + S + F` + `real_vault >= V`
+    //     - Exact 4-bucket stock equality `V == C + I + R + F` + `real_vault >= V`
     //     - `p.totalLockedMm == Σ_j p.leg[j].lockedMm` for EVERY portfolio
     //     - Honest `I_BTC` NEVER loses 1 atom despite `M_atk` pumps & K+1=5 bursts!
     //     - `PercolatorVault` share conservation & zero strategist rug!
@@ -5106,19 +5132,19 @@ fn main() {
         // --- 17A: Strict ABI Dup-Stub Attack Regressions across core & external programs ---
         let a_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
         let (a_vault, a_vbump) = derive_dex_vault(&prog_id, &a_dex);
-        // 17A-1: `InitDex` with `feeVault == admin` (duplicate stub!) -> REJECTED Custom(109) (`PErr.aliasedAccounts`)!
-        send_err_custom(&mut svm, ix_init_dex(prog_id, a_dex, dex_admin.pubkey(), mint, a_vault, dex_admin.pubkey(), TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, a_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin], 109, "17A-1: InitDex rejects dup feeVault==admin");
+        // 17A-1: `InitDex` with `vaultPda == admin` (duplicate stub!) -> REJECTED Custom(109) (`PErr.aliasedAccounts`)!
+        send_err_custom(&mut svm, ix_init_dex(prog_id, a_dex, dex_admin.pubkey(), mint, dex_admin.pubkey(), TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, a_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin], 109, "17A-1: InitDex rejects dup vaultPda==admin");
         // Valid InitDex succeeds:
-        send_ok(&mut svm, ix_init_dex(prog_id, a_dex, dex_admin.pubkey(), mint, a_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, a_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_init_dex(prog_id, a_dex, dex_admin.pubkey(), mint, a_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, a_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
         let a_sl = get_slot(&svm) + 10;
         set_slot(&mut svm, a_sl);
 
-        // 17A-2: `CreateMarket` with unauthorized dup `feeVaultTok == dex` (dup idx 0!) -> REJECTED Custom(109)!
+        // 17A-2: `CreateMarket` with unauthorized dup `oracleAuth == dex` (dup idx 0!) -> REJECTED Custom(109)!
         let a_mkt_bad = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-        send_err_custom(&mut svm, ix_create_market(prog_id, a_dex, a_mkt_bad, mint, dex_admin.pubkey(), dex_admin.pubkey(), admin_tok, a_dex, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 10, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin], 109, "17A-2: CreateMarket rejects dup feeVaultTok==dex");
-        // 17A-3: `CreateMarket` with legitimate `creator == oracleAuth` (idx 3) AND `feeVaultTok == creatorTok` (idx 5) via `resolveDup` -> SUCCEEDS!
+        send_err_custom(&mut svm, ix_create_market(prog_id, a_dex, a_mkt_bad, mint, a_dex, dex_admin.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 10, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin], 109, "17A-2: CreateMarket rejects dup oracleAuth==dex");
+        // 17A-3: `CreateMarket` with legitimate `creator == oracleAuth` (idx 3) via `resolveDup` -> SUCCEEDS!
         let a_mkt_alias = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
-        send_ok(&mut svm, ix_create_market(prog_id, a_dex, a_mkt_alias, mint, dex_admin.pubkey(), dex_admin.pubkey(), admin_tok, admin_tok, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 10, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_create_market(prog_id, a_dex, a_mkt_alias, mint, dex_admin.pubkey(), dex_admin.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 10, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
 
         // 17A-4: `DepositCollateral` with dup `ownerTok == dex` -> REJECTED Custom(109)!
         let a_u = Keypair::new();
@@ -5142,7 +5168,7 @@ fn main() {
         // --- 17B: 5,000-Step Multi-Program Adversarial Stateful Fuzzer ---
         let f_dex = create_prog_acc(&mut svm, &prog_id, DEX_SIZE);
         let (f_vault, f_vbump) = derive_dex_vault(&prog_id, &f_dex);
-        send_ok(&mut svm, ix_init_dex(prog_id, f_dex, dex_admin.pubkey(), mint, f_vault, fee_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, f_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_init_dex(prog_id, f_dex, dex_admin.pubkey(), mint, f_vault, TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, f_vbump, 6, 0, SPL_TOKEN_RENT_MIN), &payer, &[&payer, &dex_admin]);
         let mut f_slot = get_slot(&svm) + 10;
         let mut f_ts: i64 = 1_760_000_000;
         {
@@ -5158,11 +5184,11 @@ fn main() {
         let f_rew_cfg_kp = create_prog_acc_kp(&mut svm, &rew_prog, REW_SIZE);
         let f_rew_cfg = f_rew_cfg_kp.pubkey();
         let (f_rew_pda, f_rew_bump) = derive_rew_auth(&rew_prog, &f_rew_cfg);
-        let f_btc_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+        let f_btc_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
         let f_btc_adp = f_btc_adp_kp.pubkey();
         let (f_btc_orac_pda, f_btc_orac_bump) = Address::find_program_address(&[b"orac", f_btc_adp.as_ref()], &adapter_prog);
         let f_btc_feed = Keypair::new().pubkey();
-        let f_eth_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, 352);
+        let f_eth_adp_kp = create_prog_acc_kp(&mut svm, &adapter_prog, ADP_SIZE);
         let f_eth_adp = f_eth_adp_kp.pubkey();
         let (f_eth_orac_pda, f_eth_orac_bump) = Address::find_program_address(&[b"orac", f_eth_adp.as_ref()], &adapter_prog);
         let f_eth_feed = Keypair::new().pubkey();
@@ -5173,8 +5199,8 @@ fn main() {
 
         // Create BTC market with 50% reward split (`rewardBps = 5000`, `tradeFeeBps = 20`) & `oracle_adapter` PDA!
         send_ok(&mut svm, ix_create_market_with_reward(
-            prog_id, f_dex, f_btc_mkt, mint, f_btc_orac_pda, dex_admin.pubkey(), admin_tok, fee_vault,
-            100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 20, 75, 2500, 1_000_000 * POS_SCALE, 0, 5000, f_rew_pda,
+            prog_id, f_dex, f_btc_mkt, mint, f_btc_orac_pda, dex_admin.pubkey(),
+            100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 20, 75, 1_000_000 * POS_SCALE, 1, 5000, f_rew_pda,
         ), &payer, &[&payer, &dex_admin]);
         // Init `oracle_adapter.so` (Chainlink OCR2 feed) for BTC!
         let mut f_btc_spot_e8: i128 = 10_000_000_000; // $100.00 at 8 decimals
@@ -5190,7 +5216,7 @@ fn main() {
         ], data: f_adp_ix }, &payer, &[&payer, &f_btc_adp_kp]);
 
         // Create ETH (OracleAdapter Chainlink OCR2) & adversarial `M_atk`
-        send_ok(&mut svm, ix_create_market(prog_id, f_dex, f_eth_mkt, mint, f_eth_orac_pda, dex_admin.pubkey(), admin_tok, fee_vault, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 15, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
+        send_ok(&mut svm, ix_create_market(prog_id, f_dex, f_eth_mkt, mint, f_eth_orac_pda, dex_admin.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 15, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &dex_admin]);
         let mut f_eth_spot_e8: i128 = 10_000_000_000;
         svm.set_account(f_eth_feed, Account { lamports: 10_000_000, data: make_chainlink_ocr2(8, 4, 0, f_slot, f_eth_spot_e8), owner: cl_prog_id, executable: false, rent_epoch: 0 }).unwrap();
         let mut f_eth_adp_ix = vec![0u8; 28];
@@ -5202,11 +5228,11 @@ fn main() {
             AccountMeta::new_readonly(prog_id, false), AccountMeta::new_readonly(f_eth_mkt, false),
             AccountMeta::new_readonly(f_eth_feed, false),
         ], data: f_eth_adp_ix }, &payer, &[&payer, &f_eth_adp_kp]);
-        send_ok(&mut svm, ix_create_market(prog_id, f_dex, f_atk_mkt, mint, f_atk_orc.pubkey(), attacker.pubkey(), attacker_tok, fee_vault, 100 * POS_SCALE, 20, 500, 0, 1000, 500, 100, 10, 75, 2500, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
+        send_ok(&mut svm, ix_create_market(prog_id, f_dex, f_atk_mkt, mint, f_atk_orc.pubkey(), attacker.pubkey(), 100 * POS_SCALE, 20, 500, 1000, 500, 100, 10, 75, 1_000_000 * POS_SCALE), &payer, &[&payer, &attacker]);
 
-        let f_btc_mid = read_u64(&svm, &f_btc_mkt, 8);
-        let f_eth_mid = read_u64(&svm, &f_eth_mkt, 8);
-        let _f_atk_mid = read_u64(&svm, &f_atk_mkt, 8);
+        let f_btc_mid = read_u64(&svm, &f_btc_mkt, MKT_MARKET_ID);
+        let f_eth_mid = read_u64(&svm, &f_eth_mkt, MKT_MARKET_ID);
+        let _f_atk_mid = read_u64(&svm, &f_atk_mkt, MKT_MARKET_ID);
 
         // Seed honest BTC & ETH insurance (`I_BTC = $1,000`) — MUST NEVER DECREASE BY 1 ATOM!
         let f_lp_tok = create_tok_acc(&mut svm, &mint, &lp.pubkey(), 10_000 * POS_SCALE);
@@ -5214,7 +5240,7 @@ fn main() {
         let f_eth_ins = create_prog_acc(&mut svm, &prog_id, INS_SIZE);
         send_ok(&mut svm, ix_deposit_insurance(prog_id, f_dex, f_btc_mkt, f_btc_ins, lp.pubkey(), f_lp_tok, mint, f_vault, TOKEN_PROGRAM_ID, 1_000 * POS_SCALE), &payer, &[&payer, &lp]);
         send_ok(&mut svm, ix_deposit_insurance(prog_id, f_dex, f_eth_mkt, f_eth_ins, lp.pubkey(), f_lp_tok, mint, f_vault, TOKEN_PROGRAM_ID, 1_000 * POS_SCALE), &payer, &[&payer, &lp]);
-        let mut f_min_ibtc = read_u64(&svm, &f_btc_mkt, 224);
+        let mut f_min_ibtc = read_u64(&svm, &f_btc_mkt, MKT_INSURANCE);
 
         // Wire `reward_module.so` to BTC market (`targetMint` = burnable SPL token!)
         let f_t_mint = Keypair::new().pubkey();
@@ -5359,7 +5385,7 @@ fn main() {
                         f_ok += 1; f_cranks += 1;
                     }
                     // Step adversarial `M_atk` (extreme max-clamp swings!)
-                    let atk_p = read_u64(&svm, &f_atk_mkt, 112);
+                    let atk_p = read_u64(&svm, &f_atk_mkt, MKT_MARK_PRICE);
                     let atk_d = (atk_p * 75) / 10_000;
                     let atk_np = if (step / 25) % 2 == 0 { (atk_p + atk_d).min(250 * POS_SCALE) } else { atk_p.saturating_sub(atk_d).max(20 * POS_SCALE) };
                     if send_ixs_try(&mut svm, &[ix_update_oracle(prog_id, f_atk_mkt, f_atk_orc.pubkey(), atk_np, 0, 0)], &payer, &[&payer, &f_atk_orc]).is_ok() {
@@ -5375,7 +5401,7 @@ fn main() {
                     }
                     let m_idx = (next_u64() % 2) as usize;
                     let (m_addr, m_feed) = if m_idx == 0 { (f_btc_mkt, f_btc_feed) } else { (f_eth_mkt, f_eth_feed) };
-                    let mp = read_u64(&svm, &m_addr, 112);
+                    let mp = read_u64(&svm, &m_addr, MKT_MARK_PRICE);
                     let mode = [0u8, 1u8, 4u8][(next_u64() % 3) as usize];
                     let is_long = next_u64() % 2 == 0;
                     let qty = ((next_u64() % 4) + 1) * POS_SCALE;
@@ -5516,15 +5542,14 @@ fn main() {
             }
 
             // === CONTINUOUS MULTI-PROGRAM INVARIANT CHECKS AFTER EVERY STEP ===
-            // 1. Core DEX 5-bucket stock equality + per-leg `lockedMm` firewall sum + vault SPL backing!
+            // 1. Core DEX 4-bucket stock equality + per-leg `lockedMm` firewall sum + vault SPL backing!
             assert_dex_invariants(&svm, &f_dex, &f_vault, &f_all_mkts, &f_all_pfls, "suite17B-fuzz");
             // 2. Honest `I_BTC` NEVER suffers bad debt or cross-market contagion!
-            let cur_ibtc = read_u64(&svm, &f_btc_mkt, 224);
-            let cur_ibtc_front = read_u64(&svm, &f_btc_mkt, 232);
-            assert!(cur_ibtc + cur_ibtc_front >= f_min_ibtc, "Suite 17B: Honest BTC insurance NAV dropped below initial $1,000! cur={} front={} min={}", cur_ibtc, cur_ibtc_front, f_min_ibtc);
-            f_min_ibtc = f_min_ibtc.max(cur_ibtc + cur_ibtc_front).min(cur_ibtc + cur_ibtc_front);
+            let cur_ibtc = read_u64(&svm, &f_btc_mkt, MKT_INSURANCE);
+            assert!(cur_ibtc >= f_min_ibtc, "Suite 17B: Honest BTC insurance dropped below initial $1,000! cur={} min={}", cur_ibtc, f_min_ibtc);
+            f_min_ibtc = f_min_ibtc.max(cur_ibtc).min(cur_ibtc);
             // 3. `PercolatorVault` share conservation: sum of LP receipt shares <= totalShares!
-            let pv_tot_sh = read_u64(&svm, &f_pv_vault, 200);
+            let pv_tot_sh = read_u64(&svm, &f_pv_vault, PV_TOTAL_SHARES);
             let pv_sum_sh: u64 = f_pv_recs.iter().map(|r| read_u64(&svm, r, 72)).sum();
             assert!(pv_sum_sh <= pv_tot_sh, "Suite 17B: PercolatorVault share sum {} > totalShares {}!", pv_sum_sh, pv_tot_sh);
             // 4. `RewardModule` 3-bucket quote escrow conservation (`quoteVault >= active + rollover + pending`)!

@@ -516,8 +516,10 @@ theorem compiled_applyExecSpread_rounds_up
       rw [← hSpreadEq, hZero]; exact Nat.zero_le _
 
 /-- **T10H (`compiled_creditTradeFee_reward_rounds_down_and_conserves`)**:
-    Directly on compiled `Program.creditTradeFee`, the reward share `rewFee` rounds strictly DOWN
-    (`rewFee * 10_000 ≤ totalFee * rewBps`), and `rewFee + remFee = totalFee` conserves every atom! -/
+    Directly on compiled `Program.creditTradeFee` (v2 S2 — ZERO `totalSurplus`, 100% split between
+    `MktOff.rewardAccrued`/`DexOff.totalRewards` and `MktOff.insurance`/`DexOff.totalInsurance`):
+    the reward share `rewFee` rounds strictly DOWN (`rewFee * 10_000 ≤ totalFee * rewBps`),
+    and `rewFee + remFee = totalFee` conserves every atom! -/
 theorem compiled_creditTradeFee_reward_rounds_down_and_conserves
     (dData mData totalFee : UInt64) (s s' : SvmState)
     (hOk : Program.creditTradeFee dData mData totalFee s = .ok () s') :
@@ -548,13 +550,245 @@ theorem compiled_creditTradeFee_reward_rounds_down_and_conserves
       exact Nat.mul_le_mul_left totalFee.toNat hLeBps)
   omega
 
+/-- **T10H₂ (`compiled_creditTradeFee_s2_exact_split_and_conservation` — Full S2 `s → s'` Spec)**:
+    Directly on compiled `Program.creditTradeFee` (v2 compact `DexOff` 128 B / `MktOff` 368 B,
+    ZERO `totalSurplus`):
+      - `rewFee = ⌊totalFee * rewardBps / 10_000⌋` routes to `MktOff.rewardAccrued` + `DexOff.totalRewards`,
+      - `remFee = totalFee - rewFee` routes to `MktOff.insurance` + `DexOff.totalInsurance`,
+      - `DexOff.totalCapital` decreases by exact `totalFee`,
+      - `DexOff.vaultBalance` and `DexOff.totalResidual` are untouched,
+      - Exact 4-bucket DEX conservation holds: `C' + I' + R' + F' = C + I + R + F`! -/
+theorem compiled_creditTradeFee_s2_exact_split_and_conservation
+    (dData mData totalFee : UInt64) (s s' : SvmState)
+    (hSpLo : 8 ≤ s.stackSp.toNat) (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+    (hDexOk : ACC_MEM_LO.toNat ≤ dData.toNat ∧ dData.toNat + DexOff.size.toNat ≤ 2 ^ 64)
+    (hMktOk : ACC_MEM_LO.toNat ≤ mData.toNat ∧ mData.toNat + MktOff.size.toNat ≤ 2 ^ 64)
+    (hDisj : dData.toNat + DexOff.size.toNat ≤ mData.toNat ∨ mData.toNat + MktOff.size.toNat ≤ dData.toNat)
+    (hBpsLe : (s.readU64 (mData + MktOff.rewardBps)).toNat ≤ BPS_DEN.toNat)
+    (hOk : Program.creditTradeFee dData mData totalFee s = .ok () s') :
+    let rewBps := (s.readU64 (mData + MktOff.rewardBps)).toNat
+    let rewFee := floorMulDiv totalFee.toNat rewBps BPS_DEN.toNat
+    let remFee := totalFee.toNat - rewFee
+    rewFee * BPS_DEN.toNat ≤ totalFee.toNat * rewBps ∧
+    rewFee + remFee = totalFee.toNat ∧
+    totalFee.toNat ≤ (s.readU64 (dData + DexOff.totalCapital)).toNat ∧
+    (s'.readU64 (dData + DexOff.totalCapital)).toNat = (s.readU64 (dData + DexOff.totalCapital)).toNat - totalFee.toNat ∧
+    (s'.readU64 (mData + MktOff.insurance)).toNat = (s.readU64 (mData + MktOff.insurance)).toNat + remFee ∧
+    (s'.readU64 (dData + DexOff.totalInsurance)).toNat = (s.readU64 (dData + DexOff.totalInsurance)).toNat + remFee ∧
+    (s'.readU64 (mData + MktOff.rewardAccrued)).toNat = (s.readU64 (mData + MktOff.rewardAccrued)).toNat + rewFee ∧
+    (s'.readU64 (dData + DexOff.totalRewards)).toNat = (s.readU64 (dData + DexOff.totalRewards)).toNat + rewFee ∧
+    s'.readU64 (dData + DexOff.totalResidual) = s.readU64 (dData + DexOff.totalResidual) ∧
+    s'.readU64 (dData + DexOff.vaultBalance) = s.readU64 (dData + DexOff.vaultBalance) ∧
+    (s'.readU64 (dData + DexOff.totalCapital)).toNat +
+      (s'.readU64 (dData + DexOff.totalInsurance)).toNat +
+      (s'.readU64 (dData + DexOff.totalResidual)).toNat +
+      (s'.readU64 (dData + DexOff.totalRewards)).toNat =
+    (s.readU64 (dData + DexOff.totalCapital)).toNat +
+      (s.readU64 (dData + DexOff.totalInsurance)).toNat +
+      (s.readU64 (dData + DexOff.totalResidual)).toNat +
+      (s.readU64 (dData + DexOff.totalRewards)).toNat := by
+  have hHiLtAcc : STACK_MEM_HI.toNat < ACC_MEM_LO.toNat := by decide
+  have hBpsPos : 0 < BPS_DEN.toNat := by decide
+  have h8 : (8 : UInt64).toNat = 8 := rfl
+  have hDexSz : DexOff.size.toNat = 128 := rfl; have hMktSz : MktOff.size.toNat = 368 := rfl
+  have hDV : DexOff.vaultBalance.toNat = 88 := rfl; have hDC : DexOff.totalCapital.toNat = 96 := rfl
+  have hDI : DexOff.totalInsurance.toNat = 104 := rfl; have hDR : DexOff.totalResidual.toNat = 112 := rfl
+  have hDF : DexOff.totalRewards.toNat = 120 := rfl
+  have hMI : MktOff.insurance.toNat = 184 := rfl; have hMB : MktOff.rewardBps.toNat = 304 := rfl
+  have hMF : MktOff.rewardAccrued.toNat = 312 := rfl
+  have hDOff : ∀ o : UInt64, o.toNat + 8 ≤ 128 → (dData + o).toNat = dData.toNat + o.toNat :=
+    fun o ho => u64_add_toNat_noWrap (by omega)
+  have hMOff : ∀ o : UInt64, o.toNat + 8 ≤ 368 → (mData + o).toNat = mData.toNat + o.toNat :=
+    fun o ho => u64_add_toNat_noWrap (by omega)
+  have hDDisj : ∀ (st : SvmState) (o1 o2 v : UInt64), o1.toNat + 8 ≤ 128 → o2.toNat + 8 ≤ 128 →
+      (o1.toNat + 8 ≤ o2.toNat ∨ o2.toNat + 8 ≤ o1.toNat) →
+      (st.writeU64 (dData + o1) v).readU64 (dData + o2) = st.readU64 (dData + o2) := fun st o1 o2 v h1 h2 hd =>
+    readU64_writeU64_disjoint_span st _ _ v (by rw [hDOff o1 h1]; omega) (by rw [hDOff o2 h2]; omega)
+      (by unfold spansDisjoint; rw [hDOff o1 h1, hDOff o2 h2, h8]; omega)
+  have hMDisj : ∀ (st : SvmState) (o1 o2 v : UInt64), o1.toNat + 8 ≤ 368 → o2.toNat + 8 ≤ 368 →
+      (o1.toNat + 8 ≤ o2.toNat ∨ o2.toNat + 8 ≤ o1.toNat) →
+      (st.writeU64 (mData + o1) v).readU64 (mData + o2) = st.readU64 (mData + o2) := fun st o1 o2 v h1 h2 hd =>
+    readU64_writeU64_disjoint_span st _ _ v (by rw [hMOff o1 h1]; omega) (by rw [hMOff o2 h2]; omega)
+      (by unfold spansDisjoint; rw [hMOff o1 h1, hMOff o2 h2, h8]; omega)
+  have hDMDisj : ∀ (st : SvmState) (od om v : UInt64), od.toNat + 8 ≤ 128 → om.toNat + 8 ≤ 368 →
+      (st.writeU64 (dData + od) v).readU64 (mData + om) = st.readU64 (mData + om) := fun st od om v h1 h2 =>
+    readU64_writeU64_disjoint_span st _ _ v (by rw [hDOff od h1]; omega) (by rw [hMOff om h2]; omega)
+      (by unfold spansDisjoint; rw [hDOff od h1, hMOff om h2, h8]; rcases hDisj with h | h; exact Or.inl (by omega); exact Or.inr (by omega))
+  have hMDDisj : ∀ (st : SvmState) (om od v : UInt64), om.toNat + 8 ≤ 368 → od.toNat + 8 ≤ 128 →
+      (st.writeU64 (mData + om) v).readU64 (dData + od) = st.readU64 (dData + od) := fun st om od v h1 h2 =>
+    readU64_writeU64_disjoint_span st _ _ v (by rw [hMOff om h1]; omega) (by rw [hDOff od h2]; omega)
+      (by unfold spansDisjoint; rw [hMOff om h1, hDOff od h2, h8]; rcases hDisj with h | h; exact Or.inr (by omega); exact Or.inl (by omega))
+  unfold Program.creditTradeFee at hOk
+  rw [bind_ok_iff] at hOk; rcases hOk with ⟨⟨⟩, s1, hSub, hOk⟩
+  rw [prog_subU64At_ok_iff] at hSub; rcases hSub with ⟨hFeeLeCap, hs1⟩; subst hs1
+  rw [bind_ok_iff] at hOk; rcases hOk with ⟨rewBpsU, s1', hLdB, hOk⟩
+  rw [loadU64_ok_iff] at hLdB; rcases hLdB with ⟨rfl, rfl⟩
+  have hBpsEq : (s.writeU64 (dData + DexOff.totalCapital)
+      (s.readU64 (dData + DexOff.totalCapital) - totalFee)).readU64 (mData + MktOff.rewardBps) =
+      s.readU64 (mData + MktOff.rewardBps) := hDMDisj s DexOff.totalCapital MktOff.rewardBps _ (by omega) (by omega)
+  rw [hBpsEq] at hOk
+  let s1 := s.writeU64 (dData + DexOff.totalCapital) (s.readU64 (dData + DexOff.totalCapital) - totalFee)
+  let rewBps := s.readU64 (mData + MktOff.rewardBps)
+  have hSp1 : 8 ≤ s1.stackSp.toNat := hSpLo
+  have hSp1Hi : s1.stackSp.toNat ≤ STACK_MEM_HI.toNat := hSpHi
+  -- Unpack `rewFeeU` and account-memory frame across `if rewBps == 0 then pure 0 else mulDiv64`
+  have ⟨rewFeeU, s2, hRewNat, hS2Mem, hTail⟩ :
+      ∃ (rewFeeU : UInt64) (s2 : SvmState),
+        rewFeeU.toNat = floorMulDiv totalFee.toNat rewBps.toNat BPS_DEN.toNat ∧
+        (∀ x : UInt64, ACC_MEM_LO.toNat ≤ x.toNat → s2.mem x = s1.mem x) ∧
+        (let remFee := totalFee - rewFeeU
+         let jp : Unit → SolanaM Unit := fun _ =>
+           if rewFeeU > 0 then do
+             Program.addU64At mData MktOff.rewardAccrued rewFeeU
+             Program.addU64At dData DexOff.totalRewards rewFeeU
+           else pure ()
+         if remFee > 0 then do
+           Program.addU64At mData MktOff.insurance remFee
+           let r ← Program.addU64At dData DexOff.totalInsurance remFee
+           jp r
+         else jp ()) s2 = .ok () s' := by
+    by_cases hz : (s.readU64 (mData + MktOff.rewardBps) == 0) = true
+    · simp only [hz, ↓reduceIte, bind_ok_iff, pure_ok_iff] at hOk
+      rcases hOk with ⟨_, _, ⟨rfl, rfl⟩, hT⟩
+      have hB0 : s.readU64 (mData + MktOff.rewardBps) = 0 := beq_iff_eq.mp hz
+      exact ⟨0, s1, by change (0 : UInt64).toNat = floorMulDiv totalFee.toNat (s.readU64 (mData + MktOff.rewardBps)).toNat BPS_DEN.toNat; rw [hB0]; simp [floorMulDiv], fun _ _ => rfl, hT⟩
+    · simp only [hz, Bool.false_eq_true, ↓reduceIte, bind_ok_iff] at hOk
+      rcases hOk with ⟨rewFeeU, s2, hMd, hT⟩
+      have ⟨_, hEq, _, hMemMd⟩ := Math.mulDiv64_ok_spec totalFee (s.readU64 (mData + MktOff.rewardBps)) BPS_DEN rewFeeU s1 s2 hSp1 hMd
+      exact ⟨rewFeeU, s2, hEq, fun x hx => hMemMd x (Or.inr (UInt64.le_iff_toNat_le.mpr (by omega))), hT⟩
+  have hS2Dex : ∀ o : UInt64, o.toNat + 8 ≤ 128 →
+      s2.readU64 (dData + o) = s1.readU64 (dData + o) := fun o ho =>
+    readU64_eq_of_memEqRange (by rw [hDOff o ho]; omega) fun x hx =>
+      hS2Mem x (by unfold inSpan at hx; rw [hDOff o ho] at hx; omega)
+  have hS2Mkt : ∀ o : UInt64, o.toNat + 8 ≤ 368 →
+      s2.readU64 (mData + o) = s.readU64 (mData + o) := fun o ho =>
+    (readU64_eq_of_memEqRange (by rw [hMOff o ho]; omega) fun x hx =>
+      hS2Mem x (by unfold inSpan at hx; rw [hMOff o ho] at hx; omega)).trans
+      (hDMDisj s DexOff.totalCapital o _ (by omega) ho)
+  have ⟨hFloor, _⟩ := floorMulDiv_le_exact totalFee.toNat rewBps.toNat BPS_DEN.toNat hBpsPos
+  have hRewLeTot : floorMulDiv totalFee.toNat rewBps.toNat BPS_DEN.toNat ≤ totalFee.toNat := by
+    unfold floorMulDiv; exact Nat.div_le_of_le_mul (by
+      rw [Nat.mul_comm BPS_DEN.toNat totalFee.toNat]; exact Nat.mul_le_mul_left totalFee.toNat hBpsLe)
+  have hRemNat : (totalFee - rewFeeU).toNat = totalFee.toNat - rewFeeU.toNat :=
+    u64_sub_toNat_noWrap (by omega)
+  -- Unpack `if remFee > 0`
+  have ⟨s3, hS3Spec, hIfRew⟩ :
+      ∃ s3 : SvmState,
+        (s3.readU64 (dData + DexOff.totalCapital) = s2.readU64 (dData + DexOff.totalCapital) ∧
+         (s3.readU64 (mData + MktOff.insurance)).toNat = (s2.readU64 (mData + MktOff.insurance)).toNat + (totalFee - rewFeeU).toNat ∧
+         (s3.readU64 (dData + DexOff.totalInsurance)).toNat = (s2.readU64 (dData + DexOff.totalInsurance)).toNat + (totalFee - rewFeeU).toNat ∧
+         s3.readU64 (mData + MktOff.rewardAccrued) = s2.readU64 (mData + MktOff.rewardAccrued) ∧
+         s3.readU64 (dData + DexOff.totalRewards) = s2.readU64 (dData + DexOff.totalRewards) ∧
+         s3.readU64 (dData + DexOff.totalResidual) = s2.readU64 (dData + DexOff.totalResidual) ∧
+         s3.readU64 (dData + DexOff.vaultBalance) = s2.readU64 (dData + DexOff.vaultBalance)) ∧
+        (if rewFeeU > 0 then do
+           Program.addU64At mData MktOff.rewardAccrued rewFeeU
+           Program.addU64At dData DexOff.totalRewards rewFeeU
+         else pure ()) s3 = .ok () s' := by
+    dsimp only at hTail
+    by_cases hRemPos : totalFee - rewFeeU > 0
+    · simp only [hRemPos, ↓reduceIte, bind_ok_iff] at hTail
+      rcases hTail with ⟨⟨⟩, s2a, hAddMI, ⟨⟩, s3, hAddDI, hRest⟩
+      rw [prog_addU64At_ok_iff] at hAddMI hAddDI
+      rcases hAddMI with ⟨hNWMI, hs2a⟩; rcases hAddDI with ⟨hNWDI, hs3⟩; subst hs3; subst hs2a
+      have hS2aDI (v : UInt64) : (s2.writeU64 (mData + MktOff.insurance) v).readU64 (dData + DexOff.totalInsurance) =
+          s2.readU64 (dData + DexOff.totalInsurance) := hMDDisj s2 MktOff.insurance DexOff.totalInsurance v (by omega) (by omega)
+      rw [hS2aDI] at hNWDI hRest
+      refine ⟨_, ⟨by rw [hDDisj _ DexOff.totalInsurance DexOff.totalCapital _ (by omega) (by omega) (by omega),
+                         hMDDisj _ MktOff.insurance DexOff.totalCapital _ (by omega) (by omega)],
+        by rw [hDMDisj _ DexOff.totalInsurance MktOff.insurance _ (by omega) (by omega),
+               SvmState.readU64_writeU64_same, u64_add_toNat_noWrap hNWMI],
+        by rw [SvmState.readU64_writeU64_same, u64_add_toNat_noWrap hNWDI],
+        by rw [hDMDisj _ DexOff.totalInsurance MktOff.rewardAccrued _ (by omega) (by omega),
+               hMDisj _ MktOff.insurance MktOff.rewardAccrued _ (by omega) (by omega) (by omega)],
+        by rw [hDDisj _ DexOff.totalInsurance DexOff.totalRewards _ (by omega) (by omega) (by omega),
+               hMDDisj _ MktOff.insurance DexOff.totalRewards _ (by omega) (by omega)],
+        by rw [hDDisj _ DexOff.totalInsurance DexOff.totalResidual _ (by omega) (by omega) (by omega),
+               hMDDisj _ MktOff.insurance DexOff.totalResidual _ (by omega) (by omega)],
+        by rw [hDDisj _ DexOff.totalInsurance DexOff.vaultBalance _ (by omega) (by omega) (by omega),
+               hMDDisj _ MktOff.insurance DexOff.vaultBalance _ (by omega) (by omega)]⟩, hRest⟩
+    · simp only [hRemPos, ↓reduceIte] at hTail
+      have hRem0 : (totalFee - rewFeeU).toNat = 0 := by
+        have : ¬ (0 < (totalFee - rewFeeU).toNat) := fun h => hRemPos (UInt64.lt_iff_toNat_lt.mpr h); omega
+      exact ⟨s2, ⟨rfl, by omega, by omega, rfl, rfl, rfl, rfl⟩, hTail⟩
+  -- Unpack `if rewFee > 0`
+  have hS'Spec :
+      s'.readU64 (dData + DexOff.totalCapital) = s3.readU64 (dData + DexOff.totalCapital) ∧
+      s'.readU64 (mData + MktOff.insurance) = s3.readU64 (mData + MktOff.insurance) ∧
+      s'.readU64 (dData + DexOff.totalInsurance) = s3.readU64 (dData + DexOff.totalInsurance) ∧
+      (s'.readU64 (mData + MktOff.rewardAccrued)).toNat = (s3.readU64 (mData + MktOff.rewardAccrued)).toNat + rewFeeU.toNat ∧
+      (s'.readU64 (dData + DexOff.totalRewards)).toNat = (s3.readU64 (dData + DexOff.totalRewards)).toNat + rewFeeU.toNat ∧
+      s'.readU64 (dData + DexOff.totalResidual) = s3.readU64 (dData + DexOff.totalResidual) ∧
+      s'.readU64 (dData + DexOff.vaultBalance) = s3.readU64 (dData + DexOff.vaultBalance) := by
+    by_cases hRewPos : rewFeeU > 0
+    · simp only [hRewPos, ↓reduceIte, bind_ok_iff] at hIfRew
+      rcases hIfRew with ⟨⟨⟩, s3a, hAddMF, hAddDF⟩
+      rw [prog_addU64At_ok_iff] at hAddMF hAddDF
+      rcases hAddMF with ⟨hNWMF, hs3a⟩; rcases hAddDF with ⟨hNWDF, hs'⟩; subst hs'; subst hs3a
+      have hS3aDF (v : UInt64) : (s3.writeU64 (mData + MktOff.rewardAccrued) v).readU64 (dData + DexOff.totalRewards) =
+          s3.readU64 (dData + DexOff.totalRewards) := hMDDisj s3 MktOff.rewardAccrued DexOff.totalRewards v (by omega) (by omega)
+      rw [hS3aDF] at hNWDF ⊢
+      refine ⟨by rw [hDDisj _ DexOff.totalRewards DexOff.totalCapital _ (by omega) (by omega) (by omega),
+                     hMDDisj _ MktOff.rewardAccrued DexOff.totalCapital _ (by omega) (by omega)],
+        by rw [hDMDisj _ DexOff.totalRewards MktOff.insurance _ (by omega) (by omega),
+               hMDisj _ MktOff.rewardAccrued MktOff.insurance _ (by omega) (by omega) (by omega)],
+        by rw [hDDisj _ DexOff.totalRewards DexOff.totalInsurance _ (by omega) (by omega) (by omega),
+               hMDDisj _ MktOff.rewardAccrued DexOff.totalInsurance _ (by omega) (by omega)],
+        by rw [hDMDisj _ DexOff.totalRewards MktOff.rewardAccrued _ (by omega) (by omega),
+               SvmState.readU64_writeU64_same, u64_add_toNat_noWrap hNWMF],
+        by rw [SvmState.readU64_writeU64_same, u64_add_toNat_noWrap hNWDF],
+        by rw [hDDisj _ DexOff.totalRewards DexOff.totalResidual _ (by omega) (by omega) (by omega),
+               hMDDisj _ MktOff.rewardAccrued DexOff.totalResidual _ (by omega) (by omega)],
+        by rw [hDDisj _ DexOff.totalRewards DexOff.vaultBalance _ (by omega) (by omega) (by omega),
+               hMDDisj _ MktOff.rewardAccrued DexOff.vaultBalance _ (by omega) (by omega)]⟩
+    · simp only [hRewPos, ↓reduceIte, pure_ok_iff] at hIfRew; rcases hIfRew with ⟨_, rfl⟩
+      have hRew0 : rewFeeU.toNat = 0 := by
+        have : ¬ (0 < rewFeeU.toNat) := fun h => hRewPos (UInt64.lt_iff_toNat_lt.mpr h); omega
+      exact ⟨rfl, rfl, rfl, by omega, by omega, rfl, rfl⟩
+  have hCap2 : (s2.readU64 (dData + DexOff.totalCapital)).toNat =
+      (s.readU64 (dData + DexOff.totalCapital)).toNat - totalFee.toNat := by
+    rw [hS2Dex DexOff.totalCapital (by omega), SvmState.readU64_writeU64_same, u64_sub_toNat_noWrap hFeeLeCap]
+  have hIns2 : s2.readU64 (dData + DexOff.totalInsurance) = s.readU64 (dData + DexOff.totalInsurance) :=
+    (hS2Dex DexOff.totalInsurance (by omega)).trans (hDDisj s DexOff.totalCapital DexOff.totalInsurance _ (by omega) (by omega) (by omega))
+  have hRes2 : s2.readU64 (dData + DexOff.totalResidual) = s.readU64 (dData + DexOff.totalResidual) :=
+    (hS2Dex DexOff.totalResidual (by omega)).trans (hDDisj s DexOff.totalCapital DexOff.totalResidual _ (by omega) (by omega) (by omega))
+  have hRew2 : s2.readU64 (dData + DexOff.totalRewards) = s.readU64 (dData + DexOff.totalRewards) :=
+    (hS2Dex DexOff.totalRewards (by omega)).trans (hDDisj s DexOff.totalCapital DexOff.totalRewards _ (by omega) (by omega) (by omega))
+  have hVlt2 : s2.readU64 (dData + DexOff.vaultBalance) = s.readU64 (dData + DexOff.vaultBalance) :=
+    (hS2Dex DexOff.vaultBalance (by omega)).trans (hDDisj s DexOff.totalCapital DexOff.vaultBalance _ (by omega) (by omega) (by omega))
+  have hMIns2 := hS2Mkt MktOff.insurance (by omega)
+  have hMRew2 := hS2Mkt MktOff.rewardAccrued (by omega)
+  have hCap' : (s'.readU64 (dData + DexOff.totalCapital)).toNat =
+      (s.readU64 (dData + DexOff.totalCapital)).toNat - totalFee.toNat := by
+    rw [hS'Spec.1, hS3Spec.1, hCap2]
+  have hMIns' : (s'.readU64 (mData + MktOff.insurance)).toNat =
+      (s.readU64 (mData + MktOff.insurance)).toNat + (totalFee.toNat - floorMulDiv totalFee.toNat rewBps.toNat BPS_DEN.toNat) := by
+    rw [hS'Spec.2.1, hS3Spec.2.1, hMIns2, hRemNat, hRewNat]
+  have hDIns' : (s'.readU64 (dData + DexOff.totalInsurance)).toNat =
+      (s.readU64 (dData + DexOff.totalInsurance)).toNat + (totalFee.toNat - floorMulDiv totalFee.toNat rewBps.toNat BPS_DEN.toNat) := by
+    rw [hS'Spec.2.2.1, hS3Spec.2.2.1, hIns2, hRemNat, hRewNat]
+  have hMRew' : (s'.readU64 (mData + MktOff.rewardAccrued)).toNat =
+      (s.readU64 (mData + MktOff.rewardAccrued)).toNat + floorMulDiv totalFee.toNat rewBps.toNat BPS_DEN.toNat := by
+    rw [hS'Spec.2.2.2.1, hS3Spec.2.2.2.1, hMRew2, hRewNat]
+  have hDRew' : (s'.readU64 (dData + DexOff.totalRewards)).toNat =
+      (s.readU64 (dData + DexOff.totalRewards)).toNat + floorMulDiv totalFee.toNat rewBps.toNat BPS_DEN.toNat := by
+    rw [hS'Spec.2.2.2.2.1, hS3Spec.2.2.2.2.1, hRew2, hRewNat]
+  have hRes' : s'.readU64 (dData + DexOff.totalResidual) = s.readU64 (dData + DexOff.totalResidual) := by
+    rw [hS'Spec.2.2.2.2.2.1, hS3Spec.2.2.2.2.2.1, hRes2]
+  have hVlt' : s'.readU64 (dData + DexOff.vaultBalance) = s.readU64 (dData + DexOff.vaultBalance) := by
+    rw [hS'Spec.2.2.2.2.2.2, hS3Spec.2.2.2.2.2.2, hVlt2]
+  dsimp only [rewBps] at hFloor hRewLeTot hMIns' hDIns' hMRew' hDRew'
+  refine ⟨hFloor, by omega, hFeeLeCap, hCap', hMIns', hDIns', hMRew', hDRew', hRes', hVlt', ?_⟩
+  rw [hCap', hDIns', hRes', hDRew']; omega
+
 /-- **T10I (`compiled_rewardClaimQuote_rounds_down` — Un-Vacuated `s → s'` SPL Outflow Rounding)**:
-    Directly on compiled `RewardModule.handleClaimQuote` (via `T9.claimQuote_authorized_prorata_and_once`),
-    with ZERO free `payout` existential and full 9-account `nextCursor` chain:
+    Directly on compiled `RewardModule.handleClaimQuote` and Agave's `defaultCpiHandler`
+    (via `T9.claimQuote_authorized_prorata_and_once`), with ZERO assumed SPL law, ZERO free
+    `payout` existential, and full 9-account `nextCursor` chain:
     the ACTUAL `s → s'` SPL `quoteVault` debit `splOut` (= `bidderQuoteTok` credit = `claimedQuote` delta)
     rounds strictly DOWN (`splOut * (totBids + virtBids) ≤ qPot * bidAmt`)! -/
 theorem compiled_rewardClaimQuote_rounds_down {input : Ptr} {s s' : SvmState}
-    (hSpLo : 8 ≤ s.stackSp.toNat)
+    (hSpLo : 456 ≤ s.stackSp.toNat)
     (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (hOk : RewardModule.handleClaimQuote input s = .ok () s') :
     ∃ (n : UInt64)
@@ -570,7 +804,8 @@ theorem compiled_rewardClaimQuote_rounds_down {input : Ptr} {s s' : SvmState}
       AccountView.nextCursor quoteVault s = .ok bidderQuoteTok s ∧
       AccountView.nextCursor bidderQuoteTok s = .ok quoteMint s ∧
       AccountView.nextCursor quoteMint s = .ok quoteTokProg s ∧
-      (UserSecurity.SplTokenV1RuntimeLaw UserSecurity.ACC_MEM_LO s.cpiHandler →
+      (s.cpiHandler = defaultCpiHandler →
+       s.readU32 (AccountView.dataPtr quoteVault + 109) = 0 →
        T9.ClaimQuoteLayoutOk cfg epochAcc bidReceipt bidder quoteVault bidderQuoteTok quoteTokProg →
        let qPot     := (s.readU64 (AccountView.dataPtr epochAcc + RewardModule.EpochOff.quotePot)).toNat
        let bidAmt   := (s.readU64 (AccountView.dataPtr bidReceipt + RewardModule.BidOff.amount)).toNat
@@ -584,8 +819,8 @@ theorem compiled_rewardClaimQuote_rounds_down {input : Ptr} {s s' : SvmState}
     ⟨n, cfg, epochAcc, bidReceipt, bidder, rewAuthPda, quoteVault, bidderQuoteTok, quoteMint, quoteTokProg,
      ix, progId, h0, hn, h2, h3, h4, h5, h6, h7, h8, h9, _, _, _, _, _, _, _, _, _, _, _, hPost⟩
   refine ⟨n, cfg, epochAcc, bidReceipt, bidder, rewAuthPda, quoteVault, bidderQuoteTok, quoteMint, quoteTokProg,
-    ix, progId, h0, hn, h2, h3, h4, h5, h6, h7, h8, h9, fun hSpl hLay => ?_⟩
-  have hPayLe := (hPost hSpl hLay).2.2.2.2
+    ix, progId, h0, hn, h2, h3, h4, h5, h6, h7, h8, h9, fun hCpi hNonNat hLay => ?_⟩
+  have hPayLe := (hPost hCpi hNonNat hLay).2.2.2.2
   constructor
   · unfold RewardModule.batchPayoutNat at hPayLe
     unfold floorMulDiv
@@ -612,5 +847,114 @@ theorem compiled_rewardClaimQuote_rounds_down {input : Ptr} {s s' : SvmState}
          (s.readU64 (AccountView.dataPtr epochAcc + RewardModule.EpochOff.virtBids)).toNat)
         hDenPos
       exact Nat.le_trans (Nat.mul_le_mul_right _ hPayLe) hFloor
+
+/-! ===========================================================================
+    SECTION 5: ASYMMETRIC-ADL ZERO-SUM ORACLE `Δk` SETTLEMENT (USED BY TRUE P4)
+    =========================================================================== -/
+
+private theorem sum_floorMulDiv_le (xs : List Nat) (c d : Nat) (hd : 0 < d) :
+    (xs.map (fun b => floorMulDiv b c d)).sum * d ≤ xs.sum * c := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.map_cons, List.sum_cons, Nat.add_mul]
+    have h1 := (floorMulDiv_le_exact x c d hd).1
+    exact Nat.add_le_add h1 ih
+
+private theorem sum_le_ceilMulDiv (xs : List Nat) (c d : Nat) (hd : 0 < d) :
+    xs.sum * c ≤ (xs.map (fun b => ceilMulDiv b c d)).sum * d := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.map_cons, List.sum_cons, Nat.add_mul]
+    have h1 := (exact_le_ceilMulDiv x c d hd).1
+    exact Nat.add_le_add h1 ih
+
+/-- **T10J (`oracle_delta_k_zero_sum` — Asymmetric-ADL Zero-Sum Oracle `Δk` Settlement, Used by P4)**:
+    Matches compiled `Program.handleUpdateOracle`:
+      - Winning side advances `k_win` by floored `dkW = ⌊adlW * diff / ADL_ONE⌋`
+        where `adlW * rawW ≤ ADL_ONE * oiW` (guaranteed by `Program.deriveAdlU64`),
+      - Losing side reduces `k_lose` by ceiled `dkL = ⌈oiL * diff / rawL⌉` (`0 < rawL`).
+    Proves:
+      1. `rawW * dkW ≤ oiW * diff` (winning side never creates unbacked notional),
+      2. `oiL * diff ≤ rawL * dkL` (losing side covers full notional),
+      3. `rawW * dkW ≤ rawL * dkL` whenever `oiW ≤ oiL`,
+      4. `floorMulDiv rawW dkW POS_SCALE ≤ ceilMulDiv rawL dkL POS_SCALE`,
+      5. For ANY per-leg decomposition `winLegs` (`winLegs.sum ≤ rawW`) and
+         `loseLegs` (`rawL ≤ loseLegs.sum`):
+         `∑ ⌊b_i * dkW / POS_SCALE⌋ ≤ ∑ ⌈b_j * dkL / POS_SCALE⌉`
+         (aggregate winner PnL credits NEVER exceed aggregate loser PnL debits, even by `1 µUSDC`!). -/
+theorem oracle_delta_k_zero_sum
+    (oiW oiL rawW rawL adlW diff : Nat)
+    (hAdlW : adlW * rawW ≤ ADL_ONE.toNat * oiW)
+    (hOiLe : oiW ≤ oiL)
+    (hRawL : 0 < rawL) :
+    let dkW := floorMulDiv adlW diff ADL_ONE.toNat
+    let dkL := ceilMulDiv oiL diff rawL
+    rawW * dkW ≤ oiW * diff ∧
+    oiL * diff ≤ rawL * dkL ∧
+    rawW * dkW ≤ rawL * dkL ∧
+    floorMulDiv rawW dkW POS_SCALE.toNat ≤ ceilMulDiv rawL dkL POS_SCALE.toNat ∧
+    ∀ (winLegs loseLegs : List Nat),
+      winLegs.sum ≤ rawW → rawL ≤ loseLegs.sum →
+      (winLegs.map (fun b => floorMulDiv b dkW POS_SCALE.toNat)).sum ≤
+      (loseLegs.map (fun b => ceilMulDiv b dkL POS_SCALE.toNat)).sum := by
+  have hAdlPos : 0 < ADL_ONE.toNat := by decide
+  have hPosScale : 0 < POS_SCALE.toNat := by decide
+  let dkW := floorMulDiv adlW diff ADL_ONE.toNat
+  let dkL := ceilMulDiv oiL diff rawL
+  have hWin : rawW * dkW ≤ oiW * diff := by
+    apply Nat.le_of_mul_le_mul_right _ hAdlPos
+    calc rawW * dkW * ADL_ONE.toNat
+        = rawW * (dkW * ADL_ONE.toNat) := Nat.mul_assoc _ _ _
+      _ ≤ rawW * (adlW * diff) := Nat.mul_le_mul_left rawW (floorMulDiv_le_exact adlW diff ADL_ONE.toNat hAdlPos).1
+      _ = (adlW * rawW) * diff := by rw [← Nat.mul_assoc, Nat.mul_comm rawW adlW]
+      _ ≤ (ADL_ONE.toNat * oiW) * diff := Nat.mul_le_mul_right diff hAdlW
+      _ = oiW * diff * ADL_ONE.toNat := by rw [Nat.mul_assoc, Nat.mul_comm ADL_ONE.toNat (oiW * diff)]
+  have hLose : oiL * diff ≤ rawL * dkL := by
+    rw [Nat.mul_comm rawL dkL]
+    exact (exact_le_ceilMulDiv oiL diff rawL hRawL).1
+  have hZeroSum : rawW * dkW ≤ rawL * dkL :=
+    Nat.le_trans hWin (Nat.le_trans (Nat.mul_le_mul_right diff hOiLe) hLose)
+  have hListBound : ∀ (winLegs loseLegs : List Nat),
+      winLegs.sum ≤ rawW → rawL ≤ loseLegs.sum →
+      (winLegs.map (fun b => floorMulDiv b dkW POS_SCALE.toNat)).sum ≤
+      (loseLegs.map (fun b => ceilMulDiv b dkL POS_SCALE.toNat)).sum := by
+    intro winLegs loseLegs hWSum hLSum
+    apply Nat.le_of_mul_le_mul_right _ hPosScale
+    calc (winLegs.map (fun b => floorMulDiv b dkW POS_SCALE.toNat)).sum * POS_SCALE.toNat
+        ≤ winLegs.sum * dkW := sum_floorMulDiv_le winLegs dkW POS_SCALE.toNat hPosScale
+      _ ≤ rawW * dkW := Nat.mul_le_mul_right dkW hWSum
+      _ ≤ rawL * dkL := hZeroSum
+      _ ≤ loseLegs.sum * dkL := Nat.mul_le_mul_right dkL hLSum
+      _ ≤ (loseLegs.map (fun b => ceilMulDiv b dkL POS_SCALE.toNat)).sum * POS_SCALE.toNat :=
+            sum_le_ceilMulDiv loseLegs dkL POS_SCALE.toNat hPosScale
+  have hSingle : floorMulDiv rawW dkW POS_SCALE.toNat ≤ ceilMulDiv rawL dkL POS_SCALE.toNat := by
+    have h := hListBound [rawW] [rawL] (by simp) (by simp)
+    simpa using h
+  exact ⟨hWin, hLose, hZeroSum, hSingle, hListBound⟩
+
+/-- Compiled bridge for `oracle_delta_k_zero_sum`: directly connects `Math.mulDiv64 adlW diff ADL_ONE`
+    and `Math.mulDiv64Ceil oiL diff rawL` as executed by `Program.handleUpdateOracle`! -/
+theorem compiled_oracle_delta_k_zero_sum
+    (oiW oiL rawW rawL adlW diff dkW dkL : UInt64) (s1 s1' s2 s2' : SvmState)
+    (hSp1 : 8 ≤ s1.stackSp.toNat) (hSp2 : 8 ≤ s2.stackSp.toNat)
+    (hAdlW : adlW.toNat * rawW.toNat ≤ ADL_ONE.toNat * oiW.toNat)
+    (hOiLe : oiW.toNat ≤ oiL.toNat)
+    (hDkW : Math.mulDiv64 adlW diff ADL_ONE s1 = .ok dkW s1')
+    (hDkL : Math.mulDiv64Ceil oiL diff rawL s2 = .ok dkL s2') :
+    rawW.toNat * dkW.toNat ≤ oiW.toNat * diff.toNat ∧
+    oiL.toNat * diff.toNat ≤ rawL.toNat * dkL.toNat ∧
+    rawW.toNat * dkW.toNat ≤ rawL.toNat * dkL.toNat ∧
+    floorMulDiv rawW.toNat dkW.toNat POS_SCALE.toNat ≤ ceilMulDiv rawL.toNat dkL.toNat POS_SCALE.toNat ∧
+    ∀ (winLegs loseLegs : List Nat),
+      winLegs.sum ≤ rawW.toNat → rawL.toNat ≤ loseLegs.sum →
+      (winLegs.map (fun b => floorMulDiv b dkW.toNat POS_SCALE.toNat)).sum ≤
+      (loseLegs.map (fun b => ceilMulDiv b dkL.toNat POS_SCALE.toNat)).sum := by
+  have ⟨_, hW, _⟩ := compiled_mulDiv64_rounds_down hSp1 hDkW
+  have ⟨hRawLPos, hL, _, _⟩ := compiled_mulDiv64Ceil_rounds_up hSp2 hDkL
+  rw [hW, hL]
+  exact oracle_delta_k_zero_sum oiW.toNat oiL.toNat rawW.toNat rawL.toNat adlW.toNat diff.toNat
+    hAdlW hOiLe hRawLPos
 
 end Percolator.Verify.T10

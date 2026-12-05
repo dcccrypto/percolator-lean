@@ -63,34 +63,29 @@ namespace OErr
   def progMismatch    : UInt64 := 303
   def badFeedFormat   : UInt64 := 304
   def badFeedId       : UInt64 := 305
-  def ewmaDevExceeded : UInt64 := 306
-  def ewmaNotEnabled  : UInt64 := 307
-  def ewmaSameSlot    : UInt64 := 308
 end OErr
 
 namespace AdpOff
-  def size              : UInt64 := 352
+  def size              : UInt64 := 312
   def magic             : UInt64 := 0   -- u32 ("OADP")
   def pdaBump           : UInt64 := 4   -- u8
   def feedType          : UInt64 := 5   -- u8 (0=Custom, 1=PythV2, 2=Chainlink, 3=Switchboard)
   def quoteFeedType     : UInt64 := 6   -- u8 (same enum when FLAG_HAS_QUOTE set)
   def flags             : UInt64 := 7   -- u8 (bit0=hasQuote, bit1=pinFeedId, bit2=pinQuoteFeedId, bit3=hybridAH)
-  def unused32B         : UInt64 := 8   -- reserved 32B zero padding (permanently 0; zero adapter admin!)
-  def percProg          : UInt64 := 40  -- Pubkey (32)
-  def market            : UInt64 := 72  -- Pubkey (32)
-  def feedAccount       : UInt64 := 104 -- Pubkey (32)
-  def maxFeedAge        : UInt64 := 136 -- u64 (slots for Custom/Chainlink/Switchboard; secs for Pyth)
-  def maxConfBps        : UInt64 := 144 -- u64
-  def fundingBpsPerStep : UInt64 := 152 -- u64
-  def feedOwner         : UInt64 := 160 -- Pubkey (32) — pinned owner of `feedAccount`
-  def feedId            : UInt64 := 192 -- [u8; 32]    — pinned Pyth `feed_id` (if FLAG_PIN_FID)
-  def quoteFeed         : UInt64 := 224 -- Pubkey (32) — optional denominator feed (`base / quote`)
-  def quoteFeedOwner    : UInt64 := 256 -- Pubkey (32) — pinned owner of `quoteFeed`
-  def quoteFeedId       : UInt64 := 288 -- [u8; 32]    — pinned Pyth `feed_id` for `quoteFeed`
-  def ewmaAlphaBps      : UInt64 := 320 -- u64 (0=pass-through; 1..=10000 = EWMA weight on latest spot)
-  def ewmaPrice         : UInt64 := 328 -- u64 (E6 current EWMA base price; 0 until seeded)
-  def ewmaMaxDevBps     : UInt64 := 336 -- u64 (max per-slot deviation in bps for PushEwmaMark)
-  def lastEwmaSlot      : UInt64 := 344 -- u64 (slot of last EWMA update)
+  def percProg          : UInt64 := 8   -- Pubkey (32)
+  def market            : UInt64 := 40  -- Pubkey (32)
+  def feedAccount       : UInt64 := 72  -- Pubkey (32)
+  def maxFeedAge        : UInt64 := 104 -- u64 (slots for Custom/Chainlink/Switchboard; secs for Pyth)
+  def maxConfBps        : UInt64 := 112 -- u64
+  def fundingBpsPerStep : UInt64 := 120 -- u64
+  def feedOwner         : UInt64 := 128 -- Pubkey (32) — pinned owner of `feedAccount`
+  def feedId            : UInt64 := 160 -- [u8; 32]    — pinned Pyth `feed_id` (if FLAG_PIN_FID)
+  def quoteFeed         : UInt64 := 192 -- Pubkey (32) — optional denominator feed (`base / quote`)
+  def quoteFeedOwner    : UInt64 := 224 -- Pubkey (32) — pinned owner of `quoteFeed`
+  def quoteFeedId       : UInt64 := 256 -- [u8; 32]    — pinned Pyth `feed_id` for `quoteFeed`
+  def ewmaAlphaBps      : UInt64 := 288 -- u64 (0=pass-through; 1..=10000 = EWMA weight on latest spot)
+  def ewmaPrice         : UInt64 := 296 -- u64 (E6 current EWMA base price; 0 until seeded)
+  def ewmaMaxDevBps     : UInt64 := 304 -- u64 (max per-slot outlier-spike deviation clamp in bps)
 end AdpOff
 
 namespace FeedOff
@@ -142,7 +137,7 @@ end SwitchboardOff
 /-- Compile-time layout bounds proof: every field across `AdpOff`, `FeedOff`, `PythOff`,
     `ChainlinkOff`, and `SwitchboardOff` fits strictly inside its checked account size! -/
 theorem oracle_layout_sizes_valid :
-    AdpOff.lastEwmaSlot + 8 ≤ AdpOff.size ∧ AdpOff.size % 8 == 0 ∧
+    AdpOff.ewmaMaxDevBps + 8 ≤ AdpOff.size ∧ AdpOff.size % 8 == 0 ∧
     FeedOff.publishSlot + 8 ≤ FeedOff.size ∧ FeedOff.size % 8 == 0 ∧
     PythOff.postedSlot + 8 ≤ PythOff.minSize ∧
     ChainlinkOff.liveCursor + 4 ≤ ChainlinkOff.headerTotal ∧
@@ -530,7 +525,7 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen adp) == AdpOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr adp) 0) == 0) Err.accountAlreadyInitialized
   -- Verify `mkt` is a genuine active/winddown Percolator market owned by `percProg` with nonzero `oracleAuth`
-  -- (`adp` MUST sign to block 2-tx mempool front-running hijack; `AdpOff.unused32B` is permanently `0`!).
+  -- (`adp` MUST sign to block 2-tx mempool front-running hijack; zero persistent adapter admin!).
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
   let mData := AccountView.dataPtr mkt
@@ -588,14 +583,12 @@ def handleInitAdapter (input : Ptr) : SolanaM Unit := do
     storeU64 aData AdpOff.ewmaAlphaBps  alphaBps
     storeU64 aData AdpOff.ewmaMaxDevBps maxDevBps
     storeU64 aData AdpOff.ewmaPrice     initEwma
-    storeU64 aData AdpOff.lastEwmaSlot  0
 
   storeU32 aData AdpOff.magic MAGIC_ADAPTER
   storeU8  aData AdpOff.pdaBump pdaBump
   storeU8  aData AdpOff.feedType feedType
   storeU8  aData AdpOff.quoteFeedType qFeedType
   storeU8  aData AdpOff.flags flags
-  -- `AdpOff.unused32B` is ALWAYS left permanently all-zeros (`0`) from `zeroWords` (zero persistent operator key!).
   pubkeyCopy (aData + AdpOff.percProg)    (AccountView.keyPtr percProg)
   pubkeyCopy (aData + AdpOff.market)      (AccountView.keyPtr mkt)
   pubkeyCopy (aData + AdpOff.feedAccount) (AccountView.keyPtr feed)
@@ -692,7 +685,6 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
           else pure rawBaseP
         let nextEwma := ewmaBlendU64 prevEwma clampedBase alphaBps
         storeU64 aData AdpOff.ewmaPrice nextEwma
-        storeU64 aData AdpOff.lastEwmaSlot curSlot
         pure nextEwma
       else pure rawBaseP
     else if isHybrid then do
@@ -762,32 +754,12 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let rc ← sysInvokeSignedC buf infos 2 signersArr 1
   SolanaM.require (rc == 0) rc
 
-/-- Op 2 (`InitEwma` — permanently disabled; closes post-init Ed25519 `adp` keypair backdoor!):
-    EWMA & Hybrid After-Hours parameters are configured strictly at `InitAdapter` birth (`ix.len >= 117`).
-    After `InitAdapter`, NO keypair (not even the original `adp` private key!) can ever mutate
-    `OracleAdapter` configuration! -/
-def handleInitEwma (_input : Ptr) : SolanaM Unit :=
-  SolanaM.fail PErr.unauthorized
-
-/-- Op 3 (`PushEwmaMark` — permanently disabled, zero operator price-walk surface!):
-    `AdpOff.unused32B` is permanently `0`, so NO operator can ever walk `ewmaPrice` every 400ms slot! -/
-def handlePushEwmaMark (_input : Ptr) : SolanaM Unit :=
-  SolanaM.fail PErr.unauthorized
-
-/-- Op 4 (`BurnAdmin` — permanently disabled, already adminless from birth!):
-    `AdpOff.unused32B` is permanently `0` from `InitAdapter`. -/
-def handleBurnAdmin (_input : Ptr) : SolanaM Unit :=
-  SolanaM.fail PErr.unauthorized
-
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
   let op ← loadU8 ix.ptr 0
   if op == 0 then handleInitAdapter input
   else if op == 1 then handleCrank input
-  else if op == 2 then handleInitEwma input
-  else if op == 3 then handlePushEwmaMark input
-  else if op == 4 then handleBurnAdmin input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

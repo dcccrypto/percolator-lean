@@ -62,35 +62,31 @@ end AErr
 def FLOW_ZERO : UInt64 := 1_000_000
 def FLOW_MAX  : UInt64 := 2_000_000
 
-/-! Exact 1,744-byte zero-copy multi-market EV+ `OracleAmmCtx` layout (8-byte aligned).
-    Matches `PercolatorVault`'s `MAGIC_MRET @ 0`, `allowedCount @ 201`, and
-    `allowedMarkets[0..7] @ 208..272` so a shared multi-market `PercolatorVault`
-    (e.g. BTC + ETH) plugs in with ZERO changes to `PercolatorVault` anti-rug checks! -/
+/-! Exact 1,712-byte zero-copy multi-market EV+ `OracleAmmCtx` layout (8-byte aligned, zero AMM owner!). -/
 namespace AmmOff
-  def size              : UInt64 := 1744 -- 336 + 8 * 176
+  def size              : UInt64 := 1712 -- 304 + 8 * 176
   def magic             : UInt64 := 0    -- u32 ("MRET")
   def status            : UInt64 := 4    -- u32 (0 = ok)
   def seq               : UInt64 := 8    -- u64
   def quotesBase        : UInt64 := 16   -- 8 × 16B `(execPrice:u64, fillQty:u64)`
-  def unused32B         : UInt64 := 144  -- reserved 32B zero padding (permanently 0; zero AMM owner!)
-  def baseSpreadBps     : UInt64 := 176  -- u64 (half-spread when increasing AMM inventory)
-  def reduceSpreadBps   : UInt64 := 184  -- u64 (tighter spread when reducing AMM inventory)
-  def maxSkewBps        : UInt64 := 192  -- u64 (max Avellaneda-Stoikov skew)
-  def paused            : UInt64 := 200  -- u8  (0 = live, 1 = inventory-increasing fills paused)
-  def allowedCount      : UInt64 := 201  -- u8  (1..8, IMMUTABLE pinned market count!)
-  def crossBetaBps      : UInt64 := 202  -- u16 (max cross-asset correlated-delta skew/discount; maxSkew + crossBeta <= base + reduce!)
-  def toxicFlowMaxBps   : UInt64 := 204  -- u16 (max Glosten-Milgrom VPIN + vol additive surcharge)
-  def basisSurchargeBps : UInt64 := 206  -- u16 (multiplier in bps on |markP - feedP|/feedP lag)
-  def allowedMarkets    : UInt64 := 208  -- 8 × u64 (IMMUTABLE pinned marketIds; matches PropOff.allowedMarkets!)
-  def impactBps         : UInt64 := 272  -- u64 (linear impact at |postInv| == maxInvQty)
-  def confMultBps       : UInt64 := 280  -- u64 (oracle confidence multiplier in bps, e.g. 20000 = 2.0x)
-  def maxUtilBps        : UInt64 := 288  -- u64 (total portfolio notional/equity cap in bps; 0 = off)
-  def quadImpactBps     : UInt64 := 296  -- u16 (quadratic GLFT tail impact at |postInv| == maxInvQty)
-  def volMultBps        : UInt64 := 298  -- u16 (realized-vol EWMA multiplier in bps)
-  def ewmaDecaySlots    : UInt64 := 300  -- u16 (slot decay horizon for vol & toxic-flow EWMAs; 0 = off)
-  -- bytes 302..303: pad
-  def percolatorProg    : UInt64 := 304  -- Pubkey (32B IMMUTABLE pinned Percolator program ID for `lpPfl.owner`!)
-  def slotsBase         : UInt64 := 336  -- 8 × 176B per-market `AmmSlotOff` table
+  def baseSpreadBps     : UInt64 := 144  -- u64 (half-spread when increasing AMM inventory)
+  def reduceSpreadBps   : UInt64 := 152  -- u64 (tighter spread when reducing AMM inventory)
+  def maxSkewBps        : UInt64 := 160  -- u64 (max Avellaneda-Stoikov skew)
+  def paused            : UInt64 := 168  -- u8  (0 = live, 1 = inventory-increasing fills paused)
+  def allowedCount      : UInt64 := 169  -- u8  (1..8, IMMUTABLE pinned market count!)
+  def crossBetaBps      : UInt64 := 170  -- u16 (max cross-asset correlated-delta skew/discount; maxSkew + crossBeta <= base + reduce!)
+  def toxicFlowMaxBps   : UInt64 := 172  -- u16 (max Glosten-Milgrom VPIN + vol additive surcharge)
+  def basisSurchargeBps : UInt64 := 174  -- u16 (multiplier in bps on |markP - feedP|/feedP lag)
+  def allowedMarkets    : UInt64 := 176  -- 8 × u64 (IMMUTABLE pinned marketIds!)
+  def impactBps         : UInt64 := 240  -- u64 (linear impact at |postInv| == maxInvQty)
+  def confMultBps       : UInt64 := 248  -- u64 (oracle confidence multiplier in bps, e.g. 20000 = 2.0x)
+  def maxUtilBps        : UInt64 := 256  -- u64 (total portfolio notional/equity cap in bps; 0 = off)
+  def quadImpactBps     : UInt64 := 264  -- u16 (quadratic GLFT tail impact at |postInv| == maxInvQty)
+  def volMultBps        : UInt64 := 266  -- u16 (realized-vol EWMA multiplier in bps)
+  def ewmaDecaySlots    : UInt64 := 268  -- u16 (slot decay horizon for vol & toxic-flow EWMAs; 0 = off)
+  -- bytes 270..271: pad
+  def percolatorProg    : UInt64 := 272  -- Pubkey (32B IMMUTABLE pinned Percolator program ID for `lpPfl.owner`!)
+  def slotsBase         : UInt64 := 304  -- 8 × 176B per-market `AmmSlotOff` table
   def slotStride        : UInt64 := 176
 end AmmOff
 
@@ -118,10 +114,10 @@ namespace AmmSlotOff
 end AmmSlotOff
 
 theorem oracleAmm_layout_sizes_valid :
-    AmmOff.quotesBase + MAX_LEGS * 16 ≤ AmmOff.unused32B ∧
-    AmmOff.allowedCount == 201 ∧
-    AmmOff.crossBetaBps == 202 ∧
-    AmmOff.allowedMarkets == 208 ∧
+    AmmOff.quotesBase + MAX_LEGS * 16 ≤ AmmOff.baseSpreadBps ∧
+    AmmOff.allowedCount == 169 ∧
+    AmmOff.crossBetaBps == 170 ∧
+    AmmOff.allowedMarkets == 176 ∧
     AmmOff.allowedMarkets + MAX_LEGS * 8 ≤ AmmOff.impactBps ∧
     AmmOff.percolatorProg + 32 == AmmOff.slotsBase ∧
     AmmOff.slotsBase + MAX_LEGS * AmmOff.slotStride == AmmOff.size ∧
@@ -513,9 +509,6 @@ theorem amm_reducing_no_stale_clamp_loss
   let aData := AccountView.dataPtr adpAcc
   SolanaM.require ((← loadU32 aData AdpOff.magic) == MAGIC_ADAPTER) PErr.invalidMagic
   SolanaM.require (((← loadU8 aData AdpOff.flags) &&& FLAG_HAS_QUOTE) == 0) OErr.feedMismatch
-  -- NOTE: `AdpOff.unused32B` is permanently unused across all post-init opcodes (Op 3/Op 4
-  -- unconditionally fail `PErr.unauthorized`), so we intentionally do NOT read `unused32B` here
-  -- to keep in-place mainnet upgrades seamless on pre-existing adapters!
   let pdaBump ← loadU8 aData AdpOff.pdaBump
   -- Compute exact 32-byte Solana PDA via `sol_sha256` over 5 slices:
   -- ["orac"(4B), adpAcc.key(32B), pdaBump(1B), adpAcc.owner(32B), "ProgramDerivedAddress"(21B)]
@@ -719,8 +712,8 @@ decreasing_by
     rw [UInt64.toNat_add, h1, Nat.mod_eq_of_lt (by have := nMkts.toNat_lt; omega)]
   omega
 
-/-- Op 0 (`InitOracleAmm`): Initialize a 100% immutable, zero-owner (`AmmOff.unused32B == 0`)
-    `1,744`-byte multi-market (`1..8` markets) EV+ GLFT / Avellaneda-Stoikov Oracle AMM context.
+/-- Op 0 (`InitOracleAmm`): Initialize a 100% immutable, zero-owner `1,712`-byte
+    multi-market (`1..8` markets) EV+ GLFT / Avellaneda-Stoikov Oracle AMM context.
     Requires `isSigner ctx` (closes 2-tx mempool front-run hijack) and cryptographically pins
     each market's feed against its live `OracleAdapter` PDA via `sol_sha256`!
     Accounts (`3 + 3 * nMkts`):
@@ -780,7 +773,6 @@ def handleInitOracleAmm (input : Ptr) : SolanaM Unit := do
   zeroWords d 0 (AmmOff.size >>> 3)
   storeU32 d AmmOff.magic MAGIC_MRET
   storeU32 d AmmOff.status 0
-  -- `AmmOff.unused32B` is ALWAYS left permanently all-zeros (`0`) from `zeroWords` (zero AMM owner!).
   pubkeyCopy (d + AmmOff.percolatorProg) (AccountView.keyPtr percProg)
   storeU64 d AmmOff.baseSpreadBps     baseSpreadBps
   storeU64 d AmmOff.reduceSpreadBps   reduceSpreadBps
@@ -797,11 +789,6 @@ def handleInitOracleAmm (input : Ptr) : SolanaM Unit := do
   storeU16 d AmmOff.volMultBps        volMultBps
   storeU16 d AmmOff.ewmaDecaySlots    ewmaDecaySlots
   initAmmMarketsLoop d ix.ptr (AccountView.keyPtr percProg) feed0 0 nMkts
-
-/-- Op 1 (`UpdateOracleAmm` — permanently disabled, 100% immutable AMM instances!):
-    `AmmOff.unused32B` is permanently `0`, so NO operator can ever mutate spreads, pause, or caps! -/
-def handleUpdateOracleAmm (_input : Ptr) : SolanaM Unit :=
-  SolanaM.fail PErr.unauthorized
 
 /-- Inner EV+ GLFT / Avellaneda-Stoikov + Glosten-Milgrom quoting body invoked after
     `handleOracleAmmQuote` validates allowlist membership (`mSlot < nAllowed`) and `lpPfl.matcherCtx == ctx`. -/
@@ -1108,19 +1095,12 @@ def handleOracleAmmQuote (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (fData + PflOff.matcherCtx) (AccountView.keyPtr ctx)) AErr.badPortfolio
   oracleAmmQuoteBody d sPtr fData feedAcc reqSeq mid maxQty markP maxMove mSlot nAllowed mode takerIsLong isRamping
 
-/-- Op 3 (`BurnAmmOwner` — permanently disabled, already ownerless from birth!):
-    `AmmOff.unused32B` is permanently `0` from `InitOracleAmm`. -/
-def handleBurnAmmOwner (_input : Ptr) : SolanaM Unit :=
-  SolanaM.fail PErr.unauthorized
-
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
   let op ← loadU8 ix.ptr 0
   if op == 0 then handleInitOracleAmm input
-  else if op == 1 then handleUpdateOracleAmm input
   else if op == 2 then handleOracleAmmQuote input
-  else if op == 3 then handleBurnAmmOwner input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

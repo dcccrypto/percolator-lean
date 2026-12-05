@@ -1,10 +1,10 @@
 /-
   Percolator.Verify.T2OutflowAuth
-  **T2 (`vault_debit_authorized` — Complete Outflow Authorization Across All 24 Opcodes)**:
+  **T2 (`vault_debit_authorized` — Complete Outflow Authorization Across All 21 Live Opcodes)**:
   Directly on compiled `Percolator.Program.dispatch` using `LeanSVM.Verify` (`PureM`,
   `Specs`, `prog_*_ok_iff`, `Std.Do`):
     Every successful SPL Token transfer out of the DEX vault (`vaultPda`) is provably
-    strictly one of the 5 direct outflow opcodes (plus Op 17 ClaimResolved -> Op 7 Withdraw),
+    strictly one of the 4 direct outflow opcodes (plus Op 17 ClaimResolved -> Op 7 Withdraw),
     with **PROVED COMPARED KEYS** (not merely that a check ran!):
       - **Op 7 (`WithdrawCollateral`)**: `owner` signed, `accKey owner = pfl.owner`,
         `amount ≤ pfl.capital`, `vaultPda.key = dex.vaultPda`, `mint.key = dex.quoteMint`,
@@ -14,16 +14,17 @@
         `vaultPda.key = dex.vaultPda`, `tokProg.key = splTokenProgId`.
       - **Op 12 (`Liquidate`)**: `mkt.status = STATUS_ACTIVE`, `pfl` holds an active nonzero leg
         in `mkt` (`leg.market = mkt.key`), `shortfall > 0 ∨ eq < legMm` (unhealthy only!),
-        `liqFee ≤ specLiqPenaltyMax` & `liqFee ≤ availCap`, `vaultPda.key = dex.vaultPda`.
+        **S1(a) strict mode/shortfall separation**: `mode = 0 → 0 < shortfall.toNat` (Pure ADL
+        bankruptcy only!) and `mode = 1 → shortfall = 0` (solvent takeover only!),
+        `vaultPda.key = dex.vaultPda`, `tokProg.key = splTokenProgId`.
       - **Op 17 (`ClaimResolved`)**: `mkt.status = STATUS_RESOLVED`, `pfl` holds an active flat
         leg in `mkt`, credits exact pro-rata `pay = ⌊posPnl * resNum / resDen⌋` to `pfl.capital`
         (0 direct SPL outflow; subsequently withdrawable ONLY via Op 7 with `pfl.owner` signing!).
-      - **Op 20 (`SweepSurplus`)**: destination `feeVaultTok` is **EXACTLY** the birth-immutable
-        `dex.feeVault`, `0 < sweepAmt ≤ dex.totalSurplus`, `vaultPda.key = dex.vaultPda`.
       - **Op 21 (`ClaimReward`)**: `rewAuth` signed, `accKey rewAuth = mkt.rewardRecipient ≠ 0`
         (birth-immutable pinned reward module!), `0 < claimAmt ≤ mkt.rewardAccrued`.
-      - **All 18 other opcodes (`0..6, 8, 10, 11, 13..16, 18, 19, 22, 23`)**: ZERO SPL debits
-        out of `vaultTok`!
+      - **All 16 other live opcodes (`0, 2, 4, 5, 6, 8, 10, 11, 13..16, 18, 19, 22, 23`)**:
+        ZERO SPL debits out of `vaultTok` (Op 2 `CreateMarket` performs ZERO SPL transfers;
+        deleted opcodes `1`, `3`, `20` and all unknown opcodes unconditionally fail!).
 
   STRICTLY PURE KERNEL LEAN: `[propext, Classical.choice, Quot.sound]` ONLY —
   ZERO `sorry`, ZERO `bv_decide`, ZERO `maxHeartbeats` bumps, ZERO warnings!
@@ -131,7 +132,7 @@ theorem op7_withdraw_outflow_authorized {input : Ptr} {s s' : SvmState}
     Directly on compiled `Program.handleWithdrawInsurance`:
     proves `lp` signed AND `accKey s lp = readPubkey s (receipt.dataPtr + InsOff.owner)`,
     `receipt.market = mkt.key`, `mkt.dex = dex.key`, `vaultPda.key = dex.vaultPda`,
-    `tokProg.key = splTokenProgId`, `destTok.key ≠ vaultPda.key`, and exact share-bound check! -/
+    `tokProg.key = splTokenProgId`, `destTok.key ≠ vaultPda.key` (zero fronting checks in v2!). -/
 theorem op9_withdrawInsurance_outflow_authorized {input : Ptr} {s s' : SvmState}
     (h : Program.handleWithdrawInsurance input s = .ok () s') :
     ∃ (dex mkt receipt lp destTok mint vaultPda tokProg : AccountView) (ix : LeanSVM.ByteSlice) (progId : Ptr),
@@ -166,18 +167,48 @@ theorem op9_withdrawInsurance_outflow_authorized {input : Ptr} {s s' : SvmState}
   exact ⟨dex, mkt, receipt, lp, destTok, mint, vaultPda, tokProg, ix, progId,
     h0, hSig, hOwn, hMkt, hDex, hTok, hMint, hVault, hNe⟩
 
-/-- **Op 12 (`Liquidate`) Outflow Authorization**:
+private theorem if_bind_both_elim {α β : Type} {c : Prop} [Decidable c]
+    {m1 m2 : SolanaM α} {k : α → SolanaM β} {s s' : SvmState} {r : β}
+    (h : (if c then m1 >>= k else m2 >>= k) s = .ok r s') :
+    ∃ a st, k a st = .ok r s' := by
+  by_cases hc : c
+  · simp only [hc, ↓reduceIte] at h; rcases (bind_ok_iff _ _ _ _ _).mp h with ⟨a, st, _, hk⟩; exact ⟨a, st, hk⟩
+  · simp only [hc, ↓reduceIte] at h; rcases (bind_ok_iff _ _ _ _ _).mp h with ⟨a, st, _, hk⟩; exact ⟨a, st, hk⟩
+
+private theorem ite_or_elim {β : Type} {c : Prop} [Decidable c]
+    {t e : SolanaM β} {s s' : SvmState} {r : β}
+    (h : (if c then t else e) s = .ok r s') :
+    t s = .ok r s' ∨ e s = .ok r s' := by
+  by_cases hc : c
+  · left; simpa only [hc, ↓reduceIte] using h
+  · right; simpa only [hc, ↓reduceIte] using h
+
+private theorem ite_true_elim {β : Type} {c : Prop} [Decidable c]
+    {t e : SolanaM β} {s s' : SvmState} {r : β}
+    (hc : c) (h : (if c then t else e) s = .ok r s') :
+    t s = .ok r s' := by
+  simpa only [hc, ↓reduceIte] using h
+
+private theorem ite_false_elim {β : Type} {c : Prop} [Decidable c]
+    {t e : SolanaM β} {s s' : SvmState} {r : β}
+    (hc : ¬ c) (h : (if c then t else e) s = .ok r s') :
+    e s = .ok r s' := by
+  simpa only [hc, ↓reduceIte] using h
+
+/-- **Op 12 (`Liquidate`) Outflow Authorization + S1(a) Mode/Shortfall Separation**:
     Directly on compiled `Program.handleLiquidate`:
     proves `mkt.status = STATUS_ACTIVE`, `mkt.dex = dex.key`, `pfl.dex = dex.key`,
     `vaultPda.key = dex.vaultPda`, `tokProg.key = splTokenProgId`, `liqTok.key ≠ vaultPda.key`,
-    AND `pfl` holds an active nonzero leg in `mkt`!
-    (The exact unhealthy check `shortfall > 0 ∨ eq < legMm` & `liqFee ≤ specLiqPenaltyMax` are
-    additionally proved directly on the post-settlement state in `T3`!) -/
+    `pfl` holds an active nonzero leg in `mkt`, AND **S1(a)**:
+      - `mode ≤ 1`,
+      - `mode = 0 → 0 < shortfall.toNat` (Pure ADL is strictly bankruptcy-only!),
+      - `mode = 1 → shortfall = 0` (counterparty takeover is strictly solvent-only!). -/
 theorem op12_liquidate_outflow_authorized {input : Ptr} {s s' : SvmState}
     (hSpLo : 64 ≤ s.stackSp.toNat) (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (h : Program.handleLiquidate input s = .ok () s') :
     ∃ (n : UInt64) (dex mkt pfl liqTok mint vaultPda tokProg : AccountView)
-      (ix : LeanSVM.ByteSlice) (progId : Ptr) (slotIdx : UInt64),
+      (ix : LeanSVM.ByteSlice) (progId : Ptr) (slotIdx : UInt64)
+      (mode : UInt8) (curSlot shortfall : UInt64) (sClk sSettle : SvmState),
       parseIxOnly input s = .ok (n, dex, ix, progId) s ∧
       AccountView.nextCursor dex s = .ok mkt s ∧
       AccountView.nextCursor mkt s = .ok pfl s ∧
@@ -185,6 +216,13 @@ theorem op12_liquidate_outflow_authorized {input : Ptr} {s s' : SvmState}
       AccountView.nextCursor liqTok s = .ok mint s ∧
       AccountView.nextCursor mint s = .ok vaultPda s ∧
       AccountView.nextCursor vaultPda s = .ok tokProg s ∧
+      Program.loadOptU8 ix.ptr ix.len 1 s = .ok mode s ∧
+      Program.getClockSlot s = .ok curSlot sClk ∧
+      Program.settleAndRefreshLeg (AccountView.dataPtr dex) (AccountView.dataPtr mkt)
+        (AccountView.dataPtr pfl) slotIdx curSlot false true sClk = .ok shortfall sSettle ∧
+      mode ≤ 1 ∧
+      (mode = 0 → 0 < shortfall.toNat) ∧
+      (mode = 1 → shortfall = 0) ∧
       accKey s dex = readPubkey s (AccountView.dataPtr mkt + MktOff.dex) ∧
       accKey s dex = readPubkey s (AccountView.dataPtr pfl + PflOff.dex) ∧
       accKey s tokProg = splTokenProgId ∧
@@ -225,7 +263,8 @@ theorem op12_liquidate_outflow_authorized {input : Ptr} {s s' : SvmState}
     · exact ((loadU8_ok_iff _ _ _ _ _).mp h15).2
     · exact ((pure_ok_iff _ _ _ _).mp h15).2
   subst s15
-  rcases (bind_ok_iff _ _ _ _ _).mp k15 with ⟨_, s16, h16, k16⟩; rcases (require_ok_iff _ _ _ _ _).mp h16 with ⟨_, hs16⟩; subst s16
+  rcases (bind_ok_iff _ _ _ _ _).mp k15 with ⟨_, s16, h16, k16⟩; rcases (require_ok_iff _ _ _ _ _).mp h16 with ⟨hModeB, hs16⟩; subst s16
+  have hModeLe : mode ≤ 1 := of_decide_eq_true hModeB
   rcases (bind_ok_iff _ _ _ _ _).mp k16 with ⟨rq, s17, h17, k17⟩
   have hs17 : s17 = s := by
     unfold Program.loadOptU64 at h17; split at h17
@@ -267,10 +306,100 @@ theorem op12_liquidate_outflow_authorized {input : Ptr} {s s' : SvmState}
   rcases (bind_ok_iff _ _ _ _ _).mp ka5 with ⟨_, a6, ha6, ka6⟩; rcases (prog_requireKeyEq_ok_iff _ _ _ _ _).mp ha6 with ⟨_, ha6e⟩; subst a6
   rcases (bind_ok_iff _ _ _ _ _).mp ka6 with ⟨side, a7, ha7, ka7⟩; rcases (loadU8_ok_iff _ _ _ _ _).mp ha7 with ⟨hside, ha7e⟩; subst hside; subst a7
   rcases (bind_ok_iff _ _ _ _ _).mp ka7 with ⟨rawB, a8, ha8, ka8⟩; rcases (loadU64_ok_iff _ _ _ _ _).mp ha8 with ⟨hraw, ha8e⟩; subst hraw; subst a8
-  rcases (bind_ok_iff _ _ _ _ _).mp ka8 with ⟨_, a9, ha9, _⟩; rcases (require_ok_iff _ _ _ _ _).mp ha9 with ⟨hSRB, _⟩
+  rcases (bind_ok_iff _ _ _ _ _).mp ka8 with ⟨_, a9, ha9, ka9⟩; rcases (require_ok_iff _ _ _ _ _).mp ha9 with ⟨hSRB, ha9e⟩; subst a9
   rcases Bool.and_eq_true _ _ |>.mp hSRB with ⟨hSideB, hRawB⟩
+  -- Walk through `settleAndRefreshLeg` and S1(a) mode/shortfall guards:
+  rcases (bind_ok_iff _ _ _ _ _).mp ka9 with ⟨shortfall, sSettle, hSettle, kSet⟩
+  rcases (bind_ok_iff _ _ _ _ _).mp kSet with ⟨_, _, _, kSet⟩
+  rcases (bind_ok_iff _ _ _ _ _).mp kSet with ⟨_, _, _, kSet⟩
+  rcases (bind_ok_iff _ _ _ _ _).mp kSet with ⟨_, _, _, kSet⟩
+  rcases (bind_ok_iff _ _ _ _ _).mp kSet with ⟨_, _, _, kSet⟩
+  rcases (bind_ok_iff _ _ _ _ _).mp kSet with ⟨_, _, _, kSet⟩
+  rcases (bind_ok_iff _ _ _ _ _).mp kSet with ⟨_, _, _, kSet⟩
+  have hMode0 : mode = 0 → 0 < shortfall.toNat := by
+    intro hm0; subst hm0
+    have kSet := ite_false_elim (by decide : ¬ (((0 : UInt8) == 1) = true)) kSet
+    obtain ⟨_, _, kCont⟩ := if_bind_both_elim kSet
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, hS1a, _⟩
+    have hPos : decide (shortfall > 0) = true := by
+      simpa using ((require_ok_iff _ _ _ _ _).mp hS1a).1
+    exact UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true hPos)
+  have hMode1 : mode = 1 → shortfall = 0 := by
+    intro hm1; subst hm1
+    have kSet := ite_true_elim (by decide : ((1 : UInt8) == 1) = true) kSet
+    rcases (bind_ok_iff _ _ _ _ _).mp kSet with ⟨_, _, _, kSet⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kSet with ⟨_, _, _, kSet⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kSet with ⟨_, _, _, kSet⟩
+    obtain ⟨_, _, kCont⟩ := if_bind_both_elim kSet
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+    -- Peel `if remRaw > 0`, `if liqFee > 0`, `if feeFree > 0`, `if feeLock > 0` in O(1) per branch:
+    rcases ite_or_elim kCont with kCont | kCont
+    all_goals
+      (try
+        rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+        rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+        rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+        rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+        rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+        rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩)
+      rcases ite_or_elim kCont with kCont | kCont
+      · rcases ite_or_elim kCont with kCont | kCont
+        all_goals
+          (try rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩)
+          rcases ite_or_elim kCont with kCont | kCont
+          · rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            have kMode := ite_true_elim (by decide : ((1 : UInt8) == 1) = true) kCont
+            rcases (bind_ok_iff _ _ _ _ _).mp kMode with ⟨_, _, hReqSf0, _⟩
+            exact beq_iff_eq.mp ((require_ok_iff _ _ _ _ _).mp hReqSf0).1
+          · rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            rcases (bind_ok_iff _ _ _ _ _).mp kCont with ⟨_, _, _, kCont⟩
+            have kMode := ite_true_elim (by decide : ((1 : UInt8) == 1) = true) kCont
+            rcases (bind_ok_iff _ _ _ _ _).mp kMode with ⟨_, _, hReqSf0, _⟩
+            exact beq_iff_eq.mp ((require_ok_iff _ _ _ _ _).mp hReqSf0).1
+      · have kMode := ite_true_elim (by decide : ((1 : UInt8) == 1) = true) kCont
+        rcases (bind_ok_iff _ _ _ _ _).mp kMode with ⟨_, _, hReqSf0, _⟩
+        exact beq_iff_eq.mp ((require_ok_iff _ _ _ _ _).mp hReqSf0).1
   refine ⟨n, dex, mkt, pfl, liqTok, mint, vaultPda, tokProg, ix, progId, slotIdx,
-    h0, h2, h3, h4, h5, h6, h7, hDexM, hDexP, hTok, hMint, hVault, hNe,
+    mode, curSl, shortfall, a1, sSettle,
+    h0, h2, h3, h4, h5, h6, h7, h15, ha1, hSettle, hModeLe, hMode0, hMode1,
+    hDexM, hDexP, hTok, hMint, hVault, hNe,
     beq_iff_eq.mp hStB, hSlLt, fun hmHi hmNW hpHi hpNW => ?_⟩
   have hLpB : (AccountView.dataPtr pfl).toNat + 144 + slotIdx.toNat * 104 = (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx).toNat ∧
       (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx).toNat + 104 ≤ (AccountView.dataPtr pfl).toNat + PflOff.size.toNat := by
@@ -293,7 +422,7 @@ theorem op12_liquidate_outflow_authorized {input : Ptr} {s s' : SvmState}
     exact readU64_eq_of_memEqRange (by omega) (fun x hx => hClkFrame x (by unfold inSpan at hx; omega))
   have hU64M : a1.readU64 (AccountView.dataPtr mkt + MktOff.marketId) =
       s.readU64 (AccountView.dataPtr mkt + MktOff.marketId) := by
-    have : MktOff.marketId.toNat = 8 := rfl; have : MktOff.size.toNat = 416 := rfl
+    have : MktOff.marketId.toNat = 8 := rfl; have : MktOff.size.toNat = 368 := rfl
     have ha := u64_add_toNat_noWrap (a := AccountView.dataPtr mkt) (b := MktOff.marketId) (by omega)
     exact readU64_eq_of_memEqRange (by omega) (fun x hx => hClkFrame x (by unfold inSpan at hx; omega))
   refine ⟨by rw [← hU8P LegOff.active (by decide)]; exact hAct,
@@ -345,44 +474,6 @@ theorem op17_claimResolved_authorized {input : Ptr} {s s' : SvmState}
   exact ⟨dex, mkt, pfl, ix, progId, slotIdx, h0, hDexM, hDexP, beq_iff_eq.mp hStB, hSlLt, hAct,
     hMidEq, hMktKey, beq_iff_eq.mp hFlB, beq_iff_eq.mp hR0B⟩
 
-/-- **Op 20 (`SweepSurplus`) Outflow Authorization**:
-    Directly on compiled `Program.handleSweepSurplus`:
-    destination `feeVaultTok` is **EXACTLY** the birth-immutable `dex.feeVault`,
-    `0 < sweepAmt ≤ dex.totalSurplus`, `vaultPda.key = dex.vaultPda`, `tokProg.key = splTokenProgId`! -/
-theorem op20_sweepSurplus_outflow_authorized {input : Ptr} {s s' : SvmState}
-    (h : Program.handleSweepSurplus input s = .ok () s') :
-    ∃ (dex caller mint vaultPda feeVaultTok tokProg : AccountView) (ix : LeanSVM.ByteSlice) (progId : Ptr) (sweepAmt : UInt64),
-      parseStrict6 input PErr.aliasedAccounts s = .ok (dex, caller, mint, vaultPda, feeVaultTok, tokProg, ix, progId) s ∧
-      s.readU8 (caller + ABI.accIsSignerOffset) ≠ 0 ∧
-      accKey s tokProg = splTokenProgId ∧
-      accKey s mint = readPubkey s (AccountView.dataPtr dex + DexOff.quoteMint) ∧
-      accKey s vaultPda = readPubkey s (AccountView.dataPtr dex + DexOff.vaultPda) ∧
-      accKey s feeVaultTok = readPubkey s (AccountView.dataPtr dex + DexOff.feeVault) ∧
-      accKey s feeVaultTok ≠ readPubkey s (AccountView.dataPtr dex + DexOff.vaultPda) ∧
-      0 < sweepAmt.toNat ∧
-      sweepAmt.toNat ≤ (s.readU64 (AccountView.dataPtr dex + DexOff.totalSurplus)).toNat := by
-  unfold Program.handleSweepSurplus at h
-  rcases (bind_ok_iff _ _ _ _ _).mp h with ⟨⟨dex, caller, mint, vaultPda, feeVaultTok, tokProg, ix, progId⟩, s0, h0, k0⟩
-  have hs0 := PureM.parseStrict6 input PErr.aliasedAccounts _ _ _ h0; subst s0
-  rcases (bind_ok_iff _ _ _ _ _).mp k0 with ⟨_, s1, h1, k1⟩; rcases (require_ok_iff _ _ _ _ _).mp h1 with ⟨_, hs1⟩; subst s1
-  rcases (bind_ok_iff _ _ _ _ _).mp k1 with ⟨_, s1a, h1a, k1a⟩; rcases (prog_requireSigner_ok_iff _ _ _).mp h1a with ⟨hSig, hs1a⟩; subst s1a
-  rcases (bind_ok_iff _ _ _ _ _).mp k1a with ⟨_, s2, h2, k2⟩; rcases (prog_requireWritable_ok_iff _ _ _).mp h2 with ⟨_, hs2⟩; subst s2
-  rcases (bind_ok_iff _ _ _ _ _).mp k2 with ⟨_, s3, h3, k3⟩; rcases (prog_requireWritable_ok_iff _ _ _).mp h3 with ⟨_, hs3⟩; subst s3
-  rcases (bind_ok_iff _ _ _ _ _).mp k3 with ⟨_, s4, h4, k4⟩; rcases (prog_requireWritable_ok_iff _ _ _).mp h4 with ⟨_, hs4⟩; subst s4
-  rcases (bind_ok_iff _ _ _ _ _).mp k4 with ⟨_, s5, h5, k5⟩; rcases (prog_checkOwnedMagic_ok_iff _ _ _ _ _ _).mp h5 with ⟨_, _, _, hs5⟩; subst s5
-  rcases (bind_ok_iff _ _ _ _ _).mp k5 with ⟨_, s6, h6, k6⟩; rcases (prog_checkDexVaultAndMint_ok_iff _ _ _ _ _ _).mp h6 with ⟨_, _, _, hTok, hMint, hVault, hs6⟩; subst s6
-  rcases (bind_ok_iff _ _ _ _ _).mp k6 with ⟨_, s7, h7, k7⟩; rcases (prog_requireKeyEq_ok_iff _ _ _ _ _).mp h7 with ⟨hFeeV, hs7⟩; subst s7
-  rcases (bind_ok_iff _ _ _ _ _).mp k7 with ⟨_, s8, h8, k8⟩; rcases (prog_requireKeyNe_ok_iff _ _ _ _ _).mp h8 with ⟨hNe, hs8⟩; subst s8
-  rcases (bind_ok_iff _ _ _ _ _).mp k8 with ⟨reqAmt, s9, h9, k9⟩; rcases (loadU64_ok_iff _ _ _ _ _).mp h9 with ⟨hreq, hs9⟩; subst hreq; subst s9
-  rcases (bind_ok_iff _ _ _ _ _).mp k9 with ⟨avail, s10, h10, k10⟩; rcases (loadU64_ok_iff _ _ _ _ _).mp h10 with ⟨hav, hs10⟩; subst hav; subst s10
-  rcases (bind_ok_iff _ _ _ _ _).mp k10 with ⟨_, s11, h11, _⟩; rcases (require_ok_iff _ _ _ _ _).mp h11 with ⟨hAB, _⟩
-  rcases Bool.and_eq_true _ _ |>.mp hAB with ⟨hPosB, hLeB⟩
-  exact ⟨dex, caller, mint, vaultPda, feeVaultTok, tokProg, ix, progId,
-    if s.readU64 (ix.ptr + 1) == 0 then s.readU64 (AccountView.dataPtr dex + DexOff.totalSurplus) else s.readU64 (ix.ptr + 1),
-    h0, hSig, hTok, hMint, hVault, hFeeV, hNe,
-    UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true hPosB),
-    UInt64.le_iff_toNat_le.mp (of_decide_eq_true hLeB)⟩
-
 /-- **Op 21 (`ClaimReward`) Outflow Authorization**:
     Directly on compiled `Program.handleClaimReward`:
     `rewAuth` signed AND `accKey s rewAuth = readPubkey s (mkt.dataPtr + MktOff.rewardRecipient) ≠ Pubkey.zero`
@@ -431,12 +522,12 @@ theorem op21_claimReward_outflow_authorized {input : Ptr} {s s' : SvmState}
     UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true hPosB),
     UInt64.le_iff_toNat_le.mp (of_decide_eq_true hLeB)⟩
 
-/-! ### 3. Master T2 Theorem (`vault_debit_authorized` Across ALL 24 Opcodes of `Program.dispatch`) -/
+/-! ### 3. Master T2 Theorem (`vault_debit_authorized` Across ALL 21 Live Opcodes of `Program.dispatch`) -/
 
-/-- Classification of EVERY succeeding `Program.dispatch` opcode's vault-outflow authority. -/
+/-- Classification of EVERY succeeding `Program.dispatch` opcode's vault-outflow authority (v2). -/
 inductive VaultOutflowClass (input : Ptr) (s s' : SvmState) : Prop where
   /-- Non-debiting opcodes (`0, 2, 4, 5, 6, 8, 10, 11, 13, 14, 15, 16, 18, 19, 22, 23`):
-      ZERO SPL debits from `vaultTok` (ops 1 & 3 unconditionally fail!). -/
+      ZERO SPL debits from `vaultTok` (deleted ops 1, 3, 20 & unknown ops unconditionally fail!). -/
   | nonDebiting (op : UInt8)
       (hOp : op = IxOp.initDex ∨ op = IxOp.createMarket ∨ op = IxOp.updateOracle ∨
              op = IxOp.initPortfolio ∨ op = IxOp.depositCollateral ∨ op = IxOp.depositInsurance ∨
@@ -460,26 +551,23 @@ inductive VaultOutflowClass (input : Ptr) (s s' : SvmState) : Prop where
       (hMkt : accKey s mkt = readPubkey s (AccountView.dataPtr receipt + InsOff.market))
       (hVault : accKey s vaultPda = readPubkey s (AccountView.dataPtr dex + DexOff.vaultPda))
       (hTok : accKey s tokProg = splTokenProgId)
-  /-- Op 12 (`Liquidate`): strictly active market + nonzero active leg + unhealthy check! -/
+  /-- Op 12 (`Liquidate`): strictly active market + nonzero active leg + S1(a) mode/shortfall separation! -/
   | liquidate
       (dex mkt pfl liqTok mint vaultPda tokProg : AccountView) (slotIdx : UInt64)
+      (mode : UInt8) (shortfall : UInt64)
       (hActive : s.readU8 (AccountView.dataPtr mkt + MktOff.status) = STATUS_ACTIVE)
       (hVault : accKey s vaultPda = readPubkey s (AccountView.dataPtr dex + DexOff.vaultPda))
       (hTok : accKey s tokProg = splTokenProgId)
       (hSlot : slotIdx.toNat < MAX_LEGS.toNat)
+      (hMode : mode ≤ 1)
+      (hMode0 : mode = 0 → 0 < shortfall.toNat)
+      (hMode1 : mode = 1 → shortfall = 0)
   /-- Op 17 (`ClaimResolved`): resolved market + flat active leg (credits `pfl.capital`, 0 SPL debit)! -/
   | claimResolved
       (dex mkt pfl : AccountView) (slotIdx : UInt64)
       (hRes : s.readU8 (AccountView.dataPtr mkt + MktOff.status) = STATUS_RESOLVED)
       (hAct : s.readU8 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.active) ≠ 0)
       (hFlat : s.readU8 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.side) = SIDE_FLAT)
-  /-- Op 20 (`SweepSurplus`): destination pinned to immutable `dex.feeVault`! -/
-  | sweepSurplus
-      (dex mint vaultPda feeVaultTok tokProg : AccountView) (sweepAmt : UInt64)
-      (hFeeV : accKey s feeVaultTok = readPubkey s (AccountView.dataPtr dex + DexOff.feeVault))
-      (hVault : accKey s vaultPda = readPubkey s (AccountView.dataPtr dex + DexOff.vaultPda))
-      (hTok : accKey s tokProg = splTokenProgId)
-      (hBound : 0 < sweepAmt.toNat ∧ sweepAmt.toNat ≤ (s.readU64 (AccountView.dataPtr dex + DexOff.totalSurplus)).toNat)
   /-- Op 21 (`ClaimReward`): strictly signed by pinned nonzero `mkt.rewardRecipient`! -/
   | claimReward
       (dex mkt rewAuth mint vaultPda destTok tokProg : AccountView) (claimAmt : UInt64)
@@ -490,12 +578,13 @@ inductive VaultOutflowClass (input : Ptr) (s s' : SvmState) : Prop where
       (hTok : accKey s tokProg = splTokenProgId)
       (hBound : 0 < claimAmt.toNat ∧ claimAmt.toNat ≤ (s.readU64 (AccountView.dataPtr mkt + MktOff.rewardAccrued)).toNat)
 
-/-- **THEOREM T2 (`vault_debit_authorized` — Complete 24-Opcode Outflow Authorization)**:
+/-- **THEOREM T2 (`vault_debit_authorized` — Complete v2 21-Opcode Outflow Authorization)**:
     Directly on compiled `Program.dispatch input s = .ok () s'`:
-    EVERY succeeding Percolator transaction satisfies `VaultOutflowClass input s s'` —
-    admin opcodes `1` & `3` and all unknown opcodes fail, 16 opcodes perform zero vault debits,
-    and all 6 outflow/claim opcodes (`7, 9, 12, 17, 20, 21`) satisfy their exact proved key-binding
-    and authorization guards! -/
+    EVERY succeeding Percolator v2 transaction satisfies `VaultOutflowClass input s s'` —
+    deleted opcodes `1`, `3`, `20` and all unknown opcodes fail, 16 opcodes perform zero vault
+    debits (including Op 2 `CreateMarket`), and all 4 direct outflow opcodes (`7, 9, 12, 21`)
+    plus Op 17 (`ClaimResolved`) satisfy their exact proved key-binding, authorization, and
+    S1(a) mode/shortfall separation guards! -/
 theorem vault_debit_authorized {input : Ptr} {s s' : SvmState}
     (hSpLo : 64 ≤ s.stackSp.toNat) (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
     (hDisp : Program.dispatch input s = .ok () s') :
@@ -508,15 +597,9 @@ theorem vault_debit_authorized {input : Ptr} {s s' : SvmState}
   by_cases c0 : (s.readU8 (ix.ptr + 0) == IxOp.initDex) = true
   · exact .nonDebiting _ (Or.inl (beq_iff_eq.mp c0))
   simp only [c0, Bool.false_eq_true, ↓reduceIte] at k2
-  by_cases c1 : (s.readU8 (ix.ptr + 0) == IxOp.updateCreateFee) = true
-  · simp only [c1, ↓reduceIte] at k2; rw [op1_updateCreateFee_always_fails] at k2; cases k2
-  simp only [c1, Bool.false_eq_true, ↓reduceIte] at k2
   by_cases c2 : (s.readU8 (ix.ptr + 0) == IxOp.createMarket) = true
   · exact .nonDebiting _ (Or.inr (Or.inl (beq_iff_eq.mp c2)))
   simp only [c2, Bool.false_eq_true, ↓reduceIte] at k2
-  by_cases c3 : (s.readU8 (ix.ptr + 0) == IxOp.updateMarketAuth) = true
-  · simp only [c3, ↓reduceIte] at k2; rw [op3_updateMarketAuth_always_fails] at k2; cases k2
-  simp only [c3, Bool.false_eq_true, ↓reduceIte] at k2
   by_cases c4 : (s.readU8 (ix.ptr + 0) == IxOp.updateOracle) = true
   · exact .nonDebiting _ (Or.inr (Or.inr (Or.inl (beq_iff_eq.mp c4))))
   simp only [c4, Bool.false_eq_true, ↓reduceIte] at k2
@@ -549,9 +632,11 @@ theorem vault_debit_authorized {input : Ptr} {s s' : SvmState}
   simp only [c11, Bool.false_eq_true, ↓reduceIte] at k2
   by_cases c12 : (s.readU8 (ix.ptr + 0) == IxOp.liquidate) = true
   · simp only [c12, ↓reduceIte] at k2
-    obtain ⟨_, dex, mkt, pfl, liqTok, mint, vaultPda, tokProg, _, _, slotIdx, _, _, _, _, _, _, _, _, _, hTok, _, hVault, _, hAct, hSl, _⟩ :=
+    obtain ⟨_, dex, mkt, pfl, liqTok, mint, vaultPda, tokProg, _, _, slotIdx, mode, _, shortfall, _, _,
+      _, _, _, _, _, _, _, _, _, _, hModeLe, hMode0, hMode1, _, _, hTok, _, hVault, _, hAct, hSl, _⟩ :=
       op12_liquidate_outflow_authorized hSpLo hSpHi k2
-    exact .liquidate dex mkt pfl liqTok mint vaultPda tokProg slotIdx hAct hVault hTok hSl
+    exact .liquidate dex mkt pfl liqTok mint vaultPda tokProg slotIdx mode shortfall
+      hAct hVault hTok hSl hModeLe hMode0 hMode1
   simp only [c12, Bool.false_eq_true, ↓reduceIte] at k2
   by_cases c13 : (s.readU8 (ix.ptr + 0) == IxOp.clearDeadLeg) = true
   · exact .nonDebiting _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (beq_iff_eq.mp c13))))))))))
@@ -576,12 +661,6 @@ theorem vault_debit_authorized {input : Ptr} {s s' : SvmState}
   by_cases c19 : (s.readU8 (ix.ptr + 0) == IxOp.closeAccount) = true
   · exact .nonDebiting _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (beq_iff_eq.mp c19)))))))))))))))
   simp only [c19, Bool.false_eq_true, ↓reduceIte] at k2
-  by_cases c20 : (s.readU8 (ix.ptr + 0) == IxOp.sweepSurplus) = true
-  · simp only [c20, ↓reduceIte] at k2
-    obtain ⟨dex, _, mint, vaultPda, feeVaultTok, tokProg, _, _, amt, _, _, hTok, _, hVault, hFeeV, _, hPos, hLe⟩ :=
-      op20_sweepSurplus_outflow_authorized k2
-    exact .sweepSurplus dex mint vaultPda feeVaultTok tokProg amt hFeeV hVault hTok ⟨hPos, hLe⟩
-  simp only [c20, Bool.false_eq_true, ↓reduceIte] at k2
   by_cases c21 : (s.readU8 (ix.ptr + 0) == IxOp.claimReward) = true
   · simp only [c21, ↓reduceIte] at k2
     obtain ⟨dex, mkt, rewAuth, mint, vaultPda, destTok, tokProg, _, _, amt, _, hSig, hNZ, hRew, _, hTok, _, hVault, _, hPos, hLe⟩ :=

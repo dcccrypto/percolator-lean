@@ -7,14 +7,14 @@
   - Owns a cross-margin `percolator` `Portfolio` via cryptographically verified PDA
     `SHA-256("pvlt" || vault.key || [pdaBump] || progId || "ProgramDerivedAddress")`
     (`!(isSigner vaultAuthPda)` + `sysSha256` check in `InitVault` closes EOA signer spoofing!).
-  - **Zero Persistent Operator / Strategist Keys (`PvOff.unused32B == 0`, `PvOff.unusedU8 == 0`)**:
+  - **Zero Persistent Operator / Strategist Keys (Compact `264 B` Adminless Layout)**:
     * `SetVaultMatcher` is strictly ONE-SHOT (`vaultPfl.matcherCtx == 0`), authorized by `isSigner vault`,
       and pins `ammCtx.percolatorProg == percProg` + immutable `allowedMarkets` subset + safe AMM bounds.
       Deployers bundle `InitVault + SetVaultMatcher` atomically and discard the `vault` keypair; LPs
       verify `vaultPfl.matcherCtx != 0` on-chain before depositing.
     * `VaultTakeoverLiquidate` is 100% permissionless, EV+-gated against live spot, `≤ 20%` IM-capped,
       exclusively for reduce-only Liquidation Vaults (`ammCtx.paused == 1`), and pins `ammCtx.percolatorProg == percProg`.
-    * Deposits and withdrawals can NEVER be paused (`PvOff.unusedU8` permanently `0`).
+    * Deposits and withdrawals can NEVER be paused (no pause field exists).
   - **100% Auto-Compounding Yield**: Matcher spread profits accrue directly to `vaultPfl.capital`,
     AND `VaultTakeoverLiquidate` routes keeper liquidation fees into `vaultFeeTok` and immediately
     CPIs `percolator::DepositCollateral` back into `vaultPfl` for vault depositors!
@@ -57,7 +57,6 @@ def DEAD_PV_SHARES       : UInt64 := 1_000      -- 0.1% permanent Uniswap-V2 dea
 def MAX_PV_LOCKUP        : UInt64 := 216_000    -- ~24h at 400ms/slot
 
 namespace VErr
-  def paused            : UInt64 := 500
   def lockupActive      : UInt64 := 501
   def capExceeded       : UInt64 := 502
   def progMismatch      : UInt64 := 503
@@ -70,25 +69,24 @@ namespace VErr
   def imCapExceeded     : UInt64 := 510
 end VErr
 
-/-! ### Exact Byte Offsets: `PercolatorVault` (296B), `VaultReceipt` (88B) -/
+/-! ### Exact Byte Offsets: `PercolatorVault` (264B, zero strategist/pause fields!), `VaultReceipt` (88B) -/
 
 namespace PvOff
-  def size               : UInt64 := 296
+  def size               : UInt64 := 264
   def magic              : UInt64 := 0   -- u32 ("PVLT")
   def pdaBump            : UInt64 := 4   -- u8
-  def unusedU8           : UInt64 := 5   -- reserved 1B zero padding (permanently 0; deposits & withdraws NEVER paused!)
-  def allowedCount       : UInt64 := 6   -- u8 (1..8, IMMUTABLE pinned market allowlist count!)
-  def unused32B          : UInt64 := 8   -- reserved 32B zero padding (permanently 0; zero strategist key!)
-  def percProg           : UInt64 := 40  -- Pubkey (32)
-  def dex                : UInt64 := 72  -- Pubkey (32)
-  def vaultPortfolio     : UInt64 := 104 -- Pubkey (32)
-  def vaultFeeTok        : UInt64 := 136 -- Pubkey (32)
-  def lockupSlots        : UInt64 := 168 -- u64
-  def depositCap         : UInt64 := 176 -- u64 (0 = unlimited)
-  def totalShares        : UInt64 := 184 -- u64
-  def minDeposit         : UInt64 := 192 -- u64
-  def allowedMatcherProg : UInt64 := 200 -- Pubkey (32B IMMUTABLE verified matcher program; blocks evil_matcher rug!)
-  def allowedMarkets     : UInt64 := 232 -- 8 × u64 (IMMUTABLE market allowlist for both matcher & takeover!)
+  def allowedCount       : UInt64 := 5   -- u8 (1..8, IMMUTABLE pinned market allowlist count!)
+  -- bytes 6..7: pad
+  def percProg           : UInt64 := 8   -- Pubkey (32)
+  def dex                : UInt64 := 40  -- Pubkey (32)
+  def vaultPortfolio     : UInt64 := 72  -- Pubkey (32)
+  def vaultFeeTok        : UInt64 := 104 -- Pubkey (32)
+  def lockupSlots        : UInt64 := 136 -- u64
+  def depositCap         : UInt64 := 144 -- u64 (0 = unlimited)
+  def totalShares        : UInt64 := 152 -- u64
+  def minDeposit         : UInt64 := 160 -- u64
+  def allowedMatcherProg : UInt64 := 168 -- Pubkey (32B IMMUTABLE verified matcher program; blocks evil_matcher rug!)
+  def allowedMarkets     : UInt64 := 200 -- 8 × u64 (IMMUTABLE market allowlist for both matcher & takeover!)
 end PvOff
 
 namespace PvRecOff
@@ -449,9 +447,9 @@ def pvPubkeyIsZero (p : Ptr) : SolanaM Bool := do
   let w3 ← loadU64 p 24
   return (w0 == 0 && w1 == 0 && w2 == 0 && w3 == 0)
 
-/-- Verify that NONE of the `mcCount` slots in a `1,744 B` `OracleAmmCtx` use `FEED_CUSTOM (0)`!
+/-- Verify that NONE of the `mcCount` slots in a `1,712 B` `OracleAmmCtx` use `FEED_CUSTOM (0)`!
     Blocks a compromised strategist from binding a fake strategist-controlled custom price feed
-    to a whitelisted market (`AmmOff.slotsBase = 336`, `slotStride = 176`, `feedType @ +0`). -/
+    to a whitelisted market (`AmmOff.slotsBase = 304`, `slotStride = 176`, `feedType @ +0`). -/
 def checkAmmNoCustomFeedLoop (mcData : Ptr) (i mcCount : UInt64) : SolanaM Unit := do
   if h : i < mcCount then
     let sPtr := mcData + OracleAmmMatcher.AmmOff.slotsBase + i * OracleAmmMatcher.AmmOff.slotStride
@@ -762,8 +760,8 @@ decreasing_by
   SolanaM.require (rc == 0) Err.invalidAccountData
   SolanaM.require (← pubkeyEq outPtr (AccountView.keyPtr vaultAuthPda)) PErr.unauthorized
 
-/-- Op 0 (`InitVault`): Initialize a 100% ownerless, strategist-free (`PvOff.unused32B == 0`,
-    `PvOff.unusedU8 == 0`) `PercolatorVault` with IMMUTABLE `(allowedMatcherProg, allowedMarkets)`
+/-- Op 0 (`InitVault`): Initialize a 100% ownerless, strategist-free (`264 B`)
+    `PercolatorVault` with IMMUTABLE `(allowedMatcherProg, allowedMarkets)`
     and CPI `percolator::InitPortfolio` owned by cryptographically verified `vaultAuthPda`.
     Requires `isSigner vault` (closes 2-tx mempool front-running hijack on `vault`!) AND
     `verifyPvAuthPda` (`!(isSigner vaultAuthPda)` + `sysSha256` PDA check — closes Issue #13!).
@@ -811,7 +809,6 @@ def handleInitVault (input : Ptr) : SolanaM Unit := do
   storeU32 vData PvOff.magic MAGIC_PVAULT
   storeU8  vData PvOff.pdaBump pdaBump
   storeU8  vData PvOff.allowedCount nAllowed8
-  -- `PvOff.unusedU8` (`@ 5`) and `PvOff.unused32B` (`@ 8..40`) remain permanently all-zeros (`0`)!
   pubkeyCopy (vData + PvOff.percProg)           (AccountView.keyPtr percProg)
   pubkeyCopy (vData + PvOff.dex)                (AccountView.keyPtr dex)
   pubkeyCopy (vData + PvOff.vaultPortfolio)     (AccountView.keyPtr vaultPfl)
@@ -825,10 +822,10 @@ def handleInitVault (input : Ptr) : SolanaM Unit := do
   cpiInitPvPortfolio percProg dex vaultPfl vaultAuthPda (AccountView.keyPtr vault) pdaBump
 
 /-- Op 1 (`SetVaultMatcher`): Strictly ONE-SHOT immutable binding (`vaultPfl.matcherCtx == 0`)
-    of a verified `1,744 B` `OracleAmmMatcher` context onto `vaultPfl`, authorized by `isSigner vault`!
+    of a verified `1,712 B` `OracleAmmMatcher` context onto `vaultPfl`, authorized by `isSigner vault`!
     - NEVER allows swapping (`vaultPfl.matcherCtx != 0` unconditionally fails `PErr.unauthorized`!).
     - NEVER allows revoking (`n < 6` fails!).
-    - NEVER pauses deposits or withdrawals (`PvOff.unusedU8` stays `0` permanently!).
+    - NEVER pauses deposits or withdrawals.
     - Rejects `272 B` mutable `PropAMM`, rejects `FEED_CUSTOM`, enforces safe spread/conf/util bounds!
     Accounts (6): `0. vault (W, S)`, `1. payer (unused)`, `2. vaultPfl (W)`, `3. vaultAuthPda`,
     `4. percProg`, `5. matcherCtx`. -/
@@ -857,11 +854,9 @@ def handleSetVaultMatcher (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO) PErr.invalidMagic
   SolanaM.require (← pvPubkeyIsZero (fData + PflOff.matcherCtx)) PErr.unauthorized
 
-  -- Require `1,744 B` immutable `OracleAmmCtx` ONLY (disallows `272 B` `PropAMM` on vaults!),
+  -- Require `1,712 B` immutable `OracleAmmCtx` ONLY (disallows `272 B` `PropAMM` on vaults!),
   -- owned by `allowedMatcherProg`, `MAGIC_MRET`, `mc.allowedMarkets ⊆ vault.allowedMarkets`,
   -- no `FEED_CUSTOM`, `maxConfBps <= 500`, and safe immutable quoting bounds!
-  -- NOTE: `AmmOff.unused32B` is permanently unused (`Op 1`/`Op 3` unconditionally fail `PErr.unauthorized`),
-  -- so we do NOT read `mc.unused32B` here (seamless in-place mainnet upgrade compatibility!).
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mc) (vData + PvOff.allowedMatcherProg)) VErr.matcherNotAllowed
   SolanaM.require ((← AccountView.dataLen mc) == OracleAmmMatcher.AmmOff.size) VErr.matcherNotAllowed
   let mcData := AccountView.dataPtr mc

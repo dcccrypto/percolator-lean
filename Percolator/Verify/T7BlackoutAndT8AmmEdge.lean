@@ -267,11 +267,48 @@ theorem amm_any_taker_pyth_staleness_sell_edge_bounded
     SECTION 4: DEPLOYED-HANDLER REFINEMENT OF `OracleAmmMatcher.oracleAmmQuoteBody`
     =========================================================================== -/
 
-theorem compiled_amm_op1_update_fails (input : Ptr) (s : SvmState) :
-    OracleAmmMatcher.handleUpdateOracleAmm input s = .err PErr.unauthorized s := rfl
+/-- Any succeeding `OracleAmmMatcher.dispatch` call MUST be `Op 0` (`InitOracleAmm`) or
+    `Op 2` (`OracleAmmQuote`); Ops `1` & `3` were removed (zero-owner immutable AMM). -/
+theorem compiled_amm_dispatch_only_ops_0_2 (input : Ptr) (s s' : SvmState)
+    (hOk : OracleAmmMatcher.dispatch input s = .ok () s') :
+    ∃ n a0 ix progId,
+      Input.parseIxOnly input s = .ok (n, a0, ix, progId) s ∧
+      1 ≤ ix.len.toNat ∧
+      (s.readU8 (ix.ptr + 0) = 0 ∨ s.readU8 (ix.ptr + 0) = 2) := by
+  unfold OracleAmmMatcher.dispatch at hOk
+  rw [bind_ok_iff] at hOk; rcases hOk with ⟨⟨n, a0, ix, progId⟩, s1, hParse, hOk⟩
+  have hs1 := PureM.parseIxOnly input _ _ _ hParse; subst s1
+  rw [bind_ok_iff] at hOk; rcases hOk with ⟨_, s2, hReq, hOk⟩
+  rcases (require_ok_iff _ _ _ _ _).mp hReq with ⟨hLen, rfl⟩
+  rw [bind_ok_iff] at hOk; rcases hOk with ⟨op, s3, hLoad, hOk⟩
+  rcases (loadU8_ok_iff _ _ _ _ _).mp hLoad with ⟨rfl, rfl⟩
+  have hLenNat : 1 ≤ ix.len.toNat := UInt64.le_iff_toNat_le.mp (of_decide_eq_true hLen)
+  refine ⟨n, a0, ix, progId, hParse, hLenNat, ?_⟩
+  split at hOk
+  · rename_i h0; exact Or.inl (beq_iff_eq.mp h0)
+  · split at hOk
+    · rename_i h2; exact Or.inr (beq_iff_eq.mp h2)
+    · cases hOk
 
-theorem compiled_amm_op3_burn_fails (input : Ptr) (s : SvmState) :
-    OracleAmmMatcher.handleBurnAmmOwner input s = .err PErr.unauthorized s := rfl
+theorem compiled_amm_op1_update_fails (input : Ptr) (s : SvmState)
+    {n : UInt64} {a0 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr}
+    (hParse : Input.parseIxOnly input s = .ok (n, a0, ix, progId) s)
+    (hLen : ix.len >= 1) (hOp : s.readU8 (ix.ptr + 0) = 1) :
+    OracleAmmMatcher.dispatch input s = .err PErr.invalidInstruction s := by
+  unfold OracleAmmMatcher.dispatch
+  simp only [Bind.bind, SolanaM.bind, hParse, SolanaM.require, hLen, decide_true, ↓reduceIte,
+    SolanaM.pure, loadU8, rawLoadU8, hOp]
+  rfl
+
+theorem compiled_amm_op3_burn_fails (input : Ptr) (s : SvmState)
+    {n : UInt64} {a0 : AccountView} {ix : LeanSVM.ByteSlice} {progId : Ptr}
+    (hParse : Input.parseIxOnly input s = .ok (n, a0, ix, progId) s)
+    (hLen : ix.len >= 1) (hOp : s.readU8 (ix.ptr + 0) = 3) :
+    OracleAmmMatcher.dispatch input s = .err PErr.invalidInstruction s := by
+  unfold OracleAmmMatcher.dispatch
+  simp only [Bind.bind, SolanaM.bind, hParse, SolanaM.require, hLen, decide_true, ↓reduceIte,
+    SolanaM.pure, loadU8, rawLoadU8, hOp]
+  rfl
 
 /-! ### 4.1 Memory-Above-Stack, `StackInv`, `Reaches`, & Peeling Combinators -/
 
@@ -807,7 +844,7 @@ theorem compiled_oracleAmmQuoteBody_nonReducing_refines_quote
         (isBuying = false →
           ammNonReducingSellQuote markP.toNat feedP.toNat confPad edgeBps.toNat markLo =
             some execPrice)) := by
-  have hdSize : AmmOff.size.toNat = 1744 := rfl; have hsSize : AmmOff.slotStride.toNat = 176 := rfl
+  have hdSize : AmmOff.size.toNat = 1712 := rfl; have hsSize : AmmOff.slotStride.toNat = 176 := rfl
   have hdNW : d.toNat + 32 ≤ 2 ^ 64 := by omega
   unfold OracleAmmMatcher.oracleAmmQuoteBody at hOk
   rw [bind_ok_iff] at hOk; rcases hOk with ⟨ammSlot, s1, hS1, hOk⟩
@@ -852,7 +889,7 @@ theorem compiled_oracleAmmQuoteBody_nonReducing_refines_quote
     have hOk := (peel_req hOk).2; peel_loads hOk
     rw [hInv.r64 hsLo (by change sPtr.toNat + 16 + 8 ≤ 2 ^ 64; omega),
         hInv.r64 hsLo (by change sPtr.toNat + 8 + 8 ≤ 2 ^ 64; omega),
-        hInv.r64 hdLo (by change d.toNat + 280 + 8 ≤ 2 ^ 64; omega)] at hOk
+        hInv.r64 hdLo (by change d.toNat + 248 + 8 ≤ 2 ^ 64; omega)] at hOk
     let confMult := s.readU64 (d + AmmOff.confMultBps)
     obtain ⟨confPad, sCur, hConfPadNat, hInv, hOk⟩ := r_inv (rem := 200) hInv
       (r_ite (P := fun cp : UInt64 => cp.toNat =
@@ -902,14 +939,14 @@ theorem compiled_oracleAmmQuoteBody_nonReducing_refines_quote
                 (fun _ _ _ hSp hHi h => r_bind (k2 := 0) (sd_md64 _ _ _) hSp hHi (fun _ _ _ _ _ h => r_doneT (x := ()) (peel_req h).2) h) h)
              (fun _ => r_doneT (x := ())) hOk)
     obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 136) hInv (r_last (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi hOk)
-    peel_loads hOk; rw [hInv.r64 (off := AmmOff.baseSpreadBps) hdLo (by change d.toNat + 176 + 8 ≤ 2 ^ 64; omega)] at hOk
+    peel_loads hOk; rw [hInv.r64 (off := AmmOff.baseSpreadBps) hdLo (by change d.toNat + 144 + 8 ≤ 2 ^ 64; omega)] at hOk
     obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 128) hInv (r_last (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi hOk)
     peel_loads hOk
     obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 104) (k := 24) hInv
       (r_ite (fun _ h => r_bind (k2 := 16) (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi (fun _ _ _ hSp hHi h =>
                 r_bind (k2 := 8) (sd_md64 _ _ _) hSp hHi (fun _ _ _ hSp hHi h => r_last (sd_md64 _ _ _) hSp hHi h) h) h)
              (fun _ => r_pureT) hOk)
-    peel_loads hOk; rw [hInv.r16 hdLo (by change d.toNat + 202 + 2 ≤ 2 ^ 64; omega)] at hOk
+    peel_loads hOk; rw [hInv.r16 hdLo (by change d.toNat + 170 + 2 ≤ 2 ^ 64; omega)] at hOk
     -- 6. adjBase (104 → 96) with `baseSp - crossMax ≤ adjBase`
     obtain ⟨adjBase, sCur, hAdjGe, hInv, hOk⟩ := r_inv (rem := 96) (k := 8) hInv
       (r_ite (P := fun v : UInt64 => (s.readU64 (d + AmmOff.baseSpreadBps)).toNat - (s.readU16 (d + AmmOff.crossBetaBps)).toUInt64.toNat ≤ v.toNat)

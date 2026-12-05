@@ -292,8 +292,7 @@ def handleInitEwmaOracle (input : Ptr) : SolanaM Unit := do
                    fundingCfg != 0) PErr.invalidParams
   let maxFundBps  := (fundingCfg >>> 32) &&& 0xFFFF
   let decaySlots  := (fundingCfg >>> 48) &&& 0xFFFF
-  let rewShare    := (tradeFeeBps * rewardBps) / BPS_DEN
-  let irrecFeeBps := if tradeFeeBps > rewShare then tradeFeeBps - rewShare else 0
+  let irrecFeeBps := (tradeFeeBps * rewardBps) / BPS_DEN
   SolanaM.require (irrecFeeBps > 0 && decaySlots >= 1 && maxFundBps <= MAX_FUND_8H_BPS) EErr.badFeeBudget
   SolanaM.require (evBudgetOkU64 rawMaxMove maxFundBps decaySlots irrecFeeBps markHorizonSlots) EErr.badFeeBudget
 
