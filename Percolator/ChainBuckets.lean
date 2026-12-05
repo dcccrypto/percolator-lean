@@ -158,6 +158,20 @@ theorem wChain_accts {k : Pubkey} {a : ChainAcct} (h : wChain.accts k = some a) 
     · subst h2; rw [wChain_vault] at h; exact Or.inr (Option.some.inj h).symm
     · simp only [wChain, h1, h2, ↓reduceIte] at h; cases h
 
+theorem byteArrayRead_mk_ofFn (n : Nat) (f : Fin n → UInt8) (i : Nat) (hi : i < n) :
+    byteArrayRead (ByteArray.mk (Array.ofFn f)) i = f ⟨i, hi⟩ := by
+  unfold byteArrayRead
+  have hsz : (ByteArray.mk (Array.ofFn f)).size = n := Array.size_ofFn
+  simp only [hsz, hi, ↓reduceDIte]
+  change (Array.ofFn f)[i]'(by rw [Array.size_ofFn]; exact hi) = f ⟨i, hi⟩
+  exact Array.getElem_ofFn (h := by rw [Array.size_ofFn]; exact hi)
+
+theorem wDex_read (i : Nat) (hi : i < 128) : byteArrayRead wDexData i = wDexByte i :=
+  byteArrayRead_mk_ofFn 128 (fun j => wDexByte j.val) i hi
+
+theorem wVault_read (i : Nat) (hi : i < 165) : byteArrayRead wVaultData i = wVaultByte i :=
+  byteArrayRead_mk_ofFn 165 (fun j => wVaultByte j.val) i hi
+
 theorem wDexData_size : wDexData.size = 128 := Array.size_ofFn
 theorem wVaultData_size : wVaultData.size = 165 := Array.size_ofFn
 
