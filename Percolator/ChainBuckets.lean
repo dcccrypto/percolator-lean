@@ -16,6 +16,15 @@
   `Promises.PercolatorAgaveTrace` step by `Promises.PercolatorAgaveTrace.preserves_globalInv`
   (dispatch obligation discharged by `HandlerFrames.dispatch_chainStepSummary`).
 
+  Upstream 1ec11db (ba9b7d8 InsuranceModule extraction): the core `InsReceipt` account, `InsOff`,
+  `MAGIC_INSURANCE`, `Spec.isLiveInsAcct` and the receipt clause `ChainAllReceiptsBounded` are gone
+  (insurance LP shares live in the external `InsuranceModule` PDA program); `Market` is 400 bytes
+  (+ `insuranceAuth` @368). `ChainGlobalInv` = `ChainDexConserved` ∧ per-market
+  (S1(a) no-bankruptcy/ADL ∧ ADL pro-rata ∧ `ChainMktMaxFrontValid`). Here: `wChain_noLiveIns`
+  removed (its predicate no longer exists); the strictness witness `wChainR` is now a live market with
+  `maxFrontBps > BPS_DEN` instead of an orphan receipt (names `wRcpt*` kept so downstream references
+  are unchanged; the headline statements are unchanged).
+
   This module gives TOTAL byte readers (`Chain.acctOrEmpty`) of the REAL compiled core bytes:
     * `chainDex{C,I,R,F,V} df c` — the u64 bucket fields of the dex account at `df.dexKey`
       (same `DexOff` offsets as upstream's `acctDexTotal*` readers),
@@ -167,17 +176,9 @@ theorem wVault_read (i : Nat) (hi : i < 165) : byteArrayRead wVaultData i = wVau
 theorem wDexData_size : wDexData.size = 128 := Array.size_ofFn
 theorem wVaultData_size : wVaultData.size = 165 := Array.size_ofFn
 
-/-- No account on `wChain` is a live `Market` (sizes 128 / 165 ≠ 360 = `MktOff.size`). -/
+/-- No account on `wChain` is a live `Market` (sizes 128 / 165 ≠ 400 = `MktOff.size`). -/
 theorem wChain_noLiveMkt {k : Pubkey} {a : ChainAcct} (h : wChain.accts k = some a) (p : Pubkey) :
     ¬ Spec.isLiveMktAcct p a := by
-  rintro ⟨_, hSz, _⟩
-  rcases wChain_accts h with rfl | rfl
-  · rw [show wDexAcct.data.size = 128 from wDexData_size] at hSz; exact absurd hSz (by decide)
-  · rw [show wVaultAcct.data.size = 165 from wVaultData_size] at hSz; exact absurd hSz (by decide)
-
-/-- No account on `wChain` is a live `InsReceipt` (sizes 128 / 165 ≠ 88 = `InsOff.size`). -/
-theorem wChain_noLiveIns {k : Pubkey} {a : ChainAcct} (h : wChain.accts k = some a) (p : Pubkey) :
-    ¬ Spec.isLiveInsAcct p a := by
   rintro ⟨_, hSz, _⟩
   rcases wChain_accts h with rfl | rfl
   · rw [show wDexAcct.data.size = 128 from wDexData_size] at hSz; exact absurd hSz (by decide)
@@ -200,20 +201,15 @@ theorem wChain_dexConserved :
   · decide +kernel
 
 /-- **Non-vacuity of the trace start hypothesis**: the full upstream `ChainGlobalInv` holds on
-    `wChain` (market / receipt / S1(a) clauses hold because `wChain` has no live market or receipt). -/
+    `wChain` (the per-market S1(a) / ADL pro-rata / fronting-cap clauses hold because `wChain` has no
+    live market). 1ec11db: receipt clause gone (insurance LP shares moved to `InsuranceModule`). -/
 theorem wChain_globalInv :
     Promises.ChainGlobalInv MainnetFacts.mainnetDeploymentFacts wChain := by
-  refine ⟨wChain_dexConserved, ?_, ?_⟩
-  · intro mKey
-    refine ⟨?_, ?_⟩
-    · intro rKey rAcct h hLive _
-      exact absurd hLive.1 (wChain_noLiveIns h _)
-    · intro rKeys mAcct _ hM hLive _
-      exact absurd hLive (wChain_noLiveMkt hM _)
-  · intro m a h
-    exact ⟨fun hLive => absurd hLive (wChain_noLiveMkt h _),
-           fun hLive => absurd hLive (wChain_noLiveMkt h _),
-           fun hLive => absurd hLive (wChain_noLiveMkt h _)⟩  -- 4fcb8ac0: + ChainMktFrontingInv
+  refine ⟨wChain_dexConserved, ?_⟩
+  intro m a h
+  exact ⟨fun hLive => absurd hLive (wChain_noLiveMkt h _),
+         fun hLive => absurd hLive (wChain_noLiveMkt h _),
+         fun hLive => absurd hLive (wChain_noLiveMkt h _)⟩
 
 /-- The readers on the witness: C=100, I=50, R=30, F=20, V=200, T=250 (all non-zero, V < T). -/
 theorem wChain_readers :
@@ -357,30 +353,30 @@ theorem wChain_dexOnlyInv :
 
 /-! #### Strictness witness: the dex-only start is strictly weaker than `ChainGlobalInv`
 
-`wChainR` is `wChain` plus one live 88-byte `InsReceipt` with 1 share pointing at a market key
-that has no account. `ChainDexConserved` still holds (the dex and vault
-are unchanged), but `ChainAllReceiptsBounded` fails, so
+1ec11db removed the core `InsReceipt` account (insurance LP shares live in the external
+`InsuranceModule` program) and the receipt clause of `ChainGlobalInv`, so the 74d0e1ba orphan-receipt
+witness no longer applies. `wChainR` is now `wChain` plus one live 400-byte `Market` account whose
+immutable fronting cap `maxFrontBps = 10001 > BPS_DEN` (all other bytes 0). `ChainDexConserved`
+still holds (dex and vault unchanged), but `ChainMktMaxFrontValid` fails on that market, so
 `ChainGlobalInv` fails. The dex-only theorem applies from `wChainR`; the old one does not. -/
 
-/-- Key of the orphan receipt (not a mainnet key). -/
+/-- Key of the malformed live market (not a mainnet key). -/
 def wRcptKey : Pubkey := ⟨1, 2, 3, 4⟩
-/-- Market key the orphan receipt points at; no account lives there. -/
-def wOrphanMkt : Pubkey := ⟨5, 6, 7, 8⟩
 
-/-- Receipt bytes: magic "INSR", market = `wOrphanMkt`, shares = 1; other bytes 0. -/
+/-- Market bytes: magic "MKTP", `maxFrontBps` (u16 @6) = 10001 > `BPS_DEN`; other bytes 0. -/
 def wRcptByte (i : Nat) : UInt8 :=
-  if i < 4 then leByte MAGIC_INSURANCE.toUInt64 i
-  else if 48 ≤ i ∧ i < 80 then pkByte wOrphanMkt (i - 48)
-  else if 80 ≤ i ∧ i < 88 then leByte 1 (i - 80)
+  if i < 4 then leByte MAGIC_MARKET.toUInt64 i
+  else if i = 6 then leByte 10001 0
+  else if i = 7 then leByte 10001 1
   else 0
 
-def wRcptData : ByteArray := ByteArray.mk (Array.ofFn (n := 88) fun i => wRcptByte i.val)
+def wRcptData : ByteArray := ByteArray.mk (Array.ofFn (n := 400) fun i => wRcptByte i.val)
 
 def wRcptAcct : ChainAcct :=
   { key := wRcptKey, owner := MainnetFacts.MAINNET_PERCOLATOR_PROG,
     lamports := 1_000_000, data := wRcptData }
 
-theorem wRcptData_size : wRcptData.size = 88 := Array.size_ofFn
+theorem wRcptData_size : wRcptData.size = 400 := Array.size_ofFn
 
 def wChainR : Chain where
   accts := fun k => if k = wRcptKey then some wRcptAcct else wChain.accts k
@@ -396,14 +392,11 @@ theorem wChainR_other {k : Pubkey} (hk : k ≠ wRcptKey) : wChainR.accts k = wCh
 theorem wChainR_rcpt : wChainR.accts wRcptKey = some wRcptAcct := by
   simp only [wChainR, ↓reduceIte]
 
-/-- No account on `wChainR` is a live `Market`. -/
-theorem wChainR_noLiveMkt {k : Pubkey} {a : ChainAcct} (h : wChainR.accts k = some a)
-    (p : Pubkey) : ¬ Spec.isLiveMktAcct p a := by
-  by_cases h0 : k = wRcptKey
-  · subst h0; rw [wChainR_rcpt] at h; cases h
-    rintro ⟨_, hSz, _⟩
-    rw [show wRcptAcct.data.size = 88 from wRcptData_size] at hSz; exact absurd hSz (by decide)
-  · rw [wChainR_other h0] at h; exact wChain_noLiveMkt h p
+/-- The extra account on `wChainR` IS a live `Market` of the mainnet program (so the per-market
+    clauses of `ChainGlobalInv` are not vacuous on it). -/
+theorem wRcptAcct_live :
+    Spec.isLiveMktAcct MainnetFacts.mainnetDeploymentFacts.percProgId wRcptAcct :=
+  ⟨rfl, wRcptData_size, by decide +kernel⟩
 
 theorem wChainR_dexOnlyInv :
     ChainDexOnlyInv MainnetFacts.mainnetDeploymentFacts wChainR := by
@@ -414,21 +407,16 @@ theorem wChainR_dexOnlyInv :
   exact ⟨hTok, d, v, by rw [wChainR_other hD]; exact hd, hl, hm, hp, h4,
     by rw [wChainR_other hV]; exact hv, rest⟩
 
-/-- `ChainGlobalInv` fails on `wChainR` (the orphan receipt violates `ChainAllReceiptsBounded`). -/
+/-- `ChainGlobalInv` fails on `wChainR` (the live market violates `ChainMktMaxFrontValid`:
+    `maxFrontBps = 10001 > BPS_DEN = 10000`). -/
 theorem wChainR_not_globalInv :
     ¬ Promises.ChainGlobalInv MainnetFacts.mainnetDeploymentFacts wChainR := by
-  rintro ⟨_, hRec, _⟩
-  have hLive : Spec.isLiveInsAcct MainnetFacts.mainnetDeploymentFacts.percProgId wRcptAcct :=
-    ⟨rfl, wRcptData_size, by decide +kernel⟩
-  have hMkt : Spec.acctInsMarket wRcptAcct = wOrphanMkt := by decide +kernel
-  have hPos : 0 < (Spec.acctInsShares wRcptAcct).toNat := by decide +kernel
-  obtain ⟨mAcct, hM, _⟩ := (hRec wOrphanMkt).1 wRcptKey wRcptAcct wChainR_rcpt ⟨hLive, hMkt⟩ hPos
-  have h1 : wOrphanMkt ≠ wRcptKey := by decide
-  have h2 : wOrphanMkt ≠ MainnetFacts.MAINNET_DEX := by decide
-  have h3 : wOrphanMkt ≠ MainnetFacts.MAINNET_VAULT_PDA := by decide
-  rw [wChainR_other h1] at hM
-  simp only [wChain, h2, h3, ↓reduceIte] at hM
-  cases hM
+  rintro ⟨_, hMkts⟩
+  obtain ⟨_, _, hFr⟩ := hMkts wRcptKey wRcptAcct wChainR_rcpt
+  have hLe := (hFr wRcptAcct_live).1
+  have hBps : (Spec.acctMktMaxFrontBps wRcptAcct).toNat = 10001 := by decide +kernel
+  rw [hBps] at hLe
+  exact absurd hLe (by decide)
 
 /-- **Strictness**: there is a mainnet-key chain satisfying the dex-only start (and the real
     mainnet inbound-PDA side condition) but not `ChainGlobalInv`. -/

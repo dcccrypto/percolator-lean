@@ -15,10 +15,19 @@
      FlushToInsurance, RotateInsuranceAuthority and config. Modelled in Part D (`authStep`).
      Spec-compliant alternative (not adopted): Lean insurance receipts (`MAGIC_INSURANCE`, T4) used
      directly as the stake, no authority at all.
+     1ec11db UPDATE: core receipts are gone; Toly now has a BIRTH-FROZEN `Market.insuranceAuth`
+     (`MktOff.insuranceAuth` @368, set once at InitMarket, 0 = donate-only) that alone may sign
+     Op 9 WithdrawInsurance up to unencumbered `I_m`, and pro-rata insurance LP shares live in the
+     external `InsuranceModule` PDA program (T11). The departure therefore narrows to (a) ROTATION
+     (V2.2 RotateInsuranceAuthority / tag 65 re-binding; Toly's field never changes) and (b) the
+     pool `admin`. Spec-compliant alternative now: set `insuranceAuth` at InitMarket to the stake
+     pool's `vault_auth` PDA (or use `InsuranceModule` shares as the stake) and drop rotation.
+     Not modelled here yet (satellite follow-up).
   2. First-loss subordination. Toly's `I` is one pro-rata class. V2.2 makes the stake-funded tranche
      of `I` absorb a loss before the rest of `I` (Part B, `firstLoss`). Alternative: pro-rata
      receipts (upstream 74d0e1ba: receipt-share bound `ChainAllReceiptsBounded` inside
-     `Promises.ChainGlobalInv`, redemption monotone by `T6.nav_ratio_redemption_monotone`).
+     `Promises.ChainGlobalInv`, redemption monotone by `T6.nav_ratio_redemption_monotone`;
+     1ec11db: pro-rata LP shares in `InsuranceModule`, cash floor in T11).
   3. No dead shares. V2.2 stake refuses the two orphan states (`supply = 0, pv > 0` and
      `supply > 0, pv = 0`, C9 fix) instead of PercolatorVault's `DEAD_PV_SHARES`. Alternative:
      PercolatorVault's dead-share genesis (`T6.first_deposit_locks_donation`).
@@ -759,7 +768,7 @@ theorem bucketsOf_inv_trace_of_dexOnly
   bucketsOf_inv_trace_dexOnly df tcb hAvoid hInv₀.1 hTr
 
 /-- Non-vacuity (and strictness) of the dex-only trace hypotheses: on `ChainBuckets.wChainR`
-    (mainnet dex / vault / USDC keys plus one orphan insurance receipt) the dex-only start holds,
+    (mainnet dex / vault / USDC keys plus one live market with `maxFrontBps > BPS_DEN`) the dex-only start holds,
     the full `ChainGlobalInv` does NOT, the real mainnet inbound-PDA side condition holds, and the
     bridged buckets satisfy `Inv`. The same start also holds on `ChainBuckets.wChain`. -/
 theorem bucketsOf_inv_trace_dexOnly_nonvacuous :

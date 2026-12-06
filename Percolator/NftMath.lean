@@ -2684,7 +2684,7 @@ theorem bucketsOf_inv_trace_of_dexOnly
   bucketsOf_inv_trace_dexOnly df tcb hAvoid hInv₀.1 hTr
 
 /-- Non-vacuity (and strictness) of the dex-only trace hypotheses: on `ChainBuckets.wChainR`
-    (mainnet dex / vault / USDC keys plus one orphan insurance receipt) the dex-only start holds,
+    (mainnet dex / vault / USDC keys plus one live market with `maxFrontBps > BPS_DEN`) the dex-only start holds,
     the full `ChainGlobalInv` does NOT, the real mainnet inbound-PDA side condition holds, and the
     bridged buckets satisfy `Inv`. The same start also holds on `ChainBuckets.wChain`. -/
 theorem bucketsOf_inv_trace_dexOnly_nonvacuous :
