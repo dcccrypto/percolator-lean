@@ -25,6 +25,10 @@
   `maxFrontBps > BPS_DEN` instead of an orphan receipt (names `wRcpt*` kept so downstream references
   are unchanged; the headline statements are unchanged).
 
+  Upstream a29033cb (Refactor #3 PotMutex): per-market conjunct list gains `Spec.ChainMktPotMutex`
+  (`realizedPool = 0 ∨ insFronted = 0` on every live market). `wChain_globalInv` re-proved with the
+  extra vacuous conjunct; `wChainR_not_globalInv` destructures 4 conjuncts. No statement changed.
+
   This module gives TOTAL byte readers (`Chain.acctOrEmpty`) of the REAL compiled core bytes:
     * `chainDex{C,I,R,F,V} df c` — the u64 bucket fields of the dex account at `df.dexKey`
       (same `DexOff` offsets as upstream's `acctDexTotal*` readers),
@@ -202,12 +206,15 @@ theorem wChain_dexConserved :
 
 /-- **Non-vacuity of the trace start hypothesis**: the full upstream `ChainGlobalInv` holds on
     `wChain` (the per-market S1(a) / ADL pro-rata / fronting-cap clauses hold because `wChain` has no
-    live market). 1ec11db: receipt clause gone (insurance LP shares moved to `InsuranceModule`). -/
+    live market). 1ec11db: receipt clause gone (insurance LP shares moved to `InsuranceModule`).
+    a29033c: `ChainGlobalInv` gained a 4th per-market conjunct `ChainMktPotMutex`
+    (`realizedPool = 0 ∨ insFronted = 0`); also vacuous here (no live market). Statement unchanged. -/
 theorem wChain_globalInv :
     Promises.ChainGlobalInv MainnetFacts.mainnetDeploymentFacts wChain := by
   refine ⟨wChain_dexConserved, ?_⟩
   intro m a h
   exact ⟨fun hLive => absurd hLive (wChain_noLiveMkt h _),
+         fun hLive => absurd hLive (wChain_noLiveMkt h _),
          fun hLive => absurd hLive (wChain_noLiveMkt h _),
          fun hLive => absurd hLive (wChain_noLiveMkt h _)⟩
 
@@ -412,7 +419,7 @@ theorem wChainR_dexOnlyInv :
 theorem wChainR_not_globalInv :
     ¬ Promises.ChainGlobalInv MainnetFacts.mainnetDeploymentFacts wChainR := by
   rintro ⟨_, hMkts⟩
-  obtain ⟨_, _, hFr⟩ := hMkts wRcptKey wRcptAcct wChainR_rcpt
+  obtain ⟨_, _, hFr, _⟩ := hMkts wRcptKey wRcptAcct wChainR_rcpt
   have hLe := (hFr wRcptAcct_live).1
   have hBps : (Spec.acctMktMaxFrontBps wRcptAcct).toNat = 10001 := by decide +kernel
   rw [hBps] at hLe

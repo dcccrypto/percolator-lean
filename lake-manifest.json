@@ -6,7 +6,7 @@
    "name": "«lean-svm»",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
-   "dir": "../lean-svm-2d4ad2f",
+   "dir": "../lean-svm-f0de151",
    "copy": false,
    "configFile": "lakefile.toml"}],
  "name": "«percolator-lean»",
