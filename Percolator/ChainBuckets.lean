@@ -212,7 +212,8 @@ theorem wChain_globalInv :
       exact absurd hLive (wChain_noLiveMkt hM _)
   · intro m a h
     exact ⟨fun hLive => absurd hLive (wChain_noLiveMkt h _),
-           fun hLive => absurd hLive (wChain_noLiveMkt h _)⟩
+           fun hLive => absurd hLive (wChain_noLiveMkt h _),
+           fun hLive => absurd hLive (wChain_noLiveMkt h _)⟩  -- 4fcb8ac0: + ChainMktFrontingInv
 
 /-- The readers on the witness: C=100, I=50, R=30, F=20, V=200, T=250 (all non-zero, V < T). -/
 theorem wChain_readers :
