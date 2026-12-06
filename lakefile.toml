@@ -4,8 +4,8 @@ defaultTargets = ["Percolator"]
 
 [[require]]
 name = "lean-svm"
-# pinned to 8e4d3f16bb22a09cdcf0c1194176fcc642cdddd1 (lean-svm main, 2026-12-05)
-path = "../../lean-svm-8e4d3f16"
+# pinned to 03d9f4f (lean-svm main, required by percolator-lean 4fcb8ac0+)
+path = "../../lean-svm-03d9f4f"
 
 [[lean_lib]]
 name = "Percolator"
