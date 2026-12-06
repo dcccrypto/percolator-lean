@@ -90,6 +90,15 @@
   and the bounded ledger fold `Promises.fold_boundedLedgerChain_of_active`, not re-checked against
   this abstract layer here): abstract layer `exit_liveness_hookFree` / `no_stranding`
   / `no_unreachable`, refined by S1–S8 (STATEMENTS-M5-nft.md).
+  1ec11db NOTE: the core receipt account and the receipt-share clause of `ChainGlobalInv` are gone
+  (insurance LP shares moved to the external `InsuranceModule`; `ChainGlobalInv` is now
+  `ChainDexConserved` ∧ per-market S1(a) / ADL pro-rata / `ChainMktMaxFrontValid`). Mentions of the
+  "receipt-share bound" below refer to 74d0e1ba; the theorems used only the dex conjunct and are
+  unchanged. Op 9 WithdrawInsurance is now gated by the birth-frozen `Market.insuranceAuth`, so S2
+  is additionally enforced by the core whenever the satellite is not `insuranceAuth`. Since 4fcb8ac
+  `I_m` also moves by bounded fronting / senior repayment (core steps, not satellite ops), so
+  `sat_ops_keep_I` is unaffected but the abstract "I moves only by the dust sweep" reading is an
+  under-approximation of the core (fronting-aware satellite pass = follow-up).
 
   V2.2 FINDING (Gemini P0-3, our code, logged for Khubair, Rust not edited): Part A′ proves that
   V2.2's unsigned escrowed terminal-payout guard admits the escrow PDA itself as payee
