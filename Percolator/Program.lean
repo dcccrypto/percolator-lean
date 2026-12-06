@@ -958,6 +958,22 @@ def handleCreateMarket (input : Ptr) : SolanaM Unit := do
   if ix.len >= 155 then
     pubkeyCopy (mData + MktOff.insuranceAuth) (ix.ptr + 123)
 
+/-- Single asymmetric-ADL zero-sum transfer of `delta` per contract from the losing side to the
+    winning side (`winLong == true`: Longs win / Shorts lose; `winLong == false`: Shorts win / Longs lose). -/
+def applySidePay (mData : Ptr) (winLong : Bool) (delta : UInt64) : SolanaM Unit := do
+  if delta == 0 then return ()
+  let winKOff   := if winLong then MktOff.kLong   else MktOff.kShort
+  let loseKOff  := if winLong then MktOff.kShort  else MktOff.kLong
+  let winAdlOff := if winLong then MktOff.adlLong else MktOff.adlShort
+  let loseOiOff := if winLong then MktOff.oiShort else MktOff.oiLong
+  let loseROff  := if winLong then MktOff.rawBasisShort else MktOff.rawBasisLong
+  let adlW ← loadU64 mData winAdlOff
+  let oiL  ← loadU64 mData loseOiOff
+  let rL   ← loadU64 mData loseROff
+  addU64At mData winKOff (← mulDiv64 adlW delta ADL_ONE)
+  let dkL ← if rL == 0 then pure delta else mulDiv64Ceil oiL delta rL
+  subU64At mData loseKOff dkL
+
 def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
   let (mkt, oracleAuth, ix, progId) ← parseStrict2 input PErr.aliasedAccounts
   SolanaM.require (ix.len >= 18) Err.invalidInstructionData
@@ -1038,26 +1054,12 @@ def handleUpdateOracle (input : Ptr) : SolanaM Unit := do
   if maxOiCur > 0 then
     let curNot ← mulDiv64Ceil maxOiCur newPrice POS_SCALE
     SolanaM.require (curNot <= MAX_MKT_NOTIONAL) PErr.oiLimitExceeded
-  let adlL ← loadU64 mData MktOff.adlLong
-  let adlS ← loadU64 mData MktOff.adlShort
   if newPrice > oldPrice then
-    addU64At mData MktOff.kLong  (← mulDiv64 adlL diff ADL_ONE)
-    let dkS ← if rS == 0 then pure diff else mulDiv64Ceil oiS diff rS
-    subU64At mData MktOff.kShort dkS
+    applySidePay mData true diff
   else if oldPrice > newPrice then
-    let dkL ← if rL == 0 then pure diff else mulDiv64Ceil oiL diff rL
-    subU64At mData MktOff.kLong  dkL
-    addU64At mData MktOff.kShort (← mulDiv64 adlS diff ADL_ONE)
-
+    applySidePay mData false diff
   if effFundE6 > 0 then
-    if effFundSign == 0 then
-      let dkL ← if rL == 0 then pure effFundE6 else mulDiv64Ceil oiL effFundE6 rL
-      subU64At mData MktOff.kLong  dkL
-      addU64At mData MktOff.kShort (← mulDiv64 adlS effFundE6 ADL_ONE)
-    else
-      let dkS ← if rS == 0 then pure effFundE6 else mulDiv64Ceil oiS effFundE6 rS
-      subU64At mData MktOff.kShort dkS
-      addU64At mData MktOff.kLong  (← mulDiv64 adlL effFundE6 ADL_ONE)
+    applySidePay mData (effFundSign != 0) effFundE6
 
   storeU64 mData MktOff.markPrice newPrice
   storeU64 mData MktOff.lastOracleSlot curSlot
@@ -1307,6 +1309,84 @@ def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
   addU64At mData MktOff.rewardAccrued totalFee
   addU64At dData DexOff.totalRewards totalFee
 
+/-- Credit `rawAdd` rawBasis to `slotIdx` on `targetSide` (initializing `side`, `entryK`, and
+    incrementing `activeLegs` if currently `SIDE_FLAT`) and resync leg margins. -/
+def creditLegRaw (mData fData : Ptr) (slotIdx : UInt64) (targetSide : UInt8)
+    (rawAdd curSlot : UInt64) : SolanaM Unit := do
+  let lp := legPtrAt fData slotIdx
+  let curSide ← loadU8 lp LegOff.side
+  if curSide == SIDE_FLAT then
+    storeU8  lp LegOff.side targetSide
+    storeU64 lp LegOff.entryK (← loadU64 mData (if targetSide == SIDE_LONG then MktOff.kLong else MktOff.kShort))
+    addU64At mData MktOff.activeLegs 1
+  addU64At lp LegOff.rawBasis rawAdd
+  syncLegMargins mData fData slotIdx curSlot
+
+/-- Debit `rawSub` rawBasis from `slotIdx` (flattening `side := SIDE_FLAT` and decrementing
+    `activeLegs` when `rawBasis` hits 0) and resync leg margins. -/
+def debitLegRaw (mData fData : Ptr) (slotIdx : UInt64) (rawSub curSlot : UInt64) : SolanaM Unit := do
+  let lp := legPtrAt fData slotIdx
+  let rRem := (← loadU64 lp LegOff.rawBasis) - rawSub
+  storeU64 lp LegOff.rawBasis rRem
+  if rRem == 0 then
+    storeU8 lp LegOff.side SIDE_FLAT
+    subU64At mData MktOff.activeLegs 1
+  syncLegMargins mData fData slotIdx curSlot
+
+/-- Floor effective close cap & proportional rawBasis reduction with exact full-close snap (`red := rLeg` on `qty == cap`).
+    Guarantees `qty <= cap`, `0 < red <= rLeg`, and `qty * rMktSide <= red * oiSide` (`adl' >= adl`). -/
+def sideCapAndRedU64 (oiSide rMktSide rLeg qty : UInt64) : SolanaM UInt64 := do
+  SolanaM.require (qty <= oiSide && rLeg > 0 && rMktSide > 0) PErr.invalidParams
+  let cap ←
+    if oiSide == rMktSide then pure (if rLeg < oiSide then rLeg else oiSide)
+    else do let q ← mulDiv64 rLeg oiSide rMktSide; pure (if q < oiSide then q else oiSide)
+  SolanaM.require (qty <= cap) PErr.invalidParams
+  let red0 ← proportionalRawRedU64 qty rLeg rMktSide oiSide
+  let red := if qty == cap then rLeg else red0
+  SolanaM.require (red > 0 && rLeg >= red && rMktSide >= red) PErr.invalidParams
+  return red
+
+/-- Shared bilateral OI + rawBasis + derived-ADL reduction for BOTH `tradeCore` (`mode = 1`)
+    and `handleForceClosePair` (`Op 15`). -/
+def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS curSlot : UInt64)
+    (requirePosRemEff clearDeficitIfFlat : Bool) : SolanaM Unit := do
+  let oiL ← loadU64 mData MktOff.oiLong
+  let oiS ← loadU64 mData MktOff.oiShort
+  let rMktL ← loadU64 mData MktOff.rawBasisLong
+  let rMktS ← loadU64 mData MktOff.rawBasisShort
+  SolanaM.require (qty <= oiL && qty <= oiS && redL > 0 && redS > 0 &&
+                   rMktL >= redL && rMktS >= redS) PErr.invalidParams
+  let lpL := legPtrAt fLData slotL
+  let lpS := legPtrAt fSData slotS
+  let rLegL ← loadU64 lpL LegOff.rawBasis
+  let rLegS ← loadU64 lpS LegOff.rawBasis
+  SolanaM.require (rLegL >= redL && rLegS >= redS) PErr.invalidParams
+  let oiL' := oiL - qty
+  let oiS' := oiS - qty
+  let rMktL' := rMktL - redL
+  let rMktS' := rMktS - redS
+  SolanaM.require (oiL' <= rMktL' && oiS' <= rMktS') PErr.invalidParams
+  let adlL' ← deriveAdlU64 oiL' rMktL'
+  let adlS' ← deriveAdlU64 oiS' rMktS'
+  if requirePosRemEff then
+    let rLegL' := rLegL - redL
+    let rLegS' := rLegS - redS
+    if rLegL' > 0 then
+      SolanaM.require ((← mulDiv64 rLegL' adlL' ADL_ONE) > 0) PErr.invalidParams
+    if rLegS' > 0 then
+      SolanaM.require ((← mulDiv64 rLegS' adlS' ADL_ONE) > 0) PErr.invalidParams
+  storeU64 mData MktOff.oiLong oiL'
+  storeU64 mData MktOff.oiShort oiS'
+  storeU64 mData MktOff.rawBasisLong rMktL'
+  storeU64 mData MktOff.rawBasisShort rMktS'
+  storeU64 mData MktOff.adlLong adlL'
+  storeU64 mData MktOff.adlShort adlS'
+  debitLegRaw mData fLData slotL redL curSlot
+  debitLegRaw mData fSData slotS redS curSlot
+  if clearDeficitIfFlat then
+    if rMktL' == 0 && rMktS' == 0 && (← loadU64 mData MktOff.totalPosPnl) == 0 then
+      storeU8 mData MktOff.deficitMode 0
+
 /-- Shared core bilateral trade execution (used identically by `Trade` and CPI-Out `TradeWithMatcher`).
     Takes 5 pointer args (`argsPtr` = `[mktKeyPtr:u64, mode:u64, qty:u64, execPrice:u64]`) so both
     paths share 100% identical conservation, `maxMoveBps` spread clamping, fee splitting, and margin checks. -/
@@ -1378,17 +1458,6 @@ def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
       creditTradeFee dData mData (← checkedAdd64 fee fee)
       updatePremiumEwma mData qty execPrice markP maxOi' fee
 
-    if sL == SIDE_FLAT then
-      storeU8  lpL LegOff.side SIDE_LONG
-      storeU64 lpL LegOff.entryK (← loadU64 mData MktOff.kLong)
-      addU64At mData MktOff.activeLegs 1
-    if sS == SIDE_FLAT then
-      storeU8  lpS LegOff.side SIDE_SHORT
-      storeU64 lpS LegOff.entryK (← loadU64 mData MktOff.kShort)
-      addU64At mData MktOff.activeLegs 1
-
-    storeU64 lpL LegOff.rawBasis newRawL
-    storeU64 lpS LegOff.rawBasis newRawS
     storeU64 mData MktOff.oiLong oiL'
     storeU64 mData MktOff.oiShort oiS'
     storeU64 mData MktOff.rawBasisLong  rL'
@@ -1396,8 +1465,8 @@ def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
     storeU64 mData MktOff.adlLong  adlL'
     storeU64 mData MktOff.adlShort adlS'
 
-    syncLegMargins mData fLData slotL curSlot
-    syncLegMargins mData fSData slotS curSlot
+    creditLegRaw mData fLData slotL SIDE_LONG  rawAddL curSlot
+    creditLegRaw mData fSData slotS SIDE_SHORT rawAddS curSlot
 
     -- Enforce same-slot post-oracle freshness, full per-leg `lockedMm >= cachedMm`, and `totalCap >= totalIm`!
     requirePortfolioIm fLData freshCtx curSlot
@@ -1426,57 +1495,12 @@ def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
     let rLegS ← loadU64 lpS LegOff.rawBasis
     let rMktL ← loadU64 mData MktOff.rawBasisLong
     let rMktS ← loadU64 mData MktOff.rawBasisShort
-    SolanaM.require (qty <= oiL && qty <= oiS && rLegL > 0 && rLegS > 0 && rMktL > 0 && rMktS > 0) PErr.invalidParams
-    let capL ←
-      if oiL == rMktL then pure (if rLegL < oiL then rLegL else oiL)
-      else do let q ← mulDiv64 rLegL oiL rMktL; pure (if q < oiL then q else oiL)
-    let capS ←
-      if oiS == rMktS then pure (if rLegS < oiS then rLegS else oiS)
-      else do let q ← mulDiv64 rLegS oiS rMktS; pure (if q < oiS then q else oiS)
-    SolanaM.require (qty <= capL && qty <= capS) PErr.invalidParams
+    let redL ← sideCapAndRedU64 oiL rMktL rLegL qty
+    let redS ← sideCapAndRedU64 oiS rMktS rLegS qty
 
-    let redL0 ← proportionalRawRedU64 qty rLegL rMktL oiL
-    let redS0 ← proportionalRawRedU64 qty rLegS rMktS oiS
-    let redL := if qty == capL then rLegL else redL0
-    let redS := if qty == capS then rLegS else redS0
-    SolanaM.require (redL > 0 && redS > 0 && rLegL >= redL && rLegS >= redS &&
-                     rMktL >= redL && rMktS >= redS) PErr.invalidParams
-
-    let oiL' := oiL - qty
-    let oiS' := oiS - qty
-    let rMktL' := rMktL - redL
-    let rMktS' := rMktS - redS
-    SolanaM.require (oiL' <= rMktL' && oiS' <= rMktS') PErr.invalidParams
-
-    let adlL' ← deriveAdlU64 oiL' rMktL'
-    let adlS' ← deriveAdlU64 oiS' rMktS'
-    let rLegL' := rLegL - redL
-    let rLegS' := rLegS - redS
-    if rLegL' > 0 then
-      SolanaM.require ((← mulDiv64 rLegL' adlL' ADL_ONE) > 0) PErr.invalidParams
-    if rLegS' > 0 then
-      SolanaM.require ((← mulDiv64 rLegS' adlS' ADL_ONE) > 0) PErr.invalidParams
-
-    storeU64 mData MktOff.oiLong oiL'
-    storeU64 mData MktOff.oiShort oiS'
-    storeU64 mData MktOff.rawBasisLong rMktL'
-    storeU64 mData MktOff.rawBasisShort rMktS'
-    storeU64 mData MktOff.adlLong  adlL'
-    storeU64 mData MktOff.adlShort adlS'
-
-    storeU64 lpL LegOff.rawBasis rLegL'
-    storeU64 lpS LegOff.rawBasis rLegS'
-    if rLegL' == 0 then
-      storeU8 lpL LegOff.side SIDE_FLAT
-      subU64At mData MktOff.activeLegs 1
-    if rLegS' == 0 then
-      storeU8 lpS LegOff.side SIDE_FLAT
-      subU64At mData MktOff.activeLegs 1
-
-    -- Release freed `lockedMm` back to `freeCapital` FIRST, THEN apply spread strictly from `freeCapital`
-    -- (so spread payment on `mode = 1` NEVER touches any other leg's `lockedMm` firewall!).
-    syncLegMargins mData fLData slotL curSlot
-    syncLegMargins mData fSData slotS curSlot
+    -- Reduce bilateral OI/rawBasis & release freed `lockedMm` back to `freeCapital` FIRST, THEN apply
+    -- spread strictly from `freeCapital` (so spread payment on `mode = 1` NEVER touches any other leg's `lockedMm` firewall!).
+    bilateralReduceCore mData fLData fSData slotL slotS qty redL redS curSlot true false
     -- Mode 1 reduce: `fL` is SELLING to close its Long and `fS` is BUYING to close its Short!
     --   * Ask (`execPrice > markP`): buyer `fS` pays spread to seller `fL`
     --   * Bid (`execPrice < markP`): seller `fL` pays spread to buyer `fS`
@@ -1517,25 +1541,14 @@ def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
     let _ ← settleAndRefreshLeg dData mData fSData slotBuy  curSlot false false
 
     let rSell ← loadU64 lpSell LegOff.rawBasis
-    SolanaM.require (rSell > 0 && rMktSide > 0) PErr.invalidParams
-    let capSell ←
-      if oiSide == rMktSide then pure (if rSell < oiSide then rSell else oiSide)
-      else do let q ← mulDiv64 rSell oiSide rMktSide; pure (if q < oiSide then q else oiSide)
-    SolanaM.require (qty <= capSell) PErr.invalidParams
-    let rawXfer0 ← proportionalRawRedU64 qty rSell rMktSide oiSide
-    let rawXfer := if qty == capSell then rSell else rawXfer0
-    SolanaM.require (rawXfer > 0 && rSell >= rawXfer) PErr.invalidParams
+    let rawXfer ← sideCapAndRedU64 oiSide rMktSide rSell qty
 
     -- Reduce seller & release freed `lockedMm` to seller's `freeCapital` BEFORE spread transfer!
     let rSell' := rSell - rawXfer
     if rSell' > 0 then
       let adlSide ← loadU64 mData (if mode == 2 then MktOff.adlLong else MktOff.adlShort)
       SolanaM.require ((← mulDiv64 rSell' adlSide ADL_ONE) > 0) PErr.invalidParams
-    storeU64 lpSell LegOff.rawBasis rSell'
-    if rSell' == 0 then
-      storeU8 lpSell LegOff.side SIDE_FLAT
-      subU64At mData MktOff.activeLegs 1
-    syncLegMargins mData fLData slotSell curSlot
+    debitLegRaw mData fLData slotSell rawXfer curSlot
 
     if mode == 2 then
       applyExecSpread mData fSData fLData qty execPrice
@@ -1552,12 +1565,7 @@ def creditTradeFee (dData mData : Ptr) (totalFee : UInt64) : SolanaM Unit := do
       creditTradeFee dData mData fee
       updatePremiumEwma mData qty execPrice markP oiSide fee
 
-    if sBuy == SIDE_FLAT then
-      storeU8  lpBuy LegOff.side targetSide
-      storeU64 lpBuy LegOff.entryK (← loadU64 mData (if mode == 2 then MktOff.kLong else MktOff.kShort))
-      addU64At mData MktOff.activeLegs 1
-    addU64At lpBuy LegOff.rawBasis rawXfer
-    syncLegMargins mData fSData slotBuy curSlot
+    creditLegRaw mData fSData slotBuy targetSide rawXfer curSlot
 
     -- Buyer MUST satisfy full fresh/locked IM!
     requirePortfolioIm fSData freshCtx curSlot
@@ -1845,12 +1853,7 @@ def handleLiquidate (input : Ptr) : SolanaM Unit := do
     let liqSide ← loadU8 liqLp LegOff.side
     SolanaM.require (liqSide == SIDE_FLAT || liqSide == side) PErr.invalidSide
     let _ ← settleAndRefreshLeg dData mData lData liqSlot curSlot false false
-    if liqSide == SIDE_FLAT then
-      storeU8  liqLp LegOff.side side
-      storeU64 liqLp LegOff.entryK (← loadU64 mData (if side == SIDE_LONG then MktOff.kLong else MktOff.kShort))
-      addU64At mData MktOff.activeLegs 1
-    addU64At liqLp LegOff.rawBasis rawClose
-    syncLegMargins mData lData liqSlot curSlot
+    creditLegRaw mData lData liqSlot side rawClose curSlot
     requirePortfolioIm lData freshCtx curSlot
   else
     -- Tier 3 Fallback: Proportional OI reduction (`ceil` guarantees `oi' <= rSide'`!) + derived ADL
@@ -1884,11 +1887,7 @@ def handleLiquidate (input : Ptr) : SolanaM Unit := do
       storeU8 mData MktOff.deficitMode 0
 
   -- Update or flatten victim's leg & sync cached margins
-  storeU64 lp LegOff.rawBasis remRaw
-  if remRaw == 0 then
-    storeU8 lp LegOff.side SIDE_FLAT
-    subU64At mData MktOff.activeLegs 1
-  syncLegMargins mData fData slotIdx curSlot
+  debitLegRaw mData fData slotIdx rawClose curSlot
   freeLegIfEmpty fData slotIdx
   log64 EvtTag.liquidate ((mid <<< 8) ||| mode.toUInt64) rawClose liqFee shortfall
 
@@ -1918,17 +1917,26 @@ def handleClearDeadLeg (input : Ptr) : SolanaM Unit := do
   SolanaM.require (side != SIDE_FLAT && rawB > 0) PErr.invalidSide
   let _ ← settleAndRefreshLeg dData mData fData slotIdx curSlot false
 
-  let eff ← legEffectiveQty mData lp
   if side == SIDE_LONG then
     let oiL ← loadU64 mData MktOff.oiLong
-    let rL' ← checkedSub64 (← loadU64 mData MktOff.rawBasisLong) rawB
-    SolanaM.require (oiL == 0 || (st == STATUS_WINDDOWN && eff == 0 && oiL <= rL')) PErr.nonzeroOi
+    let rL  ← loadU64 mData MktOff.rawBasisLong
+    let rL' ← checkedSub64 rL rawB
+    let capL ←
+      if oiL == 0 || rL == 0 then pure 0
+      else if oiL == rL then pure (if rawB < oiL then rawB else oiL)
+      else mulDiv64 rawB oiL rL
+    SolanaM.require (oiL == 0 || (st == STATUS_WINDDOWN && capL == 0 && oiL <= rL')) PErr.nonzeroOi
     storeU64 mData MktOff.rawBasisLong rL'
     storeU64 mData MktOff.adlLong (← deriveAdlU64 oiL rL')
   else
     let oiS ← loadU64 mData MktOff.oiShort
-    let rS' ← checkedSub64 (← loadU64 mData MktOff.rawBasisShort) rawB
-    SolanaM.require (oiS == 0 || (st == STATUS_WINDDOWN && eff == 0 && oiS <= rS')) PErr.nonzeroOi
+    let rS  ← loadU64 mData MktOff.rawBasisShort
+    let rS' ← checkedSub64 rS rawB
+    let capS ←
+      if oiS == 0 || rS == 0 then pure 0
+      else if oiS == rS then pure (if rawB < oiS then rawB else oiS)
+      else mulDiv64 rawB oiS rS
+    SolanaM.require (oiS == 0 || (st == STATUS_WINDDOWN && capS == 0 && oiS <= rS')) PErr.nonzeroOi
     storeU64 mData MktOff.rawBasisShort rS'
     storeU64 mData MktOff.adlShort (← deriveAdlU64 oiS rS')
 
@@ -1995,56 +2003,25 @@ def handleForceClosePair (input : Ptr) : SolanaM Unit := do
 
   let rLegL ← loadU64 lpL LegOff.rawBasis
   let rLegS ← loadU64 lpS LegOff.rawBasis
-  SolanaM.require (rLegL > 0 && rLegS > 0) PErr.invalidParams
-
-  let effL ← legEffectiveQty mData lpL
-  let effS ← legEffectiveQty mData lpS
-  SolanaM.require (effL > 0 && effS > 0) PErr.invalidParams
   let oiL ← loadU64 mData MktOff.oiLong
   let oiS ← loadU64 mData MktOff.oiShort
-  let q1 := if effL < effS then effL else effS
-  let q2 := if oiL < oiS then oiL else oiS
-  let q  := if q1 < q2 then q1 else q2
-  SolanaM.require (q > 0) PErr.nonzeroOi
-
   let rMktL ← loadU64 mData MktOff.rawBasisLong
   let rMktS ← loadU64 mData MktOff.rawBasisShort
-  let redL ← proportionalRawRedU64 q rLegL rMktL oiL
-  let redS ← proportionalRawRedU64 q rLegS rMktS oiS
-  SolanaM.require (redL > 0 && redS > 0 && rLegL >= redL && rLegS >= redS &&
-                   rMktL >= redL && rMktS >= redS) PErr.invalidParams
-
-  let oiL' := oiL - q
-  let oiS' := oiS - q
-  let rMktL' := rMktL - redL
-  let rMktS' := rMktS - redS
-  SolanaM.require (oiL' <= rMktL' && oiS' <= rMktS') PErr.invalidParams
-
-  storeU64 mData MktOff.oiLong oiL'
-  storeU64 mData MktOff.oiShort oiS'
-  storeU64 mData MktOff.rawBasisLong rMktL'
-  storeU64 mData MktOff.rawBasisShort rMktS'
-  storeU64 mData MktOff.adlLong  (← deriveAdlU64 oiL' rMktL')
-  storeU64 mData MktOff.adlShort (← deriveAdlU64 oiS' rMktS')
-
-  let rLegL' := rLegL - redL
-  let rLegS' := rLegS - redS
-  storeU64 lpL LegOff.rawBasis rLegL'
-  storeU64 lpS LegOff.rawBasis rLegS'
-  if rLegL' == 0 then
-    storeU8 lpL LegOff.side SIDE_FLAT
-    subU64At mData MktOff.activeLegs 1
-  if rLegS' == 0 then
-    storeU8 lpS LegOff.side SIDE_FLAT
-    subU64At mData MktOff.activeLegs 1
-
-  syncLegMargins mData fLData slotL curSlot
-  syncLegMargins mData fSData slotS curSlot
+  SolanaM.require (rLegL > 0 && rLegS > 0 && rMktL > 0 && rMktS > 0 && oiL > 0 && oiS > 0) PErr.nonzeroOi
+  let capL ←
+    if oiL == rMktL then pure (if rLegL < oiL then rLegL else oiL)
+    else do let c ← mulDiv64 rLegL oiL rMktL; pure (if c < oiL then c else oiL)
+  let capS ←
+    if oiS == rMktS then pure (if rLegS < oiS then rLegS else oiS)
+    else do let c ← mulDiv64 rLegS oiS rMktS; pure (if c < oiS then c else oiS)
+  let q := if capL < capS then capL else capS
+  SolanaM.require (q > 0) PErr.invalidParams
+  let redL ← sideCapAndRedU64 oiL rMktL rLegL q
+  let redS ← sideCapAndRedU64 oiS rMktS rLegS q
+  bilateralReduceCore mData fLData fSData slotL slotS q redL redS curSlot false true
   freeLegIfEmpty fLData slotL
   freeLegIfEmpty fSData slotS
-  if rMktL' == 0 && rMktS' == 0 && (← loadU64 mData MktOff.totalPosPnl) == 0 then
-    storeU8 mData MktOff.deficitMode 0
-  log64 EvtTag.forceClose mid q oiL' curSlot
+  log64 EvtTag.forceClose mid q (oiL - q) curSlot
 
 def handleResolveMarket (input : Ptr) : SolanaM Unit := do
   let (dex, mkt, _, progId) ← parseStrict2 input PErr.aliasedAccounts

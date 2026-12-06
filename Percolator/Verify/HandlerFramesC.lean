@@ -205,6 +205,16 @@ private theorem mkt_coreBytes_eq_invs {progId : Pubkey} {m1 m2 : ChainAcct}
         fun h => h.elim (fun hL => absurd rfl hL) (fun hS => absurd rfl hS),
         fun _ _ => ⟨Nat.le_refl _, Nat.le_refl _⟩⟩⟩
 
+/-- Shared pot-mutex lift when a `Market` account's `realizedPool` (`[176..184)`) and
+    `insFronted` (`[360..368)`) bytes are preserved (Ops 18, 19, 21). -/
+private theorem mkt_coreBytes_eq_potMutex {progId : Pubkey} {m1 m2 : ChainAcct}
+    (hB : ∀ i : Nat, i ≠ 4 → (i < 304 ∨ 312 ≤ i) → byteArrayRead m2.data i = byteArrayRead m1.data i)
+    (hL1 : isLiveMktAcct progId m1) :
+    ChainMktPotMutex progId m1 → ChainMktPotMutex progId m2 :=
+  chainMktPotMutex_of_unchanged hL1
+    (Spec.byteArrayReadU64_eq_of_bytes fun j hj => hB (176 + j) (by omega) (Or.inl (by omega)))
+    (Spec.byteArrayReadU64_eq_of_bytes fun j hj => hB (360 + j) (by omega) (Or.inr (by omega)))
+
 /-! ===========================================================================
     SECTION 2: DEAD-OPCODE REJECTION & SUMMARY (`1, 3, 20, ≥ 24`)
     =========================================================================== -/
@@ -352,6 +362,13 @@ private def op18_bundle
         have hF := mkt_coreBytes_eq_invs (progId := df.percProgId) (fun i hi _ => hB4 i hi)
         exact hF.2.2.2.2.2.2.2.2.2.2.1 ⟨hOwn'.symm.trans hLive2.1, hSz'.symm.trans hLive2.2.1, hF.1.symm.trans hLive2.2.2⟩ hMF hLive2
       · rw [hOtherSome mKey a1 hEq h1] at h2; cases h2; exact hMF hLive2
+    mktPotMutexPres := fun mKey a1 a2 h1 h2 hPM hLive2 => by
+      by_cases hEq : mKey = k0
+      · subst hEq; obtain ⟨a2', h2', hOwn', hSz', _, hB4⟩ := hMktPost a1 h1; rw [h2'] at h2; cases h2
+        have hF := mkt_coreBytes_eq_invs (progId := df.percProgId) (fun i hi _ => hB4 i hi)
+        exact mkt_coreBytes_eq_potMutex (fun i hi _ => hB4 i hi)
+          ⟨hOwn'.symm.trans hLive2.1, hSz'.symm.trans hLive2.2.1, hF.1.symm.trans hLive2.2.2⟩ hPM hLive2
+      · rw [hOtherSome mKey a1 hEq h1] at h2; cases h2; exact hPM hLive2
     mktInsStep := fun mKey a1 a2 h1 h2 _ => by
       by_cases hEq : mKey = k0
       · subst hEq; obtain ⟨a2', h2', _, _, _, hB4⟩ := hMktPost a1 h1; rw [h2'] at h2; cases h2
@@ -718,6 +735,10 @@ private def op19_bundle
     mktMaxFrontPres := fun mKey a1 a2 h1 h2 hMF hLive2 => by
       obtain ⟨_, hD, hL1⟩ := hMktEq mKey a1 a2 h1 h2 hLive2
       exact (mkt_coreBytes_eq_invs (progId := df.percProgId) (fun _ _ _ => by rw [hD])).2.2.2.2.2.2.2.2.2.2.1 hL1 hMF hLive2
+    mktPotMutexPres := fun mKey a1 a2 h1 h2 hPM hLive2 => by
+      obtain ⟨_, hD, hL1⟩ := hMktEq mKey a1 a2 h1 h2 hLive2
+      exact chainMktPotMutex_of_unchanged hL1
+        (by unfold acctMktRealizedPool; rw [hD]) (by unfold acctMktInsFronted; rw [hD]) hPM hLive2
     mktInsStep := fun mKey a1 a2 h1 h2 _ hLive1 hLive2 => by
       obtain ⟨_, hD, _⟩ := hMktEq mKey a1 a2 h1 h2 hLive2
       exact mktInsStepLaw_of_unchanged (by unfold acctMktInsurance; rw [hD]) (by unfold acctMktInsFronted; rw [hD]) hLive1 hLive2
@@ -952,6 +973,8 @@ private def op22_bundle
       ⟨a1, hOtherSome pKey a1 (fun hEq => by subst hEq; exact hNoSig ((hPflOwn0 a1 h1).symm ▸ hSigOwn)) h1, hLive, rfl, rfl, rfl⟩
     mktMaxFrontPres := fun mKey a1 a2 h1 h2 hMF hLive2 => by
       have h1' := hMktPostEq mKey a2 h2 hLive2; rw [h1] at h1'; cases h1'; exact hMF hLive2
+    mktPotMutexPres := fun mKey a1 a2 h1 h2 hPM hLive2 => by
+      have h1' := hMktPostEq mKey a2 h2 hLive2; rw [h1] at h1'; cases h1'; exact hPM hLive2
     mktInsStep := fun mKey a1 a2 h1 h2 _ hLive1 hLive2 => by
       have h1' := hMktPostEq mKey a2 h2 hLive2; rw [h1] at h1'; cases h1'; exact mktInsStepLaw_of_unchanged rfl rfl hLive1 hLive2
     settleRecords := []
@@ -2564,6 +2587,11 @@ private noncomputable def op21_bundle
       rcases hMktPostCases mKey a2 h2 hLive2 with ⟨_, m1, hm1, hL1, hB1⟩ | hm1
       · rw [hm1] at h1; cases h1; exact (hMktInv a1 a2 hB1).2.2.2.2.2.2.2.2.2.2.1 hL1 hMF hLive2
       · rw [hm1] at h1; cases h1; exact hMF hLive2
+    mktPotMutexPres := fun mKey a1 a2 h1 h2 hPM hLive2 => by
+      rcases hMktPostCases mKey a2 h2 hLive2 with ⟨_, m1, hm1, hL1, hB1⟩ | hm1
+      · rw [hm1] at h1; cases h1
+        exact mkt_coreBytes_eq_potMutex (fun i _ hI => hB1 i hI) hL1 hPM hLive2
+      · rw [hm1] at h1; cases h1; exact hPM hLive2
     mktInsStep := fun mKey a1 a2 h1 h2 _ hLive1 hLive2 => by
       rcases hMktPostCases mKey a2 h2 hLive2 with ⟨_, m1, hm1, _, hB1⟩ | hm1
       · rw [hm1] at h1; cases h1
@@ -3901,6 +3929,7 @@ private theorem settleMatcherOffersLoop_spec
          (s.readU64 (mD + MktOff.insurance)).toNat + (s.readU64 (mD + MktOff.insFronted)).toNat ∧
        s'.readU16 (mD + MktOff.maxFrontBps) = s.readU16 (mD + MktOff.maxFrontBps) ∧
        (SvmMktMaxFrontValid mD s → SvmMktMaxFrontValid mD s') ∧
+       (SvmMktPotMutex mD s → SvmMktPotMutex mD s') ∧
        ((s.readU64 (mD + MktOff.insurance)).toNat ≤ (s'.readU64 (mD + MktOff.insurance)).toNat ∨
         (s'.readU64 (mD + MktOff.insFronted)).toNat * BPS_DEN.toNat ≤
           ((s'.readU64 (mD + MktOff.insurance)).toNat + (s'.readU64 (mD + MktOff.insFronted)).toNat) *
@@ -4078,6 +4107,7 @@ private theorem settleMatcherOffersLoop_spec
           refine ⟨⟨by rw [hRd64 MktOff.insurance (by decide), hRd64 MktOff.insFronted (by decide)]; exact hStepI.navEq,
                    (hRd16 MktOff.maxFrontBps (by decide)).trans hStepI.maxFrEq,
                    fun hMF => svmMktMaxFrontValid_of_fields_eq (hRd16 MktOff.maxFrontBps (by decide)) (hRd64 MktOff.insFronted (by decide)) (hStepI.maxFrValid hMF),
+                   fun hPM => svmMktPotMutex_of_fields_eq (hRd64 MktOff.realizedPool (by decide)) (hRd64 MktOff.insFronted (by decide)) (hStepI.potMutexPres hPM),
                    by rw [hRd64 MktOff.insurance (by decide), hRd64 MktOff.insFronted (by decide)]; exact hStepI.insCap,
                    hNotResI⟩,
             fun hnb hadl => let ⟨h1, h3⟩ := hStepI.nbAdl hnb hadl; ⟨hNbL h1, hAdlL h3⟩,
@@ -4086,11 +4116,12 @@ private theorem settleMatcherOffersLoop_spec
             fun h0 => by rw [hRd8 MktOff.deficitMode (by decide)]; exact hStepI.def0 h0,
             fun hB => by rw [hRd64 MktOff.adlLong (by decide), hRd64 MktOff.adlShort (by decide)]; exact hStepI.adlMono hB⟩
         · have hjGt : (i + 1).toNat ≤ j := by omega
-          have ⟨⟨hNav, hMax, hMF, hCap, hNR⟩, hInv, hP4, hDef, hAdlMono⟩ := hRecMkts j hjGt hj2
+          have ⟨⟨hNav, hMax, hMF, hPM, hCap, hNR⟩, hInv, hP4, hDef, hAdlMono⟩ := hRecMkts j hjGt hj2
           have ⟨hNbL, hAdlL, hBndL⟩ := hMktInvsLift _ s1 s (hMktGtRd64 j hjGt hj2) (hMktGtRd8 j hjGt hj2)
           refine ⟨⟨by rw [hMktGtRd64 j hjGt hj2 MktOff.insurance (by decide), hMktGtRd64 j hjGt hj2 MktOff.insFronted (by decide)] at hNav; exact hNav,
                    hMax.trans (hMktGtRd16 j hjGt hj2 MktOff.maxFrontBps (by decide)),
                    fun h => hMF (svmMktMaxFrontValid_of_fields_eq (hMktGtRd16 j hjGt hj2 MktOff.maxFrontBps (by decide)) (hMktGtRd64 j hjGt hj2 MktOff.insFronted (by decide)) h),
+                   fun h => hPM (svmMktPotMutex_of_fields_eq (hMktGtRd64 j hjGt hj2 MktOff.realizedPool (by decide)) (hMktGtRd64 j hjGt hj2 MktOff.insFronted (by decide)) h),
                    by rw [hMktGtRd64 j hjGt hj2 MktOff.insurance (by decide), hMktGtRd16 j hjGt hj2 MktOff.maxFrontBps (by decide)] at hCap; exact hCap,
                    by rw [← hMktGtRd8 j hjGt hj2 MktOff.status (by decide)]; exact hNR⟩,
             fun hnb hadl => hInv (hNbL hnb) (hAdlL hadl),
@@ -4212,6 +4243,7 @@ private structure Op23ExecPost (progId : Pubkey) (s sPost : SvmState)
        (s.readU64 (mD + MktOff.insurance)).toNat + (s.readU64 (mD + MktOff.insFronted)).toNat ∧
      sPost.readU16 (mD + MktOff.maxFrontBps) = s.readU16 (mD + MktOff.maxFrontBps) ∧
      (SvmMktMaxFrontValid mD s → SvmMktMaxFrontValid mD sPost) ∧
+     (SvmMktPotMutex mD s → SvmMktPotMutex mD sPost) ∧
      ((s.readU64 (mD + MktOff.insurance)).toNat ≤ (sPost.readU64 (mD + MktOff.insurance)).toNat ∨
       (sPost.readU64 (mD + MktOff.insFronted)).toNat * BPS_DEN.toNat ≤
         ((sPost.readU64 (mD + MktOff.insurance)).toNat + (sPost.readU64 (mD + MktOff.insFronted)).toNat) *
@@ -5063,10 +5095,12 @@ private theorem op23_exec_spec
           hDexRd64 DexOff.totalResidual (by decide), hDexRd64 DexOff.totalRewards (by decide)] at hC
       exact hC,
     hMktPost := fun j hj => by
-      have ⟨⟨hNav, hMax, hMF, hCap, hNR⟩, hInv, hP4, hDef, hAdlMono⟩ := hLoopMkts j (Nat.zero_le _) hj
+      have ⟨⟨hNav, hMax, hMF, hPM, hCap, hNR⟩, hInv, hP4, hDef, hAdlMono⟩ := hLoopMkts j (Nat.zero_le _) hj
       refine ⟨⟨by rw [hMktRd64 j hj MktOff.insurance (by decide), hMktRd64 j hj MktOff.insFronted (by decide)] at hNav; exact hNav,
                hMax.trans (hMktRd16 j hj MktOff.maxFrontBps (by decide)),
                fun h => hMF (svmMktMaxFrontValid_of_fields_eq (hMktRd16 j hj MktOff.maxFrontBps (by decide))
+                 (hMktRd64 j hj MktOff.insFronted (by decide)) h),
+               fun h => hPM (svmMktPotMutex_of_fields_eq (hMktRd64 j hj MktOff.realizedPool (by decide))
                  (hMktRd64 j hj MktOff.insFronted (by decide)) h),
                by rw [hMktRd64 j hj MktOff.insurance (by decide), hMktRd16 j hj MktOff.maxFrontBps (by decide)] at hCap; exact hCap,
                by rw [← hMktRd8 j hj MktOff.status (by decide)]; exact hNR⟩,
@@ -5207,6 +5241,7 @@ private structure Op23ChainPost (df : DeploymentFacts) (c : Chain) (metas : List
       (∀ i : Nat, (MktBirthFrozenOff i ∨ i = 4 ∨ (80 ≤ i ∧ i < 88) ∨ (256 ≤ i ∧ i < 272)) →
         byteArrayRead m2.data i = byteArrayRead m1.data i) ∧
       ((ChainMktMaxFrontValid df.percProgId m1 → ChainMktMaxFrontValid df.percProgId m2) ∧
+       (ChainMktPotMutex df.percProgId m1 → ChainMktPotMutex df.percProgId m2) ∧
        MktInsStepLaw df.percProgId signers m1 m2) ∧
       (ChainMktNoBankruptcyNoAdl df.percProgId m1 → ChainMktAdlProRataInv df.percProgId m1 →
         ChainMktNoBankruptcyNoAdl df.percProgId m2 ∧ ChainMktAdlProRataInv df.percProgId m2) ∧
@@ -5615,6 +5650,7 @@ private theorem op23_post_facts
         (∀ i : Nat, (MktBirthFrozenOff i ∨ i = 4 ∨ (80 ≤ i ∧ i < 88) ∨ (256 ≤ i ∧ i < 272)) →
           byteArrayRead m2.data i = byteArrayRead m1.data i) ∧
         ((ChainMktMaxFrontValid df.percProgId m1 → ChainMktMaxFrontValid df.percProgId m2) ∧
+         (ChainMktPotMutex df.percProgId m1 → ChainMktPotMutex df.percProgId m2) ∧
          MktInsStepLaw df.percProgId signers m1 m2) ∧
         (ChainMktNoBankruptcyNoAdl df.percProgId m1 → ChainMktAdlProRataInv df.percProgId m1 →
           ChainMktNoBankruptcyNoAdl df.percProgId m2 ∧ ChainMktAdlProRataInv df.percProgId m2) ∧
@@ -5660,8 +5696,8 @@ private theorem op23_post_facts
     have hPreSt : sPre.readU8 (AccountView.dataPtr (accPtr ACC_MEM_LO specs (6 + j.val)) + MktOff.status) = acctMktStatus m1 :=
       hSlotRdByte (6 + j.val) (by omega) hNdJ m1 hm1 4 (by omega)
     have hStEq : acctMktStatus m2 = acctMktStatus m1 := hFroz 4 (Or.inr (Or.inl rfl))
-    have ⟨⟨hNavEq, _, hMFInv, hInsCap, hNotRes⟩, hInv, hP4, _, _⟩ := hEx.hMktPost j.val j.isLt
-    refine ⟨m2, hCom, hLiveM2, hFroz, ⟨?_, ?_⟩, ?_, ?_⟩
+    have ⟨⟨hNavEq, _, hMFInv, hPMInv, hInsCap, hNotRes⟩, hInv, hP4, _, _⟩ := hEx.hMktPost j.val j.isLt
+    refine ⟨m2, hCom, hLiveM2, hFroz, ⟨?_, ?_, ?_⟩, ?_, ?_⟩
     · intro hMF1 _
       have hSvmMF1 : SvmMktMaxFrontValid (AccountView.dataPtr (accPtr ACC_MEM_LO specs (6 + j.val))) sPre := by
         unfold SvmMktMaxFrontValid
@@ -5671,6 +5707,15 @@ private theorem op23_post_facts
       unfold acctMktMaxFrontBps acctMktInsFronted
       rw [hPstRd16 MktOff.maxFrontBps (by decide), hPstRd64 MktOff.insFronted (by decide)]
       exact hSvmMF2
+    · intro hPM1 _
+      have hSvmPM1 : SvmMktPotMutex (AccountView.dataPtr (accPtr ACC_MEM_LO specs (6 + j.val))) sPre := by
+        unfold SvmMktPotMutex
+        rw [hPreRd64 MktOff.realizedPool (by decide), hPreRd64 MktOff.insFronted (by decide)]
+        exact hPM1 ⟨hOwnM, hSzMj, hMagM⟩
+      have hSvmPM2 := hPMInv hSvmPM1
+      unfold acctMktRealizedPool acctMktInsFronted
+      rw [hPstRd64 MktOff.realizedPool (by decide), hPstRd64 MktOff.insFronted (by decide)]
+      exact hSvmPM2
     · apply mktInsStepLaw_of_settle
       · rw [hStEq, ← hPreSt]; exact hNotRes
       · unfold acctMktInsurance acctMktInsFronted
@@ -6038,13 +6083,20 @@ private noncomputable def op23_bundle
     mktMaxFrontPres := fun mKey a1 a2 h1 h2 hMF1 => by
       by_cases hLive2 : isLiveMktAcct df.percProgId a2
       · rcases hMktClass mKey a2 h2 hLive2 with ⟨j, rfl⟩ | hUnch
-        · obtain ⟨m2, hm2, _, _, ⟨hMFPres, _⟩, _⟩ := hP.hPostMkt j a1 h1
+        · obtain ⟨m2, hm2, _, _, ⟨hMFPres, _, _⟩, _⟩ := hP.hPostMkt j a1 h1
           rw [h2] at hm2; cases hm2; exact hMFPres hMF1
         · rw [hUnch, h1] at h2; cases h2; exact hMF1
       · intro h; exact False.elim (hLive2 h),
+    mktPotMutexPres := fun mKey a1 a2 h1 h2 hPM1 => by
+      by_cases hLive2 : isLiveMktAcct df.percProgId a2
+      · rcases hMktClass mKey a2 h2 hLive2 with ⟨j, rfl⟩ | hUnch
+        · obtain ⟨m2, hm2, _, _, ⟨_, hPMPres, _⟩, _⟩ := hP.hPostMkt j a1 h1
+          rw [h2] at hm2; cases hm2; exact hPMPres hPM1
+        · rw [hUnch, h1] at h2; cases h2; exact hPM1
+      · intro h; exact False.elim (hLive2 h),
     mktInsStep := fun mKey a1 a2 h1 h2 _ hLive1 hLive2 => by
       rcases hMktClass mKey a2 h2 hLive2 with ⟨j, rfl⟩ | hUnch
-      · obtain ⟨m2, hm2, _, _, ⟨_, hLaw⟩, _⟩ := hP.hPostMkt j a1 h1
+      · obtain ⟨m2, hm2, _, _, ⟨_, _, hLaw⟩, _⟩ := hP.hPostMkt j a1 h1
         rw [h2] at hm2; cases hm2; exact hLaw hLive1 hLive2
       · rw [hUnch, h1] at h2; cases h2; exact mktInsStepLaw_of_unchanged rfl rfl hLive1 hLive2,
     settleRecords := [],

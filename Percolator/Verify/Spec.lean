@@ -1102,6 +1102,22 @@ def ChainMktMaxFrontValid (progId : Pubkey) (a : ChainAcct) : Prop :=
     (acctMktMaxFrontBps a).toNat ≤ BPS_DEN.toNat ∧
     (acctMktMaxFrontBps a = 0 → acctMktInsFronted a = 0)
 
+/-- **Pot Mutex Invariant (`ChainMktPotMutex` — Refactor #3 / Gap 7)**:
+    `realizedPool` and `insFronted` are NEVER both nonzero on any live market:
+    fronting drains `realizedPool` to `0` before incrementing `insFronted`, and
+    loser repayments drain `insFronted` to `0` before a single atom enters `realizedPool`. -/
+def ChainMktPotMutex (progId : Pubkey) (a : ChainAcct) : Prop :=
+  isLiveMktAcct progId a →
+    acctMktRealizedPool a = 0 ∨ acctMktInsFronted a = 0
+
+/-- 1-line helper for `ChainMktPotMutex` preservation when `realizedPool` and `insFronted` are unchanged. -/
+theorem chainMktPotMutex_of_unchanged {progId : Pubkey} {a1 a2 : ChainAcct}
+    (hLive1 : isLiveMktAcct progId a1)
+    (hR : acctMktRealizedPool a2 = acctMktRealizedPool a1)
+    (hF : acctMktInsFronted a2 = acctMktInsFronted a1) :
+    ChainMktPotMutex progId a1 → ChainMktPotMutex progId a2 := fun hInv _ => by
+  rw [hR, hF]; exact hInv hLive1
+
 /-- **Core Insurance Custody & Origination-Cap Step Law (`MktInsStepLaw`)**:
     Captures EVERY possible Core transition `(I₁, F₁) → (I₂, F₂)` on a live market `a1 → a2`:
     - **Case 1 (No `Op 9` withdrawal)**:
@@ -1703,11 +1719,15 @@ structure ChainStepSummary (df : DeploymentFacts) (c1 c2 : Chain) (signers : Lis
         acctPflOwner a2 = acctPflOwner a1 ∧
         acctPflDex a2 = acctPflDex a1 ∧
         acctPflMatcherCtx a2 = acctPflMatcherCtx a1
-  -- 5. Core Insurance Custody & Origination-Cap Law
+  -- 5. Core Insurance Custody & Origination-Cap Law (+ Refactor #3 Pot Mutex)
   mktMaxFrontPres :
     ∀ mKey a1 a2, c1.accts mKey = some a1 → c2.accts mKey = some a2 →
       ChainMktMaxFrontValid df.percProgId a1 →
       ChainMktMaxFrontValid df.percProgId a2
+  mktPotMutexPres :
+    ∀ mKey a1 a2, c1.accts mKey = some a1 → c2.accts mKey = some a2 →
+      ChainMktPotMutex df.percProgId a1 →
+      ChainMktPotMutex df.percProgId a2
   mktInsStep :
     ∀ mKey a1 a2, c1.accts mKey = some a1 → c2.accts mKey = some a2 →
       ChainMktMaxFrontValid df.percProgId a1 →
@@ -1765,6 +1785,8 @@ def ChainStepSummary.ofAcctsEq (df : DeploymentFacts) {c1 c2 : Chain} (signers :
   pflOwnerGated := fun pKey a1 h1 hlive _ =>
     ⟨a1, by rw [hAccts]; exact h1, hlive, rfl, rfl, rfl⟩
   mktMaxFrontPres := fun mKey a1 a2 h1 h2 hInv => by
+    rw [hAccts] at h2; rw [h1] at h2; cases h2; exact hInv
+  mktPotMutexPres := fun mKey a1 a2 h1 h2 hInv => by
     rw [hAccts] at h2; rw [h1] at h2; cases h2; exact hInv
   mktInsStep := fun mKey a1 a2 h1 h2 _ => by
     rw [hAccts] at h2; rw [h1] at h2; cases h2

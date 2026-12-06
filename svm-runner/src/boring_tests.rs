@@ -8972,6 +8972,251 @@ pub fn test_44_pdd_s4_s5_s6_s8_s9_issue16_regressions(
     println!("       [t44] PDD S4/S5/S6/S8/S9 + Issue #16 Regressions PASSED: S4 InitDex EOA signer kill (103), S5 real-cluster InitPool PDA creation + cooldown cap (103) + 1-lamport grief immunity, S8 deficitMode fresh-oracle StartWindDown exit, S9 fundingCfg==0 external fundE6 kill (104), #16 4.1a InitReward EOA/non-PDA kill (407), #16 2b LimitMatcher asymmetric OCO link cleanup!");
 }
 
+/// Shared helper for S10 regressions: creates a market at $100, opens `2_000` bankrupt Long (`bk_l`)
+/// plus `1_000` healthy Long (`ok_l`) against Short legs `short_splits` (summing to `3_000`),
+/// crashes price to $85 and liquidates `bk_l` (`mode = 0`), producing exact 3:1 non-exact ADL
+/// (`oiLong = 1_000, oiShort = 1_000, rawBasisLong = 1_000, rawBasisShort = 3_000, adlShort = 333_333_333`),
+/// then enters `STATUS_WINDDOWN` and advances past `exitWindow`.
+fn setup_s10_3_to_1_adl_winddown(
+    e: &mut BoringEnv,
+    short_splits: &[u64],
+) -> (Address, Trader, Trader, Vec<Trader>) {
+    let total_short: u64 = short_splits.iter().sum();
+    assert_eq!(total_short, 3_000, "S10 setup expects 3:1 total short basis = 3_000");
+
+    let mkt = e.create_market(100 * POS_SCALE, 10, 1000, 500, 100, 0, 75);
+    let bk_l = e.create_trader(100 * POS_SCALE, 25_000);
+    let ok_l = e.create_trader(100 * POS_SCALE, 10 * POS_SCALE);
+    let shorts: Vec<Trader> = short_splits
+        .iter()
+        .map(|_| e.create_trader(100 * POS_SCALE, 10 * POS_SCALE))
+        .collect();
+
+    let keeper = Keypair::new();
+    e.svm.airdrop(&keeper.pubkey(), 1_000_000_000).unwrap();
+    let keeper_tok = create_tok_acc(&mut e.svm, &e.mint, &keeper.pubkey(), 0);
+
+    let mut rem_bk = 2_000u64;
+    for (s, &q) in shorts.iter().zip(short_splits.iter()) {
+        if rem_bk > 0 {
+            let take_bk = rem_bk.min(q);
+            e.trade(mkt, &bk_l, s, 0, take_bk);
+            rem_bk -= take_bk;
+            if q > take_bk {
+                e.trade(mkt, &ok_l, s, 0, q - take_bk);
+            }
+        } else {
+            e.trade(mkt, &ok_l, s, 0, q);
+        }
+    }
+
+    e.update_oracle(mkt, 85 * POS_SCALE, 0, 0);
+    send_ok(
+        &mut e.svm,
+        ix_liquidate(e.prog_id, e.dex, mkt, bk_l.pfl, keeper_tok, e.mint, e.dex_vault, TOKEN_PROGRAM_ID),
+        &e.payer,
+        &[&e.payer],
+    );
+
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 1_000);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 1_000);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 1_000);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 3_000);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_ADL_LONG), ADL_ONE);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_ADL_SHORT), 333_333_333);
+    assert_eq!(read_u8(&e.svm, &mkt, MKT_DEFICIT_MODE), 1);
+
+    send_ok(
+        &mut e.svm,
+        ix_start_wind_down(e.prog_id, mkt, ok_l.kp.pubkey()),
+        &e.payer,
+        &[&e.payer, &ok_l.kp],
+    );
+    assert_eq!(read_u8(&e.svm, &mkt, MKT_STATUS), 1);
+    e.advance_slot(12);
+
+    (mkt, bk_l, ok_l, shorts)
+}
+
+/// 45. Devnet S10: 3:1 Non-Exact ADL Wind-Down Termination.
+///   Verifies that when a market has 3:1 non-exact ADL (`rawBasisShort = 3_000, oiShort = 1_000,
+///   adlShort = 333_333_333`) with `s_main` (`2_997`) and `s_rem` (`3`):
+///   - `⌊2997 * adl / 10⁹⌋ = 998 < ⌊2997 * oi / rawSide⌋ = 999`
+///   - After closing `s_main`, the market reaches `oi = 1, raw = 3` where `s_rem` has
+///     `⌊3 * 333_333_333 / 10⁹⌋ == 0` under old floored `adl` yet `cap == ⌊3 * 1 / 3⌋ == 1`
+///     under exact `mulDiv64(raw, oi, rawSide)`.
+///   - Permissionless `ForceClosePair` + `ClearDeadLeg` terminates cleanly to
+///     `oiLong == 0 && oiShort == 0 && rawBasisLong == 0 && rawBasisShort == 0`,
+///     and `ResolveMarket` -> `ClaimResolved` unlocks winners' PnL cleanly.
+pub fn test_45_s10_winddown_nonexact_adl_terminates(elf: &[u8]) {
+    let mut e = BoringEnv::new(elf);
+    let (mkt, _bk_l, ok_l, shorts) = setup_s10_3_to_1_adl_winddown(&mut e, &[2_997, 3]);
+    let (s_main, s_rem) = (&shorts[0], &shorts[1]);
+
+    // Sanity-check the non-exact 3:1 arithmetic gap vs old floored `adlShort = 333_333_333`.
+    let adl_s = read_u64(&e.svm, &mkt, MKT_ADL_SHORT) as u128;
+    assert_eq!(2_997u128 * adl_s / ADL_ONE as u128, 998);
+    assert_eq!(2_997u128 * 1_000u128 / 3_000u128, 999);
+    assert_eq!(3u128 * adl_s / ADL_ONE as u128, 0);
+    assert_eq!(3u128 * 1_000u128 / 3_000u128, 1);
+
+    // Permissionless ForceClosePair + ClearDeadLeg loop; explicitly verify the `oi = 1, raw = 3` milestone.
+    let mut saw_oi1_raw3 = false;
+    for _ in 0..8 {
+        if read_u64(&e.svm, &mkt, MKT_OI_LONG) == 0
+            && read_u64(&e.svm, &mkt, MKT_OI_SHORT) == 0
+            && read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG) == 0
+            && read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT) == 0
+        {
+            break;
+        }
+        for s in [s_main, s_rem] {
+            let _ = send_ixs_try(
+                &mut e.svm,
+                &[ix_force_close_pair(e.prog_id, e.dex, mkt, ok_l.pfl, s.pfl)],
+                &e.payer,
+                &[&e.payer],
+            );
+            if read_u64(&e.svm, &mkt, MKT_OI_SHORT) == 1
+                && read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT) == 3
+            {
+                assert_eq!(read_u64(&e.svm, &mkt, MKT_ADL_SHORT), 333_333_333);
+                saw_oi1_raw3 = true;
+            }
+            let _ = send_ixs_try(
+                &mut e.svm,
+                &[ix_clear_dead_leg(e.prog_id, e.dex, mkt, s.pfl)],
+                &e.payer,
+                &[&e.payer],
+            );
+        }
+        let _ = send_ixs_try(
+            &mut e.svm,
+            &[ix_clear_dead_leg(e.prog_id, e.dex, mkt, ok_l.pfl)],
+            &e.payer,
+            &[&e.payer],
+        );
+    }
+
+    assert!(saw_oi1_raw3, "S10: Expected to traverse exact oi = 1, raw = 3 intermediate state without deadlock!");
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_ACTIVE_LEGS), 0);
+
+    // Resolve market and settle winners cleanly.
+    send_ok(&mut e.svm, ix_resolve_market(e.prog_id, e.dex, mkt), &e.payer, &[&e.payer]);
+    assert_eq!(read_u8(&e.svm, &mkt, MKT_STATUS), 2);
+
+    send_ok(&mut e.svm, ix_claim_resolved(e.prog_id, e.dex, mkt, s_main.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_claim_resolved(e.prog_id, e.dex, mkt, s_rem.pfl), &e.payer, &[&e.payer]);
+    assert!(e.capital(s_main) > 10 * POS_SCALE, "S10: s_main must unlock pro-rata PnL!");
+    assert!(e.capital(s_rem) > 10 * POS_SCALE, "S10: s_rem must unlock pro-rata PnL!");
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_TOTAL_POS_PNL), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_REALIZED_POOL), 0);
+
+    e.withdraw_all(&ok_l);
+    e.withdraw_all(s_main);
+    e.withdraw_all(s_rem);
+    assert_eq!(e.capital(&ok_l), 0);
+    assert_eq!(e.capital(s_main), 0);
+    assert_eq!(e.capital(s_rem), 0);
+
+    e.check("t45-s10-winddown-nonexact-adl-terminates");
+    println!("       [t45] S10 3:1 Non-Exact ADL Wind-Down Termination PASSED: traversed oi=1/raw=3 without 103/118 deadlock -> ResolveMarket -> ClaimResolved!");
+}
+
+/// 46. Devnet S10: Multi-dust-leg `cap == 0` `ClearDeadLeg` sweep.
+///   Verifies that when multiple small dust legs have `rawB > 0` and `⌊rawB * oi / rawSide⌋ == 0`
+///   (`cap == 0`), `ForceClosePair` rejects with `103`, `ClearDeadLeg` succeeds, zeroes each
+///   dust leg's `rawBasis`, decreases `rawBasisSide`, preserves `oi <= rawBasisSide'`, and lets
+///   the remaining leg close cleanly via `ForceClosePair` -> `ResolveMarket` -> `ClaimResolved`.
+pub fn test_46_s10_clear_dead_leg_cap_zero_sweep(elf: &[u8]) {
+    let mut e = BoringEnv::new(elf);
+    let (mkt, _bk_l, ok_l, shorts) = setup_s10_3_to_1_adl_winddown(&mut e, &[2_997, 1, 1, 1]);
+    let (s_main, s_dust1, s_dust2, s_dust3) = (&shorts[0], &shorts[1], &shorts[2], &shorts[3]);
+
+    // Step 1: Close `s_main` (2_997) -> closes 999 OI, leaving `oi = 1, rawBasisShort = 3` across 3 dust legs (`1` each).
+    send_ok(
+        &mut e.svm,
+        ix_force_close_pair(e.prog_id, e.dex, mkt, ok_l.pfl, s_main.pfl),
+        &e.payer,
+        &[&e.payer],
+    );
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 1);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 1);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 1);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 3);
+
+    // Step 2: `s_dust1` has `rawB = 1`, `cap = floor(1 * 1 / 3) == 0` -> ForceClosePair rejects (103), ClearDeadLeg succeeds!
+    send_err_custom(
+        &mut e.svm,
+        ix_force_close_pair(e.prog_id, e.dex, mkt, ok_l.pfl, s_dust1.pfl),
+        &e.payer,
+        &[&e.payer],
+        103,
+        "S10 cap==0 dust leg ForceClosePair rejects with 103",
+    );
+    send_ok(
+        &mut e.svm,
+        ix_clear_dead_leg(e.prog_id, e.dex, mkt, s_dust1.pfl),
+        &e.payer,
+        &[&e.payer],
+    );
+    assert_eq!(find_leg(&e, s_dust1.pfl, mkt), (0, 0), "s_dust1 rawBasis zeroed");
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 2);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 1);
+
+    // Step 3: `s_dust2` has `rawB = 1`, `cap = floor(1 * 1 / 2) == 0` -> ClearDeadLeg succeeds (`rawBasisShort: 2 -> 1`)!
+    send_ok(
+        &mut e.svm,
+        ix_clear_dead_leg(e.prog_id, e.dex, mkt, s_dust2.pfl),
+        &e.payer,
+        &[&e.payer],
+    );
+    assert_eq!(find_leg(&e, s_dust2.pfl, mkt), (0, 0), "s_dust2 rawBasis zeroed");
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 1);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 1);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_ADL_SHORT), ADL_ONE);
+
+    // Step 4: Final `s_dust3` has `rawB = 1`, `cap = floor(1 * 1 / 1) == 1 > 0` -> ClearDeadLeg rejects (118), ForceClosePair closes!
+    send_err_custom(
+        &mut e.svm,
+        ix_clear_dead_leg(e.prog_id, e.dex, mkt, s_dust3.pfl),
+        &e.payer,
+        &[&e.payer],
+        118,
+        "S10 cap==1 live leg ClearDeadLeg rejects with 118",
+    );
+    send_ok(
+        &mut e.svm,
+        ix_force_close_pair(e.prog_id, e.dex, mkt, ok_l.pfl, s_dust3.pfl),
+        &e.payer,
+        &[&e.payer],
+    );
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_ACTIVE_LEGS), 0);
+
+    // Step 5: Resolve & claim all winners cleanly.
+    send_ok(&mut e.svm, ix_resolve_market(e.prog_id, e.dex, mkt), &e.payer, &[&e.payer]);
+    for s in shorts.iter() {
+        send_ok(&mut e.svm, ix_claim_resolved(e.prog_id, e.dex, mkt, s.pfl), &e.payer, &[&e.payer]);
+        assert!(e.capital(s) > 10 * POS_SCALE, "S10: Winner must unlock pro-rata PnL!");
+        e.withdraw_all(s);
+        assert_eq!(e.capital(s), 0);
+    }
+    e.withdraw_all(&ok_l);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_TOTAL_POS_PNL), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_REALIZED_POOL), 0);
+
+    e.check("t46-s10-clear-dead-leg-cap-zero-sweep");
+    println!("       [t46] S10 Multi-Dust-Leg cap==0 ClearDeadLeg Sweep PASSED: swept 2 cap==0 dust legs -> ForceClosePair final leg -> ResolveMarket -> ClaimResolved!");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -9043,4 +9288,6 @@ mod tests {
     #[test] fn boring_42_issue14_oracle_amm_non_reducing_clamp_fail_closed() { let (e, _, _, adp, _, _, oamm, _, _) = load_elfs(); test_42_issue14_oracle_amm_non_reducing_clamp_fail_closed(&e, &adp, &oamm); }
     #[test] fn boring_43_clean_room_defensive_audit_regressions() { let (e, _, lm, adp, pv, rew, oamm, _, _) = load_elfs(); test_43_clean_room_defensive_audit_regressions(&e, &lm, &adp, &pv, &rew, &oamm); }
     #[test] fn boring_44_pdd_s4_s5_s6_s8_s9_issue16_regressions() { let (e, _, lm, _, _, rew, _, _, ins) = load_elfs(); test_44_pdd_s4_s5_s6_s8_s9_issue16_regressions(&e, &lm, &rew, &ins); }
+    #[test] fn boring_45_s10_winddown_nonexact_adl_terminates() { let (e, _, _, _, _, _, _, _, _) = load_elfs(); test_45_s10_winddown_nonexact_adl_terminates(&e); }
+    #[test] fn boring_46_s10_clear_dead_leg_cap_zero_sweep() { let (e, _, _, _, _, _, _, _, _) = load_elfs(); test_46_s10_clear_dead_leg_cap_zero_sweep(&e); }
 }

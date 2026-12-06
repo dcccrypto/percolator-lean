@@ -167,19 +167,21 @@ theorem userNeverSigns_not_mem_extended
     and frozen `LoaderLinkedTrace` (W4):
     1. 4-bucket global vault solvency (`C + I + R + F = V ≤ vaultTok.splAmount`),
     2. S1(a) `ChainMktNoBankruptcyNoAdl`, `ChainMktAdlProRataInv` (yielding `AdlScaleBound`),
-       and Core max-fronting configuration validity `ChainMktMaxFrontValid` on every live market. -/
+       Core max-fronting configuration validity `ChainMktMaxFrontValid`, and Refactor #3
+       Pot Mutex `ChainMktPotMutex` (`realizedPool = 0 ∨ insFronted = 0`) on every live market. -/
 def ChainGlobalInv (df : DeploymentFacts) (c : Chain) : Prop :=
   ChainDexConserved df c ∧
   (∀ mKey a, c.accts mKey = some a →
     ChainMktNoBankruptcyNoAdl df.percProgId a ∧
     ChainMktAdlProRataInv df.percProgId a ∧
-    ChainMktMaxFrontValid df.percProgId a)
+    ChainMktMaxFrontValid df.percProgId a ∧
+    ChainMktPotMutex df.percProgId a)
 
 /-- Direct `AdlScaleBound` extraction from `ChainGlobalInv` for any live market. -/
 theorem ChainGlobalInv.mktAdlScaleBound {df : DeploymentFacts} {c : Chain} {m : Pubkey} {a : ChainAcct}
     (hInv : ChainGlobalInv df c) (hGet : c.accts m = some a) (hLive : isLiveMktAcct df.percProgId a) :
     AdlScaleBound a :=
-  let ⟨hNb, hAdl, _⟩ := hInv.2 m a hGet
+  let ⟨hNb, hAdl, _, _⟩ := hInv.2 m a hGet
   adlScaleBound_of_invs hLive hNb hAdl
 
 /-- **Percolator Agave Chain Step (`PercolatorAgaveStep`)**:
@@ -303,6 +305,10 @@ noncomputable def PercolatorStepSummary.ofAgaveExternalIxStep
       obtain ⟨a1', _, h1', _, _, rfl⟩ :=
         ext_live_backtrack hNe hExt h2 hLive2.1 (by rw [hLive2.2.2]; exact magic_market_ne_zero)
       rw [h1] at h1'; cases h1'; exact hFr1 hLive2
+    mktPotMutexPres := fun _ a1 a2 h1 h2 hPot1 hLive2 => by
+      obtain ⟨a1', _, h1', _, _, rfl⟩ :=
+        ext_live_backtrack hNe hExt h2 hLive2.1 (by rw [hLive2.2.2]; exact magic_market_ne_zero)
+      rw [h1] at h1'; cases h1'; exact hPot1 hLive2
     mktInsStep := fun _ a1 a2 h1 h2 _ hLive1 hLive2 => by
       obtain ⟨lam', _, hPost⟩ := ProgramAgaveStep.externalTx_preserves_progOwned hNe hExt h1 hLive1.1
       rw [hPost] at h2; cases h2
@@ -382,12 +388,14 @@ theorem PercolatorStepSummary.preserves_globalInv
   cases h1 : c1.accts m with
   | none =>
     have hNotLive := w.noNoneToLiveMkt m a2 h1 h2
-    exact ⟨fun hL => absurd hL hNotLive, fun hL => absurd hL hNotLive, fun hL => absurd hL hNotLive⟩
+    exact ⟨fun hL => absurd hL hNotLive, fun hL => absurd hL hNotLive,
+           fun hL => absurd hL hNotLive, fun hL => absurd hL hNotLive⟩
   | some a1 =>
-    have ⟨hNoBk1, hAdl1, hMaxFr1⟩ := hMkts m a1 h1
+    have ⟨hNoBk1, hAdl1, hMaxFr1, hPot1⟩ := hMkts m a1 h1
     exact ⟨w.core.mktNoBankruptcyNoAdlPres m a1 a2 h1 h2 hNoBk1 hAdl1,
            w.core.mktAdlProRataPres m a1 a2 h1 h2 hNoBk1 hAdl1,
-           w.core.mktMaxFrontPres m a1 a2 h1 h2 hMaxFr1⟩
+           w.core.mktMaxFrontPres m a1 a2 h1 h2 hMaxFr1,
+           w.core.mktPotMutexPres m a1 a2 h1 h2 hPot1⟩
 
 /-- Multi-step preservation of `ChainGlobalInv` over ANY `PercolatorAgaveTrace`
     (delegated to `LeanSVM.Verify.trace_preserves_inv`). -/
@@ -644,7 +652,8 @@ theorem exists_chainGlobalInv_genesis (df : DeploymentFacts)
             hvGet, hvInit, hvMint, hvOwn, hvDel, by rw [hdVB, hvAmt]; exact Nat.le_refl _⟩,
           fun m a hGet =>
             let hNm := hNoMkt m a hGet
-            ⟨fun hL => absurd hL hNm, fun hL => absurd hL hNm, fun hL => absurd hL hNm⟩⟩,
+            ⟨fun hL => absurd hL hNm, fun hL => absurd hL hNm,
+             fun hL => absurd hL hNm, fun hL => absurd hL hNm⟩⟩,
           ⟨d0, hdGet, hdLive, hdVB, hd4⟩, ⟨v0, hvGet, hvInit, hvAmt⟩⟩
 
 /-! #### Compiled `Program.dispatch` Op 0 (`InitDex`) Establishes `ChainGlobalInv` (Item 4) -/
@@ -1357,7 +1366,8 @@ theorem initDex_establishes_chainGlobalInv
             hvGet, hvInit, hvMint, hvSplOwn, hvDel, by rw [hdVB, hvAmt]; exact Nat.le_refl _⟩,
           fun m a hGet =>
             let hNm := hPostNoMkt m a hGet
-            ⟨fun hL => absurd hL hNm, fun hL => absurd hL hNm, fun hL => absurd hL hNm⟩⟩,
+            ⟨fun hL => absurd hL hNm, fun hL => absurd hL hNm,
+             fun hL => absurd hL hNm, fun hL => absurd hL hNm⟩⟩,
           ⟨dPost, hdGet, hdLive, hdMintPost, hdVpPost, hdVB, hd4, hdNM, hdNP⟩,
           ⟨vPost, hvGet, hvInit, hvMint, hvSplOwn, hvAmt, hvDel⟩⟩
 
@@ -1616,7 +1626,7 @@ theorem fold_mktTraceLedger_or_closed
         have hFrz12 := w.core.mktBirthFrozen mKey a1 a2 h1 h2 hLive1 hLive2
         have hDex2 : acctMktDex a2 = df.dexKey :=
           (mktBirthFrozen_preserves_fields hFrz12).2.2.1.trans hDex1
-        have ⟨hNoBk1, hAdl1, hMaxFr1⟩ := hInv1.2 mKey a1 h1
+        have ⟨hNoBk1, hAdl1, hMaxFr1, _⟩ := hInv1.2 mKey a1 h1
         obtain ⟨e, heSrc, heMkt, heValid⟩ :=
           w.core.mktValueConserved mKey a1 a2 h1 h2 hLive1 hLive2 hDex1 hNoBk1 hAdl1 hMaxFr1
         let stepRecs := w.core.settleRecords.filter (fun r => r.mktKey == mKey)
@@ -1941,7 +1951,7 @@ theorem fold_mkt_ins_floor_or_closed
           ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hMax12, hAuth12⟩
         have hMax2 : acctMktMaxFrontBps m2 = acctMktMaxFrontBps m0 := hMax12.trans hMax1
         have hAuth2 : acctMktInsuranceAuth m2 = acctMktInsuranceAuth m0 := hAuth12.trans hAuth1
-        have hMaxFr1 := (hInv1.2 mKey m1 hM1).2.2
+        have hMaxFr1 := (hInv1.2 mKey m1 hM1).2.2.1
         have hLaw12 := w.core.mktInsStep mKey m1 m2 hM1 hM2 hMaxFr1
         have hNotSig1 : acctMktInsuranceAuth m1 ∉ signers := by rw [hAuth1]; exact hS.signer_not_mem hNoInsSig
         have hZero2 : acctMktMaxFrontBps m0 = 0 → acctMktInsuranceAuth m0 ≠ Pubkey.zero →
@@ -2026,7 +2036,7 @@ theorem mkt_ins_cash_mono_on_resolvedTrace
     · obtain ⟨m3, hM3, hLiveM3 | hCl3⟩ := w.liveMktStayOrClose mKey m2 hM2 hLiveM2
       · rcases mktBirthFrozen_preserves_fields (w.core.mktBirthFrozen mKey m2 m3 hM2 hM3 hLiveM2 hLiveM3) with
           ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hMax23, hAuth23⟩
-        have hLaw23 := w.core.mktInsStep mKey m2 m3 hM2 hM3 (hInv2.2 mKey m2 hM2).2.2
+        have hLaw23 := w.core.mktInsStep mKey m2 m3 hM2 hM3 (hInv2.2 mKey m2 hM2).2.2.1
         have hNotSig2 : acctMktInsuranceAuth m2 ∉ signers := by rw [hAuth2]; exact hS.signer_not_mem hNoInsSig
         rcases hLaw23 hLiveM2 hLiveM3 with ⟨_, hSig2, _, _⟩ | ⟨_, hResLaw⟩
         · exact absurd hSig2 hNotSig2
@@ -2629,7 +2639,7 @@ theorem adl_only_on_own_market_bankruptcy_and_value_bounded
        sumHaircutB + sumFrontWriteOffB + (acctMktInsFronted aN).toNat ≤
          (acctMktRealizedPool aN).toNat + sumDustB + sumFirewallB) := by
   have hInvN := hTr.preserves_globalInv hDisp hAvoid hInv0
-  have ⟨hNoBkN, hAdlN, hMaxFrN⟩ := hInvN.2 B aN hN
+  have ⟨hNoBkN, hAdlN, hMaxFrN, _⟩ := hInvN.2 B aN hN
   have hScaleN : AdlScaleBound aN := adlScaleBound_of_invs hLiveN hNoBkN hAdlN
   rcases fold_mktTraceLedger_or_closed hDisp hAvoid hTr hInv0 h0 hLive0 hDex0 with
     ⟨aN', hN', _, _, ⟨L⟩⟩ | ⟨aN', hN', hCl⟩
@@ -2880,7 +2890,7 @@ theorem lp_no_dilution_or_self_trade_drain
         RewardModule.epochQuotePaidNat Q bids.sum Bvirt ∧
       RewardModule.batchPayoutNat Q b bids.sum Bvirt * Bvirt ≤ Q * b) := by
   have hInvN := hTr.preserves_globalInv hDisp hAvoid hInv0
-  have hMaxFrN := (hInvN.2 mKey mN hMN).2.2
+  have hMaxFrN := (hInvN.2 mKey mN hMN).2.2.1
   rcases fold_mkt_ins_floor_or_closed hDisp hAvoid hTr hInv0 hNoInsSig hM0 hLiveM0 with
     ⟨mN', hMN', _, hMaxEq, hAuthEq, hZero0N, hNonRes0N⟩ | ⟨mN', hMN', hCl⟩
   · rw [hMN] at hMN'; cases hMN'
@@ -3112,7 +3122,7 @@ theorem good_market_users_and_insurance_immune_to_bad_market_blowup
       (maxFrontBps = 0 → I₀ * Sₙ ≤ Iₙ * S₀ ∧ ∀ sh : Nat, (sh * I₀) / S₀ ≤ (sh * Iₙ) / Sₙ)) := by
   have hInvN := hTr.preserves_globalInv hDisp hAvoid hInv0
   have hNoBkG0 := ((hInv0.2 mG aG0 hG0).1 hLiveG0).1 hHealthyG0
-  have hMaxFrGN := (hInvN.2 mG aGN hGN).2.2
+  have hMaxFrGN := (hInvN.2 mG aGN hGN).2.2.1
   obtain ⟨L, _, hIso, _⟩ := cross_market_rug_isolation hDisp hAvoid hTr hInv0 hG0 hLiveG0 hDexG0 hGN hLiveGN
   refine ⟨hInvN.1, hMaxFrGN, ⟨L, fun hSafeG => ?_⟩, ?_,
     fun hBps hS0 hInit hT => T11.insurance_lp_unconditional_cash_floor hBps hS0 hInit hT⟩
@@ -3338,11 +3348,196 @@ theorem fronted_profit_reusable_across_markets :
       rw [hFC1Eq] at hPaid1
       exact hPaid1
     exact ⟨hPaid.1, hPaid.2, hSpec.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.1,
-      hSpec.2.2.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
+      hSpec.2.2.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
   · intro dData mData capDeb s s' hd hm hDM hOk
     have hSpec := KernelSpecs.kernel_creditMarketFromLoser_spec dData mData capDeb s s' hd hm hDM hOk
     exact ⟨hSpec.2.2.1, hSpec.2.2.2.1, hSpec.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.1,
-      hSpec.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.2⟩
+      hSpec.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+
+/-- **Refactor #3 / Gap 7 — Whole-Trace Pot Mutex (`pot_mutex_insurance_waits_for_losers_trace`)**:
+    Over **ANY** `PercolatorAgaveTrace c0 cN` starting from `ChainGlobalInv df c0`, every live
+    market at `cN` satisfies `acctMktRealizedPool aN = 0 ∨ acctMktInsFronted aN = 0`:
+    fronting drains `realizedPool` to `0` before incrementing `insFronted`, and loser
+    repayments drain `insFronted` to `0` before a single atom enters `realizedPool`. -/
+theorem pot_mutex_insurance_waits_for_losers_trace
+    {df : DeploymentFacts} {vaultBump : UInt8}
+    {tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump}
+    {allowedSigners allowedInboundPdas : Pubkey → Prop}
+    (hDisp : PercolatorDispatchStepSummary df tcb)
+    (hAvoid : InboundPdasAvoidVault df allowedInboundPdas)
+    {c0 cN : Chain}
+    (hTr : PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cN)
+    (hInv0 : ChainGlobalInv df c0) :
+    ∀ (mKey : Pubkey) (aN : ChainAcct),
+      cN.accts mKey = some aN →
+      isLiveMktAcct df.percProgId aN →
+      acctMktRealizedPool aN = 0 ∨ acctMktInsFronted aN = 0 := by
+  intro mKey aN hGet hLive
+  exact (hTr.preserves_globalInv hDisp hAvoid hInv0).2 mKey aN hGet |>.2.2.2 hLive
+
+/-- Arithmetic/overflow bounds required by `syncLegMargins` for one leg (matching `Liveness.s10_winddown_step_progress`). -/
+abbrev S10LegSyncBounds (mData fData slotIdx rawMax : UInt64) (s : SvmState) : Prop :=
+  let lp := Program.legPtrAt fData slotIdx
+  let markP := s.readU64 (mData + MktOff.markPrice)
+  let mmBps := s.readU64 (mData + MktOff.mmBps)
+  let imBps := s.readU64 (mData + MktOff.imBps)
+  let minMm := s.readU64 (mData + MktOff.minMm)
+  let baseMm := if s.readU64 (fData + PflOff.totalMm) ≥ s.readU64 (lp + LegOff.cachedMm)
+                then (s.readU64 (fData + PflOff.totalMm) - s.readU64 (lp + LegOff.cachedMm)).toNat else 0
+  let baseIm := if s.readU64 (fData + PflOff.totalIm) ≥ s.readU64 (lp + LegOff.cachedIm)
+                then (s.readU64 (fData + PflOff.totalIm) - s.readU64 (lp + LegOff.cachedIm)).toNat else 0
+  (rawMax.toNat * markP.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat < 2 ^ 64 ∧
+  (((rawMax.toNat * markP.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat) * mmBps.toNat + BPS_DEN.toNat - 1) / BPS_DEN.toNat < 2 ^ 64 ∧
+  (((rawMax.toNat * markP.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat) * imBps.toNat + BPS_DEN.toNat - 1) / BPS_DEN.toNat < 2 ^ 64 ∧
+  baseMm + Liveness.specMarginUpper rawMax markP mmBps minMm < 2 ^ 64 ∧
+  baseIm + Liveness.specMarginUpper rawMax markP imBps minMm < 2 ^ 64 ∧
+  (s.readU64 (lp + LegOff.lockedMm)).toNat ≤ (s.readU64 (fData + PflOff.totalLockedMm)).toNat ∧
+  (s.readU64 (fData + PflOff.capital)).toNat + (s.readU64 (fData + PflOff.totalLockedMm)).toNat < 2 ^ 64
+
+/-- **S10 — Bounded Non-Exact-ADL Wind-Down Termination (`s10_winddown_bounded_termination_promise`)**:
+    Combines:
+    1. **Bounded-Steps Termination (`Liveness.p8_winddown_progress_liveness_bounded_steps`)**:
+       Directly via `LeanSVM.Verify.liveness_bounded_steps`, any transition relation that strictly
+       decreases `rawSum = rawBasisLong + rawBasisShort` while `0 < rawSum s` reaches
+       `rawSum sN = 0` in `≤ rawSum s0` steps (`ReachWithin`).
+    2. **Concrete Compiled Dispatch Step Progress (`Liveness.s10_winddown_step_progress`)**:
+       For EVERY settled opposing wind-down pair `(pflL, pflS)` on compiled `Program.dispatch`:
+       - if `capL = 0 ∨ capS = 0` (non-exact ADL dust leg), `Op 13 ClearDeadLeg` succeeds,
+       - if `1 ≤ capL ∧ 1 ≤ capS` (positive close caps), `Op 15 ForceClosePair` succeeds,
+       and in **BOTH** cases `rawBasisLong' + rawBasisShort' < rawBasisLong + rawBasisShort`
+       while preserving `oiLong' ≤ rawBasisLong'` and `oiShort' ≤ rawBasisShort'`. -/
+theorem s10_winddown_bounded_termination_promise :
+    (∀ {S : Type} (rawSum : S → Nat) (Step : S → S → Prop),
+      (∀ s, 0 < rawSum s → ∃ s', Step s s' ∧ rawSum s' < rawSum s) →
+      ∀ s0, ∃ sN, ReachWithin Step (rawSum s0) s0 sN ∧ rawSum sN = 0) ∧
+    (∀ {in13L in13S in15 : Ptr} {s : SvmState}
+      {dex mkt pflL pflS : AccountView} {n13L n13S n15 : UInt64} {acc0L acc0S acc015 : AccountView}
+      {ix13L ix13S ix15 : LeanSVM.ByteSlice} {progId : Ptr} {slotL slotS : UInt64},
+      parseStrict3 in13L PErr.aliasedAccounts s = .ok (dex, mkt, pflL, ix13L, progId) s →
+      parseIxOnly in13L s = .ok (n13L, acc0L, ix13L, progId) s →
+      ix13L.len ≥ 1 → s.readU8 ix13L.ptr = IxOp.clearDeadLeg →
+      parseStrict3 in13S PErr.aliasedAccounts s = .ok (dex, mkt, pflS, ix13S, progId) s →
+      parseIxOnly in13S s = .ok (n13S, acc0S, ix13S, progId) s →
+      ix13S.len ≥ 1 → s.readU8 ix13S.ptr = IxOp.clearDeadLeg →
+      parseStrict4 in15 PErr.aliasedAccounts s = .ok (dex, mkt, pflL, pflS, ix15, progId) s →
+      parseIxOnly in15 s = .ok (n15, acc015, ix15, progId) s →
+      ix15.len ≥ 1 → s.readU8 ix15.ptr = IxOp.forceClosePair →
+      320 ≤ s.stackSp.toNat → s.stackSp.toNat ≤ STACK_MEM_HI.toNat →
+      STACK_MEM_HI.toNat ≤ (AccountView.dataPtr dex).toNat →
+      STACK_MEM_HI.toNat ≤ (AccountView.dataPtr mkt).toNat →
+      STACK_MEM_HI.toNat ≤ (AccountView.dataPtr pflL).toNat →
+      STACK_MEM_HI.toNat ≤ (AccountView.dataPtr pflS).toNat →
+      (AccountView.dataPtr dex).toNat + DexOff.size.toNat < 2 ^ 64 →
+      (AccountView.dataPtr mkt).toNat + MktOff.size.toNat < 2 ^ 64 →
+      (AccountView.dataPtr pflL).toNat + PflOff.size.toNat < 2 ^ 64 →
+      (AccountView.dataPtr pflS).toNat + PflOff.size.toNat < 2 ^ 64 →
+      spansDisjoint (AccountView.dataPtr dex) DexOff.size (AccountView.dataPtr mkt) MktOff.size →
+      spansDisjoint (AccountView.dataPtr dex) DexOff.size (AccountView.dataPtr pflL) PflOff.size →
+      spansDisjoint (AccountView.dataPtr dex) DexOff.size (AccountView.dataPtr pflS) PflOff.size →
+      spansDisjoint (AccountView.dataPtr mkt) MktOff.size (AccountView.dataPtr pflL) PflOff.size →
+      spansDisjoint (AccountView.dataPtr mkt) MktOff.size (AccountView.dataPtr pflS) PflOff.size →
+      spansDisjoint (AccountView.dataPtr pflL) PflOff.size (AccountView.dataPtr pflS) PflOff.size →
+      s.readU8 (dex + ABI.accIsWritableOffset) ≠ 0 →
+      s.readU8 (mkt + ABI.accIsWritableOffset) ≠ 0 →
+      s.readU8 (pflL + ABI.accIsWritableOffset) ≠ 0 →
+      s.readU8 (pflS + ABI.accIsWritableOffset) ≠ 0 →
+      accKey s pflL ≠ accKey s pflS →
+      accOwner s dex = readPubkey s progId → s.readU64 (dex + ABI.accDataLenOffset) = DexOff.size →
+      s.readU32 (AccountView.dataPtr dex + 0) = MAGIC_DEX →
+      accOwner s mkt = readPubkey s progId → s.readU64 (mkt + ABI.accDataLenOffset) = MktOff.size →
+      s.readU32 (AccountView.dataPtr mkt + 0) = MAGIC_MARKET →
+      accOwner s pflL = readPubkey s progId → s.readU64 (pflL + ABI.accDataLenOffset) = PflOff.size →
+      s.readU32 (AccountView.dataPtr pflL + 0) = MAGIC_PORTFOLIO →
+      accOwner s pflS = readPubkey s progId → s.readU64 (pflS + ABI.accDataLenOffset) = PflOff.size →
+      s.readU32 (AccountView.dataPtr pflS + 0) = MAGIC_PORTFOLIO →
+      accKey s dex = readPubkey s (AccountView.dataPtr mkt + MktOff.dex) →
+      accKey s dex = readPubkey s (AccountView.dataPtr pflL + PflOff.dex) →
+      accKey s dex = readPubkey s (AccountView.dataPtr pflS + PflOff.dex) →
+      s.readU8 (AccountView.dataPtr mkt + MktOff.status) = STATUS_WINDDOWN →
+      (s.readU64 (AccountView.dataPtr mkt + MktOff.windDownSlot)).toNat +
+        (s.readU64 (AccountView.dataPtr mkt + MktOff.exitWindow)).toNat < 2 ^ 64 →
+      s.slot ≥ s.readU64 (AccountView.dataPtr mkt + MktOff.windDownSlot) +
+        s.readU64 (AccountView.dataPtr mkt + MktOff.exitWindow) →
+      slotL.toNat < 8 → slotS.toNat < 8 →
+      s.readU8 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.active) ≠ 0 →
+      s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.marketId) =
+        s.readU64 (AccountView.dataPtr mkt + MktOff.marketId) →
+      (∀ j : Nat, j < slotL.toNat →
+        s.readU8 (Program.legPtrAt (AccountView.dataPtr pflL) (UInt64.ofNat j) + LegOff.active) = 0 ∨
+        s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) (UInt64.ofNat j) + LegOff.marketId) ≠
+          s.readU64 (AccountView.dataPtr mkt + MktOff.marketId)) →
+      accKey s mkt = readPubkey s (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.market) →
+      s.readU8 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.side) = SIDE_LONG →
+      0 < (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.rawBasis)).toNat →
+      s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.entryK) =
+        s.readU64 (AccountView.dataPtr mkt + MktOff.kLong) →
+      s.readU8 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.active) ≠ 0 →
+      s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.marketId) =
+        s.readU64 (AccountView.dataPtr mkt + MktOff.marketId) →
+      (∀ j : Nat, j < slotS.toNat →
+        s.readU8 (Program.legPtrAt (AccountView.dataPtr pflS) (UInt64.ofNat j) + LegOff.active) = 0 ∨
+        s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) (UInt64.ofNat j) + LegOff.marketId) ≠
+          s.readU64 (AccountView.dataPtr mkt + MktOff.marketId)) →
+      accKey s mkt = readPubkey s (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.market) →
+      s.readU8 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.side) = SIDE_SHORT →
+      0 < (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.rawBasis)).toNat →
+      s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.entryK) =
+        s.readU64 (AccountView.dataPtr mkt + MktOff.kShort) →
+      0 < (s.readU64 (AccountView.dataPtr mkt + MktOff.oiLong)).toNat →
+      0 < (s.readU64 (AccountView.dataPtr mkt + MktOff.oiShort)).toNat →
+      (s.readU64 (AccountView.dataPtr mkt + MktOff.oiLong)).toNat ≤
+        (s.readU64 (AccountView.dataPtr mkt + MktOff.rawBasisLong)).toNat →
+      (s.readU64 (AccountView.dataPtr mkt + MktOff.oiShort)).toNat ≤
+        (s.readU64 (AccountView.dataPtr mkt + MktOff.rawBasisShort)).toNat →
+      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.rawBasis)).toNat ≤
+        (s.readU64 (AccountView.dataPtr mkt + MktOff.rawBasisLong)).toNat →
+      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.rawBasis)).toNat ≤
+        (s.readU64 (AccountView.dataPtr mkt + MktOff.rawBasisShort)).toNat →
+      (s.readU64 (AccountView.dataPtr mkt + MktOff.adlLong)).toNat ≤ ADL_ONE.toNat →
+      (s.readU64 (AccountView.dataPtr mkt + MktOff.adlShort)).toNat ≤ ADL_ONE.toNat →
+      2 ≤ (s.readU64 (AccountView.dataPtr mkt + MktOff.activeLegs)).toNat →
+      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.posPnl)).toNat +
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.posPnl)).toNat ≤
+        (s.readU64 (AccountView.dataPtr mkt + MktOff.totalPosPnl)).toNat →
+      (s.readU64 (AccountView.dataPtr mkt + MktOff.realizedPool)).toNat ≤
+        (s.readU64 (AccountView.dataPtr dex + DexOff.totalResidual)).toNat →
+      (s.readU64 (AccountView.dataPtr dex + DexOff.totalCapital)).toNat +
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.posPnl)).toNat +
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.posPnl)).toNat < 2 ^ 64 →
+      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.lockedMm)).toNat ≤
+        (s.readU64 (AccountView.dataPtr pflL + PflOff.totalLockedMm)).toNat →
+      (s.readU64 (AccountView.dataPtr pflL + PflOff.capital)).toNat +
+        (s.readU64 (AccountView.dataPtr pflL + PflOff.totalLockedMm)).toNat +
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.posPnl)).toNat < 2 ^ 64 →
+      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.lockedMm)).toNat ≤
+        (s.readU64 (AccountView.dataPtr pflS + PflOff.totalLockedMm)).toNat →
+      (s.readU64 (AccountView.dataPtr pflS + PflOff.capital)).toNat +
+        (s.readU64 (AccountView.dataPtr pflS + PflOff.totalLockedMm)).toNat +
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.posPnl)).toNat < 2 ^ 64 →
+      S10LegSyncBounds (AccountView.dataPtr mkt) (AccountView.dataPtr pflL) slotL
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.rawBasis)) s →
+      S10LegSyncBounds (AccountView.dataPtr mkt) (AccountView.dataPtr pflS) slotS
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.rawBasis)) s →
+      (STACK_MEM_HI.toNat ≤ (AccountView.keyPtr mkt).toNat ∧ (AccountView.keyPtr mkt).toNat + 32 ≤ 2 ^ 64) →
+      let mData := AccountView.dataPtr mkt
+      let rSum0 := (s.readU64 (mData + MktOff.rawBasisLong)).toNat + (s.readU64 (mData + MktOff.rawBasisShort)).toNat
+      ∃ ixPtr s', Program.dispatch ixPtr s = .ok () s' ∧
+        (ixPtr = in13L ∨ ixPtr = in13S ∨ ixPtr = in15) ∧
+        (s'.readU64 (mData + MktOff.rawBasisLong)).toNat + (s'.readU64 (mData + MktOff.rawBasisShort)).toNat < rSum0 ∧
+        (s'.readU64 (mData + MktOff.oiLong)).toNat ≤ (s'.readU64 (mData + MktOff.rawBasisLong)).toNat ∧
+        (s'.readU64 (mData + MktOff.oiShort)).toNat ≤ (s'.readU64 (mData + MktOff.rawBasisShort)).toNat) :=
+  ⟨fun rawSum Step hProg s0 => Liveness.p8_winddown_progress_liveness_bounded_steps rawSum Step hProg s0,
+   fun h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
+       h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42
+       h43 h44 h45 h46 h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 h57 h58 h59 h60 h61 h62
+       h63 h64 h65 h66 h67 h68 h69 h70 h71 h72 h73 h74 h75 h76 h77 h78 h79 h80 h81 h82
+       h83 h84 h85 h86 =>
+     Liveness.s10_winddown_step_progress
+       h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
+       h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42
+       h43 h44 h45 h46 h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 h57 h58 h59 h60 h61 h62
+       h63 h64 h65 h66 h67 h68 h69 h70 h71 h72 h73 h74 h75 h76 h77 h78 h79 h80 h81 h82
+       h83 h84 h85 h86⟩
 
 /-! ===========================================================================
     SECTION 6: W1 (`SanitizedTx` / `execMultiIxTx`) & W4 (FROZEN `LoaderLinkedTrace`)
@@ -3578,8 +3773,9 @@ export _root_.Percolator.Verify.T5 (op4_updateOracle_exact_k_direction_and_fundi
 export _root_.Percolator.Verify.KernelSpecs (kernel_syncLegMargins_active_margin_spec kernel_tradeCore_effQtyPos_spec)
 export _root_.Percolator.Verify.Liveness (verifyLegFreshAgainstMkt_active_margin_ge_minMm)
 
--- S8 / Gap 8 + Gap 5: Constructive deficit-mode wind-down & full P8 outage-exit opcode bundle
-export _root_.Percolator.Verify.Liveness (op14_startWindDown_deficitMode_succeeds p8_all_outage_exit_ops_constructive)
+-- S8 / Gap 8 + Gap 5 + S10: Constructive deficit-mode wind-down, P8 outage-exit bundle, & S10 bounded termination
+export _root_.Percolator.Verify.Liveness (op14_startWindDown_deficitMode_succeeds p8_all_outage_exit_ops_constructive
+  p8_winddown_progress_liveness_bounded_steps s10_winddown_step_progress)
 
 -- Gaps 6, 7 & 10: Compiled saturating gain, senior repayment, and fronting payout guards
 export _root_.Percolator.Verify.T10 (compiled_creditSatGain_exact compiled_creditMarketFromLoser_senior_repayment
