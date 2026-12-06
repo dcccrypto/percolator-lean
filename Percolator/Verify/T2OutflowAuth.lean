@@ -355,7 +355,7 @@ theorem op12_liquidate_outflow_authorized {input : Ptr} {s s' : SvmState}
     exact readU64_eq_of_mem_eq_outside (by omega) hClkOut (fun x hx => by unfold inSpan at hx; omega)
   have hU64M : a1.readU64 (AccountView.dataPtr mkt + MktOff.marketId) =
       s.readU64 (AccountView.dataPtr mkt + MktOff.marketId) := by
-    have : MktOff.marketId.toNat = 8 := rfl; have : MktOff.size.toNat = 360 := rfl
+    have : MktOff.marketId.toNat = 8 := rfl; have : MktOff.size.toNat = 368 := rfl
     have ha := u64_add_toNat_noWrap (a := AccountView.dataPtr mkt) (b := MktOff.marketId) (by omega)
     exact readU64_eq_of_mem_eq_outside (by omega) hClkOut (fun x hx => by unfold inSpan at hx; omega)
   refine ⟨by rw [← hU8P LegOff.active (by decide)]; exact hAct,

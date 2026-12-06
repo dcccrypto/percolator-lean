@@ -13,7 +13,13 @@ import LeanSVM.Verify.Hygiene
 namespace Percolator.Verify.HygieneCheck
 
 open Lean Elab Command in
-#eval show CommandElabM Unit from
-  liftTermElabM (LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify.")
+#eval show CommandElabM Unit from liftTermElabM do
+  LeanSVM.Verify.Hygiene.auditNamespace "Percolator.Verify."
+  LeanSVM.Verify.Hygiene.auditRecordLinkageMulti ``Percolator.Verify.Spec.SettleRecord
+    [``Percolator.Verify.Spec.SettleRecord.valid, ``Percolator.Verify.Spec.SettleRecord.linkedToChain]
+  LeanSVM.Verify.Hygiene.auditRecordLinkage ``Percolator.Verify.Spec.MktValueEvent
+    ``Percolator.Verify.Spec.MktValueEvent.valid [`mktKey, `effRemoved]
+  LeanSVM.Verify.Hygiene.auditRecordLinkage ``Percolator.Verify.Spec.MatcherTradeLeg
+    ``Percolator.Verify.Spec.MatcherTradeLeg.valid
 
 end Percolator.Verify.HygieneCheck

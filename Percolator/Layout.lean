@@ -123,14 +123,14 @@ namespace DexOff
   def totalRewards    : UInt64 := 120 -- u64 (F_tot = Σ m.rewardAccrued; disjoint from C, I, R!)
 end DexOff
 
-/-! ### Exact Byte Offsets: `Market` (360 bytes — Per-Market Isolated Risk, Funding & Reward Domain) -/
+/-! ### Exact Byte Offsets: `Market` (368 bytes — Per-Market Isolated Risk, Funding, Fronting & Reward Domain) -/
 
 namespace MktOff
-  def size            : UInt64 := 360
+  def size            : UInt64 := 368
   def magic           : UInt64 := 0   -- u32 ("MKTP")
   def status          : UInt64 := 4   -- u8
   def deficitMode     : UInt64 := 5   -- u8 (1 iff bad debt occurred; escrows scarce R_m until rawBasis == 0 for order-independent pro-rata fairness!)
-  -- bytes 6..7: pad
+  def maxFrontBps     : UInt64 := 6   -- u16 (immutable birth cap 0..10000 on bounded I_m fronting; fits in bytes 6..7)
   def marketId        : UInt64 := 8   -- u64
   def dex             : UInt64 := 16  -- Pubkey (32)
   def oracleAuth      : UInt64 := 48  -- Pubkey (32)
@@ -166,6 +166,7 @@ namespace MktOff
   def rewardRecipient : UInt64 := 312 -- Pubkey (32B immutable reward-module authority PDA; non-zero required whenever tradeFeeBps > 0)
   def fundingCfg      : UInt64 := 344 -- u64 (immutable packed: baseIntE6:u16 | deadbandE6:u16<<16 | maxFund8hBps:u16<<32 | decaySlots:u16<<48; 0=off)
   def premiumEwma     : UInt64 := 352 -- u64 (biased by PREM_ZERO: signed E6 perp-vs-spot premium EWMA, 100 = 1 bps)
+  def insFronted      : UInt64 := 360 -- u64 (current USDC fronted from I_m into winner pfl.capital, repaid senior before R_m)
 end MktOff
 
 /-! ### Exact Byte Offsets: `Portfolio` (976 bytes = 144B header + 8 × 104B `Leg` slots) -/
@@ -219,7 +220,8 @@ end InsOff
 
 theorem layout_sizes_valid :
     DexOff.totalRewards + 8 ≤ DexOff.size ∧ DexOff.size % 8 == 0 ∧
-    MktOff.premiumEwma + 8 ≤ MktOff.size ∧ MktOff.size % 8 == 0 ∧
+    MktOff.maxFrontBps + 2 ≤ MktOff.marketId ∧
+    MktOff.insFronted + 8 ≤ MktOff.size ∧ MktOff.size % 8 == 0 ∧
     PflOff.matcherCtx + 32 ≤ PflOff.headerSize ∧
     LegOff.lockedMm + 8 ≤ PflOff.legStride ∧
     PflOff.headerSize + MAX_LEGS * PflOff.legStride == PflOff.size ∧ PflOff.size % 8 == 0 ∧

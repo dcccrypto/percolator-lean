@@ -20,7 +20,7 @@ open LeanSVM.Verify LeanSVM.Input Percolator Percolator.RewardModule Percolator.
 
 /-- Compile-time v2 100%-to-rewards `Market` ABI pin used by `RewardModule`. -/
 theorem reward_mkt_abi_v2 :
-    MktOff.size = 360 ∧ MktOff.rewardAccrued = 304 ∧ MktOff.rewardRecipient = 312 := by
+    MktOff.size = 368 ∧ MktOff.rewardAccrued = 304 ∧ MktOff.rewardRecipient = 312 := by
   decide
 
 private theorem peel_parseIx {β : Type} {input : Ptr}

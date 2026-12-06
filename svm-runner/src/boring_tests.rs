@@ -1840,11 +1840,13 @@ pub fn test_audited_security_regressions(elf: &[u8], matcher_elf: &[u8]) {
     e.check("t16-final");
 }
 
-/// Test 17: K+1=5 / S1(a) birth validation, donated-only market reward sweep, removed Op 20, and InitDex allowFreeze opt-in.
+/// Test 17: K+1=5 / S1(a) birth validation, bounded insurance fronting (`maxFrontBps`), hedged
+/// cross-margin reuse, senior repayment (`creditMarketFromLoser`), donated-only market reward sweep,
+/// removed Op 20, and InitDex allowFreeze opt-in.
 pub fn test_17_ins_fronting_lp_nav_sweep_and_freeze_flag(elf: &[u8]) {
     let mut e = BoringEnv::new(elf);
 
-    // 1. Birth-parameter validation: Gap #1 K+1=5 compounding + S1(a) mandatory minMm > 0
+    // 1. Birth-parameter validation: Gap #1 K+1=5 compounding + S1(a) mandatory minMm > 0 + maxFrontBps <= 10000
     let mkt_a = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
     send_err_custom(
         &mut e.svm,
@@ -1864,16 +1866,226 @@ pub fn test_17_ins_fronting_lp_nav_sweep_and_freeze_flag(elf: &[u8]) {
         &e.payer, &[&e.payer, &e.admin], 103,
         "S1(a): CreateMarket with minMm == 0 MUST fail Custom(103)",
     );
+    send_err_custom(
+        &mut e.svm,
+        ix_create_market_full_ext(
+            e.prog_id, e.dex, mkt_a, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
+            100 * POS_SCALE, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 10, 50, 1,
+            None, 0, Some(10_001),
+        ),
+        &e.payer, &[&e.payer, &e.admin], 103,
+        "CreateMarket with maxFrontBps > 10000 MUST fail Custom(103)",
+    );
 
-    // 2. Donated-only resolved market: orphan donated insurance (totalInsShares == 0, rewardRecipient != 0)
-    //    sweeps cleanly to m.rewardAccrued (F) -> ClaimReward -> TombstoneMarket!
-    //    Removed Op 20 (SweepSurplus) unconditionally fails Custom(123).
+    // 2. Bounded insurance fronting (`maxFrontBps = 5000`), hedged cross-margin reuse without
+    //    refreshing the loser, LP deposit/withdraw lock (`Custom(119)`), cap enforcement, and
+    //    senior repayment via `creditMarketFromLoser` before `R_m`!
+    let mkt_front = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+    send_ok(
+        &mut e.svm,
+        ix_create_market_full_ext(
+            e.prog_id, e.dex, mkt_front, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
+            100 * POS_SCALE, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE, 10, 50, 1,
+            None, 0, Some(5_000),
+        ),
+        &e.payer, &[&e.payer, &e.admin],
+    );
+    e.markets.push(mkt_front);
+    assert_eq!(read_u16(&e.svm, &mkt_front, MKT_MAX_FRONT_BPS), 5_000, "Mkt.maxFrontBps == 5000");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INS_FRONTED), 0, "Mkt.insFronted starts at 0");
+
+    let mkt_other = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
+    send_ok(
+        &mut e.svm,
+        ix_create_market(
+            e.prog_id, e.dex, mkt_other, e.mint, e.oracle.pubkey(), e.admin.pubkey(),
+            100 * POS_SCALE, 10, 50, 1000, 500, 100, 0, 75, 1_000_000 * POS_SCALE,
+        ),
+        &e.payer, &[&e.payer, &e.admin],
+    );
+    e.markets.push(mkt_other);
+    assert_eq!(read_u16(&e.svm, &mkt_other, MKT_MAX_FRONT_BPS), 0, "Default maxFrontBps == 0");
+
     let lp1 = Keypair::new();
+    let lp2 = Keypair::new();
     let rew_auth = Keypair::new();
     e.svm.airdrop(&lp1.pubkey(), 1_000_000_000).unwrap();
+    e.svm.airdrop(&lp2.pubkey(), 1_000_000_000).unwrap();
     e.svm.airdrop(&rew_auth.pubkey(), 1_000_000_000).unwrap();
     let lp1_tok = create_tok_acc(&mut e.svm, &e.mint, &lp1.pubkey(), 200 * POS_SCALE);
+    let lp2_tok = create_tok_acc(&mut e.svm, &e.mint, &lp2.pubkey(), 200 * POS_SCALE);
     let rew_tok = create_tok_acc(&mut e.svm, &e.mint, &rew_auth.pubkey(), 0);
+
+    // LP1 deposits $10 insurance on mkt_front -> 50% fronting cap = $5.00
+    let r_lp1 = create_prog_acc(&mut e.svm, &e.prog_id, INS_SIZE);
+    let r_lp2 = create_prog_acc(&mut e.svm, &e.prog_id, INS_SIZE);
+    send_ok(
+        &mut e.svm,
+        ix_deposit_insurance(
+            e.prog_id, e.dex, mkt_front, r_lp1, lp1.pubkey(), lp1_tok, e.mint, e.dex_vault,
+            TOKEN_PROGRAM_ID, 10 * POS_SCALE,
+        ),
+        &e.payer, &[&e.payer, &lp1],
+    );
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INSURANCE), 10 * POS_SCALE);
+
+    // Alice ($20 cap) goes Long 2.0 vs Bob ($50 cap) Short 2.0 on mkt_front at $100 (IM=$20, MM=$10 -> 0 excess IM!)
+    let alice = e.create_trader(100 * POS_SCALE, 20 * POS_SCALE);
+    let bob   = e.create_trader(100 * POS_SCALE, 50 * POS_SCALE);
+    let carol = e.create_trader(100 * POS_SCALE, 50 * POS_SCALE);
+    e.trade(mkt_front, &alice, &bob, 0, 2 * POS_SCALE);
+    assert_eq!(pfl_free_capital(&e.svm, &alice.pfl), 10 * POS_SCALE, "Alice freeCap=$10, lockedMm=$10");
+
+    // Without profit realization, Alice CANNOT open Short 0.2 on mkt_other ($20 notional, IM=$2 -> totalIm=$22 > $20)
+    send_err_custom(
+        &mut e.svm,
+        with_trailing_markets(
+            ix_trade(e.prog_id, e.dex, mkt_other, carol.pfl, carol.kp.pubkey(), alice.pfl, alice.kp.pubkey(), 0, 200_000),
+            &[mkt_front],
+        ),
+        &e.payer, &[&e.payer, &carol.kp, &alice.kp], 107,
+        "Before fronting, Alice lacks IM to open leg on mkt_other",
+    );
+
+    // Calmly step mkt_front $100.00 -> $102.00 in 8 steps of +$0.25 at dt=2 slots (< rampThresh $0.375 -> lastRampSlot == 0)
+    let mut cur_p = 100 * POS_SCALE;
+    for _ in 0..8 {
+        cur_p += 250_000;
+        e.advance_slot(2);
+        send_ok(
+            &mut e.svm,
+            ix_update_oracle(e.prog_id, mkt_front, e.oracle.pubkey(), cur_p, 0, 0),
+            &e.payer, &[&e.payer, &e.oracle],
+        );
+    }
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_LAST_RAMP_SLOT), 0, "Calm steps keep lastRampSlot == 0");
+
+    // WITHOUT refreshing Bob (R_m == 0!), Alice refreshes mkt_front -> $4.00 fronted from I_m into Alice's freeCap!
+    e.refresh(mkt_front, &alice);
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INS_FRONTED), 4 * POS_SCALE, "insFronted == $4.00");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INSURANCE), 6 * POS_SCALE, "I_m reduced $10 -> $6");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_REALIZED_POOL), 0, "R_m still 0 (Bob unrefreshed)");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_TOTAL_POS_PNL), 0, "Alice posPnl fully realized via fronting");
+    assert_eq!(pfl_total_capital(&e.svm, &alice.pfl), 24 * POS_SCALE, "Alice totalCapital jumped $20 -> $24");
+    assert_eq!(pfl_free_capital(&e.svm, &alice.pfl), 13_800_000, "Alice freeCap = $24 - $10.20 lockedMm = $13.80");
+    e.check("t17-after-front-4");
+
+    // Alice immediately uses that fronted freeCap to open Short 0.2 on mkt_other vs Carol (WITHOUT refreshing Bob!)
+    e.trade(mkt_other, &carol, &alice, 0, 200_000);
+    assert_eq!(find_leg(&e, alice.pfl, mkt_other), (2, 200_000), "Alice opened Short 0.2 on mkt_other using fronted profit!");
+    e.check("t17-after-cross-margin-reuse");
+
+    // Advance 176 slots past anti-JIT cooldown (160 slots) and refresh oracles so ONLY insFronted > 0 blocks LP ops!
+    e.advance_slot(176);
+    e.touch_oracle(mkt_front);
+    e.touch_oracle(mkt_other);
+
+    // insFronted > 0 blocks BOTH non-donate DepositInsurance AND WithdrawInsurance with PErr.nonzeroState (119)!
+    send_err_custom(
+        &mut e.svm,
+        ix_deposit_insurance(
+            e.prog_id, e.dex, mkt_front, r_lp2, lp2.pubkey(), lp2_tok, e.mint, e.dex_vault,
+            TOKEN_PROGRAM_ID, 5 * POS_SCALE,
+        ),
+        &e.payer, &[&e.payer, &lp2], 119,
+        "Non-donate DepositInsurance MUST fail Custom(119) while insFronted > 0",
+    );
+    send_err_custom(
+        &mut e.svm,
+        ix_withdraw_insurance(
+            e.prog_id, e.dex, mkt_front, r_lp1, lp1.pubkey(), lp1_tok, e.mint, e.dex_vault,
+            TOKEN_PROGRAM_ID, 10 * POS_SCALE,
+        ),
+        &e.payer, &[&e.payer, &lp1], 119,
+        "WithdrawInsurance MUST fail Custom(119) while insFronted > 0",
+    );
+
+    // maxFrontBps = 5000 cap check: floor((6 + 4) * 5000 / 10000) = $5.00 -> only $1.00 remaining headroom!
+    // Calmly step mkt_front $102.00 -> $103.00 (+$2.00 more gain for Alice > $1.00 remaining cap)
+    for _ in 0..4 {
+        cur_p += 250_000;
+        e.advance_slot(2);
+        send_ok(
+            &mut e.svm,
+            ix_update_oracle(e.prog_id, mkt_front, e.oracle.pubkey(), cur_p, 0, 0),
+            &e.payer, &[&e.payer, &e.oracle],
+        );
+    }
+    e.refresh(mkt_front, &alice);
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INS_FRONTED), 4 * POS_SCALE, "Cap blocks fronting $6 > $5 maxFrontBps limit");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INSURANCE), 6 * POS_SCALE, "I_m untouched at $6");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_TOTAL_POS_PNL), 2 * POS_SCALE, "$2.00 stays pending in totalPosPnl");
+
+    // Permanent donation (`donate=true`) IS still allowed while insFronted > 0:
+    // Donating $2 lifts NAV ($10 -> $12) so 50% cap becomes $6 -> $2 headroom unlocks Alice's $2 pending posPnl!
+    send_ok(
+        &mut e.svm,
+        ix_deposit_insurance_ext(
+            e.prog_id, e.dex, mkt_front, mkt_front, lp1.pubkey(), lp1_tok, e.mint, e.dex_vault,
+            TOKEN_PROGRAM_ID, 2 * POS_SCALE, true,
+        ),
+        &e.payer, &[&e.payer, &lp1],
+    );
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INSURANCE), 8 * POS_SCALE, "donate=1 lifts I_m $6 -> $8");
+    e.refresh(mkt_front, &alice);
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INS_FRONTED), 6 * POS_SCALE, "insFronted reaches exact 50% cap $6");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INSURANCE), 6 * POS_SCALE, "I_m == $6");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_TOTAL_POS_PNL), 0, "Pending $2 realized into Alice freeCap");
+    assert_eq!(pfl_total_capital(&e.svm, &alice.pfl), 26 * POS_SCALE, "Alice totalCapital == $26");
+    e.check("t17-after-cap-and-donate");
+
+    // Step mkt_front $103.00 -> $103.50 so Bob owes exact $7.00 (> $6.00 insFronted).
+    // When Bob refreshes, creditMarketFromLoser repays $6.00 SENIOR to I_m FIRST, then $1.00 to R_m!
+    for _ in 0..2 {
+        cur_p += 250_000;
+        e.advance_slot(2);
+        send_ok(
+            &mut e.svm,
+            ix_update_oracle(e.prog_id, mkt_front, e.oracle.pubkey(), cur_p, 0, 0),
+            &e.payer, &[&e.payer, &e.oracle],
+        );
+    }
+    e.refresh(mkt_front, &bob);
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INS_FRONTED), 0, "Senior repayment cleared insFronted to 0!");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INSURANCE), 12 * POS_SCALE, "I_m repaid senior: $6 + $6 = $12!");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_REALIZED_POOL), 1 * POS_SCALE, "Overflow $1 credited to R_m after senior repay!");
+    assert_eq!(pfl_total_capital(&e.svm, &bob.pfl), 43 * POS_SCALE, "Bob paid exact $7 ($50 -> $43)");
+    e.check("t17-after-senior-repay");
+
+    // Alice realizes her final $1.00 directly from R_m (0 fronting!)
+    e.refresh(mkt_front, &alice);
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_REALIZED_POOL), 0, "Alice pulled $1 from R_m");
+    assert_eq!(read_u64(&e.svm, &mkt_front, MKT_INS_FRONTED), 0, "insFronted remains 0");
+    assert_eq!(pfl_total_capital(&e.svm, &alice.pfl), 27 * POS_SCALE, "Alice totalCapital == $27");
+
+    // insFronted == 0 unlocks BOTH non-donate DepositInsurance AND WithdrawInsurance!
+    send_ok(
+        &mut e.svm,
+        ix_deposit_insurance(
+            e.prog_id, e.dex, mkt_front, r_lp2, lp2.pubkey(), lp2_tok, e.mint, e.dex_vault,
+            TOKEN_PROGRAM_ID, 6 * POS_SCALE,
+        ),
+        &e.payer, &[&e.payer, &lp2],
+    );
+    let lp1_tok_before = token_amount(&e.svm, &lp1_tok);
+    send_ok(
+        &mut e.svm,
+        ix_withdraw_insurance(
+            e.prog_id, e.dex, mkt_front, r_lp1, lp1.pubkey(), lp1_tok, e.mint, e.dex_vault,
+            TOKEN_PROGRAM_ID, 10 * POS_SCALE,
+        ),
+        &e.payer, &[&e.payer, &lp1],
+    );
+    assert_eq!(
+        token_amount(&e.svm, &lp1_tok) - lp1_tok_before,
+        12 * POS_SCALE,
+        "LP1 withdrew full $12 ($10 principal + $2 donation) with ZERO loss after senior repay!",
+    );
+    e.check("t17-after-front-unlock");
+
+    // 3. Donated-only resolved market: orphan donated insurance (totalInsShares == 0, rewardRecipient != 0)
+    //    sweeps cleanly to m.rewardAccrued (F) -> ClaimReward -> TombstoneMarket!
+    //    Removed Op 20 (SweepSurplus) unconditionally fails Custom(123).
     let dust_mkt = create_prog_acc(&mut e.svm, &e.prog_id, MKT_SIZE);
     send_ok(
         &mut e.svm,

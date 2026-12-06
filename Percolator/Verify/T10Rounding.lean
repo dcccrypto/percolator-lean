@@ -332,7 +332,7 @@ theorem compiled_applyExecSpread_rounds_up
       rw [← hSpreadEq, hZero]; exact Nat.zero_le _
 
 /-- **T10H (`compiled_creditTradeFee_all_to_rewards_and_conservation` — 100%-to-Rewards Full `s → s'` Spec)**:
-    Directly on compiled `Program.creditTradeFee` (v2 compact `DexOff` 128 B / `MktOff` 360 B,
+    Directly on compiled `Program.creditTradeFee` (v2 compact `DexOff` 128 B / `MktOff` 368 B,
     100%-trade-fees-to-rewards ABI, `MktOff.rewardAccrued = 304`):
       - `$0` routes to `MktOff.insurance` and `DexOff.totalInsurance` (strictly unchanged),
       - `100%` of `totalFee` routes to `MktOff.rewardAccrued` and `DexOff.totalRewards`,
@@ -365,30 +365,30 @@ theorem compiled_creditTradeFee_all_to_rewards_and_conservation
       (s.readU64 (dData + DexOff.totalResidual)).toNat +
       (s.readU64 (dData + DexOff.totalRewards)).toNat := by
   have h8 : (8 : UInt64).toNat = 8 := rfl
-  have hDexSz : DexOff.size.toNat = 128 := rfl; have hMktSz : MktOff.size.toNat = 360 := rfl
+  have hDexSz : DexOff.size.toNat = 128 := rfl; have hMktSz : MktOff.size.toNat = 368 := rfl
   have hDV : DexOff.vaultBalance.toNat = 88 := rfl; have hDC : DexOff.totalCapital.toNat = 96 := rfl
   have hDI : DexOff.totalInsurance.toNat = 104 := rfl; have hDR : DexOff.totalResidual.toNat = 112 := rfl
   have hDF : DexOff.totalRewards.toNat = 120 := rfl
   have hMI : MktOff.insurance.toNat = 184 := rfl; have hMF : MktOff.rewardAccrued.toNat = 304 := rfl
   have hDOff : ∀ o : UInt64, o.toNat + 8 ≤ 128 → (dData + o).toNat = dData.toNat + o.toNat :=
     fun o ho => u64_add_toNat_noWrap (by omega)
-  have hMOff : ∀ o : UInt64, o.toNat + 8 ≤ 360 → (mData + o).toNat = mData.toNat + o.toNat :=
+  have hMOff : ∀ o : UInt64, o.toNat + 8 ≤ 368 → (mData + o).toNat = mData.toNat + o.toNat :=
     fun o ho => u64_add_toNat_noWrap (by omega)
   have hDDisj : ∀ (st : SvmState) (o1 o2 v : UInt64), o1.toNat + 8 ≤ 128 → o2.toNat + 8 ≤ 128 →
       (o1.toNat + 8 ≤ o2.toNat ∨ o2.toNat + 8 ≤ o1.toNat) →
       (st.writeU64 (dData + o1) v).readU64 (dData + o2) = st.readU64 (dData + o2) := fun st o1 o2 v h1 h2 hd =>
     readU64_writeU64_disjoint_span st _ _ v (by rw [hDOff o1 h1]; omega) (by rw [hDOff o2 h2]; omega)
       (by unfold spansDisjoint; rw [hDOff o1 h1, hDOff o2 h2, h8]; omega)
-  have hMDisj : ∀ (st : SvmState) (o1 o2 v : UInt64), o1.toNat + 8 ≤ 360 → o2.toNat + 8 ≤ 360 →
+  have hMDisj : ∀ (st : SvmState) (o1 o2 v : UInt64), o1.toNat + 8 ≤ 368 → o2.toNat + 8 ≤ 368 →
       (o1.toNat + 8 ≤ o2.toNat ∨ o2.toNat + 8 ≤ o1.toNat) →
       (st.writeU64 (mData + o1) v).readU64 (mData + o2) = st.readU64 (mData + o2) := fun st o1 o2 v h1 h2 hd =>
     readU64_writeU64_disjoint_span st _ _ v (by rw [hMOff o1 h1]; omega) (by rw [hMOff o2 h2]; omega)
       (by unfold spansDisjoint; rw [hMOff o1 h1, hMOff o2 h2, h8]; omega)
-  have hDMDisj : ∀ (st : SvmState) (od om v : UInt64), od.toNat + 8 ≤ 128 → om.toNat + 8 ≤ 360 →
+  have hDMDisj : ∀ (st : SvmState) (od om v : UInt64), od.toNat + 8 ≤ 128 → om.toNat + 8 ≤ 368 →
       (st.writeU64 (dData + od) v).readU64 (mData + om) = st.readU64 (mData + om) := fun st od om v h1 h2 =>
     readU64_writeU64_disjoint_span st _ _ v (by rw [hDOff od h1]; omega) (by rw [hMOff om h2]; omega)
       (by unfold spansDisjoint; rw [hDOff od h1, hMOff om h2, h8]; rcases hDisj with h | h; exact Or.inl (by omega); exact Or.inr (by omega))
-  have hMDDisj : ∀ (st : SvmState) (om od v : UInt64), om.toNat + 8 ≤ 360 → od.toNat + 8 ≤ 128 →
+  have hMDDisj : ∀ (st : SvmState) (om od v : UInt64), om.toNat + 8 ≤ 368 → od.toNat + 8 ≤ 128 →
       (st.writeU64 (mData + om) v).readU64 (dData + od) = st.readU64 (dData + od) := fun st om od v h1 h2 =>
     readU64_writeU64_disjoint_span st _ _ v (by rw [hMOff om h1]; omega) (by rw [hDOff od h2]; omega)
       (by unfold spansDisjoint; rw [hMOff om h1, hDOff od h2, h8]; rcases hDisj with h | h; exact Or.inr (by omega); exact Or.inl (by omega))

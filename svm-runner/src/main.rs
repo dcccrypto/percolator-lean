@@ -39,10 +39,11 @@ const DEX_TOTAL_INSURANCE: usize = 104;
 const DEX_TOTAL_RESIDUAL: usize = 112;
 const DEX_TOTAL_REWARDS: usize = 120;
 
-const MKT_SIZE: usize = 360;
+const MKT_SIZE: usize = 368;
 const MKT_MAGIC: usize = 0;
 const MKT_STATUS: usize = 4;
 const MKT_DEFICIT_MODE: usize = 5;
+const MKT_MAX_FRONT_BPS: usize = 6;
 const MKT_MARKET_ID: usize = 8;
 const MKT_DEX: usize = 16;
 const MKT_ORACLE_AUTH: usize = 48;
@@ -78,6 +79,7 @@ const MKT_REWARD_ACCRUED: usize = 304;
 const MKT_REWARD_RECIPIENT: usize = 312;
 const MKT_FUNDING_CFG: usize = 344;
 const MKT_PREMIUM_EWMA: usize = 352;
+const MKT_INS_FRONTED: usize = 360;
 
 const ADP_SIZE: usize = 312;
 const ADP_MAGIC: usize = 0;
@@ -307,6 +309,11 @@ fn read_u64(svm: &LiteSVM, acc: &Address, off: usize) -> u64 {
 fn read_u32(svm: &LiteSVM, acc: &Address, off: usize) -> u32 {
     let a = svm.get_account(acc).expect("acc missing");
     u32::from_le_bytes(a.data[off..off + 4].try_into().unwrap())
+}
+
+fn read_u16(svm: &LiteSVM, acc: &Address, off: usize) -> u16 {
+    let a = svm.get_account(acc).expect("acc missing");
+    u16::from_le_bytes(a.data[off..off + 2].try_into().unwrap())
 }
 
 fn read_u8(svm: &LiteSVM, acc: &Address, off: usize) -> u8 {
@@ -670,15 +677,24 @@ fn ix_init_dex(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn ix_create_market_full(
+fn ix_create_market_full_ext(
     prog: Address, dex: Address, mkt: Address, mint: Address, oracle_auth: Address,
     creator: Address,
     init_price: u64, im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
     max_move_bps: u64, max_oi: u64, exit_window: u64, max_staleness: u64, min_mm: u64,
     reward_recipient: Option<Address>,
     funding_cfg: u64,
+    max_front_bps: Option<u16>,
 ) -> Instruction {
-    let len = if funding_cfg != 0 { 121 } else if reward_recipient.is_some() { 113 } else { 81 };
+    let len = if max_front_bps.is_some() {
+        123
+    } else if funding_cfg != 0 {
+        121
+    } else if reward_recipient.is_some() {
+        113
+    } else {
+        81
+    };
     let mut data = vec![0u8; len];
     data[0] = 2;
     data[1..9].copy_from_slice(&init_price.to_le_bytes());
@@ -697,6 +713,9 @@ fn ix_create_market_full(
     if funding_cfg != 0 {
         data[113..121].copy_from_slice(&funding_cfg.to_le_bytes());
     }
+    if let Some(front_bps) = max_front_bps {
+        data[121..123].copy_from_slice(&front_bps.to_le_bytes());
+    }
     Instruction {
         program_id: prog,
         accounts: vec![
@@ -708,6 +727,23 @@ fn ix_create_market_full(
         ],
         data,
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ix_create_market_full(
+    prog: Address, dex: Address, mkt: Address, mint: Address, oracle_auth: Address,
+    creator: Address,
+    init_price: u64, im_bps: u64, mm_bps: u64, liq_fee_bps: u64, trade_fee_bps: u64,
+    max_move_bps: u64, max_oi: u64, exit_window: u64, max_staleness: u64, min_mm: u64,
+    reward_recipient: Option<Address>,
+    funding_cfg: u64,
+) -> Instruction {
+    ix_create_market_full_ext(
+        prog, dex, mkt, mint, oracle_auth, creator,
+        init_price, im_bps, mm_bps, liq_fee_bps, trade_fee_bps,
+        max_move_bps, max_oi, exit_window, max_staleness, min_mm,
+        reward_recipient, funding_cfg, None,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

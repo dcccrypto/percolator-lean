@@ -72,7 +72,7 @@ theorem PercolatorTCB.vaultPda_not_in_sanitized_signers {percProgId dexKey vault
 
 /-- Certified v2 `oracle_amm_matcher.so` ELF SHA-256 hex digest (fail-closed Op 1/3 deleted). -/
 def CERTIFIED_AMM_MATCHER_V2_ELF_SHA256 : String :=
-  "c5fd347caa6b355b0064530b42ec6816b23b654ce9c5eb0274d7e8c2aaaf607a"
+  "98f73507a0fae358eb8676c8d4784cbcacdf2b34ebcec516df69b50e32a3cf77"
 
 /-- **Named v2 Mainnet Deployment Facts (`DeploymentFacts`)**:
     Every deployment-specific fact is an EXPLICIT hypothesis checked against live cluster state —
@@ -194,7 +194,8 @@ theorem dexFieldLayout_disjoint : StructLayout.pairwiseDisjoint dexFieldLayout =
 
 /-- Exact pairwise-disjoint `FieldSpan` layout of compact v2 `Market` (`MktOff`, 368 bytes). -/
 def mktFieldLayout : List FieldSpan :=
-  [ ⟨MktOff.magic, 4⟩, ⟨MktOff.status, 1⟩, ⟨MktOff.deficitMode, 1⟩, ⟨MktOff.marketId, 8⟩,
+  [ ⟨MktOff.magic, 4⟩, ⟨MktOff.status, 1⟩, ⟨MktOff.deficitMode, 1⟩, ⟨MktOff.maxFrontBps, 2⟩,
+    ⟨MktOff.marketId, 8⟩,
     ⟨MktOff.dex, 32⟩, ⟨MktOff.oracleAuth, 32⟩, ⟨MktOff.markPrice, 8⟩, ⟨MktOff.lastOracleSlot, 8⟩,
     ⟨MktOff.windDownSlot, 8⟩, ⟨MktOff.exitWindow, 8⟩, ⟨MktOff.maxStaleness, 8⟩,
     ⟨MktOff.lastRampSlot, 8⟩, ⟨MktOff.imBps, 8⟩, ⟨MktOff.mmBps, 8⟩, ⟨MktOff.liqFeeBps, 8⟩,
@@ -204,7 +205,7 @@ def mktFieldLayout : List FieldSpan :=
     ⟨MktOff.adlLong, 8⟩, ⟨MktOff.adlShort, 8⟩, ⟨MktOff.kLong, 8⟩, ⟨MktOff.kShort, 8⟩,
     ⟨MktOff.resolvedNum, 8⟩, ⟨MktOff.resolvedDen, 8⟩, ⟨MktOff.activeLegs, 8⟩, ⟨MktOff.minMm, 8⟩,
     ⟨MktOff.rewardAccrued, 8⟩, ⟨MktOff.rewardRecipient, 32⟩,
-    ⟨MktOff.fundingCfg, 8⟩, ⟨MktOff.premiumEwma, 8⟩ ]
+    ⟨MktOff.fundingCfg, 8⟩, ⟨MktOff.premiumEwma, 8⟩, ⟨MktOff.insFronted, 8⟩ ]
 
 theorem mktFieldLayout_disjoint : StructLayout.pairwiseDisjoint mktFieldLayout = true := by decide
 
