@@ -37,3 +37,6 @@ LEAN_PATH=../lean-svm/.lake/build/lib/lean:.lake/build/lib/lean \
 echo "=== 3. Execute all 17 LiteSVM verification, exchange, 8-leg CU stress, reward buy-and-burn, insurance module, adversarial matcher, flip, PercolatorVault/AMM, EwmaOracle & fuzz suites (sBPF v3 / Agave 4.x) ==="
 cargo run --manifest-path svm-runner/Cargo.toml --release -- \
   build/percolator.so build/matcher.so build/oracle_adapter.so build/reward_module.so build/evil_matcher.so build/percolator_vault.so build/limit_matcher.so build/oracle_amm_matcher.so build/ewma_oracle.so build/insurance_module.so
+
+echo "=== 4. Execute standalone Rust/LiteSVM release tests (cargo test --release) ==="
+cargo test --manifest-path svm-runner/Cargo.toml --release

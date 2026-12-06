@@ -1449,7 +1449,7 @@ pub fn test_boring_insurance_lp_deposit_fee_yield_withdraw(elf: &[u8], ins_mod_e
 }
 
 /// 14. Boring full market wind-down lifecycle:
-///     StartWindDown blocks opens -> voluntary close works during window -> ForceClosePair after window ->
+///     StartWindDown blocks opens -> voluntary close works during window -> single-leg Op 13 ClearDeadLeg after window ->
 ///     ResolveMarket -> reverse-order ClaimResolved -> LP withdraws -> TombstoneMarket + CloseAccount!
 pub fn test_boring_market_winddown_exit_orders_and_tombstone(elf: &[u8]) {
     let mut e = BoringEnv::new(elf);
@@ -1487,13 +1487,33 @@ pub fn test_boring_market_winddown_exit_orders_and_tombstone(elf: &[u8]) {
         "new opens blocked in wind-down",
     );
 
-    // ForceClosePair BEFORE exitWindow expires is rejected!
-    send_err(
+    // Removed Op 15 ForceClosePair is rejected with PErr.invalidInstruction (123)!
+    send_err_custom(
         &mut e.svm,
-        ix_force_close_pair(e.prog_id, e.dex, btc, alice.pfl, bob.pfl),
+        Instruction {
+            program_id: e.prog_id,
+            accounts: vec![
+                AccountMeta::new(e.dex, false),
+                AccountMeta::new(btc, false),
+                AccountMeta::new(alice.pfl, false),
+                AccountMeta::new(bob.pfl, false),
+            ],
+            data: vec![15],
+        },
         &e.payer,
         &[&e.payer],
-        "force-close before exitWindow expires",
+        123,
+        "removed Op 15 ForceClosePair fails Custom(123)",
+    );
+
+    // ClearDeadLeg in STATUS_WINDDOWN BEFORE exitWindow expires is rejected with exitWindowActive (117)!
+    send_err_custom(
+        &mut e.svm,
+        ix_clear_dead_leg(e.prog_id, e.dex, btc, alice.pfl),
+        &e.payer,
+        &[&e.payer],
+        117,
+        "clear-dead-leg before exitWindow expires",
     );
 
     // Voluntary close (mode=1) WORKS during exitWindow: Alice voluntarily closes 1 of her 2 BTC vs Bob
@@ -1501,11 +1521,13 @@ pub fn test_boring_market_winddown_exit_orders_and_tombstone(elf: &[u8]) {
     assert_eq!(e.oi_long(btc), 2 * POS_SCALE);
     e.check("t14-voluntary-close");
 
-    // Advance past exitWindow (+12 slots) -> permissionless ForceClosePair closes remaining 2 BTC!
+    // Advance past exitWindow (+12 slots) -> permissionless single-leg Op 13 ClearDeadLeg closes each remaining leg!
     e.advance_slot(12);
-    send_ok(&mut e.svm, ix_force_close_pair(e.prog_id, e.dex, btc, alice.pfl, bob.pfl), &e.payer, &[&e.payer]);
-    send_ok(&mut e.svm, ix_force_close_pair(e.prog_id, e.dex, btc, carol.pfl, bob.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, btc, alice.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, btc, carol.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, btc, bob.pfl),   &e.payer, &[&e.payer]);
     assert_eq!(e.oi_long(btc), 0);
+    assert_eq!(read_u64(&e.svm, &btc, MKT_OI_SHORT), 0);
     e.check("t14-force-closed");
 
     // Permissionless ResolveMarket
@@ -4227,10 +4249,11 @@ pub fn test_26_percolator_product_ux_outage_matrix(
     // Live BTC STILL trades 100% normally (d_u1 adds 1 BTC while dead_mkt is in WindDown!)
     e.refresh(dead_mkt, &d_u1); e.refresh(btc, &d_u1); e.refresh(btc, &mm);
     e.trade(btc, &d_u1, &mm, 0, POS_SCALE);
-    // Voluntary close 1 of 2 on dead_mkt during exitWindow at negotiated price $95, then ForceClose remaining 1 after exitWindow!
+    // Voluntary close 1 of 2 on dead_mkt during exitWindow at negotiated price $95, then ClearDeadLeg remaining legs after exitWindow!
     e.trade_ext(dead_mkt, &d_u1, &d_u2, 1, POS_SCALE, 95 * POS_SCALE);
     clk.slot += 12; clk.unix_timestamp += 5; e.svm.set_sysvar(&clk); e.slot = clk.slot;
-    send_ok(&mut e.svm, ix_force_close_pair(e.prog_id, e.dex, dead_mkt, d_u1.pfl, d_u2.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, dead_mkt, d_u1.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, dead_mkt, d_u2.pfl), &e.payer, &[&e.payer]);
     send_ok(&mut e.svm, ix_resolve_market(e.prog_id, e.dex, dead_mkt), &e.payer, &[&e.payer]);
     let _ = send_ixs_try(&mut e.svm, &[ix_claim_resolved(e.prog_id, e.dex, dead_mkt, d_u1.pfl)], &e.payer, &[&e.payer]);
     let _ = send_ixs_try(&mut e.svm, &[ix_claim_resolved(e.prog_id, e.dex, dead_mkt, d_u2.pfl)], &e.payer, &[&e.payer]);
@@ -7801,11 +7824,12 @@ pub fn test_41_ewma_oracle_after_hours_and_terminal_resolution(elf: &[u8], ewma_
     send_err_custom(&mut e.svm, build_crank_ewo(cfg_yes, m_yes, pyth_yes, pda_yes), &e.payer, &[&e.payer], 700,
         "Crank in STATE_TERMINATED MUST unconditionally fail (700)!");
 
-    // Warp `maxStaleness + 1` (51 slots) -> permissionless `StartWindDown` -> `ForceClosePair` -> `ResolveMarket` -> `ClaimResolved`!
+    // Warp `maxStaleness + 1` (51 slots) -> permissionless `StartWindDown` -> single-leg `ClearDeadLeg` -> `ResolveMarket` -> `ClaimResolved`!
     e.advance_slot(52);
     send_ok(&mut e.svm, ix_start_wind_down(e.prog_id, m_yes, e.payer.pubkey()), &e.payer, &[&e.payer]);
     e.advance_slot(11); // past exitWindow (10)
-    send_ok(&mut e.svm, ix_force_close_pair(e.prog_id, e.dex, m_yes, alice.pfl, bob.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, m_yes, alice.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, m_yes, bob.pfl),   &e.payer, &[&e.payer]);
     send_ok(&mut e.svm, ix_resolve_market(e.prog_id, e.dex, m_yes), &e.payer, &[&e.payer]);
     send_ok(&mut e.svm, ix_claim_resolved(e.prog_id, e.dex, m_yes, alice.pfl), &e.payer, &[&e.payer]);
     let alice_cap_post = read_u64(&e.svm, &alice.pfl, 88) + read_u64(&e.svm, &alice.pfl, 16);
@@ -7878,7 +7902,8 @@ pub fn test_41_ewma_oracle_after_hours_and_terminal_resolution(elf: &[u8], ewma_
     e.advance_slot(52);
     send_ok(&mut e.svm, ix_start_wind_down(e.prog_id, m_no, e.payer.pubkey()), &e.payer, &[&e.payer]);
     e.advance_slot(11);
-    send_ok(&mut e.svm, ix_force_close_pair(e.prog_id, e.dex, m_no, carol.pfl, dave.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, m_no, carol.pfl), &e.payer, &[&e.payer]);
+    send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, m_no, dave.pfl),  &e.payer, &[&e.payer]);
     send_ok(&mut e.svm, ix_resolve_market(e.prog_id, e.dex, m_no), &e.payer, &[&e.payer]);
     let dave_cap_post = read_u64(&e.svm, &dave.pfl, 88) + read_u64(&e.svm, &dave.pfl, 16);
     assert!(dave_cap_post >= dave_cap_pre + 49_000_000 && dave_cap_post <= dave_cap_pre + 50_000_000,
@@ -8803,11 +8828,12 @@ pub fn test_44_pdd_s4_s5_s6_s8_s9_issue16_regressions(
         );
         assert_eq!(read_u8(&e.svm, &m_s8, MKT_STATUS), 1, "S8: Market entered STATUS_WINDDOWN!");
 
-        // Wait `exit_window = 10` slots, force-close remaining open pairs (`holdout_l` & `winner` vs `holdout_s`),
+        // Wait `exit_window = 10` slots, close each open leg individually via single-leg Op 13 `ClearDeadLeg` (`holdout_l`, `winner`, `holdout_s`),
         // resolve market, and claim `winner`'s escrowed pro-rata profit via `ClaimResolved`!
         e.advance_slot(12);
-        send_ok(&mut e.svm, ix_force_close_pair(e.prog_id, e.dex, m_s8, holdout_l.pfl, holdout_s.pfl), &e.payer, &[&e.payer]);
-        send_ok(&mut e.svm, ix_force_close_pair(e.prog_id, e.dex, m_s8, winner.pfl, holdout_s.pfl), &e.payer, &[&e.payer]);
+        send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, m_s8, holdout_l.pfl), &e.payer, &[&e.payer]);
+        send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, m_s8, winner.pfl),    &e.payer, &[&e.payer]);
+        send_ok(&mut e.svm, ix_clear_dead_leg(e.prog_id, e.dex, m_s8, holdout_s.pfl), &e.payer, &[&e.payer]);
         send_ok(&mut e.svm, ix_resolve_market(e.prog_id, e.dex, m_s8), &e.payer, &[&e.payer]);
         let _ = send_ixs_try(&mut e.svm, &[ix_claim_resolved(e.prog_id, e.dex, m_s8, winner.pfl)], &e.payer, &[&e.payer]);
         let _ = send_ixs_try(&mut e.svm, &[ix_claim_resolved(e.prog_id, e.dex, m_s8, holdout_l.pfl)], &e.payer, &[&e.payer]);
@@ -9042,10 +9068,9 @@ fn setup_s10_3_to_1_adl_winddown(
 ///   Verifies that when a market has 3:1 non-exact ADL (`rawBasisShort = 3_000, oiShort = 1_000,
 ///   adlShort = 333_333_333`) with `s_main` (`2_997`) and `s_rem` (`3`):
 ///   - `⌊2997 * adl / 10⁹⌋ = 998 < ⌊2997 * oi / rawSide⌋ = 999`
-///   - After closing `s_main`, the market reaches `oi = 1, raw = 3` where `s_rem` has
-///     `⌊3 * 333_333_333 / 10⁹⌋ == 0` under old floored `adl` yet `cap == ⌊3 * 1 / 3⌋ == 1`
-///     under exact `mulDiv64(raw, oi, rawSide)`.
-///   - Permissionless `ForceClosePair` + `ClearDeadLeg` terminates cleanly to
+///   - Closing `s_main` via single-leg Op 13 `ClearDeadLeg` reduces `oiShort: 1_000 -> 1` and `rawBasisShort: 3_000 -> 3`,
+///     where `s_rem` has `⌊3 * 333_333_333 / 10⁹⌋ == 0` under old floored `adl` yet `rawB == r` snaps `oiRed = oiShort = 1`.
+///   - Permissionless single-leg `ClearDeadLeg` closes `s_main`, `s_rem`, and `ok_l` cleanly to
 ///     `oiLong == 0 && oiShort == 0 && rawBasisLong == 0 && rawBasisShort == 0`,
 ///     and `ResolveMarket` -> `ClaimResolved` unlocks winners' PnL cleanly.
 pub fn test_45_s10_winddown_nonexact_adl_terminates(elf: &[u8]) {
@@ -9060,45 +9085,34 @@ pub fn test_45_s10_winddown_nonexact_adl_terminates(elf: &[u8]) {
     assert_eq!(3u128 * adl_s / ADL_ONE as u128, 0);
     assert_eq!(3u128 * 1_000u128 / 3_000u128, 1);
 
-    // Permissionless ForceClosePair + ClearDeadLeg loop; explicitly verify the `oi = 1, raw = 3` milestone.
-    let mut saw_oi1_raw3 = false;
-    for _ in 0..8 {
-        if read_u64(&e.svm, &mkt, MKT_OI_LONG) == 0
-            && read_u64(&e.svm, &mkt, MKT_OI_SHORT) == 0
-            && read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG) == 0
-            && read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT) == 0
-        {
-            break;
-        }
-        for s in [s_main, s_rem] {
-            let _ = send_ixs_try(
-                &mut e.svm,
-                &[ix_force_close_pair(e.prog_id, e.dex, mkt, ok_l.pfl, s.pfl)],
-                &e.payer,
-                &[&e.payer],
-            );
-            if read_u64(&e.svm, &mkt, MKT_OI_SHORT) == 1
-                && read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT) == 3
-            {
-                assert_eq!(read_u64(&e.svm, &mkt, MKT_ADL_SHORT), 333_333_333);
-                saw_oi1_raw3 = true;
-            }
-            let _ = send_ixs_try(
-                &mut e.svm,
-                &[ix_clear_dead_leg(e.prog_id, e.dex, mkt, s.pfl)],
-                &e.payer,
-                &[&e.payer],
-            );
-        }
-        let _ = send_ixs_try(
-            &mut e.svm,
-            &[ix_clear_dead_leg(e.prog_id, e.dex, mkt, ok_l.pfl)],
-            &e.payer,
-            &[&e.payer],
-        );
-    }
+    // Step 1: Permissionless single-leg Op 13 `ClearDeadLeg` on `s_main` -> exact `oiShort = 1, rawBasisShort = 3` milestone!
+    send_ok(
+        &mut e.svm,
+        ix_clear_dead_leg(e.prog_id, e.dex, mkt, s_main.pfl),
+        &e.payer,
+        &[&e.payer],
+    );
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 1);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 3);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_ADL_SHORT), 333_333_333);
 
-    assert!(saw_oi1_raw3, "S10: Expected to traverse exact oi = 1, raw = 3 intermediate state without deadlock!");
+    // Step 2: Permissionless single-leg Op 13 `ClearDeadLeg` on `s_rem` (`rawB == r == 3`) -> `oiShort = 0, rawBasisShort = 0`!
+    send_ok(
+        &mut e.svm,
+        ix_clear_dead_leg(e.prog_id, e.dex, mkt, s_rem.pfl),
+        &e.payer,
+        &[&e.payer],
+    );
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 0);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 0);
+
+    // Step 3: Permissionless single-leg Op 13 `ClearDeadLeg` on `ok_l` -> `oiLong = 0, rawBasisLong = 0, activeLegs = 0`!
+    send_ok(
+        &mut e.svm,
+        ix_clear_dead_leg(e.prog_id, e.dex, mkt, ok_l.pfl),
+        &e.payer,
+        &[&e.payer],
+    );
     assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 0);
     assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 0);
     assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 0);
@@ -9124,39 +9138,49 @@ pub fn test_45_s10_winddown_nonexact_adl_terminates(elf: &[u8]) {
     assert_eq!(e.capital(s_rem), 0);
 
     e.check("t45-s10-winddown-nonexact-adl-terminates");
-    println!("       [t45] S10 3:1 Non-Exact ADL Wind-Down Termination PASSED: traversed oi=1/raw=3 without 103/118 deadlock -> ResolveMarket -> ClaimResolved!");
+    println!("       [t45] S10 3:1 Non-Exact ADL Wind-Down Termination PASSED: single-leg Op 13 traversed oi=1/raw=3 without deadlock -> ResolveMarket -> ClaimResolved!");
 }
 
-/// 46. Devnet S10: Multi-dust-leg `cap == 0` `ClearDeadLeg` sweep.
+/// 46. Devnet S10: Multi-dust-leg `cap == 0` single-leg Op 13 `ClearDeadLeg` sweep.
 ///   Verifies that when multiple small dust legs have `rawB > 0` and `⌊rawB * oi / rawSide⌋ == 0`
-///   (`cap == 0`), `ForceClosePair` rejects with `103`, `ClearDeadLeg` succeeds, zeroes each
-///   dust leg's `rawBasis`, decreases `rawBasisSide`, preserves `oi <= rawBasisSide'`, and lets
-///   the remaining leg close cleanly via `ForceClosePair` -> `ResolveMarket` -> `ClaimResolved`.
+///   (`oiRed == 0`), single-leg `ClearDeadLeg` succeeds, zeroes each dust leg's `rawBasis`,
+///   decreases `rawBasisSide`, preserves `oi <= rawBasisSide'`, closes the final leg cleanly
+///   to `oi == 0, rawBasis == 0`, and lets `ResolveMarket` -> `ClaimResolved` settle all winners.
+///   Also confirms removed Op 15 `ForceClosePair` rejects with `Custom(123)` (`PErr.invalidInstruction`).
 pub fn test_46_s10_clear_dead_leg_cap_zero_sweep(elf: &[u8]) {
     let mut e = BoringEnv::new(elf);
     let (mkt, _bk_l, ok_l, shorts) = setup_s10_3_to_1_adl_winddown(&mut e, &[2_997, 1, 1, 1]);
     let (s_main, s_dust1, s_dust2, s_dust3) = (&shorts[0], &shorts[1], &shorts[2], &shorts[3]);
 
-    // Step 1: Close `s_main` (2_997) -> closes 999 OI, leaving `oi = 1, rawBasisShort = 3` across 3 dust legs (`1` each).
+    // Step 1: Close `s_main` (2_997) via single-leg Op 13 -> reduces `oiShort: 1_000 -> 1`, `rawBasisShort: 3_000 -> 3`.
     send_ok(
         &mut e.svm,
-        ix_force_close_pair(e.prog_id, e.dex, mkt, ok_l.pfl, s_main.pfl),
+        ix_clear_dead_leg(e.prog_id, e.dex, mkt, s_main.pfl),
         &e.payer,
         &[&e.payer],
     );
-    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 1);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_LONG), 1_000);
     assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 1);
-    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 1);
+    assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_LONG), 1_000);
     assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 3);
 
-    // Step 2: `s_dust1` has `rawB = 1`, `cap = floor(1 * 1 / 3) == 0` -> ForceClosePair rejects (103), ClearDeadLeg succeeds!
+    // Step 2: Removed Op 15 `ForceClosePair` rejects with `Custom(123)`, while single-leg `ClearDeadLeg` on `s_dust1` (`oiRed == 0`) succeeds!
     send_err_custom(
         &mut e.svm,
-        ix_force_close_pair(e.prog_id, e.dex, mkt, ok_l.pfl, s_dust1.pfl),
+        Instruction {
+            program_id: e.prog_id,
+            accounts: vec![
+                AccountMeta::new(e.dex, false),
+                AccountMeta::new(mkt, false),
+                AccountMeta::new(ok_l.pfl, false),
+                AccountMeta::new(s_dust1.pfl, false),
+            ],
+            data: vec![15],
+        },
         &e.payer,
         &[&e.payer],
-        103,
-        "S10 cap==0 dust leg ForceClosePair rejects with 103",
+        123,
+        "Removed Op 15 ForceClosePair rejects with 123 (PErr.invalidInstruction)",
     );
     send_ok(
         &mut e.svm,
@@ -9168,7 +9192,7 @@ pub fn test_46_s10_clear_dead_leg_cap_zero_sweep(elf: &[u8]) {
     assert_eq!(read_u64(&e.svm, &mkt, MKT_RAW_BASIS_SHORT), 2);
     assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 1);
 
-    // Step 3: `s_dust2` has `rawB = 1`, `cap = floor(1 * 1 / 2) == 0` -> ClearDeadLeg succeeds (`rawBasisShort: 2 -> 1`)!
+    // Step 3: `s_dust2` has `rawB = 1`, `oiRed = floor(1 * 1 / 2) == 0` -> ClearDeadLeg succeeds (`rawBasisShort: 2 -> 1`)!
     send_ok(
         &mut e.svm,
         ix_clear_dead_leg(e.prog_id, e.dex, mkt, s_dust2.pfl),
@@ -9180,18 +9204,16 @@ pub fn test_46_s10_clear_dead_leg_cap_zero_sweep(elf: &[u8]) {
     assert_eq!(read_u64(&e.svm, &mkt, MKT_OI_SHORT), 1);
     assert_eq!(read_u64(&e.svm, &mkt, MKT_ADL_SHORT), ADL_ONE);
 
-    // Step 4: Final `s_dust3` has `rawB = 1`, `cap = floor(1 * 1 / 1) == 1 > 0` -> ClearDeadLeg rejects (118), ForceClosePair closes!
-    send_err_custom(
+    // Step 4: Final `s_dust3` (`rawB = 1 == r`) and `ok_l` (`rawB = 1_000 == r`) close directly via single-leg Op 13 `ClearDeadLeg`!
+    send_ok(
         &mut e.svm,
         ix_clear_dead_leg(e.prog_id, e.dex, mkt, s_dust3.pfl),
         &e.payer,
         &[&e.payer],
-        118,
-        "S10 cap==1 live leg ClearDeadLeg rejects with 118",
     );
     send_ok(
         &mut e.svm,
-        ix_force_close_pair(e.prog_id, e.dex, mkt, ok_l.pfl, s_dust3.pfl),
+        ix_clear_dead_leg(e.prog_id, e.dex, mkt, ok_l.pfl),
         &e.payer,
         &[&e.payer],
     );
@@ -9214,7 +9236,7 @@ pub fn test_46_s10_clear_dead_leg_cap_zero_sweep(elf: &[u8]) {
     assert_eq!(read_u64(&e.svm, &mkt, MKT_REALIZED_POOL), 0);
 
     e.check("t46-s10-clear-dead-leg-cap-zero-sweep");
-    println!("       [t46] S10 Multi-Dust-Leg cap==0 ClearDeadLeg Sweep PASSED: swept 2 cap==0 dust legs -> ForceClosePair final leg -> ResolveMarket -> ClaimResolved!");
+    println!("       [t46] S10 Multi-Dust-Leg cap==0 ClearDeadLeg Sweep PASSED: swept 2 cap==0 dust legs -> single-leg Op 13 final legs -> ResolveMarket -> ClaimResolved!");
 }
 
 #[cfg(test)]

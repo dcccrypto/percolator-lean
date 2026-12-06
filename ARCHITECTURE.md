@@ -18,7 +18,7 @@ Technical reference for `percolator-lean` (`Percolator.Layout`, `Percolator.Prog
               └───────────────────────────┐  │  ┌───────────────────────────┘
                                           ▼  ▼  ▼  CPI-Out (`MRET`) · Op 23 TradeWithMatcher
 ┌─────────────────────────────────────────────────────────────────────────────────────────┐
-│     Core DEX: Percolator.Program (percolator.so · 21 live ops · sBPF v3 · 0 heap)       │
+│     Core DEX: Percolator.Program (percolator.so · 20 live ops · sBPF v3 · 0 heap)       │
 │ • Realizable 8-Leg Cross-Margin        • Per-Leg `lockedMm` Firewall                    │
 │ • 4-Bucket Exact C+I+R+F = V ≤ T       • Bounded Insurance Fronting (`maxFrontBps`)     │
 │ • Pure ADL iff `shortfall > 0`         • Senior Loser Repayment of `insFronted`         │
@@ -89,7 +89,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, and reward domain
 | `80` | 8 | `u64` | `markPrice` | Current mark price (`E6`) |
 | `88` | 8 | `u64` | `lastOracleSlot` | Slot of last accepted `UpdateOracle` |
 | `96` | 8 | `u64` | `windDownSlot` | Slot when `StartWindDown` ran |
-| `104` | 8 | `u64` | `exitWindow` | Immutable slots before `ForceClosePair` unlocks |
+| `104` | 8 | `u64` | `exitWindow` | Immutable slots before wind-down single-leg `ClearDeadLeg` unlocks |
 | `112` | 8 | `u64` | `maxStaleness` | Immutable slots before stale-oracle wind-down unlocks |
 | `120` | 8 | `u64` | `lastRampSlot` | Last slot with saturated oracle move / shortfall ramp |
 | `128` | 8 | `u64` | `imBps` | Immutable initial margin bps |
@@ -168,7 +168,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, and reward domain
 
 ## 3. Core Instruction Opcodes (`IxOp` & `Program.dispatch`)
 
-`Percolator.Program.dispatch` supports **21 live opcodes** (`0, 2, 4..19, 21..23`). All dead/unassigned opcodes unconditionally fail with `PErr.invalidInstruction (123)`.
+`Percolator.Program.dispatch` supports **20 live opcodes** (`0, 2, 4..14, 16..19, 21..23`). All dead/unassigned opcodes unconditionally fail with `PErr.invalidInstruction (123)`.
 
 | Op | `IxOp` Name | Signer / Access | Summary & Key Guards |
 |---:|---|---|---|
@@ -183,9 +183,8 @@ Isolated per-market risk, oracle, funding, insurance-fronting, and reward domain
 | `10` | `refreshLeg` | Permissionless (`optFlag=1` requires `owner`) | Settles PnL (`allowBankrupt = false`), repays `insFronted` senior on losses, realizes `posPnl` (escrowed in `deficitMode`, or fronted up to `maxFrontBps`), syncs `lockedMm` firewall. `optFlag = 2` stamps `bankruptMark` on genuinely bankrupt legs. |
 | `11` | `trade` | Both `ownerL` & `ownerS` signers | Bilateral trade (`mode 0` open, `1` reduce, `2/3` hand-off, `4` atomic netting/flip); routes `100%` of trade fees to `Market.rewardAccrued`. |
 | `12` | `liquidate` | Permissionless (`mode=1` also `liqOwner`) | Enforces `shortfall > 0 ∨ eq < legMm` and `mode == 1 ∨ shortfall > 0`. `mode = 1` performs zero-ADL solvent takeover; `mode = 0` performs bankruptcy (`shortfall > 0`) proportional OI reduction + derived ADL. |
-| `13` | `clearDeadLeg` | Permissionless | Clears post-ADL leg once `oiSide == 0` (or `cap == 0` in `STATUS_WINDDOWN`), decrements `activeLegs`, resets `adlSide → ADL_ONE` when empty. |
+| `13` | `clearDeadLeg` | Permissionless | In `STATUS_ACTIVE`: clears post-ADL leg once `oiSide == 0`. In `STATUS_WINDDOWN` after `windDownSlot + exitWindow`: closes any open leg one at a time at mark (`oiSide -= ⌊rawB × oiSide / rSide⌋`, snapping `oiSide = 0` on final leg, `rawBasisSide -= rawB`, decrements `activeLegs`, resets `adlSide → ADL_ONE` when empty). |
 | `14` | `startWindDown` | `caller` signer (permissionless) | Transitions `STATUS_ACTIVE → STATUS_WINDDOWN` iff `curSlot - lastOracleSlot > maxStaleness` or `deficitMode != 0`. |
-| `15` | `forceClosePair` | Permissionless | After `windDownSlot + exitWindow`, force-closes opposing long/short legs proportionally at mark price. |
 | `16` | `resolveMarket` | Permissionless | Once `oi = rawBasis = activeLegs = 0` in `STATUS_WINDDOWN`, snapshots `resolvedNum`/`resolvedDen`, sets `STATUS_RESOLVED`, writes off unpaid `insFronted`. |
 | `17` | `claimResolved` | Permissionless | Pays out `⌊posPnl × resolvedNum / resolvedDen⌋` from `realizedPool` into `pfl.capital`. |
 | `18` | `tombstoneMarket` | Permissionless | Seals `STATUS_RESOLVED → STATUS_TOMBSTONED` once all balances, OI, `insFronted`, `rewardAccrued`, and `activeLegs` are `0`. |
@@ -196,7 +195,7 @@ Isolated per-market risk, oracle, funding, insurance-fronting, and reward domain
 
 ### Dead / Removed Opcodes
 
-- `1` (`updateCreateFee`), `3` (`updateMarketAuth`), `20` (`sweepSurplus`), and any opcode `≥ 24` are deleted and unconditionally return `PErr.invalidInstruction (123)`.
+- `1` (`updateCreateFee`), `3` (`updateMarketAuth`), `15` (`forceClosePair`, removed in Change 1 in favor of single-leg wind-down `Op 13 ClearDeadLeg`), `20` (`sweepSurplus`), and any opcode `≥ 24` are deleted and unconditionally return `PErr.invalidInstruction (123)`.
 
 ---
 
@@ -225,10 +224,10 @@ Requires sibling checkout `../lean-svm` built with `LeanSVM.CPI.checkTokenOr2022
 
 ```bash
 # 1. Build Lean 4 specs & HygieneCheck, compile + --certify all 9 production ELFs
-#    (plus test-only evil_matcher.so), and run all 17 LiteSVM verification/fuzz suites:
+#    (plus test-only evil_matcher.so), run all 17 LiteSVM verification/fuzz suites,
+#    and run all 46 standalone Rust/LiteSVM release tests (`cargo test --release`):
 ./scripts/build-and-test.sh
 
-# 2. Run all 46 standalone Rust release tests (exchange, security, bounded fronting,
-#    orderbook, outage/deficit exit, funding, Oracle AMM, PercolatorVault, EwmaOracle):
+# 2. Or run the 46 standalone Rust/LiteSVM release tests directly:
 cargo test --manifest-path svm-runner/Cargo.toml --release
 ```

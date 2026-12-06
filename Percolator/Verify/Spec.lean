@@ -1555,7 +1555,6 @@ inductive BoundedStepEvent where
   | matcherTrade (legs : List MatcherTradeLeg) (isTaker : Bool)
   | liquidation (mktKey : Pubkey) (slotIdx : Nat) (rec : SettleRecord) (liq : CompiledLiqTriggerAndFee)
   | clearDeadLeg (mktKey : Pubkey) (slotIdx : Nat) (rec : SettleRecord) (realizedPay : Nat)
-  | forceClosePair (mktKey : Pubkey) (slotIdx : Nat) (rec : SettleRecord) (realizedPay windDownSlot exitWindow : Nat)
   | claimResolved (mktKey : Pubkey) (slotIdx : Nat) (posPnl resNum resDen payout : Nat)
   | closedFlat
   deriving DecidableEq, Repr
@@ -1637,21 +1636,6 @@ def BoundedEventValid (df : DeploymentFacts) (u pKey : Pubkey)
   | .clearDeadLeg mktKey slotIdx rec realizedPay =>
     slotIdx < MAX_LEGS.toNat ∧ rec.pflKey = pKey ∧ rec.mktKey = mktKey ∧ rec.slotIdx = slotIdx ∧
     rec.valid ∧ rec.linkedToChain df.percProgId c1 ∧
-    ∃ a1 a2, c1.accts pKey = some a1 ∧ c2.accts pKey = some a2 ∧
-      isLivePflAcct df.percProgId a1 ∧ isLivePflAcct df.percProgId a2 ∧
-      acctPflDex a2 = df.dexKey ∧ acctPflOwner a2 = u ∧
-      acctLegActive a1 slotIdx ≠ 0 ∧ acctLegMarket a1 slotIdx = mktKey ∧
-      otherLegsBytesEq a1 a2 slotIdx ∧
-      acctPflTotalCap a1 + realizedPay ≤ acctPflTotalCap a2 + rec.loss ∧
-      acctPflTotalCap a1 - ((acctPflCapital a1).toNat + (acctLegLockedMm a1 slotIdx).toNat) ≤ acctPflTotalCap a2
-  | .forceClosePair mktKey slotIdx rec realizedPay windDownSlot exitWindow =>
-    slotIdx < MAX_LEGS.toNat ∧ rec.pflKey = pKey ∧ rec.mktKey = mktKey ∧ rec.slotIdx = slotIdx ∧
-    rec.valid ∧ rec.linkedToChain df.percProgId c1 ∧
-    windDownSlot + exitWindow ≤ c1.slot.toNat ∧
-    ∃ m1, c1.accts mktKey = some m1 ∧ isLiveMktAcct df.percProgId m1 ∧
-      acctMktStatus m1 = STATUS_WINDDOWN ∧
-      (acctMktWindDownSlot m1).toNat = windDownSlot ∧
-      (acctMktExitWindow m1).toNat = exitWindow ∧
     ∃ a1 a2, c1.accts pKey = some a1 ∧ c2.accts pKey = some a2 ∧
       isLivePflAcct df.percProgId a1 ∧ isLivePflAcct df.percProgId a2 ∧
       acctPflDex a2 = df.dexKey ∧ acctPflOwner a2 = u ∧
@@ -1859,9 +1843,6 @@ theorem boundedEvent_idle_nonSigner_capital_mono
     exact False.elim (hIdleAt a1 slotIdx h1 hLt hAct)
   | clearDeadLeg _ slotIdx _ _ =>
     rcases hValid with ⟨hLt, _, _, _, _, _, a1, _, h1, _, _, _, _, _, hAct, _, _, _, _⟩
-    exact False.elim (hIdleAt a1 slotIdx h1 hLt hAct)
-  | forceClosePair _ slotIdx _ _ _ _ =>
-    rcases hValid with ⟨hLt, _, _, _, _, _, _, _, _, _, _, _, _, a1, _, h1, _, _, _, _, _, hAct, _, _, _, _⟩
     exact False.elim (hIdleAt a1 slotIdx h1 hLt hAct)
   | claimResolved _ slotIdx _ _ _ _ =>
     rcases hValid with ⟨hLt, _, _, _, _, _, _, _, a1, _, h1, _, _, _, _, _, hAct, _, _, _, _⟩

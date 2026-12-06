@@ -475,7 +475,7 @@ inductive VaultOutflowClass (input : Ptr) (s s' : SvmState) : Prop where
       (hOp : op = IxOp.initDex ∨ op = IxOp.createMarket ∨ op = IxOp.updateOracle ∨
              op = IxOp.initPortfolio ∨ op = IxOp.depositCollateral ∨ op = IxOp.depositInsurance ∨
              op = IxOp.refreshLeg ∨ op = IxOp.trade ∨ op = IxOp.clearDeadLeg ∨
-             op = IxOp.startWindDown ∨ op = IxOp.forceClosePair ∨ op = IxOp.resolveMarket ∨
+             op = IxOp.startWindDown ∨ op = IxOp.resolveMarket ∨
              op = IxOp.tombstoneMarket ∨ op = IxOp.closeAccount ∨
              op = IxOp.setPortfolioMatcher ∨ op = IxOp.tradeWithMatcher)
   /-- Op 7 (`WithdrawCollateral`): strictly owner-signed! -/
@@ -564,7 +564,6 @@ theorem vault_debit_authorized {input : Ptr} {s s' : SvmState}
       _, _, _, _, _, _, _, _, _, _, hModeLe, hMode0, hMode1, _, _, hTok, _, hVault, _, hAct, hSl, _⟩ :=
       op12_liquidate_outflow_authorized hSpLo hSpHi k12
     exact .liquidate dex mkt pfl liqTok mint vaultPda tokProg slotIdx mode shortfall hAct hVault hTok hSl hModeLe hMode0 hMode1
-  rcases (do_ite_ok_iff ..).mp k with ⟨h, _⟩ | ⟨_, k⟩; · exact .nonDebiting op (by simp [op, beq_iff_eq.mp h])
   rcases (do_ite_ok_iff ..).mp k with ⟨h, _⟩ | ⟨_, k⟩; · exact .nonDebiting op (by simp [op, beq_iff_eq.mp h])
   rcases (do_ite_ok_iff ..).mp k with ⟨h, _⟩ | ⟨_, k⟩; · exact .nonDebiting op (by simp [op, beq_iff_eq.mp h])
   rcases (do_ite_ok_iff ..).mp k with ⟨h, _⟩ | ⟨_, k⟩; · exact .nonDebiting op (by simp [op, beq_iff_eq.mp h])

@@ -1,11 +1,11 @@
 /-
   Percolator.Verify.HandlerFrames
-  Master 21-Opcode + Dead-Op Dispatch Frame (`dispatch_chainStepSummary`):
+  Master 20-Opcode + Dead-Op Dispatch Frame (`dispatch_chainStepSummary`):
 
   Combines:
     - `HandlerFramesA` (Ops 0, 2, 4, 5, 6, 7, 8, 9),
-    - `HandlerFramesB` (Ops 10, 11, 12, 13, 14, 15, 16, 17 — incl. S1(a) Mode 0/1 Liquidate),
-    - `HandlerFramesC` (Ops 18, 19, 21, 22, 23 under W2 `CpiPolicyAgave` + dead ops `1, 3, 20, ≥ 24`)
+    - `HandlerFramesB` (Ops 10, 11, 12, 13, 14, 16, 17 — incl. S1(a) Mode 0/1 Liquidate & Change 1 single-leg Op 13),
+    - `HandlerFramesC` (Ops 18, 19, 21, 22, 23 under W2 `CpiPolicyAgave` + dead ops `1, 3, 15, 20, ≥ 24`)
 
   into ONE master theorem `dispatch_chainStepSummary` discharging
   `Promises.PercolatorDispatchStepSummary df tcb` directly on compiled `Percolator.Program.dispatch`
@@ -105,11 +105,11 @@ private theorem defaultCpi_of_ne_op23
   · exact hDef
   · exact absurd hEq hNe
 
-/-- **Master 21-Opcode + Dead-Op Dispatch Frame (`dispatch_chainStepSummary`)**:
+/-- **Master 20-Opcode + Dead-Op Dispatch Frame (`dispatch_chainStepSummary`)**:
     For EVERY transaction targeting `Percolator.Program.dispatch` under Agave `AgaveTxBounds`
     and W2 `CpiPolicyAgave` (`defaultCpiHandler` on all opcodes, or ANY `CpiPolicyAgave`
     external matcher handler on Op 23), `executeChainTxnWithCpi` produces a complete
-    `Promises.PercolatorStepSummary` covering all 21 live opcodes and dead opcodes. -/
+    `Promises.PercolatorStepSummary` covering all 20 live opcodes and dead opcodes. -/
 theorem dispatch_chainStepSummary
     (df : DeploymentFacts) {vaultBump : UInt8}
     (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump) :
@@ -161,7 +161,7 @@ theorem dispatch_chainStepSummary
           simpa [u64_add_0] using hb
         exact ⟨hByte, rfl⟩
       rcases hOpEq with ⟨rfl, rfl⟩
-      -- Case-split across all 21 live opcodes + dead fallback
+      -- Case-split across all 20 live opcodes + dead fallback
       by_cases h0 : byteArrayRead ix 0 == IxOp.initDex
       · simp only [h0, ↓reduceIte] at hBranch
         have hDef := defaultCpi_of_ne_op23 hOpMode (by rw [beq_iff_eq.mp h0]; decide)
@@ -240,12 +240,6 @@ theorem dispatch_chainStepSummary
         subst hDef; rw [serializeTxWithCpi_default] at hBranch
         exact packStepSummaryB (HandlerFramesB.op14_startWindDown_summary df tcb c metas signers ix sPost hNoVault hB hBranch)
       simp only [h14, Bool.false_eq_true, ↓reduceIte] at hBranch
-      by_cases h15 : byteArrayRead ix 0 == IxOp.forceClosePair
-      · simp only [h15, ↓reduceIte] at hBranch
-        have hDef := defaultCpi_of_ne_op23 hOpMode (by rw [beq_iff_eq.mp h15]; decide)
-        subst hDef; rw [serializeTxWithCpi_default] at hBranch
-        exact packStepSummaryB (HandlerFramesB.op15_forceClosePair_summary df tcb c metas signers ix sPost hNoVault hB hBranch)
-      simp only [h15, Bool.false_eq_true, ↓reduceIte] at hBranch
       by_cases h16 : byteArrayRead ix 0 == IxOp.resolveMarket
       · simp only [h16, ↓reduceIte] at hBranch
         have hDef := defaultCpi_of_ne_op23 hOpMode (by rw [beq_iff_eq.mp h16]; decide)

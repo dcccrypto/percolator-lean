@@ -1,7 +1,7 @@
 /-
   Percolator.Verify.HandlerFramesC
   Unified `Spec.ChainStepSummary` handler proofs for:
-    - Dead opcodes (`1, 3, 20, ≥ 24`): `deadOp_dispatch_never_ok`, `deadOp_dispatch_summary`
+    - Dead opcodes (`1, 3, 15, 20, ≥ 24`): `deadOp_dispatch_never_ok`, `deadOp_dispatch_summary`
     - Op 18 (`TombstoneMarket`): `op18_tombstoneMarket_summary`
     - Op 19 (`CloseAccount`): `op19_closeAccount_summary`
     - Op 21 (`ClaimReward`): `op21_claimReward_summary`
@@ -216,10 +216,10 @@ private theorem mkt_coreBytes_eq_potMutex {progId : Pubkey} {m1 m2 : ChainAcct}
     (Spec.byteArrayReadU64_eq_of_bytes fun j hj => hB (360 + j) (by omega) (Or.inr (by omega)))
 
 /-! ===========================================================================
-    SECTION 2: DEAD-OPCODE REJECTION & SUMMARY (`1, 3, 20, ≥ 24`)
+    SECTION 2: DEAD-OPCODE REJECTION & SUMMARY (`1, 3, 15, 20, ≥ 24`)
     =========================================================================== -/
 
-/-- Dead opcodes (`1, 3, 20, ≥ 24`) unconditionally fail on `serializeTxWithCpi`. -/
+/-- Dead opcodes (`1, 3, 15, 20, ≥ 24`) unconditionally fail on `serializeTxWithCpi`. -/
 theorem deadOp_dispatch_never_ok
     (df : DeploymentFacts) (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey)
     (ix : ByteArray) (hCpi : VerifyCpiHandler) {sPost : SvmState}
@@ -236,7 +236,7 @@ theorem deadOp_dispatch_never_ok
     simpa [SvmState.readU8, u64_add_0] using hb
   exact dispatch_dead_ops_never_ok ACC_MEM_LO _ _ sPost _ _ _ _ hParse (by rw [hByte]; exact hDead)
 
-/-- Vacuous `ChainStepSummary` for deleted / dead opcodes (`1, 3, 20, ≥ 24`). -/
+/-- Vacuous `ChainStepSummary` for deleted / dead opcodes (`1, 3, 15, 20, ≥ 24`). -/
 def deadOp_dispatch_summary
     (df : DeploymentFacts) (c : Chain) (metas : List TxAccMeta) (signers : List Pubkey)
     (ix : ByteArray) (hCpi : VerifyCpiHandler) {sPost : SvmState}

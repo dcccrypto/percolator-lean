@@ -1773,7 +1773,6 @@ theorem boundedEventValid_preserves_active
   | matcherTrade _ _ => rcases hValid with ⟨_, _, _, a2, _, h2, _, hL2, hD2, hO2, _⟩; exact ⟨a2, h2, hL2, hD2, hO2⟩
   | liquidation _ _ _ _ => rcases hValid with ⟨_, _, _, _, _, _, _, _, a2, _, h2, _, hL2, hD2, hO2, _⟩; exact ⟨a2, h2, hL2, hD2, hO2⟩
   | clearDeadLeg _ _ _ _ => rcases hValid with ⟨_, _, _, _, _, _, _, a2, _, h2, _, hL2, hD2, hO2, _⟩; exact ⟨a2, h2, hL2, hD2, hO2⟩
-  | forceClosePair _ _ _ _ _ _ => rcases hValid with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, a2, _, h2, _, hL2, hD2, hO2, _⟩; exact ⟨a2, h2, hL2, hD2, hO2⟩
   | claimResolved _ _ _ _ _ _ => rcases hValid with ⟨_, _, _, _, _, _, _, _, _, a2, _, h2, _, hL2, hD2, hO2, _⟩; exact ⟨a2, h2, hL2, hD2, hO2⟩
   | closedFlat => exact absurd rfl hNotClosed
 
@@ -2217,9 +2216,6 @@ def NonSignerStepAllowed (df : DeploymentFacts) (pKey : Pubkey) (e : PortfolioLe
       rec.mktKey = mktKey ∧ rec.valid ∧ rec.linkedToChain df.percProgId e.cBefore
   | .clearDeadLeg mktKey _ rec _ =>
       rec.mktKey = mktKey ∧ rec.valid ∧ rec.linkedToChain df.percProgId e.cBefore
-  | .forceClosePair mktKey _ rec _ windDownSlot exitWindow =>
-      rec.mktKey = mktKey ∧ rec.valid ∧ rec.linkedToChain df.percProgId e.cBefore ∧
-      windDownSlot + exitWindow ≤ e.cBefore.slot.toNat
   | .claimResolved _ _ posPnl resNum resDen payout =>
       payout = (if resDen = 0 ∨ posPnl = 0 then 0 else mulDivNat posPnl resNum resDen)
   | .withdraw _ => False
@@ -2282,10 +2278,6 @@ theorem only_you_or_your_opted_in_matcher_can_trade
     rw [hEv] at hVal
     rcases hVal with ⟨_, _, hMktEq, _, hRecV, hLink, _⟩
     exact ⟨hMktEq, hRecV, hLink⟩
-  | forceClosePair _ _ _ _ _ _ =>
-    rw [hEv] at hVal
-    rcases hVal with ⟨_, _, hMktEq, _, hRecV, hLink, hSlot, _⟩
-    exact ⟨hMktEq, hRecV, hLink, hSlot⟩
   | claimResolved _ _ _ _ _ _ =>
     rw [hEv] at hVal; exact hVal.2.1
   | closedFlat => exact absurd hEv hNC
@@ -3375,169 +3367,119 @@ theorem pot_mutex_insurance_waits_for_losers_trace
   intro mKey aN hGet hLive
   exact (hTr.preserves_globalInv hDisp hAvoid hInv0).2 mKey aN hGet |>.2.2.2 hLive
 
-/-- Arithmetic/overflow bounds required by `syncLegMargins` for one leg (matching `Liveness.s10_winddown_step_progress`). -/
-abbrev S10LegSyncBounds (mData fData slotIdx rawMax : UInt64) (s : SvmState) : Prop :=
-  let lp := Program.legPtrAt fData slotIdx
-  let markP := s.readU64 (mData + MktOff.markPrice)
-  let mmBps := s.readU64 (mData + MktOff.mmBps)
-  let imBps := s.readU64 (mData + MktOff.imBps)
-  let minMm := s.readU64 (mData + MktOff.minMm)
-  let baseMm := if s.readU64 (fData + PflOff.totalMm) ≥ s.readU64 (lp + LegOff.cachedMm)
-                then (s.readU64 (fData + PflOff.totalMm) - s.readU64 (lp + LegOff.cachedMm)).toNat else 0
-  let baseIm := if s.readU64 (fData + PflOff.totalIm) ≥ s.readU64 (lp + LegOff.cachedIm)
-                then (s.readU64 (fData + PflOff.totalIm) - s.readU64 (lp + LegOff.cachedIm)).toNat else 0
-  (rawMax.toNat * markP.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat < 2 ^ 64 ∧
-  (((rawMax.toNat * markP.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat) * mmBps.toNat + BPS_DEN.toNat - 1) / BPS_DEN.toNat < 2 ^ 64 ∧
-  (((rawMax.toNat * markP.toNat + POS_SCALE.toNat - 1) / POS_SCALE.toNat) * imBps.toNat + BPS_DEN.toNat - 1) / BPS_DEN.toNat < 2 ^ 64 ∧
-  baseMm + Liveness.specMarginUpper rawMax markP mmBps minMm < 2 ^ 64 ∧
-  baseIm + Liveness.specMarginUpper rawMax markP imBps minMm < 2 ^ 64 ∧
-  (s.readU64 (lp + LegOff.lockedMm)).toNat ≤ (s.readU64 (fData + PflOff.totalLockedMm)).toNat ∧
-  (s.readU64 (fData + PflOff.capital)).toNat + (s.readU64 (fData + PflOff.totalLockedMm)).toNat < 2 ^ 64
-
-/-- **S10 — Bounded Non-Exact-ADL Wind-Down Termination (`s10_winddown_bounded_termination_promise`)**:
+/-- **Change 1 — Bounded Single-Leg Wind-Down Termination (`change1_winddown_bounded_termination_promise`)**:
     Combines:
-    1. **Bounded-Steps Termination (`Liveness.p8_winddown_progress_liveness_bounded_steps`)**:
-       Directly via `LeanSVM.Verify.liveness_bounded_steps`, any transition relation that strictly
-       decreases `rawSum = rawBasisLong + rawBasisShort` while `0 < rawSum s` reaches
-       `rawSum sN = 0` in `≤ rawSum s0` steps (`ReachWithin`).
-    2. **Concrete Compiled Dispatch Step Progress (`Liveness.s10_winddown_step_progress`)**:
-       For EVERY settled opposing wind-down pair `(pflL, pflS)` on compiled `Program.dispatch`:
-       - if `capL = 0 ∨ capS = 0` (non-exact ADL dust leg), `Op 13 ClearDeadLeg` succeeds,
-       - if `1 ≤ capL ∧ 1 ≤ capS` (positive close caps), `Op 15 ForceClosePair` succeeds,
-       and in **BOTH** cases `rawBasisLong' + rawBasisShort' < rawBasisLong + rawBasisShort`
-       while preserving `oiLong' ≤ rawBasisLong'` and `oiShort' ≤ rawBasisShort'`. -/
-theorem s10_winddown_bounded_termination_promise :
-    (∀ {S : Type} (rawSum : S → Nat) (Step : S → S → Prop),
-      (∀ s, 0 < rawSum s → ∃ s', Step s s' ∧ rawSum s' < rawSum s) →
-      ∀ s0, ∃ sN, ReachWithin Step (rawSum s0) s0 sN ∧ rawSum sN = 0) ∧
-    (∀ {in13L in13S in15 : Ptr} {s : SvmState}
-      {dex mkt pflL pflS : AccountView} {n13L n13S n15 : UInt64} {acc0L acc0S acc015 : AccountView}
-      {ix13L ix13S ix15 : LeanSVM.ByteSlice} {progId : Ptr} {slotL slotS : UInt64},
-      parseStrict3 in13L PErr.aliasedAccounts s = .ok (dex, mkt, pflL, ix13L, progId) s →
-      parseIxOnly in13L s = .ok (n13L, acc0L, ix13L, progId) s →
-      ix13L.len ≥ 1 → s.readU8 ix13L.ptr = IxOp.clearDeadLeg →
-      parseStrict3 in13S PErr.aliasedAccounts s = .ok (dex, mkt, pflS, ix13S, progId) s →
-      parseIxOnly in13S s = .ok (n13S, acc0S, ix13S, progId) s →
-      ix13S.len ≥ 1 → s.readU8 ix13S.ptr = IxOp.clearDeadLeg →
-      parseStrict4 in15 PErr.aliasedAccounts s = .ok (dex, mkt, pflL, pflS, ix15, progId) s →
-      parseIxOnly in15 s = .ok (n15, acc015, ix15, progId) s →
-      ix15.len ≥ 1 → s.readU8 ix15.ptr = IxOp.forceClosePair →
-      320 ≤ s.stackSp.toNat → s.stackSp.toNat ≤ STACK_MEM_HI.toNat →
+    1. **Bounded-Steps Termination (`Liveness.p8_winddown_activeLegs_bounded_termination`)**:
+       Directly via `LeanSVM.Verify.activeLegs_winddown_bounded_termination`, any invariant-preserving
+       wind-down step relation that strictly lowers `activeLegs` while `0 < activeLegs s` reaches
+       `activeLegs sN = 0` in `≤ activeLegs s0` steps (`ReachWithin`).
+    2. **Concrete Compiled Dispatch Single-Leg Step Progress (`Liveness.change1_winddown_step_progress`)**:
+       For **ANY** open leg (`side = SIDE_LONG ∨ side = SIDE_SHORT`, `0 < rawB ≤ rSide`,
+       `oiSide ≤ rSide`, `0 < activeLegs`) in `STATUS_WINDDOWN` once `curSlot ≥ windDownSlot + exitWindow`,
+       `Op 13 ClearDeadLeg` via compiled `Program.dispatch` **UNCONDITIONALLY SUCCEEDS**, strictly
+       decreasing `activeLegs` by 1 and `rawBasisLong + rawBasisShort`, preserving `oiSide ≤ rawBasisSide`
+       on both sides, and zeroing `oiSide' = 0 ∧ rawBasisSide' = 0` on the final leg (`rawB = rSide`)!
+       (Paired with `Liveness.p8_all_outage_exit_ops_constructive` covering Op 14, Op 13, Op 16, and Op 17.) -/
+theorem change1_winddown_bounded_termination_promise :
+    (∀ {S : Type} (Inv : S → Prop) (activeLegs : S → Nat) (Step : S → S → Prop),
+      (∀ s, Inv s → 0 < activeLegs s → ∃ s', Step s s' ∧ Inv s' ∧ activeLegs s' < activeLegs s) →
+      ∀ (s0 : S), Inv s0 → ∃ sN, ReachWithin Step (activeLegs s0) s0 sN ∧ Inv sN ∧ activeLegs sN = 0) ∧
+    (∀ {input : Ptr} {s : SvmState}
+      {dex mkt pfl : AccountView} {n : UInt64} {acc0 : AccountView}
+      {ix : LeanSVM.ByteSlice} {progId : Ptr} {slotIdx : UInt64},
+      parseStrict3 input PErr.aliasedAccounts s = .ok (dex, mkt, pfl, ix, progId) s →
+      parseIxOnly input s = .ok (n, acc0, ix, progId) s →
+      ix.len ≥ 1 → s.readU8 ix.ptr = IxOp.clearDeadLeg →
+      144 ≤ s.stackSp.toNat → s.stackSp.toNat ≤ STACK_MEM_HI.toNat →
       STACK_MEM_HI.toNat ≤ (AccountView.dataPtr dex).toNat →
       STACK_MEM_HI.toNat ≤ (AccountView.dataPtr mkt).toNat →
-      STACK_MEM_HI.toNat ≤ (AccountView.dataPtr pflL).toNat →
-      STACK_MEM_HI.toNat ≤ (AccountView.dataPtr pflS).toNat →
+      STACK_MEM_HI.toNat ≤ (AccountView.dataPtr pfl).toNat →
       (AccountView.dataPtr dex).toNat + DexOff.size.toNat < 2 ^ 64 →
       (AccountView.dataPtr mkt).toNat + MktOff.size.toNat < 2 ^ 64 →
-      (AccountView.dataPtr pflL).toNat + PflOff.size.toNat < 2 ^ 64 →
-      (AccountView.dataPtr pflS).toNat + PflOff.size.toNat < 2 ^ 64 →
+      (AccountView.dataPtr pfl).toNat + PflOff.size.toNat < 2 ^ 64 →
       spansDisjoint (AccountView.dataPtr dex) DexOff.size (AccountView.dataPtr mkt) MktOff.size →
-      spansDisjoint (AccountView.dataPtr dex) DexOff.size (AccountView.dataPtr pflL) PflOff.size →
-      spansDisjoint (AccountView.dataPtr dex) DexOff.size (AccountView.dataPtr pflS) PflOff.size →
-      spansDisjoint (AccountView.dataPtr mkt) MktOff.size (AccountView.dataPtr pflL) PflOff.size →
-      spansDisjoint (AccountView.dataPtr mkt) MktOff.size (AccountView.dataPtr pflS) PflOff.size →
-      spansDisjoint (AccountView.dataPtr pflL) PflOff.size (AccountView.dataPtr pflS) PflOff.size →
+      spansDisjoint (AccountView.dataPtr dex) DexOff.size (AccountView.dataPtr pfl) PflOff.size →
+      spansDisjoint (AccountView.dataPtr mkt) MktOff.size (AccountView.dataPtr pfl) PflOff.size →
       s.readU8 (dex + ABI.accIsWritableOffset) ≠ 0 →
       s.readU8 (mkt + ABI.accIsWritableOffset) ≠ 0 →
-      s.readU8 (pflL + ABI.accIsWritableOffset) ≠ 0 →
-      s.readU8 (pflS + ABI.accIsWritableOffset) ≠ 0 →
-      accKey s pflL ≠ accKey s pflS →
+      s.readU8 (pfl + ABI.accIsWritableOffset) ≠ 0 →
       accOwner s dex = readPubkey s progId → s.readU64 (dex + ABI.accDataLenOffset) = DexOff.size →
       s.readU32 (AccountView.dataPtr dex + 0) = MAGIC_DEX →
       accOwner s mkt = readPubkey s progId → s.readU64 (mkt + ABI.accDataLenOffset) = MktOff.size →
       s.readU32 (AccountView.dataPtr mkt + 0) = MAGIC_MARKET →
-      accOwner s pflL = readPubkey s progId → s.readU64 (pflL + ABI.accDataLenOffset) = PflOff.size →
-      s.readU32 (AccountView.dataPtr pflL + 0) = MAGIC_PORTFOLIO →
-      accOwner s pflS = readPubkey s progId → s.readU64 (pflS + ABI.accDataLenOffset) = PflOff.size →
-      s.readU32 (AccountView.dataPtr pflS + 0) = MAGIC_PORTFOLIO →
+      accOwner s pfl = readPubkey s progId → s.readU64 (pfl + ABI.accDataLenOffset) = PflOff.size →
+      s.readU32 (AccountView.dataPtr pfl + 0) = MAGIC_PORTFOLIO →
       accKey s dex = readPubkey s (AccountView.dataPtr mkt + MktOff.dex) →
-      accKey s dex = readPubkey s (AccountView.dataPtr pflL + PflOff.dex) →
-      accKey s dex = readPubkey s (AccountView.dataPtr pflS + PflOff.dex) →
+      accKey s dex = readPubkey s (AccountView.dataPtr pfl + PflOff.dex) →
       s.readU8 (AccountView.dataPtr mkt + MktOff.status) = STATUS_WINDDOWN →
       (s.readU64 (AccountView.dataPtr mkt + MktOff.windDownSlot)).toNat +
         (s.readU64 (AccountView.dataPtr mkt + MktOff.exitWindow)).toNat < 2 ^ 64 →
       s.slot ≥ s.readU64 (AccountView.dataPtr mkt + MktOff.windDownSlot) +
-        s.readU64 (AccountView.dataPtr mkt + MktOff.exitWindow) →
-      slotL.toNat < 8 → slotS.toNat < 8 →
-      s.readU8 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.active) ≠ 0 →
-      s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.marketId) =
+               s.readU64 (AccountView.dataPtr mkt + MktOff.exitWindow) →
+      slotIdx.toNat < 8 →
+      s.readU8 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.active) ≠ 0 →
+      s.readU64 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.marketId) =
         s.readU64 (AccountView.dataPtr mkt + MktOff.marketId) →
-      (∀ j : Nat, j < slotL.toNat →
-        s.readU8 (Program.legPtrAt (AccountView.dataPtr pflL) (UInt64.ofNat j) + LegOff.active) = 0 ∨
-        s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) (UInt64.ofNat j) + LegOff.marketId) ≠
+      (∀ j : Nat, j < slotIdx.toNat →
+        s.readU8 (Program.legPtrAt (AccountView.dataPtr pfl) (UInt64.ofNat j) + LegOff.active) = 0 ∨
+        s.readU64 (Program.legPtrAt (AccountView.dataPtr pfl) (UInt64.ofNat j) + LegOff.marketId) ≠
           s.readU64 (AccountView.dataPtr mkt + MktOff.marketId)) →
-      accKey s mkt = readPubkey s (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.market) →
-      s.readU8 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.side) = SIDE_LONG →
-      0 < (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.rawBasis)).toNat →
-      s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.entryK) =
-        s.readU64 (AccountView.dataPtr mkt + MktOff.kLong) →
-      s.readU8 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.active) ≠ 0 →
-      s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.marketId) =
-        s.readU64 (AccountView.dataPtr mkt + MktOff.marketId) →
-      (∀ j : Nat, j < slotS.toNat →
-        s.readU8 (Program.legPtrAt (AccountView.dataPtr pflS) (UInt64.ofNat j) + LegOff.active) = 0 ∨
-        s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) (UInt64.ofNat j) + LegOff.marketId) ≠
-          s.readU64 (AccountView.dataPtr mkt + MktOff.marketId)) →
-      accKey s mkt = readPubkey s (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.market) →
-      s.readU8 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.side) = SIDE_SHORT →
-      0 < (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.rawBasis)).toNat →
-      s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.entryK) =
-        s.readU64 (AccountView.dataPtr mkt + MktOff.kShort) →
-      0 < (s.readU64 (AccountView.dataPtr mkt + MktOff.oiLong)).toNat →
-      0 < (s.readU64 (AccountView.dataPtr mkt + MktOff.oiShort)).toNat →
+      (STACK_MEM_HI.toNat ≤ (AccountView.keyPtr mkt).toNat ∧ (AccountView.keyPtr mkt).toNat + 32 ≤ 2 ^ 64) →
+      accKey s mkt = readPubkey s (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.market) →
+      (s.readU8 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.side) = SIDE_LONG ∨
+       s.readU8 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.side) = SIDE_SHORT) →
+      0 < (s.readU64 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.rawBasis)).toNat →
+      s.readU64 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.entryK) =
+        s.readU64 (AccountView.dataPtr mkt +
+          if s.readU8 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.side) == SIDE_LONG
+          then MktOff.kLong else MktOff.kShort) →
+      (s.readU64 (AccountView.dataPtr mkt + MktOff.adlLong)).toNat ≤ ADL_ONE.toNat →
+      (s.readU64 (AccountView.dataPtr mkt + MktOff.adlShort)).toNat ≤ ADL_ONE.toNat →
+      1 ≤ (s.readU64 (AccountView.dataPtr mkt + MktOff.activeLegs)).toNat →
+      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.posPnl)).toNat ≤
+        (s.readU64 (AccountView.dataPtr mkt + MktOff.totalPosPnl)).toNat →
+      (s.readU64 (AccountView.dataPtr mkt + MktOff.realizedPool)).toNat ≤
+        (s.readU64 (AccountView.dataPtr dex + DexOff.totalResidual)).toNat →
+      (s.readU64 (AccountView.dataPtr pfl + PflOff.capital)).toNat +
+        (s.readU64 (AccountView.dataPtr pfl + PflOff.totalLockedMm)).toNat +
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.posPnl)).toNat < 2 ^ 64 →
+      (s.readU64 (AccountView.dataPtr dex + DexOff.totalCapital)).toNat +
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.posPnl)).toNat < 2 ^ 64 →
+      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.lockedMm)).toNat ≤
+        (s.readU64 (AccountView.dataPtr pfl + PflOff.totalLockedMm)).toNat →
+      Liveness.LegSyncBounds (AccountView.dataPtr mkt) (AccountView.dataPtr pfl) slotIdx
+        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pfl) slotIdx + LegOff.rawBasis)) s →
+      (let lp := Program.legPtrAt (AccountView.dataPtr pfl) slotIdx
+       let rOff := if s.readU8 (lp + LegOff.side) == SIDE_LONG then MktOff.rawBasisLong else MktOff.rawBasisShort
+       (s.readU64 (lp + LegOff.rawBasis)).toNat ≤ (s.readU64 (AccountView.dataPtr mkt + rOff)).toNat) →
       (s.readU64 (AccountView.dataPtr mkt + MktOff.oiLong)).toNat ≤
         (s.readU64 (AccountView.dataPtr mkt + MktOff.rawBasisLong)).toNat →
       (s.readU64 (AccountView.dataPtr mkt + MktOff.oiShort)).toNat ≤
         (s.readU64 (AccountView.dataPtr mkt + MktOff.rawBasisShort)).toNat →
-      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.rawBasis)).toNat ≤
-        (s.readU64 (AccountView.dataPtr mkt + MktOff.rawBasisLong)).toNat →
-      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.rawBasis)).toNat ≤
-        (s.readU64 (AccountView.dataPtr mkt + MktOff.rawBasisShort)).toNat →
-      (s.readU64 (AccountView.dataPtr mkt + MktOff.adlLong)).toNat ≤ ADL_ONE.toNat →
-      (s.readU64 (AccountView.dataPtr mkt + MktOff.adlShort)).toNat ≤ ADL_ONE.toNat →
-      2 ≤ (s.readU64 (AccountView.dataPtr mkt + MktOff.activeLegs)).toNat →
-      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.posPnl)).toNat +
-        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.posPnl)).toNat ≤
-        (s.readU64 (AccountView.dataPtr mkt + MktOff.totalPosPnl)).toNat →
-      (s.readU64 (AccountView.dataPtr mkt + MktOff.realizedPool)).toNat ≤
-        (s.readU64 (AccountView.dataPtr dex + DexOff.totalResidual)).toNat →
-      (s.readU64 (AccountView.dataPtr dex + DexOff.totalCapital)).toNat +
-        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.posPnl)).toNat +
-        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.posPnl)).toNat < 2 ^ 64 →
-      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.lockedMm)).toNat ≤
-        (s.readU64 (AccountView.dataPtr pflL + PflOff.totalLockedMm)).toNat →
-      (s.readU64 (AccountView.dataPtr pflL + PflOff.capital)).toNat +
-        (s.readU64 (AccountView.dataPtr pflL + PflOff.totalLockedMm)).toNat +
-        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.posPnl)).toNat < 2 ^ 64 →
-      (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.lockedMm)).toNat ≤
-        (s.readU64 (AccountView.dataPtr pflS + PflOff.totalLockedMm)).toNat →
-      (s.readU64 (AccountView.dataPtr pflS + PflOff.capital)).toNat +
-        (s.readU64 (AccountView.dataPtr pflS + PflOff.totalLockedMm)).toNat +
-        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.posPnl)).toNat < 2 ^ 64 →
-      S10LegSyncBounds (AccountView.dataPtr mkt) (AccountView.dataPtr pflL) slotL
-        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflL) slotL + LegOff.rawBasis)) s →
-      S10LegSyncBounds (AccountView.dataPtr mkt) (AccountView.dataPtr pflS) slotS
-        (s.readU64 (Program.legPtrAt (AccountView.dataPtr pflS) slotS + LegOff.rawBasis)) s →
-      (STACK_MEM_HI.toNat ≤ (AccountView.keyPtr mkt).toNat ∧ (AccountView.keyPtr mkt).toNat + 32 ≤ 2 ^ 64) →
       let mData := AccountView.dataPtr mkt
+      let lp := Program.legPtrAt (AccountView.dataPtr pfl) slotIdx
+      let isL := s.readU8 (lp + LegOff.side) == SIDE_LONG
+      let oiOff := if isL then MktOff.oiLong else MktOff.oiShort
+      let rOff := if isL then MktOff.rawBasisLong else MktOff.rawBasisShort
+      let act0 := s.readU64 (mData + MktOff.activeLegs)
       let rSum0 := (s.readU64 (mData + MktOff.rawBasisLong)).toNat + (s.readU64 (mData + MktOff.rawBasisShort)).toNat
-      ∃ ixPtr s', Program.dispatch ixPtr s = .ok () s' ∧
-        (ixPtr = in13L ∨ ixPtr = in13S ∨ ixPtr = in15) ∧
+      ∃ s', Program.dispatch input s = .ok () s' ∧
+        (s'.readU64 (mData + MktOff.activeLegs)).toNat = act0.toNat - 1 ∧
+        (s'.readU64 (mData + MktOff.activeLegs)).toNat < act0.toNat ∧
         (s'.readU64 (mData + MktOff.rawBasisLong)).toNat + (s'.readU64 (mData + MktOff.rawBasisShort)).toNat < rSum0 ∧
         (s'.readU64 (mData + MktOff.oiLong)).toNat ≤ (s'.readU64 (mData + MktOff.rawBasisLong)).toNat ∧
-        (s'.readU64 (mData + MktOff.oiShort)).toNat ≤ (s'.readU64 (mData + MktOff.rawBasisShort)).toNat) :=
-  ⟨fun rawSum Step hProg s0 => Liveness.p8_winddown_progress_liveness_bounded_steps rawSum Step hProg s0,
+        (s'.readU64 (mData + MktOff.oiShort)).toNat ≤ (s'.readU64 (mData + MktOff.rawBasisShort)).toNat ∧
+        (s.readU64 (lp + LegOff.rawBasis) = s.readU64 (mData + rOff) →
+          (s'.readU64 (mData + oiOff)).toNat = 0 ∧ (s'.readU64 (mData + rOff)).toNat = 0)) :=
+  ⟨fun Inv activeLegs Step hProg s0 hInv0 =>
+     Liveness.p8_winddown_activeLegs_bounded_termination Inv activeLegs Step hProg s0 hInv0,
    fun h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
        h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42
-       h43 h44 h45 h46 h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 h57 h58 h59 h60 h61 h62
-       h63 h64 h65 h66 h67 h68 h69 h70 h71 h72 h73 h74 h75 h76 h77 h78 h79 h80 h81 h82
-       h83 h84 h85 h86 =>
-     Liveness.s10_winddown_step_progress
+       h43 h44 h45 h46 h47 h48 h49 h50 h51 =>
+     Liveness.change1_winddown_step_progress
        h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
        h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h40 h41 h42
-       h43 h44 h45 h46 h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 h57 h58 h59 h60 h61 h62
-       h63 h64 h65 h66 h67 h68 h69 h70 h71 h72 h73 h74 h75 h76 h77 h78 h79 h80 h81 h82
-       h83 h84 h85 h86⟩
+       h43 h44 h45 h46 h47 h48 h49 h50 h51⟩
 
 /-! ===========================================================================
     SECTION 6: W1 (`SanitizedTx` / `execMultiIxTx`) & W4 (FROZEN `LoaderLinkedTrace`)
@@ -3773,9 +3715,9 @@ export _root_.Percolator.Verify.T5 (op4_updateOracle_exact_k_direction_and_fundi
 export _root_.Percolator.Verify.KernelSpecs (kernel_syncLegMargins_active_margin_spec kernel_tradeCore_effQtyPos_spec)
 export _root_.Percolator.Verify.Liveness (verifyLegFreshAgainstMkt_active_margin_ge_minMm)
 
--- S8 / Gap 8 + Gap 5 + S10: Constructive deficit-mode wind-down, P8 outage-exit bundle, & S10 bounded termination
+-- S8 / Gap 8 + Gap 5 + Change 1: Constructive deficit-mode wind-down, P8 outage-exit bundle, & Change 1 bounded termination
 export _root_.Percolator.Verify.Liveness (op14_startWindDown_deficitMode_succeeds p8_all_outage_exit_ops_constructive
-  p8_winddown_progress_liveness_bounded_steps s10_winddown_step_progress)
+  p8_winddown_progress_liveness_bounded_steps p8_winddown_activeLegs_bounded_termination change1_winddown_step_progress)
 
 -- Gaps 6, 7 & 10: Compiled saturating gain, senior repayment, and fronting payout guards
 export _root_.Percolator.Verify.T10 (compiled_creditSatGain_exact compiled_creditMarketFromLoser_senior_repayment

@@ -1681,19 +1681,6 @@ fn ix_start_wind_down(prog: Address, mkt: Address, caller: Address) -> Instructi
     }
 }
 
-fn ix_force_close_pair(prog: Address, dex: Address, mkt: Address, pfl_l: Address, pfl_s: Address) -> Instruction {
-    Instruction {
-        program_id: prog,
-        accounts: vec![
-            AccountMeta::new(dex, false),
-            AccountMeta::new(mkt, false),
-            AccountMeta::new(pfl_l, false),
-            AccountMeta::new(pfl_s, false),
-        ],
-        data: vec![15],
-    }
-}
-
 fn ix_resolve_market(prog: Address, dex: Address, mkt: Address) -> Instruction {
     Instruction {
         program_id: prog,
@@ -2129,7 +2116,8 @@ fn main() {
         // Wind down & clean up stale_mkt so global invariants stay clean
         send_ok(&mut svm, ix_start_wind_down(prog_id, stale_mkt, keeper.pubkey()), &payer, &[&payer, &keeper]);
         set_slot(&mut svm, sl_now + 25);
-        send_ok(&mut svm, ix_force_close_pair(prog_id, dex, stale_mkt, st_pfl, attacker_pfl), &payer, &[&payer]);
+        send_ok(&mut svm, ix_clear_dead_leg(prog_id, dex, stale_mkt, st_pfl), &payer, &[&payer]);
+        send_ok(&mut svm, ix_clear_dead_leg(prog_id, dex, stale_mkt, attacker_pfl), &payer, &[&payer]);
         send_ok(&mut svm, ix_resolve_market(prog_id, dex, stale_mkt), &payer, &[&payer]);
         send_ok(&mut svm, ix_tombstone_market(prog_id, stale_mkt), &payer, &[&payer]);
         // Refresh BTC/ETH/SCAM oracles so they remain fresh after the 25-slot jump
@@ -2300,7 +2288,7 @@ fn main() {
     println!("[PASS] Suite 5: All 5 Runtime Security Regression Tests Rejected Cleanly!");
 
     // =========================================================================
-    // SUITE 6: Post-ADL ClearDeadLeg + Full WindDown -> ForceClosePair ->
+    // SUITE 6: Post-ADL ClearDeadLeg + Full WindDown -> Single-Leg Op 13 Close ->
     //          ResolveMarket -> ClaimResolved -> WithdrawInsurance -> Tombstone!
     // =========================================================================
     let adl_mkt = create_prog_acc(&mut svm, &prog_id, MKT_SIZE);
@@ -2344,20 +2332,22 @@ fn main() {
     assert_eq!(read_u8(&svm, &adl_mkt, MKT_DEFICIT_MODE), 0);
 
     // Market recovered! Re-open a fresh pair (T1 adds collateral, opens Long 1 vs T2 Short 1),
-    // go stale -> permissionless WindDown -> ForceClosePair -> Resolve -> WithdrawIns -> Tombstone!
+    // go stale -> permissionless WindDown -> Single-leg Op 13 ClearDeadLeg -> Resolve -> WithdrawIns -> Tombstone!
     send_ok_assert_log(&mut svm, ix_deposit_collateral(prog_id, dex, t1_pfl, t1.pubkey(), t1_tok, mint, dex_vault, TOKEN_PROGRAM_ID, 50 * POS_SCALE), &payer, &[&payer, &t1], "Program log: 0x4,");
     send_ok(&mut svm, ix_trade(prog_id, dex, adl_mkt, t1_pfl, t1.pubkey(), t2_pfl, t2.pubkey(), 0, POS_SCALE), &payer, &[&payer, &t1, &t2]);
     send_err_custom(&mut svm, Instruction { program_id: prog_id, accounts: vec![AccountMeta::new(adl_mkt, false)], data: vec![3] }, &payer, &[&payer], 123, "Removed Op 3 UpdateMarketAuth fails Custom(123)");
+    send_err_custom(&mut svm, Instruction { program_id: prog_id, accounts: vec![AccountMeta::new(dex, false), AccountMeta::new(adl_mkt, false), AccountMeta::new(t1_pfl, false), AccountMeta::new(t2_pfl, false)], data: vec![15] }, &payer, &[&payer], 123, "Removed Op 15 ForceClosePair fails Custom(123)");
     send_err(&mut svm, ix_start_wind_down(prog_id, adl_mkt, keeper.pubkey()), &payer, &[&payer, &keeper], "StartWindDown while oracle fresh");
 
     // Advance slot past maxStaleness (20) -> permissionless WindDown!
     let s6_wd = get_slot(&svm) + 25;
     set_slot(&mut svm, s6_wd);
     send_ok(&mut svm, ix_start_wind_down(prog_id, adl_mkt, keeper.pubkey()), &payer, &[&payer, &keeper]);
-    send_err(&mut svm, ix_force_close_pair(prog_id, dex, adl_mkt, t1_pfl, t2_pfl), &payer, &[&payer], "ForceClosePair during exitWindow");
-    // Advance past exitWindow (10) -> permissionless ForceClosePair!
+    send_err_custom(&mut svm, ix_clear_dead_leg(prog_id, dex, adl_mkt, t1_pfl), &payer, &[&payer], 117, "ClearDeadLeg during exitWindow fails Custom(117)");
+    // Advance past exitWindow (10) -> permissionless single-leg Op 13 ClearDeadLeg closes each leg!
     set_slot(&mut svm, s6_wd + 12);
-    send_ok_assert_log(&mut svm, ix_force_close_pair(prog_id, dex, adl_mkt, t1_pfl, t2_pfl), &payer, &[&payer], "Program log: 0x6,");
+    send_ok(&mut svm, ix_clear_dead_leg(prog_id, dex, adl_mkt, t1_pfl), &payer, &[&payer]);
+    send_ok(&mut svm, ix_clear_dead_leg(prog_id, dex, adl_mkt, t2_pfl), &payer, &[&payer]);
     send_ok_assert_log(&mut svm, ix_resolve_market(prog_id, dex, adl_mkt), &payer, &[&payer], "Program log: 0x7,");
     // If T2 still has any unclaimed posPnl leg on adl_mkt, claim it!
     let _ = send_ixs_try(&mut svm, &[ix_claim_resolved(prog_id, dex, adl_mkt, t2_pfl)], &payer, &[&payer]);
@@ -3753,7 +3743,7 @@ fn main() {
     }
 
     // 11.8 CRANK WORST-CASE WIND-DOWN SWEEP ACROSS ALL 8 MARKETS:
-    //   Advance past `maxStaleness = 200` -> permissionless StartWindDown on all 8 -> advance exitWindow -> ForceClosePair + ClearDeadLeg + ResolveMarket!
+    //   Advance past `maxStaleness = 200` -> permissionless StartWindDown on all 8 -> advance exitWindow -> single-leg Op 13 ClearDeadLeg + ResolveMarket!
     w_slot += 205;
     set_slot(&mut svm, w_slot);
     for i in 0..MAX_LEGS {
@@ -3764,21 +3754,11 @@ fn main() {
     let mut max_fc_cu = 0u64;
     let mut max_res_cu = 0u64;
     for i in 0..MAX_LEGS {
-        // Force-close all (Long, Short) pairs among the 4 portfolios until OI == 0
-        for _round in 0..6 {
-            if read_u64(&svm, &w_mkts[i], MKT_OI_LONG) == 0 { break; }
-            for &p_l in &w_all_pfls {
-                for &p_s in &w_all_pfls {
-                    if p_l == p_s { continue; }
-                    if let Ok(cu) = send_ixs_try(&mut svm, &[ix_force_close_pair(prog_id, w_dex, w_mkts[i], p_l, p_s)], &payer, &[&payer]) {
-                        max_fc_cu = max_fc_cu.max(cu);
-                    }
-                }
-            }
-        }
-        // Clear any remaining post-ADL dead legs on market i
+        // Close all open legs individually via permissionless Op 13 ClearDeadLeg until OI == 0
         for &p in &w_all_pfls {
-            let _ = send_ixs_try(&mut svm, &[ix_clear_dead_leg(prog_id, w_dex, w_mkts[i], p)], &payer, &[&payer]);
+            if let Ok(cu) = send_ixs_try(&mut svm, &[ix_clear_dead_leg(prog_id, w_dex, w_mkts[i], p)], &payer, &[&payer]) {
+                max_fc_cu = max_fc_cu.max(cu);
+            }
         }
         let cu_res = send_ok(&mut svm, ix_resolve_market(prog_id, w_dex, w_mkts[i]), &payer, &[&payer]);
         max_res_cu = max_res_cu.max(cu_res);

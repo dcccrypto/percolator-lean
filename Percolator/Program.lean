@@ -1346,8 +1346,7 @@ def sideCapAndRedU64 (oiSide rMktSide rLeg qty : UInt64) : SolanaM UInt64 := do
   SolanaM.require (red > 0 && rLeg >= red && rMktSide >= red) PErr.invalidParams
   return red
 
-/-- Shared bilateral OI + rawBasis + derived-ADL reduction for BOTH `tradeCore` (`mode = 1`)
-    and `handleForceClosePair` (`Op 15`). -/
+/-- Shared bilateral OI + rawBasis + derived-ADL reduction for `tradeCore` (`mode = 1`). -/
 def bilateralReduceCore (mData fLData fSData : Ptr) (slotL slotS qty redL redS curSlot : UInt64)
     (requirePosRemEff clearDeficitIfFlat : Bool) : SolanaM Unit := do
   let oiL ← loadU64 mData MktOff.oiLong
@@ -1891,6 +1890,31 @@ def handleLiquidate (input : Ptr) : SolanaM Unit := do
   freeLegIfEmpty fData slotIdx
   log64 EvtTag.liquidate ((mid <<< 8) ||| mode.toUInt64) rawClose liqFee shortfall
 
+/-- Single-leg side update for `handleClearDeadLeg` (`Op 13`):
+    - `isWindDown == false` (`STATUS_ACTIVE`): requires `oiSide == 0` (dead post-ADL leg),
+      subtracts `rawB` from `rawSide`, and stores `deriveAdlU64 oi r'`.
+    - `isWindDown == true` (`STATUS_WINDDOWN`): reduces `oiSide` by `⌊rawB * oiSide / r⌋`
+      (snapping to `oiSide` when `rawB == r`), subtracts `rawB` from `rawSide`, and
+      stores `deriveAdlU64 oi' r'`. -/
+def closeSingleLegSide (mData : Ptr) (oiOff rawOff adlOff rawB : UInt64) (isWindDown : Bool) : SolanaM Unit := do
+  let oi ← loadU64 mData oiOff
+  let r  ← loadU64 mData rawOff
+  if !isWindDown then
+    SolanaM.require (oi == 0) PErr.nonzeroOi
+    let r' ← checkedSub64 r rawB
+    storeU64 mData rawOff r'
+    storeU64 mData adlOff (← deriveAdlU64 oi r')
+  else
+    let r' ← checkedSub64 r rawB
+    let oiRed ←
+      if oi == 0 || r == 0 then pure 0
+      else if rawB == r then pure oi
+      else mulDiv64 rawB oi r
+    let oi' ← checkedSub64 oi oiRed
+    storeU64 mData oiOff oi'
+    storeU64 mData rawOff r'
+    storeU64 mData adlOff (← deriveAdlU64 oi' r')
+
 def handleClearDeadLeg (input : Ptr) : SolanaM Unit := do
   let (dex, mkt, pfl, _, progId) ← parseStrict3 input PErr.aliasedAccounts
   requireWritable dex; requireWritable mkt; requireWritable pfl
@@ -1906,6 +1930,9 @@ def handleClearDeadLeg (input : Ptr) : SolanaM Unit := do
   let st ← loadU8 mData MktOff.status
   SolanaM.require (st == STATUS_ACTIVE || st == STATUS_WINDDOWN) PErr.invalidStatus
   let curSlot ← getClockSlot
+  if st == STATUS_WINDDOWN then
+    let unlockSlot ← checkedAdd64 (← loadU64 mData MktOff.windDownSlot) (← loadU64 mData MktOff.exitWindow)
+    SolanaM.require (curSlot >= unlockSlot) PErr.exitWindowActive
   let mid ← loadU64 mData MktOff.marketId
   let slotIdx ← findLegLoop fData mid 0
   SolanaM.require (slotIdx < MAX_LEGS) PErr.legNotFound
@@ -1918,27 +1945,9 @@ def handleClearDeadLeg (input : Ptr) : SolanaM Unit := do
   let _ ← settleAndRefreshLeg dData mData fData slotIdx curSlot false
 
   if side == SIDE_LONG then
-    let oiL ← loadU64 mData MktOff.oiLong
-    let rL  ← loadU64 mData MktOff.rawBasisLong
-    let rL' ← checkedSub64 rL rawB
-    let capL ←
-      if oiL == 0 || rL == 0 then pure 0
-      else if oiL == rL then pure (if rawB < oiL then rawB else oiL)
-      else mulDiv64 rawB oiL rL
-    SolanaM.require (oiL == 0 || (st == STATUS_WINDDOWN && capL == 0 && oiL <= rL')) PErr.nonzeroOi
-    storeU64 mData MktOff.rawBasisLong rL'
-    storeU64 mData MktOff.adlLong (← deriveAdlU64 oiL rL')
+    closeSingleLegSide mData MktOff.oiLong MktOff.rawBasisLong MktOff.adlLong rawB (st == STATUS_WINDDOWN)
   else
-    let oiS ← loadU64 mData MktOff.oiShort
-    let rS  ← loadU64 mData MktOff.rawBasisShort
-    let rS' ← checkedSub64 rS rawB
-    let capS ←
-      if oiS == 0 || rS == 0 then pure 0
-      else if oiS == rS then pure (if rawB < oiS then rawB else oiS)
-      else mulDiv64 rawB oiS rS
-    SolanaM.require (oiS == 0 || (st == STATUS_WINDDOWN && capS == 0 && oiS <= rS')) PErr.nonzeroOi
-    storeU64 mData MktOff.rawBasisShort rS'
-    storeU64 mData MktOff.adlShort (← deriveAdlU64 oiS rS')
+    closeSingleLegSide mData MktOff.oiShort MktOff.rawBasisShort MktOff.adlShort rawB (st == STATUS_WINDDOWN)
 
   storeU8  lp LegOff.side SIDE_FLAT
   storeU64 lp LegOff.rawBasis 0
@@ -1966,62 +1975,6 @@ def handleStartWindDown (input : Ptr) : SolanaM Unit := do
 
   storeU8  mData MktOff.status STATUS_WINDDOWN
   storeU64 mData MktOff.windDownSlot curSlot
-
-def handleForceClosePair (input : Ptr) : SolanaM Unit := do
-  let (dex, mkt, pflL, pflS, _, progId) ← parseStrict4 input PErr.aliasedAccounts
-  requireWritable dex; requireWritable mkt; requireWritable pflL; requireWritable pflS
-  requireKeyNe (AccountView.keyPtr pflL) (AccountView.keyPtr pflS) PErr.aliasedAccounts
-  checkOwnedMagic dex  progId DexOff.size MAGIC_DEX
-  checkOwnedMagic mkt  progId MktOff.size MAGIC_MARKET
-  checkOwnedMagic pflL progId PflOff.size MAGIC_PORTFOLIO
-  checkOwnedMagic pflS progId PflOff.size MAGIC_PORTFOLIO
-  let dData  := AccountView.dataPtr dex
-  let mData  := AccountView.dataPtr mkt
-  let fLData := AccountView.dataPtr pflL
-  let fSData := AccountView.dataPtr pflS
-  requireKeyEq (AccountView.keyPtr dex) (mData  + MktOff.dex) PErr.dexMismatch
-  requireKeyEq (AccountView.keyPtr dex) (fLData + PflOff.dex) PErr.dexMismatch
-  requireKeyEq (AccountView.keyPtr dex) (fSData + PflOff.dex) PErr.dexMismatch
-
-  SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_WINDDOWN) PErr.invalidStatus
-  let curSlot ← getClockSlot
-  let unlockSlot ← checkedAdd64 (← loadU64 mData MktOff.windDownSlot) (← loadU64 mData MktOff.exitWindow)
-  SolanaM.require (curSlot >= unlockSlot) PErr.exitWindowActive
-
-  let mid ← loadU64 mData MktOff.marketId
-  let slotL ← findLegLoop fLData mid 0
-  let slotS ← findLegLoop fSData mid 0
-  SolanaM.require (slotL < MAX_LEGS && slotS < MAX_LEGS) PErr.legNotFound
-  let lpL := legPtrAt fLData slotL
-  let lpS := legPtrAt fSData slotS
-  requireKeyEq (AccountView.keyPtr mkt) (lpL + LegOff.market) PErr.marketMismatch
-  requireKeyEq (AccountView.keyPtr mkt) (lpS + LegOff.market) PErr.marketMismatch
-  SolanaM.require ((← loadU8 lpL LegOff.side) == SIDE_LONG && (← loadU8 lpS LegOff.side) == SIDE_SHORT) PErr.invalidSide
-
-  let _ ← settleAndRefreshLeg dData mData fLData slotL curSlot false
-  let _ ← settleAndRefreshLeg dData mData fSData slotS curSlot false
-
-  let rLegL ← loadU64 lpL LegOff.rawBasis
-  let rLegS ← loadU64 lpS LegOff.rawBasis
-  let oiL ← loadU64 mData MktOff.oiLong
-  let oiS ← loadU64 mData MktOff.oiShort
-  let rMktL ← loadU64 mData MktOff.rawBasisLong
-  let rMktS ← loadU64 mData MktOff.rawBasisShort
-  SolanaM.require (rLegL > 0 && rLegS > 0 && rMktL > 0 && rMktS > 0 && oiL > 0 && oiS > 0) PErr.nonzeroOi
-  let capL ←
-    if oiL == rMktL then pure (if rLegL < oiL then rLegL else oiL)
-    else do let c ← mulDiv64 rLegL oiL rMktL; pure (if c < oiL then c else oiL)
-  let capS ←
-    if oiS == rMktS then pure (if rLegS < oiS then rLegS else oiS)
-    else do let c ← mulDiv64 rLegS oiS rMktS; pure (if c < oiS then c else oiS)
-  let q := if capL < capS then capL else capS
-  SolanaM.require (q > 0) PErr.invalidParams
-  let redL ← sideCapAndRedU64 oiL rMktL rLegL q
-  let redS ← sideCapAndRedU64 oiS rMktS rLegS q
-  bilateralReduceCore mData fLData fSData slotL slotS q redL redS curSlot false true
-  freeLegIfEmpty fLData slotL
-  freeLegIfEmpty fSData slotS
-  log64 EvtTag.forceClose mid q (oiL - q) curSlot
 
 def handleResolveMarket (input : Ptr) : SolanaM Unit := do
   let (dex, mkt, _, progId) ← parseStrict2 input PErr.aliasedAccounts
@@ -2478,7 +2431,6 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == IxOp.liquidate           then handleLiquidate input
   else if op == IxOp.clearDeadLeg        then handleClearDeadLeg input
   else if op == IxOp.startWindDown       then handleStartWindDown input
-  else if op == IxOp.forceClosePair      then handleForceClosePair input
   else if op == IxOp.resolveMarket       then handleResolveMarket input
   else if op == IxOp.claimResolved       then handleClaimResolved input
   else if op == IxOp.tombstoneMarket     then handleTombstoneMarket input
