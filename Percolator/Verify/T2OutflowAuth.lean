@@ -9,9 +9,10 @@
       - **Op 7 (`WithdrawCollateral`)**: `owner` signed, `accKey owner = pfl.owner`,
         `amount ≤ pfl.capital`, `vaultPda.key = dex.vaultPda`, `mint.key = dex.quoteMint`,
         `tokProg.key = splTokenProgId`, `destTok.key ≠ vaultPda.key`.
-      - **Op 9 (`WithdrawInsurance`)**: `lp` signed, `accKey lp = receipt.owner`,
-        `receipt.market = mkt.key`, `payout = ⌊burnShares * ins / totSh⌋ ≤ ins`,
-        `vaultPda.key = dex.vaultPda`, `tokProg.key = splTokenProgId`.
+      - **Op 9 (`WithdrawInsurance`)**: `insAuth` signed,
+        `accKey insAuth = mkt.insuranceAuth ≠ Pubkey.zero` (birth-frozen insurance authority),
+        `0 < amount ≤ mkt.insurance`, `mkt.dex = dex.key`,
+        `vaultPda.key = dex.vaultPda`, `tokProg.key = splTokenProgId`, `destTok.key ≠ vaultPda.key`.
       - **Op 12 (`Liquidate`)**: `mkt.status = STATUS_ACTIVE`, `pfl` holds an active nonzero leg
         in `mkt` (`leg.market = mkt.key`), `shortfall > 0 ∨ eq < legMm` (unhealthy only!),
         **S1(a) strict mode/shortfall separation**: `mode = 0 → 0 < shortfall.toNat` (Pure ADL
@@ -21,7 +22,7 @@
         leg in `mkt`, credits exact pro-rata `pay = ⌊posPnl * resNum / resDen⌋` to `pfl.capital`
         (0 direct SPL outflow; subsequently withdrawable ONLY via Op 7 with `pfl.owner` signing!).
       - **Op 21 (`ClaimReward`)**: `rewAuth` signed, `accKey rewAuth = mkt.rewardRecipient ≠ 0`
-        (birth-immutable pinned reward module; receives 100% of trade fees under `MktOff.size = 360`),
+        (birth-immutable pinned reward module; receives 100% of trade fees under `MktOff.size = 400`),
         `0 < claimAmt ≤ mkt.rewardAccrued`.
       - **All 16 other live opcodes (`0, 2, 4, 5, 6, 8, 10, 11, 13..16, 18, 19, 22, 23`)**:
         ZERO SPL debits out of `vaultTok` (Op 2 `CreateMarket` performs ZERO SPL transfers;
@@ -176,42 +177,57 @@ theorem op7_withdraw_outflow_authorized {input : Ptr} {s s' : SvmState}
     UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true hPosB)⟩
 
 /-- **Op 9 (`WithdrawInsurance`) Outflow Authorization**:
-    Directly on compiled `Program.handleWithdrawInsurance`:
-    proves `lp` signed AND `accKey s lp = readPubkey s (receipt.dataPtr + InsOff.owner)`,
-    `receipt.market = mkt.key`, `mkt.dex = dex.key`, `vaultPda.key = dex.vaultPda`,
-    `tokProg.key = splTokenProgId`, `destTok.key ≠ vaultPda.key` (zero fronting checks in v2!). -/
+    Directly on compiled `Program.handleWithdrawInsurance` (7-account `parseStrict7`):
+    proves `insAuth` signed AND `accKey s insAuth = readPubkey s (mkt.dataPtr + MktOff.insuranceAuth) ≠ Pubkey.zero`,
+    `mkt.dex = dex.key`, `vaultPda.key = dex.vaultPda`, `mint.key = dex.quoteMint`,
+    `tokProg.key = splTokenProgId`, `destTok.key ≠ vaultPda.key`, and `0 < amount ≤ mkt.insurance`. -/
 theorem op9_withdrawInsurance_outflow_authorized {input : Ptr} {s s' : SvmState}
     (h : Program.handleWithdrawInsurance input s = .ok () s') :
-    ∃ (dex mkt receipt lp destTok mint vaultPda tokProg : AccountView) (ix : LeanSVM.ByteSlice) (progId : Ptr),
-      parseStrict8 input PErr.aliasedAccounts s = .ok (dex, mkt, receipt, lp, destTok, mint, vaultPda, tokProg, ix, progId) s ∧
-      s.readU8 (lp + ABI.accIsSignerOffset) ≠ 0 ∧
-      accKey s lp = readPubkey s (AccountView.dataPtr receipt + InsOff.owner) ∧
-      accKey s mkt = readPubkey s (AccountView.dataPtr receipt + InsOff.market) ∧
+    ∃ (dex mkt insAuth destTok mint vaultPda tokProg : AccountView)
+      (ix : LeanSVM.ByteSlice) (progId : Ptr) (amount : UInt64),
+      parseStrict7 input PErr.aliasedAccounts s =
+        .ok (dex, mkt, insAuth, destTok, mint, vaultPda, tokProg, ix, progId) s ∧
+      s.readU8 (insAuth + ABI.accIsSignerOffset) ≠ 0 ∧
+      readPubkey s (AccountView.dataPtr mkt + MktOff.insuranceAuth) ≠ Pubkey.zero ∧
+      accKey s insAuth = readPubkey s (AccountView.dataPtr mkt + MktOff.insuranceAuth) ∧
       accKey s dex = readPubkey s (AccountView.dataPtr mkt + MktOff.dex) ∧
       accKey s tokProg = splTokenProgId ∧
       accKey s mint = readPubkey s (AccountView.dataPtr dex + DexOff.quoteMint) ∧
       accKey s vaultPda = readPubkey s (AccountView.dataPtr dex + DexOff.vaultPda) ∧
-      accKey s destTok ≠ accKey s vaultPda := by
+      accKey s destTok ≠ accKey s vaultPda ∧
+      amount = s.readU64 (ix.ptr + 1) ∧
+      0 < amount.toNat ∧
+      amount.toNat ≤ (s.readU64 (AccountView.dataPtr mkt + MktOff.insurance)).toNat := by
   unfold Program.handleWithdrawInsurance at h
-  rcases (do_bind_pure_ok_iff (PureM.parseStrict8 _ _) ..).mp h with ⟨⟨dex, mkt, receipt, lp, destTok, mint, vaultPda, tokProg, ix, progId⟩, h0, k⟩
+  rcases (do_bind_pure_ok_iff (PureM.parseStrict7 _ _) ..).mp h with ⟨⟨dex, mkt, insAuth, destTok, mint, vaultPda, tokProg, ix, progId⟩, h0, k⟩
   rcases (do_require_bind_ok ..).mp k with ⟨_, k⟩
   rcases (do_bind_pure_ok_iff (pureM_prog_requireSigner _) ..).mp k with ⟨_, hSig, k⟩
-  iterate 3 (rcases (do_bind_pure_ok_iff (pureM_prog_requireWritable _) ..).mp k with ⟨_, _, k⟩)
-  iterate 3 (rcases (do_bind_pure_ok_iff (pureM_prog_checkOwnedMagic _ _ _ _) ..).mp k with ⟨_, _, k⟩)
+  iterate 4 (rcases (do_bind_pure_ok_iff (pureM_prog_requireWritable _) ..).mp k with ⟨_, _, k⟩)
+  iterate 2 (rcases (do_bind_pure_ok_iff (pureM_prog_checkOwnedMagic _ _ _ _) ..).mp k with ⟨_, _, k⟩)
   rcases (do_bind_pure_ok_iff (pureM_prog_requireKeyEq _ _ _) ..).mp k with ⟨_, hDex, k⟩
-  rcases (do_bind_pure_ok_iff (pureM_prog_requireKeyEq _ _ _) ..).mp k with ⟨_, hOwn, k⟩
-  rcases (do_bind_pure_ok_iff (pureM_prog_requireKeyEq _ _ _) ..).mp k with ⟨_, hMkt, k⟩
-  have k := peel_ld64 (peel_ld64 k)
+  have k := peel_ld8 k
   rcases (do_require_bind_ok ..).mp k with ⟨_, k⟩
+  rcases (do_bind_pure_ok_iff (pureM_prog_pubkeyIsZero _) ..).mp k with ⟨isZ, hZ, k⟩
+  rcases (prog_pubkeyIsZero_ok_iff ..).mp hZ with ⟨rfl, _⟩
+  rcases (do_require_bind_ok ..).mp k with ⟨hNZB, k⟩
+  have hNZ : readPubkey s (AccountView.dataPtr mkt + MktOff.insuranceAuth) ≠ Pubkey.zero := by
+    intro heq; rw [heq] at hNZB; simp at hNZB
+  rcases (do_bind_pure_ok_iff (pureM_prog_requireKeyEq _ _ _) ..).mp k with ⟨_, hAuth, k⟩
   rcases (do_bind_pure_ok_iff (pureM_prog_checkDexVaultAndMint _ _ _ _) ..).mp k with ⟨_, hVM, k⟩
-  rcases (do_bind_pure_ok_iff (pureM_prog_requireKeyNe _ _ _) ..).mp k with ⟨_, hNe, _⟩
-  exact ⟨dex, mkt, receipt, lp, destTok, mint, vaultPda, tokProg, ix, progId,
-    h0, ((prog_requireSigner_ok_iff ..).mp hSig).1, ((prog_requireKeyEq_ok_iff ..).mp hOwn).1,
-    ((prog_requireKeyEq_ok_iff ..).mp hMkt).1, ((prog_requireKeyEq_ok_iff ..).mp hDex).1,
+  rcases (do_bind_pure_ok_iff (pureM_prog_requireKeyNe _ _ _) ..).mp k with ⟨_, hNe, k⟩
+  have k := peel_ld64 k
+  rcases (do_require_bind_ok ..).mp k with ⟨hPosB, k⟩
+  have k := peel_ld64 k
+  rcases (do_require_bind_ok ..).mp k with ⟨hLeB, _⟩
+  exact ⟨dex, mkt, insAuth, destTok, mint, vaultPda, tokProg, ix, progId, s.readU64 (ix.ptr + 1),
+    h0, ((prog_requireSigner_ok_iff ..).mp hSig).1, hNZ, ((prog_requireKeyEq_ok_iff ..).mp hAuth).1,
+    ((prog_requireKeyEq_ok_iff ..).mp hDex).1,
     ((prog_checkDexVaultAndMint_ok_iff ..).mp hVM).2.2.2.1,
     ((prog_checkDexVaultAndMint_ok_iff ..).mp hVM).2.2.2.2.1,
     ((prog_checkDexVaultAndMint_ok_iff ..).mp hVM).2.2.2.2.2.1,
-    ((prog_requireKeyNe_ok_iff ..).mp hNe).1⟩
+    ((prog_requireKeyNe_ok_iff ..).mp hNe).1, rfl,
+    UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true hPosB),
+    UInt64.le_iff_toNat_le.mp (of_decide_eq_true hLeB)⟩
 
 /-- **Op 12 (`Liquidate`) Outflow Authorization + S1(a) Mode/Shortfall Separation**:
     Directly on compiled `Program.handleLiquidate`:
@@ -355,7 +371,7 @@ theorem op12_liquidate_outflow_authorized {input : Ptr} {s s' : SvmState}
     exact readU64_eq_of_mem_eq_outside (by omega) hClkOut (fun x hx => by unfold inSpan at hx; omega)
   have hU64M : a1.readU64 (AccountView.dataPtr mkt + MktOff.marketId) =
       s.readU64 (AccountView.dataPtr mkt + MktOff.marketId) := by
-    have : MktOff.marketId.toNat = 8 := rfl; have : MktOff.size.toNat = 368 := rfl
+    have : MktOff.marketId.toNat = 8 := rfl; have : MktOff.size.toNat = 400 := rfl
     have ha := u64_add_toNat_noWrap (a := AccountView.dataPtr mkt) (b := MktOff.marketId) (by omega)
     exact readU64_eq_of_mem_eq_outside (by omega) hClkOut (fun x hx => by unfold inSpan at hx; omega)
   refine ⟨by rw [← hU8P LegOff.active (by decide)]; exact hAct,
@@ -470,14 +486,18 @@ inductive VaultOutflowClass (input : Ptr) (s s' : SvmState) : Prop where
       (hVault : accKey s vaultPda = readPubkey s (AccountView.dataPtr dex + DexOff.vaultPda))
       (hTok : accKey s tokProg = splTokenProgId)
       (hPos : 0 < amount.toNat)
-  /-- Op 9 (`WithdrawInsurance`): strictly receipt-owner-signed! -/
+  /-- Op 9 (`WithdrawInsurance`): strictly signed by nonzero birth-frozen `mkt.insuranceAuth`,
+      `0 < amount ≤ mkt.insurance`! -/
   | withdrawInsurance
-      (dex mkt receipt lp destTok mint vaultPda tokProg : AccountView)
-      (hSig : s.readU8 (lp + ABI.accIsSignerOffset) ≠ 0)
-      (hOwn : accKey s lp = readPubkey s (AccountView.dataPtr receipt + InsOff.owner))
-      (hMkt : accKey s mkt = readPubkey s (AccountView.dataPtr receipt + InsOff.market))
+      (dex mkt insAuth destTok mint vaultPda tokProg : AccountView) (amount : UInt64)
+      (hSig : s.readU8 (insAuth + ABI.accIsSignerOffset) ≠ 0)
+      (hNZ : readPubkey s (AccountView.dataPtr mkt + MktOff.insuranceAuth) ≠ Pubkey.zero)
+      (hAuth : accKey s insAuth = readPubkey s (AccountView.dataPtr mkt + MktOff.insuranceAuth))
       (hVault : accKey s vaultPda = readPubkey s (AccountView.dataPtr dex + DexOff.vaultPda))
       (hTok : accKey s tokProg = splTokenProgId)
+      (hNe : accKey s destTok ≠ accKey s vaultPda)
+      (hBound : 0 < amount.toNat ∧
+                amount.toNat ≤ (s.readU64 (AccountView.dataPtr mkt + MktOff.insurance)).toNat)
   /-- Op 12 (`Liquidate`): strictly active market + nonzero active leg + S1(a) mode/shortfall separation! -/
   | liquidate
       (dex mkt pfl liqTok mint vaultPda tokProg : AccountView) (slotIdx : UInt64)
@@ -532,9 +552,11 @@ theorem vault_debit_authorized {input : Ptr} {s s' : SvmState}
     exact .withdrawCollateral dex pfl owner destTok mint vaultPda tokProg amt hSig hOwn hVault hTok hPos
   rcases (do_ite_ok_iff ..).mp k with ⟨h, _⟩ | ⟨_, k⟩; · exact .nonDebiting op (by simp [op, beq_iff_eq.mp h])
   rcases (do_ite_ok_iff ..).mp k with ⟨_, k9⟩ | ⟨_, k⟩
-  · obtain ⟨dex, mkt, receipt, lp, destTok, mint, vaultPda, tokProg, _, _, _, hSig, hOwn, hMkt, _, hTok, _, hVault, _⟩ :=
+  · obtain ⟨dex, mkt, insAuth, destTok, mint, vaultPda, tokProg, _, _, amt,
+      _, hSig, hNZ, hAuth, _, hTok, _, hVault, hNe, _, hPos, hLe⟩ :=
       op9_withdrawInsurance_outflow_authorized k9
-    exact .withdrawInsurance dex mkt receipt lp destTok mint vaultPda tokProg hSig hOwn hMkt hVault hTok
+    exact .withdrawInsurance dex mkt insAuth destTok mint vaultPda tokProg amt
+      hSig hNZ hAuth hVault hTok hNe ⟨hPos, hLe⟩
   rcases (do_ite_ok_iff ..).mp k with ⟨h, _⟩ | ⟨_, k⟩; · exact .nonDebiting op (by simp [op, beq_iff_eq.mp h])
   rcases (do_ite_ok_iff ..).mp k with ⟨h, _⟩ | ⟨_, k⟩; · exact .nonDebiting op (by simp [op, beq_iff_eq.mp h])
   rcases (do_ite_ok_iff ..).mp k with ⟨_, k12⟩ | ⟨_, k⟩

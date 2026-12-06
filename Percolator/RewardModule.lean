@@ -150,17 +150,17 @@ def epochRolloverNat (Q B Bvirt : Nat) : Nat :=
   Q - epochQuotePaidNat Q B Bvirt
 
 /-- Once-per-epoch self-calibrating virtual-reserve rate update (`reserveRateE6`):
-    - Healthy epoch (`B ≥ B_virt ∧ B > 0 ∧ Q > 0`): `clamp(clearedRate, MIN_RATE_E6, MAX_RATE_E6)`
-      (NEVER divides by 4 -> strictly non-decreasing on healthy epochs, blocking `#111` collapse!).
-    - Under-filled dust-bid epoch (`0 < B < B_virt`): keeps `prevRate` unchanged (`clamp(prevRate, MIN_RATE_E6, MAX_RATE_E6)`),
-      blocking dust-bid rate halving attacks!
-    - Truly empty epoch (`B == 0`, e.g. 1000x token pump with 0 quote paid out):
-      `max MIN_RATE_E6 (prevRate / 2)`. -/
+    - Healthy epoch (`B ≥ B_virt ∧ B > 0 ∧ Q > 0`): `min(MAX_RATE_E6, 2 * prevRate, max(MIN_RATE_E6, clearedRate))`
+      (non-decreasing on healthy epochs AND strictly bounded to at most 2× upward per epoch!).
+    - Genuine partial fill (`B ≥ ceil(B_virt / 4)`): keeps `prevRate` stable (`clamp(prevRate, MIN_RATE_E6, MAX_RATE_E6)`).
+    - Empty OR dust-only epoch (`B == 0 ∨ B * 4 < B_virt`): halves `prevRate` down toward `MIN_RATE_E6`
+      (`max MIN_RATE_E6 (prevRate / 2)`), so a 1-atom dust bid can NEVER freeze epoch decay! -/
 def nextReserveRateNat (prevRate Q B Bvirt : Nat) : Nat :=
+  let upCap := min 1_000_000_000_000 (prevRate * 2)
   if B ≥ Bvirt ∧ B > 0 ∧ Q > 0 then
     let clearedRate := (B * 1_000_000) / Q
-    min 1_000_000_000_000 (max 1_000 clearedRate)
-  else if B > 0 then
+    min upCap (max 1_000 clearedRate)
+  else if B > 0 ∧ B * 4 ≥ Bvirt then
     min 1_000_000_000_000 (max 1_000 prevRate)
   else
     max 1_000 (prevRate / 2)
@@ -265,41 +265,58 @@ theorem spam_bid_monotone_of_pos (Q b B Bvirt Δb : Nat) (hpos : B + Bvirt > 0) 
   exact Nat.div_le_div_left (by omega) hpos
 
 /-- **THEOREM 6 (`reserveRate_halves_on_empty_epoch` — Closes Gap R3 & `#111`)**:
-    On a truly empty epoch (`B = 0`, 0 quote spent), `nextReserveRateNat` halves `prevRate` down toward
+    On an empty epoch (`B = 0`, 0 quote spent), `nextReserveRateNat` halves `prevRate` down toward
     `MIN_RATE_E6 = 1_000` (so a 1000x token pump never permanently freezes rewards, yet rate never hits `1`!). -/
 theorem reserveRate_halves_on_empty_epoch (prevRate Q Bvirt : Nat) :
     nextReserveRateNat prevRate Q 0 Bvirt = max 1_000 (prevRate / 2) ∧
     1_000 ≤ nextReserveRateNat prevRate Q 0 Bvirt := by
   unfold nextReserveRateNat
+  dsimp only
   have h1 : ¬ (0 ≥ Bvirt ∧ 0 > 0 ∧ Q > 0) := by omega
-  have h2 : ¬ (0 > 0) := by omega
+  have h2 : ¬ (0 > 0 ∧ 0 * 4 ≥ Bvirt) := by omega
   rw [ite_eq_right_of_eq_false _ _ (eq_false h1), ite_eq_right_of_eq_false _ _ (eq_false h2)]
   exact ⟨rfl, Nat.le_max_left 1_000 _⟩
 
-/-- **THEOREM 6b (`reserveRate_unchanged_on_dust_bid` — Closes `#111` Dust-Bid Rate Collapse)**:
-    A nonzero underfilled dust bid (`0 < B < B_virt`) can NEVER halve or lower `reserveRateE6`! -/
-theorem reserveRate_unchanged_on_dust_bid (prevRate Q B Bvirt : Nat)
-    (hpos : 0 < B) (hunder : B < Bvirt) (hlo : 1_000 ≤ prevRate) (hhi : prevRate ≤ 1_000_000_000_000) :
-    nextReserveRateNat prevRate Q B Bvirt = prevRate := by
+/-- **THEOREM 6b (`reserveRate_dust_bid_cannot_freeze`)**:
+    A dust bid (`B * 4 < B_virt`, e.g. a 1-atom grief bid on an inflated epoch) can NEVER freeze
+    `reserveRateE6` decay — it STILL halves `prevRate` down toward `MIN_RATE_E6`! -/
+theorem reserveRate_dust_bid_cannot_freeze (prevRate Q B Bvirt : Nat)
+    (hdust : B * 4 < Bvirt) :
+    nextReserveRateNat prevRate Q B Bvirt = max 1_000 (prevRate / 2) := by
   unfold nextReserveRateNat
-  have hnot : ¬ (B ≥ Bvirt ∧ B > 0 ∧ Q > 0) := by omega
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hnot), ite_eq_left_of_eq_true _ _ (eq_true hpos)]
-  omega
+  dsimp only
+  have h1 : ¬ (B ≥ Bvirt ∧ B > 0 ∧ Q > 0) := by omega
+  have h2 : ¬ (B > 0 ∧ B * 4 ≥ Bvirt) := by omega
+  rw [ite_eq_right_of_eq_false _ _ (eq_false h1), ite_eq_right_of_eq_false _ _ (eq_false h2)]
+
+/-- **THEOREM 6d (`reserveRate_ratchet_bounded_2x`)**:
+    Across EVERY epoch (`Q, B, B_virt`), `nextReserveRateNat` stays inside `[MIN_RATE_E6, min(MAX_RATE_E6, 2 * prevRate)]` —
+    blocking uncapped single-epoch upward ratchets to `MAX_RATE_E6`! -/
+theorem reserveRate_ratchet_bounded_2x (prevRate Q B Bvirt : Nat)
+    (hlo : 1_000 ≤ prevRate) (hhi : prevRate ≤ 1_000_000_000_000) :
+    1_000 ≤ nextReserveRateNat prevRate Q B Bvirt ∧
+    nextReserveRateNat prevRate Q B Bvirt ≤ min 1_000_000_000_000 (prevRate * 2) := by
+  unfold nextReserveRateNat
+  dsimp only
+  split
+  · omega
+  · split <;> omega
 
 /-- **THEOREM 6c (`reserveRate_non_decreasing_on_healthy_epoch` — Closes `#111` Healthy-Epoch Collapse)**:
     Whenever `B ≥ ceil(Q * prevRate / 10^6)` (`B ≥ B_virt`) with `Q > 0` and `prevRate ≤ MAX_RATE_E6`,
-    `nextReserveRateNat` NEVER drops below `prevRate`! -/
+    `nextReserveRateNat` NEVER drops below `prevRate` (and never exceeds `2 * prevRate`)! -/
 theorem reserveRate_non_decreasing_on_healthy_epoch (prevRate Q B Bvirt : Nat)
     (hQ : 0 < Q) (hB : 0 < B) (hge : B ≥ Bvirt)
     (hbv : Bvirt * 1_000_000 ≥ Q * prevRate) (hhi : prevRate ≤ 1_000_000_000_000) :
     prevRate ≤ nextReserveRateNat prevRate Q B Bvirt := by
   unfold nextReserveRateNat
+  dsimp only
   rw [ite_eq_left_of_eq_true _ _ (eq_true ⟨hge, hB, hQ⟩)]
   have hmul : Q * prevRate ≤ B * 1_000_000 :=
     Nat.le_trans hbv (Nat.mul_le_mul_right 1_000_000 hge)
   have hdiv : prevRate ≤ (B * 1_000_000) / Q :=
     (Nat.le_div_iff_mul_le hQ).mpr (by rw [Nat.mul_comm]; exact hmul)
-  exact Nat.le_min.mpr ⟨hhi, Nat.le_trans hdiv (Nat.le_max_right 1_000 _)⟩
+  exact Nat.le_min.mpr ⟨Nat.le_min.mpr ⟨hhi, by omega⟩, Nat.le_trans hdiv (Nat.le_max_right 1_000 _)⟩
 
 /-- **THEOREM 7 (`feeSplit_exact_conservation`)**:
     Core trade-fee split (`rewFee = floor(fee2 * rewBps / 10000)`, `insFee = fee2 - rewFee`)
@@ -412,6 +429,30 @@ def checkInitializedTokAcc (tokAcc tokProg mint ownerKeyPtr : AccountView) : Sol
   SolanaM.require (← pubkeyEq (tData + 32) (AccountView.keyPtr ownerKeyPtr)) RErr.vaultMismatch
   SolanaM.require ((← loadU8 tData 108) == 1) RErr.vaultMismatch -- AccountState::Initialized
 
+/-- Cryptographically verify that `rewAuthPda` is NOT a top-level signer AND matches the exact
+    Solana PDA `SHA-256("rewm"(4B) || cfg.key(32B) || bump(1B) || progId(32B) || "ProgramDerivedAddress"(21B))`.
+    Closes `#16` 4.1a: blocks an attacker from supplying an EOA as `rewAuthPda`! -/
+@[noinline] def verifyRewAuthPda (cfg rewAuthPda : AccountView) (bump : UInt8) (progId : Ptr) :
+    SolanaM Unit := do
+  SolanaM.require (!(← AccountView.isSigner rewAuthPda)) RErr.recipientBad
+  let buf ← stackAlloc 144
+  storeU32 buf 0  TAG_REW_AUTH
+  storeU8  buf 4  bump
+  storeU64 buf 8  0x446d6172676f7250 -- "ProgramD"
+  storeU64 buf 16 0x6441646576697265 -- "erivedAd"
+  storeU32 buf 24 0x73657264         -- "dres"
+  storeU8  buf 28 0x73               -- "s"
+  let vec := buf + 32
+  storeU64 vec 0  buf;                       storeU64 vec 8  4
+  storeU64 vec 16 (AccountView.keyPtr cfg);  storeU64 vec 24 32
+  storeU64 vec 32 (buf + 4);                 storeU64 vec 40 1
+  storeU64 vec 48 progId;                    storeU64 vec 56 32
+  storeU64 vec 64 (buf + 8);                 storeU64 vec 72 21
+  let outPtr := buf + 112
+  let rc ← sysSha256 vec 5 outPtr
+  SolanaM.require (rc == 0) Err.invalidAccountData
+  SolanaM.require (← pubkeyEq outPtr (AccountView.keyPtr rewAuthPda)) RErr.recipientBad
+
 /-- Outlined PDA-signed SPL Token / Token-2022 `Burn` (`op = 8`, 344B stack, 0 heap). -/
 @[noinline] def tokenBurnSigned (tokenProg account mint authority : AccountView)
     (amount : UInt64) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
@@ -470,25 +511,28 @@ def checkInitializedTokAcc (tokAcc tokProg mint ownerKeyPtr : AccountView) : Sol
   SolanaM.require (rc == 0) rc
 
 /-- Pure overflow-free runtime self-calibration matching `nextReserveRateNat`!
-    - Healthy (`B >= B_virt ∧ B > 0 ∧ Q > 0`): clamps `clearedRate = floor(B * 10^6 / Q)` into `[MIN_RATE_E6, MAX_RATE_E6]`
-      (NO `/ 4` slash -> strictly non-decreasing on healthy epochs!).
-    - Nonzero dust/underfilled (`0 < B < B_virt`): leaves `prevRate` unchanged (clamped to `[MIN_RATE_E6, MAX_RATE_E6]`).
-    - Truly empty (`B == 0`): halves `prevRate` down to `max(MIN_RATE_E6, prevRate / 2)`. -/
+    - Healthy (`B >= B_virt ∧ B > 0 ∧ Q > 0`): clamps `clearedRate = floor(B * 10^6 / Q)` into
+      `[MIN_RATE_E6, min(MAX_RATE_E6, 2 * prevRate)]` (bounded 2× upward ratchet, non-decreasing!).
+    - Genuine partial fill (`B >= ceil(B_virt / 4)`): leaves `prevRate` unchanged (clamped to `[MIN_RATE_E6, MAX_RATE_E6]`).
+    - Empty or dust-only (`B == 0 || B < ceil(B_virt / 4)`): halves `prevRate` down to `max(MIN_RATE_E6, prevRate / 2)`
+      so a 1-atom dust bid can NEVER freeze `reserveRateE6` decay! -/
 def nextReserveRateU64 (prevRate Q B Bvirt : UInt64) : SolanaM UInt64 := do
+  let upCap := if prevRate >= (MAX_RATE_E6 >>> 1) then MAX_RATE_E6 else (prevRate <<< 1)
   if B >= Bvirt && B > 0 && Q > 0 then
     if B / Q >= 1_000_000 then
-      return MAX_RATE_E6
+      return upCap
     let clearedRate ← mulDiv64 B POS_SCALE Q
-    if clearedRate < MIN_RATE_E6 then return MIN_RATE_E6
-    else if clearedRate > MAX_RATE_E6 then return MAX_RATE_E6
-    else return clearedRate
-  else if B > 0 then
-    if prevRate < MIN_RATE_E6 then return MIN_RATE_E6
-    else if prevRate > MAX_RATE_E6 then return MAX_RATE_E6
-    else return prevRate
+    let r1 := if clearedRate < MIN_RATE_E6 then MIN_RATE_E6 else clearedRate
+    return if r1 > upCap then upCap else r1
   else
-    let half := prevRate >>> 1
-    return if half < MIN_RATE_E6 then MIN_RATE_E6 else half
+    let qMin := (Bvirt + 3) >>> 2
+    if B > 0 && B >= qMin then
+      if prevRate < MIN_RATE_E6 then return MIN_RATE_E6
+      else if prevRate > MAX_RATE_E6 then return MAX_RATE_E6
+      else return prevRate
+    else
+      let half := prevRate >>> 1
+      return if half < MIN_RATE_E6 then MIN_RATE_E6 else half
 
 /-! ### 5 Minimal O(1) Zero-Admin-Rug Instructions -/
 
@@ -591,6 +635,7 @@ def handleInitReward (input : Ptr) : SolanaM Unit := do
   let epochSlots        ← loadU64 ix.ptr 4
   let minBatchQuote     ← loadU64 ix.ptr 12
   let initReserveRateE6 ← loadU64 ix.ptr 20
+  verifyRewAuthPda cfg rewAuthPda bump progId
   SolanaM.require (burnMode <= 1) RErr.badBurnMode
   SolanaM.require (epochSlots >= MIN_EPOCH_SLOTS && epochSlots <= MAX_EPOCH_SLOTS) PErr.invalidParams
   SolanaM.require (minBatchQuote >= 1) PErr.invalidParams

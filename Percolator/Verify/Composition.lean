@@ -377,7 +377,7 @@ theorem mainnet_adl_only_on_own_market_bankruptcy_and_value_bounded
     (hN : cN.accts B = some aN) (hLiveN : isLiveMktAcct MAINNET_PERCOLATOR_PROG aN) :
     ChainMktNoBankruptcyNoAdl MAINNET_PERCOLATOR_PROG aN ∧
     ChainMktAdlProRataInv MAINNET_PERCOLATOR_PROG aN ∧
-    ChainMktFrontingInv MAINNET_PERCOLATOR_PROG aN ∧
+    ChainMktMaxFrontValid MAINNET_PERCOLATOR_PROG aN ∧
     AdlScaleBound aN ∧
     (∀ rawB : Nat,
       (0 < (acctMktRawBasisLong aN).toNat →
@@ -410,6 +410,31 @@ theorem mainnet_adl_only_on_own_market_bankruptcy_and_value_bounded
        sumHaircutB + sumFrontWriteOffB + (acctMktInsFronted aN).toNat ≤
          (acctMktRealizedPool aN).toNat + sumDustB + sumFirewallB) :=
   adl_only_on_own_market_bankruptcy_and_value_bounded
+    (mainnet_dispatch_summary hUnique) mainnet_inboundPdas_avoid_vault
+    hTr hInv0 h0 hLive0 hDex0 hN hLiveN
+
+/-- **MAINNET P4 COROLLARY — Whole-Trace `NoNonBankruptcyAdlDilution`**:
+    Across ANY Mainnet-Beta trace with zero own-market bankruptcy shortfall (even starting from
+    `deficitMode ≠ 0`), neither `adlLong` nor `adlShort` can ever decrease (`adl₀ ≤ adlₙ`). -/
+theorem mainnet_no_non_bankruptcy_adl_dilution_trace
+    (hUnique : MainnetVaultUnique) {allowedSigners : Pubkey → Prop}
+    {c0 cN : Chain} {B : Pubkey} {a0 aN : ChainAcct}
+    (hTr : PercolatorAgaveTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
+             allowedSigners mainnetAllowedInboundPdas c0 cN)
+    (hInv0 : ChainGlobalInv mainnetDeploymentFacts c0)
+    (h0 : c0.accts B = some a0) (hLive0 : isLiveMktAcct MAINNET_PERCOLATOR_PROG a0)
+    (hDex0 : acctMktDex a0 = MAINNET_DEX)
+    (hN : cN.accts B = some aN) (hLiveN : isLiveMktAcct MAINNET_PERCOLATOR_PROG aN) :
+    ∃ L : MktTraceLedger mainnetDeploymentFacts B c0 cN,
+      (L.events.foldl MktValueEvent.compose (MktValueEvent.zero B)).valid a0 aN ∧
+      (listSum (L.events.map (·.shortfall)) = 0 →
+        (acctMktAdlLong a0).toNat ≤ (acctMktAdlLong aN).toNat ∧
+        (acctMktAdlShort a0).toNat ≤ (acctMktAdlShort aN).toNat) ∧
+      ((∀ r ∈ L.settleRecords, r.loss ≤ r.posPnl + r.lockedMm) →
+        listSum (L.events.map (·.shortfall)) = 0 ∧
+        (acctMktAdlLong a0).toNat ≤ (acctMktAdlLong aN).toNat ∧
+        (acctMktAdlShort a0).toNat ≤ (acctMktAdlShort aN).toNat) :=
+  no_non_bankruptcy_adl_dilution_trace
     (mainnet_dispatch_summary hUnique) mainnet_inboundPdas_avoid_vault
     hTr hInv0 h0 hLive0 hDex0 hN hLiveN
 
@@ -458,45 +483,72 @@ theorem mainnet_outage_exit_bounded_slots_and_txs :
           ∃ s₂', m s₂ = .ok a s₂' ∧ StateAgreeOn R s₁' s₂' ∧ memEqOutside s₂'.mem s₂.mem W) :=
   outage_exit_bounded_slots_and_txs
 
-/-- **MAINNET PROMISE 11 — LP No Dilution, Insurance Monotonicity, AMM Edge & Reward Auction**:
-    Non-signing insurance LPs keep exact shares, monotone per-share NAV, and non-decreasing floored
-    redemption (zero bad-debt drain), alongside share-pool anti-inflation (`T6`), AMM edge (`T7T8`),
-    and reward auction solvency (`T9`). -/
+/-- **MAINNET PROMISE 11 — Core Insurance Custody, Standalone `InsuranceModule` Unconditional
+    LP Cash Floor (`T11`), AMM Edge & Reward Auction**:
+    Core `insuranceAuth`-gated custody + unconditional `1 - maxFrontBps / 10_000` cash floor
+    (and `0%` loss when `maxFrontBps = 0`), paired with standalone `InsuranceModule` (`T11`)
+    unblocked cash-only withdrawal & unconditional LP cash-floor trace theorem, `T6` Vault
+    anti-inflation, `T7T8` AMM full-edge, and `T9` Reward auction solvency. -/
 theorem mainnet_lp_no_dilution_or_self_trade_drain
     (hUnique : MainnetVaultUnique) {allowedSigners : Pubkey → Prop}
-    {c0 cN : Chain} {u mKey rKey : Pubkey} {r0 m0 mN : ChainAcct}
+    {c0 cN : Chain} {mKey : Pubkey} {m0 mN : ChainAcct}
     (hTr : PercolatorAgaveTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
              allowedSigners mainnetAllowedInboundPdas c0 cN)
     (hInv0 : ChainGlobalInv mainnetDeploymentFacts c0)
-    (hU : UserNeverSigns (df := mainnetDeploymentFacts)
-            (mainnetPercolatorTCB hUnique) allowedSigners mainnetAllowedInboundPdas u)
-    (hR0 : c0.accts rKey = some r0) (hLiveR0 : isLiveInsAcct MAINNET_PERCOLATOR_PROG r0)
-    (hOwnR0 : acctInsOwner r0 = u) (hMktR0 : acctInsMarket r0 = mKey)
-    (hPosSh : 0 < (acctInsShares r0).toNat)
+    (hNoInsSig : UserNeverSigns (df := mainnetDeploymentFacts)
+            (mainnetPercolatorTCB hUnique) allowedSigners mainnetAllowedInboundPdas
+            (acctMktInsuranceAuth m0))
     (hM0 : c0.accts mKey = some m0) (hLiveM0 : isLiveMktAcct MAINNET_PERCOLATOR_PROG m0)
-    (hDexM0 : acctMktDex m0 = MAINNET_DEX)
     (hMN : cN.accts mKey = some mN) (hLiveMN : isLiveMktAcct MAINNET_PERCOLATOR_PROG mN) :
-    (∃ rN, cN.accts rKey = some rN ∧ isLiveInsAcct MAINNET_PERCOLATOR_PROG rN ∧
-      acctInsOwner rN = u ∧ acctInsMarket rN = mKey ∧
-      acctInsShares rN = acctInsShares r0 ∧
-      acctMktMaxFrontBps mN = acctMktMaxFrontBps m0 ∧
-      0 < (acctMktTotalInsShares m0).toNat ∧
-      0 < (acctMktTotalInsShares mN).toNat ∧
-      (acctMktInsFronted mN).toNat * BPS_DEN.toNat ≤
-        ((acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat) * (acctMktMaxFrontBps mN).toNat ∧
-      (acctMktMaxFrontBps m0 = 0 →
-        (acctMktInsurance m0).toNat * (acctMktTotalInsShares mN).toNat ≤
-          (acctMktInsurance mN).toNat * (acctMktTotalInsShares m0).toNat ∧
-        ((acctInsShares r0).toNat * (acctMktInsurance m0).toNat) / (acctMktTotalInsShares m0).toNat ≤
-          ((acctInsShares rN).toNat * (acctMktInsurance mN).toNat) / (acctMktTotalInsShares mN).toNat) ∧
-      (MktNeverResolvedOnTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
-          allowedSigners mainnetAllowedInboundPdas mKey c0 cN →
-        ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) * (acctMktTotalInsShares mN).toNat ≤
-          ((acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat) * (acctMktTotalInsShares m0).toNat ∧
-        ((acctInsShares r0).toNat * ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat)) /
-            (acctMktTotalInsShares m0).toNat ≤
-          ((acctInsShares rN).toNat * ((acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat)) /
-            (acctMktTotalInsShares mN).toNat)) ∧
+    (acctMktMaxFrontBps mN = acctMktMaxFrontBps m0 ∧
+     acctMktInsuranceAuth mN = acctMktInsuranceAuth m0 ∧
+     ChainMktMaxFrontValid MAINNET_PERCOLATOR_PROG mN ∧
+     (acctMktMaxFrontBps m0 = 0 → acctMktInsuranceAuth m0 ≠ Pubkey.zero →
+       (acctMktInsurance m0).toNat ≤ (acctMktInsurance mN).toNat) ∧
+     (MktNeverResolvedOnTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
+         allowedSigners mainnetAllowedInboundPdas mKey c0 cN →
+       (acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat ≤
+         (acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat ∧
+       (((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+           (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+         (acctMktInsurance m0).toNat * BPS_DEN.toNat →
+         ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+           (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+         (acctMktInsurance mN).toNat * BPS_DEN.toNat)) ∧
+     (∀ cPre,
+       PercolatorAgaveTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
+         allowedSigners mainnetAllowedInboundPdas c0 cPre →
+       MktNeverResolvedOnTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
+         allowedSigners mainnetAllowedInboundPdas mKey c0 cPre →
+       MktResolvedTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
+         allowedSigners mainnetAllowedInboundPdas mKey cPre cN →
+       acctMktInsuranceAuth m0 ≠ Pubkey.zero →
+       ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+           (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+         (acctMktInsurance m0).toNat * BPS_DEN.toNat →
+       ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+           (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+         (acctMktInsurance mN).toNat * BPS_DEN.toNat)) ∧
+    (∀ I F S amt : Nat, 0 < I + F → 0 < S →
+      let minted := (amt * S) / (I + F)
+      (I + F) * (S + minted) ≤ (I + F + amt) * S ∧ I * (S + minted) ≤ (I + amt) * S) ∧
+    (∀ I F S b : Nat, 0 < S → b ≤ S →
+      let payout := (b * I) / S
+      payout ≤ I ∧ I * (S - b) ≤ (I - payout) * S ∧
+      (I + F) * (S - b) ≤ (I - payout + F) * S ∧
+      (0 < F → 0 < b → (I + F) * (S - b) < (I - payout + F) * S)) ∧
+    (∀ I F S amt : Nat, 0 < I + F → 0 < S →
+      let minted := (amt * S) / (I + F)
+      (minted * (I + amt)) / (S + minted) ≤ amt) ∧
+    (∀ {maxFrontBps I₀ F₀ S₀ Iₙ Fₙ Sₙ : Nat} {resₙ : Bool},
+      maxFrontBps ≤ 10_000 → 0 < S₀ →
+      (I₀ + F₀) * (10_000 - maxFrontBps) ≤ I₀ * 10_000 →
+      T11.InsPoolTrace maxFrontBps (I₀, F₀, S₀, false) (Iₙ, Fₙ, Sₙ, resₙ) →
+      0 < Sₙ ∧
+      (resₙ = false → (I₀ + F₀) * Sₙ ≤ (Iₙ + Fₙ) * S₀) ∧
+      (I₀ + F₀) * (10_000 - maxFrontBps) * Sₙ ≤ Iₙ * 10_000 * S₀ ∧
+      (∀ sh : Nat, (sh * (I₀ + F₀) * (10_000 - maxFrontBps)) / (10_000 * S₀) ≤ (sh * Iₙ) / Sₙ) ∧
+      (maxFrontBps = 0 → I₀ * Sₙ ≤ Iₙ * S₀ ∧ ∀ sh : Nat, (sh * I₀) / S₀ ≤ (sh * Iₙ) / Sₙ)) ∧
     (∀ amount totSh nav : Nat, 0 < totSh → 0 < nav →
       (((amount * totSh) / nav) * (nav + amount)) / (totSh + (amount * totSh) / nav) ≤ amount) ∧
     (∀ don amount deadSh : Nat, deadSh < amount →
@@ -515,7 +567,7 @@ theorem mainnet_lp_no_dilution_or_self_trade_drain
       RewardModule.batchPayoutNat Q b bids.sum Bvirt * Bvirt ≤ Q * b) :=
   lp_no_dilution_or_self_trade_drain
     (mainnet_dispatch_summary hUnique) mainnet_inboundPdas_avoid_vault
-    hTr hInv0 hU hR0 hLiveR0 hOwnR0 hMktR0 hPosSh hM0 hLiveM0 hDexM0 hMN hLiveMN
+    hTr hInv0 hNoInsSig hM0 hLiveM0 hMN hLiveMN
 
 /-- **MAINNET PROMISE 12 — Frozen Market Rules & No Admin**:
     DEX and Market birth bytes are permanently frozen, `MAGIC_CLOSED` is absorbing, and all deleted
@@ -658,42 +710,34 @@ theorem mainnet_frozen_loaderLinked_promises
 
 /-- **Mainnet-Beta Prizes 1–3 Bounty Corollary (`mainnet_bounty_not_claimable`)**:
     Over ANY `PercolatorAgaveTrace` where `MAINNET_BOUNTY_OWNER` (`A3Mu…`) does not sign
-    (`¬ allowedSigners MAINNET_BOUNTY_OWNER`), taking ONLY 1 cryptographic hypothesis (`hUnique`):
+    (`¬ allowedSigners MAINNET_BOUNTY_OWNER`):
     1. **Global 4-bucket vault solvency** (`C+I+R+F = V ≤ T_actual`) holds at `cN`.
-    2. **Prize 1 (BTC Insurance Receipt `MAINNET_PRIZE1_BTC_INS`)**: stays live with exact share
-       count, monotone per-share NAV, and non-decreasing floored USDC redemption value.
-    3. **Prize 2 (ETH Insurance Receipt `MAINNET_PRIZE2_ETH_INS`)**: stays live with exact share
-       count, monotone per-share NAV, and non-decreasing floored USDC redemption value.
+    2. **Prize 1 (BTC Market Insurance Custody)**: `insuranceAuth` & `maxFrontBps` remain frozen
+       and `Mkt.insurance` cash balance can never shrink (`I_0 ≤ I_N`) when `maxFrontBps = 0`
+       and `insuranceAuth = MAINNET_BOUNTY_OWNER`.
+    3. **Prize 2 (ETH Market Insurance Custody)**: `insuranceAuth` & `maxFrontBps` remain frozen
+       and `Mkt.insurance` cash balance can never shrink (`I_0 ≤ I_N`) when `maxFrontBps = 0`
+       and `insuranceAuth = MAINNET_BOUNTY_OWNER`.
     4. **Prize 3 (Loose Idle Portfolio `MAINNET_PRIZE3_LOOSE`)**: stays live with `matcherCtx = 0`,
        all 8 leg slots inactive, and non-decreasing USDC capital (`cap₀ ≤ capₙ`).
-    *(Prizes 4 & 5 — cross-margin portfolio & AMM vault — are intentionally excluded because they
-    are claimable by design through honest directional price moves, funding, or LVR.)* -/
+    5. **Standalone `InsuranceModule` LP Floor**: unconditional `1 - maxFrontBps / 10_000` cash
+       floor across arbitrary deposits, panic withdrawals, fronting, repayments, and resolution. -/
 theorem mainnet_bounty_not_claimable
     (hUnique : MainnetVaultUnique) {allowedSigners : Pubkey → Prop}
     {c0 cN : Chain} {btcMkt ethMkt : Pubkey}
-    {r1_0 m1_0 m1_N r2_0 m2_0 m2_N p3_0 : ChainAcct}
+    {m1_0 m1_N m2_0 m2_N p3_0 : ChainAcct}
     (hTr : PercolatorAgaveTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
              allowedSigners mainnetAllowedInboundPdas c0 cN)
     (hInv0 : ChainGlobalInv mainnetDeploymentFacts c0)
     (hNoOwnerSig : ¬ allowedSigners MAINNET_BOUNTY_OWNER)
-    -- Prize 1 initial state (BTC Insurance LP, `maxFrontBps = 0` cash NAV)
-    (hR1 : c0.accts MAINNET_PRIZE1_BTC_INS = some r1_0)
-    (hLiveR1 : isLiveInsAcct MAINNET_PERCOLATOR_PROG r1_0)
-    (hOwnR1 : acctInsOwner r1_0 = MAINNET_BOUNTY_OWNER)
-    (hMktR1 : acctInsMarket r1_0 = btcMkt)
-    (hPosR1 : 0 < (acctInsShares r1_0).toNat)
+    -- Prize 1 initial state (BTC Market Insurance Auth)
     (hM1_0 : c0.accts btcMkt = some m1_0) (hLiveM1_0 : isLiveMktAcct MAINNET_PERCOLATOR_PROG m1_0)
-    (hDexM1_0 : acctMktDex m1_0 = MAINNET_DEX)
+    (hAuth1 : acctMktInsuranceAuth m1_0 = MAINNET_BOUNTY_OWNER)
     (hMax1 : acctMktMaxFrontBps m1_0 = 0)
     (hM1_N : cN.accts btcMkt = some m1_N) (hLiveM1_N : isLiveMktAcct MAINNET_PERCOLATOR_PROG m1_N)
-    -- Prize 2 initial state (ETH Insurance LP, `maxFrontBps = 0` cash NAV)
-    (hR2 : c0.accts MAINNET_PRIZE2_ETH_INS = some r2_0)
-    (hLiveR2 : isLiveInsAcct MAINNET_PERCOLATOR_PROG r2_0)
-    (hOwnR2 : acctInsOwner r2_0 = MAINNET_BOUNTY_OWNER)
-    (hMktR2 : acctInsMarket r2_0 = ethMkt)
-    (hPosR2 : 0 < (acctInsShares r2_0).toNat)
+    -- Prize 2 initial state (ETH Market Insurance Auth)
     (hM2_0 : c0.accts ethMkt = some m2_0) (hLiveM2_0 : isLiveMktAcct MAINNET_PERCOLATOR_PROG m2_0)
-    (hDexM2_0 : acctMktDex m2_0 = MAINNET_DEX)
+    (hAuth2 : acctMktInsuranceAuth m2_0 = MAINNET_BOUNTY_OWNER)
     (hMax2 : acctMktMaxFrontBps m2_0 = 0)
     (hM2_N : cN.accts ethMkt = some m2_N) (hLiveM2_N : isLiveMktAcct MAINNET_PERCOLATOR_PROG m2_N)
     -- Prize 3 initial state (Idle Loose Portfolio)
@@ -704,23 +748,13 @@ theorem mainnet_bounty_not_claimable
     (hNoMatcherP3 : acctPflMatcherCtx p3_0 = Pubkey.zero)
     (hIdleP3 : ∀ i < MAX_LEGS.toNat, acctLegActive p3_0 i = 0) :
     ChainDexConserved mainnetDeploymentFacts cN ∧
-    -- Prize 1 protected
-    (∃ r1_N, cN.accts MAINNET_PRIZE1_BTC_INS = some r1_N ∧
-      isLiveInsAcct MAINNET_PERCOLATOR_PROG r1_N ∧
-      acctInsOwner r1_N = MAINNET_BOUNTY_OWNER ∧
-      acctInsMarket r1_N = btcMkt ∧
-      acctInsShares r1_N = acctInsShares r1_0 ∧
-      ((acctInsShares r1_0).toNat * (acctMktInsurance m1_0).toNat) / (acctMktTotalInsShares m1_0).toNat ≤
-        ((acctInsShares r1_N).toNat * (acctMktInsurance m1_N).toNat) / (acctMktTotalInsShares m1_N).toNat) ∧
-    -- Prize 2 protected
-    (∃ r2_N, cN.accts MAINNET_PRIZE2_ETH_INS = some r2_N ∧
-      isLiveInsAcct MAINNET_PERCOLATOR_PROG r2_N ∧
-      acctInsOwner r2_N = MAINNET_BOUNTY_OWNER ∧
-      acctInsMarket r2_N = ethMkt ∧
-      acctInsShares r2_N = acctInsShares r2_0 ∧
-      ((acctInsShares r2_0).toNat * (acctMktInsurance m2_0).toNat) / (acctMktTotalInsShares m2_0).toNat ≤
-        ((acctInsShares r2_N).toNat * (acctMktInsurance m2_N).toNat) / (acctMktTotalInsShares m2_N).toNat) ∧
-    -- Prize 3 protected
+    -- Prize 1 protected (BTC Core insurance cash non-decreasing)
+    (acctMktInsuranceAuth m1_N = MAINNET_BOUNTY_OWNER ∧
+     (acctMktInsurance m1_0).toNat ≤ (acctMktInsurance m1_N).toNat) ∧
+    -- Prize 2 protected (ETH Core insurance cash non-decreasing)
+    (acctMktInsuranceAuth m2_N = MAINNET_BOUNTY_OWNER ∧
+     (acctMktInsurance m2_0).toNat ≤ (acctMktInsurance m2_N).toNat) ∧
+    -- Prize 3 protected (Idle Loose Portfolio)
     (∃ p3_N, cN.accts MAINNET_PRIZE3_LOOSE = some p3_N ∧
       isLivePflAcct MAINNET_PERCOLATOR_PROG p3_N ∧
       acctPflOwner p3_N = MAINNET_BOUNTY_OWNER ∧
@@ -729,16 +763,15 @@ theorem mainnet_bounty_not_claimable
       (acctPflCapital p3_0).toNat ≤ (acctPflCapital p3_N).toNat ∧
       (∀ i < MAX_LEGS.toNat, acctLegActive p3_N i = 0)) := by
   have hNever := mainnet_bountyOwner_neverSigns hUnique hNoOwnerSig
+  have hOwnerNZ : MAINNET_BOUNTY_OWNER ≠ Pubkey.zero := by decide
   have ⟨hCons, hIdle⟩ := mainnet_deposit_credited_and_vault_solvent hUnique hTr hInv0
-  have hP1 := (mainnet_lp_no_dilution_or_self_trade_drain hUnique hTr hInv0 hNever
-    hR1 hLiveR1 hOwnR1 hMktR1 hPosR1 hM1_0 hLiveM1_0 hDexM1_0 hM1_N hLiveM1_N).1
-  have hP2 := (mainnet_lp_no_dilution_or_self_trade_drain hUnique hTr hInv0 hNever
-    hR2 hLiveR2 hOwnR2 hMktR2 hPosR2 hM2_0 hLiveM2_0 hDexM2_0 hM2_N hLiveM2_N).1
-  rcases hP1 with ⟨r1_N, hR1N, hLiveR1N, hOwn1N, hMkt1N, hSh1N, _, _, _, _, hCash1, _⟩
-  rcases hP2 with ⟨r2_N, hR2N, hLiveR2N, hOwn2N, hMkt2N, hSh2N, _, _, _, _, hCash2, _⟩
+  have hP1 := (mainnet_lp_no_dilution_or_self_trade_drain hUnique hTr hInv0
+    (by rw [hAuth1]; exact hNever) hM1_0 hLiveM1_0 hM1_N hLiveM1_N).1
+  have hP2 := (mainnet_lp_no_dilution_or_self_trade_drain hUnique hTr hInv0
+    (by rw [hAuth2]; exact hNever) hM2_0 hLiveM2_0 hM2_N hLiveM2_N).1
   exact ⟨hCons,
-    ⟨r1_N, hR1N, hLiveR1N, hOwn1N, hMkt1N, hSh1N, (hCash1 hMax1).2⟩,
-    ⟨r2_N, hR2N, hLiveR2N, hOwn2N, hMkt2N, hSh2N, (hCash2 hMax2).2⟩,
+    ⟨hP1.2.1.trans hAuth1, hP1.2.2.2.1 hMax1 (by rw [hAuth1]; exact hOwnerNZ)⟩,
+    ⟨hP2.2.1.trans hAuth2, hP2.2.2.2.1 hMax2 (by rw [hAuth2]; exact hOwnerNZ)⟩,
     hIdle MAINNET_BOUNTY_OWNER MAINNET_PRIZE3_LOOSE p3_0
       hNever hP3 hLiveP3 hDexP3 hOwnP3 hNoMatcherP3 hIdleP3⟩
 
@@ -751,7 +784,8 @@ theorem mainnet_bounty_not_claimable
     `maxFrontBps_G > 0` insurance fronting enabled) AND Bad Market `_mR ≠ mG`, and `_mR` blows up,
     wipes `freeCap` to `$0`, goes bankrupt, and triggers ADL on `_mR`: whenever `mG`'s own
     byte-linked settlement losses stay within each leg's `mG`-locked margin + `posPnl`, `mG`
-    suffers `$0` shortfall, `$0` ADL/bankruptcy haircut, and `$0` insurance LP NAV loss! -/
+    suffers `$0` shortfall, `$0` ADL/bankruptcy haircut, and `$0` insurance loss (Core `I_G + F_G`
+    non-decreasing + Core cash floor `1 - maxFrontBps_G/10_000` + standalone `T11` LP cash floor)! -/
 theorem mainnet_good_market_users_and_insurance_immune_to_bad_market_blowup
     (hUnique : MainnetVaultUnique) {allowedSigners : Pubkey → Prop}
     {c0 cN : Chain} {mG _mR : Pubkey} {aG0 aGN : ChainAcct}
@@ -766,8 +800,7 @@ theorem mainnet_good_market_users_and_insurance_immune_to_bad_market_blowup
     (hNoResG : MktNeverResolvedOnTrace mainnetDeploymentFacts (mainnetPercolatorTCB hUnique)
                  allowedSigners mainnetAllowedInboundPdas mG c0 cN) :
     ChainDexConserved mainnetDeploymentFacts cN ∧
-    (acctMktInsFronted aGN).toNat * BPS_DEN.toNat ≤
-      ((acctMktInsurance aGN).toNat + (acctMktInsFronted aGN).toNat) * (acctMktMaxFrontBps aGN).toNat ∧
+    ChainMktMaxFrontValid MAINNET_PERCOLATOR_PROG aGN ∧
     (∃ L : MktTraceLedger mainnetDeploymentFacts mG c0 cN,
       (∀ r ∈ L.settleRecords, r.loss ≤ r.posPnl + r.lockedMm) →
         acctMktDeficitMode aGN = 0 ∧
@@ -786,24 +819,35 @@ theorem mainnet_good_market_users_and_insurance_immune_to_bad_market_blowup
          listSum (L.events.map (·.haircut)) + listSum (L.events.map (·.frontWriteOff)) +
            (acctMktInsFronted aGN).toNat ≤
            (acctMktRealizedPool aGN).toNat + listSum (L.events.map (·.dust)))) ∧
-    (∀ (u rKey : Pubkey) (r0 : ChainAcct),
+    (acctMktInsuranceAuth aG0 ≠ Pubkey.zero →
       UserNeverSigns (df := mainnetDeploymentFacts)
-        (mainnetPercolatorTCB hUnique) allowedSigners mainnetAllowedInboundPdas u →
-      c0.accts rKey = some r0 → isLiveInsAcct MAINNET_PERCOLATOR_PROG r0 →
-      acctInsOwner r0 = u → acctInsMarket r0 = mG →
-      0 < (acctInsShares r0).toNat →
-      ∃ rN, cN.accts rKey = some rN ∧ isLiveInsAcct MAINNET_PERCOLATOR_PROG rN ∧
-        acctInsOwner rN = u ∧ acctInsMarket rN = mG ∧
-        acctInsShares rN = acctInsShares r0 ∧
-        ((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat) * (acctMktTotalInsShares aGN).toNat ≤
-          ((acctMktInsurance aGN).toNat + (acctMktInsFronted aGN).toNat) * (acctMktTotalInsShares aG0).toNat ∧
-        ((acctInsShares r0).toNat * ((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat)) /
-            (acctMktTotalInsShares aG0).toNat ≤
-          ((acctInsShares rN).toNat * ((acctMktInsurance aGN).toNat + (acctMktInsFronted aGN).toNat)) /
-            (acctMktTotalInsShares aGN).toNat ∧
-        (acctMktMaxFrontBps aG0 = 0 →
-          (acctMktInsurance aG0).toNat * (acctMktTotalInsShares aGN).toNat ≤
-            (acctMktInsurance aGN).toNat * (acctMktTotalInsShares aG0).toNat)) :=
+        (mainnetPercolatorTCB hUnique) allowedSigners mainnetAllowedInboundPdas
+        (acctMktInsuranceAuth aG0) →
+      acctMktMaxFrontBps aGN = acctMktMaxFrontBps aG0 ∧
+      acctMktInsuranceAuth aGN = acctMktInsuranceAuth aG0 ∧
+      (acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat ≤
+        (acctMktInsurance aGN).toNat + (acctMktInsFronted aGN).toNat ∧
+      (((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat) *
+          (BPS_DEN.toNat - (acctMktMaxFrontBps aG0).toNat) ≤
+        (acctMktInsurance aG0).toNat * BPS_DEN.toNat →
+        ((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat) *
+          (BPS_DEN.toNat - (acctMktMaxFrontBps aG0).toNat) ≤
+        (acctMktInsurance aGN).toNat * BPS_DEN.toNat) ∧
+      (acctMktInsFronted aG0 = 0 →
+        ((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat) *
+          (BPS_DEN.toNat - (acctMktMaxFrontBps aG0).toNat) ≤
+        (acctMktInsurance aGN).toNat * BPS_DEN.toNat) ∧
+      (acctMktMaxFrontBps aG0 = 0 →
+        (acctMktInsurance aG0).toNat ≤ (acctMktInsurance aGN).toNat)) ∧
+    (∀ {maxFrontBps I₀ F₀ S₀ Iₙ Fₙ Sₙ : Nat} {resₙ : Bool},
+      maxFrontBps ≤ 10_000 → 0 < S₀ →
+      (I₀ + F₀) * (10_000 - maxFrontBps) ≤ I₀ * 10_000 →
+      T11.InsPoolTrace maxFrontBps (I₀, F₀, S₀, false) (Iₙ, Fₙ, Sₙ, resₙ) →
+      0 < Sₙ ∧
+      (resₙ = false → (I₀ + F₀) * Sₙ ≤ (Iₙ + Fₙ) * S₀) ∧
+      (I₀ + F₀) * (10_000 - maxFrontBps) * Sₙ ≤ Iₙ * 10_000 * S₀ ∧
+      (∀ sh : Nat, (sh * (I₀ + F₀) * (10_000 - maxFrontBps)) / (10_000 * S₀) ≤ (sh * Iₙ) / Sₙ) ∧
+      (maxFrontBps = 0 → I₀ * Sₙ ≤ Iₙ * S₀ ∧ ∀ sh : Nat, (sh * I₀) / S₀ ≤ (sh * Iₙ) / Sₙ)) :=
   good_market_users_and_insurance_immune_to_bad_market_blowup
     (mainnet_dispatch_summary hUnique) mainnet_inboundPdas_avoid_vault
     hMktNe hTr hInv0 hG0 hLiveG0 hDexG0 hHealthyG0 hGN hLiveGN hNoResG
@@ -843,7 +887,11 @@ theorem mainnet_fronted_profit_reusable_across_markets :
       (s.readU64 (dData + DexOff.totalCapital)).toNat +
         (s.readU64 (dData + DexOff.totalInsurance)).toNat +
         (s.readU64 (dData + DexOff.totalResidual)).toNat ∧
-      (KernelSpecs.SvmMktFrontingInv mData s → KernelSpecs.SvmMktFrontingInv mData s')) ∧
+      (KernelSpecs.SvmMktMaxFrontValid mData s → KernelSpecs.SvmMktMaxFrontValid mData s') ∧
+      (mI ≤ (s'.readU64 (mData + MktOff.insurance)).toNat ∨
+        (s'.readU64 (mData + MktOff.insFronted)).toNat * BPS_DEN.toNat ≤
+          ((s'.readU64 (mData + MktOff.insurance)).toNat +
+            (s'.readU64 (mData + MktOff.insFronted)).toNat) * maxBps)) ∧
     (∀ (dData mData capDeb : UInt64) (s s' : SvmState),
       KernelSpecs.DexPtrValid dData → KernelSpecs.MktPtrValid mData →
       spansDisjoint dData DexOff.size mData MktOff.size →
@@ -858,7 +906,8 @@ theorem mainnet_fronted_profit_reusable_across_markets :
         (s.readU64 (mData + MktOff.insurance)).toNat + mF1 ∧
       (s'.readU64 (dData + DexOff.totalInsurance)).toNat + (s'.readU64 (dData + DexOff.totalResidual)).toNat =
         (s.readU64 (dData + DexOff.totalInsurance)).toNat + (s.readU64 (dData + DexOff.totalResidual)).toNat + capDeb.toNat ∧
-      (KernelSpecs.SvmMktFrontingInv mData s → KernelSpecs.SvmMktFrontingInv mData s')) :=
+      (s.readU64 (mData + MktOff.insurance)).toNat ≤ (s'.readU64 (mData + MktOff.insurance)).toNat ∧
+      (KernelSpecs.SvmMktMaxFrontValid mData s → KernelSpecs.SvmMktMaxFrontValid mData s')) :=
   fronted_profit_reusable_across_markets
 
 /-- **CONSTRUCTIVE GENESIS (0-Hypothesis Non-Vacuity of `ChainGlobalInv`)**:
@@ -878,8 +927,7 @@ theorem mainnet_exists_chainGlobalInv_genesis (decimals allowFreeze : UInt8) :
 theorem mainnet_initDex_establishes_chainGlobalInv
     (cPre : Chain) (metas : List TxAccMeta) (signers : List Pubkey)
     (ix : ByteArray) (sPost : SvmState)
-    (hCleanPre : ∀ k a, cPre.accts k = some a →
-      ¬ isLiveMktAcct MAINNET_PERCOLATOR_PROG a ∧ ¬ isLiveInsAcct MAINNET_PERCOLATOR_PROG a)
+    (hCleanPre : ∀ k a, cPre.accts k = some a → ¬ isLiveMktAcct MAINNET_PERCOLATOR_PROG a)
     (hB : AgaveTxBounds cPre metas signers ix)
     (hOp0 : 12 ≤ ix.size ∧ byteArrayRead ix 0 = IxOp.initDex)
     (hPreFunded : byteArrayReadU64 ix 4 ≤ (cPre.acctOrEmpty MAINNET_VAULT_PDA).lamports)
@@ -930,5 +978,35 @@ theorem mainnet_nonvacuous_agave_matcher_cpi :
   fun execPrice fillQty =>
     HandlerFramesC.agaveReallocLamportMatcherCpi_satisfies_cpiPolicyAgave
       MAINNET_PERCOLATOR_PROG execPrice fillQty
+
+/-! ===========================================================================
+    SECTION 6: PDD HEADLINE THEOREM EXPORTS (RE-EXPORTED FROM `Promises`)
+    =========================================================================== -/
+
+export _root_.Percolator.Verify.Promises (
+  op0_initDex_vaultPda_derived_and_offCurve
+  op4_updateOracle_exact_k_direction_and_funding
+  op4_updateOracle_fundingCfg0_zero_funding
+  kernel_syncLegMargins_active_margin_spec
+  kernel_tradeCore_effQtyPos_spec
+  verifyLegFreshAgainstMkt_active_margin_ge_minMm
+  op14_startWindDown_deficitMode_succeeds
+  p8_all_outage_exit_ops_constructive
+  compiled_creditSatGain_exact
+  compiled_creditMarketFromLoser_senior_repayment
+  compiled_realizeWinnerPnl_exact_payout_and_fronting_guards
+  compiled_initPool_checks
+  combined_core_and_module_unconditional_cash_floor
+  pv_setVaultMatcher_dex_pinned
+  pv_takeoverLiquidate_dex_pinned
+  pv_verifyLegMarketEntry_margin_ge_minMm
+  amm_quote_dex_pinned
+  amm_unauthenticated_op2_no_vol_mutation
+  amm_post_adl_mode4_not_reducing
+  nextReserveRateU64_ratchet_bounded_2x
+  nextReserveRateU64_dust_bid_decays
+  limitMatcher_fillOrders_authenticates_lpPfl_and_caller
+  limitMatcher_cross_owner_grief_impossible
+)
 
 end Percolator.Verify.Composition

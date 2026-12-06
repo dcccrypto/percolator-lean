@@ -342,9 +342,10 @@ theorem trailing_watermark_monotone (makerIsBuy : Bool) (oldWm markP : Nat) :
 
 /-- Verify `sysvarAcc` is the canonical Solana `Sysvar1nstructions` account and that the
     currently executing top-level instruction is `Percolator::TradeWithMatcher` (`op == 23`)
-    targeting BOTH this exact `dex` at account index `0` AND this exact `ctx` at account index `5`! -/
+    targeting this exact `dex` at account index `0`, this exact `lpPfl` at account index `3`,
+    AND this exact `ctx` at account index `5`! -/
 @[noinline] def checkCallerIsPercolatorTradeWithMatcher
-    (ctx sysvarAcc : AccountView) (percolatorProgPtr dexPtr : Ptr) : SolanaM Unit := do
+    (ctx sysvarAcc lpPfl : AccountView) (percolatorProgPtr dexPtr : Ptr) : SolanaM Unit := do
   let sk := AccountView.keyPtr sysvarAcc
   let w0 ← loadU64 sk 0
   let w1 ← loadU64 sk 8
@@ -365,8 +366,9 @@ theorem trailing_watermark_monotone (makerIsBuy : Bool) (oldWm markP : Nat) :
   SolanaM.require (numAccs >= 8 && numAccs <= 64) LErr.wrongCaller
   let accBytes := numAccs * 33
   SolanaM.require (ixStart + 37 + accBytes <= sysLen) LErr.badSysvar
-  -- Account 0 is `dex` (`p + 2 + 0*33 + 1 = p + 3`), account 5 is `matcherCtx` (`p + 2 + 5*33 + 1 = p + 168`)!
-  SolanaM.require (← pubkeyEq (p + 3)   dexPtr)                 LErr.wrongCaller
+  -- Account 0 is `dex` (`p + 3`), account 3 is `lpPfl` (`p + 102`), account 5 is `matcherCtx` (`p + 168`)!
+  SolanaM.require (← pubkeyEq (p + 3)   dexPtr)                   LErr.wrongCaller
+  SolanaM.require (← pubkeyEq (p + 102) (AccountView.keyPtr lpPfl)) LErr.wrongCaller
   SolanaM.require (← pubkeyEq (p + 168) (AccountView.keyPtr ctx)) LErr.wrongCaller
   SolanaM.require (← pubkeyEq (p + 2 + accBytes) percolatorProgPtr) LErr.wrongCaller
   let topDataLen := (← loadU16 p (34 + accBytes)).toUInt64
@@ -531,15 +533,18 @@ decreasing_by
   if fillQty == 0 then return false
 
   -- Commit atomic fill: decrement `remainingQty`, deactivate if 0, update TWAP `lastFillSlot`
+  let oco8 ← loadU8 op OrdOff.ocoLink
   let rem' := rem - fillQty
   storeU64 op OrdOff.remainingQty rem'
   if rem' == 0 then
     storeU8 op OrdOff.active 0
+    storeU8 op OrdOff.ocoLink OCO_NONE
   if otype == OrdType.twap then
     storeU64 op OrdOff.lastFillSlot curSlot
 
   -- Atomic OCO partner sync (`ocoLink ∈ 0..7`, `!= slotIdx`, same `marketId`):
-  let oco8 ← loadU8 op OrdOff.ocoLink
+  -- Clears BOTH sides' `ocoLink` symmetrically whenever either side deactivates (`rem' == 0`
+  -- or `ocoRem' == 0`) so no dangling OCO link can ever cancel an unrelated future order!
   let ocoSlot := oco8.toUInt64
   if ocoSlot < MAX_ORDERS && ocoSlot != slotIdx then
     let ocoPtr := orderPtrAt d ocoSlot
@@ -550,6 +555,8 @@ decreasing_by
       storeU64 ocoPtr OrdOff.remainingQty ocoRem'
       if ocoRem' == 0 then
         storeU8 ocoPtr OrdOff.active 0
+        storeU8 ocoPtr OrdOff.ocoLink OCO_NONE
+        storeU8 op     OrdOff.ocoLink OCO_NONE
       else if rem' == 0 then
         storeU8 ocoPtr OrdOff.ocoLink OCO_NONE
 
@@ -688,9 +695,11 @@ def handlePlaceOrder (input : Ptr) : SolanaM Unit := do
   if ocoLink != OCO_NONE then
     storeU8 (orderPtrAt d ocoLink.toUInt64) OrdOff.ocoLink slotIdx.toUInt8
 
-/-- Op 2 (`FillOrders`): Invoked ONLY via `Percolator::TradeWithMatcher` (`extraAcc = SysvarInstructions`). -/
+/-- Op 2 (`FillOrders`): Invoked ONLY via `Percolator::TradeWithMatcher` (`[ctx, SysvarInstructions, lpPfl]`).
+    Verifies BOTH `SysvarInstructions` top-level caller AND `lpPfl.owner == ctx.owner` so no third party
+    can bind their own portfolio to `ctx` and grief-drain another user's resting orders! -/
 def handleFillOrders (input : Ptr) : SolanaM Unit := do
-  let (ctx, sysvarIx, ix, progId) ← parseStrict2 input PErr.aliasedAccounts
+  let (ctx, sysvarIx, lpPfl, ix, progId) ← parseStrict3 input PErr.aliasedAccounts
   SolanaM.require (ix.len >= 80) Err.invalidInstructionData
   SolanaM.require (← AccountView.isWritable ctx) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr ctx) progId) Err.illegalOwner
@@ -699,7 +708,16 @@ def handleFillOrders (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU32 d BookOff.magic) == MAGIC_MRET) PErr.invalidMagic
   SolanaM.require ((← loadU8 d BookOff.paused) == 0) LErr.paused
 
-  checkCallerIsPercolatorTradeWithMatcher ctx sysvarIx (d + BookOff.percolatorProg) (d + BookOff.dex)
+  -- Authenticate `lpPfl` owned by `ctx.percolatorProg` on `ctx.dex`, owned by `ctx.owner`, bound to `ctx`!
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr lpPfl) (d + BookOff.percolatorProg)) LErr.wrongCaller
+  SolanaM.require ((← AccountView.dataLen lpPfl) == PflOff.size) Err.invalidAccountData
+  let fData := AccountView.dataPtr lpPfl
+  SolanaM.require ((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO) PErr.invalidMagic
+  SolanaM.require (← pubkeyEq (fData + PflOff.dex) (d + BookOff.dex)) PErr.dexMismatch
+  SolanaM.require (← pubkeyEq (fData + PflOff.owner) (d + BookOff.owner)) PErr.ownerMismatch
+  SolanaM.require (← pubkeyEq (fData + PflOff.matcherCtx) (AccountView.keyPtr ctx)) LErr.wrongCaller
+
+  checkCallerIsPercolatorTradeWithMatcher ctx sysvarIx lpPfl (d + BookOff.percolatorProg) (d + BookOff.dex)
 
   let k := (← loadU8 ix.ptr 1).toUInt64
   SolanaM.require (k >= 1 && k <= MAX_LEGS && ix.len >= 32 + k * 48) Err.invalidInstructionData

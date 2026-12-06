@@ -68,7 +68,8 @@ namespace AmmOff
   def magic             : UInt64 := 0    -- u32 ("MRET")
   def status            : UInt64 := 4    -- u32 (0 = ok)
   def seq               : UInt64 := 8    -- u64
-  def quotesBase        : UInt64 := 16   -- 8 × 16B `(execPrice:u64, fillQty:u64)`
+  def quotesBase        : UInt64 := 16   -- 1 × 16B `(execPrice:u64, fillQty:u64)` (`k == 1` enforced!)
+  def dex               : UInt64 := 112  -- Pubkey (32B IMMUTABLE pinned Percolator `Dex` from `mkt_0.dex`; blocks cross-DEX marketId collision!)
   def baseSpreadBps     : UInt64 := 144  -- u64 (half-spread when increasing AMM inventory)
   def reduceSpreadBps   : UInt64 := 152  -- u64 (tighter spread when reducing AMM inventory)
   def maxSkewBps        : UInt64 := 160  -- u64 (max Avellaneda-Stoikov skew)
@@ -114,7 +115,8 @@ namespace AmmSlotOff
 end AmmSlotOff
 
 theorem oracleAmm_layout_sizes_valid :
-    AmmOff.quotesBase + MAX_LEGS * 16 ≤ AmmOff.baseSpreadBps ∧
+    AmmOff.quotesBase + 16 ≤ AmmOff.dex ∧
+    AmmOff.dex + 32 == AmmOff.baseSpreadBps ∧
     AmmOff.allowedCount == 169 ∧
     AmmOff.crossBetaBps == 170 ∧
     AmmOff.allowedMarkets == 176 ∧
@@ -670,6 +672,10 @@ def initAmmMarketsLoop (d ixPtr percProgKey : Ptr) (curAcc : AccountView) (idx n
     let mData := AccountView.dataPtr mktAcc
     SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
     SolanaM.require ((← loadU64 mData MktOff.marketId) == marketId) AErr.marketMismatch
+    if idx == 0 then
+      pubkeyCopy (d + AmmOff.dex) (mData + MktOff.dex)
+    else
+      SolanaM.require (← pubkeyEq (mData + MktOff.dex) (d + AmmOff.dex)) PErr.dexMismatch
     let mktTradeFee ← loadU64 mData MktOff.tradeFeeBps
     SolanaM.require (mktTradeFee <= 1_000) PErr.invalidParams
 
@@ -899,6 +905,9 @@ def handleInitOracleAmm (input : Ptr) : SolanaM Unit := do
   let execPrice ←
     if isReducing then do
       -- Always-on inventory reduction (even during ramps or pause!): capped at `ammInv` so it never flips!
+      -- Reject `mode == 4` (netted flip) while ADL is active (`(isRamping &&& 2) != 0`, where
+      -- `rawBasis > effectiveQty` could flip a paused Liquidation Vault or ramping AMM into `mode = 0`!).
+      SolanaM.require (mode == 1 || (mode == 4 && (isRamping &&& 2) == 0)) AErr.paused
       SolanaM.require (fillQty > 0) PErr.invalidParams
       let rawSkew ← mulDiv64 ammInv maxSkew maxInv
       let skewBps := if rawSkew < maxSkew then rawSkew else maxSkew
@@ -1038,10 +1047,10 @@ def handleInitOracleAmm (input : Ptr) : SolanaM Unit := do
 
   SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
 
-  -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state!
-  -- Skip ALL EWMA writes unless a REAL Percolator fill (`authMag > 0`), REAL feed move (`feedP != prevP`),
-  -- or first-ever init (`prevSlot == 0`) occurred -> permissionless direct `Op 2` spam is 100% no-op on EWMA!
-  if decaySlots > 0 && (authMag > 0 || feedP != prevP || prevSlot == 0) then
+  -- Adaptive EV+ EWMA Update #2: Persist authenticated `lpPfl` inventory & Hawkes/VPIN state
+  -- ONLY when a REAL Percolator fill changed `lpPfl` (`authMag > 0`)!
+  -- Direct unauthenticated `Op 2` calls (`authMag == 0`) NEVER mutate persistent Hawkes vol / slot / VPIN state!
+  if decaySlots > 0 && authMag > 0 then
     storeU64 sPtr AmmSlotOff.lastFeedPrice  feedP
     storeU64 sPtr AmmSlotOff.lastQuoteSlot  curSlot
     storeU32 sPtr AmmSlotOff.volEwmaBps     curVol.toUInt32
@@ -1092,6 +1101,7 @@ def handleOracleAmmQuote (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen lpPfl) == PflOff.size) AErr.badPortfolio
   let fData := AccountView.dataPtr lpPfl
   SolanaM.require ((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO) AErr.badPortfolio
+  SolanaM.require (← pubkeyEq (fData + PflOff.dex) (d + AmmOff.dex)) PErr.dexMismatch
   SolanaM.require (← pubkeyEq (fData + PflOff.matcherCtx) (AccountView.keyPtr ctx)) AErr.badPortfolio
   oracleAmmQuoteBody d sPtr fData feedAcc reqSeq mid maxQty markP maxMove mSlot nAllowed mode takerIsLong isRamping
 

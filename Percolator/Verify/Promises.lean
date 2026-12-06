@@ -10,8 +10,9 @@
       `ProgramLoaderLinkedStep`, `ProgramLoaderLinkedTrace`,
       `loaderLinkedTrace_to_programTrace`, `loaderLinkedTrace_preserves_of_programTrace_inv`).
 
-    - Integrates bounded insurance fronting (`ChainMktFrontingInv`, `frontWriteOff`,
-      `I + F` combined NAV monotonicity) and Audit Items 1, 2, 4, 5:
+    - Integrates Core insurance custody (`ChainMktMaxFrontValid`, `MktInsStepLaw`,
+      `acctMktInsuranceAuth`), standalone `InsuranceModule` (`T11.insurance_lp_unconditional_cash_floor`),
+      bounded fronting (`frontWriteOff`, `I + F` combined conservation), and Audit Items 1, 2, 4, 5:
         * Item 1: Byte-linked `SettleRecord` (`r.linkedToChain`) & whole-trace `OracleMarkClamped`,
         * Item 2: Bounded `.signedTrade` & multi-leg `.matcherTrade` capital lower bounds,
         * Item 4: Constructive genesis reachability (`exists_chainGlobalInv_genesis` &
@@ -30,7 +31,7 @@
         8.  `adl_only_on_own_market_bankruptcy_and_value_bounded`         (TRUE P4 + Fronting + Item 5)
         9.  `winnings_paid_prorata_no_queue_jumping`                      (Pro-rata / P9)
         10. `outage_exit_bounded_slots_and_txs`                           (Outage exit / P8)
-        11. `lp_no_dilution_or_self_trade_drain`                          (Insurance LP `I` & `I+F` / P11)
+        11. `lp_no_dilution_or_self_trade_drain`                          (Core Custody + T11 LP Cash Floor / P11)
         12. `market_rules_frozen_no_admin`                                (Frozen rules / P6)
         13. `account_balance_ledger_exact_and_bounded`                    (Exact ledger / P12 + Item 2)
         14. `good_market_users_and_insurance_immune_to_bad_market_blowup` (Cross-margin + Fronting isolation)
@@ -52,7 +53,10 @@ import Percolator.Verify.T6ShareMath
 import Percolator.Verify.T7BlackoutAndT8AmmEdge
 import Percolator.Verify.T9RewardModule
 import Percolator.Verify.T10Rounding
+import Percolator.Verify.T11InsuranceModule
+import Percolator.Verify.T12LimitMatcher
 import Percolator.Verify.Liveness
+import Percolator.Verify.HandlerFramesA
 
 namespace Percolator.Verify.Promises
 
@@ -162,22 +166,20 @@ theorem userNeverSigns_not_mem_extended
     Holds across every reachable state of `PercolatorAgaveTrace`, `SanitizedTx`/`execMultiIxTx` (W1),
     and frozen `LoaderLinkedTrace` (W4):
     1. 4-bucket global vault solvency (`C + I + R + F = V ≤ vaultTok.splAmount`),
-    2. Receipt-share sum bound on every market (`∑ r.shares ≤ mkt.totalInsShares`),
-    3. S1(a) `ChainMktNoBankruptcyNoAdl`, `ChainMktAdlProRataInv` (yielding `AdlScaleBound`),
-       and bounded insurance fronting `ChainMktFrontingInv` on every live market. -/
+    2. S1(a) `ChainMktNoBankruptcyNoAdl`, `ChainMktAdlProRataInv` (yielding `AdlScaleBound`),
+       and Core max-fronting configuration validity `ChainMktMaxFrontValid` on every live market. -/
 def ChainGlobalInv (df : DeploymentFacts) (c : Chain) : Prop :=
   ChainDexConserved df c ∧
-  ChainAllReceiptsBounded df c ∧
-  (∀ m a, c.accts m = some a →
+  (∀ mKey a, c.accts mKey = some a →
     ChainMktNoBankruptcyNoAdl df.percProgId a ∧
     ChainMktAdlProRataInv df.percProgId a ∧
-    ChainMktFrontingInv df.percProgId a)
+    ChainMktMaxFrontValid df.percProgId a)
 
 /-- Direct `AdlScaleBound` extraction from `ChainGlobalInv` for any live market. -/
 theorem ChainGlobalInv.mktAdlScaleBound {df : DeploymentFacts} {c : Chain} {m : Pubkey} {a : ChainAcct}
     (hInv : ChainGlobalInv df c) (hGet : c.accts m = some a) (hLive : isLiveMktAcct df.percProgId a) :
     AdlScaleBound a :=
-  let ⟨hNb, hAdl, _⟩ := hInv.2.2 m a hGet
+  let ⟨hNb, hAdl, _⟩ := hInv.2 m a hGet
   adlScaleBound_of_invs hLive hNb hAdl
 
 /-- **Percolator Agave Chain Step (`PercolatorAgaveStep`)**:
@@ -219,9 +221,6 @@ private theorem acctMagic_zero_of_allZero {a : ChainAcct}
   decide
 
 private theorem magic_market_ne_zero : MAGIC_MARKET ≠ 0 := by decide
-private theorem magic_insurance_ne_zero : MAGIC_INSURANCE ≠ 0 := by decide
-private theorem magic_closed_ne_market : MAGIC_CLOSED ≠ MAGIC_MARKET := by decide
-private theorem magic_closed_ne_portfolio : MAGIC_CLOSED ≠ MAGIC_PORTFOLIO := by decide
 
 private theorem ext_live_backtrack
     {df : DeploymentFacts} {vaultBump : UInt8}
@@ -286,34 +285,6 @@ noncomputable def PercolatorStepSummary.ofAgaveExternalIxStep
       obtain ⟨v2, hv2, hinit2, hvm2, hvo2, hdel2, _, hAmtLe⟩ := ext_splVault_preserved hExt hv hinit hvo hdel
       exact ⟨hVt, { d with lamports := lamD }, v2, hd2, hlive, hm, hp, h4,
         hv2, hinit2, hvm2.trans hvm, hvo2.trans hvo, hdel2.trans hdel, Nat.le_trans hle hAmtLe⟩
-    receiptsBoundedPres := fun hAll mKey => by
-      refine ⟨fun rKey rAcct2 hR2 ⟨hLiveR2, hMkt2⟩ hPos2 => ?_,
-              fun rKeys mAcct2 hNodup hM2 hLiveM2 hAllR2 => ?_⟩
-      · obtain ⟨rAcct1, _, hR1, _, _, rfl⟩ :=
-          ext_live_backtrack hNe hExt hR2 hLiveR2.1 (by rw [hLiveR2.2.2]; exact magic_insurance_ne_zero)
-        obtain ⟨mAcct1, hM1, hMState1⟩ := (hAll mKey).1 rKey rAcct1 hR1 ⟨hLiveR2, hMkt2⟩ hPos2
-        have hOwnM1 : mAcct1.owner = df.percProgId := hMState1.elim (·.1) (·.1)
-        obtain ⟨lamM, _, hM2⟩ := ProgramAgaveStep.externalTx_preserves_progOwned hNe hExt hM1 hOwnM1
-        exact ⟨{ mAcct1 with lamports := lamM }, hM2, hMState1⟩
-      · obtain ⟨mAcct1, _, hM1, _, _, rfl⟩ :=
-          ext_live_backtrack hNe hExt hM2 hLiveM2.1 (by rw [hLiveM2.2.2]; exact magic_market_ne_zero)
-        have hAllR1 : ∀ rKey ∈ rKeys, ∃ rAcct1, c1.accts rKey = some rAcct1 ∧
-            isLiveInsAcct df.percProgId rAcct1 ∧ acctInsMarket rAcct1 = mKey := by
-          intro rKey hrk
-          obtain ⟨rAcct2, hR2, hLiveR2, hMkt2⟩ := hAllR2 rKey hrk
-          obtain ⟨rAcct1, _, hR1, _, _, rfl⟩ :=
-            ext_live_backtrack hNe hExt hR2 hLiveR2.1 (by rw [hLiveR2.2.2]; exact magic_insurance_ne_zero)
-          exact ⟨rAcct1, hR1, hLiveR2, hMkt2⟩
-        have hEqMap : rKeys.map (fun rKey => (acctInsShares (c2.acctOrEmpty rKey)).toNat) =
-            rKeys.map (fun rKey => (acctInsShares (c1.acctOrEmpty rKey)).toNat) := by
-          apply List.map_congr_left
-          intro rKey hrk
-          obtain ⟨rAcct2, hR2, hLiveR2, _⟩ := hAllR2 rKey hrk
-          obtain ⟨rAcct1, _, hR1, _, _, rfl⟩ :=
-            ext_live_backtrack hNe hExt hR2 hLiveR2.1 (by rw [hLiveR2.2.2]; exact magic_insurance_ne_zero)
-          unfold Chain.acctOrEmpty; rw [hR1, hR2]; rfl
-        rw [hEqMap]
-        exact (hAll mKey).2 rKeys mAcct1 hNodup hM1 hLiveM2 hAllR1
     dirtyKeys := fun k => c2.accts k ≠ c1.accts k
     untouchedPres := fun _ hNot => Classical.not_not.mp hNot
     dexBirthFrozen := fun a1 a2 h1 h2 hLive1 => by
@@ -328,12 +299,14 @@ noncomputable def PercolatorStepSummary.ofAgaveExternalIxStep
     pflOwnerGated := fun _ a1 h1 hLive1 _ => by
       obtain ⟨lam', _, hPost⟩ := ProgramAgaveStep.externalTx_preserves_progOwned hNe hExt h1 hLive1.1
       exact ⟨{ a1 with lamports := lam' }, hPost, hLive1, rfl, rfl, rfl⟩
-    insOwnerGated := fun _ a1 h1 hLive1 _ => by
+    mktMaxFrontPres := fun _ a1 a2 h1 h2 hFr1 hLive2 => by
+      obtain ⟨a1', _, h1', _, _, rfl⟩ :=
+        ext_live_backtrack hNe hExt h2 hLive2.1 (by rw [hLive2.2.2]; exact magic_market_ne_zero)
+      rw [h1] at h1'; cases h1'; exact hFr1 hLive2
+    mktInsStep := fun _ a1 a2 h1 h2 _ hLive1 hLive2 => by
       obtain ⟨lam', _, hPost⟩ := ProgramAgaveStep.externalTx_preserves_progOwned hNe hExt h1 hLive1.1
-      exact ⟨{ a1 with lamports := lam' }, hPost, hLive1, rfl, rfl, rfl⟩
-    insNavMonotone := fun _ a1 a2 _ h1 h2 hLive1 _ _ _ _ => by
-      obtain ⟨lam', _, hPost⟩ := ProgramAgaveStep.externalTx_preserves_progOwned hNe hExt h1 hLive1.1
-      rw [hPost] at h2; cases h2; exact ⟨fun _ => Nat.le_refl _, fun _ => Nat.le_refl _⟩
+      rw [hPost] at h2; cases h2
+      exact mktInsStepLaw_of_unchanged rfl rfl hLive1 hLive2
     settleRecords := []
     settleRecordsValid := fun _ h => by cases h
     settleCrossMktIso := fun _ h => by cases h
@@ -350,10 +323,6 @@ noncomputable def PercolatorStepSummary.ofAgaveExternalIxStep
       obtain ⟨a1', _, h1', _, _, rfl⟩ :=
         ext_live_backtrack hNe hExt h2 hLive2.1 (by rw [hLive2.2.2]; exact magic_market_ne_zero)
       rw [h1] at h1'; cases h1'; exact hAdl1 hLive2
-    mktFrontingPres := fun _ a1 a2 h1 h2 hFr1 hLive2 => by
-      obtain ⟨a1', _, h1', _, _, rfl⟩ :=
-        ext_live_backtrack hNe hExt h2 hLive2.1 (by rw [hLive2.2.2]; exact magic_market_ne_zero)
-      rw [h1] at h1'; cases h1'; exact hFr1 hLive2
     mktValueConserved := fun mKey a1 a2 h1 h2 hLive1 _ _ _ _ _ => by
       obtain ⟨lam', _, hPost⟩ := ProgramAgaveStep.externalTx_preserves_progOwned hNe hExt h1 hLive1.1
       rw [hPost] at h2; cases h2
@@ -408,17 +377,17 @@ theorem PercolatorStepSummary.preserves_globalInv
     (w : PercolatorStepSummary df c1 c2 signers)
     (hInv : ChainGlobalInv df c1) :
     ChainGlobalInv df c2 := by
-  rcases hInv with ⟨hCons, hRec, hMkts⟩
-  refine ⟨w.core.dexConservedPres hCons, w.core.receiptsBoundedPres hRec, fun m a2 h2 => ?_⟩
+  rcases hInv with ⟨hCons, hMkts⟩
+  refine ⟨w.core.dexConservedPres hCons, fun m a2 h2 => ?_⟩
   cases h1 : c1.accts m with
   | none =>
     have hNotLive := w.noNoneToLiveMkt m a2 h1 h2
     exact ⟨fun hL => absurd hL hNotLive, fun hL => absurd hL hNotLive, fun hL => absurd hL hNotLive⟩
   | some a1 =>
-    have ⟨hNoBk1, hAdl1, hFr1⟩ := hMkts m a1 h1
+    have ⟨hNoBk1, hAdl1, hMaxFr1⟩ := hMkts m a1 h1
     exact ⟨w.core.mktNoBankruptcyNoAdlPres m a1 a2 h1 h2 hNoBk1 hAdl1,
            w.core.mktAdlProRataPres m a1 a2 h1 h2 hNoBk1 hAdl1,
-           w.core.mktFrontingPres m a1 a2 h1 h2 hFr1⟩
+           w.core.mktMaxFrontPres m a1 a2 h1 h2 hMaxFr1⟩
 
 /-- Multi-step preservation of `ChainGlobalInv` over ANY `PercolatorAgaveTrace`
     (delegated to `LeanSVM.Verify.trace_preserves_inv`). -/
@@ -658,27 +627,23 @@ theorem exists_chainGlobalInv_genesis (df : DeploymentFacts)
         readU32_eq_of_mem_agree (s2 := SvmState.empty) (by decide) fun x hx => by
           unfold inSpanNat at hx; have : (72 : UInt64).toNat = 72 := rfl; exact hVOut64 x (by omega) (by omega)]
     unfold SvmState.readU32 SvmState.empty; decide
-  have hNoMktIns : ∀ k a, (genesisChain df vaultBump decimals allowFreeze).accts k = some a →
-      ¬ isLiveMktAcct df.percProgId a ∧ ¬ isLiveInsAcct df.percProgId a := by
+  have hNoMkt : ∀ k a, (genesisChain df vaultBump decimals allowFreeze).accts k = some a →
+      ¬ isLiveMktAcct df.percProgId a := by
     intro k a hk
     unfold genesisChain at hk; dsimp only at hk
     split at hk
     · cases hk
       have hSz : d0.data.size = 128 := readByteArray_size _ _ _
-      exact ⟨fun h => by have := h.2.1; rw [hSz] at this; exact absurd this (by decide),
-             fun h => by have := h.2.1; rw [hSz] at this; exact absurd this (by decide)⟩
+      exact fun h => by have := h.2.1; rw [hSz] at this; exact absurd this (by decide)
     · split at hk
       · cases hk
         have hSz : v0.data.size = 165 := readByteArray_size _ _ _
-        exact ⟨fun h => by have := h.2.1; rw [hSz] at this; exact absurd this (by decide),
-               fun h => by have := h.2.1; rw [hSz] at this; exact absurd this (by decide)⟩
+        exact fun h => by have := h.2.1; rw [hSz] at this; exact absurd this (by decide)
       · cases hk
   refine ⟨⟨⟨hVt, d0, v0, hdGet, hdLive, hdMint, hdVp, by rw [hd4, hdVB]; rfl,
             hvGet, hvInit, hvMint, hvOwn, hvDel, by rw [hdVB, hvAmt]; exact Nat.le_refl _⟩,
-          fun _ => SharePool.receiptPoolBounded_of_no_receipts
-            (fun rKey rA hR hLive => (hNoMktIns rKey rA hR).2 hLive.1),
           fun m a hGet =>
-            let hNm := (hNoMktIns m a hGet).1
+            let hNm := hNoMkt m a hGet
             ⟨fun hL => absurd hL hNm, fun hL => absurd hL hNm, fun hL => absurd hL hNm⟩⟩,
           ⟨d0, hdGet, hdLive, hdVB, hd4⟩, ⟨v0, hvGet, hvInit, hvAmt⟩⟩
 
@@ -1003,20 +968,19 @@ private theorem serializeTx_ix_readU64 (c : Chain) (metas : List TxAccMeta) (sig
 /-- **ITEM 4 — Compiled `Program.dispatch` Op 0 (`InitDex`) Establishes `ChainGlobalInv`
     (`initDex_establishes_chainGlobalInv`)**:
     Executing the actual compiled `Percolator.Program.dispatch` with Op 0 (`IxOp.initDex`) from
-    ANY clean pre-genesis chain `cPre` (zero live markets, zero live receipts, rent-prefunded
-    `vaultPda`) with `metas` pointing to
+    ANY clean pre-genesis chain `cPre` (zero live markets, rent-prefunded `vaultPda`) with
+    `metas` pointing to
     `[df.dexKey, admin, df.quoteMintKey, df.vaultPdaKey, splTokenProgId, systemProgId]`
     produces `cPost := executeChainTxnWithCpi cPre df.percProgId Program.dispatch metas signers ix defaultCpiHandler`
     satisfying:
-    1. `ChainGlobalInv df cPost` (full 4-bucket solvency, empty receipt bounds, all 3 market invariants),
+    1. `ChainGlobalInv df cPost` (full 4-bucket solvency and all 3 market invariants),
     2. Live `Dex` at `df.dexKey` (`vaultBalance = 0`, `4 buckets = 0`, `nextMarketId = 1`, `nextPortfolioId = 1`),
     3. Initialized 165 B SPL Token v1 vault at `df.vaultTokKey` (`splAmount = 0`, `splDelegateOpt = 0`). -/
 theorem initDex_establishes_chainGlobalInv
     (df : DeploymentFacts) (cPre : Chain)
     (metas : List TxAccMeta) (signers : List Pubkey) (ix : ByteArray) (sPost : SvmState)
     (hVt : df.vaultTokKey = df.vaultPdaKey)
-    (hCleanPre : ∀ k a, cPre.accts k = some a →
-      ¬ isLiveMktAcct df.percProgId a ∧ ¬ isLiveInsAcct df.percProgId a)
+    (hCleanPre : ∀ k a, cPre.accts k = some a → ¬ isLiveMktAcct df.percProgId a)
     (hB : AgaveTxBounds cPre metas signers ix)
     (hOp0 : 12 ≤ ix.size ∧ byteArrayRead ix 0 = IxOp.initDex)
     (hPreFunded : byteArrayReadU64 ix 4 ≤ (cPre.acctOrEmpty df.vaultPdaKey).lamports)
@@ -1067,6 +1031,8 @@ theorem initDex_establishes_chainGlobalInv
   have ⟨_, hCall⟩ := KernelSpecs.bind_require_ok hCall
   rcases KernelSpecs.bind_pureM_ok (pureM_prog_requireSigner _) hCall with ⟨_, _, hCall⟩
   rcases KernelSpecs.bind_pureM_ok (pureM_prog_requireWritable _) hCall with ⟨_, hWrtV0, hCall⟩
+  rcases KernelSpecs.bind_pureM_ok (PureM.isSigner _) hCall with ⟨_, _, hCall⟩
+  have ⟨_, hCall⟩ := KernelSpecs.bind_require_ok hCall
   rcases (bind_ok_iff _ _ _ _ _).mp hCall with ⟨⟨⟩, sChk, hChkD, hCall⟩
   rcases (checkFreshAccount_ok_iff _ _ _ _ _).mp hChkD with ⟨hWrt0Raw, hOwn0Raw, hLen0Raw, _, rfl⟩
   rcases KernelSpecs.bind_pureM_ok (pureM_prog_checkTokenProg _) hCall with ⟨_, hChkTok, hCall⟩
@@ -1369,33 +1335,28 @@ theorem initDex_establishes_chainGlobalInv
         readU32_eq_of_mem_agree (s2 := sTok) (by rw [u64_add_ofNat_toNat_noWrap (by omega)]; omega) fun x hx =>
           h3TokAgree x (by unfold inSpanNat at hx ⊢; rw [u64_add_ofNat_toNat_noWrap (by omega)] at hx; omega)]
     exact hVDel
-  have hPostNoMktIns : ∀ k a, (commitTx cPre metas signers sPost).accts k = some a →
-      ¬ isLiveMktAcct df.percProgId a ∧ ¬ isLiveInsAcct df.percProgId a := by
+  have hPostNoMkt : ∀ k a, (commitTx cPre metas signers sPost).accts k = some a →
+      ¬ isLiveMktAcct df.percProgId a := by
     intro k a ha
     by_cases hDirty : DirtyKeys k
     · rcases hDirty with rfl | rfl
       · rw [hCommit0] at ha; cases ha
-        exact ⟨fun h => by have := h.2.1; rw [hdSzPost] at this; exact absurd this (by decide),
-               fun h => by have := h.2.1; rw [hdSzPost] at this; exact absurd this (by decide)⟩
+        exact fun h => by have := h.2.1; rw [hdSzPost] at this; exact absurd this (by decide)
       · rw [hCommit3] at ha; cases ha
-        exact ⟨fun h => by have := h.2.1; rw [hvSzPost] at this; exact absurd this (by decide),
-               fun h => by have := h.2.1; rw [hvSzPost] at this; exact absurd this (by decide)⟩
+        exact fun h => by have := h.2.1; rw [hvSzPost] at this; exact absurd this (by decide)
     · cases hPre : cPre.accts k with
       | some a0 =>
         have hUnch := commitTx_unchanged_of_not_dirtyKey_some cPre metas signers ix df.percProgId sPost DirtyKeys hB hMem hDirty hPre
         rw [hUnch] at ha; cases ha; exact hCleanPre k a hPre
       | none =>
         have hSz0' := commitTx_noNoneToLive_of_not_dirtyKey cPre metas signers ix df.percProgId sPost DirtyKeys hB hMem hDirty hPre ha
-        exact ⟨fun h => by have := h.2.1; rw [hSz0'.1] at this; exact absurd this (by decide),
-               fun h => by have := h.2.1; rw [hSz0'.1] at this; exact absurd this (by decide)⟩
+        exact fun h => by have := h.2.1; rw [hSz0'.1] at this; exact absurd this (by decide)
   have hdLive : isLiveDexAcct df.percProgId dPost := ⟨hdOwnPost, hdSzPost, hdMagPost⟩
   have hvInit : vPost.isInitSplTokenV1 := ⟨hvOwnProg, hvSzPost, hvState⟩
   refine ⟨⟨⟨hVt, dPost, vPost, hdGet, hdLive, hdMintPost, hdVpPost, by rw [hd4, hdVB]; rfl,
             hvGet, hvInit, hvMint, hvSplOwn, hvDel, by rw [hdVB, hvAmt]; exact Nat.le_refl _⟩,
-          fun _ => SharePool.receiptPoolBounded_of_no_receipts
-            (fun rKey rA hR hL => (hPostNoMktIns rKey rA hR).2 hL.1),
           fun m a hGet =>
-            let hNm := (hPostNoMktIns m a hGet).1
+            let hNm := hPostNoMkt m a hGet
             ⟨fun hL => absurd hL hNm, fun hL => absurd hL hNm, fun hL => absurd hL hNm⟩⟩,
           ⟨dPost, hdGet, hdLive, hdMintPost, hdVpPost, hdVB, hd4, hdNM, hdNP⟩,
           ⟨vPost, hvGet, hvInit, hvMint, hvSplOwn, hvAmt, hvDel⟩⟩
@@ -1403,49 +1364,6 @@ theorem initDex_establishes_chainGlobalInv
 /-! ===========================================================================
     SECTION 3: SINGLE-PASS TRACE FOLDS (USING `ProgramTrace.TraceLedger`!)
     =========================================================================== -/
-
-private theorem foldl_shortfall_eq_listSum (rs : List SettleRecord) (init : Nat) :
-    rs.foldl (fun acc r => acc + r.shortfall) init = init + listSum (rs.map (·.shortfall)) := by
-  induction rs generalizing init with
-  | nil => simp [listSum]
-  | cons r rest ih => simp only [List.foldl_cons, List.map_cons, listSum]; rw [ih (init + r.shortfall)]; omega
-
-private theorem listSum_append (xs ys : List Nat) :
-    listSum (xs ++ ys) = listSum xs + listSum ys := by
-  induction xs with
-  | nil => simp [listSum]
-  | cons x rest ih => simp [listSum, ih, Nat.add_assoc]
-
-private theorem listSum_map_le {α : Type} (xs : List α) (f g : α → Nat)
-    (h : ∀ x ∈ xs, f x ≤ g x) :
-    listSum (xs.map f) ≤ listSum (xs.map g) := by
-  induction xs with
-  | nil => simp [listSum]
-  | cons x rest ih =>
-    simp only [List.map_cons, listSum]
-    exact Nat.add_le_add (h x List.mem_cons_self)
-      (ih (fun y hy => h y (List.mem_cons_of_mem x hy)))
-
-private theorem listSum_eq_zero_of_all_zero (xs : List Nat) (h : ∀ x ∈ xs, x = 0) :
-    listSum xs = 0 := by
-  induction xs with
-  | nil => rfl
-  | cons x rest ih =>
-    simp only [listSum]
-    have hx := h x List.mem_cons_self
-    have hr := ih (fun y hy => h y (List.mem_cons_of_mem x hy))
-    omega
-
-private theorem all_zero_of_listSum_eq_zero (xs : List Nat) (h : listSum xs = 0) :
-    ∀ x ∈ xs, x = 0 := by
-  induction xs with
-  | nil => intro _ hm; cases hm
-  | cons x rest ih =>
-    simp only [listSum] at h
-    intro y hy
-    rcases List.mem_cons.mp hy with rfl | hy'
-    · omega
-    · exact ih (by omega) y hy'
 
 /-- Permanence of `MAGIC_CLOSED` across ANY `PercolatorAgaveTrace`. -/
 theorem closed_absorbing_over_trace
@@ -1509,7 +1427,7 @@ theorem liveMkt_birthFrozen_over_trace
     ⟨aN', hN', _, hFrz⟩ | ⟨aN', hN', hCl⟩
   · rw [hN] at hN'; cases hN'; exact hFrz
   · rw [hN] at hN'; cases hN'
-    exact absurd (hCl.2.2.symm.trans hLiveN.2.2) magic_closed_ne_market
+    exact absurd hCl (isLiveMktAcct_not_closed hLiveN)
 
 /-- Permanent immutability of ALL `DexBirthFrozenOff` bytes on `df.dexKey` over ANY trace. -/
 theorem dex_birthFrozen_over_trace
@@ -1615,11 +1533,37 @@ structure MktTraceLedger (df : DeploymentFacts) (mKey : Pubkey) (c0 cN : Chain) 
       acctMktDeficitMode a0 = 0 →
       (∀ r ∈ linkedRecords.map Prod.snd, r.shortfall = 0) →
       acctMktDeficitMode aN = 0
+  composedValid :
+    ∀ a0 aN, c0.accts mKey = some a0 → cN.accts mKey = some aN →
+      (events.foldl MktValueEvent.compose (MktValueEvent.zero mKey)).valid a0 aN
+
+private theorem foldl_compose_shortfall_eq (es : List MktValueEvent) (acc : MktValueEvent) :
+    (es.foldl MktValueEvent.compose acc).shortfall = acc.shortfall + listSum (es.map (·.shortfall)) := by
+  induction es generalizing acc with
+  | nil => simp [listSum]
+  | cons e rest ih =>
+    simp only [List.foldl_cons, List.map_cons, listSum, ih, MktValueEvent.compose]
+    omega
 
 /-- Convenience projection: flat list of `SettleRecord`s in a `MktTraceLedger`. -/
 def MktTraceLedger.settleRecords {df : DeploymentFacts} {mKey : Pubkey} {c0 cN : Chain}
     (L : MktTraceLedger df mKey c0 cN) : List SettleRecord :=
   L.linkedRecords.map Prod.snd
+
+/-- Whole-trace `NoNonBankruptcyAdlDilution` projection from `MktTraceLedger.composedValid`:
+    whenever `AdlScaleBound a0` and cumulative shortfall across the trace is `0`, neither
+    `adlLong` nor `adlShort` can ever decrease (`adl₀ ≤ adlₙ`), even if `deficitMode ≠ 0`. -/
+theorem MktTraceLedger.adlNoDilute {df : DeploymentFacts} {mKey : Pubkey} {c0 cN : Chain}
+    (L : MktTraceLedger df mKey c0 cN) {a0 aN : ChainAcct}
+    (h0 : c0.accts mKey = some a0) (hN : cN.accts mKey = some aN)
+    (hScale0 : AdlScaleBound a0)
+    (hSf0 : listSum (L.events.map (·.shortfall)) = 0) :
+    (acctMktAdlLong a0).toNat ≤ (acctMktAdlLong aN).toNat ∧
+    (acctMktAdlShort a0).toNat ≤ (acctMktAdlShort aN).toNat := by
+  have hCv := (L.composedValid a0 aN h0 hN).2.2.2.2
+  have hCompSf : (L.events.foldl MktValueEvent.compose (MktValueEvent.zero mKey)).shortfall = 0 := by
+    rw [foldl_compose_shortfall_eq, hSf0]; rfl
+  exact hCv hCompSf hScale0
 
 theorem MktTraceLedger.recordsOk {df : DeploymentFacts} {mKey : Pubkey} {c0 cN : Chain}
     (L : MktTraceLedger df mKey c0 cN) :
@@ -1659,6 +1603,9 @@ theorem fold_mktTraceLedger_or_closed
         rw [h0] at h1 h2; cases h1; cases h2; simp [listSum]
       noDeficitIfNoShortfall := fun a0' aN' h1 h2 hD _ => by
         rw [h0] at h1 h2; cases h1; cases h2; exact hD
+      composedValid := fun a0' aN' h1 h2 => by
+        rw [h0] at h1 h2; cases h1; cases h2
+        exact MktValueEvent.zero_valid mKey a0
     }⟩⟩
   | @step c1 c2 signers hTr1 hS ih =>
     have hInv1 := PercolatorAgaveTrace.preserves_globalInv hDisp hAvoid hTr1 hInv0
@@ -1669,9 +1616,9 @@ theorem fold_mktTraceLedger_or_closed
         have hFrz12 := w.core.mktBirthFrozen mKey a1 a2 h1 h2 hLive1 hLive2
         have hDex2 : acctMktDex a2 = df.dexKey :=
           (mktBirthFrozen_preserves_fields hFrz12).2.2.1.trans hDex1
-        have ⟨hNoBk1, hAdl1, hFr1⟩ := hInv1.2.2 mKey a1 h1
+        have ⟨hNoBk1, hAdl1, hMaxFr1⟩ := hInv1.2 mKey a1 h1
         obtain ⟨e, heSrc, heMkt, heValid⟩ :=
-          w.core.mktValueConserved mKey a1 a2 h1 h2 hLive1 hLive2 hDex1 hNoBk1 hAdl1 hFr1
+          w.core.mktValueConserved mKey a1 a2 h1 h2 hLive1 hLive2 hDex1 hNoBk1 hAdl1 hMaxFr1
         let stepRecs := w.core.settleRecords.filter (fun r => r.mktKey == mKey)
         let stepPairs := stepRecs.map (fun r => (c1, r))
         have hStepPairsMap : stepPairs.map Prod.snd = stepRecs := by
@@ -1723,6 +1670,10 @@ theorem fold_mktTraceLedger_or_closed
                 List.mem_filter.mpr ⟨hrIn, beq_iff_eq.mpr hrMkt⟩
               have hrZero := hAllZ r (List.mem_append_right (L1.linkedRecords.map Prod.snd) hrStep)
               omega
+          composedValid := fun a0' a2' h0' h2' => by
+            rw [h0] at h0'; cases h0'; rw [h2] at h2'; cases h2'
+            rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+            exact MktValueEvent.compose_valid (L1.composedValid a0 a1 h0 h1) heValid
         }⟩⟩
       · exact Or.inr ⟨a2, h2, hCl2⟩
     · exact Or.inr (w.core.closedAbsorbing mKey a1 h1 hCl1)
@@ -1872,7 +1823,7 @@ theorem fold_boundedLedgerChain_of_active
   · exact hRes
   · rcases hActN with ⟨aN, hN, hLiveN, _, _⟩
     rw [hN] at hN'; cases hN'
-    exact absurd (hCl.2.2.symm.trans hLiveN.2.2) magic_closed_ne_portfolio
+    exact absurd hCl (isLivePflAcct_not_closed hLiveN)
 
 /-- Non-signing portfolio owner-gating across ANY `PercolatorAgaveTrace`. -/
 theorem pfl_ownerGated_over_trace
@@ -1899,31 +1850,6 @@ theorem pfl_ownerGated_over_trace
       exact ⟨a2, h2, hLive2, hOwn2.trans hOwn1, hDex2.trans hDex1, hMc2.trans hMc1⟩)
     ⟨a0, h0, hLive0, hOwn0, hDex0, rfl⟩ hTr
 
-/-- Non-signing insurance receipt owner-gating across ANY `PercolatorAgaveTrace`. -/
-theorem ins_ownerGated_over_trace
-    {df : DeploymentFacts} {vaultBump : UInt8}
-    {tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump}
-    {allowedSigners allowedInboundPdas : Pubkey → Prop}
-    (hDisp : PercolatorDispatchStepSummary df tcb)
-    (hAvoid : InboundPdasAvoidVault df allowedInboundPdas)
-    {c0 cN : Chain} {u mKey rKey : Pubkey} {r0 : ChainAcct}
-    (hTr : PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cN)
-    (hU : UserNeverSigns tcb allowedSigners allowedInboundPdas u)
-    (h0 : c0.accts rKey = some r0) (hLive0 : isLiveInsAcct df.percProgId r0)
-    (hOwn0 : acctInsOwner r0 = u) (hMkt0 : acctInsMarket r0 = mKey) :
-    ∃ rN, cN.accts rKey = some rN ∧ isLiveInsAcct df.percProgId rN ∧
-      acctInsOwner rN = u ∧ acctInsMarket rN = mKey ∧
-      acctInsShares rN = acctInsShares r0 :=
-  trace_preserves_inv
-    (Inv := fun c => ∃ r, c.accts rKey = some r ∧ isLiveInsAcct df.percProgId r ∧
-      acctInsOwner r = u ∧ acctInsMarket r = mKey ∧ acctInsShares r = acctInsShares r0)
-    (fun _ _ signers ⟨r1, h1, hLive1, hOwn1, hMkt1, hSh1⟩ hS => by
-      rcases PercolatorAgaveStep.stepSummary hDisp hAvoid hS with ⟨w⟩
-      have hNotSig : acctInsOwner r1 ∉ signers := by rw [hOwn1]; exact hS.signer_not_mem hU
-      obtain ⟨r2, h2, hLive2, hOwn2, hMkt2, hSh2⟩ := w.core.insOwnerGated rKey r1 h1 hLive1 hNotSig
-      exact ⟨r2, h2, hLive2, hOwn2.trans hOwn1, hMkt2.trans hMkt1, hSh2.trans hSh1⟩)
-    ⟨r0, h0, hLive0, hOwn0, hMkt0, rfl⟩ hTr
-
 /-- Predicate asserting market `mKey` does not enter `STATUS_RESOLVED` at any intermediate state
     along a trace `c0 →* cN` (e.g., an active live market). -/
 def MktNeverResolvedOnTrace (df : DeploymentFacts) {vaultBump : UInt8}
@@ -1936,38 +1862,67 @@ def MktNeverResolvedOnTrace (df : DeploymentFacts) {vaultBump : UInt8}
     cMid.accts mKey = some aMid → isLiveMktAcct df.percProgId aMid →
     acctMktStatus aMid ≠ STATUS_RESOLVED
 
-/-- Unified insurance LP fold over `PercolatorAgaveTrace` proving simultaneously:
-    1. Birth-frozen `maxFrontBps` (`acctMktMaxFrontBps mN = acctMktMaxFrontBps m0`),
-    2. Exact cash NAV monotonicity (`I₀ * Sₙ ≤ Iₙ * S₀`) unconditionally when `maxFrontBps = 0`
-       (Mainnet-Beta Prizes 1 & 2, even across resolve/tombstone!),
-    3. Combined `I + F` NAV monotonicity (`(I₀ + F₀) * Sₙ ≤ (Iₙ + Fₙ) * S₀`) for ANY `maxFrontBps`
-       (including `maxFrontBps > 0`!) whenever `MktNeverResolvedOnTrace` holds! -/
-private theorem fold_ins_nav_monotone_or_closed
+/-- Resolved-phase suffix trace: every step `c2 → c3` along `cPre →* cN` keeps live market
+    `mKey` in `STATUS_RESOLVED` at its post-state `c3` (covering `ResolveMarket` followed by
+    arbitrary `ClaimResolved` / unrelated / external steps). -/
+inductive MktResolvedTrace (df : DeploymentFacts) {vaultBump : UInt8}
+    (tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump)
+    (allowedSigners allowedInboundPdas : Pubkey → Prop)
+    (mKey : Pubkey) : Chain → Chain → Prop where
+  | refl (c : Chain) : MktResolvedTrace df tcb allowedSigners allowedInboundPdas mKey c c
+  | step {c1 c2 c3 : Chain} {signers : List Pubkey} :
+      MktResolvedTrace df tcb allowedSigners allowedInboundPdas mKey c1 c2 →
+      PercolatorAgaveStep df tcb allowedSigners allowedInboundPdas c2 c3 signers →
+      (∀ a3, c3.accts mKey = some a3 → isLiveMktAcct df.percProgId a3 →
+        acctMktStatus a3 = STATUS_RESOLVED) →
+      MktResolvedTrace df tcb allowedSigners allowedInboundPdas mKey c1 c3
+
+theorem MktResolvedTrace.toAgaveTrace
+    {df : DeploymentFacts} {vaultBump : UInt8}
+    {tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump}
+    {allowedSigners allowedInboundPdas : Pubkey → Prop}
+    {mKey : Pubkey} {c1 c2 : Chain}
+    (h : MktResolvedTrace df tcb allowedSigners allowedInboundPdas mKey c1 c2) :
+    PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c1 c2 := by
+  induction h with
+  | refl => exact ProgramAgaveTrace.refl _
+  | step _ hS _ ih => exact ProgramAgaveTrace.step ih hS
+
+/-- **Core Insurance Custody & Cash-Floor Fold (`fold_mkt_ins_floor_or_closed`)**:
+    Over ANY `PercolatorAgaveTrace` where `acctMktInsuranceAuth m0` never signs, a live market `m0`
+    either closes (`isClosedAcct`) OR remains live `mN` with:
+    1. Birth-frozen `maxFrontBps` & `insuranceAuth`,
+    2. **Zero-loss cash specialization (`maxFrontBps = 0`, `insuranceAuth ≠ 0`)**:
+       `I₀ ≤ Iₙ` unconditionally across ALL traces (even across `STATUS_RESOLVED` / `STATUS_TOMBSTONED`!),
+    3. **Non-resolved phase (`MktNeverResolvedOnTrace`)**:
+       combined `I₀ + F₀ ≤ Iₙ + Fₙ` AND Core cash floor
+       `(I₀ + F₀) * (BPS_DEN - maxFrontBps) ≤ Iₙ * BPS_DEN` (whenever initial cash obeys the floor,
+       trivially satisfied when `F₀ = 0`). -/
+theorem fold_mkt_ins_floor_or_closed
     {df : DeploymentFacts} {vaultBump : UInt8}
     {tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump}
     {allowedSigners allowedInboundPdas : Pubkey → Prop}
     (hDisp : PercolatorDispatchStepSummary df tcb)
     (hAvoid : InboundPdasAvoidVault df allowedInboundPdas)
-    {c0 cN : Chain} {u mKey rKey : Pubkey} {r0 m0 : ChainAcct}
+    {c0 cN : Chain} {mKey : Pubkey} {m0 : ChainAcct}
     (hTr : PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cN)
     (hInv0 : ChainGlobalInv df c0)
-    (hU : UserNeverSigns tcb allowedSigners allowedInboundPdas u)
-    (hR0 : c0.accts rKey = some r0) (hLiveR0 : isLiveInsAcct df.percProgId r0)
-    (hOwnR0 : acctInsOwner r0 = u) (hMktR0 : acctInsMarket r0 = mKey)
-    (hPosSh : 0 < (acctInsShares r0).toNat)
-    (hM0 : c0.accts mKey = some m0) (hLiveM0 : isLiveMktAcct df.percProgId m0)
-    (hDexM0 : acctMktDex m0 = df.dexKey) :
-    (∃ mN rN,
-      cN.accts mKey = some mN ∧ isLiveMktAcct df.percProgId mN ∧ acctMktDex mN = df.dexKey ∧
+    (hNoInsSig : UserNeverSigns tcb allowedSigners allowedInboundPdas (acctMktInsuranceAuth m0))
+    (hM0 : c0.accts mKey = some m0) (hLiveM0 : isLiveMktAcct df.percProgId m0) :
+    (∃ mN,
+      cN.accts mKey = some mN ∧ isLiveMktAcct df.percProgId mN ∧
       acctMktMaxFrontBps mN = acctMktMaxFrontBps m0 ∧
-      cN.accts rKey = some rN ∧ isLiveInsAcct df.percProgId rN ∧
-      acctInsOwner rN = u ∧ acctInsMarket rN = mKey ∧ acctInsShares rN = acctInsShares r0 ∧
-      0 < (acctMktTotalInsShares mN).toNat ∧
-      (acctMktMaxFrontBps m0 = 0 →
-        (acctMktInsurance m0).toNat * (acctMktTotalInsShares mN).toNat ≤
-          (acctMktInsurance mN).toNat * (acctMktTotalInsShares m0).toNat) ∧
-      (((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) * (acctMktTotalInsShares mN).toNat ≤
-          ((acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat) * (acctMktTotalInsShares m0).toNat ∨
+      acctMktInsuranceAuth mN = acctMktInsuranceAuth m0 ∧
+      (acctMktMaxFrontBps m0 = 0 → acctMktInsuranceAuth m0 ≠ Pubkey.zero →
+        (acctMktInsurance m0).toNat ≤ (acctMktInsurance mN).toNat) ∧
+      (((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat ≤
+          (acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat ∧
+        (((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+            (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+          (acctMktInsurance m0).toNat * BPS_DEN.toNat →
+          ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+            (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+          (acctMktInsurance mN).toNat * BPS_DEN.toNat)) ∨
         ∃ cMid aMid,
           PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cMid ∧
           PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas cMid cN ∧
@@ -1976,52 +1931,155 @@ private theorem fold_ins_nav_monotone_or_closed
     (∃ mN, cN.accts mKey = some mN ∧ isClosedAcct df.percProgId mN) := by
   induction hTr with
   | refl =>
-    have hShLe0 := chainReceiptsBounded_single (hInv0.2.1 mKey) hR0 hM0 hLiveR0 hLiveM0 hMktR0
-    exact Or.inl ⟨m0, r0, hM0, hLiveM0, hDexM0, rfl, hR0, hLiveR0, hOwnR0, hMktR0, rfl,
-      Nat.lt_of_lt_of_le hPosSh hShLe0, fun _ => Nat.le_refl _, Or.inl (Nat.le_refl _)⟩
+    exact Or.inl ⟨m0, hM0, hLiveM0, rfl, rfl, fun _ _ => Nat.le_refl _, Or.inl ⟨Nat.le_refl _, id⟩⟩
   | @step c1 c2 signers hTr1 hS ih =>
     have hInv1 := PercolatorAgaveTrace.preserves_globalInv hDisp hAvoid hTr1 hInv0
     rcases PercolatorAgaveStep.stepSummary hDisp hAvoid hS with ⟨w⟩
-    have hInv2 := w.preserves_globalInv hInv1
-    rcases ih with
-      ⟨m1, r1, hM1, hLiveM1, hDexM1, hMax1, hR1, hLiveR1, hOwnR1, hMktR1, hShR1, hTotPos1, hCash01, hComb01⟩ |
-      ⟨m1, hM1, hCl1⟩
+    rcases ih with ⟨m1, hM1, hLiveM1, hMax1, hAuth1, hZero1, hNonRes1⟩ | ⟨m1, hM1, hCl1⟩
     · obtain ⟨m2, hM2, hLiveM2 | hCl2⟩ := w.liveMktStayOrClose mKey m1 hM1 hLiveM1
-      · have hFrz12 := mktBirthFrozen_preserves_fields (w.core.mktBirthFrozen mKey m1 m2 hM1 hM2 hLiveM1 hLiveM2)
-        have hDexM2 : acctMktDex m2 = df.dexKey := hFrz12.2.2.1.trans hDexM1
-        have hMax2 : acctMktMaxFrontBps m2 = acctMktMaxFrontBps m0 :=
-          hFrz12.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.trans hMax1
-        have hNoSig : acctInsOwner r1 ∉ signers := by rw [hOwnR1]; exact hS.signer_not_mem hU
-        obtain ⟨r2, hR2, hLiveR2, hOwnR2, hMktR2, hShR2⟩ :=
-          w.core.insOwnerGated rKey r1 hR1 hLiveR1 hNoSig
-        have hShLe2 := chainReceiptsBounded_single (hInv2.2.1 mKey) hR2 hM2 hLiveR2 hLiveM2 (hMktR2.trans hMktR1)
-        have hTotPos2 : 0 < (acctMktTotalInsShares m2).toNat := by
-          have : (acctInsShares r2).toNat = (acctInsShares r0).toNat := by rw [hShR2, hShR1]
-          omega
-        have hFr1 := (hInv1.2.2 mKey m1 hM1).2.2
-        have ⟨hCash12, hComb12⟩ := w.core.insNavMonotone mKey m1 m2 (hInv1.2.1 mKey)
-          hM1 hM2 hLiveM1 hLiveM2 hDexM1 hFr1 hTotPos1
-        have hCash02 : acctMktMaxFrontBps m0 = 0 →
-            (acctMktInsurance m0).toNat * (acctMktTotalInsShares m2).toNat ≤
-              (acctMktInsurance m2).toNat * (acctMktTotalInsShares m0).toNat := fun hMax0 =>
-          T6.nav_ratio_trans (hCash01 hMax0) (hCash12 (hMax1.trans hMax0)) hTotPos1
-        have hComb02 :
-            ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) * (acctMktTotalInsShares m2).toNat ≤
-              ((acctMktInsurance m2).toNat + (acctMktInsFronted m2).toNat) * (acctMktTotalInsShares m0).toNat ∨
-            ∃ cMid aMid,
-              PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cMid ∧
-              PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas cMid c2 ∧
-              cMid.accts mKey = some aMid ∧ isLiveMktAcct df.percProgId aMid ∧
-              acctMktStatus aMid = STATUS_RESOLVED := by
-          rcases hComb01 with hLe01 | ⟨cMid, aMid, h0M, hM1', hGetM, hLiveM, hResM⟩
+      · rcases mktBirthFrozen_preserves_fields (w.core.mktBirthFrozen mKey m1 m2 hM1 hM2 hLiveM1 hLiveM2) with
+          ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hMax12, hAuth12⟩
+        have hMax2 : acctMktMaxFrontBps m2 = acctMktMaxFrontBps m0 := hMax12.trans hMax1
+        have hAuth2 : acctMktInsuranceAuth m2 = acctMktInsuranceAuth m0 := hAuth12.trans hAuth1
+        have hMaxFr1 := (hInv1.2 mKey m1 hM1).2.2
+        have hLaw12 := w.core.mktInsStep mKey m1 m2 hM1 hM2 hMaxFr1
+        have hNotSig1 : acctMktInsuranceAuth m1 ∉ signers := by rw [hAuth1]; exact hS.signer_not_mem hNoInsSig
+        have hZero2 : acctMktMaxFrontBps m0 = 0 → acctMktInsuranceAuth m0 ≠ Pubkey.zero →
+            (acctMktInsurance m0).toNat ≤ (acctMktInsurance m2).toNat := fun hM0z hAuthNZ =>
+          Nat.le_trans (hZero1 hM0z hAuthNZ)
+            (mktInsStepLaw_maxFrontZero_cash_mono hLaw12 hLiveM1 hLiveM2 (hMax1.trans hM0z)
+              hNotSig1 (Or.inr (by rw [hAuth1]; exact hAuthNZ)))
+        have hNonRes2 :
+            ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat ≤
+                (acctMktInsurance m2).toNat + (acctMktInsFronted m2).toNat ∧
+              (((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+                  (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+                (acctMktInsurance m0).toNat * BPS_DEN.toNat →
+                ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+                  (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+                (acctMktInsurance m2).toNat * BPS_DEN.toNat)) ∨
+              ∃ cMid aMid,
+                PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cMid ∧
+                PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas cMid c2 ∧
+                cMid.accts mKey = some aMid ∧ isLiveMktAcct df.percProgId aMid ∧
+                acctMktStatus aMid = STATUS_RESOLVED := by
+          rcases hNonRes1 with ⟨hComb1, hFlr1⟩ | ⟨cMid, aMid, h0M, hM1', hGetM, hLiveM, hResM⟩
           · by_cases hRes2 : acctMktStatus m2 = STATUS_RESOLVED
             · exact Or.inr ⟨c2, m2, ProgramAgaveTrace.step hTr1 hS, ProgramAgaveTrace.refl c2, hM2, hLiveM2, hRes2⟩
-            · exact Or.inl (T6.nav_ratio_trans hLe01 (hComb12 hRes2) hTotPos1)
+            · rcases hLaw12 hLiveM1 hLiveM2 with ⟨_, hSig1, _, _⟩ | ⟨hNonResLaw, _⟩
+              · exact absurd hSig1 hNotSig1
+              · obtain ⟨hSum12, hCashOrCap⟩ := hNonResLaw hRes2
+                refine Or.inl ⟨Nat.le_trans hComb1 hSum12, fun hInit => ?_⟩
+                rcases hCashOrCap with hI12 | ⟨hSumEq, hCap⟩
+                · exact Nat.le_trans (hFlr1 hInit) (Nat.mul_le_mul_right BPS_DEN.toNat hI12)
+                · have hBpsLe : (acctMktMaxFrontBps m0).toNat ≤ BPS_DEN.toNat := by
+                    rw [← hMax1]; exact (hMaxFr1 hLiveM1).1
+                  rw [hMax1] at hCap
+                  have hSplit1 :
+                      ((acctMktInsurance m2).toNat + (acctMktInsFronted m2).toNat) *
+                        (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) +
+                      ((acctMktInsurance m2).toNat + (acctMktInsFronted m2).toNat) *
+                        (acctMktMaxFrontBps m0).toNat =
+                      ((acctMktInsurance m2).toNat + (acctMktInsFronted m2).toNat) * BPS_DEN.toNat := by
+                    rw [← Nat.mul_add, Nat.sub_add_cancel hBpsLe]
+                  have hSplit2 :
+                      (acctMktInsurance m2).toNat * BPS_DEN.toNat +
+                      (acctMktInsFronted m2).toNat * BPS_DEN.toNat =
+                      ((acctMktInsurance m2).toNat + (acctMktInsFronted m2).toNat) * BPS_DEN.toNat := by
+                    rw [← Nat.add_mul]
+                  have hFlr2 :
+                      ((acctMktInsurance m2).toNat + (acctMktInsFronted m2).toNat) *
+                        (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+                      (acctMktInsurance m2).toNat * BPS_DEN.toNat := by omega
+                  exact Nat.le_trans
+                    (Nat.mul_le_mul_right _ (hSumEq ▸ hComb1)) hFlr2
           · exact Or.inr ⟨cMid, aMid, h0M, ProgramAgaveTrace.step hM1' hS, hGetM, hLiveM, hResM⟩
-        exact Or.inl ⟨m2, r2, hM2, hLiveM2, hDexM2, hMax2, hR2, hLiveR2,
-          hOwnR2.trans hOwnR1, hMktR2.trans hMktR1, hShR2.trans hShR1, hTotPos2, hCash02, hComb02⟩
+        exact Or.inl ⟨m2, hM2, hLiveM2, hMax2, hAuth2, hZero2, hNonRes2⟩
       · exact Or.inr ⟨m2, hM2, hCl2⟩
     · exact Or.inr (w.core.closedAbsorbing mKey m1 hM1 hCl1)
+
+/-- Along any `MktResolvedTrace` (every step ends in `STATUS_RESOLVED`) where `insuranceAuth ≠ 0`
+    never signs, liquid cash `I` NEVER decreases (`I_pre ≤ I_N`)! -/
+theorem mkt_ins_cash_mono_on_resolvedTrace
+    {df : DeploymentFacts} {vaultBump : UInt8}
+    {tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump}
+    {allowedSigners allowedInboundPdas : Pubkey → Prop}
+    (hDisp : PercolatorDispatchStepSummary df tcb)
+    (hAvoid : InboundPdasAvoidVault df allowedInboundPdas)
+    {cPre cN : Chain} {mKey : Pubkey} {mPre : ChainAcct}
+    (hResTr : MktResolvedTrace df tcb allowedSigners allowedInboundPdas mKey cPre cN)
+    (hInvPre : ChainGlobalInv df cPre)
+    (hAuthNZ : acctMktInsuranceAuth mPre ≠ Pubkey.zero)
+    (hNoInsSig : UserNeverSigns tcb allowedSigners allowedInboundPdas (acctMktInsuranceAuth mPre))
+    (hMPre : cPre.accts mKey = some mPre) (hLivePre : isLiveMktAcct df.percProgId mPre) :
+    (∃ mN, cN.accts mKey = some mN ∧ isLiveMktAcct df.percProgId mN ∧
+      acctMktMaxFrontBps mN = acctMktMaxFrontBps mPre ∧
+      acctMktInsuranceAuth mN = acctMktInsuranceAuth mPre ∧
+      (acctMktInsurance mPre).toNat ≤ (acctMktInsurance mN).toNat) ∨
+    (∃ mN, cN.accts mKey = some mN ∧ isClosedAcct df.percProgId mN) := by
+  induction hResTr with
+  | refl => exact Or.inl ⟨mPre, hMPre, hLivePre, rfl, rfl, Nat.le_refl _⟩
+  | @step c2 c3 signers hRes12 hS hSt3 ih =>
+    have hInv2 := PercolatorAgaveTrace.preserves_globalInv hDisp hAvoid hRes12.toAgaveTrace hInvPre
+    rcases PercolatorAgaveStep.stepSummary hDisp hAvoid hS with ⟨w⟩
+    rcases ih with ⟨m2, hM2, hLiveM2, hMax2, hAuth2, hILe2⟩ | ⟨m2, hM2, hCl2⟩
+    · obtain ⟨m3, hM3, hLiveM3 | hCl3⟩ := w.liveMktStayOrClose mKey m2 hM2 hLiveM2
+      · rcases mktBirthFrozen_preserves_fields (w.core.mktBirthFrozen mKey m2 m3 hM2 hM3 hLiveM2 hLiveM3) with
+          ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hMax23, hAuth23⟩
+        have hLaw23 := w.core.mktInsStep mKey m2 m3 hM2 hM3 (hInv2.2 mKey m2 hM2).2.2
+        have hNotSig2 : acctMktInsuranceAuth m2 ∉ signers := by rw [hAuth2]; exact hS.signer_not_mem hNoInsSig
+        rcases hLaw23 hLiveM2 hLiveM3 with ⟨_, hSig2, _, _⟩ | ⟨_, hResLaw⟩
+        · exact absurd hSig2 hNotSig2
+        · have hI23 := hResLaw (hSt3 m3 hM3 hLiveM3) (by rw [hAuth2]; exact hAuthNZ)
+          exact Or.inl ⟨m3, hM3, hLiveM3, hMax23.trans hMax2, hAuth23.trans hAuth2, Nat.le_trans hILe2 hI23⟩
+      · exact Or.inr ⟨m3, hM3, hCl3⟩
+    · exact Or.inr (w.core.closedAbsorbing mKey m2 hM2 hCl2)
+
+/-- **Core Insurance Cash Floor Through `ResolveMarket` & `ClaimResolved`
+    (`mkt_ins_cash_floor_through_resolved`)**:
+    Composes ANY non-resolved prefix `c0 →* cPre` (`MktNeverResolvedOnTrace`) with ANY resolved
+    suffix `cPre →* cN` (`MktResolvedTrace`) to prove `(I₀ + F₀) * (BPS_DEN - maxFrontBps) ≤ Iₙ * BPS_DEN`
+    holds **through bankruptcy, `ResolveMarket`, and `ClaimResolved`** whenever `insuranceAuth ≠ 0`
+    does not sign! -/
+theorem mkt_ins_cash_floor_through_resolved
+    {df : DeploymentFacts} {vaultBump : UInt8}
+    {tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump}
+    {allowedSigners allowedInboundPdas : Pubkey → Prop}
+    (hDisp : PercolatorDispatchStepSummary df tcb)
+    (hAvoid : InboundPdasAvoidVault df allowedInboundPdas)
+    {c0 cPre cN : Chain} {mKey : Pubkey} {m0 mN : ChainAcct}
+    (hTr1 : PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cPre)
+    (hNoRes1 : MktNeverResolvedOnTrace df tcb allowedSigners allowedInboundPdas mKey c0 cPre)
+    (hResTr : MktResolvedTrace df tcb allowedSigners allowedInboundPdas mKey cPre cN)
+    (hInv0 : ChainGlobalInv df c0)
+    (hAuthNZ : acctMktInsuranceAuth m0 ≠ Pubkey.zero)
+    (hNoInsSig : UserNeverSigns tcb allowedSigners allowedInboundPdas (acctMktInsuranceAuth m0))
+    (hM0 : c0.accts mKey = some m0) (hLiveM0 : isLiveMktAcct df.percProgId m0)
+    (hMN : cN.accts mKey = some mN) (hLiveMN : isLiveMktAcct df.percProgId mN)
+    (hInitFloor : ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+        (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+      (acctMktInsurance m0).toNat * BPS_DEN.toNat) :
+    acctMktMaxFrontBps mN = acctMktMaxFrontBps m0 ∧
+    acctMktInsuranceAuth mN = acctMktInsuranceAuth m0 ∧
+    ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+      (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+    (acctMktInsurance mN).toNat * BPS_DEN.toNat := by
+  rcases fold_mkt_ins_floor_or_closed hDisp hAvoid hTr1 hInv0 hNoInsSig hM0 hLiveM0 with
+    ⟨mPre, hMPre, hLivePre, hMaxPre, hAuthPre, _, hNR⟩ | ⟨mPre, hMPre, hClPre⟩
+  · rcases hNR with ⟨_, hFlrPre⟩ | ⟨cMid, aMid, h0M, hMPre', hGetM, hLiveM, hResM⟩
+    · have hInvPre := PercolatorAgaveTrace.preserves_globalInv hDisp hAvoid hTr1 hInv0
+      rcases mkt_ins_cash_mono_on_resolvedTrace hDisp hAvoid hResTr hInvPre
+          (by rw [hAuthPre]; exact hAuthNZ) (by rw [hAuthPre]; exact hNoInsSig) hMPre hLivePre with
+        ⟨mN', hMN', _, hMaxN, hAuthN, hILe⟩ | ⟨mN', hMN', hClN⟩
+      · rw [hMN] at hMN'; cases hMN'
+        exact ⟨hMaxN.trans hMaxPre, hAuthN.trans hAuthPre,
+          Nat.le_trans (hFlrPre hInitFloor) (Nat.mul_le_mul_right BPS_DEN.toNat hILe)⟩
+      · rw [hMN] at hMN'; cases hMN'
+        exact absurd hClN (isLiveMktAcct_not_closed hLiveMN)
+    · exact absurd hResM (hNoRes1 cMid aMid h0M hMPre' hGetM hLiveM)
+  · obtain ⟨mN', hMN', hClN⟩ := closed_absorbing_over_trace hDisp hAvoid hResTr.toAgaveTrace hMPre hClPre
+    rw [hMN] at hMN'; cases hMN'
+    exact absurd hClN (isLiveMktAcct_not_closed hLiveMN)
 
 /-! ===========================================================================
     SECTION 4: ALL 13 PLAIN-ENGLISH USER PRODUCT-ACTION HEADLINE THEOREMS (P1–P12)
@@ -2433,7 +2491,7 @@ theorem cross_market_rug_isolation
         all_zero_of_listSum_eq_zero _ hRecShZero r.shortfall (List.mem_map_of_mem hr)
       have hDefN : acctMktDeficitMode aN = 0 :=
         L.noDeficitIfNoShortfall a0 aN h0 hN hDef0 hEachRecZero
-      have hNoBkN := (hInvN.2.2 B aN hN).1 hLiveN
+      have hNoBkN := (hInvN.2 B aN hN).1 hLiveN
       have ⟨hOiL, hOiS, hAdlL, hAdlS⟩ := hNoBkN.1 hDefN
       refine ⟨hEvShZero, fun e he => ?_, hDefN, hOiL, hOiS, hAdlL, hAdlS⟩
       have heSh0 : e.shortfall = 0 :=
@@ -2446,7 +2504,7 @@ theorem cross_market_rug_isolation
     · intro c1 c2 signers w r hr hNeB hNotDirty
       exact w.core.settleCrossMktIso r hr B hNeB hNotDirty
   · rw [hN] at hN'; cases hN'
-    exact absurd (hCl.2.2.symm.trans hLiveN.2.2) magic_closed_ne_market
+    exact absurd hCl (isLiveMktAcct_not_closed hLiveN)
 
 /-! #### 7. Liquidation Trigger, Capped Fee & S1(a) Separation (P2) -/
 
@@ -2515,7 +2573,7 @@ theorem liquidation_only_below_mm_with_capped_fee
 
 /-- **PROMISE 8 — Whole-Trace ADL Only on Own-Market Bankruptcy, Fronting Conservation &
     Per-User 1-ULP Scaling Bounds (`adl_only_on_own_market_bankruptcy_and_value_bounded`, TRUE P4)**:
-    1. `ChainMktNoBankruptcyNoAdl`, `ChainMktAdlProRataInv`, `ChainMktFrontingInv`, AND
+    1. `ChainMktNoBankruptcyNoAdl`, `ChainMktAdlProRataInv`, `ChainMktMaxFrontValid`, AND
        **Item 5** `AdlScaleBound aN` hold at `cN` — giving every individual user leg with `rawB`
        the exact 1-ULP lower + upper bracket (`perUser_adl_chain_bounds`) relative to ideal pro-rata!
     2. **S1(a)**: every `MktValueEvent` on `B` with `e.adlTriggered = true` has `0 < e.shortfall`.
@@ -2538,7 +2596,7 @@ theorem adl_only_on_own_market_bankruptcy_and_value_bounded
     (hN : cN.accts B = some aN) (hLiveN : isLiveMktAcct df.percProgId aN) :
     ChainMktNoBankruptcyNoAdl df.percProgId aN ∧
     ChainMktAdlProRataInv df.percProgId aN ∧
-    ChainMktFrontingInv df.percProgId aN ∧
+    ChainMktMaxFrontValid df.percProgId aN ∧
     AdlScaleBound aN ∧
     (∀ rawB : Nat,
       (0 < (acctMktRawBasisLong aN).toNat →
@@ -2571,7 +2629,7 @@ theorem adl_only_on_own_market_bankruptcy_and_value_bounded
        sumHaircutB + sumFrontWriteOffB + (acctMktInsFronted aN).toNat ≤
          (acctMktRealizedPool aN).toNat + sumDustB + sumFirewallB) := by
   have hInvN := hTr.preserves_globalInv hDisp hAvoid hInv0
-  have ⟨hNoBkN, hAdlN, hFrN⟩ := hInvN.2.2 B aN hN
+  have ⟨hNoBkN, hAdlN, hMaxFrN⟩ := hInvN.2 B aN hN
   have hScaleN : AdlScaleBound aN := adlScaleBound_of_invs hLiveN hNoBkN hAdlN
   rcases fold_mktTraceLedger_or_closed hDisp hAvoid hTr hInv0 h0 hLive0 hDex0 with
     ⟨aN', hN', _, _, ⟨L⟩⟩ | ⟨aN', hN', hCl⟩
@@ -2582,10 +2640,62 @@ theorem adl_only_on_own_market_bankruptcy_and_value_bounded
       Nat.le_trans L.shortfallLe
         (listSum_map_le L.settleRecords (·.shortfall) (fun r => r.loss - r.posPnl - r.lockedMm)
           (fun r hr => (L.recordsOk r hr).2.1.2.2))
-    refine ⟨hNoBkN, hAdlN, hFrN, hScaleN, fun rawB => perUser_adl_chain_bounds hScaleN rawB,
+    refine ⟨hNoBkN, hAdlN, hMaxFrN, hScaleN, fun rawB => perUser_adl_chain_bounds hScaleN rawB,
       L, fun e he => (L.eventsOk e he).2, hId, fun hP0 hR0 hF0 hGL => ⟨by omega, by omega⟩⟩
   · rw [hN] at hN'; cases hN'
-    exact absurd (hCl.2.2.symm.trans hLiveN.2.2) magic_closed_ne_market
+    exact absurd hCl (isLiveMktAcct_not_closed hLiveN)
+
+/-- **P4 Whole-Trace `NoNonBankruptcyAdlDilution` (`no_non_bankruptcy_adl_dilution_trace`)**:
+    Across **ANY** `PercolatorAgaveTrace c0 cN` starting from `ChainGlobalInv df c0` where market `B`
+    remains live (`a0 → aN`), via `MktValueEvent.compose_valid` and the 5th conjunct of
+    `MktValueEvent.valid`:
+    1. Whenever total bankruptcy shortfall on `B` across the trace is `0`
+       (`listSum (L.events.map (·.shortfall)) = 0`) — EVEN if `B` was ALREADY in `deficitMode ≠ 0`
+       from an earlier bankruptcy! — neither `adlLong` nor `adlShort` can EVER decrease:
+       `(acctMktAdlLong a0).toNat ≤ (acctMktAdlLong aN).toNat ∧ (acctMktAdlShort a0).toNat ≤ (acctMktAdlShort aN).toNat`.
+    2. In particular, whenever every byte-linked `SettleRecord` on `B` has `r.loss ≤ r.posPnl + r.lockedMm`
+       (or `r.shortfall = 0`), total shortfall is `0` and ADL scales are non-decreasing! -/
+theorem no_non_bankruptcy_adl_dilution_trace
+    {df : DeploymentFacts} {vaultBump : UInt8}
+    {tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump}
+    {allowedSigners allowedInboundPdas : Pubkey → Prop}
+    (hDisp : PercolatorDispatchStepSummary df tcb)
+    (hAvoid : InboundPdasAvoidVault df allowedInboundPdas)
+    {c0 cN : Chain} {B : Pubkey} {a0 aN : ChainAcct}
+    (hTr : PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cN)
+    (hInv0 : ChainGlobalInv df c0)
+    (h0 : c0.accts B = some a0) (hLive0 : isLiveMktAcct df.percProgId a0)
+    (hDex0 : acctMktDex a0 = df.dexKey)
+    (hN : cN.accts B = some aN) (hLiveN : isLiveMktAcct df.percProgId aN) :
+    ∃ L : MktTraceLedger df B c0 cN,
+      (L.events.foldl MktValueEvent.compose (MktValueEvent.zero B)).valid a0 aN ∧
+      (listSum (L.events.map (·.shortfall)) = 0 →
+        (acctMktAdlLong a0).toNat ≤ (acctMktAdlLong aN).toNat ∧
+        (acctMktAdlShort a0).toNat ≤ (acctMktAdlShort aN).toNat) ∧
+      ((∀ r ∈ L.settleRecords, r.loss ≤ r.posPnl + r.lockedMm) →
+        listSum (L.events.map (·.shortfall)) = 0 ∧
+        (acctMktAdlLong a0).toNat ≤ (acctMktAdlLong aN).toNat ∧
+        (acctMktAdlShort a0).toNat ≤ (acctMktAdlShort aN).toNat) := by
+  have hScale0 : AdlScaleBound a0 := hInv0.mktAdlScaleBound h0 hLive0
+  rcases fold_mktTraceLedger_or_closed hDisp hAvoid hTr hInv0 h0 hLive0 hDex0 with
+    ⟨aN', hN', _, _, ⟨L⟩⟩ | ⟨aN', hN', hCl⟩
+  · rw [hN] at hN'; cases hN'
+    have hFw : listSum (L.events.map (·.shortfall)) ≤
+        listSum (L.settleRecords.map (fun r => r.loss - r.posPnl - r.lockedMm)) :=
+      Nat.le_trans L.shortfallLe
+        (listSum_map_le L.settleRecords (·.shortfall) (fun r => r.loss - r.posPnl - r.lockedMm)
+          (fun r hr => (L.recordsOk r hr).2.1.2.2))
+    refine ⟨L, L.composedValid a0 aN h0 hN,
+      fun hSf0 => L.adlNoDilute h0 hN hScale0 hSf0, fun hAllSafe => ?_⟩
+    have hFwZero : listSum (L.settleRecords.map (fun r => r.loss - r.posPnl - r.lockedMm)) = 0 := by
+      apply listSum_eq_zero_of_all_zero
+      intro x hx
+      rcases List.mem_map.mp hx with ⟨r, hr, rfl⟩
+      have hS := hAllSafe r hr; omega
+    have hSf0 : listSum (L.events.map (·.shortfall)) = 0 := by omega
+    exact ⟨hSf0, L.adlNoDilute h0 hN hScale0 hSf0⟩
+  · rw [hN] at hN'; cases hN'
+    exact absurd hCl (isLiveMktAcct_not_closed hLiveN)
 
 /-! #### 9. Pro-Rata Winnings & No Queue-Jumping (P9) -/
 
@@ -2672,56 +2782,87 @@ theorem outage_exit_bounded_slots_and_txs :
    fun {_ _ _ _} hR hW mktDead hDisj {_ _ _ _} hAgree hMeta hOk =>
      Liveness.unrelated_dead_market_never_blocks_exit hR hW mktDead hDisj hAgree hMeta hOk⟩
 
-/-! #### 11. Insurance LP (`maxFrontBps = 0` Cash NAV & Universal `I + F` Combined NAV), AMM Edge & Rewards (P11) -/
+/-! #### 11. Core Insurance Custody, Standalone `InsuranceModule` LP Cash Floor (`T11`), AMM Edge & Rewards (P11) -/
 
-/-- **PROMISE 11 — LP No Dilution, Cash & Combined `I + F` NAV Monotonicity, AMM Edge &
-    Reward Auction Bounds (`lp_no_dilution_or_self_trade_drain`)**:
-    1. **Non-signing LP protection on ANY market (`maxFrontBps = 0` OR `maxFrontBps > 0`)**:
-       - Receipt stays live with exact share count (`shₙ = sh₀`), `maxFrontBps` is birth-frozen,
-       - Bounded fronting invariant holds (`Fₙ * BPS_DEN ≤ (Iₙ + Fₙ) * maxFrontBps`),
-       - **When `maxFrontBps = 0` (Mainnet-Beta Prizes 1 & 2)**: exact cash NAV monotonicity
-         `I₀ * Sₙ ≤ Iₙ * S₀` and floored redemption `(sh₀ * I₀) / S₀ ≤ (shₙ * Iₙ) / Sₙ` hold
-         UNCONDITIONALLY across ALL states!
-       - **For ANY market (including `maxFrontBps > 0`)**: combined `I + F` NAV monotonicity
-         `(I₀ + F₀) * Sₙ ≤ (Iₙ + Fₙ) * S₀` and combined floored redemption
-         `(sh₀ * (I₀ + F₀)) / S₀ ≤ (shₙ * (Iₙ + Fₙ)) / Sₙ` hold whenever `MktNeverResolvedOnTrace`!
-    2. Share-pool anti-inflation (`T6`), AMM full-edge (`T7T8`), and reward batch solvency (`T9`). -/
+/-- **PROMISE 11 — Core Insurance Custody, Unconditional Worst-Case Insurance LP Cash Floor (`T11`),
+    AMM Edge & Reward Auction Bounds (`lp_no_dilution_or_self_trade_drain`)**:
+    1. **Core DEX custody & cash floor on ANY market (`maxFrontBps = 0` OR `maxFrontBps > 0`)** when
+       `acctMktInsuranceAuth m0` never signs (`UserNeverSigns`):
+       - `maxFrontBps` & `insuranceAuth` are birth-frozen; `ChainMktMaxFrontValid` holds at `cN`,
+       - **Zero-loss cash specialization (`maxFrontBps = 0`, `insuranceAuth ≠ 0`)**:
+         `I₀ ≤ Iₙ` holds UNCONDITIONALLY across ALL traces (even across `STATUS_RESOLVED` / `STATUS_TOMBSTONED`!),
+       - **Non-resolved trace (`MktNeverResolvedOnTrace`)**:
+         combined `I₀ + F₀ ≤ Iₙ + Fₙ` AND Core cash floor
+         `(I₀ + F₀) * (BPS_DEN - maxFrontBps) ≤ Iₙ * BPS_DEN` (whenever initial cash obeys the floor),
+       - **Through `ResolveMarket` & `ClaimResolved` (`MktNeverResolvedOnTrace` + `MktResolvedTrace`)**:
+         `(I₀ + F₀) * (BPS_DEN - maxFrontBps) ≤ Iₙ * BPS_DEN` holds through bankruptcy + resolution!
+    2. **Standalone `InsuranceModule` (`T11`) LP protection & unconditional worst-case cash floor**:
+       - `T11.deposit_at_combined_nav_preserves_both`, `T11.withdraw_cash_only_preserves_both`,
+         `T11.deposit_withdraw_no_roundtrip_profit`, and `T11.insurance_lp_unconditional_cash_floor`
+         proving LPs are NEVER locked while `insFronted > 0`, can withdraw cash-only pro-rata up to
+         unencumbered `I`, and every staying LP's cash value is unconditionally `≥ (1 - maxFrontBps/10_000)`
+         of starting NAV across arbitrary deposits, panic withdrawals, fronting, repayments, and `resolveSweep`!
+    3. Share-pool anti-inflation (`T6`), AMM full-edge (`T7T8`), and reward batch solvency (`T9`). -/
 theorem lp_no_dilution_or_self_trade_drain
     {df : DeploymentFacts} {vaultBump : UInt8}
     {tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump}
     {allowedSigners allowedInboundPdas : Pubkey → Prop}
     (hDisp : PercolatorDispatchStepSummary df tcb)
     (hAvoid : InboundPdasAvoidVault df allowedInboundPdas)
-    {c0 cN : Chain} {u mKey rKey : Pubkey} {r0 m0 mN : ChainAcct}
+    {c0 cN : Chain} {mKey : Pubkey} {m0 mN : ChainAcct}
     (hTr : PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cN)
     (hInv0 : ChainGlobalInv df c0)
-    (hU : UserNeverSigns tcb allowedSigners allowedInboundPdas u)
-    (hR0 : c0.accts rKey = some r0) (hLiveR0 : isLiveInsAcct df.percProgId r0)
-    (hOwnR0 : acctInsOwner r0 = u) (hMktR0 : acctInsMarket r0 = mKey)
-    (hPosSh : 0 < (acctInsShares r0).toNat)
+    (hNoInsSig : UserNeverSigns tcb allowedSigners allowedInboundPdas (acctMktInsuranceAuth m0))
     (hM0 : c0.accts mKey = some m0) (hLiveM0 : isLiveMktAcct df.percProgId m0)
-    (hDexM0 : acctMktDex m0 = df.dexKey)
     (hMN : cN.accts mKey = some mN) (hLiveMN : isLiveMktAcct df.percProgId mN) :
-    (∃ rN, cN.accts rKey = some rN ∧ isLiveInsAcct df.percProgId rN ∧
-      acctInsOwner rN = u ∧ acctInsMarket rN = mKey ∧
-      acctInsShares rN = acctInsShares r0 ∧
-      acctMktMaxFrontBps mN = acctMktMaxFrontBps m0 ∧
-      0 < (acctMktTotalInsShares m0).toNat ∧
-      0 < (acctMktTotalInsShares mN).toNat ∧
-      (acctMktInsFronted mN).toNat * BPS_DEN.toNat ≤
-        ((acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat) * (acctMktMaxFrontBps mN).toNat ∧
-      (acctMktMaxFrontBps m0 = 0 →
-        (acctMktInsurance m0).toNat * (acctMktTotalInsShares mN).toNat ≤
-          (acctMktInsurance mN).toNat * (acctMktTotalInsShares m0).toNat ∧
-        ((acctInsShares r0).toNat * (acctMktInsurance m0).toNat) / (acctMktTotalInsShares m0).toNat ≤
-          ((acctInsShares rN).toNat * (acctMktInsurance mN).toNat) / (acctMktTotalInsShares mN).toNat) ∧
-      (MktNeverResolvedOnTrace df tcb allowedSigners allowedInboundPdas mKey c0 cN →
-        ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) * (acctMktTotalInsShares mN).toNat ≤
-          ((acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat) * (acctMktTotalInsShares m0).toNat ∧
-        ((acctInsShares r0).toNat * ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat)) /
-            (acctMktTotalInsShares m0).toNat ≤
-          ((acctInsShares rN).toNat * ((acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat)) /
-            (acctMktTotalInsShares mN).toNat)) ∧
+    -- 1. Core DEX insurance custody & cash floor
+    (acctMktMaxFrontBps mN = acctMktMaxFrontBps m0 ∧
+     acctMktInsuranceAuth mN = acctMktInsuranceAuth m0 ∧
+     ChainMktMaxFrontValid df.percProgId mN ∧
+     (acctMktMaxFrontBps m0 = 0 → acctMktInsuranceAuth m0 ≠ Pubkey.zero →
+       (acctMktInsurance m0).toNat ≤ (acctMktInsurance mN).toNat) ∧
+     (MktNeverResolvedOnTrace df tcb allowedSigners allowedInboundPdas mKey c0 cN →
+       (acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat ≤
+         (acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat ∧
+       (((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+           (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+         (acctMktInsurance m0).toNat * BPS_DEN.toNat →
+         ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+           (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+         (acctMktInsurance mN).toNat * BPS_DEN.toNat)) ∧
+     (∀ cPre,
+       PercolatorAgaveTrace df tcb allowedSigners allowedInboundPdas c0 cPre →
+       MktNeverResolvedOnTrace df tcb allowedSigners allowedInboundPdas mKey c0 cPre →
+       MktResolvedTrace df tcb allowedSigners allowedInboundPdas mKey cPre cN →
+       acctMktInsuranceAuth m0 ≠ Pubkey.zero →
+       ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+           (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+         (acctMktInsurance m0).toNat * BPS_DEN.toNat →
+       ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+           (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+         (acctMktInsurance mN).toNat * BPS_DEN.toNat)) ∧
+    -- 2. Standalone `InsuranceModule` (`T11`) LP protection & unconditional worst-case cash floor
+    (∀ I F S amt : Nat, 0 < I + F → 0 < S →
+      let minted := (amt * S) / (I + F)
+      (I + F) * (S + minted) ≤ (I + F + amt) * S ∧ I * (S + minted) ≤ (I + amt) * S) ∧
+    (∀ I F S b : Nat, 0 < S → b ≤ S →
+      let payout := (b * I) / S
+      payout ≤ I ∧ I * (S - b) ≤ (I - payout) * S ∧
+      (I + F) * (S - b) ≤ (I - payout + F) * S ∧
+      (0 < F → 0 < b → (I + F) * (S - b) < (I - payout + F) * S)) ∧
+    (∀ I F S amt : Nat, 0 < I + F → 0 < S →
+      let minted := (amt * S) / (I + F)
+      (minted * (I + amt)) / (S + minted) ≤ amt) ∧
+    (∀ {maxFrontBps I₀ F₀ S₀ Iₙ Fₙ Sₙ : Nat} {resₙ : Bool},
+      maxFrontBps ≤ 10_000 → 0 < S₀ →
+      (I₀ + F₀) * (10_000 - maxFrontBps) ≤ I₀ * 10_000 →
+      T11.InsPoolTrace maxFrontBps (I₀, F₀, S₀, false) (Iₙ, Fₙ, Sₙ, resₙ) →
+      0 < Sₙ ∧
+      (resₙ = false → (I₀ + F₀) * Sₙ ≤ (Iₙ + Fₙ) * S₀) ∧
+      (I₀ + F₀) * (10_000 - maxFrontBps) * Sₙ ≤ Iₙ * 10_000 * S₀ ∧
+      (∀ sh : Nat, (sh * (I₀ + F₀) * (10_000 - maxFrontBps)) / (10_000 * S₀) ≤ (sh * Iₙ) / Sₙ) ∧
+      (maxFrontBps = 0 → I₀ * Sₙ ≤ Iₙ * S₀ ∧ ∀ sh : Nat, (sh * I₀) / S₀ ≤ (sh * Iₙ) / Sₙ)) ∧
+    -- 3. `T6` Vault share math, `T7T8` AMM full-edge, and `T9` Reward auction bounds
     (∀ amount totSh nav : Nat, 0 < totSh → 0 < nav →
       (((amount * totSh) / nav) * (nav + amount)) / (totSh + (amount * totSh) / nav) ≤ amount) ∧
     (∀ don amount deadSh : Nat, deadSh < amount →
@@ -2739,32 +2880,30 @@ theorem lp_no_dilution_or_self_trade_drain
         RewardModule.epochQuotePaidNat Q bids.sum Bvirt ∧
       RewardModule.batchPayoutNat Q b bids.sum Bvirt * Bvirt ≤ Q * b) := by
   have hInvN := hTr.preserves_globalInv hDisp hAvoid hInv0
-  have hFrN := ((hInvN.2.2 mKey mN hMN).2.2 hLiveMN).2
-  have hShLe0 := chainReceiptsBounded_single (hInv0.2.1 mKey) hR0 hM0 hLiveR0 hLiveM0 hMktR0
-  have hTotPos0 : 0 < (acctMktTotalInsShares m0).toNat := Nat.lt_of_lt_of_le hPosSh hShLe0
-  rcases fold_ins_nav_monotone_or_closed hDisp hAvoid hTr hInv0 hU hR0 hLiveR0 hOwnR0 hMktR0
-      hPosSh hM0 hLiveM0 hDexM0 with
-    ⟨mN', rN, hMN', _, _, hMaxEq, hRN, hLiveRN, hOwnRN, hMktRN, hShRN, hTotPosN, hCash0N, hComb0N⟩ |
-    ⟨mN', hMN', hCl⟩
+  have hMaxFrN := (hInvN.2 mKey mN hMN).2.2
+  rcases fold_mkt_ins_floor_or_closed hDisp hAvoid hTr hInv0 hNoInsSig hM0 hLiveM0 with
+    ⟨mN', hMN', _, hMaxEq, hAuthEq, hZero0N, hNonRes0N⟩ | ⟨mN', hMN', hCl⟩
   · rw [hMN] at hMN'; cases hMN'
-    have hCashFull : acctMktMaxFrontBps m0 = 0 →
-        (acctMktInsurance m0).toNat * (acctMktTotalInsShares mN).toNat ≤
-          (acctMktInsurance mN).toNat * (acctMktTotalInsShares m0).toNat ∧
-        ((acctInsShares r0).toNat * (acctMktInsurance m0).toNat) / (acctMktTotalInsShares m0).toNat ≤
-          ((acctInsShares rN).toNat * (acctMktInsurance mN).toNat) / (acctMktTotalInsShares mN).toNat := fun hMax0 =>
-      let hNav := hCash0N hMax0
-      ⟨hNav, by rw [hShRN]; exact T6.nav_ratio_redemption_monotone (acctInsShares r0).toNat hTotPos0 hTotPosN hNav⟩
-    have hCombFull : MktNeverResolvedOnTrace df tcb allowedSigners allowedInboundPdas mKey c0 cN →
-        ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) * (acctMktTotalInsShares mN).toNat ≤
-          ((acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat) * (acctMktTotalInsShares m0).toNat ∧
-        ((acctInsShares r0).toNat * ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat)) /
-            (acctMktTotalInsShares m0).toNat ≤
-          ((acctInsShares rN).toNat * ((acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat)) /
-            (acctMktTotalInsShares mN).toNat := fun hNoRes => by
-      rcases hComb0N with hNav | ⟨cMid, aMid, h0M, hMN'', hGetM, hLiveM, hResM⟩
-      · exact ⟨hNav, by rw [hShRN]; exact T6.nav_ratio_redemption_monotone (acctInsShares r0).toNat hTotPos0 hTotPosN hNav⟩
+    have hNRFull : MktNeverResolvedOnTrace df tcb allowedSigners allowedInboundPdas mKey c0 cN →
+        (acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat ≤
+          (acctMktInsurance mN).toNat + (acctMktInsFronted mN).toNat ∧
+        (((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+            (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+          (acctMktInsurance m0).toNat * BPS_DEN.toNat →
+          ((acctMktInsurance m0).toNat + (acctMktInsFronted m0).toNat) *
+            (BPS_DEN.toNat - (acctMktMaxFrontBps m0).toNat) ≤
+          (acctMktInsurance mN).toNat * BPS_DEN.toNat) := fun hNoRes => by
+      rcases hNonRes0N with hOk | ⟨cMid, aMid, h0M, hMN'', hGetM, hLiveM, hResM⟩
+      · exact hOk
       · exact absurd hResM (hNoRes cMid aMid h0M hMN'' hGetM hLiveM)
-    refine ⟨⟨rN, hRN, hLiveRN, hOwnRN, hMktRN, hShRN, hMaxEq, hTotPos0, hTotPosN, hFrN, hCashFull, hCombFull⟩,
+    refine ⟨⟨hMaxEq, hAuthEq, hMaxFrN, hZero0N, hNRFull,
+        fun cPre hTr1 hNoRes1 hResTr hAuthNZ hInit =>
+          (mkt_ins_cash_floor_through_resolved hDisp hAvoid hTr1 hNoRes1 hResTr
+            hInv0 hAuthNZ hNoInsSig hM0 hLiveM0 hMN hLiveMN hInit).2.2⟩,
+      fun I F S amt hNav hS => T11.deposit_at_combined_nav_preserves_both I F S amt hNav hS,
+      fun I F S b hS hLe => T11.withdraw_cash_only_preserves_both I F S b hS hLe,
+      fun I F S amt hNav hS => T11.deposit_withdraw_no_roundtrip_profit I F S amt hNav hS,
+      fun hBps hS0 hInit hT => T11.insurance_lp_unconditional_cash_floor hBps hS0 hInit hT,
       fun amt totSh nav hT hN => T6.lp_roundtrip_no_profit amt totSh nav hT hN,
       fun don amt dead hD => let h := T6.first_deposit_locks_donation don amt dead hD; ⟨h.1, h.2.1⟩,
       fun markP feedP confPad edgeBps markHi ask hQ =>
@@ -2774,7 +2913,7 @@ theorem lp_no_dilution_or_self_trade_drain
       fun Q Bvirt bids b hv =>
         let h := T9.reward_module_batch_solvency_and_auction_bound Q Bvirt bids b hv; ⟨h.1, h.2.1, h.2.2.2⟩⟩
   · rw [hMN] at hMN'; cases hMN'
-    exact absurd (hCl.2.2.symm.trans hLiveMN.2.2) magic_closed_ne_market
+    exact absurd hCl (isLiveMktAcct_not_closed hLiveMN)
 
 /-! #### 12. Frozen Market Rules & Zero Admin Backdoors (P6) -/
 
@@ -2891,18 +3030,20 @@ theorem account_balance_ledger_exact_and_bounded
     live & non-resolved along the trace, and every byte-linked `SettleRecord` on `mG` is covered
     by its own `mG`-locked margin + `mG` positive PnL (`r.loss ≤ r.posPnl + r.lockedMm`):
     ALL FOUR guarantees hold simultaneously on `mG` at `cN`:
-    1. **Zero Deficit & Zero Shortfall**: `acctMktDeficitMode aG_N = 0` AND `sumShortfall(mG) = 0`.
-    2. **Zero ADL & Zero Bankruptcy Haircut**: `acctMktAdlLong aG_N = ADL_ONE = acctMktAdlLong aG_0`,
-       `acctMktAdlShort aG_N = ADL_ONE = acctMktAdlShort aG_0`, `oi = rawBasis`,
+    1. **Global 4-Bucket Vault Solvency & Max-Front Config Validity**:
+       `ChainDexConserved df cN` and `ChainMktMaxFrontValid df.percProgId aGN`.
+    2. **Zero Deficit, Zero Shortfall, Zero ADL & Zero Bankruptcy Haircut on `mG`**:
+       `acctMktDeficitMode aGN = 0`, `sumShortfall(mG) = 0`, `acctMktAdlLong aGN = ADL_ONE = acctMktAdlLong aG0`,
+       `acctMktAdlShort aGN = ADL_ONE = acctMktAdlShort aG0`, `oi = rawBasis`,
        `∀ e ∈ L.events, e.shortfall = 0 ∧ e.adlTriggered = false`, AND whenever `P⁺₀ = R₀ = F₀ = 0`
-       and `sumGain ≤ sumLoss`: `sumHaircut + sumFrontWriteOff + F_G_N ≤ R_G_N + sumDust` (ZERO
-       shortfall contribution!).
-    3. **Zero Insurance LP NAV Loss on `mG`**: for EVERY non-signing LP holding `0 < r0.shares` on
-       `mG`, receipt stays live with exact shares, combined `I + F` NAV is strictly non-decreasing
-       (`(I_G_0 + F_G_0) * S_G_N ≤ (I_G_N + F_G_N) * S_G_0` and floored combined redemption is
-       non-decreasing), cash NAV is strictly non-decreasing if `maxFrontBps_G = 0`, AND fronting
-       stays strictly capped (`F_G_N * BPS_DEN ≤ (I_G_N + F_G_N) * maxFrontBps_G`)!
-    4. **Global 4-Bucket Vault Solvency**: `ChainDexConserved df cN` holds throughout! -/
+       and `sumGain ≤ sumLoss`: `sumHaircut + sumFrontWriteOff + F_GN ≤ R_GN + sumDust`.
+    3. **Core Insurance Custody & Cash Floor on `mG`**: whenever `acctMktInsuranceAuth aG0 ≠ Pubkey.zero`
+       and `UserNeverSigns ... (acctMktInsuranceAuth aG0)`, `maxFrontBps` & `insuranceAuth` stay frozen,
+       combined `I_G + F_G` is non-decreasing (`I_G0 + F_G0 ≤ I_GN + F_GN`), the Core cash floor
+       `(I_G0 + F_G0) * (BPS_DEN - maxFrontBps_G) ≤ I_GN * BPS_DEN` holds (from clean `F_G0 = 0` or
+       capped start), and `I_G0 ≤ I_GN` when `maxFrontBps_G = 0`.
+    4. **Standalone `InsuranceModule` (`T11`) Unconditional Worst-Case LP Cash Floor**:
+       exports `T11.insurance_lp_unconditional_cash_floor` (`(I₀ + F₀) * (10_000 - maxFrontBps) * Sₙ ≤ Iₙ * 10_000 * S₀`)! -/
 theorem good_market_users_and_insurance_immune_to_bad_market_blowup
     {df : DeploymentFacts} {vaultBump : UInt8}
     {tcb : PercolatorTCB df.percProgId df.dexKey df.vaultPdaKey vaultBump}
@@ -2919,8 +3060,7 @@ theorem good_market_users_and_insurance_immune_to_bad_market_blowup
     (hGN : cN.accts mG = some aGN) (hLiveGN : isLiveMktAcct df.percProgId aGN)
     (hNoResG : MktNeverResolvedOnTrace df tcb allowedSigners allowedInboundPdas mG c0 cN) :
     ChainDexConserved df cN ∧
-    (acctMktInsFronted aGN).toNat * BPS_DEN.toNat ≤
-      ((acctMktInsurance aGN).toNat + (acctMktInsFronted aGN).toNat) * (acctMktMaxFrontBps aGN).toNat ∧
+    ChainMktMaxFrontValid df.percProgId aGN ∧
     (∃ L : MktTraceLedger df mG c0 cN,
       (∀ r ∈ L.settleRecords, r.loss ≤ r.posPnl + r.lockedMm) →
         -- 1. Zero deficit & zero shortfall on `mG`
@@ -2941,40 +3081,56 @@ theorem good_market_users_and_insurance_immune_to_bad_market_blowup
          listSum (L.events.map (·.haircut)) + listSum (L.events.map (·.frontWriteOff)) +
            (acctMktInsFronted aGN).toNat ≤
            (acctMktRealizedPool aGN).toNat + listSum (L.events.map (·.dust)))) ∧
-    -- 3. Zero insurance LP NAV loss for EVERY non-signing LP on `mG`
-    (∀ (u rKey : Pubkey) (r0 : ChainAcct),
-      UserNeverSigns tcb allowedSigners allowedInboundPdas u →
-      c0.accts rKey = some r0 → isLiveInsAcct df.percProgId r0 →
-      acctInsOwner r0 = u → acctInsMarket r0 = mG →
-      0 < (acctInsShares r0).toNat →
-      ∃ rN, cN.accts rKey = some rN ∧ isLiveInsAcct df.percProgId rN ∧
-        acctInsOwner rN = u ∧ acctInsMarket rN = mG ∧
-        acctInsShares rN = acctInsShares r0 ∧
-        ((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat) * (acctMktTotalInsShares aGN).toNat ≤
-          ((acctMktInsurance aGN).toNat + (acctMktInsFronted aGN).toNat) * (acctMktTotalInsShares aG0).toNat ∧
-        ((acctInsShares r0).toNat * ((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat)) /
-            (acctMktTotalInsShares aG0).toNat ≤
-          ((acctInsShares rN).toNat * ((acctMktInsurance aGN).toNat + (acctMktInsFronted aGN).toNat)) /
-            (acctMktTotalInsShares aGN).toNat ∧
-        (acctMktMaxFrontBps aG0 = 0 →
-          (acctMktInsurance aG0).toNat * (acctMktTotalInsShares aGN).toNat ≤
-            (acctMktInsurance aGN).toNat * (acctMktTotalInsShares aG0).toNat)) := by
+    -- 3. Core insurance custody & cash floor on `mG`
+    (acctMktInsuranceAuth aG0 ≠ Pubkey.zero →
+      UserNeverSigns tcb allowedSigners allowedInboundPdas (acctMktInsuranceAuth aG0) →
+      acctMktMaxFrontBps aGN = acctMktMaxFrontBps aG0 ∧
+      acctMktInsuranceAuth aGN = acctMktInsuranceAuth aG0 ∧
+      (acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat ≤
+        (acctMktInsurance aGN).toNat + (acctMktInsFronted aGN).toNat ∧
+      (((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat) *
+          (BPS_DEN.toNat - (acctMktMaxFrontBps aG0).toNat) ≤
+        (acctMktInsurance aG0).toNat * BPS_DEN.toNat →
+        ((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat) *
+          (BPS_DEN.toNat - (acctMktMaxFrontBps aG0).toNat) ≤
+        (acctMktInsurance aGN).toNat * BPS_DEN.toNat) ∧
+      (acctMktInsFronted aG0 = 0 →
+        ((acctMktInsurance aG0).toNat + (acctMktInsFronted aG0).toNat) *
+          (BPS_DEN.toNat - (acctMktMaxFrontBps aG0).toNat) ≤
+        (acctMktInsurance aGN).toNat * BPS_DEN.toNat) ∧
+      (acctMktMaxFrontBps aG0 = 0 →
+        (acctMktInsurance aG0).toNat ≤ (acctMktInsurance aGN).toNat)) ∧
+    -- 4. Standalone `InsuranceModule` (`T11`) unconditional worst-case LP cash floor
+    (∀ {maxFrontBps I₀ F₀ S₀ Iₙ Fₙ Sₙ : Nat} {resₙ : Bool},
+      maxFrontBps ≤ 10_000 → 0 < S₀ →
+      (I₀ + F₀) * (10_000 - maxFrontBps) ≤ I₀ * 10_000 →
+      T11.InsPoolTrace maxFrontBps (I₀, F₀, S₀, false) (Iₙ, Fₙ, Sₙ, resₙ) →
+      0 < Sₙ ∧
+      (resₙ = false → (I₀ + F₀) * Sₙ ≤ (Iₙ + Fₙ) * S₀) ∧
+      (I₀ + F₀) * (10_000 - maxFrontBps) * Sₙ ≤ Iₙ * 10_000 * S₀ ∧
+      (∀ sh : Nat, (sh * (I₀ + F₀) * (10_000 - maxFrontBps)) / (10_000 * S₀) ≤ (sh * Iₙ) / Sₙ) ∧
+      (maxFrontBps = 0 → I₀ * Sₙ ≤ Iₙ * S₀ ∧ ∀ sh : Nat, (sh * I₀) / S₀ ≤ (sh * Iₙ) / Sₙ)) := by
   have hInvN := hTr.preserves_globalInv hDisp hAvoid hInv0
-  have hNoBkG0 := ((hInv0.2.2 mG aG0 hG0).1 hLiveG0).1 hHealthyG0
-  have hFrGN := ((hInvN.2.2 mG aGN hGN).2.2 hLiveGN).2
+  have hNoBkG0 := ((hInv0.2 mG aG0 hG0).1 hLiveG0).1 hHealthyG0
+  have hMaxFrGN := (hInvN.2 mG aGN hGN).2.2
   obtain ⟨L, _, hIso, _⟩ := cross_market_rug_isolation hDisp hAvoid hTr hInv0 hG0 hLiveG0 hDexG0 hGN hLiveGN
-  refine ⟨hInvN.1, hFrGN, ⟨L, fun hSafeG => ?_⟩, ?_⟩
+  refine ⟨hInvN.1, hMaxFrGN, ⟨L, fun hSafeG => ?_⟩, ?_,
+    fun hBps hS0 hInit hT => T11.insurance_lp_unconditional_cash_floor hBps hS0 hInit hT⟩
   · have ⟨hSf0, hEv0, hDefN, hOiL, hOiS, hAdlL, hAdlS⟩ := hIso hHealthyG0 hSafeG
     have hValId := L.valueIdentity aG0 aGN hG0 hGN
     refine ⟨hDefN, hSf0, hEv0, hOiL, hOiS, hAdlL, hAdlS,
       hAdlL.trans hNoBkG0.2.2.1.symm, hAdlS.trans hNoBkG0.2.2.2.symm,
       fun hP0 hR0 hF0 hGL => by omega⟩
-  · intro u rKey r0 hU hR0 hLiveR0 hOwnR0 hMktR0 hPosSh
-    have hLp := (lp_no_dilution_or_self_trade_drain hDisp hAvoid hTr hInv0 hU
-      hR0 hLiveR0 hOwnR0 hMktR0 hPosSh hG0 hLiveG0 hDexG0 hGN hLiveGN).1
-    obtain ⟨rN, hRN, hLiveRN, hOwnRN, hMktRN, hShRN, _, _, _, _, hCash, hComb⟩ := hLp
-    have ⟨hNavComb, hRedComb⟩ := hComb hNoResG
-    exact ⟨rN, hRN, hLiveRN, hOwnRN, hMktRN, hShRN, hNavComb, hRedComb, fun hM0 => (hCash hM0).1⟩
+  · intro hAuthNZ hNoInsSig
+    have hLp := (lp_no_dilution_or_self_trade_drain hDisp hAvoid hTr hInv0 hNoInsSig hG0 hLiveG0 hGN hLiveGN).1
+    obtain ⟨hMaxEq, hAuthEq, _, hZero0N, hNR, _⟩ := hLp
+    have ⟨hComb, hFlr⟩ := hNR hNoResG
+    refine ⟨hMaxEq, hAuthEq, hComb, hFlr, fun hF0 => ?_, fun hMax0 => hZero0N hMax0 hAuthNZ⟩
+    apply hFlr
+    rw [hF0]
+    have h0 : (0 : UInt64).toNat = 0 := rfl
+    rw [h0, Nat.add_zero]
+    exact Nat.mul_le_mul_left _ (Nat.sub_le _ _)
 
 /-- Helper: when `rPool + availIns ≥ totPnl` and `posPnl ≤ totPnl`, compiled `Program.realizeFrontedPnl`
     unconditionally returns `ret = 0` and credits exact `posPnl` into `fData.capital`! -/
@@ -3024,12 +3180,13 @@ private theorem realizeFrontedPnl_pays_full_of_avail
        ANY successful `Program.realizeWinnerPnl dData mData fData posPnl curSlot false s = .ok ret s'`:
        - Immediately credits 100% of `posPnl` into `fData.capital` (`ret = 0 ∧ fC2 = fC1 + posPnl`,
          instantly reusable as shared cross-margin `freeCap` on any other market without refreshing losers!),
-       - Preserves `I + F`, `dI + F`, `dC + dI + dR`, and `SvmMktFrontingInv mData` exactly!
+       - Preserves `I + F`, `dI + F`, `dC + dI + dR`, `SvmMktMaxFrontValid mData`, and the
+         origination-cap disjunction (`I₁ ≤ I₂ ∨ F₂ * BPS_DEN ≤ (I₂ + F₂) * maxFrontBps`)!
     2. **Senior Repayment on Every Subsequent Loser Credit (`Program.creditMarketFromLoser`)**:
        Every `Program.creditMarketFromLoser dData mData capDeb s = .ok () s'` repays `insFronted`
        senior (`repay = min capDeb insFronted`) back into `Mkt.insurance` & `Dex.totalInsurance`
        before `Mkt.realizedPool` & `Dex.totalResidual`, preserving `I + F`, `dI + F`,
-       `dI + dR = dI₀ + dR₀ + capDeb`, and `SvmMktFrontingInv mData`! -/
+       `dI + dR = dI₀ + dR₀ + capDeb`, `I₁ ≤ I₂`, and `SvmMktMaxFrontValid mData`! -/
 theorem fronted_profit_reusable_across_markets :
     (∀ (dData mData fData posPnl curSlot ret : UInt64) (s s' : SvmState),
       KernelSpecs.DexPtrValid dData → KernelSpecs.MktPtrValid mData → KernelSpecs.PflPtrValid fData →
@@ -3062,7 +3219,11 @@ theorem fronted_profit_reusable_across_markets :
       (s.readU64 (dData + DexOff.totalCapital)).toNat +
         (s.readU64 (dData + DexOff.totalInsurance)).toNat +
         (s.readU64 (dData + DexOff.totalResidual)).toNat ∧
-      (KernelSpecs.SvmMktFrontingInv mData s → KernelSpecs.SvmMktFrontingInv mData s')) ∧
+      (KernelSpecs.SvmMktMaxFrontValid mData s → KernelSpecs.SvmMktMaxFrontValid mData s') ∧
+      (mI ≤ (s'.readU64 (mData + MktOff.insurance)).toNat ∨
+        (s'.readU64 (mData + MktOff.insFronted)).toNat * BPS_DEN.toNat ≤
+          ((s'.readU64 (mData + MktOff.insurance)).toNat +
+            (s'.readU64 (mData + MktOff.insFronted)).toNat) * maxBps)) ∧
     (∀ (dData mData capDeb : UInt64) (s s' : SvmState),
       KernelSpecs.DexPtrValid dData → KernelSpecs.MktPtrValid mData →
       spansDisjoint dData DexOff.size mData MktOff.size →
@@ -3077,7 +3238,8 @@ theorem fronted_profit_reusable_across_markets :
         (s.readU64 (mData + MktOff.insurance)).toNat + mF1 ∧
       (s'.readU64 (dData + DexOff.totalInsurance)).toNat + (s'.readU64 (dData + DexOff.totalResidual)).toNat =
         (s.readU64 (dData + DexOff.totalInsurance)).toNat + (s.readU64 (dData + DexOff.totalResidual)).toNat + capDeb.toNat ∧
-      (KernelSpecs.SvmMktFrontingInv mData s → KernelSpecs.SvmMktFrontingInv mData s')) := by
+      (s.readU64 (mData + MktOff.insurance)).toNat ≤ (s'.readU64 (mData + MktOff.insurance)).toNat ∧
+      (KernelSpecs.SvmMktMaxFrontValid mData s → KernelSpecs.SvmMktMaxFrontValid mData s')) := by
   constructor
   · intro dData mData fData posPnl curSlot ret s s' hd hm hf hDM hDF hMF hSp
     dsimp only
@@ -3175,11 +3337,12 @@ theorem fronted_profit_reusable_across_markets :
           (memEqOutside_weaken hAcc1 (fun _ h => Or.inl h)) (fun _ _ h => h)
       rw [hFC1Eq] at hPaid1
       exact hPaid1
-    exact ⟨hPaid.1, hPaid.2, hSpec.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+    exact ⟨hPaid.1, hPaid.2, hSpec.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.1,
+      hSpec.2.2.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
   · intro dData mData capDeb s s' hd hm hDM hOk
     have hSpec := KernelSpecs.kernel_creditMarketFromLoser_spec dData mData capDeb s s' hd hm hDM hOk
     exact ⟨hSpec.2.2.1, hSpec.2.2.2.1, hSpec.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.1,
-      hSpec.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2⟩
+      hSpec.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.1, hSpec.2.2.2.2.2.2.2.2.2.2.2.2⟩
 
 /-! ===========================================================================
     SECTION 6: W1 (`SanitizedTx` / `execMultiIxTx`) & W4 (FROZEN `LoaderLinkedTrace`)
@@ -3400,5 +3563,44 @@ theorem mainnet_frozen_loaderLinked_preserves_promises
     (binding := MainnetFacts.mainnetPercolatorBinding elfBytes)
     hDisp MainnetFacts.mainnetAllowedInboundPdas_ne_vault
     hTr hPd0 hFrzF hHolds0 hExactSize rfl hExecElf hInv0
+
+/-! ===========================================================================
+    SECTION 7: PDD HEADLINE THEOREM EXPORTS (WAVE A & WAVE B SECURITY AUDIT)
+    =========================================================================== -/
+
+-- S4 / Gap 4: Genesis `vaultPda` off-curve & non-signer authentication
+export _root_.Percolator.Verify.HandlerFramesA (op0_initDex_vaultPda_derived_and_offCurve)
+
+-- Gap 1 + S9: Exact oracle `k` direction, funding math, and `fundingCfg = 0` zero-funding
+export _root_.Percolator.Verify.T5 (op4_updateOracle_exact_k_direction_and_funding op4_updateOracle_fundingCfg0_zero_funding)
+
+-- `ActiveLegMarginPositive`: compiled active-leg margin floor (`≥ minMm`) & `effQtyPos`
+export _root_.Percolator.Verify.KernelSpecs (kernel_syncLegMargins_active_margin_spec kernel_tradeCore_effQtyPos_spec)
+export _root_.Percolator.Verify.Liveness (verifyLegFreshAgainstMkt_active_margin_ge_minMm)
+
+-- S8 / Gap 8 + Gap 5: Constructive deficit-mode wind-down & full P8 outage-exit opcode bundle
+export _root_.Percolator.Verify.Liveness (op14_startWindDown_deficitMode_succeeds p8_all_outage_exit_ops_constructive)
+
+-- Gaps 6, 7 & 10: Compiled saturating gain, senior repayment, and fronting payout guards
+export _root_.Percolator.Verify.T10 (compiled_creditSatGain_exact compiled_creditMarketFromLoser_senior_repayment
+  compiled_realizeWinnerPnl_exact_payout_and_fronting_guards)
+
+-- S5 + Gap 10: Compiled `InsuranceModule.initPool` checks & combined Core + Module cash floor
+export _root_.Percolator.Verify.T11 (compiled_initPool_checks combined_core_and_module_unconditional_cash_floor)
+
+-- T6: `PercolatorVault` DEX pinning & active-leg `≥ minMm` check
+export _root_.Percolator.Verify.T6 (pv_setVaultMatcher_dex_pinned pv_takeoverLiquidate_dex_pinned
+  pv_verifyLegMarketEntry_margin_ge_minMm)
+
+-- T7/T8: `OracleAmmMatcher` DEX pinning, unauthenticated Op 2 vol immutability, & post-ADL mode 4
+export _root_.Percolator.Verify.T7T8 (amm_quote_dex_pinned amm_unauthenticated_op2_no_vol_mutation
+  amm_post_adl_mode4_not_reducing)
+
+-- T9: `RewardModule` 2x reserve ratchet cap & dust-bid decay
+export _root_.Percolator.Verify.T9 (nextReserveRateU64_ratchet_bounded_2x nextReserveRateU64_dust_bid_decays)
+
+-- T12: `LimitMatcher` LP portfolio & `Sysvar1nstructions` caller auth + cross-owner grief impossibility
+export _root_.Percolator.Verify.T12 (limitMatcher_fillOrders_authenticates_lpPfl_and_caller
+  limitMatcher_cross_owner_grief_impossible)
 
 end Percolator.Verify.Promises

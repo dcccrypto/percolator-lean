@@ -537,7 +537,8 @@ def verifyLegMarketEntryKLoop (mktCur lp percProgKeyPtr curSlot rem : UInt64) : 
       let mmBps   ← loadU64 mData MktOff.mmBps
       let minMm   ← loadU64 mData MktOff.minMm
       let effRaw  ← mulDiv64 rawB adlSide ADL_ONE
-      let expMm   ← pvComputeMarginWithFloor effRaw markP mmBps minMm
+      let expMm0  ← pvComputeMarginWithFloor effRaw markP mmBps minMm
+      let expMm   := if rawB > 0 && expMm0 < minMm then minMm else expMm0
       SolanaM.require ((← loadU64 lp LegOff.cachedMm) == expMm) PErr.stalePortfolioLeg
       return ()
     else
@@ -734,37 +735,12 @@ decreasing_by
 
 /-! ### 5 Minimal Permissionless Percolator Liquidity Vault Instructions -/
 
-/-- Cryptographically verify that `vaultAuthPda` is the exact off-curve Solana PDA
-    `SHA-256("pvlt"(4B) || vault.key(32B) || pdaBump(1B) || progId(32B) || "ProgramDerivedAddress"(21B))`
-    AND is NOT a top-level transaction signer (`!(isSigner vaultAuthPda)`).
-    Closes Issue #13 Bug 1: prevents passing an attacker's EOA signer to bypass `invoke_signed`
-    PDA seed derivation in `percolator::InitPortfolio`! -/
-@[noinline] def verifyPvAuthPda (vault vaultAuthPda : AccountView) (pdaBump : UInt8) (progId : Ptr) :
-    SolanaM Unit := do
-  SolanaM.require (!(← AccountView.isSigner vaultAuthPda)) PErr.unauthorized
-  let buf ← stackAlloc 144
-  storeU32 buf 0  TAG_PV_AUTH
-  storeU8  buf 4  pdaBump
-  storeU64 buf 8  0x446d6172676f7250 -- "ProgramD"
-  storeU64 buf 16 0x6441646576697265 -- "erivedAd"
-  storeU32 buf 24 0x73657264         -- "dres"
-  storeU8  buf 28 0x73               -- "s"
-  let vec := buf + 32
-  storeU64 vec 0  buf;                       storeU64 vec 8  4
-  storeU64 vec 16 (AccountView.keyPtr vault); storeU64 vec 24 32
-  storeU64 vec 32 (buf + 4);                 storeU64 vec 40 1
-  storeU64 vec 48 progId;                    storeU64 vec 56 32
-  storeU64 vec 64 (buf + 8);                 storeU64 vec 72 21
-  let outPtr := buf + 112
-  let rc ← sysSha256 vec 5 outPtr
-  SolanaM.require (rc == 0) Err.invalidAccountData
-  SolanaM.require (← pubkeyEq outPtr (AccountView.keyPtr vaultAuthPda)) PErr.unauthorized
-
 /-- Op 0 (`InitVault`): Initialize a 100% ownerless, strategist-free (`264 B`)
     `PercolatorVault` with IMMUTABLE `(allowedMatcherProg, allowedMarkets)`
-    and CPI `percolator::InitPortfolio` owned by cryptographically verified `vaultAuthPda`.
+    and CPI `percolator::InitPortfolio` owned by off-curve `vaultAuthPda`.
     Requires `isSigner vault` (closes 2-tx mempool front-running hijack on `vault`!) AND
-    `verifyPvAuthPda` (`!(isSigner vaultAuthPda)` + `sysSha256` PDA check — closes Issue #13!).
+    `!(isSigner vaultAuthPda)` + `cpiInitPvPortfolio` (`invoke_signed` with `["pvlt", vault, pdaBump]`,
+    enforcing exact off-curve PDA derivation via Agave runtime!).
     Accounts (8): `0. vault (W, S)`, `1. payer (unused)`, `2. dex (W)`, `3. vaultPfl (W)`,
     `4. vaultAuthPda`, `5. vaultFeeTok`, `6. percProg`, `7. allowedMatcherProg`. -/
 def handleInitVault (input : Ptr) : SolanaM Unit := do
@@ -785,8 +761,9 @@ def handleInitVault (input : Ptr) : SolanaM Unit := do
   SolanaM.require (nAllowed >= 1 && nAllowed <= MAX_LEGS && ix.len >= 28 + nAllowed * 8) PErr.invalidParams
   SolanaM.require (lockupSlots <= MAX_PV_LOCKUP && minDeposit >= MIN_FIRST_PV_DEPOSIT) PErr.invalidParams
 
-  -- Issue #13 Bug 1 fix: verify `vaultAuthPda` is NOT a top-level signer and matches exact SHA-256 PDA!
-  verifyPvAuthPda vault vaultAuthPda pdaBump progId
+  -- Issue #13 Bug 1 + S6: forbid top-level signer EOA spoofing; `cpiInitPvPortfolio` (`invoke_signed`
+  -- with `["pvlt", vault, pdaBump]`) enforces exact off-curve PDA derivation via Agave runtime!
+  SolanaM.require (!(← AccountView.isSigner vaultAuthPda)) PErr.unauthorized
 
   -- Validate genuine `dex` owned by `percProg`, executable `allowedMatcherProg != percProg`,
   -- and canonical SPL Token `vaultFeeTok` (165B initialized, amount == 0, mint == dex.quoteMint, owner == vaultAuthPda, != dexVault)!
@@ -861,9 +838,11 @@ def handleSetVaultMatcher (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen mc) == OracleAmmMatcher.AmmOff.size) VErr.matcherNotAllowed
   let mcData := AccountView.dataPtr mc
   SolanaM.require ((← loadU32 mcData 0) == MAGIC_MRET) VErr.matcherNotAllowed
-  -- Audit Fix #2: Pin `ammCtx.percolatorProg == vault.percProg` so a matcher initialized against
-  -- a spoofed `percProg` can NEVER bypass `OracleAdapter` PDA pinning!
+  -- Audit Fix #2 + Cross-DEX collision fix: Pin BOTH `ammCtx.percolatorProg == vault.percProg`
+  -- AND `ammCtx.dex == vault.dex` so a matcher initialized on a fake DEX with colliding `marketId`
+  -- can NEVER bypass `allowedMarkets` or `OracleAdapter` PDA pinning!
   SolanaM.require (← pubkeyEq (mcData + OracleAmmMatcher.AmmOff.percolatorProg) (vData + PvOff.percProg)) VErr.progMismatch
+  SolanaM.require (← pubkeyEq (mcData + OracleAmmMatcher.AmmOff.dex) (vData + PvOff.dex)) PErr.dexMismatch
   let mcCount := (← loadU8 mcData OracleAmmMatcher.AmmOff.allowedCount).toUInt64
   let vCount  := (← loadU8 vData PvOff.allowedCount).toUInt64
   SolanaM.require (mcCount >= 1 && mcCount <= MAX_LEGS && vCount >= 1 && vCount <= MAX_LEGS) VErr.marketNotAllowed
@@ -1125,13 +1104,15 @@ def handleVaultTakeoverLiquidate (input : Ptr) : SolanaM Unit := do
   let ammData := AccountView.dataPtr ammCtx
   SolanaM.require ((← loadU32 ammData 0) == MAGIC_MRET) VErr.matcherNotAllowed
   SolanaM.require (← pubkeyEq (ammData + OracleAmmMatcher.AmmOff.percolatorProg) (vData + PvOff.percProg)) VErr.progMismatch
+  SolanaM.require (← pubkeyEq (ammData + OracleAmmMatcher.AmmOff.dex) (vData + PvOff.dex)) PErr.dexMismatch
   SolanaM.require ((← loadU8 ammData OracleAmmMatcher.AmmOff.paused) == 1) VErr.matcherNotAllowed
 
-  -- Validate genuine `percolator` market in `vault.allowedMarkets` + live same-slot mark!
+  -- Validate genuine `percolator` market on `vault.dex` in `vault.allowedMarkets` + live same-slot mark!
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
+  SolanaM.require (← pubkeyEq (mData + MktOff.dex) (vData + PvOff.dex)) PErr.dexMismatch
   let mid ← loadU64 mData MktOff.marketId
   let vCount := (← loadU8 vData PvOff.allowedCount).toUInt64
   checkPvMarketAllowedLoop vData mid 0 vCount

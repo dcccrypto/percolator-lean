@@ -72,11 +72,11 @@ theorem PercolatorTCB.vaultPda_not_in_sanitized_signers {percProgId dexKey vault
 
 /-- Certified v2 `oracle_amm_matcher.so` ELF SHA-256 hex digest (fail-closed Op 1/3 deleted). -/
 def CERTIFIED_AMM_MATCHER_V2_ELF_SHA256 : String :=
-  "98f73507a0fae358eb8676c8d4784cbcacdf2b34ebcec516df69b50e32a3cf77"
+  "68624c5d04f53fcd7c7ed2004f17a9c7320e02f5c9af5bf6e4d1814bb48efb7f"
 
 /-- **Named v2 Mainnet Deployment Facts (`DeploymentFacts`)**:
     Every deployment-specific fact is an EXPLICIT hypothesis checked against live cluster state —
-    cleaned for v2 compact ABI (`DexOff.size = 128`, `MktOff.size = 368`; deleted `feeVaultKey`
+    cleaned for v2 compact ABI (`DexOff.size = 128`, `MktOff.size = 400`; deleted `feeVaultKey`
     and `maxFrontBps`/`maxFrontBpsBound`). -/
 structure DeploymentFacts where
   percProgId             : Pubkey
@@ -192,7 +192,7 @@ def dexFieldLayout : List FieldSpan :=
 
 theorem dexFieldLayout_disjoint : StructLayout.pairwiseDisjoint dexFieldLayout = true := by decide
 
-/-- Exact pairwise-disjoint `FieldSpan` layout of compact v2 `Market` (`MktOff`, 368 bytes). -/
+/-- Exact pairwise-disjoint `FieldSpan` layout of compact v2 `Market` (`MktOff`, 400 bytes). -/
 def mktFieldLayout : List FieldSpan :=
   [ ⟨MktOff.magic, 4⟩, ⟨MktOff.status, 1⟩, ⟨MktOff.deficitMode, 1⟩, ⟨MktOff.maxFrontBps, 2⟩,
     ⟨MktOff.marketId, 8⟩,
@@ -205,7 +205,8 @@ def mktFieldLayout : List FieldSpan :=
     ⟨MktOff.adlLong, 8⟩, ⟨MktOff.adlShort, 8⟩, ⟨MktOff.kLong, 8⟩, ⟨MktOff.kShort, 8⟩,
     ⟨MktOff.resolvedNum, 8⟩, ⟨MktOff.resolvedDen, 8⟩, ⟨MktOff.activeLegs, 8⟩, ⟨MktOff.minMm, 8⟩,
     ⟨MktOff.rewardAccrued, 8⟩, ⟨MktOff.rewardRecipient, 32⟩,
-    ⟨MktOff.fundingCfg, 8⟩, ⟨MktOff.premiumEwma, 8⟩, ⟨MktOff.insFronted, 8⟩ ]
+    ⟨MktOff.fundingCfg, 8⟩, ⟨MktOff.premiumEwma, 8⟩, ⟨MktOff.insFronted, 8⟩,
+    ⟨MktOff.insuranceAuth, 32⟩ ]
 
 theorem mktFieldLayout_disjoint : StructLayout.pairwiseDisjoint mktFieldLayout = true := by decide
 
@@ -225,13 +226,6 @@ def legFieldLayout : List FieldSpan :=
     ⟨LegOff.lockedMm, 8⟩ ]
 
 theorem legFieldLayout_disjoint : StructLayout.pairwiseDisjoint legFieldLayout = true := by decide
-
-/-- Exact pairwise-disjoint `FieldSpan` layout of `InsReceipt` (`InsOff`, 88 bytes). -/
-def insFieldLayout : List FieldSpan :=
-  [ ⟨InsOff.magic, 4⟩, ⟨InsOff.lastDepositBucket, 4⟩, ⟨InsOff.marketId, 8⟩,
-    ⟨InsOff.owner, 32⟩, ⟨InsOff.market, 32⟩, ⟨InsOff.shares, 8⟩ ]
-
-theorem insFieldLayout_disjoint : StructLayout.pairwiseDisjoint insFieldLayout = true := by decide
 
 /-! ===========================================================================
     SECTION 4: `Percolator.Program` PRIMITIVE BRIDGES TO `LeanSVM.Verify`

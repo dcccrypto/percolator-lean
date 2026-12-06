@@ -24,8 +24,6 @@ def MIN_EXIT_WINDOW  : UInt64 := 10                 -- minimum wind-down exit wi
 def MAX_EXIT_WINDOW  : UInt64 := 216_000            -- maximum wind-down exit window (~24h at 400ms/slot)
 def MAX_STALENESS    : UInt64 := 9_000              -- maximum oracle staleness (~1h at 400ms/slot)
 def MAX_LEGS         : UInt64 := 8                  -- max cross-margin legs per Portfolio
-def MIN_FIRST_INS_DEPOSIT : UInt64 := 1_000_000     -- 1.0 quote unit min first LP deposit (anti-ERC4626 inflation)
-def INS_WITHDRAW_COOLDOWN_BUCKETS : UInt64 := 10    -- 10 × 16-slot buckets (160 slots ≈ 64s) anti-JIT-fee-sniping cooldown when withdrawing with OI > 0
 def RAMP_FRONT_COOLDOWN   : UInt64 := 150           -- pause new `I_m` fronting & PropAMM quoting for 150 slots (~1 min) after a ramp/bankruptcy
 def SLOTS_PER_8H          : UInt64 := 72_000        -- 8 hours at 400ms/slot (Percolator funding normalization window)
 def PREM_ZERO             : UInt64 := 0x4000000000000000 -- 2^62 biased zero for signed E6 perp premium (100 = 1 bps = 0.01%)
@@ -45,7 +43,6 @@ def SPL_TOK_W3 : UInt64 := 0xA900FF7E85F58C3A
 def MAGIC_DEX        : UInt32 := 0x58454450         -- "PDEX"
 def MAGIC_MARKET     : UInt32 := 0x50544B4D         -- "MKTP"
 def MAGIC_PORTFOLIO  : UInt32 := 0x4F4C4650         -- "PFLO"
-def MAGIC_INSURANCE  : UInt32 := 0x52534E49         -- "INSR"
 def MAGIC_CLOSED     : UInt32 := 0x44454144         -- "DEAD" (permanent tombstone; blocks same-tx revival!)
 def MAGIC_MRET       : UInt32 := 0x5445524D         -- "MRET" (CPI-Out external PropAMM return header)
 
@@ -123,10 +120,10 @@ namespace DexOff
   def totalRewards    : UInt64 := 120 -- u64 (F_tot = Σ m.rewardAccrued; disjoint from C, I, R!)
 end DexOff
 
-/-! ### Exact Byte Offsets: `Market` (368 bytes — Per-Market Isolated Risk, Funding, Fronting & Reward Domain) -/
+/-! ### Exact Byte Offsets: `Market` (400 bytes — Per-Market Isolated Risk, Funding, Fronting & Reward Domain) -/
 
 namespace MktOff
-  def size            : UInt64 := 368
+  def size            : UInt64 := 400
   def magic           : UInt64 := 0   -- u32 ("MKTP")
   def status          : UInt64 := 4   -- u8
   def deficitMode     : UInt64 := 5   -- u8 (1 iff bad debt occurred; escrows scarce R_m until rawBasis == 0 for order-independent pro-rata fairness!)
@@ -149,7 +146,7 @@ namespace MktOff
   def realizedPool    : UInt64 := 176 -- u64 (R_m: isolated market-m loser backing!)
   def insurance       : UInt64 := 184 -- u64 (I_m: isolated market-m insurance!)
   def totalPosPnl     : UInt64 := 192 -- u64 (P^+_m)
-  def totalInsShares  : UInt64 := 200 -- u64
+  def totalInsShares  : UInt64 := 200 -- reserved zero; LP shares live in external InsuranceModule
   def oiLong          : UInt64 := 208 -- u64
   def oiShort         : UInt64 := 216 -- u64
   def rawBasisLong    : UInt64 := 224 -- u64
@@ -167,6 +164,7 @@ namespace MktOff
   def fundingCfg      : UInt64 := 344 -- u64 (immutable packed: baseIntE6:u16 | deadbandE6:u16<<16 | maxFund8hBps:u16<<32 | decaySlots:u16<<48; 0=off)
   def premiumEwma     : UInt64 := 352 -- u64 (biased by PREM_ZERO: signed E6 perp-vs-spot premium EWMA, 100 = 1 bps)
   def insFronted      : UInt64 := 360 -- u64 (current USDC fronted from I_m into winner pfl.capital, repaid senior before R_m)
+  def insuranceAuth   : UInt64 := 368 -- Pubkey (32B birth-frozen authority PDA/wallet allowed to withdraw unencumbered I_m; 0 = donate-only)
 end MktOff
 
 /-! ### Exact Byte Offsets: `Portfolio` (976 bytes = 144B header + 8 × 104B `Leg` slots) -/
@@ -204,28 +202,16 @@ namespace LegOff
   def lockedMm        : UInt64 := 96  -- u64 (isolated per-leg MM backing; NEVER raidable by any other market!)
 end LegOff
 
-/-! ### Exact Byte Offsets: `InsReceipt` (88 bytes — Per-Market Isolated Insurance LP Shares) -/
-
-namespace InsOff
-  def size              : UInt64 := 88
-  def magic             : UInt64 := 0   -- u32 ("INSR")
-  def lastDepositBucket : UInt64 := 4   -- u32 ((curSlot >>> 4); bytes 4..7 previously zero padding, 0 ABI change!)
-  def marketId          : UInt64 := 8   -- u64
-  def owner             : UInt64 := 16  -- Pubkey (32)
-  def market            : UInt64 := 48  -- Pubkey (32)
-  def shares            : UInt64 := 80  -- u64
-end InsOff
-
 /-! ### Compile-Time Layout Bounds Proofs (prevents off-by-N truncation & readonly AccountDataTooSmall) -/
 
 theorem layout_sizes_valid :
     DexOff.totalRewards + 8 ≤ DexOff.size ∧ DexOff.size % 8 == 0 ∧
     MktOff.maxFrontBps + 2 ≤ MktOff.marketId ∧
-    MktOff.insFronted + 8 ≤ MktOff.size ∧ MktOff.size % 8 == 0 ∧
+    MktOff.insFronted + 8 ≤ MktOff.insuranceAuth ∧
+    MktOff.insuranceAuth + 32 ≤ MktOff.size ∧ MktOff.size % 8 == 0 ∧
     PflOff.matcherCtx + 32 ≤ PflOff.headerSize ∧
     LegOff.lockedMm + 8 ≤ PflOff.legStride ∧
-    PflOff.headerSize + MAX_LEGS * PflOff.legStride == PflOff.size ∧ PflOff.size % 8 == 0 ∧
-    InsOff.shares + 8 ≤ InsOff.size ∧ InsOff.size % 8 == 0 := by
+    PflOff.headerSize + MAX_LEGS * PflOff.legStride == PflOff.size ∧ PflOff.size % 8 == 0 := by
   decide
 
 /-! ### Instruction Opcodes (21 minimal unified instructions) -/

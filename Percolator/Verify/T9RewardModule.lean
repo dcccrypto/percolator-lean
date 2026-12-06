@@ -4,7 +4,7 @@
   (`handleStartEpoch`, `handleSubmitBid`, `handleClaimQuote`) plus single-claim tombstone
   and 3-bucket conservation / batch solvency / quiet-epoch cap.
   Derives `ClaimQuote` SPL outflow & frame directly via `LeanSVM.Verify.SplTokenSpecs`
-  (ZERO assumed SPL law, ZERO `UserSecurity.*`, compact v2 `DexOff 128 B` / `MktOff 360 B`,
+  (ZERO assumed SPL law, ZERO `UserSecurity.*`, compact v2 `DexOff 128 B` / `MktOff 400 B`,
    100%-trade-fees-to-rewards ABI: `rewardAccrued = 304`, `rewardRecipient = 312`).
   STRICTLY PURE KERNEL LEAN: `[propext, Classical.choice, Quot.sound]` ONLY.
 -/
@@ -20,7 +20,7 @@ open LeanSVM.Verify LeanSVM.Input Percolator Percolator.RewardModule Percolator.
 
 /-- Compile-time v2 100%-to-rewards `Market` ABI pin used by `RewardModule`. -/
 theorem reward_mkt_abi_v2 :
-    MktOff.size = 368 ∧ MktOff.rewardAccrued = 304 ∧ MktOff.rewardRecipient = 312 := by
+    MktOff.size = 400 ∧ MktOff.rewardAccrued = 304 ∧ MktOff.rewardRecipient = 312 := by
   decide
 
 private theorem peel_parseIx {β : Type} {input : Ptr}
@@ -669,5 +669,127 @@ theorem reward_module_batch_solvency_and_auction_bound
    (RewardModule.batch_solvency_all_bidders_claimable Q Bvirt bids).1,
    (RewardModule.epochQuotePaid_le_pot Q bids.sum Bvirt).1,
    RewardModule.quiet_epoch_price_cap Q b bids.sum Bvirt hvirt⟩
+
+/-! ### Section 6: Compiled `RewardModule.nextReserveRateU64` Ratchet & Anti-Dust-Freeze Bounds -/
+
+private theorem u64_shr1_toNat (x : UInt64) : (x >>> 1).toNat = x.toNat / 2 := by
+  have h1 : (1 : UInt64).toNat % 64 = 1 := rfl
+  rw [UInt64.toNat_shiftRight, h1]; exact Nat.shiftRight_eq_div_pow x.toNat 1
+
+private theorem u64_shr2_toNat (x : UInt64) : (x >>> 2).toNat = x.toNat / 4 := by
+  have h2 : (2 : UInt64).toNat % 64 = 2 := rfl
+  rw [UInt64.toNat_shiftRight, h2]; exact Nat.shiftRight_eq_div_pow x.toNat 2
+
+private theorem u64_shl1_toNat (x : UInt64) (h : x.toNat * 2 < 2 ^ 64) : (x <<< 1).toNat = 2 * x.toNat := by
+  have h1 : (1 : UInt64).toNat % 64 = 1 := rfl
+  rw [UInt64.toNat_shiftLeft, h1, Nat.shiftLeft_eq]
+  rw [Nat.mod_eq_of_lt (by omega)]; omega
+
+/-- **T9F (`nextReserveRateU64_ratchet_bounded_2x`)**:
+    Directly on compiled `RewardModule.nextReserveRateU64`:
+    whenever `MIN_RATE_E6 ≤ prevRate ≤ MAX_RATE_E6`, EVERY succeeding rate update satisfies
+    `MIN_RATE_E6 ≤ r ≤ min(MAX_RATE_E6, 2 * prevRate)` — blocking any single-epoch uncapped
+    upward ratchet to `MAX_RATE_E6`! -/
+theorem nextReserveRateU64_ratchet_bounded_2x
+    {prevRate Q B Bvirt r : UInt64} {s s' : SvmState}
+    (hLo : MIN_RATE_E6.toNat ≤ prevRate.toNat)
+    (hHi : prevRate.toNat ≤ MAX_RATE_E6.toNat)
+    (h : RewardModule.nextReserveRateU64 prevRate Q B Bvirt s = .ok r s') :
+    MIN_RATE_E6.toNat ≤ r.toNat ∧ r.toNat ≤ min MAX_RATE_E6.toNat (2 * prevRate.toNat) := by
+  have hMinN : MIN_RATE_E6.toNat = 1_000 := rfl
+  have hMaxN : MAX_RATE_E6.toNat = 1_000_000_000_000 := rfl
+  have hHalfMax : (MAX_RATE_E6 >>> 1).toNat = 500_000_000_000 := by decide
+  let upCap := if prevRate >= (MAX_RATE_E6 >>> 1) then MAX_RATE_E6 else (prevRate <<< 1)
+  have hUpCapNat : upCap.toNat = min MAX_RATE_E6.toNat (2 * prevRate.toNat) := by
+    dsimp only [upCap]
+    by_cases hGe : prevRate >= (MAX_RATE_E6 >>> 1)
+    · simp only [hGe, ↓reduceIte]
+      have hGeN : 500_000_000_000 ≤ prevRate.toNat := by
+        rw [← hHalfMax]; exact UInt64.le_iff_toNat_le.mp hGe
+      omega
+    · simp only [hGe, ↓reduceIte]
+      have hLtN : prevRate.toNat < 500_000_000_000 := by
+        have := Nat.lt_of_not_ge (fun hle => hGe (UInt64.le_iff_toNat_le.mpr hle))
+        rw [hHalfMax] at this; exact this
+      rw [u64_shl1_toNat prevRate (by omega)]; omega
+  unfold RewardModule.nextReserveRateU64 at h
+  change (if (decide (B ≥ Bvirt) && decide (B > 0) && decide (Q > 0)) = true then
+      if B / Q ≥ 1_000_000 then pure upCap
+      else do
+        let clearedRate ← Math.mulDiv64 B POS_SCALE Q
+        let r1 := if clearedRate < MIN_RATE_E6 then MIN_RATE_E6 else clearedRate
+        pure (if r1 > upCap then upCap else r1)
+    else
+      let qMin := (Bvirt + 3) >>> 2
+      if (decide (B > 0) && decide (B ≥ qMin)) = true then
+        if prevRate < MIN_RATE_E6 then pure MIN_RATE_E6
+        else if prevRate > MAX_RATE_E6 then pure MAX_RATE_E6
+        else pure prevRate
+      else
+        let half := prevRate >>> 1
+        pure (if half < MIN_RATE_E6 then MIN_RATE_E6 else half)) s = .ok r s' at h
+  split at h
+  · split at h
+    · rcases (DoStep.do_pure_ok_iff ..).mp h with ⟨rfl, _⟩
+      omega
+    · rcases (DoStep.do_bind_ok_iff ..).mp h with ⟨clearedRate, s1, _, hPure⟩
+      rcases (DoStep.do_pure_ok_iff ..).mp hPure with ⟨rfl, _⟩
+      let r1 := if clearedRate < MIN_RATE_E6 then MIN_RATE_E6 else clearedRate
+      have hr1Lo : MIN_RATE_E6.toNat ≤ r1.toNat := by
+        dsimp only [r1]; split <;> rename_i hlt
+        · exact Nat.le_refl _
+        · exact Nat.le_of_not_lt fun h => hlt (UInt64.lt_iff_toNat_lt.mpr h)
+      change MIN_RATE_E6.toNat ≤ (if r1 > upCap then upCap else r1).toNat ∧
+             (if r1 > upCap then upCap else r1).toNat ≤ min MAX_RATE_E6.toNat (2 * prevRate.toNat)
+      split <;> rename_i hgt
+      · omega
+      · have : r1.toNat ≤ upCap.toNat := Nat.le_of_not_lt fun h => hgt (UInt64.lt_iff_toNat_lt.mpr h)
+        omega
+  · dsimp only at h
+    split at h
+    · split at h
+      · rcases (DoStep.do_pure_ok_iff ..).mp h with ⟨rfl, _⟩; omega
+      · split at h
+        · rename_i hGt; have := UInt64.lt_iff_toNat_lt.mp hGt; omega
+        · rcases (DoStep.do_pure_ok_iff ..).mp h with ⟨rfl, _⟩; omega
+    · rcases (DoStep.do_pure_ok_iff ..).mp h with ⟨rfl, _⟩
+      have hHalf := u64_shr1_toNat prevRate
+      split <;> rename_i hlt
+      · omega
+      · have : MIN_RATE_E6.toNat ≤ (prevRate >>> 1).toNat := Nat.le_of_not_lt fun h => hlt (UInt64.lt_iff_toNat_lt.mpr h)
+        omega
+
+/-- **T9G (`nextReserveRateU64_dust_bid_decays`)**:
+    Directly on compiled `RewardModule.nextReserveRateU64`:
+    whenever `B * 4 < B_virt` (dust bid `< 25%` of `B_virt`, including any 1-atom dust bid when `B_virt ≥ 5`,
+    with `B_virt + 3 < 2^64`), `nextReserveRateU64` leaves state unchanged (`s' = s`) and halves `prevRate`
+    down to `max(MIN_RATE_E6, prevRate / 2)` — proving 1-atom dust bids can NEVER freeze reserve-rate decay! -/
+theorem nextReserveRateU64_dust_bid_decays
+    {prevRate Q B Bvirt r : UInt64} {s s' : SvmState}
+    (hDust : B.toNat * 4 < Bvirt.toNat)
+    (hNoWrap : Bvirt.toNat + 3 < 2 ^ 64)
+    (h : RewardModule.nextReserveRateU64 prevRate Q B Bvirt s = .ok r s') :
+    s' = s ∧ r.toNat = max MIN_RATE_E6.toNat (prevRate.toNat / 2) := by
+  have hNotGe : ¬ (B ≥ Bvirt) := fun hge => by
+    have := UInt64.le_iff_toNat_le.mp hge; omega
+  have hB1 : (decide (B ≥ Bvirt) && decide (B > 0) && decide (Q > 0)) = false := by
+    simp [hNotGe]
+  have h3 : (3 : UInt64).toNat = 3 := rfl
+  have hQMinNat : ((Bvirt + 3) >>> 2).toNat = (Bvirt.toNat + 3) / 4 := by
+    rw [u64_shr2_toNat, u64_add_toNat_noWrap (by omega), h3]
+  have hNotQMin : ¬ (B ≥ (Bvirt + 3) >>> 2) := fun hge => by
+    have := UInt64.le_iff_toNat_le.mp hge; rw [hQMinNat] at this; omega
+  have hB2 : (decide (B > 0) && decide (B ≥ (Bvirt + 3) >>> 2)) = false := by
+    simp [hNotQMin]
+  unfold RewardModule.nextReserveRateU64 at h
+  simp only [hB1, Bool.false_eq_true, ↓reduceIte, hB2] at h
+  rcases (DoStep.do_pure_ok_iff ..).mp h with ⟨rfl, hS⟩
+  refine ⟨hS, ?_⟩
+  have hHalf := u64_shr1_toNat prevRate
+  split <;> rename_i hlt
+  · have hltN : (prevRate >>> 1).toNat < MIN_RATE_E6.toNat := UInt64.lt_iff_toNat_lt.mp hlt
+    omega
+  · have hgeN : MIN_RATE_E6.toNat ≤ (prevRate >>> 1).toNat := Nat.le_of_not_lt fun h => hlt (UInt64.lt_iff_toNat_lt.mpr h)
+    omega
 
 end Percolator.Verify.T9

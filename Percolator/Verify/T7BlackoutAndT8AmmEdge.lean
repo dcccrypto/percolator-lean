@@ -1103,4 +1103,563 @@ theorem compiled_oracleAmmQuoteBody_flat_forces_nonReducing
   · rw [hInvZero] at hPostLe
     exact ⟨feedP, feedC, edgeBps, hPF, hFillEq, by simpa using hPostLe, hPos, hMaxP, hEdgeLo, hBuy, hSell⟩
 
+/-! ===========================================================================
+    SECTION 5: COMPILED `OracleAmmMatcher` DEX-PINNING, ANTI-DOS & POST-ADL PROOFS
+    =========================================================================== -/
+
+private theorem pureM_parseOracleFeed (feed : AccountView) (expKeyPtr expOwnerPtr expFidPtr : Ptr)
+    (feedType : UInt8) (pinFid allowStale : Bool) (maxAge curSlot curTs : UInt64) :
+    PureM (OracleAdapter.parseOracleFeed feed expKeyPtr expOwnerPtr expFidPtr
+      feedType pinFid allowStale maxAge curSlot curTs) := by
+  intro s r s' h
+  have hPk : ∀ p q : Ptr, MemTr s s (pubkeyEq p q) := fun p q b s1 h1 => by
+    have hs := ((pubkeyEq_ok_iff ..).mp h1).2; subst hs; exact ⟨rfl, h1⟩
+  have hMt : MemTr s s (OracleAdapter.parseOracleFeed feed expKeyPtr expOwnerPtr expFidPtr
+      feedType pinFid allowStale maxAge curSlot curTs) := by
+    unfold OracleAdapter.parseOracleFeed AccountView.dataLen
+    refine mt_bind (hPk _ _) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+      mt_bind (hPk _ _) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+      mt_bind (mt_raw64 rfl) fun _ _ => ?_
+    refine mt_ite (fun _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load32 rfl) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_load64 rfl) fun _ _ =>
+        mt_bind (mt_load64 rfl) fun _ _ => mt_stale_jp (mt_bind (mt_req _ _) fun _ _ => mt_pure _))
+      (fun _ => mt_ite (fun _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load8 rfl) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_ite_jp2 (fun _ => hPk _ _) (fun _ _ => mt_req _ _)
+          (mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_load64 rfl) fun _ _ =>
+           mt_bind (mt_load32 rfl) fun _ _ => mt_bind (mt_load64 rfl) fun _ _ =>
+           mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+           mt_stale_jp (mt_ite
+             (fun _ => mt_bind (indep_scaleU64ToE6 _ _ s s) fun _ _ => mt_bind (indep_scaleU64ToE6 _ _ s s) fun _ _ =>
+                       mt_bind (mt_req _ _) fun _ _ => mt_pure _)
+             (fun _ => mt_bind (mt_req _ _) fun _ _ => mt_bind (mt_req _ _) fun _ _ => mt_bind (mt_req _ _) fun _ _ => mt_pure _))))
+      (fun _ => mt_ite (fun _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load8 rfl) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load8 rfl) fun _ _ => mt_bind (mt_load32 rfl) fun _ _ =>
+        mt_bind (mt_load32 rfl) fun _ _ => mt_bind (mt_load32 rfl) fun _ _ =>
+        mt_bind (mt_req _ _) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_load64 rfl) fun _ _ =>
+        mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_stale_jp (mt_bind (indep_scaleU128ToE6 _ _ _ s s) fun _ _ => mt_bind (mt_req _ _) fun _ _ => mt_pure _))
+      (fun _ => mt_ite (fun _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_load64 rfl) fun _ _ =>
+        mt_bind (mt_load64 rfl) fun _ _ => mt_bind (mt_load64 rfl) fun _ _ =>
+        mt_bind (mt_load8 rfl) fun _ _ => mt_bind (mt_load64 rfl) fun _ _ =>
+        mt_bind (mt_req _ _) fun _ _ => mt_bind (mt_req _ _) fun _ _ => mt_bind (mt_req _ _) fun _ _ =>
+        mt_stale_jp (mt_bind (indep_divU128By64 _ _ _ s s) fun _ _ => mt_bind (indep_divU128By64 _ _ _ s s) fun _ _ =>
+                     mt_bind (mt_req _ _) fun _ _ => mt_pure _))
+      (fun _ => mt_fail _))))
+  exact (hMt r s' h).1
+
+private theorem pureM_findAmmMarketSlotLoop (d mid idx count : UInt64) :
+    PureM (OracleAmmMatcher.findAmmMarketSlotLoop d mid idx count) := by
+  intro s r s' h; unfold OracleAmmMatcher.findAmmMarketSlotLoop at h; split at h
+  · rw [bind_loadU64_ok] at h; split at h
+    · exact ((pure_ok_iff ..).mp h).2
+    · exact pureM_findAmmMarketSlotLoop d mid (idx + 1) count s r s' h
+  · exact ((pure_ok_iff ..).mp h).2
+termination_by count.toNat - idx.toNat
+decreasing_by
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hLt : idx.toNat < count.toNat := UInt64.lt_iff_toNat_lt.mp ‹idx < count›
+  have := u64_add_nw (a := idx) (b := 1) (by have := count.toNat_lt; omega); omega
+
+private theorem pureM_ammIsWritable (acc : AccountView) : PureM (AccountView.isWritable acc) :=
+  fun _ _ _ h => by
+    unfold AccountView.isWritable at h
+    rw [bind_ok_iff] at h; rcases h with ⟨_, _, h1, k1⟩
+    rcases (rawLoadU8_ok_iff ..).mp h1 with ⟨_, rfl⟩
+    exact ((pure_ok_iff ..).mp k1).2
+
+private theorem amm_trailing_stores_outside (d execPrice fillQty reqSeq : UInt64) (s0 s' : SvmState)
+    (hdNW : d.toNat + 32 ≤ 2 ^ 64)
+    (hTail : (do storeU64 d AmmOff.quotesBase execPrice; storeU64 d (AmmOff.quotesBase + 8) fillQty
+                 storeU32 d AmmOff.magic MAGIC_MRET; storeU32 d AmmOff.status 0; storeU64 d AmmOff.seq reqSeq) s0 = .ok () s') :
+    ∀ x : UInt64, (x.toNat < d.toNat ∨ d.toNat + 32 ≤ x.toNat) → s'.mem x = s0.mem x := by
+  simp only [bind_ok_iff, storeU64_ok_iff, storeU32_ok_iff] at hTail
+  rcases hTail with ⟨_, _, rfl, _, _, rfl, _, _, rfl, _, _, rfl, rfl⟩
+  have h0  : (d + AmmOff.magic).toNat = d.toNat := by change (d + 0).toNat = d.toNat; rw [u64_add_0]
+  have h4  : (d + AmmOff.status).toNat = d.toNat + 4 := u64_add_nw (by change d.toNat + 4 < 2 ^ 64; omega)
+  have h8  : (d + AmmOff.seq).toNat = d.toNat + 8 := u64_add_nw (by change d.toNat + 8 < 2 ^ 64; omega)
+  have h16 : (d + AmmOff.quotesBase).toNat = d.toNat + 16 := u64_add_nw (by change d.toNat + 16 < 2 ^ 64; omega)
+  have h24 : (d + (AmmOff.quotesBase + 8)).toNat = d.toNat + 24 := u64_add_nw (by change d.toNat + 24 < 2 ^ 64; omega)
+  have h4n : (4 : UInt64).toNat = 4 := rfl; have h8n : (8 : UInt64).toNat = 8 := rfl
+  intro x hx
+  rw [mem_writeU64_outside_span _ _ x _ (by omega) (by unfold inSpan; omega),
+      mem_writeU32_outside _ _ x _ (by omega) (by unfold inSpan; change ¬ (_ ∧ _); omega),
+      mem_writeU32_outside _ _ x _ (by omega) (by unfold inSpan; change ¬ (_ ∧ _); omega),
+      mem_writeU64_outside_span _ _ x _ (by omega) (by unfold inSpan; omega),
+      mem_writeU64_outside_span _ _ x _ (by omega) (by unfold inSpan; omega)]
+
+private theorem amm_ewma_stores_outside (sPtr feedP curSlot curVol curFlow ammInv : UInt64) (ammSide : UInt8)
+    (s0 s1 : SvmState) (hsNW : sPtr.toNat + AmmOff.slotStride.toNat ≤ 2 ^ 64)
+    (hE : (do storeU64 sPtr AmmSlotOff.lastFeedPrice feedP
+              storeU64 sPtr AmmSlotOff.lastQuoteSlot curSlot
+              storeU32 sPtr AmmSlotOff.volEwmaBps curVol.toUInt32
+              storeU32 sPtr AmmSlotOff.flowEwmaBiased curFlow.toUInt32
+              storeU64 sPtr AmmSlotOff.lastAmmInv ammInv
+              storeU8  sPtr AmmSlotOff.lastAmmSide ammSide) s0 = .ok () s1) :
+    ∀ x : UInt64, (x.toNat < sPtr.toNat ∨ sPtr.toNat + AmmOff.slotStride.toNat ≤ x.toNat) →
+      s1.mem x = s0.mem x := by
+  have hsSz : AmmOff.slotStride.toNat = 176 := rfl
+  simp only [bind_ok_iff, storeU64_ok_iff, storeU32_ok_iff, storeU8_ok_iff] at hE
+  rcases hE with ⟨_, _, rfl, _, _, rfl, _, _, rfl, _, _, rfl, _, _, rfl, rfl⟩
+  have h136 : (sPtr + AmmSlotOff.lastFeedPrice).toNat = sPtr.toNat + 136 := u64_add_nw (by change sPtr.toNat + 136 < 2 ^ 64; omega)
+  have h144 : (sPtr + AmmSlotOff.lastQuoteSlot).toNat = sPtr.toNat + 144 := u64_add_nw (by change sPtr.toNat + 144 < 2 ^ 64; omega)
+  have h152 : (sPtr + AmmSlotOff.volEwmaBps).toNat = sPtr.toNat + 152 := u64_add_nw (by change sPtr.toNat + 152 < 2 ^ 64; omega)
+  have h156 : (sPtr + AmmSlotOff.flowEwmaBiased).toNat = sPtr.toNat + 156 := u64_add_nw (by change sPtr.toNat + 156 < 2 ^ 64; omega)
+  have h160 : (sPtr + AmmSlotOff.lastAmmInv).toNat = sPtr.toNat + 160 := u64_add_nw (by change sPtr.toNat + 160 < 2 ^ 64; omega)
+  have h168 : (sPtr + AmmSlotOff.lastAmmSide).toNat = sPtr.toNat + 168 := u64_add_nw (by change sPtr.toNat + 168 < 2 ^ 64; omega)
+  have h4n : (4 : UInt64).toNat = 4 := rfl; have h8n : (8 : UInt64).toNat = 8 := rfl
+  intro x hx
+  rw [mem_writeU8_ne _ _ x _ (fun heq => by subst heq; omega),
+      mem_writeU64_outside_span _ _ x _ (by omega) (by unfold inSpan; omega),
+      mem_writeU32_outside _ _ x _ (by omega) (by unfold inSpan; change ¬ (_ ∧ _); omega),
+      mem_writeU32_outside _ _ x _ (by omega) (by unfold inSpan; change ¬ (_ ∧ _); omega),
+      mem_writeU64_outside_span _ _ x _ (by omega) (by unfold inSpan; omega),
+      mem_writeU64_outside_span _ _ x _ (by omega) (by unfold inSpan; omega)]
+
+/-- Unified memory-footprint lemma for compiled `OracleAmmMatcher.oracleAmmQuoteBody`:
+    1. Every byte `≥ ACC_MEM_LO` outside `[d, d+32)` and `[sPtr, sPtr+176)` is UNCHANGED.
+    2. Whenever `authMag = 0` (`ammAuthFlowMag prevSide ammSide prevInv ammInv = 0`),
+       EVERY byte `≥ ACC_MEM_LO` outside `[d, d+32)` (including ALL EWMA fields in `sPtr`) is UNCHANGED! -/
+private theorem oracleAmmQuoteBody_mem_footprint
+    (d sPtr fData : Ptr) (feedAcc : AccountView)
+    (reqSeq mid maxQty markP maxMove mSlot nAllowed : UInt64)
+    (mode takerIsLong isRamping : UInt8) (s s' : SvmState)
+    (hdNW : d.toNat + 32 ≤ 2 ^ 64)
+    (hsLo : ACC_MEM_LO.toNat ≤ sPtr.toNat) (hsNW : sPtr.toNat + AmmOff.slotStride.toNat ≤ 2 ^ 64)
+    (hSpLo : 256 ≤ s.stackSp.toNat) (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+    (hOk  : OracleAmmMatcher.oracleAmmQuoteBody d sPtr fData feedAcc
+              reqSeq mid maxQty markP maxMove mSlot nAllowed mode takerIsLong isRamping s = .ok () s') :
+    ∃ ammSlot : UInt64,
+      OracleAmmMatcher.findPflLegSlotLoop fData mid 0 s = .ok ammSlot s ∧
+      (∀ x : UInt64, ACC_MEM_LO.toNat ≤ x.toNat →
+        (x.toNat < d.toNat ∨ d.toNat + 32 ≤ x.toNat) →
+        (x.toNat < sPtr.toNat ∨ sPtr.toNat + AmmOff.slotStride.toNat ≤ x.toNat) →
+        s'.mem x = s.mem x) ∧
+      (let ammSide := if ammSlot < MAX_LEGS then s.readU8 (fData + PflOff.headerSize + ammSlot * PflOff.legStride + LegOff.side) else SIDE_FLAT
+       let ammInv  := if ammSlot < MAX_LEGS then s.readU64 (fData + PflOff.headerSize + ammSlot * PflOff.legStride + LegOff.rawBasis) else 0
+       ammAuthFlowMag (s.readU8 (sPtr + AmmSlotOff.lastAmmSide)) ammSide (s.readU64 (sPtr + AmmSlotOff.lastAmmInv)) ammInv = 0 →
+       ∀ x : UInt64, ACC_MEM_LO.toNat ≤ x.toNat →
+         (x.toNat < d.toNat ∨ d.toNat + 32 ≤ x.toNat) → s'.mem x = s.mem x) := by
+  have hsSz : AmmOff.slotStride.toNat = 176 := rfl
+  unfold OracleAmmMatcher.oracleAmmQuoteBody at hOk
+  rw [bind_ok_iff] at hOk; rcases hOk with ⟨ammSlot, s1, hS1, hOk⟩
+  have hs1Eq : s1 = s := pureM_findPflLegSlotLoop fData mid 0 s ammSlot s1 hS1; subst s1
+  refine ⟨ammSlot, hS1, ?_⟩
+  have hOk := peel_ite_pure _ (fun _ _ h => (loadU8_ok_iff ..).mp h) (fun _ _ h => (pure_ok_iff ..).mp h) hOk
+  have hOk := peel_ite_pure _ (fun _ _ h => (loadU64_ok_iff ..).mp h) (fun _ _ h => (pure_ok_iff ..).mp h) hOk
+  -- 1. lpEquity, Clock (256 → 216), parseOracleFeed, maxC (216 → 208)
+  peel_loads hOk; rcases peel_add hOk with ⟨_, _, hOk⟩
+  rw [bind_ok_iff] at hOk; rcases hOk with ⟨⟨curSlot, curTs⟩, sCur, hClk, hOk⟩
+  have ⟨_, hspLo, hspHi, hMem⟩ := getClockSlotAndTs_spec (by omega) hSpHi hClk
+  have hInv : StackInv s sCur 216 := ⟨by omega, Nat.le_trans hspHi hSpHi, hMem⟩; clear hClk hspLo hspHi hMem
+  peel_loads hOk
+  rw [bind_ok_iff] at hOk; rcases hOk with ⟨⟨feedP, feedC⟩, s10, hPF, hOk⟩
+  have hs10 : s10 = sCur := pureM_parseOracleFeed _ _ _ _ _ _ _ _ _ _ _ _ _ hPF; subst s10; clear hPF
+  obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 208) hInv (r_last (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi hOk)
+  have hOk := (peel_req hOk).2; peel_loads hOk
+  -- 2. confPad (208 → 200), maxMoveDelta (200 → 192), active-leg check, prev EWMA reads
+  obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 200) (k := 8) hInv
+    (r_ite (fun _ h => r_last (sd_md64c _ _ _) (by have := hInv.spLo; omega) hInv.spHi h) (fun _ => r_pureT) hOk)
+  obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 192) hInv (r_last (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi hOk)
+  rcases peel_add hOk with ⟨_, _, hOk⟩; peel_loads hOk
+  have hOk := peel_ite_active_leg hOk; peel_loads hOk
+  rw [hInv.r64 hsLo (by change sPtr.toNat + 160 + 8 ≤ 2 ^ 64; omega),
+      hInv.r8 hsLo (by change sPtr.toNat + 168 < 2 ^ 64; omega)] at hOk
+  -- 3. curVol (192 → 176), curFlow (176 → 160)
+  obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 176) (k := 16) hInv
+    (r_ite (fun _ h => r_jp (k1 := 8) (k2 := 8) (Q := fun _ => True)
+        (r_ite (fun _ => r_pureT) (fun _ h => r_last (sd_md64c _ _ _) (by have := hInv.spLo; omega) hInv.spHi h) h)
+        (by have := hInv.spLo; omega) hInv.spHi fun _ _ _ hSp hHi h =>
+          r_jp (k1 := 8) (k2 := 0) (Q := fun _ => True)
+            (r_ite (fun _ => r_md_pure hSp hHi) (fun _ => r_pureT) h) hSp hHi fun _ _ _ _ _ => r_pureT)
+      (fun _ => r_pureT) hOk)
+  obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 160) (k := 16) hInv
+    (r_ite (fun _ h => r_jp (k1 := 8) (k2 := 8) (Q := fun _ => True)
+        (r_ite (fun _ => r_pureT)
+          (fun _ h => r_ite (fun _ => r_mdc_pure (by have := hInv.spLo; omega) hInv.spHi)
+                            (fun _ => r_mdc_pure (by have := hInv.spLo; omega) hInv.spHi) h) h)
+        (by have := hInv.spLo; omega) hInv.spHi fun _ _ _ hSp hHi h =>
+          r_ite (fun _ h => r_bind (k2 := 0) (sd_md64 _ _ _) hSp hHi (fun _ _ _ _ _ => r_ite (fun _ => r_pureT) (fun _ => r_pureT)) h)
+                (fun _ => r_pureT) h)
+      (fun _ => r_pureT) hOk)
+  -- 4. execPrice computation (split `isReducing` flatly like T8G — zero nested metavariables!)
+  have hCheckAddSD : ∀ a b, StackDropLe 0 (checkedAdd64 a b) := fun a b => sd_pureM (PureM.checkedAdd64 a b)
+  let ammSide := if ammSlot < MAX_LEGS then s.readU8 (fData + PflOff.headerSize + ammSlot * PflOff.legStride + LegOff.side) else SIDE_FLAT
+  let ammInv  := if ammSlot < MAX_LEGS then s.readU64 (fData + PflOff.headerSize + ammSlot * PflOff.legStride + LegOff.rawBasis) else 0
+  let isBuying : Bool := (mode != 1 && takerIsLong != 0) || (mode == 1 && takerIsLong == 0)
+  have hTailFinish : ∀ (decaySlots execPrice fillQty curVol curFlow : UInt64) (sPre : SvmState),
+      StackInv s sPre 0 →
+      (do SolanaM.require (execPrice > 0 && execPrice <= MAX_PRICE) PErr.invalidParams
+          if decaySlots > 0 &&
+             ammAuthFlowMag (s.readU8 (sPtr + AmmSlotOff.lastAmmSide)) ammSide (s.readU64 (sPtr + AmmSlotOff.lastAmmInv)) ammInv > 0 then
+            storeU64 sPtr AmmSlotOff.lastFeedPrice  feedP
+            storeU64 sPtr AmmSlotOff.lastQuoteSlot  curSlot
+            storeU32 sPtr AmmSlotOff.volEwmaBps     curVol.toUInt32
+            storeU32 sPtr AmmSlotOff.flowEwmaBiased curFlow.toUInt32
+            storeU64 sPtr AmmSlotOff.lastAmmInv     ammInv
+            storeU8  sPtr AmmSlotOff.lastAmmSide    ammSide
+          storeU64 d AmmOff.quotesBase       execPrice
+          storeU64 d (AmmOff.quotesBase + 8) fillQty
+          storeU32 d AmmOff.magic  MAGIC_MRET
+          storeU32 d AmmOff.status 0
+          storeU64 d AmmOff.seq    reqSeq) sPre = .ok () s' →
+      (∀ x : UInt64, ACC_MEM_LO.toNat ≤ x.toNat →
+        (x.toNat < d.toNat ∨ d.toNat + 32 ≤ x.toNat) →
+        (x.toNat < sPtr.toNat ∨ sPtr.toNat + AmmOff.slotStride.toNat ≤ x.toNat) →
+        s'.mem x = s.mem x) ∧
+      (ammAuthFlowMag (s.readU8 (sPtr + AmmSlotOff.lastAmmSide)) ammSide (s.readU64 (sPtr + AmmSlotOff.lastAmmInv)) ammInv = 0 →
+       ∀ x : UInt64, ACC_MEM_LO.toNat ≤ x.toNat →
+         (x.toNat < d.toNat ∨ d.toNat + 32 ≤ x.toNat) → s'.mem x = s.mem x) := by
+    intro decaySlots execPrice fillQty curVol curFlow sPre hInvPre hAfterExec
+    have hAfterReq := (peel_req hAfterExec).2
+    constructor
+    · intro x hxLo hxD hxS
+      by_cases hEw : (decide (decaySlots > 0) &&
+          decide (ammAuthFlowMag (s.readU8 (sPtr + AmmSlotOff.lastAmmSide)) ammSide (s.readU64 (sPtr + AmmSlotOff.lastAmmInv)) ammInv > 0)) = true
+      · simp only [hEw, ↓reduceIte] at hAfterReq
+        rw [bind_ok_iff] at hAfterReq; rcases hAfterReq with ⟨_, sE1, h1, hAfterReq⟩
+        rw [bind_ok_iff] at hAfterReq; rcases hAfterReq with ⟨_, sE2, h2, hAfterReq⟩
+        rw [bind_ok_iff] at hAfterReq; rcases hAfterReq with ⟨_, sE3, h3, hAfterReq⟩
+        rw [bind_ok_iff] at hAfterReq; rcases hAfterReq with ⟨_, sE4, h4, hAfterReq⟩
+        rw [bind_ok_iff] at hAfterReq; rcases hAfterReq with ⟨_, sE5, h5, hAfterReq⟩
+        rw [bind_ok_iff] at hAfterReq; rcases hAfterReq with ⟨_, sE6, h6, hTail⟩
+        have hEwAll : (do storeU64 sPtr AmmSlotOff.lastFeedPrice feedP
+                          storeU64 sPtr AmmSlotOff.lastQuoteSlot curSlot
+                          storeU32 sPtr AmmSlotOff.volEwmaBps curVol.toUInt32
+                          storeU32 sPtr AmmSlotOff.flowEwmaBiased curFlow.toUInt32
+                          storeU64 sPtr AmmSlotOff.lastAmmInv ammInv
+                          storeU8  sPtr AmmSlotOff.lastAmmSide ammSide) sPre = .ok () sE6 :=
+          (bind_ok_iff ..).mpr ⟨(), sE1, h1, (bind_ok_iff ..).mpr ⟨(), sE2, h2, (bind_ok_iff ..).mpr ⟨(), sE3, h3,
+            (bind_ok_iff ..).mpr ⟨(), sE4, h4, (bind_ok_iff ..).mpr ⟨(), sE5, h5, h6⟩⟩⟩⟩⟩
+        exact (amm_trailing_stores_outside d execPrice fillQty reqSeq sE6 s' hdNW hTail x hxD).trans
+          ((amm_ewma_stores_outside sPtr _ _ _ _ _ _ sPre sE6 hsNW hEwAll x hxS).trans (hInvPre.mem x hxLo))
+      · simp only [hEw, Bool.false_eq_true, ↓reduceIte] at hAfterReq
+        exact (amm_trailing_stores_outside d execPrice fillQty reqSeq sPre s' hdNW hAfterReq x hxD).trans (hInvPre.mem x hxLo)
+    · intro hAuth0 x hxLo hxD
+      have hAuthFalse : (decide (decaySlots > 0) &&
+          decide (ammAuthFlowMag (s.readU8 (sPtr + AmmSlotOff.lastAmmSide)) ammSide (s.readU64 (sPtr + AmmSlotOff.lastAmmInv)) ammInv > 0)) = false := by
+        rw [hAuth0]; simp
+      simp only [hAuthFalse, Bool.false_eq_true, ↓reduceIte] at hAfterReq
+      exact (amm_trailing_stores_outside d execPrice fillQty reqSeq sPre s' hdNW hAfterReq x hxD).trans (hInvPre.mem x hxLo)
+  by_cases hRed : ((isBuying && ammSide == SIDE_LONG && ammInv > 0) || (!isBuying && ammSide == SIDE_SHORT && ammInv > 0)) = true
+  · dsimp only [ammSide, ammInv, isBuying] at hRed
+    simp -zeta only [hRed, Bool.true_and, ↓reduceIte] at hOk
+    have hOk := (peel_req (peel_req hOk).2).2
+    obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 152) hInv (r_last (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi hOk)
+    rw [bind_loadU64_ok] at hOk
+    by_cases hBuy : isBuying = true
+    · dsimp only [isBuying] at hBuy; simp -zeta only [hBuy, ↓reduceIte] at hOk
+      rcases peel_add hOk with ⟨_, _, hOk⟩
+      obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 144) (k := 8) hInv
+        (r_ite (fun _ => r_md_pure (by have := hInv.spLo; omega) hInv.spHi)
+               (fun _ h => r_bind (k2 := 0) (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi
+                 (fun _ _ _ hSp hHi h => r_last (hCheckAddSD _ _) (by omega) hHi h) h) hOk)
+      have hOk := (peel_req hOk).2
+      rw [bind_ok_iff] at hOk; rcases hOk with ⟨execPrice, sPre, hP, hAfterExec⟩
+      rcases (pure_ok_iff ..).mp hP with ⟨_, rfl⟩
+      exact hTailFinish _ execPrice _ _ _ sPre ⟨Nat.zero_le _, hInv.spHi, hInv.mem⟩ hAfterExec
+    · have hBuyF : isBuying = false := Bool.eq_false_iff.mpr hBuy
+      dsimp only [isBuying] at hBuyF; simp -zeta only [hBuyF, Bool.false_eq_true, ↓reduceIte] at hOk
+      obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 144) (k := 8) hInv
+        (r_ite (fun _ h => r_bind (k2 := 0) (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi
+                 (fun _ _ _ hSp hHi h => r_last (hCheckAddSD _ _) (by omega) hHi h) h)
+               (fun _ => r_md_pure (by have := hInv.spLo; omega) hInv.spHi) hOk)
+      have hOk := (peel_req hOk).2
+      rw [bind_ok_iff] at hOk; rcases hOk with ⟨execPrice, sPre, hP, hAfterExec⟩
+      rcases (pure_ok_iff ..).mp hP with ⟨_, rfl⟩
+      exact hTailFinish _ execPrice _ _ _ sPre ⟨Nat.zero_le _, hInv.spHi, hInv.mem⟩ hAfterExec
+  · have hRedF : ((isBuying && ammSide == SIDE_LONG && ammInv > 0) || (!isBuying && ammSide == SIDE_SHORT && ammInv > 0)) = false :=
+      Bool.eq_false_iff.mpr hRed
+    dsimp only [ammSide, ammInv, isBuying] at hRedF
+    simp -zeta only [hRedF, Bool.false_eq_true, Bool.false_and, ↓reduceIte] at hOk
+    peel_loads hOk; have hOk := (peel_req hOk).2
+    rcases peel_add hOk with ⟨_, _, hOk⟩; have hOk := (peel_req hOk).2; peel_loads hOk
+    obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 144) (k := 16) hInv
+      (r_ite (fun _ h => r_bind (k2 := 8) (sd_md64c _ _ _) (by have := hInv.spLo; omega) hInv.spHi
+                (fun _ _ _ hSp hHi h => r_bind (k2 := 0) (sd_md64 _ _ _) hSp hHi (fun _ _ _ _ _ h => r_doneT (x := ()) (peel_req h).2) h) h)
+             (fun _ => r_doneT (x := ())) hOk)
+    obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 136) hInv (r_last (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi hOk)
+    peel_loads hOk
+    obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 128) hInv (r_last (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi hOk)
+    peel_loads hOk
+    obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 104) (k := 24) hInv
+      (r_ite (fun _ h => r_bind (k2 := 16) (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi (fun _ _ _ hSp hHi h =>
+                r_bind (k2 := 8) (sd_md64 _ _ _) hSp hHi (fun _ _ _ hSp hHi h => r_last (sd_md64 _ _ _) hSp hHi h) h) h)
+             (fun _ => r_pureT) hOk)
+    peel_loads hOk
+    obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 96) (k := 8) hInv
+      (r_ite (fun _ h => r_bind (k2 := 8) (sd_pureM (pureM_sumCorrGroupMmSideLoop _ _ _ _ _ _ _ _)) (by have := hInv.spLo; omega) hInv.spHi
+        (fun _ _ _ hSp hHi h => r_bind (k2 := 8) (sd_pureM (pureM_sumCorrGroupMmSideLoop _ _ _ _ _ _ _ _)) hSp hHi
+          (fun _ _ _ hSp hHi h => r_ite
+            (fun _ h => r_bind (k2 := 0) (sd_md64 _ _ _) hSp hHi (fun _ _ _ hSp2 hHi2 h => r_ite
+              (fun _ => r_pureT) (fun _ h => r_last (hCheckAddSD _ _) (by omega) hHi2 h) h) h)
+            (fun _ => r_pureT) h) h) h)
+        (fun _ => r_pureT) hOk)
+    peel_loads hOk
+    obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 88) (k := 8) hInv
+      (r_ite (fun _ => r_md_pure (by have := hInv.spLo; omega) hInv.spHi) (fun _ => r_pureT) hOk)
+    obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 80) (k := 8) hInv
+      (r_ite (fun _ => r_md_pure (by have := hInv.spLo; omega) hInv.spHi) (fun _ => r_pureT) hOk)
+    peel_loads hOk
+    obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 64) (k := 16) hInv
+      (r_ite (fun _ h => r_bind (k2 := 8) (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi
+                (fun _ _ _ hSp hHi => r_md_pure hSp hHi) h) (fun _ => r_pureT) hOk)
+    peel_loads hOk
+    rcases peel_add hOk with ⟨_, _, hOk⟩; rcases peel_add hOk with ⟨_, _, hOk⟩
+    rcases peel_add hOk with ⟨_, _, hOk⟩; rcases peel_add hOk with ⟨_, _, hOk⟩
+    rcases peel_add hOk with ⟨_, _, hOk⟩; rcases peel_add hOk with ⟨_, _, hOk⟩
+    rcases peel_add hOk with ⟨_, _, hOk⟩
+    by_cases hBuy : isBuying = true
+    · dsimp only [isBuying] at hBuy; simp -zeta only [hBuy, ↓reduceIte] at hOk
+      rcases peel_add hOk with ⟨_, _, hOk⟩
+      obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 56) hInv (r_last (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi hOk)
+      rcases peel_add hOk with ⟨_, _, hOk⟩; have hOk := (peel_req hOk).2
+      rw [bind_ok_iff] at hOk; rcases hOk with ⟨execPrice, sPre, hP, hAfterExec⟩
+      rcases (pure_ok_iff ..).mp hP with ⟨_, rfl⟩
+      exact hTailFinish _ execPrice _ _ _ sPre ⟨Nat.zero_le _, hInv.spHi, hInv.mem⟩ hAfterExec
+    · have hBuyF : isBuying = false := Bool.eq_false_iff.mpr hBuy
+      dsimp only [isBuying] at hBuyF; simp -zeta only [hBuyF, Bool.false_eq_true, ↓reduceIte] at hOk
+      have hOk := (peel_req hOk).2
+      obtain ⟨_, sCur, hInv, hOk⟩ := r_invT (rem := 56) hInv (r_last (sd_md64 _ _ _) (by have := hInv.spLo; omega) hInv.spHi hOk)
+      have hOk := (peel_req (peel_req hOk).2).2
+      rw [bind_ok_iff] at hOk; rcases hOk with ⟨execPrice, sPre, hP, hAfterExec⟩
+      rcases (pure_ok_iff ..).mp hP with ⟨_, rfl⟩
+      exact hTailFinish _ execPrice _ _ _ sPre ⟨Nat.zero_le _, hInv.spHi, hInv.mem⟩ hAfterExec
+
+/-- **T8J (`amm_quote_dex_pinned`)**:
+    Directly on compiled `OracleAmmMatcher.handleOracleAmmQuote`:
+    EVERY succeeding `Op 2 (OracleAmmQuote)` verifies that `lpPfl.dex = ctx.dex`
+    (blocking cross-DEX `marketId`-collision spoofing) AND leaves `AmmOff.dex` untouched in `s'`! -/
+theorem amm_quote_dex_pinned {input : Ptr} {s s' : SvmState}
+    (hOk : OracleAmmMatcher.handleOracleAmmQuote input s = .ok () s') :
+    ∃ (ctx feedAcc lpPfl : AccountView) (ix : LeanSVM.ByteSlice) (progId : Ptr),
+      Input.parseStrict3 input PErr.aliasedAccounts s = .ok (ctx, feedAcc, lpPfl, ix, progId) s ∧
+      accOwner s ctx = readPubkey s progId ∧
+      s.readU64 (ctx + ABI.accDataLenOffset) = AmmOff.size ∧
+      s.readU32 (AccountView.dataPtr ctx + AmmOff.magic) = MAGIC_MRET ∧
+      accOwner s lpPfl = readPubkey s (AccountView.dataPtr ctx + AmmOff.percolatorProg) ∧
+      readPubkey s (AccountView.dataPtr lpPfl + PflOff.dex) =
+        readPubkey s (AccountView.dataPtr ctx + AmmOff.dex) ∧
+      readPubkey s (AccountView.dataPtr lpPfl + PflOff.matcherCtx) = accKey s ctx ∧
+      (ACC_MEM_LO.toNat ≤ (AccountView.dataPtr ctx).toNat →
+       (AccountView.dataPtr ctx).toNat + AmmOff.size.toNat ≤ 2 ^ 64 →
+       256 ≤ s.stackSp.toNat → s.stackSp.toNat ≤ STACK_MEM_HI.toNat →
+       readPubkey s' (AccountView.dataPtr ctx + AmmOff.dex) =
+         readPubkey s (AccountView.dataPtr ctx + AmmOff.dex)) := by
+  unfold OracleAmmMatcher.handleOracleAmmQuote at hOk
+  rw [DoStep.do_bind_pure_ok_iff (PureM.parseStrict3 input PErr.aliasedAccounts)] at hOk
+  rcases hOk with ⟨⟨ctx, feedAcc, lpPfl, ix, progId⟩, hP, k⟩
+  have k := (peel_req k).2
+  rw [DoStep.do_bind_pure_ok_iff (pureM_ammIsWritable ctx)] at k; rcases k with ⟨_, _, k⟩
+  have k := (peel_req k).2
+  rw [bind_ok_iff] at k; rcases k with ⟨_, s1, hCtxO, k⟩; rcases (pubkeyEq_ok_iff ..).mp hCtxO with ⟨rfl, hS1⟩; subst s1
+  rcases peel_req k with ⟨hCtxOB, k⟩
+  rw [bind_ok_iff] at k; rcases k with ⟨_, s1, hCtxL, k⟩; unfold AccountView.dataLen at hCtxL; rcases (rawLoadU64_ok_iff ..).mp hCtxL with ⟨rfl, hS1⟩; subst s1
+  rcases peel_req k with ⟨hCtxLB, k⟩
+  rw [bind_loadU32_ok] at k; rcases peel_req k with ⟨hCtxMB, k⟩
+  rw [bind_loadU8_ok] at k; have k := (peel_req k).2
+  peel_loads k; have k := (peel_req k).2
+  rw [bind_loadU8_ok] at k; rcases peel_req k with ⟨hNAllB, k⟩
+  rw [bind_ok_iff] at k; rcases k with ⟨mSlot, s1, hFind, k⟩
+  have hs1 := pureM_findAmmMarketSlotLoop _ _ _ _ _ _ _ hFind; subst s1
+  rcases peel_req k with ⟨hMSlotLtB, k⟩
+  -- `lpPfl` checks:
+  rw [bind_ok_iff] at k; rcases k with ⟨_, s1, hLpO, k⟩; rcases (pubkeyEq_ok_iff ..).mp hLpO with ⟨rfl, hS1⟩; subst s1
+  rcases peel_req k with ⟨hLpOB, k⟩
+  rw [bind_ok_iff] at k; rcases k with ⟨_, s1, hLpL, k⟩; unfold AccountView.dataLen at hLpL; rcases (rawLoadU64_ok_iff ..).mp hLpL with ⟨rfl, hS1⟩; subst s1
+  have k := (peel_req k).2
+  rw [bind_loadU32_ok] at k; have k := (peel_req k).2
+  rw [bind_ok_iff] at k; rcases k with ⟨_, s1, hLpDex, k⟩; rcases (pubkeyEq_ok_iff ..).mp hLpDex with ⟨rfl, hS1⟩; subst s1
+  rcases peel_req k with ⟨hLpDexB, k⟩
+  rw [bind_ok_iff] at k; rcases k with ⟨_, s1, hLpMc, k⟩; rcases (pubkeyEq_ok_iff ..).mp hLpMc with ⟨rfl, hS1⟩; subst s1
+  rcases peel_req k with ⟨hLpMcB, hBody⟩
+  refine ⟨ctx, feedAcc, lpPfl, ix, progId, hP,
+    of_decide_eq_true hCtxOB, beq_iff_eq.mp hCtxLB, beq_iff_eq.mp hCtxMB,
+    of_decide_eq_true hLpOB, of_decide_eq_true hLpDexB, of_decide_eq_true hLpMcB, ?_⟩
+  intro hdLo hdHi hSpLo hSpHi
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hNAllB hMSlotLtB
+  have hSz : AmmOff.size.toNat = 1712 := rfl; have hMax : MAX_LEGS.toNat = 8 := rfl
+  have hBase : AmmOff.slotsBase.toNat = 304 := rfl; have hStride : AmmOff.slotStride.toNat = 176 := rfl
+  have hDexOff : AmmOff.dex.toNat = 112 := rfl
+  have hNLe8 : (s.readU8 (AccountView.dataPtr ctx + AmmOff.allowedCount)).toUInt64.toNat ≤ 8 := by
+    rw [← hMax]; exact UInt64.le_iff_toNat_le.mp hNAllB.2
+  have hMLt8 : mSlot.toNat < 8 := Nat.lt_of_lt_of_le (UInt64.lt_iff_toNat_lt.mp hMSlotLtB) hNLe8
+  have hMul : (mSlot * AmmOff.slotStride).toNat = mSlot.toNat * 176 := by
+    rw [UInt64.toNat_mul, hStride]; exact Nat.mod_eq_of_lt (by omega)
+  have hBaseAdd : (AccountView.dataPtr ctx + AmmOff.slotsBase).toNat = (AccountView.dataPtr ctx).toNat + 304 :=
+    u64_add_nw (by omega)
+  have hSPtrNat : (AccountView.dataPtr ctx + AmmOff.slotsBase + mSlot * AmmOff.slotStride).toNat =
+      (AccountView.dataPtr ctx).toNat + 304 + mSlot.toNat * 176 := by
+    rw [u64_add_nw (by omega), hBaseAdd, hMul]
+  obtain ⟨_, _, hFoot, _⟩ := oracleAmmQuoteBody_mem_footprint
+    (AccountView.dataPtr ctx) (AccountView.dataPtr ctx + AmmOff.slotsBase + mSlot * AmmOff.slotStride)
+    (AccountView.dataPtr lpPfl) feedAcc _ _ _ _ _ mSlot _ _ _ _ s s'
+    (by omega) (by omega) (by omega) hSpLo hSpHi hBody
+  have hDexPtr : (AccountView.dataPtr ctx + AmmOff.dex).toNat = (AccountView.dataPtr ctx).toNat + 112 :=
+    u64_add_nw (by omega)
+  exact readPubkey_eq_of_memEqRange (by omega) fun x hx => by
+    unfold inSpan at hx; have h32 : (32 : UInt64).toNat = 32 := rfl
+    exact hFoot x (by omega) (Or.inr (by omega)) (Or.inl (by omega))
+
+/-- **T8K (`amm_unauthenticated_op2_no_vol_mutation`)**:
+    Directly on compiled `OracleAmmMatcher.oracleAmmQuoteBody`:
+    whenever `authMag = 0` (direct unauthenticated `Op 2` without any real Percolator `lpPfl` fill),
+    ALL persistent Hawkes / VPIN / inventory state (`lastFeedPrice`, `lastQuoteSlot`, `volEwmaBps`,
+    `flowEwmaBiased`, `lastAmmInv`, `lastAmmSide`) is bit-for-bit UNCHANGED — ruling out
+    unauthenticated vol-inflation / VPIN-spoofing DoS! -/
+theorem amm_unauthenticated_op2_no_vol_mutation
+    (d sPtr fData : Ptr) (feedAcc : AccountView)
+    (reqSeq mid maxQty markP maxMove mSlot nAllowed : UInt64)
+    (mode takerIsLong isRamping : UInt8) (s s' : SvmState)
+    (hdNW : d.toNat + 32 ≤ 2 ^ 64)
+    (hsLo : ACC_MEM_LO.toNat ≤ sPtr.toNat) (hsNW : sPtr.toNat + AmmOff.slotStride.toNat ≤ 2 ^ 64)
+    (hDisj : d.toNat + 32 ≤ sPtr.toNat ∨ sPtr.toNat + AmmOff.slotStride.toNat ≤ d.toNat)
+    (hSpLo : 256 ≤ s.stackSp.toNat) (hSpHi : s.stackSp.toNat ≤ STACK_MEM_HI.toNat)
+    (hAuth0 : ∀ ammSlot : UInt64, OracleAmmMatcher.findPflLegSlotLoop fData mid 0 s = .ok ammSlot s →
+      ammAuthFlowMag (s.readU8 (sPtr + AmmSlotOff.lastAmmSide))
+        (if ammSlot < MAX_LEGS then s.readU8 (fData + PflOff.headerSize + ammSlot * PflOff.legStride + LegOff.side) else SIDE_FLAT)
+        (s.readU64 (sPtr + AmmSlotOff.lastAmmInv))
+        (if ammSlot < MAX_LEGS then s.readU64 (fData + PflOff.headerSize + ammSlot * PflOff.legStride + LegOff.rawBasis) else 0) = 0)
+    (hOk : OracleAmmMatcher.oracleAmmQuoteBody d sPtr fData feedAcc
+             reqSeq mid maxQty markP maxMove mSlot nAllowed mode takerIsLong isRamping s = .ok () s') :
+    s'.readU64 (sPtr + AmmSlotOff.lastFeedPrice)  = s.readU64 (sPtr + AmmSlotOff.lastFeedPrice) ∧
+    s'.readU64 (sPtr + AmmSlotOff.lastQuoteSlot)  = s.readU64 (sPtr + AmmSlotOff.lastQuoteSlot) ∧
+    s'.readU32 (sPtr + AmmSlotOff.volEwmaBps)     = s.readU32 (sPtr + AmmSlotOff.volEwmaBps) ∧
+    s'.readU32 (sPtr + AmmSlotOff.flowEwmaBiased) = s.readU32 (sPtr + AmmSlotOff.flowEwmaBiased) ∧
+    s'.readU64 (sPtr + AmmSlotOff.lastAmmInv)     = s.readU64 (sPtr + AmmSlotOff.lastAmmInv) ∧
+    s'.readU8  (sPtr + AmmSlotOff.lastAmmSide)    = s.readU8  (sPtr + AmmSlotOff.lastAmmSide) := by
+  have hsSz : AmmOff.slotStride.toNat = 176 := rfl
+  obtain ⟨ammSlot, hSlot, _, hNoEwma⟩ := oracleAmmQuoteBody_mem_footprint
+    d sPtr fData feedAcc reqSeq mid maxQty markP maxMove mSlot nAllowed mode takerIsLong isRamping
+    s s' hdNW hsLo hsNW hSpLo hSpHi hOk
+  have hMem : ∀ x : UInt64, sPtr.toNat ≤ x.toNat → x.toNat < sPtr.toNat + 176 → s'.mem x = s.mem x :=
+    fun x h1 h2 => hNoEwma (hAuth0 ammSlot hSlot) x (by omega) (by rcases hDisj with h | h <;> omega)
+  have h4 : (4 : UInt64).toNat = 4 := rfl; have h8 : (8 : UInt64).toNat = 8 := rfl
+  have r64 : ∀ off : UInt64, off.toNat + 8 ≤ 176 → s'.readU64 (sPtr + off) = s.readU64 (sPtr + off) := fun off ho => by
+    have hP := u64_add_nw (a := sPtr) (b := off) (by omega)
+    exact readU64_eq_of_memEqRange (by omega) fun x hx => by unfold inSpan at hx; exact hMem x (by omega) (by omega)
+  have r32 : ∀ off : UInt64, off.toNat + 4 ≤ 176 → s'.readU32 (sPtr + off) = s.readU32 (sPtr + off) := fun off ho => by
+    have hP := u64_add_nw (a := sPtr) (b := off) (by omega)
+    exact readU32_eq_of_memEqRange (by omega) fun x hx => by unfold inSpan at hx; exact hMem x (by omega) (by omega)
+  refine ⟨r64 AmmSlotOff.lastFeedPrice (by decide), r64 AmmSlotOff.lastQuoteSlot (by decide),
+    r32 AmmSlotOff.volEwmaBps (by decide), r32 AmmSlotOff.flowEwmaBiased (by decide),
+    r64 AmmSlotOff.lastAmmInv (by decide), ?_⟩
+  have h168 : AmmSlotOff.lastAmmSide.toNat = 168 := rfl
+  have hP := u64_add_nw (a := sPtr) (b := AmmSlotOff.lastAmmSide) (by omega)
+  exact hMem (sPtr + AmmSlotOff.lastAmmSide) (by omega) (by omega)
+
+private def ReachesAny {α β : Type} (K : α → SolanaM β) (r : β) (s' : SvmState) : Prop :=
+  ∃ x st1, K x st1 = .ok r s'
+
+private theorem ra_last {α β : Type} {m : SolanaM α} {K : α → SolanaM β} {s0 s' : SvmState} {r : β}
+    (h : (m >>= K) s0 = .ok r s') : ReachesAny K r s' :=
+  let ⟨x, st1, _, hk⟩ := (bind_ok_iff ..).mp h; ⟨x, st1, hk⟩
+
+private theorem ra_bind {α γ β : Type} {m : SolanaM γ} {f : γ → SolanaM β} {K : α → SolanaM β}
+    {s0 s' : SvmState} {r : β} (hf : ∀ x st1, f x st1 = .ok r s' → ReachesAny K r s')
+    (h : (m >>= f) s0 = .ok r s') : ReachesAny K r s' :=
+  let ⟨x, st1, _, hk⟩ := (bind_ok_iff ..).mp h; hf x st1 hk
+
+private theorem ra_ite {α β : Type} {c : Prop} [Decidable c] {a b : SolanaM β} {K : α → SolanaM β}
+    {s0 s' : SvmState} {r : β}
+    (ha : c → a s0 = .ok r s' → ReachesAny K r s')
+    (hb : ¬ c → b s0 = .ok r s' → ReachesAny K r s')
+    (h : (if c then a else b) s0 = .ok r s') : ReachesAny K r s' := by
+  by_cases hc : c <;> simp only [hc, ↓reduceIte] at h
+  · exact ha hc h
+  · exact hb hc h
+
+private theorem ra_jp {α γ β : Type} {jp : γ → SolanaM β} {K : α → SolanaM β} {s' : SvmState} {r : β}
+    (h1 : ReachesAny jp r s') (h2 : ∀ x st1, jp x st1 = .ok r s' → ReachesAny K r s') :
+    ReachesAny K r s' :=
+  let ⟨x, st1, hjp⟩ := h1; h2 x st1 hjp
+
+private theorem ra_bind1 {α β : Type} {m : SolanaM α} {K : α → SolanaM β} {st s' : SvmState} {r : β}
+    (h : (m >>= K) st = .ok r s') : ∃ x st1, K x st1 = .ok r s' :=
+  let ⟨x, st1, _, hk⟩ := (bind_ok_iff ..).mp h; ⟨x, st1, hk⟩
+
+private theorem ra_bind_last {α γ β : Type} {m : SolanaM γ} {f : γ → SolanaM α} {K : α → SolanaM β}
+    {s0 s' : SvmState} {r : β} (h : (m >>= fun x => f x >>= K) s0 = .ok r s') : ReachesAny K r s' :=
+  let ⟨_, _, _, h1⟩ := (bind_ok_iff ..).mp h
+  let ⟨y, st2, _, h2⟩ := (bind_ok_iff ..).mp h1
+  ⟨y, st2, h2⟩
+
+private theorem ra_bind_ite_last {α γ β : Type} {c : γ → Prop} [∀ x, Decidable (c x)]
+    {m : SolanaM γ} {a b : γ → SolanaM α} {K : α → SolanaM β} {s0 s' : SvmState} {r : β}
+    (h : (m >>= fun x => if c x then (a x >>= K) else (b x >>= K)) s0 = .ok r s') : ReachesAny K r s' := by
+  rcases (bind_ok_iff ..).mp h with ⟨x, st1, _, h1⟩
+  by_cases hc : c x <;> simp only [hc, ↓reduceIte] at h1
+  · exact ra_last h1
+  · exact ra_last h1
+
+/-- **T8L (`amm_post_adl_mode4_not_reducing`)**:
+    Directly on compiled `OracleAmmMatcher.oracleAmmQuoteBody`:
+    whenever `mode = 4` (auto-netted flip) AND `(isRamping &&& 2) ≠ 0` (ADL active bit 1 set),
+    `oracleAmmQuoteBody` CANNOT succeed (`.ok () s'` is impossible on BOTH the reducing and
+    non-reducing branches — preventing `mode = 4` from bypassing spread/inventory checks or
+    flipping a paused Liquidation Vault during active ADL)! -/
+theorem amm_post_adl_mode4_not_reducing
+    (d sPtr fData : Ptr) (feedAcc : AccountView)
+    (reqSeq mid maxQty markP maxMove mSlot nAllowed : UInt64)
+    (takerIsLong isRamping : UInt8) (s s' : SvmState)
+    (hAdl : (isRamping &&& 2) ≠ 0) :
+    OracleAmmMatcher.oracleAmmQuoteBody d sPtr fData feedAcc
+      reqSeq mid maxQty markP maxMove mSlot nAllowed 4 takerIsLong isRamping s ≠ .ok () s' := by
+  intro hOk
+  suffices ∀ mode : UInt8, mode = 4 →
+      OracleAmmMatcher.oracleAmmQuoteBody d sPtr fData feedAcc
+        reqSeq mid maxQty markP maxMove mSlot nAllowed mode takerIsLong isRamping s ≠ .ok () s' from
+    this 4 rfl hOk
+  intro mode hMode hOk
+  unfold OracleAmmMatcher.oracleAmmQuoteBody at hOk
+  rcases ra_bind1 hOk with ⟨ammSlot, s1, hOk⟩
+  have hOk := peel_ite_pure _ (fun _ _ h => (loadU8_ok_iff ..).mp h) (fun _ _ h => (pure_ok_iff ..).mp h) hOk
+  have hOk := peel_ite_pure _ (fun _ _ h => (loadU64_ok_iff ..).mp h) (fun _ _ h => (pure_ok_iff ..).mp h) hOk
+  peel_loads hOk; rcases ra_bind1 hOk with ⟨_, _, hOk⟩
+  rcases ra_bind1 hOk with ⟨⟨_, _⟩, _, hOk⟩
+  peel_loads hOk; rcases ra_bind1 hOk with ⟨⟨_, _⟩, _, hOk⟩
+  rcases ra_bind1 hOk with ⟨_, _, hOk⟩; have hOk := (peel_req hOk).2
+  peel_loads hOk
+  rcases ra_ite (fun _ => ra_last) (fun _ => ra_last) hOk with ⟨_, _, hOk⟩
+  rcases ra_bind1 hOk with ⟨_, _, hOk⟩; rcases ra_bind1 hOk with ⟨_, _, hOk⟩
+  peel_loads hOk; have hOk := peel_ite_active_leg hOk; peel_loads hOk
+  -- Peel `curVol`:
+  rcases ra_ite
+    (fun _ h => ra_jp (ra_ite (fun _ => ra_last) (fun _ => ra_last) h) fun _ _ h =>
+      ra_jp (ra_ite (fun _ => ra_bind_last) (fun _ => ra_last) h) fun _ _ => ra_last)
+    (fun _ => ra_last) hOk with ⟨_, _, hOk⟩
+  -- Peel `curFlow`:
+  rcases ra_ite
+    (fun _ h => ra_jp (ra_ite (fun _ => ra_last) (fun _ => ra_ite (fun _ => ra_bind_last) (fun _ => ra_bind_last)) h)
+      fun _ _ h => ra_ite (fun _ => ra_bind_ite_last) (fun _ => ra_last) h)
+    (fun _ => ra_last) hOk with ⟨_, _, hOk⟩
+  have hRampNe0 : isRamping ≠ 0 := fun h0 => hAdl (by rw [h0]; rfl)
+  let ammSide := if ammSlot < MAX_LEGS then s1.readU8 (fData + PflOff.headerSize + ammSlot * PflOff.legStride + LegOff.side) else SIDE_FLAT
+  let ammInv  := if ammSlot < MAX_LEGS then s1.readU64 (fData + PflOff.headerSize + ammSlot * PflOff.legStride + LegOff.rawBasis) else 0
+  let isBuying : Bool := (mode != 1 && takerIsLong != 0) || (mode == 1 && takerIsLong == 0)
+  by_cases hRed : ((isBuying && ammSide == SIDE_LONG && ammInv > 0) || (!isBuying && ammSide == SIDE_SHORT && ammInv > 0)) = true
+  · dsimp only [ammSide, ammInv, isBuying] at hRed
+    simp -zeta only [hRed, Bool.true_and, ↓reduceIte] at hOk
+    have ⟨hReq, _⟩ := peel_req hOk
+    subst hMode
+    simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at hReq
+    rcases hReq with h41 | ⟨_, hZero⟩
+    · exact absurd h41 (by decide)
+    · exact hAdl hZero
+  · have hRedF : ((isBuying && ammSide == SIDE_LONG && ammInv > 0) || (!isBuying && ammSide == SIDE_SHORT && ammInv > 0)) = false :=
+      Bool.eq_false_iff.mpr hRed
+    dsimp only [ammSide, ammInv, isBuying] at hRedF
+    simp -zeta only [hRedF, Bool.false_eq_true, Bool.false_and, ↓reduceIte] at hOk
+    rw [bind_loadU8_ok] at hOk
+    have ⟨hReq, _⟩ := peel_req hOk
+    simp only [Bool.and_eq_true, beq_iff_eq] at hReq
+    exact hRampNe0 hReq.2
+
 end Percolator.Verify.T7T8
