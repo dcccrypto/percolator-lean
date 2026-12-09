@@ -1788,4 +1788,92 @@ example : 1_000_000_000 * 800_000_000 / 2_000_000_000 + 1_000_000_000 * 200_000_
     1_000_000_000 * (800_000_000 + 200_000_000) / (1_000_000_000 + 1_000_000_000) :=
   draw_restore_windfall _ _ _ _ (by decide)
 
+
+/-! ===========================================================================
+    PART N: the NON-bound tag-112 step (no claim `dC`; `v` = E3 exit NAV; `par` = entry NAV)
+    =========================================================================== -/
+
+/-- `handle_rescue_deposit`, NON-bound path (no `bound_tail`). The vault has no vault LP: there is
+no senior claim to grow, no equity reading and no backstop. Reuse of `RS`: `nav` = the E3 exit NAV
+reading `v = V` (tag 77's reading plus the W-3 cross-pot netting), `c` = the ENTRY (par) NAV `par`
+(NOT a claim: the handler never writes it), `e = 0`, `neg = false`, `b = 0`, `S` = shares.
+Phases: 1 admission `rescue_admitted(x, v, par, S)`; 3 pot deposit (the exit NAV reading rises by
+the observed `dv`; the entry NAV by `x`); 3b `x_eff = min(dv, x)`; 4-5 mint `m = floor(x_eff*S/v)`,
+refuse `m = 0`, fail-closed L-RES check. MODELLING ASSUMPTION (header, SPEC DEPARTURE 9): the
+post-deposit exit reading is `v + x_eff` (the reading is credited exactly what the pricing used;
+`dv ≤ x` for a pot deposit of `x`). Returns `(state', m)`; `none` = refused. -/
+def nbStep (st : RS) (x dv : Nat) : Option (RS × Nat) :=
+  match rescueAdmitted x st.nav st.c st.S with
+  | .error _ => none
+  | .ok () =>
+    match rescueShares (min dv x) st.S st.nav with
+    | none => none
+    | some m =>
+      if m = 0 then none
+      else if ¬ (st.nav * (st.S + m) ≤ (st.nav + min dv x) * st.S) then none
+      else some ({ st with nav := st.nav + min dv x, c := st.c + x, S := st.S + m }, m)
+
+
+/-- Everything a successful non-bound step establishes. -/
+theorem nbStep_spec (st : RS) (x dv : Nat) (st' : RS) (m : Nat)
+    (h : nbStep st x dv = some (st', m)) :
+    rescueAdmitted x st.nav st.c st.S = .ok () ∧ m * st.nav ≤ min dv x * st.S ∧ 0 < m ∧
+      st.nav * (st.S + m) ≤ (st.nav + min dv x) * st.S ∧
+      st' = { st with nav := st.nav + min dv x, c := st.c + x, S := st.S + m } := by
+  unfold nbStep at h
+  split at h
+  · cases h
+  · rename_i hadm
+    split at h
+    · cases h
+    · rename_i m0 hm0
+      have ⟨hmv, _⟩ := rescuer_pays_at_least_impaired_price _ _ _ _ hm0
+      by_cases hz : m0 = 0
+      · simp [hz] at h
+      · simp only [hz, ite_false] at h
+        split at h
+        · cases h
+        · rename_i hc
+          simp only [Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          exact ⟨hadm, hmv, Nat.pos_of_ne_zero hz, Decidable.of_not_not hc, rfl⟩
+
+/-- L5-NB: incumbents' floored payout at the exit NAV is not lowered by a non-bound rescue. -/
+theorem nb_incumbent_not_lowered (nav S m xe k : Nat) (hS : 0 < S)
+    (hl : nav * (S + m) ≤ (nav + xe) * S) :
+    k * nav / S ≤ k * (nav + xe) / (S + m) := by
+  apply div_le_div_of_cross _ _ _ _ hS
+  rw [Nat.mul_assoc, Nat.mul_assoc]
+  exact Nat.mul_le_mul_left k hl
+
+/-- Frame / rise of the non-bound step: the exit NAV reading rises by `min dv x ≤ x`. -/
+theorem nb_rise_le (st st' : RS) (x dv m : Nat)
+    (h : st' = { st with nav := st.nav + min dv x, c := st.c + x, S := st.S + m }) :
+    st'.nav ≤ st.nav + x ∧ st'.b = st.b ∧ st'.e = st.e ∧ st'.neg = st.neg ∧
+      st'.c = st.c + x ∧ st'.S = st.S + m ∧ st'.nav = st.nav + min dv x := by
+  subst h
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  show st.nav + min dv x ≤ st.nav + x
+  have := Nat.min_le_right dv x
+  omega
+
+theorem nb_shape_preserved (st st' : RS) (x dv m : Nat) (hle : st.nav ≤ st.c)
+    (h : st' = { st with nav := st.nav + min dv x, c := st.c + x, S := st.S + m }) :
+    st'.nav ≤ st'.c := by
+  subst h
+  show st.nav + min dv x ≤ st.c + x
+  have := Nat.min_le_right dv x
+  omega
+
+/-- On a non-bound shape (neutral equity, no backstop, exit NAV ≤ entry NAV) both the rescue
+reading and the exit reading at neutral worse-equity are the E3 NAV itself. -/
+theorem nb_readings_eq (st : RS) (he : st.e = 0) (hn : st.neg = false) (hb : st.b = 0)
+    (hle : st.nav ≤ st.c) :
+    st.readings = (st.nav, st.nav) ∧ st.readingsAt 0 false = (st.nav, st.nav) := by
+  obtain ⟨c, nav, e, neg, b, S⟩ := st
+  simp only at he hn hb hle
+  subst he hn hb
+  simp [RS.readings, RS.readingsAt, boundReadings, netOfBackstop]
+  omega
+
 end Percolator.RescueMath
