@@ -34,10 +34,37 @@
   (tag 77 abstracted to M1's rule, paid out of the own pot at the WORSE / exit reading),
   `juniorWithdraw` (impaired arm of the M1 C1 gate, out of the vault-LP portfolio).
 
-  SCOPE (review fix 4): Part D models ONLY the BOUND rescue path. The handler's NON-bound path
-  (no claim `dC`, `v` = E3 exit NAV, loss-current preconditions) is OUT of D scope; the only
-  non-bound facts proved are P7 / P7w (`nonbound_entry_reading_dilution`) and L1
-  (`rescue_value_no_dilution`, which holds for any reading) in `Percolator.RescueMath`.
+  SCOPE (rescue-nonbound-0509): Part D now covers BOTH paths of tag 112. The BOUND path
+  (`rescue`, Sections 1-6) is unchanged. The NON-bound path (`bound_tail = None`: read-only, no
+  claim `dC`, `v` = E3 exit NAV + W-3 cross-pot netting, `par` = entry NAV, loss-current
+  preconditions) is Part D-NB (`nbRescue`, `NBShape`, `RescueMath.nbStep`, Section 5b at the end
+  of this file). Twin table (every bound D theorem has a non-bound twin or a reason):
+    `rescue_spec`                     -> `nbRescue_spec`
+    D1 `d1_conservation_tie` (rescue)  -> `d1_nbrescue_conservation`
+    D1' `d1_tag112_conservation`       -> N/A as a composition: the non-bound path runs NO
+                                          `vault_lp_draw_then_book`, so tag 112 non-bound IS
+                                          `nbRescue`; `d1_nbrescue_conservation` is the twin.
+    D2 `d2_rescue_footprint`           -> `d2_nbrescue_footprint` (no vault-LP state write)
+    D2' `d2_tag112_footprint`          -> N/A, same reason as D1'.
+    `d2_isolation_tie`, D3 unit hooks (`d3_ins_*`, `d3_topup_*`, `d3_gh654_closed`),
+    `d4_redeem_gate`, `d4_redeem_gate_frozen`, `juniorWithdraw_preserves_exitWorse`
+                                       -> N/A: other handlers (tag 77 / 97 / insurance hooks),
+                                          path-independent; they only read the books a rescue
+                                          writes, and `nbRescue` writes the same book fields
+                                          (`d2_nbrescue_footprint`).
+    D3 `d3_rescue_insurance_untouched` -> `d3_nbrescue_insurance_untouched`
+    `rescue_preserves_exitWorse`       -> `nbrescue_preserves_exitWorse` (+ `nbrescue_shape`)
+    D4 `d4_rescue_never_lowers_exit`   -> `d4_nbrescue_never_lowers_exit` (the rescue-reading
+                                          clause (c') is vacuous: bound and exit reading coincide
+                                          on a non-bound shape, `nb_vExit`)
+    D4 `d4_rescue_keeps_exit`          -> `d4_nbrescue_keeps_exit`
+    D4 `d4_junior_no_new_refusal`      -> `d4_nbjunior_no_new_refusal` (a non-bound vault has no
+                                          vault-LP junior; the model's junior gate is closed
+                                          whenever the rescue is admitted)
+    D5 `d5_zero_key`, `d5_bond_rescue_refused` -> `d5_nbzero_key`, `d5_nbbond_rescue_refused`
+  Non-vacuity: `wNB`, `wNB_inv`, `wNB_shape`, `wNB_rescue`. RescueMath part N: `nbStep`,
+  `nbStep_spec`, `nb_incumbent_not_lowered`, `nb_rise_le`, `nb_shape_preserved`,
+  `nb_readings_eq` (and the older P7 / P7w `nonbound_entry_reading_dilution`, L1).
 
   Headline theorems (D1–D5 of the draft):
     D1 `d1_conservation_tie`, `d1_conservation_trace` — every handler preserves
@@ -108,6 +135,16 @@
      admitted path. Tag 112 does NOT refuse while `senior_draw_outstanding > 0` (P1-6, see the
      RescueMath header / F-M4-1 note). The unit hooks model a Live market only (W-1 genesis
      minimum applies); terminal tag-41 burns are out of model.
+  9. **Non-bound modelling assumption (Part D-NB).** The E3 exit NAV reading after the pot deposit
+     is `v + x_eff` with `x_eff = min(dv, x)` (the handler prices on the rise it observed; for a
+     pot deposit of `x` the rise is at most `x`), and the entry NAV rises by `x`. The Rust does not
+     enforce `dv ≤ x` by itself; it relies on E3 being exact per pot under the loss-current
+     preconditions and on the W-3 combined-pot reading. Non-bound `RS` reuse: `nav` = exit NAV,
+     `c` = entry (par) NAV (never written as a claim), `e = 0`, `b = 0`. A non-bound rescue DOES
+     dilute the ENTRY reading by at most `m*(par - v)` (`nonbound_entry_reading_dilution`, by
+     design: the rescuer buys below par); incumbents' EXIT payouts do not fall
+     (`d4_nbrescue_never_lowers_exit`). Out-of-model refusals as item 8, plus the loss-current
+     view checks.
   4. **Abstractions.** `nav` (the combined NAV reading) and `potOwn` move together by `x` on a
      rescue but are not otherwise coupled (V2.2 NAV also counts the sibling pot / LP value).
      Senior redemption prices on the EXIT reading (worse LP equity `(ew, negw)`, assumed
@@ -1699,5 +1736,262 @@ theorem wDoS_inv : WInv wDoS := by
 refused on an invariant world. -/
 theorem w1_vault_dos : insTopup wDoS 1 0 5_000_000 = none ∧ insTopup wDoS 1 0 100_000_000 = none :=
   ⟨rfl, rfl⟩
+
+/-! ===========================================================================
+    SECTION 5b: NON-bound tag 112 (Part D-NB) — twins of D1/D2/D3/D4/D5 for the handler's
+    `bound_tail = None` path (no claim `dC`, `v` = E3 exit NAV, loss-current preconditions)
+    =========================================================================== -/
+
+/-- Shape of a NON-bound vault inside `World`: `rs.nav` is the E3 exit NAV reading `v`, `rs.c` the
+ENTRY (par) NAV, no equity reading, no backstop, no vault-LP equity (`ew`/`negw` neutral), and the
+exit reading never exceeds the entry reading (so the tag-77 cap `min(nav, c)` never binds and
+`World.vExit = rs.nav`, `nb_vExit`). The loss-current preconditions
+(`rescue_nonbound_loss_current_view`, `asset_local_loss_stale_view`, `asset_local_open_kf_cohort_view`,
+`asset_has_exposed_target_effective_lag_view_v22`) are refusal-only and not modelled; they make E3
+exact per pot, which is what the field `nav` assumes. -/
+def NBShape (w : World) : Prop :=
+  w.rv.rs.e = 0 ∧ w.rv.rs.neg = false ∧ w.rv.rs.b = 0 ∧ w.rv.ew = 0 ∧ w.rv.negw = false ∧
+    w.rv.rs.nav ≤ w.rv.rs.c
+
+/-- Tag 112 `RescueDeposit`, NON-bound path: no draw/book (so tag 112 non-bound IS this handler),
+no `dC`. `dv` = the observed rise of the exit NAV reading across the pot deposit (phase 3b). -/
+def nbRescue (w : World) (u r tr x dv : Nat) : Option World :=
+  if tr = 0 ∧ x ≤ w.tok u ∧ (w.rcptOwner r = u ∨ w.rcptShares r = 0) then
+    match nbStep w.rv.rs x dv with
+    | none => none
+    | some (rs', m) =>
+      some { w with
+        core := w.core.potIn w.rv.ownDom x
+        rv := { w.rv with rs := rs', owned := w.rv.owned + m }
+        tok := upd w.tok u (w.tok u - x)
+        rcptOwner := upd w.rcptOwner r u
+        rcptShares := upd w.rcptShares r (w.rcptShares r + m) }
+  else none
+
+theorem nbRescue_spec (w w' : World) (u r tr x dv : Nat) (hI : WInv w)
+    (h : nbRescue w u r tr x dv = some w') :
+    ∃ m, nbStep w.rv.rs x dv = some (w'.rv.rs, m) ∧ tr = 0 ∧
+      WInv w' ∧ TokFlow w w' u ∧ w'.core = w.core.potIn w.rv.ownDom x ∧
+      w'.rv = { w.rv with rs := w'.rv.rs, owned := w.rv.owned + m } ∧
+      w'.rcptShares r = w.rcptShares r + m ∧ w'.rcptOwner r = u ∧
+      (∀ k, k ≠ r → w'.rcptShares k = w.rcptShares k ∧ w'.rcptOwner k = w.rcptOwner k) := by
+  unfold nbRescue at h
+  split at h
+  · rename_i hg
+    split at h
+    · cases h
+    · rename_i rs' m hst
+      simp only [Option.some.injEq] at h; subst h
+      have hsp := nbStep_spec _ _ _ _ _ hst
+      obtain ⟨hC, hO, hR, hU⟩ := hI
+      refine ⟨m, hst, hg.1, ⟨core_potIn_inv _ _ _ hC, ?_, ?_, hU⟩, ⟨?_, ?_⟩, rfl, rfl,
+        upd_same _ _ _, upd_same _ _ _, fun k hk => ⟨upd_ne _ _ hk, upd_ne _ _ hk⟩⟩
+      · simp only; rw [hsp.2.2.2.2]; simp only; omega
+      · intro ks hnd
+        have hs := sum_upd w.rcptShares r (w.rcptShares r + m) ks hnd
+        have hk := hR ks hnd
+        simp only
+        by_cases hr : r ∈ ks
+        · simp only [hr, ↓reduceIte] at hs; omega
+        · simp only [hr, ↓reduceIte] at hs; omega
+      · simp only [Core.potIn, upd_same]; have := hg.2.1; omega
+      · intro k hk; simp only [upd_ne _ _ hk]
+  · cases h
+
+/-- **D1-NB `d1_nbrescue_conservation`**: the non-bound rescue preserves the satellite invariant
+(`C+I+R+S+F = V ∧ V ≤ T_actual` included) and moves value only between the signer's token account
+and `T_actual` 1:1. -/
+theorem d1_nbrescue_conservation (w w' : World) (u r tr x dv : Nat) (hI : WInv w)
+    (h : nbRescue w u r tr x dv = some w') :
+    WInv w' ∧ w'.core.Inv ∧ TokFlow w w' u := by
+  obtain ⟨_, _, _, hW, hT, _⟩ := nbRescue_spec w w' u r tr x dv hI h
+  exact ⟨hW, hW.1, hT⟩
+
+/-- **D2-NB `d2_nbrescue_footprint`**: a non-bound rescue writes ONLY the own pot, its own backing
+bucket, `V`, `T`, the registry share count, the exit/entry NAV readings, `owned`, ONE receipt and
+the rescuer's token account. Unlike the bound path there is NO vault-LP state write (`c` is the
+entry NAV, not a claim). Everything else is frame. -/
+theorem d2_nbrescue_footprint (w w' : World) (u r tr x dv : Nat) (hI : WInv w)
+    (h : nbRescue w u r tr x dv = some w') :
+    PotFrame w.rv.ownDom w.core w'.core ∧
+      w'.core.potOwn = w.core.potOwn + x ∧
+      w'.core.bkDom w.rv.ownDom = w.core.bkDom w.rv.ownDom + x ∧
+      w'.core.V = w.core.V + x ∧ w'.core.T = w.core.T + x ∧
+      (∀ k, k ≠ u → w'.tok k = w.tok k) ∧
+      (∀ k, k ≠ r → w'.rcptShares k = w.rcptShares k ∧ w'.rcptOwner k = w.rcptOwner k) ∧
+      (∃ m, w'.rv.rs = { w.rv.rs with nav := w.rv.rs.nav + min dv x, c := w.rv.rs.c + x, S := w.rv.rs.S + m } ∧ w'.rv.owned = w.rv.owned + m) ∧
+      w'.rv.U = w.rv.U ∧ w'.rv.uCls = w.rv.uCls ∧ w'.rv.clsOwner = w.rv.clsOwner ∧
+      w'.rv.creator = w.rv.creator ∧ w'.rv.lockedIm = w.rv.lockedIm ∧
+      w'.rv.potLocked = w.rv.potLocked ∧ w'.rv.mktId = w.rv.mktId ∧
+      w'.rv.ownDom = w.rv.ownDom ∧ w'.rv.sibDom = w.rv.sibDom ∧
+      w'.rv.ew = w.rv.ew ∧ w'.rv.negw = w.rv.negw ∧
+      w'.rv.rs.b = w.rv.rs.b ∧ w'.rv.rs.e = w.rv.rs.e ∧ w'.rv.rs.neg = w.rv.rs.neg := by
+  obtain ⟨m, hst, _, _, ⟨_, htok⟩, hcore, hrv, _, _, hrc⟩ := nbRescue_spec w w' u r tr x dv hI h
+  have hsp := (nbStep_spec _ _ _ _ _ hst).2.2.2.2
+  have hb := nb_rise_le _ _ x dv m hsp
+  rw [hcore]
+  refine ⟨potIn_frame _ _ _, rfl, by simp [Core.potIn, upd_same], rfl, rfl, htok, hrc,
+    ⟨m, hsp, by rw [hrv]⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hb.2.1, hb.2.2.1,
+    hb.2.2.2.1⟩ <;> rw [hrv]
+
+/-- **D3-NB `d3_nbrescue_insurance_untouched`**: a non-bound rescue never changes `I`, any
+market's insurance, `U`, any class's units or the backstop; every unit holder's entitlement is
+unchanged. -/
+theorem d3_nbrescue_insurance_untouched (w w' : World) (u r tr x dv : Nat) (hI : WInv w)
+    (h : nbRescue w u r tr x dv = some w') :
+    w'.core.I = w.core.I ∧ w'.core.insMkt = w.core.insMkt ∧ w'.rv.U = w.rv.U ∧
+      w'.rv.uCls = w.rv.uCls ∧ w'.rv.rs.b = w.rv.rs.b ∧
+      ∀ k, unitsValue (w'.rv.uCls k) w'.rv.U w'.core.I = unitsValue (w.rv.uCls k) w.rv.U w.core.I := by
+  obtain ⟨⟨⟨_, _, hI', _, _, _, _, hins, _⟩, _, _⟩, _, _, _, _, _, _, _, hU, hcls, _, _, _, _, _,
+    _, _, _, _, hb, _⟩ := d2_nbrescue_footprint w w' u r tr x dv hI h
+  refine ⟨hI', hins, hU, hcls, hb, ?_⟩
+  intro k; rw [hI', hU, hcls]
+
+/-- On a non-bound shape the tag-77 exit reading is the E3 NAV itself. -/
+theorem nb_vExit (w : World) (hs : NBShape w) : w.vExit = w.rv.rs.nav := by
+  obtain ⟨he, hn, hb, hew, hnw, hle⟩ := hs
+  unfold World.vExit
+  rw [hew, hnw]
+  exact congrArg Prod.snd (nb_readings_eq _ he hn hb hle).2
+
+/-- A non-bound rescue leaves the non-bound shape intact. -/
+theorem nbrescue_shape (w w' : World) (u r tr x dv : Nat) (hI : WInv w)
+    (h : nbRescue w u r tr x dv = some w') (hs : NBShape w) : NBShape w' := by
+  obtain ⟨m, hst, _, _, _, _, hrv, _⟩ := nbRescue_spec w w' u r tr x dv hI h
+  have hsp := (nbStep_spec _ _ _ _ _ hst).2.2.2.2
+  have hb := nb_rise_le _ _ x dv m hsp
+  have hle := nb_shape_preserved _ _ x dv m hs.2.2.2.2.2 hsp
+  obtain ⟨he, hn, hb0, hew, hnw, _⟩ := hs
+  refine ⟨?_, ?_, ?_, ?_, ?_, hle⟩
+  · rw [hb.2.2.1]; exact he
+  · rw [hb.2.2.2.1]; exact hn
+  · rw [hb.2.1]; exact hb0
+  · rw [hrv]; exact hew
+  · rw [hrv]; exact hnw
+
+/-- Exit-worse is preserved (trivially: both equities are neutral on a non-bound shape). -/
+theorem nbrescue_preserves_exitWorse (w w' : World) (u r tr x dv : Nat) (hI : WInv w)
+    (h : nbRescue w u r tr x dv = some w') (hW : w.ExitWorse) : w'.ExitWorse := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hew, hnw, _, he, hn⟩ :=
+    d2_nbrescue_footprint w w' u r tr x dv hI h
+  unfold World.ExitWorse at *; rw [hew, hnw, he, hn]; exact hW
+
+/-- **D4-NB `d4_nbrescue_never_lowers_exit`**: the twin of `d4_rescue_never_lowers_exit` for the
+non-bound path: free own-pot liquidity never falls (grows by exactly `x` when the lock is covered),
+incumbent receipts are untouched, and every incumbent's payout per `sh` at the tag-77 exit reading
+(= the E3 NAV on a non-bound shape) does not fall. -/
+theorem d4_nbrescue_never_lowers_exit (w w' : World) (u r tr x dv : Nat) (hI : WInv w)
+    (h : nbRescue w u r tr x dv = some w') (hs : NBShape w) :
+    w.free ≤ w'.free ∧ (w.rv.potLocked ≤ w.core.potOwn → w'.free = w.free + x) ∧
+      (∀ k, k ≠ r → w'.rcptShares k = w.rcptShares k ∧ w'.rcptOwner k = w.rcptOwner k) ∧
+      (∀ sh, w.payout sh ≤ w'.payout sh) ∧ w'.rcptOwner r = u := by
+  obtain ⟨m, hst, _, _, _, hcore, hrv, _, hown, hrc⟩ := nbRescue_spec w w' u r tr x dv hI h
+  have hlock : w'.rv.potLocked = w.rv.potLocked := by rw [hrv]
+  have hsp := nbStep_spec _ _ _ _ _ hst
+  have hs' := nbrescue_shape w w' u r tr x dv hI h hs
+  have hb := nb_rise_le _ _ x dv m hsp.2.2.2.2
+  refine ⟨?_, ?_, hrc, ?_, hown⟩
+  · unfold World.free; rw [hcore, hlock]; simp only [Core.potIn]; omega
+  · intro hl; unfold World.free; rw [hcore, hlock]; simp only [Core.potIn]; omega
+  · intro sh
+    unfold World.payout
+    rw [nb_vExit w hs, nb_vExit w' hs', hb.2.2.2.2.2.2, hb.2.2.2.2.2.1]
+    exact nb_incumbent_not_lowered _ _ _ _ sh (by have := (admitted_v_pos _ _ _ _ hsp.1).2.2.2; omega)
+      hsp.2.2.2.1
+
+/-- **D4-NB `d4_nbrescue_keeps_exit`**: every incumbent tag-77 redemption allowed before a
+non-bound rescue with a 1-atom margin (as in `d4_rescue_keeps_exit`) is still allowed after it,
+and pays at least as much. The exit NAV reading rises by at most `x` (`min dv x ≤ x`) while the
+free own-pot principal rises by exactly `x`. -/
+theorem d4_nbrescue_keeps_exit (w w' : World) (u r tr x dv : Nat) (hI : WInv w)
+    (h : nbRescue w u r tr x dv = some w') (hs : NBShape w) (u' r' sh : Nat) (hr : r' ≠ r)
+    (hlock : w.rv.potLocked ≤ w.core.potOwn)
+    (hok : w.rcptOwner r' = u' ∧ 0 < sh ∧ sh ≤ w.rcptShares r' ∧ 0 < w.payout sh ∧
+      w.payout sh + 1 ≤ w.free ∧ w.payout sh + 1 ≤ w.rv.rs.nav ∧
+      ¬ w.gateBindsAt (w.free - w.payout sh - 1)) :
+    (∃ w'', seniorRedeem w' u' r' sh = some w'') ∧ w.payout sh ≤ w'.payout sh := by
+  obtain ⟨m, hst, _, hW', _, _, hrv, _, _, _⟩ := nbRescue_spec w w' u r tr x dv hI h
+  have hex := d4_nbrescue_never_lowers_exit w w' u r tr x dv hI h hs
+  have hfree := hex.2.1 hlock
+  have ⟨hsh', hown'⟩ := hex.2.2.1 r' hr
+  have hpay := hex.2.2.2.1 sh
+  have hsp := nbStep_spec _ _ _ _ _ hst
+  have hb := nb_rise_le _ _ x dv m hsp.2.2.2.2
+  have hs' := nbrescue_shape w w' u r tr x dv hI h hs
+  have hS' := hb.2.2.2.2.2.1
+  have hnav' : w'.rv.rs.nav ≤ w.rv.rs.nav + x := hb.1
+  have hthr : w'.rv.thr = w.rv.thr := by rw [hrv]
+  have hsc : w'.rv.scale = w.rv.scale := by rw [hrv]
+  have hout : w'.rv.outstanding = w.rv.outstanding := by rw [hrv]
+  have ⟨hv0, _, _, hS⟩ := admitted_v_pos _ _ _ _ hsp.1
+  have hshS : sh ≤ w.rv.rs.S := by
+    have := rcpt_le_owned w hI r'; have := hI.2.1; omega
+  have hSm : 0 < w.rv.rs.S + m := by omega
+  have hp' : w'.payout sh ≤ w.payout sh + x + 1 := by
+    unfold World.payout
+    rw [nb_vExit w' hs', nb_vExit w hs, hS']
+    have e1 : sh * w'.rv.rs.nav / (w.rv.rs.S + m) ≤ sh * (w.rv.rs.nav + x) / (w.rv.rs.S + m) :=
+      Nat.div_le_div_right (Nat.mul_le_mul_left _ hnav')
+    have ⟨_, e2⟩ := floor_add_split (sh * w.rv.rs.nav) (sh * x) (w.rv.rs.S + m) hSm
+    rw [← Nat.mul_add] at e2
+    have e3 : sh * w.rv.rs.nav / (w.rv.rs.S + m) ≤ sh * w.rv.rs.nav / w.rv.rs.S :=
+      Nat.div_le_div_left (by omega) hS
+    have e4 : sh * x / (w.rv.rs.S + m) ≤ x := by
+      apply Nat.div_le_of_le_mul
+      exact Nat.mul_le_mul_right x (show sh ≤ w.rv.rs.S + m by omega)
+    omega
+  have hpn' : w'.payout sh ≤ w'.rv.rs.nav := by
+    unfold World.payout; rw [nb_vExit w' hs']
+    apply Nat.div_le_of_le_mul
+    exact Nat.mul_le_mul_right _ (by rw [hS']; omega)
+  obtain ⟨ho, hsh0, hshr, hp0, hpf, hpn, hgate⟩ := hok
+  refine ⟨(d4_redeem_gate w' u' r' sh).mpr ⟨by rw [hown']; exact ho, hsh0, by rw [hsh']; exact hshr,
+    by rw [hS']; omega, by rw [hS']; omega, ⟨by omega, by omega, hpn'⟩, ?_⟩, hpay⟩
+  have hge : w.free - w.payout sh - 1 ≤ w'.free - w'.payout sh := by omega
+  have hg' := gate_mono w _ _ hge hgate
+  unfold World.gateBinds World.gateBindsAt at *
+  rw [hthr, hsc, hout]; exact hg'
+
+/-- **D4-NB `d4_nbjunior_no_new_refusal`**: whenever a non-bound rescue is admitted, the junior
+withdrawal is already refused in the pre-state (`c = par`, `v < par`). -/
+theorem d4_nbjunior_no_new_refusal (w w' : World) (u r tr x dv : Nat) (hI : WInv w)
+    (h : nbRescue w u r tr x dv = some w') (hs : NBShape w) : ∀ u' a, juniorWithdraw w u' a = none := by
+  obtain ⟨m, hst, _⟩ := nbRescue_spec w w' u r tr x dv hI h
+  have hsp := nbStep_spec _ _ _ _ _ hst
+  have ⟨_, _, hvc, _⟩ := admitted_v_pos _ _ _ _ hsp.1
+  have hr := nb_vExit w hs
+  intro u' a
+  unfold juniorWithdraw
+  have hcap : w.rv.rs.readings.2 = w.rv.rs.nav :=
+    congrArg Prod.snd (nb_readings_eq _ hs.1 hs.2.1 hs.2.2.1 hs.2.2.2.2.2).1
+  have : ¬ (u' = w.rv.creator ∧ w.rv.rs.c ≤ w.rv.rs.readings.2 ∧ a ≤ w.lpFree) := by
+    rw [hcap]; omega
+  simp [this]
+
+/-- **D5-NB `d5_nbzero_key`**: the non-bound rescue's effect on the core and the vault books is a
+function of `(w, x, dv)` only, independent of the signer and the receipt (no admin field). -/
+theorem d5_nbzero_key (w w₁ w₂ : World) (u₁ r₁ u₂ r₂ x dv : Nat) (hI : WInv w)
+    (h₁ : nbRescue w u₁ r₁ 0 x dv = some w₁) (h₂ : nbRescue w u₂ r₂ 0 x dv = some w₂) :
+    w₁.core = w₂.core ∧ w₁.rv = w₂.rv := by
+  obtain ⟨m₁, hs₁, _, _, _, hc₁, hrv₁, _⟩ := nbRescue_spec w w₁ u₁ r₁ 0 x dv hI h₁
+  obtain ⟨m₂, hs₂, _, _, _, hc₂, hrv₂, _⟩ := nbRescue_spec w w₂ u₂ r₂ 0 x dv hI h₂
+  rw [hs₁] at hs₂
+  simp only [Option.some.injEq, Prod.mk.injEq] at hs₂
+  obtain ⟨hrs, hm⟩ := hs₂
+  refine ⟨hc₁.trans hc₂.symm, ?_⟩
+  rw [hrv₁, hrv₂, hrs, hm]
+
+theorem d5_nbbond_rescue_refused (w : World) (u r tr x dv : Nat) (htr : tr ≠ 0) :
+    nbRescue w u r tr x dv = none := by
+  unfold nbRescue; simp [htr]
+
+/-- Non-bound non-vacuity world: `w0` with the vault read as NON-bound — exit NAV `620e6`, entry
+NAV `1e9`, `S = 1e9`, neutral equities. -/
+def wNB : World :=
+  { w0 with rv := { w0.rv with rs := ⟨1_000_000_000, 620_000_000, 0, false, 0, 1_000_000_000⟩,
+                                ew := 0, negw := false } }
+theorem wNB_inv : WInv wNB := w0_inv
+theorem wNB_shape : NBShape wNB := by unfold NBShape wNB; simp
+theorem wNB_rescue : ∃ w', nbRescue wNB 9 9 0 310_000_000 310_000_000 = some w' := ⟨_, rfl⟩
 
 end Percolator.RescueVault
