@@ -1,7 +1,7 @@
 # Companions CI (dcccrypto/percolator-lean, branch feat/companions-1216; companions/ only, never main).
 # Builds our Lean companions against Toly's pin UP-011 (aeyakovenko/percolator-lean d8dee78 + lean-svm 4adb202, read-only),
 # checks every theorem uses only standard axioms, rebuilds + certifies the launcher ELF and compares its sha256 with
-# companions/ci/elf-hashes.txt. The Core ELF rebuild (== Toly's certified 8187a207) is manual only (workflow_dispatch core=true):
+# companions/ci/elf-hashes.txt, and does the same for the earn-tranche sub-package (companions/earn-tranche/ci). The Core ELF rebuild (== Toly's certified 8187a207) is manual only (workflow_dispatch core=true):
 # on ubuntu-latest it is SIGTERMed (exit 143) mid-build (runs 49370497583, 49370512147). Every e2e run checks the deployed
 # Core hash (row C0) and the local rebuild matched (companions/ci/check-elf.sh CORE=1).
 name: companions
@@ -56,6 +56,12 @@ jobs:
       - name: Launcher ELF certified + hash
         working-directory: companions
         run: ./ci/check-elf.sh
+      - name: EarnTranche theorems + ELF certified + hash (companions/earn-tranche, own lake package)
+        working-directory: companions/earn-tranche
+        run: |
+          lake build Companions.EarnTranche 2>&1 | tee /tmp/et-build.log
+          if grep -n "declaration uses 'sorry'" /tmp/et-build.log; then echo "FAIL: sorry"; exit 1; fi
+          ./ci/check-elf.sh
       - name: Core ELF == Toly certified (manual)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.core }}
         working-directory: companions
