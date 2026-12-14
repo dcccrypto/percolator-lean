@@ -1,0 +1,51 @@
+# Companions CI (dcccrypto/percolator-lean, branch feat/companions-1216; companions/ only, never main).
+# Builds our Lean companions against Toly's pin UP-011 (aeyakovenko/percolator-lean d8dee78 + lean-svm 4adb202, read-only),
+# checks every theorem uses only standard axioms, rebuilds + certifies the launcher ELF and compares its sha256 with
+# companions/ci/elf-hashes.txt, and rebuilds Toly's Core ELF to check it still equals his certified hash.
+name: companions
+on:
+  push:
+    branches: [feat/companions-1216]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  companions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PIN_REV: d8dee788534e55d3a85f7a1e6afc949ad8b59a30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toly pin UP-011 (read-only clone)
+        run: |
+          git clone -q https://github.com/aeyakovenko/percolator-lean src/percolator-lean-d8dee78
+          git -C src/percolator-lean-d8dee78 checkout -q "$PIN_REV"
+          git -C src/percolator-lean-d8dee78 log --oneline -1
+      - name: Lean toolchain (elan, companions/lean-toolchain)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            src/percolator-lean-d8dee78/.lake
+          key: pin-${{ env.PIN_REV }}-${{ hashFiles('companions/lean-toolchain') }}-v1
+      - name: Build the pinned Toly modules + lean-svm compiler
+        working-directory: src/percolator-lean-d8dee78
+        run: |
+          lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault
+          lake build lean-svm:lean-svm
+      - name: Build companions (theorems), refuse sorry warnings
+        working-directory: companions
+        run: |
+          lake build Companions 2>&1 | tee /tmp/build.log
+          if grep -n "declaration uses 'sorry'" /tmp/build.log; then echo "FAIL: sorry"; exit 1; fi
+      - name: Theorems use standard axioms only
+        working-directory: companions
+        run: ./ci/axioms.sh
+      - name: Launcher ELF certified + hash, Core ELF == Toly certified
+        working-directory: companions
+        run: CORE=1 ./ci/check-elf.sh
