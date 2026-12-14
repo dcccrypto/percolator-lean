@@ -1,15 +1,16 @@
 /**
  * Fail-first repro of council lean-custody-r2 findings (PositionCustody ABI v3). The SAME rows run against the reviewed ELF bacb2828
  * (CUSTODY_ABI=2: Op 7 has 9 accounts and no guard, the cfg is any program-owned PCCF account) where they go RED, and against the v3 fix
- * (CUSTODY_ABI=3) where they go GREEN. Toly's Core is unmodified.
+ * (CUSTODY_ABI=3) where they go GREEN. Toly's Core is unmodified. v4 (lane lean-custody-fix3): run with CUSTODY_ABI=4; G rows now exercise the required sale commitment.
  *  G (LOW, Attacker A5): a P2P sale can be front-run: the seller withdraws after the buyer's check and Op 7 still lands.
- *     Want: the optional Op 7 guard [7, minCapital, maxTotalIm, maxLegs] fails the sale with 993 when the state moved; other data lengths 987.
+ *     Want (v4, lane lean-custody-fix3; the v3 field guard is gone): Op 7's required commitment [7, snapshot, deadline] fails the sale
+ *     with 993 when the portfolio bytes moved; other data lengths (incl. the bare [7]) 987.
  *  D (LOW, Risk R4 / Attacker A6): Op 7 to a destTok whose owner can never sign (custody PDA, a program) locks the collateral for good.
  *     Want: destOwner (the destTok token owner) must sign Op 7; a destTok with a delegate / close authority is still refused (986).
  *  C (LOW, Attacker A7): the cfg is not a singleton. Want: InitConfig only at the canonical PDA + canonical bump, and Open accepts only
  *     the canonical cfg address (a program-owned PCCF look-alike is refused); wrong magic / size / owner are refused (991).
  *  S (regression, Attacker A1-A3): SPL side doors on the frozen NFT account (re-own, delegate, close authority) are refused (17).
- * Env: as custody-e2e.ts + CUSTODY_ABI (2|3).
+ * Env: as custody-e2e.ts + CUSTODY_ABI (4; the client is v4 only since lane lean-custody-fix3).
  */
 import fs from "node:fs";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
@@ -25,7 +26,7 @@ const RPC = process.env.SOLANA_RPC_URL!; const conn = new Connection(RPC, "confi
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
 const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
 const CP = new PublicKey(process.env.CUSTODY_ID!);
-const ABI = Number(process.env.CUSTODY_ABI ?? "3");
+const ABI = Number(process.env.CUSTODY_ABI ?? "4");
 const [VAULT] = deriveDexVault(P, DEX); const V = { dex: DEX, mint: MINT, vault: VAULT };
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
 const send = (ixs: TransactionInstruction[], s: Keypair[]) => sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...s.filter((k) => !k.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
@@ -41,6 +42,8 @@ type Row = { id: string; ok: boolean; detail: string }; const rows: Row[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
 async function attempt(ixs: TransactionInstruction[], s: Keypair[]) { try { await send(ixs, s); return null; } catch (e: any) { return e; } }
 const state = async (rec: PublicKey) => custody.readPositionState(conn, CP, rec);
+const snap = async (rec: PublicKey) => custody.snapshotPosition(conn, CP, rec);
+const commitOf = (sn: { snapshot: Buffer; slot: bigint }): custody.SaleCommit => ({ snapshot: sn.snapshot, deadlineSlot: sn.slot + 150n });
 const MISSING_SIG = "missing required signature for instruction";
 
 const [CFG] = deriveCfgPda(CP);
@@ -83,73 +86,83 @@ async function main() {
   const MKT = mkt.kp.publicKey;
   const fund = async (pos: Pos, amount: bigint) => send([depositCollateral(P, V, { portfolio: pos.pfl, depositor: alice.publicKey, sourceToken: aliceTok, amount })], [alice]);
   const wd = (pos: Pos, amount: bigint) => custody.withdraw(CP, H(pos, alice.publicKey, pos.tok), { dex: DEX, portfolio: pos.pfl, destTok: aliceTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, amount, markets: [] });
-  const sale = (pos: Pos, buyer: Keypair, dest: PublicKey, guard?: custody.TransferGuard) =>
-    custody.transfer(CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: dest, destOwner: buyer.publicKey, guard });
+  /** the sale Op 7: committed to `commit` (the buyer's snapshot), or to the bytes as they are now */
+  const sale = async (pos: Pos, buyer: Keypair, dest: PublicKey, commit?: custody.SaleCommit) => commit
+    ? custody.transfer(CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: dest, destOwner: buyer.publicKey, commit })
+    : custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: dest, destOwner: buyer.publicKey });
   const mk = async (capital: bigint) => { const p = await openPos(alice); if (p.err) throw new Error(`open failed: ${errText(p.err)}`); await fund(p, capital); return p; };
 
-  // ================= G (A5): the OTC sale front-run
+  // ================= G (A5): the OTC sale front-run (v4: byte-exact sale commitment)
   {
-    const pos = await mk(300_000_000n); const st0 = await state(pos.rec);
+    const pos = await mk(300_000_000n); const sn0 = await snap(pos.rec);
     const bobTok = await destAcct(pos.nft, bob.publicKey);
-    // the buyer verified capital 300 and agreed; the seller withdraws BEFORE the sale lands, then the sale (with the guard bob read in the tx) is submitted
+    // the buyer checked the bytes (capital 300) and agreed; the seller withdraws BEFORE the sale lands, then the committed sale is submitted
     await send([wd(pos, 299_000_000n)], [alice]);
-    const guard: custody.TransferGuard = { minCapital: 300_000_000n, maxTotalIm: 0n, maxLegs: 0 };
-    check("G0.client-flags-unguarded-sale-tx", custody.checkSaleTransfer(sale(pos, bob, bobTok).data, { minCapital: 300_000_000n, maxTotalIm: 0n, maxLegs: 0 }).length === 1 &&
-      custody.checkSaleTransfer(sale(pos, bob, bobTok, guard).data, { minCapital: 300_000_000n, maxTotalIm: 0n, maxLegs: 0 }).length === 0 &&
-      custody.checkSaleTransfer(sale(pos, bob, bobTok, { ...guard, minCapital: 1n }).data, { minCapital: 300_000_000n, maxTotalIm: 0n, maxLegs: 0 }).length === 1,
-      "checkSaleTransfer: an unguarded Op 7, or a guard weaker than the agreed state, is flagged; the agreed guard passes");
-    const e = await attempt([sale(pos, bob, bobTok, guard)], [alice, bob]);
+    const agreed = commitOf(sn0);
+    const txOf = async (c: custody.SaleCommit) => new Transaction().add(await sale(pos, bob, bobTok, c));
+    const okc = custody.checkSaleTransaction(await txOf(agreed), { program: CP, rec: pos.rec, buyer: bob.publicKey, destTok: bobTok, snapshot: sn0.snapshot });
+    const other = custody.checkSaleTransaction(await txOf({ ...agreed, snapshot: (await snap(pos.rec)).snapshot }), { program: CP, rec: pos.rec, buyer: bob.publicKey, destTok: bobTok, snapshot: sn0.snapshot });
+    check("G0.client-flags-other-snapshot", okc.length === 0 && other.length === 1, `checkSaleTransaction: agreed snapshot -> [${okc.join("; ")}]; a snapshot of the stripped state -> [${other.join("; ")}]`);
+    const e = await attempt([await sale(pos, bob, bobTok, agreed)], [alice, bob]);
     const st1 = await state(pos.rec);
-    check("G1.frontrun-sale-refused-by-guard", customCode(e) === CERR.guardFailed, e ? `guarded Op 7 after the seller withdrew (capital ${st0.capital} -> ${st1.capital}): refused ${customCode(e) ?? errText(e).slice(0, 100)} (want ${CERR.guardFailed})`
-      : `LANDED: bob holds the NFT of a portfolio with capital ${st1.capital} (was ${st0.capital} when he checked)`);
+    check("G1.frontrun-sale-refused-by-snapshot", customCode(e) === CERR.snapshotMismatch, e ? `committed Op 7 after the seller withdrew (capital ${sn0.capital} -> ${st1.capital}): refused ${customCode(e) ?? errText(e).slice(0, 100)} (want ${CERR.snapshotMismatch})`
+      : `LANDED: bob holds the NFT of a portfolio with capital ${st1.capital} (was ${sn0.capital} when he checked)`);
     check("G1b.nft-not-moved", !!e && (await tokBal(pos.tok).catch(() => 0n)) === 1n, `after the refused sale alice still holds the NFT (${await tokBal(pos.tok).catch(() => "account gone")})`);
   }
   {
     const pos = await mk(300_000_000n);
     const bobTok = await destAcct(pos.nft, bob.publicKey);
-    const e0 = await attempt([sale(pos, bob, bobTok, { minCapital: 300_000_001n, maxTotalIm: 10n ** 12n, maxLegs: 8 })], [alice, bob]);
-    check("G2.guard-min-capital-one-above-refused", customCode(e0) === CERR.guardFailed, `minCapital = capital + 1: ${e0 ? `refused ${customCode(e0)}` : "LANDED"} (want ${CERR.guardFailed})`);
+    const sn = await snap(pos.rec); const d = Buffer.from(sn.data); d.writeBigUInt64LE(sn.capital + 1n, 88);   // a state with capital + 1
+    const e0 = await attempt([await sale(pos, bob, bobTok, { snapshot: custody.portfolioSnapshot(pos.pfl, d), deadlineSlot: sn.slot + 150n })], [alice, bob]);
+    check("G2.snapshot-of-other-state-refused", customCode(e0) === CERR.snapshotMismatch, `commitment to the same bytes with capital + 1: ${e0 ? `refused ${customCode(e0)}` : "LANDED"} (want ${CERR.snapshotMismatch})`);
     const pos2 = await mk(300_000_000n), bobTok2 = await destAcct(pos2.nft, bob.publicKey);
-    const eb = await attempt([sale(pos2, bob, bobTok2)], [alice, bob]);
-    // (the unguarded Op 7 above is the seller's own choice and lands: it is exactly what the buyer's checkSaleTransfer flags)
-    check("G2b.unguarded-transfer-still-works", eb === null, `[7] without a guard still moves the NFT (escrow / gift): ${eb ? `refused ${customCode(eb)}` : "landed"}`);
+    const bare = new TransactionInstruction({ programId: CP, data: Buffer.from([7]), keys: (await sale(pos2, bob, bobTok2)).keys });
+    const eb = await attempt([bare], [alice, bob]);
+    check("G2b.uncommitted-transfer-refused", customCode(eb) === CERR.badParams, `the bare [7] (no commitment): ${eb ? `refused ${customCode(eb)}` : "LANDED"} (want ${CERR.badParams}; v4: the commitment is required, r3 finding 3)`);
   }
   {
     const pos = await mk(300_000_000n); const bobTok = await destAcct(pos.nft, bob.publicKey);
-    const ok = await attempt([sale(pos, bob, bobTok, { minCapital: 300_000_000n, maxTotalIm: 0n, maxLegs: 0 })], [alice, bob]);
-    check("G3.exact-guard-lands", ok === null && (await tokBal(bobTok)) === 1n, `guard == the state (capital 300, no legs): ${ok ? `refused ${customCode(ok) ?? errText(ok).slice(0, 100)}` : "landed, bob holds 1"}`);
+    const ok = await attempt([await sale(pos, bob, bobTok, commitOf(await snap(pos.rec)))], [alice, bob]);
+    check("G3.exact-snapshot-lands", ok === null && (await tokBal(bobTok)) === 1n, `commitment == the state (capital 300, no legs): ${ok ? `refused ${customCode(ok) ?? errText(ok).slice(0, 100)}` : "landed, bob holds 1"}`);
     const pos2 = await mk(300_000_000n); const bobTok2 = await destAcct(pos2.nft, bob.publicKey);
-    const bad = new TransactionInstruction({ programId: CP, data: Buffer.from([7, 1, 2, 3, 4]), keys: sale(pos2, bob, bobTok2).keys });
+    const bad = new TransactionInstruction({ programId: CP, data: Buffer.from([7, 1, 2, 3, 4]), keys: (await sale(pos2, bob, bobTok2)).keys });
     const eb = await attempt([bad], [alice, bob]);
-    check("G4.bad-data-length-refused", customCode(eb) === CERR.badParams, `Op 7 data of 5 bytes: ${eb ? `refused ${customCode(eb)}` : "LANDED (the guard bytes were silently ignored)"} (want ${CERR.badParams})`);
+    check("G4.bad-data-length-refused", customCode(eb) === CERR.badParams, `Op 7 data of 5 bytes: ${eb ? `refused ${customCode(eb)}` : "LANDED (the bytes were silently ignored)"} (want ${CERR.badParams})`);
   }
-  {   // legs / margin: positions with an open leg (a fresh one per row, so a sale that lands on the reviewed ELF cannot hide the next row)
+  {   // legs / margin: positions with an open leg (a fresh one per row, so a sale that lands cannot hide the next row)
     const apf = await newAcct(P, PORTFOLIO_SIZE);
     await send([apf.ix, initPortfolio(P, { dex: DEX, portfolio: apf.kp.publicKey, owner: mallory.publicKey }),
       depositCollateral(P, V, { portfolio: apf.kp.publicKey, depositor: alice.publicKey, sourceToken: aliceTok, amount: 1_000_000_000n })], [apf.kp, alice, mallory]);
     let seq = 0n;
+    const tr = (pos: Pos, qty: bigint) => custody.trade(CP, H(pos, alice.publicKey, pos.tok), { dex: DEX, market: MKT, custodyPortfolio: pos.pfl, otherPortfolio: apf.kp.publicKey, otherOwner: mallory.publicKey, side: 1, mode: TRADE_MODE.OPEN, qty });
     const legPos = async () => { const pos = await mk(300_000_000n);
-      await send([custody.trade(CP, H(pos, alice.publicKey, pos.tok), { dex: DEX, market: MKT, custodyPortfolio: pos.pfl, otherPortfolio: apf.kp.publicKey, otherOwner: mallory.publicKey, side: 1, mode: TRADE_MODE.OPEN, qty: 2_000_000n + seq++ })], [alice, mallory]);
+      await send([tr(pos, 2_000_000n + seq++)], [alice, mallory]);
       return { pos, st: await state(pos.rec), bobTok: await destAcct(pos.nft, bob.publicKey) }; };
     const L0 = await legPos();
-    check("G5.position-has-a-leg", L0.st.legCount === 1 && L0.st.totalIm > 0n, `setup: active legs ${L0.st.legCount}, totalIm ${L0.st.totalIm}, capital ${L0.st.capital} (Core never maintains the header legCount byte; the guard counts leg slots)`);
-    const eL = await attempt([sale(L0.pos, bob, L0.bobTok, { minCapital: 0n, maxTotalIm: 10n ** 12n, maxLegs: 0 })], [alice, bob]);
-    check("G5a.max-legs-guard", customCode(eL) === CERR.guardFailed, `maxLegs 0 on a 1-leg position: ${eL ? `refused ${customCode(eL)}` : "LANDED"} (want ${CERR.guardFailed})`);
-    const L1 = await legPos();
-    const eI = await attempt([sale(L1.pos, bob, L1.bobTok, { minCapital: 0n, maxTotalIm: L1.st.totalIm - 1n, maxLegs: 8 })], [alice, bob]);
-    check("G5b.max-im-guard", customCode(eI) === CERR.guardFailed, `maxTotalIm = totalIm - 1: ${eI ? `refused ${customCode(eI)}` : "LANDED"} (want ${CERR.guardFailed})`);
-    const L2 = await legPos();
-    const vp = await custody.verifyPosition(conn, CP, L2.pos.rec, { percolator: P, dex: DEX, sellerTok: L2.pos.tok, minCapital: L2.st.capital + 1n, maxLegs: 0 });
-    check("G5c.verifyPosition-state-expectations", vp.length === 2 && vp.every((x) => !x.includes("seller")), `verifyPosition(minCapital+1, maxLegs 0): ${vp.join("; ")}`);
-    const okx = await attempt([sale(L2.pos, bob, L2.bobTok, { minCapital: L2.st.capital, maxTotalIm: L2.st.totalIm, maxLegs: 1 })], [alice, bob]);
-    check("G5d.exact-guard-with-a-leg-lands", okx === null, `guard == state (capital ${L2.st.capital}, totalIm ${L2.st.totalIm}, legs 1): ${okx ? `refused ${customCode(okx) ?? errText(okx).slice(0, 100)}` : "landed"}`);
+    check("G5.position-has-a-leg", L0.st.legCount === 1 && L0.st.totalIm > 0n, `setup: active legs ${L0.st.legCount}, totalIm ${L0.st.totalIm}, capital ${L0.st.capital}, locked ${L0.st.totalLockedMm}`);
+    // G5a: the buyer agreed on a FLAT position; the seller opens a leg before the sale lands
+    const F = await mk(300_000_000n); const fTok = await destAcct(F.nft, bob.publicKey); const fc = commitOf(await snap(F.rec));
+    await send([tr(F, 2_000_000n + seq++)], [alice, mallory]);
+    const eL = await attempt([await sale(F, bob, fTok, fc)], [alice, bob]);
+    check("G5a.leg-added-after-check-refused", customCode(eL) === CERR.snapshotMismatch, `buyer checked a flat position, seller opened a leg: ${eL ? `refused ${customCode(eL)}` : "LANDED"} (want ${CERR.snapshotMismatch})`);
+    // G5b: the buyer agreed on one leg; the seller grows it (more IM) before the sale lands
+    const L1 = await legPos(); const c1 = commitOf(await snap(L1.pos.rec));
+    await send([tr(L1.pos, 1_000_000n)], [alice, mallory]);
+    const eI = await attempt([await sale(L1.pos, bob, L1.bobTok, c1)], [alice, bob]);
+    check("G5b.leg-grown-after-check-refused", customCode(eI) === CERR.snapshotMismatch, `seller grew the leg after the check (totalIm ${L1.st.totalIm} -> ${(await state(L1.pos.rec)).totalIm}): ${eI ? `refused ${customCode(eI)}` : "LANDED"} (want ${CERR.snapshotMismatch})`);
+    const L2 = await legPos(); const s2 = await snap(L2.pos.rec);
+    const vp0 = await custody.verifyPosition(conn, CP, L2.pos.rec, { percolator: P, dex: DEX, sellerTok: L2.pos.tok, snapshot: s2.snapshot });
+    const vp1 = await custody.verifyPosition(conn, CP, L2.pos.rec, { percolator: P, dex: DEX, sellerTok: L2.pos.tok, snapshot: c1.snapshot });
+    check("G5c.verifyPosition-snapshot", vp0.length === 0 && vp1.length === 1 && vp1[0].includes("changed"), `verifyPosition(own snapshot) -> [${vp0.join("; ")}]; (another state's snapshot) -> [${vp1.join("; ")}]`);
+    const okx = await attempt([await sale(L2.pos, bob, L2.bobTok, commitOf(s2))], [alice, bob]);
+    check("G5d.exact-snapshot-with-a-leg-lands", okx === null, `commitment == state (capital ${s2.capital}, locked ${s2.totalLockedMm}, totalIm ${s2.totalIm}, legs ${s2.activeLegs}): ${okx ? `refused ${customCode(okx) ?? errText(okx).slice(0, 100)}` : "landed"}`);
   }
 
   // ================= D (R4 / A6): destination owner can never sign
   {
     const pos = await mk(50_000_000n);
     const lockTok = await destAcct(pos.nft, pos.pda);   // token account owned by the custody PDA itself
-    const e = await attempt([custody.transfer(CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: lockTok, destOwner: pos.pda, destOwnerSigns: false })], [alice]);
+    const e = await attempt([await custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: lockTok, destOwner: pos.pda, destOwnerSigns: false })], [alice]);
     check("D0.transfer-to-custody-pda-refused", e !== null, e ? `Op 7 into a destTok owned by the custody PDA: refused (${customCode(e) ?? errText(e).slice(0, 90)})`
       : `LANDED: the NFT is held by an account custPda owns; ${(await state(pos.rec)).capital} USDC units are locked behind a holder nobody can sign for`);
     const holds = (await tokBal(pos.tok).catch(() => 0n)) === 1n;
@@ -158,17 +171,17 @@ async function main() {
   {   // (a fresh position per row: on the reviewed ELF a landed Op 7 above would otherwise hide the later rows)
     const pos = await mk(50_000_000n);
     const progTok = await destAcct(pos.nft, CP);
-    const e2 = await attempt([custody.transfer(CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: progTok, destOwner: CP, destOwnerSigns: false })], [alice]);
+    const e2 = await attempt([await custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: progTok, destOwner: CP, destOwnerSigns: false })], [alice]);
     check("D1.transfer-to-program-id-owner-refused", e2 !== null && (ABI < 3 || errText(e2).includes(MISSING_SIG)), e2 ? `destTok owned by the custody program id (destOwner cannot sign): refused (${errText(e2).slice(-90)})` : "LANDED (a program id can never sign)");
   }
   {
     const pos = await mk(50_000_000n); const bobTok = await destAcct(pos.nft, bob.publicKey);
-    const e3 = await attempt([custody.transfer(CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, destOwnerSigns: false })], [alice]);
+    const e3 = await attempt([await custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, destOwnerSigns: false })], [alice]);
     check("D2.new-owner-must-sign", e3 !== null && errText(e3).includes(MISSING_SIG), e3 ? `bob does not sign: refused (${errText(e3).slice(-90)})` : "LANDED without the new holder's signature (gift/lock to a key that may not exist)");
   }
   {
     const pos = await mk(50_000_000n); const bobTok = await destAcct(pos.nft, bob.publicKey);
-    const e4 = await attempt([custody.transfer(CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: carol.publicKey })], [alice, carol]);
+    const e4 = await attempt([await custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: carol.publicKey })], [alice, carol]);
     check("D3.destOwner-must-be-the-token-owner", customCode(e4) === CERR.badTokenAcct, `destOwner = carol (signs) but destTok is bob's: ${e4 ? `refused ${customCode(e4)}` : "LANDED"} (want ${CERR.badTokenAcct})`);
   }
   {
@@ -176,12 +189,12 @@ async function main() {
     const eo = await openPos(alice, CFG, (t) => [createApproveInstruction(t, mallory.publicKey, alice.publicKey, 1n)]);
     check("D6.open-with-delegate-refused", customCode(eo.err) === CERR.badTokenAcct, `Open with an openerTok that has a delegate: ${eo.err ? `refused ${customCode(eo.err)}` : "LANDED"} (want ${CERR.badTokenAcct})`);
     const dTok = await destAcct(pos.nft, bob.publicKey, { delegate: mallory.publicKey }, bob);
-    const e5 = await attempt([sale(pos, bob, dTok)], [alice, bob]);
+    const e5 = await attempt([await sale(pos, bob, dTok)], [alice, bob]);
     check("D4.dest-with-delegate-refused", customCode(e5) === CERR.badTokenAcct, `destTok with a delegate: ${e5 ? `refused ${customCode(e5)}` : "LANDED"} (want ${CERR.badTokenAcct})`);
     const cTok = await destAcct(pos.nft, bob.publicKey, { closeAuth: mallory.publicKey }, bob);
-    const e6 = await attempt([sale(pos, bob, cTok)], [alice, bob]);
+    const e6 = await attempt([await sale(pos, bob, cTok)], [alice, bob]);
     check("D5.dest-with-close-authority-refused", customCode(e6) === CERR.badTokenAcct, `destTok with a close authority: ${e6 ? `refused ${customCode(e6)}` : "LANDED"} (want ${CERR.badTokenAcct})`);
-    const good = await attempt([sale(pos, bob, bobTok)], [alice, bob]);
+    const good = await attempt([await sale(pos, bob, bobTok)], [alice, bob]);
     check("D7.normal-sale-lands", good === null && (await tokBal(bobTok)) === 1n, `a clean destTok with its owner signing: ${good ? `refused ${customCode(good) ?? errText(good).slice(0, 100)}` : "landed, bob holds 1"}`);
   }
 

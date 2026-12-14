@@ -1,0 +1,16 @@
+=================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=================================================================
+fox live safe gadget still wing host clay kite human veteran flat
+=================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=================================================================
+solana program close AzvNkRPP2GAA8LjZKWGJfmg6twx8vqkxfrBsFkoGAQpN
+=================================================================
+Program Id: 4Ajxk5wZkfUpoxMuPVG5SS2SPLxmdGotoxVfAeQMxiYU
+
+Signature: 3CmVWTjEQpc6mnhMxEg8Eb5cm9pm6xR7mfPSjqTS8JbELXs89C99ZuTkFYt1gwgdRP6Tm1KTDA54P5JL61F1x3Sw
+

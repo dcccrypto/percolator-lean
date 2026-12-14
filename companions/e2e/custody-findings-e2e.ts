@@ -60,7 +60,7 @@ async function sell(pos: { rec: PublicKey; pfl: PublicKey; nft: PublicKey; tok: 
   const plain = await attempt([createTransferInstruction(pos.tok, buyerTok, seller.publicKey, 1n)], [seller]);
   if (!plain) return { via: "plain SPL transfer", plainErr: null as any };
   const h: Holder = { rec: pos.rec, holder: seller.publicKey, holderTok: pos.tok, percolator: P, custodyPda: pos.pda };
-  await send([custody.transfer(CP, h, { portfolio: pos.pfl, nftMint: pos.nft, destTok: buyerTok, destOwner: buyer.publicKey })], [seller, buyer]);
+  await send([await custody.transferNow(conn, CP, h, { portfolio: pos.pfl, nftMint: pos.nft, destTok: buyerTok, destOwner: buyer.publicKey })], [seller, buyer]);
   return { via: "custody Transfer (Op 7)", plainErr: plain };
 }
 

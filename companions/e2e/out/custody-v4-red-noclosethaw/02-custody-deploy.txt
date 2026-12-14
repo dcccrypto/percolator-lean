@@ -1,0 +1,16 @@
+==================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================================
+ranch faith list monitor love viable little fatigue identify satoshi hybrid addict
+==================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================================
+solana program close Hraby3pm2LftMZNd67CugpLZgDwqM64qNC2kMRY2SaN9
+==================================================================================
+Program Id: ENdVWZepfw3DKyJ7MYT6QPoWHPLoeitALAq8erQ4qxu2
+
+Signature: 2C68g1eefXGeV5gZWcmesTRqCz5WMW7XNjMvMWQX5PXMQQTptso3J15bbW5GzBW734zqb8tpTUJK5xjo2W4edu66
+

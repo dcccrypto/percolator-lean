@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+enter voice marble village trend enough common now survey frost news hold
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close CGk6ySR1Eeo4JvZXXYwUiuxXEap7XgKcuVWRExpAsUr
+=========================================================================
+Program Id: FEGx1uYw2mdTPnH86vTqkdmj4ASXbjWagxRNG2NCjBys
+
+Signature: 3siRYEqyzj6MAsCoiqwFmkgw5ec3Eut3TnpUDTyettyXG4wBigLa83s8PoM9QHvhJM7zegArEZrwRoXmPqVW8NCt
+

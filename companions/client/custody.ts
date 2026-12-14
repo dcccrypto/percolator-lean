@@ -4,7 +4,8 @@
  * Core instructions are NOT rebuilt here: `twm` wraps an instruction produced by Toly's `tradeWithMatcher` /
  * `oracleAmmTradeFresh` builders, so the market list and extra accounts stay his.
  */
-import { Connection, PublicKey, TransactionInstruction, AccountMeta, SystemProgram } from "@solana/web3.js";
+import { Connection, PublicKey, TransactionInstruction, AccountMeta, SystemProgram, Transaction, SYSVAR_INSTRUCTIONS_PUBKEY, ComputeBudgetProgram } from "@solana/web3.js";
+import { createHash } from "node:crypto";
 
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
@@ -20,7 +21,8 @@ const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA
 export const MAX_TRAILING = 8;
 export const CERR = {
   progMismatch: 980, dexMismatch: 981, notHolder: 982, badMint: 983, badPda: 984, pflMismatch: 985, badTokenAcct: 986,
-  badParams: 987, badSide: 988, birthMismatch: 989, mintMismatch: 990, badCfg: 991, notUpgradeAuth: 992, guardFailed: 993,
+  badParams: 987, badSide: 988, birthMismatch: 989, mintMismatch: 990, badCfg: 991, notUpgradeAuth: 992,
+  snapshotMismatch: 993, saleExpired: 994, notLastIx: 995,
 } as const;
 export const SIDE = { CUSTODY_LONG: 0, CUSTODY_SHORT: 1 } as const;
 
@@ -80,67 +82,140 @@ export function initConfig(program: PublicKey, a: { authority: PublicKey; percol
   });
 }
 
-/** v3 Op 7 buyer guard (council lean-custody-r2 finding 1): the holder's Transfer fails on chain unless the portfolio still has
- *  `capital >= minCapital`, `totalIm <= maxTotalIm` and active leg slots `<= maxLegs` when the instruction runs. The seller signs
- *  Op 7, so the buyer reads these bytes in the sale transaction (`parseTransferGuard`) before co-signing the payment. */
-export interface TransferGuard { minCapital: bigint; maxTotalIm: bigint; maxLegs: number }
-export const TRANSFER_GUARD_LEN = 18;
-export function encodeTransfer(guard?: TransferGuard): Buffer {
-  if (!guard) return Buffer.from([7]);
-  if (guard.maxLegs < 0 || guard.maxLegs > 8) throw new Error("transfer guard: maxLegs must be 0..8");
-  return Buffer.concat([Buffer.from([7]), u64(guard.minCapital), u64(guard.maxTotalIm), Buffer.from([guard.maxLegs])]);
+/** v4 Op 7 sale commitment (council lean-custody-r3; replaces the v3 field guard, which a seller could route around by closing
+ *  a leg and withdrawing the freed margin). Op 7 data is `[7, snapshot:32, deadlineSlot:u64]` (41 B, REQUIRED): on chain the
+ *  Transfer fails unless `sha256(portfolio key || all 976 portfolio bytes)` == `snapshot` (993), `slot <= deadlineSlot` (994), and
+ *  Op 7 is the last top-level instruction of its transaction (995). So the buyer receives exactly the bytes they checked. */
+export interface SaleCommit { snapshot: Buffer; deadlineSlot: bigint }
+export const TRANSFER_DATA_LEN = 41;
+export const PORTFOLIO_BYTES = 976;
+/** The commitment hash of a portfolio state: sha256(portfolio pubkey || its account data). Same bytes as the on-chain check. */
+export function portfolioSnapshot(portfolio: PublicKey, data: Buffer): Buffer {
+  if (data.length !== PORTFOLIO_BYTES) throw new Error(`portfolio data must be ${PORTFOLIO_BYTES} bytes, got ${data.length}`);
+  return createHash("sha256").update(portfolio.toBuffer()).update(data).digest();
 }
-/** The guard inside Op 7 instruction data, or null for the unguarded `[7]`. Throws on any other shape (the program refuses it with 987). */
-export function parseTransferGuard(data: Buffer): TransferGuard | null {
+export function encodeTransfer(c: SaleCommit): Buffer {
+  if (c.snapshot.length !== 32) throw new Error("snapshot must be 32 bytes");
+  return Buffer.concat([Buffer.from([7]), c.snapshot, u64(c.deadlineSlot)]);
+}
+export function parseTransfer(data: Buffer): SaleCommit {
   if (data[0] !== 7) throw new Error("not a custody Transfer instruction");
-  if (data.length === 1) return null;
-  if (data.length !== TRANSFER_GUARD_LEN) throw new Error(`Transfer data must be 1 or ${TRANSFER_GUARD_LEN} bytes, got ${data.length}`);
-  return { minCapital: data.readBigUInt64LE(1), maxTotalIm: data.readBigUInt64LE(9), maxLegs: data[17] };
-}
-/** Buyer: is this Transfer instruction (built by the seller) safe to co-sign for the state I verified and agreed to? Returns the problems. */
-export function checkSaleTransfer(data: Buffer, expect: { minCapital: bigint; maxTotalIm: bigint; maxLegs: number }): string[] {
-  let g: TransferGuard | null; try { g = parseTransferGuard(data); } catch (e: any) { return [String(e.message ?? e)]; }
-  if (!g) return ["Transfer carries no guard: the seller can change the position before it lands"];
-  const bad: string[] = [];
-  if (g.minCapital < expect.minCapital) bad.push(`guard minCapital ${g.minCapital} < agreed ${expect.minCapital}`);
-  if (g.maxTotalIm > expect.maxTotalIm) bad.push(`guard maxTotalIm ${g.maxTotalIm} > agreed ${expect.maxTotalIm}`);
-  if (g.maxLegs > expect.maxLegs) bad.push(`guard maxLegs ${g.maxLegs} > agreed ${expect.maxLegs}`);
-  return bad;
+  if (data.length !== TRANSFER_DATA_LEN) throw new Error(`Transfer data must be ${TRANSFER_DATA_LEN} bytes, got ${data.length} (the program refuses it with 987)`);
+  return { snapshot: Buffer.from(data.subarray(1, 33)), deadlineSlot: data.readBigUInt64LE(33) };
 }
 
-/** v2/v3 Op 7 Transfer: the only way the NFT changes hands (its token account is frozen). Clears the portfolio's Core
+/** v2-v4 Op 7 Transfer: the only way the NFT changes hands (its token account is frozen). Clears the portfolio's Core
  *  matcher binding, moves the NFT to `destTok` (a fresh token account of the NFT mint: amount 0, not frozen, no delegate,
- *  no close authority) and freezes it there. v3: `destOwner` is `destTok`'s token owner and MUST SIGN this transaction (so
- *  the NFT is never sent to a key nobody holds, e.g. the custody PDA); it must be a different account from the holder and
- *  from every other account of the instruction. `guard` is the optional buyer guard (see `TransferGuard`). */
+ *  no close authority) and freezes it there. `destOwner` is `destTok`'s token owner and MUST SIGN (v3). `commit` is the
+ *  required sale commitment (v4): use `snapshotPosition` for the bytes the buyer checked, or `transferNow` for a gift /
+ *  a move to one's own other key. Op 7 must be the LAST instruction of its transaction (put the payment before it). */
 export function transfer(program: PublicKey, h: Holder, a: { portfolio: PublicKey; nftMint: PublicKey; destTok: PublicKey; destOwner: PublicKey;
-    destOwnerSigns?: boolean; tokenProgram?: PublicKey; guard?: TransferGuard }) {
+    commit: SaleCommit; destOwnerSigns?: boolean; tokenProgram?: PublicKey; ixSysvar?: PublicKey }) {
   return new TransactionInstruction({
-    programId: program, data: encodeTransfer(a.guard),
-    keys: [...prefix(h, { tokWritable: true }), w(a.portfolio), r(a.nftMint), w(a.destTok), r(a.tokenProgram ?? TOKEN_PROGRAM), r(a.destOwner, a.destOwnerSigns ?? true)],
+    programId: program, data: encodeTransfer(a.commit),
+    keys: [...prefix(h, { tokWritable: true }), w(a.portfolio), r(a.nftMint), w(a.destTok), r(a.tokenProgram ?? TOKEN_PROGRAM), r(a.destOwner, a.destOwnerSigns ?? true),
+      r(a.ixSysvar ?? SYSVAR_INSTRUCTIONS_PUBKEY)],
   });
+}
+
+/** The position state right now, at `confirmed`: the raw 976 portfolio bytes (decode them with Toly's `parsePortfolio`), the
+ *  commitment hash of exactly those bytes, the context slot, and the header totals a buyer usually prices
+ *  (book collateral = free capital + totalLockedMm; posPnl and unrealised PnL come from the legs and the markets). */
+export async function snapshotPosition(conn: Connection, program: PublicKey, rec: PublicKey) {
+  const ri = await conn.getAccountInfo(rec, "confirmed");
+  if (!ri || !ri.owner.equals(program)) throw new Error("record is not owned by the custody program");
+  const cr = parseCustodyRec(ri.data as Buffer);
+  const pi = await conn.getAccountInfoAndContext(cr.portfolio, "confirmed");
+  if (!pi.value || pi.value.data.length !== PORTFOLIO_BYTES) throw new Error("portfolio account missing");
+  const data = Buffer.from(pi.value.data as Buffer);
+  const capital = data.readBigUInt64LE(88), totalLockedMm = data.readBigUInt64LE(16);
+  return { rec: cr, portfolio: cr.portfolio, data, snapshot: portfolioSnapshot(cr.portfolio, data), slot: BigInt(pi.context.slot),
+    capital, totalLockedMm, bookCollateral: capital + totalLockedMm, totalMm: data.readBigUInt64LE(96), totalIm: data.readBigUInt64LE(104), activeLegs: activeLegs(data) };
+}
+/** Default sale window: ~60 s of slots. Long enough to co-sign and land, short enough that the seller holds no long free option. */
+export const SALE_WINDOW_SLOTS = 150n;
+/** Op 7 committed to the portfolio bytes as they are now (gift, escrow release, move to one's own other key). */
+export async function transferNow(conn: Connection, program: PublicKey, h: Holder, a: { portfolio: PublicKey; nftMint: PublicKey; destTok: PublicKey; destOwner: PublicKey;
+    destOwnerSigns?: boolean; tokenProgram?: PublicKey; window?: bigint }) {
+  const snap = await snapshotPosition(conn, program, h.rec);
+  return transfer(program, h, { ...a, commit: { snapshot: snap.snapshot, deadlineSlot: snap.slot + (a.window ?? SALE_WINDOW_SLOTS) } });
+}
+
+const ATA_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xAW5vHtWJ6UPNZcoN");
+const TOKEN_2022 = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+/** Buyer side (council lean-custody-r3 finding 2): is this WHOLE seller-built sale transaction safe to co-sign? Returns the
+ *  problems (empty = safe). Checks: no durable nonce (the seller could otherwise land it much later); exactly one custody
+ *  instruction, it is the LAST one, a 41 B Op 7 for `rec`, to `destTok`, with `buyer` as the signing destOwner, the Instructions
+ *  sysvar, the snapshot the buyer computed from the bytes they checked, and a deadline <= `maxDeadlineSlot`; every other
+ *  instruction is ComputeBudget, the agreed `payment` (SPL Transfer / TransferChecked or a System transfer from the buyer), or an
+ *  idempotent ATA create paid by the buyer. Anything else that the buyer signs, any unknown program, and any second custody
+ *  instruction is flagged. (Op 7 being last is also enforced on chain, 995.) */
+export function checkSaleTransaction(tx: Transaction, expect: { program: PublicKey; rec: PublicKey; buyer: PublicKey; destTok: PublicKey; snapshot: Buffer;
+    maxDeadlineSlot?: bigint; payment?: { kind: "spl"; source: PublicKey; dest: PublicKey; amount: bigint } | { kind: "sol"; to: PublicKey; lamports: bigint } }): string[] {
+  const bad: string[] = [];
+  const ixs = tx.instructions;
+  if (tx.nonceInfo) bad.push("transaction uses a durable nonce: the seller could hold it and land it much later");
+  if (ixs.length && ixs[0].programId.equals(SystemProgram.programId) && ixs[0].data.length >= 4 && ixs[0].data.readUInt32LE(0) === 4)
+    bad.push("transaction starts with AdvanceNonceAccount (durable nonce)");
+  const cust = ixs.map((ix, i) => ({ ix, i })).filter((x) => x.ix.programId.equals(expect.program));
+  if (cust.length !== 1) bad.push(`expected exactly one custody instruction, found ${cust.length}`);
+  const op7 = cust.find((x) => x.ix.data[0] === 7);
+  if (!op7) { bad.push("no custody Transfer (Op 7) in the transaction"); return bad; }
+  if (op7.i !== ixs.length - 1) bad.push(`custody Transfer is instruction ${op7.i} of ${ixs.length}: it must be the last one`);
+  const k = op7.ix.keys;
+  let c: SaleCommit | null = null; try { c = parseTransfer(op7.ix.data); } catch (e: any) { bad.push(String(e.message ?? e)); }
+  if (k.length !== 11) bad.push(`custody Transfer has ${k.length} accounts, want 11`);
+  else {
+    if (!k[0].pubkey.equals(expect.rec)) bad.push("custody Transfer is for another position record");
+    if (!k[7].pubkey.equals(expect.destTok)) bad.push("custody Transfer sends the NFT to another token account");
+    if (!k[9].pubkey.equals(expect.buyer) || !k[9].isSigner) bad.push("custody Transfer destOwner is not the buyer (signing)");
+    if (!k[10].pubkey.equals(SYSVAR_INSTRUCTIONS_PUBKEY)) bad.push("custody Transfer account 10 is not the Instructions sysvar");
+  }
+  if (c) {
+    if (!c.snapshot.equals(expect.snapshot)) bad.push("custody Transfer commits to a different portfolio state than the one the buyer checked");
+    if (expect.maxDeadlineSlot !== undefined && c.deadlineSlot > expect.maxDeadlineSlot) bad.push(`deadline slot ${c.deadlineSlot} > agreed ${expect.maxDeadlineSlot}`);
+  }
+  let paid = false;
+  ixs.forEach((ix, i) => {
+    if (i === op7.i) return;
+    const p = ix.programId;
+    const buyerSigns = ix.keys.some((m) => m.isSigner && m.pubkey.equals(expect.buyer));
+    if (p.equals(ComputeBudgetProgram.programId)) return;
+    const pay = expect.payment;
+    if (pay?.kind === "spl" && (p.equals(TOKEN_PROGRAM) || p.equals(TOKEN_2022)) && !paid) {
+      const op = ix.data[0];
+      const [src, dst, auth] = op === 3 ? [ix.keys[0], ix.keys[1], ix.keys[2]] : op === 12 ? [ix.keys[0], ix.keys[2], ix.keys[3]] : [];
+      if (src && dst && auth && src.pubkey.equals(pay.source) && dst.pubkey.equals(pay.dest) && auth.pubkey.equals(expect.buyer) &&
+          ix.data.length >= 9 && ix.data.readBigUInt64LE(1) === pay.amount && ix.keys.length === (op === 3 ? 3 : 4)) { paid = true; return; }
+    }
+    if (pay?.kind === "sol" && p.equals(SystemProgram.programId) && !paid && ix.data.length === 12 && ix.data.readUInt32LE(0) === 2 &&
+        ix.keys[0]?.pubkey.equals(expect.buyer) && ix.keys[1]?.pubkey.equals(pay.to) && ix.data.readBigUInt64LE(4) === pay.lamports) { paid = true; return; }
+    if (p.equals(ATA_PROGRAM) && ix.data.length === 1 && ix.data[0] === 1) return; // CreateIdempotent: only creates an account
+    if (p.equals(expect.program)) { bad.push(`instruction ${i} is a second custody instruction (op ${ix.data[0]})`); return; }
+    if (buyerSigns) { bad.push(`instruction ${i} (${p.toBase58()}) uses the buyer's signature and is not the agreed payment`); return; }
+    if (!p.equals(SystemProgram.programId) && !p.equals(TOKEN_PROGRAM) && !p.equals(TOKEN_2022)) bad.push(`instruction ${i} calls an unknown program ${p.toBase58()}`);
+  });
+  if (expect.payment && !paid) bad.push("the agreed payment is not in the transaction");
+  return bad;
 }
 
 /** active leg slots of a Core portfolio account (976 B: 144 B header + 8 x 104 B legs, `active` is the first byte of a leg) */
 export const activeLegs = (d: Buffer): number => { let n = 0; for (let i = 0; i < 8; i++) if (d.length >= 144 + 104 * (i + 1) && d[144 + 104 * i] !== 0) n++; return n; };
-/** The Core-side state a buyer pays for: portfolio capital @88, totalIm @104 and the number of active leg slots (Core never maintains the header legCount byte). */
-export async function readPositionState(conn: Connection, program: PublicKey, rec: PublicKey): Promise<{ capital: bigint; totalIm: bigint; legCount: number }> {
-  const ri = await conn.getAccountInfo(rec, "confirmed");
-  if (!ri || !ri.owner.equals(program)) throw new Error("record is not owned by the custody program");
-  const cr = parseCustodyRec(ri.data as Buffer);
-  const pi = await conn.getAccountInfo(cr.portfolio, "confirmed");
-  if (!pi || pi.data.length < 144) throw new Error("portfolio account missing");
-  const d = pi.data as Buffer;
-  return { capital: d.readBigUInt64LE(88), totalIm: d.readBigUInt64LE(104), legCount: activeLegs(d) };
+/** Header totals of the position (informational; the sale itself is protected by the byte-exact snapshot, not by these fields). */
+export async function readPositionState(conn: Connection, program: PublicKey, rec: PublicKey): Promise<{ capital: bigint; totalLockedMm: bigint; totalIm: bigint; legCount: number }> {
+  const s = await snapshotPosition(conn, program, rec);
+  return { capital: s.capital, totalLockedMm: s.totalLockedMm, totalIm: s.totalIm, legCount: s.activeLegs };
 }
 
 /** Buyer-side check before paying for a position NFT (council lean-custody-r1 finding 2). Returns the problems found
  *  (empty = the position is genuine): record owned by this custody program; its Core program id and Dex equal the
  *  custody config pins AND the caller's own expected values; the portfolio is that Core's, owned by the custody PDA,
- *  with NO matcher binding; the NFT mint is supply 1, no mint authority, freeze authority = custody PDA; and the
- *  seller's token account (if given) holds it frozen. */
+ *  with NO matcher binding; the NFT mint is supply 1, no mint authority, freeze authority = custody PDA; the
+ *  seller's token account (if given) holds it frozen; and (v4) if `snapshot` is given, the portfolio bytes still hash to it.
+ *  The VALUE of the position is the buyer's own reading of the snapshot bytes (`snapshotPosition` + Toly's `parsePortfolio`);
+ *  the on-chain commitment then guarantees that exactly those bytes are what the sale delivers. */
 export async function verifyPosition(conn: Connection, program: PublicKey, rec: PublicKey,
-    expect: { percolator: PublicKey; dex: PublicKey; sellerTok?: PublicKey; minCapital?: bigint; maxTotalIm?: bigint; maxLegs?: number }): Promise<string[]> {
+    expect: { percolator: PublicKey; dex: PublicKey; sellerTok?: PublicKey; snapshot?: Buffer }): Promise<string[]> {
   const bad: string[] = [];
   const ri = await conn.getAccountInfo(rec, "confirmed");
   if (!ri || !ri.owner.equals(program)) return ["record is not owned by the custody program"];
@@ -158,11 +233,7 @@ export async function verifyPosition(conn: Connection, program: PublicKey, rec: 
     if (!new PublicKey(d.subarray(24, 56)).equals(cr.dex)) bad.push("portfolio Dex differs");
     if (!new PublicKey(d.subarray(56, 88)).equals(pda)) bad.push("portfolio owner is not the custody PDA");
     if (!d.subarray(112, 144).every((x) => x === 0)) bad.push("portfolio has a matcher binding (an LP matcher can trade it)");
-    // v3: the state the buyer pays for (capital / margin / legs); pair it with a Transfer guard (`checkSaleTransfer`), because a
-    // seller can still change the position between this check and the sale landing unless Op 7 enforces it on chain.
-    if (expect.minCapital !== undefined && d.readBigUInt64LE(88) < expect.minCapital) bad.push(`portfolio capital ${d.readBigUInt64LE(88)} < expected ${expect.minCapital}`);
-    if (expect.maxTotalIm !== undefined && d.readBigUInt64LE(104) > expect.maxTotalIm) bad.push(`portfolio totalIm ${d.readBigUInt64LE(104)} > expected ${expect.maxTotalIm}`);
-    if (expect.maxLegs !== undefined && activeLegs(d) > expect.maxLegs) bad.push(`portfolio active legs ${activeLegs(d)} > expected ${expect.maxLegs}`); }
+    if (expect.snapshot && (d.length !== PORTFOLIO_BYTES || !portfolioSnapshot(cr.portfolio, d).equals(expect.snapshot))) bad.push("portfolio bytes changed since the snapshot"); }
   const mi = await conn.getAccountInfo(cr.nftMint, "confirmed");
   if (!mi || !mi.owner.equals(TOKEN_PROGRAM) || mi.data.length !== 82) bad.push("NFT mint is not a classic SPL mint");
   else { const m = mi.data as Buffer;

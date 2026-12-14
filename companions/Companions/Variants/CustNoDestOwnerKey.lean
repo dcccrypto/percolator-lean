@@ -27,10 +27,12 @@
                Core Op 19 + SPL Thaw + Burn + CloseAccount(holderTok) + close crec.
   6 InitConfig `[cfg(W), authority(S,W), selfProg, programData, percProg, dex, sysProg]`, data `[6, bump]` (v2): one-shot
                singleton `cfg = PDA["pccf", bump]`, only the custody program's UPGRADE AUTHORITY may create it; pins Core + Dex.
-  7 Transfer   `pfl(W), nftMint, destTok(W), tokProg, destOwner(S)`, data `[7]` or `[7, minCapital:u64, maxTotalIm:u64, maxLegs:u8]`
-               (v2, v3): the ONLY way the NFT changes hands. Clears the Core matcher binding (Op 22), thaws holderTok, moves the
+  7 Transfer   `pfl(W), nftMint, destTok(W), tokProg, destOwner(S), ixSysvar`, data `[7, snapshot:32, deadlineSlot:u64]`
+               (v2-v4): the ONLY way the NFT changes hands. Clears the Core matcher binding (Op 22), thaws holderTok, moves the
                NFT to destTok, freezes destTok. v3: destOwner (destTok's token owner) must sign, so the NFT can never be sent to a
-               key that cannot sign; the optional guard lets a buyer pin the state they pay for (capital floor, IM / legs caps).
+               key that cannot sign. v4 (council lean-custody-r3): the sale commitment is REQUIRED: the portfolio must be byte-for-
+               byte the one the buyer checked (sha256 of its key and all 976 bytes), the slot must be <= the deadline, and Op 7 must
+               be the last top-level instruction of its transaction (nothing after it can use the buyer's new holder rights).
 
   v2 (council lean-custody-r1): the NFT token account is always FROZEN (freeze authority = custPda, only this program
   signs for it), so a plain SPL Transfer / Burn / Approve / SetAuthority on it is refused by the SPL Token program.
@@ -71,6 +73,13 @@ def LOADER_UP_W0 : UInt64 := 0xb0a1884e91f6a802
 def LOADER_UP_W1 : UInt64 := 0x2bae63f73e1510e2
 def LOADER_UP_W2 : UInt64 := 0xd224c1163db9c200
 def LOADER_UP_W3 : UInt64 := 0x00008004107a53c0
+/-- `Sysvar1nstructions1111111111111111111111111` as 4 LE `UInt64` words (v4). -/
+def IXS_W0 : UInt64 := 0x66d17b1817d5a706
+def IXS_W1 : UInt64 := 0xc0c2fd5504d4da35
+def IXS_W2 : UInt64 := 0xa57556218fc624c1
+def IXS_W3 : UInt64 := 0x000000085fcbbadb
+/-- Op 7 data (v4): `[7, snapshot:[u8;32], deadlineSlot:u64]`. -/
+def XFER_DATA_LEN : UInt64 := 41
 
 -- Error band 980-999 (specs/README.md).
 namespace CErr
@@ -87,7 +96,9 @@ namespace CErr
   def mintMismatch  : UInt64 := 990 -- nftMint != crec.nftMint
   def badCfg        : UInt64 := 991 -- cfg is not the initialised custody config (v2)
   def notUpgradeAuth : UInt64 := 992 -- InitConfig signer is not this program's upgrade authority (v2)
-  def guardFailed   : UInt64 := 993 -- Op 7 buyer guard: the portfolio no longer matches the state the buyer agreed to (v3)
+  def snapshotMismatch : UInt64 := 993 -- Op 7: sha256(pfl key ‖ all 976 portfolio bytes) != the buyer's committed snapshot (v4)
+  def saleExpired   : UInt64 := 994 -- Op 7: Clock.slot > the committed deadline slot (v4)
+  def notLastIx     : UInt64 := 995 -- Op 7: not the last top-level instruction of its transaction / not the Instructions sysvar (v4)
 end CErr
 
 /-! ### `CustodyCfg` (80 B, v2): the singleton pin of Core and the Dex. -/
@@ -932,43 +943,63 @@ def handleInitConfig (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.createdSlot slot
   log64 EVT_CONFIG slot 0 0 0
 
-/-- 1 iff leg slot `i` of the Core portfolio at `d` is active. -/
-def legActive (d : Ptr) (i : UInt64) : SolanaM UInt64 := do
-  let a ← loadU8 d (PflOff.headerSize + i * PflOff.legStride + LegOff.active)
-  return if a != 0 then 1 else 0
+/-- The Op 7 sale commitment (v4, council lean-custody-r3 finding 1, replacing the v3 field guard that ignored locked margin,
+    posPnl and leg identity). `snapPtr` points at 32 bytes of instruction data: refuse (993) unless
+    `sha256(pfl.key ‖ pfl.data[0..976])` equals them. The hash covers EVERY byte of the Core portfolio (header: capital,
+    totalLockedMm, totalMm, totalIm, matcherCtx, ...; all 8 leg slots: active, side, market, rawBasis, entryK, posPnl, cached
+    margins, lastRefreshSlot, lockedMm), so the portfolio the buyer receives is exactly the one whose bytes the buyer checked:
+    any change between the buyer's check and the landing (a withdraw, a trade, a close, a flip, a deposit, a refresh, a
+    liquidation, a trade through a bound matcher) makes the sale fail. There is no field list to route around. -/
+@[noinline] def checkSaleSnapshot (pfl : AccountView) (snapPtr : Ptr) : SolanaM Unit := do
+  SolanaM.require ((← AccountView.dataLen pfl) == PflOff.size) CErr.pflMismatch
+  let buf ← stackAlloc 72
+  let vec := buf + 40
+  storeU64 vec 0  (AccountView.keyPtr pfl);  storeU64 vec 8  32
+  storeU64 vec 16 (AccountView.dataPtr pfl); storeU64 vec 24 PflOff.size
+  let rc ← sysSha256 vec 2 buf
+  SolanaM.require (rc == 0) Err.invalidAccountData
+  SolanaM.require (← keyAtEq snapPtr buf) CErr.snapshotMismatch
 
-/-- Number of active leg slots (0..8). Core never maintains the header `legCount` byte (only test fixtures set it), so the
-    guard counts the slots' own `active` flags. A flat but still active slot counts: the buyer's guard is conservative. -/
-def countActiveLegs (d : Ptr) : SolanaM UInt64 := do
-  return (← legActive d 0) + (← legActive d 1) + (← legActive d 2) + (← legActive d 3) +
-         (← legActive d 4) + (← legActive d 5) + (← legActive d 6) + (← legActive d 7)
+/-- v4 (council lean-custody-r3 finding 2): Op 7 is the LAST top-level instruction of its transaction. The buyer (destOwner)
+    co-signs the whole transaction, and once Op 7 has run the buyer is the holder; a later instruction of the same transaction
+    could otherwise use the buyer's signature as a holder signature (e.g. a custody Withdraw to the seller's account).
+    `ixSysvar` must be the Instructions sysvar (`Sysvar1nstructions1…`, contents written by the runtime): its first u16 is the
+    number of top-level instructions and its last u16 the index of the one running now. Byte loads only (any alignment). -/
+@[noinline] def requireLastInstruction (ixSysvar : AccountView) : SolanaM Unit := do
+  let k := AccountView.keyPtr ixSysvar
+  SolanaM.require ((← loadU64 k 0) == IXS_W0 && (← loadU64 k 8) == IXS_W1 &&
+                   (← loadU64 k 16) == IXS_W2 && (← loadU64 k 24) == IXS_W3) CErr.notLastIx
+  let len ← AccountView.dataLen ixSysvar
+  SolanaM.require (len >= 4) CErr.notLastIx
+  let d := AccountView.dataPtr ixSysvar
+  let num := (← loadU8 d 0).toUInt64 + (← loadU8 d 1).toUInt64 * 256
+  let cur := (← loadU8 d (len - 2)).toUInt64 + (← loadU8 d (len - 1)).toUInt64 * 256
+  SolanaM.require (cur + 1 == num) CErr.notLastIx
 
-/-- The optional Op 7 buyer guard (v3, council lean-custody-r2 finding 1). Ix data is either `[7]` (no guard) or
-    `[7, minCapital:u64, maxTotalIm:u64, maxLegs:u8]` (18 B): refuse unless the portfolio's `capital >= minCapital`,
-    `totalIm <= maxTotalIm` and the number of active leg slots `<= maxLegs`. The holder (seller) signs the instruction, so the buyer checks the
-    guard bytes in the transaction before co-signing the payment; the guard then holds at execution time, so a seller who
-    withdraws, trades or adds legs between the buyer's check and the landing makes the whole transaction fail. Any other
-    data length is refused (987). -/
-def checkTransferGuard (pfl : AccountView) (ix : LeanSVM.ByteSlice) : SolanaM Unit := do
-  if ix.len == 1 then
-    pure ()
-  else
-    SolanaM.require (ix.len == 18) CErr.badParams
-    let d := AccountView.dataPtr pfl
-    SolanaM.require ((← loadU64 d PflOff.capital) >= (← loadU64 ix.ptr 1)) CErr.guardFailed
-    SolanaM.require ((← loadU64 d PflOff.totalIm) <= (← loadU64 ix.ptr 9)) CErr.guardFailed
-    SolanaM.require ((← countActiveLegs d) <= (← loadU8 ix.ptr 17).toUInt64) CErr.guardFailed
+/-- v4: the sale deadline. `Clock.slot <= deadlineSlot` (the u64 at data offset 33), else 994, so a co-signed sale cannot be held
+    (e.g. on a durable nonce) and landed after the market moved. -/
+def requireBeforeDeadline (ix : LeanSVM.ByteSlice) : SolanaM Unit := do
+  SolanaM.require ((← getSlot) <= (← loadU64 ix.ptr 33)) CErr.saleExpired
+
+/-- v4 (council lean-custody-r3 finding 4): read-back after the Op 22 clear CPI: the portfolio's 32-byte `matcherCtx` is zero. -/
+def requireMatcherCleared (pfl : AccountView) : SolanaM Unit := do
+  let d := AccountView.dataPtr pfl
+  SolanaM.require ((← loadU64 d PflOff.matcherCtx) == 0 && (← loadU64 d (PflOff.matcherCtx + 8)) == 0 &&
+                   (← loadU64 d (PflOff.matcherCtx + 16)) == 0 && (← loadU64 d (PflOff.matcherCtx + 24)) == 0) CErr.birthMismatch
 
 /-- Op 7 (`Transfer`, v2): the ONLY way the position NFT changes hands. Atomically: (1) clear the custody portfolio's
     Core matcher binding (Op 22 without a ctx), so no binding made by the old holder survives the sale (council
     lean-custody-r1 finding 1); (2) thaw `holderTok`; (3) move the NFT to `destTok` (holder signs); (4) freeze
     `destTok`. `destTok` is any fresh NFT-mint token account (any owner, e.g. a buyer or an escrow PDA).
-    Accounts (10, v3): prefix(5) with `holderTok (W)`, `5. pfl (W)`, `6. nftMint`, `7. destTok (W)`, `8. tokProg`,
-    `9. destOwner (S)` (v3: the destination token account's owner, who must sign). Ix data: `[7]` or the guarded
-    `[7, minCapital:u64, maxTotalIm:u64, maxLegs:u8]` (see `checkTransferGuard`). -/
+    Accounts (11, v4): prefix(5) with `holderTok (W)`, `5. pfl (W)`, `6. nftMint`, `7. destTok (W)`, `8. tokProg`,
+    `9. destOwner (S)` (v3: the destination token account's owner, who must sign), `10. ixSysvar` (v4: the Instructions sysvar).
+    Ix data (41 B, v4, required): `[7, snapshot:[u8;32], deadlineSlot:u64]`; any other length 987. Before anything moves:
+    Op 7 is the last top-level instruction (995), `Clock.slot <= deadlineSlot` (994) and the portfolio is byte-exactly the
+    committed snapshot (993, `checkSaleSnapshot`). A buyer co-signs only a sale whose snapshot is the hash of the bytes they
+    checked; a gift or a move to one's own other key commits to the current bytes (the client reads them). -/
 def handleTransfer (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 10 && ix.len >= 1) Err.invalidInstructionData
+  SolanaM.require (n >= 11 && ix.len >= 1) Err.invalidInstructionData
   let holder    ← AccountView.nextCursor crec
   let holderTok ← AccountView.nextCursor holder
   let percProg  ← AccountView.nextCursor holderTok
@@ -978,8 +1009,10 @@ def handleTransfer (input : Ptr) : SolanaM Unit := do
   let destTok   ← AccountView.nextCursor nftMint
   let tokProg   ← AccountView.nextCursor destTok
   let destOwner ← AccountView.nextCursor tokProg
+  let ixSysvar  ← AccountView.nextCursor destOwner
   checkHolder crec holder holderTok percProg custPda progId
   requireNonDup pfl; requireNonDup nftMint; requireNonDup destTok; requireNonDup tokProg; requireNonDup destOwner
+  requireNonDup ixSysvar
   let rData := AccountView.dataPtr crec
   requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch
   requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch
@@ -990,11 +1023,15 @@ def handleTransfer (input : Ptr) : SolanaM Unit := do
   -- holds (custody PDA, a program id, the portfolio, ...).
   SolanaM.require (← AccountView.isSigner destOwner) Err.missingRequiredSignature
   -- (mutant: destOwner not tied to destTok)
-  -- v3 (finding 1): the optional buyer guard, checked on the portfolio as it is NOW (after any earlier instruction of
-  -- the same transaction), before anything moves.
-  checkTransferGuard pfl ix
+  -- v4 (council lean-custody-r3): the required sale commitment, checked on the portfolio as it is NOW (after any earlier
+  -- instruction of the same transaction), before anything moves.
+  SolanaM.require (ix.len == XFER_DATA_LEN) CErr.badParams
+  requireLastInstruction ixSysvar
+  requireBeforeDeadline ix
+  checkSaleSnapshot pfl (ix.ptr + 1)
   let bump ← loadU8 rData RecOff.bump
   cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) bump
+  requireMatcherCleared pfl
   cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump
   tokenTransferChecked tokProg holderTok nftMint destTok holder 1 0
   cpiFreezeThaw tokProg destTok nftMint custPda 10 (AccountView.keyPtr crec) bump

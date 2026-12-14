@@ -10,15 +10,20 @@
 #  CustNoPin       = Open does not check percProg/dex against the cfg pins               -> O0.foreign-dex/unpinned-core, F2a/F2b go RED
 #  CustNoUpgAuth   = InitConfig does not check the upgrade authority                     -> CF0.non-upgrade-authority-cannot-pin goes RED
 #  v3 (council lean-custody-r2):
-#  CustNoGuard      = Op 7 does not check the buyer guard                                -> findings2 G1/G2/G4/G5a/G5b RED
 #  CustNoDestSigner = Op 7 does not require destOwner to sign                            -> findings2 D1/D2 RED
 #  CustNoDestOwnerKey = Op 7 does not tie destOwner to destTok's token owner             -> findings2 D3 RED
 #  CustNoInitCanon  = InitConfig accepts a non-canonical cfg address / bump              -> findings2 C0 RED
 #  CustNoOpenCanon  = Open accepts any program-owned PCCF account as cfg                 -> findings2 C1 RED
-#  CustNoCfgChecks  = checkCfg without the owner / size / magic checks                   -> findings2 C2-C4 RED
-#  CustNoFreshDeleg = checkFreshNftTokAcct without the delegate / close-authority check  -> findings2 D4-D6 RED
+#  CustNoCfgChecks  = checkCfg without the owner / size / magic checks                   -> findings2 C6-C8 RED (C2-C4 are also refused by the canonical-address check, so they do not catch it)
+#  CustNoFreshDelegate  = checkFreshNftTokAcct without the delegate check (close-authority check kept) -> findings2 D4, D6 RED
+#  CustNoFreshCloseAuth = checkFreshNftTokAcct without the close-authority check (delegate check kept) -> findings2 D5 RED
 #  CustNoCloseTok   = Close does not close the NFT token account (rent stays)            -> findings F3c, main K6 RED
 #  CustNoCloseThaw  = Close does not thaw before the burn                                -> main K rows RED (burn of a frozen account refused)
+#  v4 (council lean-custody-r3, lane lean-custody-fix3; the v3 field guard and its CustNoGuard mutant are gone):
+#  CustNoSnapshot   = Op 7 does not compare the portfolio hash with the committed snapshot -> findings3 V1/V2/T1, findings2 G1/G2/G5a/G5b RED
+#  CustNoSnapLen    = Op 7 accepts the bare [7] and skips every v4 check for it         -> findings3 T2, findings2 G2b RED
+#  CustNoDeadline   = Op 7 does not check the deadline slot                            -> findings3 E1 RED
+#  CustNoLastIx     = Op 7 need not be the last instruction (no Instructions-sysvar check) -> findings3 W4/E2 RED
 # Usage: ./make-variants-custody.sh   (builds build/custody_<variant>.so, logs/elf-custody-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
@@ -41,25 +46,31 @@ variant('CustNoPda', [("""  SolanaM.require (!(← AccountView.isSigner custPda)
   -- NFT mint""")])
 variant('CustNoPflBind', [], regex=[(r'^.*CErr\.pflMismatch.*\n','  -- (mutant: portfolio pin removed)\n')])
 # v2 mutants (council lean-custody-r1 fixes)
-variant('CustNoXferClear', [("  cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) bump\n  cpiFreezeThaw tokProg holderTok nftMint custPda 11","  -- (mutant: Transfer keeps the matcher binding)\n  cpiFreezeThaw tokProg holderTok nftMint custPda 11")])
+variant('CustNoXferClear', [("  cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) bump\n  requireMatcherCleared pfl\n  cpiFreezeThaw tokProg holderTok nftMint custPda 11","  -- (mutant: Transfer keeps the matcher binding; v4: clear and read-back both removed)\n  cpiFreezeThaw tokProg holderTok nftMint custPda 11")])
 variant('CustNoFreeze', [("  cpiFreezeThaw tokProg openerTok nftMint custPda 10 (AccountView.keyPtr crec) bump\n","  -- (mutant: NFT account not frozen at Open)\n"),
   ("  SolanaM.require ((← loadU64 t 64) == 1 && (← loadU8 t 108) == TOK_FROZEN) CErr.birthMismatch\n","  -- (mutant)\n"),
   ("(← loadU64 tData 64) (← loadU8 tData 108)) CErr.notHolder","(← loadU64 tData 64) 2) CErr.notHolder")])
 variant('CustNoPin', [("  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) CErr.progMismatch\n  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) CErr.dexMismatch\n","  -- (mutant: Core/Dex pins not checked)\n")])
 variant('CustNoUpgAuth', [("  SolanaM.require (← keyAtEq (pdData + 13) (AccountView.keyPtr authority)) CErr.notUpgradeAuth\n","  -- (mutant: upgrade authority not checked)\n")])
 # v3 mutants (council lean-custody-r2 fixes)
-variant('CustNoGuard', [("  checkTransferGuard pfl ix\n","  -- (mutant: buyer guard not checked)\n")])
 variant('CustNoDestSigner', [("  SolanaM.require (← AccountView.isSigner destOwner) Err.missingRequiredSignature\n","  -- (mutant: destOwner need not sign)\n")])
 variant('CustNoDestOwnerKey', [("  requireKeyEq (AccountView.dataPtr destTok + 32) (AccountView.keyPtr destOwner) CErr.badTokenAcct\n","  -- (mutant: destOwner not tied to destTok)\n")])
 variant('CustNoInitCanon', [("  SolanaM.require ((← requireCanonicalCfg cfg progId) == bump) CErr.badCfg\n","  -- (mutant: InitConfig takes any bump)\n")])
 variant('CustNoOpenCanon', [("  let _ ← requireCanonicalCfg cfg progId\n","  -- (mutant: cfg address not checked at Open)\n")])
 variant('CustNoCfgChecks', [("  SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) CErr.badCfg\n  SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) CErr.badCfg\n  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_CCFG) CErr.badCfg\n","  -- (mutant: cfg owner / size / magic not checked)\n")])
-variant('CustNoFreshDeleg', [("  SolanaM.require ((← loadU32 tData 72) == 0 && (← loadU8 tData 129) == 0) CErr.badTokenAcct -- delegate / close auth None\n","  -- (mutant: delegate / close authority allowed)\n")])
+variant('CustNoFreshDelegate', [("  SolanaM.require ((← loadU32 tData 72) == 0 && (← loadU8 tData 129) == 0) CErr.badTokenAcct -- delegate / close auth None\n","  SolanaM.require ((← loadU8 tData 129) == 0) CErr.badTokenAcct -- (mutant: delegate allowed)\n")])
+variant('CustNoFreshCloseAuth', [("  SolanaM.require ((← loadU32 tData 72) == 0 && (← loadU8 tData 129) == 0) CErr.badTokenAcct -- delegate / close auth None\n","  SolanaM.require ((← loadU32 tData 72) == 0) CErr.badTokenAcct -- (mutant: close authority allowed)\n")])
+# v4 mutants (council lean-custody-r3 fixes)
+variant('CustNoSnapshot', [("  checkSaleSnapshot pfl (ix.ptr + 1)\n","  -- (mutant: snapshot not compared)\n")])
+variant('CustNoSnapLen', [("  SolanaM.require (ix.len == XFER_DATA_LEN) CErr.badParams\n  requireLastInstruction ixSysvar\n  requireBeforeDeadline ix\n  checkSaleSnapshot pfl (ix.ptr + 1)\n",
+  "  if ix.len != 1 then  -- (mutant: the bare [7] skips the commitment)\n    SolanaM.require (ix.len == XFER_DATA_LEN) CErr.badParams\n    requireLastInstruction ixSysvar\n    requireBeforeDeadline ix\n    checkSaleSnapshot pfl (ix.ptr + 1)\n")])
+variant('CustNoDeadline', [("  requireBeforeDeadline ix\n","  -- (mutant: deadline not checked)\n")])
+variant('CustNoLastIx', [("  requireLastInstruction ixSysvar\n","  -- (mutant: Op 7 need not be last)\n")])
 variant('CustNoCloseTok', [("  cpiCloseTokAcct tokProg holderTok holder holder\n","  -- (mutant: NFT token account not closed)\n")])
 variant('CustNoCloseThaw', [("  cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump\n  tokenBurn tokProg holderTok nftMint holder 1\n","  tokenBurn tokProg holderTok nftMint holder 1\n")])
 PY
 : > logs/elf-custody-variants.log
-for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoGuard CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDeleg CustNoCloseTok CustNoCloseThaw; do
+for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx; do
   n=custody_$(echo ${v#Cust} | tr A-Z a-z)
   ./build-custody.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-custody-variants.log
 done

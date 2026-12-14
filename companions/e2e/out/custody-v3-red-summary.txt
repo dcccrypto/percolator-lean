@@ -1,3 +1,5 @@
+# STALE (council lean-custody-r3 finding 5): first v3 sweep, run BEFORE rows C6-C8 existed, so nocfgchecks shows findings2 30/0 here.
+# Authoritative v3 sweep: custody-v3-red-summary-rerun.txt (nocfgchecks findings2 30 ok / 3 failed). v4 sweep: custody-v4-red-summary.txt.
 noholder f73f06d1f37c14ac | main: CUSTODY E2E: 58 ok / 15 failed (fatal) | findings: CUSTODY FINDINGS E2E (ABI v2): 13 ok / 2 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v3): 30 ok / 0 failed
     FAIL T3.eve-with-alices-token: eve signs as holder but the token account belongs to alice: LANDED, expected er
     FAIL T3.eve-empty-account-of-right-mint: eve's own NFT-mint token account with amount 0: refused with 107 (wan
