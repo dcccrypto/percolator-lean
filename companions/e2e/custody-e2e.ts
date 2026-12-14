@@ -14,16 +14,17 @@ import {
 import {
   TOKEN_PROGRAM_ID, MINT_SIZE, ACCOUNT_SIZE, createAccount as createTokAccount, mintTo, getAccount, getMint, transfer as splTransfer,
   createInitializeMint2Instruction, createInitializeAccount3Instruction, createMintToInstruction, createSetAuthorityInstruction, AuthorityType,
+  createTransferInstruction, createBurnInstruction, createApproveInstruction, createCloseAccountInstruction, createMint,
 } from "@solana/spl-token";
 import {
-  deriveDexVault, createMarket, initPortfolio, depositCollateral, refreshLeg,
+  deriveDexVault, createMarket, initPortfolio, depositCollateral, refreshLeg, initDex,
 } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { oracleAmmTradeFresh, realizeFlatLegs } from "../../work/percolator-cli-local/src/lean/refresh.js";
 import { parseDex, parseMarket, parsePortfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
-import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../work/percolator-cli-local/src/lean/constants.js";
+import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, DEX_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
 import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 import * as custody from "../client/custody.js";
-import { CERR, CUSTODY_REC_SIZE, deriveCustodyPda, parseCustodyRec, Holder } from "../client/custody.js";
+import { CERR, CUSTODY_REC_SIZE, deriveCustodyPda, parseCustodyRec, Holder, deriveCfgPda, parseCustodyCfg, deriveProgramData } from "../client/custody.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
@@ -55,6 +56,15 @@ async function expectFail(id: string, ixs: TransactionInstruction[], signers: Ke
     check(id, got === code, `${why}: refused with ${got ?? "non-custom error: " + errText(e).slice(0, 160)} (want ${code})`);
   }
 }
+/** expect the transaction to be refused with an exact BUILTIN error at instruction `ixIndex` (text of the runtime's
+ *  InstructionError, e.g. "missing required signature for instruction"), not just any error. */
+async function expectBuiltin(id: string, ixs: TransactionInstruction[], signers: Keypair[], ixIndex: number, text: string, why: string) {
+  try { await send(ixs, signers); check(id, false, `${why}: LANDED, expected "${text}"`); }
+  catch (e: any) { const t = errText(e).replace(/\s+/g, " "); const want = `Error processing Instruction ${ixIndex}: ${text}`;
+    check(id, t.includes(want), `${why}: ${t.includes(want) ? `refused with "${want}"` : `got: ${t.slice(0, 200)}`}`); }
+}
+/** SPL Token error codes used below (spl-token TokenError): 4 OwnerMismatch, 5 FixedSupply, 17 AccountFrozen. */
+const SPL = { ownerMismatch: 4, fixedSupply: 5, accountFrozen: 17 } as const;
 /** expect the transaction to be refused (any error, e.g. a builtin ProgramError or a token-program error). */
 async function expectRefused(id: string, ixs: TransactionInstruction[], signers: Keypair[], why: string) {
   try { await send(ixs, signers); check(id, false, `${why}: LANDED`); }
@@ -90,6 +100,22 @@ async function main() {
   }
   await conservation("C1.conservation-start");
 
+  // ---------------- CF: v2 config: the custody upgrade authority (funder deployed it) pins Toly's Core + our Dex, once
+  const [CFG] = deriveCfgPda(CP);
+  {
+    const eveA = Keypair.generate();
+    await send([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: eveA.publicKey, lamports: 50_000_000 })], []);
+    await expectFail("CF0.non-upgrade-authority-cannot-pin", [custody.initConfig(CP, { authority: eveA.publicKey, percolator: P, dex: DEX })], [eveA], CERR.notUpgradeAuth,
+      "eve (not the custody upgrade authority) tries to pin a Core/Dex of her choice");
+    await expectFail("CF0.foreign-programdata", [custody.initConfig(CP, { authority: funder.publicKey, percolator: P, dex: DEX, programData: deriveProgramData(P) })], [], CERR.notUpgradeAuth,
+      "the Core program's ProgramData passed instead of custody's");
+    await send([custody.initConfig(CP, { authority: funder.publicKey, percolator: P, dex: DEX })], []);
+    const cfg = parseCustodyCfg(await acct(CFG));
+    check("CF1.config-pinned", cfg.percolator.equals(P) && cfg.dex.equals(DEX), `cfg ${CFG.toBase58().slice(0, 8)}… pins Core ${cfg.percolator.toBase58().slice(0, 8)}… and Dex ${cfg.dex.toBase58().slice(0, 8)}…`);
+    await expectBuiltin("CF2.config-one-shot", [custody.initConfig(CP, { authority: funder.publicKey, percolator: P, dex: DEX })], [], 0, "instruction requires an uninitialized account",
+      "a second InitConfig (even by the upgrade authority)");
+  }
+
   const alice = Keypair.generate(), bob = Keypair.generate(), carol = Keypair.generate(), eve = Keypair.generate();
   const feeSink = Keypair.generate(), oracle = Keypair.generate();
   const tokFor = async (owner: PublicKey) => createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" });
@@ -108,55 +134,74 @@ async function main() {
 
   // ---------------- O: Open (portfolio owner = custody PDA, NFT minted to alice, supply locked at 1)
   type OOpts = { mintAuth?: (pda: PublicKey) => PublicKey; freeze?: PublicKey | null; decimals?: number; tokOwner?: PublicKey; pdaOverride?: PublicKey; pdaSigner?: Keypair;
-    preinitOwner?: Keypair; opener?: Keypair; openerSigns?: boolean; pdaSigns?: boolean };
+    preinitOwner?: Keypair; opener?: Keypair; openerSigns?: boolean; pdaSigns?: boolean; core?: PublicKey; dex?: PublicKey };
   const mkOpen = async (o: OOpts = {}) => {
     const opener = o.opener ?? alice;
-    const rec = await newAcct(CP, CUSTODY_REC_SIZE), pfl = await newAcct(P, PORTFOLIO_SIZE), nft = Keypair.generate(), tok = Keypair.generate();
+    const rec = await newAcct(CP, CUSTODY_REC_SIZE), pfl = await newAcct(o.core ?? P, PORTFOLIO_SIZE), nft = Keypair.generate(), tok = Keypair.generate();
     const [pda, bump] = deriveCustodyPda(CP, rec.kp.publicKey);
     const mintIxs = [
       SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: nft.publicKey, lamports: await rentFor(MINT_SIZE), space: MINT_SIZE, programId: TOKEN_PROGRAM_ID }),
-      createInitializeMint2Instruction(nft.publicKey, o.decimals ?? 0, (o.mintAuth ?? ((p) => p))(pda), o.freeze === undefined ? null : o.freeze, TOKEN_PROGRAM_ID),
+      createInitializeMint2Instruction(nft.publicKey, o.decimals ?? 0, (o.mintAuth ?? ((p) => p))(pda), o.freeze === undefined ? pda : o.freeze, TOKEN_PROGRAM_ID),
       SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: tok.publicKey, lamports: await rentFor(ACCOUNT_SIZE), space: ACCOUNT_SIZE, programId: TOKEN_PROGRAM_ID }),
       createInitializeAccount3Instruction(tok.publicKey, nft.publicKey, o.tokOwner ?? opener.publicKey, TOKEN_PROGRAM_ID),
     ];
     const pre = o.preinitOwner ? [initPortfolio(P, { dex: DEX, portfolio: pfl.kp.publicKey, owner: o.preinitOwner.publicKey })] : [];
-    const openIx = custody.open(CP, { rec: rec.kp.publicKey, opener: opener.publicKey, percolator: P, custodyPda: o.pdaOverride ?? pda, dex: DEX, portfolio: pfl.kp.publicKey,
-      nftMint: nft.publicKey, openerTok: tok.publicKey, tokenProgram: TOKEN_PROGRAM_ID, bump, openerSigns: o.openerSigns, custodyPdaSigns: o.pdaSigns });
-    const signers = [rec.kp, pfl.kp, nft, tok, ...(o.openerSigns === false ? [] : [opener]), ...(o.pdaSigner ? [o.pdaSigner] : []), ...(o.preinitOwner ? [o.preinitOwner] : [])];
-    return { rec, pfl, nft, tok, pda, bump, ixs: [rec.ix, pfl.ix, ...mintIxs, ...pre, openIx], setup: [rec.ix, pfl.ix, ...mintIxs], openIx, signers, setupSigners: [rec.kp, pfl.kp, nft, tok], opener };
+    const openIx = custody.open(CP, { rec: rec.kp.publicKey, opener: opener.publicKey, percolator: o.core ?? P, custodyPda: o.pdaOverride ?? pda, dex: o.dex ?? DEX, portfolio: pfl.kp.publicKey,
+      nftMint: nft.publicKey, openerTok: tok.publicKey, tokenProgram: TOKEN_PROGRAM_ID, bump, cfg: CFG, openerSigns: o.openerSigns, custodyPdaSigns: o.pdaSigns });
+    // v2 Open has 10 accounts: the fresh accounts go in their own (first) transaction, Open in the second (1232 B limit)
+    const openSigners = [rec.kp, ...(o.openerSigns === false ? [] : [opener]), ...(o.pdaSigner ? [o.pdaSigner] : []), ...(o.preinitOwner ? [o.preinitOwner] : [])];
+    const run = async () => { await send([rec.ix, pfl.ix, ...mintIxs], [rec.kp, pfl.kp, nft, tok]); return send([...pre, openIx], openSigners); };
+    return { rec, pfl, nft, tok, pda, bump, setup: [rec.ix, pfl.ix, ...mintIxs], openIx, openTail: [...pre, openIx], openSigners, run, setupSigners: [rec.kp, pfl.kp, nft, tok], opener };
   };
-  { const t = await mkOpen({ mintAuth: () => alice.publicKey }); await expectFail("O0.mint-authority-not-custody-pda", t.ixs, t.signers, CERR.badMint, "NFT mint authority is alice, not the custody PDA (she could mint more)"); }
-  { const t = await mkOpen({ freeze: eve.publicKey }); await expectFail("O0.mint-has-freeze-authority", t.ixs, t.signers, CERR.badMint, "NFT mint has a freeze authority (eve could freeze the holder)"); }
-  { const t = await mkOpen({ decimals: 6 }); await expectFail("O0.mint-decimals-6", t.ixs, t.signers, CERR.badMint, "NFT mint with 6 decimals"); }
-  { const t = await mkOpen({ tokOwner: eve.publicKey }); await expectFail("O0.opener-token-not-openers", t.ixs, t.signers, CERR.badTokenAcct, "the token account to mint into is eve's, not the opener's"); }
-  { const other = await newAcct(CP, CUSTODY_REC_SIZE); const t = await mkOpen({ pdaOverride: deriveCustodyPda(CP, other.kp.publicKey)[0] });
-    await expectFail("O0.pda-of-another-record", t.ixs, t.signers, CERR.badPda, "custody PDA derived from a different record"); }
-  { const t = await mkOpen({ mintAuth: () => eve.publicKey, pdaOverride: eve.publicKey, pdaSigner: eve, pdaSigns: true });
-    await expectFail("O0.pda-is-a-wallet-that-signs", t.ixs, t.signers, CERR.badPda, "portfolio owner = eve's own key (she signs): she would keep control after selling the NFT"); }
+  /** create the fresh accounts, then expect the Open transaction to fail with custom `code` */
+  const openFail = async (id: string, t: Awaited<ReturnType<typeof mkOpen>>, code: number, why: string) => {
+    await send(t.setup, t.setupSigners); await expectFail(id, t.openTail, t.openSigners, code, why); };
+  await send([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: eve.publicKey, lamports: 50_000_000 })], []);
+  await openFail("O0.mint-authority-not-custody-pda", await mkOpen({ mintAuth: () => alice.publicKey }), CERR.badMint, "NFT mint authority is alice, not the custody PDA (she could mint more)");
+  await openFail("O0.mint-has-freeze-authority", await mkOpen({ freeze: eve.publicKey }), CERR.badMint, "NFT mint freeze authority is eve, not the custody PDA (eve could freeze/thaw the holder)");
+  await openFail("O0.mint-without-freeze-authority", await mkOpen({ freeze: null }), CERR.badMint, "v2: NFT mint without a freeze authority (custody could not lock the NFT account; plain transfers/burns would bypass it)");
+  await openFail("O0.mint-decimals-6", await mkOpen({ decimals: 6 }), CERR.badMint, "NFT mint with 6 decimals");
+  await openFail("O0.opener-token-not-openers", await mkOpen({ tokOwner: eve.publicKey }), CERR.badTokenAcct, "the token account to mint into is eve's, not the opener's");
+  { const other = await newAcct(CP, CUSTODY_REC_SIZE);
+    await openFail("O0.pda-of-another-record", await mkOpen({ pdaOverride: deriveCustodyPda(CP, other.kp.publicKey)[0] }), CERR.badPda, "custody PDA derived from a different record"); }
+  await openFail("O0.pda-is-a-wallet-that-signs", await mkOpen({ mintAuth: () => eve.publicKey, pdaOverride: eve.publicKey, pdaSigner: eve, pdaSigns: true }), CERR.badPda,
+    "portfolio owner = eve's own key (she signs): she would keep control after selling the NFT");
+  // v2 pins (finding 2): a Dex that is not the pinned one, and a "Core" that is not the pinned one
+  { const fakeUsdc = await createMint(conn, funder, funder.publicKey, null, 6, Keypair.generate(), { commitment: "confirmed" });
+    const fd = await newAcct(P, DEX_SIZE);
+    await send([fd.ix, initDex(P, { dex: fd.kp.publicKey, admin: funder.publicKey, mint: fakeUsdc, decimals: 6 })], [fd.kp]);
+    await openFail("O0.foreign-dex-refused", await mkOpen({ dex: fd.kp.publicKey }), CERR.dexMismatch, "a genuine Dex on the real Core but not the pinned one (eve's own Dex with a worthless quote mint)"); }
+  { const vaultProg = new PublicKey(mani.percolatorVault);
+    await openFail("O0.unpinned-core-refused", await mkOpen({ core: vaultProg }), CERR.progMismatch, "percProg = another executable program (not the pinned Core)"); }
   { const t = await mkOpen(); await send(t.setup, t.setupSigners);               // accounts created in their own transaction ...
     await send([initPortfolio(P, { dex: DEX, portfolio: t.pfl.kp.publicKey, owner: eve.publicKey })], [eve]); // ... eve initialises the portfolio first
-    await expectRefused("O0.portfolio-front-run", [t.openIx], [t.rec.kp, alice], "Open on a portfolio eve already initialised for herself: Core refuses InitPortfolio"); }
-  { const t = await mkOpen({ openerSigns: false }); await expectRefused("O0.opener-must-sign", t.ixs, t.signers, "the opener account is not flagged as a signer"); }
+    await expectBuiltin("O0.portfolio-front-run", [t.openIx], [t.rec.kp, alice], 0, "instruction requires an uninitialized account", "Open on a portfolio eve already initialised for herself: Core's InitPortfolio refuses (inside custody Open)"); }
+  { const t = await mkOpen({ openerSigns: false }); await send(t.setup, t.setupSigners);
+    await expectBuiltin("O0.opener-must-sign", t.openTail, t.openSigners, 0, "missing required signature for instruction", "the opener account is not flagged as a signer"); }
 
   const O1 = await mkOpen();
-  await send(O1.ixs, O1.signers);
+  await O1.run();
   const REC = O1.rec.kp.publicKey, PFL = O1.pfl.kp.publicKey, NFT = O1.nft.publicKey, ATOK = O1.tok.publicKey, PDA = O1.pda;
   {
     const rec = parseCustodyRec(await acct(REC)), pf = parsePortfolio(await acct(PFL)), mint = await getMint(conn, NFT, "confirmed"), a = await getAccount(conn, ATOK, "confirmed");
     check("O1.open-birth", pf.owner.equals(PDA) && pf.dex.equals(DEX) && rec.portfolio.equals(PFL) && rec.nftMint.equals(NFT) && rec.percolator.equals(P) && rec.dex.equals(DEX) && rec.bump === O1.bump,
       `portfolio ${PFL.toBase58().slice(0, 8)}… owner = custody PDA ${PDA.toBase58().slice(0, 8)}… (not alice); record binds (core, dex, portfolio, nft mint), bump ${rec.bump}`);
-    check("O1.nft-supply-locked", mint.supply === 1n && mint.decimals === 0 && mint.mintAuthority === null && mint.freezeAuthority === null && a.amount === 1n && a.owner.equals(alice.publicKey),
-      `NFT mint ${NFT.toBase58().slice(0, 8)}…: supply ${mint.supply}, decimals ${mint.decimals}, mintAuthority ${mint.mintAuthority}, freezeAuthority ${mint.freezeAuthority}; alice holds ${a.amount}`);
+    check("O1.nft-supply-locked", mint.supply === 1n && mint.decimals === 0 && mint.mintAuthority === null && !!mint.freezeAuthority?.equals(PDA) && a.amount === 1n && a.owner.equals(alice.publicKey) && a.isFrozen,
+      `NFT mint ${NFT.toBase58().slice(0, 8)}…: supply ${mint.supply}, decimals ${mint.decimals}, mintAuthority ${mint.mintAuthority}, freezeAuthority = custody PDA ${!!mint.freezeAuthority?.equals(PDA)}; alice holds ${a.amount}, frozen ${a.isFrozen}`);
   }
-  await expectRefused("O2.second-mint-refused", [createMintToInstruction(NFT, ATOK, alice.publicKey, 1n)], [alice], "MintTo 1 more NFT (no authority exists)");
-  await expectRefused("O2.mint-authority-cannot-be-reset", [createSetAuthorityInstruction(NFT, alice.publicKey, AuthorityType.MintTokens, alice.publicKey)], [alice], "SetAuthority(MintTokens) on the NFT mint");
+  // O2: exact SPL errors. FixedSupply (5) is what SPL returns ONLY when the mint authority is None; a kept authority
+  // (the nolock mutant) gives OwnerMismatch (4) instead, so these rows discriminate it (council finding 4).
+  const aliceSpare = await createTokAccount(conn, funder, NFT, alice.publicKey, Keypair.generate(), { commitment: "confirmed" }); // not frozen, so SPL reaches the authority check
+  await expectFail("O2.second-mint-refused", [createMintToInstruction(NFT, aliceSpare, alice.publicKey, 1n)], [alice], SPL.fixedSupply, "MintTo 1 more NFT into a fresh (unfrozen) account: SPL FixedSupply (no mint authority exists)");
+  await expectFail("O2.mint-authority-cannot-be-reset", [createSetAuthorityInstruction(NFT, alice.publicKey, AuthorityType.MintTokens, alice.publicKey)], [alice], SPL.fixedSupply, "SetAuthority(MintTokens) on the NFT mint: SPL FixedSupply");
+  { const m = await getMint(conn, NFT, "confirmed"); check("O2.supply-still-1", m.supply === 1n && m.mintAuthority === null, `supply ${m.supply}, mint authority ${m.mintAuthority}`); }
   { const t = await mkOpen(); await send(t.setup, t.setupSigners); // Open again on the SAME record (it signs): new portfolio/NFT accounts are fine, the record is not fresh
-    const again = custody.open(CP, { rec: REC, opener: alice.publicKey, percolator: P, custodyPda: PDA, dex: DEX, portfolio: t.pfl.kp.publicKey, nftMint: t.nft.publicKey, openerTok: t.tok.publicKey, tokenProgram: TOKEN_PROGRAM_ID, bump: O1.bump });
-    await expectRefused("O2.reopen-same-record", [again], [O1.rec.kp, alice], "Open on an already-initialised record"); }
+    const again = custody.open(CP, { rec: REC, opener: alice.publicKey, percolator: P, custodyPda: PDA, dex: DEX, portfolio: t.pfl.kp.publicKey, nftMint: t.nft.publicKey, openerTok: t.tok.publicKey, tokenProgram: TOKEN_PROGRAM_ID, bump: O1.bump, cfg: CFG });
+    await expectBuiltin("O2.reopen-same-record", [again], [O1.rec.kp, alice], 0, "instruction requires an uninitialized account", "Open on an already-initialised record"); }
 
   // a second, unrelated position of alice (used for the cross-position refusals)
   const O2 = await mkOpen();
-  await send(O2.ixs, O2.signers);
+  await O2.run();
   const H1 = (holder: PublicKey, tok: PublicKey): Holder => ({ rec: REC, holder, holderTok: tok, percolator: P, custodyPda: PDA });
 
   // ---------------- D: deposits are permissionless (Core Op 6, no proxy): alice funds, eve gifts 1 USDC
@@ -191,16 +236,33 @@ async function main() {
     await expectFail("T3.record-2-with-portfolio-1", [tradeIx(h2, { pfl: PFL })], [alice, carol], CERR.pflMismatch, "alice's valid NFT #2 + record #2, but position #1's portfolio"); }
   await expectFail("T3.wrong-custody-pda", [tradeIx({ ...H1(alice.publicKey, ATOK), custodyPda: O2.pda })], [alice, carol], CERR.badPda, "custody PDA of record #2 used with record #1");
 
-  // ---------------- X: transfer the NFT to bob: control moves, alice loses it
-  await splTransfer(conn, funder, ATOK, (await createTokAccount(conn, funder, NFT, bob.publicKey, Keypair.generate(), { commitment: "confirmed" })), alice, 1n, [], { commitment: "confirmed" });
-  // find bob's NFT account
-  const bobNft = (await conn.getTokenAccountsByOwner(bob.publicKey, { mint: NFT }, "confirmed")).value[0].pubkey;
-  check("X0.nft-moved", (await tokBal(bobNft)) === 1n && (await tokBal(ATOK)) === 0n, `NFT transferred (plain SPL transfer): bob ${await tokBal(bobNft)}, alice ${await tokBal(ATOK)}; the portfolio owner is unchanged (still the PDA)`);
+  // ---------------- X: sell the NFT to bob. v2: the NFT account is frozen, so ONLY custody Op 7 moves it, and Op 7 clears the
+  // matcher binding alice made while she held it (council finding 1: the binding used to survive the sale)
+  const bobNft = await createTokAccount(conn, funder, NFT, bob.publicKey, Keypair.generate(), { commitment: "confirmed" });
+  await expectFail("X0.plain-spl-transfer-refused", [createTransferInstruction(ATOK, bobNft, alice.publicKey, 1n)], [alice], SPL.accountFrozen, "alice sends the NFT with a plain SPL Transfer (custody would not see the holder change)");
+  await expectFail("X0.burn-outside-close-refused", [createBurnInstruction(ATOK, NFT, alice.publicKey, 1n)], [alice], SPL.accountFrozen, "alice burns the NFT outside Close (would strand the position: nobody could pass the holder gate)");
+  await expectFail("X0.approve-refused", [createApproveInstruction(ATOK, eve.publicKey, alice.publicKey, 1n)], [alice], SPL.accountFrozen, "alice approves a delegate on the NFT account");
+  await expectFail("X0.owner-change-refused", [createSetAuthorityInstruction(ATOK, alice.publicKey, AuthorityType.AccountOwner, bob.publicKey)], [alice], SPL.accountFrozen, "alice hands the token ACCOUNT itself to bob (SetAuthority AccountOwner)");
+  const ctxSeller = Keypair.generate().publicKey;
+  await send([custody.setMatcher(CP, H1(alice.publicKey, ATOK), { portfolio: PFL, matcherCtx: ctxSeller })], [alice]);
+  check("X0.seller-bound-a-matcher", parsePortfolio(await acct(PFL)).matcherCtx.equals(ctxSeller), `alice (holder) bound matcher ctx ${ctxSeller.toBase58().slice(0, 8)}… to the custody portfolio before selling`);
+  const xfer = (h: Holder, dest: PublicKey) => custody.transfer(CP, h, { portfolio: PFL, nftMint: NFT, destTok: dest });
+  await expectFail("X0.non-holder-transfer-refused", [xfer(H1(eve.publicKey, ATOK), bobNft)], [eve], CERR.notHolder, "eve moves alice's NFT through custody");
+  { const usdcAcct = await tokFor(bob.publicKey);
+    await expectFail("X0.dest-not-an-nft-account", [xfer(H1(alice.publicKey, ATOK), usdcAcct)], [alice], CERR.badTokenAcct, "destination is a USDC token account"); }
+  await send([xfer(H1(alice.publicKey, ATOK), bobNft)], [alice]);
+  { const b = await getAccount(conn, bobNft, "confirmed"), a = await getAccount(conn, ATOK, "confirmed");
+    check("X0.nft-moved", b.amount === 1n && b.isFrozen && a.amount === 0n && !a.isFrozen, `custody Transfer: bob ${b.amount} (frozen ${b.isFrozen}), alice ${a.amount} (thawed, closable); the portfolio owner is unchanged (still the PDA)`);
+    check("X0.binding-cleared-on-sale", parsePortfolio(await acct(PFL)).matcherCtx.equals(PublicKey.default), `portfolio.matcherCtx after the sale: ${parsePortfolio(await acct(PFL)).matcherCtx.toBase58()} (alice's binding is gone)`); }
+  await expectFail("X0.old-holder-cannot-rebind", [custody.setMatcher(CP, H1(alice.publicKey, ATOK), { portfolio: PFL, matcherCtx: ctxSeller })], [alice], CERR.notHolder, "alice re-binds her matcher after the sale");
+  const aliceTokAfterSale = ATOK;
   const wd = (h: Holder, dest: PublicKey, amount: bigint, markets: PublicKey[] = [MKT]) => custody.withdraw(CP, h, { dex: DEX, portfolio: PFL, destTok: dest, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, amount, markets });
   const refreshCustody = () => refreshLeg(P, { dex: DEX, market: MKT, portfolio: PFL });
   await expectFail("X1.alice-withdraw-refused", [refreshCustody(), wd(H1(alice.publicKey, ATOK), aliceTok, 10_000_000n)], [alice], CERR.notHolder, "alice (no longer holds the NFT; her token account has 0) withdraws");
   await expectFail("X1.alice-with-bobs-token", [refreshCustody(), wd(H1(alice.publicKey, bobNft), aliceTok, 10_000_000n)], [alice], CERR.notHolder, "alice passes bob's NFT account (owner is bob, she is the signer)");
   await expectFail("X1.alice-trade-refused", [tradeIx(H1(alice.publicKey, ATOK), { mode: TRADE_MODE.CLOSE })], [alice, carol], CERR.notHolder, "alice tries to close the position she sold");
+  { const before = await lamports(alice.publicKey); await send([createCloseAccountInstruction(aliceTokAfterSale, alice.publicKey, alice.publicKey)], [alice]);
+    check("X1.seller-reclaims-empty-account", (await lamports(alice.publicKey)) > before && !(await conn.getAccountInfo(aliceTokAfterSale, "confirmed")), `alice closed her empty (thawed) NFT account after the sale: +${(await lamports(alice.publicKey)) - before} lamports`); }
   const bobBefore = await tokBal(bobTok), capBefore = parsePortfolio(await acct(PFL)).capital;
   await expectFail("X2.stale-leg-refused-by-core", [wd(H1(bob.publicKey, bobNft), bobTok, 50_000_000n)], [bob], 122, "bob withdraws without a same-slot RefreshLeg: Core's freshness rule still applies through custody");
   await send([refreshCustody(), wd(H1(bob.publicKey, bobNft), bobTok, 50_000_000n)], [bob]);
@@ -239,15 +301,15 @@ async function main() {
   await send([wd(H1(bob.publicKey, bobNft), bobTok, cap, [])], [bob]);
   check("K3.all-capital-out", (await tokBal(bobTok)) - preWd === cap && parsePortfolio(await acct(PFL)).capital === 0n, `bob withdrew the remaining ${cap}; custody capital ${parsePortfolio(await acct(PFL)).capital}`);
   await conservation("K4.conservation-before-close");
-  const pflLam = await lamports(PFL), recLam = await lamports(REC);
+  const pflLam = await lamports(PFL), recLam = await lamports(REC), tokLam = await lamports(bobNft);
   await send([closeIx(H1(bob.publicKey, bobNft), bobNft)], [bob]);
   {
     const mint = await getMint(conn, NFT, "confirmed"), bobSol1 = await lamports(bob.publicKey);
-    const pAfter = await conn.getAccountInfo(PFL, "confirmed"), rAfter = await conn.getAccountInfo(REC, "confirmed");
-    check("K5.closed-and-burned", mint.supply === 0n && (await tokBal(bobNft)) === 0n && !pAfter && !rAfter, `NFT burned (supply ${mint.supply}), portfolio and record accounts gone`);
-    check("K6.rent-to-holder", bobSol1 - bobSol0 === pflLam + recLam, `bob received portfolio rent ${pflLam} + record rent ${recLam} = ${pflLam + recLam} lamports (delta ${bobSol1 - bobSol0})`);
+    const pAfter = await conn.getAccountInfo(PFL, "confirmed"), rAfter = await conn.getAccountInfo(REC, "confirmed"), tAfter = await conn.getAccountInfo(bobNft, "confirmed");
+    check("K5.closed-and-burned", mint.supply === 0n && !tAfter && !pAfter && !rAfter, `NFT burned (supply ${mint.supply}); bob's NFT token account, the portfolio and the record are gone`);
+    check("K6.rent-to-holder", bobSol1 - bobSol0 === pflLam + recLam + tokLam, `bob received portfolio rent ${pflLam} + record rent ${recLam} + NFT token-account rent ${tokLam} = ${pflLam + recLam + tokLam} lamports (delta ${bobSol1 - bobSol0}); the mint's rent stays (classic SPL mints cannot be closed)`);
   }
-  await expectRefused("K7.closed-position-unusable", [wd(H1(bob.publicKey, bobNft), bobTok, 1n, [])], [bob], "Withdraw through the closed record");
+  await expectBuiltin("K7.closed-position-unusable", [wd(H1(bob.publicKey, bobNft), bobTok, 1n, [])], [bob], 0, "Provided owner is not allowed", "Withdraw through the closed record (the record account is gone: owner = System)");
   // ---------------- M: position #2 as a TAKER against Toly's OracleAmm LP (Core Op 23 through custody; his matcher, his quoting)
   {
     const H2: Holder = { rec: O2.rec.kp.publicKey, holder: alice.publicKey, holderTok: O2.tok.publicKey, percolator: P, custodyPda: O2.pda };

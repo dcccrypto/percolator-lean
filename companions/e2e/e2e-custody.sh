@@ -2,7 +2,7 @@
 # L2 e2e (lane lean-co-nft-custody): Toly's Lean stack (UNMODIFIED d8dee78 ELFs, hash-gated) on a local surfpool simnet, deployed with
 # HIS runbook (scripts/_ub-deploy.ts via the M1 harness env), then OUR PositionCustody companion deployed next to it and exercised by
 # custody-e2e.ts (open position NFT, deposit, trade, transfer NFT, holder-gated withdraw/trade, close + burn, conservation, refusals).
-# Usage: CUSTODY_SO=<path> [TEST=custody-e2e.ts] ./e2e-custody.sh [label]   (default ELF: ../build/position_custody.so)
+# Usage: [CUSTODY_SO=<path>] [TEST=custody-e2e.ts|custody-findings-e2e.ts] [EXTRA_PROGRAMS="evil=<so> fakecore=<so>"] [CUSTODY_ABI=1|2] ./e2e-custody.sh [label]
 # Own port (default 19399), own output dir (out/custody-<label>) and own keys dir; never touches the M1 lane or other lanes' state.
 set -uo pipefail
 export REAL_HOME=$HOME
@@ -13,7 +13,7 @@ source $REAL_HOME/leanmig/e2e/env.sh
 # our own output + keys (env.sh derives these from the M1 lane; override every derived path)
 export KEYS=$REAL_HOME/leanmig/keys/custody-local-$LABEL OUT=$C/e2e/out/custody-$LABEL
 export UB_PINS=$OUT/pins-built.json V2_KEY_DIR=$KEYS V2_MANIFEST=$OUT/manifest.json R9_MANIFEST=$OUT/manifest.json R9_KEY_DIR=$KEYS R9_SCRATCH=$OUT/scratch LIQ_OUT=$OUT/bed UB_OUT=$OUT/journey
-CUSTODY_SO=${CUSTODY_SO:-$C/build/position_custody.so}
+export CUSTODY_SO=${CUSTODY_SO:-$C/build/position_custody.so}
 AGAVE=$REAL_HOME/leanmig/tools/agave-4.4.2-dl/solana-release/bin; SURF=$REAL_HOME/leanmig/tools/surfpool-1.10.0/surfpool
 mkdir -p $C/e2e/out; LOG=$C/e2e/out/run-custody-$LABEL-$(date +%Y%m%d-%H%M%S).log; exec > >(tee -a $LOG) 2>&1
 T0=$(date +%s); say() { echo "[$(date -u +%T) +$(( $(date +%s)-T0 ))s] $*"; }

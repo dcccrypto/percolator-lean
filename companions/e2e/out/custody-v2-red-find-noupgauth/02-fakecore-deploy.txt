@@ -1,0 +1,16 @@
+==================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================
+sock win fade treat size click buffalo delay stamp chief off cigar
+==================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================
+solana program close 9GJ8cRBdaBaS5Hp5juR29GasJNGgMV2vAGdgdbbN6fQ1
+==================================================================
+Program Id: 9CAaCPR7yQjdhyXXshMzWb4K4TSNBcu6eCJFsigS3iC2
+
+Signature: 58yYZQtu2EXxtNiSjJ7watDiEtHzmJfdPNDdSscegSR1JY5qGvxatgiVyn1oSw6CvMW3kstyrwQV2Wg1U6WMVV3e
+

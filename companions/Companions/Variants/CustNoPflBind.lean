@@ -14,15 +14,27 @@
   - Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) have no owner
     check, so they need no proxy (`VaultOps.lean:36-57`, `TypedAccounts.lean:52-61`).
 
-  Instructions (1-byte opcode); every op but Open needs the NFT holder to sign (N1):
-  0 Open       `[crec(W,S), opener(S), percProg, custPda, dex(W), portfolio(W), nftMint(W), openerTok(W), tokProg]`, data `[0, bump]`
-               Core Op 5 (PDA-signed) + SPL MintTo 1 + SetAuthority(MintTokens -> None).
-  Ops 1-5 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`, then:
+  Instructions (1-byte opcode); every op but Open/InitConfig needs the NFT holder to sign (N1):
+  0 Open       `[crec(W,S), opener(S), percProg, custPda, dex(W), portfolio(W), nftMint(W), openerTok(W), tokProg, cfg]`, data `[0, bump]`
+               percProg/dex must equal the pinned `cfg` (v2); Core Op 5 (PDA-signed) + SPL MintTo 1 + FreezeAccount(openerTok)
+               + SetAuthority(MintTokens -> None).
+  Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`, then:
   1 Withdraw   `dex, pfl, destTok, mint, vaultPda, tokProg, +markets`   data `[1, amount:u64]`        -> Core Op 7
   2 Trade      `dex, mkt, custPfl, otherPfl, otherOwner(S), +markets`   data `[2, side, <Op 11 data>]` -> Core Op 11
   3 TradeWithMatcher `dex, custPfl, lpPfl, matcherProg, matcherCtx, +mkts/extra` data `[3, <Op 23 data>]` -> Core Op 23
   4 SetMatcher `pfl [, matcherCtx]`   data `[4]`                                                       -> Core Op 22
-  5 Close      `pfl, nftMint, tokProg` (rent of pfl + crec to the holder), data `[5]`: Core Op 19 + SPL Burn + close crec.
+  5 Close      `pfl, nftMint, tokProg` (rent of pfl + crec + holderTok to the holder), data `[5]`:
+               Core Op 19 + SPL Thaw + Burn + CloseAccount(holderTok) + close crec.
+  6 InitConfig `[cfg(W), authority(S,W), selfProg, programData, percProg, dex, sysProg]`, data `[6, bump]` (v2): one-shot
+               singleton `cfg = PDA["pccf", bump]`, only the custody program's UPGRADE AUTHORITY may create it; pins Core + Dex.
+  7 Transfer   `pfl(W), nftMint, destTok(W), tokProg`, data `[7]` (v2): the ONLY way the NFT changes hands. Clears the Core
+               matcher binding (Op 22), thaws holderTok, moves the NFT to destTok, freezes destTok.
+
+  v2 (council lean-custody-r1): the NFT token account is always FROZEN (freeze authority = custPda, only this program
+  signs for it), so a plain SPL Transfer / Burn / Approve / SetAuthority on it is refused by the SPL Token program.
+  Every holder change goes through Op 7, which resets every holder-scoped binding Core keeps for the portfolio (the
+  matcher context is the only one: Core's portfolio `owner` is the PDA and immutable, SO:261-269, :353-366). So the old
+  holder keeps no path to trade (Core Op 23 as LP needs `lpPfl.matcherCtx == ctx`, TL:689-690) or withdraw.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -43,6 +55,20 @@ def EVT_TRADE    : UInt64 := 133
 def EVT_TWM      : UInt64 := 134
 def EVT_SETMATCH : UInt64 := 135
 def EVT_CLOSE    : UInt64 := 136
+def EVT_TRANSFER : UInt64 := 137
+def EVT_CONFIG   : UInt64 := 138
+def MAGIC_CCFG : UInt32 := 0x46434350 -- "PCCF"
+def TAG_CCFG   : UInt32 := 0x66636370 -- "pccf"
+/-- Rent-exempt minimum for the 80 B cfg: (128 + 80) * 3480 * 2 (same constant style as IM `INS_POOL_MIN_RENT_LAMPORTS`). -/
+def CFG_RENT : UInt64 := 1447680
+/-- SPL token-account `state` byte (offset 108): 1 Initialized, 2 Frozen. -/
+def TOK_INITIALIZED : UInt8 := 1
+def TOK_FROZEN      : UInt8 := 2
+/-- `BPFLoaderUpgradeab1e11111111111111111111111` as 4 LE `UInt64` words. -/
+def LOADER_UP_W0 : UInt64 := 0xb0a1884e91f6a802
+def LOADER_UP_W1 : UInt64 := 0x2bae63f73e1510e2
+def LOADER_UP_W2 : UInt64 := 0xd224c1163db9c200
+def LOADER_UP_W3 : UInt64 := 0x00008004107a53c0
 
 -- Error band 980-999 (specs/README.md).
 namespace CErr
@@ -57,7 +83,24 @@ namespace CErr
   def badSide       : UInt64 := 988
   def birthMismatch : UInt64 := 989 -- read-back after a CPI disagrees with what was requested
   def mintMismatch  : UInt64 := 990 -- nftMint != crec.nftMint
+  def badCfg        : UInt64 := 991 -- cfg is not the initialised custody config (v2)
+  def notUpgradeAuth : UInt64 := 992 -- InitConfig signer is not this program's upgrade authority (v2)
 end CErr
+
+/-! ### `CustodyCfg` (80 B, v2): the singleton pin of Core and the Dex. -/
+namespace CfgOff
+  def size        : UInt64 := 80
+  def magic       : UInt64 := 0   -- u32 "PCCF"
+  def bump        : UInt64 := 4   -- u8
+  def percProg    : UInt64 := 8   -- Pubkey (Toly's certified Core program id on this cluster)
+  def dex         : UInt64 := 40  -- Pubkey (our canonical Dex)
+  def createdSlot : UInt64 := 72  -- u64
+end CfgOff
+
+theorem custody_cfg_layout_sizes_valid :
+    CfgOff.createdSlot + 8 = CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
+    CfgOff.percProg + 32 = CfgOff.dex ∧ CfgOff.dex + 32 = CfgOff.createdSlot := by
+  decide
 
 /-! ### Exact byte offsets: `CustodyRec` (144 B). All fields 8-aligned. -/
 
@@ -81,16 +124,17 @@ theorem custody_layout_sizes_valid :
 /-! ### Pure holder-gate model and its proofs (0 `sorry`, 0 custom axioms)
 
   The runtime reads four facts from `holderTok` and the signer and requires `holderGate`:
-  its mint equals `crec.nftMint`, its token-owner equals the signer key, amount == 1, state == Initialized.
+  its mint equals `crec.nftMint`, its token-owner equals the signer key, amount == 1, state == Frozen (v2: the NFT
+  account is always frozen by custody, so it can only have moved through Op 7 Transfer).
   The mint supply is 1 forever (mint authority removed at Open), so the SPL conservation law
   `Σ amounts of the mint = supply = 1` leaves at most one token account that can pass. -/
 
 def holderGate (mintEq ownerEq : Bool) (amount : UInt64) (state : UInt8) : Bool :=
-  mintEq && ownerEq && amount == 1 && state == 1
+  mintEq && ownerEq && amount == 1 && state == 2
 
 /-- **THEOREM 1 (`holderGate_iff`)**: the gate is exactly the four conditions of N1. -/
 theorem holderGate_iff (m o : Bool) (a : UInt64) (s : UInt8) :
-    holderGate m o a s = true ↔ (m = true ∧ o = true ∧ a = 1 ∧ s = 1) := by
+    holderGate m o a s = true ↔ (m = true ∧ o = true ∧ a = 1 ∧ s = 2) := by
   unfold holderGate
   simp [Bool.and_eq_true, and_assoc]
 
@@ -204,7 +248,7 @@ def checkCoreDex (dex percProg : AccountView) : SolanaM Unit := do
 /-- N1 plus the bindings every proxied op needs. Accounts are the shared prefix
     `[crec, holder(S), holderTok, percProg, custPda]`.
     - holderTok: classic SPL Token account (165 B), mint == `crec.nftMint`, token owner == `holder`,
-      amount == 1, state Initialized (`holderGate`);
+      amount == 1, state Frozen (`holderGate`; v2);
     - `percProg == crec.percProg`; `custPda == PDA["pcus", crec, crec.bump]` and it does not sign at top level. -/
 def checkHolder (crec holder holderTok percProg custPda : AccountView) (progId : Ptr) : SolanaM Unit := do
   requireNonDup crec; requireNonDup holder; requireNonDup holderTok; requireNonDup percProg
@@ -227,7 +271,7 @@ def checkHolder (crec holder holderTok percProg custPda : AccountView) (progId :
 
 /-! ### CPIs (one `@[noinline]` function per call, as in `Launcher.lean` / `PercolatorVault.lean`) -/
 
-/-- Append `nTrail ≤ 16` trailing accounts (non-dup, never signers; the writable flag is copied from the
+/-- Append `nTrail ≤ 8` trailing (the loop is bounded to 8 by lean-svm TraceSpillSafe; callers refuse more with badParams) accounts (non-dup, never signers; the writable flag is copied from the
     caller's flag, which the runtime forbids escalating) to CPI `metas`/`infos`
     (pattern: `PercolatorVault.appendTrailReadonlyLoop` PV:1000-1013). -/
 def appendTrailLoop (cur : AccountView) (metas infos : Ptr) (i nTrail : UInt64) : SolanaM Unit := do
@@ -450,6 +494,118 @@ decreasing_by
   let rc ← sysInvokeSignedC buf infos 3 signersArr 1
   SolanaM.require (rc == 0) rc
 
+/-- SPL Token `FreezeAccount` (opcode 10) or `ThawAccount` (opcode 11) of an NFT token account, signed by custPda
+    (the mint's freeze authority). Accounts `[account(W), mint, freezeAuthority = custPda (S)]`, data `[op]`. -/
+@[noinline] def cpiFreezeThaw (tokProg account nftMint custPda : AccountView) (op : UInt8)
+    (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 336
+  let metas := buf + 40
+  let infos := buf + 88
+  let data  := buf + 256
+  let sbuf  := buf + 264
+  storeU8 data 0 op
+  writeMeta metas        account 1 0
+  writeMeta (metas + 16) nftMint 0 0
+  writeMeta (metas + 32) custPda 0 1
+  writeAccountInfo infos         account
+  writeAccountInfo (infos + 56)  nftMint
+  writeAccountInfo (infos + 112) custPda
+  writeInstruction buf (AccountView.keyPtr tokProg) metas 3 data 1
+  let signersArr ← writeCustSeeds sbuf recKeyPtr bump
+  let rc ← sysInvokeSignedC buf infos 3 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-- SPL Token `CloseAccount` (opcode 9) of the (empty, thawed) holder token account, signed by the holder at top level.
+    Accounts `[account(W), dest(W), owner(S)]`, data `[9]`. The token-account rent goes to the holder. -/
+@[noinline] def cpiCloseTokAcct (tokProg account dest owner : AccountView) : SolanaM Unit := do
+  let buf ← stackAlloc 264
+  let metas := buf + 40
+  let infos := buf + 88
+  let data  := buf + 256
+  storeU8 data 0 9
+  writeMeta metas        account 1 0
+  writeMeta (metas + 16) dest    1 0
+  writeMeta (metas + 32) owner   0 1
+  writeAccountInfo infos         account
+  writeAccountInfo (infos + 56)  dest
+  writeAccountInfo (infos + 112) owner
+  writeInstruction buf (AccountView.keyPtr tokProg) metas 3 data 1
+  let rc ← sysInvokeSignedC buf infos 3 0 0
+  SolanaM.require (rc == 0) rc
+
+/-- Seeds `["pccf", bump]` in `sbuf` (48 B): returns the 1-entry signer array. -/
+def writeCfgSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
+  let seedsArr   := sbuf + 8
+  let signersArr := sbuf + 40
+  storeU32 sbuf 0 TAG_CCFG
+  storeU8  sbuf 4 bump
+  storeU64 seedsArr 0  sbuf;       storeU64 seedsArr 8  4
+  storeU64 seedsArr 16 (sbuf + 4); storeU64 seedsArr 24 1
+  storeU64 signersArr 0 seedsArr
+  storeU64 signersArr 8 2
+  return signersArr
+
+/-- System `Allocate` (opcode 8) of the cfg PDA, signed by `["pccf", bump]` (IM `systemAllocateInsPoolSigned` IM:287). -/
+@[noinline] def cpiAllocCfg (sysProg cfg : AccountView) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 184
+  let metas := buf + 40
+  let infos := buf + 56
+  let data  := buf + 112
+  let sbuf  := buf + 128
+  storeU32 data 0 8
+  storeU64 data 4 CfgOff.size
+  writeMeta metas cfg 1 1
+  writeAccountInfo infos cfg
+  writeInstruction buf (AccountView.keyPtr sysProg) metas 1 data 12
+  let signersArr ← writeCfgSeeds sbuf bump
+  let rc ← sysInvokeSignedC buf infos 1 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-- System `Assign` (opcode 1) of the cfg PDA to this program, signed by `["pccf", bump]` (IM:309). -/
+@[noinline] def cpiAssignCfg (sysProg cfg : AccountView) (progId : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 208
+  let metas := buf + 40
+  let infos := buf + 56
+  let data  := buf + 112
+  let sbuf  := buf + 152
+  storeU32 data 0 1
+  pubkeyCopy (data + 4) progId
+  writeMeta metas cfg 1 1
+  writeAccountInfo infos cfg
+  writeInstruction buf (AccountView.keyPtr sysProg) metas 1 data 36
+  let signersArr ← writeCfgSeeds sbuf bump
+  let rc ← sysInvokeSignedC buf infos 1 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-- The 32 bytes at an UNALIGNED `p` equal the key at `q` (copied to an aligned stack slot first). -/
+@[noinline] def keyAtEq (p q : Ptr) : SolanaM Bool := do
+  let buf ← stackAlloc 32
+  memcpy buf p 32
+  pubkeyEq buf q
+
+/-- The four LE words at `k` are `BPFLoaderUpgradeab1e11111111111111111111111`. -/
+def keyIsUpgradeableLoader (k : Ptr) : SolanaM Bool := do
+  return (← loadU64 k 0) == LOADER_UP_W0 && (← loadU64 k 8) == LOADER_UP_W1 &&
+         (← loadU64 k 16) == LOADER_UP_W2 && (← loadU64 k 24) == LOADER_UP_W3
+
+/-- The initialised custody config (v2): owned by this program, 80 B, magic "PCCF". Only `InitConfig` writes that
+    magic, and only the upgrade authority can run it. -/
+def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) CErr.badCfg
+  SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) CErr.badCfg
+  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_CCFG) CErr.badCfg
+
+/-- A classic SPL token account of `nftMint` that may RECEIVE the NFT (Open's openerTok, Transfer's destTok):
+    165 B, mint == nftMint, amount 0, state Initialized (not frozen), no delegate, no close authority (so the custody
+    Close can always close it). The token owner is checked by the caller where it matters. -/
+def checkFreshNftTokAcct (tok nftMint tokProg : AccountView) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr tok) (AccountView.keyPtr tokProg)) CErr.badTokenAcct
+  SolanaM.require ((← AccountView.dataLen tok) == 165) CErr.badTokenAcct
+  let tData := AccountView.dataPtr tok
+  requireKeyEq tData (AccountView.keyPtr nftMint) CErr.badTokenAcct
+  SolanaM.require ((← loadU64 tData 64) == 0 && (← loadU8 tData 108) == TOK_INITIALIZED) CErr.badTokenAcct
+  SolanaM.require ((← loadU32 tData 72) == 0 && (← loadU8 tData 129) == 0) CErr.badTokenAcct -- delegate / close auth None
+
 /-! ### Instructions -/
 
 /-- Mint-state check at Open: a fresh classic-SPL mint we can control then freeze at supply 1. -/
@@ -462,24 +618,31 @@ def checkFreshNftMint (mint tokProg custPda : AccountView) : SolanaM Unit := do
   SolanaM.require ((← loadU32 m 36) == 0 && (← loadU32 m 40) == 0) CErr.badMint -- supply 0
   SolanaM.require ((← loadU8 m 44) == 0) CErr.badMint                       -- decimals 0
   SolanaM.require ((← loadU8 m 45) == 1) CErr.badMint                       -- initialized
-  SolanaM.require ((← loadU16 m 46) == 0 && (← loadU16 m 48) == 0) CErr.badMint -- no freeze authority
+  -- v2: freeze authority is Some(custPda): only this program can freeze/thaw NFT accounts (no third party can)
+  SolanaM.require ((← loadU16 m 46) == 1 && (← loadU16 m 48) == 0) CErr.badMint
+  SolanaM.require (← keyAtEq (m + 50) (AccountView.keyPtr custPda)) CErr.badMint
 
-/-- Mint-state check after Open (N3): supply is exactly 1 and the mint authority is gone. -/
-def checkFinalNftMint (mint : AccountView) : SolanaM Unit := do
+/-- Mint-state check after Open (N3): supply is exactly 1, the mint authority is gone, the freeze authority is
+    still custPda, and the opener's NFT account is frozen. -/
+def checkFinalNftMint (mint openerTok custPda : AccountView) : SolanaM Unit := do
   let m := AccountView.dataPtr mint
   SolanaM.require ((← loadU32 m 0) == 0) CErr.birthMismatch                 -- mint authority None
   SolanaM.require ((← loadU32 m 36) == 1 && (← loadU32 m 40) == 0) CErr.birthMismatch -- supply 1
-  SolanaM.require ((← loadU16 m 46) == 0 && (← loadU16 m 48) == 0) CErr.birthMismatch
+  SolanaM.require ((← loadU16 m 46) == 1 && (← loadU16 m 48) == 0) CErr.birthMismatch
+  SolanaM.require (← keyAtEq (m + 50) (AccountView.keyPtr custPda)) CErr.birthMismatch
+  let t := AccountView.dataPtr openerTok
+  SolanaM.require ((← loadU64 t 64) == 1 && (← loadU8 t 108) == TOK_FROZEN) CErr.birthMismatch
 
 /-- Op 0 (`Open`): doBind a freshly created Core portfolio to a PDA owner, mint the position NFT to the opener and
     lock the supply at 1. Accounts (9): `0. crec (W,S)` fresh 144 B owned by this program, `1. opener (S)`,
     `2. percProg`, `3. custPda`, `4. dex (W)`, `5. portfolio (W)` fresh Core-owned account,
     `6. nftMint (W)` classic SPL mint (decimals 0, supply 0, authority custPda, no freeze),
-    `7. openerTok (W)` fresh token account of the mint owned by `opener`, `8. tokProg`.
-    Ix data (2 B): `[0, bump]`. The client creates all fresh accounts and sends Open in the SAME transaction. -/
+    `7. openerTok (W)` fresh token account of the mint owned by `opener`, `8. tokProg`, `9. cfg` (v2: the pinned
+    Core program id and Dex). Ix data (2 B): `[0, bump]`. The fresh accounts may be created in an earlier transaction:
+    `crec` must sign Open, and a front-run of the portfolio only makes Open fail (row O0.portfolio-front-run). -/
 def handleOpen (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 9 && ix.len >= 2) Err.invalidInstructionData
+  SolanaM.require (n >= 10 && ix.len >= 2) Err.invalidInstructionData
   let opener     ← AccountView.nextCursor crec
   let percProg   ← AccountView.nextCursor opener
   let custPda    ← AccountView.nextCursor percProg
@@ -488,9 +651,10 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   let nftMint    ← AccountView.nextCursor portfolio
   let openerTok  ← AccountView.nextCursor nftMint
   let tokProg    ← AccountView.nextCursor openerTok
+  let cfg        ← AccountView.nextCursor tokProg
   requireNonDup crec; requireNonDup opener; requireNonDup percProg; requireNonDup custPda
   requireNonDup dex; requireNonDup portfolio; requireNonDup nftMint; requireNonDup openerTok
-  requireNonDup tokProg
+  requireNonDup tokProg; requireNonDup cfg
   -- crec: fresh, program-owned, signs its own init (blocks a 2-tx hijack; specs/README.md, RM:663-667)
   SolanaM.require (← AccountView.isSigner crec) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable crec) Err.invalidAccountData
@@ -498,7 +662,12 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen crec) == RecOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr crec) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner opener) Err.missingRequiredSignature
-  -- Core
+  -- Core: v2 pins percProg and dex to the singleton cfg (Toly's certified Core on this cluster, our canonical Dex),
+  -- so no NFT of this program can front a fake Core or a foreign Dex (council lean-custody-r1 finding 2).
+  checkCfg cfg progId
+  let cData := AccountView.dataPtr cfg
+  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) CErr.progMismatch
+  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) CErr.dexMismatch
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) CErr.progMismatch
   checkCoreDex dex percProg
   -- PDA: exact derivation + must not be a top-level signer (an EOA there would keep control after the sale)
@@ -508,12 +677,8 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   -- NFT mint and the opener's token account
   checkTokenProg tokProg
   checkFreshNftMint nftMint tokProg custPda
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr openerTok) (AccountView.keyPtr tokProg)) CErr.badTokenAcct
-  SolanaM.require ((← AccountView.dataLen openerTok) == 165) CErr.badTokenAcct
-  let tData := AccountView.dataPtr openerTok
-  requireKeyEq tData (AccountView.keyPtr nftMint) CErr.badTokenAcct
-  requireKeyEq (tData + 32) (AccountView.keyPtr opener) CErr.badTokenAcct
-  SolanaM.require ((← loadU64 tData 64) == 0 && (← loadU8 tData 108) == 1) CErr.badTokenAcct
+  checkFreshNftTokAcct openerTok nftMint tokProg
+  requireKeyEq (AccountView.dataPtr openerTok + 32) (AccountView.keyPtr opener) CErr.badTokenAcct
 
   -- 1. Core Op 5: custPda becomes the portfolio owner (Core checks the portfolio is fresh, Core-owned, right size).
   cpiInitPortfolio percProg dex portfolio custPda (AccountView.keyPtr crec) bump
@@ -521,10 +686,11 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO) CErr.birthMismatch
   requireKeyEq (fData + PflOff.owner) (AccountView.keyPtr custPda) CErr.birthMismatch
   requireKeyEq (fData + PflOff.dex) (AccountView.keyPtr dex) CErr.birthMismatch
-  -- 2. NFT: MintTo 1 then remove the mint authority (N3)
+  -- 2. NFT: MintTo 1, freeze the opener's account (v2: it can now only move through Op 7), remove the mint authority (N3)
   tokenMintToSigned tokProg nftMint openerTok custPda 1 TAG_CUST (AccountView.keyPtr crec) bump
+  cpiFreezeThaw tokProg openerTok nftMint custPda 10 (AccountView.keyPtr crec) bump
   cpiRevokeMintAuth tokProg nftMint custPda (AccountView.keyPtr crec) bump
-  checkFinalNftMint nftMint
+  checkFinalNftMint nftMint openerTok custPda
 
   let slot ← getSlot
   let rData := AccountView.dataPtr crec
@@ -539,7 +705,7 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   log64 EVT_OPEN slot 0 0 0
 
 /-- Op 1 (`Withdraw`): the holder withdraws collateral to ANY token account `destTok` (the exit path is always open).
-    Accounts (11 + ≤16 markets): prefix(5), `5. dex (W)`, `6. pfl (W)`, `7. destTok (W)`, `8. mint`, `9. vaultPda (W)`,
+    Accounts (11 + ≤8 markets): prefix(5), `5. dex (W)`, `6. pfl (W)`, `7. destTok (W)`, `8. mint`, `9. vaultPda (W)`,
     `10. tokProg`, then the freshness-witness markets. Ix data (9 B): `[1, amount:u64]`. -/
 def handleWithdraw (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
@@ -567,7 +733,7 @@ def handleWithdraw (input : Ptr) : SolanaM Unit := do
   log64 EVT_WITHDRAW amount 0 0 0
 
 /-- Op 2 (`Trade`): bilateral Core trade where the custody portfolio is one side and `otherOwner` signs at top level.
-    Accounts (10 + ≤16 markets): prefix(5), `5. dex (W)`, `6. mkt (W)`, `7. custPfl (W)`, `8. otherPfl (W)`,
+    Accounts (10 + ≤8 markets): prefix(5), `5. dex (W)`, `6. mkt (W)`, `7. custPfl (W)`, `8. otherPfl (W)`,
     `9. otherOwner (S)`, then freshness-witness markets. Ix data: `[2, side, <Core Op 11 data after its opcode>]`
     with `side = 0` custody long, `1` custody short (Core data: `[mode, qty:u64, execPrice:u64?]`). -/
 def handleTrade (input : Ptr) : SolanaM Unit := do
@@ -601,7 +767,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   log64 EVT_TRADE side.toUInt64 0 0 0
 
 /-- Op 3 (`TradeWithMatcher`): the custody portfolio is the taker against an LP portfolio's bound matcher.
-    Accounts (10 + ≤16): prefix(5), `5. dex (W)`, `6. custPfl (W)`, `7. lpPfl (W)`, `8. matcherProg`, `9. matcherCtx (W)`,
+    Accounts (10 + ≤8): prefix(5), `5. dex (W)`, `6. custPfl (W)`, `7. lpPfl (W)`, `8. matcherProg`, `9. matcherCtx (W)`,
     then the market list and optional extra account exactly as Core Op 23 wants them. Ix data: `[3, <Op 23 data after its opcode>]`. -/
 def handleTradeWithMatcher (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
@@ -649,8 +815,8 @@ def handleSetMatcher (input : Ptr) : SolanaM Unit := do
     cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
   log64 EVT_SETMATCH (if doBind then 1 else 0) 0 0 0
 
-/-- Op 5 (`Close`): Core closes the (flat, empty) portfolio and refunds its rent to the holder, the NFT is burned and
-    `crec` is closed to the holder. Accounts (8): prefix(5) with `holder (S,W)` and `holderTok (W)`, `5. pfl (W)`,
+/-- Op 5 (`Close`): Core closes the (flat, empty) portfolio and refunds its rent to the holder, the NFT is thawed, burned,
+    its token account closed to the holder (v2), and `crec` is closed to the holder. Accounts (8): prefix(5) with `holder (S,W)` and `holderTok (W)`, `5. pfl (W)`,
     `6. nftMint (W)`, `7. tokProg`; `crec` writable. Ix data: `[5]`. -/
 def handleClose (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
@@ -671,8 +837,12 @@ def handleClose (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch
   checkTokenProg tokProg
   -- N4: Core refuses unless capital = locked = mm = im = 0 and every leg is flat (SimpleOps.lean:322-328).
-  cpiClosePortfolio percProg pfl custPda holder (AccountView.keyPtr crec) (← loadU8 rData RecOff.bump)
+  let bump ← loadU8 rData RecOff.bump
+  cpiClosePortfolio percProg pfl custPda holder (AccountView.keyPtr crec) bump
+  -- v2: the NFT account is frozen; thaw it, burn the NFT, close the empty account (its rent to the holder)
+  cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump
   tokenBurn tokProg holderTok nftMint holder 1
+  cpiCloseTokAcct tokProg holderTok holder holder
   -- close crec: lamports to the holder, tombstone (blocks same-tx revival like Core's MAGIC_CLOSED)
   let recLam ← AccountView.lamports crec
   let hLam ← AccountView.lamports holder
@@ -681,6 +851,95 @@ def handleClose (input : Ptr) : SolanaM Unit := do
   zeroWords rData 0 (RecOff.size >>> 3)
   storeU32 rData RecOff.magic MAGIC_CLOSED
   log64 EVT_CLOSE 0 0 0 0
+
+/-- Op 6 (`InitConfig`, v2): create the singleton config `cfg = PDA["pccf", bump]` pinning the Core program id and the
+    canonical Dex. Only the custody program's upgrade authority may do it (read from its ProgramData account), so
+    nobody can front-run the pin after a deploy. One-shot: the PDA must still be a system-owned empty account.
+    Accounts (7): `0. cfg (W)`, `1. authority (S, W)` payer, `2. selfProg` (this program's account),
+    `3. programData`, `4. percProg`, `5. dex`, `6. sysProg`. Ix data: `[6, bump]`. -/
+def handleInitConfig (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 7 && ix.len >= 2) Err.invalidInstructionData
+  let authority ← AccountView.nextCursor cfg
+  let selfProg  ← AccountView.nextCursor authority
+  let progData  ← AccountView.nextCursor selfProg
+  let percProg  ← AccountView.nextCursor progData
+  let dex       ← AccountView.nextCursor percProg
+  let sysProg   ← AccountView.nextCursor dex
+  requireNonDup cfg; requireNonDup authority; requireNonDup selfProg; requireNonDup progData
+  requireNonDup percProg; requireNonDup dex; requireNonDup sysProg
+  checkSystemProg sysProg
+  SolanaM.require (← AccountView.isSigner authority) Err.missingRequiredSignature
+  SolanaM.require (← AccountView.isWritable authority) Err.invalidAccountData
+  SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
+  SolanaM.require (!(← AccountView.isSigner cfg)) CErr.badCfg
+  -- the upgrade authority: selfProg = this program (upgradeable loader `Program { programdata }`), progData = its
+  -- `ProgramData { slot, Some(upgradeAuthority) }`, and that authority signed.
+  requireKeyEq (AccountView.keyPtr selfProg) progId CErr.notUpgradeAuth
+  SolanaM.require (← keyIsUpgradeableLoader (AccountView.ownerPtr selfProg)) CErr.notUpgradeAuth
+  SolanaM.require ((← AccountView.dataLen selfProg) >= 36) CErr.notUpgradeAuth
+  let spData := AccountView.dataPtr selfProg
+  SolanaM.require ((← loadU32 spData 0) == 2) CErr.notUpgradeAuth
+  SolanaM.require (← key4Eq (spData + 4) (AccountView.keyPtr progData)) CErr.notUpgradeAuth
+  SolanaM.require (← keyIsUpgradeableLoader (AccountView.ownerPtr progData)) CErr.notUpgradeAuth
+  SolanaM.require ((← AccountView.dataLen progData) >= 45) CErr.notUpgradeAuth
+  let pdData := AccountView.dataPtr progData
+  SolanaM.require ((← loadU32 pdData 0) == 3 && (← loadU8 pdData 12) == 1) CErr.notUpgradeAuth
+  SolanaM.require (← keyAtEq (pdData + 13) (AccountView.keyPtr authority)) CErr.notUpgradeAuth
+  -- the pins
+  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) CErr.progMismatch
+  SolanaM.require (← AccountView.isExecutable percProg) CErr.progMismatch
+  checkCoreDex dex percProg
+  -- one-shot creation (IM:453-461 pattern): top up rent, then PDA-signed Allocate + Assign. The runtime derives the
+  -- PDA from the seeds, so a cfg key that is not PDA["pccf", bump] fails the signed CPIs.
+  SolanaM.require ((← AccountView.dataLen cfg) == 0) Err.accountAlreadyInitialized
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized
+  let bump ← loadU8 ix.ptr 1
+  let curLam ← AccountView.lamports cfg
+  if curLam < CFG_RENT then
+    systemTransfer sysProg authority cfg (CFG_RENT - curLam)
+  cpiAllocCfg sysProg cfg bump
+  cpiAssignCfg sysProg cfg progId bump
+  let slot ← getSlot
+  let cData := AccountView.dataPtr cfg
+  zeroWords cData 0 (CfgOff.size >>> 3)
+  storeU32 cData CfgOff.magic MAGIC_CCFG
+  storeU8  cData CfgOff.bump bump
+  pubkeyCopy (cData + CfgOff.percProg) (AccountView.keyPtr percProg)
+  pubkeyCopy (cData + CfgOff.dex)      (AccountView.keyPtr dex)
+  storeU64 cData CfgOff.createdSlot slot
+  log64 EVT_CONFIG slot 0 0 0
+
+/-- Op 7 (`Transfer`, v2): the ONLY way the position NFT changes hands. Atomically: (1) clear the custody portfolio's
+    Core matcher binding (Op 22 without a ctx), so no binding made by the old holder survives the sale (council
+    lean-custody-r1 finding 1); (2) thaw `holderTok`; (3) move the NFT to `destTok` (holder signs); (4) freeze
+    `destTok`. `destTok` is any fresh NFT-mint token account (any owner, e.g. a buyer or an escrow PDA).
+    Accounts (9): prefix(5) with `holderTok (W)`, `5. pfl (W)`, `6. nftMint`, `7. destTok (W)`, `8. tokProg`.
+    Ix data: `[7]`. -/
+def handleTransfer (input : Ptr) : SolanaM Unit := do
+  let (n, crec, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 9 && ix.len >= 1) Err.invalidInstructionData
+  let holder    ← AccountView.nextCursor crec
+  let holderTok ← AccountView.nextCursor holder
+  let percProg  ← AccountView.nextCursor holderTok
+  let custPda   ← AccountView.nextCursor percProg
+  let pfl       ← AccountView.nextCursor custPda
+  let nftMint   ← AccountView.nextCursor pfl
+  let destTok   ← AccountView.nextCursor nftMint
+  let tokProg   ← AccountView.nextCursor destTok
+  checkHolder crec holder holderTok percProg custPda progId
+  requireNonDup pfl; requireNonDup nftMint; requireNonDup destTok; requireNonDup tokProg
+  let rData := AccountView.dataPtr crec
+  -- (mutant: portfolio pin removed)
+  requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch
+  checkTokenProg tokProg
+  checkFreshNftTokAcct destTok nftMint tokProg
+  let bump ← loadU8 rData RecOff.bump
+  cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) bump
+  cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump
+  tokenTransferChecked tokProg holderTok nftMint destTok holder 1 0
+  cpiFreezeThaw tokProg destTok nftMint custPda 10 (AccountView.keyPtr crec) bump
+  log64 EVT_TRANSFER 0 0 0 0
 
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
@@ -692,6 +951,8 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 3 then handleTradeWithMatcher input
   else if op == 4 then handleSetMatcher input
   else if op == 5 then handleClose input
+  else if op == 6 then handleInitConfig input
+  else if op == 7 then handleTransfer input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
