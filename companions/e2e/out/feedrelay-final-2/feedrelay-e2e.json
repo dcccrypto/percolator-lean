@@ -1,0 +1,551 @@
+{
+ "relay": "F1usjnUU4f5FUU6PtxyRhGy6BDR61FXMtvqmxF9CJ18",
+ "cfg": "3jUx5XkgqzTFVQ2j9meRS1Sr7DrwHgLzEDVP4cMQxzgz",
+ "feed": "3QxUyhyCGFUB2zMrvtJckDLwhnbV8qNpguA7PpzonJqj",
+ "market": "HfwNiisZmnUbEVA67NUEa1Sgiev3QKkJdxZ9zsksY8Ve",
+ "market2": "BirgJzcU2ighaFJmbthJJFYtrNHGptymj5TMazBd5zBH",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000"
+  },
+  {
+   "id": "F1.bad-source-type",
+   "ok": true,
+   "detail": "sourceType 2 (Chainlink) is not shipped: refused with 963 (want 963)"
+  },
+  {
+   "id": "F1.pyth-needs-feed-id",
+   "ok": true,
+   "detail": "a Pyth relay without a pinned feed id would accept any Pyth account: refused with 963 (want 963)"
+  },
+  {
+   "id": "F1.zero-guardian",
+   "ok": true,
+   "detail": "zero guardian: refused with 963 (want 963)"
+  },
+  {
+   "id": "F1.feed-not-ours",
+   "ok": true,
+   "detail": "FEED owned by the System program: relay could never write it: refused with non-custom error: Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 2: Provided owner is not allowed: 7 log messages:\nP (want any)"
+  },
+  {
+   "id": "F2.init",
+   "ok": true,
+   "detail": "cfg 3jUx5XkgqzTFVQ2j9meRS1Sr7DrwHgLzEDVP4cMQxzgz feed 3QxUyhyCGFUB2zMrvtJckDLwhnbV8qNpguA7PpzonJqj: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0"
+  },
+  {
+   "id": "F2.reinit-refused",
+   "ok": true,
+   "detail": "second InitRelay refused; cfg unchanged"
+  },
+  {
+   "id": "F3.adapter-pins-our-feed",
+   "ok": true,
+   "detail": "adapter DvzP4n45wbjmyaRpq4Qsp5aMRwFAcZyxEqqGDbNqn7MP: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)"
+  },
+  {
+   "id": "F3.crank-before-push",
+   "ok": true,
+   "detail": "adapter crank on a FEED nobody has pushed yet: refused with 300 (want any)"
+  },
+  {
+   "id": "P1.push-writes-source-exactly",
+   "ok": true,
+   "detail": "FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 190; pushCount 1"
+  },
+  {
+   "id": "P2.adapter-crank-reads-our-feed",
+   "ok": true,
+   "detail": "Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 191"
+  },
+  {
+   "id": "P3.wrong-source-account",
+   "ok": true,
+   "detail": "Push with a different Pyth account (price 150): Toly's parseOracleFeed pins the account key: refused with 302 (want 302)"
+  },
+  {
+   "id": "P3.wrong-feed-account",
+   "ok": true,
+   "detail": "Push writing another relay's FEED through this cfg: refused with 966 (want 966)"
+  },
+  {
+   "id": "P3.init-wrong-feed-id",
+   "ok": true,
+   "detail": "InitRelay pinning the BTC feed id on an account that carries the ETH feed id: refused with 305 (want 305)"
+  },
+  {
+   "id": "P3.push-wrong-feed-id",
+   "ok": true,
+   "detail": "pinned source account now carries the ETH feed id (Toly's parser pins the id on every read): refused with 305 (want 305)"
+  },
+  {
+   "id": "P3.wide-confidence",
+   "ok": true,
+   "detail": "source confidence 500 bps > relay maxConfBps 50: refused with 965 (want 965)"
+  },
+  {
+   "id": "T1.open-through-relay",
+   "ok": true,
+   "detail": "alice long / bob short 10000000 at mark 100040000 (bundle: Push + adapter Crank + Trade)"
+  },
+  {
+   "id": "T2.conservation-after-open",
+   "ok": true,
+   "detail": "SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000"
+  },
+  {
+   "id": "T3.mark-follows-source-within-clamp",
+   "ok": true,
+   "detail": "source 100.34: mark path 100040000 -> 100060008 -> 100110038 -> 100160093 -> 100210173; every step in [0, floor(mark*5/1e4)] (Core clamp SimpleOps.lean:213-215 + Toly's EWMA)"
+  },
+  {
+   "id": "T4.conservation-after-moves",
+   "ok": true,
+   "detail": "SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000"
+  },
+  {
+   "id": "H1.non-guardian-sethalt",
+   "ok": true,
+   "detail": "a stranger tries to halt: refused with 962 (want 962)"
+  },
+  {
+   "id": "H1.guardian-must-sign",
+   "ok": true,
+   "detail": "guardian key passed but not signing: refused with non-custom error: Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: missing required signature for instruction: 3 lo (want any)"
+  },
+  {
+   "id": "H1.nothing-changed",
+   "ok": true,
+   "detail": "refused SetHalts changed neither FEED bytes nor cfg.halt"
+  },
+  {
+   "id": "H2.sethalt-by-guardian",
+   "ok": true,
+   "detail": "halt=1; FEED bytes identical (R3: SetHalt writes no price); pushCount 7"
+  },
+  {
+   "id": "H3.push-while-halted",
+   "ok": true,
+   "detail": "Push while halted (R1): refused with 961 (want 961)"
+  },
+  {
+   "id": "H3.feed-untouched",
+   "ok": true,
+   "detail": "FEED bytes unchanged after the refused Push"
+  },
+  {
+   "id": "H4.crank-fails-stale",
+   "ok": true,
+   "detail": "adapter Crank once FEED is older than maxFeedAge 25 slots (OracleAdapter.lean:263-271): refused with 300 (want 300)"
+  },
+  {
+   "id": "H5.wind-down-not-yet",
+   "ok": true,
+   "detail": "StartWindDown before the oracle is maxStaleness old (Core 105): refused with 105 (want 105)"
+  },
+  {
+   "id": "H5.open-refused-stale",
+   "ok": true,
+   "detail": "open trade after the mark is older than maxStaleness 60 (Core oracleStale 106): refused with 106 (want 106)"
+  },
+  {
+   "id": "H6.reduce-only-close-works",
+   "ok": true,
+   "detail": "mode-1 close of 4_000_000 on the stale market landed (Kernels.lean:1018-1022): OI 6000000/6000000"
+  },
+  {
+   "id": "H7.wind-down-permissionless",
+   "ok": true,
+   "detail": "Op 14 landed once age > maxStaleness: status WindDown"
+  },
+  {
+   "id": "H8.conservation-after-wind-down-start",
+   "ok": true,
+   "detail": "SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000"
+  },
+  {
+   "id": "U1.halted-crank-stale",
+   "ok": true,
+   "detail": "M2 halted: adapter crank stale: refused with 300 (want 300)"
+  },
+  {
+   "id": "U2.unhalt-resumes-oracle",
+   "ok": true,
+   "detail": "unhalt after 27 stale slots (< maxStaleness 300): Push + Crank landed, mark 100000000 -> 100050000 (catching up to 100.20 within the clamp)"
+  },
+  {
+   "id": "U3.open-after-unhalt",
+   "ok": true,
+   "detail": "open trade after unhalt landed: OI 11000000"
+  },
+  {
+   "id": "U4.conservation-end",
+   "ok": true,
+   "detail": "SPL 3685000000 == V 3685000000 == C+I+R+F+B 3685000000"
+  },
+  {
+   "id": "FR-S1.init-mode1",
+   "ok": true,
+   "detail": "relay cfg F27uqY2e… mode 1 bound to market F7qNBgT2… (id 5); market.oracleAuth == PDA[\"frly\", cfg] 2Ergcqmh…"
+  },
+  {
+   "id": "FR-S1.Z1-empty-no-funding",
+   "ok": true,
+   "detail": "empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)"
+  },
+  {
+   "id": "FR-S1.premium-built",
+   "ok": true,
+   "detail": "open 10000000 at exec 100040000 vs mark 100000000: Core premiumEwma 273 (E6, 100 = 1 bps)"
+  },
+  {
+   "id": "FR-S1.M1-size-exact",
+   "ok": true,
+   "detail": "dt 42 slots: relay sent fundE6 10 == formula 10 (rate 173 E6/8h from premium 273, mult 10000, carry in 20600000000); price unchanged 100000000"
+  },
+  {
+   "id": "FR-S1.K0-carry-exact",
+   "ok": true,
+   "detail": "carry out 27200000000 == formula 27200000000 (< 72000000000); direction byte 0"
+  },
+  {
+   "id": "FR-S1.S-sign-and-money",
+   "ok": true,
+   "detail": "longs pay: Core K-index net funding 0 -> -10 (Δ -10, want -10); long equity -100, short equity +100 (qty 10000000: want ∓100 = qty·fundE6/1e6)"
+  },
+  {
+   "id": "FR-S1.conserved-between-sides",
+   "ok": true,
+   "detail": "long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it"
+  },
+  {
+   "id": "FR-S1.conservation",
+   "ok": true,
+   "detail": "SPL 4685000000 == V 4685000000 == C+I+R+F+B 4685000000"
+  },
+  {
+   "id": "FR-S2.init-mode1",
+   "ok": true,
+   "detail": "relay cfg F7cRMx9a… mode 1 bound to market FjqHnTYQ… (id 6); market.oracleAuth == PDA[\"frly\", cfg] 8srqMfM5…"
+  },
+  {
+   "id": "FR-S2.Z1-empty-no-funding",
+   "ok": true,
+   "detail": "empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)"
+  },
+  {
+   "id": "FR-S2.premium-built",
+   "ok": true,
+   "detail": "open 10000000 at exec 99960000 vs mark 100000000: Core premiumEwma -273 (E6, 100 = 1 bps)"
+  },
+  {
+   "id": "FR-S2.M1-size-exact",
+   "ok": true,
+   "detail": "dt 42 slots: relay sent fundE6 10 == formula 10 (rate 173 E6/8h from premium -273, mult 10000, carry in 20600000000); price unchanged 100000000"
+  },
+  {
+   "id": "FR-S2.K0-carry-exact",
+   "ok": true,
+   "detail": "carry out 27200000000 == formula 27200000000 (< 72000000000); direction byte 1"
+  },
+  {
+   "id": "FR-S2.S-sign-and-money",
+   "ok": true,
+   "detail": "shorts pay: Core K-index net funding 0 -> 10 (Δ 10, want 10); long equity +100, short equity -100 (qty 10000000: want ∓100 = qty·fundE6/1e6)"
+  },
+  {
+   "id": "FR-S2.conserved-between-sides",
+   "ok": true,
+   "detail": "long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it"
+  },
+  {
+   "id": "FR-S2.conservation",
+   "ok": true,
+   "detail": "SPL 5685000000 == V 5685000000 == C+I+R+F+B 5685000000"
+  },
+  {
+   "id": "FR-D1.init-mode1",
+   "ok": true,
+   "detail": "relay cfg 2fH9G7Vj… mode 1 bound to market Gm8aNvnP… (id 7); market.oracleAuth == PDA[\"frly\", cfg] D54pfGtg…"
+  },
+  {
+   "id": "FR-D1.Z1-empty-no-funding",
+   "ok": true,
+   "detail": "empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)"
+  },
+  {
+   "id": "FR-D1.premium-built",
+   "ok": true,
+   "detail": "open 10000000 at exec 100010000 vs mark 100000000: Core premiumEwma 67 (E6, 100 = 1 bps)"
+  },
+  {
+   "id": "FR-D1.M1-size-exact",
+   "ok": true,
+   "detail": "dt 42 slots: relay sent fundE6 0 == formula 0 (rate 0 E6/8h from premium 67, mult 10000, carry in 0); price unchanged 100000000"
+  },
+  {
+   "id": "FR-D1.K0-carry-exact",
+   "ok": true,
+   "detail": "carry out 0 == formula 0 (< 72000000000); direction byte 0"
+  },
+  {
+   "id": "FR-D1.D1-no-funding",
+   "ok": true,
+   "detail": "fundE6 0; Core net funding unchanged (0 -> 0); long/short equity unchanged"
+  },
+  {
+   "id": "FR-D1.conservation",
+   "ok": true,
+   "detail": "SPL 6685000000 == V 6685000000 == C+I+R+F+B 6685000000"
+  },
+  {
+   "id": "FR-B1.base-interest",
+   "ok": true,
+   "detail": "premium 0, baseIntE6 50: dt 41, fundE6 2 == formula 2; longs paid (net funding Δ -2)"
+  },
+  {
+   "id": "FR-H1.crank-halted",
+   "ok": true,
+   "detail": "Crank while halted: no CPI, Core's mark is not touched: refused with 961 (want 961)"
+  },
+  {
+   "id": "FR-H1.core-untouched",
+   "ok": true,
+   "detail": "lastOracleSlot still 528"
+  },
+  {
+   "id": "FR-H1.unhalt-resumes",
+   "ok": true,
+   "detail": "after unhalt Crank lands again"
+  },
+  {
+   "id": "FR-R1.push-on-mode1",
+   "ok": true,
+   "detail": "Push (mode-0 op) on a mode-1 cfg: refused with 970 (want 970)"
+  },
+  {
+   "id": "FR-R2.crank-on-mode0",
+   "ok": true,
+   "detail": "Crank on a mode-0 cfg: refused with 970 (want 970)"
+  },
+  {
+   "id": "FR-R3.wrong-relay-pda",
+   "ok": true,
+   "detail": "Crank with a PDA derived from another cfg: refused with 967 (want 967)"
+  },
+  {
+   "id": "FR-R4.wrong-market",
+   "ok": true,
+   "detail": "Crank pointed at another market: refused with 969 (want 969)"
+  },
+  {
+   "id": "FR-R5.non-guardian-halt-mode1",
+   "ok": true,
+   "detail": "stranger halts the mode-1 relay: refused with 962 (want 962)"
+  },
+  {
+   "id": "FR-I1.market-not-bound-to-pda",
+   "ok": true,
+   "detail": "market.oracleAuth is a foreign key, not PDA[\"frly\", cfg]: refused with 967 (want 967)"
+  },
+  {
+   "id": "FR-C1.init-mode1",
+   "ok": true,
+   "detail": "relay cfg GfqQeTkW… mode 1 bound to market 8qccmNrn… (id 9); market.oracleAuth == PDA[\"frly\", cfg] 47AGWrX7…"
+  },
+  {
+   "id": "FR-C1.Z1-empty-no-funding",
+   "ok": true,
+   "detail": "empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)"
+  },
+  {
+   "id": "FR-C1.premium-built",
+   "ok": true,
+   "detail": "open 10000000 at exec 100040000 vs mark 100000000: Core premiumEwma 273 (E6, 100 = 1 bps)"
+  },
+  {
+   "id": "FR-C1.M1-size-exact",
+   "ok": true,
+   "detail": "dt 42 slots: relay sent fundE6 5 == formula 5 (rate 100 E6/8h from premium 273, mult 1000000, carry in 30000000000); price unchanged 100000000"
+  },
+  {
+   "id": "FR-C1.K0-carry-exact",
+   "ok": true,
+   "detail": "carry out 71999999999 == formula 71999999999 (< 72000000000); direction byte 0"
+  },
+  {
+   "id": "FR-C1.S-sign-and-money",
+   "ok": true,
+   "detail": "longs pay: Core K-index net funding 0 -> -5 (Δ -5, want -5); long equity -50, short equity +50 (qty 10000000: want ∓50 = qty·fundE6/1e6)"
+  },
+  {
+   "id": "FR-C1.conserved-between-sides",
+   "ok": true,
+   "detail": "long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it"
+  },
+  {
+   "id": "FR-C1.conservation",
+   "ok": true,
+   "detail": "SPL 8685000000 == V 8685000000 == C+I+R+F+B 8685000000"
+  },
+  {
+   "id": "FR-C1.cap-binds",
+   "ok": true,
+   "detail": "premium x100 saturates the rate at maxFund8hBps 1 -> 100 E6/8h (F4); sent 5 atoms/unit; Core accepted it (relay never exceeds fundCap, F1)"
+  },
+  {
+   "id": "FR-C2.funding-was-due",
+   "ok": true,
+   "detail": "without the price move the formula would have sent fundE6 1 (so the 0 above is the budget, not a zero rate)"
+  },
+  {
+   "id": "FR-C2.budget-starved",
+   "ok": true,
+   "detail": "source +100 bps: mark 100000000 -> 100050000 (full clamp 50000); fundE6 sent 0 (no budget left, Crank did not revert)"
+  },
+  {
+   "id": "FR-U1.too-soon",
+   "ok": true,
+   "detail": "price-unchanged Crank 1-2 slots after the last update with minFundDt 250: refused with 971 (want 971)"
+  },
+  {
+   "id": "FR-K1.per-slot-cranks-collect-formula",
+   "ok": true,
+   "detail": "24 slots of 1-slot cranks at 100 E6/8h: collected 3 atoms/unit == floor(formula) 3; carry 24000000000 == formula remainder (the reviewed ELF collected 0)"
+  },
+  {
+   "id": "FR-K1.chunked-collects-formula",
+   "ok": true,
+   "detail": "one crank after 25 slots: collected 3 == floor(formula) 3; per-slot total == chunked total for equal spans"
+  },
+  {
+   "id": "FR-K3.per-slot-attacker-cannot-zero-funding",
+   "ok": true,
+   "detail": "40 price-moving cranks attempted (one per ~slot): 21 landed, 19 refused tooSoon (971); funding collected 10 atoms/unit over 64 slots >= floor(formula) - 1 = 9 (reviewed ELF: every crank lands, 0 collected)"
+  },
+  {
+   "id": "FR-K3.conservation",
+   "ok": true,
+   "detail": "SPL 12685000000 == V 12685000000 == C+I+R+F+B 12685000000"
+  },
+  {
+   "id": "FR-I2.init-refused",
+   "ok": true,
+   "detail": "InitRelay with minFundDt 400 on a maxStaleness-60 market refused 963 (want 963): the relay could never refresh a flat source inside maxStaleness"
+  },
+  {
+   "id": "FR-I2.boundary-accepted",
+   "ok": true,
+   "detail": "minFundDt 30 == maxStaleness 60 / 2 accepted"
+  },
+  {
+   "id": "FR-F1.early-heartbeat-refused",
+   "ok": true,
+   "detail": "flat source, dt 1-2 < minFundDt 12: refused with 971 (want 971)"
+  },
+  {
+   "id": "FR-F1.flat-source-kept-alive",
+   "ok": true,
+   "detail": "4/4 heartbeat cranks (one per 12 slots) landed on a flat source; 52 slots elapsed (> 2 x maxStaleness 24) and Op 14 refused "
+  },
+  {
+   "id": "FR-H2.crank-refused-while-halted",
+   "ok": true,
+   "detail": "mode-1 Crank after SetHalt(1): no CPI, the mark ages: refused with 961 (want 961)"
+  },
+  {
+   "id": "FR-H2.wind-down-not-yet",
+   "ok": true,
+   "detail": "Op 14 before the oracle is maxStaleness 40 old: refused with 105 (want 105)"
+  },
+  {
+   "id": "FR-H2.open-refused-stale",
+   "ok": true,
+   "detail": "open on the stale mode-1 market (Core oracleStale 106): refused with 106 (want 106)"
+  },
+  {
+   "id": "FR-H2.reduce-only-close-works",
+   "ok": true,
+   "detail": "mode-1 close of 4_000_000 landed on the stale halted market: OI 6000000/6000000"
+  },
+  {
+   "id": "FR-H2.wind-down-permissionless",
+   "ok": true,
+   "detail": "Op 14 landed once age > maxStaleness: WindDown"
+  },
+  {
+   "id": "FR-H2.conservation",
+   "ok": true,
+   "detail": "SPL 14685000000 == V 14685000000 == C+I+R+F+B 14685000000"
+  },
+  {
+   "id": "FR-L1.init-mode1",
+   "ok": true,
+   "detail": "relay cfg 8E99CSGQ… mode 1 bound to market BbG1S84w… (id 18); market.oracleAuth == PDA[\"frly\", cfg] GM3Yo9fA…"
+  },
+  {
+   "id": "FR-L1.Z1-empty-no-funding",
+   "ok": true,
+   "detail": "empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)"
+  },
+  {
+   "id": "FR-L1.premium-built",
+   "ok": true,
+   "detail": "open 10000000 at exec 100040000 vs mark 100000000: Core premiumEwma 262 (E6, 100 = 1 bps)"
+  },
+  {
+   "id": "FR-L1.M1-size-exact",
+   "ok": true,
+   "detail": "dt 42 slots: relay sent fundE6 6 == formula 6 (rate 93 E6/8h from premium 262, mult 10000, carry in 48700000000); price unchanged 100000000"
+  },
+  {
+   "id": "FR-L1.K0-carry-exact",
+   "ok": true,
+   "detail": "carry out 7300000000 == formula 7300000000 (< 72000000000); direction byte 0"
+  },
+  {
+   "id": "FR-L1.S-sign-and-money",
+   "ok": true,
+   "detail": "longs pay: Core K-index net funding 0 -> -6 (Δ -6, want -6); long equity -60, short equity +60 (qty 10000000: want ∓60 = qty·fundE6/1e6)"
+  },
+  {
+   "id": "FR-L1.conserved-between-sides",
+   "ok": true,
+   "detail": "long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it"
+  },
+  {
+   "id": "FR-L1.conservation",
+   "ok": true,
+   "detail": "SPL 15685000000 == V 15685000000 == C+I+R+F+B 15685000000"
+  },
+  {
+   "id": "FR-K2.carry-direction",
+   "ok": true,
+   "detail": "6 longs-pay and 5 shorts-pay cranks, every fundE6 and carry == formula; 1 crank(s) dropped a non-zero carry accrued in the opposite direction "
+  },
+  {
+   "id": "FR-K2.conservation",
+   "ok": true,
+   "detail": "SPL 16685000000 == V 16685000000 == C+I+R+F+B 16685000000"
+  },
+  {
+   "id": "FR-E1.ewma-smooths-source",
+   "ok": true,
+   "detail": "source 104.00 -> EWMA 100000000 -> 102000000 (50% of the gap, Toly's ewmaBlendU64); empty market: Core snaps the mark to 102000000"
+  },
+  {
+   "id": "FR-E1.outlier-clamp",
+   "ok": true,
+   "detail": "source 130.00 (+27%): spike clamped by ewmaMaxDevBps 500 around the EWMA (102 -> 107.10), then blended 50%: EWMA 104550000 (want 104550000)"
+  }
+ ],
+ "passed": 108,
+ "failed": 0
+}

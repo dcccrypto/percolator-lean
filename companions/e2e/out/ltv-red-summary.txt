@@ -1,51 +1,50 @@
-LongTailVault RED mutants: rows that FAIL against the mutant ELF (GREEN baseline long_tail_vault.so ef20e485 = 66 ok / 0 FAIL, runs green1+green2)
-cascade rows (W3.junior-first after a mutant changed C) are consequences, the first FAIL per mutant is the intended row
-Mon Dec 14 19:01:47 UTC 2026
+LongTailVault RED mutants, test ltv-e2e.ts (rows that FAIL against the mutant ELF)
+Mon Dec 14 20:50:16 UTC 2026
 
-== seniorfirst (5a9e9f14): 45 ok / 5 FAIL
-FAIL R1.request-locks-shares: carol locks 500000000 shares: reqValue 520.00 = ⌊sh·min(V,C)/S⌋ (model 500.00) at slot 221
-FAIL W3c.program-prices-seniors-at-par-under-junior-loss: bob locks 100000000 shares while the junior (354.42) is still absorbing: the program fixes reqValue 94177196 = par (model 100000000)
-FAIL R7.exec-pays-worse-of: carol requested at 520.00 (pre-loss); now 473.77: paid 373.77 = min(request, now) (model 473.77), LP still open
-FAIL R5.request-while-impaired: bob locks 767252973 of his 1999999000 shares at the IMPAIRED value 573.55 (< par 767.25); shares after the request 1232746027
+== seniorfirst: 56 ok / 5 FAIL
+FAIL R1.request-locks-shares: carol locks 500000000 shares: reqValue 520.00 = ⌊sh·min(V,C)/S⌋ (model 500.00) at slot 250
+FAIL W3c.program-prices-seniors-at-par-under-junior-loss: bob locks 100000000 shares while the junior (354.00) is still absorbing: the program fixes reqValue 94160000 = par (model 100000000)
+FAIL R7.exec-pays-worse-of: carol requested at 520.00 (pre-loss); now 473.60: paid 373.60 = min(request, now) (model 473.60), LP still open
+FAIL R5.request-while-impaired: bob locks 766546329 of his 1999999000 shares at the IMPAIRED value 572.76 (< par 766.54); shares after the request 1233452671
 FAIL R10.oi-lock-through-the-rc: bob's payout passes Core's margin check but would leave N = 3·C_after/P below the open interest the LP backs: the RC OI lock (1029) bubbles up and his request stays: LANDED, expected error 1029
 FATAL Simulation failed. 
 
-== nocover (aacc15f8): 64 ok / 2 FAIL
-FAIL S3.junior-cover-floor: bob +$1001 would make C 2501.00 and need junior ≥ ⌈20%·C⌉ = 500.20 > the creator's 500.00: LANDED, expected error 1047
-FAIL W3.junior-first: mark 108.28 (+8%): V 3855.42 -> junior 354.42 (was 600.00), senior value 3501.00 = C 3501.00 UNCHANGED: the creator absorbed the whole loss
+== nocover: 75 ok / 2 FAIL
+FAIL S3.junior-cover-floor: bob +$1001 would make C 2501.00 and need junior ≥ ⌈20%·live C⌉ = 500.19 > the creator's 500.00: LANDED, expected error 1047
+FAIL W3.junior-first: mark 108.30 (+8%): V 3855.00 -> junior 354.00 (was 600.00), senior value 3501.00 = C 3501.00 UNCHANGED: the creator absorbed the whole loss
 
-== nojrfloor (6e3977bd): 65 ok / 1 FAIL
-FAIL J3.breaks-the-floor: leaving 326.15 < ⌈20%·C⌉ = 326.15: refused with 1054 (want 1047)
+== nojrfloor: 76 ok / 1 FAIL
+FAIL J3.breaks-the-floor: leaving 326.31 < ⌈20%·live C⌉ = 326.31: refused with 1054 (want 1047)
 
-== nocooldown (23cb4dbf): 38 ok / 2 FAIL
+== nocooldown: 49 ok / 2 FAIL
 FAIL R4.exec-before-cooldown-refused: ExecRedeem right after the request (cooldown 150 slots): LANDED, expected error 1049
-FAIL W3.junior-first: mark 108.28 (+8%): V 2354.42 -> junior 354.42 (was 600.00), senior value 2000.00 = C 2000.00 UNCHANGED: the creator absorbed the whole loss
+FAIL W3.junior-first: mark 108.30 (+8%): V 2354.00 -> junior 354.00 (was 600.00), senior value 2000.00 = C 2000.00 UNCHANGED: the creator absorbed the whole loss
 FATAL Simulation failed. 
 
-== nofresh (3272c749): 64 ok / 2 FAIL
+== nofresh: 75 ok / 2 FAIL
 FAIL W2.stale-lp-refused-for-deposits: bob deposits while the LP leg was not refreshed this slot: Core's stalePortfolioLeg through the LTV (no share is priced on a stale V): LANDED, expected error 122
-FAIL W3.junior-first: mark 108.28 (+8%): V 2864.42 -> junior 354.42 (was 600.00), senior value 2510.00 = C 2510.00 UNCHANGED: the creator absorbed the whole loss
+FAIL W3.junior-first: mark 108.30 (+8%): V 2864.00 -> junior 354.00 (was 600.00), senior value 2510.00 = C 2510.00 UNCHANGED: the creator absorbed the whole loss
 
-== nooutside (b4650660): 64 ok / 2 FAIL
+== nooutside: 75 ok / 2 FAIL
 FAIL O1.outsider-refused: eve deposits senior into a vault with allowOutside = 0: LANDED, expected error 1046
 FAIL O2b.closed-vault-books: closed vault: allowOutside 0, C 2000.00, S 2000000000
 
-== noowner (2bc9efff): 63 ok / 3 FAIL
+== noowner: 74 ok / 3 FAIL
 FAIL J3.not-the-junior-owner: eve signs a junior withdrawal: LANDED, expected error 1044
-FAIL J4.withdraw-down-to-the-minimum: creator withdraws 436.83 leaving the $500 minimum (floor 326.15): REFUSED Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x41e
-FAIL J4b.books: paid 436.83; junior 936.83 -> 935.83, senior value 1630.79 unchanged, juniorNet 1496.44
+FAIL J4.withdraw-down-to-the-minimum: creator withdraws 437.03 leaving the $500 minimum (floor 326.31): REFUSED Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x41e
+FAIL J4b.books: paid 437.03; junior 937.03 -> 936.03, senior value 1631.56 unchanged, juniorNet 1497.13
 
-== noimpaired (11af7d3c): 65 ok / 1 FAIL
+== noimpaired: 76 ok / 1 FAIL
 FAIL W5.impaired-no-senior-deposits: V < C: a senior deposit would buy shares at the old claim: LANDED, expected error 1045
 
-== nominjunior (d636eb6d): 63 ok / 3 FAIL
-FAIL J3.min-junior-residual: leaving 499.99: above the floor 326.15 but below the $500 junior minimum (and not zero): LANDED, expected error 1054
-FAIL J4.withdraw-down-to-the-minimum: creator withdraws 436.83 leaving the $500 minimum (floor 326.15): REFUSED Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x417
-FAIL J4b.books: paid 436.83; junior 936.83 -> 499.99, senior value 1630.79 unchanged, juniorNet 1060.61
+== nominjunior: 74 ok / 3 FAIL
+FAIL J3.min-junior-residual: leaving 499.99: above the floor 326.31 but below the $500 junior minimum (and not zero): LANDED, expected error 1054
+FAIL J4.withdraw-down-to-the-minimum: creator withdraws 437.03 leaving the $500 minimum (floor 326.31): REFUSED Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x417
+FAIL J4b.books: paid 437.03; junior 937.03 -> 499.99, senior value 1631.56 unchanged, juniorNet 1061.09
 
-== noworseof (9ccb18ea): 65 ok / 1 FAIL
-FAIL R12.worse-of-uses-request-value: bob requested while impaired (665.36); the vault is whole now (702.20 at par): paid 702.20 = min (model 665.36)
+== noworseof: 76 ok / 1 FAIL
+FAIL R12.worse-of-uses-request-value: bob requested while impaired (664.39); the vault is whole now (701.43 at par): paid 701.43 = min (model 664.39)
 
-== nolpauthpin (717eb171): 64 ok / 2 FAIL
+== nolpauthpin: 75 ok / 2 FAIL
 FAIL I0.rc-lpauth-is-not-our-pda: the RC's LP withdrawal authority is eve: the waterfall would not control the capital: LANDED, expected error 1041
 FAIL I0.pda-of-another-cfg: ltvPda derived from a different cfg (also not the RC's lpAuth): refused with 1042 (want 1041)

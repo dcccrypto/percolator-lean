@@ -12,3 +12,9 @@ The FeedRelay companion follows the reference layout (one Lean file per program 
 | logs / evidence | `logs/elf-feedrelay-*.log`, `logs/axioms-feedrelay.log`, `e2e/out/feedrelay-*/` |
 | spec (contract) | ~/orch-lab/kb/lean/specs/feed-relay.md |
 | result | ~/leanmig/lanes/lean-co-feed-relay/RESULT.md |
+
+## Fix round for council lean-feedrelay-r1 (14 Dec 2026)
+
+Lane `lean-feedrelay-fix`: ELF `build/percolator_feed_relay.so` (new sha in the lane RESULT), reviewed ELF kept as `build/reviewed-feedrelay-2ecefa40.so` for RED runs.
+New cfg fields (mode 1): `fundCarry` u64 @336, `carrySign` u8 @344 (offsets of every older field unchanged). New mutants: `nocarry nocapgate noinitbound nomingate nodeadband nodecay nocarrydir` (`make-variants-feedrelay.sh`, `e2e/red-feedrelay.sh`).
+Result: ~/leanmig/lanes/lean-feedrelay-fix/RESULT.md.

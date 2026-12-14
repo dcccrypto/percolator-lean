@@ -1,26 +1,39 @@
 /**
- * L2 e2e (LongTailVault): the creator-junior / senior waterfall over the RiskController-owned LP portfolio, next to Toly's deployed Lean
+ * L2 e2e (LongTailVault v2): the creator-junior / senior waterfall over the RiskController-owned LP portfolio, next to Toly's deployed Lean
  * stack (UNMODIFIED Core d8dee78) on a local surfpool simnet. Toly's percolator-cli builders/parsers for every Core instruction.
- * Env: SOLANA_RPC_URL, V2_MANIFEST, RISK_ID, RISK_SO, LTV_ID, LTV_SO, HOME (funder = test-USDC mint authority), OUT_JSON.
+ * v2 (lane lean-ltv-fix): every vault market is priced by our FeedRelay (mode 1, Toly EWMA on) from a mock Pyth source; prices move
+ * only through relay Cranks. The LTV root (upgrade authority) pins Core / RC / FeedRelay ids.
+ * Env: SOLANA_RPC_URL, V2_MANIFEST, RISK_ID, RISK_SO, LTV_ID, LTV_SO, FEEDRELAY_ID, RC2_ID, HOME (funder = test-USDC mint authority +
+ * upgrade authority of the deployed programs), OUT_JSON.
  */
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, createAccount as createTokAccount, mintTo, getAccount } from "@solana/spl-token";
-import { deriveDexVault, createMarket, initPortfolio, depositCollateral, refreshLeg, updateOracle, marketParamsProblem } from "../../work/percolator-cli-local/src/lean/instructions.js";
+import { deriveDexVault, createMarket, initPortfolio, depositCollateral, refreshLeg, marketParamsProblem } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { parseDex, parseMarket, parsePortfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
 import { MARKET_SIZE, PORTFOLIO_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
 import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 import * as rc from "../client/risk.js";
 import { RC_CFG_SIZE, deriveRcPda, Dials } from "../client/risk.js";
 import * as ltv from "../client/ltv.js";
-import { LERR, LTV_CFG_SIZE, SHARE_SIZE, DEAD_SHARES, deriveLtvPda, parseLtvCfg, parseShare, seniorVal, juniorVal, depShares, payoutOf, claimOf, floorReq } from "../client/ltv.js";
+import { LERR, LTV_CFG_SIZE, SHARE_SIZE, ROOT_SIZE, DEAD_SHARES, deriveLtvPda, parseLtvCfg, parseShare, parseRoot, seniorVal, juniorVal, depShares, payoutOf, claimOf, floorReq, liveClaim, juniorNeed, programDataOf, assertVaultBound, assertMarketOnRelay } from "../client/ltv.js";
+import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda } from "../client/feedrelay.js";
+import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
+import { mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
 const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
 const RP = new PublicKey(process.env.RISK_ID!), LP_ID = new PublicKey(process.env.LTV_ID!);
+const FR = new PublicKey(process.env.FEEDRELAY_ID!), RC2 = new PublicKey(process.env.RC2_ID!);
+const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
+/** (re)write a mock Pyth source with `priceE6` published now on the cluster clock (conf 4 bps). */
+async function writeSource(src: PublicKey, priceE6: bigint) {
+  const { slot, unixTs } = await clusterClock(conn);
+  await localSetFeed(conn, src, mockPythBytes({ authority: funder.publicKey, feedId: FEED_ID.toString("hex"), priceE6, confE6: (priceE6 * 4n) / 10_000n, publishTime: unixTs, postedSlot: slot - 1n }));
+}
 const [VAULT] = deriveDexVault(P, DEX);
 const V = { dex: DEX, mint: MINT, vault: VAULT };
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
@@ -83,7 +96,40 @@ async function main() {
   // ---------------- market: im 30% / mm 15% (Core ceiling 3.33x), 150 bps per oracle update, mark starts at $100
   const params = { initPrice: 100_000_000n, imBps: 3000n, mmBps: 1500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 150n, maxOi: 10_000_000_000n, maxStaleness: 9000n, minMm: 1_000_000n, rewardRecipient: feeSink.publicKey };
   const prob = marketParamsProblem(params as any); if (prob) throw new Error(`market params: ${prob}`);
-  const mkMarket = async () => { const m = await newAcct(P, MARKET_SIZE); await send([m.ix, createMarket(P, { dex: DEX, market: m.kp.publicKey, mint: MINT, oracleAuth: oracle.publicKey, params })], [m.kp]); return m.kp.publicKey; };
+  /** A FeedRelay-priced market (mode 1: the relay PDA is Core's birth-frozen oracleAuth; Toly EWMA alpha 50%). */
+  type RM = { market: PublicKey; relayCfg: PublicKey; src: PublicKey; pda: PublicKey };
+  const mkRelayMarket = async (o: { alpha?: bigint; initPrice?: bigint } = {}): Promise<RM> => {
+    const rcfg = await newAcct(FR, RELAY_CFG_SIZE), m = await newAcct(P, MARKET_SIZE), src = Keypair.generate();
+    const [pda, bump] = deriveRelayPda(FR, rcfg.kp.publicKey); const px = o.initPrice ?? params.initPrice;
+    await writeSource(src.publicKey, px);
+    await send([rcfg.ix, m.ix, createMarket(P, { dex: DEX, market: m.kp.publicKey, mint: MINT, oracleAuth: pda, params: { ...params, initPrice: px } }),
+      initRelay(FR, { cfg: rcfg.kp.publicKey, percolator: P, source: src.publicKey, guardian: oracle.publicKey, feedOrMarket: m.kp.publicKey,
+        params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: 60n, maxConfBps: 50n, feedId: FEED_ID, pdaBump: bump, ewmaAlphaBps: o.alpha ?? 5000n, ewmaMaxDevBps: 500n, multBps: 0n, minFundDt: 0n } })], [rcfg.kp, m.kp]);
+    return { market: m.kp.publicKey, relayCfg: rcfg.kp.publicKey, src: src.publicKey, pda };
+  };
+  /** A market whose oracleAuth is a plain key (v1-style; v2 InitVault must refuse it). */
+  const mkRawMarket = async (): Promise<RM> => {
+    const m = await newAcct(P, MARKET_SIZE);
+    await send([m.ix, createMarket(P, { dex: DEX, market: m.kp.publicKey, mint: MINT, oracleAuth: oracle.publicKey, params })], [m.kp]);
+    return { market: m.kp.publicKey, relayCfg: PublicKey.default, src: PublicKey.default, pda: oracle.publicKey };
+  };
+  const crankIx = (M: RM) => relayCrank(FR, { cfg: M.relayCfg, market: M.market, source: M.src, relayPda: M.pda, percolator: P });
+  /** Move the relay's source to `target` and crank until Core's mark gets there (Toly EWMA + Core's 150 bps clamp per update). */
+  const moveTo = async (M: RM, target: bigint) => {
+    for (let i = 0; i < 120; i++) {
+      const mk = parseMarket(await acct(M.market)).markPrice; if (mk === target) return i;
+      await writeSource(M.src, target); await send([crankIx(M)], []); await waitSlots(1n);
+    }
+    throw new Error(`mark did not reach ${target}`);
+  };
+  // ---------------- R: the upgrade-authority root (canonical Core / RC / FeedRelay)
+  const rootKp = await newAcct(LP_ID, ROOT_SIZE);
+  const rootIx = (auth: PublicKey) => ltv.initRoot(LP_ID, { root: rootKp.kp.publicKey, authority: auth, programData: programDataOf(LP_ID), percolator: P, riskProgram: RP, feedRelay: FR });
+  await expectFail("P0.root-not-by-upgrade-authority", [rootKp.ix, rootIx(eve.publicKey)], [rootKp.kp, eve], LERR.notAuthorized, "eve (not the LTV upgrade authority) writes the root");
+  await expectLand("P0.root-by-upgrade-authority", [rootKp.ix, rootIx(funder.publicKey)], [rootKp.kp], "the LTV upgrade authority pins Core / RC / FeedRelay");
+  const ROOT = rootKp.kp.publicKey;
+  { const r0 = parseRoot(await acct(ROOT)); check("P0b.root-books", r0.percolator.equals(P) && r0.riskProgram.equals(RP) && r0.feedRelay.equals(FR) && r0.authority.equals(funder.publicKey), `root: Core ${P.toBase58().slice(0, 6)}…, RC ${RP.toBase58().slice(0, 6)}…, FeedRelay ${FR.toBase58().slice(0, 6)}…`); }
+
   const dials = (lpAuth: PublicKey): Dials => ({
     lambdaBps: 30_000n, kinkBps: 5_000n, utilMaxBps: 200n, spreadBps: 20n, lLaunch: 300n,
     thr: [1_000_000_000n, 10_000_000_000n, 100_000_000_000n], lev: [300n, 320n, 333n], epochSlots: 9_000n, minAgeSlots: 0n,
@@ -91,44 +137,62 @@ async function main() {
     riskAuth: riskAuth.publicKey, lpAuth, riskKey: riskKey.publicKey });
 
   /** One long-tail vault: market + RC (lpAuth = our PDA) + LTV. `rcLpAuth` / `o` let the refusal rows build bad variants. */
-  const mkRc = async (market: PublicKey, lpAuth: PublicKey) => {
-    const cfg = await newAcct(RP, RC_CFG_SIZE), lp = await newAcct(P, PORTFOLIO_SIZE); const [pda, bump] = deriveRcPda(RP, cfg.kp.publicKey);
-    await send([cfg.ix, lp.ix, rc.initRisk(RP, { cfg: cfg.kp.publicKey, payer: funder.publicKey, percolator: P, dex: DEX, market, lpPortfolio: lp.kp.publicKey, rcPda: pda, bump, dials: dials(lpAuth) })], [cfg.kp, lp.kp]);
-    return { cfg: cfg.kp.publicKey, lp: lp.kp.publicKey, pda };
+  const mkRc = async (market: PublicKey, lpAuth: PublicKey, rcProg: PublicKey = RP) => {
+    const cfg = await newAcct(rcProg, RC_CFG_SIZE), lp = await newAcct(P, PORTFOLIO_SIZE); const [pda, bump] = deriveRcPda(rcProg, cfg.kp.publicKey);
+    await send([cfg.ix, lp.ix, rc.initRisk(rcProg, { cfg: cfg.kp.publicKey, payer: funder.publicKey, percolator: P, dex: DEX, market, lpPortfolio: lp.kp.publicKey, rcPda: pda, bump, dials: dials(lpAuth) })], [cfg.kp, lp.kp]);
+    return { cfg: cfg.kp.publicKey, lp: lp.kp.publicKey, pda, prog: rcProg };
   };
-  type Init = { cooldown?: bigint; floor?: bigint; minJunior?: bigint; allowOutside?: boolean; juniorOwner?: PublicKey; pdaOverride?: PublicKey };
-  const mkLtvInit = async (market: PublicKey, rcx: { cfg: PublicKey; lp: PublicKey }, ltvCfg: { kp: Keypair; ix: TransactionInstruction }, pda: PublicKey, bump: number, o: Init = {}) =>
-    ltv.initVault(LP_ID, { cfg: ltvCfg.kp.publicKey, payer: funder.publicKey, percolator: P, dex: DEX, market, lpPortfolio: rcx.lp, riskProgram: RP, riskCfg: rcx.cfg, ltvPda: o.pdaOverride ?? pda, bump,
-      allowOutside: o.allowOutside ?? true, cooldown: o.cooldown ?? 150n, floorBps: o.floor ?? 2000n, minJunior: o.minJunior ?? 500n * U, juniorOwner: o.juniorOwner ?? creator.publicKey });
-  const mkVault = async (market: PublicKey, o: Init = {}) => {
+  type Init = { cooldown?: bigint; floor?: bigint; minJunior?: bigint; allowOutside?: boolean; juniorOwner?: PublicKey; pdaOverride?: PublicKey; root?: PublicKey; relayCfg?: PublicKey; percolator?: PublicKey };
+  const mkLtvInit = async (M: RM, rcx: { cfg: PublicKey; lp: PublicKey; prog: PublicKey }, ltvCfg: { kp: Keypair; ix: TransactionInstruction }, pda: PublicKey, bump: number, o: Init = {}) =>
+    ltv.initVault(LP_ID, { cfg: ltvCfg.kp.publicKey, payer: funder.publicKey, percolator: o.percolator ?? P, dex: DEX, market: M.market, lpPortfolio: rcx.lp, riskProgram: rcx.prog, riskCfg: rcx.cfg, ltvPda: o.pdaOverride ?? pda, bump,
+      allowOutside: o.allowOutside ?? true, cooldown: o.cooldown ?? 150n, floorBps: o.floor ?? 2000n, minJunior: o.minJunior ?? 500n * U, juniorOwner: o.juniorOwner ?? creator.publicKey,
+      root: o.root ?? ROOT, relayCfg: o.relayCfg ?? M.relayCfg });
+  const mkVault = async (M: RM, o: Init = {}) => {
     const ltvCfg = await newAcct(LP_ID, LTV_CFG_SIZE); const [pda, bump] = deriveLtvPda(LP_ID, ltvCfg.kp.publicKey);
-    const rcx = await mkRc(market, pda);
-    await send([ltvCfg.ix, await mkLtvInit(market, rcx, ltvCfg, pda, bump, o)], [ltvCfg.kp]);
-    return { cfg: ltvCfg.kp.publicKey, pda, rc: rcx, market };
+    const rcx = await mkRc(M.market, pda);
+    await send([ltvCfg.ix, await mkLtvInit(M, rcx, ltvCfg, pda, bump, o)], [ltvCfg.kp]);
+    return { cfg: ltvCfg.kp.publicKey, pda, rc: rcx, market: M.market, M };
   };
 
-  const MKT = await mkMarket(), MKT2 = await mkMarket();
+  const M1 = await mkRelayMarket(), M2 = await mkRelayMarket();
+  const MKT = M1.market, MKT2 = M2.market;
 
   // ---------------- I0: InitVault refuses anything that does not chain back to the RiskController
   {
     const mk = async () => { const c = await newAcct(LP_ID, LTV_CFG_SIZE); const [pda, bump] = deriveLtvPda(LP_ID, c.kp.publicKey); return { c, pda, bump }; };
     { const t = await mk(); const bad = await mkRc(MKT, eve.publicKey); // RC whose lpAuth is eve, not our PDA
-      await expectFail("I0.rc-lpauth-is-not-our-pda", [t.c.ix, await mkLtvInit(MKT, bad, t.c, t.pda, t.bump)], [t.c.kp], LERR.bindMismatch, "the RC's LP withdrawal authority is eve: the waterfall would not control the capital"); }
+      await expectFail("I0.rc-lpauth-is-not-our-pda", [t.c.ix, await mkLtvInit(M1, bad, t.c, t.pda, t.bump)], [t.c.kp], LERR.bindMismatch, "the RC's LP withdrawal authority is eve: the waterfall would not control the capital"); }
     { const t = await mk(); const rcx = await mkRc(MKT, t.pda); const other = await mkRc(MKT2, t.pda);
-      await expectFail("I0.rc-cfg-of-another-market", [t.c.ix, await mkLtvInit(MKT, other, t.c, t.pda, t.bump)], [t.c.kp], LERR.bindMismatch, "RC cfg + LP of market 2 passed with market 1"); void rcx; }
+      await expectFail("I0.rc-cfg-of-another-market", [t.c.ix, await mkLtvInit(M1, other, t.c, t.pda, t.bump)], [t.c.kp], LERR.bindMismatch, "RC cfg + LP of market 2 passed with market 1"); void rcx; }
     { const t = await mk(); const rcx = await mkRc(MKT, t.pda);
-      await expectFail("I0.cooldown-below-150", [t.c.ix, await mkLtvInit(MKT, rcx, t.c, t.pda, t.bump, { cooldown: 149n })], [t.c.kp], LERR.badParams, "redemption cooldown 149 < 150 slots"); }
+      await expectFail("I0.cooldown-below-150", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump, { cooldown: 149n })], [t.c.kp], LERR.badParams, "redemption cooldown 149 < 150 slots"); }
     { const t = await mk(); const rcx = await mkRc(MKT, t.pda);
-      await expectFail("I0.floor-below-10pct", [t.c.ix, await mkLtvInit(MKT, rcx, t.c, t.pda, t.bump, { floor: 999n })], [t.c.kp], LERR.badParams, "junior floor 9.99% < 10%"); }
+      await expectFail("I0.floor-below-10pct", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump, { floor: 999n })], [t.c.kp], LERR.badParams, "junior floor 9.99% < 10%"); }
     { const t = await mk(); const rcx = await mkRc(MKT, t.pda);
-      await expectFail("I0.junior-owner-zero", [t.c.ix, await mkLtvInit(MKT, rcx, t.c, t.pda, t.bump, { juniorOwner: PublicKey.default })], [t.c.kp], LERR.badParams, "no junior owner"); }
+      await expectFail("I0.junior-owner-zero", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump, { juniorOwner: PublicKey.default })], [t.c.kp], LERR.badParams, "no junior owner"); }
     { const t = await mk(); const other = await newAcct(LP_ID, LTV_CFG_SIZE); const rcx = await mkRc(MKT, t.pda);
-      await expectFail("I0.pda-of-another-cfg", [t.c.ix, await mkLtvInit(MKT, rcx, t.c, t.pda, t.bump, { pdaOverride: deriveLtvPda(LP_ID, other.kp.publicKey)[0] })], [t.c.kp], LERR.bindMismatch, "ltvPda derived from a different cfg (also not the RC's lpAuth)"); }
+      await expectFail("I0.pda-of-another-cfg", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump, { pdaOverride: deriveLtvPda(LP_ID, other.kp.publicKey)[0] })], [t.c.kp], LERR.bindMismatch, "ltvPda derived from a different cfg (also not the RC's lpAuth)"); }
+    // v2 pins (council lean-ltv-r1 #4 / #5)
+    { const t = await mk(); const rcx = await mkRc(MKT, t.pda, RC2);
+      await expectFail("I0.rc-not-canonical", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump)], [t.c.kp], LERR.progMismatch, `an RC deployed at another id (${RC2.toBase58().slice(0, 6)}…, same ELF, upgrade authority not ours to vouch for) is not the root's RC`); }
+    { const t = await mk(); const rcx = await mkRc(MKT, t.pda);
+      await expectFail("I0.core-not-canonical", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump, { percolator: RC2 })], [t.c.kp], LERR.progMismatch, "percProg = an executable that is not the root's Core (the depositor's signature would be forwarded to it)"); }
+    { const t = await mk(); const rcx = await mkRc(MKT, t.pda); const fake = await newAcct(LP_ID, ROOT_SIZE); await send([fake.ix], [fake.kp]);
+      await expectFail("I0.root-not-written", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump, { root: fake.kp.publicKey })], [t.c.kp], LERR.progMismatch, "a root-sized LTV-owned account that InitRoot never wrote"); }
+    { const MR = await mkRawMarket(); const t = await mk(); const rcx = await mkRc(MR.market, t.pda);
+      await expectFail("I0.market-on-a-raw-oracle-key", [t.c.ix, await mkLtvInit(MR, rcx, t.c, t.pda, t.bump, { relayCfg: M1.relayCfg })], [t.c.kp], LERR.badOracle, "market whose oracleAuth is a plain key (no FeedRelay TWAP; relay cfg of another market passed)"); }
+    { const M0 = await mkRelayMarket({ alpha: 0n }); const t = await mk(); const rcx = await mkRc(M0.market, t.pda);
+      await expectFail("I0.relay-without-smoothing", [t.c.ix, await mkLtvInit(M0, rcx, t.c, t.pda, t.bump)], [t.c.kp], LERR.badOracle, "FeedRelay market with ewmaAlphaBps 0 (pass-through, no TWAP)"); }
+    { const M9 = await mkRelayMarket({ alpha: 9000n }); const t = await mk(); const rcx = await mkRc(M9.market, t.pda);
+      await expectFail("I0.relay-too-little-smoothing", [t.c.ix, await mkLtvInit(M9, rcx, t.c, t.pda, t.bump)], [t.c.kp], LERR.badOracle, "FeedRelay market with ewmaAlphaBps 9000 > 5000"); }
   }
-  const A = await mkVault(MKT, { allowOutside: true });
+  const A = await mkVault(M1, { allowOutside: true });
   const CFG = A.cfg, LTVPDA = A.pda, RCCFG = A.rc.cfg, LP = A.rc.lp, RCPDA = A.rc.pda;
   {
     const c = parseLtvCfg(await acct(CFG)); const f = parsePortfolio(await acct(LP));
+    let pinOk = true; try { assertVaultBound(c, { percolator: P, riskProgram: RP }); assertMarketOnRelay(await acct(MKT), FR, M1.relayCfg); } catch { pinOk = false; }
+    let pinRefuses = false; try { assertVaultBound({ ...c, riskProgram: RC2 }, { percolator: P, riskProgram: RP }); } catch { pinRefuses = true; }
+    check("I1b.client-pins", pinOk && pinRefuses && c.version === 2, `client assertVaultBound accepts the canonical (Core, RC), refuses RC ${RC2.toBase58().slice(0, 6)}…; market oracleAuth = FeedRelay PDA; cfg version ${c.version}`);
     check("I1.init-birth", c.percolator.equals(P) && c.dex.equals(DEX) && c.market.equals(MKT) && c.lpPortfolio.equals(LP) && c.riskProgram.equals(RP) && c.riskCfg.equals(RCCFG) && c.juniorOwner.equals(creator.publicKey) &&
       c.cooldown === 150n && c.floorBps === 2000n && c.minJunior === 500n * U && c.seniorClaim === 0n && c.shares === 0n && f.owner.equals(RCPDA),
       `vault binds (core, dex, market, RC ${RP.toBase58().slice(0, 6)}…, LP ${LP.toBase58().slice(0, 6)}…); LP owner = RC PDA ${RCPDA.toBase58().slice(0, 6)}… (not us, not the creator); cooldown 150, floor 20%, min junior $500`);
@@ -146,7 +210,7 @@ async function main() {
   const holderOf = async (who: Keypair) => { const k = who.publicKey.toBase58(); if (!holders.has(k)) { const a = await newAcct(LP_ID, SHARE_SIZE); holders.set(k, { kp: a.kp, init: false }); (holders.get(k) as any).ix = a.ix; } return holders.get(k) as { kp: Keypair; init: boolean; ix: TransactionInstruction }; };
   const depSr = async (who: Keypair, tok: PublicKey, amount: bigint, o: { cfg?: PublicKey; core?: typeof core; pre?: TransactionInstruction[] } = {}) => {
     const h = await holderOf(who);
-    const ix = ltv.depositSenior(LP_ID, { ...(o.core ?? core), cfg: o.cfg ?? CFG, holder: h.kp.publicKey, holderSigns: !h.init, depositor: who.publicKey, depositorTok: tok, amount });
+    const ix = ltv.depositSenior(LP_ID, { ...(o.core ?? core), cfg: o.cfg ?? CFG, holder: h.kp.publicKey, holderSigns: !h.init, depositor: who.publicKey, depositorTok: tok, amount, market: MKT });
     const ixs = [...(h.init ? [] : [(h as any).ix]), ...(o.pre ?? []), ix]; const signers = [who, ...(h.init ? [] : [h.kp])];
     return { ixs, signers, markInit: () => { h.init = true; }, h };
   };
@@ -173,8 +237,8 @@ async function main() {
     const s1 = await snap(), h = await shareOf(carol); const want = depShares(500n * U, s0.s, s0.C);
     check("S2.second-deposit-exact-shares", h.shares === want && s1.s === s0.s + want && s1.C === s0.C + 500n * U, `carol +$500 mints ⌊x·S/C⌋ = ${want} shares (model ${want}, chain ${h.shares}); C ${usd(s1.C)}, S ${s1.s}`); }
   { const d = await depSr(bob, bobTok, 1001n * U); await expectFail("S3.junior-cover-floor", d.ixs, d.signers, LERR.juniorCover,
-      `bob +$1001 would make C ${usd(1500n * U + 1001n * U)} and need junior ≥ ⌈20%·C⌉ = ${usd(floorReq(2501n * U, 2000n))} > the creator's ${usd(500n * U)}`); }
-  { const d = await depSr(bob, bobTok, 1000n * U); await expectLand("S3b.cover-exactly-met", d.ixs, d.signers, "bob +$1000: C = $2500 needs ⌈20%⌉ = $500 = junior exactly"); }
+      `bob +$1001 would make C ${usd(1500n * U + 1001n * U)} and need junior ≥ ⌈20%·live C⌉ = ${usd(floorReq(liveClaim(2501n * U, 2501n * U), 2000n))} > the creator's ${usd(500n * U)}`); }
+  { const d = await depSr(bob, bobTok, 1000n * U); await expectLand("S3b.cover-met", d.ixs, d.signers, `bob +$1000: C = $2500 needs ⌈20%·(C - dead claim)⌉ = ${floorReq(liveClaim(2500n * U, 2500n * U), 2000n)} atoms ≤ junior $500`); }
   await conservation("S4.conservation-after-deposits");
   // donation straight into the LP (Core Op 6 is permissionless): lands in the junior, never in the seniors' claim
   { const s0 = await snap(); await send([depositCollateral(P, V, { portfolio: LP, depositor: donor.publicKey, sourceToken: donorTok, amount: 100n * U })], [donor]);
@@ -207,8 +271,8 @@ async function main() {
   const sBefore = await snap();
   await expectLand("W0.dave-long-30-against-the-lp", [tr(true, 30n * U)], [dave], "dave buys 30 units ($3,000) from the RC LP (RC capacity N = 3·V/P = 93 units)");
   const sT = await snap();
-  const push = async (steps: number) => { for (let i = 0; i < steps; i++) { const m = parseMarket(await acct(MKT)); await send([updateOracle(P, { market: MKT, oracleAuth: oracle.publicKey, price: m.markPrice + (m.markPrice * 100n) / 10_000n })], [oracle]); await waitSlots(2n); } };
-  await push(8);
+  // prices move only through the FeedRelay: the mock Pyth source jumps, the relay's Toly EWMA (50%) and Core's 150 bps clamp walk the mark
+  { const n = await moveTo(M1, 108_300_000n); check("W0b.price-via-feedrelay-twap", parseMarket(await acct(MKT)).markPrice === 108_300_000n && n > 3, `source 100.00 -> 108.30: the mark followed through ${n} relay Cranks (EWMA + clamp), never a direct oracle write`); }
   { const m = parseMarket(await acct(MKT)); const sv = await snap(); // not yet refreshed: the LP's loss is not in V
     check("W1.loss-not-booked-until-refresh", sv.v === sT.v && m.markPrice > 100_000_000n, `mark ${usd(m.markPrice)}; V is ${usd(sv.v)} until a Core RefreshLeg settles the LP leg (the LTV demands a fresh LP before it prices shares)`); }
   // stale refusal then fresh success on a deposit
@@ -228,7 +292,7 @@ async function main() {
       `bob locks ${sh} shares while the junior (${usd(sv.jr)}) is still absorbing: the program fixes reqValue ${h.reqValue} = par (model ${payoutOf(sh, sv.v, sv.C, sv.s)})`);
     await send([ltv.cancelRedeem(LP_ID, { cfg: CFG, holder: bobHolder, owner: bob.publicKey })], [bob]);
   }
-  await push(14); await send([refreshLp()], []);
+  await moveTo(M1, 124_500_000n); await send([refreshLp()], []);
   {
     const sv = await snap(); const m = parseMarket(await acct(MKT));
     check("W4.loss-exceeds-junior", sv.v < sv.C && sv.jr === 0n && sv.sr === sv.v, `mark ${usd(m.markPrice)}: V ${usd(sv.v)} < C ${usd(sv.C)}: junior ${usd(sv.jr)} (wiped), senior value ${usd(sv.sr)} = V: the seniors now take the excess`);
@@ -291,12 +355,12 @@ async function main() {
     check("S6.deposit-after-redemptions", s1.s - s0.s === want && s1.C === s0.C + x && s0.s === s0.C, `S ${s0.s} = C ${s0.C} (shares are par claim: theorems deposit_par / redeem_par): bob +${x} mints ⌊x·S/C⌋ = ${want} (chain ${s1.s - s0.s}); claim/share did not fall: ${s1.C}*${s0.s} ≥ ${s0.C}*${s1.s} is ${s1.C * s0.s >= s0.C * s1.s}`); }
 
   // ---------------- J: junior withdrawals (floor, minimum, ownership, destination)
-  { await fresh(); const s0 = await snap(); const j = s0.jr, need = floorReq(s0.C, 2000n);
+  { await fresh(); const s0 = await snap(); const j = s0.jr, need = juniorNeed(s0.C, s0.s, 2000n, (await lpf()).totalIm);
     const pre = await rl();
     const jw = (a: bigint, who = creator, tok = creatorTok) => [...pre, ltv.withdrawJunior(LP_ID, { ...out(tok), juniorOwner: who.publicKey, amount: a })];
     await expectFail("J3.not-the-junior-owner", jw(1n * U, eve, eveTok), [eve], LERR.unauthorized, "eve signs a junior withdrawal");
     await expectFail("J3.more-than-the-junior", jw(j + 1n), [creator], LERR.juniorCover, `withdraw junior + 1 atom (junior ${usd(j)})`);
-    await expectFail("J3.breaks-the-floor", jw(j - need + 1n), [creator], LERR.juniorCover, `leaving ${usd(need - 1n)} < ⌈20%·C⌉ = ${usd(need)}`);
+    await expectFail("J3.breaks-the-floor", jw(j - need + 1n), [creator], LERR.juniorCover, `leaving ${usd(need - 1n)} < ⌈20%·live C⌉ = ${usd(need)}`);
     await expectFail("J3.min-junior-residual", jw(j - 500n * U + 1n), [creator], LERR.minJunior, `leaving ${usd(500n * U - 1n)}: above the floor ${usd(need)} but below the $500 junior minimum (and not zero)`);
     await expectFail("J3.wrong-destination", jw(1n * U, creator, eveTok), [creator], LERR.badToken, "destination token account belongs to eve");
     const tok0 = await tokBal(creatorTok), cap0 = (await lpf()).capital; const a = j - 500n * U;
@@ -308,14 +372,14 @@ async function main() {
 
   // ---------------- B: a long-tail vault closed to outside money (RC27-3): only the junior owner holds shares
   {
-    const B = await mkVault(MKT2, { allowOutside: false });
+    const B = await mkVault(M2, { allowOutside: false });
     const coreB = { percolator: P, dex: DEX, lpPortfolio: B.rc.lp, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID };
     const jr = ltv.depositJunior(LP_ID, { ...coreB, cfg: B.cfg, juniorOwner: creator.publicKey, tok: creatorTok, amount: 500n * U });
     await send([jr], [creator]);
     const hb = await newAcct(LP_ID, SHARE_SIZE);
-    await expectFail("O1.outsider-refused", [hb.ix, ltv.depositSenior(LP_ID, { ...coreB, cfg: B.cfg, holder: hb.kp.publicKey, holderSigns: true, depositor: eve.publicKey, depositorTok: eveTok, amount: 1000n * U })], [eve, hb.kp], LERR.outsideClosed, "eve deposits senior into a vault with allowOutside = 0");
+    await expectFail("O1.outsider-refused", [hb.ix, ltv.depositSenior(LP_ID, { ...coreB, cfg: B.cfg, holder: hb.kp.publicKey, holderSigns: true, depositor: eve.publicKey, depositorTok: eveTok, amount: 1000n * U, market: MKT2 })], [eve, hb.kp], LERR.outsideClosed, "eve deposits senior into a vault with allowOutside = 0");
     const hc = await newAcct(LP_ID, SHARE_SIZE);
-    await expectLand("O2.junior-owner-may-hold-senior", [hc.ix, ltv.depositSenior(LP_ID, { ...coreB, cfg: B.cfg, holder: hc.kp.publicKey, holderSigns: true, depositor: creator.publicKey, depositorTok: creatorTok, amount: 1000n * U })], [creator, hc.kp], "the creator (junior owner) deposits $1000 senior into the closed vault");
+    await expectLand("O2.junior-owner-may-hold-senior", [hc.ix, ltv.depositSenior(LP_ID, { ...coreB, cfg: B.cfg, holder: hc.kp.publicKey, holderSigns: true, depositor: creator.publicKey, depositorTok: creatorTok, amount: 1000n * U, market: MKT2 })], [creator, hc.kp], "the creator (junior owner) deposits $1000 senior into the closed vault");
     const cB = parseLtvCfg(await acct(B.cfg)); check("O2b.closed-vault-books", cB.allowOutside === 0 && cB.seniorClaim === 1000n * U && cB.shares === 1000n * U, `closed vault: allowOutside ${cB.allowOutside}, C ${usd(cB.seniorClaim)}, S ${cB.shares}`);
   }
 

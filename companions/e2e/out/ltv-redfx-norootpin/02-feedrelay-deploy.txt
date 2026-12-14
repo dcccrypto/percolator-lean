@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+super category wrist cherry settle swing fly barely situate wall furnace portion
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close GQAEYER5EZpXDgDx27j4hA52PxU5v5cX3f4YYKM9mKXo
+================================================================================
+Program Id: 9vUbxm1UXcA9THEin33ABAQgzqZbaPxtw7kS7dvrDji4
+
+Signature: 3ftHXhxy4ZVYYqsuzNradpJSmmXqrT4mVhbxKZqVQx2J3dGx1FnnMxaS8iNRJxewjcAvZFXAy3yFDjQGhV21Gj1p
+

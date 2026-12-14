@@ -10,6 +10,8 @@ const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSig
 const u64 = (b: Buffer, o: number, v: bigint) => b.writeBigUInt64LE(v, o);
 
 export const LTV_CFG_SIZE = 320;
+export const ROOT_SIZE = 144;
+export const MAX_RELAY_ALPHA = 5000n;
 export const SHARE_SIZE = 128;
 export const LTV_SEED = Buffer.from("pltv");
 export const DEAD_SHARES = 1000n;
@@ -17,7 +19,7 @@ export const MIN_COOLDOWN = 150n;
 export const LERR = {
   progMismatch: 1040, bindMismatch: 1041, badPda: 1042, badParams: 1043, unauthorized: 1044, impaired: 1045, outsideClosed: 1046,
   juniorCover: 1047, notFresh: 1048, cooldown: 1049, noRequest: 1050, pendingRequest: 1051, noShares: 1052, ioMismatch: 1053,
-  minJunior: 1054, badToken: 1055, zeroShares: 1056, genesis: 1057,
+  minJunior: 1054, badToken: 1055, zeroShares: 1056, genesis: 1057, badOracle: 1058, notAuthorized: 1059,
 } as const;
 
 export function deriveLtvPda(program: PublicKey, cfg: PublicKey): [PublicKey, number] {
@@ -28,20 +30,25 @@ export function initVault(program: PublicKey, a: {
   cfg: PublicKey; payer: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey;
   riskProgram: PublicKey; riskCfg: PublicKey; ltvPda: PublicKey; bump: number; allowOutside: boolean;
   cooldown: bigint; floorBps: bigint; minJunior: bigint; juniorOwner: PublicKey; cfgSigns?: boolean;
+  /** v2: the upgrade-authority root (canonical Core / RC / FeedRelay ids) and the market's FeedRelay mode-1 cfg. */
+  root: PublicKey; relayCfg: PublicKey;
 }) {
   const d = Buffer.alloc(64); d.writeUInt8(0, 0); d.writeUInt8(a.bump, 1); d.writeUInt8(a.allowOutside ? 1 : 0, 2);
   u64(d, 8, a.cooldown); u64(d, 16, a.floorBps); u64(d, 24, a.minJunior); a.juniorOwner.toBuffer().copy(d, 32);
   return new TransactionInstruction({ programId: program, data: d, keys: [
     w(a.cfg, a.cfgSigns ?? true), r(a.payer, true), r(a.percolator), r(a.dex), r(a.market), r(a.lpPortfolio), r(a.riskProgram), r(a.riskCfg), r(a.ltvPda),
+    r(a.root), r(a.relayCfg),
   ] });
 }
 
 export interface CoreAccts { percolator: PublicKey; dex: PublicKey; lpPortfolio: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey }
 
-export function depositSenior(program: PublicKey, a: CoreAccts & { cfg: PublicKey; holder: PublicKey; holderSigns?: boolean; depositor: PublicKey; depositorTok: PublicKey; amount: bigint }) {
+/** v2 appends the bound `market` (post-oracle freshness + oracle age are checked against it). */
+export function depositSenior(program: PublicKey, a: CoreAccts & { cfg: PublicKey; holder: PublicKey; holderSigns?: boolean; depositor: PublicKey; depositorTok: PublicKey; amount: bigint; market: PublicKey }) {
   const d = Buffer.alloc(16); d.writeUInt8(1, 0); u64(d, 8, a.amount);
   return new TransactionInstruction({ programId: program, data: d, keys: [
     w(a.cfg), w(a.holder, a.holderSigns ?? false), r(a.depositor, true), w(a.depositorTok), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.mint), w(a.vault), r(a.tokenProgram),
+    r(a.market),
   ] });
 }
 
@@ -78,6 +85,23 @@ export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: 
   ] });
 }
 
+/** Op 7 InitRoot (v2): only the LTV program's upgrade authority; `root` = fresh 144 B account owned by the LTV program (signs). */
+export function initRoot(program: PublicKey, a: { root: PublicKey; authority: PublicKey; programData: PublicKey; percolator: PublicKey; riskProgram: PublicKey; feedRelay: PublicKey }) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([7]), keys: [
+    w(a.root, true), r(a.authority, true), r(program), r(a.programData), r(a.percolator), r(a.riskProgram), r(a.feedRelay),
+  ] });
+}
+/** ProgramData address of an upgradeable-loader program. */
+export function programDataOf(program: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([program.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"))[0];
+}
+export interface LtvRoot { version: number; percolator: PublicKey; riskProgram: PublicKey; feedRelay: PublicKey; authority: PublicKey; createdSlot: bigint }
+export function parseRoot(b: Buffer): LtvRoot {
+  if (b.length !== ROOT_SIZE || b.readUInt32LE(0) !== 0x52544c50) throw new Error("not an LtvRoot");
+  const pk = (o: number) => new PublicKey(b.subarray(o, o + 32));
+  return { version: b.readUInt8(4), percolator: pk(8), riskProgram: pk(40), feedRelay: pk(72), authority: pk(104), createdSlot: b.readBigUInt64LE(136) };
+}
+
 export interface LtvCfg {
   bump: number; allowOutside: number; version: number; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey;
   riskProgram: PublicKey; riskCfg: PublicKey; juniorOwner: PublicKey; marketId: bigint; cooldown: bigint; floorBps: bigint; minJunior: bigint;
@@ -106,3 +130,25 @@ export const depShares = (x: bigint, s: bigint, c: bigint) => (s === 0n ? x : (x
 export const payoutOf = (sh: bigint, v: bigint, c: bigint, s: bigint) => (sh * min(v, c)) / s;
 export const claimOf = (sh: bigint, c: bigint, s: bigint) => (sh * c) / s;
 export const floorReq = (c: bigint, fl: bigint) => (c * fl + 9999n) / 10000n;
+
+/** v2 (veto B): claim of the live senior shares, C - min(C, floor(1000*C/S)); 0 when S = 0. */
+export const liveClaim = (c: bigint, s: bigint) => (s === 0n ? 0n : c - min(c, (DEAD_SHARES * c) / s));
+/** v2: what a junior withdrawal must leave: floor on the live claim + the LP's Core IM while it is open. */
+export const juniorNeed = (c: bigint, s: bigint, fl: bigint, lpTotalIm: bigint) => floorReq(liveClaim(c, s), fl) + lpTotalIm;
+
+/**
+ * Client-side pin (council lean-ltv-r1 #5): refuse a vault whose Core / RiskController ids are not the canonical ones the app ships,
+ * or that is not a v2 cfg. On chain, v2 InitVault already refuses any id that differs from the upgrade-authority root; this check
+ * also catches a cfg of a different (non-canonical) LTV deployment. Throws on mismatch.
+ */
+export function assertVaultBound(c: LtvCfg, canon: { percolator: PublicKey; riskProgram: PublicKey }) {
+  if (c.version < 2) throw new Error(`LTV cfg version ${c.version} < 2 (no program-id pin, no FeedRelay pin)`);
+  if (!c.percolator.equals(canon.percolator)) throw new Error(`LTV cfg Core ${c.percolator.toBase58()} is not the canonical Core ${canon.percolator.toBase58()}`);
+  if (!c.riskProgram.equals(canon.riskProgram)) throw new Error(`LTV cfg RiskController ${c.riskProgram.toBase58()} is not the canonical RC ${canon.riskProgram.toBase58()}`);
+}
+/** The market's oracle authority must be PDA["frly", relayCfg] of the canonical FeedRelay (Core Market.oracleAuth @48). */
+export function assertMarketOnRelay(marketData: Buffer, feedRelay: PublicKey, relayCfg: PublicKey) {
+  const auth = new PublicKey(marketData.subarray(48, 80));
+  const [pda] = PublicKey.findProgramAddressSync([Buffer.from("frly"), relayCfg.toBuffer()], feedRelay);
+  if (!auth.equals(pda)) throw new Error(`market oracleAuth ${auth.toBase58()} is not the FeedRelay PDA ${pda.toBase58()}`);
+}

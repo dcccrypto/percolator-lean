@@ -1,33 +1,49 @@
 /-
-  Companions.LongTailVault (LTV) v1
+  Companions.LongTailVault (LTV) v2 (council lean-ltv-r1 fixes; v1 = fdf188a, ELF ef20e485)
   The creator-junior / senior waterfall over the RiskController-owned long-tail LP portfolio, as a thin
   companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md §5.2.
 
   What it does (and what it does NOT do):
-  - The LP capital is a Core portfolio owned by the RiskController PDA (RC v1, `Companions/RiskController.lean`).
+  - The LP capital is a Core portfolio owned by the RiskController PDA (RC v1.1, `Companions/RiskController.lean`).
     RC lets only its `lpAuth` withdraw (`handleLpWithdraw`); this program's PDA `ltvPda = PDA["pltv", cfg, bump]`
     IS that `lpAuth` (InitVault checks it), so the ONLY way capital leaves the LP is through the waterfall below.
+  - v2 (r1 #5): a one-shot `LtvRoot` written only by this program's UPGRADE AUTHORITY pins the canonical Core, RC and
+    FeedRelay program ids; InitVault refuses any other `percProg` / `rcProg` / relay program, so a cfg owned by this
+    program always sits on the genuine Core + RC (the depositor's signature is only ever forwarded to the pinned Core).
+  - v2 (r1 #4): the market must be priced by a smoothed FeedRelay TWAP: `mkt.oracleAuth == PDA["frly", relayCfg]` of the
+    pinned FeedRelay, relay mode 1 bound to this market, EWMA on (`1 <= ewmaAlphaBps <= 5000`). The oracle authority is
+    frozen at market birth in Core, so the check at InitVault holds for the life of the vault.
   - Deposits are plain Core Op 6 into the LP portfolio, signed by the depositor (Core's deposit is permissionless,
     `Core/VaultOps.lean:36-58`); the LTV measures the delta of `lp.capital` and books claims.
-  - V (vault value) = `lp.capital + lp.totalLockedMm` read live from Core (same notion as RC's `C_m`).
+  - V (vault value) = `lp.capital + lp.totalLockedMm` read live from Core (same notion as RC's `C_m`), priced only on
+    Core's post-oracle state (v2, r1 #6: every open LP leg refreshed this slot AND matching the live market `entryK == kSide`,
+    post-oracle flag, exact cached margin: Core's own `checkAllLegsFreshLoop` with the bound market as context, as Core Op 7
+    does). Deposits and junior withdrawals with an open LP also need a non-stale oracle (`age <= maxStaleness`).
     Senior value `min(V, C)`, junior value `V - min(V, C)` (v2.2 `vault_lp_v18.rs:80`): the creator junior absorbs
     every loss first, gains above `C` accrue to the junior.
+  - v2 (r1 veto B): the junior floor is charged on the LIVE senior claim (C minus the 1,000 dead shares' claim), so once no
+    live senior share is left the junior can withdraw everything (spec "residual >= $500 or 0").
+  - v2 (r1 #8): while the LP holds an open position the junior must also leave the LP's Core initial margin (`totalIm`) in
+    the vault, so a loss the smoothed mark has not booked yet cannot be shifted to the seniors by a junior exit.
   - Shares are receipt accounts (`ShareAcct`, program-owned), not an SPL mint: nothing on the money path needs a token CPI.
+  - Not built (spec §5.2): rescue (impaired deposits at NAV) and capacity bonds; v2 refuses senior deposits while V < C.
 
-  Instructions (1-byte opcode), error band 1040-1059, events 161-169:
-  0 InitVault      `[cfg(W,S fresh 320 B), payer(S), percProg, dex, mkt, lpPfl, rcProg, rcfg, ltvPda]`
+  Instructions (1-byte opcode), error band 1040-1059, events 161-169. v2 appends accounts at the END of v1 lists:
+  0 InitVault      `[cfg(W,S fresh 320 B), payer(S), percProg, dex, mkt, lpPfl, rcProg, rcfg, ltvPda, root, relayCfg]`
                    data `[0, bump, allowOutside, pad5, cooldown@8, floorBps@16, minJunior@24, juniorOwner@32(32)]` (64 B)
   1 DepositSenior  `[cfg(W), holder(W; fresh 128 B signs on first use), depositor(S), depositorTok(W), percProg, dex(W), lpPfl(W),
-                    mint, vaultPda(W), tokProg]`, data `[1, pad7, amount@8]`
+                    mint, vaultPda(W), tokProg, mkt]`, data `[1, pad7, amount@8]`
   2 DepositJunior  `[cfg(W), juniorOwner(S), tok(W), percProg, dex(W), lpPfl(W), mint, vaultPda(W), tokProg]`, data `[2, pad7, amount@8]`
   3 RequestRedeem  `[cfg(W), holder(W), owner(S), lpPfl]`, data `[3, pad7, shares@8]`
   4 CancelRedeem   `[cfg(W), holder(W), owner(S)]`, data `[4]`
   5 ExecRedeem     `[cfg(W), holder(W), owner(S), ltvPda, rcProg, rcfg, percProg, dex(W), lpPfl(W), destTok(W), mint, vaultPda(W), tokProg, mkt]`, data `[5]`
   6 WithdrawJunior `[cfg(W), juniorOwner(S), ltvPda, rcProg, rcfg, percProg, dex(W), lpPfl(W), destTok(W), mint, vaultPda(W), tokProg, mkt]`, data `[6, pad7, amount@8]`
+  7 InitRoot       `[root(W,S fresh 144 B), authority(S), selfProg, programData, percProg, rcProg, feedRelayProg]`, data `[7]`
 -/
 import LeanSVM
 import Percolator.Layout
 import Percolator.Core.Kernels
+import Companions.FeedRelay
 
 namespace Companions.Variants.LtvNoFresh
 
@@ -41,6 +57,7 @@ def MAGIC_LTV   : UInt32 := 0x56544C50 -- "PLTV"
 def MAGIC_SHARE : UInt32 := 0x48534C50 -- "PLSH"
 def TAG_LTV     : UInt32 := 0x76746c70 -- "pltv"
 def MAGIC_RCFG  : UInt32 := 0x43524C50 -- RiskController cfg "PLRC"
+def MAGIC_ROOT  : UInt32 := 0x52544C50 -- "PLTR"
 def EVT_INIT      : UInt64 := 161
 def EVT_DEP_SR    : UInt64 := 162
 def EVT_DEP_JR    : UInt64 := 163
@@ -48,11 +65,15 @@ def EVT_REQ       : UInt64 := 164
 def EVT_REDEEM    : UInt64 := 165
 def EVT_JR_WD     : UInt64 := 166
 def EVT_CANCEL    : UInt64 := 167
+def EVT_ROOT      : UInt64 := 168
 
 /-- Genesis dead shares: the first senior deposit mints `x` shares of which 1,000 are owned by nobody (vl: 1,000 dead shares). -/
 def DEAD_SHARES : UInt64 := 1000
 /-- Minimum redemption cooldown (v2.2: ≥ 150 slots). -/
 def MIN_COOLDOWN : UInt64 := 150
+/-- Long-tail price smoothing the vault demands of its FeedRelay (Toly `ewmaBlendU64` weight on the new price, bps):
+    at least 1 (smoothing on) and at most 50% per crank. -/
+def MAX_RELAY_ALPHA : UInt64 := 5000
 
 -- Error band 1040-1059 (specs/README.md, risk-v22.md).
 namespace LErr
@@ -74,6 +95,8 @@ namespace LErr
   def badToken       : UInt64 := 1055 -- destination token account is not (mint, owner == holder)
   def zeroShares     : UInt64 := 1056 -- deposit too small to mint a share / redemption pays nothing
   def genesis        : UInt64 := 1057 -- first senior deposit must exceed the dead shares
+  def badOracle      : UInt64 := 1058 -- v2: market not priced by a smoothed FeedRelay (mode 1) of the pinned relay program
+  def notAuthorized  : UInt64 := 1059 -- v2: InitRoot not signed by this program's upgrade authority
 end LErr
 
 /-! ### Exact byte offsets: `LtvCfg` (320 B) -/
@@ -103,6 +126,18 @@ namespace CfgOff
   def cumJuniorPaid : UInt64 := 312
 end CfgOff
 
+/-! ### Exact byte offsets: `LtvRoot` (144 B, v2): the canonical program ids, written once by the upgrade authority -/
+namespace RootOff
+  def size          : UInt64 := 144
+  def magic         : UInt64 := 0    -- u32 "PLTR"
+  def version       : UInt64 := 4    -- u8 = 1
+  def percProg      : UInt64 := 8    -- canonical Core
+  def rcProg        : UInt64 := 40   -- canonical RiskController
+  def feedRelayProg : UInt64 := 72   -- canonical FeedRelay
+  def authority     : UInt64 := 104  -- upgrade authority that wrote it (info)
+  def createdSlot   : UInt64 := 136
+end RootOff
+
 /-! ### Exact byte offsets: `ShareAcct` (128 B) -/
 namespace ShOff
   def size      : UInt64 := 128
@@ -122,7 +157,10 @@ theorem ltv_layout_sizes_valid :
     CfgOff.rcProg + 32 = CfgOff.rcfg ∧ CfgOff.rcfg + 32 = CfgOff.juniorOwner ∧
     CfgOff.juniorOwner + 32 = CfgOff.marketId ∧
     ShOff.reqValue + 8 = 104 ∧ 104 ≤ ShOff.size ∧ ShOff.size % 8 == 0 ∧
-    ShOff.cfg + 32 = ShOff.owner ∧ ShOff.owner + 32 = ShOff.shares := by
+    ShOff.cfg + 32 = ShOff.owner ∧ ShOff.owner + 32 = ShOff.shares ∧
+    RootOff.createdSlot + 8 = RootOff.size ∧ RootOff.percProg + 32 = RootOff.rcProg ∧
+    RootOff.rcProg + 32 = RootOff.feedRelayProg ∧ RootOff.feedRelayProg + 32 = RootOff.authority ∧
+    RootOff.authority + 32 = RootOff.createdSlot := by
   decide
 
 /-! ## Pure waterfall model (Nat; mirrors the runtime functions below 1:1) and its theorems (0 sorry)
@@ -250,6 +288,213 @@ theorem withdraw_le_junior (v c a fl : Nat) (h : c + a + floorReq c fl ≤ v) : 
 theorem impaired_no_junior (v c : Nat) (h : v ≤ c) : juniorVal v c = 0 := by
   unfold juniorVal; omega
 
+/-! ### v2 (council lean-ltv-r1): live claim, junior-exit guards, and the waterfall as a state machine
+
+  Veto B was a liveness bug the pointwise lemmas above could not see: the 1,000 dead shares kept `C >= 1000` for ever, so the
+  floor `⌈C·floor⌉ > 0` made a zero junior residual impossible. v2 charges the floor on the LIVE claim only, and the theorems
+  below are stated over every op sequence (`ltvRun`), not one op. -/
+
+def DEAD : Nat := 1000
+
+/-- Claim of the live (non-dead) senior shares: `C - min(C, ⌊DEAD·C/S⌋)`, 0 when `S = 0` (runtime `liveClaim`). -/
+def liveClaimN (c s : Nat) : Nat := if s = 0 then 0 else c - min c (DEAD * c / s)
+
+/-- The junior-withdrawal decision (runtime `jrCoverOk && jrResidualOk`): `a ≤ j`, `j - a ≥ need`, `j - a = 0 ∨ j - a ≥ mj`. -/
+def jrOkN (j a need mj : Nat) : Bool :=
+  decide (a ≤ j) && decide (need ≤ j - a) && (decide (j - a = 0) || decide (mj ≤ j - a))
+
+theorem liveClaim_le (c s : Nat) : liveClaimN c s ≤ c := by
+  unfold liveClaimN; split
+  · exact Nat.zero_le _
+  · exact Nat.sub_le _ _
+
+/-- At par (`S = C ≥ DEAD`) the live claim is `C - 1000`: exactly the claim of the shares people hold. -/
+theorem liveClaim_par (c : Nat) (h : DEAD ≤ c) : liveClaimN c c = c - DEAD := by
+  unfold liveClaimN
+  have hc : c ≠ 0 := by unfold DEAD at h; omega
+  have hpos : 0 < c := Nat.pos_of_ne_zero hc
+  rw [if_neg hc, Nat.mul_div_cancel DEAD hpos, Nat.min_eq_right h]
+
+/-- Waterfall state (Nat): `v` = V, `c` = C, `s` = S (incl. dead), `held` = live shares of all holders (free + pending). -/
+structure LtvSt where
+  v : Nat
+  c : Nat
+  s : Nat
+  held : Nat
+
+/-- The six money ops plus any market move of V (trading PnL, donations, fees: Core decides V, the LTV only reads it). -/
+inductive LtvOp where
+  | depSenior (x : Nat)
+  | depJunior (x : Nat)
+  | redeem (sh pay : Nat)
+  | wdJunior (a im : Nat)
+  | market (v' : Nat)
+
+/-- One op with the runtime's guards; a refused op leaves the state unchanged (the tx reverts). -/
+def ltvStep (fl mj : Nat) (st : LtvSt) : LtvOp → LtvSt
+  | .depSenior x =>
+      let tot := if st.s = 0 then x else depShares x st.s st.c
+      let mine := if st.s = 0 then x - DEAD else tot
+      if st.c ≤ st.v ∧ (st.s = 0 → DEAD < x) ∧ floorReq (liveClaimN (st.c + x) (st.s + tot)) fl ≤ st.v - st.c then
+        ⟨st.v + x, st.c + x, st.s + tot, st.held + mine⟩
+      else st
+  | .depJunior x => ⟨st.v + x, st.c, st.s, st.held⟩
+  | .redeem sh pay =>
+      if sh ≤ st.held ∧ pay ≤ payoutOf sh st.v st.c st.s then
+        ⟨st.v - pay, st.c - claimOf sh st.c st.s, st.s - sh, st.held - sh⟩
+      else st
+  | .wdJunior a im =>
+      if jrOkN (juniorVal st.v st.c) a (floorReq (liveClaimN st.c st.s) fl + im) mj then
+        ⟨st.v - a, st.c, st.s, st.held⟩
+      else st
+  | .market v' => ⟨v', st.c, st.s, st.held⟩
+
+def ltvRun (fl mj : Nat) (st : LtvSt) (ops : List LtvOp) : LtvSt := ops.foldl (ltvStep fl mj) st
+
+/-- The book invariant: shares are par claim (`S = C`), and `S` is the live shares plus the 1,000 dead (or the vault never had
+    a senior: `S = 0`, no holder). -/
+def ltvInv (st : LtvSt) : Prop := st.s = st.c ∧ ((st.s = 0 ∧ st.held = 0) ∨ st.s = st.held + DEAD)
+
+theorem ltvInv_genesis (v : Nat) : ltvInv ⟨v, 0, 0, 0⟩ := by
+  unfold ltvInv; simp
+
+theorem ltvInv_zero {st : LtvSt} (h : ltvInv st) (hs : st.s = 0) : st.held = 0 := by
+  rcases h.2 with ⟨_, h2⟩ | h2
+  · exact h2
+  · have : DEAD = 1000 := rfl
+    omega
+
+theorem ltvInv_pos {st : LtvSt} (h : ltvInv st) (hs : st.s ≠ 0) : st.s = st.held + DEAD := by
+  rcases h.2 with ⟨h1, _⟩ | h2
+  · exact absurd h1 hs
+  · exact h2
+
+/-- **THEOREM 8 (`ltvStep_inv`)**: every op (accepted or refused) keeps the book invariant. -/
+theorem ltvStep_inv (fl mj : Nat) (st : LtvSt) (op : LtvOp) (h : ltvInv st) : ltvInv (ltvStep fl mj st op) := by
+  have hsc : st.s = st.c := h.1
+  cases op with
+  | depSenior x =>
+      by_cases hs : st.s = 0
+      · have hc : st.c = 0 := by omega
+        have hheld : st.held = 0 := ltvInv_zero h hs
+        simp only [ltvStep, hs, if_true]
+        split
+        · rename_i hg
+          have hd : DEAD < x := hg.2.1 trivial
+          unfold ltvInv
+          refine ⟨by simp only; omega, Or.inr ?_⟩
+          simp only
+          omega
+        · exact h
+      · have hpos : 0 < st.c := by omega
+        have hds : depShares x st.s st.c = x := by rw [hsc]; exact deposit_par x st.c hpos
+        have h2 : st.s = st.held + DEAD := ltvInv_pos h hs
+        simp only [ltvStep, hs, ite_false, hds]
+        split
+        · unfold ltvInv
+          refine ⟨by simp only; omega, Or.inr ?_⟩
+          simp only
+          omega
+        · exact h
+  | depJunior x => exact h
+  | redeem sh pay =>
+      simp only [ltvStep]
+      split
+      · rename_i hg
+        have hsh := hg.1
+        by_cases hs : st.s = 0
+        · have hheld : st.held = 0 := ltvInv_zero h hs
+          have h0 : sh = 0 := by omega
+          subst h0
+          have hcl : claimOf 0 st.c st.s = 0 := by unfold claimOf; simp
+          rw [hcl]
+          unfold ltvInv
+          simp only [Nat.sub_zero]
+          exact h
+        · have hpos : 0 < st.c := by omega
+          have hcl : claimOf sh st.c st.s = sh := by rw [hsc]; exact redeem_par sh st.c hpos
+          have h2 : st.s = st.held + DEAD := ltvInv_pos h hs
+          rw [hcl]
+          unfold ltvInv
+          refine ⟨by simp only; omega, Or.inr ?_⟩
+          simp only
+          omega
+      · exact h
+  | wdJunior a im =>
+      simp only [ltvStep]
+      split
+      · exact h
+      · exact h
+  | market v' => exact h
+
+/-- **THEOREM 9 (`ltvRun_inv`)**: after ANY sequence of ops from a vault with no senior yet, the invariant holds. -/
+theorem ltvRun_inv (fl mj : Nat) : ∀ (ops : List LtvOp) (st : LtvSt), ltvInv st → ltvInv (ltvRun fl mj st ops)
+  | [], st, h => h
+  | op :: rest, st, h => by
+      unfold ltvRun; simp only [List.foldl]
+      exact ltvRun_inv fl mj rest (ltvStep fl mj st op) (ltvStep_inv fl mj st op h)
+
+/-- **THEOREM 10 (`junior_full_exit`, council lean-ltv-r1 veto B)**: in every reachable state with no live senior share left
+    and a flat LP (`im = 0`) the junior can withdraw its WHOLE value: the guard accepts `a = V - min(V, C)` leaving 0. -/
+theorem junior_full_exit (fl mj : Nat) (st : LtvSt) (h : ltvInv st) (hh : st.held = 0) :
+    jrOkN (juniorVal st.v st.c) (juniorVal st.v st.c) (floorReq (liveClaimN st.c st.s) fl + 0) mj = true := by
+  have hlive : liveClaimN st.c st.s = 0 := by
+    by_cases hs : st.s = 0
+    · unfold liveClaimN; simp [hs]
+    · have h2 := ltvInv_pos h hs
+      have hsD : st.s = DEAD := by omega
+      have hcD : st.c = DEAD := by have := h.1; omega
+      rw [hsD, hcD]; decide
+  rw [hlive]
+  have hf : floorReq 0 fl = 0 := by unfold floorReq; simp
+  rw [hf]
+  unfold jrOkN
+  simp
+
+/-- Corollary over runs: from genesis, after any ops, once every live share has been redeemed the junior can fully exit. -/
+theorem junior_full_exit_run (fl mj v0 : Nat) (ops : List LtvOp) (hh : (ltvRun fl mj ⟨v0, 0, 0, 0⟩ ops).held = 0) :
+    let st := ltvRun fl mj ⟨v0, 0, 0, 0⟩ ops
+    jrOkN (juniorVal st.v st.c) (juniorVal st.v st.c) (floorReq (liveClaimN st.c st.s) fl + 0) mj = true :=
+  junior_full_exit fl mj _ (ltvRun_inv fl mj ops _ (ltvInv_genesis v0)) hh
+
+/-- While live seniors exist (`held > 0`, floor ≥ 1 bps) the floor is positive, so the junior can never leave 0. -/
+theorem floor_binds_with_live_seniors (fl : Nat) (st : LtvSt) (h : ltvInv st) (hh : 0 < st.held) (hfl : 1 ≤ fl) :
+    0 < floorReq (liveClaimN st.c st.s) fl := by
+  have hsc : st.s = st.c := h.1
+  have hs0 : st.s ≠ 0 := fun hs => by have := ltvInv_zero h hs; omega
+  have hs : st.s = st.held + DEAD := ltvInv_pos h hs0
+  have hD : DEAD ≤ st.c := by omega
+  have hl : liveClaimN st.c st.s = st.held := by rw [hsc, liveClaim_par st.c hD]; omega
+  rw [hl]; unfold floorReq
+  have : 1 ≤ st.held * fl := Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero (by omega) (by omega))
+  omega
+
+/-- **THEOREM 11 (`jr_keeps_im`)**: an accepted junior withdrawal leaves at least the LP's Core initial margin plus the floor
+    (r1 #8: a loss the smoothed mark has not booked yet stays on the junior). -/
+theorem jr_keeps_im (j a f im mj : Nat) (h : jrOkN j a (f + im) mj = true) : f + im ≤ j - a ∧ a ≤ j := by
+  unfold jrOkN at h; simp at h; omega
+
+/-- The runtime junior-withdrawal decisions (`UInt64`, called verbatim by `handleWithdrawJunior`). -/
+def jrCoverOk (j a need : UInt64) : Bool := a <= j && need <= j - a
+def jrResidualOk (r mj : UInt64) : Bool := r == 0 || mj <= r
+
+/-- The runtime decision IS the Nat guard of the state machine (no model gap on this decision). -/
+theorem jr_guards_toNat (j a need mj : UInt64) :
+    (jrCoverOk j a need && jrResidualOk (j - a) mj) = jrOkN j.toNat a.toNat need.toNat mj.toNat := by
+  unfold jrCoverOk jrResidualOk jrOkN
+  by_cases hle : a ≤ j
+  · have hsub : (j - a).toNat = j.toNat - a.toNat := UInt64.toNat_sub_of_le j a hle
+    have hle' : a.toNat ≤ j.toNat := UInt64.le_iff_toNat_le.mp hle
+    have heq : ((j - a) == 0) = decide (j.toNat - a.toNat = 0) := by
+      rw [← hsub, Bool.eq_iff_iff]
+      simp only [beq_iff_eq, decide_eq_true_eq]
+      constructor
+      · intro h; rw [h]; rfl
+      · intro h; exact UInt64.toNat_inj.mp (by rw [h]; rfl)
+    simp only [UInt64.le_iff_toNat_le, hsub, heq, hle', decide_true, Bool.true_and]
+  · have hn : ¬ a.toNat ≤ j.toNat := fun h => hle (UInt64.le_iff_toNat_le.mpr h)
+    simp [UInt64.le_iff_toNat_le, hn]
+
 /-! ### Runtime helpers -/
 
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
@@ -315,9 +560,52 @@ def checkCore (percProg dex lpPfl : AccountView) (cData : Ptr) : SolanaM Unit :=
 def lpValue (lpData : Ptr) : SolanaM UInt64 := do
   checkedAdd64 (← PortfolioHeader.get_capital lpData) (← PortfolioHeader.get_totalLockedMm lpData)
 
-/-- Every open LP leg was refreshed in the current slot (so `V` is not stale). Flat LP passes. -/
-def requireLpFresh (lpData : Ptr) (now : UInt64) : SolanaM Unit :=
+/-- Some LP leg holds an open position (side ≠ flat). -/
+def anyOpenLegLoop (lpData idx : UInt64) : SolanaM Bool := do
+  if h : idx >= MAX_LEGS then
+    return false
+  else
+    let lp := Core.Kernels.legPtrAt lpData idx
+    if (← Leg.get_active lp) != 0 && (← Leg.get_side lp) != SIDE_FLAT then return true
+    anyOpenLegLoop lpData (idx + 1)
+termination_by (MAX_LEGS - idx).toNat
+decreasing_by
+  have hlt : idx.toNat < MAX_LEGS.toNat := by
+    have : ¬ (idx >= MAX_LEGS) := h
+    exact Nat.lt_of_not_ge (fun hge => this (UInt64.le_iff_toNat_le.mpr hge))
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hmax : MAX_LEGS.toNat = 8 := rfl
+  have hadd : (idx + 1).toNat = idx.toNat + 1 := by
+    rw [UInt64.toNat_add, h1]; exact Nat.mod_eq_of_lt (by omega)
+  change (MAX_LEGS - (idx + 1)).toNat < (MAX_LEGS - idx).toNat
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)),
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
+  omega
+
+/-- v2 (r1 #6): `V` is priced on Core's live post-oracle state. Every open LP leg was refreshed in the current slot AND
+    matches the bound market (`entryK == kSide`, post-oracle flag, exact cached margin, fully locked): Core's own
+    `checkAllLegsFreshLoop` with the market as `freshCtx`, exactly as Core Op 7 (`VaultOps.lean:81-89`). A flat LP passes.
+    `needOracle` (deposits, junior withdrawals): with an open LP the market must be ACTIVE and its oracle not stale
+    (Core's `checkOracleFresh`, error 106), so nobody prices a deposit or a junior exit on an old mark; a flat LP's V does not
+    depend on the mark and passes. Returns whether the LP is open. -/
+def requirePriced (lpData : Ptr) (percProg mkt : AccountView) (now : UInt64) (needOracle : Bool) : SolanaM Bool := do
+  let ctx ← stackAlloc Core.Kernels.FreshCtx.size
+  Core.Kernels.FreshCtx.set_progId ctx (AccountView.keyPtr percProg)
+  Core.Kernels.FreshCtx.set_mktArr ctx 0
+  Core.Kernels.FreshCtx.set_nArr ctx 0
+  -- the bound market account itself is the one-entry "trail" (an input-region account, non-dup checked by the caller)
+  Core.Kernels.FreshCtx.set_trailStart ctx mkt
+  Core.Kernels.FreshCtx.set_trailCnt ctx 1
   pure ()
+  let isOpen ← anyOpenLegLoop lpData 0
+  if needOracle && isOpen then
+    SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
+    SolanaM.require ((← AccountView.dataLen mkt) == Market.size) Err.invalidAccountData
+    let mData := AccountView.dataPtr mkt
+    SolanaM.require ((← loadU32 mData 0) == MAGIC_MARKET) PErr.invalidMagic
+    SolanaM.require ((← loadU8 mData Market.statusOff) == STATUS_ACTIVE) PErr.oracleStale
+    Core.Kernels.checkOracleFresh mData now
+  return isOpen
 
 /-- Mutable waterfall read `(C, S)`. -/
 def getC (cData : Ptr) : SolanaM UInt64 := loadU64 cData CfgOff.seniorClaim
@@ -330,6 +618,61 @@ def floorNeed (c fl : UInt64) : SolanaM UInt64 := mulDiv64Ceil c fl 10000
 
 /-- Junior value `V - min(V, C)`. -/
 def juniorValue (v c : UInt64) : UInt64 := v - minU64 v c
+
+/-- v2 (veto B): claim of the live senior shares `C - min(C, ⌊1000·C/S⌋)` (runtime of `liveClaimN`). -/
+def liveClaim (c s : UInt64) : SolanaM UInt64 := do
+  if s == 0 then return 0
+  let d ← mulDiv64 DEAD_SHARES c s
+  return c - minU64 c d
+
+/-- `p` holds the BPF upgradeable loader id `BPFLoaderUpgradeab1e11111111111111111111111` (same words as Launcher v5). -/
+def isUpgradeableLoader (p : Ptr) : SolanaM Bool := do
+  let a ← loadU64 p 0; let b ← loadU64 p 8; let c ← loadU64 p 16; let d ← loadU64 p 24
+  return a == 0xb0a1884e91f6a802 && b == 0x2bae63f73e1510e2 && c == 0xd224c1163db9c200 &&
+    d == 0x00008004107a53c0
+
+/-- `authority` signs and is the upgrade authority of THIS program (Launcher v5 F2 / PositionCustody v2 pattern):
+    `progAcc` = this program (loader `Program { programdata }`), `programData` = its `ProgramData { slot, Some(authority) }`. -/
+def requireUpgradeAuthority (progAcc programData authority : AccountView) (progId : Ptr) : SolanaM Unit := do
+  SolanaM.require (← AccountView.isSigner authority) LErr.notAuthorized
+  SolanaM.require (← pubkeyEq (AccountView.keyPtr progAcc) progId) LErr.notAuthorized
+  SolanaM.require (← isUpgradeableLoader (AccountView.ownerPtr progAcc)) LErr.notAuthorized
+  SolanaM.require ((← AccountView.dataLen progAcc) >= 36) LErr.notAuthorized
+  let pa := AccountView.dataPtr progAcc
+  SolanaM.require ((← loadU32 pa 0) == 2) LErr.notAuthorized
+  SolanaM.require (← pubkeyEq (pa + 4) (AccountView.keyPtr programData)) LErr.notAuthorized
+  SolanaM.require (← isUpgradeableLoader (AccountView.ownerPtr programData)) LErr.notAuthorized
+  SolanaM.require ((← AccountView.dataLen programData) >= 45) LErr.notAuthorized
+  let pd := AccountView.dataPtr programData
+  SolanaM.require ((← loadU32 pd 0) == 3) LErr.notAuthorized
+  SolanaM.require ((← loadU8 pd 12) == 1) LErr.notAuthorized
+  SolanaM.require (← pubkeyEq (pd + 13) (AccountView.keyPtr authority)) LErr.notAuthorized
+
+/-- A genuine `LtvRoot` of this program (only `InitRoot`, signed by the upgrade authority, can write the magic). -/
+def checkRoot (root : AccountView) (progId : Ptr) : SolanaM Ptr := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr root) progId) LErr.progMismatch
+  SolanaM.require ((← AccountView.dataLen root) == RootOff.size) LErr.progMismatch
+  let rt := AccountView.dataPtr root
+  SolanaM.require ((← loadU32 rt RootOff.magic) == MAGIC_ROOT) LErr.progMismatch
+  return rt
+
+/-- v2 (r1 #4): the market is priced by a smoothed FeedRelay TWAP of the PINNED relay program: relay cfg owned by
+    `root.feedRelayProg`, mode 1 (the relay is `oracleAuth`), bound to this market instance and the pinned Core, EWMA on
+    (`1 ≤ alpha ≤ MAX_RELAY_ALPHA`), and Core's birth-frozen `mkt.oracleAuth == PDA["frly", relayCfg, pdaBump]` under the relay
+    program (same chain as Launcher v5 `checkRelayOracle`). -/
+def checkRelayOracle (rt : Ptr) (relay mkt : AccountView) (mData : Ptr) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr relay) (rt + RootOff.feedRelayProg)) LErr.badOracle
+  SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) LErr.badOracle
+  let rData := AccountView.dataPtr relay
+  SolanaM.require ((← loadU32 rData FeedRelay.CfgOff.magic) == FeedRelay.MAGIC_FRLY) LErr.badOracle
+  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.mode) == 1) LErr.badOracle
+  requireKeyEq (rData + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) LErr.badOracle
+  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.marketId) == (← Market.get_marketId mData)) LErr.badOracle
+  requireKeyEq (rData + FeedRelay.CfgOff.percProg) (rt + RootOff.percProg) LErr.badOracle
+  let alpha ← loadU64 rData FeedRelay.CfgOff.ewmaAlphaBps
+  SolanaM.require (alpha >= 1 && alpha <= MAX_RELAY_ALPHA) LErr.badOracle
+  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rData FeedRelay.CfgOff.pdaBump)
+    (rt + RootOff.feedRelayProg) (mData + Market.oracleAuthOff) LErr.badOracle
 
 /-- Holder account checks for a program-owned `ShareAcct` bound to `cfg` and `owner`. -/
 def checkHolder (holder cfg owner : AccountView) (progId : Ptr) : SolanaM Unit := do
@@ -431,7 +774,7 @@ def checkLpOnly (lpPfl : AccountView) (cData : Ptr) : SolanaM Unit := do
     `lpAuth` is OUR PDA, and market / dex / LP match the cfg. -/
 def handleInit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 9 && ix.len >= 64) Err.invalidInstructionData
+  SolanaM.require (n >= 11 && ix.len >= 64) Err.invalidInstructionData
   let payer    ← AccountView.nextCursor cfg
   let percProg ← AccountView.nextCursor payer
   let dex      ← AccountView.nextCursor percProg
@@ -440,8 +783,11 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   let rcProg   ← AccountView.nextCursor lpPfl
   let rcfg     ← AccountView.nextCursor rcProg
   let ltvPda   ← AccountView.nextCursor rcfg
+  let root     ← AccountView.nextCursor ltvPda
+  let relay    ← AccountView.nextCursor root
   requireNonDup cfg; requireNonDup payer; requireNonDup percProg; requireNonDup dex; requireNonDup mkt
-  requireNonDup lpPfl; requireNonDup rcProg; requireNonDup rcfg; requireNonDup ltvPda
+  requireNonDup lpPfl; requireNonDup rcProg; requireNonDup rcfg; requireNonDup ltvPda; requireNonDup root
+  requireNonDup relay
   SolanaM.require (← AccountView.isSigner cfg) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
@@ -451,6 +797,10 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) LErr.progMismatch
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr rcProg) progId)) LErr.progMismatch
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr rcProg) (AccountView.keyPtr percProg))) LErr.progMismatch
+  -- v2 (r1 #5): Core and RC are the canonical programs pinned in the upgrade-authority root
+  let rt ← checkRoot root progId
+  requireKeyEq (AccountView.keyPtr percProg) (rt + RootOff.percProg) LErr.progMismatch
+  requireKeyEq (AccountView.keyPtr rcProg)   (rt + RootOff.rcProg)   LErr.progMismatch
   -- Core accounts: genuine, same dex
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr dex) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen dex) == DexOff.size) Err.invalidAccountData
@@ -460,6 +810,9 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData 0) == MAGIC_MARKET) PErr.invalidMagic
   requireKeyEq (mData + Market.dexOff) (AccountView.keyPtr dex) LErr.bindMismatch
+  SolanaM.require ((← loadU8 mData Market.statusOff) == STATUS_ACTIVE) LErr.badOracle
+  -- v2 (r1 #4): priced by a smoothed FeedRelay TWAP of the pinned relay program
+  checkRelayOracle rt relay mkt mData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr lpPfl) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen lpPfl) == PflOff.size) Err.invalidAccountData
   let lData := AccountView.dataPtr lpPfl
@@ -497,7 +850,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   storeU32 cData CfgOff.magic MAGIC_LTV
   storeU8  cData CfgOff.bump bump
   storeU8  cData CfgOff.allowOutside allow
-  storeU8  cData CfgOff.version 1
+  storeU8  cData CfgOff.version 2
   pubkeyCopy (cData + CfgOff.percProg) (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.dex)      (AccountView.keyPtr dex)
   pubkeyCopy (cData + CfgOff.market)   (AccountView.keyPtr mkt)
@@ -526,7 +879,7 @@ def initHolder (holder cfg owner : AccountView) (progId : Ptr) : SolanaM Unit :=
 /-- Op 1 `DepositSenior`. -/
 def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 10 && ix.len >= 16) Err.invalidInstructionData
+  SolanaM.require (n >= 11 && ix.len >= 16) Err.invalidInstructionData
   let holder    ← AccountView.nextCursor cfg
   let depositor ← AccountView.nextCursor holder
   let srcTok    ← AccountView.nextCursor depositor
@@ -536,11 +889,14 @@ def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let mint      ← AccountView.nextCursor lpPfl
   let vaultPda  ← AccountView.nextCursor mint
   let tokProg   ← AccountView.nextCursor vaultPda
+  let mkt       ← AccountView.nextCursor tokProg
   requireNonDup cfg; requireNonDup holder; requireNonDup depositor; requireNonDup srcTok; requireNonDup percProg
   requireNonDup dex; requireNonDup lpPfl; requireNonDup mint; requireNonDup vaultPda; requireNonDup tokProg
+  requireNonDup mkt
   checkCfg cfg progId
   let cData := AccountView.dataPtr cfg
   checkCore percProg dex lpPfl cData
+  requireKeyEq (AccountView.keyPtr mkt) (cData + CfgOff.market) LErr.bindMismatch
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← AccountView.isSigner depositor) Err.missingRequiredSignature
   -- RC27-3: closed to outside money unless the cfg allows it
@@ -558,7 +914,7 @@ def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   SolanaM.require (amount > 0) LErr.badParams
   let now ← getSlot
   let lpData := AccountView.dataPtr lpPfl
-  requireLpFresh lpData now
+  let _ ← requirePriced lpData percProg mkt now true
   let v ← lpValue lpData
   let c ← getC cData
   let s ← getS cData
@@ -569,9 +925,10 @@ def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   SolanaM.require (s != 0 || amount > DEAD_SHARES) LErr.genesis
   SolanaM.require (s == 0 || c != 0) LErr.bindMismatch
   SolanaM.require (mine > 0) LErr.zeroShares
-  -- junior cover after the deposit: V' - C' = V - C must cover ceil(C' * floor)
+  -- junior cover after the deposit: V' - C' = V - C must cover ceil(liveC' * floor) (v2: live claim, dead shares excluded)
   let c2 ← checkedAdd64 c amount
-  let need ← floorNeed c2 (← loadU64 cData CfgOff.floorBps)
+  let s2 ← checkedAdd64 s total
+  let need ← floorNeed (← liveClaim c2 s2) (← loadU64 cData CfgOff.floorBps)
   SolanaM.require (v - c >= need) LErr.juniorCover
   -- Core Op 6 (the depositor's signature passes through), then read back
   let capBefore ← PortfolioHeader.get_capital lpData
@@ -579,7 +936,7 @@ def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let capAfter ← PortfolioHeader.get_capital lpData
   SolanaM.require (capAfter == capBefore + amount) LErr.ioMismatch
   storeU64 cData CfgOff.seniorClaim c2
-  storeU64 cData CfgOff.shares (← checkedAdd64 s total)
+  storeU64 cData CfgOff.shares s2
   storeU64 hData ShOff.shares (← checkedAdd64 (← loadU64 hData ShOff.shares) mine)
   log64 EVT_DEP_SR amount mine c2 v
 
@@ -713,7 +1070,7 @@ def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   let now ← getSlot
   SolanaM.require (now >= (← loadU64 hData ShOff.reqSlot) + (← loadU64 cData CfgOff.cooldown)) LErr.cooldown
   let lpData := AccountView.dataPtr lpPfl
-  requireLpFresh lpData now
+  let _ ← requirePriced lpData percProg mkt now false
   let v ← lpValue lpData
   let c ← getC cData
   let s ← getS cData
@@ -764,15 +1121,16 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   SolanaM.require (a > 0) LErr.badParams
   let now ← getSlot
   let lpData := AccountView.dataPtr lpPfl
-  requireLpFresh lpData now
+  let _ ← requirePriced lpData percProg mkt now true
   let v ← lpValue lpData
   let c ← getC cData
   let j := juniorValue v c
-  SolanaM.require (a <= j) LErr.juniorCover
+  -- v2: floor on the LIVE claim (veto B: no dead-share lock) + the LP's Core IM while it is open (r1 #8; 0 when flat)
+  let fl ← floorNeed (← liveClaim c (← getS cData)) (← loadU64 cData CfgOff.floorBps)
+  let need ← checkedAdd64 fl (← PortfolioHeader.get_totalIm lpData)
+  SolanaM.require (jrCoverOk j a need) LErr.juniorCover
   let j2 := j - a
-  let need ← floorNeed c (← loadU64 cData CfgOff.floorBps)
-  SolanaM.require (j2 >= need) LErr.juniorCover
-  SolanaM.require (j2 == 0 || j2 >= (← loadU64 cData CfgOff.minJunior)) LErr.minJunior
+  SolanaM.require (jrResidualOk j2 (← loadU64 cData CfgOff.minJunior)) LErr.minJunior
   let net ← loadU64 cData CfgOff.juniorNet
   storeU64 cData CfgOff.juniorNet (if a < net then net - a else 0)
   storeU64 cData CfgOff.cumJuniorPaid (← checkedAdd64 (← loadU64 cData CfgOff.cumJuniorPaid) a)
@@ -782,6 +1140,48 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   let capAfter ← PortfolioHeader.get_capital lpData
   SolanaM.require (capAfter + a == capBefore) LErr.ioMismatch
   log64 EVT_JR_WD a j2 v c
+
+/-- Op 7 `InitRoot` (v2, r1 #5): one-shot root pinning the canonical Core, RiskController and FeedRelay program ids. Only this
+    program's upgrade authority may write it, so every `LtvRoot` owned by this program id is authorised; InitVault requires one.
+    Accounts (7): `0. root (W, S)` fresh 144 B owned by this program, `1. authority (S)`, `2. selfProg`, `3. programData`,
+    `4. percProg`, `5. rcProg`, `6. feedRelayProg` (all three executable, distinct, not this program). Ix data `[7]`. -/
+def handleInitRoot (input : Ptr) : SolanaM Unit := do
+  let (n, root, _ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 7) Err.invalidInstructionData
+  let authority ← AccountView.nextCursor root
+  let selfProg  ← AccountView.nextCursor authority
+  let progData  ← AccountView.nextCursor selfProg
+  let percProg  ← AccountView.nextCursor progData
+  let rcProg    ← AccountView.nextCursor percProg
+  let relayProg ← AccountView.nextCursor rcProg
+  requireNonDup root; requireNonDup authority; requireNonDup selfProg; requireNonDup progData
+  requireNonDup percProg; requireNonDup rcProg; requireNonDup relayProg
+  SolanaM.require (← AccountView.isSigner root) Err.missingRequiredSignature
+  SolanaM.require (← AccountView.isWritable root) Err.invalidAccountData
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr root) progId) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen root) == RootOff.size) Err.invalidAccountData
+  SolanaM.require ((← loadU32 (AccountView.dataPtr root) RootOff.magic) == 0) Err.accountAlreadyInitialized
+  requireUpgradeAuthority selfProg progData authority progId
+  SolanaM.require (← AccountView.isExecutable percProg) LErr.progMismatch
+  SolanaM.require (← AccountView.isExecutable rcProg) LErr.progMismatch
+  SolanaM.require (← AccountView.isExecutable relayProg) LErr.progMismatch
+  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) LErr.progMismatch
+  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr rcProg) progId)) LErr.progMismatch
+  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr relayProg) progId)) LErr.progMismatch
+  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr rcProg) (AccountView.keyPtr percProg))) LErr.progMismatch
+  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr relayProg) (AccountView.keyPtr percProg))) LErr.progMismatch
+  SolanaM.require (!(← pubkeyEq (AccountView.keyPtr relayProg) (AccountView.keyPtr rcProg))) LErr.progMismatch
+  let slot ← getSlot
+  let rt := AccountView.dataPtr root
+  zeroWords rt 0 (RootOff.size >>> 3)
+  storeU8 rt RootOff.version 1
+  pubkeyCopy (rt + RootOff.percProg)      (AccountView.keyPtr percProg)
+  pubkeyCopy (rt + RootOff.rcProg)        (AccountView.keyPtr rcProg)
+  pubkeyCopy (rt + RootOff.feedRelayProg) (AccountView.keyPtr relayProg)
+  pubkeyCopy (rt + RootOff.authority)     (AccountView.keyPtr authority)
+  storeU64 rt RootOff.createdSlot slot
+  storeU32 rt RootOff.magic MAGIC_ROOT -- last
+  log64 EVT_ROOT slot 0 0 0
 
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
@@ -794,6 +1194,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 4 then handleCancelRedeem input
   else if op == 5 then handleExecRedeem input
   else if op == 6 then handleWithdrawJunior input
+  else if op == 7 then handleInitRoot input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

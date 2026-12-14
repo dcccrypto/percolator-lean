@@ -1,0 +1,456 @@
+{
+  "signatures": {
+    "deploy.percolator": "2gxmXT3Aef6aA9VEaLM4Px6Xp4GpbBjByNRezW4H85UE4dPywDdgfNmGeAJs7N6SaHL1ZtvRXsrWDxZBtQ8AXpsr",
+    "deploy.oracle_adapter": "2YjBYVDmHfnkjhDy3qBDMjP4L59YpzEkVeEQjcQMWN6cGwyDUg42Day4WapMb4JpD4VVB2iEro8v6PpKpkjrhvMw",
+    "deploy.reward_module": "5WheEUuH7yE5tPunQxCqkHsvj3AEX24DUayrGEtLCgPu6Cde8J58j1Rp67e2xg18qHigM8PxFompBYYEHfNzhqpz",
+    "deploy.insurance_module": "3t9AYERuATDwA8XjSecioJp7YAXFD9VjogyJEWBEHpTpsNgPMpTCduhk3j7qKmbmXYD4oARMfeGfXPRtYB6vcAbb",
+    "deploy.oracle_amm_matcher": "2S99TXKHCsbc9T3hVWdnsM6M7PA5k8qsiLfihUhjrFXox8JhfuSykJKdeqWRCdSZwCWg98XrLZLoqgYyy8Qckdku",
+    "deploy.percolator_vault": "4hZyjXD5CWpayQkjWb6HbvREwGkijJhzWHi1rMR9bCHFeWfJrfcfHqy7aDDr1KF1JVUbkYCkjKLPVipfjuoQkMnS",
+    "initDex": "2VadmGZiWhpoAE1W1rxk4aAsmmMpd3Dk1FQCSG29tuMYMiSfyRF57BGUyiHXAAa2i6kNWfGhfVsHLhpWYPut8dhU",
+    "BTC.market+adapter": "Vk6CWNEw2MHVFrNNLZjjUur4ejBd1zVRQBhc71zNRFVnwQ9vqi3AvdjzeAK8CjUvBPL2GEkkVr1ZZhczH6tApAr",
+    "BTC.insurance": "2K3auSypttMuUrZvmcTvSUEtKNeBDWZcsnGzua6modiMboYEDFWfZiuLMTzs7sgjPi6jhtriiXJfZEYb1GKozf9L",
+    "BTC.buffer": "59LXzfjETvhCckBUe4dZgJNsHiByhi6Xwnnu5qemyP1Cm4fqbzZUeFJw5nWh9unAWvUYhXcMYq5c4nWzpLkSgX9y",
+    "BTC.reward-token-accounts": "hdfnVQkRLxkiVTMTUNM9Anuxp6D7LN3MnSPKBCe2vDVgE6Du5v3Lsxm493xY2zjDbNNmNZK2z1pL7pXR9SZJgrq",
+    "BTC.reward-cfg": "4daQj5Ze6ybnHApGkaHmja5v6QaSFZkbwmq2cwbtoZJaYi2GPLQALVtQRSVojEFSBU36DW2AWCkjoJKaKS1meHv4",
+    "BTC.first-pyth-crank": "eY9k2NxuirzvU9HKj1VsVgKm963Pmo6u2kwnwME4LnuyriBP5YSBntATBors5QNkL1yDXCrRu5FjfNwsck8LxZC",
+    "ETH.market+adapter": "3k8EHx9qGDJHyNKFmgpymnuEiBmXuBjgekcB8L54aurGdkgCiB3W4uE6RGmYvpqrqobQSokzRKxnT3fcfLUab4Gw",
+    "ETH.insurance": "RAyabYkWEDfmWDpyhYQHM5Xy6sLqQkDfSFUi3EmaV662HaxPr2jGToSKcKcwxZbaPsUJNK1R8iWG4oxLGmPWKDT",
+    "ETH.buffer": "szs1QqcLYcTYD24rXfejjrW2eFadD6bVNFNdBaYqzxaXnfcCUizwuyp3XE9iXPUrkGvj5cndTT1pe9uhxZ6HJzi",
+    "ETH.reward-token-accounts": "2Z92awdaKVMDdPRw7CB9zPjyMoagFTe9MR7MHucYBkGiCqg1yCmGk3bxoGyh5UkpkUYtDNQvAUAXFBtg9y27Sc6Q",
+    "ETH.reward-cfg": "65Y2QdfMJRkJ7U2NB9Mfnq2PiuaGaEnP3oCNQwyvnhdLg4Z7LNuJJshA6pYBS8LX3woxZFx7et8DQ3ciRthFiz9j",
+    "ETH.first-pyth-crank": "34qwgTfkFo45BryvDHxqPXZ9cxT2a4pZGm2cYksc6NxuhXoiVRdy8xfg3cmByVxWAk9ZREwCvB1GtDFjL6sbq5kV",
+    "amm.ctx": "3Jpph6ZWU9agqf3KEMiZnKvV5eKc1w2PBrFpPjZEgLujvdYVfCRfgicnT3tXD9F8qGuVE1WK2YLPAcrsffScSrJF",
+    "vault.init+bind": "3WLK4szEcdSVgz1aPKmQ81bhwVcP9JXoxMAQftweecY2bsLDZfe1XimZn4xrNXqkNrJJks1NgfTSDsBMPWSAyfLt",
+    "pfl.userCross": "5bYtWqo6vqS7hh7xxRVDtCvdc2xy4UhWbxNrSPDGb84Av3h6hqr9dQFowLJBrxFdsFkT4QoFsLHAzxcHys89K6AZ",
+    "vault.deposit-probe": "48iAechK3HeWJNEuKdFZRBz55fSWofpSBBbq7kUrxn1gVWQAGa4RZiqCATnb9AtsNDGdrWAusDsyWqgtUtVqUrrC",
+    "vault.probe-fill.0": "44vPuQK3QkEy9UfRSZnNKTxoVNXLcbXoSyQKYZcUVQZXDuFRybGLpXp74N8xWVF6DDu5vTc8WKjkwHPBkAdu5LAx",
+    "vault.deposit": "65vWN3z9g6H45MBBxWx15XsqwecSbz7jLESVzsPgYbM743df4KECE6M1G5DKe4ym4ZwdvqdCxxfwapoZR5NicUh4",
+    "BTC.open-cross.200": "54EqXdqRKUUeVn5kysWAuHmsEmDVNysojoXmtkwyrnhBnfN7EStbjPH3j8jkQ4Bqd4D8LMavdUej7scLnrnYWTcK",
+    "ETH.open-cross.0": "1umzJEto5RYtQSxCqXRLw9mZnEn6oQFjQrRr8PU7saZRAei7jmBbiFt15kMrBUhKp5jcKhEaPc4ksECmTjnDnnD",
+    "BTC.open-cross.3185": "4cz5K4JsFB4gs1UyJ3kCJHzbKzw8GV9hqDFKdLLB6Cx4McZxkGecq2vPTYbiCQqEH2VWS1FVCj2SzK1eqxSWhyfY",
+    "ETH.open-cross.99523": "27K5M4VvP9jTiCq8iwGVGrsiWovcb4UTgkQUMrvLUE1bUbMvNZbUAJrRUox5uFPbMoACs1rG7P79XCS8TthvVBrK",
+    "BTC.open-cross.6170": "2Zpnf3sEQuV11taWSFnRtfSSDzDxnaDMa9GFBh8e51qstZHz4qPzdth953HEkGH4aSBmTkhV6NDWT9xNECWNDQ1w",
+    "ETH.open-cross.199046": "3hTxX4yQZJv7utqenD2QR91cazyLNUUdp8jt2RnKtb5aDayyhTKdB9hUtWErHER6U44TFMPypBC7YaJmQvjNDSs3",
+    "BTC.open-cross.9155": "3YYFGV7CTUhTWzNqrwmZjMJwBxCP5i9UCVefZKwhJzPpkwoXLRoW5u5R2EsK2sG4jgB37wT97irBPXjC3Kwi2XkW",
+    "ETH.open-cross.298569": "5ZWHiRzkYGvqQj7kLuS6MD7VYkDN2nUV7qKxQnEyJ5P1hfQaKus4C9EQ1i9gMBmdbA48CGTx2nzCcY1PWRfP5nip",
+    "BTC.open-cross.12140": "5At6vtA14JnPqzu9YpYciJWrqNvpYeMik9TZq3U5TKedDwo7xnyCbRC2umBgcoEt38etch1fggPBJppvfSFMnLvS",
+    "ETH.open-cross.398092": "5MPGoLApabt67RqBzwMGhoEkWGXTYrPyzkzgy6XGwDV74NQzCHmhxpjVCWaMucuGa2KbktHTbzRsNMEVC8pHk3VP",
+    "BTC.open-cross.15125": "2PhesgobzawxfcDhkQynwLWpJc7hzvXvur6LqjReEwJzopqkFeH391FQkUhbxTqh3hLLQAPVFtadZxm5n2URibSL",
+    "ETH.open-cross.497615": "4ce2hM9YnCxgowyP2tKAPLM9CtxbAhyksAv21GkRy95vURfnKPBsGjy3TQ5UpYaPRdJfU2B73jaryg53L11u6GG2",
+    "BTC.open-cross.18110": "3Y8uLVgLX8Rq1c5dDg8RcB8YNKCdpwmi6aMd8duvSrLL6goZ822EH7sQQ88zdCBazETdoMY8CbJHmF4UmQLmC1T9",
+    "ETH.open-cross.597138": "55PVG3ycSPTPXTd2356m9pwQYFyUTq11APqGUwrrMEQbEHASRyf5booffDYt9YUHqxdxf2mUvjrH6NnHM35NP6Rh",
+    "pfl.liquidator.shared": "5gmu1i5Qsic7KSP25FobobQVpdjvi5VfSe9S5x2oF7ZRbhkAESjRSM5ryXfHA3sENzVa6REwbsyGCT5dkKc6iKgH",
+    "liquidator.fund-sol": "V8Ho5FyJvvWDrQteVPLshRwUwiRDdA3tiQ3JrSZCBp125Nv7714o7Pi1hbq4xzesQvDE69oUeV4yxb9PFNSwLy7"
+  },
+  "programs": {
+    "percolator": {
+      "id": "5empu9YnjnB3weU4LyyqpCyR9o3tKG8Qj699n9WiiiTH",
+      "sha256": "8187a2072369415613387df204da5ffc5cd05d18c297ff702f09a13a802ccef4",
+      "len": 113544,
+      "upgradeAuthority": "6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn"
+    },
+    "oracle_adapter": {
+      "id": "4ioR5ECWezq5ZQfhRSJzXzJqG1M6zaiR2NjQZSLRvWPQ",
+      "sha256": "842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e",
+      "len": 25152,
+      "upgradeAuthority": "6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn"
+    },
+    "reward_module": {
+      "id": "77GmavvhreCLmxDgSboBmG1bP7MhL45HCUBi8JUghqpg",
+      "sha256": "2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9",
+      "len": 38256,
+      "upgradeAuthority": "6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn"
+    },
+    "insurance_module": {
+      "id": "GuLtJTqwZgvEsVsq2LGwUuCN7wqTy3jRVmpYqpYrBgBs",
+      "sha256": "2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425",
+      "len": 28056,
+      "upgradeAuthority": "6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn"
+    },
+    "oracle_amm_matcher": {
+      "id": "DQihP7cu95fZBAAaV2VavHakjroz9YX16aNnPT6WwQti",
+      "sha256": "f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33",
+      "len": 35472,
+      "upgradeAuthority": "6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn"
+    },
+    "percolator_vault": {
+      "id": "28vqR8sjBFU7SKXPhxH7CNctF1cq4ZvYC3wDCGS9XxrW",
+      "sha256": "c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7",
+      "len": 63688,
+      "upgradeAuthority": "6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn"
+    }
+  },
+  "upgradeAuthority": "6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn",
+  "upgradeAuthorityNote": "KEPT on all five programs (round-5 decision): the one key that can replace program code. Every market / oracle / insurance / buffer / reward role is zero or a program-derived address.",
+  "abi": "v2",
+  "commit": "d8dee78",
+  "round": 11,
+  "cluster": "devnet",
+  "network": "devnet (d8dee78)",
+  "percolator": "5empu9YnjnB3weU4LyyqpCyR9o3tKG8Qj699n9WiiiTH",
+  "oracleAdapter": "4ioR5ECWezq5ZQfhRSJzXzJqG1M6zaiR2NjQZSLRvWPQ",
+  "rewardModule": "77GmavvhreCLmxDgSboBmG1bP7MhL45HCUBi8JUghqpg",
+  "insuranceModule": "GuLtJTqwZgvEsVsq2LGwUuCN7wqTy3jRVmpYqpYrBgBs",
+  "oracleAmmMatcher": "DQihP7cu95fZBAAaV2VavHakjroz9YX16aNnPT6WwQti",
+  "percolatorVault": "28vqR8sjBFU7SKXPhxH7CNctF1cq4ZvYC3wDCGS9XxrW",
+  "ownersKey": "funder/id.json",
+  "usdc": "5JtnYa7bBGsWdN5feKpaFA5WcVPoBCMKdezSG8Y4yjDe",
+  "dex": "CnP6rMkE75Yd3TmS3kNXmXUXVaNK9qw3m6ZhUVuWduxk",
+  "markets": {
+    "BTC": {
+      "market": "7e6xLiUkFuYJhk6TcXfidpCcVGT2KywRpKxDEENw7BhM",
+      "adapterCfg": "SDagVxekTJr7EhdMyBpgEe8qA4ykj5Fvb7GJzg7RA8b",
+      "oracleAuth": "6raWSZQv17dD3EsWZ3cuVoWwXJEGgPqegX91XLwYv965",
+      "rewardCfg": "9FwxZdvbnSm4LsVcTtHBApHNH6SaCbrjaFeWxWhdwd2X",
+      "rewAuth": "Hc4vVop6Sh9f3nzkyH9fqUEbMhDCk9JMwyH9ud3TzRk3",
+      "rewardCfgKey": "reward-cfg-BTC-7e6xLiUkFuYJ",
+      "insuranceAuth": "9rLXkjk9RUoRos8JqSfvNykrVjbCwnwbmxtum1ESCwXv",
+      "insuranceAuthMode": "module",
+      "bufferAuth": "De1QKTHVt8mvCd1KPEuveV9ntHD4Kh7TX7nQT898YoeF",
+      "bufferAuthMode": "module",
+      "maxMoveBps": 5,
+      "tradeFeeBps": 2,
+      "minMm": "1000000",
+      "initPrice": "50000000000",
+      "createdAt": "2026-12-14T20:54:07.098Z",
+      "marketId": "1",
+      "insPool": "9rLXkjk9RUoRos8JqSfvNykrVjbCwnwbmxtum1ESCwXv",
+      "insCooldownSlots": "0",
+      "insWithdrawDelaySlots": "300",
+      "bufPool": "De1QKTHVt8mvCd1KPEuveV9ntHD4Kh7TX7nQT898YoeF",
+      "bufCooldownSlots": "0",
+      "bufWithdrawDelaySlots": "300",
+      "insReceipt": "81ypdT2Mbj2HzAa1VeQDoYDktL1o73ieQqoMwYwrXhyz",
+      "insuranceDepositedAt": "2026-12-14T20:54:08.122Z",
+      "insuranceDeposited": "200000000",
+      "bufferDeposited": "20000000",
+      "bufReceipt": "44UNKcm2TPspN9kxzQPahRmdLVmKqfDFfWM54Y9iYC3B",
+      "bufferDepositedAt": "2026-12-14T20:54:08.631Z",
+      "quoteVault": "DL5eyaXJBsLkBK3jhSUz7LpJt3qf73KofZApJxEtHJuo",
+      "targetEscrow": "Dep5oN5Ua2fymQJip4KW9AmGLT4ZyW7c4oHkyLdnqSw7",
+      "burnSink": "AowGAyDtbFaRqYK5DQBS5nQUE7R6z6c3UywajUhP5QPE",
+      "rewardCfgInitialized": true,
+      "firstCrankAt": "2026-12-14T20:54:10.158Z"
+    },
+    "ETH": {
+      "market": "CHEsvnQ5obPW8dCAVtYdM6XeDB83QNd2yGzgUsALZBNr",
+      "adapterCfg": "2tvBVHs7P9VA1ESfoHYP66Qb7E2AtVXKVbb1R3pJB1g6",
+      "oracleAuth": "Huutrgye6bkKjprmUpgsUXaeQEptEnhcmNRVQASTE5HP",
+      "rewardCfg": "HXsV1siSeeKLbnmGeNWv6uqiTwQfNVC7bcXcYhUX5vbq",
+      "rewAuth": "8FeFkJouQpdTkz6EAK69HJckMnmhWBkqZk1vfuvmittX",
+      "rewardCfgKey": "reward-cfg-ETH-CHEsvnQ5obPW",
+      "insuranceAuth": "8oVV4RCss2Gkftj4636mcCmbWqeZL16Nhvznsdf4gMmN",
+      "insuranceAuthMode": "module",
+      "bufferAuth": "uTPzGnqRmE3CUkAid4aVyykKrL8JGNEwhq42USXUPKK",
+      "bufferAuthMode": "module",
+      "maxMoveBps": 5,
+      "tradeFeeBps": 2,
+      "minMm": "1000000",
+      "initPrice": "1500000000",
+      "createdAt": "2026-12-14T20:54:10.168Z",
+      "marketId": "2",
+      "insPool": "8oVV4RCss2Gkftj4636mcCmbWqeZL16Nhvznsdf4gMmN",
+      "insCooldownSlots": "0",
+      "insWithdrawDelaySlots": "300",
+      "bufPool": "uTPzGnqRmE3CUkAid4aVyykKrL8JGNEwhq42USXUPKK",
+      "bufCooldownSlots": "0",
+      "bufWithdrawDelaySlots": "300",
+      "insReceipt": "9ejmzApmntp8ihhQHGYhVWTS8Njh7Q8x1is3fnKJ5xZK",
+      "insuranceDepositedAt": "2026-12-14T20:54:11.196Z",
+      "insuranceDeposited": "200000000",
+      "bufferDeposited": "20000000",
+      "bufReceipt": "Dyp2We43tSfWeKSsf5LuXEWUR29Xk9JQCx5BGR8wa7RE",
+      "bufferDepositedAt": "2026-12-14T20:54:11.705Z",
+      "quoteVault": "518eg64nym79rRvHqs6J4JddbNETzXH5hB2eqwYjtTLL",
+      "targetEscrow": "841D6D2Spi8krSmzPt32sUwSG7xwqyHesxfYXfvB6oZK",
+      "burnSink": "8vjZQNmWbsfmXVJdoEv8eoGAeAYFZEsXpHPn5pJ37eu5",
+      "rewardCfgInitialized": true,
+      "firstCrankAt": "2026-12-14T20:54:13.233Z"
+    }
+  },
+  "pythOracle": {
+    "markets": {
+      "BTC": {
+        "feedId": "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+        "priceFeedAccount": "9XmE5ka3MxjmGaH9uwRoRXPUGwnz87uP9q93TBL1sY3W",
+        "adapterCfg": "SDagVxekTJr7EhdMyBpgEe8qA4ykj5Fvb7GJzg7RA8b",
+        "oracleAuthPda": "6raWSZQv17dD3EsWZ3cuVoWwXJEGgPqegX91XLwYv965",
+        "maxFeedAgeSec": 60,
+        "maxConfBps": 50,
+        "createdAt": "2026-12-14T20:54:07.099Z",
+        "rotatedAt": "2026-12-14T20:54:07.099Z",
+        "note": "oracleAuth = the adapter PDA from birth (no operator key ever)"
+      },
+      "ETH": {
+        "feedId": "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
+        "priceFeedAccount": "DFu95wwpdMN3YN7EPxVtKy1XLapU8aU2kDB4BUTfZX3b",
+        "adapterCfg": "2tvBVHs7P9VA1ESfoHYP66Qb7E2AtVXKVbb1R3pJB1g6",
+        "oracleAuthPda": "Huutrgye6bkKjprmUpgsUXaeQEptEnhcmNRVQASTE5HP",
+        "maxFeedAgeSec": 60,
+        "maxConfBps": 50,
+        "createdAt": "2026-12-14T20:54:10.168Z",
+        "rotatedAt": "2026-12-14T20:54:10.168Z",
+        "note": "oracleAuth = the adapter PDA from birth (no operator key ever)"
+      }
+    },
+    "shardId": 7,
+    "treasuryId": 7,
+    "maxFeedAgeSec": 60,
+    "maxConfBps": 50
+  },
+  "market": "7e6xLiUkFuYJhk6TcXfidpCcVGT2KywRpKxDEENw7BhM",
+  "oracleAuth": "6raWSZQv17dD3EsWZ3cuVoWwXJEGgPqegX91XLwYv965",
+  "rewardCfg": "9FwxZdvbnSm4LsVcTtHBApHNH6SaCbrjaFeWxWhdwd2X",
+  "rewAuth": "Hc4vVop6Sh9f3nzkyH9fqUEbMhDCk9JMwyH9ud3TzRk3",
+  "quoteVault": "DL5eyaXJBsLkBK3jhSUz7LpJt3qf73KofZApJxEtHJuo",
+  "targetEscrow": "Dep5oN5Ua2fymQJip4KW9AmGLT4ZyW7c4oHkyLdnqSw7",
+  "burnSink": "AowGAyDtbFaRqYK5DQBS5nQUE7R6z6c3UywajUhP5QPE",
+  "fundingCfg": {
+    "maxFund8hBps": 5,
+    "packed": "21474836480",
+    "adapterFundingBpsPerStep": 1
+  },
+  "feeModel": {
+    "tradeFeeTo": "rewardAccrued (100%, per market)",
+    "insuranceShare": 0,
+    "note": "v2 (1ec11db): no rewardBps, no DEX surplus bucket, V = C + I + R + F"
+  },
+  "fronting": {
+    "maxFrontBps": 5000,
+    "note": "bounded insurance fronting; insFronted is zeroed only at resolve"
+  },
+  "insurance": {
+    "authMode": "module",
+    "cooldownSlots": "0",
+    "withdrawDelaySlots": "300",
+    "note": "Market.insuranceAuth = the InsuranceModule pool PDA (160 B, 1bcb95f); insurance is LP shares (104 B module receipts); Withdraw pays cash only floor(shares * I / totalShares), also while insFronted > 0, and only under a RequestWithdraw that is 300 slots old (a matured request never expires)"
+  },
+  "prizes": {
+    "ammLp": "3HB17yX5m96sboqF1npQchRKEhz4MxreA5PUpMXD1GZx",
+    "layout": "cross-amm",
+    "userCross": "FJL8ATWZxHERnZ5pJHN8rrCHcVi1RnPDHh2G6wEh8JrL",
+    "userLong": "FJL8ATWZxHERnZ5pJHN8rrCHcVi1RnPDHh2G6wEh8JrL",
+    "vaultPortfolio": "FJL8ATWZxHERnZ5pJHN8rrCHcVi1RnPDHh2G6wEh8JrL",
+    "cross": {
+      "name": "userCross",
+      "portfolio": "FJL8ATWZxHERnZ5pJHN8rrCHcVi1RnPDHh2G6wEh8JrL",
+      "counterparty": "OracleAmm",
+      "lpPortfolio": "3HB17yX5m96sboqF1npQchRKEhz4MxreA5PUpMXD1GZx",
+      "ctx": "8FRnfoeMiMCQR652a9Jdtmvvhv4nXvo8L283AQoLCKip",
+      "collateral": "100000000",
+      "notional": "1899999500",
+      "leverageBps": "189999",
+      "lpLeverageBps": "17272",
+      "leverageAskedBps": "190000",
+      "legs": {
+        "BTC": {
+          "side": "long",
+          "qty": "19000",
+          "plannedQty": "19000",
+          "notional": "950000000",
+          "mark": "50000000000",
+          "limit": "target",
+          "fills": [
+            {
+              "sig": "54EqXdqRKUUeVn5kysWAuHmsEmDVNysojoXmtkwyrnhBnfN7EStbjPH3j8jkQ4Bqd4D8LMavdUej7scLnrnYWTcK",
+              "qty": "2985"
+            },
+            {
+              "sig": "4cz5K4JsFB4gs1UyJ3kCJHzbKzw8GV9hqDFKdLLB6Cx4McZxkGecq2vPTYbiCQqEH2VWS1FVCj2SzK1eqxSWhyfY",
+              "qty": "2985"
+            },
+            {
+              "sig": "2Zpnf3sEQuV11taWSFnRtfSSDzDxnaDMa9GFBh8e51qstZHz4qPzdth953HEkGH4aSBmTkhV6NDWT9xNECWNDQ1w",
+              "qty": "2985"
+            },
+            {
+              "sig": "3YYFGV7CTUhTWzNqrwmZjMJwBxCP5i9UCVefZKwhJzPpkwoXLRoW5u5R2EsK2sG4jgB37wT97irBPXjC3Kwi2XkW",
+              "qty": "2985"
+            },
+            {
+              "sig": "5At6vtA14JnPqzu9YpYciJWrqNvpYeMik9TZq3U5TKedDwo7xnyCbRC2umBgcoEt38etch1fggPBJppvfSFMnLvS",
+              "qty": "2985"
+            },
+            {
+              "sig": "2PhesgobzawxfcDhkQynwLWpJc7hzvXvur6LqjReEwJzopqkFeH391FQkUhbxTqh3hLLQAPVFtadZxm5n2URibSL",
+              "qty": "2985"
+            },
+            {
+              "sig": "3Y8uLVgLX8Rq1c5dDg8RcB8YNKCdpwmi6aMd8duvSrLL6goZ822EH7sQQ88zdCBazETdoMY8CbJHmF4UmQLmC1T9",
+              "qty": "890"
+            }
+          ]
+        },
+        "ETH": {
+          "side": "short",
+          "qty": "633333",
+          "plannedQty": "633333",
+          "notional": "949999500",
+          "mark": "1500000000",
+          "limit": "target",
+          "fills": [
+            {
+              "sig": "1umzJEto5RYtQSxCqXRLw9mZnEn6oQFjQrRr8PU7saZRAei7jmBbiFt15kMrBUhKp5jcKhEaPc4ksECmTjnDnnD",
+              "qty": "99523"
+            },
+            {
+              "sig": "27K5M4VvP9jTiCq8iwGVGrsiWovcb4UTgkQUMrvLUE1bUbMvNZbUAJrRUox5uFPbMoACs1rG7P79XCS8TthvVBrK",
+              "qty": "99523"
+            },
+            {
+              "sig": "3hTxX4yQZJv7utqenD2QR91cazyLNUUdp8jt2RnKtb5aDayyhTKdB9hUtWErHER6U44TFMPypBC7YaJmQvjNDSs3",
+              "qty": "99523"
+            },
+            {
+              "sig": "5ZWHiRzkYGvqQj7kLuS6MD7VYkDN2nUV7qKxQnEyJ5P1hfQaKus4C9EQ1i9gMBmdbA48CGTx2nzCcY1PWRfP5nip",
+              "qty": "99523"
+            },
+            {
+              "sig": "5MPGoLApabt67RqBzwMGhoEkWGXTYrPyzkzgy6XGwDV74NQzCHmhxpjVCWaMucuGa2KbktHTbzRsNMEVC8pHk3VP",
+              "qty": "99523"
+            },
+            {
+              "sig": "4ce2hM9YnCxgowyP2tKAPLM9CtxbAhyksAv21GkRy95vURfnKPBsGjy3TQ5UpYaPRdJfU2B73jaryg53L11u6GG2",
+              "qty": "99523"
+            },
+            {
+              "sig": "55PVG3ycSPTPXTd2356m9pwQYFyUTq11APqGUwrrMEQbEHASRyf5booffDYt9YUHqxdxf2mUvjrH6NnHM35NP6Rh",
+              "qty": "36195"
+            }
+          ]
+        }
+      },
+      "liquidatable": {
+        "longOnlyBps": "567",
+        "shortOnlyBps": "540",
+        "bothBps": "277"
+      },
+      "bankrupt": {
+        "longOnlyBps": "1053",
+        "shortOnlyBps": "1053",
+        "bothBps": "527"
+      },
+      "lpLiquidatable": {
+        "longOnlyBps": null,
+        "shortOnlyBps": "10809",
+        "bothBps": "5540"
+      },
+      "lpBankrupt": {
+        "longOnlyBps": null,
+        "shortOnlyBps": "11579",
+        "bothBps": "5790"
+      },
+      "at": "2026-12-14T20:54:25.463Z"
+    },
+    "insurance": "7e6xLiUkFuYJhk6TcXfidpCcVGT2KywRpKxDEENw7BhM",
+    "ethInsurance": "CHEsvnQ5obPW8dCAVtYdM6XeDB83QNd2yGzgUsALZBNr"
+  },
+  "ammVault": {
+    "kind": "OracleAmm",
+    "matcherProgram": "DQihP7cu95fZBAAaV2VavHakjroz9YX16aNnPT6WwQti",
+    "ctx": "8FRnfoeMiMCQR652a9Jdtmvvhv4nXvo8L283AQoLCKip",
+    "lpPortfolio": "3HB17yX5m96sboqF1npQchRKEhz4MxreA5PUpMXD1GZx",
+    "ownerKey": null,
+    "maxUtilBps": 20000,
+    "volMultBps": 5000,
+    "ewmaDecaySlots": 150,
+    "baseSpreadBps": 3,
+    "reduceSpreadBps": 3,
+    "maxSkewBps": 1,
+    "impactBps": 2,
+    "confMultBps": 10000,
+    "crossBetaBps": 1,
+    "toxicFlowMaxBps": 3,
+    "basisSurchargeBps": 2500,
+    "quadImpactBps": 0,
+    "halfSpreadBps": 3,
+    "minHalfSpreadBps": 2,
+    "feeOnTop": true,
+    "cooldownSlots": "300",
+    "allowedMarketIds": [
+      "1",
+      "2"
+    ],
+    "markets": [
+      {
+        "symbol": "BTC",
+        "marketId": "1",
+        "market": "7e6xLiUkFuYJhk6TcXfidpCcVGT2KywRpKxDEENw7BhM",
+        "feedType": 1,
+        "feedAccount": "9XmE5ka3MxjmGaH9uwRoRXPUGwnz87uP9q93TBL1sY3W",
+        "feedProgram": "DfXeMgWFAVMqXewt1CBSu1wVjXvN79uaj8yvaemQnEcG",
+        "corrGroup": 1,
+        "tradeFeeBps": 2,
+        "maxInvQty": "20900",
+        "maxFillQty": "2985",
+        "maxFeedAge": "300",
+        "maxFeedAgeUnit": "seconds",
+        "maxConfBps": "50"
+      },
+      {
+        "symbol": "ETH",
+        "marketId": "2",
+        "market": "CHEsvnQ5obPW8dCAVtYdM6XeDB83QNd2yGzgUsALZBNr",
+        "feedType": 1,
+        "feedAccount": "DFu95wwpdMN3YN7EPxVtKy1XLapU8aU2kDB4BUTfZX3b",
+        "feedProgram": "DfXeMgWFAVMqXewt1CBSu1wVjXvN79uaj8yvaemQnEcG",
+        "corrGroup": 1,
+        "tradeFeeBps": 2,
+        "maxInvQty": "696666",
+        "maxFillQty": "99523",
+        "maxFeedAge": "300",
+        "maxFeedAgeUnit": "seconds",
+        "maxConfBps": "50"
+      }
+    ],
+    "oracleAmm": true,
+    "profile": "tight",
+    "createdAt": "2026-12-14T20:54:13.747Z",
+    "matcherRev": "bc2a0c6",
+    "pinnedLpPortfolio": "3HB17yX5m96sboqF1npQchRKEhz4MxreA5PUpMXD1GZx",
+    "feed": "pyth",
+    "matcherSha256": "f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33",
+    "vault": {
+      "program": "28vqR8sjBFU7SKXPhxH7CNctF1cq4ZvYC3wDCGS9XxrW",
+      "state": "FG8jZE4Es2ZqRWed5MXV2zSxaK2xcWEGdm56EPXXWtRm",
+      "authority": "Gzk1EpdYrGQ4kUsDw42H8dZQYs2mmPG7Mi3Edwmaa1rn",
+      "portfolio": "3HB17yX5m96sboqF1npQchRKEhz4MxreA5PUpMXD1GZx",
+      "feeTok": "42TbSdfBPViQfJPsrxLUowQ4zmSos2kyMEicGvozmaQo",
+      "lockupSlots": "150",
+      "withdrawDelaySlots": "300",
+      "depositCap": "0",
+      "minDeposit": "1000000",
+      "allowedMarketIds": [
+        "1",
+        "2"
+      ],
+      "boundAt": "2026-12-14T20:54:14.262Z",
+      "note": "PercolatorVault: no admin, no pause; the state / portfolio / fee-token keypairs have no power after this transaction",
+      "receipt": "ER6sKB2CENHTy23BdbYeznf5umHpBrjfLRc5hSnMPduT",
+      "probe": {
+        "usd": "20.000000",
+        "sig": "44vPuQK3QkEy9UfRSZnNKTxoVNXLcbXoSyQKYZcUVQZXDuFRybGLpXp74N8xWVF6DDu5vTc8WKjkwHPBkAdu5LAx",
+        "qty": "200",
+        "at": "2026-12-14T20:54:16.301Z"
+      },
+      "deposited": "1100000000",
+      "shares": "1099621024",
+      "totalShares": "1099622024",
+      "fundedAt": "2026-12-14T20:54:17.321Z"
+    }
+  },
+  "pending": {},
+  "topup": {
+    "perTarget": "200.000000",
+    "targets": 10,
+    "totalUsd": "1640.000000"
+  },
+  "liquidator": {
+    "owner": "6Dd1P8h4m9PdoxynHpYfxQ8X4DTJFNiHXWF37aARueFa",
+    "portfolios": {
+      "shared": "EzqSvHzfwRZRh3MCx5K3z8ntxCAAyPsVAxBKQWXR7Wzq"
+    }
+  },
+  "verifiedAt": "2026-12-14T20:54:26.488Z",
+  "conservation": "@slot 168 V=$1685.000000 SPL=$1685.000000 C=$1244.239998 I=$400.000000 R=$0.000000 Rew=$0.760002 B=$40.000000"
+}
