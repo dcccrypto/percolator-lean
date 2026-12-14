@@ -13,7 +13,7 @@ import {
 } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, createAccount as createTokAccount, mintTo, getAccount } from "@solana/spl-token";
 import {
-  deriveDexVault, initPortfolio, depositCollateral, trade, refreshLeg, claimReward, deriveOracleAuth, adapterInit, adapterCrank,
+  deriveDexVault, initPortfolio, depositCollateral, trade, refreshLeg, claimReward, deriveOracleAuth, adapterInit, adapterCrank, startWindDown, resolveMarket,
 } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { pvInitVault, pvDeposit, pvWithdraw, parsePvVault, parsePvReceipt, deriveVaultAuthority, PV_VAULT_SIZE, PV_RECEIPT_SIZE, PV_PORTFOLIO_SIZE } from "../../work/percolator-cli-local/src/lean/percolator-vault.js";
 import { deriveInsPool, insInitPool, insDeposit, parseInsPool, MODULE_INS_RECEIPT_SIZE } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
@@ -59,14 +59,20 @@ async function expectFail(id: string, ixs: TransactionInstruction[], signers: Ke
   }
 }
 async function rentFor(n: number) { return conn.getMinimumBalanceForRentExemption(n); }
+const errText = async (e: any) => { const logs: string[] = e?.logs ?? e?.transactionLogs ?? (typeof e?.getLogs === "function" ? await e.getLogs(conn).catch(() => []) : []) ?? []; const m = /custom program error: 0x([0-9a-f]+)/i.exec(`${e?.message ?? e} ${logs.join(" ")}`);
+  return `${`${e?.message ?? e}`.slice(0, 120)}${m ? ` custom program error: 0x${m[1]} (${parseInt(m[1], 16)})` : ""} ${logs.filter((l) => /failed|error/i.test(l)).slice(-2).join(" | ").slice(0, 200)}`; };
 /** send with `payer` as the fee payer and only signer (a permissionless caller); null on success or the error text. */
 async function trySendFrom(payer: Keypair, ixs: TransactionInstruction[]): Promise<string | null> {
   try { const tx = new Transaction().add(...ixs); tx.feePayer = payer.publicKey; await sendAndConfirmTransaction(conn, tx, [payer], { commitment: "confirmed" }); return null; }
-  catch (e: any) { return `${e?.message ?? e}`.slice(0, 200); }
+  catch (e: any) { return await errText(e); }
 }
 /** send; returns null on success or the error text (never throws). */
 async function trySend(ixs: TransactionInstruction[], signers: Keypair[]): Promise<string | null> {
-  try { await send(ixs, signers); return null; } catch (e: any) { return `${e?.message ?? e}`.slice(0, 200); }
+  try { await send(ixs, signers); return null; } catch (e: any) {
+    let simLogs = "";
+    try { const sim = await conn.simulateTransaction(new Transaction().add(...ixs), [funder, ...signers.filter((k) => !k.publicKey.equals(funder.publicKey))]);
+      simLogs = `sim err ${JSON.stringify(sim.value.err)}: ` + (sim.value.logs ?? []).slice(-4).join(" | "); } catch (se: any) { simLogs = `sim threw ${se?.message ?? se}`.slice(0, 120); }
+    return `${await errText(e)} ${simLogs}`.slice(0, 700); }
 }
 async function newProgAcct(owner: PublicKey, size: number) {
   const kp = Keypair.generate();
@@ -368,6 +374,42 @@ async function main() {
   const received = (await tokBal(protoTok)) + (await tokBal(creatorTok)) + (bufEnd - bufStart) + (lpEnd - pvCap0);
   check("Z.fees-conserved", received === totalFees && r3.cumProtocol + r3.cumBuffer + r3.cumLp + r3.cumCreator === totalFees && r3.heldLp === 0n, `fees accrued ${totalFees} == protocol+creator received + buffer + vault LP donated ${received} == record counters ${r3.cumProtocol + r3.cumBuffer + r3.cumLp + r3.cumCreator}; held ${r3.heldLp}`);
   await conservation("Z.conservation-end");
+
+  // ---------------- R: F3 on a terminal market: a market launched, traded flat, wound down (stale oracle, permissionless Op 14) and RESOLVED.
+  // Op 24 is refused after RESOLVED (VaultOps.lean:191), so the 12% buffer leg goes to the PROTOCOL; no vault, so the LP leg is held; the creator gets only its 36%.
+  {
+    const STALE = 20n;
+    const R = await mkLaunch({ ...params, maxStaleness: STALE });
+    await send(R.ixs, R.signers);
+    const RMKT = R.mkt.kp.publicKey, RREC = R.rec.kp.publicKey;
+    const fred = Keypair.generate(), gina = Keypair.generate(); const fredTok = await tokFor(fred.publicKey), ginaTok = await tokFor(gina.publicKey);
+    for (const t of [fredTok, ginaTok]) await mintTo(conn, funder, MINT, t, funder, 1_000_000_000n, [], { commitment: "confirmed" });
+    const pF = await newProgAcct(P, PORTFOLIO_SIZE), pG = await newProgAcct(P, PORTFOLIO_SIZE);
+    await send([pF.ix, initPortfolio(P, { dex: DEX, portfolio: pF.kp.publicKey, owner: fred.publicKey }), pG.ix, initPortfolio(P, { dex: DEX, portfolio: pG.kp.publicKey, owner: gina.publicKey }),
+      depositCollateral(P, V, { portfolio: pF.kp.publicKey, depositor: fred.publicKey, sourceToken: fredTok, amount: DEP }), depositCollateral(P, V, { portfolio: pG.kp.publicKey, depositor: gina.publicKey, sourceToken: ginaTok, amount: DEP })], [pF.kp, fred, pG.kp, gina]);
+    const rErr = await trySend([
+      trade(P, { dex: DEX, market: RMKT, longPortfolio: pF.kp.publicKey, longOwner: fred.publicKey, shortPortfolio: pG.kp.publicKey, shortOwner: gina.publicKey, mode: TRADE_MODE.OPEN, qty: QTY }),
+      trade(P, { dex: DEX, market: RMKT, longPortfolio: pF.kp.publicKey, longOwner: fred.publicKey, shortPortfolio: pG.kp.publicKey, shortOwner: gina.publicKey, mode: TRADE_MODE.CLOSE, qty: QTY }),
+    ], [fred, gina]);
+    const mo = parseMarket(await acct(RMKT));
+    check("R0.traded-flat", rErr === null && mo.oiLong === 0n && mo.oiShort === 0n && mo.rewardAccrued > 0n, rErr ? `open+close refused: ${rErr}` : `open + close ${QTY}: OI ${mo.oiLong}/${mo.oiShort}, fees accrued ${mo.rewardAccrued}`);
+    const lastOracle = BigInt(await conn.getSlot("confirmed")); // >= the market's lastOracleSlot (stamped at birth, SO:123; no crank since)
+    for (let i = 0; i < 120 && BigInt(await conn.getSlot("confirmed")) <= lastOracle + STALE + 2n; i++) await new Promise((r) => setTimeout(r, 500));
+    const wErr = await trySend([startWindDown(P, { market: RMKT }), resolveMarket(P, { dex: DEX, market: RMKT })], []);
+    const mr = parseMarket(await acct(RMKT));
+    check("R0.resolved", wErr === null && mr.statusName === "Resolved", wErr ? `wind-down/resolve refused: ${wErr}` : `stale oracle > ${STALE} slots: permissionless Op 14 + ResolveMarket -> ${mr.statusName}`);
+    const Ar = mr.rewardAccrued;
+    const rp = (Ar * PROTOCOL_BPS) / 10_000n, rb = (Ar * BUFFER_BPS) / 10_000n, rl = (Ar * LP_BPS) / 10_000n, rc = Ar - rp - rb - rl;
+    const [rSplit] = deriveSplitPda(LP, RREC); const rBufTok = await tokFor(rSplit);
+    const b0 = { p: await tokBal(protoTok), c: await tokBal(creatorTok), buf: mr.buffer };
+    const dErr = await trySendFrom(creator, [distribute(LP, { cfg: cfg.kp.publicKey, record: RREC, percolator: P, dex: DEX, market: RMKT, splitPda: rSplit, mint: MINT, dexVault: VAULT,
+      protocolTok: protoTok, creatorTok, tokenProgram: TOKEN_PROGRAM_ID, bufTok: rBufTok, lpPortfolio: NOT_BOUND })]);
+    const b1 = { p: await tokBal(protoTok), c: await tokBal(creatorTok), buf: parseMarket(await acct(RMKT)).buffer };
+    const rr = parseMarketRecord(await acct(RREC)), m3 = parseMarket(await acct(RMKT));
+    check("R1.resolved-buffer-leg-to-protocol", dErr === null && b1.p - b0.p === rp + rb && b1.c - b0.c === rc && b1.buf === b0.buf && m3.rewardAccrued === rl && rr.heldLp === rl,
+      dErr ? `Distribute refused: ${dErr}` : `RESOLVED, accrued ${Ar}: protocol +${b1.p - b0.p} (want 20% + the 12% buffer leg = ${rp + rb}), creator +${b1.c - b0.c} (want 36% = ${rc}), buffer +${b1.buf - b0.buf}, LP held ${rr.heldLp} (want ${rl})`);
+    await conservation("R1.conservation");
+  }
 
   const failed = rows.filter((x) => !x.ok).length;
   const res = { launcher: LP.toBase58(), cfg: cfg.kp.publicKey.toBase58(), market: MKT.toBase58(), record: REC.toBase58(), splitPda: SPLIT.toBase58(), rows, passed: rows.length - failed, failed };

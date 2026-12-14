@@ -15,6 +15,8 @@ for f in Companions/*.lean; do
 done
 n=$(grep -c '^#print' $F)
 out=$(lake env lean $F 2>&1) || { echo "$out"; echo "FAIL: lean"; exit 1; }
+# lean wraps long axiom lists over several lines: join each record (starts with a quote) into one line
+out=$(echo "$out" | awk '/^\047/{if(r!="")print r; r=$0; next} {sub(/^ +/," "); r=r $0} END{if(r!="")print r}' | sed -E 's/\[ +/[/; s/, +/, /g')
 echo "$out"
 bad=$(echo "$out" | grep -E "depends on axioms" | grep -vE "depends on axioms: \[((propext|Quot\.sound|Classical\.choice)(, )?)+\]$" || true)
 none=$(echo "$out" | grep -cE "does not depend on any axioms|depends on axioms" || true)

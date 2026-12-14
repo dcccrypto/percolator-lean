@@ -12,9 +12,11 @@ L lf-red-v3 $V3
 L lf-green-1 $B/percolator_launcher.so
 L lf-green-2 $B/percolator_launcher.so
 for m in noinitauth nobindauth novaultterms noescrow nooraclepin stub noskip nobufpin nolppin; do L lf-red-$m $B/launcher_$m.so; done
+[ -n "${SKIP_GR:-}" ] || {
 G lf-v5-green-1 $B/percolator_launcher.so
 G lf-v5-green-2 $B/percolator_launcher.so
 G lf-v5-red-nogatepin $B/launcher_nogatepin.so
 R lf-lr-green-1 $B/percolator_launcher.so
 R lf-lr-green-2 $B/percolator_launcher.so
+}
 echo "batch done $(date -u +%FT%TZ)" | tee -a $S

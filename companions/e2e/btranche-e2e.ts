@@ -1,0 +1,399 @@
+/**
+ * BufferTranche e2e (spec risk-v22.md §5.4): the creator's first-loss tranche INSIDE a launched market's buffer, next to Toly's deployed
+ * Lean stack (UNMODIFIED Core d8dee78 + UNMODIFIED InsuranceModule) on a local surfpool simnet.
+ *
+ * Journey: launcher market (creator = junior owner, buffer pool delay 0) -> InitTranche -> creator junior + two senior stakers ->
+ * donation yield (senior/junior split) -> bankruptcy 1 smaller than the junior (seniors untouched) -> bankruptcy 2 bigger than the
+ * remaining junior (junior wiped, seniors lose pro rata) -> exit tickets (delay, cushion rule) -> refusals. Every number is checked
+ * against the BigInt mirror of the proven model (client/btranche.ts) AND against Toly's own state (Market.buffer, IM pool/receipt, Dex buckets).
+ *
+ * Env: SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, BTRANCHE_ID, HOME (funder = $HOME/.config/solana/id.json), OUT_JSON.
+ * Exit 1 on any failed assertion.
+ */
+import fs from "node:fs";
+import crypto from "node:crypto";
+import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { createAccount as createTokAccount, mintTo, getAccount } from "@solana/spl-token";
+import {
+  deriveDexVault, initPortfolio, depositCollateral, trade, createMarket, deriveOracleAuth, adapterInit, adapterCrank, liquidate, depositBuffer,
+} from "../../work/percolator-cli-local/src/lean/instructions.js";
+import { deriveInsPool, insInitPool, insWithdraw, parseInsPool, parseModuleInsReceipt, checkInsPoolInvariants, MODULE_INS_RECEIPT_SIZE } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
+import { parseDex, parseMarket } from "../../work/percolator-cli-local/src/lean/parsers.js";
+import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, ADAPTER_CFG_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
+import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
+import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
+import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
+import { maxAllowedMove } from "../../work/percolator-cli-local/src/lean/oracle-clamp.js";
+import {
+  LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE, deriveSplitPda, initLauncher, launchMarket, activate, parseMarketRecord, LaunchParams,
+} from "../client/launcher.js";
+import {
+  BT_CFG_SIZE, BT_REC_SIZE, BT_DEAD_SHARES, BERR, deriveTranchePda, initTranche, depositSenior, depositJunior, sync, requestExit, cancelExit,
+  completeExit, juniorRequest, juniorCancel, juniorComplete, closeReceipt, parseTrCfg, parseTrReceipt, settle, seniorMint, seniorRedeem, claimOut,
+  liveNavOf, type TrEnv, type Led,
+} from "../client/btranche.js";
+
+const RPC = process.env.SOLANA_RPC_URL!;
+const conn = new Connection(RPC, "confirmed");
+const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
+const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
+const LP = new PublicKey(process.env.LAUNCHER_ID!), BT = new PublicKey(process.env.BTRANCHE_ID!);
+const IM = new PublicKey(mani.insuranceModule), OA = new PublicKey(mani.oracleAdapter), PVP = new PublicKey(mani.percolatorVault);
+const TOLY_BTC_ADP = new PublicKey(mani.markets.BTC.adapterCfg);
+const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const [VAULT] = deriveDexVault(P, DEX);
+const V = { dex: DEX, mint: MINT, vault: VAULT };
+const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
+const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
+
+type Row = { id: string; ok: boolean; detail: string };
+const rows: Row[] = [];
+const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
+const acct = async (k: PublicKey) => (await conn.getAccountInfo(k, "confirmed"))?.data as Buffer;
+const tokBal = async (k: PublicKey) => (await getAccount(conn, k, "confirmed")).amount;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function send(ixs: TransactionInstruction[], signers: Keypair[]) {
+  return sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...signers.filter((s) => !s.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
+}
+const errCode = (e: any) => { const msg = `${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`; const m = /custom program error: 0x([0-9a-f]+)/i.exec(msg); return { code: m ? parseInt(m[1], 16) : null, msg }; };
+/** expect a refusal with custom error `code` (top-level or CPI'd program); null = any refusal. */
+async function expectFail(id: string, ixs: TransactionInstruction[], signers: Keypair[], code: number | null, why: string) {
+  try { await send(ixs, signers); check(id, false, `${why}: LANDED, expected ${code ?? "a refusal"}`); }
+  catch (e: any) { const { code: got, msg } = errCode(e); check(id, code === null ? true : got === code, `${why}: refused with ${got ?? "non-custom error: " + msg.slice(0, 140)} (want ${code ?? "any"})`); }
+}
+const rentFor = (n: number) => conn.getMinimumBalanceForRentExemption(n);
+async function newProgAcct(owner: PublicKey, size: number) {
+  const kp = Keypair.generate();
+  return { kp, ix: SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: kp.publicKey, lamports: await rentFor(size), space: size, programId: owner }) };
+}
+async function conservation(id: string) {
+  const d = parseDex(await acct(DEX)); const spl = await tokBal(VAULT);
+  const sum = d.totalCapital + d.totalInsurance + d.totalResidual + d.totalRewards + d.totalBuffer;
+  check(id, spl === d.vaultBalance && sum === d.vaultBalance, `SPL ${spl} == V ${d.vaultBalance} == C+I+R+F+B ${sum} (B=${d.totalBuffer})`);
+}
+const slotNow = async () => BigInt(await conn.getSlot("confirmed"));
+async function waitSlot(target: bigint) { while ((await slotNow()) < target) await sleep(200); }
+const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
+const tokFor = (owner: PublicKey) => createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" });
+
+// ---------------------------------------------------------------- mock Pyth feed: the test controls the market price (localSetFeed = surfnet_setAccount)
+const src = Keypair.generate();
+async function writeFeed(priceE6: bigint) {
+  const { slot, unixTs } = await clusterClock(conn);
+  await localSetFeed(conn, src.publicKey, mockPythBytes({ authority: funder.publicKey, feedId: FEED_ID.toString("hex"), priceE6, confE6: (priceE6 * 4n) / 10_000n, publishTime: unixTs, postedSlot: slot - 1n }));
+}
+
+async function main() {
+  console.log(`btranche e2e: RPC ${RPC} core ${P.toBase58()} IM ${IM.toBase58()} launcher ${LP.toBase58()} tranche ${BT.toBase58()}`);
+  // ---------------- C0: Core + IM ELFs on chain == Toly's certified bytes (this lane changes no Core / IM code)
+  for (const [nm, prog, want] of [["core", P, LEAN_CODE.percolator], ["im", IM, LEAN_CODE.insurance_module]] as const) {
+    const pa = await acct(prog); const pdd = await acct(new PublicKey(pa.subarray(4, 36)));
+    const sha = crypto.createHash("sha256").update(pdd.subarray(45, 45 + want.len)).digest("hex");
+    check(`C0.${nm}-hash`, sha === want.sha256 && pdd.subarray(45 + want.len).every((x) => x === 0), `on-chain ${nm} sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (abi.ts LEAN_CODE, rev d8dee78)`);
+  }
+  await conservation("C1.conservation-start");
+
+  // ---------------- actors
+  const creator = Keypair.generate(), protocolOwner = Keypair.generate(), alice = Keypair.generate(), bob = Keypair.generate(), dave = Keypair.generate();
+  const carol = Keypair.generate(), erin = Keypair.generate(), frank = Keypair.generate(), donor = Keypair.generate(), stranger = Keypair.generate(), liqr = Keypair.generate();
+  await sendAndConfirmTransaction(conn, new Transaction().add(...[stranger, creator, alice].map((k) => SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: k.publicKey, lamports: 50_000_000 }))), [funder], { commitment: "confirmed" });
+
+  // ---------------- M: a launcher market whose buffer pool is Toly's IM pool with cooldown 0 and delay 0 (the tranche carries the delay)
+  const tb = await acct(TOLY_BTC_ADP); const FEED_TYPE = tb[5];
+  const initIx = (k: PublicKey) => initLauncher(LP, { cfg: k, percolator: P, dex: DEX, protocolOwner: protocolOwner.publicKey, insuranceModule: IM, oracleAdapter: OA, percolatorVault: PVP,
+    protocolBps: 2000n, bufferBps: 1200n, lpBps: 0n, minTradeFeeBps: 5n, bufCooldown: 0n, bufDelay: 0n, feedOwners: [MOCK_PYTH], authority: funder.publicKey });   // launcher v5: InitLauncher is signed by the program's upgrade authority (the deployer = funder)
+  const lcfg = await newProgAcct(LP, LAUNCHER_CFG_SIZE);
+  await send([lcfg.ix, initIx(lcfg.kp.publicKey)], [lcfg.kp]);
+  await writeFeed(100_000_000n);
+  const PRICE0 = 100_000_000n;
+  const lp: LaunchParams = { initPrice: PRICE0, imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 9000n, minMm: 1000n };
+  const launch = async (o: { activateIt: boolean }) => {
+    const rec = await newProgAcct(LP, MARKET_RECORD_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), adp = Keypair.generate();
+    const [split, bump] = deriveSplitPda(LP, rec.kp.publicKey);
+    const [bufPool, bufBump] = deriveInsPool(IM, mkt.kp.publicKey, 0n, 0n, 1);
+    const [oracleAuth, oracleBump] = deriveOracleAuth(OA, adp.publicKey);
+    await send([rec.ix, mkt.ix, launchMarket(LP, { cfg: lcfg.kp.publicKey, record: rec.kp.publicKey, creator: creator.publicKey, percolator: P, dex: DEX, market: mkt.kp.publicKey, mint: MINT,
+      oracleAuth, splitPda: split, bump, bufBump, params: { ...lp, bufferAuth: bufPool }, oracleCfg: adp.publicKey, oracleBump, oracleClass: 0 })], [rec.kp, mkt.kp, creator]);
+    await send([insInitPool(IM, { payer: funder.publicKey, market: mkt.kp.publicKey, dex: DEX, quoteMint: MINT, percolatorProgram: P, cooldownSlots: 0n, withdrawDelaySlots: 0n, poolKind: 1 })], []);
+    if (o.activateIt) {
+      await send([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: adp.publicKey, lamports: await rentFor(ADAPTER_CFG_SIZE), space: ADAPTER_CFG_SIZE, programId: OA }),
+        adapterInit(OA, { cfg: adp.publicKey, payer: funder.publicKey, percolator: P, market: mkt.kp.publicKey, feed: src.publicKey, feedType: FEED_TYPE, maxFeedAge: 9000n, maxConfBps: 500n, fundingBpsPerStep: 0n, feedId: FEED_ID }),
+        activate(LP, { cfg: lcfg.kp.publicKey, record: rec.kp.publicKey, market: mkt.kp.publicKey, adapterCfg: adp.publicKey, bufPool })], [adp]);
+    }
+    return { rec: rec.kp.publicKey, mkt: mkt.kp.publicKey, pool: bufPool, adp: adp.publicKey };
+  };
+  const L = await launch({ activateIt: true });
+  const L2 = await launch({ activateIt: false });   // a launched market that was never activated (record.verified == 0)
+  const MKT = L.mkt, POOL = L.pool;
+  const rA = parseMarketRecord(await acct(L.rec)), pl0 = parseInsPool(await acct(POOL)), m0 = parseMarket(await acct(MKT));
+  check("M0.launched", rA.verified === 1 && rA.creator.equals(creator.publicKey) && m0.bufferAuth!.equals(POOL) && pl0.poolKind === 1 && pl0.cooldownSlots === 0n && pl0.withdrawDelaySlots === 0n && pl0.marketId === m0.marketId,
+    `market ${MKT.toBase58().slice(0, 8)}… id ${m0.marketId}: record verified ${rA.verified} creator ${creator.publicKey.toBase58().slice(0, 8)}…, bufferAuth = IM kind-1 pool ${POOL.toBase58().slice(0, 8)}… cooldown 0 delay 0`);
+
+  // ---------------- token accounts
+  const trCfg = await newProgAcct(BT, BT_CFG_SIZE);
+  const [PDA] = deriveTranchePda(BT, trCfg.kp.publicKey);
+  const staging = await tokFor(PDA), stagingBad = await tokFor(alice.publicKey);
+  const creatorTok = await tokFor(creator.publicKey), aliceTok = await tokFor(alice.publicKey), bobTok = await tokFor(bob.publicKey), strangerTok = await tokFor(stranger.publicKey);
+  const daveTok = await tokFor(dave.publicKey), carolTok = await tokFor(carol.publicKey), donorTok = await tokFor(donor.publicKey), liqTok = await tokFor(liqr.publicKey);
+  const erinTok = await tokFor(erin.publicKey), frankTok = await tokFor(frank.publicKey);
+  for (const t of [creatorTok, aliceTok, bobTok, strangerTok, daveTok, carolTok, donorTok, erinTok, frankTok]) await mintTo(conn, funder, MINT, t, funder, 2_000_000_000n, [], { commitment: "confirmed" });
+
+  // ---------------- B0: InitTranche refusals
+  const PARAMS = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 25n, juniorDelay: 25n, minDeposit: 1_000_000n };
+  const imRecNew = () => newProgAcct(IM, MODULE_INS_RECEIPT_SIZE);
+  const initWith = async (o: { cfg?: { kp: Keypair; ix: TransactionInstruction }; pool?: PublicKey; market?: PublicKey; record?: PublicKey; juniorOwner?: Keypair; stagingTok?: PublicKey; params?: typeof PARAMS; imRec?: { kp: Keypair; ix: TransactionInstruction } | null }) => {
+    const cfg = o.cfg ?? await newProgAcct(BT, BT_CFG_SIZE); const imr = o.imRec === undefined ? await imRecNew() : o.imRec;
+    const market = o.market ?? MKT;
+    const [pda] = deriveTranchePda(BT, cfg.kp.publicKey);
+    const jo = o.juniorOwner ?? creator;
+    const ix = initTranche({ prog: BT, cfg: cfg.kp.publicKey, percProg: P, imProg: IM, pool: o.pool ?? POOL, market, dex: DEX, mint: MINT, launcherProg: LP, record: o.record ?? L.rec,
+      juniorOwner: jo.publicKey, staging: o.stagingTok ?? staging, imReceipt: imr ? imr.kp.publicKey : stranger.publicKey, tokenProgram: TOKEN_PROGRAM, params: o.params ?? PARAMS });
+    return { cfg, imr, pda, jo, ixs: [cfg.ix, ...(imr ? [imr.ix] : []), ix], signers: [cfg.kp, ...(imr ? [imr.kp] : []), jo] };
+  };
+  { const t = await initWith({}); // the PDA of THIS cfg must own `staging`: use a fresh cfg whose PDA differs from the staging owner
+    await expectFail("B0.staging-not-tranche-owned", t.ixs, t.signers, BERR.badStaging, "staging token account owned by another PDA (staging was made for a different cfg)"); }
+  { const cfg = await newProgAcct(BT, BT_CFG_SIZE); const [p2] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(p2); const t = await initWith({ cfg, stagingTok: st, juniorOwner: stranger });
+    await expectFail("B0.junior-is-not-the-creator", t.ixs, t.signers, BERR.notJuniorOwner, "a stranger names itself junior owner: the launcher record's creator is someone else"); }
+  { const cfg = await newProgAcct(BT, BT_CFG_SIZE); const [p2] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(p2);
+    const t = await initWith({ cfg, stagingTok: st, market: L2.mkt, pool: L2.pool, record: L2.rec });
+    await expectFail("B0.record-not-verified", t.ixs, t.signers, BERR.badRecord, "launcher record of a never-activated market (verified 0)"); }
+  { const cfg = await newProgAcct(BT, BT_CFG_SIZE); const [p2] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(p2);
+    const t = await initWith({ cfg, stagingTok: st, record: L2.rec });
+    await expectFail("B0.record-of-another-market", t.ixs, t.signers, BERR.badRecord, "the record of another (unactivated) launched market"); }
+  { // a pool with withdraw delay 300 (the v1 limit: IM's single receipt cannot queue many users)
+    const mk2 = await newProgAcct(P, MARKET_SIZE); const [pool300] = deriveInsPool(IM, mk2.kp.publicKey, 0n, 300n, 1);
+    await send([mk2.ix, createMarket(P, { dex: DEX, market: mk2.kp.publicKey, mint: MINT, oracleAuth: funder.publicKey, params: { initPrice: PRICE0, imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 0n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 9000n, minMm: 1000n, bufferAuth: pool300 } }),
+      insInitPool(IM, { payer: funder.publicKey, market: mk2.kp.publicKey, dex: DEX, quoteMint: MINT, percolatorProgram: P, cooldownSlots: 0n, withdrawDelaySlots: 300n, poolKind: 1 })], [mk2.kp]);
+    const cfg = await newProgAcct(BT, BT_CFG_SIZE); const [p2] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(p2);
+    const t = await initWith({ cfg, stagingTok: st, market: mk2.kp.publicKey, pool: pool300 });
+    await expectFail("B0.pool-with-delay", t.ixs, t.signers, BERR.badPool, "IM pool with withdraw delay 300 (v1 needs delay 0 and cooldown 0)"); }
+  { const cfg = await newProgAcct(BT, BT_CFG_SIZE); const [p2] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(p2);
+    const t = await initWith({ cfg, stagingTok: st, params: { ...PARAMS, seniorGainBps: 10_001n } });
+    await expectFail("B0.gain-bps-over-100pct", t.ixs, t.signers, BERR.badParams, "seniorGainBps 10001"); }
+  { const cfg = await newProgAcct(BT, BT_CFG_SIZE); const [p2] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(p2);
+    const wrong = await newProgAcct(BT, MODULE_INS_RECEIPT_SIZE);
+    const t = await initWith({ cfg, stagingTok: st, imRec: wrong });
+    await expectFail("B0.im-receipt-not-im-owned", t.ixs, t.signers, BERR.badImReceipt, "the receipt slot is a fresh 136 B account owned by the tranche program, not by Toly's InsuranceModule"); }
+
+  // ---------------- B1: InitTranche OK
+  const imRec = await imRecNew();
+  const I = await initWith({ cfg: trCfg, imRec });
+  await send(I.ixs, I.signers);
+  const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: POOL, dex: DEX, market: MKT, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
+  let c = parseTrCfg(await acct(env.cfg));
+  check("B1.init", c.market.equals(MKT) && c.pool.equals(POOL) && c.juniorOwner.equals(creator.publicKey) && c.record.equals(L.rec) && c.launcherProg.equals(LP) && c.staging.equals(staging) && c.imReceipt.equals(imRec.kp.publicKey)
+    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 25n && c.juniorDelay === 25n && c.sv === 0n && c.jv === 0n && c.claim === 0n && c.seniorShares === 0n,
+    `tranche ${env.cfg.toBase58().slice(0, 8)}… pinned: market, IM pool, creator ${c.juniorOwner.toBase58().slice(0, 8)}… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 25; ledger empty`);
+  await expectFail("B1.reinit-refused", [initTranche({ prog: BT, cfg: env.cfg, percProg: P, imProg: IM, pool: POOL, market: MKT, dex: DEX, mint: MINT, launcherProg: LP, record: L.rec, juniorOwner: creator.publicKey, staging, imReceipt: imRec.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })], [trCfg.kp, imRec.kp, creator], null, "second InitTranche on the same cfg");
+
+  // ---------------- helpers: snapshots and the model
+  const snap = async () => {
+    const cfg = parseTrCfg(await acct(env.cfg)); const pool = parseInsPool(await acct(POOL)); const mkt = parseMarket(await acct(MKT));
+    const ri = await acct(imRec.kp.publicKey); const rec = ri.readUInt32LE(0) !== 0 ? parseModuleInsReceipt(ri) : null;
+    const Vn = rec ? liveNavOf(rec.shares, mkt.buffer, pool.totalShares) : 0n;
+    return { cfg, pool, mkt, rec, V: Vn, led: { sv: cfg.sv, claim: cfg.claim, jv: cfg.jv } as Led, stagingBal: await tokBal(staging) };
+  };
+  const hasSenior = (cfg: { seniorShares: bigint }) => cfg.seniorShares !== 0n;
+  const ledEq = (a: Led, b: Led) => a.sv === b.sv && a.claim === b.claim && a.jv === b.jv;
+  const showL = (l: Led) => `sv ${U(l.sv)} claim ${U(l.claim)} jv ${U(l.jv)}`;
+  const invariants = async (id: string) => {
+    const s = await snap();
+    const inv = s.rec ? checkInsPoolInvariants(s.pool, [s.rec]) : { ok: true, problems: [] as string[] };
+    check(`${id}.books==chain`, s.cfg.sv + s.cfg.jv === s.V && s.cfg.sv <= s.cfg.claim && s.stagingBal === 0n && inv.ok,
+      `sv ${U(s.cfg.sv)} + jv ${U(s.cfg.jv)} == live NAV ${U(s.V)} (= tranche IM shares x buffer / pool shares); sv <= claim ${U(s.cfg.claim)}; staging balance ${s.stagingBal}; IM pool invariants ${inv.ok ? "ok" : inv.problems.join(";")}`);
+    await conservation(`${id}.conservation`);
+    return s;
+  };
+  const swapKey = (ix: TransactionInstruction, idx: number, key: PublicKey) => { const k = ix.keys.map((m) => ({ ...m })); k[idx] = { ...k[idx], pubkey: key }; return new TransactionInstruction({ programId: ix.programId, data: ix.data, keys: k }); };
+
+  // ---------------- J: the creator's junior (first IM deposit: the IM receipt signs once)
+  const JUN = 40_000_000n;
+  await expectFail("J0.stranger-cannot-deposit-junior", [depositJunior(env, { owner: stranger.publicKey, sourceToken: strangerTok, amount: JUN, imReceiptSigner: true })], [stranger, imRec.kp], BERR.notJuniorOwner, "junior deposit signed by a wallet that is not the creator");
+  await expectFail("J0.dust-deposit", [depositJunior(env, { owner: creator.publicKey, sourceToken: creatorTok, amount: 500_000n, imReceiptSigner: true })], [creator, imRec.kp], BERR.belowMin, "amount below minDeposit 1,000,000");
+  await send([depositJunior(env, { owner: creator.publicKey, sourceToken: creatorTok, amount: JUN, imReceiptSigner: true })], [creator, imRec.kp]);
+  let s = await snap();
+  check("J1.junior-deposited", s.cfg.jv === JUN - BT_DEAD_SHARES && s.cfg.sv === 0n && s.cfg.seniorShares === 0n && s.V === JUN - BT_DEAD_SHARES && s.pool.totalShares === JUN && s.rec!.owner.equals(PDA) && s.rec!.shares === JUN - BT_DEAD_SHARES,
+    `creator deposited ${U(JUN)}: IM's first deposit locks ${BT_DEAD_SHARES} dead shares, so the measured credit is ${s.cfg.jv} (nominal ${JUN}); IM receipt owner = tranche PDA, shares ${s.rec!.shares}; jv ${U(s.cfg.jv)} == NAV`);
+  await invariants("J2");
+
+  // ---------------- S: two senior stakers (fresh tranche receipts sign)
+  const recA = await newProgAcct(BT, BT_REC_SIZE), recB = await newProgAcct(BT, BT_REC_SIZE);
+  const A_DEP = 100_000_000n, B_DEP = 60_000_000n;
+  await expectFail("S0.senior-min-shares", [recA.ix, depositSenior(env, { receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: aliceTok, amount: A_DEP, minShares: 200_000_000n })], [recA.kp, alice], BERR.minSharesNotMet, "slippage floor above what the deposit mints");
+  { const l0 = (await snap()).led;
+    await send([recA.ix, depositSenior(env, { receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: aliceTok, amount: A_DEP })], [recA.kp, alice]);
+    s = await snap();
+    check("S1.alice-first-senior", s.cfg.sv === A_DEP && s.cfg.claim === A_DEP && s.cfg.seniorShares === A_DEP && s.cfg.jv === l0.jv && parseTrReceipt(await acct(recA.kp.publicKey)).shares === A_DEP - BT_DEAD_SHARES && s.V === l0.jv + A_DEP,
+      `alice staked ${U(A_DEP)}: first senior deposit locks ${BT_DEAD_SHARES} dead shares, alice holds ${A_DEP - BT_DEAD_SHARES}, total senior shares ${s.cfg.seniorShares}; sv ${U(s.cfg.sv)} claim ${U(s.cfg.claim)} jv ${U(s.cfg.jv)}`); }
+  { const before = await snap(); const mintExp = seniorMint(before.cfg.seniorShares, before.cfg.sv, B_DEP);
+    await send([recB.ix, depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: bobTok, amount: B_DEP })], [recB.kp, bob]);
+    s = await snap();
+    const rb = parseTrReceipt(await acct(recB.kp.publicKey));
+    check("S2.bob-senior", rb.shares === mintExp && s.cfg.sv === before.cfg.sv + B_DEP && s.cfg.claim === before.cfg.claim + B_DEP && s.cfg.seniorShares === before.cfg.seniorShares + mintExp && s.cfg.jv === before.cfg.jv,
+      `bob staked ${U(B_DEP)}: minted ${rb.shares} (model floor(credit*SS/sv) = ${mintExp}); sv ${U(s.cfg.sv)}, jv unchanged ${U(s.cfg.jv)}`); }
+  await invariants("S3");
+  await expectFail("S4.cushion-breached", [depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 100_000_000n })], [bob], BERR.ratioBreached, "sv would be 260 but jv 39.999 only allows sv <= jv*10000/2000 = 199.995");
+  await expectFail("S5.wrong-receipt-owner", [depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: false, owner: alice.publicKey, sourceToken: aliceTok, amount: 2_000_000n })], [alice], BERR.notOwner, "alice signs for bob's receipt");
+  await expectFail("S6.forged-pda", [swapKey(depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 2_000_000n }), 5, stranger.publicKey)], [bob], BERR.badPda, "tranchePda slot replaced by another key");
+  await expectFail("S7.foreign-staging", [depositSenior({ ...env, staging: stagingBad }, { receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 2_000_000n })], [bob], BERR.pinMismatch, "staging account other than the cfg pin");
+  await expectFail("S8.foreign-pool", [depositSenior({ ...env, pool: L2.pool }, { receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 2_000_000n })], [bob], BERR.pinMismatch, "another market's IM pool in the pool slot");
+  await expectFail("S9.stranger-sync-foreign-pool", [sync({ ...env, pool: L2.pool })], [], BERR.pinMismatch, "Sync with another pool");
+  // nobody else can take out of the tranche's IM receipt: IM checks receipt.owner == signer (the tranche PDA only signs through this program)
+  await expectFail("S10.direct-im-withdraw", [insWithdraw(IM, V, { market: MKT, receipt: imRec.kp.publicKey, owner: stranger.publicKey, percolatorProgram: P, poolCooldownSlots: 0n, poolWithdrawDelaySlots: 0n, poolKind: 1, destToken: strangerTok, burnShares: 1n })], [stranger], 111, "a stranger calls IM Withdraw on the tranche's receipt (IM ownerMismatch)");
+
+  // ---------------- Y: yield. A donation raises the buffer; Sync splits it
+  const DON = 20_000_000n;
+  const preY = await snap();
+  await send([depositBuffer(P, V, { market: MKT, depositor: donor.publicKey, sourceToken: donorTok, amount: DON })], [donor]);
+  const midY = await snap();
+  check("Y0.donation-visible", midY.V === liveNavOf(preY.rec!.shares, preY.mkt.buffer + DON, preY.pool.totalShares) && midY.cfg.sv === preY.cfg.sv && midY.cfg.jv === preY.cfg.jv,
+    `donation ${U(DON)} raised the live NAV ${U(preY.V)} -> ${U(midY.V)}; the books have not moved yet (sv ${U(midY.cfg.sv)}, jv ${U(midY.cfg.jv)})`);
+  await send([sync(env)], []);   // permissionless
+  s = await snap();
+  { const exp = settle(true, 8000n, preY.led, midY.V);
+    check("Y1.gain-split", ledEq(s.led, exp) && exp.sv > preY.led.sv && exp.jv > preY.led.jv && s.cfg.sv + s.cfg.jv === midY.V,
+      `Permissionless Sync: gain ${U(midY.V - preY.V)}: ${showL(preY.led)} -> ${showL(s.led)} (model: senior ${U(exp.sv - preY.led.sv)} = 80% of the gain, junior ${U(exp.jv - preY.led.jv)})`); }
+  await invariants("Y2");
+  await send([sync(env)], []);
+  check("Y3.sync-idempotent", ledEq((await snap()).led, s.led), "a second Sync with no change leaves the books unchanged (theorem settle_idem)");
+
+  // ---------------- T: trading on the launched market + bankruptcy 1 (smaller than the junior)
+  const pCarol = await newProgAcct(P, PORTFOLIO_SIZE), pDave = await newProgAcct(P, PORTFOLIO_SIZE), pFrank = await newProgAcct(P, PORTFOLIO_SIZE);
+  await send([pCarol.ix, initPortfolio(P, { dex: DEX, portfolio: pCarol.kp.publicKey, owner: carol.publicKey }), pDave.ix, initPortfolio(P, { dex: DEX, portfolio: pDave.kp.publicKey, owner: dave.publicKey })], [pCarol.kp, carol, pDave.kp, dave]);
+  await send([pFrank.ix, initPortfolio(P, { dex: DEX, portfolio: pFrank.kp.publicKey, owner: frank.publicKey })], [pFrank.kp, frank]);
+  const QTY1 = 10_000_000n;   // 10 units at $100: notional $1000, IM 10% = $100 (+ $1 fee): each short posts $102
+  await send([depositCollateral(P, V, { portfolio: pCarol.kp.publicKey, depositor: carol.publicKey, sourceToken: carolTok, amount: 900_000_000n }), depositCollateral(P, V, { portfolio: pDave.kp.publicKey, depositor: dave.publicKey, sourceToken: daveTok, amount: 102_000_000n }),
+    depositCollateral(P, V, { portfolio: pFrank.kp.publicKey, depositor: frank.publicKey, sourceToken: frankTok, amount: 102_000_000n })], [carol, dave, frank]);
+  // two shorts on the same side (dave, frank) against one long: after dave is liquidated the short side is NOT dead (frank's OI stays), so frank can go bankrupt later
+  await send([trade(P, { dex: DEX, market: MKT, longPortfolio: pCarol.kp.publicKey, longOwner: carol.publicKey, shortPortfolio: pDave.kp.publicKey, shortOwner: dave.publicKey, mode: TRADE_MODE.OPEN, qty: QTY1 })], [carol, dave]);
+  await send([trade(P, { dex: DEX, market: MKT, longPortfolio: pCarol.kp.publicKey, longOwner: carol.publicKey, shortPortfolio: pFrank.kp.publicKey, shortOwner: frank.publicKey, mode: TRADE_MODE.OPEN, qty: QTY1 })], [carol, frank]);
+  async function pushPrice(target: bigint, mkt = MKT, adp = L.adp) {
+    await writeFeed(target);
+    for (let g = 0; g < 400; g++) {
+      const m = parseMarket(await acct(mkt)); if (m.markPrice === target) return;
+      try { await send([adapterCrank(OA, { cfg: adp, market: mkt, feed: src.publicKey, percolator: P })], []); } catch { await sleep(300); }
+      if (g % 25 === 24) await writeFeed(target);   // keep the Pyth mock fresh
+      await sleep(250);
+    }
+    throw new Error(`pushPrice: ${target} not reached`);
+  }
+  await pushPrice(111_000_000n);
+  async function liquidateAndSync(id: string, portfolio: PublicKey, what: string) {
+    const pre = await snap();
+    await send([liquidate(P, V, { market: MKT, portfolio, liquidatorToken: liqTok, mode: 0 })], []);
+    const mid = await snap();
+    const debit = pre.mkt.buffer - mid.mkt.buffer;
+    check(`${id}.buffer-debited`, debit > 0n && mid.mkt.status === pre.mkt.status && mid.V === liveNavOf(pre.rec!.shares, mid.mkt.buffer, pre.pool.totalShares) && mid.cfg.sv === pre.cfg.sv && mid.cfg.jv === pre.cfg.jv,
+      `${what}: Core charged ${U(debit)} of bad debt to Market.buffer ${U(pre.mkt.buffer)} -> ${U(mid.mkt.buffer)} (status ${mid.mkt.statusName}); live NAV ${U(pre.V)} -> ${U(mid.V)}; the tranche books have not moved yet`);
+    await send([sync(env)], []);
+    const post = await snap();
+    return { pre, mid, post, debit };
+  }
+  const r1 = await liquidateAndSync("L1", pDave.kp.publicKey, "bankruptcy 1 (dave short)");
+  { const exp = settle(true, 8000n, r1.pre.led, r1.mid.V), lossV = r1.pre.V - r1.mid.V;
+    check("L1.junior-first", ledEq(r1.post.led, exp) && r1.post.cfg.sv === r1.pre.cfg.sv && r1.post.cfg.claim === r1.pre.cfg.claim && r1.pre.cfg.jv - r1.post.cfg.jv === lossV && lossV < r1.pre.cfg.jv,
+      `loss ${U(lossV)} < junior ${U(r1.pre.cfg.jv)}: the creator's junior absorbs all of it (jv ${U(r1.pre.cfg.jv)} -> ${U(r1.post.cfg.jv)}); senior value ${U(r1.post.cfg.sv)} and claim UNCHANGED (theorem settle_loss_within_junior)`); }
+  await invariants("L1b");
+  const aliceBefore = await tokBal(aliceTok), bobBefore = await tokBal(bobTok);
+  void aliceBefore; void bobBefore;
+
+  // ---------------- L2: bankruptcy 2, bigger than the remaining junior: seniors lose after the junior is wiped out
+  await pushPrice(118_000_000n);   // frank (short 10 at $100, equity ~$101): loss $180 -> shortfall ~ $79 > the remaining junior
+  const r2 = await liquidateAndSync("L2", pFrank.kp.publicKey, "bankruptcy 2 (frank short 10 units, price 118)");
+  { const exp = settle(true, 8000n, r2.pre.led, r2.mid.V), lossV = r2.pre.V - r2.mid.V;
+    check("L2.junior-wiped-then-senior", ledEq(r2.post.led, exp) && r2.post.cfg.jv === 0n && r2.post.cfg.sv === r2.pre.cfg.sv - (lossV - r2.pre.cfg.jv) && lossV > r2.pre.cfg.jv && r2.post.cfg.claim === r2.pre.cfg.claim && r2.post.cfg.sv < r2.post.cfg.claim,
+      `loss ${U(lossV)} > junior ${U(r2.pre.cfg.jv)}: junior wiped to 0, seniors lose the remaining ${U(lossV - r2.pre.cfg.jv)} (sv ${U(r2.pre.cfg.sv)} -> ${U(r2.post.cfg.sv)}); claim ${U(r2.post.cfg.claim)} stays: the deficit ${U(r2.post.cfg.claim - r2.post.cfg.sv)} is restored first by later gains (settle_junior_first)`); }
+  await invariants("L2b");
+  // pro-rata among seniors: per-share value is the same for alice and bob
+  { const sCfg = r2.post.cfg, ra = parseTrReceipt(await acct(recA.kp.publicKey)), rb = parseTrReceipt(await acct(recB.kp.publicKey));
+    const va = seniorRedeem(ra.shares, sCfg.seniorShares, sCfg.sv), vb = seniorRedeem(rb.shares, sCfg.seniorShares, sCfg.sv);
+    check("L3.seniors-pro-rata", va * rb.shares / 1n <= vb * ra.shares + rb.shares && vb * ra.shares <= va * rb.shares + ra.shares, `alice ${U(ra.shares)} shares worth ${U(va)}, bob ${U(rb.shares)} shares worth ${U(vb)}: equal value per share (cross-multiplied, +1 atom rounding)`); }
+  // gain after the loss: the deficit is restored first (senior claim), only then split
+  { const preG = await snap(); await send([depositBuffer(P, V, { market: MKT, depositor: donor.publicKey, sourceToken: donorTok, amount: 5_000_000n })], [donor]); await send([sync(env)], []);
+    const postG = await snap(), midV = liveNavOf(preG.rec!.shares, preG.mkt.buffer + 5_000_000n, preG.pool.totalShares);
+    const exp = settle(true, 8000n, preG.led, midV);
+    check("L4.recovery-first-to-senior", ledEq(postG.led, exp) && postG.cfg.sv - preG.cfg.sv === midV - preG.V && postG.cfg.jv === preG.cfg.jv && postG.cfg.claim === preG.cfg.claim,
+      `donation ${U(5_000_000n)} while senior sv ${U(preG.cfg.sv)} < claim ${U(preG.cfg.claim)}: ALL of the gain (${U(midV - preG.V)}) restores the senior deficit, none goes to the creator yet`); }
+
+  // ---------------- X: exit tickets
+  const st0 = await snap(); const ra0 = parseTrReceipt(await acct(recA.kp.publicKey));
+  await expectFail("X0.complete-nothing-pending", [completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.nothingPending, "CompleteExit without a ticket");
+  await expectFail("X1.request-too-many", [requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares + 1n })], [alice], BERR.insufficient, "more shares than alice owns");
+  await expectFail("X1.request-wrong-owner", [requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: bob.publicKey, shares: 1n })], [bob], BERR.notOwner, "bob requests on alice's receipt");
+  await send([requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares })], [alice]);
+  const reqSlot = await slotNow(); const ra1 = parseTrReceipt(await acct(recA.kp.publicKey));
+  check("X2.ticket-open", ra1.pending === ra0.shares && ra1.shares === ra0.shares && ra1.unlock >= reqSlot - 3n + 25n && ra1.unlock <= reqSlot + 25n + 40n, `alice ticket for ${ra1.pending} shares, unlock slot ${ra1.unlock} (~ request ${reqSlot} + 25); shares NOT burned (${ra1.shares}): still exposed`);
+  await expectFail("X3.second-ticket", [requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1n })], [alice], BERR.exitPending, "one pending ticket per receipt");
+  await expectFail("X4.complete-before-delay", [completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.timerActive, "ticket not matured");
+  await send([cancelExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey })], [alice]);
+  check("X5.cancel", parseTrReceipt(await acct(recA.kp.publicKey)).pending === 0n, "CancelExit clears the ticket");
+  await send([requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares })], [alice]);
+  // exposure while pending: a loss between request and completion is absorbed by the ticket's shares (bankruptcy 3 is cheap: reuse a gain? we use the donation path: exposure to GAIN is symmetric)
+  const pend = parseTrReceipt(await acct(recA.kp.publicKey)); await waitSlot(pend.unlock + 1n);
+  { const pre = await snap(); const x = pend.shares; const preAliceTok = await tokBal(aliceTok);
+    // the program settles first (no change: books are in sync), then redeems at the settled class price
+    const outVal = seniorRedeem(x, pre.cfg.seniorShares, pre.cfg.sv), cOut = claimOut(x, pre.cfg.seniorShares, pre.cfg.claim);
+    const ims = (outVal * pre.pool.totalShares) / pre.mkt.buffer, imPay = (ims * pre.mkt.buffer) / pre.pool.totalShares;
+    await send([completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice]);
+    const post = await snap(); const paid = (await tokBal(aliceTok)) - preAliceTok;
+    const expLed = settle(true, 8000n, { sv: pre.cfg.sv - outVal, claim: pre.cfg.claim - cOut, jv: pre.cfg.jv }, post.V);
+    check("X6.alice-exit", paid === imPay && paid <= outVal && outVal - paid <= pre.mkt.buffer / pre.pool.totalShares + 1n && post.cfg.seniorShares === pre.cfg.seniorShares - x && parseTrReceipt(await acct(recA.kp.publicKey)).shares === 0n && post.stagingBal === 0n,
+      `alice redeemed ${x} shares: class value ${U(outVal)} -> IM burned ${ims} shares and paid ${U(paid)} (model ${U(imPay)}; dust ${outVal - paid} stays in the pool); senior shares ${pre.cfg.seniorShares} -> ${post.cfg.seniorShares}; staging ${post.stagingBal}`);
+    check("X7.ledger-after-exit", ledEq(post.led, expLed) && post.cfg.sv <= post.cfg.claim && post.cfg.sv * pre.cfg.seniorShares + pre.cfg.seniorShares >= pre.cfg.sv * post.cfg.seniorShares,
+      `books after the exit == model settle(sv-${U(outVal)}, claim-${U(cOut)}) at the new NAV: ${showL(post.led)}; stayers' value per share not lower (exit_stayers_nondecreasing); sv <= claim (exit_keeps_sv_le_claim)`); }
+  await invariants("X8");
+
+  // ---------------- K: the creator's cushion: the junior cannot leave while seniors remain
+  // refill the junior so a ratio test is meaningful (creator tops up after the loss)
+  await send([depositJunior(env, { owner: creator.publicKey, sourceToken: creatorTok, amount: 30_000_000n })], [creator]);
+  s = await invariants("K1");
+  const jv1 = s.cfg.jv, sv1 = s.cfg.sv;
+  await expectFail("K2.junior-complete-nothing", [juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator], BERR.nothingPending, "no junior ticket");
+  await expectFail("K2.junior-request-wrong-owner", [juniorRequest(BT, env.cfg, { owner: stranger.publicKey, amount: 1_000_000n })], [stranger], BERR.notJuniorOwner, "a stranger opens a junior ticket");
+  await send([juniorRequest(BT, env.cfg, { owner: creator.publicKey, amount: jv1 })], [creator]);   // wants everything out while bob (sv>0) is still in
+  const jr = parseTrCfg(await acct(env.cfg));
+  await expectFail("K3.junior-early", [juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator], BERR.timerActive, "junior ticket not matured");
+  await waitSlot(jr.jUnlock + 1n);
+  await expectFail("K4.cushion-keeps-junior-in", [juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator], BERR.ratioBreached, `exit of the whole junior ${U(jv1)} would leave jv 0 under senior ${U(sv1)} (needs jv*10000 >= 2000*sv)`);
+  await send([juniorCancel(BT, env.cfg, { owner: creator.publicKey })], [creator]);
+  { // a partial exit that keeps the cushion: jv' >= 20% of sv
+    const keep = (sv1 * 2000n) / 10_000n + 1n, amt = jv1 > keep ? jv1 - keep : 0n;
+    check("K5.partial-amount", amt > 0n, `junior ${U(jv1)} may take out ${U(amt)} and keep ${U(keep)} (= 20% of senior ${U(sv1)} + 1)`);
+    await send([juniorRequest(BT, env.cfg, { owner: creator.publicKey, amount: amt })], [creator]);
+    await waitSlot(parseTrCfg(await acct(env.cfg)).jUnlock + 1n);
+    const pre = await snap(), tokPre = await tokBal(creatorTok);
+    const ims = (amt * pre.pool.totalShares) / pre.mkt.buffer, imPay = (ims * pre.mkt.buffer) / pre.pool.totalShares;
+    await send([juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator]);
+    const post = await snap(), paid = (await tokBal(creatorTok)) - tokPre;
+    const expJ = settle(true, 8000n, { sv: pre.cfg.sv, claim: pre.cfg.claim, jv: pre.cfg.jv - amt }, post.V);
+    check("K6.junior-partial-exit", paid === imPay && paid <= amt && ledEq(post.led, expJ) && post.cfg.jv * 10_000n >= post.cfg.sv * 2000n && post.cfg.jPending === 0n,
+      `creator took ${U(paid)} out (asked ${U(amt)}); jv ${U(pre.cfg.jv)} -> ${U(post.cfg.jv)} still >= 20% of senior ${U(post.cfg.sv)}; books == model; senior untouched`); }
+  await invariants("K7");
+
+  // ---------------- X9: bob leaves; then the junior can leave (all but the cushion against the dead-share sliver)
+  const rb0 = parseTrReceipt(await acct(recB.kp.publicKey));
+  await send([requestExit(BT, env.cfg, { receipt: recB.kp.publicKey, owner: bob.publicKey, shares: rb0.shares })], [bob]);
+  await waitSlot(parseTrReceipt(await acct(recB.kp.publicKey)).unlock + 1n);
+  { const preBobTok = await tokBal(bobTok); await send([completeExit(env, { receipt: recB.kp.publicKey, owner: bob.publicKey, destToken: bobTok })], [bob]);
+    const post = await snap(); const paid = (await tokBal(bobTok)) - preBobTok;
+    check("X9.bob-exit", paid > 0n && post.cfg.seniorShares === BT_DEAD_SHARES && parseTrReceipt(await acct(recB.kp.publicKey)).shares === 0n, `bob redeemed ${rb0.shares} shares for ${U(paid)}; only the ${BT_DEAD_SHARES} dead shares remain (senior value ${post.cfg.sv} atoms belongs to them forever)`); }
+  await send([closeReceipt(BT, { receipt: recB.kp.publicKey, owner: bob.publicKey })], [bob]);
+  check("X10.receipt-closed", (await conn.getAccountInfo(recB.kp.publicKey, "confirmed")) === null || (await acct(recB.kp.publicKey)).readUInt32LE(0) === 0x44454144, "CloseReceipt reclaims the empty receipt (magic DEAD)");
+  await invariants("X11");
+  { const pre = await snap(), keep = (pre.cfg.sv * 2000n) / 10_000n + 3n, amt = pre.cfg.jv - keep;
+    await send([juniorRequest(BT, env.cfg, { owner: creator.publicKey, amount: amt })], [creator]);
+    await waitSlot(parseTrCfg(await acct(env.cfg)).jUnlock + 1n);
+    const tokPre = await tokBal(creatorTok); await send([juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator]);
+    const post = await snap(), paid = (await tokBal(creatorTok)) - tokPre;
+    check("X12.junior-leaves", paid > 0n && paid <= amt && post.cfg.jv <= keep + 3n && post.cfg.jv * 10_000n >= post.cfg.sv * 2000n, `with no real seniors left the creator takes out ${U(paid)}; jv ${U(pre.cfg.jv)} -> ${post.cfg.jv} atoms (cushion vs the dead-share sliver sv ${post.cfg.sv})`); }
+  await invariants("X13");
+  const dexEnd = parseDex(await acct(DEX));
+  check("Z.final", dexEnd.vaultBalance === (await tokBal(VAULT)), `whole run: SPL vault ${await tokBal(VAULT)} == Dex V ${dexEnd.vaultBalance}`);
+
+  const failed = rows.filter((x) => !x.ok).length;
+  const res = { tranche: BT.toBase58(), launcher: LP.toBase58(), cfg: env.cfg.toBase58(), market: MKT.toBase58(), pool: POOL.toBase58(), rows, passed: rows.length - failed, failed };
+  if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify(res, null, 1));
+  console.log(`\nBTRANCHE E2E: ${rows.length - failed} ok / ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
+main().catch((e) => { console.error("FATAL", e?.message ?? e, (e?.logs ?? []).join("\n")); console.log(`\nBTRANCHE E2E: ${rows.filter((x) => x.ok).length} ok / ${rows.filter((x) => !x.ok).length + 1} failed (fatal)`); process.exit(1); });

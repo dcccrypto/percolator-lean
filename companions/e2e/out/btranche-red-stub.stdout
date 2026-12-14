@@ -1,0 +1,33 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[19:08:09 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/btranche-red-stub, /Users/khubair/leanmig/keys/companions-local-btranche-red-stub)
+[19:08:11 +2s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[19:08:11 +2s]     launcher ELF: 39ac0ca2c8d10ee18b49095fe9745642e1868aab4db2366b1be3fe78dd53cf50    34528 B (/Users/khubair/leanmig/companions/build/percolator_launcher.so)
+[19:08:11 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19499
+[19:08:12 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[19:08:46 +37s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/btranche-red-stub/manifest.json
+[19:08:46 +37s] [4] deploy OUR launcher companion next to it
+[19:08:48 +39s]     launcher program A5kSepvJC5DjHsrVGhNi9U7HhZDwgiAoWsNNrPkwWXTF: 
+[19:08:50 +41s]     extra program btranche = 7ddvPUkzgz5gMrBKLgWDFNLpxuaF2EGYW4MQ5MuxnjmT (9dff10e75984381b…)
+[19:08:50 +41s] [5] btranche-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche e2e: RPC http://127.0.0.1:19499 core 2msvAsU8d4zozWcC4hVR6H9eHc6NiExTR2frFxoqCH6P IM 35k15thgME3wykKSUTtyetFKFqFNMaEA9cv5A25kMUYB launcher A5kSepvJC5DjHsrVGhNi9U7HhZDwgiAoWsNNrPkwWXTF tranche 7ddvPUkzgz5gMrBKLgWDFNLpxuaF2EGYW4MQ5MuxnjmT
+ok   C0.core-hash: on-chain core sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78)
+ok   C0.im-hash: on-chain im sha256(28056 B) 2281aecb52b3ed9a… == certified 2281aecb52b3ed9a… (abi.ts LEAN_CODE, rev d8dee78)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (B=40000000)
+ok   M0.launched: market BJB7QFXG… id 3: record verified 1 creator 4o1pZ5J8…, bufferAuth = IM kind-1 pool 2wT5gVqL… cooldown 0 delay 0
+FAIL B0.staging-not-tranche-owned: staging token account owned by another PDA (staging was made for a different cfg): LANDED, expected 1063
+FAIL B0.junior-is-not-the-creator: a stranger names itself junior owner: the launcher record's creator is someone else: LANDED, expected 1067
+FAIL B0.record-not-verified: launcher record of a never-activated market (verified 0): LANDED, expected 1066
+FAIL B0.record-of-another-market: the record of another (unactivated) launched market: LANDED, expected 1066
+FAIL B0.pool-with-delay: IM pool with withdraw delay 300 (v1 needs delay 0 and cooldown 0): LANDED, expected 1065
+FAIL B0.gain-bps-over-100pct: seniorGainBps 10001: LANDED, expected 1068
+FAIL B0.im-receipt-not-im-owned: the receipt slot is a fresh 136 B account owned by the tranche program, not by Toly's InsuranceModule: LANDED, expected 1064
+FATAL not a TrancheCfg 
+
+BTRANCHE E2E: 4 ok / 8 failed (fatal)
+[19:09:02 +53s] LAUNCHER E2E (btranche-red-stub): RED in 53s; evidence /Users/khubair/leanmig/companions/e2e/out/btranche-red-stub; log /Users/khubair/leanmig/companions/e2e/out/run-btranche-red-stub-20261214-190809.log
