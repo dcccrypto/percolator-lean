@@ -28,7 +28,9 @@ mkdir -p $HOME/.config/solana; [ -f $HOME/.config/solana/id.json ] || $AGAVE/sol
 
 say "[1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE"
 node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
-say "    feed-relay ELF: $(shasum -a 256 $FEED_RELAY_SO | cut -c1-64) $(wc -c < $FEED_RELAY_SO) B ($FEED_RELAY_SO)"
+export FEED_RELAY_SO; RELAY_SHA=$(shasum -a 256 $FEED_RELAY_SO | cut -c1-64)
+echo "feed-relay $RELAY_SHA $(wc -c < $FEED_RELAY_SO) $FEED_RELAY_SO" | tee -a $OUT/hash-gate.txt > $OUT/relay-elf.sha256   # council r2 #4: relay ELF hash in the evidence
+say "    feed-relay ELF: $RELAY_SHA $(wc -c < $FEED_RELAY_SO) B ($FEED_RELAY_SO)"
 
 say "[2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :$RPC_PORT"
 ( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio --tpu-quic-port 0 -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json -f 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC > $OUT/surfpool.log 2>&1 ) &
@@ -54,5 +56,5 @@ fi
 TEST=${TEST:-feedrelay-e2e.ts}; TN=$(basename $TEST .ts)
 say "[5] $TEST"
 cd $C/e2e; OUT_JSON=$OUT/$TN.json $TSX $TEST 2>&1 | tee $OUT/03-$TN.txt; rc=${PIPESTATUS[0]}
-say "FEEDRELAY E2E ($LABEL): $([ $rc = 0 ] && echo GREEN || echo RED) in $(( $(date +%s)-T0 ))s; evidence $OUT; log $LOG"
+say "FEEDRELAY E2E ($LABEL): $([ $rc = 0 ] && echo GREEN || echo RED) on relay ELF $RELAY_SHA in $(( $(date +%s)-T0 ))s; evidence $OUT; log $LOG"
 exit $rc

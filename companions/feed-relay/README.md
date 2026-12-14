@@ -18,3 +18,11 @@ The FeedRelay companion follows the reference layout (one Lean file per program 
 Lane `lean-feedrelay-fix`: ELF `build/percolator_feed_relay.so` (new sha in the lane RESULT), reviewed ELF kept as `build/reviewed-feedrelay-2ecefa40.so` for RED runs.
 New cfg fields (mode 1): `fundCarry` u64 @336, `carrySign` u8 @344 (offsets of every older field unchanged). New mutants: `nocarry nocapgate noinitbound nomingate nodeadband nodecay nocarrydir` (`make-variants-feedrelay.sh`, `e2e/red-feedrelay.sh`).
 Result: ~/leanmig/lanes/lean-feedrelay-fix/RESULT.md.
+
+## Fix round 2 for council lean-feedrelay-r2 (14 Dec 2026)
+
+Lane `lean-feedrelay-fix2`: ELF `build/percolator_feed_relay.so` sha256 `e7b17f4c…` (`ci/feedrelay-elf-hashes.txt`, rebuild check `ci/check-feedrelay-elf.sh`); reviewed ELF `build/feedrelay-fix1-8eb83fd0.so` for RED runs.
+Same cfg layout (352 B). `fundCarry` @336 now holds the FULL unpaid numerator (whole units + fraction, at most `capHold` whole units), netted by sign with `carrySign` @344.
+Crank gate: cap hold until `maxStaleness / 2` (not `minFundDt`); `minFundDtOk` = `1 <= minFundDt <= maxStaleness / 2` (InitRelay; launcher patch handed to lean-launcher-fix2).
+New mutants: `holdatmin nofullcarry nonet nonetdir noinitmin` (`nocarrydir` retired: netting replaced direction drop). Relay ELF sha256 is in every e2e log (`hash-gate.txt`, `relay-elf.sha256`, row `C0.relay-elf-hash`).
+Result: ~/leanmig/lanes/lean-feedrelay-fix2/RESULT.md.

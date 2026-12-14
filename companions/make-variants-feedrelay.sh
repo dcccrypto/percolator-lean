@@ -6,14 +6,18 @@
 #   flipsign  = relayRateU64 pays the wrong side (F2 broken): FR-S1/S2/B1 sign rows must go RED
 #   nocap     = fundE6 := raw (no min with Core's fundCap, F1 broken): FR-C2 must go RED (Core 104)
 #   emptyfund = sends fundE6 = 1 on an empty market (F3 broken): every Z1 row must go RED (Core 104)
-# fix round for council lean-feedrelay-r1 (each must go RED on the new e2e rows named):
-#   nocarry   = no remainder carry (the reviewed 2ecefa40 behaviour): FR-K1.*, FR-K3, K0-carry-exact
-#   nocapgate = a price-moving crank is never refused for Core's per-update cap: FR-K3
+# fix rounds for councils lean-feedrelay-r1 / r2 (each must go RED on the e2e rows named):
+#   nocarry   = no carry at all (the reviewed 2ecefa40 behaviour): FR-K1.*, FR-CAD*, FR-K3, K0-carry-exact, FR-C2.*
+#   nocapgate = the cap hold removed (a crank Core's cap cannot pay always lands): FR-CAD*, FR-K3
+#   holdatmin = the cap hold ends at minFundDt (the reviewed 8eb83fd0 gate): FR-CAD1 (RISK-A, minFundDt 10), FR-CAD2/FR-K3 (minFundDt 1)
+#   nofullcarry = whole units Core's cap cut are dropped (r2 kept < 1 unit): FR-C2.excess-carried / repaid
+#   nonet     = an opposite-direction carry is dropped, not netted (the r2 behaviour): FR-K2.carry-direction
+#   nonetdir  = the carry is added whatever its direction (wrong side pays): FR-K2.carry-direction
 #   noinitbound = InitRelay does not bound minFundDt by maxStaleness/2: FR-I2.*
-#   nomingate = the minFundDt gate removed: FR-U1.too-soon, FR-F1.early-heartbeat-refused, FR-K3
+#   noinitmin = minFundDtOk accepts minFundDt 0: FR-I0
+#   nomingate = the whole crank gate removed: FR-U1.too-soon, FR-F1.early-heartbeat-refused, FR-CAD*, FR-K3
 #   nodeadband = deadband ignored in the rate: FR-D1, every M1-size-exact row with a deadband
-#   nodecay   = premium charged undecayed (reviewed behaviour): FR-L1.M1-size-exact
-#   nocarrydir = the carry is applied whatever its direction: FR-K2 (carry accrued for longs-pay leaks into a shorts-pay crank)
+#   nodecay   = premium charged undecayed: FR-L1.M1-size-exact
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
@@ -29,18 +33,22 @@ mk('Stub',[("  else if op == 3 then handleCrank input\n","  -- (stub: Crank not 
 mk('NoHaltPush',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted\n  requireKeyEq (AccountView.keyPtr feed)","  requireKeyEq (AccountView.keyPtr feed)",1)])
 mk('NoHaltCrank',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- R1 for the oracleAuth class\n","",1)])
 mk('FlipSign',[("    return (0, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (0, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (1, if r < cap then r else cap)","    return (1, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (1, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (0, if r < cap then r else cap)",1)])
-mk('NoCap',[("  let fundE6 := if whole < fundCap then whole else fundCap\n","  let fundE6 := whole\n",1)])
-mk('EmptyFund',[("  let fundE6 := if whole < fundCap then whole else fundCap\n","  let fundE6 := if isEmpty then 1 else (if whole < fundCap then whole else fundCap)\n",1)])
-mk('NoCarry',[("  let carryIn := if due && carryDir == rSign && carryIn0 < FUND_DEN then carryIn0 else 0\n","  let carryIn : UInt64 := 0\n",1),
-              ("  let carryOut : UInt64 := if due then (if whole <= fundCap then frac else FUND_DEN - 1) else 0\n","  let carryOut : UInt64 := 0\n",1)])
-mk('NoCapGate',[("(np == oldP || capStarved)","(np == oldP)",1)])
+mk('NoCap',[("  let fundE6 := if oW < fundCap then oW else fundCap\n","  let fundE6 := oW\n",1)])
+mk('EmptyFund',[("  let fundE6 := if oW < fundCap then oW else fundCap\n","  let fundE6 := if isEmpty then 1 else (if oW < fundCap then oW else fundCap)\n",1)])
+mk('NoCarry',[("  let carryIn := if active then carryRaw else 0\n","  let carryIn : UInt64 := 0\n",1),
+              ("  let carryOut := if active then keepW * FUND_DEN + oF else 0\n","  let carryOut : UInt64 := 0\n",1)])
+mk('NoCapGate',[("  let capHeld := dt < holdDt && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0\n","  let capHeld := false\n",1)])
+mk('HoldAtMin',[("  let capHeld := dt < holdDt && remBudget > 0","  let capHeld := dt < minDt && remBudget > 0",1)])
+mk('NoFullCarry',[("  let keepW := if restW < carryMaxW then restW else carryMaxW\n","  let keepW : UInt64 := 0\n",1)])
+mk('NoNet',[("  let carryIn := if active then carryRaw else 0\n","  let cDirM ← loadU8 cData CfgOff.carrySign\n  let carryIn := if active && cDirM == rSign then carryRaw else 0\n",1)])
+mk('NoNetDir',[("  if cDir == aDir then\n    let tot := cF + aF","  if true then\n    let tot := cF + aF",1)])
 mk('NoInitBound',[("    SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams\n","",1)])
-mk('NoMinGate',[("  SolanaM.require (!(dt < minDt && (np == oldP || capStarved))) RErr.tooSoon\n","",1)])
+mk('NoInitMin',[("minFundDt >= 1 && minFundDt <= (maxStal >>> 1)","minFundDt <= (maxStal >>> 1)",1)])
+mk('NoMinGate',[("  SolanaM.require (!((dt < minDt && np == oldP) || capHeld)) RErr.tooSoon\n","",1)])
 mk('NoDeadband',[("  let dead    := (fundingCfg >>> 16) &&& 0xFFFF\n","  let dead : UInt64 := 0\n",1)])
-mk('NoCarryDir',[("  let carryIn := if due && carryDir == rSign && carryIn0 < FUND_DEN then carryIn0 else 0\n","  let carryIn := if due && carryIn0 < FUND_DEN then carryIn0 else 0\n",1)])
 mk('NoDecay',[("  let premAvg ← avgPremU64 premAbs dt ((fundingCfg >>> 48) &&& 0xFFFF)\n","  let premAvg := premAbs\n",1)])
 PY
-for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate NoInitBound NoMinGate NoDeadband NoDecay NoCarryDir}; do
+for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay}; do
   lake build Companions.Variants.FR$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
     "$LSB" build Companions.Variants.FR$v Companions.Variants.FR$v.entrypoint -o build/feedrelay_$(echo $v | tr A-Z a-z).so --certify

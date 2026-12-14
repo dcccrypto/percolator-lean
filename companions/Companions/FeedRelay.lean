@@ -27,15 +27,20 @@
   3. `Crank` — permissionless, mode 1 only (see the section below).
 
   Fix round for council `lean-feedrelay-r1` (PASS WITH NOTES 7.6), all in this file:
-  - #1 funding was floored every crank, so frequent cranks paid 0: the unpaid remainder is now carried in
-    `cfg.fundCarry` (< 1 funding unit, with its direction), so total funding matches the formula for any crank
-    frequency (`fundRun_total`), and a crank that would leave a whole unit unpaid only because of Core's own
-    per-update cap is refused until `minFundDt` (so a payer cannot zero funding by cranking every slot);
+  - #1 funding was floored every crank, so frequent cranks paid 0: the unpaid amount is carried in `cfg.fundCarry`;
   - #2 `InitRelay` (mode 1) refuses `minFundDt > maxStaleness / 2` (a flat source could otherwise be forced into
     WINDDOWN through Core Op 14 because the keeper is never allowed to refresh in time);
   - #5 the premium is charged as its time-weighted average over the gap under Core's linear decay (never above the
     undecayed premium: `avgPrem_le`).
-  #3 (launcher-side parameter bounds) is the launcher lane's; this file exports `minFundDtOk` for it.
+  Fix round 2 for council `lean-feedrelay-r2` (FAIL 5.6):
+  - #1 the carry is now FULL: the floor remainder AND the part Core's per-update cap cut are carried (r2 reset the carry to
+    `DEN - 1` when the cap bound, which dropped the excess), netted by sign (an opposite accrual reduces it, never wipes it),
+    kept up to `capHold` whole units (Core's cap over the hold window; the exact residual is `fundStep_exact_residual`);
+  - #1 the cap gate no longer ends at the creator-chosen `minFundDt`: a crank whose new whole units Core's cap cannot pay is
+    held until `maxStaleness / 2` (`gateRefuses`), so a run of landed cranks pays exactly `⌊formula⌋` whatever the cadence
+    (`gatedRun_total`, `fundStep_whole_nonincreasing`), and the heartbeat window `[maxStaleness/2, maxStaleness]` stays open
+    (`relay_heartbeat_window`). Price-lag trade-off: `gate_hold_price_lag`;
+  - #2 `minFundDtOk` requires `1 ≤ minFundDt ≤ maxStaleness / 2`; InitRelay uses it, and so does the launcher's Activate check.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -340,49 +345,98 @@ theorem relay_fund_core_cap_not_binding (oldP maxFundE6 rate dt remBudget : Nat)
 
 /-! ### Funding carry, crank gate and premium average (fix round for council `lean-feedrelay-r1`)
 
-`Nat` models of what `handleCrank` does with the unpaid funding remainder, the crank gate and the decayed
-premium. Same status as the models above: kernel-checked on `Nat`; the runtime link is by structure (and the
-exact-split theorem `carry_split_eq` for the one place the `UInt64` code is not a literal copy of the model),
-and the e2e rows FR-K0/FR-K1/FR-K3/FR-L1 compare the runtime with the same formulas written independently in TS. -/
+`Nat` models of what `handleCrank` does with the unpaid funding (full carry, fix round 2), the crank gate and the decayed
+premium. Same status as the models above: kernel-checked on `Nat`; the runtime link is by structure (and the exact-split
+theorems `carry_split_eq` / `pair_sub_eq` for the places the `UInt64` code keeps amounts as `(whole, frac)` pairs), and the
+e2e rows FR-K*/FR-CAD*/FR-C2/FR-L1 compare the runtime with the same formulas written independently in TS. -/
 
 /-- Funding carry denominator `POS_SCALE * SLOTS_PER_8H` (= Core's `fundE6` scale): the carry is a numerator over it. -/
 def FUND_DEN_NAT : Nat := POS_SCALE_NAT * SLOTS_8H_NAT
 
 theorem fund_den_eq : FUND_DEN_NAT = 72_000_000_000 := by decide
 
-/-- One funding step with carry. `owed` = carry in (already direction-filtered), `accr` = `oldP · rate · dtCap`
-    (this crank's accrual numerator), `capCore` = Core's `fundCap`. Pays `⌊(owed + accr)/DEN⌋` capped by Core's cap
-    and keeps the rest as the new carry; if Core's cap cuts the payment, the carry saturates at `DEN - 1` (one unit
-    owed at most, never an unbounded debt). -/
-def fundStep (owed accr capCore : Nat) : Nat × Nat :=
-  if (owed + accr) / FUND_DEN_NAT ≤ capCore then ((owed + accr) / FUND_DEN_NAT, (owed + accr) % FUND_DEN_NAT)
-  else (capCore, FUND_DEN_NAT - 1)
+/-- Signed amounts are `(longsPay, magnitude)`; `sgnAmt` is the integer value (longs pay = positive). -/
+def sgnAmt (longsPay : Bool) (x : Nat) : Int := if longsPay then (x : Int) else -(x : Int)
+
+/-- Net the carried amount `(cd, c)` with this crank's accrual `(ad, a)` (fix round 2: an opposite-direction accrual
+    reduces the carry, it never wipes it). -/
+def netOwed (cd : Bool) (c : Nat) (ad : Bool) (a : Nat) : Bool × Nat :=
+  if cd = ad then (ad, c + a) else if a ≤ c then (cd, c - a) else (ad, a - c)
+
+/-- **N1 (`netOwed_exact`)**: netting is exact on signed values: owed = carry + accrual, nothing created or dropped. -/
+theorem netOwed_exact (cd ad : Bool) (c a : Nat) :
+    sgnAmt (netOwed cd c ad a).1 (netOwed cd c ad a).2 = sgnAmt cd c + sgnAmt ad a := by
+  unfold netOwed sgnAmt
+  by_cases h : a ≤ c <;> cases cd <;> cases ad <;> simp [h] <;> omega
+
+/-- One funding step with the FULL carry (fix round 2). `o` = owed numerator (carry netted with this crank's accrual),
+    `capCore` = Core's `fundCap`, `bound` = largest number of whole units kept in the carry. Pays
+    `min(⌊o/DEN⌋, capCore)` and carries ALL the rest (the floor remainder and the part Core's cap cut), keeping at most
+    `bound` whole units. -/
+def fundStep (o capCore bound : Nat) : Nat × Nat :=
+  let p := min (o / FUND_DEN_NAT) capCore
+  let rest := o - p * FUND_DEN_NAT
+  (p, if rest / FUND_DEN_NAT ≤ bound then rest else bound * FUND_DEN_NAT + rest % FUND_DEN_NAT)
 
 /-- **K1 (`fundStep_le_cap`)**: never pays more than Core's `fundCap`, so Core cannot reject a relay update for funding. -/
-theorem fundStep_le_cap (owed accr capCore : Nat) : (fundStep owed accr capCore).1 ≤ capCore := by
-  unfold fundStep; split <;> simp_all
+theorem fundStep_le_cap (o capCore bound : Nat) : (fundStep o capCore bound).1 ≤ capCore := by
+  simp only [fundStep]; exact Nat.min_le_right _ _
 
-/-- **K2 (`fundStep_carry_lt`)**: the carry stays below one funding unit. -/
-theorem fundStep_carry_lt (owed accr capCore : Nat) : (fundStep owed accr capCore).2 < FUND_DEN_NAT := by
-  unfold fundStep; rw [fund_den_eq]; split <;> simp <;> omega
+/-- **K2 (`fundStep_carry_lt`)**: the carry stays below `bound + 1` whole units (u64-safe for `bound ≤ 2^27`). -/
+theorem fundStep_carry_lt (o capCore bound : Nat) :
+    (fundStep o capCore bound).2 < (bound + 1) * FUND_DEN_NAT := by
+  simp only [fundStep]; rw [fund_den_eq]; split <;> omega
 
-/-- **K3 (`fundStep_no_overpay`)**: paid + carried never exceeds what accrued (plus the carry brought in). -/
-theorem fundStep_no_overpay (owed accr capCore : Nat) :
-    (fundStep owed accr capCore).1 * FUND_DEN_NAT + (fundStep owed accr capCore).2 ≤ owed + accr := by
-  unfold fundStep; rw [fund_den_eq]; split <;> simp <;> omega
+/-- **K3 (`fundStep_exact_residual`)**: the exact residual. Paid + carried + dropped = owed, where the only drop is the whole
+    units above `bound` (`(rest/DEN - bound)·DEN`, zero when the carry is under its bound). -/
+theorem fundStep_exact_residual (o capCore bound : Nat) :
+    (fundStep o capCore bound).1 * FUND_DEN_NAT + (fundStep o capCore bound).2 +
+      ((o - (fundStep o capCore bound).1 * FUND_DEN_NAT) / FUND_DEN_NAT - bound) * FUND_DEN_NAT = o := by
+  simp only [fundStep]; rw [fund_den_eq]
+  have hp : min (o / 72000000000) capCore ≤ o / 72000000000 := Nat.min_le_left _ _
+  generalize min (o / 72000000000) capCore = p at *
+  split <;> omega
 
-/-- **K4 (`fundStep_exact`)**: when Core's cap does not bind, paid + carried is exactly accrued: nothing is lost to flooring. -/
-theorem fundStep_exact (owed accr capCore : Nat) (h : (owed + accr) / FUND_DEN_NAT ≤ capCore) :
-    (fundStep owed accr capCore).1 * FUND_DEN_NAT + (fundStep owed accr capCore).2 = owed + accr := by
-  unfold fundStep; rw [fund_den_eq] at *; simp [h]; omega
+/-- **K4 (`fundStep_binding_cap_carries`)**: the binding-cap case (council r2 #1/#5). When Core's cap is below what is owed,
+    the relay pays exactly the cap and carries ALL of the excess (nothing is lost while the carry is under its bound).
+    The r2 code reset the carry to `DEN - 1` here. -/
+theorem fundStep_binding_cap_carries (o capCore bound : Nat) (hb : capCore < o / FUND_DEN_NAT)
+    (hk : (o - capCore * FUND_DEN_NAT) / FUND_DEN_NAT ≤ bound) :
+    (fundStep o capCore bound).1 = capCore ∧
+    (fundStep o capCore bound).1 * FUND_DEN_NAT + (fundStep o capCore bound).2 = o := by
+  have hm : min (o / FUND_DEN_NAT) capCore = capCore := Nat.min_eq_right (Nat.le_of_lt hb)
+  simp only [fundStep, hm, hk, ↓reduceIte]; rw [fund_den_eq] at *
+  refine ⟨by simp, ?_⟩; omega
+
+/-- **K5 (`fundStep_cap_slack`)**: when Core's cap covers the owed whole units, everything whole is paid and the carry
+    is the remainder (< 1 unit). -/
+theorem fundStep_cap_slack (o capCore bound : Nat) (h : o / FUND_DEN_NAT ≤ capCore) :
+    (fundStep o capCore bound).1 = o / FUND_DEN_NAT ∧ (fundStep o capCore bound).2 = o % FUND_DEN_NAT := by
+  have hm : min (o / FUND_DEN_NAT) capCore = o / FUND_DEN_NAT := Nat.min_eq_left h
+  simp only [fundStep, hm]; rw [fund_den_eq] at *
+  have h1 : (o - o / 72000000000 * 72000000000) / 72000000000 = 0 := by omega
+  simp only [h1, Nat.zero_le, ↓reduceIte]
+  refine ⟨by simp, ?_⟩; omega
+
+/-- **K6 (`fundStep_whole_nonincreasing`)**: if Core's cap covers the NEW whole units of this crank
+    (`need = ⌊o/DEN⌋ - ⌊c/DEN⌋`, `c` = carry in), the carry's whole units do not grow. This is the property the crank gate
+    enforces for every crank it lets through (`gate_landed_pays_need`), so frequent cranks cannot defer funding. -/
+theorem fundStep_whole_nonincreasing (o c capCore bound : Nat)
+    (hn : o / FUND_DEN_NAT - c / FUND_DEN_NAT ≤ capCore) :
+    (fundStep o capCore bound).2 / FUND_DEN_NAT ≤ c / FUND_DEN_NAT := by
+  simp only [fundStep]; rw [fund_den_eq] at *
+  have hp1 : min (o / 72000000000) capCore ≤ o / 72000000000 := Nat.min_le_left _ _
+  have hp2 : o / 72000000000 - c / 72000000000 ≤ min (o / 72000000000) capCore := by omega
+  generalize min (o / 72000000000) capCore = p at *
+  split <;> omega
 
 /-- Total paid and final carry of a run of cranks with accruals `l` starting from carry `c` (cap never binding). -/
 def fundRun (c : Nat) : List Nat → Nat × Nat
   | [] => (0, c)
   | a :: tl => ((c + a) / FUND_DEN_NAT + (fundRun ((c + a) % FUND_DEN_NAT) tl).1, (fundRun ((c + a) % FUND_DEN_NAT) tl).2)
 
-/-- **K5 (`fundRun_total`)**: for any sequence of cranks, total paid = `⌊(c + Σ accr) / DEN⌋` and the final carry is the
-    remainder. This is "total funding over time matches the formula" (council #1). -/
+/-- **K7 (`fundRun_total`)**: for any sequence of cranks, total paid = `⌊(c + Σ accr) / DEN⌋` and the final carry is the
+    remainder, when Core's cap never binds. -/
 theorem fundRun_total (l : List Nat) : ∀ c : Nat, c < FUND_DEN_NAT →
     fundRun c l = ((c + l.sum) / FUND_DEN_NAT, (c + l.sum) % FUND_DEN_NAT) := by
   induction l with
@@ -393,51 +447,147 @@ theorem fundRun_total (l : List Nat) : ∀ c : Nat, c < FUND_DEN_NAT →
     simp only [fundRun, ih _ h1, List.sum_cons]
     rw [fund_den_eq]; ext <;> simp <;> omega
 
-/-- **K6 (`fundRun_frequency_independent`)**: cranking every slot or in one chunk pays the same total (the attack in
-    council #1 — "anyone can crank every slot and push funding to 0" — has no effect on the total). -/
+/-- **K8 (`fundRun_frequency_independent`)**: cranking every slot or in one chunk pays the same total (cap not binding). -/
 theorem fundRun_frequency_independent (l : List Nat) (c : Nat) (hc : c < FUND_DEN_NAT) :
     (fundRun c l).1 = (fundRun c [l.sum]).1 := by
   rw [fundRun_total l c hc, fundRun_total [l.sum] c hc]; simp
 
-/-- **K7 (`carry_split_eq`)**: the runtime splits the accrual `a = oldP · X` with `whole0 = ⌊a/DEN⌋` and the exact wrapping
-    remainder `a - whole0·DEN`, then folds in the carry with one conditional subtraction. This is `(c + a) / DEN`, `% DEN`. -/
+/-- A run of cranks in one direction, each `(accrual, Core cap)`, under the crank gate: a crank whose cap is below its new
+    whole units (`need`) is refused (`none`); a landed crank pays with `fundStep`. Core's cap MAY bind (`k` arbitrary). -/
+def gatedRun (bound c : Nat) : List (Nat × Nat) → Option (Nat × Nat)
+  | [] => some (0, c)
+  | (a, k) :: tl =>
+    if (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT ≤ k then
+      match gatedRun bound (fundStep (c + a) k bound).2 tl with
+      | some r => some ((fundStep (c + a) k bound).1 + r.1, r.2)
+      | none => none
+    else none
+
+/-- **K9 (`gatedRun_total`)**: the binding-cap theorem for runs (council r2 #1/#5). Whatever the crank cadence and whatever
+    Core's per-update caps are, if every crank of the run was let through by the gate, the total paid is exactly
+    `⌊(c + Σ accr) / DEN⌋` and the final carry is the remainder. Frequent cranking cannot lower funding. -/
+theorem gatedRun_total (bound : Nat) (l : List (Nat × Nat)) : ∀ c P r : Nat, c < FUND_DEN_NAT →
+    gatedRun bound c l = some (P, r) →
+    P = (c + (l.map Prod.fst).sum) / FUND_DEN_NAT ∧ r = (c + (l.map Prod.fst).sum) % FUND_DEN_NAT := by
+  induction l with
+  | nil =>
+    intro c P r hc h; simp only [gatedRun, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h; simp only [List.map_nil, List.sum_nil, Nat.add_zero]; rw [fund_den_eq] at *; omega
+  | cons x tl ih =>
+    obtain ⟨a, k⟩ := x
+    intro c P r hc h
+    have hc0 : c / FUND_DEN_NAT = 0 := by rw [fund_den_eq] at *; omega
+    unfold gatedRun at h
+    split at h
+    · rename_i hg
+      have hs := fundStep_cap_slack (c + a) k bound (by omega)
+      rw [hs.2] at h; rw [hs.1] at h
+      split at h
+      · rename_i r' hr
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        have hlt : (c + a) % FUND_DEN_NAT < FUND_DEN_NAT := by rw [fund_den_eq]; omega
+        obtain ⟨r1, r2⟩ := r'
+        have := ih _ r1 r2 hlt hr
+        simp only [List.map_cons, List.sum_cons]
+        rw [fund_den_eq] at *; omega
+      · simp at h
+    · simp at h
+
+/-- The same run with no gate and no bound (every crank lands, Core's cap may bind): paid and carried. -/
+def cappedRun (c : Nat) : List (Nat × Nat) → Nat × Nat
+  | [] => (0, c)
+  | (a, k) :: tl =>
+    let p := min ((c + a) / FUND_DEN_NAT) k
+    ((p + (cappedRun (c + a - p * FUND_DEN_NAT) tl).1), (cappedRun (c + a - p * FUND_DEN_NAT) tl).2)
+
+/-- **K10 (`cappedRun_conserve`)**: with the full carry, binding caps defer funding but never lose it:
+    `paid · DEN + carry = c + Σ accr` for ANY caps. So cumulative funding matches the formula as soon as some crank's cap
+    covers the carry (K5). -/
+theorem cappedRun_conserve (l : List (Nat × Nat)) : ∀ c : Nat,
+    (cappedRun c l).1 * FUND_DEN_NAT + (cappedRun c l).2 = c + (l.map Prod.fst).sum := by
+  induction l with
+  | nil => intro c; simp [cappedRun]
+  | cons x tl ih =>
+    obtain ⟨a, k⟩ := x
+    intro c
+    simp only [cappedRun, List.map_cons, List.sum_cons]
+    have := ih (c + a - min ((c + a) / FUND_DEN_NAT) k * FUND_DEN_NAT)
+    have hp : min ((c + a) / FUND_DEN_NAT) k ≤ (c + a) / FUND_DEN_NAT := Nat.min_le_left _ _
+    have hq : min ((c + a) / FUND_DEN_NAT) k * FUND_DEN_NAT ≤ c + a :=
+      Nat.le_trans (Nat.mul_le_mul_right _ hp) (Nat.div_mul_le_self _ _)
+    generalize min ((c + a) / FUND_DEN_NAT) k = p at *
+    rw [Nat.add_mul]; generalize p * FUND_DEN_NAT = q at *; omega
+
+/-- **K11 (`carry_split_eq`)**: the runtime splits the accrual `a = oldP · X` with `whole0 = ⌊a/DEN⌋` and the exact wrapping
+    remainder `a - whole0·DEN`, then folds in the carry's fractional part with one conditional subtraction. -/
 theorem carry_split_eq (a c : Nat) (hc : c < FUND_DEN_NAT) :
     a / FUND_DEN_NAT + (if c + (a - a / FUND_DEN_NAT * FUND_DEN_NAT) ≥ FUND_DEN_NAT then 1 else 0) = (c + a) / FUND_DEN_NAT ∧
     c + (a - a / FUND_DEN_NAT * FUND_DEN_NAT) - (if c + (a - a / FUND_DEN_NAT * FUND_DEN_NAT) ≥ FUND_DEN_NAT then 1 else 0) * FUND_DEN_NAT
       = (c + a) % FUND_DEN_NAT := by
   rw [fund_den_eq] at *; split <;> constructor <;> omega
 
-/-- **K8 (`carry_exceeds_core_cap_by_one`)**: with a rate within the market's own cap (accrual ≤ the raw Core bound `b`), the
-    carry can make the relay ask for at most ONE unit more than Core's per-update cap `⌊b/DEN⌋`. That is the only case in which
-    Core's cap binds the relay, and the gate below refuses it while `dt < minFundDt`. -/
+/-- **K12 (`pair_sub_eq`)**: the runtime subtracts two amounts kept as `(whole, frac)` pairs (`frac < DEN`) with one borrow.
+    The result is the pair of the exact difference (used for the opposite-direction netting). -/
+theorem pair_sub_eq (hW hF lW lF : Nat) (hh : hF < FUND_DEN_NAT) (hl : lF < FUND_DEN_NAT)
+    (hge : lW * FUND_DEN_NAT + lF ≤ hW * FUND_DEN_NAT + hF) :
+    (if lF ≤ hF then (hW - lW) * FUND_DEN_NAT + (hF - lF) else (hW - lW - 1) * FUND_DEN_NAT + (hF + FUND_DEN_NAT - lF))
+      = (hW * FUND_DEN_NAT + hF) - (lW * FUND_DEN_NAT + lF) := by
+  rw [fund_den_eq] at *; split
+  · rw [Nat.sub_mul]; omega
+  · rw [Nat.sub_mul, Nat.sub_mul]; omega
+
+/-- **K13 (`carry_exceeds_core_cap_by_one`)**: with a rate within the market's own cap (accrual ≤ the raw Core bound `b`), a
+    carry below one unit adds at most ONE unit above Core's per-update cap `⌊b/DEN⌋`: the gate's `need` is at most `pCap + 1`. -/
 theorem carry_exceeds_core_cap_by_one (owed a b : Nat) (ho : owed < FUND_DEN_NAT) (hab : a ≤ b) :
     (owed + a) / FUND_DEN_NAT ≤ b / FUND_DEN_NAT + 1 := by
   rw [fund_den_eq] at *; omega
 
-/-- The crank gate. `priceUnchanged` cranks are refused while `dt < minFundDt` (reviewed behaviour). A price-moving crank is
-    refused while `dt < minFundDt` only if it would leave a whole funding unit unpaid because of Core's per-update cap
-    (`pCap` = Core's `⌊oldP·maxFund·dtCap/DEN⌋` before the price-move budget; the budget itself keeps priority: if the move used
-    it all (`remBudget = 0`) or is the tighter limit, funding is starved by the price step, documented "lost" C2, and the crank runs). -/
-def gateRefuses (dt minFundDt : Nat) (priceUnchanged : Bool) (pCap remBudget whole : Nat) : Bool :=
-  decide (dt < minFundDt) &&
-    (priceUnchanged || (decide (0 < remBudget) && decide (pCap ≤ remBudget) && decide (pCap < whole)))
+/-- The crank gate (fix round 2). A price-unchanged crank is refused while `dt < minFundDt`. A crank whose funding Core's
+    per-update cap cannot cover (`pCap < need`, `need` = this crank's new whole units) is refused while `dt < holdDt`
+    (`= maxStaleness / 2`, independent of `minFundDt`), unless the price step is the tighter limit (`remBudget = 0` or
+    `remBudget < pCap`: the move keeps priority and the funding is carried), or Core cannot pay a single unit even over
+    the whole hold window (`capHold = 0`: holding would only lag the price). -/
+def gateRefuses (dt minFundDt holdDt : Nat) (priceUnchanged : Bool) (pCap remBudget need capHold : Nat) : Bool :=
+  (decide (dt < minFundDt) && priceUnchanged) ||
+  (decide (dt < holdDt) && decide (0 < remBudget) && decide (pCap ≤ remBudget) && decide (pCap < need) && decide (0 < capHold))
 
-/-- Largest `minFundDt` `InitRelay` accepts for a market with this `maxStaleness`. -/
-def minFundDtOkNat (minFundDt maxStal : Nat) : Bool := decide (minFundDt ≤ maxStal / 2)
+/-- `minFundDt` bounds `InitRelay` (and the launcher, via `minFundDtOk`) accept for a market with this `maxStaleness`. -/
+def minFundDtOkNat (minFundDt maxStal : Nat) : Bool := decide (1 ≤ minFundDt ∧ minFundDt ≤ maxStal / 2)
 
-/-- **G1 (`gate_open_after_min`)**: once `dt ≥ minFundDt`, no crank is refused. -/
-theorem gate_open_after_min (dt minFundDt : Nat) (pu : Bool) (pc rb w : Nat) (h : minFundDt ≤ dt) :
-    gateRefuses dt minFundDt pu pc rb w = false := by
+/-- **G1 (`gate_open_after_hold`)**: once `dt ≥ minFundDt` and `dt ≥ holdDt`, no crank is refused. -/
+theorem gate_open_after_hold (dt minFundDt holdDt : Nat) (pu : Bool) (pc rb nd ch : Nat)
+    (h1 : minFundDt ≤ dt) (h2 : holdDt ≤ dt) :
+    gateRefuses dt minFundDt holdDt pu pc rb nd ch = false := by
   unfold gateRefuses; simp; omega
 
-/-- **G2 (`relay_heartbeat_window`)**: with the `InitRelay` bound, a keeper has the whole window `[minFundDt, maxStaleness]`
-    (at least `maxStaleness / 2` slots wide) in which a crank is never refused, whatever the price and funding do. So a
-    flat source can always be kept fresh (council #2: nobody can force WINDDOWN by refusing the heartbeat). -/
+/-- **G2 (`relay_heartbeat_window`)**: with the `InitRelay` bound and `holdDt = maxStaleness / 2`, the window
+    `[maxStaleness/2, maxStaleness]` (at least `maxStaleness / 2 ≥ 1` slots wide) never refuses a crank, whatever the price
+    and the funding do: a keeper can always refresh a flat source before Core's Op 14 wind-down (council r1 #2). -/
 theorem relay_heartbeat_window (minFundDt maxStal : Nat) (hb : minFundDtOkNat minFundDt maxStal = true) :
-    minFundDt ≤ maxStal ∧ maxStal / 2 ≤ maxStal - minFundDt ∧
-    ∀ dt, minFundDt ≤ dt → dt ≤ maxStal → ∀ pu pc rb w, gateRefuses dt minFundDt pu pc rb w = false := by
+    1 ≤ maxStal / 2 ∧ maxStal / 2 ≤ maxStal - maxStal / 2 ∧
+    ∀ dt, maxStal / 2 ≤ dt → dt ≤ maxStal → ∀ pu pc rb nd ch,
+      gateRefuses dt minFundDt (maxStal / 2) pu pc rb nd ch = false := by
   unfold minFundDtOkNat at hb; simp at hb
-  refine ⟨by omega, by omega, fun dt h1 _ pu pc rb w => gate_open_after_min dt minFundDt pu pc rb w h1⟩
+  refine ⟨by omega, by omega, fun dt h1 _ pu pc rb nd ch => gate_open_after_hold dt minFundDt _ pu pc rb nd ch (by omega) h1⟩
+
+/-- **G3 (`gate_landed_pays_need`)**: a crank the gate lets through before `holdDt`, with the price step not the tighter limit
+    and a non-zero hold cap, has Core's `fundCap = min(pCap, remBudget)` at least its new whole units. With K6, the carry's
+    whole units do not grow on such a crank. -/
+theorem gate_landed_pays_need (dt minFundDt holdDt : Nat) (pu : Bool) (pCap remBudget need capHold : Nat)
+    (hg : gateRefuses dt minFundDt holdDt pu pCap remBudget need capHold = false)
+    (hd : dt < holdDt) (hr : 0 < remBudget) (hpr : pCap ≤ remBudget) (hc : 0 < capHold) :
+    need ≤ min pCap remBudget := by
+  unfold gateRefuses at hg; simp at hg
+  have := hg.2 hd hr hpr
+  omega
+
+/-- **G4 (`gate_hold_price_lag`)**: the price-lag trade-off. A price-moving crank is only ever refused before `holdDt` and while
+    the price step leaves part of Core's move budget unused (`remBudget > 0`): the held mark is less than one Core clamp step
+    from the clamped target, and for at most `maxStaleness / 2` slots. -/
+theorem gate_hold_price_lag (dt minFundDt holdDt : Nat) (pCap remBudget need capHold : Nat)
+    (hg : gateRefuses dt minFundDt holdDt false pCap remBudget need capHold = true) :
+    dt < holdDt ∧ 0 < remBudget := by
+  unfold gateRefuses at hg; simp at hg; omega
 
 /-- Time-weighted average premium over `dt` slots under Core's linear per-update decay over `S` slots
     (`S = 0`: no decay). The relay charges the funding rate of THIS value, not the stale stored premium. -/
@@ -485,9 +635,13 @@ def keyIsZero (p : Ptr) : SolanaM Bool := do
   let a ← loadU64 p 0; let b ← loadU64 p 8; let c ← loadU64 p 16; let d ← loadU64 p 24
   return (a ||| b ||| c ||| d) == 0
 
-/-- Largest `minFundDt` `InitRelay` accepts: `minFundDt ≤ maxStaleness / 2` (mirror of `minFundDtOkNat`). The launcher lane can
-    use it to pin the relay parameters at `Activate` (council note #3). -/
-def minFundDtOk (minFundDt maxStal : UInt64) : Bool := minFundDt <= (maxStal >>> 1)
+/-- `minFundDt` bounds: `1 ≤ minFundDt ≤ maxStaleness / 2` (mirror of `minFundDtOkNat`). `InitRelay` (mode 1) requires it, and
+    the launcher's `checkRelayOracle` re-checks the same function at `Activate` (council r1 #3, r2 #2). -/
+def minFundDtOk (minFundDt maxStal : UInt64) : Bool := minFundDt >= 1 && minFundDt <= (maxStal >>> 1)
+
+/-- Hard cap on the whole funding units kept in `fundCarry` (`2^27`): keeps `units · FUND_DEN + frac < 2^64`. The semantic bound
+    (`capHold`, Core's cap over the hold window) is far below it for any real market. -/
+def CARRY_MAX_UNITS : UInt64 := 0x8000000
 
 /-- Funding carry denominator `POS_SCALE * SLOTS_PER_8H` (runtime mirror of `FUND_DEN_NAT`). -/
 def FUND_DEN : UInt64 := POS_SCALE * SLOTS_PER_8H
@@ -614,7 +768,8 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) RErr.notActive
     -- The market's birth-frozen oracleAuth must be exactly this relay's PDA.
     verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) pdaBump progId (mData + MktOff.oracleAuth) RErr.badPda
-    -- fix #2: the keeper must be able to refresh a flat source inside `maxStaleness`, else anyone can force WINDDOWN (Op 14)
+    -- r1 #2 / r2 #2: `1 ≤ minFundDt ≤ maxStaleness / 2`: the keeper must be able to refresh a flat source inside `maxStaleness`
+    -- (else anyone can force WINDDOWN, Op 14), and a zero minimum would let price-unchanged cranks run every slot
     SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams
     pubkeyCopy (cData + CfgOff.market) (AccountView.keyPtr mkt)
     storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
@@ -768,6 +923,21 @@ def relayRateU64 (prem fundingCfg multBps dt : UInt64) : SolanaM (UInt8 × UInt6
     let r := mag - base
     return (1, if r < cap then r else cap)
 
+/-- Net the carry `(cDir; cW·DEN + cF)` with this crank's accrual `(aDir; aW·DEN + aF)` (runtime `netOwed`, amounts kept as
+    `(whole, frac)` pairs with `frac < DEN` so nothing overflows): returns `(dir, oW, oF)`. Same direction: add with one carry
+    (`carry_split_eq`); opposite: subtract the smaller from the larger with one borrow (`pair_sub_eq`). -/
+def netCarry (cDir : UInt8) (cW cF : UInt64) (aDir : UInt8) (aW aF : UInt64) : SolanaM (UInt8 × UInt64 × UInt64) := do
+  if cDir == aDir then
+    let tot := cF + aF
+    let bump : UInt64 := if tot >= FUND_DEN then 1 else 0
+    return (aDir, cW + aW + bump, tot - bump * FUND_DEN)
+  else
+    let cGe := cW > aW || (cW == aW && cF >= aF)
+    if cGe then
+      if cF >= aF then return (cDir, cW - aW, cF - aF) else return (cDir, cW - aW - 1, cF + FUND_DEN - aF)
+    else
+      if aF >= cF then return (aDir, aW - cW, aF - cF) else return (aDir, aW - cW - 1, aF + FUND_DEN - cF)
+
 /-- Op 3 (`Crank`): permissionless; mode 1 only; refused while halted. Price from the pinned
     source (Toly's parser, optional Toly EWMA), clamped by Toly's `computeCrankStep` with
     `fundBps = 0`; funding from Core's premium; one CPI into Core Op 4 signed by `["frly", cfg]`.
@@ -833,38 +1003,46 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let maxFundDelta := if remBudget == 0 then 0 else pCap
   let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
 
+  -- fix round 2: the hold window is `maxStaleness / 2` (never `minFundDt`); `capHold` = Core's per-update cap over it
+  let holdDt := (← loadU64 mData MktOff.maxStaleness) >>> 1
+  let holdCap := if holdDt < SLOTS_PER_8H * 10 then holdDt else SLOTS_PER_8H * 10
+  let capHold ← if holdCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * holdCap) FUND_DEN
+  let carryMaxW := if capHold < CARRY_MAX_UNITS then capHold else CARRY_MAX_UNITS
+
   -- funding rate from Core's premium EWMA (read BEFORE the CPI; charged at its decay-average over `dt`), amount, direction
   let prem ← loadU64 mData MktOff.premiumEwma
   let (rSign, rate) ← relayRateU64 prem fundingCfg (← loadU64 cData CfgOff.multBps) dt
-  let due := !(isEmpty || fundingCfg == 0 || rate == 0 || dtCap == 0)
-  -- fix #1: carry the unpaid remainder. The carry only applies in the direction it was accrued in; an empty / unfunded /
-  -- zero-rate crank clears it. Accrual numerator `oldP * rate * dtCap` is split exactly: `whole0 = ⌊·/DEN⌋`, `accRem` = the
-  -- exact wrapping remainder (< DEN < 2^64, same trick as `mulDiv64Ceil`), then the carry is folded in (`carry_split_eq`).
-  let carryIn0 ← loadU64 cData CfgOff.fundCarry
-  let carryDir ← loadU8 cData CfgOff.carrySign
-  let carryIn := if due && carryDir == rSign && carryIn0 < FUND_DEN then carryIn0 else 0
+  -- Core accepts funding only on a non-empty market with funding configured; otherwise nothing is owed and the carry clears.
+  let active := !(isEmpty || fundingCfg == 0)
+  let accrues := active && rate != 0 && dtCap != 0
+  -- accrual numerator `oldP * rate * dtCap` split exactly: `aW = ⌊·/DEN⌋`, `aF` = the exact wrapping remainder (< DEN < 2^64)
   let x := rate * dtCap
-  let whole0 ← if due then mulDiv64 oldP x FUND_DEN else pure 0
-  let accRem := if due then oldP * x - whole0 * FUND_DEN else 0
-  let tot := carryIn + accRem
-  let bump : UInt64 := if tot >= FUND_DEN then 1 else 0
-  let whole := whole0 + bump
-  let frac := tot - bump * FUND_DEN
-  let fundE6 := if whole < fundCap then whole else fundCap
-  let carryOut : UInt64 := if due then (if whole <= fundCap then frac else FUND_DEN - 1) else 0
-  let fundSign : UInt8 := if fundE6 == 0 then 0 else rSign
+  let aW ← if accrues then mulDiv64 oldP x FUND_DEN else pure 0
+  let aF := if accrues then oldP * x - aW * FUND_DEN else 0
+  -- fix round 2: the FULL carry (floor remainder AND whatever Core's cap cut), netted by sign with this accrual
+  let carryRaw ← loadU64 cData CfgOff.fundCarry
+  let carryIn := if active then carryRaw else 0
+  let cW := carryIn / FUND_DEN
+  let (oDir, oW, oF) ← netCarry (← loadU8 cData CfgOff.carrySign) cW (carryIn % FUND_DEN) rSign aW aF
+  let fundE6 := if oW < fundCap then oW else fundCap
+  let restW := oW - fundE6
+  let keepW := if restW < carryMaxW then restW else carryMaxW
+  let carryOut := if active then keepW * FUND_DEN + oF else 0
+  let fundSign : UInt8 := if fundE6 == 0 then 0 else oDir
 
-  -- crank gate (`gateRefuses`): an unchanged-price crank before `minFundDt` is refused (reviewed behaviour); a price-moving
-  -- one is refused before `minFundDt` only if it would leave a whole unit unpaid because of Core's per-update cap.
+  -- crank gate (`gateRefuses`): a price-unchanged crank before `minFundDt` is refused; a crank whose new whole units
+  -- (`need`) Core's per-update cap cannot pay is refused before `maxStaleness / 2`, unless the price step is the tighter
+  -- limit or Core cannot pay one unit even over the whole hold window.
   let minDt ← loadU64 cData CfgOff.minFundDt
-  let capStarved := remBudget > 0 && pCap <= remBudget && pCap < whole
-  SolanaM.require (!(dt < minDt && (np == oldP || capStarved))) RErr.tooSoon
+  let need := if oW > cW then oW - cW else 0
+  let capHeld := dt < holdDt && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0
+  SolanaM.require (!((dt < minDt && np == oldP) || capHeld)) RErr.tooSoon
 
   cpiUpdateOracle cfg mkt relayPda percProg np fundSign fundE6 (← loadU8 cData CfgOff.pdaBump)
   let cnt ← checkedAdd64 (← loadU64 cData CfgOff.crankCount) 1
   storeU64 cData CfgOff.crankCount cnt
   storeU64 cData CfgOff.fundCarry carryOut
-  storeU8  cData CfgOff.carrySign rSign
+  storeU8  cData CfgOff.carrySign (if active then oDir else 0)
   storeU64 cData CfgOff.cumFundE6 (← checkedAdd64 (← loadU64 cData CfgOff.cumFundE6) fundE6)
   log64 EVT_CRANK np fundSign.toUInt64 fundE6 cnt
 

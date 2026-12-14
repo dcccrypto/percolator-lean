@@ -8,11 +8,18 @@ const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSig
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
 
 export const RELAY_CFG_SIZE = 352;
-/** Spec default for `minFundDt` (slots between price-unchanged cranks). InitRelay (mode 1) refuses `minFundDt > maxStaleness / 2` (council lean-feedrelay-r1 #2). */
+/** Spec default for `minFundDt` (slots between price-unchanged cranks). InitRelay (mode 1) requires `1 <= minFundDt <= maxStaleness / 2`
+ *  (`minFundDtOk`, councils lean-feedrelay-r1 #2 / r2 #1); the launcher re-checks the same bound at Activate. */
 export const DEFAULT_MIN_FUND_DT = 10n;
 /** Largest `minFundDt` InitRelay accepts for a Core market with this `maxStaleness` (so a flat source can always be kept fresh). */
 export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;
-/** Funding carry denominator: `POS_SCALE * SLOTS_PER_8H` (Core units); `fundCarry` is always < this. */
+/** `minFundDtOk` mirror: the range InitRelay (mode 1) accepts. */
+export const minFundDtOk = (minFundDt: bigint, maxStaleness: bigint): boolean => minFundDt >= 1n && minFundDt <= maxStaleness / 2n;
+/** Crank hold window (fix round 2): a crank whose new whole funding units Core's per-update cap cannot pay is refused (tooSoon 971)
+ *  until `maxStaleness / 2` slots after the last oracle update; a keeper should retry it a slot later. */
+export const holdSlots = (maxStaleness: bigint): bigint => maxStaleness / 2n;
+/** Funding carry denominator: `POS_SCALE * SLOTS_PER_8H` (Core units). `fundCarry / FUND_CARRY_DEN` = carried whole units
+ *  (at most Core's cap over the hold window), `fundCarry % FUND_CARRY_DEN` = the fraction. */
 export const FUND_CARRY_DEN = 1_000_000n * 72_000n;
 export const FEED_SIZE = 32;
 export const RELAY_SEED = Buffer.from("frly");
@@ -81,7 +88,7 @@ export function parseRelayCfg(b: Buffer) {
     maxSourceAge: u64(b, 200), maxConfBps: u64(b, 208), lastPushSlot: u64(b, 216), pushCount: u64(b, 224),
     market: pk(b, 232), marketId: u64(b, 264), pdaBump: b[272], ewmaAlphaBps: u64(b, 280), ewmaMaxDevBps: u64(b, 288),
     ewmaPrice: u64(b, 296), multBps: u64(b, 304), minFundDt: u64(b, 312), crankCount: u64(b, 320), cumFundE6: u64(b, 328),
-    /** mode 1: unpaid funding numerator in 1/FUND_CARRY_DEN units (always < FUND_CARRY_DEN) and its direction (0 = longs pay). */
+    /** mode 1: unpaid funding numerator in 1/FUND_CARRY_DEN units (whole units + fraction, fix round 2) and its direction (0 = longs pay). */
     fundCarry: u64(b, 336), carrySign: b[344] };
 }
 /** Toly's Custom FEED (OracleAdapter.lean FeedOff): magic "FEED"@0, price@8, conf@16, publishSlot@24. */
