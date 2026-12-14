@@ -75,7 +75,7 @@ local macro "n1_proof" : tactic => `(tactic| (
 theorem withdraw_requires_holder : N1 handleWithdraw := by n1_proof
 theorem trade_requires_holder : N1 handleTrade := by n1_proof
 theorem twm_requires_holder : N1 handleTradeWithMatcher := by n1_proof
-theorem setMatcher_requires_holder : N1 handleSetMatcher := by n1_proof
+theorem matcher_requires_holder : N1 handleSetMatcher := by n1_proof
 theorem close_requires_holder : N1 handleClose := by n1_proof
 theorem transfer_requires_holder : N1 handleTransfer := by n1_proof
 

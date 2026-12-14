@@ -2,9 +2,7 @@
 'Companions.PositionCustody.Verify.withdraw_requires_holder' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.PositionCustody.Verify.trade_requires_holder' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.PositionCustody.Verify.twm_requires_holder' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Companions.PositionCustody.Verify.setMatcher_requires_holder' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
+'Companions.PositionCustody.Verify.matcher_requires_holder' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.PositionCustody.Verify.close_requires_holder' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.PositionCustody.Verify.transfer_requires_holder' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.PositionCustody.holderGate_iff' depends on axioms: [propext, Classical.choice, Quot.sound]

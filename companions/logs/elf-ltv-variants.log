@@ -1,0 +1,218 @@
+⚠ [270/271] Built Companions.Variants.LtvSeniorFirst (1.0s)
+warning: Companions/Variants/LtvSeniorFirst.lean:638:6: Variable name `c` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _c
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvSeniorFirst.entrypoint (sBPF v3)
+  instructions : 5315 (helpers: 35)
+  .text size   : 42520 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1232 bytes (spills: 195)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 42856 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 170 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 42856 B, 0 unverified peephole rewrites)
+  output       : build/ltv_seniorfirst.so
+5a9e9f14830a38f64b41fd367954282c0814a28ffdd01ade0cc89c27686ecb9e  build/ltv_seniorfirst.so
+   42856
+⚠ [270/271] Built Companions.Variants.LtvNoCover (1.9s)
+warning: Companions/Variants/LtvNoCover.lean:574:6: Variable name `need` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _need
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoCover.entrypoint (sBPF v3)
+  instructions : 5801 (helpers: 35)
+  .text size   : 46408 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1232 bytes (spills: 216)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 46744 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 170 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 46744 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nocover.so
+aacc15f8317a38c3f18c4e036535dacca9e542cb2f7b4db570d90a9ff846cd37  build/ltv_nocover.so
+   46744
+⚠ [270/271] Built Companions.Variants.LtvNoJrFloor (2.1s)
+warning: Companions/Variants/LtvNoJrFloor.lean:773:6: Variable name `need` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _need
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoJrFloor.entrypoint (sBPF v3)
+  instructions : 5797 (helpers: 35)
+  .text size   : 46376 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1232 bytes (spills: 216)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 46712 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 170 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 46712 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nojrfloor.so
+6e3977bdd9e682195a8cb55e71dc7cbbcf22b9b6847e9c1e0690e7719cd673c0  build/ltv_nojrfloor.so
+   46712
+✔ [270/271] Built Companions.Variants.LtvNoCooldown (1.9s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoCooldown.entrypoint (sBPF v3)
+  instructions : 5802 (helpers: 35)
+  .text size   : 46416 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1232 bytes (spills: 216)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 46752 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 170 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 46752 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nocooldown.so
+23cb4dbf94850aed00dc20aa51db0b66a37f3796c3b03402405279ca22845862  build/ltv_nocooldown.so
+   46752
+⚠ [270/271] Built Companions.Variants.LtvNoFresh (2.0s)
+warning: Companions/Variants/LtvNoFresh.lean:319:20: Variable name `lpData` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _lpData
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: Companions/Variants/LtvNoFresh.lean:319:35: Variable name `now` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _now
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoFresh.entrypoint (sBPF v3)
+  instructions : 5168 (helpers: 28)
+  .text size   : 41344 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1200 bytes (spills: 186)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 41680 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 149 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 41680 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nofresh.so
+3272c7495ee6575024182eef02990e892b592a4dd848ae34cdaf1979ee4a7f7f  build/ltv_nofresh.so
+   41680
+⚠ [270/271] Built Companions.Variants.LtvNoOutside (4.3s)
+warning: Companions/Variants/LtvNoOutside.lean:547:6: Variable name `allow` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _allow
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: Companions/Variants/LtvNoOutside.lean:548:6: Variable name `isJr` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _isJr
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoOutside.entrypoint (sBPF v3)
+  instructions : 5802 (helpers: 35)
+  .text size   : 46416 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1232 bytes (spills: 215)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 46752 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 169 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 46752 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nooutside.so
+b4650660d36c28b351eb479c1c8f747797ffa6a8077db4617fb75e4b00dd02f3  build/ltv_nooutside.so
+   46752
+✔ [270/271] Built Companions.Variants.LtvNoOwner (2.2s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoOwner.entrypoint (sBPF v3)
+  instructions : 5799 (helpers: 35)
+  .text size   : 46392 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1232 bytes (spills: 216)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 46728 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 170 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 46728 B, 0 unverified peephole rewrites)
+  output       : build/ltv_noowner.so
+2bc9efff1d75d020b11685994f90b3aa69e605982da7edd7a78caeafb8f135ff  build/ltv_noowner.so
+   46728
+✔ [270/271] Built Companions.Variants.LtvNoImpaired (2.0s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoImpaired.entrypoint (sBPF v3)
+  instructions : 5800 (helpers: 35)
+  .text size   : 46400 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1232 bytes (spills: 216)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 46736 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 167 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 46736 B, 0 unverified peephole rewrites)
+  output       : build/ltv_noimpaired.so
+11af7d3c7b81944fa6073845740a1d4870939063299105a9006ddd525f7c17b9  build/ltv_noimpaired.so
+   46736
+✔ [270/271] Built Companions.Variants.LtvNoMinJunior (2.3s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoMinJunior.entrypoint (sBPF v3)
+  instructions : 5789 (helpers: 35)
+  .text size   : 46312 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1232 bytes (spills: 216)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 46648 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 170 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 46648 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nominjunior.so
+d636eb6dc66c0c413708e7338b2c4730c683aa3779bcfd1e2cc9456bade599bb  build/ltv_nominjunior.so
+   46648
+✔ [270/271] Built Companions.Variants.LtvNoWorseOf (3.1s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoWorseOf.entrypoint (sBPF v3)
+  instructions : 5355 (helpers: 35)
+  .text size   : 42840 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1224 bytes (spills: 196)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 43176 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 170 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 43176 B, 0 unverified peephole rewrites)
+  output       : build/ltv_noworseof.so
+9ccb18ea37a4d530e54dbe3800f172119f461bf7ad5173c0223aa6be4a632a4d  build/ltv_noworseof.so
+   43176
+✔ [270/271] Built Companions.Variants.LtvNoLpAuthPin (2.3s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoLpAuthPin.entrypoint (sBPF v3)
+  instructions : 5798 (helpers: 35)
+  .text size   : 46384 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1232 bytes (spills: 215)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 46720 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 170 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 46720 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nolpauthpin.so
+717eb1714d0270e793304b9042e2dbd58d67b1ea44668d28668bf0307ee153cf  build/ltv_nolpauthpin.so
+   46720
