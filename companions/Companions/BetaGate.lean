@@ -429,12 +429,15 @@ def handleGrantPermit (input : Ptr) : SolanaM Unit := do
   let payer     ← AccountView.nextCursor creator
   let sysProg   ← AccountView.nextCursor payer
   requireNonDup cfg; requireNonDup authority; requireNonDup permit; requireNonDup creator
-  requireNonDup payer; requireNonDup sysProg
+  requireNonDup sysProg
+  -- The rent payer may be the authority itself (slot 4 a duplicate of slot 1): a Squads vault PDA can sign only for
+  -- itself, so under K4 (authority = Squads vault) the vault must be able to pay. Any other duplicate is refused.
+  let payerAcc ← AccountView.resolveDup payer 1 authority PErr.aliasedAccounts
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   checkCfg cfg progId
   requireAuthority cfg authority
-  SolanaM.require (← AccountView.isSigner payer) Err.missingRequiredSignature
-  SolanaM.require (← AccountView.isWritable payer) Err.invalidAccountData
+  SolanaM.require (← AccountView.isSigner payerAcc) Err.missingRequiredSignature
+  SolanaM.require (← AccountView.isWritable payerAcc) Err.invalidAccountData
   SolanaM.require (← AccountView.isWritable permit) Err.invalidAccountData
   checkSystemProg sysProg
   SolanaM.require (!(← AccountView.isSigner permit)) GErr.badPermitAcct
@@ -448,7 +451,7 @@ def handleGrantPermit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (rentLamports >= 1_559_040) GErr.badRent
   let curLam ← AccountView.lamports permit
   if curLam < rentLamports then
-    systemTransfer sysProg payer permit (rentLamports - curLam)
+    systemTransfer sysProg payerAcc permit (rentLamports - curLam)
   -- PDA-signed Allocate + Assign: the runtime derives `["bgpm", cfg, creator, bump]` and rejects any
   -- other address, so a permit can only exist at its canonical PDA.
   sysAllocatePermit sysProg permit PermitOff.size (AccountView.keyPtr cfg) (AccountView.keyPtr creator) bump

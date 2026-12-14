@@ -1,0 +1,30 @@
+betagate e2e (launcher v3): RPC http://127.0.0.1:19099 core 7XS4PMg32PnjDQjQWhyJdGAdJ1pLqsPWdiEEX6zrm9Jh dex 8hTZNmawUG3Vi2XdYvQR6KWxXAfndC16Dx1oQwkaUrv3 gate 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm launcher GQTaNTDg1wDYRQM8ZkXdMEUCXH68r8hMLkJK9KZzjcRQ
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+ok   G0.min-im-zero: minImBps 0 is meaningless: refused with 929 (want 929)
+ok   G0.zero-authority: a gate born renounced would be unusable: refused with 929 (want 929)
+ok   G0.fee-cap-over-core-max: maxTradeFeeBps 1001 > Core's 1000: refused with 929 (want 929)
+ok   G1.init: gate cfg 5RhzjTEAhnJwbP8ub2JcaWT6CavysVJXfSY9MSQ9uegR: closed, authority 7Lj22xpo…, launcher+Core pinned, caps {"maxOiCap":"10000000000","minImBps":"1000","maxMoveBpsCap":"100","maxStalenessCap":"5000","maxMarketsPerCreator":"2","maxTradeFeeBps":"50"}
+ok   G1.reinit-refused: second InitGate refused; cfg bytes unchanged
+ok   L0.launcher-pins-gate: launcher cfg HD5hMHaH… pins GateCfg 5RhzjTEA…; ungated cfg pins 11111111…
+ok   R1.no-permit: gate closed and creator1 has no permit: refused with 921 (want 921)
+FAIL G2.grant-by-non-authority: a stranger signing as authority: LANDED, expected error 920
+FAIL G2.grant-underfunded-rent: rentLamports below the 96 B rent exemption: refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages:
+Progr (want 934)
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages:
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm invoke [1]
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm consumed 429 of 200000 compute units
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm failed: instruction requires an uninitialized account. 
+Logs: 
+[
+  "Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm invoke [1]",
+  "Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm consumed 429 of 200000 compute units",
+  "Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm failed: instruction requires an uninitialized account"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm invoke [1]
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm consumed 429 of 200000 compute units
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm failed: instruction requires an uninitialized account
+
+BETAGATE E2E: 9 ok / 3 failed (fatal)

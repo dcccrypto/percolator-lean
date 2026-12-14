@@ -408,6 +408,21 @@ async function main() {
     await send(m2.ixs, m2.signers); await send([crankR(m2)], []); // first crank moves the price (empty-market snap), so it is allowed
     await expectFail("FR-U1.too-soon", [crankR(m2)], [], RERR.tooSoon, "price-unchanged Crank 1-2 slots after the last update with minFundDt 400 (funding would round to 0 and be lost)");
   }
+  // FR-U1m: under-collection (spec "Price-move budget interaction"): base interest 1 bps/8h, price unchanged. A crank every slot floors
+  // fundE6 to 0 each time (oldP*rate*1/7.2e10 < 1); one chunked crank over the same slots collects the floor of the sum.
+  {
+    const mk = async () => { const m = await relay1Market({ fundingCfg: packFund(0n, 100n, 100n), mult: 10_000n }); await send(m.ixs, m.signers); await send([crankR(m)], []);
+      const pr = await newPair(); await send([crankR(m), trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]); return m; };
+    const A = await mk(); const aStart = parseMarket(await acct(A.MKT)).lastOracleSlot;
+    for (let i = 0; i < 12; i++) { await waitUntilSlot(parseMarket(await acct(A.MKT)).lastOracleSlot + 1n); await send([crankR(A)], []); }
+    const aEnd = parseMarket(await acct(A.MKT)).lastOracleSlot, paidA = parseRelayCfg(await acct(A.CFG)).cumFundE6, span = aEnd - aStart;
+    const B = await mk(); const bStart = parseMarket(await acct(B.MKT)).lastOracleSlot;
+    await waitUntilSlot(bStart + span); await send([crankR(B)], []);
+    const bEnd = parseMarket(await acct(B.MKT)).lastOracleSlot, paidB = parseRelayCfg(await acct(B.CFG)).cumFundE6, spanB = bEnd - bStart;
+    const idealA = Number(100_000_000n * 100n * span) / 72_000 / 1e6, idealB = Number(100_000_000n * 100n * spanB) / 72_000 / 1e6;
+    check("FR-U1m.per-slot-cranks-under-collect", paidA <= BigInt(Math.floor(idealA)) && Number(paidA) < idealA, `${span} slots of 1-slot cranks at 100 E6/8h: collected ${paidA} atoms/unit vs ideal ${idealA.toFixed(2)} (each crank floors to 0)`);
+    check("FR-U1m.chunked-collects-floor-of-sum", paidB >= paidA && Number(paidB) <= idealB && paidB === BigInt(Math.floor(idealB + 1e-9)), `one crank after ${spanB} slots: collected ${paidB} vs ideal ${idealB.toFixed(2)}; chunked >= per-slot (floor of the sum >= sum of floors)`);
+  }
   // FR-E1: Toly's EWMA in mode 1 (alpha 50%, maxDev 5%): a spike source moves the target by half, then Core's clamp bounds the step
   {
     const m = await relay1Market({ fundingCfg: FC, mult: 10_000n, alpha: 5000n });

@@ -162,30 +162,18 @@ info: LeanSVM/Compiler/LowerControl.lean:1210:0: [Hygiene & Axiom Audit PASSED] 
 info: LeanSVM/Compiler/LowerReturn.lean:560:0: [Hygiene & Axiom Audit PASSED] 113 theorems under `LeanSVM.Compiler.LowerReturn.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
 ℹ [255/269] Replayed LeanSVM.Compiler.LowerHelperABI
 info: LeanSVM/Compiler/LowerHelperABI.lean:2769:0: [Hygiene & Axiom Audit PASSED] 267 theorems under `LeanSVM.Compiler.LowerHelperABI.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
-⚠ [268/269] Replayed Companions.BetaGate
-warning: Companions/BetaGate.lean:243:52: `if_false` has been deprecated: Use `ite_false` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵f̵a̵l̵s̵e̵i̲t̲e̲_̲f̲a̲l̲s̲e̲
-warning: Companions/BetaGate.lean:243:62: This simp argument is unused:
-  ite_false
-
-Hint: Omit it from the simp argument list.
-  [apply] simp only [bne_self_eq_false, Bool.false_eq_true, if_false]
-
-Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.BetaGate.entrypoint (sBPF v3)
   instructions : 1916 (helpers: 26)
   .text size   : 15328 bytes
   .rodata size : 0 bytes
-  stack frame  : 288 bytes (spills: 67)
+  stack frame  : 288 bytes (spills: 68)
   heap alloc   : 0 bytes (zero-allocation)
   ELF .so size : 15664 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 136 verified pass steps)
+  opt cert     : CERTIFIED (validateOptProgram = true, 137 verified pass steps)
   refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 15664 B, 0 unverified peephole rewrites)
   output       : build/percolator_betagate.so
-1737359b9e811af7a67ab183a98f32c3c45919b082aa7dc29aa7bf783f56a4af  build/percolator_betagate.so
+5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2  build/percolator_betagate.so
    15664

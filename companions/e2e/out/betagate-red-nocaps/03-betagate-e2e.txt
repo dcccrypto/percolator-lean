@@ -1,0 +1,72 @@
+betagate e2e (launcher v3): RPC http://127.0.0.1:19099 core AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg dex 2EEfLN9bKapfGfkBUUSw5SQKHP9fzXitH8KrF4vvMBm8 gate 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH launcher 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+ok   G0.min-im-zero: minImBps 0 is meaningless: refused with 929 (want 929)
+ok   G0.zero-authority: a gate born renounced would be unusable: refused with 929 (want 929)
+ok   G0.fee-cap-over-core-max: maxTradeFeeBps 1001 > Core's 1000: refused with 929 (want 929)
+ok   G1.init: gate cfg G89fPDGKtCMZnnts1ad7SR6ADeEpE2tKsWhPr7jwmtc2: closed, authority Gfo2q4U1…, launcher+Core pinned, caps {"maxOiCap":"10000000000","minImBps":"1000","maxMoveBpsCap":"100","maxStalenessCap":"5000","maxMarketsPerCreator":"2","maxTradeFeeBps":"50"}
+ok   G1.reinit-refused: second InitGate refused; cfg bytes unchanged
+ok   L0.launcher-pins-gate: launcher cfg EVk3hNtE… pins GateCfg G89fPDGK…; ungated cfg pins 11111111…
+ok   R1.no-permit: gate closed and creator1 has no permit: refused with 921 (want 921)
+ok   G2.grant-by-non-authority: a stranger signing as authority: refused with 920 (want 920)
+ok   G2.grant-underfunded-rent: rentLamports below the 96 B rent exemption: refused with 934 (want 934)
+ok   G2.grant: permit PDA RN3cMBSB… owned by the gate, creator1, marketsLaunched 0, revoked 0, rent-exempt (1559040 lamports); cfg.permitsGranted 1
+ok   G2.regrant-refused: second GrantPermit for creator1 refused
+ok   G2.grant-wrong-pda: GrantPermit with a permit address that is not ["bgpm", cfg, creator4, bump] refused by the runtime's PDA-signer derivation
+ok   G2.payer-aliases-creator: payer slot a duplicate of the creator (only a duplicate of the authority is accepted): refused with 109 (want 109)
+ok   G2.grant-authority-pays: payer == authority: permit created, authority paid 1559040 lamports (rent 1559040 + fee)
+ok   G2.grant-after-prefund: PDA pre-funded with 900000 lamports does not block the grant: topped up to 1559040
+ok   R1b.foreign-permit: creator2 presents creator1's permit: refused with 921 (want 921)
+ok   L2.conservation-before: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+ok   L2.permitted-launch: market 2ziafsSX… launched through the gated launcher: permit.marketsLaunched 1, launcher marketCount 1, rewardRecipient = split PDA, Active
+ok   L2.cfg-unchanged: GateCfg bytes identical before/after the launch
+ok   L2.conservation-after: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+FAIL L3.cap-maxOi: maxOi 20e9 > cap 10e9: LANDED, expected error 924
+FAIL L3.cap-imBps: imBps 900 < minImBps 1000 (Core accepts it: mm 500 + m 50 <= 900): refused with 923 (want 925)
+FAIL L3.cap-maxMoveBps: maxMoveBps 150 > cap 100 (Core accepts it with mm 900 / im 1200): refused with 923 (want 926)
+FAIL L3.cap-maxStaleness: maxStaleness 9000 > cap 5000 (Core max is 9000): refused with 923 (want 927)
+FAIL L3.cap-tradeFeeBps: tradeFeeBps 100 > cap 50 (launcher floor is 5, Core max 1000): refused with 923 (want 928)
+FAIL L3.counter-unchanged: 5 refused launches did not count against creator1
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x39b: 13 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb invoke [1]
+Program AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg invoke [2]
+Program AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg consumed 1173 of 203174 compute units
+Program AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg success
+Program 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH invoke [2]
+Program 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH consumed 802 of 200091 compute units
+Program 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH failed: custom program error: 0x39b
+Program 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb consumed 6411 of 205700 compute units
+Program 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb failed: custom program error: 0x39b. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 success",
+  "Program 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb invoke [1]",
+  "Program AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg invoke [2]",
+  "Program AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg consumed 1173 of 203174 compute units",
+  "Program AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg success",
+  "Program 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH invoke [2]",
+  "Program 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH consumed 802 of 200091 compute units",
+  "Program 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH failed: custom program error: 0x39b",
+  "Program 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb consumed 6411 of 205700 compute units",
+  "Program 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb failed: custom program error: 0x39b"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb invoke [1]
+Program AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg invoke [2]
+Program AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg consumed 1173 of 203174 compute units
+Program AWoUZS2pk7PSdGKf93R5cf3mYBoxYm1CB6mqfdK7pRdg success
+Program 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH invoke [2]
+Program 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH consumed 802 of 200091 compute units
+Program 62SaXf1fB8WP9MWWoKSYpgZLcWmUzz141rg79V4auWNH failed: custom program error: 0x39b
+Program 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb consumed 6411 of 205700 compute units
+Program 5qGD77i35tQbZzWdxxMT4RYVXrMetDiwyjWrB7AyR1qb failed: custom program error: 0x39b
+
+BETAGATE E2E: 22 ok / 7 failed (fatal)
