@@ -43,6 +43,7 @@ import LeanSVM
 import Percolator.Layout
 import Percolator.InsuranceModule
 import Percolator.OracleAdapter
+import Companions.FeedRelay
 import Percolator.PercolatorVault
 
 namespace Companions.Launcher
@@ -81,6 +82,7 @@ namespace LErr
   def alreadyActive  : UInt64 := 915
   def vaultAlreadyBound : UInt64 := 916
   def badVault       : UInt64 := 917
+  def badRelay       : UInt64 := 918
 end LErr
 
 /-! ### Exact byte offsets: `LauncherCfg` (480 B), `MarketRecord` (256 B); layouts are append-only -/
@@ -574,7 +576,8 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
     (Toly's PercolatorVault).
     Ix data (184 B): `[0, pad×7, protocolBps:u64, bufferBps:u64, minTradeFeeBps:u64,
     bufCooldown:u64, bufDelay:u64, feedOwner0:32, feedOwner1:32, feedOwner2:32, gateSlot:32, lpBps:u64]`
-    (bytes 144..176 are the BetaGate pin slot of the gate hook, beta-gate/launcher-gate-hook.patch). -/
+    (bytes 144..176 are the BetaGate pin slot of the gate hook, beta-gate/launcher-gate-hook.patch).
+    v4 option: `ix.len >= 216` carries `feedRelayProg:32` at 184 (FeedRelay program; absent/zero = relay class off). -/
 def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 7 && ix.len >= 184) Err.invalidInstructionData
@@ -623,6 +626,8 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   pubkeyCopy (cData + CfgOff.feedOwner2) (ix.ptr + 112)
   pubkeyCopy (cData + CfgOff.vaultProg) (AccountView.keyPtr pvProg)
   storeU64 cData CfgOff.lpBps lpBps
+  -- v4 (optional, ix.len >= 216): pin the FeedRelay program so `Activate` accepts the relay oracle class
+  if ix.len >= 216 then pubkeyCopy (cData + CfgOff.feedRelayProg) (ix.ptr + 184)
 
 /-- Op 1 (`LaunchMarket`): create a Core market whose fees only this program can claim.
     Accounts (9): `0. cfg (W)`, `1. mrec (W, S)` fresh 256 B owned by this program,
@@ -792,6 +797,28 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   log64 EVT_DISTRIBUTE pAmt bAmt cAmt nd
   if lAmt > 0 then log64 EVT_LP_SHARE lAmt 0 0 nd
 
+/-- v4 oracle class: the market's `oracleAuth` is the PDA of a FeedRelay mode-1 cfg (FeedRelay.lean).
+    The relay cfg must be owned by the pinned FeedRelay program, bound to THIS market instance and
+    this Core, guarded by the protocol key (`protocolOwner`; production: Squads vault), its source owner
+    on the allowlist, and `mkt.oracleAuth == PDA["frly", relayCfg, pdaBump]` under the relay program. -/
+def checkRelayOracle (cData : Ptr) (relay mkt : AccountView) (mData : Ptr) (marketId : UInt64) :
+    SolanaM Unit := do
+  SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) LErr.badRelay
+  let rData := AccountView.dataPtr relay
+  SolanaM.require ((← loadU32 rData FeedRelay.CfgOff.magic) == FeedRelay.MAGIC_FRLY) LErr.badRelay
+  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.mode) == 1) LErr.badRelay
+  requireKeyEq (rData + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) LErr.badRelay
+  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.marketId) == marketId) LErr.badRelay
+  requireKeyEq (rData + FeedRelay.CfgOff.percProg) (cData + CfgOff.percProg) LErr.badRelay
+  requireKeyEq (rData + FeedRelay.CfgOff.guardian) (cData + CfgOff.protocolOwner) LErr.badRelay
+  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rData FeedRelay.CfgOff.pdaBump)
+    (cData + CfgOff.feedRelayProg) (mData + MktOff.oracleAuth) LErr.badRelay
+  let so := rData + FeedRelay.CfgOff.sourceOwner
+  let ok0 ← allowEntry cData CfgOff.feedOwner0 so
+  let ok1 ← allowEntry cData CfgOff.feedOwner1 so
+  let ok2 ← allowEntry cData CfgOff.feedOwner2 so
+  SolanaM.require (ok0 || ok1 || ok2) LErr.feedNotAllowed
+
 /-- Op 3 (`Activate`): permissionless; marks a launched market `verified` once its two
     remaining birth roles are Toly's companions, bound to THIS market:
     - `mkt.oracleAuth == PDA_OA(["orac", adapterCfg, pdaBump])` of the pinned OracleAdapter,
@@ -821,21 +848,27 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   let marketId ← loadU64 mData MktOff.marketId
   SolanaM.require (marketId == (← loadU64 rData RecOff.marketId)) LErr.mktMismatch
 
-  -- Oracle: Toly's OracleAdapter for this market, with an allowed feed owner.
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
-  SolanaM.require ((← AccountView.dataLen adp) >= OracleAdapter.AdpOff.size) LErr.badAdapter
-  let aData := AccountView.dataPtr adp
-  SolanaM.require ((← loadU32 aData OracleAdapter.AdpOff.magic) == OracleAdapter.MAGIC_ADAPTER) LErr.badAdapter
-  requireKeyEq (aData + OracleAdapter.AdpOff.market) (AccountView.keyPtr mkt) LErr.badAdapter
-  requireKeyEq (aData + OracleAdapter.AdpOff.percProg) (cData + CfgOff.percProg) LErr.badAdapter
-  verifyPda3 OracleAdapter.TAG_ORAC_AUTH (AccountView.keyPtr adp)
-    (← loadU8 aData OracleAdapter.AdpOff.pdaBump) (cData + CfgOff.oracleAdapterProg)
-    (mData + MktOff.oracleAuth) LErr.badAdapter
-  let fo := aData + OracleAdapter.AdpOff.feedOwner
-  let ok0 ← allowEntry cData CfgOff.feedOwner0 fo
-  let ok1 ← allowEntry cData CfgOff.feedOwner1 fo
-  let ok2 ← allowEntry cData CfgOff.feedOwner2 fo
-  SolanaM.require (ok0 || ok1 || ok2) LErr.feedNotAllowed
+  -- Oracle: Toly's OracleAdapter for this market (default), or (v4) a FeedRelay mode-1 cfg when the
+  -- 4th account is owned by the pinned FeedRelay program. Both: bound to THIS market, allowed source owner.
+  let isRelay ← if (← keyIsZero (cData + CfgOff.feedRelayProg)) then pure false
+                else pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.feedRelayProg)
+  if isRelay then
+    checkRelayOracle cData adp mkt mData marketId
+  else
+    SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
+    SolanaM.require ((← AccountView.dataLen adp) >= OracleAdapter.AdpOff.size) LErr.badAdapter
+    let aData := AccountView.dataPtr adp
+    SolanaM.require ((← loadU32 aData OracleAdapter.AdpOff.magic) == OracleAdapter.MAGIC_ADAPTER) LErr.badAdapter
+    requireKeyEq (aData + OracleAdapter.AdpOff.market) (AccountView.keyPtr mkt) LErr.badAdapter
+    requireKeyEq (aData + OracleAdapter.AdpOff.percProg) (cData + CfgOff.percProg) LErr.badAdapter
+    verifyPda3 OracleAdapter.TAG_ORAC_AUTH (AccountView.keyPtr adp)
+      (← loadU8 aData OracleAdapter.AdpOff.pdaBump) (cData + CfgOff.oracleAdapterProg)
+      (mData + MktOff.oracleAuth) LErr.badAdapter
+    let fo := aData + OracleAdapter.AdpOff.feedOwner
+    let ok0 ← allowEntry cData CfgOff.feedOwner0 fo
+    let ok1 ← allowEntry cData CfgOff.feedOwner1 fo
+    let ok2 ← allowEntry cData CfgOff.feedOwner2 fo
+    SolanaM.require (ok0 || ok1 || ok2) LErr.feedNotAllowed
 
   -- Buffer: the initialized IM buffer pool of this market instance.
   requireKeyEq (AccountView.keyPtr bufPool) (mData + MktOff.bufferAuth) LErr.badBufferAuth
@@ -847,8 +880,8 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   requireKeyEq (pData + InsuranceModule.InsPoolOff.market) (AccountView.keyPtr mkt) LErr.badBufferAuth
   SolanaM.require ((← loadU64 pData InsuranceModule.InsPoolOff.marketId) == marketId) LErr.badBufferAuth
 
-  storeU8 rData RecOff.verified 1
-  pubkeyCopy (rData + RecOff.adapterCfg) (AccountView.keyPtr adp)
+  storeU8 rData RecOff.verified (if isRelay then 2 else 1) -- 1 = OracleAdapter class, 2 = FeedRelay class (v4)
+  pubkeyCopy (rData + RecOff.adapterCfg) (AccountView.keyPtr adp) -- adapter cfg, or the relay cfg when verified == 2
   log64 EVT_ACTIVATE marketId 0 0 0
 
 /-- Op 4 (`BindVault`): permissionless, one-shot. Pins the Core portfolio of a Toly

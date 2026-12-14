@@ -1,0 +1,5 @@
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 265 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 40608 B, 0 unverified peephole rewrites)
+  output       : build/risk_controller.so
+2d7736852583c0140d95fa4d6f6d590affe6b4c92d421def170664c88f84b7d7  build/risk_controller.so

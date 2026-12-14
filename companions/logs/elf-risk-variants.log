@@ -1,0 +1,74 @@
+⚠ [270/271] Built Companions.Variants.RcNoGate (8.1s)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcNoGate.entrypoint (sBPF v3)
+  instructions : 4371 (helpers: 38)
+  .text size   : 34968 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2000 bytes (spills: 171)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 35304 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 257 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 35304 B, 0 unverified peephole rewrites)
+  output       : build/risk_nogate.so
+cd71403513b0699346ec147a648dfe920d32c268e84c4a91540290e17fb33923  build/risk_nogate.so
+   35304
+⚠ [270/271] Built Companions.Variants.RcRatchetJump (1.8s)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+warning: Companions/Variants/RcRatchetJump.lean:460:6: Variable name `prevSlot` is not explicitly referenced.
+
+  [apply] _prevSlot
+
+warning: Companions/Variants/RcRatchetJump.lean:461:6: Variable name `ep` is not explicitly referenced.
+
+  [apply] _ep
+
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcRatchetJump.entrypoint (sBPF v3)
+  instructions : 5023 (helpers: 40)
+  .text size   : 40184 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2080 bytes (spills: 203)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 40520 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 264 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 40520 B, 0 unverified peephole rewrites)
+  output       : build/risk_ratchetjump.so
+04a253fedd6edbabea81d3cd2ca41e1ecd04c5bd2ce32ddf5fde24b3296cbd91  build/risk_ratchetjump.so
+   40520

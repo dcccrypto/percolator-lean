@@ -2,7 +2,7 @@
 # L2 e2e (lane lean-co-feed-relay): Toly's Lean stack (UNMODIFIED d8dee78 ELFs, hash-gated) on a local surfpool simnet, deployed with
 # HIS runbook (scripts/_ub-deploy.ts via the M1 harness env), then OUR FeedRelay companion deployed next to it and exercised by
 # feedrelay-e2e.ts (relay -> Toly's OracleAdapter Custom FEED -> Core: push, crank, trade, halt, reduce-only, wind-down, resume).
-# Usage: FEED_RELAY_SO=<path> [TEST=feedrelay-e2e.ts] ./e2e-feedrelay.sh [label]   (default ELF: ../build/percolator_feed_relay.so)
+# Usage: FEED_RELAY_SO=<path> [LAUNCHER_SO=<launcher v4 ELF> TEST=launcher-relay-e2e.ts] ./e2e-feedrelay.sh [label]   (default ELF: ../build/percolator_feed_relay.so)
 # Own port (default 19299), own output dir (out/feedrelay-<label>) and own keys dir; never touches the M1 lane or other lanes' state.
 set -uo pipefail
 export REAL_HOME=$HOME
@@ -45,6 +45,12 @@ $AGAVE/solana-keygen new --no-bip39-passphrase -s -o $KEYS/feed_relay-program.js
 export FEED_RELAY_ID=$($AGAVE/solana-keygen pubkey $KEYS/feed_relay-program.json)
 $SOLANA_CLI program deploy $FEED_RELAY_SO --program-id $KEYS/feed_relay-program.json -u $SOLANA_RPC_URL -k $HOME/.config/solana/id.json > $OUT/02-feedrelay-deploy.txt 2>&1 || { cat $OUT/02-feedrelay-deploy.txt; fail "feed-relay deploy"; }
 say "    feed-relay program $FEED_RELAY_ID: $(tail -1 $OUT/02-feedrelay-deploy.txt)"
+if [ -n "${LAUNCHER_SO:-}" ]; then  # launcher v4 scenario: deploy the launcher next to the relay
+  $AGAVE/solana-keygen new --no-bip39-passphrase -s -o $KEYS/launcher-program.json >/dev/null
+  export LAUNCHER_ID=$($AGAVE/solana-keygen pubkey $KEYS/launcher-program.json)
+  $SOLANA_CLI program deploy $LAUNCHER_SO --program-id $KEYS/launcher-program.json -u $SOLANA_RPC_URL -k $HOME/.config/solana/id.json > $OUT/02-launcher-deploy.txt 2>&1 || { cat $OUT/02-launcher-deploy.txt; fail "launcher deploy"; }
+  say "    launcher program $LAUNCHER_ID ($(shasum -a 256 $LAUNCHER_SO | cut -c1-16)…): $(tail -1 $OUT/02-launcher-deploy.txt)"
+fi
 TEST=${TEST:-feedrelay-e2e.ts}; TN=$(basename $TEST .ts)
 say "[5] $TEST"
 cd $C/e2e; OUT_JSON=$OUT/$TN.json $TSX $TEST 2>&1 | tee $OUT/03-$TN.txt; rc=${PIPESTATUS[0]}

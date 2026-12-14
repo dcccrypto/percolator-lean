@@ -1,0 +1,225 @@
+/**
+ * L2 e2e (STEER stf1): Launcher v4 + FeedRelay mode 1. A market launched through our Launcher is bound to the FeedRelay PDA as its
+ * oracleAuth (the OracleAdapter path stays the default), activated by the launcher, traded to build a Core premium, and cranked by the
+ * relay: funding sign and size are checked against the spec formula, Core's own K-index and Toly's CLI cap function.
+ * Next to Toly's UNMODIFIED stack (Core d8dee78) on a local surfpool simnet; Toly's builders for every Core / InsuranceModule instruction.
+ *
+ * Env: SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, FEED_RELAY_ID, HOME (isolated funder), OUT_JSON, LEAN_LOCAL_OK=1.
+ * Run: LAUNCHER_SO=.../percolator_launcher_v4.so FEED_RELAY_SO=... TEST=launcher-relay-e2e.ts ./e2e-feedrelay.sh <label>
+ */
+import fs from "node:fs";
+import crypto from "node:crypto";
+import {
+  Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction,
+} from "@solana/web3.js";
+import { createAccount as createTokAccount, mintTo, getAccount } from "@solana/spl-token";
+import { deriveDexVault, initPortfolio, depositCollateral, trade, refreshLeg } from "../../work/percolator-cli-local/src/lean/instructions.js";
+import { deriveInsPool, insInitPool } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
+import { parseDex, parseMarket, parsePortfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
+import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../work/percolator-cli-local/src/lean/constants.js";
+import { LEAN_CODE, oracleFundingNetE6, oracleFundingCapE6 } from "../../work/percolator-cli-local/src/lean/abi.js";
+import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
+import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
+import {
+  LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, activate, parseLauncherCfg, parseMarketRecord, LaunchParams,
+} from "../client/launcher.js";
+import { RELAY_CFG_SIZE, RERR, SOURCE_PYTH_V2, initRelay, setHalt, crank, deriveRelayPda, parseRelayCfg } from "../client/feedrelay.js";
+
+const RPC = process.env.SOLANA_RPC_URL!;
+const conn = new Connection(RPC, "confirmed");
+const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
+const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
+const LP = new PublicKey(process.env.LAUNCHER_ID!), RP = new PublicKey(process.env.FEED_RELAY_ID!);
+const IM = new PublicKey(mani.insuranceModule), OA = new PublicKey(mani.oracleAdapter), PVP = new PublicKey(mani.percolatorVault);
+const BUF_COOLDOWN = 0n, BUF_DELAY = 300n;
+const [VAULT] = deriveDexVault(P, DEX);
+const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
+
+type Row = { id: string; ok: boolean; detail: string };
+const rows: Row[] = [];
+const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
+const acct = async (k: PublicKey) => (await conn.getAccountInfo(k, "confirmed"))?.data as Buffer;
+const tokBal = async (k: PublicKey) => (await getAccount(conn, k, "confirmed")).amount;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function send(ixs: TransactionInstruction[], signers: Keypair[]) {
+  return sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...signers.filter((s) => !s.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
+}
+async function expectFail(id: string, ixs: TransactionInstruction[], signers: Keypair[], code: number | null, why: string) {
+  try { await send(ixs, signers); check(id, false, `${why}: LANDED, expected ${code ?? "a refusal"}`); }
+  catch (e: any) {
+    const msg = `${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`;
+    const m = /custom program error: 0x([0-9a-f]+)/i.exec(msg), got = m ? parseInt(m[1], 16) : null;
+    check(id, code === null ? true : got === code, `${why}: refused with ${got ?? "non-custom error: " + msg.slice(0, 140)} (want ${code ?? "any"})`);
+  }
+}
+async function newProgAcct(owner: PublicKey, size: number) {
+  const kp = Keypair.generate();
+  return { kp, ix: SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: kp.publicKey, lamports: await conn.getMinimumBalanceForRentExemption(size), space: size, programId: owner }) };
+}
+async function conservation(id: string) {
+  const d = parseDex(await acct(DEX)); const spl = await tokBal(VAULT);
+  const sum = d.totalCapital + d.totalInsurance + d.totalResidual + d.totalRewards + d.totalBuffer;
+  check(id, spl === d.vaultBalance && sum === d.vaultBalance, `SPL ${spl} == V ${d.vaultBalance} == C+I+R+F+B ${sum} (F=${d.totalRewards})`);
+}
+const slotNow = async () => BigInt(await conn.getSlot("confirmed"));
+async function waitUntilSlot(target: bigint) { while ((await slotNow()) < target) await sleep(150); }
+
+const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
+async function writeSource(src: PublicKey, priceE6: bigint) {
+  const { slot, unixTs } = await clusterClock(conn);
+  await localSetFeed(conn, src, mockPythBytes({ authority: funder.publicKey, feedId: FEED_ID.toString("hex"), priceE6, confE6: (priceE6 * 4n) / 10_000n, publishTime: unixTs, postedSlot: slot - 1n }));
+}
+const PREM_ZERO = 1n << 62n;
+const packFund = (dead: bigint, base: bigint, cap: bigint, decay = 0n) => base | (dead << 16n) | (cap << 32n) | (decay << 48n);
+const premOf = (b: Buffer) => b.readBigUInt64LE(352); // Market.premiumEwma @352 (Layout.lean:168)
+/** independent TS re-implementation of the spec formula (specs/feed-relay.md): [sign, fundE6, rate] */
+function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: bigint; dt: bigint; maxMove: bigint; diff: bigint; empty: boolean }): [number, bigint, bigint] {
+  const stored = a.prem === 0n ? PREM_ZERO : a.prem, dead = (a.fundingCfg >> 16n) & 0xffffn, base = a.fundingCfg & 0xffffn, cap = ((a.fundingCfg >> 32n) & 0xffffn) * 100n;
+  const pos = stored >= PREM_ZERO, abs = pos ? stored - PREM_ZERO : PREM_ZERO - stored;
+  const mag = ((abs > dead ? abs - dead : 0n) * a.mult) / 10_000n;
+  let sign = 0, rate: bigint;
+  if (pos) rate = mag + base; else if (base >= mag) rate = base - mag; else { rate = mag - base; sign = 1; }
+  if (rate > cap) rate = cap;
+  const eff = a.dt === 1n && a.maxMove > 1n ? a.maxMove >> 1n : a.maxMove, maxAllowed = (a.oldP * eff) / 10_000n;
+  const rem = maxAllowed > a.diff ? maxAllowed - a.diff : 0n, dtCap = a.dt < 720_000n ? a.dt : 720_000n;
+  const byCfg = dtCap === 0n || rem === 0n ? 0n : (a.oldP * (cap * dtCap)) / (1_000_000n * 72_000n);
+  const fundCap = byCfg < rem ? byCfg : rem;
+  const raw = a.empty || a.fundingCfg === 0n || rate === 0n || dtCap === 0n ? 0n : (a.oldP * (rate * dtCap)) / (1_000_000n * 72_000n);
+  const f = raw < fundCap ? raw : fundCap;
+  return [f === 0n ? 0 : sign, f, rate];
+}
+const eqOfP = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
+
+async function main() {
+  console.log(`launcher-relay e2e: RPC ${RPC} core ${P.toBase58()} launcher ${LP.toBase58()} relay ${RP.toBase58()}`);
+  {
+    const prog = await acct(P); const pd = new PublicKey(prog.subarray(4, 36)); const pdd = await acct(pd);
+    const want = LEAN_CODE.percolator; const elf = pdd.subarray(45, 45 + want.len);
+    const sha = crypto.createHash("sha256").update(elf).digest("hex");
+    check("C0.core-hash", sha === want.sha256 && pdd.subarray(45 + want.len).every((x) => x === 0), `on-chain Core programdata sha256(${want.len} B) ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (abi.ts LEAN_CODE, rev d8dee78)`);
+  }
+  await conservation("C1.conservation-start");
+
+  const protocolOwner = Keypair.generate(), creator = Keypair.generate(), stranger = Keypair.generate();
+  await sendAndConfirmTransaction(conn, new Transaction().add(
+    SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: protocolOwner.publicKey, lamports: 50_000_000 }),
+    SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: stranger.publicKey, lamports: 50_000_000 })), [funder], { commitment: "confirmed" });
+  const MIN_FEE = 5n;
+  const mkInit = async (o: { feedRelay?: PublicKey; feedOwners: PublicKey[] }) => {
+    const cfg = await newProgAcct(LP, LAUNCHER_CFG_SIZE);
+    await send([cfg.ix, initLauncher(LP, { cfg: cfg.kp.publicKey, percolator: P, dex: DEX, protocolOwner: protocolOwner.publicKey, insuranceModule: IM, oracleAdapter: OA, percolatorVault: PVP,
+      protocolBps: 2000n, bufferBps: 1200n, lpBps: 0n, minTradeFeeBps: MIN_FEE, bufCooldown: BUF_COOLDOWN, bufDelay: BUF_DELAY, feedOwners: o.feedOwners, feedRelay: o.feedRelay })], [cfg.kp]);
+    return cfg.kp.publicKey;
+  };
+  const LCFG = await mkInit({ feedRelay: RP, feedOwners: [MOCK_PYTH] });
+  const c0 = parseLauncherCfg(await acct(LCFG));
+  check("L0.init-v4-relay-pinned", c0.feedRelay.equals(RP) && c0.oracleAdapter.equals(OA) && c0.feedOwners[0].equals(MOCK_PYTH), `launcher cfg ${LCFG.toBase58().slice(0, 8)}…: feedRelayProg ${c0.feedRelay.toBase58().slice(0, 8)}… pinned, OracleAdapter ${c0.oracleAdapter.toBase58().slice(0, 8)}… still pinned, source-owner allowlist = [mock Pyth owner]`);
+  const LCFG_NORELAY = await mkInit({ feedOwners: [MOCK_PYTH] }); // 184-byte v3 init data: relay class off (default-compatible)
+  check("L0.v3-init-data-still-works", parseLauncherCfg(await acct(LCFG_NORELAY)).feedRelay.equals(PublicKey.default), "InitLauncher with the unchanged 184-byte data leaves feedRelayProg = 0 (relay class off)");
+  const LCFG_BADOWN = await mkInit({ feedRelay: RP, feedOwners: [stranger.publicKey] });
+
+  // ---------------- a launched market bound to the relay
+  const FC = packFund(100n, 0n, 100n); // deadband 1 bps, base 0, cap 1%/8h
+  const MP: LaunchParams = { initPrice: 100_000_000n, imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 600n, minMm: 1000n, fundingCfg: FC };
+  const SRC_AGE = 60n;
+  const src = Keypair.generate(); await writeSource(src.publicKey, 100_000_000n);
+  const mkRelayMarket = async (o: { lcfg?: PublicKey; guardian?: PublicKey; relayFor?: "self" | "none" } = {}) => {
+    const rec = await newProgAcct(LP, MARKET_RECORD_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), relay = await newProgAcct(RP, RELAY_CFG_SIZE);
+    const [split, bump] = deriveSplitPda(LP, rec.kp.publicKey);
+    const [bufPool, bufBump] = deriveInsPool(IM, mkt.kp.publicKey, BUF_COOLDOWN, BUF_DELAY, 1);
+    const [relayPda, relayBump] = deriveRelayPda(RP, relay.kp.publicKey);
+    const launch = launchMarket(LP, { cfg: o.lcfg ?? LCFG, record: rec.kp.publicKey, creator: creator.publicKey, percolator: P, dex: DEX, market: mkt.kp.publicKey, mint: MINT,
+      oracleAuth: relayPda, splitPda: split, bump, bufBump, params: { ...MP, bufferAuth: bufPool } });
+    const init = initRelay(RP, { cfg: relay.kp.publicKey, percolator: P, source: src.publicKey, guardian: o.guardian ?? protocolOwner.publicKey, feedOrMarket: mkt.kp.publicKey,
+      params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: SRC_AGE, maxConfBps: 50n, feedId: FEED_ID, pdaBump: relayBump, ewmaAlphaBps: 0n, ewmaMaxDevBps: 500n, multBps: 10_000n, minFundDt: 0n } });
+    const pool = insInitPool(IM, { payer: funder.publicKey, market: mkt.kp.publicKey, dex: DEX, quoteMint: MINT, percolatorProgram: P, cooldownSlots: BUF_COOLDOWN, withdrawDelaySlots: BUF_DELAY, poolKind: 1 });
+    return { rec, mkt, relay, split, bufPool, relayPda, relayBump, launchIxs: [rec.ix, mkt.ix, relay.ix, launch], launchSigners: [rec.kp, mkt.kp, relay.kp, creator], init, pool,
+      REC: rec.kp.publicKey, MKT: mkt.kp.publicKey, RELAY: relay.kp.publicKey };
+  };
+  const actIx = (m: { REC: PublicKey; MKT: PublicKey; bufPool: PublicKey }, relayCfg: PublicKey, lcfg = LCFG) => activate(LP, { cfg: lcfg, record: m.REC, market: m.MKT, adapterCfg: relayCfg, bufPool: m.bufPool });
+
+  const M = await mkRelayMarket();
+  await send(M.launchIxs, M.launchSigners);
+  const m0 = parseMarket(await acct(M.MKT));
+  check("L1.launch-bound-to-relay-pda", m0.oracleAuth.equals(M.relayPda) && m0.rewardRecipient.equals(M.split) && m0.fundingCfg === FC && m0.maxFrontBps === 0n && m0.statusName === "Active" && m0.tradeFeeBps === MP.tradeFeeBps,
+    `market ${M.MKT.toBase58().slice(0, 8)}… id ${m0.marketId}: oracleAuth = PDA["frly", relayCfg] ${M.relayPda.toBase58().slice(0, 8)}…, rewardRecipient = launcher split PDA, fundingCfg cap ${m0.maxFund8hBps} bps/8h, tradeFeeBps ${m0.tradeFeeBps}`);
+  // Activate refuses until the relay is initialised and the buffer pool exists (RED rows)
+  await expectFail("A0.relay-not-initialised", [actIx(M, M.RELAY)], [], LERR.badRelay, "Activate with a relay cfg that has no magic yet (owner = FeedRelay program, size ok)");
+  await send([M.init, M.pool], [M.relay.kp]);
+  const rc0 = parseRelayCfg(await acct(M.RELAY));
+  check("A0.relay-init-mode1", rc0.mode === 1 && rc0.market.equals(M.MKT) && rc0.marketId === m0.marketId && rc0.guardian.equals(protocolOwner.publicKey) && rc0.percolator.equals(P), `FeedRelay cfg ${M.RELAY.toBase58().slice(0, 8)}… mode 1, bound to the launched market and Core, guardian = launcher protocolOwner`);
+  { // wrong guardian: a relay guarded by the creator's chosen key is not the protocol's halt lever
+    const G = await mkRelayMarket({ guardian: stranger.publicKey }); await send(G.launchIxs, G.launchSigners); await send([G.init, G.pool], [G.relay.kp]);
+    await expectFail("A1.guardian-is-not-protocol", [actIx(G, G.RELAY)], [], LERR.badRelay, "relay guardian is a stranger, not the launcher's protocolOwner");
+    // relay of market M passed for market G
+    await expectFail("A1.relay-bound-to-other-market", [actIx(G, M.RELAY)], [], LERR.badRelay, "Activate market G with the relay cfg bound to market M");
+  }
+  { // source owner not allowlisted by this launcher
+    const B = await mkRelayMarket({ lcfg: LCFG_BADOWN }); await send(B.launchIxs, B.launchSigners); await send([B.init, B.pool], [B.relay.kp]);
+    await expectFail("A2.source-owner-not-allowed", [actIx(B, B.RELAY, LCFG_BADOWN)], [], LERR.feedNotAllowed, "relay source owner (mock Pyth) not on this launcher's allowlist");
+  }
+  { // default-compatible: a launcher without feedRelayProg treats the relay cfg as a wrong OracleAdapter
+    const N = await mkRelayMarket({ lcfg: LCFG_NORELAY }); await send(N.launchIxs, N.launchSigners); await send([N.init, N.pool], [N.relay.kp]);
+    await expectFail("A3.relay-class-off-by-default", [actIx(N, N.RELAY, LCFG_NORELAY)], [], LERR.badAdapter, "launcher with feedRelayProg = 0: a FeedRelay cfg is refused by the OracleAdapter path (913)");
+  }
+  await send([actIx(M, M.RELAY)], []);
+  const rA = parseMarketRecord(await acct(M.REC));
+  check("A4.activated-relay-class", rA.verified === 2 && rA.adapterCfg.equals(M.RELAY), `record verified ${rA.verified} (2 = FeedRelay class; OracleAdapter class stays 1), oracle cfg ${rA.adapterCfg.toBase58().slice(0, 8)}…`);
+  await expectFail("A4.activate-twice", [actIx(M, M.RELAY)], [], LERR.alreadyActive, "second Activate");
+
+  // ---------------- trade through the launched market, build a premium, crank through the relay
+  const tokFor = async (owner: PublicKey) => createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" });
+  const alice = Keypair.generate(), bob = Keypair.generate();
+  const aT = await tokFor(alice.publicKey), bT = await tokFor(bob.publicKey);
+  for (const t of [aT, bT]) await mintTo(conn, funder, MINT, t, funder, 1_000_000_000n, [], { commitment: "confirmed" });
+  const pA = await newProgAcct(P, PORTFOLIO_SIZE), pB = await newProgAcct(P, PORTFOLIO_SIZE);
+  await send([pA.ix, initPortfolio(P, { dex: DEX, portfolio: pA.kp.publicKey, owner: alice.publicKey }), pB.ix, initPortfolio(P, { dex: DEX, portfolio: pB.kp.publicKey, owner: bob.publicKey })], [pA.kp, alice, pB.kp, bob]);
+  const V = { dex: DEX, mint: MINT, vault: VAULT };
+  await send([depositCollateral(P, V, { portfolio: pA.kp.publicKey, depositor: alice.publicKey, sourceToken: aT, amount: 500_000_000n }), depositCollateral(P, V, { portfolio: pB.kp.publicKey, depositor: bob.publicKey, sourceToken: bT, amount: 500_000_000n })], [alice, bob]);
+  const crankIx = () => crank(RP, { cfg: M.RELAY, market: M.MKT, source: src.publicKey, relayPda: M.relayPda, percolator: P });
+  const tradeIx = (qty: bigint, execPrice?: bigint) => trade(P, { dex: DEX, market: M.MKT, longPortfolio: pA.kp.publicKey, longOwner: alice.publicKey, shortPortfolio: pB.kp.publicKey, shortOwner: bob.publicKey, mode: TRADE_MODE.OPEN, qty, execPrice });
+  await writeSource(src.publicKey, 100_000_000n);
+  await send([crankIx()], []); // empty market: relay price update with (fundSign, fundE6) = (0, 0)
+  const z = parseRelayCfg(await acct(M.RELAY));
+  check("R0.empty-market-crank", z.crankCount === 1n && z.cumFundE6 === 0n, `first Crank on the empty launched market landed, fundE6 0`);
+  const Q = 10_000_000n, execP = 100_040_000n; // exec 4 bps above the mark -> positive premium
+  for (let i = 0; i < 4; i++) {
+    const ixs = [crankIx(), tradeIx(Q / 4n, execP)];
+    try { await send(ixs, [alice, bob]); } catch { await sleep(600); await send(ixs, [alice, bob]); }
+  }
+  const pre = await acct(M.MKT), pm = parseMarket(pre);
+  check("R1.premium-built", pm.oiLong === Q && premOf(pre) > PREM_ZERO, `4 fills at exec ${execP} vs mark ${pm.markPrice}: Core premiumEwma +${premOf(pre) - PREM_ZERO} E6 (positive: mark above index)`);
+  const settled = async () => { await send([refreshLeg(P, { dex: DEX, market: M.MKT, portfolio: pA.kp.publicKey }), refreshLeg(P, { dex: DEX, market: M.MKT, portfolio: pB.kp.publicKey })], []); return { l: await eqOfP(pA.kp.publicKey), s: await eqOfP(pB.kp.publicKey) }; };
+  await waitUntilSlot((await slotNow()) + 40n);
+  const eq0 = await settled(), pre2 = await acct(M.MKT), pm2 = parseMarket(pre2), F0 = oracleFundingNetE6(pm2, MP.initPrice)!, cB = parseRelayCfg(await acct(M.RELAY));
+  await send([crankIx()], []);
+  const post = parseMarket(await acct(M.MKT)), cA = parseRelayCfg(await acct(M.RELAY)), F1 = oracleFundingNetE6(post, MP.initPrice)!, eq1 = await settled();
+  const dt = post.lastOracleSlot - pm2.lastOracleSlot, sent = cA.cumFundE6 - cB.cumFundE6;
+  const [wantSign, wantF, rate] = expectFund({ oldP: pm2.markPrice, prem: premOf(pre2), fundingCfg: FC, mult: 10_000n, dt, maxMove: pm2.maxMoveBps, diff: post.markPrice - pm2.markPrice, empty: false });
+  const tolyCap = oracleFundingCapE6(pm2, post.markPrice, post.lastOracleSlot); // Toly's CLI cap function, independent of ours
+  check("R2.funding-size-exact", sent === wantF && sent > 0n && post.markPrice === pm2.markPrice, `dt ${dt} slots: relay sent fundE6 ${sent} == formula ${wantF} (rate ${rate} E6/8h from premium ${premOf(pre2) - PREM_ZERO}, mult 1x)`);
+  check("R2.core-cap-respected", sent <= tolyCap, `fundE6 ${sent} <= Core fundCap ${tolyCap} (Toly's oracleFundingCapE6 at slot ${post.lastOracleSlot}); Core accepted the update`);
+  const atoms = (Q * wantF) / 1_000_000n, near = (x: bigint, y: bigint) => x >= y - 2n && x <= y + 2n;
+  check("R3.longs-pay-sign-and-money", wantSign === 0 && F1 - F0 === -wantF && near(eq1.l - eq0.l, -atoms) && near(eq1.s - eq0.s, atoms),
+    `premium > 0 => longs pay: Core K-index net funding ${F0} -> ${F1} (Δ ${F1 - F0}); long equity ${eq1.l - eq0.l}, short equity ${eq1.s - eq0.s} (want ∓${atoms} = qty·fundE6/1e6)`);
+  check("R3.conserved-between-sides", near((eq1.l - eq0.l) + (eq1.s - eq0.s), 0n), `long Δ + short Δ = ${(eq1.l - eq0.l) + (eq1.s - eq0.s)} atoms (dust ≤ 2)`);
+  await conservation("R3.conservation");
+
+  // ---------------- halt lever: guardian = launcher's protocolOwner
+  await expectFail("H0.creator-cannot-halt", [setHalt(RP, { cfg: M.RELAY, guardian: creator.publicKey, halt: true })], [creator], RERR.notGuardian, "the market creator tries to halt its own market");
+  await send([setHalt(RP, { cfg: M.RELAY, guardian: protocolOwner.publicKey, halt: true })], [protocolOwner]);
+  const lastBefore = parseMarket(await acct(M.MKT)).lastOracleSlot;
+  await expectFail("H1.crank-refused-while-halted", [crankIx()], [], RERR.halted, "launched market halted by the protocol key: Crank refused, Core's mark ages");
+  check("H1.core-untouched", parseMarket(await acct(M.MKT)).lastOracleSlot === lastBefore, `lastOracleSlot unchanged ${lastBefore}`);
+  await send([setHalt(RP, { cfg: M.RELAY, guardian: protocolOwner.publicKey, halt: false })], [protocolOwner]);
+  await send([crankIx()], []);
+  check("H2.unhalt-resumes", parseMarket(await acct(M.MKT)).lastOracleSlot > lastBefore, "after unhalt Crank lands again");
+  await conservation("Z.conservation-end");
+
+  const failed = rows.filter((x) => !x.ok).length;
+  const res = { launcher: LP.toBase58(), relay: RP.toBase58(), market: M.MKT.toBase58(), record: M.REC.toBase58(), relayCfg: M.RELAY.toBase58(), rows, passed: rows.length - failed, failed };
+  if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify(res, null, 1));
+  console.log(`\nLAUNCHER-RELAY E2E: ${rows.length - failed} ok / ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
+main().catch((e) => { console.error("FATAL", e?.message ?? e, (e?.logs ?? []).join("\n")); console.log(`\nLAUNCHER-RELAY E2E: ${rows.filter((x) => x.ok).length} ok / ${rows.filter((x) => !x.ok).length + 1} failed (fatal)`); process.exit(1); });

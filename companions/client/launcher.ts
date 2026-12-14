@@ -14,7 +14,7 @@ export const LERR = {
   progMismatch: 900, dexMismatch: 901, mintMismatch: 902, mktMismatch: 903, cfgMismatch: 904, badSplitPda: 905,
   feeTooLow: 906, badParams: 907, badDestination: 908, nothingAccrued: 909, birthMismatch: 910,
   badBufferAuth: 911, badInsuranceAuth: 912, badAdapter: 913, feedNotAllowed: 914, alreadyActive: 915,
-  vaultAlreadyBound: 916, badVault: 917,
+  vaultAlreadyBound: 916, badVault: 917, badRelay: 918,
 } as const;
 
 export function deriveSplitPda(launcher: PublicKey, record: PublicKey): [PublicKey, number] {
@@ -24,8 +24,11 @@ export function deriveSplitPda(launcher: PublicKey, record: PublicKey): [PublicK
 export function initLauncher(lp: PublicKey, a: {
   cfg: PublicKey; percolator: PublicKey; dex: PublicKey; protocolOwner: PublicKey; insuranceModule: PublicKey; oracleAdapter: PublicKey; percolatorVault: PublicKey;
   protocolBps: bigint; bufferBps: bigint; lpBps: bigint; minTradeFeeBps: bigint; bufCooldown: bigint; bufDelay: bigint; feedOwners: PublicKey[];
+  /** v4 (optional): the FeedRelay program; with it `activate` accepts a FeedRelay mode-1 cfg as the market's oracle (record.verified = 2). */
+  feedRelay?: PublicKey;
 }) {
-  const d = Buffer.alloc(184); // bytes 144..176: BetaGate pin slot (zero = no gate)
+  const d = Buffer.alloc(a.feedRelay ? 216 : 184); // bytes 144..176: BetaGate pin slot (zero = no gate)
+  if (a.feedRelay) a.feedRelay.toBuffer().copy(d, 184);
   d.writeBigUInt64LE(a.lpBps, 176);
   d.writeUInt8(0, 0);
   [a.protocolBps, a.bufferBps, a.minTradeFeeBps, a.bufCooldown, a.bufDelay].forEach((v, i) => d.writeBigUInt64LE(v, 8 + 8 * i));
