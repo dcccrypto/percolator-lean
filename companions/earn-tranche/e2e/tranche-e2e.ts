@@ -47,8 +47,7 @@ async function depositRow(id: string, t: Tranche, u: User, shareTok: PublicKey, 
   const before = await snap(t), usdcBefore = await tokBal(u.usdc), shBefore = await tokBal(shareTok);
   const r = await doDeposit(t, u, shareTok, cls, amount);
   const minted = (await tokBal(shareTok)) - shBefore, spent = usdcBefore - (await tokBal(u.usdc)), aEff = r.aEff, c0 = before.cfg;
-  const live = c0.seniorShares > c0.seniorDead;
-  const claim1 = c0.seniorClaim + model.claimBump(before.nav, c0.hwNav, c0.seniorClaim, c0.seniorTargetBps, live);
+  const claim1 = c0.seniorClaim + model.bump3(before.nav, c0.hwNav, c0.seniorClaim, c0.seniorTargetBps, c0.seniorShares, c0.seniorDead, c0.pendSenior);
   const vjPre = model.juniorVal(before.nav, claim1);
   const S = cls === Class.senior ? c0.seniorShares : c0.juniorShares, V = cls === Class.senior ? claim1 : vjPre;
   const want = S === 0n ? aEff - DEAD : model.mint(aEff, S, V);
@@ -92,9 +91,9 @@ async function main() {
   await send(await initIxs(T, ok), [T.cfgKp, T.receiptKp]);
   const c0 = await cfgOf(T);
   const rawCfg = v2.parseCfg((await acct(T.cfg))!);
-  check("S1.init", c0.version === 2 && rawCfg.pvVault.equals(VAULT) && rawCfg.pvReceipt.equals(T.receipt) && rawCfg.pvProgram.equals(PV) && rawCfg.percolator.equals(P)
+  check("S1.init", c0.version === 3 && rawCfg.pvVault.equals(VAULT) && rawCfg.pvReceipt.equals(T.receipt) && rawCfg.pvProgram.equals(PV) && rawCfg.percolator.equals(P)
     && c0.seniorTargetBps === 3000n && c0.juniorMinBps === 2000n && c0.withdrawDelay === 300n && c0.exitWindow === 150n && c0.seniorShares === 0n && c0.batchActive === 0n,
-    `cfg v2 ${T.cfg.toBase58().slice(0, 8)}…: pins Toly's vault, receipt, Core, PV; targetBps 3000 (pro-rata), minBps 2000, wd 300, window 150`);
+    `cfg v3 ${T.cfg.toBase58().slice(0, 8)}…: pins Toly's vault, receipt, Core, PV; targetBps 3000 (pro-rata), minBps 2000, wd 300, window 150`);
   check("S1.client-verify", v2.verifyTranche(rawCfg, pins, { percolator: P, pvProgram: PV }).length === 0 && v2.verifyTranche({ ...rawCfg, pvProgram: stranger.publicKey }, pins, { percolator: P, pvProgram: PV }).length > 0,
     "client verifyTranche: the live cfg passes; a cfg over another PV id is flagged");
   await expectRefused("S1.reinit-refused", [(await initIxs(T, ok))[2]], [T.cfgKp], "second InitTranche on the live cfg", async () => (await cfgOf(T)).seniorTargetBps === 3000n);
@@ -143,7 +142,7 @@ async function main() {
 
   await phase("Y", async () => {
   // ---------------- Y: Sync
-  { const stale = v2.sync(TP, { cfg: T.cfg, vault: VAULT, receipt: T.receipt, vaultPfl: T.pfl, percolator: P, markets: [] });
+  { const stale = v2.sync(TP, { cfg: T.cfg, vault: VAULT, receipt: T.receipt, vaultPfl: T.pfl, percolator: P, markets: [], seniorMint: T.sMint, juniorMint: T.jMint });
     await expectFail("Y0.sync-without-fresh-legs", [stale], [], 122, "Sync with the vault's open legs neither refreshed nor passed (PErr.stalePortfolioLeg)"); }
   const foreign = Keypair.generate();
   await send([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: foreign.publicKey, lamports: await rent(PV_RECEIPT_SIZE), space: PV_RECEIPT_SIZE, programId: PV })], [foreign]);
@@ -162,10 +161,10 @@ async function main() {
     goto("-2.0", "+2.0", "E1");
     await send(await syncIxs(T), []);
     const e1 = await snap(T);
-    const bump = model.claimBump(e1.nav, e0.cfg.hwNav, e0.cfg.seniorClaim, e0.cfg.seniorTargetBps);
+    const bump = model.bump3(e1.nav, e0.cfg.hwNav, e0.cfg.seniorClaim, e0.cfg.seniorTargetBps, e0.cfg.seniorShares, e0.cfg.seniorDead, e0.cfg.pendSenior);
     const gain = e1.nav - e0.cfg.hwNav;
     check("E1.gain-bumps-senior-claim-prorata", e1.nav > e0.cfg.hwNav && bump > 0n && near(e1.cfg.seniorClaim - e0.cfg.seniorClaim, bump) && e1.vj > e0.vj && (e1.cfg.seniorClaim - e0.cfg.seniorClaim) * e0.cfg.hwNav <= gain * e0.cfg.seniorClaim + e0.cfg.hwNav,
-      `E2: NAV ${U(e0.nav)} -> ${U(e1.nav)} (gain ${U(gain)} above hw ${U(e0.cfg.hwNav)}): claim ${U(e0.cfg.seniorClaim)} -> ${U(e1.cfg.seniorClaim)} (+${U(e1.cfg.seniorClaim - e0.cfg.seniorClaim)}, model ${U(bump)} = 30% of C/hw = ${(e0.cfg.seniorClaim * 100n) / e0.cfg.hwNav}% of the gain); Vj ${U(e0.vj)} -> ${U(e1.vj)}`);
+      `E2: NAV ${U(e0.nav)} -> ${U(e1.nav)} (gain ${U(gain)} above hw ${U(e0.cfg.hwNav)}): claim ${U(e0.cfg.seniorClaim)} -> ${U(e1.cfg.seniorClaim)} (+${U(e1.cfg.seniorClaim - e0.cfg.seniorClaim)}, model ${U(bump)} = 30% of C_free/hw, C_free = C on the free live senior shares); Vj ${U(e0.vj)} -> ${U(e1.vj)}`);
     await invariants(T, "E1.invariants", "after the gain");
     await conservation("E1.conservation");
     await send(await syncIxs(T), []); const e2 = await snap(T);
@@ -213,8 +212,9 @@ async function main() {
   await send(await launchIxs(T), []);
   const bc = await cfgOf(T), rcp = parsePvReceipt((await acct(T.receipt))!);
   const launchSlot = v2.parseCfg((await acct(T.cfg))!).batchLaunchSlot;
-  check("X2.launch", bc.batchActive === 1n && bc.batchEligible === 2n && rcp.pendingWithdrawShares === rcp.shares - 1n && bc.batchUnlock === model.batchUnlock(launchSlot, v0.withdrawDelaySlots, 300n, rcp.lastDepositSlot, v0.lockupSlots),
-    `LaunchBatch at ${launchSlot}: PV request of ${rcp.pendingWithdrawShares} = all receipt shares - 1; unlock ${bc.batchUnlock} == model; eligible ${bc.batchEligible}`);
+  const lq = await snap(T), wantReq = model.batchReq(bc.openClaim, lq.totSh, lq.cap, 2n, rcp.shares);
+  check("X2.launch", bc.batchActive === 1n && bc.batchEligible === 2n && near(rcp.pendingWithdrawShares, wantReq) && rcp.pendingWithdrawShares < rcp.shares - 1n && bc.batchUnlock === model.batchUnlock(launchSlot, v0.withdrawDelaySlots, 300n, rcp.lastDepositSlot, v0.lockupSlots),
+    `LaunchBatch at ${launchSlot}: PV request of ${rcp.pendingWithdrawShares} (model ceil(Σq ${U(bc.openClaim)} * T / cap) * 1.25 + 4 = ${wantReq}) of ${rcp.shares} receipt shares; unlock ${bc.batchUnlock} == model; eligible ${bc.batchEligible}`);
   await expectFail("X2.launch-twice", await launchIxs(T), [], TERR.batchBusy, "a second LaunchBatch while a batch is open");
   { const s = await snap(T); check("X2.nav-includes-batch", s.nav === model.pvValue(s.recSh, s.cap, s.totSh), "pool NAV still counts the batch's PV shares (the tickets are still in their class)"); }
   await expectFail("X3.complete-before-unlock", await completeIxs(T, tkA.publicKey, alice.kp.publicKey, alice.usdc, Class.senior), [], TERR.delayActive, "CompleteExit before the batch unlock (E5)");
@@ -223,9 +223,9 @@ async function main() {
   { const ub = await tokBal(alice.usdc), s0 = await snap(T);
     await send(await completeIxs(T, tkA.publicKey, alice.kp.publicKey, alice.usdc, Class.senior), []);
     const paid = (await tokBal(alice.usdc)) - ub, s1 = await snap(T);
-    const live = model.exit(half, s0.cfg.seniorShares, s0.vs), target = tka.claim < live ? tka.claim : live, delta = s0.nav - s1.nav;
-    check("X5.complete", paid > 0n && paid <= target && near(paid, target) && closed(await acct(tkA.publicKey)) && s1.cfg.seniorClaim === s0.cfg.seniorClaim - delta && s1.vj === s0.vj,
-      `paid ${U(paid)} ~ target min(claim ${U(tka.claim)}, live ${U(live)}); pool NAV -${U(delta)}, claim -${U(delta)}, junior value unchanged ${U(s1.vj)}; ticket closed`);
+    const live = model.exit(half, s0.cfg.seniorShares, s0.vs), target = model.target3(tka.claim, half, s0.cfg.seniorShares, s0.vs, s0.cfg.snapSS, s0.cfg.snapSV), delta = s0.nav - s1.nav;
+    check("X5.complete", paid > 0n && near(paid, target) && closed(await acct(tkA.publicKey)) && near(s0.cfg.seniorClaim - s1.cfg.seniorClaim, paid) && s1.cfg.seniorClaim + paid >= s0.cfg.seniorClaim && s1.vj === s0.vj,
+      `paid ${U(paid)} ~ target min(claim ${U(tka.claim)}, live ${U(live)}, launch share) ${U(target)}; pool NAV -${U(delta)}, claim ${U(s0.cfg.seniorClaim)} -> ${U(s1.cfg.seniorClaim)} (-target), junior value unchanged ${U(s1.vj)}; ticket closed`);
     check("X5.no-dilution-senior", nonDecr(s1.vs, s1.cfg.seniorShares, s0.vs, s0.cfg.seniorShares), `E3: Vs/Ss ${U(s0.vs)}/${s0.cfg.seniorShares} -> ${U(s1.vs)}/${s1.cfg.seniorShares}`);
     await invariants(T, "X5.invariants", "after CompleteExit"); await conservation("X5.conservation"); }
   { const t = await completeIxs(T, tkA.publicKey, alice.kp.publicKey, alice.usdc, Class.senior), u1 = await tokBal(alice.usdc);

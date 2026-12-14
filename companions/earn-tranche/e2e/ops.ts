@@ -19,6 +19,10 @@ import * as v1 from "../client/tranche-v1.js";
 
 export const ABI = Number(process.env.ABI ?? "2");
 export const isV2 = ABI === 2;
+/** the ELF under test with the v2-family client: 3 = v3 (default), 2 = the reviewed v2 ELF d01e5d3a (Sync / LaunchBatch
+ *  without the share mints; every other v3 change is an optional field the v2 ELF ignores) */
+export const ELF_V = Number(process.env.ELF_V ?? "3");
+const v3m = (t: Tranche) => (ELF_V >= 3 ? { seniorMint: t.sMint, juniorMint: t.jMint } : {});
 
 export type User = { kp: Keypair; usdc: PublicKey };
 export interface Tranche {
@@ -31,11 +35,13 @@ export interface Cfg {
   seniorTargetBps: bigint; juniorMinBps: bigint; withdrawDelay: bigint; navLast: bigint;
   pendSenior: bigint; pendJunior: bigint; batchActive: bigint; batchUnlock: bigint; batchEligible: bigint; openTickets: bigint; exitWindow: bigint;
   ticketOpen: bigint; pvProgram: PublicKey;
+  openClaim: bigint; snapSV: bigint; snapSS: bigint; snapJV: bigint; snapJS: bigint;
 }
 export function readCfg(b: Buffer): Cfg {
   if (isV2) { const c = v2.parseCfg(b); return { ...c, ticketOpen: c.openTickets }; }
   const c = v1.parseCfg(b);
-  return { ...c, pendSenior: 0n, pendJunior: 0n, batchActive: c.ticketOpen, batchUnlock: 0n, batchEligible: c.ticketOpen, openTickets: c.ticketOpen, exitWindow: 0n };
+  return { ...c, pendSenior: 0n, pendJunior: 0n, batchActive: c.ticketOpen, batchUnlock: 0n, batchEligible: c.ticketOpen, openTickets: c.ticketOpen, exitWindow: 0n,
+    openClaim: 0n, snapSV: 0n, snapSS: 0n, snapJV: 0n, snapJS: 0n };
 }
 export const TERR = isV2 ? v2.TERR : ({ ...v2.TERR, ...(v1.TERR as any) } as typeof v2.TERR); // v1 run: v2 codes for the rows v1 has no code for
 export const Class = v2.Class;
@@ -124,13 +130,13 @@ export async function requestIxs(t: Tranche, u: User, shareTok: PublicKey, ticke
 export async function launchIxs(t: Tranche) {
   const { pre, legs } = await fresh(true);
   const pvIx = pvRequestWithdraw(t.pvProg, { vault: t.vault, receipt: t.receipt, owner: t.pda, vaultPortfolio: t.pfl, percolatorProgram: P, shares: 1n, openLegMarkets: legs });
-  return [...pre, v2.launchBatch(TP, { cfg: t.cfg, pvProgram: t.pvProg, pvIx, pda: t.pda })];
+  return [...pre, v2.launchBatch(TP, { cfg: t.cfg, pvProgram: t.pvProg, pvIx, pda: t.pda, ...v3m(t) })];
 }
 export const closeIx = (t: Tranche) => v2.closeBatch(TP, { cfg: t.cfg, pvProgram: t.pvProg, vault: t.vault, receipt: t.receipt, pda: t.pda });
-export async function completeIxs(t: Tranche, ticket: PublicKey, ownerWallet: PublicKey, destTok: PublicKey, cls: number) {
+export async function completeIxs(t: Tranche, ticket: PublicKey, ownerWallet: PublicKey, destTok: PublicKey, cls: number, o: { maxPay?: bigint; ownerSigns?: boolean } = {}) {
   const { pre, legs, spotAlign } = await fresh(true);
   const pvIx = pvWithdraw(t.pvProg, VA, { vault: t.vault, receipt: t.receipt, owner: t.pda, vaultPortfolio: t.pfl, percolatorProgram: P, destToken: destTok, burnShares: 1n, openLegMarkets: legs, spotAlign });
-  if (isV2) return [...pre, v2.completeExit(TP, { cfg: t.cfg, ticket, ownerWallet, shareMint: cls === Class.senior ? t.sMint : t.jMint, pvProgram: t.pvProg, pvIx, pda: t.pda })];
+  if (isV2) return [...pre, v2.completeExit(TP, { cfg: t.cfg, ticket, ownerWallet, shareMint: cls === Class.senior ? t.sMint : t.jMint, pvProgram: t.pvProg, pvIx, pda: t.pda, ...o })];
   return [...pre, v1.completeExit(TP, { cfg: t.cfg, ticket, ownerWallet, pvProgram: t.pvProg, pvIx, pda: t.pda })];
 }
 export async function cancelIxs(t: Tranche, ticket: PublicKey, u: User, shareTok: PublicKey, cls: number) {
@@ -141,7 +147,7 @@ export async function cancelIxs(t: Tranche, ticket: PublicKey, u: User, shareTok
 }
 export async function syncIxs(t: Tranche, receipt = t.receipt) {
   const f = await fresh(true);
-  return [...f.pre, (isV2 ? v2.sync : v1.sync)(TP, { cfg: t.cfg, vault: t.vault, receipt, vaultPfl: t.pfl, percolator: P, markets: f.legs })];
+  return [...f.pre, (isV2 ? v2.sync : v1.sync)(TP, { cfg: t.cfg, vault: t.vault, receipt, vaultPfl: t.pfl, percolator: P, markets: f.legs, ...(isV2 ? v3m(t) : {}) })];
 }
 /** the batch unlock slot of v2 (or the ticket's own unlock on v1) */
 export async function unlockOf(t: Tranche, ticket: PublicKey): Promise<bigint> {

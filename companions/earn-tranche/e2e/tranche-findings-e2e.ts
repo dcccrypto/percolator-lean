@@ -165,10 +165,15 @@ async function main() {
     if (isV2) check("F2.deposit-at-maturity-refused", r === `refused ${TERR.depositWindow}`, `a deposit within PV's lockup of the batch unlock is refused (${r})`); }
   let carolPaid = 0n;
   { const u0 = await tokBal(carol.usdc);
-    const ok = await expectLand("F2.complete-after-stranger-deposit", await completeIxs(A, carolTicket.publicKey, carol.kp.publicKey, carol.usdc, Class.senior), [], "carol's matured exit right after a stranger's deposit (ATK1)");
+    let ok = false, landSlot = 0n;
+    try { const sig = await send(await completeIxs(A, carolTicket.publicKey, carol.kp.publicKey, carol.usdc, Class.senior), []); ok = true;
+      landSlot = BigInt((await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))?.slot ?? 0);
+      check("F2.complete-after-stranger-deposit", true, "carol's matured exit right after a stranger's deposit (ATK1): landed");
+    } catch (e: any) { check("F2.complete-after-stranger-deposit", false, `carol's matured exit right after a stranger's deposit (ATK1): REFUSED with ${customOf(e) ?? String(e?.message ?? e).slice(0, 160)}`); }
     carolPaid = (await tokBal(carol.usdc)) - u0;
-    const done = BigInt(await conn.getSlot("confirmed")), M = 300n + 1n, bound = reqSlot + 2n * M + 150n + 1n;
-    check("F2.exit-time-bounded", ok && done <= bound + 40n, `carol requested at ${reqSlot}, paid ${U(carolPaid)} at slot ${done} (bound r + 2M + W + 1 = ${bound}, + 40 slots of harness latency)`); }
+    // council r2 #6: the bound is checked at the slot the completion LANDED in (the transaction's own slot), no harness slack
+    const M = 300n + 1n, bound = reqSlot + 2n * M + 150n + 1n;
+    check("F2.exit-time-bounded", ok && landSlot > 0n && landSlot <= bound, `carol requested at ${reqSlot}, paid ${U(carolPaid)} in the transaction of slot ${landSlot} (bound r + 2M + W + 1 = ${bound}, no slack)`); }
   { const d = await depositIxs(A, mallory, mJ, Class.junior, D(1)); say(`mallory deposits again: ${await tryLand(d.ixs, d.signers)}`); }
   if (bobTicket) await expectLand("F2.second-exit-after-redeposit", await completeIxs(A, tB.publicKey, bob.kp.publicKey, bob.usdc, Class.junior), [], "bob's exit of the same batch after the stranger re-deposited (ATK3)");
   else check("F2.second-exit-after-redeposit", false, "bob could not queue an exit at all (F5)");

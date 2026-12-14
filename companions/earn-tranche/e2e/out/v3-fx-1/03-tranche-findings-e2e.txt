@@ -1,0 +1,58 @@
+tranche FINDINGS e2e ABI 2: RPC core HBiv58Tpat2g6uDUf1hPz7uxSX1bT5YnWWXs5W8ieDQq PV FT2zZWnBCmJamA33AAaSnxRgjjSgoW8UAKaFSJdb9r8R vault M1XTLWz9C3LNyNk8mMC3rcyezKDBvNi1wVz2QSsmcKu tranche Du8y8Kg5hCAptnPkjyPdh6y8r39SPXmPTtm937Fh7V4N
+ok   C0.core-hash: on-chain Core programdata sha256 8187a20723694156… == certified (d8dee78)
+ok   C0.vault-hash: on-chain PercolatorVault == certified c80adf988d004466…
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+    22:51:19.572 PV vault: lockup 150, withdrawDelay 300
+ok   P0.init-pins-by-stranger: InitPins signed by a stranger: refused with 1102 (want 1102)
+ok   P1.init-pins: pins PDA Bn6ALpxJ…: Core HBiv58Tp…, PV FT2zZWnB…
+ok   P2.re-pin-refused: second InitPins refused; pins unchanged
+    22:51:20.286 fake PV ErXUrbvRKGF31TVEqrQ2Tudn9agMVwcPCgFYUQixaeg7 (Toly's PV ELF at another address): vault 6sHG7KDC… initialised
+ok   F6.init-over-unpinned-pv-refused: InitTranche whose pvProg is a second PercolatorVault deployment (creator-supplied, not Toly's pinned id): refused with 1103 (want 1103)
+    22:51:31.539 mallory burned 1 junior + 1 senior share unit with plain SPL Burns: junior supply 10998998 -> 10998997
+ok   F1.junior-exit-after-burn: bob's junior RequestExit after a stranger burned 1 junior unit: landed
+ok   F1.junior-deposit-after-burn: junior deposit after the burn: landed
+ok   F1.senior-exit-after-burn: alice's senior RequestExit after a stranger burned 1 senior unit: landed
+ok   F1.burn-is-donation: class count = live supply + dead + pending: junior 10998995+1000+1000000 == 11999995, senior 19998997+1000+1000000 == 20999997
+ok   F1.cancel-after-burn: both tickets cancelled (shares re-minted 1:1): landed
+ok   F1.ledger-after-cancel: ledger == live count after the cancels
+ok   F5.second-ticket-while-one-open: bob queues an exit while carol's ticket is open (ATK2: v1 allowed one ticket per tranche): landed
+    22:51:47.536 carol cancel + re-request in one tx: landed
+ok   F5.queue-not-held-by-cancel-rerequest: alice queues an exit after carol's cancel + re-request in one transaction: landed
+    22:52:00.537 D: dave's junior ticket 13999299 shares, claim 13.999299
+ok   F2.batch-launched: A: one batch for 3 tickets (eligible 3), launched at 387, unlock 687 (>= launch + max(PV delay, wd) = +300)
+ok   F2.late-ticket-not-eligible: a ticket requested after the launch rides in the NEXT batch: refused with 1101 (want 1101)
+ok   F2.complete-before-unlock: CompleteExit before the batch unlock (E5): refused with 1012 (want 1012)
+ok   F2.close-while-tickets-pending: CloseBatch before every eligible ticket is done and before U + W: refused with 1104 (want 1104)
+ok   F2.deposit-in-window: deposit early in the batch (slot + lockup < U) lands: landed
+    22:52:09.293 waiting for slot 689 (A exits unlock 687; now 417)
+    22:52:29.295 waiting for slot 689 (A exits unlock 687; now 497)
+    22:52:49.297 waiting for slot 689 (A exits unlock 687; now 577)
+    22:53:09.300 waiting for slot 689 (A exits unlock 687; now 657)
+    22:53:23.538 mallory's $1 deposit after maturity: refused 1100
+ok   F2.deposit-at-maturity-refused: a deposit within PV's lockup of the batch unlock is refused (refused 1100)
+ok   F2.complete-after-stranger-deposit: carol's matured exit right after a stranger's deposit (ATK1): landed
+ok   F2.exit-time-bounded: carol requested at 317, paid 5.000000 in the transaction of slot 719 (bound r + 2M + W + 1 = 1070, no slack)
+    22:53:26.082 mallory deposits again: refused 1100
+ok   F2.second-exit-after-redeposit: bob's exit of the same batch after the stranger re-deposited (ATK3): landed
+ok   F2.third-exit: alice's exit of the same batch: landed
+ok   F2.batch-drained: eligible 0, open 0, pending 0/0
+ok   F2.close-then-deposit: a depositor closes the drained batch and deposits in one transaction: landed
+ok   F2.ledger: ledger == live count
+ok   F8.no-foreign-token-claim: mallory's Deposit pulling from alice's token account (alice approved the PDA): refused with 1013 (want 1013)
+ok   F4.senior-all-exit: carol exits all her live senior shares of F: landed
+    22:53:32.538 F after the senior exit: senior supply 0, shares 1000 (dead 1000), claim 0.001000
+    22:53:39.798 price driver goto BTC -3.0% ETH +3.0% (F4)
+    22:54:12.281 22:54:12.269 GOTO done: BTC -3.00% ($48500.000000) / ETH +3.00% ($1545.000000) @slot 908 after 32 s | conservation OK
+ok   F4.gain-seen: E NAV 100.001998 -> 104.083504 (gain above hw 4.081506)
+ok   F4.small-senior-bump-prorata: E: senior claim 1999 atoms of NAV 100.001998; gain 4.081506: bump 12 atoms (pro-rata cap 81)
+ok   F4.junior-gets-prorata: E: the junior keeps 4.081494 of the 4.081506 gain (>= its pro-rata share)
+ok   F4.dead-only-no-bump: F (live senior supply 0): NAV 20.000998 -> 20.817323 > hw 20.000999; senior claim 1000 -> 1000
+    22:54:16.047 price driver goto BTC +7.0% ETH -7.0% (F3)
+    22:56:02.631 22:56:02.617 GOTO done: BTC +7.00% ($53500.000000) / ETH -7.00% ($1395.000000) @slot 1350 after 106 s | conservation OK
+    22:56:03.787 D after the loss: NAV(all) 63.333676, claim 50.612201, junior(all) 12.721475; ticket's waterfall share 8.904587 (claim 13.999299)
+ok   F3.junior-ticket-completes: dave's junior ticket after the loss: landed
+ok   F3.junior-ticket-paid-le-waterfall-share: dave paid 8.904587 <= his junior class share 8.904587 after the loss (v1 paid PV pro-rata: the loss moved to the seniors)
+ok   F3.seniors-whole: senior claim 50.612201 -> 50.612201, senior value 50.612201 after the junior ticket was paid (junior left 3.816888)
+ok   Z.conservation-end: SPL 1971098414 == V 1971098414 == C+I+R+F+B 1971098414
+
+ABI 2: 38 ok, 0 failed

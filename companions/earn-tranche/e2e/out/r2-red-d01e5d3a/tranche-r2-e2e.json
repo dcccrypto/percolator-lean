@@ -1,0 +1,433 @@
+{
+ "elf": 2,
+ "rows": [
+  {
+   "id": "Q1.batch-request-sized-to-tickets",
+   "ok": false,
+   "detail": "one dust junior ticket (claim 0.049999 ~ 49911 PV shares): the batch queued 399343063 of 399343064 receipt shares (= 400.049998); the rest keeps earning PV reward slots (PV:878-889)"
+  },
+  {
+   "id": "Q1.dust-ticket-cannot-force-amm-exit",
+   "ok": true,
+   "detail": "a stranger's PV op 7 RequestVaultAmmExit after the dust ticket's batch: refused 517"
+  },
+  {
+   "id": "B1.gain-seen",
+   "ok": true,
+   "detail": "NAV 69.999999 -> 72.147910, gain above hw 2147911"
+  },
+  {
+   "id": "B1.no-bump-all-ticketed",
+   "ok": false,
+   "detail": "every live senior share is in carol's ticket (live supply 0, pending 49998999): bump 460266 atoms"
+  },
+  {
+   "id": "B2.bump-only-free-seniors",
+   "ok": false,
+   "detail": "gain 1258063: bump 285365 atoms vs the free seniors' cap 9205 (free claim 0.999999 of C 30.999998; 29.998999 shares ticketed)"
+  },
+  {
+   "id": "G1.gain-exit-paid-in-full",
+   "ok": false,
+   "detail": "vault GAINED while carol's senior ticket waited: paid 48511451 for claim 49999999 (-1488548 atoms)"
+  },
+  {
+   "id": "G1.class-charged-target",
+   "ok": false,
+   "detail": "senior claim 60.552318 -> 10.578228 (-49.974090, claim 49.999999); pool NAV -49.974090 (PV's forfeit on the burned shares stays with the junior)"
+  },
+  {
+   "id": "G1.stayer-not-diluted",
+   "ok": true,
+   "detail": "bob's senior claim per share 59.999998/59999998 -> 10.578228/9999999; senior whole (Vs == C)"
+  },
+  {
+   "id": "G1.junior-bears-forfeit",
+   "ok": false,
+   "detail": "junior 21.902436 -> 21.902436: pays PV's forfeit 1.462639 out of the gain it received on the ticketed shares"
+  },
+  {
+   "id": "G2.gain-junior-exit-paid-in-full",
+   "ok": false,
+   "detail": "vault GAINED while erin's junior ticket waited: paid 4847273 for claim 4999999"
+  },
+  {
+   "id": "G2.seniors-untouched",
+   "ok": true,
+   "detail": "senior claim 30.283565 -> 30.283565, senior value 30.283565"
+  },
+  {
+   "id": "B1.paid-in-full",
+   "ok": false,
+   "detail": "carol paid 48467808 for claim 49998999"
+  },
+  {
+   "id": "B1.residual-claim-is-dead-value",
+   "ok": false,
+   "detail": "after the only live senior left, the dead senior shares hold 493372 atoms (their value before: 1000); stranded 492372"
+  },
+  {
+   "id": "B2.dust-senior-no-windfall",
+   "ok": false,
+   "detail": "mallory (1 USDC free senior next to carol's 30 USDC ticket) holds 1.307785 after the gain and carol's exit (v2 bumped the ticketed claim and handed it to her)"
+  },
+  {
+   "id": "Q1.dust-ticket-paid",
+   "ok": false,
+   "detail": "the dust ticket is paid 48400 for claim 49999 from its small queue"
+  },
+  {
+   "id": "P1.partial-needs-owner",
+   "ok": false,
+   "detail": "a stranger's CompleteExit with maxPay 4.999874 (owner not signing): landed; ticket CLOSED"
+  },
+  {
+   "id": "P1.owner-partial",
+   "ok": false,
+   "detail": "alice takes 6.666499 of her 19.999498 ticket now (PV's per-withdraw exit gate): landed, paid 19356900; ticket CLOSED"
+  },
+  {
+   "id": "L1.loss-during-batch-senior-paid-claim",
+   "ok": false,
+   "detail": "vault LOST while carol's ticket waited (NAV 51.678789 -> 51.678789): paid 29998998 for claim 29998999 (the junior absorbs the loss; the queue's 25% buffer covered the live-price burn)"
+  },
+  {
+   "id": "L1.junior-absorbed",
+   "ok": true,
+   "detail": "junior 21.678790 -> 20.045516, senior whole"
+  },
+  {
+   "id": "L2.upside-frozen-at-launch",
+   "ok": false,
+   "detail": "erin's junior ticket: claim 9.999999 at request, 0.000000 at the launch (after a loss), 10.009271 live at completion (after a gain): paid 9680608 = the launch value (PV freezes the batch's upside the same way)"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 2301402635 == V 2301402635 == C+I+R+F+B 2301402635"
+  }
+ ],
+ "failed": 15,
+ "cuRows": [
+  {
+   "op": "InitPins",
+   "cu": 4636,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22627,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22654,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22579,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22545,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22587,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13831,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22627,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11723,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22627,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22654,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22625,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22547,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13869,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22627,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22627,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11769,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11723,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 12660,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11789,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11789,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24503,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11789,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24502,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24558,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24558,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24557,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24558,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24503,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22586,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22556,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22598,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13842,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14594,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 25665,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 12660,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24502,
+   "legacy": true
+  }
+ ]
+}

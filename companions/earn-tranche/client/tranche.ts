@@ -1,5 +1,6 @@
 /**
- * Client for Companions.EarnTranche v2 (earn_tranche.so): instruction builders + account parsers + `verifyTranche`.
+ * Client for Companions.EarnTranche v3 (earn_tranche.so; council lean-earn-r2 fixes; the v2 ABI is a strict subset, so
+ * this client also drives the reviewed v2 ELF d01e5d3a for the fail-first rows): instruction builders + account parsers + `verifyTranche`.
  * Account orders and data layouts mirror Companions/EarnTranche.lean (CfgOff, TktOff, PinsOff, handler docs).
  *
  * The PV-facing part of Deposit / LaunchBatch / CompleteExit is NOT re-implemented here: it is the instruction Toly's own
@@ -28,7 +29,7 @@ export const TERR = {
   impaired: 1006, coverViolated: 1007, sharesZero: 1008, slippage: 1009, batchBusy: 1010, ticketMismatch: 1011,
   delayActive: 1012, badDestination: 1013, supplyMismatch: 1014, navMismatch: 1015, exitTooSmall: 1016,
   lastPvShare: 1017, badTail: 1018, notPending: 1019, depositWindow: 1100, notEligible: 1101, notUpgradeAuth: 1102,
-  badPins: 1103, batchOpen: 1104, noTickets: 1105,
+  badPins: 1103, batchOpen: 1104, noTickets: 1105, queueShort: 1106,
 } as const;
 export const Class = { senior: 0, junior: 1 } as const;
 const BPF_UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
@@ -69,9 +70,12 @@ export function initTranche(tp: PublicKey, a: {
     r(a.seniorMint), r(a.juniorMint), r(a.pda), r(a.pvPortfolio), r(a.pins ?? derivePins(tp)[0])] });
 }
 
-export function sync(tp: PublicKey, a: { cfg: PublicKey; vault: PublicKey; receipt: PublicKey; vaultPfl: PublicKey; percolator: PublicKey; markets: PublicKey[] }) {
+/** v3: pass both share mints (Sync re-reads both classes' live supply, council r2 #6); without them = the v2 layout. */
+export function sync(tp: PublicKey, a: { cfg: PublicKey; vault: PublicKey; receipt: PublicKey; vaultPfl: PublicKey; percolator: PublicKey; markets: PublicKey[];
+  seniorMint?: PublicKey; juniorMint?: PublicKey }) {
+  const mints = a.seniorMint && a.juniorMint ? [r(a.seniorMint), r(a.juniorMint)] : [];
   return new TransactionInstruction({ programId: tp, data: Buffer.from([2]), keys: [
-    w(a.cfg), r(a.vault), r(a.receipt), r(a.vaultPfl), r(a.percolator), ...a.markets.map((m) => r(m))] });
+    w(a.cfg), ...mints, r(a.vault), r(a.receipt), r(a.vaultPfl), r(a.percolator), ...a.markets.map((m) => r(m))] });
 }
 
 /** `pvIx` = Toly's `pvDeposit(PV, ..., { owner: pda, sourceToken: <the user's own quote token account>, ... })`.
@@ -99,18 +103,24 @@ export function requestExit(tp: PublicKey, a: {
 }
 
 /** `pvIx` = Toly's `pvRequestWithdraw(PV, { owner: pda, shares: <ignored>, ... })` (the program sets the shares). */
-export function launchBatch(tp: PublicKey, a: { cfg: PublicKey; pvProgram: PublicKey; pvIx: TransactionInstruction; pda: PublicKey }) {
-  return new TransactionInstruction({ programId: tp, data: Buffer.from([6]), keys: [w(a.cfg), r(a.pvProgram), ...pvTail(a.pvIx, a.pda)] });
+/** v3: pass both share mints (the launch snapshot uses both classes' live counts); without them = the v2 layout. */
+export function launchBatch(tp: PublicKey, a: { cfg: PublicKey; pvProgram: PublicKey; pvIx: TransactionInstruction; pda: PublicKey; seniorMint?: PublicKey; juniorMint?: PublicKey }) {
+  const mints = a.seniorMint && a.juniorMint ? [r(a.seniorMint), r(a.juniorMint)] : [];
+  return new TransactionInstruction({ programId: tp, data: Buffer.from([6]), keys: [w(a.cfg), ...mints, r(a.pvProgram), ...pvTail(a.pvIx, a.pda)] });
 }
 
 export function closeBatch(tp: PublicKey, a: { cfg: PublicKey; pvProgram: PublicKey; vault: PublicKey; receipt: PublicKey; pda: PublicKey }) {
   return new TransactionInstruction({ programId: tp, data: Buffer.from([7]), keys: [w(a.cfg), r(a.pvProgram), w(a.vault), w(a.receipt), r(a.pda)] });
 }
 
-/** `pvIx` = Toly's `pvWithdraw(PV, VA, { owner: pda, destToken: <ticket owner's token account>, burnShares: <ignored>, ... })`. */
-export function completeExit(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicKey; ownerWallet: PublicKey; shareMint: PublicKey; pvProgram: PublicKey; pvIx: TransactionInstruction; pda: PublicKey }) {
-  return new TransactionInstruction({ programId: tp, data: Buffer.from([4]), keys: [
-    w(a.cfg), w(a.ticket), w(a.ownerWallet), r(a.shareMint), r(a.pvProgram), ...pvTail(a.pvIx, a.pda)] });
+/** `pvIx` = Toly's `pvWithdraw(PV, VA, { owner: pda, destToken: <ticket owner's token account>, burnShares: <ignored>, ... })`.
+ *  v3: optional `maxPay` (> 0: pay at most this now; the ticket owner must sign, `ownerSigns`). */
+export function completeExit(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicKey; ownerWallet: PublicKey; shareMint: PublicKey; pvProgram: PublicKey; pvIx: TransactionInstruction; pda: PublicKey;
+  maxPay?: bigint; ownerSigns?: boolean }) {
+  const d = a.maxPay !== undefined ? Buffer.alloc(9) : Buffer.from([4]);
+  if (a.maxPay !== undefined) { d.writeUInt8(4, 0); d.writeBigUInt64LE(a.maxPay, 1); }
+  return new TransactionInstruction({ programId: tp, data: d, keys: [
+    w(a.cfg), w(a.ticket), w(a.ownerWallet, !!a.ownerSigns), r(a.shareMint), r(a.pvProgram), ...pvTail(a.pvIx, a.pda)] });
 }
 
 export function cancelExit(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicKey; user: PublicKey; shareMint: PublicKey; userShareTok: PublicKey; pda: PublicKey }) {
@@ -126,9 +136,10 @@ export interface TrancheCfg {
   seniorClaim: bigint; hwNav: bigint; navLast: bigint; lastSyncSlot: bigint;
   batchActive: bigint; batchLaunchSeq: bigint; batchUnlock: bigint; batchEligible: bigint; exitWindow: bigint; ticketSeq: bigint;
   pendSenior: bigint; pendJunior: bigint; openTickets: bigint; batchLaunchSlot: bigint; batchCount: bigint;
+  openClaim: bigint; snapSV: bigint; snapSS: bigint; snapJV: bigint; snapJS: bigint;
 }
 export function parseCfg(b: Buffer): TrancheCfg {
-  if (b.length !== TRANCHE_CFG_SIZE || b.readUInt32LE(0) !== 0x4e525445) throw new Error("not a TrancheCfg v2");
+  if (b.length !== TRANCHE_CFG_SIZE || b.readUInt32LE(0) !== 0x4e525445) throw new Error("not a TrancheCfg v2/v3");
   const k = (o: number) => new PublicKey(b.subarray(o, o + 32)), u = (o: number) => b.readBigUInt64LE(o);
   return {
     version: b[4], pdaBump: b[5], percolator: k(8), dex: k(40), quoteMint: k(72), pvProgram: k(104), pvVault: k(136), pvReceipt: k(168),
@@ -136,6 +147,7 @@ export function parseCfg(b: Buffer): TrancheCfg {
     seniorShares: u(320), juniorShares: u(328), seniorDead: u(336), juniorDead: u(344), seniorClaim: u(352), hwNav: u(360),
     navLast: u(368), lastSyncSlot: u(376), batchActive: u(384), batchLaunchSeq: u(392), batchUnlock: u(400), batchEligible: u(408),
     exitWindow: u(416), ticketSeq: u(424), pendSenior: u(432), pendJunior: u(440), openTickets: u(448), batchLaunchSlot: u(456), batchCount: u(464),
+    openClaim: u(472), snapSV: u(480), snapSS: u(488), snapJV: u(496), snapJS: u(504),
   };
 }
 export interface Ticket { cls: number; cfg: PublicKey; owner: PublicKey; shares: bigint; claim: bigint; paid: bigint; requestSlot: bigint; ticketNo: bigint }
@@ -154,7 +166,7 @@ export function parsePins(b: Buffer): Pins | null {
  *  program ids equal the on-chain pins AND the ids the app expects (Toly's deployment on this cluster). */
 export function verifyTranche(cfg: TrancheCfg, pins: Pins | null, expect: { percolator: PublicKey; pvProgram: PublicKey }): string[] {
   const p: string[] = [];
-  if (cfg.version !== 2) p.push(`cfg version ${cfg.version} != 2`);
+  if (cfg.version !== 3) p.push(`cfg version ${cfg.version} != 3`);
   if (!pins) p.push("no InitPins singleton for this tranche program");
   else {
     if (!pins.percolator.equals(expect.percolator)) p.push(`pinned Core ${pins.percolator.toBase58()} != expected ${expect.percolator.toBase58()}`);
@@ -173,6 +185,19 @@ export const model = {
   /** v2: pro-rata bump `floor(floor(gain * C / hw) * bps / 1e4)`, 0 with no live senior share */
   claimBump: (nav: bigint, hw: bigint, claim: bigint, bps: bigint, liveSenior = true) =>
     (!liveSenior || hw === 0n || nav <= hw ? 0n : (((nav - hw) * claim) / hw * bps) / 10_000n),
+  /** v3 (`bumpFreeNat`): the bump on the FREE live seniors' claim `floor(C * (S - dead - pend) / S)`; 0 with none */
+  bump3: (nav: bigint, hw: bigint, claim: bigint, bps: bigint, ss: bigint, sd: bigint, pend: bigint) => {
+    const free = ss - sd - pend; if (free <= 0n || hw === 0n || nav <= hw || ss === 0n) return 0n;
+    return ((((nav - hw) * ((claim * free) / ss)) / hw) * bps) / 10_000n;
+  },
+  /** v3 ticket target (`target3`): min(claim, live class share, class share at the batch launch) */
+  target3: (q: bigint, s: bigint, S: bigint, V: bigint, sS: bigint, sV: bigint) => {
+    const live = (s * V) / S, l0 = sS === 0n ? 0n : (s * sV) / sS, m = live < l0 ? live : l0; return q < m ? q : m;
+  },
+  /** v3 batch request (`batchReqNat`): min(need + need/4 + nOpen + 2, R - 1), need = ceil(Q*T/cap) */
+  batchReq: (Q: bigint, T: bigint, cap: bigint, nOpen: bigint, R: bigint) => {
+    const need = (Q * T + cap - 1n) / cap, x = need + need / 4n + nOpen + 2n; return x < R - 1n ? x : R - 1n;
+  },
   mint: (a: bigint, S: bigint, V: bigint) => (a * S) / V,
   exit: (s: bigint, S: bigint, V: bigint) => (s * V) / S,
   freeVal: (v: bigint, S: bigint, pend: bigint) => (S === 0n ? 0n : (v * (S - pend)) / S),
