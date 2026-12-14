@@ -1,0 +1,28 @@
+== noexpiry: BTRANCHE E2E: 68 ok / 2 failed (fatal)  ELF bda68c3b8d343640
+FAIL X4.held-ticket-expired: ticket matured at slot 361 and was held past the 10-slot window (now 373): LANDED, expected 1080
+FATAL Simulation failed. 
+== nocap: BTRANCHE E2E: 100 ok / 1 failed  ELF 9c7fb7149da76489
+FAIL X6.alice-exit-capped: alice redeemed 99999000 shares: live value 87.498687 (with the 3.0 donation that arrived while she was pending) > value at request 85.623715; paid min = 85.623715 -> IM paid
+== nodeficit: BTRANCHE E2E: 100 ok / 1 failed  ELF 350dacd4885b19fd
+FAIL L5.deposit-refused-while-deficit: erin would mint at sv/ss = 136.999315/160000000 and take part of the 39.000605 restoration owed to alice and bob: refused with 1069 (want 1081)
+== nopins: BTRANCHE E2E: 99 ok / 2 failed  ELF 2ad481c6b2708833
+FAIL B0.unpinned-im: imProg = another program (Toly's oracle adapter) instead of the pinned IM: refused with 1065 (want 1060)
+FAIL B0.unpinned-launcher: launcherProg = another program (Toly's vault) instead of the pinned launcher: refused with 1066 (want 1060)
+== nofloors: BTRANCHE E2E: 94 ok / 7 failed  ELF fa0c71ec4d8355f0
+FAIL B0.floor-minbps-0: juniorMinBps 0 (no cushion): LANDED, expected 1068
+FAIL B0.floor-minbps-999: juniorMinBps 999 < floor 1000: LANDED, expected 1068
+FAIL B0.floor-junior-faster: juniorDelay 39 < exitDelay 40: LANDED, expected 1068
+FAIL B0.floor-junior-delay-0: juniorDelay 0: LANDED, expected 1068
+FAIL B0.floor-exit-delay-19: exitDelay 19 < floor 20: LANDED, expected 1068
+FAIL B0.floor-window-0: exitWindow 0: LANDED, expected 1068
+FAIL B0.floor-window-wide: exitWindow 11 > exitDelay 40 / 4: LANDED, expected 1068
+== nopendcushion: BTRANCHE E2E: 86 ok / 2 failed (fatal)  ELF 3f9a0bee46d0457d
+FAIL K3b.cushion-excludes-pending-junior: senior deposit relying on junior capital that is queued to leave: LANDED, expected 1069
+FATAL Simulation failed. 
+== deadgain (first run, before X11b was tightened: the junior deficit masked it): 101 ok / 0 failed  ELF dd38d94dab7cf761
+
+== deadgain (rerun on the final e2e): BTRANCHE E2E: 100 ok / 1 failed  ELF dd38d94dab7cf761
+FAIL X11b.dead-shares-take-no-gain: donation 19.325027 (junior deficit 17.325027 + 2.0) with only the dead shares left: junior +17.724771 (all of the NAV gain 19.323746), dead-share sv unchanged 16000
+== nopins via findings e2e (the real attack: 2nd IM + 2nd launcher deployments): FINDINGS E2E (ABI 2): 16 ok / 1 failed
+FAIL F4.cfg-over-fake-im-and-launcher-refused: InitTranche with imProg = a 2nd IM deployment, launcherProg = a 2nd launcher deployment (record verified by the fake launcher): LANDED (want 1060); then junior deposit landed, alice's senior deposit through the fa
+DONE

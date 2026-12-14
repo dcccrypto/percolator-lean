@@ -25,8 +25,7 @@ variant('BtNoJuniorFirst', [("""    let dj := if jv <= loss then jv else loss
 variant('BtNoRatio', [("""  if minBps > 0 then
     SolanaM.require (svAfter <= (← mulDiv64 jv 10_000 minBps)) BErr.ratioBreached""","""  if minBps > 0 then
     pure ()""")])
-variant('BtNoDelay', [("  SolanaM.require ((← getSlot) >= (← loadU64 rData RecOff.unlock)) BErr.timerActive\n","  -- (mutant: timer not checked)\n"),
-                      ("  SolanaM.require ((← getSlot) >= (← loadU64 cData CfgOff.jUnlock)) BErr.timerActive\n","  -- (mutant: timer not checked)\n")])
+variant('BtNoDelay', [("  SolanaM.require (now >= unlock) BErr.timerActive\n","  -- (mutant: timer not checked)\n")])   # v2: one shared requireTicketLive
 variant('BtNoCreator', [("  requireKeyEq (lData + LrecOff.creator) (AccountView.keyPtr jOwner) BErr.notJuniorOwner\n","  -- (mutant: creator not checked)\n")])
 variant('BtNoPoolPin', [("  pin pool cData CfgOff.pool BErr.pinMismatch\n  pin mkt cData CfgOff.mkt BErr.pinMismatch\n  let v ← syncNow","  pin mkt cData CfgOff.mkt BErr.pinMismatch\n  let v ← syncNow"),
                         ("  pin pool cData CfgOff.pool BErr.pinMismatch\n  pin mkt cData CfgOff.mkt BErr.pinMismatch\n  pin dex","  pin mkt cData CfgOff.mkt BErr.pinMismatch\n  pin dex")])

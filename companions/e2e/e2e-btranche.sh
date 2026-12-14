@@ -21,7 +21,7 @@ source $REAL_HOME/leanmig/e2e/env.sh
 export KEYS=$REAL_HOME/leanmig/keys/companions-local-$LABEL OUT=$C/e2e/out/$LABEL   # per-label keys: concurrent runs never share a key dir
 export UB_PINS=$OUT/pins-built.json V2_KEY_DIR=$KEYS V2_MANIFEST=$OUT/manifest.json R9_MANIFEST=$OUT/manifest.json R9_KEY_DIR=$KEYS R9_SCRATCH=$OUT/scratch LIQ_OUT=$OUT/bed UB_OUT=$OUT/journey
 LAUNCHER_SO=${LAUNCHER_SO:-$C/build/percolator_launcher.so}
-BTRANCHE_SO=${BTRANCHE_SO:-$C/build/percolator_buffer_tranche.so}; export EXTRA_PROGRAMS="btranche=$BTRANCHE_SO" TEST=${TEST:-btranche-e2e.ts}
+BTRANCHE_SO=${BTRANCHE_SO:-$C/build/percolator_buffer_tranche.so}; export EXTRA_PROGRAMS="btranche=$BTRANCHE_SO ${BT_EXTRA:-}" TEST=${TEST:-btranche-e2e.ts}   # BT_EXTRA: more "name=/path.so" programs (findings e2e)
 AGAVE=$REAL_HOME/leanmig/tools/agave-4.4.2-dl/solana-release/bin; SURF=$REAL_HOME/leanmig/tools/surfpool-1.10.0/surfpool
 mkdir -p $C/e2e/out; LOG=$C/e2e/out/run-$LABEL-$(date +%Y%m%d-%H%M%S).log; exec > >(tee -a $LOG) 2>&1
 T0=$(date +%s); say() { echo "[$(date -u +%T) +$(( $(date +%s)-T0 ))s] $*"; }

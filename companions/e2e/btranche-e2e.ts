@@ -30,7 +30,7 @@ import {
 import {
   BT_CFG_SIZE, BT_REC_SIZE, BT_DEAD_SHARES, BERR, deriveTranchePda, initTranche, depositSenior, depositJunior, sync, requestExit, cancelExit,
   completeExit, juniorRequest, juniorCancel, juniorComplete, closeReceipt, parseTrCfg, parseTrReceipt, settle, seniorMint, seniorRedeem, claimOut,
-  liveNavOf, type TrEnv, type Led,
+  liveNavOf, type TrEnv, type Led, initPins, derivePinsPda, parsePins, seniorExit, juniorExit, hasRealSenior, verifyTranche, readTranche,
 } from "../client/btranche.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
@@ -129,6 +129,15 @@ async function main() {
   check("M0.launched", rA.verified === 1 && rA.creator.equals(creator.publicKey) && m0.bufferAuth!.equals(POOL) && pl0.poolKind === 1 && pl0.cooldownSlots === 0n && pl0.withdrawDelaySlots === 0n && pl0.marketId === m0.marketId,
     `market ${MKT.toBase58().slice(0, 8)}… id ${m0.marketId}: record verified ${rA.verified} creator ${creator.publicKey.toBase58().slice(0, 8)}…, bufferAuth = IM kind-1 pool ${POOL.toBase58().slice(0, 8)}… cooldown 0 delay 0`);
 
+  // ---------------- P: the program-id pins (v2, council r1 #4): once per cluster, by the tranche program's upgrade authority (the deployer = funder)
+  const [PINS] = derivePinsPda(BT);
+  await expectFail("P0.pins-not-upgrade-authority", [initPins(BT, { authority: stranger.publicKey, percProg: P, imProg: IM, launcherProg: LP })], [stranger], BERR.notUpgradeAuth, "a stranger tries to pin the program ids");
+  await expectFail("P0.pins-not-a-program", [initPins(BT, { authority: funder.publicKey, percProg: P, imProg: stranger.publicKey, launcherProg: LP })], [], BERR.progMismatch, "IM slot = a wallet, not an executable program");
+  await send([initPins(BT, { authority: funder.publicKey, percProg: P, imProg: IM, launcherProg: LP })], []);
+  { const pn = parsePins(await acct(PINS));
+    check("P1.pins", pn.percProg.equals(P) && pn.imProg.equals(IM) && pn.launcherProg.equals(LP), `pins PDA ${PINS.toBase58().slice(0, 8)}…: Core ${P.toBase58().slice(0, 8)}…, IM ${IM.toBase58().slice(0, 8)}…, launcher ${LP.toBase58().slice(0, 8)}… (upgrade authority signed)`); }
+  await expectFail("P2.pins-once", [initPins(BT, { authority: funder.publicKey, percProg: P, imProg: OA, launcherProg: LP })], [], null, "a second InitPins (re-pin to another IM)");
+
   // ---------------- token accounts
   const trCfg = await newProgAcct(BT, BT_CFG_SIZE);
   const [PDA] = deriveTranchePda(BT, trCfg.kp.publicKey);
@@ -139,14 +148,14 @@ async function main() {
   for (const t of [creatorTok, aliceTok, bobTok, strangerTok, daveTok, carolTok, donorTok, erinTok, frankTok]) await mintTo(conn, funder, MINT, t, funder, 2_000_000_000n, [], { commitment: "confirmed" });
 
   // ---------------- B0: InitTranche refusals
-  const PARAMS = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 25n, juniorDelay: 25n, minDeposit: 1_000_000n };
+  const PARAMS = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, juniorDelay: 48n, minDeposit: 1_000_000n, exitWindow: 10n };
   const imRecNew = () => newProgAcct(IM, MODULE_INS_RECEIPT_SIZE);
-  const initWith = async (o: { cfg?: { kp: Keypair; ix: TransactionInstruction }; pool?: PublicKey; market?: PublicKey; record?: PublicKey; juniorOwner?: Keypair; stagingTok?: PublicKey; params?: typeof PARAMS; imRec?: { kp: Keypair; ix: TransactionInstruction } | null }) => {
+  const initWith = async (o: { cfg?: { kp: Keypair; ix: TransactionInstruction }; pool?: PublicKey; market?: PublicKey; record?: PublicKey; juniorOwner?: Keypair; stagingTok?: PublicKey; params?: typeof PARAMS; imRec?: { kp: Keypair; ix: TransactionInstruction } | null; imProg?: PublicKey; launcherProg?: PublicKey }) => {
     const cfg = o.cfg ?? await newProgAcct(BT, BT_CFG_SIZE); const imr = o.imRec === undefined ? await imRecNew() : o.imRec;
     const market = o.market ?? MKT;
     const [pda] = deriveTranchePda(BT, cfg.kp.publicKey);
     const jo = o.juniorOwner ?? creator;
-    const ix = initTranche({ prog: BT, cfg: cfg.kp.publicKey, percProg: P, imProg: IM, pool: o.pool ?? POOL, market, dex: DEX, mint: MINT, launcherProg: LP, record: o.record ?? L.rec,
+    const ix = initTranche({ prog: BT, cfg: cfg.kp.publicKey, percProg: P, imProg: o.imProg ?? IM, pool: o.pool ?? POOL, market, dex: DEX, mint: MINT, launcherProg: o.launcherProg ?? LP, record: o.record ?? L.rec,
       juniorOwner: jo.publicKey, staging: o.stagingTok ?? staging, imReceipt: imr ? imr.kp.publicKey : stranger.publicKey, tokenProgram: TOKEN_PROGRAM, params: o.params ?? PARAMS });
     return { cfg, imr, pda, jo, ixs: [cfg.ix, ...(imr ? [imr.ix] : []), ix], signers: [cfg.kp, ...(imr ? [imr.kp] : []), jo] };
   };
@@ -174,6 +183,27 @@ async function main() {
     const wrong = await newProgAcct(BT, MODULE_INS_RECEIPT_SIZE);
     const t = await initWith({ cfg, stagingTok: st, imRec: wrong });
     await expectFail("B0.im-receipt-not-im-owned", t.ixs, t.signers, BERR.badImReceipt, "the receipt slot is a fresh 136 B account owned by the tranche program, not by Toly's InsuranceModule"); }
+  // v2 floors (council r1 #1): no 0 cushion, no 0 delay, the junior never faster than the seniors, a window <= delay/4
+  for (const [id, pp, why] of [
+    ["B0.floor-minbps-0", { ...PARAMS, juniorMinBps: 0n }, "juniorMinBps 0 (no cushion)"],
+    ["B0.floor-minbps-999", { ...PARAMS, juniorMinBps: 999n }, "juniorMinBps 999 < floor 1000"],
+    ["B0.floor-junior-faster", { ...PARAMS, juniorDelay: 39n }, "juniorDelay 39 < exitDelay 40"],
+    ["B0.floor-junior-delay-0", { ...PARAMS, juniorDelay: 0n }, "juniorDelay 0"],
+    ["B0.floor-exit-delay-19", { ...PARAMS, exitDelay: 19n, juniorDelay: 48n, exitWindow: 4n }, "exitDelay 19 < floor 20"],
+    ["B0.floor-window-0", { ...PARAMS, exitWindow: 0n }, "exitWindow 0"],
+    ["B0.floor-window-wide", { ...PARAMS, exitWindow: 11n }, "exitWindow 11 > exitDelay 40 / 4"],
+  ] as const) {
+    const cfg = await newProgAcct(BT, BT_CFG_SIZE); const [p2] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(p2);
+    const t = await initWith({ cfg, stagingTok: st, params: pp as typeof PARAMS });
+    await expectFail(id, t.ixs, t.signers, BERR.badParams, why);
+  }
+  // v2 pins (council r1 #4): a cfg of this program can only name the pinned Core / IM / launcher
+  { const cfg = await newProgAcct(BT, BT_CFG_SIZE); const [p2] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(p2);
+    const t = await initWith({ cfg, stagingTok: st, imProg: OA });
+    await expectFail("B0.unpinned-im", t.ixs, t.signers, BERR.progMismatch, "imProg = another program (Toly's oracle adapter) instead of the pinned IM"); }
+  { const cfg = await newProgAcct(BT, BT_CFG_SIZE); const [p2] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(p2);
+    const t = await initWith({ cfg, stagingTok: st, launcherProg: PVP });
+    await expectFail("B0.unpinned-launcher", t.ixs, t.signers, BERR.progMismatch, "launcherProg = another program (Toly's vault) instead of the pinned launcher"); }
 
   // ---------------- B1: InitTranche OK
   const imRec = await imRecNew();
@@ -182,8 +212,10 @@ async function main() {
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: POOL, dex: DEX, market: MKT, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   let c = parseTrCfg(await acct(env.cfg));
   check("B1.init", c.market.equals(MKT) && c.pool.equals(POOL) && c.juniorOwner.equals(creator.publicKey) && c.record.equals(L.rec) && c.launcherProg.equals(LP) && c.staging.equals(staging) && c.imReceipt.equals(imRec.kp.publicKey)
-    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 25n && c.juniorDelay === 25n && c.sv === 0n && c.jv === 0n && c.claim === 0n && c.seniorShares === 0n,
-    `tranche ${env.cfg.toBase58().slice(0, 8)}… pinned: market, IM pool, creator ${c.juniorOwner.toBase58().slice(0, 8)}… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 25; ledger empty`);
+    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 40n && c.juniorDelay === 48n && c.exitWindow === 10n && c.version === 2 && c.sv === 0n && c.jv === 0n && c.claim === 0n && c.jclaim === 0n && c.seniorShares === 0n,
+    `tranche ${env.cfg.toBase58().slice(0, 8)}… v${c.version} pinned: market, IM pool, creator ${c.juniorOwner.toBase58().slice(0, 8)}… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 40, junior delay 48, window 10; ledger empty`);
+  { const probs = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: IM, launcherProg: LP }), bad = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: OA, launcherProg: LP });
+    check("B1.client-verify", probs.length === 0 && bad.length > 0, `client verifyTranche: genuine -> [${probs.join("; ")}]; against a wrong expected IM -> [${bad.join("; ")}]`); }
   await expectFail("B1.reinit-refused", [initTranche({ prog: BT, cfg: env.cfg, percProg: P, imProg: IM, pool: POOL, market: MKT, dex: DEX, mint: MINT, launcherProg: LP, record: L.rec, juniorOwner: creator.publicKey, staging, imReceipt: imRec.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })], [trCfg.kp, imRec.kp, creator], null, "second InitTranche on the same cfg");
 
   // ---------------- helpers: snapshots and the model
@@ -191,15 +223,15 @@ async function main() {
     const cfg = parseTrCfg(await acct(env.cfg)); const pool = parseInsPool(await acct(POOL)); const mkt = parseMarket(await acct(MKT));
     const ri = await acct(imRec.kp.publicKey); const rec = ri.readUInt32LE(0) !== 0 ? parseModuleInsReceipt(ri) : null;
     const Vn = rec ? liveNavOf(rec.shares, mkt.buffer, pool.totalShares) : 0n;
-    return { cfg, pool, mkt, rec, V: Vn, led: { sv: cfg.sv, claim: cfg.claim, jv: cfg.jv } as Led, stagingBal: await tokBal(staging) };
+    return { cfg, pool, mkt, rec, V: Vn, led: { sv: cfg.sv, claim: cfg.claim, jv: cfg.jv, jclaim: cfg.jclaim } as Led, stagingBal: await tokBal(staging) };
   };
   const hasSenior = (cfg: { seniorShares: bigint }) => cfg.seniorShares !== 0n;
-  const ledEq = (a: Led, b: Led) => a.sv === b.sv && a.claim === b.claim && a.jv === b.jv;
-  const showL = (l: Led) => `sv ${U(l.sv)} claim ${U(l.claim)} jv ${U(l.jv)}`;
+  const ledEq = (a: Led, b: Led) => a.sv === b.sv && a.claim === b.claim && a.jv === b.jv && a.jclaim === b.jclaim;
+  const showL = (l: Led) => `sv ${U(l.sv)} claim ${U(l.claim)} jv ${U(l.jv)} jclaim ${U(l.jclaim)}`;
   const invariants = async (id: string) => {
     const s = await snap();
     const inv = s.rec ? checkInsPoolInvariants(s.pool, [s.rec]) : { ok: true, problems: [] as string[] };
-    check(`${id}.books==chain`, s.cfg.sv + s.cfg.jv === s.V && s.cfg.sv <= s.cfg.claim && s.stagingBal === 0n && inv.ok,
+    check(`${id}.books==chain`, s.cfg.sv + s.cfg.jv === s.V && s.cfg.sv <= s.cfg.claim && s.cfg.jv <= s.cfg.jclaim && s.stagingBal === 0n && inv.ok,
       `sv ${U(s.cfg.sv)} + jv ${U(s.cfg.jv)} == live NAV ${U(s.V)} (= tranche IM shares x buffer / pool shares); sv <= claim ${U(s.cfg.claim)}; staging balance ${s.stagingBal}; IM pool invariants ${inv.ok ? "ok" : inv.problems.join(";")}`);
     await conservation(`${id}.conservation`);
     return s;
@@ -250,7 +282,7 @@ async function main() {
     `donation ${U(DON)} raised the live NAV ${U(preY.V)} -> ${U(midY.V)}; the books have not moved yet (sv ${U(midY.cfg.sv)}, jv ${U(midY.cfg.jv)})`);
   await send([sync(env)], []);   // permissionless
   s = await snap();
-  { const exp = settle(true, 8000n, preY.led, midY.V);
+  { const exp = settle(hasRealSenior(preY.cfg.seniorShares), 8000n, preY.led, midY.V);
     check("Y1.gain-split", ledEq(s.led, exp) && exp.sv > preY.led.sv && exp.jv > preY.led.jv && s.cfg.sv + s.cfg.jv === midY.V,
       `Permissionless Sync: gain ${U(midY.V - preY.V)}: ${showL(preY.led)} -> ${showL(s.led)} (model: senior ${U(exp.sv - preY.led.sv)} = 80% of the gain, junior ${U(exp.jv - preY.led.jv)})`); }
   await invariants("Y2");
@@ -290,7 +322,7 @@ async function main() {
     return { pre, mid, post, debit };
   }
   const r1 = await liquidateAndSync("L1", pDave.kp.publicKey, "bankruptcy 1 (dave short)");
-  { const exp = settle(true, 8000n, r1.pre.led, r1.mid.V), lossV = r1.pre.V - r1.mid.V;
+  { const exp = settle(hasRealSenior(r1.pre.cfg.seniorShares), 8000n, r1.pre.led, r1.mid.V), lossV = r1.pre.V - r1.mid.V;
     check("L1.junior-first", ledEq(r1.post.led, exp) && r1.post.cfg.sv === r1.pre.cfg.sv && r1.post.cfg.claim === r1.pre.cfg.claim && r1.pre.cfg.jv - r1.post.cfg.jv === lossV && lossV < r1.pre.cfg.jv,
       `loss ${U(lossV)} < junior ${U(r1.pre.cfg.jv)}: the creator's junior absorbs all of it (jv ${U(r1.pre.cfg.jv)} -> ${U(r1.post.cfg.jv)}); senior value ${U(r1.post.cfg.sv)} and claim UNCHANGED (theorem settle_loss_within_junior)`); }
   await invariants("L1b");
@@ -300,7 +332,7 @@ async function main() {
   // ---------------- L2: bankruptcy 2, bigger than the remaining junior: seniors lose after the junior is wiped out
   await pushPrice(118_000_000n);   // frank (short 10 at $100, equity ~$101): loss $180 -> shortfall ~ $79 > the remaining junior
   const r2 = await liquidateAndSync("L2", pFrank.kp.publicKey, "bankruptcy 2 (frank short 10 units, price 118)");
-  { const exp = settle(true, 8000n, r2.pre.led, r2.mid.V), lossV = r2.pre.V - r2.mid.V;
+  { const exp = settle(hasRealSenior(r2.pre.cfg.seniorShares), 8000n, r2.pre.led, r2.mid.V), lossV = r2.pre.V - r2.mid.V;
     check("L2.junior-wiped-then-senior", ledEq(r2.post.led, exp) && r2.post.cfg.jv === 0n && r2.post.cfg.sv === r2.pre.cfg.sv - (lossV - r2.pre.cfg.jv) && lossV > r2.pre.cfg.jv && r2.post.cfg.claim === r2.pre.cfg.claim && r2.post.cfg.sv < r2.post.cfg.claim,
       `loss ${U(lossV)} > junior ${U(r2.pre.cfg.jv)}: junior wiped to 0, seniors lose the remaining ${U(lossV - r2.pre.cfg.jv)} (sv ${U(r2.pre.cfg.sv)} -> ${U(r2.post.cfg.sv)}); claim ${U(r2.post.cfg.claim)} stays: the deficit ${U(r2.post.cfg.claim - r2.post.cfg.sv)} is restored first by later gains (settle_junior_first)`); }
   await invariants("L2b");
@@ -311,81 +343,127 @@ async function main() {
   // gain after the loss: the deficit is restored first (senior claim), only then split
   { const preG = await snap(); await send([depositBuffer(P, V, { market: MKT, depositor: donor.publicKey, sourceToken: donorTok, amount: 5_000_000n })], [donor]); await send([sync(env)], []);
     const postG = await snap(), midV = liveNavOf(preG.rec!.shares, preG.mkt.buffer + 5_000_000n, preG.pool.totalShares);
-    const exp = settle(true, 8000n, preG.led, midV);
+    const exp = settle(hasRealSenior(preG.cfg.seniorShares), 8000n, preG.led, midV);
     check("L4.recovery-first-to-senior", ledEq(postG.led, exp) && postG.cfg.sv - preG.cfg.sv === midV - preG.V && postG.cfg.jv === preG.cfg.jv && postG.cfg.claim === preG.cfg.claim,
       `donation ${U(5_000_000n)} while senior sv ${U(preG.cfg.sv)} < claim ${U(preG.cfg.claim)}: ALL of the gain (${U(midV - preG.V)}) restores the senior deficit, none goes to the creator yet`); }
 
-  // ---------------- X: exit tickets
-  const st0 = await snap(); const ra0 = parseTrReceipt(await acct(recA.kp.publicKey));
+  // ---------------- L5 (council r1 #3): while the senior class has an open deficit, no newcomer can buy in at the depressed price
+  { const pre = await snap(); const recN = await newProgAcct(BT, BT_REC_SIZE);
+    check("L5.deficit-is-open", pre.cfg.claim > pre.cfg.sv, `senior deficit ${U(pre.cfg.claim - pre.cfg.sv)} still open after the partial recovery`);
+    await expectFail("L5.deposit-refused-while-deficit", [recN.ix, depositSenior(env, { receipt: recN.kp.publicKey, freshReceipt: true, owner: erin.publicKey, sourceToken: erinTok, amount: 2_000_000n })], [recN.kp, erin], BERR.deficitOpen,
+      `erin would mint at sv/ss = ${U(pre.cfg.sv)}/${pre.cfg.seniorShares} and take part of the ${U(pre.cfg.claim - pre.cfg.sv)} restoration owed to alice and bob`); }
+
+  // ---------------- X: exit tickets (v2: settled at request, value snapshot, expiry window)
+  const st0 = await snap(); const ra0 = parseTrReceipt(await acct(recA.kp.publicKey)); void st0;
   await expectFail("X0.complete-nothing-pending", [completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.nothingPending, "CompleteExit without a ticket");
-  await expectFail("X1.request-too-many", [requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares + 1n })], [alice], BERR.insufficient, "more shares than alice owns");
-  await expectFail("X1.request-wrong-owner", [requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: bob.publicKey, shares: 1n })], [bob], BERR.notOwner, "bob requests on alice's receipt");
-  await send([requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares })], [alice]);
+  await expectFail("X1.request-too-many", [requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares + 1n })], [alice], BERR.insufficient, "more shares than alice owns");
+  await expectFail("X1.request-wrong-owner", [requestExit(env, { receipt: recA.kp.publicKey, owner: bob.publicKey, shares: 1n })], [bob], BERR.notOwner, "bob requests on alice's receipt");
+  await expectFail("X1.request-foreign-pool", [requestExit({ ...env, pool: L2.pool }, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1n })], [alice], BERR.pinMismatch, "request with another market's pool (the snapshot must use the pinned NAV)");
+  await send([requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares })], [alice]);
   const reqSlot = await slotNow(); const ra1 = parseTrReceipt(await acct(recA.kp.publicKey));
-  check("X2.ticket-open", ra1.pending === ra0.shares && ra1.shares === ra0.shares && ra1.unlock >= reqSlot - 3n + 25n && ra1.unlock <= reqSlot + 25n + 40n, `alice ticket for ${ra1.pending} shares, unlock slot ${ra1.unlock} (~ request ${reqSlot} + 25); shares NOT burned (${ra1.shares}): still exposed`);
-  await expectFail("X3.second-ticket", [requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1n })], [alice], BERR.exitPending, "one pending ticket per receipt");
+  { const c1 = (await snap()).cfg, capExp = seniorRedeem(ra0.shares, c1.seniorShares, c1.sv);
+    check("X2.ticket-open", ra1.pending === ra0.shares && ra1.shares === ra0.shares && ra1.capVal === capExp && ra1.unlock >= reqSlot - 3n + PARAMS.exitDelay && ra1.unlock <= reqSlot + PARAMS.exitDelay + 40n,
+      `alice ticket for ${ra1.pending} shares, value at request ${U(ra1.capVal)} (model ${U(capExp)}), unlock slot ${ra1.unlock} (~ request ${reqSlot} + ${PARAMS.exitDelay}); shares NOT burned (${ra1.shares}): still exposed`); }
+  await expectFail("X3.second-ticket", [requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1n })], [alice], BERR.exitPending, "one live ticket per receipt");
   await expectFail("X4.complete-before-delay", [completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.timerActive, "ticket not matured");
+  // v2 (council r1 #2): a matured ticket cannot be held as a standing option
+  await waitSlot(ra1.unlock + PARAMS.exitWindow + 2n);
+  await expectFail("X4.held-ticket-expired", [completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.ticketExpired,
+    `ticket matured at slot ${ra1.unlock} and was held past the ${PARAMS.exitWindow}-slot window (now ${await slotNow()})`);
+  await send([requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1_000_000n })], [alice]);
+  { const rr = parseTrReceipt(await acct(recA.kp.publicKey)), now = await slotNow();
+    check("X4.expired-ticket-replaced", rr.pending === 1_000_000n && rr.unlock + 3n >= now + PARAMS.exitDelay, `a new request replaces the expired ticket and needs the full delay again (unlock ${rr.unlock}, now ${now})`); }
   await send([cancelExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey })], [alice]);
-  check("X5.cancel", parseTrReceipt(await acct(recA.kp.publicKey)).pending === 0n, "CancelExit clears the ticket");
-  await send([requestExit(BT, env.cfg, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares })], [alice]);
-  // exposure while pending: a loss between request and completion is absorbed by the ticket's shares (bankruptcy 3 is cheap: reuse a gain? we use the donation path: exposure to GAIN is symmetric)
-  const pend = parseTrReceipt(await acct(recA.kp.publicKey)); await waitSlot(pend.unlock + 1n);
-  { const pre = await snap(); const x = pend.shares; const preAliceTok = await tokBal(aliceTok);
-    // the program settles first (no change: books are in sync), then redeems at the settled class price
-    const outVal = seniorRedeem(x, pre.cfg.seniorShares, pre.cfg.sv), cOut = claimOut(x, pre.cfg.seniorShares, pre.cfg.claim);
+  { const rr = parseTrReceipt(await acct(recA.kp.publicKey)); check("X5.cancel", rr.pending === 0n && rr.capVal === 0n, "CancelExit clears the ticket and its value snapshot"); }
+  await send([requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares })], [alice]);
+  const pend = parseTrReceipt(await acct(recA.kp.publicKey));
+  // a gain while the ticket is pending: alice does not get it (her exit is capped at the value at request); the stayers do
+  await send([depositBuffer(P, V, { market: MKT, depositor: donor.publicKey, sourceToken: donorTok, amount: 3_000_000n })], [donor]);
+  await waitSlot(pend.unlock);
+  { const pre = await snap(), preAliceTok = await tokBal(aliceTok), x = pend.pending;
+    const settled = settle(hasRealSenior(pre.cfg.seniorShares), 8000n, pre.led, pre.V);   // the program settles to the NAV with the donation first
+    const live = seniorRedeem(x, pre.cfg.seniorShares, settled.sv);
+    const [outVal, sv2, cl2] = seniorExit(x, pre.cfg.seniorShares, settled.sv, settled.claim, pend.capVal);
     const ims = (outVal * pre.pool.totalShares) / pre.mkt.buffer, imPay = (ims * pre.mkt.buffer) / pre.pool.totalShares;
     await send([completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice]);
     const post = await snap(); const paid = (await tokBal(aliceTok)) - preAliceTok;
-    const expLed = settle(true, 8000n, { sv: pre.cfg.sv - outVal, claim: pre.cfg.claim - cOut, jv: pre.cfg.jv }, post.V);
-    check("X6.alice-exit", paid === imPay && paid <= outVal && outVal - paid <= pre.mkt.buffer / pre.pool.totalShares + 1n && post.cfg.seniorShares === pre.cfg.seniorShares - x && parseTrReceipt(await acct(recA.kp.publicKey)).shares === 0n && post.stagingBal === 0n,
-      `alice redeemed ${x} shares: class value ${U(outVal)} -> IM burned ${ims} shares and paid ${U(paid)} (model ${U(imPay)}; dust ${outVal - paid} stays in the pool); senior shares ${pre.cfg.seniorShares} -> ${post.cfg.seniorShares}; staging ${post.stagingBal}`);
-    check("X7.ledger-after-exit", ledEq(post.led, expLed) && post.cfg.sv <= post.cfg.claim && post.cfg.sv * pre.cfg.seniorShares + pre.cfg.seniorShares >= pre.cfg.sv * post.cfg.seniorShares,
-      `books after the exit == model settle(sv-${U(outVal)}, claim-${U(cOut)}) at the new NAV: ${showL(post.led)}; stayers' value per share not lower (exit_stayers_nondecreasing); sv <= claim (exit_keeps_sv_le_claim)`); }
+    check("X6.alice-exit-capped", live > pend.capVal && outVal === pend.capVal && paid === imPay && paid <= outVal && parseTrReceipt(await acct(recA.kp.publicKey)).shares === 0n && post.stagingBal === 0n,
+      `alice redeemed ${x} shares: live value ${U(live)} (with the 3.0 donation that arrived while she was pending) > value at request ${U(pend.capVal)}; paid min = ${U(outVal)} -> IM paid ${U(paid)} (model ${U(imPay)}); the difference stays with the stayers`);
+    const expLed = settle(hasRealSenior(post.cfg.seniorShares), 8000n, { sv: sv2, claim: cl2, jv: settled.jv, jclaim: settled.jclaim }, post.V);
+    const rb = parseTrReceipt(await acct(recB.kp.publicKey));
+    check("X7.ledger-after-exit", ledEq(post.led, expLed) && post.cfg.seniorShares === rb.shares + BT_DEAD_SHARES && post.cfg.sv <= post.cfg.claim,
+      `books after the exit == model seniorExit + settle: ${showL(post.led)}; senior shares = bob ${rb.shares} + dead ${BT_DEAD_SHARES}; sv <= claim (senior_exit_capped)`); }
   await invariants("X8");
 
-  // ---------------- K: the creator's cushion: the junior cannot leave while seniors remain
+  // ---------------- K: the creator's cushion and the junior ticket
+  // restore the senior deficit (a donation), so the deficit rule is closed and only the cushion rule is tested below
+  { const pre = await snap(); const d = pre.cfg.claim - pre.cfg.sv;
+    await send([depositBuffer(P, V, { market: MKT, depositor: donor.publicKey, sourceToken: donorTok, amount: d + 2_000_000n })], [donor]); await send([sync(env)], []);
+    const post = await snap(); const exp = settle(hasRealSenior(pre.cfg.seniorShares), 8000n, pre.led, post.V);
+    check("K0.deficit-restored", ledEq(post.led, exp) && post.cfg.claim === post.cfg.sv, `donation ${U(d + 2_000_000n)} restores the senior deficit ${U(d)} first (then the junior's, then the split): ${showL(post.led)}`); }
   // refill the junior so a ratio test is meaningful (creator tops up after the loss)
   await send([depositJunior(env, { owner: creator.publicKey, sourceToken: creatorTok, amount: 30_000_000n })], [creator]);
   s = await invariants("K1");
   const jv1 = s.cfg.jv, sv1 = s.cfg.sv;
   await expectFail("K2.junior-complete-nothing", [juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator], BERR.nothingPending, "no junior ticket");
-  await expectFail("K2.junior-request-wrong-owner", [juniorRequest(BT, env.cfg, { owner: stranger.publicKey, amount: 1_000_000n })], [stranger], BERR.notJuniorOwner, "a stranger opens a junior ticket");
-  await send([juniorRequest(BT, env.cfg, { owner: creator.publicKey, amount: jv1 })], [creator]);   // wants everything out while bob (sv>0) is still in
+  await expectFail("K2.junior-request-wrong-owner", [juniorRequest(env, { owner: stranger.publicKey, amount: 1_000_000n })], [stranger], BERR.notJuniorOwner, "a stranger opens a junior ticket");
+  await expectFail("K2.junior-request-breaks-cushion", [juniorRequest(env, { owner: creator.publicKey, amount: jv1 })], [creator], BERR.ratioBreached,
+    `a ticket for the whole junior ${U(jv1)} while bob (sv ${U(sv1)}) is in: refused at REQUEST (v2), seniors see it before any delay runs`);
+  await expectFail("K2.junior-request-more-than-jv", [juniorRequest(env, { owner: creator.publicKey, amount: jv1 + 1n })], [creator], BERR.insufficient, "a ticket bigger than the junior value");
+  const keep = (sv1 * 2000n) / 10_000n + 1n, amt = jv1 > keep ? jv1 - keep : 0n;
+  check("K5.partial-amount", amt > 0n, `junior ${U(jv1)} may ask for ${U(amt)} and keep ${U(keep)} (= 20% of senior ${U(sv1)} + 1)`);
+  await send([juniorRequest(env, { owner: creator.publicKey, amount: amt })], [creator]);
   const jr = parseTrCfg(await acct(env.cfg));
+  check("K3.junior-ticket", jr.jPending === amt && jr.jUnlock >= jr.jReqSlot + PARAMS.juniorDelay && jr.jReqSlot > 0n, `junior ticket ${U(amt)} requested slot ${jr.jReqSlot}, unlock ${jr.jUnlock} (juniorDelay ${PARAMS.juniorDelay} >= exitDelay ${PARAMS.exitDelay})`);
   await expectFail("K3.junior-early", [juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator], BERR.timerActive, "junior ticket not matured");
-  await waitSlot(jr.jUnlock + 1n);
-  await expectFail("K4.cushion-keeps-junior-in", [juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator], BERR.ratioBreached, `exit of the whole junior ${U(jv1)} would leave jv 0 under senior ${U(sv1)} (needs jv*10000 >= 2000*sv)`);
-  await send([juniorCancel(BT, env.cfg, { owner: creator.publicKey })], [creator]);
-  { // a partial exit that keeps the cushion: jv' >= 20% of sv
-    const keep = (sv1 * 2000n) / 10_000n + 1n, amt = jv1 > keep ? jv1 - keep : 0n;
-    check("K5.partial-amount", amt > 0n, `junior ${U(jv1)} may take out ${U(amt)} and keep ${U(keep)} (= 20% of senior ${U(sv1)} + 1)`);
-    await send([juniorRequest(BT, env.cfg, { owner: creator.publicKey, amount: amt })], [creator]);
-    await waitSlot(parseTrCfg(await acct(env.cfg)).jUnlock + 1n);
-    const pre = await snap(), tokPre = await tokBal(creatorTok);
+  { // the cushion counts only junior capital that is not queued to leave: bob cannot add seniors against the pending junior
+    const svCapAll = (jv1 * 10_000n) / 2000n, svCapEff = ((jv1 - amt) * 10_000n) / 2000n, add = svCapEff - sv1 + 2_000_000n;
+    check("K3b.cushion-setup", sv1 + add <= svCapAll && sv1 + add > svCapEff, `bob adds ${U(add)}: fits jv ${U(jv1)} (cap ${U(svCapAll)}) but not jv - pending ${U(jv1 - amt)} (cap ${U(svCapEff)})`);
+    await expectFail("K3b.cushion-excludes-pending-junior", [depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: add })], [bob], BERR.ratioBreached, "senior deposit relying on junior capital that is queued to leave"); }
+  await waitSlot(jr.jUnlock);
+  { const pre = await snap(), tokPre = await tokBal(creatorTok);
     const ims = (amt * pre.pool.totalShares) / pre.mkt.buffer, imPay = (ims * pre.mkt.buffer) / pre.pool.totalShares;
     await send([juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator]);
     const post = await snap(), paid = (await tokBal(creatorTok)) - tokPre;
-    const expJ = settle(true, 8000n, { sv: pre.cfg.sv, claim: pre.cfg.claim, jv: pre.cfg.jv - amt }, post.V);
-    check("K6.junior-partial-exit", paid === imPay && paid <= amt && ledEq(post.led, expJ) && post.cfg.jv * 10_000n >= post.cfg.sv * 2000n && post.cfg.jPending === 0n,
+    const [, jv2, jc2] = juniorExit(amt, pre.cfg.jv, pre.cfg.jclaim);
+    const expJ = settle(hasRealSenior(pre.cfg.seniorShares), 8000n, { sv: pre.cfg.sv, claim: pre.cfg.claim, jv: jv2, jclaim: jc2 }, post.V);
+    check("K6.junior-partial-exit", paid === imPay && paid <= amt && ledEq(post.led, expJ) && post.cfg.jv * 10_000n >= post.cfg.sv * 2000n && post.cfg.jPending === 0n && post.cfg.jReqSlot === 0n,
       `creator took ${U(paid)} out (asked ${U(amt)}); jv ${U(pre.cfg.jv)} -> ${U(post.cfg.jv)} still >= 20% of senior ${U(post.cfg.sv)}; books == model; senior untouched`); }
   await invariants("K7");
-
-  // ---------------- X9: bob leaves; then the junior can leave (all but the cushion against the dead-share sliver)
+  // ---------------- X9: bob leaves; then the junior can leave entirely (no real senior left)
   const rb0 = parseTrReceipt(await acct(recB.kp.publicKey));
-  await send([requestExit(BT, env.cfg, { receipt: recB.kp.publicKey, owner: bob.publicKey, shares: rb0.shares })], [bob]);
-  await waitSlot(parseTrReceipt(await acct(recB.kp.publicKey)).unlock + 1n);
+  await send([requestExit(env, { receipt: recB.kp.publicKey, owner: bob.publicKey, shares: rb0.shares })], [bob]);
+  await waitSlot(parseTrReceipt(await acct(recB.kp.publicKey)).unlock);
   { const preBobTok = await tokBal(bobTok); await send([completeExit(env, { receipt: recB.kp.publicKey, owner: bob.publicKey, destToken: bobTok })], [bob]);
     const post = await snap(); const paid = (await tokBal(bobTok)) - preBobTok;
-    check("X9.bob-exit", paid > 0n && post.cfg.seniorShares === BT_DEAD_SHARES && parseTrReceipt(await acct(recB.kp.publicKey)).shares === 0n, `bob redeemed ${rb0.shares} shares for ${U(paid)}; only the ${BT_DEAD_SHARES} dead shares remain (senior value ${post.cfg.sv} atoms belongs to them forever)`); }
+    check("X9.bob-exit", paid > 0n && post.cfg.seniorShares === BT_DEAD_SHARES && parseTrReceipt(await acct(recB.kp.publicKey)).shares === 0n, `bob redeemed ${rb0.shares} shares for ${U(paid)}; only the ${BT_DEAD_SHARES} dead shares remain (senior value ${post.cfg.sv} atoms)`); }
   await send([closeReceipt(BT, { receipt: recB.kp.publicKey, owner: bob.publicKey })], [bob]);
   check("X10.receipt-closed", (await conn.getAccountInfo(recB.kp.publicKey, "confirmed")) === null || (await acct(recB.kp.publicKey)).readUInt32LE(0) === 0x44454144, "CloseReceipt reclaims the empty receipt (magic DEAD)");
   await invariants("X11");
-  { const pre = await snap(), keep = (pre.cfg.sv * 2000n) / 10_000n + 3n, amt = pre.cfg.jv - keep;
-    await send([juniorRequest(BT, env.cfg, { owner: creator.publicKey, amount: amt })], [creator]);
-    await waitSlot(parseTrCfg(await acct(env.cfg)).jUnlock + 1n);
+  { // council r1 #7: once no real senior is left, a gain goes to the junior, not to the dead shares
+    // donate more than the junior's own deficit, so the split step is reached (otherwise the junior restore takes it all anyway)
+    const pre = await snap(); const jdef = pre.cfg.jclaim > pre.cfg.jv ? pre.cfg.jclaim - pre.cfg.jv : 0n, don = jdef + 2_000_000n;
+    await send([depositBuffer(P, V, { market: MKT, depositor: donor.publicKey, sourceToken: donorTok, amount: don })], [donor]); await send([sync(env)], []);
+    const post = await snap(); const exp = settle(hasRealSenior(pre.cfg.seniorShares), 8000n, pre.led, post.V);
+    check("X11b.dead-shares-take-no-gain", post.V - pre.V > jdef && post.cfg.sv === pre.cfg.sv && post.cfg.jv - pre.cfg.jv === post.V - pre.V && ledEq(post.led, exp),
+      `donation ${U(don)} (junior deficit ${U(jdef)} + 2.0) with only the dead shares left: junior +${U(post.cfg.jv - pre.cfg.jv)} (all of the NAV gain ${U(post.V - pre.V)}), dead-share sv unchanged ${post.cfg.sv}`); }
+  { // v2 (council r1 #1): a matured junior ticket cannot be held as a standing option either
+    await send([juniorRequest(env, { owner: creator.publicKey, amount: 1_000_000n })], [creator]);
+    const j = parseTrCfg(await acct(env.cfg)); await waitSlot(j.jUnlock + PARAMS.exitWindow + 2n);
+    await expectFail("K8.held-junior-ticket-expired", [juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator], BERR.ticketExpired,
+      `junior ticket matured at slot ${j.jUnlock} and was held past the ${PARAMS.exitWindow}-slot window (now ${await slotNow()})`);
+    await send([juniorRequest(env, { owner: creator.publicKey, amount: 1_000_000n })], [creator]);
+    const j2 = parseTrCfg(await acct(env.cfg)), now = await slotNow();
+    check("K8.expired-junior-ticket-replaced", j2.jPending === 1_000_000n && j2.jUnlock + 3n >= now + PARAMS.juniorDelay, `a new junior request replaces the expired one and waits the full juniorDelay again (unlock ${j2.jUnlock}, now ${now})`);
+    await send([juniorCancel(BT, env.cfg, { owner: creator.publicKey })], [creator]); }
+
+  { const pre = await snap(), amt2 = pre.cfg.jv;
+    await send([juniorRequest(env, { owner: creator.publicKey, amount: amt2 })], [creator]);
+    await waitSlot(parseTrCfg(await acct(env.cfg)).jUnlock);
     const tokPre = await tokBal(creatorTok); await send([juniorComplete(env, { owner: creator.publicKey, destToken: creatorTok })], [creator]);
     const post = await snap(), paid = (await tokBal(creatorTok)) - tokPre;
-    check("X12.junior-leaves", paid > 0n && paid <= amt && post.cfg.jv <= keep + 3n && post.cfg.jv * 10_000n >= post.cfg.sv * 2000n, `with no real seniors left the creator takes out ${U(paid)}; jv ${U(pre.cfg.jv)} -> ${post.cfg.jv} atoms (cushion vs the dead-share sliver sv ${post.cfg.sv})`); }
+    check("X12.junior-leaves", paid > 0n && paid <= amt2 && amt2 - paid <= 2n * (pre.mkt.buffer / pre.pool.totalShares + 1n) && post.cfg.jPending === 0n,
+      `with no real seniors left the creator takes the whole junior: asked ${U(amt2)}, paid ${U(paid)}; jv now ${post.cfg.jv} atoms (IM rounding dust), dead-share sv ${post.cfg.sv}`); }
   await invariants("X13");
   const dexEnd = parseDex(await acct(DEX));
   check("Z.final", dexEnd.vaultBalance === (await tokBal(VAULT)), `whole run: SPL vault ${await tokBal(VAULT)} == Dex V ${dexEnd.vaultBalance}`);

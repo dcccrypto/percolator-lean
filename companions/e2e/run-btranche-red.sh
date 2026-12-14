@@ -3,7 +3,7 @@
 # Usage: ./e2e/run-btranche-red.sh [variant...]   -> e2e/out/btranche-red-summary.txt
 C=$HOME/leanmig/companions; cd $C
 V=${@:-"nojuniorfirst noratio nodelay nocreator nopoolpin nominalcredit stub"}
-S=$C/e2e/out/btranche-red-summary.txt; : > $S
+S=${RED_SUMMARY:-$C/e2e/out/btranche-red-summary.txt}; : > $S
 for v in $V; do
   while pgrep -f "surfpool start.*-p 19499" >/dev/null; do sleep 2; done
   BTRANCHE_SO=$C/build/btranche_$v.so ./e2e/e2e-btranche.sh red-$v > $C/e2e/out/btranche-red-$v.stdout 2>&1
