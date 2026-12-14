@@ -15,7 +15,7 @@ import { parseDex, parseMarket, parsePortfolio } from "../../work/percolator-cli
 import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../work/percolator-cli-local/src/lean/constants.js";
 import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
-import { mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
+import { mockPythBytes, localSetFeed, clusterClock, MOCK_PYTH } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import * as rc from "../client/risk.js";
 import { RC_CFG_SIZE, deriveRcPda, Dials, RERR } from "../client/risk.js";
 import * as ltv from "../client/ltv.js";
@@ -23,6 +23,7 @@ import { LERR, LTV_CFG_SIZE, SHARE_SIZE, ROOT_SIZE, DEAD_SHARES, deriveLtvPda, p
 import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda } from "../client/feedrelay.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
+const ROOT_SZ = process.env.LTV_ROOT_SIZE ? Number(process.env.LTV_ROOT_SIZE) : ROOT_SIZE; // v3 root = 272 B (144 = the reviewed v2 ELF)
 const conn = new Connection(RPC, "confirmed");
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
 const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
@@ -87,7 +88,7 @@ async function main() {
   await conservation("C1.conservation-start");
 
   const [creator, bob, carol, eve, dave, oracle, riskAuth, riskKey, feeSink] = Array.from({ length: 9 }, () => Keypair.generate());
-  const tokFor = async (owner: PublicKey, amt = 0n) => { const t = await createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" }); if (amt) await mintTo(conn, funder, MINT, t, funder, amt, [], { commitment: "confirmed" }); return t; };
+  const tokFor = async (owner: PublicKey, amt = 0n) => { await send([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: owner, lamports: 20_000_000 })], []); const t = await createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" }); if (amt) await mintTo(conn, funder, MINT, t, funder, amt, [], { commitment: "confirmed" }); return t; };
   const creatorTok = await tokFor(creator.publicKey, 200_000_000n * U), bobTok = await tokFor(bob.publicKey, 20_000n * U), carolTok = await tokFor(carol.publicKey, 20_000n * U);
   const eveTok = await tokFor(eve.publicKey, 20_000n * U), daveTok = await tokFor(dave.publicKey, 20_000n * U);
   await send([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: eve.publicKey, lamports: 50_000_000 })], []);
@@ -121,8 +122,8 @@ async function main() {
   };
 
   // ================= P: program-id pins (council finding 5). The root is written first; the v1 ELF has no op 7.
-  const rootKp = await newAcct(LP_ID, ROOT_SIZE);
-  const rootIx = (auth: PublicKey) => ltv.initRoot(LP_ID, { root: rootKp.kp.publicKey, authority: auth, programData: programDataOf(LP_ID), percolator: P, riskProgram: RP, feedRelay: FR });
+  const rootKp = await newAcct(LP_ID, ROOT_SZ);
+  const rootIx = (auth: PublicKey) => ltv.initRoot(LP_ID, { root: rootKp.kp.publicKey, authority: auth, programData: programDataOf(LP_ID), percolator: P, riskProgram: RP, feedRelay: FR, oracleGuardian: oracle.publicKey, dialAuth: riskAuth.publicKey, feedOwners: [MOCK_PYTH] });
   await expectFail("P1.root-only-by-upgrade-authority", [rootKp.ix, rootIx(eve.publicKey)], [rootKp.kp, eve], LERR.notAuthorized, "eve (not the LTV upgrade authority) writes the program-id root");
   const rootOk = await trySend([rootKp.ix, rootIx(funder.publicKey)], [rootKp.kp]);
   if (!rootOk) await send([rootKp.ix], [rootKp.kp]); // v1 ELF: no InitRoot; keep an (empty) account so the appended slot exists
@@ -209,7 +210,10 @@ async function main() {
     await expectFail("L1.p2p-hand-off-into-lp-beyond-N-refused", [refreshLeg(P, { dex: DEX, market: ML.market, portfolio: lB.pfl }), rcTrade(VL, lB, true, qL)], [lB.kp], RERR.lpCapacity,
       `lB closes her ${qL / U}-unit P2P short by buying from the RC LP: |LP| would be ${qL / U} > N(${usd(vL)}) = ${NL / U} units (repeatable: the seniors' risk would have no bound)`);
     const f = await lpOf(VL);
-    await expectLand("L3.hand-off-within-N-lands", [refreshLeg(P, { dex: DEX, market: ML.market, portfolio: lB.pfl }), ...(f.legs.some((l) => l.sideName !== "flat") ? [refreshLp(VL)] : []), rcTrade(VL, lB, true, NL / 2n)], [lB.kp], `lB hands ${NL / 2n / U} units (≤ N) to the LP`);
+    // RC v2 (council lean-ltv-r2 #3): a P2P hand-off may not GROW the LP's worst-case exposure W, even within N (spec §2.2 op 4); v1.1 admitted it
+    // within N and this row said "lands". The LP is flat here, so a hand-off of NL/2 units would take W from 0 to NL/2.
+    await expectFail("L3.hand-off-that-grows-W-refused-on-rc-v2", [refreshLeg(P, { dex: DEX, market: ML.market, portfolio: lB.pfl }), ...(f.legs.some((l) => l.sideName !== "flat") ? [refreshLp(VL)] : []), rcTrade(VL, lB, true, NL / 2n)], [lB.kp], RERR.lpCapacity,
+      `lB hands ${NL / 2n / U} units (≤ N) to the flat LP: refused (W would grow from 0 by a P2P fill; the LP only takes exposure through RC opens)`);
   }
 
   // F (finding 6: post-oracle freshness + oracle age), I (finding 8: IM cushion): LP open against dave

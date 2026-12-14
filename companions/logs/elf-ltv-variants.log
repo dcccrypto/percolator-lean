@@ -460,3 +460,171 @@ Build completed successfully (275 jobs).
   output       : build/ltv_noimcushion.so
 d65b37f3423efffa90e49fc596892a0e15bef1a7aab8ce3b078f05b102850d67  build/ltv_noimcushion.so
    53592
+⚠ [274/275] Built Companions.Variants.LtvNoSrcOwner (9.0s)
+warning: Companions/Variants/LtvNoSrcOwner.lean:341:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: Companions/Variants/LtvNoSrcOwner.lean:405:32: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+warning: Companions/Variants/LtvNoSrcOwner.lean:573:45: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+Build completed successfully (275 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoSrcOwner.entrypoint (sBPF v3)
+  instructions : 6809 (helpers: 42)
+  .text size   : 54472 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1224 bytes (spills: 247)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 54808 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 192 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 54808 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nosrcowner.so
+38b3f2ea052946cca0a2d5c140fe052fc5336f697a4c5ca792904807c1a6907d  build/ltv_nosrcowner.so
+   54808
+⚠ [274/275] Built Companions.Variants.LtvNoGuardian (2.2s)
+warning: Companions/Variants/LtvNoGuardian.lean:341:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: Companions/Variants/LtvNoGuardian.lean:405:32: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+warning: Companions/Variants/LtvNoGuardian.lean:573:45: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+Build completed successfully (275 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoGuardian.entrypoint (sBPF v3)
+  instructions : 6813 (helpers: 42)
+  .text size   : 54504 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1224 bytes (spills: 248)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 54840 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 189 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 54840 B, 0 unverified peephole rewrites)
+  output       : build/ltv_noguardian.so
+b41a797e46adc43b642525be6b11b429525eb1a5577407779d124fa0b6f78731  build/ltv_noguardian.so
+   54840
+⚠ [274/275] Built Companions.Variants.LtvNoSrcAge (2.2s)
+warning: Companions/Variants/LtvNoSrcAge.lean:341:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: Companions/Variants/LtvNoSrcAge.lean:405:32: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+warning: Companions/Variants/LtvNoSrcAge.lean:573:45: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+Build completed successfully (275 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoSrcAge.entrypoint (sBPF v3)
+  instructions : 6816 (helpers: 42)
+  .text size   : 54528 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1224 bytes (spills: 249)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 54864 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 189 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 54864 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nosrcage.so
+8d57cae74bb0dfef4fe9bbdd4f76e783550655a04aaed80e61efa2f2373b83df  build/ltv_nosrcage.so
+   54864
+⚠ [274/275] Built Companions.Variants.LtvNoSrcConf (2.3s)
+warning: Companions/Variants/LtvNoSrcConf.lean:341:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: Companions/Variants/LtvNoSrcConf.lean:405:32: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+warning: Companions/Variants/LtvNoSrcConf.lean:573:45: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+Build completed successfully (275 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoSrcConf.entrypoint (sBPF v3)
+  instructions : 6820 (helpers: 42)
+  .text size   : 54560 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1224 bytes (spills: 249)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 54896 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 189 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 54896 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nosrcconf.so
+27967f3f994817d6fd34d89b7fd6070b40da3ab457e11a3b4aaaffe12357104e  build/ltv_nosrcconf.so
+   54896
+⚠ [274/275] Built Companions.Variants.LtvNoDialAuth (2.2s)
+warning: Companions/Variants/LtvNoDialAuth.lean:341:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: Companions/Variants/LtvNoDialAuth.lean:405:32: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+warning: Companions/Variants/LtvNoDialAuth.lean:573:45: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+Build completed successfully (275 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoDialAuth.entrypoint (sBPF v3)
+  instructions : 6815 (helpers: 42)
+  .text size   : 54520 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1224 bytes (spills: 249)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 54856 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 189 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 54856 B, 0 unverified peephole rewrites)
+  output       : build/ltv_nodialauth.so
+800a136c57b07b8cdaf675dca7e980a3b1abf26f6619d5993e831f5afc729de3  build/ltv_nodialauth.so
+   54856
+⚠ [274/275] Built Companions.Variants.LtvDeadFloor (2.3s)
+warning: Companions/Variants/LtvDeadFloor.lean:341:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: Companions/Variants/LtvDeadFloor.lean:405:32: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+warning: Companions/Variants/LtvDeadFloor.lean:573:45: `if_true` has been deprecated: Use `ite_true` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
+Build completed successfully (275 jobs).
+[lean-svm] Compiled Companions.Variants.LtvDeadFloor.entrypoint (sBPF v3)
+  instructions : 6757 (helpers: 42)
+  .text size   : 54056 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1224 bytes (spills: 247)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 54392 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 189 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 54392 B, 0 unverified peephole rewrites)
+  output       : build/ltv_deadfloor.so
+10c068254674c4d317da95cfc4b462600ee0ac37a725813ea8f3899ba8cc1a4a  build/ltv_deadfloor.so
+   54392

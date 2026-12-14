@@ -1,5 +1,5 @@
 /-
-  Companions.LongTailVault (LTV) v2 (council lean-ltv-r1 fixes; v1 = fdf188a, ELF ef20e485)
+  Companions.LongTailVault (LTV) v3 (council lean-ltv-r2 fixes; v2 = fd21cd5, ELF e171a6e3; v1 = fdf188a, ELF ef20e485)
   The creator-junior / senior waterfall over the RiskController-owned long-tail LP portfolio, as a thin
   companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md §5.2.
 
@@ -13,6 +13,12 @@
   - v2 (r1 #4): the market must be priced by a smoothed FeedRelay TWAP: `mkt.oracleAuth == PDA["frly", relayCfg]` of the
     pinned FeedRelay, relay mode 1 bound to this market, EWMA on (`1 <= ewmaAlphaBps <= 5000`). The oracle authority is
     frozen at market birth in Core, so the check at InitVault holds for the life of the vault.
+  - v3 (r2 #1): the relay's SOURCE is pinned too: `LtvRoot` v2 (272 B) also carries the oracle guardian and up to three
+    allowed source-owner programs (Pyth receiver, Switchboard); InitVault refuses a relay whose `sourceOwner` is not on that
+    list (1120), whose guardian is not the root's (1121) or whose source age / confidence terms exceed the canonical bounds
+    (1122), so a creator cannot price an `allowOutside` vault off a self-owned source. Same chain as Launcher v6.
+    It also pins the RC's dial setter (`riskAuth`) to the root's `dialAuth` (1123; zero = frozen), so nobody but the protocol
+    can raise lambda under the seniors (r2 #4).
   - Deposits are plain Core Op 6 into the LP portfolio, signed by the depositor (Core's deposit is permissionless,
     `Core/VaultOps.lean:36-58`); the LTV measures the delta of `lp.capital` and books claims.
   - V (vault value) = `lp.capital + lp.totalLockedMm` read live from Core (same notion as RC's `C_m`), priced only on
@@ -28,7 +34,7 @@
   - Shares are receipt accounts (`ShareAcct`, program-owned), not an SPL mint: nothing on the money path needs a token CPI.
   - Not built (spec §5.2): rescue (impaired deposits at NAV) and capacity bonds; v2 refuses senior deposits while V < C.
 
-  Instructions (1-byte opcode), error band 1040-1059, events 161-169. v2 appends accounts at the END of v1 lists:
+  Instructions (1-byte opcode), error band 1040-1059 (+ v3 1120-1123), events 161-169. v2 appends accounts at the END of v1 lists:
   0 InitVault      `[cfg(W,S fresh 320 B), payer(S), percProg, dex, mkt, lpPfl, rcProg, rcfg, ltvPda, root, relayCfg]`
                    data `[0, bump, allowOutside, pad5, cooldown@8, floorBps@16, minJunior@24, juniorOwner@32(32)]` (64 B)
   1 DepositSenior  `[cfg(W), holder(W; fresh 128 B signs on first use), depositor(S), depositorTok(W), percProg, dex(W), lpPfl(W),
@@ -38,7 +44,8 @@
   4 CancelRedeem   `[cfg(W), holder(W), owner(S)]`, data `[4]`
   5 ExecRedeem     `[cfg(W), holder(W), owner(S), ltvPda, rcProg, rcfg, percProg, dex(W), lpPfl(W), destTok(W), mint, vaultPda(W), tokProg, mkt]`, data `[5]`
   6 WithdrawJunior `[cfg(W), juniorOwner(S), ltvPda, rcProg, rcfg, percProg, dex(W), lpPfl(W), destTok(W), mint, vaultPda(W), tokProg, mkt]`, data `[6, pad7, amount@8]`
-  7 InitRoot       `[root(W,S fresh 144 B), authority(S), selfProg, programData, percProg, rcProg, feedRelayProg]`, data `[7]`
+  7 InitRoot       `[root(W,S fresh 304 B), authority(S), selfProg, programData, percProg, rcProg, feedRelayProg]`,
+                   data `[7, pad7, oracleGuardian@8, dialAuth@40, feedOwner0@72, feedOwner1@104, feedOwner2@136]` (168 B; v3)
 -/
 import LeanSVM
 import Percolator.Layout
@@ -74,6 +81,12 @@ def MIN_COOLDOWN : UInt64 := 150
 /-- Long-tail price smoothing the vault demands of its FeedRelay (Toly `ewmaBlendU64` weight on the new price, bps):
     at least 1 (smoothing on) and at most 50% per crank. -/
 def MAX_RELAY_ALPHA : UInt64 := 5000
+/-- v3 (council lean-ltv-r2 #1): canonical source terms the vault demands of its relay (same numbers as Launcher v6
+    `CANON_MAX_AGE_SECS/SLOTS`, `CANON_MAX_CONF_BPS`): a Pyth source at most 60 s old (Switchboard: 150 slots), confidence at
+    most 200 bps of the price. -/
+def CANON_MAX_AGE_SECS  : UInt64 := 60
+def CANON_MAX_AGE_SLOTS : UInt64 := 150
+def CANON_MAX_CONF_BPS  : UInt64 := 200
 
 -- Error band 1040-1059 (specs/README.md, risk-v22.md).
 namespace LErr
@@ -97,6 +110,11 @@ namespace LErr
   def genesis        : UInt64 := 1057 -- first senior deposit must exceed the dead shares
   def badOracle      : UInt64 := 1058 -- v2: market not priced by a smoothed FeedRelay (mode 1) of the pinned relay program
   def notAuthorized  : UInt64 := 1059 -- v2: InitRoot not signed by this program's upgrade authority
+  -- v3 band extension 1120-1129 (1040-1059 is full; 1060-1119 belong to other companions)
+  def badSource      : UInt64 := 1120 -- v3: the relay's pinned source owner is not on the root's allowlist / source type not Pyth V2 or Switchboard
+  def badGuardian    : UInt64 := 1121 -- v3: the relay's guardian is not the root's oracle guardian
+  def badTerms       : UInt64 := 1122 -- v3: relay source age / confidence terms outside the canonical bounds
+  def badDialAuth    : UInt64 := 1123 -- v3 (r2 #4): the RC's riskAuth (dial setter) is not the root's dialAuth
 end LErr
 
 /-! ### Exact byte offsets: `LtvCfg` (320 B) -/
@@ -128,14 +146,19 @@ end CfgOff
 
 /-! ### Exact byte offsets: `LtvRoot` (144 B, v2): the canonical program ids, written once by the upgrade authority -/
 namespace RootOff
-  def size          : UInt64 := 144
+  def size          : UInt64 := 304
   def magic         : UInt64 := 0    -- u32 "PLTR"
-  def version       : UInt64 := 4    -- u8 = 1
+  def version       : UInt64 := 4    -- u8 = 2 (v3: oracle pins)
   def percProg      : UInt64 := 8    -- canonical Core
   def rcProg        : UInt64 := 40   -- canonical RiskController
   def feedRelayProg : UInt64 := 72   -- canonical FeedRelay
   def authority     : UInt64 := 104  -- upgrade authority that wrote it (info)
   def createdSlot   : UInt64 := 136
+  def oracleGuardian : UInt64 := 144 -- v3: the only guardian (halt key) a relay may have (production: the protocol's Squads vault)
+  def dialAuth      : UInt64 := 176  -- v3 (r2 #4): the only `riskAuth` (RC dial setter: lambda, kink, tiers) a vault's RC may have; zero = RC dials frozen
+  def feedOwner0    : UInt64 := 208  -- v3: allowed relay source owners (Pyth receiver, Switchboard); a zero entry is unused
+  def feedOwner1    : UInt64 := 240
+  def feedOwner2    : UInt64 := 272
 end RootOff
 
 /-! ### Exact byte offsets: `ShareAcct` (128 B) -/
@@ -158,9 +181,11 @@ theorem ltv_layout_sizes_valid :
     CfgOff.juniorOwner + 32 = CfgOff.marketId ∧
     ShOff.reqValue + 8 = 104 ∧ 104 ≤ ShOff.size ∧ ShOff.size % 8 == 0 ∧
     ShOff.cfg + 32 = ShOff.owner ∧ ShOff.owner + 32 = ShOff.shares ∧
-    RootOff.createdSlot + 8 = RootOff.size ∧ RootOff.percProg + 32 = RootOff.rcProg ∧
+    RootOff.percProg + 32 = RootOff.rcProg ∧
     RootOff.rcProg + 32 = RootOff.feedRelayProg ∧ RootOff.feedRelayProg + 32 = RootOff.authority ∧
-    RootOff.authority + 32 = RootOff.createdSlot := by
+    RootOff.authority + 32 = RootOff.createdSlot ∧ RootOff.createdSlot + 8 = RootOff.oracleGuardian ∧
+    RootOff.oracleGuardian + 32 = RootOff.dialAuth ∧ RootOff.dialAuth + 32 = RootOff.feedOwner0 ∧ RootOff.feedOwner0 + 32 = RootOff.feedOwner1 ∧
+    RootOff.feedOwner1 + 32 = RootOff.feedOwner2 ∧ RootOff.feedOwner2 + 32 = RootOff.size := by
   decide
 
 /-! ## Pure waterfall model (Nat; mirrors the runtime functions below 1:1) and its theorems (0 sorry)
@@ -478,6 +503,75 @@ theorem jr_keeps_im (j a f im mj : Nat) (h : jrOkN j a (f + im) mj = true) : f +
 def jrCoverOk (j a need : UInt64) : Bool := a <= j && need <= j - a
 def jrResidualOk (r mj : UInt64) : Bool := r == 0 || mj <= r
 
+def minU64 (a b : UInt64) : UInt64 := if a < b then a else b
+
+/-! #### r2 #8: the senior deposit / redeem decisions as the runtime evaluates them, linked to the `Nat` state machine
+  The three guards of `handleDepositSenior` (called verbatim there) and the payout / bookkeeping of `handleExecRedeem`.
+  `mulDiv64` is the one primitive with no machine-checked spec in lean-svm at the pin (a 128-bit divide), so the theorems take
+  its result as an explicit HYPOTHESIS about the returned value (`need.toNat = floorReq …`, `claimRed.toNat = claimOf …`); every
+  other step (u64 compare, subtract, `min`) is proven equal to the model here, not tested. -/
+def depSolventU (v c : UInt64) : Bool := c <= v
+def depGenesisU (s amount : UInt64) : Bool := s != 0 || DEAD_SHARES < amount
+def depCoverU (v c need : UInt64) : Bool := need <= v - c
+
+/-- **THEOREM 12 (`dep_guards_toNat`)**: the runtime's three deposit guards accept exactly what `ltvStep (.depSenior x)` accepts,
+    given the junior-cover amount `need` the runtime computed equals the model's `floorReq (liveClaimN (C+x) (S+tot)) fl`. -/
+theorem dep_guards_toNat (v c s amount need total : UInt64) (fl : Nat)
+    (hneed : need.toNat = floorReq (liveClaimN (c.toNat + amount.toNat) (s.toNat + total.toNat)) fl) :
+    (depSolventU v c && depGenesisU s amount && depCoverU v c need) = true ↔
+      (c.toNat ≤ v.toNat ∧ (s.toNat = 0 → DEAD < amount.toNat) ∧
+        floorReq (liveClaimN (c.toNat + amount.toNat) (s.toNat + total.toNat)) fl ≤ v.toNat - c.toNat) := by
+  unfold depSolventU depGenesisU depCoverU
+  have hD : DEAD_SHARES.toNat = DEAD := rfl
+  by_cases hcv : c ≤ v
+  · have hcv' : c.toNat ≤ v.toNat := UInt64.le_iff_toNat_le.mp hcv
+    have hsub : (v - c).toNat = v.toNat - c.toNat := UInt64.toNat_sub_of_le v c hcv
+    have hs0 : (s != 0) = true ↔ s.toNat ≠ 0 := by
+      constructor
+      · intro h hz; have : s = 0 := UInt64.toNat_inj.mp (by rw [hz]; rfl)
+        simp [this] at h
+      · intro h; simp only [bne_iff_ne, ne_eq]; intro hz; exact h (by rw [hz]; rfl)
+    simp only [UInt64.le_iff_toNat_le, hsub, hcv, hcv', decide_true, Bool.true_and, Bool.and_eq_true, Bool.or_eq_true,
+      decide_eq_true_eq, UInt64.lt_iff_toNat_lt, hD, ← hneed]
+    constructor
+    · rintro ⟨h1, h2⟩; refine ⟨trivial, ?_, h2⟩ ; intro hz; rcases h1 with h | h
+      · exact absurd hz (hs0.mp h)
+      · exact h
+    · rintro ⟨_, h1, h2⟩; refine ⟨?_, h2⟩
+      by_cases hz : s.toNat = 0
+      · exact Or.inr (h1 hz)
+      · exact Or.inl (hs0.mpr hz)
+  · have hn : ¬ c.toNat ≤ v.toNat := fun h => hcv (UInt64.le_iff_toNat_le.mpr h)
+    simp [UInt64.le_iff_toNat_le, hn]
+
+/-- The runtime payout: `min(request-time value, value now)`. -/
+theorem minU64_toNat (a b : UInt64) : (minU64 a b).toNat = min a.toNat b.toNat := by
+  unfold minU64
+  by_cases h : a < b
+  · have h' := UInt64.lt_iff_toNat_lt.mp h; simp [h, Nat.min_eq_left (Nat.le_of_lt h')]
+  · have h' : b.toNat ≤ a.toNat := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp h)
+    simp [h, Nat.min_eq_right h']
+
+/-- **THEOREM 13 (`redeem_books_toNat`)**: `handleExecRedeem`'s bookkeeping (`C - claimRed`, `S - sh`, payout `min(req, now)`) equals
+    `ltvStep (.redeem sh pay)` of the model, given `mulDiv64` returned the model's `claimOf` / `payoutOf` values. -/
+theorem redeem_books_toNat (fl mj : Nat) (v c s sh reqVal nowVal claimRed : UInt64) (held : Nat)
+    (hheld : sh.toNat ≤ held) (hsS : sh.toNat ≤ s.toNat)
+    (hnow : nowVal.toNat = payoutOf sh.toNat v.toNat c.toNat s.toNat)
+    (hcl : claimRed.toNat = claimOf sh.toNat c.toNat s.toNat) :
+    ltvStep fl mj ⟨v.toNat, c.toNat, s.toNat, held⟩ (.redeem sh.toNat (minU64 reqVal nowVal).toNat) =
+      ⟨v.toNat - (minU64 reqVal nowVal).toNat, (c - claimRed).toNat, (s - sh).toNat, held - sh.toNat⟩ := by
+  have hpay : (minU64 reqVal nowVal).toNat ≤ payoutOf sh.toNat v.toNat c.toNat s.toNat := by
+    rw [minU64_toNat, ← hnow]; exact Nat.min_le_right _ _
+  have hclc : claimRed.toNat ≤ c.toNat := by
+    rw [hcl]; unfold claimOf
+    rcases Nat.eq_zero_or_pos s.toNat with hz | hpos
+    · have : sh.toNat = 0 := by omega
+      simp [this]
+    · exact Nat.div_le_of_le_mul (Nat.mul_le_mul_right c.toNat hsS)
+  have hc : (c - claimRed).toNat = c.toNat - claimRed.toNat := UInt64.toNat_sub_of_le c claimRed (UInt64.le_iff_toNat_le.mpr hclc)
+  have hs : (s - sh).toNat = s.toNat - sh.toNat := UInt64.toNat_sub_of_le s sh (UInt64.le_iff_toNat_le.mpr hsS)
+  simp only [ltvStep, hheld, hpay, and_self, if_true, hc, hs, hcl]
+
 /-- The runtime decision IS the Nat guard of the state machine (no model gap on this decision). -/
 theorem jr_guards_toNat (j a need mj : UInt64) :
     (jrCoverOk j a need && jrResidualOk (j - a) mj) = jrOkN j.toNat a.toNat need.toNat mj.toNat := by
@@ -611,7 +705,6 @@ def requirePriced (lpData : Ptr) (percProg mkt : AccountView) (now : UInt64) (ne
 def getC (cData : Ptr) : SolanaM UInt64 := loadU64 cData CfgOff.seniorClaim
 def getS (cData : Ptr) : SolanaM UInt64 := loadU64 cData CfgOff.shares
 
-def minU64 (a b : UInt64) : UInt64 := if a < b then a else b
 
 /-- `⌈C·floorBps/1e4⌉` (runtime of `floorReq`). -/
 def floorNeed (c fl : UInt64) : SolanaM UInt64 := mulDiv64Ceil c fl 10000
@@ -656,10 +749,22 @@ def checkRoot (root : AccountView) (progId : Ptr) : SolanaM Ptr := do
   SolanaM.require ((← loadU32 rt RootOff.magic) == MAGIC_ROOT) LErr.progMismatch
   return rt
 
-/-- v2 (r1 #4): the market is priced by a smoothed FeedRelay TWAP of the PINNED relay program: relay cfg owned by
-    `root.feedRelayProg`, mode 1 (the relay is `oracleAuth`), bound to this market instance and the pinned Core, EWMA on
-    (`1 ≤ alpha ≤ MAX_RELAY_ALPHA`), and Core's birth-frozen `mkt.oracleAuth == PDA["frly", relayCfg, pdaBump]` under the relay
-    program (same chain as Launcher v5 `checkRelayOracle`). -/
+/-- `keyPtr` equals a NONZERO allowlist entry at `base + off` (a zero entry is unused: it would otherwise match the System program id). -/
+def allowEntry (base : Ptr) (off : UInt64) (keyPtr : Ptr) : SolanaM Bool := do
+  if ← Core.Kernels.pubkeyIsZero (base + off) then return false
+  pubkeyEq (base + off) keyPtr
+
+/-- v2 (r1 #4) + v3 (r2 #1): the market is priced by a smoothed FeedRelay TWAP of the PINNED relay program, whose SOURCE is a real
+    oracle network feed: relay cfg owned by `root.feedRelayProg`, mode 1 (the relay is `oracleAuth`), bound to this market
+    instance and the pinned Core, EWMA on (`1 ≤ alpha ≤ MAX_RELAY_ALPHA`), Core's birth-frozen
+    `mkt.oracleAuth == PDA["frly", relayCfg, pdaBump]` under the relay program (same chain as Launcher v5 `checkRelayOracle`), and
+    - v3: the relay's pinned `sourceOwner` is on the root's allowlist (`feedOwner0..2`, written once by the upgrade authority),
+      else a creator who owns the source account's program picks the mark (1120);
+    - v3: the source type is Pyth V2 or Switchboard (1120);
+    - v3: `relay.guardian == root.oracleGuardian` (the guardian holds the halt key; a creator-held guardian could freeze or
+      unfreeze the mark) (1121);
+    - v3: `maxSourceAge ≤ canon` and `maxConfBps ≤ 200` (1122; same bounds as Launcher v6). A Pyth source's feed id is pinned
+      by `InitRelay` itself (FeedRelay.lean:569). -/
 def checkRelayOracle (rt : Ptr) (relay mkt : AccountView) (mData : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr relay) (rt + RootOff.feedRelayProg)) LErr.badOracle
   SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) LErr.badOracle
@@ -673,6 +778,18 @@ def checkRelayOracle (rt : Ptr) (relay mkt : AccountView) (mData : Ptr) : Solana
   SolanaM.require (alpha >= 1 && alpha <= MAX_RELAY_ALPHA) LErr.badOracle
   verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rData FeedRelay.CfgOff.pdaBump)
     (rt + RootOff.feedRelayProg) (mData + Market.oracleAuthOff) LErr.badOracle
+  -- v3 (r2 #1): the source is a real oracle-network feed and the halt key is the protocol's
+  let own := rData + FeedRelay.CfgOff.sourceOwner
+  let ok0 ← allowEntry rt RootOff.feedOwner0 own
+  let ok1 ← allowEntry rt RootOff.feedOwner1 own
+  let ok2 ← allowEntry rt RootOff.feedOwner2 own
+  SolanaM.require (ok0 || ok1 || ok2) LErr.badSource
+  let sType ← loadU8 rData FeedRelay.CfgOff.sourceType
+  SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2 || sType == OracleAdapter.FEED_SWITCHBOARD) LErr.badSource
+  requireKeyEq (rData + FeedRelay.CfgOff.guardian) (rt + RootOff.oracleGuardian) LErr.badGuardian
+  let age ← loadU64 rData FeedRelay.CfgOff.maxSourceAge
+  SolanaM.require (age >= 1 && age <= (if sType == OracleAdapter.FEED_PYTH_V2 then CANON_MAX_AGE_SECS else CANON_MAX_AGE_SLOTS)) LErr.badTerms
+  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.badTerms
 
 /-- Holder account checks for a program-owned `ShareAcct` bound to `cfg` and `owner`. -/
 def checkHolder (holder cfg owner : AccountView) (progId : Ptr) : SolanaM Unit := do
@@ -827,6 +944,8 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   requireKeyEq (rData + 72)  (AccountView.keyPtr mkt)      LErr.bindMismatch
   requireKeyEq (rData + 104) (AccountView.keyPtr lpPfl)   LErr.bindMismatch
   requireKeyEq (rData + 168) (AccountView.keyPtr ltvPda)   LErr.bindMismatch
+  -- v3 (r2 #4): the dial setter (lambda, kink, tiers: the LP's worst-case size N) is the protocol's key, or the dials are frozen
+  requireKeyEq (rData + 136) (rt + RootOff.dialAuth)       LErr.badDialAuth
   -- the LP portfolio owner is the RC PDA["plrc", rcfg, rcBump] under rcProg: only the RC can move this capital
   verifyPda3 0x63726c70 (AccountView.keyPtr rcfg) (← loadU8 rData 4) (AccountView.keyPtr rcProg)
     (PortfolioHeader.ptr_owner lData) LErr.bindMismatch
@@ -917,18 +1036,18 @@ def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let v ← lpValue lpData
   let c ← getC cData
   let s ← getS cData
-  SolanaM.require (v >= c) LErr.impaired
+  SolanaM.require (depSolventU v c) LErr.impaired
   -- shares for the depositor / total
   let total ← if s == 0 then pure amount else mulDiv64 amount s c
   let mine ← if s == 0 then pure (if amount > DEAD_SHARES then amount - DEAD_SHARES else 0) else pure total
-  SolanaM.require (s != 0 || amount > DEAD_SHARES) LErr.genesis
+  SolanaM.require (depGenesisU s amount) LErr.genesis
   SolanaM.require (s == 0 || c != 0) LErr.bindMismatch
   SolanaM.require (mine > 0) LErr.zeroShares
   -- junior cover after the deposit: V' - C' = V - C must cover ceil(liveC' * floor) (v2: live claim, dead shares excluded)
   let c2 ← checkedAdd64 c amount
   let s2 ← checkedAdd64 s total
   let need ← floorNeed (← liveClaim c2 s2) (← loadU64 cData CfgOff.floorBps)
-  SolanaM.require (v - c >= need) LErr.juniorCover
+  SolanaM.require (depCoverU v c need) LErr.juniorCover
   -- Core Op 6 (the depositor's signature passes through), then read back
   let capBefore ← PortfolioHeader.get_capital lpData
   cpiDeposit percProg dex lpPfl depositor srcTok mint vaultPda tokProg amount
@@ -1140,13 +1259,17 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   SolanaM.require (capAfter + a == capBefore) LErr.ioMismatch
   log64 EVT_JR_WD a j2 v c
 
-/-- Op 7 `InitRoot` (v2, r1 #5): one-shot root pinning the canonical Core, RiskController and FeedRelay program ids. Only this
-    program's upgrade authority may write it, so every `LtvRoot` owned by this program id is authorised; InitVault requires one.
-    Accounts (7): `0. root (W, S)` fresh 144 B owned by this program, `1. authority (S)`, `2. selfProg`, `3. programData`,
-    `4. percProg`, `5. rcProg`, `6. feedRelayProg` (all three executable, distinct, not this program). Ix data `[7]`. -/
+/-- Op 7 `InitRoot` (v2, r1 #5; v3, r2 #1): one-shot root pinning the canonical Core, RiskController and FeedRelay program ids and
+    (v3) the oracle policy: the one guardian a relay may have and the (up to three) program ids that may own a relay's source
+    account (Pyth receiver, Switchboard). Only this program's upgrade authority may write it, so every `LtvRoot` owned by this
+    program id is authorised; InitVault requires one.
+    Accounts (7): `0. root (W, S)` fresh 304 B owned by this program, `1. authority (S)`, `2. selfProg`, `3. programData`,
+    `4. percProg`, `5. rcProg`, `6. feedRelayProg` (all three executable, distinct, not this program).
+    Ix data (168 B): `[7, 0×7, oracleGuardian:32, dialAuth:32, feedOwner0:32, feedOwner1:32, feedOwner2:32]`; guardian and `feedOwner0`
+    nonzero (`dialAuth` zero = every vault's RC must have frozen dials). -/
 def handleInitRoot (input : Ptr) : SolanaM Unit := do
-  let (n, root, _ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 7) Err.invalidInstructionData
+  let (n, root, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 7 && ix.len >= 168) Err.invalidInstructionData
   let authority ← AccountView.nextCursor root
   let selfProg  ← AccountView.nextCursor authority
   let progData  ← AccountView.nextCursor selfProg
@@ -1170,10 +1293,18 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr rcProg) (AccountView.keyPtr percProg))) LErr.progMismatch
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr relayProg) (AccountView.keyPtr percProg))) LErr.progMismatch
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr relayProg) (AccountView.keyPtr rcProg))) LErr.progMismatch
+  -- v3: oracle policy (guardian + source-owner allowlist), nonzero where required
+  SolanaM.require (!(← Core.Kernels.pubkeyIsZero (ix.ptr + 8))) LErr.badParams
+  SolanaM.require (!(← Core.Kernels.pubkeyIsZero (ix.ptr + 72))) LErr.badParams
   let slot ← getSlot
   let rt := AccountView.dataPtr root
   zeroWords rt 0 (RootOff.size >>> 3)
-  storeU8 rt RootOff.version 1
+  storeU8 rt RootOff.version 2
+  pubkeyCopy (rt + RootOff.oracleGuardian) (ix.ptr + 8)
+  pubkeyCopy (rt + RootOff.dialAuth)       (ix.ptr + 40)
+  pubkeyCopy (rt + RootOff.feedOwner0)     (ix.ptr + 72)
+  pubkeyCopy (rt + RootOff.feedOwner1)     (ix.ptr + 104)
+  pubkeyCopy (rt + RootOff.feedOwner2)     (ix.ptr + 136)
   pubkeyCopy (rt + RootOff.percProg)      (AccountView.keyPtr percProg)
   pubkeyCopy (rt + RootOff.rcProg)        (AccountView.keyPtr rcProg)
   pubkeyCopy (rt + RootOff.feedRelayProg) (AccountView.keyPtr relayProg)

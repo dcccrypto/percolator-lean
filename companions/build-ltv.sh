@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH=$HOME/.elan/bin:$PATH
-D=$HOME/leanmig/src/percolator-lean-d8dee78
+D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-d8dee78}
 LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 MOD=${1:-Companions.LongTailVault}
 OUTN=${2:-long_tail_vault}

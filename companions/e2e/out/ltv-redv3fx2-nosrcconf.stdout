@@ -1,0 +1,56 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[23:13:29 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/ltv-redv3fx2-nosrcconf, /Users/khubair/leanmig/keys/ltv-local-redv3fx2-nosrcconf)
+[23:13:30 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[23:13:30 +1s]     risk ELF: a70153fceb518bff9f352d34a295b7fba0c3994e4b6f2c9f47037cebfded8702    52632 B (/Users/khubair/leanmig/lanes/lean-ltv-fix2/deps/risk_controller-a70153fc.so)
+[23:13:30 +1s]     ltv ELF: 27967f3f994817d6fd34d89b7fd6070b40da3ab457e11a3b4aaaffe12357104e    54896 B (/Users/khubair/leanmig/companions/build/ltv_nosrcconf.so)
+[23:13:30 +1s]     feed-relay ELF: 8eb83fd0262d935d604702528fb9552f13cdb7fc08f4368384fd283e06d4ab9a    35304 B (/Users/khubair/leanmig/lanes/lean-ltv-fix2/deps/feedrelay-8eb83fd0.so)
+[23:13:30 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19860
+[23:13:31 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[23:14:06 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/ltv-redv3fx2-nosrcconf/manifest.json
+[23:14:06 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[23:14:06 +37s] [4] deploy OUR LongTailVault companion (and the frozen RiskController v1 it sits on) next to it
+[23:14:08 +39s]     risk program 4ztixYW4c4tu2T94k9ATQGhJz2HAM7RZzWTGkFCQtYsw: 
+[23:14:10 +41s]     ltv program Bcs6LVX23Pow2gaCCJwybpBUnHrNSdh36nhtizUuVqXG: 
+[23:14:12 +43s]     extra program feedrelay = Aydn5QibxLQxrc21JyrGmppJJyHTXcHqg1y3TKTqsE3r (8eb83fd0262d935d…)
+[23:14:15 +46s]     extra program rc2 = 3cxGkt3if14YXgtrx6aRJzKe34RPdGgU4Y7cFrxG34i2 (a70153fceb518bff…)
+[23:14:15 +46s] [5] ltv-findings2-e2e.ts (ltv e2e)
+ltv findings e2e: RPC http://127.0.0.1:19860 core 2NRXR2zCxbno9ZqMvASaMepL1pt7yMDLfqkLE7DQs5YC risk 4ztixYW4c4tu2T94k9ATQGhJz2HAM7RZzWTGkFCQtYsw ltv Bcs6LVX23Pow2gaCCJwybpBUnHrNSdh36nhtizUuVqXG relay Aydn5QibxLQxrc21JyrGmppJJyHTXcHqg1y3TKTqsE3r rc2 3cxGkt3if14YXgtrx6aRJzKe34RPdGgU4Y7cFrxG34i2
+ok   C0.core-hash: on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)
+     risk ELF on chain sha256 a70153fceb518bff9f352d34a295b7fba0c3994e4b6f2c9f47037cebfded8702 (52632 B)
+     ltv ELF on chain sha256 27967f3f994817d6fd34d89b7fd6070b40da3ab457e11a3b4aaaffe12357104e (54896 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   P1b.root-zero-guardian-refused: InitRoot with a zero oracle guardian (a relay with any guardian could never be refused): refused with 1043 (want 1043)
+ok   P1c.root-no-feed-owner-refused: InitRoot with an empty source-owner allowlist (every relay would be refused / nothing pinned): refused with 1043 (want 1043)
+ok   P0c.root-v3-books-oracle-policy: root (304 B) holds guardian AuXMMq… and 2 source owners
+ok   S0.canonical-source-and-guardian-lands: relay: source owned by the allowlisted program (entry 2 of 3), guardian = the root's: InitVault landed
+ok   S0b.client-accepts-canonical-relay: assertRelayPinned: accepted
+ok   S1.self-owned-source-refused: allowOutside vault whose relay source is a Pyth-format account owned by 3WRStB… (creator's own program): the creator would set the mark, smoothed only by the EWMA: refused with 1120 (want 1120)
+ok   S1b.client-refuses-self-owned-source: assertRelayPinned: relay source owner 3WRStBJrRAVQiTH7o2KQ18JZs2mKaiDpHwHtzYkwu7Fj is not on the root's allowlist
+ok   S2.foreign-guardian-refused: relay whose guardian (the halt key) is a creator-held key, not the root's oracle guardian: refused with 1121 (want 1121)
+ok   S2b.client-refuses-foreign-guardian: assertRelayPinned: relay guardian 7zpnZriU9MzW2GTPFqZj4sZXx4GQgopFV8BSZYuJMg96 is not the root's oracle guardian
+ok   S3.source-age-beyond-canonical-refused: relay accepting a Pyth price up to 3,600 s old (canonical: 60 s): refused with 1122 (want 1122)
+ok   S3b.client-refuses-long-source-age: assertRelayPinned: relay maxSourceAge 3600 outside canonical bounds
+FAIL S4.source-confidence-beyond-canonical-refused: relay accepting a price with a 50% confidence interval (canonical: 200 bps): LANDED, expected error 1122
+ok   S4b.client-refuses-wide-confidence: assertRelayPinned: relay maxConfBps 5000 > 200
+ok   S5.rc-with-foreign-dial-authority-refused: RC whose riskAuth (the SetDials key: lambda up to 10x, tiers) is eve, not the root's dialAuth: she could raise the LP's size past the 10% junior floor (r2 low): refused with 1123 (want 1123)
+ok   S5b.client-refuses-foreign-dial-authority: assertDialAuthority: RiskController dial authority 7zpnZriU9MzW2GTPFqZj4sZXx4GQgopFV8BSZYuJMg96 is not the prot
+ok   X0.rc-routed-hedged-pair-lp-flat-W-eq-N: mallory (A buys 90 units, B sells 90 units, both through RC Trade) with the LP flat: rcL=90000000 rcS=90000000 => W=90 units vs N(V=3366.30) = 100; A LANDED, B LANDED
+ok   X1.syncrec-lands-but-does-not-clear-a-live-pair: client syncStaleRecords (r2 #4): SyncRec(A, B) LANDED; both legs are live so rcL stays 90000000
+ok   X5.cost-of-the-freeze-is-paid-to-the-vault: mallory's open fees and spread went into the vault: V 3000.00 -> 3366.30 = +366.30 (12.2% of V; margin comes back on unwind; no time limit while she holds)
+ok   X2.senior-exit-above-headroom-refused-1029: bob's ExecRedeem of $1,000 (cooldown elapsed, V 3366.30 >= C): 1029 (want 1029 = the declared W <= N(C_after) lock; SyncRec cannot clear a live pair)
+ok   X3.headroom-is-the-exact-exit-limit-0: client lpExitHeadroom: V 3366.30, W 90 units, λ 3, mark 100.00 => 366.30 may leave the LP
+ok   X3a.one-dollar-over-headroom-refused-1029: creator WithdrawJunior 367.30 (headroom + $1): 1029 (want 1029)
+ok   X3b.one-dollar-under-headroom-lands: creator WithdrawJunior 365.30 (headroom - $1): LANDED
+ok   X4.junior-top-up-frees-the-senior-exit: creator +$1,500 junior, bob's ExecRedeem: LANDED (V 3501.00)
+ok   E1.senior-exit-lands-on-a-stale-oracle-at-par: oracle age 157 > maxStaleness 40, LP open: carol's ExecRedeem LANDED, received 999.99 = request-time value 999.99 (worse-of(request, now) at par: V >= C). Deposits and junior exits refuse here (F3/F4); exits stay live (R27)
+ok   D1.client-accepts-the-root-dial-authority: assertDialAuthority on the live vault's RC (riskAuth = the root's dialAuth): accepted
+ok   Z.conservation-end: SPL 31319702000 == V 31319702000 == C+I+R+F+B 31319702000
+
+LTV FINDINGS2 E2E: 27 ok / 1 failed
+[23:15:09 +100s] LTV E2E (redv3fx2-nosrcconf): RED in 100s; evidence /Users/khubair/leanmig/companions/e2e/out/ltv-redv3fx2-nosrcconf; log /Users/khubair/leanmig/companions/e2e/out/run-ltv-redv3fx2-nosrcconf-20261214-231329.log

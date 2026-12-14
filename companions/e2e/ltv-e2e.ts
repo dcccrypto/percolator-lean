@@ -20,9 +20,10 @@ import * as ltv from "../client/ltv.js";
 import { LERR, LTV_CFG_SIZE, SHARE_SIZE, ROOT_SIZE, DEAD_SHARES, deriveLtvPda, parseLtvCfg, parseShare, parseRoot, seniorVal, juniorVal, depShares, payoutOf, claimOf, floorReq, liveClaim, juniorNeed, programDataOf, assertVaultBound, assertMarketOnRelay } from "../client/ltv.js";
 import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda } from "../client/feedrelay.js";
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
-import { mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
+import { mockPythBytes, localSetFeed, clusterClock, MOCK_PYTH } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
+const ROOT_SZ = process.env.LTV_ROOT_SIZE ? Number(process.env.LTV_ROOT_SIZE) : ROOT_SIZE; // v3 root = 272 B (144 = the reviewed v2 ELF)
 const conn = new Connection(RPC, "confirmed");
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
 const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
@@ -89,7 +90,7 @@ async function main() {
   await conservation("C1.conservation-start");
 
   const [creator, bob, carol, eve, dave, donor, feeSink, oracle, riskAuth, riskKey] = Array.from({ length: 10 }, () => Keypair.generate());
-  const tokFor = async (owner: PublicKey, amt = 0n) => { const t = await createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" }); if (amt) await mintTo(conn, funder, MINT, t, funder, amt, [], { commitment: "confirmed" }); return t; };
+  const tokFor = async (owner: PublicKey, amt = 0n) => { await send([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: owner, lamports: 20_000_000 })], []); const t = await createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" }); if (amt) await mintTo(conn, funder, MINT, t, funder, amt, [], { commitment: "confirmed" }); return t; };
   const creatorTok = await tokFor(creator.publicKey, 20_000n * U), bobTok = await tokFor(bob.publicKey, 20_000n * U), carolTok = await tokFor(carol.publicKey, 20_000n * U);
   const eveTok = await tokFor(eve.publicKey, 20_000n * U), daveTok = await tokFor(dave.publicKey, 20_000n * U), donorTok = await tokFor(donor.publicKey, 20_000n * U);
 
@@ -123,8 +124,8 @@ async function main() {
     throw new Error(`mark did not reach ${target}`);
   };
   // ---------------- R: the upgrade-authority root (canonical Core / RC / FeedRelay)
-  const rootKp = await newAcct(LP_ID, ROOT_SIZE);
-  const rootIx = (auth: PublicKey) => ltv.initRoot(LP_ID, { root: rootKp.kp.publicKey, authority: auth, programData: programDataOf(LP_ID), percolator: P, riskProgram: RP, feedRelay: FR });
+  const rootKp = await newAcct(LP_ID, ROOT_SZ);
+  const rootIx = (auth: PublicKey) => ltv.initRoot(LP_ID, { root: rootKp.kp.publicKey, authority: auth, programData: programDataOf(LP_ID), percolator: P, riskProgram: RP, feedRelay: FR, oracleGuardian: oracle.publicKey, dialAuth: riskAuth.publicKey, feedOwners: [MOCK_PYTH] });
   await expectFail("P0.root-not-by-upgrade-authority", [rootKp.ix, rootIx(eve.publicKey)], [rootKp.kp, eve], LERR.notAuthorized, "eve (not the LTV upgrade authority) writes the root");
   await expectLand("P0.root-by-upgrade-authority", [rootKp.ix, rootIx(funder.publicKey)], [rootKp.kp], "the LTV upgrade authority pins Core / RC / FeedRelay");
   const ROOT = rootKp.kp.publicKey;
@@ -177,7 +178,7 @@ async function main() {
       await expectFail("I0.rc-not-canonical", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump)], [t.c.kp], LERR.progMismatch, `an RC deployed at another id (${RC2.toBase58().slice(0, 6)}…, same ELF, upgrade authority not ours to vouch for) is not the root's RC`); }
     { const t = await mk(); const rcx = await mkRc(MKT, t.pda);
       await expectFail("I0.core-not-canonical", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump, { percolator: RC2 })], [t.c.kp], LERR.progMismatch, "percProg = an executable that is not the root's Core (the depositor's signature would be forwarded to it)"); }
-    { const t = await mk(); const rcx = await mkRc(MKT, t.pda); const fake = await newAcct(LP_ID, ROOT_SIZE); await send([fake.ix], [fake.kp]);
+    { const t = await mk(); const rcx = await mkRc(MKT, t.pda); const fake = await newAcct(LP_ID, ROOT_SZ); await send([fake.ix], [fake.kp]);
       await expectFail("I0.root-not-written", [t.c.ix, await mkLtvInit(M1, rcx, t.c, t.pda, t.bump, { root: fake.kp.publicKey })], [t.c.kp], LERR.progMismatch, "a root-sized LTV-owned account that InitRoot never wrote"); }
     { const MR = await mkRawMarket(); const t = await mk(); const rcx = await mkRc(MR.market, t.pda);
       await expectFail("I0.market-on-a-raw-oracle-key", [t.c.ix, await mkLtvInit(MR, rcx, t.c, t.pda, t.bump, { relayCfg: M1.relayCfg })], [t.c.kp], LERR.badOracle, "market whose oracleAuth is a plain key (no FeedRelay TWAP; relay cfg of another market passed)"); }

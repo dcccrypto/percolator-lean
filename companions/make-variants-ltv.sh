@@ -19,6 +19,12 @@
 #  LtvNoOracleAge   = no oracle-age check with an open LP                                   -> F3 / F4 land (RED)
 #  LtvDeadFloor     = floor on the full claim incl. the dead shares (v1)                    -> B1 / B5 refused (RED)
 #  LtvNoImCushion   = junior withdrawal ignores the LP's Core IM                            -> I1 lands (RED)
+# v3 (lane lean-ltv-fix2, council lean-ltv-r2), run with TEST=ltv-findings2-e2e.ts:
+#  LtvNoSrcOwner  = InitVault does not check the relay's source owner against the root allowlist  -> S1 lands (RED)
+#  LtvNoGuardian  = InitVault does not check the relay guardian against the root's                -> S2 lands (RED)
+#  LtvNoSrcAge    = no canonical bound on the relay's maxSourceAge                                -> S3 lands (RED)
+#  LtvNoSrcConf   = no canonical bound on the relay's maxConfBps                                  -> S4 lands (RED)
+#  LtvNoDialAuth  = InitVault does not pin the RC's riskAuth to the root's dialAuth               -> S5 lands (RED)
 # Usage: ./make-variants-ltv.sh   (builds build/ltv_<variant>.so, logs/elf-ltv-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 mkdir -p Companions/Variants build logs
@@ -32,13 +38,13 @@ def variant(name, pairs):
 variant('LtvSeniorFirst', [
  ("  let val ← mulDiv64 sh (minU64 v c) s\n","  let jn ← loadU64 cData CfgOff.juniorNet\n  let val ← mulDiv64 sh (if v > jn then v - jn else 0) s\n"),
  ("  let nowVal ← mulDiv64 sh (minU64 v c) s\n","  let jn ← loadU64 cData CfgOff.juniorNet\n  let nowVal ← mulDiv64 sh (if v > jn then v - jn else 0) s\n")])
-variant('LtvNoCover', [("  SolanaM.require (v - c >= need) LErr.juniorCover\n","  -- (mutant: junior cover not required)\n")])
+variant('LtvNoCover', [("  SolanaM.require (depCoverU v c need) LErr.juniorCover\n","  -- (mutant: junior cover not required)\n")])
 variant('LtvNoJrFloor', [("  SolanaM.require (jrCoverOk j a need) LErr.juniorCover\n","  SolanaM.require (a <= j) LErr.juniorCover -- (mutant: junior floor not required)\n")])
 variant('LtvNoCooldown', [("  SolanaM.require (now >= (← loadU64 hData ShOff.reqSlot) + (← loadU64 cData CfgOff.cooldown)) LErr.cooldown\n","  -- (mutant: no cooldown)\n")])
 variant('LtvNoFresh', [("  Core.Kernels.checkAllLegsFreshLoop lpData ctx now 0 true\n","  pure ()\n")])
 variant('LtvNoOutside', [("  SolanaM.require (allow == 1 || isJr) LErr.outsideClosed\n","  -- (mutant: closed-vault rule removed)\n")])
 variant('LtvNoOwner', [("  requireKeyEq (AccountView.keyPtr jr) (cData + CfgOff.juniorOwner) LErr.unauthorized\n  let a ← loadU64 ix.ptr 8\n","  let a ← loadU64 ix.ptr 8\n")])
-variant('LtvNoImpaired', [("  SolanaM.require (v >= c) LErr.impaired\n","  -- (mutant: impaired deposits allowed)\n")])
+variant('LtvNoImpaired', [("  SolanaM.require (depSolventU v c) LErr.impaired\n","  -- (mutant: impaired deposits allowed)\n")])
 variant('LtvNoMinJunior', [("  SolanaM.require (jrResidualOk j2 (← loadU64 cData CfgOff.minJunior)) LErr.minJunior\n","  -- (mutant: no junior residual minimum)\n")])
 variant('LtvNoWorseOf', [("  let pay := minU64 reqVal nowVal\n","  let pay := nowVal\n  let _ := reqVal\n")])
 variant('LtvNoLpAuthPin', [("  requireKeyEq (rData + 168) (AccountView.keyPtr ltvPda)   LErr.bindMismatch\n","  -- (mutant: RC lpAuth not pinned to our PDA)\n")])
@@ -49,9 +55,14 @@ variant('LtvNoPostOracle', [("  Core.Kernels.checkAllLegsFreshLoop lpData ctx no
 variant('LtvNoOracleAge', [("  if needOracle && isOpen then\n","  if needOracle && isOpen && false then\n")])
 variant('LtvDeadFloor', [("  let fl ← floorNeed (← liveClaim c (← getS cData)) (← loadU64 cData CfgOff.floorBps)\n","  let fl ← floorNeed c (← loadU64 cData CfgOff.floorBps) -- (mutant: v1 floor incl. dead claim)\n")])
 variant('LtvNoImCushion', [("  let need ← checkedAdd64 fl (← PortfolioHeader.get_totalIm lpData)\n","  let need := fl -- (mutant: no IM cushion)\n")])
+variant('LtvNoSrcOwner', [("  SolanaM.require (ok0 || ok1 || ok2) LErr.badSource\n","  let _ := ok0 || ok1 || ok2 -- (mutant: source owner not on the allowlist is accepted)\n")])
+variant('LtvNoGuardian', [("  requireKeyEq (rData + FeedRelay.CfgOff.guardian) (rt + RootOff.oracleGuardian) LErr.badGuardian\n","  -- (mutant: any relay guardian)\n")])
+variant('LtvNoSrcAge', [("  SolanaM.require (age >= 1 && age <= (if sType == OracleAdapter.FEED_PYTH_V2 then CANON_MAX_AGE_SECS else CANON_MAX_AGE_SLOTS)) LErr.badTerms\n","  let _ := age -- (mutant: any source age)\n")])
+variant('LtvNoSrcConf', [("  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.badTerms\n","  -- (mutant: any source confidence)\n")])
+variant('LtvNoDialAuth', [("  requireKeyEq (rData + 136) (rt + RootOff.dialAuth)       LErr.badDialAuth\n","  -- (mutant: any RC dial authority)\n")])
 PY
-: > logs/elf-ltv-variants.log
-for v in ${ONLY:-LtvSeniorFirst LtvNoCover LtvNoJrFloor LtvNoCooldown LtvNoFresh LtvNoOutside LtvNoOwner LtvNoImpaired LtvNoMinJunior LtvNoWorseOf LtvNoLpAuthPin LtvNoRootPin LtvNoUpgradeAuth LtvNoRelayPin LtvNoPostOracle LtvNoOracleAge LtvDeadFloor LtvNoImCushion}; do
+if [ -z "${ONLY:-}" ]; then : > logs/elf-ltv-variants.log; fi
+for v in ${ONLY:-LtvSeniorFirst LtvNoCover LtvNoJrFloor LtvNoCooldown LtvNoFresh LtvNoOutside LtvNoOwner LtvNoImpaired LtvNoMinJunior LtvNoWorseOf LtvNoLpAuthPin LtvNoRootPin LtvNoUpgradeAuth LtvNoRelayPin LtvNoPostOracle LtvNoOracleAge LtvDeadFloor LtvNoImCushion LtvNoSrcOwner LtvNoGuardian LtvNoSrcAge LtvNoSrcConf LtvNoDialAuth}; do
   n=ltv_$(echo ${v#Ltv} | tr A-Z a-z)
   ./build-ltv.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-ltv-variants.log
 done
