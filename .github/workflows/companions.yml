@@ -56,6 +56,9 @@ jobs:
       - name: Launcher ELF certified + hash
         working-directory: companions
         run: ./ci/check-elf.sh
+      - name: LongTailVault ELF certified + hash
+        working-directory: companions
+        run: ./ci/check-ltv-elf.sh
       - name: EarnTranche theorems + ELF certified + hash (companions/earn-tranche, own lake package)
         working-directory: companions/earn-tranche
         run: |
