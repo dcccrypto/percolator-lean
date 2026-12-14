@@ -17,7 +17,8 @@ export KEYS=$REAL_HOME/leanmig/keys/ltv-local-$LABEL OUT=$C/e2e/out/ltv-$LABEL
 export UB_PINS=$OUT/pins-built.json V2_KEY_DIR=$KEYS V2_MANIFEST=$OUT/manifest.json R9_MANIFEST=$OUT/manifest.json R9_KEY_DIR=$KEYS R9_SCRATCH=$OUT/scratch LIQ_OUT=$OUT/bed UB_OUT=$OUT/journey
 DEPS=$REAL_HOME/leanmig/lanes/lean-ltv-fix/deps
 export RISK_SO=${RISK_SO:-$DEPS/risk_controller-4ebe6708.so}
-export FEED_RELAY_SO=${FEED_RELAY_SO:-$DEPS/percolator_feed_relay.so}
+# FeedRelay r1 fixes (76d671f) ELF 8eb83fd0; the reviewed 2ecefa40 is $DEPS/percolator_feed_relay.so (same cfg layout, LTV GREEN on both)
+export FEED_RELAY_SO=${FEED_RELAY_SO:-$DEPS/feedrelay-8eb83fd0.so}
 export LTV_SO=${LTV_SO:-$C/build/long_tail_vault.so}
 AGAVE=$REAL_HOME/leanmig/tools/agave-4.4.2-dl/solana-release/bin; SURF=$REAL_HOME/leanmig/tools/surfpool-1.10.0/surfpool
 mkdir -p $C/e2e/out; LOG=$C/e2e/out/run-ltv-$LABEL-$(date +%Y%m%d-%H%M%S).log; exec > >(tee -a $LOG) 2>&1
