@@ -16,6 +16,16 @@
    "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000"
   },
   {
+   "id": "S0.init-before-pins",
+   "ok": true,
+   "detail": "InitTranche before InitPins (no pinned ids): refused with 1103 (want 1103)"
+  },
+  {
+   "id": "S0.pins",
+   "ok": true,
+   "detail": "InitPins by the upgrade authority: Core + PV ids pinned"
+  },
+  {
    "id": "S0.share-mint-authority-not-pda",
    "ok": true,
    "detail": "junior mint authority = a wallet: refused with 1002 (want 1002)"
@@ -31,9 +41,24 @@
    "detail": "seniorTargetBps 10001: refused with 1005 (want 1005)"
   },
   {
+   "id": "S0.window-zero",
+   "ok": true,
+   "detail": "exitWindow 0: refused with 1005 (want 1005)"
+  },
+  {
+   "id": "S0.window-over-delay",
+   "ok": true,
+   "detail": "exitWindow 301 > withdrawDelay 300: refused with 1005 (want 1005)"
+  },
+  {
    "id": "S1.init",
    "ok": true,
-   "detail": "cfg DQKHYSiFjra3pWSJytCtFN7m1PeLhTfHMFcGVsTxvgNS: pins Toly's vault D89vAnLe…, receipt, portfolio, Core, dex; PDA GsyBt1TF… bump 255; targetBps 3000, minBps 2000, wd 300"
+   "detail": "cfg v2 HPcNcShC…: pins Toly's vault, receipt, Core, PV; targetBps 3000 (pro-rata), minBps 2000, wd 300, window 150"
+  },
+  {
+   "id": "S1.client-verify",
+   "ok": true,
+   "detail": "client verifyTranche: the live cfg passes; a cfg over another PV id is flagged"
   },
   {
    "id": "S1.reinit-refused",
@@ -51,34 +76,44 @@
    "detail": "minSharesOut 1e15 on a $10 junior deposit: refused with 1009 (want 1009)"
   },
   {
+   "id": "D0.foreign-source-account",
+   "ok": true,
+   "detail": "Deposit by bob pulling from alice's token account (alice had approved the PDA): refused with 1013 (want 1013)"
+  },
+  {
    "id": "D1.junior-genesis",
    "ok": true,
-   "detail": "junior deposit 10.000000: spent 10.000000, credited aEff 9.999999 (PV rounding dust 1), minted 9998999 shares (model 9998999); NAV 39.999999 -> 49.999998"
+   "detail": "junior deposit 10.000000 from the user's own account (PDA = delegate): spent 10.000000, credited aEff 9.999999, minted 9998999 (model 9998999); NAV 39.999999 -> 49.999998"
   },
   {
    "id": "D1.pv-receipt-owner",
    "ok": true,
-   "detail": "PV receipt DJCy1wxq…: owner = tranche PDA, vault = Toly's"
+   "detail": "PV receipt: owner = tranche PDA, vault = Toly's"
+  },
+  {
+   "id": "D1.no-staging-left",
+   "ok": true,
+   "detail": "the deposit came straight from bob's account; nothing is staged anywhere"
   },
   {
    "id": "D1.invariants",
    "ok": true,
-   "detail": "after junior genesis: NAV 49.999998 = Vs 39.999999 + Vj 9.999999 (E1 true); C 39.999999 hw 49.999998; senior supply 39998999+dead 1000 == 39999999, junior 9998999+1000 == 9999999 (true); staging 0"
+   "detail": "after junior genesis: NAV 49.999998 = Vs 39.999999 + Vj 9.999999 (E1 true); C 39.999999 hw 49.999998; senior 39998999+dead 1000+pend 0 == 39999999, junior 9998999+1000+0 == 9999999 (true)"
   },
   {
    "id": "D2.senior-genesis",
    "ok": true,
-   "detail": "senior deposit 40.000000: spent 40.000000, credited aEff 39.999999 (PV rounding dust 1), minted 39999999 shares (model 39999999); NAV 49.999998 -> 89.999997"
+   "detail": "senior deposit 40.000000 from the user's own account (PDA = delegate): spent 40.000000, credited aEff 39.999999, minted 39999999 (model 39999999); NAV 49.999998 -> 89.999997"
   },
   {
    "id": "D2.invariants",
    "ok": true,
-   "detail": "after senior genesis: NAV 89.999997 = Vs 79.999998 + Vj 9.999999 (E1 true); C 79.999998 hw 89.999997; senior supply 79998998+dead 1000 == 79999998, junior 9998999+1000 == 9999999 (true); staging 0"
+   "detail": "after senior genesis: NAV 89.999997 = Vs 79.999998 + Vj 9.999999 (E1 true); C 79.999998 hw 89.999997; senior 79998998+dead 1000+pend 0 == 79999998, junior 9998999+1000+0 == 9999999 (true)"
   },
   {
    "id": "D2.claim-equals-deposit",
    "ok": false,
-   "detail": "senior claim 79.999998 == credited 39.999999; shares 79999998 (= credited, incl. 1000 dead)"
+   "detail": "senior claim 79.999998 == credited 39.999999"
   },
   {
    "id": "D3.senior-over-subscription",
@@ -88,22 +123,22 @@
   {
    "id": "D4.junior-topup",
    "ok": true,
-   "detail": "junior deposit 8.000000: spent 8.000000, credited aEff 8.000000 (PV rounding dust 0), minted 8000000 shares (model 8000000); NAV 119.999997 -> 127.999997"
+   "detail": "junior deposit 8.000000 from the user's own account (PDA = delegate): spent 8.000000, credited aEff 8.000000, minted 8000000 (model 8000000); NAV 119.999997 -> 127.999997"
   },
   {
    "id": "D4.no-dilution-junior",
    "ok": true,
-   "detail": "E3: Vj/Sj 9999999/9999999 -> 17999999/17999999 (value per share non-decreasing up to 1 atom of PV rounding)"
+   "detail": "E3: junior value per share non-decreasing"
   },
   {
    "id": "D5.senior-topup",
    "ok": true,
-   "detail": "senior deposit 10.000000: spent 10.000000, credited aEff 9.999999 (PV rounding dust 1), minted 9999999 shares (model 9999999); NAV 127.999997 -> 137.999996"
+   "detail": "senior deposit 10.000000 from the user's own account (PDA = delegate): spent 10.000000, credited aEff 9.999999, minted 9999999 (model 9999999); NAV 127.999997 -> 137.999996"
   },
   {
    "id": "D5.invariants",
    "ok": true,
-   "detail": "after the deposits: NAV 137.999996 = Vs 119.999997 + Vj 17.999999 (E1 true); C 119.999997 hw 137.999996; senior supply 119998997+dead 1000 == 119999997, junior 17998999+1000 == 17999999 (true); staging 0"
+   "detail": "after the deposits: NAV 137.999996 = Vs 119.999997 + Vj 17.999999 (E1 true); C 119.999997 hw 137.999996; senior 119998997+dead 1000+pend 0 == 119999997, junior 17998999+1000+0 == 17999999 (true)"
   },
   {
    "id": "D5.conservation",
@@ -111,14 +146,19 @@
    "detail": "SPL 1823000000 == V 1823000000 == C+I+R+F+B 1823000000"
   },
   {
+   "id": "C0.request-keeps-class",
+   "ok": true,
+   "detail": "RequestExit of 19999999: class S unchanged 119999997, pending 19999999, NAV unchanged, no PV request; claim 19.999999 (model 19.999999)"
+  },
+  {
    "id": "C1.cancel",
    "ok": true,
-   "detail": "senior exit of 19999999 shares (claim 19.999999, PV shares 19964656) then CancelExit: re-minted 19999998 <= burned 19999999 (rounding to the pool); PV pending 19964656 -> 0; NAV 137.999996 -> 117.999998 -> 137.999996; ticket closed"
+   "detail": "CancelExit: re-minted 1:1 (39999999 shares back), pending 0, NAV 137.999996 -> 137.999996; ticket closed"
   },
   {
    "id": "C1.invariants",
    "ok": true,
-   "detail": "after RequestExit + CancelExit: NAV 137.999996 = Vs 119.999996 + Vj 18.000000 (E1 true); C 119.999996 hw 137.999996; senior supply 119998996+dead 1000 == 119999996, junior 17998999+1000 == 17999999 (true); staging 0"
+   "detail": "after RequestExit + CancelExit: NAV 137.999996 = Vs 119.999997 + Vj 17.999999 (E1 true); C 119.999997 hw 137.999996; senior 119998997+dead 1000+pend 0 == 119999997, junior 17998999+1000+0 == 17999999 (true)"
   },
   {
    "id": "Y0.sync-without-fresh-legs",
@@ -138,17 +178,17 @@
   {
    "id": "Y3.sync-idempotent",
    "ok": true,
-   "detail": "second Sync at the same NAV changes nothing (claim 119.999996, hw 137.999996)"
+   "detail": "second Sync at the same NAV changes nothing"
   },
   {
-   "id": "E1.gain-bumps-senior-claim",
+   "id": "E1.gain-bumps-senior-claim-prorata",
    "ok": true,
-   "detail": "E2: NAV 137.999996 -> 142.230501 > hw 137.999996: senior claim 119.999996 -> 121.269147 (+1.269151, model 1.269151 = 30% of the gain above hw); Vs 121.269147 = C, Vj 18.000000 -> 20.961354 (the rest of the gain)"
+   "detail": "E2: NAV 137.999996 -> 142.230502 (gain 4.230506 above hw 137.999996): claim 119.999997 -> 121.103607 (+1.103610, model 1.103610 = 30% of C/hw = 86% of the gain); Vj 17.999999 -> 21.126895"
   },
   {
    "id": "E1.invariants",
    "ok": true,
-   "detail": "after the gain: NAV 142.230501 = Vs 121.269147 + Vj 20.961354 (E1 true); C 121.269147 hw 142.230501; senior supply 119998996+dead 1000 == 119999996, junior 17998999+1000 == 17999999 (true); staging 0"
+   "detail": "after the gain: NAV 142.230502 = Vs 121.103607 + Vj 21.126895 (E1 true); C 121.103607 hw 142.230502; senior 119998997+dead 1000+pend 0 == 119999997, junior 17998999+1000+0 == 17999999 (true)"
   },
   {
    "id": "E1.conservation",
@@ -158,22 +198,22 @@
   {
    "id": "E2.sync-idempotent-after-gain",
    "ok": true,
-   "detail": "second Sync after the gain crystallised: claim unchanged (crank timing does not move value)"
+   "detail": "second Sync after the gain: claim unchanged"
   },
   {
    "id": "W1.pv-loss-realised",
    "ok": true,
-   "detail": "vault loss realised into PV capital: tranche NAV 142.230501 -> 125.308488 (-16.922013); PV capital 1277.568625 -> 1125.568645"
+   "detail": "tranche NAV 142.230502 -> 125.308487 (-16.922015); PV capital 1277.568631 -> 1125.568644"
   },
   {
    "id": "W1.junior-absorbs-first",
    "ok": true,
-   "detail": "E2: loss 16.922013 < junior 20.961354: Vj 20.961354 -> 4.039341, Vs 121.269147 -> 121.269147 (unchanged), claim unchanged"
+   "detail": "E2: loss 16.922015 < junior 21.126895: Vj 21.126895 -> 4.204880, Vs unchanged 121.103607"
   },
   {
    "id": "W1.invariants",
    "ok": true,
-   "detail": "after loss 1: NAV 125.308488 = Vs 121.269147 + Vj 4.039341 (E1 true); C 121.269147 hw 142.230501; senior supply 119998996+dead 1000 == 119999996, junior 17998999+1000 == 17999999 (true); staging 0"
+   "detail": "after loss 1: NAV 125.308487 = Vs 121.103607 + Vj 4.204880 (E1 true); C 121.103607 hw 142.230502; senior 119998997+dead 1000+pend 0 == 119999997, junior 17998999+1000+0 == 17999999 (true)"
   },
   {
    "id": "W1.conservation",
@@ -183,17 +223,17 @@
   {
    "id": "W2.cover-after-loss",
    "ok": false,
-   "detail": "junior 4.039341 < 20% of senior claim 126.269147: senior deposit refused after the loss: LANDED, expected error 1007"
+   "detail": "junior 4.204880 < 20% of claim 126.103607: refused: LANDED, expected error 1007"
   },
   {
    "id": "W3.junior-wiped-senior-hit",
    "ok": true,
-   "detail": "E2: NAV 99.649534 < claim 126.269146: Vj 0.000000 = 0, Vs 99.649534 = NAV (senior impaired by 26.619612)"
+   "detail": "E2: NAV 99.649534 < claim 126.103607: Vj 0, Vs = NAV"
   },
   {
    "id": "W3.invariants",
    "ok": true,
-   "detail": "after loss 2 (junior wiped): NAV 99.649534 = Vs 99.649534 + Vj 0.000000 (E1 true); C 126.269146 hw 147.230500; senior supply 124946667+dead 1000 == 124947667, junior 17998999+1000 == 17999999 (true); staging 0"
+   "detail": "after loss 2 (junior wiped): NAV 99.649534 = Vs 99.649534 + Vj 0.000000 (E1 true); C 126.103607 hw 147.230502; senior 124953432+dead 1000+pend 0 == 124954432, junior 17998999+1000+0 == 17999999 (true)"
   },
   {
    "id": "W4.deposit-into-impaired",
@@ -203,42 +243,47 @@
   {
    "id": "W4.junior-deposit-into-impaired",
    "ok": true,
-   "detail": "junior deposit while NAV < claim (it would refill the senior claim): refused with 1006 (want 1006)"
+   "detail": "junior deposit while NAV < claim: refused with 1006 (want 1006)"
   },
   {
    "id": "X0.junior-exit-zero-value",
    "ok": true,
-   "detail": "junior exit of 1 share at junior value 0 pays 0: refused with 1016 (want 1016)"
+   "detail": "junior exit at junior value 0 pays 0: refused with 1016 (want 1016)"
+  },
+  {
+   "id": "X0.launch-without-tickets",
+   "ok": true,
+   "detail": "LaunchBatch with no open ticket: refused with 1105 (want 1105)"
   },
   {
    "id": "X1.request",
    "ok": true,
-   "detail": "senior exit of 39999499 shares: claim q 31.900807 (model 31.900807), PV shares reserved p 45859525 == PV pending 45859525; value(p) 31.900806 <= q; unlock slot 1748"
+   "detail": "senior ticket of 39999499 shares: claim 31.899080 (model 31.899080)"
   },
   {
-   "id": "X1.pool-excludes-ticket",
+   "id": "X2.second-ticket",
    "ok": true,
-   "detail": "E3: pool NAV 99.649534 -> 67.748728 (charged 31.900806 <= claim 31.900807)"
+   "detail": "a second ticket while one is open: both queued (v2: no single exit slot)"
   },
   {
-   "id": "X1.no-dilution-senior",
+   "id": "X2.launch",
    "ok": true,
-   "detail": "E3: Vs/Ss 99.649534/124947667 -> 67.748728/84948168; claim/Ss 126.269146/124947667 -> 85.846602/84948168"
+   "detail": "LaunchBatch at 1489: PV request of 143252814 = all receipt shares - 1; unlock 1789 == model; eligible 2"
   },
   {
-   "id": "X1.invariants",
+   "id": "X2.launch-twice",
    "ok": true,
-   "detail": "after RequestExit: NAV 67.748728 = Vs 67.748728 + Vj 0.000000 (E1 true); C 85.846602 hw 115.329693; senior supply 84947168+dead 1000 == 84948168, junior 17998999+1000 == 17999999 (true); staging 0"
+   "detail": "a second LaunchBatch while a batch is open: refused with 1010 (want 1010)"
   },
   {
-   "id": "X2.second-ticket-while-open",
+   "id": "X2.nav-includes-batch",
    "ok": true,
-   "detail": "a second exit while a ticket is open (PV allows one pending request per receipt): refused with 1010 (want 1010)"
+   "detail": "pool NAV still counts the batch's PV shares (the tickets are still in their class)"
   },
   {
-   "id": "X3.complete-before-delay",
+   "id": "X3.complete-before-unlock",
    "ok": true,
-   "detail": "CompleteExit at slot 1456 < unlock 1748 (E5): refused with 1012 (want 1012)"
+   "detail": "CompleteExit before the batch unlock (E5): refused with 1012 (want 1012)"
   },
   {
    "id": "X4.complete-wrong-destination",
@@ -248,22 +293,22 @@
   {
    "id": "X5.complete",
    "ok": true,
-   "detail": "ticket paid 31.900806 <= claim 31.900807 (downside passes through, upside capped by PV); PV receipt shares 143252815 -> 97393290 (-45859525); ticket closed; ticketOpen 0"
+   "detail": "paid 31.899079 ~ target min(claim 31.899080, live 31.899080); pool NAV -31.899080, claim -31.899080, junior value unchanged 0.000000; ticket closed"
   },
   {
-   "id": "X5.pool-unchanged-by-completion",
+   "id": "X5.no-dilution-senior",
    "ok": true,
-   "detail": "completion does not touch the pool: NAV 67.748728 == 67.748728, claim unchanged"
+   "detail": "E3: Vs/Ss 99.649534/124954432 -> 67.750454/84954933"
   },
   {
    "id": "X5.invariants",
    "ok": true,
-   "detail": "after CompleteExit: NAV 67.748728 = Vs 67.748728 + Vj 0.000000 (E1 true); C 85.846602 hw 115.329693; senior supply 84947168+dead 1000 == 84948168, junior 17998999+1000 == 17999999 (true); staging 0"
+   "detail": "after CompleteExit: NAV 67.750454 = Vs 67.750454 + Vj 0.000000 (E1 true); C 94.204527 hw 115.331422; senior 62476716+dead 1000+pend 22477217 == 84954933, junior 17998999+1000+0 == 17999999 (true)"
   },
   {
    "id": "X5.conservation",
    "ok": true,
-   "detail": "SPL 1796099194 == V 1796099194 == C+I+R+F+B 1796099194"
+   "detail": "SPL 1796100921 == V 1796100921 == C+I+R+F+B 1796100921"
   },
   {
    "id": "X6.double-complete",
@@ -271,94 +316,107 @@
    "detail": "completing a closed ticket: refused; state unchanged"
   },
   {
-   "id": "X7.cancel-into-impaired",
+   "id": "X7.cancel-in-impaired",
    "ok": true,
-   "detail": "CancelExit while NAV < claim: the position cannot re-enter an impaired tranche (complete instead): refused with 1006 (want 1006)"
+   "detail": "CancelExit while impaired: shares re-minted 1:1 (v2: no repricing, always allowed)"
+  },
+  {
+   "id": "X8.batch-drained",
+   "ok": true,
+   "detail": "eligible 0, open 0"
+  },
+  {
+   "id": "X8.close",
+   "ok": true,
+   "detail": "CloseBatch: PV request cancelled, no batch open"
+  },
+  {
+   "id": "X8.invariants",
+   "ok": true,
+   "detail": "after the batch: NAV 67.750454 = Vs 67.750454 + Vj 0.000000 (E1 true); C 94.204527 hw 115.331422; senior 84953933+dead 1000+pend 0 == 84954933, junior 17998999+1000+0 == 17999999 (true)"
   },
   {
    "id": "G1.recovery-no-bump",
    "ok": true,
-   "detail": "E2: NAV 49.825168 -> 69.152834 <= hw 97.406133: the recovery does not bump the claim (C 63.135079 -> 63.135079); Vs 63.135079 Vj 6.017755"
+   "detail": "E2: NAV 67.750454 -> 94.031457 <= hw 115.331422: claim unchanged"
   },
   {
    "id": "G4.junior-deposit-after-recovery",
    "ok": true,
-   "detail": "junior deposit 5.000000: spent 5.000000, credited aEff 4.999999 (PV rounding dust 1), minted 14955739 shares (model 14955739); NAV 69.152834 -> 74.152833"
-  },
-  {
-   "id": "G4.junior-no-dilution",
-   "ok": true,
-   "detail": "E3: junior value per share non-decreasing across the deposit (17999999 -> 32955738 shares)"
+   "detail": "still impaired after the partial recovery (NAV 94.031457 < C 94.204527): deposits correctly stay closed"
   },
   {
    "id": "Z.final-invariants",
    "ok": true,
-   "detail": "end of run: NAV 74.152833 = Vs 63.135079 + Vj 11.017754 (E1 true); C 63.135079 hw 102.406132; senior supply 62473334+dead 1000 == 62474334, junior 32954738+1000 == 32955738 (true); staging 0"
+   "detail": "end of run: NAV 94.031457 = Vs 94.031457 + Vj 0.000000 (E1 true); C 94.204527 hw 115.331422; senior 84953933+dead 1000+pend 0 == 84954933, junior 17998999+1000+0 == 17999999 (true)"
   },
   {
    "id": "Z.conservation-end",
    "ok": true,
-   "detail": "SPL 1801099194 == V 1801099194 == C+I+R+F+B 1801099194"
-  },
-  {
-   "id": "Z.core-untouched",
-   "ok": true,
-   "detail": "Core ELF hash row C0 checked at start; no Core instruction was added or modified by the tranche program"
+   "detail": "SPL 1796100921 == V 1796100921 == C+I+R+F+B 1796100921"
   }
  ],
  "failed": 4,
  "cuMax": {
-  "Init": 2411,
-  "Deposit": 22557,
-  "RequestExit": 16898,
-  "CancelExit": 16127,
+  "InitPins": 4636,
+  "Init": 2620,
+  "Deposit": 22657,
+  "RequestExit": 13825,
+  "CancelExit": 2591,
   "Sync": 12841,
-  "CompleteExit": 23178
+  "LaunchBatch": 14577,
+  "CompleteExit": 24481,
+  "CloseBatch": 2959
  },
  "cuRows": [
   {
+   "op": "InitPins",
+   "cu": 4636,
+   "legacy": true
+  },
+  {
    "op": "Init",
-   "cu": 2411,
+   "cu": 2620,
    "legacy": true
   },
   {
    "op": "Deposit",
-   "cu": 22557,
+   "cu": 22649,
    "legacy": false
   },
   {
    "op": "Deposit",
-   "cu": 22464,
+   "cu": 22523,
    "legacy": false
   },
   {
    "op": "Deposit",
-   "cu": 22553,
-   "legacy": false
+   "cu": 22653,
+   "legacy": true
   },
   {
    "op": "Deposit",
-   "cu": 22553,
-   "legacy": false
+   "cu": 22653,
+   "legacy": true
   },
   {
    "op": "Deposit",
-   "cu": 22488,
-   "legacy": false
+   "cu": 22547,
+   "legacy": true
   },
   {
    "op": "Deposit",
-   "cu": 22553,
-   "legacy": false
+   "cu": 22653,
+   "legacy": true
   },
   {
    "op": "RequestExit",
-   "cu": 16837,
-   "legacy": false
+   "cu": 13762,
+   "legacy": true
   },
   {
    "op": "CancelExit",
-   "cu": 16127,
+   "cu": 2584,
    "legacy": true
   },
   {
@@ -373,7 +431,7 @@
   },
   {
    "op": "Sync",
-   "cu": 12610,
+   "cu": 12660,
    "legacy": true
   },
   {
@@ -388,8 +446,8 @@
   },
   {
    "op": "Deposit",
-   "cu": 22557,
-   "legacy": false
+   "cu": 22657,
+   "legacy": true
   },
   {
    "op": "Sync",
@@ -398,28 +456,38 @@
   },
   {
    "op": "RequestExit",
-   "cu": 16898,
-   "legacy": false
-  },
-  {
-   "op": "CompleteExit",
-   "cu": 23178,
+   "cu": 13825,
    "legacy": true
   },
   {
    "op": "RequestExit",
-   "cu": 16828,
-   "legacy": false
+   "cu": 13755,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14577,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24481,
+   "legacy": true
+  },
+  {
+   "op": "CancelExit",
+   "cu": 2591,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 2959,
+   "legacy": true
   },
   {
    "op": "Sync",
    "cu": 12601,
    "legacy": true
-  },
-  {
-   "op": "Deposit",
-   "cu": 22492,
-   "legacy": false
   }
  ]
 }

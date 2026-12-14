@@ -162,28 +162,32 @@ info: LeanSVM/Compiler/LowerControl.lean:1210:0: [Hygiene & Axiom Audit PASSED] 
 info: LeanSVM/Compiler/LowerReturn.lean:560:0: [Hygiene & Axiom Audit PASSED] 113 theorems under `LeanSVM.Compiler.LowerReturn.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
 ℹ [255/275] Replayed LeanSVM.Compiler.LowerHelperABI
 info: LeanSVM/Compiler/LowerHelperABI.lean:2769:0: [Hygiene & Axiom Audit PASSED] 267 theorems under `LeanSVM.Compiler.LowerHelperABI.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
-⚠ [274/275] Replayed Companions.EarnTranche
-warning: Companions/EarnTranche.lean:106:19: `if_true` has been deprecated: Use `ite_true` instead
+⚠ [274/275] Built Companions.EarnTranche (2.7s)
+warning: Companions/EarnTranche.lean:214:8: Variable name `s` is not explicitly referenced.
 
-Hint: Replace the deprecated name:
-  i̵f̵_̵t̵r̵u̵e̵i̲t̲e̲_̲t̲r̲u̲e̲
-warning: Companions/EarnTranche.lean:107:19: `if_false` has been deprecated: Use `ite_false` instead
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _s
 
-Hint: Replace the deprecated name:
-  i̵f̵_̵f̵a̵l̵s̵e̵i̲t̲e̲_̲f̲a̲l̲s̲e̲
-warning: Companions/EarnTranche.lean:138:40: Variable name `hV` is not explicitly referenced.
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: Companions/EarnTranche.lean:257:40: Variable name `hV` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _hV
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: Companions/EarnTranche.lean:210:60: Variable name `hcap` is not explicitly referenced.
+warning: Companions/EarnTranche.lean:274:55: Variable name `hS` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hS
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: Companions/EarnTranche.lean:345:60: Variable name `hcap` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _hcap
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: Companions/EarnTranche.lean:219:68: Variable name `hcap` is not explicitly referenced.
+warning: Companions/EarnTranche.lean:353:68: Variable name `hcap` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _hcap
@@ -191,16 +195,17 @@ Hint: The binding can be removed (if unused) or named `_` (if used implicitly). 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
 Build completed successfully (275 jobs).
 [lean-svm] Compiled Companions.EarnTranche.entrypoint (sBPF v3)
-  instructions : 5619 (helpers: 39)
-  .text size   : 44952 bytes
+  instructions : 6828 (helpers: 53)
+  .text size   : 54624 bytes
   .rodata size : 0 bytes
-  stack frame  : 1376 bytes (spills: 217)
+  stack frame  : 1376 bytes (spills: 247)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45288 bytes
+  ELF .so size : 54960 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 178 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45288 B, 0 unverified peephole rewrites)
-  output       : build/earn_tranche_rebuild.so
-c5aae7979c6e3e908fdf89416916ee55b76b86c048e417c5afa1d5fab0e98613  build/earn_tranche_rebuild.so
-   45288
+  opt cert     : CERTIFIED (validateOptProgram = true, 214 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 54960 B, 0 unverified peephole rewrites)
+  output       : build/earn_tranche.so
+d01e5d3ad801b22a2a783701b5726324aaad080196e112e64349b480d51a76e9  build/earn_tranche.so
+   54960
+BUILD rc=0

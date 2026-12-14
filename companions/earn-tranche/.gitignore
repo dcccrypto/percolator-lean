@@ -6,3 +6,10 @@ e2e/out/*/journey/
 e2e/out/*/surfpool.log
 e2e/out/batch-*.out
 e2e/out/dev*
+e2e/out/**/scratch/
+e2e/out/**/bed/
+e2e/out/**/journey/
+e2e/out/**/surfpool.log
+e2e/out/**/batch-*.out
+e2e/out/pre-reband/
+e2e/out/run-*.log

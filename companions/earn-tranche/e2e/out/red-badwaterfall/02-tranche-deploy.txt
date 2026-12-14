@@ -1,16 +1,16 @@
-=======================================================================
+============================================================================
 Recover the intermediate account's ephemeral keypair file with
 `solana-keygen recover` and the following 12-word seed phrase:
-=======================================================================
-salon clutch margin rare intact gather soul same pet fringe device auto
-=======================================================================
+============================================================================
+vanish media can solid poverty voyage frost element monkey vacant scan chief
+============================================================================
 To resume a deploy, pass the recovered keypair as the
 [BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
 Or to recover the account's lamports, use:
-=======================================================================
-solana program close 7uVbKSLUq52i3awacQj9YhSQvZDp9njyBNB6TN2NCPE6
-=======================================================================
-Program Id: 6f9vJZ4j7SJWmSczD7jVLyLdBqGMCCViY32K4yZ2GLBq
+============================================================================
+solana program close 4eHcrVePZ4vxFX1a9gQnfxjBe56gcUTpRboTmjfr2j93
+============================================================================
+Program Id: 9xmd3QX2RF2SxAaw7sFeMo9r6HoRugpuKcvjjGKUbGdM
 
-Signature: 5ov9Akjbs4yqdmJc25uzXbeG5BpZCiB6SjAnejeMyd5DLTsrGivHbVuukqaTDLe3nBkYGEiFUrz5xDdFwh8Jxk9c
+Signature: 5ZiDrW9uNzMtHX6axyAcv7UiZNB5FqQZrVftA8SVEsTaag8jgqAx2QTxPTVz3A5VF14WpGJ6j7fV3jrVdzBn4iGH
 

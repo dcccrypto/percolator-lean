@@ -3,7 +3,7 @@
 # runbook (scripts/_ub-deploy.ts via the M1 harness env), then OUR earn_tranche companion deployed next to it and
 # exercised by tranche-e2e.ts against Toly's deployed PercolatorVault (the tranche PDA owns one PV receipt).
 # Same recipe as ../../e2e/e2e-launcher.sh (reference, lane lean-companions); own copy so the two lanes never edit one file.
-# Usage: TRANCHE_SO=<path> ./e2e-tranche.sh [label]    (default ELF: ../build/earn_tranche.so)
+# Usage: [ABI=1|2] [TEST=tranche-findings-e2e.ts] TRANCHE_SO=<path> ./e2e-tranche.sh [label]    (default ELF: ../build/earn_tranche.so, ABI 2)
 # Own port 19599 (19499 is used by the buffer-tranche lane) and own output / key dirs; never touches the M1 lane (18899) or the launcher lane (18999). Only OUR pids are killed.
 set -uo pipefail
 export REAL_HOME=$HOME
@@ -48,12 +48,18 @@ export TRANCHE_ID=$($AGAVE/solana-keygen pubkey $KEYS/tranche-program.json)
 $SOLANA_CLI program deploy $TRANCHE_SO --program-id $KEYS/tranche-program.json -u $SOLANA_RPC_URL -k $HOME/.config/solana/id.json > $OUT/02-tranche-deploy.txt 2>&1 || { cat $OUT/02-tranche-deploy.txt; fail "tranche deploy"; }
 say "    tranche program $TRANCHE_ID: $(tail -1 $OUT/02-tranche-deploy.txt)"
 
+say "[4b] a second deployment of Toly's PercolatorVault ELF (unpinned id, for the findings row F6)"
+$AGAVE/solana-keygen new --no-bip39-passphrase -s -o $KEYS/fake-pv.json >/dev/null
+export FAKE_PV=$($AGAVE/solana-keygen pubkey $KEYS/fake-pv.json)
+$SOLANA_CLI program deploy $BUILD_DIR/percolator_vault.so --program-id $KEYS/fake-pv.json -u $SOLANA_RPC_URL -k $HOME/.config/solana/id.json > $OUT/02b-fake-pv-deploy.txt 2>&1 || { cat $OUT/02b-fake-pv-deploy.txt; fail "fake PV deploy"; }
+say "    fake PV $FAKE_PV (same ELF as Toly's PV, another program id)"
+
 say "[5] price driver (mock-oracle feeds -> adapter crank), own pid"
 cd $WT; $TSX scripts/_r9-liq9-drive.ts > $OUT/bed/driver-log.txt 2>&1 & DRV=$!
 sleep 6
 
 TEST=${TEST:-tranche-e2e.ts}; TN=$(basename $TEST .ts)
 say "[6] $TEST (tranche e2e: init, deposits, waterfall under a vault loss, exits, conservation, refusals)"
-cd $C/e2e; OUT_JSON=$OUT/$TN.json BED="$TSX $WT/scripts/_r9-liq9-bed.ts" WTDIR=$WT $TSX $TEST 2>&1 | tee $OUT/03-$TN.txt; rc=${PIPESTATUS[0]}
+cd $C/e2e; ABI=${ABI:-2} OUT_JSON=$OUT/$TN.json BED="$TSX $WT/scripts/_r9-liq9-bed.ts" WTDIR=$WT $TSX $TEST 2>&1 | tee $OUT/03-$TN.txt; rc=${PIPESTATUS[0]}
 say "TRANCHE E2E ($LABEL): $([ $rc = 0 ] && echo GREEN || echo RED) in $(( $(date +%s)-T0 ))s; evidence $OUT; log $LOG"
 exit $rc

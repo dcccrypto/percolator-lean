@@ -1,79 +1,89 @@
-tranche e2e: RPC http://127.0.0.1:19599 core J8JcVhyQXenqDovYuDGmHQPXbtShWx6ARg9i1LLcxQKC dex 2V7RnahFh5fBAup9Tq675iXRewY8ErfwSaWFBQb2pH75 PV Hctuux1N8YtedPeeSksuv9uUAmDgp4KViStY22tTreQR vault 8SQj5mwWG8KTSh9DpPLBVZhTr4oA5EmCYRDLupKLoQL1 tranche BFyLLK8wqAmjmumubrQHFsAjet9XA4uVoH7pT2h7LqKq
+tranche e2e v2: RPC core aFJhKFtmmdwnu2kfoSv9FHZxFCFRoJ2qY4wnK7CY5tS dex A1xAXb1WoZXzx5D2omPoxvwQYUX6RApbPexEDhnEdKk2 PV HYeG8dQ1RAz88tGZAUtw2MgncSt8F4rzLNva4WZ4t42k vault 83eBGfAmpJDYWBCjVi4ZoVE6N8VP6z7fqF4rLVWsCuGq tranche FSmhqBVLbGRJVRKMznpFSDKLmk5mMQtr4hzwx4RBs1Sy
 ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78)
 ok   C0.vault-hash: on-chain PercolatorVault sha256(63688 B) == certified c80adf988d004466…
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
-    18:57:59.939 PV vault: totalShares 1099622024, lockup 150, withdrawDelay 300, minDeposit 1000000
+    21:14:19.630 PV vault: totalShares 1099622024, lockup 150, withdrawDelay 300, minDeposit 1000000
+ok   S0.init-before-pins: InitTranche before InitPins (no pinned ids): refused with 1103 (want 1103)
+ok   S0.pins: InitPins by the upgrade authority: Core + PV ids pinned
 ok   S0.share-mint-authority-not-pda: junior mint authority = a wallet: refused with 1002 (want 1002)
 ok   S0.delay-below-pv-delay: withdrawDelay 10 < PV delay 300: refused with 1005 (want 1005)
 ok   S0.bps-over-100pct: seniorTargetBps 10001: refused with 1005 (want 1005)
-ok   S1.init: cfg A6A8SJ25Tgdyownojpco5kRS5nr73Ffb2LLnJekSwgMB: pins Toly's vault 8SQj5mwW…, receipt, portfolio, Core, dex; PDA CKqcmatn… bump 253; targetBps 3000, minBps 2000, wd 300
+ok   S0.window-zero: exitWindow 0: refused with 1005 (want 1005)
+ok   S0.window-over-delay: exitWindow 301 > withdrawDelay 300: refused with 1005 (want 1005)
+ok   S1.init: cfg v2 2mVBDaTK…: pins Toly's vault, receipt, Core, PV; targetBps 3000 (pro-rata), minBps 2000, wd 300, window 150
+ok   S1.client-verify: client verifyTranche: the live cfg passes; a cfg over another PV id is flagged
 ok   S1.reinit-refused: second InitTranche on the live cfg: refused; state unchanged
 ok   D0.senior-first-no-junior-cover: senior deposit with no junior at all (juniorMinBps 20%): refused with 1007 (want 1007)
 ok   D0.min-shares-slippage: minSharesOut 1e15 on a $10 junior deposit: refused with 1009 (want 1009)
-ok   D1.junior-genesis: junior deposit 10.000000: spent 10.000000, credited aEff 9.999999 (PV rounding dust 1), minted 9998999 shares (model 9998999); NAV 0.000000 -> 9.999999
-ok   D1.pv-receipt-owner: PV receipt FKvd5our…: owner = tranche PDA, vault = Toly's
-ok   D1.invariants: after junior genesis: NAV 9.999999 = Vs 0.000000 + Vj 9.999999 (E1 true); C 0.000000 hw 9.999999; senior supply 0+dead 0 == 0, junior 9998999+1000 == 9999999 (true); staging 0
-ok   D2.senior-genesis: senior deposit 40.000000: spent 40.000000, credited aEff 39.999999 (PV rounding dust 1), minted 39998999 shares (model 39998999); NAV 9.999999 -> 49.999998
-ok   D2.invariants: after senior genesis: NAV 49.999998 = Vs 39.999999 + Vj 9.999999 (E1 true); C 39.999999 hw 49.999998; senior supply 39998999+dead 1000 == 39999999, junior 9998999+1000 == 9999999 (true); staging 0
-ok   D2.claim-equals-deposit: senior claim 39.999999 == credited 39.999999; shares 39999999 (= credited, incl. 1000 dead)
+ok   D0.foreign-source-account: Deposit by bob pulling from alice's token account (alice had approved the PDA): refused with 1013 (want 1013)
+ok   D1.junior-genesis: junior deposit 10.000000 from the user's own account (PDA = delegate): spent 10.000000, credited aEff 9.999999, minted 9998999 (model 9998999); NAV 0.000000 -> 9.999999
+ok   D1.pv-receipt-owner: PV receipt: owner = tranche PDA, vault = Toly's
+ok   D1.no-staging-left: the deposit came straight from bob's account; nothing is staged anywhere
+ok   D1.invariants: after junior genesis: NAV 9.999999 = Vs 0.000000 + Vj 9.999999 (E1 true); C 0.000000 hw 9.999999; senior 0+dead 0+pend 0 == 0, junior 9998999+1000+0 == 9999999 (true)
+ok   D2.senior-genesis: senior deposit 40.000000 from the user's own account (PDA = delegate): spent 40.000000, credited aEff 39.999999, minted 39998999 (model 39998999); NAV 9.999999 -> 49.999998
+ok   D2.invariants: after senior genesis: NAV 49.999998 = Vs 39.999999 + Vj 9.999999 (E1 true); C 39.999999 hw 49.999998; senior 39998999+dead 1000+pend 0 == 39999999, junior 9998999+1000+0 == 9999999 (true)
+ok   D2.claim-equals-deposit: senior claim 39.999999 == credited 39.999999
 ok   D3.senior-over-subscription: senior 40+30=70 needs junior >= 14 > 10 (juniorMinBps 20%): refused with 1007 (want 1007)
-ok   D4.junior-topup: junior deposit 8.000000: spent 8.000000, credited aEff 8.000000 (PV rounding dust 0), minted 8000000 shares (model 8000000); NAV 49.999998 -> 57.999998
-ok   D4.no-dilution-junior: E3: Vj/Sj 9999999/9999999 -> 17999999/17999999 (value per share non-decreasing up to 1 atom of PV rounding)
-ok   D5.senior-topup: senior deposit 10.000000: spent 10.000000, credited aEff 9.999999 (PV rounding dust 1), minted 9999999 shares (model 9999999); NAV 57.999998 -> 67.999997
-ok   D5.invariants: after the deposits: NAV 67.999997 = Vs 49.999998 + Vj 17.999999 (E1 true); C 49.999998 hw 67.999997; senior supply 49998998+dead 1000 == 49999998, junior 17998999+1000 == 17999999 (true); staging 0
+ok   D4.junior-topup: junior deposit 8.000000 from the user's own account (PDA = delegate): spent 8.000000, credited aEff 8.000000, minted 8000000 (model 8000000); NAV 49.999998 -> 57.999998
+ok   D4.no-dilution-junior: E3: junior value per share non-decreasing
+ok   D5.senior-topup: senior deposit 10.000000 from the user's own account (PDA = delegate): spent 10.000000, credited aEff 9.999999, minted 9999999 (model 9999999); NAV 57.999998 -> 67.999997
+ok   D5.invariants: after the deposits: NAV 67.999997 = Vs 49.999998 + Vj 17.999999 (E1 true); C 49.999998 hw 67.999997; senior 49998998+dead 1000+pend 0 == 49999998, junior 17998999+1000+0 == 17999999 (true)
 ok   D5.conservation: SPL 1753000000 == V 1753000000 == C+I+R+F+B 1753000000
-ok   C1.cancel: senior exit of 4999999 shares (claim 4.999999, PV shares 4991163) then CancelExit: re-minted 4999998 <= burned 4999999 (rounding to the pool); PV pending 4991163 -> 0; NAV 67.999997 -> 62.999999 -> 67.999997; ticket closed
-ok   C1.invariants: after RequestExit + CancelExit: NAV 67.999997 = Vs 49.999997 + Vj 18.000000 (E1 true); C 49.999997 hw 67.999997; senior supply 49998997+dead 1000 == 49999997, junior 17998999+1000 == 17999999 (true); staging 0
+ok   C0.request-keeps-class: RequestExit of 4999999: class S unchanged 49999998, pending 4999999, NAV unchanged, no PV request; claim 4.999999 (model 4.999999)
+ok   C1.cancel: CancelExit: re-minted 1:1 (9999999 shares back), pending 0, NAV 67.999997 -> 67.999997; ticket closed
+ok   C1.invariants: after RequestExit + CancelExit: NAV 67.999997 = Vs 49.999998 + Vj 17.999999 (E1 true); C 49.999998 hw 67.999997; senior 49998998+dead 1000+pend 0 == 49999998, junior 17998999+1000+0 == 17999999 (true)
 ok   Y0.sync-without-fresh-legs: Sync with the vault's open legs neither refreshed nor passed (PErr.stalePortfolioLeg): refused with 122 (want 122)
 ok   Y1.sync-foreign-receipt: Sync with a receipt that is not the one pinned in the cfg: refused with 1003 (want 1003)
 ok   Y2.sync: Sync: navLast 67.999997 == chain NAV 67.999997
-ok   Y3.sync-idempotent: second Sync at the same NAV changes nothing (claim 49.999997, hw 67.999997)
-    18:58:23.157 price driver goto BTC -2.0% ETH +2.0% (E1)
-    18:58:45.643 18:58:45.632 GOTO done: BTC -2.00% ($49000.000000) / ETH +2.00% ($1530.000000) @slot 388 after 22 s | conservation OK
-ok   E1.gain-bumps-senior-claim: E2: NAV 67.999997 -> 70.209359 > hw 67.999997: senior claim 49.999997 -> 50.662805 (+0.662808, model 0.662808 = 30% of the gain above hw); Vs 50.662805 = C, Vj 18.000000 -> 19.546554 (the rest of the gain)
-ok   E1.invariants: after the gain: NAV 70.209359 = Vs 50.662805 + Vj 19.546554 (E1 true); C 50.662805 hw 70.209359; senior supply 49998997+dead 1000 == 49999997, junior 17998999+1000 == 17999999 (true); staging 0
+ok   Y3.sync-idempotent: second Sync at the same NAV changes nothing
+    21:14:40.517 price driver goto BTC -2.0% ETH +2.0% (E1)
+    21:15:02.991 21:15:02.981 GOTO done: BTC -2.00% ($49000.000000) / ETH +2.00% ($1530.000000) @slot 389 after 22 s | conservation OK
+ok   E1.gain-bumps-senior-claim-prorata: E2: NAV 67.999997 -> 70.209359 (gain 2.209362 above hw 67.999997): claim 49.999998 -> 50.487357 (+0.487359, model 0.487359 = 30% of C/hw = 73% of the gain); Vj 17.999999 -> 19.722002
+ok   E1.invariants: after the gain: NAV 70.209359 = Vs 50.487357 + Vj 19.722002 (E1 true); C 50.487357 hw 70.209359; senior 49998998+dead 1000+pend 0 == 49999998, junior 17998999+1000+0 == 17999999 (true)
 ok   E1.conservation: SPL 1753000000 == V 1753000000 == C+I+R+F+B 1753000000
-ok   E2.sync-idempotent-after-gain: second Sync after the gain crystallised: claim unchanged (crank timing does not move value)
-    18:58:48.152 pre-loss: NAV 70.209359 Vs 50.662805 Vj 19.546554 C 50.662805; PV capital 1207.568631
-    18:58:48.153 price driver goto BTC +6.0% ETH -6.0% (W1)
-    19:00:12.800 19:00:12.787 GOTO done: BTC +6.00% ($53000.000000) / ETH -6.00% ($1410.000000) @slot 737 after 84 s | conservation OK
-ok   W1.pv-loss-realised: vault loss realised into PV capital: tranche NAV 70.209359 -> 61.371915 (-8.837444); PV capital 1207.568631 -> 1055.568651
-ok   W1.junior-absorbs-first: E2: loss 8.837444 < junior 19.546554: Vj 19.546554 -> 10.709110, Vs 50.662805 -> 50.662805 (unchanged), claim unchanged
-ok   W1.invariants: after loss 1: NAV 61.371915 = Vs 50.662805 + Vj 10.709110 (E1 true); C 50.662805 hw 70.209359; senior supply 49998997+dead 1000 == 49999997, junior 17998999+1000 == 17999999 (true); staging 0
+ok   E2.sync-idempotent-after-gain: second Sync after the gain: claim unchanged
+    21:15:05.508 price driver goto BTC +6.0% ETH -6.0% (W1)
+    21:16:30.094 21:16:30.071 GOTO done: BTC +6.00% ($53000.000000) / ETH -6.00% ($1410.000000) @slot 738 after 84 s | conservation OK
+ok   W1.pv-loss-realised: tranche NAV 70.209359 -> 61.371914 (-8.837445); PV capital 1207.568631 -> 1055.568644
+ok   W1.junior-absorbs-first: E2: loss 8.837445 < junior 19.722002: Vj 19.722002 -> 10.884557, Vs unchanged 50.487357
+ok   W1.invariants: after loss 1: NAV 61.371914 = Vs 50.487357 + Vj 10.884557 (E1 true); C 50.487357 hw 70.209359; senior 49998998+dead 1000+pend 0 == 49999998, junior 17998999+1000+0 == 17999999 (true)
 ok   W1.conservation: SPL 1753000000 == V 1753000000 == C+I+R+F+B 1753000000
-ok   W2.cover-after-loss: junior 10.709110 < 20% of senior claim 55.662805: senior deposit refused after the loss: refused with 1007 (want 1007)
-    19:00:15.253 price driver goto BTC +20.0% ETH -20.0% (W3)
-    19:03:02.138 19:03:02.127 GOTO done: BTC +20.00% ($60000.000000) / ETH -20.00% ($1200.000000) @slot 1414 after 166 s | conservation OK
-ok   W3.junior-wiped-senior-hit: E2: NAV 45.906386 < claim 50.662805: Vj 0.000000 = 0, Vs 45.906386 = NAV (senior impaired by 4.756419)
-ok   W3.invariants: after loss 2 (junior wiped): NAV 45.906386 = Vs 45.906386 + Vj 0.000000 (E1 true); C 50.662805 hw 70.209359; senior supply 49998997+dead 1000 == 49999997, junior 17998999+1000 == 17999999 (true); staging 0
+ok   W2.cover-after-loss: junior 10.884557 < 20% of claim 55.487357: refused: refused with 1007 (want 1007)
+    21:16:32.726 price driver goto BTC +20.0% ETH -20.0% (W3)
+    21:19:18.695 21:19:18.667 GOTO done: BTC +20.00% ($60000.000000) / ETH -20.00% ($1200.000000) @slot 1412 after 165 s | conservation OK
+ok   W3.junior-wiped-senior-hit: E2: NAV 45.906386 < claim 50.487357: Vj 0, Vs = NAV
+ok   W3.invariants: after loss 2 (junior wiped): NAV 45.906386 = Vs 45.906386 + Vj 0.000000 (E1 true); C 50.487357 hw 70.209359; senior 49998998+dead 1000+pend 0 == 49999998, junior 17998999+1000+0 == 17999999 (true)
 ok   W4.deposit-into-impaired: senior deposit while NAV < claim: refused with 1006 (want 1006)
-ok   W4.junior-deposit-into-impaired: junior deposit while NAV < claim (it would refill the senior claim): refused with 1006 (want 1006)
-ok   X0.junior-exit-zero-value: junior exit of 1 share at junior value 0 pays 0: refused with 1016 (want 1016)
-ok   X1.request: senior exit of 19999499 shares: claim q 18.362095 (model 18.362095), PV shares reserved p 27151253 == PV pending 27151253; value(p) 18.362094 <= q; unlock slot 1737
-ok   X1.pool-excludes-ticket: E3: pool NAV 45.906386 -> 27.544292 (charged 18.362094 <= claim 18.362095)
-ok   X1.no-dilution-senior: E3: Vs/Ss 45.906386/49999997 -> 27.544292/30000498; claim/Ss 50.662805/49999997 -> 30.398190/30000498
-ok   X1.invariants: after RequestExit: NAV 27.544292 = Vs 27.544292 + Vj 0.000000 (E1 true); C 30.398190 hw 51.847264; senior supply 29999498+dead 1000 == 30000498, junior 17998999+1000 == 17999999 (true); staging 0
-ok   X2.second-ticket-while-open: a second exit while a ticket is open (PV allows one pending request per receipt): refused with 1010 (want 1010)
-ok   X3.complete-before-delay: CompleteExit at slot 1447 < unlock 1737 (E5): refused with 1012 (want 1012)
-    19:03:10.220 waiting for slot 1739 (ticket delay (PV delay 300 / tranche delay 300); now 1447)
-    19:03:30.224 waiting for slot 1739 (ticket delay (PV delay 300 / tranche delay 300); now 1527)
-    19:03:50.225 waiting for slot 1739 (ticket delay (PV delay 300 / tranche delay 300); now 1607)
-    19:04:10.227 waiting for slot 1739 (ticket delay (PV delay 300 / tranche delay 300); now 1687)
+ok   W4.junior-deposit-into-impaired: junior deposit while NAV < claim: refused with 1006 (want 1006)
+ok   X0.junior-exit-zero-value: junior exit at junior value 0 pays 0: refused with 1016 (want 1016)
+ok   X0.launch-without-tickets: LaunchBatch with no open ticket: refused with 1105 (want 1105)
+ok   X1.request: senior ticket of 19999499 shares: claim 18.362095 (model 18.362095)
+ok   X2.second-ticket: a second ticket while one is open: both queued (v2: no single exit slot)
+ok   X2.launch: LaunchBatch at 1455: PV request of 67879833 = all receipt shares - 1; unlock 1755 == model; eligible 2
+ok   X2.launch-twice: a second LaunchBatch while a batch is open: refused with 1010 (want 1010)
+ok   X2.nav-includes-batch: pool NAV still counts the batch's PV shares (the tickets are still in their class)
+ok   X3.complete-before-unlock: CompleteExit before the batch unlock (E5): refused with 1012 (want 1012)
+    21:19:32.192 waiting for slot 1757 (batch unlock; now 1466)
+    21:19:52.197 waiting for slot 1757 (batch unlock; now 1546)
+    21:20:12.201 waiting for slot 1757 (batch unlock; now 1626)
+    21:20:32.207 waiting for slot 1757 (batch unlock; now 1706)
 ok   X4.complete-wrong-destination: destination token account owned by someone else: refused with 1013 (want 1013)
-ok   X5.complete: ticket paid 18.362094 <= claim 18.362095 (downside passes through, upside capped by PV); PV receipt shares 67879834 -> 40728581 (-27151253); ticket closed; ticketOpen 0
-ok   X5.pool-unchanged-by-completion: completion does not touch the pool: NAV 27.544292 == 27.544292, claim unchanged
-ok   X5.invariants: after CompleteExit: NAV 27.544292 = Vs 27.544292 + Vj 0.000000 (E1 true); C 30.398190 hw 51.847264; senior supply 29999498+dead 1000 == 30000498, junior 17998999+1000 == 17999999 (true); staging 0
+ok   X5.complete: paid 18.362094 ~ target min(claim 18.362095, live 18.362095); pool NAV -18.362095, claim -18.362095, junior value unchanged 0.000000; ticket closed
+ok   X5.no-dilution-senior: E3: Vs/Ss 45.906386/49999998 -> 27.544291/30000499
+ok   X5.invariants: after CompleteExit: NAV 27.544291 = Vs 27.544291 + Vj 0.000000 (E1 true); C 32.125262 hw 51.847264; senior 24999500+dead 1000+pend 4999999 == 30000499, junior 17998999+1000+0 == 17999999 (true)
 ok   X5.conservation: SPL 1734637906 == V 1734637906 == C+I+R+F+B 1734637906
 ok   X6.double-complete: completing a closed ticket: refused; state unchanged
-ok   X7.cancel-into-impaired: CancelExit while NAV < claim: the position cannot re-enter an impaired tranche (complete instead): refused with 1006 (want 1006)
-    19:04:35.698 price driver goto BTC +3.0% ETH -3.0% (G1)
-    19:07:54.423 19:07:54.408 GOTO done: BTC +3.00% ($51500.000000) / ETH -3.00% ($1455.000000) @slot 2584 after 198 s | conservation OK
-ok   G1.recovery-no-bump: E2: NAV 22.953654 -> 32.567199 <= hw 47.256626: the recovery does not bump the claim (C 25.331911 -> 25.331911); Vs 25.331911 Vj 7.235288
-ok   G4.junior-deposit-after-recovery: junior deposit 5.000000: spent 5.000000, credited aEff 5.000000 (PV rounding dust 0), minted 12439034 shares (model 12439034); NAV 32.567199 -> 37.567199
-ok   G4.junior-no-dilution: E3: junior value per share non-decreasing across the deposit (17999999 -> 30439033 shares)
-ok   Z.final-invariants: end of run: NAV 37.567199 = Vs 25.331911 + Vj 12.235288 (E1 true); C 25.331911 hw 52.256626; senior supply 24999499+dead 1000 == 25000499, junior 30438033+1000 == 30439033 (true); staging 0
+ok   X7.cancel-in-impaired: CancelExit while impaired: shares re-minted 1:1 (v2: no repricing, always allowed)
+ok   X8.batch-drained: eligible 0, open 0
+ok   X8.close: CloseBatch: PV request cancelled, no batch open
+ok   X8.invariants: after the batch: NAV 27.544291 = Vs 27.544291 + Vj 0.000000 (E1 true); C 32.125262 hw 51.847264; senior 29999499+dead 1000+pend 0 == 30000499, junior 17998999+1000+0 == 17999999 (true)
+    21:20:56.803 price driver goto BTC +3.0% ETH -3.0% (G1)
+    21:24:15.037 21:24:15.011 GOTO done: BTC +3.00% ($51500.000000) / ETH -3.00% ($1455.000000) @slot 2597 after 197 s | conservation OK
+ok   G1.recovery-no-bump: E2: NAV 27.544291 -> 39.080505 <= hw 51.847264: claim unchanged
+ok   G4.junior-deposit-after-recovery: junior deposit 5.000000 from the user's own account (PDA = delegate): spent 5.000000, credited aEff 5.000000, minted 12939877 (model 12939877); NAV 39.080505 -> 44.080505
+ok   G4.junior-no-dilution: E3: junior value per share non-decreasing
+ok   Z.final-invariants: end of run: NAV 44.080505 = Vs 32.125262 + Vj 11.955243 (E1 true); C 32.125262 hw 56.847264; senior 29999499+dead 1000+pend 0 == 30000499, junior 30938876+1000+0 == 30939876 (true)
 ok   Z.conservation-end: SPL 1739637906 == V 1739637906 == C+I+R+F+B 1739637906
-ok   Z.core-untouched: Core ELF hash row C0 checked at start; no Core instruction was added or modified by the tranche program
-CU (max per tranche instruction, whole transaction incl. live-mark cranks / refreshes / PV / Core): {"Init":2411,"Deposit":22556,"RequestExit":16898,"CancelExit":16130,"Sync":12841,"CompleteExit":23178}
+CU (max per tranche instruction, whole transaction incl. live-mark cranks / refreshes / PV / Core): {"InitPins":4636,"Init":2620,"Deposit":22654,"RequestExit":13825,"CancelExit":2591,"Sync":12841,"LaunchBatch":14577,"CompleteExit":24481,"CloseBatch":2959}
 
-61 ok, 0 failed
+72 ok, 0 failed

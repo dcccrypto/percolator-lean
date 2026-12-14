@@ -1,16 +1,16 @@
-=========================================================================
+====================================================================
 Recover the intermediate account's ephemeral keypair file with
 `solana-keygen recover` and the following 12-word seed phrase:
-=========================================================================
-taxi sentence ski word screen swear citizen cage work dirt injury olympic
-=========================================================================
+====================================================================
+load bunker volume where actor leave any arm rack obtain weasel hunt
+====================================================================
 To resume a deploy, pass the recovered keypair as the
 [BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
 Or to recover the account's lamports, use:
-=========================================================================
-solana program close BdcPp7VM9nmDp5FBjTjGs2ucBvU8CXtFed2BLpcggLDF
-=========================================================================
-Program Id: 23f9KKNKuRMJZMeiWWULeviBMCdCUctXgcrsD5BBeJqZ
+====================================================================
+solana program close 8yekCX6FtQhZs4eDPZu5P5fqq8JLLjasDMpywSuqqjsD
+====================================================================
+Program Id: 7EGs254iePwH7vYftKgc98XCVbGF7XfhAJ92mjFfpwQS
 
-Signature: 5tVidhfT2Ra3xMxsii6NindzEd7u3FxZJud33Dm4gdcJCeXAFD1dABf5BtqNHbMi1nxHooirHxk6sC6QPfU2MseN
+Signature: 2fi2bzN8M2ZGq4BcvXRya5WusGu11DWBHZdFX5zLA6Dz9hnUyFZgCoiGZJ3UZxgVZjdZqgix3LpKTJHSM7yi3hP7
 
