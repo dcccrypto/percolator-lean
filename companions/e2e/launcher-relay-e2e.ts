@@ -90,6 +90,12 @@ function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: b
 }
 const eqOfP = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
 
+const RELAY_OFF_MIN_FUND_DT = 312; // FeedRelay CfgOff.minFundDt (Companions/FeedRelay.lean:101)
+async function setRawAccount(key: PublicKey, owner: PublicKey, data: Buffer, lamports: number) {
+  const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "surfnet_setAccount",
+    params: [key.toBase58(), { lamports, data: data.toString("hex"), owner: owner.toBase58(), executable: false }] }) });
+  const j: any = await r.json(); if (j.error) throw new Error(`surfnet_setAccount: ${JSON.stringify(j.error)}`);
+}
 async function main() {
   console.log(`launcher-relay e2e: RPC ${RPC} core ${P.toBase58()} launcher ${LP.toBase58()} relay ${RP.toBase58()}`);
   {
@@ -123,8 +129,12 @@ async function main() {
   const MP: LaunchParams = { initPrice: 100_000_000n, imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 600n, minMm: 1000n, fundingCfg: FC };
   const SRC_AGE = 60n;
   const src = Keypair.generate(); await writeSource(src.publicKey, 100_000_000n);
-  const mkRelayMarket = async (o: { lcfg?: PublicKey; guardian?: PublicKey; relayFor?: "self" | "none" } = {}) => {
-    const rec = await newProgAcct(LP, MARKET_RECORD_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), relay = await newProgAcct(RP, RELAY_CFG_SIZE);
+  // v6 (FeedRelay r1 #3): the relay's birth terms must be canonical for Activate; the happy path uses them (minFundDt 1 = CANON_MIN_FUND_DT)
+  type RelayTerms = { maxSourceAge: bigint; maxConfBps: bigint; ewmaAlphaBps: bigint; ewmaMaxDevBps: bigint; multBps: bigint; minFundDt: bigint };
+  const CANON_RELAY: RelayTerms = { maxSourceAge: SRC_AGE, maxConfBps: 50n, ewmaAlphaBps: 0n, ewmaMaxDevBps: 500n, multBps: 10_000n, minFundDt: 1n };
+  const REC_SIZE = c0.version >= 6 ? MARKET_RECORD_SIZE : 264; // the RED run on the v5 ELF uses 264-byte records
+  const mkRelayMarket = async (o: { lcfg?: PublicKey; guardian?: PublicKey; relayFor?: "self" | "none"; terms?: Partial<RelayTerms> } = {}) => {
+    const rec = await newProgAcct(LP, REC_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), relay = await newProgAcct(RP, RELAY_CFG_SIZE);
     const [split, bump] = deriveSplitPda(LP, rec.kp.publicKey);
     const [bufPool, bufBump] = deriveInsPool(IM, mkt.kp.publicKey, BUF_COOLDOWN, BUF_DELAY, 1);
     const [relayPda, relayBump] = deriveRelayPda(RP, relay.kp.publicKey);
@@ -132,7 +142,7 @@ async function main() {
       oracleAuth: relayPda, splitPda: split, bump, bufBump, params: { ...MP, bufferAuth: bufPool },
       oracleCfg: relay.kp.publicKey, oracleBump: relayBump, oracleClass: 1 }); // launcher v5: the relay cfg is pinned at birth
     const init = initRelay(RP, { cfg: relay.kp.publicKey, percolator: P, source: src.publicKey, guardian: o.guardian ?? protocolOwner.publicKey, feedOrMarket: mkt.kp.publicKey,
-      params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: SRC_AGE, maxConfBps: 50n, feedId: FEED_ID, pdaBump: relayBump, ewmaAlphaBps: 0n, ewmaMaxDevBps: 500n, multBps: 10_000n, minFundDt: 0n } });
+      params: { sourceType: SOURCE_PYTH_V2, mode: 1, feedId: FEED_ID, pdaBump: relayBump, ...CANON_RELAY, ...(o.terms ?? {}) } });
     const pool = insInitPool(IM, { payer: funder.publicKey, market: mkt.kp.publicKey, dex: DEX, quoteMint: MINT, percolatorProgram: P, cooldownSlots: BUF_COOLDOWN, withdrawDelaySlots: BUF_DELAY, poolKind: 1 });
     return { rec, mkt, relay, split, bufPool, relayPda, relayBump, launchIxs: [rec.ix, mkt.ix, relay.ix, launch], launchSigners: [rec.kp, mkt.kp, relay.kp, creator], init, pool,
       REC: rec.kp.publicKey, MKT: mkt.kp.publicKey, RELAY: relay.kp.publicKey };
@@ -158,6 +168,24 @@ async function main() {
   { // source owner not allowlisted by this launcher
     const B = await mkRelayMarket({ lcfg: LCFG_BADOWN }); await send(B.launchIxs, B.launchSigners); await send([B.init, B.pool], [B.relay.kp]);
     await expectFail("A2.source-owner-not-allowed", [actIx(B, B.RELAY, LCFG_BADOWN)], [], LERR.feedNotAllowed, "relay source owner (mock Pyth) not on this launcher's allowlist");
+  }
+  // ---------------- RB: FeedRelay r1 #3: a relay whose birth terms are outside the canonical ranges never makes a verified market
+  for (const [id, terms, why] of [
+    ["RB1.min-fund-dt-0", { minFundDt: 0n }, "minFundDt 0 < 1"],
+    ["RB2.min-fund-dt-not-below-staleness", { minFundDt: 600n }, `minFundDt 600 >= market maxStaleness ${MP.maxStaleness} (a flat source lets anyone force WINDDOWN via Op 14)`],
+    ["RB3.mult-100x", { multBps: 1_000_000n }, "multBps 1,000,000 (100x) > 20,000"],
+    ["RB4.source-age-9000s", { maxSourceAge: 9000n }, "maxSourceAge 9000 s > 60 s"],
+    ["RB5.conf-5000bps", { maxConfBps: 5000n }, "maxConfBps 5000 > 200"],
+    ["RB6.ewma-alpha-1bps", { ewmaAlphaBps: 1n }, "EWMA alpha 1 bps < 100"],
+  ] as [string, Partial<RelayTerms>, string][]) {
+    // RB2: the r1-fixed FeedRelay (8eb83fd0) already refuses minFundDt > maxStaleness/2 at InitRelay (963), so that cfg is
+    // written in place (surfnet_setAccount, owner = FeedRelay) as an older relay build would have left it: the launcher bound
+    // holds for any relay cfg it is shown.
+    const raw = id.startsWith("RB2.");
+    const X = await mkRelayMarket({ terms: raw ? {} : terms }); await send(X.launchIxs, X.launchSigners); await send([X.init, X.pool], [X.relay.kp]);
+    if (raw) { const ai = await conn.getAccountInfo(X.RELAY, "confirmed"); const d = Buffer.from(ai!.data); d.writeBigUInt64LE(terms.minFundDt!, RELAY_OFF_MIN_FUND_DT);
+      await setRawAccount(X.RELAY, RP, d, ai!.lamports); }
+    await expectFail(id, [actIx(X, X.RELAY)], [], LERR.oracleTerms, `relay ${why}${raw ? " (cfg written in place)" : ""}`);
   }
   { // default-compatible: a launcher without feedRelayProg treats the relay cfg as a wrong OracleAdapter
     const N = await mkRelayMarket({ lcfg: LCFG_NORELAY });

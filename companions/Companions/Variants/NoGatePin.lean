@@ -54,6 +54,23 @@
   - F5: `LaunchMarket` pins `oracleAuth` at birth to the PDA of a named oracle cfg under Toly's
     OracleAdapter (class 0) or our FeedRelay (class 1); `Activate` then only accepts that cfg.
   - F6: `Distribute` computes its amounts with the pure `plan*` functions; the theorems are about them.
+
+  v6 (council lean-launcher-r2 + FeedRelay r1 #3 fixes, 14 Dec 2026). Deploy at a FRESH program id.
+  - r2 #1 (veto): `Activate` checks the whole price path of the pinned oracle, not only the base feed owner:
+    every leg (base, and quote when `FLAG_HAS_QUOTE`) is Pyth V2 / Chainlink / Switchboard with an allowlisted
+    owner, a Pyth leg pins its feed id; age, confidence and EWMA terms are canonical; no Hybrid After-Hours; a
+    smoothing adapter is unseeded (`checkAdapterOracle`). `BufferTranche` reads `record.verified`, so it inherits this.
+  - FeedRelay r1 #3: the relay class checks the relay's birth terms against the same canonical ranges, plus
+    `multBps` and `minFundDt < mkt.maxStaleness` (`checkRelayOracle`).
+  - r2 #2: `BindVault` needs live LP shares in the vault; `Distribute` reads the bound vault and keeps the LP bucket
+    in Core while it has none (no donation into dead shares).
+  - r2 #4: the LP bucket drips into the vault, `min(dt, lpDripSlots) / lpDripSlots` of it per Distribute
+    (`plan_drip_bound`), so a deposit just before a Distribute cannot take the held lump.
+  - r2 #5: `checkCfg` requires cfg version 6; on a terminal market with no vault bound the LP bucket goes to the
+    protocol, so `rewardAccrued` can always reach 0 (Core market close).
+  - Proof count (r2 LOW): 20 public theorems, 14 numbered (THEOREM 1-14) plus 6 lemmas (`launcher_layout_sizes_valid`,
+    `bpsShare_toNat`, `dripShare_toNat`, `planCreator_toNat`, `lpBucket_toNat`, `drip_le`); all standard axioms only
+    (logs/axioms-launcher-v6.log).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -102,11 +119,41 @@ namespace LErr
   def notAuthorized  : UInt64 := 919 -- v5: InitLauncher not by the upgrade authority / BindVault not by protocolOwner
   -- the FeedRelay oracle class reports `badAdapter` (913): the 900-919 band is full
   def badRelay       : UInt64 := 913
+  -- v6: band 1090-1099 (900-919 is full; 1090+ is free: RC 1020-1039, LTV 1040-1059, BufferTranche 1060-1089)
+  def oracleTerms    : UInt64 := 1090 -- oracle age/conf/EWMA/relay terms outside the canonical range, or hybrid/seeded EWMA
+  def feedNotPinned  : UInt64 := 1091 -- a Pyth leg without its feed-id pin
+  def badVersion     : UInt64 := 1092 -- cfg version != LAUNCHER_VERSION
+  def vaultEmpty     : UInt64 := 1093 -- BindVault: the vault has no live LP shares (totalShares <= DEAD_PV_SHARES)
 end LErr
 
 /-- v5: minimum `lockupSlots` of a bound PercolatorVault (~1 min at 400 ms/slot); the cfg value
     `minLpLockup` must be in `[LP_LOCKUP_FLOOR, MAX_PV_LOCKUP]`. -/
 def LP_LOCKUP_FLOOR : UInt64 := 150
+
+/-- v6 (council lean-launcher-r2 #4): the LP bucket (held legs + new LP legs) is paid into the bound vault as a drip,
+    `bucket · min(dt, lpDripSlots) / lpDripSlots` per Distribute; `lpDripSlots ∈ [minLpLockup, LP_DRIP_MAX]`. -/
+def LP_DRIP_MAX : UInt64 := 216_000
+
+/-! v6 canonical oracle terms of a `verified` market (council lean-launcher-r2 #1, FeedRelay r1 #3). Both oracle classes
+    must meet them at `Activate`; Toly's own deployment uses 60 s / 50 bps (percolator-cli `_r10-liq-deploy.ts:265`). -/
+/-- Max source age: Pyth legs are in seconds. -/
+def CANON_MAX_AGE_SECS  : UInt64 := 60
+/-- Max source age: slot-based legs (Chainlink, Switchboard), ~60 s. -/
+def CANON_MAX_AGE_SLOTS : UInt64 := 150
+/-- Max confidence interval accepted by the oracle, in bps of the price. -/
+def CANON_MAX_CONF_BPS  : UInt64 := 200
+/-- EWMA weight on the latest spot when smoothing is on (0 = pass-through is also allowed). -/
+def CANON_MIN_ALPHA_BPS : UInt64 := 100
+/-- Per-update outlier clamp around the EWMA when on (0 = off is also allowed). -/
+def CANON_MIN_DEV_BPS   : UInt64 := 10
+/-- FeedRelay premium multiplier range (10000 = 1x per 8h, spec default). -/
+def CANON_MIN_MULT_BPS  : UInt64 := 5_000
+def CANON_MAX_MULT_BPS  : UInt64 := 20_000
+/-- FeedRelay `minFundDt` range (slots); it must also be below the market's `maxStaleness`. -/
+def CANON_MIN_FUND_DT   : UInt64 := 1
+def CANON_MAX_FUND_DT   : UInt64 := 600
+/-- Launcher cfg/ABI version written by InitLauncher and required by every other instruction (council r2 #5). -/
+def LAUNCHER_VERSION    : UInt8 := 6
 
 /-! ### Exact byte offsets: `LauncherCfg` (480 B), `MarketRecord` (264 B); layouts are append-only -/
 
@@ -134,10 +181,11 @@ namespace CfgOff
   def vaultProg         : UInt64 := 416 -- Pubkey (Toly's PercolatorVault program: LP fee leg)
   def lpBps             : UInt64 := 448 -- u64 (share of trade fees donated to the market's vault LPs)
   def minLpLockup       : UInt64 := 456 -- u64 (v5: minimum lockupSlots of a bound vault)
+  def lpDripSlots       : UInt64 := 464 -- u64 (v6: LP bucket drip window, slots)
 end CfgOff
 
 namespace RecOff
-  def size          : UInt64 := 264
+  def size          : UInt64 := 272
   def magic         : UInt64 := 0   -- u32 "PLMR"
   def splitBump     : UInt64 := 4   -- u8
   def verified      : UInt64 := 5   -- u8 (1 after `Activate`; 2 = FeedRelay class)
@@ -158,7 +206,9 @@ namespace RecOff
   def lpPortfolio   : UInt64 := 208 -- Pubkey (PercolatorVault's Core portfolio, set by `BindVault`)
   def lpBps         : UInt64 := 240 -- u64 (snapshot at birth)
   def cumLp         : UInt64 := 248 -- u64 (quote atoms donated to the vault LPs)
-  def heldLp        : UInt64 := 256 -- u64 (v5: LP leg held in Core `rewardAccrued` until a vault is bound)
+  def heldLp        : UInt64 := 256 -- u64 (v5: LP leg held in Core `rewardAccrued` until a vault is bound;
+                                    --  v6: the LP bucket not yet dripped into the bound vault)
+  def lastLpSlot    : UInt64 := 264 -- u64 (v6: drip clock; set at BindVault, advanced when a drip is paid)
 end RecOff
 
 -- `LaunchMarket` instruction data offsets (184 B; v5 adds the oracle pin).
@@ -184,8 +234,8 @@ namespace LaunchIx
 end LaunchIx
 
 theorem launcher_layout_sizes_valid :
-    CfgOff.minLpLockup + 8 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
-    RecOff.heldLp + 8 ≤ RecOff.size ∧ RecOff.size % 8 == 0 ∧
+    CfgOff.lpDripSlots + 8 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
+    RecOff.lastLpSlot + 8 = RecOff.size ∧ RecOff.size % 8 == 0 ∧
     LaunchIx.oracleCfg + 32 = LaunchIx.size := by
   decide
 
@@ -334,26 +384,39 @@ theorem split4_extends_split3 (avail pb bb : Nat) :
     lpShareNat avail 0 = 0 ∧ creatorShare4Nat avail pb bb 0 = creatorShare3Nat avail pb bb := by
   simp [lpShareNat, creatorShare4Nat, creatorShare3Nat]
 
-/-! ### v5 Distribute plan: the exact `UInt64` functions `handleDistribute` calls, and their proofs
+/-! ### v6 Distribute plan: the exact `UInt64` functions `handleDistribute` calls, and their proofs
 
-`handleDistribute` reads `total = mkt.rewardAccrued` and `held = record.heldLp` (the LP leg kept in Core
-while no vault is bound), splits only the NEW accrual `a = total - held`, and then claims exactly
-`planProtocol + planBuffer + planLpPay + planCreator`, leaving `planHeld` in Core (checked on chain:
-`rewardAccrued == planHeld` after the claims). `bufOk` = Op 24 can be paid (ACTIVE/WINDDOWN);
-`lpOk` = a vault is bound. -/
+`handleDistribute` reads `total = mkt.rewardAccrued` and `held = record.heldLp` (the LP bucket kept in Core), splits only
+the NEW accrual `a = total - held`, and claims exactly `planProtocol + planBuffer + planLpPay + planLpProto + planCreator`,
+leaving `planHeld` in Core (checked on chain: `rewardAccrued == planHeld` after the claims).
+- `bufOk`: Op 24 can be paid (ACTIVE/WINDDOWN).
+- `toProto`: terminal market (not `bufOk`) and no vault bound: the LP bucket goes to the protocol (end state, r2 #5).
+- `lpOk`: a vault is bound AND it has live LP shares (`totalShares > DEAD_PV_SHARES`, r2 #2).
+- `num / den = min(dt, W) / W`: the drip fraction since the last LP payment (r2 #4). -/
 
 /-- `⌊a · bps / 10⁴⌋` without a 128-bit intermediate; exact for `bps ≤ 10⁴` (`bpsShare_toNat`). -/
 def bpsShare (a bps : UInt64) : UInt64 := (a / 10000) * bps + ((a % 10000) * bps) / 10000
+
+/-- `⌊x · num / den⌋` without a 128-bit intermediate; exact for `num ≤ den ≤ 2³²` (`dripShare_toNat`). -/
+def dripShare (x num den : UInt64) : UInt64 := (x / den) * num + ((x % den) * num) / den
 
 /-- Protocol: its own share, plus the buffer share when Op 24 can no longer be paid (terminal market). -/
 def planProtocol (a pb bb : UInt64) (bufOk : Bool) : UInt64 :=
   if bufOk then bpsShare a pb else bpsShare a pb + bpsShare a bb
 /-- Buffer (staker yield, Core Op 24): only while the market is ACTIVE/WINDDOWN. -/
 def planBuffer (a bb : UInt64) (bufOk : Bool) : UInt64 := if bufOk then bpsShare a bb else 0
-/-- LP paid now (Core Op 6 into the bound vault): the held LP legs plus the new one, once bound. -/
-def planLpPay (a held lb : UInt64) (lpOk : Bool) : UInt64 := if lpOk then held + bpsShare a lb else 0
-/-- LP held in Core after this Distribute. -/
-def planHeld (a held lb : UInt64) (lpOk : Bool) : UInt64 := if lpOk then 0 else held + bpsShare a lb
+/-- The LP bucket: the LP legs not yet paid plus this Distribute's new LP leg. -/
+def lpBucket (a held lb : UInt64) : UInt64 := held + bpsShare a lb
+/-- LP bucket to the protocol: only on a terminal market with no vault bound. -/
+def planLpProto (a held lb : UInt64) (toProto : Bool) : UInt64 := if toProto then lpBucket a held lb else 0
+/-- LP paid now into the bound vault (Core Op 6): the drip `⌊bucket · num / den⌋`, only while it has live LP shares. -/
+def planLpPay (a held lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) : UInt64 :=
+  if toProto then 0 else if lpOk then dripShare (lpBucket a held lb) num den else 0
+/-- LP bucket left in Core after this Distribute. -/
+def planHeld (a held lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) : UInt64 :=
+  if toProto then 0
+  else if lpOk then lpBucket a held lb - dripShare (lpBucket a held lb) num den
+  else lpBucket a held lb
 /-- Creator: the exact remainder of the NEW accrual. Takes no delivery flag at all. -/
 def planCreator (a pb bb lb : UInt64) : UInt64 := a - bpsShare a pb - bpsShare a bb - bpsShare a lb
 
@@ -397,6 +460,56 @@ theorem bpsShare_toNat (a bps : UInt64) (h : bps.toNat ≤ 10000) :
     omega
   unfold bpsShare; rw [hsum, key]
 
+/-- The drip window hypotheses, checked on chain: `num = min(dt, W) ≤ W = den`, `0 < W ≤ LP_DRIP_MAX < 2³²`. -/
+structure DripOk (num den : UInt64) : Prop where
+  le  : num.toNat ≤ den.toNat
+  pos : 0 < den.toNat
+  fit : den.toNat ≤ 4294967296
+
+theorem dripShare_toNat (x num den : UInt64) (h : DripOk num den) :
+    (dripShare x num den).toNat = x.toNat * num.toNat / den.toNat := by
+  have hx := x.toNat_lt
+  have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
+  have hn := h.le
+  have h0 := h.pos
+  have hd := h.fit
+  have hq : (x / den).toNat = x.toNat / den.toNat := UInt64.toNat_div x den
+  have hr : (x % den).toNat = x.toNat % den.toNat := UInt64.toNat_mod x den
+  have hrl : x.toNat % den.toNat < den.toNat := Nat.mod_lt _ h0
+  have hm1 : (x / den * num).toNat = x.toNat / den.toNat * num.toNat := by
+    rw [UInt64.toNat_mul, hq]
+    apply Nat.mod_eq_of_lt
+    have : x.toNat / den.toNat * num.toNat ≤ x.toNat / den.toNat * den.toNat := Nat.mul_le_mul_left _ hn
+    have := Nat.div_mul_le_self x.toNat den.toNat
+    omega
+  have hm2 : (x % den * num).toNat = x.toNat % den.toNat * num.toNat := by
+    rw [UInt64.toNat_mul, hr]
+    apply Nat.mod_eq_of_lt
+    have h1 : x.toNat % den.toNat * num.toNat ≤ x.toNat % den.toNat * den.toNat := Nat.mul_le_mul_left _ hn
+    have h2 : x.toNat % den.toNat * den.toNat < den.toNat * den.toNat := Nat.mul_lt_mul_of_pos_right hrl h0
+    have h3 : den.toNat * den.toNat ≤ 4294967296 * 4294967296 := Nat.mul_le_mul hd hd
+    omega
+  have hd2 : (x % den * num / den).toNat = x.toNat % den.toNat * num.toNat / den.toNat := by
+    rw [UInt64.toNat_div, hm2]
+  have key : x.toNat * num.toNat / den.toNat =
+      x.toNat / den.toNat * num.toNat + x.toNat % den.toNat * num.toNat / den.toNat := by
+    have e : x.toNat * num.toNat = den.toNat * (x.toNat / den.toNat * num.toNat) + x.toNat % den.toNat * num.toNat := by
+      have := Nat.div_add_mod x.toNat den.toNat
+      calc x.toNat * num.toNat = (den.toNat * (x.toNat / den.toNat) + x.toNat % den.toNat) * num.toNat := by rw [this]
+        _ = _ := by rw [Nat.add_mul, Nat.mul_assoc]
+    rw [e, Nat.add_comm, Nat.add_mul_div_left _ _ h0, Nat.add_comm]
+  have hle : x.toNat * num.toNat / den.toNat ≤ x.toNat := by
+    apply Nat.div_le_of_le_mul
+    have := Nat.mul_le_mul_left x.toNat hn
+    rw [Nat.mul_comm den.toNat x.toNat]; exact this
+  have hsum : (x / den * num + x % den * num / den).toNat =
+      x.toNat / den.toNat * num.toNat + x.toNat % den.toNat * num.toNat / den.toNat := by
+    rw [UInt64.toNat_add, hm1, hd2]
+    apply Nat.mod_eq_of_lt
+    rw [← key]
+    omega
+  unfold dripShare; rw [hsum, key]
+
 /-- Hypotheses shared by the plan theorems: the record's bps snapshot (checked at InitLauncher) and
     `held ≤ total` so that `a + held = total` is a `u64`. -/
 structure PlanOk (a held pb bb lb : UInt64) : Prop where
@@ -424,23 +537,47 @@ theorem planCreator_toNat (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb
     rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [s2, hl]; omega)), s2, hl]
   exact ⟨s3, hsum⟩
 
-/-- **THEOREM 9 (`plan_conserves`)**: what one Distribute claims plus what stays held is exactly the
-    new accrual plus the previously held LP: `p + b + lPay + c + held' = a + held` (no fee lost,
-    none paid twice), for every combination of deliverable legs. -/
-theorem plan_conserves (a held pb bb lb : UInt64) (bufOk lpOk : Bool) (h : PlanOk a held pb bb lb) :
-    (planProtocol a pb bb bufOk).toNat + (planBuffer a bb bufOk).toNat + (planLpPay a held lb lpOk).toNat +
-      (planCreator a pb bb lb).toNat + (planHeld a held lb lpOk).toNat = a.toNat + held.toNat := by
-  have hp := bpsShare_toNat a pb (by have := h.bps; omega)
-  have hb := bpsShare_toNat a bb (by have := h.bps; omega)
+/-- The LP bucket never wraps: `(held + l).toNat = held + ⌊a·lb/10⁴⌋`. -/
+theorem lpBucket_toNat (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) :
+    (lpBucket a held lb).toNat = held.toNat + a.toNat * lb.toNat / 10000 := by
   have hl := bpsShare_toNat a lb (by have := h.bps; omega)
-  have ⟨hcre, hsum⟩ := planCreator_toNat a held pb bb lb h
+  have ⟨_, hsum⟩ := planCreator_toNat a held pb bb lb h
   have hfit := h.fits
   have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
-  have hlheld : (held + bpsShare a lb).toNat = held.toNat + a.toNat * lb.toNat / 10000 := by
-    rw [UInt64.toNat_add, hl]; apply Nat.mod_eq_of_lt; omega
+  unfold lpBucket; rw [UInt64.toNat_add, hl]; apply Nat.mod_eq_of_lt; omega
+
+/-- The drip never exceeds what it drips from, and the remainder is the exact Nat difference. -/
+theorem drip_le (x num den : UInt64) (hd : DripOk num den) :
+    (dripShare x num den).toNat ≤ x.toNat ∧
+    (x - dripShare x num den).toNat = x.toNat - (dripShare x num den).toNat := by
+  have hdr := dripShare_toNat x num den hd
+  have hle : x.toNat * num.toNat / den.toNat ≤ x.toNat := by
+    apply Nat.div_le_of_le_mul
+    have := Nat.mul_le_mul_left x.toNat hd.le
+    rw [Nat.mul_comm den.toNat]; exact this
+  have h1 : (dripShare x num den).toNat ≤ x.toNat := by rw [hdr]; exact hle
+  exact ⟨h1, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr h1)⟩
+
+/-- **THEOREM 9 (`plan_conserves`)**: what one Distribute claims plus what stays held is exactly the new accrual plus
+    the previously held LP bucket: `p + b + lPay + lProto + c + held' = a + held` (no fee lost, none paid twice), for
+    every combination of deliverable legs and every drip fraction. -/
+theorem plan_conserves (a held pb bb lb : UInt64) (bufOk toProto lpOk : Bool) (num den : UInt64)
+    (h : PlanOk a held pb bb lb) (hd : DripOk num den) :
+    (planProtocol a pb bb bufOk).toNat + (planBuffer a bb bufOk).toNat +
+      (planLpPay a held lb toProto lpOk num den).toNat + (planLpProto a held lb toProto).toNat +
+      (planCreator a pb bb lb).toNat + (planHeld a held lb toProto lpOk num den).toNat = a.toNat + held.toNat := by
+  have hp := bpsShare_toNat a pb (by have := h.bps; omega)
+  have hb := bpsShare_toNat a bb (by have := h.bps; omega)
+  have ⟨hcre, hsum⟩ := planCreator_toNat a held pb bb lb h
+  have hbk := lpBucket_toNat a held pb bb lb h
+  have ⟨hdl, hsub⟩ := drip_le (lpBucket a held lb) num den hd
+  have hfit := h.fits
+  have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
   have hpb : (bpsShare a pb + bpsShare a bb).toNat = a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 := by
     rw [UInt64.toNat_add, hp, hb]; apply Nat.mod_eq_of_lt; omega
-  cases bufOk <;> cases lpOk <;> simp only [planProtocol, planBuffer, planLpPay, planHeld, Bool.false_eq_true, ite_false, ite_true, hcre, hlheld, hpb, hp, hb, UInt64.toNat_zero] <;> omega
+  cases bufOk <;> cases toProto <;> cases lpOk <;>
+    simp only [planProtocol, planBuffer, planLpPay, planLpProto, planHeld, Bool.false_eq_true, ite_false, ite_true,
+      hcre, hpb, hp, hb, hbk, hsub, UInt64.toNat_zero] <;> omega
 
 /-- **THEOREM 10 (`plan_creator_independent`)**: the creator's amount is the v3 model's creator share of
     the new accrual, whatever is deliverable: running Distribute before a vault is bound, or after the
@@ -450,31 +587,61 @@ theorem plan_creator_independent (a held pb bb lb : UInt64) (h : PlanOk a held p
   have ⟨hcre, _⟩ := planCreator_toNat a held pb bb lb h
   rw [hcre]; rfl
 
-/-- **THEOREM 11 (`plan_lp_kept`)**: the LP side never loses a leg: `lPay + held' = held + l`, and binding
-    a vault releases everything held (`held' = 0`). -/
-theorem plan_lp_kept (a held pb bb lb : UInt64) (lpOk : Bool) (h : PlanOk a held pb bb lb) :
-    (planLpPay a held lb lpOk).toNat + (planHeld a held lb lpOk).toNat = held.toNat + lpShareNat a.toNat lb.toNat ∧
-    (lpOk = true → planHeld a held lb lpOk = 0) := by
-  have hl := bpsShare_toNat a lb (by have := h.bps; omega)
-  have ⟨_, hsum⟩ := planCreator_toNat a held pb bb lb h
-  have hfit := h.fits
-  have hlheld : (held + bpsShare a lb).toNat = held.toNat + a.toNat * lb.toNat / 10000 := by
-    have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
-    rw [UInt64.toNat_add, hl]; apply Nat.mod_eq_of_lt; omega
+/-- **THEOREM 11 (`plan_lp_kept`)**: the LP side never loses a leg: `lPay + lProto + held' = held + l`; the protocol
+    takes the bucket only on a terminal market with no vault (`toProto`), and then nothing stays held. -/
+theorem plan_lp_kept (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64)
+    (h : PlanOk a held pb bb lb) (hd : DripOk num den) :
+    (planLpPay a held lb toProto lpOk num den).toNat + (planLpProto a held lb toProto).toNat +
+      (planHeld a held lb toProto lpOk num den).toNat = held.toNat + lpShareNat a.toNat lb.toNat ∧
+    (toProto = true → planHeld a held lb toProto lpOk num den = 0) := by
+  have hbk := lpBucket_toNat a held pb bb lb h
+  have ⟨hdl, hsub⟩ := drip_le (lpBucket a held lb) num den hd
   unfold lpShareNat
-  cases lpOk <;> simp [planLpPay, planHeld, hlheld]
+  refine ⟨?_, fun ht => by subst ht; simp [planHeld]⟩
+  cases toProto <;> cases lpOk <;>
+    simp only [planLpPay, planLpProto, planHeld, Bool.false_eq_true, ite_false, ite_true, hbk, hsub,
+      UInt64.toNat_zero] <;> omega
 
-/-- **THEOREM 12 (`plan_extends_split4`)**: with every leg deliverable and nothing held, the v5 plan is
-    exactly the v3 4-way split. -/
-theorem plan_extends_split4 (a pb bb lb : UInt64) (h : PlanOk a 0 pb bb lb) :
+/-- **THEOREM 12 (`plan_drip_bound`)**: one Distribute pays the vault at most `num/den = min(dt, W)/W` of the LP
+    bucket (`lPay · den ≤ bucket · num`): a deposit made just before a Distribute shares only the drip since the
+    previous LP payment, never the whole held lump (council lean-launcher-r2 #4). -/
+theorem plan_drip_bound (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64)
+    (h : PlanOk a held pb bb lb) (hd : DripOk num den) :
+    (planLpPay a held lb toProto lpOk num den).toNat * den.toNat ≤
+      (held.toNat + a.toNat * lb.toNat / 10000) * num.toNat := by
+  have hbk := lpBucket_toNat a held pb bb lb h
+  have hdr := dripShare_toNat (lpBucket a held lb) num den hd
+  cases toProto <;> cases lpOk <;>
+    simp only [planLpPay, Bool.false_eq_true, ite_false, ite_true, UInt64.toNat_zero, Nat.zero_mul, Nat.zero_le]
+  rw [hdr, hbk]; exact Nat.div_mul_le_self _ _
+
+/-- **THEOREM 13 (`plan_drip_full`)**: after a full window (`num = den`, i.e. `dt ≥ W`) the vault receives the whole
+    bucket and nothing stays held, so a bound market can always drain `rewardAccrued` to 0 (Core close). -/
+theorem plan_drip_full (a held pb bb lb den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk den den) :
+    planHeld a held lb false true den den = 0 ∧
+    (planLpPay a held lb false true den den).toNat = held.toNat + a.toNat * lb.toNat / 10000 := by
+  have hbk := lpBucket_toNat a held pb bb lb h
+  have hdr := dripShare_toNat (lpBucket a held lb) den den hd
+  have hfull : (lpBucket a held lb).toNat * den.toNat / den.toNat = (lpBucket a held lb).toNat :=
+    Nat.mul_div_cancel _ hd.pos
+  have heq : dripShare (lpBucket a held lb) den den = lpBucket a held lb :=
+    UInt64.toNat_inj.mp (by rw [hdr, hfull])
+  refine ⟨?_, ?_⟩
+  · simp only [planHeld, Bool.false_eq_true, ite_false, ite_true, heq, UInt64.sub_self]
+  · simp only [planLpPay, Bool.false_eq_true, ite_false, ite_true, heq, hbk]
+
+/-- **THEOREM 14 (`plan_extends_split4`)**: with every leg deliverable, nothing held and a full drip window, the v6
+    plan is exactly the v3 4-way split. -/
+theorem plan_extends_split4 (a pb bb lb den : UInt64) (h : PlanOk a 0 pb bb lb) (hd : DripOk den den) :
     (planProtocol a pb bb true).toNat = protocolShareNat a.toNat pb.toNat ∧
     (planBuffer a bb true).toNat = bufferShareNat a.toNat bb.toNat ∧
-    (planLpPay a 0 lb true).toNat = lpShareNat a.toNat lb.toNat ∧
+    (planLpPay a 0 lb false true den den).toNat = lpShareNat a.toNat lb.toNat ∧
     (planCreator a pb bb lb).toNat = creatorShare4Nat a.toNat pb.toNat bb.toNat lb.toNat := by
   refine ⟨?_, ?_, ?_, plan_creator_independent a 0 pb bb lb h⟩
   · simp only [planProtocol, ite_true]; exact bpsShare_toNat a pb (by have := h.bps; omega)
   · simp only [planBuffer, ite_true]; exact bpsShare_toNat a bb (by have := h.bps; omega)
-  · simp only [planLpPay, ite_true, UInt64.zero_add]; exact bpsShare_toNat a lb (by have := h.bps; omega)
+  · have := (plan_drip_full a 0 pb bb lb den h hd).2
+    rw [this]; simp [lpShareNat]
 
 /-! ### Runtime helpers -/
 
@@ -607,6 +774,8 @@ def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_LCFG) PErr.invalidMagic
+  -- v6 (council r2 #5): an older cfg under this program id (e.g. after an in-place upgrade) is never accepted.
+  SolanaM.require ((← loadU8 (AccountView.dataPtr cfg) CfgOff.version) == LAUNCHER_VERSION) LErr.badVersion
 
 def checkRec (mrec cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mrec) progId) Err.illegalOwner
@@ -634,6 +803,21 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
   SolanaM.require (← pubkeyEq tData (AccountView.keyPtr mint)) LErr.badDestination
   SolanaM.require (← pubkeyEq (tData + 32) ownerKeyPtr) LErr.badDestination
   SolanaM.require ((← loadU8 tData 108) == 1) LErr.badDestination -- AccountState::Initialized
+
+/-- v6 (council r2 #2): the bound vault of a record. `lpPfl == record.lpPortfolio`; `pv` is a PercolatorVault of the pinned
+    program whose `vaultPortfolio` is that portfolio (each PV creates its own fresh portfolio at InitVault, PV:1151-1160);
+    returns 2 when it has live LP shares (`totalShares > DEAD_PV_SHARES`, PV:62: the first deposit locks 1,000 dead
+    shares, PV:1311-1316, so a donation into a vault without live shares is locked for good), else 1. (A UInt64
+    state, not a Bool: lean-svm cannot lower the closures the compiler builds for combined Bool helpers.) -/
+@[noinline] def vaultState (cData : Ptr) (pv lpPfl : AccountView) (recPfl : Ptr) : SolanaM UInt64 := do
+  requireKeyEq (AccountView.keyPtr lpPfl) recPfl LErr.badVault
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr pv) (cData + CfgOff.vaultProg)) LErr.badVault
+  SolanaM.require ((← AccountView.dataLen pv) == PercolatorVault.PvOff.size) LErr.badVault
+  let vData := AccountView.dataPtr pv
+  SolanaM.require ((← loadU32 vData PercolatorVault.PvOff.magic) == PercolatorVault.MAGIC_PVAULT) LErr.badVault
+  requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) recPfl LErr.badVault
+  let ts ← loadU64 vData PercolatorVault.PvOff.totalShares
+  return (if ts > PercolatorVault.DEAD_PV_SHARES then 2 else 1)
 
 /-- Outlined unsigned 4-account CPI into Core `CreateMarket` (Op 2):
     `[dex(w), mkt(w), mint, oracleAuth]`, 187 B data with the launcher's fixed fields. -/
@@ -799,13 +983,13 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
     (Toly's InsuranceModule), `5. oracleAdapterProg` (Toly's OracleAdapter), `6. vaultProg`
     (Toly's PercolatorVault), v5: `7. launcherProg` (this program's account), `8. programData`
     (its BPF-upgradeable ProgramData), `9. authority (S)` = its upgrade authority (F2).
-    Ix data (224 B): `[0, pad×7, protocolBps:u64, bufferBps:u64, minTradeFeeBps:u64,
+    Ix data (232 B): `[0, pad×7, protocolBps:u64, bufferBps:u64, minTradeFeeBps:u64,
     bufCooldown:u64, bufDelay:u64, feedOwner0:32, feedOwner1:32, feedOwner2:32, gateCfg:32, lpBps:u64,
-    feedRelayProg:32, minLpLockup:u64]`. `gateCfg` (144..176) is the BetaGate pin (zero = no gate);
+    feedRelayProg:32, minLpLockup:u64, lpDripSlots:u64]` (v6: `lpDripSlots ∈ [minLpLockup, LP_DRIP_MAX]`). `gateCfg` (144..176) is the BetaGate pin (zero = no gate);
     `feedRelayProg` (184..216) enables the FeedRelay oracle class (zero = off). -/
 def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 10 && ix.len >= 224) Err.invalidInstructionData
+  SolanaM.require (n >= 10 && ix.len >= 232) Err.invalidInstructionData
   let percProg      ← AccountView.nextCursor cfg
   let dex           ← AccountView.nextCursor percProg
   let protocolOwner ← AccountView.nextCursor dex
@@ -839,6 +1023,7 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   let bufDelay       ← loadU64 ix.ptr 40
   let lpBps          ← loadU64 ix.ptr 176
   let minLpLockup    ← loadU64 ix.ptr 216
+  let lpDripSlots    ← loadU64 ix.ptr 224
   SolanaM.require (protocolBps <= BPS_DEN && bufferBps <= BPS_DEN - protocolBps &&
                    lpBps <= BPS_DEN - protocolBps - bufferBps) LErr.badParams
   SolanaM.require (minTradeFeeBps >= 1 && minTradeFeeBps <= 1000) LErr.badParams
@@ -846,10 +1031,12 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
                    bufDelay <= InsuranceModule.MAX_WITHDRAW_DELAY_SLOTS) LErr.badParams
   -- F4: the bound vault's lockup floor (closes the same-slot LP-donation skim)
   SolanaM.require (minLpLockup >= LP_LOCKUP_FLOOR && minLpLockup <= PercolatorVault.MAX_PV_LOCKUP) LErr.badParams
+  -- v6 (r2 #4): the LP bucket drips over at least one lockup window
+  SolanaM.require (lpDripSlots >= minLpLockup && lpDripSlots <= LP_DRIP_MAX) LErr.badParams
   let cData := AccountView.dataPtr cfg
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_LCFG
-  storeU8  cData CfgOff.version 5
+  storeU8  cData CfgOff.version LAUNCHER_VERSION
   pubkeyCopy (cData + CfgOff.percProg)          (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.dex)               (AccountView.keyPtr dex)
   pubkeyCopy (cData + CfgOff.quoteMint)         (AccountView.dataPtr dex + DexOff.quoteMint)
@@ -872,6 +1059,7 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   -- FeedRelay oracle class (ix data 184..216; zero = off)
   pubkeyCopy (cData + CfgOff.feedRelayProg) (ix.ptr + 184)
   storeU64 cData CfgOff.minLpLockup minLpLockup
+  storeU64 cData CfgOff.lpDripSlots lpDripSlots
 
 /-- Op 1 (`LaunchMarket`): create a Core market whose fees only this program can claim.
     Accounts (9): `0. cfg (W)`, `1. mrec (W, S)` fresh 256 B owned by this program,
@@ -985,11 +1173,12 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
     Accounts (12): `0. cfg`, `1. mrec (W)`, `2. percProg`, `3. dex (W)`, `4. mkt (W)`,
     `5. splitPda`, `6. mint`, `7. dexVault (W)`, `8. protocolTok (W)`, `9. creatorTok (W)`,
     `10. tokProg`, `11. bufTok (W)` (token account of `splitPda`, transit for the buffer and LP
-    shares), `12. lpPfl (W)` (the bound vault portfolio; ignored while no vault is bound).
+    shares), `12. lpPfl (W)` (the bound vault portfolio; ignored while no vault is bound), v6: `13. pvVault` (the bound
+    PercolatorVault whose `vaultPortfolio` is `lpPfl`; ignored while no vault is bound).
     Ix data (1 B): `[2]`. -/
 def handleDistribute (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 13) Err.notEnoughAccountKeys
+  SolanaM.require (n >= 14) Err.notEnoughAccountKeys
   let mrec        ← AccountView.nextCursor cfg
   let percProg    ← AccountView.nextCursor mrec
   let dex         ← AccountView.nextCursor percProg
@@ -1002,10 +1191,11 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   let tokProg     ← AccountView.nextCursor creatorTok
   let bufTok      ← AccountView.nextCursor tokProg
   let lpPfl       ← AccountView.nextCursor bufTok
+  let pvVault     ← AccountView.nextCursor lpPfl
   requireNonDup cfg; requireNonDup mrec; requireNonDup percProg; requireNonDup dex
   requireNonDup mkt; requireNonDup splitPda; requireNonDup mint; requireNonDup dexVault
   requireNonDup protocolTok; requireNonDup creatorTok; requireNonDup tokProg; requireNonDup bufTok
-  requireNonDup lpPfl
+  requireNonDup lpPfl; requireNonDup pvVault
   SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
   checkCfg cfg progId
   checkRec mrec cfg progId
@@ -1026,10 +1216,10 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   checkDestTok creatorTok tokProg mint (rData + RecOff.creator)
   checkDestTok bufTok tokProg mint (AccountView.keyPtr splitPda)
 
-  -- v5 (F3/F6): split only the NEW accrual `a = rewardAccrued - heldLp` with the proven `plan*` functions.
-  -- An undeliverable leg never goes to the creator: the LP leg stays in Core (claimable only by `splitPda`)
-  -- until a vault is bound; on a RESOLVED/TOMBSTONED market (Op 24 refused, VaultOps.lean:191) the buffer
-  -- leg goes to the protocol.
+  -- v6 (F3/F6, r2 #2/#4/#5): split only the NEW accrual `a = rewardAccrued - heldLp` with the proven `plan*` functions.
+  -- An undeliverable leg never goes to the creator. The LP bucket stays in Core (claimable only by `splitPda`) and drips
+  -- into the bound vault only while it has live LP shares; on a terminal market with no vault bound it goes to the
+  -- protocol; on a RESOLVED/TOMBSTONED market (Op 24 refused, VaultOps.lean:191) the buffer leg goes to the protocol.
   let total ← loadU64 mData MktOff.rewardAccrued
   let held  ← loadU64 rData RecOff.heldLp
   let a ← checkedSub64 total held
@@ -1039,18 +1229,30 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   SolanaM.require (pb <= BPS_DEN && bb <= BPS_DEN && lb <= BPS_DEN && pb + bb + lb <= BPS_DEN) LErr.badParams
   let st ← loadU8 mData MktOff.status
   let bufOk := st == STATUS_ACTIVE || st == STATUS_WINDDOWN
-  let lpOk := !(← keyIsZero (rData + RecOff.lpPortfolio))
-  if lpOk then
-    requireKeyEq (AccountView.keyPtr lpPfl) (rData + RecOff.lpPortfolio) LErr.badVault
-  SolanaM.require (a > 0 || (lpOk && held > 0)) LErr.nothingAccrued
+  let bound := !(← keyIsZero (rData + RecOff.lpPortfolio))
+  -- vault state: 0 = no vault bound, 1 = bound but no live LP shares, 2 = bound and live
+  let vs ← if bound then vaultState cData pvVault lpPfl (rData + RecOff.lpPortfolio) else pure 0
+  let toProto := !bufOk && vs == 0
+  let lpOk := vs == 2
+  -- drip fraction `num / W = min(dt, W) / W` since the last LP payment (DripOk: num ≤ W, 0 < W ≤ LP_DRIP_MAX < 2^32)
+  let w ← loadU64 cData CfgOff.lpDripSlots
+  SolanaM.require (w > 0 && w <= LP_DRIP_MAX) LErr.badParams
+  let now ← getSlot
+  let last ← loadU64 rData RecOff.lastLpSlot
+  let dt := if now > last then now - last else 0
+  let num := if dt < w then dt else w
   let pAmt := planProtocol a pb bb bufOk
   let bAmt := planBuffer a bb bufOk
-  let lAmt := planLpPay a held lb lpOk
+  let lAmt := planLpPay a held lb toProto lpOk num w
+  let xAmt := planLpProto a held lb toProto
   let cAmt := planCreator a pb bb lb
-  let heldNew := planHeld a held lb lpOk
+  let heldNew := planHeld a held lb toProto lpOk num w
+  -- a bound vault with no live LP restarts the drip clock (nobody is there to earn it), so the call is allowed
+  SolanaM.require (a > 0 || lAmt > 0 || xAmt > 0 || vs == 1) LErr.nothingAccrued
   let bump ← loadU8 rData RecOff.splitBump
-  if pAmt > 0 then
-    cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg pAmt
+  let protoAmt ← checkedAdd64 pAmt xAmt
+  if protoAmt > 0 then
+    cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg protoAmt
       (AccountView.keyPtr mrec) bump
   if bAmt > 0 then
     cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg bAmt
@@ -1065,24 +1267,94 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   if cAmt > 0 then
     cpiClaimReward percProg dex mkt splitPda mint dexVault creatorTok tokProg cAmt
       (AccountView.keyPtr mrec) bump
-  -- Core debited exactly `pAmt + bAmt + lAmt + cAmt = a + held - heldNew` (VaultOps.lean:266, `plan_conserves`).
+  -- Core debited exactly `pAmt + xAmt + bAmt + lAmt + cAmt = a + held - heldNew` (VaultOps.lean:266, `plan_conserves`).
   SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == heldNew) LErr.birthMismatch
+  if lAmt > 0 || vs == 1 then
+    storeU64 rData RecOff.lastLpSlot now
 
   storeU64 rData RecOff.heldLp heldNew
-  storeU64 rData RecOff.cumProtocol (← checkedAdd64 (← loadU64 rData RecOff.cumProtocol) pAmt)
+  storeU64 rData RecOff.cumProtocol (← checkedAdd64 (← loadU64 rData RecOff.cumProtocol) protoAmt)
   storeU64 rData RecOff.cumBuffer   (← checkedAdd64 (← loadU64 rData RecOff.cumBuffer) bAmt)
   storeU64 rData RecOff.cumLp       (← checkedAdd64 (← loadU64 rData RecOff.cumLp) lAmt)
   storeU64 rData RecOff.cumCreator  (← checkedAdd64 (← loadU64 rData RecOff.cumCreator) cAmt)
   let nd ← checkedAdd64 (← loadU64 rData RecOff.distributions) 1
   storeU64 rData RecOff.distributions nd
   log64 EVT_DISTRIBUTE pAmt bAmt cAmt nd
-  log64 EVT_LP_SHARE lAmt heldNew 0 nd
+  log64 EVT_LP_SHARE lAmt heldNew xAmt nd
 
-/-- v4 oracle class: the market's `oracleAuth` is the PDA of a FeedRelay mode-1 cfg (FeedRelay.lean).
+/-- `keyPtr` is one of the cfg's three (nonzero) allowed feed owners (refused `feedNotAllowed` otherwise). -/
+def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
+  let ok0 ← allowEntry cData CfgOff.feedOwner0 keyPtr
+  let ok1 ← allowEntry cData CfgOff.feedOwner1 keyPtr
+  let ok2 ← allowEntry cData CfgOff.feedOwner2 keyPtr
+  SolanaM.require (ok0 || ok1 || ok2) LErr.feedNotAllowed
+
+/-- v6 (council r2 #1): one price leg of a verified market is a signed oracle-network feed: type Pyth V2, Chainlink or
+    Switchboard (never Toly's unsigned `Custom` FEED), its pinned owner on the allowlist, and a Pyth leg pins its
+    `feed_id` (else anyone can repost any fully verified Pyth price into a fresh account). -/
+@[noinline] def checkOracleLeg (cData : Ptr) (ftype : UInt8) (ownerPtr fidPtr : Ptr) (pinned : Bool) : SolanaM Unit := do
+  SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2 || ftype == OracleAdapter.FEED_CHAINLINK ||
+                   ftype == OracleAdapter.FEED_SWITCHBOARD) LErr.feedNotAllowed
+  requireAllowedOwner cData ownerPtr
+  if ftype == OracleAdapter.FEED_PYTH_V2 then
+    SolanaM.require (pinned && !(← keyIsZero fidPtr)) LErr.feedNotPinned
+
+/-- v6: the canonical age bound of a leg set: seconds when any leg is Pyth, else slots (both ~60 s). -/
+def canonMaxAge (anyPyth : Bool) : UInt64 := if anyPyth then CANON_MAX_AGE_SECS else CANON_MAX_AGE_SLOTS
+
+/-- v6: EWMA terms: pass-through (`alpha = 0`), or `alpha ∈ [CANON_MIN_ALPHA_BPS, 10⁴]` with the outlier clamp off or
+    `>= CANON_MIN_DEV_BPS` (refused `oracleTerms` otherwise). -/
+def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
+  if alpha > 0 then
+    SolanaM.require (alpha >= CANON_MIN_ALPHA_BPS && alpha <= BPS_DEN) LErr.oracleTerms
+    SolanaM.require (maxDev == 0 || (maxDev >= CANON_MIN_DEV_BPS && maxDev <= BPS_DEN)) LErr.oracleTerms
+
+/-- Toly OracleAdapter class (0). Bound to THIS market and Core, `mkt.oracleAuth == PDA["orac", adp, pdaBump]`, and
+    (v6, council r2 #1) every term that decides the mark is canonical:
+    - base leg and, with `FLAG_HAS_QUOTE`, the quote leg pass `checkOracleLeg` (Crank prices `base / quote`, OA:823-835);
+    - `maxFeedAge <= canonMaxAge`, `maxConfBps <= CANON_MAX_CONF_BPS`;
+    - no Hybrid After-Hours (it carries the stored EWMA, which the creator seeds at InitAdapter, while the feed is stale);
+    - EWMA terms canonical and, when smoothing is on, `ewmaPrice == 0`: the first live Crank seeds it from the feed
+      (`ewmaBlendU64` returns spot when `prev = 0`, OA:391), never from a creator-chosen `initEwma` (OA:623, :631).
+      So a smoothing adapter must be activated before its first Crank (client: InitAdapter + Activate in one tx). -/
+@[noinline] def checkAdapterOracle (cData : Ptr) (adp mkt : AccountView) (mData : Ptr) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
+  SolanaM.require ((← AccountView.dataLen adp) >= OracleAdapter.AdpOff.size) LErr.badAdapter
+  let aData := AccountView.dataPtr adp
+  SolanaM.require ((← loadU32 aData OracleAdapter.AdpOff.magic) == OracleAdapter.MAGIC_ADAPTER) LErr.badAdapter
+  requireKeyEq (aData + OracleAdapter.AdpOff.market) (AccountView.keyPtr mkt) LErr.badAdapter
+  requireKeyEq (aData + OracleAdapter.AdpOff.percProg) (cData + CfgOff.percProg) LErr.badAdapter
+  verifyPda3 OracleAdapter.TAG_ORAC_AUTH (AccountView.keyPtr adp)
+    (← loadU8 aData OracleAdapter.AdpOff.pdaBump) (cData + CfgOff.oracleAdapterProg)
+    (mData + MktOff.oracleAuth) LErr.badAdapter
+  let flags ← loadU8 aData OracleAdapter.AdpOff.flags
+  let bType ← loadU8 aData OracleAdapter.AdpOff.feedType
+  checkOracleLeg cData bType (aData + OracleAdapter.AdpOff.feedOwner) (aData + OracleAdapter.AdpOff.feedId)
+    ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0)
+  let hasQuote := (flags &&& OracleAdapter.FLAG_HAS_QUOTE) != 0
+  let qType ← loadU8 aData OracleAdapter.AdpOff.quoteFeedType
+  if hasQuote then
+    checkOracleLeg cData qType (aData + OracleAdapter.AdpOff.quoteFeedOwner) (aData + OracleAdapter.AdpOff.quoteFeedId)
+      ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0)
+  let anyPyth := bType == OracleAdapter.FEED_PYTH_V2 || (hasQuote && qType == OracleAdapter.FEED_PYTH_V2)
+  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) <= canonMaxAge anyPyth) LErr.oracleTerms
+  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.oracleTerms
+  SolanaM.require ((flags &&& OracleAdapter.FLAG_HYBRID_AH) == 0) LErr.oracleTerms
+  let alpha ← loadU64 aData OracleAdapter.AdpOff.ewmaAlphaBps
+  requireEwmaTerms alpha (← loadU64 aData OracleAdapter.AdpOff.ewmaMaxDevBps)
+  if alpha > 0 then
+    SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.ewmaPrice) == 0) LErr.oracleTerms
+
+/-- FeedRelay class (1): the market's `oracleAuth` is the PDA of a FeedRelay mode-1 cfg (FeedRelay.lean).
     The relay cfg must be owned by the pinned FeedRelay program, bound to THIS market instance and
     this Core, guarded by the protocol key (`protocolOwner`; production: Squads vault), its source owner
-    on the allowlist, and `mkt.oracleAuth == PDA["frly", relayCfg, pdaBump]` under the relay program. -/
-def checkRelayOracle (cData : Ptr) (relay mkt : AccountView) (mData : Ptr) (marketId : UInt64) :
+    on the allowlist, and `mkt.oracleAuth == PDA["frly", relayCfg, pdaBump]` under the relay program.
+    v6 (FeedRelay r1 #3): its birth terms are canonical: source Pyth V2 (feed id pinned) or Switchboard,
+    `maxSourceAge <= canonMaxAge`, `maxConfBps <= CANON_MAX_CONF_BPS`, EWMA terms canonical (the relay seeds its EWMA
+    from the first live source, never from init data), `multBps ∈ [CANON_MIN_MULT_BPS, CANON_MAX_MULT_BPS]`, and
+    `minFundDt ∈ [CANON_MIN_FUND_DT, CANON_MAX_FUND_DT]` and `< mkt.maxStaleness` (so a flat-price crank is always
+    possible before Core's permissionless Op 14 wind-down, SimpleOps.lean:271-284). -/
+@[noinline] def checkRelayOracle (cData : Ptr) (relay mkt : AccountView) (mData : Ptr) (marketId : UInt64) :
     SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr relay) (cData + CfgOff.feedRelayProg)) LErr.badRelay
   SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) LErr.badRelay
@@ -1095,16 +1367,26 @@ def checkRelayOracle (cData : Ptr) (relay mkt : AccountView) (mData : Ptr) (mark
   requireKeyEq (rData + FeedRelay.CfgOff.guardian) (cData + CfgOff.protocolOwner) LErr.badRelay
   verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rData FeedRelay.CfgOff.pdaBump)
     (cData + CfgOff.feedRelayProg) (mData + MktOff.oracleAuth) LErr.badRelay
-  let so := rData + FeedRelay.CfgOff.sourceOwner
-  let ok0 ← allowEntry cData CfgOff.feedOwner0 so
-  let ok1 ← allowEntry cData CfgOff.feedOwner1 so
-  let ok2 ← allowEntry cData CfgOff.feedOwner2 so
-  SolanaM.require (ok0 || ok1 || ok2) LErr.feedNotAllowed
+  requireAllowedOwner cData (rData + FeedRelay.CfgOff.sourceOwner)
+  let sType ← loadU8 rData FeedRelay.CfgOff.sourceType
+  SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2 || sType == OracleAdapter.FEED_SWITCHBOARD) LErr.feedNotAllowed
+  if sType == OracleAdapter.FEED_PYTH_V2 then
+    SolanaM.require (!(← keyIsZero (rData + FeedRelay.CfgOff.sourceFeedId))) LErr.feedNotPinned
+  let age ← loadU64 rData FeedRelay.CfgOff.maxSourceAge
+  SolanaM.require (age >= 1 && age <= canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms
+  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.oracleTerms
+  requireEwmaTerms (← loadU64 rData FeedRelay.CfgOff.ewmaAlphaBps) (← loadU64 rData FeedRelay.CfgOff.ewmaMaxDevBps)
+  let mult ← loadU64 rData FeedRelay.CfgOff.multBps
+  SolanaM.require (mult >= CANON_MIN_MULT_BPS && mult <= CANON_MAX_MULT_BPS) LErr.oracleTerms
+  let fdt ← loadU64 rData FeedRelay.CfgOff.minFundDt
+  SolanaM.require (fdt >= CANON_MIN_FUND_DT && fdt <= CANON_MAX_FUND_DT) LErr.oracleTerms
+  SolanaM.require (fdt < (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms
 
 /-- Op 3 (`Activate`): permissionless; marks a launched market `verified` once its two
     remaining birth roles are Toly's companions, bound to THIS market:
     - `mkt.oracleAuth == PDA_OA(["orac", adapterCfg, pdaBump])` of the pinned OracleAdapter,
-      the adapter is bound to `(percProg, mkt)` and its pinned feed owner is on the allowlist;
+      the adapter is bound to `(percProg, mkt)` and (v6) its whole price path is canonical (`checkAdapterOracle`),
+      or the pinned FeedRelay mode-1 cfg with canonical terms (`checkRelayOracle`);
     - `mkt.bufferAuth` is an initialized InsuranceModule buffer pool (`poolKind = 1`) of this
       market instance with the launcher's cooldown/delay (IM wrote it, so its PDA is runtime-checked).
     Accounts (5): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. adapterCfg`, `4. bufPool`. Ix data: `[3]`. -/
@@ -1137,20 +1419,7 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   if isRelay then
     checkRelayOracle cData adp mkt mData marketId
   else
-    SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
-    SolanaM.require ((← AccountView.dataLen adp) >= OracleAdapter.AdpOff.size) LErr.badAdapter
-    let aData := AccountView.dataPtr adp
-    SolanaM.require ((← loadU32 aData OracleAdapter.AdpOff.magic) == OracleAdapter.MAGIC_ADAPTER) LErr.badAdapter
-    requireKeyEq (aData + OracleAdapter.AdpOff.market) (AccountView.keyPtr mkt) LErr.badAdapter
-    requireKeyEq (aData + OracleAdapter.AdpOff.percProg) (cData + CfgOff.percProg) LErr.badAdapter
-    verifyPda3 OracleAdapter.TAG_ORAC_AUTH (AccountView.keyPtr adp)
-      (← loadU8 aData OracleAdapter.AdpOff.pdaBump) (cData + CfgOff.oracleAdapterProg)
-      (mData + MktOff.oracleAuth) LErr.badAdapter
-    let fo := aData + OracleAdapter.AdpOff.feedOwner
-    let ok0 ← allowEntry cData CfgOff.feedOwner0 fo
-    let ok1 ← allowEntry cData CfgOff.feedOwner1 fo
-    let ok2 ← allowEntry cData CfgOff.feedOwner2 fo
-    SolanaM.require (ok0 || ok1 || ok2) LErr.feedNotAllowed
+    checkAdapterOracle cData adp mkt mData
 
   -- Buffer: the initialized IM buffer pool of this market instance.
   requireKeyEq (AccountView.keyPtr bufPool) (mData + MktOff.bufferAuth) LErr.badBufferAuth
@@ -1170,7 +1439,8 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
     pinned vault program, bound to the same Core program and Dex, list this market's `marketId` in
     its immutable `allowedMarkets` (PV:103, :469), and `lpPfl` must be its `vaultPortfolio` (PV:96).
     v5 terms (F1/F4): public (`depositCap == 0`, PV:99) and `lockupSlots >= cfg.minLpLockup` (PV:98; enforced by
-    Toly's `WithdrawVault`, PV:1392-1393). LP legs held before the bind are paid at the next `Distribute`.
+    Toly's `WithdrawVault`, PV:1392-1393). v6: it has live LP shares (`totalShares > DEAD_PV_SHARES`, r2 #2), and the
+    LP bucket held before the bind drips into it over `cfg.lpDripSlots` from the bind slot (r2 #4).
     Accounts (6): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. pvVault`, `4. lpPfl`, `5. protocolOwner (S)`. Ix data: `[4]`. -/
 def handleBindVault (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -1221,8 +1491,12 @@ def handleBindVault (input : Ptr) : SolanaM Unit := do
   let h6 ← if cnt > 6 then pure ((← loadU64 a 48) == marketId) else pure false
   let h7 ← if cnt > 7 then pure ((← loadU64 a 56) == marketId) else pure false
   SolanaM.require (h0 || h1 || h2 || h3 || h4 || h5 || h6 || h7) LErr.badVault
+  -- v6 (r2 #2): a live LP exists (the protocol seeds the vault before binding), so the LP bucket never drips into dead shares.
+  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.totalShares) > PercolatorVault.DEAD_PV_SHARES) LErr.vaultEmpty
 
   pubkeyCopy (rData + RecOff.lpPortfolio) (AccountView.keyPtr lpPfl)
+  -- v6 (r2 #4): the held LP bucket drips from the bind on (one Distribute right after the bind pays ~nothing of it).
+  storeU64 rData RecOff.lastLpSlot (← getSlot)
   log64 EVT_BIND_VAULT marketId 0 0 0
 
 def dispatch (input : Ptr) : SolanaM Unit := do
