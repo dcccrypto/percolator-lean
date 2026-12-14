@@ -1,5 +1,5 @@
 /-
-  Companions.RiskController (v1)
+  Companions.RiskController (v3)
   The v2.2 growth controller (dynamic, capital-derived leverage and capacity) and the LevGuard
   tighten-only overlay, re-implemented as a companion over UNMODIFIED Toly Core (`percolator-lean`
   d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md.
@@ -7,24 +7,45 @@
   Why a companion can enforce it (Core facts, d8dee78):
   - A portfolio's `owner` is written once by Op 5 (`Core/SimpleOps.lean:261-269`) and never changed.
     This program creates the LP portfolio with `owner = rcPda`, so only this program can sign for it.
-  - Op 11 `Trade` needs BOTH owners' signatures (`Core/TradeAndLiqOps.lean:123-147`), and Op 23 needs
+  - Op 11 `Trade` needs BOTH owners' signatures (`Core/TradeAndLiqOps.lean:126-127, :145-146`), and Op 23 needs
     `lpPfl.matcherCtx != 0` (`TradeAndLiqOps.lean:690-691`); the LP never binds a matcher, so every fill
     against the LP goes through `Trade` below.
   - After the Op 11 CPI returns, the Core accounts hold the post-fill state, so the v2.2 gate runs where
     Rust ran it: after the fill (ours-prog `v16_program.rs:50889`), and a refusal reverts the whole tx.
-  - Core Op 11 also lets ANY two users trade P2P (no RC). So the LP side is bounded on EVERY RC fill
-    (`lpGrowOk`: a fill that grows |LP| must end with |LP| ≤ N = λ·C/P on an ACTIVE market), not only on
-    risk-increasing takers (council lean-risk-r1 #1).
+  - Core Op 11 also lets ANY two users trade P2P (no RC), so v2.2's exclusivity is gone: a position opened P2P
+    can be closed INTO the LP. v2 (council lean-risk-r2) tells the two apart with a per-portfolio coverage
+    record `TakerRec = PDA["plrt", rcfg, takerPfl]` = the quantity this portfolio opened THROUGH the RC and still
+    holds, in Core RAW-BASIS units (`Leg.rawBasis`; v3, council lean-risk-r3 #1). A leg's raw basis changes only by
+    the holder's own fills / liquidation, never by ADL or by other traders' fills (those move the side's `(oi, raw)`),
+    so a portfolio that traded only through the RC has record == leg raw exactly (`rec_tracks_leg`) and its closes are
+    pure covered exits with no tolerance. Each fill splits (measured pre/post RAW legs) into a covered reduction
+    (≤ record), an uncovered reduction (a hand-off of a non-RC position to the LP) and an opening part:
+      * a pure covered reduction is NEVER gated (v2.2 Kani t3: an RC-opened position can always be closed), and a
+        reducing order of a covered leg is quoted at exactly mark, so Core's spread-payer IM check (K:1055-1059) never
+        runs on it (r3 #3); a reducing order never flips by Core's ADL'd-side netting rounding (qty pre-capped);
+      * every other fill must not grow `W = max(s + rcL, rcS − s)` (s = signed LP, rcL/rcS = Σ records per
+        side converted to effective units at the side's live `(oi, raw)` with Core's `effQtyCeil`), except that a fill with no hand-off part (an RC open) may grow it up to `N = λ·C/P` on an ACTIVE
+        market. W is the LP's worst |exposure| after any set of covered exits; covered exits never grow W
+        (`covered_long_close_W_noninc`), `|LP| ≤ W` (`w_ge_abs`), and with no hand-offs `W = max(rcL, rcS)` =
+        v2.2's `max(uL, uS)` (`w_no_handoff`). So the LP grows only through RC opens (v2.2 exclusivity for LP
+        growth), and exits are never refused.
 
   Instructions (1-byte opcode):
   0 InitRisk  `[rcfg(W,S fresh 464 B), payer(S), percProg, dex(W), mkt, lpPfl(W fresh Core pfl), rcPda]`
-  1 Trade     `[rcfg(W), percProg, dex(W), mkt(W), lpPfl(W), rcPda, takerPfl(W), takerOwner(S), +≤8 markets]`
-              data `[1, takerBuys u8, pad6, qty u64 @8, limitPx u64 @16]`
+  1 Trade     `[rcfg(W), percProg, dex(W), mkt(W), lpPfl(W), rcPda, takerPfl(W), takerOwner(S,W), takerRec(W),
+               systemProgram, +≤8 markets]`
+              data `[1, takerBuys u8, recBump u8 (unused), flags u8, pad4, qty u64 @8, limitPx u64 @16]`; flags bit 0 =
+              reduce-only (qty clamped to Core's close cap of the taker's leg; refused 1023 if the order does not reduce);
+              creates `takerRec` (payer takerOwner) on the portfolio's first RC fill.
   2 Crank     `[rcfg(W), mkt, lpPfl]` (permissionless: stress + ratchet)
   3 Report    `[rcfg(W), riskKey(S)]` data `[3, pad7, lCapX100 @8, nMultBps @16, attestedDepth @24]`
   4 SetDials  `[rcfg(W), riskAuth(S)]` data `[4, pad7, lambda @8, kink @16, utilMax @24, thr0..2 @32.., lev1..3 @56..]`
   5 LpWithdraw `[rcfg, percProg, dex(W), lpPfl(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt]`
-              data `[5, pad7, amount @8]`; Core Op 7 then the OI lock.
+              data `[5, pad7, amount @8]`; Core Op 7 then the lock `W ≤ N(C_after)`.
+  6 SyncRec   `[rcfg(W), takerRec(W), takerPfl, mkt]` (permissionless): clamps a record to the portfolio's live
+              position (a position moved away P2P or liquidated stops counting in rcL/rcS).
+  7 InitRec   `[rcfg, payer(S,W), takerPfl, takerRec(W), systemProgram]`: creates a record ahead of the first fill;
+              also the path for an address someone pre-funded (Allocate, then Assign: one CPI per call).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -46,6 +67,7 @@ def EVT_CRANK  : UInt64 := 153
 def EVT_REPORT : UInt64 := 154
 def EVT_DIALS  : UInt64 := 155
 def EVT_LPWD   : UInt64 := 156
+def EVT_SYNC   : UInt64 := 157
 
 -- Error band 1020-1039 (specs/README.md, risk-v22.md).
 namespace RErr
@@ -60,7 +82,8 @@ namespace RErr
   def unauthorized   : UInt64 := 1028 -- risk key / risk authority / lp authority
   def oiLock         : UInt64 := 1029 -- LP withdrawal would strand open capacity
   def birthMismatch  : UInt64 := 1030
-  def lpCapacity     : UInt64 := 1031 -- an RC fill would grow |LP| past N = λ·C/P, or grow it off an ACTIVE market
+  def lpCapacity     : UInt64 := 1031 -- a non-exit RC fill would grow W past N = λ·C/P, or grow it off an ACTIVE market
+  def recMismatch    : UInt64 := 1032 -- takerRec is not this (rcfg, takerPfl)'s record / not a record
 end RErr
 
 /-! ### Exact byte offsets: `RiskCfg` (464 B). All u64 fields 8-aligned. -/
@@ -70,7 +93,7 @@ namespace CfgOff
   def bump          : UInt64 := 4    -- u8 bump of rcPda = PDA["plrc", rcfg, bump]
   def venueMode     : UInt64 := 5    -- u8: 0 = book tier only, 1 = venue (attested) tier required
   def attMaxTier    : UInt64 := 6    -- u8: attested venue tier cap (v2.2 ATTESTED_MAX_TIER_DEFAULT = 1)
-  def version       : UInt64 := 7    -- u8 = 1
+  def version       : UInt64 := 7    -- u8 = 3 (v3: rcLong/rcShort in raw-basis units); `checkCfg` requires it
   def percProg      : UInt64 := 8
   def dex           : UInt64 := 40
   def market        : UInt64 := 72
@@ -104,10 +127,30 @@ namespace CfgOff
   def repSlot       : UInt64 := 416  -- 0 = no report
   def reportTtl     : UInt64 := 424
   def nFloorAtoms   : UInt64 := 432  -- LevGuard N_floor ($200 in collateral atoms)
-  def fills         : UInt64 := 440
-  def lastStress    : UInt64 := 448
+  def rcLong        : UInt64 := 440  -- v3: Σ long records, raw-basis units (RC-routed long raw still held)
+  def rcShort       : UInt64 := 448  -- v3: Σ short records, raw-basis units
   def lastTarget    : UInt64 := 456
 end CfgOff
+
+/-! ### `TakerRec` (80 B) = PDA["plrt", rcfg, takerPfl, bump] owned by this program -/
+namespace RecOff
+  def size    : UInt64 := 80
+  def magic   : UInt64 := 0   -- u32 "PLRT"
+  def bump    : UInt64 := 4
+  def isLong  : UInt64 := 5   -- u8
+  def version : UInt64 := 6   -- u8 = 2 (v3: raw-basis units); `checkRec` requires it
+  def mag     : UInt64 := 8   -- u64 RC-routed quantity still held, Core RAW-BASIS units (`Leg.rawBasis`)
+  def rcfg    : UInt64 := 16
+  def pfl     : UInt64 := 48
+end RecOff
+def MAGIC_REC : UInt32 := 0x54524C50 -- "PLRT"
+def CFG_VERSION : UInt8 := 3
+def REC_VERSION : UInt8 := 2
+def TAG_REC   : UInt32 := 0x74726c70 -- "plrt"
+/-- Rent-exempt minimum for 80 B at the default rent (`(128 + 80)·3480·2`). -/
+def REC_RENT  : UInt64 := 1447680
+
+theorem rec_layout_valid : RecOff.rcfg + 32 = RecOff.pfl ∧ RecOff.pfl + 32 = RecOff.size := by decide
 
 theorem rc_layout_sizes_valid :
     CfgOff.lastTarget + 8 = CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
@@ -129,9 +172,17 @@ def NCAP_MAX_N : Nat := 1000000000000000000
     `users·1e4`, `kink·N` and `N·(1e4−kink)` stay below `1e19 < 2^64` (council lean-risk-r1 #3). -/
 def NSCALE_N : Nat := 1000000000000000
 
-/-- `N = min(⌊⌊C·λ/1e4⌋·1e6/price⌋, 1e18)` (G:252 `n_cap_q`, evaluated as two floors so it fits u64; never
-    larger than G's). -/
-def nCapN (c lam price : Nat) : Nat := if price = 0 then 0 else min ((c * lam / BPS) * 1000000 / price) NCAP_MAX_N
+/-- `N = min(⌊C·λ·100/price⌋, 1e18)` = `⌊(C·λ/1e4)·1e6/price⌋` in one floor (G:252 `n_cap_q`). The runtime evaluates it
+    as `⌊C/P⌋·m + ⌊(C mod P)·m/P⌋` (`nCap_split`), so it is total over u64 (council lean-risk-r2 #6). -/
+def nCapN (c lam price : Nat) : Nat := if price = 0 then 0 else min (c * (lam * 100) / price) NCAP_MAX_N
+
+/-- The runtime's split evaluation is exactly the one-floor quotient. -/
+theorem nCap_split (c m p : Nat) (hp : 0 < p) : (c / p) * m + (c % p) * m / p = c * m / p := by
+  have h0 := Nat.div_add_mod c p
+  have h1 : c * m = p * ((c / p) * m) + (c % p) * m := by
+    calc c * m = (p * (c / p) + c % p) * m := by rw [h0]
+      _ = p * ((c / p) * m) + (c % p) * m := by rw [Nat.add_mul, Nat.mul_assoc]
+  rw [h1, Nat.mul_add_div hp]
 
 /-- `(min(users, n), n)`, divided by `s = ⌊n/1e15⌋ + 1` when `n > 1e15`. -/
 def scaleUN (users n : Nat) : Nat × Nat :=
@@ -178,9 +229,7 @@ theorem nCap_mono_capital (c1 c2 lam price : Nat) (h : c1 ≤ c2) :
   unfold nCapN
   split
   · exact Nat.le_refl _
-  · have hx : (c1 * lam / BPS) * 1000000 / price ≤ (c2 * lam / BPS) * 1000000 / price := by
-      apply Nat.div_le_div_right
-      apply Nat.mul_le_mul_right
+  · have hx : c1 * (lam * 100) / price ≤ c2 * (lam * 100) / price := by
       apply Nat.div_le_div_right
       exact Nat.mul_le_mul_right _ h
     omega
@@ -323,7 +372,7 @@ theorem gate_reduce_allows (bLong : Bool) (bMag : Nat) (aMag : Nat) (h : aMag �
     simp [this, hb]
 
 /-- Admitted ⇒ users OI on the taker's side ≤ N (the capacity half of Kani `t5_capacity_invariant`).
-    Model lemma (true by the definition of `capOkN`); it says nothing about the LP — see `lp_run_bound`. -/
+    Model lemma (true by the definition of `capOkN`); it says nothing about the LP — see `w_run_bound`. -/
 theorem capacity_after_admit (users n : Nat) (h : capOkN users n = true) : users ≤ n := by
   unfold capOkN at h
   simp at h
@@ -331,7 +380,7 @@ theorem capacity_after_admit (users n : Nat) (h : capOkN users n = true) : users
 
 /-- Pure arithmetic: `|uS − uL| ≤ max(uL, uS)`. It bounds `|LP|` only when the LP is the ONLY counterparty
     of users' net flow (v2.2's exclusivity). Over Lean Core P2P OI breaks that premise (council lean-risk-r1
-    #1/#4); the deployed LP bound is `lpGrowOk` / `lp_run_bound`. -/
+    #1/#4); the deployed LP bound is `wGateOk` / `w_run_bound` with `w_ge_abs`. -/
 theorem lp_abs_le_max_users (uL uS : Nat) : (uS - uL) + (uL - uS) ≤ max uL uS := by
   omega
 
@@ -341,54 +390,197 @@ theorem utilFee_le_max (users n kink maxFee : Nat) : utilFeeN users n kink maxFe
   · exact Nat.zero_le _
   · exact Nat.min_le_right _ _
 
-/-! ### LP-side bound (council lean-risk-r1 #1)
-  Every RC fill, whatever the taker does (open, reduce, close, flip), is admitted on the LP side iff it does
-  not grow `|LP|`, or it leaves `|LP| ≤ N = λ·C/P` on an ACTIVE market. The runtime calls exactly `lpGrowOk`
-  (UInt64) below, so the theorems about it are about the deployed decision, not a model of it. -/
+/-! ### LP-side bound with exits never refused (council lean-risk-r1 #1, lean-risk-r2 #1)
+  `s` = signed LP position (long > 0), `rcL`/`rcS` = Σ RC coverage records per side.
+  `W = max(s + rcL, rcS − s)` is the LP's |exposure| in the worst case where every RC-covered long (or every
+  covered short) exits: a covered long close of `x` moves `s → s + x`, `rcL → rcL − x`. -/
 
-/-- The runtime LP-side decision (used verbatim by `postFillGate`). -/
-def lpGrowOk (lbM laM n : UInt64) (active : Bool) : Bool := laM <= lbM || (active && laM <= n)
+/-- `W` on integers (model). -/
+def wZ (s : Int) (rcL rcS : Nat) : Int := if s + rcL ≤ rcS - s then rcS - s else s + rcL
 
-def lpGrowOkN (lbM laM n : Nat) (active : Bool) : Bool := decide (laM ≤ lbM) || (active && decide (laM ≤ n))
+/-- `|LP| ≤ W`: a bound on W is a bound on the LP, long or short. -/
+theorem w_ge_abs (s : Int) (rcL rcS : Nat) : s ≤ wZ s rcL rcS ∧ -s ≤ wZ s rcL rcS := by
+  unfold wZ; split <;> omega
 
-theorem lpGrowOk_toNat (lbM laM n : UInt64) (active : Bool) :
-    lpGrowOk lbM laM n active = lpGrowOkN lbM.toNat laM.toNat n.toNat active := by
-  unfold lpGrowOk lpGrowOkN
+/-- A covered LONG close of `x ≤ rcL` (the LP buys `x`, the record and `rcL` drop by `x`) never increases W. -/
+theorem covered_long_close_W_noninc (s : Int) (rcL rcS x : Nat) (hx : x ≤ rcL) :
+    wZ (s + x) (rcL - x) rcS ≤ wZ s rcL rcS := by
+  unfold wZ; split <;> split <;> omega
+
+/-- A covered SHORT close of `x ≤ rcS` (the LP sells `x`) never increases W. -/
+theorem covered_short_close_W_noninc (s : Int) (rcL rcS x : Nat) (hx : x ≤ rcS) :
+    wZ (s - x) rcL (rcS - x) ≤ wZ s rcL rcS := by
+  unfold wZ; split <;> split <;> omega
+
+/-- An RC open of `x` (the record and `rcL` grow by `x`, the LP sells `x`) grows W by at most `x`: the gate
+    then needs `W ≤ N`. -/
+theorem long_open_W (s : Int) (rcL rcS x : Nat) :
+    wZ (s - x) (rcL + x) rcS ≤ wZ s rcL rcS + x := by
+  unfold wZ; split <;> split <;> omega
+
+/-- With no hand-offs the LP is exactly the mirror of RC-routed OI (`s = rcS − rcL`) and
+    `W = max(rcL, rcS)`: v2.2's `max(uL, uS)` restricted to RC-routed OI. -/
+theorem w_no_handoff (rcL rcS : Nat) :
+    wZ ((rcS : Int) - rcL) rcL rcS = (if rcS ≤ rcL then (rcL : Int) else rcS) := by
+  unfold wZ; split <;> split <;> omega
+
+/-- The runtime W (u64, saturating; `lpLong`/`m` = side and magnitude of the LP leg). -/
+def satAdd (a b : UInt64) : UInt64 := if a + b < a then 0xFFFFFFFFFFFFFFFF else a + b
+def wOf (lpLong : Bool) (m rcL rcS : UInt64) : UInt64 :=
+  if lpLong then (let x := satAdd m rcL; let y := if rcS >= m then rcS - m else 0; if x < y then y else x)
+  else (let x := if rcL >= m then rcL - m else 0; let y := satAdd rcS m; if x < y then y else x)
+
+/-- The runtime LP-side decision for every fill that is not a pure covered exit (used verbatim by `postFillGate`):
+    W does not grow; or, for a fill with NO hand-off part, it ends `≤ N` on an ACTIVE market. A hand-off (the
+    uncovered reduction of a position not opened through the RC) may only shrink or keep W, so the LP's exposure
+    grows only through RC opens at the RC's leverage, capacity and price (v2.2 exclusivity for LP growth;
+    council lean-risk-r1 #1, lean-risk-r2 #3). -/
+def wGateOk (wb wa n : UInt64) (active handoff : Bool) : Bool := wa <= wb || (!handoff && active && wa <= n)
+
+def wGateOkN (wb wa n : Nat) (active handoff : Bool) : Bool :=
+  decide (wa ≤ wb) || (!handoff && active && decide (wa ≤ n))
+
+theorem wGateOk_toNat (wb wa n : UInt64) (active handoff : Bool) :
+    wGateOk wb wa n active handoff = wGateOkN wb.toNat wa.toNat n.toNat active handoff := by
+  unfold wGateOk wGateOkN
   simp [UInt64.le_iff_toNat_le]
 
-/-- An admitted fill that grows `|LP|` leaves `|LP| ≤ N` on an ACTIVE market. -/
-theorem lpGrow_admit_bound (lbM laM n : UInt64) (active : Bool) (h : lpGrowOk lbM laM n active = true)
-    (hg : lbM < laM) : laM ≤ n ∧ active = true := by
-  unfold lpGrowOk at h
-  have hnot : ¬ laM ≤ lbM := UInt64.not_le.mpr hg
+/-- An admitted fill that grows W leaves `W ≤ N`, on an ACTIVE market, and was not a hand-off. -/
+theorem wGate_admit_bound (wb wa n : UInt64) (active handoff : Bool) (h : wGateOk wb wa n active handoff = true)
+    (hg : wb < wa) : wa ≤ n ∧ active = true ∧ handoff = false := by
+  unfold wGateOk at h
+  have hnot : ¬ wa ≤ wb := UInt64.not_le.mpr hg
   simp [hnot] at h
-  exact ⟨h.2, h.1⟩
+  exact ⟨h.2, h.1.2, h.1.1⟩
 
-/-- Chained RC fills on the LP: each step is `(|LP| after, N at that fill, market ACTIVE)`; `none` = some step
-    refused (the whole tx reverts, state unchanged). -/
-def lpRun (start : Nat) : List (Nat × Nat × Bool) → Option Nat
+/-- A hand-off never grows W. -/
+theorem wGate_handoff_noninc (wb wa n : UInt64) (active : Bool) (h : wGateOk wb wa n active true = true) :
+    wa ≤ wb := by
+  unfold wGateOk at h
+  simpa using h
+
+/-- A chain of RC fills: each step is `(W after, N at that fill, ACTIVE, pure covered exit?)`; a hand-off step is
+    modelled as an opening step (it is only weaker: `wGateOkN … true ≤ wGateOkN … false`). The runtime does
+    not gate a pure exit; that it does not grow W is `covered_long_close_W_noninc` / `covered_short_close_W_noninc`
+    (modelled as the `wa ≤ start` side of the step). `none` = some step refused (the whole tx reverts). -/
+def wRun (start : Nat) : List (Nat × Nat × Bool × Bool) → Option Nat
   | [] => some start
-  | (la, n, act) :: rest => if lpGrowOkN start la n act then lpRun la rest else none
+  | (wa, n, act, ex) :: rest =>
+      if (ex && decide (wa ≤ start)) || wGateOkN start wa n act false then wRun wa rest else none
 
-/-- After ANY sequence of admitted RC fills, `|LP| ≤ max(|LP| at the start, N at each fill)`: with
-    `B ≥ N_i` for every fill, `|LP|` ends `≤ B`. Moves of `|LP|` that are not RC fills (Core ADL, liquidation
-    of the LP, deposits/losses changing `C`) are outside this statement (spec §2.6). -/
-theorem lp_run_bound (B : Nat) : ∀ (fills : List (Nat × Nat × Bool)) (start r : Nat),
-    start ≤ B → (∀ f ∈ fills, f.2.1 ≤ B) → lpRun start fills = some r → r ≤ B
+/-- After ANY sequence of admitted RC fills (exits included), `W ≤ B` whenever `B` bounds the start and N at every
+    fill. With `w_ge_abs`, `|LP| ≤ B`. Moves that are not RC fills (Core ADL or liquidation of the LP shrink |LP|;
+    C moving N) are outside this statement (spec §2.6). -/
+theorem w_run_bound (B : Nat) : ∀ (fills : List (Nat × Nat × Bool × Bool)) (start r : Nat),
+    start ≤ B → (∀ f ∈ fills, f.2.1 ≤ B) → wRun start fills = some r → r ≤ B
   | [], start, r, hs, _, h => by
-      simp [lpRun] at h; omega
-  | (la, n, act) :: rest, start, r, hs, hn, h => by
-      simp only [lpRun] at h
+      simp [wRun] at h; omega
+  | (wa, n, act, ex) :: rest, start, r, hs, hn, h => by
+      simp only [wRun] at h
       split at h
       · rename_i hok
-        have hnB : n ≤ B := hn (la, n, act) (List.mem_cons_self ..)
-        have hla : la ≤ B := by
-          unfold lpGrowOkN at hok
-          by_cases h1 : la ≤ start
+        have hnB : n ≤ B := hn (wa, n, act, ex) (List.mem_cons_self ..)
+        have hwa : wa ≤ B := by
+          unfold wGateOkN at hok
+          by_cases h1 : wa ≤ start
           · omega
           · simp [h1] at hok; omega
-        exact lp_run_bound B rest la r hla (fun f hf => hn f (List.mem_cons_of_mem _ hf)) h
+        exact w_run_bound B rest wa r hwa (fun f hf => hn f (List.mem_cons_of_mem _ hf)) h
       · simp at h
+
+/-! ### Fill split (model of the runtime split in `handleTrade`)
+  Positions as (isLong, magnitude): taker before `b`, after `a`, record `r`. -/
+
+/-- Reducing part of the taker's fill (the part of `b` closed). -/
+def redN (bL : Bool) (bM : Nat) (aL : Bool) (aM : Nat) : Nat :=
+  if bM = 0 then 0 else if aM ≠ 0 ∧ aL = bL then bM - aM else bM
+
+/-- Opening part (new exposure on the after side). -/
+def openN (bL : Bool) (bM : Nat) (aL : Bool) (aM : Nat) : Nat :=
+  if aM = 0 then 0 else if bM ≠ 0 ∧ aL = bL then aM - bM else aM
+
+/-- Covered part = the reduction up to the record, if the record is on the side being reduced. -/
+def covN (bL : Bool) (bM : Nat) (aL : Bool) (aM : Nat) (rL : Bool) (rM : Nat) : Nat :=
+  if rM ≠ 0 ∧ bM ≠ 0 ∧ rL = bL then min (redN bL bM aL aM) rM else 0
+
+theorem cov_le_red (bL : Bool) (bM : Nat) (aL : Bool) (aM : Nat) (rL : Bool) (rM : Nat) :
+    covN bL bM aL aM rL rM ≤ redN bL bM aL aM := by
+  unfold covN; split <;> omega
+
+theorem cov_le_rec (bL : Bool) (bM : Nat) (aL : Bool) (aM : Nat) (rL : Bool) (rM : Nat) :
+    covN bL bM aL aM rL rM ≤ rM := by
+  unfold covN; split <;> omega
+
+/-- A record only ever covers what it holds: the reduction is split exactly into covered + uncovered. -/
+theorem split_exact (bL : Bool) (bM : Nat) (aL : Bool) (aM : Nat) (rL : Bool) (rM : Nat) :
+    covN bL bM aL aM rL rM + (redN bL bM aL aM - covN bL bM aL aM rL rM) = redN bL bM aL aM := by
+  have := cov_le_red bL bM aL aM rL rM; omega
+
+/-- A full close of an RC-opened position whose record covers it is a pure covered exit:
+    `aM = 0`, record on the same side with `rM ≥ bM` ⇒ uncovered part is 0 and nothing opens. -/
+theorem full_close_is_exit (bL : Bool) (bM : Nat) (aL : Bool) (rM : Nat) (h : bM ≤ rM) (hb : bM ≠ 0) :
+    redN bL bM aL 0 - covN bL bM aL 0 bL rM = 0 ∧ openN bL bM aL 0 = 0 := by
+  have hr : rM ≠ 0 := by omega
+  simp only [redN, covN, openN, hb]
+  simp [hr, hb]
+  omega
+
+/-- A partial close inside the record is a pure covered exit. -/
+theorem partial_close_is_exit (bL : Bool) (bM aM rM : Nat) (h1 : aM ≤ bM) (h2 : bM - aM ≤ rM)
+    (hb : bM ≠ 0) (hr : rM ≠ 0) : redN bL bM bL aM - covN bL bM bL aM bL rM = 0 ∧ openN bL bM bL aM = 0 := by
+  simp only [redN, covN, openN]
+  by_cases ha : aM = 0
+  · simp [ha, hb, hr]; omega
+  · simp [ha, hb, hr]; omega
+
+/-! ### Raw-basis records (council lean-risk-r3 #1, #4)
+  Records are in Core raw-basis units, the split above runs on the measured RAW legs, so a record never drifts against
+  its leg: Core ADL and other traders' fills change a side's `(oi, raw)`, never a leg's `rawBasis`. -/
+
+/-- The runtime record update of `postFillGate` (raw units): what is left of the record on the reduced side plus the
+    opening part, never more than the live leg. -/
+def recNextN (bL : Bool) (bM : Nat) (aL : Bool) (aM : Nat) (rL : Bool) (rM : Nat) : Nat :=
+  let r1 := if rM ≠ 0 ∧ bM ≠ 0 ∧ rL = bL then rM - covN bL bM aL aM rL rM else 0
+  let op := openN bL bM aL aM
+  let r2 := if op > 0 then (if bM ≠ 0 ∧ aM ≠ 0 ∧ aL = bL then r1 + op else op) else r1
+  if aM = 0 then 0 else min r2 aM
+
+/-- A portfolio whose record equals its leg (every fill through the RC) keeps record == leg after ANY RC fill
+    (open, partial / full close, flip). With `full_close_is_exit` / `partial_close_is_exit` (bM ≤ rM): every close of an
+    RC-only position is a pure covered exit, with no tolerance (r3 #1; the r2 `unc ≤ 1` allowance is gone, r3 #4). -/
+theorem rec_tracks_leg (bL : Bool) (bM : Nat) (aL : Bool) (aM : Nat) (rL : Bool)
+    (hside : bM = 0 ∨ rL = bL) : recNextN bL bM aL aM rL bM = aM := by
+  unfold recNextN covN redN openN
+  by_cases ha : aM = 0
+  · simp [ha]
+  · by_cases hb : bM = 0
+    · simp [ha, hb]; split <;> omega
+    · have hr : rL = bL := hside.resolve_left hb
+      subst hr
+      by_cases hs : aL = rL
+      · subst hs; simp [ha, hb]; split <;> omega
+      · simp [ha, hb, hs]; split <;> omega
+
+/-- Core moves outside the RC (ADL or liquidation of the LP leg: `s → s'`; ADL / liquidation / P2P of covered takers
+    only shrink the effective value of the records: `rcL' ≤ rcL`, `rcS' ≤ rcS`) grow W by at most `|s − s'|` (r3 #5: they
+    do NOT only shrink it; spec §2.6 R15). -/
+theorem w_core_move_bound (s s' : Int) (rcL rcS rcL' rcS' : Nat) (hl : rcL' ≤ rcL) (hs : rcS' ≤ rcS) :
+    wZ s' rcL' rcS' ≤ wZ s rcL rcS + max (s - s') (s' - s) := by
+  unfold wZ; split <;> split <;> omega
+
+/-- λ tie (r3 #2): with `λ·(im + fee) ≤ 1e8` an LP leg of `w ≤ N = ⌊C·λ·100/P⌋` atoms needs IM + buyer fee
+    `w·P·(im + fee) / 1e10 ≤ C` (notional `w·P/1e6`, bps `/1e4`), before Core's ceil atoms and the minMm floor. -/
+theorem lam_tie_im (w p c lam imFee : Nat) (hw : w ≤ c * (lam * 100) / p) (ht : lam * imFee ≤ 100000000) :
+    w * p * imFee ≤ c * 10000000000 := by
+  have h1 : w * p ≤ c * (lam * 100) := by
+    rcases Nat.eq_zero_or_pos p with hp | hp
+    · subst hp; simp
+    · have := (Nat.le_div_iff_mul_le hp).mp hw; omega
+  have h2 : w * p * imFee ≤ c * (lam * 100) * imFee := Nat.mul_le_mul_right _ h1
+  have h3 : c * (lam * 100) * imFee = c * 100 * (lam * imFee) := by
+    simp only [Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+  have h4 : c * 100 * (lam * imFee) ≤ c * 100 * 100000000 := Nat.mul_le_mul_left _ ht
+  omega
 
 /-! ### Runtime helpers -/
 
@@ -432,6 +624,8 @@ def checkCfg (rcfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr rcfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen rcfg) == CfgOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) CfgOff.magic) == MAGIC_RCFG) PErr.invalidMagic
+  -- v3 aggregates are raw-basis units: an older cfg must not be read as one (council lean-risk-r3 note)
+  SolanaM.require ((← loadU8 (AccountView.dataPtr rcfg) CfgOff.version) == CFG_VERSION) Err.invalidAccountData
 
 /-- Core accounts bound in the cfg: owner == percProg, size, magic, key == cfg field. -/
 def checkBoundMkt (mkt : AccountView) (cData : Ptr) : SolanaM Unit := do
@@ -453,13 +647,16 @@ def ceilDiv (a b : UInt64) : UInt64 := (a + b - 1) / b
 def NCAP_MAX : UInt64 := 1000000000000000000
 def NSCALE : UInt64 := 1000000000000000
 
-/-- Runtime `nCapN` (u64, 128-bit intermediates; saturates at 1e18 instead of failing at tiny marks:
-    `x/price ≥ 1e12` ⇔ `⌊x·1e6/price⌋ ≥ 1e18`, otherwise the quotient is `< 1e18 + 1e6`). -/
+/-- Runtime `nCapN`, total over u64 (council lean-risk-r2 #6): with `m = λ·100 ≤ 1e7`, `a = ⌊C/P⌋`, `b = C mod P`,
+    `N = a·m + ⌊b·m/P⌋` (`nCap_split`); `a > ⌊1e18/m⌋` already means `N > 1e18` (saturate), otherwise `a·m ≤ 1e18`
+    and `⌊b·m/P⌋ < m`, so nothing overflows; `b·m < P·m ≤ 1e12·1e7` fits the 128-bit `mulDiv64`. -/
 def nCap (c lam price : UInt64) : SolanaM UInt64 := do
-  if price == 0 then return 0
-  let x ← mulDiv64 c lam BPS_DEN
-  if x / price >= 1000000000000 then return NCAP_MAX
-  let v ← mulDiv64 x POS_SCALE price
+  if price == 0 || lam == 0 then return 0
+  let m := (if lam < 100000 then lam else 100000) * 100
+  let a := c / price
+  if a > NCAP_MAX / m then return NCAP_MAX
+  let lo ← mulDiv64 (c % price) m price
+  let v := a * m + lo
   return (if v < NCAP_MAX then v else NCAP_MAX)
 
 /-- Runtime `scaleUN`. -/
@@ -525,6 +722,30 @@ def legPos (pflData mData mid : UInt64) : SolanaM (Bool × UInt64) := do
   let raw ← loadU64 mData (if isLong then Market.rawBasisLongOff else Market.rawBasisShortOff)
   let e ← Core.Kernels.effQtyCeil rawB oi raw
   return (isLong, e)
+
+/-- Raw-basis leg of `pflData` on market `mid`: `(isLong, Leg.rawBasis)`; flat / absent = `(false, 0)`. Unlike the
+    effective quantity, a leg's raw basis moves only with its holder's own fills / liquidation (r3 #1). -/
+def legRaw (pflData mid : UInt64) : SolanaM (Bool × UInt64) := do
+  let slot ← Core.Kernels.findLegLoop pflData mid 0
+  if slot >= MAX_LEGS then return (false, 0)
+  let lp := Core.Kernels.legPtrAt pflData slot
+  let side ← Leg.get_side lp
+  let rawB ← Leg.get_rawBasis lp
+  if side == SIDE_FLAT || rawB == 0 then return (false, 0)
+  return (side == SIDE_LONG, rawB)
+
+/-- Effective value of a raw quantity on a side at the live `(oi, raw)` (Core `effQtyCeil`, K:238). -/
+def sideEff (mData : Ptr) (long : Bool) (q : UInt64) : SolanaM UInt64 := do
+  let oi  ← loadU64 mData (if long then Market.oiLongOff else Market.oiShortOff)
+  let raw ← loadU64 mData (if long then Market.rawBasisLongOff else Market.rawBasisShortOff)
+  Core.Kernels.effQtyCeil q oi raw
+
+/-- Live W (effective units): the LP leg `(lpLong, m)` (effective) and the raw record aggregates converted with each
+    side's live `(oi, raw)`. -/
+def wLive (mData : Ptr) (lpLong : Bool) (m rcLraw rcSraw : UInt64) : SolanaM UInt64 := do
+  let rcL ← sideEff mData true rcLraw
+  let rcS ← sideEff mData false rcSraw
+  return wOf lpLong m rcL rcS
 
 /-- Users' OI on a side = side effective OI minus the LP's own leg on that side (G:602). -/
 def usersSide (mData : Ptr) (long : Bool) (lpLong : Bool) (lpMag : UInt64) : SolanaM UInt64 := do
@@ -735,12 +956,45 @@ decreasing_by
 
 /-! ### Dial validation (v2.2 `growth_dials_ok` G:828, `tier_config_ok` G:1807, fee fit G:759) -/
 
-def dialsOk (lam kink util spread im mm launch lTier t0 t1 t2 l1 l2 l3 : UInt64) : Bool :=
-  lam >= 1 && lam <= 100000 && kink < BPS_DEN && util <= 2000 &&
+/-- λ tie (council lean-risk-r3 #2): W ≤ N = λ·C/P keeps the LP's IM + Core's buyer fee on any covered exit ≤ C
+    (`lam_tie_im`). `im, fee ≤ 1e4` (Core market params) and `λ ≤ 1e5`, so the product cannot wrap. -/
+def tieOk (lam im fee : UInt64) : Bool :=
+  lam <= 100000 && im <= BPS_DEN && fee <= BPS_DEN && lam * (im + fee) <= 100000000
+
+def dialsOk (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UInt64) : Bool :=
+  tieOk lam im fee &&
+  (lam >= 1 && kink < BPS_DEN && util <= 2000 &&
   im > mm && spread + util < im - mm &&
   launch >= 100 && launch <= lTier &&
   t0 >= 1 && t0 < t1 && t1 < t2 &&
-  launch <= l1 && l1 <= l2 && l2 <= l3 && l3 <= lTier
+  launch <= l1 && l1 <= l2 && l2 <= l3 && l3 <= lTier)
+
+/-- `tieOk` is exactly `λ·(im + fee) ≤ 1e8` on the naturals (no wrap). -/
+theorem tieOk_nat (lam im fee : UInt64) (h : tieOk lam im fee = true) :
+    lam.toNat * (im.toNat + fee.toNat) ≤ 100000000 := by
+  unfold tieOk at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨hl, hi⟩, hf⟩, ht⟩ := h
+  have hl' := UInt64.le_iff_toNat_le.mp hl
+  have hi' := UInt64.le_iff_toNat_le.mp hi
+  have hf' := UInt64.le_iff_toNat_le.mp hf
+  have ht' := UInt64.le_iff_toNat_le.mp ht
+  have hB : (BPS_DEN : UInt64).toNat = 10000 := rfl
+  have hl2 : (100000 : UInt64).toNat = 100000 := rfl
+  have h8 : (100000000 : UInt64).toNat = 100000000 := rfl
+  rw [hB] at hi' hf'
+  rw [hl2] at hl'
+  have hm : lam.toNat * (im.toNat + fee.toNat) ≤ 100000 * 20000 := Nat.mul_le_mul hl' (by omega)
+  rw [h8, UInt64.toNat_mul, UInt64.toNat_add, Nat.mod_eq_of_lt (a := im.toNat + fee.toNat) (by omega),
+    Nat.mod_eq_of_lt (by omega)] at ht'
+  exact ht'
+
+/-- `dialsOk` admits only λ with `λ·(im + fee) ≤ 1e8` (r3 #2). -/
+theorem dialsOk_tie (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UInt64)
+    (h : dialsOk lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 = true) :
+    lam.toNat * (im.toNat + fee.toNat) ≤ 100000000 := by
+  unfold dialsOk at h
+  exact tieOk_nat lam im fee ((Bool.and_eq_true _ _).mp h).1
 
 /-! ### Handlers -/
 
@@ -801,7 +1055,8 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   let ep ← loadU64 ix.ptr 96
   let vm ← loadU8 ix.ptr 2
   let am ← loadU8 ix.ptr 3
-  SolanaM.require (dialsOk lam kink util spread im mm launch lTier t0 t1 t2 l1 l2 l3) RErr.badParams
+  SolanaM.require (dialsOk lam kink util spread im mm (← Market.get_tradeFeeBps mData) launch lTier t0 t1 t2 l1 l2 l3)
+    RErr.badParams
   SolanaM.require (ep >= 1 && ep <= 216000 && vm <= 1 && am <= 3) RErr.badParams
   -- a zero LP authority would lock the LP capital for good (council lean-risk-r1 #5)
   SolanaM.require (!(← Core.Kernels.pubkeyIsZero (ix.ptr + 160))) RErr.badParams
@@ -817,7 +1072,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   storeU8  cData CfgOff.bump bump
   storeU8  cData CfgOff.venueMode vm
   storeU8  cData CfgOff.attMaxTier am
-  storeU8  cData CfgOff.version 1
+  storeU8  cData CfgOff.version CFG_VERSION
   pubkeyCopy (cData + CfgOff.percProg) (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.dex)      (AccountView.keyPtr dex)
   pubkeyCopy (cData + CfgOff.market)   (AccountView.keyPtr mkt)
@@ -849,64 +1104,198 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.lastTarget launch
   log64 EVT_INIT now lTier launch lam
 
-/-- Post-fill gate. (1) LP side, EVERY fill whatever the taker does: a fill that grows `|LP|` must leave
-    `|LP| ≤ N = λ·C/P` on an ACTIVE market (`lpGrowOk`; council lean-risk-r1 #1: a P2P-opened position closed
-    into the LP is the v2.2 "F-7 dump" that exclusivity prevented in Rust, G:438-446). (2) Taker side, on a
-    risk-increasing taker only (G:455-491, G:361; LG age gate). -/
-@[noinline] def postFillGate (cData mData lpData takerData : Ptr) (mid now : UInt64)
-    (tbL : Bool) (tbM : UInt64) (lbL : Bool) (lbM : UInt64) : SolanaM Unit := do
+/-! ### Coverage records
+  Creation never needs more than one CPI per instruction (lean-svm TraceSpillSafe): `Trade` creates a fresh record
+  with ONE `CreateAccount` after the Core fill; an address someone pre-funded is initialised by `InitRec`
+  (op 7) in two single-CPI steps (Allocate, then Assign), so pre-funding cannot block a portfolio. -/
+
+/-- Canonical record PDA of `(rcfg, takerPfl)` must equal `rec`; returns its bump. -/
+@[noinline] def recCanonBump (cfgKey pflKey progId recKey : Ptr) : SolanaM UInt64 := do
+  let buf ← stackAlloc 104
+  storeU32 buf 0 TAG_REC
+  let seeds := buf + 8
+  storeU64 seeds 0  buf;    storeU64 seeds 8  4
+  storeU64 seeds 16 cfgKey; storeU64 seeds 24 32
+  storeU64 seeds 32 pflKey; storeU64 seeds 40 32
+  let out := buf + 56
+  let bumpPtr := buf + 88
+  let rc ← tryFindProgramAddress seeds 3 progId out bumpPtr
+  SolanaM.require (rc == 0) RErr.recMismatch
+  SolanaM.require (← pubkeyEq out recKey) RErr.recMismatch
+  return (← loadU8 bumpPtr 0).toUInt64
+
+/-- Validate an existing record of `(rcfg, takerPfl)`. -/
+def checkRec (rec : AccountView) (cfgKey pflKey progId : Ptr) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr rec) progId) RErr.recMismatch
+  SolanaM.require ((← AccountView.dataLen rec) == RecOff.size) RErr.recMismatch
+  let rData := AccountView.dataPtr rec
+  SolanaM.require ((← loadU32 rData RecOff.magic) == MAGIC_REC) RErr.recMismatch
+  SolanaM.require ((← loadU8 rData RecOff.version) == REC_VERSION) RErr.recMismatch
+  requireKeyEq (rData + RecOff.rcfg) cfgKey RErr.recMismatch
+  requireKeyEq (rData + RecOff.pfl) pflKey RErr.recMismatch
+
+/-- Write the record header (after the account became ours). -/
+def initRecData (rData : Ptr) (cfgKey pflKey : Ptr) (bump : UInt64) : SolanaM Unit := do
+  zeroWords rData 0 (RecOff.size >>> 3)
+  storeU32 rData RecOff.magic MAGIC_REC
+  storeU8  rData RecOff.bump bump.toUInt8
+  storeU8  rData RecOff.version REC_VERSION
+  pubkeyCopy (rData + RecOff.rcfg) cfgKey
+  pubkeyCopy (rData + RecOff.pfl) pflKey
+
+/-- One system CPI on the record PDA, signed with `["plrt", rcfg, takerPfl, bump]`:
+    `kind` 0 = CreateAccount(payer → rec, rent, 80, owner = this program), 8 = Allocate(80), 1 = Assign(this program). -/
+@[noinline] def recSystemCpi (sysProg payer rec : AccountView) (cfgKey pflKey progId : Ptr) (bump kind : UInt64) :
+    SolanaM Unit := do
+  let buf ← stackAlloc 328
+  let metas := buf + 40
+  let infos := buf + 72
+  let data  := buf + 184
+  let sbuf  := buf + 240
+  let signersArr ← writePdaSigner4 sbuf TAG_REC cfgKey pflKey bump.toUInt8
+  if kind == 0 then
+    storeU32 data 0 0
+    storeU64 data 4 REC_RENT
+    storeU64 data 12 RecOff.size
+    pubkeyCopy (data + 20) progId
+    writeMeta metas        payer 1 1
+    writeMeta (metas + 16) rec   1 1
+    writeAccountInfo infos        payer
+    writeAccountInfo (infos + 56) rec
+    writeInstruction buf (AccountView.keyPtr sysProg) metas 2 data 52
+    let rc ← sysInvokeSignedC buf infos 2 signersArr 1
+    SolanaM.require (rc == 0) rc
+  else
+    if kind == 8 then
+      storeU32 data 0 8
+      storeU64 data 4 RecOff.size
+    else
+      storeU32 data 0 1
+      pubkeyCopy (data + 4) progId
+    writeMeta metas rec 1 1
+    writeAccountInfo infos rec
+    writeInstruction buf (AccountView.keyPtr sysProg) metas 1 data (if kind == 8 then 12 else 36)
+    let rc ← sysInvokeSignedC buf infos 1 signersArr 1
+    SolanaM.require (rc == 0) rc
+
+/-- Replace a record `(rL, rM)` by `(nL, nM)` in the cfg aggregates (saturating: never reverts). -/
+def updateAgg (cData : Ptr) (rL : Bool) (rM : UInt64) (nL : Bool) (nM : UInt64) : SolanaM (UInt64 × UInt64) := do
+  let rcL ← loadU64 cData CfgOff.rcLong
+  let rcS ← loadU64 cData CfgOff.rcShort
+  let oL := if rL then rM else 0
+  let oS := if rL then 0 else rM
+  let l1 := if rcL >= oL then rcL - oL else 0
+  let s1 := if rcS >= oS then rcS - oS else 0
+  let l2 := satAdd l1 (if nL then nM else 0)
+  let s2 := satAdd s1 (if nL then 0 else nM)
+  storeU64 cData CfgOff.rcLong l2
+  storeU64 cData CfgOff.rcShort s2
+  return (l2, s2)
+
+/-- Post-fill gate + record update (council lean-risk-r2 #1, r3 #1/#4). The fill is split from the measured taker RAW
+    legs (model `redN` / `openN` / `covN`, raw-basis units): covered reduction (≤ record), uncovered reduction (hand-off
+    of a non-RC position to the LP), opening. A PURE COVERED EXIT (no opening, no uncovered part) is never gated (an
+    RC-opened position can always be closed; v2.2 Kani t3). There is no rounding tolerance: raw records are exact
+    (`rec_tracks_leg`). Every other fill: on an opening part the LevGuard age gate and the v2.2 taker gate (G:455-491,
+    G:361); then the LP side `wGateOk`: W does not grow, or (no hand-off part) ends `≤ N = λ·C/P` on an ACTIVE market.
+    `pre` (64 B): `[tbL u8 @0, tbR @8 (raw), tbM @16 (eff), lbL u8 @24, lbM @32 (eff), wb @40, rL u8 @48, rR @56 (raw)]`. -/
+@[noinline] def postFillGate (cData mData lpData takerData pre recOut : Ptr) (mid now : UInt64) : SolanaM Unit := do
+  let tbL := (← loadU8 pre 0) == 1
+  let tbR ← loadU64 pre 8
+  let tbM ← loadU64 pre 16
+  let lbL := (← loadU8 pre 24) == 1
+  let lbM ← loadU64 pre 32
+  let wb  ← loadU64 pre 40
+  let rL := (← loadU8 pre 48) == 1
+  let rR ← loadU64 pre 56
   let (laL, laM) ← legPos lpData mData mid
+  let (taL, taR) ← legRaw takerData mid
+  let same := taR != 0 && tbR != 0 && taL == tbL
+  let red := if tbR == 0 then 0 else if same then (if taR < tbR then tbR - taR else 0) else tbR
+  let opening := if taR == 0 then 0 else if same then (if taR > tbR then taR - tbR else 0) else taR
+  let rValid := rR != 0 && tbR != 0 && rL == tbL
+  let cov := if rValid then (if red < rR then red else rR) else 0
+  let unc := red - cov
+  -- record: what is left of it on the reduced side, plus the opening part; never more than the live leg (raw)
+  let r1 := if rValid then rR - cov else 0
+  let r2 := if opening > 0 then (if same then satAdd r1 opening else opening) else r1
+  let nM := if taR == 0 then 0 else if r2 < taR then r2 else taR
+  let nL := taL && nM != 0
+  let (rcL', rcS') ← updateAgg cData rL rR nL nM
+  storeU8  recOut 0 (if nL then 1 else 0)
+  storeU64 recOut 8 nM
+  if opening == 0 && unc == 0 then
+    log64 EVT_FILL 0 cov rcL' rcS'
+    return ()
   let mark ← Market.get_markPrice mData
   let c ← lpEquity lpData
   let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
+  if opening > 0 then
+    -- LevGuard D-j: no opens before t0 + minAge
+    SolanaM.require (now >= (← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots)) RErr.tooYoung
+    let n ← nEff cData n0 mark now
+    let users ← usersSide mData taL laL laM
+    SolanaM.require (n > 0 && users <= n) RErr.capacityFull
+    let taM ← sideEff mData taL taR
+    -- crowd: the LP's |position| after the taker's reducing part grows (G:332, G:586); effective units
+    let tReduce := tbM != 0 && taL == tbL && taM <= tbM
+    let flip := tbM != 0 && taL != tbL
+    -- signed values biased by 2^62 (|x| ≤ 1e16 here)
+    let B : UInt64 := 0x4000000000000000
+    let sb := if tbL then B + tbM else B - tbM
+    let sa := if taL then B + taM else B - taM
+    let lb := if lbL then B + lbM else B - lbM
+    let la := if laL then B + laM else B - laM
+    let mid' := if tReduce then lb + sb - sa else if flip then lb + sb - B else lb
+    let absMid := if mid' >= B then mid' - B else B - mid'
+    let absLa := if la >= B then la - B else B - la
+    let crowd := absLa > absMid
+    let target ← liveTarget cData mData c now
+    let l ← lInForce cData target now
+    let im ← Market.get_imBps mData
+    let base := baseImr im l
+    let kink ← loadU64 cData CfgOff.kinkBps
+    let imr ← if crowd then dynImr users n base kink else pure base
+    -- taker requirement: totalIm − leg.cachedIm + legIm(@imr) ≤ capital + totalLockedMm (G:361 with Core's totalIm)
+    let slot ← Core.Kernels.findLegLoop takerData mid 0
+    let lp := Core.Kernels.legPtrAt takerData slot
+    let cachedIm ← Leg.get_cachedIm lp
+    let oi  ← loadU64 mData (if taL then Market.oiLongOff else Market.oiShortOff)
+    let raw ← loadU64 mData (if taL then Market.rawBasisLongOff else Market.rawBasisShortOff)
+    let minMm ← Market.get_minMm mData
+    let dyn0 ← Core.Kernels.computeMarginWithAdlFloor taM oi raw mark imr minMm
+    let dyn := if dyn0 < cachedIm then cachedIm else dyn0
+    let totIm ← PortfolioHeader.get_totalIm takerData
+    let req ← checkedAdd64 (if totIm >= cachedIm then totIm - cachedIm else 0) dyn
+    let eq ← checkedAdd64 (← PortfolioHeader.get_capital takerData) (← PortfolioHeader.get_totalLockedMm takerData)
+    SolanaM.require (eq >= req) RErr.leverage
+  -- LP side: an open may grow W up to N on an ACTIVE market; a hand-off may not grow W at all
   let active := (← Market.get_status mData) == STATUS_ACTIVE
-  SolanaM.require (lpGrowOk lbM laM n0 active) RErr.lpCapacity
-  let (taL, taM) ← legPos takerData mData mid
-  if !(taM != 0 && (tbM == 0 || tbL != taL || tbM < taM)) then return ()
-  -- LevGuard D-j: no opens before t0 + minAge
-  SolanaM.require (now >= (← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots)) RErr.tooYoung
-  let n ← nEff cData n0 mark now
-  let users ← usersSide mData taL laL laM
-  SolanaM.require (n > 0 && users <= n) RErr.capacityFull
-  -- crowd: the LP's |position| after the taker's reducing part grows (G:332, G:586)
-  -- lpMid magnitude: reduce -> lb + (tb - ta) toward ..., flip/open handled by sign algebra below
-  let tReduce := tbM != 0 && taL == tbL && taM <= tbM
-  let flip := tbM != 0 && taL != tbL
-  -- signed values biased by 2^62 (|x| ≤ 1e16 here)
-  let B : UInt64 := 0x4000000000000000
-  let sb := if tbL then B + tbM else B - tbM
-  let sa := if taL then B + taM else B - taM
-  let lb := if lbL then B + lbM else B - lbM
-  let la := if laL then B + laM else B - laM
-  let mid' := if tReduce then lb + sb - sa else if flip then lb + sb - B else lb
-  let absMid := if mid' >= B then mid' - B else B - mid'
-  let absLa := if la >= B then la - B else B - la
-  let crowd := absLa > absMid
-  let target ← liveTarget cData mData c now
-  let l ← lInForce cData target now
-  let im ← Market.get_imBps mData
-  let base := baseImr im l
-  let kink ← loadU64 cData CfgOff.kinkBps
-  let imr ← if crowd then dynImr users n base kink else pure base
-  -- taker requirement: totalIm − leg.cachedIm + legIm(@imr) ≤ capital + totalLockedMm (G:361 with Core's totalIm)
-  let slot ← Core.Kernels.findLegLoop takerData mid 0
-  let lp := Core.Kernels.legPtrAt takerData slot
-  let cachedIm ← Leg.get_cachedIm lp
-  let oi  ← loadU64 mData (if taL then Market.oiLongOff else Market.oiShortOff)
-  let raw ← loadU64 mData (if taL then Market.rawBasisLongOff else Market.rawBasisShortOff)
-  let minMm ← Market.get_minMm mData
-  let dyn0 ← Core.Kernels.computeMarginWithAdlFloor taM oi raw mark imr minMm
-  let dyn := if dyn0 < cachedIm then cachedIm else dyn0
-  let totIm ← PortfolioHeader.get_totalIm takerData
-  let req ← checkedAdd64 (if totIm >= cachedIm then totIm - cachedIm else 0) dyn
-  let eq ← checkedAdd64 (← PortfolioHeader.get_capital takerData) (← PortfolioHeader.get_totalLockedMm takerData)
-  SolanaM.require (eq >= req) RErr.leverage
-  log64 EVT_FILL imr users n l
+  let wa ← wLive mData laL laM rcL' rcS'
+  SolanaM.require (wGateOk wb wa n0 active (unc > 0)) RErr.lpCapacity
+  log64 EVT_FILL wa n0 rcL' rcS'
+
+/-- Reducing-order sizing (r3 #1 clamp + Core netting). For an order that reduces the taker's leg `(tbL, tbR)` with
+    `qty ≤ capT` (Core's floor close cap): when the LP's opposite leg can absorb only part (`0 < cLP < qty`), Core's
+    mode 4 first closes `cLP` bilaterally (mode 1) and hands off the rest (mode 2/3) capped at the taker's REMAINING close
+    cap; on an ADL'd side that cap can be 1 below `qty − cLP`, and Core then OPENS the 1-atom remainder (a flip). The RC
+    pre-computes Core's own mode-1 raw burn (`sideCapAndRedU64`, K:888) and remaining cap (`legCloseCap`, K:246) and caps
+    the order there, so a reducing order never opens anything. Otherwise `qty` is returned unchanged. -/
+@[noinline] def reduceQty (mData lpData : Ptr) (mid : UInt64) (tbL : Bool) (tbR capT qty : UInt64) : SolanaM UInt64 := do
+  if qty > capT then return qty
+  let cLP ← Core.Kernels.legCloseCapU64 mData lpData mid (if tbL then SIDE_SHORT else SIDE_LONG)
+  if cLP == 0 || cLP >= qty then return qty
+  let oiT  ← loadU64 mData (if tbL then Market.oiLongOff else Market.oiShortOff)
+  let rawT ← loadU64 mData (if tbL then Market.rawBasisLongOff else Market.rawBasisShortOff)
+  let red1 ← Core.Kernels.sideCapAndRedU64 oiT rawT tbR cLP
+  let cap2 ← Core.Kernels.legCloseCap (tbR - red1) (oiT - cLP) (rawT - red1)
+  let rest := qty - cLP
+  return cLP + (if rest < cap2 then rest else cap2)
 
 /-- Op 1 `Trade`: taker vs the RC-owned LP. -/
 def handleTrade (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 8 && n <= 16 && ix.len >= 24) Err.invalidInstructionData
+  SolanaM.require (n >= 10 && n <= 18 && ix.len >= 24) Err.invalidInstructionData
   let percProg   ← AccountView.nextCursor rcfg
   let dex        ← AccountView.nextCursor percProg
   let mkt        ← AccountView.nextCursor dex
@@ -914,10 +1303,14 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let rcPda      ← AccountView.nextCursor lpPfl
   let takerPfl   ← AccountView.nextCursor rcPda
   let takerOwner ← AccountView.nextCursor takerPfl
+  let takerRec   ← AccountView.nextCursor takerOwner
+  let sysProg    ← AccountView.nextCursor takerRec
   requireNonDup rcfg; requireNonDup percProg; requireNonDup dex; requireNonDup mkt
   requireNonDup lpPfl; requireNonDup rcPda; requireNonDup takerPfl; requireNonDup takerOwner
+  requireNonDup takerRec; requireNonDup sysProg
   checkCfg rcfg progId
   SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
+  SolanaM.require (← AccountView.isWritable takerRec) Err.invalidAccountData
   let cData := AccountView.dataPtr rcfg
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
   requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) RErr.bindMismatch
@@ -930,50 +1323,112 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData
   let takerBuys ← loadU8 ix.ptr 1
   SolanaM.require (takerBuys <= 1) RErr.badParams
-  let qty ← loadU64 ix.ptr 8
+  let flags ← loadU8 ix.ptr 3
+  SolanaM.require (flags <= 1) RErr.badParams
+  let qtyIn ← loadU64 ix.ptr 8
   let limitPx ← loadU64 ix.ptr 16
-  SolanaM.require (qty > 0) RErr.badParams
+  SolanaM.require (qtyIn > 0) RErr.badParams
+  -- coverage record: bound, or created after the fill (first RC fill of this portfolio)
+  let cfgKey := AccountView.keyPtr rcfg
+  let pflKey := AccountView.keyPtr takerPfl
+  let fresh ← pubkeyEq (AccountView.ownerPtr takerRec) progId
+  let newBump ← if fresh then do
+      checkRec takerRec cfgKey pflKey progId
+      pure 256
+    else do
+      checkSystemProg sysProg
+      SolanaM.require ((← AccountView.lamports takerRec) == 0) RErr.recMismatch -- pre-funded: InitRec (op 7) first
+      recCanonBump cfgKey pflKey progId (AccountView.keyPtr takerRec)
+  let rData := AccountView.dataPtr takerRec
+  let rL ← if newBump == 256 then pure ((← loadU8 rData RecOff.isLong) == 1) else pure false
+  let rM ← if newBump == 256 then loadU64 rData RecOff.mag else pure 0
   let mData := AccountView.dataPtr mkt
   let lpData := AccountView.dataPtr lpPfl
   let tData := AccountView.dataPtr takerPfl
   let mid ← loadU64 cData CfgOff.marketId
   let now ← Core.Kernels.getClockSlot
   noteBadDebt cData mData now
-  -- pre-fill state
-  let (tbL, tbM) ← legPos tData mData mid
+  -- pre-fill state: taker raw leg (record units) and effective leg, LP effective leg, W at the pre-fill (oi, raw)
+  let (tbL, tbR) ← legRaw tData mid
+  let tbM ← if tbR == 0 then pure 0 else sideEff mData tbL tbR
   let (lbL, lbM) ← legPos lpData mData mid
+  let wb ← wLive mData lbL lbM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+  let buys := takerBuys == 1
+  -- a reducing order: the taker holds a leg and trades against it
+  let reducing := tbR != 0 && tbL != buys
+  SolanaM.require (flags == 0 || reducing) RErr.badParams
+  let capT ← if reducing then Core.Kernels.legCloseCapU64 mData tData mid (if tbL then SIDE_LONG else SIDE_SHORT)
+             else pure 0
+  -- reduce-only (flag bit 0): clamp to Core's close cap of the leg ("close all" = qty u64::MAX)
+  let qty1 := if flags == 1 && qtyIn > capT then capT else qtyIn
+  SolanaM.require (qty1 > 0) RErr.badParams
+  let qty ← if reducing then reduceQty mData lpData mid tbL tbR capT qty1 else pure qty1
+  -- covered exit quote (r3 #3): a reducing order whose raw burn the record covers trades at exactly mark (Core skips the
+  -- spread-payer IM check, K:1055-1059). Burn ≤ tbR always; when the record covers part of the leg only, Core burns
+  -- ≤ ⌈qty·raw/oi⌉ + 1 raw (two ceil steps of mode 4, no snap while qty ≤ capT − 2), so that bound must fit the record.
+  let rValid := newBump == 256 && rM != 0 && rL == tbL && reducing
+  let exitQuote ← if !(rValid && qty <= capT) then pure false
+    else if rM >= tbR then pure true
+    else do
+      let oiT  ← loadU64 mData (if tbL then Market.oiLongOff else Market.oiShortOff)
+      let rawT ← loadU64 mData (if tbL then Market.rawBasisLongOff else Market.rawBasisShortOff)
+      -- a mixed leg must also stay clear of Core's full-close snap (qty == remaining cap burns the whole leg)
+      if oiT == 0 || qty + 2 > capT then pure false
+      else do
+        let b ← mulDiv64Ceil qty rawT oiT
+        pure (b < rM)
   let mark ← Market.get_markPrice mData
   let c ← lpEquity lpData
   let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
   let nPre ← nEff cData n0 mark now
-  -- opening part of this fill for the taker (G:721) and the side it opens on
-  let buys := takerBuys == 1
+  -- opening part of this fill for the taker (G:721)
   let sameDir := tbM == 0 || tbL == buys
   let opening := if sameDir then qty else (if qty > tbM then qty - tbM else 0)
-  -- util fee only on the opening part (a pure reduce/close never computes it: council lean-risk-r1 #3);
-  -- pro-rata rounded up, toward the LP (#6)
+  -- util fee only on the opening part (a reduce/close never computes it: council lean-risk-r1 #3);
+  -- pro-rata rounded up, toward the LP (r1 #6)
   let uf ← if opening == 0 then pure 0 else do
     let usersPre ← usersSide mData buys lbL lbM
     let usersEst ← checkedAdd64 usersPre opening
     utilFee usersEst nPre (← loadU64 cData CfgOff.kinkBps) (← loadU64 cData CfgOff.utilMaxBps)
   let ufFill ← if opening == 0 || uf == 0 then pure 0 else mulDiv64Ceil uf opening qty
   let feeBps := (← loadU64 cData CfgOff.spreadBps) + ufFill
-  let px ← if buys then mulDiv64Ceil mark (BPS_DEN + feeBps) BPS_DEN
-           else mulDiv64 mark (BPS_DEN - feeBps) BPS_DEN
+  let px0 ← if buys then mulDiv64Ceil mark (BPS_DEN + feeBps) BPS_DEN
+            else mulDiv64 mark (BPS_DEN - feeBps) BPS_DEN
+  -- inside Core's exec clamp |px − mark| ≤ ⌊mark·(im−mm)/1e4⌋ (K:836-839) after rounding (council r2 #4)
+  let im0 ← Market.get_imBps mData
+  let mm0 ← Market.get_mmBps mData
+  let slip ← mulDiv64 mark (if im0 > mm0 then im0 - mm0 else 0) BPS_DEN
+  let px := if exitQuote then mark
+            else if buys then (if px0 > mark + slip then mark + slip else px0)
+            else (if px0 + slip < mark then mark - slip else px0)
   if limitPx != 0 then
     SolanaM.require (if buys then px <= limitPx else px >= limitPx) RErr.limitPrice
-  let trailStart ← if n > 8 then AccountView.nextCursor takerOwner else pure 0
+  let trailStart ← if n > 10 then AccountView.nextCursor sysProg else pure 0
   let bump ← loadU8 cData CfgOff.bump
   if buys then
-    cpiTrade percProg dex mkt takerPfl takerOwner lpPfl rcPda qty px trailStart (n - 8) (AccountView.keyPtr rcfg) bump
+    cpiTrade percProg dex mkt takerPfl takerOwner lpPfl rcPda qty px trailStart (n - 10) (AccountView.keyPtr rcfg) bump
   else
-    cpiTrade percProg dex mkt lpPfl rcPda takerPfl takerOwner qty px trailStart (n - 8) (AccountView.keyPtr rcfg) bump
-  postFillGate cData mData lpData tData mid now tbL tbM lbL lbM
+    cpiTrade percProg dex mkt lpPfl rcPda takerPfl takerOwner qty px trailStart (n - 10) (AccountView.keyPtr rcfg) bump
+  let recOut ← stackAlloc 16
+  let pre ← stackAlloc 64
+  storeU8  pre 0 (if tbL then 1 else 0)
+  storeU64 pre 8 tbR
+  storeU64 pre 16 tbM
+  storeU8  pre 24 (if lbL then 1 else 0)
+  storeU64 pre 32 lbM
+  storeU64 pre 40 wb
+  storeU8  pre 48 (if rL then 1 else 0)
+  storeU64 pre 56 rM
+  postFillGate cData mData lpData tData pre recOut mid now
   -- best-effort ratchet touch on the post-fill LP equity (G: post-fill writer)
   let c' ← lpEquity lpData
   let tgt ← liveTarget cData mData c' now
   ratchetTouch cData tgt now
-  storeU64 cData CfgOff.fills ((← loadU64 cData CfgOff.fills) + 1)
+  if newBump != 256 then
+    recSystemCpi sysProg takerOwner takerRec cfgKey pflKey progId newBump 0
+    initRecData rData cfgKey pflKey newBump
+  storeU8  rData RecOff.isLong (← loadU8 recOut 0)
+  storeU64 rData RecOff.mag (← loadU64 recOut 8)
   log64 EVT_FILL qty px ufFill (if buys then 1 else 0)
 
 /-- Op 2 `Crank` (permissionless): stress snapshot + ratchet toward the live target. -/
@@ -995,7 +1450,6 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let tgt ← liveTarget cData mData c now
   ratchetTouch cData tgt now
   let st ← stressOf cData mData now
-  storeU64 cData CfgOff.lastStress st
   log64 EVT_CRANK tgt (← loadU64 cData CfgOff.ceilX100) st c
 
 /-- Op 3 `Report` (risk key): LevGuard REPORT subset (LG:117-134, W:50243-50269). -/
@@ -1045,7 +1499,7 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
   let l2 ← loadU64 ix.ptr 64
   let l3 ← loadU64 ix.ptr 72
   SolanaM.require (dialsOk lam kink util (← loadU64 cData CfgOff.spreadBps) (← Market.get_imBps mData)
-    (← Market.get_mmBps mData) (← loadU64 cData CfgOff.lLaunch) (← loadU64 cData CfgOff.lTier)
+    (← Market.get_mmBps mData) (← Market.get_tradeFeeBps mData) (← loadU64 cData CfgOff.lLaunch) (← loadU64 cData CfgOff.lTier)
     t0 t1 t2 l1 l2 l3) RErr.badParams
   storeU64 cData CfgOff.lambdaBps lam
   storeU64 cData CfgOff.kinkBps kink
@@ -1058,12 +1512,11 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.lev3 l3
   log64 EVT_DIALS lam kink util 0
 
-/-- Op 5 `LpWithdraw` (lp authority): Core Op 7, then the OI lock on the LP's OWN exposure
-    `N(C_after) ≥ |LP|`. v2.2 (W:42398) also counted `max(usersLong, usersShort)` because there every user
-    faced the LP; here users OI includes P2P OI the LP never backs (council lean-risk-r1 #2), and every
-    later RC fill that grows `|LP|` is bounded by `N` at that fill (`lpGrowOk`), so the LP-safety bound does
-    not need the users term. Residual (spec §2.6 R14): after a withdrawal an RC-opened user's close that
-    would grow `|LP|` past the new `N` is refused by the RC (they close P2P or partly). -/
+/-- Op 5 `LpWithdraw` (lp authority): Core Op 7, then the lock `W ≤ N(C_after)` with
+    `W = max(s + rcL, rcS − s)` (effective units at the live `(oi, raw)`): v2.2's `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own
+    position. P2P OI never enters W (council lean-risk-r1 #2), and a hand-off only enters it through the gated RC
+    fill that made it (≤ N at that fill, at the RC's price; council lean-risk-r2 #3). A stale record is cleared by
+    anyone with `SyncRec`. -/
 def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 11 && ix.len >= 16) Err.invalidInstructionData
@@ -1097,11 +1550,87 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   -- OI lock on the post-withdraw state
   let mData := AccountView.dataPtr mkt
   let lpData := AccountView.dataPtr lpPfl
-  let (_, lM) ← legPos lpData mData (← loadU64 cData CfgOff.marketId)
+  let (lL, lM) ← legPos lpData mData (← loadU64 cData CfgOff.marketId)
+  let w ← wLive mData lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
   let c ← lpEquity lpData
   let nc ← nCap c (← loadU64 cData CfgOff.lambdaBps) (← Market.get_markPrice mData)
-  SolanaM.require (lM <= nc) RErr.oiLock
-  log64 EVT_LPWD amount c nc lM
+  SolanaM.require (w <= nc) RErr.oiLock
+  log64 EVT_LPWD amount c nc w
+
+/-- Op 6 `SyncRec` (permissionless): clamp a record to its portfolio's live RAW leg on the cfg's market
+    (`r ≤ rawBasis`, same side, else 0). ADL never changes a leg's raw basis, so a sync after ADL changes nothing; it
+    clears records of positions moved away P2P or liquidated. A record never grows here. A portfolio that is no longer a live Core
+    portfolio counts as flat. -/
+def handleSyncRec (input : Ptr) : SolanaM Unit := do
+  let (n, rcfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 4) Err.invalidInstructionData
+  let rec      ← AccountView.nextCursor rcfg
+  let takerPfl ← AccountView.nextCursor rec
+  let mkt      ← AccountView.nextCursor takerPfl
+  requireNonDup rcfg; requireNonDup rec; requireNonDup takerPfl; requireNonDup mkt
+  checkCfg rcfg progId
+  SolanaM.require (← AccountView.isWritable rcfg) Err.invalidAccountData
+  SolanaM.require (← AccountView.isWritable rec) Err.invalidAccountData
+  let cData := AccountView.dataPtr rcfg
+  checkBoundMkt mkt cData
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr rec) progId) RErr.recMismatch
+  SolanaM.require ((← AccountView.dataLen rec) == RecOff.size) RErr.recMismatch
+  let rData := AccountView.dataPtr rec
+  SolanaM.require ((← loadU32 rData RecOff.magic) == MAGIC_REC) RErr.recMismatch
+  SolanaM.require ((← loadU8 rData RecOff.version) == REC_VERSION) RErr.recMismatch
+  requireKeyEq (rData + RecOff.rcfg) (AccountView.keyPtr rcfg) RErr.recMismatch
+  requireKeyEq (rData + RecOff.pfl) (AccountView.keyPtr takerPfl) RErr.recMismatch
+  let live := (← pubkeyEq (AccountView.ownerPtr takerPfl) (cData + CfgOff.percProg)) &&
+    (← AccountView.dataLen takerPfl) == PflOff.size
+  let (pL, pM) ← if live then do
+      if (← loadU32 (AccountView.dataPtr takerPfl) 0) == MAGIC_PORTFOLIO then
+        legRaw (AccountView.dataPtr takerPfl) (← loadU64 cData CfgOff.marketId)
+      else pure (false, 0)
+    else pure (false, 0)
+  let rL := (← loadU8 rData RecOff.isLong) == 1
+  let rM ← loadU64 rData RecOff.mag
+  let nM := if pM == 0 || pL != rL then 0 else if rM < pM then rM else pM
+  let nL := rL && nM != 0
+  let (l2, s2) ← updateAgg cData rL rM nL nM
+  storeU8  rData RecOff.isLong (if nL then 1 else 0)
+  storeU64 rData RecOff.mag nM
+  log64 EVT_SYNC rM nM l2 s2
+
+/-- Op 7 `InitRec` `[rcfg, payer(S,W), takerPfl, takerRec(W), systemProgram]` (anyone may pay): create the record of a
+    Core portfolio ahead of its first RC fill. One system CPI per call: fresh address → CreateAccount; an address
+    someone pre-funded → Allocate (the caller tops it up to the rent minimum in the same tx), then a second call
+    Assigns it to this program and writes the header. An existing record is left as it is. -/
+def handleInitRec (input : Ptr) : SolanaM Unit := do
+  let (n, rcfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 5) Err.invalidInstructionData
+  let payer    ← AccountView.nextCursor rcfg
+  let takerPfl ← AccountView.nextCursor payer
+  let rec      ← AccountView.nextCursor takerPfl
+  let sysProg  ← AccountView.nextCursor rec
+  requireNonDup rcfg; requireNonDup payer; requireNonDup takerPfl; requireNonDup rec; requireNonDup sysProg
+  checkCfg rcfg progId
+  let cData := AccountView.dataPtr rcfg
+  requireKeyEq (AccountView.ownerPtr takerPfl) (cData + CfgOff.percProg) RErr.progMismatch
+  SolanaM.require ((← AccountView.dataLen takerPfl) == PflOff.size) Err.invalidAccountData
+  let cfgKey := AccountView.keyPtr rcfg
+  let pflKey := AccountView.keyPtr takerPfl
+  if (← pubkeyEq (AccountView.ownerPtr rec) progId) then
+    checkRec rec cfgKey pflKey progId
+    return ()
+  checkSystemProg sysProg
+  SolanaM.require (← AccountView.isWritable rec) Err.invalidAccountData
+  let bump ← recCanonBump cfgKey pflKey progId (AccountView.keyPtr rec)
+  let rData := AccountView.dataPtr rec
+  if (← AccountView.lamports rec) == 0 then
+    SolanaM.require (← AccountView.isSigner payer) Err.missingRequiredSignature
+    recSystemCpi sysProg payer rec cfgKey pflKey progId bump 0
+    initRecData rData cfgKey pflKey bump
+  else if (← AccountView.dataLen rec) == 0 then
+    recSystemCpi sysProg payer rec cfgKey pflKey progId bump 8
+  else
+    SolanaM.require ((← AccountView.dataLen rec) == RecOff.size) RErr.recMismatch
+    recSystemCpi sysProg payer rec cfgKey pflKey progId bump 1
+    initRecData rData cfgKey pflKey bump
 
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
@@ -1113,6 +1642,8 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 3 then handleReport input
   else if op == 4 then handleSetDials input
   else if op == 5 then handleLpWithdraw input
+  else if op == 6 then handleSyncRec input
+  else if op == 7 then handleInitRec input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=

@@ -49,16 +49,19 @@ export function initRisk(program: PublicKey, a: {
 }
 
 /**
- * Op 1 Trade. v2 layout: `[cfg, percolator, dex, market, lp, rcPda, takerPfl, takerOwner(S,W), takerRec(W), systemProgram, +markets]`;
+ * Op 1 Trade. v3 data `[1, takerBuys, 0, flags, pad4, qty @8, limitPx @16]`; flags bit 0 = reduce-only: the program clamps
+ * qty to Core's close cap of the taker's leg (send `qty = 2n**64n - 1n` to close all) and refuses (1023) an order that does
+ * not reduce. A reducing order of a leg the taker's record covers trades at exactly mark (no spread). v2/v3 layout: `[cfg, percolator, dex, market, lp, rcPda, takerPfl, takerOwner(S,W), takerRec(W), systemProgram, +markets]`;
  * the record is derived here and created by the program on the portfolio's first RC fill (takerOwner pays rent).
  * `legacy: true` builds the v1 layout (no record accounts) for RED runs against the reviewed v1 ELFs only.
  */
 export function trade(program: PublicKey, a: {
   cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey; rcPda: PublicKey;
   takerPortfolio: PublicKey; takerOwner: PublicKey; takerBuys: boolean; qty: bigint; limitPx?: bigint; markets?: PublicKey[];
-  takerRec?: PublicKey; legacy?: boolean;
+  takerRec?: PublicKey; legacy?: boolean; reduceOnly?: boolean;
 }) {
-  const d = Buffer.alloc(24); d.writeUInt8(1, 0); d.writeUInt8(a.takerBuys ? 1 : 0, 1); u64(d, 8, a.qty); u64(d, 16, a.limitPx ?? 0n);
+  const d = Buffer.alloc(24); d.writeUInt8(1, 0); d.writeUInt8(a.takerBuys ? 1 : 0, 1); d.writeUInt8(a.reduceOnly ? 1 : 0, 3);
+  u64(d, 8, a.qty); u64(d, 16, a.limitPx ?? 0n);
   const rec = a.takerRec ?? deriveTakerRec(program, a.cfg, a.takerPortfolio)[0];
   return new TransactionInstruction({ programId: program, data: d, keys: [
     w(a.cfg), r(a.percolator), w(a.dex), w(a.market), w(a.lpPortfolio), r(a.rcPda), w(a.takerPortfolio),
@@ -81,10 +84,11 @@ export function initRec(program: PublicKey, a: { cfg: PublicKey; payer: PublicKe
 }
 export const REC_RENT = 1_447_680n;
 
-export interface TakerRec { bump: number; isLong: boolean; mag: bigint; cfg: PublicKey; portfolio: PublicKey }
+/** `mag` is in Core raw-basis units on v3 records (`version` 2; Leg.rawBasis), effective units on v2 records (`version` 1). */
+export interface TakerRec { bump: number; isLong: boolean; version: number; mag: bigint; cfg: PublicKey; portfolio: PublicKey }
 export function parseTakerRec(b: Buffer): TakerRec {
   if (b.length !== REC_SIZE || b.readUInt32LE(0) !== 0x54524c50) throw new Error("not a TakerRec");
-  return { bump: b.readUInt8(4), isLong: b.readUInt8(5) === 1, mag: b.readBigUInt64LE(8), cfg: new PublicKey(b.subarray(16, 48)), portfolio: new PublicKey(b.subarray(48, 80)) };
+  return { bump: b.readUInt8(4), isLong: b.readUInt8(5) === 1, version: b.readUInt8(6), mag: b.readBigUInt64LE(8), cfg: new PublicKey(b.subarray(16, 48)), portfolio: new PublicKey(b.subarray(48, 80)) };
 }
 
 export function crank(program: PublicKey, a: { cfg: PublicKey; market: PublicKey; lpPortfolio: PublicKey }) {
@@ -143,6 +147,16 @@ export const nCap = (c: bigint, lam: bigint, price: bigint) => { if (price === 0
 export function scaleU(users: bigint, n: bigint): [bigint, bigint] {
   const u = users < n ? users : n; if (n <= NSCALE) return [u, n]; const s = n / NSCALE + 1n; return [u / s, n / s];
 }
+/** Core `effQtyCeil` (K:238): effective quantity of `rawB` raw basis on a side with `(oi, raw)`. */
+export const effCeil = (rawB: bigint, oi: bigint, raw: bigint) => (raw === 0n ? 0n : oi >= raw ? rawB : (rawB * oi + raw - 1n) / raw);
+/** Core `legCloseCapU64` (K:1128): the floor close cap of a leg (what a full close sends). */
+export const closeCap = (rawB: bigint, oi: bigint, raw: bigint) => { if (raw === 0n || oi === 0n) return 0n; if (oi >= raw) return rawB < oi ? rawB : oi; const q = (rawB * oi) / raw; return q < oi ? q : oi; };
+/** v3 live W (Lean `wLive`): LP effective leg; raw record aggregates converted with each side's live (oi, raw).
+ *  `rawRecords = false` for v2 cfgs (aggregates already effective). */
+export const wLive = (m: { oiLong: bigint; oiShort: bigint; rawBasisLong: bigint; rawBasisShort: bigint }, lpLong: boolean, lpEff: bigint, rcL: bigint, rcS: bigint, rawRecords = true) =>
+  wOf(lpLong, lpEff, rawRecords ? effCeil(rcL, m.oiLong, m.rawBasisLong) : rcL, rawRecords ? effCeil(rcS, m.oiShort, m.rawBasisShort) : rcS);
+/** v3 λ tie (Lean `tieOk`): λ·(imBps + tradeFeeBps) ≤ 1e8. */
+export const tieOk = (lam: bigint, im: bigint, fee: bigint) => lam <= 100_000n && im <= BPS && fee <= BPS && lam * (im + fee) <= 100_000_000n;
 /** LP worst-case exposure W = max(s + rcL, rcS - s), s = signed LP (Lean `wOf`). */
 export const wOf = (lpLong: boolean, m: bigint, rcL: bigint, rcS: bigint) => {
   const s = lpLong ? m : -m; const x = s + rcL, y = rcS - s; return x > y ? x : y;

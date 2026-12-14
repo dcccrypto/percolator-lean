@@ -35,3 +35,8 @@
 'Companions.RiskController.split_exact' depends on axioms: [propext, Quot.sound]
 'Companions.RiskController.full_close_is_exit' depends on axioms: [propext, Quot.sound]
 'Companions.RiskController.partial_close_is_exit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.RiskController.rec_tracks_leg' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.w_core_move_bound' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.lam_tie_im' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.tieOk_nat' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.dialsOk_tie' depends on axioms: [propext, Quot.sound]
