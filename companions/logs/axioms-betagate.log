@@ -1,0 +1,8 @@
+'Companions.BetaGate.gate_layout_sizes_valid' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.BetaGate.caps_enforced' depends on axioms: [propext]
+'Companions.BetaGate.caps_complete' depends on axioms: [propext]
+'Companions.BetaGate.closed_requires_permit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.BetaGate.open_skips_permit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.BetaGate.launch_allowed_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.BetaGate.launch_allowed_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.BetaGate.count_within_limit' depends on axioms: [propext, Quot.sound]

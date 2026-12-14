@@ -1,0 +1,42 @@
+stake-buffer e2e: RPC http://127.0.0.1:19199 core 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH dex 5h5P2FRHDJdp2eD74CGjsnQdE8x22pkogSVYjkaF2u9p IM 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb delay 300 mutant 'wallet-auth'
+ok   C0.core-hash: on-chain Core sha256(113544 B) 8187a20723694156… == certified 8187a20723694156…
+ok   C0.im-hash: InsuranceModule ELF == certified 2281aecb52b3ed9a…
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (B=40000000)
+ok   R0.initpool-auth-not-pool: market bufferAuth = a wallet: IM InitPool refuses (authMismatch): refused with 506 (want 506)
+ok   R0.deposit-no-pool: Deposit into the pool PDA of that market (could never be created: System-owned, no data): refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 1: Provided owner is not allowe (want any)
+ok   R0.initpool-wrong-delay: bufferAuth = pool of another market/delay: InitPool refuses: refused with 506 (want 506)
+FAIL M0.birth: birth transaction refused: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x1fa: 8 log messages:
+Program 111111111111111
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x1fa: 8 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH invoke [1]
+Program 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH consumed 1153 of 402850 compute units
+Program 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH success
+Program 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb invoke [1]
+Program 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb consumed 418 of 401697 compute units
+Program 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb failed: custom program error: 0x1fa. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH invoke [1]",
+  "Program 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH consumed 1153 of 402850 compute units",
+  "Program 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH success",
+  "Program 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb invoke [1]",
+  "Program 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb consumed 418 of 401697 compute units",
+  "Program 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb failed: custom program error: 0x1fa"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH invoke [1]
+Program 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH consumed 1153 of 402850 compute units
+Program 6fcpWLQDuoRiP9uRF8scGc3z5MtQaLjVhbxJY89BLZXH success
+Program 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb invoke [1]
+Program 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb consumed 418 of 401697 compute units
+Program 7NSZ7WXWDCUhytmEVkUAqnfhwYdu4eWJRrBaf3fF5Vpb failed: custom program error: 0x1fa
+
+STAKE E2E: 6 ok / 2 failed (fatal)
