@@ -13,7 +13,7 @@ export const RC_CFG_SIZE = 464;
 export const RC_SEED = Buffer.from("plrc");
 export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
-  tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030,
+  tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030, lpCapacity: 1031,
 } as const;
 
 export function deriveRcPda(program: PublicKey, cfg: PublicKey): [PublicKey, number] {
@@ -101,14 +101,27 @@ export function parseRiskCfg(b: Buffer): RiskCfg {
 // ---------------- pure model (mirrors the Lean runtime; used to PREDICT, the chain decides) ----------------
 const BPS = 10_000n;
 const cdiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
-export const nCap = (c: bigint, lam: bigint, price: bigint) => (price === 0n ? 0n : ((c * lam) / BPS) * 1_000_000n / price);
+export const NCAP_MAX = 1_000_000_000_000_000_000n, NSCALE = 1_000_000_000_000_000n;
+export const nCap = (c: bigint, lam: bigint, price: bigint) => { if (price === 0n) return 0n; const v = ((c * lam) / BPS) * 1_000_000n / price; return v < NCAP_MAX ? v : NCAP_MAX; };
+/** (min(users, n), n), both divided by s = n/1e15 + 1 when n > 1e15 (Lean `scaleU`). */
+export function scaleU(users: bigint, n: bigint): [bigint, bigint] {
+  const u = users < n ? users : n; if (n <= NSCALE) return [u, n]; const s = n / NSCALE + 1n; return [u / s, n / s];
+}
+/** The RC's LP-side decision on every fill (Lean `lpGrowOk`): |LP| may grow only up to N on an ACTIVE market. */
+export const lpGrowOk = (lbMag: bigint, laMag: bigint, n: bigint, active: boolean) => laMag <= lbMag || (active && laMag <= n);
+/** A cfg is only as trustworthy as the Core it is bound to: callers MUST check it against their Core / market. */
+export function assertCfgBound(c: RiskCfg, want: { percolator: PublicKey; dex?: PublicKey; market?: PublicKey }) {
+  if (!c.percolator.equals(want.percolator)) throw new Error(`RiskCfg bound to Core ${c.percolator.toBase58()}, expected ${want.percolator.toBase58()}`);
+  if (want.dex && !c.dex.equals(want.dex)) throw new Error(`RiskCfg bound to dex ${c.dex.toBase58()}`);
+  if (want.market && !c.market.equals(want.market)) throw new Error(`RiskCfg bound to market ${c.market.toBase58()}`);
+}
 export const baseImr = (engineImr: bigint, l: bigint) => { const x = cdiv(1_000_000n, l); return x < engineImr ? engineImr : x; };
-export function dynImr(users: bigint, n: bigint, base: bigint, kink: bigint) {
-  const lhs = users * BPS, rhs = kink * n; if (lhs <= rhs) return base;
+export function dynImr(users0: bigint, n0: bigint, base: bigint, kink: bigint) {
+  const [users, n] = scaleU(users0, n0); const lhs = users * BPS, rhs = kink * n; if (lhs <= rhs) return base;
   const v = base + cdiv((BPS - base) * (lhs - rhs), n * (BPS - kink)); return v < BPS ? v : BPS;
 }
-export function utilFee(users: bigint, n: bigint, kink: bigint, max: bigint) {
-  if (n === 0n || max === 0n) return 0n; const lhs = users * BPS, rhs = kink * n; if (lhs <= rhs) return 0n;
+export function utilFee(users0: bigint, n0: bigint, kink: bigint, max: bigint) {
+  if (n0 === 0n || max === 0n) return 0n; const [users, n] = scaleU(users0, n0); const lhs = users * BPS, rhs = kink * n; if (lhs <= rhs) return 0n;
   const f = cdiv(max * (lhs - rhs), n * (BPS - kink)); return f < max ? f : max;
 }
 export const tierOf = (d: bigint, t: bigint[]) => (d === 0n ? 0 : d >= t[2] ? 3 : d >= t[1] ? 2 : d >= t[0] ? 1 : 0);

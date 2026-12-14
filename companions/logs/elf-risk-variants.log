@@ -1,4 +1,5 @@
-⚠ [270/271] Built Companions.Variants.RcNoGate (8.1s)
+⚠ [270/271] Built Companions.Variants.RcNoGate (2.8s)
+
 
 
 
@@ -18,20 +19,20 @@
 
 Build completed successfully (271 jobs).
 [lean-svm] Compiled Companions.Variants.RcNoGate.entrypoint (sBPF v3)
-  instructions : 4371 (helpers: 38)
-  .text size   : 34968 bytes
+  instructions : 4543 (helpers: 38)
+  .text size   : 36344 bytes
   .rodata size : 0 bytes
-  stack frame  : 2000 bytes (spills: 171)
+  stack frame  : 2000 bytes (spills: 176)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 35304 bytes
+  ELF .so size : 36680 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 257 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 35304 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 259 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 36680 B, 0 unverified peephole rewrites)
   output       : build/risk_nogate.so
-cd71403513b0699346ec147a648dfe920d32c268e84c4a91540290e17fb33923  build/risk_nogate.so
-   35304
-⚠ [270/271] Built Companions.Variants.RcRatchetJump (1.8s)
+0e12980aa79b8d6804979c1a85dc2315df92e56ba63ca41ee5f4eb550368176f  build/risk_nogate.so
+   36680
+⚠ [270/271] Built Companions.Variants.RcRatchetJump (2.7s)
 
 
 
@@ -49,26 +50,65 @@ cd71403513b0699346ec147a648dfe920d32c268e84c4a91540290e17fb33923  build/risk_nog
 
 
 
-warning: Companions/Variants/RcRatchetJump.lean:460:6: Variable name `prevSlot` is not explicitly referenced.
+
+warning: Companions/Variants/RcRatchetJump.lean:592:6: Variable name `prevSlot` is not explicitly referenced.
 
   [apply] _prevSlot
 
-warning: Companions/Variants/RcRatchetJump.lean:461:6: Variable name `ep` is not explicitly referenced.
+warning: Companions/Variants/RcRatchetJump.lean:593:6: Variable name `ep` is not explicitly referenced.
 
   [apply] _ep
 
 Build completed successfully (271 jobs).
 [lean-svm] Compiled Companions.Variants.RcRatchetJump.entrypoint (sBPF v3)
-  instructions : 5023 (helpers: 40)
-  .text size   : 40184 bytes
+  instructions : 5169 (helpers: 41)
+  .text size   : 41352 bytes
   .rodata size : 0 bytes
-  stack frame  : 2080 bytes (spills: 203)
+  stack frame  : 2072 bytes (spills: 202)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 40520 bytes
+  ELF .so size : 41688 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 264 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 40520 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 269 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 41688 B, 0 unverified peephole rewrites)
   output       : build/risk_ratchetjump.so
-04a253fedd6edbabea81d3cd2ca41e1ecd04c5bd2ce32ddf5fde24b3296cbd91  build/risk_ratchetjump.so
-   40520
+257fe7e1ccad19a27577c7339601303317ecd85857bb26678eed7009d2f62732  build/risk_ratchetjump.so
+   41688
+⚠ [270/271] Built Companions.Variants.RcNoLpGate (2.1s)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+warning: Companions/Variants/RcNoLpGate.lean:862:6: Variable name `active` is not explicitly referenced.
+
+  [apply] _active
+
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcNoLpGate.entrypoint (sBPF v3)
+  instructions : 5164 (helpers: 41)
+  .text size   : 41312 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2072 bytes (spills: 202)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 41648 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 269 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 41648 B, 0 unverified peephole rewrites)
+  output       : build/risk_nolpgate.so
+2f82e5e8c3ca8c85b2ee08b9e4744963fda50c0ae2191f6d5e93d1bc096d0411  build/risk_nolpgate.so
+   41648

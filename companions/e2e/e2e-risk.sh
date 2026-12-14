@@ -14,6 +14,8 @@ source $REAL_HOME/leanmig/e2e/env.sh
 export KEYS=$REAL_HOME/leanmig/keys/risk-local-$LABEL OUT=$C/e2e/out/risk-$LABEL
 export UB_PINS=$OUT/pins-built.json V2_KEY_DIR=$KEYS V2_MANIFEST=$OUT/manifest.json R9_MANIFEST=$OUT/manifest.json R9_KEY_DIR=$KEYS R9_SCRATCH=$OUT/scratch LIQ_OUT=$OUT/bed UB_OUT=$OUT/journey
 export RISK_SO=${RISK_SO:-$C/build/risk_controller.so}
+# pinned claimed ELF hash (the e2e checks the deployed program against THIS, not against the file it deployed)
+export EXPECT_RISK_SHA=${EXPECT_RISK_SHA:-$(cut -c1-64 $C/e2e/risk-elf.sha256)}
 AGAVE=$REAL_HOME/leanmig/tools/agave-4.4.2-dl/solana-release/bin; SURF=$REAL_HOME/leanmig/tools/surfpool-1.10.0/surfpool
 mkdir -p $C/e2e/out; LOG=$C/e2e/out/run-risk-$LABEL-$(date +%Y%m%d-%H%M%S).log; exec > >(tee -a $LOG) 2>&1
 T0=$(date +%s); say() { echo "[$(date -u +%T) +$(( $(date +%s)-T0 ))s] $*"; }

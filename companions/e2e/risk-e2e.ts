@@ -68,7 +68,9 @@ async function main() {
     check("C0.core-hash", sha === want.sha256 && pdd.subarray(45 + want.len).every((x) => x === 0), `on-chain Core sha256 ${sha.slice(0, 16)}… ${sha === want.sha256 ? "==" : "!="} certified ${want.sha256.slice(0, 16)}… (d8dee78)`);
     const rp = await acct(RP); const rpd = await acct(new PublicKey(rp.subarray(4, 36))); const local = fs.readFileSync(process.env.RISK_SO!);
     const rsha = crypto.createHash("sha256").update(rpd.subarray(45, 45 + local.length)).digest("hex");
-    check("C0.risk-hash", rsha === crypto.createHash("sha256").update(local).digest("hex"), `on-chain RiskController sha256 ${rsha.slice(0, 16)}… == local build (${local.length} B)`);
+    const wantR = process.env.EXPECT_RISK_SHA ?? ""; // pinned claim (e2e/risk-elf.sha256), not the file we just deployed
+    check("C0.risk-hash", wantR.length === 64 && rsha === wantR && rpd.subarray(45 + local.length).every((x) => x === 0),
+      `on-chain RiskController sha256 ${rsha.slice(0, 16)}… ${rsha === wantR ? "==" : "!="} pinned ${wantR.slice(0, 16)}… (${local.length} B)`);
   }
   await conservation("C1.conservation-start");
 
@@ -79,8 +81,9 @@ async function main() {
   // ---------------- market: 20x Core ceiling (im 500), m = 20 bps/update, oracle never pushed (mark stays $100)
   const params = { initPrice: 100_000_000n, imBps: 500n, mmBps: 250n, liqFeeBps: 25n, tradeFeeBps: 10n, maxMoveBps: 20n, maxOi: 10_000_000_000n, maxStaleness: 9000n, minMm: 1_000_000n, rewardRecipient: feeSink.publicKey };
   const prob = marketParamsProblem(params as any); if (prob) throw new Error(`market params: ${prob}`);
-  const mkMarket = async () => { const m = await newAcct(P, MARKET_SIZE); await send([m.ix, createMarket(P, { dex: DEX, market: m.kp.publicKey, mint: MINT, oracleAuth: oracle.publicKey, params })], [m.kp]); return m.kp.publicKey; };
-  const MKT = await mkMarket(), MKT2 = await mkMarket();
+  const mkMarket = async (o: Partial<typeof params> = {}) => { const pr = { ...params, ...o }; const pb = marketParamsProblem(pr as any); if (pb) throw new Error(`market params: ${pb}`);
+    const m = await newAcct(P, MARKET_SIZE); await send([m.ix, createMarket(P, { dex: DEX, market: m.kp.publicKey, mint: MINT, oracleAuth: oracle.publicKey, params: pr })], [m.kp]); return m.kp.publicKey; };
+  const MKT = await mkMarket(), MKT2 = await mkMarket(), MKT3 = await mkMarket(), MKT4 = await mkMarket({ initPrice: 270n, maxOi: 10_000_000_000_000n });
   const dials = (o: Partial<Dials> = {}): Dials => ({
     lambdaBps: 10_000n, kinkBps: 5_000n, utilMaxBps: 200n, spreadBps: 20n, lLaunch: 200n,
     thr: [5_000_000_000n, 20_000_000_000n, 100_000_000_000n], lev: [500n, 1000n, 2000n], epochSlots: 12n, minAgeSlots: 0n,
@@ -98,6 +101,7 @@ async function main() {
   { const t = await mkInit(MKT2, dials({ lev: [500n, 400n, 2000n] })); await expectFail("I0.tier-table-not-monotone", t.ixs, t.signers, RERR.badParams, "tier leverage 5x/4x/20x"); }
   { const other = await newAcct(RP, RC_CFG_SIZE); const t = await mkInit(MKT2, dials(), { pdaOverride: deriveRcPda(RP, other.kp.publicKey)[0] });
     await expectFail("I0.pda-of-another-cfg", t.ixs, t.signers, RERR.badPda, "LP owner PDA derived from a different cfg"); }
+  { const t = await mkInit(MKT2, dials({ lpAuth: PublicKey.default })); await expectFail("I0.lp-auth-zero", t.ixs, t.signers, RERR.badParams, "zero LP authority would lock the LP capital for good (council r1 #5)"); }
 
   const I1 = await mkInit(MKT, dials());
   await send(I1.ixs, I1.signers);
@@ -106,16 +110,20 @@ async function main() {
     const c = parseRiskCfg(await acct(CFG)), f = parsePortfolio(await acct(LP));
     check("I1.init-birth", f.owner.equals(PDA) && c.lpPortfolio.equals(LP) && c.market.equals(MKT) && c.lTier === 2000n && c.ceilX100 === 200n && c.lLaunch === 200n,
       `LP portfolio owner = RC PDA ${PDA.toBase58().slice(0, 8)}…; L_tier ${c.lTier} (=1e6/500), stored ceiling ${c.ceilX100} = L_launch`);
+    let bound = true; try { rc.assertCfgBound(c, { percolator: P, dex: DEX, market: MKT }); } catch { bound = false; }
+    let foreign = false; try { rc.assertCfgBound(c, { percolator: RP }); } catch { foreign = true; }
+    check("I1.client-checks-core-binding", bound && foreign, "client assertCfgBound accepts the cfg for our Core/dex/market and rejects it for another program id (cfg.percolator is set at Init)");
   }
   const cfg = async () => parseRiskCfg(await acct(CFG));
   const lpEq = async () => { const f = parsePortfolio(await acct(LP)); return f.capital + f.totalLockedMm; };
-  const state = async () => {
-    const m = parseMarket(await acct(MKT)), f = parsePortfolio(await acct(LP)), c = await cfg();
+  const stateOf = async (mk: PublicKey, lp: PublicKey, ck: PublicKey) => {
+    const m = parseMarket(await acct(mk)), f = parsePortfolio(await acct(lp)), c = parseRiskCfg(await acct(ck));
     const leg = f.legs[0]; const lpMag = leg ? leg.rawBasis : 0n; const lpLong = leg?.sideName === "long";
     const C = f.capital + f.totalLockedMm; const N = rc.nCap(C, c.lambdaBps, m.markPrice);
     const uL = m.oiLong - (lpLong ? lpMag : 0n), uS = m.oiShort - (!lpLong ? lpMag : 0n);
     return { m, f, c, C, N, uL, uS, lpMag, lpLong, mark: m.markPrice };
   };
+  const state = () => stateOf(MKT, LP, CFG);
   // LP capital: Core Op 6 is permissionless
   await send([depositCollateral(P, V, { portfolio: LP, depositor: lpFunder.publicKey, sourceToken: lpFunderTok, amount: 10_000_000_000n })], [lpFunder]);
   check("D1.lp-deposit-permissionless", (await lpEq()) === 10_000_000_000n, `LP equity ${await lpEq()} after a plain Core DepositCollateral (no RC op)`);
@@ -196,12 +204,21 @@ async function main() {
   await expectFail("D2.dials-validated", [sd(riskAuth, [300n, 3000n, 3000n])], [riskAuth], RERR.badParams, "tier leverage 30x > L_tier 20x");
   await send([sd(riskAuth, [300n, 300n, 300n])], [riskAuth]); await send([ck()], []);
   { const c = await cfg(); check("D3.lower-table-falls-at-once", c.ceilX100 === 300n && c.lastTarget === 300n, `tier leverage set to 3x: the next crank drops the stored ceiling 500 -> ${c.ceilX100} in one step (target ${c.lastTarget})`); }
+  // ---------------- G: reduce / flip under TIGHTENED leverage (council r1 #7): a reduce always passes, a flip is an open
+  await send([rep(200n, 10_000n)], [riskKey]);
+  { const fb = parsePortfolio(await acct(bob.pfl)); const bobQ = fb.legs[0]?.rawBasis ?? 0n; const eqB = fb.capital + fb.totalLockedMm;
+    await expectLand("G2.reduce-under-tightened-leverage", [tr(bob, false, 5n * U)], [bob.kp],
+      `l_cap 2x (in force 200x100; bob long ${bobQ / U} units on ~$${eqB / U}): bob sells 5 units (reduce, never gated)`);
+    const qF = 60n * U;
+    await expectFail("G3.flip-under-tightened-leverage", [tr(bob, false, qF)], [bob.kp], RERR.leverage,
+      `bob sells ${qF / U} units -> short ${(qF - bobQ + 5n * U) / U}: a flip is risk-increasing, needs 50% at 2x > his ~$${eqB / U}`); }
+  await send([rep(0n, 10_000n)], [riskKey]);
 
   // ---------------- W: LP withdrawals keep the capacity that backs open interest (OI lock)
   const lpw = (key: Keypair, amount: bigint) => [refreshLeg(P, { dex: DEX, market: MKT, portfolio: LP }), rc.lpWithdraw(RP, { cfg: CFG, percolator: P, dex: DEX, lpPortfolio: LP, rcPda: PDA, lpAuth: key.publicKey, destTok: lpAuthTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: MKT, amount })];
   await expectFail("W0.withdraw-needs-lp-authority", lpw(eve, 1_000_000n), [eve], RERR.unauthorized, "eve withdraws LP capital");
-  s = await state(); { const mx = [s.uL, s.uS, s.lpMag].reduce((a, b) => (a > b ? a : b)); const cMin = (mx * s.mark) / U; const big = s.C - cMin + 10n * U;
-    await expectFail("W1.oi-lock", lpw(lpAuth, big), [lpAuth], RERR.oiLock, `withdraw ${big / U} USDC would leave N < max(users long ${s.uL / U}, users short ${s.uS / U}, |LP| ${s.lpMag / U})`); }
+  s = await state(); { const cMin = (s.lpMag * s.mark) / U; const big = s.C - cMin + 10n * U;
+    await expectFail("W1.oi-lock", lpw(lpAuth, big), [lpAuth], RERR.oiLock, `withdraw ${big / U} USDC would leave N < |LP| ${s.lpMag / U} (the LP's own exposure; users long ${s.uL / U}, short ${s.uS / U} incl. P2P)`); }
   await expectLand("W2.small-withdraw", lpw(lpAuth, 100_000_000n), [lpAuth], "LP authority withdraws 100 USDC within the lock");
   check("W2.withdraw-arrived", (await tokBal(lpAuthTok)) === 100_000_000n, `LP authority token account ${await tokBal(lpAuthTok)}`);
 
@@ -214,10 +231,63 @@ async function main() {
     await expectFail("Y1.age-gate", [tr(y, true, U, { cfgKey: Y.cfg.kp.publicKey, lp: Y.lp.kp.publicKey, pda: Y.pda, market: MKT2 })], [y.kp], RERR.tooYoung, "open before t0 + minAge (LevGuard D-j)");
     await expectFail("Y2.cfg-market-binding", [tr(y, true, U, { market: MKT2 })], [y.kp], RERR.bindMismatch, "RC cfg of market 1 with market 2's account"); }
 
+  // ================= X: council lean-risk-r1 attacker rows (P2P open via Core Op 11, then close INTO the RC LP), own market
+  if (!process.env.SKIP_X) { const X = await mkInit(MKT3, dials()); await send(X.ixs, X.signers); // SKIP_X=1: RED runs that must reach Z
+    const XC = X.cfg.kp.publicKey, XL = X.lp.kp.publicKey, XP = X.pda;
+    await send([depositCollateral(P, V, { portfolio: XL, depositor: lpFunder.publicKey, sourceToken: lpFunderTok, amount: 10_000_000_000n })], [lpFunder]);
+    const trX = (t: { kp: Keypair; pfl: PublicKey }, buys: boolean, qty: bigint) => tr(t, buys, qty, { cfgKey: XC, lp: XL, pda: XP, market: MKT3 });
+    const st = () => stateOf(MKT3, XL, XC);
+    const lpwX = (amount: bigint) => [refreshLeg(P, { dex: DEX, market: MKT3, portfolio: XL }), rc.lpWithdraw(RP, { cfg: XC, percolator: P, dex: DEX, lpPortfolio: XL, rcPda: XP, lpAuth: lpAuth.publicKey, destTok: lpAuthTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: MKT3, amount })];
+    const p2p = (l: { kp: Keypair; pfl: PublicKey }, sh: { kp: Keypair; pfl: PublicKey }, qty: bigint) =>
+      coreTrade(P, { dex: DEX, market: MKT3, longPortfolio: l.pfl, longOwner: l.kp.publicKey, shortPortfolio: sh.pfl, shortOwner: sh.kp.publicKey, mode: TRADE_MODE.OPEN, qty });
+    let x = await st();
+    check("X0.pre", x.N > 0n && x.lpMag === 0n && x.uL === 0n && x.uS === 0n, `LP flat, C=${x.C / U} USDC, mark ${x.mark}, N=${x.N / U} units`);
+    const q = 3n * x.N;
+    const mA = await mkTaker(2_000_000_000n), mB = await mkTaker(2_000_000_000n);
+    await expectFail("X1.rc-open-3N-refused", [trX(mA, true, q)], [mA.kp], 107, `mallory-A buys ${q / U} units (3x N) from the RC LP (Core insufficientMargin after the util-fee price)`);
+    await expectLand("X2.p2p-open", [p2p(mA, mB, q)], [mA.kp, mB.kp], `mallory self-trades ${q / U} units P2P (A long / B short, Core 20x envelope, no RC)`);
+    await expectLand("X3.lp-withdraw-not-locked-by-p2p", lpwX(1_000_000n).slice(1), [lpAuth], "LP flat, only mallory's hedged P2P OI open: LP withdraws 1 USDC (lock counts the LP's own exposure; was 1029)");
+    x = await st();
+    await expectFail("X4.close-into-lp-past-N-refused", [trX(mB, true, q)], [mB.kp], RERR.lpCapacity,
+      `mallory-B closes her ${q / U}-unit P2P short by BUYING from the RC LP: |LP| would be ${q / U} > N ${x.N / U} (was: landed, |LP| 3x N)`);
+    const qIn = (x.N * 60n) / 100n;
+    await expectLand("X4b.close-into-lp-within-N", [trX(mB, true, qIn)], [mB.kp], `the same close for ${qIn / U} units (|LP| -> ${qIn / U} ≤ N ${x.N / U}) lands`);
+    x = await st();
+    check("X5.lp-within-N", x.lpMag > 0n && x.lpMag <= x.N, `|LP| ${x.lpMag / U} units (${x.lpLong ? "long" : "short"}) ≤ N ${x.N / U}; LP notional ${(x.lpMag * x.mark) / U / U} USDC on C=${x.C / U}`);
+    await expectLand("X6.lp-reducing-exit-passes", [trX(mA, false, qIn)], [mA.kp], `mallory-A sells ${qIn / U} of her P2P long to the RC LP (LP short -> flat): fills that shrink |LP| always pass`);
+    await expectFail("X6b.p2p-leveraged-taker-add-gated", [trX(mA, true, U)], [mA.kp], RERR.capacityFull,
+      "mallory-A (P2P-opened far above the RC leverage) ADDS 1 unit through the RC: gated on her whole leg (here P2P OI already fills N: residual R2)");
+    await expectLand("X7.close-into-lp-again", [trX(mB, true, qIn)], [mB.kp], `mallory-B closes another ${qIn / U} units into the LP (|LP| ${qIn / U} ≤ N)`);
+    x = await st();
+    { const cMin = (x.lpMag * x.mark) / U; const big = x.C - cMin + 10n * U;
+      await expectFail("X7b.lp-withdraw-locked-by-own-exposure", lpwX(big), [lpAuth], RERR.oiLock, `withdraw ${big / U} USDC would leave N < |LP| ${x.lpMag / U}`);
+      await expectLand("X7c.lp-withdraw-within-own-exposure", lpwX(100_000_000n), [lpAuth], `withdraw 100 USDC keeps N ≥ |LP| ${x.lpMag / U}`); }
+    { const mC = await mkTaker(2_000_000_000n), mD = await mkTaker(2_000_000_000n);
+      await expectLand("X8.p2p-open-2", [p2p(mC, mD, q)], [mC.kp, mD.kp], `second P2P pair ${q / U} units`);
+      await expectFail("X9.second-hand-off-refused", [trX(mD, true, q)], [mD.kp], RERR.lpCapacity, "second full hand-off into the RC LP");
+      x = await st();
+      check("X10.lp-bounded-after-repeat", x.lpMag <= x.N, `|LP| ${x.lpMag / U} units ≤ N ${x.N / U} after the repeated attack (was 600 units vs N 100)`); }
+  }
+
+  // ================= Z: low mark x large C·λ (council r1 #3): no u64 overflow, closes never revert on the RC's own maths
+  { const Z = await mkInit(MKT4, dials({ lambdaBps: 100_000n })); await send(Z.ixs, Z.signers);
+    const ZC = Z.cfg.kp.publicKey, ZL = Z.lp.kp.publicKey;
+    const bigTok = await tokFor(lpFunder.publicKey, 200_000_000_000n);
+    await send([depositCollateral(P, V, { portfolio: ZL, depositor: lpFunder.publicKey, sourceToken: bigTok, amount: 200_000_000_000n })], [lpFunder]);
+    const trZ = (t: { kp: Keypair; pfl: PublicKey }, buys: boolean, qty: bigint) => tr(t, buys, qty, { cfgKey: ZC, lp: ZL, pda: Z.pda, market: MKT4 });
+    const z = await stateOf(MKT4, ZL, ZC);
+    check("Z0.pre", z.N * 5_000n > (1n << 64n), `mark ${z.mark} (E6), C=${z.C / U} USDC, λ 10x: N = ${z.N}, kink·N = ${z.N * 5_000n} > 2^64 (the reviewed head's checkedMul64 failed here)`);
+    const t1 = await mkTaker(100_000_000n), t2 = await mkTaker(100_000_000n), t3 = await mkTaker(100_000_000n); const qz = 1_000_000_000_000n;
+    await expectLand("Z1.p2p-open-low-mark", [coreTrade(P, { dex: DEX, market: MKT4, longPortfolio: t1.pfl, longOwner: t1.kp.publicKey, shortPortfolio: t2.pfl, shortOwner: t2.kp.publicKey, mode: TRADE_MODE.OPEN, qty: qz })], [t1.kp, t2.kp], `t1/t2 open ${qz / U} units P2P at mark ${z.mark}`);
+    await expectLand("Z2.close-at-low-mark-lands", [trZ(t2, true, qz)], [t2.kp], "t2 closes her short through the RC (was: arithmeticOverflow on every RC fill, closes included)");
+    await expectLand("Z3.open-at-low-mark-lands", [trZ(t3, true, qz / 10n)], [t3.kp], `t3 opens ${qz / 10n / U} units through the RC (scaled util/IMR maths, exact below N = 1e15)`);
+    const z2 = await stateOf(MKT4, ZL, ZC);
+    check("Z4.lp-within-N", z2.lpMag <= z2.N, `|LP| ${z2.lpMag} ≤ N ${z2.N}`); }
+
   // ---------------- invariant + conservation
   s = await state();
   const mx = s.uL > s.uS ? s.uL : s.uS;
-  check("I2.capacity-invariant", s.lpMag <= mx && s.uL <= s.N && s.uS <= s.N, `|LP| ${s.lpMag / U} ≤ max(users long ${s.uL / U}, users short ${s.uS / U}) ≤ N ${s.N / U} (λ·C/P, C=${s.C / U})`);
+  check("I2.capacity-invariant", s.lpMag <= s.N && s.lpMag <= mx && s.uL <= s.N && s.uS <= s.N, `|LP| ${s.lpMag / U} ≤ N ${s.N / U} (λ·C/P, C=${s.C / U}); users long ${s.uL / U}, short ${s.uS / U}`);
   check("I3.fills-counted", s.c.fills >= 7n, `RC fills recorded ${s.c.fills}`);
   await conservation("Z.conservation-end");
 

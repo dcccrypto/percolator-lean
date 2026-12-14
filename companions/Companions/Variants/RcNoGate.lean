@@ -12,6 +12,9 @@
     against the LP goes through `Trade` below.
   - After the Op 11 CPI returns, the Core accounts hold the post-fill state, so the v2.2 gate runs where
     Rust ran it: after the fill (ours-prog `v16_program.rs:50889`), and a refusal reverts the whole tx.
+  - Core Op 11 also lets ANY two users trade P2P (no RC). So the LP side is bounded on EVERY RC fill
+    (`lpGrowOk`: a fill that grows |LP| must end with |LP| ≤ N = λ·C/P on an ACTIVE market), not only on
+    risk-increasing takers (council lean-risk-r1 #1).
 
   Instructions (1-byte opcode):
   0 InitRisk  `[rcfg(W,S fresh 464 B), payer(S), percProg, dex(W), mkt, lpPfl(W fresh Core pfl), rcPda]`
@@ -57,6 +60,7 @@ namespace RErr
   def unauthorized   : UInt64 := 1028 -- risk key / risk authority / lp authority
   def oiLock         : UInt64 := 1029 -- LP withdrawal would strand open capacity
   def birthMismatch  : UInt64 := 1030
+  def lpCapacity     : UInt64 := 1031 -- an RC fill would grow |LP| past N = λ·C/P, or grow it off an ACTIVE market
 end RErr
 
 /-! ### Exact byte offsets: `RiskCfg` (464 B). All u64 fields 8-aligned. -/
@@ -118,9 +122,21 @@ theorem rc_layout_sizes_valid :
 
 def BPS : Nat := 10000
 def MAXL : Nat := 65535
+/-- Saturation of `N` (units at E6). Core's `MAX_OI` is 1e13, so a capacity of 1e18 is never binding;
+    the cap only keeps `N` inside u64 at tiny marks (council lean-risk-r1 #3). -/
+def NCAP_MAX_N : Nat := 1000000000000000000
+/-- Above this `N` the utilisation ratio is evaluated on `(users, N)` divided by a common factor so that
+    `users·1e4`, `kink·N` and `N·(1e4−kink)` stay below `1e19 < 2^64` (council lean-risk-r1 #3). -/
+def NSCALE_N : Nat := 1000000000000000
 
-/-- `N = ⌊⌊C·λ/1e4⌋·1e6/price⌋` (G:252 `n_cap_q`, evaluated as two floors so it fits u64; never larger than G's). -/
-def nCapN (c lam price : Nat) : Nat := if price = 0 then 0 else (c * lam / BPS) * 1000000 / price
+/-- `N = min(⌊⌊C·λ/1e4⌋·1e6/price⌋, 1e18)` (G:252 `n_cap_q`, evaluated as two floors so it fits u64; never
+    larger than G's). -/
+def nCapN (c lam price : Nat) : Nat := if price = 0 then 0 else min ((c * lam / BPS) * 1000000 / price) NCAP_MAX_N
+
+/-- `(min(users, n), n)`, divided by `s = ⌊n/1e15⌋ + 1` when `n > 1e15`. -/
+def scaleUN (users n : Nat) : Nat × Nat :=
+  if n ≤ NSCALE_N then (min users n, n)
+  else (min users n / (n / NSCALE_N + 1), n / (n / NSCALE_N + 1))
 
 /-- `base = max(⌈1e6/L⌉, engineImr)` (G:91 `ceiling_imr_bps`). -/
 def baseImrN (engineImr l : Nat) : Nat := max ((1000000 + l - 1) / l) engineImr
@@ -162,10 +178,59 @@ theorem nCap_mono_capital (c1 c2 lam price : Nat) (h : c1 ≤ c2) :
   unfold nCapN
   split
   · exact Nat.le_refl _
-  · apply Nat.div_le_div_right
-    apply Nat.mul_le_mul_right
-    apply Nat.div_le_div_right
-    exact Nat.mul_le_mul_right _ h
+  · have hx : (c1 * lam / BPS) * 1000000 / price ≤ (c2 * lam / BPS) * 1000000 / price := by
+      apply Nat.div_le_div_right
+      apply Nat.mul_le_mul_right
+      apply Nat.div_le_div_right
+      exact Nat.mul_le_mul_right _ h
+    omega
+
+theorem nCap_le_max (c lam price : Nat) : nCapN c lam price ≤ NCAP_MAX_N := by
+  unfold nCapN; split <;> omega
+
+/-- The scaled pair keeps `users ≤ n ≤ 1e15`, so every product in `dynImr`/`utilFee` is `≤ 1e19 < 2^64`
+    (the runtime `checkedMul64` there can no longer fail; council lean-risk-r1 #3). -/
+theorem scaleUN_bounds (users n : Nat) :
+    (scaleUN users n).1 ≤ (scaleUN users n).2 ∧ (scaleUN users n).2 ≤ NSCALE_N := by
+  unfold scaleUN
+  split
+  · constructor
+    · exact Nat.min_le_right _ _
+    · assumption
+  · rename_i hn
+    have hs : 0 < n / NSCALE_N + 1 := Nat.succ_pos _
+    constructor
+    · exact Nat.div_le_div_right (Nat.min_le_right _ _)
+    · have : n / (n / NSCALE_N + 1) < NSCALE_N := by
+        rw [Nat.div_lt_iff_lt_mul hs]
+        unfold NSCALE_N at *
+        omega
+      omega
+
+theorem scaleUN_pos (users n : Nat) (h : 0 < n) : 0 < (scaleUN users n).2 := by
+  unfold scaleUN
+  split
+  · exact h
+  · rename_i hn
+    apply Nat.div_pos _ (Nat.succ_pos _)
+    unfold NSCALE_N at *
+    omega
+
+theorem scaleUN_small (users n : Nat) (hn : n ≤ NSCALE_N) (hu : users ≤ n) : scaleUN users n = (users, n) := by
+  unfold scaleUN
+  rw [if_pos hn, Nat.min_eq_left hu]
+
+/-- No-overflow witness for the three u64 products of the runtime `dynImr` / `utilFee`. -/
+theorem scaled_products_fit (users n kink : Nat) (hk : kink < BPS) :
+    (scaleUN users n).1 * BPS < 2 ^ 64 ∧ kink * (scaleUN users n).2 < 2 ^ 64 ∧
+    (scaleUN users n).2 * (BPS - kink) < 2 ^ 64 := by
+  have ⟨h1, h2⟩ := scaleUN_bounds users n
+  unfold NSCALE_N at h2
+  unfold BPS at *
+  refine ⟨?_, ?_, ?_⟩
+  · have := Nat.mul_le_mul_right 10000 (Nat.le_trans h1 h2); omega
+  · have := Nat.mul_le_mul (Nat.le_of_lt hk) h2; omega
+  · have := Nat.mul_le_mul h2 (Nat.sub_le 10000 kink); omega
 
 /-- The ceiling never makes the requirement looser than Core's birth IMR (Kani `t1_ceiling_never_looser`). -/
 theorem baseImr_ge_engine (engineImr l : Nat) : engineImr ≤ baseImrN engineImr l :=
@@ -257,14 +322,16 @@ theorem gate_reduce_allows (bLong : Bool) (bMag : Nat) (aMag : Nat) (h : aMag �
     have hb : ¬ bMag = 0 := by omega
     simp [this, hb]
 
-/-- Admitted ⇒ users OI on the taker's side ≤ N (the capacity half of Kani `t5_capacity_invariant`). -/
+/-- Admitted ⇒ users OI on the taker's side ≤ N (the capacity half of Kani `t5_capacity_invariant`).
+    Model lemma (true by the definition of `capOkN`); it says nothing about the LP — see `lp_run_bound`. -/
 theorem capacity_after_admit (users n : Nat) (h : capOkN users n = true) : users ≤ n := by
   unfold capOkN at h
   simp at h
   exact h.2
 
-/-- When the LP is the only counterparty of users' net flow, `|LP| ≤ max(usersLong, usersShort)`;
-    with `capacity_after_admit` on both sides this is v2.2's `|LP| ≤ N_cap` (G header). -/
+/-- Pure arithmetic: `|uS − uL| ≤ max(uL, uS)`. It bounds `|LP|` only when the LP is the ONLY counterparty
+    of users' net flow (v2.2's exclusivity). Over Lean Core P2P OI breaks that premise (council lean-risk-r1
+    #1/#4); the deployed LP bound is `lpGrowOk` / `lp_run_bound`. -/
 theorem lp_abs_le_max_users (uL uS : Nat) : (uS - uL) + (uL - uS) ≤ max uL uS := by
   omega
 
@@ -273,6 +340,55 @@ theorem utilFee_le_max (users n kink maxFee : Nat) : utilFeeN users n kink maxFe
   split
   · exact Nat.zero_le _
   · exact Nat.min_le_right _ _
+
+/-! ### LP-side bound (council lean-risk-r1 #1)
+  Every RC fill, whatever the taker does (open, reduce, close, flip), is admitted on the LP side iff it does
+  not grow `|LP|`, or it leaves `|LP| ≤ N = λ·C/P` on an ACTIVE market. The runtime calls exactly `lpGrowOk`
+  (UInt64) below, so the theorems about it are about the deployed decision, not a model of it. -/
+
+/-- The runtime LP-side decision (used verbatim by `postFillGate`). -/
+def lpGrowOk (lbM laM n : UInt64) (active : Bool) : Bool := laM <= lbM || (active && laM <= n)
+
+def lpGrowOkN (lbM laM n : Nat) (active : Bool) : Bool := decide (laM ≤ lbM) || (active && decide (laM ≤ n))
+
+theorem lpGrowOk_toNat (lbM laM n : UInt64) (active : Bool) :
+    lpGrowOk lbM laM n active = lpGrowOkN lbM.toNat laM.toNat n.toNat active := by
+  unfold lpGrowOk lpGrowOkN
+  simp [UInt64.le_iff_toNat_le]
+
+/-- An admitted fill that grows `|LP|` leaves `|LP| ≤ N` on an ACTIVE market. -/
+theorem lpGrow_admit_bound (lbM laM n : UInt64) (active : Bool) (h : lpGrowOk lbM laM n active = true)
+    (hg : lbM < laM) : laM ≤ n ∧ active = true := by
+  unfold lpGrowOk at h
+  have hnot : ¬ laM ≤ lbM := UInt64.not_le.mpr hg
+  simp [hnot] at h
+  exact ⟨h.2, h.1⟩
+
+/-- Chained RC fills on the LP: each step is `(|LP| after, N at that fill, market ACTIVE)`; `none` = some step
+    refused (the whole tx reverts, state unchanged). -/
+def lpRun (start : Nat) : List (Nat × Nat × Bool) → Option Nat
+  | [] => some start
+  | (la, n, act) :: rest => if lpGrowOkN start la n act then lpRun la rest else none
+
+/-- After ANY sequence of admitted RC fills, `|LP| ≤ max(|LP| at the start, N at each fill)`: with
+    `B ≥ N_i` for every fill, `|LP|` ends `≤ B`. Moves of `|LP|` that are not RC fills (Core ADL, liquidation
+    of the LP, deposits/losses changing `C`) are outside this statement (spec §2.6). -/
+theorem lp_run_bound (B : Nat) : ∀ (fills : List (Nat × Nat × Bool)) (start r : Nat),
+    start ≤ B → (∀ f ∈ fills, f.2.1 ≤ B) → lpRun start fills = some r → r ≤ B
+  | [], start, r, hs, _, h => by
+      simp [lpRun] at h; omega
+  | (la, n, act) :: rest, start, r, hs, hn, h => by
+      simp only [lpRun] at h
+      split at h
+      · rename_i hok
+        have hnB : n ≤ B := hn (la, n, act) (List.mem_cons_self ..)
+        have hla : la ≤ B := by
+          unfold lpGrowOkN at hok
+          by_cases h1 : la ≤ start
+          · omega
+          · simp [h1] at hok; omega
+        exact lp_run_bound B rest la r hla (fun f hf => hn f (List.mem_cons_of_mem _ hf)) h
+      · simp at h
 
 /-! ### Runtime helpers -/
 
@@ -334,19 +450,34 @@ def checkBoundLp (lpPfl : AccountView) (cData : Ptr) : SolanaM Unit := do
 
 def ceilDiv (a b : UInt64) : UInt64 := (a + b - 1) / b
 
-/-- Runtime `nCapN` (u64, 128-bit intermediates). -/
+def NCAP_MAX : UInt64 := 1000000000000000000
+def NSCALE : UInt64 := 1000000000000000
+
+/-- Runtime `nCapN` (u64, 128-bit intermediates; saturates at 1e18 instead of failing at tiny marks:
+    `x/price ≥ 1e12` ⇔ `⌊x·1e6/price⌋ ≥ 1e18`, otherwise the quotient is `< 1e18 + 1e6`). -/
 def nCap (c lam price : UInt64) : SolanaM UInt64 := do
   if price == 0 then return 0
   let x ← mulDiv64 c lam BPS_DEN
-  mulDiv64 x POS_SCALE price
+  if x / price >= 1000000000000 then return NCAP_MAX
+  let v ← mulDiv64 x POS_SCALE price
+  return (if v < NCAP_MAX then v else NCAP_MAX)
+
+/-- Runtime `scaleUN`. -/
+def scaleU (users n : UInt64) : UInt64 × UInt64 :=
+  let u := if users < n then users else n
+  if n <= NSCALE then (u, n)
+  else
+    let s := n / NSCALE + 1
+    (u / s, n / s)
 
 /-- Runtime `baseImrN`; `l ≥ 100` is a cfg invariant. -/
 def baseImr (engineImr l : UInt64) : UInt64 :=
   let x := ceilDiv 1000000 l
   if x < engineImr then engineImr else x
 
-/-- Runtime `dynImrN` (caller: `0 < n`, `users ≤ n`, `kink < 1e4`, `base ≤ 1e4`). -/
-def dynImr (users n base kink : UInt64) : SolanaM UInt64 := do
+/-- Runtime `dynImrN` on the scaled pair (caller: `0 < n`, `kink < 1e4`, `base ≤ 1e4`). -/
+def dynImr (users0 n0 base kink : UInt64) : SolanaM UInt64 := do
+  let (users, n) := scaleU users0 n0
   let lhs ← checkedMul64 users BPS_DEN
   let rhs ← checkedMul64 kink n
   if lhs <= rhs then return base
@@ -355,9 +486,10 @@ def dynImr (users n base kink : UInt64) : SolanaM UInt64 := do
   let v ← checkedAdd64 base extra
   return (if v < BPS_DEN then v else BPS_DEN)
 
-/-- Runtime `utilFeeN`. -/
-def utilFee (users n kink maxFee : UInt64) : SolanaM UInt64 := do
-  if n == 0 || maxFee == 0 then return 0
+/-- Runtime `utilFeeN` on the scaled pair (`users ≥ n` gives `maxFee` either way). -/
+def utilFee (users0 n0 kink maxFee : UInt64) : SolanaM UInt64 := do
+  if n0 == 0 || maxFee == 0 then return 0
+  let (users, n) := scaleU users0 n0
   let lhs ← checkedMul64 users BPS_DEN
   let rhs ← checkedMul64 kink n
   if lhs <= rhs then return 0
@@ -634,6 +766,9 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU32 (AccountView.dataPtr rcfg) 0) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← AccountView.isSigner payer) Err.missingRequiredSignature
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) RErr.progMismatch
+  -- percProg must at least be a program; WHICH Core it is cannot be fixed on-chain (deployments differ), so
+  -- clients check `cfg.percProg` against their Core id (client/risk.ts `assertCfgBound`; council #5).
+  SolanaM.require (← AccountView.isExecutable percProg) RErr.progMismatch
   -- Core dex + market (genuine, same dex)
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr dex) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen dex) == Dex.size) Err.invalidAccountData
@@ -668,6 +803,8 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   let am ← loadU8 ix.ptr 3
   SolanaM.require (dialsOk lam kink util spread im mm launch lTier t0 t1 t2 l1 l2 l3) RErr.badParams
   SolanaM.require (ep >= 1 && ep <= 216000 && vm <= 1 && am <= 3) RErr.badParams
+  -- a zero LP authority would lock the LP capital for good (council lean-risk-r1 #5)
+  SolanaM.require (!(← Core.Kernels.pubkeyIsZero (ix.ptr + 160))) RErr.badParams
   -- LP portfolio: Core Op 5 with owner = rcPda
   cpiInitPortfolio percProg dex lpPfl rcPda (AccountView.keyPtr rcfg) bump
   let fData := AccountView.dataPtr lpPfl
@@ -712,18 +849,23 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.lastTarget launch
   log64 EVT_INIT now lTier launch lam
 
-/-- Post-fill growth gate on a risk-increasing taker (G:455-491, G:361; LG age gate). -/
+/-- Post-fill gate. (1) LP side, EVERY fill whatever the taker does: a fill that grows `|LP|` must leave
+    `|LP| ≤ N = λ·C/P` on an ACTIVE market (`lpGrowOk`; council lean-risk-r1 #1: a P2P-opened position closed
+    into the LP is the v2.2 "F-7 dump" that exclusivity prevented in Rust, G:438-446). (2) Taker side, on a
+    risk-increasing taker only (G:455-491, G:361; LG age gate). -/
 @[noinline] def postFillGate (cData mData lpData takerData : Ptr) (mid now : UInt64)
     (tbL : Bool) (tbM : UInt64) (lbL : Bool) (lbM : UInt64) : SolanaM Unit := do
+  let (laL, laM) ← legPos lpData mData mid
+  let mark ← Market.get_markPrice mData
+  let c ← lpEquity lpData
+  let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
+  let active := (← Market.get_status mData) == STATUS_ACTIVE
+  SolanaM.require (lpGrowOk lbM laM n0 active) RErr.lpCapacity
   let (taL, taM) ← legPos takerData mData mid
   if true then return () -- (mutant: growth gate removed)
   if !(taM != 0 && (tbM == 0 || tbL != taL || tbM < taM)) then return ()
   -- LevGuard D-j: no opens before t0 + minAge
   SolanaM.require (now >= (← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots)) RErr.tooYoung
-  let (laL, laM) ← legPos lpData mData mid
-  let mark ← Market.get_markPrice mData
-  let c ← lpEquity lpData
-  let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
   let n ← nEff cData n0 mark now
   let users ← usersSide mData taL laL laM
   SolanaM.require (n > 0 && users <= n) RErr.capacityFull
@@ -809,10 +951,13 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let buys := takerBuys == 1
   let sameDir := tbM == 0 || tbL == buys
   let opening := if sameDir then qty else (if qty > tbM then qty - tbM else 0)
-  let usersPre ← usersSide mData buys lbL lbM
-  let usersEst ← checkedAdd64 usersPre opening
-  let uf ← utilFee usersEst nPre (← loadU64 cData CfgOff.kinkBps) (← loadU64 cData CfgOff.utilMaxBps)
-  let ufFill ← if opening == 0 || uf == 0 then pure 0 else mulDiv64 uf opening qty
+  -- util fee only on the opening part (a pure reduce/close never computes it: council lean-risk-r1 #3);
+  -- pro-rata rounded up, toward the LP (#6)
+  let uf ← if opening == 0 then pure 0 else do
+    let usersPre ← usersSide mData buys lbL lbM
+    let usersEst ← checkedAdd64 usersPre opening
+    utilFee usersEst nPre (← loadU64 cData CfgOff.kinkBps) (← loadU64 cData CfgOff.utilMaxBps)
+  let ufFill ← if opening == 0 || uf == 0 then pure 0 else mulDiv64Ceil uf opening qty
   let feeBps := (← loadU64 cData CfgOff.spreadBps) + ufFill
   let px ← if buys then mulDiv64Ceil mark (BPS_DEN + feeBps) BPS_DEN
            else mulDiv64 mark (BPS_DEN - feeBps) BPS_DEN
@@ -914,8 +1059,12 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.lev3 l3
   log64 EVT_DIALS lam kink util 0
 
-/-- Op 5 `LpWithdraw` (lp authority): Core Op 7, then the OI lock
-    `N(C_after) ≥ max(usersLong, usersShort, |LP|)` (ours-prog W:42398). -/
+/-- Op 5 `LpWithdraw` (lp authority): Core Op 7, then the OI lock on the LP's OWN exposure
+    `N(C_after) ≥ |LP|`. v2.2 (W:42398) also counted `max(usersLong, usersShort)` because there every user
+    faced the LP; here users OI includes P2P OI the LP never backs (council lean-risk-r1 #2), and every
+    later RC fill that grows `|LP|` is bounded by `N` at that fill (`lpGrowOk`), so the LP-safety bound does
+    not need the users term. Residual (spec §2.6 R14): after a withdrawal an RC-opened user's close that
+    would grow `|LP|` past the new `N` is refused by the RC (they close P2P or partly). -/
 def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 11 && ix.len >= 16) Err.invalidInstructionData
@@ -949,15 +1098,11 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   -- OI lock on the post-withdraw state
   let mData := AccountView.dataPtr mkt
   let lpData := AccountView.dataPtr lpPfl
-  let (lL, lM) ← legPos lpData mData (← loadU64 cData CfgOff.marketId)
-  let uL ← usersSide mData true lL lM
-  let uS ← usersSide mData false lL lM
-  let mx0 := if uL < uS then uS else uL
-  let mx := if mx0 < lM then lM else mx0
+  let (_, lM) ← legPos lpData mData (← loadU64 cData CfgOff.marketId)
   let c ← lpEquity lpData
   let nc ← nCap c (← loadU64 cData CfgOff.lambdaBps) (← Market.get_markPrice mData)
-  SolanaM.require (mx <= nc) RErr.oiLock
-  log64 EVT_LPWD amount c nc mx
+  SolanaM.require (lM <= nc) RErr.oiLock
+  log64 EVT_LPWD amount c nc lM
 
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input

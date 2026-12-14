@@ -1,0 +1,18 @@
+/Users/khubair/leanmig/lanes/lean-risk-fix/tests/overflow_close.lean:49:25: warning: Variable name `usersPre` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _usersPre
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+"OLD-A nCap   ok 3703703703703703"
+"OLD-A close  ERR 103079215104"
+"NEW-A close  ok 3703703703703703"
+"NEW-A utilFee(open) ok 311"
+"NEW-A dynImr(open)  ok 6961"
+"OLD-B close  ERR 103079215104"
+"NEW-B close  ok 3703703703703703"
+"OLD-C nCap   ERR 103079215104"
+"NEW-C nCap   ok 1000000000000000000"
+"NEW-C utilFee(users>n) ok 500"
+"EQ small: old ok 140 new ok 140 model 140"
+"EQ small dyn: old ok 7600 new ok 7600 model 7600"

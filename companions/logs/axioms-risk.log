@@ -1,5 +1,10 @@
 'Companions.RiskController.rc_layout_sizes_valid' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Companions.RiskController.nCap_mono_capital' depends on axioms: [propext]
+'Companions.RiskController.nCap_mono_capital' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.nCap_le_max' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.scaleUN_bounds' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.scaleUN_pos' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.scaleUN_small' does not depend on any axioms
+'Companions.RiskController.scaled_products_fit' depends on axioms: [propext, Quot.sound]
 'Companions.RiskController.baseImr_ge_engine' depends on axioms: [propext]
 'Companions.RiskController.dynImr_ge_base' depends on axioms: [propext, Quot.sound]
 'Companions.RiskController.dynImr_le_max' does not depend on any axioms
@@ -14,3 +19,6 @@
 'Companions.RiskController.capacity_after_admit' depends on axioms: [propext]
 'Companions.RiskController.lp_abs_le_max_users' depends on axioms: [propext, Quot.sound]
 'Companions.RiskController.utilFee_le_max' depends on axioms: [propext]
+'Companions.RiskController.lpGrowOk_toNat' depends on axioms: [propext]
+'Companions.RiskController.lpGrow_admit_bound' depends on axioms: [propext]
+'Companions.RiskController.lp_run_bound' depends on axioms: [propext, Quot.sound]
