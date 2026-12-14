@@ -30,7 +30,7 @@ import {
 import {
   BT_CFG_SIZE, BT_REC_SIZE, BT_DEAD_SHARES, BERR, deriveTranchePda, initTranche, depositSenior, depositJunior, sync, requestExit, cancelExit,
   completeExit, juniorRequest, juniorCancel, juniorComplete, closeReceipt, parseTrCfg, parseTrReceipt, settle, seniorMint, seniorRedeem, claimOut,
-  liveNavOf, type TrEnv, type Led, initPins, derivePinsPda, parsePins, seniorExit, juniorExit, hasRealSenior, verifyTranche, readTranche,
+  liveNavOf, type TrEnv, type Led, initPins, derivePinsPda, parsePins, seniorExit, juniorExit, hasRealSenior, verifyTranche, readTranche, withSweep,
 } from "../client/btranche.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
@@ -52,8 +52,9 @@ const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok,
 const acct = async (k: PublicKey) => (await conn.getAccountInfo(k, "confirmed"))?.data as Buffer;
 const tokBal = async (k: PublicKey) => (await getAccount(conn, k, "confirmed")).amount;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** v3: every tranche sweep op (DepositSenior, CompleteExit, JuniorRequest, JuniorComplete) gets the market's current sweep appended */
 async function send(ixs: TransactionInstruction[], signers: Keypair[]) {
-  return sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...signers.filter((s) => !s.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
+  return sendAndConfirmTransaction(conn, new Transaction().add(...(await withSweep(conn, BT, ixs))), [funder, ...signers.filter((s) => !s.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
 }
 const errCode = (e: any) => { const msg = `${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`; const m = /custom program error: 0x([0-9a-f]+)/i.exec(msg); return { code: m ? parseInt(m[1], 16) : null, msg }; };
 /** expect a refusal with custom error `code` (top-level or CPI'd program); null = any refusal. */
@@ -212,7 +213,7 @@ async function main() {
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: POOL, dex: DEX, market: MKT, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   let c = parseTrCfg(await acct(env.cfg));
   check("B1.init", c.market.equals(MKT) && c.pool.equals(POOL) && c.juniorOwner.equals(creator.publicKey) && c.record.equals(L.rec) && c.launcherProg.equals(LP) && c.staging.equals(staging) && c.imReceipt.equals(imRec.kp.publicKey)
-    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 40n && c.juniorDelay === 48n && c.exitWindow === 10n && c.version === 2 && c.sv === 0n && c.jv === 0n && c.claim === 0n && c.jclaim === 0n && c.seniorShares === 0n,
+    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 40n && c.juniorDelay === 48n && c.exitWindow === 10n && c.version === 3 && c.sv === 0n && c.jv === 0n && c.claim === 0n && c.jclaim === 0n && c.seniorShares === 0n,
     `tranche ${env.cfg.toBase58().slice(0, 8)}… v${c.version} pinned: market, IM pool, creator ${c.juniorOwner.toBase58().slice(0, 8)}… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 40, junior delay 48, window 10; ledger empty`);
   { const probs = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: IM, launcherProg: LP }), bad = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: OA, launcherProg: LP });
     check("B1.client-verify", probs.length === 0 && bad.length > 0, `client verifyTranche: genuine -> [${probs.join("; ")}]; against a wrong expected IM -> [${bad.join("; ")}]`); }
@@ -361,9 +362,9 @@ async function main() {
   await expectFail("X1.request-foreign-pool", [requestExit({ ...env, pool: L2.pool }, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1n })], [alice], BERR.pinMismatch, "request with another market's pool (the snapshot must use the pinned NAV)");
   await send([requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: ra0.shares })], [alice]);
   const reqSlot = await slotNow(); const ra1 = parseTrReceipt(await acct(recA.kp.publicKey));
-  { const c1 = (await snap()).cfg, capExp = seniorRedeem(ra0.shares, c1.seniorShares, c1.sv);
+  { const c1 = (await snap()).cfg, capExp = claimOut(ra0.shares, c1.seniorShares, c1.claim);   // v3 (r2 #6): cap = claim share at request
     check("X2.ticket-open", ra1.pending === ra0.shares && ra1.shares === ra0.shares && ra1.capVal === capExp && ra1.unlock >= reqSlot - 3n + PARAMS.exitDelay && ra1.unlock <= reqSlot + PARAMS.exitDelay + 40n,
-      `alice ticket for ${ra1.pending} shares, value at request ${U(ra1.capVal)} (model ${U(capExp)}), unlock slot ${ra1.unlock} (~ request ${reqSlot} + ${PARAMS.exitDelay}); shares NOT burned (${ra1.shares}): still exposed`); }
+      `alice ticket for ${ra1.pending} shares, cap = claim share at request ${U(ra1.capVal)} (model ${U(capExp)}; value ${U(seniorRedeem(ra0.shares, c1.seniorShares, c1.sv))}, senior deficit ${U(c1.claim - c1.sv)}), unlock slot ${ra1.unlock} (~ request ${reqSlot} + ${PARAMS.exitDelay}); shares NOT burned (${ra1.shares}): still exposed`); }
   await expectFail("X3.second-ticket", [requestExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, shares: 1n })], [alice], BERR.exitPending, "one live ticket per receipt");
   await expectFail("X4.complete-before-delay", [completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice], BERR.timerActive, "ticket not matured");
   // v2 (council r1 #2): a matured ticket cannot be held as a standing option
@@ -387,8 +388,8 @@ async function main() {
     const ims = (outVal * pre.pool.totalShares) / pre.mkt.buffer, imPay = (ims * pre.mkt.buffer) / pre.pool.totalShares;
     await send([completeExit(env, { receipt: recA.kp.publicKey, owner: alice.publicKey, destToken: aliceTok })], [alice]);
     const post = await snap(); const paid = (await tokBal(aliceTok)) - preAliceTok;
-    check("X6.alice-exit-capped", live > pend.capVal && outVal === pend.capVal && paid === imPay && paid <= outVal && parseTrReceipt(await acct(recA.kp.publicKey)).shares === 0n && post.stagingBal === 0n,
-      `alice redeemed ${x} shares: live value ${U(live)} (with the 3.0 donation that arrived while she was pending) > value at request ${U(pend.capVal)}; paid min = ${U(outVal)} -> IM paid ${U(paid)} (model ${U(imPay)}); the difference stays with the stayers`);
+    check("X6.alice-exit-capped", outVal === (live < pend.capVal ? live : pend.capVal) && outVal <= pend.capVal && paid === imPay && paid <= outVal && parseTrReceipt(await acct(recA.kp.publicKey)).shares === 0n && post.stagingBal === 0n,
+      `alice redeemed ${x} shares: live value ${U(live)} (with the 3.0 donation that arrived while she was pending: it restores the deficit her shares carried) vs cap = claim share at request ${U(pend.capVal)}; paid min = ${U(outVal)} -> IM paid ${U(paid)} (model ${U(imPay)}); never above the claim at request (v3, r2 #6)`);
     const expLed = settle(hasRealSenior(post.cfg.seniorShares), 8000n, { sv: sv2, claim: cl2, jv: settled.jv, jclaim: settled.jclaim }, post.V);
     const rb = parseTrReceipt(await acct(recB.kp.publicKey));
     check("X7.ledger-after-exit", ledEq(post.led, expLed) && post.cfg.seniorShares === rb.shares + BT_DEAD_SHARES && post.cfg.sv <= post.cfg.claim,

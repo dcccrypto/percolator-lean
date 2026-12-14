@@ -13,7 +13,7 @@
 # Exit != 0 on any failed step or assertion. Own port (default 18999) and output dir; never touches the M1 lane's state.
 set -uo pipefail
 export REAL_HOME=$HOME
-C=$REAL_HOME/leanmig/companions; LABEL=btranche-${1:-final}
+C=$(cd "$(dirname "$0")/.." && pwd); LABEL=btranche-${1:-final}
 export RPC_PORT=${RPC_PORT:-19499} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 source $REAL_HOME/leanmig/e2e/env.sh

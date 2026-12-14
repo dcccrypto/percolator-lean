@@ -1,0 +1,40 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[21:48:41 +0s] [0] clean state (/Users/khubair/leanmig/companions-bt3/e2e/out/btranche-f1-v3-c, /Users/khubair/leanmig/keys/companions-local-btranche-f1-v3-c)
+[21:48:42 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[21:48:42 +1s]     launcher ELF: 39ac0ca2c8d10ee18b49095fe9745642e1868aab4db2366b1be3fe78dd53cf50    34528 B (/Users/khubair/leanmig/companions-bt3/build/percolator_launcher.so)
+[21:48:42 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19640
+[21:48:43 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[21:49:18 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-bt3/e2e/out/btranche-f1-v3-c/manifest.json
+[21:49:18 +37s] [4] deploy OUR launcher companion next to it
+[21:49:20 +39s]     launcher program BF3xpukgCLrNkBSFjUSpavkceQvRgAEhVLKFR21MqYLG: 
+[21:49:23 +42s]     extra program btranche = 65veJmEAwYpUDifqwks2SwBLkiCkJptNerr3AfKFHzjR (e7d25e302f7f0ea6…)
+[21:49:25 +44s]     extra program fakelauncher = AaDBy1YgEL5kpDq3NUiSXTf58LK5LBLW1B1xNnpq9Vgi (39ac0ca2c8d10ee1…)
+[21:49:27 +46s]     extra program fakeim = 4aWSoRHzMB4iuz2gFieDMM48T24KMdEVSLhyA5EFBPBN (2281aecb52b3ed9a…)
+[21:49:27 +46s] [5] btranche-findings-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS e2e (ABI 2): RPC http://127.0.0.1:19640 core GEofrHDeej4DRr7K4xQwApAzCWvUPyVYWq6aGcJrhsEn IM 5vBy82pzEThspvjEqWSx3nED4BqrDC6sdmnc51MhVGxH launcher BF3xpukgCLrNkBSFjUSpavkceQvRgAEhVLKFR21MqYLG tranche 65veJmEAwYpUDifqwks2SwBLkiCkJptNerr3AfKFHzjR fake launcher AaDBy1YgEL5kpDq3NUiSXTf58LK5LBLW1B1xNnpq9Vgi fake IM 4aWSoRHzMB4iuz2gFieDMM48T24KMdEVSLhyA5EFBPBN
+ok   F1.init-refuses-minbps-0: juniorMinBps 0 (no cushion): refused 1068 (want 1068)
+ok   F1.init-refuses-junior-delay-0: juniorDelay 0: refused 1068 (want 1068)
+ok   F1.init-refuses-junior-faster-than-seniors: juniorDelay 39 < exitDelay 40: refused 1068 (want 1068)
+ok   F1.held-junior-ticket-cannot-fire: ticket for 19.998999 matured at slot 293, held; bad debt visible since slot 358 (mark 113, buffer still 140.000000); JuniorComplete refused 1080: creator took 0.000000 ahead of the loss
+ok   F1.re-request-waits-full-delay: re-request at the visible loss: refused 1069 (the pending loss claims the junior, v3)
+ok   F1.seniors-untouched-by-bad-debt-below-junior: Core charged 29.000000 (< junior 39.999000 at the start); senior value 100.000000 -> 100.000000 (loss 0.000000); junior 10.999207
+ok   F7.round-trip-restores-junior: loss 28.999793 within the junior, then an equal recovery 29.000000: junior 10.999207 -> 39.999000 (start 39.999000), senior 100.000000 -> 100.000000
+ok   F2.held-senior-ticket-cannot-fire: bob's ticket matured at slot 427, held; bad debt visible since slot 508; CompleteExit refused 1080: bob took 0.000000 ahead of the loss
+ok   F2.senior-loss-shared-pro-rata: bad debt 79.000000 > junior 39.999000: senior loss 39.000605; alice 99.999000 -> 75.623865 (lost 24.375135, pro-rata share 24.375381)
+ok   F3.setup-deficit-open: after F2: senior claim 160.000000 > sv 120.999395 (deficit 39.000605), junior wiped
+ok   F3.newcomer-cannot-capture-restoration: erin deposits 80.0 while the deficit 39.000605 is open: refused 1081 (want 1081); erin's gain from the restoration 0.000000
+ok   F2b.exit-capped-at-value-at-request: alice's ticket value at request 100.498928; a 20.0 gain arrived while pending; CompleteExit landed, paid 100.498927 (gain kept by the stayers: yes)
+ok   F4.cfg-over-fake-im-and-launcher-refused: InitTranche with imProg = a 2nd IM deployment, launcherProg = a 2nd launcher deployment (record verified by the fake launcher): refused 1060 (want 1060)
+ok   F4.client-verify: client verifyTranche: genuine cfg ok; with the fake ids expected: [pins.imProg != expected; cfg.imProg != expected; pins.launcherProg != expected; cfg.launcherProg != expected]
+ok   F5.client-reports-foreign-shares: readTranche: foreign (direct IM) shares 200000000 in the pool; never counted as protection
+ok   F5.runner-leaves-tranche-at-baseline: zed staked 200.0 directly in the same IM pool and ran before Liquidate; Core charged 79.000000; tranche NAV 139.999000 -> 60.999564 == tranche-only baseline 60.999564; junior first (jv 0.000000, sv 60.999564)
+ok   F7.dead-shares-take-no-gain: only the 1000 dead shares left (sv 1000 atoms); donation 10.0 -> NAV +9.999750: junior +9.999750, dead-share sv +0.000000
+
+BTRANCHE FINDINGS E2E (ABI 2): 17 ok / 0 failed
+[21:51:37 +176s] LAUNCHER E2E (btranche-f1-v3-c): GREEN in 176s; evidence /Users/khubair/leanmig/companions-bt3/e2e/out/btranche-f1-v3-c; log /Users/khubair/leanmig/companions-bt3/e2e/out/run-btranche-f1-v3-c-20261214-214841.log

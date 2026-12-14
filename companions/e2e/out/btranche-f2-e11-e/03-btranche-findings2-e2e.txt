@@ -1,0 +1,30 @@
+btranche FINDINGS-2 e2e (ABI 2): RPC http://127.0.0.1:19630 tranche DsJrxJpgMAZvEzU6FBr5GdTJcsJtJ6NVp72Svb9DmJtT
+  A: loss visible at slot 309: mark 118000000, buffer 200.000000 uncharged, pending shortfall 79.000000 over 2/2 legs; cfg sv 160.000000 jv 39.999000
+ok   A.cons-after-liq: sv 53.999593 + jv 0.000000 = 53.999593 vs live NAV 53.999593
+  A: bob requested 3 slots after the loss (landed), CompleteExit landed paid 60.000000; creator JuniorRequest landed, paid 7.000000; buffer before liq 133.000000; Core charged 79.000000
+FAIL A.fresh-senior-ticket-pays-net-of-pending-loss: bob's value 60.000000 less his pro-rata share 14.625375 of the on-chain loss = 45.374625; paid 60.000000 (exit landed: a pending loss reprices, it does not block)
+FAIL A.alice-loss-pro-rata: alice 99.999000 -> 53.999053 lost 45.999947 vs fair pro-rata 24.375381 (bob stayed or not)
+FAIL A.fresh-junior-ticket-takes-nothing: creator asked 7.000000 while the pending loss 79.000000 exceeds the junior 39.999000: request LANDED, took 7.000000
+FAIL A.fresh-junior-request-refused: creator JuniorRequest 7.000000 under a pending loss 79.000000 > junior 39.999000: LANDED (want 1076 or 1069 at request, not only at completion)
+ok   A.staging-empty: staging balance 0
+FAIL R2.fresh-junior-ticket-after-visible-loss: creator requests 19.998999 after mark 113 (LANDED; want 1076 or 1069); JuniorComplete LANDED: took 19.998999
+FAIL R2.fresh-junior-request-refused: creator JuniorRequest 19.998999 after mark 113: LANDED (want 1076 or 1069 at request)
+ok   R2.cons-after-liq: sv 91.000242 + jv 0.000000 = 91.000242 vs live NAV 91.000242
+FAIL R2.seniors-untouched-by-bad-debt-below-junior: Core charged 29.000000 (< junior 39.999000); senior 100.000000 -> 91.000242 (loss 8.999758); junior 0.000000
+FAIL J.held-junior-ticket-after-loss-cannot-take-claimed-value: creator requested 19.998999 before the loss (visible at 568, unlock 563); JuniorComplete LANDED, took 19.998999; Core then charged 29.000000 (< junior 39.999000); seniors lost 8.999758 (want 0)
+ok   C.control-liquidated-first-shared-pro-rata: charge 79.000000 before unlock; bob paid 45.374772 vs pro-rata 45.374625
+ok   B.non-authority-initpins-refused: mallory InitPins: refused 1082
+FAIL B.second-pins-by-authority-refused: upgrade authority InitPins on non-canonical bump 253 (canonical 254) with FAKE IM/launcher: LANDED (want 1083)
+FAIL P.junior-redeposit-fills-deficit: junior deficit 28.999793 after the charge; re-deposit credit 28.999793; deficit after 28.999793 (want <= 0.000000)
+FAIL P.later-gain-split-with-seniors: a 10.000000 gain after the re-deposit: seniors +0.000000 (want ~8.000000), junior +9.999943
+ok   D.deposit-refused-by-deficit-rule-exactly: senior deficit 39.000436 open, cushion ok (true: jv 100.000000 vs sv+10 70.999564); erin's deposit refused 1081 (want exactly 1081)
+FAIL C4.restoration-while-pending-reaches-leaver: alice requested at 60.998954 during a 39.000436 deficit; it was restored while pending (her share 39.000045); CompleteExit landed, paid 60.998953 (want >= 99.998999)
+FAIL S3.deposit-under-pending-senior-loss-refused: pending 79.000000 > junior; erin deposits 10: LANDED (want 1085)
+FAIL S1.incomplete-sweep-refused: CompleteExit with the bankrupt short's portfolio left out (simulated): WOULD LAND (want 1084)
+FAIL S2.non-portfolio-in-sweep-refused: CompleteExit with a token account in the sweep (simulated): WOULD LAND (want 1087)
+FAIL S2b.forged-portfolio-substituted-refused: CompleteExit with a forged no-loss copy of the bankrupt portfolio (owner DfXeMg…) instead of the real one: WOULD LAND (simulated) (want 1087)
+FAIL S4.complete-sweep-exit-lands-at-net: full sweep (2 portfolios, 2 legs): CompleteExit landed, paid 49.999500 vs net 32.271951
+FAIL T1.stale-oracle-complete-refused: oracle age 63 > maxStaleness 30: CompleteExit LANDED (want 1086)
+ok   T2.after-winddown-exit-lands: n/a (already exited)
+
+BTRANCHE FINDINGS-2 E2E (ABI 2): 7 ok / 18 failed

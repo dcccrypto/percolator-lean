@@ -27,7 +27,7 @@ import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work
 import { LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE, deriveSplitPda, initLauncher, launchMarket, activate, LaunchParams } from "../client/launcher.js";
 import {
   BERR, deriveTranchePda, initTranche, depositSenior, depositJunior, sync, requestExit, completeExit, juniorRequest, juniorComplete,
-  liveNavOf, initPins, verifyTranche, readTranche, type TrEnv,
+  liveNavOf, initPins, verifyTranche, readTranche, withSweep, type TrEnv,
 } from "../client/btranche.js";
 
 const ABI = Number(process.env.BT_ABI ?? "2");
@@ -48,7 +48,8 @@ const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok,
 const acct = async (k: PublicKey) => (await conn.getAccountInfo(k, "confirmed"))?.data as Buffer;
 const tokBal = async (k: PublicKey) => (await getAccount(conn, k, "confirmed")).amount;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const send = (ixs: TransactionInstruction[], s: Keypair[]) => sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...s.filter((k) => !k.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
+/** v3: tranche sweep ops get the market's current sweep appended (older ELFs ignore trailing accounts) */
+const send = async (ixs: TransactionInstruction[], s: Keypair[]) => sendAndConfirmTransaction(conn, new Transaction().add(...(await withSweep(conn, BT, ixs))), [funder, ...s.filter((k) => !k.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
 const errCode = (e: any) => { const m = /custom program error: 0x([0-9a-f]+)/i.exec(`${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`); return m ? parseInt(m[1], 16) : null; };
 /** send; return null if it landed, else the custom error code (or -1) */
 async function attempt(ixs: TransactionInstruction[], s: Keypair[]): Promise<number | null> { try { await send(ixs, s); return null; } catch (e: any) { return errCode(e) ?? -1; } }
@@ -187,7 +188,9 @@ async function main() {
       `ticket for ${U(ask)} matured at slot ${unlock}, held; bad debt visible since slot ${vis} (mark 113, buffer still ${U(pre.mkt.buffer)}); JuniorComplete ${code === null ? "LANDED" : `refused ${code}`}: creator took ${U(paid)} ahead of the loss`);
     // the creator may only re-request: the new ticket needs the full juniorDelay, the loss lands first
     if (ABI === 2) { const c2 = await attempt([jreqIx(w.env, { owner: w.creator.publicKey, amount: 1_000_000n })], [w.creator]);
-      const j = cfgOf(await acct(w.env.cfg)); check("F1.re-request-waits-full-delay", c2 === null && j.jUnlock >= (await slotNow()) + PARAMS.juniorDelay - 3n, `re-request at the visible loss: unlock ${j.jUnlock} (>= now + ${PARAMS.juniorDelay})`); }
+      const j = cfgOf(await acct(w.env.cfg));
+      // v3: the pending loss already claims the junior, so the re-request is refused (1076/1069); if it lands it waits the full delay
+      check("F1.re-request-waits-full-delay", c2 === BERR.insufficient || c2 === BERR.ratioBreached || (c2 === null && j.jUnlock >= (await slotNow()) + PARAMS.juniorDelay - 3n), `re-request at the visible loss: ${c2 === null ? `landed, unlock ${j.jUnlock} (>= now + ${PARAMS.juniorDelay})` : `refused ${c2} (the pending loss claims the junior, v3)`}`); }
     const r = await w.liquidateDave();
     const seniorLoss = s0.cfg.sv - r.post.cfg.sv;
     check("F1.seniors-untouched-by-bad-debt-below-junior", r.debit > 0n && r.debit < s0.cfg.jv && seniorLoss === 0n,

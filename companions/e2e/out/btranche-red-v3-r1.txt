@@ -1,0 +1,25 @@
+== nonet 23fcd3213affb85b | BTRANCHE FINDINGS-2 E2E (ABI 3): 20 ok / 3 failed
+    FAIL A.fresh-senior-ticket-pays-net-of-pending-loss: bob's value 60.000000 less his pro-rata share 14.625375 of the on-chain loss = 45.374625; paid 60.000000 (exit landed: a pending loss reprices, it does not block)
+    FAIL A.alice-loss-pro-rata: alice 99.999000 -> 60.998954 lost 39.000046 vs fair pro-rata 24.375381 (bob stayed or not)
+    FAIL S4.complete-sweep-exit-lands-at-net: full sweep (2 portfolios, 2 legs): CompleteExit landed, paid 49.999500 vs net 30.499196
+== nojrnet 2292a6bde650d1b9 | BTRANCHE FINDINGS-2 E2E (ABI 3): 23 ok / 0 failed
+== nojcnet b6f68afceab016bc | BTRANCHE FINDINGS-2 E2E (ABI 3): 22 ok / 1 failed
+    FAIL J.held-junior-ticket-after-loss-cannot-take-claimed-value: creator requested 19.998999 before the loss (visible at 508, unlock 502); JuniorComplete LANDED, took 19.998999; Core then charged 29.000000 (< junior 39.999000); seniors lost 8.999758 (want 0)
+== nocount b2fe19a4fd6463c1 | BTRANCHE FINDINGS-2 E2E (ABI 3): 22 ok / 1 failed
+    FAIL S1.incomplete-sweep-refused: CompleteExit with the bankrupt short's portfolio left out (simulated): WOULD LAND (want 1084)
+== nooracle d6e4de31bd9afa58 | BTRANCHE FINDINGS-2 E2E (ABI 3): 22 ok / 1 failed
+    FAIL T1.stale-oracle-complete-refused: oracle age 63 > maxStaleness 30: CompleteExit LANDED (want 1086)
+== nocanon 38e7e35bcec321c0 | BTRANCHE FINDINGS-2 E2E (ABI 3): 22 ok / 1 failed
+    FAIL B.second-pins-by-authority-refused: upgrade authority InitPins on non-canonical bump 248 (canonical 255) with FAKE IM/launcher: LANDED (want 1083)
+== nojfill 96da116f8fa50ce9 | BTRANCHE FINDINGS-2 E2E (ABI 3): 21 ok / 2 failed
+    FAIL P.junior-redeposit-fills-deficit: junior deficit 28.999793 after the charge; re-deposit credit 28.999793; deficit after 28.999793 (want <= 0.000000)
+    FAIL P.later-gain-split-with-seniors: a 10.000000 gain after the re-deposit: seniors +0.000000 (want ~8.000000), junior +9.999943
+== noclaimcap 32e2d932052890a2 | BTRANCHE FINDINGS-2 E2E (ABI 3): 22 ok / 1 failed
+    FAIL C4.restoration-while-pending-reaches-leaver: alice requested at 60.998954 during a 39.000436 deficit; it was restored while pending (her share 39.000045); CompleteExit landed, paid 60.998953 (want >= 99.998999)
+== nodeficit 6046a30ae2add1f3 | BTRANCHE FINDINGS-2 E2E (ABI 3): 21 ok / 2 failed
+    FAIL D.deposit-refused-by-deficit-rule-exactly: senior deficit 39.000436 open, cushion ok (true: jv 100.000000 vs sv+10 70.999564); erin's deposit LANDED (want exactly 1081)
+    FAIL C4.restoration-while-pending-reaches-leaver: alice requested at 60.998954 during a 39.000436 deficit; it was restored while pending (her share 39.000045); CompleteExit landed, paid 94.506001 (want >= 99.998999)
+== noowner d580aa290e70fe00 | BTRANCHE FINDINGS-2 E2E (ABI 3): 22 ok / 1 failed
+    FAIL S2b.forged-portfolio-substituted-refused: CompleteExit with a forged no-loss copy of the bankrupt portfolio (owner DfXeMg…) instead of the real one: WOULD LAND (simulated) (want 1087)
+== nolosspend fa56f5f1147fedc0 | BTRANCHE FINDINGS-2 E2E (ABI 3): 22 ok / 1 failed
+    FAIL S3.deposit-under-pending-senior-loss-refused: pending 79.000000 > junior; erin deposits 10: refused 1069 (want 1085)
