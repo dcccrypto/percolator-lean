@@ -56,11 +56,11 @@ async function openPos(opener: Keypair, core = P, dex = DEX) {
   return { err, rec: rec.kp.publicKey, pfl: pfl.kp.publicKey, nft: nft.publicKey, tok: tok.publicKey, pda };
 }
 /** Sell: a plain SPL transfer if the ABI allows it (v1), otherwise custody Op 7 (v2). Returns how it was sold. */
-async function sell(pos: { rec: PublicKey; pfl: PublicKey; nft: PublicKey; tok: PublicKey; pda: PublicKey }, seller: Keypair, buyerTok: PublicKey) {
+async function sell(pos: { rec: PublicKey; pfl: PublicKey; nft: PublicKey; tok: PublicKey; pda: PublicKey }, seller: Keypair, buyerTok: PublicKey, buyer: Keypair) {
   const plain = await attempt([createTransferInstruction(pos.tok, buyerTok, seller.publicKey, 1n)], [seller]);
   if (!plain) return { via: "plain SPL transfer", plainErr: null as any };
   const h: Holder = { rec: pos.rec, holder: seller.publicKey, holderTok: pos.tok, percolator: P, custodyPda: pos.pda };
-  await send([custody.transfer(CP, h, { portfolio: pos.pfl, nftMint: pos.nft, destTok: buyerTok })], [seller]);
+  await send([custody.transfer(CP, h, { portfolio: pos.pfl, nftMint: pos.nft, destTok: buyerTok, destOwner: buyer.publicKey })], [seller, buyer]);
   return { via: "custody Transfer (Op 7)", plainErr: plain };
 }
 
@@ -91,7 +91,7 @@ async function main() {
     await send([custody.setMatcher(CP, H(alice.publicKey, pos.tok), { portfolio: pos.pfl, matcherCtx: ctx.publicKey })], [alice]);
     check("F1.0-seller-bound-evil-matcher", parsePortfolio(await acct(pos.pfl)).matcherCtx.equals(ctx.publicKey), `alice (holder) bound an EvilMatcher ctx she controls (allowed: it is her portfolio while she holds the NFT)`);
     const bobNft = await createTokAccount(conn, funder, pos.nft, bob.publicKey, Keypair.generate(), { commitment: "confirmed" });
-    const sale = await sell(pos, alice, bobNft);
+    const sale = await sell(pos, alice, bobNft, bob);
     check("F1a.sale-only-through-custody", sale.via !== "plain SPL transfer" && customCode(sale.plainErr) === 17,
       `plain SPL transfer of the NFT: ${sale.plainErr ? `refused (SPL ${customCode(sale.plainErr)} AccountFrozen)` : "LANDED (custody never sees the holder change)"}; sold via ${sale.via}`);
     const pf0 = parsePortfolio(await acct(pos.pfl)), ap0 = parsePortfolio(await acct(APF));

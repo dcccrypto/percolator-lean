@@ -35,14 +35,17 @@ theorem checkHolder_passes_gate {crec holder holderTok percProg custPda : Accoun
     readPubkey s (AccountView.dataPtr holderTok + 32) = readPubkey s (AccountView.keyPtr holder) ∧
     s.readU64 (AccountView.dataPtr holderTok + 64) = 1 ∧
     s.readU8 (AccountView.dataPtr holderTok + 108) = TOK_FROZEN ∧
+    (((s.readU64 (AccountView.ownerPtr holderTok + 0) = CPI.TOKEN_PROG_W0 ∧ s.readU64 (AccountView.ownerPtr holderTok + 8) = CPI.TOKEN_PROG_W1) ∧
+      s.readU64 (AccountView.ownerPtr holderTok + 16) = CPI.TOKEN_PROG_W2) ∧ s.readU64 (AccountView.ownerPtr holderTok + 24) = CPI.TOKEN_PROG_W3) ∧
+    s.readU64 (holderTok + ABI.accDataLenOffset) = 165 ∧
     readPubkey s (AccountView.keyPtr percProg) = readPubkey s (AccountView.dataPtr crec + RecOff.percProg) ∧
     checkRec crec progId s = .ok () s := by
   unfold checkHolder at h
   svm_peel_ext_all h
-  rename_i _ _ _ _ _ w hrec hsig _ _ hgate hprog
+  rename_i _ _ _ _ _ w hrec hsig hspl hlen hgate hprog
   obtain ⟨hm, ho, ha, hs⟩ := (holderGate_iff _ _ _ _).mp hgate
   cases w
-  exact ⟨hsig, of_decide_eq_true hm, of_decide_eq_true ho, ha, hs, hprog, hrec⟩
+  exact ⟨hsig, of_decide_eq_true hm, of_decide_eq_true ho, ha, hs, hspl, hlen, hprog, hrec⟩
 
 /-- The holder-authorisation facts N1 asks for, read in state `s`. -/
 def HolderAuthorized (s : SvmState) (crec holder holderTok : AccountView) : Prop :=
@@ -50,7 +53,11 @@ def HolderAuthorized (s : SvmState) (crec holder holderTok : AccountView) : Prop
   readPubkey s (AccountView.dataPtr holderTok) = readPubkey s (AccountView.dataPtr crec + RecOff.nftMint) ∧
   readPubkey s (AccountView.dataPtr holderTok + 32) = readPubkey s (AccountView.keyPtr holder) ∧
   s.readU64 (AccountView.dataPtr holderTok + 64) = 1 ∧
-  s.readU8 (AccountView.dataPtr holderTok + 108) = TOK_FROZEN
+  s.readU8 (AccountView.dataPtr holderTok + 108) = TOK_FROZEN ∧
+  -- v3 (council lean-custody-r2): the holder's token account is owned by the classic SPL Token program and is 165 B
+  (((s.readU64 (AccountView.ownerPtr holderTok + 0) = CPI.TOKEN_PROG_W0 ∧ s.readU64 (AccountView.ownerPtr holderTok + 8) = CPI.TOKEN_PROG_W1) ∧
+    s.readU64 (AccountView.ownerPtr holderTok + 16) = CPI.TOKEN_PROG_W2) ∧ s.readU64 (AccountView.ownerPtr holderTok + 24) = CPI.TOKEN_PROG_W3) ∧
+  s.readU64 (holderTok + ABI.accDataLenOffset) = 165
 
 /-- N1 for one handler: a successful run from `s` parsed the input as `(n, crec, ix, progId)`, accounts 1 and 2 are
     `holder` and `holderTok`, `crec` is a live record of this program, and `HolderAuthorized s crec holder holderTok`. -/
@@ -68,7 +75,8 @@ local macro "n1_proof" : tactic => `(tactic| (
   svm_peel_ext_all h
   obtain ⟨_, _, hch, _⟩ := (bind_ok_iff ..).mp h
   have g := checkHolder_passes_gate hch
-  refine ⟨_, ‹_›, _, _, ?_, ?_, ⟨g.1, g.2.1, g.2.2.1, g.2.2.2.1, g.2.2.2.2.1⟩, g.2.2.2.2.2.2⟩ <;> assumption))
+  obtain ⟨g1, g2, g3, g4, g5, g6, g7, _, g9⟩ := g
+  refine ⟨_, ‹_›, _, _, ?_, ?_, ⟨g1, g2, g3, g4, g5, g6, g7⟩, g9⟩ <;> assumption))
 
 /-- **THEOREM (handler-level N1)**: every successful Withdraw / Trade / TradeWithMatcher / SetMatcher / Close /
     Transfer was signed by the key that owns a FROZEN token account holding exactly 1 of the record's NFT mint. -/
@@ -82,20 +90,52 @@ theorem transfer_requires_holder : N1 handleTransfer := by n1_proof
 instance (t : AccountView) : PureOp (CPI.checkTokenProg t) := ⟨by unfold CPI.checkTokenProg; pure_auto⟩
 instance (a b c : AccountView) : PureOp (checkFreshNftTokAcct a b c) := ⟨by unfold checkFreshNftTokAcct; pure_auto⟩
 
-/-- **THEOREM (`transfer_clears_binding`, finding 1)**: every successful Transfer (Op 7) invoked Core Op 22 *clear*
-    (`cpiClearMatcher`, no ctx account) on the record's own portfolio, before the NFT moved. So no matcher binding made
-    by a previous holder survives a change of holder. -/
+instance (d : Ptr) (i : UInt64) : PureOp (legActive d i) := by unfold legActive; infer_instance
+instance (d : Ptr) : PureOp (countActiveLegs d) := by unfold countActiveLegs; infer_instance
+instance (a : AccountView) (ix : LeanSVM.ByteSlice) : PureOp (checkTransferGuard a ix) := by unfold checkTransferGuard; infer_instance
+
+/-- **THEOREM (`transfer_clears_binding`, council lean-custody-r1 finding 1, strengthened for r2 finding 4)**:
+    every successful Transfer (Op 7) ran, in this order and each from the state the previous one left,
+    (1) the holder gate `checkHolder` on the record `crec` (so `percProg` is `crec.percProg` and `custPda` is
+        `PDA["pcus", crec, crec.bump]`, both enforced inside `checkHolder`) and the checks that `pfl` is the record's portfolio,
+        `nftMint` the record's mint, `destOwner` signed and is `destTok`'s token owner, and the buyer guard passed;
+    (2) Core Op 22 CLEAR (`cpiClearMatcher`, no ctx account) on the record's own portfolio `pfl`, signed by `custPda` with the
+        record's bump;
+    (3) the thaw of the holder's NFT account;
+    (4) the NFT move (`tokenTransferChecked`, holder signing) to `destTok`;
+    (5) the freeze of `destTok`.
+    The accounts are the instruction's accounts 1..9 in order (the `nextCursor` chain from the record). So the binding is
+    cleared BEFORE the NFT moves, and no matcher binding made by a previous holder survives a change of holder. -/
 theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTransfer input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧
-    ∃ (percProg pfl custPda : AccountView) (bump : UInt8) (s1 s2 : SvmState),
+    ∃ (holder holderTok percProg custPda pfl nftMint destTok tokProg destOwner : Ptr) (s1 s2 s3 s4 s5 : SvmState),
+      AccountView.nextCursor r.2.1 s = .ok holder s ∧ AccountView.nextCursor holder s = .ok holderTok s ∧
+      AccountView.nextCursor holderTok s = .ok percProg s ∧ AccountView.nextCursor percProg s = .ok custPda s ∧
+      AccountView.nextCursor custPda s = .ok pfl s ∧ AccountView.nextCursor pfl s = .ok nftMint s ∧
+      AccountView.nextCursor nftMint s = .ok destTok s ∧ AccountView.nextCursor destTok s = .ok tokProg s ∧
+      AccountView.nextCursor tokProg s = .ok destOwner s ∧
+      checkHolder r.2.1 holder holderTok percProg custPda r.2.2.2 s = .ok () s1 ∧
       readPubkey s1 (AccountView.keyPtr pfl) = readPubkey s1 (AccountView.dataPtr r.2.1 + RecOff.portfolio) ∧
-      cpiClearMatcher percProg pfl custPda (AccountView.keyPtr r.2.1) bump s1 = .ok () s2 := by
+      readPubkey s1 (AccountView.keyPtr nftMint) = readPubkey s1 (AccountView.dataPtr r.2.1 + RecOff.nftMint) ∧
+      s1.readU8 (destOwner + ABI.accIsSignerOffset) ≠ 0 ∧
+      readPubkey s1 (AccountView.dataPtr destTok + 32) = readPubkey s1 (AccountView.keyPtr destOwner) ∧
+      checkTransferGuard pfl r.2.2.1 s1 = .ok () s1 ∧
+      cpiClearMatcher percProg pfl custPda (AccountView.keyPtr r.2.1) (s1.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s1 = .ok () s2 ∧
+      cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr r.2.1) (s1.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s2 = .ok () s3 ∧
+      CPI.tokenTransferChecked tokProg holderTok nftMint destTok holder 1 0 s3 = .ok () s4 ∧
+      cpiFreezeThaw tokProg destTok nftMint custPda 10 (AccountView.keyPtr r.2.1) (s1.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s4 = .ok () s5 := by
   intro input s t h
   unfold handleTransfer at h
   svm_peel_ext_all h
-  obtain ⟨_, _, _, h⟩ := (bind_ok_iff ..).mp h
+  rename_i rr holder r0 c1 hc1 c2 hc2 c3 hc3 c4 hc4 c5 hc5 c6 hc6 c7 hc7 c8 hc8
+  obtain ⟨_, s1, hch, h⟩ := (bind_ok_iff ..).mp h
   svm_peel_ext_all h
-  obtain ⟨_, _, hclr, _⟩ := (bind_ok_iff ..).mp h
-  exact ⟨_, ‹_›, _, _, _, _, _, _, ‹_›, hclr⟩
+  rename_i a4 a5 a6 a7 a8 kp km kt w1 hfresh hsig w0 hguard
+  obtain ⟨_, s2, hclr, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨_, s3, hthaw, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨_, s4, hxfer, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨_, s5, hfr, h⟩ := (bind_ok_iff ..).mp h
+  exact ⟨rr, hp, holder, c1, c2, c3, c4, c5, c6, c7, c8, s1, s2, s3, s4, s5, r0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8,
+    hch, kp, km, hsig, ‹_›, hguard, hclr, hthaw, hxfer, hfr⟩
 
 end Companions.PositionCustody.Verify

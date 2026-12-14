@@ -1,0 +1,11 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[21:06:07 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/custody-v3-find-red-noxferclear, /Users/khubair/leanmig/keys/custody-local-v3-find-red-noxferclear)
+[21:06:08 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[21:06:08 +1s]     custody ELF: 0b9b92c602b4ce6847c8f5bd0171db1e5af9400f95de8d7e4a987415a3d5bf20    44520 B (/Users/khubair/leanmig/companions/build/custody_noxferclear.so)
+[21:06:08 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19549

@@ -1,0 +1,16 @@
+=====================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=====================================================================
+sand fun winner machine route crater south kit depth enroll palm lock
+=====================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=====================================================================
+solana program close 7TWJZ6sMWqnxUpqJPcwDKiSeFUSf9mEm4Ake7zp88uZc
+=====================================================================
+Program Id: JCCEN3yUwiKLtfwoXkeg99qmaCAsNJdNJZg6n5LYhRpb
+
+Signature: 4k1UXWDTVJroocCUtu1trJcA9Q6UFw4wgGuMLuZEExfarYhqAuGW219LL2MyU4Bs3exztF45cxS1t153DUZecF3M
+

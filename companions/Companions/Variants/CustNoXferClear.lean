@@ -27,8 +27,10 @@
                Core Op 19 + SPL Thaw + Burn + CloseAccount(holderTok) + close crec.
   6 InitConfig `[cfg(W), authority(S,W), selfProg, programData, percProg, dex, sysProg]`, data `[6, bump]` (v2): one-shot
                singleton `cfg = PDA["pccf", bump]`, only the custody program's UPGRADE AUTHORITY may create it; pins Core + Dex.
-  7 Transfer   `pfl(W), nftMint, destTok(W), tokProg`, data `[7]` (v2): the ONLY way the NFT changes hands. Clears the Core
-               matcher binding (Op 22), thaws holderTok, moves the NFT to destTok, freezes destTok.
+  7 Transfer   `pfl(W), nftMint, destTok(W), tokProg, destOwner(S)`, data `[7]` or `[7, minCapital:u64, maxTotalIm:u64, maxLegs:u8]`
+               (v2, v3): the ONLY way the NFT changes hands. Clears the Core matcher binding (Op 22), thaws holderTok, moves the
+               NFT to destTok, freezes destTok. v3: destOwner (destTok's token owner) must sign, so the NFT can never be sent to a
+               key that cannot sign; the optional guard lets a buyer pin the state they pay for (capital floor, IM / legs caps).
 
   v2 (council lean-custody-r1): the NFT token account is always FROZEN (freeze authority = custPda, only this program
   signs for it), so a plain SPL Transfer / Burn / Approve / SetAuthority on it is refused by the SPL Token program.
@@ -85,6 +87,7 @@ namespace CErr
   def mintMismatch  : UInt64 := 990 -- nftMint != crec.nftMint
   def badCfg        : UInt64 := 991 -- cfg is not the initialised custody config (v2)
   def notUpgradeAuth : UInt64 := 992 -- InitConfig signer is not this program's upgrade authority (v2)
+  def guardFailed   : UInt64 := 993 -- Op 7 buyer guard: the portfolio no longer matches the state the buyer agreed to (v3)
 end CErr
 
 /-! ### `CustodyCfg` (80 B, v2): the singleton pin of Core and the Dex. -/
@@ -588,12 +591,29 @@ def keyIsUpgradeableLoader (k : Ptr) : SolanaM Bool := do
   return (← loadU64 k 0) == LOADER_UP_W0 && (← loadU64 k 8) == LOADER_UP_W1 &&
          (← loadU64 k 16) == LOADER_UP_W2 && (← loadU64 k 24) == LOADER_UP_W3
 
-/-- The initialised custody config (v2): owned by this program, 80 B, magic "PCCF". Only `InitConfig` writes that
-    magic, and only the upgrade authority can run it. -/
+/-- The canonical config address (v3, council lean-custody-r2 finding 3): `cfg` is the PDA of seeds `["pccf"]` with the
+    CANONICAL bump (the first valid bump from 255 down, the `sol_try_find_program_address` search), so there is exactly one
+    cfg address per custody program. Returns that bump. -/
+@[noinline] def requireCanonicalCfg (cfg : AccountView) (progId : Ptr) : SolanaM UInt8 := do
+  let buf ← stackAlloc 72
+  let seedsArr := buf + 8
+  let addrOut  := buf + 24
+  let bumpOut  := buf + 56
+  storeU32 buf 0 TAG_CCFG
+  storeU64 seedsArr 0 buf
+  storeU64 seedsArr 8 4
+  let rc ← tryFindProgramAddress seedsArr 1 progId addrOut bumpOut
+  SolanaM.require (rc == 0) CErr.badCfg
+  SolanaM.require (← pubkeyEq addrOut (AccountView.keyPtr cfg)) CErr.badCfg
+  loadU8 bumpOut 0
+
+/-- The initialised custody config (v2): owned by this program, 80 B, magic "PCCF", and (v3) at the canonical PDA
+    address. Only `InitConfig` writes that magic, and only the upgrade authority can run it. -/
 def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) CErr.badCfg
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) CErr.badCfg
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_CCFG) CErr.badCfg
+  let _ ← requireCanonicalCfg cfg progId
 
 /-- A classic SPL token account of `nftMint` that may RECEIVE the NFT (Open's openerTok, Transfer's destTok):
     165 B, mint == nftMint, amount 0, state Initialized (not frozen), no delegate, no close authority (so the custody
@@ -895,6 +915,8 @@ def handleInitConfig (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen cfg) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized
   let bump ← loadU8 ix.ptr 1
+  -- v3: one cfg per program: the key must be the canonical PDA and the ix bump the canonical bump
+  SolanaM.require ((← requireCanonicalCfg cfg progId) == bump) CErr.badCfg
   let curLam ← AccountView.lamports cfg
   if curLam < CFG_RENT then
     systemTransfer sysProg authority cfg (CFG_RENT - curLam)
@@ -910,15 +932,43 @@ def handleInitConfig (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.createdSlot slot
   log64 EVT_CONFIG slot 0 0 0
 
+/-- 1 iff leg slot `i` of the Core portfolio at `d` is active. -/
+def legActive (d : Ptr) (i : UInt64) : SolanaM UInt64 := do
+  let a ← loadU8 d (PflOff.headerSize + i * PflOff.legStride + LegOff.active)
+  return if a != 0 then 1 else 0
+
+/-- Number of active leg slots (0..8). Core never maintains the header `legCount` byte (only test fixtures set it), so the
+    guard counts the slots' own `active` flags. A flat but still active slot counts: the buyer's guard is conservative. -/
+def countActiveLegs (d : Ptr) : SolanaM UInt64 := do
+  return (← legActive d 0) + (← legActive d 1) + (← legActive d 2) + (← legActive d 3) +
+         (← legActive d 4) + (← legActive d 5) + (← legActive d 6) + (← legActive d 7)
+
+/-- The optional Op 7 buyer guard (v3, council lean-custody-r2 finding 1). Ix data is either `[7]` (no guard) or
+    `[7, minCapital:u64, maxTotalIm:u64, maxLegs:u8]` (18 B): refuse unless the portfolio's `capital >= minCapital`,
+    `totalIm <= maxTotalIm` and the number of active leg slots `<= maxLegs`. The holder (seller) signs the instruction, so the buyer checks the
+    guard bytes in the transaction before co-signing the payment; the guard then holds at execution time, so a seller who
+    withdraws, trades or adds legs between the buyer's check and the landing makes the whole transaction fail. Any other
+    data length is refused (987). -/
+def checkTransferGuard (pfl : AccountView) (ix : LeanSVM.ByteSlice) : SolanaM Unit := do
+  if ix.len == 1 then
+    pure ()
+  else
+    SolanaM.require (ix.len == 18) CErr.badParams
+    let d := AccountView.dataPtr pfl
+    SolanaM.require ((← loadU64 d PflOff.capital) >= (← loadU64 ix.ptr 1)) CErr.guardFailed
+    SolanaM.require ((← loadU64 d PflOff.totalIm) <= (← loadU64 ix.ptr 9)) CErr.guardFailed
+    SolanaM.require ((← countActiveLegs d) <= (← loadU8 ix.ptr 17).toUInt64) CErr.guardFailed
+
 /-- Op 7 (`Transfer`, v2): the ONLY way the position NFT changes hands. Atomically: (1) clear the custody portfolio's
     Core matcher binding (Op 22 without a ctx), so no binding made by the old holder survives the sale (council
     lean-custody-r1 finding 1); (2) thaw `holderTok`; (3) move the NFT to `destTok` (holder signs); (4) freeze
     `destTok`. `destTok` is any fresh NFT-mint token account (any owner, e.g. a buyer or an escrow PDA).
-    Accounts (9): prefix(5) with `holderTok (W)`, `5. pfl (W)`, `6. nftMint`, `7. destTok (W)`, `8. tokProg`.
-    Ix data: `[7]`. -/
+    Accounts (10, v3): prefix(5) with `holderTok (W)`, `5. pfl (W)`, `6. nftMint`, `7. destTok (W)`, `8. tokProg`,
+    `9. destOwner (S)` (v3: the destination token account's owner, who must sign). Ix data: `[7]` or the guarded
+    `[7, minCapital:u64, maxTotalIm:u64, maxLegs:u8]` (see `checkTransferGuard`). -/
 def handleTransfer (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 9 && ix.len >= 1) Err.invalidInstructionData
+  SolanaM.require (n >= 10 && ix.len >= 1) Err.invalidInstructionData
   let holder    ← AccountView.nextCursor crec
   let holderTok ← AccountView.nextCursor holder
   let percProg  ← AccountView.nextCursor holderTok
@@ -927,13 +977,22 @@ def handleTransfer (input : Ptr) : SolanaM Unit := do
   let nftMint   ← AccountView.nextCursor pfl
   let destTok   ← AccountView.nextCursor nftMint
   let tokProg   ← AccountView.nextCursor destTok
+  let destOwner ← AccountView.nextCursor tokProg
   checkHolder crec holder holderTok percProg custPda progId
-  requireNonDup pfl; requireNonDup nftMint; requireNonDup destTok; requireNonDup tokProg
+  requireNonDup pfl; requireNonDup nftMint; requireNonDup destTok; requireNonDup tokProg; requireNonDup destOwner
   let rData := AccountView.dataPtr crec
   requireKeyEq (AccountView.keyPtr pfl) (rData + RecOff.portfolio) CErr.pflMismatch
   requireKeyEq (AccountView.keyPtr nftMint) (rData + RecOff.nftMint) CErr.mintMismatch
   checkTokenProg tokProg
   checkFreshNftTokAcct destTok nftMint tokProg
+  -- v3 (council lean-custody-r2 finding 2): the new holder must be able to sign: destOwner signs this transaction and is
+  -- the destination account's token owner, so the NFT (and the collateral behind it) can never be sent to a key nobody
+  -- holds (custody PDA, a program id, the portfolio, ...).
+  SolanaM.require (← AccountView.isSigner destOwner) Err.missingRequiredSignature
+  requireKeyEq (AccountView.dataPtr destTok + 32) (AccountView.keyPtr destOwner) CErr.badTokenAcct
+  -- v3 (finding 1): the optional buyer guard, checked on the portfolio as it is NOW (after any earlier instruction of
+  -- the same transaction), before anything moves.
+  checkTransferGuard pfl ix
   let bump ← loadU8 rData RecOff.bump
   -- (mutant: Transfer keeps the matcher binding)
   cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump
