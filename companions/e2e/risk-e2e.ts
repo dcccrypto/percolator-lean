@@ -25,6 +25,8 @@ const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = 
 const RP = new PublicKey(process.env.RISK_ID!);
 const [VAULT] = deriveDexVault(P, DEX);
 const V = { dex: DEX, mint: MINT, vault: VAULT };
+// RC_LEGACY=1: v1 Trade layout (no coverage-record accounts), ONLY for RED runs against the reviewed v1 ELFs
+const LEGACY = !!process.env.RC_LEGACY;
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
 
 type Row = { id: string; ok: boolean; detail: string };
@@ -130,11 +132,13 @@ async function main() {
 
   const mkTaker = async (cap: bigint) => {
     const kp = Keypair.generate(); const tok = await tokFor(kp.publicKey, cap); const p = await newAcct(P, PORTFOLIO_SIZE);
-    await send([p.ix, initPortfolio(P, { dex: DEX, portfolio: p.kp.publicKey, owner: kp.publicKey }), depositCollateral(P, V, { portfolio: p.kp.publicKey, depositor: kp.publicKey, sourceToken: tok, amount: cap })], [p.kp, kp]);
+    // takers hold a little SOL: the first RC fill creates their coverage record (v2) and they pay its rent
+    await send([p.ix, initPortfolio(P, { dex: DEX, portfolio: p.kp.publicKey, owner: kp.publicKey }), depositCollateral(P, V, { portfolio: p.kp.publicKey, depositor: kp.publicKey, sourceToken: tok, amount: cap }),
+      SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: kp.publicKey, lamports: 10_000_000 })], [p.kp, kp]);
     return { kp, pfl: p.kp.publicKey, tok };
   };
   const tr = (t: { kp: Keypair; pfl: PublicKey }, buys: boolean, qty: bigint, o: { cfgKey?: PublicKey; lp?: PublicKey; pda?: PublicKey; market?: PublicKey; limitPx?: bigint } = {}) =>
-    rc.trade(RP, { cfg: o.cfgKey ?? CFG, percolator: P, dex: DEX, market: o.market ?? MKT, lpPortfolio: o.lp ?? LP, rcPda: o.pda ?? PDA, takerPortfolio: t.pfl, takerOwner: t.kp.publicKey, takerBuys: buys, qty, limitPx: o.limitPx });
+    rc.trade(RP, { cfg: o.cfgKey ?? CFG, percolator: P, dex: DEX, market: o.market ?? MKT, lpPortfolio: o.lp ?? LP, rcPda: o.pda ?? PDA, takerPortfolio: t.pfl, takerOwner: t.kp.publicKey, takerBuys: buys, qty, limitPx: o.limitPx, legacy: LEGACY });
   const lInForce = (c: rc.RiskCfg) => (c.ceilX100 < c.lastTarget ? c.ceilX100 : c.lastTarget);
   const U = 1_000_000n;
 
@@ -231,42 +235,60 @@ async function main() {
     await expectFail("Y1.age-gate", [tr(y, true, U, { cfgKey: Y.cfg.kp.publicKey, lp: Y.lp.kp.publicKey, pda: Y.pda, market: MKT2 })], [y.kp], RERR.tooYoung, "open before t0 + minAge (LevGuard D-j)");
     await expectFail("Y2.cfg-market-binding", [tr(y, true, U, { market: MKT2 })], [y.kp], RERR.bindMismatch, "RC cfg of market 1 with market 2's account"); }
 
-  // ================= X: council lean-risk-r1 attacker rows (P2P open via Core Op 11, then close INTO the RC LP), own market
-  if (!process.env.SKIP_X) { const X = await mkInit(MKT3, dials()); await send(X.ixs, X.signers); // SKIP_X=1: RED runs that must reach Z
+  // ================= X: council lean-risk-r1 attacker rows (P2P open via Core Op 11, then close INTO the RC LP).
+  // Every X book has its own market, cfg and LP, so a row that LANDS on a reviewed ELF cannot cascade into the next book
+  // (council lean-risk-r2 #5). v2: a hand-off (closing a position that was not opened through the RC) may never grow
+  // the LP's worst-case exposure W = max(s + rcL, rcS - s); only RC opens grow W, up to N.
+  const xBook = async () => { const MK = await mkMarket(); const X = await mkInit(MK, dials()); await send(X.ixs, X.signers);
     const XC = X.cfg.kp.publicKey, XL = X.lp.kp.publicKey, XP = X.pda;
     await send([depositCollateral(P, V, { portfolio: XL, depositor: lpFunder.publicKey, sourceToken: lpFunderTok, amount: 10_000_000_000n })], [lpFunder]);
-    const trX = (t: { kp: Keypair; pfl: PublicKey }, buys: boolean, qty: bigint) => tr(t, buys, qty, { cfgKey: XC, lp: XL, pda: XP, market: MKT3 });
-    const st = () => stateOf(MKT3, XL, XC);
-    const lpwX = (amount: bigint) => [refreshLeg(P, { dex: DEX, market: MKT3, portfolio: XL }), rc.lpWithdraw(RP, { cfg: XC, percolator: P, dex: DEX, lpPortfolio: XL, rcPda: XP, lpAuth: lpAuth.publicKey, destTok: lpAuthTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: MKT3, amount })];
+    const trX = (t: { kp: Keypair; pfl: PublicKey }, buys: boolean, qty: bigint) => tr(t, buys, qty, { cfgKey: XC, lp: XL, pda: XP, market: MK });
+    const st = () => stateOf(MK, XL, XC);
+    const lpwX = async (amount: bigint) => [...(parsePortfolio(await acct(XL)).legs.length ? [refreshLeg(P, { dex: DEX, market: MK, portfolio: XL })] : []), rc.lpWithdraw(RP, { cfg: XC, percolator: P, dex: DEX, lpPortfolio: XL, rcPda: XP, lpAuth: lpAuth.publicKey, destTok: lpAuthTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: MK, amount })];
     const p2p = (l: { kp: Keypair; pfl: PublicKey }, sh: { kp: Keypair; pfl: PublicKey }, qty: bigint) =>
-      coreTrade(P, { dex: DEX, market: MKT3, longPortfolio: l.pfl, longOwner: l.kp.publicKey, shortPortfolio: sh.pfl, shortOwner: sh.kp.publicKey, mode: TRADE_MODE.OPEN, qty });
-    let x = await st();
-    check("X0.pre", x.N > 0n && x.lpMag === 0n && x.uL === 0n && x.uS === 0n, `LP flat, C=${x.C / U} USDC, mark ${x.mark}, N=${x.N / U} units`);
-    const q = 3n * x.N;
-    const mA = await mkTaker(2_000_000_000n), mB = await mkTaker(2_000_000_000n);
-    await expectFail("X1.rc-open-3N-refused", [trX(mA, true, q)], [mA.kp], 107, `mallory-A buys ${q / U} units (3x N) from the RC LP (Core insufficientMargin after the util-fee price)`);
-    await expectLand("X2.p2p-open", [p2p(mA, mB, q)], [mA.kp, mB.kp], `mallory self-trades ${q / U} units P2P (A long / B short, Core 20x envelope, no RC)`);
-    await expectLand("X3.lp-withdraw-not-locked-by-p2p", lpwX(1_000_000n).slice(1), [lpAuth], "LP flat, only mallory's hedged P2P OI open: LP withdraws 1 USDC (lock counts the LP's own exposure; was 1029)");
-    x = await st();
-    await expectFail("X4.close-into-lp-past-N-refused", [trX(mB, true, q)], [mB.kp], RERR.lpCapacity,
-      `mallory-B closes her ${q / U}-unit P2P short by BUYING from the RC LP: |LP| would be ${q / U} > N ${x.N / U} (was: landed, |LP| 3x N)`);
-    const qIn = (x.N * 60n) / 100n;
-    await expectLand("X4b.close-into-lp-within-N", [trX(mB, true, qIn)], [mB.kp], `the same close for ${qIn / U} units (|LP| -> ${qIn / U} ≤ N ${x.N / U}) lands`);
-    x = await st();
-    check("X5.lp-within-N", x.lpMag > 0n && x.lpMag <= x.N, `|LP| ${x.lpMag / U} units (${x.lpLong ? "long" : "short"}) ≤ N ${x.N / U}; LP notional ${(x.lpMag * x.mark) / U / U} USDC on C=${x.C / U}`);
-    await expectLand("X6.lp-reducing-exit-passes", [trX(mA, false, qIn)], [mA.kp], `mallory-A sells ${qIn / U} of her P2P long to the RC LP (LP short -> flat): fills that shrink |LP| always pass`);
-    await expectFail("X6b.p2p-leveraged-taker-add-gated", [trX(mA, true, U)], [mA.kp], RERR.capacityFull,
-      "mallory-A (P2P-opened far above the RC leverage) ADDS 1 unit through the RC: gated on her whole leg (here P2P OI already fills N: residual R2)");
-    await expectLand("X7.close-into-lp-again", [trX(mB, true, qIn)], [mB.kp], `mallory-B closes another ${qIn / U} units into the LP (|LP| ${qIn / U} ≤ N)`);
-    x = await st();
-    { const cMin = (x.lpMag * x.mark) / U; const big = x.C - cMin + 10n * U;
-      await expectFail("X7b.lp-withdraw-locked-by-own-exposure", lpwX(big), [lpAuth], RERR.oiLock, `withdraw ${big / U} USDC would leave N < |LP| ${x.lpMag / U}`);
-      await expectLand("X7c.lp-withdraw-within-own-exposure", lpwX(100_000_000n), [lpAuth], `withdraw 100 USDC keeps N ≥ |LP| ${x.lpMag / U}`); }
-    { const mC = await mkTaker(2_000_000_000n), mD = await mkTaker(2_000_000_000n);
-      await expectLand("X8.p2p-open-2", [p2p(mC, mD, q)], [mC.kp, mD.kp], `second P2P pair ${q / U} units`);
-      await expectFail("X9.second-hand-off-refused", [trX(mD, true, q)], [mD.kp], RERR.lpCapacity, "second full hand-off into the RC LP");
+      coreTrade(P, { dex: DEX, market: MK, longPortfolio: l.pfl, longOwner: l.kp.publicKey, shortPortfolio: sh.pfl, shortOwner: sh.kp.publicKey, mode: TRADE_MODE.OPEN, qty });
+    return { MK, trX, st, lpwX, p2p };
+  };
+  const section = async (name: string, f: () => Promise<void>) => { try { await f(); } catch (e: any) { check(`${name}.fatal`, false, `book ${name} aborted: ${errText(e).replace(/\s+/g, " ").slice(0, 240)}`); } };
+  if (!process.env.SKIP_X) {
+    await section("Xa", async () => { const { trX, st, lpwX, p2p } = await xBook();
+      let x = await st();
+      check("X0.pre", x.N > 0n && x.lpMag === 0n && x.uL === 0n && x.uS === 0n, `LP flat, C=${x.C / U} USDC, mark ${x.mark}, N=${x.N / U} units`);
+      const q = 3n * x.N;
+      const mA = await mkTaker(2_000_000_000n), mB = await mkTaker(2_000_000_000n);
+      await expectFail("X1.rc-open-3N-refused", [trX(mA, true, q)], [mA.kp], 107, `mallory-A buys ${q / U} units (3x N) from the RC LP (Core insufficientMargin after the util-fee price)`);
+      await expectLand("X2.p2p-open", [p2p(mA, mB, q)], [mA.kp, mB.kp], `mallory self-trades ${q / U} units P2P (A long / B short, Core 20x envelope, no RC)`);
+      await expectLand("X3.lp-withdraw-not-locked-by-p2p", await lpwX(1_000_000n), [lpAuth], "LP flat, only mallory's hedged P2P OI open: LP withdraws 1 USDC (the lock counts no P2P OI; was 1029)");
       x = await st();
-      check("X10.lp-bounded-after-repeat", x.lpMag <= x.N, `|LP| ${x.lpMag / U} units ≤ N ${x.N / U} after the repeated attack (was 600 units vs N 100)`); }
+      await expectFail("X4.close-into-lp-past-N-refused", [trX(mB, true, q)], [mB.kp], RERR.lpCapacity,
+        `mallory-B closes her ${q / U}-unit P2P short by BUYING from the RC LP: |LP| would be ${q / U} > N ${x.N / U} (was: landed, |LP| 3x N)`);
+      x = await st();
+      check("X5.lp-within-N-after-attack", x.lpMag <= x.N, `|LP| ${x.lpMag / U} units (${x.lpLong ? "long" : "short"}) ≤ N ${x.N / U}`); });
+    await section("Xb", async () => { const { trX, st, lpwX, p2p } = await xBook();
+      let x = await st(); const q = 3n * x.N; const qIn = (x.N * 60n) / 100n;
+      const mA = await mkTaker(2_000_000_000n), mB = await mkTaker(2_000_000_000n), al = await mkTaker(5_000_000_000n);
+      // the RC open comes first: once the P2P pair's 3N OI is open, the taker gate (users OI incl. P2P ≤ N) refuses RC opens (R2)
+      await expectLand("X6a.rc-open", [trX(al, true, qIn)], [al.kp], `alice opens ${qIn / U} units long THROUGH the RC (LP short ${qIn / U}; W = ${qIn / U} ≤ N ${x.N / U})`);
+      await expectLand("X2b.p2p-open", [p2p(mA, mB, q)], [mA.kp, mB.kp], `mallory P2P pair ${q / U} units`);
+      await expectFail("X4b.handoff-growing-W-refused-within-N", [trX(mB, true, qIn / 2n)], [mB.kp], RERR.lpCapacity,
+        `mallory-B closes ${qIn / 2n / U} units of her P2P short into the LP (LP short ${qIn / U} -> ${(qIn + qIn / 2n) / U} ≤ N ${x.N / U}): a hand-off may not grow W (v2: only RC opens grow the LP; r1/r2 this landed)`);
+      await expectFail("X6b.p2p-leveraged-taker-add-gated", [trX(mA, true, U)], [mA.kp], RERR.capacityFull,
+        "mallory-A (P2P-opened far above the RC leverage) ADDS 1 unit through the RC: gated on her whole leg (P2P OI already fills N: residual R2)");
+      await expectLand("X6.handoff-not-growing-W-lands", [trX(mA, false, qIn)], [mA.kp], `mallory-A sells ${qIn / U} of her P2P long to the RC LP (LP short -> flat; W stays ${qIn / U}): a hand-off that does not grow W lands`);
+      await expectFail("X6c.handoff-beyond-refused", [trX(mA, false, U)], [mA.kp], RERR.lpCapacity, "mallory-A sells 1 more unit (W would grow)");
+      await expectLand("X7.rc-user-exit-after-handoff", [trX(al, false, qIn)], [al.kp], `alice closes her ${qIn / U}-unit RC long (a covered exit: never gated; LP long ${qIn / U})`);
+      x = await st();
+      { const cMin = (x.lpMag * x.mark) / U; const big = x.C - cMin + 10n * U;
+        if (big > 0n) await expectFail("X7b.lp-withdraw-locked-by-own-exposure", await lpwX(big), [lpAuth], RERR.oiLock, `withdraw ${big / U} USDC would leave N < |LP| ${x.lpMag / U}`);
+        else check("X7b.lp-withdraw-locked-by-own-exposure", false, `no withdrawable amount (C ${x.C}, cMin ${cMin})`);
+        await expectLand("X7c.lp-withdraw-within-own-exposure", await lpwX(100_000_000n), [lpAuth], `withdraw 100 USDC keeps N ≥ |LP| ${x.lpMag / U}`); } });
+    await section("Xc", async () => { const { trX, st, p2p } = await xBook();
+      let x = await st(); const q = 3n * x.N;
+      const mC = await mkTaker(2_000_000_000n), mD = await mkTaker(2_000_000_000n);
+      await expectLand("X8.p2p-open-2", [p2p(mC, mD, q)], [mC.kp, mD.kp], `P2P pair ${q / U} units`);
+      await expectFail("X9.full-hand-off-refused", [trX(mD, true, q)], [mD.kp], RERR.lpCapacity, "full hand-off into the RC LP");
+      x = await st();
+      check("X10.lp-bounded-after-attack", x.lpMag <= x.N, `|LP| ${x.lpMag / U} units ≤ N ${x.N / U} (was 600 units vs N 100)`); });
   }
 
   // ================= Z: low mark x large C·λ (council r1 #3): no u64 overflow, closes never revert on the RC's own maths
@@ -279,8 +301,12 @@ async function main() {
     check("Z0.pre", z.N * 5_000n > (1n << 64n), `mark ${z.mark} (E6), C=${z.C / U} USDC, λ 10x: N = ${z.N}, kink·N = ${z.N * 5_000n} > 2^64 (the reviewed head's checkedMul64 failed here)`);
     const t1 = await mkTaker(100_000_000n), t2 = await mkTaker(100_000_000n), t3 = await mkTaker(100_000_000n); const qz = 1_000_000_000_000n;
     await expectLand("Z1.p2p-open-low-mark", [coreTrade(P, { dex: DEX, market: MKT4, longPortfolio: t1.pfl, longOwner: t1.kp.publicKey, shortPortfolio: t2.pfl, shortOwner: t2.kp.publicKey, mode: TRADE_MODE.OPEN, qty: qz })], [t1.kp, t2.kp], `t1/t2 open ${qz / U} units P2P at mark ${z.mark}`);
-    await expectLand("Z2.close-at-low-mark-lands", [trZ(t2, true, qz)], [t2.kp], "t2 closes her short through the RC (was: arithmeticOverflow on every RC fill, closes included)");
+    // v2: t2's P2P short closed into the LP would GROW W (a hand-off), so the low-mark rows use an RC round trip and a
+    // W-neutral hand-off; each one ran the u64 maths that overflowed on the r1 head
     await expectLand("Z3.open-at-low-mark-lands", [trZ(t3, true, qz / 10n)], [t3.kp], `t3 opens ${qz / 10n / U} units through the RC (scaled util/IMR maths, exact below N = 1e15)`);
+    await expectLand("Z2.handoff-at-low-mark-lands", [trZ(t1, false, qz / 10n)], [t1.kp], "t1 sells part of her P2P long to the LP (LP short -> flat, W unchanged; was: arithmeticOverflow on every RC fill)");
+    await expectFail("Z2b.handoff-growing-W-refused", [trZ(t2, true, qz)], [t2.kp], RERR.lpCapacity, "t2 closes her P2P short into the LP: grows W, refused cleanly (no overflow)");
+    await expectLand("Z5.close-at-low-mark-lands", [trZ(t3, false, qz / 10n)], [t3.kp], "t3 closes her RC long at the low mark (covered exit)");
     const z2 = await stateOf(MKT4, ZL, ZC);
     check("Z4.lp-within-N", z2.lpMag <= z2.N, `|LP| ${z2.lpMag} ≤ N ${z2.N}`); }
 
@@ -288,7 +314,16 @@ async function main() {
   s = await state();
   const mx = s.uL > s.uS ? s.uL : s.uS;
   check("I2.capacity-invariant", s.lpMag <= s.N && s.lpMag <= mx && s.uL <= s.N && s.uS <= s.N, `|LP| ${s.lpMag / U} ≤ N ${s.N / U} (λ·C/P, C=${s.C / U}); users long ${s.uL / U}, short ${s.uS / U}`);
-  check("I3.fills-counted", s.c.fills >= 7n, `RC fills recorded ${s.c.fills}`);
+  if (!LEGACY) { // v2: cfg aggregates == Σ coverage records of the main market's RC takers
+    let sl = 0n, ss = 0n; const parts: string[] = [];
+    for (const [nm, t] of [["alice", alice], ["bob", bob], ["whale", whale], ["erin", erin], ["erin2", erin2]] as [string, { pfl: PublicKey }][]) {
+      const b = await acct(rc.deriveTakerRec(RP, CFG, t.pfl)[0]); if (!b) continue; const r0 = rc.parseTakerRec(b);
+      if (r0.isLong) sl += r0.mag; else ss += r0.mag; parts.push(`${nm} ${r0.isLong ? "+" : "-"}${r0.mag / U}`);
+    }
+    const w = rc.wOf(s.lpLong, s.lpMag, s.c.rcLong, s.c.rcShort);
+    check("I3.rc-aggregates-match-records", sl === s.c.rcLong && ss === s.c.rcShort && w >= s.lpMag && w <= s.N,
+      `records ${parts.join(", ")}: Σlong ${sl} == cfg ${s.c.rcLong}, Σshort ${ss} == cfg ${s.c.rcShort}; W ${w / U} ≥ |LP| ${s.lpMag / U}, ≤ N ${s.N / U}`);
+  }
   await conservation("Z.conservation-end");
 
   const failed = rows.filter((x) => !x.ok).length;
