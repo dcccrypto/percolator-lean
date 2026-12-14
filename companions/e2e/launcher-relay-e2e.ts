@@ -108,14 +108,14 @@ async function main() {
   const mkInit = async (o: { feedRelay?: PublicKey; feedOwners: PublicKey[] }) => {
     const cfg = await newProgAcct(LP, LAUNCHER_CFG_SIZE);
     await send([cfg.ix, initLauncher(LP, { cfg: cfg.kp.publicKey, percolator: P, dex: DEX, protocolOwner: protocolOwner.publicKey, insuranceModule: IM, oracleAdapter: OA, percolatorVault: PVP,
-      protocolBps: 2000n, bufferBps: 1200n, lpBps: 0n, minTradeFeeBps: MIN_FEE, bufCooldown: BUF_COOLDOWN, bufDelay: BUF_DELAY, feedOwners: o.feedOwners, feedRelay: o.feedRelay })], [cfg.kp]);
+      protocolBps: 2000n, bufferBps: 1200n, lpBps: 0n, minTradeFeeBps: MIN_FEE, bufCooldown: BUF_COOLDOWN, bufDelay: BUF_DELAY, feedOwners: o.feedOwners, feedRelay: o.feedRelay, authority: funder.publicKey })], [cfg.kp]);
     return cfg.kp.publicKey;
   };
   const LCFG = await mkInit({ feedRelay: RP, feedOwners: [MOCK_PYTH] });
   const c0 = parseLauncherCfg(await acct(LCFG));
   check("L0.init-v4-relay-pinned", c0.feedRelay.equals(RP) && c0.oracleAdapter.equals(OA) && c0.feedOwners[0].equals(MOCK_PYTH), `launcher cfg ${LCFG.toBase58().slice(0, 8)}…: feedRelayProg ${c0.feedRelay.toBase58().slice(0, 8)}… pinned, OracleAdapter ${c0.oracleAdapter.toBase58().slice(0, 8)}… still pinned, source-owner allowlist = [mock Pyth owner]`);
   const LCFG_NORELAY = await mkInit({ feedOwners: [MOCK_PYTH] }); // 184-byte v3 init data: relay class off (default-compatible)
-  check("L0.v3-init-data-still-works", parseLauncherCfg(await acct(LCFG_NORELAY)).feedRelay.equals(PublicKey.default), "InitLauncher with the unchanged 184-byte data leaves feedRelayProg = 0 (relay class off)");
+  check("L0.relay-off-by-default", parseLauncherCfg(await acct(LCFG_NORELAY)).feedRelay.equals(PublicKey.default), "InitLauncher with a zero FeedRelay slot leaves feedRelayProg = 0 (relay class off)");
   const LCFG_BADOWN = await mkInit({ feedRelay: RP, feedOwners: [stranger.publicKey] });
 
   // ---------------- a launched market bound to the relay
@@ -129,7 +129,8 @@ async function main() {
     const [bufPool, bufBump] = deriveInsPool(IM, mkt.kp.publicKey, BUF_COOLDOWN, BUF_DELAY, 1);
     const [relayPda, relayBump] = deriveRelayPda(RP, relay.kp.publicKey);
     const launch = launchMarket(LP, { cfg: o.lcfg ?? LCFG, record: rec.kp.publicKey, creator: creator.publicKey, percolator: P, dex: DEX, market: mkt.kp.publicKey, mint: MINT,
-      oracleAuth: relayPda, splitPda: split, bump, bufBump, params: { ...MP, bufferAuth: bufPool } });
+      oracleAuth: relayPda, splitPda: split, bump, bufBump, params: { ...MP, bufferAuth: bufPool },
+      oracleCfg: relay.kp.publicKey, oracleBump: relayBump, oracleClass: 1 }); // launcher v5: the relay cfg is pinned at birth
     const init = initRelay(RP, { cfg: relay.kp.publicKey, percolator: P, source: src.publicKey, guardian: o.guardian ?? protocolOwner.publicKey, feedOrMarket: mkt.kp.publicKey,
       params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: SRC_AGE, maxConfBps: 50n, feedId: FEED_ID, pdaBump: relayBump, ewmaAlphaBps: 0n, ewmaMaxDevBps: 500n, multBps: 10_000n, minFundDt: 0n } });
     const pool = insInitPool(IM, { payer: funder.publicKey, market: mkt.kp.publicKey, dex: DEX, quoteMint: MINT, percolatorProgram: P, cooldownSlots: BUF_COOLDOWN, withdrawDelaySlots: BUF_DELAY, poolKind: 1 });
@@ -159,8 +160,8 @@ async function main() {
     await expectFail("A2.source-owner-not-allowed", [actIx(B, B.RELAY, LCFG_BADOWN)], [], LERR.feedNotAllowed, "relay source owner (mock Pyth) not on this launcher's allowlist");
   }
   { // default-compatible: a launcher without feedRelayProg treats the relay cfg as a wrong OracleAdapter
-    const N = await mkRelayMarket({ lcfg: LCFG_NORELAY }); await send(N.launchIxs, N.launchSigners); await send([N.init, N.pool], [N.relay.kp]);
-    await expectFail("A3.relay-class-off-by-default", [actIx(N, N.RELAY, LCFG_NORELAY)], [], LERR.badAdapter, "launcher with feedRelayProg = 0: a FeedRelay cfg is refused by the OracleAdapter path (913)");
+    const N = await mkRelayMarket({ lcfg: LCFG_NORELAY });
+    await expectFail("A3.relay-class-off-by-default", N.launchIxs, N.launchSigners, LERR.badAdapter, "launcher with feedRelayProg = 0: a FeedRelay-class launch is refused at birth (v5 oracle pin, 913)");
   }
   await send([actIx(M, M.RELAY)], []);
   const rA = parseMarketRecord(await acct(M.REC));

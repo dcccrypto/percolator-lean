@@ -1,0 +1,1235 @@
+/-
+  Companions.Launcher
+  Percolator market launcher + trade-fee splitter, a companion program over UNMODIFIED
+  Toly Core (`percolator-lean` d8dee78), written in the style of his companions
+  (`RewardModule`, `InsuranceModule`, `EwmaOracle`): zero admin after init, client
+  pre-created program-owned accounts that must sign their own initialization,
+  a PDA authority derived from a record key, raw CPIs into Core.
+
+  Why a companion can capture fees at all (Core facts, d8dee78):
+  - Core Op 2 `CreateMarket` reads no signer; `rewardRecipient` is an immutable birth field
+    (`Core/SimpleOps.lean:66-143`, stored at `:137`).
+  - 100% of every trade fee is credited to `Market.rewardAccrued` (`Core/Kernels.lean:857-860`).
+  - Only `rewardRecipient` may claim it, by signing Core Op 21 `ClaimReward`
+    (`Core/VaultOps.lean:243-272`; amount `0` means "everything", `:263`).
+  So a market whose `rewardRecipient` is a PDA of this program pays its fees ONLY through
+  this program's `Distribute`, which splits them by a ratio frozen at market birth.
+
+  Instructions (1-byte opcode), v2:
+  0. `InitLauncher` — one-shot, immutable: `(percProg, dex, quoteMint, protocolOwner, insModuleProg,
+     oracleAdapterProg, protocolBps, bufferBps, minTradeFeeBps, bufCooldown, bufDelay, allowed feed owners)`.
+  1. `LaunchMarket` — creator signs; CPIs Core Op 2 with `rewardRecipient = splitPda`
+     (`["lspl", rec.key, bump]`, verified by SHA-256 like `RewardModule.verifyRewAuthPda`),
+     `maxFrontBps = 0` (insurance fronting OFF, RC rule), `insuranceAuth = 0`,
+     `bufferAuth = ` Toly's InsuranceModule buffer pool PDA `["buf_pool", mkt, cooldown(, delay)]`
+     (stake-as-first-loss, IM unmodified) and `tradeFeeBps >= minTradeFeeBps`;
+     records `(cfg, market, marketId, creator, protocolBps, bufferBps)` in a fresh `MarketRecord`.
+  2. `Distribute` — permissionless; reads `avail = mkt.rewardAccrued`, pays
+     `p = ⌊avail · protocolBps / 10000⌋` to a token account of `protocolOwner`,
+     `b = ⌊avail · bufferBps / 10000⌋` back into the market's buffer (Op 21 to a splitter-owned
+     token account, then Core Op 24 `DepositBuffer` signed by the splitter: staker yield), and
+     `avail - p - b` to a token account of the creator. A zero share is skipped (Core reads
+     amount `0` as "claim everything"). Op 24 needs ACTIVE/WINDDOWN (VaultOps.lean:191), so on a
+     RESOLVED market `b := 0` and the creator receives the remainder.
+  3. `Activate` — permissionless: marks the record `verified` once the market's `oracleAuth` is
+     the PDA `["orac", adapterCfg]` of the pinned OracleAdapter program, that adapter is bound to
+     this market, and its pinned feed owner is on the launcher's allowlist.
+  4. `BindVault` (v3) — one-shot, signed by `protocolOwner` (v5): pins the Core portfolio of a Toly
+     `PercolatorVault` that lists this market. From then on `Distribute` also pays
+     `l = ⌊avail · lpBps / 10000⌋` into that portfolio by Core Op 6 `DepositCollateral` (a pro-rata
+     donation to the vault's LPs, `PercolatorVault.pv_donation_attack_unprofitable`).
+
+  v5 (council lean-launcher-r1 fixes, 14 Dec 2026):
+  - F1: `BindVault` needs the `protocolOwner` signature, and the vault must be public (`depositCap = 0`)
+    with `lockupSlots >= cfg.minLpLockup` (no stranger/creator pre-emption, no private vault).
+  - F2: `InitLauncher` must be signed by the launcher program's upgrade authority (read from its
+    BPF-upgradeable `ProgramData`), so every cfg owned by this program id is ours; bounds on all params.
+  - F3: a leg that cannot be paid is never given to the creator: the LP leg is held in Core
+    (`Market.rewardAccrued`, claimable only by `splitPda`) and counted in `record.heldLp` until a vault is
+    bound; on a RESOLVED/TOMBSTONED market the buffer leg goes to the protocol. The creator's amount is
+    the same whether or not the other legs are deliverable (`plan_creator_independent`).
+  - F4: `minLpLockup >= LP_LOCKUP_FLOOR` slots on the bound vault: Toly's `WithdrawVault` refuses a
+    withdrawal before `lastDepositSlot + lockupSlots` (PercolatorVault.lean:1392-1393), which closes the
+    same-slot deposit → Distribute → withdraw skim of the LP donation.
+  - F5: `LaunchMarket` pins `oracleAuth` at birth to the PDA of a named oracle cfg under Toly's
+    OracleAdapter (class 0) or our FeedRelay (class 1); `Activate` then only accepts that cfg.
+  - F6: `Distribute` computes its amounts with the pure `plan*` functions; the theorems are about them.
+-/
+import LeanSVM
+import Percolator.Layout
+import Percolator.InsuranceModule
+import Percolator.OracleAdapter
+import Companions.FeedRelay
+import Percolator.PercolatorVault
+
+namespace Companions.Variants.NoOraclePin
+
+open LeanSVM
+open LeanSVM.Input
+open LeanSVM.Math
+open LeanSVM.CPI
+open Percolator
+
+def MAGIC_LCFG : UInt32 := 0x46434C50 -- "PLCF"
+def MAGIC_LREC : UInt32 := 0x524D4C50 -- "PLMR"
+def TAG_SPLIT  : UInt32 := 0x6C70736C -- "lspl"
+def EVT_LAUNCH     : UInt64 := 91
+def EVT_DISTRIBUTE : UInt64 := 92
+def EVT_ACTIVATE   : UInt64 := 93
+def EVT_BIND_VAULT : UInt64 := 94
+def EVT_LP_SHARE   : UInt64 := 95
+
+namespace LErr
+  def progMismatch   : UInt64 := 900
+  def dexMismatch    : UInt64 := 901
+  def mintMismatch   : UInt64 := 902
+  def mktMismatch    : UInt64 := 903
+  def cfgMismatch    : UInt64 := 904
+  def badSplitPda    : UInt64 := 905
+  def feeTooLow      : UInt64 := 906
+  def badParams      : UInt64 := 907
+  def badDestination : UInt64 := 908
+  def nothingAccrued : UInt64 := 909
+  def birthMismatch  : UInt64 := 910
+  def badBufferAuth  : UInt64 := 911
+  def badInsuranceAuth : UInt64 := 912
+  def badAdapter     : UInt64 := 913
+  def feedNotAllowed : UInt64 := 914
+  def alreadyActive  : UInt64 := 915
+  def vaultAlreadyBound : UInt64 := 916
+  def badVault       : UInt64 := 917
+  def gateMismatch   : UInt64 := 918 -- BetaGate hook (beta-gate/launcher-gate-hook.patch)
+  def notAuthorized  : UInt64 := 919 -- v5: InitLauncher not by the upgrade authority / BindVault not by protocolOwner
+  -- the FeedRelay oracle class reports `badAdapter` (913): the 900-919 band is full
+  def badRelay       : UInt64 := 913
+end LErr
+
+/-- v5: minimum `lockupSlots` of a bound PercolatorVault (~1 min at 400 ms/slot); the cfg value
+    `minLpLockup` must be in `[LP_LOCKUP_FLOOR, MAX_PV_LOCKUP]`. -/
+def LP_LOCKUP_FLOOR : UInt64 := 150
+
+/-! ### Exact byte offsets: `LauncherCfg` (480 B), `MarketRecord` (264 B); layouts are append-only -/
+
+namespace CfgOff
+  def size              : UInt64 := 480
+  def magic             : UInt64 := 0   -- u32 "PLCF"
+  def version           : UInt64 := 4   -- u8 (2)
+  def percProg          : UInt64 := 8   -- Pubkey
+  def dex               : UInt64 := 40  -- Pubkey
+  def quoteMint         : UInt64 := 72  -- Pubkey
+  def protocolOwner     : UInt64 := 104 -- Pubkey (owner of the protocol's quote token accounts)
+  def insModuleProg     : UInt64 := 136 -- Pubkey (Toly's InsuranceModule program: buffer pools)
+  def oracleAdapterProg : UInt64 := 168 -- Pubkey (Toly's OracleAdapter program)
+  def protocolBps       : UInt64 := 200 -- u64 (share of trade fees to the protocol)
+  def bufferBps         : UInt64 := 208 -- u64 (share of trade fees donated to the market buffer)
+  def minTradeFeeBps    : UInt64 := 216 -- u64 (1..1000, floor on a launched market's tradeFeeBps)
+  def bufCooldown       : UInt64 := 224 -- u64 (buffer pool cooldownSlots, in the pool PDA seeds)
+  def bufDelay          : UInt64 := 232 -- u64 (buffer pool withdrawDelaySlots, in the seeds if > 0)
+  def marketCount       : UInt64 := 240 -- u64 (markets launched)
+  def feedOwner0        : UInt64 := 248 -- Pubkey (allowed adapter feed owner; zero = unused)
+  def feedOwner1        : UInt64 := 280 -- Pubkey
+  def feedOwner2        : UInt64 := 312 -- Pubkey
+  def betaGateProg      : UInt64 := 344 -- Pubkey (reserved for BetaGate; zero = no gate)
+  def feedRelayProg     : UInt64 := 376 -- Pubkey (reserved for the FeedRelay market class; zero = off)
+  def vaultProg         : UInt64 := 416 -- Pubkey (Toly's PercolatorVault program: LP fee leg)
+  def lpBps             : UInt64 := 448 -- u64 (share of trade fees donated to the market's vault LPs)
+  def minLpLockup       : UInt64 := 456 -- u64 (v5: minimum lockupSlots of a bound vault)
+end CfgOff
+
+namespace RecOff
+  def size          : UInt64 := 264
+  def magic         : UInt64 := 0   -- u32 "PLMR"
+  def splitBump     : UInt64 := 4   -- u8
+  def verified      : UInt64 := 5   -- u8 (1 after `Activate`; 2 = FeedRelay class)
+  def oracleClass   : UInt64 := 6   -- u8 (v5: 0 = Toly OracleAdapter, 1 = FeedRelay; pinned at launch)
+  def cfg           : UInt64 := 8   -- Pubkey
+  def market        : UInt64 := 40  -- Pubkey
+  def creator       : UInt64 := 72  -- Pubkey (owner of the creator's quote token accounts)
+  def marketId      : UInt64 := 104 -- u64 (Core marketId: binds this Market instance)
+  def protocolBps   : UInt64 := 112 -- u64 (snapshot at birth; never changes)
+  def cumProtocol   : UInt64 := 120 -- u64 (quote atoms claimed to the protocol)
+  def cumCreator    : UInt64 := 128 -- u64 (quote atoms claimed to the creator)
+  def distributions : UInt64 := 136 -- u64
+  def launchSlot    : UInt64 := 144 -- u64
+  def tradeFeeBps   : UInt64 := 152 -- u64 (birth tradeFeeBps, informational)
+  def bufferBps     : UInt64 := 160 -- u64 (snapshot at birth)
+  def cumBuffer     : UInt64 := 168 -- u64 (quote atoms donated to the market buffer)
+  def adapterCfg    : UInt64 := 176 -- Pubkey (v5: pinned at launch; the oracle cfg whose PDA is `oracleAuth`)
+  def lpPortfolio   : UInt64 := 208 -- Pubkey (PercolatorVault's Core portfolio, set by `BindVault`)
+  def lpBps         : UInt64 := 240 -- u64 (snapshot at birth)
+  def cumLp         : UInt64 := 248 -- u64 (quote atoms donated to the vault LPs)
+  def heldLp        : UInt64 := 256 -- u64 (v5: LP leg held in Core `rewardAccrued` until a vault is bound)
+end RecOff
+
+-- `LaunchMarket` instruction data offsets (184 B; v5 adds the oracle pin).
+namespace LaunchIx
+  def size         : UInt64 := 184
+  def bump         : UInt64 := 1
+  def bufBump      : UInt64 := 2   -- bump of the InsuranceModule buffer pool PDA
+  def oracleClass  : UInt64 := 3   -- u8 (v5: 0 = Toly OracleAdapter, 1 = FeedRelay)
+  def oracleBump   : UInt64 := 4   -- u8 (v5: bump of `oracleAuth` = PDA[tag, oracleCfg, bump])
+  def initPrice    : UInt64 := 8
+  def imBps        : UInt64 := 16
+  def mmBps        : UInt64 := 24
+  def liqFeeBps    : UInt64 := 32
+  def tradeFeeBps  : UInt64 := 40
+  def maxMoveBps   : UInt64 := 48
+  def maxOi        : UInt64 := 56
+  def maxStaleness : UInt64 := 64
+  def minMm        : UInt64 := 72
+  def fundingCfg   : UInt64 := 80
+  def insuranceAuth : UInt64 := 88  -- Pubkey (32)
+  def bufferAuth   : UInt64 := 120 -- Pubkey (32)
+  def oracleCfg    : UInt64 := 152 -- Pubkey (32, v5: adapter cfg / relay cfg key)
+end LaunchIx
+
+theorem launcher_layout_sizes_valid :
+    CfgOff.minLpLockup + 8 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
+    RecOff.heldLp + 8 ≤ RecOff.size ∧ RecOff.size % 8 == 0 ∧
+    LaunchIx.oracleCfg + 32 = LaunchIx.size := by
+  decide
+
+/-! ### Pure fee-split model and its proofs (0 `sorry`, 0 custom axioms) -/
+
+/-- Protocol share of `avail` accrued quote atoms at `bps` basis points (floor). -/
+def protocolShareNat (avail bps : Nat) : Nat := (avail * bps) / 10_000
+
+/-- Creator share: the exact remainder. -/
+def creatorShareNat (avail bps : Nat) : Nat := avail - protocolShareNat avail bps
+
+/-- **THEOREM 1 (`split_conserves`)**: one distribution pays out exactly what accrued:
+    `protocol + creator = avail`, and the protocol share never exceeds `avail`. -/
+theorem split_conserves (avail bps : Nat) (hbps : bps ≤ 10_000) :
+    protocolShareNat avail bps ≤ avail ∧
+    protocolShareNat avail bps + creatorShareNat avail bps = avail := by
+  unfold creatorShareNat protocolShareNat
+  have hm : avail * bps ≤ avail * 10_000 := Nat.mul_le_mul_left avail hbps
+  have hd : (avail * bps) / 10_000 ≤ avail := by
+    have := Nat.div_le_div_right (c := 10_000) hm
+    rwa [Nat.mul_div_cancel _ (by decide)] at this
+  exact ⟨hd, by omega⟩
+
+/-- **THEOREM 2 (`protocol_share_exact`)**: the protocol share is the exact floor of its
+    configured fraction: `p · 10⁴ ≤ avail · bps < (p + 1) · 10⁴`. -/
+theorem protocol_share_exact (avail bps : Nat) :
+    protocolShareNat avail bps * 10_000 ≤ avail * bps ∧
+    avail * bps < (protocolShareNat avail bps + 1) * 10_000 := by
+  unfold protocolShareNat
+  refine ⟨Nat.div_mul_le_self _ _, ?_⟩
+  have := Nat.lt_div_mul_add (a := avail * bps) (b := 10_000) (by decide)
+  rw [Nat.add_mul, Nat.one_mul]
+  exact this
+
+/-- **THEOREM 3 (`creator_share_floor`)**: the creator never receives less than its configured
+    fraction: `creator · 10⁴ ≥ avail · (10⁴ − bps)` (rounding dust goes to the creator). -/
+theorem creator_share_floor (avail bps : Nat) (hbps : bps ≤ 10_000) :
+    creatorShareNat avail bps * 10_000 ≥ avail * (10_000 - bps) := by
+  have h1 := (protocol_share_exact avail bps).1
+  have h2 := (split_conserves avail bps hbps).2
+  have h3 : avail * (10_000 - bps) + avail * bps = avail * 10_000 := by
+    rw [← Nat.mul_add, Nat.sub_add_cancel hbps]
+  have h4 : creatorShareNat avail bps * 10_000 + protocolShareNat avail bps * 10_000 =
+      avail * 10_000 := by rw [← Nat.add_mul, Nat.add_comm, h2]
+  omega
+
+private theorem sum_floor_div_le (D : Nat) (xs : List Nat) :
+    (xs.map (fun x => x / D)).sum ≤ xs.sum / D := by
+  induction xs with
+  | nil => simp
+  | cons x tl ih =>
+    simp only [List.map_cons, List.sum_cons]
+    by_cases hD : D = 0
+    · subst hD; simp at ih ⊢; exact ih
+    · have hpos : 0 < D := by omega
+      have h1 : x / D * D ≤ x := Nat.div_mul_le_self _ _
+      have h2 : tl.sum / D * D ≤ tl.sum := Nat.div_mul_le_self _ _
+      have h3 : (x / D + tl.sum / D) * D ≤ x + tl.sum := by
+        rw [Nat.add_mul]; omega
+      have h4 : x / D + tl.sum / D ≤ (x + tl.sum) / D :=
+        (Nat.le_div_iff_mul_le hpos).mpr h3
+      omega
+
+private theorem sum_map_mul (bps : Nat) (xs : List Nat) :
+    (xs.map (fun a => a * bps)).sum = xs.sum * bps := by
+  induction xs with
+  | nil => simp
+  | cons a tl ih => simp [List.sum_cons, ih, Nat.add_mul]
+
+/-- **THEOREM 4 (`split_additive_bound`)**: splitting in several distributions never pays the
+    protocol more than splitting once: `Σ ⌊aᵢ·bps/10⁴⌋ ≤ ⌊(Σ aᵢ)·bps/10⁴⌋`, so a cranker who
+    distributes often can only move rounding dust toward the creator, never away. -/
+theorem split_additive_bound (bps : Nat) (xs : List Nat) :
+    (xs.map (fun a => protocolShareNat a bps)).sum ≤ protocolShareNat xs.sum bps := by
+  have hmap : xs.map (fun a => protocolShareNat a bps) =
+      (xs.map (fun a => a * bps)).map (fun x => x / 10_000) := by
+    simp [List.map_map, Function.comp_def, protocolShareNat]
+  rw [hmap]
+  have := sum_floor_div_le 10_000 (xs.map (fun a => a * bps))
+  rw [sum_map_mul] at this
+  exact this
+
+/-- v2 buffer share (floor), the staker yield donated into the market buffer. -/
+def bufferShareNat (avail bps : Nat) : Nat := (avail * bps) / 10_000
+
+/-- v2 creator share: the exact remainder after protocol and buffer. -/
+def creatorShare3Nat (avail pb bb : Nat) : Nat :=
+  avail - protocolShareNat avail pb - bufferShareNat avail bb
+
+/-- **THEOREM 5 (`split3_conserves`)**: the 3-way split pays out exactly what accrued and the two
+    floored shares never exceed it, whenever `protocolBps + bufferBps ≤ 10⁴` (checked at init). -/
+theorem split3_conserves (avail pb bb : Nat) (h : pb + bb ≤ 10_000) :
+    protocolShareNat avail pb + bufferShareNat avail bb ≤ avail ∧
+    protocolShareNat avail pb + bufferShareNat avail bb + creatorShare3Nat avail pb bb = avail := by
+  have hsum : protocolShareNat avail pb + bufferShareNat avail bb ≤ avail * (pb + bb) / 10_000 := by
+    unfold protocolShareNat bufferShareNat
+    apply (Nat.le_div_iff_mul_le (by decide)).mpr
+    have h1 := Nat.div_mul_le_self (avail * pb) 10_000
+    have h2 := Nat.div_mul_le_self (avail * bb) 10_000
+    rw [Nat.add_mul, Nat.mul_add]; exact Nat.add_le_add h1 h2
+  have hle : avail * (pb + bb) / 10_000 ≤ avail := by
+    have hm : avail * (pb + bb) ≤ avail * 10_000 := Nat.mul_le_mul_left avail h
+    have := Nat.div_le_div_right (c := 10_000) hm
+    rwa [Nat.mul_div_cancel _ (by decide)] at this
+  refine ⟨by omega, ?_⟩
+  unfold creatorShare3Nat; omega
+
+/-- **THEOREM 6 (`split3_extends_v1`)**: with the buffer leg off (`bufferBps = 0`, or a RESOLVED
+    market where Op 24 is refused) the v2 split is exactly the v1 split. -/
+theorem split3_extends_v1 (avail pb : Nat) :
+    bufferShareNat avail 0 = 0 ∧ creatorShare3Nat avail pb 0 = creatorShareNat avail pb := by
+  simp [bufferShareNat, creatorShare3Nat, creatorShareNat]
+
+/-- v3 LP share (floor), donated into the market's PercolatorVault portfolio. -/
+def lpShareNat (avail bps : Nat) : Nat := (avail * bps) / 10_000
+
+/-- v3 creator share: the exact remainder after protocol, buffer and LP. -/
+def creatorShare4Nat (avail pb bb lb : Nat) : Nat :=
+  avail - protocolShareNat avail pb - bufferShareNat avail bb - lpShareNat avail lb
+
+/-- **THEOREM 7 (`split4_conserves`)**: the 4-way split pays out exactly what accrued and the three
+    floored shares never exceed it, whenever `protocolBps + bufferBps + lpBps ≤ 10⁴` (checked at init). -/
+theorem split4_conserves (avail pb bb lb : Nat) (h : pb + bb + lb ≤ 10_000) :
+    protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb ≤ avail ∧
+    protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb +
+      creatorShare4Nat avail pb bb lb = avail := by
+  have hsum : protocolShareNat avail pb + bufferShareNat avail bb + lpShareNat avail lb ≤
+      avail * (pb + bb + lb) / 10_000 := by
+    unfold protocolShareNat bufferShareNat lpShareNat
+    apply (Nat.le_div_iff_mul_le (by decide)).mpr
+    have h1 := Nat.div_mul_le_self (avail * pb) 10_000
+    have h2 := Nat.div_mul_le_self (avail * bb) 10_000
+    have h3 := Nat.div_mul_le_self (avail * lb) 10_000
+    rw [Nat.add_mul, Nat.add_mul, Nat.mul_add, Nat.mul_add]
+    exact Nat.add_le_add (Nat.add_le_add h1 h2) h3
+  have hle : avail * (pb + bb + lb) / 10_000 ≤ avail := by
+    have hm : avail * (pb + bb + lb) ≤ avail * 10_000 := Nat.mul_le_mul_left avail h
+    have := Nat.div_le_div_right (c := 10_000) hm
+    rwa [Nat.mul_div_cancel _ (by decide)] at this
+  refine ⟨by omega, ?_⟩
+  unfold creatorShare4Nat; omega
+
+/-- **THEOREM 8 (`split4_extends_split3`)**: with no vault bound (`lpBps` leg 0) the v3 split is
+    exactly the v2 split. -/
+theorem split4_extends_split3 (avail pb bb : Nat) :
+    lpShareNat avail 0 = 0 ∧ creatorShare4Nat avail pb bb 0 = creatorShare3Nat avail pb bb := by
+  simp [lpShareNat, creatorShare4Nat, creatorShare3Nat]
+
+/-! ### v5 Distribute plan: the exact `UInt64` functions `handleDistribute` calls, and their proofs
+
+`handleDistribute` reads `total = mkt.rewardAccrued` and `held = record.heldLp` (the LP leg kept in Core
+while no vault is bound), splits only the NEW accrual `a = total - held`, and then claims exactly
+`planProtocol + planBuffer + planLpPay + planCreator`, leaving `planHeld` in Core (checked on chain:
+`rewardAccrued == planHeld` after the claims). `bufOk` = Op 24 can be paid (ACTIVE/WINDDOWN);
+`lpOk` = a vault is bound. -/
+
+/-- `⌊a · bps / 10⁴⌋` without a 128-bit intermediate; exact for `bps ≤ 10⁴` (`bpsShare_toNat`). -/
+def bpsShare (a bps : UInt64) : UInt64 := (a / 10000) * bps + ((a % 10000) * bps) / 10000
+
+/-- Protocol: its own share, plus the buffer share when Op 24 can no longer be paid (terminal market). -/
+def planProtocol (a pb bb : UInt64) (bufOk : Bool) : UInt64 :=
+  if bufOk then bpsShare a pb else bpsShare a pb + bpsShare a bb
+/-- Buffer (staker yield, Core Op 24): only while the market is ACTIVE/WINDDOWN. -/
+def planBuffer (a bb : UInt64) (bufOk : Bool) : UInt64 := if bufOk then bpsShare a bb else 0
+/-- LP paid now (Core Op 6 into the bound vault): the held LP legs plus the new one, once bound. -/
+def planLpPay (a held lb : UInt64) (lpOk : Bool) : UInt64 := if lpOk then held + bpsShare a lb else 0
+/-- LP held in Core after this Distribute. -/
+def planHeld (a held lb : UInt64) (lpOk : Bool) : UInt64 := if lpOk then 0 else held + bpsShare a lb
+/-- Creator: the exact remainder of the NEW accrual. Takes no delivery flag at all. -/
+def planCreator (a pb bb lb : UInt64) : UInt64 := a - bpsShare a pb - bpsShare a bb - bpsShare a lb
+
+theorem bpsShare_toNat (a bps : UInt64) (h : bps.toNat ≤ 10000) :
+    (bpsShare a bps).toNat = a.toNat * bps.toNat / 10000 := by
+  have ha := a.toNat_lt
+  have hq : (a / 10000).toNat = a.toNat / 10000 := UInt64.toNat_div a 10000
+  have hr : (a % 10000).toNat = a.toNat % 10000 := UInt64.toNat_mod a 10000
+  have hrl : a.toNat % 10000 < 10000 := Nat.mod_lt _ (by decide)
+  have hm1 : (a / 10000 * bps).toNat = a.toNat / 10000 * bps.toNat := by
+    rw [UInt64.toNat_mul, hq]
+    apply Nat.mod_eq_of_lt
+    have : a.toNat / 10000 * bps.toNat ≤ a.toNat / 10000 * 10000 := Nat.mul_le_mul_left _ h
+    have := Nat.div_mul_le_self a.toNat 10000
+    have : (2:Nat)^64 = 18446744073709551616 := rfl
+    omega
+  have hm2 : (a % 10000 * bps).toNat = a.toNat % 10000 * bps.toNat := by
+    rw [UInt64.toNat_mul, hr]
+    apply Nat.mod_eq_of_lt
+    have : a.toNat % 10000 * bps.toNat ≤ 10000 * 10000 := Nat.mul_le_mul (Nat.le_of_lt hrl) h
+    have : (2:Nat)^64 = 18446744073709551616 := rfl
+    omega
+  have hd2 : (a % 10000 * bps / 10000).toNat = a.toNat % 10000 * bps.toNat / 10000 := by
+    rw [UInt64.toNat_div, hm2]; rfl
+  have key : a.toNat * bps.toNat / 10000 = a.toNat / 10000 * bps.toNat + a.toNat % 10000 * bps.toNat / 10000 := by
+    have e : a.toNat * bps.toNat = 10000 * (a.toNat / 10000 * bps.toNat) + a.toNat % 10000 * bps.toNat := by
+      have := Nat.div_add_mod a.toNat 10000
+      calc a.toNat * bps.toNat = (10000 * (a.toNat / 10000) + a.toNat % 10000) * bps.toNat := by rw [this]
+        _ = _ := by rw [Nat.add_mul, Nat.mul_assoc]
+    rw [e, Nat.add_comm, Nat.add_mul_div_left _ _ (by decide), Nat.add_comm]
+  have hsum : (a / 10000 * bps + a % 10000 * bps / 10000).toNat =
+      a.toNat / 10000 * bps.toNat + a.toNat % 10000 * bps.toNat / 10000 := by
+    rw [UInt64.toNat_add, hm1, hd2]
+    apply Nat.mod_eq_of_lt
+    rw [← key]
+    have : a.toNat * bps.toNat / 10000 ≤ a.toNat := by
+      apply Nat.div_le_of_le_mul
+      have := Nat.mul_le_mul_left a.toNat h
+      rw [Nat.mul_comm 10000 a.toNat]; exact this
+    have : (2:Nat)^64 = 18446744073709551616 := rfl
+    omega
+  unfold bpsShare; rw [hsum, key]
+
+/-- Hypotheses shared by the plan theorems: the record's bps snapshot (checked at InitLauncher) and
+    `held ≤ total` so that `a + held = total` is a `u64`. -/
+structure PlanOk (a held pb bb lb : UInt64) : Prop where
+  bps : pb.toNat + bb.toNat + lb.toNat ≤ 10000
+  fits : a.toNat + held.toNat < 2^64
+
+/-- The creator subtraction never underflows: `(planCreator a pb bb lb).toNat = a - P - B - L` (Nat). -/
+theorem planCreator_toNat (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) :
+    (planCreator a pb bb lb).toNat =
+      a.toNat - a.toNat * pb.toNat / 10000 - a.toNat * bb.toNat / 10000 - a.toNat * lb.toNat / 10000 ∧
+    a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 + a.toNat * lb.toNat / 10000 ≤ a.toNat := by
+  have hp := bpsShare_toNat a pb (by have := h.bps; omega)
+  have hb := bpsShare_toNat a bb (by have := h.bps; omega)
+  have hl := bpsShare_toNat a lb (by have := h.bps; omega)
+  have hsum : a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 + a.toNat * lb.toNat / 10000 ≤ a.toNat := by
+    have := (split4_conserves a.toNat pb.toNat bb.toNat lb.toNat h.bps).1
+    simpa only [protocolShareNat, bufferShareNat, lpShareNat] using this
+  have s1 : (a - bpsShare a pb).toNat = a.toNat - a.toNat * pb.toNat / 10000 := by
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [hp]; omega)), hp]
+  have s2 : (a - bpsShare a pb - bpsShare a bb).toNat =
+      a.toNat - a.toNat * pb.toNat / 10000 - a.toNat * bb.toNat / 10000 := by
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [s1, hb]; omega)), s1, hb]
+  have s3 : (a - bpsShare a pb - bpsShare a bb - bpsShare a lb).toNat =
+      a.toNat - a.toNat * pb.toNat / 10000 - a.toNat * bb.toNat / 10000 - a.toNat * lb.toNat / 10000 := by
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [s2, hl]; omega)), s2, hl]
+  exact ⟨s3, hsum⟩
+
+/-- **THEOREM 9 (`plan_conserves`)**: what one Distribute claims plus what stays held is exactly the
+    new accrual plus the previously held LP: `p + b + lPay + c + held' = a + held` (no fee lost,
+    none paid twice), for every combination of deliverable legs. -/
+theorem plan_conserves (a held pb bb lb : UInt64) (bufOk lpOk : Bool) (h : PlanOk a held pb bb lb) :
+    (planProtocol a pb bb bufOk).toNat + (planBuffer a bb bufOk).toNat + (planLpPay a held lb lpOk).toNat +
+      (planCreator a pb bb lb).toNat + (planHeld a held lb lpOk).toNat = a.toNat + held.toNat := by
+  have hp := bpsShare_toNat a pb (by have := h.bps; omega)
+  have hb := bpsShare_toNat a bb (by have := h.bps; omega)
+  have hl := bpsShare_toNat a lb (by have := h.bps; omega)
+  have ⟨hcre, hsum⟩ := planCreator_toNat a held pb bb lb h
+  have hfit := h.fits
+  have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
+  have hlheld : (held + bpsShare a lb).toNat = held.toNat + a.toNat * lb.toNat / 10000 := by
+    rw [UInt64.toNat_add, hl]; apply Nat.mod_eq_of_lt; omega
+  have hpb : (bpsShare a pb + bpsShare a bb).toNat = a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 := by
+    rw [UInt64.toNat_add, hp, hb]; apply Nat.mod_eq_of_lt; omega
+  cases bufOk <;> cases lpOk <;> simp only [planProtocol, planBuffer, planLpPay, planHeld, Bool.false_eq_true, ite_false, ite_true, hcre, hlheld, hpb, hp, hb, UInt64.toNat_zero] <;> omega
+
+/-- **THEOREM 10 (`plan_creator_independent`)**: the creator's amount is the v3 model's creator share of
+    the new accrual, whatever is deliverable: running Distribute before a vault is bound, or after the
+    market resolved, never moves an LP or buffer leg to the creator (council r1 finding 3). -/
+theorem plan_creator_independent (a held pb bb lb : UInt64) (h : PlanOk a held pb bb lb) :
+    (planCreator a pb bb lb).toNat = creatorShare4Nat a.toNat pb.toNat bb.toNat lb.toNat := by
+  have ⟨hcre, _⟩ := planCreator_toNat a held pb bb lb h
+  rw [hcre]; rfl
+
+/-- **THEOREM 11 (`plan_lp_kept`)**: the LP side never loses a leg: `lPay + held' = held + l`, and binding
+    a vault releases everything held (`held' = 0`). -/
+theorem plan_lp_kept (a held pb bb lb : UInt64) (lpOk : Bool) (h : PlanOk a held pb bb lb) :
+    (planLpPay a held lb lpOk).toNat + (planHeld a held lb lpOk).toNat = held.toNat + lpShareNat a.toNat lb.toNat ∧
+    (lpOk = true → planHeld a held lb lpOk = 0) := by
+  have hl := bpsShare_toNat a lb (by have := h.bps; omega)
+  have ⟨_, hsum⟩ := planCreator_toNat a held pb bb lb h
+  have hfit := h.fits
+  have hlheld : (held + bpsShare a lb).toNat = held.toNat + a.toNat * lb.toNat / 10000 := by
+    have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
+    rw [UInt64.toNat_add, hl]; apply Nat.mod_eq_of_lt; omega
+  unfold lpShareNat
+  cases lpOk <;> simp [planLpPay, planHeld, hlheld]
+
+/-- **THEOREM 12 (`plan_extends_split4`)**: with every leg deliverable and nothing held, the v5 plan is
+    exactly the v3 4-way split. -/
+theorem plan_extends_split4 (a pb bb lb : UInt64) (h : PlanOk a 0 pb bb lb) :
+    (planProtocol a pb bb true).toNat = protocolShareNat a.toNat pb.toNat ∧
+    (planBuffer a bb true).toNat = bufferShareNat a.toNat bb.toNat ∧
+    (planLpPay a 0 lb true).toNat = lpShareNat a.toNat lb.toNat ∧
+    (planCreator a pb bb lb).toNat = creatorShare4Nat a.toNat pb.toNat bb.toNat lb.toNat := by
+  refine ⟨?_, ?_, ?_, plan_creator_independent a 0 pb bb lb h⟩
+  · simp only [planProtocol, ite_true]; exact bpsShare_toNat a pb (by have := h.bps; omega)
+  · simp only [planBuffer, ite_true]; exact bpsShare_toNat a bb (by have := h.bps; omega)
+  · simp only [planLpPay, ite_true, UInt64.zero_add]; exact bpsShare_toNat a lb (by have := h.bps; omega)
+
+/-! ### Runtime helpers -/
+
+def requireNonDup (acc : AccountView) : SolanaM Unit :=
+  AccountView.requireNonDup acc PErr.aliasedAccounts
+
+def getSlot : SolanaM UInt64 := do
+  let buf ← stackAlloc 40
+  let rc ← sysGetClock buf
+  SolanaM.require (rc == 0) Err.invalidAccountData
+  loadU64 buf 0
+
+/-- Seeds `["lspl", recKey, bump]` in `sbuf` (72 B): returns the 1-entry signer array. -/
+def writeSplitSeeds (sbuf : Ptr) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := do
+  let seedsArr   := sbuf + 8
+  let signersArr := sbuf + 56
+  storeU32 sbuf 0 TAG_SPLIT
+  storeU8  sbuf 4 bump
+  storeU64 seedsArr 0  sbuf;       storeU64 seedsArr 8  4
+  storeU64 seedsArr 16 recKeyPtr;  storeU64 seedsArr 24 32
+  storeU64 seedsArr 32 (sbuf + 4); storeU64 seedsArr 40 1
+  storeU64 signersArr 0 seedsArr
+  storeU64 signersArr 8 3
+  return signersArr
+
+/-- `SHA-256(tag4 ‖ key ‖ bump ‖ prog ‖ "ProgramDerivedAddress") == *expectPtr`: the 3-seed
+    `[tag, key, bump]` PDA check of Toly's `RewardModule.verifyRewAuthPda` / `EwmaOracle.verifyEwoPda`.
+    Like those, this does not prove the digest is off-curve (see `verifySplitPda`). -/
+@[noinline] def verifyPda3 (tag : UInt32) (keyPtr : Ptr) (bump : UInt8) (progPtr expectPtr : Ptr)
+    (err : UInt64) : SolanaM Unit := do
+  let buf ← stackAlloc 144
+  storeU32 buf 0  tag
+  storeU8  buf 4  bump
+  storeU64 buf 8  0x446d6172676f7250 -- "ProgramD"
+  storeU64 buf 16 0x6441646576697265 -- "erivedAd"
+  storeU32 buf 24 0x73657264         -- "dres"
+  storeU8  buf 28 0x73               -- "s"
+  let vec := buf + 32
+  storeU64 vec 0  buf;       storeU64 vec 8  4
+  storeU64 vec 16 keyPtr;    storeU64 vec 24 32
+  storeU64 vec 32 (buf + 4); storeU64 vec 40 1
+  storeU64 vec 48 progPtr;   storeU64 vec 56 32
+  storeU64 vec 64 (buf + 8); storeU64 vec 72 21
+  let outPtr := buf + 112
+  let rc ← sysSha256 vec 5 outPtr
+  SolanaM.require (rc == 0) Err.invalidAccountData
+  SolanaM.require (← pubkeyEq outPtr expectPtr) err
+
+/-- `splitPda` must be the exact PDA `SHA-256("lspl" ‖ rec.key ‖ bump ‖ progId ‖ "ProgramDerivedAddress")`
+    and must not sign. A client that passes a non-canonical bump whose digest is on-curve creates a
+    market whose fees can never be claimed (the SDK derives the canonical bump with
+    `findProgramAddressSync`; the e2e checks a real claim). -/
+def verifySplitPda (mrec splitPda : AccountView) (bump : UInt8) (progId : Ptr) :
+    SolanaM Unit := do
+  SolanaM.require (!(← AccountView.isSigner splitPda)) LErr.badSplitPda
+  verifyPda3 TAG_SPLIT (AccountView.keyPtr mrec) bump progId (AccountView.keyPtr splitPda) LErr.badSplitPda
+
+/-- `*expectPtr` must be Toly's InsuranceModule buffer pool PDA for `mkt`:
+    `["buf_pool", mkt, cooldown_le8, (delay_le8 iff delay > 0), bump]` under `imProg`
+    (`InsuranceModule.writeInsPoolPdaSeedsD`, IM:276-289; CLI `deriveInsPool`). IM's `InitPool`
+    creates the pool at exactly this address with a runtime-checked PDA signature (IM:452-462). -/
+@[noinline] def verifyBufPoolPda (mktKeyPtr : Ptr) (cooldown delay : UInt64) (bump : UInt8)
+    (imProgPtr expectPtr : Ptr) : SolanaM Unit := do
+  let buf ← stackAlloc 208
+  storeU64 buf 0  InsuranceModule.TAG_BUF_POOL
+  storeU64 buf 8  cooldown
+  storeU64 buf 16 delay
+  storeU8  buf 24 bump
+  storeU64 buf 32 0x446d6172676f7250 -- "ProgramD"
+  storeU64 buf 40 0x6441646576697265 -- "erivedAd"
+  storeU32 buf 48 0x73657264         -- "dres"
+  storeU8  buf 52 0x73               -- "s"
+  let vec := buf + 56
+  storeU64 vec 0  buf;        storeU64 vec 8  8
+  storeU64 vec 16 mktKeyPtr;  storeU64 vec 24 32
+  storeU64 vec 32 (buf + 8);  storeU64 vec 40 8
+  let outPtr := buf + 168
+  let rc ← if delay > 0 then do
+      storeU64 vec 48 (buf + 16); storeU64 vec 56 8
+      storeU64 vec 64 (buf + 24); storeU64 vec 72 1
+      storeU64 vec 80 imProgPtr;  storeU64 vec 88 32
+      storeU64 vec 96 (buf + 32); storeU64 vec 104 21
+      sysSha256 vec 7 outPtr
+    else do
+      storeU64 vec 48 (buf + 24); storeU64 vec 56 1
+      storeU64 vec 64 imProgPtr;  storeU64 vec 72 32
+      storeU64 vec 80 (buf + 32); storeU64 vec 88 21
+      sysSha256 vec 6 outPtr
+  SolanaM.require (rc == 0) Err.invalidAccountData
+  SolanaM.require (← pubkeyEq outPtr expectPtr) LErr.badBufferAuth
+
+/-- All 32 bytes zero. -/
+def keyIsZero (p : Ptr) : SolanaM Bool := do
+  let a ← loadU64 p 0; let b ← loadU64 p 8; let c ← loadU64 p 16; let d ← loadU64 p 24
+  return (a ||| b ||| c ||| d) == 0
+
+/-- `keyPtr` equals a NONZERO allowlist entry at `cData + off` (a zero entry is unused: it would
+    otherwise match the System program id). -/
+def allowEntry (cData : Ptr) (off : UInt64) (keyPtr : Ptr) : SolanaM Bool := do
+  if ← keyIsZero (cData + off) then return false
+  pubkeyEq (cData + off) keyPtr
+
+/-- `p` holds the BPF upgradeable loader id `BPFLoaderUpgradeab1e11111111111111111111111`. -/
+def isUpgradeableLoader (p : Ptr) : SolanaM Bool := do
+  let a ← loadU64 p 0; let b ← loadU64 p 8; let c ← loadU64 p 16; let d ← loadU64 p 24
+  return a == 0xb0a1884e91f6a802 && b == 0x2bae63f73e1510e2 && c == 0xd224c1163db9c200 &&
+    d == 0x00008004107a53c0
+
+/-- v5 (F2): `authority` signs and is the upgrade authority of THIS program. `progAcc.key == progId`,
+    owned by the upgradeable loader, state `Program { programdata }` (u32 tag 2 @0, programdata @4);
+    `programData` owned by the loader, state `ProgramData { slot, Some(authority) }` (u32 tag 3 @0,
+    slot @4, option tag 1 @12, authority @13). A program with no upgrade authority (frozen) can create no
+    new cfg. -/
+def requireUpgradeAuthority (progAcc programData authority : AccountView) (progId : Ptr) : SolanaM Unit := do
+  SolanaM.require (← AccountView.isSigner authority) LErr.notAuthorized
+  SolanaM.require (← pubkeyEq (AccountView.keyPtr progAcc) progId) LErr.notAuthorized
+  SolanaM.require (← isUpgradeableLoader (AccountView.ownerPtr progAcc)) LErr.notAuthorized
+  SolanaM.require ((← AccountView.dataLen progAcc) >= 36) LErr.notAuthorized
+  let pa := AccountView.dataPtr progAcc
+  SolanaM.require ((← loadU32 pa 0) == 2) LErr.notAuthorized
+  SolanaM.require (← pubkeyEq (pa + 4) (AccountView.keyPtr programData)) LErr.notAuthorized
+  SolanaM.require (← isUpgradeableLoader (AccountView.ownerPtr programData)) LErr.notAuthorized
+  SolanaM.require ((← AccountView.dataLen programData) >= 45) LErr.notAuthorized
+  let pd := AccountView.dataPtr programData
+  SolanaM.require ((← loadU32 pd 0) == 3) LErr.notAuthorized
+  SolanaM.require ((← loadU8 pd 12) == 1) LErr.notAuthorized
+  SolanaM.require (← pubkeyEq (pd + 13) (AccountView.keyPtr authority)) LErr.notAuthorized
+
+def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
+  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_LCFG) PErr.invalidMagic
+
+def checkRec (mrec cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mrec) progId) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen mrec) == RecOff.size) Err.invalidAccountData
+  SolanaM.require ((← loadU32 (AccountView.dataPtr mrec) RecOff.magic) == MAGIC_LREC) PErr.invalidMagic
+  requireKeyEq (AccountView.dataPtr mrec + RecOff.cfg) (AccountView.keyPtr cfg) LErr.cfgMismatch
+
+/-- A genuine Core `Dex` / `Market` owned by `percProg`. -/
+def checkCoreDex (dex percProg : AccountView) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr dex) (AccountView.keyPtr percProg)) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen dex) == DexOff.size) Err.invalidAccountData
+  SolanaM.require ((← loadU32 (AccountView.dataPtr dex) DexOff.magic) == MAGIC_DEX) PErr.invalidMagic
+
+def checkCoreMarket (mkt percProg : AccountView) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
+  SolanaM.require ((← loadU32 (AccountView.dataPtr mkt) MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
+
+/-- Destination: an initialized SPL / Token-2022 account of `mint` whose token owner is the
+    pubkey stored at `ownerKeyPtr` (protocol owner or creator, both pinned). -/
+def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr tokAcc) (AccountView.keyPtr tokProg)) LErr.badDestination
+  SolanaM.require ((← AccountView.dataLen tokAcc) >= 165) LErr.badDestination
+  let tData := AccountView.dataPtr tokAcc
+  SolanaM.require (← pubkeyEq tData (AccountView.keyPtr mint)) LErr.badDestination
+  SolanaM.require (← pubkeyEq (tData + 32) ownerKeyPtr) LErr.badDestination
+  SolanaM.require ((← loadU8 tData 108) == 1) LErr.badDestination -- AccountState::Initialized
+
+/-- Outlined unsigned 4-account CPI into Core `CreateMarket` (Op 2):
+    `[dex(w), mkt(w), mint, oracleAuth]`, 187 B data with the launcher's fixed fields. -/
+@[noinline] def cpiCreateMarket (percProg dex mkt mint oracleAuth splitPda : AccountView)
+    (ixPtr : Ptr) : SolanaM Unit := do
+  let buf ← stackAlloc 520
+  let metas := buf + 40
+  let infos := buf + 104
+  let data  := buf + 328
+  storeU8  data 0 IxOp.createMarket
+  storeU64 data 1  (← loadU64 ixPtr LaunchIx.initPrice)
+  storeU64 data 9  (← loadU64 ixPtr LaunchIx.imBps)
+  storeU64 data 17 (← loadU64 ixPtr LaunchIx.mmBps)
+  storeU64 data 25 (← loadU64 ixPtr LaunchIx.liqFeeBps)
+  storeU64 data 33 (← loadU64 ixPtr LaunchIx.tradeFeeBps)
+  storeU64 data 41 (← loadU64 ixPtr LaunchIx.maxMoveBps)
+  storeU64 data 49 (← loadU64 ixPtr LaunchIx.maxOi)
+  storeU64 data 57 0                                         -- reserved
+  storeU64 data 65 (← loadU64 ixPtr LaunchIx.maxStaleness)
+  storeU64 data 73 (← loadU64 ixPtr LaunchIx.minMm)
+  pubkeyCopy (data + 81) (AccountView.keyPtr splitPda)       -- rewardRecipient := splitPda
+  storeU64 data 113 (← loadU64 ixPtr LaunchIx.fundingCfg)
+  storeU16 data 121 0                                        -- maxFrontBps = 0: insurance fronting OFF
+  pubkeyCopy (data + 123) (ixPtr + LaunchIx.insuranceAuth)
+  pubkeyCopy (data + 155) (ixPtr + LaunchIx.bufferAuth)
+  writeMeta metas        dex        1 0
+  writeMeta (metas + 16) mkt        1 0
+  writeMeta (metas + 32) mint       0 0
+  writeMeta (metas + 48) oracleAuth 0 0
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  mkt
+  writeAccountInfo (infos + 112) mint
+  writeAccountInfo (infos + 168) oracleAuth
+  writeInstruction buf (AccountView.keyPtr percProg) metas 4 data 187
+  let rc ← sysInvokeSignedC buf infos 4 0 0
+  SolanaM.require (rc == 0) rc
+
+/-- Outlined 7-account PDA-signed CPI into Core `ClaimReward` (Op 21)
+    `[dex(w), mkt(w), splitPda(s), mint, dexVault(w), destTok(w), tokProg]` (same shape as
+    `RewardModule.cpiClaimReward`). `amount` must be nonzero: Core reads `0` as "all". -/
+@[noinline] def cpiClaimReward (percProg dex mkt splitPda mint dexVault destTok tokProg : AccountView)
+    (amount : UInt64) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 632
+  let metas := buf + 40
+  let infos := buf + 152
+  let data  := buf + 544
+  let sbuf  := buf + 560
+  storeU8  data 0 IxOp.claimReward
+  storeU64 data 1 amount
+  writeMeta metas        dex      1 0
+  writeMeta (metas + 16) mkt      1 0
+  writeMeta (metas + 32) splitPda 0 1
+  writeMeta (metas + 48) mint     0 0
+  writeMeta (metas + 64) dexVault 1 0
+  writeMeta (metas + 80) destTok  1 0
+  writeMeta (metas + 96) tokProg  0 0
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  mkt
+  writeAccountInfo (infos + 112) splitPda
+  writeAccountInfo (infos + 168) mint
+  writeAccountInfo (infos + 224) dexVault
+  writeAccountInfo (infos + 280) destTok
+  writeAccountInfo (infos + 336) tokProg
+  writeInstruction buf (AccountView.keyPtr percProg) metas 7 data 9
+  let signersArr ← writeSplitSeeds sbuf recKeyPtr bump
+  let rc ← sysInvokeSignedC buf infos 7 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-- Outlined 7-account PDA-signed CPI into Core `DepositBuffer` (Op 24, VaultOps.lean:175-200)
+    `[dex(w), mkt(w), splitPda(s), bufTok(w), mint, dexVault(w), tokProg]`: the splitter donates
+    `amount > 0` from its own token account into `Market.buffer` (`B_m`). -/
+@[noinline] def cpiDepositBuffer (percProg dex mkt splitPda bufTok mint dexVault tokProg : AccountView)
+    (amount : UInt64) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 632
+  let metas := buf + 40
+  let infos := buf + 152
+  let data  := buf + 544
+  let sbuf  := buf + 560
+  storeU8  data 0 IxOp.depositBuffer
+  storeU64 data 1 amount
+  writeMeta metas        dex      1 0
+  writeMeta (metas + 16) mkt      1 0
+  writeMeta (metas + 32) splitPda 0 1
+  writeMeta (metas + 48) bufTok   1 0
+  writeMeta (metas + 64) mint     0 0
+  writeMeta (metas + 80) dexVault 1 0
+  writeMeta (metas + 96) tokProg  0 0
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  mkt
+  writeAccountInfo (infos + 112) splitPda
+  writeAccountInfo (infos + 168) bufTok
+  writeAccountInfo (infos + 224) mint
+  writeAccountInfo (infos + 280) dexVault
+  writeAccountInfo (infos + 336) tokProg
+  writeInstruction buf (AccountView.keyPtr percProg) metas 7 data 9
+  let signersArr ← writeSplitSeeds sbuf recKeyPtr bump
+  let rc ← sysInvokeSignedC buf infos 7 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-- Outlined 7-account PDA-signed CPI into Core `DepositCollateral` (Op 6, VaultOps.lean:36-58)
+    `[dex(w), pfl(w), splitPda(s), srcTok(w), mint, dexVault(w), tokProg]`: any signer may deposit
+    into any portfolio of the Dex (the owner check is on withdraw only, VaultOps.lean:71). -/
+@[noinline] def cpiDepositCollateral (percProg dex pfl splitPda srcTok mint dexVault tokProg : AccountView)
+    (amount : UInt64) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 632
+  let metas := buf + 40
+  let infos := buf + 152
+  let data  := buf + 544
+  let sbuf  := buf + 560
+  storeU8  data 0 IxOp.depositCollateral
+  storeU64 data 1 amount
+  writeMeta metas        dex      1 0
+  writeMeta (metas + 16) pfl      1 0
+  writeMeta (metas + 32) splitPda 0 1
+  writeMeta (metas + 48) srcTok   1 0
+  writeMeta (metas + 64) mint     0 0
+  writeMeta (metas + 80) dexVault 1 0
+  writeMeta (metas + 96) tokProg  0 0
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  pfl
+  writeAccountInfo (infos + 112) splitPda
+  writeAccountInfo (infos + 168) srcTok
+  writeAccountInfo (infos + 224) mint
+  writeAccountInfo (infos + 280) dexVault
+  writeAccountInfo (infos + 336) tokProg
+  writeInstruction buf (AccountView.keyPtr percProg) metas 7 data 9
+  let signersArr ← writeSplitSeeds sbuf recKeyPtr bump
+  let rc ← sysInvokeSignedC buf infos 7 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-- Outlined 5-account PDA-signed CPI into BetaGate `RecordLaunch` (op 6):
+    `[gateCfg, permit(w), splitPda(s), mrec, mkt]`. `splitPda` is this launcher's `["lspl", mrec, bump]` PDA: only this
+    program can sign it, which is how the gate authenticates the caller (a replay or forgery by a third party is impossible).
+    (Merged from lane lean-co-beta-gate, beta-gate/launcher-gate-hook.patch.) -/
+@[noinline] def cpiRecordLaunch (gateProg gateCfg permit splitPda mrec mkt : AccountView)
+    (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 496
+  let metas := buf + 40
+  let infos := buf + 120
+  let data  := buf + 400
+  let sbuf  := buf + 408
+  storeU8 data 0 6
+  writeMeta metas        gateCfg  0 0
+  writeMeta (metas + 16) permit   1 0
+  writeMeta (metas + 32) splitPda 0 1
+  writeMeta (metas + 48) mrec     0 0
+  writeMeta (metas + 64) mkt      0 0
+  writeAccountInfo infos         gateCfg
+  writeAccountInfo (infos + 56)  permit
+  writeAccountInfo (infos + 112) splitPda
+  writeAccountInfo (infos + 168) mrec
+  writeAccountInfo (infos + 224) mkt
+  writeInstruction buf (AccountView.keyPtr gateProg) metas 5 data 1
+  let signersArr ← writeSplitSeeds sbuf recKeyPtr bump
+  let rc ← sysInvokeSignedC buf infos 5 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-! ### Instructions -/
+
+/-- Op 0 (`InitLauncher`): one-shot immutable launcher configuration.
+    Accounts (10): `0. cfg (W, S)` fresh 480 B owned by this program, `1. percProg`,
+    `2. dex` (Core `Dex` owned by `percProg`), `3. protocolOwner`, `4. insModuleProg`
+    (Toly's InsuranceModule), `5. oracleAdapterProg` (Toly's OracleAdapter), `6. vaultProg`
+    (Toly's PercolatorVault), v5: `7. launcherProg` (this program's account), `8. programData`
+    (its BPF-upgradeable ProgramData), `9. authority (S)` = its upgrade authority (F2).
+    Ix data (224 B): `[0, pad×7, protocolBps:u64, bufferBps:u64, minTradeFeeBps:u64,
+    bufCooldown:u64, bufDelay:u64, feedOwner0:32, feedOwner1:32, feedOwner2:32, gateCfg:32, lpBps:u64,
+    feedRelayProg:32, minLpLockup:u64]`. `gateCfg` (144..176) is the BetaGate pin (zero = no gate);
+    `feedRelayProg` (184..216) enables the FeedRelay oracle class (zero = off). -/
+def handleInitLauncher (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 10 && ix.len >= 224) Err.invalidInstructionData
+  let percProg      ← AccountView.nextCursor cfg
+  let dex           ← AccountView.nextCursor percProg
+  let protocolOwner ← AccountView.nextCursor dex
+  let imProg        ← AccountView.nextCursor protocolOwner
+  let oaProg        ← AccountView.nextCursor imProg
+  let pvProg        ← AccountView.nextCursor oaProg
+  let launcherProg  ← AccountView.nextCursor pvProg
+  let programData   ← AccountView.nextCursor launcherProg
+  let authority     ← AccountView.nextCursor programData
+  requireNonDup cfg; requireNonDup percProg; requireNonDup dex; requireNonDup protocolOwner
+  requireNonDup imProg; requireNonDup oaProg; requireNonDup pvProg
+  requireNonDup launcherProg; requireNonDup programData; requireNonDup authority
+  SolanaM.require (← AccountView.isSigner cfg) Err.missingRequiredSignature
+  SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
+  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
+  -- F2: only this program's upgrade authority creates cfgs, so every cfg owned by this program id is ours.
+  requireUpgradeAuthority launcherProg programData authority progId
+  checkCoreDex dex percProg
+  -- the pinned Toly programs are deployed programs; the protocol fee owner is a real key
+  SolanaM.require (← AccountView.isExecutable percProg) LErr.badParams
+  SolanaM.require (← AccountView.isExecutable imProg) LErr.badParams
+  SolanaM.require (← AccountView.isExecutable oaProg) LErr.badParams
+  SolanaM.require (← AccountView.isExecutable pvProg) LErr.badParams
+  SolanaM.require (!(← keyIsZero (AccountView.keyPtr protocolOwner))) LErr.badParams
+  let protocolBps    ← loadU64 ix.ptr 8
+  let bufferBps      ← loadU64 ix.ptr 16
+  let minTradeFeeBps ← loadU64 ix.ptr 24
+  let bufCooldown    ← loadU64 ix.ptr 32
+  let bufDelay       ← loadU64 ix.ptr 40
+  let lpBps          ← loadU64 ix.ptr 176
+  let minLpLockup    ← loadU64 ix.ptr 216
+  SolanaM.require (protocolBps <= BPS_DEN && bufferBps <= BPS_DEN - protocolBps &&
+                   lpBps <= BPS_DEN - protocolBps - bufferBps) LErr.badParams
+  SolanaM.require (minTradeFeeBps >= 1 && minTradeFeeBps <= 1000) LErr.badParams
+  SolanaM.require (bufCooldown <= InsuranceModule.MAX_COOLDOWN_SLOTS &&
+                   bufDelay <= InsuranceModule.MAX_WITHDRAW_DELAY_SLOTS) LErr.badParams
+  -- F4: the bound vault's lockup floor (closes the same-slot LP-donation skim)
+  SolanaM.require (minLpLockup >= LP_LOCKUP_FLOOR && minLpLockup <= PercolatorVault.MAX_PV_LOCKUP) LErr.badParams
+  let cData := AccountView.dataPtr cfg
+  zeroWords cData 0 (CfgOff.size >>> 3)
+  storeU32 cData CfgOff.magic MAGIC_LCFG
+  storeU8  cData CfgOff.version 5
+  pubkeyCopy (cData + CfgOff.percProg)          (AccountView.keyPtr percProg)
+  pubkeyCopy (cData + CfgOff.dex)               (AccountView.keyPtr dex)
+  pubkeyCopy (cData + CfgOff.quoteMint)         (AccountView.dataPtr dex + DexOff.quoteMint)
+  pubkeyCopy (cData + CfgOff.protocolOwner)     (AccountView.keyPtr protocolOwner)
+  pubkeyCopy (cData + CfgOff.insModuleProg)     (AccountView.keyPtr imProg)
+  pubkeyCopy (cData + CfgOff.oracleAdapterProg) (AccountView.keyPtr oaProg)
+  storeU64 cData CfgOff.protocolBps protocolBps
+  storeU64 cData CfgOff.bufferBps bufferBps
+  storeU64 cData CfgOff.minTradeFeeBps minTradeFeeBps
+  storeU64 cData CfgOff.bufCooldown bufCooldown
+  storeU64 cData CfgOff.bufDelay bufDelay
+  pubkeyCopy (cData + CfgOff.feedOwner0) (ix.ptr + 48)
+  pubkeyCopy (cData + CfgOff.feedOwner1) (ix.ptr + 80)
+  pubkeyCopy (cData + CfgOff.feedOwner2) (ix.ptr + 112)
+  -- BetaGate pin (ix data 144..176): the GateCfg account (owned by the gate program) every launch must pass; zero = no gate.
+  -- Pinning the cfg (not only the program) stops anyone from substituting their own open, uncapped GateCfg.
+  pubkeyCopy (cData + CfgOff.betaGateProg) (ix.ptr + 144)
+  pubkeyCopy (cData + CfgOff.vaultProg) (AccountView.keyPtr pvProg)
+  storeU64 cData CfgOff.lpBps lpBps
+  -- FeedRelay oracle class (ix data 184..216; zero = off)
+  pubkeyCopy (cData + CfgOff.feedRelayProg) (ix.ptr + 184)
+  storeU64 cData CfgOff.minLpLockup minLpLockup
+
+/-- Op 1 (`LaunchMarket`): create a Core market whose fees only this program can claim.
+    Accounts (9): `0. cfg (W)`, `1. mrec (W, S)` fresh 256 B owned by this program,
+    `2. creator (S)`, `3. percProg`, `4. dex (W)`, `5. mkt (W)` fresh 464 B owned by `percProg`,
+    `6. mint`, `7. oracleAuth`, `8. splitPda` (`["lspl", mrec, bump]`); when the cfg pins a BetaGate:
+    `9. gateProg`, `10. gateCfg`, `11. permit (W)`.
+    Ix data (184 B, `LaunchIx`). v5 (F5): `oracleAuth` must be `PDA[tag, oracleCfg, oracleBump]` under
+    Toly's OracleAdapter (`oracleClass 0`, tag "orac") or the pinned FeedRelay (`oracleClass 1`, tag "frly"),
+    so no wallet can ever push a price; `Activate` later accepts only that `oracleCfg`. -/
+def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 9 && ix.len >= LaunchIx.size) Err.invalidInstructionData
+  let mrec        ← AccountView.nextCursor cfg
+  let creator    ← AccountView.nextCursor mrec
+  let percProg   ← AccountView.nextCursor creator
+  let dex        ← AccountView.nextCursor percProg
+  let mkt        ← AccountView.nextCursor dex
+  let mint       ← AccountView.nextCursor mkt
+  let oracleAuth ← AccountView.nextCursor mint
+  let splitPda   ← AccountView.nextCursor oracleAuth
+  requireNonDup cfg; requireNonDup mrec; requireNonDup creator; requireNonDup percProg
+  requireNonDup dex; requireNonDup mkt; requireNonDup mint; requireNonDup oracleAuth
+  requireNonDup splitPda
+  SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
+  checkCfg cfg progId
+  -- `mrec` must sign (blocks a 2-tx front-run that binds someone else's record).
+  SolanaM.require (← AccountView.isSigner mrec) Err.missingRequiredSignature
+  SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mrec) progId) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen mrec) == RecOff.size) Err.invalidAccountData
+  SolanaM.require ((← loadU32 (AccountView.dataPtr mrec) 0) == 0) Err.accountAlreadyInitialized
+  SolanaM.require (← AccountView.isSigner creator) Err.missingRequiredSignature
+
+  let cData := AccountView.dataPtr cfg
+  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) LErr.progMismatch
+  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) LErr.dexMismatch
+  requireKeyEq (AccountView.keyPtr mint) (cData + CfgOff.quoteMint) LErr.mintMismatch
+  checkCoreDex dex percProg
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
+
+  let bump ← loadU8 ix.ptr LaunchIx.bump
+  verifySplitPda mrec splitPda bump progId
+  let tradeFeeBps ← loadU64 ix.ptr LaunchIx.tradeFeeBps
+  SolanaM.require (tradeFeeBps >= (← loadU64 cData CfgOff.minTradeFeeBps)) LErr.feeTooLow
+  -- Fronting is off (RC rule), so insurance has no withdraw role: `insuranceAuth = 0`.
+  SolanaM.require (← keyIsZero (ix.ptr + LaunchIx.insuranceAuth)) LErr.badInsuranceAuth
+  -- The buffer (first-loss, staker yield) belongs to Toly's InsuranceModule buffer pool of
+  -- THIS market with the launcher's cooldown/delay: nobody else can ever withdraw `B_m`.
+  verifyBufPoolPda (AccountView.keyPtr mkt) (← loadU64 cData CfgOff.bufCooldown)
+    (← loadU64 cData CfgOff.bufDelay) (← loadU8 ix.ptr LaunchIx.bufBump)
+    (cData + CfgOff.insModuleProg) (ix.ptr + LaunchIx.bufferAuth)
+  -- F5: oracleAuth = the PDA of a named oracle cfg under Toly's OracleAdapter (default) or our FeedRelay.
+  let oClass ← loadU8 ix.ptr LaunchIx.oracleClass
+  let oBump  ← loadU8 ix.ptr LaunchIx.oracleBump
+  SolanaM.require (!(← keyIsZero (ix.ptr + LaunchIx.oracleCfg))) LErr.badAdapter
+  -- (mutant: oracleAuth pin removed)
+
+  -- Core validates every risk parameter and the fresh market account (SimpleOps.lean:66-143).
+  cpiCreateMarket percProg dex mkt mint oracleAuth splitPda ix.ptr
+
+  -- Read back the birth fields this program relies on (written by Core, immutable from now on).
+  checkCoreMarket mkt percProg
+  let mData := AccountView.dataPtr mkt
+  requireKeyEq (mData + MktOff.dex) (AccountView.keyPtr dex) LErr.birthMismatch
+  requireKeyEq (mData + MktOff.rewardRecipient) (AccountView.keyPtr splitPda) LErr.birthMismatch
+  SolanaM.require ((← loadU16 mData MktOff.maxFrontBps) == 0) LErr.birthMismatch
+  SolanaM.require ((← loadU64 mData MktOff.tradeFeeBps) == tradeFeeBps) LErr.birthMismatch
+  requireKeyEq (mData + MktOff.bufferAuth) (ix.ptr + LaunchIx.bufferAuth) LErr.birthMismatch
+  SolanaM.require (← keyIsZero (mData + MktOff.insuranceAuth)) LErr.birthMismatch
+  let marketId ← loadU64 mData MktOff.marketId
+
+  let protocolBps ← loadU64 cData CfgOff.protocolBps
+  let rData := AccountView.dataPtr mrec
+  zeroWords rData 0 (RecOff.size >>> 3)
+  storeU32 rData RecOff.magic MAGIC_LREC
+  storeU8  rData RecOff.splitBump bump
+  pubkeyCopy (rData + RecOff.cfg)     (AccountView.keyPtr cfg)
+  pubkeyCopy (rData + RecOff.market)  (AccountView.keyPtr mkt)
+  pubkeyCopy (rData + RecOff.creator) (AccountView.keyPtr creator)
+  storeU64 rData RecOff.marketId marketId
+  storeU64 rData RecOff.protocolBps protocolBps
+  storeU64 rData RecOff.launchSlot (← getSlot)
+  storeU64 rData RecOff.tradeFeeBps tradeFeeBps
+  storeU64 rData RecOff.bufferBps (← loadU64 cData CfgOff.bufferBps)
+  storeU64 rData RecOff.lpBps (← loadU64 cData CfgOff.lpBps)
+  storeU8  rData RecOff.oracleClass oClass
+  pubkeyCopy (rData + RecOff.adapterCfg) (ix.ptr + LaunchIx.oracleCfg)
+  -- BetaGate hook (extra accounts `9. gateProg`, `10. gateCfg`, `11. permit (W)`): when a gate is pinned, the launch
+  -- must pass `RecordLaunch` (caps on the born market; permit when the gate is closed). Atomic with the launch.
+  if !(← keyIsZero (cData + CfgOff.betaGateProg)) then
+    SolanaM.require (n >= 12) Err.notEnoughAccountKeys
+    let gateProg ← AccountView.nextCursor splitPda
+    let gateCfg  ← AccountView.nextCursor gateProg
+    let permit   ← AccountView.nextCursor gateCfg
+    requireNonDup gateProg; requireNonDup gateCfg; requireNonDup permit
+    requireKeyEq (AccountView.keyPtr gateCfg) (cData + CfgOff.betaGateProg) LErr.gateMismatch   -- the pinned GateCfg
+    requireKeyEq (AccountView.keyPtr gateProg) (AccountView.ownerPtr gateCfg) LErr.gateMismatch  -- = the program that owns it
+    cpiRecordLaunch gateProg gateCfg permit splitPda mrec mkt (AccountView.keyPtr mrec) bump
+  let cnt ← checkedAdd64 (← loadU64 cData CfgOff.marketCount) 1
+  storeU64 cData CfgOff.marketCount cnt
+  log64 EVT_LAUNCH marketId protocolBps tradeFeeBps cnt
+
+/-- Op 2 (`Distribute`): permissionless split of everything accrued on a launched market.
+    Accounts (12): `0. cfg`, `1. mrec (W)`, `2. percProg`, `3. dex (W)`, `4. mkt (W)`,
+    `5. splitPda`, `6. mint`, `7. dexVault (W)`, `8. protocolTok (W)`, `9. creatorTok (W)`,
+    `10. tokProg`, `11. bufTok (W)` (token account of `splitPda`, transit for the buffer and LP
+    shares), `12. lpPfl (W)` (the bound vault portfolio; ignored while no vault is bound).
+    Ix data (1 B): `[2]`. -/
+def handleDistribute (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 13) Err.notEnoughAccountKeys
+  let mrec        ← AccountView.nextCursor cfg
+  let percProg    ← AccountView.nextCursor mrec
+  let dex         ← AccountView.nextCursor percProg
+  let mkt         ← AccountView.nextCursor dex
+  let splitPda    ← AccountView.nextCursor mkt
+  let mint        ← AccountView.nextCursor splitPda
+  let dexVault    ← AccountView.nextCursor mint
+  let protocolTok ← AccountView.nextCursor dexVault
+  let creatorTok  ← AccountView.nextCursor protocolTok
+  let tokProg     ← AccountView.nextCursor creatorTok
+  let bufTok      ← AccountView.nextCursor tokProg
+  let lpPfl       ← AccountView.nextCursor bufTok
+  requireNonDup cfg; requireNonDup mrec; requireNonDup percProg; requireNonDup dex
+  requireNonDup mkt; requireNonDup splitPda; requireNonDup mint; requireNonDup dexVault
+  requireNonDup protocolTok; requireNonDup creatorTok; requireNonDup tokProg; requireNonDup bufTok
+  requireNonDup lpPfl
+  SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
+  checkCfg cfg progId
+  checkRec mrec cfg progId
+  let cData := AccountView.dataPtr cfg
+  let rData := AccountView.dataPtr mrec
+  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) LErr.progMismatch
+  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) LErr.dexMismatch
+  requireKeyEq (AccountView.keyPtr mint) (cData + CfgOff.quoteMint) LErr.mintMismatch
+  requireKeyEq (AccountView.keyPtr mkt) (rData + RecOff.market) LErr.mktMismatch
+  checkCoreMarket mkt percProg
+  let mData := AccountView.dataPtr mkt
+  -- Same Core market instance as at birth, and its immutable recipient is our PDA.
+  SolanaM.require ((← loadU64 mData MktOff.marketId) == (← loadU64 rData RecOff.marketId)) LErr.mktMismatch
+  requireKeyEq (mData + MktOff.rewardRecipient) (AccountView.keyPtr splitPda) LErr.badSplitPda
+  SolanaM.require (!(← AccountView.isSigner splitPda)) LErr.badSplitPda
+  LeanSVM.Token2022.checkTokenOr2022ProgWithErr tokProg PErr.invalidTokenProg
+  checkDestTok protocolTok tokProg mint (cData + CfgOff.protocolOwner)
+  checkDestTok creatorTok tokProg mint (rData + RecOff.creator)
+  checkDestTok bufTok tokProg mint (AccountView.keyPtr splitPda)
+
+  -- v5 (F3/F6): split only the NEW accrual `a = rewardAccrued - heldLp` with the proven `plan*` functions.
+  -- An undeliverable leg never goes to the creator: the LP leg stays in Core (claimable only by `splitPda`)
+  -- until a vault is bound; on a RESOLVED/TOMBSTONED market (Op 24 refused, VaultOps.lean:191) the buffer
+  -- leg goes to the protocol.
+  let total ← loadU64 mData MktOff.rewardAccrued
+  let held  ← loadU64 rData RecOff.heldLp
+  let a ← checkedSub64 total held
+  let pb ← loadU64 rData RecOff.protocolBps
+  let bb ← loadU64 rData RecOff.bufferBps
+  let lb ← loadU64 rData RecOff.lpBps
+  SolanaM.require (pb <= BPS_DEN && bb <= BPS_DEN && lb <= BPS_DEN && pb + bb + lb <= BPS_DEN) LErr.badParams
+  let st ← loadU8 mData MktOff.status
+  let bufOk := st == STATUS_ACTIVE || st == STATUS_WINDDOWN
+  let lpOk := !(← keyIsZero (rData + RecOff.lpPortfolio))
+  if lpOk then
+    requireKeyEq (AccountView.keyPtr lpPfl) (rData + RecOff.lpPortfolio) LErr.badVault
+  SolanaM.require (a > 0 || (lpOk && held > 0)) LErr.nothingAccrued
+  let pAmt := planProtocol a pb bb bufOk
+  let bAmt := planBuffer a bb bufOk
+  let lAmt := planLpPay a held lb lpOk
+  let cAmt := planCreator a pb bb lb
+  let heldNew := planHeld a held lb lpOk
+  let bump ← loadU8 rData RecOff.splitBump
+  if pAmt > 0 then
+    cpiClaimReward percProg dex mkt splitPda mint dexVault protocolTok tokProg pAmt
+      (AccountView.keyPtr mrec) bump
+  if bAmt > 0 then
+    cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg bAmt
+      (AccountView.keyPtr mrec) bump
+    cpiDepositBuffer percProg dex mkt splitPda bufTok mint dexVault tokProg bAmt
+      (AccountView.keyPtr mrec) bump
+  if lAmt > 0 then
+    cpiClaimReward percProg dex mkt splitPda mint dexVault bufTok tokProg lAmt
+      (AccountView.keyPtr mrec) bump
+    cpiDepositCollateral percProg dex lpPfl splitPda bufTok mint dexVault tokProg lAmt
+      (AccountView.keyPtr mrec) bump
+  if cAmt > 0 then
+    cpiClaimReward percProg dex mkt splitPda mint dexVault creatorTok tokProg cAmt
+      (AccountView.keyPtr mrec) bump
+  -- Core debited exactly `pAmt + bAmt + lAmt + cAmt = a + held - heldNew` (VaultOps.lean:266, `plan_conserves`).
+  SolanaM.require ((← loadU64 mData MktOff.rewardAccrued) == heldNew) LErr.birthMismatch
+
+  storeU64 rData RecOff.heldLp heldNew
+  storeU64 rData RecOff.cumProtocol (← checkedAdd64 (← loadU64 rData RecOff.cumProtocol) pAmt)
+  storeU64 rData RecOff.cumBuffer   (← checkedAdd64 (← loadU64 rData RecOff.cumBuffer) bAmt)
+  storeU64 rData RecOff.cumLp       (← checkedAdd64 (← loadU64 rData RecOff.cumLp) lAmt)
+  storeU64 rData RecOff.cumCreator  (← checkedAdd64 (← loadU64 rData RecOff.cumCreator) cAmt)
+  let nd ← checkedAdd64 (← loadU64 rData RecOff.distributions) 1
+  storeU64 rData RecOff.distributions nd
+  log64 EVT_DISTRIBUTE pAmt bAmt cAmt nd
+  log64 EVT_LP_SHARE lAmt heldNew 0 nd
+
+/-- v4 oracle class: the market's `oracleAuth` is the PDA of a FeedRelay mode-1 cfg (FeedRelay.lean).
+    The relay cfg must be owned by the pinned FeedRelay program, bound to THIS market instance and
+    this Core, guarded by the protocol key (`protocolOwner`; production: Squads vault), its source owner
+    on the allowlist, and `mkt.oracleAuth == PDA["frly", relayCfg, pdaBump]` under the relay program. -/
+def checkRelayOracle (cData : Ptr) (relay mkt : AccountView) (mData : Ptr) (marketId : UInt64) :
+    SolanaM Unit := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr relay) (cData + CfgOff.feedRelayProg)) LErr.badRelay
+  SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) LErr.badRelay
+  let rData := AccountView.dataPtr relay
+  SolanaM.require ((← loadU32 rData FeedRelay.CfgOff.magic) == FeedRelay.MAGIC_FRLY) LErr.badRelay
+  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.mode) == 1) LErr.badRelay
+  requireKeyEq (rData + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) LErr.badRelay
+  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.marketId) == marketId) LErr.badRelay
+  requireKeyEq (rData + FeedRelay.CfgOff.percProg) (cData + CfgOff.percProg) LErr.badRelay
+  requireKeyEq (rData + FeedRelay.CfgOff.guardian) (cData + CfgOff.protocolOwner) LErr.badRelay
+  verifyPda3 FeedRelay.TAG_FRLY (AccountView.keyPtr relay) (← loadU8 rData FeedRelay.CfgOff.pdaBump)
+    (cData + CfgOff.feedRelayProg) (mData + MktOff.oracleAuth) LErr.badRelay
+  let so := rData + FeedRelay.CfgOff.sourceOwner
+  let ok0 ← allowEntry cData CfgOff.feedOwner0 so
+  let ok1 ← allowEntry cData CfgOff.feedOwner1 so
+  let ok2 ← allowEntry cData CfgOff.feedOwner2 so
+  SolanaM.require (ok0 || ok1 || ok2) LErr.feedNotAllowed
+
+/-- Op 3 (`Activate`): permissionless; marks a launched market `verified` once its two
+    remaining birth roles are Toly's companions, bound to THIS market:
+    - `mkt.oracleAuth == PDA_OA(["orac", adapterCfg, pdaBump])` of the pinned OracleAdapter,
+      the adapter is bound to `(percProg, mkt)` and its pinned feed owner is on the allowlist;
+    - `mkt.bufferAuth` is an initialized InsuranceModule buffer pool (`poolKind = 1`) of this
+      market instance with the launcher's cooldown/delay (IM wrote it, so its PDA is runtime-checked).
+    Accounts (5): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. adapterCfg`, `4. bufPool`. Ix data: `[3]`. -/
+def handleActivate (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 5) Err.notEnoughAccountKeys
+  let mrec    ← AccountView.nextCursor cfg
+  let mkt     ← AccountView.nextCursor mrec
+  let adp     ← AccountView.nextCursor mkt
+  let bufPool ← AccountView.nextCursor adp
+  requireNonDup cfg; requireNonDup mrec; requireNonDup mkt; requireNonDup adp; requireNonDup bufPool
+  SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
+  checkCfg cfg progId
+  checkRec mrec cfg progId
+  let cData := AccountView.dataPtr cfg
+  let rData := AccountView.dataPtr mrec
+  SolanaM.require ((← loadU8 rData RecOff.verified) == 0) LErr.alreadyActive
+  requireKeyEq (AccountView.keyPtr mkt) (rData + RecOff.market) LErr.mktMismatch
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (cData + CfgOff.percProg)) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
+  let mData := AccountView.dataPtr mkt
+  SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
+  let marketId ← loadU64 mData MktOff.marketId
+  SolanaM.require (marketId == (← loadU64 rData RecOff.marketId)) LErr.mktMismatch
+
+  -- Oracle: the cfg pinned at launch (F5), of the class pinned at launch: Toly's OracleAdapter (0) or a
+  -- FeedRelay mode-1 cfg (1). Both: bound to THIS market, allowed source owner.
+  requireKeyEq (AccountView.keyPtr adp) (rData + RecOff.adapterCfg) LErr.badAdapter
+  let isRelay := (← loadU8 rData RecOff.oracleClass) == 1
+  if isRelay then
+    checkRelayOracle cData adp mkt mData marketId
+  else
+    SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
+    SolanaM.require ((← AccountView.dataLen adp) >= OracleAdapter.AdpOff.size) LErr.badAdapter
+    let aData := AccountView.dataPtr adp
+    SolanaM.require ((← loadU32 aData OracleAdapter.AdpOff.magic) == OracleAdapter.MAGIC_ADAPTER) LErr.badAdapter
+    requireKeyEq (aData + OracleAdapter.AdpOff.market) (AccountView.keyPtr mkt) LErr.badAdapter
+    requireKeyEq (aData + OracleAdapter.AdpOff.percProg) (cData + CfgOff.percProg) LErr.badAdapter
+    verifyPda3 OracleAdapter.TAG_ORAC_AUTH (AccountView.keyPtr adp)
+      (← loadU8 aData OracleAdapter.AdpOff.pdaBump) (cData + CfgOff.oracleAdapterProg)
+      (mData + MktOff.oracleAuth) LErr.badAdapter
+    let fo := aData + OracleAdapter.AdpOff.feedOwner
+    let ok0 ← allowEntry cData CfgOff.feedOwner0 fo
+    let ok1 ← allowEntry cData CfgOff.feedOwner1 fo
+    let ok2 ← allowEntry cData CfgOff.feedOwner2 fo
+    SolanaM.require (ok0 || ok1 || ok2) LErr.feedNotAllowed
+
+  -- Buffer: the initialized IM buffer pool of this market instance.
+  requireKeyEq (AccountView.keyPtr bufPool) (mData + MktOff.bufferAuth) LErr.badBufferAuth
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr bufPool) (cData + CfgOff.insModuleProg)) LErr.badBufferAuth
+  SolanaM.require ((← AccountView.dataLen bufPool) == InsuranceModule.InsPoolOff.size) LErr.badBufferAuth
+  let pData := AccountView.dataPtr bufPool
+  SolanaM.require ((← loadU32 pData InsuranceModule.InsPoolOff.magic) == InsuranceModule.MAGIC_INS_POOL) LErr.badBufferAuth
+  SolanaM.require ((← loadU8 pData InsuranceModule.InsPoolOff.poolKind) == 1) LErr.badBufferAuth
+  requireKeyEq (pData + InsuranceModule.InsPoolOff.market) (AccountView.keyPtr mkt) LErr.badBufferAuth
+  SolanaM.require ((← loadU64 pData InsuranceModule.InsPoolOff.marketId) == marketId) LErr.badBufferAuth
+
+  storeU8 rData RecOff.verified (if isRelay then 2 else 1) -- 1 = OracleAdapter class, 2 = FeedRelay class (v4)
+  log64 EVT_ACTIVATE marketId 0 0 0
+
+/-- Op 4 (`BindVault`): one-shot, signed by the cfg's `protocolOwner` (v5, F1). Pins the Core portfolio of a
+    Toly `PercolatorVault` as the LP-share destination of a launched market. The vault must be owned by the
+    pinned vault program, bound to the same Core program and Dex, list this market's `marketId` in
+    its immutable `allowedMarkets` (PV:103, :469), and `lpPfl` must be its `vaultPortfolio` (PV:96).
+    v5 terms (F1/F4): public (`depositCap == 0`, PV:99) and `lockupSlots >= cfg.minLpLockup` (PV:98; enforced by
+    Toly's `WithdrawVault`, PV:1392-1393). LP legs held before the bind are paid at the next `Distribute`.
+    Accounts (6): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. pvVault`, `4. lpPfl`, `5. protocolOwner (S)`. Ix data: `[4]`. -/
+def handleBindVault (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 5) Err.notEnoughAccountKeys
+  let mrec  ← AccountView.nextCursor cfg
+  let mkt   ← AccountView.nextCursor mrec
+  let pv    ← AccountView.nextCursor mkt
+  let lpPfl ← AccountView.nextCursor pv
+  SolanaM.require (n >= 6) Err.notEnoughAccountKeys
+  let binder ← AccountView.nextCursor lpPfl
+  requireNonDup cfg; requireNonDup mrec; requireNonDup mkt; requireNonDup pv; requireNonDup lpPfl
+  requireNonDup binder
+  SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
+  checkCfg cfg progId
+  checkRec mrec cfg progId
+  let cData := AccountView.dataPtr cfg
+  let rData := AccountView.dataPtr mrec
+  -- F1: only the protocol (cfg.protocolOwner; production: a Squads vault) chooses the LP vault.
+  SolanaM.require (← AccountView.isSigner binder) LErr.notAuthorized
+  requireKeyEq (AccountView.keyPtr binder) (cData + CfgOff.protocolOwner) LErr.notAuthorized
+  SolanaM.require (← keyIsZero (rData + RecOff.lpPortfolio)) LErr.vaultAlreadyBound
+  requireKeyEq (AccountView.keyPtr mkt) (rData + RecOff.market) LErr.mktMismatch
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (cData + CfgOff.percProg)) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
+  let mData := AccountView.dataPtr mkt
+  SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
+  let marketId ← loadU64 mData MktOff.marketId
+  SolanaM.require (marketId == (← loadU64 rData RecOff.marketId)) LErr.mktMismatch
+
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr pv) (cData + CfgOff.vaultProg)) LErr.badVault
+  SolanaM.require ((← AccountView.dataLen pv) == PercolatorVault.PvOff.size) LErr.badVault
+  let vData := AccountView.dataPtr pv
+  SolanaM.require ((← loadU32 vData PercolatorVault.PvOff.magic) == PercolatorVault.MAGIC_PVAULT) LErr.badVault
+  requireKeyEq (vData + PercolatorVault.PvOff.percProg) (cData + CfgOff.percProg) LErr.badVault
+  requireKeyEq (vData + PercolatorVault.PvOff.dex) (cData + CfgOff.dex) LErr.badVault
+  requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) (AccountView.keyPtr lpPfl) LErr.badVault
+  -- F1/F4 vault terms: public, and deposits locked for at least `minLpLockup` slots.
+  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.depositCap) == 0) LErr.badVault
+  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.lockupSlots) >= (← loadU64 cData CfgOff.minLpLockup)) LErr.badVault
+  let cnt := (← loadU8 vData PercolatorVault.PvOff.allowedCount).toUInt64
+  let a := vData + PercolatorVault.PvOff.allowedMarkets
+  let h0 ← if cnt > 0 then pure ((← loadU64 a 0)  == marketId) else pure false
+  let h1 ← if cnt > 1 then pure ((← loadU64 a 8)  == marketId) else pure false
+  let h2 ← if cnt > 2 then pure ((← loadU64 a 16) == marketId) else pure false
+  let h3 ← if cnt > 3 then pure ((← loadU64 a 24) == marketId) else pure false
+  let h4 ← if cnt > 4 then pure ((← loadU64 a 32) == marketId) else pure false
+  let h5 ← if cnt > 5 then pure ((← loadU64 a 40) == marketId) else pure false
+  let h6 ← if cnt > 6 then pure ((← loadU64 a 48) == marketId) else pure false
+  let h7 ← if cnt > 7 then pure ((← loadU64 a 56) == marketId) else pure false
+  SolanaM.require (h0 || h1 || h2 || h3 || h4 || h5 || h6 || h7) LErr.badVault
+
+  pubkeyCopy (rData + RecOff.lpPortfolio) (AccountView.keyPtr lpPfl)
+  log64 EVT_BIND_VAULT marketId 0 0 0
+
+def dispatch (input : Ptr) : SolanaM Unit := do
+  let (_, _, ix, _) ← parseIxOnly input
+  SolanaM.require (ix.len >= 1) Err.invalidInstructionData
+  let op ← loadU8 ix.ptr 0
+  if op == 0 then handleInitLauncher input
+  else if op == 1 then handleLaunchMarket input
+  else if op == 2 then handleDistribute input
+  else if op == 3 then handleActivate input
+  else if op == 4 then handleBindVault input
+  else SolanaM.fail PErr.invalidInstruction
+
+def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
+  SolanaM.runEntry (dispatch input) s
+
+end Companions.Variants.NoOraclePin

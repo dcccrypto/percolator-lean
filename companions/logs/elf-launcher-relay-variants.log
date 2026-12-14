@@ -162,7 +162,7 @@ info: LeanSVM/Compiler/LowerControl.lean:1210:0: [Hygiene & Axiom Audit PASSED] 
 info: LeanSVM/Compiler/LowerReturn.lean:560:0: [Hygiene & Axiom Audit PASSED] 113 theorems under `LeanSVM.Compiler.LowerReturn.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
 ℹ [255/279] Replayed LeanSVM.Compiler.LowerHelperABI
 info: LeanSVM/Compiler/LowerHelperABI.lean:2769:0: [Hygiene & Axiom Audit PASSED] 267 theorems under `LeanSVM.Compiler.LowerHelperABI.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
-✔ [278/279] Built Companions.Variants.LRNoGuardian (1.8s)
+✔ [278/279] Built Companions.Variants.LRNoGuardian (1.9s)
 Build completed successfully (279 jobs).
 [lean-svm] Compiled Companions.Variants.LRNoGuardian.entrypoint (sBPF v3)
   instructions : 3870 (helpers: 31)
@@ -354,5 +354,5 @@ Build completed successfully (279 jobs).
   opt cert     : CERTIFIED (validateOptProgram = true, 153 verified pass steps)
   refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 31016 B, 0 unverified peephole rewrites)
   output       : build/launcher_lr_noallow.so
-e8e6c80ec9a87d22cc422c2605fa418e67260b1c107d98b568b23835c47cf2d4  build/launcher_lr_noallow.so
-1a5c86f0407710d5bf602e1f8adc8a335ee6795e397120d6552a8b12a3e019c6  build/launcher_lr_noguardian.so
+c04cf679f571ad603d4c628a55ad2aecfd79008e75c1542acd7f68fbbaabafc9  build/launcher_lr_noallow.so
+62483dcf82e1e27bb97245974c7aec29819861acd1d088e6a99da96b556ad90f  build/launcher_lr_noguardian.so

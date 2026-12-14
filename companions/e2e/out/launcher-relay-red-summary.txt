@@ -1,11 +1,11 @@
-== noguardian (1a5c86f0407710d5…): LAUNCHER-RELAY E2E: 23 ok / 2 failed
-   FAIL A1.guardian-is-not-protocol: relay guardian is a stranger, not the launcher's protocolOwner: LANDED, expected 918
-   FAIL A1.relay-bound-to-other-market: Activate market G with the relay cfg bound to market M: refused with 915 (want 918)
-== noallow (e8e6c80ec9a87d22…): LAUNCHER-RELAY E2E: 24 ok / 1 failed
+== noguardian (62483dcf82e1e27b…): LAUNCHER-RELAY E2E: 23 ok / 2 failed
+   FAIL A1.guardian-is-not-protocol: relay guardian is a stranger, not the launcher's protocolOwner: LANDED, expected 919
+   FAIL A1.relay-bound-to-other-market: Activate market G with the relay cfg bound to market M: refused with 915 (want 919)
+== noallow (c04cf679f571ad60…): LAUNCHER-RELAY E2E: 24 ok / 1 failed
    FAIL A2.source-owner-not-allowed: relay source owner (mock Pyth) not on this launcher's allowlist: LANDED, expected 914
 == v3-no-relay-class (72a4a31a3d2f3519…): LAUNCHER-RELAY E2E: 6 ok / 6 failed (fatal)
-   FAIL L0.init-v4-relay-pinned: launcher cfg 2kT1ESac…: feedRelayProg 11111111… pinned, OracleAdapter Ao1cR8iL… still pinned, source-owner allowlist = [mock Pyth owner]
-   FAIL A0.relay-not-initialised: Activate with a relay cfg that has no magic yet (owner = FeedRelay program, size ok): refused with 913 (want 918)
-   FAIL A1.guardian-is-not-protocol: relay guardian is a stranger, not the launcher's protocolOwner: refused with 913 (want 918)
-   FAIL A1.relay-bound-to-other-market: Activate market G with the relay cfg bound to market M: refused with 913 (want 918)
+   FAIL L0.init-v4-relay-pinned: launcher cfg 8rxsTtuA…: feedRelayProg 11111111… pinned, OracleAdapter 525KQior… still pinned, source-owner allowlist = [mock Pyth owner]
+   FAIL A0.relay-not-initialised: Activate with a relay cfg that has no magic yet (owner = FeedRelay program, size ok): refused with 913 (want 919)
+   FAIL A1.guardian-is-not-protocol: relay guardian is a stranger, not the launcher's protocolOwner: refused with 913 (want 919)
+   FAIL A1.relay-bound-to-other-market: Activate market G with the relay cfg bound to market M: refused with 913 (want 919)
    FAIL A2.source-owner-not-allowed: relay source owner (mock Pyth) not on this launcher's allowlist: refused with 913 (want 914)

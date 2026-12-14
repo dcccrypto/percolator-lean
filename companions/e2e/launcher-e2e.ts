@@ -1,5 +1,5 @@
 /**
- * L2 e2e (launcher v3): our Launcher + FeeSplitter companion next to Toly's deployed Lean stack (UNMODIFIED Core d8dee78) on a local
+ * L2 e2e (launcher v5; council lean-launcher-r1 rows F1-F5 are fail-first against the v3 ELF 72a4a31a): our Launcher + FeeSplitter companion next to Toly's deployed Lean stack (UNMODIFIED Core d8dee78) on a local
  * surfpool simnet. Uses Toly's percolator-cli builders/parsers for every Core instruction.
  *
  * Env: SOLANA_RPC_URL, V2_MANIFEST (Toly deploy manifest), LAUNCHER_ID, HOME (isolated; funder = $HOME/.config/solana/id.json,
@@ -15,15 +15,16 @@ import { TOKEN_PROGRAM_ID, createAccount as createTokAccount, mintTo, getAccount
 import {
   deriveDexVault, initPortfolio, depositCollateral, trade, refreshLeg, claimReward, deriveOracleAuth, adapterInit, adapterCrank,
 } from "../../work/percolator-cli-local/src/lean/instructions.js";
-import { pvInitVault, pvDeposit, parsePvVault, deriveVaultAuthority, PV_VAULT_SIZE, PV_RECEIPT_SIZE, PV_PORTFOLIO_SIZE } from "../../work/percolator-cli-local/src/lean/percolator-vault.js";
+import { pvInitVault, pvDeposit, pvWithdraw, parsePvVault, parsePvReceipt, deriveVaultAuthority, PV_VAULT_SIZE, PV_RECEIPT_SIZE, PV_PORTFOLIO_SIZE } from "../../work/percolator-cli-local/src/lean/percolator-vault.js";
 import { deriveInsPool, insInitPool, insDeposit, parseInsPool, MODULE_INS_RECEIPT_SIZE } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
 import { parseDex, parseMarket, parsePortfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
 import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, ADAPTER_CFG_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
 import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 import {
-  LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, distribute, activate, bindVault,
-  parseLauncherCfg, parseMarketRecord, LaunchParams,
+  LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE, MARKET_RECORD_SIZE_V3, LERR, deriveSplitPda, initLauncher, launchMarket, distribute, activate, bindVault,
+  parseLauncherCfg, parseMarketRecord, LaunchParams, isOurMarket,
 } from "../client/launcher.js";
+const PV_LOCKUP_ACTIVE = 501; // Toly PercolatorVault VErr.lockupActive (PercolatorVault.lean:67, :1393)
 
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
@@ -58,6 +59,15 @@ async function expectFail(id: string, ixs: TransactionInstruction[], signers: Ke
   }
 }
 async function rentFor(n: number) { return conn.getMinimumBalanceForRentExemption(n); }
+/** send with `payer` as the fee payer and only signer (a permissionless caller); null on success or the error text. */
+async function trySendFrom(payer: Keypair, ixs: TransactionInstruction[]): Promise<string | null> {
+  try { const tx = new Transaction().add(...ixs); tx.feePayer = payer.publicKey; await sendAndConfirmTransaction(conn, tx, [payer], { commitment: "confirmed" }); return null; }
+  catch (e: any) { return `${e?.message ?? e}`.slice(0, 200); }
+}
+/** send; returns null on success or the error text (never throws). */
+async function trySend(ixs: TransactionInstruction[], signers: Keypair[]): Promise<string | null> {
+  try { await send(ixs, signers); return null; } catch (e: any) { return `${e?.message ?? e}`.slice(0, 200); }
+}
 async function newProgAcct(owner: PublicKey, size: number) {
   const kp = Keypair.generate();
   return { kp, ix: SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: kp.publicKey, lamports: await rentFor(size), space: size, programId: owner }) };
@@ -87,22 +97,30 @@ async function main() {
   const protocolOwner = Keypair.generate(), creator = Keypair.generate(), alice = Keypair.generate(), bob = Keypair.generate();
   const stranger = Keypair.generate(), carol = Keypair.generate();
   const PROTOCOL_BPS = 2000n, BUFFER_BPS = 1200n, LP_BPS = 3200n, MIN_FEE = 5n; // = our Rust split v16_program.rs:1076-1091
+  const LP_LOCKUP = 150n; // cfg.minLpLockup (F4)
   // the feed Toly's own BTC market uses (Pyth PriceUpdateV2 on this simnet), read from his adapter cfg
   const tb = await acct(TOLY_BTC_ADP);
   const FEED_TYPE = tb[5], FEED = new PublicKey(tb.subarray(72, 104)), FEED_OWNER = new PublicKey(tb.subarray(128, 160)), FEED_ID = Buffer.from(tb.subarray(160, 192));
   console.log(`feed ${FEED.toBase58()} type ${FEED_TYPE} owner ${FEED_OWNER.toBase58()} (from Toly's BTC adapter ${TOLY_BTC_ADP.toBase58()})`);
-  const initIx = (cfgKey: PublicKey, o: Partial<{ protocolBps: bigint; bufferBps: bigint; lpBps: bigint; feedOwners: PublicKey[]; owner: PublicKey }> = {}) => initLauncher(LP, {
-    cfg: cfgKey, percolator: P, dex: DEX, protocolOwner: o.owner ?? protocolOwner.publicKey, insuranceModule: IM, oracleAdapter: OA, percolatorVault: PVP,
+  const initIx = (cfgKey: PublicKey, o: Partial<{ protocolBps: bigint; bufferBps: bigint; lpBps: bigint; feedOwners: PublicKey[]; owner: PublicKey; authority: PublicKey; im: PublicKey; minLpLockup: bigint }> = {}) => initLauncher(LP, {
+    cfg: cfgKey, percolator: P, dex: DEX, protocolOwner: o.owner ?? protocolOwner.publicKey, insuranceModule: o.im ?? IM, oracleAdapter: OA, percolatorVault: PVP,
     protocolBps: o.protocolBps ?? PROTOCOL_BPS, bufferBps: o.bufferBps ?? BUFFER_BPS, lpBps: o.lpBps ?? LP_BPS, minTradeFeeBps: MIN_FEE, bufCooldown: BUF_COOLDOWN, bufDelay: BUF_DELAY,
-    feedOwners: o.feedOwners ?? [FEED_OWNER] });
+    feedOwners: o.feedOwners ?? [FEED_OWNER], authority: o.authority ?? funder.publicKey, minLpLockup: o.minLpLockup ?? LP_LOCKUP });
   { const bad = await newProgAcct(LP, LAUNCHER_CFG_SIZE); await expectFail("L0.bps-sum-over-100pct", [bad.ix, initIx(bad.kp.publicKey, { protocolBps: 9500n, bufferBps: 600n, lpBps: 0n })], [bad.kp], LERR.badParams, "protocolBps 9500 + bufferBps 600 > 10000"); }
   { const bad = await newProgAcct(LP, LAUNCHER_CFG_SIZE); await expectFail("L0.lp-bps-over-100pct", [bad.ix, initIx(bad.kp.publicKey, { lpBps: 6801n })], [bad.kp], LERR.badParams, "protocol 2000 + buffer 1200 + lp 6801 > 10000"); }
+  // F2 (council r1 finding 2): only the launcher program's upgrade authority may create a cfg, so no attacker cfg exists under our program id
+  await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: stranger.publicKey, lamports: 200_000_000 })), [funder], { commitment: "confirmed" });
+  { const bad = await newProgAcct(LP, LAUNCHER_CFG_SIZE); await expectFail("L0.init-by-stranger", [bad.ix, initIx(bad.kp.publicKey, { authority: stranger.publicKey, owner: Keypair.generate().publicKey })], [bad.kp, stranger], LERR.notAuthorized, "a stranger (not the launcher upgrade authority) signs InitLauncher for a cfg whose protocolOwner is his own key"); }
+  { const bad = await newProgAcct(LP, LAUNCHER_CFG_SIZE); await expectFail("L0.fake-insurance-module", [bad.ix, initIx(bad.kp.publicKey, { im: stranger.publicKey })], [bad.kp], LERR.badParams, "insModuleProg = a wallet (not a deployed program)"); }
+  { const bad = await newProgAcct(LP, LAUNCHER_CFG_SIZE); await expectFail("L0.lp-lockup-below-floor", [bad.ix, initIx(bad.kp.publicKey, { minLpLockup: 10n })], [bad.kp], LERR.badParams, "minLpLockup 10 < floor 150 slots"); }
   const cfg = await newProgAcct(LP, LAUNCHER_CFG_SIZE);
   await send([cfg.ix, initIx(cfg.kp.publicKey)], [cfg.kp]);
   const c = parseLauncherCfg(await acct(cfg.kp.publicKey));
-  check("L0.init", c.version === 3 && c.lpBps === LP_BPS && c.percolatorVault.equals(PVP) && c.dex.equals(DEX) && c.percolator.equals(P) && c.quoteMint.equals(MINT) && c.protocolOwner.equals(protocolOwner.publicKey) && c.protocolBps === PROTOCOL_BPS && c.bufferBps === BUFFER_BPS && c.minTradeFeeBps === MIN_FEE
+  const V5 = c.version >= 5; // the program's ABI decides the record size (v3 ELF: 256 B records)
+  const REC_SIZE = V5 ? MARKET_RECORD_SIZE : MARKET_RECORD_SIZE_V3;
+  check("L0.init", c.version === 5 && c.minLpLockup === LP_LOCKUP && c.lpBps === LP_BPS && c.percolatorVault.equals(PVP) && c.dex.equals(DEX) && c.percolator.equals(P) && c.quoteMint.equals(MINT) && c.protocolOwner.equals(protocolOwner.publicKey) && c.protocolBps === PROTOCOL_BPS && c.bufferBps === BUFFER_BPS && c.minTradeFeeBps === MIN_FEE
     && c.insuranceModule.equals(IM) && c.oracleAdapter.equals(OA) && c.bufCooldown === BUF_COOLDOWN && c.bufDelay === BUF_DELAY && c.feedOwners[0].equals(FEED_OWNER),
-    `cfg ${cfg.kp.publicKey.toBase58()} v${c.version}: protocolBps ${c.protocolBps}, bufferBps ${c.bufferBps}, minTradeFeeBps ${c.minTradeFeeBps}, IM/OA pinned, buffer pool cooldown ${c.bufCooldown} delay ${c.bufDelay}`);
+    `cfg ${cfg.kp.publicKey.toBase58()} v${c.version} (signed by the upgrade authority): protocolBps ${c.protocolBps}, bufferBps ${c.bufferBps}, lpBps ${c.lpBps}, minLpLockup ${c.minLpLockup}, minTradeFeeBps ${c.minTradeFeeBps}, IM/OA/PV pinned, buffer pool cooldown ${c.bufCooldown} delay ${c.bufDelay}`);
   // accountAlreadyInitialized is a builtin ProgramError (not a custom code): check refused + cfg unchanged
   { let landed = true; try { await send([initIx(cfg.kp.publicKey, { owner: stranger.publicKey, protocolBps: 0n })], [cfg.kp]); } catch { landed = false; }
     const c2 = parseLauncherCfg(await acct(cfg.kp.publicKey));
@@ -113,16 +131,19 @@ async function main() {
     initPrice: 100_000_000n, imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 50n,
     maxOi: 10_000_000_000n, maxStaleness: 9000n, minMm: 1000n,
   };
-  type LOpts = { badSplit?: boolean; bufferAuth?: (mkt: PublicKey) => PublicKey; insuranceAuth?: PublicKey; cfgKey?: PublicKey };
+  type LOpts = { badSplit?: boolean; bufferAuth?: (mkt: PublicKey) => PublicKey; insuranceAuth?: PublicKey; cfgKey?: PublicKey;
+    oracleAuth?: (adp: PublicKey) => PublicKey; oracleCfg?: PublicKey; oracleClass?: 0 | 1 };
   const mkLaunch = async (p: LaunchParams, opts: LOpts = {}) => {
-    const rec = await newProgAcct(LP, MARKET_RECORD_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), adp = Keypair.generate();
+    const rec = await newProgAcct(LP, REC_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), adp = Keypair.generate();
     const [split, bump] = deriveSplitPda(LP, rec.kp.publicKey);
     const [splitPda, sBump] = opts.badSplit ? deriveSplitPda(LP, stranger.publicKey) : [split, bump];
     const [bufPool, bufBump] = deriveInsPool(IM, mkt.kp.publicKey, BUF_COOLDOWN, BUF_DELAY, 1);
-    const [oracleAuth] = deriveOracleAuth(OA, adp.publicKey);
+    const [adpAuth, oracleBump] = deriveOracleAuth(OA, adp.publicKey);
+    const oracleAuth = opts.oracleAuth ? opts.oracleAuth(adp.publicKey) : adpAuth;
     const bufferAuth = opts.bufferAuth ? opts.bufferAuth(mkt.kp.publicKey) : bufPool;
     const ixs = [rec.ix, mkt.ix, launchMarket(LP, { cfg: opts.cfgKey ?? cfg.kp.publicKey, record: rec.kp.publicKey, creator: creator.publicKey, percolator: P, dex: DEX, market: mkt.kp.publicKey, mint: MINT,
-      oracleAuth, splitPda, bump: sBump, bufBump, params: { ...p, bufferAuth, insuranceAuth: opts.insuranceAuth } })];
+      oracleAuth, splitPda, bump: sBump, bufBump, params: { ...p, bufferAuth, insuranceAuth: opts.insuranceAuth },
+      oracleCfg: opts.oracleCfg ?? adp.publicKey, oracleBump, oracleClass: opts.oracleClass ?? 0 })];
     return { rec, mkt, adp, split: splitPda, bump, bufPool, oracleAuth, ixs, signers: [rec.kp, mkt.kp, creator] };
   };
   /** Toly's own setup steps for a launched market: IM InitPool (buffer kind) and OracleAdapter InitAdapter. */
@@ -137,6 +158,10 @@ async function main() {
   { const t = await mkLaunch(params, { bufferAuth: (m) => deriveInsPool(IM, m, BUF_COOLDOWN, BUF_DELAY, 0)[0] }); await expectFail("L1.insurance-pool-as-buffer", t.ixs, t.signers, LERR.badBufferAuth, "bufferAuth = the IM *insurance* pool PDA"); }
   { const t = await mkLaunch(params, { insuranceAuth: stranger.publicKey }); await expectFail("L1.insurance-auth-set", t.ixs, t.signers, LERR.badInsuranceAuth, "insuranceAuth nonzero while fronting is off"); }
   { const t = await mkLaunch({ ...params, mmBps: 200n }); await expectFail("L1.core-validates-params", t.ixs, t.signers, 103, "mmBps below the 5-slot envelope: Core CreateMarket (via CPI) rejects 103"); }
+  // F5 (council r1 finding 5): oracleAuth is pinned at birth to the PDA of a named Toly OracleAdapter cfg (or a FeedRelay cfg when enabled)
+  { const t = await mkLaunch(params, { oracleAuth: () => stranger.publicKey }); await expectFail("L1.oracle-auth-wallet", t.ixs, t.signers, LERR.badAdapter, "oracleAuth = a wallet (could push any price before/without Activate)"); }
+  { const other = Keypair.generate().publicKey; const t = await mkLaunch(params, { oracleAuth: () => deriveOracleAuth(OA, other)[0] }); await expectFail("L1.oracle-auth-other-cfg", t.ixs, t.signers, LERR.badAdapter, "oracleAuth = OA PDA of another adapter cfg than the one named at launch"); }
+  { const t = await mkLaunch(params, { oracleClass: 1 }); await expectFail("L1.relay-class-off", t.ixs, t.signers, LERR.badAdapter, "oracle class 1 (FeedRelay) on a cfg without a FeedRelay program"); }
   const L = await mkLaunch(params);
   await send(L.ixs, L.signers);
   const MKT = L.mkt.kp.publicKey, REC = L.rec.kp.publicKey, SPLIT = L.split;
@@ -146,6 +171,11 @@ async function main() {
     `market ${MKT.toBase58()} id ${m0.marketId}: rewardRecipient = split PDA, oracleAuth = OA PDA ${L.oracleAuth.toBase58().slice(0, 8)}…, bufferAuth = IM buf_pool ${L.bufPool.toBase58().slice(0, 8)}…, insuranceAuth 0, maxFrontBps 0, Active`);
   check("L1.record", r0.market.equals(MKT) && r0.creator.equals(creator.publicKey) && r0.marketId === m0.marketId && r0.protocolBps === PROTOCOL_BPS && r0.bufferBps === BUFFER_BPS && r0.lpBps === LP_BPS && r0.lpPortfolio.equals(PublicKey.default) && r0.cfg.equals(cfg.kp.publicKey) && r0.splitBump === L.bump && r0.verified === 0,
     `record ${REC.toBase58()}: protocolBps ${r0.protocolBps}, bufferBps ${r0.bufferBps} (snapshots), marketId ${r0.marketId}, verified ${r0.verified}`);
+  check("L1.oracle-pinned-at-birth", r0.adapterCfg.equals(L.adp.publicKey) && r0.oracleClass === 0, `record.adapterCfg = ${r0.adapterCfg.toBase58().slice(0, 8)}… (want the launch's adapter cfg ${L.adp.publicKey.toBase58().slice(0, 8)}…), oracleClass ${r0.oracleClass}`);
+  { const recInfo = await conn.getAccountInfo(REC, "confirmed");
+    const ours = isOurMarket({ recordOwner: recInfo!.owner, recordData: recInfo!.data as Buffer, market: MKT, launcherId: LP, canonicalCfgs: [cfg.kp.publicKey] });
+    const foreign = isOurMarket({ recordOwner: recInfo!.owner, recordData: recInfo!.data as Buffer, market: MKT, launcherId: LP, canonicalCfgs: [Keypair.generate().publicKey] });
+    check("L1.client-labels-ours", ours.ours && !foreign.ours, `isOurMarket: canonical cfg -> ${ours.ours}; same record vs another canonical list -> ${foreign.ours} (${foreign.why})`); }
   check("L1.cfg-count", parseLauncherCfg(await acct(cfg.kp.publicKey)).marketCount === 1n, "cfg.marketCount == 1");
 
   // ---------------- A: Activate (oracle = Toly's adapter for THIS market with an allowed feed owner; buffer = initialized IM pool)
@@ -170,37 +200,14 @@ async function main() {
     await expectFail("A4.feed-owner-not-allowed", [actIx(L2.adp.publicKey, { cfgKey: cfg2.kp.publicKey, rec: L2.rec.kp.publicKey, mkt: L2.mkt.kp.publicKey, pool: L2.bufPool })], [], LERR.feedNotAllowed, "adapter feed owner (Pyth receiver) not on this launcher's allowlist");
   }
 
-  // ---------------- V: Toly's PercolatorVault for THIS market (allowedMarkets is immutable, so it is created after the launch), bound as LP-fee destination
-  const tokFor0 = async (owner: PublicKey) => createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" });
-  const mkPv = async (marketIds: bigint[]) => {
-    const vault = await newProgAcct(PVP, PV_VAULT_SIZE), pfl = await newProgAcct(P, PV_PORTFOLIO_SIZE);
-    const [auth] = deriveVaultAuthority(PVP, vault.kp.publicKey); const feeTok = await tokFor0(auth);
-    await send([vault.ix, pfl.ix, pvInitVault(PVP, { vault: vault.kp.publicKey, payer: funder.publicKey, dex: DEX, vaultPortfolio: pfl.kp.publicKey, vaultFeeTok: feeTok,
-      percolatorProgram: P, matcherProgram: OAM, lockupSlots: 0n, depositCap: 0n, minDeposit: 1_000_000n, allowedMarketIds: marketIds, withdrawDelaySlots: 0n })], [vault.kp, pfl.kp]);
-    return { vault: vault.kp.publicKey, pfl: pfl.kp.publicKey };
-  };
-  const bvIx = (pv: { vault: PublicKey; pfl: PublicKey }, pfl = pv.pfl) => bindVault(LP, { cfg: cfg.kp.publicKey, record: REC, market: MKT, vault: pv.vault, vaultPortfolio: pfl });
-  const PVx = await mkPv([m0.marketId + 1000n]); // lists another market id only
-  await expectFail("V0.vault-not-listing-market", [bvIx(PVx)], [], LERR.badVault, "PercolatorVault whose immutable allowedMarkets lacks this market");
-  const PV = await mkPv([m0.marketId]);
-  await expectFail("V0.portfolio-not-vaults", [bvIx(PV, PVx.pfl)], [], LERR.badVault, "portfolio of another vault");
-  await send([bvIx(PV)], []);
-  check("V1.bound", parseMarketRecord(await acct(REC)).lpPortfolio.equals(PV.pfl) && parsePvVault(await acct(PV.vault)).allowedMarketIds[0] === m0.marketId, `record.lpPortfolio = vault portfolio ${PV.pfl.toBase58().slice(0, 8)}…`);
-  await expectFail("V1.bind-twice", [bvIx(PV)], [], LERR.vaultAlreadyBound, "second BindVault");
-  const dave = Keypair.generate(); const daveTok = await tokFor0(dave.publicKey);
-  await mintTo(conn, funder, MINT, daveTok, funder, 100_000_000n, [], { commitment: "confirmed" });
-  const daveRec = await newProgAcct(PVP, PV_RECEIPT_SIZE), LP_DEP = 20_000_000n;
-  await send([daveRec.ix, pvDeposit(PVP, V, { vault: PV.vault, receipt: daveRec.kp.publicKey, owner: dave.publicKey, vaultPortfolio: PV.pfl, percolatorProgram: P, sourceToken: daveTok, amount: LP_DEP, receiptSigner: true })], [daveRec.kp, dave]);
-  const pvShares0 = parsePvVault(await acct(PV.vault)).totalShares, pvCap0 = parsePortfolio(await acct(PV.pfl)).capital;
-  check("V2.lp-deposited", pvCap0 === LP_DEP && pvShares0 > 0n, `dave deposited ${LP_DEP} into Toly's vault: portfolio capital ${pvCap0}, shares ${pvShares0}`);
-
   // token accounts: protocol + creator destinations, user funding
   const tokFor = async (owner: PublicKey) => createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" });
   const protoTok = await tokFor(protocolOwner.publicKey), creatorTok = await tokFor(creator.publicKey), strangerTok = await tokFor(stranger.publicKey);
-  const bufTok = await tokFor(SPLIT); // the splitter's own transit account for the buffer share
+  const bufTok = await tokFor(SPLIT); // the splitter's own transit account for the buffer and LP shares
   const aliceTok = await tokFor(alice.publicKey), bobTok = await tokFor(bob.publicKey), carolTok = await tokFor(carol.publicKey);
   for (const t of [aliceTok, bobTok, carolTok]) await mintTo(conn, funder, MINT, t, funder, 1_000_000_000n, [], { commitment: "confirmed" });
-  const dIx = (protocolTok: PublicKey, cTok: PublicKey, bTok: PublicKey = bufTok, lpPfl: PublicKey = PV.pfl) => distribute(LP, { cfg: cfg.kp.publicKey, record: REC, percolator: P, dex: DEX, market: MKT, splitPda: SPLIT, mint: MINT, dexVault: VAULT, protocolTok, creatorTok: cTok, tokenProgram: TOKEN_PROGRAM_ID, bufTok: bTok, lpPortfolio: lpPfl });
+  const NOT_BOUND = Keypair.generate().publicKey; // any distinct account while no vault is bound
+  const dIx = (protocolTok: PublicKey, cTok: PublicKey, bTok: PublicKey = bufTok, lpPfl: PublicKey = NOT_BOUND) => distribute(LP, { cfg: cfg.kp.publicKey, record: REC, percolator: P, dex: DEX, market: MKT, splitPda: SPLIT, mint: MINT, dexVault: VAULT, protocolTok, creatorTok: cTok, tokenProgram: TOKEN_PROGRAM_ID, bufTok: bTok, lpPortfolio: lpPfl });
 
   // ---------------- S: a staker (carol) takes first loss in Toly's buffer pool before any fee is earned
   const carolRec = await newProgAcct(IM, MODULE_INS_RECEIPT_SIZE), STAKE = 50_000_000n;
@@ -239,29 +246,106 @@ async function main() {
   await expectFail("D1.protocol-slot-wrong-owner", [dIx(strangerTok, creatorTok)], [], LERR.badDestination, "protocol share to a token account not owned by protocolOwner");
   await expectFail("D1.creator-slot-wrong-owner", [dIx(protoTok, strangerTok)], [], LERR.badDestination, "creator share to a token account not owned by the creator");
   await expectFail("D1.swapped-destinations", [dIx(creatorTok, protoTok)], [], LERR.badDestination, "protocol and creator destinations swapped");
-  await expectFail("D1.lp-portfolio-not-bound", [dIx(protoTok, creatorTok, bufTok, PVx.pfl)], [], LERR.badVault, "LP share to a portfolio other than the bound vault's");
   await expectFail("D1.buffer-transit-wrong-owner", [dIx(protoTok, creatorTok, strangerTok)], [], LERR.badDestination, "buffer transit account not owned by the split PDA");
 
-  // ---------------- D2: permissionless distribute (stranger pays), exact 3-way split, buffer donation, conservation
-  const before = { p: await tokBal(protoTok), c: await tokBal(creatorTok), bt: await tokBal(bufTok), d: parseDex(await acct(DEX)), vault: await tokBal(VAULT), buf: parseMarket(await acct(MKT)).buffer, lp: parsePortfolio(await acct(PV.pfl)).capital };
+  // ---------------- E: F3 (council r1 finding 3): Distribute BEFORE any vault is bound. The creator (who may run it) gets only its
+  // own 36%; the LP 32% stays held in Core (rewardAccrued, claimable only by the split PDA) and is counted in record.heldLp.
+  await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: creator.publicKey, lamports: 50_000_000 })), [funder], { commitment: "confirmed" });
   const A = parseMarket(await acct(MKT)).rewardAccrued;
-  await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: stranger.publicKey, lamports: 50_000_000 })), [funder], { commitment: "confirmed" });
-  await sendAndConfirmTransaction(conn, new Transaction().add(dIx(protoTok, creatorTok)), [stranger], { commitment: "confirmed" });
-  const after = { p: await tokBal(protoTok), c: await tokBal(creatorTok), bt: await tokBal(bufTok), d: parseDex(await acct(DEX)), vault: await tokBal(VAULT), buf: parseMarket(await acct(MKT)).buffer, lp: parsePortfolio(await acct(PV.pfl)).capital };
   const wantP = (A * PROTOCOL_BPS) / 10_000n, wantB = (A * BUFFER_BPS) / 10_000n, wantL = (A * LP_BPS) / 10_000n, wantC = A - wantP - wantB - wantL;
+  const e0 = { p: await tokBal(protoTok), c: await tokBal(creatorTok), bt: await tokBal(bufTok), d: parseDex(await acct(DEX)), buf: parseMarket(await acct(MKT)).buffer };
+  { const err = await trySendFrom(creator, [dIx(protoTok, creatorTok)]); // the creator itself runs (and pays for) it, before anyone binds a vault
+    const e1 = { p: await tokBal(protoTok), c: await tokBal(creatorTok), bt: await tokBal(bufTok), d: parseDex(await acct(DEX)), buf: parseMarket(await acct(MKT)).buffer };
+    const mE = parseMarket(await acct(MKT)), rE = parseMarketRecord(await acct(REC));
+    check("E1.creator-gets-only-its-share", err === null && e1.c - e0.c === wantC && e1.p - e0.p === wantP && e1.buf - e0.buf === wantB && e1.bt === e0.bt,
+      err ? `Distribute refused: ${err}` : `accrued ${A}, no vault bound: creator +${e1.c - e0.c} (want ${wantC} = 36%, NOT 68%), protocol +${e1.p - e0.p} (want ${wantP}), buffer +${e1.buf - e0.buf} (want ${wantB})`);
+    check("E1.lp-leg-held-in-core", mE.rewardAccrued === wantL && rE.heldLp === wantL && rE.cumLp === 0n && rE.cumCreator === wantC && rE.cumProtocol === wantP && rE.cumBuffer === wantB,
+      `rewardAccrued ${mE.rewardAccrued} == record.heldLp ${rE.heldLp} == floor(A*${LP_BPS}/1e4) ${wantL}; counters p ${rE.cumProtocol} b ${rE.cumBuffer} c ${rE.cumCreator} lp ${rE.cumLp}`); }
+  await conservation("E1.conservation");
+  await expectFail("E2.held-not-redistributed", [dIx(protoTok, creatorTok)], [], LERR.nothingAccrued, "Distribute again, nothing new and no vault: the held LP leg is not split again");
+
+  // ---------------- V: Toly's PercolatorVault for THIS market (allowedMarkets is immutable, so it is created after the launch), bound as LP-fee destination
+  const tokFor0 = async (owner: PublicKey) => createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" });
+  const mkPv = async (marketIds: bigint[], o: { lockupSlots?: bigint; depositCap?: bigint } = {}) => {
+    const vault = await newProgAcct(PVP, PV_VAULT_SIZE), pfl = await newProgAcct(P, PV_PORTFOLIO_SIZE);
+    const [auth] = deriveVaultAuthority(PVP, vault.kp.publicKey); const feeTok = await tokFor0(auth);
+    await send([vault.ix, pfl.ix, pvInitVault(PVP, { vault: vault.kp.publicKey, payer: funder.publicKey, dex: DEX, vaultPortfolio: pfl.kp.publicKey, vaultFeeTok: feeTok,
+      percolatorProgram: P, matcherProgram: OAM, lockupSlots: o.lockupSlots ?? LP_LOCKUP, depositCap: o.depositCap ?? 0n, minDeposit: 1_000_000n, allowedMarketIds: marketIds, withdrawDelaySlots: 0n })], [vault.kp, pfl.kp]);
+    return { vault: vault.kp.publicKey, pfl: pfl.kp.publicKey };
+  };
+  const bvIx = (pv: { vault: PublicKey; pfl: PublicKey }, signer: PublicKey = protocolOwner.publicKey, pfl = pv.pfl) => bindVault(LP, { cfg: cfg.kp.publicKey, record: REC, market: MKT, vault: pv.vault, vaultPortfolio: pfl, protocolOwner: signer });
+  for (const k of [protocolOwner, creator]) await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: k.publicKey, lamports: 50_000_000 })), [funder], { commitment: "confirmed" });
+  const PVx = await mkPv([m0.marketId + 1000n]); // lists another market id only
+  await expectFail("V0.vault-not-listing-market", [bvIx(PVx)], [protocolOwner], LERR.badVault, "PercolatorVault whose immutable allowedMarkets lacks this market");
+  const PV = await mkPv([m0.marketId]);                                 // the protocol's vault: public, lockup >= minLpLockup
+  const PVz = await mkPv([m0.marketId], { lockupSlots: 0n });           // a stranger's zero-lockup vault (same-slot skim, finding 4)
+  const PVpriv = await mkPv([m0.marketId], { depositCap: 1_000_000n }); // a private vault (depositCap = its own deposit only)
+  await expectFail("V0.portfolio-not-vaults", [bvIx(PV, protocolOwner.publicKey, PVx.pfl)], [protocolOwner], LERR.badVault, "portfolio of another vault");
+  // F1 (council r1 finding 1): BindVault needs protocolOwner's signature; a stranger or the creator cannot pre-empt it
+  await expectFail("V0.bind-by-stranger", [bvIx(PVz, stranger.publicKey)], [stranger], LERR.notAuthorized, "a stranger binds his own zero-lockup vault first (signing only for himself)");
+  await expectFail("V0.bind-by-creator", [bvIx(PVpriv, creator.publicKey)], [creator], LERR.notAuthorized, "the creator binds his own private vault");
+  await expectFail("V0.private-vault", [bvIx(PVpriv)], [protocolOwner], LERR.badVault, "protocolOwner binds a vault with depositCap > 0 (private)");
+  await expectFail("V0.zero-lockup-vault", [bvIx(PVz)], [protocolOwner], LERR.badVault, `protocolOwner binds a vault with lockupSlots 0 < minLpLockup ${LP_LOCKUP}`);
+  { const err = await trySend([bvIx(PV)], [protocolOwner]);
+    check("V1.bound-by-protocol", err === null && parseMarketRecord(await acct(REC)).lpPortfolio.equals(PV.pfl), err ? `protocolOwner BindVault refused: ${err}` : `record.lpPortfolio = protocol's vault portfolio ${PV.pfl.toBase58().slice(0, 8)}… (lockup ${LP_LOCKUP}, public)`); }
+  await expectFail("V1.bind-twice", [bvIx(PV)], [protocolOwner], LERR.vaultAlreadyBound, "second BindVault");
+  // whatever vault the program let through is the one the rest of the run uses (on the v3 ELF: the stranger's)
+  const boundPfl = parseMarketRecord(await acct(REC)).lpPortfolio;
+  const BV = [PV, PVz, PVpriv].find((x) => x.pfl.equals(boundPfl)) ?? PV;
+  const dave = Keypair.generate(); const daveTok = await tokFor0(dave.publicKey);
+  await mintTo(conn, funder, MINT, daveTok, funder, 100_000_000n, [], { commitment: "confirmed" });
+  const daveRec = await newProgAcct(PVP, PV_RECEIPT_SIZE), LP_DEP = 20_000_000n;
+  await send([daveRec.ix, pvDeposit(PVP, V, { vault: BV.vault, receipt: daveRec.kp.publicKey, owner: dave.publicKey, vaultPortfolio: BV.pfl, percolatorProgram: P, sourceToken: daveTok, amount: LP_DEP, receiptSigner: true })], [daveRec.kp, dave]);
+  const pvShares0 = parsePvVault(await acct(BV.vault)).totalShares, pvCap0 = parsePortfolio(await acct(BV.pfl)).capital;
+  check("V2.lp-deposited", pvCap0 === LP_DEP && pvShares0 > 0n, `dave deposited ${LP_DEP} into the bound vault: portfolio capital ${pvCap0}, shares ${pvShares0}`);
+
+  // ---------------- T5: more trading (new fees), with the held LP leg still in Core
+  await send([
+    refreshLeg(P, { dex: DEX, market: MKT, portfolio: pA.kp.publicKey }), refreshLeg(P, { dex: DEX, market: MKT, portfolio: pB.kp.publicKey }),
+    trade(P, { dex: DEX, market: MKT, longPortfolio: pA.kp.publicKey, longOwner: alice.publicKey, shortPortfolio: pB.kp.publicKey, shortOwner: bob.publicKey, mode: TRADE_MODE.OPEN, qty: QTY }),
+  ], [alice, bob]);
+  const heldNow = parseMarketRecord(await acct(REC)).heldLp;
+  const A2 = parseMarket(await acct(MKT)).rewardAccrued - heldNow;
+  check("T5.second-fees", A2 > 0n, `new accrual ${A2} on top of held LP ${heldNow}`);
+
+  // ---------------- SK: F4 (council r1 finding 4): same-slot deposit -> Distribute -> withdraw skim of the LP donation, in ONE transaction
+  { const eve = Keypair.generate(); const eveTok = await tokFor0(eve.publicKey); const EVE_DEP = 80_000_000n;
+    await mintTo(conn, funder, MINT, eveTok, funder, EVE_DEP, [], { commitment: "confirmed" });
+    const eveRec = await newProgAcct(PVP, PV_RECEIPT_SIZE);
+    const vv = parsePvVault(await acct(BV.vault)), cap = parsePortfolio(await acct(BV.pfl)).capital;
+    const eveShares = (EVE_DEP * vv.totalShares) / cap; // shares her deposit mints (flat vault: NAV = capital)
+    const err = await trySend([eveRec.ix,
+      pvDeposit(PVP, V, { vault: BV.vault, receipt: eveRec.kp.publicKey, owner: eve.publicKey, vaultPortfolio: BV.pfl, percolatorProgram: P, sourceToken: eveTok, amount: EVE_DEP, receiptSigner: true }),
+      dIx(protoTok, creatorTok, bufTok, BV.pfl),
+      pvWithdraw(PVP, V, { vault: BV.vault, receipt: eveRec.kp.publicKey, owner: eve.publicKey, vaultPortfolio: BV.pfl, percolatorProgram: P, destToken: eveTok, burnShares: eveShares })], [eveRec.kp, eve]);
+    const eveEnd = await tokBal(eveTok);
+    const m = err ? /custom program error: 0x([0-9a-f]+)/i.exec(err) : null; const code = m ? parseInt(m[1], 16) : null;
+    check("SK.same-slot-skim-refused", err !== null && code === PV_LOCKUP_ACTIVE && eveEnd === EVE_DEP,
+      err ? `eve's deposit+Distribute+withdraw tx refused with ${code ?? err.slice(0, 120)} (want ${PV_LOCKUP_ACTIVE} lockupActive, Toly PV:1393); eve still holds ${eveEnd}` : `SKIM LANDED: eve deposited ${EVE_DEP}, withdrew in the same slot, now holds ${eveEnd} (profit ${eveEnd - EVE_DEP} taken from the LP donation)`); }
+
+  // ---------------- D1 (bound): the LP share only to the bound portfolio
+  await expectFail("D1.lp-portfolio-not-bound", [dIx(protoTok, creatorTok, bufTok, PVx.pfl)], [], LERR.badVault, "LP share to a portfolio other than the bound vault's");
+
+  // ---------------- D2: permissionless distribute (stranger pays): exact 4-way split of the new accrual + release of the held LP leg
+  const before = { p: await tokBal(protoTok), c: await tokBal(creatorTok), bt: await tokBal(bufTok), d: parseDex(await acct(DEX)), vault: await tokBal(VAULT), buf: parseMarket(await acct(MKT)).buffer, lp: parsePortfolio(await acct(BV.pfl)).capital };
+  const held2 = parseMarketRecord(await acct(REC)).heldLp, A2b = parseMarket(await acct(MKT)).rewardAccrued - held2;
+  const err2 = await trySendFrom(stranger, [dIx(protoTok, creatorTok, bufTok, BV.pfl)]);
+  const after = { p: await tokBal(protoTok), c: await tokBal(creatorTok), bt: await tokBal(bufTok), d: parseDex(await acct(DEX)), vault: await tokBal(VAULT), buf: parseMarket(await acct(MKT)).buffer, lp: parsePortfolio(await acct(BV.pfl)).capital };
+  const wP2 = (A2b * PROTOCOL_BPS) / 10_000n, wB2 = (A2b * BUFFER_BPS) / 10_000n, wL2 = (A2b * LP_BPS) / 10_000n, wC2 = A2b - wP2 - wB2 - wL2;
   const m2 = parseMarket(await acct(MKT)), r2 = parseMarketRecord(await acct(REC));
-  check("D2.split-exact", after.p - before.p === wantP && after.c - before.c === wantC && after.buf - before.buf === wantB && after.lp - before.lp === wantL && after.bt === before.bt,
-    `accrued ${A}: protocol +${after.p - before.p} (want ${wantP}), buffer +${after.buf - before.buf} (want ${wantB}), vault LP +${after.lp - before.lp} (want floor(A*${LP_BPS}/1e4) = ${wantL}), creator +${after.c - before.c} (want ${wantC}); transit ${before.bt}->${after.bt}`);
-  check("D2.market-drained", m2.rewardAccrued === 0n && before.d.totalRewards - after.d.totalRewards === A && after.d.totalBuffer - before.d.totalBuffer === wantB && after.d.totalCapital - before.d.totalCapital === wantL
-    && before.vault - after.vault === wantP + wantC && before.d.vaultBalance - after.d.vaultBalance === wantP + wantC,
-    `rewardAccrued 0; Dex F -${before.d.totalRewards - after.d.totalRewards}, B +${after.d.totalBuffer - before.d.totalBuffer}, C +${after.d.totalCapital - before.d.totalCapital}, V -${before.d.vaultBalance - after.d.vaultBalance}, SPL vault -${before.vault - after.vault} (= protocol + creator)`);
-  check("D2.record-counters", r2.cumProtocol === wantP && r2.cumBuffer === wantB && r2.cumLp === wantL && r2.cumCreator === wantC && r2.distributions === 1n, `record cumProtocol ${r2.cumProtocol}, cumBuffer ${r2.cumBuffer}, cumLp ${r2.cumLp}, cumCreator ${r2.cumCreator}, distributions ${r2.distributions}`);
+  check("D2.split-exact", err2 === null && after.p - before.p === wP2 && after.c - before.c === wC2 && after.buf - before.buf === wB2 && after.lp - before.lp === held2 + wL2 && after.bt === before.bt,
+    err2 ? `Distribute refused: ${err2}` : `new ${A2b}: protocol +${after.p - before.p} (want ${wP2}), buffer +${after.buf - before.buf} (want ${wB2}), vault LP +${after.lp - before.lp} (want held ${held2} + floor(A2*${LP_BPS}/1e4) ${wL2}), creator +${after.c - before.c} (want ${wC2}); transit ${before.bt}->${after.bt}`);
+  check("D2.market-drained", m2.rewardAccrued === 0n && r2.heldLp === 0n && before.d.totalRewards - after.d.totalRewards === A2b + held2 && after.d.totalBuffer - before.d.totalBuffer === wB2 && after.d.totalCapital - before.d.totalCapital === held2 + wL2
+    && before.vault - after.vault === wP2 + wC2 && before.d.vaultBalance - after.d.vaultBalance === wP2 + wC2,
+    `rewardAccrued ${m2.rewardAccrued}, heldLp ${r2.heldLp}; Dex F -${before.d.totalRewards - after.d.totalRewards}, B +${after.d.totalBuffer - before.d.totalBuffer}, C +${after.d.totalCapital - before.d.totalCapital}, V -${before.d.vaultBalance - after.d.vaultBalance}, SPL vault -${before.vault - after.vault} (= protocol + creator)`);
+  const totP = wantP + wP2, totB = wantB + wB2, totL = wantL + wL2, totC = wantC + wC2;
+  check("D2.record-counters", r2.cumProtocol === totP && r2.cumBuffer === totB && r2.cumLp === totL && r2.cumCreator === totC && r2.distributions === 2n, `record cumProtocol ${r2.cumProtocol} (want ${totP}), cumBuffer ${r2.cumBuffer} (${totB}), cumLp ${r2.cumLp} (${totL}), cumCreator ${r2.cumCreator} (${totC}), distributions ${r2.distributions}`);
   { const sh = parseInsPool(await acct(L.bufPool)).totalShares;
-    check("D2.staker-yield", sh === sharesStart && after.buf === bufStart + wantB, `pool shares unchanged ${sh}; buffer per share ${bufStart}/${sh} -> ${after.buf}/${sh} (staker yield ${wantB})`); }
-  { const sh = parsePvVault(await acct(PV.vault)).totalShares;
-    check("D2.lp-yield", sh === pvShares0 && after.lp === pvCap0 + wantL, `vault shares unchanged ${sh}; vault capital ${pvCap0} -> ${after.lp} (LP yield ${wantL}, Toly pv_donation_attack_unprofitable case)`); }
+    check("D2.staker-yield", sh === sharesStart && after.buf === bufStart + totB, `pool shares unchanged ${sh}; buffer ${bufStart} -> ${after.buf} (staker yield ${totB})`); }
+  { const sh = parsePvVault(await acct(BV.vault)).totalShares;
+    check("D2.lp-yield", sh === pvShares0 && after.lp === pvCap0 + totL, `vault shares unchanged ${sh}; vault capital ${pvCap0} -> ${after.lp} (LP yield ${totL}: both legs, the held one included; Toly pv_donation_attack_unprofitable case)`); }
   await conservation("D2.conservation-after-distribute");
-  await expectFail("D2.repeat-nothing", [dIx(protoTok, creatorTok)], [], LERR.nothingAccrued, "second Distribute with nothing new accrued");
+  await expectFail("D2.repeat-nothing", [dIx(protoTok, creatorTok, bufTok, BV.pfl)], [], LERR.nothingAccrued, "second Distribute with nothing new accrued");
 
   // ---------------- D3: dust: protocol share floors to 0 -> the zero share must be skipped (Core reads 0 as "all")
   const DUST_QTY = 1n; // notional ceil(1 * ~100.3e6 / 1e6) = 101 atoms -> fee ceil(101*10/1e4) = 1 per side -> accrued 2
@@ -272,18 +356,17 @@ async function main() {
   const Ad = parseMarket(await acct(MKT)).rewardAccrued;
   check("D3.dust-accrued", Ad === 2n * fee(DUST_QTY, newPrice, params.tradeFeeBps) && (Ad * PROTOCOL_BPS) / 10_000n === 0n && (Ad * BUFFER_BPS) / 10_000n === 0n && (Ad * LP_BPS) / 10_000n === 0n, `dust accrued ${Ad} atoms; protocol, buffer and LP shares floor to 0`);
   const bd = { p: await tokBal(protoTok), c: await tokBal(creatorTok) };
-  let dustLanded = true, dustErr = "";
-  try { await send([dIx(protoTok, creatorTok)], []); } catch (e: any) { dustLanded = false; dustErr = String(e?.message ?? e).slice(0, 200); }
+  const dustErr = await trySend([dIx(protoTok, creatorTok, bufTok, BV.pfl)], []);
   const ad = { p: await tokBal(protoTok), c: await tokBal(creatorTok) };
   const r3 = parseMarketRecord(await acct(REC));
-  check("D3.dust-split", dustLanded && ad.p === bd.p && ad.c - bd.c === Ad && parseMarket(await acct(MKT)).rewardAccrued === 0n && r3.cumProtocol === wantP && r3.cumBuffer === wantB && r3.cumLp === wantL && r3.cumCreator === wantC + Ad && r3.distributions === 2n,
-    dustLanded ? `protocol +${ad.p - bd.p} (want 0), creator +${ad.c - bd.c} (want ${Ad}); counters ${r3.cumProtocol}/${r3.cumCreator}/${r3.distributions}` : `Distribute REFUSED: ${dustErr}`);
+  check("D3.dust-split", dustErr === null && ad.p === bd.p && ad.c - bd.c === Ad && parseMarket(await acct(MKT)).rewardAccrued === 0n && r3.cumProtocol === totP && r3.cumBuffer === totB && r3.cumLp === totL && r3.cumCreator === totC + Ad && r3.distributions === 3n,
+    dustErr === null ? `protocol +${ad.p - bd.p} (want 0), creator +${ad.c - bd.c} (want ${Ad}); counters ${r3.cumProtocol}/${r3.cumCreator}/${r3.distributions}` : `Distribute REFUSED: ${dustErr}`);
 
   // ---------------- Z: whole-run conservation of the fee flow
-  const totalFees = A + Ad, bufEnd = parseMarket(await acct(MKT)).buffer;
-  const lpEnd = parsePortfolio(await acct(PV.pfl)).capital;
+  const totalFees = A + A2b + Ad, bufEnd = parseMarket(await acct(MKT)).buffer;
+  const lpEnd = parsePortfolio(await acct(BV.pfl)).capital;
   const received = (await tokBal(protoTok)) + (await tokBal(creatorTok)) + (bufEnd - bufStart) + (lpEnd - pvCap0);
-  check("Z.fees-conserved", received === totalFees && r3.cumProtocol + r3.cumBuffer + r3.cumLp + r3.cumCreator === totalFees, `fees accrued ${totalFees} == protocol+creator received + buffer + vault LP donated ${received} == record counters ${r3.cumProtocol + r3.cumBuffer + r3.cumLp + r3.cumCreator}`);
+  check("Z.fees-conserved", received === totalFees && r3.cumProtocol + r3.cumBuffer + r3.cumLp + r3.cumCreator === totalFees && r3.heldLp === 0n, `fees accrued ${totalFees} == protocol+creator received + buffer + vault LP donated ${received} == record counters ${r3.cumProtocol + r3.cumBuffer + r3.cumLp + r3.cumCreator}; held ${r3.heldLp}`);
   await conservation("Z.conservation-end");
 
   const failed = rows.filter((x) => !x.ok).length;

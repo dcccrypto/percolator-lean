@@ -1,9 +1,9 @@
 {
- "launcher": "4ZHuMjzpUto5XTDb6sKCLynuzKhgqX9fxTXf1KdgMtPw",
- "relay": "9bGx9uHUUbVcQt3d6NbuiYhpJkfJvo3EtqkXDYa7jrk6",
- "market": "CopDdsPdttE7ewmp5W3U8fb5V6dFUQWu1aAs2Ji5XeeM",
- "record": "FwvENxHeBra12wqoCLaumwCQWMb1uUmSMNAGNjndbgah",
- "relayCfg": "FUTvJozRzjdXNK8TiQUeJjAwZwK1inBH6F4VdWZncXeS",
+ "launcher": "31cFe1H4dzX3bq3ugjuhPDB79d2QPHuJePcAmbG266fw",
+ "relay": "BBBSXR6scZ6Fr98pmKS3EBKvFwGot5NvwPSbUQvGhfwK",
+ "market": "784QUz1bWEZY16Vxz38ujwsd6dHMKTTf8xRzuWqDgGHD",
+ "record": "FNwy8zTid8taEnwLJqyDNf5KFohdNNzpHGGj366fcRPC",
+ "relayCfg": "5jLSHUzNXhn3t7JJHDFkNm2m18gmvbkv6uCq2xHQWxko",
  "rows": [
   {
    "id": "C0.core-hash",
@@ -18,7 +18,7 @@
   {
    "id": "L0.init-v4-relay-pinned",
    "ok": true,
-   "detail": "launcher cfg 9Baf7dh6…: feedRelayProg 9bGx9uHU… pinned, OracleAdapter 2tAEk3Q5… still pinned, source-owner allowlist = [mock Pyth owner]"
+   "detail": "launcher cfg 3FebyGhZ…: feedRelayProg BBBSXR6s… pinned, OracleAdapter HZ8HqBcz… still pinned, source-owner allowlist = [mock Pyth owner]"
   },
   {
    "id": "L0.v3-init-data-still-works",
@@ -28,27 +28,27 @@
   {
    "id": "L1.launch-bound-to-relay-pda",
    "ok": true,
-   "detail": "market CopDdsPd… id 3: oracleAuth = PDA[\"frly\", relayCfg] ATX2exgW…, rewardRecipient = launcher split PDA, fundingCfg cap 100 bps/8h, tradeFeeBps 10"
+   "detail": "market 784QUz1b… id 3: oracleAuth = PDA[\"frly\", relayCfg] T8z17eGy…, rewardRecipient = launcher split PDA, fundingCfg cap 100 bps/8h, tradeFeeBps 10"
   },
   {
    "id": "A0.relay-not-initialised",
    "ok": true,
-   "detail": "Activate with a relay cfg that has no magic yet (owner = FeedRelay program, size ok): refused with 918 (want 918)"
+   "detail": "Activate with a relay cfg that has no magic yet (owner = FeedRelay program, size ok): refused with 919 (want 919)"
   },
   {
    "id": "A0.relay-init-mode1",
    "ok": true,
-   "detail": "FeedRelay cfg FUTvJozR… mode 1, bound to the launched market and Core, guardian = launcher protocolOwner"
+   "detail": "FeedRelay cfg 5jLSHUzN… mode 1, bound to the launched market and Core, guardian = launcher protocolOwner"
   },
   {
    "id": "A1.guardian-is-not-protocol",
    "ok": false,
-   "detail": "relay guardian is a stranger, not the launcher's protocolOwner: LANDED, expected 918"
+   "detail": "relay guardian is a stranger, not the launcher's protocolOwner: LANDED, expected 919"
   },
   {
    "id": "A1.relay-bound-to-other-market",
    "ok": false,
-   "detail": "Activate market G with the relay cfg bound to market M: refused with 915 (want 918)"
+   "detail": "Activate market G with the relay cfg bound to market M: refused with 915 (want 919)"
   },
   {
    "id": "A2.source-owner-not-allowed",
@@ -63,7 +63,7 @@
   {
    "id": "A4.activated-relay-class",
    "ok": true,
-   "detail": "record verified 2 (2 = FeedRelay class; OracleAdapter class stays 1), oracle cfg FUTvJozR…"
+   "detail": "record verified 2 (2 = FeedRelay class; OracleAdapter class stays 1), oracle cfg 5jLSHUzN…"
   },
   {
    "id": "A4.activate-twice",

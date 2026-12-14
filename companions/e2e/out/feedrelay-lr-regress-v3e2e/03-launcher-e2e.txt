@@ -1,10 +1,10 @@
-launcher e2e: RPC http://127.0.0.1:19279 core sk2g2VwAsS8igYxNRSHTo4VPev4isv9NzdnBgPcyBZL dex 3VsnKSAGkoFVueHciYJEHN4xDT6m3JeQrcntV8n3Go2S launcher DJuijZyWRw2yu5jP36NLERKauseVhSuqMB39vKbtm7J8
+launcher e2e: RPC http://127.0.0.1:19279 core 381uJ61BE7RXfC1bxpnXp8jkXXPiHjWoWrqxh7nbTUL6 dex 6QzqGJbzGso6tBktLXMaptXtRbtj9fPC8KAM9GgW8SGf launcher DC6DMs1bB3LV3dDa8eEXaBm2VoMF2J9Jds1Ba5G2u2r
 ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
-feed FfoH8a5e21SwJVWh2gAgSVn5LB2BjC9dTYDNoSs4K8MZ type 1 owner DfXeMgWFAVMqXewt1CBSu1wVjXvN79uaj8yvaemQnEcG (from Toly's BTC adapter DsTra84JFKf24APcyYMkpKs2a22zu8sxPEqyp7jGCHV2)
+feed 2sxf7BdtFyLocvBUuL6EBabixjU2oaET77csbcip5FgH type 1 owner DfXeMgWFAVMqXewt1CBSu1wVjXvN79uaj8yvaemQnEcG (from Toly's BTC adapter FPCn93edoMboPrvKUYbGnesa4tPB4YETT1eKvaQPJr2f)
 ok   L0.bps-sum-over-100pct: protocolBps 9500 + bufferBps 600 > 10000: refused with 907 (want 907)
 ok   L0.lp-bps-over-100pct: protocol 2000 + buffer 1200 + lp 6801 > 10000: refused with 907 (want 907)
-ok   L0.init: cfg DhDpJJzWHAziE8tR3LJfokQvhm4rr93cQ9eQT5aw2PQF v3: protocolBps 2000, bufferBps 1200, minTradeFeeBps 5, IM/OA pinned, buffer pool cooldown 0 delay 300
+ok   L0.init: cfg 4H442Eqf6vGe2wwdn8ZGb93yNFmqTXfUQ9pPoqC3vjk4 v3: protocolBps 2000, bufferBps 1200, minTradeFeeBps 5, IM/OA pinned, buffer pool cooldown 0 delay 300
 ok   L0.reinit-refused: second InitLauncher refused; cfg unchanged
 ok   L1.fee-below-floor: tradeFeeBps 4 < launcher floor 5: refused with 906 (want 906)
 ok   L1.foreign-split-pda: rewardRecipient not derived from this record: refused with 905 (want 905)
@@ -13,18 +13,18 @@ ok   L1.buffer-pool-wrong-delay: bufferAuth = IM buffer pool with delay 0 instea
 ok   L1.insurance-pool-as-buffer: bufferAuth = the IM *insurance* pool PDA: refused with 911 (want 911)
 ok   L1.insurance-auth-set: insuranceAuth nonzero while fronting is off: refused with 912 (want 912)
 ok   L1.core-validates-params: mmBps below the 5-slot envelope: Core CreateMarket (via CPI) rejects 103: refused with 103 (want 103)
-ok   L1.launch-birth: market CC5aK7pgvUxM3rDNNvA5FUGgN413ehMpUFXR93aRbtvJ id 3: rewardRecipient = split PDA, oracleAuth = OA PDA V5458cDN…, bufferAuth = IM buf_pool EJwUHatr…, insuranceAuth 0, maxFrontBps 0, Active
-ok   L1.record: record 2yA28HRJNUMrVp9JmKEK7GFgP7Hi6MAxbNNHbfYLbiyN: protocolBps 2000, bufferBps 1200 (snapshots), marketId 3, verified 0
+ok   L1.launch-birth: market DNQXZBNc8E1DmhBYZLRRkgbXFYUhGa3yCPyUsaU7nu7e id 3: rewardRecipient = split PDA, oracleAuth = OA PDA 7owg4sLo…, bufferAuth = IM buf_pool 7zfPhsfe…, insuranceAuth 0, maxFrontBps 0, Active
+ok   L1.record: record 82tvx8QSLpzFqUom2emT3H97E7DX8M6PdXs8szYVwtUE: protocolBps 2000, bufferBps 1200 (snapshots), marketId 3, verified 0
 ok   L1.cfg-count: cfg.marketCount == 1
 ok   A0.pool-not-created: Activate before Toly's IM InitPool created the buffer pool: refused with 911 (want 911)
-ok   A0.pool-created: IM buffer pool EJwUHatr… kind 1, delay 300, bound to market id 3
+ok   A0.pool-created: IM buffer pool 7zfPhsfe… kind 1, delay 300, bound to market id 3
 ok   A1.foreign-adapter: Activate with Toly's BTC adapter (bound to another market): refused with 913 (want 913)
-ok   A2.activated: record verified 1, adapterCfg AE7pdQgb…
+ok   A2.activated: record verified 1, adapterCfg 7VKbm2xQ…
 ok   A3.activate-twice: second Activate: refused with 915 (want 915)
 ok   A4.feed-owner-not-allowed: adapter feed owner (Pyth receiver) not on this launcher's allowlist: refused with 914 (want 914)
 ok   V0.vault-not-listing-market: PercolatorVault whose immutable allowedMarkets lacks this market: refused with 917 (want 917)
 ok   V0.portfolio-not-vaults: portfolio of another vault: refused with 917 (want 917)
-ok   V1.bound: record.lpPortfolio = vault portfolio 42WeDHaG…
+ok   V1.bound: record.lpPortfolio = vault portfolio APbx8fSb…
 ok   V1.bind-twice: second BindVault: refused with 916 (want 916)
 ok   V2.lp-deposited: dave deposited 20000000 into Toly's vault: portfolio capital 20000000, shares 20000000
 ok   S0.staked: carol staked 50000000 into the buffer pool: Market.buffer 50000000, pool shares 50000000

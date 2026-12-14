@@ -1,0 +1,72 @@
+launcher e2e: RPC http://127.0.0.1:18979 core 886newiK5bn62BRRrunXa6V31YXDZYfSvAV8UieJoiHP dex 9xb2SM7b93aNSddm1fV41fnMKtLjYMSyr4f5SJMAhYpK launcher 73vnn5oZYBGQgMTU1FQhN4V5f23U8JrzBpPuKb1Uvd6Z
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+feed GHwD8mXvmSQEhwckiYNJPCsZEXGVZHT2FXyuQkLePjH4 type 1 owner DfXeMgWFAVMqXewt1CBSu1wVjXvN79uaj8yvaemQnEcG (from Toly's BTC adapter HAsQUYxSsuw961FbT4JE8FRFswnQo49NLKLFYEiYwmJm)
+ok   L0.bps-sum-over-100pct: protocolBps 9500 + bufferBps 600 > 10000: refused with 907 (want 907)
+ok   L0.lp-bps-over-100pct: protocol 2000 + buffer 1200 + lp 6801 > 10000: refused with 907 (want 907)
+ok   L0.init-by-stranger: a stranger (not the launcher upgrade authority) signs InitLauncher for a cfg whose protocolOwner is his own key: refused with 919 (want 919)
+ok   L0.fake-insurance-module: insModuleProg = a wallet (not a deployed program): refused with 907 (want 907)
+ok   L0.lp-lockup-below-floor: minLpLockup 10 < floor 150 slots: refused with 907 (want 907)
+ok   L0.init: cfg 2auAJEa8TMzygkGe9w4HsjdeAav5AaxubFhUAY3pLXdN v5 (signed by the upgrade authority): protocolBps 2000, bufferBps 1200, lpBps 3200, minLpLockup 150, minTradeFeeBps 5, IM/OA/PV pinned, buffer pool cooldown 0 delay 300
+ok   L0.reinit-refused: second InitLauncher refused; cfg unchanged
+ok   L1.fee-below-floor: tradeFeeBps 4 < launcher floor 5: refused with 906 (want 906)
+ok   L1.foreign-split-pda: rewardRecipient not derived from this record: refused with 905 (want 905)
+ok   L1.foreign-buffer-auth: bufferAuth = a wallet (could withdraw the staker buffer): refused with 911 (want 911)
+ok   L1.buffer-pool-wrong-delay: bufferAuth = IM buffer pool with delay 0 instead of the launcher's 300: refused with 911 (want 911)
+ok   L1.insurance-pool-as-buffer: bufferAuth = the IM *insurance* pool PDA: refused with 911 (want 911)
+ok   L1.insurance-auth-set: insuranceAuth nonzero while fronting is off: refused with 912 (want 912)
+ok   L1.core-validates-params: mmBps below the 5-slot envelope: Core CreateMarket (via CPI) rejects 103: refused with 103 (want 103)
+ok   L1.oracle-auth-wallet: oracleAuth = a wallet (could push any price before/without Activate): refused with 913 (want 913)
+ok   L1.oracle-auth-other-cfg: oracleAuth = OA PDA of another adapter cfg than the one named at launch: refused with 913 (want 913)
+ok   L1.relay-class-off: oracle class 1 (FeedRelay) on a cfg without a FeedRelay program: refused with 913 (want 913)
+ok   L1.launch-birth: market ANk7NTBZePgWVSAJqZGEoa24MoKYhkZMdpvDotDiC7u5 id 3: rewardRecipient = split PDA, oracleAuth = OA PDA 9mMjhwY4…, bufferAuth = IM buf_pool 5hTKdsz7…, insuranceAuth 0, maxFrontBps 0, Active
+ok   L1.record: record JDZ2iLbF21vDo5i6mETL9jDFMfhyJuW6vrvxDFzcdgve: protocolBps 2000, bufferBps 1200 (snapshots), marketId 3, verified 0
+ok   L1.oracle-pinned-at-birth: record.adapterCfg = 4GpKyXV2… (want the launch's adapter cfg 4GpKyXV2…), oracleClass 0
+ok   L1.client-labels-ours: isOurMarket: canonical cfg -> true; same record vs another canonical list -> false (cfg is not a canonical launcher cfg)
+ok   L1.cfg-count: cfg.marketCount == 1
+ok   A0.pool-not-created: Activate before Toly's IM InitPool created the buffer pool: refused with 911 (want 911)
+ok   A0.pool-created: IM buffer pool 5hTKdsz7… kind 1, delay 300, bound to market id 3
+ok   A1.foreign-adapter: Activate with Toly's BTC adapter (bound to another market): refused with 913 (want 913)
+ok   A2.activated: record verified 1, adapterCfg 4GpKyXV2…
+ok   A3.activate-twice: second Activate: refused with 915 (want 915)
+ok   A4.feed-owner-not-allowed: adapter feed owner (Pyth receiver) not on this launcher's allowlist: refused with 914 (want 914)
+ok   S0.staked: carol staked 50000000 into the buffer pool: Market.buffer 50000000, pool shares 50000000
+ok   D0.nothing-accrued: Distribute on a fresh market: refused with 909 (want 909)
+ok   T0.conservation-after-deposits: SPL 2735000000 == V 2735000000 == C+I+R+F+B 2735000000 (F=760002)
+ok   T1.open-fee-accrued: alice long / bob short 10000000 at 100000000: rewardAccrued 2000000 == 2 x ceil fee 2000000; capital+lockedMm -2000000
+ok   T2.direct-claim-refused: creator signs Core ClaimReward on the launched market: refused with 102 (want 102)
+ok   T3.adapter-crank: Toly adapter crank (feed far above): mark 100000000 -> 100500000 (<= +50 bps clamp)
+ok   T4.conservation-after-trade: SPL 2735000000 == V 2735000000 == C+I+R+F+B 2735000000 (F=2760002)
+ok   D1.protocol-slot-wrong-owner: protocol share to a token account not owned by protocolOwner: refused with 908 (want 908)
+ok   D1.creator-slot-wrong-owner: creator share to a token account not owned by the creator: refused with 908 (want 908)
+ok   D1.swapped-destinations: protocol and creator destinations swapped: refused with 908 (want 908)
+ok   D1.buffer-transit-wrong-owner: buffer transit account not owned by the split PDA: refused with 908 (want 908)
+ok   E1.creator-gets-only-its-share: accrued 2000000, no vault bound: creator +720000 (want 720000 = 36%, NOT 68%), protocol +400000 (want 400000), buffer +240000 (want 240000)
+ok   E1.lp-leg-held-in-core: rewardAccrued 640000 == record.heldLp 640000 == floor(A*3200/1e4) 640000; counters p 400000 b 240000 c 720000 lp 0
+ok   E1.conservation: SPL 2733880000 == V 2733880000 == C+I+R+F+B 2733880000 (F=1400002)
+ok   E2.held-not-redistributed: Distribute again, nothing new and no vault: the held LP leg is not split again: refused with 909 (want 909)
+ok   V0.vault-not-listing-market: PercolatorVault whose immutable allowedMarkets lacks this market: refused with 917 (want 917)
+ok   V0.portfolio-not-vaults: portfolio of another vault: refused with 917 (want 917)
+FAIL V0.bind-by-stranger: a stranger binds his own zero-lockup vault first (signing only for himself): refused with 917 (want 919)
+FAIL V0.bind-by-creator: the creator binds his own private vault: refused with 917 (want 919)
+ok   V0.private-vault: protocolOwner binds a vault with depositCap > 0 (private): refused with 917 (want 917)
+ok   V0.zero-lockup-vault: protocolOwner binds a vault with lockupSlots 0 < minLpLockup 150: refused with 917 (want 917)
+ok   V1.bound-by-protocol: record.lpPortfolio = protocol's vault portfolio 4fxXc5Rd… (lockup 150, public)
+ok   V1.bind-twice: second BindVault: refused with 916 (want 916)
+ok   V2.lp-deposited: dave deposited 20000000 into the bound vault: portfolio capital 20000000, shares 20000000
+ok   T5.second-fees: new accrual 2010000 on top of held LP 640000
+ok   SK.same-slot-skim-refused: eve's deposit+Distribute+withdraw tx refused with 501 (want 501 lockupActive, Toly PV:1393); eve still holds 80000000
+ok   D1.lp-portfolio-not-bound: LP share to a portfolio other than the bound vault's: refused with 917 (want 917)
+ok   D2.split-exact: new 2010000: protocol +402000 (want 402000), buffer +241200 (want 241200), vault LP +1283200 (want held 640000 + floor(A2*3200/1e4) 643200), creator +723600 (want 723600); transit 0->0
+ok   D2.market-drained: rewardAccrued 0, heldLp 0; Dex F -2650000, B +241200, C +1283200, V -1125600, SPL vault -1125600 (= protocol + creator)
+ok   D2.record-counters: record cumProtocol 802000 (want 802000), cumBuffer 481200 (481200), cumLp 1283200 (1283200), cumCreator 1443600 (1443600), distributions 2
+ok   D2.staker-yield: pool shares unchanged 50000000; buffer 50000000 -> 50481200 (staker yield 481200)
+ok   D2.lp-yield: vault shares unchanged 20000000; vault capital 20000000 -> 21283200 (LP yield 1283200: both legs, the held one included; Toly pv_donation_attack_unprofitable case)
+ok   D2.conservation-after-distribute: SPL 2752754400 == V 2752754400 == C+I+R+F+B 2752754400 (F=760002)
+ok   D2.repeat-nothing: second Distribute with nothing new accrued: refused with 909 (want 909)
+ok   D3.dust-accrued: dust accrued 2 atoms; protocol, buffer and LP shares floor to 0
+ok   D3.dust-split: protocol +0 (want 0), creator +2 (want 2); counters 802000/1443602/3
+ok   Z.fees-conserved: fees accrued 4010002 == protocol+creator received + buffer + vault LP donated 4010002 == record counters 4010002; held 0
+ok   Z.conservation-end: SPL 2752754398 == V 2752754398 == C+I+R+F+B 2752754398 (F=760002)
+
+LAUNCHER E2E: 66 ok / 2 failed

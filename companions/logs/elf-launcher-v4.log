@@ -162,6 +162,7 @@ info: LeanSVM/Compiler/LowerControl.lean:1210:0: [Hygiene & Axiom Audit PASSED] 
 info: LeanSVM/Compiler/LowerReturn.lean:560:0: [Hygiene & Axiom Audit PASSED] 113 theorems under `LeanSVM.Compiler.LowerReturn.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
 ℹ [255/279] Replayed LeanSVM.Compiler.LowerHelperABI
 info: LeanSVM/Compiler/LowerHelperABI.lean:2769:0: [Hygiene & Axiom Audit PASSED] 267 theorems under `LeanSVM.Compiler.LowerHelperABI.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [278/279] Built Companions.Launcher (8.6s)
 Build completed successfully (279 jobs).
 [lean-svm] Compiled Companions.Launcher.entrypoint (sBPF v3)
   instructions : 3880 (helpers: 31)
@@ -175,5 +176,5 @@ Build completed successfully (279 jobs).
   opt cert     : CERTIFIED (validateOptProgram = true, 155 verified pass steps)
   refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 31376 B, 0 unverified peephole rewrites)
   output       : build/percolator_launcher_v4.so
-fff4b69652040f989e0c2f33265ba6ea4d4d549d24f7f81aec59546879a7d447  build/percolator_launcher_v4.so
+cd7965b21ef567cdf53d9ab646682caa91901c4eeb2bc4f08e57ecbb3cf7cc68  build/percolator_launcher_v4.so
    31376

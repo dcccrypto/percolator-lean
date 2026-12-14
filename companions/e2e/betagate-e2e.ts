@@ -18,13 +18,15 @@ import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 // the frozen launcher clients the hook is generated against (beta-gate/base): v3 @ ea35ca1 (default, ships) or v2 @ 3b8ac89 (LAUNCHER_V=2)
 import * as LC2 from "../beta-gate/base/launcher.v2-3b8ac89.js";
 import * as LC3 from "../beta-gate/base/launcher.v3-ea35ca1.js";
+// LAUNCHER_V=5: the shipped launcher (Companions/Launcher.lean v5, hook merged) and its live client
+import * as LC5 from "../client/launcher.js";
 import {
   GATE_CFG_SIZE, PERMIT_SIZE, GERR, LERR_GATE_MISMATCH, derivePermit, initGate, grantPermit, revokePermit, setCaps, setOpen, renounce, recordLaunch,
   withGatePin, withGate, parseGateCfg, parsePermit, Caps,
 } from "../client/betagate.js";
 
-const LV = process.env.LAUNCHER_V === "2" ? 2 : 3;
-const LC: any = LV === 2 ? LC2 : LC3;
+const LV = process.env.LAUNCHER_V === "2" ? 2 : process.env.LAUNCHER_V === "5" ? 5 : 3;
+const LC: any = LV === 2 ? LC2 : LV === 5 ? LC5 : LC3;
 const { LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE, deriveSplitPda, initLauncher, launchMarket, parseLauncherCfg, parseMarketRecord } = LC;
 type LaunchParams = LC3.LaunchParams;
 const RPC = process.env.SOLANA_RPC_URL!;
@@ -114,6 +116,7 @@ async function main() {
   // ---------------- launcher cfgs: one pinned to the gate, one without a gate (current behaviour must be preserved)
   const lIx = (cfgKey: PublicKey, gateCfg?: PublicKey) => {
     const ix = initLauncher(LP, { cfg: cfgKey, percolator: P, dex: DEX, protocolOwner: protocolOwner.publicKey, insuranceModule: IM, oracleAdapter: OA, percolatorVault: PVP, lpBps: 0n,
+      authority: funder.publicKey, // v5: the launcher upgrade authority signs (older clients ignore it)
       protocolBps: 2000n, bufferBps: 1000n, minTradeFeeBps: 5n, bufCooldown: BUF_COOLDOWN, bufDelay: BUF_DELAY, feedOwners: [] });
     return gateCfg ? withGatePin(ix, gateCfg) : ix;
   };
@@ -131,9 +134,9 @@ async function main() {
     const rec = await newProgAcct(LP, MARKET_RECORD_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), adp = Keypair.generate();
     const [splitPda, bump] = deriveSplitPda(LP, rec.kp.publicKey);
     const [bufPool, bufBump] = deriveInsPool(IM, mkt.kp.publicKey, BUF_COOLDOWN, BUF_DELAY, 1);
-    const [oracleAuth] = deriveOracleAuth(OA, adp.publicKey);
+    const [oracleAuth, oracleBump] = deriveOracleAuth(OA, adp.publicKey);
     let ix = launchMarket(LP, { cfg: o.cfgKey ?? LG, record: rec.kp.publicKey, creator: creator.publicKey, percolator: P, dex: DEX, market: mkt.kp.publicKey, mint: MINT,
-      oracleAuth, splitPda, bump, bufBump, params: { ...p, bufferAuth: bufPool } });
+      oracleAuth, splitPda, bump, bufBump, params: { ...p, bufferAuth: bufPool }, oracleCfg: adp.publicKey, oracleBump }); // v5: oracle pinned at launch
     if (!o.noGate) ix = withGate(ix, { gateProg: o.gateProg ?? GATE, gateCfg: o.gateCfg ?? GCFG, permit: o.permit ?? derivePermit(GATE, o.gateCfg ?? GCFG, creator.publicKey)[0] });
     return { rec, mkt, splitPda, ixs: [rec.ix, mkt.ix, ix], signers: [rec.kp, mkt.kp, creator] };
   };
