@@ -1,208 +1,312 @@
-✔ [270/271] Built Companions.Variants.RcLiftGated (3.3s)
+✔ [270/271] Built Companions.Variants.RcFlags2 (3.5s)
 Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcLiftGated.entrypoint (sBPF v3)
-  instructions : 9627 (helpers: 71)
-  .text size   : 77016 bytes
+[lean-svm] Compiled Companions.Variants.RcFlags2.entrypoint (sBPF v3)
+  instructions : 13152 (helpers: 77)
+  .text size   : 105216 bytes
   .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 395)
+  stack frame  : 3792 bytes (spills: 510)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 77352 bytes
+  ELF .so size : 105552 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 77352 B, 0 unverified peephole rewrites)
-  output       : build/risk_liftgated.so
-1fef02924ab24a5f19546cb16f870ec17da9ce185d2c261bbbe6bdac88f8476a  build/risk_liftgated.so
-   77352
-⚠ [270/271] Built Companions.Variants.RcLiftNoDustW (2.7s)
-warning: Companions/Variants/RcLiftNoDustW.lean:1281:6: Variable name `dustW` is not explicitly referenced.
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105552 B, 0 unverified peephole rewrites)
+  output       : build/risk_flags2.so
+b8aac6a420b76b7f2ff71c34de417f7ebccc1ef881653e5188249342a1a090c4  build/risk_flags2.so
+  105552
+⚠ [270/271] Built Companions.Variants.RcCureNoDust (3.3s)
+warning: Companions/Variants/RcCureNoDust.lean:2251:6: Variable name `lCap` is not explicitly referenced.
 
-  [apply] _dustW
-
-Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcLiftNoDustW.entrypoint (sBPF v3)
-  instructions : 9626 (helpers: 71)
-  .text size   : 77008 bytes
-  .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 394)
-  heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 77344 bytes
-  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
-  lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 77344 B, 0 unverified peephole rewrites)
-  output       : build/risk_liftnodustw.so
-6c995caa83ba8a9e8db9d8d3364aad9c1e6f4d0ee40afd4b89131a75012802d4  build/risk_liftnodustw.so
-   77344
-⚠ [270/271] Built Companions.Variants.RcLiftDustAll (3.0s)
-warning: Companions/Variants/RcLiftDustAll.lean:1790:6: Variable name `lpCap0` is not explicitly referenced.
-
-  [apply] _lpCap0
+  [apply] _lCap
 
 Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcLiftDustAll.entrypoint (sBPF v3)
-  instructions : 9579 (helpers: 71)
-  .text size   : 76632 bytes
+[lean-svm] Compiled Companions.Variants.RcCureNoDust.entrypoint (sBPF v3)
+  instructions : 13144 (helpers: 77)
+  .text size   : 105152 bytes
   .rodata size : 0 bytes
-  stack frame  : 2472 bytes (spills: 389)
+  stack frame  : 3792 bytes (spills: 509)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 76968 bytes
+  ELF .so size : 105488 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 76968 B, 0 unverified peephole rewrites)
-  output       : build/risk_liftdustall.so
-e0b42009e48d7fb810fbdb24a308d801459668ae222c46380cd92e43693b338d  build/risk_liftdustall.so
-   76968
-✔ [270/271] Built Companions.Variants.RcLiftNoQty (2.8s)
-Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcLiftNoQty.entrypoint (sBPF v3)
-  instructions : 9624 (helpers: 71)
-  .text size   : 76992 bytes
-  .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 395)
-  heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 77328 bytes
-  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
-  lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 77328 B, 0 unverified peephole rewrites)
-  output       : build/risk_liftnoqty.so
-8e242359900bb53533fc1c101863f1a7e85b6a2d2877766827d575c110af94ce  build/risk_liftnoqty.so
-   77328
-✔ [270/271] Built Companions.Variants.RcLiftNoCap (2.9s)
-Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcLiftNoCap.entrypoint (sBPF v3)
-  instructions : 9605 (helpers: 71)
-  .text size   : 76840 bytes
-  .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 395)
-  heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 77176 bytes
-  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
-  lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 77176 B, 0 unverified peephole rewrites)
-  output       : build/risk_liftnocap.so
-7fa2c8613abe1f5e15f0c6f838d3bc0e9e4ce7752d2007b7389aefaf40580d87  build/risk_liftnocap.so
-   77176
-✔ [270/271] Built Companions.Variants.RcLiftAnyDir (2.6s)
-Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcLiftAnyDir.entrypoint (sBPF v3)
-  instructions : 9624 (helpers: 71)
-  .text size   : 76992 bytes
-  .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 395)
-  heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 77328 bytes
-  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
-  lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 77328 B, 0 unverified peephole rewrites)
-  output       : build/risk_liftanydir.so
-c3ff4fce972b2f305cecbac51cd61cbecdd69aa3a6d1061fb56dd9fcb7446447  build/risk_liftanydir.so
-   77328
-✔ [270/271] Built Companions.Variants.RcLiftSpread (2.7s)
-Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcLiftSpread.entrypoint (sBPF v3)
-  instructions : 9624 (helpers: 71)
-  .text size   : 76992 bytes
-  .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 395)
-  heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 77328 bytes
-  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
-  lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 77328 B, 0 unverified peephole rewrites)
-  output       : build/risk_liftspread.so
-df625cd699b22ee6f94ae12e036bebf7da08462a9b5db8ade4038c1b73c840be  build/risk_liftspread.so
-   77328
-⚠ [270/271] Built Companions.Variants.RcLiftNoOwn (2.7s)
-warning: Companions/Variants/RcLiftNoOwn.lean:1792:6: Variable name `tCap0` is not explicitly referenced.
+  opt cert     : CERTIFIED (validateOptProgram = true, 400 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105488 B, 0 unverified peephole rewrites)
+  output       : build/risk_curenodust.so
+e888c25f98acffc52879fa21b22c620b6bf99fe7587fa1eca74fe26505f83651  build/risk_curenodust.so
+  105488
+⚠ [270/271] Built Companions.Variants.RcCureNoMin (3.3s)
+warning: Companions/Variants/RcCureNoMin.lean:2253:6: Variable name `rCap` is not explicitly referenced.
 
-  [apply] _tCap0
+  [apply] _rCap
 
 Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcLiftNoOwn.entrypoint (sBPF v3)
-  instructions : 9590 (helpers: 71)
-  .text size   : 76720 bytes
+[lean-svm] Compiled Companions.Variants.RcCureNoMin.entrypoint (sBPF v3)
+  instructions : 13148 (helpers: 77)
+  .text size   : 105184 bytes
   .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 392)
+  stack frame  : 3792 bytes (spills: 510)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 77056 bytes
+  ELF .so size : 105520 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 77056 B, 0 unverified peephole rewrites)
-  output       : build/risk_liftnoown.so
-f563b9f53ab78b30217c4a16b83d63ca3f1e1ee6197bb8ce9ff1c8513c596b8e  build/risk_liftnoown.so
-   77056
-✔ [270/271] Built Companions.Variants.RcLiftUtil (2.7s)
-Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcLiftUtil.entrypoint (sBPF v3)
-  instructions : 9625 (helpers: 71)
-  .text size   : 77000 bytes
-  .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 395)
-  heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 77336 bytes
-  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
-  lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 77336 B, 0 unverified peephole rewrites)
-  output       : build/risk_liftutil.so
-6d4ec7d1a0dfac403187f58a20ce8fe686b3891675d1b43b4b0dfdbd20734b12  build/risk_liftutil.so
-   77336
-✔ [270/271] Built Companions.Variants.RcNoGate (2.7s)
-Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcNoGate.entrypoint (sBPF v3)
-  instructions : 9059 (helpers: 68)
-  .text size   : 72472 bytes
-  .rodata size : 0 bytes
-  stack frame  : 2520 bytes (spills: 376)
-  heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 72808 bytes
-  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
-  lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 355 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 72808 B, 0 unverified peephole rewrites)
-  output       : build/risk_nogate.so
-96b2c0ab1fcc499b0a58f48faf800b4e626ad01d6588a2e765f61a135648464c  build/risk_nogate.so
-   72808
-✔ [270/271] Built Companions.Variants.RcNoImGate (2.8s)
-Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcNoImGate.entrypoint (sBPF v3)
-  instructions : 9453 (helpers: 69)
-  .text size   : 75624 bytes
-  .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 387)
-  heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 75960 bytes
-  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
-  lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 359 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 75960 B, 0 unverified peephole rewrites)
-  output       : build/risk_noimgate.so
-f541ef96416b25c0e229f05577de31d3c20cb099a772c6aa1c0331e5550eaeb5  build/risk_noimgate.so
-   75960
-⚠ [270/271] Built Companions.Variants.RcSpreadExit (2.7s)
-warning: Companions/Variants/RcSpreadExit.lean:1827:6: Variable name `exitQuote` is not explicitly referenced.
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105520 B, 0 unverified peephole rewrites)
+  output       : build/risk_curenomin.so
+f885125f02175a91b8b5cdfcc31332dc1aa25019ce3b6647114a916018633b29  build/risk_curenomin.so
+  105520
+⚠ [270/271] Built Companions.Variants.RcCureAnyRes (3.3s)
+warning: Companions/Variants/RcCureAnyRes.lean:2252:7: Variable name `rL` is not explicitly referenced.
 
-  [apply] _exitQuote
+  [apply] _rL
+
+warning: Companions/Variants/RcCureAnyRes.lean:2255:6: Variable name `oiL0` is not explicitly referenced.
+
+  [apply] _oiL0
+
+warning: Companions/Variants/RcCureAnyRes.lean:2256:6: Variable name `oiS0` is not explicitly referenced.
+
+  [apply] _oiS0
 
 Build completed successfully (271 jobs).
-[lean-svm] Compiled Companions.Variants.RcSpreadExit.entrypoint (sBPF v3)
-  instructions : 9572 (helpers: 71)
-  .text size   : 76576 bytes
+[lean-svm] Compiled Companions.Variants.RcCureAnyRes.entrypoint (sBPF v3)
+  instructions : 13132 (helpers: 77)
+  .text size   : 105056 bytes
   .rodata size : 0 bytes
-  stack frame  : 2480 bytes (spills: 394)
+  stack frame  : 3792 bytes (spills: 507)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 76912 bytes
+  ELF .so size : 105392 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 76912 B, 0 unverified peephole rewrites)
-  output       : build/risk_spreadexit.so
-8bf91da44a3d2eaf561fa4f108b23ff549b0cce38cf24d9a154f08d572747d06  build/risk_spreadexit.so
-   76912
+  opt cert     : CERTIFIED (validateOptProgram = true, 395 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105392 B, 0 unverified peephole rewrites)
+  output       : build/risk_cureanyres.so
+c10f9d1d299cf61663846fb2fc821b444e3cec1c4c39b14233fddc887851924f  build/risk_cureanyres.so
+  105392
+⚠ [270/271] Built Companions.Variants.RcCureActive (3.4s)
+warning: Companions/Variants/RcCureActive.lean:2249:6: Variable name `active` is not explicitly referenced.
+
+  [apply] _active
+
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcCureActive.entrypoint (sBPF v3)
+  instructions : 13154 (helpers: 77)
+  .text size   : 105232 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105568 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105568 B, 0 unverified peephole rewrites)
+  output       : build/risk_cureactive.so
+b2d9ec8c23d1a16539cac64449cd9ad884f73d897b3c946d15c8d800b6ff9877  build/risk_cureactive.so
+  105568
+✔ [270/271] Built Companions.Variants.RcSinkMax (3.4s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcSinkMax.entrypoint (sBPF v3)
+  instructions : 13156 (helpers: 77)
+  .text size   : 105248 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105584 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105584 B, 0 unverified peephole rewrites)
+  output       : build/risk_sinkmax.so
+ab8765e783866a9ee3c942c2b1ddd7d738fc204252679967b8ecfd369e2ea62c  build/risk_sinkmax.so
+  105584
+⚠ [270/271] Built Companions.Variants.RcSinkAnyRes (3.4s)
+warning: Companions/Variants/RcSinkAnyRes.lean:2320:6: Variable name `oiL0` is not explicitly referenced.
+
+  [apply] _oiL0
+
+warning: Companions/Variants/RcSinkAnyRes.lean:2321:6: Variable name `oiS0` is not explicitly referenced.
+
+  [apply] _oiS0
+
+warning: Companions/Variants/RcSinkAnyRes.lean:2330:7: Variable name `tL2` is not explicitly referenced.
+
+  [apply] _tL2
+
+warning: Companions/Variants/RcSinkAnyRes.lean:2331:7: Variable name `rL2` is not explicitly referenced.
+
+  [apply] _rL2
+
+warning: Companions/Variants/RcSinkAnyRes.lean:2331:12: Variable name `rR2` is not explicitly referenced.
+
+  [apply] _rR2
+
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcSinkAnyRes.entrypoint (sBPF v3)
+  instructions : 13069 (helpers: 77)
+  .text size   : 104552 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3760 bytes (spills: 505)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 104888 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 402 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 104888 B, 0 unverified peephole rewrites)
+  output       : build/risk_sinkanyres.so
+14df4b36d8d6a54aff2009311a79704551fb4ff98b933bd7238faf2d436d952f  build/risk_sinkanyres.so
+  104888
+⚠ [270/271] Built Companions.Variants.RcSinkRec (3.5s)
+warning: Companions/Variants/RcSinkRec.lean:2335:8: Variable name `burn` is not explicitly referenced.
+
+  [apply] _burn
+
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcSinkRec.entrypoint (sBPF v3)
+  instructions : 13137 (helpers: 77)
+  .text size   : 105096 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105432 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 396 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105432 B, 0 unverified peephole rewrites)
+  output       : build/risk_sinkrec.so
+dff2b963a59421f7aae50aaa596ca71c42669ed34c999d11971e55450dd586f1  build/risk_sinkrec.so
+  105432
+✔ [270/271] Built Companions.Variants.RcGiveNoDust (3.3s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcGiveNoDust.entrypoint (sBPF v3)
+  instructions : 13147 (helpers: 77)
+  .text size   : 105176 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105512 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105512 B, 0 unverified peephole rewrites)
+  output       : build/risk_givenodust.so
+e25388ce3cd8b9cc719985bf2283cbc2a054b417919fe02edf18f1531426bcc6  build/risk_givenodust.so
+  105512
+✔ [270/271] Built Companions.Variants.RcGiveFloor (3.4s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcGiveFloor.entrypoint (sBPF v3)
+  instructions : 13155 (helpers: 77)
+  .text size   : 105240 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105576 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105576 B, 0 unverified peephole rewrites)
+  output       : build/risk_givefloor.so
+705062e036ca4a4a93b43462bcc7379db1df17ab171f518fd668791593072fb3  build/risk_givefloor.so
+  105576
+✔ [270/271] Built Companions.Variants.RcGiveNoCov (3.3s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcGiveNoCov.entrypoint (sBPF v3)
+  instructions : 13142 (helpers: 77)
+  .text size   : 105136 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105472 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105472 B, 0 unverified peephole rewrites)
+  output       : build/risk_givenocov.so
+b23bfbc2fdfa078295686f26a6fce359fb2ba9a9cbb7fc702bed67af93de8144  build/risk_givenocov.so
+  105472
+⚠ [270/271] Built Companions.Variants.RcGiveActive (3.3s)
+warning: Companions/Variants/RcGiveActive.lean:2306:6: Variable name `active` is not explicitly referenced.
+
+  [apply] _active
+
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcGiveActive.entrypoint (sBPF v3)
+  instructions : 13151 (helpers: 77)
+  .text size   : 105208 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 509)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105544 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105544 B, 0 unverified peephole rewrites)
+  output       : build/risk_giveactive.so
+a96219fa5e270a473173be5c747de9c2a66747da946bd37059f345ec287c61da  build/risk_giveactive.so
+  105544
+⚠ [270/271] Built Companions.Variants.RcResOwner (3.7s)
+warning: Companions/Variants/RcResOwner.lean:2146:44: Variable name `rcPdaKey` is not explicitly referenced.
+
+  [apply] _rcPdaKey
+
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcResOwner.entrypoint (sBPF v3)
+  instructions : 13136 (helpers: 77)
+  .text size   : 105088 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105424 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105424 B, 0 unverified peephole rewrites)
+  output       : build/risk_resowner.so
+4dd1c2337a6bdbf8a1399d89f4df97fd01813fe2a06338c27cbd1c665e12e664  build/risk_resowner.so
+  105424
+✔ [270/271] Built Companions.Variants.RcResNotLp (3.3s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcResNotLp.entrypoint (sBPF v3)
+  instructions : 13142 (helpers: 77)
+  .text size   : 105136 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105472 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105472 B, 0 unverified peephole rewrites)
+  output       : build/risk_resnotlp.so
+44e8e2795441df4507f82ef118e79cde9ffd463a059658b4765a81a81fb2af87  build/risk_resnotlp.so
+  105472
+✔ [270/271] Built Companions.Variants.RcSeedQty (3.3s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcSeedQty.entrypoint (sBPF v3)
+  instructions : 13150 (helpers: 77)
+  .text size   : 105200 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105536 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105536 B, 0 unverified peephole rewrites)
+  output       : build/risk_seedqty.so
+dcf58419cff0fe4713eb1f025b7dfef69d55c2520fa83f07ebd6c816b6d1648e  build/risk_seedqty.so
+  105536
+✔ [270/271] Built Companions.Variants.RcSeedCap (3.3s)
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcSeedCap.entrypoint (sBPF v3)
+  instructions : 13144 (helpers: 77)
+  .text size   : 105152 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 510)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105488 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 399 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105488 B, 0 unverified peephole rewrites)
+  output       : build/risk_seedcap.so
+070be0d535e47f55e4204f8d327865645db800b55e201c7380a96a6c70e3cf19  build/risk_seedcap.so
+  105488

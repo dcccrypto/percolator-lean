@@ -13,12 +13,14 @@ export const RC_CFG_SIZE = 464;
 export const RC_SEED = Buffer.from("plrc");
 export const REC_SEED = Buffer.from("plrt");
 export const REC_SIZE = 80;
-export const EVT_PLAN = 158; // log64 [158, kind (0 single, 1 split, 2 needs a lift, 3 ClearDeadLeg sweep, 4 none), q1, last order, taker raw burn]; v5 LIFT: [158, 5, dustExempt, qty, mark]
-/** v5 (council lean-risk-r5): the most a LIFT may trade, and the most the lifter's leg may hold after it (close cap, atoms). */
-export const LIFT_MAX = 3n;
+export const EVT_PLAN = 158; // log64 [158, kind (0 single, 1 split, 2 needs a cure first, 3 ClearDeadLeg sweep, 4 none), q1, last order, taker raw burn]
+export const EVT_RES = 160; // v6 reserve ops: [160, kind (0 init, 1 seed, 2 cure, 3 sink, 4 give), qty, side (1 long, 2 short), W after / reserve eff]
+/** v6 (council lean-risk-r6): reserve constants (Lean SINK_MAX, RES_MIN, RES_FLOOR, RES_SEED_MAX). */
+export const SINK_MAX = 4n, RES_MIN = 3n, RES_FLOOR = 256n, RES_SEED_MAX = 1000n;
 export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
   tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030, lpCapacity: 1031, recMismatch: 1032,
+  resMismatch: 1033,
 } as const;
 
 export function deriveRcPda(program: PublicKey, cfg: PublicKey): [PublicKey, number] {
@@ -54,10 +56,8 @@ export function initRisk(program: PublicKey, a: {
 /**
  * Op 1 Trade. v3 data `[1, takerBuys, 0, flags, pad4, qty @8, limitPx @16]`; flags bit 0 = reduce-only: the program clamps
  * qty to Core's close cap of the taker's leg (send `qty = 2n**64n - 1n` to close all) and refuses (1023) an order that does
- * not reduce. A reducing order of a leg the taker's record covers trades at exactly mark (no spread). v5 `lift` (flags 2):
- * a fill of ≤ LIFT_MAX atoms that grows the LP's leg (trade against the LP's side) or the taker's own Core-dust leg, at
- * mark, with no RC open gate; W-exempt when the grown leg is Core dust; the lifter's leg must end with close cap ≤ LIFT_MAX
- * (1023 otherwise). Use a fresh helper portfolio (client/risk-plan.ts `exitRoute` names the step; spec §2.6 R22). v2/v3 layout: `[cfg, percolator, dex, market, lp, rcPda, takerPfl, takerOwner(S,W), takerRec(W), systemProgram, +markets]`;
+ * not reduce. A reducing order of a leg the taker's record covers trades at exactly mark (no spread). `lift` sends flags 2
+ * (the v5 LIFT): v6 refuses it (1023); kept only so the e2e can show that. v2/v3 layout: `[cfg, percolator, dex, market, lp, rcPda, takerPfl, takerOwner(S,W), takerRec(W), systemProgram, +markets]`;
  * the record is derived here and created by the program on the portfolio's first RC fill (takerOwner pays rent).
  * `legacy: true` builds the v1 layout (no record accounts) for RED runs against the reviewed v1 ELFs only.
  */
@@ -75,6 +75,32 @@ export function trade(program: PublicKey, a: {
     ...(a.legacy ? [r(a.takerOwner, true)] : [w(a.takerOwner, true), w(rec), r(SystemProgram.programId)]),
     ...(a.markets ?? []).map((m) => w(m)),
   ] });
+}
+
+// ---------------- v6 reserves (council lean-risk-r6 veto): RC-owned inventory for OI-neutral exit steps ----------------
+/** Op 8 InitReserve `[cfg, percolator, dex(W), reserve(W, fresh Core portfolio account), rcPda]` (anyone; create the account
+ *  first: SystemProgram.createAccount(space = PORTFOLIO_SIZE, owner = Core)). Core Op 5 makes rcPda its owner. */
+export function initReserve(program: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; reserve: PublicKey; rcPda: PublicKey }) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([8]), keys: [r(a.cfg), r(a.percolator), w(a.dex), w(a.reserve), r(a.rcPda)] });
+}
+/** Op 9 Seed (anyone): `resLong` buys `qty` (≤ RES_SEED_MAX) from `resShort` at mark (Core mode 0 between two RC portfolios). */
+export function seed(program: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; rcPda: PublicKey; resLong: PublicKey; resShort: PublicKey; qty: bigint }) {
+  const d = Buffer.alloc(16); d.writeUInt8(9, 0); u64(d, 8, a.qty);
+  return new TransactionInstruction({ programId: program, data: d, keys: [r(a.cfg), r(a.percolator), w(a.dex), w(a.market), r(a.rcPda), w(a.resLong), w(a.resShort)] });
+}
+/** Op 10 Cure (permissionless, ACTIVE): a reserve on the side of the LP's Core-dust leg hands ONE atom into it (Core mode 2/3). */
+export function cure(program: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey; rcPda: PublicKey; reserve: PublicKey }) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([10]), keys: [r(a.cfg), r(a.percolator), w(a.dex), w(a.market), w(a.lpPortfolio), r(a.rcPda), w(a.reserve)] });
+}
+/** Op 11 ResTaker (the holder signs; her record must exist). `kind: "sink"` hands `min(qty, close cap)` ≤ SINK_MAX of her leg
+ *  into a reserve on her side or flat (`qty = 2n**64n - 1n` = all); `kind: "give"` takes ONE atom from a same-side reserve into
+ *  her own Core-dust leg (pass `markets` = her other legs' markets, each refreshed this slot: Core checks her IM). */
+export function resTaker(program: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; rcPda: PublicKey; reserve: PublicKey;
+  takerPortfolio: PublicKey; takerOwner: PublicKey; kind: "sink" | "give"; qty?: bigint; markets?: PublicKey[]; takerRec?: PublicKey }) {
+  const d = Buffer.alloc(16); d.writeUInt8(11, 0); d.writeUInt8(a.kind === "give" ? 1 : 0, 1); u64(d, 8, a.qty ?? (a.kind === "give" ? 1n : (1n << 64n) - 1n));
+  const rec = a.takerRec ?? deriveTakerRec(program, a.cfg, a.takerPortfolio)[0];
+  return new TransactionInstruction({ programId: program, data: d, keys: [w(a.cfg), r(a.percolator), w(a.dex), w(a.market), r(a.rcPda), w(a.reserve),
+    w(a.takerPortfolio), r(a.takerOwner, true), w(rec), ...(a.markets ?? []).map((m) => w(m))] });
 }
 
 /** Op 6 SyncRec (permissionless): clamp a record to its portfolio's live position. */
