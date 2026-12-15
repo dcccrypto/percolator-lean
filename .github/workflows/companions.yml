@@ -65,6 +65,9 @@ jobs:
       - name: FeedRelay ELF certified + hash
         working-directory: companions
         run: ./ci/check-feedrelay-elf.sh
+      - name: RiskController ELF certified + hash (== e2e/risk-elf.sha256, the ELF the RC e2e evidence ran on; council lean-risk-r6 #9)
+        working-directory: companions
+        run: ./ci/check-risk-elf.sh
       - name: FeedRelay root and launcher registry use one source-identity rule (kernel + live-call term check + native execution of the handlers; text only for the Pyth registration code and push PDA)
         working-directory: companions
         run: ./ci/check-identity-rule.sh
