@@ -13,7 +13,9 @@ export const RC_CFG_SIZE = 464;
 export const RC_SEED = Buffer.from("plrc");
 export const REC_SEED = Buffer.from("plrt");
 export const REC_SIZE = 80;
-export const EVT_PLAN = 158; // log64 [158, kind (0 single, 1 split, 2 grow sweep, 3 ClearDeadLeg sweep), q1, last order, taker raw burn]
+export const EVT_PLAN = 158; // log64 [158, kind (0 single, 1 split, 2 needs a lift, 3 ClearDeadLeg sweep, 4 none), q1, last order, taker raw burn]; v5 LIFT: [158, 5, dustExempt, qty, mark]
+/** v5 (council lean-risk-r5): the most a LIFT may trade, and the most the lifter's leg may hold after it (close cap, atoms). */
+export const LIFT_MAX = 3n;
 export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
   tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030, lpCapacity: 1031, recMismatch: 1032,
@@ -52,17 +54,20 @@ export function initRisk(program: PublicKey, a: {
 /**
  * Op 1 Trade. v3 data `[1, takerBuys, 0, flags, pad4, qty @8, limitPx @16]`; flags bit 0 = reduce-only: the program clamps
  * qty to Core's close cap of the taker's leg (send `qty = 2n**64n - 1n` to close all) and refuses (1023) an order that does
- * not reduce. A reducing order of a leg the taker's record covers trades at exactly mark (no spread). v2/v3 layout: `[cfg, percolator, dex, market, lp, rcPda, takerPfl, takerOwner(S,W), takerRec(W), systemProgram, +markets]`;
+ * not reduce. A reducing order of a leg the taker's record covers trades at exactly mark (no spread). v5 `lift` (flags 2):
+ * a fill of ≤ LIFT_MAX atoms that grows the LP's leg (trade against the LP's side) or the taker's own Core-dust leg, at
+ * mark, with no RC open gate; W-exempt when the grown leg is Core dust; the lifter's leg must end with close cap ≤ LIFT_MAX
+ * (1023 otherwise). Use a fresh helper portfolio (client/risk-plan.ts `exitRoute` names the step; spec §2.6 R22). v2/v3 layout: `[cfg, percolator, dex, market, lp, rcPda, takerPfl, takerOwner(S,W), takerRec(W), systemProgram, +markets]`;
  * the record is derived here and created by the program on the portfolio's first RC fill (takerOwner pays rent).
  * `legacy: true` builds the v1 layout (no record accounts) for RED runs against the reviewed v1 ELFs only.
  */
 export function trade(program: PublicKey, a: {
   cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey; rcPda: PublicKey;
   takerPortfolio: PublicKey; takerOwner: PublicKey; takerBuys: boolean; qty: bigint; limitPx?: bigint; markets?: PublicKey[];
-  takerRec?: PublicKey; legacy?: boolean; reduceOnly?: boolean; splitHint?: bigint;
+  takerRec?: PublicKey; legacy?: boolean; reduceOnly?: boolean; splitHint?: bigint; lift?: boolean;
 }) {
   // v4 (council lean-risk-r4): optional split hint u64 @24 (a first close size the RC tries before its own candidates; 0 = none)
-  const d = Buffer.alloc(a.splitHint ? 32 : 24); d.writeUInt8(1, 0); d.writeUInt8(a.takerBuys ? 1 : 0, 1); d.writeUInt8(a.reduceOnly ? 1 : 0, 3);
+  const d = Buffer.alloc(a.splitHint ? 32 : 24); d.writeUInt8(1, 0); d.writeUInt8(a.takerBuys ? 1 : 0, 1); d.writeUInt8(a.lift ? 2 : a.reduceOnly ? 1 : 0, 3);
   u64(d, 8, a.qty); u64(d, 16, a.limitPx ?? 0n); if (a.splitHint) u64(d, 24, a.splitHint);
   const rec = a.takerRec ?? deriveTakerRec(program, a.cfg, a.takerPortfolio)[0];
   return new TransactionInstruction({ programId: program, data: d, keys: [

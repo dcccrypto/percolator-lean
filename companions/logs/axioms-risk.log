@@ -25,6 +25,8 @@
 'Companions.RiskController.covered_long_close_W_noninc' depends on axioms: [propext, Quot.sound]
 'Companions.RiskController.covered_short_close_W_noninc' depends on axioms: [propext, Quot.sound]
 'Companions.RiskController.long_open_W' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.short_open_W' depends on axioms: [propext, Quot.sound]
+'Companions.RiskController.lift_W_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.RiskController.w_no_handoff' depends on axioms: [propext, Quot.sound]
 'Companions.RiskController.wGateOk_toNat' depends on axioms: [propext]
 'Companions.RiskController.wGate_admit_bound' depends on axioms: [propext]
@@ -41,3 +43,4 @@
 'Companions.RiskController.fee_ceil_split' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.RiskController.tieOk_nat' depends on axioms: [propext, Quot.sound]
 'Companions.RiskController.dialsOk_tie' depends on axioms: [propext, Quot.sound]
+axioms OK: 284 theorems, standard axioms only

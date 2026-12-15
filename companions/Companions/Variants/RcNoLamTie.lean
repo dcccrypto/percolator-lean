@@ -1,5 +1,5 @@
 /-
-  Companions.RiskController (v4)
+  Companions.RiskController (v5)
   The v2.2 growth controller (dynamic, capital-derived leverage and capacity) and the LevGuard
   tighten-only overlay, re-implemented as a companion over UNMODIFIED Toly Core (`percolator-lean`
   d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md.
@@ -30,13 +30,20 @@
         v2.2's `max(uL, uS)` (`w_no_handoff`). So the LP grows only through RC opens (v2.2 exclusivity for LP
         growth), and exits are never refused.
   - v4 (council lean-risk-r4): Core itself refuses some single mode-4 exits (103 when a mode-1/2/3 step would leave the
-    taker's or the LP's remaining leg with floor close cap 0, K:921-926 / K:1088; 121 when the hand-off must enter an LP
-    holding a close-cap-0 dust leg on the other side, K:1086-1087). A reducing order is therefore planned by an exact
+    taker's or the LP's remaining leg with floor close cap 0, K:921-926 / K:1092; 121 when the hand-off must enter an LP
+    holding a close-cap-0 dust leg on the other side, K:1082). A reducing order is therefore planned by an exact
     simulation of Core's netting (`simM0`/`simM1`/`simM23`/`simM4`, `planExit`): one order; or a split into two mode-4
     orders; or a dust sweep (ClearDeadLeg, Core Op 13, on WINDDOWN; or a 1-3 atom grow-then-close on ACTIVE). One Core
     fill per instruction (lean-svm TraceSpillSafe), so the two-step plans are multi-instruction routes in one transaction
     (client/risk-plan.ts `exitRoute`); reduce-only close-all sends a split's first order itself. W grows, and the LP withdraws, only while the LP can margin all of W in one hand-off at
     Core's own buyer requirement (`lpImCovers`, r4 #3). What Core can still refuse: spec R22.
+  - v5 (council lean-risk-r5): NO RC open gate is on any exit path. v4's grow sweep was the exiting holder's own RC open, so
+    a P2P OI pump (1024), the whole-leg dynamic IMR (1025) and the holder's Core IM could refuse the only ACTIVE exit from an
+    LP dust state. A LIFT (Trade flags 2) replaces it: ≤ LIFT_MAX = 3 atoms from ANY portfolio (the holder's fresh helper)
+    that grow the LP's leg or the sender's own Core-dust leg, quoted at mark, without the age / capacity / leverage gates;
+    the sender's leg must end with close cap ≤ 3. The W gate is skipped only when the grown leg is Core dust: Core's mode 0
+    ends both legs with close cap > 0 (K:992-993), so a lift removes the dust it was exempted for, and dust arises only from
+    Core ADL / liquidation (`lift_W_bound`). Every refusal left on an exit path is Core's: spec §2.7.
 
   Instructions (1-byte opcode):
   0 InitRisk  `[rcfg(W,S fresh 464 B), payer(S), percProg, dex(W), mkt, lpPfl(W fresh Core pfl), rcPda]`
@@ -45,6 +52,7 @@
               data `[1, takerBuys u8, recBump u8 (unused), flags u8, pad4, qty u64 @8, limitPx u64 @16, splitHint u64 @24
               (optional, v4: a client-computed first split order for reduce-only close-all, client/risk-plan.ts findSplitHint)]`; flags bit 0 =
               reduce-only (qty clamped to Core's close cap of the taker's leg; refused 1023 if the order does not reduce);
+              flags 2 = v5 LIFT (≤ 3 atoms growing the LP's leg or the taker's own dust leg; at mark; no open gate);
               creates `takerRec` (payer takerOwner) on the portfolio's first RC fill.
   2 Crank     `[rcfg(W), mkt, lpPfl]` (permissionless: stress + ratchet)
   3 Report    `[rcfg(W), riskKey(S)]` data `[3, pad7, lCapX100 @8, nMultBps @16, attestedDepth @24]`
@@ -77,7 +85,9 @@ def EVT_REPORT : UInt64 := 154
 def EVT_DIALS  : UInt64 := 155
 def EVT_LPWD   : UInt64 := 156
 def EVT_SYNC   : UInt64 := 157
-def EVT_PLAN   : UInt64 := 158 -- [plan kind 0-4, q1, order sent, its simulated taker raw burn]
+def EVT_PLAN   : UInt64 := 158 -- [plan kind 0-4, q1, order sent, its simulated taker raw burn]; kind 5 = LIFT [5, dustExempt, qty, mark]
+/-- v5 (council lean-risk-r5): the most a LIFT may trade, and the most the lifter's leg may hold after it (close cap, atoms). -/
+def LIFT_MAX   : UInt64 := 3
 
 -- Error band 1020-1039 (specs/README.md, risk-v22.md).
 namespace RErr
@@ -277,7 +287,7 @@ theorem scaleUN_pos (users n : Nat) (h : 0 < n) : 0 < (scaleUN users n).2 := by
 
 theorem scaleUN_small (users n : Nat) (hn : n ≤ NSCALE_N) (hu : users ≤ n) : scaleUN users n = (users, n) := by
   unfold scaleUN
-  rw [if_pos hn, Nat.min_eq_left hu]
+  rw [ite_eq_left hn, Nat.min_eq_left hu]
 
 /-- No-overflow witness for the three u64 products of the runtime `dynImr` / `utilFee`. -/
 theorem scaled_products_fit (users n kink : Nat) (hk : kink < BPS) :
@@ -300,7 +310,7 @@ theorem dynImr_ge_base (users n base kink : Nat) (hb : base ≤ BPS) :
   unfold dynImrN
   by_cases h1 : users * BPS ≤ kink * n
   · simp [h1]
-  · rw [if_neg h1]
+  · rw [ite_eq_right h1]
     split
     · exact Nat.le_add_right _ _
     · exact hb
@@ -309,8 +319,8 @@ theorem dynImr_le_max (users n base kink : Nat) (hb : base ≤ BPS) :
     dynImrN users n base kink ≤ BPS := by
   unfold dynImrN
   by_cases h1 : users * BPS ≤ kink * n
-  · rw [if_pos h1]; exact hb
-  · rw [if_neg h1]
+  · rw [ite_eq_left h1]; exact hb
+  · rw [ite_eq_right h1]
     split
     · rename_i h2; exact Nat.le_of_lt h2
     · exact Nat.le_refl _
@@ -318,41 +328,41 @@ theorem dynImr_le_max (users n base kink : Nat) (hb : base ≤ BPS) :
 /-- Below the kink the dynamic IMR is exactly the base (G:303). -/
 theorem dynImr_below_kink (users n base kink : Nat) (h : users * BPS ≤ kink * n) :
     dynImrN users n base kink = base := by
-  unfold dynImrN; rw [if_pos h]
+  unfold dynImrN; rw [ite_eq_left h]
 
 /-- Ratchet: a rise is at most +100 (one x) per step (Kani `t6_ratchet_single_step`). -/
 theorem ratchet_step_le (prev prevSlot target now epoch : Nat) :
     (ratchetN prev prevSlot target now epoch).1 ≤ prev + 100 := by
   unfold ratchetN
   by_cases h1 : target = prev
-  · rw [if_pos h1]; exact Nat.le_add_right _ _
-  · rw [if_neg h1]
+  · rw [ite_eq_left h1]; exact Nat.le_add_right _ _
+  · rw [ite_eq_right h1]
     by_cases h2 : target < prev
-    · rw [if_pos h2]; exact Nat.le_trans (Nat.le_of_lt h2) (Nat.le_add_right _ _)
-    · rw [if_neg h2]
+    · rw [ite_eq_left h2]; exact Nat.le_trans (Nat.le_of_lt h2) (Nat.le_add_right _ _)
+    · rw [ite_eq_right h2]
       by_cases h3 : prevSlot + epoch ≤ now
-      · rw [if_pos h3]; exact Nat.min_le_left _ _
-      · rw [if_neg h3]; exact Nat.le_add_right _ _
+      · rw [ite_eq_left h3]; exact Nat.min_le_left _ _
+      · rw [ite_eq_right h3]; exact Nat.le_add_right _ _
 
 /-- Ratchet: a lower target binds at once (G:204 "falls at once"). -/
 theorem ratchet_falls_at_once (prev prevSlot target now epoch : Nat) (h : target < prev) :
     (ratchetN prev prevSlot target now epoch).1 = target := by
   unfold ratchetN
   have h1 : ¬ target = prev := Nat.ne_of_lt h
-  rw [if_neg h1, if_pos h]
+  rw [ite_eq_right h1, ite_eq_left h]
 
 /-- Ratchet: when rising it never overshoots the target. -/
 theorem ratchet_le_target_rising (prev prevSlot target now epoch : Nat) (h : prev ≤ target) :
     (ratchetN prev prevSlot target now epoch).1 ≤ target := by
   unfold ratchetN
   by_cases h1 : target = prev
-  · rw [if_pos h1]; exact h
-  · rw [if_neg h1]
+  · rw [ite_eq_left h1]; exact h
+  · rw [ite_eq_right h1]
     have h2 : ¬ target < prev := Nat.not_lt.mpr h
-    rw [if_neg h2]
+    rw [ite_eq_right h2]
     by_cases h3 : prevSlot + epoch ≤ now
-    · rw [if_pos h3]; exact Nat.min_le_right _ _
-    · rw [if_neg h3]; exact h
+    · rw [ite_eq_left h3]; exact Nat.min_le_right _ _
+    · rw [ite_eq_right h3]; exact h
 
 /-- In force = min(stored, live target) is never above the live target (G:2585). -/
 theorem inForce_le_target (stored target : Nat) : min stored target ≤ target := Nat.min_le_right _ _
@@ -427,6 +437,20 @@ theorem covered_short_close_W_noninc (s : Int) (rcL rcS x : Nat) (hx : x ≤ rcS
 theorem long_open_W (s : Int) (rcL rcS x : Nat) :
     wZ (s - x) (rcL + x) rcS ≤ wZ s rcL rcS + x := by
   unfold wZ; split <;> split <;> omega
+
+/-- An RC open of `x` on the SHORT side (the record and `rcS` grow by `x`, the LP buys `x`) grows W by at most `x`. -/
+theorem short_open_W (s : Int) (rcL rcS x : Nat) :
+    wZ (s + x) rcL (rcS + x) ≤ wZ s rcL rcS + x := by
+  unfold wZ; split <;> split <;> omega
+
+/-- v5 LIFT (council lean-risk-r5): a lift of `x ≤ LIFT_MAX = 3` atoms grows W by at most 3, whichever side it grows (a helper
+    short / LP long lift, or a helper long / LP short lift; an own-dust lift moves the LP and the record the same way). The
+    W-exempt (dust) lift is admitted at most once per Core dust leg, since Core's mode 0 ends both legs with close cap > 0. -/
+theorem lift_W_bound (s : Int) (rcL rcS x : Nat) (hx : x ≤ 3) :
+    wZ (s + x) rcL (rcS + x) ≤ wZ s rcL rcS + 3 ∧ wZ (s - x) (rcL + x) rcS ≤ wZ s rcL rcS + 3 := by
+  have h1 := short_open_W s rcL rcS x
+  have h2 := long_open_W s rcL rcS x
+  omega
 
 /-- With no hand-offs the LP is exactly the mirror of RC-routed OI (`s = rcS − rcL`) and
     `W = max(rcL, rcS)`: v2.2's `max(uL, uS)` restricted to RC-routed OI. -/
@@ -1214,7 +1238,7 @@ def updateAgg (cData : Ptr) (rL : Bool) (rM : UInt64) (nL : Bool) (nM : UInt64) 
   return (l2, s2)
 
 /-- r4 #3: Core's own requirement on an LP that takes `w` (effective) in one covered-exit hand-off (mode 2/3, K:1063-1121):
-    the leg IM with the ADL dust margin and the minMm floor (`computeMarginWithAdlFloor` K:279 as `syncLegMargins`
+    the leg IM with the ADL dust margin and the minMm floor (`computeMarginWithAdlFloor` K:282 as `syncLegMargins`
     K:573-575; the worse side's `(oi, raw)`), plus the buyer fee (`computeMarginReq` at `tradeFeeBps`, K:1100-1103), within
     the LP's IM equity `capital + totalLockedMm` (K:420-423). Both terms are monotone in `w`, so every hand-off of a
     covered exit whose LP leg ends ≤ `w` needs no more (up to the per-fill fee ceil atom; spec R22). -/
@@ -1248,8 +1272,13 @@ def updateAgg (cData : Ptr) (rL : Bool) (rM : UInt64) (nL : Bool) (nM : UInt64) 
   let wb  ← loadU64 pre 40
   let rL := (← loadU8 pre 48) == 1
   let rR ← loadU64 pre 56
+  let lift := (← loadU8 pre 1) == 1
+  let dustW := (← loadU8 pre 2) == 1
   let (laL, laM) ← legPos lpData mData mid
   let (taL, taR) ← legRaw takerData mid
+  -- v5 LIFT bound: the lifter's leg ends with at most LIFT_MAX atoms of close cap (one helper portfolio per lift)
+  if lift && taR != 0 then
+    SolanaM.require ((← Core.Kernels.legCloseCapU64 mData takerData mid (if taL then SIDE_LONG else SIDE_SHORT)) <= LIFT_MAX) RErr.badParams
   let same := taR != 0 && tbR != 0 && taL == tbL
   let red := if tbR == 0 then 0 else if same then (if taR < tbR then tbR - taR else 0) else tbR
   let opening := if taR == 0 then 0 else if same then (if taR > tbR then taR - tbR else 0) else taR
@@ -1270,7 +1299,7 @@ def updateAgg (cData : Ptr) (rL : Bool) (rM : UInt64) (nL : Bool) (nM : UInt64) 
   let mark ← Market.get_markPrice mData
   let c ← lpEquity lpData
   let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
-  if opening > 0 then
+  if opening > 0 && !lift then
     -- LevGuard D-j: no opens before t0 + minAge
     SolanaM.require (now >= (← loadU64 cData CfgOff.t0Slot) + (← loadU64 cData CfgOff.minAgeSlots)) RErr.tooYoung
     let n ← nEff cData n0 mark now
@@ -1312,10 +1341,13 @@ def updateAgg (cData : Ptr) (rL : Bool) (rM : UInt64) (nL : Bool) (nM : UInt64) 
   -- LP side: an open may grow W up to N on an ACTIVE market; a hand-off may not grow W at all
   let active := (← Market.get_status mData) == STATUS_ACTIVE
   let wa ← wLive mData laL laM rcL' rcS'
-  SolanaM.require (wGateOk wb wa n0 active (unc > 0)) RErr.lpCapacity
-  -- r4 #3: W grows only while the LP can margin all of it in one hand-off at Core's own buyer requirement (`lpImCovers`)
-  if wa > wb then
-    SolanaM.require (← lpImCovers mData wa c) RErr.lpCapacity
+  -- v5: a LIFT of a Core-dust leg skips the W gate (≤ LIFT_MAX atoms per dust leg: Core's mode 0 ends both legs with close cap
+  -- > 0, K:992-993, so the lift removes the dust it was exempted for; `lift_W_bound`)
+  if !dustW then
+    SolanaM.require (wGateOk wb wa n0 active (unc > 0)) RErr.lpCapacity
+    -- r4 #3: W grows only while the LP can margin all of it in one hand-off at Core's own buyer requirement (`lpImCovers`)
+    if wa > wb then
+      SolanaM.require (← lpImCovers mData wa c) RErr.lpCapacity
   log64 EVT_FILL wa n0 rcL' rcS'
 
 /-! ### Exit planner (council lean-risk-r4 #1/#2): an exact simulation of Core's Op 11 raw-basis netting
@@ -1324,7 +1356,7 @@ Core refuses a covered exit in states the RC can route around (council lean-risk
 - 103 (`bilateralReduceCore` K:921-926): a mode-1 step that would leave either leg a nonzero raw basis with floor close
   cap 0. On an ADL'd side the LP's leg can sit 1 effective atom above the taker's (an outsider can shape it with one RC
   open), and then the taker's FULL close is exactly such a step; so is the last atom after a cap−1 close;
-- 121 (K:1086-1087): the LP's opposite leg is Core dust (raw > 0, close cap 0, e.g. a 1-atom LP leg after an ADL), so
+- 121 (K:1082): the LP's opposite leg is Core dust (raw > 0, close cap 0, e.g. a 1-atom LP leg after an ADL), so
   mode 4 nets 0 and its hand-off into an LP that holds the opposite side is refused.
 The RC simulates Core's own state machine (`tradeNettedCore` K:1141-1192 over `tradeCore` modes 0-3, with Core's
 `proportionalRawRedU64` / `legCloseCap` / `postAdlRawAddU64` rounding) on the (market, taker, LP) raw state and finds the
@@ -1332,8 +1364,8 @@ first plan Core accepts that is a pure reduction of the taker's leg (flat iff th
   0 `[M4(q)]` (as before);
   1 split `[M4(q1), M4(q2)]`: a first close of `q1` that absorbs the ADL rounding, then the rest (both caps snap);
   3 sweep `[ClearDeadLeg(LP), M4(q)]`: Core Op 13 on the LP's dust leg (WINDDOWN, or the side's oi is 0);
-  2 sweep `[M4 reverse(x), M4(q2)]`: on ACTIVE the taker first adds `x ≤ 3` atoms against the LP (Core mode 0), which
-    lifts the LP's dust leg to close cap ≥ 1, then closes everything (needs Core's mode-0 fresh oracle, both IMs, fees);
+  2 sweep `[M4 reverse(x), M4(q2)]`: the simulation's witness that a LIFT is needed first (the taker adding `x ≤ 3` atoms
+    lifts the LP's dust leg); this plan is never sent: v5 routes it as a helper LIFT then the close (client exitRoute);
   4 none passes.
 One instruction makes ONE Core fill: lean-svm's TraceSpillSafe gate (SpillSafe.lean:425-437, pin UP-011) refuses a second
 CPI that touches the same accounts in one instruction, so a two-step plan is a multi-instruction route in one transaction
@@ -1705,7 +1737,8 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let takerBuys ← loadU8 ix.ptr 1
   SolanaM.require (takerBuys <= 1) RErr.badParams
   let flags ← loadU8 ix.ptr 3
-  SolanaM.require (flags <= 1) RErr.badParams
+  SolanaM.require (flags <= 2) RErr.badParams
+  let lift := flags == 2
   let qtyIn ← loadU64 ix.ptr 8
   let limitPx ← loadU64 ix.ptr 16
   let hint ← if ix.len >= 32 then loadU64 ix.ptr 24 else pure 0
@@ -1738,12 +1771,26 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let buys := takerBuys == 1
   -- a reducing order: the taker holds a leg and trades against it
   let reducing := tbR != 0 && tbL != buys
-  SolanaM.require (flags == 0 || reducing) RErr.badParams
+  SolanaM.require (flags != 1 || reducing) RErr.badParams
   let capT ← if reducing then Core.Kernels.legCloseCapU64 mData tData mid (if tbL then SIDE_LONG else SIDE_SHORT)
              else pure 0
   -- reduce-only (flag bit 0): clamp to Core's close cap of the leg ("close all" = qty u64::MAX)
   let qty1 := if flags == 1 && qtyIn > capT then capT else qtyIn
   SolanaM.require (qty1 > 0) RErr.badParams
+  -- v5 LIFT (flags 2, council lean-risk-r5 veto + #2): ≤ LIFT_MAX atoms that grow the LP's leg (the taker trades against the
+  -- LP's side) or the taker's own Core-dust leg (raw > 0, close cap 0). Quoted at mark, no RC open gate (age / 1024 / 1025);
+  -- the W gate is skipped only when the grown leg is Core dust (`dustW`). Bounds: qty here, the lifter's close cap after the
+  -- fill in `postFillGate` (spec §2.2 v5, R22)
+  let (lrL, lrR) ← legRaw lpData mid
+  let lpCap0 ← if lrR == 0 then pure 0
+               else Core.Kernels.legCloseCapU64 mData lpData mid (if lrL then SIDE_LONG else SIDE_SHORT)
+  let tCap0 ← if tbR == 0 then pure 0
+              else Core.Kernels.legCloseCapU64 mData tData mid (if tbL then SIDE_LONG else SIDE_SHORT)
+  let growLp := lrR != 0 && buys != lrL
+  let growOwn := tbR != 0 && tCap0 == 0 && buys == tbL
+  if lift then
+    SolanaM.require (qty1 <= LIFT_MAX && (growLp || growOwn)) RErr.badParams
+  let dustW := lift && ((growLp && lpCap0 == 0) || growOwn)
   -- exit plan (council lean-risk-r4 #1/#2): an exact simulation of Core's netting finds how Core accepts the reducing order
   -- (spec §2.2 v4). ONE Core fill per instruction (lean-svm TraceSpillSafe refuses a second CPI on the same accounts,
   -- SpillSafe.lean:425-437): a single order the simulation accepts is sent; reduce-only close-all on a split state sends
@@ -1782,7 +1829,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let opening := if sameDir then qty else (if qty > tbM then qty - tbM else 0)
   -- util fee only on the opening part (a reduce/close never computes it: council lean-risk-r1 #3);
   -- pro-rata rounded up, toward the LP (r1 #6)
-  let uf ← if opening == 0 then pure 0 else do
+  let uf ← if opening == 0 || lift then pure 0 else do
     let usersPre ← usersSide mData buys lbL lbM
     let usersEst ← checkedAdd64 usersPre opening
     utilFee usersEst nPre (← loadU64 cData CfgOff.kinkBps) (← loadU64 cData CfgOff.utilMaxBps)
@@ -1794,7 +1841,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let im0 ← Market.get_imBps mData
   let mm0 ← Market.get_mmBps mData
   let slip ← mulDiv64 mark (if im0 > mm0 then im0 - mm0 else 0) BPS_DEN
-  let px := if exitQuote then mark
+  let px := if exitQuote || lift then mark
             else if buys then (if px0 > mark + slip then mark + slip else px0)
             else (if px0 + slip < mark then mark - slip else px0)
   if limitPx != 0 then
@@ -1802,10 +1849,13 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let trailStart ← if n > 10 then AccountView.nextCursor sysProg else pure 0
   let bump ← loadU8 cData CfgOff.bump
   cpiTaker percProg dex mkt lpPfl rcPda takerPfl takerOwner buys qty px trailStart (n - 10) (AccountView.keyPtr rcfg) bump
-  log64 EVT_PLAN kind q1 qty burn
+  if lift then log64 EVT_PLAN 5 (if dustW then 1 else 0) qty mark
+  else log64 EVT_PLAN kind q1 qty burn
   let recOut := sim + 160
   let pre := sim + 176
   storeU8  pre 0 (if tbL then 1 else 0)
+  storeU8  pre 1 (if lift then 1 else 0)
+  storeU8  pre 2 (if dustW then 1 else 0)
   storeU64 pre 8 tbR
   storeU64 pre 16 tbM
   storeU8  pre 24 (if lbL then 1 else 0)

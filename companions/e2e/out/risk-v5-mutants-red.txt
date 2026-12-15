@@ -1,0 +1,12 @@
+RcLiftNoDustW 6c995caa risk-exits-e2e.ts [LFW] ok=6 FAIL: LFW3.dust-lift-w-exempt 
+RcLiftGated 1fef0292 risk-exits-e2e.ts [LFA,LFL] ok=10 FAIL: LFA3.helper-lift-under-pump 
+RcLiftDustAll e0b42009 risk-exits-e2e.ts [LFN] ok=7 FAIL: LFN3.non-dust-lift-at-n-1031 
+RcLiftNoQty 8e242359 risk-exits-e2e.ts [LFB] ok=10 FAIL: LFB1.lift-qty-6 
+RcLiftNoCap 7fa2c861 risk-exits-e2e.ts [LFB] ok=10 FAIL: LFB2.lift-cap-after-4 
+RcLiftAnyDir c3ff4fce risk-exits-e2e.ts [LFB] ok=10 FAIL: LFB3.lift-wrong-direction 
+RcLiftNoOwn f563b9f5 risk-exits-e2e.ts [LFO] ok=6 FAIL: LFO3.self-lift-route-flat 
+RcLiftSpread df625cd6 risk-exits-e2e.ts [LFA,LFW,LFN,LFB] ok=22 FAIL: LFA3.helper-lift-under-pumpb.at-mark-no-gate LFW3.dust-lift-w-exemptb.at-mark-no-gate LFN1.non-dust-lift-below-nb.at-mark-no-gate LFB2a.h2-lift-3b.at-mark-no-gate 
+RcLiftUtil 6d4ec7d1 risk-exits-e2e.ts [LFA] ok=9 FAIL: LFA3.helper-lift-under-pumpb.at-mark-no-gate 
+RcNoImGate f541ef96 risk-exits-e2e.ts [TLB] ok=7 FAIL: TLB1.withdraw-to-lambda-limit-refused TLB3.covered-exit-after-max-withdraw 
+RcSpreadExit 8bf91da4 risk-exits-e2e.ts [AP] ok=8 FAIL: AP4.covered-partial-exit-under-im 
+RcNoGate 96b2c0ab risk-e2e.ts [] ok=61 FAIL: A2.leverage-cap-refuses B1.capacity-full U1.util-fee-paid-to-lp B3.kinked-imr-refuses N0.over-capacity L1.report-cuts-capacity L2.report-caps-leverage G3.flip-under-tightened-leverage Y1.age-gate X6b.p2p-leveraged-taker-add-gated 

@@ -162,91 +162,18 @@ info: LeanSVM/Compiler/LowerControl.lean:1210:0: [Hygiene & Axiom Audit PASSED] 
 info: LeanSVM/Compiler/LowerReturn.lean:560:0: [Hygiene & Axiom Audit PASSED] 113 theorems under `LeanSVM.Compiler.LowerReturn.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
 ℹ [255/271] Replayed LeanSVM.Compiler.LowerHelperABI
 info: LeanSVM/Compiler/LowerHelperABI.lean:2769:0: [Hygiene & Axiom Audit PASSED] 267 theorems under `LeanSVM.Compiler.LowerHelperABI.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
-⚠ [270/271] Built Companions.RiskController (2.9s)
-warning: Companions/RiskController.lean:221:6: `if_pos` has been deprecated: Use `ite_eq_left` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
-warning: Companions/RiskController.lean:244:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
-warning: Companions/RiskController.lean:253:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
-warning: Companions/RiskController.lean:254:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
-warning: Companions/RiskController.lean:262:22: `if_pos` has been deprecated: Use `ite_eq_left` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
-warning: Companions/RiskController.lean:269:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
-warning: Companions/RiskController.lean:270:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
-warning: Companions/RiskController.lean:272:10: `if_pos` has been deprecated: Use `ite_eq_left` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
-warning: Companions/RiskController.lean:273:10: `if_neg` has been deprecated: Use `ite_eq_right` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
-warning: Companions/RiskController.lean:275:12: `if_pos` has been deprecated: Use `ite_eq_left` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
-warning: Companions/RiskController.lean:276:12: `if_neg` has been deprecated: Use `ite_eq_right` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
-warning: Companions/RiskController.lean:283:6: `if_neg` has been deprecated: Use `ite_eq_right` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
-warning: Companions/RiskController.lean:283:17: `if_pos` has been deprecated: Use `ite_eq_left` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
-warning: Companions/RiskController.lean:290:8: `if_pos` has been deprecated: Use `ite_eq_left` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
-warning: Companions/RiskController.lean:291:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
-warning: Companions/RiskController.lean:293:8: `if_neg` has been deprecated: Use `ite_eq_right` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
-warning: Companions/RiskController.lean:295:10: `if_pos` has been deprecated: Use `ite_eq_left` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
-warning: Companions/RiskController.lean:296:10: `if_neg` has been deprecated: Use `ite_eq_right` instead
-
-Hint: Replace the deprecated name:
-  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
 Build completed successfully (271 jobs).
 [lean-svm] Compiled Companions.RiskController.entrypoint (sBPF v3)
-  instructions : 5180 (helpers: 41)
-  .text size   : 41440 bytes
+  instructions : 9629 (helpers: 71)
+  .text size   : 77032 bytes
   .rodata size : 0 bytes
-  stack frame  : 2072 bytes (spills: 202)
+  stack frame  : 2480 bytes (spills: 395)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 41776 bytes
+  ELF .so size : 77368 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 270 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 41776 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 368 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 77368 B, 0 unverified peephole rewrites)
   output       : build/risk_controller.so
-4ebe6708cdc63b5bbdb3e4b94140f684805884dc70fb777e16e43ca0f4598f54  build/risk_controller.so
-   41776
+cd650f37b9652f7494c7aea2a5737914d64a25831c106e9d37dbfbb6ccff1267  build/risk_controller.so
+   77368

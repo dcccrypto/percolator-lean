@@ -48,10 +48,18 @@ async function rcLogs(sig: string) {
   const l64 = (tx?.meta?.logMessages ?? []).map((x) => /^Program log: (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+)$/.exec(x)).filter((m): m is RegExpExecArray => !!m).map((m) => m.slice(1, 6).map((v) => BigInt(v)));
   const plan = l64.filter((v) => v[0] === 158n).pop(); const fill = l64.filter((v) => v[0] === 152n).pop();
   const plans = l64.filter((v) => v[0] === 158n).map((v) => ({ kind: Number(v[1]), q1: v[2], q2: v[3], burn: v[4] }));
-  return { plans, plan: plan ? { kind: Number(plan[1]), q1: plan[2], q2: plan[3], burn: plan[4] } : null, fill: fill ? { qty: fill[1], px: fill[2], uf: fill[3], buys: fill[4] === 1n } : null,
+  const fills = l64.filter((v) => v[0] === 152n && (v[4] === 0n || v[4] === 1n)).map((v) => ({ qty: v[1], px: v[2], uf: v[3], buys: v[4] === 1n }));
+  return { plans, fills, plan: plan ? { kind: Number(plan[1]), q1: plan[2], q2: plan[3], burn: plan[4] } : null, fill: fill ? { qty: fill[1], px: fill[2], uf: fill[3], buys: fill[4] === 1n } : null,
     cu: tx?.meta?.computeUnitsConsumed ?? null };
 }
-const planStr = (p: Awaited<ReturnType<typeof rcLogs>>["plan"]) => (p ? `plan ${["single", "split", "grow-sweep", "ClearDeadLeg-sweep", "none"][p.kind]} (q1 ${p.q1}), order sent ${p.q2}` : "no plan event (pre-v4 ELF)");
+const planStr = (p: Awaited<ReturnType<typeof rcLogs>>["plan"]) => (p ? (p.kind === 5 ? `LIFT ${p.q2} (dust-exempt ${p.q1}) at mark ${p.burn}` : `plan ${["single", "split", "needs-lift", "ClearDeadLeg-sweep", "none"][p.kind]} (q1 ${p.q1}), order sent ${p.q2}`) : "no plan event (pre-v4 ELF)");
+// v5: simulate a tx (no landing) — used to find the exact LP withdrawal that brings N down to W
+async function simOk(ixs: TransactionInstruction[], signers: Keypair[]) {
+  const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
+  tx.feePayer = funder.publicKey; tx.recentBlockhash = (await conn.getLatestBlockhash("confirmed")).blockhash;
+  tx.sign(funder, ...signers.filter((x) => !x.publicKey.equals(funder.publicKey)));
+  const r = await conn.simulateTransaction(tx); return r.value.err === null;
+}
 const errText = (e: any) => `${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`;
 const errCode = (e: any) => { const m = /custom program error: 0x([0-9a-f]+)/i.exec(errText(e)); return m ? parseInt(m[1], 16) : null; };
 async function expectFail(id: string, ixs: TransactionInstruction[], signers: Keypair[], code: number, why: string) {
@@ -62,7 +70,10 @@ async function expectLand(id: string, ixs: TransactionInstruction[], signers: Ke
   try { await send(ixs, signers); check(id, true, `${why}: landed`); return true; }
   catch (e: any) { check(id, false, `${why}: REFUSED ${errCode(e) ?? ""} ${errText(e).replace(/\s+/g, " ").slice(0, 200)}`); return false; }
 }
-const attempt = async (ixs: TransactionInstruction[], signers: Keypair[]) => { try { const sig = await send(ixs, signers); return { landed: true, code: null as number | null, sig }; } catch (e: any) { return { landed: false, code: errCode(e), sig: "" }; } };
+// signers not named by any instruction are dropped (a route that needs no helper must not fail client-side on "unknown signer")
+const attempt = async (ixs: TransactionInstruction[], signers: Keypair[]) => { const need = new Set(ixs.flatMap((ix) => ix.keys.filter((k) => k.isSigner).map((k) => k.pubkey.toBase58())));
+  try { const sig = await send(ixs, signers.filter((k) => need.has(k.publicKey.toBase58()))); return { landed: true, code: null as number | null, sig }; }
+  catch (e: any) { const code = errCode(e); if (code === null) console.log(`     (attempt: non-custom error: ${errText(e).slice(0, 200)})`); return { landed: false, code, sig: "" }; } };
 const rentFor = (n: number) => conn.getMinimumBalanceForRentExemption(n);
 async function newAcct(owner: PublicKey, size: number) {
   const kp = Keypair.generate();
@@ -139,11 +150,14 @@ async function main() {
     const rec = async (t: Taker) => { const b = await acct(rc.deriveTakerRec(RP, CFG, t.pfl)[0]); return b ? rc.parseTakerRec(b) : null; };
     const sync = (t: Taker) => rc.syncRec(RP, { cfg: CFG, takerPortfolio: t.pfl, market: MK });
     const trRO = (t: Taker, buys: boolean, qty: bigint) => rc.trade(RP, { cfg: CFG, percolator: P, dex: DEX, market: MK, lpPortfolio: LP, rcPda: PDA, takerPortfolio: t.pfl, takerOwner: t.kp.publicKey, takerBuys: buys, qty, reduceOnly: true });
-    return { MK, CFG, LP, PDA, tr, trRO, st, lpw, rf, p2p, rec, sync };
+    // v5 LIFT (flags 2): ≤ 3 atoms that grow the LP's leg (or the taker's own Core-dust leg), at mark, no RC open gate
+    const trLift = (t: Taker, buys: boolean, qty: bigint) => rc.trade(RP, { cfg: CFG, percolator: P, dex: DEX, market: MK, lpPortfolio: LP, rcPda: PDA, takerPortfolio: t.pfl, takerOwner: t.kp.publicKey, takerBuys: buys, qty, lift: true });
+    return { MK, CFG, LP, PDA, tr, trRO, trLift, st, lpw, rf, p2p, rec, sync };
   };
   type Book = Awaited<ReturnType<typeof mkBook>>;
   const lpStr = (x: Awaited<ReturnType<Book["st"]>>) => `LP ${x.lpMag === 0n ? "flat" : (x.lpLong ? "long " : "short ") + fx(x.lpMag)}, C=${fx(x.C)}, mark ${x.mark}, N=${fx(x.N)}${LEGACY ? "" : `, W=${fx(x.W)} (rcL ${fx(x.c.rcLong)}, rcS ${fx(x.c.rcShort)})`}`;
-  const section = async (name: string, f: () => Promise<void>) => { try { await f(); } catch (e: any) { check(`${name}.fatal`, false, `book ${name} aborted: ${errText(e).replace(/\s+/g, " ").slice(0, 300)}`); } };
+  const only = (process.env.RC_SECTIONS ?? "").split(",").filter(Boolean);
+  const section = async (name: string, f: () => Promise<void>) => { if (only.length && !only.includes(name)) return; try { await f(); } catch (e: any) { check(`${name}.fatal`, false, `book ${name} aborted: ${errText(e).replace(/\s+/g, " ").slice(0, 300)}`); } };
   // The largest dump of a P2P long into the LP that THIS ELF admits: v1 admits |LP| up to N; v2 admits no W growth.
   const dumpMax = async (B: Book, t: Taker, tries: bigint[], id: string) => {
     for (const q of tries) { if (q <= 0n) continue; const a = await attempt([B.tr(t, false, q)], [t.kp]); if (a.landed) { info(id, `admitted dump ${fx(q)}; ${lpStr(await B.st())}`); return q; } info(`${id}.try`, `dump ${fx(q)} refused ${a.code}`); }
@@ -352,6 +366,12 @@ async function main() {
   const levUp = async (B: Book, t: Taker, slack: bigint) => { const f = parsePortfolio(await acct(t.pfl)); let a = f.capital + f.totalLockedMm - f.totalIm - slack; if (a > f.capital) a = f.capital;
     if (a > 0n) { const w = withdrawCollateral(P, V, { portfolio: t.pfl, owner: t.kp.publicKey, destToken: t.tok, amount: a }); w.keys.push({ pubkey: B.MK, isSigner: false, isWritable: false }); // Core VO:78 open legs' Markets trail
       await send([B.rf(t), w], [t.kp]); } return a; };
+  // the same, found exactly by simulation (Core's own withdraw check, incl. unrealised PnL), then withdraw the max less `slack`
+  const levMax = async (B: Book, t: Taker, slack: bigint) => { const wx = (a: bigint) => { const w = withdrawCollateral(P, V, { portfolio: t.pfl, owner: t.kp.publicKey, destToken: t.tok, amount: a });
+      w.keys.push({ pubkey: B.MK, isSigner: false, isWritable: false }); return [B.rf(t), w]; };
+    let lo = 0n, hi = parsePortfolio(await acct(t.pfl)).capital + 1n;
+    while (hi - lo > 1n) { const mid = (lo + hi) / 2n; if (await simOk(wx(mid), [t.kp])) lo = mid; else hi = mid; }
+    const a = lo > slack ? lo - slack : 0n; if (a > 0n) await send(wx(a), [t.kp]); return a; };
   const sgn = (x: Awaited<ReturnType<Book["st"]>>) => (x.lpLong ? x.lpMag : -x.lpMag);
 
   // ============ AD: r3 #1 (VETO) + #5. A bankrupt liquidation ADLs the long side; others' fills drift the effective legs; the
@@ -508,26 +528,31 @@ async function main() {
     if (pred && lg.plan) check(`${id}.plan-matches-model`, lg.plan.kind === pred.kind && lg.plan.q1 === pred.q1 && lg.plan.q2 === pred.order, `on-chain ${planStr(lg.plan)} vs client/risk-plan.ts rcOrder kind ${pred.kind} q1 ${pred.q1} order ${pred.order}`);
     return lg; };
   // the client's multi-instruction exit route (client/risk-plan.ts exitRoute): one Core fill per RC instruction (lean-svm)
-  const routeOf = async (B: Book, t: Taker, qty: bigint, tBuys: boolean) => { const m = parseMarket(await acct(B.MK)); const s0 = rp.simFrom(m, await legOf(t.pfl), await legOf(B.LP));
+  // v5: a LIFT step is sent by the holder's fresh helper portfolio (`hp`, signer added by the caller) or by the holder herself
+  const routeOf = async (B: Book, t: Taker, qty: bigint, tBuys: boolean, hp?: Taker, hp2?: Taker) => { const m = parseMarket(await acct(B.MK)); const s0 = rp.simFrom(m, await legOf(t.pfl), await legOf(B.LP));
     const r = rp.exitRoute(s0, qty, tBuys, m.status === 0, m.status === 1);
-    const ixs = r.steps.map((st) => st.op === "clearLp" ? clearDeadLeg(P, { dex: DEX, market: B.MK, portfolio: B.LP }) : st.closeAll ? B.trRO(t, st.buys, st.qty) : B.tr(t, st.buys, st.qty));
-    const desc = r.steps.map((st) => st.op === "clearLp" ? "Core Op 13 ClearDeadLeg(LP)" : `RC Trade ${st.buys ? "buy" : "sell"} ${st.closeAll ? "close-all" : fx(st.qty)}`).join(" + ");
+    const ixs = r.steps.map((st) => st.op === "clearLp" ? clearDeadLeg(P, { dex: DEX, market: B.MK, portfolio: B.LP })
+      : st.op === "lift" ? B.trLift(st.by === "helper" ? (st.helper ? hp2! : hp!) : t, st.buys, st.qty) : st.closeAll ? B.trRO(t, st.buys, st.qty) : B.tr(t, st.buys, st.qty));
+    const desc = r.steps.map((st) => st.op === "clearLp" ? "Core Op 13 ClearDeadLeg(LP)" : st.op === "lift" ? `RC LIFT (${st.by}) ${st.buys ? "buy" : "sell"} ${st.qty} atoms`
+      : `RC Trade ${st.buys ? "buy" : "sell"} ${st.closeAll ? "close-all" : fx(st.qty)}`).join(" + ");
     return { ...r, ixs, desc }; };
   // ADL'd long side with RC books (council r3 AD construction): bob RC short 80, alice RC long `alQ`, eve RC long 5, victim RC
   // short 10 is levered to Core IM; mark +8%; Core Op 12 mode 0 liquidates the bankrupt victim (buffer pays), the long side is ADL'd
-  const adlBook = async (o: { mkt?: Partial<typeof params>; alQ?: bigint; id: string }) => { const B = await mkBook({ mkt: o.mkt });
+  const adlBook = async (o: { mkt?: Partial<typeof params>; alQ?: bigint; id: string; tiny?: boolean }) => { const B = await mkBook({ mkt: o.mkt });
     const bob = await mkTaker(10_000_000_000n), al = await mkTaker(10_000_000_000n), eve = await mkTaker(1_000_000_000n), vic = await mkTaker(1_000_000_000n);
     const donor = await tokFor(funder.publicKey, 1_000_000_000n), liqTok = await tokFor(funder.publicKey);
     const fresh = async () => { const m = parseMarket(await acct(B.MK)); await send([updateOracle(P, { market: B.MK, oracleAuth: oracle.publicKey, price: m.markPrice })], [oracle]).catch(() => undefined); };
     await send([B.tr(bob, false, 80n * U)], [bob.kp]); await send([B.tr(al, true, o.alQ ?? 60n * U)], [al.kp]);
     await send([B.tr(eve, true, 5n * U)], [eve.kp]); await send([B.tr(vic, false, 10n * U)], [vic.kp]);
+    // v5 own-dust book: tiny holds a 1-atom RC long; the ADL leaves it raw 1 with close cap 0 (Core dust)
+    const tiny = o.tiny ? await mkTaker(100_000_000n) : null; if (tiny) await send([B.tr(tiny, true, 1n)], [tiny.kp]);
     await levUp(B, vic, 6n * U);
     await send([depositBuffer(P, V, { market: B.MK, depositor: funder.publicKey, sourceToken: donor, amount: 300_000_000n })], []);
     const x0 = await B.st(); const pushes = await pushDir(B.MK, (x0.mark * 108n) / 100n);
     await send([liquidate(P, V, { market: B.MK, portfolio: vic.pfl, liquidatorToken: liqTok, mode: 0 })], []);
     await send([B.sync(vic)], []); await fresh();
     const x = await B.st(); info(`${o.id}.adl`, `mark +8% in ${pushes} updates, bankrupt short liquidated: long oi ${x.m.oiLong} < raw ${x.m.rawBasisLong}; LP ${JSON.stringify(await legRawOf(B.LP), (_, v) => typeof v === "bigint" ? v.toString() : v)}; ${lpStr(x)}`);
-    return { B, bob, al, eve, fresh }; };
+    return { B, bob, al, eve, fresh, tiny }; };
 
   // ============ LD: r4 #1 (attacker). One outsider RC open shapes the LP leg on the ADL'd side 1 effective atom above an RC-only
   // short's leg; Core mode 1 then refuses her full close (103: the LP's remainder would have close cap 0, K:921-925)
@@ -580,34 +605,34 @@ async function main() {
     const pv = await legOf(sh.vee.pfl); check("LDS6b.vee-flat", !pv, `vee ${pv ? pv.sideName + " " + pv.rawBasis : "flat"}`); });
 
   // ============ DU: r4 #2 (Risk seat). After the ADL the LP's long leg is 1 raw (close cap 0): Core mode 4 nets 0 and its hand-off
-  // into an LP holding the opposite leg is refused 121 (K:1086-1087) for every short record holder. v4 sweeps the dust leg.
+  // into an LP holding the opposite leg is refused 121 (K:1082) for every short record holder. v4 sweeps the dust leg.
   const duBook = async (id: string, mkt?: Partial<typeof params>) => { const r = await adlBook({ id, mkt, alQ: 85n * U - 1n });
     const ll = await legOf(r.B.LP); const m = parseMarket(await acct(r.B.MK));
     const cap = ll ? rc.closeCap(ll.rawBasis, ll.sideName === "long" ? m.oiLong : m.oiShort, ll.sideName === "long" ? m.rawBasisLong : m.rawBasisShort) : -1n;
     check(`${id}1.lp-dust-cap-0`, !!ll && ll.sideName === "long" && cap === 0n, `LP ${ll ? ll.sideName + " raw " + ll.rawBasis : "flat"} close cap ${cap} on the ADL'd long side`);
     return r; };
-  await section("DU", async () => { const { B, bob } = await duBook("DU");
+  await section("DU", async () => { const { B, bob } = await duBook("DU"); const hp = await mkTaker(100_000_000n);
     const q = await capOf(B.MK, bob.pfl); const rb = await B.rec(bob);
-    await expectFail("DU2.single-order-core-121", [B.rf({ pfl: B.LP }), B.rf(bob), B.tr(bob, true, q)], [bob.kp], 121, `bob's whole close (record ${rb?.mag} = raw leg) as ONE order: Core's hand-off must enter the LP's 1-raw dust long (K:1086-1087; spec R22 iv)`);
-    const r = await routeOf(B, bob, q, true);
-    const a = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), ...r.ixs], [bob.kp]);
-    check("DU3.full-close-grow-sweep-routed", a.landed && r.plan.kind === 2, `client exitRoute (${r.desc}) in one tx, fresh oracle, ACTIVE [r4 #2: no route, Core 121]: ${a.landed ? "landed" : "REFUSED " + a.code}`);
+    await expectFail("DU2.single-order-core-121", [B.rf({ pfl: B.LP }), B.rf(bob), B.tr(bob, true, q)], [bob.kp], 121, `bob's whole close (record ${rb?.mag} = raw leg) as ONE order: Core's hand-off must enter the LP's 1-raw dust long (K:1082; spec R22 iv)`);
+    const r = await routeOf(B, bob, q, true, hp);
+    const a = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), ...r.ixs], [bob.kp, hp.kp]);
+    check("DU3.full-close-lift-routed", a.landed && r.plan.kind === 2 && r.lift?.by === "helper" && r.lift.dust, `client exitRoute (${r.desc}) in one tx, fresh oracle, ACTIVE [r5: v5 helper LIFT replaces the gated grow sweep]: ${a.landed ? "landed" : "REFUSED " + a.code}`);
     if (a.landed) { const lg = await rcLogs(a.sig); info("DU3.plans", `${lg.plans.map((p) => planStr(p)).join(" | ")}; ${lg.cu} CU`); }
     const pb = await legOf(bob.pfl); const rb2 = await B.rec(bob);
     check("DU3b.bob-flat-record-0", !pb && !!rb2 && rb2.mag === 0n, `bob ${pb ? pb.sideName + " " + pb.rawBasis : "flat"}, record ${rb2?.mag}; ${lpStr(await B.st())}`); });
-  await section("DUP", async () => { const { B, bob } = await duBook("DUP");
+  await section("DUP", async () => { const { B, bob } = await duBook("DUP"); const hp = await mkTaker(100_000_000n);
     await expectFail("DUP2.single-partial-core-121", [B.rf({ pfl: B.LP }), B.rf(bob), B.tr(bob, true, U)], [bob.kp], 121, "bob buys back 1 unit as ONE order (LP dust long in the way)");
-    const r = await routeOf(B, bob, U, true);
-    const a = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), ...r.ixs], [bob.kp]);
-    check("DUP3.partial-close-routed", a.landed, `client exitRoute (${r.desc}) [r4 #2: no route, Core 121]: ${a.landed ? "landed" : "REFUSED " + a.code}`);
+    const r = await routeOf(B, bob, U, true, hp);
+    const a = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), ...r.ixs], [bob.kp, hp.kp]);
+    check("DUP3.partial-close-routed", a.landed, `client exitRoute (${r.desc}) [r5: helper LIFT then the partial]: ${a.landed ? "landed" : "REFUSED " + a.code}`);
     const pb = await legOf(bob.pfl);
     check("DUP3b.bob-reduced-by-1", !a.landed || (!!pb && pb.sideName === "short" && pb.rawBasis === 79n * U), `bob ${pb ? pb.sideName + " " + pb.rawBasis : "flat"} (want short 79000000)`); });
-  await section("DUR", async () => { const { B, bob } = await duBook("DUR");
+  await section("DUR", async () => { const { B, bob } = await duBook("DUR"); const hp = await mkTaker(100_000_000n);
     const pr = await predict(B, bob, MAXQ, true, true);
     const a0 = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), B.trRO(bob, true, MAXQ)], [bob.kp]);
-    check("DUR4.single-close-all-core-121", !a0.landed && a0.code === 121 && pr.kind === 2, `bob's reduce-only close-all as ONE instruction: ${a0.landed ? "LANDED" : "refused " + a0.code} (want 121: the RC cannot sweep inside one instruction; model plan kind ${pr.kind} = grow sweep route; spec R22 iv)`);
-    const r = await routeOf(B, bob, MAXQ, true);
-    const a = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), ...r.ixs], [bob.kp]);
+    check("DUR4.single-close-all-core-121", !a0.landed && a0.code === 121 && pr.kind === 2, `bob's reduce-only close-all as ONE instruction: ${a0.landed ? "LANDED" : "refused " + a0.code} (want 121: one Core fill per instruction; model plan kind ${pr.kind} = needs a LIFT first; spec R22 iv)`);
+    const r = await routeOf(B, bob, MAXQ, true, hp);
+    const a = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), ...r.ixs], [bob.kp, hp.kp]);
     const pb = await legOf(bob.pfl); check("DUR5.close-all-routed-flat", a.landed && !pb, `client exitRoute (${r.desc}): ${a.landed ? "landed" : "REFUSED " + a.code}; bob ${pb ? pb.sideName + " " + pb.rawBasis : "flat"}`); });
   // DUW: the same dust leg on a WINDDOWN market (no Core mode 0): the route clears the LP's dust leg with the permissionless Core Op 13 first
   await section("DUW", async () => { const { B, bob } = await duBook("DUW", { maxStaleness: 150n });
@@ -619,6 +644,88 @@ async function main() {
     const a = await attempt(r.ixs, [bob.kp]);
     check("DUW4.cleardeadleg-route", a.landed && r.plan.kind === 3, `client exitRoute (${r.desc}) [r4 #2: no route, Core 121]: ${a.landed ? "landed" : "REFUSED " + a.code}`);
     const pb = await legOf(bob.pfl); check("DUW4b.bob-flat", !pb, `bob ${pb ? pb.sideName + " " + pb.rawBasis : "flat"}; ${lpStr(await B.st())}`); });
+
+
+  // ======================= council lean-risk-r5 rows (lane lean-risk-fix5, RC v5 LIFT); each book is independent =======================
+  // v5: no RC open gate is on an exit path. The cure for a Core-dust leg is a LIFT (Trade flags 2): ≤ 3 atoms from ANY portfolio
+  // (the holder's fresh helper) that grow the LP's leg (or the sender's own dust leg), at mark, without the age / 1024 / 1025 gates;
+  // W-exempt only when the grown leg is Core dust. RED: the r5 ELF 32ba0b65 refuses flags 2 (1023). The r5 route (the holder's own
+  // 1-atom RC open) stays an ordinary gated open on every ELF, so rows LFA2/LFL2 reproduce the r5 veto / #2 refusals.
+  const lpCapNow = async (B: Book) => { const ll = await legOf(B.LP); if (!ll) return { side: "flat", raw: 0n, cap: 0n }; const m = parseMarket(await acct(B.MK)); const lg = ll.sideName === "long";
+    return { side: ll.sideName as string, raw: ll.rawBasis as bigint, cap: rc.closeCap(ll.rawBasis, lg ? m.oiLong : m.oiShort, lg ? m.rawBasisLong : m.rawBasisShort) }; };
+  // the LP withdraws the most the RC lock admits (W ≤ N(C_after) and lpImCovers), found exactly by simulation: then N == W
+  const lpToLock = async (B: Book) => { let x = await B.st(); let lo = 0n, hi = x.f.capital;
+    while (hi - lo > 1n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
+    if (lo > 0n) await send(await B.lpw(lo), [lpAuth]); x = await B.st(); return { amount: lo, x }; };
+  // the lift step of a route, alone (so W / the LP's dust can be measured between the lift and the close)
+  const liftOnly = async (id: string, B: Book, hp: Taker, buys: boolean, x: bigint) => {
+    const w0 = (await B.st()).W; const lp0 = await lpCapNow(B); const mark = (await B.st()).mark;
+    const a = await attempt([B.rf({ pfl: B.LP }), B.trLift(hp, buys, x)], [hp.kp]);
+    check(`${id}`, a.landed, `helper LIFT ${buys ? "buy" : "sell"} ${x} atoms against the LP's ${lp0.side} (raw ${lp0.raw}, close cap ${lp0.cap}): ${a.landed ? "landed" : "REFUSED " + a.code}`);
+    if (!a.landed) return false;
+    const lg = await rcLogs(a.sig); const lp1 = await lpCapNow(B); const w1 = (await B.st()).W; const lf = lg.plans.find((p) => p.kind === 5); const fl = lg.fills[0];
+    check(`${id}b.at-mark-no-gate`, !!lf && !!fl && fl.px === mark && fl.uf === 0n && lp1.cap > 0n && w1 - w0 <= 3n,
+      `${planStr(lf ?? null)}; fill px ${fl?.px} (mark ${mark}), util fee ${fl?.uf}; LP ${lp1.side} raw ${lp1.raw} close cap ${lp1.cap} (dust ${lp0.cap === 0n ? "cured" : "none"}); W ${w0} -> ${w1} (+${w1 - w0} ≤ 3); ${lg.cu} CU`);
+    return true; };
+  // LFA: r5 VETO. After the ADL the LP holds a 1-raw dust long; an outsider's P2P pair pushes users short OI past N.
+  await section("LFA", async () => { const { B, bob } = await duBook("LFA"); const hp = await mkTaker(100_000_000n);
+    const mA = await mkTaker(3_000_000_000n), mB = await mkTaker(3_000_000_000n);
+    let x = await B.st(); const pump = (x.N > x.m.oiShort ? x.N - x.m.oiShort : 0n) + 20n * U;
+    await expectLand("LFA1.outsider-p2p-pump", [B.p2p(mA, mB, pump)], [mA.kp, mB.kp], `outsider P2P pair ${fx(pump)} between his own portfolios (no RC): users short ${fx(x.m.oiShort + pump)} > N ${fx(x.N)}`);
+    const a2 = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), B.tr(bob, false, 1n), B.trRO(bob, true, MAXQ)], [bob.kp]);
+    check("LFA2.r5-route-own-open-gated", !a2.landed && a2.code === RERR.capacityFull, `the r5 route (bob's own 1-atom RC open + close-all) is an ordinary RC open: ${a2.landed ? "LANDED" : "refused " + a2.code} (want 1024 on every ELF: the reason v5 does not use it)`);
+    const r = await routeOf(B, bob, MAXQ, true, hp); info("LFA3.route", `${r.desc}; plan kind ${r.plan.kind}, lift ${JSON.stringify(r.lift, (_, v) => typeof v === "bigint" ? v.toString() : v)}`);
+    const st0 = r.steps[0]; if (!st0 || st0.op !== "lift") { check("LFA3.route-has-lift", false, "exitRoute did not name a LIFT"); return; }
+    if (!(await liftOnly("LFA3.helper-lift-under-pump", B, hp, st0.buys, st0.qty))) return;
+    const r2 = await routeOf(B, bob, MAXQ, true); const a4 = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), ...r2.ixs], [bob.kp]);
+    const pb = await legOf(bob.pfl); const rb = await B.rec(bob);
+    check("LFA4.bob-closes-under-pump", a4.landed && !pb && !!rb && rb.mag === 0n, `bob's covered close route on the lifted state (${r2.desc}), pump still held: ${a4.landed ? "landed" : "REFUSED " + a4.code}; bob ${pb ? pb.sideName + " " + pb.rawBasis : "flat"}, record ${rb?.mag}`);
+    x = await B.st(); info("LFA5.after", `outsider legs still open (${(await legOf(mA.pfl))?.rawBasis ?? 0n} / ${(await legOf(mB.pfl))?.rawBasis ?? 0n}); ${lpStr(x)}`); });
+  // LFL: r5 #2. Same dust book, no attacker; bob withdraws to Core IM + 1 USDC: the r5 route's own open is refused 1025 by the RC's
+  // whole-leg dynamic IMR; the helper lift route never touches bob's margin
+  await section("LFL", async () => { const { B, bob } = await duBook("LFL"); const hp = await mkTaker(100_000_000n);
+    const wd = await levMax(B, bob, U); const f = parsePortfolio(await acct(bob.pfl));
+    info("LFL1.bob-at-core-im", `bob withdrew ${fx(wd)}: equity ${fx(f.capital + f.totalLockedMm)} vs Core IM ${fx(f.totalIm)}`);
+    const a2 = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), B.tr(bob, false, 1n), B.trRO(bob, true, MAXQ)], [bob.kp]);
+    check("LFL2.r5-route-own-open-gated", !a2.landed && a2.code === RERR.leverage, `the r5 route (bob's own 1-atom RC open + close-all): ${a2.landed ? "LANDED" : "refused " + a2.code} (want 1025: whole leg at the RC's dynamic IMR)`);
+    const r = await routeOf(B, bob, MAXQ, true, hp);
+    const a3 = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), ...r.ixs], [bob.kp, hp.kp]); const pb = await legOf(bob.pfl);
+    check("LFL3.helper-lift-route-lands", a3.landed && r.lift?.by === "helper" && !pb, `client exitRoute (${r.desc}) in one tx: ${a3.landed ? "landed" : "REFUSED " + a3.code}; bob ${pb ? pb.sideName + " " + pb.rawBasis : "flat"} [r5 #2: 1025]`); });
+  // LFW: the LP withdraws to the lock (N == W); a dust lift still lands (W-exempt), the ordinary helper open does not
+  await section("LFW", async () => { const { B, bob } = await duBook("LFW"); const hp = await mkTaker(100_000_000n), hq = await mkTaker(100_000_000n);
+    const { amount, x } = await lpToLock(B); info("LFW1.lp-at-lock", `LP withdrew ${fx(amount)}: ${lpStr(x)} (N - W = ${x.N - x.W})`);
+    const r = await routeOf(B, bob, MAXQ, true, hp); const st0 = r.steps[0]; if (!st0 || st0.op !== "lift") { check("LFW2.route-has-lift", false, "no LIFT in the route"); return; }
+    const a2 = await attempt([B.rf({ pfl: B.LP }), B.tr(hq, st0.buys, st0.qty)], [hq.kp]);
+    check("LFW2.ordinary-open-refused", !a2.landed && (a2.code === RERR.lpCapacity || a2.code === RERR.capacityFull), `an ordinary helper RC open of the same ${st0.qty} atoms at N == W: ${a2.landed ? "LANDED" : "refused " + a2.code} (want 1024/1031)`);
+    if (!(await liftOnly("LFW3.dust-lift-w-exempt", B, hp, st0.buys, st0.qty))) return;
+    const r2 = await routeOf(B, bob, MAXQ, true); const a4 = await attempt([B.rf({ pfl: B.LP }), B.rf(bob), ...r2.ixs], [bob.kp]); const pb = await legOf(bob.pfl);
+    check("LFW4.bob-closes", a4.landed && !pb, `bob's close route (${r2.desc}): ${a4.landed ? "landed" : "REFUSED " + a4.code}; bob ${pb ? pb.sideName + " " + pb.rawBasis : "flat"}; ${lpStr(await B.st())}`); });
+  // LFN: a LIFT of a NON-dust LP leg is W-gated (lands below N, 1031 at N == W)
+  await section("LFN", async () => { const B = await mkBook(); const al = await mkTaker(2_000_000_000n); const h1 = await mkTaker(100_000_000n), h2 = await mkTaker(100_000_000n);
+    await expectLand("LFN0.alice-rc-short-10", [B.tr(al, false, 10n * U)], [al.kp], "alice sells 10 through the RC (LP long 10, W 10)");
+    if (!(await liftOnly("LFN1.non-dust-lift-below-n", B, h1, false, 2n))) return;
+    const { amount, x } = await lpToLock(B); info("LFN2.lp-at-lock", `LP withdrew ${fx(amount)}: ${lpStr(x)}`);
+    await expectFail("LFN3.non-dust-lift-at-n-1031", [B.rf({ pfl: B.LP }), B.trLift(h2, false, 1n)], [h2.kp], RERR.lpCapacity, "a LIFT of the LP's non-dust long at N == W grows W (not exempt)"); });
+  // LFO: own dust. tiny's 1-atom RC long is raw 1 / close cap 0 after the ADL: no reduce-only close exists; a self LIFT then the close
+  await section("LFO", async () => { const { B, tiny } = await adlBook({ id: "LFO", tiny: true }); const hp = await mkTaker(100_000_000n);
+    const tl = await legOf(tiny!.pfl); const tc = await capOf(B.MK, tiny!.pfl);
+    check("LFO1.tiny-own-dust", !!tl && tl.sideName === "long" && tc === 0n, `tiny ${tl ? tl.sideName + " raw " + tl.rawBasis : "flat"}, close cap ${tc}`);
+    await expectFail("LFO2.reduce-only-nothing-to-close", [B.rf(tiny!), B.trRO(tiny!, false, MAXQ)], [tiny!.kp], RERR.badParams, "tiny's reduce-only close-all: close cap 0");
+    const r = await routeOf(B, tiny!, MAXQ, false, hp);
+    const a = await attempt([B.rf({ pfl: B.LP }), B.rf(tiny!), ...r.ixs], [tiny!.kp, hp.kp]); const pt = await legOf(tiny!.pfl); const rt = await B.rec(tiny!);
+    check("LFO3.self-lift-route-flat", a.landed && r.lift?.by === "self" && !pt && !!rt && rt.mag === 0n, `client exitRoute (${r.desc}): ${a.landed ? "landed" : "REFUSED " + a.code}; tiny ${pt ? pt.sideName + " " + pt.rawBasis : "flat"}, record ${rt?.mag}`);
+    if (a.landed) { const lg = await rcLogs(a.sig); info("LFO3.plans", `${lg.plans.map((p) => planStr(p)).join(" | ")}; ${lg.cu} CU`); } });
+  // LFB: LIFT bounds (each 1023 = RErr.badParams): qty ≤ 3, the lifter's close cap after ≤ 3, it must grow the LP's (or own dust) leg
+  await section("LFB", async () => { const B = await mkBook(); const al = await mkTaker(2_000_000_000n);
+    const h1 = await mkTaker(100_000_000n), h2 = await mkTaker(100_000_000n), h3 = await mkTaker(100_000_000n);
+    await expectLand("LFB0.alice-rc-short-10", [B.tr(al, false, 10n * U)], [al.kp], "alice sells 10 through the RC (LP long 10)");
+    await expectLand("LFB1a.h1-rc-long-3", [B.tr(h1, true, 3n)], [h1.kp], "h1 buys 3 atoms through the RC (ordinary open)");
+    await expectFail("LFB1.lift-qty-6", [B.rf(h1), B.trLift(h1, false, 6n)], [h1.kp], RERR.badParams, "h1 LIFT sells 6 atoms (would end short 3: within the cap bound, over the qty bound)");
+    if (!(await liftOnly("LFB2a.h2-lift-3", B, h2, false, 3n))) return;
+    await expectFail("LFB2.lift-cap-after-4", [B.rf(h2), B.trLift(h2, false, 1n)], [h2.kp], RERR.badParams, "h2 (short 3 from its lift) LIFTs 1 more: its close cap would be 4");
+    await expectFail("LFB3.lift-wrong-direction", [B.rf({ pfl: B.LP }), B.trLift(h3, true, 1n)], [h3.kp], RERR.badParams, "h3 LIFT buys 1 atom: it shrinks the LP's long, grows nothing");
+    const fl = await rcLogs((await send([B.rf({ pfl: B.LP }), B.tr(h3, false, 1n)], [h3.kp])));
+    info("LFB4.control-ordinary-open", `the same 1-atom sell as an ordinary RC open: px ${fl.fill?.px} (mark ${(await B.st()).mark}) — spread, unlike a LIFT`); });
 
   // ============ SP: r4 #5 (Clerk C15) reduceQty's split path: the LP's short absorbs only part of alice's full close on the ADL'd
   // long side; Core's netting would hand off her remaining close cap and OPEN the 1-atom remainder (a flip). The RC caps the order.

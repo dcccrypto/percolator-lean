@@ -142,23 +142,72 @@ export function rcOrder(s0: SimState, qty: bigint, hint: bigint, tBuys: boolean,
   const order = p.kind === 0 || p.kind === 4 ? p.q2 : ro && p.kind === 1 ? p.q1 : reduceQty(s0, s0.t.side === 1, capT, qty);
   return { kind: p.kind, q1: p.q1, order, plan: p };
 }
-/** One step of an exit route: an RC Trade instruction (`closeAll` = reduce-only close-all) or the permissionless Core
- *  Op 13 ClearDeadLeg on the LP portfolio. */
-export type RouteStep = { op: "trade"; buys: boolean; qty: bigint; closeAll: boolean } | { op: "clearLp" };
-/** The multi-instruction route (ONE transaction) that closes `qty` of the taker's leg where Core refuses the single
- *  order: lean-svm allows one Core fill per RC instruction, so each step of the plan is its own instruction; every
- *  step is a covered exit of an RC-opened leg, except a grow sweep's first step, which is an RC open of 1-3 atoms. */
-export function exitRoute(s0: SimState, qty: bigint, tBuys: boolean, active: boolean, wd: boolean, hint = 0n): { plan: Plan; steps: RouteStep[] } {
-  const capT = s0.t.side ? simCap(s0, "t", s0.t.side) : 0n; const q = qty > capT ? capT : qty; const full = q === capT;
+/** One step of an exit route: an RC Trade instruction of the holder (`closeAll` = reduce-only close-all), the permissionless
+ *  Core Op 13 ClearDeadLeg on the LP portfolio, or a v5 LIFT (RC Trade flags 2, ≤ LIFT_MAX atoms at mark, no RC open gate):
+ *  `by: "helper"` = sent from a fresh helper portfolio of the holder (grows the LP's leg opposite the holder; the holder's
+ *  own margin, other markets and the RC's dynamic IMR are not involved), `by: "self"` = the holder grows her own Core-dust leg. */
+export type RouteStep = { op: "trade"; buys: boolean; qty: bigint; closeAll: boolean } | { op: "clearLp" }
+  | { op: "lift"; by: "helper" | "self"; buys: boolean; qty: bigint; helper?: number };
+/** v5 LIFT model (council lean-risk-r5): a fresh FLAT helper trades `x` against the LP's side, so Core nets nothing and
+ *  opens `x` (mode 0, K:952-1010): the LP's leg grows by `x` (raw `postAdlRawAdd`), the helper opens `x` on the other side.
+ *  Null where Core refuses the raw flow (103 / 115 / 121). Oracle, IM, fee and maxOi are not modelled (spec R22). */
+export function simLift(s0: SimState, x: bigint, active = true): SimState | null {
+  if (!active || x === 0n || s0.lp.side === 0 || s0.lp.raw === 0n) return null;
+  const s = clone(s0); const ls = s.lp.side as 1 | 2; const os: Side = ls === 1 ? 2 : 1;
+  const oiLp = oiOf(s, ls), rLp = rawOf(s, ls), oiO = oiOf(s, os), rO = rawOf(s, os);
+  const aLp = rawAdd(x, oiLp, rLp), aO = rawAdd(x, oiO, rO); if (aLp === 0n || aO === 0n) return null;
+  const oiLp2 = oiLp + x, rLp2 = rLp + aLp, oiO2 = oiO + x, rO2 = rO + aO;
+  if (!(oiLp2 <= rLp2 && oiO2 <= rO2)) return null;
+  if (legCloseCap(s.lp.raw + aLp, oiLp2, rLp2) === 0n || legCloseCap(aO, oiO2, rO2) === 0n) return null;
+  setSide(s, ls, oiLp2, rLp2); setSide(s, os, oiO2, rO2); s.lp.raw += aLp; return s;
+}
+const MAXQ = (1n << 64n) - 1n;
+function stepsOf(p: Plan, q: bigint, full: boolean, tBuys: boolean): RouteStep[] {
+  const last = (n: bigint): RouteStep => (full ? { op: "trade", buys: tBuys, qty: MAXQ, closeAll: true } : { op: "trade", buys: tBuys, qty: n, closeAll: false });
+  if (p.kind === 1) return [{ op: "trade", buys: tBuys, qty: p.q1, closeAll: false }, last(p.q2)];
+  if (p.kind === 3) return [{ op: "clearLp" }, last(q)];
+  return [{ op: "trade", buys: tBuys, qty: q, closeAll: false }];
+}
+/** The multi-instruction route (ONE transaction) that closes `qty` of the taker's leg where Core refuses the single order
+ *  (spec §2.6 R22): lean-svm allows one Core fill per RC instruction, so each step is its own instruction. Every step is a
+ *  covered exit of the holder, the permissionless Core Op 13, or a v5 LIFT; no step passes an RC open gate.
+ *  - kind 0 single, 1 split, 3 ClearDeadLeg sweep (WINDDOWN): as v4;
+ *  - kind 2 LIFT route (v5, replaces v4's own-leg grow sweep): `[LIFT x ≤ 3 from a helper, <the plan on the lifted state>]`
+ *    when the LP's leg opposite the taker blocks every plan (Core dust → W-exempt lift; else the lift is W-gated), or
+ *    `[self LIFT x, close-all]` when the taker's own leg is Core dust (close cap 0);
+ *  - kind 4 none (the v3 single order; Core decides). `lift.dust` = the lift is W-exempt (the grown leg is Core dust). */
+export function exitRoute(s0: SimState, qty: bigint, tBuys: boolean, active: boolean, wd: boolean, hint = 0n, depth = 0): { plan: Plan; steps: RouteStep[]; lift?: { x: bigint; by: "helper" | "self"; dust: boolean; helpers: number } } {
+  const capT = s0.t.side ? simCap(s0, "t", s0.t.side) : 0n;
+  const none = (q: bigint): { plan: Plan; steps: RouteStep[] } => ({ plan: { kind: 4, q1: 0n, q2: q, end: null, burn: null }, steps: q ? [{ op: "trade", buys: tBuys, qty: q, closeAll: false }] : [] });
+  if (s0.t.side !== 0 && s0.t.raw > 0n && capT === 0n) {
+    // own Core dust (raw > 0, close cap 0): nothing can close it on ACTIVE until the holder lifts it (self LIFT, W-exempt)
+    for (const x of [1n, 2n, 3n]) { const w = clone(s0); if (m4(w, tBuys ? "lp" : "t", tBuys ? "t" : "lp", x, active) !== null || w.t.side !== s0.t.side) continue;
+      const c2 = simCap(w, "t", w.t.side); if (c2 === 0n || c2 > 3n) continue;
+      const sub = exitRoute(w, c2, tBuys, active, wd); if (sub.plan.kind === 4 || sub.lift?.by === "self") continue;
+      return { plan: { ...sub.plan, kind: 2, q1: x }, steps: [{ op: "lift", by: "self", buys: !tBuys, qty: x }, ...sub.steps], lift: { x, by: "self", dust: true, helpers: sub.lift?.helpers ?? 0 } }; }
+    return none(0n);
+  }
+  const q = qty > capT ? capT : qty; const full = q === capT;
   let p = planExit(s0, q, hint, tBuys, full, active, wd);
   if (p.kind === 4) { const h = findSplitHint(s0, q, tBuys, full, active, wd); if (h) p = planExit(s0, q, h, tBuys, full, active, wd); }
-  const last = (n: bigint): RouteStep => (full ? { op: "trade", buys: tBuys, qty: (1n << 64n) - 1n, closeAll: true } : { op: "trade", buys: tBuys, qty: n, closeAll: false });
-  switch (p.kind) {
-    case 1: return { plan: p, steps: [{ op: "trade", buys: tBuys, qty: p.q1, closeAll: false }, last(p.q2)] };
-    case 2: return { plan: p, steps: [{ op: "trade", buys: !tBuys, qty: p.q1, closeAll: false }, last(q + p.q1)] };
-    case 3: return { plan: p, steps: [{ op: "clearLp" }, last(q)] };
-    default: return { plan: p, steps: [{ op: "trade", buys: tBuys, qty: q, closeAll: false }] };
+  if (p.kind === 0 || p.kind === 1 || p.kind === 3) return { plan: p, steps: stepsOf(p, q, full, tBuys) };
+  // kind 2 / 4: grow the LP's leg opposite the taker by a helper LIFT of x ≤ 3 atoms, then re-plan on the lifted state
+  if (s0.lp.side !== 0 && s0.lp.side !== s0.t.side) {
+    const dust = simCap(s0, "lp", s0.lp.side) === 0n;
+    for (const x of [1n, 2n, 3n]) { const w = simLift(s0, x, active); if (!w) continue;
+      const c2 = simCap(w, "t", s0.t.side); const want = full ? c2 : q; if (want === 0n || want > c2) continue;
+      let p2 = planExit(w, want, 0n, tBuys, full, active, wd);
+      if (p2.kind === 4) { const h = findSplitHint(w, want, tBuys, full, active, wd); if (h) p2 = planExit(w, want, h, tBuys, full, active, wd); }
+      if (p2.kind === 0 || p2.kind === 1 || p2.kind === 3)
+        return { plan: { ...p2, kind: 2, q1: x }, steps: [{ op: "lift", by: "helper", buys: !tBuys, qty: x, helper: depth }, ...stepsOf(p2, want, full, tBuys)], lift: { x, by: "helper", dust, helpers: depth + 1 } }; }
+    // rare (model: 26 of 1.85M random ADL'd LP-dust full closes): a second, W-gated lift from a second helper
+    if (depth === 0) for (const x of [1n, 2n, 3n]) { const w = simLift(s0, x, active); if (!w) continue;
+      const c2 = simCap(w, "t", s0.t.side); const want = full ? c2 : q; if (want === 0n || want > c2) continue;
+      const sub = exitRoute(w, full ? MAXQ : want, tBuys, active, wd, 0n, 1);
+      if (sub.plan.kind !== 4 && sub.lift?.by === "helper")
+        return { plan: { ...sub.plan, kind: 2, q1: x }, steps: [{ op: "lift", by: "helper", buys: !tBuys, qty: x, helper: 0 }, ...sub.steps], lift: { x, by: "helper", dust, helpers: 2 } }; }
   }
+  return none(p.q2);
 }
 /** Off-chain split search for the residual cases (the RC tries the hint first): near-full and small first closes, then
  *  continued-fraction denominators of the LP side's raw/oi (where Core's ceil burn absorbs the most rounding). */
@@ -177,8 +226,8 @@ export function explainExit(s0: SimState, qty: bigint, tBuys: boolean, active: b
   const w = clone(s0); const e = m4(w, tBuys ? "t" : "lp", tBuys ? "lp" : "t", qty, active);
   if (e === null) return "Core accepts the single order";
   const lpCap = s0.lp.side ? simCap(s0, "lp", s0.lp.side) : 0n;
-  if (e === 121 && s0.lp.side !== 0 && s0.lp.raw > 0n && lpCap === 0n) return "121: the LP's leg is Core dust (close cap 0) on the side the hand-off must enter (R22 v)";
-  if (e === 103) return "103: a mode-1/2/3 step would leave the taker's or the LP's remaining leg with floor close cap 0 (K:921-926, K:1088; R22 iii)";
+  if (e === 121 && s0.lp.side !== 0 && s0.lp.raw > 0n && lpCap === 0n) return "121: the LP's leg is Core dust (close cap 0) on the side the hand-off must enter (K:1082-1087; R22 iv). Way out: a LIFT of 1-3 atoms from a fresh helper portfolio (RC Trade flags 2, no RC gate), then the close (exitRoute kind 2)";
+  if (e === 103) return "103: a mode-1/2/3 step would leave the taker's or the LP's remaining leg with floor close cap 0 (K:921-926, K:1092; R22 iii). Way out: exitRoute (split, or a helper LIFT then the close)";
   return `Core ${e}`;
 }
 /** Build the simulated state from parsed Core accounts. */
