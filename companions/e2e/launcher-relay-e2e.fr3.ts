@@ -218,6 +218,12 @@ async function main() {
     // FeedRelay fix3: the relay itself now refuses an unregistered source at InitRelay (976), so the cfg never reaches Activate
     await expectFail("A5.source-not-registered-relay-refuses", [U.init], [U.relay.kp], RERR.notRegistered, "relay source = a keypair PriceUpdateV2 (mock Pyth owner, BTC feed id) that is not in the relay root");
   }
+  if (V7) { // A6 (launcher v7/v8 own registry, NoRelayRegistry): the relay accepts SRC (relay root entry 0) but this launcher cfg's registry is empty
+    const LCFG_EMPTY = await mkInit({ feedRelay: RP, feedOwners: [MOCK_PYTH] });
+    const W = await mkRelayMarket({ lcfg: LCFG_EMPTY }); await send(W.launchIxs, W.launchSigners); await writeSource(SRC, 100_000_000n); await send([W.init, W.pool], [W.relay.kp]);
+    await expectFail("A6.source-not-in-launcher-registry", [crank(RP, { cfg: W.RELAY, market: W.MKT, source: SRC, relayPda: W.relayPda, percolator: P }), actIx(W, W.RELAY, LCFG_EMPTY)], [],
+      LERR.feedNotRegistered, "relay source registered in the relay root (InitRelay + crank land) but not in this launcher cfg's own registry (empty): relay crank + Activate");
+  }
   await send([actIx(M, M.RELAY)], []);
   const rA = parseMarketRecord(await acct(M.REC));
   check("A4.activated-relay-class", rA.verified === 2 && rA.adapterCfg.equals(M.RELAY), `record verified ${rA.verified} (2 = FeedRelay class; OracleAdapter class stays 1), oracle cfg ${rA.adapterCfg.toBase58().slice(0, 8)}…`);

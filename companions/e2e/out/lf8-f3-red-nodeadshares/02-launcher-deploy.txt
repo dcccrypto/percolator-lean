@@ -1,0 +1,16 @@
+========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+========================================================================
+fall black royal execute bullet impact flight glide kit goat exact today
+========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+========================================================================
+solana program close 6WGd9UWRrDaXfbfSJuKXbUd94jT9ay9xoqBz1yG823Pj
+========================================================================
+Program Id: AbkV6M1XNp75tzRAEx18q8phdisBFHZEerZf3tkGgEYZ
+
+Signature: 2ocVrsyxwG7uD6Mm9C7szxXF4bg3594WSroyy4WqSPnHHaFqKhiEoeX1BinXz6pXyZVv5GoJBB7hGk4kE691i9k3
+

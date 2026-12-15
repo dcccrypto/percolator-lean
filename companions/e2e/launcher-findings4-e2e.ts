@@ -40,6 +40,12 @@ const DEVNET = process.env.DEVNET_RPC ?? "https://api.devnet.solana.com";
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
 const dconn = new Connection(DEVNET, "confirmed");
+const DEVNET_HOST = (() => { try { return new URL(DEVNET).host; } catch { return "devnet"; } })(); // never print a keyed RPC url
+/** devnet reads retried with backoff (public devnet RPCs rate-limit concurrent runs with 429) */
+async function devnetAccount(k: PublicKey) {
+  for (let i = 0; ; i++) { try { const ai = await dconn.getAccountInfo(k, "confirmed"); if (ai) return ai; throw new Error(`devnet account ${k.toBase58()} missing`); }
+    catch (e: any) { if (i >= 12) throw e; await new Promise((r) => setTimeout(r, 1000 * Math.min(2 ** i, 20) + Math.floor(Math.random() * 1000))); } }
+}
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
 const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
 const LP = new PublicKey(process.env.LAUNCHER_ID!);
@@ -104,7 +110,7 @@ async function refresh(f: Feed): Promise<bigint> {
     f.last = b; return pythE6(b);
   }
   if (FEED_SRC === "devnet") {
-    const ai = await dconn.getAccountInfo(f.key, "confirmed");
+    const ai = await devnetAccount(f.key);
     if (!ai || !ai.owner.equals(PYTH_RECEIVER)) throw new Error(`devnet ${f.sym} push feed ${f.key.toBase58()} missing or not receiver-owned`);
     b = Buffer.from(ai.data); b.writeBigUInt64LE(slot - 1n, 125);
     // a sponsored feed is pushed on deviation or heartbeat, so a flat market can leave it minutes old; keep the real price / conf /
@@ -118,7 +124,7 @@ async function refresh(f: Feed): Promise<bigint> {
 }
 
 async function main() {
-  console.log(`launcher r4 findings e2e (launcher v${LV}, feeds ${FEED_SRC}${FEED_SRC === "devnet" ? " " + DEVNET : ""}): RPC ${RPC} core ${P.toBase58()} launcher ${LP.toBase58()}`);
+  console.log(`launcher r4 findings e2e (launcher v${LV}, feeds ${FEED_SRC}${FEED_SRC === "devnet" ? " " + DEVNET_HOST : ""}): RPC ${RPC} core ${P.toBase58()} launcher ${LP.toBase58()}`);
   const protocolOwner = Keypair.generate(), creator = Keypair.generate(), stranger = Keypair.generate();
   for (const k of [protocolOwner, creator, stranger]) await fund(k.publicKey);
   const PROTOCOL_BPS = 2000n, BUFFER_BPS = 1200n, LP_BPS = 3200n, MIN_FEE = 5n, LP_LOCKUP = 150n, LP_DRIP = 1200n;
@@ -130,7 +136,7 @@ async function main() {
   for (const f of [SOL, ETH]) {
     const [pda, bump] = derivePushFeed(PYTH_PUSH_PROGRAM, 0, f.feedId);
     let live = "mock fallback";
-    if (FEED_SRC !== "mock") { const ai = await dconn.getAccountInfo(f.key, "confirmed"); const d = ai!.data as Buffer; const now = BigInt(Math.floor(Date.now() / 1000));
+    if (FEED_SRC !== "mock") { const ai = await devnetAccount(f.key); const d = ai!.data as Buffer; const now = BigInt(Math.floor(Date.now() / 1000));
       const age = now - d.readBigInt64LE(93);
       live = `devnet owner ${ai!.owner.toBase58().slice(0, 8)}…, ver ${d[40]}, feed id ${d.subarray(41, 73).equals(f.feedId) ? "==" : "!="}, publish age ${age} s, price ${pythE6(d)} E6`;
       check(`P0.devnet-${f.sym}-push-feed`, pda.equals(f.key) && bump === f.bump && ai!.owner.equals(PYTH_RECEIVER) && d[40] === 1 && d.subarray(41, 73).equals(f.feedId) && age <= 3600n,
@@ -236,6 +242,10 @@ async function main() {
   { const px = await refresh(SOL); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { alpha: 500n, maxDev: 100n, init: px * 3n });
     await refresh(SOL); const ce = await trySend([crankIx(T)], []); await refresh(SOL);
     await expectFail("E1.creator-seeded-ewma", [actIx(T)], [], LV === 8 ? LERR.markOffFeed : LERR.oracleTerms, `initEwma 3x feed, crank (${ce ?? "ok"}) -> mark ${parseMarket(await acct(T.MKT)).markPrice} vs feed ${px}`); }
+  // E1b (NoEwmaSync): the mark IS on the feed (launched at the feed price, no crank) but the creator seeded the EWMA at 3x: after
+  // Activate every crank would pull the mark toward the creator's EWMA, so Activate refuses (the EWMA must be unseeded or within one step)
+  { const px = await refresh(SOL); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { alpha: 500n, maxDev: 100n, init: px * 3n }); await refresh(SOL);
+    await expectFail("E1b.creator-ewma-mark-on-feed", [actIx(T)], [], LV === 8 ? LERR.markOffFeed : LERR.oracleTerms, `mark ${parseMarket(await acct(T.MKT)).markPrice} == feed ${px}, ewmaPrice ${px * 3n} (3x, creator-seeded), Activate alone`); }
   // E2 + RF (r4 #4): an EWMA market verified the honest way, its entry retired, Unverify, RefreshFeed revives it, re-Activate works
   { const px = await refresh(SOL); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { alpha: 500n, maxDev: 100n, init: 0n }); await refresh(SOL);
     const e0 = await trySend([crankIx(T), actIx(T)], []);
@@ -257,6 +267,10 @@ async function main() {
     await refresh(SOL);
     { const e = await trySend([crankIx(T), actIx(T)], []); const l = await label(T);
       check("E4.reactivate-after-refresh", e === null && (await verifiedOf(T)) === 1 && l.ours === true, e ? `re-Activate refused: ${e}` : `EWMA market (EWMA seeded long ago) re-activated after the refresh: verified ${await verifiedOf(T)}, ours ${l.ours}`); }
+    // D1 (NoCtlDrift): the leg account changes owner (same bytes, cheatcode): anyone's Unverify withdraws verified (the snapshot no longer matches)
+    if (LIVE) skip("D1.owner-drift-unverify"); else { await setRawAccount(SOL.key, stranger.publicKey, Buffer.from(SOL.last!));
+      const e = await trySend([uvIx(T)], []); check("D1.owner-drift-unverify", e === null && (await verifiedOf(T)) === 0, e ? `Unverify refused: ${e}` : `SOL push account re-owned by another program (bytes unchanged): permissionless Unverify cleared verified`);
+      await refresh(SOL); }
     // C1: a launched but never-verified market (V3's kind) is never ours
     { const px2 = await refresh(SOL); const U = await mkLaunch(withPrice(base, px2)); await setupOracle(U); const l = await label(U);
       check("C1.unverified-never-ours", l.ours === false && l.listable === false, `launched through our canonical cfg, not verified: isOurMarket ours ${l.ours} listable ${l.listable} (want both false) ${l.why ?? ""}`); }

@@ -31,9 +31,9 @@ for i in 1 2; do run lf8-f4-green-$i $LSO 8 F4; run lf8-green-$i $LSO 8 L; run l
 [ -n "${SKIP_MUT:-}" ] || {
 run lf8-gate-red-nogatepin $(m8 nogatepin) 8 G
 for m in ${RMUT:-norelayterms nostalebound norelayregistry nostalehalf norelaysync}; do run lf8-lr-red-$m $(m8 $m) 8 R; done
-for m in ${F4MUT:-nomarksync noewmasync nopinnablereg norefreshauth nolivebind nolivedist}; do run lf8-f4-red-$m $(m8 $m) 8 F4; done
+for m in ${F4MUT:-nomarksync noewmasync nopinnablereg norefreshauth nolivebind nolivedist nolegconf noctldrift}; do run lf8-f4-red-$m $(m8 $m) 8 F4; done
 for m in ${F3MUT:-noregistry nopushpda nomarkterms nofundstep nodeadshares nodripcap noterminallive}; do run lf8-f3-red-$m $(m8 $m) 8 F3; done
-for m in ${LMUT:-stub noskip nobufpin nolppin noinitauth nobindauth noescrow nooraclepin nolockupfloor noexeccheck novaultcap novaultlockup noquotepin nofidpin nolegtype nooracleterms nolivebind nolivedist novaultpin nodrip noversion noterminallp nodripfloor noregistry nopushpda noctldrift noretire nostillvalid nodripcap nodripsteps nopinnableleg}; do run lf8-red-$m $(m8 $m) 8 L; done
+for m in ${LMUT:-stub noskip nobufpin nolppin noinitauth nobindauth noescrow nooraclepin nolockupfloor noexeccheck novaultcap novaultlockup noquotepin nofidpin nolegtype nooracleterms nolivebind nolivedist novaultpin nodrip noversion noterminallp nodripfloor noregistry nopushpda noretire nostillvalid nodripcap nodripsteps nopinnableleg}; do run lf8-red-$m $(m8 $m) 8 L; done
 }
 wait
 echo "batch done $(date -u +%FT%TZ)" | tee -a $S
