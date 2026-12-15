@@ -42,6 +42,7 @@ import {
   BERR, deriveTranchePda, initTranche, depositSenior, depositJunior, sync, requestExit, completeExit, juniorWithdraw,
   liveNavOf, initPins, verifyTranche, readTranche, GATE, type TrEnv,
 } from "../client/btranche.js";
+import { trancheVerifyAccounts } from "../client/btranche.js";
 import { BERR as BERR3, juniorRequest as juniorRequestV3, juniorComplete as juniorCompleteV3, withSweep as withSweepV3, marketSweep } from "../client/btranche-v3.js";
 
 const ABI = Number(process.env.BT_ABI ?? "5");
@@ -91,8 +92,8 @@ const recOf = (b: Buffer) => ({ shares: u64(b, 72), pending: u64(b, 80), unlock:
 type Params = { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; exitMode: bigint; minDeposit: bigint; exitWindow: bigint };
 const PARAMS: Params = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, exitMode: 0n, minDeposit: 1_000_000n, exitWindow: 10n };
 const JUNIOR_DELAY_V1_3 = 48n;   // v1-v3 kept juniorDelay in the slot v4 uses for exitMode
-function initIx(a: Parameters<typeof initTranche>[0]) {
-  const ix = initTranche(a);
+async function initIx(a: Parameters<typeof initTranche>[0]) {   // v6 r8: + the launcher's verify accounts (InitTranche 15-18)
+  const ix = initTranche({ ...a, verify: a.verify ?? await trancheVerifyAccounts(conn, a.record) });
   if (!V4) ix.data.writeBigUInt64LE(JUNIOR_DELAY_V1_3, 32);
   return ABI === 1 ? new TransactionInstruction({ programId: ix.programId, keys: ix.keys.slice(0, 14), data: ix.data.subarray(0, 48) }) : ix;
 }
@@ -140,7 +141,7 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
   const tok: Record<string, PublicKey> = {};
   for (const [n, k] of Object.entries({ creator, alice, bob, carol, dave, erin, zed })) { tok[n] = await tokFor(k.publicKey); await mintTo(conn, funder, MINT, tok[n], funder, 2_000_000_000n, [], { commitment: "confirmed" }); }
   const imRec = await newProgAcct(IM, MODULE_INS_RECEIPT_SIZE);
-  await sendRaw([trCfg.ix, imRec.ix, initIx({ prog: BT, cfg: trCfg.kp.publicKey, percProg: P, imProg: IM, pool: L.pool, market: L.mkt, dex: DEX, mint: MINT, launcherProg: LP, record: L.rec,
+  await sendRaw([trCfg.ix, imRec.ix, await initIx({ prog: BT, cfg: trCfg.kp.publicKey, percProg: P, imProg: IM, pool: L.pool, market: L.mkt, dex: DEX, mint: MINT, launcherProg: LP, record: L.rec,
     juniorOwner: creator.publicKey, staging, imReceipt: imRec.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: { ...PARAMS, exitMode: o.exitMode ?? 0n } })], [trCfg.kp, imRec.kp, creator]);
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: L.pool, dex: DEX, market: L.mkt, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   await send([depositJunior(env, { owner: creator.publicKey, sourceToken: tok.creator, amount: 40_000_000n, imReceiptSigner: true })], [creator, imRec.kp]);
@@ -297,7 +298,7 @@ async function main() {
     const fcfg = await launcherCfg(FAKE_LP, FAKE_IM);
     const L = await launch(FAKE_LP, FAKE_IM, fcfg, creator);
     const cfg = await newProgAcct(BT, CFG_SIZE); const [pda] = deriveTranchePda(BT, cfg.kp.publicKey); const st = await tokFor(pda); const imr = await newProgAcct(FAKE_IM, MODULE_INS_RECEIPT_SIZE);
-    const code = await attemptRaw([cfg.ix, imr.ix, initIx({ prog: BT, cfg: cfg.kp.publicKey, percProg: P, imProg: FAKE_IM, pool: L.pool, market: L.mkt, dex: DEX, mint: MINT, launcherProg: FAKE_LP, record: L.rec,
+    const code = await attemptRaw([cfg.ix, imr.ix, await initIx({ prog: BT, cfg: cfg.kp.publicKey, percProg: P, imProg: FAKE_IM, pool: L.pool, market: L.mkt, dex: DEX, mint: MINT, launcherProg: FAKE_LP, record: L.rec,
       juniorOwner: creator.publicKey, staging: st, imReceipt: imr.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })], [cfg.kp, imr.kp, creator]);
     let detail = "";
     if (code === null) {

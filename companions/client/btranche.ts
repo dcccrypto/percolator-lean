@@ -86,6 +86,10 @@ const trailer = (e: TrEnv, pda: PublicKey, imRecSigner: boolean) => [
 export function initTranche(a: {
   prog: PublicKey; cfg: PublicKey; percProg: PublicKey; imProg: PublicKey; pool: PublicKey; market: PublicKey; dex: PublicKey; mint: PublicKey;
   launcherProg: PublicKey; record: PublicKey; juniorOwner: PublicKey; staging: PublicKey; imReceipt: PublicKey; tokenProgram: PublicKey; params: TrParams; pins?: PublicKey;
+  /** v6 r8 (council lean-launcher-r8 #3): the record's launcher cfg, its pinned oracle cfg and live leg account(s) (`trancheVerifyAccounts`),
+   *  read by the launcher's `verifiedNow` (live Core state AND the mark within 2% of the oracle's live price). Placeholders when absent
+   *  (the revised ELF then refuses; earlier ELFs ignore accounts 15+). */
+  verify?: { launcherCfg: PublicKey; oracleCfg: PublicKey; legs: PublicKey[] };
 }) {
   const [pda, bump] = deriveTranchePda(a.prog, a.cfg);
   const d = Buffer.alloc(56);
@@ -93,7 +97,23 @@ export function initTranche(a: {
   [a.params.seniorGainBps, a.params.juniorMinBps, a.params.exitDelay, a.params.exitMode, a.params.minDeposit, a.params.exitWindow].forEach((v, i) => d.writeBigUInt64LE(v, 8 + 8 * i));
   return new TransactionInstruction({ programId: a.prog, data: d, keys: [
     w(a.cfg, true), r(a.percProg), r(a.imProg), r(a.pool), r(a.market), r(a.dex), r(a.mint), r(a.launcherProg), r(a.record), r(a.juniorOwner, true),
-    w(a.staging), w(a.imReceipt, true), r(pda), r(a.tokenProgram), r(a.pins ?? derivePinsPda(a.prog)[0])] });
+    w(a.staging), w(a.imReceipt, true), r(pda), r(a.tokenProgram), r(a.pins ?? derivePinsPda(a.prog)[0]),
+    ...(a.verify ? [r(a.verify.launcherCfg), r(a.verify.oracleCfg), ...a.verify.legs.map((l) => r(l))] : TR_VERIFY_PLACEHOLDERS.map((k) => r(k)))] });
+}
+const TR_VERIFY_PLACEHOLDERS = [new PublicKey("11111111111111111111111111111111"), new PublicKey("SysvarRent111111111111111111111111111111111"), new PublicKey("SysvarC1ock11111111111111111111111111111111")];
+/** v6 r8: InitTranche's `verify` accounts for launcher `record`: its cfg (record @8), its pinned oracle cfg (record @176) and that cfg's leg
+ *  accounts (adapter class: feedAccount @72 [, quoteFeed @192 with FLAG_HAS_QUOTE]; relay class 1: sourceAccount @72). Placeholders when the
+ *  record or the oracle cfg cannot be read (InitTranche then refuses on its earlier record checks or in `verifiedNow`). */
+export async function trancheVerifyAccounts(conn: Connection, record: PublicKey): Promise<{ launcherCfg: PublicKey; oracleCfg: PublicKey; legs: PublicKey[] }> {
+  const [p0, p1, p2] = TR_VERIFY_PLACEHOLDERS;
+  const rec = await conn.getAccountInfo(record, "confirmed");
+  if (!rec || rec.data.length < 208) return { launcherCfg: p0, oracleCfg: p1, legs: [p2] };
+  const cls = rec.data[6], lcfg = new PublicKey(rec.data.subarray(8, 40)), oc = new PublicKey(rec.data.subarray(176, 208));
+  const o = await conn.getAccountInfo(oc, "confirmed");
+  if (!o || o.data.length < 224) return { launcherCfg: lcfg, oracleCfg: oc, legs: [p2] };
+  const legs = [new PublicKey(o.data.subarray(72, 104))];
+  if (cls !== 1 && (o.data[7] & 1) !== 0 && o.data.length >= 224) legs.push(new PublicKey(o.data.subarray(192, 224)));
+  return { launcherCfg: lcfg, oracleCfg: oc, legs };
 }
 
 /** Raw DepositSenior builder. `receipt`: fresh 104 B program-owned account (signs) or the owner's own; `imReceiptSigner`: true only

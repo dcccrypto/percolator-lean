@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test-only variants of Companions/Launcher.lean (v10 r7; one-site mutants listed in the python block; ELFs build/launcher11_<name>.so) for fail-first evidence (never deployed outside the local simnet):
+# Test-only variants of Companions/Launcher.lean (v10 r8; one-site mutants listed in the python block; ELFs build/launcher12_<name>.so) for fail-first evidence (never deployed outside the local simnet):
 #  stub     = before Distribute existed (op 2 -> invalidInstruction): the e2e Distribute rows must go RED
 #  noskip   = mutant without the zero-share guards (Core reads amount 0 as "all"): the dust row D3 must go RED
 #  nobufpin = mutant without the bufferAuth = IM buf_pool PDA pin: the L1 buffer-auth rows must go RED
@@ -163,19 +163,23 @@ variant('NoResHeadroom', [("  SolanaM.require (headroomU p mv && headroomU spot 
 variant('NoSpotHeadroom', [("  SolanaM.require (headroomU p mv && headroomU spot mv) LErr.markResolution\n", "  SolanaM.require (headroomU p mv) LErr.markResolution -- (mutant: spot-side clause dropped)\n")])
 # --- v10 r7 (council lean-launcher-r7): one mutant per fix site (call sites, so the theorems still compile)
 variant('NoUmDeviation', [("  if live && n >= 5 then\n", "  if false then -- (mutant: UnverifyMark has no deviation rule, as in v10)\n")])
-variant('NoUmFeedKey', [("    requireKeyEq (AccountView.keyPtr oc) (rData + RecOff.adapterCfg) LErr.badAdapter\n", "    -- (mutant: UnverifyMark takes any oracle cfg account)\n")])
-variant('NoUmQuote', [("        pure (← adapterSpot ocData f0 f1).1\n", "        pure (← adapterSpot ocData f0 f0).1 -- (mutant: the quote leg's account is not the quote feed)\n")])
-variant('NoUmClass', [("    let spot ← if cls == 1 then do\n", "    let spot ← if false then do -- (mutant: relay class read as an adapter)\n")])
-variant('UmDevLoose', [("    SolanaM.require (!trackingU p spot mv) LErr.stillValid\n", "    SolanaM.require (!(decide (distU p spot ≤ (1500 : UInt64) * stepU p (mv >>> 1)))) LErr.stillValid -- (mutant: deviation bound 1500 slots)\n")])
-variant('UmDevTight', [("    SolanaM.require (!trackingU p spot mv) LErr.stillValid\n", "    SolanaM.require (!(decide (distU p spot ≤ (15 : UInt64) * stepU p (mv >>> 1)))) LErr.stillValid -- (mutant: deviation bound 15 slots)\n")])
+variant('NoUmFeedKey', [("  requireKeyEq (AccountView.keyPtr oc) (rData + RecOff.adapterCfg) LErr.badAdapter\n  if (← loadU8 rData RecOff.oracleClass) == 1", "  -- (mutant: Op 9 / verifiedNow take any oracle cfg account)\n  if (← loadU8 rData RecOff.oracleClass) == 1")])
+variant('NoUmQuote', [("  pure (← adapterSpot ocData f0 f1).1\n", "  pure (← adapterSpot ocData f0 f0).1 -- (mutant: the quote leg's account is not the quote feed)\n")])
+variant('NoUmClass', [("  if (← loadU8 rData RecOff.oracleClass) == 1 then relayClassSpot cData oc f0\n", "  if false then relayClassSpot cData oc f0 -- (mutant: relay class read as an adapter)\n")])
+# --- v10 r8 (council lean-launcher-r8): the distance band (call sites, so the theorems still compile)
+variant('UmDevR7', [("    SolanaM.require (!markBandU p spot) LErr.stillValid\n", "    SolanaM.require (!(decide (distU p spot ≤ (150 : UInt64) * stepU p (mv >>> 1)))) LErr.stillValid -- (mutant: r7 trackingU, 150 slots of catch-up)\n")])
+variant('BandLoose', [("    SolanaM.require (!markBandU p spot) LErr.stillValid\n", "    SolanaM.require (!(p ≤ MAX_PRICE && spot ≤ MAX_PRICE && distU p spot * BPS_DEN ≤ 400 * spot)) LErr.stillValid -- (mutant: band 400 bps)\n")])
+variant('BandTight', [("    SolanaM.require (!markBandU p spot) LErr.stillValid\n", "    SolanaM.require (!(p ≤ MAX_PRICE && spot ≤ MAX_PRICE && distU p spot * BPS_DEN ≤ 100 * spot)) LErr.stillValid -- (mutant: band 100 bps)\n")])
+variant('VnNoBand', [("  return markBandU p spot\n", "  let _ := spot\n  return true -- (mutant: verifiedNow ignores the band, r7 InitTranche)\n")])
+variant('VnNoCfgKey', [("  requireKeyEq (rData + RecOff.cfg) (AccountView.keyPtr lcfg) LErr.cfgMismatch\n  let p ← loadU64 mData MktOff.markPrice\n", "  -- (mutant: verifiedNow takes any launcher cfg)\n  let p ← loadU64 mData MktOff.markPrice\n")])
 variant('NoConfFloor', [("  SolanaM.require (mcb >= CANON_MIN_CONF_BPS && mcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms\n", "  SolanaM.require (mcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms -- (mutant: v9 one-sided conf bound)\n")])
 variant('NoAgeExact', [("  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) == canonMaxAge anyPyth) LErr.oracleTerms\n", "  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) <= canonMaxAge anyPyth) LErr.oracleTerms -- (mutant: v9 one-sided age bound)\n")])
 variant('NoRelayConfFloor', [("  SolanaM.require (rcb >= CANON_MIN_CONF_BPS && rcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms\n", "  SolanaM.require (rcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms -- (mutant: v9 one-sided relay conf bound)\n")])
 variant('NoRelayAgeExact', [("  SolanaM.require (age == canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms\n", "  SolanaM.require (age >= 1 && age <= canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms -- (mutant: v9 relay age bound)\n")])
 PY
-for v in ${VARIANTS:-Stub NoSkip NoBufPin NoLpPin NoInitAuth NoBindAuth NoEscrow NoOraclePin NoGatePin NoLockupFloor NoExecCheck NoVaultCap NoVaultLockup NoQuotePin NoFidPin NoLegType NoOracleTerms NoRelayTerms NoStaleBound NoLiveBind NoLiveDist NoVaultPin NoDrip NoVersion NoTerminalLp NoDripFloor NoRegistry NoRelayRegistry NoPushPda NoCtlDrift NoRetire NoStillValid NoMarkTerms NoFundStep NoDeadShares NoDripCap NoDripSteps NoTerminalLive NoStaleHalf NoMarkSync NoEwmaSync NoRelaySync NoPinnableReg NoPinnableLeg NoRefreshAuth NoLegConf NoResolution NoHalfResolution NoEwmaEq NoEwmaBand NoEwmaReach NoStatus NoUnverifyMark NoUmLive NoUmMkt NoUmStatus NoRelayPyth NoUmAge NoUmCeiling NoUmHeadroom UmAgeTight NoActCeiling NoActAge NoResHeadroom NoSpotHeadroom NoUmDeviation NoUmFeedKey NoUmQuote NoUmClass UmDevLoose UmDevTight NoConfFloor NoAgeExact NoRelayConfFloor NoRelayAgeExact RelayAge150 RelayAgeNoCap}; do
+for v in ${VARIANTS:-Stub NoSkip NoBufPin NoLpPin NoInitAuth NoBindAuth NoEscrow NoOraclePin NoGatePin NoLockupFloor NoExecCheck NoVaultCap NoVaultLockup NoQuotePin NoFidPin NoLegType NoOracleTerms NoRelayTerms NoStaleBound NoLiveBind NoLiveDist NoVaultPin NoDrip NoVersion NoTerminalLp NoDripFloor NoRegistry NoRelayRegistry NoPushPda NoCtlDrift NoRetire NoStillValid NoMarkTerms NoFundStep NoDeadShares NoDripCap NoDripSteps NoTerminalLive NoStaleHalf NoMarkSync NoEwmaSync NoRelaySync NoPinnableReg NoPinnableLeg NoRefreshAuth NoLegConf NoResolution NoHalfResolution NoEwmaEq NoEwmaBand NoEwmaReach NoStatus NoUnverifyMark NoUmLive NoUmMkt NoUmStatus NoRelayPyth NoUmAge NoUmCeiling NoUmHeadroom UmAgeTight NoActCeiling NoActAge NoResHeadroom NoSpotHeadroom NoUmDeviation NoUmFeedKey NoUmQuote NoUmClass UmDevR7 BandLoose BandTight VnNoBand VnNoCfgKey NoConfFloor NoAgeExact NoRelayConfFloor NoRelayAgeExact RelayAge150 RelayAgeNoCap}; do
   lake build Companions.Variants.$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
-    "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/launcher11_$(echo $v | tr A-Z a-z).so --certify
+    "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/launcher12_$(echo $v | tr A-Z a-z).so --certify
 done
-shasum -a 256 build/launcher11_*.so
+shasum -a 256 build/launcher12_*.so

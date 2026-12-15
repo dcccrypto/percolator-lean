@@ -363,6 +363,59 @@ async function main() {
       `halted relay, mark ${mD.markPrice} (age ${ageD} <= 150, inside the relay window), source +10% (110000000): stranger Op 9 extended ${codeD(e1)} -> verified ${v1} (want 0)`);
     await send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: false })], [protocolOwner]);
   }
+  // ---------------- RD2 / RT (launcher v10 r8, council lean-launcher-r8 veto + #1): the relay class keeps the label only while the mark is within
+  // 2% of the relay's SOURCE. r7's trackingU allowed 150 * floor(mv/2) bps of the mark (3% at mv 5): a held / halted relay mark 2-3% behind kept it.
+  const LV8 = process.env.LAUNCHER_R8 !== "0";   // LAUNCHER_R8=0: the r8-reviewed ELF (65c875a5) with the r8 client (rows expected RED)
+  if (V7 && LV >= 10) {
+    const pctOff = (mark: bigint, px: bigint) => ((mark > px ? mark - px : px - mark) * 10_000n) / px;
+    const codeOf = (e: string | null) => e === null ? "ok" : `refused ${/0x([0-9a-f]+)/i.exec(e)?.[1] ? parseInt(/0x([0-9a-f]+)/i.exec(e)![1], 16) : e.slice(0, 60)}`;
+    // RD2: halted relay at maxMoveBps 5 (r7 bound 3% of the mark), source +2.5% / control +1.5%
+    for (const [id, px, strip] of [["RD2.halted-relay-mv5-source+2.5pct-unverified", 102_500_000n, true], ["RD2c.halted-relay-mv5-source+1.5pct-keeps-label", 101_500_000n, false]] as const) {
+      const D = await mkRelayMarket({ mp: { ...MP, maxMoveBps: 5n } }); await send(D.launchIxs, D.launchSigners); await writeSource(SRC, 100_000_000n); await send([D.init, D.pool], [D.relay.kp]);
+      const eA = await trySend([actIx(D, D.RELAY)], []); const vD = parseMarketRecord(await acct(D.REC)).verified;
+      await send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: true })], [protocolOwner]);
+      await writeSource(SRC, px);
+      const mD = parseMarket(await acct(D.MKT)); const ageD = (await clusterClock(conn)).slot - mD.lastOracleSlot;
+      const e1 = await trySend([unverifyMarkDeviation(LP, { cfg: LCFG, record: D.REC, market: D.MKT, oracleCfg: D.RELAY, feeds: [SRC] })], []); const v1 = parseMarketRecord(await acct(D.REC)).verified;
+      const off = pctOff(mD.markPrice, px);
+      check(id, eA === null && vD === 2 && ageD <= 150n && (strip ? e1 === null && v1 === 0 : codeOf(e1) === "refused 1097" && v1 === 2),
+        `verified relay market mv 5 (${codeOf(eA)} -> ${vD}), halted; mark ${mD.markPrice} (age ${ageD}), source ${px} = ${off} bps off: stranger Op 9 extended ${codeOf(e1)} -> verified ${v1} (want ${strip ? "ok, 0: outside 200 bps of the source" : "1097, 2: inside the band"})`);
+      await send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: false })], [protocolOwner]);
+    }
+    // RT (the r8 veto on the ELFs together): FeedRelay fix5 holds price-moving cranks at rate == cap on a trend (one landing per holdDt), so the
+    // mark falls behind the source while every honest every-slot crank is attempted and the mark age stays under the relay limit. Terms as the
+    // relay long-run L1 (maxStaleness 300, maxMoveBps 5, base rate == cap 1%/8h) on a -36%/h source. RT0: while the mark is within the band the
+    // label stays (Op 9 extended refused 1097); RT1: once it is more than 200 bps behind the source, a stranger clears it (age <= limit).
+    { const TMP: LaunchParams = { ...MP, maxMoveBps: 5n, maxStaleness: 300n, fundingCfg: packFund(0n, 10_000n, 100n) };
+      const X = await mkRelayMarket({ mp: TMP }); await send(X.launchIxs, X.launchSigners); await writeSource(SRC, 100_000_000n); await send([X.init, X.pool], [X.relay.kp]);
+      const crankX = () => crank(RP, { cfg: X.RELAY, market: X.MKT, source: SRC, relayPda: X.relayPda, percolator: P });
+      await send([crankX()], []);
+      const qA = await newProgAcct(P, PORTFOLIO_SIZE), qB = await newProgAcct(P, PORTFOLIO_SIZE);
+      await send([qA.ix, initPortfolio(P, { dex: DEX, portfolio: qA.kp.publicKey, owner: alice.publicKey }), qB.ix, initPortfolio(P, { dex: DEX, portfolio: qB.kp.publicKey, owner: bob.publicKey }),
+        depositCollateral(P, V, { portfolio: qA.kp.publicKey, depositor: alice.publicKey, sourceToken: aT, amount: 100_000_000n }), depositCollateral(P, V, { portfolio: qB.kp.publicKey, depositor: bob.publicKey, sourceToken: bT, amount: 100_000_000n })], [qA.kp, alice, qB.kp, bob]);
+      const te = await trySend([trade(P, { dex: DEX, market: X.MKT, longPortfolio: qA.kp.publicKey, longOwner: alice.publicKey, shortPortfolio: qB.kp.publicKey, shortOwner: bob.publicKey, mode: TRADE_MODE.OPEN, qty: 1_000_000n })], [alice, bob]);
+      await writeSource(SRC, 100_000_000n); const eA = await trySend([crankX(), actIx(X, X.RELAY)], []); const vX = parseMarketRecord(await acct(X.REC)).verified;
+      const umx = () => unverifyMarkDeviation(LP, { cfg: LCFG, record: X.REC, market: X.MKT, oracleCfg: X.RELAY, feeds: [SRC] });
+      const s0 = await slotNow(), path = (k: bigint) => 100_000_000n - (100_000_000n * 40_000n * k) / 1_000_000_000n;   // -40000 ppb/slot = -36%/h
+      const lim = 300n - (300n >> 4n);
+      let landed = 0, held = 0, other = "", rt0: string | null = "not reached", rt0v = -1, rt0off = 0n, rt1: string | null = "not reached", rt1v = -1, rt1off = 0n, rt1age = 0n, maxAge = 0n, last = s0;
+      for (let i = 0; i < 2400 && rt1 === "not reached"; i++) {
+        await waitUntilSlot(last + 1n); last = await slotNow(); const px = path(last - s0);
+        await writeSource(SRC, px);
+        const e = await trySend([crankX()], []);
+        if (e === null) landed++; else if (/0x3cb\b/i.test(e)) held++; else if (!/0x12c\b|0x7e\b/i.test(e)) other ||= e.slice(0, 120);
+        const m = parseMarket(await acct(X.MKT)); const age = (await slotNow()) - m.lastOracleSlot; if (age > maxAge) maxAge = age;
+        const off = pctOff(m.markPrice, px);
+        if (rt0 === "not reached" && off >= 100n && off <= 180n) { rt0 = await trySend([umx()], []); rt0v = parseMarketRecord(await acct(X.REC)).verified; rt0off = off; }
+        if (off >= 220n && off <= 280n) { rt1age = age; rt1 = await trySend([umx()], []); rt1v = parseMarketRecord(await acct(X.REC)).verified; rt1off = off;
+          if (rt1 !== null && rt1v !== 0) break; }
+      }
+      const pre = `relay market maxStaleness 300 (relay limit ${lim}, holdDt ${300n - 37n}), mv 5, rate == cap, OI (${te ?? "ok"}); [crank, Activate] ${codeOf(eA)} -> ${vX}; source -36%/h, every-slot honest cranks: ${landed} landed, ${held} held (0x3cb)${other ? ", other " + other : ""}, max mark age ${maxAge}`;
+      check("RT0.relay-hold-inside-band-keeps-label", eA === null && vX === 2 && te === null && codeOf(rt0) === "refused 1097" && rt0v === 2,
+        `control: ${pre}; at ${rt0off} bps behind the source: Op 9 extended ${codeOf(rt0)} -> verified ${rt0v} (want 1097, 2)`);
+      check("RT1.relay-hold-lag-past-band-unverified", eA === null && vX === 2 && held > 0 && rt1 === null && rt1v === 0 && rt1age <= lim,
+        `${pre}; at ${rt1off} bps behind the source, mark age ${rt1age} <= ${lim} (the age rule cannot fire): stranger Op 9 extended ${codeOf(rt1)} -> verified ${rt1v} (want ok, 0)`); }
+  }
   const failed = rows.filter((x) => !x.ok).length;
   const res = { launcher: LP.toBase58(), relay: RP.toBase58(), market: M.MKT.toBase58(), record: M.REC.toBase58(), relayCfg: M.RELAY.toBase58(), rows, passed: rows.length - failed, failed };
   if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify(res, null, 1));

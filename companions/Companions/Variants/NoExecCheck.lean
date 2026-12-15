@@ -171,7 +171,7 @@
     with every-slot cranks (the keeper duty of THEOREM 24). On a feed that ticks before EVERY crank the EWMA lags by about a tick and
     `Activate` is refused until it settles (accepted: it costs the ticker a Pyth update per slot, moves no money, leaves the label off).
     A relay cfg has no `initEwma` (only its Crank writes `ewmaPrice`), so the relay class has no EWMA clause.
-  - Deviation (r7 #2): `trackingU` (THEOREM 27): the mark is within `CANON_MAX_DEV_SLOTS` (150) slots of Core's own catch-up rate
+  - Deviation (r7 #2; r8: replaced by the distance band `markBandU`): `trackingU` (THEOREM 27): the mark is within `CANON_MAX_DEV_SLOTS` (150) slots of Core's own catch-up rate
     `⌊p · ⌊mv/2⌋ / 10⁴⌋` per slot of the price the registered oracle targets. `UnverifyMark` (Op 9) in its EXTENDED form (oracle cfg + live
     feed accounts appended, `adapterSpot` / `relaySpot`, the same reader as Activate) clears `verified` when it fails; anyone may send it.
     `Activate`'s one-step mark check implies it (THEOREM 27). It catches a mark that still moves but is far from the feed (r7 A3: mv 2, feed
@@ -184,6 +184,23 @@
     A deviation-only strip needs the feed, which `InitTranche` cannot read; consumers that need it send the extended Op 9 first or use the client
     (`isOurMarket` now needs `feedData`).
   - Proof count: 51 public theorems (THEOREM 1-28); standard axioms only (logs/axioms-launcher-v10r7.log).
+
+  v10 r8 revision (council lean-launcher-r8: FAIL 4.2, 1 veto, 15 Dec 2026). Same cfg / record layout and `LAUNCHER_VERSION` 10; a new ELF.
+  - Distance, not catch-up time (r8 #1, HIGH): r7's `trackingU` bounded how long Core's clamp needs to catch up (150 slots x `⌊mv/2⌋` bps of
+    the mark: 1.5% at mv 2, 75% at mv 100; a mark at 3.81x its feed kept the label). Replaced by ONE protocol constant
+    `CANON_MAX_MARK_DEV_BPS` = 200 and `markBandU`: `|mark - spot| · 10⁴ ≤ 200 · spot`, the mark within 2% OF THE SOURCE PRICE the pinned
+    oracle reads now, for every `maxMoveBps` (THEOREM 29 `band_bounds`). `Activate`'s one-step check implies it (THEOREM 30
+    `within_step_band`: at most 1.0102% at mv 100), so a fresh label is never strippable in its own slot. `UnverifyMark` (Op 9) extended form
+    clears `verified` exactly when it fails; anyone may send it; `Activate` re-grants once the mark is back within one step.
+  - Relay class (r8 veto): the same band, measured against the relay's Pyth SOURCE (`relayClassSpot`), not the relay's EWMA or last push:
+    FeedRelay fix5 lands one price crank per `ms - ms/8` on a trend at rate == cap, and the age window (`ms - ms/16`, unchanged) never fires;
+    the band strips the label once the held mark is 2% behind. Separable: one reader per class (`adapterClassSpot` / `relayClassSpot`) and
+    one dispatcher (`oracleSpotNow`); the adapter path does not use the relay code, and a cfg with `feedRelayProg = 0` has no class-1 records.
+  - One rule for every consumer (r8 #3): `verifiedNow` = `markLiveU` AND `markBandU` against the live oracle; BufferTranche `InitTranche`
+    calls it (accounts 15-18: launcher cfg, oracle cfg, legs) instead of `markLiveU` alone. The client mirrors it (`markBandOk`,
+    `oracleSpotChecked`: key, owner, format, feed id, freshness, confidence as the chain reads the legs, r8 LOW #5).
+  - Proof count: 52 public theorems (THEOREM 1-26, 28-30; THEOREM 27 and `trackingU_iff` removed with `trackingU`); standard axioms only
+    (logs/axioms-launcher-v10r8.log).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -306,9 +323,13 @@ def CANON_MAX_STALENESS : UInt64 := 1_500
     confidence wider than the bound, stale feed, Core's OI notional cap, a relay halt) stops `lastOracleSlot`; `Activate` refuses
     an older mark (`markStale` 1135) and `UnverifyMark` (Op 9) clears `verified` once it is older, whatever the cause. -/
 def CANON_MAX_MARK_AGE  : UInt64 := 150
-/-- v10 r7 (council lean-launcher-r7 #2): the slots Core's own catch-up may need to bring the mark to the feed (`trackingU`); same
-    number as the age window: a mark more than 150 slots behind the feed at Core's clamp rate is as unlabelled as one not updated for 150. -/
-def CANON_MAX_DEV_SLOTS : UInt64 := 150
+/-- v10 r8 (council lean-launcher-r8 #1, #2, veto): the most a VERIFIED mark may be from its source price, in bps OF THE SOURCE PRICE,
+    for every market and both oracle classes: 2% (`markBandU`, THEOREM 29: `|mark - spot| ≤ 2% · spot`). A protocol constant, not a function
+    of the creator's `maxMoveBps` or of Core's catch-up rate (r7's `trackingU` allowed `150 · ⌊mv/2⌋` bps: 1.5% at mv 2, 75% at mv 100).
+    Twice the widest one-step band `Activate` accepts (`mv ≤ CANON_MAX_MOVE_BPS` = 1%, THEOREM 30), so a fresh label is never strippable
+    in its own slot. `UnverifyMark` (Op 9, extended form, anyone) clears `verified` once the mark is further than this from the price the
+    pinned oracle reads now; `Activate` re-grants it once the mark is back within one step. -/
+def CANON_MAX_MARK_DEV_BPS : UInt64 := 200
 /-- v10 (council r6 #1, veto): the highest mark / feed price of a verified market, half of Core's `MAX_PRICE` (1e12): Core and the
     adapter refuse a price above `MAX_PRICE` (SimpleOps.lean:197, OA:454, :833-834), so a verified price needs room to double before
     the ceiling. `Activate` refuses above it (`markHeadroom` 1134); `UnverifyMark` clears `verified` once the mark passes it, before
@@ -973,12 +994,15 @@ def markAgeLimitU (cls : UInt8) (ms : UInt64) : UInt64 :=
   if cls == 1 then ms - (ms >>> 4) else CANON_MAX_MARK_AGE
 /-- v10: `|x - y|` in `UInt64` (no underflow). -/
 def distU (x y : UInt64) : UInt64 := if x ≥ y then x - y else y - x
-/-- v10 r7 (council lean-launcher-r7 #2): the mark TRACKS the feed `t` when Core's clamp can close the gap within
-    `CANON_MAX_DEV_SLOTS` (= `CANON_MAX_MARK_AGE`, 150) slots at its sustained catch-up rate, the halved step `⌊p · ⌊mv/2⌋ / 10⁴⌋`
-    per slot (consecutive-slot cranks use `mv >>> 1`; a crank after a gap takes the full `mv`, the same rate over two slots).
-    A mark far from the feed but still moving (r7 A3: mv 2, feed -10%, 1013 bps off after 44 landed cranks) fails it, as a mark that
-    stopped does `markAgeU`. `UnverifyMark` (Op 9, with the oracle's feed accounts) clears `verified` exactly when it is false. -/
-def trackingU (p t mv : UInt64) : Bool := distU p t ≤ CANON_MAX_DEV_SLOTS * stepU p (mv >>> 1)
+/-- v10 r8 (council lean-launcher-r8 #1, #2, veto): the DISTANCE rule of a verified mark `p` against the source price `t` the pinned
+    oracle reads now (adapter: base, or base / quote; relay: its Pyth source): `|p - t| · 10⁴ ≤ CANON_MAX_MARK_DEV_BPS · t`, i.e. within
+    2% of the source (THEOREM 29), whatever the market's `maxMoveBps`, the oracle class, or why the mark is behind (Core's clamp on a
+    fast feed, a FeedRelay hold, a halt). Both prices at most `MAX_PRICE` (no `UInt64` overflow: 10¹² · 10⁴ < 2⁶⁴); a price above it is
+    outside the band. Replaces r7's `trackingU` (a catch-up TIME bound of `150 · ⌊mv/2⌋` bps of the mark). `UnverifyMark` (Op 9, extended
+    form) clears `verified` exactly when it is false; `Activate`'s one-step check implies it (THEOREM 30); BufferTranche `InitTranche`
+    requires it (`verifiedNow`); the client's `markBandOk` mirrors it. -/
+def markBandU (p t : UInt64) : Bool :=
+  p ≤ MAX_PRICE && t ≤ MAX_PRICE && distU p t * BPS_DEN ≤ CANON_MAX_MARK_DEV_BPS * t
 /-- v9 (r5 #3): canonical EWMA terms of a verified market (`requireEwmaTerms`): pass-through, or
     `alpha ∈ [CANON_MIN_ALPHA_BPS, 10⁴]` with the outlier clamp off or `maxDev ∈ [CANON_MIN_DEV_BPS, 10⁴]` and
     `alpha · maxDev >= mv · 10⁴` (one crank's reach at the clamp covers a Core step). -/
@@ -1242,52 +1266,54 @@ def ewmaClampNat (prev raw d : Nat) : Nat :=
 /-- `|x - y|` in `Nat`. -/
 def distN (x y : Nat) : Nat := if x ≥ y then x - y else y - x
 
-/-- Lemma (v10 r7): the runtime tracking check is `|p - t| <= 150 · ⌊p · ⌊mv/2⌋ / 10⁴⌋` in `Nat` (no overflow for `p <= MAX_PRICE`). -/
-theorem trackingU_iff (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) :
-    trackingU p t mv = true ↔ distN p.toNat t.toNat ≤ 150 * (p.toNat * (mv.toNat / 2) / 10_000) := by
-  unfold trackingU distU
-  have hsh : (mv >>> 1).toNat = mv.toNat / 2 := by
-    rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
-  have hs := stepU_toNat p (mv >>> 1) hp (by rw [hsh]; omega)
-  rw [hsh] at hs
-  have hb : p.toNat * (mv.toNat / 2) ≤ 1_000_000_000_000 * 5_000 := Nat.mul_le_mul hp (by omega)
-  have hmul : (CANON_MAX_DEV_SLOTS * stepU p (mv >>> 1)).toNat = 150 * (p.toNat * (mv.toNat / 2) / 10_000) := by
-    rw [UInt64.toNat_mul, hs]; apply Nat.mod_eq_of_lt
-    have : CANON_MAX_DEV_SLOTS.toNat = 150 := rfl
-    have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
-    rw [this, h64]; generalize p.toNat * (mv.toNat / 2) = A at hb ⊢; omega
-  rw [decide_eq_true_iff, UInt64.le_iff_toNat_le, hmul]
-  unfold distN
-  by_cases h : p ≥ t
-  · have h' : p.toNat ≥ t.toNat := UInt64.le_iff_toNat_le.mp h
-    simp only [h, h', ite_true, UInt64.toNat_sub_of_le _ _ h]
-  · have h' : ¬ p.toNat ≥ t.toNat := fun hh => h (UInt64.le_iff_toNat_le.mpr hh)
-    have hlt : p ≤ t := UInt64.le_iff_toNat_le.mpr (by omega)
-    simp only [h, h', ite_false, UInt64.toNat_sub_of_le _ _ hlt]
+/-- Lemma (v10 r8): the runtime band check is `|p - t| · 10⁴ ≤ 200 · t` in `Nat` (for `p, t ≤ MAX_PRICE`). -/
+theorem markBandU_iff (p t : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (ht : t.toNat ≤ 1_000_000_000_000) :
+    markBandU p t = true ↔ distN p.toNat t.toNat * 10_000 ≤ 200 * t.toNat := by
+  have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
+  have hpu : p ≤ MAX_PRICE := UInt64.le_iff_toNat_le.mpr (by rw [show MAX_PRICE.toNat = 1_000_000_000_000 from rfl]; exact hp)
+  have htu : t ≤ MAX_PRICE := UInt64.le_iff_toNat_le.mpr (by rw [show MAX_PRICE.toNat = 1_000_000_000_000 from rfl]; exact ht)
+  have hd : (distU p t).toNat = distN p.toNat t.toNat := by
+    unfold distU distN
+    by_cases h : p ≥ t
+    · have h' : p.toNat ≥ t.toNat := UInt64.le_iff_toNat_le.mp h
+      simp only [h, h', ite_true, UInt64.toNat_sub_of_le _ _ h]
+    · have h' : ¬ p.toNat ≥ t.toNat := fun hh => h (UInt64.le_iff_toNat_le.mpr hh)
+      have hlt : p ≤ t := UInt64.le_iff_toNat_le.mpr (by omega)
+      simp only [h, h', ite_false, UInt64.toNat_sub_of_le _ _ hlt]
+  have hdle : distN p.toNat t.toNat ≤ 1_000_000_000_000 := by unfold distN; split <;> omega
+  have e1 : (distU p t * BPS_DEN).toNat = distN p.toNat t.toNat * 10_000 := by
+    rw [UInt64.toNat_mul, hd, show BPS_DEN.toNat = 10_000 from rfl]; apply Nat.mod_eq_of_lt; rw [h64]; omega
+  have e2 : (CANON_MAX_MARK_DEV_BPS * t).toNat = 200 * t.toNat := by
+    rw [UInt64.toNat_mul, show CANON_MAX_MARK_DEV_BPS.toNat = 200 from rfl]; apply Nat.mod_eq_of_lt; rw [h64]; omega
+  unfold markBandU
+  simp only [hpu, htu, decide_true, Bool.true_and, decide_eq_true_eq, UInt64.le_iff_toNat_le, e1, e2]
 
-/-- THEOREM 27 (`within_step_tracking`, council r7 #2): a mark `Activate` accepts (within one Core step of the feed, with headroom)
-    tracks the feed by `trackingU`: `Activate` never grants a label that `UnverifyMark`'s deviation rule could clear in the same slot. -/
-theorem within_step_tracking (p t mv : Nat) (hh : 20_000 ≤ p * (mv / 2)) (h : withinStepNat p t mv) :
-    distN p t ≤ 150 * (p * (mv / 2) / 10_000) := by
+/-- THEOREM 29 (`band_bounds`, council lean-launcher-r8 #1): a mark inside the band is within 2% of the source price on both sides,
+    `t · 9_800 ≤ p · 10⁴ ≤ t · 10_200` (`10⁴ ∓ CANON_MAX_MARK_DEV_BPS`): the guarantee a `verified` label carries, the same for every
+    `maxMoveBps` and both oracle classes (r7's `trackingU` allowed 75% at mv 100). -/
+theorem band_bounds (p t : Nat) (h : distN p t * 10_000 ≤ 200 * t) :
+    t * 9_800 ≤ p * 10_000 ∧ p * 10_000 ≤ t * 10_200 := by
+  unfold distN at h
+  split at h <;> omega
+
+/-- THEOREM 30 (`within_step_band`, council lean-launcher-r8 #1): a mark `Activate` accepts (within one Core step of the feed at a
+    canonical `mv ≤ CANON_MAX_MOVE_BPS` = 100) is inside the band (at most 1.0102% < 2% of the source): `Activate` never grants a label
+    that `UnverifyMark`'s distance rule could clear in the same slot. -/
+theorem within_step_band (p t mv : Nat) (hm : mv ≤ 100) (h : withinStepNat p t mv) : distN p t * 10_000 ≤ 200 * t := by
   unfold withinStepNat at h; unfold distN
-  have hpos : 1 ≤ mv / 2 := by
-    cases h0 : mv / 2 with
-    | zero => rw [h0, Nat.mul_zero] at hh; omega
-    | succ n => omega
-  have hp : p ≤ p * (mv / 2) := Nat.le_mul_of_pos_right p hpos
-  have h1 : p * mv ≤ p * (2 * (mv / 2) + 1) := Nat.mul_le_mul_left p (by omega)
-  have h2 : p * (2 * (mv / 2) + 1) = 2 * (p * (mv / 2)) + p := by
-    rw [Nat.mul_add, Nat.mul_one, Nat.mul_left_comm]
-  generalize p * (mv / 2) = A at hh hp h2 h1
-  generalize p * mv = B at h1 h ⊢
-  have h3 : B / 10_000 ≤ 150 * (A / 10_000) := by omega
-  omega
+  have h1 : p * mv / 10_000 * 10_000 ≤ p * mv := Nat.div_mul_le_self _ _
+  have h2 : p * mv ≤ p * 100 := Nat.mul_le_mul_left p hm
+  generalize p * mv / 10_000 = s at h h1
+  generalize p * mv = q at h1 h2
+  have h3 : s * 100 ≤ p := by omega
+  clear h1 h2
+  split at h <;> split <;> omega
 
-/-- THEOREM 27, runtime form: `withinStepU` (Activate's mark check) and `headroomU` imply `trackingU`. -/
-theorem withinStepU_tracking (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000)
-    (hh : headroomU p mv = true) (h : withinStepU p t mv = true) : trackingU p t mv = true := by
-  rw [trackingU_iff p t mv hp hm]
-  exact within_step_tracking p.toNat t.toNat mv.toNat ((headroomU_iff p mv hp hm).mp hh) ((withinStepU_iff p t mv hp hm).mp h)
+/-- THEOREM 30, runtime form: `withinStepU` (Activate's mark check) at a canonical `mv` implies `markBandU`. -/
+theorem withinStepU_band (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (ht : t.toNat ≤ 1_000_000_000_000)
+    (hm : mv.toNat ≤ 100) (h : withinStepU p t mv = true) : markBandU p t = true := by
+  rw [markBandU_iff p t hp ht]
+  exact within_step_band p.toNat t.toNat mv.toNat hm ((withinStepU_iff p t mv hp (by omega)).mp h)
 
 /-- THEOREM 28 (`ewma_synced_fixed`, council r7 #1): when the adapter's EWMA equals the raw base (what `Activate` now requires of a
     smoothing oracle: the EWMA is derived from the registered feed, not a creator's seed), the crank's outlier clamp and blend both
@@ -2295,6 +2321,53 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
     (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs
   pure spot
 
+/-! ### v10 r8: the distance rule's oracle reading, by class (council lean-launcher-r8 #1-#3)
+    One reader per oracle class, then one dispatcher. The adapter class (`adapterClassSpot`) does not use or depend on the relay class:
+    a deployment without FeedRelay-funded markets sets `feedRelayProg = 0` at `InitLauncher`, so no class-1 record can exist
+    (`LaunchMarket` refuses class 1, `badAdapter`) and `relayClassSpot` is never reached. -/
+
+/-- Adapter class (0): the price the pinned OracleAdapter cfg `oc` targets now (`adapterSpot`: base, or base / quote; key, owner, feed id,
+    freshness, confidence as Toly's Crank reads them). `hasF1`: the quote leg's live account was supplied (required when the cfg has one). -/
+@[noinline] def adapterClassSpot (cData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM UInt64 := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr oc) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
+  SolanaM.require ((← AccountView.dataLen oc) >= OracleAdapter.AdpOff.size) LErr.badAdapter
+  let ocData := AccountView.dataPtr oc
+  -- a quote leg's account is required whenever the cfg has one (`adapterSpot` reads it)
+  SolanaM.require (hasF1 || ((← loadU8 ocData OracleAdapter.AdpOff.flags) &&& OracleAdapter.FLAG_HAS_QUOTE) == 0) Err.notEnoughAccountKeys
+  pure (← adapterSpot ocData f0 f1).1
+
+/-- Relay class (1, FeedRelay mode 1): the price the pinned relay cfg `oc` follows now: its Pyth source (`relaySpot`, the relay's
+    own age / confidence terms). The mark is measured against the SOURCE, not the relay's EWMA or its last pushed price, so a relay
+    that holds or halts its cranks while the source moves loses the label once the gap passes the band (council r8 veto). -/
+@[noinline] def relayClassSpot (cData : Ptr) (oc f0 : AccountView) : SolanaM UInt64 := do
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr oc) (cData + CfgOff.feedRelayProg)) LErr.badRelay
+  SolanaM.require ((← AccountView.dataLen oc) == FeedRelay.CfgOff.size) LErr.badRelay
+  relaySpot (AccountView.dataPtr oc) f0
+
+/-- v10 r8: the price the record's PINNED oracle cfg (`record.adapterCfg`, of the class pinned at launch) reads now from its live leg
+    accounts. A forged leg or another market's cfg is refused (key, owner and feed pins); an unreadable leg (stale, wide) fails the
+    transaction. Shared by `UnverifyMark` (Op 9) and `verifiedNow` (BufferTranche `InitTranche`). -/
+@[noinline] def oracleSpotNow (cData rData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM UInt64 := do
+  requireKeyEq (AccountView.keyPtr oc) (rData + RecOff.adapterCfg) LErr.badAdapter
+  if (← loadU8 rData RecOff.oracleClass) == 1 then relayClassSpot cData oc f0
+  else adapterClassSpot cData oc f0 f1 hasF1
+
+/-- v10 r8 (council lean-launcher-r8 #3): the whole `verified` rule NOW, for a program that reads a launcher record and must not
+    trust its byte alone (BufferTranche `InitTranche`): the Core market is live (`markLiveU`: ACTIVE, mark age within the class limit,
+    below the ceiling, headroom) AND the mark is inside the band (`markBandU`) against the price the pinned oracle reads now. `lProg` is
+    the launcher program id (pinned by the caller), `lcfg` the record's launcher cfg (checked: owner, size, magic, version, the record's
+    cfg). Returns false when either rule fails; refuses (fails the transaction) on a wrong account or an unreadable leg. -/
+@[noinline] def verifiedNow (lProg : Ptr) (lcfg : AccountView) (rData mData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) :
+    SolanaM Bool := do
+  checkCfg lcfg lProg
+  requireKeyEq (rData + RecOff.cfg) (AccountView.keyPtr lcfg) LErr.cfgMismatch
+  let p ← loadU64 mData MktOff.markPrice
+  let age := markAgeU (← getSlot) (← loadU64 mData MktOff.lastOracleSlot)
+  let lim := markAgeLimitU (← loadU8 rData RecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness)
+  if !(markLiveU (← loadU8 mData MktOff.status) p (← loadU64 mData MktOff.maxMoveBps) age lim) then return false
+  let spot ← oracleSpotNow (AccountView.dataPtr lcfg) rData oc f0 f1 hasF1
+  return markBandU p spot
+
 /-- Toly OracleAdapter class (0). Bound to THIS market and Core, `mkt.oracleAuth == PDA["orac", adp, pdaBump]`, and
     (v6, council r2 #1) every term that decides the mark is canonical:
     - base leg and, with `FLAG_HAS_QUOTE`, the quote leg pass `checkOracleLeg` (Crank prices `base / quote`, OA:823-835);
@@ -2394,7 +2467,7 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   let (curSlot, _) ← OracleAdapter.getClockSlotAndTs
   let spot ← relaySpot rData src
   -- v10 r7: no EWMA clause for the relay class: a relay cfg has no `initEwma` (InitRelay never writes `ewmaPrice`; only its Crank does,
-  -- FeedRelay.lean:1521-1533), so its EWMA cannot be a creator's seed. Tracking is bounded by `trackingU` (Op 9) instead.
+  -- FeedRelay.lean:1521-1533), so its EWMA cannot be a creator's seed. Distance to the source is bounded by `markBandU` (Op 9) instead.
   checkMarkSynced mData spot 0 spot curSlot
     (markAgeLimitU 1 (← loadU64 mData MktOff.maxStaleness))
 
@@ -2700,13 +2773,14 @@ def handleUnverify (input : Ptr) : SolanaM Unit := do
     v10 (council r6 root): the rule is `markLiveU`, symptom first: also once the mark has not been updated for more than
     its class limit `markAgeLimitU` slots (150 adapter; relay `ms - ms/16`, THEOREM 26; THEOREM 24: any refused crank, whatever its cause), once the mark is above `CANON_MAX_MARK`
     (THEOREM 25: before the MAX_PRICE ceiling), and once it loses resolution headroom (THEOREM 22: while it still moves).
-    v10 r7 (council lean-launcher-r7 #2, #3): the DEVIATION rule, for a mark that still moves but is far from the feed. With the
-    oracle's cfg and live feed account(s) appended (the extended form) Op 9 also clears `verified` when `trackingU` fails: the mark is
-    more than 150 slots of Core's own clamp catch-up (`⌊p · ⌊mv/2⌋ / 10⁴⌋` per slot) from the price the registered oracle targets now
-    (THEOREM 27: `Activate` never grants a label this rule could clear). The feed is read exactly as Activate / Crank read it (`adapterSpot`
-    / `relaySpot`: pinned key, owner, feed id, freshness, confidence), so a stranger cannot strip a label with a forged feed; an
-    unreadable (stale / wide) feed fails the transaction and the age rule applies instead. This also bounds a frozen relay-class mark
-    far below the relay's `ms - ms/16` age window.
+    v10 r7 (council lean-launcher-r7 #2, #3): the DEVIATION rule, for a mark that still moves but is far from the feed, in the extended form
+    (the oracle's cfg and live feed account(s) appended). v10 r8 (council lean-launcher-r8 #1, #2): the rule is the DISTANCE band
+    `markBandU`: Op 9 clears `verified` once the mark is more than 2% (`CANON_MAX_MARK_DEV_BPS`) of the source price from the price the pinned
+    oracle reads now (`oracleSpotNow`; relay class: its Pyth source), for every `maxMoveBps` (THEOREM 29; THEOREM 30: `Activate` never grants
+    a label this rule could clear). The feed is read exactly as Activate / Crank read it (`adapterSpot` / `relaySpot`: pinned key, owner,
+    feed id, freshness, confidence), so a stranger cannot strip a label with a forged feed; an unreadable (stale / wide) feed fails the
+    transaction and the age rule applies instead. A relay mark held or halted while its source moves is cleared once 2% behind, long
+    before the relay's `ms - ms/16` age window.
     Accounts: 3 = `0. cfg`, `1. mrec (W)`, `2. mkt` (state rule only); 5 or 6 = `+ 3. oracleCfg` (record.adapterCfg), `4. leg0` (adapter
     base feed or relay source), `5. leg1` (adapter quote feed, only when the adapter has a quote leg). Ix data: `[9]`.
     Event `EVT_UNVERIFY (marketId, 255, status, mark)` (state rule) or `(marketId, 254, spot, mark)` (deviation). -/
@@ -2739,21 +2813,9 @@ def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
   let lim := markAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)
   let live := markLiveU st p mv age lim
   if live && n >= 5 then
-    -- the deviation rule: the mark against the price the registered oracle targets now
-    requireKeyEq (AccountView.keyPtr oc) (rData + RecOff.adapterCfg) LErr.badAdapter
-    let ocData := AccountView.dataPtr oc
-    let spot ← if cls == 1 then do
-        SolanaM.require (← pubkeyEq (AccountView.ownerPtr oc) (cData + CfgOff.feedRelayProg)) LErr.badRelay
-        SolanaM.require ((← AccountView.dataLen oc) == FeedRelay.CfgOff.size) LErr.badRelay
-        relaySpot ocData f0
-      else do
-        SolanaM.require (← pubkeyEq (AccountView.ownerPtr oc) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
-        SolanaM.require ((← AccountView.dataLen oc) >= OracleAdapter.AdpOff.size) LErr.badAdapter
-        -- a quote leg's account is required whenever the cfg has one (`adapterSpot` reads it)
-        SolanaM.require (n >= 6 || ((← loadU8 ocData OracleAdapter.AdpOff.flags) &&& OracleAdapter.FLAG_HAS_QUOTE) == 0)
-          Err.notEnoughAccountKeys
-        pure (← adapterSpot ocData f0 f1).1
-    SolanaM.require (!trackingU p spot mv) LErr.stillValid
+    -- v10 r8: the distance rule: the mark against the price the pinned oracle reads now, a fixed 2% band of that price (`markBandU`)
+    let spot ← oracleSpotNow cData rData oc f0 f1 (n >= 6)
+    SolanaM.require (!markBandU p spot) LErr.stillValid
     storeU8 rData RecOff.verified 0
     log64 EVT_UNVERIFY (← loadU64 rData RecOff.marketId) 254 spot p
   else

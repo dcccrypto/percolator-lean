@@ -38,6 +38,7 @@ import {
   liveNavOf, type TrEnv, type Led, initPins, derivePinsPda, parsePins, seniorExit, juniorExit, hasRealSenior, verifyTranche, readTranche,
   quoteStakerDeposit, stakerDeposit, juniorKept,
 } from "../client/btranche.js";
+import { trancheVerifyAccounts } from "../client/btranche.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
@@ -164,7 +165,8 @@ async function main() {
     const market = o.market ?? MKT;
     const [pda] = deriveTranchePda(BT, cfg.kp.publicKey);
     const jo = o.juniorOwner ?? creator;
-    const ix = initTranche({ prog: BT, cfg: cfg.kp.publicKey, percProg: P, imProg: o.imProg ?? IM, pool: o.pool ?? POOL, market, dex: DEX, mint: MINT, launcherProg: o.launcherProg ?? LP, record: o.record ?? L.rec,
+    const ver = await trancheVerifyAccounts(conn, o.record ?? L.rec);   // v6 r8: InitTranche 15-18 (launcher verifiedNow)
+    const ix = initTranche({ verify: ver, prog: BT, cfg: cfg.kp.publicKey, percProg: P, imProg: o.imProg ?? IM, pool: o.pool ?? POOL, market, dex: DEX, mint: MINT, launcherProg: o.launcherProg ?? LP, record: o.record ?? L.rec,
       juniorOwner: jo.publicKey, staging: o.stagingTok ?? staging, imReceipt: imr ? imr.kp.publicKey : stranger.publicKey, tokenProgram: TOKEN_PROGRAM, params: o.params ?? PARAMS });
     return { cfg, imr, pda, jo, ixs: [cfg.ix, ...(imr ? [imr.ix] : []), ix], signers: [cfg.kp, ...(imr ? [imr.kp] : []), jo] };
   };
@@ -225,7 +227,7 @@ async function main() {
     `tranche ${env.cfg.toBase58().slice(0, 8)}… v${c.version} pinned: market, IM pool, creator ${c.juniorOwner.toBase58().slice(0, 8)}… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 40, exitMode 0 (live), window 10; ledger empty`);
   { const probs = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: IM, launcherProg: LP }), bad = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: OA, launcherProg: LP });
     check("B1.client-verify", probs.length === 0 && bad.length > 0, `client verifyTranche: genuine -> [${probs.join("; ")}]; against a wrong expected IM -> [${bad.join("; ")}]`); }
-  await expectFail("B1.reinit-refused", [initTranche({ prog: BT, cfg: env.cfg, percProg: P, imProg: IM, pool: POOL, market: MKT, dex: DEX, mint: MINT, launcherProg: LP, record: L.rec, juniorOwner: creator.publicKey, staging, imReceipt: imRec.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })], [trCfg.kp, imRec.kp, creator], null, "second InitTranche on the same cfg");
+  await expectFail("B1.reinit-refused", [initTranche({ verify: await trancheVerifyAccounts(conn, L.rec), prog: BT, cfg: env.cfg, percProg: P, imProg: IM, pool: POOL, market: MKT, dex: DEX, mint: MINT, launcherProg: LP, record: L.rec, juniorOwner: creator.publicKey, staging, imReceipt: imRec.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })], [trCfg.kp, imRec.kp, creator], null, "second InitTranche on the same cfg");
 
   // ---------------- helpers: snapshots and the model
   const snap = async () => {

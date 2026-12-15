@@ -1,5 +1,12 @@
 /**
  * Client for Companions.Launcher v10 (percolator_launcher.so): instruction builders + account parsers.
+ * v10 r8 (council lean-launcher-r8): the deviation rule bounds DISTANCE, not catch-up time: `markBandOk` (Launcher.lean `markBandU`):
+ * `|mark - spot| * 1e4 <= CANON_LIVE.maxMarkDevBps (200) * spot`, the mark within 2% of the price the pinned oracle reads now, for every
+ * maxMoveBps and both oracle classes (relay class: measured against the relay's Pyth SOURCE). `trackingOk` (r7: 150 slots of Core's
+ * catch-up, 1.5%..75%) is replaced (kept as a deprecated alias of `markBandOk`). `isOurMarket` reads the legs exactly as the chain does
+ * (`oracleSpotChecked`: key, owner, Pyth format, pinned feed id, freshness against `curTs`, confidence bound; council r8 LOW #5), so it
+ * needs `feedAccounts` ({key, owner, data} in `oracleLegKeys` order) and `curTs`. BufferTranche InitTranche takes the launcher cfg, the
+ * oracle cfg and the leg account(s) and applies the same rule on chain (`Launcher.verifiedNow`).
  * v10 r7 (council lean-launcher-r7): (1) a seeded smoothing EWMA must EQUAL the raw feed at Activate (1130; unseeded passes; the adapter's
  * ceiling blend reaches equality on a flat feed with every-slot cranks), no tolerance; (2) `trackingOk`: a mark more than 150 slots of Core's
  * catch-up (`mark * (maxMoveBps >> 1) / 1e4` per slot) from the registered feed is not live: `unverifyMark` takes the oracle cfg and live feed
@@ -92,7 +99,9 @@ export const LERR = {
   markOffFeed: 1130, notPinnable: 1131, markResolution: 1132, mktNotActive: 1133, markHeadroom: 1134, markStale: 1135,
 } as const;
 /** v10 (council lean-launcher-r6) liveness terms of a verified mark (Launcher.lean CANON_MAX_MARK_AGE / CANON_MAX_MARK). */
-export const CANON_LIVE = { maxMarkAge: 150n, maxMark: 500_000_000_000n, /** v10 r7: Launcher.lean CANON_MAX_DEV_SLOTS */ maxDevSlots: 150n } as const;
+export const CANON_LIVE = { maxMarkAge: 150n, maxMark: 500_000_000_000n, /** v10 r8: Launcher.lean CANON_MAX_MARK_DEV_BPS (bps of the source price) */ maxMarkDevBps: 200n } as const;
+/** Core MAX_PRICE (E6, Percolator Layout.lean). */
+export const MAX_PRICE = 1_000_000_000_000n;
 /** Pyth push-oracle price-feed PDA [shard u16 LE, feed_id] (Toly percolator-cli src/lean/pyth.ts:63-66). */
 export function derivePushFeed(pushProg: PublicKey, shard: number, feedId: Buffer): [PublicKey, number] {
   const s = Buffer.alloc(2); s.writeUInt16LE(shard, 0);
@@ -233,7 +242,7 @@ export function unverifyMark(lp: PublicKey, a: { cfg: PublicKey; record: PublicK
   return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.record), r(a.market)], data: Buffer.from([9]) });
 }
 /** v10 r7 (council r7 #2): Op 9 extended form (permissionless): the same instruction plus the market's oracle cfg (record.adapterCfg) and the live
- *  feed account(s) (adapter base [, quote]; relay source), so it also clears `verified` when the mark does not track the feed (`trackingOk`). */
+ *  feed account(s) (adapter base [, quote]; relay source), so it also clears `verified` when the mark is more than 2% from the source (`markBandOk`). */
 export function unverifyMarkDeviation(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey; oracleCfg: PublicKey; feeds: PublicKey[] }) {
   return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.record), r(a.market), r(a.oracleCfg), ...a.feeds.map((f) => r(f))], data: Buffer.from([9]) });
 }
@@ -250,7 +259,8 @@ export function pythPriceE6(b: Buffer): bigint | null {
   if (price <= 0n) return null;
   return expo < 0 ? (price * 1_000_000n) / 10n ** BigInt(-expo) : price * 1_000_000n * 10n ** BigInt(expo);
 }
-/** v10 r7: the price the oracle cfg targets now from its live leg accounts (adapter base, or base / quote; relay source), or null if unreadable. */
+/** v10 r7: the price from the leg data ALONE (no key / owner / feed-id / freshness / confidence checks: display only; `isOurMarket` uses
+ *  `oracleSpotChecked`, council r8 LOW #5), or null if not a Full Pyth update. */
 export function oracleSpotE6(oracleClass: number, oracleCfgData: Buffer, feedData: Buffer[]): bigint | null {
   const base = feedData[0] && pythPriceE6(feedData[0]);
   if (!base) return null;
@@ -258,10 +268,64 @@ export function oracleSpotE6(oracleClass: number, oracleCfgData: Buffer, feedDat
   const q = feedData[1] && pythPriceE6(feedData[1]);
   return q ? (base * 1_000_000n) / q : null;
 }
-/** v10 r7: Launcher.lean `trackingU`: `|mark - spot| <= maxDevSlots * (mark * (maxMoveBps >> 1) / 1e4)` (Core's own catch-up in 150 slots). */
-export function trackingOk(mark: bigint, spot: bigint, maxMoveBps: bigint): boolean {
+/** v10 r8: Launcher.lean `markBandU`: the mark within CANON_LIVE.maxMarkDevBps (2%) OF THE SOURCE PRICE: `|mark - spot| * 1e4 <= 200 * spot`
+ *  (both at most MAX_PRICE). The same band for every maxMoveBps and both oracle classes. */
+export function markBandOk(mark: bigint, spot: bigint): boolean {
+  if (mark > MAX_PRICE || spot > MAX_PRICE) return false;
   const d = mark >= spot ? mark - spot : spot - mark;
-  return d <= CANON_LIVE.maxDevSlots * ((mark * (maxMoveBps >> 1n)) / 10_000n);
+  return d * 10_000n <= CANON_LIVE.maxMarkDevBps * spot;
+}
+/** @deprecated v10 r7 name; r8 replaced the catch-up-time rule with the distance band `markBandOk` (maxMoveBps is ignored). */
+export function trackingOk(mark: bigint, spot: bigint, _maxMoveBps?: bigint): boolean { return markBandOk(mark, spot); }
+/** a live feed account as the chain sees it (getAccountInfo: key, owner, data) */
+export type FeedAccount = { key: PublicKey; owner: PublicKey; data: Buffer };
+const DISC_PYTH_V2 = 0xcdf47e9d6323f122n;
+/** v10 r8 (council r8 LOW #5): one Pyth PriceUpdateV2 leg read exactly as Toly's `parseOracleFeed` (Pyth V2) + Launcher `legSpot` read it:
+ *  key and owner pins, discriminator, Full verification, pinned feed id, price > 0, freshness (`curTs - publishTime <= maxAge`, or at most
+ *  30 s ahead; postedSlot <= curSlot), E6 scaling (price floor, conf ceil), price <= MAX_PRICE, conf <= floor(price * maxConfBps / 1e4).
+ *  Returns the E6 price, or the reason it is unreadable (the chain refuses the transaction in the same cases). */
+export function pythLegE6(f: FeedAccount, pin: { key: PublicKey; owner: PublicKey; feedId: Buffer | null }, maxAge: bigint, maxConfBps: bigint, curTs: bigint, curSlot: bigint): bigint | string {
+  if (!f.key.equals(pin.key)) return `leg ${f.key.toBase58()} is not the pinned feed ${pin.key.toBase58()}`;
+  if (!f.owner.equals(pin.owner)) return `leg ${f.key.toBase58()} owner ${f.owner.toBase58()} is not the pinned owner`;
+  const b = f.data;
+  if (b.length < 133 || b.readBigUInt64LE(0) !== DISC_PYTH_V2 || b[40] !== 1) return `leg ${f.key.toBase58()} is not a Full Pyth PriceUpdateV2`;
+  if (pin.feedId && !b.subarray(41, 73).equals(pin.feedId)) return `leg ${f.key.toBase58()} has another feed id`;
+  const price = b.readBigInt64LE(73), conf = b.readBigUInt64LE(81), expo = b.readInt32LE(89), pub = b.readBigInt64LE(93), posted = b.readBigUInt64LE(125);
+  if (price <= 0n) return `leg ${f.key.toBase58()} price <= 0`;
+  const fresh = pub >= 0n && curTs >= 0n && ((curTs >= pub && curTs - pub <= maxAge) || (pub > curTs && pub - curTs <= 30n)) && posted <= curSlot;
+  if (!fresh) return `leg ${f.key.toBase58()} is stale (publishTime ${pub}, now ${curTs}, max age ${maxAge} s)`;
+  let pE6: bigint, cE6: bigint;
+  if (expo < 0) { const n = -expo; if (n > 18) return "bad exponent";
+    if (n >= 6) { const d = 10n ** BigInt(n - 6); pE6 = BigInt.asUintN(64, price) / d; cE6 = conf / d + (conf % d !== 0n ? 1n : 0n); }
+    else { const m = 10n ** BigInt(6 - n); pE6 = price * m; cE6 = conf * m; } }
+  else { if (expo > 6) return "bad exponent"; const m = 10n ** BigInt(expo + 6); pE6 = price * m; cE6 = conf * m; }
+  if (pE6 <= 0n || pE6 > MAX_PRICE) return `leg ${f.key.toBase58()} price ${pE6} outside (0, MAX_PRICE]`;
+  if (cE6 > (pE6 * maxConfBps) / 10_000n) return `leg ${f.key.toBase58()} confidence ${cE6} wider than ${maxConfBps} bps of ${pE6}`;
+  return pE6;
+}
+/** v10 r8: the price the pinned oracle cfg targets now from its live leg accounts, read as the chain reads it (Launcher `adapterSpot` /
+ *  `relaySpot`): adapter base [/ quote] with the cfg's age / confidence terms and pins; relay: its Pyth source with the relay's terms.
+ *  Returns the E6 spot or the reason it is unreadable. `feeds` in `oracleLegKeys` order. */
+export function oracleSpotChecked(oracleClass: number, cfgData: Buffer, feeds: FeedAccount[], curTs: bigint, curSlot: bigint): bigint | string {
+  if (oracleClass === 1) {   // FeedRelay CfgOff: sourceType @5, sourceAccount @72, sourceOwner @104, sourceFeedId @136, maxSourceAge @200, maxConfBps @208
+    if (cfgData.length < 216 || cfgData[5] !== FEED_TYPE.pyth) return "relay source is not Pyth";
+    if (!feeds[0]) return "relay source account not supplied";
+    return pythLegE6(feeds[0], { key: pk(cfgData, 72), owner: pk(cfgData, 104), feedId: Buffer.from(cfgData.subarray(136, 168)) }, u64(cfgData, 200), u64(cfgData, 208), curTs, curSlot);
+  }
+  // OracleAdapter AdpOff: feedType @5, quoteFeedType @6, flags @7, feedAccount @72, maxFeedAge @104, maxConfBps @112, feedOwner @128, feedId @160,
+  // quoteFeed @192, quoteFeedOwner @224, quoteFeedId @256; FLAG_HAS_QUOTE 1, FLAG_PIN_FID 2, FLAG_PIN_QFID 4
+  if (cfgData.length < 312) return "not an OracleAdapter cfg";
+  const flags = cfgData[7], maxAge = u64(cfgData, 104), maxConf = u64(cfgData, 112);
+  if (cfgData[5] !== FEED_TYPE.pyth) return "adapter base leg is not Pyth";
+  if (!feeds[0]) return "adapter base feed account not supplied";
+  const base = pythLegE6(feeds[0], { key: pk(cfgData, 72), owner: pk(cfgData, 128), feedId: (flags & 2) ? Buffer.from(cfgData.subarray(160, 192)) : null }, maxAge, maxConf, curTs, curSlot);
+  if (typeof base === "string" || (flags & 1) === 0) return base;
+  if (cfgData[6] !== FEED_TYPE.pyth) return "adapter quote leg is not Pyth";
+  if (!feeds[1]) return "adapter quote feed account not supplied";
+  const q = pythLegE6(feeds[1], { key: pk(cfgData, 192), owner: pk(cfgData, 224), feedId: (flags & 4) ? Buffer.from(cfgData.subarray(256, 288)) : null }, maxAge, maxConf, curTs, curSlot);
+  if (typeof q === "string") return q;
+  const r = (base * 1_000_000n) / q;
+  return r > 0n && r <= MAX_PRICE ? r : `ratio ${r} outside (0, MAX_PRICE]`;
 }
 /** v9: Core's clamp step at `mark` is nonzero at the halved (consecutive-slot) rate (Launcher.lean `resolvedU`). */
 export function markResolved(mark: bigint, maxMoveBps: bigint): boolean { return (mark * (maxMoveBps >> 1n)) / 10_000n >= 1n; }
@@ -328,6 +392,9 @@ export function parseMarketRecord(b: Buffer) {
  * resolution (`markResolved`), the state `unverifyMark` would otherwise clear.
  * v10 (council lean-launcher-r6): ours only while `markLive` holds at `curSlot` (the current cluster slot): the mark was updated within
  * 150 slots, is at most 5e11 E6 and keeps resolution headroom; the label drops at once when the mark stops updating, whatever stopped it.
+ * v10 r8 (council lean-launcher-r8): ours only while the mark is within 2% of the price the pinned oracle reads now (`markBandOk`), the leg
+ * accounts read as the chain reads them (`oracleSpotChecked`); pass `feedAccounts` and `curTs`. An unreadable leg (stale, wide, forged)
+ * answers ours = false (the chain cannot strip on it, but the client does not label what it cannot measure).
  */
 export function isOurMarket(a: {
   recordOwner: PublicKey; recordData: Buffer; market: PublicKey; launcherId: PublicKey; canonicalCfgs: PublicKey[];
@@ -335,7 +402,9 @@ export function isOurMarket(a: {
   /** record.adapterCfg account data: an OracleAdapter cfg (class 0) or a FeedRelay cfg (class 1) */ oracleCfgData?: Buffer;
   /** v9: the Core market account data (record.market): status and mark resolution */ marketData?: Buffer;
   /** v10: the current cluster slot (getSlot), for the mark's age */ curSlot?: bigint;
-  /** v10 r7: the live leg account data in `oracleLegKeys` order (adapter base [, quote]; relay source): the mark must track their price */ feedData?: Buffer[];
+  /** v10 r7: the live leg account data in `oracleLegKeys` order (r8: superseded by `feedAccounts`; data alone is not enough) */ feedData?: Buffer[];
+  /** v10 r8: the live leg accounts {key, owner, data} in `oracleLegKeys` order (adapter base [, quote]; relay source) */ feedAccounts?: FeedAccount[];
+  /** v10 r8: the cluster unix time (Clock sysvar unixTimestamp), for the legs' freshness as the chain checks it */ curTs?: bigint;
 }): { ours: boolean; launchedByUs: boolean; verified: boolean; listable: boolean; why?: string } {
   const no = (why: string, launchedByUs = false, verified = false) => ({ ours: false, launchedByUs, verified, listable: false, why });
   if (!a.recordOwner.equals(a.launcherId)) return no("record not owned by our launcher program");
@@ -361,11 +430,12 @@ export function isOurMarket(a: {
   if (a.curSlot === undefined) return no("verified, but the current slot was not supplied: mark age unknown", true, true);
   const why = markLive(m[4], m.readBigUInt64LE(80), m.readBigUInt64LE(160), a.curSlot, m.readBigUInt64LE(88), rec.oracleClass, m.readBigUInt64LE(112));
   if (why) return no(`${why}: unverified in effect (send unverifyMark)`, true, true);
-  // v10 r7 (council r7 #2): the mark must TRACK the feed (a mark far from it but still moving is not live)
-  if (!a.feedData) return no("verified, but the live feed accounts were not supplied: tracking unknown", true, true);
-  const spot = oracleSpotE6(rec.oracleClass, a.oracleCfgData, a.feedData);
-  if (spot === null) return no("verified, but the live feed account(s) are unreadable (not a Full Pyth update): tracking unknown", true, true);
-  if (!trackingOk(m.readBigUInt64LE(80), spot, m.readBigUInt64LE(160))) return no(`mark ${m.readBigUInt64LE(80)} does not track the feed ${spot} (more than ${CANON_LIVE.maxDevSlots} slots of Core's catch-up): unverified in effect (send unverifyMarkDeviation)`, true, true);
+  // v10 r8 (council r8 #1, #2): the mark must be within 2% of the price the pinned oracle reads now, read exactly as the chain reads it
+  if (!a.feedAccounts || a.curTs === undefined) return no("verified, but the live feed accounts (key, owner, data) or curTs were not supplied: distance to the source unknown", true, true);
+  const spot = oracleSpotChecked(rec.oracleClass, a.oracleCfgData, a.feedAccounts, a.curTs, a.curSlot);
+  if (typeof spot === "string") return no(`verified, but the oracle's live price is unreadable (${spot}): distance to the source unknown`, true, true);
+  const mark = m.readBigUInt64LE(80);
+  if (!markBandOk(mark, spot)) return no(`mark ${mark} is more than ${CANON_LIVE.maxMarkDevBps} bps from the source price ${spot}: unverified in effect (send unverifyMarkDeviation)`, true, true);
   return { ours: true, launchedByUs: true, verified: true, listable: true };
 }
 /** Core Market magic "MKTP" (u32 LE @0); status u8 @4, markPrice u64 @80, lastOracleSlot u64 @88, maxMoveBps u64 @160 (percolator-cli constants.ts MktOff). */

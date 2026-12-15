@@ -1407,13 +1407,15 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     `8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (== record.creator),
     `10. staging (W)` token account of the mint owned by tranchePda, `11. imReceipt (W,S)` fresh 136 B owned by imProg,
     `12. tranchePda` (`["btrn", cfg, bump]`), `13. tokProg`, `14. pins` (v2: the program-id pins singleton; `percProg`, `imProg`
-    and `launcherProg` must be the pinned ids, council r1 #4).
+    and `launcherProg` must be the pinned ids, council r1 #4), v6 r8 (council lean-launcher-r8 #3): `15. launcherCfg` (record.cfg),
+    `16. oracleCfg` (record.adapterCfg), `17. leg0` (adapter base feed or relay source), `18. leg1` (adapter quote feed, only when the
+    adapter has one): the launcher's `verifiedNow` (live Core state AND the mark within 2% of the oracle's live price) must hold.
     Ix data (56 B): `[0, bump, pad×6, seniorGainBps, juniorMinBps, exitDelay, exitMode, minDeposit, exitWindow]` (u64 each).
     Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;
     v5: `exitMode` must be 0 (`checkInitParams`, theorem `BufferTrancheVerify.init_exit_mode_live`). -/
 @[noinline] def handleInit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 15 && ix.len >= 56) Err.invalidInstructionData
+  SolanaM.require (n >= 18 && ix.len >= 56) Err.invalidInstructionData -- v6 r8: + launcher cfg, oracle cfg, leg 0 [, leg 1]
   checkInitParams ix.ptr
   let percProg   ← AccountView.nextCursor cfg
   let imProg     ← AccountView.nextCursor percProg
@@ -1429,6 +1431,11 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let tranchePda ← AccountView.nextCursor imRec
   let tokProg    ← AccountView.nextCursor tranchePda
   let pins       ← AccountView.nextCursor tokProg
+  -- v6 r8 (council lean-launcher-r8 #3): the record's launcher cfg, its pinned oracle cfg and live leg account(s), for `verifiedNow`
+  let lcfg       ← AccountView.nextCursor pins
+  let oc         ← AccountView.nextCursor lcfg
+  let f0         ← AccountView.nextCursor oc
+  let f1         ← if n >= 19 then AccountView.nextCursor f0 else pure f0
   requireNonDup cfg; requireNonDup percProg; requireNonDup imProg; requireNonDup pool; requireNonDup mkt
   requireNonDup dex; requireNonDup mint; requireNonDup lProg; requireNonDup mrec; requireNonDup jOwner
   requireNonDup staging; requireNonDup imRec; requireNonDup tranchePda; requireNonDup tokProg; requireNonDup pins
@@ -1479,15 +1486,10 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let lData := AccountView.dataPtr mrec
   SolanaM.require ((← loadU32 lData 0) == MAGIC_PLMR) BErr.badRecord
   SolanaM.require ((← loadU8 lData LrecOff.verified) != 0) BErr.badRecord
-  -- v6 r7 (council lean-launcher-r7 #4): the record's `verified` byte is only as fresh as the last Activate / UnverifyMark (it never
-  -- expires on its own), so it is not trusted alone: the Core market must be LIVE now by the launcher's own rule `markLiveU` (ACTIVE,
-  -- mark updated within the class limit, below the ceiling, resolution headroom), derived from the market account read above.
-  -- A mark that is far from its feed but still moving needs the feed (`UnverifyMark` extended form); this ix cannot read it.
-  SolanaM.require (Companions.Launcher.markLiveU (← loadU8 mData MktOff.status) (← loadU64 mData MktOff.markPrice)
-    (← loadU64 mData MktOff.maxMoveBps)
-    (Companions.Launcher.markAgeU (← getSlot) (← loadU64 mData MktOff.lastOracleSlot))
-    (Companions.Launcher.markAgeLimitU (← loadU8 lData LrecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness))) BErr.badRecord
+  -- v6 r8 (council lean-launcher-r8 #3): the record's `verified` byte is not trusted alone: the launcher's own whole rule NOW
+  -- (`Launcher.verifiedNow`: `markLiveU` of the Core market AND the mark within 2% of the price the pinned oracle reads now, `markBandU`)
   requireKeyEq (lData + LrecOff.market) (AccountView.keyPtr mkt) BErr.badRecord
+  SolanaM.require (← Companions.Launcher.verifiedNow (AccountView.keyPtr lProg) lcfg lData mData oc f0 f1 (n >= 19)) BErr.badRecord
   requireKeyEq (lData + LrecOff.creator) (AccountView.keyPtr jOwner) BErr.notJuniorOwner
   -- tranche PDA + staging token account
   let bump ← loadU8 ix.ptr 1
