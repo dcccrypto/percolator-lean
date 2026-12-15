@@ -1,7 +1,0 @@
-green-1                 61 ok  0 FAIL  
-green-2                 61 ok  0 FAIL  
-red-badwaterfall        41 ok  1 FAIL  FATAL SendTransactionError: Simulation f
-red-nocover             57 ok  4 FAIL  
-red-nodelay             60 ok  1 FAIL  
-red-noimpaired          58 ok  3 FAIL  
-red-stub                22 ok  0 FAIL  FATAL SendTransactionError: Simulation f
