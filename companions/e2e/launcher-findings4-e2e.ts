@@ -124,7 +124,7 @@ async function refresh(f: Feed): Promise<bigint> {
 }
 
 async function main() {
-  console.log(`launcher r4 findings e2e (launcher v${LV}, feeds ${FEED_SRC}${FEED_SRC === "devnet" ? " " + DEVNET_HOST : ""}): RPC ${RPC} core ${P.toBase58()} launcher ${LP.toBase58()}`);
+  console.log(`launcher r4 findings e2e (launcher v${LV}, feeds ${FEED_SRC}${FEED_SRC === "devnet" ? " " + DEVNET_HOST : ""}): RPC ${(() => { try { return new URL(RPC).host; } catch { return "?"; } })()} core ${P.toBase58()} launcher ${LP.toBase58()}`);
   const protocolOwner = Keypair.generate(), creator = Keypair.generate(), stranger = Keypair.generate();
   for (const k of [protocolOwner, creator, stranger]) await fund(k.publicKey);
   const PROTOCOL_BPS = 2000n, BUFFER_BPS = 1200n, LP_BPS = 3200n, MIN_FEE = 5n, LP_LOCKUP = 150n, LP_DRIP = 1200n;
