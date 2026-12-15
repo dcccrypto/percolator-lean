@@ -1,0 +1,15 @@
+btranche FINDINGS-4 e2e (ABI 5): RPC http://127.0.0.1:19760 tranche Eqr6rBHPCMgk2TYDSCAVRWo7X5Xcmhg7J8QFXELza84
+ok   r4-5.instant-cut-refused: flat market, stakers in: JuniorWithdraw 10 with no notice: refused 1084 (want 1084), took 0.000000
+ok   r4-5.notice-recorded: JuniorNotice 10: LANDED; jPending 10.000000, usable from slot 301 (notice at ~251, exitDelay 40 + exitWindow 10)
+ok   r4-5.notice-not-matured: JuniorWithdraw 10 before slot 301: refused 1084 (want 1084)
+FAIL r4-5.deposit-vs-kept: carol deposits 60 during the notice: kept junior 29.999000 vs 20% of 160.000000: LANDED (want 1069; the announced 10 does not count)
+FAIL r4-5.min-junior: carol deposits 5 asking minJunior 29.999001: refused 0 (want 1085); asking 29.999000: refused 0
+ok   r4-5.staker-out-before-cut: alice requested at the notice (LANDED), completed LANDED at slot 293 <= notice usable slot 301
+ok   r4-5.amount-above-notice: matured notice of 10; JuniorWithdraw 15: refused 1084 (want 1084)
+FAIL r4-5.noticed-cut-lands: JuniorWithdraw 10 after the notice: refused 1069, paid 0.000000; jPending 10.000000; jv 39.999000 >= 20% of senior 150.000100
+ok   r4-5.cut-keeps-cushion: matured notice 10.998980 (1.0 past the cushion of jv 39.999000 vs senior 150.000100): refused 1069 (want 1069)
+ok   r4-5.cons: sv 150.000100 + jv 39.999000 = 189.999100 vs live NAV 189.999100
+
+families: r4-5: 7/10 RED
+
+BTRANCHE FINDINGS-4 E2E (ABI 5): 7 ok / 3 failed

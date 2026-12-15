@@ -1,0 +1,207 @@
+# BufferTranche design record (v4 14 Dec 2026, v5 15 Dec 2026)
+
+Paths: Core and IM files are under `~/leanmig/src/percolator-lean-d8dee78/Percolator/` (pin d8dee78, UP-011). `BT` is
+`~/leanmig/companions/Companions/BufferTranche.lean` at v3 (948375f, ELF e7d25e30, the ELF council r3 reviewed).
+
+Sections 1-5 are the v4 record (lane lean-buffertranche-design), kept as written; section 6 is v5 (lane lean-buffertranche-fix5,
+after council lean-buffertranche-r4 FAIL 5.8 with one veto). Where v5 changed a v4 statement, section 6 says so.
+
+## 1. What keeps failing, stated as a fact about Core
+
+Rounds r1-r3 all tried to price, at exit time, a loss Core has not charged yet. Every fix failed on one of these Core facts:
+
+| fact | where |
+|---|---|
+| Bad debt reaches `Market.buffer` only when a leg is settled with `allowBankrupt = true`: `Liquidate` mode 0 (needs ACTIVE) or `ClearDeadLeg` (ACTIVE or WINDDOWN). Every other settle refuses a shortfall. | `Core/TradeAndLiqOps.lean:203,220` (Liquidate), `:391-392,403` (ClearDeadLeg), `Core/Kernels.lean:697-707` (`writeOffShortfall`), callers with `false` at `Kernels.lean:966,1033,1084`, `TradeAndLiqOps.lean:118,325` |
+| Nobody is paid to charge quickly: a bankrupt Liquidate pays no fee. | `TradeAndLiqOps.lean:252-263` |
+| The Market account has no aggregate of per-leg loss, entryK or bankrupt marks: only `oiLong/oiShort`, `rawBasisLong/Short`, `kLong/kShort`, `activeLegs`. | `Layout.lean:130-175` |
+| A leg's shortfall depends on its own `entryK`, `posPnl`, `lockedMm` AND the portfolio's shared `capital`, which Core debits to whichever leg of any market settles first. | `Kernels.lean:760-781`, `TradeAndLiqOps.lean:97-111` |
+| `RefreshLeg` (permissionless) settles one leg; Liquidate needs every other leg of the victim fresh in the same slot. | `TradeAndLiqOps.lean:75-120`, `:228-250` |
+| A transaction reads at most 64 accounts, and nothing in Core bounds the number of portfolios with a leg in one market. | Solana limit; `Kernels.lean:862-872` (`activeLegs` +1 per new leg, no cap) |
+
+**Consequence (impossibility, informal but tight).** For an ACTIVE market whose open legs do not fit in one transaction,
+no instruction can decide from on-chain data whether an uncharged shortfall exists or how large it is: the market account has
+no aggregate that bounds it, and the per-leg figure depends on cross-market capital ordering (r3 veto). The only upper bound
+Core gives is the whole buffer (`c = min(sf, buffer)`, `Kernels.lean:701`). So any design that (i) lets stakers exit while
+positions are open and (ii) fits in one transaction can, in some reachable state, pay an exit ahead of an uncharged loss. Of
+"exits are live", "bounded transaction" and "nobody exits ahead of an uncharged loss", at most two can hold at once for an
+ACTIVE market with unbounded legs. v1-v3 tried to get all three and lost one each time (r1/r2: timing, r3: capital ordering
+and liveness).
+
+What Core DOES give, with O(1) reads:
+- **Final.** `RESOLVED` is reachable only from WINDDOWN with `oiLong = oiShort = rawBasisLong = rawBasisShort = activeLegs = 0`
+  (`Core/SimpleOps.lean:294-297`). No handler can charge in `RESOLVED` (Liquidate and ClearDeadLeg refuse it, see above),
+  trades refuse it (open needs ACTIVE, reduce/close needs ACTIVE or WINDDOWN: `Kernels.lean:954,1022,1066`), DepositBuffer refuses it (`VaultOps.lean:191-192`), and `RESOLVED` is absorbing over all 21 Core ops (Toly's
+  `MktBufStepLaw` first conjunct, `Verify/TypedBufferNavAndBounty.lean:110-115`). `WithdrawBuffer` still works there
+  (`VaultOps.lean:202-205`). So once the market is RESOLVED, or its account is gone or reincarnated (IM then treats the pool's
+  cash as 0, `InsuranceModule.lean:703-711`), the buffer can never be charged again.
+- **Flat.** The same five counters at zero mean there is no open leg, so nothing can be charged until a new leg opens.
+  A new leg opens at `entryK = kSide` (`Kernels.lean:866-871`) behind initial margin, so it carries no loss at birth. Core
+  relies on exactly this predicate to resolve and to close a market (`SimpleOps.lean:295-297`, `:336-341`).
+- **Lifecycle.** ACTIVE -> WINDDOWN happens only on a stale oracle (permissionless, `SimpleOps.lean:272-284`) or when a
+  charge empties the buffer (`Kernels.lean:810-813`). There is no admin wind-down. In WINDDOWN anyone can close every leg
+  (`ClearDeadLeg`, `TradeAndLiqOps.lean:382-425`, `closeSingleLegSide` wind-down branch `Kernels.lean:503-512`) and then
+  anyone can `ResolveMarket` (`SimpleOps.lean:287-305`, no signer).
+
+Toly's own buffer-pool semantics (IM kind 1, his #148/#163 and our #167): an LP who queues a withdrawal stays exposed during
+the delay and is paid `min(cap, live pro-rata of B)`. "Loss" there means a CHARGE: the end-to-end exit theorem is "cap minus at
+most my share of the bad debt charged meanwhile" (`InsuranceModule.lean:647-760`, `exitCapLimit` `:615-631`, `requestNav`
+`:777-779`). A loss charged after an LP has left is not that LP's.
+
+## 2. Requirements (PROD-005) and what each design can meet
+
+R1 creator first loss; R2 seniors (stakers) protected; R3 nobody exits ahead of a loss that exists on chain; R4 exits not
+blocked forever; R5 conservation. By §1, R3-for-stakers and R4 conflict in an ACTIVE market with open positions. They do NOT
+conflict for the creator: the creator's capital is a bond, and it is reasonable for it to wait for finality.
+
+## 3. Designs compared
+
+### (a) Locked junior bond ("v4", chosen)
+- The creator's junior stays in the ledger over the tranche's one IM receipt (unchanged architecture, BT:1-30). Losses
+  settle junior first (proven `settle_junior_first`, `settle_loss_within_junior`, BT:162-190).
+- **The junior can leave only when no charge is possible**: the market is final (RESOLVED, or gone) -> all of `jv`; or the
+  market is flat -> only the part above the cushion `jv*10000 >= juniorMinBps*sv`. Anything else is refused (1088). One
+  instruction (`JuniorWithdraw`, op 7), no ticket, no sweep, no pending-loss estimate. Junior tickets (v1-v3 ops 7/8/9 with
+  `jPending`, BT:1730-1836) are removed.
+- **Stakers** keep the v2 tickets that the councils accepted: request, `exitDelay`, complete within `exitWindow` or expire
+  (r1 #2 fix), pay `min(live share, claim share at request)` (r2 #6 fix), which is Toly's IM exit rule one level up. No sweep,
+  no 1084/1085/1086/1087 paths (they are what r3 vetoed or flagged for liveness). Fixed account lists.
+- **`exitMode`** (cfg, chosen by the creator at Init, visible to stakers): `0` live (default): staker exits complete after the
+  delay whatever the market does. `1` strict: staker exits also complete only when the market is final or flat (1089).
+- Soundness:
+  - R1 + creator part of R3, absolute: a charge can only happen while the market is not final and not flat (§1); in exactly
+    those states the junior gate returns 0, so every loss that exists on chain (charged or not) is still covered by the whole
+    junior when Core charges it. This uses no pricing at all; it rests only on Core's status guards and its resolve
+    predicate. The r1 #1, r2 #1 (creator part) and r3 #1 (creator took 7.0) routes are closed by construction.
+  - R2: while the junior has value, no staker loses anything (junior first, proven). A staker exit can move a loss onto other
+    stakers only if that loss is larger than the WHOLE junior; then the excess is shared pro rata among the stakers present
+    when Core charges it (Toly's IM semantics, #167), and the leaver's exposure ends when their exit completes. With
+    `exitMode = 1` stakers too wait for final/flat, so R3 holds for everyone.
+  - R4: staker exits are never refused for pending losses, sweeps or oracle state (live mode). The junior waits for final or
+    flat; a stale oracle makes the market final permissionlessly (StartWindDown -> ClearDeadLeg -> ResolveMarket).
+  - R5: unchanged (`settle_conserves`; payouts measured from IM's token transfer, BT `exitIm`).
+- Product impact: creator capital is a market-life bond (it can still take its excess above the cushion whenever the market
+  is flat, and everything at resolution). Stakers: same UX as Toly's buffer pool, plus a first-loss cushion that cannot walk
+  away. Strict mode trades staker liquidity for R3.
+- Residual: in live mode, a staker who exits after a loss larger than the whole junior becomes visible and before Core
+  charges it escapes their share of the excess (documented, measured by a row). Direct IM stakers on the same pool keep Toly's
+  rules (r1 #5 / r3 #4, bounded by `foreign_stakers_never_hurt`). The flat predicate trusts Core's five counters, which Core
+  itself trusts for ResolveMarket/CloseAccount (TECH-025).
+- Effort: small. Net code shrinks (sweep, net view, oracle gate and junior tickets go, about 300 lines); one gate function,
+  one handler, one mode flag, handler-level theorems.
+
+### (a') Junior escrow outside the buffer; stakers are plain IM pool LPs (Toly's exits literally unchanged)
+- Junior cash sits in our escrow; a permissionless `Cover` pays every new Core charge (delta of the monotonic
+  `Market.cumBadDebtPaid`, `Kernels.lean:705`, `Layout.lean:297`) back into the buffer with `DepositBuffer` (`VaultOps.lean:175`).
+- Unsound: `DepositBuffer` raises every pool share pro rata (`depositNav` = `B`, IM:479-488), so anyone can bundle
+  `[Liquidate (the charge), IM Deposit D, Cover]` in one tx and take `c*D/(B+D)` of the cover meant for the earlier stakers
+  (the r1 #3 pattern, HIGH). It also takes the creator's money out of buffer depth (a charge larger than `B` winds the market
+  down at `Kernels.lean:810-813` even with escrow left). Rejected.
+
+### (b) Settlement windows opened by a permissionless "charge everything" sweep
+- Exits complete only inside a window that a sweep opens after charging (or proving zero) every bankrupt leg of the market.
+- Unsound or not live: the sweep must cover every open leg in one tx (r3 HIGH, 64-account limit), a multi-tx sweep is broken
+  by churn (a swept leg closes and a new one opens; v3 REASSESSMENT option E), and pricing a leg needs worst-case capital
+  after the portfolio's other markets (r3 veto), i.e. reading every other leg's market, or counting free capital as 0, which
+  over-prices hedged books (r3 LOW #6). Liquidate also needs all other legs fresh in the same slot (`TradeAndLiqOps.lean:228-250`).
+  Rejected.
+
+### (c) Tranche PDA as the market's `bufferAuth` (no IM pool)
+- `B_m` would belong 100% to the tranche, so direct IM stakers disappear (fixes r1 #5 / r3 #4) and NAV is exactly `B_m`.
+- It does not touch the timing problem: Core still charges late, and the ledger already attributes each charge junior first
+  at the next touch (every op settles first). "Burn at post-charge NAV" only holds once the charge has happened. It needs a
+  launcher change (bufferAuth is birth-frozen at CreateMarket, `SimpleOps.lean:143`; the launcher pins it to the IM pool,
+  spec §5.4) and gives up Toly's verified pool exits. Rejected for now; a possible later O6 fix.
+
+### (d) v3 plus worst-case capital and a bound for unswept legs (the r3 convener's suggestion)
+- Needs, per leg, the other legs' losses (other markets' K) and a finite bound for legs not in the tx. §1 shows no finite
+  bound exists except the whole buffer, which prices every exit at 0. Rejected.
+
+## 4. Choice
+
+(a), with `exitMode = 0` (live) as the default. It is the only design that meets R1, the creator half of R3, R4 for stakers
+and R5 with O(1) on-chain checks and no pricing of uncharged losses. Its single residual is Toly's own buffer-pool rule,
+applied only to losses larger than the whole creator junior.
+
+Reversible defaults recorded for Khubair (not blockers):
+1. Creator junior is a market-life bond (excess above the cushion when flat; all at resolution).
+2. Stakers default to live exits (Toly semantics beyond the junior); a creator may choose strict mode per market.
+3. Ship status: keep BufferTranche off for the 16 Dec RC (unchanged recommendation); v4 goes to a lite council with the goal
+   text in RESULT.md.
+
+## 5. What changes in BT (v3 -> v4)
+- Remove: `pendingDebt`/`sweep*`/`netSplit`/`syncNet`/`liveNavNet` charge arg/`requireOracleFresh` (BT:844-990), the
+  `jPending/jUnlock/jReqSlot` junior ticket (BT:1730-1836), error paths 1084-1087 (codes retired).
+- Add: `marketGate` (pure reads of the pinned market: live, status, five counters) and `juniorAllowance` (pure UInt64 function,
+  used verbatim by the handler), op 7 `JuniorWithdraw(amount)`, `exitMode` in the old `juniorDelay` slot, errors 1088
+  `juniorLocked`, 1089 `seniorLocked`. Cfg version 4.
+- Keep: settle, cushion on senior deposits (gross `jv` now that nothing junior is queued), deficit-open refusal (r1 #3), canonical
+  pins (r1 #4 / r2 #5), junior deposit fills the deficit (r2 #2), claim-share cap (r2 #6), expiry window (r1 #2).
+- Theorems: gate facts over the runtime `juniorAllowance` (UInt64), a handler-level theorem that every successful
+  JuniorWithdraw (and strict CompleteExit) read a final-or-flat pinned market before any write, and a UInt64 = Nat refinement
+  for the loss branch of `applySettle` (the junior-first step).
+
+## 6. v5 (council lean-buffertranche-r4: FAIL 5.8, one veto)
+
+r4 agreed the v4 approach closes the r1-r3 class (no seat found a path to FLAT/FINAL with a chargeable loss). Its findings were
+about liveness and disclosure. Decisions:
+
+### 6.1 Strict mode removed (r4 #1, VETO)
+v4 `exitMode = 1` made `CompleteExit` wait for a final or flat market. One open position, anyone's (two dust legs in two wallets
+cost nothing), keeps the market OPEN, and while the oracle stays fresh nothing moves it to WINDDOWN, so every staker exit failed 1089
+forever. Options:
+- bound it (fall back to live after `N` slots): the leaver then waits `exitDelay + N` while their shares stay exposed. That is
+  exactly a live cfg with `exitDelay' = exitDelay + N`; the only extra is early completion at a flat moment. No protection gained
+  over a longer delay, one more mode to explain.
+- a sticky "flat was seen after unlock" stamp: the same griefer keeps one leg open forever, so it never fires.
+- remove it (chosen). `checkInitParams` refuses `exitMode != 0` (1068; handler theorem `init_exit_mode_live`), `CompleteExit`
+  reads no gate, `strictGateChk` and 1089 are gone. A creator who wants stakers exposed longer raises `exitDelay`
+  (up to `MAX_DELAY` = 1,512,000 slots).
+
+### 6.2 The junior lock, stated truthfully, and the excess above the cushion (r4 #2, #5)
+The lock is intended: while real stakers are in, the creator's capital stays as long as Core could still charge them. r4 #2 is
+right that "free when flat" hides the fact that any single open position plus a fresh oracle can hold it for the market's whole
+life. v5 states that in the header and in client output (`trancheDisclosure`). What becomes releasable:
+- no real staker (`seniorShares <= DEAD_SHARES`): all of `jv`, at once, on any market. With no staker the junior protects nobody;
+  a later staker deposits against the junior it can see (cushion check, and v5 `minJunior` so a release cannot front-run the
+  deposit, 1085). Handler theorem `junior_withdraw_gated` now concludes `NoChargePossible ∨ NoRealStaker`.
+- final market: all of `jv`, at once (unchanged); with no real staker left the dead shares' value (nobody's) moves to the junior.
+- flat market with real stakers: down to the cushion, and only an amount announced with op 8 `JuniorNotice` at least
+  `exitDelay + exitWindow` slots earlier (1084). A staker who requests when the notice appears is out before the cut
+  (theorem `notice_covers_staker_exit`). While announced, the amount still takes losses first, and new deposits are checked
+  against the junior that stays (`juniorKept = jv - min(jPending, jv)`). This answers r4 #5 (instant 10x cut with no notice).
+- Rejected: releasing the excess above the cushion while the market is OPEN and stakers are in, even with notice. A loss bigger
+  than the cushion that is visible but uncharged through the notice would then move from the creator to the stakers. That is
+  the r1/r2 veto pattern (O1) again; no notice length fixes it because Core charges late.
+
+### 6.3 The live-mode residual (r4 #3)
+A staker's shares are exposed exactly from request to completion (`exitDelay` .. `exitDelay + exitWindow` slots): losses charged in
+that window are shared pro rata after the junior is gone, a charge after completion is not theirs. That is Toly's IM kind-1 delayed
+exit (IM:615-645, 777-779, 786-833) one level up. A bounded window that makes the excess exact for stayers and leavers is the exit
+delay itself; holding payouts in escrow for longer is the same as a longer delay. So v5 keeps the rule and discloses it with numbers
+(header, client `trancheDisclosure`, this file): the leaver escapes at most `x * (c - jv) / SS + 1` (`exit_before_charge_bound`);
+r4 Risk R2: stakers A 50 + B 50, junior 20, loss 60; A completes before the charge: A gets 50 (fair 30), B keeps 10 (fair 30).
+Within the junior the cost to stayers is 0 (`exit_before_charge_within_junior`).
+Measured on v5 (findings3, launcher v7), alice 100 + bob 60 senior, junior 40: bob requests after a visible loss and completes
+before Core's charge. Charge 79 (r2-1A): bob gets 60.00 against a charge-first fair 45.37, escaping 14.63 (bound 14.63), and alice
+loses 39.00 against a pro-rata 24.38. Cross-market charge 130 with no price move (r3-1): bob gets 60.00 against a fair 26.25,
+escaping 33.75 (bound 33.75), and alice is left with 10.00 against a fair 43.75. The creator takes 0 in both. Whatever a leaver
+escapes lands on the stayers, never on the creator.
+
+### 6.4 Other r4 findings
+- #4 e2e on the head launcher: the btranche e2e now sets up markets with launcher v7 (25030cc4, the head pin) through
+  `e2e/btranche-world.ts`; RED/GREEN reruns use the head files only.
+- #6 O7 (direct IM stakers on the delay-0 pool) unchanged and disclosed with its size: they can raise the tranche's share of a
+  charge by up to their own share. Fix path stays §3(c) (tranche PDA as bufferAuth, a launcher change).
+  O8: the gain branch is now refined too (`BufferTrancheRefine.gainSplitU_refines`, applySettle stores `gainSplitU` verbatim);
+  theorem docs state their scope (Nat ledger model, `c` in tranche NAV atoms); RESOLVED-absorbing cites Toly's per-op proofs
+  (`compiled_core_liveOps_discharge_ins_buf_laws`, TypedCoreLiveOpsDischarge.lean:2842), not the `MktBufStepLaw` definition.
+- #7 LOW: jclaim cut rounded up (`mulDiv64Ceil`); dead-share value to the junior at FINAL; a flat WINDDOWN market stays FLAT
+  (documented: run Core's permissionless ResolveMarket first).
+
+### 6.5 What v5 changes in code (v4 -> v5)
+Init: `checkInitParams` (exitMode 0 only), cfg version 5. CompleteExit: no gate. Gate: `juniorGateChk` lets OPEN through only with
+no real staker. JuniorWithdraw: notice rule, dead-share sweep at FINAL, ceil cut. Op 8 JuniorNotice (cfg fields jPending@432,
+jUnlock@440, jReqSlot@472, unused since v4). DepositSenior: cushion on `juniorKept`, optional `minJunior` (25 B data). applySettle:
+gain branch through `gainRemU` / `gainSplitU`. Errors: 1084 noticeRequired, 1085 juniorBelowMin (retired v3 codes reused), 1089
+retired. Layout unchanged (480 B cfg).

@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+govern confirm bleak amused creek trap syrup enforce fan spawn lesson twice
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close 3ZkW9NRn1RPnpfqAHLTUyRvPXyJjEgtmn1Q4aR12JJHP
+===========================================================================
+Program Id: 46Rt3TjqSLZb7GRiyrCv5JK49vrkr8gA9K88XBvbktck
+
+Signature: 4fuBSfgXLXmURdzyJndU6tLgoP25PMa2CaFMGzYwKfZw9LvrTRXQTBQtazqzZfXnjMgoYcm5o1zennGucuzj1LGr
+

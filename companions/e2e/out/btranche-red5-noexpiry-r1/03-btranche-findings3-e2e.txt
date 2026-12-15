@@ -1,0 +1,7 @@
+btranche FINDINGS-3 e2e (ABI 5): RPC http://127.0.0.1:19760 tranche 4hBB6Xp5LMdbBViDvMXe1sBewMkTm6tHbAV1XUEAC8u4 fake launcher 8bua2ZBUJJb1iCjt4x29Ti1jH4u2PjPztGdhgK5NssQW fake IM B8ryeunNXb4rFShwDbbPeiFmFxNMvGwp3jp2pGsqUwgn
+FAIL r1-2.held-senior-ticket-cannot-fire: bob's ticket matured at slot 292, held; bad debt visible since slot 374; CompleteExit LANDED: bob took 60.000000
+FAIL r1-2.senior-loss-shared-pro-rata: bad debt 79.000000 > junior 39.999000: alice 99.999000 -> 60.998954 (lost 39.000046, pro-rata share 24.375381)
+
+families: r1-2: 0/2 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 5): 0 ok / 2 failed

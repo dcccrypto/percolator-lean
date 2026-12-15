@@ -1,0 +1,42 @@
+== RED nolock d6c65739956e8bc0 btranche-findings4-e2e target r4-2.locked-with-staker | BTRANCHE FINDINGS-4 E2E (ABI 5): 3 ok / 1 failed
+    FAIL r4-2.locked-with-staker: alice deposits 100 (LANDED); OPEN market: JuniorWithdraw 5: LANDED (want 1088)
+== RED nolegs 11db178ef8d285b1 btranche-e2e target K2.junior-withdraw-open-refused | BTRANCHE E2E: 108 ok / 2 failed
+    FAIL K2.junior-withdraw-open-refused: the creator takes 1.0 of the junior while a leg of the market is still open (refused before any write): refused with 1084 (want 1088)
+    FAIL K2.junior-withdraw-open-stranger: a stranger: the gate runs first: refused with 1067 (want 1088)
+== RED wdfinal bf17684a6ec59fae btranche-findings3-e2e target v4W.junior-locked-in-winddown | BTRANCHE FINDINGS-3 E2E (ABI 5): 3 ok / 1 failed
+    FAIL v4W.junior-locked-in-winddown: StartWindDown LANDED (status WindDown); creator asks 1.0 with dave's bankrupt short still open: LANDED/LANDED, took 1.000000
+== RED nocushion 1232f8c13291f6f4 btranche-findings4-e2e target r4-5.cut-keeps-cushion | BTRANCHE FINDINGS-4 E2E (ABI 5): 9 ok / 1 failed
+    FAIL r4-5.cut-keeps-cushion: matured notice 11.998980 (1.0 past the cushion of jv 29.999000 vs senior 95.000100): LANDED (want 1069)
+== RED initstrict d48050467e7f0699 btranche-findings4-e2e target r4-1.strict-init-refused | BTRANCHE FINDINGS-4 E2E (ABI 5): 2 ok / 1 failed
+    FAIL r4-1.strict-init-refused: InitTranche with exitMode 1 (strict): LANDED (want 1068: v5 has no strict mode)
+== RED strictgate d3c8bd5bc5b3d0e9 btranche-findings4-e2e target r4-1.exit-with-griefer-leg | BTRANCHE FINDINGS-4 E2E (ABI 5): 2 ok / 1 failed
+    FAIL r4-1.exit-with-griefer-leg: dust leg parked (oi 10000/10000, activeLegs 2, gate 0, oracle fresh): every accepted cfg must let alice out. live cfg: request LANDED, complete refused 1089, paid 0.000000 vs value 99.999000
+== RED nonotice 1a53e5182b853960 btranche-findings4-e2e target r4-5.instant-cut-refused | BTRANCHE FINDINGS-4 E2E (ABI 5): 6 ok / 4 failed
+    FAIL r4-5.instant-cut-refused: flat market, stakers in: JuniorWithdraw 10 with no notice: LANDED (want 1084), took 10.000000
+    FAIL r4-5.notice-not-matured: JuniorWithdraw 10 before slot 309: refused 1069 (want 1084)
+    FAIL r4-5.min-junior: carol deposits 5 asking minJunior 19.999001: refused 1069 (want 1085); asking 19.999000: refused 1069
+    FAIL r4-5.amount-above-notice: matured notice of 10; JuniorWithdraw 15: refused 1069 (want 1084)
+== RED nofree 63fe978610d69a1f btranche-findings4-e2e target r4-2.free-without-staker | BTRANCHE FINDINGS-4 E2E (ABI 5): 2 ok / 2 failed
+    FAIL r4-2.free-without-staker: OPEN market (dust leg), no staker (seniorShares 0): the creator takes all of jv 39.999000: refused 1088, paid 0.000000
+    FAIL r4-2.free-after-last-staker: alice leaves with the leg still open (LANDED, paid 99.999000); seniorShares 1000 (dead only): the creator takes jv 69.999000: refused 1088
+== RED nokept 26bfcc2af20753b7 btranche-findings4-e2e target r4-5.deposit-vs-kept | BTRANCHE FINDINGS-4 E2E (ABI 5): 7 ok / 3 failed
+    FAIL r4-5.deposit-vs-kept: carol deposits 60 during the notice: kept junior 29.999000 vs 20% of 160.000000: LANDED (want 1069; the announced 10 does not count)
+    FAIL r4-5.min-junior: carol deposits 5 asking minJunior 29.999001: refused 0 (want 1085); asking 29.999000: refused 0
+    FAIL r4-5.noticed-cut-lands: JuniorWithdraw 10 after the notice: refused 1069, paid 0.000000; jPending 10.000000; jv 39.999000 >= 20% of senior 150.000100
+== RED nominjunior c965ffdb8632f9bb btranche-findings4-e2e target r4-5.min-junior | BTRANCHE FINDINGS-4 E2E (ABI 5): 9 ok / 1 failed
+    FAIL r4-5.min-junior: carol deposits 5 asking minJunior 29.999001: LANDED (want 1085); asking 29.999000: refused 0
+== RED jcfloor 9af8f3f781d91eae btranche-findings4-e2e target r4-7.jclaim-ceil | BTRANCHE FINDINGS-4 E2E (ABI 5): 1 ok / 1 failed
+    FAIL r4-7.jclaim-ceil: charge 29.000000 left jv 10999725 < jclaim 39999000; flat (ClearDeadLeg LANDED); JuniorWithdraw 3666576: LANDED; jclaim 26665997 (want ceil cut 26665996; the v4 floor cut gives 26665997)
+== RED nodeadsweep abfe8bd75022db17 btranche-findings4-e2e target r4-7.dead-shares-to-junior | BTRANCHE FINDINGS-4 E2E (ABI 5): 1 ok / 1 failed
+    FAIL r4-7.dead-shares-to-junior: alice left (LANDED); StartWindDown LANDED, ResolveMarket LANDED, gate 2; dead shares hold 1000 atoms, jv 39999000; JuniorWithdraw jv + dead: refused 1076, paid 0; sv after 1000
+== RED noexpiry a4f26082923793fd btranche-findings3-e2e target r1-2.held-senior-ticket-cannot-fire | BTRANCHE FINDINGS-3 E2E (ABI 5): 0 ok / 2 failed
+    FAIL r1-2.held-senior-ticket-cannot-fire: bob's ticket matured at slot 292, held; bad debt visible since slot 374; CompleteExit LANDED: bob took 60.000000
+    FAIL r1-2.senior-loss-shared-pro-rata: bad debt 79.000000 > junior 39.999000: alice 99.999000 -> 60.998954 (lost 39.000046, pro-rata share 24.375381)
+== RED nodeficit 0107d782b0dd4669 btranche-findings3-e2e target r1-3.newcomer-cannot-capture-restoration | BTRANCHE FINDINGS-3 E2E (ABI 5): 0 ok / 1 failed
+    FAIL r1-3.newcomer-cannot-capture-restoration: senior deficit 39.000436 open, cushion jv 100.000000; erin deposits 10: LANDED (want exactly 1081); erin's gain from the restoration 5.605717
+== RED noprogpin af75a84d11f363c2 btranche-findings3-e2e target r1-4.cfg-over-fake-im-and-launcher-refused | BTRANCHE FINDINGS-3 E2E (ABI 5): 1 ok / 1 failed
+    FAIL r1-4.cfg-over-fake-im-and-launcher-refused: InitTranche with imProg = a 2nd IM deployment, launcherProg = a 2nd launcher deployment: LANDED (want 1060); then junior deposit LANDED, alice's senior deposit through the fake IM LANDED (her 50.0 went to a prog
+== RED nocanon 020c7cb1d63bfa4f btranche-findings3-e2e target r1-4.pins-singleton | BTRANCHE FINDINGS-3 E2E (ABI 5): 1 ok / 1 failed
+    FAIL r1-4.pins-singleton: mallory InitPins refused 1082; upgrade authority InitPins on non-canonical bump 250 with FAKE IM/launcher LANDED
+== RED noclaimcap 1402b6cfafc7a988 btranche-findings3-e2e target r1-3.restoration-while-pending-reaches-leaver | BTRANCHE FINDINGS-3 E2E (ABI 5): 1 ok / 1 failed
+    FAIL r1-3.restoration-while-pending-reaches-leaver: alice requested at 60.998954 during a 39.000436 deficit, restored while pending (her share 39.000045); CompleteExit LANDED, paid 60.998953

@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+sunset inherit jungle orphan reopen pioneer path coach craft then federal meadow
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close E9woV8ceeFqpiC334jJBTvu2ftGdFUWSYxVAmAQ8dPTj
+================================================================================
+Program Id: 2tENbgmG2ZfbAwWEydfV5aqZ5ZMaSbts5ECEaG2GXcKq
+
+Signature: 4spXqQDjxGwBfY96xRoe27QpdcZY3iG9bGgiYp3emQzfZBsbrorzHeVBngaYG4QqgCAvVixXP8PBXZSAU56CoHB6
+
