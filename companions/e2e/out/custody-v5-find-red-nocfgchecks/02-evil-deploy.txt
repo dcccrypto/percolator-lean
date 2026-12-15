@@ -1,0 +1,16 @@
+=====================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=====================================================================
+better theory glide web size arch segment unlock age assist wool task
+=====================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=====================================================================
+solana program close DcpJhVWw4wfqTehWVGC1T6gKQnaeKSs6to3b7UJohgbj
+=====================================================================
+Program Id: 49vqwBdeTQDo7v1Dw28b12Joyn2oZyTLmApNuCUMMRGf
+
+Signature: 54mwpptCFnPva4dyg2nqyDs7eFn9MBB8eLqJQejBbmB8TKPjZtexAzyuneppWaqYA4jgDrkorTbtFitX4DfrHMVC
+

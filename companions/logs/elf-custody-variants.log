@@ -1,11 +1,11 @@
-⚠ [268/269] Built Companions.Variants.CustNoHolder (1.8s)
-warning: Companions/Variants/CustNoHolder.lean:277:6: Variable name `mintEq` is not explicitly referenced.
+⚠ [268/269] Built Companions.Variants.CustNoHolder (2.1s)
+warning: Companions/Variants/CustNoHolder.lean:297:6: Variable name `mintEq` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _mintEq
 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
-warning: Companions/Variants/CustNoHolder.lean:278:6: Variable name `ownerEq` is not explicitly referenced.
+warning: Companions/Variants/CustNoHolder.lean:298:6: Variable name `ownerEq` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _ownerEq
@@ -13,85 +13,85 @@ Hint: The binding can be removed (if unused) or named `_` (if used implicitly). 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoHolder.entrypoint (sBPF v3)
-  instructions : 5607 (helpers: 46)
-  .text size   : 44856 bytes
+  instructions : 6347 (helpers: 53)
+  .text size   : 50776 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 203)
+  stack frame  : 2024 bytes (spills: 224)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45192 bytes
+  ELF .so size : 51112 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 197 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45192 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 223 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51112 B, 0 unverified peephole rewrites)
   output       : build/custody_noholder.so
-7dbb1f12c7c82e1adf08e6db7921346325841b558f60b411b1e391a968b9393a  build/custody_noholder.so
-   45192
-✔ [268/269] Built Companions.Variants.CustNoLock (1.7s)
+fc3a632aded20ceee4700ad1121312de33f81587e3bfc7d21fc823d36e92da9d  build/custody_noholder.so
+   51112
+✔ [268/269] Built Companions.Variants.CustNoLock (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoLock.entrypoint (sBPF v3)
-  instructions : 5450 (helpers: 44)
-  .text size   : 43600 bytes
+  instructions : 6190 (helpers: 51)
+  .text size   : 49520 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 198)
+  stack frame  : 2024 bytes (spills: 219)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 43936 bytes
+  ELF .so size : 49856 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 194 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 43936 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 220 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 49856 B, 0 unverified peephole rewrites)
   output       : build/custody_nolock.so
-eb5ca65e2913d4ce25821a2540504a821aef7c2bc9b81b9694f9d54003bab1f9  build/custody_nolock.so
-   43936
+4922a41e22fa3e8f648403559f4afcc931090199c686b71fbee600e881cba1a4  build/custody_nolock.so
+   49856
 ✔ [268/269] Built Companions.Variants.CustNoPda (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoPda.entrypoint (sBPF v3)
-  instructions : 5601 (helpers: 46)
-  .text size   : 44808 bytes
+  instructions : 6341 (helpers: 53)
+  .text size   : 50728 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 203)
+  stack frame  : 2024 bytes (spills: 224)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45144 bytes
+  ELF .so size : 51064 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45144 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51064 B, 0 unverified peephole rewrites)
   output       : build/custody_nopda.so
-42e80ae43c032cf27ac7e79f202bde54020cc8be3bd52a3f6a44e29e9e6139d6  build/custody_nopda.so
-   45144
-✔ [268/269] Built Companions.Variants.CustNoPflBind (1.7s)
+ef6d2f93051852f4423a4cf6030ddbcd284feadf8e072b2cbfb5a64c32ec8697  build/custody_nopda.so
+   51064
+✔ [268/269] Built Companions.Variants.CustNoPflBind (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoPflBind.entrypoint (sBPF v3)
-  instructions : 5559 (helpers: 46)
-  .text size   : 44472 bytes
+  instructions : 6299 (helpers: 53)
+  .text size   : 50392 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 44808 bytes
+  ELF .so size : 50728 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 44808 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50728 B, 0 unverified peephole rewrites)
   output       : build/custody_nopflbind.so
-89a5105d274dce999650c7a9a980e6f4eeb2b5a51cc967fa949508065abd70d5  build/custody_nopflbind.so
-   44808
-✔ [268/269] Built Companions.Variants.CustNoXferClear (1.7s)
+7264f451e15a7e2fbc24cf4f5a05066ad1b46565f4fbab4952899f1b83bddf07  build/custody_nopflbind.so
+   50728
+✔ [268/269] Built Companions.Variants.CustNoXferClear (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoXferClear.entrypoint (sBPF v3)
-  instructions : 5586 (helpers: 46)
-  .text size   : 44688 bytes
+  instructions : 6332 (helpers: 53)
+  .text size   : 50656 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 203)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45024 bytes
+  ELF .so size : 50992 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45024 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50992 B, 0 unverified peephole rewrites)
   output       : build/custody_noxferclear.so
-2e52b182f54cf83ad66430973c04276611c7089509bb9447654d6a71f9bf8871  build/custody_noxferclear.so
-   45024
+10acf1cdc18b2f70a31811609cacb77566d3a0953bdcc91621c232148df62d28  build/custody_noxferclear.so
+   50992
 ⚠ [268/269] Built Companions.Variants.CustNoFreeze (1.8s)
-warning: Companions/Variants/CustNoFreeze.lean:664:6: Variable name `t` is not explicitly referenced.
+warning: Companions/Variants/CustNoFreeze.lean:684:6: Variable name `t` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _t
@@ -99,21 +99,21 @@ Hint: The binding can be removed (if unused) or named `_` (if used implicitly). 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoFreeze.entrypoint (sBPF v3)
-  instructions : 5588 (helpers: 46)
-  .text size   : 44704 bytes
+  instructions : 6328 (helpers: 53)
+  .text size   : 50624 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45040 bytes
+  ELF .so size : 50960 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45040 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50960 B, 0 unverified peephole rewrites)
   output       : build/custody_nofreeze.so
-9ff75e4e634c1824fc95f345faf4c374c086b6e6e2689ebcf39fdbb5df0ce918  build/custody_nofreeze.so
-   45040
-⚠ [268/269] Built Companions.Variants.CustNoPin (1.7s)
-warning: Companions/Variants/CustNoPin.lean:699:6: Variable name `cData` is not explicitly referenced.
+847207db647389d1db2c342eb5e10a1fff1c6376fe33129086b47a505644285b  build/custody_nofreeze.so
+   50960
+⚠ [268/269] Built Companions.Variants.CustNoPin (1.8s)
+warning: Companions/Variants/CustNoPin.lean:719:6: Variable name `cData` is not explicitly referenced.
 
 Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
   [apply] _cData
@@ -121,240 +121,304 @@ Hint: The binding can be removed (if unused) or named `_` (if used implicitly). 
 Note: This linter can be disabled with `set_option linter.unusedVariables false`
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoPin.entrypoint (sBPF v3)
-  instructions : 5606 (helpers: 46)
-  .text size   : 44848 bytes
+  instructions : 6346 (helpers: 53)
+  .text size   : 50768 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45184 bytes
+  ELF .so size : 51104 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45184 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51104 B, 0 unverified peephole rewrites)
   output       : build/custody_nopin.so
-c080c6e63d3bbadbc538057aab16c70cd53f4e9ebc47ac0df2213e96c9ddf1f9  build/custody_nopin.so
-   45184
-✔ [268/269] Built Companions.Variants.CustNoUpgAuth (1.7s)
+b2c2d272ef592649e5fdccddd025e581ec63e23c932cf443f7cf19e1d83bdd96  build/custody_nopin.so
+   51104
+✔ [268/269] Built Companions.Variants.CustNoUpgAuth (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoUpgAuth.entrypoint (sBPF v3)
-  instructions : 5606 (helpers: 46)
-  .text size   : 44848 bytes
+  instructions : 6346 (helpers: 53)
+  .text size   : 50768 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45184 bytes
+  ELF .so size : 51104 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45184 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51104 B, 0 unverified peephole rewrites)
   output       : build/custody_noupgauth.so
-2b8e2c9b15c28fbc2d38475088d9bbf47807cf738853e02a5517acabe0a4d15b  build/custody_noupgauth.so
-   45184
-✔ [268/269] Built Companions.Variants.CustNoDestSigner (1.7s)
+76ff35ab6ab49cf9dafa60b12cbde75f1c35a4a10495b9af0893b8b0330538f0  build/custody_noupgauth.so
+   51104
+✔ [268/269] Built Companions.Variants.CustNoDestSigner (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoDestSigner.entrypoint (sBPF v3)
-  instructions : 5616 (helpers: 46)
-  .text size   : 44928 bytes
+  instructions : 6356 (helpers: 53)
+  .text size   : 50848 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45264 bytes
+  ELF .so size : 51184 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45264 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51184 B, 0 unverified peephole rewrites)
   output       : build/custody_nodestsigner.so
-066b0ca59817fa67aa77a16ab91410b42475a447403779cfaa386f9883af8bbb  build/custody_nodestsigner.so
-   45264
+df7e450a29fff7f47275aba1a5a8bac6f0a1c5d2b8a08c59840c6e2dcceabca2  build/custody_nodestsigner.so
+   51184
 ✔ [268/269] Built Companions.Variants.CustNoDestOwnerKey (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoDestOwnerKey.entrypoint (sBPF v3)
-  instructions : 5614 (helpers: 46)
-  .text size   : 44912 bytes
+  instructions : 6354 (helpers: 53)
+  .text size   : 50832 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45248 bytes
+  ELF .so size : 51168 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45248 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51168 B, 0 unverified peephole rewrites)
   output       : build/custody_nodestownerkey.so
-934913d6eb51ad4f908086c9adc30d4aed87f95532440492d3d564aa2571cca4  build/custody_nodestownerkey.so
-   45248
+00d8930334b970fb320fe6596268d79d2eaddcefb2706ca98cc21263fd850c63  build/custody_nodestownerkey.so
+   51168
 ✔ [268/269] Built Companions.Variants.CustNoInitCanon (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoInitCanon.entrypoint (sBPF v3)
-  instructions : 5608 (helpers: 46)
-  .text size   : 44864 bytes
+  instructions : 6348 (helpers: 53)
+  .text size   : 50784 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45200 bytes
+  ELF .so size : 51120 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45200 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51120 B, 0 unverified peephole rewrites)
   output       : build/custody_noinitcanon.so
-b4776fbeecad48ae9db610ba07bbb09b8be4c9c3243cf1618bb78ef64dae2fa1  build/custody_noinitcanon.so
-   45200
+940d215c922325b241f9c3f157ee88a734c0a233ccf07aa55aeb24bcf0b2b56a  build/custody_noinitcanon.so
+   51120
 ✔ [268/269] Built Companions.Variants.CustNoOpenCanon (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoOpenCanon.entrypoint (sBPF v3)
-  instructions : 5613 (helpers: 46)
-  .text size   : 44904 bytes
+  instructions : 6353 (helpers: 53)
+  .text size   : 50824 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45240 bytes
+  ELF .so size : 51160 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45240 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51160 B, 0 unverified peephole rewrites)
   output       : build/custody_noopencanon.so
-c7bf9c2eac608eca142ec0feb56cef0032906971576fbfdcc2b3efe8c8d8e680  build/custody_noopencanon.so
-   45240
-✔ [268/269] Built Companions.Variants.CustNoCfgChecks (1.8s)
+fa5b4988d431947bccc746c4395e6ecb1759d4aabf93242806de8741e15039c3  build/custody_noopencanon.so
+   51160
+✔ [268/269] Built Companions.Variants.CustNoCfgChecks (3.6s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoCfgChecks.entrypoint (sBPF v3)
-  instructions : 5603 (helpers: 46)
-  .text size   : 44824 bytes
+  instructions : 6343 (helpers: 53)
+  .text size   : 50744 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45160 bytes
+  ELF .so size : 51080 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45160 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51080 B, 0 unverified peephole rewrites)
   output       : build/custody_nocfgchecks.so
-0c5bbe87ee0d291d20d2912918053d33159843356bd77fbbda1d7cde5d6b217d  build/custody_nocfgchecks.so
-   45160
-✔ [268/269] Built Companions.Variants.CustNoFreshDelegate (1.7s)
+d3dfbf529de89c8676aa02c1b1fa68a4afb6713a3d6f7c944a1aa251446fec71  build/custody_nocfgchecks.so
+   51080
+✔ [268/269] Built Companions.Variants.CustNoFreshDelegate (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoFreshDelegate.entrypoint (sBPF v3)
-  instructions : 5619 (helpers: 46)
-  .text size   : 44952 bytes
+  instructions : 6359 (helpers: 53)
+  .text size   : 50872 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45288 bytes
+  ELF .so size : 51208 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45288 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51208 B, 0 unverified peephole rewrites)
   output       : build/custody_nofreshdelegate.so
-456b324ae19218de1250cffeaf528749062c824ca0ca32b76e3a2a4e7a185db8  build/custody_nofreshdelegate.so
-   45288
+4f79792e380e1c5d1a596cae2e1a747afae0bbdfb2d1a6c86b3a250780b672e7  build/custody_nofreshdelegate.so
+   51208
 ✔ [268/269] Built Companions.Variants.CustNoFreshCloseAuth (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoFreshCloseAuth.entrypoint (sBPF v3)
-  instructions : 5619 (helpers: 46)
-  .text size   : 44952 bytes
+  instructions : 6359 (helpers: 53)
+  .text size   : 50872 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45288 bytes
+  ELF .so size : 51208 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45288 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51208 B, 0 unverified peephole rewrites)
   output       : build/custody_nofreshcloseauth.so
-072fc630e2230ca6e28e368b085009513a27ddcd3764a460185ee572997c62ae  build/custody_nofreshcloseauth.so
-   45288
-✔ [268/269] Built Companions.Variants.CustNoCloseTok (1.7s)
+84b17da47a3998d72547ed28e10873e6ee4495d1ba18a7d83eca2627ccddafd0  build/custody_nofreshcloseauth.so
+   51208
+✔ [268/269] Built Companions.Variants.CustNoCloseTok (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoCloseTok.entrypoint (sBPF v3)
-  instructions : 5538 (helpers: 45)
-  .text size   : 44304 bytes
+  instructions : 6278 (helpers: 52)
+  .text size   : 50224 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 200)
+  stack frame  : 2024 bytes (spills: 221)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 44640 bytes
+  ELF .so size : 50560 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 198 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 44640 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 224 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50560 B, 0 unverified peephole rewrites)
   output       : build/custody_noclosetok.so
-16f2561c85f6087d10dd271c61a6d687e6725279b314af21293bcf2219bc0961  build/custody_noclosetok.so
-   44640
-✔ [268/269] Built Companions.Variants.CustNoCloseThaw (1.7s)
+3451452d80559025ae4e0600ca5ba9f862c558e52c86cf18c2b18897c570bc63  build/custody_noclosetok.so
+   50560
+✔ [268/269] Built Companions.Variants.CustNoCloseThaw (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoCloseThaw.entrypoint (sBPF v3)
-  instructions : 5600 (helpers: 46)
-  .text size   : 44800 bytes
+  instructions : 6340 (helpers: 53)
+  .text size   : 50720 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 202)
+  stack frame  : 2024 bytes (spills: 223)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45136 bytes
+  ELF .so size : 51056 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45136 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51056 B, 0 unverified peephole rewrites)
   output       : build/custody_noclosethaw.so
-0fb109c22a37076b808c1d2171aa641d1ca26d260ee19a7675c0dff28770b9fd  build/custody_noclosethaw.so
-   45136
-✔ [268/269] Built Companions.Variants.CustNoSnapshot (1.8s)
+b02f3b6c50580b668a0fb492a02df867c3c6d8f7ead6035d297b8d70626cec5e  build/custody_noclosethaw.so
+   51056
+✔ [268/269] Built Companions.Variants.CustNoSnapshot (1.9s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoSnapshot.entrypoint (sBPF v3)
-  instructions : 5564 (helpers: 45)
-  .text size   : 44512 bytes
+  instructions : 6304 (helpers: 52)
+  .text size   : 50432 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 44848 bytes
+  ELF .so size : 50768 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 198 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 44848 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 224 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50768 B, 0 unverified peephole rewrites)
   output       : build/custody_nosnapshot.so
-5738df044f12beda3e11d7cfad946e312c60567c583f45a6f4ad7c0a6c86d015  build/custody_nosnapshot.so
-   44848
+186638a267d6983d11a21411999170f165a4dd0037d77cb43b6cff25820bfca1  build/custody_nosnapshot.so
+   50768
 ✔ [268/269] Built Companions.Variants.CustNoSnapLen (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoSnapLen.entrypoint (sBPF v3)
-  instructions : 5626 (helpers: 46)
-  .text size   : 45008 bytes
+  instructions : 6365 (helpers: 53)
+  .text size   : 50920 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45344 bytes
+  ELF .so size : 51256 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45344 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51256 B, 0 unverified peephole rewrites)
   output       : build/custody_nosnaplen.so
-fbb5d809623e93098e544b2085991bcbb115bfc23e74988bac5c93277f1f885f  build/custody_nosnaplen.so
-   45344
-✔ [268/269] Built Companions.Variants.CustNoDeadline (1.7s)
+7d425542c9f510f94f9b45d4aba965237e747aa981247c70d49957bc91903d81  build/custody_nosnaplen.so
+   51256
+✔ [268/269] Built Companions.Variants.CustNoDeadline (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoDeadline.entrypoint (sBPF v3)
-  instructions : 5599 (helpers: 46)
-  .text size   : 44792 bytes
+  instructions : 6341 (helpers: 53)
+  .text size   : 50728 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 202)
+  stack frame  : 2024 bytes (spills: 224)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 45128 bytes
+  ELF .so size : 51064 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 200 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 45128 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51064 B, 0 unverified peephole rewrites)
   output       : build/custody_nodeadline.so
-9470f28f3eadfbdb4ea1ecebb0f9770e523e8988d2221b9586164d21d45265c0  build/custody_nodeadline.so
-   45128
+2ccfa5be2544bc54f254de818f7dee932b4dd8953aad5beefa7a50ae2ff4f317  build/custody_nodeadline.so
+   51064
 ✔ [268/269] Built Companions.Variants.CustNoLastIx (1.8s)
 Build completed successfully (269 jobs).
 [lean-svm] Compiled Companions.Variants.CustNoLastIx.entrypoint (sBPF v3)
-  instructions : 5567 (helpers: 45)
-  .text size   : 44536 bytes
+  instructions : 6307 (helpers: 52)
+  .text size   : 50456 bytes
   .rodata size : 0 bytes
-  stack frame  : 2024 bytes (spills: 204)
+  stack frame  : 2024 bytes (spills: 225)
   heap alloc   : 0 bytes (zero-allocation)
-  ELF .so size : 44872 bytes
+  ELF .so size : 50792 bytes
   ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
   lower cert   : CERTIFIED (certifyLoweredProg = true)
-  opt cert     : CERTIFIED (validateOptProgram = true, 197 verified pass steps)
-  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 44872 B, 0 unverified peephole rewrites)
+  opt cert     : CERTIFIED (validateOptProgram = true, 223 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50792 B, 0 unverified peephole rewrites)
   output       : build/custody_nolastix.so
-61b323f870ac2762cce0329e33155e25d87a90ade93271e728ca8b650b0f5586  build/custody_nolastix.so
-   44872
+b2c0528aa50092ba4ea497ae0383d3d4b63075fa4009f21ea7c666e3e67ff934  build/custody_nolastix.so
+   50792
+✔ [268/269] Built Companions.Variants.CustNoTopLevel (1.8s)
+Build completed successfully (269 jobs).
+[lean-svm] Compiled Companions.Variants.CustNoTopLevel.entrypoint (sBPF v3)
+  instructions : 6202 (helpers: 51)
+  .text size   : 49616 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2024 bytes (spills: 219)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 49952 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 220 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 49952 B, 0 unverified peephole rewrites)
+  output       : build/custody_notoplevel.so
+94d7802d921137f2efde72095c79ea4fe1265633f78c1ac706bfec84f9aa2c2b  build/custody_notoplevel.so
+   49952
+✔ [268/269] Built Companions.Variants.CustNoLegMkt (1.8s)
+Build completed successfully (269 jobs).
+[lean-svm] Compiled Companions.Variants.CustNoLegMkt.entrypoint (sBPF v3)
+  instructions : 6353 (helpers: 53)
+  .text size   : 50824 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2024 bytes (spills: 225)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 51160 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51160 B, 0 unverified peephole rewrites)
+  output       : build/custody_nolegmkt.so
+acd9260b3f29bedf401754fbea2a2301f7fd1e265a4f9aa19a5b5f3fe628e6f9  build/custody_nolegmkt.so
+   51160
+✔ [268/269] Built Companions.Variants.CustNoStatus (1.8s)
+Build completed successfully (269 jobs).
+[lean-svm] Compiled Companions.Variants.CustNoStatus.entrypoint (sBPF v3)
+  instructions : 6358 (helpers: 53)
+  .text size   : 50864 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2024 bytes (spills: 225)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 51200 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51200 B, 0 unverified peephole rewrites)
+  output       : build/custody_nostatus.so
+919181f2f0a6e7d87a34b8f247c7b12bddee0cab7b3d7bb496801c920638cb98  build/custody_nostatus.so
+   51200
+✔ [268/269] Built Companions.Variants.CustNoValueBound (1.8s)
+Build completed successfully (269 jobs).
+[lean-svm] Compiled Companions.Variants.CustNoValueBound.entrypoint (sBPF v3)
+  instructions : 6355 (helpers: 53)
+  .text size   : 50840 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2024 bytes (spills: 225)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 51176 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 226 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51176 B, 0 unverified peephole rewrites)
+  output       : build/custody_novaluebound.so
+a586427f1a574498ca3c55115fa6c5b546bc5f1839d1625a7b766f5563b9f3a9  build/custody_novaluebound.so
+   51176

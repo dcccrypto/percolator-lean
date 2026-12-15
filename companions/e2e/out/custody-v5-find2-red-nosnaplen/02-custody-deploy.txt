@@ -1,0 +1,16 @@
+==================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================
+walk mirror little coin key boss emerge rack drive mail menu rural
+==================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================
+solana program close HEzNLQ54HzeoKwzZthxHFQWZWr4TLVAmapFGRisBeKah
+==================================================================
+Program Id: 3JrU9FhMnAQtgmGbK4LanCNdNu5V1s4mAJ7UoY395uzh
+
+Signature: 6PeQor6moySHNH5aJjsXLXM8QrgG9WEvgd9cAk9jm7eJSCQKy545grcUwvj49iirAqiCEQXEkFZ8aUBXStrmCe5
+

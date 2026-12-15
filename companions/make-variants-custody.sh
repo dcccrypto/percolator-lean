@@ -24,6 +24,13 @@
 #  CustNoSnapLen    = Op 7 accepts the bare [7] and skips every v4 check for it         -> findings3 T2, findings2 G2b RED
 #  CustNoDeadline   = Op 7 does not check the deadline slot                            -> findings3 E1 RED
 #  CustNoLastIx     = Op 7 need not be the last instruction (no Instructions-sysvar check) -> findings3 W4/E2 RED
+#  v5 (council lean-custody-r4, lane lean-custody-fix4):
+#  CustNoTopLevel   = Op 7 need not be the running top-level instruction itself (wrapper CPI allowed) -> findings4 W5/W5b RED
+#  CustNoLegMkt     = checkLegValue does not tie the market account to the leg's market key  -> findings4 M3 RED
+#  CustNoStatus     = checkLegValue does not compare the market status with the committed one -> findings4 M5 RED
+#  CustNoValueBound = checkSaleValue does not compare the K-drop cost with maxValueDrop      -> findings4 M1 RED
+#  (the 989 matcher read-back still has no mutant of its own: the pinned real Core's Op 22 always clears, so removing only the
+#   read-back is behaviour-equivalent on chain; it is covered by `requireMatcherCleared_zero` / `transfer_clears_binding`.)
 # Usage: ./make-variants-custody.sh   (builds build/custody_<variant>.so, logs/elf-custody-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
@@ -62,15 +69,24 @@ variant('CustNoFreshDelegate', [("  SolanaM.require ((← loadU32 tData 72) == 0
 variant('CustNoFreshCloseAuth', [("  SolanaM.require ((← loadU32 tData 72) == 0 && (← loadU8 tData 129) == 0) CErr.badTokenAcct -- delegate / close auth None\n","  SolanaM.require ((← loadU32 tData 72) == 0) CErr.badTokenAcct -- (mutant: close authority allowed)\n")])
 # v4 mutants (council lean-custody-r3 fixes)
 variant('CustNoSnapshot', [("  checkSaleSnapshot pfl (ix.ptr + 1)\n","  -- (mutant: snapshot not compared)\n")])
-variant('CustNoSnapLen', [("  SolanaM.require (ix.len == XFER_DATA_LEN) CErr.badParams\n  requireLastInstruction ixSysvar\n  requireBeforeDeadline ix\n  checkSaleSnapshot pfl (ix.ptr + 1)\n",
-  "  if ix.len != 1 then  -- (mutant: the bare [7] skips the commitment)\n    SolanaM.require (ix.len == XFER_DATA_LEN) CErr.badParams\n    requireLastInstruction ixSysvar\n    requireBeforeDeadline ix\n    checkSaleSnapshot pfl (ix.ptr + 1)\n")])
+V5BLOCK = ("  SolanaM.require (xferLenOk ix.len) CErr.badParams\n  let nLegs := (ix.len - XFER_BASE_LEN) / XFER_LEG_LEN\n"
+  "  SolanaM.require (n >= 11 + nLegs) Err.invalidInstructionData\n  requireLastInstruction ixSysvar\n  requireTopLevelSelf ixSysvar progId ix\n"
+  "  requireBeforeDeadline ix\n  checkSaleSnapshot pfl (ix.ptr + 1)\n"
+  "  -- v5: the leg markets follow the Instructions sysvar (none when the portfolio has no active leg)\n"
+  "  let firstMkt ← if nLegs > 0 then AccountView.nextCursor ixSysvar else pure ixSysvar\n  checkSaleValue pfl percProg firstMkt ix nLegs\n")
+variant('CustNoSnapLen', [(V5BLOCK, "  if ix.len != 1 then  -- (mutant: the bare [7] skips the commitment)\n" + "".join("  " + l + "\n" for l in V5BLOCK.splitlines()))])
 variant('CustNoDeadline', [("  requireBeforeDeadline ix\n","  -- (mutant: deadline not checked)\n")])
 variant('CustNoLastIx', [("  requireLastInstruction ixSysvar\n","  -- (mutant: Op 7 need not be last)\n")])
+# v5 mutants (council lean-custody-r4 fixes)
+variant('CustNoTopLevel', [("  requireTopLevelSelf ixSysvar progId ix\n","  -- (mutant: Op 7 may be CPI'd by a wrapper)\n")])
+variant('CustNoLegMkt', [("  SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt) (lp + LegOff.market)) CErr.legMarketMismatch\n","  -- (mutant: market account not tied to the leg)\n")])
+variant('CustNoStatus', [("  SolanaM.require ((← loadU8 md MktOff.status) == (← loadU8 c 8)) CErr.valueDrift\n","  -- (mutant: market status not compared)\n")])
+variant('CustNoValueBound', [("  SolanaM.require ((← loadU64 acc 8) <= (← loadU64 ix.ptr 41)) CErr.valueDrift\n","  -- (mutant: K-drop cost not bounded)\n")])
 variant('CustNoCloseTok', [("  cpiCloseTokAcct tokProg holderTok holder holder\n","  -- (mutant: NFT token account not closed)\n")])
 variant('CustNoCloseThaw', [("  cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump\n  tokenBurn tokProg holderTok nftMint holder 1\n","  tokenBurn tokProg holderTok nftMint holder 1\n")])
 PY
 : > logs/elf-custody-variants.log
-for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx; do
+for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound; do
   n=custody_$(echo ${v#Cust} | tr A-Z a-z)
   ./build-custody.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-custody-variants.log
 done

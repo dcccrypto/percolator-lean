@@ -10,7 +10,7 @@
  *  C (LOW, Attacker A7): the cfg is not a singleton. Want: InitConfig only at the canonical PDA + canonical bump, and Open accepts only
  *     the canonical cfg address (a program-owned PCCF look-alike is refused); wrong magic / size / owner are refused (991).
  *  S (regression, Attacker A1-A3): SPL side doors on the frozen NFT account (re-own, delegate, close authority) are refused (17).
- * Env: as custody-e2e.ts + CUSTODY_ABI (4; the client is v4 only since lane lean-custody-fix3).
+ * Env: as custody-e2e.ts + CUSTODY_ABI (5; the client is v5 only since lane lean-custody-fix4: Op 7 commits leg K/status too).
  */
 import fs from "node:fs";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
@@ -26,7 +26,7 @@ const RPC = process.env.SOLANA_RPC_URL!; const conn = new Connection(RPC, "confi
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
 const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
 const CP = new PublicKey(process.env.CUSTODY_ID!);
-const ABI = Number(process.env.CUSTODY_ABI ?? "4");
+const ABI = Number(process.env.CUSTODY_ABI ?? "5");
 const [VAULT] = deriveDexVault(P, DEX); const V = { dex: DEX, mint: MINT, vault: VAULT };
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
 const send = (ixs: TransactionInstruction[], s: Keypair[]) => sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...s.filter((k) => !k.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
@@ -43,7 +43,7 @@ const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok,
 async function attempt(ixs: TransactionInstruction[], s: Keypair[]) { try { await send(ixs, s); return null; } catch (e: any) { return e; } }
 const state = async (rec: PublicKey) => custody.readPositionState(conn, CP, rec);
 const snap = async (rec: PublicKey) => custody.snapshotPosition(conn, CP, rec);
-const commitOf = (sn: { snapshot: Buffer; slot: bigint }): custody.SaleCommit => ({ snapshot: sn.snapshot, deadlineSlot: sn.slot + 150n });
+const commitOf = (sn: custody.PositionSnapshot): custody.SaleCommit => custody.saleCommit(sn, { maxValueDrop: 0n });   // v5: + leg K/status, maxValueDrop
 const MISSING_SIG = "missing required signature for instruction";
 
 const [CFG] = deriveCfgPda(CP);
@@ -100,8 +100,8 @@ async function main() {
     await send([wd(pos, 299_000_000n)], [alice]);
     const agreed = commitOf(sn0);
     const txOf = async (c: custody.SaleCommit) => new Transaction().add(await sale(pos, bob, bobTok, c));
-    const okc = custody.checkSaleTransaction(await txOf(agreed), { program: CP, rec: pos.rec, buyer: bob.publicKey, destTok: bobTok, snapshot: sn0.snapshot });
-    const other = custody.checkSaleTransaction(await txOf({ ...agreed, snapshot: (await snap(pos.rec)).snapshot }), { program: CP, rec: pos.rec, buyer: bob.publicKey, destTok: bobTok, snapshot: sn0.snapshot });
+    const okc = custody.checkSaleTransaction(await txOf(agreed), { program: CP, rec: pos.rec, buyer: bob.publicKey, destTok: bobTok, commit: agreed });
+    const other = custody.checkSaleTransaction(await txOf({ ...agreed, snapshot: (await snap(pos.rec)).snapshot }), { program: CP, rec: pos.rec, buyer: bob.publicKey, destTok: bobTok, commit: agreed });
     check("G0.client-flags-other-snapshot", okc.length === 0 && other.length === 1, `checkSaleTransaction: agreed snapshot -> [${okc.join("; ")}]; a snapshot of the stripped state -> [${other.join("; ")}]`);
     const e = await attempt([await sale(pos, bob, bobTok, agreed)], [alice, bob]);
     const st1 = await state(pos.rec);
@@ -113,7 +113,7 @@ async function main() {
     const pos = await mk(300_000_000n);
     const bobTok = await destAcct(pos.nft, bob.publicKey);
     const sn = await snap(pos.rec); const d = Buffer.from(sn.data); d.writeBigUInt64LE(sn.capital + 1n, 88);   // a state with capital + 1
-    const e0 = await attempt([await sale(pos, bob, bobTok, { snapshot: custody.portfolioSnapshot(pos.pfl, d), deadlineSlot: sn.slot + 150n })], [alice, bob]);
+    const e0 = await attempt([await sale(pos, bob, bobTok, { ...commitOf(sn), snapshot: custody.portfolioSnapshot(pos.pfl, d) })], [alice, bob]);
     check("G2.snapshot-of-other-state-refused", customCode(e0) === CERR.snapshotMismatch, `commitment to the same bytes with capital + 1: ${e0 ? `refused ${customCode(e0)}` : "LANDED"} (want ${CERR.snapshotMismatch})`);
     const pos2 = await mk(300_000_000n), bobTok2 = await destAcct(pos2.nft, bob.publicKey);
     const bare = new TransactionInstruction({ programId: CP, data: Buffer.from([7]), keys: (await sale(pos2, bob, bobTok2)).keys });

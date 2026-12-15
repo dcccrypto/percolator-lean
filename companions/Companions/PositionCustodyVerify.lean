@@ -105,27 +105,32 @@ theorem requireMatcherCleared_zero {pfl : AccountView} {s t : SvmState} (h : req
   obtain ⟨⟨⟨h0, h8⟩, h16⟩, h24⟩ := hc
   exact ⟨h0, h8, h16, h24, rfl⟩
 
-set_option maxHeartbeats 1000000 in
-/-- **THEOREM (`transfer_clears_binding`, council lean-custody-r1 finding 1; ordered for r2 finding 4; v4 for r3 findings 1, 2, 4)**:
-    every successful Transfer (Op 7) ran, in this order and each from the state the previous one left,
+set_option maxHeartbeats 2000000 in
+/-- **THEOREM (`transfer_clears_binding`, council lean-custody-r1 finding 1; ordered for r2 finding 4; v4 for r3 findings 1, 2, 4;
+    v5 for r4 findings 1, 2)**: every successful Transfer (Op 7) ran, in this order and each from the state the previous one left,
     (1) the holder gate `checkHolder` on the record `crec` (so `percProg` is `crec.percProg` and `custPda` is
         `PDA["pcus", crec, crec.bump]`, both enforced inside `checkHolder`) and the checks that `pfl` is the record's portfolio,
-        `nftMint` the record's mint, `destOwner` signed and is `destTok`'s token owner, the data is the 41 B commitment, and
-        Op 7 is the last top-level instruction (`requireLastInstruction` on account 10);
-    (2) the deadline check and the byte-exact sale commitment (`checkSaleSnapshot`: sha256 of the portfolio key and its 976 bytes
-        equals the committed snapshot), from the state after (1);
-    (3) Core Op 22 CLEAR (`cpiClearMatcher`, no ctx account) on the record's own portfolio `pfl`, signed by `custPda` with the
+        `nftMint` the record's mint, `destOwner` signed and is `destTok`'s token owner, the data length is a v5 commitment
+        (`xferLenOk`: 49 + 9n, n <= 8), and Op 7 is the last top-level instruction (`requireLastInstruction` on account 10);
+    (2) (v5) `requireTopLevelSelf`: the running top-level instruction is this program with exactly this instruction's data,
+        i.e. Op 7 was not CPI'd by a wrapper;
+    (3) the deadline check and the byte-exact sale commitment (`checkSaleSnapshot`: sha256 of the portfolio key and its 976 bytes
+        equals the committed snapshot);
+    (4) (v5) the value commitment `checkSaleValue` over `n = (len - 49) / 9` leg commitments, starting at account `firstMkt`
+        (account 11, the one after the Instructions sysvar, whenever n > 0);
+    (5) Core Op 22 CLEAR (`cpiClearMatcher`, no ctx account) on the record's own portfolio `pfl`, signed by `custPda` with the
         record's bump, and its EFFECT read back: in the state the CPI left, the portfolio's 32-byte `matcherCtx` is zero;
-    (4) the thaw of the holder's NFT account; (5) the NFT move (`tokenTransferChecked`, holder signing) to `destTok`;
-    (6) the freeze of `destTok`; and the handler's final state `t` is exactly the freeze's state plus the event log.
-    The accounts are the instruction's accounts 1..10 in order (the `nextCursor` chain from the record). So the binding is
-    cleared (and observed cleared) BEFORE the NFT moves, and no matcher binding made by a previous holder survives a change of
-    holder. What this does NOT prove: Core's or SPL's internal behaviour (each CPI is the model's success of that call), and the
-    sha256 syscall's semantics (the model's success of the compare). -/
+    (6) the thaw of the holder's NFT account; (7) the NFT move (`tokenTransferChecked`, holder signing) to `destTok`;
+    (8) the freeze of `destTok`; and the handler's final state `t` is exactly the freeze's state plus the event log.
+    The accounts are the instruction's accounts 1..10 in order (the `nextCursor` chain from the record). So every check runs
+    BEFORE anything moves, the binding is cleared (and observed cleared) before the NFT moves, and no matcher binding made by a
+    previous holder survives a change of holder. What this does NOT prove: Core's or SPL's internal behaviour (each CPI is the
+    model's success of that call), the sha256 syscall's semantics (the model's success of the compare), and the Instructions
+    sysvar contents (written by the runtime). -/
 theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTransfer input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧
-    ∃ (holder holderTok percProg custPda pfl nftMint destTok tokProg destOwner ixSysvar : Ptr)
-      (s1 s2 s3 s4 s5 s6 s7 : SvmState),
+    ∃ (holder holderTok percProg custPda pfl nftMint destTok tokProg destOwner ixSysvar firstMkt : Ptr)
+      (s1 s1' s2 s3 s3' s4 s5 s6 s7 : SvmState),
       AccountView.nextCursor r.2.1 s = .ok holder s ∧ AccountView.nextCursor holder s = .ok holderTok s ∧
       AccountView.nextCursor holderTok s = .ok percProg s ∧ AccountView.nextCursor percProg s = .ok custPda s ∧
       AccountView.nextCursor custPda s = .ok pfl s ∧ AccountView.nextCursor pfl s = .ok nftMint s ∧
@@ -136,18 +141,21 @@ theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTran
       readPubkey s1 (AccountView.keyPtr nftMint) = readPubkey s1 (AccountView.dataPtr r.2.1 + RecOff.nftMint) ∧
       s1.readU8 (destOwner + ABI.accIsSignerOffset) ≠ 0 ∧
       readPubkey s1 (AccountView.dataPtr destTok + 32) = readPubkey s1 (AccountView.keyPtr destOwner) ∧
-      r.2.2.1.len = XFER_DATA_LEN ∧
+      xferLenOk r.2.2.1.len = true ∧
       requireLastInstruction ixSysvar s1 = .ok () s1 ∧
-      requireBeforeDeadline r.2.2.1 s1 = .ok () s2 ∧
+      requireTopLevelSelf ixSysvar r.2.2.2 r.2.2.1 s1 = .ok () s1' ∧
+      requireBeforeDeadline r.2.2.1 s1' = .ok () s2 ∧
       checkSaleSnapshot pfl (r.2.2.1.ptr + 1) s2 = .ok () s3 ∧
-      cpiClearMatcher percProg pfl custPda (AccountView.keyPtr r.2.1) (s3.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s3 = .ok () s4 ∧
+      ((r.2.2.1.len - XFER_BASE_LEN) / XFER_LEG_LEN > 0 → AccountView.nextCursor ixSysvar s3 = .ok firstMkt s3) ∧
+      checkSaleValue pfl percProg firstMkt r.2.2.1 ((r.2.2.1.len - XFER_BASE_LEN) / XFER_LEG_LEN) s3 = .ok () s3' ∧
+      cpiClearMatcher percProg pfl custPda (AccountView.keyPtr r.2.1) (s3'.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s3' = .ok () s4 ∧
       s4.readU64 (AccountView.dataPtr pfl + Percolator.PflOff.matcherCtx) = 0 ∧
       s4.readU64 (AccountView.dataPtr pfl + (Percolator.PflOff.matcherCtx + 8)) = 0 ∧
       s4.readU64 (AccountView.dataPtr pfl + (Percolator.PflOff.matcherCtx + 16)) = 0 ∧
       s4.readU64 (AccountView.dataPtr pfl + (Percolator.PflOff.matcherCtx + 24)) = 0 ∧
-      cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr r.2.1) (s3.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s4 = .ok () s5 ∧
+      cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr r.2.1) (s3'.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s4 = .ok () s5 ∧
       CPI.tokenTransferChecked tokProg holderTok nftMint destTok holder 1 0 s5 = .ok () s6 ∧
-      cpiFreezeThaw tokProg destTok nftMint custPda 10 (AccountView.keyPtr r.2.1) (s3.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s6 = .ok () s7 ∧
+      cpiFreezeThaw tokProg destTok nftMint custPda 10 (AccountView.keyPtr r.2.1) (s3'.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s6 = .ok () s7 ∧
       log64 EVT_TRANSFER 0 0 0 0 s7 = .ok () t := by
   intro input s t h
   unfold handleTransfer at h
@@ -155,21 +163,44 @@ theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTran
   rename_i rr holder r0 c1 hc1 c2 hc2 c3 hc3 c4 hc4 c5 hc5 c6 hc6 c7 hc7 c8 hc8 c9 hc9
   obtain ⟨_, s1, hch, h⟩ := (bind_ok_iff ..).mp h
   svm_peel_ext_all h
-  rename_i n1 n2 n3 n4 n5 n6 kp km kt w1 hfresh hsig hown w0 hlast
+  rename_i n1 n2 n3 n4 n5 n6 kp km kt w1 hfresh hsig hown hlen w0 hlast
+  obtain ⟨_, s1', htop, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨_, s2, hdl, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨_, s3, hsnap, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨bump, s3', hb, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨hbv, hs3⟩ := (loadU8_ok_iff _ _ _ _ _).mp hb
-  rw [hs3, hbv] at h
-  obtain ⟨_, s4, hclr, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨_, s4', hmc, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨z0, z8, z16, z24, hs4⟩ := requireMatcherCleared_zero hmc
-  rw [hs4] at h
-  obtain ⟨_, s5, hthaw, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨_, s6, hxfer, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨_, s7, hfr, h⟩ := (bind_ok_iff ..).mp h
   cases w0
-  exact ⟨rr, hp, holder, c1, c2, c3, c4, c5, c6, c7, c8, c9, s1, s2, s3, s4, s5, s6, s7, r0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9,
-    hch, kp, km, hsig, hown, hg, hlast, hdl, hsnap, hclr, z0, z8, z16, z24, hthaw, hxfer, hfr, h⟩
+  split at h
+  · obtain ⟨fm, s3x, hn, h⟩ := (bind_ok_iff ..).mp h
+    have hs3x : s3x = s3 := ((nextCursor_ok_iff _ _ _ _).mp hn).1
+    rw [hs3x] at h hn
+    obtain ⟨_, s3', hval, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨bump, s3'', hb, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨hbv, hs3⟩ := (loadU8_ok_iff _ _ _ _ _).mp hb
+    rw [hs3, hbv] at h
+    obtain ⟨_, s4, hclr, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨_, s4', hmc, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨z0, z8, z16, z24, hs4⟩ := requireMatcherCleared_zero hmc
+    rw [hs4] at h
+    obtain ⟨_, s5, hthaw, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨_, s6, hxfer, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨_, s7, hfr, h⟩ := (bind_ok_iff ..).mp h
+    exact ⟨rr, hp, holder, c1, c2, c3, c4, c5, c6, c7, c8, c9, fm, s1, s1', s2, s3, s3', s4, s5, s6, s7, r0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9,
+      hch, kp, km, hsig, hown, hlen, hlast, htop, hdl, hsnap, (fun _ => hn), hval, hclr, z0, z8, z16, z24, hthaw, hxfer, hfr, h⟩
+  · rename_i hneg
+    obtain ⟨fm, s3x, hpu, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨hfm, hs3x⟩ := (pure_ok_iff _ _ _ _).mp hpu
+    rw [hfm, hs3x] at h
+    obtain ⟨_, s3', hval, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨bump, s3'', hb, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨hbv, hs3⟩ := (loadU8_ok_iff _ _ _ _ _).mp hb
+    rw [hs3, hbv] at h
+    obtain ⟨_, s4, hclr, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨_, s4', hmc, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨z0, z8, z16, z24, hs4⟩ := requireMatcherCleared_zero hmc
+    rw [hs4] at h
+    obtain ⟨_, s5, hthaw, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨_, s6, hxfer, h⟩ := (bind_ok_iff ..).mp h
+    obtain ⟨_, s7, hfr, h⟩ := (bind_ok_iff ..).mp h
+    exact ⟨rr, hp, holder, c1, c2, c3, c4, c5, c6, c7, c8, c9, c9, s1, s1', s2, s3, s3', s4, s5, s6, s7, r0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9,
+      hch, kp, km, hsig, hown, hlen, hlast, htop, hdl, hsnap, (fun hpos => absurd hpos hneg), hval, hclr, z0, z8, z16, z24, hthaw, hxfer, hfr, h⟩
 
 end Companions.PositionCustody.Verify

@@ -1,0 +1,9 @@
+custody findings4 e2e (ABI v4): core DB36ofgxMyFQu8cCGF3xit8oprxuMcxDvsJMWmMYmAL7 custody FoAGvBB68rZUDhaELhdJhDEhnpxutYeSLiutMfc7ZMod relay 92pwiEe9nGd6h8uJgFKt6kobDikZXVSnZvXCNKK1sgtW
+FAIL W5.wrapper-cpi-op7-then-withdraw-refused: [ComputeBudget, payment 10, relay{CPI Op 7, CPI Withdraw(holder = buyer, dest = seller)}] (the wrapper IS the last top-level ix): LANDED; bob holds the NFT of a portfolio with capital 200000000 -> 0; buyer USDC 1000000000 -> 990000000, seller USDC +210000000 (10 paid + 200000000 drained)
+FAIL M0.client-flags-seller-oracle-authority: verifyPosition before agreeing -> []
+FAIL M1.seller-oracle-move-refused: agreed value 298000000 at mark 100000000; seller (oracle authority) steps 100700000,101404900,102114734,102829537,103549343,104274188 -> mark 104274188; portfolio bytes unchanged: true; committed sale: LANDED; bob holds it: settled value 212516240 vs 298000000 agreed (lost 85483760)
+FAIL S1.client-flags-hidden-buyer-signer: [payment 10, SPL transfer 500 (buyer meta isSigner=false), Op 7]: client -> []; co-signed and sent: LANDED, buyer USDC 990000000 -> 480000000 (paid 510000000 for an agreed 10)
+ok   S2.client-flags-wire-bytes: the same message as serialised bytes -> [instruction 1 (TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA) uses the buyer's signature and is not the agreed payment]
+FAIL K1.value-includes-lazy-k-delta: helper value before refresh 298000000 (v4 bookCollateral: capital + locked); settled after refresh 281968000; |diff| 16032000
+
+CUSTODY FINDINGS4 E2E (ABI v4): 1 ok / 5 failed

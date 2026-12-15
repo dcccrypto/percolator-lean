@@ -1,0 +1,16 @@
+====================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+====================================================================
+myth badge refuse rifle into hard link devote beef cute boy elephant
+====================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+====================================================================
+solana program close A7GpRQwW5y6ZLBZ9Mj3BW8hLR9coqALDWPkonLRgi6Qt
+====================================================================
+Program Id: 8m8r9UFzX3SaLDsNDnYy5KCkPY3arqbBbADtMDmAJfzH
+
+Signature: JuusF1WDCuwU5UYnJLkFsZhx4zGQByNq3A3gkJcxUEfkZbDtiFrZ7J1Cm2XhcYxbEX5JR8YM99B3MhCCM7qnsD4
+
