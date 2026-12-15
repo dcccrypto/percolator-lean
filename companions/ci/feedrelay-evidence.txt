@@ -1,2 +1,2 @@
-e2e/out/feedrelay-fr3-green1
-e2e/out/feedrelay-fr3-green2
+e2e/out/feedrelay-fix4-green1
+e2e/out/feedrelay-fix4-green2

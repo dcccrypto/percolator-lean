@@ -40,28 +40,34 @@ def mk(name, subs):
     for old,new,count in subs:
         assert t.count(old)>=1, (name, old)
         t=t.replace(old,new,count)
+    # the link theorems L1 / L2 (gateRefusesU_eq, fundSplitU_eq) are about the real gate / split; a mutant changes them on purpose
+    for a_,b_ in ((":= by\n  unfold gateRefusesU gateRefuses","\n\n/-- The funding split of one crank"),(":= by\n  have hD : FUND_DEN.toNat = 72000000000","\n\ndef checkCfg")):
+        i_=t.find(a_); j_=t.find(b_,i_)
+        assert i_>0 and j_>i_,(name,a_)
+        t=t[:i_]+":= sorry"+t[j_:]
     open('Companions/Variants/FR%s.lean'%name,'w').write(t)
 mk('Stub',[("  else if op == 3 then handleCrank input\n","  -- (stub: Crank not implemented)\n",1)])
 mk('NoHaltPush',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted\n  requireKeyEq (AccountView.keyPtr feed)","  requireKeyEq (AccountView.keyPtr feed)",1)])
 mk('NoHaltCrank',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- R1 for the oracleAuth class\n","",1)])
 mk('FlipSign',[("    return (0, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (0, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (1, if r < cap then r else cap)","    return (1, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (1, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (0, if r < cap then r else cap)",1)])
-mk('NoCap',[("  let fundE6 := if oW < fundCap then oW else fundCap\n","  let fundE6 := oW\n",1)])
-mk('EmptyFund',[("  let fundE6 := if oW < fundCap then oW else fundCap\n","  let fundE6 := if isEmpty then 1 else (if oW < fundCap then oW else fundCap)\n",1)])
+mk('NoCap',[("  let fundE6 := if oW < fundCap then oW else fundCap\n  let restW","  let fundE6 := oW\n  let restW",1)])
+mk('EmptyFund',[("  let (fundE6, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n","  let (fundE6a, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n  let fundE6 := if isEmpty then 1 else fundE6a\n",1)])
 mk('NoCarry',[("  let carryIn := if active then carryRaw else 0\n","  let carryIn : UInt64 := 0\n",1),
-              ("  let carryOut := if active then keepW * FUND_DEN + oF else 0\n","  let carryOut : UInt64 := 0\n",1)])
-mk('NoCapGate',[("  let capHeld := dt < holdDt && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0\n","  let capHeld := false\n",1)])
-mk('HoldAtMin',[("  let capHeld := dt < holdDt && remBudget > 0","  let capHeld := dt < minDt && remBudget > 0",1)])
-mk('NoFullCarry',[("  let keepW := if restW < carryMaxW then restW else carryMaxW\n","  let keepW : UInt64 := 0\n",1)])
+              ("  let carryOut := if active then carryStore else 0\n","  let carryOut : UInt64 := 0\n",1)])
+mk('NoCapGate',[("  (dt < holdDt && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0) ||\n","  false ||\n",1)])
+mk('HoldAtMin',[("  (dt < holdDt && remBudget > 0 && pCap","  (dt < minFundDt && remBudget > 0 && pCap",1)])
+mk('NoFullCarry',[("  let keepW := if restW < carryMaxW then restW else carryMaxW\n  (fundE6","  let keepW : UInt64 := 0\n  (fundE6",1)])
 mk('NoNet',[("  let carryIn := if active then carryRaw else 0\n","  let cDirM ← loadU8 cData CfgOff.carrySign\n  let carryIn := if active && cDirM == rSign then carryRaw else 0\n",1)])
 mk('NoNetDir',[("  if cDir == aDir then\n    let tot := cF + aF","  if true then\n    let tot := cF + aF",1)])
 mk('NoInitBound',[("    SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams\n","",1)])
 mk('NoInitMin',[("minFundDt >= 1 && minFundDt <= (maxStal >>> 1)","minFundDt <= (maxStal >>> 1)",1)])
-mk('NoMinGate',[("  SolanaM.require (!((dt < minDt && np == oldP) || capHeld)) RErr.tooSoon\n","",1)])
+mk('NoMinGate',[("  SolanaM.require (!(gateRefusesU dt minDt holdDt (np == oldP) halved pCap remBudget need capHold)) RErr.tooSoon\n","",1)])
 mk('NoDeadband',[("  let dead    := (fundingCfg >>> 16) &&& 0xFFFF\n","  let dead : UInt64 := 0\n",1)])
 mk('NoDecay',[("  let premAvg ← avgPremU64 premAbs dt ((fundingCfg >>> 48) &&& 0xFFFF)\n","  let premAvg := premAbs\n",1)])
 mk('NoIdInit',[("  checkSourceIdentity cData source root progId\n  storeU8  cData CfgOff.version RELAY_VERSION","  storeU8  cData CfgOff.version RELAY_VERSION",1)])
 mk('NoIdUse',[("  checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry\n","",2)])
-mk('NoCtl',[("  SolanaM.require ((← ctlState source st e) == 0) RErr.sourceDrift\n","",1)])
+# (noctl, round 3: removed in round 4. With Pyth the only registrable type, the parser's own owner / key / feed-id pins in readSource refuse a re-owned
+#  or re-formatted source before ctlState runs, so the mutant is behaviourally equivalent; ctlState stays as defence in depth and equal to the launcher's.)
 mk('NoRetire',[("  SolanaM.require ((← loadU8 e EntOff.status) == 1) RErr.sourceRetired\n","",1)])
 mk('NoPushPda',[("    verifyPushPda shard fid (← loadU8 ix.ptr 4) (g + RootOff.pythPushProg) (AccountView.keyPtr feed)\n","",1)])
 mk('NoUpgAuth',[("  requireUpgradeAuthority progAcc pdata auth progId\n","",1)])
@@ -70,8 +76,20 @@ mk('NoOwnerType',[("  SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) 
 mk('NoDup',[("  rootDupLoop g (AccountView.keyPtr feed) count 0\n","",1)])
 mk('NoRootMagic',[("  SolanaM.require ((← loadU32 g RootOff.magic) == MAGIC_FRRT) RErr.badRoot\n  return g","  return g",1)])
 mk('HoldHalf',[("  let holdDt := holdDtOf (← loadU64 mData MktOff.maxStaleness)\n","  let holdDt := (← loadU64 mData MktOff.maxStaleness) >>> 1\n",1)])
+# fix round 4 (council lean-feedrelay-r4), each must go RED on the rows named:
+#   nohalfhold  = the halved dt = 1 term removed from the gate (the reviewed 567306a9 behaviour): FR-HC1.*, FR-HC2.*
+#   halfzeroonly = only the council's literal case (halved, remBudget = 0) is refused, not remBudget < pCap: FR-HC2.* (sibling)
+#   nopythonlyreg = RegisterSource accepts Chainlink / Switchboard again: ID3.sb-not-registrable, ID4.chainlink-not-registrable
+#   nopythonlyinit = InitRelay does not refuse Chainlink / Switchboard (stopped later by the root entry, 976 not 981): ID3.sb-relay-refused, ID4.chainlink-relay-refused
+#   acceptall   = relayAcceptsType true for every type (both sites): all ID3 / ID4 refusal rows
+mk('NoHalfHold',[("  (halved && dt < holdDt && (if pCap < remBudget then pCap else remBudget) < need)\n","  false\n",1)])
+mk('HalfZeroOnly',[("  (halved && dt < holdDt && (if pCap < remBudget then pCap else remBudget) < need)\n","  (halved && dt < holdDt && remBudget == 0 && need > 0)\n",1)])
+mk('NoPythOnlyReg',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","",1)])
+mk('NoPythOnlyInit',[("  SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable\n","",1)])
+mk('AcceptAll',[("def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2\n","def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2 || t == OracleAdapter.FEED_CHAINLINK || t == OracleAdapter.FEED_SWITCHBOARD\n",1),
+                ("  simp [relayAcceptsType]\n","  sorry\n",1)])
 PY
-for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoCtl NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf}; do
+for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf NoHalfHold HalfZeroOnly NoPythOnlyReg NoPythOnlyInit AcceptAll}; do
   lake build Companions.Variants.FR$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
     "$LSB" build Companions.Variants.FR$v Companions.Variants.FR$v.entrypoint -o build/feedrelay_$(echo $v | tr A-Z a-z).so --certify

@@ -40,23 +40,37 @@
     held (round 2: until `maxStaleness / 2`; round 3: until `holdDtOf maxStaleness`, below) (`gateRefuses`), so a run of gated
     cranks pays exactly `⌊formula⌋` whatever the cadence (`gatedRun_total`, `fundStep_whole_nonincreasing`), and the heartbeat
     window `[holdDt, maxStaleness]` stays open (`relay_heartbeat_window`). Price-lag trade-off: `gate_hold_price_lag`;
-  - #2 `minFundDtOk` requires `1 ≤ minFundDt ≤ maxStaleness / 2`; InitRelay uses it. (Launcher v7 does not call it: its relay
+  - #2 `minFundDtOk` requires `1 ≤ minFundDt ≤ maxStaleness / 2`; InitRelay uses it. (Launcher v7/v8 does not call it: its relay
     class checks `minFundDt ∈ [1, 600]` and `2 · minFundDt ≤ maxStaleness`; `minFundDtOk_eq_launcher` proves the shared part equal.)
   Fix round 3 (council `lean-feedrelay-r3` FAIL 5.4 and `lean-ltv-r3` veto #2), cfg version 2:
   - Source IDENTITY, not just owner program: one relay root per program (canonical PDA `["frrt"]`, created by `InitRoot`, which only
     the program's upgrade authority may sign) lists exact source ACCOUNTS. Only the root's `registrar` registers (`RegisterSource`) or
-    retires (`RetireSource`, final) them, by launcher v7's rule (`Launcher.lean` `handleRegisterFeed`, same 176 B entry layout):
+    retires (`RetireSource`, final) them, by the launcher's rule (`Launcher.lean` `handleRegisterFeed`, same 176 B entry layout):
     Pyth = a Full `PriceUpdateV2` at the push-oracle PDA `[shard u16 LE, feed_id]` under the root's push program (a keypair account a
-    creator posts and alone refreshes never passes); Chainlink = a v2 `Transmissions` whose owner@10 and writer@74 are snapshotted;
-    Switchboard = a `PullFeedAccountData` whose authority@2056 and feed_hash@2120 are snapshotted. Each type has ONE allowed owner
-    program, pinned in the root. `InitRelay` requires its source to be a live entry (`cfg.rootIdx`), and `Push` / `Crank` re-check the
-    entry on EVERY call (`checkSourceIdentity`): a retired entry or a drifted controller stops the relay (fail closed: the mark ages
-    exactly as under the guardian's halt). Version-1 cfgs are refused (`checkCfg`).
+    creator posts and alone refreshes never passes). Round 3 also registered Chainlink (owner@10 + writer@74 snapshot) and Switchboard
+    (authority@2056 + feed_hash@2120 snapshot); round 4 removed them (below). `InitRelay` requires its source to be a live entry
+    (`cfg.rootIdx`), and `Push` / `Crank` re-check the entry on EVERY call (`checkSourceIdentity`): a retired entry, or a source that
+    is re-owned, re-formatted or has another feed id, stops the relay (fail closed: the mark ages exactly as under the guardian's
+    halt). Version-1 cfgs are refused (`checkCfg`).
   - capHold=0 band (r3 #1): the hold window is `holdDtOf maxStaleness = maxStaleness − max(1, maxStaleness/8)` (was `/2`), and the
     carry bound is Core's cap over it, so the hold now covers every gap at which Core can pay a unit except the last
     `max(1, maxStaleness/8)` slots, which stay open for the heartbeat (`relay_heartbeat_window`). Exact residual: `capHold_zero_no_pay`.
   - r3 #4: `gatedRun` models every landed crank, gated (`need ≤ cap`) or exempt (the three runtime exemptions, `gateExempt`), from any
     carry (caps may bind): `gatedRun_conserve`, `gatedRun_gated_no_drop`, `gatedRun_gated_pays`, `gatedRun_total`, `gate_land_cases`.
+  Fix round 4 (council `lean-feedrelay-r4` FAIL 5.83, 0 vetoes), cfg version unchanged (2):
+  - r4 #2 a dt = 1 crank under Core's half clamp (`halved`) is refused before `holdDt` unless Core's `fundCap` pays its new whole
+    units (was: exempt when `remBudget = 0` or `remBudget < pCap`, so an every-slot payer dropped funding: 160456 of 179999 paid).
+    `halfClamp_gated`; cost: one more slot of price lag at dt = 1 when funding is owed.
+  - r4 #3 Pyth push feeds only (`relayAcceptsType`, `notPinnable` 981), like launcher v8: Chainlink and Switchboard cannot be pinned by
+    account bytes (Switchboard config and queue, a Chainlink owner swapping and restoring the writer in one transaction).
+    `ci/check-identity-rule.sh` fails when the relay and the launcher differ on accepted types, owner pin, the push-PDA rule or the
+    entry layout. Consumers (LTV) must drop Switchboard relays and require relay cfg version 2 (STEER note; not this file).
+  - r4 #5 the crank gate and the funding split are the pure `gateRefusesU` / `fundSplitU`, called by `handleCrank`, and proved equal to
+    the Nat model on the numbers (`gateRefusesU_eq`, `fundSplitU_eq`). `drop_needs_exempt_or_shrunk`: the per-crank bound moves with
+    the price, so a gated crank can drop only when the price fell below the carried whole units.
+  - Residuals stated, not closed: the `capHold = 0` band (`capHold_zero_iff`: any cadence collects 0 there; closing it would leave
+    about one slot before Core's Op 14 wind-down, so it is an accepted, Core-inherent band); at rate = cap the hold is the steady
+    state (see "price lag at rate = cap" in the spec).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -100,6 +114,7 @@ namespace RErr
                                       --  Chainlink owner/writer, Switchboard authority/feed_hash)
   def notPushFeed    : UInt64 := 979 -- RegisterSource: a Pyth account that is not the push-oracle PDA of its feed id
   def notUpgradeAuth : UInt64 := 980 -- InitRoot not signed by this program's upgrade authority
+  def notPinnable    : UInt64 := 981 -- fix round 4: a Chainlink / Switchboard source (launcher v8: only a Pyth push feed can be pinned)
 end RErr
 
 def MAGIC_FRRT : UInt32 := 0x54525246 -- "FRRT" (relay root)
@@ -127,7 +142,7 @@ def ROOT_MAX  : UInt64 := 56
 /-- Rent-exempt minimum of the root: `(128 + size) · 3480 · 2` lamports (Rent::default). -/
 def ROOT_RENT : UInt64 := 70_824_960
 
--- One registered source (same layout and meaning as `Launcher.EntOff`, launcher v7).
+-- One registered source (same layout and meaning as `Launcher.EntOff`, launcher v8; checked by ci/check-identity-rule).
 namespace EntOff
   def size        : UInt64 := 176
   def feedAccount : UInt64 := 0   -- Pubkey (the exact source account)
@@ -141,7 +156,7 @@ namespace EntOff
   def regSlot     : UInt64 := 168 -- u64
 end EntOff
 
-/-- Controller fields read for the identity snapshot (Launcher v7 `CL_OWNER`/`CL_WRITER`/`SB_AUTHORITY`/`SB_FEEDHASH`). -/
+/-- Controller fields read for the identity snapshot (Launcher `CL_OWNER`/`CL_WRITER`/`SB_AUTHORITY`/`SB_FEEDHASH`; unreachable since round 4: only Pyth is registered). -/
 def CL_OWNER     : UInt64 := 10
 def CL_WRITER    : UInt64 := 74
 def SB_AUTHORITY : UInt64 := 2056
@@ -562,9 +577,18 @@ theorem drop_needs_exempt (c a k bound : Nat) (hb : c / FUND_DEN_NAT ≤ bound) 
     ¬ ((c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT ≤ k) := fun hn => by
   have := (fundStep_gated c a k bound hn hb).1; omega
 
+/-- **K14' (`drop_needs_exempt_or_shrunk`, council r4 #5)**: at runtime the bound is per crank (`carryMaxW` = Core's cap over the hold
+    window at THIS crank's price). A crank that drops whole units is either exempt, or the bound had fallen below the carried
+    whole units (the price fell): a gated crank from a carry within its bound never drops (`drop_needs_exempt`). -/
+theorem drop_needs_exempt_or_shrunk (c a k bound : Nat) (hd : 0 < dropOf (c + a) k bound) :
+    ¬ ((c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT ≤ k) ∨ bound < c / FUND_DEN_NAT := by
+  by_cases hb : c / FUND_DEN_NAT ≤ bound
+  · left; exact drop_needs_exempt c a k bound hb hd
+  · right; omega
+
 /-- The runtime gate's exemptions from the cap hold (fix round 3, council r3 #4): the hold has run out (`holdDt ≤ dt`), the price
     step is the tighter limit (`remBudget = 0` or `remBudget < pCap`), or Core cannot pay one unit even over the whole hold window
-    (`capHold = 0`). -/
+    (`capHold = 0`). Fix round 4: not for a halved dt = 1 crank (`halfClamp_gated`). -/
 def gateExempt (dt holdDt pCap remBudget capHold : Nat) : Bool :=
   decide (holdDt ≤ dt) || decide (remBudget = 0) || decide (remBudget < pCap) || decide (capHold = 0)
 
@@ -751,15 +775,20 @@ theorem carry_exceeds_core_cap_by_one (owed a b : Nat) (ho : owed < FUND_DEN_NAT
     cover (`pCap < need`, `need` = this crank's new whole units) is refused while `dt < holdDt` (fix round 3: `holdDtNat maxStaleness
     = maxStaleness − max(1, maxStaleness/8)`, independent of `minFundDt`), unless it is exempt (`gateExempt`): the price step is the
     tighter limit (`remBudget = 0` or `remBudget < pCap`: the move keeps priority and the funding is carried), or Core cannot pay a
-    single unit even over the whole hold window (`capHold = 0`: holding would only lag the price; see `capHold_zero_no_pay`). -/
-def gateRefuses (dt minFundDt holdDt : Nat) (priceUnchanged : Bool) (pCap remBudget need capHold : Nat) : Bool :=
+    single unit even over the whole hold window (`capHold = 0`: holding would only lag the price; see `capHold_zero_no_pay`).
+    Fix round 4 (council r4 #2): none of those exemptions applies to a HALVED crank (`halved`: Core's dt = 1 half clamp, SimpleOps
+    `effMaxMove`). Core halves the move budget there, so a source move between half and one step leaves `remBudget = 0` (or a small
+    `remBudget < pCap`) although the full clamp one slot later would leave room: such a crank is refused before `holdDt` unless Core's
+    `fundCap = min(pCap, remBudget)` pays all its new whole units (`halfClamp_gated`). The next slot is not halved. -/
+def gateRefuses (dt minFundDt holdDt : Nat) (priceUnchanged halved : Bool) (pCap remBudget need capHold : Nat) : Bool :=
   (decide (dt < minFundDt) && priceUnchanged) ||
-  (decide (dt < holdDt) && decide (0 < remBudget) && decide (pCap ≤ remBudget) && decide (pCap < need) && decide (0 < capHold))
+  (decide (dt < holdDt) && decide (0 < remBudget) && decide (pCap ≤ remBudget) && decide (pCap < need) && decide (0 < capHold)) ||
+  (halved && decide (dt < holdDt) && decide (min pCap remBudget < need))
 
 /-- `minFundDt` bounds `InitRelay` accepts for a market with this `maxStaleness`. -/
 def minFundDtOkNat (minFundDt maxStal : Nat) : Bool := decide (1 ≤ minFundDt ∧ minFundDt ≤ maxStal / 2)
 
-/-- **G0 (`minFundDtOk_eq_launcher`)**: `minFundDtOk` is exactly launcher v7's relay test `minFundDt ≥ 1 ∧ 2·minFundDt ≤ maxStaleness`
+/-- **G0 (`minFundDtOk_eq_launcher`)**: `minFundDtOk` is exactly launcher v8's relay test (unchanged since v7) `minFundDt ≥ 1 ∧ 2·minFundDt ≤ maxStaleness`
     (`Launcher.lean` `checkRelayOracle`, which additionally caps `minFundDt ≤ 600`). The launcher does not call this function; this is
     why the two agree. -/
 theorem minFundDtOk_eq_launcher (m s : Nat) : minFundDtOkNat m s = decide (1 ≤ m ∧ m * 2 ≤ s) := by
@@ -769,9 +798,9 @@ theorem minFundDtOk_eq_launcher (m s : Nat) : minFundDtOkNat m s = decide (1 ≤
 def holdDtNat (maxStal : Nat) : Nat := maxStal - max 1 (maxStal / 8)
 
 /-- **G1 (`gate_open_after_hold`)**: once `dt ≥ minFundDt` and `dt ≥ holdDt`, no crank is refused. -/
-theorem gate_open_after_hold (dt minFundDt holdDt : Nat) (pu : Bool) (pc rb nd ch : Nat)
+theorem gate_open_after_hold (dt minFundDt holdDt : Nat) (pu ha : Bool) (pc rb nd ch : Nat)
     (h1 : minFundDt ≤ dt) (h2 : holdDt ≤ dt) :
-    gateRefuses dt minFundDt holdDt pu pc rb nd ch = false := by
+    gateRefuses dt minFundDt holdDt pu ha pc rb nd ch = false := by
   unfold gateRefuses; simp; omega
 
 /-- **G2 (`relay_heartbeat_window`)**: with the `InitRelay` bound, `minFundDt ≤ holdDt < maxStaleness`, and the window
@@ -779,30 +808,35 @@ theorem gate_open_after_hold (dt minFundDt holdDt : Nat) (pu : Bool) (pc rb nd c
     do: a keeper can always refresh the market before Core's Op 14 wind-down (council r1 #2). -/
 theorem relay_heartbeat_window (minFundDt maxStal : Nat) (hb : minFundDtOkNat minFundDt maxStal = true) :
     minFundDt ≤ holdDtNat maxStal ∧ holdDtNat maxStal < maxStal ∧ max 1 (maxStal / 8) ≤ maxStal - holdDtNat maxStal ∧
-    ∀ dt, holdDtNat maxStal ≤ dt → dt ≤ maxStal → ∀ pu pc rb nd ch,
-      gateRefuses dt minFundDt (holdDtNat maxStal) pu pc rb nd ch = false := by
+    ∀ dt, holdDtNat maxStal ≤ dt → dt ≤ maxStal → ∀ pu ha pc rb nd ch,
+      gateRefuses dt minFundDt (holdDtNat maxStal) pu ha pc rb nd ch = false := by
   unfold minFundDtOkNat at hb; simp at hb
   have hm : max 1 (maxStal / 8) = (if 1 ≤ maxStal / 8 then maxStal / 8 else 1) := by
     simp only [Nat.max_def]
   unfold holdDtNat; rw [hm]
   refine ⟨by split <;> omega, by split <;> omega, by split <;> omega,
-    fun dt h1 _ pu pc rb nd ch => gate_open_after_hold dt minFundDt _ pu pc rb nd ch (by split at h1 <;> omega) h1⟩
+    fun dt h1 _ pu ha pc rb nd ch => gate_open_after_hold dt minFundDt _ pu ha pc rb nd ch (by split at h1 <;> omega) h1⟩
 
 /-- **G3 (`gate_landed_pays_need`)**: a crank the gate lets through before `holdDt`, with the price step not the tighter limit
     and a non-zero hold cap, has Core's `fundCap = min(pCap, remBudget)` at least its new whole units. With K6, the carry's
     whole units do not grow on such a crank. -/
-theorem gate_landed_pays_need (dt minFundDt holdDt : Nat) (pu : Bool) (pCap remBudget need capHold : Nat)
-    (hg : gateRefuses dt minFundDt holdDt pu pCap remBudget need capHold = false)
+theorem gate_landed_pays_need (dt minFundDt holdDt : Nat) (pu ha : Bool) (pCap remBudget need capHold : Nat)
+    (hg : gateRefuses dt minFundDt holdDt pu ha pCap remBudget need capHold = false)
     (hd : dt < holdDt) (hr : 0 < remBudget) (hpr : pCap ≤ remBudget) (hc : 0 < capHold) :
     need ≤ min pCap remBudget := by
-  unfold gateRefuses at hg; simp at hg
-  have := hg.2 hd hr hpr
-  omega
+  unfold gateRefuses at hg
+  by_cases hn : need ≤ min pCap remBudget
+  · exact hn
+  · exfalso
+    have hlt : pCap < need := by omega
+    have h5 : (decide (dt < holdDt) && decide (0 < remBudget) && decide (pCap ≤ remBudget) && decide (pCap < need) && decide (0 < capHold)) = true := by
+      simp [hd, hr, hpr, hlt, hc]
+    rw [h5] at hg; simp at hg
 
 /-- **G5 (`gate_land_cases`)**: every crank the runtime gate lets through is either exempt (`gateExempt`) or gated with Core's
     `fundCap = min(pCap, remBudget)` covering its new whole units, i.e. it is a step of `gatedRun` (council r3 #4). -/
-theorem gate_land_cases (dt minFundDt holdDt : Nat) (pu : Bool) (pCap remBudget need capHold : Nat)
-    (hg : gateRefuses dt minFundDt holdDt pu pCap remBudget need capHold = false) :
+theorem gate_land_cases (dt minFundDt holdDt : Nat) (pu ha : Bool) (pCap remBudget need capHold : Nat)
+    (hg : gateRefuses dt minFundDt holdDt pu ha pCap remBudget need capHold = false) :
     gateExempt dt holdDt pCap remBudget capHold = true ∨ need ≤ min pCap remBudget := by
   unfold gateExempt
   by_cases h1 : holdDt ≤ dt
@@ -814,14 +848,23 @@ theorem gate_land_cases (dt minFundDt holdDt : Nat) (pu : Bool) (pCap remBudget 
   by_cases h4 : capHold = 0
   · left; simp [h4]
   right
-  exact gate_landed_pays_need dt minFundDt holdDt pu pCap remBudget need capHold hg (by omega) (by omega) (by omega) (by omega)
+  exact gate_landed_pays_need dt minFundDt holdDt pu ha pCap remBudget need capHold hg (by omega) (by omega) (by omega) (by omega)
 
 /-- **G4 (`gate_hold_price_lag`)**: the price-lag trade-off. A price-moving crank is only ever refused before `holdDt` and while
     the price step leaves part of Core's move budget unused (`remBudget > 0`): the held mark is less than one Core clamp step
     from the clamped target, and for at most `holdDt` slots. -/
-theorem gate_hold_price_lag (dt minFundDt holdDt : Nat) (pCap remBudget need capHold : Nat)
-    (hg : gateRefuses dt minFundDt holdDt false pCap remBudget need capHold = true) :
-    dt < holdDt ∧ 0 < remBudget := by
+theorem gate_hold_price_lag (dt minFundDt holdDt : Nat) (ha : Bool) (pCap remBudget need capHold : Nat)
+    (hg : gateRefuses dt minFundDt holdDt false ha pCap remBudget need capHold = true) :
+    dt < holdDt ∧ (0 < remBudget ∨ ha = true) := by
+  unfold gateRefuses at hg
+  cases ha <;> simp at hg ⊢ <;> omega
+
+/-- **G6 (`halfClamp_gated`, council r4 #2)**: a halved crank (dt = 1 under Core's half clamp) that the gate lets through before
+    `holdDt` is GATED, never exempt: Core's `fundCap = min(pCap, remBudget)` covers its new whole units, so it drops nothing
+    (`fundStep_gated`). The `remBudget = 0` and `remBudget < pCap` exemptions do not apply to it. -/
+theorem halfClamp_gated (dt minFundDt holdDt : Nat) (pu : Bool) (pCap remBudget need capHold : Nat)
+    (hg : gateRefuses dt minFundDt holdDt pu true pCap remBudget need capHold = false) (hd : dt < holdDt) :
+    need ≤ min pCap remBudget := by
   unfold gateRefuses at hg; simp at hg; omega
 
 /-- Core's per-update cap in whole units over a gap `dt` (`coreMaxFundDelta` with move budget left): `⌊oldP·maxFund·min(dt,720000)/DEN⌋`.
@@ -974,7 +1017,7 @@ def keyIsZero (p : Ptr) : SolanaM Bool := do
   return (a ||| b ||| c ||| d) == 0
 
 /-- `minFundDt` bounds: `1 ≤ minFundDt ≤ maxStaleness / 2` (mirror of `minFundDtOkNat`). `InitRelay` (mode 1) requires it. The
-    launcher does NOT call this function: launcher v7 `checkRelayOracle` tests `minFundDt ∈ [1, 600]` and `2·minFundDt ≤ maxStaleness`
+    launcher does NOT call this function: launcher v8 `checkRelayOracle` tests `minFundDt ∈ [1, 600]` and `2·minFundDt ≤ maxStaleness`
     at `Activate`, which `minFundDtOk_eq_launcher` proves equal to this bound plus the launcher's own `≤ 600` cap. -/
 def minFundDtOk (minFundDt maxStal : UInt64) : Bool := minFundDt >= 1 && minFundDt <= (maxStal >>> 1)
 
@@ -984,6 +1027,68 @@ def CARRY_MAX_UNITS : UInt64 := 0x8000000
 
 /-- Funding carry denominator `POS_SCALE * SLOTS_PER_8H` (runtime mirror of `FUND_DEN_NAT`). -/
 def FUND_DEN : UInt64 := POS_SCALE * SLOTS_PER_8H
+
+/-! ### The runtime gate and funding split as pure functions (fix round 4, council r4 #5)
+
+`handleCrank` calls exactly `gateRefusesU` and `fundSplitU`; `gateRefusesU_eq` and `fundSplitU_eq` prove them equal to the `Nat`
+model (`gateRefuses`, `fundStep`) over the whole `UInt64` range, so the run theorems (`gatedRun_*`) describe what the program does.
+The per-crank bound is `carryMaxW`, which moves with the price: see `drop_needs_exempt_or_shrunk`. -/
+
+/-- The crank gate over `UInt64` (`handleCrank` refuses with `tooSoon` when this is true). -/
+def gateRefusesU (dt minFundDt holdDt : UInt64) (priceUnchanged halved : Bool) (pCap remBudget need capHold : UInt64) : Bool :=
+  (dt < minFundDt && priceUnchanged) ||
+  (dt < holdDt && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0) ||
+  (halved && dt < holdDt && (if pCap < remBudget then pCap else remBudget) < need)
+
+/-- **L1 (`gateRefusesU_eq`)**: the runtime gate is `gateRefuses` on the numbers. -/
+theorem gateRefusesU_eq (dt minFundDt holdDt : UInt64) (pu ha : Bool) (pCap remBudget need capHold : UInt64) :
+    gateRefusesU dt minFundDt holdDt pu ha pCap remBudget need capHold =
+    gateRefuses dt.toNat minFundDt.toNat holdDt.toNat pu ha pCap.toNat remBudget.toNat need.toNat capHold.toNat := by
+  unfold gateRefusesU gateRefuses
+  have hmin : (if pCap < remBudget then pCap else remBudget).toNat = min pCap.toNat remBudget.toNat := by
+    split
+    · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
+    · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
+  have e1 : decide ((if pCap < remBudget then pCap else remBudget) < need) = decide (min pCap.toNat remBudget.toNat < need.toNat) := by
+    rw [← hmin]; simp only [UInt64.lt_iff_toNat_lt]
+  rw [e1]
+  simp only [gt_iff_lt, UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt64.toNat_zero]
+
+/-- The funding split of one crank (everything `handleCrank` does between the netted owed amount `(oW, oF)` and the stored carry):
+    `fundE6 = min(oW, Core's fundCap)`, the unpaid whole units kept up to the bound `carryMaxW`, the carry `keepW·DEN + oF`. -/
+def fundSplitU (oW oF fundCap carryMaxW : UInt64) : UInt64 × UInt64 × UInt64 :=
+  let fundE6 := if oW < fundCap then oW else fundCap
+  let restW := oW - fundE6
+  let keepW := if restW < carryMaxW then restW else carryMaxW
+  (fundE6, keepW, keepW * FUND_DEN + oF)
+
+/-- **L2 (`fundSplitU_eq`)**: with the owed amount `o = oW·DEN + oF` (`oF < DEN`) and a bound within `CARRY_MAX_UNITS`, the runtime
+    split is `fundStep o fundCap carryMaxW` exactly: the amount paid and the stored carry. -/
+theorem fundSplitU_eq (oW oF fundCap carryMaxW : UInt64) (hF : oF.toNat < FUND_DEN_NAT)
+    (hb : carryMaxW.toNat ≤ 0x8000000) :
+    (fundSplitU oW oF fundCap carryMaxW).1.toNat = (fundStep (oW.toNat * FUND_DEN_NAT + oF.toNat) fundCap.toNat carryMaxW.toNat).1 ∧
+    (fundSplitU oW oF fundCap carryMaxW).2.2.toNat = (fundStep (oW.toNat * FUND_DEN_NAT + oF.toNat) fundCap.toNat carryMaxW.toNat).2 := by
+  have hD : FUND_DEN.toNat = 72000000000 := by decide
+  unfold fundSplitU fundStep
+  rw [fund_den_eq] at *
+  have hk : ∀ x : UInt64, x.toNat ≤ 0x8000000 → (x * FUND_DEN).toNat = x.toNat * 72000000000 := fun x hx => by
+    rw [UInt64.toNat_mul, hD]; exact Nat.mod_eq_of_lt (by omega)
+  have hlt1 : ∀ a b : UInt64, (if a < b then a else b).toNat = min a.toNat b.toNat := fun a b => by
+    split
+    · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
+    · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
+  have hf := hlt1 oW fundCap
+  have hdiv : (oW.toNat * 72000000000 + oF.toNat) / 72000000000 = oW.toNat := by omega
+  simp only [hdiv]
+  have hr : (oW - (if oW < fundCap then oW else fundCap)).toNat = oW.toNat - min oW.toNat fundCap.toNat := by
+    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le, hf]; omega), hf]
+  have hkeep := hlt1 (oW - (if oW < fundCap then oW else fundCap)) carryMaxW
+  rw [hr] at hkeep
+  refine ⟨hf, ?_⟩
+  show ((if oW - (if oW < fundCap then oW else fundCap) < carryMaxW then oW - (if oW < fundCap then oW else fundCap) else carryMaxW) * FUND_DEN + oF).toNat = _
+  rw [UInt64.toNat_add, hk _ (by omega), hkeep]
+  have := hf
+  split <;> omega
 
 def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
@@ -1042,7 +1147,9 @@ def checkRoot (root : AccountView) (progId : Ptr) : SolanaM Ptr := do
   return g
 
 /-- 0 while the live source still has the identity its root entry `e` recorded; 1 once it is re-owned, re-formatted, its Pyth feed
-    id differs, or its Chainlink owner/writer or Switchboard authority/feed_hash changed (the same test as Launcher v7 `ctlState`). -/
+    id differs (the same test as Launcher v8 `ctlState`). For the only type registered today (Pyth) it checks the owner, the
+    discriminator / size and the feed id; the Chainlink / Switchboard branches are unreachable since round 4. It does NOT detect a change of who can
+    post prices to a Pyth push feed: that is the push program's own rule, pinned by the PDA at registration. -/
 @[noinline] def ctlState (src : AccountView) (ftype : UInt8) (e : Ptr) : SolanaM UInt64 := do
   if !(← pubkeyEq (AccountView.ownerPtr src) (e + EntOff.feedOwner)) then return 1
   let dLen ← AccountView.dataLen src
@@ -1083,7 +1190,16 @@ def checkRoot (root : AccountView) (progId : Ptr) : SolanaM Ptr := do
   SolanaM.require ((← loadU8 e EntOff.status) == 1) RErr.sourceRetired
   SolanaM.require ((← ctlState source st e) == 0) RErr.sourceDrift
 
-/-- `*expectPtr` is the Pyth push-oracle price-feed PDA `[shard u16 LE, feedId, bump]` under `progPtr` (copy of Launcher v7
+/-- Fix round 4 (council r4 #3): the source types this relay registers and serves. Launcher v8 refuses Chainlink and Switchboard
+    (`notPinnable`: who controls their price cannot be pinned by account bytes), so the relay refuses them too; one policy for the
+    relay, the launcher and every consumer that reads a relay. `ci/check-identity-rule.sh` fails when the launcher's accepted set
+    differs. The `ctlState` branches for the other types are unreachable (kept so `ctlState` stays equal to the launcher's). -/
+def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2
+
+theorem relayAcceptsType_iff (t : UInt8) : relayAcceptsType t = true ↔ t = OracleAdapter.FEED_PYTH_V2 := by
+  simp [relayAcceptsType]
+
+/-- `*expectPtr` is the Pyth push-oracle price-feed PDA `[shard u16 LE, feedId, bump]` under `progPtr` (copy of Launcher v8
     `verifyPushPda`; Toly, percolator-cli src/lean/pyth.ts:62-66). Only the push program signs for that address, so only it can create
     or write the account (it takes newer verified updates for that feed id, from anyone); a keypair `PriceUpdateV2` a creator posts and
     alone refreshes never passes. Digest comparison, like `verifyPda3`. -/
@@ -1234,6 +1350,8 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   -- Source types: 1 = Pyth V2, 2 = Chainlink (v2), 3 = Switchboard; every one must be a live root entry (`checkSourceIdentity`).
   SolanaM.require (sourceType == OracleAdapter.FEED_PYTH_V2 || sourceType == OracleAdapter.FEED_CHAINLINK ||
                    sourceType == OracleAdapter.FEED_SWITCHBOARD) RErr.badParams
+  -- fix round 4 (council r4 #3): Pyth push feeds only, like launcher v8 (`notPinnable`)
+  SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable
   SolanaM.require (mode <= 1) RErr.badParams
   SolanaM.require (maxSourceAge >= 1 && maxSourceAge <= OracleAdapter.MAX_ORACLE_STALENESS &&
                    maxConfBps <= BPS_DEN) RErr.badParams
@@ -1515,8 +1633,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
 
   -- Core's exact `fundCap` (SimpleOps.lean:217-229) from the same inputs Core will use.
-  let effMaxMove :=
-    if curSlot == lastSlot + 1 && rawMaxMove > 1 then rawMaxMove >>> 1 else rawMaxMove
+  let halved := curSlot == lastSlot + 1 && rawMaxMove > 1
+  let effMaxMove := if halved then rawMaxMove >>> 1 else rawMaxMove
   let maxAllowed ← mulDiv64 oldP effMaxMove BPS_DEN
   let diff := if np >= oldP then np - oldP else oldP - np
   let remBudget := if maxAllowed >= diff then maxAllowed - diff else 0
@@ -1548,10 +1666,9 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let carryIn := if active then carryRaw else 0
   let cW := carryIn / FUND_DEN
   let (oDir, oW, oF) ← netCarry (← loadU8 cData CfgOff.carrySign) cW (carryIn % FUND_DEN) rSign aW aF
-  let fundE6 := if oW < fundCap then oW else fundCap
-  let restW := oW - fundE6
-  let keepW := if restW < carryMaxW then restW else carryMaxW
-  let carryOut := if active then keepW * FUND_DEN + oF else 0
+  -- fix round 4 (council r4 #5): the split is the pure `fundSplitU` (`fundSplitU_eq`: = `fundStep` with bound `carryMaxW`)
+  let (fundE6, _, carryStore) := fundSplitU oW oF fundCap carryMaxW
+  let carryOut := if active then carryStore else 0
   let fundSign : UInt8 := if fundE6 == 0 then 0 else oDir
 
   -- crank gate (`gateRefuses`): a price-unchanged crank before `minFundDt` is refused; a crank whose new whole units
@@ -1559,8 +1676,9 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   -- the tighter limit or Core cannot pay one unit even over the whole hold window.
   let minDt ← loadU64 cData CfgOff.minFundDt
   let need := if oW > cW then oW - cW else 0
-  let capHeld := dt < holdDt && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0
-  SolanaM.require (!((dt < minDt && np == oldP) || capHeld)) RErr.tooSoon
+  -- fix round 4 (council r4 #2, #5): the gate is the pure `gateRefusesU` (`gateRefusesU_eq`: = `gateRefuses`); a halved dt = 1
+  -- crank is refused unless Core's cap pays its new whole units (`halfClamp_gated`)
+  SolanaM.require (!(gateRefusesU dt minDt holdDt (np == oldP) halved pCap remBudget need capHold)) RErr.tooSoon
 
   cpiUpdateOracle cfg mkt relayPda percProg np fundSign fundE6 (← loadU8 cData CfgOff.pdaBump)
   let cnt ← checkedAdd64 (← loadU64 cData CfgOff.crankCount) 1
@@ -1631,14 +1749,12 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
     initRootData g ix.ptr bump
     log64 EVT_ROOT bump.toUInt64 1 0 0
 
-/-- Op 5 (`RegisterSource`): the root's `registrar` adds one exact source ACCOUNT (launcher v7 `RegisterFeed` rule). The account
+/-- Op 5 (`RegisterSource`): the root's `registrar` adds one exact source ACCOUNT (launcher v8 `RegisterFeed` rule: Pyth push feeds only, `notPinnable` otherwise). The account
     must be owned by the root's owner program FOR ITS TYPE, have that type's format, and not be listed yet:
     - Pyth V2: a Full-verification `PriceUpdateV2` that is the push-oracle PDA `[shard, its feed_id]` under `root.pythPushProg`
       (`verifyPushPda`); the entry keeps the feed id and shard;
-    - Chainlink: a store `Transmissions` v2 account; the entry snapshots its owner@10 and writer@74;
-    - Switchboard: a `PullFeedAccountData`; the entry snapshots its authority@2056 and feed_hash@2120.
-    The registrar vouches for who controls a Chainlink / Switchboard account when registering it; a later change of that controller
-    stops every relay on it (`sourceDrift`). Accounts (3): `0. root (W)`, `1. registrar (S)`, `2. source`.
+    Chainlink and Switchboard are refused (`notPinnable` 981, fix round 4: like launcher v8, their price controller cannot be pinned by
+    account bytes; the format branches below are unreachable). Accounts (3): `0. root (W)`, `1. registrar (S)`, `2. source`.
     Ix data (5 B): `[5, sourceType:u8, shard:u16 LE, pdaBump:u8]` (shard and bump only for Pyth). -/
 def handleRegisterSource (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
@@ -1660,6 +1776,8 @@ def handleRegisterSource (input : Ptr) : SolanaM Unit := do
     else if ftype == OracleAdapter.FEED_SWITCHBOARD then RootOff.ownerSwitchboard
     else 0
   SolanaM.require (ownerOff != 0) RErr.badParams
+  -- fix round 4 (council r4 #3): Pyth push feeds only, like launcher v8 `RegisterFeed` (`notPinnable`)
+  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable
   SolanaM.require (!(← keyIsZero (g + ownerOff))) RErr.badRoot
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) (g + ownerOff)) RErr.badRoot
   let e := g + RootOff.entries + count * EntOff.size

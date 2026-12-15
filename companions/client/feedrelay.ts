@@ -11,13 +11,16 @@ export const RELAY_CFG_SIZE = 352;
 /** cfg version written by InitRelay (2 = identity-pinned source, fix round 3); Push / SetHalt / Crank refuse any other version. */
 export const RELAY_VERSION = 2;
 /** Spec default for `minFundDt` (slots between price-unchanged cranks). InitRelay (mode 1) requires `1 <= minFundDt <= maxStaleness / 2`
- *  (`minFundDtOk`, councils lean-feedrelay-r1 #2 / r2 #1). Launcher v7 does not call minFundDtOk: it checks `minFundDt in [1, 600]` and
+ *  (`minFundDtOk`, councils lean-feedrelay-r1 #2 / r2 #1). Launcher v7/v8 does not call minFundDtOk: it checks `minFundDt in [1, 600]` and
  *  `2 * minFundDt <= maxStaleness` at Activate (the same bound, plus its own 600 cap; Lean `minFundDtOk_eq_launcher`). */
 export const DEFAULT_MIN_FUND_DT = 10n;
 /** Largest `minFundDt` InitRelay accepts for a Core market with this `maxStaleness` (so a flat source can always be kept fresh). */
 export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;
 /** `minFundDtOk` mirror: the range InitRelay (mode 1) accepts. */
 export const minFundDtOk = (minFundDt: bigint, maxStaleness: bigint): boolean => minFundDt >= 1n && minFundDt <= maxStaleness / 2n;
+/** Fix round 4 (council r4 #2): a crank at dt = 1 (Core halves the price-move budget) is refused (tooSoon 971) unless Core's per-update cap pays
+ *  all its new whole funding units; a keeper retries one slot later (dt = 2 has the full clamp). At rate = cap the hold is the steady state:
+ *  most every-slot attempts are refused, the mark updates about once per `holdSlots` and can sit up to one Core clamp step off the source. */
 /** Crank hold window (fix round 3, `holdDtOf`): a crank whose new whole funding units Core's per-update cap cannot pay is refused
  *  (tooSoon 971) until `maxStaleness - max(1, maxStaleness / 8)` slots after the last oracle update; a keeper should retry it a slot later.
  *  The last `max(1, maxStaleness / 8) + 1` slots before Core's Op 14 wind-down are never refused (heartbeat window). */
@@ -27,7 +30,9 @@ export const coreFundCapUnits = (oldP: bigint, maxFundE6: bigint, dt: bigint): b
 /** Where a market sits for funding (fix round 3, Lean `band_now_held` / `capHold_zero_no_pay`):
  *  "held"       - Core can pay >= 1 unit within the hold window: frequent cranks cannot lower funding (the hold is on);
  *  "residual"   - Core pays a unit only on gaps in (holdSlots, maxStaleness]: a frequent cranker can pre-empt them, funding may be lost;
- *  "unfundable" - Core's own cap pays 0 on every gap up to maxStaleness (Core-inherent; funding is 0 whoever cranks). */
+ *  "unfundable" - Core's own cap pays 0 on every gap up to maxStaleness (Core-inherent; funding is 0 whoever cranks).
+ *  "residual" is an accepted, Core-inherent band (council r4 #1: closing it would leave about one slot before Core's Op 14 wind-down):
+ *  any cadence collects 0 there. A launcher / UI should refuse or label markets whose price sits in it. */
 export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: bigint): "held" | "residual" | "unfundable" {
   if (coreFundCapUnits(oldP, maxFundE6, holdSlots(maxStaleness)) > 0n) return "held";
   return coreFundCapUnits(oldP, maxFundE6, maxStaleness) > 0n ? "residual" : "unfundable";
@@ -38,8 +43,11 @@ export const FUND_CARRY_DEN = 1_000_000n * 72_000n;
 export const FEED_SIZE = 32;
 export const RELAY_SEED = Buffer.from("frly");
 export const SOURCE_PYTH_V2 = 1;
+/** Chainlink / Switchboard: refused by RegisterSource and InitRelay (notPinnable 981) since fix round 4, like launcher v8. Kept only so tests can name them. */
 export const SOURCE_CHAINLINK = 2;
 export const SOURCE_SWITCHBOARD = 3;
+/** The only source type the relay (and launcher v8) accepts. */
+export const relayAcceptsType = (t: number): boolean => t === SOURCE_PYTH_V2;
 /** Relay root (fix round 3): canonical PDA ["frrt"] of the relay program, 10,048 B, up to 56 source entries of 176 B. */
 export const ROOT_SEED = Buffer.from("frrt");
 export const ROOT_SIZE = 10_048;
@@ -58,6 +66,8 @@ export const RERR = {
   notActive: 972, badSource: 973,
   // fix round 3 (source identity)
   notRegistrar: 974, badRoot: 975, notRegistered: 976, sourceRetired: 977, sourceDrift: 978, notPushFeed: 979, notUpgradeAuth: 980,
+  // fix round 4 (Chainlink / Switchboard cannot be pinned: Pyth push feeds only, like launcher v8)
+  notPinnable: 981,
 } as const;
 /** Toly's OracleAdapter error codes the relay surfaces through `parseOracleFeed` (OracleAdapter.lean:65-70). */
 export const OERR = { feedStale: 300, feedWideConf: 301, feedMismatch: 302, badFeedFormat: 304, badFeedId: 305 } as const;

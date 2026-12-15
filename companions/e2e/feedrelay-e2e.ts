@@ -193,50 +193,50 @@ async function main() {
     await expectFail("ID2.pyth-keypair-not-registrable", [registerSource(RP, { registrar: registrar.publicKey, source: kp, sourceType: SOURCE_PYTH_V2, shard: 0, bump: 255 })], [registrar], RERR.notPushFeed, "RegisterSource of a Pyth account that is not the push-oracle PDA of its feed id");
     const t = await mkRelay({ srcKey: kp, rootIdx: Math.max(src.idx, 0) });
     await expectFail("ID2.pyth-keypair-relay-refused", t.ixs, t.signers, RERR.notRegistered, "InitRelay on that keypair Pyth account (owner + feed id are right; identity is not)"); }
-  // ID3: Switchboard -- the LTV r3 veto: a creator-made pull feed under the real Switchboard program
+  // ID3 / ID4 (fix round 4, council r4 #3): Chainlink and Switchboard cannot be pinned by account bytes (launcher v8 refuses them:
+  // notPinnable), so the relay refuses them too -- at RegisterSource AND at InitRelay (there is no entry a relay could point at).
   const sbAuth = Keypair.generate().publicKey, sbHash = crypto.createHash("sha256").update("BTC/USD jobs").digest();
   const sbCreator = Keypair.generate().publicKey;
   { await writeSb(sbCreator, 100_040_000n, { authority: Keypair.generate().publicKey, feedHash: crypto.randomBytes(32) });
     const t = await mkRelay({ srcKey: sbCreator, sourceType: SOURCE_SWITCHBOARD, feedId: null, maxSourceAge: SB_AGE, rootIdx: Math.max(src.idx, 0) });
-    await expectFail("ID3.sb-unregistered-refused", t.ixs, t.signers, RERR.notRegistered, "InitRelay on a creator-made Switchboard feed (owner = Switchboard program, the 1120 bypass)"); }
-  { const wrongOwner = Keypair.generate().publicKey; await writeSb(wrongOwner, 100_040_000n, { authority: sbAuth, feedHash: sbHash, owner: MOCK_PYTH });
-    await expectFail("ID3.sb-wrong-owner-type", [registerSource(RP, { registrar: registrar.publicKey, source: wrongOwner, sourceType: SOURCE_SWITCHBOARD })], [registrar], RERR.badRoot, "a Switchboard-format account owned by the Pyth receiver registered as Switchboard"); }
-  const sb = { publicKey: Keypair.generate().publicKey, idx: -1 };
-  await writeSb(sb.publicKey, 100_040_000n, { authority: sbAuth, feedHash: sbHash }); await regSource(sb, SOURCE_SWITCHBOARD);
-  const RS = await mkRelay({ srcKey: sb.publicKey, sourceType: SOURCE_SWITCHBOARD, feedId: null, maxSourceAge: SB_AGE, rootIdx: Math.max(sb.idx, 0) });
+    await expectFail("ID3.sb-relay-refused", t.ixs, t.signers, RERR.notPinnable, "InitRelay on a Switchboard feed (the LTV r3 veto source; launcher v8 refuses it, so the relay does)"); }
+  { const sbOk = Keypair.generate().publicKey; await writeSb(sbOk, 100_040_000n, { authority: sbAuth, feedHash: sbHash });
+    await expectFail("ID3.sb-not-registrable", [registerSource(RP, { registrar: registrar.publicKey, source: sbOk, sourceType: SOURCE_SWITCHBOARD })], [registrar], RERR.notPinnable, "RegisterSource of a well-formed Switchboard feed by the registrar (its authority can change config / queue; no field pins that)");
+    const t = await mkRelay({ srcKey: sbOk, sourceType: SOURCE_SWITCHBOARD, feedId: null, maxSourceAge: SB_AGE, rootIdx: Math.max(src.idx, 0) });
+    await expectFail("ID3.sb-valid-relay-refused", t.ixs, t.signers, RERR.notPinnable, "InitRelay on a well-formed Switchboard feed"); }
+  { const clOk = Keypair.generate().publicKey; await writeCl(clOk, 100_040_000n, { owner: Keypair.generate().publicKey, writer: Keypair.generate().publicKey });
+    await expectFail("ID4.chainlink-not-registrable", [registerSource(RP, { registrar: registrar.publicKey, source: clOk, sourceType: SOURCE_CHAINLINK })], [registrar], RERR.notPinnable, "RegisterSource of a well-formed Chainlink aggregator (its owner can swap and restore the writer inside one transaction)");
+    const t = await mkRelay({ srcKey: clOk, sourceType: SOURCE_CHAINLINK, feedId: null, maxSourceAge: SB_AGE, rootIdx: Math.max(src.idx, 0) });
+    await expectFail("ID4.chainlink-relay-refused", t.ixs, t.signers, RERR.notPinnable, "InitRelay on a well-formed Chainlink aggregator"); }
+  { const count0 = await rootCount();
+    await expectFail("ID4.unknown-type-refused", [registerSource(RP, { registrar: registrar.publicKey, source: Keypair.generate().publicKey, sourceType: 4 })], [registrar], RERR.badParams, "RegisterSource of source type 4");
+    check("ID4.root-unchanged", (await rootCount()) === count0, `refused registrations left the root at ${count0} entries`); }
+  // ID3b: Pyth -- an account at the right push-oracle PDA but owned by another program is not registrable (per-type owner pin)
+  { const wo = await newSource(); await writeSource(wo.publicKey, 100_040_000n);
+    const b0 = (await conn.getAccountInfo(wo.publicKey, "confirmed"))!; await setAcct(wo.publicKey, b0.data as Buffer, MOCK_SB);
+    await expectFail("ID3.pyth-wrong-owner-type", [registerSource(RP, { registrar: registrar.publicKey, source: wo.publicKey, sourceType: SOURCE_PYTH_V2, shard: wo.shard, bump: wo.bump })], [registrar], RERR.badRoot, "a push-PDA account owned by the Switchboard program registered as Pyth"); }
+  // ID5: retirement is final and stops every relay on the source (a Pyth source, now the only kind)
+  const ret = await newSource(); await writeSource(ret.publicKey, 100_040_000n); await regSource(ret);
+  const RS = await mkRelay({ srcKey: ret.publicKey, rootIdx: Math.max(ret.idx, 0) });
   { let ok = true; try { await send(RS.ixs, RS.signers); } catch { ok = false; }
-    const pushSb = () => push(RP, { cfg: RS.cfg.kp.publicKey, feed: RS.feed.kp.publicKey, source: sb.publicKey });
-    let pushed = true; try { await send([pushSb()], []); } catch { pushed = false; }
+    const pushRet = () => push(RP, { cfg: RS.cfg.kp.publicKey, feed: RS.feed.kp.publicKey, source: ret.publicKey });
+    let pushed = ok; if (ok) { try { await send([pushRet()], []); } catch { pushed = false; } }
     const fp = ok && pushed ? parseFeed(await acct(RS.feed.kp.publicKey)).price : 0n;
-    check("ID3.sb-registered-works", ok && pushed && fp === 100_040_000n && parseRelayCfg(await acct(RS.cfg.kp.publicKey)).rootIdx === sb.idx, `registered Switchboard feed (entry ${sb.idx}): InitRelay + Push landed, FEED price ${fp}`);
-    await writeSb(sb.publicKey, 100_040_000n, { authority: Keypair.generate().publicKey, feedHash: sbHash });
-    await expectFail("ID3.sb-authority-drift", [pushSb()], [], RERR.sourceDrift, "the feed's authority changed after registration (the new authority can rewrite its jobs / price)");
-    await writeSb(sb.publicKey, 100_040_000n, { authority: sbAuth, feedHash: crypto.randomBytes(32) });
-    await expectFail("ID3.sb-feedhash-drift", [pushSb()], [], RERR.sourceDrift, "the feed's job set (feed_hash) changed after registration");
-    await writeSb(sb.publicKey, 100_050_000n, { authority: sbAuth, feedHash: sbHash });
-    let back = true; try { await send([pushSb()], []); } catch { back = false; }
-    check("ID3.sb-restored-works", back && parseFeed(await acct(RS.feed.kp.publicKey)).price === 100_050_000n, `controller restored to the registered snapshot: Push ${back ? "landed" : "REFUSED"}`); }
-  // ID4: Chainlink -- an exact aggregator account, owner + writer snapshotted
-  const clOwner = Keypair.generate().publicKey, clWriter = Keypair.generate().publicKey;
-  const cl = { publicKey: Keypair.generate().publicKey, idx: -1 };
-  await writeCl(cl.publicKey, 100_040_000n, { owner: clOwner, writer: clWriter }); await regSource(cl, SOURCE_CHAINLINK);
-  { const RC = await mkRelay({ srcKey: cl.publicKey, sourceType: SOURCE_CHAINLINK, feedId: null, maxSourceAge: SB_AGE, rootIdx: Math.max(cl.idx, 0) });
-    let ok = true; try { await send(RC.ixs, RC.signers); } catch { ok = false; }
-    const pushCl = () => push(RP, { cfg: RC.cfg.kp.publicKey, feed: RC.feed.kp.publicKey, source: cl.publicKey });
-    let pushed = ok; if (ok) { try { await send([pushCl()], []); } catch { pushed = false; } }
-    check("ID4.chainlink-registered-works", ok && pushed && parseFeed(await acct(RC.feed.kp.publicKey)).price === 100_040_000n, `registered Chainlink aggregator (entry ${cl.idx}): InitRelay ${ok ? "landed" : "REFUSED"}, Push ${pushed ? "landed" : "refused"}`);
-    await writeCl(cl.publicKey, 100_040_000n, { owner: clOwner, writer: Keypair.generate().publicKey });
-    await expectFail("ID4.chainlink-writer-drift", [pushCl()], [], RERR.sourceDrift, "the aggregator's writer changed after registration");
-    await writeCl(cl.publicKey, 100_040_000n, { owner: Keypair.generate().publicKey, writer: clWriter });
-    await expectFail("ID4.chainlink-owner-drift", [pushCl()], [], RERR.sourceDrift, "the aggregator's owner changed after registration");
-    await writeCl(cl.publicKey, 100_040_000n, { owner: clOwner, writer: clWriter }); }
-  // ID5: retirement is final and stops every relay on the source
-  await expectFail("ID5.retire-not-registrar", [retireSource(RP, { registrar: stranger.publicKey, idx: Math.max(sb.idx, 0) })], [stranger], RERR.notRegistrar, "a stranger retires an entry");
-  { let ok = true; try { await send([retireSource(RP, { registrar: registrar.publicKey, idx: Math.max(sb.idx, 0) })], [registrar]); } catch { ok = false; }
-    check("ID5.retire", ok && (await rootCount()) > 0 && parseRelayRoot((await conn.getAccountInfo(ROOT, "confirmed"))!.data as Buffer).entries[sb.idx]?.status === 2, `registrar retired entry ${sb.idx} (Switchboard): ${ok ? "landed" : "REFUSED"}`);
-    await writeSb(sb.publicKey, 100_040_000n, { authority: sbAuth, feedHash: sbHash });
-    await expectFail("ID5.push-after-retire", [push(RP, { cfg: RS.cfg.kp.publicKey, feed: RS.feed.kp.publicKey, source: sb.publicKey })], [], RERR.sourceRetired, "Push on a retired source");
-    await expectFail("ID5.re-register-refused", [registerSource(RP, { registrar: registrar.publicKey, source: sb.publicKey, sourceType: SOURCE_SWITCHBOARD })], [registrar], RERR.badRoot, "registering the retired account again (retirement is final)"); }
+    check("ID3.pyth-registered-works", ok && pushed && fp === 100_040_000n && parseRelayCfg(await acct(RS.cfg.kp.publicKey)).rootIdx === ret.idx, `registered Pyth push feed (entry ${ret.idx}): InitRelay ${ok ? "landed" : "REFUSED"}, Push ${pushed ? "landed" : "refused"}, FEED price ${fp}`);
+    // owner drift: the registered push-PDA account is re-owned. Push refuses (ctlState / the parser's owner pin: either way it never publishes)
+    const b1 = (await conn.getAccountInfo(ret.publicKey, "confirmed"))!;
+    await setAcct(ret.publicKey, b1.data as Buffer, MOCK_SB);
+    let drifted = true; try { await send([pushRet()], []); } catch { drifted = false; }
+    check("ID3.pyth-reowned-never-publishes", !drifted, `Push after the source account changed owner: ${drifted ? "LANDED" : "refused"}`);
+    await setAcct(ret.publicKey, b1.data as Buffer, MOCK_PYTH); await writeSource(ret.publicKey, 100_050_000n);
+    let back = true; try { await send([pushRet()], []); } catch { back = false; }
+    check("ID3.pyth-restored-works", back && parseFeed(await acct(RS.feed.kp.publicKey)).price === 100_050_000n, `owner restored: Push ${back ? "landed" : "REFUSED"}`); }
+  await expectFail("ID5.retire-not-registrar", [retireSource(RP, { registrar: stranger.publicKey, idx: Math.max(ret.idx, 0) })], [stranger], RERR.notRegistrar, "a stranger retires an entry");
+  { let ok = true; try { await send([retireSource(RP, { registrar: registrar.publicKey, idx: Math.max(ret.idx, 0) })], [registrar]); } catch { ok = false; }
+    check("ID5.retire", ok && (await rootCount()) > 0 && parseRelayRoot((await conn.getAccountInfo(ROOT, "confirmed"))!.data as Buffer).entries[ret.idx]?.status === 2, `registrar retired entry ${ret.idx} (Pyth): ${ok ? "landed" : "REFUSED"}`);
+    await writeSource(ret.publicKey, 100_040_000n);
+    await expectFail("ID5.push-after-retire", [push(RP, { cfg: RS.cfg.kp.publicKey, feed: RS.feed.kp.publicKey, source: ret.publicKey })], [], RERR.sourceRetired, "Push on a retired source");
+    await expectFail("ID5.re-register-refused", [registerSource(RP, { registrar: registrar.publicKey, source: ret.publicKey, sourceType: SOURCE_PYTH_V2, shard: ret.shard, bump: ret.bump })], [registrar], RERR.badRoot, "registering the retired account again (retirement is final)"); }
   // ID6: a fake root (program-owned, right size, never initialized) passed instead of THE root
   { const fake = await newProgAcct(RP, ROOT_SIZE); await send([fake.ix], [fake.kp]);
     await writeSource(src.publicKey, 100_040_000n);
@@ -416,7 +416,9 @@ async function main() {
     const carryOut = active ? keepW * FUND_D + oF : 0n;
     const cW = cIn / FUND_D, need = oW > cW ? oW - cW : 0n;
     const capHeld = a.dt < holdDt && rem > 0n && pCap <= rem && pCap < need && capHold > 0n;
-    const held = (a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || capHeld;
+    // fix round 4 (council r4 #2): a halved dt = 1 crank is refused unless Core's cap pays its new whole units (no exemption)
+    const halvedHeld = a.dt === 1n && a.maxMove > 1n && a.dt < holdDt && (pCap < rem ? pCap : rem) < need;
+    const held = (a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || capHeld || halvedHeld;
     return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr];
   }
   const eqOfP = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
@@ -601,7 +603,7 @@ async function main() {
   // until maxStaleness/2 (independent of minFundDt) and carries everything unpaid. Every landed crank is checked against the TS formula
   // (fundE6, carry, direction), and the headline: total collected == floor(sum over landed cranks of oldP*rate*dt / D), the one-crank
   // formula over the whole span, with the final carry the remainder. (Reviewed ELF 8eb83fd0: RISK-A 0 vs 4, ATK-K3 1 vs 13, r1 ex. 29 vs 38.)
-  async function cadence(id: string, o: { initPrice: bigint; fundingCfg: bigint; minFundDt: bigint; every: bigint; attempts: number; move: boolean; note: string; maxStaleness?: bigint; expectZero?: boolean }) {
+  async function cadence(id: string, o: { initPrice: bigint; fundingCfg: bigint; minFundDt: bigint; every: bigint; attempts: number; move: boolean; note: string; maxStaleness?: bigint; expectZero?: boolean; moveAtoms?: bigint; allowCarry?: boolean }) {
     const m = await relay1Market({ fundingCfg: o.fundingCfg, mult: 10_000n, minFundDt: o.minFundDt, initPrice: o.initPrice, srcPrice: o.initPrice + 10n, maxStaleness: o.maxStaleness }); // first crank snaps the empty market (price moves)
     await send(m.ixs, m.signers); await send([crankR(m)], []);
     const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
@@ -610,7 +612,7 @@ async function main() {
     for (let i = 0; i < o.attempts; i++) {
       await waitUntilSlot(lastTry + o.every);
       const mk0 = parseMarket(await acct(m.MKT)).markPrice;
-      await writeSource(m.srcK.publicKey, o.move ? (i % 2 === 0 ? mk0 + 10n : mk0 - 10n) : mk0); // fresh publish every attempt
+      const mv = o.moveAtoms ?? 10n; await writeSource(m.srcK.publicKey, o.move ? (i % 2 === 0 ? mk0 + mv : mk0 - mv) : mk0); // fresh publish every attempt
       const pre = await acct(m.MKT), pm = parseMarket(pre), cB = parseRelayCfg(await acct(m.CFG));
       lastTry = await slotNow();
       try { await send([crankR(m)], []); } catch (e: any) {
@@ -629,13 +631,22 @@ async function main() {
     if (o.expectZero) {
       check(`${id}.residual-as-stated`, paid === 0n && ideal > 0n, `${o.note}: ${landed} landed / ${refused} held; collected ${paid} of formula ${ideal} -- the stated residual (Core pays 0 on every gap <= holdSlots, Lean capHold_zero_no_pay)`);
       check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundE6 / carry / direction == TS formula ${bad}`);
-      return { landed, refused, paid, ideal };
+      return { landed, refused, paid, ideal, maxGap };
+    }
+    if (o.allowCarry) {
+      // the run ended with some owed whole units still in the carry (held, not dropped): paid + carried == formula, no whole unit lost
+      const cu = cE.fundCarry / FUND_D;
+      check(`${id}.no-unit-dropped`, paid + cu === ideal && ideal > 0n && cE.fundCarry % FUND_D === rem,
+        `${o.note}: ${o.attempts} cranks tried every ${o.every} slot(s): ${landed} landed, ${refused} held (tooSoon 971), longest landed gap ${maxGap}; collected ${paid} + ${cu} whole unit(s) still carried == floor(formula over ${lastLand - start} slots) ${ideal}, fraction ${cE.fundCarry % FUND_D} == remainder ${rem}`);
+      check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds ${bad}`);
+      await conservation(`${id}.conservation`);
+      return { landed, refused, paid, ideal, maxGap, carryUnits: cu };
     }
     check(`${id}.collects-formula`, paid === ideal && ideal > 0n && cE.fundCarry === rem,
       `${o.note}: ${o.attempts} cranks tried every ${o.every} slot(s), minFundDt ${o.minFundDt}: ${landed} landed, ${refused} held (tooSoon 971), longest landed gap ${maxGap} slots; collected ${paid} == floor(formula over ${lastLand - start} slots) ${ideal}, carry ${cE.fundCarry} == remainder ${rem}`);
     check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds ${bad}`);
     await conservation(`${id}.conservation`);
-    return { landed, refused, paid, ideal };
+    return { landed, refused, paid, ideal, maxGap, carryUnits: 0n };
   }
   // RISK-A (Risk seat r2): $0.50, base 0.5%/8h, cap 1%/8h, the spec/client default minFundDt 10, cranks every 11 slots. Core's 11-slot cap is 0.
   await cadence("FR-CAD1", { initPrice: 500_000n, fundingCfg: packFund(0n, 5_000n, 100n), minFundDt: 10n, every: 11n, attempts: 12, move: false, note: "RISK-A $0.50 0.5%/8h cap 1%/8h" });
@@ -657,6 +668,23 @@ async function main() {
   // FR-B1: the stated residual. $0.13 at cap 1%/8h, maxStaleness 60: Core's cap over holdSlots(60) = 53 slots is 0 and over 60 slots is 1 unit, so
   // only gaps in (53, 60] could pay, and a cranker who lands first pre-empts them. The relay sends 0 here, exactly as the spec states.
   await cadence("FR-B1", { initPrice: 130_000n, fundingCfg: packFund(0n, 5_000n, 100n), minFundDt: 1n, every: 1n, attempts: 120, move: true, maxStaleness: 60n, expectZero: true, note: `residual band $0.13 maxStal 60 (regime ${fundingRegime(130_000n, 10_000n, 60n)})` });
+  // FR-HC (council r4 #2): the dt = 1 half clamp. Core halves the price-move budget when curSlot == lastSlot + 1 (SimpleOps effMaxMove), so a
+  // source 1.5x the half clamp away uses the whole halved budget: remBudget = 0 and the reviewed ELF 567306a9 exempted that crank from the hold,
+  // paid 0 and dropped the carry above capHold (r4 Risk sim: 160456 of 179999 paid by an every-slot payer). The fix refuses a halved crank unless
+  // Core's cap pays its new whole units. $5 at the 1%/8h cap, maxStaleness 20 (capHold 12 units, so the drop shows within ~30 slots), source 3 bps away.
+  {
+    const r = await cadence("FR-HC1", { initPrice: 5_000_000n, fundingCfg: packFund(0n, 10_000n, 100n), minFundDt: 1n, every: 1n, attempts: 150, move: true, moveAtoms: 1_500n, maxStaleness: 20n, allowCarry: true, note: "r4 #2 payer every slot, remBudget = 0 at dt 1 ($5, rate == cap 1%/8h, source +-3 bps, maxStal 20)" });
+    check("FR-HC1.halved-cranks-held", r.refused > 0 && r.paid + r.carryUnits === r.ideal, `${r.refused} halved cranks held; collected ${r.paid} + ${r.carryUnits} carried of formula ${r.ideal} (reviewed ELF: exempt, funding dropped)`);
+    // sibling: remBudget < pCap at dt 1 ($100: Core's 1-slot cap is 13 units, the halved step leaves 5 atoms of budget)
+    const r2 = await cadence("FR-HC2", { initPrice: 100_000_000n, fundingCfg: packFund(0n, 10_000n, 100n), minFundDt: 1n, every: 1n, attempts: 100, move: true, moveAtoms: 19_995n, maxStaleness: 20n, allowCarry: true, note: "r4 #2 sibling remBudget < pCap at dt 1 ($100, rate == cap, source +-1.9995 bps, maxStal 20)" });
+    check("FR-HC2.halved-cranks-held", r2.refused > 0 && r2.paid + r2.carryUnits === r2.ideal, `${r2.refused} halved cranks held; collected ${r2.paid} + ${r2.carryUnits} carried of formula ${r2.ideal}`);
+  }
+  // FR-CAP (council r4 #4, #7): rate == cap. The hold is the steady state: a payer cranking every slot is held on most attempts and lands about
+  // once per `need <= pCap` slots; every landed gap stays below maxStaleness (the keeper window is never closed) and the funding is the formula.
+  {
+    const r = await cadence("FR-CAP", { initPrice: 5_000_000n, fundingCfg: packFund(0n, 10_000n, 100n), minFundDt: 1n, every: 1n, attempts: 150, move: true, maxStaleness: 60n, note: "r4 #7 rate == cap, every-slot cranker ($5, 1%/8h cap, maxStal 60)" });
+    check("FR-CAP.steady-state", r.landed > 0 && r.refused > 0 && r.maxGap < 60n, `rate == cap: ${r.landed} landed, ${r.refused} held of ${r.landed + r.refused + 0} counted attempts (the hold is the normal state at the cap), longest landed gap ${r.maxGap} < maxStaleness 60`);
+  }
   // FR-I0 (council r2 #1): InitRelay mode 1 refuses minFundDt 0 (minFundDtOk: 1 <= minFundDt <= maxStaleness/2).
   {
     const bad0 = await relay1Market({ fundingCfg: FC, mult: 10_000n, minFundDt: 0n });
