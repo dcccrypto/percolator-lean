@@ -41,7 +41,7 @@ def mk(name, subs):
         assert t.count(old)>=1, (name, old)
         t=t.replace(old,new,count)
     # the link theorems L1 / L2 (gateRefusesU_eq, fundSplitU_eq) are about the real gate / split; a mutant changes them on purpose
-    for a_,b_ in ((":= by\n  unfold gateRefusesU gateRefuses","\n\n/-- The funding split of one crank"),(":= by\n  have hD : FUND_DEN.toNat = 72000000000","\n\ndef checkCfg")):
+    for a_,b_ in ((":= by\n  unfold gateRefusesU gateRefuses","\n\n/-- The funding split of one crank"),(":= by\n  have hD : FUND_DEN.toNat = 72000000000","\n\n/-- The price target of one crank with the funding reserve")):
         i_=t.find(a_); j_=t.find(b_,i_)
         assert i_>0 and j_>i_,(name,a_)
         t=t[:i_]+":= sorry"+t[j_:]
@@ -81,6 +81,8 @@ mk('HoldHalf',[("  let holdDt := holdDtOf (← loadU64 mData MktOff.maxStaleness
 #   halfzeroonly = only the council's literal case (halved, remBudget = 0) is refused, not remBudget < pCap: FR-HC2.* (sibling)
 #   nopythonlyreg = RegisterSource accepts Chainlink / Switchboard again: ID3.sb-not-registrable, ID4.chainlink-not-registrable
 #   nopythonlyinit = InitRelay does not refuse Chainlink / Switchboard (stopped later by the root entry, 976 not 981): ID3.sb-relay-refused, ID4.chainlink-relay-refused
+#     (since fix round 5 behaviourally EQUIVALENT in e2e: `readSource`, called right after, carries the same guard, so InitRelay still refuses with 981; killed by
+#      ci/check-identity-mutants.sh (term check: `relayAcceptsType` is no longer a live call in handleInitRelay; native check))
 #   acceptall   = relayAcceptsType true for every type (both sites): all ID3 / ID4 refusal rows
 mk('NoHalfHold',[("  (halved && dt < holdDt && (if pCap < remBudget then pCap else remBudget) < need)\n","  false\n",1)])
 mk('HalfZeroOnly',[("  (halved && dt < holdDt && (if pCap < remBudget then pCap else remBudget) < need)\n","  (halved && dt < holdDt && remBudget == 0 && need > 0)\n",1)])
@@ -88,8 +90,35 @@ mk('NoPythOnlyReg',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnabl
 mk('NoPythOnlyInit',[("  SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable\n","",1)])
 mk('AcceptAll',[("def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2\n","def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2 || t == OracleAdapter.FEED_CHAINLINK || t == OracleAdapter.FEED_SWITCHBOARD\n",1),
                 ("  simp [relayAcceptsType]\n","  sorry\n",1)])
+# fix round 5 (council lean-feedrelay-r5), each must go RED on the rows named:
+#   noreserve   = no funding reserve in the price step (the reviewed 847c3a8d behaviour): FR-RSV*, FR-LONG*
+#   reserveowed = reserve = owed whole units, not min(pCap, owed, maxAllowed/2): RSV1 (mark moved exactly maxAllowed - reserve), RSV3
+#   nohalfcap   = reserve not capped at maxAllowed/2 (a funding cap above the move budget freezes the mark): RSV3.mark-keeps-moving
+#   reservenothalved = no reserve at dt = 1 (the half clamp): FR-RSV2
+#   noversion3  = RELAY_VERSION stays 2 (an r3-era cfg is accepted): VER1
+#   nomaxmove   = InitRelay accepts maxMoveBps < 2: MM1
+#   notypeguards = Push / Crank / readSource / checkSourceIdentity accept any cfg type (only creation was Pyth-only): PY1, PY2
+# identity-rule mutants (ci/check-identity-mutants.sh: the term check and the native check must FAIL on each):
+#   idcommentreg (guard commented out), iddeadreg (guard behind `if false`), idnoguards (RegisterSource and InitRelay guards both removed),
+#   idnocrankid (Crank without checkSourceIdentity), idnopushid (Push without it), idnodrift (checkSourceIdentity without ctlState)
+mk('NoReserve',[("  let reserve := reserveOfU pCap oW maxAllowed\n","  let reserve : UInt64 := 0\n",1)])
+mk('ReserveOwed',[("  let reserve := reserveOfU pCap oW maxAllowed\n","  let reserve : UInt64 := oW\n",1)])
+mk('NoHalfCap',[("  if r < h then r else h\n","  let _ := h\n  r\n",1),("  rw [h2, hs, h1]\n","  sorry\n",1)])
+mk('ReserveNotHalved',[("  let target' := if isEmpty || reserve == 0 then target else","  let target' := if isEmpty || reserve == 0 || halved then target else",1)])
+mk('NoVersion3',[("def RELAY_VERSION : UInt8 := 3 ","def RELAY_VERSION : UInt8 := 2 ",1)])
+mk('NoMaxMove',[("    SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) >= 2) RErr.badParams\n","",1)])
+mk('NoTypeGuards',[("  SolanaM.require (relayAcceptsType (← loadU8 cData CfgOff.sourceType)) RErr.notPinnable\n","",2),
+                   ("  SolanaM.require (relayAcceptsType st) RErr.notPinnable\n  let pin","  let pin",1),
+                   ("  SolanaM.require (relayAcceptsType st) RErr.notPinnable\n  SolanaM.require ((← loadU8 e EntOff.feedType) == st)","  SolanaM.require ((← loadU8 e EntOff.feedType) == st)",1)])
+mk('IdCommentReg',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","  -- SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n",1)])
+mk('IdDeadReg',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","  if false then SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n",1)])
+mk('IdNoGuards',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","",1),("  SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable\n","",1)])
+mk('IdNoCrankId',[("  let (rawP, c) ← readSource cData source false curSlot curTs\n  checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry\n  SolanaM.require (rawP > 0) RErr.badSource\n  SolanaM.require (c <= (← mulDiv64 rawP","  let (rawP, c) ← readSource cData source false curSlot curTs\n  SolanaM.require (rawP > 0) RErr.badSource\n  SolanaM.require (c <= (← mulDiv64 rawP",1)])
+mk('IdNoPushId',[("  let (p, c) ← readSource cData source false curSlot curTs\n  checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry\n","  let (p, c) ← readSource cData source false curSlot curTs\n",1)])
+mk('IdNoDrift',[("  SolanaM.require ((← ctlState source st e) == 0) RErr.sourceDrift\n","",1)])
 PY
-for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf NoHalfHold HalfZeroOnly NoPythOnlyReg NoPythOnlyInit AcceptAll}; do
+[ "${GEN_ONLY:-0}" = 1 ] && exit 0   # GEN_ONLY=1: write Companions/Variants/FR*.lean only (no ELF builds)
+for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf NoHalfHold HalfZeroOnly NoPythOnlyReg NoPythOnlyInit AcceptAll NoReserve ReserveOwed NoHalfCap ReserveNotHalved NoVersion3 NoMaxMove NoTypeGuards}; do   # the Id* identity mutants are Lean-only (ci/check-identity-mutants.sh): no ELF
   lake build Companions.Variants.FR$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
     "$LSB" build Companions.Variants.FR$v Companions.Variants.FR$v.entrypoint -o build/feedrelay_$(echo $v | tr A-Z a-z).so --certify

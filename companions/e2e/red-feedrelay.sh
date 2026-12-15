@@ -4,11 +4,11 @@
 # out/feedrelay-red-summary-fix4.txt). JOBS mutants run at once, each on its own surfpool port (19400 + 10·slot).
 set -uo pipefail; cd "$(dirname "$0")"
 export PATH=$HOME/.elan/bin:$PATH
-S=${S:-out/feedrelay-red-summary-fix4.txt}; JOBS=${JOBS:-4}; mkdir -p out/red; : > $S
+S=${S:-out/feedrelay-red-summary-fix5.txt}; JOBS=${JOBS:-4}; mkdir -p out/red; : > $S
 [ "${SKIP_BUILD:-0}" = 1 ] || ../make-variants-feedrelay.sh > ../logs/elf-feedrelay-variants.log 2>&1 || { echo "variant build failed"; tail -20 ../logs/elf-feedrelay-variants.log; exit 1; }
-ALL="stub nohaltpush nohaltcrank flipsign nocap emptyfund nocarry nocapgate holdatmin nofullcarry nonet nonetdir noinitbound noinitmin nomingate nodeadband nodecay noidinit noiduse noretire nopushpda noupgauth noregistrar noownertype nodup norootmagic holdhalf nohalfhold halfzeroonly nopythonlyreg nopythonlyinit acceptall"
+ALL="stub nohaltpush nohaltcrank flipsign nocap emptyfund nocarry nocapgate holdatmin nofullcarry nonet nonetdir noinitbound noinitmin nomingate nodeadband nodecay noidinit noiduse noretire nopushpda noupgauth noregistrar noownertype nodup norootmagic holdhalf nohalfhold halfzeroonly nopythonlyreg nopythonlyinit acceptall noreserve reserveowed nohalfcap reservenothalved noversion3 nomaxmove notypeguards"
 run1() { # $1 = slot, $2 = mutant
-  RPC_PORT=$((19400 + 10 * $1)) FEED_RELAY_SO=$PWD/../build/feedrelay_$2.so TEST=feedrelay-e2e.ts ./e2e-feedrelay.sh red-fix4-$2 > out/red/fr-red-$2.out 2>&1; true; }
+  RPC_PORT=$((19400 + 10 * $1)) FEED_RELAY_SO=$PWD/../build/feedrelay_$2.so TEST=feedrelay-e2e.ts ./e2e-feedrelay.sh red-fix5-$2 > out/red/fr-red-$2.out 2>&1; true; }
 L=(${@:-$ALL}); for ((j = 0; j < JOBS; j++)); do   # lane j runs mutants j, j+JOBS, ... one after another on its own port
   ( for ((k = j; k < ${#L[@]}; k += JOBS)); do run1 $j ${L[$k]}; done ) &
 done; wait

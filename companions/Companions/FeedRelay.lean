@@ -71,6 +71,22 @@
   - Residuals stated, not closed: the `capHold = 0` band (`capHold_zero_iff`: any cadence collects 0 there; closing it would leave
     about one slot before Core's Op 14 wind-down, so it is an accepted, Core-inherent band); at rate = cap the hold is the steady
     state (see "price lag at rate = cap" in the spec).
+  Fix round 5 (council `lean-feedrelay-r5` FAIL 5.5, 0 vetoes), cfg version 3:
+  - r5 #1 (HIGH, funding lost outside the band): the crank that lands after a hold had `remBudget = 0` when the source moved a whole clamp step
+    meanwhile, so it paid nothing and, at `rate = cap`, the carry filled and was dropped ($100, -9%/h: 192002 of 342149). The price step now leaves room
+    for the funding: the target is pulled back by `reserve = min(pCap, owedWhole, maxAllowed/2)` atoms before Toly's `computeCrankStep` (`reserveOfU`, `reserveTargetU`;
+    `reserve_room`, `reserve_pays`, `reserve_pays_exact`: with `2·pCap ≤ maxAllowed` the crank sends exactly `min(owedWhole, pCap)`; `reserve_progress`: the mark always advances at least half the clamp, so no funding cap can freeze it; `reserve_lag_le`: the mark
+    lags Core's clamped target by at most `reserve`; `reserve_zero`: a crank that owes nothing is unchanged; `reserveTargetU_dist`: the `UInt64` code
+    moves the mark exactly `stepNat`). The hold and the exemptions stay for what they are for; the remBudget exemptions cost no funding any more.
+  - r5 #3, #4 (the residual, exactly): `fundRunB_gap_le` / `fundRunB_conserve`: over any run of landed cranks the shortfall against the formula is at most
+    `⌊c₀/D⌋ + Σ max(0, need_i − k_i)`, counted per landing; `grow_le_one` / `reserved_landing_grow`: at most 1 unit per landing when the rate is within
+    the market's cap; `holdover_count_le`: at most one such landing per `holdDt` slots. `tests/FeedRelayFundingSim.lean` and `e2e/feedrelay-longrun-e2e.ts`
+    measure it over thousands of every-slot cranks. The zero regime is restated in units (spec; client `fundingGapSlots`, `fundingRegime`): Core pays a
+    unit only for a gap of `G = ⌈DEN/(oldP·maxFund)⌉` slots with budget left, so a source that moves faster than `maxMove/G` per slot collects about 0.
+  - r5 #2: `InitRelay` (mode 1) refuses `maxMoveBps < 2` (the launcher's `CANON_MIN_MOVE_BPS`).
+  - r5 #5, #6: the accepted-type guard also runs in `readSource` and at the top of Push / Crank (`notPinnable`), `checkSourceIdentity` repeats it, and
+    `RELAY_VERSION` is 3 so a cfg an earlier build created is refused. `ci/check-identity-rule.sh` runs the compiled guards (term check) and the
+    handlers (native execution) instead of grepping the source (`ci/check-identity-mutants.sh`: 16 of 16 mutants killed).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -119,7 +135,7 @@ end RErr
 
 def MAGIC_FRRT : UInt32 := 0x54525246 -- "FRRT" (relay root)
 def TAG_FRRT   : UInt32 := 0x74727266 -- "frrt" (root PDA seed)
-def RELAY_VERSION : UInt8 := 2        -- cfg version (2 = identity-pinned source, fix round 3)
+def RELAY_VERSION : UInt8 := 3        -- cfg version (2 = identity-pinned source, fix round 3; 3 = Pyth-only, fix round 5: r3-era cfgs are refused)
 def EVT_ROOT     : UInt64 := 124
 def EVT_REGISTER : UInt64 := 125
 def EVT_RETIRE   : UInt64 := 126
@@ -771,6 +787,93 @@ theorem carry_exceeds_core_cap_by_one (owed a b : Nat) (ho : owed < FUND_DEN_NAT
     (owed + a) / FUND_DEN_NAT ≤ b / FUND_DEN_NAT + 1 := by
   rw [fund_den_eq] at *; omega
 
+/-! #### The exact funding residual (fix round 5, council r5 #3, #4)
+
+A landed crank sends `p = min(⌊o/DEN⌋, k)` whole units (`k` = Core's `fundCap` at that crank, `o = c + a` the owed numerator) and keeps the
+rest up to its bound `b` (`carryMaxW`, which moves with the price). Whatever the gate, exemptions, binding caps, cadence or price
+path, the total shortfall against the formula `⌊(c + Σ a)/DEN⌋` is counted PER LANDING by the whole units Core's cap did not cover:
+`growOf c a k = max(0, need − k)` with `need = ⌊(c+a)/DEN⌋ − ⌊c/DEN⌋`. `fundRunB_gap_le` is the stated residual; `grow_le_one` and
+`reserved_landing_grow` bound each landing by 1 when the rate is within the market's own cap, and `holdover_count_le` bounds the number of
+landings that can be left unpaid by the hold window. -/
+
+/-- Whole units this landing adds beyond what Core's cap `k` covers: `max(0, need − k)`, `need = ⌊(c+a)/DEN⌋ − ⌊c/DEN⌋`. -/
+def growOf (c a k : Nat) : Nat := (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT - k
+
+theorem fundStep_keep_drop_le (c a k b : Nat) :
+    dropOf (c + a) k b + (fundStep (c + a) k b).2 / FUND_DEN_NAT ≤ c / FUND_DEN_NAT + growOf c a k := by
+  simp only [dropOf, fundStep, growOf]; rw [fund_den_eq]
+  have hp : min ((c + a) / 72000000000) k ≤ (c + a) / 72000000000 := Nat.min_le_left _ _
+  have hq : min ((c + a) / 72000000000) k ≤ k := Nat.min_le_right _ _
+  have hm : min ((c + a) / 72000000000) k = (c + a) / 72000000000 ∨ min ((c + a) / 72000000000) k = k := by
+    simp only [Nat.min_def]; split <;> simp
+  generalize min ((c + a) / 72000000000) k = p at *
+  split <;> omega
+
+def fundRunB (c : Nat) : List (Nat × Nat × Nat) → Nat × Nat × Nat × Nat
+  | [] => (0, c, 0, 0)
+  | (a, k, b) :: tl =>
+    let r := fundRunB (fundStep (c + a) k b).2 tl
+    ((fundStep (c + a) k b).1 + r.1, r.2.1, dropOf (c + a) k b + r.2.2.1, growOf c a k + r.2.2.2)
+
+/-- **R-CONS (`fundRunB_conserve`)**: paid + final carry + dropped = c + Σ accruals, for any run (K3' over a run, per-crank bounds). -/
+theorem fundRunB_conserve (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
+    (fundRunB c l).1 * FUND_DEN_NAT + (fundRunB c l).2.1 + (fundRunB c l).2.2.1 * FUND_DEN_NAT = c + (l.map Prod.fst).sum := by
+  induction l with
+  | nil => intro c; simp [fundRunB]
+  | cons x tl ih =>
+    obtain ⟨a, k, b⟩ := x
+    intro c
+    have h1 := ih (fundStep (c + a) k b).2
+    have h2 := fundStep_conserve (c + a) k b
+    simp only [fundRunB, List.map_cons, List.sum_cons, Nat.add_mul] at h1 h2 ⊢
+    omega
+
+/-- **R-GAP (`fundRunB_gap_le`, council r5 #3, #4)**: over ANY run of landed cranks `(accrual, Core's fundCap, carry bound)` from carry `c`, the formula
+    `⌊(c + Σ accr)/DEN⌋` exceeds what was paid by at most `⌊c/DEN⌋ + Σ growOf` (units Core's cap did not cover, per landing). Covers the
+    drop of an exempt crank and the drop when the price fell under the carried units (the bound moved). The final carry is part of the
+    gap: what is still owed is not lost. -/
+theorem fundRunB_gap_le (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
+    (c + (l.map Prod.fst).sum) / FUND_DEN_NAT ≤ (fundRunB c l).1 + c / FUND_DEN_NAT + (fundRunB c l).2.2.2 := by
+  induction l with
+  | nil => intro c; simp [fundRunB]
+  | cons x tl ih =>
+    obtain ⟨a, k, b⟩ := x
+    intro c
+    have h1 := ih (fundStep (c + a) k b).2
+    have h2 := fundStep_conserve (c + a) k b
+    have h3 := fundStep_keep_drop_le c a k b
+    simp only [fundRunB, List.map_cons, List.sum_cons]
+    generalize (tl.map Prod.fst).sum = S at *
+    generalize (fundStep (c + a) k b).1 = p at *
+    generalize (fundStep (c + a) k b).2 = c' at *
+    generalize dropOf (c + a) k b = d at *
+    generalize growOf c a k = g at *
+    rw [fund_den_eq] at *
+    omega
+
+/-- **R-NEED (`need_le_accr_add_one`)**: a landing's new whole units exceed its accrual's whole units by at most 1 (K13 for any carry). -/
+theorem need_le_accr_add_one (c a : Nat) :
+    (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT ≤ a / FUND_DEN_NAT + 1 := by
+  rw [fund_den_eq]; omega
+
+/-- **R-GROW (`grow_le_one`)**: with the rate within the market's own cap (`a ≤ b`, `b` = Core's raw bound) and Core's cap covering `⌊b/DEN⌋`,
+    a landing leaves at most 1 whole unit unpaid. -/
+theorem grow_le_one (c a b k : Nat) (hab : a ≤ b) (hk : b / FUND_DEN_NAT ≤ k) :
+    (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT - k ≤ 1 := by
+  have := need_le_accr_add_one c a
+  have h2 : a / FUND_DEN_NAT ≤ b / FUND_DEN_NAT := Nat.div_le_div_right hab
+  omega
+
+/-- **R-COUNT (`holdover_count_le`)**: landings that each follow a gap of at least `hd` slots number at most `(Σ gaps)/hd`: the unpaid landings
+    the hold window cannot prevent (`dt ≥ holdDt`) are at most one per `holdDt` slots. -/
+theorem holdover_count_le (hd : Nat) (l : List Nat) (hl : ∀ x ∈ l, hd ≤ x) : hd * l.length ≤ l.sum := by
+  induction l with
+  | nil => simp
+  | cons x tl ih =>
+    have h1 := hl x (List.mem_cons_self ..)
+    have h2 := ih (fun y hy => hl y (List.mem_cons_of_mem _ hy))
+    simp only [List.length_cons, List.sum_cons, Nat.mul_succ]; omega
+
 /-- The crank gate. A price-unchanged crank is refused while `dt < minFundDt`. A crank whose funding Core's per-update cap cannot
     cover (`pCap < need`, `need` = this crank's new whole units) is refused while `dt < holdDt` (fix round 3: `holdDtNat maxStaleness
     = maxStaleness − max(1, maxStaleness/8)`, independent of `minFundDt`), unless it is exempt (`gateExempt`): the price step is the
@@ -887,10 +990,11 @@ theorem band_now_held (oldP mf holdDt : Nat) (hh : holdDt ≤ SLOTS_8H_NAT * 10)
   rw [Nat.min_eq_left hh]
   exact Nat.div_pos hp (by rw [fund_den_eq]; decide)
 
-/-- **B2 (`capHold_zero_no_pay`)**: the exact residual. When the hold is off (`capHold = 0`), Core's own cap pays 0 on EVERY gap up to
-    `holdDt`; Core pays a unit only on gaps in `(holdDt, maxStaleness]`, which the first crank of the heartbeat window always pre-empts.
-    So, for `oldP·maxFund·holdDt < DEN`, funding below one unit per such gap is lost to Core's cap, not to the relay (Core-inherent:
-    Op 14 forbids any gap beyond `maxStaleness`). -/
+/-- **B2 (`capHold_zero_no_pay`)**: the exact residual band. When the hold is off (`capHold = 0`), Core's own cap pays 0 on EVERY gap up to
+    `holdDt`; Core pays a unit only on gaps in `(holdDt, maxStaleness]`, which whoever updates first pre-empts: a payer cranking every slot, and
+    equally any permissionless oracle crank on a market with NO relay (Core floors its cap per update). So, for `oldP·maxFund·holdDt < DEN`,
+    funding below one unit per such gap is lost to Core's cap, not created by the relay; the relay cannot close it without holding to
+    `maxStaleness`, which Op 14 forbids (about one slot left). -/
 theorem capHold_zero_no_pay (oldP mf holdDt : Nat) (h0 : pCapNat oldP mf holdDt = 0) :
     ∀ dt, dt ≤ holdDt → pCapNat oldP mf dt = 0 := fun dt hd => by
   have := pCap_mono oldP mf dt holdDt hd; omega
@@ -898,6 +1002,90 @@ theorem capHold_zero_no_pay (oldP mf holdDt : Nat) (h0 : pCapNat oldP mf holdDt 
 theorem capHold_zero_iff (oldP mf holdDt : Nat) (hh : holdDt ≤ SLOTS_8H_NAT * 10) :
     pCapNat oldP mf holdDt = 0 ↔ oldP * (mf * holdDt) < FUND_DEN_NAT := by
   unfold pCapNat; rw [Nat.min_eq_left hh, Nat.div_eq_zero_iff]; rw [fund_den_eq]; omega
+
+/-! ### The funding reserve inside the price step (fix round 5, council r5 #1)
+
+Core pays funding only out of the move budget the price step leaves: `fundCap = min(maxFundDelta, remBudget)`, `maxFundDelta = 0` once the step used
+the whole budget (`SimpleOps.lean:226-228`). Until round 4 the relay let the price take all of it, so the crank that landed after a hold (the
+source had moved a whole clamp step) was exempt and paid little; at `rate = cap` the carry never drained and filled to `capHold`, and the excess was
+dropped (paid 192002 of 342149). The relay now pulls the price target back by `reserve = min(pCap, owedWhole, maxAllowed/2)` (`stepNat`, `reserveOf`): Core's remaining
+budget is at least the units it can pay (`reserve_room`, `reserve_pays`), and the mark lags Core's clamped target by at most `reserve` atoms
+(`reserve_lag_le`; 13 units a slot against a 50000-unit clamp at $100). -/
+
+def distNat (a b : Nat) : Nat := if a ≤ b then b - a else a - b
+
+/-- Distance the mark moves on a crank: the source distance, limited to the move budget minus the reserve. -/
+def stepNat (oldP target maxAllowed reserve : Nat) : Nat :=
+  min (distNat oldP target) (maxAllowed - min reserve maxAllowed)
+
+/-- Core's funding cap after the price step (SimpleOps.lean:226-228): `min(maxFundDelta, remBudget)`, `maxFundDelta = 0` once the step used the whole budget. -/
+def fundCapNat (pCap maxAllowed step : Nat) : Nat :=
+  let rem := maxAllowed - step
+  min (if rem = 0 then 0 else pCap) rem
+
+/-- **V1 (`reserve_room`)**: after the reserved step Core's budget `maxAllowed − step` still holds the reserve. -/
+theorem reserve_room (oldP target maxAllowed reserve : Nat) :
+    min reserve maxAllowed ≤ maxAllowed - stepNat oldP target maxAllowed reserve := by
+  unfold stepNat; omega
+
+/-- **V2 (`reserve_lag_le`)**: the reserve moves the mark at most `min reserve maxAllowed` atoms less than Core's own clamp (and never more). -/
+theorem reserve_lag_le (oldP target maxAllowed reserve : Nat) :
+    min (distNat oldP target) maxAllowed - stepNat oldP target maxAllowed reserve ≤ min reserve maxAllowed ∧
+    stepNat oldP target maxAllowed reserve ≤ min (distNat oldP target) maxAllowed := by
+  unfold stepNat; omega
+
+/-- **V3 (`reserve_zero`)**: with nothing to reserve the step is Core's clamp unchanged (a crank that owes no funding moves the mark exactly as before). -/
+theorem reserve_zero (oldP target maxAllowed : Nat) :
+    stepNat oldP target maxAllowed 0 = min (distNat oldP target) maxAllowed := by
+  unfold stepNat; simp
+
+/-- The runtime reserve (`reserveOfU`): `min(pCap, owedWhole)`, never more than half the move budget, so the price step always keeps the other half. -/
+def reserveOf (pCap oW maxAllowed : Nat) : Nat := min (min pCap oW) (maxAllowed / 2)
+
+/-- **V3b (`reserveOf_eq`)**: while Core's per-update cap is at most half the move budget (`2·pCap ≤ maxAllowed`: $100 at a 1%/8h cap needs a hold of
+    1370 slots to break it, the launcher's terms never do) the half-budget cap changes nothing. -/
+theorem reserveOf_eq (pCap oW maxAllowed : Nat) (h : 2 * pCap ≤ maxAllowed) : reserveOf pCap oW maxAllowed = min pCap oW := by
+  unfold reserveOf; omega
+
+/-- **V3c (`reserve_progress`)**: whatever the funding terms (a funding cap per update far above the move budget included), the reserved step moves the mark
+    at least half the clamp towards the target (or all the way): funding can never freeze the price. -/
+theorem reserve_progress (oldP target maxAllowed pCap oW : Nat) :
+    min (distNat oldP target) (maxAllowed - maxAllowed / 2) ≤ stepNat oldP target maxAllowed (reserveOf pCap oW maxAllowed) := by
+  unfold stepNat reserveOf; omega
+
+/-- **V4 (`reserve_pays`)**: when Core's per-update cap fits the move budget (`pCap ≤ maxAllowed`) the reserved step leaves Core a `fundCap`
+    of at least `min(pCap, owedWhole)` and at most `pCap`: the remBudget exemptions (`remBudget = 0`, `remBudget < pCap`) cost no funding.
+    (`reserve` here is `min(pCap, owedWhole)`; the runtime also caps it at `maxAllowed/2` (`reserveOf`), which changes nothing while `2·pCap ≤ maxAllowed`,
+    `reserveOf_eq`, and keeps the mark moving otherwise, `reserve_progress`.) -/
+theorem reserve_pays (pCap maxAllowed oW oldP target : Nat) (h : pCap ≤ maxAllowed) :
+    min pCap oW ≤ fundCapNat pCap maxAllowed (stepNat oldP target maxAllowed (min pCap oW)) ∧
+    fundCapNat pCap maxAllowed (stepNat oldP target maxAllowed (min pCap oW)) ≤ pCap := by
+  have hr := reserve_room oldP target maxAllowed (min pCap oW)
+  unfold fundCapNat
+  dsimp only
+  constructor <;> split <;> omega
+
+/-- **V5 (`reserve_pays_exact`)**: so the crank sends exactly `min(owedWhole, pCap)`: everything Core's per-update cap allows. -/
+theorem reserve_pays_exact (pCap maxAllowed oW oldP target : Nat) (h : pCap ≤ maxAllowed) :
+    min oW (fundCapNat pCap maxAllowed (stepNat oldP target maxAllowed (min pCap oW))) = min oW pCap := by
+  have := reserve_pays pCap maxAllowed oW oldP target h
+  omega
+
+
+/-- **V6 (`reserved_landing_grow`)**: a landing with the reserve (`pCap = ⌊b/DEN⌋`, `2·pCap ≤ maxAllowed`, rate within the market's own cap `a ≤ b`) leaves at most 1
+    whole unit unpaid, and none when Core's per-update cap covers the owed units. -/
+theorem reserved_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hP : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed) :
+    growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1 := by
+  have hr := reserveOf_eq (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed hP
+  rw [hr]
+  have hp := reserve_pays (b / FUND_DEN_NAT) maxAllowed ((c + a) / FUND_DEN_NAT) oldP target (by omega)
+  have hn := need_le_accr_add_one c a
+  have h2 : a / FUND_DEN_NAT ≤ b / FUND_DEN_NAT := Nat.div_le_div_right hab
+  unfold growOf
+  generalize fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (min (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT))) = k at *
+  generalize b / FUND_DEN_NAT = pc at *
+  rw [fund_den_eq] at *
+  omega
 
 /-- Time-weighted average premium over `dt` slots under Core's linear per-update decay over `S` slots
     (`S = 0`: no decay). The relay charges the funding rate of THIS value, not the stale stored premium. -/
@@ -1090,6 +1278,84 @@ theorem fundSplitU_eq (oW oF fundCap carryMaxW : UInt64) (hF : oF.toNat < FUND_D
   have := hf
   split <;> omega
 
+/-- The price target of one crank with the funding reserve (fix round 5): `target` moved away from `oldP` by at most `maxAllowed − reserve`
+    (saturating), in the shape of Toly's `computeCrankStep` clamp (`oldP − s`, floor 1). `handleCrank` hands it to `computeCrankStep` as the
+    target; it is not used for an empty market (which snaps) or a zero reserve. -/
+def reserveTargetU (oldP target maxAllowed reserve : UInt64) : UInt64 :=
+  let room := if reserve < maxAllowed then maxAllowed - reserve else 0
+  if target >= oldP then
+    let raw := target - oldP
+    oldP + (if raw < room then raw else room)
+  else
+    let raw := oldP - target
+    let s := if raw < room then raw else room
+    if oldP > s then oldP - s else 1
+
+theorem ite_lt_toNat (a b : UInt64) : (if a < b then a else b).toNat = min a.toNat b.toNat := by
+  split
+  · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
+  · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
+
+/-- **L3 (`reserveTargetU_dist`)**: the runtime reserved target moves the mark exactly `stepNat` (Core's clamp limited to `maxAllowed − reserve`),
+    when the budget fits the price (`maxAllowed < oldP`, no overflow: Core's `maxMoveBps ≤ 1500`). -/
+theorem reserveTargetU_dist (oldP target maxAllowed reserve : UInt64)
+    (h1 : maxAllowed.toNat < oldP.toNat) (h2 : oldP.toNat + maxAllowed.toNat < 18446744073709551616) :
+    distNat oldP.toNat (reserveTargetU oldP target maxAllowed reserve).toNat =
+      stepNat oldP.toNat target.toNat maxAllowed.toNat reserve.toNat := by
+  have hroom : (if reserve < maxAllowed then maxAllowed - reserve else 0).toNat = maxAllowed.toNat - min reserve.toNat maxAllowed.toNat := by
+    split
+    · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h
+      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; omega)]; omega
+    · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; simp; omega
+  unfold reserveTargetU stepNat distNat
+  dsimp only
+  generalize (if reserve < maxAllowed then maxAllowed - reserve else 0) = room at *
+  have hro : room.toNat ≤ maxAllowed.toNat := by omega
+  by_cases hg : oldP ≤ target
+  · have hg' : oldP.toNat ≤ target.toNat := UInt64.le_iff_toNat_le.mp hg
+    have hge : target ≥ oldP := hg
+    have hraw : (target - oldP).toNat = target.toNat - oldP.toNat := UInt64.toNat_sub_of_le _ _ hg
+    have hm := ite_lt_toNat (target - oldP) room
+    rw [hraw] at hm
+    simp only [hge, ite_true]
+    generalize (if target - oldP < room then target - oldP else room) = s at *
+    rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega)]
+    have e1 : oldP.toNat ≤ oldP.toNat + s.toNat := by omega
+    simp only [e1, hg', ite_true]
+    omega
+  · have hg' : ¬ oldP.toNat ≤ target.toNat := fun h => hg (UInt64.le_iff_toNat_le.mpr h)
+    have hge : ¬ (target ≥ oldP) := hg
+    have hlt : target.toNat < oldP.toNat := by omega
+    have hraw : (oldP - target).toNat = oldP.toNat - target.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))
+    have hm := ite_lt_toNat (oldP - target) room
+    rw [hraw] at hm
+    simp only [hge, ite_false]
+    generalize (if oldP - target < room then oldP - target else room) = s at *
+    have hgt : s < oldP := by rw [UInt64.lt_iff_toNat_lt]; omega
+    have hgt' : oldP > s := hgt
+    simp only [hgt', ite_true]
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
+    simp only [hg', ite_false]
+    split <;> omega
+
+/-- The runtime reserve: `min(pCap, owedWhole, maxAllowed/2)` (`reserveOf`). -/
+def reserveOfU (pCap oW maxAllowed : UInt64) : UInt64 :=
+  let r := if pCap < oW then pCap else oW
+  let h := maxAllowed >>> 1
+  if r < h then r else h
+
+/-- **L4 (`reserveOfU_eq`)**: the runtime reserve is `reserveOf` on the numbers. -/
+theorem reserveOfU_eq (pCap oW maxAllowed : UInt64) :
+    (reserveOfU pCap oW maxAllowed).toNat = reserveOf pCap.toNat oW.toNat maxAllowed.toNat := by
+  have hs : (maxAllowed >>> 1).toNat = maxAllowed.toNat / 2 := by
+    rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
+  have h1 := ite_lt_toNat pCap oW
+  unfold reserveOfU reserveOf
+  dsimp only
+  generalize (if pCap < oW then pCap else oW) = r at *
+  have h2 := ite_lt_toNat r (maxAllowed >>> 1)
+  rw [h2, hs, h1]
+
 def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
@@ -1097,11 +1363,22 @@ def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   -- fix round 3: a version-1 cfg (source pinned by owner program only) is never accepted after the upgrade
   SolanaM.require ((← loadU8 (AccountView.dataPtr cfg) CfgOff.version) == RELAY_VERSION) RErr.cfgMismatch
 
+/-- Fix round 4 (council r4 #3): the source types this relay registers and serves. Launcher v8 refuses Chainlink and Switchboard
+    (`notPinnable`: who controls their price cannot be pinned by account bytes), so the relay refuses them too; one policy for the
+    relay, the launcher and every consumer that reads a relay. `ci/check-identity-rule.sh` fails when the launcher's accepted set
+    differs. The `ctlState` branches for the other types are unreachable (kept so `ctlState` stays equal to the launcher's). -/
+def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2
+
+theorem relayAcceptsType_iff (t : UInt8) : relayAcceptsType t = true ↔ t = OracleAdapter.FEED_PYTH_V2 := by
+  simp [relayAcceptsType]
+
 /-- A source reading as Toly's own parser sees it: key + owner pinned, discriminator, format,
     freshness and (Pyth) feed id enforced by `OracleAdapter.parseOracleFeed` (unmodified). -/
 def readSource (cData : Ptr) (source : AccountView) (allowStale : Bool) (curSlot curTs : UInt64) :
     SolanaM (UInt64 × UInt64) := do
   let st ← loadU8 cData CfgOff.sourceType
+  -- fix round 5 (council r5 #6): Pyth only before ANY parse, on every path (InitRelay, Push, Crank), not only at creation
+  SolanaM.require (relayAcceptsType st) RErr.notPinnable
   let pin := !(← keyIsZero (cData + CfgOff.sourceFeedId))
   OracleAdapter.parseOracleFeed source
     (cData + CfgOff.sourceAccount) (cData + CfgOff.sourceOwner) (cData + CfgOff.sourceFeedId)
@@ -1184,20 +1461,13 @@ def checkRoot (root : AccountView) (progId : Ptr) : SolanaM Ptr := do
   requireKeyEq (e + EntOff.feedAccount) (cData + CfgOff.sourceAccount) RErr.notRegistered
   requireKeyEq (e + EntOff.feedOwner) (cData + CfgOff.sourceOwner) RErr.notRegistered
   let st ← loadU8 cData CfgOff.sourceType
+  -- fix round 5 (council r5 #6): Pyth only on EVERY call, not just at creation (a cfg from an earlier build that names Chainlink / Switchboard stops)
+  SolanaM.require (relayAcceptsType st) RErr.notPinnable
   SolanaM.require ((← loadU8 e EntOff.feedType) == st) RErr.notRegistered
   if st == OracleAdapter.FEED_PYTH_V2 then
     requireKeyEq (e + EntOff.feedId) (cData + CfgOff.sourceFeedId) RErr.notRegistered
   SolanaM.require ((← loadU8 e EntOff.status) == 1) RErr.sourceRetired
   SolanaM.require ((← ctlState source st e) == 0) RErr.sourceDrift
-
-/-- Fix round 4 (council r4 #3): the source types this relay registers and serves. Launcher v8 refuses Chainlink and Switchboard
-    (`notPinnable`: who controls their price cannot be pinned by account bytes), so the relay refuses them too; one policy for the
-    relay, the launcher and every consumer that reads a relay. `ci/check-identity-rule.sh` fails when the launcher's accepted set
-    differs. The `ctlState` branches for the other types are unreachable (kept so `ctlState` stays equal to the launcher's). -/
-def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2
-
-theorem relayAcceptsType_iff (t : UInt8) : relayAcceptsType t = true ↔ t = OracleAdapter.FEED_PYTH_V2 := by
-  simp [relayAcceptsType]
 
 /-- `*expectPtr` is the Pyth push-oracle price-feed PDA `[shard u16 LE, feedId, bump]` under `progPtr` (copy of Launcher v8
     `verifyPushPda`; Toly, percolator-cli src/lean/pyth.ts:62-66). Only the push program signs for that address, so only it can create
@@ -1408,6 +1678,9 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     -- r1 #2 / r2 #2: `1 ≤ minFundDt ≤ maxStaleness / 2`: the keeper must be able to refresh a flat source inside `maxStaleness`
     -- (else anyone can force WINDDOWN, Op 14), and a zero minimum would let price-unchanged cranks run every slot
     SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams
+    -- fix round 5 (council r5 #2, Upstream LOW): `maxMoveBps ≥ 2` (the launcher's `CANON_MIN_MOVE_BPS`): with 0 or 1 the mark cannot move at the
+    -- dt = 1 half clamp, and with `⌊oldP·maxMove/1e4⌋ = 0` Core pays 0 on every gap
+    SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) >= 2) RErr.badParams
     pubkeyCopy (cData + CfgOff.market) (AccountView.keyPtr mkt)
     storeU64 cData CfgOff.marketId (← loadU64 mData MktOff.marketId)
     storeU8  cData CfgOff.pdaBump pdaBump
@@ -1431,6 +1704,8 @@ def handlePush (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable feed) Err.invalidAccountData
   checkCfg cfg progId
   let cData := AccountView.dataPtr cfg
+  -- fix round 5 (council r5 #6): a cfg that names a type other than Pyth stops here (no parse, no write)
+  SolanaM.require (relayAcceptsType (← loadU8 cData CfgOff.sourceType)) RErr.notPinnable
   SolanaM.require ((← loadU8 cData CfgOff.mode) == 0) RErr.wrongMode
   -- R1: the halt gate comes before any read of the source and before any write.
   SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted
@@ -1595,6 +1870,8 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable mkt) Err.invalidAccountData
   checkCfg cfg progId
   let cData := AccountView.dataPtr cfg
+  -- fix round 5 (council r5 #6): a cfg that names a type other than Pyth stops here (no parse, no CPI)
+  SolanaM.require (relayAcceptsType (← loadU8 cData CfgOff.sourceType)) RErr.notPinnable
   SolanaM.require ((← loadU8 cData CfgOff.mode) == 1) RErr.wrongMode
   SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- R1 for the oracleAuth class
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
@@ -1628,21 +1905,15 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let isEmpty := oiL == 0 && oiS == 0 && rL == 0 && rS == 0
   let rawMaxMove ← loadU64 mData MktOff.maxMoveBps
   let fundingCfg ← loadU64 mData MktOff.fundingCfg
-  -- Toly's verified clamped step; `fundBps = 0` returns `(np, 0, 0)` (OA:669 needs `fundBps > 0`).
-  let (np, _, _) ← OracleAdapter.computeCrankStep oldP target rawMaxMove 0 0 curSlot lastSlot isEmpty
   let dt := if curSlot > lastSlot then curSlot - lastSlot else 0
 
-  -- Core's exact `fundCap` (SimpleOps.lean:217-229) from the same inputs Core will use.
+  -- Core's exact `fundCap` inputs (SimpleOps.lean:217-229): the move budget `maxAllowed` and Core's per-update cap `pCap` at this gap
   let halved := curSlot == lastSlot + 1 && rawMaxMove > 1
   let effMaxMove := if halved then rawMaxMove >>> 1 else rawMaxMove
   let maxAllowed ← mulDiv64 oldP effMaxMove BPS_DEN
-  let diff := if np >= oldP then np - oldP else oldP - np
-  let remBudget := if maxAllowed >= diff then maxAllowed - diff else 0
   let maxFundE6 := ((fundingCfg >>> 32) &&& 0xFFFF) * 100
   let dtCap := if dt < SLOTS_PER_8H * 10 then dt else SLOTS_PER_8H * 10
   let pCap ← if dtCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * dtCap) (POS_SCALE * SLOTS_PER_8H)
-  let maxFundDelta := if remBudget == 0 then 0 else pCap
-  let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
 
   -- fix round 3: the hold window is `holdDtOf maxStaleness = maxStaleness − max(1, maxStaleness/8)` (fix round 2: `/2`; never
   -- `minFundDt`); `capHold` = Core's per-update cap over it (the carry bound)
@@ -1666,6 +1937,19 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let carryIn := if active then carryRaw else 0
   let cW := carryIn / FUND_DEN
   let (oDir, oW, oF) ← netCarry (← loadU8 cData CfgOff.carrySign) cW (carryIn % FUND_DEN) rSign aW aF
+
+  -- price: Toly's clamped step (`fundBps = 0` returns `(np, 0, 0)`, OA:669 needs `fundBps > 0`). Fix round 5 (council r5 #1): the price
+  -- step may not take the budget Core's funding needs. Core pays `min(maxFundDelta, remBudget)` and 0 once the step used the whole
+  -- budget, so the target is first pulled back to `oldP ± (maxAllowed − reserve)` with `reserve = min(pCap, oW)`, the whole units this
+  -- crank can send (`reserveTargetU`, `reserve_room`, `reserve_pays`). An empty market snaps (no clamp, no funding) and a zero reserve
+  -- leaves the target alone, so only a crank that owes funding moves the mark less, by at most `reserve` atoms (`reserve_lag_le`).
+  let reserve := reserveOfU pCap oW maxAllowed
+  let target' := if isEmpty || reserve == 0 then target else reserveTargetU oldP target maxAllowed reserve
+  let (np, _, _) ← OracleAdapter.computeCrankStep oldP target' rawMaxMove 0 0 curSlot lastSlot isEmpty
+  let diff := if np >= oldP then np - oldP else oldP - np
+  let remBudget := if maxAllowed >= diff then maxAllowed - diff else 0
+  let maxFundDelta := if remBudget == 0 then 0 else pCap
+  let fundCap := if maxFundDelta < remBudget then maxFundDelta else remBudget
   -- fix round 4 (council r4 #5): the split is the pure `fundSplitU` (`fundSplitU_eq`: = `fundStep` with bound `carryMaxW`)
   let (fundE6, _, carryStore) := fundSplitU oW oF fundCap carryMaxW
   let carryOut := if active then carryStore else 0
@@ -1673,7 +1957,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
 
   -- crank gate (`gateRefuses`): a price-unchanged crank before `minFundDt` is refused; a crank whose new whole units
   -- (`need`) Core's per-update cap cannot pay is refused before `holdDt`, unless it is exempt (`gateExempt`): the price step is
-  -- the tighter limit or Core cannot pay one unit even over the whole hold window.
+  -- the tighter limit (only when `maxAllowed < pCap` since round 5) or Core cannot pay one unit even over the whole hold window.
   let minDt ← loadU64 cData CfgOff.minFundDt
   let need := if oW > cW then oW - cW else 0
   -- fix round 4 (council r4 #2, #5): the gate is the pure `gateRefusesU` (`gateRefusesU_eq`: = `gateRefuses`); a halved dt = 1
