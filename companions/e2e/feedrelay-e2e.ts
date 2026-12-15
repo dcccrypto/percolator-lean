@@ -126,7 +126,7 @@ async function main() {
   const guardian = Keypair.generate(), stranger = Keypair.generate(), alice = Keypair.generate(), bob = Keypair.generate();
   await sendAndConfirmTransaction(conn, new Transaction().add(
     SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: guardian.publicKey, lamports: 50_000_000 }),
-    SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: stranger.publicKey, lamports: 50_000_000 })), [funder], { commitment: "confirmed" });
+    SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: stranger.publicKey, lamports: 200_000_000 })), [funder], { commitment: "confirmed" });
 
   // ---------------- C0: Core ELF on chain == Toly's certified mainnet bytes (no Core change)
   {
@@ -185,7 +185,9 @@ async function main() {
   // ID (fix round 3, LTV r3 veto #2 + launcher r3 #1/#2): every source kind is pinned by IDENTITY through THE relay root
   // =========================================================================================================
   const SB_AGE = 50n; // Switchboard / Chainlink: slots
-  await expectFail("ID1.register-not-registrar", [registerSource(RP, { registrar: stranger.publicKey, source: src.publicKey, sourceType: SOURCE_PYTH_V2 })], [stranger], RERR.notRegistrar, "a stranger registers a source");
+  { const fresh = await newSource(); await writeSource(fresh.publicKey, 100_040_000n); // fresh + valid: only the registrar check stops it
+    await expectFail("ID1.register-not-registrar", [registerSource(RP, { registrar: stranger.publicKey, source: fresh.publicKey, sourceType: SOURCE_PYTH_V2, shard: fresh.shard, bump: fresh.bump })], [stranger], RERR.notRegistrar,
+      "a stranger registers a fresh, valid push-oracle source"); }
   // ID2: Pyth -- a keypair PriceUpdateV2 (right owner, right feed id) a creator posts and alone refreshes
   { const kp = Keypair.generate().publicKey; await writeSource(kp, 100_040_000n);
     await expectFail("ID2.pyth-keypair-not-registrable", [registerSource(RP, { registrar: registrar.publicKey, source: kp, sourceType: SOURCE_PYTH_V2, shard: 0, bump: 255 })], [registrar], RERR.notPushFeed, "RegisterSource of a Pyth account that is not the push-oracle PDA of its feed id");

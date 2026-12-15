@@ -1,9 +1,9 @@
 {
- "relay": "D5y9LwJnzJozbKkbFY41J7ddRogHyjeeSMcuJmEkUyTK",
- "cfg": "FkgpmVV4Rc285c4cZ3W57dh3TD6imoKWr2PhMz7YaUEX",
- "feed": "5g2uQukDdnC6JhyfbsFHZRhKt5tdrMgcwFvZxHhm9s3P",
- "market": "6cv8uL8nbmvHbKvbCdMg8iXu2dBWV7JrkdnK3jZVKmXc",
- "market2": "54FWqgqLUwQZUBWXDJLp9QD4RCy3P4SGYHTxuX2ArdyJ",
+ "relay": "G1fhzrtcd3RtSHj1dFq4iXw9ACBTXJREkPC8v5AWj6xH",
+ "cfg": "HC3qQEfGf272vxUnsNDP6NYaq3aA2Sk95uqTe5s5yw4n",
+ "feed": "AKnzN7nxmx9tS5Q3WEgSQMQcoSU6N874wyX78ytft2Z1",
+ "market": "8oinxuJrNJnfMrutyxnBT8iparbKaPxWo7u116rmTjVn",
+ "market2": "5MjA1npW42MycbLkzZHM8EkNC87jZH9uSNY1zVj18E83",
  "rows": [
   {
    "id": "C0.core-hash",
@@ -13,7 +13,7 @@
   {
    "id": "C0.relay-elf-hash",
    "ok": true,
-   "detail": "relay ELF under test sha256 e7b17f4cad99371fa450646eb587e6f99bdbc2c7bedbd60a0ecf137cc550164d (36816 B, /Users/khubair/leanmig/companions/build/feedrelay-fix2-e7b17f4c.so); on-chain programdata =="
+   "detail": "relay ELF under test sha256 e7b17f4cad99371fa450646eb587e6f99bdbc2c7bedbd60a0ecf137cc550164d (36816 B, /Users/khubair/leanmig/companions/e2e/../build/feedrelay-fix2-e7b17f4c.so); on-chain programdata =="
   },
   {
    "id": "C1.conservation-start",
@@ -28,7 +28,7 @@
   {
    "id": "ID0.init-root",
    "ok": false,
-   "detail": "InitRoot by the upgrade authority REFUSED: root FzoAjUNFxtxbTKaia7Jx888mmYyb2yBknrV9bt8ifshi owner undefined…, registrar / push program / per-type owners pinned, 0 entries"
+   "detail": "InitRoot by the upgrade authority REFUSED: root 9inRCDydU9ogWSidRyaUmo1NVBVwVa5c25zFdTSpBvJW owner undefined…, registrar / push program / per-type owners pinned, 0 entries"
   },
   {
    "id": "ID0.init-root-twice",
@@ -58,7 +58,7 @@
   {
    "id": "F2.init",
    "ok": true,
-   "detail": "cfg FkgpmVV4Rc285c4cZ3W57dh3TD6imoKWr2PhMz7YaUEX feed 5g2uQukDdnC6JhyfbsFHZRhKt5tdrMgcwFvZxHhm9s3P: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0"
+   "detail": "cfg HC3qQEfGf272vxUnsNDP6NYaq3aA2Sk95uqTe5s5yw4n feed AKnzN7nxmx9tS5Q3WEgSQMQcoSU6N874wyX78ytft2Z1: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0"
   },
   {
    "id": "F2.reinit-refused",
@@ -68,7 +68,7 @@
   {
    "id": "ID1.register-not-registrar",
    "ok": false,
-   "detail": "a stranger registers a source: refused with 123 (want 974)"
+   "detail": "a stranger registers a fresh, valid push-oracle source: refused with 123 (want 974)"
   },
   {
    "id": "ID2.pyth-keypair-not-registrable",
@@ -153,7 +153,7 @@
   {
    "id": "F3.adapter-pins-our-feed",
    "ok": true,
-   "detail": "adapter H4X8uiGnU8DDbVrd7eZS62VMSMF8Tmx4yjhMK9W2d1bT: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)"
+   "detail": "adapter 6vafYwGhFPnVJb6bzmrRZBCezn6oS3ygtUGGpCYekGjE: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)"
   },
   {
    "id": "F3.crank-before-push",
@@ -163,12 +163,12 @@
   {
    "id": "P1.push-writes-source-exactly",
    "ok": false,
-   "detail": "FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 198; pushCount 2"
+   "detail": "FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 205; pushCount 2"
   },
   {
    "id": "P2.adapter-crank-reads-our-feed",
    "ok": true,
-   "detail": "Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 199"
+   "detail": "Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 206"
   },
   {
    "id": "P3.wrong-source-account",
@@ -298,7 +298,7 @@
   {
    "id": "FR-S1.init-mode1",
    "ok": true,
-   "detail": "relay cfg F1TRZ3YG… mode 1 bound to market BgN1FBUo… (id 5); market.oracleAuth == PDA[\"frly\", cfg] 57YBHtSP…"
+   "detail": "relay cfg CZH22ukT… mode 1 bound to market Fk1MZmqk… (id 5); market.oracleAuth == PDA[\"frly\", cfg] 4veEjZK4…"
   },
   {
    "id": "FR-S1.Z1-empty-no-funding",
@@ -338,7 +338,7 @@
   {
    "id": "FR-S2.init-mode1",
    "ok": true,
-   "detail": "relay cfg HMDNwR72… mode 1 bound to market 6gD9cr42… (id 6); market.oracleAuth == PDA[\"frly\", cfg] HJx5nUZ2…"
+   "detail": "relay cfg 4x5gcnaf… mode 1 bound to market 5YePwtTA… (id 6); market.oracleAuth == PDA[\"frly\", cfg] FqB2CnKh…"
   },
   {
    "id": "FR-S2.Z1-empty-no-funding",
@@ -378,7 +378,7 @@
   {
    "id": "FR-D1.init-mode1",
    "ok": true,
-   "detail": "relay cfg Dnbwp2ER… mode 1 bound to market 9zevBu4p… (id 7); market.oracleAuth == PDA[\"frly\", cfg] 22KMHNZo…"
+   "detail": "relay cfg 3hrfEhff… mode 1 bound to market A9ehYUSW… (id 7); market.oracleAuth == PDA[\"frly\", cfg] 7nd7KNqE…"
   },
   {
    "id": "FR-D1.Z1-empty-no-funding",
@@ -423,7 +423,7 @@
   {
    "id": "FR-H1.core-untouched",
    "ok": true,
-   "detail": "lastOracleSlot still 536"
+   "detail": "lastOracleSlot still 543"
   },
   {
    "id": "FR-H1.unhalt-resumes",
@@ -463,7 +463,7 @@
   {
    "id": "ID7.core-untouched",
    "ok": false,
-   "detail": "lastOracleSlot still 539"
+   "detail": "lastOracleSlot still 546"
   },
   {
    "id": "ID7.mode1-fake-root",
@@ -478,7 +478,7 @@
   {
    "id": "FR-C1.init-mode1",
    "ok": true,
-   "detail": "relay cfg GA7VX4Qp… mode 1 bound to market 6NLTcrvm… (id 9); market.oracleAuth == PDA[\"frly\", cfg] G8kRXVon…"
+   "detail": "relay cfg 9DGtrTMT… mode 1 bound to market 8Eqx9ceG… (id 9); market.oracleAuth == PDA[\"frly\", cfg] ArHnTs4F…"
   },
   {
    "id": "FR-C1.Z1-empty-no-funding",
@@ -693,7 +693,7 @@
   {
    "id": "FR-L1.init-mode1",
    "ok": true,
-   "detail": "relay cfg AQtpukCm… mode 1 bound to market 7d7bMXxn… (id 22); market.oracleAuth == PDA[\"frly\", cfg] 5fWZE8yK…"
+   "detail": "relay cfg 3E1W7Vev… mode 1 bound to market 4SB97XXL… (id 22); market.oracleAuth == PDA[\"frly\", cfg] 6MTPfhF3…"
   },
   {
    "id": "FR-L1.Z1-empty-no-funding",

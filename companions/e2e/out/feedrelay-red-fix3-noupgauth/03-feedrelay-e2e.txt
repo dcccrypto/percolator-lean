@@ -1,0 +1,52 @@
+feedrelay e2e: RPC http://127.0.0.1:19420 core 5YK4xJixkgiYJPNsPZdk4L6bpCuYCnfu75RbPV4VqqM1 dex DVBxYmYs5Ui4FFme8UP6g4jZGt5tgiewxix25uUJ81pe adapter 6snTqgi9rjLT2nT2FSoKZLCALx5c4ZE5E9v7xZ7F7sgr relay 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C0.relay-elf-hash: relay ELF under test sha256 5a9358a1e8a00f8f79e74cbc35f3df78ed7c0eacbff35cd08a3a29b04b9a442e (48128 B, /Users/khubair/leanmig/companions/e2e/../build/feedrelay_noupgauth.so); on-chain programdata ==
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+FAIL ID0.init-root-not-upgrade-authority: a stranger signs InitRoot as 'authority' (would make the stranger the registrar of every source): LANDED, expected 980
+ID0.init-root error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages:
+Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn invoke [1]
+Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn consumed 1913 of 200000 compute units
+Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn failed: instruction requires an uninitialized account. 
+Logs: 
+[
+  "Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn invoke [1]",
+  "Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn consumed 1913 of 200000 compute units",
+  "Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn failed: instruction requires an uninitialized account"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details.
+FAIL ID0.init-root: InitRoot by the upgrade authority REFUSED: root HzuqqkaeZfggedZGcWjeNfJu1bmQ3UiYdiF2Ef7bhmcS owner 64bEuprn…, registrar / push program / per-type owners pinned, 0 entries
+ok   ID0.init-root-twice: a second InitRoot (root is final): refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
+ok   F1.bad-source-type: sourceType 4 is not an oracle type (1 Pyth, 2 Chainlink, 3 Switchboard): refused with 963 (want 963)
+ok   F1.pyth-needs-feed-id: a Pyth relay without a pinned feed id would accept any Pyth account: refused with 963 (want 963)
+ok   F1.zero-guardian: zero guardian: refused with 963 (want 963)
+ok   F1.feed-not-ours: FEED owned by the System program: relay could never write it: refused with 976 (want any)
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x3d0: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn invoke [1]
+Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn consumed 1313 of 205700 compute units
+Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn failed: custom program error: 0x3d0. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn invoke [1]",
+  "Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn consumed 1313 of 205700 compute units",
+  "Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn failed: custom program error: 0x3d0"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn invoke [1]
+Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn consumed 1313 of 205700 compute units
+Program 64bEuprnF8TccJj8vHykrQRedPhcUK1ywsDxcturu1Jn failed: custom program error: 0x3d0
+
+FEEDRELAY E2E: 8 ok / 3 failed (fatal)

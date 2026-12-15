@@ -495,7 +495,8 @@ theorem fundStep_cap_slack (o capCore bound : Nat) (h : o / FUND_DEN_NAT ≤ cap
 
 /-- **K6 (`fundStep_whole_nonincreasing`)**: if Core's cap covers the NEW whole units of this crank
     (`need = ⌊o/DEN⌋ - ⌊c/DEN⌋`, `c` = carry in), the carry's whole units do not grow. This is the property the crank gate
-    enforces for every crank it lets through (`gate_landed_pays_need`), so frequent cranks cannot defer funding. -/
+    enforces for every crank it lets through that is not exempt (`gate_landed_pays_need`, `gate_land_cases`), so frequent
+    cranks cannot defer funding outside the exemptions (`gateExempt`; the stated residual band is `capHold_zero_iff`). -/
 theorem fundStep_whole_nonincreasing (o c capCore bound : Nat)
     (hn : o / FUND_DEN_NAT - c / FUND_DEN_NAT ≤ capCore) :
     (fundStep o capCore bound).2 / FUND_DEN_NAT ≤ c / FUND_DEN_NAT := by
