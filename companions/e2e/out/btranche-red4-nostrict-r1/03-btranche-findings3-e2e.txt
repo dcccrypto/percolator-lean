@@ -1,0 +1,11 @@
+btranche FINDINGS-3 e2e (ABI 4): RPC http://127.0.0.1:19790 tranche 55GfRKmsL5M2Nfvc1nN6TwThhv6vT9G6EvEXBWwMFNNA fake launcher D8eJNcid5b1mbsYH78aqEx5LGRa7ttLnuk8n7cCd2g2u fake IM CZn7WS2uTwyahQYxGpoeUWPArTfwmBbi7WVQaDhjg9H3
+ok   r2-1A.cons-after-liq: sv 60.999564 + jv 0.000000 = 60.999564 vs live NAV 60.999564
+ok   r2-1A.fresh-junior-exit-takes-nothing: loss visible at slot 313; creator asks 7.0: refused 1088/refused 1088, took 0.000000
+FAIL r2-1A.fresh-senior-ticket-not-paid-ahead: bob requested after the loss (LANDED), CompleteExit before Core's charge LANDED, paid 60.000000 vs charge-first fair 45.374625 (Core then charged 79.000000)
+FAIL r2-1A.strict-refused-1089: strict cfg: CompleteExit with an open position: LANDED (want 1089)
+FAIL r2-1A.bob-leaves-at-net-once-flat: ClearDeadLeg(carol) LANDED, gate 1; bob's exit then LANDED: bob got 60.000000 in total vs charge-first fair 45.374625 (exits not blocked forever)
+FAIL r2-1A.alice-loss-pro-rata: alice 99.999000 -> 60.998954: lost 39.000046 vs fair pro-rata 24.375381
+
+families: r2-1: 2/6 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 4): 2 ok / 4 failed

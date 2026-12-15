@@ -1,0 +1,19 @@
+{
+ "abi": 4,
+ "tranche": "D3iya8cFikawysb3fp9pe3q1UBBwdLkT2dfU23QngJ7G",
+ "rows": [
+  {
+   "id": "r1-2.held-senior-ticket-cannot-fire",
+   "ok": false,
+   "detail": "bob's ticket matured at slot 283, held; bad debt visible since slot 366; CompleteExit LANDED: bob took 60.000000"
+  },
+  {
+   "id": "r1-2.senior-loss-shared-pro-rata",
+   "ok": false,
+   "detail": "bad debt 79.000000 > junior 39.999000: alice 99.999000 -> 60.998954 (lost 39.000046, pro-rata share 24.375381)"
+  }
+ ],
+ "passed": 0,
+ "failed": 2,
+ "summary": "r1-2: 0/2 RED"
+}

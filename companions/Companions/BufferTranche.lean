@@ -1,69 +1,58 @@
 /-
   Companions.BufferTranche
-  Creator first-loss tranche INSIDE a market's buffer (risk-v22.md §5.4; Khubair PROD-005: required, not optional).
+  Creator first-loss tranche INSIDE a market's buffer (risk-v22.md §5.4; Khubair PROD-005).
   A companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78) and UNMODIFIED Toly InsuranceModule (IM).
+  Design record: ~/leanmig/lanes/lean-buffertranche-design/DESIGN.md (v4).
 
   Facts it builds on (all read at the pin):
-  - Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`) and nothing else
-    (`Core/Kernels.lean:697-707`); an empty buffer winds the market down (`:810-813`).
-  - `B_m` is owned by the market's immutable `bufferAuth`, which the launcher pins to Toly's IM kind-1 pool
-    PDA (IM:444). That pool is a plain pro-rata share pool: it cannot know about tranches.
-  - So the tranche sits ABOVE the pool as a DEPOSITOR: the tranche PDA `["btrn", cfg, bump]` is the only IM
+  - Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`), and only by `Liquidate` mode 0 (ACTIVE)
+    or `ClearDeadLeg` (ACTIVE / WINDDOWN) (`Core/TradeAndLiqOps.lean:203,220,391-403`, `Core/Kernels.lean:697-707`); an empty
+    buffer winds the market down (`:810-813`). Core charges LATE: nothing bounds the time between "the loss exists" and the charge.
+  - `RESOLVED` needs zero OI, raw basis and active legs (`Core/SimpleOps.lean:294-297`), has no charge path, and is absorbing
+    (Toly `MktBufStepLaw`, `Verify/TypedBufferNavAndBounty.lean:110-115`).
+  - `B_m` is owned by the market's immutable `bufferAuth`, which the launcher pins to Toly's IM kind-1 pool PDA (IM:444). That pool
+    is a plain pro-rata share pool, so the tranche sits ABOVE it as a DEPOSITOR: the tranche PDA `["btrn", cfg, bump]` is the only IM
     depositor of this program (one IM receipt) and keeps a ledger of two classes over the NAV of that receipt:
       senior = stakers (per-user `TrancheReceipt`, shares), junior = the market creator (no shares, a value).
-  - NAV is never trusted from our own books: `V = floor(receiptShares * Market.buffer / pool.totalShares)` is
-    read live from IM + Core state, and the ledger is re-settled to it (`settle`) before and after every op,
-    so `sv + jv = V` holds after every instruction (theorem `settle_conserves`).
+  - NAV is never trusted from our own books: `V = floor(receiptShares * Market.buffer / pool.totalShares)` is read live from IM +
+    Core state, and the ledger is re-settled to it (`settle`) before and after every op, so `sv + jv = V` holds after every
+    instruction (theorem `settle_conserves`; the junior-first loss step is refined to the UInt64 runtime, `lossSplitU_refines`).
 
   Waterfall (the creator's first loss):
   - a loss (V below the books) hits JUNIOR first, down to 0, and only then SENIOR (`settle_junior_first`,
     `settle_loss_within_junior`);
-  - a gain first restores the senior deficit (`claim - sv`), then the junior deficit (`jclaim - jv`, v2), then
-    `seniorGainBps` of the rest goes to senior (staker yield) and the remainder to junior (the creator's pay);
-  - senior deposits need `(jv - jPending) * 10000 >= juniorMinBps * (sv + d)` (a real cushion, `ratio_iff`), and a
-    junior ticket may not break the same ratio, at request or at completion;
-  - every exit is a TICKET: request, wait `exitDelay` (`juniorDelay >= exitDelay` for the junior) slots, complete
-    within `exitWindow` slots or the ticket expires (v2). The shares keep absorbing losses while pending; the moment a
-    leaver stops being exposed is fixed `delay` slots ahead to within `exitWindow` slots (`ticket_no_standing_option`), so
-    a matured ticket cannot be held as a standing option and fired when bad debt becomes visible. A senior exit pays
-    `min(value now, value at request)` (`senior_exit_capped`); a junior request must already leave the cushion intact.
+  - a gain first restores the senior deficit (`claim - sv`), then the junior deficit (`jclaim - jv`), then `seniorGainBps` of the
+    rest goes to senior (staker yield) and the remainder to junior (the creator's pay);
+  - senior deposits need `jv * 10000 >= juniorMinBps * (sv + d)` (`ratio_iff`) and no open senior deficit (council r1 #3).
 
-  v2 (council lean-buffertranche-r1, all 7 findings): ticket expiry window + value cap (#1, #2); Init floors
-  `juniorMinBps >= 1000`, `exitDelay >= 20`, `juniorDelay >= exitDelay`, `1 <= exitWindow <= exitDelay/4` (#1); the
-  DepositSenior cushion ignores junior capital queued to leave; no senior deposit while the senior class has an open
-  deficit (#3); Core / IM / launcher program ids pinned once per cluster by the upgrade authority (`InitPins`, #4);
-  direct IM stakers in the same pool never leave the tranche below a tranche-only pool (`foreign_stakers_never_hurt`, #5);
-  multi-step and exit-timing theorems (#6); gains restore the junior after the senior deficit, and no longer accrue to the
-  dead shares once every staker left (#7).
+  v4 (council lean-buffertranche-r3; r1-r3 all failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
+  - The JUNIOR is a bond that cannot leave while Core can still charge the buffer (op 7 `JuniorWithdraw`, error 1088). It leaves
+    only when the pinned market is `final` (RESOLVED, or no longer the pool's live Core market): any amount; or `flat` (zero OI, raw
+    basis and active legs): down to the cushion. The gate is O(1) reads (`gateCode`, theorems `gate_open_iff`,
+    `gate_nonzero_no_open_position`, `gate_final_only`; handler-level `BufferTrancheVerify.junior_withdraw_gated`). So every loss that
+    exists on chain, charged or not, meets the WHOLE junior when Core charges it. No ticket, no sweep.
+  - STAKERS keep v2 tickets: request, wait `exitDelay`, complete within `exitWindow` or expire (`ticket_no_standing_option`), paid
+    `min(live share, claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`) - Toly's IM exit rule one level
+    up. Fixed account lists; never refused for a pending loss. While the junior has value a staker exit costs the stayers nothing
+    (`exit_before_charge_within_junior`). A charge LARGER than the whole junior: its excess is shared by the stakers present when Core
+    charges it, so a staker who left before it escaped at most their pro-rata share of the excess (`exit_before_charge_bound`).
+  - `exitMode` (cfg, chosen at Init): 0 live (default, as above); 1 strict: staker exits also complete only when the market is final
+    or flat (1089), so nobody at all exits ahead of an uncharged loss, at the price of staker liquidity while positions are open.
+  - Removed: the v3 portfolio sweep, net view, oracle gate (errors 1084-1087 retired) and the v1-v3 junior ticket (ops 8, 9).
+  Kept from v2/v3: ticket expiry window + value cap (r1 #1/#2), Init floors, deficit-open refusal (r1 #3), pinned program ids with a
+  canonical-bump pins singleton (r1 #4, r2 #5), junior deposit fills the open junior deficit (r2 #2), claim-share cap (r2 #6).
 
-  v3 (council lean-buffertranche-r2, veto: a FRESH ticket opened after bad debt is visible still exited before Core charged it).
-  Core charges a bankrupt leg's shortfall to `Market.buffer` only when the leg is settled by Liquidate mode 0 / ClearDeadLeg
-  (`Core/Kernels.lean:793-822`), and nothing bounds how long that takes. So no delay can protect the stayers, and v3 stops reading
-  the uncharged buffer as the value. Every payout and every cushion check (CompleteExit, JuniorRequest, JuniorComplete,
-  DepositSenior) uses the NET view: the books as they will be once Core charges the market's pending shortfall, junior first
-  (`netView`, theorems `net_view_junior_first`, `senior_exit_commutes_with_charge`, `junior_exit_commutes_with_charge`,
-  `net_cushion_survives_charge`). The pending shortfall is Core's own figure: per open leg `max(0, loss - posPnl - capital -
-  lockedMm)` (`settleFirewallLoss`, `Kernels.lean:761-781`), summed over trailing Core portfolios that must hold ALL of the market's
-  open legs (`== Market.activeLegs`, else 1084). A pending loss never blocks an exit, it only prices it. Exits complete only on a
-  fresh oracle while the market is ACTIVE (1086); anyone can wind down a stale market (`Core/SimpleOps.lean:272-284`). Also: a
-  senior deposit is refused while the pending loss reaches into the senior class (1085); the exit cap is the claim share at
-  request (r2 #6); a junior deposit first fills the open junior deficit (r2 #2); InitPins and InitTranche accept only the canonical
-  pins PDA (r2 #5).
-
-  Limits (documented, not hidden): the IM pool must have cooldown 0 and withdraw delay 0 (its single receipt per depositor
-  cannot queue many users; the delay lives here), so direct IM stakers exit instantly (they are never counted as
-  protection); the sweep must fit in one transaction (about 45 portfolios on CompleteExit, 64 account keys minus the fixed
-  ones), so above that many open legs exits and senior deposits wait until legs close; shared free capital is counted in full
-  as in Core's bankrupt probe (`TradeAndLiqOps.lean:97-111`), so a loss another market's leg later takes from that capital is
-  priced when that leg settles; a price move not yet cranked inside the ticket delay is still the leaver's exposure (bounded by
-  exitWindow / (delay + exitWindow)); one pending exit per receipt; cfg is immutable after init; the junior is exactly the
-  launcher record's creator; no proof that the UInt64 runtime equals the Nat model (tested).
+  Limits (documented, not hidden): the IM pool must have cooldown 0 and withdraw delay 0 (the delay lives here), so direct IM
+  stakers on the same pool keep Toly's rules (never counted as protection, `foreign_stakers_never_hurt`); in live mode the excess of
+  a loss larger than the whole junior is shared at charge time (above); the creator's junior is a market-life bond (free above the
+  cushion whenever the market is flat, all at resolution); the flat test trusts Core's five counters, which Core itself trusts for
+  ResolveMarket / CloseAccount; one pending exit per receipt; cfg is immutable after init; the junior is exactly the launcher
+  record's creator.
 
   Instructions (1-byte opcode):
    0 InitTranche   1 DepositSenior   2 DepositJunior   3 Sync (permissionless)
    4 RequestExit   5 CompleteExit    6 CancelExit
-   7 JuniorRequestExit   8 JuniorCompleteExit   9 JuniorCancelExit   10 CloseReceipt   11 InitPins (v2)
-  v3 trailing accounts (the sweep): CompleteExit `15..`, JuniorRequest `5..`, JuniorComplete `14..`, DepositSenior `15..`.
+   7 JuniorWithdraw (v4)   10 CloseReceipt   11 InitPins
 -/
 import LeanSVM
 import LeanSVM.Token2022
@@ -396,13 +385,13 @@ theorem ticket_no_standing_option (r D W s : Nat) (h : ticketLive (r + D) W s) :
 theorem ticket_expired (unlock W s : Nat) (h : unlock + W < s) : ¬ ticketLive unlock W s := by
   unfold ticketLive; omega
 
-/-- Init floors (v2): a real cushion, a delay, the junior never faster than the seniors, a window a quarter of the delay at most. -/
-def paramsOk (minBps exitDelay juniorDelay window : Nat) : Prop :=
-  1000 ≤ minBps ∧ minBps ≤ 10000 ∧ 20 ≤ exitDelay ∧ exitDelay ≤ juniorDelay ∧ 1 ≤ window ∧ 4 * window ≤ exitDelay
+/-- Init floors: a real cushion, a delay, a window a quarter of the delay at most (v4: the junior has no ticket, see op 7). -/
+def paramsOk (minBps exitDelay window : Nat) : Prop :=
+  1000 ≤ minBps ∧ minBps ≤ 10000 ∧ 20 ≤ exitDelay ∧ 1 ≤ window ∧ 4 * window ≤ exitDelay
 
-/-- **THEOREM 15 (`params_junior_not_faster`)**: under the Init floors the junior's earliest exit is never earlier, and its
-    latest never later relative to its own unlock, than a senior ticket requested in the same slot. -/
-theorem params_junior_not_faster (m e j w r : Nat) (h : paramsOk m e j w) : r + e ≤ r + j ∧ 0 < m ∧ 0 < e := by
+/-- **THEOREM 15 (`params_window_inside_delay`)**: under the Init floors a ticket's completion window is at most a quarter of its
+    delay, so a leaver is exposed for at least 80% of the time between request and the end of the window. -/
+theorem params_window_inside_delay (m e w : Nat) (h : paramsOk m e w) : 0 < m ∧ 0 < e ∧ 5 * w ≤ e + w := by
   unfold paramsOk at h; omega
 
 /-- Senior exit (v2): pay the smaller of the live value and the value snapshotted at request (`cap`); the claim is cut pro
@@ -433,11 +422,6 @@ theorem senior_exit_capped (x SS sv claim cap : Nat) (hx : x ≤ SS) (hSS : 0 < 
 theorem deposit_no_deficit (sv claim credit : Nat) (hinv : sv ≤ claim) (hno : claim ≤ sv) :
     claim + credit - (sv + credit) = 0 := by omega
 
-/-- **THEOREM 18 (`junior_exit_keeps_cushion`)**: a junior exit pays at most `min(pending, jv)` and, when it lands, the
-    cushion still holds against the senior value (the runtime refuses it otherwise). -/
-theorem junior_exit_keeps_cushion (pend jv sv minBps : Nat) (h : ratioOk (jv - min pend jv) sv minBps) :
-    min pend jv ≤ jv ∧ sv * minBps ≤ (jv - min pend jv) * 10000 := ⟨Nat.min_le_right _ _, h⟩
-
 /-- **THEOREM 19 (`foreign_stakers_never_hurt`, finding #5)**: direct IM stakers in the same pool never leave the tranche worse
     off than a tranche-only pool. `n` shares (tranche + dead) back `B`; `f` foreign shares back `Bf` at the same price
     (`Bf * n = f * B`); a charge `c ≤ B` lands. If the foreigners stayed, the tranche's `t` shares are worth at least what they
@@ -458,16 +442,13 @@ theorem foreign_stakers_never_hurt (t n f B Bf c : Nat) (hn : 0 < n) (hp : Bf * 
     _ ≤ t * ((B + Bf - c) * n) / n := Nat.div_le_div_right (Nat.mul_le_mul_left t key)
     _ = t * (B + Bf - c) := by rw [← Nat.mul_assoc, Nat.mul_div_cancel _ hn]
 
-/-! #### v3 (council lean-buffertranche-r2): value every payout and cushion on the NET view, net of the pending bad debt
+/-! #### v4 (council lean-buffertranche-r3): no pricing of uncharged losses; the junior is locked while a charge is possible
 
-  Core charges bad debt to `Market.buffer` only when a bankrupt leg is settled by Liquidate mode 0 / ClearDeadLeg
-  (`Core/Kernels.lean:793-822`), so between "the loss exists on chain" and "the buffer is charged" the gross NAV overstates
-  both classes. v3 keeps the books on the gross NAV (`sv + jv = V`) and prices every exit, every junior request and every
-  cushion check on `netView L p = settle L (V - p)`, where `p` is the tranche's share of the market's pending shortfall
-  (proven complete against `Market.activeLegs`, runtime `pendingDebt`). -/
-
-/-- The books as they will be once Core charges a pending loss `p` (junior first). -/
-def netView (hs : Bool) (g : Nat) (L : Led) (p : Nat) : Led := settle hs g L (L.sv + L.jv - p)
+  v3 priced exits net of a "pending" loss that it estimated from a sweep of portfolios; r3 showed the estimate is wrong under
+  cross-market capital and cannot fit in one transaction (DESIGN.md §1). v4 prices nothing that Core has not charged. Instead the
+  junior cannot leave while a charge is possible (runtime gate `gateCode`, theorems `gate_*` below the constants), so whatever
+  loss exists on chain meets the WHOLE junior when Core charges it. The theorems here say what that buys the stakers, with the
+  charge `c` as the scenario (any later Core charge), not as a price input. -/
 
 /-- Closed form of a settle on a loss `p` (`p = 0` included). -/
 theorem settle_loss_eq (hs : Bool) (g : Nat) (L : Led) (p : Nat) (hp : p ≤ L.sv + L.jv) :
@@ -484,65 +465,70 @@ theorem settle_loss_eq (hs : Bool) (g : Nat) (L : Led) (p : Nat) (hp : p ≤ L.s
     have e1 : L.sv + L.jv - (L.sv + L.jv - p) = p := by omega
     simp only [e1]
 
-/-- **THEOREM 20 (`net_view_junior_first`)**: the net view takes a pending loss from the junior first. A pending loss that fits in
-    the junior leaves the senior value untouched; otherwise the junior is 0 in the net view. -/
-theorem net_view_junior_first (hs : Bool) (g : Nat) (L : Led) (p : Nat) (hp : p ≤ L.sv + L.jv) :
-    (netView hs g L p).sv + (netView hs g L p).jv = L.sv + L.jv - p ∧
-    (p ≤ L.jv → (netView hs g L p).sv = L.sv ∧ (netView hs g L p).jv = L.jv - p) ∧
-    (L.jv < p → (netView hs g L p).jv = 0) := by
-  unfold netView; rw [settle_loss_eq hs g L p hp]; simp only
-  refine ⟨by omega, fun h => ⟨by omega, by omega⟩, fun h => by omega⟩
+/-- **THEOREM 20 (`exit_before_charge_within_junior`)**: a staker who leaves BEFORE Core charges a loss `c` that fits in the junior
+    costs the stayers nothing and gets exactly what they would get after the charge. Exit first: the books drop `out` from `sv`, then
+    the charge settles. Charge first: the charge settles, the senior value is untouched (so the same `out = x * sv / SS` is paid),
+    then the books drop `out`. Both orders end with the same senior and junior values. -/
+theorem exit_before_charge_within_junior (hs : Bool) (g : Nat) (L : Led) (c out : Nat) (hc : c ≤ L.jv) (_hout : out ≤ L.sv) :
+    (settle hs g L (L.sv + L.jv - c)).sv = L.sv ∧
+    (settle hs g ⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ (L.sv - out + L.jv - c)).sv = (settle hs g L (L.sv + L.jv - c)).sv - out ∧
+    (settle hs g ⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ (L.sv - out + L.jv - c)).jv = (settle hs g L (L.sv + L.jv - c)).jv := by
+  have h1 := settle_loss_eq hs g L c (by omega)
+  have h2 := settle_loss_eq hs g ⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ c (by show c ≤ L.sv - out + L.jv; omega)
+  have m1 : min L.jv c = c := Nat.min_eq_right hc
+  simp only [m1] at h1 h2
+  rw [h1, h2]
+  exact ⟨by simp, by simp, rfl⟩
 
-/-- **THEOREM 21 (`senior_exit_commutes_with_charge`, r2 veto)**: a senior who leaves BEFORE Core charges a pending loss `p` and a
-    senior who leaves AFTER get exactly the same, and so do the stayers. The leaver burns `x` of `SS` shares at the net value
-    (`out = x * netSv / SS`, the runtime's `min` with the cap only lowers it further); the books drop `out` from `sv`; then the
-    charge lands (`settle` to the lower NAV). The result equals "charge first, then exit": nobody exits ahead of a loss that is on
-    chain, fresh or held ticket alike. -/
-theorem senior_exit_commutes_with_charge (hs : Bool) (g : Nat) (L : Led) (p out : Nat) (hp : p ≤ L.sv + L.jv)
-    (hout : out ≤ (netView hs g L p).sv) :
-    (settle hs g ⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ (L.sv - out + L.jv - p)).sv = (netView hs g L p).sv - out ∧
-    (settle hs g ⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ (L.sv - out + L.jv - p)).jv = (netView hs g L p).jv := by
-  have hN := settle_loss_eq hs g L p hp
-  unfold netView at hout ⊢; rw [hN] at hout ⊢; simp only at hout ⊢
-  have hp2 : p ≤ (⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ : Led).sv + (⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ : Led).jv := by
-    show p ≤ (L.sv - out) + L.jv; omega
-  have := settle_loss_eq hs g ⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ p hp2
-  simp only at this; rw [this]; simp only
-  have m1 := Nat.min_le_left L.jv p; have m2 := Nat.min_le_right L.jv p
-  have m3 : min L.jv p = L.jv ∨ min L.jv p = p := by omega
-  have m4 := Nat.min_le_left (L.jv - out) p; have m5 := Nat.min_le_right (L.jv - out) p
-  have m6 : min (L.jv - out) p = L.jv - out ∨ min (L.jv - out) p = p := by omega
-  generalize min L.jv p = m at *
-  generalize min (L.jv - out) p = m' at *
-  constructor <;> first | omega | trivial
+/-- floor rounding: `a/n - b/n ≤ (a-b)/n + 1` written additively. -/
+theorem div_split_le (a b n : Nat) (hn : 0 < n) : (a + b) / n ≤ a / n + b / n + 1 := by
+  have q1 := Nat.div_mul_le_self (a + b) n
+  have q2 := Nat.lt_div_mul_add (a := a) hn
+  have q3 := Nat.lt_div_mul_add (a := b) hn
+  have key : (a + b) / n * n < (a / n + b / n + 2) * n := by
+    rw [Nat.add_mul, Nat.add_mul]; omega
+  have := Nat.lt_of_mul_lt_mul_right key
+  omega
 
-/-- **THEOREM 22 (`junior_exit_commutes_with_charge`, r2 veto / Risk R2)**: the same for the creator. The junior pays out
-    `out <= netJv` (the runtime pays `min(pending, netJv)`); then the charge lands. Seniors end exactly where they would if Core had
-    charged first: the creator can never take value that a pending loss already claims. -/
-theorem junior_exit_commutes_with_charge (hs : Bool) (g : Nat) (L : Led) (p out : Nat) (hp : p ≤ L.sv + L.jv)
-    (hout : out ≤ (netView hs g L p).jv) :
-    (settle hs g ⟨L.sv, L.claim, L.jv - out, L.jclaim⟩ (L.sv + (L.jv - out) - p)).sv = (netView hs g L p).sv ∧
-    (settle hs g ⟨L.sv, L.claim, L.jv - out, L.jclaim⟩ (L.sv + (L.jv - out) - p)).jv = (netView hs g L p).jv - out := by
-  have hN := settle_loss_eq hs g L p hp
-  unfold netView at hout ⊢; rw [hN] at hout ⊢; simp only at hout ⊢
-  have hp2 : p ≤ (⟨L.sv, L.claim, L.jv - out, L.jclaim⟩ : Led).sv + (⟨L.sv, L.claim, L.jv - out, L.jclaim⟩ : Led).jv := by
-    show p ≤ L.sv + (L.jv - out); omega
-  have := settle_loss_eq hs g ⟨L.sv, L.claim, L.jv - out, L.jclaim⟩ p hp2
-  simp only at this; rw [this]; simp only
-  have m1 := Nat.min_le_left L.jv p; have m2 := Nat.min_le_right L.jv p
-  have m3 : min L.jv p = L.jv ∨ min L.jv p = p := by omega
-  have m4 := Nat.min_le_left (L.jv - out) p; have m5 := Nat.min_le_right (L.jv - out) p
-  have m6 : min (L.jv - out) p = L.jv - out ∨ min (L.jv - out) p = p := by omega
-  generalize min L.jv p = m at *
-  generalize min (L.jv - out) p = m' at *
-  constructor <;> first | omega | trivial
-
-/-- **THEOREM 23 (`net_cushion_survives_charge`)**: a cushion check passed on the net view still holds after the charge lands
-    (the net view IS the post-charge books), so a senior deposit or junior exit admitted by v3 cannot leave the seniors with
-    less protection than `juniorMinBps` once Core catches up. -/
-theorem net_cushion_survives_charge (hs : Bool) (g : Nat) (L : Led) (p minBps : Nat)
-    (h : ratioOk (netView hs g L p).jv (netView hs g L p).sv minBps) :
-    ratioOk (settle hs g L (L.sv + L.jv - p)).jv (settle hs g L (L.sv + L.jv - p)).sv minBps := h
+/-- **THEOREM 21 (`exit_before_charge_bound`)**: the residual, stated exactly. If the charge `c` is larger than the whole junior,
+    the excess `e = c - jv` reaches the seniors. A staker who left before the charge was paid `out = x * sv / SS`; had they stayed
+    they would have been paid `x * (sv - e) / SS`. Charge first, the seniors hold `sv - e`; exit first, the stayers keep
+    `sv - out - e`. The leaver's escape `out - x * (sv - e) / SS` is at most their pro-rata share of the excess, `x * e / SS`,
+    plus one atom of rounding; with `c ≤ jv` it is 0 (theorem 20). This is Toly's IM kind-1 rule (#167) applied to the excess
+    over the creator's junior; strict cfgs (`exitMode = 1`) refuse such an exit instead. -/
+theorem exit_before_charge_bound (hs : Bool) (g : Nat) (L : Led) (c x SS : Nat) (hSS : 0 < SS) (hx : x ≤ SS)
+    (hj : L.jv < c) (hc : c ≤ L.sv + L.jv) :
+    (settle hs g L (L.sv + L.jv - c)).sv = L.sv - (c - L.jv) ∧
+    (settle hs g ⟨L.sv - x * L.sv / SS, L.claim, L.jv, L.jclaim⟩ (L.sv - x * L.sv / SS + L.jv - c)).sv =
+      L.sv - x * L.sv / SS - (c - L.jv) ∧
+    x * (L.sv - (c - L.jv)) / SS ≤ x * L.sv / SS ∧
+    x * L.sv / SS - x * (L.sv - (c - L.jv)) / SS ≤ x * (c - L.jv) / SS + 1 := by
+  have hr : x * L.sv / SS ≤ L.sv := by
+    apply Nat.div_le_of_le_mul
+    exact Nat.mul_le_mul_right _ hx
+  have h1 := settle_loss_eq hs g L c hc
+  have m1 : min L.jv c = L.jv := Nat.min_eq_left (Nat.le_of_lt hj)
+  simp only [m1] at h1
+  rw [h1]
+  refine ⟨rfl, ?_, Nat.div_le_div_right (Nat.mul_le_mul_left x (Nat.sub_le _ _)), ?_⟩
+  · generalize x * L.sv / SS = o at hr ⊢
+    have harg : L.sv - o + L.jv - c = (L.sv - o + L.jv) - min c (L.sv - o + L.jv) := by omega
+    rw [harg]
+    have h2 := settle_loss_eq hs g ⟨L.sv - o, L.claim, L.jv, L.jclaim⟩ (min c (L.sv - o + L.jv))
+      (by show min c (L.sv - o + L.jv) ≤ L.sv - o + L.jv; omega)
+    simp only at h2
+    rw [h2]
+    simp only [Nat.min_def]
+    (repeat' split) <;> omega
+  · have he : c - L.jv ≤ L.sv := by omega
+    have hsplit : x * L.sv = x * (L.sv - (c - L.jv)) + x * (c - L.jv) := by
+      rw [← Nat.mul_add]; congr 1; omega
+    have := div_split_le (x * (L.sv - (c - L.jv))) (x * (c - L.jv)) SS hSS
+    rw [← hsplit] at this
+    generalize x * L.sv / SS = A at this ⊢
+    generalize x * (L.sv - (c - L.jv)) / SS = B at this ⊢
+    generalize x * (c - L.jv) / SS = C at this ⊢
+    omega
 
 /-- Junior deposit (v3, council r2 #2): the credit first fills the open junior deficit, `jclaim' = max(jclaim, jv + credit)`. -/
 def juniorDeposit (L : Led) (credit : Nat) : Led :=
@@ -585,7 +571,7 @@ def DEAD_SHARES : UInt64 := 1_000     -- first senior deposit locks these (anti-
 def MAX_DELAY : UInt64 := 1_512_000
 -- v2 Init floors (council lean-buffertranche-r1 #1; model `paramsOk`)
 def MIN_JUNIOR_BPS : UInt64 := 1_000  -- the creator's cushion is at least 10% of the senior value
-def MIN_EXIT_DELAY : UInt64 := 20     -- slots; and juniorDelay >= exitDelay, 1 <= exitWindow, 4 * exitWindow <= exitDelay
+def MIN_EXIT_DELAY : UInt64 := 20     -- slots; and 1 <= exitWindow, 4 * exitWindow <= exitDelay
 def MAGIC_BPIN : UInt32 := 0x4E495042 -- "BPIN": the program-id pins singleton
 def TAG_BPIN   : UInt32 := 0x6e707462 -- "btpn"
 /-- Rent-exempt minimum for the 104 B pins account: (128 + 104) * 3480 * 2 (CFG_RENT style of PositionCustody). -/
@@ -602,7 +588,7 @@ def EVT_DEP_JUNIOR : UInt64 := 143
 def EVT_SYNC       : UInt64 := 144
 def EVT_REQ        : UInt64 := 145
 def EVT_EXIT       : UInt64 := 146
-def EVT_JR_REQ     : UInt64 := 147
+def EVT_JR_REQ     : UInt64 := 147 -- v4: retired
 def EVT_JR_EXIT    : UInt64 := 148
 def EVT_CANCEL     : UInt64 := 149
 -- v2: event 149 is also used for InitPins (tag 2 in the second word); the 141-149 band is full
@@ -638,6 +624,9 @@ namespace BErr
   def lossPending    : UInt64 := 1085 -- senior deposit while a pending (uncharged) loss reaches into the senior class
   def staleOracle    : UInt64 := 1086 -- exit completion while the ACTIVE market's oracle is stale (anyone may wind it down)
   def badPortfolio   : UInt64 := 1087 -- a trailing account is not a Core portfolio of this dex (or is a duplicate)
+  -- v4 (council lean-buffertranche-r3): 1084-1087 are retired (no sweep, no oracle gate); no v4 path raises them
+  def juniorLocked   : UInt64 := 1088 -- junior withdrawal while Core can still charge the buffer (open positions, not resolved)
+  def seniorLocked   : UInt64 := 1089 -- strict cfg (exitMode 1): staker exit completion while the market is not final or flat
 end BErr
 
 /-! ### Exact byte offsets: `TrancheCfg` (480 B), `TrancheReceipt` (104 B), `Pins` (104 B); v2 appended fields -/
@@ -661,19 +650,19 @@ namespace CfgOff
   def seniorGainBps : UInt64 := 360
   def juniorMinBps  : UInt64 := 368
   def exitDelay     : UInt64 := 376
-  def juniorDelay   : UInt64 := 384
+  def exitMode      : UInt64 := 384 -- v4 (was juniorDelay): 0 = live staker exits, 1 = strict (final or flat only)
   def minDeposit    : UInt64 := 392
   def sv            : UInt64 := 400 -- senior class value (tokens)
   def claim         : UInt64 := 408 -- senior claim (restore target), sv <= claim
   def jv            : UInt64 := 416 -- junior value
   def seniorShares  : UInt64 := 424 -- includes DEAD_SHARES once seeded
-  def jPending      : UInt64 := 432 -- junior exit ticket amount
-  def jUnlock       : UInt64 := 440
+  def jPending      : UInt64 := 432 -- v4: unused, always 0 (the v1-v3 junior ticket is gone)
+  def jUnlock       : UInt64 := 440 -- v4: unused, always 0
   def lastSync      : UInt64 := 448 -- slot
   -- v2
   def exitWindow    : UInt64 := 456 -- slots a matured ticket stays completable (senior and junior)
   def jclaim        : UInt64 := 464 -- junior restore target, jv <= jclaim
-  def jReqSlot      : UInt64 := 472 -- slot of the junior ticket request
+  def jReqSlot      : UInt64 := 472 -- v4: unused, always 0
 end CfgOff
 
 namespace RecOff
@@ -778,11 +767,10 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
   SolanaM.require ((← loadU32 (AccountView.dataPtr rec) RecOff.magic) == MAGIC_BREC) PErr.invalidMagic
   requireKeyEq (AccountView.dataPtr rec + RecOff.cfg) (AccountView.keyPtr cfg) BErr.pinMismatch
 
-/-- Live NAV of the tranche's IM position: `floor(receiptShares * (Market.buffer - min(charge, buffer)) / pool.totalShares)`
-    (v3: `charge` = the market's pending shortfall for the net view, 0 for the gross NAV).
+/-- Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
     0 if the receipt is not yet initialised, or the market account is not a live Core market of the pool's id
     (the IM rule, IM:703-711: worthless shares can always be burnt). -/
-@[noinline] def liveNavNet (pool imRec mkt : AccountView) (charge : UInt64) : SolanaM UInt64 := do
+@[noinline] def liveNav (pool imRec mkt : AccountView) : SolanaM UInt64 := do
   let pData := AccountView.dataPtr pool
   let rData := AccountView.dataPtr imRec
   if (← loadU32 rData 0) != InsuranceModule.MAGIC_INS_RECPT then return 0
@@ -794,12 +782,49 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
      (← AccountView.dataLen mkt) >= MktOff.size &&
      (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&
      (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
-    let buf ← loadU64 mData MktOff.buffer
-    mulDiv64 recSh (buf - (if charge <= buf then charge else buf)) totSh
+    mulDiv64 recSh (← loadU64 mData MktOff.buffer) totSh
   else return 0
 
-/-- The gross live NAV (v1/v2 `liveNav`): nothing taken out of the buffer. -/
-@[inline] def liveNav (pool imRec mkt : AccountView) : SolanaM UInt64 := liveNavNet pool imRec mkt 0
+/-- The loss branch of `settle` over `UInt64`, used verbatim by `applySettle`: the loss comes out of the junior first. -/
+def lossSplitU (sv jv v : UInt64) : UInt64 × UInt64 :=
+  let loss := sv + jv - v
+  let dj := if jv <= loss then jv else loss
+  (sv - (loss - dj), jv - dj)
+
+/-- **THEOREM 29 (`lossSplitU_refines`, council r1 #6 / r2 #3 / r3 #3: UInt64 = Nat for the junior-first step)**: when the books do
+    not overflow (`applySettle` checks `sv + jv` with `checkedAdd64`) and the live NAV is below them, the runtime loss split is
+    exactly the proven model's `settle` loss branch, so `settle_junior_first` / `settle_loss_within_junior` hold of the bytes the
+    program writes, not only of the Nat model. -/
+theorem lossSplitU_refines (hs : Bool) (g : Nat) (sv jv v : UInt64) (claim jclaim : Nat)
+    (hno : sv.toNat + jv.toNat < 2 ^ 64) (hlt : v.toNat < sv.toNat + jv.toNat) :
+    (lossSplitU sv jv v).1.toNat = (settle hs g ⟨sv.toNat, claim, jv.toNat, jclaim⟩ v.toNat).sv ∧
+    (lossSplitU sv jv v).2.toNat = (settle hs g ⟨sv.toNat, claim, jv.toNat, jclaim⟩ v.toNat).jv := by
+  have hadd : (sv + jv).toNat = sv.toNat + jv.toNat := by
+    rw [UInt64.toNat_add]; exact Nat.mod_eq_of_lt hno
+  have hvle : v ≤ sv + jv := by
+    rw [UInt64.le_iff_toNat_le, hadd]; omega
+  have hloss : (sv + jv - v).toNat = sv.toNat + jv.toNat - v.toNat := by
+    rw [UInt64.toNat_sub_of_le _ _ hvle, hadd]
+  unfold lossSplitU settle
+  simp only [show v.toNat < sv.toNat + jv.toNat from hlt, ↓reduceIte]
+  by_cases hj : jv ≤ sv + jv - v
+  · have hjn : jv.toNat ≤ sv.toNat + jv.toNat - v.toNat := by rw [← hloss]; exact UInt64.le_iff_toNat_le.mp hj
+    simp only [hj, ↓reduceIte]
+    have h1 : jv ≤ sv + jv - v := hj
+    have hsub : jv.toNat ≤ (sv + jv - v).toNat := UInt64.le_iff_toNat_le.mp h1
+    have hle2 : sv + jv - v - jv ≤ sv := by
+      rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ h1, hloss]; omega
+    rw [UInt64.toNat_sub_of_le _ _ hle2, UInt64.toNat_sub_of_le _ _ h1, hloss, UInt64.toNat_sub_of_le _ _ (UInt64.le_refl jv)]
+    refine ⟨?_, ?_⟩ <;> omega
+  · have hjn : ¬ jv.toNat ≤ sv.toNat + jv.toNat - v.toNat := by
+      rw [← hloss]; exact fun h => hj (UInt64.le_iff_toNat_le.mpr h)
+    simp only [hj, ↓reduceIte]
+    have hlj : sv + jv - v ≤ jv := by
+      rw [UInt64.le_iff_toNat_le, hloss]; omega
+    have hz : sv + jv - v - (sv + jv - v) = 0 := UInt64.sub_self _
+    rw [hz, UInt64.toNat_sub_of_le _ _ hlj, hloss]
+    simp only [UInt64.sub_zero]
+    refine ⟨?_, ?_⟩ <;> omega
 
 /-- Runtime mirror of `settle` (the proven model above). `hasSenior` = real senior shares exist (`seniorShares > DEAD_SHARES`,
     council r1 #7: once every staker has left, gains no longer accrue to the dead shares). Gain order: senior deficit, junior
@@ -811,10 +836,9 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
   let jclaim ← loadU64 cData CfgOff.jclaim
   let tot ← checkedAdd64 sv jv
   if v < tot then
-    let loss := tot - v
-    let dj := if jv <= loss then jv else loss
-    storeU64 cData CfgOff.jv (jv - dj)
-    storeU64 cData CfgOff.sv (← checkedSub64 sv (loss - dj))
+    let (sv', jv') := lossSplitU sv jv v   -- theorem `lossSplitU_refines`
+    storeU64 cData CfgOff.jv jv'
+    storeU64 cData CfgOff.sv sv'
   else
     let gain := v - tot
     let jdef := if jclaim > jv then jclaim - jv else 0
@@ -841,150 +865,72 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
   storeU64 cData CfgOff.lastSync (← getSlot)
   return v
 
-/-! #### v3: the market's pending (visible, uncharged) shortfall, proven complete against `Market.activeLegs`
+/-! #### v4: the market gate (council lean-buffertranche-r3; DESIGN.md §1)
 
-  A leg's loss is `ceil(rawB * (entryK - kSide) / (POS_SCALE * K_SCALE))` and Core charges the buffer
-  `max(0, loss - posPnl - capital - lockedMm)` when it is settled bankrupt (`settleFirewallLoss`, `Core/Kernels.lean:761-781`;
-  the same test as the permissionless bankrupt probe, `Core/TradeAndLiqOps.lean:97-111`). `Market.activeLegs` counts every
-  non-flat leg of the market (`creditLegRaw` / `debitLegRaw`, `Kernels.lean:862-884`; `ClearDeadLeg`, `TradeAndLiqOps.lean:425`)
-  and a portfolio holds at most one leg per market (`findOrAllocLegSlot`, `Kernels.lean:425-429`). So when the distinct trailing
-  portfolios hold exactly `activeLegs` open legs of this market, the sum below is the full pending charge. -/
+  Core charges `Market.buffer` only in `Liquidate` mode 0 (ACTIVE, `Core/TradeAndLiqOps.lean:203,220`) and `ClearDeadLeg`
+  (ACTIVE or WINDDOWN, `:391-392,403`); `RESOLVED` needs `oiLong = oiShort = rawBasisLong = rawBasisShort = activeLegs = 0`
+  (`Core/SimpleOps.lean:294-297`) and is absorbing (Toly `MktBufStepLaw`, `Verify/TypedBufferNavAndBounty.lean:110-115`).
+  So with O(1) reads of the pinned market: `final` (RESOLVED, or not the pool's live Core market any more: IM then pays 0)
+  means the buffer can never be charged again; `flat` (the same five counters at zero) means nothing can be charged until a
+  new leg opens (at `entryK = kSide`, `Kernels.lean:866-871`). Otherwise a loss may exist on chain that Core has not charged. -/
 
-/-- Copy of Core `mulHi64` (`Kernels.lean:215`). -/
-@[inline] def mulHi64 (a b : UInt64) : UInt64 :=
-  let m : UInt64 := 0xFFFFFFFF
-  let aLo := a &&& m; let aHi := a >>> 32
-  let bLo := b &&& m; let bHi := b >>> 32
-  let p0 := aLo * bLo; let p1 := aLo * bHi; let p2 := aHi * bLo; let p3 := aHi * bHi
-  let mid := (p0 >>> 32) + (p1 &&& m) + (p2 &&& m)
-  p3 + (p1 >>> 32) + (p2 >>> 32) + (mid >>> 32)
+def GATE_OPEN  : UInt8 := 0  -- open positions, not resolved: a charge is possible
+def GATE_FLAT  : UInt8 := 1  -- live market with no open position
+def GATE_FINAL : UInt8 := 2  -- RESOLVED, or no longer the pool's live Core market
 
-/-- Copy of Core `mulDiv64CeilSat` (`Kernels.lean:226-233`): the leg loss exactly as `settleAndRefreshLeg` computes it. -/
-@[noinline] def mulDiv64CeilSat (a b denom : UInt64) : SolanaM UInt64 := do
-  if mulHi64 a b >= denom then return 0xFFFFFFFFFFFFFFFF
-  let q ← mulDiv64 a b denom
-  if q == 0xFFFFFFFFFFFFFFFF then return 0xFFFFFFFFFFFFFFFF
-  if (a ||| b) <= 0xFFFFFFFF then
-    if (a * b) % denom == 0 then return q else return q + 1
-  else
-    if q * denom == a * b then return q else return q + 1
+/-- The gate decision as a pure function of the reads (used verbatim by `marketGate`; theorems `gate_*`). -/
+def gateCode (live : Bool) (status : UInt8) (oiL oiS rbL rbS act : UInt64) : UInt8 :=
+  if !live || status == STATUS_RESOLVED then GATE_FINAL
+  else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT
+  else GATE_OPEN
 
-/-- Saturating add (a hostile market can never make the sweep overflow and so block exits). -/
-@[inline] def satAdd (a b : UInt64) : UInt64 := if a + b < a then 0xFFFFFFFFFFFFFFFF else a + b
+/-- **THEOREM 26 (`gate_open_iff`)**: on the pool's live market the gate is OPEN exactly when the market is not RESOLVED and some
+    open-position counter is non-zero, i.e. exactly when Core could still charge the buffer for a leg that exists now. -/
+theorem gate_open_iff (st : UInt8) (oiL oiS rbL rbS act : UInt64) :
+    gateCode true st oiL oiS rbL rbS act = GATE_OPEN ↔
+      st ≠ STATUS_RESOLVED ∧ ¬(oiL = 0 ∧ oiS = 0 ∧ rbL = 0 ∧ rbS = 0 ∧ act = 0) := by
+  unfold gateCode GATE_OPEN GATE_FLAT GATE_FINAL
+  by_cases hs : st = STATUS_RESOLVED
+  · subst hs; simp
+  · by_cases hz : oiL = 0 ∧ oiS = 0 ∧ rbL = 0 ∧ rbS = 0 ∧ act = 0
+    · obtain ⟨h1, h2, h3, h4, h5⟩ := hz; subst h1 h2 h3 h4 h5; simp [hs]
+    · have hb : (oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0) = false := by
+        cases h1 : (oiL == 0) <;> cases h2 : (oiS == 0) <;> cases h3 : (rbL == 0) <;> cases h4 : (rbS == 0) <;>
+          cases h5 : (act == 0) <;> simp_all
+      simp [hs, hb, hz]
 
-/-! Sweep context `ctx` (56 B, stack): `0 legs`, `8 sf` (running sums), `16 mid`, `24 kLong`, `32 kShort`, `40 mktKeyPtr`,
-    `48 cData`. Loops carry only pointers and counters (lean-svm trace-spill friendly), one outlined step per leg / portfolio. -/
+/-- **THEOREM 27 (`gate_nonzero_no_open_position`)**: whenever the gate lets the creator (or a strict-cfg staker) out, Core cannot
+    charge the buffer for any leg that exists at that moment: the market is not the pool's live market any more, or it is RESOLVED
+    (absorbing, no charge path, DESIGN.md §1), or it holds no open position at all (zero OI, raw basis and active legs). -/
+theorem gate_nonzero_no_open_position (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64)
+    (h : gateCode live st oiL oiS rbL rbS act ≠ GATE_OPEN) :
+    live = false ∨ st = STATUS_RESOLVED ∨ (oiL = 0 ∧ oiS = 0 ∧ rbL = 0 ∧ rbS = 0 ∧ act = 0) := by
+  cases live
+  · exact Or.inl rfl
+  · by_cases hs : st = STATUS_RESOLVED
+    · exact Or.inr (Or.inl hs)
+    · refine Or.inr (Or.inr ?_)
+      exact Classical.byContradiction fun hz => h ((gate_open_iff st oiL oiS rbL rbS act).mpr ⟨hs, hz⟩)
 
-/-- One leg slot `lp` of a portfolio with free capital `cap`: if it is an open leg of the market, count it and add its pending
-    shortfall `max(0, loss - posPnl - capital - lockedMm)` (Core's charge, `Kernels.lean:761-781`). -/
-@[noinline] def sweepLeg (ctx lp cap : Ptr) : SolanaM Unit := do
-  let act ← loadU8 lp LegOff.active
-  let side ← loadU8 lp LegOff.side
-  if act != 0 && side != SIDE_FLAT then
-    if (← loadU64 lp LegOff.marketId) == (← loadU64 ctx 16) then
-      SolanaM.require (← pubkeyEq (lp + LegOff.market) (← loadU64 ctx 40)) BErr.badPortfolio
-      storeU64 ctx 0 ((← loadU64 ctx 0) + 1)
-      let rawB ← loadU64 lp LegOff.rawBasis
-      let kSide ← loadU64 ctx (if side == SIDE_LONG then 24 else 32)
-      let entryK ← loadU64 lp LegOff.entryK
-      if rawB > 0 && entryK > kSide then
-        let loss ← mulDiv64CeilSat rawB (entryK - kSide) (POS_SCALE * K_SCALE)
-        let avail := satAdd (satAdd (← loadU64 lp LegOff.posPnl) cap) (← loadU64 lp LegOff.lockedMm)
-        if loss > avail then
-          storeU64 ctx 8 (satAdd (← loadU64 ctx 8) (loss - avail))
+/-- **THEOREM 28 (`gate_final_only`)**: the FINAL answer (all of `jv`, no cushion) comes only from a market that can never be charged
+    again: not the pool's live market, or RESOLVED. A flat but live market answers FLAT, so the cushion is kept. -/
+theorem gate_final_only (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64)
+    (h : gateCode live st oiL oiS rbL rbS act = GATE_FINAL) : live = false ∨ st = STATUS_RESOLVED := by
+  unfold gateCode GATE_OPEN GATE_FLAT GATE_FINAL at *
+  cases live <;> by_cases hs : st = STATUS_RESOLVED <;> simp_all <;>
+    (split at h <;> simp_all)
 
-/-- All 8 leg slots of one portfolio (`fData`), from slot `idx` on. -/
-def sweepLegsLoop (ctx fData cap idx : UInt64) : SolanaM Unit := do
-  if h : idx >= MAX_LEGS then
-    return ()
-  else
-    sweepLeg ctx (fData + 144 + idx * 104) cap
-    sweepLegsLoop ctx fData cap (idx + 1)
-termination_by (MAX_LEGS - idx).toNat
-decreasing_by
-  have hlt : idx.toNat < MAX_LEGS.toNat := by
-    have : ¬ (idx >= MAX_LEGS) := h
-    exact Nat.lt_of_not_ge (fun hge => this (UInt64.le_iff_toNat_le.mpr hge))
-  have h1 : (1 : UInt64).toNat = 1 := rfl
-  have hmax : MAX_LEGS.toNat = 8 := rfl
-  have hadd : (idx + 1).toNat = idx.toNat + 1 := by
-    rw [UInt64.toNat_add, h1]; exact Nat.mod_eq_of_lt (by omega)
-  change (MAX_LEGS - (idx + 1)).toNat < (MAX_LEGS - idx).toNat
-  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)),
-      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
-  omega
-
-/-- One trailing account: a distinct Core portfolio (owner = the cfg's pinned Core, 976 B, magic PFLO, the cfg's dex); sweep its
-    legs. -/
-@[noinline] def sweepPfl (ctx : Ptr) (cur : AccountView) : SolanaM Unit := do
-  let cData ← loadU64 ctx 48
-  AccountView.requireNonDup cur BErr.badPortfolio
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr cur) (cData + CfgOff.percProg)) BErr.badPortfolio
-  SolanaM.require ((← AccountView.dataLen cur) == PflOff.size) BErr.badPortfolio
-  let fData := AccountView.dataPtr cur
-  SolanaM.require ((← loadU32 fData PflOff.magic) == MAGIC_PORTFOLIO) BErr.badPortfolio
-  SolanaM.require (← pubkeyEq (fData + PflOff.dex) (cData + CfgOff.dex)) BErr.badPortfolio
-  sweepLegsLoop ctx fData (← loadU64 fData PflOff.capital) 0
-
-/-- The `rem` trailing accounts from `cur`. -/
-def sweepLoop (ctx cur rem : UInt64) : SolanaM Unit := do
-  if h : rem > 0 then
-    sweepPfl ctx cur
-    let nxt ← AccountView.nextCursor cur
-    sweepLoop ctx nxt (rem - 1)
-  else
-    return ()
-termination_by rem.toNat
-decreasing_by
-  have hpos : 0 < rem.toNat := UInt64.lt_iff_toNat_lt.mp h
-  have h1 : (1 : UInt64).toNat = 1 := rfl
-  change (rem - 1).toNat < rem.toNat
-  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), h1]
-  omega
-
-/-- The market's pending shortfall over the `cnt` trailing portfolios from `cur`; refused (1084) unless they hold ALL of its
-    open legs (`== Market.activeLegs`). With no open leg, `cnt = 0` is a complete (empty) sweep. -/
-@[noinline] def pendingDebt (cData : Ptr) (mkt : AccountView) (cur : Ptr) (cnt : UInt64) : SolanaM UInt64 := do
+/-- Read the pinned market (same liveness test as `liveNav` and IM:703-711) and classify it with `gateCode`. Pure: no writes. -/
+@[noinline] def marketGate (pool mkt : AccountView) : SolanaM UInt8 := do
+  let pData := AccountView.dataPtr pool
   let mData := AccountView.dataPtr mkt
-  let ctx ← stackAlloc 56
-  storeU64 ctx 0 0
-  storeU64 ctx 8 0
-  storeU64 ctx 16 (← loadU64 mData MktOff.marketId)
-  storeU64 ctx 24 (← loadU64 mData MktOff.kLong)
-  storeU64 ctx 32 (← loadU64 mData MktOff.kShort)
-  storeU64 ctx 40 (AccountView.keyPtr mkt)
-  storeU64 ctx 48 cData
-  sweepLoop ctx cur cnt
-  SolanaM.require ((← loadU64 ctx 0) == (← loadU64 mData MktOff.activeLegs)) BErr.sweepIncomplete
-  loadU64 ctx 8
-
-/-- Runtime mirror of `netView` (books already settled to the gross NAV `sv + jv`): the class values once Core charges the
-    pending shortfall `d`, junior first. Returns `(svNet, jvNet)`; the books are not changed. -/
-@[noinline] def netSplit (cData : Ptr) (pool imRec mkt : AccountView) (d : UInt64) : SolanaM (UInt64 × UInt64) := do
-  let sv ← loadU64 cData CfgOff.sv
-  let jv ← loadU64 cData CfgOff.jv
-  let v ← checkedAdd64 sv jv
-  let vNet ← liveNavNet pool imRec mkt d
-  let loss := if vNet < v then v - vNet else 0
-  let dj := if jv <= loss then jv else loss
-  let ds := loss - dj
-  return (if ds <= sv then sv - ds else 0, jv - dj)
-
-/-- Settle the books to the gross NAV, then the net view over a complete sweep of the trailing portfolios. -/
-@[noinline] def syncNet (cData : Ptr) (pool imRec mkt : AccountView) (cur : Ptr) (cnt : UInt64) : SolanaM (UInt64 × UInt64) := do
-  let _ ← syncNow cData pool imRec mkt
-  let d ← pendingDebt cData mkt cur cnt
-  netSplit cData pool imRec mkt d
-
-/-- v3: an exit completes only on a fresh oracle while the market is ACTIVE (a loss hidden by a stale crank is not priced in).
-    Never blocks for good: anyone can wind down a stale market (`Core/SimpleOps.lean:272-284`), after which exits go ahead. -/
-@[noinline] def requireOracleFresh (mkt : AccountView) : SolanaM Unit := do
-  let mData := AccountView.dataPtr mkt
-  if (← loadU8 mData MktOff.status) == STATUS_ACTIVE then
-    let now ← getSlot
-    let last ← loadU64 mData MktOff.lastOracleSlot
-    let age := if now >= last then now - last else 0
-    SolanaM.require (age <= (← loadU64 mData MktOff.maxStaleness)) BErr.staleOracle
+  if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) &&
+     (← AccountView.dataLen mkt) >= MktOff.size &&
+     (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&
+     (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
+    return gateCode true (← loadU8 mData MktOff.status) (← loadU64 mData MktOff.oiLong) (← loadU64 mData MktOff.oiShort)
+      (← loadU64 mData MktOff.rawBasisLong) (← loadU64 mData MktOff.rawBasisShort) (← loadU64 mData MktOff.activeLegs)
+  else return gateCode false 0 0 0 0 0 0
 
 /-- Cushion rule at the runtime: `sv' <= floor(jv * 10000 / minBps)` (`ratio_iff`). v2: `minBps >= MIN_JUNIOR_BPS` at Init,
     so the `minBps = 0` skip below is unreachable for any v2 cfg. -/
@@ -1309,9 +1255,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     `10. staging (W)` token account of the mint owned by tranchePda, `11. imReceipt (W,S)` fresh 136 B owned by imProg,
     `12. tranchePda` (`["btrn", cfg, bump]`), `13. tokProg`, `14. pins` (v2: the program-id pins singleton; `percProg`, `imProg`
     and `launcherProg` must be the pinned ids, council r1 #4).
-    Ix data (56 B): `[0, bump, pad×6, seniorGainBps, juniorMinBps, exitDelay, juniorDelay, minDeposit, exitWindow]` (u64 each).
-    v2 floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `juniorDelay >= exitDelay`,
-    `1 <= exitWindow <= exitDelay / 4`. -/
+    Ix data (56 B): `[0, bump, pad×6, seniorGainBps, juniorMinBps, exitDelay, exitMode, minDeposit, exitWindow]` (u64 each).
+    Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;
+    v4: `exitMode` 0 (live staker exits) or 1 (strict: staker exits complete only when the market is final or flat). -/
 @[noinline] def handleInit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 15 && ix.len >= 56) Err.invalidInstructionData
@@ -1342,12 +1288,12 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let gainBps  ← loadU64 ix.ptr 8
   let minBps   ← loadU64 ix.ptr 16
   let exitDly  ← loadU64 ix.ptr 24
-  let jDly     ← loadU64 ix.ptr 32
+  let exitMode ← loadU64 ix.ptr 32
   let minDep   ← loadU64 ix.ptr 40
   let window   ← loadU64 ix.ptr 48
-  SolanaM.require (gainBps <= BPS_DEN && minBps <= BPS_DEN && exitDly <= MAX_DELAY && jDly <= MAX_DELAY && minDep >= 1)
+  SolanaM.require (gainBps <= BPS_DEN && minBps <= BPS_DEN && exitDly <= MAX_DELAY && exitMode <= 1 && minDep >= 1)
     BErr.badParams
-  SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && jDly >= exitDly && window >= 1 &&
+  SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&
     window <= (exitDly >>> 2)) BErr.badParams
   -- the canonical Core / IM / launcher of this cluster (pinned once by the upgrade authority)
   checkPins pins percProg imProg lProg progId
@@ -1409,7 +1355,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_BCFG
   storeU8  cData CfgOff.bump bump
-  storeU8  cData CfgOff.version 3
+  storeU8  cData CfgOff.version 4
   pubkeyCopy (cData + CfgOff.percProg)     (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.imProg)       (AccountView.keyPtr imProg)
   pubkeyCopy (cData + CfgOff.pool)         (AccountView.keyPtr pool)
@@ -1424,7 +1370,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   storeU64 cData CfgOff.seniorGainBps gainBps
   storeU64 cData CfgOff.juniorMinBps minBps
   storeU64 cData CfgOff.exitDelay exitDly
-  storeU64 cData CfgOff.juniorDelay jDly
+  storeU64 cData CfgOff.exitMode exitMode
   storeU64 cData CfgOff.minDeposit minDep
   storeU64 cData CfgOff.exitWindow window
   storeU64 cData CfgOff.lastSync (← getSlot)
@@ -1452,10 +1398,8 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     shares are minted at the pre-deposit class price, and the cushion `jv * 10000 >= juniorMinBps * (sv + credit)` is enforced.
     Accounts (15): `0. cfg (W)`, `1. rec (W)` fresh-or-own 96 B receipt (fresh ones sign), `2. owner (S)`, `3. srcTok (W)`,
     `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`, `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`,
-    `12. tokProg`, `13. imProg`, `14. percProg`, then (v3) `15..` every Core portfolio holding an open leg of the market (the
-    sweep). v3: refused (1085) while the pending shortfall reaches into the senior class (the newcomer would buy at a price bad
-    debt is already taking down), and the cushion is checked on the net view (theorem `net_cushion_survives_charge`).
-    Ix data (17 B): `[1, amount, minShares]`. -/
+    `12. tokProg`, `13. imProg`, `14. percProg`. v4: fixed accounts (the v3 sweep is gone; a newcomer is priced at the settled
+    class value, like an IM deposit at `B`). Ix data (17 B): `[1, amount, minShares]`. -/
 @[noinline] def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 15 && ix.len >= 17) Err.invalidInstructionData
@@ -1496,8 +1440,6 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     requireKeyEq (rData + RecOff.owner) (AccountView.keyPtr owner) BErr.notOwner
   let amount    ← loadU64 ix.ptr 1
   let minShares ← loadU64 ix.ptr 9
-  -- v3: the market's pending shortfall (complete sweep of the trailing portfolios; read-only, unchanged by the deposit)
-  let d ← pendingDebt (AccountView.dataPtr cfg) mkt (← AccountView.nextCursor percProg) (n - 15)
   let credit ← depositIm accs amount
   let cData := AccountView.dataPtr cfg
   let sv ← loadU64 cData CfgOff.sv
@@ -1527,12 +1469,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let sv' ← checkedAdd64 sv credit
   storeU64 cData CfgOff.sv sv'
   storeU64 cData CfgOff.claim (← checkedAdd64 claim credit)
-  -- v3 net view after the deposit: the pending loss must stay within the junior (nobody joins under a loss already on chain),
-  -- and the cushion counts only net junior capital that is not queued to leave (Risk r1 improvement)
-  let (svN, jvN) ← netSplit cData pool imRec mkt d
-  SolanaM.require (svN == sv') BErr.lossPending
-  let jp ← loadU64 cData CfgOff.jPending
-  requireRatio (jvN - (if jp <= jvN then jp else jvN)) svN (← loadU64 cData CfgOff.juniorMinBps)
+  -- the cushion on the settled books: `jv * 10000 >= juniorMinBps * sv'` (v4: the junior cannot be queued to leave, so all of
+  -- `jv` is cushion)
+  requireRatio (← loadU64 cData CfgOff.jv) sv' (← loadU64 cData CfgOff.juniorMinBps)
   if fresh then
     zeroWords rData 0 (RecOff.size >>> 3)
     storeU32 rData RecOff.magic MAGIC_BREC
@@ -1592,7 +1531,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     pending stay with the stayers), and the ticket can only be completed within `exitWindow` slots after it unlocks. An
     expired ticket may be replaced by a new request (full delay again).
     v3: the ticket's cap is the shares' claim share (council r2 #6: a restoration of the leaver's own loss while pending reaches
-    the leaver, gains above the claim stay with the stayers); CompleteExit pays `min(cap, net value)`.
+    the leaver, gains above the claim stay with the stayers); CompleteExit pays `min(cap, live value)`.
     Accounts (6): `0. cfg (W)`, `1. rec (W)`, `2. owner (S)`, `3. imRec`, `4. pool`, `5. mkt`. Ix data (9 B): `[4, shares]`. -/
 @[noinline] def handleRequestExit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
@@ -1621,8 +1560,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let _ ← syncNow cData pool imRec mkt
   let ss ← loadU64 cData CfgOff.seniorShares
   SolanaM.require (shares <= ss) BErr.birthMismatch
-  -- v3 (council r2 #6, model `claimCap`): the cap is the claim share at request. Pending losses need no sweep here: the payout is
-  -- `min(cap, NET value at completion)`, so every loss on chain at completion is taken whatever happened at request.
+  -- v3 (council r2 #6, model `claimCap`): the cap is the claim share at request; the payout is `min(cap, live value at completion)`.
   let cap ← mulDiv64 shares (← loadU64 cData CfgOff.claim) ss
   let unlock ← checkedAdd64 (← getSlot) (← loadU64 cData CfgOff.exitDelay)
   storeU64 rData RecOff.pending shares
@@ -1649,12 +1587,26 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   storeU64 rData RecOff.unlock 0
   storeU64 rData RecOff.capVal 0
 
+/-- The strict staker gate (v4): `cfg` is a live tranche cfg of this program, `pool` and `mkt` are its pinned pool and market, and
+    a strict cfg (`exitMode != 0`) completes a staker exit only when the market gate is not OPEN (else 1089). Only reads; it runs
+    first in `CompleteExit`, before any write (`BufferTrancheVerify.complete_exit_strict_gated`). -/
+@[noinline] def strictGateChk (cfg pool mkt : AccountView) (progId : Ptr) : SolanaM Unit := do
+  checkCfg cfg progId
+  let cData := AccountView.dataPtr cfg
+  pin pool cData CfgOff.pool BErr.pinMismatch
+  pin mkt cData CfgOff.mkt BErr.pinMismatch
+  if (← loadU64 cData CfgOff.exitMode) != 0 then
+    SolanaM.require ((← marketGate pool mkt) != GATE_OPEN) BErr.seniorLocked
+
 /-- Op 5 (`CompleteExit`): after the ticket matured, burn the pending shares for their value at the settled class price.
     Accounts (15): `0. cfg (W)`, `1. rec (W)`, `2. owner (S)`, `3. destTok (W)`, `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`,
-    `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`, `12. tokProg`, `13. imProg`, `14. percProg`, then
-    (v3) `15..` the sweep: every Core portfolio holding an open leg of the market (else 1084).
-    v3 (council r2 veto): pays `min(cap, x * svNet / SS)` where `svNet` is the senior value once Core charges the pending shortfall
-    (theorem `senior_exit_commutes_with_charge`: leaving before the charge = leaving after it), on a fresh oracle (1086).
+    `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`, `12. tokProg`, `13. imProg`, `14. percProg`.
+    Pays `min(cap, x * sv / SS)` on the settled books (Toly's IM exit rule one level up, IM:615-631, theorem `senior_exit_capped`).
+    v4: fixed accounts, never refused for a pending loss (council r3 #2). While the junior has value a charge never reaches the
+    seniors, so an exit before a charge within the junior costs the stayers nothing (`exit_before_charge_within_junior`); the
+    excess of a charge larger than the whole junior is shared by the stakers present when Core charges it
+    (`exit_before_charge_bound`). Strict cfg (`exitMode = 1`): completes only on a final or flat market (1089, `strictGateChk`, read
+    first; handler-level `BufferTrancheVerify.complete_exit_strict_gated`).
     Ix data: `[5]`. -/
 @[noinline] def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -1676,6 +1628,8 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   requireNonDup cfg; requireNonDup rec_; requireNonDup owner; requireNonDup destTok; requireNonDup staging
   requireNonDup tranchePda; requireNonDup imRec; requireNonDup pool; requireNonDup dex; requireNonDup mkt
   requireNonDup mint; requireNonDup dexVault; requireNonDup tokProg; requireNonDup imProg; requireNonDup percProg
+  -- strict cfgs: the market gate first, on the cfg's own pool and market, before any write (`complete_exit_strict_gated`)
+  strictGateChk cfg pool mkt progId
   let accs ← stackAlloc 112
   storeU64 accs 0 cfg;       storeU64 accs 8 staging;   storeU64 accs 16 tranchePda; storeU64 accs 24 imRec
   storeU64 accs 32 pool;     storeU64 accs 40 dex;      storeU64 accs 48 mkt;        storeU64 accs 56 mint
@@ -1693,15 +1647,13 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let cData := AccountView.dataPtr cfg
   requireTicketLive cData (← loadU64 rData RecOff.unlock)
   SolanaM.require (x <= (← loadU64 rData RecOff.shares)) BErr.insufficient
-  requireOracleFresh mkt
-  let (svN, _) ← syncNet cData pool imRec mkt (← AccountView.nextCursor percProg) (n - 15)
+  let _ ← syncNow cData pool imRec mkt
   let sv ← loadU64 cData CfgOff.sv
   let claim ← loadU64 cData CfgOff.claim
   let ss ← loadU64 cData CfgOff.seniorShares
   SolanaM.require (x <= ss) BErr.birthMismatch
-  -- pay min(NET live value, cap) (model `seniorExit` on the net view, theorems `senior_exit_capped`,
-  -- `senior_exit_commutes_with_charge`); the books stay gross: sv' = sv - out, the charge later lands on the stayers' books
-  let live ← mulDiv64 x svN ss
+  -- pay min(live value, cap) (model `seniorExit`, theorem `senior_exit_capped`)
+  let live ← mulDiv64 x sv ss
   let cap ← loadU64 rData RecOff.capVal
   let outVal := if live <= cap then live else cap
   let cOut ← mulDiv64 x claim ss
@@ -1720,70 +1672,33 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let _ ← syncNow cData pool imRec mkt
   log64 EVT_EXIT x outVal paid (← loadU64 cData CfgOff.sv)
 
-/-- Op 7 (`JuniorRequestExit`): the creator opens a ticket for `amount` (value, not shares). v2: the ledger is settled first,
-    `amount <= jv`, and (while real seniors exist) the cushion must hold without it; the ticket is completable only within
-    `exitWindow` slots after `juniorDelay` (>= the senior `exitDelay`), and an expired ticket may be replaced.
-    v3 (council r2 veto, Risk R2): `amount <= jvNet` and the cushion on the net view, over a complete sweep of the market's
-    portfolios: the creator can never queue value that a pending loss already claims.
-    Accounts (5+): `0. cfg (W)`, `1. owner (S)`, `2. imRec`, `3. pool`, `4. mkt`, then (v3) `5..` the sweep.
-    Ix data (9 B): `[7, amount]`. -/
-@[noinline] def handleJuniorRequest (input : Ptr) : SolanaM Unit := do
-  let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 5 && ix.len >= 9) Err.invalidInstructionData
-  let owner ← AccountView.nextCursor cfg
-  let imRec ← AccountView.nextCursor owner
-  let pool  ← AccountView.nextCursor imRec
-  let mkt   ← AccountView.nextCursor pool
-  requireNonDup cfg; requireNonDup owner; requireNonDup imRec; requireNonDup pool; requireNonDup mkt
+/-- The junior gate (v4): `cfg` is a live tranche cfg of this program, `pool` and `mkt` are the cfg's own pinned pool and market,
+    and the market gate is not OPEN (else 1088). Only reads: it is the whole precondition of a junior withdrawal and runs before any
+    write (`BufferTrancheVerify.junior_withdraw_gated`). Returns the gate (FLAT keeps the cushion, FINAL frees all of `jv`). -/
+@[noinline] def juniorGateChk (cfg pool mkt : AccountView) (progId : Ptr) : SolanaM UInt8 := do
   checkCfg cfg progId
-  SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
-  SolanaM.require (← AccountView.isSigner owner) Err.missingRequiredSignature
   let cData := AccountView.dataPtr cfg
-  pin owner cData CfgOff.juniorOwner BErr.notJuniorOwner
-  pin imRec cData CfgOff.imReceipt BErr.pinMismatch
   pin pool cData CfgOff.pool BErr.pinMismatch
   pin mkt cData CfgOff.mkt BErr.pinMismatch
-  let amount ← loadU64 ix.ptr 1
-  SolanaM.require (amount > 0) BErr.badParams
-  requireNoLiveTicket cData (← loadU64 cData CfgOff.jPending) (← loadU64 cData CfgOff.jUnlock)
-  let (svN, jvN) ← syncNet cData pool imRec mkt (← AccountView.nextCursor mkt) (n - 5)
-  SolanaM.require (amount <= jvN) BErr.insufficient
-  if (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES then
-    requireRatio (jvN - amount) svN (← loadU64 cData CfgOff.juniorMinBps)
-  let now ← getSlot
-  let unlock ← checkedAdd64 now (← loadU64 cData CfgOff.juniorDelay)
-  storeU64 cData CfgOff.jPending amount
-  storeU64 cData CfgOff.jUnlock unlock
-  storeU64 cData CfgOff.jReqSlot now
-  log64 EVT_JR_REQ amount unlock 0 0
+  let gate ← marketGate pool mkt
+  SolanaM.require (gate != GATE_OPEN) BErr.juniorLocked
+  return gate
 
-/-- Op 9 (`JuniorCancelExit`). Accounts (2): `0. cfg (W)`, `1. owner (S)`. Ix data: `[9]`. -/
-@[noinline] def handleJuniorCancel (input : Ptr) : SolanaM Unit := do
-  let (n, cfg, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 2) Err.notEnoughAccountKeys
-  let owner ← AccountView.nextCursor cfg
-  requireNonDup cfg; requireNonDup owner
-  checkCfg cfg progId
-  SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
-  SolanaM.require (← AccountView.isSigner owner) Err.missingRequiredSignature
-  let cData := AccountView.dataPtr cfg
-  pin owner cData CfgOff.juniorOwner BErr.notJuniorOwner
-  SolanaM.require ((← loadU64 cData CfgOff.jPending) > 0) BErr.nothingPending
-  storeU64 cData CfgOff.jPending 0
-  storeU64 cData CfgOff.jUnlock 0
-  storeU64 cData CfgOff.jReqSlot 0
-
-/-- Op 8 (`JuniorCompleteExit`): within `[jUnlock, jUnlock + exitWindow]`, pay `min(pending, jv)` of the settled junior value
-    (losses since the request are already in `jv`), if the cushion `jv' * 10000 >= juniorMinBps * sv` still holds (skipped
-    while no REAL senior shares exist; theorem `junior_exit_keeps_cushion`).
-    v3 (council r2 veto): pays `min(pending, jvNet)` and checks the cushion `jvNet' * 10000 >= juniorMinBps * svNet` on the net view
-    (theorems `junior_exit_commutes_with_charge`, `net_cushion_survives_charge`), on a fresh oracle (1086).
-    Accounts (14+): `0. cfg (W)`, `1. owner (S)`, `2. destTok (W)`, `3. staging (W)`, `4. tranchePda`, `5. imRec (W)`, `6. pool (W)`,
-    `7. dex (W)`, `8. mkt (W)`, `9. mint`, `10. dexVault (W)`, `11. tokProg`, `12. imProg`, `13. percProg`, then (v3) `14..` the sweep.
-    Ix data: `[8]`. -/
-@[noinline] def handleJuniorComplete (input : Ptr) : SolanaM Unit := do
-  let (n, cfg, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 14) Err.notEnoughAccountKeys
+/-- Op 7 (`JuniorWithdraw`, v4, council lean-buffertranche-r3): the creator takes junior value out, but ONLY when Core can no
+    longer charge a loss that exists now (DESIGN.md §1):
+    - market `final` (RESOLVED, or no longer the pool's live Core market): any `amount <= jv`;
+    - market `flat` (no open position): `amount <= jv` keeping the cushion `(jv - amount) * 10000 >= juniorMinBps * sv` (skipped
+      while no REAL senior shares exist; the same `requireRatio` check as deposits, model `ratio_iff` / `senior_cap`);
+    - otherwise refused (1088): a loss may exist on chain that Core has not charged, and the whole junior must still be there
+      when it lands (theorems `gate_open_iff`, `gate_nonzero_no_open_position`; handler-level `junior_withdraw_gated` in
+      `BufferTrancheVerify.lean`). No ticket, no delay, no pricing of an uncharged loss: the gate is the whole rule.
+    The gate is read before any write (`marketGate` is pure). The v1-v3 ticket ops 8/9 are gone.
+    Accounts (14): `0. cfg (W)`, `1. owner (S)`, `2. destTok (W)`, `3. staging (W)`, `4. tranchePda`, `5. imRec (W)`, `6. pool (W)`,
+    `7. dex (W)`, `8. mkt (W)`, `9. mint`, `10. dexVault (W)`, `11. tokProg`, `12. imProg`, `13. percProg`.
+    Ix data (9 B): `[7, amount]`. -/
+@[noinline] def handleJuniorWithdraw (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 14 && ix.len >= 9) Err.invalidInstructionData
   let owner      ← AccountView.nextCursor cfg
   let destTok    ← AccountView.nextCursor owner
   let staging    ← AccountView.nextCursor destTok
@@ -1800,6 +1715,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   requireNonDup cfg; requireNonDup owner; requireNonDup destTok; requireNonDup staging; requireNonDup tranchePda
   requireNonDup imRec; requireNonDup pool; requireNonDup dex; requireNonDup mkt; requireNonDup mint
   requireNonDup dexVault; requireNonDup tokProg; requireNonDup imProg; requireNonDup percProg
+  -- the gate first, on the cfg's own pool and market, before any write (handler-level theorem `junior_withdraw_gated`)
+  let gate ← juniorGateChk cfg pool mkt progId
+  let cData := AccountView.dataPtr cfg
   let accs ← stackAlloc 112
   storeU64 accs 0 cfg;       storeU64 accs 8 staging;   storeU64 accs 16 tranchePda; storeU64 accs 24 imRec
   storeU64 accs 32 pool;     storeU64 accs 40 dex;      storeU64 accs 48 mkt;        storeU64 accs 56 mint
@@ -1808,30 +1726,24 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   storeU64 accs 104 owner
   checkIm accs progId
   SolanaM.require (← AccountView.isSigner owner) Err.missingRequiredSignature
-  let cData := AccountView.dataPtr cfg
   pin owner cData CfgOff.juniorOwner BErr.notJuniorOwner
-  let pend ← loadU64 cData CfgOff.jPending
-  SolanaM.require (pend > 0) BErr.nothingPending
-  requireTicketLive cData (← loadU64 cData CfgOff.jUnlock)
-  requireOracleFresh mkt
-  let (svN, jvN) ← syncNet cData pool imRec mkt (← AccountView.nextCursor percProg) (n - 14)
+  let amount ← loadU64 ix.ptr 1
+  SolanaM.require (amount > 0) BErr.badParams
+  let _ ← syncNow cData pool imRec mkt
   let jv ← loadU64 cData CfgOff.jv
-  let outVal := if pend <= jvN then pend else jvN
-  let jv' := jv - outVal
-  if (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES then
-    requireRatio (jvN - outVal) svN (← loadU64 cData CfgOff.juniorMinBps)
+  SolanaM.require (amount <= jv) BErr.insufficient
+  let jv' := jv - amount
+  if gate == GATE_FLAT && (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES then
+    requireRatio jv' (← loadU64 cData CfgOff.sv) (← loadU64 cData CfgOff.juniorMinBps)
   -- junior restore target cut pro rata (as the senior claim; exit_keeps_sv_le_claim with SS = jv), never below jv'
   let jclaim ← loadU64 cData CfgOff.jclaim
-  let jcOut ← if jv == 0 then pure 0 else mulDiv64 outVal jclaim jv
+  let jcOut ← mulDiv64 amount jclaim jv
   let jcCut := jclaim - jcOut
   storeU64 cData CfgOff.jv jv'
   storeU64 cData CfgOff.jclaim (if jcCut >= jv' then jcCut else jv')
-  storeU64 cData CfgOff.jPending 0
-  storeU64 cData CfgOff.jUnlock 0
-  storeU64 cData CfgOff.jReqSlot 0
-  let paid ← exitIm accs outVal
+  let paid ← exitIm accs amount
   let _ ← syncNow cData pool imRec mkt
-  log64 EVT_JR_EXIT outVal paid (← loadU64 cData CfgOff.jv) 0
+  log64 EVT_JR_EXIT amount paid (← loadU64 cData CfgOff.jv) gate.toUInt64
 
 /-- Op 10 (`CloseReceipt`): reclaim an empty receipt's rent. Accounts (2): `0. rec (W)`, `1. owner (W,S)`. Ix data: `[10]`. -/
 @[noinline] def handleCloseReceipt (input : Ptr) : SolanaM Unit := do
@@ -1926,9 +1838,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 4 then handleRequestExit input
   else if op == 5 then handleCompleteExit input
   else if op == 6 then handleCancelExit input
-  else if op == 7 then handleJuniorRequest input
-  else if op == 8 then handleJuniorComplete input
-  else if op == 9 then handleJuniorCancel input
+  else if op == 7 then handleJuniorWithdraw input
   else if op == 10 then handleCloseReceipt input
   else if op == 11 then handleInitPins input
   else SolanaM.fail PErr.invalidInstruction

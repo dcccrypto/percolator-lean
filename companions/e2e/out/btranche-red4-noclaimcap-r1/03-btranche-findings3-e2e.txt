@@ -1,0 +1,7 @@
+btranche FINDINGS-3 e2e (ABI 4): RPC http://127.0.0.1:19840 tranche A2bxoW5aMVEUZsnbksDiwdDgX4sjuzUTb6dJGhh3ETTT fake launcher BxHU4CtDU8aoo5p3p1N9uU5GS7EbJuqzD4oSo6h8d7A4 fake IM 1YKqJvhKoNdqJg6SuFWPZGX7WmVQtSkjSTFgbsTpxrU
+ok   r1-3.newcomer-cannot-capture-restoration: senior deficit 39.000436 open, cushion jv 100.000000; erin deposits 10: refused 1081 (want exactly 1081); erin's gain from the restoration 0.000000
+FAIL r1-3.restoration-while-pending-reaches-leaver: alice requested at 60.998954 during a 39.000436 deficit, restored while pending (her share 39.000045); CompleteExit LANDED, paid 60.998953
+
+families: r1-3: 1/2 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 4): 1 ok / 1 failed

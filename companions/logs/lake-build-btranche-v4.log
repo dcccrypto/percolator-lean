@@ -1,0 +1,3 @@
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+✔ [298/300] Built Companions (6.2s)
+Build completed successfully (300 jobs).

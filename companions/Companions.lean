@@ -7,3 +7,4 @@ import Companions.BetaGate
 import Companions.RiskController
 import Companions.LongTailVault
 import Companions.BufferTranche
+import Companions.BufferTrancheVerify

@@ -3,6 +3,10 @@
  * BigInt mirror of the proven ledger model (`settle`, `seniorRedeem`, ...). Account orders and layouts mirror
  * Companions/BufferTranche.lean (CfgOff, RecOff, handler docstrings). The tranche sits ABOVE Toly's InsuranceModule
  * kind-1 buffer pool (UNMODIFIED) as its single depositor.
+ * v4 (lane lean-buffertranche-design, DESIGN.md): the creator junior is a bond. `juniorWithdraw` (op 7) lands only when Core can no
+ * longer charge the buffer (market final = RESOLVED or gone: all of jv; market flat = no open position: down to the cushion), else
+ * 1088. Staker tickets as v2/v3 without any sweep (fixed account lists); `exitMode` 1 (strict) also holds staker completion until
+ * final or flat (1089). The v3 sweep / net view / junior tickets are gone (frozen v3 client: btranche-v3.ts).
  */
 import { PublicKey, TransactionInstruction, AccountMeta, Connection } from "@solana/web3.js";
 import { parseInsPool, parseModuleInsReceipt } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
@@ -26,12 +30,14 @@ export const BERR = {
   notJuniorOwner: 1067, badParams: 1068, ratioBreached: 1069, notOwner: 1070, timerActive: 1071, exitPending: 1072,
   nothingPending: 1073, belowMin: 1074, wipedOut: 1075, insufficient: 1076, dustExit: 1077, birthMismatch: 1078, minSharesNotMet: 1079,
   ticketExpired: 1080, deficitOpen: 1081, notUpgradeAuth: 1082, badPins: 1083,
-  // v3 (council lean-buffertranche-r2)
-  sweepIncomplete: 1084, lossPending: 1085, staleOracle: 1086, badPortfolio: 1087,
+  // 1084-1087 (v3 sweep / pending loss / stale oracle / bad portfolio) are retired in v4 and never returned.
+  // v4 (lane lean-buffertranche-design)
+  juniorLocked: 1088, seniorLocked: 1089,
 } as const;
-/** v3: the ops that take the sweep (every Core portfolio holding an open leg of the market) as trailing accounts */
-export const BT_SWEEP_OPS = new Set([1, 5, 7, 8]);   // DepositSenior, CompleteExit, JuniorRequest, JuniorComplete
-export const BIX = { Init: 0, DepositSenior: 1, DepositJunior: 2, Sync: 3, RequestExit: 4, CompleteExit: 5, CancelExit: 6, JuniorRequest: 7, JuniorComplete: 8, JuniorCancel: 9, CloseReceipt: 10, InitPins: 11 } as const;
+export const BIX = { Init: 0, DepositSenior: 1, DepositJunior: 2, Sync: 3, RequestExit: 4, CompleteExit: 5, CancelExit: 6, JuniorWithdraw: 7, CloseReceipt: 10, InitPins: 11 } as const;
+export const BT_VERSION = 4;
+/** v4 exitMode: 0 live staker exits (default, Toly IM semantics beyond the junior), 1 strict (final or flat only, 1089) */
+export const EXIT_MODE = { live: 0n, strict: 1n } as const;
 const BPF_UPGRADEABLE = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const SYSTEM = new PublicKey("11111111111111111111111111111111");
 
@@ -52,7 +58,7 @@ export function initPins(prog: PublicKey, a: { authority: PublicKey; percProg: P
     w(a.pins ?? pda), w(a.authority, true), r(prog), r(a.programData ?? programDataOf(prog)), r(a.percProg), r(a.imProg), r(a.launcherProg), r(SYSTEM)] });
 }
 
-export interface TrParams { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; juniorDelay: bigint; minDeposit: bigint; exitWindow: bigint }
+export interface TrParams { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; exitMode: bigint; minDeposit: bigint; exitWindow: bigint }
 
 /** the accounts every IM-touching op shares */
 export interface TrEnv {
@@ -70,20 +76,17 @@ export function initTranche(a: {
   const [pda, bump] = deriveTranchePda(a.prog, a.cfg);
   const d = Buffer.alloc(56);
   d.writeUInt8(BIX.Init, 0); d.writeUInt8(bump, 1);
-  [a.params.seniorGainBps, a.params.juniorMinBps, a.params.exitDelay, a.params.juniorDelay, a.params.minDeposit, a.params.exitWindow].forEach((v, i) => d.writeBigUInt64LE(v, 8 + 8 * i));
+  [a.params.seniorGainBps, a.params.juniorMinBps, a.params.exitDelay, a.params.exitMode, a.params.minDeposit, a.params.exitWindow].forEach((v, i) => d.writeBigUInt64LE(v, 8 + 8 * i));
   return new TransactionInstruction({ programId: a.prog, data: d, keys: [
     w(a.cfg, true), r(a.percProg), r(a.imProg), r(a.pool), r(a.market), r(a.dex), r(a.mint), r(a.launcherProg), r(a.record), r(a.juniorOwner, true),
     w(a.staging), w(a.imReceipt, true), r(pda), r(a.tokenProgram), r(a.pins ?? derivePinsPda(a.prog)[0])] });
 }
 
 /** `receipt`: fresh 96 B program-owned account (signs) or the owner's own; `imReceiptSigner`: true only for the tranche's very first IM deposit. */
-const sweepMetas = (ps?: PublicKey[]) => (ps ?? []).map((k) => r(k));
-/** v3 `portfolios`: every Core portfolio holding an open leg of the market (`marketPortfolios`), required by DepositSenior,
- *  CompleteExit, JuniorRequest and JuniorComplete whenever the market has open legs (else 1084). */
-export function depositSenior(e: TrEnv, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint; minShares?: bigint; imReceiptSigner?: boolean; portfolios?: PublicKey[] }) {
+export function depositSenior(e: TrEnv, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint; minShares?: bigint; imReceiptSigner?: boolean }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   const d = Buffer.alloc(17); d.writeUInt8(BIX.DepositSenior, 0); d.writeBigUInt64LE(a.amount, 1); d.writeBigUInt64LE(a.minShares ?? 0n, 9);
-  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), w(a.receipt, a.freshReceipt), r(a.owner, true), w(a.sourceToken), ...trailer(e, pda, a.imReceiptSigner === true), ...sweepMetas(a.portfolios)] });
+  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), w(a.receipt, a.freshReceipt), r(a.owner, true), w(a.sourceToken), ...trailer(e, pda, a.imReceiptSigner === true)] });
 }
 export function depositJunior(e: TrEnv, a: { owner: PublicKey; sourceToken: PublicKey; amount: bigint; imReceiptSigner?: boolean }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
@@ -99,19 +102,17 @@ export function requestExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey;
 }
 export const cancelExit = (prog: PublicKey, cfg: PublicKey, a: { receipt: PublicKey; owner: PublicKey }) =>
   new TransactionInstruction({ programId: prog, data: Buffer.from([BIX.CancelExit]), keys: [r(cfg), w(a.receipt), r(a.owner, true)] });
-export function completeExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey; destToken: PublicKey; portfolios?: PublicKey[] }) {
+/** strict cfgs (exitMode 1) refuse completion with 1089 while the market has open positions and is not resolved */
+export function completeExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey; destToken: PublicKey }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
-  return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.CompleteExit]), keys: [w(e.cfg), w(a.receipt), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false), ...sweepMetas(a.portfolios)] });
+  return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.CompleteExit]), keys: [w(e.cfg), w(a.receipt), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
 }
-export function juniorRequest(e: TrEnv, a: { owner: PublicKey; amount: bigint; portfolios?: PublicKey[] }) {
-  const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorRequest, 0); d.writeBigUInt64LE(a.amount, 1);
-  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), r(e.imReceipt), r(e.pool), r(e.market), ...sweepMetas(a.portfolios)] });
-}
-export const juniorCancel = (prog: PublicKey, cfg: PublicKey, a: { owner: PublicKey }) =>
-  new TransactionInstruction({ programId: prog, data: Buffer.from([BIX.JuniorCancel]), keys: [w(cfg), r(a.owner, true)] });
-export function juniorComplete(e: TrEnv, a: { owner: PublicKey; destToken: PublicKey; portfolios?: PublicKey[] }) {
+/** Op 7 JuniorWithdraw (v4): the creator takes `amount <= jv` out, only when the market gate is not OPEN (else 1088): FINAL (RESOLVED
+ *  or gone) frees all of jv; FLAT keeps the cushion `(jv - amount) * 10000 >= juniorMinBps * sv` (1069) while real seniors exist. */
+export function juniorWithdraw(e: TrEnv, a: { owner: PublicKey; destToken: PublicKey; amount: bigint }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
-  return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.JuniorComplete]), keys: [w(e.cfg), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false), ...sweepMetas(a.portfolios)] });
+  const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorWithdraw, 0); d.writeBigUInt64LE(a.amount, 1);
+  return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
 }
 export const closeReceipt = (prog: PublicKey, a: { receipt: PublicKey; owner: PublicKey }) =>
   new TransactionInstruction({ programId: prog, data: Buffer.from([BIX.CloseReceipt]), keys: [w(a.receipt), w(a.owner, true)] });
@@ -122,7 +123,7 @@ export function parseTrCfg(b: Buffer) {
   if (b.length !== BT_CFG_SIZE || b.readUInt32LE(0) !== 0x46435442) throw new Error("not a TrancheCfg");
   return { bump: b[4], version: b[5], percProg: pk(b, 8), imProg: pk(b, 40), pool: pk(b, 72), market: pk(b, 104), dex: pk(b, 136), mint: pk(b, 168),
     juniorOwner: pk(b, 200), launcherProg: pk(b, 232), record: pk(b, 264), staging: pk(b, 296), imReceipt: pk(b, 328),
-    seniorGainBps: u64(b, 360), juniorMinBps: u64(b, 368), exitDelay: u64(b, 376), juniorDelay: u64(b, 384), minDeposit: u64(b, 392),
+    seniorGainBps: u64(b, 360), juniorMinBps: u64(b, 368), exitDelay: u64(b, 376), exitMode: u64(b, 384), minDeposit: u64(b, 392),
     sv: u64(b, 400), claim: u64(b, 408), jv: u64(b, 416), seniorShares: u64(b, 424), jPending: u64(b, 432), jUnlock: u64(b, 440), lastSync: u64(b, 448),
     exitWindow: u64(b, 456), jclaim: u64(b, 464), jReqSlot: u64(b, 472) };
 }
@@ -163,10 +164,24 @@ export function seniorExit(x: bigint, SS: bigint, sv: bigint, claim: bigint, cap
   const out = min((x * sv) / SS, cap), sv2 = sv - out;
   return [out, sv2, max(claim - (x * claim) / SS, sv2)];
 }
-/** junior exit: pays min(pending, jv); jclaim cut pro rata, never below jv' */
-export function juniorExit(pend: bigint, jv: bigint, jclaim: bigint): [bigint, bigint, bigint] {
-  const out = min(pend, jv), jv2 = jv - out, jc = jv === 0n ? 0n : (out * jclaim) / jv;
+/** v4 junior withdrawal (op 7, after the gate and `amount <= jv`): pays `amount`; jclaim cut pro rata, never below jv' */
+export function juniorExit(amount: bigint, jv: bigint, jclaim: bigint): [bigint, bigint, bigint] {
+  const out = min(amount, jv), jv2 = jv - out, jc = jv === 0n ? 0n : (out * jclaim) / jv;
   return [out, jv2, max(jclaim - jc, jv2)];
+}
+/** v4 market gate mirror (BufferTranche.lean `gateCode`, theorems gate_open_iff / gate_nonzero_no_open_position / gate_final_only) */
+export const GATE = { open: 0, flat: 1, final: 2 } as const;
+export const STATUS_RESOLVED = 2;
+export function gateOf(live: boolean, m: { status: number; oiLong: bigint; oiShort: bigint; rawBasisLong: bigint; rawBasisShort: bigint; activeLegs: bigint }) {
+  if (!live || m.status === STATUS_RESOLVED) return GATE.final;
+  return m.oiLong === 0n && m.oiShort === 0n && m.rawBasisLong === 0n && m.rawBasisShort === 0n && m.activeLegs === 0n ? GATE.flat : GATE.open;
+}
+/** largest junior amount op 7 accepts now (0 while OPEN); `flatCap` keeps (jv - a) * 10000 >= minBps * sv */
+export function juniorWithdrawable(gate: number, jv: bigint, sv: bigint, seniorShares: bigint, minBps: bigint) {
+  if (gate === GATE.open) return 0n;
+  if (gate === GATE.final || !hasRealSenior(seniorShares)) return jv;
+  const keep = (minBps * sv + 9_999n) / 10_000n;
+  return jv > keep ? jv - keep : 0n;
 }
 /** the live NAV the program reads: floor(receiptShares * Market.buffer / pool.totalShares) */
 export const liveNavOf = (recShares: bigint, buffer: bigint, totSh: bigint) => (totSh === 0n || recShares === 0n ? 0n : (recShares * buffer) / totSh);
@@ -176,13 +191,20 @@ export async function readTranche(conn: Connection, cfgKey: PublicKey) {
   const cfgI = await conn.getAccountInfo(cfgKey, "confirmed"); if (!cfgI) throw new Error("tranche cfg missing");
   const cfg = parseTrCfg(Buffer.from(cfgI.data));
   const [pi, mi, ri] = await conn.getMultipleAccountsInfo([cfg.pool, cfg.market, cfg.imReceipt], "confirmed");
-  const pool = parseInsPool(Buffer.from(pi!.data)), mkt = parseMarket(Buffer.from(mi!.data));
+  const pool = parseInsPool(Buffer.from(pi!.data));
+  // the program's liveness test (`liveNav` / `marketGate`): owned by the pool's Core, a Market, the pool's marketId
+  let mkt: ReturnType<typeof parseMarket> | null = null;
+  try { if (mi && mi.owner.equals(pool.percolatorProgram)) mkt = parseMarket(Buffer.from(mi.data)); } catch { mkt = null; }
+  const live = mkt !== null && mkt.marketId === pool.marketId;
   const rec = ri && Buffer.from(ri.data).readUInt32LE(0) !== 0 ? parseModuleInsReceipt(Buffer.from(ri.data)) : null;
-  const V = rec ? liveNavOf(rec.shares, mkt.buffer, pool.totalShares) : 0n;
+  const V = rec && live ? liveNavOf(rec.shares, mkt!.buffer, pool.totalShares) : 0n;
+  const gate = live ? gateOf(true, mkt!) : GATE.final;
   // shares in the pool that are neither the tranche's nor IM's dead shares: direct IM stakers. They are NEVER part of the
   // seniors' protection (only jv is; theorem foreign_stakers_never_hurt: they can only add buffer while they stay).
   const foreignShares = sub0(pool.totalShares, (rec?.shares ?? 0n) + (pool.totalShares > 0n ? IM_DEAD_SHARES : 0n));
-  return { cfg, pool, mkt, imReceipt: rec, V, inSync: cfg.sv + cfg.jv === V, foreignShares };
+  return { cfg, pool, mkt, imReceipt: rec, V, inSync: cfg.sv + cfg.jv === V, foreignShares, gate,
+    juniorWithdrawable: juniorWithdrawable(gate, cfg.jv, cfg.sv, cfg.seniorShares, cfg.juniorMinBps),
+    stakerExitsOpen: cfg.exitMode === 0n || gate !== GATE.open };
 }
 
 /** Client-side check before any deposit into a tranche (council r1 #4): the cfg belongs to `prog`, its Core / IM / launcher ids
@@ -203,68 +225,8 @@ export async function verifyTranche(conn: Connection, prog: PublicKey, cfgKey: P
       if (!cfg[k].equals(expect[k])) problems.push(`cfg.${k} != expected`);
     }
   }
-  if (cfg.version < 3) problems.push("cfg version < 3 (v3 prices exits net of pending bad debt)");
-  if (cfg.juniorMinBps < BT_MIN_JUNIOR_BPS || cfg.exitDelay < BT_MIN_EXIT_DELAY || cfg.juniorDelay < cfg.exitDelay || cfg.exitWindow < 1n || cfg.exitWindow * 4n > cfg.exitDelay) problems.push("params below the v2 floors");
+  if (cfg.version < BT_VERSION) problems.push(`cfg version ${cfg.version} < ${BT_VERSION} (v4 locks the creator junior until the market is final or flat)`);
+  if (cfg.juniorMinBps < BT_MIN_JUNIOR_BPS || cfg.exitDelay < BT_MIN_EXIT_DELAY || cfg.exitWindow < 1n || cfg.exitWindow * 4n > cfg.exitDelay) problems.push("params below the v2 floors");
+  if (cfg.exitMode > 1n) problems.push("exitMode not 0/1");
   return problems;
-}
-
-// ------------------------------------------------------------------ v3: the sweep (pending, uncharged bad debt) and the net view
-const PFL_SIZE = 976, PFL_HDR = 144, LEG_SIZE = 104, POS_SCALE = 1_000_000n, K_SCALE = 10_000n;
-export interface SweepLeg { portfolio: PublicKey; side: number; rawBasis: bigint; entryK: bigint; posPnl: bigint; lockedMm: bigint; capital: bigint; shortfall: bigint }
-/** Core's charge for one open leg: max(0, ceil(rawB*(entryK-kSide)/(POS_SCALE*K_SCALE)) - posPnl - capital - lockedMm) */
-export function legShortfall(rawB: bigint, entryK: bigint, kSide: bigint, posPnl: bigint, capital: bigint, lockedMm: bigint) {
-  if (rawB === 0n || entryK <= kSide) return 0n;
-  const num = rawB * (entryK - kSide), den = POS_SCALE * K_SCALE, loss = (num + den - 1n) / den;
-  const avail = posPnl + capital + lockedMm;
-  return loss > avail ? loss - avail : 0n;
-}
-/** every Core portfolio of `dex` with an open (non-flat) leg in `market`, and those legs with their pending shortfall */
-export async function marketSweep(conn: Connection, percProg: PublicKey, dex: PublicKey, market: PublicKey) {
-  const mi = await conn.getAccountInfo(market, "confirmed"); if (!mi) throw new Error("market missing");
-  const mkt = parseMarket(Buffer.from(mi.data));
-  const accs = await conn.getProgramAccounts(percProg, { commitment: "confirmed", filters: [{ dataSize: PFL_SIZE }, { memcmp: { offset: 24, bytes: dex.toBase58() } }] });
-  const legs: SweepLeg[] = []; const portfolios: PublicKey[] = [];
-  for (const { pubkey, account } of accs) {
-    const b = Buffer.from(account.data); if (b.readUInt32LE(0) !== 0x4f4c4650) continue;
-    const capital = b.readBigUInt64LE(88); let has = false;
-    for (let i = 0; i < 8; i++) {
-      const o = PFL_HDR + i * LEG_SIZE;
-      if (b[o] === 0 || b[o + 1] === 0 || b.readBigUInt64LE(o + 8) !== mkt.marketId || !new PublicKey(b.subarray(o + 16, o + 48)).equals(market)) continue;
-      has = true;
-      const side = b[o + 1], rawBasis = b.readBigUInt64LE(o + 48), entryK = b.readBigUInt64LE(o + 56), posPnl = b.readBigUInt64LE(o + 64), lockedMm = b.readBigUInt64LE(o + 96);
-      legs.push({ portfolio: pubkey, side, rawBasis, entryK, posPnl, lockedMm, capital, shortfall: legShortfall(rawBasis, entryK, side === 1 ? mkt.kLong : mkt.kShort, posPnl, capital, lockedMm) });
-    }
-    if (has) portfolios.push(pubkey);
-  }
-  const pending = legs.reduce((a, l) => a + l.shortfall, 0n);
-  return { portfolios, legs, pending, activeLegs: mkt.activeLegs, complete: BigInt(legs.length) === mkt.activeLegs, mkt };
-}
-export const marketPortfolios = async (conn: Connection, percProg: PublicKey, dex: PublicKey, market: PublicKey) => (await marketSweep(conn, percProg, dex, market)).portfolios;
-/** append the current sweep to every v3 sweep op of tranche program `prog` in `ixs` (reads each op's cfg for Core / dex / market) */
-export async function withSweep(conn: Connection, prog: PublicKey, ixs: TransactionInstruction[]) {
-  const out: TransactionInstruction[] = [];
-  for (const ix of ixs) {
-    if (!ix.programId.equals(prog) || !BT_SWEEP_OPS.has(ix.data[0])) { out.push(ix); continue; }
-    const ci = await conn.getAccountInfo(ix.keys[0].pubkey, "confirmed");
-    if (!ci || ci.data.length !== BT_CFG_SIZE) { out.push(ix); continue; }
-    const cfg = parseTrCfg(Buffer.from(ci.data));
-    const ps = await marketPortfolios(conn, cfg.percProg, cfg.dex, cfg.market);
-    const have = new Set(ix.keys.map((k) => k.pubkey.toBase58()));
-    out.push(new TransactionInstruction({ programId: ix.programId, data: ix.data, keys: [...ix.keys, ...ps.filter((k) => !have.has(k.toBase58())).map((k) => r(k))] }));
-  }
-  return out;
-}
-/** `netSplit` mirror (model `netView`): books on the gross NAV `sv + jv`, `vNet` = the NAV with the pending charge taken out of the
- *  buffer; returns the class values once Core charges, junior first */
-export function netSplit(sv: bigint, jv: bigint, vNet: bigint): { svN: bigint; jvN: bigint } {
-  const v = sv + jv, loss = vNet < v ? v - vNet : 0n, dj = min(jv, loss), ds = loss - dj;
-  return { svN: ds <= sv ? sv - ds : 0n, jvN: jv - dj };
-}
-/** read-only v3 view: the gross books plus the net view over the current sweep */
-export async function readTrancheNet(conn: Connection, cfgKey: PublicKey) {
-  const t = await readTranche(conn, cfgKey);
-  const sw = await marketSweep(conn, t.cfg.percProg, t.cfg.dex, t.cfg.market);
-  const charge = min(sw.pending, t.mkt.buffer);
-  const vNet = t.imReceipt ? liveNavOf(t.imReceipt.shares, t.mkt.buffer - charge, t.pool.totalShares) : 0n;
-  return { ...t, sweep: sw, vNet, ...netSplit(t.cfg.sv, t.cfg.jv, vNet) };
 }
