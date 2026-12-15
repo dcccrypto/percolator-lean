@@ -18,6 +18,18 @@
 #   nomingate = the whole crank gate removed: FR-U1.too-soon, FR-F1.early-heartbeat-refused, FR-CAD*, FR-K3
 #   nodeadband = deadband ignored in the rate: FR-D1, every M1-size-exact row with a deadband
 #   nodecay   = premium charged undecayed: FR-L1.M1-size-exact
+# fix round 3 (councils lean-feedrelay-r3 + lean-ltv-r3 veto #2), each must go RED on the rows named:
+#   noidinit  = InitRelay does not check the source against the root: ID2.pyth-keypair-relay-refused, ID3.sb-unregistered-refused
+#   noiduse   = Push / Crank do not re-check the root entry: ID3.sb-*-drift, ID4.chainlink-*-drift, ID5.push-after-retire, ID6, ID7.*
+#   noctl     = controller drift ignored: ID3.sb-authority-drift / feedhash-drift, ID4.chainlink-writer-drift / owner-drift
+#   noretire  = retired entries still accepted: ID5.push-after-retire, ID7.mode1-crank-after-retire / core-untouched
+#   nopushpda = RegisterSource accepts a Pyth account that is not the push-oracle PDA: ID2.pyth-keypair-not-registrable
+#   noupgauth = InitRoot by anyone: ID0.init-root-not-upgrade-authority (and the real InitRoot then fails: ID0.init-root, every ID row)
+#   noregistrar = RegisterSource by anyone: ID1.register-not-registrar
+#   noownertype = the per-type owner pin removed: ID3.sb-wrong-owner-type
+#   nodup     = a source can be registered twice (a retired one revived): ID5.re-register-refused
+#   norootmagic = any program-owned account of root size is THE root: ID6.fake-root-refused (976, want 975)
+#   holdhalf  = hold window back to maxStaleness/2 (the reviewed e7b17f4c): FR-B0.*
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
@@ -47,8 +59,19 @@ mk('NoInitMin',[("minFundDt >= 1 && minFundDt <= (maxStal >>> 1)","minFundDt <= 
 mk('NoMinGate',[("  SolanaM.require (!((dt < minDt && np == oldP) || capHeld)) RErr.tooSoon\n","",1)])
 mk('NoDeadband',[("  let dead    := (fundingCfg >>> 16) &&& 0xFFFF\n","  let dead : UInt64 := 0\n",1)])
 mk('NoDecay',[("  let premAvg ← avgPremU64 premAbs dt ((fundingCfg >>> 48) &&& 0xFFFF)\n","  let premAvg := premAbs\n",1)])
+mk('NoIdInit',[("  checkSourceIdentity cData source root progId\n  storeU8  cData CfgOff.version RELAY_VERSION","  storeU8  cData CfgOff.version RELAY_VERSION",1)])
+mk('NoIdUse',[("  checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry\n","",2)])
+mk('NoCtl',[("  SolanaM.require ((← ctlState source st e) == 0) RErr.sourceDrift\n","",1)])
+mk('NoRetire',[("  SolanaM.require ((← loadU8 e EntOff.status) == 1) RErr.sourceRetired\n","",1)])
+mk('NoPushPda',[("    verifyPushPda shard fid (← loadU8 ix.ptr 4) (g + RootOff.pythPushProg) (AccountView.keyPtr feed)\n","",1)])
+mk('NoUpgAuth',[("  requireUpgradeAuthority progAcc pdata auth progId\n","",1)])
+mk('NoRegistrar',[("  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.registrar) RErr.notRegistrar\n  let count","  let count",1)])
+mk('NoOwnerType',[("  SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) (g + ownerOff)) RErr.badRoot\n","",1)])
+mk('NoDup',[("  rootDupLoop g (AccountView.keyPtr feed) count 0\n","",1)])
+mk('NoRootMagic',[("  SolanaM.require ((← loadU32 g RootOff.magic) == MAGIC_FRRT) RErr.badRoot\n  return g","  return g",1)])
+mk('HoldHalf',[("  let holdDt := holdDtOf (← loadU64 mData MktOff.maxStaleness)\n","  let holdDt := (← loadU64 mData MktOff.maxStaleness) >>> 1\n",1)])
 PY
-for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay}; do
+for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoCtl NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf}; do
   lake build Companions.Variants.FR$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
     "$LSB" build Companions.Variants.FR$v Companions.Variants.FR$v.entrypoint -o build/feedrelay_$(echo $v | tr A-Z a-z).so --certify
