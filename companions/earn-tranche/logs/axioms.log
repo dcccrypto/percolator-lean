@@ -46,6 +46,16 @@
 'Companions.EarnTranche.bump3_le_free_prorata' depends on axioms: [propext, Quot.sound]
 'Companions.EarnTranche.bump3_le_gain' depends on axioms: [propext, Quot.sound]
 'Companions.EarnTranche.senior_complete3' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.EarnTranche.cancel_branch' depends on axioms: [propext, Quot.sound]
+'Companions.EarnTranche.q_lt_C' depends on axioms: [propext, Quot.sound]
+'Companions.EarnTranche.cancelMint_le' depends on axioms: [propext, Quot.sound]
+'Companions.EarnTranche.cancel_value_le_claim' depends on axioms: [propext, Quot.sound]
+'Companions.EarnTranche.cancel_no_gain_keeps_all' depends on axioms: [propext]
+'Companions.EarnTranche.div_add_le' depends on axioms: [propext, Quot.sound]
+'Companions.EarnTranche.tkMin_le' depends on axioms: [propext, Quot.sound]
+'Companions.EarnTranche.target3_sum_le' depends on axioms: [propext, Quot.sound]
+'Companions.EarnTranche.launch_q_covers' depends on axioms: [propext, Quot.sound]
+'Companions.EarnTranche.outsider_settles_only_at_claim' depends on axioms: [propext, Quot.sound]
 'Companions.EarnTranche.step3_inv' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.EarnTranche.run3_inv' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.EarnTranche.step3_per_share' depends on axioms: [propext, Quot.sound]
@@ -59,5 +69,8 @@
 'Companions.EarnTranche.burnU_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.EarnTranche.targetU_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Companions.EarnTranche.batchReqU_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
-axioms OK: 61 theorems, standard axioms only (no sorryAx), no custom axiom
-AXEXIT 0
+'Companions.EarnTranche.cancelMintU_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.EarnTranche.liveShareU_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.EarnTranche.launchQU_spec' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.EarnTranche.needsOwnerU_spec' depends on axioms: [propext, Quot.sound]
+axioms OK: 75 theorems, standard axioms only (no sorryAx), no custom axiom

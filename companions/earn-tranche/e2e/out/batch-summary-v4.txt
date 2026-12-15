@@ -1,0 +1,120 @@
+v4-fx-1                    ok  38 FAIL  0  GREEN in 343s    elf dd0d61c145f9db52
+v4-fx-2                    ok  38 FAIL  0  GREEN in 336s    elf dd0d61c145f9db52
+v4-gate-1                  ok   7 FAIL  0  GREEN in 147s    elf dd0d61c145f9db52
+v4-gate-2                  ok   7 FAIL  0  GREEN in 154s    elf dd0d61c145f9db52
+v4-main-1                  ok  72 FAIL  0  GREEN in 651s    elf dd0d61c145f9db52
+v4-main-2                  ok  72 FAIL  0  GREEN in 646s    elf dd0d61c145f9db52
+v4-r2-1                    ok  22 FAIL  0  GREEN in 375s    elf dd0d61c145f9db52
+v4-r2-2                    ok  22 FAIL  0  GREEN in 373s    elf dd0d61c145f9db52
+v4-r3-1                    ok  17 FAIL  0  GREEN in 371s    elf dd0d61c145f9db52
+v4-r3-2                    ok  17 FAIL  0  GREEN in 379s    elf dd0d61c145f9db52
+r3-red-r3rev-2             ok   7 FAIL  9  RED in 265s      elf 2fb6293609275890
+    RED C1.free-senior-keeps-full-bump
+    RED C1.canceller-not-above-claim
+    RED W.batch-request-sized-to-live-value
+    RED W.zero-target-not-closed-by-a-stranger
+    RED W.zero-target-not-closed-by-the-owner
+    RED W.rolled-ticket-paid
+    RED L3.outsider-cannot-settle-below-claim
+    RED L3.owner-settles-at-launch-value
+    RED U1.partial-never-closes-ticket-short
+r3-red-r3rev               ok   7 FAIL  9  RED in 250s      elf 2fb6293609275890
+    RED C1.free-senior-keeps-full-bump
+    RED C1.canceller-not-above-claim
+    RED W.batch-request-sized-to-live-value
+    RED W.zero-target-not-closed-by-a-stranger
+    RED W.zero-target-not-closed-by-the-owner
+    RED W.rolled-ticket-paid
+    RED L3.outsider-cannot-settle-below-claim
+    RED L3.owner-settles-at-launch-value
+    RED U1.partial-never-closes-ticket-short
+gate-r3rev-2               ok   7 FAIL  0  GREEN in 150s    elf 2fb6293609275890
+gate-r3rev                 ok   7 FAIL  0  GREEN in 148s    elf 2fb6293609275890
+r3mut-nocancelburn         ok  15 FAIL  2  RED in 374s      elf ea9becb5f79bf063
+    RED C1.free-senior-keeps-full-bump
+    RED C1.canceller-not-above-claim
+r3mut-nopartial            ok   6 FAIL  1  RED in 144s      elf c26d967ba2af97dc
+    RED GT.owner-partial
+r3mut-nopartialguard       ok  15 FAIL  1  RED in 367s      elf cb49954a9c12bc06
+    RED U1.partial-never-closes-ticket-short
+r3mut-nosig                ok  15 FAIL  2  RED in 380s      elf 2d49363e7678b1b4
+    RED L3.outsider-cannot-settle-below-claim
+    RED L3.owner-settles-at-launch-value
+r3mut-nozero               ok  15 FAIL  2  RED in 253s      elf ffa6f8700fc82707
+    RED W.zero-target-not-closed-by-the-owner
+    RED W.rolled-ticket-paid
+r3mut-qfull                ok  16 FAIL  1  RED in 374s      elf 368d9c15e4785355
+    RED W.batch-request-sized-to-live-value
+v4r2mut-deltacharge        ok  17 FAIL  6  RED in 374s      elf 7b40ac0f317a3767
+    RED G1.class-charged-target
+    RED G1.stayer-not-diluted
+    RED B1.complete-lands
+    RED P1.rest.complete-lands
+    RED P1.rest-completes
+    RED P1.t1.complete-lands
+v4r2mut-fullqueue          ok  21 FAIL  1  RED in 371s      elf 7bd159349190a7e8
+    RED Q1.batch-request-sized-to-tickets
+v4r2mut-liveburn           ok  15 FAIL  7  RED in 372s      elf 742ded4a3c9bc657
+    RED G1.gain-exit-paid-in-full
+    RED G2.gain-junior-exit-paid-in-full
+    RED B1.paid-in-full
+    RED Q1.dust-ticket-paid
+    RED P1.owner-partial
+    RED P1.rest-completes
+    RED L2.upside-frozen-at-launch
+v4r2mut-nopartialsig       ok  21 FAIL  1  RED in 374s      elf c0bffb39d18015eb
+    RED P1.partial-needs-owner
+v4r2mut-nosnapcap          ok  21 FAIL  1  RED in 373s      elf e35ced3502e0d0e2
+    RED L2.upside-frozen-at-launch
+v4r2mut-pendbump           ok  18 FAIL  4  RED in 371s      elf a66bf3b65ba9357b
+    RED B1.no-bump-all-ticketed
+    RED B2.bump-only-free-seniors
+    RED B1.residual-claim-is-dead-value
+    RED B2.dust-senior-no-windfall
+v4red-badwaterfall         ok  53 FAIL  5  RED in 565s      elf 53c50154479cad55
+    RED X0.junior-exit-zero-value
+    RED X0.launch-without-tickets
+    RED X2.second-ticket
+    RED X.phase-threw
+    RED G.phase-threw
+v4red-fullbump             ok  71 FAIL  1  RED in 645s      elf ccb14db95a16fd59
+    RED E1.gain-bumps-senior-claim-prorata
+v4red-nocover              ok  67 FAIL  4  RED in 646s      elf f96b443e0af688ba
+    RED D0.senior-first-no-junior-cover
+    RED D2.claim-equals-deposit
+    RED D3.senior-over-subscription
+    RED W2.cover-after-loss
+v4red-nodelay              ok  71 FAIL  1  RED in 644s      elf 7e3f1d1b503368fc
+    RED X3.complete-before-unlock
+v4red-noimpaired           ok  70 FAIL  2  RED in 649s      elf dce7b07b28a150c2
+    RED W4.deposit-into-impaired
+    RED W4.junior-deposit-into-impaired
+v4red-nopins               ok  66 FAIL  1                   elf 4a60748ba30dd4a7
+    RED S0.init-before-pins
+v4red-stub                 ok  52 FAIL  3  RED in 556s      elf 7705142805b9f80a
+    RED C.phase-threw
+    RED X0.junior-exit-zero-value
+    RED X.phase-threw
+v4fxred-exactsupply        ok  32 FAIL  6  RED in 337s      elf 56a634261bd362e7
+    RED F1.junior-exit-after-burn
+    RED F1.junior-deposit-after-burn
+    RED F1.senior-exit-after-burn
+    RED F1.burn-is-donation
+    RED F1.cancel-after-burn
+    RED F1.ledger-after-cancel
+v4fxred-fullbump           ok  35 FAIL  3  RED in 335s      elf ccb14db95a16fd59
+    RED F4.small-senior-bump-prorata
+    RED F4.junior-gets-prorata
+    RED F4.dead-only-no-bump
+v4fxred-noeligible         ok  37 FAIL  1  RED in 336s      elf a6d426fec2106ead
+    RED F2.late-ticket-not-eligible
+v4fxred-nogate             ok  31 FAIL  7  RED in 338s      elf b2f07697dec7c4fd
+    RED F2.deposit-at-maturity-refused
+    RED F2.complete-after-stranger-deposit
+    RED F2.exit-time-bounded
+    RED F2.second-exit-after-redeposit
+    RED F2.third-exit
+    RED F2.batch-drained
+    RED F2.close-then-deposit
+v4fxred-nopins             ok  37 FAIL  1  RED in 336s      elf 4a60748ba30dd4a7
+    RED F6.init-over-unpinned-pv-refused

@@ -32,9 +32,9 @@ async function tryLand(ixs: any[], signers: Keypair[]): Promise<string> {
 const open_ = async (k: PublicKey) => { const b = await acct(k); return !!b && !!parseTicketAny(b); };
 const tk = async (k: PublicKey) => parseTicketAny((await acct(k))!)!;
 /** complete and return what the owner received (0n and a FAIL row if it did not land) */
-async function complete(id: string, t: Tranche, ticket: PublicKey, owner: { kp: Keypair; usdc: PublicKey }, cls: number) {
+async function complete(id: string, t: Tranche, ticket: PublicKey, owner: { kp: Keypair; usdc: PublicKey }, cls: number, ownerSigns = false) {
   const u0 = await tokBal(owner.usdc);
-  try { await send(await completeIxs(t, ticket, owner.kp.publicKey, owner.usdc, cls), []); }
+  try { await send(await completeIxs(t, ticket, owner.kp.publicKey, owner.usdc, cls, ownerSigns ? { ownerSigns: true } : {}), ownerSigns ? [owner.kp] : []); }
   catch (e: any) { check(`${id}.complete-lands`, false, `CompleteExit refused with ${customOf(e) ?? String(e?.message ?? e).slice(0, 160)}`); return -1n; }
   return (await tokBal(owner.usdc)) - u0;
 }
@@ -219,7 +219,8 @@ async function main() {
     await waitSlot((await cfgOf(L2)).batchUnlock + 2n, "L2 unlock");
     await send(await syncIxs(L2), []);
     const s0 = await snap(L2), live = (t0.shares * s0.vj) / s0.cfg.juniorShares;
-    const paid = await complete("L2", L2, g.L2.t.publicKey, erin, Class.junior);
+    // v4 (council r3 #2): a ticket below its claim (the launch value) is settled by its owner, not by a stranger
+    const paid = await complete("L2", L2, g.L2.t.publicKey, erin, Class.junior, ELF_V >= 4);
     if (paid < 0n) return;
     const want = model.target3(t0.claim, t0.shares, s0.cfg.juniorShares, s0.vj, sL.cfg.juniorShares, sL.vj);
     check("L2.upside-frozen-at-launch", l0 < t0.claim && live > l0 && inBand(paid, want) && want === l0,

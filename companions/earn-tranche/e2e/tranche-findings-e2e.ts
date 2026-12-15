@@ -19,7 +19,7 @@ import {
   closed, near, mkUser, shareAta, waitSlot, goto,
 } from "./lib.js";
 import {
-  ABI, isV2, makeTranche, initIxs, snap, cfgOf, depositIxs, doDeposit, requestIxs, launchIxs, closeIx, completeIxs, cancelIxs, syncIxs,
+  ABI, ELF_V, isV2, makeTranche, initIxs, snap, cfgOf, depositIxs, doDeposit, requestIxs, launchIxs, closeIx, completeIxs, cancelIxs, syncIxs,
   unlockOf, parseTicketAny, TERR, Class, model, type Tranche, type User,
 } from "./ops.js";
 import * as v2 from "../client/tranche.js";
@@ -240,7 +240,9 @@ async function main() {
     say(`D after the loss: NAV(all) ${U(navAll)}, claim ${U(d1.cfg.seniorClaim)}, junior(all) ${U(vjAll)}; ticket's waterfall share ${U(fair)} (claim ${U(dReq.claim)})`);
     await waitSlot((await unlockOf(Dt, tD.publicKey)) + 2n, "D exit unlock");
     const u0 = await tokBal(dave.usdc);
-    await expectLand("F3.junior-ticket-completes", await completeIxs(Dt, tD.publicKey, dave.kp.publicKey, dave.usdc, Class.junior), [], "dave's junior ticket after the loss");
+    // v4 (council r3 #2): a ticket paid below its claim (here the loss took 36% of it) is settled by its owner, not a stranger
+    const own4 = isV2 && ELF_V >= 4;
+    await expectLand("F3.junior-ticket-completes", await completeIxs(Dt, tD.publicKey, dave.kp.publicKey, dave.usdc, Class.junior, own4 ? { ownerSigns: true } : {}), own4 ? [dave.kp] : [], "dave's junior ticket after the loss");
     const paid = (await tokBal(dave.usdc)) - u0, d2 = await snap(Dt);
     check("F3.junior-ticket-paid-le-waterfall-share", paid <= fair + fair / 1000n + 2n,
       `dave paid ${U(paid)} <= his junior class share ${U(fair)} after the loss (v1 paid PV pro-rata: the loss moved to the seniors)`);

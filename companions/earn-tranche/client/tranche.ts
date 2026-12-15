@@ -1,5 +1,5 @@
 /**
- * Client for Companions.EarnTranche v3 (earn_tranche.so; council lean-earn-r2 fixes; the v2 ABI is a strict subset, so
+ * Client for Companions.EarnTranche v4 (earn_tranche.so; council lean-earn-r3 fixes on top of v3; the account lists and cfg layout are the v3 ones; the v2 ABI is a strict subset, so
  * this client also drives the reviewed v2 ELF d01e5d3a for the fail-first rows): instruction builders + account parsers + `verifyTranche`.
  * Account orders and data layouts mirror Companions/EarnTranche.lean (CfgOff, TktOff, PinsOff, handler docs).
  *
@@ -114,7 +114,9 @@ export function closeBatch(tp: PublicKey, a: { cfg: PublicKey; pvProgram: Public
 }
 
 /** `pvIx` = Toly's `pvWithdraw(PV, VA, { owner: pda, destToken: <ticket owner's token account>, burnShares: <ignored>, ... })`.
- *  v3: optional `maxPay` (> 0: pay at most this now; the ticket owner must sign, `ownerSigns`). */
+ *  v3: optional `maxPay` (> 0: pay at most this now; the ticket owner must sign, `ownerSigns`).
+ *  v4 (council r3 #2): anyone may complete a ticket only at its full request claim `q` and in full; a value below `q` (a loss, a launch
+ *  snapshot taken in a dip) or a partial needs the owner's signature (`model.needsOwner`); a ticket worth 0 is refused (1016) and rolls on. */
 export function completeExit(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicKey; ownerWallet: PublicKey; shareMint: PublicKey; pvProgram: PublicKey; pvIx: TransactionInstruction; pda: PublicKey;
   maxPay?: bigint; ownerSigns?: boolean }) {
   const d = a.maxPay !== undefined ? Buffer.alloc(9) : Buffer.from([4]);
@@ -198,6 +200,14 @@ export const model = {
   batchReq: (Q: bigint, T: bigint, cap: bigint, nOpen: bigint, R: bigint) => {
     const need = (Q * T + cap - 1n) / cap, x = need + need / 4n + nOpen + 2n; return x < R - 1n ? x : R - 1n;
   },
+  /** v4 cancel (`cancelMintNat`, council r3 #1): shares a senior ticket gets back: all `s` unless the class gained, else floor(q*(S-s)/(C-q)); the rest leave the class */
+  cancelMint: (s: bigint, q: bigint, S: bigint, C: bigint) => (S === 0n || (s * C) / S <= q ? s : (q * (S - s)) / (C - q)),
+  /** v4 batch base (`launchQNat`, council r3 #3): min(sum of claims, live value of the pending shares of both classes) */
+  launchQ: (openClaim: bigint, pS: bigint, vs: bigint, Ss: bigint, pJ: bigint, vj: bigint, Sj: bigint) => {
+    const l = (Ss === 0n ? 0n : (pS * vs) / Ss) + (Sj === 0n ? 0n : (pJ * vj) / Sj); return openClaim < l ? openClaim : l;
+  },
+  /** v4 (`needsOwner`, council r3 #2): the ticket owner must sign unless the ticket is paid its full claim in full */
+  needsOwner: (q: bigint, target: bigint, maxPay: bigint) => (target < q && q - target > q / 100000n + 2n) || (maxPay > 0n && maxPay < target),
   mint: (a: bigint, S: bigint, V: bigint) => (a * S) / V,
   exit: (s: bigint, S: bigint, V: bigint) => (s * V) / S,
   freeVal: (v: bigint, S: bigint, pend: bigint) => (S === 0n ? 0n : (v * (S - pend)) / S),

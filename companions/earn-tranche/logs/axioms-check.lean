@@ -47,6 +47,16 @@ import Companions.EarnTranche
 #print axioms Companions.EarnTranche.bump3_le_free_prorata
 #print axioms Companions.EarnTranche.bump3_le_gain
 #print axioms Companions.EarnTranche.senior_complete3
+#print axioms Companions.EarnTranche.cancel_branch
+#print axioms Companions.EarnTranche.q_lt_C
+#print axioms Companions.EarnTranche.cancelMint_le
+#print axioms Companions.EarnTranche.cancel_value_le_claim
+#print axioms Companions.EarnTranche.cancel_no_gain_keeps_all
+#print axioms Companions.EarnTranche.div_add_le
+#print axioms Companions.EarnTranche.tkMin_le
+#print axioms Companions.EarnTranche.target3_sum_le
+#print axioms Companions.EarnTranche.launch_q_covers
+#print axioms Companions.EarnTranche.outsider_settles_only_at_claim
 #print axioms Companions.EarnTranche.step3_inv
 #print axioms Companions.EarnTranche.run3_inv
 #print axioms Companions.EarnTranche.step3_per_share
@@ -60,3 +70,7 @@ import Companions.EarnTranche
 #print axioms Companions.EarnTranche.burnU_spec
 #print axioms Companions.EarnTranche.targetU_spec
 #print axioms Companions.EarnTranche.batchReqU_spec
+#print axioms Companions.EarnTranche.cancelMintU_spec
+#print axioms Companions.EarnTranche.liveShareU_spec
+#print axioms Companions.EarnTranche.launchQU_spec
+#print axioms Companions.EarnTranche.needsOwnerU_spec

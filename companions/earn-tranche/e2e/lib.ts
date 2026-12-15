@@ -181,3 +181,19 @@ export function goto(btc: string, eth: string, label: string) {
   }
 }
 
+
+/** one command of Toly's bed tool (`victim <name> <SYM> <long|short> <usd> <leverage>`, `flat <name> <SYM>`, ...): real fills against the vault's OracleAmm */
+export function bedCmd(args: string, label = "") {
+  say(`bed ${args}${label ? ` (${label})` : ""}`);
+  const out = execSync(`${BED} ${args}`, { cwd: WTDIR, env: process.env, encoding: "utf8", timeout: 900_000 });
+  say(out.trim().split("\n").slice(-1)[0].slice(0, 260));
+}
+
+/** simnet fixture (surfpool `surfnet_setAccount`, the cheatcode the other companion e2e files use): rewrite part of an account's data. */
+export async function patchAccount(k: PublicKey, patch: (b: Buffer) => void) {
+  const info = await conn.getAccountInfo(k, "confirmed"); if (!info) throw new Error(`no account ${k.toBase58()}`);
+  const data = Buffer.from(info.data); patch(data);
+  const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "surfnet_setAccount",
+    params: [k.toBase58(), { lamports: info.lamports, data: data.toString("hex"), owner: info.owner.toBase58(), executable: info.executable }] }) });
+  const j: any = await r.json(); if (j.error) throw new Error(`surfnet_setAccount: ${JSON.stringify(j.error)}`);
+}

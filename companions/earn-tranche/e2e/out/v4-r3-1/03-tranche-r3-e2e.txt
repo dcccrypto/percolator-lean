@@ -1,0 +1,39 @@
+tranche r3 FINDINGS e2e (ELF_V 4): core B6rx8M8Hts3HD8ymoV5m6uW6t46wuRSB9Zeo6fotqc2h PV Cwdn2wSgBRfqLnvjwXpJtoWGAYbv9JoxPjrZgUahdP2B vault FgtaRCdhziABtmvQe4RV1DCRFh5XtFd8EjoTa1sB4twc tranche 2gfHuLpDkowi9mSxjAQjo5VRKZq5wa2UePU2mHK4mtUe
+    01:21:53.719 PV vault: lockup 150, withdrawDelay 300
+ok   Cn.no-gain-cancel-is-1to1: nothing gained while the ticket waited: carol gets back 29998999 of 29998999 shares, class count 29999999 -> 29999999
+    01:22:16.205 price driver goto BTC -3.0% ETH +3.0% (R3-gain)
+    01:22:48.730 01:22:48.721 GOTO done: BTC -3.00% ($48500.000000) / ETH +3.00% ($1545.000000) @slot 447 after 32 s | conservation OK
+ok   C1.gain-bumps: bump with no ticket (control) 782256 atoms; with carol's ticket (free seniors only) 391121 atoms
+ok   C1.free-senior-keeps-full-bump: mallory (30 USDC free senior) holds 30.390107 after carol's ticket was cancelled, 30.390113 in the control tranche with no ticket (6 atoms apart; the bump is 782256)
+ok   C1.canceller-not-above-claim: carol's ticket claim 30.000000: her 29613912/30000000 re-minted shares are worth 29.999999 (at most the claim; the rest of the ticket's bump share left the class)
+ok   C1.class-count-is-ledger: class count 59613911 == supply 59612911 + dead 1000 + pending 0
+ok   U1.setup-claim-above-shares: ticket: 14999999 shares, claim 15195562 atoms (senior per-share value above 1 after the gain bump)
+    01:23:07.953 price driver goto BTC 0.0% ETH 0.0% (R3-loss)
+    01:23:40.573 01:23:40.563 GOTO done: BTC +0.00% ($50000.000000) / ETH +0.00% ($1500.000000) @slot 654 after 32 s | conservation OK
+ok   W.wiped: the vault lost: junior value 0.000000 (claim 2.998999), senior value 293.025803
+ok   W.batch-request-sized-to-live-value: a wiped junior ticket (claim 2.998999 ~ 2966672 PV shares at the claim): the batch queued 3 of 289867107 receipt shares (v3 sized it from the claim and queued 3708340+)
+ok   L3.dip-at-launch: junior ticket claim 10.000000; value at the launch (after the loss) 9.341637
+    01:23:45.452 price driver goto BTC -3.0% ETH +3.0% (R3-recover)
+    01:24:18.028 01:24:18.017 GOTO done: BTC -3.00% ($48500.000000) / ETH +3.00% ($1545.000000) @slot 804 after 32 s | conservation OK
+    01:24:18.033 waiting for slot 976 (round-2 unlocks; now 804)
+    01:24:38.035 waiting for slot 976 (round-2 unlocks; now 884)
+    01:24:58.039 waiting for slot 976 (round-2 unlocks; now 964)
+    01:25:04.455 W at the unlock: junior live value of the ticket 2.998999 (claim 2.998999), launch value 0
+ok   W.zero-target-not-closed-by-a-stranger: recovered by the unlock (live 2.998999 of claim 2.998999) but the launch snapshot was 0.000000: a stranger's CompleteExit: refused Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 7: missing ; ticket still open, owner received 0
+ok   W.zero-target-not-closed-by-the-owner: the owner signing for a 0 target: refused 1016; ticket still open (rolls into the next batch)
+    01:25:06.562 waiting for slot 1116 (W batch window over; now 998)
+    01:25:26.566 waiting for slot 1116 (W batch window over; now 1078)
+    01:25:43.475 waiting for slot 1448 (W batch 2 unlock; now 1146)
+    01:26:03.476 waiting for slot 1448 (W batch 2 unlock; now 1226)
+    01:26:23.480 waiting for slot 1448 (W batch 2 unlock; now 1306)
+    01:26:43.483 waiting for slot 1448 (W batch 2 unlock; now 1386)
+ok   W.rolled-ticket-paid: the ticket rolled into the next batch (launched after the recovery) and is paid 2998999 of its claim 2998999: landed
+ok   L3.outsider-cannot-settle-below-claim: claim 10.000000, launch value 9.341637: a stranger's CompleteExit: refused Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 7: missing ; ticket still open
+ok   L3.owner-settles-at-launch-value: the owner signing: landed, paid 9341637 (the launch value 9341637)
+ok   U1.partial-never-closes-ticket-short: owner partial of 15195561 on a 15195562 claim (14999999 shares, so ceil(shares * pay / target) = 14999999): refused 1005, paid 0; ticket still open
+ok   U1.rest-completes: the whole ticket then completes (permissionless): paid 15195562 of claim 15195562
+ok   Z.conservation-end: SPL 2230463802 == V 2230463802 == C+I+R+F+B 2230463802
+
+R3 ELF_V 4: 17 ok, 0 failed
