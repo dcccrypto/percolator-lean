@@ -34,6 +34,7 @@ import {
 import * as clientV10 from "../client/launcher.js";
 import * as clientV9 from "./legacy/launcher-client-v9.js";
 import * as clientV8 from "./legacy/launcher-client-v8.js";
+import { oracleLegKeys } from "../client/launcher.js";
 import { mockPythBytes } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
 const LV = process.env.LAUNCHER_V === "8" ? 8 : process.env.LAUNCHER_V === "9" ? 9 : 10;
@@ -53,6 +54,7 @@ type Row = { id: string; ok: boolean; detail: string };
 const rows: Row[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
 const acct = async (k: PublicKey) => (await conn.getAccountInfo(k, "confirmed"))?.data as Buffer;
+const feedsOfCfg = async (cfgKey: PublicKey): Promise<Buffer[] | undefined> => { const d = await acct(cfgKey); return d && d.length > 192 ? Promise.all(oracleLegKeys(0, d).map((k) => acct(k))) : undefined; }; // v10 r7: live leg accounts for isOurMarket
 const tokBal = async (k: PublicKey) => (await getAccount(conn, k, "confirmed")).amount;
 async function send(ixs: TransactionInstruction[], signers: Keypair[]) {
   return sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...signers.filter((s) => !s.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
@@ -144,7 +146,7 @@ async function main() {
   const mk = async (T: Mk) => parseMarket(await acct(T.MKT));
   const label = async (T: Mk) => { const ri = await conn.getAccountInfo(T.REC, "confirmed");
     return CL.isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: T.MKT, launcherId: LP, canonicalCfgs: [CFG], registryData: await acct(REG),
-      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), curSlot: (await clockNow()).slot }); };
+      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), curSlot: (await clockNow()).slot, feedData: await feedsOfCfg(T.adp.publicKey) }); };
   const alice = Keypair.generate(), bob = Keypair.generate();
   const [aliceTok, bobTok] = [await tokFor(alice.publicKey), await tokFor(bob.publicKey)];
   for (const t of [aliceTok, bobTok]) await mintTo(conn, funder, MINT, t, funder, 40_000_000_000n, [], { commitment: "confirmed" });
@@ -233,15 +235,21 @@ async function main() {
     const e3 = await trySend([crankIx(T), actIx(T)], []); const v3 = await verifiedOf(T);
     check("X3.reactivate-after-convergence", e3 === null && v3 === 1, `feed drifted +30 bps after the seed; after ${n + 1} cranks on the flat feed the EWMA == feed: [crank, Activate] ${e3 ?? "ok"} -> verified ${v3}`); }
 
-  // X5 (liveness, attacker re-read of v9 dev build 52600128): re-activation on a LIVE feed lands. The feed ticks +1 bps before every
-  // crank, so the EWMA always lags by about one tick (exact equality, as in 52600128, is never met); v9 accepts half a Core step.
+  // X5 (liveness, attacker re-read of v9 dev build 52600128; r7 revision, council lean-launcher-r7 #1): Activate needs the seeded EWMA to EQUAL the
+  // feed (no tolerance, so a creator's seed cannot pull the mark). On a feed that ticks +1 bps before EVERY crank the EWMA always lags by about one
+  // tick, so Activate is refused 1130 while the ticking lasts (accepted, documented: someone must pay a Pyth update per slot to keep it up, no money
+  // moves, the label stays off); once the feed is flat the every-slot cranks settle the EWMA (ceiling blend) and the same Activate lands.
   { const px = await setPx(SOL, 55_000_000n); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { ...XT, init: 0n }); await setPx(SOL, px);
     await trySend([crankIx(T)], []); let f = await setPx(SOL, (px * 10_030n) / 10_000n);
     for (let i = 0; i < 8; i++) { f = await setPx(SOL, f + f / 10_000n); await crankLater(T); }
     const m = await mk(T); await waitSlot(m.lastOracleSlot + 3n); f = await setPx(SOL, f + f / 10_000n);
     const e5 = await trySend([crankIx(T), actIx(T)], []); const v5 = await verifiedOf(T); const ew = (await acct(T.adp.publicKey)).readBigUInt64LE(EWMA_OFF);
-    check("X5.reactivate-live-feed", e5 === null && v5 === 1,
-      `feed +30 bps after the seed, then +1 bps before each of 8 cranks (live feed): [crank, Activate] ${e5 ? `refused ${errCode(e5)}` : "ok"} -> verified ${v5}; EWMA ${ew} vs feed ${f} (gap ${f > ew ? f - ew : ew - f}, half step ${(f * 25n) / 10_000n})`); }
+    check("X5.live-ticking-feed-refused-until-settled", e5 !== null && errCode(e5) === LERR.markOffFeed && v5 === 0,
+      `feed +30 bps after the seed, then +1 bps before each of 8 cranks (live feed): [crank, Activate] ${e5 ? `refused ${errCode(e5)}` : "ok"} -> verified ${v5} (want ${LERR.markOffFeed} and 0); EWMA ${ew} vs feed ${f} (gap ${f > ew ? f - ew : ew - f})`);
+    let n = 0; for (; n < 40; n++) { await crankLater(T); if ((await acct(T.adp.publicKey)).readBigUInt64LE(EWMA_OFF) === f) break; }
+    const m2 = await mk(T); await waitSlot(m2.lastOracleSlot + 2n); await setPx(SOL, f);
+    const e6 = await trySend([crankIx(T), actIx(T)], []); const v6 = await verifiedOf(T);
+    check("X5b.flat-feed-settles-then-activates", e6 === null && v6 === 1, `the feed stops ticking: after ${n + 1} cranks EWMA == feed: [crank, Activate] ${e6 ? `refused ${errCode(e6)}` : "ok"} -> verified ${v6} (want 1)`); }
 
   // ---------------- EW (r5 #3): EWMA terms whose one-crank reach is below one Core step are refused
   for (const [id, a, d, mv, why] of [["EW1.v8-floors-refused", 100n, 10n, 50n, "v8 canonical floors alpha 100 / maxDev 10 (10 ppm per crank)"],

@@ -35,6 +35,7 @@ import {
 } from "../client/launcher.js";
 import * as clientV10 from "../client/launcher.js";
 import * as clientV9 from "./legacy/launcher-client-v9.js";
+import { oracleLegKeys } from "../client/launcher.js";
 import { mockPythBytes } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
 const LV = process.env.LAUNCHER_V === "9" ? 9 : 10;
@@ -42,6 +43,7 @@ const CL: any = LV === 10 ? clientV10 : clientV9; // the client reviewed with ea
 // error codes (v9 has no 1134 / 1135; the rows that want them are RED on v9 by design)
 const E = { oracleTerms: 1090, stillValid: 1097, markOffFeed: 1130, markResolution: 1132, markHeadroom: 1134, markStale: 1135 };
 const MARK_AGE = 150n, MAX_MARK = 500_000_000_000n;
+const R7 = process.env.LAUNCHER_R7 !== "0"; // the r7 revision (exact EWMA seed); LAUNCHER_R7=0: the reviewed v10 ELF
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
@@ -57,6 +59,7 @@ type Row = { id: string; ok: boolean; detail: string };
 const rows: Row[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
 const acct = async (k: PublicKey) => (await conn.getAccountInfo(k, "confirmed"))?.data as Buffer;
+const feedsOfCfg = async (cfgKey: PublicKey): Promise<Buffer[] | undefined> => { const d = await acct(cfgKey); return d && d.length > 192 ? Promise.all(oracleLegKeys(0, d).map((k) => acct(k))) : undefined; }; // v10 r7: live leg accounts for isOurMarket
 async function send(ixs: TransactionInstruction[], signers: Keypair[]) {
   return sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...signers.filter((s) => !s.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
 }
@@ -152,7 +155,7 @@ async function main() {
   const mk = async (T: Mk) => parseMarket(await acct(T.MKT));
   const label = async (T: Mk) => { const ri = await conn.getAccountInfo(T.REC, "confirmed");
     return CL.isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: T.MKT, launcherId: LP, canonicalCfgs: [CFG], registryData: await acct(REG),
-      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), curSlot: (await clockNow()).slot }); };
+      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), curSlot: (await clockNow()).slot, feedData: await feedsOfCfg(T.adp.publicKey) }); };
   const alice = Keypair.generate(), bob = Keypair.generate();
   const [aliceTok, bobTok] = [await tokFor(alice.publicKey), await tokFor(bob.publicKey)];
   for (const t of [aliceTok, bobTok]) await mintTo(conn, funder, MINT, t, funder, 40_000_000_000n, [], { commitment: "confirmed" });
@@ -244,7 +247,9 @@ async function main() {
       `same seed, [crank, Activate]: ${fmt(a.e)} -> verified ${a.v} (want ${E.markOffFeed}); ${a.e === null ? `the crank pulled the mark to ${m.markPrice} (${offBps(m.markPrice, px)} bps off the feed), EWMA ${ew}` : "tx rolled back"}`); }
   { const px = await setPx(SOL, 55_000_000n, 4n); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, SOL, undefined, { ewma: { ...ET, init: (px * 9_997n) / 10_000n } });
     await restamp(SOL); const e = await trySend([actIx(T)], []); const v = await verifiedOf(T);
-    check("E3.ewma-inside-conf-ok", e === null && v === 1, `control: initEwma -3 bps (inside the feed's 4 bps conf): Activate alone ${fmt(e)} -> verified ${v}`); }
+    // r7 revision (council lean-launcher-r7 #1): a seeded EWMA must equal the feed, so even -3 bps (inside the 4 bps conf) is refused; LAUNCHER_R7=0 runs the v10 expectation
+    if (R7) check("E3.ewma-inside-conf-refused-r7", errCode(e) === E.markOffFeed && v === 0, `r7: initEwma -3 bps (inside the feed's 4 bps conf, v10 passed it): Activate alone ${fmt(e)} -> verified ${v} (want ${E.markOffFeed}; the exact-seed control is findings7 E3)`);
+    else check("E3.ewma-inside-conf-ok", e === null && v === 1, `control: initEwma -3 bps (inside the feed's 4 bps conf): Activate alone ${fmt(e)} -> verified ${v}`); }
 
   // ---------------- R (r6 #4): resolution headroom
   { await setPx(SOL, 10_000n); const T = await mkLaunch(withPrice({ ...base, maxMoveBps: 2n }, 10_000n)); await setupOracle(T, SOL); const a = await verify(T);

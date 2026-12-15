@@ -1,2 +1,1 @@
-e2e/out/btranche-v6-summary-g6a.txt
-e2e/out/btranche-v6-summary-g6b.txt
+e2e/out/btranche-v6r7-summary-a.txt

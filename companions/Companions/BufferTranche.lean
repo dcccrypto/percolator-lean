@@ -87,6 +87,7 @@ import LeanSVM
 import LeanSVM.Token2022
 import Percolator.Layout
 import Percolator.InsuranceModule
+import Companions.Launcher
 
 /-! ### Pure ledger model and its proofs (0 `sorry`, 0 custom axioms)
 
@@ -774,6 +775,7 @@ end PinsOff
 namespace LrecOff
   def minSize  : UInt64 := 208
   def verified : UInt64 := 5
+  def oracleClass : UInt64 := 6  -- u8 (Launcher RecOff.oracleClass: 0 = OracleAdapter, 1 = FeedRelay)
   def market   : UInt64 := 40
   def creator  : UInt64 := 72
 end LrecOff
@@ -1477,6 +1479,14 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let lData := AccountView.dataPtr mrec
   SolanaM.require ((← loadU32 lData 0) == MAGIC_PLMR) BErr.badRecord
   SolanaM.require ((← loadU8 lData LrecOff.verified) != 0) BErr.badRecord
+  -- v6 r7 (council lean-launcher-r7 #4): the record's `verified` byte is only as fresh as the last Activate / UnverifyMark (it never
+  -- expires on its own), so it is not trusted alone: the Core market must be LIVE now by the launcher's own rule `markLiveU` (ACTIVE,
+  -- mark updated within the class limit, below the ceiling, resolution headroom), derived from the market account read above.
+  -- A mark that is far from its feed but still moving needs the feed (`UnverifyMark` extended form); this ix cannot read it.
+  SolanaM.require (Companions.Launcher.markLiveU (← loadU8 mData MktOff.status) (← loadU64 mData MktOff.markPrice)
+    (← loadU64 mData MktOff.maxMoveBps)
+    (Companions.Launcher.markAgeU (← getSlot) (← loadU64 mData MktOff.lastOracleSlot))
+    (Companions.Launcher.markAgeLimitU (← loadU8 lData LrecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness))) BErr.badRecord
   requireKeyEq (lData + LrecOff.market) (AccountView.keyPtr mkt) BErr.badRecord
   requireKeyEq (lData + LrecOff.creator) (AccountView.keyPtr jOwner) BErr.notJuniorOwner
   -- tranche PDA + staging token account

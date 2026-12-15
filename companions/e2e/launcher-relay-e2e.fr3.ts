@@ -27,6 +27,7 @@ import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work
 import {
   LAUNCHER_CFG_SIZE_V7, LAUNCHER_CFG_SIZE_V6, FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, activate, parseLauncherCfg, parseMarketRecord, LaunchParams, markLive, markAgeLimit,
 } from "../client/launcher.js";
+import { unverifyMarkDeviation } from "../client/launcher.js";
 import { RELAY_CFG_SIZE, RERR, SOURCE_PYTH_V2, initRelay, setHalt, crank, deriveRelayPda, parseRelayCfg, initRoot, registerSource } from "../client/feedrelay.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
@@ -345,6 +346,23 @@ async function main() {
       await writeSource(src.publicKey, 100_000_000n); } }
   await conservation("Z.conservation-end");
 
+  // ---------------- RD (launcher v10 r7, council lean-launcher-r7 #3): a frozen relay mark with a MOVING source is cleared by the deviation rule long
+  // before the relay-class age window (maxStaleness - maxStaleness/16, 563 slots at ms 600; THEOREM 26) runs out. Market at maxMoveBps 2: catch-up bound 150 slots = 1.5%.
+  if (V7 && LV >= 10) {
+    const D = await mkRelayMarket({ mp: { ...MP, maxMoveBps: 2n } }); await send(D.launchIxs, D.launchSigners); await writeSource(SRC, 100_000_000n); await send([D.init, D.pool], [D.relay.kp]);
+    await send([actIx(D, D.RELAY)], []); const vD = parseMarketRecord(await acct(D.REC)).verified;
+    const umxD = () => unverifyMarkDeviation(LP, { cfg: LCFG, record: D.REC, market: D.MKT, oracleCfg: D.RELAY, feeds: [SRC] });
+    const codeD = (e: string | null) => e === null ? "ok" : `refused ${/0x([0-9a-f]+)/i.exec(e)?.[1] ? parseInt(/0x([0-9a-f]+)/i.exec(e)![1], 16) : e.slice(0, 60)}`;
+    await send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: true })], [protocolOwner]);
+    const e0 = await trySend([umxD()], []); const v0 = parseMarketRecord(await acct(D.REC)).verified;   // RD0: a halted relay, source unchanged: the mark tracks, the label stays
+    await writeSource(SRC, 110_000_000n);   // the source +10%; the relay is halted, so the mark stays at 100
+    const mD = parseMarket(await acct(D.MKT)); const ageD = (await clusterClock(conn)).slot - mD.lastOracleSlot;
+    const e1 = await trySend([umxD()], []); const v1 = parseMarketRecord(await acct(D.REC)).verified;
+    check("RD0.halted-relay-source-unchanged-keeps-label", vD === 2 && e0 !== null && codeD(e0) === "refused 1097" && v0 === 2, `verified relay market at maxMoveBps 2 (${vD}), halted, source unchanged: Op 9 extended ${codeD(e0)} (want 1097) -> verified ${v0} (want 2)`);
+    check("RD1.frozen-relay-mark-moving-source-unverified", vD === 2 && mD.markPrice === 100_000_000n && ageD <= 150n && e1 === null && v1 === 0,
+      `halted relay, mark ${mD.markPrice} (age ${ageD} <= 150, inside the relay window), source +10% (110000000): stranger Op 9 extended ${codeD(e1)} -> verified ${v1} (want 0)`);
+    await send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: false })], [protocolOwner]);
+  }
   const failed = rows.filter((x) => !x.ok).length;
   const res = { launcher: LP.toBase58(), relay: RP.toBase58(), market: M.MKT.toBase58(), record: M.REC.toBase58(), relayCfg: M.RELAY.toBase58(), rows, passed: rows.length - failed, failed };
   if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify(res, null, 1));

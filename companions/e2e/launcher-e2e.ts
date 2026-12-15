@@ -28,7 +28,8 @@ import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, ADAPTER_CFG_SIZE } from "../..
 import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 import {
   LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE, MARKET_RECORD_SIZE_V5, MARKET_RECORD_SIZE_V3, LERR, deriveSplitPda, initLauncher, launchMarket, distribute, activate, bindVault,
-  parseLauncherCfg, parseMarketRecord, LaunchParams, isOurMarket, FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, retireFeed, unverify, parseFeedRegistry, registryIndex,
+  parseLauncherCfg, parseMarketRecord, LaunchParams, isOurMarket, oracleLegKeys,
+  FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, retireFeed, unverify, parseFeedRegistry, registryIndex,
   refreshFeed as refreshFeedIx, PYTH_PUSH_PROGRAM, PYTH_RECEIVER, LAUNCHER_VERSION,
 } from "../client/launcher.js";
 import { MOCK_PYTH, mockPythBytes, localSetFeed, readMockFeed } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
@@ -51,6 +52,7 @@ type Row = { id: string; ok: boolean; detail: string };
 const rows: Row[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
 const acct = async (k: PublicKey) => (await conn.getAccountInfo(k, "confirmed"))?.data as Buffer;
+const feedsOfCfg = async (cfgKey: PublicKey): Promise<Buffer[] | undefined> => { const d = await acct(cfgKey); return d && d.length > 192 ? Promise.all(oracleLegKeys(0, d).map((k) => acct(k))) : undefined; }; // v10 r7: live leg accounts for isOurMarket
 const tokBal = async (k: PublicKey) => (await getAccount(conn, k, "confirmed")).amount;
 async function send(ixs: TransactionInstruction[], signers: Keypair[]) {
   return sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...signers.filter((s) => !s.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
@@ -268,7 +270,7 @@ async function main() {
   check("L1.oracle-pinned-at-birth", r0.adapterCfg.equals(L.adp.publicKey) && r0.oracleClass === 0, `record.adapterCfg = ${r0.adapterCfg.toBase58().slice(0, 8)}… (want the launch's adapter cfg ${L.adp.publicKey.toBase58().slice(0, 8)}…), oracleClass ${r0.oracleClass}`);
   /** v8 (r4 #3): the client label, with the registry + oracle cfg data it needs */
   const labelOf = async (rec: PublicKey, mkt: PublicKey, adp: PublicKey, cfgs: PublicKey[] = [cfg.kp.publicKey]) => { const ri = await conn.getAccountInfo(rec, "confirmed");
-    return isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: mkt, launcherId: LP, canonicalCfgs: cfgs, registryData: await acct(cfg.reg.publicKey), oracleCfgData: (await acct(adp)) ?? Buffer.alloc(0), marketData: await acct(mkt), curSlot: (await acct(SYSVAR_CLOCK_PUBKEY)).readBigUInt64LE(0) }); };
+    return isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: mkt, launcherId: LP, canonicalCfgs: cfgs, registryData: await acct(cfg.reg.publicKey), oracleCfgData: (await acct(adp)) ?? Buffer.alloc(0), marketData: await acct(mkt), curSlot: (await acct(SYSVAR_CLOCK_PUBKEY)).readBigUInt64LE(0), feedData: await feedsOfCfg(adp) }); };
   { const l = await labelOf(REC, MKT, L.adp.publicKey);
     check("L1.client-unverified-not-ours", !l.ours && !l.listable && l.launchedByUs, `isOurMarket before Activate: ours ${l.ours}, listable ${l.listable}, launchedByUs ${l.launchedByUs} (${l.why})`); }
   check("L1.cfg-count", parseLauncherCfg(await acct(cfg.kp.publicKey)).marketCount === 1n, "cfg.marketCount == 1");

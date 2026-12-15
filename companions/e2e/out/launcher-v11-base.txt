@@ -1,0 +1,23 @@
+lf11-f7-red-v10: exit 1 | LAUNCHER R7 FINDINGS E2E: 7 ok / 5 failed | elf 06b68f0fafe99622 | rows failed: E1.seed-49bps-conf-100-refused E2.seed-after-crank-refused D1.unverify-far-moving-mark C-D1.label-drops-far-mark D6.ratio-quote-leg-deviation 
+lf11-f6-red-v10: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf 06b68f0fafe99622 | rows failed: E3.ewma-inside-conf-refused-r7 
+lf11-f5-red-v10: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf 06b68f0fafe99622 | rows failed: X5.live-ticking-feed-refused-until-settled X5b.flat-feed-settles-then-activates 
+lf11-f7-green-1: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-lr-red-v10: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | elf 06b68f0fafe99622 | rows failed: RD1.frozen-relay-mark-moving-source-unverified 
+lf11-f6-green-1: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-f5-green-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-f4-green-1: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-green-1: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-fund-green-1: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-fund-green-2: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-gate-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-lr-green-1: exit 0 | LAUNCHER-RELAY E2E: 48 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-f7-green-2: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-f3-green-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-f6-green-2: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-f5-green-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-f4-green-2: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-gate-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-green-2: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-lr-green-2: exit 0 | LAUNCHER-RELAY E2E: 48 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-f3-green-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+batch done 2026-12-15T09:50:15Z

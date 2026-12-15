@@ -33,6 +33,7 @@ import {
 import * as clientV9 from "../client/launcher.js";
 import * as clientV8 from "./legacy/launcher-client-v8.js";
 import * as clientV7 from "./legacy/launcher-client-v7.js";
+import { oracleLegKeys } from "../client/launcher.js";
 import { mockPythBytes } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
 const LV = process.env.LAUNCHER_V === "7" ? 7 : process.env.LAUNCHER_V === "8" ? 8 : 9;
@@ -63,6 +64,7 @@ type Row = { id: string; ok: boolean; detail: string };
 const rows: Row[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
 const acct = async (k: PublicKey) => (await conn.getAccountInfo(k, "confirmed"))?.data as Buffer;
+const feedsOfCfg = async (cfgKey: PublicKey): Promise<Buffer[] | undefined> => { const d = await acct(cfgKey); return d && d.length > 192 ? Promise.all(oracleLegKeys(0, d).map((k) => acct(k))) : undefined; }; // v10 r7: live leg accounts for isOurMarket
 const tokBal = async (k: PublicKey) => (await getAccount(conn, k, "confirmed")).amount;
 async function send(ixs: TransactionInstruction[], signers: Keypair[]) {
   return sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [funder, ...signers.filter((s) => !s.publicKey.equals(funder.publicKey))], { commitment: "confirmed" });
@@ -257,7 +259,7 @@ async function main() {
     // C rows on M0 (verified, live) vs this one after retirement (before Unverify)
     const recInfo = async (X: Mk) => conn.getAccountInfo(X.REC, "confirmed");
     const label = async (X: Mk) => { const ri = await recInfo(X); return (CL.isOurMarket as any)({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: X.MKT, launcherId: LP, canonicalCfgs: [CFG],
-      registryData: await acct(REG), oracleCfgData: await acct(X.adp.publicKey), marketData: await acct(X.MKT), curSlot: (await clockNow()).slot }); };
+      registryData: await acct(REG), oracleCfgData: await acct(X.adp.publicKey), marketData: await acct(X.MKT), curSlot: (await clockNow()).slot, feedData: await feedsOfCfg(X.adp.publicKey) }); };
     { // launcher v10: a verified market keeps its label only while its mark is fresh (<= 150 slots), so crank M0 first as its keeper
       // would (on devnet the rows since M0's Activate can take longer than 150 slots)
       const ek = LV === 9 ? (await refresh(SOL), await trySend([crankIx(M0)], [])) : null;
@@ -272,6 +274,10 @@ async function main() {
       const g = parseFeedRegistry(await acct(REG));
       check("RF3.refresh-revives-entry", e === null && g.entries[0].status === 1 && g.count === 2, e ? `RefreshFeed refused: ${e}` : `entry 0 re-attested by protocolOwner: status ${g.entries[0].status} (live), registry still ${g.count} entries (slot reused)`); }
     await refresh(SOL);
+    // r7 revision (council lean-launcher-r7 #1): a seeded EWMA must EQUAL the raw feed at Activate, so the keeper cranks the smoothing market on a flat
+    // feed until its EWMA has settled (every-slot cranks halve the gap, ceiling blend: exact in ~log2 steps), then re-Activates (launcher v10 r7: findings7 E5)
+    { const rawOf = async () => { const b = await acct(SOL.key); const price = b.readBigInt64LE(73), expo = b.readInt32LE(89); return expo < 0 ? (price * 1_000_000n) / 10n ** BigInt(-expo) : price * 1_000_000n * 10n ** BigInt(expo); };
+      for (let i = 0; i < 60 && (await acct(T.adp.publicKey)).readBigUInt64LE(296) !== (await rawOf()); i++) { await refresh(SOL); await trySend([crankIx(T)], []); await new Promise((r) => setTimeout(r, 450)); } }
     { const e = await trySend([crankIx(T), actIx(T)], []); const l = await label(T);
       check("E4.reactivate-after-refresh", e === null && (await verifiedOf(T)) === 1 && l.ours === true, e ? `re-Activate refused: ${e}` : `EWMA market (EWMA seeded long ago) re-activated after the refresh: verified ${await verifiedOf(T)}, ours ${l.ours}`); }
     // D1 (NoCtlDrift): the leg account changes owner (same bytes, cheatcode): anyone's Unverify withdraws verified (the snapshot no longer matches)

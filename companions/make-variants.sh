@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test-only variants of Companions/Launcher.lean (v10; one-site mutants listed in the python block; ELFs build/launcher10_<name>.so) for fail-first evidence (never deployed outside the local simnet):
+# Test-only variants of Companions/Launcher.lean (v10 r7; one-site mutants listed in the python block; ELFs build/launcher11_<name>.so) for fail-first evidence (never deployed outside the local simnet):
 #  stub     = before Distribute existed (op 2 -> invalidInstruction): the e2e Distribute rows must go RED
 #  noskip   = mutant without the zero-share guards (Core reads amount 0 as "all"): the dust row D3 must go RED
 #  nobufpin = mutant without the bufferAuth = IM buf_pool PDA pin: the L1 buffer-auth rows must go RED
@@ -114,8 +114,8 @@ variant('NoTerminalLive', [("  let toProto := !bufOk && vs != 2\n", "  let toPro
 variant('NoStaleHalf', [("  SolanaM.require (fdt * 2 <= (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms\n", "  SolanaM.require (fdt < (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms -- (mutant: v6 bound)\n")])
 # --- v8 (council lean-launcher-r4): one mutant per fix site
 variant('NoMarkSync', [("  SolanaM.require (withinStepU p spot mv) LErr.markOffFeed\n", "  -- (mutant: the Core mark is not compared with the feed, as in v7)\n")])
-variant('NoEwmaSync', [("  if ewma != 0 then\n    SolanaM.require (rawBase <= MAX_PRICE && withinStepU rawBase ewma (mv >>> 1)) LErr.markOffFeed\n    -- v10 (r6 #3): and inside the feed\'s own confidence interval\n    SolanaM.require (distU rawBase ewma <= conf) LErr.markOffFeed\n", "  let _ := (ewma, rawBase, conf) -- (mutant: a seeded EWMA is not compared with the feed)\n")])
-variant('NoRelaySync', [("  let ewma ← loadU64 rData FeedRelay.CfgOff.ewmaPrice\n  checkMarkSynced mData spot sConf (if alpha > 0 then ewma else 0) spot curSlot\n    (markAgeLimitU 1 (← loadU64 mData MktOff.maxStaleness))\n", "  let _ := (spot, alpha, sConf, curSlot) -- (mutant: relay class mark not compared with the source)\n")])
+variant('NoEwmaSync', [("  if ewma != 0 then\n    SolanaM.require (ewma == rawBase) LErr.markOffFeed\n", "  let _ := (ewma, rawBase) -- (mutant: a seeded EWMA is not compared with the feed)\n")])
+variant('NoRelaySync', [("  checkMarkSynced mData spot 0 spot curSlot\n    (markAgeLimitU 1 (← loadU64 mData MktOff.maxStaleness))\n", "  let _ := (spot, curSlot) -- (mutant: relay class mark not compared with the source)\n")])
 variant('NoPinnableReg', [("  SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable\n  requireAllowedOwner cData (AccountView.ownerPtr feed)\n", "  requireAllowedOwner cData (AccountView.ownerPtr feed) -- (mutant: Chainlink / Switchboard registrable, as in v7)\n")])
 variant('NoPinnableLeg', [("  SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable\n  requireAllowedOwner cData ownerPtr\n", "  requireAllowedOwner cData ownerPtr -- (mutant: Chainlink / Switchboard legs reach the registry check, as in v7)\n")])
 variant('NoLegConf', [("  SolanaM.require (c <= (← mulDiv64 p maxConfBps BPS_DEN)) LErr.markOffFeed\n", "  let _ := c -- (mutant: the leg confidence is not bounded at Activate)\n")])
@@ -136,13 +136,13 @@ variant('NoRefreshAuth', [("""  SolanaM.require (← AccountView.isSigner owner)
 # --- v9 (council lean-launcher-r5): one mutant per fix site (call sites, so the theorems about the pure checks still compile)
 variant('NoResolution', [("  SolanaM.require (headroomU p mv && headroomU spot mv) LErr.markResolution\n", "  -- (mutant: no clamp resolution at Activate, as in v8)\n")])
 variant('NoHalfResolution', [("  SolanaM.require (headroomU p mv && headroomU spot mv) LErr.markResolution\n", "  SolanaM.require (stepU p mv >= 1 && stepU spot mv >= 1) LErr.markResolution -- (mutant: full step only, not the halved one)\n")])
-variant('NoEwmaEq', [("  if ewma != 0 then\n    SolanaM.require (rawBase <= MAX_PRICE && withinStepU rawBase ewma (mv >>> 1)) LErr.markOffFeed\n    -- v10 (r6 #3): and inside the feed\'s own confidence interval\n    SolanaM.require (distU rawBase ewma <= conf) LErr.markOffFeed\n", "  let _ := conf\n  if ewma != 0 then\n    SolanaM.require (withinStepU ewma rawBase mv) LErr.markOffFeed -- (mutant: v8 one-step EWMA band)\n")])
+variant('NoEwmaEq', [("  if ewma != 0 then\n    SolanaM.require (ewma == rawBase) LErr.markOffFeed\n", "  if ewma != 0 then\n    SolanaM.require (withinStepU ewma rawBase mv) LErr.markOffFeed -- (mutant: v8 one-step EWMA band)\n")])
 variant('NoEwmaReach', [("  SolanaM.require (mv <= CANON_MAX_MOVE_BPS && ewmaTermsU alpha maxDev mv) LErr.oracleTerms\n", """  if alpha > 0 then -- (mutant: v8 EWMA floors alpha >= 100, maxDev off or >= 10, no reach rule)
     SolanaM.require (alpha >= 100 && alpha <= BPS_DEN) LErr.oracleTerms
     SolanaM.require (maxDev == 0 || (maxDev >= CANON_MIN_DEV_BPS && maxDev <= BPS_DEN)) LErr.oracleTerms
   let _ := mv
 """)])
-variant('NoEwmaBand', [("  SolanaM.require (rawBase <= MAX_PRICE && withinStepU rawBase ewma (mv >>> 1)) LErr.markOffFeed\n", "  SolanaM.require (ewma == rawBase) LErr.markOffFeed -- (mutant: exact EWMA equality, dev build 52600128: blocks re-activation on a live feed)\n")])
+variant('NoEwmaBand', [("  if ewma != 0 then\n    SolanaM.require (ewma == rawBase) LErr.markOffFeed\n", "  if ewma != 0 then\n    SolanaM.require (withinStepU rawBase ewma (mv >>> 1)) LErr.markOffFeed -- (mutant: v9 half-step EWMA band; v10 added the confidence clause)\n")])
 variant('NoStatus', [("  SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) LErr.mktNotActive\n", "  -- (mutant: Core status not read at Activate, as in v8)\n")])
 variant('NoUnverifyMark', [("  else if op == 9 then handleUnverifyMark input\n", "  -- (mutant: no UnverifyMark op, as in v8)\n")])
 variant('NoUmLive', [("  SolanaM.require (!live) LErr.stillValid\n", "  let _ := live -- (mutant: UnverifyMark of a healthy market allowed)\n")])
@@ -154,22 +154,28 @@ variant('NoUmAge', [("  let live := markLiveU st p mv age lim\n", "  let live :=
 variant('NoUmCeiling', [("  let live := markLiveU st p mv age lim\n", "  let live := st == STATUS_ACTIVE && p ≤ MAX_PRICE && mv ≤ CANON_MAX_MOVE_BPS && age ≤ lim && headroomU p mv -- (mutant: no ceiling headroom in Op 9)\n")])
 variant('NoUmHeadroom', [("  let live := markLiveU st p mv age lim\n", "  let live := st == STATUS_ACTIVE && p ≤ CANON_MAX_MARK && mv ≤ CANON_MAX_MOVE_BPS && age ≤ lim && resolvedU p mv -- (mutant: v9 resolution threshold in Op 9)\n")])
 variant('UmAgeTight', [("  let live := markLiveU st p mv age lim\n", "  let live := markLiveU st p mv (age * 1000) lim -- (mutant: a near-zero mark age makes a healthy market unverifiable)\n")])
-variant('RelayAge150', [("  let lim := markAgeLimitU (← loadU8 rData RecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness)\n", "  let lim := markAgeLimitU 0 0 -- (mutant: the adapter limit 150 for the relay class strips honest relay holds)\n"),
+variant('RelayAge150', [("  let lim := markAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)\n", "  let lim := markAgeLimitU 0 0 -- (mutant: the adapter limit 150 for the relay class strips honest relay holds)\n"),
   ("    (markAgeLimitU 1 (← loadU64 mData MktOff.maxStaleness))\n", "    (markAgeLimitU 0 0) -- (mutant: relay Activate at the adapter limit)\n")])
-variant('RelayAgeNoCap', [("  let lim := markAgeLimitU (← loadU8 rData RecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness)\n", "  let cls ← loadU8 rData RecOff.oracleClass\n  let ms ← loadU64 mData MktOff.maxStaleness\n  let lim := if cls == 1 then ms else CANON_MAX_MARK_AGE -- (mutant: relay limit at maxStaleness, no room before Op 14)\n")])
+variant('RelayAgeNoCap', [("  let lim := markAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)\n", "  let ms ← loadU64 mData MktOff.maxStaleness\n  let lim := if cls == 1 then ms else CANON_MAX_MARK_AGE -- (mutant: relay limit at maxStaleness, no room before Op 14)\n")])
 variant('NoActCeiling', [("  SolanaM.require (p <= CANON_MAX_MARK && spot <= CANON_MAX_MARK) LErr.markHeadroom\n", "  -- (mutant: no ceiling headroom at Activate, as in v9)\n")])
 variant('NoActAge', [("  SolanaM.require (markAgeU curSlot (← loadU64 mData MktOff.lastOracleSlot) <= lim) LErr.markStale\n", "  let _ := (curSlot, lim) -- (mutant: mark age not read at Activate, as in v9)\n")])
 variant('NoResHeadroom', [("  SolanaM.require (headroomU p mv && headroomU spot mv) LErr.markResolution\n", "  SolanaM.require (resolvedU p mv && resolvedU spot mv) LErr.markResolution -- (mutant: v9 bare threshold)\n")])
 variant('NoSpotHeadroom', [("  SolanaM.require (headroomU p mv && headroomU spot mv) LErr.markResolution\n", "  SolanaM.require (headroomU p mv) LErr.markResolution -- (mutant: spot-side clause dropped)\n")])
-variant('NoEwmaConf', [("    SolanaM.require (distU rawBase ewma <= conf) LErr.markOffFeed\n", "    let _ := conf -- (mutant: EWMA not bounded by the feed's confidence, as in v9)\n")])
+# --- v10 r7 (council lean-launcher-r7): one mutant per fix site (call sites, so the theorems still compile)
+variant('NoUmDeviation', [("  if live && n >= 5 then\n", "  if false then -- (mutant: UnverifyMark has no deviation rule, as in v10)\n")])
+variant('NoUmFeedKey', [("    requireKeyEq (AccountView.keyPtr oc) (rData + RecOff.adapterCfg) LErr.badAdapter\n", "    -- (mutant: UnverifyMark takes any oracle cfg account)\n")])
+variant('NoUmQuote', [("        pure (← adapterSpot ocData f0 f1).1\n", "        pure (← adapterSpot ocData f0 f0).1 -- (mutant: the quote leg's account is not the quote feed)\n")])
+variant('NoUmClass', [("    let spot ← if cls == 1 then do\n", "    let spot ← if false then do -- (mutant: relay class read as an adapter)\n")])
+variant('UmDevLoose', [("    SolanaM.require (!trackingU p spot mv) LErr.stillValid\n", "    SolanaM.require (!(decide (distU p spot ≤ (1500 : UInt64) * stepU p (mv >>> 1)))) LErr.stillValid -- (mutant: deviation bound 1500 slots)\n")])
+variant('UmDevTight', [("    SolanaM.require (!trackingU p spot mv) LErr.stillValid\n", "    SolanaM.require (!(decide (distU p spot ≤ (15 : UInt64) * stepU p (mv >>> 1)))) LErr.stillValid -- (mutant: deviation bound 15 slots)\n")])
 variant('NoConfFloor', [("  SolanaM.require (mcb >= CANON_MIN_CONF_BPS && mcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms\n", "  SolanaM.require (mcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms -- (mutant: v9 one-sided conf bound)\n")])
 variant('NoAgeExact', [("  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) == canonMaxAge anyPyth) LErr.oracleTerms\n", "  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) <= canonMaxAge anyPyth) LErr.oracleTerms -- (mutant: v9 one-sided age bound)\n")])
 variant('NoRelayConfFloor', [("  SolanaM.require (rcb >= CANON_MIN_CONF_BPS && rcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms\n", "  SolanaM.require (rcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms -- (mutant: v9 one-sided relay conf bound)\n")])
 variant('NoRelayAgeExact', [("  SolanaM.require (age == canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms\n", "  SolanaM.require (age >= 1 && age <= canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms -- (mutant: v9 relay age bound)\n")])
 PY
-for v in ${VARIANTS:-Stub NoSkip NoBufPin NoLpPin NoInitAuth NoBindAuth NoEscrow NoOraclePin NoGatePin NoLockupFloor NoExecCheck NoVaultCap NoVaultLockup NoQuotePin NoFidPin NoLegType NoOracleTerms NoRelayTerms NoStaleBound NoLiveBind NoLiveDist NoVaultPin NoDrip NoVersion NoTerminalLp NoDripFloor NoRegistry NoRelayRegistry NoPushPda NoCtlDrift NoRetire NoStillValid NoMarkTerms NoFundStep NoDeadShares NoDripCap NoDripSteps NoTerminalLive NoStaleHalf NoMarkSync NoEwmaSync NoRelaySync NoPinnableReg NoPinnableLeg NoRefreshAuth NoLegConf NoResolution NoHalfResolution NoEwmaEq NoEwmaBand NoEwmaReach NoStatus NoUnverifyMark NoUmLive NoUmMkt NoUmStatus NoRelayPyth NoUmAge NoUmCeiling NoUmHeadroom UmAgeTight NoActCeiling NoActAge NoResHeadroom NoSpotHeadroom NoEwmaConf NoConfFloor NoAgeExact NoRelayConfFloor NoRelayAgeExact RelayAge150 RelayAgeNoCap}; do
+for v in ${VARIANTS:-Stub NoSkip NoBufPin NoLpPin NoInitAuth NoBindAuth NoEscrow NoOraclePin NoGatePin NoLockupFloor NoExecCheck NoVaultCap NoVaultLockup NoQuotePin NoFidPin NoLegType NoOracleTerms NoRelayTerms NoStaleBound NoLiveBind NoLiveDist NoVaultPin NoDrip NoVersion NoTerminalLp NoDripFloor NoRegistry NoRelayRegistry NoPushPda NoCtlDrift NoRetire NoStillValid NoMarkTerms NoFundStep NoDeadShares NoDripCap NoDripSteps NoTerminalLive NoStaleHalf NoMarkSync NoEwmaSync NoRelaySync NoPinnableReg NoPinnableLeg NoRefreshAuth NoLegConf NoResolution NoHalfResolution NoEwmaEq NoEwmaBand NoEwmaReach NoStatus NoUnverifyMark NoUmLive NoUmMkt NoUmStatus NoRelayPyth NoUmAge NoUmCeiling NoUmHeadroom UmAgeTight NoActCeiling NoActAge NoResHeadroom NoSpotHeadroom NoUmDeviation NoUmFeedKey NoUmQuote NoUmClass UmDevLoose UmDevTight NoConfFloor NoAgeExact NoRelayConfFloor NoRelayAgeExact RelayAge150 RelayAgeNoCap}; do
   lake build Companions.Variants.$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
-    "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/launcher10_$(echo $v | tr A-Z a-z).so --certify
+    "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/launcher11_$(echo $v | tr A-Z a-z).so --certify
 done
-shasum -a 256 build/launcher10_*.so
+shasum -a 256 build/launcher11_*.so
