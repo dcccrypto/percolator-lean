@@ -68,9 +68,15 @@ jobs:
       - name: FeedRelay root and launcher registry use one source-identity rule (kernel + live-call term check + native execution of the handlers; text only for the Pyth registration code and push PDA)
         working-directory: companions
         run: ./ci/check-identity-rule.sh
-      - name: FeedRelay long-run funding sim (every-slot cranks over prices, rates and source paths; paid vs formula within the stated bound)
+      - name: Identity-rule mutants are killed (relay, LTV and launcher guards; council lean-feedrelay-r6 LOW)
         working-directory: companions
-        run: lake env lean --run tests/FeedRelayFundingSim.lean new
+        run: |
+          GEN_ONLY=1 ./make-variants-feedrelay.sh
+          GEN_ONLY=1 ./make-variants-ltv.sh
+          ./ci/check-identity-mutants.sh
+      - name: FeedRelay long-run funding sim (every-slot cranks over prices, rates and source paths; new gate holds every assertion, the r6 gate fails its RED expectations)
+        working-directory: companions
+        run: lake env lean --run tests/FeedRelayFundingSim.lean both
       - name: EarnTranche theorems + ELF certified + hash (companions/earn-tranche, own lake package)
         working-directory: companions/earn-tranche
         run: |
