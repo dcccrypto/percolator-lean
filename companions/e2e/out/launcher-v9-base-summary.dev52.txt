@@ -1,0 +1,3 @@
+lf9-lr-red-v8: exit 1 | LAUNCHER-RELAY E2E: 39 ok / 2 failed | elf c2946546b3a9cee6 | rows failed: RB8.ewma-v8-floors MR2.relay-no-clamp-resolution 
+lf9-f5-red-v8: exit 1 | LAUNCHER R5 FINDINGS E2E: 5 ok / 12 failed | elf c2946546b3a9cee6 | rows failed: Z1.freeze-1500-move2-refused Z3.freeze-1500-move6-refused Z5.halved-7000-move2-refused C5.label-drops-below-resolution UM1.unverify-below-resolution X1.creator-ewma-60bps-refused X2.ewma-drift-30bps-refused EW1.v8-floors-refused EW2.reach-below-step-refused ST1.activate-winddown-refused C7.label-drops-winddown UM4.unverify-winddown 
+lf9-f5-green-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 20 ok / 0 failed | elf 5260012843c7a8d8 | rows failed: 

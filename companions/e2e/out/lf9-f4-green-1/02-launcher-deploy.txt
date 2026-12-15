@@ -1,0 +1,16 @@
+======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+======================================================================
+install casino feed sight decline oven era swap frozen crush pass very
+======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+======================================================================
+solana program close 4wwFKgvDDKMSDMjiSUZeUXn3pMSPrLk19QVLCaxizCTk
+======================================================================
+Program Id: 3HqeNjd68wddjbBjR8apHEUCYeVF94y9qSBncAfz9niY
+
+Signature: 3QWaxrV4YT3RYXmetFecTvjjoAA6fjAHPD6YgZ7EUHk29YgpiEbbAje1y1xsRXQNLs8RW4TpRAohmmAETbsDUNZM
+

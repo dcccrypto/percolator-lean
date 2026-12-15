@@ -98,6 +98,7 @@ function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: b
 const eqOfP = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
 
 const RELAY_OFF_MIN_FUND_DT = 312; // FeedRelay CfgOff.minFundDt (Companions/FeedRelay.lean:101)
+const RELAY_OFF_SOURCE_TYPE = 5; // FeedRelay CfgOff.sourceType (u8)
 async function setRawAccount(key: PublicKey, owner: PublicKey, data: Buffer, lamports: number) {
   const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "surfnet_setAccount",
     params: [key.toBase58(), { lamports, data: data.toString("hex"), owner: owner.toBase58(), executable: false }] }) });
@@ -195,7 +196,8 @@ async function main() {
     ["RB3.mult-100x", { multBps: 1_000_000n }, "multBps 1,000,000 (100x) > 20,000"],
     ["RB4.source-age-9000s", { maxSourceAge: 9000n }, "maxSourceAge 9000 s > 60 s"],
     ["RB5.conf-5000bps", { maxConfBps: 5000n }, "maxConfBps 5000 > 200"],
-    ["RB6.ewma-alpha-1bps", { ewmaAlphaBps: 1n }, "EWMA alpha 1 bps < 100"],
+    ["RB6.ewma-alpha-1bps", { ewmaAlphaBps: 1n }, "EWMA alpha 1 bps < 5000 (v9; 100 before)"],
+    ["RB8.ewma-v8-floors", { ewmaAlphaBps: 100n, ewmaMaxDevBps: 10n }, "EWMA alpha 100 / maxDev 10 (v8 floors: 10 ppm per crank; v9 needs alpha >= 5000 and alpha * maxDev >= maxMoveBps * 1e4, council r5 #3)"],
     ["RB7.min-fund-dt-above-half-staleness", { minFundDt: 400n }, `minFundDt 400 > market maxStaleness ${MP.maxStaleness} / 2 (r3 #9: FeedRelay's own bound; v6 only required < maxStaleness)`],
   ] as [string, Partial<RelayTerms>, string][]) {
     // RB2: the r1-fixed FeedRelay (8eb83fd0) already refuses minFundDt > maxStaleness/2 at InitRelay (963), so that cfg is
@@ -207,6 +209,13 @@ async function main() {
     if (raw) { const ai = await conn.getAccountInfo(X.RELAY, "confirmed"); const d = Buffer.from(ai!.data); d.writeBigUInt64LE(terms.minFundDt!, RELAY_OFF_MIN_FUND_DT);
       await setRawAccount(X.RELAY, RP, d, ai!.lamports); }
     await expectFail(id, [actIx(X, X.RELAY)], [], LERR.oracleTerms, `relay ${why}${raw ? " (cfg written in place)" : ""}`);
+  }
+  { // RS1 (council r5 LOW: Launcher.lean relay non-Pyth refusal had no row): a relay cfg whose source type is Switchboard (cfg written in
+    // place: the launcher must refuse it whatever relay build wrote it) is refused notPinnable before the registry check
+    const X = await mkRelayMarket(); await send(X.launchIxs, X.launchSigners); await send([X.init, X.pool], [X.relay.kp]);
+    const ai = await conn.getAccountInfo(X.RELAY, "confirmed"); const d = Buffer.from(ai!.data); d[RELAY_OFF_SOURCE_TYPE] = 3;
+    await setRawAccount(X.RELAY, RP, d, ai!.lamports);
+    await expectFail("RS1.relay-switchboard-source", [actIx(X, X.RELAY)], [], LERR.notPinnable, "relay cfg source type 3 (Switchboard), otherwise the canonical relay (cfg written in place)");
   }
   { // default-compatible: a launcher without feedRelayProg treats the relay cfg as a wrong OracleAdapter
     const N = await mkRelayMarket({ lcfg: LCFG_NORELAY });
@@ -290,7 +299,13 @@ async function main() {
     const Y = await mkRelayMarket({ mp: { ...MP, initPrice: 300_000_000n } }); await send(Y.launchIxs, Y.launchSigners); await writeSource(src.publicKey, 100_000_000n); await send([Y.init, Y.pool], [Y.relay.kp]);
     const e = await trySend([crank(RP, { cfg: Y.RELAY, market: Y.MKT, source: src.publicKey, relayPda: Y.relayPda, percolator: P }), actIx(Y, Y.RELAY)], []);
     const r = parseMarketRecord(await acct(Y.REC)), m = parseMarket(await acct(Y.MKT));
-    check("MR0.relay-crank-then-activate-ok", e === null && r.verified === 2 && m.markPrice === 100_000_000n, e ? `refused: ${e}` : `empty relay market at 3x: relay crank (fast-snap to the source) + Activate in one tx: verified ${r.verified}, mark ${m.markPrice}`); }
+    check("MR0.relay-crank-then-activate-ok", e === null && r.verified === 2 && m.markPrice === 100_000_000n, e ? `refused: ${e}` : `empty relay market at 3x: relay crank (fast-snap to the source) + Activate in one tx: verified ${r.verified}, mark ${m.markPrice}`);
+    // MR2 (launcher v9, council r5 #1 on the relay class): source and mark at 300 E6 with maxMoveBps 50: Core's halved step 300*25/1e4 = 0
+    if (process.env.LAUNCHER_V !== "6" && process.env.LAUNCHER_V !== "7") {
+      const Z = await mkRelayMarket({ mp: { ...MP, initPrice: 300n } }); await send(Z.launchIxs, Z.launchSigners); await writeSource(src.publicKey, 300n); await send([Z.init, Z.pool], [Z.relay.kp]);
+      await expectFail("MR2.relay-no-clamp-resolution", [crank(RP, { cfg: Z.RELAY, market: Z.MKT, source: src.publicKey, relayPda: Z.relayPda, percolator: P }), actIx(Z, Z.RELAY)], [], LERR.markResolution,
+        `relay market at 300 E6 (source 300), maxMoveBps 50: Core step ${(300n * 50n) / 10_000n}, halved ${(300n * 25n) / 10_000n}: relay crank + Activate`);
+      await writeSource(src.publicKey, 100_000_000n); } }
   await conservation("Z.conservation-end");
 
   const failed = rows.filter((x) => !x.ok).length;

@@ -1,5 +1,10 @@
 /**
- * Client for Companions.Launcher v8 (percolator_launcher.so): instruction builders + account parsers.
+ * Client for Companions.Launcher v9 (percolator_launcher.so): instruction builders + account parsers.
+ * v9 (council lean-launcher-r5): Activate also needs clamp resolution (Core's halved step `mark * (maxMoveBps >> 1) / 1e4 >= 1` at the
+ * mark and the feed, 1132 markResolution), a Core market ACTIVE (1133 mktNotActive), a seeded EWMA within half a Core step of the feed, and EWMA terms
+ * alpha >= 5000 with alpha * maxDev >= maxMoveBps * 1e4 (or the clamp off). `unverifyMark` (op 9, permissionless) clears `verified`
+ * once the mark loses resolution or the market leaves ACTIVE. `isOurMarket` needs the market account data too (ours only while the
+ * mark keeps resolution and the market is ACTIVE).
  * v8 (council lean-launcher-r4): Activate also checks the market's MARK: it reads the registered Pyth leg(s) now and needs the Core mark
  * within one clamp step (maxMoveBps of the mark) of the price the oracle cfg targets (1130 markOffFeed), so the honest flow is
  * InitAdapter + adapterCrank + activate in ONE transaction (an empty market fast-snaps to the feed on the crank). Verified legs are Pyth
@@ -39,7 +44,7 @@ export const FEED_TYPE = { pyth: 1, chainlink: 2, switchboard: 3 } as const;
 export const MARKET_RECORD_SIZE = 272;
 export const MARKET_RECORD_SIZE_V5 = 264;
 export const MARKET_RECORD_SIZE_V3 = 256;
-export const LAUNCHER_VERSION = 8;
+export const LAUNCHER_VERSION = 9;
 /** v8: live LP shares a bound vault needs before the LP leg pays it (100 x the 1,000 dead shares). */
 export const LP_MIN_LIVE_SHARES = 100_000n;
 /** Pyth push oracle (writes the price-feed PDAs) and receiver (owns them): the same ids on devnet and mainnet. */
@@ -59,7 +64,7 @@ export const LP_LOCKUP_FLOOR = 150n;
 /** v6 default LP drip window (slots, ~1 h); the cfg value must be in [minLpLockup, 216000]. */
 export const LP_DRIP_DEFAULT = 9000n;
 /** v6 canonical oracle terms of a verified market (Launcher.lean CANON_*). */
-export const CANON = { maxAgeSecs: 60n, maxAgeSlots: 150n, maxConfBps: 200n, minAlphaBps: 100n, minDevBps: 10n,
+export const CANON = { maxAgeSecs: 60n, maxAgeSlots: 150n, maxConfBps: 200n, minAlphaBps: 5000n, minDevBps: 10n,
   minMultBps: 5000n, maxMultBps: 20000n, minFundDt: 1n, maxFundDt: 600n } as const;
 export const BPF_UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 export const ORACLE_CLASS = { oracleAdapter: 0, feedRelay: 1 } as const;
@@ -71,7 +76,7 @@ export const LERR = {
   vaultAlreadyBound: 916, badVault: 917, gateMismatch: 918, notAuthorized: 919, badRelay: 913,
   oracleTerms: 1090, feedNotPinned: 1091, badVersion: 1092, vaultEmpty: 1093,
   feedNotRegistered: 1094, markTerms: 1095, badRegistry: 1096, stillValid: 1097, deadShares: 1098, notPushFeed: 1099,
-  markOffFeed: 1130, notPinnable: 1131,
+  markOffFeed: 1130, notPinnable: 1131, markResolution: 1132, mktNotActive: 1133,
 } as const;
 /** Pyth push-oracle price-feed PDA [shard u16 LE, feed_id] (Toly percolator-cli src/lean/pyth.ts:63-66). */
 export function derivePushFeed(pushProg: PublicKey, shard: number, feedId: Buffer): [PublicKey, number] {
@@ -207,6 +212,16 @@ export function unverify(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; 
   return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.record), r(a.oracleCfg), r(a.registry), ...a.legs.map((l) => r(l.feed))],
     data: Buffer.from([7, a.legs[0].idx, a.legs[1]?.idx ?? 0]) });
 }
+/** v9 Op 9 (permissionless): clear record.verified once the market's mark has lost clamp resolution or the market is not ACTIVE. */
+export function unverifyMark(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey }) {
+  return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.record), r(a.market)], data: Buffer.from([9]) });
+}
+/** v9: Core's clamp step at `mark` is nonzero at the halved (consecutive-slot) rate (Launcher.lean `resolvedU`). */
+export function markResolved(mark: bigint, maxMoveBps: bigint): boolean { return (mark * (maxMoveBps >> 1n)) / 10_000n >= 1n; }
+/** v9: a seeded EWMA terms check as Activate runs it (Launcher.lean `ewmaTermsU`). */
+export function ewmaTermsOk(alpha: bigint, maxDev: bigint, maxMoveBps: bigint): boolean {
+  return alpha === 0n || (alpha >= CANON.minAlphaBps && alpha <= 10_000n && (maxDev === 0n || (maxDev >= CANON.minDevBps && maxDev <= 10_000n && alpha * maxDev >= maxMoveBps * 10_000n)));
+}
 export function parseFeedRegistry(b: Buffer) {
   if (b.length !== FEED_REGISTRY_SIZE || b.readUInt32LE(0) !== 0x52464c50) throw new Error("not a FeedRegistry");
   const count = Number(b.readBigUInt64LE(8)), entries = [];
@@ -244,11 +259,14 @@ export function parseMarketRecord(b: Buffer) {
  * (the OracleAdapter base [and quote] feed, or the FeedRelay source) to be a LIVE Pyth entry of the cfg's FeedRegistry right now, so a
  * retired feed un-labels the market at once, before anyone sends Unverify. A launched-but-unverified market is never ours.
  * Pass the record, its cfg's FeedRegistry and the record's oracle cfg (record.adapterCfg) account data.
+ * v9 (council lean-launcher-r5 #1): also the Core market data: ours only while the market is ACTIVE and its mark keeps clamp
+ * resolution (`markResolved`), the state `unverifyMark` would otherwise clear.
  */
 export function isOurMarket(a: {
   recordOwner: PublicKey; recordData: Buffer; market: PublicKey; launcherId: PublicKey; canonicalCfgs: PublicKey[];
   /** the cfg's FeedRegistry account data (cfg.feedRegistry) */ registryData?: Buffer;
   /** record.adapterCfg account data: an OracleAdapter cfg (class 0) or a FeedRelay cfg (class 1) */ oracleCfgData?: Buffer;
+  /** v9: the Core market account data (record.market): status and mark resolution */ marketData?: Buffer;
 }): { ours: boolean; launchedByUs: boolean; verified: boolean; listable: boolean; why?: string } {
   const no = (why: string, launchedByUs = false, verified = false) => ({ ours: false, launchedByUs, verified, listable: false, why });
   if (!a.recordOwner.equals(a.launcherId)) return no("record not owned by our launcher program");
@@ -268,5 +286,12 @@ export function isOurMarket(a: {
     const e = reg.entries.find((x) => x.feed.equals(leg));
     if (!e || e.status !== 1 || e.feedType !== FEED_TYPE.pyth) return no(`leg ${leg.toBase58()} is not a live Pyth registry entry: unverified in effect (send Unverify)`, true, true);
   }
+  if (!a.marketData) return no("verified, but market data not supplied: mark resolution unknown", true, true);
+  const m = a.marketData;
+  if (m.length < 168 || m.readUInt32LE(0) !== MKT_MAGIC) return no("not a Core market", true, true);
+  if (m[4] !== 0) return no(`Core market status ${m[4]} is not ACTIVE: unverified in effect (send unverifyMark)`, true, true);
+  if (!markResolved(m.readBigUInt64LE(80), m.readBigUInt64LE(160))) return no("mark below clamp resolution (Core's step is 0): unverified in effect (send unverifyMark)", true, true);
   return { ours: true, launchedByUs: true, verified: true, listable: true };
 }
+/** Core Market magic "MKTP" (u32 LE @0); status u8 @4, markPrice u64 @80, maxMoveBps u64 @160 (percolator-cli constants.ts MktOff). */
+const MKT_MAGIC = 0x50544b4d;

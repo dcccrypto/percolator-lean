@@ -29,7 +29,7 @@ import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 import {
   LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE, MARKET_RECORD_SIZE_V5, MARKET_RECORD_SIZE_V3, LERR, deriveSplitPda, initLauncher, launchMarket, distribute, activate, bindVault,
   parseLauncherCfg, parseMarketRecord, LaunchParams, isOurMarket, FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, retireFeed, unverify, parseFeedRegistry, registryIndex,
-  refreshFeed as refreshFeedIx, PYTH_PUSH_PROGRAM, PYTH_RECEIVER,
+  refreshFeed as refreshFeedIx, PYTH_PUSH_PROGRAM, PYTH_RECEIVER, LAUNCHER_VERSION,
 } from "../client/launcher.js";
 import { MOCK_PYTH, mockPythBytes, localSetFeed, readMockFeed } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import { SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
@@ -182,9 +182,9 @@ async function main() {
   const c = parseLauncherCfg(await acct(cfg.kp.publicKey));
   // the program's ABI decides the record size (v3 ELF: 256 B, v5: 264 B, v6: 272 B); the RED run on v5 uses this too
   const REC_SIZE = c.version >= 6 ? MARKET_RECORD_SIZE : c.version === 5 ? MARKET_RECORD_SIZE_V5 : MARKET_RECORD_SIZE_V3;
-  check("L0.init", c.version === 8 && c.feedRegistry.equals(cfg.reg.publicKey) && c.pythPushProg.equals(MOCK_PUSH) && c.lpDripSlots === LP_DRIP && c.minLpLockup === LP_LOCKUP && c.lpBps === LP_BPS && c.percolatorVault.equals(PVP) && c.dex.equals(DEX) && c.percolator.equals(P) && c.quoteMint.equals(MINT) && c.protocolOwner.equals(protocolOwner.publicKey) && c.protocolBps === PROTOCOL_BPS && c.bufferBps === BUFFER_BPS && c.minTradeFeeBps === MIN_FEE
+  check("L0.init", c.version === LAUNCHER_VERSION && c.feedRegistry.equals(cfg.reg.publicKey) && c.pythPushProg.equals(MOCK_PUSH) && c.lpDripSlots === LP_DRIP && c.minLpLockup === LP_LOCKUP && c.lpBps === LP_BPS && c.percolatorVault.equals(PVP) && c.dex.equals(DEX) && c.percolator.equals(P) && c.quoteMint.equals(MINT) && c.protocolOwner.equals(protocolOwner.publicKey) && c.protocolBps === PROTOCOL_BPS && c.bufferBps === BUFFER_BPS && c.minTradeFeeBps === MIN_FEE
     && c.insuranceModule.equals(IM) && c.oracleAdapter.equals(OA) && c.bufCooldown === BUF_COOLDOWN && c.bufDelay === BUF_DELAY && c.feedOwners[0].equals(FEED_OWNER),
-    `cfg ${cfg.kp.publicKey.toBase58()} v${c.version} (want 8; registry ${c.feedRegistry.toBase58().slice(0, 8)}…, push program pinned; signed by the upgrade authority): lpDripSlots ${c.lpDripSlots}, protocolBps ${c.protocolBps}, bufferBps ${c.bufferBps}, lpBps ${c.lpBps}, minLpLockup ${c.minLpLockup}, minTradeFeeBps ${c.minTradeFeeBps}, IM/OA/PV pinned, buffer pool cooldown ${c.bufCooldown} delay ${c.bufDelay}`);
+    `cfg ${cfg.kp.publicKey.toBase58()} v${c.version} (want ${LAUNCHER_VERSION}; registry ${c.feedRegistry.toBase58().slice(0, 8)}…, push program pinned; signed by the upgrade authority): lpDripSlots ${c.lpDripSlots}, protocolBps ${c.protocolBps}, bufferBps ${c.bufferBps}, lpBps ${c.lpBps}, minLpLockup ${c.minLpLockup}, minTradeFeeBps ${c.minTradeFeeBps}, IM/OA/PV pinned, buffer pool cooldown ${c.bufCooldown} delay ${c.bufDelay}`);
   // accountAlreadyInitialized is a builtin ProgramError (not a custom code): check refused + cfg unchanged
   { let landed = true; try { await send([initIx(cfg, { owner: stranger.publicKey, protocolBps: 0n })], [cfg.kp, cfg.reg]); } catch { landed = false; }
     const c2 = parseLauncherCfg(await acct(cfg.kp.publicKey));
@@ -195,7 +195,7 @@ async function main() {
   const regIx = (feed: PublicKey, feedType: number, bump = 0, signer: PublicKey = protocolOwner.publicKey) =>
     registerFeed(LP, { cfg: cfg.kp.publicKey, registry: REG, protocolOwner: signer, feed, feedType, shard: 0, bump });
   { const g = parseFeedRegistry(await acct(REG));
-    check("FR0.registry-initialized", g.version === 8 && g.count === 0 && g.cfg.equals(cfg.kp.publicKey), `registry ${REG.toBase58().slice(0, 8)}… v${g.version}, ${g.count} entries, cfg back-pointer ${g.cfg.equals(cfg.kp.publicKey)}`); }
+    check("FR0.registry-initialized", g.version === LAUNCHER_VERSION && g.count === 0 && g.cfg.equals(cfg.kp.publicKey), `registry ${REG.toBase58().slice(0, 8)}… v${g.version}, ${g.count} entries, cfg back-pointer ${g.cfg.equals(cfg.kp.publicKey)}`); }
   await expectFail("FR1.register-by-stranger", [regIx(PFEED, 1, PBUMP, stranger.publicKey)], [stranger], LERR.notAuthorized, "a stranger registers a feed");
   { const K = Keypair.generate().publicKey; await setRawAccount(K, PYTH_RECEIVER, Buffer.from(await acct(PFEED)));
     await expectFail("FR2.pyth-keypair-account", [regIx(K, 1, 255)], [protocolOwner], LERR.notPushFeed, "protocolOwner registers a receiver-owned keypair PriceUpdateV2 (a poster's own account: its write_authority alone refreshes it)"); }
@@ -268,7 +268,7 @@ async function main() {
   check("L1.oracle-pinned-at-birth", r0.adapterCfg.equals(L.adp.publicKey) && r0.oracleClass === 0, `record.adapterCfg = ${r0.adapterCfg.toBase58().slice(0, 8)}… (want the launch's adapter cfg ${L.adp.publicKey.toBase58().slice(0, 8)}…), oracleClass ${r0.oracleClass}`);
   /** v8 (r4 #3): the client label, with the registry + oracle cfg data it needs */
   const labelOf = async (rec: PublicKey, mkt: PublicKey, adp: PublicKey, cfgs: PublicKey[] = [cfg.kp.publicKey]) => { const ri = await conn.getAccountInfo(rec, "confirmed");
-    return isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: mkt, launcherId: LP, canonicalCfgs: cfgs, registryData: await acct(cfg.reg.publicKey), oracleCfgData: (await acct(adp)) ?? Buffer.alloc(0) }); };
+    return isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: mkt, launcherId: LP, canonicalCfgs: cfgs, registryData: await acct(cfg.reg.publicKey), oracleCfgData: (await acct(adp)) ?? Buffer.alloc(0), marketData: await acct(mkt) }); };
   { const l = await labelOf(REC, MKT, L.adp.publicKey);
     check("L1.client-unverified-not-ours", !l.ours && !l.listable && l.launchedByUs, `isOurMarket before Activate: ours ${l.ours}, listable ${l.listable}, launchedByUs ${l.launchedByUs} (${l.why})`); }
   check("L1.cfg-count", parseLauncherCfg(await acct(cfg.kp.publicKey)).marketCount === 1n, "cfg.marketCount == 1");
@@ -324,12 +324,12 @@ async function main() {
   await oRow("O5.feed-age-9000s", { maxFeedAge: 9000n }, LERR.oracleTerms, "maxFeedAge 9000 s > canonical 60 s (a poster could pick among stale prices)");
   await oRow("O6.conf-5000bps", { maxConfBps: 5000n }, LERR.oracleTerms, "maxConfBps 5000 > canonical 200");
   await refreshFeed(PFEED, params.initPrice); // the feed at the launch price, so only the creator-seeded EWMA is off the feed
-  await oRow("O7.ewma-seeded-by-creator", { ewma: { alpha: 500n, maxDev: 100n, init: 1_000n } }, LERR.markOffFeed, "EWMA on with initEwma 1000 chosen by the creator (the mark would start at his price): v8 refuses it as off the feed");
+  await oRow("O7.ewma-seeded-by-creator", { ewma: { alpha: 5_000n, maxDev: 100n, init: 1_000n } }, LERR.markOffFeed, "EWMA on (v9 terms) with initEwma 1000 chosen by the creator (the mark would start at his price): refused as off the feed");
   await refreshFeed(PFEED, PX_FAR);
-  await oRow("O8.ewma-alpha-1bps", { ewma: { alpha: 1n, maxDev: 0n, init: 0n } }, LERR.oracleTerms, "EWMA alpha 1 bps < canonical 100 (the mark would barely follow the feed)");
+  await oRow("O8.ewma-alpha-1bps", { ewma: { alpha: 1n, maxDev: 0n, init: 0n } }, LERR.oracleTerms, "EWMA alpha 1 bps < canonical 5000 (the mark would barely follow the feed)");
   await oRow("O9.hybrid-after-hours", { ewma: { hybrid: true, alpha: 500n, maxDev: 100n, init: 0n } }, LERR.oracleTerms, "Hybrid After-Hours (carries the stored EWMA while the feed is stale)");
   await oRow("O10.two-pinned-pyth-legs-ok", { quote: { feed: PQFEED, type: 1, id: QFEED_ID } }, null, "base Pyth BTC + quote Pyth ETH, both owners allowlisted and both feed ids pinned");
-  await oRow("O11.ewma-unseeded-ok", { ewma: { alpha: 500n, maxDev: 100n, init: 0n } }, null, "EWMA alpha 500 / maxDev 100 unseeded: crank (seeds it from the feed) + Activate in one tx",
+  await oRow("O11.ewma-unseeded-ok", { ewma: { alpha: 5_000n, maxDev: 100n, init: 0n } }, null, "EWMA alpha 5000 / maxDev 100 (alpha*maxDev = maxMoveBps*1e4) unseeded: crank (seeds it from the feed) + Activate in one tx",
     async (adp) => { const a = await acct(adp.publicKey), seeded = a.readBigUInt64LE(296), live = readMockFeed(await acct(PFEED)).priceE6;
       check("O11.first-crank-seeds-from-feed", seeded === live, `ewmaPrice after the first crank ${seeded} == live feed ${live}`); });
 

@@ -15,7 +15,8 @@
  *   LS (r4 #5): a vault with under LP_MIN_LIVE_SHARES live shares cannot be bound, and a bound vault that drops below it gets no drip.
  * FEED_SRC=live: run ON devnet (SOLANA_RPC_URL = devnet): the feeds are read as Pyth last pushed them (waiting for a push <= 20 s old),
  *   nothing is written; the cheatcode rows (P2, P3, P4, W1) are skipped and printed SKIP; M1/M2 use 25 / 80 bps (live drift).
- * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON) + LAUNCHER_V=7|8 (default 8), FEED_SRC, DEVNET_RPC.
+ * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON) + LAUNCHER_V=7|8|9 (default 9), FEED_SRC, DEVNET_RPC.
+ * v9: EWMA rows use v9-canonical terms (alpha 5000 / maxDev 100 at maxMoveBps 50) and isOurMarket gets the market account data.
  */
 import fs from "node:fs";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
@@ -29,12 +30,15 @@ import {
   LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, distribute, activate, bindVault, unverify, retireFeed,
   parseMarketRecord, parseFeedRegistry, LaunchParams, FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, refreshFeed, PYTH_PUSH_PROGRAM, PYTH_RECEIVER, PYTH_DEVNET_FEEDS,
 } from "../client/launcher.js";
-import * as clientV8 from "../client/launcher.js";
+import * as clientV9 from "../client/launcher.js";
+import * as clientV8 from "./legacy/launcher-client-v8.js";
 import * as clientV7 from "./legacy/launcher-client-v7.js";
 import { mockPythBytes } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
-const LV = process.env.LAUNCHER_V === "7" ? 7 : 8;
-const CL = LV === 8 ? clientV8 : clientV7; // the client reviewed with each ELF (isOurMarket rows)
+const LV = process.env.LAUNCHER_V === "7" ? 7 : process.env.LAUNCHER_V === "8" ? 8 : 9;
+const CL: any = LV === 9 ? clientV9 : LV === 8 ? clientV8 : clientV7; // the client reviewed with each ELF (isOurMarket rows)
+/** v9 (council r5 #3): EWMA rows use terms v9 accepts (alpha >= 5000, alpha * maxDev >= maxMoveBps * 1e4); v7/v8 keep the r4 terms */
+const EW = LV === 9 ? { alpha: 5_000n, maxDev: 100n } : { alpha: 500n, maxDev: 100n };
 const FEED_SRC = process.env.FEED_SRC === "mock" ? "mock" : process.env.FEED_SRC === "live" ? "live" : "devnet";
 const DEVNET = process.env.DEVNET_RPC ?? "https://api.devnet.solana.com";
 const RPC = process.env.SOLANA_RPC_URL!;
@@ -239,21 +243,21 @@ async function main() {
     await expectFail("W1.wide-confidence-refused", [actIx(T)], [], LERR.markOffFeed, `mark ${parseMarket(await acct(T.MKT)).markPrice} == feed, feed confidence 200 bps > maxConfBps 50, Activate alone`);
     await refresh(SOL); }
   // ---------------- E1 (r4 #1): a smoothing adapter seeded by the creator at 3x: the crank snaps the empty market to the EWMA, not the feed
-  { const px = await refresh(SOL); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { alpha: 500n, maxDev: 100n, init: px * 3n });
+  { const px = await refresh(SOL); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { ...EW, init: px * 3n });
     await refresh(SOL); const ce = await trySend([crankIx(T)], []); await refresh(SOL);
-    await expectFail("E1.creator-seeded-ewma", [actIx(T)], [], LV === 8 ? LERR.markOffFeed : LERR.oracleTerms, `initEwma 3x feed, crank (${ce ?? "ok"}) -> mark ${parseMarket(await acct(T.MKT)).markPrice} vs feed ${px}`); }
+    await expectFail("E1.creator-seeded-ewma", [actIx(T)], [], LV >= 8 ? LERR.markOffFeed : LERR.oracleTerms, `initEwma 3x feed, crank (${ce ?? "ok"}) -> mark ${parseMarket(await acct(T.MKT)).markPrice} vs feed ${px}`); }
   // E1b (NoEwmaSync): the mark IS on the feed (launched at the feed price, no crank) but the creator seeded the EWMA at 3x: after
   // Activate every crank would pull the mark toward the creator's EWMA, so Activate refuses (the EWMA must be unseeded or within one step)
-  { const px = await refresh(SOL); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { alpha: 500n, maxDev: 100n, init: px * 3n }); await refresh(SOL);
-    await expectFail("E1b.creator-ewma-mark-on-feed", [actIx(T)], [], LV === 8 ? LERR.markOffFeed : LERR.oracleTerms, `mark ${parseMarket(await acct(T.MKT)).markPrice} == feed ${px}, ewmaPrice ${px * 3n} (3x, creator-seeded), Activate alone`); }
+  { const px = await refresh(SOL); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { ...EW, init: px * 3n }); await refresh(SOL);
+    await expectFail("E1b.creator-ewma-mark-on-feed", [actIx(T)], [], LV >= 8 ? LERR.markOffFeed : LERR.oracleTerms, `mark ${parseMarket(await acct(T.MKT)).markPrice} == feed ${px}, ewmaPrice ${px * 3n} (3x, creator-seeded), Activate alone`); }
   // E2 + RF (r4 #4): an EWMA market verified the honest way, its entry retired, Unverify, RefreshFeed revives it, re-Activate works
-  { const px = await refresh(SOL); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { alpha: 500n, maxDev: 100n, init: 0n }); await refresh(SOL);
+  { const px = await refresh(SOL); const T = await mkLaunch(withPrice(base, px)); await setupOracle(T, { ...EW, init: 0n }); await refresh(SOL);
     const e0 = await trySend([crankIx(T), actIx(T)], []);
     check("E2.ewma-honest-verified", e0 === null && (await verifiedOf(T)) === 1, e0 ? `refused: ${e0}` : `EWMA adapter: crank seeds the EWMA from the feed, Activate in the same tx: verified`);
     // C rows on M0 (verified, live) vs this one after retirement (before Unverify)
     const recInfo = async (X: Mk) => conn.getAccountInfo(X.REC, "confirmed");
     const label = async (X: Mk) => { const ri = await recInfo(X); return (CL.isOurMarket as any)({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: X.MKT, launcherId: LP, canonicalCfgs: [CFG],
-      registryData: await acct(REG), oracleCfgData: await acct(X.adp.publicKey) }); };
+      registryData: await acct(REG), oracleCfgData: await acct(X.adp.publicKey), marketData: await acct(X.MKT) }); };
     { const l = await label(M0); check("C2.verified-live-is-ours", l.ours === true, `verified market on a live entry: ours ${l.ours}`); }
     await send([retireFeed(LP, { cfg: CFG, registry: REG, protocolOwner: protocolOwner.publicKey, idx: 0 })], [protocolOwner]);
     { const l = await label(T); check("C3.retired-leg-not-ours-before-unverify", l.ours === false && (await verifiedOf(T)) === 1, `entry 0 retired, record still verified ${await verifiedOf(T)} (nobody sent Unverify): isOurMarket ours ${l.ours} (want false) ${l.why ?? ""}`); }

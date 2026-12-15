@@ -113,7 +113,29 @@
     Re-`Activate` after `Unverify` works (the EWMA rule above).
   - Live LP floor (r4 #5): the LP leg pays a bound vault only while it has at least `LP_MIN_LIVE_SHARES` (100 x the dead shares)
     live shares, so dead shares take under 1% of any drip; `BindVault` needs the same.
-  - Proof count: 26 public theorems (17 numbered, THEOREM 1-17, plus 9 lemmas); standard axioms only (logs/axioms-launcher-v8.log).
+  - Proof count (v8): 26 public theorems (17 numbered, THEOREM 1-17, plus 9 lemmas).
+
+  v9 (council lean-launcher-r5 fixes, 15 Dec 2026). Deploy at a FRESH program id. r5 veto: a verified mark could freeze. Core's step
+  `⌊mark · maxMoveBps / 10⁴⌋` (halved to `maxMoveBps >> 1` when cranks land in consecutive slots) is 0 for a low price at a small
+  `maxMoveBps`; with OI open the mark then never moves, whatever the feed does.
+  - Clamp resolution (r5 #1, veto, and the LOW [5000, 10000) band): `Activate` requires a nonzero Core step at the HALVED rate, at the
+    mark and at the feed (`resolvedU`: `p · (maxMoveBps >> 1) >= 10⁴`), refused `markResolution` 1132. A verified market whose mark
+    later loses it (or whose Core status leaves ACTIVE) is un-verified by anyone with `UnverifyMark` (Op 9). THEOREM 19: with
+    resolution, every crank moves the mark toward the target by at least one unit, without overshoot (Toly's `clampedStepNat`).
+  - EWMA at Activate (r5 #2): a seeded EWMA must be within HALF a Core step (`mv >> 1`) of the raw base reading now (unseeded is
+    still fine: the first crank seeds it from the feed). v8's full step let a creator's `initEwma` stand up to 1% off; under the
+    canonical terms each later crank at least halves the rest (THEOREM 21). Honest flow unchanged: InitAdapter + Crank + Activate
+    in one tx; a re-activation is [Crank, Activate] in one tx (the crank's blend brings a lagging EWMA inside the band).
+  - EWMA terms (r5 #3): `alpha ∈ [CANON_MIN_ALPHA_BPS = 5000, 10⁴]` and the outlier clamp off or `alpha · maxDev >= maxMoveBps · 10⁴`,
+    so one crank of the EWMA either halves its distance to the feed or closes at least one Core step of it (THEOREM 21); the
+    EWMA is never slower than Core's own clamp (v8's floors, alpha 100 / maxDev 10, crawled 10 ppm per crank). Core's clamp stays
+    the anti-manipulation smoothing.
+  - Code ties (r5 #4): the Activate checks are the pure `withinStepU` / `resolvedU` / `ewmaTermsU`, each proven equal to its `Nat`
+    statement (`withinStepU_iff`, `resolvedU_iff`, `ewmaTermsU_spec`); THEOREM 18 shows a synced mark's next full-step crank lands
+    on the feed in Toly's `clampedStepNat` (replaces the v8 lemma that restated its hypothesis); THEOREM 20 ties Toly's
+    `ewmaBlendU64` to its `Nat` reading. No claim of "two cranks" at consecutive slots (false for odd `maxMoveBps`).
+  - Core status (r5 #6): `Activate` needs the Core market ACTIVE (`mktNotActive` 1133).
+  - Proof count: 38 public theorems (21 numbered, THEOREM 1-21, plus 17 lemmas); standard axioms only (logs/axioms-launcher-v9.log).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -182,6 +204,9 @@ namespace LErr
   -- v8 (council lean-launcher-r4): band 1130-1139 (1100-1119 EarnTranche, 1120-1129 LongTailVault)
   def markOffFeed    : UInt64 := 1130 -- Activate: the Core mark (or the oracle's EWMA) is more than one clamp step from the feed
   def notPinnable    : UInt64 := 1131 -- a Chainlink / Switchboard leg: who controls its price cannot be pinned (v8: Pyth push only)
+  -- v9 (council lean-launcher-r5)
+  def markResolution : UInt64 := 1132 -- Activate: Core's halved clamp step is 0 at the mark or the feed (the mark could freeze)
+  def mktNotActive   : UInt64 := 1133 -- Activate: the Core market is not ACTIVE
 end LErr
 
 /-- v5: minimum `lockupSlots` of a bound PercolatorVault (~1 min at 400 ms/slot); the cfg value
@@ -200,9 +225,10 @@ def CANON_MAX_AGE_SECS  : UInt64 := 60
 def CANON_MAX_AGE_SLOTS : UInt64 := 150
 /-- Max confidence interval accepted by the oracle, in bps of the price. -/
 def CANON_MAX_CONF_BPS  : UInt64 := 200
-/-- EWMA weight on the latest spot when smoothing is on (0 = pass-through is also allowed). -/
-def CANON_MIN_ALPHA_BPS : UInt64 := 100
-/-- Per-update outlier clamp around the EWMA when on (0 = off is also allowed). -/
+/-- EWMA weight on the latest spot when smoothing is on (0 = pass-through is also allowed). v9 (r5 #3): 5000, so one crank at least
+    halves the EWMA's distance to the feed inside its outlier clamp (v8: 100, a ~1% gap took ~900 cranks). -/
+def CANON_MIN_ALPHA_BPS : UInt64 := 5_000
+/-- Per-update outlier clamp around the EWMA when on (0 = off is also allowed); v9 also needs `alpha · maxDev >= maxMoveBps · 10⁴`. -/
 def CANON_MIN_DEV_BPS   : UInt64 := 10
 /-- FeedRelay premium multiplier range (10000 = 1x per 8h, spec default). -/
 def CANON_MIN_MULT_BPS  : UInt64 := 5_000
@@ -211,7 +237,7 @@ def CANON_MAX_MULT_BPS  : UInt64 := 20_000
 def CANON_MIN_FUND_DT   : UInt64 := 1
 def CANON_MAX_FUND_DT   : UInt64 := 600
 /-- Launcher cfg/ABI version written by InitLauncher and required by every other instruction (council r2 #5). -/
-def LAUNCHER_VERSION    : UInt8 := 8
+def LAUNCHER_VERSION    : UInt8 := 9
 
 /-! v7 canonical Core mark terms of a verified market (council lean-launcher-r3 #3), checked at `Activate` for both classes.
     Toly's deployment uses maxMove 5, a 5 bps/8h funding cap and fundingBpsPerStep 1 (percolator-cli `_r10-liq-deploy.ts:54`, :81). -/
@@ -834,11 +860,10 @@ theorem plan_extends_split4 (a pb bb lb den : UInt64) (h : PlanOk a 0 pb bb lb) 
 
 /-! ### Runtime helpers -/
 
-/-! ### v8 mark state (council r4 #1) -/
+/-! ### v8 mark state (council r4 #1), v9 clamp resolution and EWMA terms (council r5 #1-#4) -/
 
 /-- `p` (the Core mark) is within one Core clamp step of `t` (the feed's price), measured as Core measures it at `p`:
-    `|p - t| <= ⌊p · mv / 10⁴⌋` (`maxAllowed`, SimpleOps.lean:211-216). `requireWithinStep` checks exactly this in `UInt64`
-    (`mulDiv64` is the exact floor). -/
+    `|p - t| <= ⌊p · mv / 10⁴⌋` (`maxAllowed`, SimpleOps.lean:211-216). The runtime check is `withinStepU` (`withinStepU_iff`). -/
 def withinStepNat (p t mv : Nat) : Prop := (if p ≥ t then p - t else t - p) ≤ p * mv / 10_000
 
 /-- THEOREM 17 (`mark_synced_bounds`): a mark `Activate` accepts is within `mv` bps of the feed price on both sides,
@@ -852,12 +877,311 @@ theorem mark_synced_bounds (p t mv : Nat) (h : withinStepNat p t mv) :
   generalize p * mv = q at hd ⊢
   split at h <;> omega
 
-/-- Lemma (`mark_synced_admits_target`): from a synced mark, one Core oracle update at a non-consecutive slot may set the mark
-    to the feed price itself (`|t - p| <= maxAllowed`), so the first crank after `Activate` reaches the feed (two at most when the
-    keeper cranks in consecutive slots, where Core halves the step). -/
-theorem mark_synced_admits_target (p t mv : Nat) (h : withinStepNat p t mv) :
-    (if t ≥ p then t - p else p - t) ≤ p * mv / 10_000 := by
-  unfold withinStepNat at h; split at h <;> split <;> omega
+/-- v9: Core's clamp step at mark `p`, `⌊p · mv / 10⁴⌋` (exact in `UInt64` for `p <= MAX_PRICE`, `mv <= 10⁴`: `stepU_toNat`). -/
+def stepU (p mv : UInt64) : UInt64 := p * mv / BPS_DEN
+/-- v9: the Activate mark check (`checkMarkSynced`): `|p - t| <= stepU p mv`. -/
+def withinStepU (p t mv : UInt64) : Bool := (if p ≥ t then p - t else t - p) ≤ stepU p mv
+/-- v9 (r5 #1, veto): Core's step at `p` is nonzero even at the HALVED rate it uses for consecutive-slot cranks
+    (`effMaxMove = mv >>> 1`, SimpleOps.lean:212-213, OracleAdapter.lean:656-657). -/
+def resolvedU (p mv : UInt64) : Bool := stepU p (mv >>> 1) ≥ 1
+/-- v9 (r5 #3): canonical EWMA terms of a verified market (`requireEwmaTerms`): pass-through, or
+    `alpha ∈ [CANON_MIN_ALPHA_BPS, 10⁴]` with the outlier clamp off or `maxDev ∈ [CANON_MIN_DEV_BPS, 10⁴]` and
+    `alpha · maxDev >= mv · 10⁴` (one crank's reach at the clamp covers a Core step). -/
+def ewmaTermsU (alpha maxDev mv : UInt64) : Bool :=
+  alpha == 0 || (alpha >= CANON_MIN_ALPHA_BPS && alpha <= BPS_DEN &&
+    (maxDev == 0 || (maxDev >= CANON_MIN_DEV_BPS && maxDev <= BPS_DEN && alpha * maxDev >= mv * BPS_DEN)))
+
+/-- Lemma: the runtime EWMA-terms check gives THEOREM 21's hypotheses. -/
+theorem ewmaTermsU_spec (alpha maxDev mv : UInt64) (hm : mv.toNat ≤ 10_000) (h : ewmaTermsU alpha maxDev mv = true)
+    (ha : alpha ≠ 0) :
+    5_000 ≤ alpha.toNat ∧ alpha.toNat ≤ 10_000 ∧ (maxDev.toNat = 0 ∨ mv.toNat * 10_000 ≤ alpha.toNat * maxDev.toNat) := by
+  have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
+  unfold ewmaTermsU at h
+  simp only [Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true, decide_eq_true_eq, ha, false_or] at h
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  have h1' : 5_000 ≤ alpha.toNat := UInt64.le_iff_toNat_le.mp h1
+  have h2' : alpha.toNat ≤ 10_000 := UInt64.le_iff_toNat_le.mp h2
+  refine ⟨h1', h2', ?_⟩
+  rcases h3 with h3 | ⟨⟨_, h4⟩, h5⟩
+  · left; rw [h3]; rfl
+  · right
+    have h4' : maxDev.toNat ≤ 10_000 := UInt64.le_iff_toNat_le.mp h4
+    have e1 : (alpha * maxDev).toNat = alpha.toNat * maxDev.toNat := by
+      rw [UInt64.toNat_mul]; apply Nat.mod_eq_of_lt
+      have : alpha.toNat * maxDev.toNat ≤ 10_000 * 10_000 := Nat.mul_le_mul h2' h4'
+      omega
+    have e2 : (mv * BPS_DEN).toNat = mv.toNat * 10_000 := by
+      rw [UInt64.toNat_mul]; apply Nat.mod_eq_of_lt; have : BPS_DEN.toNat = 10_000 := rfl; rw [this]; omega
+    have := UInt64.le_iff_toNat_le.mp h5
+    rw [e1, e2] at this; exact this
+
+/-- Lemma: `stepU` is the `Nat` floor `⌊p · mv / 10⁴⌋` (no overflow for `p <= MAX_PRICE`, `mv <= 10⁴`). -/
+theorem stepU_toNat (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) :
+    (stepU p mv).toNat = p.toNat * mv.toNat / 10_000 := by
+  unfold stepU
+  have hmul : (p * mv).toNat = p.toNat * mv.toNat := by
+    rw [UInt64.toNat_mul]; apply Nat.mod_eq_of_lt
+    have : p.toNat * mv.toNat ≤ 1_000_000_000_000 * 10_000 := Nat.mul_le_mul hp hm
+    have : (2:Nat)^64 = 18446744073709551616 := rfl
+    omega
+  rw [UInt64.toNat_div, hmul]; rfl
+
+/-- Lemma: the runtime band check is exactly `withinStepNat`. -/
+theorem withinStepU_iff (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) :
+    withinStepU p t mv = true ↔ withinStepNat p.toNat t.toNat mv.toNat := by
+  unfold withinStepU withinStepNat
+  have hs := stepU_toNat p mv hp hm
+  rw [decide_eq_true_iff, UInt64.le_iff_toNat_le, hs]
+  by_cases h : p ≥ t
+  · have h' : p.toNat ≥ t.toNat := UInt64.le_iff_toNat_le.mp h
+    simp only [h, h', ite_true, UInt64.toNat_sub_of_le _ _ h]
+  · have h' : ¬ p.toNat ≥ t.toNat := fun hh => h (UInt64.le_iff_toNat_le.mpr hh)
+    have hlt : p ≤ t := UInt64.le_iff_toNat_le.mpr (by omega)
+    simp only [h, h', ite_false, UInt64.toNat_sub_of_le _ _ hlt]
+
+/-- Lemma: the runtime resolution check is `10⁴ <= p · ⌊mv / 2⌋`. -/
+theorem resolvedU_iff (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) :
+    resolvedU p mv = true ↔ 10_000 ≤ p.toNat * (mv.toNat / 2) := by
+  unfold resolvedU
+  have hsh : (mv >>> 1).toNat = mv.toNat / 2 := by
+    rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
+  have hs := stepU_toNat p (mv >>> 1) hp (by rw [hsh]; omega)
+  rw [hsh] at hs
+  rw [decide_eq_true_iff, ge_iff_le, UInt64.le_iff_toNat_le, hs]
+  have h1 : (1:UInt64).toNat = 1 := rfl
+  rw [h1, Nat.le_div_iff_mul_le (by decide)]
+
+/-- THEOREM 18 (`synced_crank_lands_on_feed`): from a mark `Activate` accepts (`withinStepNat`), one crank at the full step
+    (a non-consecutive slot) lands exactly on the feed price `t` in Toly's crank model `clampedStepNat` (OracleAdapter.lean:161,
+    the step his `computeCrankStep` takes, OA:651-667). At a consecutive slot Core halves the step; THEOREM 19 still applies. -/
+theorem synced_crank_lands_on_feed (p t mv : Nat) (ht : 1 ≤ t) (h : withinStepNat p t mv) :
+    (OracleAdapter.clampedStepNat p t mv).1 = t := by
+  unfold withinStepNat at h; unfold OracleAdapter.clampedStepNat
+  generalize p * mv / 10_000 = m at h ⊢
+  by_cases h1 : t ≥ p
+  · simp only [h1, ite_true]; split at h <;> omega
+  · simp only [h1, ite_false]; split at h
+    · split <;> omega
+    · omega
+
+/-- THEOREM 19 (`resolved_crank_moves`): with clamp resolution at the step in use (`10⁴ <= p · eff`; `resolvedU` gives it for
+    both `eff = mv` and `eff = mv >>> 1`), every crank toward a different target `t` moves the mark strictly toward it and never
+    past it (Toly's `clampedStepNat`). So a verified market's mark cannot freeze while it keeps resolution (r5 #1). -/
+theorem resolved_crank_moves (p t eff : Nat) (hr : 10_000 ≤ p * eff) (hne : t ≠ p) (ht : 1 ≤ t) :
+    (if t ≥ p then p < (OracleAdapter.clampedStepNat p t eff).1 ∧ (OracleAdapter.clampedStepNat p t eff).1 ≤ t
+     else t ≤ (OracleAdapter.clampedStepNat p t eff).1 ∧ (OracleAdapter.clampedStepNat p t eff).1 < p) := by
+  unfold OracleAdapter.clampedStepNat
+  have hm : 1 ≤ p * eff / 10_000 := (Nat.le_div_iff_mul_le (by decide)).mpr (by omega)
+  generalize p * eff / 10_000 = m at hm ⊢
+  by_cases h1 : t ≥ p
+  · simp only [h1, ite_true]; omega
+  · simp only [h1, ite_false]; split <;> omega
+
+/-- Toly's `ewmaBlendU64` read in `Nat` (OracleAdapter.lean:390-399): ceiling step, never overshoots. -/
+def ewmaCeilNat (prev spot a : Nat) : Nat :=
+  if prev = 0 ∨ a = 0 ∨ a ≥ 10_000 then spot
+  else if spot > prev then prev + min (((spot - prev) * a + 9_999) / 10_000) (spot - prev)
+  else prev - min (((prev - spot) * a + 9_999) / 10_000) (prev - spot)
+
+/-- THEOREM 20 (`ewmaBlendU64_toNat`): Toly's runtime EWMA blend `ewmaBlendU64` (OracleAdapter.lean:390-399, also FeedRelay's)
+    is exactly `ewmaCeilNat` for prices up to `MAX_PRICE` and `alpha <= 10⁴`. -/
+theorem ewmaBlendU64_toNat (prev spot a : UInt64) (hp : prev.toNat ≤ 1_000_000_000_000) (hs : spot.toNat ≤ 1_000_000_000_000)
+    (ha : a.toNat ≤ 10_000) :
+    (OracleAdapter.ewmaBlendU64 prev spot a).toNat = ewmaCeilNat prev.toNat spot.toNat a.toNat := by
+  have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
+  have hB : (BPS_DEN).toNat = 10_000 := rfl
+  unfold OracleAdapter.ewmaBlendU64 ewmaCeilNat
+  by_cases h0 : prev = 0 ∨ a = 0 ∨ a ≥ BPS_DEN
+  · have h0' : prev.toNat = 0 ∨ a.toNat = 0 ∨ a.toNat ≥ 10_000 := by
+      rcases h0 with h | h | h
+      · left; rw [h]; rfl
+      · right; left; rw [h]; rfl
+      · right; right; rw [← hB]; exact UInt64.le_iff_toNat_le.mp h
+    have : (prev == 0 || a == 0 || a >= BPS_DEN) = true := by
+      rcases h0 with h | h | h <;> simp [h]
+    simp only [this, ite_true, h0', ite_true]
+  · have h0' : ¬ (prev.toNat = 0 ∨ a.toNat = 0 ∨ a.toNat ≥ 10_000) := by
+      intro h; apply h0
+      rcases h with h | h | h
+      · left; exact UInt64.toNat_inj.mp (by rw [h]; rfl)
+      · right; left; exact UInt64.toNat_inj.mp (by rw [h]; rfl)
+      · right; right; exact UInt64.le_iff_toNat_le.mpr (by rw [hB]; exact h)
+    have : (prev == 0 || a == 0 || a >= BPS_DEN) = false := by
+      simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq, decide_eq_false_iff_not]
+      exact ⟨⟨fun h => h0 (Or.inl h), fun h => h0 (Or.inr (Or.inl h))⟩, fun h => h0 (Or.inr (Or.inr h))⟩
+    simp only [this, Bool.false_eq_true, ite_false, h0', ite_false]
+    have ha' : a.toNat < 10_000 := by omega
+    by_cases h1 : spot > prev
+    · have h1' : spot.toNat > prev.toNat := UInt64.lt_iff_toNat_lt.mp h1
+      simp only [h1, h1', ite_true]
+      have hd : (spot - prev).toNat = spot.toNat - prev.toNat := UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt h1)
+      have hm : ((spot - prev) * a).toNat = (spot.toNat - prev.toNat) * a.toNat := by
+        rw [UInt64.toNat_mul, hd]; apply Nat.mod_eq_of_lt
+        have : (spot.toNat - prev.toNat) * a.toNat ≤ 1_000_000_000_000 * 10_000 := Nat.mul_le_mul (by omega) ha
+        omega
+      have hq : (((spot - prev) * a + (BPS_DEN - 1)) / BPS_DEN).toNat = ((spot.toNat - prev.toNat) * a.toNat + 9_999) / 10_000 := by
+        rw [UInt64.toNat_div, UInt64.toNat_add, hm]
+        have : (BPS_DEN - 1).toNat = 9_999 := rfl
+        rw [this, hB, Nat.mod_eq_of_lt]
+        have : (spot.toNat - prev.toNat) * a.toNat ≤ 1_000_000_000_000 * 10_000 := Nat.mul_le_mul (by omega) ha
+        omega
+      generalize ((spot - prev) * a + (BPS_DEN - 1)) / BPS_DEN = q at hq ⊢
+      by_cases h2 : q < spot - prev
+      · have h2' : q.toNat < spot.toNat - prev.toNat := by rw [← hd]; exact UInt64.lt_iff_toNat_lt.mp h2
+        simp only [h2, ite_true]
+        rw [UInt64.toNat_add, hq, Nat.mod_eq_of_lt (by omega)]; omega
+      · have h2' : ¬ q.toNat < spot.toNat - prev.toNat := by rw [← hd]; exact fun h => h2 (UInt64.lt_iff_toNat_lt.mpr h)
+        simp only [h2, ite_false]
+        rw [UInt64.toNat_add, hd, Nat.mod_eq_of_lt (by omega)]; omega
+    · have h1' : ¬ spot.toNat > prev.toNat := fun h => h1 (UInt64.lt_iff_toNat_lt.mpr h)
+      have hle : spot ≤ prev := UInt64.le_iff_toNat_le.mpr (by omega)
+      simp only [h1, h1', ite_false]
+      have hd : (prev - spot).toNat = prev.toNat - spot.toNat := UInt64.toNat_sub_of_le _ _ hle
+      have hm : ((prev - spot) * a).toNat = (prev.toNat - spot.toNat) * a.toNat := by
+        rw [UInt64.toNat_mul, hd]; apply Nat.mod_eq_of_lt
+        have : (prev.toNat - spot.toNat) * a.toNat ≤ 1_000_000_000_000 * 10_000 := Nat.mul_le_mul (by omega) ha
+        omega
+      have hq : (((prev - spot) * a + (BPS_DEN - 1)) / BPS_DEN).toNat = ((prev.toNat - spot.toNat) * a.toNat + 9_999) / 10_000 := by
+        rw [UInt64.toNat_div, UInt64.toNat_add, hm]
+        have : (BPS_DEN - 1).toNat = 9_999 := rfl
+        rw [this, hB, Nat.mod_eq_of_lt]
+        have : (prev.toNat - spot.toNat) * a.toNat ≤ 1_000_000_000_000 * 10_000 := Nat.mul_le_mul (by omega) ha
+        omega
+      generalize ((prev - spot) * a + (BPS_DEN - 1)) / BPS_DEN = q at hq ⊢
+      by_cases h2 : q < prev - spot
+      · have h2' : q.toNat < prev.toNat - spot.toNat := by rw [← hd]; exact UInt64.lt_iff_toNat_lt.mp h2
+        simp only [h2, ite_true]
+        have hql : q ≤ prev := UInt64.le_iff_toNat_le.mpr (by omega)
+        rw [UInt64.toNat_sub_of_le _ _ hql, hq]; omega
+      · have h2' : ¬ q.toNat < prev.toNat - spot.toNat := by rw [← hd]; exact fun h => h2 (UInt64.lt_iff_toNat_lt.mpr h)
+        simp only [h2, ite_false]
+        have hql : prev - spot ≤ prev := UInt64.le_iff_toNat_le.mpr (by rw [hd]; omega)
+        rw [UInt64.toNat_sub_of_le _ _ hql, hd]; omega
+
+/-- OA Crank's outlier clamp (OracleAdapter.lean:797-805): the raw base is held within `⌈prev · d / 10⁴⌉` of the EWMA. -/
+def ewmaClampNat (prev raw d : Nat) : Nat :=
+  if d > 0 ∧ prev > 0 then
+    if raw > prev then (if raw - prev > (prev * d + 9_999) / 10_000 then prev + (prev * d + 9_999) / 10_000 else raw)
+    else (if prev - raw > (prev * d + 9_999) / 10_000 then
+            (if prev > (prev * d + 9_999) / 10_000 then prev - (prev * d + 9_999) / 10_000 else 1) else raw)
+  else raw
+
+/-- `|x - y|` in `Nat`. -/
+def distN (x y : Nat) : Nat := if x ≥ y then x - y else y - x
+
+/-- Lemma: with `alpha >= 5000` the ceiling step is at least half the gap. -/
+theorem ceil_half (x a : Nat) (ha : 5_000 ≤ a) : x ≤ 2 * ((x * a + 9_999) / 10_000) := by
+  have h1 : x * 5_000 ≤ x * a := Nat.mul_le_mul_left _ ha
+  have h2 := Nat.lt_div_mul_add (a := x * a + 9_999) (b := 10_000) (by decide)
+  have h3 : (x * a + 9_999) / 10_000 * 10_000 + 10_000 > x * a + 9_999 := by
+    have := Nat.div_add_mod (x * a + 9_999) 10_000; have := Nat.mod_lt (x * a + 9_999) (show 10_000 > 0 by decide); omega
+  omega
+
+/-- the blend toward a target `c`: distance to `c` shrinks to at most half (alpha >= 5000), or to 0 (alpha >= 10⁴). -/
+theorem blend_half (prev c a : Nat) (hp : 1 ≤ prev) (ha : 5_000 ≤ a) :
+    2 * distN (ewmaCeilNat prev c a) c ≤ distN prev c ∧
+    distN (ewmaCeilNat prev c a) c + distN prev (ewmaCeilNat prev c a) = distN prev c := by
+  unfold ewmaCeilNat distN
+  by_cases h0 : prev = 0 ∨ a = 0 ∨ a ≥ 10_000
+  · simp only [h0, ite_true]; split <;> omega
+  · simp only [h0, ite_false]
+    by_cases h1 : c > prev
+    · simp only [h1, ite_true]
+      have := ceil_half (c - prev) a ha
+      generalize ((c - prev) * a + 9_999) / 10_000 = q at this ⊢
+      split <;> split <;> split <;> omega
+    · simp only [h1, ite_false]
+      have := ceil_half (prev - c) a ha
+      generalize ((prev - c) * a + 9_999) / 10_000 = q at this ⊢
+      split <;> split <;> split <;> omega
+
+/-- one blend step toward `c` at distance `C` moves at least `⌊prev · mv / 10⁴⌋` (when `prev · mv <= C · a`, `C · a <= C · 10⁴`). -/
+theorem blend_reach (prev c a k C : Nat) (ha2 : a ≤ 10_000)
+    (hC : distN prev c = C) (hk : k ≤ C * a) :
+    k / 10_000 ≤ distN prev (ewmaCeilNat prev c a) := by
+  have hq : k / 10_000 ≤ (C * a + 9_999) / 10_000 := Nat.div_le_div_right (by omega)
+  have hca : C * a ≤ C * 10_000 := Nat.mul_le_mul_left _ ha2
+  have hkC : k / 10_000 ≤ C := by
+    have : k / 10_000 ≤ (C * 10_000) / 10_000 := Nat.div_le_div_right (by omega)
+    rwa [Nat.mul_div_cancel _ (by decide)] at this
+  unfold ewmaCeilNat; unfold distN at hC ⊢
+  by_cases h0 : prev = 0 ∨ a = 0 ∨ a ≥ 10_000
+  · simp only [h0, ite_true]; split at hC <;> split <;> omega
+  · simp only [h0, ite_false]
+    by_cases h1 : c > prev
+    · simp only [h1, ite_true]
+      have e : c - prev = C := by split at hC <;> omega
+      rw [e]; generalize (C * a + 9_999) / 10_000 = q at hq ⊢
+      split <;> omega
+    · simp only [h1, ite_false]
+      have e : prev - c = C := by split at hC <;> omega
+      rw [e]; generalize (C * a + 9_999) / 10_000 = q at hq ⊢
+      split <;> omega
+
+/-- Lemma: an upward clamped crank closes the distance it moved. -/
+theorem clamp_up_step (prev raw C n f : Nat) (hup : raw > prev) (hcl : raw - prev > C)
+    (hb : distN n (prev + C) + distN prev n = distN prev (prev + C)) (hr : f ≤ distN prev n) :
+    distN n raw + f ≤ distN prev raw := by
+  unfold distN at hb hr ⊢
+  by_cases h1 : n ≥ prev + C <;> by_cases h2 : prev ≥ n <;> by_cases h3 : prev ≥ prev + C <;> by_cases h4 : n ≥ raw <;>
+    by_cases h5 : prev ≥ raw <;> simp only [h1, h2, h3, h4, h5, ite_true, ite_false] at hb hr ⊢ <;> omega
+
+/-- Lemma: a downward clamped crank closes the distance it moved. -/
+theorem clamp_down_step (prev raw C n f : Nat) (hdn : ¬ raw > prev) (hcl : prev - raw > C) (hpc : prev > C)
+    (hb : distN n (prev - C) + distN prev n = distN prev (prev - C)) (hr : f ≤ distN prev n) :
+    distN n raw + f ≤ distN prev raw := by
+  unfold distN at hb hr ⊢
+  by_cases h1 : n ≥ prev - C <;> by_cases h2 : prev ≥ n <;> by_cases h3 : prev ≥ prev - C <;> by_cases h4 : n ≥ raw <;>
+    by_cases h5 : prev ≥ raw <;> simp only [h1, h2, h3, h4, h5, ite_true, ite_false] at hb hr ⊢ <;> omega
+
+/-- THEOREM 21 (`ewma_canon_tracks`, r5 #3): under the v9 canonical EWMA terms (`ewmaTermsU_spec`), one crank of the
+    adapter's EWMA (outlier clamp then Toly's blend) either halves its distance to the raw feed or closes at least one Core clamp step
+    `⌊prev · mv / 10⁴⌋` of it: the EWMA is never slower than Core's own clamp (v8's alpha 100 / maxDev 10 moved 10 ppm per crank). -/
+theorem ewma_canon_tracks (prev raw a d mv : Nat) (hp : 1 ≤ prev) (ha : 5_000 ≤ a) (ha2 : a ≤ 10_000)
+    (hd : d = 0 ∨ mv * 10_000 ≤ a * d) :
+    2 * distN (ewmaCeilNat prev (ewmaClampNat prev raw d) a) raw ≤ distN prev raw ∨
+    distN (ewmaCeilNat prev (ewmaClampNat prev raw d) a) raw + prev * mv / 10_000 ≤ distN prev raw := by
+  -- not clamped: the target is the raw base itself
+  have plain : ewmaClampNat prev raw d = raw → 2 * distN (ewmaCeilNat prev raw a) raw ≤ distN prev raw := fun _ =>
+    (blend_half prev raw a hp ha).1
+  by_cases hdz : d > 0
+  · have hd' : mv * 10_000 ≤ a * d := by omega
+    have hCd : prev * d ≤ (prev * d + 9_999) / 10_000 * 10_000 := by
+      have := Nat.div_add_mod (prev * d + 9_999) 10_000; have := Nat.mod_lt (prev * d + 9_999) (show 10_000 > 0 by decide); omega
+    generalize hCdef : (prev * d + 9_999) / 10_000 = C at hCd
+    -- prev * mv <= C * a
+    have hk : prev * mv ≤ C * a := by
+      have h1 : prev * mv * 10_000 ≤ prev * (a * d) := by rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left _ hd'
+      have h2 : prev * (a * d) = a * (prev * d) := by rw [← Nat.mul_assoc, Nat.mul_comm prev a, Nat.mul_assoc]
+      have h3 : a * (prev * d) ≤ a * (C * 10_000) := Nat.mul_le_mul_left _ hCd
+      have h4 : a * (C * 10_000) = C * a * 10_000 := by ac_rfl
+      have h5 : prev * mv * 10_000 ≤ C * a * 10_000 := by rw [← h4]; exact Nat.le_trans h1 (h2 ▸ h3)
+      exact Nat.le_of_mul_le_mul_right h5 (by decide)
+    have hC1 : 1 ≤ C := by
+      have : 1 ≤ prev * d := Nat.mul_pos hp hdz
+      omega
+    unfold ewmaClampNat
+    simp only [hdz, show prev > 0 by omega, and_self, ite_true]
+    rw [hCdef]
+    by_cases hup : raw > prev
+    · simp only [hup, ite_true]
+      by_cases hcl : raw - prev > C
+      · simp only [hcl, ite_true]; right
+        have hr := blend_reach prev (prev + C) a (prev * mv) C ha2 (by unfold distN; split <;> omega) hk
+        have hb := (blend_half prev (prev + C) a hp ha).2
+        exact clamp_up_step prev raw C _ _ hup hcl hb hr
+      · simp only [hcl, ite_false]; left; exact (blend_half prev raw a hp ha).1
+    · simp only [hup, ite_false]
+      by_cases hcl : prev - raw > C
+      · simp only [hcl, ite_true]
+        have hpc : prev > C := by omega
+        simp only [hpc, ite_true]; right
+        have hr := blend_reach prev (prev - C) a (prev * mv) C ha2 (by unfold distN; split <;> omega) hk
+        have hb := (blend_half prev (prev - C) a hp ha).2
+        exact clamp_down_step prev raw C _ _ hup hcl hpc hb hr
+      · simp only [hcl, ite_false]; left; exact (blend_half prev raw a hp ha).1
+  · have : ewmaClampNat prev raw d = raw := by unfold ewmaClampNat; simp [show ¬ d > 0 from hdz]
+    left; rw [this]; exact (blend_half prev raw a hp ha).1
 
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
@@ -1639,24 +1963,27 @@ def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
     SolanaM.require (pinned && !(← keyIsZero fidPtr)) LErr.feedNotPinned
   SolanaM.require ((← legState g idx keyPtr ownerPtr ftype fidPtr feed) == 0) LErr.feedNotRegistered
 
-/-- v8 (council r4 #1): `p` is within one Core clamp step of `t` measured at `p`: `|p - t| <= p * maxMoveBps / 10000`
-    (Core's own `maxAllowed`, SimpleOps.lean:211-216, at a non-consecutive slot), refused `markOffFeed` otherwise. -/
-@[noinline] def requireWithinStep (p t mv : UInt64) : SolanaM Unit := do
-  let diff := if p >= t then p - t else t - p
-  SolanaM.require (diff <= (← mulDiv64 p mv BPS_DEN)) LErr.markOffFeed
-
-/-- v8 (council r4 #1, veto): the mark state of the market agrees with the registered feed NOW. `spot` is the price the oracle cfg
-    targets, read from the live registered leg account(s) by Toly's `OracleAdapter.parseOracleFeed` (key, owner, Pyth format, feed id,
-    freshness) with the cfg's confidence bound; `ewma` is the cfg's smoothing state (0 = unseeded, then its first crank seeds from
-    the feed; `rawBase` is the base reading it smooths). Requires:
-    - the Core mark within one clamp step of `spot` (`requireWithinStep`), so whatever price a creator launched at and held with
-      OI before activation, a verified market's mark is the feed's price up to one crank;
-    - a seeded EWMA within one step of `rawBase` (a creator-seeded `initEwma` or one dragged by a creator price cannot stand). -/
+/-- v8 (council r4 #1, veto), v9 (council r5 #1, #2): the mark state of the market agrees with the registered feed NOW. `spot` is
+    the price the oracle cfg targets, read from the live registered leg account(s) by Toly's `OracleAdapter.parseOracleFeed` (key,
+    owner, Pyth format, feed id, freshness) with the cfg's confidence bound; `ewma` is the cfg's smoothing state whenever alpha > 0
+    (OA's outlier clamp reads it even at alpha 10⁴; 0 = unseeded: the first crank seeds it from the feed); `rawBase` is the base reading it smooths. Requires (refused
+    `markOffFeed` 1130 / `markResolution` 1132):
+    - the Core mark within one Core clamp step of `spot` (`withinStepU`, = `withinStepNat` by `withinStepU_iff`; THEOREM 17 bounds
+      it to `mv` bps, THEOREM 18: the next full-step crank lands on the feed);
+    - v9 (r5 #1, veto): clamp resolution at the mark and at the feed (`resolvedU`: Core's step is nonzero even halved), so the
+      mark cannot freeze with OI open (THEOREM 19); `UnverifyMark` (Op 9) withdraws `verified` if the mark later loses it;
+    - v9 (r5 #2): a seeded EWMA within HALF a Core step of `rawBase` (`withinStepU` at `mv >> 1`; v8 allowed a full step, so a
+      creator's `initEwma` could stand up to 1% off). Under the canonical terms each crank at least halves the rest (THEOREM 21),
+      so the EWMA is never behind Core's own clamp; exact equality would block re-activation on any live feed. -/
 @[noinline] def checkMarkSynced (mData : Ptr) (spot ewma rawBase : UInt64) : SolanaM Unit := do
   let mv ← loadU64 mData MktOff.maxMoveBps
-  requireWithinStep (← loadU64 mData MktOff.markPrice) spot mv
+  let p ← loadU64 mData MktOff.markPrice
+  -- the theorems' bounds (Core keeps `mark <= MAX_PRICE`; `checkMarkTerms` already bounds mv)
+  SolanaM.require (p <= MAX_PRICE && spot <= MAX_PRICE && mv <= CANON_MAX_MOVE_BPS) LErr.markOffFeed
+  SolanaM.require (withinStepU p spot mv) LErr.markOffFeed
+  SolanaM.require (resolvedU p mv && resolvedU spot mv) LErr.markResolution
   if ewma != 0 then
-    requireWithinStep ewma rawBase mv
+    SolanaM.require (rawBase <= MAX_PRICE && withinStepU rawBase ewma (mv >>> 1)) LErr.markOffFeed
 
 /-- v8: one fresh registered leg reading, as the oracle's Crank parses it, with its confidence bound (`maxConfBps` of the price). -/
 @[noinline] def legSpot (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned : Bool)
@@ -1680,19 +2007,19 @@ def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
 def canonMaxAge (anyPyth : Bool) : UInt64 := if anyPyth then CANON_MAX_AGE_SECS else CANON_MAX_AGE_SLOTS
 
 /-- v6: EWMA terms: pass-through (`alpha = 0`), or `alpha ∈ [CANON_MIN_ALPHA_BPS, 10⁴]` with the outlier clamp off or
-    `>= CANON_MIN_DEV_BPS` (refused `oracleTerms` otherwise). -/
-def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
-  if alpha > 0 then
-    SolanaM.require (alpha >= CANON_MIN_ALPHA_BPS && alpha <= BPS_DEN) LErr.oracleTerms
-    SolanaM.require (maxDev == 0 || (maxDev >= CANON_MIN_DEV_BPS && maxDev <= BPS_DEN)) LErr.oracleTerms
+    `>= CANON_MIN_DEV_BPS` (refused `oracleTerms` otherwise). v9 (r5 #3): `ewmaTermsU` at the market's `mv`: alpha >= 5000 and a
+    clamp with `alpha · maxDev >= mv · 10⁴` (THEOREM 21: the EWMA is never slower than Core's clamp). -/
+def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
+  SolanaM.require (mv <= CANON_MAX_MOVE_BPS && ewmaTermsU alpha maxDev mv) LErr.oracleTerms
 
 /-- Toly OracleAdapter class (0). Bound to THIS market and Core, `mkt.oracleAuth == PDA["orac", adp, pdaBump]`, and
     (v6, council r2 #1) every term that decides the mark is canonical:
     - base leg and, with `FLAG_HAS_QUOTE`, the quote leg pass `checkOracleLeg` (Crank prices `base / quote`, OA:823-835);
     - `maxFeedAge <= canonMaxAge`, `maxConfBps <= CANON_MAX_CONF_BPS`;
     - no Hybrid After-Hours (it carries the stored EWMA, which the creator seeds at InitAdapter, while the feed is stale);
-    - EWMA terms canonical (v6 also required `ewmaPrice == 0`; v8 replaces that with `checkMarkSynced`: unseeded, or within one
-      clamp step of the live feed, so a creator-chosen `initEwma` (OA:623, :631) still cannot stand and re-activation works).
+    - EWMA terms canonical (v6 also required `ewmaPrice == 0`; v8 replaced that with `checkMarkSynced`; v9: the EWMA is unseeded or
+      within half a Core step of the live raw base, so a creator-chosen `initEwma` (OA:623, :631) cannot stand off the feed; a
+      re-activation is [Crank, Activate] in one tx).
     - v8 (council r4 #1): the Core mark is within one clamp step of the price Crank targets now (`checkMarkSynced`).
     - v7: each leg is a live registry entry (`checkOracleLeg`: registry `g`, entry `bIdx` / `qIdx`, live accounts `bFeed` /
       `qFeed`), and `fundingBpsPerStep <= CANON_MAX_FUND_STEP_BPS`. -/
@@ -1721,7 +2048,7 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
   SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.oracleTerms
   SolanaM.require ((flags &&& OracleAdapter.FLAG_HYBRID_AH) == 0) LErr.oracleTerms
   let alpha ← loadU64 aData OracleAdapter.AdpOff.ewmaAlphaBps
-  requireEwmaTerms alpha (← loadU64 aData OracleAdapter.AdpOff.ewmaMaxDevBps)
+  requireEwmaTerms alpha (← loadU64 aData OracleAdapter.AdpOff.ewmaMaxDevBps) (← loadU64 mData MktOff.maxMoveBps)
   -- (mutant: adapter fundingBpsPerStep unchecked)
   -- v8 (r4 #1, veto): the mark (and a seeded EWMA) agree with the registered feed now; the spot is what Crank targets
   -- (OA:783-835: base, or base / quote, each fresh and within maxConfBps)
@@ -1777,6 +2104,7 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
   SolanaM.require (age >= 1 && age <= canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms
   SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.oracleTerms
   requireEwmaTerms (← loadU64 rData FeedRelay.CfgOff.ewmaAlphaBps) (← loadU64 rData FeedRelay.CfgOff.ewmaMaxDevBps)
+    (← loadU64 mData MktOff.maxMoveBps)
   let mult ← loadU64 rData FeedRelay.CfgOff.multBps
   SolanaM.require (mult >= CANON_MIN_MULT_BPS && mult <= CANON_MAX_MULT_BPS) LErr.oracleTerms
   let fdt ← loadU64 rData FeedRelay.CfgOff.minFundDt
@@ -1802,7 +2130,10 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
     terms are canonical (`checkMarkTerms`).
     v8 (council r4): every leg is a Pyth push feed, and the Core mark is within one clamp step of the price the oracle cfg targets
     from those legs NOW (`checkMarkSynced`). Honest flow: InitAdapter, Crank (an empty market fast-snaps to the feed), Activate,
-    in one transaction. Works again after `Unverify` once the legs are live (`RefreshFeed`).
+    in one transaction. Works again after `Unverify` once the legs are live (`RefreshFeed`) and a smoothing oracle's EWMA is
+    within half a Core step of the feed (crank, then Activate in the same transaction).
+    v9 (council r5): the Core market is ACTIVE (`mktNotActive` 1133), Core's halved clamp step is nonzero at the mark and the feed
+    (`markResolution` 1132), a seeded EWMA is within half a Core step of the raw feed, and EWMA terms meet `ewmaTermsU`.
     Accounts (7 or 8): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. adapterCfg`, `4. bufPool`, v7: `5. registry`, `6. baseFeed`
     (the adapter's feed account, or the relay's source account), `7. quoteFeed` (only for an adapter with a quote leg).
     Ix data (3 B): `[3, baseIdx:u8, quoteIdx:u8]` (registry entry indexes). -/
@@ -1832,6 +2163,8 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
   let marketId ← loadU64 mData MktOff.marketId
   SolanaM.require (marketId == (← loadU64 rData RecOff.marketId)) LErr.mktMismatch
+  -- v9 (r5 #6): only a live Core market (Core's UpdateOracle needs ACTIVE too, SimpleOps.lean:186)
+  SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) LErr.mktNotActive
 
   -- Oracle: the cfg pinned at launch (F5), of the class pinned at launch: Toly's OracleAdapter (0) or a
   -- FeedRelay mode-1 cfg (1). Both: bound to THIS market, allowed source owner.
@@ -2079,6 +2412,35 @@ def handleUnverify (input : Ptr) : SolanaM Unit := do
   storeU8 rData RecOff.verified 0
   log64 EVT_UNVERIFY (← loadU64 rData RecOff.marketId) i0 i1 0
 
+/-- Op 9 (`UnverifyMark`, v9, permissionless; council r5 #1): clears `record.verified` once the market's Core state no longer meets
+    `Activate`'s state rules: Core's halved clamp step at the mark is 0 (`resolvedU` false: with OI open the mark would freeze), or
+    the Core market is not ACTIVE. Refused `stillValid` while both hold. A later `Activate` re-checks everything.
+    Accounts (3): `0. cfg`, `1. mrec (W)`, `2. mkt`. Ix data: `[9]`. Event `EVT_UNVERIFY (marketId, 255, status, mark)`. -/
+def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, _, progId) ← parseIxOnly input
+  SolanaM.require (n >= 3) Err.notEnoughAccountKeys
+  let mrec ← AccountView.nextCursor cfg
+  let mkt  ← AccountView.nextCursor mrec
+  requireNonDup cfg; requireNonDup mrec; requireNonDup mkt
+  SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
+  checkCfg cfg progId
+  checkRec mrec cfg progId
+  let cData := AccountView.dataPtr cfg
+  let rData := AccountView.dataPtr mrec
+  SolanaM.require ((← loadU8 rData RecOff.verified) != 0) LErr.stillValid
+  requireKeyEq (AccountView.keyPtr mkt) (rData + RecOff.market) LErr.mktMismatch
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (cData + CfgOff.percProg)) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
+  let mData := AccountView.dataPtr mkt
+  SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
+  let p  ← loadU64 mData MktOff.markPrice
+  let mv ← loadU64 mData MktOff.maxMoveBps
+  let st ← loadU8 mData MktOff.status
+  let live := st == STATUS_ACTIVE && p <= MAX_PRICE && mv <= CANON_MAX_MOVE_BPS && resolvedU p mv
+  SolanaM.require (!live) LErr.stillValid
+  storeU8 rData RecOff.verified 0
+  log64 EVT_UNVERIFY (← loadU64 rData RecOff.marketId) 255 st.toUInt64 p
+
 /-- Op 8 (`RefreshFeed`, v8, council r4 #4: re-attest): `protocolOwner` re-validates registry entry `idx` against the live feed
     account and makes it live again (status 1, new `regSlot`), reviving a retired entry in place. The account must be the entry's
     account, owned by an allowlisted program (the entry's owner is re-snapshotted), and pass the `RegisterFeed` Pyth rule again: a
@@ -2132,6 +2494,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 6 then handleRetireFeed input
   else if op == 7 then handleUnverify input
   else if op == 8 then handleRefreshFeed input
+  else if op == 9 then handleUnverifyMark input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
