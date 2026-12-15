@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test-only mutants of Companions/RiskController.lean (v3) for fail-first (RED) evidence (local simnet only, never deployed elsewhere).
+# Test-only mutants of Companions/RiskController.lean (v4) for fail-first (RED) evidence (local simnet only, never deployed elsewhere).
 # Each removes ONE check; the rows it must turn RED (lane lean-risk-fix3 RESULT has the run logs):
 #  RcNoGate      = the taker gate on the opening part is skipped (no capacity / dynamic IMR / age check)  -> main A2, B1, B3, N0, L1, L2, Y1
 #  RcRatchetJump = the ratchet moves the stored ceiling straight to the target (no +1x per epoch)     -> main K0/K1
@@ -8,6 +8,10 @@
 #  RcSpreadExit  = covered exits quoted at mark ± spread again (r3 #3)                                 -> exits AP4
 #  RcNoLamTie    = dialsOk without the λ·(im+fee) ≤ 1e8 tie (r3 #2)                                     -> exits TL1, TL2, TL3
 #  RcUncTol      = the r2 "full close may exceed the record by 1" tolerance restored (r3 #4)            -> exits UC2
+#  RcNoSplit     = reduce-only close-all does not send a split's first order (r4 #1)                  -> exits LDR7, LDR8
+#  RcMixedAny    = a mixed leg's exit quoted at mark even past its record (r4 #5, Clerk C15)           -> exits MX2
+#  RcNoRedQty    = the single order is not capped at the LP-absorb split (reduceQty, r4 #5)           -> exits SP2b, SP2c
+#  RcNoImGate    = no lpImCovers (W growth and LP withdrawal, r4 #3)                                    -> exits TLB1, TLB3
 # Usage: ./make-variants-risk.sh [names...]   (builds build/risk_<variant>.so, log logs/elf-risk-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 mkdir -p Companions/Variants build logs
@@ -30,9 +34,14 @@ _t0=src.index("/-- `dialsOk` admits only λ"); _t1=src.index("/-! ### Handlers -
 variant('RcNoLamTie', [("  tieOk lam im fee &&\n","  (lam <= 100000) && -- (mutant: no λ·(im+fee) tie)\n"),
                        (src[_t0:_t1], "-- (mutant: theorem dialsOk_tie no longer holds; dropped)\n\n")])
 variant('RcUncTol', [("  if opening == 0 && unc == 0 then\n    log64 EVT_FILL 0 cov rcL' rcS'","  if opening == 0 && (unc == 0 || (taR == 0 && cov > 0 && unc <= 1)) then -- (mutant: r2 tolerance)\n    log64 EVT_FILL 0 cov rcL' rcS'")])
+variant('RcNoSplit', [("            else if flags == 1 && kind == 1 then pure q1","            else if false then pure q1 -- (mutant: no split first order)")])
+variant('RcMixedAny', [("  let exitQuote := rValid && (rM >= tbR || burn <= rM)","  let exitQuote := rValid -- (mutant: mixed leg quoted at mark past its record)")])
+variant('RcNoRedQty', [("  if qty > capT then return qty\n  let cLP ← simCap","  if true then return qty -- (mutant: no reduceQty sizing)\n  let cLP ← simCap")])
+variant('RcNoImGate', [("  if wa > wb then\n    SolanaM.require (← lpImCovers mData wa c) RErr.lpCapacity","  -- (mutant: no lpImCovers gate on W growth)"),
+                       ("  SolanaM.require (← lpImCovers mData w c) RErr.oiLock","  -- (mutant: no lpImCovers lock on LP withdrawal)")])
 PY
 : > logs/elf-risk-variants.log  # (one log per invocation)
-for v in ${@:-RcNoGate RcRatchetJump RcNoWGate RcEffRec RcSpreadExit RcNoLamTie RcUncTol}; do
+for v in ${@:-RcNoGate RcRatchetJump RcNoWGate RcEffRec RcSpreadExit RcNoLamTie RcUncTol RcNoSplit RcMixedAny RcNoRedQty RcNoImGate}; do
   n=risk_$(echo ${v#Rc} | tr A-Z a-z)
   ./build-risk.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace\|deprecated\|Hint\|i̵\|^Note" >> logs/elf-risk-variants.log
 done

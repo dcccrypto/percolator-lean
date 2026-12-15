@@ -159,7 +159,8 @@ async function main() {
   await send([ck()], []); const k1 = await cfg(); await send([ck()], []); const k2 = await cfg();
   check("K0.no-rise-within-epoch", k2.ceilX100 === k1.ceilX100 && k1.ceilX100 < k1.lastTarget, `two back-to-back cranks: ceiling ${k1.ceilX100} -> ${k2.ceilX100} (target ${k1.lastTarget}; epoch ${k1.epochSlots} slots)`);
   await waitSlots(k2.epochSlots + 1n); await send([ck()], []); const k3 = await cfg();
-  check("K1.rise-one-step-per-epoch", k3.ceilX100 === (k2.ceilX100 + 100n < k3.lastTarget ? k2.ceilX100 + 100n : k3.lastTarget),
+  // r4 #5 (Clerk): K1 is only evidence when the ceiling starts below the target (a straight jump would show), so it requires that
+  check("K1.rise-one-step-per-epoch", k2.ceilX100 + 100n <= k3.lastTarget && k3.ceilX100 === k2.ceilX100 + 100n,
     `after one epoch the crank raised the ceiling ${k2.ceilX100} -> ${k3.ceilX100} (+1x, not straight to target ${k3.lastTarget})`);
   await expectLand("A3.same-order-lands-after-update", [tr(bob, true, qA)], [bob.kp], `bob's ${qA / U}-unit order now lands at the raised ceiling ${lInForce(await cfg())}x100`);
   for (let i = 0; i < 6; i++) { const c = await cfg(); if (c.ceilX100 >= c.lastTarget) break; await waitSlots(c.epochSlots + 1n); await send([ck()], []); }
@@ -170,21 +171,23 @@ async function main() {
   // ---------------- B: capacity from LP capital, kinked IMR, thin side, utilisation fee to the LP
   const whale = await mkTaker(200_000_000_000n), erin = await mkTaker(1_000_000_000n);
   let s = await state();
-  const roomPlus = s.N - s.uL + 5n * U;
+  // quantities stay positive even when a mutant ELF let users past N (council lean-risk-r4 #5: the RcNoGate run must not abort)
+  const pos = (q: bigint) => (q > 0n ? q : U);
+  const roomPlus = pos(s.N - s.uL + 5n * U);
   await expectFail("B1.capacity-full", [tr(whale, true, roomPlus)], [whale.kp], RERR.capacityFull, `whale buys ${roomPlus / U} units: users long ${s.uL / U} + that > N = λ·C/P = ${s.N / U} units`);
-  const qB = (s.N * 85n) / 100n - s.uL; const eq0 = await lpEq(); const kink = s.c.kinkBps;
+  const qB = pos((s.N * 85n) / 100n - s.uL); const eq0 = await lpEq(); const kink = s.c.kinkBps;
   const ufPred = rc.utilFee(s.uL + qB, s.N, kink, s.c.utilMaxBps); const pxPred = (s.mark * (10_000n + s.c.spreadBps + ufPred) + 9_999n) / 10_000n;
   await expectLand("B2.crowd-open-at-85pct", [tr(whale, true, qB)], [whale.kp], `whale buys ${qB / U} units -> u = 85%: kinked IMR ${rc.dynImr(s.uL + qB, s.N, rc.baseImr(500n, 500n), kink)} bps (base ${rc.baseImr(500n, 500n)})`);
   { const spread = (qB * (pxPred - s.mark) + U - 1n) / U; const fee = ((((qB * s.mark) + U - 1n) / U) * 10n + 9_999n) / 10_000n; const d = (await lpEq()) - eq0;
     check("U1.util-fee-paid-to-lp", d === spread - fee && ufPred > 0n, `LP equity +${d} = exec spread ${spread} (px ${pxPred} = mark·(1 + ${s.c.spreadBps} spread + ${ufPred} util bps)) − its Core trade fee ${fee}`); }
   s = await state();
-  const qE = s.N - s.uL; // fills capacity exactly: u = 100% -> IMR 100%
+  const qE = pos(s.N - s.uL); // fills capacity exactly: u = 100% -> IMR 100%
   await expectFail("B3.kinked-imr-refuses", [tr(erin, true, qE)], [erin.kp], RERR.leverage,
     `erin ($1000) buys ${qE / U} units ($${qE * 100n / U}): u -> 100% so IMR_dyn = ${rc.dynImr(s.uL + qE, s.N, 2000n, kink)} bps; at base 2000 bps she would need only $${qE * 100n / U / 5n}`);
   await expectLand("B4.thin-side-open-pays-base", [tr(erin, false, qE)], [erin.kp], `erin SELLS ${qE / U} units (the LP's short shrinks: thin side) at base IMR 2000 bps`);
 
   // ---------------- N: an LP deposit raises capacity; the refused order lands
-  s = await state(); const qN = s.N - s.uL + 5n * U;
+  s = await state(); const qN = pos(s.N - s.uL + 5n * U);
   await expectFail("N0.over-capacity", [tr(whale, true, qN)], [whale.kp], RERR.capacityFull, `whale +${qN / U} units > N ${s.N / U}`);
   await send([depositCollateral(P, V, { portfolio: LP, depositor: lpFunder.publicKey, sourceToken: lpFunderTok, amount: 20_000_000_000n })], [lpFunder]);
   { const s2 = await state(); await expectLand("N1.lp-deposit-raises-capacity", [tr(whale, true, qN)], [whale.kp], `after +20,000 USDC LP capital N = ${s2.N / U} units: the same ${qN / U}-unit order lands`); }

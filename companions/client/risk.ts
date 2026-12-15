@@ -13,6 +13,7 @@ export const RC_CFG_SIZE = 464;
 export const RC_SEED = Buffer.from("plrc");
 export const REC_SEED = Buffer.from("plrt");
 export const REC_SIZE = 80;
+export const EVT_PLAN = 158; // log64 [158, kind (0 single, 1 split, 2 grow sweep, 3 ClearDeadLeg sweep), q1, last order, taker raw burn]
 export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
   tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030, lpCapacity: 1031, recMismatch: 1032,
@@ -58,10 +59,11 @@ export function initRisk(program: PublicKey, a: {
 export function trade(program: PublicKey, a: {
   cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey; rcPda: PublicKey;
   takerPortfolio: PublicKey; takerOwner: PublicKey; takerBuys: boolean; qty: bigint; limitPx?: bigint; markets?: PublicKey[];
-  takerRec?: PublicKey; legacy?: boolean; reduceOnly?: boolean;
+  takerRec?: PublicKey; legacy?: boolean; reduceOnly?: boolean; splitHint?: bigint;
 }) {
-  const d = Buffer.alloc(24); d.writeUInt8(1, 0); d.writeUInt8(a.takerBuys ? 1 : 0, 1); d.writeUInt8(a.reduceOnly ? 1 : 0, 3);
-  u64(d, 8, a.qty); u64(d, 16, a.limitPx ?? 0n);
+  // v4 (council lean-risk-r4): optional split hint u64 @24 (a first close size the RC tries before its own candidates; 0 = none)
+  const d = Buffer.alloc(a.splitHint ? 32 : 24); d.writeUInt8(1, 0); d.writeUInt8(a.takerBuys ? 1 : 0, 1); d.writeUInt8(a.reduceOnly ? 1 : 0, 3);
+  u64(d, 8, a.qty); u64(d, 16, a.limitPx ?? 0n); if (a.splitHint) u64(d, 24, a.splitHint);
   const rec = a.takerRec ?? deriveTakerRec(program, a.cfg, a.takerPortfolio)[0];
   return new TransactionInstruction({ programId: program, data: d, keys: [
     w(a.cfg), r(a.percolator), w(a.dex), w(a.market), w(a.lpPortfolio), r(a.rcPda), w(a.takerPortfolio),

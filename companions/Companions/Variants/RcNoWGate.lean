@@ -1,5 +1,5 @@
 /-
-  Companions.RiskController (v3)
+  Companions.RiskController (v4)
   The v2.2 growth controller (dynamic, capital-derived leverage and capacity) and the LevGuard
   tighten-only overlay, re-implemented as a companion over UNMODIFIED Toly Core (`percolator-lean`
   d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md.
@@ -29,12 +29,21 @@
         (`covered_long_close_W_noninc`), `|LP| ≤ W` (`w_ge_abs`), and with no hand-offs `W = max(rcL, rcS)` =
         v2.2's `max(uL, uS)` (`w_no_handoff`). So the LP grows only through RC opens (v2.2 exclusivity for LP
         growth), and exits are never refused.
+  - v4 (council lean-risk-r4): Core itself refuses some single mode-4 exits (103 when a mode-1/2/3 step would leave the
+    taker's or the LP's remaining leg with floor close cap 0, K:921-926 / K:1088; 121 when the hand-off must enter an LP
+    holding a close-cap-0 dust leg on the other side, K:1086-1087). A reducing order is therefore planned by an exact
+    simulation of Core's netting (`simM0`/`simM1`/`simM23`/`simM4`, `planExit`): one order; or a split into two mode-4
+    orders; or a dust sweep (ClearDeadLeg, Core Op 13, on WINDDOWN; or a 1-3 atom grow-then-close on ACTIVE). One Core
+    fill per instruction (lean-svm TraceSpillSafe), so the two-step plans are multi-instruction routes in one transaction
+    (client/risk-plan.ts `exitRoute`); reduce-only close-all sends a split's first order itself. W grows, and the LP withdraws, only while the LP can margin all of W in one hand-off at
+    Core's own buyer requirement (`lpImCovers`, r4 #3). What Core can still refuse: spec R22.
 
   Instructions (1-byte opcode):
   0 InitRisk  `[rcfg(W,S fresh 464 B), payer(S), percProg, dex(W), mkt, lpPfl(W fresh Core pfl), rcPda]`
   1 Trade     `[rcfg(W), percProg, dex(W), mkt(W), lpPfl(W), rcPda, takerPfl(W), takerOwner(S,W), takerRec(W),
                systemProgram, +≤8 markets]`
-              data `[1, takerBuys u8, recBump u8 (unused), flags u8, pad4, qty u64 @8, limitPx u64 @16]`; flags bit 0 =
+              data `[1, takerBuys u8, recBump u8 (unused), flags u8, pad4, qty u64 @8, limitPx u64 @16, splitHint u64 @24
+              (optional, v4: a client-computed first split order for reduce-only close-all, client/risk-plan.ts findSplitHint)]`; flags bit 0 =
               reduce-only (qty clamped to Core's close cap of the taker's leg; refused 1023 if the order does not reduce);
               creates `takerRec` (payer takerOwner) on the portfolio's first RC fill.
   2 Crank     `[rcfg(W), mkt, lpPfl]` (permissionless: stress + ratchet)
@@ -68,6 +77,7 @@ def EVT_REPORT : UInt64 := 154
 def EVT_DIALS  : UInt64 := 155
 def EVT_LPWD   : UInt64 := 156
 def EVT_SYNC   : UInt64 := 157
+def EVT_PLAN   : UInt64 := 158 -- [plan kind 0-4, q1, order sent, its simulated taker raw burn]
 
 -- Error band 1020-1039 (specs/README.md, risk-v22.md).
 namespace RErr
@@ -580,6 +590,22 @@ theorem lam_tie_im (w p c lam imFee : Nat) (hw : w ≤ c * (lam * 100) / p) (ht 
   have h3 : c * (lam * 100) * imFee = c * 100 * (lam * imFee) := by
     simp only [Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
   have h4 : c * 100 * (lam * imFee) ≤ c * 100 * 100000000 := Nat.mul_le_mul_left _ ht
+  omega
+
+/-- r4 #3 (spec R22 ii): two hand-offs pay at most ONE fee atom more than one hand-off of their sum (Core's fee is a
+    per-fill ceil, `⌈x/d⌉`); by induction k hand-offs pay at most k − 1 atoms more than `lpImCovers` priced at W. -/
+theorem fee_ceil_split (a b d : Nat) : (a + d - 1) / d + (b + d - 1) / d ≤ (a + b + d - 1) / d + 1 := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · simp
+  have ha := Nat.div_add_mod (a + d - 1) d
+  have hb := Nat.div_add_mod (b + d - 1) d
+  have hc := Nat.div_add_mod (a + b + d - 1) d
+  have ma := Nat.mod_lt (a + d - 1) hd
+  have mb := Nat.mod_lt (b + d - 1) hd
+  have mc := Nat.mod_lt (a + b + d - 1) hd
+  have key : d * ((a + d - 1) / d + (b + d - 1) / d) < d * ((a + b + d - 1) / d + 2) := by
+    rw [Nat.mul_add, Nat.mul_add]; omega
+  have := Nat.lt_of_mul_lt_mul_left key
   omega
 
 /-! ### Runtime helpers -/
@@ -1192,6 +1218,25 @@ def updateAgg (cData : Ptr) (rL : Bool) (rM : UInt64) (nL : Bool) (nM : UInt64) 
   storeU64 cData CfgOff.rcShort s2
   return (l2, s2)
 
+/-- r4 #3: Core's own requirement on an LP that takes `w` (effective) in one covered-exit hand-off (mode 2/3, K:1063-1121):
+    the leg IM with the ADL dust margin and the minMm floor (`computeMarginWithAdlFloor` K:279 as `syncLegMargins`
+    K:573-575; the worse side's `(oi, raw)`), plus the buyer fee (`computeMarginReq` at `tradeFeeBps`, K:1100-1103), within
+    the LP's IM equity `capital + totalLockedMm` (K:420-423). Both terms are monotone in `w`, so every hand-off of a
+    covered exit whose LP leg ends ≤ `w` needs no more (up to the per-fill fee ceil atom; spec R22). -/
+@[noinline] def lpImCovers (mData : Ptr) (w c : UInt64) : SolanaM Bool := do
+  if w == 0 then return true
+  let mark ← Market.get_markPrice mData
+  let im ← Market.get_imBps mData
+  let minMm ← Market.get_minMm mData
+  let fee ← Core.Kernels.computeMarginReq w mark (← Market.get_tradeFeeBps mData)
+  let imL0 ← Core.Kernels.computeMarginWithAdlFloor w (← Market.get_oiLong mData) (← Market.get_rawBasisLong mData) mark im minMm
+  let imS0 ← Core.Kernels.computeMarginWithAdlFloor w (← Market.get_oiShort mData) (← Market.get_rawBasisShort mData) mark im minMm
+  let imL := if imL0 < minMm then minMm else imL0
+  let imS := if imS0 < minMm then minMm else imS0
+  let imW := if imL < imS then imS else imL
+  let req := imW + fee
+  return req >= imW && req <= c
+
 /-- Post-fill gate + record update (council lean-risk-r2 #1, r3 #1/#4). The fill is split from the measured taker RAW
     legs (model `redN` / `openN` / `covN`, raw-basis units): covered reduction (≤ record), uncovered reduction (hand-off
     of a non-RC position to the LP), opening. A PURE COVERED EXIT (no opening, no uncovered part) is never gated (an
@@ -1273,24 +1318,365 @@ def updateAgg (cData : Ptr) (rL : Bool) (rM : UInt64) (nL : Bool) (nM : UInt64) 
   let active := (← Market.get_status mData) == STATUS_ACTIVE
   let wa ← wLive mData laL laM rcL' rcS'
   -- (mutant: LP-side W gate removed)
+  -- r4 #3: W grows only while the LP can margin all of it in one hand-off at Core's own buyer requirement (`lpImCovers`)
+  if wa > wb then
+    SolanaM.require (← lpImCovers mData wa c) RErr.lpCapacity
   log64 EVT_FILL wa n0 rcL' rcS'
 
-/-- Reducing-order sizing (r3 #1 clamp + Core netting). For an order that reduces the taker's leg `(tbL, tbR)` with
-    `qty ≤ capT` (Core's floor close cap): when the LP's opposite leg can absorb only part (`0 < cLP < qty`), Core's
-    mode 4 first closes `cLP` bilaterally (mode 1) and hands off the rest (mode 2/3) capped at the taker's REMAINING close
-    cap; on an ADL'd side that cap can be 1 below `qty − cLP`, and Core then OPENS the 1-atom remainder (a flip). The RC
-    pre-computes Core's own mode-1 raw burn (`sideCapAndRedU64`, K:888) and remaining cap (`legCloseCap`, K:246) and caps
-    the order there, so a reducing order never opens anything. Otherwise `qty` is returned unchanged. -/
-@[noinline] def reduceQty (mData lpData : Ptr) (mid : UInt64) (tbL : Bool) (tbR capT qty : UInt64) : SolanaM UInt64 := do
+/-! ### Exit planner (council lean-risk-r4 #1/#2): an exact simulation of Core's Op 11 raw-basis netting
+
+Core refuses a covered exit in states the RC can route around (council lean-risk-r4):
+- 103 (`bilateralReduceCore` K:921-926): a mode-1 step that would leave either leg a nonzero raw basis with floor close
+  cap 0. On an ADL'd side the LP's leg can sit 1 effective atom above the taker's (an outsider can shape it with one RC
+  open), and then the taker's FULL close is exactly such a step; so is the last atom after a cap−1 close;
+- 121 (K:1086-1087): the LP's opposite leg is Core dust (raw > 0, close cap 0, e.g. a 1-atom LP leg after an ADL), so
+  mode 4 nets 0 and its hand-off into an LP that holds the opposite side is refused.
+The RC simulates Core's own state machine (`tradeNettedCore` K:1141-1192 over `tradeCore` modes 0-3, with Core's
+`proportionalRawRedU64` / `legCloseCap` / `postAdlRawAddU64` rounding) on the (market, taker, LP) raw state and finds the
+first plan Core accepts that is a pure reduction of the taker's leg (flat iff the order is a full close):
+  0 `[M4(q)]` (as before);
+  1 split `[M4(q1), M4(q2)]`: a first close of `q1` that absorbs the ADL rounding, then the rest (both caps snap);
+  3 sweep `[ClearDeadLeg(LP), M4(q)]`: Core Op 13 on the LP's dust leg (WINDDOWN, or the side's oi is 0);
+  2 sweep `[M4 reverse(x), M4(q2)]`: on ACTIVE the taker first adds `x ≤ 3` atoms against the LP (Core mode 0), which
+    lifts the LP's dust leg to close cap ≥ 1, then closes everything (needs Core's mode-0 fresh oracle, both IMs, fees);
+  4 none passes.
+One instruction makes ONE Core fill: lean-svm's TraceSpillSafe gate (SpillSafe.lean:425-437, pin UP-011) refuses a second
+CPI that touches the same accounts in one instruction, so a two-step plan is a multi-instruction route in one transaction
+(each step is its own RC Trade or the permissionless Core Op 13; client/risk-plan.ts `exitRoute`). In this instruction the
+RC sends kind 0's order; for a reduce-only close-all of a kind-1 state the split's first order (so `[close-all,
+close-all]` ends flat); otherwise the v3 single order, and Core's refusal stands (spec §2.6 R22). Event 158 reports the
+plan. The simulation only changes how Core is called: the post-fill gate still measures the real pre/post legs, so a
+mis-simulation can cost a refusal, never a gate. -/
+
+/-- Simulated raw state (64 B): `[oiL @0, oiS @8, rawL @16, rawS @24, side₀ @32, raw₀ @40, side₁ @48, raw₁ @56]`,
+    party 0 = taker, 1 = LP; sides as Core (`0` flat, `1` long, `2` short). -/
+-- (constant offsets per branch, so lean-svm can bound every access inside the buffer; party ∈ {0, 1})
+@[inline] def pSideOff (p : UInt64) : UInt64 := if p == 0 then 32 else 48
+@[inline] def pRawOff (p : UInt64) : UInt64 := if p == 0 then 40 else 56
+@[inline] def sOiOff (side : UInt64) : UInt64 := if side == 1 then 0 else 8
+@[inline] def sRawOff (side : UInt64) : UInt64 := if side == 1 then 16 else 24
+
+def simCopy (dst src : Ptr) : SolanaM Unit := do
+  storeU64 dst 0 (← loadU64 src 0); storeU64 dst 8 (← loadU64 src 8)
+  storeU64 dst 16 (← loadU64 src 16); storeU64 dst 24 (← loadU64 src 24)
+  storeU64 dst 32 (← loadU64 src 32); storeU64 dst 40 (← loadU64 src 40)
+  storeU64 dst 48 (← loadU64 src 48); storeU64 dst 56 (← loadU64 src 56)
+
+def simLoad (s mData tData lpData : Ptr) (mid : UInt64) : SolanaM Unit := do
+  storeU64 s 0 (← Market.get_oiLong mData)
+  storeU64 s 8 (← Market.get_oiShort mData)
+  storeU64 s 16 (← Market.get_rawBasisLong mData)
+  storeU64 s 24 (← Market.get_rawBasisShort mData)
+  let (tL, tR) ← legRaw tData mid
+  storeU64 s 32 (if tR == 0 then 0 else if tL then 1 else 2)
+  storeU64 s 40 tR
+  let (lL, lR) ← legRaw lpData mid
+  storeU64 s 48 (if lR == 0 then 0 else if lL then 1 else 2)
+  storeU64 s 56 lR
+
+/-- Core `legCloseCapU64` (K:1128) of party `p` on `side` in the simulated state. -/
+@[noinline] def simCap (s : Ptr) (p side : UInt64) : SolanaM UInt64 := do
+  let ps ← loadU64 s (pSideOff p)
+  let r ← loadU64 s (pRawOff p)
+  if side == 0 || ps != side || r == 0 then return 0
+  let oi ← loadU64 s (sOiOff side)
+  let raw ← loadU64 s (sRawOff side)
+  if oi == 0 || raw == 0 then return 0
+  if oi == raw then return (if r < oi then r else oi)
+  let q ← mulDiv64 r oi raw
+  return (if q < oi then q else oi)
+
+/-- Core `sideCapAndRedU64` (K:888) without failing: the raw burn, or 0 where Core refuses (Core's burn is always > 0). -/
+@[noinline] def simCapRed (oi rM rLeg qty : UInt64) : SolanaM UInt64 := do
+  if !(qty <= oi && rLeg > 0 && rM > 0) then return 0
+  let cap ← if oi == rM then pure (if rLeg < oi then rLeg else oi)
+            else do let q ← mulDiv64 rLeg oi rM; pure (if q < oi then q else oi)
+  if qty > cap then return 0
+  let red0 ← Core.Kernels.proportionalRawRedU64 qty rLeg rM oi
+  let red := if qty == cap then rLeg else red0
+  if red > 0 && rLeg >= red && rM >= red then return red
+  return 0
+
+def simDebit (s : Ptr) (p r : UInt64) : SolanaM Unit := do
+  let x := (← loadU64 s (pRawOff p)) - r
+  storeU64 s (pRawOff p) x
+  if x == 0 then storeU64 s (pSideOff p) 0
+
+def simCredit (s : Ptr) (p side r : UInt64) : SolanaM Unit := do
+  storeU64 s (pSideOff p) side
+  storeU64 s (pRawOff p) ((← loadU64 s (pRawOff p)) + r)
+
+/-- Core `tradeCore` mode 1 (K:1012-1050, `bilateralReduceCore` K:900-934): `pL` sells its long, `pS` buys back its short. -/
+@[noinline] def simM1 (s : Ptr) (pL pS qty : UInt64) : SolanaM Bool := do
+  if qty == 0 then return false
+  if (← loadU64 s (pSideOff pL)) != 1 || (← loadU64 s (pSideOff pS)) != 2 then return false
+  let oiL ← loadU64 s 0
+  let oiS ← loadU64 s 8
+  let rML ← loadU64 s 16
+  let rMS ← loadU64 s 24
+  let rL ← loadU64 s (pRawOff pL)
+  let rS ← loadU64 s (pRawOff pS)
+  let redL ← simCapRed oiL rML rL qty
+  let redS ← simCapRed oiS rMS rS qty
+  if redL == 0 || redS == 0 then return false
+  let oiL' := oiL - qty
+  let oiS' := oiS - qty
+  let rML' := rML - redL
+  let rMS' := rMS - redS
+  if !(oiL' <= rML' && oiS' <= rMS') then return false
+  if rL - redL > 0 then
+    if (← Core.Kernels.legCloseCap (rL - redL) oiL' rML') == 0 then return false
+  if rS - redS > 0 then
+    if (← Core.Kernels.legCloseCap (rS - redS) oiS' rMS') == 0 then return false
+  storeU64 s 0 oiL'
+  storeU64 s 8 oiS'
+  storeU64 s 16 rML'
+  storeU64 s 24 rMS'
+  simDebit s pL redL
+  simDebit s pS redS
+  return true
+
+/-- Core `tradeCore` mode 2 / 3 (K:1063-1121): `pSell` hands `qty` of its `side` leg to `pBuy` (flat or same side). -/
+@[noinline] def simM23 (s : Ptr) (pSell pBuy side qty : UInt64) : SolanaM Bool := do
+  if qty == 0 then return false
+  let oi ← loadU64 s (sOiOff side)
+  let rM ← loadU64 s (sRawOff side)
+  if !(oi > 0 && qty <= oi) then return false
+  if (← loadU64 s (pSideOff pSell)) != side then return false
+  let sb ← loadU64 s (pSideOff pBuy)
+  if !(sb == 0 || sb == side) then return false
+  let rSell ← loadU64 s (pRawOff pSell)
+  let x ← simCapRed oi rM rSell qty
+  if x == 0 then return false
+  if rSell - x > 0 then
+    if (← Core.Kernels.legCloseCap (rSell - x) oi rM) == 0 then return false
+  simDebit s pSell x
+  simCredit s pBuy side x
+  return true
+
+/-- Core `postAdlRawAddU64` (K:527) without failing (0 where Core refuses; its result is ≥ qty > 0 otherwise). -/
+@[noinline] def simRawAdd (qty oi raw : UInt64) : SolanaM UInt64 := do
+  if raw == 0 then return qty
+  if oi == 0 || oi > raw then return 0
+  if oi == raw then return qty
+  let r ← mulDiv64 qty raw oi
+  return (if r < qty then qty else r)
+
+/-- Core `tradeCore` mode 0 (K:952-1010) raw flow: `pL` opens long, `pS` opens short (ACTIVE only). -/
+@[noinline] def simM0 (s : Ptr) (pL pS qty : UInt64) (active : Bool) : SolanaM Bool := do
+  if qty == 0 || !active then return false
+  let sL ← loadU64 s (pSideOff pL)
+  let sS ← loadU64 s (pSideOff pS)
+  if !((sL == 0 || sL == 1) && (sS == 0 || sS == 2)) then return false
+  let oiL ← loadU64 s 0
+  let oiS ← loadU64 s 8
+  let rML ← loadU64 s 16
+  let rMS ← loadU64 s 24
+  let aL ← simRawAdd qty oiL rML
+  let aS ← simRawAdd qty oiS rMS
+  if aL == 0 || aS == 0 then return false
+  let oiL' := oiL + qty
+  let oiS' := oiS + qty
+  let rML' := rML + aL
+  let rMS' := rMS + aS
+  if oiL' < oiL || oiS' < oiS || rML' < rML || rMS' < rMS then return false
+  if !(oiL' <= rML' && oiS' <= rMS') then return false
+  let nL := (← loadU64 s (pRawOff pL)) + aL
+  let nS := (← loadU64 s (pRawOff pS)) + aS
+  if (← Core.Kernels.legCloseCap nL oiL' rML') == 0 then return false
+  if (← Core.Kernels.legCloseCap nS oiS' rMS') == 0 then return false
+  storeU64 s 0 oiL'
+  storeU64 s 8 oiS'
+  storeU64 s 16 rML'
+  storeU64 s 24 rMS'
+  simCredit s pL 1 aL
+  simCredit s pS 2 aS
+  return true
+
+/-- Core `tradeNettedCore` (K:1141-1192): `pB` buys `qty` from `pSl` (close both, hand off, open the rest). -/
+@[noinline] def simM4 (s : Ptr) (pB pSl qty : UInt64) (active : Bool) : SolanaM Bool := do
+  if qty == 0 then return false
+  let closeB ← simCap s pB 2
+  let closeS ← simCap s pSl 1
+  let minCS := if closeB < closeS then closeB else closeS
+  let cBoth := if qty < minCS then qty else minCS
+  if cBoth > 0 then
+    let ok ← simM1 s pSl pB cBoth
+    if !ok then return false
+  let rem1 := qty - cBoth
+  if rem1 == 0 then return true
+  let remS ← simCap s pSl 1
+  let remB ← simCap s pB 2
+  let cHo := if remS > 0 then (if rem1 < remS then rem1 else remS)
+             else if remB > 0 then (if rem1 < remB then rem1 else remB) else 0
+  if remS > 0 then
+    let ok ← simM23 s pSl pB 1 cHo
+    if !ok then return false
+  else if remB > 0 then
+    let ok ← simM23 s pB pSl 2 cHo
+    if !ok then return false
+  let rem2 := rem1 - cHo
+  if rem2 == 0 then return true
+  simM0 s pB pSl rem2 active
+
+/-- Core Op 13 `ClearDeadLeg` (TL:382-426) of the LP's leg, only a dust leg (close cap 0): WINDDOWN, or the side's oi is 0. -/
+@[noinline] def simClearLp (s : Ptr) (winddown : Bool) : SolanaM Bool := do
+  let side ← loadU64 s 48
+  let r ← loadU64 s 56
+  if side == 0 || r == 0 then return false
+  if (← simCap s 1 side) != 0 then return false
+  let oi ← loadU64 s (sOiOff side)
+  let raw ← loadU64 s (sRawOff side)
+  if (!winddown && oi != 0) || raw < r then return false
+  let oiRed ← if !winddown || oi == 0 then pure 0 else if r == raw then pure oi else mulDiv64 r oi raw
+  if oiRed > oi then return false
+  storeU64 s (sOiOff side) (oi - oiRed)
+  storeU64 s (sRawOff side) (raw - r)
+  storeU64 s 48 0
+  storeU64 s 56 0
+  return true
+
+/-- Reducing-order sizing (r3 #1 clamp + Core netting), on the simulated state. For an order that reduces the taker's
+    leg with `qty ≤ capT`: when the LP's opposite leg can absorb only part (`0 < cLP < qty`), Core's mode 4 first closes
+    `cLP` bilaterally (mode 1) and hands off the rest (mode 2/3) capped at the taker's REMAINING close cap; on an ADL'd side
+    that cap can be 1 below `qty − cLP`, and Core would then OPEN the 1-atom remainder (a flip). The order is capped there
+    (Core's own `sideCapAndRedU64` K:888 burn and `legCloseCap` K:246), so a reducing order never opens anything. -/
+@[noinline] def simReduceQty (s : Ptr) (tLong : Bool) (capT qty : UInt64) : SolanaM UInt64 := do
   if qty > capT then return qty
-  let cLP ← Core.Kernels.legCloseCapU64 mData lpData mid (if tbL then SIDE_SHORT else SIDE_LONG)
+  let cLP ← simCap s 1 (if tLong then 2 else 1)
   if cLP == 0 || cLP >= qty then return qty
-  let oiT  ← loadU64 mData (if tbL then Market.oiLongOff else Market.oiShortOff)
-  let rawT ← loadU64 mData (if tbL then Market.rawBasisLongOff else Market.rawBasisShortOff)
-  let red1 ← Core.Kernels.sideCapAndRedU64 oiT rawT tbR cLP
+  let oiT ← loadU64 s (if tLong then 0 else 8)
+  let rawT ← loadU64 s (if tLong then 16 else 24)
+  let tbR ← loadU64 s 40
+  let red1 ← simCapRed oiT rawT tbR cLP
+  if red1 == 0 then return qty
   let cap2 ← Core.Kernels.legCloseCap (tbR - red1) (oiT - cLP) (rawT - red1)
   let rest := qty - cLP
   return cLP + (if rest < cap2 then rest else cap2)
+
+/-- Simulate plan `kind` (0 single, 1 split, 2 grow, 3 sweep) on a copy `w` of `s0`. The last order is the RC's sizing
+    of the taker's whole remaining close cap for a full close, else `qty` (0), `qty − q1` (1) or `qty + q1` (2). Returns
+    that last order when Core accepts every step and the plan is a pure reduction of the taker's leg (flat iff `full`),
+    else 0; `w` then holds the simulated end state. -/
+@[noinline] def simPlan (s0 w : Ptr) (kind q1 qty : UInt64) (tBuys full active winddown : Bool) : SolanaM UInt64 := do
+  simCopy w s0
+  let tSide ← loadU64 w 32
+  let tR0 ← loadU64 w 40
+  if tSide == 0 || tR0 == 0 then return 0
+  let pB : UInt64 := if tBuys then 0 else 1
+  let pSl : UInt64 := if tBuys then 1 else 0
+  if kind == 1 then
+    if q1 == 0 || q1 >= qty then return 0
+    let ok ← simM4 w pB pSl q1 active
+    if !ok then return 0
+  else if kind == 2 then
+    if q1 == 0 then return 0
+    let ok ← simM4 w pSl pB q1 active
+    if !ok then return 0
+  else if kind == 3 then
+    let ok ← simClearLp w winddown
+    if !ok then return 0
+  if (← loadU64 w 32) != tSide then return 0
+  let capT ← simCap w 0 tSide
+  let want := if full then capT else if kind == 1 then qty - q1 else if kind == 2 then qty + q1 else qty
+  if want == 0 then return 0
+  let q2 ← simReduceQty w (tSide == 1) capT want
+  let ok ← simM4 w pB pSl q2 active
+  if !ok then return 0
+  let tS ← loadU64 w 32
+  let tR ← loadU64 w 40
+  if full then return (if tR == 0 then q2 else 0)
+  return (if tS == tSide && tR != 0 && tR < tR0 then q2 else 0)
+
+/-- Split candidates: the taker's hint (data @24), `qty − 1 … qty − 12` (a first close absorbing the ADL rounding), `1 … 4`. -/
+def planCand (i qty hint : UInt64) : UInt64 :=
+  if i == 0 then hint else if i <= 12 then (if qty > i then qty - i else 0) else i - 12
+
+def planSplitLoop (s0 w out : Ptr) (qty hint : UInt64) (tBuys full active wd : Bool) (i : UInt64) : SolanaM Bool := do
+  if _h : i < 17 then
+    let q1 := planCand i qty hint
+    let q2 ← if q1 == 0 || q1 >= qty then pure 0 else simPlan s0 w 1 q1 qty tBuys full active wd
+    if q2 != 0 then
+      storeU64 out 0 1
+      storeU64 out 8 q1
+      storeU64 out 16 q2
+      return true
+    planSplitLoop s0 w out qty hint tBuys full active wd (i + 1)
+  else
+    return false
+termination_by (17 - i.toNat)
+decreasing_by
+  have hlt : i.toNat < 17 := UInt64.lt_iff_toNat_lt.mp _h
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hadd : (i + 1).toNat = i.toNat + 1 := by
+    rw [UInt64.toNat_add, h1, Nat.mod_eq_of_lt (by omega)]
+  omega
+
+/-- Exit plan for a reducing order of `qty` (≤ the taker's close cap): `out = [kind @0, q1 @8, q2 @16, burn @24]`, burn =
+    the taker's simulated raw burn (`u64::MAX` when no plan passed: then `[M4(q2)]` as before and Core decides). -/
+def planFin (s0 w out : Ptr) : SolanaM Unit := do
+  let tR0 ← loadU64 s0 40
+  let tS0 ← loadU64 s0 32
+  let tS ← loadU64 w 32
+  let tR ← loadU64 w 40
+  storeU64 out 24 (if tR <= tR0 && (tS == 0 || tS == tS0) then tR0 - tR else 0xFFFFFFFFFFFFFFFF)
+
+def planSet (out : Ptr) (kind q1 q2 : UInt64) : SolanaM Unit := do
+  storeU64 out 0 kind
+  storeU64 out 8 q1
+  storeU64 out 16 q2
+
+@[noinline] def planExit (s0 w out : Ptr) (qty hint : UInt64) (tBuys full active wd : Bool) : SolanaM Unit := do
+  let q0 ← simPlan s0 w 0 0 qty tBuys full active wd
+  if q0 != 0 then
+    planSet out 0 0 q0
+    planFin s0 w out
+    return ()
+  if (← planSplitLoop s0 w out qty hint tBuys full active wd 0) then
+    planFin s0 w out
+    return ()
+  let q3 ← simPlan s0 w 3 0 qty tBuys full active wd
+  if q3 != 0 then
+    planSet out 3 0 q3
+    planFin s0 w out
+    return ()
+  let g1 ← simPlan s0 w 2 1 qty tBuys full active wd
+  if g1 != 0 then
+    planSet out 2 1 g1
+    planFin s0 w out
+    return ()
+  let g2 ← simPlan s0 w 2 2 qty tBuys full active wd
+  if g2 != 0 then
+    planSet out 2 2 g2
+    planFin s0 w out
+    return ()
+  let g3 ← simPlan s0 w 2 3 qty tBuys full active wd
+  if g3 != 0 then
+    planSet out 2 3 g3
+    planFin s0 w out
+    return ()
+  -- no plan passes: the old single order (Core's refusal stands; spec R22)
+  let tSide ← loadU64 s0 32
+  planSet out 4 0 (← simReduceQty s0 (tSide == 1) (← simCap s0 0 tSide) qty)
+  storeU64 out 24 0xFFFFFFFFFFFFFFFF
+
+/-- The taker's simulated raw burn of one mode-4 order `q` (`u64::MAX` when the simulation refuses it or it would flip). -/
+@[noinline] def simBurn (s0 w : Ptr) (q : UInt64) (tBuys active : Bool) : SolanaM UInt64 := do
+  simCopy w s0
+  let ok ← simM4 w (if tBuys then 0 else 1) (if tBuys then 1 else 0) q active
+  let tR0 ← loadU64 s0 40
+  let tS0 ← loadU64 s0 32
+  let tS ← loadU64 w 32
+  let tR ← loadU64 w 40
+  return (if ok && tR <= tR0 && (tS == 0 || tS == tS0) then tR0 - tR else 0xFFFFFFFFFFFFFFFF)
+
+/-- The taker's Core Op 11 mode-4 fill against the LP (`buys` = the taker buys). -/
+def cpiTaker (percProg dex mkt lpPfl rcPda takerPfl takerOwner : AccountView) (buys : Bool) (q px : UInt64)
+    (trailStart : AccountView) (nTrail : UInt64) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+  if buys then
+    cpiTrade percProg dex mkt takerPfl takerOwner lpPfl rcPda q px trailStart nTrail cfgKeyPtr bump
+  else
+    cpiTrade percProg dex mkt lpPfl rcPda takerPfl takerOwner q px trailStart nTrail cfgKeyPtr bump
 
 /-- Op 1 `Trade`: taker vs the RC-owned LP. -/
 def handleTrade (input : Ptr) : SolanaM Unit := do
@@ -1327,6 +1713,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   SolanaM.require (flags <= 1) RErr.badParams
   let qtyIn ← loadU64 ix.ptr 8
   let limitPx ← loadU64 ix.ptr 16
+  let hint ← if ix.len >= 32 then loadU64 ix.ptr 24 else pure 0
   SolanaM.require (qtyIn > 0) RErr.badParams
   -- coverage record: bound, or created after the fill (first RC fill of this portfolio)
   let cfgKey := AccountView.keyPtr rcfg
@@ -1362,21 +1749,35 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   -- reduce-only (flag bit 0): clamp to Core's close cap of the leg ("close all" = qty u64::MAX)
   let qty1 := if flags == 1 && qtyIn > capT then capT else qtyIn
   SolanaM.require (qty1 > 0) RErr.badParams
-  let qty ← if reducing then reduceQty mData lpData mid tbL tbR capT qty1 else pure qty1
-  -- covered exit quote (r3 #3): a reducing order whose raw burn the record covers trades at exactly mark (Core skips the
-  -- spread-payer IM check, K:1055-1059). Burn ≤ tbR always; when the record covers part of the leg only, Core burns
-  -- ≤ ⌈qty·raw/oi⌉ + 1 raw (two ceil steps of mode 4, no snap while qty ≤ capT − 2), so that bound must fit the record.
-  let rValid := newBump == 256 && rM != 0 && rL == tbL && reducing
-  let exitQuote ← if !(rValid && qty <= capT) then pure false
-    else if rM >= tbR then pure true
-    else do
-      let oiT  ← loadU64 mData (if tbL then Market.oiLongOff else Market.oiShortOff)
-      let rawT ← loadU64 mData (if tbL then Market.rawBasisLongOff else Market.rawBasisShortOff)
-      -- a mixed leg must also stay clear of Core's full-close snap (qty == remaining cap burns the whole leg)
-      if oiT == 0 || qty + 2 > capT then pure false
-      else do
-        let b ← mulDiv64Ceil qty rawT oiT
-        pure (b < rM)
+  -- exit plan (council lean-risk-r4 #1/#2): an exact simulation of Core's netting finds how Core accepts the reducing order
+  -- (spec §2.2 v4). ONE Core fill per instruction (lean-svm TraceSpillSafe refuses a second CPI on the same accounts,
+  -- SpillSafe.lean:425-437): a single order the simulation accepts is sent; reduce-only close-all on a split state sends
+  -- the split's first order (a second close-all ends flat); every other plan is a multi-instruction route the client
+  -- builds (client/risk-plan.ts `exitRoute`); the RC then sends the v3 single order and Core decides
+  -- [s0 64 | sw 64 | plan 32 | recOut 16 | pre 64] (one buffer, allocated before any branch)
+  let sim ← stackAlloc 240
+  let s0 := sim
+  let sw := sim + 64
+  let plan := sim + 128
+  planSet plan 0 0 qty1
+  storeU64 plan 24 0xFFFFFFFFFFFFFFFF
+  if reducing && qty1 <= capT then
+    simLoad s0 mData tData lpData mid
+    let st ← Market.get_status mData
+    planExit s0 sw plan qty1 hint buys (qty1 == capT) (st == STATUS_ACTIVE) (st == STATUS_WINDDOWN)
+  let kind ← loadU64 plan 0
+  let q1 ← loadU64 plan 8
+  let q2 ← loadU64 plan 16
+  let simOk := reducing && qty1 <= capT
+  let qty ← if !simOk || kind == 0 || kind == 4 then pure q2
+            else if flags == 1 && kind == 1 then pure q1
+            else simReduceQty s0 tbL capT qty1
+  let burn ← if simOk then simBurn s0 sw qty buys ((← Market.get_status mData) == STATUS_ACTIVE)
+             else pure 0xFFFFFFFFFFFFFFFF
+  -- covered exit quote (r3 #3): a reducing order whose (simulated) raw burn the record covers trades at exactly mark, so
+  -- Core skips the spread-payer IM check (K:1055-1059); a leg the record covers whole always qualifies
+  let rValid := newBump == 256 && rM != 0 && rL == tbL && reducing && qty1 <= capT
+  let exitQuote := rValid && (rM >= tbR || burn <= rM)
   let mark ← Market.get_markPrice mData
   let c ← lpEquity lpData
   let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
@@ -1405,12 +1806,10 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
     SolanaM.require (if buys then px <= limitPx else px >= limitPx) RErr.limitPrice
   let trailStart ← if n > 10 then AccountView.nextCursor sysProg else pure 0
   let bump ← loadU8 cData CfgOff.bump
-  if buys then
-    cpiTrade percProg dex mkt takerPfl takerOwner lpPfl rcPda qty px trailStart (n - 10) (AccountView.keyPtr rcfg) bump
-  else
-    cpiTrade percProg dex mkt lpPfl rcPda takerPfl takerOwner qty px trailStart (n - 10) (AccountView.keyPtr rcfg) bump
-  let recOut ← stackAlloc 16
-  let pre ← stackAlloc 64
+  cpiTaker percProg dex mkt lpPfl rcPda takerPfl takerOwner buys qty px trailStart (n - 10) (AccountView.keyPtr rcfg) bump
+  log64 EVT_PLAN kind q1 qty burn
+  let recOut := sim + 160
+  let pre := sim + 176
   storeU8  pre 0 (if tbL then 1 else 0)
   storeU64 pre 8 tbR
   storeU64 pre 16 tbM
@@ -1555,6 +1954,8 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   let c ← lpEquity lpData
   let nc ← nCap c (← loadU64 cData CfgOff.lambdaBps) (← Market.get_markPrice mData)
   SolanaM.require (w <= nc) RErr.oiLock
+  -- r4 #3: nor below what the LP needs to take all of W in one covered-exit hand-off (`lpImCovers`)
+  SolanaM.require (← lpImCovers mData w c) RErr.oiLock
   log64 EVT_LPWD amount c nc w
 
 /-- Op 6 `SyncRec` (permissionless): clamp a record to its portfolio's live RAW leg on the cfg's market
