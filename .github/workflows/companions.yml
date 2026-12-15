@@ -65,9 +65,9 @@ jobs:
       - name: FeedRelay ELF certified + hash
         working-directory: companions
         run: ./ci/check-feedrelay-elf.sh
-      - name: FeedRelay root and launcher v7 registry use one source-identity rule (kernel-checked)
+      - name: FeedRelay root and launcher v8 registry use one source-identity rule (layout, ctlState, accepted types: kernel; guards, Pyth registration, push PDA: text)
         working-directory: companions
-        run: lake env lean ci/check-identity-rule.lean
+        run: ./ci/check-identity-rule.sh
       - name: EarnTranche theorems + ELF certified + hash (companions/earn-tranche, own lake package)
         working-directory: companions/earn-tranche
         run: |
