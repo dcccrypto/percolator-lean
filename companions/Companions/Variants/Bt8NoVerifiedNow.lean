@@ -245,7 +245,7 @@ theorem settle_round_trip_restores_junior (hs : Bool) (g : Nat) (L : Led) (d : N
       simp only [e2, Nat.sub_self, Nat.sub_zero]
     · have hd0 : d = 0 := by omega
       subst hd0
-      simp only [Nat.sub_zero, h, ↓reduceIte, Nat.sub_self]
+      simp only [Nat.sub_zero, Nat.sub_self]
       cases hs <;> simp [sgOf]
   rw [h1]
   unfold settle
@@ -1439,6 +1439,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   requireNonDup cfg; requireNonDup percProg; requireNonDup imProg; requireNonDup pool; requireNonDup mkt
   requireNonDup dex; requireNonDup mint; requireNonDup lProg; requireNonDup mrec; requireNonDup jOwner
   requireNonDup staging; requireNonDup imRec; requireNonDup tranchePda; requireNonDup tokProg; requireNonDup pins
+  -- v6 r9 (council lean-launcher-r9 #5): the launcher's verify accounts 15-18 too, as Launcher Op 9 does
+  requireNonDup lcfg; requireNonDup oc; requireNonDup f0
+  if n >= 19 then requireNonDup f1
   -- cfg: fresh, program-owned, signs its own init
   SolanaM.require (← AccountView.isSigner cfg) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData

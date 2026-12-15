@@ -347,41 +347,68 @@ async function main() {
   await conservation("Z.conservation-end");
 
   // ---------------- RD (launcher v10 r7, council lean-launcher-r7 #3): a frozen relay mark with a MOVING source is cleared by the deviation rule long
-  // before the relay-class age window (maxStaleness - maxStaleness/16, 563 slots at ms 600; THEOREM 26) runs out. Market at maxMoveBps 2: catch-up bound 150 slots = 1.5%.
+  // before the relay-class age window (maxStaleness - maxStaleness/16, 563 slots at ms 600; THEOREM 26) runs out.
+  // v10 r9 (owner decision on council lean-launcher-r9 #4): a HALTED relay is genuinely unreadable (no crank lands, the mark is frozen): Op 9
+  // extended strips at once, whatever the source (r8: RD0 kept the label with the source unchanged, refused 1097; RD2c kept it 150 bps off).
+  const codeOf = (e: string | null) => e === null ? "ok" : `refused ${/0x([0-9a-f]+)/i.exec(e)?.[1] ? parseInt(/0x([0-9a-f]+)/i.exec(e)![1], 16) : e.slice(0, 60)}`;
+  const pctOff = (mark: bigint, px: bigint) => ((mark > px ? mark - px : px - mark) * 10_000n) / px;
+  /** a verified relay market at maxMoveBps `mv`, source 100 fresh: [Activate] lands, verified 2 */
+  const relayVerified = async (mv: bigint) => { const D = await mkRelayMarket({ mp: { ...MP, maxMoveBps: mv } }); await send(D.launchIxs, D.launchSigners); await writeSource(SRC, 100_000_000n);
+    await send([D.init, D.pool], [D.relay.kp]); const eA = await trySend([actIx(D, D.RELAY)], []); return { D, eA, vD: parseMarketRecord(await acct(D.REC)).verified }; };
+  const umxOf = (D: { REC: PublicKey; MKT: PublicKey; RELAY: PublicKey }, feeds: PublicKey[] = [SRC]) => unverifyMarkDeviation(LP, { cfg: LCFG, record: D.REC, market: D.MKT, oracleCfg: D.RELAY, feeds });
+  const vOf = async (D: { REC: PublicKey }) => parseMarketRecord(await acct(D.REC)).verified;
+  const ageOf = async (D: { MKT: PublicKey }) => (await clusterClock(conn)).slot - parseMarket(await acct(D.MKT)).lastOracleSlot;
+  const halt = (D: { RELAY: PublicKey }, h: boolean) => send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: h })], [protocolOwner]);
   if (V7 && LV >= 10) {
-    const D = await mkRelayMarket({ mp: { ...MP, maxMoveBps: 2n } }); await send(D.launchIxs, D.launchSigners); await writeSource(SRC, 100_000_000n); await send([D.init, D.pool], [D.relay.kp]);
-    await send([actIx(D, D.RELAY)], []); const vD = parseMarketRecord(await acct(D.REC)).verified;
-    const umxD = () => unverifyMarkDeviation(LP, { cfg: LCFG, record: D.REC, market: D.MKT, oracleCfg: D.RELAY, feeds: [SRC] });
-    const codeD = (e: string | null) => e === null ? "ok" : `refused ${/0x([0-9a-f]+)/i.exec(e)?.[1] ? parseInt(/0x([0-9a-f]+)/i.exec(e)![1], 16) : e.slice(0, 60)}`;
-    await send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: true })], [protocolOwner]);
-    const e0 = await trySend([umxD()], []); const v0 = parseMarketRecord(await acct(D.REC)).verified;   // RD0: a halted relay, source unchanged: the mark tracks, the label stays
-    await writeSource(SRC, 110_000_000n);   // the source +10%; the relay is halted, so the mark stays at 100
-    const mD = parseMarket(await acct(D.MKT)); const ageD = (await clusterClock(conn)).slot - mD.lastOracleSlot;
-    const e1 = await trySend([umxD()], []); const v1 = parseMarketRecord(await acct(D.REC)).verified;
-    check("RD0.halted-relay-source-unchanged-keeps-label", vD === 2 && e0 !== null && codeD(e0) === "refused 1097" && v0 === 2, `verified relay market at maxMoveBps 2 (${vD}), halted, source unchanged: Op 9 extended ${codeD(e0)} (want 1097) -> verified ${v0} (want 2)`);
-    check("RD1.frozen-relay-mark-moving-source-unverified", vD === 2 && mD.markPrice === 100_000_000n && ageD <= 150n && e1 === null && v1 === 0,
-      `halted relay, mark ${mD.markPrice} (age ${ageD} <= 150, inside the relay window), source +10% (110000000): stranger Op 9 extended ${codeD(e1)} -> verified ${v1} (want 0)`);
-    await send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: false })], [protocolOwner]);
+    { const { D, eA, vD } = await relayVerified(2n); await halt(D, true);
+      const e0 = await trySend([umxOf(D)], []); const v0 = await vOf(D); const a0 = await ageOf(D);
+      check("RD0.halted-relay-source-unchanged-unverified", eA === null && vD === 2 && a0 <= 150n && e0 === null && v0 === 0,
+        `verified relay market at maxMoveBps 2 (${codeOf(eA)} -> ${vD}), halted, source unchanged (mark age ${a0}): stranger Op 9 extended ${codeOf(e0)} -> verified ${v0} (want ok, 0: a halted relay is unreadable)`);
+      await halt(D, false); }
+    { const { D, eA, vD } = await relayVerified(2n); await halt(D, true);
+      await writeSource(SRC, 110_000_000n);   // the source +10%; the relay is halted, so the mark stays at 100
+      const mD = parseMarket(await acct(D.MKT)); const ageD = await ageOf(D);
+      const e1 = await trySend([umxOf(D)], []); const v1 = await vOf(D);
+      check("RD1.frozen-relay-mark-moving-source-unverified", eA === null && vD === 2 && mD.markPrice === 100_000_000n && ageD <= 150n && e1 === null && v1 === 0,
+        `halted relay, mark ${mD.markPrice} (age ${ageD} <= 150, inside the relay window), source +10% (110000000): stranger Op 9 extended ${codeOf(e1)} -> verified ${v1} (want 0)`);
+      await halt(D, false); await writeSource(SRC, 100_000_000n); }
   }
   // ---------------- RD2 / RT (launcher v10 r8, council lean-launcher-r8 veto + #1): the relay class keeps the label only while the mark is within
   // 2% of the relay's SOURCE. r7's trackingU allowed 150 * floor(mv/2) bps of the mark (3% at mv 5): a held / halted relay mark 2-3% behind kept it.
   const LV8 = process.env.LAUNCHER_R8 !== "0";   // LAUNCHER_R8=0: the r8-reviewed ELF (65c875a5) with the r8 client (rows expected RED)
   if (V7 && LV >= 10) {
-    const pctOff = (mark: bigint, px: bigint) => ((mark > px ? mark - px : px - mark) * 10_000n) / px;
-    const codeOf = (e: string | null) => e === null ? "ok" : `refused ${/0x([0-9a-f]+)/i.exec(e)?.[1] ? parseInt(/0x([0-9a-f]+)/i.exec(e)![1], 16) : e.slice(0, 60)}`;
-    // RD2: halted relay at maxMoveBps 5 (r7 bound 3% of the mark), source +2.5% / control +1.5%
-    for (const [id, px, strip] of [["RD2.halted-relay-mv5-source+2.5pct-unverified", 102_500_000n, true], ["RD2c.halted-relay-mv5-source+1.5pct-keeps-label", 101_500_000n, false]] as const) {
-      const D = await mkRelayMarket({ mp: { ...MP, maxMoveBps: 5n } }); await send(D.launchIxs, D.launchSigners); await writeSource(SRC, 100_000_000n); await send([D.init, D.pool], [D.relay.kp]);
-      const eA = await trySend([actIx(D, D.RELAY)], []); const vD = parseMarketRecord(await acct(D.REC)).verified;
-      await send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: true })], [protocolOwner]);
+    // RD2: halted relay at maxMoveBps 5 (r7 bound 3% of the mark), source +2.5% (outside the band); RU1 (r9): +1.5% (inside the band) strips
+    // too, because the relay is halted (r8 row RD2c kept the label here)
+    for (const [id, px] of [["RD2.halted-relay-mv5-source+2.5pct-unverified", 102_500_000n], ["RU1.halted-relay-mv5-source+1.5pct-in-band-unverified", 101_500_000n]] as const) {
+      const { D, eA, vD } = await relayVerified(5n); await halt(D, true);
       await writeSource(SRC, px);
-      const mD = parseMarket(await acct(D.MKT)); const ageD = (await clusterClock(conn)).slot - mD.lastOracleSlot;
-      const e1 = await trySend([unverifyMarkDeviation(LP, { cfg: LCFG, record: D.REC, market: D.MKT, oracleCfg: D.RELAY, feeds: [SRC] })], []); const v1 = parseMarketRecord(await acct(D.REC)).verified;
+      const mD = parseMarket(await acct(D.MKT)); const ageD = await ageOf(D);
+      const e1 = await trySend([umxOf(D)], []); const v1 = await vOf(D);
       const off = pctOff(mD.markPrice, px);
-      check(id, eA === null && vD === 2 && ageD <= 150n && (strip ? e1 === null && v1 === 0 : codeOf(e1) === "refused 1097" && v1 === 2),
-        `verified relay market mv 5 (${codeOf(eA)} -> ${vD}), halted; mark ${mD.markPrice} (age ${ageD}), source ${px} = ${off} bps off: stranger Op 9 extended ${codeOf(e1)} -> verified ${v1} (want ${strip ? "ok, 0: outside 200 bps of the source" : "1097, 2: inside the band"})`);
-      await send([setHalt(RP, { cfg: D.RELAY, guardian: protocolOwner.publicKey, halt: false })], [protocolOwner]);
+      check(id, eA === null && vD === 2 && ageD <= 150n && e1 === null && v1 === 0,
+        `verified relay market mv 5 (${codeOf(eA)} -> ${vD}), halted; mark ${mD.markPrice} (age ${ageD}), source ${px} = ${off} bps off: stranger Op 9 extended ${codeOf(e1)} -> verified ${v1} (want ok, 0)`);
+      await halt(D, false); await writeSource(SRC, 100_000_000n);
     }
+    // ---------------- RU (v10 r9, owner decision on council lean-launcher-r9 #4): an UNHALTED relay whose Pyth source is genuinely unreadable
+    // (older than 2 x maxSourceAge = 120 s, or a confidence wider than the relay's maxConfBps 50) loses the label (r8: refused, the byte stayed
+    // until the relay age window ran out); a plain gap under 120 s keeps it (no flapping on 66 s Pyth gaps); identity is still pinned.
+    const aged = async (ageSecs: bigint, confBps = 4n, key: PublicKey = SRC) => { const { slot, unixTs } = await clusterClock(conn);
+      await localSetFeed(conn, key, mockPythBytes({ authority: funder.publicKey, feedId: FEED_ID.toString("hex"), priceE6: 100_000_000n, confE6: (100_000_000n * confBps) / 10_000n, publishTime: unixTs - ageSecs, postedSlot: slot - 1n })); };
+    for (const [id, ageS, conf] of [["RU2.relay-source-126s-beyond-grace-unverified", 126n, 4n], ["RU4.relay-source-conf-80bps-unverified", 0n, 80n]] as const) {
+      const { D, eA, vD } = await relayVerified(5n); await aged(ageS, conf);
+      const a = await ageOf(D); const e = await trySend([umxOf(D)], []); const v = await vOf(D);
+      check(id, eA === null && vD === 2 && e === null && v === 0,
+        `verified relay market (${codeOf(eA)} -> ${vD}), not halted, mark age ${a}; source price unchanged, publishTime ${ageS} s old, conf ${conf} bps (relay maxSourceAge 60, maxConfBps 50): stranger Op 9 extended ${codeOf(e)} -> verified ${v} (want ok, 0: unreadable)`);
+      await writeSource(SRC, 100_000_000n);
+    }
+    { const { D, eA, vD } = await relayVerified(5n); const res: string[] = []; let ok = eA === null && vD === 2;
+      for (const ageS of [66n, 115n]) { await aged(ageS); const e = await trySend([umxOf(D)], []); const v = await vOf(D); res.push(`${ageS} s: ${codeOf(e)} -> ${v}`); ok &&= e !== null && v === 2; }
+      check("RU3.relay-source-gap-under-grace-keeps-label", ok, `verified relay market (${codeOf(eA)} -> ${vD}), source price unchanged, a plain gap: stranger Op 9 extended at ${res.join("; ")} (want refused, 2: under 2 x 60 s)`);
+      const forged = Keypair.generate().publicKey; await aged(126n, 4n, forged); await writeSource(SRC, 100_000_000n);
+      const eF = await trySend([umxOf(D, [forged])], []); const vF = await vOf(D);
+      check("RU5.forged-stale-source-refused-keeps-label", ok && eF !== null && vF === 2, `a forged source account (another key, Pyth bytes 126 s old) in place of the pinned source: stranger Op 9 extended ${codeOf(eF)} -> verified ${vF} (want refused, 2: identity first)`);
+      const eC = await trySend([umxOf(D)], []); const vC = await vOf(D);
+      check("RU6.relay-source-readable-in-band-keeps-label", ok && codeOf(eC) === "refused 1097" && vC === 2, `control: fresh source, mark in band: stranger Op 9 extended ${codeOf(eC)} -> verified ${vC} (want 1097, 2)`); }
     // RT (the r8 veto on the ELFs together): FeedRelay fix5 holds price-moving cranks at rate == cap on a trend (one landing per holdDt), so the
     // mark falls behind the source while every honest every-slot crank is attempted and the mark age stays under the relay limit. Terms as the
     // relay long-run L1 (maxStaleness 300, maxMoveBps 5, base rate == cap 1%/8h) on a -36%/h source. RT0: while the mark is within the band the

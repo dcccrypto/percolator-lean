@@ -192,15 +192,27 @@
     oracle reads now, for every `maxMoveBps` (THEOREM 29 `band_bounds`). `Activate`'s one-step check implies it (THEOREM 30
     `within_step_band`: at most 1.0102% at mv 100), so a fresh label is never strippable in its own slot. `UnverifyMark` (Op 9) extended form
     clears `verified` exactly when it fails; anyone may send it; `Activate` re-grants once the mark is back within one step.
-  - Relay class (r8 veto): the same band, measured against the relay's Pyth SOURCE (`relayClassSpot`), not the relay's EWMA or last push:
+  - Relay class (r8 veto): the same band, measured against the relay's Pyth SOURCE (`relayClassRead`), not the relay's EWMA or last push:
     FeedRelay fix5 lands one price crank per `ms - ms/8` on a trend at rate == cap, and the age window (`ms - ms/16`, unchanged) never fires;
-    the band strips the label once the held mark is 2% behind. Separable: one reader per class (`adapterClassSpot` / `relayClassSpot`) and
-    one dispatcher (`oracleSpotNow`); the adapter path does not use the relay code, and a cfg with `feedRelayProg = 0` has no class-1 records.
+    the band strips the label once the held mark is 2% behind. Separable: one reader per class (`adapterClassRead` / `relayClassRead`) and
+    one dispatcher (`oracleReadNow`); the adapter path does not use the relay code, and a cfg with `feedRelayProg = 0` has no class-1 records.
   - One rule for every consumer (r8 #3): `verifiedNow` = `markLiveU` AND `markBandU` against the live oracle; BufferTranche `InitTranche`
     calls it (accounts 15-18: launcher cfg, oracle cfg, legs) instead of `markLiveU` alone. The client mirrors it (`markBandOk`,
     `oracleSpotChecked`: key, owner, format, feed id, freshness, confidence as the chain reads the legs, r8 LOW #5).
   - Proof count: 52 public theorems (THEOREM 1-26, 28-30; THEOREM 27 and `trackingU_iff` removed with `trackingU`); standard axioms only
     (logs/axioms-launcher-v10r8.log).
+
+  v10 r9 revision (council lean-launcher-r9: FAIL 7.83, 0 vetoes, 15 Dec 2026). Same cfg / record layout and `LAUNCHER_VERSION`; a new ELF.
+  - Unreadable price (r9 #4, owner decision): the pinned oracle is read in one of three classes (`READ_OK` / `READ_GAP` /
+    `READ_UNREADABLE`, `legRead`, `adapterRead`, `relayRead`, `oracleReadNow`). Op 9 extended strips when the price is genuinely
+    unreadable: older than the grace `graceAgeU maxAge` = 2 x 60 s = 120 s, confidence wider than the cfg's bound, a base / quote ratio
+    outside `(0, MAX_PRICE]`, or a halted relay (THEOREM 31). A plain gap (60-120 s) never strips (THEOREM 32: no flapping on 66 s Pyth
+    gaps). Identity first: a forged or wrong leg (key, owner, format, feed id) still fails the transaction and never strips. `Activate`
+    and `verifiedNow` keep `maxAge` = 60 s (THEOREM 34b: a gap is not verified now).
+  - One decision function each (r9 #6, U6): Op 9 = `unverifyDecideU` (THEOREM 33: on a readable price it strips exactly when the band
+    fails; numeric form: a kept readable label is within 2% of the source), `verifiedNow` = `verifiedRuleU` (THEOREM 34: what BufferTranche
+    admits, Op 9 cannot strip). One Toly parse per leg at the grace age; the 60 s test on the same bytes (THEOREM 36 `pyth_age_split`).
+  - Proof count: 61 public theorems (THEOREM 1-26, 28-36); standard axioms only (logs/axioms-launcher-v10r9.log).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -1003,6 +1015,47 @@ def distU (x y : UInt64) : UInt64 := if x ≥ y then x - y else y - x
     requires it (`verifiedNow`); the client's `markBandOk` mirrors it. -/
 def markBandU (p t : UInt64) : Bool :=
   p ≤ MAX_PRICE && t ≤ MAX_PRICE && distU p t * BPS_DEN ≤ CANON_MAX_MARK_DEV_BPS * t
+/-! ### v10 r9 (council lean-launcher-r9 #4, owner decision): reading classes of the pinned oracle for `UnverifyMark` / `verifiedNow`
+    A pinned leg (or relay source) whose identity checks pass (key, owner, Pyth format, feed id: a forged or wrong account still fails the
+    transaction and never strips) is read in one of three classes:
+    - `READ_OK`: readable now (age within the cfg's `maxAge`, confidence within its bound, ratio in `(0, MAX_PRICE]`): the band applies;
+    - `READ_GAP`: a plain gap, `maxAge < age <= 2 · maxAge` (`graceAgeU`: 120 s at the canonical 60 s), confidence within the bound: no strip
+      (real Pyth gaps reach 66 s: no flapping), and `verifiedNow` is false (fail closed: `Activate` and `verifiedNow` keep `maxAge` = 60 s);
+    - `READ_UNREADABLE`: genuinely unreadable: older than the grace, confidence wider than the bound, a ratio outside `(0, MAX_PRICE]`,
+      or a halted relay: `UnverifyMark` strips (THEOREM 31). -/
+def READ_OK         : UInt8 := 0
+def READ_GAP        : UInt8 := 1
+def READ_UNREADABLE : UInt8 := 2
+/-- v10 r9: the grace age, `2 · maxAge` (saturating; the canonical `maxAge` is 60 s / 150 slots, `checkAdapterOracle`, `checkRelayOracle`). -/
+def graceAgeU (m : UInt64) : UInt64 := if m ≤ 0x7FFFFFFFFFFFFFFF then m + m else 0xFFFFFFFFFFFFFFFF
+/-- v10 r9: Toly's Pyth freshness clause (`parseOracleFeed`, OracleAdapter.lean:442-445) restricted to its age part, for a read that has
+    passed his test at a larger age: the publish time is ahead of the clock (his 30 s future window is age-independent), or at most `m` old. -/
+def pythAgeOkU (curTs pubTime m : UInt64) : Bool := pubTime > curTs || curTs - pubTime ≤ m
+/-- Toly's Pyth freshness test at age `m` without the posted-slot clause (age-independent), as `parseOracleFeed` evaluates it. -/
+def tolyFreshU (curTs pubTime m : UInt64) : Bool :=
+  (pubTime >>> 63) == 0 && (curTs >>> 63) == 0 &&
+    ((curTs >= pubTime && (curTs - pubTime) <= m) || (pubTime > curTs && (pubTime - curTs) <= 30))
+/-- v10 r9: the class of one leg read: `inGrace` (Toly's freshness test at `graceAgeU maxAge`), `inAge` (at `maxAge`), `confOk` (the cfg's
+    confidence bound at the read price). -/
+def legClassU (inGrace inAge confOk : Bool) : UInt8 :=
+  if !inGrace || !confOk then READ_UNREADABLE else if !inAge then READ_GAP else READ_OK
+/-- v10 r9: the class of two legs read together: the worse one (unreadable > gap > ok). -/
+def worstU (a b : UInt8) : UInt8 := if a ≥ b then a else b
+/-- v10 r9: Op 9's decision codes. -/
+def UM_KEEP       : UInt8 := 0
+def UM_STRIP_STATE : UInt8 := 1
+def UM_STRIP_UNREADABLE : UInt8 := 2
+def UM_STRIP_BAND : UInt8 := 3
+/-- v10 r9: `UnverifyMark`'s whole decision (extended form) as a pure function of the Core state rule `live` (`markLiveU`), the oracle's
+    reading class `k` and price `t`, and the mark `p`: strip when the state rule fails, when the price is genuinely unreadable, or when it is
+    readable and the mark is outside the band; keep otherwise (a plain gap keeps). The handler calls exactly this (THEOREMS 31-34). -/
+def unverifyDecideU (live : Bool) (k : UInt8) (p t : UInt64) : UInt8 :=
+  if !live then UM_STRIP_STATE
+  else if k == READ_UNREADABLE then UM_STRIP_UNREADABLE
+  else if k == READ_OK && !markBandU p t then UM_STRIP_BAND
+  else UM_KEEP
+/-- v10 r9: `verifiedNow`'s rule as a pure function: live, readable now, inside the band. -/
+def verifiedRuleU (live : Bool) (k : UInt8) (p t : UInt64) : Bool := live && k == READ_OK && markBandU p t
 /-- v9 (r5 #3): canonical EWMA terms of a verified market (`requireEwmaTerms`): pass-through, or
     `alpha ∈ [CANON_MIN_ALPHA_BPS, 10⁴]` with the outlier clamp off or `maxDev ∈ [CANON_MIN_DEV_BPS, 10⁴]` and
     `alpha · maxDev >= mv · 10⁴` (one crank's reach at the clamp covers a Core step). -/
@@ -1314,6 +1367,72 @@ theorem withinStepU_band (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) 
     (hm : mv.toNat ≤ 100) (h : withinStepU p t mv = true) : markBandU p t = true := by
   rw [markBandU_iff p t hp ht]
   exact within_step_band p.toNat t.toNat mv.toNat hm ((withinStepU_iff p t mv hp (by omega)).mp h)
+
+/-- THEOREM 31 (`unverify_unreadable_strips`, council lean-launcher-r9 #4, owner decision): while the Core state rule holds, a pinned price
+    that is genuinely unreadable (older than the grace, confidence too wide, ratio outside `(0, MAX_PRICE]`, relay halted) strips. -/
+theorem unverify_unreadable_strips (p t : UInt64) : unverifyDecideU true READ_UNREADABLE p t = UM_STRIP_UNREADABLE := by
+  unfold unverifyDecideU; simp [READ_UNREADABLE]
+
+/-- THEOREM 32 (`unverify_gap_keeps`): a plain gap (`maxAge < age <= 2 · maxAge`, confidence within the bound) never strips through the
+    oracle, whatever the mark: no flapping on real 66 s Pyth gaps (the state rule `markLiveU` still applies). -/
+theorem unverify_gap_keeps (p t : UInt64) : unverifyDecideU true READ_GAP p t = UM_KEEP := by
+  unfold unverifyDecideU; simp [READ_GAP, READ_UNREADABLE, READ_OK]
+
+/-- THEOREM 33 (`unverify_readable_band_iff`): on a readable price Op 9 strips exactly when the mark is outside the band. -/
+theorem unverify_readable_band_iff (p t : UInt64) : unverifyDecideU true READ_OK p t ≠ UM_KEEP ↔ markBandU p t = false := by
+  unfold unverifyDecideU
+  cases h : markBandU p t <;> simp [READ_OK, READ_UNREADABLE, UM_KEEP, UM_STRIP_BAND]
+
+/-- THEOREM 33, numeric form: a readable label Op 9 keeps (with live Core state) has its mark within 2% of the source on both sides. -/
+theorem unverify_keep_readable_bounds (p t : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (ht : t.toNat ≤ 1_000_000_000_000)
+    (h : unverifyDecideU true READ_OK p t = UM_KEEP) :
+    t.toNat * 9_800 ≤ p.toNat * 10_000 ∧ p.toNat * 10_000 ≤ t.toNat * 10_200 := by
+  have hb : markBandU p t = true := by
+    cases hb : markBandU p t
+    · exact absurd h ((unverify_readable_band_iff p t).mpr hb)
+    · rfl
+  exact band_bounds _ _ ((markBandU_iff p t hp ht).mp hb)
+
+/-- THEOREM 34 (`verified_now_not_strippable`): what BufferTranche admits (`verifiedNow` true) Op 9 cannot strip at the same reading: the
+    consumer rule and the strip rule never disagree in the consumer's favour. -/
+theorem verified_now_not_strippable (live : Bool) (k : UInt8) (p t : UInt64) (h : verifiedRuleU live k p t = true) :
+    unverifyDecideU live k p t = UM_KEEP := by
+  unfold verifiedRuleU at h; unfold unverifyDecideU
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨hl, hk⟩, hb⟩ := h
+  subst hl; subst hk; simp [hb, READ_OK, READ_UNREADABLE]
+
+/-- THEOREM 34b: `verifiedNow` is false on a gap and on an unreadable price (fail closed at the canonical `maxAge`). -/
+theorem verified_now_needs_readable (live : Bool) (k : UInt8) (p t : UInt64) (h : k ≠ READ_OK) : verifiedRuleU live k p t = false := by
+  unfold verifiedRuleU; simp [h]
+
+/-- THEOREM 35 (`leg_class_spec`): a leg read is `READ_OK` exactly when it is fresh at `maxAge`, inside the grace and inside the confidence
+    bound; `READ_UNREADABLE` exactly when it is past the grace or too wide; `READ_GAP` otherwise. The grace is twice `maxAge` (no overflow
+    for the canonical 60). -/
+theorem leg_class_spec (g a c : Bool) :
+    (legClassU g a c = READ_OK ↔ g = true ∧ c = true ∧ a = true) ∧
+    (legClassU g a c = READ_UNREADABLE ↔ g = false ∨ c = false) := by
+  cases g <;> cases a <;> cases c <;> decide
+
+/-- THEOREM 36 (`pyth_age_split`): for `m ≤ g`, Toly's test at `m` is exactly his test at `g` (what `legRead`'s one parse checks) and
+    `pythAgeOkU` at `m` (what `legRead` adds on the same bytes): one parse at the grace age classifies the leg as his reader would at both. -/
+theorem pyth_age_split (c p m g : UInt64) (h : m ≤ g) : tolyFreshU c p m = (tolyFreshU c p g && pythAgeOkU c p m) := by
+  unfold tolyFreshU pythAgeOkU
+  have hm := UInt64.le_iff_toNat_le.mp h
+  by_cases hq : p > c
+  · have hn : ¬ (c ≥ p) := by
+      have := UInt64.lt_iff_toNat_lt.mp hq; intro h'; have := UInt64.le_iff_toNat_le.mp h'; omega
+    simp [hq, hn]
+  · have hge : c ≥ p := by
+      have : ¬ c.toNat < p.toNat := fun h' => hq (UInt64.lt_iff_toNat_lt.mpr h')
+      exact UInt64.le_iff_toNat_le.mpr (by omega)
+    by_cases hr : c - p ≤ m
+    · have hg : c - p ≤ g := UInt64.le_iff_toNat_le.mpr (by have := UInt64.le_iff_toNat_le.mp hr; omega)
+      simp [hq, hge, hr, hg]
+    · simp [hq, hge, hr]
+
+theorem grace_canonical : graceAgeU CANON_MAX_AGE_SECS = 120 ∧ graceAgeU CANON_MAX_AGE_SLOTS = 2 * CANON_MAX_AGE_SLOTS := by decide
+
 
 /-- THEOREM 28 (`ewma_synced_fixed`, council r7 #1): when the adapter's EWMA equals the raw base (what `Activate` now requires of a
     smoothing oracle: the EWMA is derived from the registered feed, not a creator's seed), the crank's outlier clamp and blend both
@@ -2324,42 +2443,90 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
     (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs
   pure spot
 
-/-! ### v10 r8: the distance rule's oracle reading, by class (council lean-launcher-r8 #1-#3)
-    One reader per oracle class, then one dispatcher. The adapter class (`adapterClassSpot`) does not use or depend on the relay class:
+/-! ### v10 r8 / r9: the distance rule's oracle reading, by class (council lean-launcher-r8 #1-#3, r9 #4)
+    One reader per oracle class, then one dispatcher. The adapter class (`adapterClassRead`) does not use or depend on the relay class:
     a deployment without FeedRelay-funded markets sets `feedRelayProg = 0` at `InitLauncher`, so no class-1 record can exist
-    (`LaunchMarket` refuses class 1, `badAdapter`) and `relayClassSpot` is never reached. -/
+    (`LaunchMarket` refuses class 1, `badAdapter`) and `relayClassRead` is never reached. -/
 
-/-- Adapter class (0): the price the pinned OracleAdapter cfg `oc` targets now (`adapterSpot`: base, or base / quote; key, owner, feed id,
-    freshness, confidence as Toly's Crank reads them). `hasF1`: the quote leg's live account was supplied (required when the cfg has one). -/
-@[noinline] def adapterClassSpot (cData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM UInt64 := do
+/-- v10 r9 (council lean-launcher-r9 #4): one pinned leg (or relay source) read in its class (`legClassU`): Toly's reader at the grace age
+    `graceAgeU maxAge` (allowStale: a read past the grace returns 0 instead of failing), his freshness test at `maxAge` on the same bytes
+    (`pythAgeOkU`), and the cfg's confidence bound. Identity and
+    format (key, owner, length, Pyth discriminator / verification level, pinned feed id, a positive price) fail the transaction exactly as
+    in `legSpot`, so a forged or wrong account never strips. Returns `(class, price)`; the price is 0 past the grace. -/
+@[noinline] def legRead (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned : Bool)
+    (maxAge maxConfBps curSlot curTs : UInt64) : SolanaM (UInt8 × UInt64) := do
+  -- every verified leg and relay source is a Pyth `PriceUpdateV2` (`checkOracleLeg` / `checkRelayOracle`: `notPinnable` otherwise)
+  SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable
+  let (pg, cg) ← OracleAdapter.parseOracleFeed feed keyPtr ownerPtr fidPtr ftype pinned true (graceAgeU maxAge) curSlot curTs
+  -- fresh at `maxAge` too: Toly's test on the same bytes (`pythAgeOkU`, THEOREM 36: equal to his test at `maxAge`)
+  let inAge := pg != 0 && pythAgeOkU curTs (← loadU64 (AccountView.dataPtr feed) OracleAdapter.PythOff.publishTime) maxAge
+  let confOk := cg <= (← mulDiv64 pg maxConfBps BPS_DEN)
+  return (legClassU (pg != 0) inAge confOk, pg)
+
+/-- v10 r9: the OracleAdapter cfg `aData` read in its class: base, or base / quote (the worse leg class; a ratio outside `(0, MAX_PRICE]`
+    from two readable legs is unreadable). Same legs, pins and terms as `adapterSpot` (Activate). -/
+@[noinline] def adapterRead (aData : Ptr) (bFeed qFeed : AccountView) : SolanaM (UInt8 × UInt64) := do
+  let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
+  let flags ← loadU8 aData OracleAdapter.AdpOff.flags
+  let bType ← loadU8 aData OracleAdapter.AdpOff.feedType
+  let qType ← loadU8 aData OracleAdapter.AdpOff.quoteFeedType
+  let maxAge ← loadU64 aData OracleAdapter.AdpOff.maxFeedAge
+  let maxConf ← loadU64 aData OracleAdapter.AdpOff.maxConfBps
+  let (kb, baseP) ← legRead bFeed (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
+    (aData + OracleAdapter.AdpOff.feedId) bType ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) maxAge maxConf curSlot curTs
+  if (flags &&& OracleAdapter.FLAG_HAS_QUOTE) == 0 then return (kb, baseP)
+  let (kq, qP) ← legRead qFeed (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
+    (aData + OracleAdapter.AdpOff.quoteFeedId) qType ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) maxAge maxConf curSlot curTs
+  let k := worstU kb kq
+  if k != READ_OK then return (k, 0)
+  let r ← mulDiv64 baseP POS_SCALE qP
+  if r == 0 || r > MAX_PRICE then return (READ_UNREADABLE, r)
+  return (READ_OK, r)
+
+/-- v10 r9: a FeedRelay mode-1 cfg `rData` read in its class: its Pyth source with the relay's own age / confidence terms; a halted relay
+    (the guardian's `halt` byte: no crank lands, the mark is frozen) is unreadable. The source's identity is checked first. -/
+@[noinline] def relayRead (rData : Ptr) (src : AccountView) : SolanaM (UInt8 × UInt64) := do
+  let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
+  let (k, spot) ← legRead src (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner)
+    (rData + FeedRelay.CfgOff.sourceFeedId) (← loadU8 rData FeedRelay.CfgOff.sourceType) true
+    (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs
+  if (← loadU8 rData FeedRelay.CfgOff.halt) != 0 then return (READ_UNREADABLE, spot)
+  return (k, spot)
+
+/-- Adapter class (0): the pinned OracleAdapter cfg `oc` (owner, size) read in its class (`adapterRead`: base, or base / quote; key, owner,
+    feed id, freshness, confidence as Toly's Crank reads them). `hasF1`: the quote leg's live account was supplied (required when the cfg
+    has one). -/
+@[noinline] def adapterClassRead (cData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM (UInt8 × UInt64) := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr oc) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
   SolanaM.require ((← AccountView.dataLen oc) >= OracleAdapter.AdpOff.size) LErr.badAdapter
   let ocData := AccountView.dataPtr oc
-  -- a quote leg's account is required whenever the cfg has one (`adapterSpot` reads it)
+  -- a quote leg's account is required whenever the cfg has one (`adapterRead` reads it)
   SolanaM.require (hasF1 || ((← loadU8 ocData OracleAdapter.AdpOff.flags) &&& OracleAdapter.FLAG_HAS_QUOTE) == 0) Err.notEnoughAccountKeys
-  pure (← adapterSpot ocData f0 f1).1
+  adapterRead ocData f0 f1
 
-/-- Relay class (1, FeedRelay mode 1): the price the pinned relay cfg `oc` follows now: its Pyth source (`relaySpot`, the relay's
-    own age / confidence terms). The mark is measured against the SOURCE, not the relay's EWMA or its last pushed price, so a relay
-    that holds or halts its cranks while the source moves loses the label once the gap passes the band (council r8 veto). -/
-@[noinline] def relayClassSpot (cData : Ptr) (oc f0 : AccountView) : SolanaM UInt64 := do
+/-- Relay class (1, FeedRelay mode 1): the pinned relay cfg `oc` (owner, size) read in its class (`relayRead`: its Pyth source with the
+    relay's terms, unreadable while halted). The mark is measured against the SOURCE, not the relay's EWMA or its last pushed price, so a
+    relay that holds its cranks while the source moves loses the label once the gap passes the band (council r8 veto). -/
+@[noinline] def relayClassRead (cData : Ptr) (oc f0 : AccountView) : SolanaM (UInt8 × UInt64) := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr oc) (cData + CfgOff.feedRelayProg)) LErr.badRelay
   SolanaM.require ((← AccountView.dataLen oc) == FeedRelay.CfgOff.size) LErr.badRelay
-  relaySpot (AccountView.dataPtr oc) f0
+  relayRead (AccountView.dataPtr oc) f0
 
-/-- v10 r8: the price the record's PINNED oracle cfg (`record.adapterCfg`, of the class pinned at launch) reads now from its live leg
-    accounts. A forged leg or another market's cfg is refused (key, owner and feed pins); an unreadable leg (stale, wide) fails the
-    transaction. Shared by `UnverifyMark` (Op 9) and `verifiedNow` (BufferTranche `InitTranche`). -/
-@[noinline] def oracleSpotNow (cData rData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM UInt64 := do
+/-- v10 r8 / r9: the record's PINNED oracle cfg (`record.adapterCfg`, of the class pinned at launch) read now from its live leg accounts,
+    with its reading class (`READ_OK` / `READ_GAP` / `READ_UNREADABLE`). A forged leg or another market's cfg is refused (key, owner and feed
+    pins). Shared by `UnverifyMark` (Op 9) and `verifiedNow` (BufferTranche `InitTranche`). -/
+@[noinline] def oracleReadNow (cData rData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM (UInt8 × UInt64) := do
   requireKeyEq (AccountView.keyPtr oc) (rData + RecOff.adapterCfg) LErr.badAdapter
-  if (← loadU8 rData RecOff.oracleClass) == 1 then relayClassSpot cData oc f0
-  else adapterClassSpot cData oc f0 f1 hasF1
+  if (← loadU8 rData RecOff.oracleClass) == 1 then relayClassRead cData oc f0
+  else adapterClassRead cData oc f0 f1 hasF1
 
-/-- v10 r8 (council lean-launcher-r8 #3): the whole `verified` rule NOW, for a program that reads a launcher record and must not
-    trust its byte alone (BufferTranche `InitTranche`): the Core market is live (`markLiveU`: ACTIVE, mark age within the class limit,
-    below the ceiling, headroom) AND the mark is inside the band (`markBandU`) against the price the pinned oracle reads now. `lProg` is
-    the launcher program id (pinned by the caller), `lcfg` the record's launcher cfg (checked: owner, size, magic, version, the record's
-    cfg). Returns false when either rule fails; refuses (fails the transaction) on a wrong account or an unreadable leg. -/
+/-- v10 r8 (council lean-launcher-r8 #3; r9): the whole `verified` rule NOW, for a program that reads a launcher record and must not
+    trust its byte alone (BufferTranche `InitTranche`): `verifiedRuleU`: the Core market is live (`markLiveU`: ACTIVE, mark age within the
+    class limit, below the ceiling, headroom) AND the pinned oracle is readable now (`READ_OK`: at the canonical `maxAge`; a gap or an
+    unreadable price is false, fail closed) AND the mark is inside the band (`markBandU`) against that price. THEOREM 34: what it admits,
+    Op 9 cannot strip. `lProg` is the launcher program id (pinned by the caller), `lcfg` the record's launcher cfg (checked: owner, size,
+    magic, version, the record's cfg). The caller passes every account through `requireNonDup`. Refuses (fails the transaction) on a wrong
+    account. Registry retirement of a leg is enforced through `Unverify` (Op 7), not here. -/
 @[noinline] def verifiedNow (lProg : Ptr) (lcfg : AccountView) (rData mData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) :
     SolanaM Bool := do
   checkCfg lcfg lProg
@@ -2367,9 +2534,10 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   let p ← loadU64 mData MktOff.markPrice
   let age := markAgeU (← getSlot) (← loadU64 mData MktOff.lastOracleSlot)
   let lim := markAgeLimitU (← loadU8 rData RecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness)
-  if !(markLiveU (← loadU8 mData MktOff.status) p (← loadU64 mData MktOff.maxMoveBps) age lim) then return false
-  let spot ← oracleSpotNow (AccountView.dataPtr lcfg) rData oc f0 f1 hasF1
-  return markBandU p spot
+  let live := markLiveU (← loadU8 mData MktOff.status) p (← loadU64 mData MktOff.maxMoveBps) age lim
+  if !live then return false
+  let (k, spot) ← oracleReadNow (AccountView.dataPtr lcfg) rData oc f0 f1 hasF1
+  return verifiedRuleU live k p spot
 
 /-- Toly OracleAdapter class (0). Bound to THIS market and Core, `mkt.oracleAuth == PDA["orac", adp, pdaBump]`, and
     (v6, council r2 #1) every term that decides the mark is canonical:
@@ -2779,14 +2947,17 @@ def handleUnverify (input : Ptr) : SolanaM Unit := do
     v10 r7 (council lean-launcher-r7 #2, #3): the DEVIATION rule, for a mark that still moves but is far from the feed, in the extended form
     (the oracle's cfg and live feed account(s) appended). v10 r8 (council lean-launcher-r8 #1, #2): the rule is the DISTANCE band
     `markBandU`: Op 9 clears `verified` once the mark is more than 2% (`CANON_MAX_MARK_DEV_BPS`) of the source price from the price the pinned
-    oracle reads now (`oracleSpotNow`; relay class: its Pyth source), for every `maxMoveBps` (THEOREM 29; THEOREM 30: `Activate` never grants
+    oracle reads now (`oracleReadNow`; relay class: its Pyth source), for every `maxMoveBps` (THEOREM 29; THEOREM 30: `Activate` never grants
     a label this rule could clear). The feed is read exactly as Activate / Crank read it (`adapterSpot` / `relaySpot`: pinned key, owner,
-    feed id, freshness, confidence), so a stranger cannot strip a label with a forged feed; an unreadable (stale / wide) feed fails the
-    transaction and the age rule applies instead. A relay mark held or halted while its source moves is cleared once 2% behind, long
-    before the relay's `ms - ms/16` age window.
+    feed id, freshness, confidence), so a stranger cannot strip a label with a forged feed. v10 r9 (council lean-launcher-r9 #4, owner
+    decision): the decision is `unverifyDecideU` on the reading class (`oracleReadNow`): a GENUINELY unreadable price strips (older than
+    `graceAgeU maxAge` = 120 s, confidence wider than the bound, a ratio outside `(0, MAX_PRICE]`, a halted relay; THEOREM 31), a plain gap
+    (60-120 s) keeps (THEOREM 32), a readable price strips exactly outside the band (THEOREM 33); a forged or wrong leg still fails the
+    transaction. A relay mark held while its source moves is cleared once 2% behind, long before the relay's `ms - ms/16` age window.
     Accounts: 3 = `0. cfg`, `1. mrec (W)`, `2. mkt` (state rule only); 5 or 6 = `+ 3. oracleCfg` (record.adapterCfg), `4. leg0` (adapter
     base feed or relay source), `5. leg1` (adapter quote feed, only when the adapter has a quote leg). Ix data: `[9]`.
-    Event `EVT_UNVERIFY (marketId, 255, status, mark)` (state rule) or `(marketId, 254, spot, mark)` (deviation). -/
+    Event `EVT_UNVERIFY (marketId, 255, status, mark)` (state rule), `(marketId, 254, spot, mark)` (band) or `(marketId, 253, spot, mark)`
+    (unreadable price, r9). -/
 def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n == 3 || n >= 5) Err.notEnoughAccountKeys
@@ -2816,11 +2987,13 @@ def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
   let lim := markAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)
   let live := markLiveU st p mv age lim
   if live && n >= 5 then
-    -- v10 r8: the distance rule: the mark against the price the pinned oracle reads now, a fixed 2% band of that price (`markBandU`)
-    let spot ← oracleSpotNow cData rData oc f0 f1 (n >= 6)
-    SolanaM.require (!markBandU p spot) LErr.stillValid
+    -- v10 r8: the distance rule: the mark against the price the pinned oracle reads now, a fixed 2% band of that price (`markBandU`);
+    -- v10 r9: a genuinely unreadable price strips too, a plain gap keeps (`unverifyDecideU`, THEOREMS 31-33)
+    let (k, spot) ← oracleReadNow cData rData oc f0 f1 (n >= 6)
+    let d := unverifyDecideU live k p spot
+    SolanaM.require (d != UM_KEEP) LErr.stillValid
     storeU8 rData RecOff.verified 0
-    log64 EVT_UNVERIFY (← loadU64 rData RecOff.marketId) 254 spot p
+    log64 EVT_UNVERIFY (← loadU64 rData RecOff.marketId) (if d == UM_STRIP_UNREADABLE then 253 else 254) spot p
   else
     SolanaM.require (!live) LErr.stillValid
     storeU8 rData RecOff.verified 0

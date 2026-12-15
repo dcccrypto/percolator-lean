@@ -1,5 +1,8 @@
 /**
  * Client for Companions.Launcher v10 (percolator_launcher.so): instruction builders + account parsers.
+ * v10 r9 (council lean-launcher-r9 #4): `oracleSpotChecked` answers unreadable for a HALTED relay (as the chain's `relayRead`; Op 9 strips it,
+ * `verifiedNow` refuses it). A leg past maxAge (60 s) stays unreadable here, as `verifiedNow` (the chain keeps the label through a 60-120 s
+ * gap, but the client does not label what it cannot measure).
  * v10 r8 (council lean-launcher-r8): the deviation rule bounds DISTANCE, not catch-up time: `markBandOk` (Launcher.lean `markBandU`):
  * `|mark - spot| * 1e4 <= CANON_LIVE.maxMarkDevBps (200) * spot`, the mark within 2% of the price the pinned oracle reads now, for every
  * maxMoveBps and both oracle classes (relay class: measured against the relay's Pyth SOURCE). `trackingOk` (r7: 150 slots of Core's
@@ -309,6 +312,7 @@ export function pythLegE6(f: FeedAccount, pin: { key: PublicKey; owner: PublicKe
 export function oracleSpotChecked(oracleClass: number, cfgData: Buffer, feeds: FeedAccount[], curTs: bigint, curSlot: bigint): bigint | string {
   if (oracleClass === 1) {   // FeedRelay CfgOff: sourceType @5, sourceAccount @72, sourceOwner @104, sourceFeedId @136, maxSourceAge @200, maxConfBps @208
     if (cfgData.length < 216 || cfgData[5] !== FEED_TYPE.pyth) return "relay source is not Pyth";
+    if (cfgData[7] !== 0) return "relay halted by its guardian (FeedRelay CfgOff.halt @7): unreadable";   // v10 r9: Launcher `relayRead`
     if (!feeds[0]) return "relay source account not supplied";
     return pythLegE6(feeds[0], { key: pk(cfgData, 72), owner: pk(cfgData, 104), feedId: Buffer.from(cfgData.subarray(136, 168)) }, u64(cfgData, 200), u64(cfgData, 208), curTs, curSlot);
   }

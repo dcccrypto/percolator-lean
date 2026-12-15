@@ -1,0 +1,4 @@
+ok   CU0.relay-unhalted-source-readable: relay cfg halt 0, fresh source: oracleSpotChecked 100000000 (want 100000000)
+FAIL CU1.relay-halted-unreadable: relay cfg halt 1, fresh in-band source: oracleSpotChecked 100000000 (want unreadable)
+
+LAUNCHER CLIENT9 UNIT (r9-reviewed client): 1 ok / 1 failed
