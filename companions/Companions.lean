@@ -5,6 +5,7 @@ import Companions.PositionCustodyVerify
 import Companions.FeedRelay
 import Companions.BetaGate
 import Companions.RiskController
+import Companions.RiskControllerExit
 import Companions.LongTailVault
 import Companions.BufferTranche
 import Companions.BufferTrancheVerify

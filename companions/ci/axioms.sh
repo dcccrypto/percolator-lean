@@ -9,9 +9,11 @@ for f in Companions/*.lean; do
   m=$(basename $f .lean)
   echo "import Companions.$m" >> $F
 done
+# full name = enclosing namespaces (tracked through nested namespace/end lines) + theorem name
 for f in Companions/*.lean; do
-  ns=$(grep -m1 -E '^namespace ' $f | awk '{print $2}')
-  grep -E '^theorem [A-Za-z0-9_]+' $f | awk '{print $2}' | while read t; do echo "#print axioms $ns.$t" >> $F; done
+  awk '/^namespace /{st[++d]=$2; next}
+       /^end /{ if (d>0 && $2==st[d]) d--; next }
+       /^(@\[[^]]*\] )?theorem [A-Za-z0-9_]+/{ t=($1=="theorem")?$2:$3; ns=""; for(i=1;i<=d;i++) ns=ns st[i] "."; print "#print axioms " ns t }' $f >> $F
 done
 n=$(grep -c '^#print' $F)
 out=$(lake env lean $F 2>&1) || { echo "$out"; echo "FAIL: lean"; exit 1; }

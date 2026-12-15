@@ -91,11 +91,26 @@ async function main() {
     thr: [5_000_000_000n, 20_000_000_000n, 100_000_000_000n], lev: [500n, 1000n, 2000n], epochSlots: 12n, minAgeSlots: 0n,
     reportTtl: 216_000n, nFloorAtoms: 200_000_000n, venueMode: 0, attMaxTier: 1,
     riskAuth: riskAuth.publicKey, lpAuth: lpAuth.publicKey, riskKey: riskKey.publicKey, ...o });
+  // v7 (PROD-010): two books per cfg, LP_L (op 0) and LP_S (op 12 InitBook, anyone, once); `LS` maps cfg -> LP_S
+  const LS = new Map<string, PublicKey>(); const lsOf = (cfg: PublicKey) => LS.get(cfg.toBase58())!;
   const mkInit = async (market: PublicKey, d: Dials, o: { pdaOverride?: PublicKey } = {}) => {
-    const cfg = await newAcct(RP, RC_CFG_SIZE), lp = await newAcct(P, PORTFOLIO_SIZE); const [pda, bump] = deriveRcPda(RP, cfg.kp.publicKey);
+    const cfg = await newAcct(RP, RC_CFG_SIZE), lp = await newAcct(P, PORTFOLIO_SIZE), ls = await newAcct(P, PORTFOLIO_SIZE); const [pda, bump] = deriveRcPda(RP, cfg.kp.publicKey);
     const ix = rc.initRisk(RP, { cfg: cfg.kp.publicKey, payer: funder.publicKey, percolator: P, dex: DEX, market, lpPortfolio: lp.kp.publicKey, rcPda: o.pdaOverride ?? pda, bump, dials: d });
-    return { cfg, lp, pda, bump, ixs: [cfg.ix, lp.ix, ix], signers: [cfg.kp, lp.kp] };
+    const ib = rc.initBook(RP, { cfg: cfg.kp.publicKey, percolator: P, dex: DEX, lpShort: ls.kp.publicKey, rcPda: o.pdaOverride ?? pda });
+    LS.set(cfg.kp.publicKey.toBase58(), ls.kp.publicKey);
+    return { cfg, lp, ls, pda, bump, ixs: [cfg.ix, lp.ix, ix, ls.ix, ib], signers: [cfg.kp, lp.kp, ls.kp] };
   };
+  // LP capital goes into both books, half each (C = C_L + C_S)
+  const fund = (cfgKey: PublicKey, lp: PublicKey, amount: bigint, src = lpFunderTok) => send([depositCollateral(P, V, { portfolio: lp, depositor: lpFunder.publicKey, sourceToken: src, amount: amount - amount / 2n }),
+    depositCollateral(P, V, { portfolio: lsOf(cfgKey), depositor: lpFunder.publicKey, sourceToken: src, amount: amount / 2n })], [lpFunder]);
+  const eqOf = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm; };
+  // LpWithdraw of `amount` from the books (LP_S first, then LP_L), each one RC-signed and lock-checked
+  const lpwBooks = async (cfgKey: PublicKey, lp: PublicKey, pda: PublicKey, mk: PublicKey, key: Keypair, amount: bigint) => {
+    const ls = lsOf(cfgKey); const out: TransactionInstruction[] = [];
+    for (const k of [lp, ls]) if (parsePortfolio(await acct(k)).legs.length) out.push(refreshLeg(P, { dex: DEX, market: mk, portfolio: k }));
+    const capS = parsePortfolio(await acct(ls)).capital; const fromS = amount <= capS ? amount : capS; const fromL = amount - fromS;
+    const w = (book: PublicKey, other: PublicKey, a: bigint) => rc.lpWithdraw(RP, { cfg: cfgKey, percolator: P, dex: DEX, lpPortfolio: book, otherBook: other, rcPda: pda, lpAuth: key.publicKey, destTok: lpAuthTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: mk, amount: a });
+    if (fromS > 0n) out.push(w(ls, lp, fromS)); if (fromL > 0n) out.push(w(lp, ls, fromL)); return out; };
 
   // ---------------- I0: Init validation (dials inside Core's envelope and the v2.2 bounds)
   { const t = await mkInit(MKT2, dials({ lLaunch: 2500n })); await expectFail("I0.launch-above-core-ceiling", t.ixs, t.signers, RERR.badParams, "L_launch 25x > L_tier = 1e6/imBps = 20x"); }
@@ -110,24 +125,27 @@ async function main() {
   const CFG = I1.cfg.kp.publicKey, LP = I1.lp.kp.publicKey, PDA = I1.pda;
   {
     const c = parseRiskCfg(await acct(CFG)), f = parsePortfolio(await acct(LP));
-    check("I1.init-birth", f.owner.equals(PDA) && c.lpPortfolio.equals(LP) && c.market.equals(MKT) && c.lTier === 2000n && c.ceilX100 === 200n && c.lLaunch === 200n,
-      `LP portfolio owner = RC PDA ${PDA.toBase58().slice(0, 8)}…; L_tier ${c.lTier} (=1e6/500), stored ceiling ${c.ceilX100} = L_launch`);
+    const fS = parsePortfolio(await acct(lsOf(CFG)));
+    check("I1.init-birth", f.owner.equals(PDA) && fS.owner.equals(PDA) && c.lpShort.equals(lsOf(CFG)) && c.lpPortfolio.equals(LP) && c.market.equals(MKT) && c.lTier === 2000n && c.ceilX100 === 200n && c.lLaunch === 200n,
+      `LP_L and LP_S owner = RC PDA ${PDA.toBase58().slice(0, 8)}…, cfg.lpShort = LP_S; L_tier ${c.lTier} (=1e6/500), stored ceiling ${c.ceilX100} = L_launch`);
     let bound = true; try { rc.assertCfgBound(c, { percolator: P, dex: DEX, market: MKT }); } catch { bound = false; }
     let foreign = false; try { rc.assertCfgBound(c, { percolator: RP }); } catch { foreign = true; }
     check("I1.client-checks-core-binding", bound && foreign, "client assertCfgBound accepts the cfg for our Core/dex/market and rejects it for another program id (cfg.percolator is set at Init)");
   }
   const cfg = async () => parseRiskCfg(await acct(CFG));
-  const lpEq = async () => { const f = parsePortfolio(await acct(LP)); return f.capital + f.totalLockedMm; };
+  const lpEq = async () => (await eqOf(LP)) + (await eqOf(lsOf(CFG)));
+  // the LP = both books: net s = LP_L long − LP_S short (no ADL in this suite: raw = effective), users per side = oi − that side's book
   const stateOf = async (mk: PublicKey, lp: PublicKey, ck: PublicKey) => {
-    const m = parseMarket(await acct(mk)), f = parsePortfolio(await acct(lp)), c = parseRiskCfg(await acct(ck));
-    const leg = f.legs[0]; const lpMag = leg ? leg.rawBasis : 0n; const lpLong = leg?.sideName === "long";
-    const C = f.capital + f.totalLockedMm; const N = rc.nCap(C, c.lambdaBps, m.markPrice);
-    const uL = m.oiLong - (lpLong ? lpMag : 0n), uS = m.oiShort - (!lpLong ? lpMag : 0n);
+    const m = parseMarket(await acct(mk)), f = parsePortfolio(await acct(lp)), c = parseRiskCfg(await acct(ck)), fS = parsePortfolio(await acct(lsOf(ck)));
+    const bL = f.legs.find((l) => l.sideName === "long")?.rawBasis ?? 0n, bS = fS.legs.find((l) => l.sideName === "short")?.rawBasis ?? 0n;
+    const sNet = bL - bS; const lpMag = sNet < 0n ? -sNet : sNet; const lpLong = sNet > 0n;
+    const C = f.capital + f.totalLockedMm + fS.capital + fS.totalLockedMm; const N = rc.nCap(C, c.lambdaBps, m.markPrice);
+    const uL = m.oiLong - bL, uS = m.oiShort - bS;
     return { m, f, c, C, N, uL, uS, lpMag, lpLong, mark: m.markPrice };
   };
   const state = () => stateOf(MKT, LP, CFG);
   // LP capital: Core Op 6 is permissionless
-  await send([depositCollateral(P, V, { portfolio: LP, depositor: lpFunder.publicKey, sourceToken: lpFunderTok, amount: 10_000_000_000n })], [lpFunder]);
+  await fund(CFG, LP, 10_000_000_000n);
   check("D1.lp-deposit-permissionless", (await lpEq()) === 10_000_000_000n, `LP equity ${await lpEq()} after a plain Core DepositCollateral (no RC op)`);
 
   const mkTaker = async (cap: bigint) => {
@@ -138,7 +156,7 @@ async function main() {
     return { kp, pfl: p.kp.publicKey, tok };
   };
   const tr = (t: { kp: Keypair; pfl: PublicKey }, buys: boolean, qty: bigint, o: { cfgKey?: PublicKey; lp?: PublicKey; pda?: PublicKey; market?: PublicKey; limitPx?: bigint } = {}) =>
-    rc.trade(RP, { cfg: o.cfgKey ?? CFG, percolator: P, dex: DEX, market: o.market ?? MKT, lpPortfolio: o.lp ?? LP, rcPda: o.pda ?? PDA, takerPortfolio: t.pfl, takerOwner: t.kp.publicKey, takerBuys: buys, qty, limitPx: o.limitPx, legacy: LEGACY });
+    rc.trade(RP, { cfg: o.cfgKey ?? CFG, percolator: P, dex: DEX, market: o.market ?? MKT, lpPortfolio: o.lp ?? LP, lpShort: lsOf(o.cfgKey ?? CFG), rcPda: o.pda ?? PDA, takerPortfolio: t.pfl, takerOwner: t.kp.publicKey, takerBuys: buys, qty, limitPx: o.limitPx, legacy: LEGACY });
   const lInForce = (c: rc.RiskCfg) => (c.ceilX100 < c.lastTarget ? c.ceilX100 : c.lastTarget);
   const U = 1_000_000n;
 
@@ -155,7 +173,7 @@ async function main() {
       `RESIDUAL R1: the same ${qA / U}-unit open as a direct P2P Core Op 11 (no RC) is bound only by Core's 20x envelope`); }
 
   // ---------------- K: the permissionless crank updates the cap (ratchet: +1x per epoch, never past target, falls at once)
-  const ck = () => rc.crank(RP, { cfg: CFG, market: MKT, lpPortfolio: LP });
+  const ck = () => rc.crank(RP, { cfg: CFG, market: MKT, lpPortfolio: LP, lpShort: lsOf(CFG) });
   await send([ck()], []); const k1 = await cfg(); await send([ck()], []); const k2 = await cfg();
   check("K0.no-rise-within-epoch", k2.ceilX100 === k1.ceilX100 && k1.ceilX100 < k1.lastTarget, `two back-to-back cranks: ceiling ${k1.ceilX100} -> ${k2.ceilX100} (target ${k1.lastTarget}; epoch ${k1.epochSlots} slots)`);
   await waitSlots(k2.epochSlots + 1n); await send([ck()], []); const k3 = await cfg();
@@ -189,7 +207,7 @@ async function main() {
   // ---------------- N: an LP deposit raises capacity; the refused order lands
   s = await state(); const qN = pos(s.N - s.uL + 5n * U);
   await expectFail("N0.over-capacity", [tr(whale, true, qN)], [whale.kp], RERR.capacityFull, `whale +${qN / U} units > N ${s.N / U}`);
-  await send([depositCollateral(P, V, { portfolio: LP, depositor: lpFunder.publicKey, sourceToken: lpFunderTok, amount: 20_000_000_000n })], [lpFunder]);
+  await fund(CFG, LP, 20_000_000_000n);
   { const s2 = await state(); await expectLand("N1.lp-deposit-raises-capacity", [tr(whale, true, qN)], [whale.kp], `after +20,000 USDC LP capital N = ${s2.N / U} units: the same ${qN / U}-unit order lands`); }
 
   // ---------------- L: LevGuard report overlay (risk key), tighten-only; reductions never gated
@@ -222,18 +240,22 @@ async function main() {
   await send([rep(0n, 10_000n)], [riskKey]);
 
   // ---------------- W: LP withdrawals keep the capacity that backs open interest (OI lock)
-  const lpw = (key: Keypair, amount: bigint) => [refreshLeg(P, { dex: DEX, market: MKT, portfolio: LP }), rc.lpWithdraw(RP, { cfg: CFG, percolator: P, dex: DEX, lpPortfolio: LP, rcPda: PDA, lpAuth: key.publicKey, destTok: lpAuthTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: MKT, amount })];
-  await expectFail("W0.withdraw-needs-lp-authority", lpw(eve, 1_000_000n), [eve], RERR.unauthorized, "eve withdraws LP capital");
-  s = await state(); { const cMin = (s.lpMag * s.mark) / U; const big = s.C - cMin + 10n * U;
-    await expectFail("W1.oi-lock", lpw(lpAuth, big), [lpAuth], RERR.oiLock, `withdraw ${big / U} USDC would leave N < |LP| ${s.lpMag / U} (the LP's own exposure; users long ${s.uL / U}, short ${s.uS / U} incl. P2P)`); }
-  await expectLand("W2.small-withdraw", lpw(lpAuth, 100_000_000n), [lpAuth], "LP authority withdraws 100 USDC within the lock");
+  const lpw = (key: Keypair, amount: bigint) => lpwBooks(CFG, LP, PDA, MKT, key, amount);
+  await expectFail("W0.withdraw-needs-lp-authority", await lpw(eve, 1_000_000n), [eve], RERR.unauthorized, "eve withdraws LP capital");
+  s = await state(); { // v7: LP_L's whole Core-free capital (Core's own withdraw check passes): the per-book rule keeps IM + fee + pad
+    // of the long side LP_L may receive (its leg + every RC long record), so the RC refuses (1029)
+    const fL = parsePortfolio(await acct(LP)); let big = fL.capital + fL.totalLockedMm - fL.totalIm - 10n * U; if (big > fL.capital) big = fL.capital;
+    const ix = [refreshLeg(P, { dex: DEX, market: MKT, portfolio: LP }), ...(parsePortfolio(await acct(lsOf(CFG))).legs.length ? [refreshLeg(P, { dex: DEX, market: MKT, portfolio: lsOf(CFG) })] : []),
+      rc.lpWithdraw(RP, { cfg: CFG, percolator: P, dex: DEX, lpPortfolio: LP, otherBook: lsOf(CFG), rcPda: PDA, lpAuth: lpAuth.publicKey, destTok: lpAuthTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: MKT, amount: big })];
+    await expectFail("W1.oi-lock", ix, [lpAuth], RERR.oiLock, `LP_L withdraws ${big / U} USDC (all its Core-free capital): its IM + fee + pad for the long side it may receive (records long ${s.c.rcLong / U}) would not be covered (users long ${s.uL / U}, short ${s.uS / U})`); }
+  await expectLand("W2.small-withdraw", await lpw(lpAuth, 100_000_000n), [lpAuth], "LP authority withdraws 100 USDC within the lock");
   check("W2.withdraw-arrived", (await tokBal(lpAuthTok)) === 100_000_000n, `LP authority token account ${await tokBal(lpAuthTok)}`);
 
   // ---------------- S: no side door to the LP; Y: LevGuard age gate on a second market
   { const eveT = await mkTaker(1_000_000_000n);
     await expectFail("S1.lp-only-through-rc", [coreTrade(P, { dex: DEX, market: MKT, longPortfolio: eveT.pfl, longOwner: eveT.kp.publicKey, shortPortfolio: LP, shortOwner: eve.publicKey, mode: TRADE_MODE.OPEN, qty: U })], [eveT.kp, eve], 111, "direct Core Op 11 against the RC LP with eve as 'owner': Core ownerMismatch"); }
   { const Y = await mkInit(MKT2, dials({ minAgeSlots: 1_000_000_000n })); await send(Y.ixs, Y.signers);
-    await send([depositCollateral(P, V, { portfolio: Y.lp.kp.publicKey, depositor: lpFunder.publicKey, sourceToken: lpFunderTok, amount: 10_000_000_000n })], [lpFunder]);
+    await fund(Y.cfg.kp.publicKey, Y.lp.kp.publicKey, 10_000_000_000n);
     const y = await mkTaker(1_000_000_000n);
     await expectFail("Y1.age-gate", [tr(y, true, U, { cfgKey: Y.cfg.kp.publicKey, lp: Y.lp.kp.publicKey, pda: Y.pda, market: MKT2 })], [y.kp], RERR.tooYoung, "open before t0 + minAge (LevGuard D-j)");
     await expectFail("Y2.cfg-market-binding", [tr(y, true, U, { market: MKT2 })], [y.kp], RERR.bindMismatch, "RC cfg of market 1 with market 2's account"); }
@@ -244,10 +266,10 @@ async function main() {
   // the LP's worst-case exposure W = max(s + rcL, rcS - s); only RC opens grow W, up to N.
   const xBook = async () => { const MK = await mkMarket(); const X = await mkInit(MK, dials()); await send(X.ixs, X.signers);
     const XC = X.cfg.kp.publicKey, XL = X.lp.kp.publicKey, XP = X.pda;
-    await send([depositCollateral(P, V, { portfolio: XL, depositor: lpFunder.publicKey, sourceToken: lpFunderTok, amount: 10_000_000_000n })], [lpFunder]);
+    await fund(XC, XL, 10_000_000_000n);
     const trX = (t: { kp: Keypair; pfl: PublicKey }, buys: boolean, qty: bigint) => tr(t, buys, qty, { cfgKey: XC, lp: XL, pda: XP, market: MK });
     const st = () => stateOf(MK, XL, XC);
-    const lpwX = async (amount: bigint) => [...(parsePortfolio(await acct(XL)).legs.length ? [refreshLeg(P, { dex: DEX, market: MK, portfolio: XL })] : []), rc.lpWithdraw(RP, { cfg: XC, percolator: P, dex: DEX, lpPortfolio: XL, rcPda: XP, lpAuth: lpAuth.publicKey, destTok: lpAuthTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: MK, amount })];
+    const lpwX = (amount: bigint) => lpwBooks(XC, XL, XP, MK, lpAuth, amount);
     const p2p = (l: { kp: Keypair; pfl: PublicKey }, sh: { kp: Keypair; pfl: PublicKey }, qty: bigint) =>
       coreTrade(P, { dex: DEX, market: MK, longPortfolio: l.pfl, longOwner: l.kp.publicKey, shortPortfolio: sh.pfl, shortOwner: sh.kp.publicKey, mode: TRADE_MODE.OPEN, qty });
     return { MK, trX, st, lpwX, p2p };
@@ -298,7 +320,7 @@ async function main() {
   { const Z = await mkInit(MKT4, dials({ lambdaBps: 100_000n })); await send(Z.ixs, Z.signers);
     const ZC = Z.cfg.kp.publicKey, ZL = Z.lp.kp.publicKey;
     const bigTok = await tokFor(lpFunder.publicKey, 200_000_000_000n);
-    await send([depositCollateral(P, V, { portfolio: ZL, depositor: lpFunder.publicKey, sourceToken: bigTok, amount: 200_000_000_000n })], [lpFunder]);
+    await fund(ZC, ZL, 200_000_000_000n, bigTok);
     const trZ = (t: { kp: Keypair; pfl: PublicKey }, buys: boolean, qty: bigint) => tr(t, buys, qty, { cfgKey: ZC, lp: ZL, pda: Z.pda, market: MKT4 });
     const z = await stateOf(MKT4, ZL, ZC);
     check("Z0.pre", z.N * 5_000n > (1n << 64n), `mark ${z.mark} (E6), C=${z.C / U} USDC, λ 10x: N = ${z.N}, kink·N = ${z.N * 5_000n} > 2^64 (the reviewed head's checkedMul64 failed here)`);

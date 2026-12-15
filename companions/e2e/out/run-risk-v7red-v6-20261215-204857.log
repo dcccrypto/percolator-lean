@@ -1,0 +1,136 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[20:48:57 +0s] [0] clean state (/Users/khubair/leanmig/companions-v7/e2e/out/risk-v7red-v6, /Users/khubair/leanmig/keys/risk-local-v7red-v6)
+[20:48:58 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[20:48:59 +2s]     risk ELF: 454f6902242dc1a3aae4a16a7de0e3b6274109efd4095183eb2391aae1726678   105552 B (/Users/khubair/leanmig/lanes/lean-risk-v7/elf/v6-454f6902.so)
+[20:48:59 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19661
+[20:49:00 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[20:49:38 +41s]     deploy exit 0 in 38s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-v7/e2e/out/risk-v7red-v6/manifest.json
+[20:49:38 +41s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[20:49:38 +41s] [4] deploy OUR RiskController companion next to it
+[20:49:41 +44s]     risk program J3R9UzSBU2hWG9FtJfAchC54Kdw2TbDgvED6dFNmLUsZ: 
+[20:49:41 +44s] [5] risk-exits-e2e.ts (risk e2e)
+risk exits e2e: RPC http://127.0.0.1:19661 core 45FuZZeNYDUsPUkZYS35iQWK3iNbdTtWfXXm3wp899dJ dex 6L6Q5Rx78DCCfNDHww2KY2hfm1eP4FXiSXzofCA6v8Et risk J3R9UzSBU2hWG9FtJfAchC54Kdw2TbDgvED6dFNmLUsZ legacy=false
+ok   C0.core-hash: on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)
+ok   C0.risk-hash: on-chain RiskController sha256 454f6902242dc1a3aae4a16a7de0e3b6274109efd4095183eb2391aae1726678 == pinned 454f6902242dc1a3… (105552 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   UC0.bob-rc-short-5: bob sells 5 through the RC (LP long 5): landed
+ok   UC0.alice-rc-long-1: alice buys 1 through the RC (LP long 4): landed
+ok   UC1.alice-p2p-topup-1-atom: alice buys 1 atom more P2P (not covered): landed
+ok   UC2.uncovered-atom-may-not-grow-w: alice sells 1.000001 (record 1.000000 + 1 P2P atom), W's long branch dominant: refused 1031; W 5.000000 -> 5.000000 [r3 #4: landed, W +1 atom per cycle with no N check]
+ok   UC3.covered-part-lands: alice sells the covered 1.000000 (the P2P atom stays a hand-off): landed
+ok   UC4.w-not-grown: W 5.000000 -> 5.000000
+FAIL RT1.open-buy-to-LP_S: alice buys 10 (an open): LP_S takes the short: landed, no v7 route event (want own-side LP_S)
+FAIL RT2.open-sell-to-LP_L: bob sells 10 (an open): LP_L takes the long: landed, no v7 route event (want own-side LP_L)
+FAIL RT2b.sided: v7 (1) book sides: LP (v6) flat
+FAIL RT3.reduce-long-vs-LP_S-mode1: alice sells 2 (reducing): mode 1 against LP_S's short: landed, no v7 route event (want opposite LP_S)
+FAIL RT4.reduce-short-vs-LP_L-mode1: bob buys back 2 (reducing): mode 1 against LP_L's long: landed, no v7 route event (want opposite LP_L)
+FAIL RT5.net-crank: Net (op 13, no signer): REFUSED 123; LP (v6) flat
+FAIL RT6.net-skip-lands: Net on flat books: REFUSED 123 (liveness never depends on it)
+ok   RT7.long-exit-own-side-LP_L: alice's full exit with LP_S flat: her whole leg handed into LP_L: client [RC Trade reduce-only close-all -> hand-off into LP_L]: landed; 9491 CU; holder flat, record 0 (want own)
+ok   RT8.short-exit-vs-LP_L-mode1: bob's full exit: mode 1 against LP_L's long (alice's handed leg): client [RC Trade reduce-only close-all -> mode 1 vs the opposite book]: landed; 8656 CU; holder flat, record 0 (want opp)
+FAIL RT8b.sided: v7 (1) book sides: LP (v6) flat
+ok   RT9.cy-open-short: cy sells 3 (LP_L long 3): landed
+ok   RT10.short-exit-own-side-LP_S: cy's full exit: opposite book LP_L long 3 takes it by mode 1: client [RC Trade reduce-only close-all -> mode 1 vs the opposite book]: landed; 8656 CU; holder flat, record 0 (want opp)
+FAIL RT11.sided-end: v7 (1) book sides: LP (v6) flat
+ok   RT.conservation: SPL 32185000000 == V 32185000000 == C+I+R+F+B 32185000000
+ok   OO0.opens: alice buys 10 (LP_S short 10), bob sells 10 (LP_L long 10): landed
+FAIL OO1.own-only-partial: alice sells 3 with flags 5 (reduce-only + own-side only) while LP_S could take it by mode 1: REFUSED 1023 (want own-side LP_L)
+ok   OO2.own-only-full-exit: alice's full exit with ownOnly: client [RC Trade reduce-only close-all -> hand-off into LP_L]: landed; 9495 CU; holder flat, record 0 (want own)
+ok   OO3.own-only-opening-refused: flags 4 on an opening order (nothing to hand off): refused with 1023 (want 1023)
+ok   OO4.lift-bit-refused: flags 2 (the removed v5 LIFT): refused with 1023 (want 1023)
+FAIL OO5.sided: v7 (1) book sides: LP (v6) long raw 10000000
+ok   LG0.alice-long-10: alice buys 10: landed
+FAIL LG1.open-below-min: a fresh taker opens 500 atoms (raw 500 < 1000): LANDED, expected error 1034
+FAIL LG2.partial-leaves-dust: alice sells all but 500 atoms (would leave raw 500): LANDED, expected error 1034
+FAIL LG2b.reduce-only-partial-leaves-dust: reduce-only: all but 999 atoms: LANDED, expected error 1034
+ok   LG3.partial-leaves-1000: alice sells all but 1000 atoms (raw 1000 = RAW_MIN): landed
+ok   LG4.open-at-min: a fresh taker opens exactly 1000 atoms short: landed
+ok   LG5.close-all-min-leg: alice's close-all of her 1000-raw leg: client [RC Trade reduce-only close-all -> mode 1 vs the opposite book]: landed; 8776 CU; holder flat, record 0
+ok   LG6.close-all-t3: t3's close-all of 1000 atoms: client [RC Trade reduce-only close-all -> hand-off into LP_S]: landed; 12376 CU; holder flat, record 0
+FAIL BI1.open-over-book-im: alice buys 10 ($1000): LP_S has 60 USDC < IM 5% + fee + pad 5% of the short side it could receive: LANDED, expected error 1035
+ok   BI2.open-within-book-im: alice buys 4 ($400): within LP_S's 60 USDC: landed
+FAIL BI3.second-open-over: bob buys 3 more: LP_S would carry 7 units: LANDED, expected error 1035
+ok   BI4.exit-not-gated: alice's full exit (mode 1 against LP_S): client [RC Trade reduce-only close-all -> mode 1 vs the opposite book]: landed; 8756 CU; holder flat, record 0
+info BI5.after: LP (v6) short raw 3000000; LP short 3.000000, C=5061.700000, mark 100000000, N=50.617000, W=3.000000 (rcL 3.000000, rcS 0.000000)
+ok   PD0.alice-long-10: alice buys 10 (LP_S short 10; her record covers it): landed
+ok   PD1.p2p-pair: a P2P pair pl long / ps short 10: landed
+ok   PD2.p2p-long-closes-into-LP_S: pl sells 10 through the RC: mode 1 against LP_S (W does not grow); LP_S flat: landed
+ok   PD3.withdraw-lock-1029: LP_L withdraws 9003.000256 (over the lock): refused 1029 (want 1029)
+ok   PD3b.withdraw-to-lock: LP_L withdraws 9002.999660 (to the lock); LP_L capital now 1000.000340: landed
+ok   PD4.pad-covers: mark +200 bps in 19 updates, pad 500 bps: alice's full exit into LP_L: client [RC Trade reduce-only close-all -> hand-off into LP_L]: landed; 9426 CU; holder flat, record 0 (want own)
+ok   PR0.alice-long-10: alice buys 10 (LP_S short 10; her record covers it): landed
+ok   PR1.p2p-pair: a P2P pair pl long / ps short 10: landed
+ok   PR2.p2p-long-closes-into-LP_S: pl sells 10 through the RC: mode 1 against LP_S (W does not grow); LP_S flat: landed
+ok   PR3.withdraw-lock-1029: LP_L withdraws 9003.000256 (over the lock): refused 1029 (want 1029)
+ok   PR3b.withdraw-to-lock: LP_L withdraws 9002.999660 (to the lock); LP_L capital now 1000.000340: landed
+FAIL PR4.past-pad-refused: mark +200 bps in 19 updates, pad 0 bps: alice's full exit into LP_L: client [RC Trade reduce-only close-all -> hand-off into LP_L]: LANDED (want Core 107/108); holder flat
+ok   PR5.anyone-deposits: anyone deposits 50 USDC into LP_L (Core Op 6): landed
+FAIL PR6.exit-after-deposit: alice's full exit after the deposit: holder has no leg in this market
+FAIL IB1.second-init-book: a second InitBook on a cfg that has LP_S: refused with 123 (want 1033)
+FAIL IB2.op8-removed: v6 InitReserve (op 8): LANDED (v7 removed reserves ops 8-11)
+     (attempt: non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 1: invalid instruction data: 5 log messages:
+Program ComputeBudget111111111111111111111111111111 invoke [1]
+Pro)
+ok   IB3.op9-removed: op 9: refused null
+     (attempt: non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 1: invalid instruction data: 5 log messages:
+Program ComputeBudget111111111111111111111111111111 invoke [1]
+Pro)
+ok   IB3.op10-removed: op 10: refused null
+     (attempt: non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 1: invalid instruction data: 5 log messages:
+Program ComputeBudget111111111111111111111111111111 invoke [1]
+Pro)
+ok   IB3.op11-removed: op 11: refused null
+FAIL IB.fatal: book IB aborted: Simulation failed. Message: Transaction simulation failed: Error processing Instruction 3: invalid account data for instruction: 9 log messages: Program ComputeBudget111111111111111111111111111111 invoke [1] Program ComputeBudget111111111111111111111111111111 success Program 111111111111111111111111
+info AX.adl: mark +8% in 77 updates, bankrupt short liquidated: long oi 80000000 raw 90000000; LP (v6) long raw 25000000; bob cap 80000000, alice cap 53333333 raw 60000000
+ok   AX1.long-side-adl: state built
+ok   AX2.adl-long-holder-exit: alice (ADL'd long, raw >= 1000) full exit: client [RC Trade reduce-only close-all -> hand-off into LP_L]: landed; 10972 CU; holder flat, record 0
+ok   AX3.short-holder-exit: bob (RC short 80) full exit after the ADL: client [RC Trade reduce-only close-all -> hand-off into LP_S]: landed; 13238 CU; holder flat, record 0
+ok   AX4.small-adl-long-exit: eve (ADL'd long 5) full exit: client [RC Trade reduce-only close-all -> mode 1 vs the opposite book]: landed; 9391 CU; holder flat, record 0
+FAIL AX5.sided: v7 (1) book sides: LP (v6) flat
+ok   AX.conservation: SPL 125663500680 == V 125663500680 == C+I+R+F+B 125663500680
+ok   OS0.alice-long-50: alice buys 50 (LP_S short 50): landed
+ok   OS0b.p2p-long-vic: vic P2P long 10 / mS P2P short 10: landed
+info OS1.adl: mark -8% in 83 updates, bankrupt P2P long liquidated: short oi 50000000 raw 60000000; LP (v6) short raw 50000000
+info OS1b.attacker-shapes-LP_S: attacker RC buys 1001 atoms in total; LP_S short raw 50001201 cap 41667667; short oi 50001001 raw 60001201
+ok   OS2.shaped: alice sells 41667666 (cap 50000000) with LP_S cap 41667667: model mode 1 vs LP_S refused 103 (want 103: LP_S would keep 1 raw of cap 0); client route own-side
+FAIL OS3.sim-guard-own-side: alice sells 41667666: the RC's simulation refuses the mode 1, her q is handed into LP_L: REFUSED 103 (want own-side LP_L)
+FAIL OS3b.alice-left: alice raw 50000000 (want 8332334); LP (v6) short raw 50001201
+FAIL OS4.net-skips-103-size: Net with caps LP_L 41667667 / LP_S 41667667: REFUSED 123; LP (v6) short raw 50001201
+ok   OS5.alice-full-exit: alice's full exit after the shaping: client [RC Trade reduce-only close-all -> hand-off into LP_L]: landed; 13261 CU; holder flat, record 0
+FAIL OS6.sided: v7 (1) book sides: LP (v6) long raw 8332333
+ok   OS.conservation: SPL 158020500680 == V 158020500680 == C+I+R+F+B 158020500680
+ok   ST0.opens: alice buys 10, bob sells 4, cy sells 3: landed
+ok   ST1.stale-client-exit: oracle stale (ACTIVE): bob's client exit = StartWindDown + ClearDeadLeg(own) + SyncRec: client [Core StartWindDown (oracle older than maxStaleness) + Core ClearDeadLeg (own leg) + RC SyncRec (the record follows the cleared leg)]: landed; 2584 CU; holder flat, record 0 (want clear)
+FAIL ST2.winddown-close-all: WindDown: alice's reduce-only close-all: landed, no v7 route event (want opposite LP_S)
+ok   ST2b.alice-flat: alice flat
+ok   ST3.winddown-client-exit: WindDown: cy's client exit (ClearDeadLeg own leg + SyncRec): client [Core ClearDeadLeg (own leg) + RC SyncRec (the record follows the cleared leg)]: landed; 2273 CU; holder flat, record 0 (want clear)
+ok   VC0.bob-rc-short-80: honest bob sells 80 units to the RC: landed
+ok   VC0c.al-long-5: honest al buys 5: landed
+ok   VC0d.vic-short-5: honest vic sells 5: landed
+ok   VC0b.attacker-shapes: attacker sh buys 80U-1 through the RC: the RC's net exposure is 1 atom long: landed
+ok   VC1.attacker-p2p-pair: attacker P2P pair 40000.000000 (mL long / mS short): landed
+info VC1b.thin-short: mS withdrew 95999.000000 down to Core IM + 1 USDC
+info VC2.atomic-liq+refill: mark +6% in 58 updates; ONE tx [Liquidate mS mode 0, attacker P2P pair 49915.000000]: landed
+ok   VC3.state: status 0 (ACTIVE); oiLong 50000000000 oiShort 50000000000 = maxOi 50000000000; long side ADL'd (raw 23579411764705); LP (v6) long raw 1; bob short cap 80000000 record 80000000; mark 106000000
+info VC4.partial-1: reduce-only partial 1 atoms: refused 121; bob raw 80000000
+info VC4.partial-1000: reduce-only partial 1000 atoms: refused 121; bob raw 80000000
+info VC4.partial-1000000: reduce-only partial 1000000 atoms: refused 121; bob raw 80000000
+FAIL VC5.bob-solo-exit: bob's full exit, alone, one tx, at maxOi after the ADL [r7 veto V1]: client [RC Trade reduce-only close-all -> hand-off into LP_S]: REFUSED 121; holder short raw 80000000, record 80000000
+ok   VC6.al-exit: al (ADL'd long 5) full exit: client [RC Trade reduce-only close-all -> hand-off into LP_L]: landed; 12048 CU; holder flat, record 0
+ok   VC7.vic-exit: vic (short 5) full exit: client [RC Trade reduce-only close-all -> hand-off into LP_S]: landed; 14169 CU; holder flat, record 0
+ok   VC8.attacker-sh-exit: attacker sh (RC long) full exit: client [RC Trade reduce-only close-all -> mode 1 vs the opposite book]: landed; 10555 CU; holder flat, record 0
+FAIL VC9.sided: v7 (1) book sides: LP (v6) short raw 4819759
+ok   VC.conservation: SPL 3510021500680 == V 3510021500680 == C+I+R+F+B 3510021500680
+ok   Z.conservation-end: SPL 3510021500680 == V 3510021500680 == C+I+R+F+B 3510021500680
+
+RISK EXITS E2E: 65 ok / 29 failed
+[20:52:27 +210s] RISK E2E (v7red-v6): RED in 210s; evidence /Users/khubair/leanmig/companions-v7/e2e/out/risk-v7red-v6; log /Users/khubair/leanmig/companions-v7/e2e/out/run-risk-v7red-v6-20261215-204857.log

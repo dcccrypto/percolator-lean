@@ -6,7 +6,7 @@
 # Own port (default 19599), own output dir (out/risk-<label>) and own keys dir; never touches the M1 lane or other lanes' state.
 set -uo pipefail
 export REAL_HOME=$HOME
-C=$REAL_HOME/leanmig/companions; LABEL=${1:-final}
+C=${C:-$REAL_HOME/leanmig/companions}; LABEL=${1:-final}
 export RPC_PORT=${RPC_PORT:-19599} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 source $REAL_HOME/leanmig/e2e/env.sh
