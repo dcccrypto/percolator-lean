@@ -1,5 +1,9 @@
 /**
  * Client for Companions.Launcher v10 (percolator_launcher.so): instruction builders + account parsers.
+ * v10 r10 (owner decision PROD-009, council lean-launcher-r10 #1): no client logic change. The chain's Op 9 now keeps the label through ONE bad
+ * print (wide confidence, a price Toly cannot scale, an out-of-range ratio, a publish time ahead of the clock) and strips only past the 120 s
+ * grace or after 300 slots without a landed crank (adapter class); it no longer reverts on a bad price. `isOurMarket` stays fail closed, as
+ * `verifiedNow` (Activate / BufferTranche): any bad or 60 s-stale print and a mark older than 150 slots read as "not ours" here.
  * v10 r9 (council lean-launcher-r9 #4): `oracleSpotChecked` answers unreadable for a HALTED relay (as the chain's `relayRead`; Op 9 strips it,
  * `verifiedNow` refuses it). A leg past maxAge (60 s) stays unreadable here, as `verifiedNow` (the chain keeps the label through a 60-120 s
  * gap, but the client does not label what it cannot measure).
@@ -286,7 +290,8 @@ const DISC_PYTH_V2 = 0xcdf47e9d6323f122n;
 /** v10 r8 (council r8 LOW #5): one Pyth PriceUpdateV2 leg read exactly as Toly's `parseOracleFeed` (Pyth V2) + Launcher `legSpot` read it:
  *  key and owner pins, discriminator, Full verification, pinned feed id, price > 0, freshness (`curTs - publishTime <= maxAge`, or at most
  *  30 s ahead; postedSlot <= curSlot), E6 scaling (price floor, conf ceil), price <= MAX_PRICE, conf <= floor(price * maxConfBps / 1e4).
- *  Returns the E6 price, or the reason it is unreadable (the chain refuses the transaction in the same cases). */
+ *  Returns the E6 price, or the reason it is unreadable (`verifiedNow` is false in the same cases; r10: Op 9 / verifiedNow no longer revert on a
+ *  bad price, only on identity and format: key, owner, length, discriminator, verification level, feed id). */
 export function pythLegE6(f: FeedAccount, pin: { key: PublicKey; owner: PublicKey; feedId: Buffer | null }, maxAge: bigint, maxConfBps: bigint, curTs: bigint, curSlot: bigint): bigint | string {
   if (!f.key.equals(pin.key)) return `leg ${f.key.toBase58()} is not the pinned feed ${pin.key.toBase58()}`;
   if (!f.owner.equals(pin.owner)) return `leg ${f.key.toBase58()} owner ${f.owner.toBase58()} is not the pinned owner`;
@@ -340,7 +345,8 @@ export function markHeadroomOk(mark: bigint, maxMoveBps: bigint): boolean { retu
 export function markAgeLimit(oracleClass: number, maxStaleness: bigint): bigint {
   return oracleClass === 1 ? maxStaleness - (maxStaleness >> 4n) : CANON_LIVE.maxMarkAge;
 }
-/** v10 (r6 root): Launcher.lean `markLiveU`, the rule UnverifyMark (Op 9) enforces: ACTIVE, mark updated within CANON_LIVE.maxMarkAge
+/** v10 (r6 root): Launcher.lean `markLiveU` as Activate / verifiedNow apply it (r10: Op 9 judges the adapter class at 2 x maxMarkAge = 300 slots,
+ *  `unverifyAgeLimitU`; this client rule stays at maxMarkAge, fail closed): ACTIVE, mark updated within CANON_LIVE.maxMarkAge
  *  slots, mark <= CANON_LIVE.maxMark, canonical maxMoveBps, resolution with headroom. Returns the failing clause or null. */
 export function markLive(status: number, mark: bigint, maxMoveBps: bigint, curSlot: bigint, lastOracleSlot: bigint, oracleClass = 0, maxStaleness = 0n): string | null {
   const age = curSlot >= lastOracleSlot ? curSlot - lastOracleSlot : 0n, lim = markAgeLimit(oracleClass, maxStaleness);

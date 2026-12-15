@@ -254,6 +254,7 @@ async function main() {
     check("BT1.stale-mark-verified-byte-refused", vb === 1 && age > 150n && e === BERR.badRecord, `record byte ${vb} (nobody sent Op 9), mark age ${age} > 150 slots: InitTranche ${show(e)} (want refused ${BERR.badRecord})`);
     // BT2: a stranger's Op 9 clears the stale label; [crank, Activate] re-labels; InitTranche lands
     const stranger = await mkCreator();
+    await waitSlot(m0.lastOracleSlot + 302n); // r10 (PROD-009): Op 9 judges the mark age at 2 x 150 slots (verifiedNow keeps 150: BT1)
     const eU = await attemptRaw([unverifyMark(LP, { cfg: lcfg.cfg, record: L.rec, market: L.mkt })], []); const v1 = await verifiedByte(L.rec);
     await writeFeed(PRICE0);
     const eA = await attemptRaw([adapterCrank(OA, { cfg: L.adp, market: L.mkt, feed: src.publicKey, percolator: P }),

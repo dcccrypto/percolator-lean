@@ -280,7 +280,9 @@ async function main() {
 
   // ---------------- the aging rows: wait until every aging mark is older than CANON_MAX_MARK_AGE
   const lastMax = [v4m1.lastOracleSlot, h3m1.lastOracleSlot, s1m0.lastOracleSlot, n1m1.lastOracleSlot].reduce((x, y) => (x > y ? x : y));
-  console.log(`waiting for slot ${lastMax + MARK_AGE + 2n} (mark age > ${MARK_AGE})`); await waitSlot(lastMax + MARK_AGE + 2n);
+  // r10 (owner decision PROD-009): Op 9 judges the adapter-class mark age at 2 x CANON_MAX_MARK_AGE (300 slots); Activate (S1) and the
+  // client label (C1 C2 C5) keep 150. Wait past 300 so every aging row is past both limits.
+  console.log(`waiting for slot ${lastMax + 2n * MARK_AGE + 2n} (mark age > ${2n * MARK_AGE})`); await waitSlot(lastMax + 2n * MARK_AGE + 2n);
   { const l = await label(V4); const e9 = await trySend([umIx(V4)], []); const v = await verifiedOf(V4); const m = await mk(V4);
     check("V4.unverify-frozen-ratio-at-ceiling", v4a.e === null && v4a.v === 1 && v4oi === null && v4m1.markPrice === v4m0.markPrice && v === 0,
       `verified ratio market (${fmt(v4a.e)}), OI (${v4oi ?? "ok"}); quote halves: ratio ${v4ratio} > MAX_PRICE, cranks ${v4errs.join(",")}, mark frozen at ${v4m1.markPrice} (${offBps(v4m1.markPrice, v4ratio)} bps under the feed); after ${(await clockNow()).slot - m.lastOracleSlot} slots: stranger UnverifyMark ${fmt(e9)} -> verified ${v} (want 0)`);

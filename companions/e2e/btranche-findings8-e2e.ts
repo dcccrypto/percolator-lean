@@ -13,6 +13,9 @@
  *   BT14  a launcher cfg with an older version byte (simulated post-upgrade state): refused (kills verifiedNow without checkCfg).
  *   BT13  [RED] relay class (FeedRelay mode 1): a HALTED relay (source in band) is unreadable: InitTranche refused (1b06a870: lands);
  *         BT13c control: the same unhalted lands.
+ *   BT10a-d (r10 #4) one row per requireNonDup check of accounts 15-18 (lcfg = record, oc = lcfg, f0 = oc, f1 = f0): each refused 109.
+ *   BT16  [RED] (r10 #1) a fresh leg print with raw price 0: InitTranche refused badRecord 1066 (67504d9e: the read reverted 304).
+ *   BT15  (r10 #4) verifiedNow's band at its exact edges: feed 102,040,816 / 98,039,216 land, 102,040,817 / 98,039,215 refused.
  * Env: as btranche-findings7-e2e.ts (BT_ABI=6) + FEED_RELAY_ID (BT_EXTRA feed_relay=<relay ELF>).
  */
 import fs from "node:fs";
@@ -305,7 +308,31 @@ async function main() {
     const eD = await tryInitM(L, c, { ...ver, legs: [ver.legs[0], ver.legs[0]] });
     const eO = await tryInitM(L, c, { ...ver, oracleCfg: ver.launcherCfg });
     check("BT10.duplicated-verify-account-aliased", codeOf(eD) === "refused 109" && codeOf(eO) === "refused 109",
-      `leg 1 = leg 0: InitTranche ${codeOf(eD)}; oracle cfg = launcher cfg: ${codeOf(eO)} (want 109 aliasedAccounts both, as Launcher Op 9)`); }
+      `leg 1 = leg 0: InitTranche ${codeOf(eD)}; oracle cfg = launcher cfg: ${codeOf(eO)} (want 109 aliasedAccounts both, as Launcher Op 9)`);
+    // r10 (council lean-launcher-r10 #4): one row per requireNonDup check of accounts 15-18 (each kills its own one-check mutant)
+    const eL = await tryInitM(L, c, { ...ver, launcherCfg: L.rec });
+    const eF = await tryInitM(L, c, { ...ver, legs: [ver.oracleCfg, ver.legs[1]] });
+    check("BT10a.lcfg-aliased-record", codeOf(eL) === "refused 109", `account 15 (launcher cfg) = the record account: InitTranche ${codeOf(eL)} (want 109: requireNonDup lcfg)`);
+    check("BT10b.oc-aliased-lcfg", codeOf(eO) === "refused 109", `account 16 (oracle cfg) = account 15 (launcher cfg): InitTranche ${codeOf(eO)} (want 109: requireNonDup oc)`);
+    check("BT10c.f0-aliased-oc", codeOf(eF) === "refused 109", `account 17 (leg 0) = account 16 (oracle cfg): InitTranche ${codeOf(eF)} (want 109: requireNonDup f0)`);
+    check("BT10d.f1-aliased-f0", codeOf(eD) === "refused 109", `account 18 (leg 1) = account 17 (leg 0): InitTranche ${codeOf(eD)} (want 109: requireNonDup f1, n >= 19)`); }
+  { // BT16 (council lean-launcher-r10 #1): a fresh leg print Toly cannot scale (raw price 0) is a bad print: verifiedNow is false and
+    // InitTranche refuses badRecord (1066); 67504d9e: the leg read reverted (304) instead
+    const c = await mkCreator(); const L = await launchA(c, false); const { slot, unixTs } = await clusterClock(conn);
+    const d = mockPythBytes({ authority: PFEED, feedId: FEED_ID.toString("hex"), priceE6: PRICE0, confE6: 0n, publishTime: unixTs, postedSlot: slot - 1n });
+    d.writeBigInt64LE(0n, 73); d.writeBigInt64LE(0n, 109); await localSetFeed(conn, PFEED, d);
+    const e = await tryInitM(L, c); await writeFeed(PRICE0);
+    check("BT16.unscalable-leg-init-refused-bad-record", (await verifiedByte(L.rec)) === 1 && codeOf(e) === `refused ${BERR.badRecord}`,
+      `verified market, the leg's fresh print has raw price 0: InitTranche ${codeOf(e)} (want refused ${BERR.badRecord}: verifiedNow false, not a revert)`); }
+  { // BT15 (council lean-launcher-r10 #4): verifiedNow's band at its exact edges (mark PRICE0 = 100,000,000 held, no crank; feed moved):
+    // |mark - feed| * 1e4 <= 200 * feed: 102,040,816 and 98,039,216 in (InitTranche lands), 102,040,817 and 98,039,215 out (refused).
+    // Kills VnBand201 / VnBand199 (verifiedNow's band only; Op 9's band edges: launcher findings10 E1-E3).
+    const c = await mkCreator(); const L = await launchA(c, false); const res: string[] = []; let ok = (await verifiedByte(L.rec)) === 1;
+    for (const [px, want] of [[102_040_816n, true], [98_039_216n, true], [102_040_817n, false], [98_039_215n, false]] as const) {
+      await writeAt(PFEED, FEED_ID, px, 0n); const e = await tryInitM(L, c); const m = parseMarket(await acct(L.mkt));
+      res.push(`feed ${px}: ${codeOf(e)}`); ok &&= m.markPrice === PRICE0 && (want ? e === null : e !== null); }
+    await writeFeed(PRICE0);
+    check("BT15.verified-now-band-exact-edges", ok, `verified market, mark ${PRICE0} held: ${res.join("; ")} (want LANDED, LANDED, refused, refused)`); }
   { const c = await mkCreator(); const L = await launchA(c, false); await writeFeed(PRICE0); const e = await tryInitM(L, c, undefined, 17);
     check("BT9.17-accounts-invalid-instruction-data", e !== null && /InvalidInstructionData|invalid instruction data/i.test(e), `verified market, InitTranche with 17 accounts (no leg): ${codeOf(e)} (want InvalidInstructionData)`); }
   { const c = await mkCreator(); const L = await launchA(c, false); await writeAt(PFEED, FEED_ID, PRICE0, 66n); const e = await tryInitM(L, c); await writeFeed(PRICE0);

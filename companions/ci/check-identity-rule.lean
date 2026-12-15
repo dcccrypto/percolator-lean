@@ -140,7 +140,7 @@ def checkAll (rns lns tns : Name) : MetaM (List String) := do
   -- launcher: Pyth-only at registration and at both activation checks; the live-entry check on every leg and on the relay source
   bad := bad ++ (← requireLive (l "handleRegisterFeed") [pyth, l "LErr.notPinnable", l "verifyPushPda"])
   bad := bad ++ (← requireLive (l "checkOracleLeg") [pyth, l "LErr.notPinnable", l "legState", l "LErr.feedNotRegistered"])
-  bad := bad ++ (← requireLive (l "checkRelayOracle") [pyth, l "LErr.notPinnable", l "legState", l "LErr.feedNotRegistered"])
+  bad := bad ++ (← requireLive (l "checkRelayOracle") [pyth, l "LErr.notPinnable", l "legState", l "LErr.feedNotRegistered", r "RELAY_VERSION"])   -- launcher r10: Activate checks the relay cfg version
   bad := bad ++ (← requireLive (l "handleUnverify") [l "legState"])
   bad := bad ++ (← requireLive (l "legState") [l "ctlState"])
   return bad

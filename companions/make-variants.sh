@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test-only variants of Companions/Launcher.lean (v10 r9; one-site mutants listed in the python block; ELFs build/launcher12_<name>.so) for fail-first evidence (never deployed outside the local simnet):
+# Test-only variants of Companions/Launcher.lean (v10 r10; one-site mutants listed in the python block; ELFs build/launcher12_<name>.so) for fail-first evidence (never deployed outside the local simnet):
 #  stub     = before Distribute existed (op 2 -> invalidInstruction): the e2e Distribute rows must go RED
 #  noskip   = mutant without the zero-share guards (Core reads amount 0 as "all"): the dust row D3 must go RED
 #  nobufpin = mutant without the bufferAuth = IM buf_pool PDA pin: the L1 buffer-auth rows must go RED
@@ -22,6 +22,11 @@ def variant(name, pairs):
         assert old in s, (name, old[:60]); s=s.replace(old,new)
     open(f'Companions/Variants/{name}.lean','w').write(s)
 D="    let d := unverifyDecideU live k p spot\n"
+GOOD="  let good := sOk && cg <= (← mulDiv64 (if sOk then pg else 0) maxConfBps BPS_DEN)\n"
+HALT="  if (← loadU8 rData FeedRelay.CfgOff.halt) != 0 then return (READ_UNREADABLE, 0)\n"
+OPLIM="  let lim := unverifyAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)\n"
+VNR="  return verifiedRuleU live k p spot\n"
+PG="(pastGraceU curTs pubTime (graceAgeU maxAge))"
 def inl(band): return f"    let d := if k == READ_UNREADABLE then UM_STRIP_UNREADABLE else if k == READ_OK && !({band}) then UM_STRIP_BAND else UM_KEEP"
 variant('Stub', [("  else if op == 2 then handleDistribute input\n", "  -- (stub: Distribute not implemented yet)\n")])
 variant('NoSkip', [("""  if protoAmt > 0 then
@@ -156,9 +161,9 @@ variant('NoUmAge', [("  let live := markLiveU st p mv age lim\n", "  let live :=
 variant('NoUmCeiling', [("  let live := markLiveU st p mv age lim\n", "  let live := st == STATUS_ACTIVE && p ≤ MAX_PRICE && mv ≤ CANON_MAX_MOVE_BPS && age ≤ lim && headroomU p mv -- (mutant: no ceiling headroom in Op 9)\n")])
 variant('NoUmHeadroom', [("  let live := markLiveU st p mv age lim\n", "  let live := st == STATUS_ACTIVE && p ≤ CANON_MAX_MARK && mv ≤ CANON_MAX_MOVE_BPS && age ≤ lim && resolvedU p mv -- (mutant: v9 resolution threshold in Op 9)\n")])
 variant('UmAgeTight', [("  let live := markLiveU st p mv age lim\n", "  let live := markLiveU st p mv (age * 1000) lim -- (mutant: a near-zero mark age makes a healthy market unverifiable)\n")])
-variant('RelayAge150', [("  let lim := markAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)\n", "  let lim := markAgeLimitU 0 0 -- (mutant: the adapter limit 150 for the relay class strips honest relay holds)\n"),
+variant('RelayAge150', [("  let lim := unverifyAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)\n", "  let lim := markAgeLimitU 0 0 -- (mutant: the adapter limit 150 for the relay class strips honest relay holds)\n"),
   ("    (markAgeLimitU 1 (← loadU64 mData MktOff.maxStaleness))\n", "    (markAgeLimitU 0 0) -- (mutant: relay Activate at the adapter limit)\n")])
-variant('RelayAgeNoCap', [("  let lim := markAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)\n", "  let ms ← loadU64 mData MktOff.maxStaleness\n  let lim := if cls == 1 then ms else CANON_MAX_MARK_AGE -- (mutant: relay limit at maxStaleness, no room before Op 14)\n")])
+variant('RelayAgeNoCap', [("  let lim := unverifyAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)\n", "  let ms ← loadU64 mData MktOff.maxStaleness\n  let lim := if cls == 1 then ms else CANON_MAX_MARK_AGE -- (mutant: relay limit at maxStaleness, no room before Op 14)\n")])
 variant('NoActCeiling', [("  SolanaM.require (p <= CANON_MAX_MARK && spot <= CANON_MAX_MARK) LErr.markHeadroom\n", "  -- (mutant: no ceiling headroom at Activate, as in v9)\n")])
 variant('NoActAge', [("  SolanaM.require (markAgeU curSlot (← loadU64 mData MktOff.lastOracleSlot) <= lim) LErr.markStale\n", "  let _ := (curSlot, lim) -- (mutant: mark age not read at Activate, as in v9)\n")])
 variant('NoResHeadroom', [("  SolanaM.require (headroomU p mv && headroomU spot mv) LErr.markResolution\n", "  SolanaM.require (resolvedU p mv && resolvedU spot mv) LErr.markResolution -- (mutant: v9 bare threshold)\n")])
@@ -184,21 +189,40 @@ variant('UmGapStrips', [(D, "    let d := if k != READ_OK || !markBandU p spot t
 variant('VnNoLive', [("  if !live then return false\n", "  -- (mutant: verifiedNow without markLiveU)\n"), ("  return verifiedRuleU live k p spot\n", "  return verifiedRuleU true k p spot\n")])
 variant('VnGapOk', [("  return verifiedRuleU live k p spot\n", "  return live && k != READ_UNREADABLE && markBandU p spot -- (mutant: verifiedNow admits a gap)\n")])
 variant('VnNoCheckCfg', [("  checkCfg lcfg lProg\n  requireKeyEq (rData + RecOff.cfg) (AccountView.keyPtr lcfg) LErr.cfgMismatch\n", "  let _ := lProg -- (mutant: verifiedNow without checkCfg)\n  requireKeyEq (rData + RecOff.cfg) (AccountView.keyPtr lcfg) LErr.cfgMismatch\n")])
-variant('UrNoStale', [("  return (legClassU (pg != 0) inAge confOk, pg)\n", "  return (legClassU true inAge confOk, pg) -- (mutant: past the grace is a gap)\n")])
-variant('UrNoGrace', [("ftype pinned true (graceAgeU maxAge) curSlot curTs\n", "ftype pinned true maxAge curSlot curTs -- (mutant: no grace, any gap strips)\n")])
-variant('UrGrace3x', [("ftype pinned true (graceAgeU maxAge) curSlot curTs\n", "ftype pinned true (maxAge + maxAge + maxAge) curSlot curTs -- (mutant: grace 3 x maxAge)\n")])
-variant('UrNoConf', [("  let confOk := cg <= (← mulDiv64 pg maxConfBps BPS_DEN)\n", "  let confOk := cg == cg -- (mutant: a wide confidence is readable)\n")])
-variant('UrNoRatio', [("  if r == 0 || r > MAX_PRICE then return (READ_UNREADABLE, r)\n", "  SolanaM.require (r > 0 && r <= MAX_PRICE) LErr.markOffFeed -- (mutant: r8, an out-of-range ratio refuses)\n")])
-variant('UrNoHalt', [("  if (← loadU8 rData FeedRelay.CfgOff.halt) != 0 then return (READ_UNREADABLE, spot)\n", "  -- (mutant: the relay halt byte not read)\n")])
-variant('UrNoPin', [("  let (pg, cg) ← OracleAdapter.parseOracleFeed feed keyPtr ownerPtr", "  let (pg, cg) ← OracleAdapter.parseOracleFeed feed (AccountView.keyPtr feed) ownerPtr")])
-variant('UrNoAgeTest', [("  let inAge := pg != 0 && pythAgeOkU curTs (← loadU64 (AccountView.dataPtr feed) OracleAdapter.PythOff.publishTime) maxAge\n", "  let inAge := pg != 0 -- (mutant: the maxAge test dropped, a gap reads as fresh)\n")])
+variant('UrNoStale', [("  return (printClassU (pastGraceU curTs pubTime (graceAgeU maxAge)) fresh good, if good then pg else 0)\n", "  return (printClassU false fresh good, if good then pg else 0) -- (mutant: past the grace is a gap)\n")])
+variant('UrNoGrace', [("(pastGraceU curTs pubTime (graceAgeU maxAge))", "(pastGraceU curTs pubTime maxAge) -- (mutant: no grace, any gap strips)\n   ")])
+variant('UrGrace3x', [("(pastGraceU curTs pubTime (graceAgeU maxAge))", "(pastGraceU curTs pubTime (maxAge + maxAge + maxAge)) -- (mutant: grace 3 x maxAge)\n   ")])
+variant('UrNoConf', [(GOOD, "  let good := sOk && cg == cg -- (mutant: a wide confidence is readable)\n")])
+variant('UrNoRatio', [("  if r == 0 || r > MAX_PRICE then return (READ_GAP, 0)\n", "  SolanaM.require (r > 0 && r <= MAX_PRICE) LErr.markOffFeed -- (mutant: r8, an out-of-range ratio refuses)\n")])
+variant('UrNoHalt', [(HALT, "  -- (mutant: the relay halt byte not read)\n")])
+variant('UrNoPin', [("  SolanaM.require (← pubkeyEq (AccountView.keyPtr feed) keyPtr) OracleAdapter.OErr.feedMismatch\n", "  -- (mutant: the leg's key not pinned)\n")])
+variant('UrNoAgeTest', [("  let fresh := tolyFreshU curTs pubTime maxAge &&", "  let fresh := tolyFreshU curTs pubTime (graceAgeU maxAge) && -- (mutant: the maxAge test at the grace, a gap reads as fresh)\n   ")])
 variant('UrWorstBase', [("  let k := worstU kb kq\n", "  let k := kb -- (mutant: the quote leg's class ignored)\n")])
 variant('NoConfFloor', [("  SolanaM.require (mcb >= CANON_MIN_CONF_BPS && mcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms\n", "  SolanaM.require (mcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms -- (mutant: v9 one-sided conf bound)\n")])
 variant('NoAgeExact', [("  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) == canonMaxAge anyPyth) LErr.oracleTerms\n", "  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) <= canonMaxAge anyPyth) LErr.oracleTerms -- (mutant: v9 one-sided age bound)\n")])
 variant('NoRelayConfFloor', [("  SolanaM.require (rcb >= CANON_MIN_CONF_BPS && rcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms\n", "  SolanaM.require (rcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms -- (mutant: v9 one-sided relay conf bound)\n")])
 variant('NoRelayAgeExact', [("  SolanaM.require (age == canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms\n", "  SolanaM.require (age >= 1 && age <= canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms -- (mutant: v9 relay age bound)\n")])
+# --- v10 r10 (council lean-launcher-r10 #1-#4, owner decision PROD-009): one mutant per new site and per exact edge (call sites)
+variant('UrGrace5s', [(PG, "(pastGraceU curTs pubTime (graceAgeU maxAge + 5)) -- (mutant: grace + 5 s)\n   ")])
+variant('UrGraceGe', [(PG, "(pubTime ≤ curTs && curTs - pubTime ≥ graceAgeU maxAge) -- (mutant: > vs >= at the grace)\n   ")])
+variant('UrGraceFuture', [(PG, "(curTs - pubTime > graceAgeU maxAge) -- (mutant: a publish time ahead of the clock wraps past the grace)\n   ")])
+variant('UrConfLt', [(GOOD, "  let good := sOk && cg < (← mulDiv64 (if sOk then pg else 0) maxConfBps BPS_DEN) -- (mutant: < vs <= at the conf bound)\n")])
+variant('UrConfPlus1', [(GOOD, "  let good := sOk && cg <= (← mulDiv64 (if sOk then pg else 0) maxConfBps BPS_DEN) + 1 -- (mutant: conf bound + 1)\n")])
+variant('UrScaleRevert', [(GOOD, "  SolanaM.require sOk OracleAdapter.OErr.badFeedFormat -- (mutant: r10 #1, an unscalable print reverts as in r9)\n" + GOOD)])
+variant('UrNoRange', [("  let (sOk, pg, cg) := pythScaleU (← loadU64", "  let (sOk, pg, cg) := pythScaleRawU (← loadU64")])
+variant('UrNoSign', [("  if !(rawPrice > 0 && (rawPrice >>> 63) == 0) then (false, 0, 0)\n", "  if rawPrice == 0 then (false, 0, 0) -- (mutant: the i64 sign bit not checked)\n")])
+variant('UrRatioStrips', [("  if r == 0 || r > MAX_PRICE then return (READ_GAP, 0)\n", "  if r == 0 || r > MAX_PRICE then return (READ_UNREADABLE, 0) -- (mutant: r9, an out-of-range ratio strips at once)\n")])
+variant('UrBadStrips', [("  return (printClassU (pastGraceU curTs pubTime (graceAgeU maxAge)) fresh good, if good then pg else 0)\n", "  return (printClassU (pastGraceU curTs pubTime (graceAgeU maxAge) || !good) fresh good, if good then pg else 0) -- (mutant: r9 PROD-007, one bad print strips at once)\n")])
+variant('UrHaltLast', [(HALT, ""), ("    (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs\n\n/-- Adapter class",
+  "    (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs >>= fun kp =>\n    do if (← loadU8 rData FeedRelay.CfgOff.halt) != 0 then return (READ_UNREADABLE, 0) else return kp -- (mutant: r9 order, the source read first)\n\n/-- Adapter class")])
+variant('UmAgeNoGrace', [(OPLIM, "  let lim := markAgeLimitU cls (← loadU64 mData MktOff.maxStaleness) -- (mutant: r9, Op 9 at the 150-slot limit)\n")])
+variant('UmAgePlus5', [(OPLIM, "  let lim := unverifyAgeLimitU cls (← loadU64 mData MktOff.maxStaleness) + 5 -- (mutant: Op 9 limit + 5 slots)\n")])
+variant('UmAgeLt', [("  let live := markLiveU st p mv age lim\n  if live && n >= 5 then\n", "  let live := markLiveU st p mv (age + 1) lim -- (mutant: < vs <= at Op 9's age limit)\n  if live && n >= 5 then\n")])
+variant('NoRelayVersion', [("  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.version) == FeedRelay.RELAY_VERSION) LErr.badRelay\n", "  -- (mutant: relay cfg version not checked)\n")])
+variant('VnBand201', [(VNR, "  return live && k == READ_OK && (p ≤ MAX_PRICE && spot ≤ MAX_PRICE && distU p spot * BPS_DEN ≤ 201 * spot) -- (mutant: verifiedNow band 201 bps)\n")])
+variant('VnBand199', [(VNR, "  return live && k == READ_OK && (p ≤ MAX_PRICE && spot ≤ MAX_PRICE && distU p spot * BPS_DEN ≤ 199 * spot) -- (mutant: verifiedNow band 199 bps)\n")])
 PY
-for v in ${VARIANTS:-Stub NoSkip NoBufPin NoLpPin NoInitAuth NoBindAuth NoEscrow NoOraclePin NoGatePin NoLockupFloor NoExecCheck NoVaultCap NoVaultLockup NoQuotePin NoFidPin NoLegType NoOracleTerms NoRelayTerms NoStaleBound NoLiveBind NoLiveDist NoVaultPin NoDrip NoVersion NoTerminalLp NoDripFloor NoRegistry NoRelayRegistry NoPushPda NoCtlDrift NoRetire NoStillValid NoMarkTerms NoFundStep NoDeadShares NoDripCap NoDripSteps NoTerminalLive NoStaleHalf NoMarkSync NoEwmaSync NoRelaySync NoPinnableReg NoPinnableLeg NoRefreshAuth NoLegConf NoResolution NoHalfResolution NoEwmaEq NoEwmaBand NoEwmaReach NoStatus NoUnverifyMark NoUmLive NoUmMkt NoUmStatus NoRelayPyth NoUmAge NoUmCeiling NoUmHeadroom UmAgeTight NoActCeiling NoActAge NoResHeadroom NoSpotHeadroom NoUmDeviation NoUmFeedKey NoUmQuote NoUmClass UmDevR7 BandLoose BandTight VnNoBand VnNoCfgKey NoConfFloor NoAgeExact NoRelayConfFloor NoRelayAgeExact RelayAge150 RelayAgeNoCap Band201 Band199 BandOneSidedHi BandOneSidedLo UmNoUnreadable UmGapStrips VnNoLive VnGapOk VnNoCheckCfg UrNoStale UrNoGrace UrGrace3x UrNoConf UrNoRatio UrNoHalt UrNoPin UrNoAgeTest UrWorstBase}; do
+for v in ${VARIANTS:-Stub NoSkip NoBufPin NoLpPin NoInitAuth NoBindAuth NoEscrow NoOraclePin NoGatePin NoLockupFloor NoExecCheck NoVaultCap NoVaultLockup NoQuotePin NoFidPin NoLegType NoOracleTerms NoRelayTerms NoStaleBound NoLiveBind NoLiveDist NoVaultPin NoDrip NoVersion NoTerminalLp NoDripFloor NoRegistry NoRelayRegistry NoPushPda NoCtlDrift NoRetire NoStillValid NoMarkTerms NoFundStep NoDeadShares NoDripCap NoDripSteps NoTerminalLive NoStaleHalf NoMarkSync NoEwmaSync NoRelaySync NoPinnableReg NoPinnableLeg NoRefreshAuth NoLegConf NoResolution NoHalfResolution NoEwmaEq NoEwmaBand NoEwmaReach NoStatus NoUnverifyMark NoUmLive NoUmMkt NoUmStatus NoRelayPyth NoUmAge NoUmCeiling NoUmHeadroom UmAgeTight NoActCeiling NoActAge NoResHeadroom NoSpotHeadroom NoUmDeviation NoUmFeedKey NoUmQuote NoUmClass UmDevR7 BandLoose BandTight VnNoBand VnNoCfgKey NoConfFloor NoAgeExact NoRelayConfFloor NoRelayAgeExact RelayAge150 RelayAgeNoCap Band201 Band199 BandOneSidedHi BandOneSidedLo UmNoUnreadable UmGapStrips VnNoLive VnGapOk VnNoCheckCfg UrNoStale UrNoGrace UrGrace3x UrNoConf UrNoRatio UrNoHalt UrNoPin UrNoAgeTest UrWorstBase UrGrace5s UrGraceGe UrGraceFuture UrConfLt UrConfPlus1 UrScaleRevert UrNoRange UrNoSign UrRatioStrips UrBadStrips UrHaltLast UmAgeNoGrace UmAgePlus5 UmAgeLt NoRelayVersion}; do
   lake build Companions.Variants.$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
     "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/launcher12_$(echo $v | tr A-Z a-z).so --certify
