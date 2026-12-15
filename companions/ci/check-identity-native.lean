@@ -1,7 +1,7 @@
 /- CI (FeedRelay fix round 5, council lean-feedrelay-r5 #5, #6): EXECUTE the relay's handlers.
    The handlers are `SolanaM` programs, i.e. executable Lean functions `SvmState → SvmStep`. This file serialises a Solana input buffer into an
    `SvmState` (loader layout: account header, 10240 B realloc area, ix data, program id) and runs `handleRegisterSource`, `handleInitRelay`,
-   `handlePush` and `handleCrank` on it. Every Chainlink / Switchboard source must be refused with `notPinnable` (981) at every site, before any
+   `handlePush` and `handleCrank` on it. Every Custom (type 0, FeedRelay fix round 6: council r6 LOW; 963 at creation, 981 at use), Chainlink / Switchboard source must be refused with `notPinnable` (981) at every site, before any
    parse or write; a controlled input (type 4, a Pyth cfg) shows the run reaches the guard and that Pyth is not refused as 981; a cfg of an
    earlier version is refused (cfgMismatch 968) and the current one is 3. A commented-out guard, a guard behind `if false`, a removed call or
    a stale `RELAY_VERSION` changes an exit code here, so the check fails (ci/check-identity-mutants.sh shows it on each mutant).
@@ -85,16 +85,20 @@ def cases : List Case :=
   let crankAccs := fun (ver t : UInt8) => [cfgAcc ver t 1, { fill := 0x22, ownerFill := 0, writable := true }, { fill := 0x33, ownerFill := 0 },
     { fill := 0x44, ownerFill := 0 }, { fill := 0x55, ownerFill := 0 }, { fill := 0x66, ownerFill := 0 }]
   let crank := fun (ver t : UInt8) => exec handleCrank (crankAccs ver t) [3]
-  [ { name := "RegisterSource Chainlink refused (981)", got := reg 2, want := notPinnable },
+  [ { name := "RegisterSource Custom (type 0) refused: not a source type at all (963, before the Pyth-only guard)", got := reg 0, want := badParams },
+    { name := "RegisterSource Chainlink refused (981)", got := reg 2, want := notPinnable },
     { name := "RegisterSource Switchboard refused (981)", got := reg 3, want := notPinnable },
     { name := "RegisterSource control: type 4 reaches the owner table (963)", got := reg 4, want := badParams },
+    { name := "InitRelay Custom (type 0) refused: not a source type at all (963, before the Pyth-only guard)", got := init 0, want := badParams },
     { name := "InitRelay Chainlink refused (981)", got := init 2, want := notPinnable },
     { name := "InitRelay Switchboard refused (981)", got := init 3, want := notPinnable },
     { name := "InitRelay control: type 4 (963)", got := init 4, want := badParams },
+    { name := "Push on a v3 cfg naming Custom (type 0) refused (981)", got := push 3 0, want := notPinnable },
     { name := "Push on a v3 cfg naming Chainlink refused (981)", got := push 3 2, want := notPinnable },
     { name := "Push on a v3 cfg naming Switchboard refused (981)", got := push 3 3, want := notPinnable },
     { name := "Push control: a v3 Pyth cfg passes the type guard (stops later at the feed key, 966)", got := push 3 1, want := feedMismatch },
     { name := "Push on a v2 cfg refused (968): RELAY_VERSION is 3", got := push 2 1, want := cfgMismatch },
+    { name := "Crank on a v3 cfg naming Custom (type 0) refused (981)", got := crank 3 0, want := notPinnable },
     { name := "Crank on a v3 cfg naming Chainlink refused (981)", got := crank 3 2, want := notPinnable },
     { name := "Crank on a v3 cfg naming Switchboard refused (981)", got := crank 3 3, want := notPinnable },
     { name := "Crank on a v2 cfg refused (968)", got := crank 2 1, want := cfgMismatch } ]

@@ -3,7 +3,7 @@
 # HIS runbook (scripts/_ub-deploy.ts via the M1 harness env), then OUR LongTailVault companion (and the frozen RiskController v1 it sits on) deployed next to it and exercised by
 # ltv-e2e.ts (creator-junior waterfall: junior-first losses, senior shares, cooldown redemptions, junior floor, OI lock, refusals, conservation).
 # Usage: LTV_SO=<path> RISK_SO=<path> FEED_RELAY_SO=<path> [TEST=ltv-e2e.ts|ltv-findings-e2e.ts] ./e2e-ltv.sh [label]
-#   defaults (v3, lane lean-ltv-fix2): ../build/long_tail_vault.so, RC v2 a70153fc and FeedRelay 8eb83fd0 (frozen copies in lanes/lean-ltv-fix2/deps).
+#   defaults (LTV v4, lane lean-feedrelay-fix6): ../build/long_tail_vault.so (d59f029b), RC v2 a70153fc and FeedRelay ce0bddf5 (v3; frozen copies in lanes/lean-ltv-fix2/deps).
 #   LTV_ROOT_SIZE=144 selects the v2 root layout (only for the RED runs against the reviewed LTV e171a6e3).
 #   Also deploys a second copy of the RC ELF ("rc2", a non-canonical RC id) for the program-id pin rows.
 # Own port (default 19699), own output dir (out/ltv-<label>) and own keys dir; never touches the M1 lane or other lanes' state.
@@ -19,8 +19,8 @@ export UB_PINS=$OUT/pins-built.json V2_KEY_DIR=$KEYS V2_MANIFEST=$OUT/manifest.j
 DEPS=$REAL_HOME/leanmig/lanes/lean-ltv-fix2/deps
 # v3 (council lean-ltv-r2 #3): default RC = the redesigned RC v2 a70153fc (RC v1.1 4ebe6708 and the reviewed ELFs are kept in $DEPS for the RED/attribution runs)
 export RISK_SO=${RISK_SO:-$DEPS/risk_controller-a70153fc.so}
-# FeedRelay r1 fixes (76d671f) ELF 8eb83fd0 (same cfg layout as the reviewed 2ecefa40)
-export FEED_RELAY_SO=${FEED_RELAY_SO:-$DEPS/feedrelay-8eb83fd0.so}
+# FeedRelay v3 (fix6, cfg version 3 + relay root) ELF ce0bddf5 (frozen copy in $DEPS; = build/feedrelay_fix6b.so); LTV v4 refuses older relay cfgs (1124). The old 8eb83fd0 stays in $DEPS for the RED runs.
+export FEED_RELAY_SO=${FEED_RELAY_SO:-$DEPS/feedrelay-ce0bddf5.so}
 export LTV_SO=${LTV_SO:-$C/build/long_tail_vault.so}
 AGAVE=$REAL_HOME/leanmig/tools/agave-4.4.2-dl/solana-release/bin; SURF=$REAL_HOME/leanmig/tools/surfpool-1.10.0/surfpool
 mkdir -p $C/e2e/out; LOG=$C/e2e/out/run-ltv-$LABEL-$(date +%Y%m%d-%H%M%S).log; exec > >(tee -a $LOG) 2>&1

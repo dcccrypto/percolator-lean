@@ -68,8 +68,9 @@
   - r4 #5 the crank gate and the funding split are the pure `gateRefusesU` / `fundSplitU`, called by `handleCrank`, and proved equal to
     the Nat model on the numbers (`gateRefusesU_eq`, `fundSplitU_eq`). `drop_needs_exempt_or_shrunk`: the per-crank bound moves with
     the price, so a gated crank can drop only when the price fell below the carried whole units.
-  - Residuals stated, not closed: the `capHold = 0` band (`capHold_zero_iff`: any cadence collects 0 there; closing it would leave
-    about one slot before Core's Op 14 wind-down, so it is an accepted, Core-inherent band); at rate = cap the hold is the steady
+  - Residuals stated, not closed: the `capHold = 0` band (`capHold_zero_iff`; corrected in round 6: Core pays one unit per gap in
+    `[G, maxStaleness]`, the relay never holds past `holdDt`, so it collects 0 there; an oracle that waits to `G` can collect it at the risk of
+    Op 14 if it misses the last `maxStaleness − G + 1` slots); at rate = cap the hold is the steady
     state (see "price lag at rate = cap" in the spec).
   Fix round 5 (council `lean-feedrelay-r5` FAIL 5.5, 0 vetoes), cfg version 3:
   - r5 #1 (HIGH, funding lost outside the band): the crank that lands after a hold had `remBudget = 0` when the source moved a whole clamp step
@@ -87,6 +88,22 @@
   - r5 #5, #6: the accepted-type guard also runs in `readSource` and at the top of Push / Crank (`notPinnable`), `checkSourceIdentity` repeats it, and
     `RELAY_VERSION` is 3 so a cfg an earlier build created is refused. `ci/check-identity-rule.sh` runs the compiled guards (term check) and the
     handlers (native execution) instead of grepping the source (`ci/check-identity-mutants.sh`: 16 of 16 mutants killed).
+  Fix round 6 (council `lean-feedrelay-r6` FAIL 4.5, 1 veto), cfg version unchanged (3):
+  - r6 #1 (veto, mark frozen on trends at rate = cap): the reserve left Core's budget ≥ pCap, so the hold refused every crank, price included,
+    until `holdDt`. The hold now applies only while the source is LESS than one reserved clamp step from the mark (`trackLim`, G7
+    `gate_tracking_lands`), the next slot still fits (`fits`), and Core's cap over the gap is below `HOLD_UNITS_NAT` = 256 units.
+    `trk_run_bound` (T1): with an every-slot keeper the mark stays within one clamp step + one slot of source movement of the source.
+  - r6 #2 (stated bound broken at launcher-legal maxMove 2-3 / maxStaleness 1500 / cap 1%): `fits` (`2·pCap(dt+1) ≤ maxAllowed`) ends the hold
+    before the reserve would be capped, so every landing after a hold pays `min(owedWhole, pCap)` (`fits_next_reserve`, `held_landing_grow`):
+    at most one unit unpaid per landing at every term set, relay-side; no launcher cross-term check is needed.
+  - r6 #3 ("Core-inherent" inexact): `pCap_zero_below_G` / `pCap_unfundable` state exactly what Core can never pay; the tracking-priority
+    zero (the relay lands whenever the mark is one clamp step behind, so a source that leaves that band in fewer than `G` slots pays 0 at
+    those landings) is labelled as the relay's choice, not Core's (spec "Funding residual").
+  - r6 #4 (flat price near the cap loose): a crank that would neither move the price nor pay a whole unit while funding is owed is refused
+    before `holdDt` (G9 `gate_noop_refused`); it only turned Core's floor into carry fraction ($0.13 at the cap: 84.5% → 97.2% in the sim).
+    A market that owes nothing (empty, funding off) keeps the `minFundDt` rule (G9b `gate_noop_owes_nothing`).
+  - Funding paid per landing is unchanged: `min(owed, Core's fundCap)` with the reserve; only the landings marked tracking / heartbeat /
+    fit / ≥ 256 units / capHold = 0 can leave a unit unpaid, at most one each (`tests/FeedRelayFundingSim.lean` checks every landing).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -602,11 +619,19 @@ theorem drop_needs_exempt_or_shrunk (c a k bound : Nat) (hd : 0 < dropOf (c + a)
   · left; exact drop_needs_exempt c a k bound hb hd
   · right; omega
 
+/-- Fix round 6 (council r6 #1, #2): the hold may keep a crank only while holding still buys funding at a negligible price lag. It never holds
+    while Core's per-update cap over this gap already reaches `HOLD_UNITS_NAT` whole units (a landing then loses at most 1 unit in 256). -/
+def HOLD_UNITS_NAT : Nat := 256
+
 /-- The runtime gate's exemptions from the cap hold (fix round 3, council r3 #4): the hold has run out (`holdDt ≤ dt`), the price
     step is the tighter limit (`remBudget = 0` or `remBudget < pCap`), or Core cannot pay one unit even over the whole hold window
-    (`capHold = 0`). Fix round 4: not for a halved dt = 1 crank (`halfClamp_gated`). -/
-def gateExempt (dt holdDt pCap remBudget capHold : Nat) : Bool :=
-  decide (holdDt ≤ dt) || decide (remBudget = 0) || decide (remBudget < pCap) || decide (capHold = 0)
+    (`capHold = 0`). Fix round 4: not for a halved dt = 1 crank (`halfClamp_gated`). Fix round 6 (council r6): also exempt are a crank
+    whose source is at least one reserved clamp step from the mark (`trackLim`: the price is never held for funding), a crank after which
+    holding one more slot would push Core's cap past half the move budget (`fits = false`: the next landing's reserve would be capped), and
+    a crank whose gap already lets Core pay `HOLD_UNITS_NAT` units. -/
+def gateExempt (dt holdDt pCap remBudget capHold : Nat) (trackLim fits : Bool) : Bool :=
+  decide (holdDt ≤ dt) || decide (remBudget = 0) || decide (remBudget < pCap) || decide (capHold = 0) ||
+  trackLim || !fits || decide (HOLD_UNITS_NAT ≤ pCap)
 
 /-- A run of LANDED cranks, each `(accrual, Core's fundCap, exempt)`, from carry `c` (which may hold whole units; caps may bind).
     A crank lands if it is exempt or Core's cap covers its new whole units (`need`); any other crank is refused (`none`). Returns
@@ -874,7 +899,9 @@ theorem holdover_count_le (hd : Nat) (l : List Nat) (hl : ∀ x ∈ l, hd ≤ x)
     have h2 := ih (fun y hy => hl y (List.mem_cons_of_mem _ hy))
     simp only [List.length_cons, List.sum_cons, Nat.mul_succ]; omega
 
-/-- The crank gate. A price-unchanged crank is refused while `dt < minFundDt`. A crank whose funding Core's per-update cap cannot
+/-- The crank gate (fix round 6 terms: `trackLim`, `fits`, `HOLD_UNITS_NAT`, the no-op refusal; see the section "Fix round 6" below).
+    A price-unchanged crank is refused while `dt < minFundDt`, and (round 6) before `holdDt` whenever it would pay no whole unit (`fundE6 = 0`)
+    while funding is owed (`owes`: the netted carry is non-zero; an empty or funding-off market owes nothing and keeps the `minFundDt` rule). A crank whose funding Core's per-update cap cannot
     cover (`pCap < need`, `need` = this crank's new whole units) is refused while `dt < holdDt` (fix round 3: `holdDtNat maxStaleness
     = maxStaleness − max(1, maxStaleness/8)`, independent of `minFundDt`), unless it is exempt (`gateExempt`): the price step is the
     tighter limit (`remBudget = 0` or `remBudget < pCap`: the move keeps priority and the funding is carried), or Core cannot pay a
@@ -883,9 +910,11 @@ theorem holdover_count_le (hd : Nat) (l : List Nat) (hl : ∀ x ∈ l, hd ≤ x)
     `effMaxMove`). Core halves the move budget there, so a source move between half and one step leaves `remBudget = 0` (or a small
     `remBudget < pCap`) although the full clamp one slot later would leave room: such a crank is refused before `holdDt` unless Core's
     `fundCap = min(pCap, remBudget)` pays all its new whole units (`halfClamp_gated`). The next slot is not halved. -/
-def gateRefuses (dt minFundDt holdDt : Nat) (priceUnchanged halved : Bool) (pCap remBudget need capHold : Nat) : Bool :=
+def gateRefuses (dt minFundDt holdDt : Nat) (priceUnchanged halved trackLim fits owes : Bool) (pCap remBudget need capHold fundE6 : Nat) : Bool :=
   (decide (dt < minFundDt) && priceUnchanged) ||
-  (decide (dt < holdDt) && decide (0 < remBudget) && decide (pCap ≤ remBudget) && decide (pCap < need) && decide (0 < capHold)) ||
+  (decide (dt < holdDt) && priceUnchanged && decide (fundE6 = 0) && owes) ||
+  (decide (dt < holdDt) && !trackLim && fits && decide (pCap < HOLD_UNITS_NAT) &&
+    decide (0 < remBudget) && decide (pCap ≤ remBudget) && decide (pCap < need) && decide (0 < capHold)) ||
   (halved && decide (dt < holdDt) && decide (min pCap remBudget < need))
 
 /-- `minFundDt` bounds `InitRelay` accepts for a market with this `maxStaleness`. -/
@@ -901,9 +930,9 @@ theorem minFundDtOk_eq_launcher (m s : Nat) : minFundDtOkNat m s = decide (1 ≤
 def holdDtNat (maxStal : Nat) : Nat := maxStal - max 1 (maxStal / 8)
 
 /-- **G1 (`gate_open_after_hold`)**: once `dt ≥ minFundDt` and `dt ≥ holdDt`, no crank is refused. -/
-theorem gate_open_after_hold (dt minFundDt holdDt : Nat) (pu ha : Bool) (pc rb nd ch : Nat)
+theorem gate_open_after_hold (dt minFundDt holdDt : Nat) (pu ha tl ft ow : Bool) (pc rb nd ch fe : Nat)
     (h1 : minFundDt ≤ dt) (h2 : holdDt ≤ dt) :
-    gateRefuses dt minFundDt holdDt pu ha pc rb nd ch = false := by
+    gateRefuses dt minFundDt holdDt pu ha tl ft ow pc rb nd ch fe = false := by
   unfold gateRefuses; simp; omega
 
 /-- **G2 (`relay_heartbeat_window`)**: with the `InitRelay` bound, `minFundDt ≤ holdDt < maxStaleness`, and the window
@@ -911,36 +940,36 @@ theorem gate_open_after_hold (dt minFundDt holdDt : Nat) (pu ha : Bool) (pc rb n
     do: a keeper can always refresh the market before Core's Op 14 wind-down (council r1 #2). -/
 theorem relay_heartbeat_window (minFundDt maxStal : Nat) (hb : minFundDtOkNat minFundDt maxStal = true) :
     minFundDt ≤ holdDtNat maxStal ∧ holdDtNat maxStal < maxStal ∧ max 1 (maxStal / 8) ≤ maxStal - holdDtNat maxStal ∧
-    ∀ dt, holdDtNat maxStal ≤ dt → dt ≤ maxStal → ∀ pu ha pc rb nd ch,
-      gateRefuses dt minFundDt (holdDtNat maxStal) pu ha pc rb nd ch = false := by
+    ∀ dt, holdDtNat maxStal ≤ dt → dt ≤ maxStal → ∀ pu ha tl ft ow pc rb nd ch fe,
+      gateRefuses dt minFundDt (holdDtNat maxStal) pu ha tl ft ow pc rb nd ch fe = false := by
   unfold minFundDtOkNat at hb; simp at hb
   have hm : max 1 (maxStal / 8) = (if 1 ≤ maxStal / 8 then maxStal / 8 else 1) := by
     simp only [Nat.max_def]
   unfold holdDtNat; rw [hm]
   refine ⟨by split <;> omega, by split <;> omega, by split <;> omega,
-    fun dt h1 _ pu ha pc rb nd ch => gate_open_after_hold dt minFundDt _ pu ha pc rb nd ch (by split at h1 <;> omega) h1⟩
+    fun dt h1 _ pu ha tl ft ow pc rb nd ch fe => gate_open_after_hold dt minFundDt _ pu ha tl ft ow pc rb nd ch fe (by split at h1 <;> omega) h1⟩
 
-/-- **G3 (`gate_landed_pays_need`)**: a crank the gate lets through before `holdDt`, with the price step not the tighter limit
-    and a non-zero hold cap, has Core's `fundCap = min(pCap, remBudget)` at least its new whole units. With K6, the carry's
-    whole units do not grow on such a crank. -/
-theorem gate_landed_pays_need (dt minFundDt holdDt : Nat) (pu ha : Bool) (pCap remBudget need capHold : Nat)
-    (hg : gateRefuses dt minFundDt holdDt pu ha pCap remBudget need capHold = false)
-    (hd : dt < holdDt) (hr : 0 < remBudget) (hpr : pCap ≤ remBudget) (hc : 0 < capHold) :
+/-- **G3 (`gate_landed_pays_need`)**: a crank the gate lets through before `holdDt`, with the price step not the tighter limit, a non-zero
+    hold cap, and none of the round-6 exemptions (not tracking-limited, the next slot still fits, Core's cap below `HOLD_UNITS_NAT`), has
+    Core's `fundCap = min(pCap, remBudget)` at least its new whole units. With K6, the carry's whole units do not grow on such a crank. -/
+theorem gate_landed_pays_need (dt minFundDt holdDt : Nat) (pu ha tl ft ow : Bool) (pCap remBudget need capHold fe : Nat)
+    (hg : gateRefuses dt minFundDt holdDt pu ha tl ft ow pCap remBudget need capHold fe = false)
+    (hd : dt < holdDt) (hr : 0 < remBudget) (hpr : pCap ≤ remBudget) (hc : 0 < capHold)
+    (htl : tl = false) (hft : ft = true) (hk : pCap < HOLD_UNITS_NAT) :
     need ≤ min pCap remBudget := by
+  subst htl hft
   unfold gateRefuses at hg
   by_cases hn : need ≤ min pCap remBudget
   · exact hn
   · exfalso
     have hlt : pCap < need := by omega
-    have h5 : (decide (dt < holdDt) && decide (0 < remBudget) && decide (pCap ≤ remBudget) && decide (pCap < need) && decide (0 < capHold)) = true := by
-      simp [hd, hr, hpr, hlt, hc]
-    rw [h5] at hg; simp at hg
+    simp [hd, hr, hpr, hlt, hc, hk] at hg
 
 /-- **G5 (`gate_land_cases`)**: every crank the runtime gate lets through is either exempt (`gateExempt`) or gated with Core's
     `fundCap = min(pCap, remBudget)` covering its new whole units, i.e. it is a step of `gatedRun` (council r3 #4). -/
-theorem gate_land_cases (dt minFundDt holdDt : Nat) (pu ha : Bool) (pCap remBudget need capHold : Nat)
-    (hg : gateRefuses dt minFundDt holdDt pu ha pCap remBudget need capHold = false) :
-    gateExempt dt holdDt pCap remBudget capHold = true ∨ need ≤ min pCap remBudget := by
+theorem gate_land_cases (dt minFundDt holdDt : Nat) (pu ha tl ft ow : Bool) (pCap remBudget need capHold fe : Nat)
+    (hg : gateRefuses dt minFundDt holdDt pu ha tl ft ow pCap remBudget need capHold fe = false) :
+    gateExempt dt holdDt pCap remBudget capHold tl ft = true ∨ need ≤ min pCap remBudget := by
   unfold gateExempt
   by_cases h1 : holdDt ≤ dt
   · left; simp [h1]
@@ -950,25 +979,61 @@ theorem gate_land_cases (dt minFundDt holdDt : Nat) (pu ha : Bool) (pCap remBudg
   · left; simp [h3]
   by_cases h4 : capHold = 0
   · left; simp [h4]
-  right
-  exact gate_landed_pays_need dt minFundDt holdDt pu ha pCap remBudget need capHold hg (by omega) (by omega) (by omega) (by omega)
+  cases tl
+  · cases ft
+    · left; simp
+    · by_cases h5 : HOLD_UNITS_NAT ≤ pCap
+      · left; simp [h5]
+      right
+      exact gate_landed_pays_need dt minFundDt holdDt pu ha false true ow pCap remBudget need capHold fe hg
+        (by omega) (by omega) (by omega) (by omega) rfl rfl (by omega)
+  · left; simp
 
-/-- **G4 (`gate_hold_price_lag`)**: the price-lag trade-off. A price-moving crank is only ever refused before `holdDt` and while
-    the price step leaves part of Core's move budget unused (`remBudget > 0`): the held mark is less than one Core clamp step
-    from the clamped target, and for at most `holdDt` slots. -/
-theorem gate_hold_price_lag (dt minFundDt holdDt : Nat) (ha : Bool) (pCap remBudget need capHold : Nat)
-    (hg : gateRefuses dt minFundDt holdDt false ha pCap remBudget need capHold = true) :
-    dt < holdDt ∧ (0 < remBudget ∨ ha = true) := by
+/-- **G4 (`gate_hold_price_lag`)**: the price-lag trade-off. A price-moving crank is only ever refused before `holdDt`, while the price
+    step leaves part of Core's move budget unused (`remBudget > 0`), and (fix round 6, council r6 veto) only while the source is LESS than
+    one reserved clamp step from the mark (`trackLim = false`), except on Core's dt = 1 half-clamp slot (`halved`, one slot). -/
+theorem gate_hold_price_lag (dt minFundDt holdDt : Nat) (ha tl ft ow : Bool) (pCap remBudget need capHold fe : Nat)
+    (hg : gateRefuses dt minFundDt holdDt false ha tl ft ow pCap remBudget need capHold fe = true) :
+    dt < holdDt ∧ (0 < remBudget ∨ ha = true) ∧ (tl = false ∨ ha = true) := by
   unfold gateRefuses at hg
-  cases ha <;> simp at hg ⊢ <;> omega
+  cases ha <;> cases tl <;> simp at hg ⊢ <;> omega
 
 /-- **G6 (`halfClamp_gated`, council r4 #2)**: a halved crank (dt = 1 under Core's half clamp) that the gate lets through before
     `holdDt` is GATED, never exempt: Core's `fundCap = min(pCap, remBudget)` covers its new whole units, so it drops nothing
     (`fundStep_gated`). The `remBudget = 0` and `remBudget < pCap` exemptions do not apply to it. -/
-theorem halfClamp_gated (dt minFundDt holdDt : Nat) (pu : Bool) (pCap remBudget need capHold : Nat)
-    (hg : gateRefuses dt minFundDt holdDt pu true pCap remBudget need capHold = false) (hd : dt < holdDt) :
+theorem halfClamp_gated (dt minFundDt holdDt : Nat) (pu tl ft ow : Bool) (pCap remBudget need capHold fe : Nat)
+    (hg : gateRefuses dt minFundDt holdDt pu true tl ft ow pCap remBudget need capHold fe = false) (hd : dt < holdDt) :
     need ≤ min pCap remBudget := by
   unfold gateRefuses at hg; simp at hg; omega
+
+/-- **G7 (`gate_tracking_lands`, fix round 6, council r6 veto)**: a price-moving crank whose source is at least one reserved clamp step from
+    the mark (`trackLim`) is NEVER refused outside Core's dt = 1 half-clamp slot, whatever the funding owes: the price is never held for
+    funding. (The runtime computes `trackLim := |target − oldP| ≥ maxAllowed − reserve`, i.e. the reserved step is budget-limited.) -/
+theorem gate_tracking_lands (dt minFundDt holdDt : Nat) (ft ow : Bool) (pCap remBudget need capHold fe : Nat) :
+    gateRefuses dt minFundDt holdDt false false true ft ow pCap remBudget need capHold fe = false := by
+  simp [gateRefuses]
+
+/-- **G8 (`gate_hold_fits`)**: a price-moving, non-halved crank that the gate refuses is one the HOLD refused, so it is within one reserved
+    clamp step of the source, the next slot still fits (`2·pCap(dt+1) ≤ maxAllowed`), and Core's cap over this gap is below
+    `HOLD_UNITS_NAT` units. -/
+theorem gate_hold_fits (dt minFundDt holdDt : Nat) (tl ft ow : Bool) (pCap remBudget need capHold fe : Nat)
+    (hg : gateRefuses dt minFundDt holdDt false false tl ft ow pCap remBudget need capHold fe = true) :
+    tl = false ∧ ft = true ∧ pCap < HOLD_UNITS_NAT ∧ dt < holdDt ∧ pCap < need := by
+  unfold gateRefuses at hg
+  cases tl <;> cases ft <;> simp at hg ⊢ <;> omega
+
+/-- **G9 (`gate_noop_refused`, fix round 6, council r6 #4)**: before `holdDt` a crank that would neither move the price nor pay a whole unit
+    while funding is owed is refused (it would only turn Core's floor into carry fraction); the heartbeat window `[holdDt, maxStaleness]`
+    is untouched (G1, G2), and a market that owes nothing keeps the `minFundDt` rule (G9b). -/
+theorem gate_noop_refused (dt minFundDt holdDt : Nat) (ha tl ft : Bool) (pCap remBudget need capHold : Nat) (hd : dt < holdDt) :
+    gateRefuses dt minFundDt holdDt true ha tl ft true pCap remBudget need capHold 0 = true := by
+  simp [gateRefuses, hd]
+
+/-- **G9b (`gate_noop_owes_nothing`)**: a price-unchanged crank on a market that owes nothing (empty, funding off, or rate and carry 0) is
+    refused only by `minFundDt` (the halved clause needs `need > 0`): round 6 changes nothing there. -/
+theorem gate_noop_owes_nothing (dt minFundDt holdDt : Nat) (ha tl ft : Bool) (pCap remBudget capHold fe : Nat) (hm : minFundDt ≤ dt) :
+    gateRefuses dt minFundDt holdDt true ha tl ft false pCap remBudget 0 capHold fe = false := by
+  simp [gateRefuses]; omega
 
 /-- Core's per-update cap in whole units over a gap `dt` (`coreMaxFundDelta` with move budget left): `⌊oldP·maxFund·min(dt,720000)/DEN⌋`.
     The runtime's `pCap`, and at `dt = holdDt` its `capHold`. -/
@@ -1042,8 +1107,9 @@ theorem reserve_zero (oldP target maxAllowed : Nat) :
 /-- The runtime reserve (`reserveOfU`): `min(pCap, owedWhole)`, never more than half the move budget, so the price step always keeps the other half. -/
 def reserveOf (pCap oW maxAllowed : Nat) : Nat := min (min pCap oW) (maxAllowed / 2)
 
-/-- **V3b (`reserveOf_eq`)**: while Core's per-update cap is at most half the move budget (`2·pCap ≤ maxAllowed`: $100 at a 1%/8h cap needs a hold of
-    1370 slots to break it, the launcher's terms never do) the half-budget cap changes nothing. -/
+/-- **V3b (`reserveOf_eq`)**: while Core's per-update cap is at most half the move budget (`2·pCap ≤ maxAllowed`) the half-budget cap changes nothing. Round 5 claimed
+    the launcher's terms never break this; council r6 #2 showed they do (maxMove 2-3, maxStaleness up to 1500, cap 1%). Round 6 makes the hold
+    keep it instead (`fits`: the hold needs `2·pCap(dt+1) ≤ maxAllowed`, `fits_next_reserve`). -/
 theorem reserveOf_eq (pCap oW maxAllowed : Nat) (h : 2 * pCap ≤ maxAllowed) : reserveOf pCap oW maxAllowed = min pCap oW := by
   unfold reserveOf; omega
 
@@ -1086,6 +1152,124 @@ theorem reserved_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ 
   generalize b / FUND_DEN_NAT = pc at *
   rw [fund_den_eq] at *
   omega
+
+/-! ### Fix round 6 (council `lean-feedrelay-r6` FAIL 4.5, veto): the price is never held for funding
+
+Round 5's reserve left Core's budget at least `pCap`, which removed the only thing that ended a hold early (`remBudget < pCap`). The hold then
+refused every crank, price included, until `holdDt`, and the mark froze on trends at rate = cap (veto: 263-452 bp behind the source at Toly's
+terms). Round 6 changes WHEN a crank may be held, not how it pays:
+- `trackLim` (G7 `gate_tracking_lands`): a crank whose source is at least one reserved clamp step from the mark lands (Core's dt = 1 half clamp
+  may delay it one slot); so the hold only ever keeps the mark within one clamp step (`trk_run_bound` below);
+- `fits` (#2): the hold needs `2·pCap(dt+1) ≤ maxAllowed`, so the landing after a hold never meets a capped reserve (`fits_next_reserve`,
+  `held_landing_grow`): at most one unit unpaid per landing at EVERY term set, with no launcher cross-term check;
+- `HOLD_UNITS_NAT`: no hold once Core's cap over the gap reaches 256 units (a landing then loses ≤ 1 unit in 256);
+- no-op refusal (#4, G9): a crank that moves nothing and pays nothing while funding is owed waits (it only converted Core's floor into
+  carry fraction); a market that owes nothing keeps the `minFundDt` rule (G9b). -/
+
+/-- **R1 (`fits_next_reserve`)**: if the gate held a crank at gap `dt` (so `fits`: `2·pCap(dt+1) ≤ maxAllowed`, G8), the crank at the next slot
+    (gap `dt + 1 ≥ 2`, Core's full clamp) has the uncapped reserve `min(pCap, owedWhole)`. -/
+theorem fits_next_reserve (oldP mf dt oW maxAllowed : Nat) (hf : 2 * pCapNat oldP mf (dt + 1) ≤ maxAllowed) :
+    reserveOf (pCapNat oldP mf (dt + 1)) oW maxAllowed = min (pCapNat oldP mf (dt + 1)) oW :=
+  reserveOf_eq _ _ _ hf
+
+/-- **R2 (`held_landing_grow`)**: so that landing leaves at most ONE whole unit unpaid when the rate is within the market's cap
+    (accrual `a ≤ b`, `b` = the accrual at the cap, whose whole units are Core's `pCap`): the bound of council r6 #2 holds at every term set
+    for an every-slot keeper. -/
+theorem held_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hf : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed) :
+    growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed
+      (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1 :=
+  reserved_landing_grow c a b maxAllowed oldP target hab hf
+
+/-- **R3 (`pCap_zero_below_G`, Core-inherent, exact)**: on an update `dt` slots after the previous one with `dt·oldP·maxFund < DEN` (i.e.
+    `dt < G = ⌈DEN/(oldP·maxFund)⌉`), Core's cap is 0 whole units: NO oracle, relay or not, can pay funding on that update. -/
+theorem pCap_zero_below_G (oldP mf dt : Nat) (h : dt * (oldP * mf) < FUND_DEN_NAT) : pCapNat oldP mf dt = 0 := by
+  unfold pCapNat
+  apply Nat.div_eq_of_lt
+  have hm : min dt (SLOTS_8H_NAT * 10) ≤ dt := Nat.min_le_left _ _
+  calc oldP * (mf * min dt (SLOTS_8H_NAT * 10)) ≤ oldP * (mf * dt) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hm)
+    _ = dt * (oldP * mf) := by rw [Nat.mul_comm mf dt, ← Nat.mul_assoc, Nat.mul_comm oldP dt, Nat.mul_assoc]
+    _ < FUND_DEN_NAT := h
+
+/-- **R4 (`pCap_unfundable`, Core-inherent, exact)**: if even `maxStaleness` slots cannot pay a unit, no update Core accepts before its Op 14
+    wind-down (gap `≤ maxStaleness`) ever pays funding. -/
+theorem pCap_unfundable (oldP mf maxStal : Nat) (h : maxStal * (oldP * mf) < FUND_DEN_NAT) :
+    ∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0 := fun dt hd =>
+  pCap_zero_below_G oldP mf dt (Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ hd) h)
+
+/-! #### Tracking bound (council r6 veto): a run-level model of the mark under an every-slot keeper
+
+One slot: the target moves to `x`; the relay's crank is either held or lands, moving the mark toward `x` by at most `room` (the reserved
+step: `rmH` on Core's dt = 1 half-clamp slot, i.e. right after a landing, `rmF` otherwise). The funding part of the gate may want any hold
+(`wantHold`), but by G7 a non-halved crank is held only while the source is closer than one reserved step (`dist < rmF`). -/
+
+/-- Move `m` toward `x` by at most `r` (Toly's clamp toward the reserved target; never past it). -/
+def moveToward (m x r : Nat) : Nat := if m ≤ x then m + min (x - m) r else m - min (m - x) r
+
+theorem dist_moveToward (m x r : Nat) : distNat (moveToward m x r) x = distNat m x - min (distNat m x) r := by
+  unfold moveToward distNat
+  by_cases h : m ≤ x
+  · simp only [h, ite_true]; split <;> omega
+  · simp only [h, ite_false]; split <;> omega
+
+structure TrkSlot where
+  x : Nat
+  rmH : Nat
+  rmF : Nat
+  wantHold : Bool
+
+/-- State `(mark, previous slot landed)`. A crank right after a landing is on Core's half clamp and may be held for any reason (G6 term);
+    any other crank is held only if the funding part wants it AND the source is within one reserved step (G7). -/
+def trkStep (s : Nat × Bool) (sl : TrkSlot) : Nat × Bool :=
+  if sl.wantHold && (s.2 || decide (distNat s.1 sl.x < sl.rmF)) then (s.1, false)
+  else (moveToward s.1 sl.x (if s.2 then sl.rmH else sl.rmF), true)
+
+/-- The invariant: after a landing the mark is within `C` of its target, after a hold within `C + v`. -/
+def trkInv (C v xPrev : Nat) (s : Nat × Bool) : Prop := if s.2 then distNat s.1 xPrev ≤ C else distNat s.1 xPrev ≤ C + v
+
+theorem distNat_tri (a b c : Nat) : distNat a c ≤ distNat a b + distNat b c := by unfold distNat; split <;> split <;> split <;> omega
+
+theorem trk_step_inv (C v xPrev : Nat) (s : Nat × Bool) (sl : TrkSlot) (hi : trkInv C v xPrev s)
+    (hv : distNat xPrev sl.x ≤ v) (hH : v ≤ sl.rmH) (hF : 2 * v ≤ sl.rmF) (hC : sl.rmF ≤ C) :
+    trkInv C v sl.x (trkStep s sl) := by
+  obtain ⟨m, lp⟩ := s
+  have ht := distNat_tri m xPrev sl.x
+  have hmv := dist_moveToward m sl.x sl.rmH
+  have hmf := dist_moveToward m sl.x sl.rmF
+  unfold trkInv at hi ⊢
+  unfold trkStep
+  cases lp <;> cases hw : sl.wantHold
+  · simp [dist_moveToward] at hi ⊢; omega
+  · by_cases hd : distNat m sl.x < sl.rmF
+    · simp [hd] at hi ⊢; omega
+    · simp [hd, dist_moveToward] at hi ⊢; omega
+  · simp [dist_moveToward] at hi ⊢; omega
+  · simp at hi ⊢; omega
+
+/-- The source moves at most `v` per slot. -/
+def trkChain (v : Nat) : Nat → List TrkSlot → Prop
+  | _, [] => True
+  | xp, sl :: tl => distNat xp sl.x ≤ v ∧ trkChain v sl.x tl
+
+/-- After every slot the mark is within `C + v` of that slot's source. -/
+def trkOk (C v : Nat) : Nat × Bool → List TrkSlot → Prop
+  | _, [] => True
+  | s, sl :: tl => distNat (trkStep s sl).1 sl.x ≤ C + v ∧ trkOk C v (trkStep s sl) tl
+
+/-- **T1 (`trk_run_bound`, council r6 veto, PROVEN)**: with an every-slot keeper, a source that moves at most `v` per slot, a half-clamp room
+    `≥ v` and a full room `≥ 2v`, each at most `C` (one clamp step at the mark), the relay's mark is never more than `C + v` from the
+    source after any slot, whatever the funding wants: one Core clamp step plus one slot of source movement. (At Toly's terms, $100, maxMove 5:
+    C = 50000 atoms = 5 bp; the premise holds for any source slower than about 2.5 bp per slot, i.e. 22% per hour, minus the reserve.) -/
+theorem trk_run_bound (C v : Nat) : ∀ (l : List TrkSlot) (xPrev : Nat) (s : Nat × Bool), trkInv C v xPrev s →
+    trkChain v xPrev l → (∀ sl ∈ l, v ≤ sl.rmH ∧ 2 * v ≤ sl.rmF ∧ sl.rmF ≤ C) → trkOk C v s l := by
+  intro l
+  induction l with
+  | nil => intros; trivial
+  | cons sl tl ih =>
+    intro xPrev s hi hch hr
+    have h1 := hr sl (List.mem_cons_self ..)
+    have hn := trk_step_inv C v xPrev s sl hi hch.1 h1.1 h1.2.1 h1.2.2
+    refine ⟨?_, ih sl.x (trkStep s sl) hn hch.2 (fun y hy => hr y (List.mem_cons_of_mem _ hy))⟩
+    unfold trkInv at hn; split at hn <;> omega
 
 /-- Time-weighted average premium over `dt` slots under Core's linear per-update decay over `S` slots
     (`S = 0`: no decay). The relay charges the funding rate of THIS value, not the stale stored premium. -/
@@ -1223,15 +1407,18 @@ model (`gateRefuses`, `fundStep`) over the whole `UInt64` range, so the run theo
 The per-crank bound is `carryMaxW`, which moves with the price: see `drop_needs_exempt_or_shrunk`. -/
 
 /-- The crank gate over `UInt64` (`handleCrank` refuses with `tooSoon` when this is true). -/
-def gateRefusesU (dt minFundDt holdDt : UInt64) (priceUnchanged halved : Bool) (pCap remBudget need capHold : UInt64) : Bool :=
+def HOLD_UNITS : UInt64 := 256
+
+def gateRefusesU (dt minFundDt holdDt : UInt64) (priceUnchanged halved trackLim fits owes : Bool) (pCap remBudget need capHold fundE6 : UInt64) : Bool :=
   (dt < minFundDt && priceUnchanged) ||
-  (dt < holdDt && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0) ||
+  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes) ||
+  (dt < holdDt && !trackLim && fits && pCap < HOLD_UNITS && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0) ||
   (halved && dt < holdDt && (if pCap < remBudget then pCap else remBudget) < need)
 
 /-- **L1 (`gateRefusesU_eq`)**: the runtime gate is `gateRefuses` on the numbers. -/
-theorem gateRefusesU_eq (dt minFundDt holdDt : UInt64) (pu ha : Bool) (pCap remBudget need capHold : UInt64) :
-    gateRefusesU dt minFundDt holdDt pu ha pCap remBudget need capHold =
-    gateRefuses dt.toNat minFundDt.toNat holdDt.toNat pu ha pCap.toNat remBudget.toNat need.toNat capHold.toNat := by
+theorem gateRefusesU_eq (dt minFundDt holdDt : UInt64) (pu ha tl ft ow : Bool) (pCap remBudget need capHold fe : UInt64) :
+    gateRefusesU dt minFundDt holdDt pu ha tl ft ow pCap remBudget need capHold fe =
+    gateRefuses dt.toNat minFundDt.toNat holdDt.toNat pu ha tl ft ow pCap.toNat remBudget.toNat need.toNat capHold.toNat fe.toNat := by
   unfold gateRefusesU gateRefuses
   have hmin : (if pCap < remBudget then pCap else remBudget).toNat = min pCap.toNat remBudget.toNat := by
     split
@@ -1239,8 +1426,14 @@ theorem gateRefusesU_eq (dt minFundDt holdDt : UInt64) (pu ha : Bool) (pCap remB
     · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
   have e1 : decide ((if pCap < remBudget then pCap else remBudget) < need) = decide (min pCap.toNat remBudget.toNat < need.toNat) := by
     rw [← hmin]; simp only [UInt64.lt_iff_toNat_lt]
-  rw [e1]
-  simp only [gt_iff_lt, UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt64.toNat_zero]
+  have e3 : (fe == 0) = decide (fe.toNat = 0) := by
+    by_cases h : fe = 0
+    · subst h; rfl
+    · have : fe.toNat ≠ 0 := fun h0 => h (UInt64.toNat_inj.mp (by simpa using h0))
+      simp [h, this]
+  rw [e1, e3]
+  simp only [gt_iff_lt, UInt64.lt_iff_toNat_lt, UInt64.le_iff_toNat_le, UInt64.toNat_zero] at *
+  simp only [show HOLD_UNITS.toNat = HOLD_UNITS_NAT from rfl]
 
 /-- The funding split of one crank (everything `handleCrank` does between the netted owed amount `(oW, oF)` and the stored carry):
     `fundE6 = min(oW, Core's fundCap)`, the unpaid whole units kept up to the bound `carryMaxW`, the carry `keepW·DEN + oF`. -/
@@ -1945,6 +2138,17 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   -- leaves the target alone, so only a crank that owes funding moves the mark less, by at most `reserve` atoms (`reserve_lag_le`).
   let reserve := reserveOfU pCap oW maxAllowed
   let target' := if isEmpty || reserve == 0 then target else reserveTargetU oldP target maxAllowed reserve
+  -- fix round 6 (council r6 veto): the source's distance from the mark against the reserved room. `trackLim` = the reserved step is
+  -- budget-limited (the source is at least one reserved clamp step away): such a crank is never held (`gate_tracking_lands`).
+  let dist := if target >= oldP then target - oldP else oldP - target
+  let room := if reserve < maxAllowed then maxAllowed - reserve else 0
+  let trackLim := dist >= room
+  -- fix round 6 (council r6 #2): the hold needs the NEXT slot (gap dt + 1, Core's full clamp) to keep `2·pCap ≤ maxAllowed`, so the landing
+  -- after a hold always has the uncapped reserve and pays `min(owedWhole, pCap)` (`fits_next_reserve`, `held_landing_grow`)
+  let maxFull ← mulDiv64 oldP rawMaxMove BPS_DEN
+  let dtNext := if dtCap < SLOTS_PER_8H * 10 then dtCap + 1 else dtCap
+  let pNext ← mulDiv64 oldP (maxFundE6 * dtNext) FUND_DEN
+  let fits := pNext <= (maxFull >>> 1)
   let (np, _, _) ← OracleAdapter.computeCrankStep oldP target' rawMaxMove 0 0 curSlot lastSlot isEmpty
   let diff := if np >= oldP then np - oldP else oldP - np
   let remBudget := if maxAllowed >= diff then maxAllowed - diff else 0
@@ -1955,14 +2159,17 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let carryOut := if active then carryStore else 0
   let fundSign : UInt8 := if fundE6 == 0 then 0 else oDir
 
-  -- crank gate (`gateRefuses`): a price-unchanged crank before `minFundDt` is refused; a crank whose new whole units
-  -- (`need`) Core's per-update cap cannot pay is refused before `holdDt`, unless it is exempt (`gateExempt`): the price step is
-  -- the tighter limit (only when `maxAllowed < pCap` since round 5) or Core cannot pay one unit even over the whole hold window.
+  -- crank gate (`gateRefuses`): a price-unchanged crank before `minFundDt` is refused, and (round 6) before `holdDt` when it pays nothing
+  -- while funding is owed;
+  -- a crank whose new whole units (`need`) Core's per-update cap cannot pay is refused before `holdDt` only while the source is within one
+  -- reserved clamp step (`!trackLim`), the next slot fits (`fits`) and Core's cap is below 256 units (`gateExempt` lists the exemptions).
   let minDt ← loadU64 cData CfgOff.minFundDt
   let need := if oW > cW then oW - cW else 0
   -- fix round 4 (council r4 #2, #5): the gate is the pure `gateRefusesU` (`gateRefusesU_eq`: = `gateRefuses`); a halved dt = 1
   -- crank is refused unless Core's cap pays its new whole units (`halfClamp_gated`)
-  SolanaM.require (!(gateRefusesU dt minDt holdDt (np == oldP) halved pCap remBudget need capHold)) RErr.tooSoon
+  -- round 6: `owes` = the netted carry is non-zero (an empty or funding-off market owes nothing: the no-op refusal does not apply)
+  let owes := oW != 0 || oF != 0
+  SolanaM.require (!(gateRefusesU dt minDt holdDt (np == oldP) halved trackLim fits owes pCap remBudget need capHold fundE6)) RErr.tooSoon
 
   cpiUpdateOracle cfg mkt relayPda percProg np fundSign fundE6 (← loadU8 cData CfgOff.pdaBump)
   let cnt ← checkedAdd64 (← loadU64 cData CfgOff.crankCount) 1

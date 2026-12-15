@@ -11,11 +11,14 @@
       a Chainlink / Switchboard source with `notPinnable` at every site.
    The Pyth registration code and the push-PDA derivation are still compared as text by `check-identity-rule.sh` after normalising error
    codes (the launcher and the relay copy the same code on purpose); that part is only as strong as a text diff.
-   Run: `lake env lean ci/check-identity-rule.lean` (any failure exits 1). `IDENTITY_NS` / `IDENTITY_LNS` select the relay / launcher
-   namespaces (default `Companions.FeedRelay` / `Companions.Launcher`); `ci/check-identity-mutants.sh` runs it on mutants of both. -/
+   Fix round 6 (council lean-feedrelay-r6 LOW, #5): the relay's accepted-type predicate is EVALUATED on all 256 type bytes (a `FEED_CUSTOM`
+   mutant passed the old check), and the consumer LongTailVault v4 `checkRelayOracle` must make the version and accepted-type checks live.
+   Run: `lake env lean ci/check-identity-rule.lean` (any failure exits 1). `IDENTITY_NS` / `IDENTITY_LNS` / `IDENTITY_TNS` select the relay /
+   launcher / LTV namespaces (default `Companions.FeedRelay` / `Companions.Launcher`); `ci/check-identity-mutants.sh` runs it on mutants of both. -/
 import Lean
 import Companions.FeedRelay
 import Companions.Launcher
+import Companions.LongTailVault
 namespace Companions.IdentityRuleSync
 open Companions Percolator
 
@@ -101,8 +104,19 @@ def requireAbsent (decl : Name) (forbid : List Name) : MetaM (List String) := do
   let live ← liveOf decl
   return forbid.filterMap fun n => if live.contains n then some s!"{decl}: `{n}` is a live constant here (the accepted set must be Pyth push feeds only)" else none
 
-def checkAll (rns lns : Name) : MetaM (List String) := do
+/-- Fix round 6 (council lean-feedrelay-r6 LOW: a `FEED_CUSTOM` (type 0) mutant passed): EVALUATE the accepted-type predicate of `decl`
+    on all 256 type bytes; it must be true exactly on `FEED_PYTH_V2` (1). Independent of how the predicate is written. -/
+def requirePythOnly (decl : Name) : MetaM (List String) := do
+  let mut bad : List String := []
+  for t in List.range 256 do
+    let e := mkApp (mkConst decl) (toExpr (UInt8.ofNat t))
+    let accepts ← unsafe evalExpr Bool (mkConst ``Bool) e
+    if accepts != (t == 1) then bad := bad ++ [s!"{decl}: accepts type {t} = {accepts} (want {t == 1}: Pyth push feeds only)"]
+  return bad
+
+def checkAll (rns lns tns : Name) : MetaM (List String) := do
   let r := fun (s : String) => rns ++ s.toName
+  let tv := fun (s : String) => tns ++ s.toName
   let l := fun (s : String) => lns ++ s.toName
   let pyth := ``Percolator.OracleAdapter.FEED_PYTH_V2
   let mut bad : List String := []
@@ -116,7 +130,13 @@ def checkAll (rns lns : Name) : MetaM (List String) := do
     r "gateRefusesU", r "fundSplitU", r "reserveTargetU", r "RErr.tooSoon"])
   -- relay: the accepted type set itself is the launcher's
   bad := bad ++ (← requireLive (r "relayAcceptsType") [pyth])
-  bad := bad ++ (← requireAbsent (r "relayAcceptsType") [``Percolator.OracleAdapter.FEED_CHAINLINK, ``Percolator.OracleAdapter.FEED_SWITCHBOARD])
+  bad := bad ++ (← requireAbsent (r "relayAcceptsType") [``Percolator.OracleAdapter.FEED_CHAINLINK, ``Percolator.OracleAdapter.FEED_SWITCHBOARD,
+    ``Percolator.OracleAdapter.FEED_CUSTOM])
+  bad := bad ++ (← requirePythOnly (r "relayAcceptsType"))
+  -- consumer: LongTailVault v4 (council lean-feedrelay-r6 #5 / G3) requires the relay's current cfg version and its accepted type set
+  bad := bad ++ (← requireLive (tv "checkRelayOracle") [r "relayAcceptsType", r "RELAY_VERSION", tv "LErr.badRelayVer", tv "LErr.badSource"])
+  bad := bad ++ (← requireAbsent (tv "checkRelayOracle") [``Percolator.OracleAdapter.FEED_SWITCHBOARD,
+    ``Percolator.OracleAdapter.FEED_CHAINLINK, ``Percolator.OracleAdapter.FEED_CUSTOM])
   -- launcher: Pyth-only at registration and at both activation checks; the live-entry check on every leg and on the relay source
   bad := bad ++ (← requireLive (l "handleRegisterFeed") [pyth, l "LErr.notPinnable", l "verifyPushPda"])
   bad := bad ++ (← requireLive (l "checkOracleLeg") [pyth, l "LErr.notPinnable", l "legState", l "LErr.feedNotRegistered"])
@@ -128,8 +148,9 @@ def checkAll (rns lns : Name) : MetaM (List String) := do
 run_cmd Lean.Elab.Command.liftTermElabM do
   let rns := (← IO.getEnv "IDENTITY_NS").getD "Companions.FeedRelay" |>.toName
   let lns := (← IO.getEnv "IDENTITY_LNS").getD "Companions.Launcher" |>.toName
-  let bad ← checkAll rns lns
+  let tns := (← IO.getEnv "IDENTITY_TNS").getD "Companions.LongTailVault" |>.toName
+  let bad ← checkAll rns lns tns
   if bad.isEmpty then
-    logInfo m!"identity rule term checks OK: every guard is a live call in {rns} and {lns}"
+    logInfo m!"identity rule term checks OK: every guard is a live call in {rns}, {lns} and {tns}"
   else
     for b in bad do logError b

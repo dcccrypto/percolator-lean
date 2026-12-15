@@ -54,14 +54,14 @@ mk('NoCap',[("  let fundE6 := if oW < fundCap then oW else fundCap\n  let restW"
 mk('EmptyFund',[("  let (fundE6, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n","  let (fundE6a, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n  let fundE6 := if isEmpty then 1 else fundE6a\n",1)])
 mk('NoCarry',[("  let carryIn := if active then carryRaw else 0\n","  let carryIn : UInt64 := 0\n",1),
               ("  let carryOut := if active then carryStore else 0\n","  let carryOut : UInt64 := 0\n",1)])
-mk('NoCapGate',[("  (dt < holdDt && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0) ||\n","  false ||\n",1)])
-mk('HoldAtMin',[("  (dt < holdDt && remBudget > 0 && pCap","  (dt < minFundDt && remBudget > 0 && pCap",1)])
+mk('NoCapGate',[("  (dt < holdDt && !trackLim && fits && pCap < HOLD_UNITS && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0) ||\n","  false ||\n",1)])
+mk('HoldAtMin',[("  (dt < holdDt && !trackLim && fits","  (dt < minFundDt && !trackLim && fits",1)])
 mk('NoFullCarry',[("  let keepW := if restW < carryMaxW then restW else carryMaxW\n  (fundE6","  let keepW : UInt64 := 0\n  (fundE6",1)])
 mk('NoNet',[("  let carryIn := if active then carryRaw else 0\n","  let cDirM ← loadU8 cData CfgOff.carrySign\n  let carryIn := if active && cDirM == rSign then carryRaw else 0\n",1)])
 mk('NoNetDir',[("  if cDir == aDir then\n    let tot := cF + aF","  if true then\n    let tot := cF + aF",1)])
 mk('NoInitBound',[("    SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams\n","",1)])
 mk('NoInitMin',[("minFundDt >= 1 && minFundDt <= (maxStal >>> 1)","minFundDt <= (maxStal >>> 1)",1)])
-mk('NoMinGate',[("  SolanaM.require (!(gateRefusesU dt minDt holdDt (np == oldP) halved pCap remBudget need capHold)) RErr.tooSoon\n","",1)])
+mk('NoMinGate',[("  SolanaM.require (!(gateRefusesU dt minDt holdDt (np == oldP) halved trackLim fits owes pCap remBudget need capHold fundE6)) RErr.tooSoon\n","",1)])
 mk('NoDeadband',[("  let dead    := (fundingCfg >>> 16) &&& 0xFFFF\n","  let dead : UInt64 := 0\n",1)])
 mk('NoDecay',[("  let premAvg ← avgPremU64 premAbs dt ((fundingCfg >>> 48) &&& 0xFFFF)\n","  let premAvg := premAbs\n",1)])
 mk('NoIdInit',[("  checkSourceIdentity cData source root progId\n  storeU8  cData CfgOff.version RELAY_VERSION","  storeU8  cData CfgOff.version RELAY_VERSION",1)])
@@ -110,6 +110,19 @@ mk('NoMaxMove',[("    SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) >= 
 mk('NoTypeGuards',[("  SolanaM.require (relayAcceptsType (← loadU8 cData CfgOff.sourceType)) RErr.notPinnable\n","",2),
                    ("  SolanaM.require (relayAcceptsType st) RErr.notPinnable\n  let pin","  let pin",1),
                    ("  SolanaM.require (relayAcceptsType st) RErr.notPinnable\n  SolanaM.require ((← loadU8 e EntOff.feedType) == st)","  SolanaM.require ((← loadU8 e EntOff.feedType) == st)",1)])
+# fix round 6 (council lean-feedrelay-r6), each must go RED on the long-run rows named (TEST=feedrelay-longrun-e2e.ts):
+#   notracklim  = the hold ignores the source's distance (the r6 freeze): T1 / T2 / L1 / L3-L5 .tracking-bound, .no-hold-outside-band
+#   nofits      = the hold ignores whether the next slot fits (r6 #2): FT1 .loss-per-landing / .no-hold-outside-band
+#   nok         = no 256-unit threshold (HOLD_UNITS = 2^64-1): K1 .no-hold-outside-band
+#   nonoop      = a crank that moves nothing and pays nothing lands (r6 #4): L6 / L7 / L8 .no-noop-landing
+mk('NoTrackLim',[("  let trackLim := dist >= room\n","  let trackLim := dist >= room && false\n",1)])
+mk('NoFits',[("  let fits := pNext <= (maxFull >>> 1)\n","  let fits := pNext <= (maxFull >>> 1) || true\n",1)])
+mk('NoK',[("def HOLD_UNITS : UInt64 := 256","def HOLD_UNITS : UInt64 := 0xFFFFFFFFFFFFFFFF",1)])
+mk('NoNoop',[("  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes) ||\n","  false ||\n",1)])
+#   acceptcustom = relayAcceptsType also accepts FEED_CUSTOM (type 0) (council r6 LOW: the old identity check missed it): identity term
+#                  check (evaluated on all 256 types) and native Push / Crank type-0 cases
+mk('AcceptCustom',[("def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2\n","def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2 || t == 0\n",1),
+                ("  simp [relayAcceptsType]\n","  sorry\n",1)])
 mk('IdCommentReg',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","  -- SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n",1)])
 mk('IdDeadReg',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","  if false then SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n",1)])
 mk('IdNoGuards',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","",1),("  SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable\n","",1)])
@@ -118,7 +131,7 @@ mk('IdNoPushId',[("  let (p, c) ← readSource cData source false curSlot curTs\
 mk('IdNoDrift',[("  SolanaM.require ((← ctlState source st e) == 0) RErr.sourceDrift\n","",1)])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0   # GEN_ONLY=1: write Companions/Variants/FR*.lean only (no ELF builds)
-for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf NoHalfHold HalfZeroOnly NoPythOnlyReg NoPythOnlyInit AcceptAll NoReserve ReserveOwed NoHalfCap ReserveNotHalved NoVersion3 NoMaxMove NoTypeGuards}; do   # the Id* identity mutants are Lean-only (ci/check-identity-mutants.sh): no ELF
+for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf NoHalfHold HalfZeroOnly NoPythOnlyReg NoPythOnlyInit AcceptAll NoReserve ReserveOwed NoHalfCap ReserveNotHalved NoVersion3 NoMaxMove NoTypeGuards NoTrackLim NoFits NoK NoNoop}; do   # the Id* identity mutants are Lean-only (ci/check-identity-mutants.sh): no ELF
   lake build Companions.Variants.FR$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
     "$LSB" build Companions.Variants.FR$v Companions.Variants.FR$v.entrypoint -o build/feedrelay_$(echo $v | tr A-Z a-z).so --certify

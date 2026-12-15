@@ -14,6 +14,7 @@ lake env lean ci/check-identity-rule.lean > "$OUT" 2>&1 || { cat "$OUT"; echo "F
 grep -v "axioms" "$OUT"
 grep -q "identity rule term checks OK" "$OUT" || { echo "FAIL identity rule: term check printed no verdict"; exit 1; }
 lake env lean --run ci/check-identity-native.lean
+lake env lean --run ci/check-ltv-relay-native.lean   # fix round 6 (council lean-feedrelay-r6 #5): the LTV consumer refuses non-Pyth / non-v3 relays
 python3 -I - <<'PYEOF'
 import re, sys
 L = open('Companions/Launcher.lean').read(); F = open('Companions/FeedRelay.lean').read()

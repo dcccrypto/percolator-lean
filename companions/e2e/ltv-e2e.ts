@@ -18,7 +18,7 @@ import * as rc from "../client/risk.js";
 import { RC_CFG_SIZE, deriveRcPda, Dials } from "../client/risk.js";
 import * as ltv from "../client/ltv.js";
 import { LERR, LTV_CFG_SIZE, SHARE_SIZE, ROOT_SIZE, DEAD_SHARES, deriveLtvPda, parseLtvCfg, parseShare, parseRoot, seniorVal, juniorVal, depShares, payoutOf, claimOf, floorReq, liveClaim, juniorNeed, programDataOf, assertVaultBound, assertMarketOnRelay } from "../client/ltv.js";
-import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda } from "../client/feedrelay.js";
+import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda, initRoot, registerSource, derivePushFeed } from "../client/feedrelay.js";
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
 import { mockPythBytes, localSetFeed, clusterClock, MOCK_PYTH } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
@@ -30,6 +30,9 @@ const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = 
 const RP = new PublicKey(process.env.RISK_ID!), LP_ID = new PublicKey(process.env.LTV_ID!);
 const FR = new PublicKey(process.env.FEEDRELAY_ID!), RC2 = new PublicKey(process.env.RC2_ID!);
 const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
+// FeedRelay v3: a Pyth source is the push-oracle PDA [shard, feed id] of MOCK_PUSH, registered in the relay root by the registrar (pattern of feedrelay-longrun-e2e.ts)
+const MOCK_PUSH = Keypair.generate().publicKey, relayRegistrar = Keypair.generate();
+let nextShard = 1, relayRegCount = 0;
 /** (re)write a mock Pyth source with `priceE6` published now on the cluster clock (conf 4 bps). */
 async function writeSource(src: PublicKey, priceE6: bigint) {
   const { slot, unixTs } = await clusterClock(conn);
@@ -98,14 +101,18 @@ async function main() {
   const params = { initPrice: 100_000_000n, imBps: 3000n, mmBps: 1500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 150n, maxOi: 10_000_000_000n, maxStaleness: 9000n, minMm: 1_000_000n, rewardRecipient: feeSink.publicKey };
   const prob = marketParamsProblem(params as any); if (prob) throw new Error(`market params: ${prob}`);
   /** A FeedRelay-priced market (mode 1: the relay PDA is Core's birth-frozen oracleAuth; Toly EWMA alpha 50%). */
+  // FeedRelay v3: one relay root per run (identity root): the registrar registers each source; Pyth source owner = MOCK_PYTH
+  await send([initRoot(FR, { authority: funder.publicKey, registrar: relayRegistrar.publicKey, pythPushProg: MOCK_PUSH, ownerPyth: MOCK_PYTH })], []);
   type RM = { market: PublicKey; relayCfg: PublicKey; src: PublicKey; pda: PublicKey };
   const mkRelayMarket = async (o: { alpha?: bigint; initPrice?: bigint } = {}): Promise<RM> => {
-    const rcfg = await newAcct(FR, RELAY_CFG_SIZE), m = await newAcct(P, MARKET_SIZE), src = Keypair.generate();
+    const rcfg = await newAcct(FR, RELAY_CFG_SIZE), m = await newAcct(P, MARKET_SIZE);
+    const shard = nextShard++; const [srcKey, srcBump] = derivePushFeed(MOCK_PUSH, shard, FEED_ID); const src = { publicKey: srcKey };
     const [pda, bump] = deriveRelayPda(FR, rcfg.kp.publicKey); const px = o.initPrice ?? params.initPrice;
     await writeSource(src.publicKey, px);
+    const rootIdx = relayRegCount; await send([registerSource(FR, { registrar: relayRegistrar.publicKey, source: src.publicKey, sourceType: SOURCE_PYTH_V2, shard, bump: srcBump })], [relayRegistrar]); relayRegCount++;
     await send([rcfg.ix, m.ix, createMarket(P, { dex: DEX, market: m.kp.publicKey, mint: MINT, oracleAuth: pda, params: { ...params, initPrice: px } }),
       initRelay(FR, { cfg: rcfg.kp.publicKey, percolator: P, source: src.publicKey, guardian: oracle.publicKey, feedOrMarket: m.kp.publicKey,
-        params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: 60n, maxConfBps: 50n, feedId: FEED_ID, pdaBump: bump, ewmaAlphaBps: o.alpha ?? 5000n, ewmaMaxDevBps: 500n, multBps: 0n, minFundDt: 0n } })], [rcfg.kp, m.kp]);
+        params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: 60n, maxConfBps: 50n, feedId: FEED_ID, pdaBump: bump, ewmaAlphaBps: o.alpha ?? 5000n, ewmaMaxDevBps: 500n, multBps: 0n, minFundDt: 1n, rootIdx } })], [rcfg.kp, m.kp]);
     return { market: m.kp.publicKey, relayCfg: rcfg.kp.publicKey, src: src.publicKey, pda };
   };
   /** A market whose oracleAuth is a plain key (v1-style; v2 InitVault must refuse it). */

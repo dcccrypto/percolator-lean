@@ -20,7 +20,7 @@ import * as rc from "../client/risk.js";
 import { RC_CFG_SIZE, deriveRcPda, Dials, RERR } from "../client/risk.js";
 import * as ltv from "../client/ltv.js";
 import { LERR, LTV_CFG_SIZE, SHARE_SIZE, ROOT_SIZE, DEAD_SHARES, deriveLtvPda, parseLtvCfg, parseShare, juniorVal, floorReq, liveClaim, programDataOf, assertVaultBound } from "../client/ltv.js";
-import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda } from "../client/feedrelay.js";
+import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda, initRoot, registerSource, derivePushFeed } from "../client/feedrelay.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
 const ROOT_SZ = process.env.LTV_ROOT_SIZE ? Number(process.env.LTV_ROOT_SIZE) : ROOT_SIZE; // v3 root = 272 B (144 = the reviewed v2 ELF)
@@ -34,6 +34,9 @@ const V = { dex: DEX, mint: MINT, vault: VAULT };
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
 const U = 1_000_000n;
 const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
+// FeedRelay v3: a Pyth source is the push-oracle PDA [shard, feed id] of MOCK_PUSH, registered in the relay root by the registrar (pattern of feedrelay-longrun-e2e.ts)
+const MOCK_PUSH = Keypair.generate().publicKey, relayRegistrar = Keypair.generate();
+let nextShard = 1, relayRegCount = 0;
 
 type Row = { id: string; ok: boolean; detail: string };
 const rows: Row[] = [];
@@ -95,14 +98,18 @@ async function main() {
 
   const params = { initPrice: 100_000_000n, imBps: 3000n, mmBps: 1500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 150n, maxOi: 10_000_000_000n, maxStaleness: 9000n, minMm: 1_000_000n, rewardRecipient: feeSink.publicKey };
   const prob = marketParamsProblem(params as any); if (prob) throw new Error(`market params: ${prob}`);
+  // FeedRelay v3: one relay root per run (identity root): the registrar registers each source; Pyth source owner = MOCK_PYTH
+  await send([initRoot(FR, { authority: funder.publicKey, registrar: relayRegistrar.publicKey, pythPushProg: MOCK_PUSH, ownerPyth: MOCK_PYTH })], []);
   type RM = { market: PublicKey; relayCfg: PublicKey; src: PublicKey; pda: PublicKey };
   const mkRelayMarket = async (o: { alpha?: bigint; initPrice?: bigint; maxStaleness?: bigint; maxOi?: bigint } = {}): Promise<RM> => {
-    const rcfg = await newAcct(FR, RELAY_CFG_SIZE), m = await newAcct(P, MARKET_SIZE), src = Keypair.generate();
+    const rcfg = await newAcct(FR, RELAY_CFG_SIZE), m = await newAcct(P, MARKET_SIZE);
+    const shard = nextShard++; const [srcKey, srcBump] = derivePushFeed(MOCK_PUSH, shard, FEED_ID); const src = { publicKey: srcKey };
     const [pda, bump] = deriveRelayPda(FR, rcfg.kp.publicKey); const px = o.initPrice ?? params.initPrice;
     await writeSource(src.publicKey, px);
+    const rootIdx = relayRegCount; await send([registerSource(FR, { registrar: relayRegistrar.publicKey, source: src.publicKey, sourceType: SOURCE_PYTH_V2, shard, bump: srcBump })], [relayRegistrar]); relayRegCount++;
     await send([rcfg.ix, m.ix, createMarket(P, { dex: DEX, market: m.kp.publicKey, mint: MINT, oracleAuth: pda, params: { ...params, initPrice: px, maxStaleness: o.maxStaleness ?? params.maxStaleness, maxOi: o.maxOi ?? params.maxOi } }),
       initRelay(FR, { cfg: rcfg.kp.publicKey, percolator: P, source: src.publicKey, guardian: oracle.publicKey, feedOrMarket: m.kp.publicKey,
-        params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: 60n, maxConfBps: 50n, feedId: FEED_ID, pdaBump: bump, ewmaAlphaBps: o.alpha ?? 5000n, ewmaMaxDevBps: 500n, multBps: 0n, minFundDt: 0n } })], [rcfg.kp, m.kp]);
+        params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: 60n, maxConfBps: 50n, feedId: FEED_ID, pdaBump: bump, ewmaAlphaBps: o.alpha ?? 5000n, ewmaMaxDevBps: 500n, multBps: 0n, minFundDt: 1n, rootIdx } })], [rcfg.kp, m.kp]);
     return { market: m.kp.publicKey, relayCfg: rcfg.kp.publicKey, src: src.publicKey, pda };
   };
   const mkRawMarket = async (): Promise<RM> => {

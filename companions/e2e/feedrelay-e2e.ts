@@ -389,8 +389,8 @@ async function main() {
   /** independent TS re-implementation of the spec formula (specs/feed-relay.md "Lean design" + "Funding carry and crank gate") incl.
    *  r1 fixes (decay-aware average premium, carry) and the r2 fixes (FULL carry netted by sign and kept up to capHold whole units;
    *  cap gate until maxStaleness - max(1, maxStaleness/8) since fix round 3). Signed amounts are plain BigInts here (longs pay = positive), unlike the runtime's pairs.
-   *  Returns [fundSign, fundE6, rate, carryOut, owedWhole, rateSign, need, held, carrySignOut, accrual]. */
-  function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: bigint; dt: bigint; maxMove: bigint; diff: bigint; empty: boolean; carry?: bigint; carrySign?: number; maxStal?: bigint; minFundDt?: bigint; priceUnchanged?: boolean }): [number, bigint, bigint, bigint, bigint, number, bigint, boolean, number, bigint] {
+   *  Returns [fundSign, fundE6, rate, carryOut, owedWhole, rateSign, need, held, carrySignOut, accrual, trackLim, fits, pCap, capHold, holdDt]. */
+  function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: bigint; dt: bigint; maxMove: bigint; diff: bigint; empty: boolean; carry?: bigint; carrySign?: number; maxStal?: bigint; minFundDt?: bigint; priceUnchanged?: boolean }): [number, bigint, bigint, bigint, bigint, number, bigint, boolean, number, bigint, boolean, boolean, bigint, bigint, bigint] {
     const stored = a.prem === 0n ? PREM_ZERO : a.prem, dead = (a.fundingCfg >> 16n) & 0xffffn, base = a.fundingCfg & 0xffffn, cap = ((a.fundingCfg >> 32n) & 0xffffn) * 100n, S = (a.fundingCfg >> 48n) & 0xffffn;
     const pos = stored >= PREM_ZERO; let abs = pos ? stored - PREM_ZERO : PREM_ZERO - stored;
     // Core decays the premium linearly over S slots at the END of each update; the relay charges the time-weighted average over the elapsed dt
@@ -417,11 +417,17 @@ async function main() {
     const keepW = oW - f < keepMax ? oW - f : keepMax;
     const carryOut = active ? keepW * FUND_D + oF : 0n;
     const cW = cIn / FUND_D, need = oW > cW ? oW - cW : 0n;
-    const capHeld = a.dt < holdDt && rem > 0n && pCap <= rem && pCap < need && capHold > 0n;
+    // fix round 6 (council r6 veto, #2, #4): the hold needs the source within one reserved step (`!trackLim`; the reserved step is
+    // min(dist, room), so dist >= room <=> the mark moved the whole room), the next slot to fit (2 pCap(dt+1) <= maxAllowed at the full
+    // clamp) and Core's cap below 256 units; a crank before holdDt that moves nothing and pays nothing while funding is owed is refused (no-op)
+    const reserve = reserveOf(pCap, oW, maxAllowed), room = maxAllowed > reserve ? maxAllowed - reserve : 0n, trackLim = a.diff >= room;
+    const maxFull = (a.oldP * a.maxMove) / 10_000n, dtNext = dtCap < 720_000n ? dtCap + 1n : dtCap, fits = (a.oldP * (cap * dtNext)) / FUND_D <= maxFull >> 1n;
+    const noopHeld = a.dt < holdDt && (a.priceUnchanged ?? false) && f === 0n && o !== 0n;   // only while funding is owed (netted carry != 0)
+    const capHeld = a.dt < holdDt && !trackLim && fits && pCap < 256n && rem > 0n && pCap <= rem && pCap < need && capHold > 0n;
     // fix round 4 (council r4 #2): a halved dt = 1 crank is refused unless Core's cap pays its new whole units (no exemption)
     const halvedHeld = a.dt === 1n && a.maxMove > 1n && a.dt < holdDt && (pCap < rem ? pCap : rem) < need;
-    const held = (a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || capHeld || halvedHeld;
-    return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr];
+    const held = (a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld;
+    return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr, trackLim, fits, pCap, capHold, holdDt];
   }
   const eqOfP = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
   /** settle both legs to the current K index (funding is applied lazily) and return both equities */
@@ -524,8 +530,8 @@ async function main() {
     await expectFail("FR-H1.crank-halted", [crankR(m)], [], RERR.halted, "Crank while halted: no CPI, Core's mark is not touched");
     check("FR-H1.core-untouched", parseMarket(await acct(m.MKT)).lastOracleSlot === post.lastOracleSlot, `lastOracleSlot still ${post.lastOracleSlot}`);
     await send([setHalt(RP, { cfg: m.CFG, guardian: guardian.publicKey, halt: false })], [guardian]);
-    await send([crankR(m)], []);
-    check("FR-H1.unhalt-resumes", parseMarket(await acct(m.MKT)).lastOracleSlot > post.lastOracleSlot, "after unhalt Crank lands again");
+    const heldU = await crankLand(m);   // round 6: a flat crank owing a carry fraction that pays 0 waits (971) until it pays or holdDt
+    check("FR-H1.unhalt-resumes", parseMarket(await acct(m.MKT)).lastOracleSlot > post.lastOracleSlot, `after unhalt Crank lands again (${heldU} no-op attempt(s) held first)`);
     // RED rows on this mode-1 relay
     await expectFail("FR-R1.push-on-mode1", [push(RP, { cfg: m.CFG, feed: FEED, source: m.srcK.publicKey })], [], RERR.wrongMode, "Push (mode-0 op) on a mode-1 cfg");
     await expectFail("FR-R2.crank-on-mode0", [crank(RP, { cfg: CFG, market: MKT, source: src.publicKey, relayPda: m.pda, percolator: P })], [], RERR.wrongMode, "Crank on a mode-0 cfg");
@@ -689,13 +695,16 @@ async function main() {
     const mk = async () => { const m = await relay1Market({ fundingCfg: packFund(0n, 100n, 100n), mult: 10_000n }); await send(m.ixs, m.signers); await send([crankR(m)], []);
       const pr = await newPair(); await send([crankR(m), trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]); return m; };
     const A = await mk(); const aStart = parseMarket(await acct(A.MKT)).lastOracleSlot;
-    for (let i = 0; i < 12; i++) { await waitUntilSlot(parseMarket(await acct(A.MKT)).lastOracleSlot + 1n); await send([crankR(A)], []); }
+    // round 6 (council r6 #4): a flat crank that would pay no whole unit while funding is owed is refused (971) until one is owed; the keeper
+    // retries every slot (crankLand), so this is still an every-slot payer and must still collect the formula
+    let heldA = 0;
+    for (let i = 0; i < 12; i++) { await waitUntilSlot(parseMarket(await acct(A.MKT)).lastOracleSlot + 1n); heldA += await crankLand(A); }
     const aEnd = parseMarket(await acct(A.MKT)).lastOracleSlot, cA = parseRelayCfg(await acct(A.CFG)), paidA = cA.cumFundE6, span = aEnd - aStart;
     const B = await mk(); const bStart = parseMarket(await acct(B.MKT)).lastOracleSlot;
     await waitUntilSlot(bStart + span); await send([crankR(B)], []);
     const bEnd = parseMarket(await acct(B.MKT)).lastOracleSlot, cB = parseRelayCfg(await acct(B.CFG)), paidB = cB.cumFundE6, spanB = bEnd - bStart;
     const idealA = (100_000_000n * 100n * span) / FUND_D, idealB = (100_000_000n * 100n * spanB) / FUND_D;
-    check("FR-K1.per-slot-cranks-collect-formula", paidA === idealA && idealA > 0n && cA.fundCarry === (100_000_000n * 100n * span) % FUND_D, `${span} slots of 1-slot cranks at 100 E6/8h: collected ${paidA} atoms/unit == floor(formula) ${idealA}; carry ${cA.fundCarry} == formula remainder (the reviewed ELF collected 0)`);
+    check("FR-K1.per-slot-cranks-collect-formula", paidA === idealA && idealA > 0n && cA.fundCarry === (100_000_000n * 100n * span) % FUND_D, `${span} slots of every-slot cranks (12 landed, ${heldA} no-op attempts refused) at 100 E6/8h: collected ${paidA} atoms/unit == floor(formula) ${idealA}; carry ${cA.fundCarry} == formula remainder (the reviewed ELF collected 0)`);
     check("FR-K1.chunked-collects-formula", paidB === idealB && cB.fundCarry === (100_000_000n * 100n * spanB) % FUND_D, `one crank after ${spanB} slots: collected ${paidB} == floor(formula) ${idealB}; per-slot total == chunked total for equal spans`);
   }
   // FR-CAD / FR-K3 (council r1 #1 + r2 #1, "frequent cranks zero funding once Core's per-update cap binds"): cranks are attempted every

@@ -25,6 +25,9 @@
 #  LtvNoSrcAge    = no canonical bound on the relay's maxSourceAge                                -> S3 lands (RED)
 #  LtvNoSrcConf   = no canonical bound on the relay's maxConfBps                                  -> S4 lands (RED)
 #  LtvNoDialAuth  = InitVault does not pin the RC's riskAuth to the root's dialAuth               -> S5 lands (RED)
+# v4 (lane lean-feedrelay-fix6, council lean-feedrelay-r6 #5), killed by ci/check-ltv-relay-native.lean and ci/check-identity-rule.lean:
+#  LtvNoRelayVer       = checkRelayOracle accepts any relay cfg version                         -> native V2 / V4 cases, term check
+#  LtvRelaySwitchboard = checkRelayOracle accepts a Switchboard relay again (the v3 set)        -> native SB case, term check
 # Usage: ./make-variants-ltv.sh   (builds build/ltv_<variant>.so, logs/elf-ltv-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 mkdir -p Companions/Variants build logs
@@ -57,10 +60,13 @@ variant('LtvDeadFloor', [("  let fl ← floorNeed (← liveClaim c (← getS cDa
 variant('LtvNoImCushion', [("  let need ← checkedAdd64 fl (← PortfolioHeader.get_totalIm lpData)\n","  let need := fl -- (mutant: no IM cushion)\n")])
 variant('LtvNoSrcOwner', [("  SolanaM.require (ok0 || ok1 || ok2) LErr.badSource\n","  let _ := ok0 || ok1 || ok2 -- (mutant: source owner not on the allowlist is accepted)\n")])
 variant('LtvNoGuardian', [("  requireKeyEq (rData + FeedRelay.CfgOff.guardian) (rt + RootOff.oracleGuardian) LErr.badGuardian\n","  -- (mutant: any relay guardian)\n")])
-variant('LtvNoSrcAge', [("  SolanaM.require (age >= 1 && age <= (if sType == OracleAdapter.FEED_PYTH_V2 then CANON_MAX_AGE_SECS else CANON_MAX_AGE_SLOTS)) LErr.badTerms\n","  let _ := age -- (mutant: any source age)\n")])
+variant('LtvNoSrcAge', [("  SolanaM.require (age >= 1 && age <= CANON_MAX_AGE_SECS) LErr.badTerms   -- v4: Pyth only (publish-time seconds)\n","  let _ := age -- (mutant: any source age)\n")])
+variant('LtvNoRelayVer', [("  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.version) == FeedRelay.RELAY_VERSION) LErr.badRelayVer\n","  -- (mutant: any relay cfg version)\n")])
+variant('LtvRelaySwitchboard', [("  SolanaM.require (FeedRelay.relayAcceptsType sType) LErr.badSource\n","  SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2 || sType == OracleAdapter.FEED_SWITCHBOARD) LErr.badSource -- (mutant: the v3 set)\n")])
 variant('LtvNoSrcConf', [("  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.badTerms\n","  -- (mutant: any source confidence)\n")])
 variant('LtvNoDialAuth', [("  requireKeyEq (rData + 136) (rt + RootOff.dialAuth)       LErr.badDialAuth\n","  -- (mutant: any RC dial authority)\n")])
 PY
+[ "${GEN_ONLY:-0}" = 1 ] && exit 0   # GEN_ONLY=1: write Companions/Variants/Ltv*.lean only (no ELF builds)
 if [ -z "${ONLY:-}" ]; then : > logs/elf-ltv-variants.log; fi
 for v in ${ONLY:-LtvSeniorFirst LtvNoCover LtvNoJrFloor LtvNoCooldown LtvNoFresh LtvNoOutside LtvNoOwner LtvNoImpaired LtvNoMinJunior LtvNoWorseOf LtvNoLpAuthPin LtvNoRootPin LtvNoUpgradeAuth LtvNoRelayPin LtvNoPostOracle LtvNoOracleAge LtvDeadFloor LtvNoImCushion LtvNoSrcOwner LtvNoGuardian LtvNoSrcAge LtvNoSrcConf LtvNoDialAuth}; do
   n=ltv_$(echo ${v#Ltv} | tr A-Z a-z)

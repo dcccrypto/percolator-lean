@@ -23,7 +23,7 @@ import * as rc from "../client/risk.js";
 import { RC_CFG_SIZE, deriveRcPda, Dials, RERR } from "../client/risk.js";
 import * as ltv from "../client/ltv.js";
 import { LERR, LTV_CFG_SIZE, SHARE_SIZE, ROOT_SIZE, deriveLtvPda, parseLtvCfg, parseShare, juniorVal, programDataOf, assertRelayPinned, lpExitHeadroom, syncStaleRecords, assertDialAuthority } from "../client/ltv.js";
-import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda } from "../client/feedrelay.js";
+import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda, initRoot, registerSource, derivePushFeed } from "../client/feedrelay.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
@@ -36,6 +36,9 @@ const V = { dex: DEX, mint: MINT, vault: VAULT };
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
 const U = 1_000_000n;
 const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
+// FeedRelay v3: a Pyth source is the push-oracle PDA [shard, feed id] of MOCK_PUSH, registered in the relay root by the registrar (pattern of feedrelay-longrun-e2e.ts)
+const MOCK_PUSH = Keypair.generate().publicKey, relayRegistrar = Keypair.generate();
+let nextShard = 1, relayRegCount = 0;
 
 type Row = { id: string; ok: boolean; detail: string };
 const rows: Row[] = [];
@@ -102,15 +105,19 @@ async function main() {
 
   const params = { initPrice: 100_000_000n, imBps: 3000n, mmBps: 1500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 150n, maxOi: 10_000_000_000n, maxStaleness: 9000n, minMm: 1_000_000n, rewardRecipient: feeSink.publicKey };
   const prob = marketParamsProblem(params as any); if (prob) throw new Error(`market params: ${prob}`);
+  // FeedRelay v3: one relay root per run (identity root): the registrar registers each source; Pyth source owner = MOCK_PYTH
+  await send([initRoot(FR, { authority: funder.publicKey, registrar: relayRegistrar.publicKey, pythPushProg: MOCK_PUSH, ownerPyth: MOCK_PYTH })], []);
   type RM = { market: PublicKey; relayCfg: PublicKey; src: PublicKey; pda: PublicKey };
   type RelayOpts = { alpha?: bigint; maxStaleness?: bigint; srcOwner?: PublicKey; guardian?: PublicKey; maxSourceAge?: bigint; maxConfBps?: bigint };
   const mkRelayMarket = async (o: RelayOpts = {}): Promise<RM> => {
-    const rcfg = await newAcct(FR, RELAY_CFG_SIZE), m = await newAcct(P, MARKET_SIZE), src = Keypair.generate();
+    const rcfg = await newAcct(FR, RELAY_CFG_SIZE), m = await newAcct(P, MARKET_SIZE);
+    const shard = nextShard++; const [srcKey, srcBump] = derivePushFeed(MOCK_PUSH, shard, FEED_ID); const src = { publicKey: srcKey };
     const [pda, bump] = deriveRelayPda(FR, rcfg.kp.publicKey); const px = params.initPrice;
     await writeSource(src.publicKey, px, o.srcOwner ?? MOCK_PYTH);
+    const rootIdx = relayRegCount; await send([registerSource(FR, { registrar: relayRegistrar.publicKey, source: src.publicKey, sourceType: SOURCE_PYTH_V2, shard, bump: srcBump })], [relayRegistrar]); relayRegCount++;
     await send([rcfg.ix, m.ix, createMarket(P, { dex: DEX, market: m.kp.publicKey, mint: MINT, oracleAuth: pda, params: { ...params, initPrice: px, maxStaleness: o.maxStaleness ?? params.maxStaleness } }),
       initRelay(FR, { cfg: rcfg.kp.publicKey, percolator: P, source: src.publicKey, guardian: o.guardian ?? oracle.publicKey, feedOrMarket: m.kp.publicKey,
-        params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: o.maxSourceAge ?? 60n, maxConfBps: o.maxConfBps ?? 50n, feedId: FEED_ID, pdaBump: bump, ewmaAlphaBps: o.alpha ?? 5000n, ewmaMaxDevBps: 500n, multBps: 0n, minFundDt: 0n } })], [rcfg.kp, m.kp]);
+        params: { sourceType: SOURCE_PYTH_V2, mode: 1, maxSourceAge: o.maxSourceAge ?? 60n, maxConfBps: o.maxConfBps ?? 50n, feedId: FEED_ID, pdaBump: bump, ewmaAlphaBps: o.alpha ?? 5000n, ewmaMaxDevBps: 500n, multBps: 0n, minFundDt: 1n, rootIdx } })], [rcfg.kp, m.kp]);
     return { market: m.kp.publicKey, relayCfg: rcfg.kp.publicKey, src: src.publicKey, pda };
   };
   const mkRawMarket = async (): Promise<RM> => {
@@ -165,6 +172,16 @@ async function main() {
   };
   const clientRefuses = async (M: RM) => { try { assertRelayPinned((await acct(M.relayCfg)) as Buffer, policy); return null; } catch (e: any) { return String(e.message); } };
 
+  // helpers for relay-cfg copies (surfnet_setAccount): a fresh account owned by the relay program holding a live cfg's bytes with a field changed
+  const setAcct = async (k: PublicKey, data: Buffer, owner: PublicKey) => {
+    const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "surfnet_setAccount",
+      params: [k.toBase58(), { lamports: Number(await rentFor(data.length)), data: data.toString("hex"), owner: owner.toBase58(), executable: false }] }) });
+    const j: any = await r.json(); if (j.error) throw new Error(`surfnet_setAccount: ${JSON.stringify(j.error)}`);
+  };
+  // in place (same key, PDA chain intact): the cfg the vault sees is the live relay's, so only the changed byte can refuse it (a copy at a new key would hit verifyPda3, 1058)
+  const cfgRewrite = async (M: RM, byte: number, val: number) => {
+    const live = Buffer.from((await acct(M.relayCfg)) as Buffer); const was = live[byte]; live[byte] = val; await setAcct(M.relayCfg, live, FR); return { k: M.relayCfg, was };
+  };
   // ================= S: the relay's source is pinned (r2 #1 HIGH). Every block builds its own market + relay.
   { const M = await mkRelayMarket();
     let ok = false, why = "";
@@ -172,10 +189,13 @@ async function main() {
     check("S0.canonical-source-and-guardian-lands", ok, `relay: source owned by the allowlisted program (entry 2 of 3), guardian = the root's: InitVault ${ok ? "landed" : why}`);
     const c = await clientRefuses(M); check("S0b.client-accepts-canonical-relay", c === null, `assertRelayPinned: ${c ?? "accepted"}`); }
   const evil = Keypair.generate().publicKey; // the creator's own program id: any account it owns can look like a Pyth price account
-  { const M = await mkRelayMarket({ srcOwner: evil });
-    await badInit("S1.self-owned-source-refused", M, { allowOutside: true }, LERR.badSource,
+  // FeedRelay v3 cannot be initialised on a source the relay root does not pin (RegisterSource refuses a foreign owner with 975), and the owner
+  // check in LTV runs after verifyPda3, so the self-owned-source relay is the live v3 cfg (same key, PDA chain intact) rewritten in place with
+  // its pinned sourceOwner (bytes 104..136) = the creator's program id.
+  { const M = await mkRelayMarket(); const live = Buffer.from((await acct(M.relayCfg)) as Buffer); evil.toBuffer().copy(live, 104); await setAcct(M.relayCfg, live, FR); const M1 = M;
+    await badInit("S1.self-owned-source-refused", M1, { allowOutside: true }, LERR.badSource,
       `allowOutside vault whose relay source is a Pyth-format account owned by ${evil.toBase58().slice(0, 6)}… (creator's own program): the creator would set the mark, smoothed only by the EWMA`);
-    const c = await clientRefuses(M); check("S1b.client-refuses-self-owned-source", c !== null && /allowlist/.test(c), `assertRelayPinned: ${c ?? "ACCEPTED"}`); }
+    const c = await clientRefuses(M1); check("S1b.client-refuses-self-owned-source", c !== null && /allowlist/.test(c), `assertRelayPinned: ${c ?? "ACCEPTED"}`); }
   { const M = await mkRelayMarket({ guardian: eve.publicKey });
     await badInit("S2.foreign-guardian-refused", M, { allowOutside: true }, LERR.badGuardian, "relay whose guardian (the halt key) is a creator-held key, not the root's oracle guardian");
     const c = await clientRefuses(M); check("S2b.client-refuses-foreign-guardian", c !== null && /guardian/.test(c), `assertRelayPinned: ${c ?? "ACCEPTED"}`); }
@@ -192,6 +212,13 @@ async function main() {
     const rcBytes = (await acct((await mkRc(M.market, Keypair.generate().publicKey, RP, eve.publicKey)).cfg)) as Buffer; let msg = "";
     try { assertDialAuthority(rcBytes, policy); } catch (e: any) { msg = String(e.message); }
     check("S5b.client-refuses-foreign-dial-authority", /not the protocol/.test(msg), `assertDialAuthority: ${msg.slice(0, 90) || "ACCEPTED"}`); }
+
+  // ================= V: LTV v4 refuses a FeedRelay cfg that is not the v3 layout / not a Pyth V2 source (1124 / 1120). The live v3 cfg is rewritten in place
+  // (same key, so verifyPda3 and every later check see the real relay) with one byte changed: the version or source-type check is the only thing that can refuse it.
+  { const M = await mkRelayMarket(); const { k, was } = await cfgRewrite(M, 4, 2);
+    await badInit("V1.relay-cfg-v2-refused", M, { allowOutside: true, relayCfg: k }, LERR.badRelayVer, `the live relay cfg (version byte was ${was}) rewritten in place with byte 4 = 2 (the old relay layout, no relay root): InitVault must refuse`); }
+  { const M = await mkRelayMarket(); const { k, was } = await cfgRewrite(M, 5, 3);
+    await badInit("V2.relay-switchboard-refused", M, { allowOutside: true, relayCfg: k }, LERR.badSource, `the live relay cfg (sourceType was ${was}) rewritten in place with byte 5 = 3 (Switchboard): InitVault must refuse (only Pyth V2 sources are canonical)`); }
 
   // ================= shared helpers for the RC-routed rows
   const coreOf = (v: VT) => ({ percolator: P, dex: DEX, lpPortfolio: v.rc.lp, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID });

@@ -10,8 +10,10 @@ grep -q "refinement   : CERTIFIED" /tmp/elf-feedrelay.log || { echo "FAIL: FeedR
 shasum -a 256 -c ci/feedrelay-elf-hashes.txt
 H=$(cut -c1-64 ci/feedrelay-elf-hashes.txt)
 while read -r d; do [ -z "$d" ] && continue
-  [ -f "$d/relay-elf.sha256" ] && [ -f "$d/03-feedrelay-e2e.txt" ] || { echo "FAIL: evidence $d missing"; exit 1; }
+  # fix round 6: a main (03-feedrelay-e2e.txt) or long-run (03-feedrelay-longrun-e2e.txt) run
+  t=""; for f in "$d"/03-feedrelay-e2e.txt "$d"/03-feedrelay-longrun-e2e.txt; do [ -f "$f" ] && { t=$f; break; }; done
+  [ -f "$d/relay-elf.sha256" ] && [ -n "$t" ] || { echo "FAIL: evidence $d missing"; exit 1; }
   grep -q " $H " "$d/relay-elf.sha256" || { echo "FAIL: $d was not produced with the pinned relay ELF $H"; exit 1; }
-  tail -1 "$d/03-feedrelay-e2e.txt" | grep -qE "^FEEDRELAY E2E: [0-9]+ ok / 0 failed$" || { echo "FAIL: $d has failing rows"; exit 1; }
-  echo "evidence ok: $d ($(tail -1 $d/03-feedrelay-e2e.txt))"
+  tail -1 "$t" | grep -qE "^FEEDRELAY E2E: [0-9]+ ok / 0 failed$" || { echo "FAIL: $d has failing rows"; exit 1; }
+  echo "evidence ok: $d ($(basename $t): $(tail -1 $t))"
 done < ci/feedrelay-evidence.txt

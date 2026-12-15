@@ -23,7 +23,7 @@ export const LERR = {
   juniorCover: 1047, notFresh: 1048, cooldown: 1049, noRequest: 1050, pendingRequest: 1051, noShares: 1052, ioMismatch: 1053,
   minJunior: 1054, badToken: 1055, zeroShares: 1056, genesis: 1057, badOracle: 1058, notAuthorized: 1059,
   /** v3: relay source owner not on the root's allowlist / source type; relay guardian != root guardian; source age / confidence terms. */
-  badSource: 1120, badGuardian: 1121, badTerms: 1122, badDialAuth: 1123,
+  badSource: 1120, badGuardian: 1121, badTerms: 1122, badDialAuth: 1123, badRelayVer: 1124,
 } as const;
 export const CANON_MAX_AGE_SECS = 60n, CANON_MAX_AGE_SLOTS = 150n, CANON_MAX_CONF_BPS = 200n;
 

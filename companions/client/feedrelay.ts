@@ -23,7 +23,7 @@ export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;
 export const minFundDtOk = (minFundDt: bigint, maxStaleness: bigint): boolean => minFundDt >= 1n && minFundDt <= maxStaleness / 2n;
 /** Fix round 4 (council r4 #2): a crank at dt = 1 (Core halves the price-move budget) is refused (tooSoon 971) unless Core's per-update cap pays
  *  all its new whole funding units; a keeper retries one slot later (dt = 2 has the full clamp). At rate = cap the hold is the steady state:
- *  most every-slot attempts are refused, the mark updates about once per `holdSlots` and can sit up to one Core clamp step off the source.
+ *  (round 5: most every-slot attempts were refused at rate = cap; round 6 ends a hold as soon as the source is one reserved step away).
  *  Fix round 5 (council r5 #1): the price step leaves room for the funding (the relay pulls the target back by `min(pCap, owedWhole)` atoms), so the
  *  landing crank pays what Core's cap allows instead of being starved by a full-clamp price step. */
 /** Crank hold window (fix round 3, `holdDtOf`): a crank whose new whole funding units Core's per-update cap cannot pay is refused
@@ -37,17 +37,26 @@ export const coreFundCapUnits = (oldP: bigint, maxFundE6: bigint, dt: bigint): b
 export const fundingGapSlots = (oldP: bigint, maxFundE6: bigint): bigint => {
   const d = oldP * maxFundE6; return d === 0n ? 0n : (FUND_CARRY_DEN + d - 1n) / d;
 };
-/** Where a market sits for funding (fix rounds 3 and 5; Lean `band_now_held`, `capHold_zero_no_pay`, `fundRunB_gap_le`), in units, with `G = fundingGapSlots`:
- *  "pays"       - G = 1: Core's cap pays a unit on every slot; the relay sends everything Core allows (reserve in the price step), the only
- *                 residual is the stated per-landing one below;
- *  "held"       - 1 < G <= holdSlots: the relay holds a crank until Core can pay its new units and pays them, as long as the source stays within
- *                 ONE Core clamp step (maxMove) for G slots. A source that moves faster (`maxMove / G` per slot or more) makes the landing crank use
- *                 the whole move budget at a gap Core's cap pays 0 for: that funding is not paid (Core-inherent; the price keeps priority). Measured:
- *                 $1 at a 5 bps cap (G = 144) with a +-1 bp/slot walk collects about 0;
- *  "residual"   - holdSlots < G <= maxStaleness: Core pays a unit only on gaps in (holdSlots, maxStaleness]; a frequent cranker pre-empts them:
- *                 any cadence collects 0 (accepted, Core-inherent: closing it would leave about one slot before Core's Op 14 wind-down);
- *  "unfundable" - G > maxStaleness: Core's own cap pays 0 on every allowed gap.
- *  A launcher / UI should refuse or label every term set that is not "pays", and for "held" show the trend limit `maxMove / G` bps per slot. */
+/** Fix round 6 (council r6 veto, #2): the relay holds a crank (tooSoon 971) only while the source is within one reserved clamp step of the mark,
+ *  the next slot still fits (`2 * pCap(dt + 1) <= maxAllowed`) and Core's cap over the gap is below `HOLD_UNITS` whole units. A crank whose
+ *  source is a whole reserved step away always lands (Core's dt = 1 half clamp may delay it one slot), so with an every-slot keeper the mark
+ *  stays within one clamp step plus one slot of source movement of the source (Lean `trk_run_bound`). A crank that would neither move the price
+ *  nor pay a whole unit while funding is owed is refused before `holdSlots` (`gate_noop_refused`): keepers retry it later. A market that owes
+ *  nothing (empty, funding off) keeps the `minFundDt` rule. */
+export const HOLD_UNITS = 256n;
+/** Where a market sits for funding (fix rounds 3, 5 and 6; Lean `pCap_zero_below_G`, `pCap_unfundable`, `held_landing_grow`), in units, with
+ *  `G = fundingGapSlots` (Core pays a whole unit only on an update at least G slots after the previous one, whoever sends it):
+ *  "pays"       - G = 1: Core's cap pays a unit every slot; the relay sends everything Core allows (reserve in the price step); a landing leaves at
+ *                 most one unit unpaid, and only an exempt one (tracking / heartbeat / fit / >= 256 units) can;
+ *  "held"       - 1 < G <= holdSlots: the relay holds a crank until Core can pay its new units, but only while the source stays within one
+ *                 reserved clamp step. A source that leaves that band in fewer than G slots lands at a gap Core pays 0 for: that funding is not
+ *                 collected. This is the RELAY's choice (price priority), not Core-inherent: a patient keeper updating every G slots would collect
+ *                 it with a G-slot-stale mark. See `fundingTrackingPriority`;
+ *  "residual"   - holdSlots < G <= maxStaleness: Core would pay on a gap in [G, maxStaleness], but the relay's heartbeat window opens at holdSlots < G
+ *                 and a crank landing there pays 0 and resets the gap. Also the relay's choice (freshness before Op 14), not Core-inherent: a keeper
+ *                 that waits until dt >= G collects;
+ *  "unfundable" - G > maxStaleness: no update Core accepts before its Op 14 wind-down pays a unit (Core-inherent, `pCap_unfundable`).
+ *  A launcher / UI should refuse or label every term set that is not "pays"; for "held" show `fundingTrendLimitBps`. */
 export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: bigint): "pays" | "held" | "residual" | "unfundable" {
   const g = fundingGapSlots(oldP, maxFundE6);
   if (g === 1n) return "pays";
@@ -55,13 +64,20 @@ export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: big
   return coreFundCapUnits(oldP, maxFundE6, maxStaleness) > 0n ? "residual" : "unfundable";
 }
 /** The fastest steady source drift (bps of the price per slot) that still lets the relay land a crank at a gap where Core's cap pays a unit: one Core clamp step
- *  (`maxMoveBps`) over the `G` slots Core needs (`fundingGapSlots`). A source that drifts faster makes the landing crank use the whole move budget at a gap Core pays 0
- *  for (the "held" case above); a launcher / UI should compare it with the realistic per-slot drift of the market's source. 0 when Core never pays (G = 0). */
+ *  (`maxMoveBps`) over the `G` slots Core needs (`fundingGapSlots`). A source that drifts faster makes the relay land at a gap Core pays 0 for (tracking priority,
+ *  above). 0 when Core never pays (G = 0). */
 export const fundingTrendLimitBps = (maxMoveBps: bigint, g: bigint): number => (g === 0n ? 0 : Number(maxMoveBps) / Number(g));
-/** The units the relay may leave unpaid over a run (Lean `fundRunB_gap_le`, `reserved_landing_grow`, `holdover_count_le`): at most the start carry plus ONE unit per landing
- *  that follows a gap of at least `holdSlots` (Core pays floor(a) per update), i.e. `floor(slots / holdSlots)` over `slots` slots, plus the units of landings
- *  at a gap where Core's cap pays 0 (the "held" trend case above). The mark may lag Core's clamped target by at most `min(pCap, owedWhole)` atoms. */
-export const fundingGapBound = (slots: bigint, maxStaleness: bigint): bigint => { const h = holdSlots(maxStaleness); return h === 0n ? 0n : slots / h; };
+/** Fix round 6 (council r6 #3): true when the relay's price priority can zero funding on a moving source: Core needs G > 1 slots per unit and the
+ *  trend it can follow while paying, `maxMoveBps / G`, is below 1 bp per slot (a +-1 bp/slot walk then collects about 0-25%, sim Z1/Z2). */
+export const fundingTrackingPriority = (oldP: bigint, maxFundE6: bigint, maxMoveBps: bigint): boolean => {
+  const g = fundingGapSlots(oldP, maxFundE6); return g > 1n && fundingTrendLimitBps(maxMoveBps, g) < 1;
+};
+/** The units the relay may leave unpaid over a run of landed cranks (Lean `fundRunB_gap_le`, `held_landing_grow`; spec "Exact residual" 2): the start
+ *  carry's whole units plus ONE unit per lossy landing (a landing that was exempt from the hold: tracking, heartbeat, fit, >= 256 units, capHold = 0
+ *  or pCap = 0). A gated landing leaves nothing unpaid. Heartbeat landings are at most `fundingHeartbeatLandings`. */
+export const fundingGapBound = (lossyLandings: bigint, startCarryUnits = 0n): bigint => lossyLandings + startCarryUnits;
+/** At most `floor(slots / holdSlots)` landings over `slots` slots follow a gap of at least `holdSlots` (`holdover_count_le`). */
+export const fundingHeartbeatLandings = (slots: bigint, maxStaleness: bigint): bigint => { const h = holdSlots(maxStaleness); return h === 0n ? 0n : slots / h; };
 /** Funding carry denominator: `POS_SCALE * SLOTS_PER_8H` (Core units). `fundCarry / FUND_CARRY_DEN` = carried whole units
  *  (at most Core's cap over the hold window), `fundCarry % FUND_CARRY_DEN` = the fraction. */
 export const FUND_CARRY_DEN = 1_000_000n * 72_000n;
@@ -141,7 +157,9 @@ export function setHalt(rp: PublicKey, a: { cfg: PublicKey; guardian: PublicKey;
   return new TransactionInstruction({ programId: rp, keys: [w(a.cfg), r(a.guardian, true)], data: Buffer.from([2, a.halt ? 1 : 0]) });
 }
 
-/** Op 3 (mode 1, permissionless): price + premium funding CPI into Core UpdateOracle. v2: account 5 is the relay root. */
+/** Op 3 (mode 1, permissionless): price + premium funding CPI into Core UpdateOracle. v2: account 5 is the relay root.
+ *  A crank can be refused by design (tooSoon 971: holds, the dt = 1 rule, and since round 6 a price-unchanged crank that would pay 0 while
+ *  funding is owed). A refused crank fails its whole transaction, so send it on its own (keeper) and never bundle it into a user's trade. */
 export function crank(rp: PublicKey, a: { cfg: PublicKey; market: PublicKey; source: PublicKey; relayPda: PublicKey; percolator: PublicKey; root?: PublicKey }) {
   return new TransactionInstruction({ programId: rp,
     keys: [w(a.cfg), w(a.market), r(a.source), r(a.relayPda), r(a.percolator), r(a.root ?? deriveRelayRoot(rp)[0])], data: Buffer.from([3]) });

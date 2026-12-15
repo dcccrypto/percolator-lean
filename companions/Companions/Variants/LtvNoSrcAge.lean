@@ -1,5 +1,7 @@
 /-
-  Companions.LongTailVault (LTV) v3 (council lean-ltv-r2 fixes; v2 = fd21cd5, ELF e171a6e3; v1 = fdf188a, ELF ef20e485)
+  Companions.LongTailVault (LTV) v4 (FeedRelay fix round 6, council lean-feedrelay-r6 #5: `checkRelayOracle` requires the relay's
+  current cfg version (1124) and a Pyth source (1120), the relay's own accepted set; v3 = council lean-ltv-r2 fixes, ELF 1961ea2c;
+  v2 = fd21cd5, ELF e171a6e3; v1 = fdf188a, ELF ef20e485)
   The creator-junior / senior waterfall over the RiskController-owned long-tail LP portfolio, as a thin
   companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md §5.2.
 
@@ -34,7 +36,7 @@
   - Shares are receipt accounts (`ShareAcct`, program-owned), not an SPL mint: nothing on the money path needs a token CPI.
   - Not built (spec §5.2): rescue (impaired deposits at NAV) and capacity bonds; v2 refuses senior deposits while V < C.
 
-  Instructions (1-byte opcode), error band 1040-1059 (+ v3 1120-1123), events 161-169. v2 appends accounts at the END of v1 lists:
+  Instructions (1-byte opcode), error band 1040-1059 (+ v3 1120-1123, v4 1124), events 161-169. v2 appends accounts at the END of v1 lists:
   0 InitVault      `[cfg(W,S fresh 320 B), payer(S), percProg, dex, mkt, lpPfl, rcProg, rcfg, ltvPda, root, relayCfg]`
                    data `[0, bump, allowOutside, pad5, cooldown@8, floorBps@16, minJunior@24, juniorOwner@32(32)]` (64 B)
   1 DepositSenior  `[cfg(W), holder(W; fresh 128 B signs on first use), depositor(S), depositorTok(W), percProg, dex(W), lpPfl(W),
@@ -111,10 +113,11 @@ namespace LErr
   def badOracle      : UInt64 := 1058 -- v2: market not priced by a smoothed FeedRelay (mode 1) of the pinned relay program
   def notAuthorized  : UInt64 := 1059 -- v2: InitRoot not signed by this program's upgrade authority
   -- v3 band extension 1120-1129 (1040-1059 is full; 1060-1119 belong to other companions)
-  def badSource      : UInt64 := 1120 -- v3: the relay's pinned source owner is not on the root's allowlist / source type not Pyth V2 or Switchboard
+  def badSource      : UInt64 := 1120 -- v3: the relay's pinned source owner is not on the root's allowlist / (v4) source type not Pyth V2
   def badGuardian    : UInt64 := 1121 -- v3: the relay's guardian is not the root's oracle guardian
   def badTerms       : UInt64 := 1122 -- v3: relay source age / confidence terms outside the canonical bounds
   def badDialAuth    : UInt64 := 1123 -- v3 (r2 #4): the RC's riskAuth (dial setter) is not the root's dialAuth
+  def badRelayVer    : UInt64 := 1124 -- v4 (FeedRelay fix round 6, council lean-feedrelay-r6 #5): relay cfg version is not FeedRelay.RELAY_VERSION
 end LErr
 
 /-! ### Exact byte offsets: `LtvCfg` (320 B) -/
@@ -338,7 +341,7 @@ theorem liveClaim_par (c : Nat) (h : DEAD ≤ c) : liveClaimN c c = c - DEAD := 
   unfold liveClaimN
   have hc : c ≠ 0 := by unfold DEAD at h; omega
   have hpos : 0 < c := Nat.pos_of_ne_zero hc
-  rw [if_neg hc, Nat.mul_div_cancel DEAD hpos, Nat.min_eq_right h]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hc), Nat.mul_div_cancel DEAD hpos, Nat.min_eq_right h]
 
 /-- Waterfall state (Nat): `v` = V, `c` = C, `s` = S (incl. dead), `held` = live shares of all holders (free + pending). -/
 structure LtvSt where
@@ -402,7 +405,7 @@ theorem ltvStep_inv (fl mj : Nat) (st : LtvSt) (op : LtvOp) (h : ltvInv st) : lt
       by_cases hs : st.s = 0
       · have hc : st.c = 0 := by omega
         have hheld : st.held = 0 := ltvInv_zero h hs
-        simp only [ltvStep, hs, if_true]
+        simp only [ltvStep, hs, ite_true]
         split
         · rename_i hg
           have hd : DEAD < x := hg.2.1 trivial
@@ -570,7 +573,7 @@ theorem redeem_books_toNat (fl mj : Nat) (v c s sh reqVal nowVal claimRed : UInt
     · exact Nat.div_le_of_le_mul (Nat.mul_le_mul_right c.toNat hsS)
   have hc : (c - claimRed).toNat = c.toNat - claimRed.toNat := UInt64.toNat_sub_of_le c claimRed (UInt64.le_iff_toNat_le.mpr hclc)
   have hs : (s - sh).toNat = s.toNat - sh.toNat := UInt64.toNat_sub_of_le s sh (UInt64.le_iff_toNat_le.mpr hsS)
-  simp only [ltvStep, hheld, hpay, and_self, if_true, hc, hs, hcl]
+  simp only [ltvStep, hheld, hpay, and_self, ite_true, hc, hs, hcl]
 
 /-- The runtime decision IS the Nat guard of the state machine (no model gap on this decision). -/
 theorem jr_guards_toNat (j a need mj : UInt64) :
@@ -760,7 +763,10 @@ def allowEntry (base : Ptr) (off : UInt64) (keyPtr : Ptr) : SolanaM Bool := do
     `mkt.oracleAuth == PDA["frly", relayCfg, pdaBump]` under the relay program (same chain as Launcher v5 `checkRelayOracle`), and
     - v3: the relay's pinned `sourceOwner` is on the root's allowlist (`feedOwner0..2`, written once by the upgrade authority),
       else a creator who owns the source account's program picks the mark (1120);
-    - v3: the source type is Pyth V2 or Switchboard (1120);
+    - v4 (FeedRelay fix round 6, council lean-feedrelay-r6 #5 / G3): the relay cfg is the relay's current version (`RELAY_VERSION` = 3,
+      1124) and its source type is Pyth V2 only (1120), the relay's own accepted set (`FeedRelay.relayAcceptsType`): the relay refuses a
+      Switchboard or older cfg on every Push and Crank, so such a market would freeze. Both are checked right after the magic, before the
+      PDA chain (ci/check-ltv-relay-native.lean runs them);
     - v3: `relay.guardian == root.oracleGuardian` (the guardian holds the halt key; a creator-held guardian could freeze or
       unfreeze the mark) (1121);
     - v3: `maxSourceAge ≤ canon` and `maxConfBps ≤ 200` (1122; same bounds as Launcher v6). A Pyth source's feed id is pinned
@@ -770,6 +776,10 @@ def checkRelayOracle (rt : Ptr) (relay mkt : AccountView) (mData : Ptr) : Solana
   SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) LErr.badOracle
   let rData := AccountView.dataPtr relay
   SolanaM.require ((← loadU32 rData FeedRelay.CfgOff.magic) == FeedRelay.MAGIC_FRLY) LErr.badOracle
+  -- v4 (council lean-feedrelay-r6 #5): the relay's current cfg version and its accepted source set (Pyth push feeds only)
+  SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.version) == FeedRelay.RELAY_VERSION) LErr.badRelayVer
+  let sType ← loadU8 rData FeedRelay.CfgOff.sourceType
+  SolanaM.require (FeedRelay.relayAcceptsType sType) LErr.badSource
   SolanaM.require ((← loadU8 rData FeedRelay.CfgOff.mode) == 1) LErr.badOracle
   requireKeyEq (rData + FeedRelay.CfgOff.market) (AccountView.keyPtr mkt) LErr.badOracle
   SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.marketId) == (← Market.get_marketId mData)) LErr.badOracle
@@ -784,8 +794,6 @@ def checkRelayOracle (rt : Ptr) (relay mkt : AccountView) (mData : Ptr) : Solana
   let ok1 ← allowEntry rt RootOff.feedOwner1 own
   let ok2 ← allowEntry rt RootOff.feedOwner2 own
   SolanaM.require (ok0 || ok1 || ok2) LErr.badSource
-  let sType ← loadU8 rData FeedRelay.CfgOff.sourceType
-  SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2 || sType == OracleAdapter.FEED_SWITCHBOARD) LErr.badSource
   requireKeyEq (rData + FeedRelay.CfgOff.guardian) (rt + RootOff.oracleGuardian) LErr.badGuardian
   let age ← loadU64 rData FeedRelay.CfgOff.maxSourceAge
   let _ := age -- (mutant: any source age)
