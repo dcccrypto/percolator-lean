@@ -1,4 +1,6 @@
 /**
+ * Launcher v8 (council lean-launcher-r4 #1): MR1 = a relay-class market whose mark is off the registered source cannot be verified;
+ * MR0 = relay crank + Activate in one tx (positive control). Runs with FeedRelay fix3 (v2 cfg + relay root).
  * L2 e2e (STEER stf1): Launcher v4 + FeedRelay mode 1. A market launched through our Launcher is bound to the FeedRelay PDA as its
  * oracleAuth (the OracleAdapter path stays the default), activated by the launcher, traded to build a Core premium, and cranked by the
  * relay: funding sign and size are checked against the spec formula, Core's own K-index and Toly's CLI cap function.
@@ -53,6 +55,9 @@ async function expectFail(id: string, ixs: TransactionInstruction[], signers: Ke
     const m = /custom program error: 0x([0-9a-f]+)/i.exec(msg), got = m ? parseInt(m[1], 16) : null;
     check(id, code === null ? true : got === code, `${why}: refused with ${got ?? "non-custom error: " + msg.slice(0, 140)} (want ${code ?? "any"})`);
   }
+}
+async function trySend(ixs: TransactionInstruction[], signers: Keypair[]): Promise<string | null> {
+  try { await send(ixs, signers); return null; } catch (e: any) { return `${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`.slice(0, 400); }
 }
 async function newProgAcct(owner: PublicKey, size: number) {
   const kp = Keypair.generate();
@@ -146,13 +151,13 @@ async function main() {
   type RelayTerms = { maxSourceAge: bigint; maxConfBps: bigint; ewmaAlphaBps: bigint; ewmaMaxDevBps: bigint; multBps: bigint; minFundDt: bigint };
   const CANON_RELAY: RelayTerms = { maxSourceAge: SRC_AGE, maxConfBps: 50n, ewmaAlphaBps: 0n, ewmaMaxDevBps: 500n, multBps: 10_000n, minFundDt: 1n };
   const REC_SIZE = c0.version >= 6 ? MARKET_RECORD_SIZE : 264; // the RED run on the v5 ELF uses 264-byte records
-  const mkRelayMarket = async (o: { lcfg?: PublicKey; guardian?: PublicKey; relayFor?: "self" | "none"; terms?: Partial<RelayTerms>; source?: PublicKey } = {}) => {
+  const mkRelayMarket = async (o: { lcfg?: PublicKey; guardian?: PublicKey; relayFor?: "self" | "none"; terms?: Partial<RelayTerms>; source?: PublicKey; mp?: LaunchParams } = {}) => {
     const rec = await newProgAcct(LP, REC_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), relay = await newProgAcct(RP, RELAY_CFG_SIZE);
     const [split, bump] = deriveSplitPda(LP, rec.kp.publicKey);
     const [bufPool, bufBump] = deriveInsPool(IM, mkt.kp.publicKey, BUF_COOLDOWN, BUF_DELAY, 1);
     const [relayPda, relayBump] = deriveRelayPda(RP, relay.kp.publicKey);
     const launch = launchMarket(LP, { cfg: o.lcfg ?? LCFG, record: rec.kp.publicKey, creator: creator.publicKey, percolator: P, dex: DEX, market: mkt.kp.publicKey, mint: MINT,
-      oracleAuth: relayPda, splitPda: split, bump, bufBump, params: { ...MP, bufferAuth: bufPool },
+      oracleAuth: relayPda, splitPda: split, bump, bufBump, params: { ...(o.mp ?? MP), bufferAuth: bufPool },
       oracleCfg: relay.kp.publicKey, oracleBump: relayBump, oracleClass: 1 }); // launcher v5: the relay cfg is pinned at birth
     const init = initRelay(RP, { cfg: relay.kp.publicKey, percolator: P, source: o.source ?? src.publicKey, guardian: o.guardian ?? protocolOwner.publicKey, feedOrMarket: mkt.kp.publicKey,
       params: { sourceType: SOURCE_PYTH_V2, mode: 1, feedId: FEED_ID, pdaBump: relayBump, rootIdx: 0, ...CANON_RELAY, ...(o.terms ?? {}) } });
@@ -265,6 +270,21 @@ async function main() {
   await send([setHalt(RP, { cfg: M.RELAY, guardian: protocolOwner.publicKey, halt: false })], [protocolOwner]);
   await send([crankIx()], []);
   check("H2.unhalt-resumes", parseMarket(await acct(M.MKT)).lastOracleSlot > lastBefore, "after unhalt Crank lands again");
+  // ---------------- MR (launcher v8, council r4 #1 on the relay class): launched at 3x the registered source with OI opened before the first
+  // relay crank, the market is never verified (launcher v7 lands Activate: verified 2 with the mark at 3x the source)
+  { const X = await mkRelayMarket({ mp: { ...MP, initPrice: 300_000_000n } }); await send(X.launchIxs, X.launchSigners);
+    // fresh portfolios (Core refuses a trade while another leg of the portfolio is stale, 122)
+    const qA = await newProgAcct(P, PORTFOLIO_SIZE), qB = await newProgAcct(P, PORTFOLIO_SIZE);
+    await send([qA.ix, initPortfolio(P, { dex: DEX, portfolio: qA.kp.publicKey, owner: alice.publicKey }), qB.ix, initPortfolio(P, { dex: DEX, portfolio: qB.kp.publicKey, owner: bob.publicKey }),
+      depositCollateral(P, V, { portfolio: qA.kp.publicKey, depositor: alice.publicKey, sourceToken: aT, amount: 200_000_000n }), depositCollateral(P, V, { portfolio: qB.kp.publicKey, depositor: bob.publicKey, sourceToken: bT, amount: 200_000_000n })], [qA.kp, alice, qB.kp, bob]);
+    const te = await trySend([trade(P, { dex: DEX, market: X.MKT, longPortfolio: qA.kp.publicKey, longOwner: alice.publicKey, shortPortfolio: qB.kp.publicKey, shortOwner: bob.publicKey, mode: TRADE_MODE.OPEN, qty: 3_000_000n })], [alice, bob]);
+    check("MR1.oi-before-first-crank", te === null && parseMarket(await acct(X.MKT)).oiLong > 0n, te ? `trade refused: ${te}` : `the creator's wallets opened OI ${parseMarket(await acct(X.MKT)).oiLong} at 3x the source before any relay crank`);
+    await writeSource(src.publicKey, 100_000_000n); await send([X.init, X.pool], [X.relay.kp]);
+    await expectFail("MR1.relay-mark-off-source", [actIx(X, X.RELAY)], [], LERR.markOffFeed, `relay-class market at initPrice 3x the registered source (100), OI ${parseMarket(await acct(X.MKT)).oiLong} opened before the first crank (${te ?? "ok"})`);
+    const Y = await mkRelayMarket({ mp: { ...MP, initPrice: 300_000_000n } }); await send(Y.launchIxs, Y.launchSigners); await writeSource(src.publicKey, 100_000_000n); await send([Y.init, Y.pool], [Y.relay.kp]);
+    const e = await trySend([crank(RP, { cfg: Y.RELAY, market: Y.MKT, source: src.publicKey, relayPda: Y.relayPda, percolator: P }), actIx(Y, Y.RELAY)], []);
+    const r = parseMarketRecord(await acct(Y.REC)), m = parseMarket(await acct(Y.MKT));
+    check("MR0.relay-crank-then-activate-ok", e === null && r.verified === 2 && m.markPrice === 100_000_000n, e ? `refused: ${e}` : `empty relay market at 3x: relay crank (fast-snap to the source) + Activate in one tx: verified ${r.verified}, mark ${m.markPrice}`); }
   await conservation("Z.conservation-end");
 
   const failed = rows.filter((x) => !x.ok).length;

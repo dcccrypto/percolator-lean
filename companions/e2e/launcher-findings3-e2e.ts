@@ -13,7 +13,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, createAccount as createTokAccount, mintTo, getAccount } from "@solana/spl-token";
-import { deriveDexVault, initPortfolio, depositCollateral, trade, deriveOracleAuth, adapterInit, startWindDown, resolveMarket } from "../../work/percolator-cli-local/src/lean/instructions.js";
+import { deriveDexVault, initPortfolio, depositCollateral, trade, deriveOracleAuth, adapterInit, adapterCrank, startWindDown, resolveMarket } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { pvInitVault, pvDeposit, pvWithdraw, parsePvVault, parsePvReceipt, deriveVaultAuthority, PV_VAULT_SIZE, PV_RECEIPT_SIZE, PV_PORTFOLIO_SIZE } from "../../work/percolator-cli-local/src/lean/percolator-vault.js";
 import { deriveInsPool, insInitPool } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
 import { parseDex, parseMarket, parsePortfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
@@ -25,6 +25,10 @@ import {
 import { mockPythBytes, localSetFeed, readMockFeed } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
 const V7 = process.env.LAUNCHER_V !== "6";
+/** v8 (council r4): Chainlink / Switchboard legs are refused as not pinnable (1131), and a positive Activate needs the mark on the feed
+ *  (the honest flow cranks the empty market in the same tx). LAUNCHER_V=7 keeps the v7 expectations. */
+const V8 = !["6", "7"].includes(process.env.LAUNCHER_V ?? "");
+const NOT_REG = V8 ? LERR.notPinnable : LERR.feedNotRegistered;
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
@@ -125,7 +129,9 @@ async function main() {
     let T; try { T = await mkLaunch(p); await setupOracle(T, o); } catch (e: any) { check(id, false, `${why}: setup failed (${`${e?.message ?? e}`.slice(0, 160)})`); return; }
     const legs = [o.feed ?? PFEED, ...(o.quote ? [o.quote.feed] : [])];
     if (code !== null) { await expectFail(id, [actIx(T, legs)], [], code, why); return; }
-    const err = await trySend([actIx(T, legs)], []); const r = parseMarketRecord(await acct(T.REC));
+    if (V8) await pyth(PFEED, PFEED);
+    const crank = adapterCrank(OA, { cfg: T.adp.publicKey, market: T.MKT, feed: o.feed ?? PFEED, percolator: P, ...(o.quote ? { quoteFeed: o.quote.feed } : {}) });
+    const err = await trySend([...(V8 ? [crank] : []), actIx(T, legs)], []); const r = parseMarketRecord(await acct(T.REC));
     check(id, err === null && r.verified === 1, err ? `${why}: Activate refused: ${err}` : `${why}: verified ${r.verified}`);
   };
 
@@ -173,9 +179,9 @@ async function main() {
   { const CLc = Keypair.generate().publicKey, SBc = Keypair.generate().publicKey;
     await setRawAccount(CLc, FAKE_STORE, clBytes(creator.publicKey, creator.publicKey));        // create_feed + set_writer(self): owner = writer = creator
     await setRawAccount(SBc, FAKE_SB, sbBytes(creator.publicKey, crypto.randomBytes(32)));     // pullFeedInit: authority = creator, own jobs
-    await actRow("F1.chainlink-creator-feed", params, { feed: CLc, feedType: 2 }, LERR.feedNotRegistered, "base = a Chainlink store feed the creator created and writes (owner = Chainlink store, allowlisted)");
-    await actRow("F1.switchboard-creator-feed", params, { feed: SBc, feedType: 3 }, LERR.feedNotRegistered, "base = a Switchboard pull feed the creator configured (owner = Switchboard program, allowlisted)");
-    await actRow("F1.chainlink-creator-quote-leg", params, { quote: { feed: CLc, type: 2 } }, LERR.feedNotRegistered, "base = registered Pyth push feed, quote = the creator's Chainlink feed"); }
+    await actRow("F1.chainlink-creator-feed", params, { feed: CLc, feedType: 2 }, NOT_REG, "base = a Chainlink store feed the creator created and writes (owner = Chainlink store, allowlisted)");
+    await actRow("F1.switchboard-creator-feed", params, { feed: SBc, feedType: 3 }, NOT_REG, "base = a Switchboard pull feed the creator configured (owner = Switchboard program, allowlisted)");
+    await actRow("F1.chainlink-creator-quote-leg", params, { quote: { feed: CLc, type: 2 } }, NOT_REG, "base = registered Pyth push feed, quote = the creator's Chainlink feed"); }
 
   // ---------------- F2 (r3 #2): a creator-posted keypair PriceUpdateV2 (receiver owner, Full, the BTC feed id; write_authority = creator)
   { const K = Keypair.generate().publicKey; await pyth(K, creator.publicKey);

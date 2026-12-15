@@ -1,5 +1,8 @@
 /**
- * L2 e2e (launcher v7, council lean-launcher-r3: our markets' Pyth legs are push-oracle PDAs registered in the cfg's FeedRegistry; rows FR*
+ * L2 e2e (launcher v8, council lean-launcher-r4: Activate needs the Core mark within one clamp step of the registered feed (honest flow:
+ * crank + Activate in one tx), Pyth push feeds only (U0/U1: Chainlink / Switchboard refused 1131), RefreshFeed re-attests (U8-U11), the
+ * client label needs verified + live legs (L1, U4); the legs are the REAL Pyth push PDAs under the real push program with controlled
+ * prices. Earlier: launcher v7, council lean-launcher-r3: our markets' Pyth legs are push-oracle PDAs registered in the cfg's FeedRegistry; rows FR*
  * (registry administration), U* (Unverify after a controller change / retirement), L0.drip-below-8-lockups, DR.capped-drip; the r3
  * finding rows that also run on the v6 ELF are in launcher-findings3-e2e.ts. Earlier: launcher v6; council lean-launcher-r2 rows O*, V0.empty-vault, ATK.jit, D2.drip, DR, LV, R1, L0.version/drip are
  * fail-first against the v5 ELF 39ac0ca2; council lean-launcher-r1 rows F1-F5 were fail-first against the v3 ELF 72a4a31a): our Launcher + FeeSplitter companion next to Toly's deployed Lean stack (UNMODIFIED Core d8dee78) on a local
@@ -26,6 +29,7 @@ import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 import {
   LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE, MARKET_RECORD_SIZE_V5, MARKET_RECORD_SIZE_V3, LERR, deriveSplitPda, initLauncher, launchMarket, distribute, activate, bindVault,
   parseLauncherCfg, parseMarketRecord, LaunchParams, isOurMarket, FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, retireFeed, unverify, parseFeedRegistry, registryIndex,
+  refreshFeed as refreshFeedIx, PYTH_PUSH_PROGRAM, PYTH_RECEIVER,
 } from "../client/launcher.js";
 import { MOCK_PYTH, mockPythBytes, localSetFeed, readMockFeed } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import { SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
@@ -103,14 +107,15 @@ async function conservation(id: string) {
 /** the cluster Clock sysvar (slot, unix_timestamp): what the programs compare ages against */
 async function clockNow() { const c = await acct(SYSVAR_CLOCK_PUBKEY); return { slot: c.readBigUInt64LE(0), ts: c.readBigInt64LE(32) }; }
 /** re-post a mock Pyth PriceUpdateV2 (Toly's local fixture) at the same price with a fresh publish time (canonical age 60 s) */
-async function refreshFeed(feed: PublicKey) {
-  const b = await acct(feed); const m = readMockFeed(b); const { slot, ts } = await clockNow();
-  await localSetFeed(conn, feed, mockPythBytes({ authority: new PublicKey(b.subarray(8, 40)), feedId: b.subarray(41, 73).toString("hex"), priceE6: m.priceE6, confE6: (m.priceE6 * 4n) / 10_000n, publishTime: ts, postedSlot: slot - 1n }));
+async function refreshFeed(feed: PublicKey, priceE6?: bigint) {
+  const ai = await conn.getAccountInfo(feed, "confirmed"); const b = ai!.data as Buffer; const m = readMockFeed(b); const { slot, ts } = await clockNow(); const px = priceE6 ?? m.priceE6;
+  const d = mockPythBytes({ authority: new PublicKey(b.subarray(8, 40)), feedId: b.subarray(41, 73).toString("hex"), priceE6: px, confE6: (px * 4n) / 10_000n, publishTime: ts, postedSlot: slot - 1n });
+  if (ai!.owner.equals(PYTH_RECEIVER)) await setRawAccount(feed, PYTH_RECEIVER, d); else await localSetFeed(conn, feed, d);
 }
 /** an arbitrary data account (surfpool cheatcode): e.g. a creator's own Custom FEED owned by a program he controls */
-async function setRawAccount(key: PublicKey, owner: PublicKey, data: Buffer) {
+async function setRawAccount(key: PublicKey, owner: PublicKey, data: Buffer, lamports = 10_000_000) {
   const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "surfnet_setAccount",
-    params: [key.toBase58(), { lamports: 10_000_000, data: data.toString("hex"), owner: owner.toBase58(), executable: false }] }) });
+    params: [key.toBase58(), { lamports, data: data.toString("hex"), owner: owner.toBase58(), executable: false }] }) });
   const j: any = await r.json(); if (j.error) throw new Error(`surfnet_setAccount: ${JSON.stringify(j.error)}`);
 }
 async function waitSlot(target: bigint) { for (let i = 0; i < 1200 && BigInt(await conn.getSlot("confirmed")) < target; i++) await new Promise((r) => setTimeout(r, 400)); }
@@ -136,17 +141,23 @@ async function main() {
   const LP_DRIP = 1200n;  // v7 cfg.lpDripSlots = 8 x minLpLockup, the shortest allowed (production default 9000)
   // the feed Toly's own BTC market uses (Pyth PriceUpdateV2 on this simnet), read from his adapter cfg
   const tb = await acct(TOLY_BTC_ADP), te = await acct(TOLY_ETH_ADP);
-  const FEED_TYPE = tb[5], FEED = new PublicKey(tb.subarray(72, 104)), FEED_OWNER = new PublicKey(tb.subarray(128, 160)), FEED_ID = Buffer.from(tb.subarray(160, 192));
+  const FEED_TYPE = tb[5], FEED = new PublicKey(tb.subarray(72, 104)), FEED_ID = Buffer.from(tb.subarray(160, 192));
+  const FEED_OWNER = PYTH_RECEIVER; // v8: our legs are the REAL push-feed PDAs, owned by the real Pyth receiver id
   const QFEED = new PublicKey(te.subarray(72, 104)), QFEED_ID = Buffer.from(te.subarray(160, 192)); // Toly's ETH feed: a second allowlisted Pyth leg
   console.log(`feed ${FEED.toBase58()} type ${FEED_TYPE} owner ${FEED_OWNER.toBase58()} (from Toly's BTC adapter ${TOLY_BTC_ADP.toBase58()})`);
   // v7 (r3 #2): our markets' Pyth legs are push-oracle price-feed PDAs [shard 0, feed_id] (Toly's local feeds are keypair accounts the
   // deployer posts, which v7 never registers). MOCK_PUSH stands in for the Pyth push-oracle program on this simnet; the account is owned
   // by the (mock) Pyth receiver exactly as on devnet and carries the same mock PriceUpdateV2 bytes as Toly's local feed.
-  const MOCK_PUSH = Keypair.generate().publicKey;
+  // v8: the cfg pins the REAL Pyth push program, so PFEED / PQFEED are the real BTC/USD and ETH/USD shard-0 push PDAs (as on devnet and
+  // mainnet), owned by the real receiver id. This suite controls their PRICES (mock PriceUpdateV2 bytes); launcher-findings4-e2e.ts runs on
+  // the real devnet bytes. BTC starts at $100 (the launch price), then moves to Toly's BTC price (far above) once the main market is verified.
+  const MOCK_PUSH = PYTH_PUSH_PROGRAM;
   const [PFEED, PBUMP] = derivePushFeed(MOCK_PUSH, 0, FEED_ID), [PQFEED, PQBUMP] = derivePushFeed(MOCK_PUSH, 0, QFEED_ID);
-  for (const [k, fid, src] of [[PFEED, FEED_ID, FEED], [PQFEED, QFEED_ID, QFEED]] as [PublicKey, Buffer, PublicKey][]) {
-    const { slot, ts } = await clockNow(); const px = readMockFeed(await acct(src)).priceE6;
-    await localSetFeed(conn, k, mockPythBytes({ authority: k, feedId: fid.toString("hex"), priceE6: px, confE6: (px * 4n) / 10_000n, publishTime: ts, postedSlot: slot - 1n })); }
+  const PX_FAR = readMockFeed(await acct(FEED)).priceE6;
+  for (const [k, fid, px] of [[PFEED, FEED_ID, 100_000_000n], [PQFEED, QFEED_ID, readMockFeed(await acct(QFEED)).priceE6]] as [PublicKey, Buffer, bigint][]) {
+    const { slot, ts } = await clockNow();
+    await setRawAccount(k, PYTH_RECEIVER, mockPythBytes({ authority: k, feedId: fid.toString("hex"), priceE6: px, confE6: (px * 4n) / 10_000n, publishTime: ts, postedSlot: slot - 1n })); }
+  console.log(`push feeds: BTC ${PFEED.toBase58()} (bump ${PBUMP}), ETH ${PQFEED.toBase58()} (bump ${PQBUMP}) under ${PYTH_PUSH_PROGRAM.toBase58()}`);
   // stand-ins for the Chainlink store and Switchboard On-Demand programs (allowlisted owners); feeds under them are set with the cheatcode
   const FAKE_STORE = Keypair.generate().publicKey, FAKE_SB = Keypair.generate().publicKey;
   const clBytes = (owner: PublicKey, writer: PublicKey) => { const d = Buffer.alloc(248); d.writeBigUInt64LE(0x754981804245b360n, 0); d[8] = 2; owner.toBuffer().copy(d, 10); writer.toBuffer().copy(d, 74); d[138] = 8; return d; };
@@ -171,9 +182,9 @@ async function main() {
   const c = parseLauncherCfg(await acct(cfg.kp.publicKey));
   // the program's ABI decides the record size (v3 ELF: 256 B, v5: 264 B, v6: 272 B); the RED run on v5 uses this too
   const REC_SIZE = c.version >= 6 ? MARKET_RECORD_SIZE : c.version === 5 ? MARKET_RECORD_SIZE_V5 : MARKET_RECORD_SIZE_V3;
-  check("L0.init", c.version === 7 && c.feedRegistry.equals(cfg.reg.publicKey) && c.pythPushProg.equals(MOCK_PUSH) && c.lpDripSlots === LP_DRIP && c.minLpLockup === LP_LOCKUP && c.lpBps === LP_BPS && c.percolatorVault.equals(PVP) && c.dex.equals(DEX) && c.percolator.equals(P) && c.quoteMint.equals(MINT) && c.protocolOwner.equals(protocolOwner.publicKey) && c.protocolBps === PROTOCOL_BPS && c.bufferBps === BUFFER_BPS && c.minTradeFeeBps === MIN_FEE
+  check("L0.init", c.version === 8 && c.feedRegistry.equals(cfg.reg.publicKey) && c.pythPushProg.equals(MOCK_PUSH) && c.lpDripSlots === LP_DRIP && c.minLpLockup === LP_LOCKUP && c.lpBps === LP_BPS && c.percolatorVault.equals(PVP) && c.dex.equals(DEX) && c.percolator.equals(P) && c.quoteMint.equals(MINT) && c.protocolOwner.equals(protocolOwner.publicKey) && c.protocolBps === PROTOCOL_BPS && c.bufferBps === BUFFER_BPS && c.minTradeFeeBps === MIN_FEE
     && c.insuranceModule.equals(IM) && c.oracleAdapter.equals(OA) && c.bufCooldown === BUF_COOLDOWN && c.bufDelay === BUF_DELAY && c.feedOwners[0].equals(FEED_OWNER),
-    `cfg ${cfg.kp.publicKey.toBase58()} v${c.version} (want 7; registry ${c.feedRegistry.toBase58().slice(0, 8)}…, push program pinned; signed by the upgrade authority): lpDripSlots ${c.lpDripSlots}, protocolBps ${c.protocolBps}, bufferBps ${c.bufferBps}, lpBps ${c.lpBps}, minLpLockup ${c.minLpLockup}, minTradeFeeBps ${c.minTradeFeeBps}, IM/OA/PV pinned, buffer pool cooldown ${c.bufCooldown} delay ${c.bufDelay}`);
+    `cfg ${cfg.kp.publicKey.toBase58()} v${c.version} (want 8; registry ${c.feedRegistry.toBase58().slice(0, 8)}…, push program pinned; signed by the upgrade authority): lpDripSlots ${c.lpDripSlots}, protocolBps ${c.protocolBps}, bufferBps ${c.bufferBps}, lpBps ${c.lpBps}, minLpLockup ${c.minLpLockup}, minTradeFeeBps ${c.minTradeFeeBps}, IM/OA/PV pinned, buffer pool cooldown ${c.bufCooldown} delay ${c.bufDelay}`);
   // accountAlreadyInitialized is a builtin ProgramError (not a custom code): check refused + cfg unchanged
   { let landed = true; try { await send([initIx(cfg, { owner: stranger.publicKey, protocolBps: 0n })], [cfg.kp, cfg.reg]); } catch { landed = false; }
     const c2 = parseLauncherCfg(await acct(cfg.kp.publicKey));
@@ -184,17 +195,19 @@ async function main() {
   const regIx = (feed: PublicKey, feedType: number, bump = 0, signer: PublicKey = protocolOwner.publicKey) =>
     registerFeed(LP, { cfg: cfg.kp.publicKey, registry: REG, protocolOwner: signer, feed, feedType, shard: 0, bump });
   { const g = parseFeedRegistry(await acct(REG));
-    check("FR0.registry-initialized", g.version === 7 && g.count === 0 && g.cfg.equals(cfg.kp.publicKey), `registry ${REG.toBase58().slice(0, 8)}… v${g.version}, ${g.count} entries, cfg back-pointer ${g.cfg.equals(cfg.kp.publicKey)}`); }
+    check("FR0.registry-initialized", g.version === 8 && g.count === 0 && g.cfg.equals(cfg.kp.publicKey), `registry ${REG.toBase58().slice(0, 8)}… v${g.version}, ${g.count} entries, cfg back-pointer ${g.cfg.equals(cfg.kp.publicKey)}`); }
   await expectFail("FR1.register-by-stranger", [regIx(PFEED, 1, PBUMP, stranger.publicKey)], [stranger], LERR.notAuthorized, "a stranger registers a feed");
-  await expectFail("FR2.pyth-keypair-account", [regIx(FEED, 1, 255)], [protocolOwner], LERR.notPushFeed, "protocolOwner registers a keypair PriceUpdateV2 (Toly's local feed: its write_authority alone refreshes it)");
+  { const K = Keypair.generate().publicKey; await setRawAccount(K, PYTH_RECEIVER, Buffer.from(await acct(PFEED)));
+    await expectFail("FR2.pyth-keypair-account", [regIx(K, 1, 255)], [protocolOwner], LERR.notPushFeed, "protocolOwner registers a receiver-owned keypair PriceUpdateV2 (a poster's own account: its write_authority alone refreshes it)"); }
   await send([regIx(PFEED, 1, PBUMP), regIx(PQFEED, 1, PQBUMP)], [protocolOwner]);
   { const g = parseFeedRegistry(await acct(REG)); const e0 = g.entries[0], e1 = g.entries[1];
     check("FR3.push-feeds-registered", g.count === 2 && e0.feed.equals(PFEED) && e0.feedType === 1 && e0.status === 1 && e0.feedId.equals(FEED_ID) && e0.owner.equals(FEED_OWNER) && e1.feed.equals(PQFEED) && e1.feedId.equals(QFEED_ID),
       `entries: [0] ${e0?.feed.toBase58().slice(0, 8)}… Pyth BTC push PDA (status ${e0?.status}), [1] ${e1?.feed.toBase58().slice(0, 8)}… Pyth ETH push PDA`); }
   await expectFail("FR4.duplicate", [regIx(PFEED, 1, PBUMP)], [protocolOwner], LERR.badRegistry, "the same feed account registered twice");
-  { const k = Keypair.generate().publicKey; await setRawAccount(k, stranger.publicKey, clBytes(stranger.publicKey, stranger.publicKey));
-    await expectFail("FR5.owner-not-allowlisted", [regIx(k, 2)], [protocolOwner], LERR.feedNotAllowed, "a Chainlink-format account owned by a program not on the allowlist"); }
-  await expectFail("FR6.wrong-format", [regIx(PQFEED, 2)], [protocolOwner], LERR.badRegistry, "a Pyth account registered as Chainlink (discriminator mismatch)");
+  { const k = Keypair.generate().publicKey; await setRawAccount(k, stranger.publicKey, Buffer.from(await acct(PFEED)));
+    await expectFail("FR5.owner-not-allowlisted", [regIx(k, 1, 255)], [protocolOwner], LERR.feedNotAllowed, "a Pyth-format account owned by a program not on the allowlist"); }
+  { const k = Keypair.generate().publicKey; await setRawAccount(k, FAKE_STORE, clBytes(protocolOwner.publicKey, protocolOwner.publicKey));
+    await expectFail("FR6.chainlink-type-not-pinnable", [regIx(k, 2)], [protocolOwner], LERR.notPinnable, "v8 (r4 #2): a Chainlink store feed under the allowlisted store program"); }
   await expectFail("FR7.retire-by-stranger", [retireFeed(LP, { cfg: cfg.kp.publicKey, registry: REG, protocolOwner: stranger.publicKey, idx: 0 })], [stranger], LERR.notAuthorized, "a stranger retires an entry");
   const idxOf = async (feed: PublicKey) => { const i = registryIndex(await acct(REG), feed); return i < 0 ? 0 : i; };
 
@@ -253,10 +266,11 @@ async function main() {
   check("L1.record", r0.market.equals(MKT) && r0.creator.equals(creator.publicKey) && r0.marketId === m0.marketId && r0.protocolBps === PROTOCOL_BPS && r0.bufferBps === BUFFER_BPS && r0.lpBps === LP_BPS && r0.lpPortfolio.equals(PublicKey.default) && r0.cfg.equals(cfg.kp.publicKey) && r0.splitBump === L.bump && r0.verified === 0,
     `record ${REC.toBase58()}: protocolBps ${r0.protocolBps}, bufferBps ${r0.bufferBps} (snapshots), marketId ${r0.marketId}, verified ${r0.verified}`);
   check("L1.oracle-pinned-at-birth", r0.adapterCfg.equals(L.adp.publicKey) && r0.oracleClass === 0, `record.adapterCfg = ${r0.adapterCfg.toBase58().slice(0, 8)}… (want the launch's adapter cfg ${L.adp.publicKey.toBase58().slice(0, 8)}…), oracleClass ${r0.oracleClass}`);
-  { const recInfo = await conn.getAccountInfo(REC, "confirmed");
-    const ours = isOurMarket({ recordOwner: recInfo!.owner, recordData: recInfo!.data as Buffer, market: MKT, launcherId: LP, canonicalCfgs: [cfg.kp.publicKey] });
-    const foreign = isOurMarket({ recordOwner: recInfo!.owner, recordData: recInfo!.data as Buffer, market: MKT, launcherId: LP, canonicalCfgs: [Keypair.generate().publicKey] });
-    check("L1.client-labels-ours", ours.ours && !foreign.ours, `isOurMarket: canonical cfg -> ${ours.ours}; same record vs another canonical list -> ${foreign.ours} (${foreign.why})`); }
+  /** v8 (r4 #3): the client label, with the registry + oracle cfg data it needs */
+  const labelOf = async (rec: PublicKey, mkt: PublicKey, adp: PublicKey, cfgs: PublicKey[] = [cfg.kp.publicKey]) => { const ri = await conn.getAccountInfo(rec, "confirmed");
+    return isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: mkt, launcherId: LP, canonicalCfgs: cfgs, registryData: await acct(cfg.reg.publicKey), oracleCfgData: (await acct(adp)) ?? Buffer.alloc(0) }); };
+  { const l = await labelOf(REC, MKT, L.adp.publicKey);
+    check("L1.client-unverified-not-ours", !l.ours && !l.listable && l.launchedByUs, `isOurMarket before Activate: ours ${l.ours}, listable ${l.listable}, launchedByUs ${l.launchedByUs} (${l.why})`); }
   check("L1.cfg-count", parseLauncherCfg(await acct(cfg.kp.publicKey)).marketCount === 1n, "cfg.marketCount == 1");
 
   // ---------------- A: Activate (oracle = Toly's adapter for THIS market with an allowed feed owner; buffer = initialized IM pool)
@@ -269,9 +283,13 @@ async function main() {
   const pool0 = parseInsPool(await acct(L.bufPool));
   check("A0.pool-created", pool0.poolKind === 1 && pool0.market.equals(MKT) && pool0.marketId === m0.marketId && pool0.withdrawDelaySlots === BUF_DELAY, `IM buffer pool ${L.bufPool.toBase58().slice(0, 8)}… kind ${pool0.poolKind}, delay ${pool0.withdrawDelaySlots}, bound to market id ${pool0.marketId}`);
   await expectFail("A1.foreign-adapter", [actIx(TOLY_BTC_ADP)], [], LERR.badAdapter, "Activate with Toly's BTC adapter (bound to another market)");
-  await send([actIx(L.adp.publicKey)], []);
+  await refreshFeed(PFEED);
+  await send([adapterCrank(OA, { cfg: L.adp.publicKey, market: MKT, feed: PFEED, percolator: P }), actIx(L.adp.publicKey)], []); // v8 honest flow: crank + Activate in one tx
   const rA = parseMarketRecord(await acct(REC));
-  check("A2.activated", rA.verified === 1 && rA.adapterCfg.equals(L.adp.publicKey), `record verified ${rA.verified}, adapterCfg ${rA.adapterCfg.toBase58().slice(0, 8)}…`);
+  check("A2.activated", rA.verified === 1 && rA.adapterCfg.equals(L.adp.publicKey) && parseMarket(await acct(MKT)).markPrice === params.initPrice, `record verified ${rA.verified}, adapterCfg ${rA.adapterCfg.toBase58().slice(0, 8)}…, mark ${parseMarket(await acct(MKT)).markPrice} = feed`);
+  { const l = await labelOf(REC, MKT, L.adp.publicKey), f = await labelOf(REC, MKT, L.adp.publicKey, [Keypair.generate().publicKey]);
+    check("L1.client-labels-ours", l.ours && l.listable && !f.ours, `isOurMarket after Activate: ours ${l.ours}; same record vs another canonical list -> ${f.ours} (${f.why})`); }
+  await refreshFeed(PFEED, PX_FAR); // from here on the feed is far above the main market's mark (T3, keepFresh)
   await expectFail("A3.activate-twice", [actIx(L.adp.publicKey)], [], LERR.alreadyActive, "second Activate");
   { // a launcher whose feed allowlist does not hold the Pyth owner: its market can never be verified
     const cfg2 = await newCfg();
@@ -290,7 +308,9 @@ async function main() {
     const legs = [{ feed: o.feed ?? PFEED, idx: await idxOf(o.feed ?? PFEED) }, ...(o.quote ? [{ feed: o.quote.feed, idx: await idxOf(o.quote.feed) }] : [])];
     const ix = actIx(T.adp.publicKey, { rec: T.rec.kp.publicKey, mkt: T.mkt.kp.publicKey, pool: T.bufPool, legs });
     if (code !== null) await expectFail(id, [ix], [], code, why);
-    else { const err = await trySend([ix], []); const r = parseMarketRecord(await acct(T.rec.kp.publicKey));
+    else { await refreshFeed(PFEED); if (o.quote) await refreshFeed(o.quote.feed);
+      const crank = adapterCrank(OA, { cfg: T.adp.publicKey, market: T.mkt.kp.publicKey, feed: o.feed ?? PFEED, percolator: P, ...(o.quote ? { quoteFeed: o.quote.feed } : {}) });
+      const err = await trySend([crank, ix], []); const r = parseMarketRecord(await acct(T.rec.kp.publicKey));
       check(id, err === null && r.verified === 1, err ? `${why}: Activate refused: ${err}` : `${why}: verified ${r.verified}`); if (!err && extra) await extra(T.adp, T.mkt.kp.publicKey); }
   };
   const creatorProg = Keypair.generate().publicKey; // a program the creator controls (owner of his own Custom FEED)
@@ -303,14 +323,15 @@ async function main() {
   await oRow("O4.base-custom-type", { feedType: 0 }, LERR.feedNotAllowed, "base feed type Custom (an unsigned FEED) on an allowlisted owner");
   await oRow("O5.feed-age-9000s", { maxFeedAge: 9000n }, LERR.oracleTerms, "maxFeedAge 9000 s > canonical 60 s (a poster could pick among stale prices)");
   await oRow("O6.conf-5000bps", { maxConfBps: 5000n }, LERR.oracleTerms, "maxConfBps 5000 > canonical 200");
-  await oRow("O7.ewma-seeded-by-creator", { ewma: { alpha: 500n, maxDev: 100n, init: 1_000n } }, LERR.oracleTerms, "EWMA on with initEwma 1000 chosen by the creator (the mark would start at his price)");
+  await refreshFeed(PFEED, params.initPrice); // the feed at the launch price, so only the creator-seeded EWMA is off the feed
+  await oRow("O7.ewma-seeded-by-creator", { ewma: { alpha: 500n, maxDev: 100n, init: 1_000n } }, LERR.markOffFeed, "EWMA on with initEwma 1000 chosen by the creator (the mark would start at his price): v8 refuses it as off the feed");
+  await refreshFeed(PFEED, PX_FAR);
   await oRow("O8.ewma-alpha-1bps", { ewma: { alpha: 1n, maxDev: 0n, init: 0n } }, LERR.oracleTerms, "EWMA alpha 1 bps < canonical 100 (the mark would barely follow the feed)");
   await oRow("O9.hybrid-after-hours", { ewma: { hybrid: true, alpha: 500n, maxDev: 100n, init: 0n } }, LERR.oracleTerms, "Hybrid After-Hours (carries the stored EWMA while the feed is stale)");
   await oRow("O10.two-pinned-pyth-legs-ok", { quote: { feed: PQFEED, type: 1, id: QFEED_ID } }, null, "base Pyth BTC + quote Pyth ETH, both owners allowlisted and both feed ids pinned");
-  await oRow("O11.ewma-unseeded-ok", { ewma: { alpha: 500n, maxDev: 100n, init: 0n } }, null, "EWMA alpha 500 / maxDev 100 unseeded: the first live crank seeds it from the feed",
-    async (adp, mkt) => { await refreshFeed(PFEED); const e = await trySend([adapterCrank(OA, { cfg: adp.publicKey, market: mkt, feed: PFEED, percolator: P })], []);
-      const a = await acct(adp.publicKey), seeded = a.readBigUInt64LE(296), live = readMockFeed(await acct(PFEED)).priceE6;
-      check("O11.first-crank-seeds-from-feed", e === null && seeded === live, e ? `crank refused: ${e}` : `ewmaPrice after the first crank ${seeded} == live feed ${live}`); });
+  await oRow("O11.ewma-unseeded-ok", { ewma: { alpha: 500n, maxDev: 100n, init: 0n } }, null, "EWMA alpha 500 / maxDev 100 unseeded: crank (seeds it from the feed) + Activate in one tx",
+    async (adp) => { const a = await acct(adp.publicKey), seeded = a.readBigUInt64LE(296), live = readMockFeed(await acct(PFEED)).priceE6;
+      check("O11.first-crank-seeds-from-feed", seeded === live, `ewmaPrice after the first crank ${seeded} == live feed ${live}`); });
 
   // ---------------- L0v: r2 #5: a cfg of another version under this program id (in-place upgrade over an older cfg) is refused everywhere
   { const old = Buffer.from(await acct(cfg.kp.publicKey)); old[4] = 5; const oldCfg = Keypair.generate().publicKey;
@@ -318,36 +339,51 @@ async function main() {
     const t = await mkLaunch(params, { cfgKey: oldCfg });
     await expectFail("L0.old-version-cfg-refused", t.ixs, t.signers, LERR.badVersion, "LaunchMarket on a byte-identical cfg with version 5 (as an old cfg would be after an in-place upgrade)"); }
 
-  // ---------------- U: v7 (council r3 #1): Chainlink / Switchboard legs are registered by exact account with a controller snapshot; "verified"
-  // is withdrawn (permissionless Unverify) once the controller changes or the protocol retires the entry. FAKE_STORE / FAKE_SB stand in for
-  // the Chainlink store and Switchboard programs; the protocol vouched for the controller (here its own key) when it registered the feed.
-  { const CL = Keypair.generate().publicKey, SB = Keypair.generate().publicKey, keeper = Keypair.generate().publicKey, H = crypto.randomBytes(32);
-    await setRawAccount(CL, FAKE_STORE, clBytes(protocolOwner.publicKey, keeper));
-    await setRawAccount(SB, FAKE_SB, sbBytes(protocolOwner.publicKey, H));
-    await send([regIx(CL, 2), regIx(SB, 3)], [protocolOwner]);
-    const iCL = await idxOf(CL), iSB = await idxOf(SB);
-    const g = parseFeedRegistry(await acct(REG));
-    check("U0.controllers-snapshotted", g.entries[iCL].ctl1.equals(protocolOwner.publicKey) && g.entries[iCL].ctl2.equals(keeper.toBuffer()) && g.entries[iSB].ctl1.equals(protocolOwner.publicKey) && g.entries[iSB].ctl2.equals(H),
-      `Chainlink entry ${iCL}: owner + writer snapshotted; Switchboard entry ${iSB}: authority + feed_hash snapshotted`);
-    const launchOn = async (feed: PublicKey, feedType: number, idx: number) => {
+  // ---------------- U: v8 (council r4 #2, #4): Chainlink / Switchboard cannot be registered (who controls their price is not pinned by
+  // account bytes); a Pyth entry the protocol retires un-labels its markets at once (client) and on chain (permissionless Unverify);
+  // RefreshFeed (op 8, protocolOwner) re-attests it and the market can be activated again. FAKE_STORE / FAKE_SB stand in for the programs.
+  { const CLa = Keypair.generate().publicKey, SBa = Keypair.generate().publicKey, keeper = Keypair.generate().publicKey;
+    await setRawAccount(CLa, FAKE_STORE, clBytes(protocolOwner.publicKey, keeper));
+    await setRawAccount(SBa, FAKE_SB, sbBytes(protocolOwner.publicKey, crypto.randomBytes(32)));
+    await expectFail("U0.chainlink-not-registrable", [regIx(CLa, 2)], [protocolOwner], LERR.notPinnable, "a Chainlink store feed (store owner transferable, writer swappable in one tx)");
+    await expectFail("U1.switchboard-not-registrable", [regIx(SBa, 3)], [protocolOwner], LERR.notPinnable, "a Switchboard pull feed (queue / config not pinned)");
+    // U1b (defence in depth, NoPinnableLeg): a Chainlink entry already in the registry (raw write: v8 RegisterFeed cannot produce it, a v7-era
+    // registry could hold one) still cannot verify a market: the leg check refuses non-Pyth types before the registry lookup
+    { const g0 = Buffer.from(await acct(REG)); const n = Number(g0.readBigUInt64LE(8)), e = 64 + n * 176;
+      CLa.toBuffer().copy(g0, e); FAKE_STORE.toBuffer().copy(g0, e + 32); protocolOwner.publicKey.toBuffer().copy(g0, e + 96); keeper.toBuffer().copy(g0, e + 128);
+      g0[e + 160] = 2; g0[e + 161] = 1; g0.writeBigUInt64LE(BigInt(await conn.getSlot("confirmed")), e + 168); g0.writeBigUInt64LE(BigInt(n + 1), 8);
+      await setRawAccount(REG, LP, g0, (await conn.getAccountInfo(REG, "confirmed"))!.lamports);
       const T = await mkLaunch(params); await send(T.ixs, T.signers);
-      await send([...(await adapterIxs(T.adp, T.mkt.kp.publicKey, { feed, feedType, feedId: null, maxFeedAge: 150n })), poolIx(T.mkt.kp.publicKey)], [T.adp]);
-      const ix = actIx(T.adp.publicKey, { rec: T.rec.kp.publicKey, mkt: T.mkt.kp.publicKey, pool: T.bufPool, legs: [{ feed, idx }] });
-      return { T, ix, uv: unverify(LP, { cfg: cfg.kp.publicKey, record: T.rec.kp.publicKey, oracleCfg: T.adp.publicKey, registry: REG, legs: [{ feed, idx }] }) }; };
-    const U = await launchOn(CL, 2, iCL);
-    { const err = await trySend([U.ix], []); check("U1.chainlink-registered-ok", err === null && parseMarketRecord(await acct(U.T.rec.kp.publicKey)).verified === 1, err ? `Activate refused: ${err}` : "Chainlink leg = registered store feed, controller unchanged: verified"); }
-    await expectFail("U2.unverify-still-valid", [U.uv], [], LERR.stillValid, "Unverify while the entry is live and the writer unchanged");
-    await setRawAccount(CL, FAKE_STORE, clBytes(protocolOwner.publicKey, creator.publicKey)); // the store owner hands the writer role to the creator
-    { const err = await trySendFrom(stranger, [U.uv]); const r = parseMarketRecord(await acct(U.T.rec.kp.publicKey));
-      check("U3.unverify-after-writer-change", err === null && r.verified === 0, err ? `Unverify refused: ${err}` : `writer changed to the creator: a stranger's Unverify cleared verified (${r.verified})`); }
-    await expectFail("U4.reactivate-after-drift", [U.ix], [], LERR.feedNotRegistered, "Activate again while the Chainlink writer differs from the snapshot");
-    const S = await launchOn(SB, 3, iSB);
-    { const err = await trySend([S.ix], []); check("U5.switchboard-registered-ok", err === null && parseMarketRecord(await acct(S.T.rec.kp.publicKey)).verified === 1, err ? `Activate refused: ${err}` : "Switchboard leg = registered pull feed, authority + feed_hash unchanged: verified"); }
-    await send([retireFeed(LP, { cfg: cfg.kp.publicKey, registry: REG, protocolOwner: protocolOwner.publicKey, idx: iSB })], [protocolOwner]);
-    { const err = await trySendFrom(stranger, [S.uv]); const r = parseMarketRecord(await acct(S.T.rec.kp.publicKey));
-      check("U6.unverify-after-retire", err === null && r.verified === 0 && parseFeedRegistry(await acct(REG)).entries[iSB].status === 2, err ? `Unverify refused: ${err}` : `entry ${iSB} retired by protocolOwner: Unverify cleared verified (${r.verified})`); }
-    await expectFail("U7.retired-is-final", [regIx(SB, 3)], [protocolOwner], LERR.badRegistry, "re-register a retired feed account");
-    await expectFail("U8.activate-retired", [S.ix], [], LERR.feedNotRegistered, "Activate with a retired entry"); }
+      await send([...(await adapterIxs(T.adp, T.mkt.kp.publicKey, { feed: CLa, feedType: 2, feedId: null, maxFeedAge: 150n })), poolIx(T.mkt.kp.publicKey)], [T.adp]);
+      await expectFail("U1b.legacy-chainlink-entry-not-verifiable", [actIx(T.adp.publicKey, { rec: T.rec.kp.publicKey, mkt: T.mkt.kp.publicKey, pool: T.bufPool, legs: [{ feed: CLa, idx: n }] })], [],
+        LERR.notPinnable, `a live Chainlink entry ${n} (controller snapshot matches) written into the registry: Activate on it`); }
+    // a market whose only leg is the ETH push feed (registry entry iE)
+    const iE = await idxOf(PQFEED);
+    const T = await mkLaunch(params); await send(T.ixs, T.signers);
+    await send([...(await adapterIxs(T.adp, T.mkt.kp.publicKey, { feed: PQFEED, feedId: QFEED_ID })), poolIx(T.mkt.kp.publicKey)], [T.adp]);
+    const legs = [{ feed: PQFEED, idx: iE }];
+    const act = () => [adapterCrank(OA, { cfg: T.adp.publicKey, market: T.mkt.kp.publicKey, feed: PQFEED, percolator: P }),
+      actIx(T.adp.publicKey, { rec: T.rec.kp.publicKey, mkt: T.mkt.kp.publicKey, pool: T.bufPool, legs })];
+    const uv = unverify(LP, { cfg: cfg.kp.publicKey, record: T.rec.kp.publicKey, oracleCfg: T.adp.publicKey, registry: REG, legs });
+    const ver = async () => parseMarketRecord(await acct(T.rec.kp.publicKey)).verified;
+    await refreshFeed(PQFEED);
+    { const err = await trySend(act(), []); check("U2.pyth-market-verified", err === null && (await ver()) === 1, err ? `crank + Activate refused: ${err}` : "ETH push-feed market: crank + Activate in one tx, verified"); }
+    await expectFail("U3.unverify-still-valid", [uv], [], LERR.stillValid, "Unverify while the entry is live");
+    await send([retireFeed(LP, { cfg: cfg.kp.publicKey, registry: REG, protocolOwner: protocolOwner.publicKey, idx: iE })], [protocolOwner]);
+    { const l = await labelOf(T.rec.kp.publicKey, T.mkt.kp.publicKey, T.adp.publicKey);
+      check("U4.label-drops-at-retire", !l.ours && (await ver()) === 1, `entry ${iE} retired, record still verified (no Unverify yet): isOurMarket ours ${l.ours} (${l.why})`); }
+    { const err = await trySendFrom(stranger, [uv]); check("U5.unverify-after-retire", err === null && (await ver()) === 0, err ? `Unverify refused: ${err}` : `a stranger's Unverify cleared verified (${await ver()})`); }
+    await refreshFeed(PQFEED);
+    await expectFail("U6.activate-retired", act(), [], LERR.feedNotRegistered, "crank + Activate while the entry is retired");
+    await expectFail("U7.reregister-retired", [regIx(PQFEED, 1, PQBUMP)], [protocolOwner], LERR.badRegistry, "register the retired account a second time (RefreshFeed revives it in place)");
+    const rf = (signer: Keypair, feed = PQFEED, bump = PQBUMP) => refreshFeedIx(LP, { cfg: cfg.kp.publicKey, registry: REG, protocolOwner: signer.publicKey, feed, idx: iE, bump });
+    await expectFail("U8.refresh-by-stranger", [rf(stranger)], [stranger], LERR.notAuthorized, "a stranger re-attests the entry");
+    await expectFail("U9.refresh-other-account", [rf(protocolOwner, PFEED, PBUMP)], [protocolOwner], LERR.badRegistry, "re-attest the ETH entry with the BTC account");
+    { const err = await trySend([rf(protocolOwner)], [protocolOwner]); const e = parseFeedRegistry(await acct(REG)).entries[iE];
+      check("U10.refresh-revives", err === null && e.status === 1, err ? `RefreshFeed refused: ${err}` : `protocolOwner re-attested entry ${iE}: status ${e.status} (live)`); }
+    await refreshFeed(PQFEED);
+    { const err = await trySend(act(), []); const l = await labelOf(T.rec.kp.publicKey, T.mkt.kp.publicKey, T.adp.publicKey);
+      check("U11.reactivate-after-refresh", err === null && (await ver()) === 1 && l.ours, err ? `re-Activate refused: ${err}` : `crank + Activate again: verified ${await ver()}, ours ${l.ours}`); } }
 
   // token accounts: protocol + creator destinations, user funding
   const tokFor = async (owner: PublicKey) => createTokAccount(conn, funder, MINT, owner, Keypair.generate(), { commitment: "confirmed" });

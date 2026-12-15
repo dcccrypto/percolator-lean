@@ -1,5 +1,13 @@
 /**
- * Client for Companions.Launcher v7 (percolator_launcher.so): instruction builders + account parsers.
+ * Client for Companions.Launcher v8 (percolator_launcher.so): instruction builders + account parsers.
+ * v8 (council lean-launcher-r4): Activate also checks the market's MARK: it reads the registered Pyth leg(s) now and needs the Core mark
+ * within one clamp step (maxMoveBps of the mark) of the price the oracle cfg targets (1130 markOffFeed), so the honest flow is
+ * InitAdapter + adapterCrank + activate in ONE transaction (an empty market fast-snaps to the feed on the crank). Verified legs are Pyth
+ * push feeds only: registerFeed refuses Chainlink / Switchboard (1131 notPinnable). `refreshFeed` (op 8, protocolOwner) re-attests an
+ * entry and revives a retired one. The LP leg pays a vault only with >= LP_MIN_LIVE_SHARES live shares. `isOurMarket` returns
+ * ours = true only for a verified record whose legs are live registry entries (pass the registry and oracle cfg account data).
+ * Pyth: PYTH_PUSH_PROGRAM / PYTH_RECEIVER are the real program ids (same on devnet and mainnet); PYTH_DEVNET_FEEDS lists sponsored
+ * shard-0 push feeds that update continuously on devnet.
  * v7 (council lean-launcher-r3): "verified" = identity pinning. Each launcher cfg has a FeedRegistry (InitLauncher account 10, 11328 B) of
  * exact feed ACCOUNTS that only protocolOwner registers (`registerFeed`: Pyth = push-oracle PDA [shard, feed_id] only, Chainlink /
  * Switchboard controller snapshot) or retires (`retireFeed`); Activate takes the registry, the leg feed accounts and their entry indexes
@@ -31,7 +39,18 @@ export const FEED_TYPE = { pyth: 1, chainlink: 2, switchboard: 3 } as const;
 export const MARKET_RECORD_SIZE = 272;
 export const MARKET_RECORD_SIZE_V5 = 264;
 export const MARKET_RECORD_SIZE_V3 = 256;
-export const LAUNCHER_VERSION = 7;
+export const LAUNCHER_VERSION = 8;
+/** v8: live LP shares a bound vault needs before the LP leg pays it (100 x the 1,000 dead shares). */
+export const LP_MIN_LIVE_SHARES = 100_000n;
+/** Pyth push oracle (writes the price-feed PDAs) and receiver (owns them): the same ids on devnet and mainnet. */
+export const PYTH_PUSH_PROGRAM = new PublicKey("pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT");
+export const PYTH_RECEIVER = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+/** Pyth sponsored push feeds (shard 0) that update every few seconds on devnet (checked 15 Dec 2026): feed id, PDA, bump. */
+export const PYTH_DEVNET_FEEDS = {
+  SOL: { feedId: "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", pda: "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE", bump: 252 },
+  BTC: { feedId: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43", pda: "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo", bump: 254 },
+  ETH: { feedId: "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace", pda: "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC", bump: 255 },
+} as const;
 /** v7: lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup (one Distribute pays at most 1/8 of the LP bucket). */
 export const LP_DRIP_MIN_STEPS = 8n;
 /** v7 canonical Core mark terms of a verified market (Launcher.lean CANON_*_STALENESS / MOVE / FUND). */
@@ -52,6 +71,7 @@ export const LERR = {
   vaultAlreadyBound: 916, badVault: 917, gateMismatch: 918, notAuthorized: 919, badRelay: 913,
   oracleTerms: 1090, feedNotPinned: 1091, badVersion: 1092, vaultEmpty: 1093,
   feedNotRegistered: 1094, markTerms: 1095, badRegistry: 1096, stillValid: 1097, deadShares: 1098, notPushFeed: 1099,
+  markOffFeed: 1130, notPinnable: 1131,
 } as const;
 /** Pyth push-oracle price-feed PDA [shard u16 LE, feed_id] (Toly percolator-cli src/lean/pyth.ts:63-66). */
 export function derivePushFeed(pushProg: PublicKey, shard: number, feedId: Buffer): [PublicKey, number] {
@@ -173,7 +193,12 @@ export function registerFeed(lp: PublicKey, a: { cfg: PublicKey; registry: Publi
   const d = Buffer.alloc(5); d.writeUInt8(5, 0); d.writeUInt8(a.feedType, 1); d.writeUInt16LE(a.shard ?? 0, 2); d.writeUInt8(a.bump ?? 0, 4);
   return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.registry), r(a.protocolOwner, true), r(a.feed)], data: d });
 }
-/** v7 Op 6: protocolOwner retires registry entry `idx` (final). */
+/** v8 Op 8: protocolOwner re-attests registry entry `idx` against the live push-feed account (`bump` = its push PDA bump) and makes it
+ *  live again (revives a retired entry in place). */
+export function refreshFeed(lp: PublicKey, a: { cfg: PublicKey; registry: PublicKey; protocolOwner: PublicKey; feed: PublicKey; idx: number; bump: number }) {
+  return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.registry), r(a.protocolOwner, true), r(a.feed)], data: Buffer.from([8, a.idx, a.bump]) });
+}
+/** v7 Op 6: protocolOwner retires registry entry `idx` (v8: refreshFeed can revive it). */
 export function retireFeed(lp: PublicKey, a: { cfg: PublicKey; registry: PublicKey; protocolOwner: PublicKey; idx: number }) {
   return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.registry), r(a.protocolOwner, true)], data: Buffer.from([6, a.idx]) });
 }
@@ -212,20 +237,36 @@ export function parseMarketRecord(b: Buffer) {
 }
 
 /**
- * F2: a market is OURS only if its record is owned by OUR launcher program id, is a v6 record, its cfg is one of OUR canonical cfgs
- * (all cfgs under the program id are created by its upgrade authority since v5), and the record points at this market.
- * `listable` (r2, attacker #F5): only an ours AND verified market may be listed, labelled or routed by the indexer / app; an
- * unverified record trades on Core at a price nobody vouched for. Indexer / app must use this (or the same checks).
+ * Is this market OURS (ours === listable: the only flag an indexer / app may use to list, label or route it)?
+ * F2 provenance (`launchedByUs`): the record is owned by OUR launcher program id, is a v6+ record, its cfg is one of OUR canonical cfgs
+ * (every cfg under the program id is created by its upgrade authority since v5), and it points at this market.
+ * v8 (council lean-launcher-r4 #3, #5): ours additionally needs record.verified AND every price leg of the market's pinned oracle cfg
+ * (the OracleAdapter base [and quote] feed, or the FeedRelay source) to be a LIVE Pyth entry of the cfg's FeedRegistry right now, so a
+ * retired feed un-labels the market at once, before anyone sends Unverify. A launched-but-unverified market is never ours.
+ * Pass the record, its cfg's FeedRegistry and the record's oracle cfg (record.adapterCfg) account data.
  */
 export function isOurMarket(a: {
   recordOwner: PublicKey; recordData: Buffer; market: PublicKey; launcherId: PublicKey; canonicalCfgs: PublicKey[];
-}): { ours: boolean; verified: boolean; listable: boolean; why?: string } {
-  const no = (why: string) => ({ ours: false, verified: false, listable: false, why });
+  /** the cfg's FeedRegistry account data (cfg.feedRegistry) */ registryData?: Buffer;
+  /** record.adapterCfg account data: an OracleAdapter cfg (class 0) or a FeedRelay cfg (class 1) */ oracleCfgData?: Buffer;
+}): { ours: boolean; launchedByUs: boolean; verified: boolean; listable: boolean; why?: string } {
+  const no = (why: string, launchedByUs = false, verified = false) => ({ ours: false, launchedByUs, verified, listable: false, why });
   if (!a.recordOwner.equals(a.launcherId)) return no("record not owned by our launcher program");
-  if (a.recordData.length !== MARKET_RECORD_SIZE) return no("not a v6/v7 record");
+  if (a.recordData.length !== MARKET_RECORD_SIZE) return no("not a v6+ record");
   let rec; try { rec = parseMarketRecord(a.recordData); } catch { return no("not a MarketRecord"); }
   if (!a.canonicalCfgs.some((c) => c.equals(rec.cfg))) return no("cfg is not a canonical launcher cfg");
   if (!rec.market.equals(a.market)) return no("record is for another market");
   const verified = rec.verified === 1 || rec.verified === 2;
-  return { ours: true, verified, listable: verified, ...(verified ? {} : { why: "not verified: do not list or route" }) };
+  if (!verified) return no("not verified: do not list, label or route", true, false);
+  if (!a.registryData || !a.oracleCfgData) return no("verified, but registry / oracle cfg not supplied: leg liveness unknown", true, true);
+  let reg; try { reg = parseFeedRegistry(a.registryData); } catch { return no("not a FeedRegistry", true, true); }
+  if (!reg.cfg.equals(rec.cfg)) return no("registry belongs to another cfg", true, true);
+  const o = a.oracleCfgData, legs: PublicKey[] = [];
+  if (rec.oracleClass === 1) legs.push(pk(o, 72));                                 // FeedRelay CfgOff.sourceAccount
+  else { legs.push(pk(o, 72)); if ((o[7] & 1) !== 0) legs.push(pk(o, 192)); }     // OracleAdapter feedAccount, quoteFeed (FLAG_HAS_QUOTE)
+  for (const leg of legs) {
+    const e = reg.entries.find((x) => x.feed.equals(leg));
+    if (!e || e.status !== 1 || e.feedType !== FEED_TYPE.pyth) return no(`leg ${leg.toBase58()} is not a live Pyth registry entry: unverified in effect (send Unverify)`, true, true);
+  }
+  return { ours: true, launchedByUs: true, verified: true, listable: true };
 }

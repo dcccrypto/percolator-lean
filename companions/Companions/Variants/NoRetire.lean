@@ -91,7 +91,29 @@
     `lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup` (`plan_drip_capped`: at most 1/8 per call); a tail of at most
     `lpDripSlots` atoms is paid whole so the bucket reaches 0 (`plan_dust_drains`).
   - Terminal market (r3 #6): no live LP on a RESOLVED/TOMBSTONED market sends the LP bucket to the protocol.
-  - Proof count: 23 public theorems (17 numbered plus 6 lemmas); standard axioms only (logs/axioms-launcher-v7.log).
+  - Proof count: 24 public theorems (16 numbered, THEOREM 1-16, plus 8 lemmas); standard axioms only (logs/axioms-launcher-v7.log).
+
+  v8 (council lean-launcher-r4 fixes, 15 Dec 2026). Deploy at a FRESH program id. r4 veto: v7 checked WHO feeds the oracle and the
+  mark TERMS, never the mark itself; a creator's `initPrice` (3x the feed), held in place by a trade before the first crank, became the
+  mark of a market labelled verified and crawled to the feed at `maxMoveBps` per crank.
+  - Mark state (r4 #1, veto): `Activate` reads the registered leg(s) NOW with Toly's own parser (`OracleAdapter.parseOracleFeed`:
+    fresh, confidence within the oracle cfg's bound, feed id), computes the price the oracle cfg targets (base, or base / quote as
+    the adapter's Crank does; the relay's source) and requires the Core mark within ONE Core clamp step of it
+    (`|mark - spot| <= mark * maxMoveBps / 10000`, `checkMarkSynced`, THEOREM 17), so the next crank reaches the feed. A smoothing
+    oracle's EWMA must be unseeded or within the same step of the spot (replaces v6's `ewmaPrice == 0`, so a market can be re-activated).
+    Order does not matter: an empty market at a creator price must be cranked (Core fast-snaps it to the feed) before `Activate`;
+    a market with OI held at a creator price stays unverified until the clamp has walked the mark to the feed.
+  - Verified = Pyth push feeds only (r4 #2): a Chainlink store feed's price is controlled by its store owner (transferable without a
+    feed byte changing) and a writer that can be swapped and restored in one transaction; a Switchboard feed's by its authority and an
+    unpinned queue and config. Neither can be pinned by account bytes, so `RegisterFeed` refuses them (`notPinnable` 1131) and
+    `Activate` refuses any non-Pyth leg or relay source. They can return once a controller model exists. `ctlState` keeps its
+    Chainlink/Switchboard branches (FeedRelay's identity rule is kernel-checked equal to it, ci/check-identity-rule.lean).
+  - Re-attest (r4 #4): `RefreshFeed` (Op 8, `protocolOwner`) re-validates entry `idx` against the live account (owner allowlisted,
+    Pyth format, same feed id, still the push PDA) and makes it live again (a retired entry can be revived; its slot is reused).
+    Re-`Activate` after `Unverify` works (the EWMA rule above).
+  - Live LP floor (r4 #5): the LP leg pays a bound vault only while it has at least `LP_MIN_LIVE_SHARES` (100 x the dead shares)
+    live shares, so dead shares take under 1% of any drip; `BindVault` needs the same.
+  - Proof count: 26 public theorems (17 numbered, THEOREM 1-17, plus 9 lemmas); standard axioms only (logs/axioms-launcher-v8.log).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -119,6 +141,7 @@ def EVT_LP_SHARE   : UInt64 := 95
 def EVT_REGISTER   : UInt64 := 96
 def EVT_RETIRE     : UInt64 := 97
 def EVT_UNVERIFY   : UInt64 := 98
+def EVT_REFRESH    : UInt64 := 99
 def MAGIC_LREG : UInt32 := 0x52464C50 -- "PLFR" (v7 FeedRegistry)
 
 namespace LErr
@@ -156,6 +179,9 @@ namespace LErr
   def stillValid     : UInt64 := 1097 -- Unverify: every leg is still a live, unchanged registry entry
   def deadShares     : UInt64 := 1098 -- BindVault: the seed receipt does not account for every non-dead share
   def notPushFeed    : UInt64 := 1099 -- RegisterFeed: a Pyth account that is not the push-oracle PDA of its feed id
+  -- v8 (council lean-launcher-r4): band 1130-1139 (1100-1119 EarnTranche, 1120-1129 LongTailVault)
+  def markOffFeed    : UInt64 := 1130 -- Activate: the Core mark (or the oracle's EWMA) is more than one clamp step from the feed
+  def notPinnable    : UInt64 := 1131 -- a Chainlink / Switchboard leg: who controls its price cannot be pinned (v8: Pyth push only)
 end LErr
 
 /-- v5: minimum `lockupSlots` of a bound PercolatorVault (~1 min at 400 ms/slot); the cfg value
@@ -185,7 +211,7 @@ def CANON_MAX_MULT_BPS  : UInt64 := 20_000
 def CANON_MIN_FUND_DT   : UInt64 := 1
 def CANON_MAX_FUND_DT   : UInt64 := 600
 /-- Launcher cfg/ABI version written by InitLauncher and required by every other instruction (council r2 #5). -/
-def LAUNCHER_VERSION    : UInt8 := 7
+def LAUNCHER_VERSION    : UInt8 := 8
 
 /-! v7 canonical Core mark terms of a verified market (council lean-launcher-r3 #3), checked at `Activate` for both classes.
     Toly's deployment uses maxMove 5, a 5 bps/8h funding cap and fundingBpsPerStep 1 (percolator-cli `_r10-liq-deploy.ts:54`, :81). -/
@@ -204,8 +230,11 @@ def CANON_MAX_FUND_STEP_BPS : UInt64 := 5
 /-- v7 (r3 #5): `lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup`, so one Distribute (at most `minLpLockup` slots of drip)
     pays at most 1/8 of the LP bucket. -/
 def LP_DRIP_MIN_STEPS   : UInt64 := 8
-/-- v7 registry capacity (entries). -/
+/-- v7 registry capacity (entries; v8: a retired entry is revived in place by `RefreshFeed`, a cfg needing more feeds is rotated). -/
 def REG_MAX             : UInt64 := 64
+/-- v8 (r4 #5): live LP shares a bound vault needs before the LP leg pays it (100 x `DEAD_PV_SHARES`: dead shares then hold
+    under 1/101 of the vault, so under 1% of any drip is locked in them). -/
+def LP_MIN_LIVE_SHARES  : UInt64 := 100_000
 /-- Chainlink store `Transmissions` header (Anchor disc 8, version u8 @8, state u8 @9, then): owner @10, writer @74
     (decimals @138 is Toly's anchor, OracleAdapter.lean:121). -/
 def CL_OWNER  : UInt64 := 10
@@ -805,6 +834,31 @@ theorem plan_extends_split4 (a pb bb lb den : UInt64) (h : PlanOk a 0 pb bb lb) 
 
 /-! ### Runtime helpers -/
 
+/-! ### v8 mark state (council r4 #1) -/
+
+/-- `p` (the Core mark) is within one Core clamp step of `t` (the feed's price), measured as Core measures it at `p`:
+    `|p - t| <= ⌊p · mv / 10⁴⌋` (`maxAllowed`, SimpleOps.lean:211-216). `requireWithinStep` checks exactly this in `UInt64`
+    (`mulDiv64` is the exact floor). -/
+def withinStepNat (p t mv : Nat) : Prop := (if p ≥ t then p - t else t - p) ≤ p * mv / 10_000
+
+/-- THEOREM 17 (`mark_synced_bounds`): a mark `Activate` accepts is within `mv` bps of the feed price on both sides,
+    `p·(10⁴ − mv) ≤ t·10⁴ ≤ p·(10⁴ + mv)` (with `mv <= CANON_MAX_MOVE_BPS = 100`: within 1%). -/
+theorem mark_synced_bounds (p t mv : Nat) (h : withinStepNat p t mv) :
+    p * (10_000 - mv) ≤ t * 10_000 ∧ t * 10_000 ≤ p * (10_000 + mv) := by
+  unfold withinStepNat at h
+  have hd : p * mv / 10_000 * 10_000 ≤ p * mv := Nat.div_mul_le_self _ _
+  rw [Nat.mul_sub, Nat.mul_add]
+  generalize p * mv / 10_000 = d at h hd
+  generalize p * mv = q at hd ⊢
+  split at h <;> omega
+
+/-- Lemma (`mark_synced_admits_target`): from a synced mark, one Core oracle update at a non-consecutive slot may set the mark
+    to the feed price itself (`|t - p| <= maxAllowed`), so the first crank after `Activate` reaches the feed (two at most when the
+    keeper cranks in consecutive slots, where Core halves the step). -/
+theorem mark_synced_admits_target (p t mv : Nat) (h : withinStepNat p t mv) :
+    (if t ≥ p then t - p else p - t) ≤ p * mv / 10_000 := by
+  unfold withinStepNat at h; split at h <;> split <;> omega
+
 def requireNonDup (acc : AccountView) : SolanaM Unit :=
   AccountView.requireNonDup acc PErr.aliasedAccounts
 
@@ -1072,7 +1126,8 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
   SolanaM.require ((← loadU32 vData PercolatorVault.PvOff.magic) == PercolatorVault.MAGIC_PVAULT) LErr.badVault
   requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) recPfl LErr.badVault
   let ts ← loadU64 vData PercolatorVault.PvOff.totalShares
-  return (if ts > PercolatorVault.DEAD_PV_SHARES then 2 else 1)
+  -- v8 (r4 #5): live means at least LP_MIN_LIVE_SHARES live shares (a 1-share LP would let dead shares take 1000/1001 of a drip)
+  return (if ts >= PercolatorVault.DEAD_PV_SHARES + LP_MIN_LIVE_SHARES then 2 else 1)
 
 /-- Outlined unsigned 4-account CPI into Core `CreateMarket` (Op 2):
     `[dex(w), mkt(w), mint, oracleAuth]`, 187 B data with the launcher's fixed fields. -/
@@ -1570,15 +1625,44 @@ def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
 /-- v6 (council r2 #1): one price leg of a verified market is a signed oracle-network feed: type Pyth V2, Chainlink or
     Switchboard (never Toly's unsigned `Custom` FEED), its pinned owner on the allowlist, and a Pyth leg pins its
     `feed_id`. v7 (council r3 #1, #2): and it is the exact feed ACCOUNT of a live registry entry with an unchanged controller
-    (`legState`; registry index `idx`, live account `feed`): owner, type and feed id alone do not say who writes the price. -/
+    (`legState`; registry index `idx`, live account `feed`): owner, type and feed id alone do not say who writes the price.
+    v8 (council r4 #2): the leg is a Pyth feed (`notPinnable` for Chainlink / Switchboard). -/
 @[noinline] def checkOracleLeg (cData g : Ptr) (idx : UInt64) (ftype : UInt8) (keyPtr ownerPtr fidPtr : Ptr) (pinned : Bool)
     (feed : AccountView) : SolanaM Unit := do
   SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2 || ftype == OracleAdapter.FEED_CHAINLINK ||
                    ftype == OracleAdapter.FEED_SWITCHBOARD) LErr.feedNotAllowed
+  -- v8 (r4 #2): verified legs are Pyth push feeds only (who controls a Chainlink / Switchboard price cannot be pinned)
+  SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable
   requireAllowedOwner cData ownerPtr
   if ftype == OracleAdapter.FEED_PYTH_V2 then
     SolanaM.require (pinned && !(← keyIsZero fidPtr)) LErr.feedNotPinned
   SolanaM.require ((← legState g idx keyPtr ownerPtr ftype fidPtr feed) == 0) LErr.feedNotRegistered
+
+/-- v8 (council r4 #1): `p` is within one Core clamp step of `t` measured at `p`: `|p - t| <= p * maxMoveBps / 10000`
+    (Core's own `maxAllowed`, SimpleOps.lean:211-216, at a non-consecutive slot), refused `markOffFeed` otherwise. -/
+@[noinline] def requireWithinStep (p t mv : UInt64) : SolanaM Unit := do
+  let diff := if p >= t then p - t else t - p
+  SolanaM.require (diff <= (← mulDiv64 p mv BPS_DEN)) LErr.markOffFeed
+
+/-- v8 (council r4 #1, veto): the mark state of the market agrees with the registered feed NOW. `spot` is the price the oracle cfg
+    targets, read from the live registered leg account(s) by Toly's `OracleAdapter.parseOracleFeed` (key, owner, Pyth format, feed id,
+    freshness) with the cfg's confidence bound; `ewma` is the cfg's smoothing state (0 = unseeded, then its first crank seeds from
+    the feed; `rawBase` is the base reading it smooths). Requires:
+    - the Core mark within one clamp step of `spot` (`requireWithinStep`), so whatever price a creator launched at and held with
+      OI before activation, a verified market's mark is the feed's price up to one crank;
+    - a seeded EWMA within one step of `rawBase` (a creator-seeded `initEwma` or one dragged by a creator price cannot stand). -/
+@[noinline] def checkMarkSynced (mData : Ptr) (spot ewma rawBase : UInt64) : SolanaM Unit := do
+  let mv ← loadU64 mData MktOff.maxMoveBps
+  requireWithinStep (← loadU64 mData MktOff.markPrice) spot mv
+  if ewma != 0 then
+    requireWithinStep ewma rawBase mv
+
+/-- v8: one fresh registered leg reading, as the oracle's Crank parses it, with its confidence bound (`maxConfBps` of the price). -/
+@[noinline] def legSpot (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned : Bool)
+    (maxAge maxConfBps curSlot curTs : UInt64) : SolanaM UInt64 := do
+  let (p, c) ← OracleAdapter.parseOracleFeed feed keyPtr ownerPtr fidPtr ftype pinned false maxAge curSlot curTs
+  SolanaM.require (c <= (← mulDiv64 p maxConfBps BPS_DEN)) LErr.markOffFeed
+  return p
 
 /-- v7 (council r3 #3): the Core terms that move the mark of a verified market are canonical (both oracle classes):
     `maxStaleness ∈ [CANON_MIN_STALENESS, CANON_MAX_STALENESS]`, `maxMoveBps ∈ [CANON_MIN_MOVE_BPS, CANON_MAX_MOVE_BPS]`
@@ -1606,9 +1690,9 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
     - base leg and, with `FLAG_HAS_QUOTE`, the quote leg pass `checkOracleLeg` (Crank prices `base / quote`, OA:823-835);
     - `maxFeedAge <= canonMaxAge`, `maxConfBps <= CANON_MAX_CONF_BPS`;
     - no Hybrid After-Hours (it carries the stored EWMA, which the creator seeds at InitAdapter, while the feed is stale);
-    - EWMA terms canonical and, when smoothing is on, `ewmaPrice == 0`: the first live Crank seeds it from the feed
-      (`ewmaBlendU64` returns spot when `prev = 0`, OA:391), never from a creator-chosen `initEwma` (OA:623, :631).
-      So a smoothing adapter must be activated before its first Crank (client: InitAdapter + Activate in one tx).
+    - EWMA terms canonical (v6 also required `ewmaPrice == 0`; v8 replaces that with `checkMarkSynced`: unseeded, or within one
+      clamp step of the live feed, so a creator-chosen `initEwma` (OA:623, :631) still cannot stand and re-activation works).
+    - v8 (council r4 #1): the Core mark is within one clamp step of the price Crank targets now (`checkMarkSynced`).
     - v7: each leg is a live registry entry (`checkOracleLeg`: registry `g`, entry `bIdx` / `qIdx`, live accounts `bFeed` /
       `qFeed`), and `fundingBpsPerStep <= CANON_MAX_FUND_STEP_BPS`. -/
 @[noinline] def checkAdapterOracle (cData g : Ptr) (adp mkt : AccountView) (mData : Ptr) (bIdx qIdx : UInt64)
@@ -1637,9 +1721,23 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
   SolanaM.require ((flags &&& OracleAdapter.FLAG_HYBRID_AH) == 0) LErr.oracleTerms
   let alpha ← loadU64 aData OracleAdapter.AdpOff.ewmaAlphaBps
   requireEwmaTerms alpha (← loadU64 aData OracleAdapter.AdpOff.ewmaMaxDevBps)
-  if alpha > 0 then
-    SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.ewmaPrice) == 0) LErr.oracleTerms
   SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.fundingBpsPerStep) <= CANON_MAX_FUND_STEP_BPS) LErr.markTerms
+  -- v8 (r4 #1, veto): the mark (and a seeded EWMA) agree with the registered feed now; the spot is what Crank targets
+  -- (OA:783-835: base, or base / quote, each fresh and within maxConfBps)
+  let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
+  let maxAge ← loadU64 aData OracleAdapter.AdpOff.maxFeedAge
+  let maxConf ← loadU64 aData OracleAdapter.AdpOff.maxConfBps
+  let baseP ← legSpot bFeed (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
+    (aData + OracleAdapter.AdpOff.feedId) bType ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) maxAge maxConf curSlot curTs
+  let spot ← if hasQuote then do
+      let qP ← legSpot qFeed (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
+        (aData + OracleAdapter.AdpOff.quoteFeedId) qType ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) maxAge maxConf curSlot curTs
+      let r ← mulDiv64 baseP POS_SCALE qP
+      SolanaM.require (r > 0 && r <= MAX_PRICE) LErr.markOffFeed
+      pure r
+    else pure baseP
+  let ewma ← loadU64 aData OracleAdapter.AdpOff.ewmaPrice
+  checkMarkSynced mData spot (if alpha > 0 then ewma else 0) baseP
 
 /-- FeedRelay class (1): the market's `oracleAuth` is the PDA of a FeedRelay mode-1 cfg (FeedRelay.lean).
     The relay cfg must be owned by the pinned FeedRelay program, bound to THIS market instance and
@@ -1651,7 +1749,8 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
     `minFundDt ∈ [CANON_MIN_FUND_DT, CANON_MAX_FUND_DT]` and (v7, r3 #9) `2 · minFundDt <= mkt.maxStaleness`, FeedRelay's own
     bound (FeedRelay InitRelay refuses `minFundDt > maxStaleness / 2`), so a flat-price crank is always possible before Core's
     permissionless Op 14 wind-down (SimpleOps.lean:271-284).
-    v7 (council r3 #1): the relay's source account is a live registry entry (`legState`, entry `sIdx`, live account `src`). -/
+    v7 (council r3 #1): the relay's source account is a live registry entry (`legState`, entry `sIdx`, live account `src`).
+    v8 (council r4): a Pyth source only (#2), and the mark agrees with the source now (`checkMarkSynced`, #1). -/
 @[noinline] def checkRelayOracle (cData g : Ptr) (relay mkt : AccountView) (mData : Ptr) (marketId sIdx : UInt64)
     (src : AccountView) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr relay) (cData + CfgOff.feedRelayProg)) LErr.badRelay
@@ -1668,8 +1767,9 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
   requireAllowedOwner cData (rData + FeedRelay.CfgOff.sourceOwner)
   let sType ← loadU8 rData FeedRelay.CfgOff.sourceType
   SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2 || sType == OracleAdapter.FEED_SWITCHBOARD) LErr.feedNotAllowed
-  if sType == OracleAdapter.FEED_PYTH_V2 then
-    SolanaM.require (!(← keyIsZero (rData + FeedRelay.CfgOff.sourceFeedId))) LErr.feedNotPinned
+  -- v8 (r4 #2): a Pyth push source only
+  SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable
+  SolanaM.require (!(← keyIsZero (rData + FeedRelay.CfgOff.sourceFeedId))) LErr.feedNotPinned
   SolanaM.require ((← legState g sIdx (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner) sType
     (rData + FeedRelay.CfgOff.sourceFeedId) src) == 0) LErr.feedNotRegistered
   let age ← loadU64 rData FeedRelay.CfgOff.maxSourceAge
@@ -1681,6 +1781,14 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
   let fdt ← loadU64 rData FeedRelay.CfgOff.minFundDt
   SolanaM.require (fdt >= CANON_MIN_FUND_DT && fdt <= CANON_MAX_FUND_DT) LErr.oracleTerms
   SolanaM.require (fdt * 2 <= (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms
+  -- v8 (r4 #1, veto): the mark (and a seeded relay EWMA) agree with the registered source now (FeedRelay Crank targets the
+  -- smoothed source, read by Toly's parser with the relay's age / confidence terms)
+  let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
+  let spot ← legSpot src (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner)
+    (rData + FeedRelay.CfgOff.sourceFeedId) sType true age (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs
+  let alpha ← loadU64 rData FeedRelay.CfgOff.ewmaAlphaBps
+  let ewma ← loadU64 rData FeedRelay.CfgOff.ewmaPrice
+  checkMarkSynced mData spot (if alpha > 0 then ewma else 0) spot
 
 /-- Op 3 (`Activate`): permissionless; marks a launched market `verified` once its two
     remaining birth roles are Toly's companions, bound to THIS market:
@@ -1691,6 +1799,9 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
       market instance with the launcher's cooldown/delay (IM wrote it, so its PDA is runtime-checked).
     v7 (council r3): every price leg is a live entry of the cfg's FeedRegistry with an unchanged controller, and the Core mark
     terms are canonical (`checkMarkTerms`).
+    v8 (council r4): every leg is a Pyth push feed, and the Core mark is within one clamp step of the price the oracle cfg targets
+    from those legs NOW (`checkMarkSynced`). Honest flow: InitAdapter, Crank (an empty market fast-snaps to the feed), Activate,
+    in one transaction. Works again after `Unverify` once the legs are live (`RefreshFeed`).
     Accounts (7 or 8): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. adapterCfg`, `4. bufPool`, v7: `5. registry`, `6. baseFeed`
     (the adapter's feed account, or the relay's source account), `7. quoteFeed` (only for an adapter with a quote leg).
     Ix data (3 B): `[3, baseIdx:u8, quoteIdx:u8]` (registry entry indexes). -/
@@ -1729,12 +1840,12 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   let bIdx := (← loadU8 ix.ptr 1).toUInt64
   let qIdx := (← loadU8 ix.ptr 2).toUInt64
   let isRelay := (← loadU8 rData RecOff.oracleClass) == 1
+  -- v7 (r3 #3): the Core mark terms the creator chose at launch are canonical (v8: checked first; the mark check uses maxMoveBps)
+  checkMarkTerms mData
   if isRelay then
     checkRelayOracle cData g adp mkt mData marketId bIdx bFeed
   else
     checkAdapterOracle cData g adp mkt mData bIdx qIdx bFeed qFeed
-  -- v7 (r3 #3): the Core mark terms the creator chose at launch are canonical
-  checkMarkTerms mData
 
   -- Buffer: the initialized IM buffer pool of this market instance.
   requireKeyEq (AccountView.keyPtr bufPool) (mData + MktOff.bufferAuth) LErr.badBufferAuth
@@ -1813,7 +1924,9 @@ def handleBindVault (input : Ptr) : SolanaM Unit := do
   let h7 ← if cnt > 7 then pure ((← loadU64 a 56) == marketId) else pure false
   SolanaM.require (h0 || h1 || h2 || h3 || h4 || h5 || h6 || h7) LErr.badVault
   -- v6 (r2 #2): a live LP exists (the protocol seeds the vault before binding), so the LP bucket never drips into dead shares.
-  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.totalShares) > PercolatorVault.DEAD_PV_SHARES) LErr.vaultEmpty
+  -- v8 (r4 #5): at least LP_MIN_LIVE_SHARES live shares (dead shares then hold under 1% of the vault).
+  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.totalShares) >=
+    PercolatorVault.DEAD_PV_SHARES + LP_MIN_LIVE_SHARES) LErr.vaultEmpty
   -- v7 (r3 #4): the dead shares are exactly DEAD_PV_SHARES (one receipt of this vault holds all the others)
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr seedRec) (cData + CfgOff.vaultProg)) LErr.deadShares
   SolanaM.require ((← AccountView.dataLen seedRec) == PercolatorVault.PvRecOff.size) LErr.deadShares
@@ -1834,8 +1947,11 @@ def handleBindVault (input : Ptr) : SolanaM Unit := do
       (`verifyPushPda`); entry keeps the feed id and shard;
     - Chainlink: a store `Transmissions` v2 feed; the entry snapshots its owner and writer;
     - Switchboard: a `PullFeedAccountData`; the entry snapshots its authority and feed_hash.
-    The protocol vouches for who controls a Chainlink / Switchboard feed when it registers it; `Unverify` withdraws `verified`
-    when that controller changes. Accounts (4): `0. cfg`, `1. registry (W)`, `2. protocolOwner (S)`, `3. feed`.
+    v8 (council r4 #2): only Pyth is accepted (`notPinnable` 1131 for Chainlink / Switchboard). The v7 claim that `Unverify`
+    withdraws `verified` when a Chainlink / Switchboard controller changes did not hold: a Chainlink store-owned feed's authority is
+    the store owner (transferable with no feed byte changing), its owner can swap the writer, post and restore it in one
+    transaction, and a Switchboard feed's queue and config are not in the snapshot. The Chainlink / Switchboard branches below stay
+    for a later controller model but cannot be reached. Accounts (4): `0. cfg`, `1. registry (W)`, `2. protocolOwner (S)`, `3. feed`.
     Ix data (5 B): `[5, feedType:u8, shard:u16 LE, pdaBump:u8]` (shard and bump only for Pyth). -/
 def handleRegisterFeed (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
@@ -1857,6 +1973,8 @@ def handleRegisterFeed (input : Ptr) : SolanaM Unit := do
   let ftype ← loadU8 ix.ptr 1
   SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2 || ftype == OracleAdapter.FEED_CHAINLINK ||
                    ftype == OracleAdapter.FEED_SWITCHBOARD) LErr.feedNotAllowed
+  -- v8 (council r4 #2): Chainlink / Switchboard cannot be registered (their price controller is not pinned by account bytes)
+  SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable
   requireAllowedOwner cData (AccountView.ownerPtr feed)
   let e := g + RegOff.entries + count * EntOff.size
   zeroWords e 0 (EntOff.size >>> 3)
@@ -1892,8 +2010,8 @@ def handleRegisterFeed (input : Ptr) : SolanaM Unit := do
   storeU64 g RegOff.count (count + 1)
   log64 EVT_REGISTER count ftype.toUInt64 0 0
 
-/-- Op 6 (`RetireFeed`, v7): `protocolOwner` retires registry entry `idx` for good (a retired feed can never be registered
-    again, `regDupLoop`). New `Activate`s refuse it, and `Unverify` withdraws `verified` from every market that uses it.
+/-- Op 6 (`RetireFeed`, v7): `protocolOwner` retires registry entry `idx` (v8: `RefreshFeed` can revive it in place; it can never
+    be registered a second time, `regDupLoop`). New `Activate`s refuse it, and `Unverify` withdraws `verified` from every market that uses it.
     Accounts (3): `0. cfg`, `1. registry (W)`, `2. protocolOwner (S)`. Ix data (2 B): `[6, idx:u8]`. -/
 def handleRetireFeed (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
@@ -1960,6 +2078,46 @@ def handleUnverify (input : Ptr) : SolanaM Unit := do
   storeU8 rData RecOff.verified 0
   log64 EVT_UNVERIFY (← loadU64 rData RecOff.marketId) i0 i1 0
 
+/-- Op 8 (`RefreshFeed`, v8, council r4 #4: re-attest): `protocolOwner` re-validates registry entry `idx` against the live feed
+    account and makes it live again (status 1, new `regSlot`), reviving a retired entry in place. The account must be the entry's
+    account, owned by an allowlisted program (the entry's owner is re-snapshotted), and pass the `RegisterFeed` Pyth rule again: a
+    Full `PriceUpdateV2` with the entry's feed id that is the push-oracle PDA `[entry shard, feed id]` under `cfg.pythPushProg`.
+    Markets on it can then `Activate` again (every check, including the mark, re-runs). Accounts (4): `0. cfg`, `1. registry (W)`,
+    `2. protocolOwner (S)`, `3. feed`. Ix data (3 B): `[8, idx:u8, pdaBump:u8]`. -/
+def handleRefreshFeed (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 4 && ix.len >= 3) Err.invalidInstructionData
+  let reg   ← AccountView.nextCursor cfg
+  let owner ← AccountView.nextCursor reg
+  let feed  ← AccountView.nextCursor owner
+  requireNonDup cfg; requireNonDup reg; requireNonDup owner; requireNonDup feed
+  SolanaM.require (← AccountView.isWritable reg) Err.invalidAccountData
+  checkCfg cfg progId
+  let cData := AccountView.dataPtr cfg
+  SolanaM.require (← AccountView.isSigner owner) LErr.notAuthorized
+  requireKeyEq (AccountView.keyPtr owner) (cData + CfgOff.protocolOwner) LErr.notAuthorized
+  checkRegistry reg cfg progId
+  let g := AccountView.dataPtr reg
+  let idx := (← loadU8 ix.ptr 1).toUInt64
+  SolanaM.require (idx < (← loadU64 g RegOff.count)) LErr.badRegistry
+  let e := g + RegOff.entries + idx * EntOff.size
+  requireKeyEq (AccountView.keyPtr feed) (e + EntOff.feedAccount) LErr.badRegistry
+  SolanaM.require ((← loadU8 e EntOff.feedType) == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable
+  requireAllowedOwner cData (AccountView.ownerPtr feed)
+  let dLen ← AccountView.dataLen feed
+  let fData := AccountView.dataPtr feed
+  SolanaM.require (dLen >= OracleAdapter.PythOff.minSize) LErr.badRegistry
+  SolanaM.require ((← loadU64 fData 0) == OracleAdapter.DISC_PYTH_V2) LErr.badRegistry
+  SolanaM.require ((← loadU8 fData OracleAdapter.PythOff.verLevel) == 1) LErr.badRegistry
+  let fid := fData + OracleAdapter.PythOff.feedId
+  requireKeyEq fid (e + EntOff.feedId) LErr.badRegistry
+  SolanaM.require (!(← keyIsZero (cData + CfgOff.pythPushProg))) LErr.notPushFeed
+  verifyPushPda (← loadU16 e EntOff.shard) fid (← loadU8 ix.ptr 2) (cData + CfgOff.pythPushProg) (AccountView.keyPtr feed)
+  pubkeyCopy (e + EntOff.feedOwner) (AccountView.ownerPtr feed)
+  storeU8  e EntOff.status 1
+  storeU64 e EntOff.regSlot (← getSlot)
+  log64 EVT_REFRESH idx 0 0 0
+
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
   SolanaM.require (ix.len >= 1) Err.invalidInstructionData
@@ -1972,6 +2130,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 5 then handleRegisterFeed input
   else if op == 6 then handleRetireFeed input
   else if op == 7 then handleUnverify input
+  else if op == 8 then handleRefreshFeed input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
