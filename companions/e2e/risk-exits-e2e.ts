@@ -798,6 +798,7 @@ async function main() {
     await expectFail("RB6.reserve-not-rc-owned", [rt(sm, al.pfl, "sink", 1n)], [sm.kp], RERR.resMismatch, "a user portfolio named as the reserve");
     await expectFail("RB7.seed-over-max", [rc.seed(RP, { cfg: B.CFG, percolator: P, dex: DEX, market: B.MK, rcPda: B.PDA, resLong: R.RL, resShort: R.RS, qty: 1001n })], [], RERR.badParams, "Seed of 1001 (> RES_SEED_MAX 1000)");
     await expectFail("RB7b.seed-total-cap", [rc.seed(RP, { cfg: B.CFG, percolator: P, dex: DEX, market: B.MK, rcPda: B.PDA, resLong: R.RL, resShort: R.RS, qty: 1n })], [], RERR.badParams, "Seed of 1 more onto reserves already at cap 1000 (inventory ≤ RES_SEED_MAX)");
+    await expectFail("RB7c.seed-huge-rc-refuses", [rc.seed(RP, { cfg: B.CFG, percolator: P, dex: DEX, market: B.MK, rcPda: B.PDA, resLong: R.RL, resShort: R.RS, qty: 1_000_000_000n })], [], RERR.badParams, "Seed of 1e9 atoms: the RC's own qty bound refuses it (1023) before the CPI (without it Core refuses with its own code)");
     const B2 = await mkBook(); const R2 = await B2.mkRes();
     if (R2) await expectFail("RB8.other-cfg-reserve", [rt(sm, R2.RL, "sink", 1n)], [sm.kp], RERR.resMismatch, "another cfg's reserve");
     await runExit("RB10.small-holder-exits", B, sm, "sm's full exit (20 atoms > SINK_MAX; the LP is on her side: a plain hand-off)", { want: "close" }); });
@@ -830,9 +831,10 @@ async function main() {
   // RG: a 2nd CURE on the same dust event is refused (the first left the LP's cap > 0)
   await section("RG", async () => { const { B } = await duBook("RG"); const R = B.res(); if (!R) { check("RG.reserves", false, "no reserves on this ELF"); return; }
     const c = () => rc.cure(RP, { cfg: B.CFG, percolator: P, dex: DEX, market: B.MK, lpPortfolio: B.LP, rcPda: B.PDA, reserve: R.RL });
+    // RG3 runs first, while the LP's leg is still Core dust, so only the same-side check can refuse it
+    await expectFail("RG3.cure-wrong-side-reserve", [rc.cure(RP, { cfg: B.CFG, percolator: P, dex: DEX, market: B.MK, lpPortfolio: B.LP, rcPda: B.PDA, reserve: R.RS })], [], RERR.badParams, "CURE from the short reserve into the LP's long Core-dust leg (cap 0)");
     await expectLand("RG1.first-cure", [c()], [], "permissionless CURE of the LP's dust long");
-    await expectFail("RG2.second-cure", [c()], [], RERR.badParams, "a second CURE (the LP's cap is now > 0)");
-    await expectFail("RG3.cure-wrong-side-reserve", [rc.cure(RP, { cfg: B.CFG, percolator: P, dex: DEX, market: B.MK, lpPortfolio: B.LP, rcPda: B.PDA, reserve: R.RS })], [], RERR.badParams, "CURE from the short reserve into the LP's long"); });
+    await expectFail("RG2.second-cure", [c()], [], RERR.badParams, "a second CURE (the LP's cap is now > 0)"); });
 
 
   // ============ SP: r4 #5 (Clerk C15) reduceQty's split path: the LP's short absorbs only part of alice's full close on the ADL'd

@@ -310,3 +310,28 @@ Build completed successfully (271 jobs).
   output       : build/risk_seedcap.so
 070be0d535e47f55e4204f8d327865645db800b55e201c7380a96a6c70e3cf19  build/risk_seedcap.so
   105488
+## lane lean-risk-fix6 rebuild of RcCureAnyRes (same-side site: rCap read on the reserve's own side)
+⚠ [270/271] Built Companions.Variants.RcCureAnyRes (4.0s)
+warning: Companions/Variants/RcCureAnyRes.lean:2255:6: Variable name `oiL0` is not explicitly referenced.
+
+  [apply] _oiL0
+
+warning: Companions/Variants/RcCureAnyRes.lean:2256:6: Variable name `oiS0` is not explicitly referenced.
+
+  [apply] _oiS0
+
+Build completed successfully (271 jobs).
+[lean-svm] Compiled Companions.Variants.RcCureAnyRes.entrypoint (sBPF v3)
+  instructions : 13142 (helpers: 77)
+  .text size   : 105136 bytes
+  .rodata size : 0 bytes
+  stack frame  : 3792 bytes (spills: 507)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 105472 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 394 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 105472 B, 0 unverified peephole rewrites)
+  output       : build/risk_cureanyres.so
+d8333e40f965d82e4ba40e708431b79b684536762494d85cd431d0b52a30740d  build/risk_cureanyres.so
+  105472

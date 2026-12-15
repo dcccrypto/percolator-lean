@@ -2250,7 +2250,7 @@ def handleCure (input : Ptr) : SolanaM Unit := do
   let (lL, lR) ← legRaw lpData mid
   let lCap ← if lR == 0 then pure 0 else capOn mData lpData mid lL
   let (rL, rR) ← legRaw rData mid
-  let rCap ← if rR == 0 then pure 0 else capOn mData rData mid lL
+  let rCap ← if rR == 0 then pure 0 else capOn mData rData mid rL -- (mutant: reserve cap on its own side)
   SolanaM.require (cureOk active lR lCap true rCap) RErr.badParams -- (mutant)
   let oiL0 ← Market.get_oiLong mData
   let oiS0 ← Market.get_oiShort mData

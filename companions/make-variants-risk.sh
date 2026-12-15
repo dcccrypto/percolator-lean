@@ -16,7 +16,9 @@
 #  RcFlags2      = Trade flags 2 admitted again (the removed LIFT; here: an ordinary fill)               -> LFN1
 #  RcCureNoDust  = CURE without the LP-dust condition                                                   -> RB1, RG2
 #  RcCureNoMin   = CURE without reserve cap >= RES_MIN                                                  -> RM1
-#  RcCureAnyRes  = CURE without the same-side reserve AND the OI-unchanged check (each masks the other) -> RG3
+#  RcCureAnyRes  = CURE from a reserve on either side: no same-side check, the reserve's cap read on its own side (Core's
+#                  legCloseCap is 0 on the other side, K:1132, so the LP-side cap alone refuses it) and no OI-unchanged check
+#                  (the three mask each other) -> RG3 (runs before RG1)
 #  RcCureActive  = CURE off ACTIVE                                                                      -> RW1
 #  RcSinkMax     = SINK without q <= SINK_MAX                                                           -> RB2
 #  RcSinkAnyRes  = SINK into any reserve: no side check, no OI-unchanged, no post side check           -> RB3
@@ -27,7 +29,7 @@
 #  RcGiveActive  = GIVE off ACTIVE                                                                      -> RW2
 #  RcResOwner    = a reserve need not be owned by rcPda                                                 -> RB6, RB8
 #  RcResNotLp    = the LP may be named as a reserve                                                     -> RB5
-#  RcSeedQty     = Seed without the per-call qty <= RES_SEED_MAX bound                                  -> RB7
+#  RcSeedQty     = Seed without the per-call qty <= RES_SEED_MAX bound (else implied by the post-cap check) -> RB7c
 #  RcSeedCap     = Seed without the post-fill reserve cap <= RES_SEED_MAX bound                         -> RB7b
 # Usage: ./make-variants-risk.sh [names...]   (builds build/risk_<variant>.so, log logs/elf-risk-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
@@ -60,7 +62,7 @@ variant('RcNoImGate', [("  if wa > wb then\n    SolanaM.require (← lpImCovers 
 variant('RcFlags2',     [("  SolanaM.require (flags <= 1) RErr.badParams","  SolanaM.require (flags <= 2) RErr.badParams -- (mutant: flags 2 admitted)")])
 variant('RcCureNoDust', [('  SolanaM.require (cureOk active lR lCap (rR != 0 && rL == lL) rCap) RErr.badParams','  SolanaM.require (cureOk active lR 0 (rR != 0 && rL == lL) rCap) RErr.badParams -- (mutant)')])
 variant('RcCureNoMin',  [('  SolanaM.require (cureOk active lR lCap (rR != 0 && rL == lL) rCap) RErr.badParams','  SolanaM.require (cureOk active lR lCap (rR != 0 && rL == lL) RES_MIN) RErr.badParams -- (mutant)')])
-variant('RcCureAnyRes', [('  SolanaM.require (cureOk active lR lCap (rR != 0 && rL == lL) rCap) RErr.badParams','  SolanaM.require (cureOk active lR lCap true rCap) RErr.badParams -- (mutant)'), ('  else cpiTrade percProg dex mkt res rcPda lpPfl rcPda 1 mark 0 0 (AccountView.keyPtr rcfg) bump\n  SolanaM.require ((← Market.get_oiLong mData) == oiL0 && (← Market.get_oiShort mData) == oiS0) RErr.badParams','  else cpiTrade percProg dex mkt res rcPda lpPfl rcPda 1 mark 0 0 (AccountView.keyPtr rcfg) bump\n  -- (mutant: no OI-unchanged check)')])
+variant('RcCureAnyRes', [('  let rCap ← if rR == 0 then pure 0 else capOn mData rData mid lL','  let rCap ← if rR == 0 then pure 0 else capOn mData rData mid rL -- (mutant: reserve cap on its own side)'), ('  SolanaM.require (cureOk active lR lCap (rR != 0 && rL == lL) rCap) RErr.badParams','  SolanaM.require (cureOk active lR lCap true rCap) RErr.badParams -- (mutant)'), ('  else cpiTrade percProg dex mkt res rcPda lpPfl rcPda 1 mark 0 0 (AccountView.keyPtr rcfg) bump\n  SolanaM.require ((← Market.get_oiLong mData) == oiL0 && (← Market.get_oiShort mData) == oiS0) RErr.badParams','  else cpiTrade percProg dex mkt res rcPda lpPfl rcPda 1 mark 0 0 (AccountView.keyPtr rcfg) bump\n  -- (mutant: no OI-unchanged check)')])
 variant('RcCureActive', [('  SolanaM.require (cureOk active lR lCap (rR != 0 && rL == lL) rCap) RErr.badParams','  SolanaM.require (cureOk true lR lCap (rR != 0 && rL == lL) rCap) RErr.badParams -- (mutant)')])
 variant('RcSinkMax',    [('    SolanaM.require (sinkOk q tCap (rR == 0 || resSame)) RErr.badParams','    SolanaM.require (sinkOk (if q > SINK_MAX then 1 else q) tCap (rR == 0 || resSame)) RErr.badParams -- (mutant)')])
 variant('RcSinkAnyRes', [('    SolanaM.require (sinkOk q tCap (rR == 0 || resSame)) RErr.badParams','    SolanaM.require (sinkOk q tCap true) RErr.badParams -- (mutant)'), ('  else cpiTrade percProg dex mkt takerPfl takerOwner res rcPda q mark trailStart (n - 9) key bump\n  SolanaM.require ((← Market.get_oiLong mData) == oiL0 && (← Market.get_oiShort mData) == oiS0) RErr.badParams','  else cpiTrade percProg dex mkt takerPfl takerOwner res rcPda q mark trailStart (n - 9) key bump\n  -- (mutant: no OI-unchanged check)'),
