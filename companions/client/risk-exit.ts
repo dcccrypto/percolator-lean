@@ -5,6 +5,10 @@
  *   - ACTIVE, fresh oracle, own side oi > 0: ONE RC Trade, reduce-only (close-all = qty u64::MAX). The RC routes it: a pure
  *     Core mode 1 against the opposite book when its exact simulation lands it, else the holder's whole close cap handed at
  *     mark into the book on the holder's own side (Core mode 2 / 3).
+ *     v7b (council lean-risk-r8 #3): when the own-side book is under its rule on settled equity (its hand-off may get Core
+ *     107/108), the same tx first moves the other book's capital into it: Core RefreshLeg of the other book + RC Rebalance (op 14,
+ *     permissionless, capped at the book's deficit). No gift from the holder; needs `cure` (an rcPda-authority escrow token
+ *     account and the vault accounts).
  *   - ACTIVE with the oracle older than maxStaleness: Core StartWindDown (permissionless) first, then as WINDDOWN.
  *   - WINDDOWN (or ACTIVE with the holder's side oi 0): Core ClearDeadLeg of the holder's own leg (permissionless; RefreshLeg
  *     of her other markets first), then RC SyncRec so the coverage record follows the cleared leg.
@@ -22,8 +26,11 @@ export type ExitCtx = {
   holderPortfolio: PublicKey; holderOwner: PublicKey; slot?: bigint;
   /** v7 flags bit 2: hand into the holder's own-side book only; default: decided by simulating the opposite-book route */
   ownOnly?: boolean; noSimulate?: boolean;
+  /** v7b: accounts for the RC Rebalance cure (escrow = SPL token account whose authority is rcPda); no cure without it */
+  cure?: { escrow: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey };
 };
-export type ExitStep = { op: "trade"; buys: boolean; qty: bigint; closeAll: boolean; opp: boolean; bookLong: boolean } | { op: "windDown" } | { op: "clearOwn" } | { op: "syncRec" };
+export type ExitStep = { op: "trade"; buys: boolean; qty: bigint; closeAll: boolean; opp: boolean; bookLong: boolean } | { op: "windDown" } | { op: "clearOwn" } | { op: "syncRec" }
+  | { op: "rebalance"; amount: bigint; srcLong: boolean };
 const legIn = (p: Portfolio, mkt: PublicKey) => p.legs.find((l) => l.market.equals(mkt) && l.sideName !== "flat" && l.rawBasis > 0n);
 export const MAXQ = (1n << 64n) - 1n;
 
@@ -51,6 +58,21 @@ export async function buildExit(conn: Connection, a: ExitCtx, qty: bigint = MAXQ
       tx.feePayer = a.holderOwner; tx.recentBlockhash = (await conn.getLatestBlockhash("confirmed")).blockhash;
       const sim = await conn.simulateTransaction(tx); if (sim.value.err !== null) ownOnly = true; }
     const viaOpp = r.opp && !ownOnly;
+    // v7b cure: the own-side book (LP_L for a long holder) is under its rule on settled equity -> Rebalance from the other book first
+    if (!viaOpp && !v6 && a.cure) {
+      const cfg = rc.parseRiskCfg(await get(a.cfg)); const fL = parsePortfolio(await get(a.lpPortfolio)), fS = parsePortfolio(await get(a.lpShort));
+      const bm = rc.booksModel(m, cfg, fL, fS, a.market); const dst = long ? bm.L : bm.S, src = long ? bm.S : bm.L;
+      const amt = dst.eq < dst.req0 ? rc.cureAmount(src.eq, src.free, src.req, src.req0, dst.eq, dst.req, dst.req0, dst.debt) : 0n;
+      if (amt > 0n) {
+        const srcK = long ? a.lpShort : a.lpPortfolio, dstK = long ? a.lpPortfolio : a.lpShort; const srcF = long ? fS : fL;
+        const cureIxs: TransactionInstruction[] = [];
+        if (legIn(srcF, a.market)) cureIxs.push(refreshLeg(a.percolator, { dex: a.dex, market: a.market, portfolio: srcK }));
+        cureIxs.push(rc.rebalance(a.program, { cfg: a.cfg, percolator: a.percolator, dex: a.dex, market: a.market, src: srcK, dst: dstK, rcPda: a.rcPda,
+          escrow: a.cure.escrow, mint: a.cure.mint, vault: a.cure.vault, tokenProgram: a.cure.tokenProgram, caller: a.holderOwner, amount: amt }));
+        for (const ix of cureIxs) ixs.push(ix);
+        steps.push({ op: "rebalance", amount: amt, srcLong: !long }); desc.push(`RC Rebalance ${amt} from ${long ? "LP_S" : "LP_L"} into ${long ? "LP_L" : "LP_S"} (book under its rule)`);
+      }
+    }
     push({ op: "trade", buys: tBuys, qty, closeAll: qty === MAXQ, opp: viaOpp, bookLong: viaOpp ? r.bookLong : !tBuys }, mk(ownOnly),
       `RC Trade reduce-only${ownOnly ? " own-side-only" : ""} ${qty === MAXQ ? "close-all" : `${tBuys ? "buy" : "sell"} ${qty}`} -> ${viaOpp ? "mode 1 vs the opposite book" : `hand-off into ${!tBuys ? "LP_L" : "LP_S"}`}`);
     return { steps, ixs, desc };

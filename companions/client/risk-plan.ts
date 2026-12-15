@@ -62,7 +62,7 @@ export function rcRoute(s: SimState, qty: bigint, tBuys: boolean, ro = false) {
   const q = ro && qty > capT ? capT : qty;
   const capOpp = reducing ? simCap(s, "lp", tLong ? 2 : 1) : 0n;
   let opp = false;
-  if (reducing && q <= capT && q <= capOpp) { const w = clone(s); const e = tLong ? m1(w, "t", "lp", q) : m1(w, "lp", "t", q); opp = e === null && legMinOk(w.t.raw); }
+  if (reducing && q <= capT && q <= capOpp) { const w = clone(s); const e = tLong ? m1(w, "t", "lp", q) : m1(w, "lp", "t", q); opp = e === null; } // v7b: no min-leg test on the route (the RC's post-fill 1034 decides on either route)
   const bookLong = opp ? tBuys : !tBuys;
   const burn = reducing && q <= capT ? simCapRed(tLong ? s.oiL : s.oiS, tLong ? s.rawL : s.rawS, s.t.raw, q) : 0n;
   return { opp, bookLong, qty: q, capT, capOpp, burn };

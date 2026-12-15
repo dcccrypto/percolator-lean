@@ -1,5 +1,5 @@
 /-
-  Companions.RiskController (v7)
+  Companions.RiskController (v7b)
   The v2.2 growth controller (dynamic, capital-derived leverage and capacity) and the LevGuard
   tighten-only overlay, re-implemented as a companion over UNMODIFIED Toly Core (`percolator-lean`
   d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md.
@@ -69,12 +69,29 @@
       LpWithdraw (RC-signed Core Op 7) from one book and a Core Op 6 deposit (any depositor) into the other.
     * The v6 reserves (ops 8-11) and the v5 LIFT are removed (invalid instruction / 1023); so is the v4 split/grow/sweep
       planner (every hand-off into a same-side book lands, `full_handoff_lands`).
-    Theorems: `ExitV7.*` below (RC runtime decisions) and Companions/RiskControllerExit.lean (Toly's pure Core trade model
+  - v7b (council lean-risk-r8 narrow round, lane lean-risk-v7b):
+    * Settled equity (r8 #2): the per-book rule (`booksCover`, opens / uncovered fills 1035, LpWithdraw 1029, Net) and the lock
+      equity read each book's equity AFTER the settle Core would do on the market's live kLong/kShort (`freshState`: Core's
+      settleAndRefreshLeg loss ceil(rawB·(entryK − kSide)/(POS_SCALE·K_SCALE)) burns posPnl, then capital + lockedMm;
+      `settledEq` / `settledDebt`). Mark moves and funding both enter kSide only through UpdateOracle, so the rule holds against
+      the live mark and funding with no RefreshLeg of either book. A pending GAIN is not counted (`settledEq_le`).
+    * Net post-check (r8 #1): Net reverts 1035 unless both books pass their rule after it (`netPostOk`), so Net can never
+      take away the only landing exit of a holder: every covered exit hand-off into a book that passes its rule lands
+      (`handoff_covered`, `net_keeps_exits`). Net stays permissionless and outside Crank (client/risk-keeper.ts runs it).
+    * Op 14 Rebalance (r8 #3, V7-R1): RC-signed Core Op 7 out of one book into an rcPda escrow token account, then Core Op 6
+      into the other book, in one instruction. Anyone may move up to the destination's deficit to its padded rule plus its
+      bad debt; the LP authority (signed) any amount. Either way the source keeps its padded rule, or (destination under its
+      no-pad rule) its own no-pad rule (`rebalOk`, else 1036). Not subject to the LpWithdraw lock 1029: capital stays in C.
+      The holder's client prepends it to an own-side exit when the receiving book is under its rule (client/risk-exit.ts),
+      so no holder gift is needed while C covers both books' no-pad rules.
+    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+    * Route 1 no longer tests legMin before the simulation (equivalent to the post-fill 1034 check, which still runs).
+    Theorems: `ExitV7.*` and `ExitV7b.*` below (RC runtime decisions) and Companions/RiskControllerExit.lean (Toly's pure Core trade model
     `PureTradeCore` and the runtime kernel `sideCapAndRedU64`). Spec: risk-v22.md §2.8.
 
   Instructions (1-byte opcode):
   0 InitRisk  `[rcfg(W,S fresh 504 B), payer(S), percProg, dex(W), mkt, lpPfl(W fresh Core pfl = LP_L), rcPda]`, data 232 B
-              (v7: `padBps` u64 @224, ≤ PAD_MAX)
+              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
   1 Trade     `[rcfg(W), percProg, dex(W), mkt(W), lpL(W), lpS(W), rcPda, takerPfl(W), takerOwner(S,W), takerRec(W),
                systemProgram, +≤8 markets]`
               data `[1, takerBuys u8, recBump u8 (unused), flags u8, pad4, qty u64 @8, limitPx u64 @16]`; flags bit 0 =
@@ -96,7 +113,12 @@
   12 InitBook `[rcfg(W), percProg, dex(W), lpS(W fresh Core pfl), rcPda]` (anyone, once): Core Op 5 with rcPda as owner;
               records LP_S in the cfg. Until then every Trade / Crank / Net refuses (1021).
   13 Net      `[rcfg, percProg, dex(W), mkt(W), lpL(W), lpS(W), rcPda]` data `[13, pad7, qty @8 (0 = as much as lands)]`
-              (permissionless): LP_S buys from LP_L at mark, a pure Core mode 1; event 162 `[landed 0/1, qty, capL, capS]`.
+              (permissionless): LP_S buys from LP_L at mark, a pure Core mode 1; event 162 `[landed 0/1, qty, capL, capS]`;
+              v7b: reverts 1035 unless both books pass their rule afterwards.
+  14 Rebalance `[rcfg, percProg, dex(W), mkt, src(W), dst(W), rcPda, escrow(W), mint, vaultPda(W), tokProg, caller(S if LP)]`
+              data `[14, pad7, amount @8]` (permissionless, capped; uncapped for the signed LP authority): Core Op 7 src ->
+              escrow (rcPda's token account), Core Op 6 escrow -> dst; 1036 if nothing may move; event 164
+              `[amount, eqSrc, eqDst, 1 L->S / 2 S->L]`.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -122,11 +144,17 @@ def EVT_SYNC   : UInt64 := 157
 def EVT_ROUTE  : UInt64 := 161 -- v7 [route 0 own-side book / 1 opposite book (mode 1), qty, book 1 LP_L / 2 LP_S, taker raw burn]
 def EVT_NET    : UInt64 := 162 -- v7 Net [landed 0/1, qty, LP_L close cap after, LP_S close cap after]
 def EVT_BOOK   : UInt64 := 163 -- v7 InitBook [0, 0, 0, 0]
+def EVT_REBAL  : UInt64 := 164 -- v7b Rebalance [amount, source fresh equity before, destination fresh equity before, source 1 LP_L / 2 LP_S]
 /-- v7 min leg (council lean-risk-r7, lane lean-risk-rootcause): an RC fill leaves the taker's raw leg 0 or at least this
     (= ADL_ONE / ADL_MIN = 1e9 / 1e6; 0.001 unit). With Toly's ADL floor such a leg keeps close cap ≥ 1 on ACTIVE. -/
 def RAW_MIN    : UInt64 := 1000
 /-- The largest stress pad (bps of the book's notional) a cfg may set. -/
 def PAD_MAX    : UInt64 := 5000
+/-- v7b (council lean-risk-r8 #9): the smallest stress pad. 1% of the notional a book may receive covers the per-exit rounding of
+    Core's fee and IM ceilings (≤ 2 atoms per exit, `fee_ceil_split`) for any leg of ≥ RAW_MIN raw at any mark ≥ 1. -/
+def PAD_MIN    : UInt64 := 100
+/-- v7b: an admissible stress pad (InitRisk, SetDials). -/
+def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
 
 -- Error band 1020-1039 (specs/README.md, risk-v22.md).
 namespace RErr
@@ -145,7 +173,10 @@ namespace RErr
   def recMismatch    : UInt64 := 1032 -- takerRec is not this (rcfg, takerPfl)'s record / not a record
   def bookMismatch   : UInt64 := 1033 -- v7: LP_S already set / not a fresh rcPda-owned Core portfolio (was v6 resMismatch)
   def legMin         : UInt64 := 1034 -- v7: the fill would leave the taker's raw leg strictly between 0 and RAW_MIN
-  def bookIm         : UInt64 := 1035 -- v7: an open / uncovered hand-off the books cannot margin with the stress pad
+  def bookIm         : UInt64 := 1035 -- v7: an open / uncovered hand-off the books cannot margin with the stress pad; v7b: also a Net
+                                      -- that would leave a book under its rule
+  def rebalance      : UInt64 := 1036 -- v7b: a book-to-book Rebalance the rule does not admit (nothing to move, or the source would
+                                      -- fall under its rule)
 end RErr
 
 /-! ### Exact byte offsets: `RiskCfg` (504 B, v7). All u64 fields 8-aligned. -/
@@ -958,6 +989,43 @@ def nEff (cData : Ptr) (n price now : UInt64) : SolanaM UInt64 := do
 def lpEquity (lpData : Ptr) : SolanaM UInt64 := do
   checkedAdd64 (← PortfolioHeader.get_capital lpData) (← PortfolioHeader.get_totalLockedMm lpData)
 
+/-- v7b (council lean-risk-r8 #2): pure form of `freshEquity`: the IM equity `eq = capital + totalLockedMm` a book keeps after
+    Core settles a pending loss `loss` of its leg, which first burns the leg's unrealized `posPnl`, then free capital, then the
+    leg's `lockedMm` (`settleFirewallLoss` K:760-790); beyond that it is bad debt (eq 0). A pending GAIN is not counted. -/
+def settledEq (eq loss posPnl : UInt64) : UInt64 :=
+  let net := if loss > posPnl then loss - posPnl else 0
+  if net >= eq then 0 else eq - net
+
+/-- v7b: the bad debt the same settle would leave (Core's shortfall `sf`, refused 107 on a trade, K:697-699): `net − eq` when the loss
+    exceeds the book's equity, else 0. A Rebalance into a bankrupt book must also fill it. -/
+def settledDebt (eq loss posPnl : UInt64) : UInt64 :=
+  let net := if loss > posPnl then loss - posPnl else 0
+  if net > eq then net - eq else 0
+
+/-- v7b (council lean-risk-r8 #2): a book's IM equity as Core will count it once it settles: Core books a portfolio's mark and
+    funding loss into its capital only when that leg settles (`settleAndRefreshLeg` K:793-820: `loss = ⌈rawB·(entryK − kSide) /
+    (POS_SCALE·K_SCALE)⌉`, and UpdateOracle moves `kSide` by the price move and funding together, SO:217-247). The RC reads the
+    stored `capital + totalLockedMm` and subtracts the loss it would settle against the market's live `kSide`, so the per-book rule
+    and N never read a stale book. A book that is fresh (`entryK == kSide`, e.g. the book a fill just settled) reads as stored. -/
+@[noinline] def freshState (mData lpData : Ptr) (mid : UInt64) : SolanaM (UInt64 × UInt64) := do
+  let eq ← lpEquity lpData
+  let slot ← Core.Kernels.findLegLoop lpData mid 0
+  if slot >= MAX_LEGS then return (eq, 0)
+  let lp := Core.Kernels.legPtrAt lpData slot
+  let side ← Leg.get_side lp
+  let rawB ← Leg.get_rawBasis lp
+  if side == SIDE_FLAT || rawB == 0 then return (eq, 0)
+  let kSide ← loadU64 mData (if side == SIDE_LONG then Market.kLongOff else Market.kShortOff)
+  let entryK ← Leg.get_entryK lp
+  if entryK <= kSide then return (eq, 0)
+  let loss ← Core.Kernels.mulDiv64CeilSat rawB (entryK - kSide) (POS_SCALE * K_SCALE)
+  let pp ← Leg.get_posPnl lp
+  return (settledEq eq loss pp, settledDebt eq loss pp)
+
+/-- v7b: `freshState`'s settled equity (the per-book rule and N read this). -/
+def freshEquity (mData lpData : Ptr) (mid : UInt64) : SolanaM UInt64 := do
+  return (← freshState mData lpData mid).1
+
 /-! ### CPIs -/
 
 /-- Core Op 5 `InitPortfolio` `[dex(W), pfl(W), owner = rcPda (S)]`, PDA-signed. -/
@@ -1062,6 +1130,36 @@ decreasing_by
   writeInstruction buf (AccountView.keyPtr percProg) metas 8 data 9
   let signersArr ← writeRcSeeds sbuf cfgKeyPtr bump
   let rc ← sysInvokeSignedC buf infos 8 signersArr 1
+  SolanaM.require (rc == 0) rc
+
+/-- v7b Core Op 6 `DepositCollateral` `[dex(W), pfl(W), owner = rcPda (S), ownerTok(W), mint, vaultPda(W), tokProg]`, data
+    `[6, amount u64]`: the rcPda-owned escrow token account pays `amount` into `pfl` (rcPda signs the SPL transfer). -/
+@[noinline] def cpiDeposit (percProg dex pfl rcPda srcTok mint vaultPda tokProg : AccountView)
+    (amount : UInt64) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+  let buf ← stackAlloc 760
+  let metas := buf + 40
+  let infos := buf + 152
+  let data  := buf + 560
+  let sbuf  := buf + 576
+  storeU8  data 0 IxOp.depositCollateral
+  storeU64 data 1 amount
+  writeMeta metas         dex      1 0
+  writeMeta (metas + 16)  pfl      1 0
+  writeMeta (metas + 32)  rcPda    0 1
+  writeMeta (metas + 48)  srcTok   1 0
+  writeMeta (metas + 64)  mint     0 0
+  writeMeta (metas + 80)  vaultPda 1 0
+  writeMeta (metas + 96)  tokProg  0 0
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  pfl
+  writeAccountInfo (infos + 112) rcPda
+  writeAccountInfo (infos + 168) srcTok
+  writeAccountInfo (infos + 224) mint
+  writeAccountInfo (infos + 280) vaultPda
+  writeAccountInfo (infos + 336) tokProg
+  writeInstruction buf (AccountView.keyPtr percProg) metas 7 data 9
+  let signersArr ← writeRcSeeds sbuf cfgKeyPtr bump
+  let rc ← sysInvokeSignedC buf infos 7 signersArr 1
   SolanaM.require (rc == 0) rc
 
 /-! ### Dial validation (v2.2 `growth_dials_ok` G:828, `tier_config_ok` G:1807, fee fit G:759) -/
@@ -1170,7 +1268,7 @@ def handleInit (input : Ptr) : SolanaM Unit := do
     RErr.badParams
   SolanaM.require (ep >= 1 && ep <= 216000 && vm <= 1 && am <= 3) RErr.badParams
   let pad ← loadU64 ix.ptr 224
-  SolanaM.require (pad <= PAD_MAX) RErr.badParams
+  SolanaM.require (padOk pad) RErr.badParams
   -- a zero LP authority would lock the LP capital for good (council lean-risk-r1 #5)
   SolanaM.require (!(← Core.Kernels.pubkeyIsZero (ix.ptr + 160))) RErr.badParams
   -- LP portfolio: Core Op 5 with owner = rcPda
@@ -1330,18 +1428,35 @@ def bookOk (imW fee padR c : UInt64) : Bool := satAdd (satAdd imW fee) padR <= c
   let imW := if im0 < minMm then minMm else im0
   return bookOk imW fee padR c
 
-/-- v7: both books pass `bookCovers` with the records converted at the live `(oi, raw)` of each side. -/
-@[noinline] def booksCover (cData mData lData sData : Ptr) (effL effS rcLraw rcSraw : UInt64) : SolanaM Bool := do
+/-- v7b: the per-book requirement itself (the left side of `bookOk`, saturating): Core IM with the ADL dust margin and the minMm
+    floor + buyer fee + `pad` bps, on `w`; 0 for `w = 0`. `bookCovers mData long w c pad = (bookReq mData long w pad ≤ c)`. -/
+@[noinline] def bookReq (mData : Ptr) (long : Bool) (w pad : UInt64) : SolanaM UInt64 := do
+  if w == 0 then return 0
+  let mark ← Market.get_markPrice mData
+  let im ← Market.get_imBps mData
+  let minMm ← Market.get_minMm mData
+  let fee ← Core.Kernels.computeMarginReq w mark (← Market.get_tradeFeeBps mData)
+  let padR ← Core.Kernels.computeMarginReq w mark pad
+  let oi  ← loadU64 mData (if long then Market.oiLongOff else Market.oiShortOff)
+  let raw ← loadU64 mData (if long then Market.rawBasisLongOff else Market.rawBasisShortOff)
+  let im0 ← Core.Kernels.computeMarginWithAdlFloor w oi raw mark im minMm
+  let imW := if im0 < minMm then minMm else im0
+  return satAdd (satAdd imW fee) padR
+
+/-- v7: both books pass `bookCovers` with the records converted at the live `(oi, raw)` of each side; v7b: on each book's
+    SETTLED equity (`freshEquity`, council lean-risk-r8 #2), so the rule holds against the live mark and funding, not the book's
+    last settle. -/
+@[noinline] def booksCover (cData mData lData sData : Ptr) (mid effL effS rcLraw rcSraw : UInt64) : SolanaM Bool := do
   let pad ← loadU64 cData CfgOff.padBps
   let rcL ← sideEff mData true rcLraw
   let rcS ← sideEff mData false rcSraw
-  let okL ← bookCovers mData true (satAdd effL rcL) (← lpEquity lData) pad
-  let okS ← bookCovers mData false (satAdd effS rcS) (← lpEquity sData) pad
+  let okL ← bookCovers mData true (satAdd effL rcL) (← freshEquity mData lData mid) pad
+  let okS ← bookCovers mData false (satAdd effS rcS) (← freshEquity mData sData mid) pad
   return okL && okS
 
-/-- v7: the LP's capital C = C_L + C_S (IM equity of both books). -/
-def booksEquity (lData sData : Ptr) : SolanaM UInt64 := do
-  return satAdd (← lpEquity lData) (← lpEquity sData)
+/-- v7: the LP's capital C = C_L + C_S (IM equity of both books); v7b: settled (`freshEquity`). -/
+def booksEquity (mData lData sData : Ptr) (mid : UInt64) : SolanaM UInt64 := do
+  return satAdd (← freshEquity mData lData mid) (← freshEquity mData sData mid)
 
 /-- v7: the fill needs the open gates (taker gate on an opening part; W gate, book rule on anything that is not a pure
     covered exit). A pure covered exit (no opening part, no uncovered reduction) is never gated. -/
@@ -1386,7 +1501,7 @@ def legMinOk (raw : UInt64) : Bool := raw == 0 || raw >= RAW_MIN
     log64 EVT_FILL 0 cov rcL' rcS'
     return ()
   let mark ← Market.get_markPrice mData
-  let c ← booksEquity lData sData
+  let c ← booksEquity mData lData sData mid
   let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
   if opening > 0 then
     -- LevGuard D-j: no opens before t0 + minAge
@@ -1432,7 +1547,7 @@ def legMinOk (raw : UInt64) : Bool := raw == 0 || raw >= RAW_MIN
   let wa ← wLive mData laL laM rcL' rcS'
   SolanaM.require (wGateOk wb wa n0 active (unc > 0)) RErr.lpCapacity
   -- v7: each book can still take every covered exit on its side, with the stress pad (never on a pure covered exit)
-  SolanaM.require (← booksCover cData mData lData sData effL effS rcL' rcS') RErr.bookIm
+  SolanaM.require (← booksCover cData mData lData sData mid effL effS rcL' rcS') RErr.bookIm
   log64 EVT_FILL wa n0 rcL' rcS'
 
 /-- Close cap of `pflData`'s leg if it is on `long`'s side, else 0 (Core `legCloseCapU64` K:1128). -/
@@ -1531,7 +1646,7 @@ def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFA) == 0
 
 /-- v7 route decision (the handler calls it verbatim): `true` = a REDUCING order goes to the OPPOSITE book as a pure Core
     mode 1 (it releases margin and gross OI): only when the order is within both close caps and the exact simulation `simM1`
-    lands it and leaves the taker flat or ≥ RAW_MIN raw (`simOk`). Otherwise the order goes to the book on the taker's own
+    lands it (`simOk`). Otherwise the order goes to the book on the taker's own
     side (`bookIsLong`), where a reduction is a mode-2/3 hand-off. -/
 def useOpp (reducing simOk : Bool) (qty capT capOpp : UInt64) : Bool :=
   reducing && qty <= capT && qty <= capOpp && simOk
@@ -1631,8 +1746,9 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let sim ← stackAlloc 208
   let simOk ← if oppOk && qty <= capT && qty <= capOpp then do
       simLoad sim mData tData oppData mid
-      let ok ← simM1 sim (if tbL then 0 else 1) (if tbL then 1 else 0) qty
-      pure (ok && legMinOk (← loadU64 sim 40))
+      -- (v7b: no min-leg test here; the post-fill 1034 check refuses a leg of 0 < raw < RAW_MIN identically on either route, the
+      -- taker's raw burn being Core's `sideCapAndRedU64` on both, so a test here could only change which route is refused)
+      simM1 sim (if tbL then 0 else 1) (if tbL then 1 else 0) qty
     else pure false
   let opp := useOpp oppOk simOk qty capT capOpp
   let bookL := bookIsLong buys opp
@@ -1648,7 +1764,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   let rValid := newBump == 256 && rM != 0 && rL == tbL && reducing && qty <= capT
   let exitQuote := rValid -- (mutant: mixed leg quoted at mark past its record)
   let mark ← Market.get_markPrice mData
-  let c ← booksEquity lData sData
+  let c ← booksEquity mData lData sData mid
   let n0 ← nCap c (← loadU64 cData CfgOff.lambdaBps) mark
   let nPre ← nEff cData n0 mark now
   -- opening part of this fill for the taker (G:721)
@@ -1695,7 +1811,7 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   storeU64 pre 56 rM
   postFillGate cData mData lData sData tData pre recOut mid now
   -- best-effort ratchet touch on the post-fill LP equity (G: post-fill writer)
-  let c' ← booksEquity lData sData
+  let c' ← booksEquity mData lData sData mid
   let tgt ← liveTarget cData mData c' now
   ratchetTouch cData tgt now
   if newBump != 256 then
@@ -1721,7 +1837,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let mData := AccountView.dataPtr mkt
   let now ← Core.Kernels.getClockSlot
   noteBadDebt cData mData now
-  let c ← booksEquity (AccountView.dataPtr lpL) (AccountView.dataPtr lpS)
+  let c ← booksEquity mData (AccountView.dataPtr lpL) (AccountView.dataPtr lpS) (← loadU64 cData CfgOff.marketId)
   let tgt ← liveTarget cData mData c now
   ratchetTouch cData tgt now
   let st ← stressOf cData mData now
@@ -1788,7 +1904,7 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
   -- v7: optional stress pad of the per-book rule @80
   if ix.len >= 88 then
     let pad ← loadU64 ix.ptr 80
-    SolanaM.require (pad <= PAD_MAX) RErr.badParams
+    SolanaM.require (padOk pad) RErr.badParams
     storeU64 cData CfgOff.padBps pad
   log64 EVT_DIALS lam kink util (← loadU64 cData CfgOff.padBps)
 
@@ -1834,15 +1950,16 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   let mData := AccountView.dataPtr mkt
   let lData := AccountView.dataPtr (if isL then book else other)
   let sData := AccountView.dataPtr (if isL then other else book)
-  let (lL, lM, effL, effS) ← booksNet mData lData sData (← loadU64 cData CfgOff.marketId)
+  let mid ← loadU64 cData CfgOff.marketId
+  let (lL, lM, effL, effS) ← booksNet mData lData sData mid
   let rcLraw ← loadU64 cData CfgOff.rcLong
   let rcSraw ← loadU64 cData CfgOff.rcShort
   let w ← wLive mData lL lM rcLraw rcSraw
-  let c ← booksEquity lData sData
+  let c ← booksEquity mData lData sData mid
   let nc ← nCap c (← loadU64 cData CfgOff.lambdaBps) (← Market.get_markPrice mData)
   SolanaM.require (w <= nc) RErr.oiLock
   -- v7: nor below what each book needs to take every covered exit on its side (`bookCovers`)
-  SolanaM.require (← booksCover cData mData lData sData effL effS rcLraw rcSraw) RErr.oiLock
+  SolanaM.require (← booksCover cData mData lData sData mid effL effS rcLraw rcSraw) RErr.oiLock
   log64 EVT_LPWD amount c nc w
 
 /-- Op 6 `SyncRec` (permissionless): clamp a record to its portfolio's live RAW leg on the cfg's market
@@ -1975,11 +2092,16 @@ decreasing_by
     rw [UInt64.toNat_add, h1, Nat.mod_eq_of_lt (by omega)]
   omega
 
+/-- v7b: Net's post-state decision (the handler calls it verbatim): admitted only when both books pass their rule after it. -/
+def netPostOk (booksOk : Bool) : Bool := booksOk
+
 /-- Op 13 `Net` `[rcfg, percProg, dex(W), mkt(W), lpL(W), lpS(W), rcPda]`, data `[13, pad7, qty @8 (0 = as much as lands)]`
     (permissionless): LP_S buys back `q` of its short from LP_L's long at mark, a pure Core mode 1 (both books reduce, OI −q on
     both sides, gross IM falls, `s` moves only by rounding: `net_W_bound`). `q` is the largest of `min(qty, capL, capS) − i`,
     `i < 13`, that the exact simulation `simM1` lands; none → nothing is sent (event 162 with 0). Liveness of exits never
-    depends on it (an exit hands into the book on the holder's own side). -/
+    depends on it (an exit hands into the book on the holder's own side). v7b (council lean-risk-r8 #1): the Net reverts (1035)
+    unless both books pass their rule after it (`netPostOk`), so it can never strip a holder's only landing exit. Not part of
+    Crank: it is optional, needs the Core accounts, and is refused whenever a book is under its rule (client/risk-keeper.ts). -/
 def handleNet (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 7 && ix.len >= 16) Err.invalidInstructionData
@@ -2012,7 +2134,88 @@ def handleNet (input : Ptr) : SolanaM Unit := do
     return ()
   let mark ← Market.get_markPrice mData
   cpiTrade percProg dex mkt lpS rcPda lpL rcPda q mark 0 0 (AccountView.keyPtr rcfg) bump
+  -- v7b (council lean-risk-r8 #1): Net may never take away a holder's landing exit. After it, each book must still pass the
+  -- per-book rule for every covered record on its side (both books were just settled by this mode 1), so every covered holder's
+  -- own-side hand-off lands (`ExitV7b.net_keeps_exits`); otherwise the whole Net reverts (1035).
+  let (_, _, effL, effS) ← booksNet mData lData sData mid
+  SolanaM.require (netPostOk (← booksCover cData mData lData sData mid effL effS (← loadU64 cData CfgOff.rcLong)
+    (← loadU64 cData CfgOff.rcShort))) RErr.bookIm
   log64 EVT_NET 1 q (← capOn mData lData mid true) (← capOn mData sData mid false)
+
+/-- v7b Rebalance amount (the handler calls it verbatim): the LP authority moves what it asks; anyone else moves at most the
+    destination's deficit to its full rule (pad included; plus the bad debt its settle would leave, `settledDebt`), so a permissionless call can only cure, never shuffle surplus; never more
+    than the source's free capital (Core Op 7 withdraws free capital only, VaultOps:94). -/
+def rebalAmt (isLp : Bool) (amount free eqDst debtDst reqDst : UInt64) : UInt64 :=
+  let defi := if eqDst < reqDst then satAdd (reqDst - eqDst) debtDst else 0
+  let a1 := if isLp then amount else (if amount < defi then amount else defi)
+  if a1 < free then a1 else free
+
+/-- v7b Rebalance admission (the handler calls it verbatim): something moves, and the source keeps its full rule (pad included),
+    or, when the destination cannot even take its covered exits (under its rule without the pad: its exits would get Core
+    107/108), the source keeps its rule without the pad (so its own covered exits still land). Not 1029: C = C_L + C_S, W and N are
+    unchanged by a move between the books. -/
+def rebalOk (a eqSrc reqSrc reqSrc0 eqDst reqDst0 : UInt64) : Bool :=
+  a != 0 && a <= eqSrc && (eqSrc - a >= reqSrc || (eqDst < reqDst0 && eqSrc - a >= reqSrc0))
+
+/-- Op 14 `Rebalance` `[rcfg, percProg, dex(W), mkt, src(W), dst(W), rcPda, escrow(W), mint, vaultPda(W), tokProg, caller]`, data
+    `[14, pad7, amount @8]` (v7b, council lean-risk-r8 #3): moves LP capital from one book to the other with two RC-signed Core
+    CPIs: Op 7 withdraw from `src` into `escrow` (an SPL token account whose authority is rcPda), then Op 6 deposit from `escrow`
+    into `dst`. Permissionless (any keeper, or the exiting holder in her exit tx); `caller` = the LP authority (signer) lifts the
+    deficit cap (`rebalAmt`). Admission `rebalOk` on both books' settled equity and their rule requirements (records converted at
+    the live `(oi, raw)`), all decided BEFORE the CPIs. Core needs `src`'s leg refreshed this slot (RefreshLeg in the same tx). So an
+    under-capitalised book is cured from the other book's capital, with no gift from the holder, whenever the LP's two books
+    together still cover both sides' covered exits (`ExitV7b.rebal_cures`). -/
+def handleRebalance (input : Ptr) : SolanaM Unit := do
+  let (n, rcfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 12 && ix.len >= 16) Err.invalidInstructionData
+  let percProg ← AccountView.nextCursor rcfg
+  let dex      ← AccountView.nextCursor percProg
+  let mkt      ← AccountView.nextCursor dex
+  let src      ← AccountView.nextCursor mkt
+  let dst      ← AccountView.nextCursor src
+  let rcPda    ← AccountView.nextCursor dst
+  let escrow   ← AccountView.nextCursor rcPda
+  let mint     ← AccountView.nextCursor escrow
+  let vaultPda ← AccountView.nextCursor mint
+  let tokProg  ← AccountView.nextCursor vaultPda
+  let caller   ← AccountView.nextCursor tokProg
+  requireNonDup rcfg; requireNonDup percProg; requireNonDup dex; requireNonDup mkt; requireNonDup src; requireNonDup dst
+  requireNonDup rcPda; requireNonDup escrow; requireNonDup mint; requireNonDup vaultPda; requireNonDup tokProg
+  requireNonDup caller
+  let bump ← checkCommon rcfg percProg dex rcPda progId
+  let cData := AccountView.dataPtr rcfg
+  checkBoundMkt mkt cData
+  let srcL ← pubkeyEq (AccountView.keyPtr src) (cData + CfgOff.lpPfl)
+  if srcL then checkBooks src dst cData else checkBooks dst src cData
+  -- the escrow is an SPL token account of `tokProg` (Core checks tokProg / mint / vault against the dex) whose authority is
+  -- rcPda: only this program can move what the withdrawal puts there, and the deposit takes it straight back out
+  requireKeyEq (AccountView.ownerPtr escrow) (AccountView.keyPtr tokProg) RErr.bindMismatch
+  SolanaM.require ((← AccountView.dataLen escrow) >= 72) Err.invalidAccountData
+  requireKeyEq (AccountView.dataPtr escrow) (AccountView.keyPtr mint) RErr.bindMismatch
+  requireKeyEq (AccountView.dataPtr escrow + 32) (AccountView.keyPtr rcPda) RErr.badPda
+  let isLp := !(← Core.Kernels.pubkeyIsZero (cData + CfgOff.lpAuth)) &&
+    (← pubkeyEq (AccountView.keyPtr caller) (cData + CfgOff.lpAuth)) && (← AccountView.isSigner caller)
+  let mData := AccountView.dataPtr mkt
+  let mid ← loadU64 cData CfgOff.marketId
+  let srcData := AccountView.dataPtr src
+  let dstData := AccountView.dataPtr dst
+  let (_, _, effL, effS) ← booksNet mData (if srcL then srcData else dstData) (if srcL then dstData else srcData) mid
+  let pad ← loadU64 cData CfgOff.padBps
+  let wL := satAdd effL (← sideEff mData true (← loadU64 cData CfgOff.rcLong))
+  let wS := satAdd effS (← sideEff mData false (← loadU64 cData CfgOff.rcShort))
+  let wSrc := if srcL then wL else wS
+  let wDst := if srcL then wS else wL
+  let eqSrc ← freshEquity mData srcData mid
+  let (eqDst, debtDst) ← freshState mData dstData mid
+  let reqSrc ← bookReq mData srcL wSrc pad
+  let reqSrc0 ← bookReq mData srcL wSrc 0
+  let reqDst ← bookReq mData (!srcL) wDst pad
+  let reqDst0 ← bookReq mData (!srcL) wDst 0
+  let a := rebalAmt isLp (← loadU64 ix.ptr 8) (← PortfolioHeader.get_capital srcData) eqDst debtDst reqDst
+  SolanaM.require (rebalOk a eqSrc reqSrc reqSrc0 eqDst reqDst0) RErr.rebalance
+  cpiWithdraw percProg dex src rcPda escrow mint vaultPda tokProg mkt a (AccountView.keyPtr rcfg) bump
+  cpiDeposit percProg dex dst rcPda escrow mint vaultPda tokProg a (AccountView.keyPtr rcfg) bump
+  log64 EVT_REBAL a eqSrc eqDst (if srcL then 1 else 2)
 
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
@@ -2028,6 +2231,7 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 7 then handleInitRec input
   else if op == 12 then handleInitBook input
   else if op == 13 then handleNet input
+  else if op == 14 then handleRebalance input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
@@ -2113,5 +2317,223 @@ theorem raw_min_cap_pos (rawB oi raw : Nat) (hraw : 0 < raw) (hfloor : raw ≤ 1
     omega
 
 end ExitV7
+
+/-! ## v7b (r8 narrow round): Net exit-preservation, settled equity, Rebalance bounds, pad floor -/
+namespace ExitV7b
+
+/-! ### Nat model of the per-book rule (`bookReq`) and of Core's hand-off requirement on the receiving book -/
+def cdivN (a b : Nat) : Nat := (a + b - 1) / b
+/-- Core `computeMarginReq` (K:273). -/
+def mReqN (w p bps : Nat) : Nat := if w = 0 then 0 else cdivN (cdivN (w * p) 1000000 * bps) 10000
+/-- Core `adlDustMargin` (K:269). -/
+def dustN (w oi raw : Nat) : Nat := if raw = 0 ∨ raw ≤ oi ∨ w = 0 then 0 else (w - 1) / 2000000 + 1
+/-- Core `computeMarginWithAdlFloor` (K:282) with the minMm floor `bookReq` applies. -/
+def imN (w oi raw p im minMm : Nat) : Nat := if w = 0 then 0 else max (mReqN w p im + dustN w oi raw) minMm
+/-- `bookReq` (RC): IM + buyer fee + pad on `w`. -/
+def bookReqN (w oi raw p im minMm fee pad : Nat) : Nat := imN w oi raw p im minMm + mReqN w p fee + mReqN w p pad
+/-- Core's hand-off requirement on the receiving book (K:1096-1110): the fee on the handed qty `q` out of free capital, then
+    `requirePortfolioIm` on its whole new leg `w`. -/
+def handReqN (w q oi raw p im minMm fee : Nat) : Nat := imN w oi raw p im minMm + mReqN q p fee
+/-- Core `effQtyCeil` (K:238). -/
+def effN (r oi raw : Nat) : Nat := if raw = 0 then 0 else if raw ≤ oi then r else cdivN (r * oi) raw
+
+theorem cdivN_mono {a b d : Nat} (h : a ≤ b) : cdivN a d ≤ cdivN b d := by
+  unfold cdivN; exact Nat.div_le_div_right (by omega)
+
+theorem le_mul_cdivN (x d : Nat) (hd : 0 < d) : x ≤ d * cdivN x d := by
+  unfold cdivN
+  have h1 := Nat.div_add_mod (x + d - 1) d
+  have h2 := Nat.mod_lt (x + d - 1) hd
+  omega
+
+theorem cdivN_add_le (x y d : Nat) (hd : 0 < d) : cdivN (x + y) d ≤ cdivN x d + cdivN y d := by
+  have hx := le_mul_cdivN x d hd
+  have hy := le_mul_cdivN y d hd
+  unfold cdivN
+  apply (Nat.div_le_iff_le_mul_add_pred hd).2
+  rw [Nat.mul_add]
+  unfold cdivN at hx hy
+  omega
+
+theorem mReqN_mono {w w' : Nat} (p bps : Nat) (h : w ≤ w') : mReqN w p bps ≤ mReqN w' p bps := by
+  unfold mReqN
+  by_cases hw : w = 0
+  · simp [hw]
+  · have hw' : w' ≠ 0 := by omega
+    simp only [hw, hw', ite_false]
+    exact cdivN_mono (Nat.mul_le_mul_right _ (cdivN_mono (Nat.mul_le_mul_right _ h)))
+
+theorem dustN_mono {w w' : Nat} (oi raw : Nat) (h : w ≤ w') : dustN w oi raw ≤ dustN w' oi raw := by
+  unfold dustN
+  by_cases hw : w = 0
+  · simp [hw]
+  · have hw' : w' ≠ 0 := by omega
+    by_cases hc : raw = 0 ∨ raw ≤ oi
+    · have h1 : raw = 0 ∨ raw ≤ oi ∨ w = 0 := by rcases hc with hc | hc <;> simp [hc]
+      have h2 : raw = 0 ∨ raw ≤ oi ∨ w' = 0 := by rcases hc with hc | hc <;> simp [hc]
+      simp only [h1, h2, ite_true]; exact Nat.le_refl 0
+    · have h1 : ¬ (raw = 0 ∨ raw ≤ oi ∨ w = 0) := by omega
+      have h2 : ¬ (raw = 0 ∨ raw ≤ oi ∨ w' = 0) := by omega
+      simp only [h1, h2, ite_false]
+      exact Nat.succ_le_succ (Nat.div_le_div_right (by omega))
+
+theorem imN_mono {w w' : Nat} (oi raw p im minMm : Nat) (h : w ≤ w') : imN w oi raw p im minMm ≤ imN w' oi raw p im minMm := by
+  unfold imN
+  by_cases hw : w = 0
+  · simp [hw]
+  · have hw' : w' ≠ 0 := by omega
+    simp only [hw, hw', ite_false]
+    have := mReqN_mono p im h; have := dustN_mono oi raw h
+    omega
+
+theorem effN_mono {r r' : Nat} (oi raw : Nat) (h : r ≤ r') : effN r oi raw ≤ effN r' oi raw := by
+  unfold effN
+  by_cases h0 : raw = 0
+  · simp [h0]
+  · by_cases h1 : raw ≤ oi
+    · simp [h0, h1, h]
+    · simp only [h0, h1, ite_false]; exact cdivN_mono (Nat.mul_le_mul_right _ h)
+
+theorem effN_add_le (a b oi raw : Nat) : effN (a + b) oi raw ≤ effN a oi raw + effN b oi raw := by
+  unfold effN
+  by_cases h0 : raw = 0
+  · simp [h0]
+  · by_cases h1 : raw ≤ oi
+    · simp [h0, h1]
+    · simp only [h0, h1, ite_false]; rw [Nat.add_mul]; exact cdivN_add_le _ _ _ (by omega)
+
+/-- (r8 #1, the core lemma) If a book passes the RC's per-book rule for `w = eff(own raw) + eff(records on its side)` within
+    its settled equity `c`, then the hand-off of ANY covered holder on that side (her raw `rH ≤` the side's records, handed qty
+    `q ≤ eff(rH)`) meets Core's requirement on the receiving book: IM on its whole new leg `eff(rB + rH)` plus the fee on `q`. -/
+theorem handoff_covered (rB rH rc q oi raw p im minMm fee pad c : Nat)
+    (hrH : rH ≤ rc) (hq : q ≤ effN rH oi raw)
+    (hok : bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c) :
+    handReqN (effN (rB + rH) oi raw) q oi raw p im minMm fee ≤ c := by
+  unfold bookReqN at hok; unfold handReqN
+  have hw : effN (rB + rH) oi raw ≤ effN rB oi raw + effN rc oi raw :=
+    Nat.le_trans (effN_add_le rB rH oi raw) (Nat.add_le_add_left (effN_mono oi raw hrH) _)
+  have hi := imN_mono oi raw p im minMm hw
+  have hq' : q ≤ effN rB oi raw + effN rc oi raw :=
+    Nat.le_trans hq (Nat.le_trans (effN_mono oi raw hrH) (Nat.le_add_left _ _))
+  have hf := mReqN_mono p fee hq'
+  omega
+
+/-- The pad never lowers the requirement (the no-pad rule is weaker). -/
+theorem mReqN_zero_bps (w p : Nat) : mReqN w p 0 = 0 := by
+  unfold mReqN cdivN; split
+  · rfl
+  · simp
+
+theorem bookReqN_pad_mono (w oi raw p im minMm fee pad : Nat) :
+    bookReqN w oi raw p im minMm fee 0 ≤ bookReqN w oi raw p im minMm fee pad := by
+  unfold bookReqN; rw [mReqN_zero_bps]; omega
+
+/-- (r8 #1) `net_keeps_exits`: Net is admitted only on `netPostOk (both books pass their rule on settled equity)`; then every
+    covered holder on either side has a landing own-side hand-off in the post-Net state (the book's requirement, by
+    `handoff_covered`). So Net can never take away a holder's only landing exit. -/
+theorem net_keeps_exits (booksOk : Bool) (h : netPostOk booksOk = true)
+    (rB rH rc q oi raw p im minMm fee pad c : Nat)
+    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+    (hrH : rH ≤ rc) (hq : q ≤ effN rH oi raw) :
+    handReqN (effN (rB + rH) oi raw) q oi raw p im minMm fee ≤ c :=
+  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+
+/-! ### Settled equity (r8 #2) -/
+theorem netOf_toNat (loss pp : UInt64) :
+    (if loss > pp then loss - pp else (0 : UInt64)).toNat = loss.toNat - pp.toNat := by
+  split
+  · next h => rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt h)]
+  · next h =>
+    have : ¬ pp.toNat < loss.toNat := fun h' => h (UInt64.lt_iff_toNat_lt.mpr h')
+    simp; omega
+
+/-- (r8 #2) The RC's settled equity is exactly Core's post-settle `capital + lockedMm` on the loss side: `eq − (loss − posPnl)`,
+    truncated at 0 (`settleFirewallLoss` burns posPnl, then free capital, then the leg's lockedMm). -/
+theorem settledEq_toNat (eq loss pp : UInt64) :
+    (settledEq eq loss pp).toNat = eq.toNat - (loss.toNat - pp.toNat) := by
+  have hn := netOf_toNat loss pp
+  unfold settledEq; dsimp only
+  generalize (if loss > pp then loss - pp else (0 : UInt64)) = net at hn ⊢
+  split
+  · next h => have := UInt64.le_iff_toNat_le.mp h; simp; omega
+  · next h =>
+    have h' : ¬ eq.toNat ≤ net.toNat := fun h' => h (UInt64.le_iff_toNat_le.mpr h')
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]; omega
+
+/-- (r8 #2) The bad debt the same settle leaves: `(loss − posPnl) − eq`, truncated. -/
+theorem settledDebt_toNat (eq loss pp : UInt64) :
+    (settledDebt eq loss pp).toNat = (loss.toNat - pp.toNat) - eq.toNat := by
+  have hn := netOf_toNat loss pp
+  unfold settledDebt; dsimp only
+  generalize (if loss > pp then loss - pp else (0 : UInt64)) = net at hn ⊢
+  split
+  · next h => have := UInt64.lt_iff_toNat_lt.mp h; rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt h)]; omega
+  · next h => have : ¬ eq.toNat < net.toNat := fun h' => h (UInt64.lt_iff_toNat_lt.mpr h'); simp; omega
+
+/-- (r8 #2) Settled equity never exceeds the stored equity (a pending gain is not counted), and equity + net loss balances
+    stored equity + debt exactly. -/
+theorem settledEq_le (eq loss pp : UInt64) : (settledEq eq loss pp).toNat ≤ eq.toNat := by
+  rw [settledEq_toNat]; omega
+theorem settled_balance (eq loss pp : UInt64) :
+    (settledEq eq loss pp).toNat + (loss.toNat - pp.toNat) = eq.toNat + (settledDebt eq loss pp).toNat := by
+  rw [settledEq_toNat, settledDebt_toNat]; omega
+
+
+theorem umin_le_right (x y : UInt64) : (if x < y then x else y) ≤ y := by
+  split
+  · next h => exact UInt64.le_of_lt h
+  · exact UInt64.le_refl _
+theorem umin_le_left (x y : UInt64) : (if x < y then x else y) ≤ x := by
+  split
+  · exact UInt64.le_refl _
+  · next h => exact UInt64.not_lt.mp h
+
+/-- (r8 #3) Rebalance never moves more than the source's free capital (Core Op 7 would refuse more anyway). -/
+theorem rebalAmt_le_free (isLp : Bool) (amount free eqDst debtDst reqDst : UInt64) :
+    rebalAmt isLp amount free eqDst debtDst reqDst ≤ free := by
+  unfold rebalAmt; dsimp only; exact umin_le_right _ _
+
+/-- (r8 #3) A permissionless (non-LP) caller moves at most the destination's deficit to its padded rule plus its bad debt. -/
+theorem rebalAmt_stranger_le (amount free eqDst debtDst reqDst : UInt64) :
+    rebalAmt false amount free eqDst debtDst reqDst ≤
+      (if eqDst < reqDst then satAdd (reqDst - eqDst) debtDst else 0) := by
+  unfold rebalAmt; dsimp only
+  generalize (if eqDst < reqDst then satAdd (reqDst - eqDst) debtDst else 0) = d
+  simp only [Bool.false_eq_true, ite_false]
+  exact UInt64.le_trans (umin_le_left _ _) (umin_le_right _ _)
+
+/-- (r8 #3) A stranger can never move anything out of a book when the destination already passes its rule. -/
+theorem rebal_stranger_needs_deficit (amount free eqDst debtDst reqDst eqSrc reqSrc reqSrc0 reqDst0 : UInt64)
+    (h : reqDst ≤ eqDst) :
+    rebalOk (rebalAmt false amount free eqDst debtDst reqDst) eqSrc reqSrc reqSrc0 eqDst reqDst0 = false := by
+  have hle := rebalAmt_stranger_le amount free eqDst debtDst reqDst
+  have hn : ¬ eqDst < reqDst := fun h' => absurd h (UInt64.not_le.mpr h')
+  simp only [hn, ite_false] at hle
+  have h0 : rebalAmt false amount free eqDst debtDst reqDst = 0 := by
+    have := UInt64.le_iff_toNat_le.mp hle; apply UInt64.toNat_inj.mp; simp at this ⊢; omega
+  rw [h0]; simp [rebalOk]
+
+/-- (r8 #3) What Rebalance admits: a non-zero amount within the source's equity that leaves the source at its padded rule, or
+    (destination under its no-pad rule) at its own no-pad rule. Either way the source keeps at least its no-pad requirement
+    whenever that is below the padded one, so a cure never breaks the source's exits. -/
+theorem rebalOk_src (a eqSrc reqSrc reqSrc0 eqDst reqDst0 : UInt64) (hp : reqSrc0 ≤ reqSrc)
+    (h : rebalOk a eqSrc reqSrc reqSrc0 eqDst reqDst0 = true) :
+    a ≠ 0 ∧ a ≤ eqSrc ∧ reqSrc0 ≤ eqSrc - a := by
+  unfold rebalOk at h
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, Bool.or_eq_true] at h
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  refine ⟨h1, h2, ?_⟩
+  rcases h3 with h3 | ⟨_, h3⟩
+  · exact UInt64.le_trans hp h3
+  · exact h3
+
+/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+theorem padOk_bounds (pad : UInt64) (h : padOk pad = true) : 100 ≤ pad.toNat ∧ pad.toNat ≤ 5000 := by
+  unfold padOk at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨h1, h2⟩ := h
+  exact ⟨UInt64.le_iff_toNat_le.mp h1, UInt64.le_iff_toNat_le.mp h2⟩
+
+end ExitV7b
 
 end Companions.Variants.RcMixedAny

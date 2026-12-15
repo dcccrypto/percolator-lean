@@ -17,14 +17,15 @@ export const REC_SIZE = 80;
 export const EVT_PLAN = 158; // v4-v6 ELFs only: [158, plan kind, q1, last order, taker raw burn]
 export const EVT_ROUTE = 161; // v7: [161, route (0 own-side book, 1 opposite book mode 1), qty, book (1 LP_L, 2 LP_S), taker raw burn]
 export const EVT_NET = 162; // v7 Net: [162, landed 0/1, qty, LP_L cap after, LP_S cap after]
-/** v7 min leg (Lean RAW_MIN): an RC fill leaves the taker's raw leg 0 or >= 1000; largest stress pad PAD_MAX. */
-export const RAW_MIN = 1000n, PAD_MAX = 5000n;
+export const EVT_REBAL = 164; // v7b Rebalance: [164, amount, source settled equity, destination settled equity, source 1 LP_L / 2 LP_S]
+/** v7 min leg (Lean RAW_MIN): an RC fill leaves the taker's raw leg 0 or >= 1000; stress pad PAD_MIN (v7b) ..= PAD_MAX. */
+export const RAW_MIN = 1000n, PAD_MAX = 5000n, PAD_MIN = 100n;
 /** v6 reserve constants (RED runs on the v6 ELF only). */
 export const SINK_MAX = 4n, RES_MIN = 3n, RES_FLOOR = 256n, RES_SEED_MAX = 1000n;
 export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
   tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030, lpCapacity: 1031, recMismatch: 1032,
-  resMismatch: 1033, bookMismatch: 1033, legMin: 1034, bookIm: 1035,
+  resMismatch: 1033, bookMismatch: 1033, legMin: 1034, bookIm: 1035, rebalance: 1036,
 } as const;
 
 export function deriveRcPda(program: PublicKey, cfg: PublicKey): [PublicKey, number] {
@@ -95,6 +96,66 @@ export function initBook(program: PublicKey, a: { cfg: PublicKey; percolator: Pu
 export function net(program: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey; lpShort: PublicKey; rcPda: PublicKey; qty?: bigint }) {
   const d = Buffer.alloc(16); d.writeUInt8(13, 0); u64(d, 8, a.qty ?? 0n);
   return new TransactionInstruction({ programId: program, data: d, keys: [r(a.cfg), r(a.percolator), w(a.dex), w(a.market), w(a.lpPortfolio), w(a.lpShort), r(a.rcPda)] });
+}
+
+/** v7b Op 14 Rebalance `[cfg, percolator, dex(W), market, src(W), dst(W), rcPda, escrow(W), mint, vault(W), tokenProgram, caller]`
+ *  (permissionless; `caller` = the LP authority as signer lifts the deficit cap): RC-signed Core Op 7 from `src` into `escrow` (an SPL
+ *  token account whose authority is rcPda) and Core Op 6 from `escrow` into `dst`, in one instruction. Core needs `src`'s leg
+ *  refreshed this slot: put a Core RefreshLeg of `src` (if it holds a leg) before it in the same tx. */
+export function rebalance(program: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; src: PublicKey; dst: PublicKey;
+  rcPda: PublicKey; escrow: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey; caller: PublicKey; callerSigns?: boolean; amount: bigint }) {
+  const d = Buffer.alloc(16); d.writeUInt8(14, 0); u64(d, 8, a.amount);
+  return new TransactionInstruction({ programId: program, data: d, keys: [r(a.cfg), r(a.percolator), w(a.dex), r(a.market), w(a.src), w(a.dst), r(a.rcPda),
+    w(a.escrow), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.caller, !!a.callerSigns)] });
+}
+
+// ---------------- v7b model of the per-book rule on SETTLED equity (Lean `bookReq`, `settledEq`, `freshEquity`, `rebalAmt`, `rebalOk`)
+const cdivN = (a: bigint, b: bigint) => (a + b - 1n) / b;
+/** Core computeMarginReq (K:273): ⌈⌈eff·mark/1e6⌉·bps/1e4⌉. */
+export const marginReq = (eff: bigint, mark: bigint, bps: bigint) => (eff === 0n ? 0n : cdivN(cdivN(eff * mark, 1_000_000n) * bps, 10_000n));
+/** Core adlDustMargin (K:269). */
+export const adlDust = (eff: bigint, oi: bigint, raw: bigint) => (raw === 0n || oi >= raw || eff === 0n ? 0n : (eff - 1n) / 2_000_000n + 1n);
+type MktLike = { markPrice: bigint; imBps: bigint; minMm: bigint; tradeFeeBps: bigint; oiLong: bigint; oiShort: bigint; rawBasisLong: bigint; rawBasisShort: bigint; kLong: bigint; kShort: bigint };
+/** Lean `bookReq`: IM (ADL dust margin, minMm floor) + buyer fee + pad on `w` effective units of side `long`. */
+export function bookReq(m: MktLike, long: boolean, w: bigint, pad: bigint) {
+  if (w === 0n) return 0n;
+  const oi = long ? m.oiLong : m.oiShort, raw = long ? m.rawBasisLong : m.rawBasisShort;
+  let im0 = marginReq(w, m.markPrice, m.imBps) + adlDust(w, oi, raw); if (im0 < m.minMm) im0 = m.minMm;
+  return im0 + marginReq(w, m.markPrice, m.tradeFeeBps) + marginReq(w, m.markPrice, pad);
+}
+/** Lean `settledEq`. */
+export const settledEq = (eq: bigint, loss: bigint, posPnl: bigint) => { const net = loss > posPnl ? loss - posPnl : 0n; return net >= eq ? 0n : eq - net; };
+/** Lean `freshEquity`: a book's capital + totalLockedMm after Core would settle its leg on `market` (pending gains not counted). */
+export function freshState(m: MktLike, f: { capital: bigint; totalLockedMm: bigint; legs: { market: PublicKey; sideName: string; rawBasis: bigint; entryK: bigint; posPnl: bigint }[] }, market: PublicKey) {
+  const eq = f.capital + f.totalLockedMm; const l = f.legs.find((x) => x.market.equals(market) && x.sideName !== "flat" && x.rawBasis > 0n);
+  if (!l) return { eq, debt: 0n }; const k = l.sideName === "long" ? m.kLong : m.kShort; if (l.entryK <= k) return { eq, debt: 0n };
+  const loss = cdivN(l.rawBasis * (l.entryK - k), 1_000_000n * 10_000n); const net = loss > l.posPnl ? loss - l.posPnl : 0n;
+  return { eq: settledEq(eq, loss, l.posPnl), debt: net > eq ? net - eq : 0n };
+}
+export const freshEq = (m: MktLike, f: Parameters<typeof freshState>[1], market: PublicKey) => freshState(m, f, market).eq;
+export const rebalAmt = (isLp: boolean, amount: bigint, free: bigint, eqDst: bigint, debtDst: bigint, reqDst: bigint) => {
+  const defi = eqDst < reqDst ? reqDst - eqDst + debtDst : 0n; const a1 = isLp ? amount : amount < defi ? amount : defi; return a1 < free ? a1 : free; };
+export const rebalOk = (a: bigint, eqSrc: bigint, reqSrc: bigint, reqSrc0: bigint, eqDst: bigint, reqDst0: bigint) =>
+  a !== 0n && a <= eqSrc && (eqSrc - a >= reqSrc || (eqDst < reqDst0 && eqSrc - a >= reqSrc0));
+/** The permissionless amount that cures `dst` the most while the RC admits it (Lean `rebalOk`), or 0. */
+export function cureAmount(eqSrc: bigint, free: bigint, reqSrc: bigint, reqSrc0: bigint, eqDst: bigint, reqDst: bigint, reqDst0: bigint, debtDst = 0n) {
+  const a1 = rebalAmt(false, (1n << 64n) - 1n, free, eqDst, debtDst, reqDst); if (a1 === 0n) return 0n;
+  if (rebalOk(a1, eqSrc, reqSrc, reqSrc0, eqDst, reqDst0)) return a1;
+  const room = eqDst < reqDst0 ? (eqSrc > reqSrc0 ? eqSrc - reqSrc0 : 0n) : (eqSrc > reqSrc ? eqSrc - reqSrc : 0n);
+  const a = a1 < room ? a1 : room; return rebalOk(a, eqSrc, reqSrc, reqSrc0, eqDst, reqDst0) ? a : 0n;
+}
+
+type PflLike = Parameters<typeof freshEq>[1];
+/** Both books under the v7b rule, as the RC computes it (records at the live (oi, raw), settled equity). */
+export function booksModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps: bigint }, lpL: PflLike, lpS: PflLike, market: PublicKey) {
+  const leg = (f: PflLike, side: string) => f.legs.find((x) => x.market.equals(market) && x.sideName === side && x.rawBasis > 0n);
+  const lL = leg(lpL, "long"), sS = leg(lpS, "short");
+  const effL = lL ? effCeil(lL.rawBasis, m.oiLong, m.rawBasisLong) : 0n, effS = sS ? effCeil(sS.rawBasis, m.oiShort, m.rawBasisShort) : 0n;
+  const wL = effL + effCeil(c.rcLong, m.oiLong, m.rawBasisLong), wS = effS + effCeil(c.rcShort, m.oiShort, m.rawBasisShort);
+  const fl = freshState(m, lpL, market), fs = freshState(m, lpS, market);
+  const L = { w: wL, eq: fl.eq, debt: fl.debt, req: bookReq(m, true, wL, c.padBps), req0: bookReq(m, true, wL, 0n), free: lpL.capital };
+  const S = { w: wS, eq: fs.eq, debt: fs.debt, req: bookReq(m, false, wS, c.padBps), req0: bookReq(m, false, wS, 0n), free: lpS.capital };
+  return { L, S, ok: L.eq >= L.req && S.eq >= S.req };
 }
 
 // ---------------- v6 reserves (council lean-risk-r6 veto): RC-owned inventory for OI-neutral exit steps ----------------
