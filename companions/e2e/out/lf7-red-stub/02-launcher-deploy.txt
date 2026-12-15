@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+pulse today cloth all need rug recall muscle rule twice similar unaware
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close 9SgFLSGFzSauaCWVonRyGADxLVi9QqThQwbA2iv9hxfj
+=======================================================================
+Program Id: KvrJhHPgrGiromCnHTVwVARX7vafJs2PXG7DBV2BmmE
+
+Signature: Js4zsuKo4DGoRBKrUWqryQBPQwfCwpP89NxxGDkiG3q7b1n4gcVZso7uVkwySXe1eDp8VdY71QkzeM9HohjPdib
+

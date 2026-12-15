@@ -1,5 +1,12 @@
 /**
- * Client for Companions.Launcher v6 (percolator_launcher.so): instruction builders + account parsers.
+ * Client for Companions.Launcher v7 (percolator_launcher.so): instruction builders + account parsers.
+ * v7 (council lean-launcher-r3): "verified" = identity pinning. Each launcher cfg has a FeedRegistry (InitLauncher account 10, 11328 B) of
+ * exact feed ACCOUNTS that only protocolOwner registers (`registerFeed`: Pyth = push-oracle PDA [shard, feed_id] only, Chainlink /
+ * Switchboard controller snapshot) or retires (`retireFeed`); Activate takes the registry, the leg feed accounts and their entry indexes
+ * and checks canonical Core mark terms (CANON_MARK); permissionless `unverify` withdraws `verified` once an entry is retired or a feed's
+ * controller changed. BindVault takes a seed VaultReceipt proving the vault has exactly 1,000 dead shares. cfg 544 B, version 7,
+ * InitLauncher data 264 B (pythPushProg @232), lpDripSlots >= 8 * minLpLockup. Builders emit the v6 ABI when the v7-only arguments
+ * (registry / seedReceipt) are omitted (RED runs on the v6 ELF).
  * v6 (council lean-launcher-r2 + FeedRelay r1 #3): Activate checks the whole oracle price path (quote leg owner, Pyth feed-id pins,
  * canonical age/conf/EWMA/relay terms; a smoothing OracleAdapter must be activated before its first crank, e.g. InitAdapter +
  * Activate in one tx), InitLauncher data 232 B (lpDripSlots), Distribute takes the bound vault (14 accounts), BindVault needs live
@@ -13,11 +20,22 @@ import { PublicKey, TransactionInstruction, AccountMeta } from "@solana/web3.js"
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
 
+/** v6 cfg size, kept for callers built against v5/v6 ELFs (BufferTranche e2e); a v7 cfg is LAUNCHER_CFG_SIZE_V7. */
 export const LAUNCHER_CFG_SIZE = 480;
+export const LAUNCHER_CFG_SIZE_V6 = 480;
+/** v7 (FeedRegistry + push program pins): 544 B. */
+export const LAUNCHER_CFG_SIZE_V7 = 544;
+export const FEED_REGISTRY_SIZE = 11_328;
+export const REG_MAX = 64;
+export const FEED_TYPE = { pyth: 1, chainlink: 2, switchboard: 3 } as const;
 export const MARKET_RECORD_SIZE = 272;
 export const MARKET_RECORD_SIZE_V5 = 264;
 export const MARKET_RECORD_SIZE_V3 = 256;
-export const LAUNCHER_VERSION = 6;
+export const LAUNCHER_VERSION = 7;
+/** v7: lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup (one Distribute pays at most 1/8 of the LP bucket). */
+export const LP_DRIP_MIN_STEPS = 8n;
+/** v7 canonical Core mark terms of a verified market (Launcher.lean CANON_*_STALENESS / MOVE / FUND). */
+export const CANON_MARK = { minStaleness: 300n, maxStaleness: 1500n, minMoveBps: 2n, maxMoveBps: 100n, maxFund8hBps: 100n, maxFundStepBps: 5n } as const;
 export const LP_LOCKUP_FLOOR = 150n;
 /** v6 default LP drip window (slots, ~1 h); the cfg value must be in [minLpLockup, 216000]. */
 export const LP_DRIP_DEFAULT = 9000n;
@@ -33,7 +51,13 @@ export const LERR = {
   badBufferAuth: 911, badInsuranceAuth: 912, badAdapter: 913, feedNotAllowed: 914, alreadyActive: 915,
   vaultAlreadyBound: 916, badVault: 917, gateMismatch: 918, notAuthorized: 919, badRelay: 913,
   oracleTerms: 1090, feedNotPinned: 1091, badVersion: 1092, vaultEmpty: 1093,
+  feedNotRegistered: 1094, markTerms: 1095, badRegistry: 1096, stillValid: 1097, deadShares: 1098, notPushFeed: 1099,
 } as const;
+/** Pyth push-oracle price-feed PDA [shard u16 LE, feed_id] (Toly percolator-cli src/lean/pyth.ts:63-66). */
+export function derivePushFeed(pushProg: PublicKey, shard: number, feedId: Buffer): [PublicKey, number] {
+  const s = Buffer.alloc(2); s.writeUInt16LE(shard, 0);
+  return PublicKey.findProgramAddressSync([s, feedId], pushProg);
+}
 
 export function deriveSplitPda(launcher: PublicKey, record: PublicKey): [PublicKey, number] {
   return PublicKey.findProgramAddressSync([SPLIT_SEED, record.toBuffer()], launcher);
@@ -55,10 +79,16 @@ export function initLauncher(lp: PublicKey, a: {
   gateCfg?: PublicKey;
   /** v5: minimum lockupSlots of a bound PercolatorVault, in [150, 216000]; default 150. */
   minLpLockup?: bigint;
-  /** v6: LP bucket drip window in slots, in [minLpLockup, 216000]; default 9000. */
+  /** v6: LP bucket drip window in slots; v7: in [8 * minLpLockup, 216000]; default 9000. */
   lpDripSlots?: bigint;
+  /** v7: the cfg's fresh FeedRegistry account (owned by the launcher, FEED_REGISTRY_SIZE, signs). Omit for the v6 ABI. */
+  registry?: PublicKey;
+  /** v7: the Pyth push-oracle program whose price-feed PDAs may be registered (zero = none). */
+  pythPushProg?: PublicKey;
 }) {
-  const d = Buffer.alloc(232); // 144..176: BetaGate pin slot (zero = no gate); 184..216 FeedRelay program; 216 minLpLockup; 224 lpDripSlots
+  const v7 = !!a.registry;
+  const d = Buffer.alloc(v7 ? 264 : 232); // 144..176: BetaGate pin slot (zero = no gate); 184..216 FeedRelay program; 216 minLpLockup; 224 lpDripSlots; v7 232 pythPushProg
+  if (v7 && a.pythPushProg) a.pythPushProg.toBuffer().copy(d, 232);
   if (a.feedRelay) a.feedRelay.toBuffer().copy(d, 184);
   if (a.gateCfg) a.gateCfg.toBuffer().copy(d, 144);
   d.writeBigUInt64LE(a.minLpLockup ?? LP_LOCKUP_FLOOR, 216);
@@ -70,7 +100,7 @@ export function initLauncher(lp: PublicKey, a: {
   a.feedOwners.forEach((k, i) => k.toBuffer().copy(d, 48 + 32 * i));
   return new TransactionInstruction({ programId: lp,
     keys: [w(a.cfg, true), r(a.percolator), r(a.dex), r(a.protocolOwner), r(a.insuranceModule), r(a.oracleAdapter), r(a.percolatorVault),
-      r(lp), r(deriveProgramData(lp)), r(a.authority, true)], data: d });
+      r(lp), r(deriveProgramData(lp)), r(a.authority, true), ...(v7 ? [w(a.registry!, true)] : [])], data: d });
 }
 
 export interface LaunchParams {
@@ -119,23 +149,57 @@ export function distribute(lp: PublicKey, a: {
   });
 }
 
-export function activate(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey; adapterCfg: PublicKey; bufPool: PublicKey }) {
-  return new TransactionInstruction({ programId: lp,
+/** v7: pass `registry` + `legs` (the adapter base feed [and quote feed], or the relay source, each with its registry entry index).
+ *  Without `registry` this is the v6 5-account form. */
+export function activate(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey; adapterCfg: PublicKey; bufPool: PublicKey;
+  registry?: PublicKey; legs?: { feed: PublicKey; idx: number }[] }) {
+  if (!a.registry) return new TransactionInstruction({ programId: lp,
     keys: [r(a.cfg), w(a.record), r(a.market), r(a.adapterCfg), r(a.bufPool)], data: Buffer.from([3]) });
+  const legs = a.legs ?? []; if (legs.length < 1 || legs.length > 2) throw new Error("activate v7: 1 or 2 legs");
+  return new TransactionInstruction({ programId: lp,
+    keys: [r(a.cfg), w(a.record), r(a.market), r(a.adapterCfg), r(a.bufPool), r(a.registry), ...legs.map((l) => r(l.feed))],
+    data: Buffer.from([3, legs[0].idx, legs[1]?.idx ?? 0]) });
 }
 
-/** v5: `protocolOwner` (cfg.protocolOwner) must sign; the vault must be public with lockupSlots >= cfg.minLpLockup. */
-export function bindVault(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey; vault: PublicKey; vaultPortfolio: PublicKey; protocolOwner: PublicKey }) {
+/** v5: `protocolOwner` (cfg.protocolOwner) must sign; the vault must be public with lockupSlots >= cfg.minLpLockup.
+ *  v7: `seedReceipt` = a VaultReceipt of this vault holding every share but the 1,000 dead ones (omit for the v6 ABI). */
+export function bindVault(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey; vault: PublicKey; vaultPortfolio: PublicKey; protocolOwner: PublicKey; seedReceipt?: PublicKey }) {
   return new TransactionInstruction({ programId: lp,
-    keys: [r(a.cfg), w(a.record), r(a.market), r(a.vault), r(a.vaultPortfolio), r(a.protocolOwner, true)], data: Buffer.from([4]) });
+    keys: [r(a.cfg), w(a.record), r(a.market), r(a.vault), r(a.vaultPortfolio), r(a.protocolOwner, true), ...(a.seedReceipt ? [r(a.seedReceipt)] : [])], data: Buffer.from([4]) });
 }
+
+/** v7 Op 5: protocolOwner registers one exact feed account (Pyth: the push-oracle PDA for (shard, feed id), with its bump). */
+export function registerFeed(lp: PublicKey, a: { cfg: PublicKey; registry: PublicKey; protocolOwner: PublicKey; feed: PublicKey; feedType: number; shard?: number; bump?: number }) {
+  const d = Buffer.alloc(5); d.writeUInt8(5, 0); d.writeUInt8(a.feedType, 1); d.writeUInt16LE(a.shard ?? 0, 2); d.writeUInt8(a.bump ?? 0, 4);
+  return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.registry), r(a.protocolOwner, true), r(a.feed)], data: d });
+}
+/** v7 Op 6: protocolOwner retires registry entry `idx` (final). */
+export function retireFeed(lp: PublicKey, a: { cfg: PublicKey; registry: PublicKey; protocolOwner: PublicKey; idx: number }) {
+  return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.registry), r(a.protocolOwner, true)], data: Buffer.from([6, a.idx]) });
+}
+/** v7 Op 7 (permissionless): clear record.verified when a leg's entry is retired or its feed's controller changed. */
+export function unverify(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; oracleCfg: PublicKey; registry: PublicKey; legs: { feed: PublicKey; idx: number }[] }) {
+  return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.record), r(a.oracleCfg), r(a.registry), ...a.legs.map((l) => r(l.feed))],
+    data: Buffer.from([7, a.legs[0].idx, a.legs[1]?.idx ?? 0]) });
+}
+export function parseFeedRegistry(b: Buffer) {
+  if (b.length !== FEED_REGISTRY_SIZE || b.readUInt32LE(0) !== 0x52464c50) throw new Error("not a FeedRegistry");
+  const count = Number(b.readBigUInt64LE(8)), entries = [];
+  for (let i = 0; i < count; i++) { const o = 64 + 176 * i;
+    entries.push({ idx: i, feed: pk(b, o), owner: pk(b, o + 32), feedId: Buffer.from(b.subarray(o + 64, o + 96)), ctl1: pk(b, o + 96), ctl2: Buffer.from(b.subarray(o + 128, o + 160)),
+      feedType: b[o + 160], status: b[o + 161], shard: b.readUInt16LE(o + 162), regSlot: b.readBigUInt64LE(o + 168) }); }
+  return { version: b[4], count, cfg: pk(b, 16), entries };
+}
+/** the registry index of `feed` (live or retired), or -1 */
+export function registryIndex(b: Buffer, feed: PublicKey): number { const e = parseFeedRegistry(b).entries.find((x) => x.feed.equals(feed)); return e ? e.idx : -1; }
 
 const u64 = (b: Buffer, o: number) => b.readBigUInt64LE(o);
 const pk = (b: Buffer, o: number) => new PublicKey(b.subarray(o, o + 32));
 export function parseLauncherCfg(b: Buffer) {
-  if (b.length !== LAUNCHER_CFG_SIZE || b.readUInt32LE(0) !== 0x46434c50) throw new Error("not a LauncherCfg");
+  if ((b.length !== LAUNCHER_CFG_SIZE_V7 && b.length !== LAUNCHER_CFG_SIZE_V6) || b.readUInt32LE(0) !== 0x46434c50) throw new Error("not a LauncherCfg");
   const minLpLockup = u64(b, 456), lpDripSlots = u64(b, 464);
-  return { version: b[4], lpDripSlots, percolator: pk(b, 8), dex: pk(b, 40), quoteMint: pk(b, 72), protocolOwner: pk(b, 104),
+  const v7 = b.length === LAUNCHER_CFG_SIZE_V7;
+  return { version: b[4], lpDripSlots, feedRegistry: v7 ? pk(b, 472) : PublicKey.default, pythPushProg: v7 ? pk(b, 504) : PublicKey.default, percolator: pk(b, 8), dex: pk(b, 40), quoteMint: pk(b, 72), protocolOwner: pk(b, 104),
     insuranceModule: pk(b, 136), oracleAdapter: pk(b, 168), protocolBps: u64(b, 200), bufferBps: u64(b, 208),
     minTradeFeeBps: u64(b, 216), bufCooldown: u64(b, 224), bufDelay: u64(b, 232), marketCount: u64(b, 240),
     feedOwners: [pk(b, 248), pk(b, 280), pk(b, 312)], betaGate: pk(b, 344), feedRelay: pk(b, 376), percolatorVault: pk(b, 416), lpBps: u64(b, 448), minLpLockup };
@@ -158,7 +222,7 @@ export function isOurMarket(a: {
 }): { ours: boolean; verified: boolean; listable: boolean; why?: string } {
   const no = (why: string) => ({ ours: false, verified: false, listable: false, why });
   if (!a.recordOwner.equals(a.launcherId)) return no("record not owned by our launcher program");
-  if (a.recordData.length !== MARKET_RECORD_SIZE) return no("not a v6 record");
+  if (a.recordData.length !== MARKET_RECORD_SIZE) return no("not a v6/v7 record");
   let rec; try { rec = parseMarketRecord(a.recordData); } catch { return no("not a MarketRecord"); }
   if (!a.canonicalCfgs.some((c) => c.equals(rec.cfg))) return no("cfg is not a canonical launcher cfg");
   if (!rec.market.equals(a.market)) return no("record is for another market");

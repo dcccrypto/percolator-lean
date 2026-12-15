@@ -35,7 +35,7 @@ node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $REAL_HOME/leanmig/src/pe
 say "    launcher ELF: $(shasum -a 256 $LAUNCHER_SO | cut -c1-64) $(wc -c < $LAUNCHER_SO) B ($LAUNCHER_SO)"
 
 say "[2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :$RPC_PORT"
-( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json -f 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC > $OUT/surfpool.log 2>&1 ) &
+( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio -p $RPC_PORT -w $((RPC_PORT+1)) --tpu-quic-port ${TPU_PORT:-0} -k $HOME/.config/solana/id.json -f 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC > $OUT/surfpool.log 2>&1 ) &
 for i in $(seq 1 40); do curl -s -m 2 -X POST -H 'content-type: application/json' $SOLANA_RPC_URL -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok && break; sleep 1; done
 curl -s -m 2 -X POST -H 'content-type: application/json' $SOLANA_RPC_URL -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok || fail "simnet did not come up"
 

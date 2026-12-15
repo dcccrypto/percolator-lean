@@ -25,7 +25,8 @@ import {
   withGatePin, withGate, parseGateCfg, parsePermit, Caps,
 } from "../client/betagate.js";
 
-const LV = process.env.LAUNCHER_V === "2" ? 2 : (process.env.LAUNCHER_V === "5" || process.env.LAUNCHER_V === "6") ? 5 : 3; // 5 = the live client (v6 since council lean-launcher-r2)
+const LV = process.env.LAUNCHER_V === "2" ? 2 : ["5", "6", "7"].includes(process.env.LAUNCHER_V ?? "") ? 5 : 3; // 5 = the live client (v7 since council lean-launcher-r3)
+const V7 = process.env.LAUNCHER_V === "7"; // v7 InitLauncher: + FeedRegistry account (11 accounts, 264 B data)
 const LC: any = LV === 2 ? LC2 : LV === 5 ? LC5 : LC3;
 const { LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE, deriveSplitPda, initLauncher, launchMarket, parseLauncherCfg, parseMarketRecord } = LC;
 type LaunchParams = LC3.LaunchParams;
@@ -114,15 +115,18 @@ async function main() {
     check("G1.reinit-refused", !l && (await acct(GCFG)).equals(before), `second InitGate ${l ? "LANDED" : "refused"}; cfg bytes unchanged`); }
 
   // ---------------- launcher cfgs: one pinned to the gate, one without a gate (current behaviour must be preserved)
+  const regs = new Map<string, Keypair>();
   const lIx = (cfgKey: PublicKey, gateCfg?: PublicKey) => {
-    const ix = initLauncher(LP, { cfg: cfgKey, percolator: P, dex: DEX, protocolOwner: protocolOwner.publicKey, insuranceModule: IM, oracleAdapter: OA, percolatorVault: PVP, lpBps: 0n,
+    const ix = initLauncher(LP, { cfg: cfgKey, ...(V7 ? { registry: regs.get(cfgKey.toBase58())!.publicKey, pythPushProg: Keypair.generate().publicKey } : {}), percolator: P, dex: DEX, protocolOwner: protocolOwner.publicKey, insuranceModule: IM, oracleAdapter: OA, percolatorVault: PVP, lpBps: 0n,
       authority: funder.publicKey, // v5: the launcher upgrade authority signs (older clients ignore it)
       protocolBps: 2000n, bufferBps: 1000n, minTradeFeeBps: 5n, bufCooldown: BUF_COOLDOWN, bufDelay: BUF_DELAY, feedOwners: [] });
     return gateCfg ? withGatePin(ix, gateCfg) : ix;
   };
-  const lcfgG = await newProgAcct(LP, LAUNCHER_CFG_SIZE), lcfgN = await newProgAcct(LP, LAUNCHER_CFG_SIZE), lcfgX = await newProgAcct(LP, LAUNCHER_CFG_SIZE);
-  await send([lcfgG.ix, lIx(lcfgG.kp.publicKey, GCFG)], [lcfgG.kp]);
-  await send([lcfgN.ix, lIx(lcfgN.kp.publicKey)], [lcfgN.kp]);
+  const lcfgG = await newProgAcct(LP, V7 ? LC.LAUNCHER_CFG_SIZE_V7 : LAUNCHER_CFG_SIZE), lcfgN = await newProgAcct(LP, V7 ? LC.LAUNCHER_CFG_SIZE_V7 : LAUNCHER_CFG_SIZE);
+  const regG = await newProgAcct(LP, LC.FEED_REGISTRY_SIZE ?? 0), regN = await newProgAcct(LP, LC.FEED_REGISTRY_SIZE ?? 0);
+  regs.set(lcfgG.kp.publicKey.toBase58(), regG.kp); regs.set(lcfgN.kp.publicKey.toBase58(), regN.kp);
+  await send([lcfgG.ix, ...(V7 ? [regG.ix] : []), lIx(lcfgG.kp.publicKey, GCFG)], V7 ? [lcfgG.kp, regG.kp] : [lcfgG.kp]);
+  await send([lcfgN.ix, ...(V7 ? [regN.ix] : []), lIx(lcfgN.kp.publicKey)], V7 ? [lcfgN.kp, regN.kp] : [lcfgN.kp]);
   const LG = lcfgG.kp.publicKey, LN = lcfgN.kp.publicKey;
   const cG = parseLauncherCfg(await acct(LG)), cN = parseLauncherCfg(await acct(LN));
   check("L0.launcher-pins-gate", cG.betaGate.equals(GCFG) && cN.betaGate.equals(PublicKey.default) && cG.marketCount === 0n, `launcher cfg ${LG.toBase58().slice(0, 8)}… pins GateCfg ${cG.betaGate.toBase58().slice(0, 8)}…; ungated cfg pins ${cN.betaGate.toBase58().slice(0, 8)}…`);

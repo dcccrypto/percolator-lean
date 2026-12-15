@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test-only variants of Companions/Launcher.lean (v6; v6 one-site mutants listed in the python block) for fail-first evidence (never deployed outside the local simnet):
+# Test-only variants of Companions/Launcher.lean (v7; one-site mutants listed in the python block; ELFs build/launcher7_<name>.so) for fail-first evidence (never deployed outside the local simnet):
 #  stub     = before Distribute existed (op 2 -> invalidInstruction): the e2e Distribute rows must go RED
 #  noskip   = mutant without the zero-share guards (Core reads amount 0 as "all"): the dust row D3 must go RED
 #  nobufpin = mutant without the bufferAuth = IM buf_pool PDA pin: the L1 buffer-auth rows must go RED
@@ -60,15 +60,16 @@ variant('NoVaultCap', [("  SolanaM.require ((← loadU64 vData PercolatorVault.P
 variant('NoVaultLockup', [("  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.lockupSlots) >= (← loadU64 cData CfgOff.minLpLockup)) LErr.badVault\n", "  -- (mutant: vault lockup term removed)\n")])
 # --- v6 (council lean-launcher-r2, FeedRelay r1 #3): one mutant per fix site
 variant('NoQuotePin', [("""  if hasQuote then
-    checkOracleLeg cData qType (aData + OracleAdapter.AdpOff.quoteFeedOwner) (aData + OracleAdapter.AdpOff.quoteFeedId)
-      ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0)
+    checkOracleLeg cData g qIdx qType (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
+      (aData + OracleAdapter.AdpOff.quoteFeedId) ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) qFeed
 """, "  -- (mutant: quote leg unchecked, as in v5)\n")])
 variant('NoFidPin', [("""  if ftype == OracleAdapter.FEED_PYTH_V2 then
     SolanaM.require (pinned && !(← keyIsZero fidPtr)) LErr.feedNotPinned
 """, "  -- (mutant: Pyth feed-id pin not required)\n")])
-variant('NoLegType', [("""  SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2 || ftype == OracleAdapter.FEED_CHAINLINK ||
+variant('NoLegType', [("""    (feed : AccountView) : SolanaM Unit := do
+  SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2 || ftype == OracleAdapter.FEED_CHAINLINK ||
                    ftype == OracleAdapter.FEED_SWITCHBOARD) LErr.feedNotAllowed
-""", "  -- (mutant: Custom leg type allowed)\n")])
+""", "    (feed : AccountView) : SolanaM Unit := do\n  -- (mutant: Custom leg type allowed)\n")])
 variant('NoOracleTerms', [("""  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) <= canonMaxAge anyPyth) LErr.oracleTerms
   SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.oracleTerms
   SolanaM.require ((flags &&& OracleAdapter.FLAG_HYBRID_AH) == 0) LErr.oracleTerms
@@ -85,20 +86,36 @@ variant('NoRelayTerms', [("""  let age ← loadU64 rData FeedRelay.CfgOff.maxSou
   SolanaM.require (mult >= CANON_MIN_MULT_BPS && mult <= CANON_MAX_MULT_BPS) LErr.oracleTerms
   let fdt ← loadU64 rData FeedRelay.CfgOff.minFundDt
   SolanaM.require (fdt >= CANON_MIN_FUND_DT && fdt <= CANON_MAX_FUND_DT) LErr.oracleTerms
-  SolanaM.require (fdt < (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms
+  SolanaM.require (fdt * 2 <= (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms
 """, "  -- (mutant: relay birth terms unchecked, as in v5)\n")])
-variant('NoStaleBound', [("  SolanaM.require (fdt < (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms\n", "  -- (mutant: minFundDt < maxStaleness not required)\n")])
+variant('NoStaleBound', [("  SolanaM.require (fdt * 2 <= (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms\n", "  -- (mutant: minFundDt < maxStaleness not required)\n")])
 variant('NoLiveBind', [("  SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.totalShares) > PercolatorVault.DEAD_PV_SHARES) LErr.vaultEmpty\n", "  -- (mutant: bind to an empty vault allowed)\n")])
 variant('NoLiveDist', [("  return (if ts > PercolatorVault.DEAD_PV_SHARES then 2 else 1)\n", "  return (if ts >= 0 then 2 else 1) -- (mutant: dead-only vault counts as live)\n")])
 variant('NoVaultPin', [("  requireKeyEq (vData + PercolatorVault.PvOff.vaultPortfolio) recPfl LErr.badVault\n", "  -- (mutant: Distribute's vault account not tied to the bound portfolio)\n")])
-variant('NoDrip', [("  let num := if dt < w then dt else w\n", "  let num := w -- (mutant: the whole bucket at once, as in v5)\n")])
+variant('NoDrip', [("  let num := if dtw < cap then dtw else cap\n", "  let num := w -- (mutant: the whole bucket at once, as in v5)\n")])
 variant('NoVersion', [("  SolanaM.require ((← loadU8 (AccountView.dataPtr cfg) CfgOff.version) == LAUNCHER_VERSION) LErr.badVersion\n", "  -- (mutant: cfg version unchecked)\n")])
-variant('NoTerminalLp', [("  let toProto := !bufOk && vs == 0\n", "  let toProto := false -- (mutant: LP bucket held forever on a terminal unbound market)\n")])
-variant('NoDripFloor', [("  SolanaM.require (lpDripSlots >= minLpLockup && lpDripSlots <= LP_DRIP_MAX) LErr.badParams\n", "  -- (mutant: lpDripSlots range removed)\n")])
+variant('NoTerminalLp', [("  let toProto := !bufOk && vs != 2\n", "  let toProto := false -- (mutant: LP bucket held forever on a terminal unbound market)\n")])
+variant('NoDripFloor', [("  SolanaM.require (lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup && lpDripSlots <= LP_DRIP_MAX) LErr.badParams\n", "  -- (mutant: lpDripSlots range removed)\n")])
+# --- v7 (council lean-launcher-r3): one mutant per fix site
+variant('NoRegistry', [("  SolanaM.require ((← legState g idx keyPtr ownerPtr ftype fidPtr feed) == 0) LErr.feedNotRegistered\n", "  -- (mutant: adapter legs need no registry entry, as in v6)\n")])
+variant('NoRelayRegistry', [("""  SolanaM.require ((← legState g sIdx (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner) sType
+    (rData + FeedRelay.CfgOff.sourceFeedId) src) == 0) LErr.feedNotRegistered
+""", "  -- (mutant: relay source needs no registry entry, as in v6)\n")])
+variant('NoPushPda', [("    verifyPushPda shard fid (← loadU8 ix.ptr 4) (cData + CfgOff.pythPushProg) (AccountView.keyPtr feed)\n", "    -- (mutant: any Pyth-owned account can be registered)\n")])
+variant('NoCtlDrift', [("  if (← loadU8 e EntOff.status) != 1 then return 1\n  ctlState feed ftype e\n", "  if (← loadU8 e EntOff.status) != 1 then return 1\n  pure 0 -- (mutant: controller / owner / format drift ignored)\n")])
+variant('NoRetire', [("  if (← loadU8 e EntOff.status) != 1 then return 1\n  ctlState feed ftype e\n", "  ctlState feed ftype e -- (mutant: retired entries still count)\n")])
+variant('NoStillValid', [("  SolanaM.require (bad != 0) LErr.stillValid\n", "  -- (mutant: Unverify of a still-valid market allowed)\n")])
+variant('NoMarkTerms', [("  -- v7 (r3 #3): the Core mark terms the creator chose at launch are canonical\n  checkMarkTerms mData\n", "  -- (mutant: Core mark terms unchecked, as in v6)\n")])
+variant('NoFundStep', [("  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.fundingBpsPerStep) <= CANON_MAX_FUND_STEP_BPS) LErr.markTerms\n", "  -- (mutant: adapter fundingBpsPerStep unchecked)\n")])
+variant('NoDeadShares', [("  SolanaM.require (owned == (← loadU64 vData PercolatorVault.PvOff.totalShares)) LErr.deadShares\n", "  let _ := owned -- (mutant: dead shares not accounted, as in v6)\n")])
+variant('NoDripCap', [("  let num := if dtw < cap then dtw else cap\n", "  let num := dtw -- (mutant: an idle gap pays up to the whole bucket, as in v6)\n")])
+variant('NoDripSteps', [("  SolanaM.require (lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup && lpDripSlots <= LP_DRIP_MAX) LErr.badParams\n", "  SolanaM.require (lpDripSlots >= minLpLockup && lpDripSlots <= LP_DRIP_MAX) LErr.badParams -- (mutant: v6 floor)\n")])
+variant('NoTerminalLive', [("  let toProto := !bufOk && vs != 2\n", "  let toProto := !bufOk && vs == 0 -- (mutant: a dead-only vault keeps the bucket, as in v6)\n")])
+variant('NoStaleHalf', [("  SolanaM.require (fdt * 2 <= (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms\n", "  SolanaM.require (fdt < (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms -- (mutant: v6 bound)\n")])
 PY
-for v in ${VARIANTS:-Stub NoSkip NoBufPin NoLpPin NoInitAuth NoBindAuth NoEscrow NoOraclePin NoGatePin NoLockupFloor NoExecCheck NoVaultCap NoVaultLockup NoQuotePin NoFidPin NoLegType NoOracleTerms NoRelayTerms NoStaleBound NoLiveBind NoLiveDist NoVaultPin NoDrip NoVersion NoTerminalLp NoDripFloor}; do
+for v in ${VARIANTS:-Stub NoSkip NoBufPin NoLpPin NoInitAuth NoBindAuth NoEscrow NoOraclePin NoGatePin NoLockupFloor NoExecCheck NoVaultCap NoVaultLockup NoQuotePin NoFidPin NoLegType NoOracleTerms NoRelayTerms NoStaleBound NoLiveBind NoLiveDist NoVaultPin NoDrip NoVersion NoTerminalLp NoDripFloor NoRegistry NoRelayRegistry NoPushPda NoCtlDrift NoRetire NoStillValid NoMarkTerms NoFundStep NoDeadShares NoDripCap NoDripSteps NoTerminalLive NoStaleHalf}; do
   lake build Companions.Variants.$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
-    "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/launcher_$(echo $v | tr A-Z a-z).so --certify
+    "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/launcher7_$(echo $v | tr A-Z a-z).so --certify
 done
-shasum -a 256 build/*.so
+shasum -a 256 build/launcher7_*.so

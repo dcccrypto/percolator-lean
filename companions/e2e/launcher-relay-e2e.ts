@@ -4,7 +4,9 @@
  * relay: funding sign and size are checked against the spec formula, Core's own K-index and Toly's CLI cap function.
  * Next to Toly's UNMODIFIED stack (Core d8dee78) on a local surfpool simnet; Toly's builders for every Core / InsuranceModule instruction.
  *
- * Env: SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, FEED_RELAY_ID, HOME (isolated funder), OUT_JSON, LEAN_LOCAL_OK=1.
+ * v7 (council lean-launcher-r3 #1, #9): the relay source is a registered push-oracle feed account (A5: an unregistered source is
+ *   refused 1094) and 2 * minFundDt <= maxStaleness (RB7). LAUNCHER_V=6 runs the v6 ABI (RED evidence on 803e4ea9).
+ * Env: SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, FEED_RELAY_ID, HOME (isolated funder), OUT_JSON, LEAN_LOCAL_OK=1, LAUNCHER_V.
  * Run: LAUNCHER_SO=.../percolator_launcher_v4.so FEED_RELAY_SO=... TEST=launcher-relay-e2e.ts ./e2e-feedrelay.sh <label>
  */
 import fs from "node:fs";
@@ -21,7 +23,7 @@ import { LEAN_CODE, oracleFundingNetE6, oracleFundingCapE6 } from "../../work/pe
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
 import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import {
-  LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, activate, parseLauncherCfg, parseMarketRecord, LaunchParams,
+  LAUNCHER_CFG_SIZE_V7, LAUNCHER_CFG_SIZE_V6, FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, activate, parseLauncherCfg, parseMarketRecord, LaunchParams,
 } from "../client/launcher.js";
 import { RELAY_CFG_SIZE, RERR, SOURCE_PYTH_V2, initRelay, setHalt, crank, deriveRelayPda, parseRelayCfg } from "../client/feedrelay.js";
 
@@ -111,10 +113,16 @@ async function main() {
     SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: protocolOwner.publicKey, lamports: 50_000_000 }),
     SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: stranger.publicKey, lamports: 50_000_000 })), [funder], { commitment: "confirmed" });
   const MIN_FEE = 5n;
+  // v7: each cfg has its own FeedRegistry; the relay source is the push-oracle PDA [shard 0, BTC feed id] of a stand-in push program
+  const V7 = process.env.LAUNCHER_V !== "6", MOCK_PUSH = Keypair.generate().publicKey;
+  const [SRC, SRC_BUMP] = derivePushFeed(MOCK_PUSH, 0, FEED_ID);
+  const REGS = new Map<string, PublicKey>();
   const mkInit = async (o: { feedRelay?: PublicKey; feedOwners: PublicKey[] }) => {
-    const cfg = await newProgAcct(LP, LAUNCHER_CFG_SIZE);
-    await send([cfg.ix, initLauncher(LP, { cfg: cfg.kp.publicKey, percolator: P, dex: DEX, protocolOwner: protocolOwner.publicKey, insuranceModule: IM, oracleAdapter: OA, percolatorVault: PVP,
-      protocolBps: 2000n, bufferBps: 1200n, lpBps: 0n, minTradeFeeBps: MIN_FEE, bufCooldown: BUF_COOLDOWN, bufDelay: BUF_DELAY, feedOwners: o.feedOwners, feedRelay: o.feedRelay, authority: funder.publicKey })], [cfg.kp]);
+    const cfg = await newProgAcct(LP, V7 ? LAUNCHER_CFG_SIZE_V7 : LAUNCHER_CFG_SIZE_V6), reg = await newProgAcct(LP, FEED_REGISTRY_SIZE);
+    await send([cfg.ix, ...(V7 ? [reg.ix] : []), initLauncher(LP, { cfg: cfg.kp.publicKey, percolator: P, dex: DEX, protocolOwner: protocolOwner.publicKey, insuranceModule: IM, oracleAdapter: OA, percolatorVault: PVP,
+      protocolBps: 2000n, bufferBps: 1200n, lpBps: 0n, minTradeFeeBps: MIN_FEE, bufCooldown: BUF_COOLDOWN, bufDelay: BUF_DELAY, feedOwners: o.feedOwners, feedRelay: o.feedRelay, authority: funder.publicKey,
+      ...(V7 ? { registry: reg.kp.publicKey, pythPushProg: MOCK_PUSH } : {}) })], V7 ? [cfg.kp, reg.kp] : [cfg.kp]);
+    REGS.set(cfg.kp.publicKey.toBase58(), reg.kp.publicKey);
     return cfg.kp.publicKey;
   };
   const LCFG = await mkInit({ feedRelay: RP, feedOwners: [MOCK_PYTH] });
@@ -128,12 +136,13 @@ async function main() {
   const FC = packFund(100n, 0n, 100n); // deadband 1 bps, base 0, cap 1%/8h
   const MP: LaunchParams = { initPrice: 100_000_000n, imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 600n, minMm: 1000n, fundingCfg: FC };
   const SRC_AGE = 60n;
-  const src = Keypair.generate(); await writeSource(src.publicKey, 100_000_000n);
+  const src = { publicKey: SRC }; await writeSource(SRC, 100_000_000n);
+  if (V7) await send([registerFeed(LP, { cfg: LCFG, registry: REGS.get(LCFG.toBase58())!, protocolOwner: protocolOwner.publicKey, feed: SRC, feedType: 1, shard: 0, bump: SRC_BUMP })], [protocolOwner]);
   // v6 (FeedRelay r1 #3): the relay's birth terms must be canonical for Activate; the happy path uses them (minFundDt 1 = CANON_MIN_FUND_DT)
   type RelayTerms = { maxSourceAge: bigint; maxConfBps: bigint; ewmaAlphaBps: bigint; ewmaMaxDevBps: bigint; multBps: bigint; minFundDt: bigint };
   const CANON_RELAY: RelayTerms = { maxSourceAge: SRC_AGE, maxConfBps: 50n, ewmaAlphaBps: 0n, ewmaMaxDevBps: 500n, multBps: 10_000n, minFundDt: 1n };
   const REC_SIZE = c0.version >= 6 ? MARKET_RECORD_SIZE : 264; // the RED run on the v5 ELF uses 264-byte records
-  const mkRelayMarket = async (o: { lcfg?: PublicKey; guardian?: PublicKey; relayFor?: "self" | "none"; terms?: Partial<RelayTerms> } = {}) => {
+  const mkRelayMarket = async (o: { lcfg?: PublicKey; guardian?: PublicKey; relayFor?: "self" | "none"; terms?: Partial<RelayTerms>; source?: PublicKey } = {}) => {
     const rec = await newProgAcct(LP, REC_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), relay = await newProgAcct(RP, RELAY_CFG_SIZE);
     const [split, bump] = deriveSplitPda(LP, rec.kp.publicKey);
     const [bufPool, bufBump] = deriveInsPool(IM, mkt.kp.publicKey, BUF_COOLDOWN, BUF_DELAY, 1);
@@ -141,13 +150,14 @@ async function main() {
     const launch = launchMarket(LP, { cfg: o.lcfg ?? LCFG, record: rec.kp.publicKey, creator: creator.publicKey, percolator: P, dex: DEX, market: mkt.kp.publicKey, mint: MINT,
       oracleAuth: relayPda, splitPda: split, bump, bufBump, params: { ...MP, bufferAuth: bufPool },
       oracleCfg: relay.kp.publicKey, oracleBump: relayBump, oracleClass: 1 }); // launcher v5: the relay cfg is pinned at birth
-    const init = initRelay(RP, { cfg: relay.kp.publicKey, percolator: P, source: src.publicKey, guardian: o.guardian ?? protocolOwner.publicKey, feedOrMarket: mkt.kp.publicKey,
+    const init = initRelay(RP, { cfg: relay.kp.publicKey, percolator: P, source: o.source ?? src.publicKey, guardian: o.guardian ?? protocolOwner.publicKey, feedOrMarket: mkt.kp.publicKey,
       params: { sourceType: SOURCE_PYTH_V2, mode: 1, feedId: FEED_ID, pdaBump: relayBump, ...CANON_RELAY, ...(o.terms ?? {}) } });
     const pool = insInitPool(IM, { payer: funder.publicKey, market: mkt.kp.publicKey, dex: DEX, quoteMint: MINT, percolatorProgram: P, cooldownSlots: BUF_COOLDOWN, withdrawDelaySlots: BUF_DELAY, poolKind: 1 });
     return { rec, mkt, relay, split, bufPool, relayPda, relayBump, launchIxs: [rec.ix, mkt.ix, relay.ix, launch], launchSigners: [rec.kp, mkt.kp, relay.kp, creator], init, pool,
       REC: rec.kp.publicKey, MKT: mkt.kp.publicKey, RELAY: relay.kp.publicKey };
   };
-  const actIx = (m: { REC: PublicKey; MKT: PublicKey; bufPool: PublicKey }, relayCfg: PublicKey, lcfg = LCFG) => activate(LP, { cfg: lcfg, record: m.REC, market: m.MKT, adapterCfg: relayCfg, bufPool: m.bufPool });
+  const actIx = (m: { REC: PublicKey; MKT: PublicKey; bufPool: PublicKey }, relayCfg: PublicKey, lcfg = LCFG, source: PublicKey = SRC) => activate(LP, { cfg: lcfg, record: m.REC, market: m.MKT, adapterCfg: relayCfg, bufPool: m.bufPool,
+    ...(V7 ? { registry: REGS.get(lcfg.toBase58())!, legs: [{ feed: source, idx: 0 }] } : {}) });
 
   const M = await mkRelayMarket();
   await send(M.launchIxs, M.launchSigners);
@@ -177,11 +187,13 @@ async function main() {
     ["RB4.source-age-9000s", { maxSourceAge: 9000n }, "maxSourceAge 9000 s > 60 s"],
     ["RB5.conf-5000bps", { maxConfBps: 5000n }, "maxConfBps 5000 > 200"],
     ["RB6.ewma-alpha-1bps", { ewmaAlphaBps: 1n }, "EWMA alpha 1 bps < 100"],
+    ["RB7.min-fund-dt-above-half-staleness", { minFundDt: 400n }, `minFundDt 400 > market maxStaleness ${MP.maxStaleness} / 2 (r3 #9: FeedRelay's own bound; v6 only required < maxStaleness)`],
   ] as [string, Partial<RelayTerms>, string][]) {
     // RB2: the r1-fixed FeedRelay (8eb83fd0) already refuses minFundDt > maxStaleness/2 at InitRelay (963), so that cfg is
     // written in place (surfnet_setAccount, owner = FeedRelay) as an older relay build would have left it: the launcher bound
     // holds for any relay cfg it is shown.
-    const raw = id.startsWith("RB2.");
+    // FeedRelay fix2 (e7b17f4c) also refuses minFundDt 0 at InitRelay (minFundDtOk), so RB1 is written in place too (STEER-from-feedrelay-fix2).
+    const raw = id.startsWith("RB1.") || id.startsWith("RB2.") || id.startsWith("RB7.");
     const X = await mkRelayMarket({ terms: raw ? {} : terms }); await send(X.launchIxs, X.launchSigners); await send([X.init, X.pool], [X.relay.kp]);
     if (raw) { const ai = await conn.getAccountInfo(X.RELAY, "confirmed"); const d = Buffer.from(ai!.data); d.writeBigUInt64LE(terms.minFundDt!, RELAY_OFF_MIN_FUND_DT);
       await setRawAccount(X.RELAY, RP, d, ai!.lamports); }
@@ -190,6 +202,11 @@ async function main() {
   { // default-compatible: a launcher without feedRelayProg treats the relay cfg as a wrong OracleAdapter
     const N = await mkRelayMarket({ lcfg: LCFG_NORELAY });
     await expectFail("A3.relay-class-off-by-default", N.launchIxs, N.launchSigners, LERR.badAdapter, "launcher with feedRelayProg = 0: a FeedRelay-class launch is refused at birth (v5 oracle pin, 913)");
+  }
+  { // v7 (r3 #1): a relay whose source is a Pyth-owned account the creator posted (not a registered feed account) is not verified
+    const K = Keypair.generate().publicKey; await writeSource(K, 100_000_000n);
+    const U = await mkRelayMarket({ source: K }); await send(U.launchIxs, U.launchSigners); await send([U.init, U.pool], [U.relay.kp]);
+    await expectFail("A5.source-not-registered", [actIx(U, U.RELAY, LCFG, K)], [], LERR.feedNotRegistered, "relay source = a keypair PriceUpdateV2 (mock Pyth owner, BTC feed id) that is not in the registry");
   }
   await send([actIx(M, M.RELAY)], []);
   const rA = parseMarketRecord(await acct(M.REC));

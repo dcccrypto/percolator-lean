@@ -71,6 +71,27 @@
   - Proof count (r2 LOW): 20 public theorems, 14 numbered (THEOREM 1-14) plus 6 lemmas (`launcher_layout_sizes_valid`,
     `bpsShare_toNat`, `dripShare_toNat`, `planCreator_toNat`, `lpBucket_toNat`, `drip_le`); all standard axioms only
     (logs/axioms-launcher-v6.log).
+
+  v7 (council lean-launcher-r3 fixes, 15 Dec 2026). Deploy at a FRESH program id. Root cause of the r2/r3 vetoes: pinning a
+  feed by its owner PROGRAM (and a Pyth feed id) is not pinning its IDENTITY; anyone can create, post or reconfigure a feed
+  under the Chainlink store / Switchboard / Pyth receiver programs. v7 pins identity:
+  - Feed registry (r3 #1, #2): one `FeedRegistry` per cfg (pinned at InitLauncher) lists exact feed ACCOUNTS. Only
+    `protocolOwner` registers (`RegisterFeed`) or retires (`RetireFeed`) them. Registration reads the account: a Pyth leg must be
+    the push-oracle price-feed PDA `[shard u16 LE, feed_id]` under the cfg-pinned push program (`verifyPushPda`; only the push
+    oracle writes it, monotonic in publish time, anyone may refresh it), never a keypair `PriceUpdateV2`; Chainlink snapshots the
+    store feed's owner and writer, Switchboard its authority and feed_hash. `Activate` requires every leg (adapter base and
+    quote, relay source) to be a live registry entry with the same account, owner, type and Pyth feed id and an unchanged
+    controller (`checkRegisteredLeg`); a permissionless `Unverify` clears `verified` once an entry is retired or a controller
+    changed. Anything else still launches and trades on Core, UNVERIFIED.
+  - Mark terms (r3 #3): `Activate` bounds Core `maxStaleness`, `maxMoveBps` (> 0), the Core funding cap and the adapter
+    `fundingBpsPerStep` (`checkMarkTerms`); the relay class needs `2 * minFundDt <= maxStaleness`, FeedRelay's own bound (r3 #9).
+  - Dead shares (r3 #4): `BindVault` proves `seedReceipt.shares + DEAD_PV_SHARES == totalShares` (the vault's dead shares are
+    exactly 1,000), so `totalShares > DEAD_PV_SHARES` in `Distribute` means a live LP exists.
+  - Drip after a gap (r3 #5): one Distribute pays at most `min(dt, minLpLockup) / lpDripSlots` of the bucket, with
+    `lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup` (`plan_drip_capped`: at most 1/8 per call); a tail of at most
+    `lpDripSlots` atoms is paid whole so the bucket reaches 0 (`plan_dust_drains`).
+  - Terminal market (r3 #6): no live LP on a RESOLVED/TOMBSTONED market sends the LP bucket to the protocol.
+  - Proof count: 23 public theorems (17 numbered plus 6 lemmas); standard axioms only (logs/axioms-launcher-v7.log).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -95,6 +116,10 @@ def EVT_DISTRIBUTE : UInt64 := 92
 def EVT_ACTIVATE   : UInt64 := 93
 def EVT_BIND_VAULT : UInt64 := 94
 def EVT_LP_SHARE   : UInt64 := 95
+def EVT_REGISTER   : UInt64 := 96
+def EVT_RETIRE     : UInt64 := 97
+def EVT_UNVERIFY   : UInt64 := 98
+def MAGIC_LREG : UInt32 := 0x52464C50 -- "PLFR" (v7 FeedRegistry)
 
 namespace LErr
   def progMismatch   : UInt64 := 900
@@ -124,6 +149,13 @@ namespace LErr
   def feedNotPinned  : UInt64 := 1091 -- a Pyth leg without its feed-id pin
   def badVersion     : UInt64 := 1092 -- cfg version != LAUNCHER_VERSION
   def vaultEmpty     : UInt64 := 1093 -- BindVault: the vault has no live LP shares (totalShares <= DEAD_PV_SHARES)
+  -- v7 (council lean-launcher-r3)
+  def feedNotRegistered : UInt64 := 1094 -- a leg is not a live registry entry, or differs from it, or its controller changed
+  def markTerms      : UInt64 := 1095 -- Core maxStaleness / maxMoveBps / funding cap or adapter fundingBpsPerStep out of range
+  def badRegistry    : UInt64 := 1096 -- wrong / uninitialized registry, full, duplicate feed, bad index or feed format
+  def stillValid     : UInt64 := 1097 -- Unverify: every leg is still a live, unchanged registry entry
+  def deadShares     : UInt64 := 1098 -- BindVault: the seed receipt does not account for every non-dead share
+  def notPushFeed    : UInt64 := 1099 -- RegisterFeed: a Pyth account that is not the push-oracle PDA of its feed id
 end LErr
 
 /-- v5: minimum `lockupSlots` of a bound PercolatorVault (~1 min at 400 ms/slot); the cfg value
@@ -153,12 +185,40 @@ def CANON_MAX_MULT_BPS  : UInt64 := 20_000
 def CANON_MIN_FUND_DT   : UInt64 := 1
 def CANON_MAX_FUND_DT   : UInt64 := 600
 /-- Launcher cfg/ABI version written by InitLauncher and required by every other instruction (council r2 #5). -/
-def LAUNCHER_VERSION    : UInt8 := 6
+def LAUNCHER_VERSION    : UInt8 := 7
 
-/-! ### Exact byte offsets: `LauncherCfg` (480 B), `MarketRecord` (264 B); layouts are append-only -/
+/-! v7 canonical Core mark terms of a verified market (council lean-launcher-r3 #3), checked at `Activate` for both classes.
+    Toly's deployment uses maxMove 5, a 5 bps/8h funding cap and fundingBpsPerStep 1 (percolator-cli `_r10-liq-deploy.ts:54`, :81). -/
+/-- Core `maxStaleness` (slots): trading needs `age <= maxStaleness` (Kernels.lean:113-117) and Op 14 winds the market down
+    permissionlessly beyond it (SimpleOps.lean:271-284). Below ~2 min a keeper stall ends the market; above ~10 min it trades
+    on an old mark. -/
+def CANON_MIN_STALENESS : UInt64 := 300
+def CANON_MAX_STALENESS : UInt64 := 1_500
+/-- Core `maxMoveBps` (per-update clamp, SimpleOps.lean:211-215): 0 freezes the mark with OI open; Core allows up to 1500. -/
+def CANON_MIN_MOVE_BPS  : UInt64 := 2
+def CANON_MAX_MOVE_BPS  : UInt64 := 100
+/-- Core funding cap `(fundingCfg >> 32) & 0xFFFF` in bps per 8 h (Kernels.lean:84-87, Core allows up to 1000; 0 = no funding). -/
+def CANON_MAX_FUND_8H_BPS : UInt64 := 100
+/-- OracleAdapter `fundingBpsPerStep` (bps of the mark per crank, OracleAdapter.lean:670-680; OA allows up to 10000). -/
+def CANON_MAX_FUND_STEP_BPS : UInt64 := 5
+/-- v7 (r3 #5): `lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup`, so one Distribute (at most `minLpLockup` slots of drip)
+    pays at most 1/8 of the LP bucket. -/
+def LP_DRIP_MIN_STEPS   : UInt64 := 8
+/-- v7 registry capacity (entries). -/
+def REG_MAX             : UInt64 := 64
+/-- Chainlink store `Transmissions` header (Anchor disc 8, version u8 @8, state u8 @9, then): owner @10, writer @74
+    (decimals @138 is Toly's anchor, OracleAdapter.lean:121). -/
+def CL_OWNER  : UInt64 := 10
+def CL_WRITER : UInt64 := 74
+/-- Switchboard On-Demand `PullFeedAccountData` (disc 8, 32 submissions x 64 B, then): authority @2056, feed_hash @2120
+    (field order: @switchboard-xyz/on-demand 3.10.1 pullFeed.d.ts:30-48; Toly's anchor `CurrentResult` @2264, OracleAdapter.lean:133). -/
+def SB_AUTHORITY : UInt64 := 2056
+def SB_FEEDHASH  : UInt64 := 2120
+
+/-! ### Exact byte offsets: `LauncherCfg` (544 B), `MarketRecord` (272 B), `FeedRegistry`; layouts are append-only -/
 
 namespace CfgOff
-  def size              : UInt64 := 480
+  def size              : UInt64 := 544
   def magic             : UInt64 := 0   -- u32 "PLCF"
   def version           : UInt64 := 4   -- u8 (2)
   def percProg          : UInt64 := 8   -- Pubkey
@@ -182,7 +242,32 @@ namespace CfgOff
   def lpBps             : UInt64 := 448 -- u64 (share of trade fees donated to the market's vault LPs)
   def minLpLockup       : UInt64 := 456 -- u64 (v5: minimum lockupSlots of a bound vault)
   def lpDripSlots       : UInt64 := 464 -- u64 (v6: LP bucket drip window, slots)
+  def feedRegistry      : UInt64 := 472 -- Pubkey (v7: this cfg's FeedRegistry account)
+  def pythPushProg      : UInt64 := 504 -- Pubkey (v7: Pyth push-oracle program; zero = no Pyth leg can be registered)
 end CfgOff
+
+-- v7 `FeedRegistry`: a 64 B header and `REG_MAX` entries of 176 B.
+namespace RegOff
+  def size    : UInt64 := 11_328 -- 64 + 64 * 176
+  def magic   : UInt64 := 0   -- u32 "PLFR"
+  def version : UInt64 := 4   -- u8 (7)
+  def count   : UInt64 := 8   -- u64 (entries in use)
+  def cfg     : UInt64 := 16  -- Pubkey (the cfg this registry belongs to)
+  def entries : UInt64 := 64
+end RegOff
+
+namespace EntOff
+  def size        : UInt64 := 176
+  def feedAccount : UInt64 := 0   -- Pubkey (the exact feed account)
+  def feedOwner   : UInt64 := 32  -- Pubkey (its owning program at registration, allowlisted)
+  def feedId      : UInt64 := 64  -- [u8;32] (Pyth feed id; zero otherwise)
+  def ctl1        : UInt64 := 96  -- Pubkey (Chainlink owner / Switchboard authority; zero for Pyth)
+  def ctl2        : UInt64 := 128 -- [u8;32] (Chainlink writer / Switchboard feed_hash; zero for Pyth)
+  def feedType    : UInt64 := 160 -- u8 (OracleAdapter enum: 1 Pyth V2, 2 Chainlink, 3 Switchboard)
+  def status      : UInt64 := 161 -- u8 (1 = live, 2 = retired; retired is final)
+  def shard       : UInt64 := 162 -- u16 (Pyth push-oracle shard)
+  def regSlot     : UInt64 := 168 -- u64
+end EntOff
 
 namespace RecOff
   def size          : UInt64 := 272
@@ -234,7 +319,8 @@ namespace LaunchIx
 end LaunchIx
 
 theorem launcher_layout_sizes_valid :
-    CfgOff.lpDripSlots + 8 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
+    CfgOff.lpDripSlots + 8 ≤ CfgOff.feedRegistry ∧ CfgOff.pythPushProg + 32 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧
+    RegOff.entries + REG_MAX * EntOff.size = RegOff.size ∧ EntOff.regSlot + 8 = EntOff.size ∧ EntOff.size % 8 == 0 ∧
     RecOff.lastLpSlot + 8 = RecOff.size ∧ RecOff.size % 8 == 0 ∧
     LaunchIx.oracleCfg + 32 = LaunchIx.size := by
   decide
@@ -409,13 +495,17 @@ def planBuffer (a bb : UInt64) (bufOk : Bool) : UInt64 := if bufOk then bpsShare
 def lpBucket (a held lb : UInt64) : UInt64 := held + bpsShare a lb
 /-- LP bucket to the protocol: only on a terminal market with no vault bound. -/
 def planLpProto (a held lb : UInt64) (toProto : Bool) : UInt64 := if toProto then lpBucket a held lb else 0
-/-- LP paid now into the bound vault (Core Op 6): the drip `⌊bucket · num / den⌋`, only while it has live LP shares. -/
+/-- v7: the drip paid from a bucket `x` for `num` slots of a `den`-slot window: nothing for `num = 0`; the whole bucket once it
+    is at most `den` atoms (the dust tail, so `rewardAccrued` can reach 0); otherwise `⌊x · num / den⌋`. -/
+def dripPay (x num den : UInt64) : UInt64 :=
+  if num == 0 then 0 else if x ≤ den then x else dripShare x num den
+/-- LP paid now into the bound vault (Core Op 6): the drip of the bucket, only while it has live LP shares. -/
 def planLpPay (a held lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) : UInt64 :=
-  if toProto then 0 else if lpOk then dripShare (lpBucket a held lb) num den else 0
+  if toProto then 0 else if lpOk then dripPay (lpBucket a held lb) num den else 0
 /-- LP bucket left in Core after this Distribute. -/
 def planHeld (a held lb : UInt64) (toProto lpOk : Bool) (num den : UInt64) : UInt64 :=
   if toProto then 0
-  else if lpOk then lpBucket a held lb - dripShare (lpBucket a held lb) num den
+  else if lpOk then lpBucket a held lb - dripPay (lpBucket a held lb) num den
   else lpBucket a held lb
 /-- Creator: the exact remainder of the NEW accrual. Takes no delivery flag at all. -/
 def planCreator (a pb bb lb : UInt64) : UInt64 := a - bpsShare a pb - bpsShare a bb - bpsShare a lb
@@ -558,6 +648,30 @@ theorem drip_le (x num den : UInt64) (hd : DripOk num den) :
   have h1 : (dripShare x num den).toNat ≤ x.toNat := by rw [hdr]; exact hle
   exact ⟨h1, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr h1)⟩
 
+/-- The v7 drip (with its zero and dust cases) never exceeds the bucket, and the remainder is the exact Nat difference. -/
+theorem dripPay_le (x num den : UInt64) (hd : DripOk num den) :
+    (dripPay x num den).toNat ≤ x.toNat ∧
+    (x - dripPay x num den).toNat = x.toNat - (dripPay x num den).toNat := by
+  have h1 : (dripPay x num den).toNat ≤ x.toNat := by
+    unfold dripPay
+    split
+    · simp
+    · split
+      · exact Nat.le_refl _
+      · exact (drip_le x num den hd).1
+  exact ⟨h1, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr h1)⟩
+
+/-- The drip is at most the pro-rata `⌊x · num / den⌋`, unless the whole bucket is dust (`x ≤ den`). -/
+theorem dripPay_bound (x num den : UInt64) (hd : DripOk num den) :
+    (dripPay x num den).toNat * den.toNat ≤ x.toNat * num.toNat ∨
+      (dripPay x num den = x ∧ x.toNat ≤ den.toNat) := by
+  unfold dripPay
+  split
+  · left; simp
+  · split
+    · rename_i h; right; exact ⟨rfl, UInt64.le_iff_toNat_le.mp h⟩
+    · left; rw [dripShare_toNat x num den hd]; exact Nat.div_mul_le_self _ _
+
 /-- **THEOREM 9 (`plan_conserves`)**: what one Distribute claims plus what stays held is exactly the new accrual plus
     the previously held LP bucket: `p + b + lPay + lProto + c + held' = a + held` (no fee lost, none paid twice), for
     every combination of deliverable legs and every drip fraction. -/
@@ -570,7 +684,7 @@ theorem plan_conserves (a held pb bb lb : UInt64) (bufOk toProto lpOk : Bool) (n
   have hb := bpsShare_toNat a bb (by have := h.bps; omega)
   have ⟨hcre, hsum⟩ := planCreator_toNat a held pb bb lb h
   have hbk := lpBucket_toNat a held pb bb lb h
-  have ⟨hdl, hsub⟩ := drip_le (lpBucket a held lb) num den hd
+  have ⟨hdl, hsub⟩ := dripPay_le (lpBucket a held lb) num den hd
   have hfit := h.fits
   have h64 : (2:Nat)^64 = 18446744073709551616 := rfl
   have hpb : (bpsShare a pb + bpsShare a bb).toNat = a.toNat * pb.toNat / 10000 + a.toNat * bb.toNat / 10000 := by
@@ -595,28 +709,65 @@ theorem plan_lp_kept (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den :
       (planHeld a held lb toProto lpOk num den).toNat = held.toNat + lpShareNat a.toNat lb.toNat ∧
     (toProto = true → planHeld a held lb toProto lpOk num den = 0) := by
   have hbk := lpBucket_toNat a held pb bb lb h
-  have ⟨hdl, hsub⟩ := drip_le (lpBucket a held lb) num den hd
+  have ⟨hdl, hsub⟩ := dripPay_le (lpBucket a held lb) num den hd
   unfold lpShareNat
   refine ⟨?_, fun ht => by subst ht; simp [planHeld]⟩
   cases toProto <;> cases lpOk <;>
     simp only [planLpPay, planLpProto, planHeld, Bool.false_eq_true, ite_false, ite_true, hbk, hsub,
       UInt64.toNat_zero] <;> omega
 
-/-- **THEOREM 12 (`plan_drip_bound`)**: one Distribute pays the vault at most `num/den = min(dt, W)/W` of the LP
-    bucket (`lPay · den ≤ bucket · num`): a deposit made just before a Distribute shares only the drip since the
-    previous LP payment, never the whole held lump (council lean-launcher-r2 #4). -/
+/-- **THEOREM 12 (`plan_drip_bound`)**: one Distribute pays the vault at most `num/den` of the LP bucket
+    (`lPay · den ≤ bucket · num`), where on chain `num = min(dt, W, minLpLockup)` slots since the last LP payment; the only
+    exception is a dust bucket of at most `den` atoms, paid whole. A deposit made just before a Distribute shares only that drip,
+    never the held lump (council lean-launcher-r2 #4). -/
 theorem plan_drip_bound (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64)
     (h : PlanOk a held pb bb lb) (hd : DripOk num den) :
     (planLpPay a held lb toProto lpOk num den).toNat * den.toNat ≤
-      (held.toNat + a.toNat * lb.toNat / 10000) * num.toNat := by
+      (held.toNat + a.toNat * lb.toNat / 10000) * num.toNat ∨
+    (planLpPay a held lb toProto lpOk num den).toNat ≤ den.toNat := by
   have hbk := lpBucket_toNat a held pb bb lb h
-  have hdr := dripShare_toNat (lpBucket a held lb) num den hd
   cases toProto <;> cases lpOk <;>
-    simp only [planLpPay, Bool.false_eq_true, ite_false, ite_true, UInt64.toNat_zero, Nat.zero_mul, Nat.zero_le]
-  rw [hdr, hbk]; exact Nat.div_mul_le_self _ _
+    simp only [planLpPay, Bool.false_eq_true, ite_false, ite_true, UInt64.toNat_zero, Nat.zero_mul, Nat.zero_le, true_or]
+  rcases dripPay_bound (lpBucket a held lb) num den hd with hb | ⟨he, hx⟩
+  · left; rw [← hbk]; exact hb
+  · right; rw [he]; exact hx
 
-/-- **THEOREM 13 (`plan_drip_full`)**: after a full window (`num = den`, i.e. `dt ≥ W`) the vault receives the whole
-    bucket and nothing stays held, so a bound market can always drain `rewardAccrued` to 0 (Core close). -/
+/-- **THEOREM 15 (`plan_drip_capped`)**: with the v7 cap (`num ≤ minLpLockup` and `8 · minLpLockup ≤ W`), one Distribute pays the
+    vault at most 1/8 of the LP bucket, or a dust bucket of at most `W` atoms: after an idle gap a deposit+Distribute takes at
+    most 1/8 of the bucket pro rata, the rest streams to whoever holds shares over the next calls (council lean-launcher-r3 #5). -/
+theorem plan_drip_capped (a held pb bb lb : UInt64) (toProto lpOk : Bool) (num den : UInt64)
+    (h : PlanOk a held pb bb lb) (hd : DripOk num den) (hcap : num.toNat * 8 ≤ den.toNat) :
+    (planLpPay a held lb toProto lpOk num den).toNat * 8 ≤ held.toNat + a.toNat * lb.toNat / 10000 ∨
+    (planLpPay a held lb toProto lpOk num den).toNat ≤ den.toNat := by
+  rcases plan_drip_bound a held pb bb lb toProto lpOk num den h hd with hb | hb
+  · left
+    have h0 := hd.pos
+    have h1 : (planLpPay a held lb toProto lpOk num den).toNat * 8 * den.toNat ≤
+        (held.toNat + a.toNat * lb.toNat / 10000) * den.toNat := by
+      calc (planLpPay a held lb toProto lpOk num den).toNat * 8 * den.toNat
+          = (planLpPay a held lb toProto lpOk num den).toNat * den.toNat * 8 := by rw [Nat.mul_right_comm]
+        _ ≤ (held.toNat + a.toNat * lb.toNat / 10000) * num.toNat * 8 := Nat.mul_le_mul_right 8 hb
+        _ = (held.toNat + a.toNat * lb.toNat / 10000) * (num.toNat * 8) := by rw [Nat.mul_assoc]
+        _ ≤ (held.toNat + a.toNat * lb.toNat / 10000) * den.toNat := Nat.mul_le_mul_left _ hcap
+    exact Nat.le_of_mul_le_mul_right h1 h0
+  · right; exact hb
+
+/-- **THEOREM 16 (`plan_dust_drains`)**: a bucket of at most `W` atoms is paid whole by the next Distribute with `num > 0` into a
+    live vault, so a bound market's `rewardAccrued` always reaches 0 (Core market close, SimpleOps.lean:339). -/
+theorem plan_dust_drains (a held pb bb lb num den : UInt64) (h : PlanOk a held pb bb lb) (hn : 0 < num.toNat)
+    (hx : held.toNat + a.toNat * lb.toNat / 10000 ≤ den.toNat) :
+    planHeld a held lb false true num den = 0 := by
+  have hbk := lpBucket_toNat a held pb bb lb h
+  have hne : (num == 0) = false := by
+    cases hq : (num == 0)
+    · rfl
+    · have := (beq_iff_eq.mp hq); subst this; simp at hn
+  have hle : lpBucket a held lb ≤ den := UInt64.le_iff_toNat_le.mpr (by rw [hbk]; exact hx)
+  simp only [planHeld, Bool.false_eq_true, ite_false, ite_true, dripPay, hne, hle, UInt64.sub_self]
+
+/-- **THEOREM 13 (`plan_drip_full`)**: a full window (`num = den`) pays the whole bucket and nothing stays held. (v7: on chain
+    `num ≤ minLpLockup ≤ W / 8`, so draining goes through the capped drip and the dust tail, `plan_dust_drains`; this
+    theorem ties the plan to the v3 split, THEOREM 14.) -/
 theorem plan_drip_full (a held pb bb lb den : UInt64) (h : PlanOk a held pb bb lb) (hd : DripOk den den) :
     planHeld a held lb false true den den = 0 ∧
     (planLpPay a held lb false true den den).toNat = held.toNat + a.toNat * lb.toNat / 10000 := by
@@ -624,8 +775,17 @@ theorem plan_drip_full (a held pb bb lb den : UInt64) (h : PlanOk a held pb bb l
   have hdr := dripShare_toNat (lpBucket a held lb) den den hd
   have hfull : (lpBucket a held lb).toNat * den.toNat / den.toNat = (lpBucket a held lb).toNat :=
     Nat.mul_div_cancel _ hd.pos
-  have heq : dripShare (lpBucket a held lb) den den = lpBucket a held lb :=
+  have heqs : dripShare (lpBucket a held lb) den den = lpBucket a held lb :=
     UInt64.toNat_inj.mp (by rw [hdr, hfull])
+  have hne : (den == 0) = false := by
+    cases hq : (den == 0)
+    · rfl
+    · have := (beq_iff_eq.mp hq); subst this; have := hd.pos; simp at this
+  have heq : dripPay (lpBucket a held lb) den den = lpBucket a held lb := by
+    unfold dripPay; rw [hne]; simp only [Bool.false_eq_true, ite_false]
+    split
+    · rfl
+    · exact heqs
   refine ⟨?_, ?_⟩
   · simp only [planHeld, Bool.false_eq_true, ite_false, ite_true, heq, UInt64.sub_self]
   · simp only [planLpPay, Bool.false_eq_true, ite_false, ite_true, heq, hbk]
@@ -733,6 +893,30 @@ def verifySplitPda (mrec splitPda : AccountView) (bump : UInt8) (progId : Ptr) :
   SolanaM.require (rc == 0) Err.invalidAccountData
   SolanaM.require (← pubkeyEq outPtr expectPtr) LErr.badBufferAuth
 
+/-- v7 (council r3 #2): `*expectPtr` is the Pyth push-oracle price-feed PDA `[shard u16 LE, feedId, bump]` under `progPtr`
+    (Toly, percolator-cli src/lean/pyth.ts:62-66 `derivePythPriceFeedAccount`; the receiver owns it, :5-9). Only the push program
+    signs for that address, so only it can create or write the account (it takes newer verified updates for that feed id, from
+    anyone, :13-14); a keypair `PriceUpdateV2` a creator posts and alone refreshes can never pass. Like `verifyPda3`, this compares
+    the SHA-256 digest: an account that exists at a digest address was created by the program that signs for it. -/
+@[noinline] def verifyPushPda (shard : UInt16) (fidPtr : Ptr) (bump : UInt8) (progPtr expectPtr : Ptr) : SolanaM Unit := do
+  let buf ← stackAlloc 160
+  storeU16 buf 0  shard
+  storeU8  buf 2  bump
+  storeU64 buf 8  0x446d6172676f7250 -- "ProgramD"
+  storeU64 buf 16 0x6441646576697265 -- "erivedAd"
+  storeU32 buf 24 0x73657264         -- "dres"
+  storeU8  buf 28 0x73               -- "s"
+  let vec := buf + 32
+  storeU64 vec 0  buf;       storeU64 vec 8  2
+  storeU64 vec 16 fidPtr;    storeU64 vec 24 32
+  storeU64 vec 32 (buf + 2); storeU64 vec 40 1
+  storeU64 vec 48 progPtr;   storeU64 vec 56 32
+  storeU64 vec 64 (buf + 8); storeU64 vec 72 21
+  let outPtr := buf + 112
+  let rc ← sysSha256 vec 5 outPtr
+  SolanaM.require (rc == 0) Err.invalidAccountData
+  SolanaM.require (← pubkeyEq outPtr expectPtr) LErr.notPushFeed
+
 /-- All 32 bytes zero. -/
 def keyIsZero (p : Ptr) : SolanaM Bool := do
   let a ← loadU64 p 0; let b ← loadU64 p 8; let c ← loadU64 p 16; let d ← loadU64 p 24
@@ -782,6 +966,78 @@ def checkRec (mrec cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen mrec) == RecOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr mrec) RecOff.magic) == MAGIC_LREC) PErr.invalidMagic
   requireKeyEq (AccountView.dataPtr mrec + RecOff.cfg) (AccountView.keyPtr cfg) LErr.cfgMismatch
+
+/-- v7: `reg` is THIS cfg's FeedRegistry (the key pinned at InitLauncher), initialized by this program. -/
+def checkRegistry (reg cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
+  requireKeyEq (AccountView.keyPtr reg) (AccountView.dataPtr cfg + CfgOff.feedRegistry) LErr.badRegistry
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr reg) progId) LErr.badRegistry
+  SolanaM.require ((← AccountView.dataLen reg) == RegOff.size) LErr.badRegistry
+  let g := AccountView.dataPtr reg
+  SolanaM.require ((← loadU32 g RegOff.magic) == MAGIC_LREG) LErr.badRegistry
+  requireKeyEq (g + RegOff.cfg) (AccountView.keyPtr cfg) LErr.badRegistry
+
+/-- v7: no entry `i ∈ [i0, count)` of the registry at `g` lists the feed account `keyPtr` (each feed is registered once, so its
+    entry, and its retirement, are unique). -/
+def regDupLoop (g keyPtr : Ptr) (count i : UInt64) : SolanaM Unit := do
+  if h : i >= count then
+    return ()
+  else
+    let e := g + RegOff.entries + i * EntOff.size
+    SolanaM.require (!(← pubkeyEq (e + EntOff.feedAccount) keyPtr)) LErr.badRegistry
+    regDupLoop g keyPtr count (i + 1)
+termination_by (count - i).toNat
+decreasing_by
+  have hlt : i.toNat < count.toNat := by
+    have : ¬ (i >= count) := h
+    exact Nat.lt_of_not_ge (fun hge => this (UInt64.le_iff_toNat_le.mpr hge))
+  have hc : count.toNat < 18446744073709551616 := count.toNat_lt
+  have h1 : (1 : UInt64).toNat = 1 := rfl
+  have hadd : (i + 1).toNat = i.toNat + 1 := by
+    rw [UInt64.toNat_add, h1]; exact Nat.mod_eq_of_lt (by omega)
+  change (count - (i + 1)).toNat < (count - i).toNat
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)),
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hadd]
+  omega
+
+/-- v7: 0 while the live feed account still has the identity its registry entry `e` recorded; 1 once it is closed, re-owned or
+    re-formatted, its Pyth feed id differs, its Chainlink owner/writer or its Switchboard authority/feed_hash changed. -/
+@[noinline] def ctlState (feed : AccountView) (ftype : UInt8) (e : Ptr) : SolanaM UInt64 := do
+  if !(← pubkeyEq (AccountView.ownerPtr feed) (e + EntOff.feedOwner)) then return 1
+  let dLen ← AccountView.dataLen feed
+  let fData := AccountView.dataPtr feed
+  if ftype == OracleAdapter.FEED_PYTH_V2 then
+    if dLen < OracleAdapter.PythOff.minSize then return 1
+    if (← loadU64 fData 0) != OracleAdapter.DISC_PYTH_V2 then return 1
+    if !(← pubkeyEq (fData + OracleAdapter.PythOff.feedId) (e + EntOff.feedId)) then return 1
+    return 0
+  else if ftype == OracleAdapter.FEED_CHAINLINK then
+    if dLen < OracleAdapter.ChainlinkOff.headerTotal then return 1
+    if (← loadU64 fData 0) != OracleAdapter.DISC_CHAINLINK then return 1
+    if !(← pubkeyEq (fData + CL_OWNER) (e + EntOff.ctl1)) then return 1
+    if !(← pubkeyEq (fData + CL_WRITER) (e + EntOff.ctl2)) then return 1
+    return 0
+  else
+    if dLen < OracleAdapter.SwitchboardOff.minSize then return 1
+    if (← loadU64 fData 0) != OracleAdapter.DISC_SWITCHBOARD then return 1
+    if !(← pubkeyEq (fData + SB_AUTHORITY) (e + EntOff.ctl1)) then return 1
+    if !(← pubkeyEq (fData + SB_FEEDHASH) (e + EntOff.ctl2)) then return 1
+    return 0
+
+/-- v7 (council r3 #1, #2): registry entry `idx` describes this price leg (same account, owner, type, and Pyth feed id as the
+    oracle cfg pinned) and `feed` is that account (refused `feedNotRegistered` otherwise). Returns 0 when the entry is live and the
+    feed's identity unchanged (`ctlState`), 1 when the entry is retired or the identity drifted. -/
+@[noinline] def legState (g : Ptr) (idx : UInt64) (legKey legOwner : Ptr) (ftype : UInt8) (fidPtr : Ptr) (feed : AccountView) :
+    SolanaM UInt64 := do
+  SolanaM.require (idx < (← loadU64 g RegOff.count)) LErr.feedNotRegistered
+  let e := g + RegOff.entries + idx * EntOff.size
+  requireKeyEq (e + EntOff.feedAccount) legKey LErr.feedNotRegistered
+  requireKeyEq (e + EntOff.feedOwner) legOwner LErr.feedNotRegistered
+  SolanaM.require ((← loadU8 e EntOff.feedType) == ftype) LErr.feedNotRegistered
+  if ftype == OracleAdapter.FEED_PYTH_V2 then
+    requireKeyEq (e + EntOff.feedId) fidPtr LErr.feedNotRegistered
+  requireKeyEq (AccountView.keyPtr feed) legKey LErr.feedNotRegistered
+  if (← loadU8 e EntOff.status) != 1 then return 1
+  ctlState feed ftype e
 
 /-- A genuine Core `Dex` / `Market` owned by `percProg`. -/
 def checkCoreDex (dex percProg : AccountView) : SolanaM Unit := do
@@ -985,11 +1241,14 @@ def checkDestTok (tokAcc tokProg mint : AccountView) (ownerKeyPtr : Ptr) : Solan
     (its BPF-upgradeable ProgramData), `9. authority (S)` = its upgrade authority (F2).
     Ix data (232 B): `[0, pad×7, protocolBps:u64, bufferBps:u64, minTradeFeeBps:u64,
     bufCooldown:u64, bufDelay:u64, feedOwner0:32, feedOwner1:32, feedOwner2:32, gateCfg:32, lpBps:u64,
-    feedRelayProg:32, minLpLockup:u64, lpDripSlots:u64]` (v6: `lpDripSlots ∈ [minLpLockup, LP_DRIP_MAX]`). `gateCfg` (144..176) is the BetaGate pin (zero = no gate);
-    `feedRelayProg` (184..216) enables the FeedRelay oracle class (zero = off). -/
+    feedRelayProg:32, minLpLockup:u64, lpDripSlots:u64, pythPushProg:32]` (264 B; v7: `lpDripSlots ∈
+    [LP_DRIP_MIN_STEPS · minLpLockup, LP_DRIP_MAX]`). `gateCfg` (144..176) is the BetaGate pin (zero = no gate);
+    `feedRelayProg` (184..216) enables the FeedRelay oracle class (zero = off); `pythPushProg` (232..264) is the Pyth push-oracle
+    program whose price-feed PDAs may be registered (zero = no Pyth leg can be registered).
+    v7: `10. registry (W, S)` fresh `RegOff.size` B owned by this program: this cfg's FeedRegistry. -/
 def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 10 && ix.len >= 232) Err.invalidInstructionData
+  SolanaM.require (n >= 11 && ix.len >= 264) Err.invalidInstructionData
   let percProg      ← AccountView.nextCursor cfg
   let dex           ← AccountView.nextCursor percProg
   let protocolOwner ← AccountView.nextCursor dex
@@ -999,14 +1258,21 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   let launcherProg  ← AccountView.nextCursor pvProg
   let programData   ← AccountView.nextCursor launcherProg
   let authority     ← AccountView.nextCursor programData
+  let registry      ← AccountView.nextCursor authority
   requireNonDup cfg; requireNonDup percProg; requireNonDup dex; requireNonDup protocolOwner
   requireNonDup imProg; requireNonDup oaProg; requireNonDup pvProg
-  requireNonDup launcherProg; requireNonDup programData; requireNonDup authority
+  requireNonDup launcherProg; requireNonDup programData; requireNonDup authority; requireNonDup registry
   SolanaM.require (← AccountView.isSigner cfg) Err.missingRequiredSignature
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) Err.invalidAccountData
   SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) 0) == 0) Err.accountAlreadyInitialized
+  -- v7: the cfg's FeedRegistry, a fresh program-owned account that signs its own initialization
+  SolanaM.require (← AccountView.isSigner registry) Err.missingRequiredSignature
+  SolanaM.require (← AccountView.isWritable registry) Err.invalidAccountData
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr registry) progId) Err.illegalOwner
+  SolanaM.require ((← AccountView.dataLen registry) == RegOff.size) Err.invalidAccountData
+  SolanaM.require ((← loadU32 (AccountView.dataPtr registry) 0) == 0) Err.accountAlreadyInitialized
   -- F2: only this program's upgrade authority creates cfgs, so every cfg owned by this program id is ours.
   requireUpgradeAuthority launcherProg programData authority progId
   checkCoreDex dex percProg
@@ -1031,8 +1297,8 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
                    bufDelay <= InsuranceModule.MAX_WITHDRAW_DELAY_SLOTS) LErr.badParams
   -- F4: the bound vault's lockup floor (closes the same-slot LP-donation skim)
   SolanaM.require (minLpLockup >= LP_LOCKUP_FLOOR && minLpLockup <= PercolatorVault.MAX_PV_LOCKUP) LErr.badParams
-  -- v6 (r2 #4): the LP bucket drips over at least one lockup window
-  SolanaM.require (lpDripSlots >= minLpLockup && lpDripSlots <= LP_DRIP_MAX) LErr.badParams
+  -- v6 (r2 #4) / v7 (r3 #5): the LP bucket drips over at least LP_DRIP_MIN_STEPS lockup windows (one call: <= 1/8 of it)
+  SolanaM.require (lpDripSlots >= LP_DRIP_MIN_STEPS * minLpLockup && lpDripSlots <= LP_DRIP_MAX) LErr.badParams
   let cData := AccountView.dataPtr cfg
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_LCFG
@@ -1060,6 +1326,14 @@ def handleInitLauncher (input : Ptr) : SolanaM Unit := do
   pubkeyCopy (cData + CfgOff.feedRelayProg) (ix.ptr + 184)
   storeU64 cData CfgOff.minLpLockup minLpLockup
   storeU64 cData CfgOff.lpDripSlots lpDripSlots
+  -- v7: the Pyth push-oracle program (ix data 232..264) and the cfg's FeedRegistry
+  pubkeyCopy (cData + CfgOff.pythPushProg) (ix.ptr + 232)
+  pubkeyCopy (cData + CfgOff.feedRegistry) (AccountView.keyPtr registry)
+  let g := AccountView.dataPtr registry
+  zeroWords g 0 (RegOff.entries >>> 3)
+  storeU32 g RegOff.magic MAGIC_LREG
+  storeU8  g RegOff.version LAUNCHER_VERSION
+  pubkeyCopy (g + RegOff.cfg) (AccountView.keyPtr cfg)
 
 /-- Op 1 (`LaunchMarket`): create a Core market whose fees only this program can claim.
     Accounts (9): `0. cfg (W)`, `1. mrec (W, S)` fresh 256 B owned by this program,
@@ -1232,15 +1506,20 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   let bound := !(← keyIsZero (rData + RecOff.lpPortfolio))
   -- vault state: 0 = no vault bound, 1 = bound but no live LP shares, 2 = bound and live
   let vs ← if bound then vaultState cData pvVault lpPfl (rData + RecOff.lpPortfolio) else pure 0
-  let toProto := !bufOk && vs == 0
+  -- v7 (r3 #6): a terminal market without a live LP sends the LP bucket to the protocol (unbound, or bound with only dead shares)
+  let toProto := !bufOk && vs != 2
   let lpOk := vs == 2
-  -- drip fraction `num / W = min(dt, W) / W` since the last LP payment (DripOk: num ≤ W, 0 < W ≤ LP_DRIP_MAX < 2^32)
+  -- drip fraction `num / W = min(dt, W, minLpLockup) / W` since the last LP payment (DripOk: num ≤ W, 0 < W ≤ LP_DRIP_MAX < 2^32).
+  -- v7 (r3 #5): an idle gap pays at most `minLpLockup` slots of drip (≤ 1/8 of the bucket, `plan_drip_capped`); the rest of
+  -- the gap is not carried, so no lump builds up for a deposit+Distribute to take.
   let w ← loadU64 cData CfgOff.lpDripSlots
   SolanaM.require (w > 0 && w <= LP_DRIP_MAX) LErr.badParams
+  let cap ← loadU64 cData CfgOff.minLpLockup
   let now ← getSlot
   let last ← loadU64 rData RecOff.lastLpSlot
   let dt := if now > last then now - last else 0
-  let num := if dt < w then dt else w
+  let dtw := if dt < w then dt else w
+  let num := if dtw < cap then dtw else cap
   let pAmt := planProtocol a pb bb bufOk
   let bAmt := planBuffer a bb bufOk
   let lAmt := planLpPay a held lb toProto lpOk num w
@@ -1291,12 +1570,26 @@ def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
 
 /-- v6 (council r2 #1): one price leg of a verified market is a signed oracle-network feed: type Pyth V2, Chainlink or
     Switchboard (never Toly's unsigned `Custom` FEED), its pinned owner on the allowlist, and a Pyth leg pins its
-    `feed_id` (else anyone can repost any fully verified Pyth price into a fresh account). -/
-@[noinline] def checkOracleLeg (cData : Ptr) (ftype : UInt8) (ownerPtr fidPtr : Ptr) (pinned : Bool) : SolanaM Unit := do
+    `feed_id`. v7 (council r3 #1, #2): and it is the exact feed ACCOUNT of a live registry entry with an unchanged controller
+    (`legState`; registry index `idx`, live account `feed`): owner, type and feed id alone do not say who writes the price. -/
+@[noinline] def checkOracleLeg (cData g : Ptr) (idx : UInt64) (ftype : UInt8) (keyPtr ownerPtr fidPtr : Ptr) (pinned : Bool)
+    (feed : AccountView) : SolanaM Unit := do
   -- (mutant: Custom leg type allowed)
   requireAllowedOwner cData ownerPtr
   if ftype == OracleAdapter.FEED_PYTH_V2 then
     SolanaM.require (pinned && !(← keyIsZero fidPtr)) LErr.feedNotPinned
+  SolanaM.require ((← legState g idx keyPtr ownerPtr ftype fidPtr feed) == 0) LErr.feedNotRegistered
+
+/-- v7 (council r3 #3): the Core terms that move the mark of a verified market are canonical (both oracle classes):
+    `maxStaleness ∈ [CANON_MIN_STALENESS, CANON_MAX_STALENESS]`, `maxMoveBps ∈ [CANON_MIN_MOVE_BPS, CANON_MAX_MOVE_BPS]`
+    (0 would freeze the clamp with OI open, SimpleOps.lean:211-215), funding cap `<= CANON_MAX_FUND_8H_BPS` (0 = off). -/
+@[noinline] def checkMarkTerms (mData : Ptr) : SolanaM Unit := do
+  let ms ← loadU64 mData MktOff.maxStaleness
+  SolanaM.require (ms >= CANON_MIN_STALENESS && ms <= CANON_MAX_STALENESS) LErr.markTerms
+  let mv ← loadU64 mData MktOff.maxMoveBps
+  SolanaM.require (mv >= CANON_MIN_MOVE_BPS && mv <= CANON_MAX_MOVE_BPS) LErr.markTerms
+  let fc ← loadU64 mData MktOff.fundingCfg
+  SolanaM.require (((fc >>> 32) &&& 0xFFFF) <= CANON_MAX_FUND_8H_BPS) LErr.markTerms
 
 /-- v6: the canonical age bound of a leg set: seconds when any leg is Pyth, else slots (both ~60 s). -/
 def canonMaxAge (anyPyth : Bool) : UInt64 := if anyPyth then CANON_MAX_AGE_SECS else CANON_MAX_AGE_SLOTS
@@ -1315,8 +1608,11 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
     - no Hybrid After-Hours (it carries the stored EWMA, which the creator seeds at InitAdapter, while the feed is stale);
     - EWMA terms canonical and, when smoothing is on, `ewmaPrice == 0`: the first live Crank seeds it from the feed
       (`ewmaBlendU64` returns spot when `prev = 0`, OA:391), never from a creator-chosen `initEwma` (OA:623, :631).
-      So a smoothing adapter must be activated before its first Crank (client: InitAdapter + Activate in one tx). -/
-@[noinline] def checkAdapterOracle (cData : Ptr) (adp mkt : AccountView) (mData : Ptr) : SolanaM Unit := do
+      So a smoothing adapter must be activated before its first Crank (client: InitAdapter + Activate in one tx).
+    - v7: each leg is a live registry entry (`checkOracleLeg`: registry `g`, entry `bIdx` / `qIdx`, live accounts `bFeed` /
+      `qFeed`), and `fundingBpsPerStep <= CANON_MAX_FUND_STEP_BPS`. -/
+@[noinline] def checkAdapterOracle (cData g : Ptr) (adp mkt : AccountView) (mData : Ptr) (bIdx qIdx : UInt64)
+    (bFeed qFeed : AccountView) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
   SolanaM.require ((← AccountView.dataLen adp) >= OracleAdapter.AdpOff.size) LErr.badAdapter
   let aData := AccountView.dataPtr adp
@@ -1328,13 +1624,13 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
     (mData + MktOff.oracleAuth) LErr.badAdapter
   let flags ← loadU8 aData OracleAdapter.AdpOff.flags
   let bType ← loadU8 aData OracleAdapter.AdpOff.feedType
-  checkOracleLeg cData bType (aData + OracleAdapter.AdpOff.feedOwner) (aData + OracleAdapter.AdpOff.feedId)
-    ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0)
+  checkOracleLeg cData g bIdx bType (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
+    (aData + OracleAdapter.AdpOff.feedId) ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) bFeed
   let hasQuote := (flags &&& OracleAdapter.FLAG_HAS_QUOTE) != 0
   let qType ← loadU8 aData OracleAdapter.AdpOff.quoteFeedType
   if hasQuote then
-    checkOracleLeg cData qType (aData + OracleAdapter.AdpOff.quoteFeedOwner) (aData + OracleAdapter.AdpOff.quoteFeedId)
-      ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0)
+    checkOracleLeg cData g qIdx qType (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
+      (aData + OracleAdapter.AdpOff.quoteFeedId) ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) qFeed
   let anyPyth := bType == OracleAdapter.FEED_PYTH_V2 || (hasQuote && qType == OracleAdapter.FEED_PYTH_V2)
   SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) <= canonMaxAge anyPyth) LErr.oracleTerms
   SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.oracleTerms
@@ -1343,6 +1639,7 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
   requireEwmaTerms alpha (← loadU64 aData OracleAdapter.AdpOff.ewmaMaxDevBps)
   if alpha > 0 then
     SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.ewmaPrice) == 0) LErr.oracleTerms
+  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.fundingBpsPerStep) <= CANON_MAX_FUND_STEP_BPS) LErr.markTerms
 
 /-- FeedRelay class (1): the market's `oracleAuth` is the PDA of a FeedRelay mode-1 cfg (FeedRelay.lean).
     The relay cfg must be owned by the pinned FeedRelay program, bound to THIS market instance and
@@ -1351,10 +1648,12 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
     v6 (FeedRelay r1 #3): its birth terms are canonical: source Pyth V2 (feed id pinned) or Switchboard,
     `maxSourceAge <= canonMaxAge`, `maxConfBps <= CANON_MAX_CONF_BPS`, EWMA terms canonical (the relay seeds its EWMA
     from the first live source, never from init data), `multBps ∈ [CANON_MIN_MULT_BPS, CANON_MAX_MULT_BPS]`, and
-    `minFundDt ∈ [CANON_MIN_FUND_DT, CANON_MAX_FUND_DT]` and `< mkt.maxStaleness` (so a flat-price crank is always
-    possible before Core's permissionless Op 14 wind-down, SimpleOps.lean:271-284). -/
-@[noinline] def checkRelayOracle (cData : Ptr) (relay mkt : AccountView) (mData : Ptr) (marketId : UInt64) :
-    SolanaM Unit := do
+    `minFundDt ∈ [CANON_MIN_FUND_DT, CANON_MAX_FUND_DT]` and (v7, r3 #9) `2 · minFundDt <= mkt.maxStaleness`, FeedRelay's own
+    bound (FeedRelay InitRelay refuses `minFundDt > maxStaleness / 2`), so a flat-price crank is always possible before Core's
+    permissionless Op 14 wind-down (SimpleOps.lean:271-284).
+    v7 (council r3 #1): the relay's source account is a live registry entry (`legState`, entry `sIdx`, live account `src`). -/
+@[noinline] def checkRelayOracle (cData g : Ptr) (relay mkt : AccountView) (mData : Ptr) (marketId sIdx : UInt64)
+    (src : AccountView) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr relay) (cData + CfgOff.feedRelayProg)) LErr.badRelay
   SolanaM.require ((← AccountView.dataLen relay) == FeedRelay.CfgOff.size) LErr.badRelay
   let rData := AccountView.dataPtr relay
@@ -1371,6 +1670,8 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
   SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2 || sType == OracleAdapter.FEED_SWITCHBOARD) LErr.feedNotAllowed
   if sType == OracleAdapter.FEED_PYTH_V2 then
     SolanaM.require (!(← keyIsZero (rData + FeedRelay.CfgOff.sourceFeedId))) LErr.feedNotPinned
+  SolanaM.require ((← legState g sIdx (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner) sType
+    (rData + FeedRelay.CfgOff.sourceFeedId) src) == 0) LErr.feedNotRegistered
   let age ← loadU64 rData FeedRelay.CfgOff.maxSourceAge
   SolanaM.require (age >= 1 && age <= canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms
   SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.oracleTerms
@@ -1379,7 +1680,7 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
   SolanaM.require (mult >= CANON_MIN_MULT_BPS && mult <= CANON_MAX_MULT_BPS) LErr.oracleTerms
   let fdt ← loadU64 rData FeedRelay.CfgOff.minFundDt
   SolanaM.require (fdt >= CANON_MIN_FUND_DT && fdt <= CANON_MAX_FUND_DT) LErr.oracleTerms
-  SolanaM.require (fdt < (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms
+  SolanaM.require (fdt * 2 <= (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms
 
 /-- Op 3 (`Activate`): permissionless; marks a launched market `verified` once its two
     remaining birth roles are Toly's companions, bound to THIS market:
@@ -1388,15 +1689,24 @@ def requireEwmaTerms (alpha maxDev : UInt64) : SolanaM Unit := do
       or the pinned FeedRelay mode-1 cfg with canonical terms (`checkRelayOracle`);
     - `mkt.bufferAuth` is an initialized InsuranceModule buffer pool (`poolKind = 1`) of this
       market instance with the launcher's cooldown/delay (IM wrote it, so its PDA is runtime-checked).
-    Accounts (5): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. adapterCfg`, `4. bufPool`. Ix data: `[3]`. -/
+    v7 (council r3): every price leg is a live entry of the cfg's FeedRegistry with an unchanged controller, and the Core mark
+    terms are canonical (`checkMarkTerms`).
+    Accounts (7 or 8): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. adapterCfg`, `4. bufPool`, v7: `5. registry`, `6. baseFeed`
+    (the adapter's feed account, or the relay's source account), `7. quoteFeed` (only for an adapter with a quote leg).
+    Ix data (3 B): `[3, baseIdx:u8, quoteIdx:u8]` (registry entry indexes). -/
 def handleActivate (input : Ptr) : SolanaM Unit := do
-  let (n, cfg, _, progId) ← parseIxOnly input
-  SolanaM.require (n >= 5) Err.notEnoughAccountKeys
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 7 && ix.len >= 3) Err.notEnoughAccountKeys
   let mrec    ← AccountView.nextCursor cfg
   let mkt     ← AccountView.nextCursor mrec
   let adp     ← AccountView.nextCursor mkt
   let bufPool ← AccountView.nextCursor adp
+  let reg     ← AccountView.nextCursor bufPool
+  let bFeed   ← AccountView.nextCursor reg
+  -- the quote leg's live account follows when present; otherwise `bFeed` stands in (never read)
+  let qFeed   ← if n >= 8 then AccountView.nextCursor bFeed else pure bFeed
   requireNonDup cfg; requireNonDup mrec; requireNonDup mkt; requireNonDup adp; requireNonDup bufPool
+  requireNonDup reg; requireNonDup bFeed; requireNonDup qFeed
   SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
   checkCfg cfg progId
   checkRec mrec cfg progId
@@ -1414,11 +1724,17 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   -- Oracle: the cfg pinned at launch (F5), of the class pinned at launch: Toly's OracleAdapter (0) or a
   -- FeedRelay mode-1 cfg (1). Both: bound to THIS market, allowed source owner.
   requireKeyEq (AccountView.keyPtr adp) (rData + RecOff.adapterCfg) LErr.badAdapter
+  checkRegistry reg cfg progId
+  let g := AccountView.dataPtr reg
+  let bIdx := (← loadU8 ix.ptr 1).toUInt64
+  let qIdx := (← loadU8 ix.ptr 2).toUInt64
   let isRelay := (← loadU8 rData RecOff.oracleClass) == 1
   if isRelay then
-    checkRelayOracle cData adp mkt mData marketId
+    checkRelayOracle cData g adp mkt mData marketId bIdx bFeed
   else
-    checkAdapterOracle cData adp mkt mData
+    checkAdapterOracle cData g adp mkt mData bIdx qIdx bFeed qFeed
+  -- v7 (r3 #3): the Core mark terms the creator chose at launch are canonical
+  checkMarkTerms mData
 
   -- Buffer: the initialized IM buffer pool of this market instance.
   requireKeyEq (AccountView.keyPtr bufPool) (mData + MktOff.bufferAuth) LErr.badBufferAuth
@@ -1440,7 +1756,12 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
     v5 terms (F1/F4): public (`depositCap == 0`, PV:99) and `lockupSlots >= cfg.minLpLockup` (PV:98; enforced by
     Toly's `WithdrawVault`, PV:1392-1393). v6: it has live LP shares (`totalShares > DEAD_PV_SHARES`, r2 #2), and the
     LP bucket held before the bind drips into it over `cfg.lpDripSlots` from the bind slot (r2 #4).
-    Accounts (6): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. pvVault`, `4. lpPfl`, `5. protocolOwner (S)`. Ix data: `[4]`. -/
+    v7 (council r3 #4): `6. seedReceipt` is a VaultReceipt of this vault holding every share but the 1,000 dead ones
+    (`shares + DEAD_PV_SHARES == totalShares`). Toly's first deposit locks `navDep + 1000` dead shares (PV:139-149, :1312-1316)
+    and no later step creates unowned shares, so this proves the dead count is exactly 1,000 and `totalShares > DEAD_PV_SHARES`
+    (Distribute's live test) means a live LP exists; a vault seeded after a donation can never be bound.
+    Accounts (7): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. pvVault`, `4. lpPfl`, `5. protocolOwner (S)`, `6. seedReceipt`.
+    Ix data: `[4]`. -/
 def handleBindVault (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 5) Err.notEnoughAccountKeys
@@ -1448,10 +1769,11 @@ def handleBindVault (input : Ptr) : SolanaM Unit := do
   let mkt   ← AccountView.nextCursor mrec
   let pv    ← AccountView.nextCursor mkt
   let lpPfl ← AccountView.nextCursor pv
-  SolanaM.require (n >= 6) Err.notEnoughAccountKeys
+  SolanaM.require (n >= 7) Err.notEnoughAccountKeys
   let binder ← AccountView.nextCursor lpPfl
+  let seedRec ← AccountView.nextCursor binder
   requireNonDup cfg; requireNonDup mrec; requireNonDup mkt; requireNonDup pv; requireNonDup lpPfl
-  requireNonDup binder
+  requireNonDup binder; requireNonDup seedRec
   SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
   checkCfg cfg progId
   checkRec mrec cfg progId
@@ -1492,11 +1814,151 @@ def handleBindVault (input : Ptr) : SolanaM Unit := do
   SolanaM.require (h0 || h1 || h2 || h3 || h4 || h5 || h6 || h7) LErr.badVault
   -- v6 (r2 #2): a live LP exists (the protocol seeds the vault before binding), so the LP bucket never drips into dead shares.
   SolanaM.require ((← loadU64 vData PercolatorVault.PvOff.totalShares) > PercolatorVault.DEAD_PV_SHARES) LErr.vaultEmpty
+  -- v7 (r3 #4): the dead shares are exactly DEAD_PV_SHARES (one receipt of this vault holds all the others)
+  SolanaM.require (← pubkeyEq (AccountView.ownerPtr seedRec) (cData + CfgOff.vaultProg)) LErr.deadShares
+  SolanaM.require ((← AccountView.dataLen seedRec) == PercolatorVault.PvRecOff.size) LErr.deadShares
+  let sData := AccountView.dataPtr seedRec
+  SolanaM.require ((← loadU32 sData PercolatorVault.PvRecOff.magic) == PercolatorVault.MAGIC_PVREC) LErr.deadShares
+  requireKeyEq (sData + PercolatorVault.PvRecOff.vault) (AccountView.keyPtr pv) LErr.deadShares
+  let owned ← checkedAdd64 (← loadU64 sData PercolatorVault.PvRecOff.shares) PercolatorVault.DEAD_PV_SHARES
+  SolanaM.require (owned == (← loadU64 vData PercolatorVault.PvOff.totalShares)) LErr.deadShares
 
   pubkeyCopy (rData + RecOff.lpPortfolio) (AccountView.keyPtr lpPfl)
   -- v6 (r2 #4): the held LP bucket drips from the bind on (one Distribute right after the bind pays ~nothing of it).
   storeU64 rData RecOff.lastLpSlot (← getSlot)
   log64 EVT_BIND_VAULT marketId 0 0 0
+
+/-- Op 5 (`RegisterFeed`, v7): `protocolOwner` adds one exact feed ACCOUNT to the cfg's FeedRegistry (council r3 #1, #2).
+    The account must be owned by an allowlisted program, have the format of its type, and not be listed yet:
+    - Pyth V2: a Full-verification `PriceUpdateV2` that is the push-oracle PDA `[shard, its feed_id]` under `cfg.pythPushProg`
+      (`verifyPushPda`); entry keeps the feed id and shard;
+    - Chainlink: a store `Transmissions` v2 feed; the entry snapshots its owner and writer;
+    - Switchboard: a `PullFeedAccountData`; the entry snapshots its authority and feed_hash.
+    The protocol vouches for who controls a Chainlink / Switchboard feed when it registers it; `Unverify` withdraws `verified`
+    when that controller changes. Accounts (4): `0. cfg`, `1. registry (W)`, `2. protocolOwner (S)`, `3. feed`.
+    Ix data (5 B): `[5, feedType:u8, shard:u16 LE, pdaBump:u8]` (shard and bump only for Pyth). -/
+def handleRegisterFeed (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 4 && ix.len >= 5) Err.invalidInstructionData
+  let reg   ← AccountView.nextCursor cfg
+  let owner ← AccountView.nextCursor reg
+  let feed  ← AccountView.nextCursor owner
+  requireNonDup cfg; requireNonDup reg; requireNonDup owner; requireNonDup feed
+  SolanaM.require (← AccountView.isWritable reg) Err.invalidAccountData
+  checkCfg cfg progId
+  let cData := AccountView.dataPtr cfg
+  SolanaM.require (← AccountView.isSigner owner) LErr.notAuthorized
+  requireKeyEq (AccountView.keyPtr owner) (cData + CfgOff.protocolOwner) LErr.notAuthorized
+  checkRegistry reg cfg progId
+  let g := AccountView.dataPtr reg
+  let count ← loadU64 g RegOff.count
+  SolanaM.require (count < REG_MAX) LErr.badRegistry
+  regDupLoop g (AccountView.keyPtr feed) count 0
+  let ftype ← loadU8 ix.ptr 1
+  SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2 || ftype == OracleAdapter.FEED_CHAINLINK ||
+                   ftype == OracleAdapter.FEED_SWITCHBOARD) LErr.feedNotAllowed
+  requireAllowedOwner cData (AccountView.ownerPtr feed)
+  let e := g + RegOff.entries + count * EntOff.size
+  zeroWords e 0 (EntOff.size >>> 3)
+  pubkeyCopy (e + EntOff.feedAccount) (AccountView.keyPtr feed)
+  pubkeyCopy (e + EntOff.feedOwner) (AccountView.ownerPtr feed)
+  let dLen ← AccountView.dataLen feed
+  let fData := AccountView.dataPtr feed
+  if ftype == OracleAdapter.FEED_PYTH_V2 then
+    SolanaM.require (dLen >= OracleAdapter.PythOff.minSize) LErr.badRegistry
+    SolanaM.require ((← loadU64 fData 0) == OracleAdapter.DISC_PYTH_V2) LErr.badRegistry
+    SolanaM.require ((← loadU8 fData OracleAdapter.PythOff.verLevel) == 1) LErr.badRegistry
+    let fid := fData + OracleAdapter.PythOff.feedId
+    SolanaM.require (!(← keyIsZero fid)) LErr.badRegistry
+    SolanaM.require (!(← keyIsZero (cData + CfgOff.pythPushProg))) LErr.notPushFeed
+    let shard ← loadU16 ix.ptr 2
+    verifyPushPda shard fid (← loadU8 ix.ptr 4) (cData + CfgOff.pythPushProg) (AccountView.keyPtr feed)
+    pubkeyCopy (e + EntOff.feedId) fid
+    storeU16 e EntOff.shard shard
+  else if ftype == OracleAdapter.FEED_CHAINLINK then
+    SolanaM.require (dLen >= OracleAdapter.ChainlinkOff.headerTotal + OracleAdapter.ChainlinkOff.entrySize) LErr.badRegistry
+    SolanaM.require ((← loadU64 fData 0) == OracleAdapter.DISC_CHAINLINK) LErr.badRegistry
+    SolanaM.require ((← loadU8 fData OracleAdapter.ChainlinkOff.version) == 2) LErr.badRegistry
+    pubkeyCopy (e + EntOff.ctl1) (fData + CL_OWNER)
+    pubkeyCopy (e + EntOff.ctl2) (fData + CL_WRITER)
+  else
+    SolanaM.require (dLen >= OracleAdapter.SwitchboardOff.minSize) LErr.badRegistry
+    SolanaM.require ((← loadU64 fData 0) == OracleAdapter.DISC_SWITCHBOARD) LErr.badRegistry
+    pubkeyCopy (e + EntOff.ctl1) (fData + SB_AUTHORITY)
+    pubkeyCopy (e + EntOff.ctl2) (fData + SB_FEEDHASH)
+  storeU8  e EntOff.feedType ftype
+  storeU8  e EntOff.status 1
+  storeU64 e EntOff.regSlot (← getSlot)
+  storeU64 g RegOff.count (count + 1)
+  log64 EVT_REGISTER count ftype.toUInt64 0 0
+
+/-- Op 6 (`RetireFeed`, v7): `protocolOwner` retires registry entry `idx` for good (a retired feed can never be registered
+    again, `regDupLoop`). New `Activate`s refuse it, and `Unverify` withdraws `verified` from every market that uses it.
+    Accounts (3): `0. cfg`, `1. registry (W)`, `2. protocolOwner (S)`. Ix data (2 B): `[6, idx:u8]`. -/
+def handleRetireFeed (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 3 && ix.len >= 2) Err.invalidInstructionData
+  let reg   ← AccountView.nextCursor cfg
+  let owner ← AccountView.nextCursor reg
+  requireNonDup cfg; requireNonDup reg; requireNonDup owner
+  SolanaM.require (← AccountView.isWritable reg) Err.invalidAccountData
+  checkCfg cfg progId
+  let cData := AccountView.dataPtr cfg
+  SolanaM.require (← AccountView.isSigner owner) LErr.notAuthorized
+  requireKeyEq (AccountView.keyPtr owner) (cData + CfgOff.protocolOwner) LErr.notAuthorized
+  checkRegistry reg cfg progId
+  let g := AccountView.dataPtr reg
+  let idx := (← loadU8 ix.ptr 1).toUInt64
+  SolanaM.require (idx < (← loadU64 g RegOff.count)) LErr.badRegistry
+  let e := g + RegOff.entries + idx * EntOff.size
+  SolanaM.require ((← loadU8 e EntOff.status) == 1) LErr.badRegistry
+  storeU8 e EntOff.status 2
+  log64 EVT_RETIRE idx 0 0 0
+
+/-- Op 7 (`Unverify`, v7, permissionless): clears `record.verified` once a price leg of the market's pinned oracle cfg is no
+    longer a live, unchanged registry entry (entry retired, or the feed's controller / owner / format changed: `legState` 1).
+    Refused `stillValid` when every passed leg is still valid. A later `Activate` re-checks everything.
+    Accounts (5 or 6): `0. cfg`, `1. mrec (W)`, `2. oracleCfg` (record.adapterCfg), `3. registry`, `4. leg0` (adapter base feed or
+    relay source), `5. leg1` (adapter quote feed, only to test the quote leg). Ix data (3 B): `[7, idx0:u8, idx1:u8]`. -/
+def handleUnverify (input : Ptr) : SolanaM Unit := do
+  let (n, cfg, ix, progId) ← parseIxOnly input
+  SolanaM.require (n >= 5 && ix.len >= 3) Err.invalidInstructionData
+  let mrec ← AccountView.nextCursor cfg
+  let adp  ← AccountView.nextCursor mrec
+  let reg  ← AccountView.nextCursor adp
+  let f0   ← AccountView.nextCursor reg
+  let f1   ← if n >= 6 then AccountView.nextCursor f0 else pure f0
+  requireNonDup cfg; requireNonDup mrec; requireNonDup adp; requireNonDup reg; requireNonDup f0; requireNonDup f1
+  SolanaM.require (← AccountView.isWritable mrec) Err.invalidAccountData
+  checkCfg cfg progId
+  checkRec mrec cfg progId
+  let cData := AccountView.dataPtr cfg
+  let rData := AccountView.dataPtr mrec
+  SolanaM.require ((← loadU8 rData RecOff.verified) != 0) LErr.stillValid
+  requireKeyEq (AccountView.keyPtr adp) (rData + RecOff.adapterCfg) LErr.badAdapter
+  checkRegistry reg cfg progId
+  let g := AccountView.dataPtr reg
+  let i0 := (← loadU8 ix.ptr 1).toUInt64
+  let i1 := (← loadU8 ix.ptr 2).toUInt64
+  let aData := AccountView.dataPtr adp
+  let bad ← if (← loadU8 rData RecOff.oracleClass) == 1 then do
+      SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.feedRelayProg)) LErr.badRelay
+      SolanaM.require ((← AccountView.dataLen adp) == FeedRelay.CfgOff.size) LErr.badRelay
+      legState g i0 (aData + FeedRelay.CfgOff.sourceAccount) (aData + FeedRelay.CfgOff.sourceOwner)
+        (← loadU8 aData FeedRelay.CfgOff.sourceType) (aData + FeedRelay.CfgOff.sourceFeedId) f0
+    else do
+      SolanaM.require (← pubkeyEq (AccountView.ownerPtr adp) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
+      SolanaM.require ((← AccountView.dataLen adp) >= OracleAdapter.AdpOff.size) LErr.badAdapter
+      let s0 ← legState g i0 (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
+        (← loadU8 aData OracleAdapter.AdpOff.feedType) (aData + OracleAdapter.AdpOff.feedId) f0
+      if s0 != 0 then pure s0
+      else if n >= 6 && ((← loadU8 aData OracleAdapter.AdpOff.flags) &&& OracleAdapter.FLAG_HAS_QUOTE) != 0 then
+        legState g i1 (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
+          (← loadU8 aData OracleAdapter.AdpOff.quoteFeedType) (aData + OracleAdapter.AdpOff.quoteFeedId) f1
+      else pure 0
+  SolanaM.require (bad != 0) LErr.stillValid
+  storeU8 rData RecOff.verified 0
+  log64 EVT_UNVERIFY (← loadU64 rData RecOff.marketId) i0 i1 0
 
 def dispatch (input : Ptr) : SolanaM Unit := do
   let (_, _, ix, _) ← parseIxOnly input
@@ -1507,6 +1969,9 @@ def dispatch (input : Ptr) : SolanaM Unit := do
   else if op == 2 then handleDistribute input
   else if op == 3 then handleActivate input
   else if op == 4 then handleBindVault input
+  else if op == 5 then handleRegisterFeed input
+  else if op == 6 then handleRetireFeed input
+  else if op == 7 then handleUnverify input
   else SolanaM.fail PErr.invalidInstruction
 
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
