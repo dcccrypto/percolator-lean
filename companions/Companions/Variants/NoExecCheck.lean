@@ -136,6 +136,31 @@
     `ewmaBlendU64` to its `Nat` reading. No claim of "two cranks" at consecutive slots (false for odd `maxMoveBps`).
   - Core status (r5 #6): `Activate` needs the Core market ACTIVE (`mktNotActive` 1133).
   - Proof count: 38 public theorems (21 numbered, THEOREM 1-21, plus 17 lemmas); standard axioms only (logs/axioms-launcher-v9.log).
+
+  v10 (council lean-launcher-r6 fixes, 15 Dec 2026). Deploy at a FRESH program id. r6 veto: v9 detected ONE cause of a frozen mark
+  (Core's step 0), not the symptom. Any other reason the oracle's crank is refused after Activate (the feed above Core's MAX_PRICE, a
+  confidence wider than a creator-chosen bound, a stale feed, Core's OI notional cap, a relay halt) left a verified, listable,
+  tradable market at a mark that no longer follows the feed, and `UnverifyMark` refused to clear it.
+  - Symptom first (r6 root, #1, #2, LOW #5): one pure rule `markLiveU`: ACTIVE, the mark updated by its oracle within
+    `CANON_MAX_MARK_AGE` (150 slots, ~60 s, the canonical feed age), the mark at most `CANON_MAX_MARK`, resolution with headroom.
+    `UnverifyMark` (Op 9, anyone) clears `verified` exactly when it is false (THEOREM 24: a stale mark, whatever stopped it;
+    THEOREM 25: a mark above the cap); `Activate` checks every clause (THEOREM 23), refusing a stale mark (`markStale` 1135); the
+    client's `isOurMarket` applies `markLive` at the current slot and drops the label at once. With Toly's adapter unmodified a
+    mark can still stop (upstream refusals are by design); what v10 guarantees is that a verified mark that stops updating is
+    un-verifiable by anyone within 150 slots and is never labelled ours by the client after that.
+  - Relay class age limit (`markAgeLimitU`, THEOREM 26): FeedRelay legitimately refuses cranks while `dt < holdDt =
+    maxStaleness - maxStaleness/8` (flat source before `minFundDt`, cap-limited holds), so its limit is `maxStaleness -
+    maxStaleness/16` (282..1407 slots for canonical `maxStaleness`): above the hold window, below Core's Op 14 wind-down. The
+    adapter class cranks every slot and keeps 150.
+  - Ceiling (r6 #1, veto): `Activate` refuses a mark or feed above `CANON_MAX_MARK` = MAX_PRICE / 2 (`markHeadroom` 1134), and
+    `UnverifyMark` clears `verified` once the mark passes it, before the mark can reach the ceiling.
+  - Two-sided oracle terms (r6 #2, both classes): `maxFeedAge` / `maxSourceAge` equal the canonical 60 s, `maxConfBps` in
+    [`CANON_MIN_CONF_BPS` = 50, 200] (a creator's 1-3 bps bound let Activate pass on a tight print and then refused every wider one).
+  - Seeded EWMA (r6 #3): within half a Core step AND within the base leg's published confidence of the raw feed. THEOREM 18's doc
+    now says the crank lands on its TARGET (the EWMA blend when alpha > 0), which `Activate` keeps inside the feed's confidence.
+  - Resolution headroom (r6 #4): `Activate` needs Core's halved step >= 2 at the mark and the feed (`headroomU`), so the price can halve
+    before the step is 0 (THEOREM 22), and `UnverifyMark` fires on losing headroom, while the mark still moves.
+  - Proof count: 47 public theorems (26 numbered, THEOREM 1-26, plus 21 lemmas); standard axioms only (logs/axioms-launcher-v10.log).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -207,6 +232,9 @@ namespace LErr
   -- v9 (council lean-launcher-r5)
   def markResolution : UInt64 := 1132 -- Activate: Core's halved clamp step is 0 at the mark or the feed (the mark could freeze)
   def mktNotActive   : UInt64 := 1133 -- Activate: the Core market is not ACTIVE
+  -- v10 (council lean-launcher-r6)
+  def markHeadroom   : UInt64 := 1134 -- Activate: the mark or the feed is above CANON_MAX_MARK (no room below Core's MAX_PRICE)
+  def markStale      : UInt64 := 1135 -- Activate: the Core mark was last updated more than CANON_MAX_MARK_AGE slots ago
 end LErr
 
 /-- v5: minimum `lockupSlots` of a bound PercolatorVault (~1 min at 400 ms/slot); the cfg value
@@ -225,6 +253,10 @@ def CANON_MAX_AGE_SECS  : UInt64 := 60
 def CANON_MAX_AGE_SLOTS : UInt64 := 150
 /-- Max confidence interval accepted by the oracle, in bps of the price. -/
 def CANON_MAX_CONF_BPS  : UInt64 := 200
+/-- v10 (council r6 #2): min confidence bound of a verified market's oracle cfg (bps of the price). A tighter, creator-chosen bound
+    lets `Activate` pass on a tight print and then refuses every wider one (OA:789-791, :818, 301), so the mark stops moving.
+    50 bps is 6x the calm BTC / ETH Pyth confidence (7.5-8.8 bps) and 13x SOL's (2.9-3.8 bps) sampled by the r6 checker. -/
+def CANON_MIN_CONF_BPS  : UInt64 := 50
 /-- EWMA weight on the latest spot when smoothing is on (0 = pass-through is also allowed). v9 (r5 #3): 5000, so one crank at least
     halves the EWMA's distance to the feed inside its outlier clamp (v8: 100, a ~1% gap took ~900 cranks). -/
 def CANON_MIN_ALPHA_BPS : UInt64 := 5_000
@@ -237,7 +269,7 @@ def CANON_MAX_MULT_BPS  : UInt64 := 20_000
 def CANON_MIN_FUND_DT   : UInt64 := 1
 def CANON_MAX_FUND_DT   : UInt64 := 600
 /-- Launcher cfg/ABI version written by InitLauncher and required by every other instruction (council r2 #5). -/
-def LAUNCHER_VERSION    : UInt8 := 9
+def LAUNCHER_VERSION    : UInt8 := 10
 
 /-! v7 canonical Core mark terms of a verified market (council lean-launcher-r3 #3), checked at `Activate` for both classes.
     Toly's deployment uses maxMove 5, a 5 bps/8h funding cap and fundingBpsPerStep 1 (percolator-cli `_r10-liq-deploy.ts:54`, :81). -/
@@ -246,6 +278,16 @@ def LAUNCHER_VERSION    : UInt8 := 9
     on an old mark. -/
 def CANON_MIN_STALENESS : UInt64 := 300
 def CANON_MAX_STALENESS : UInt64 := 1_500
+/-- v10 (council r6 #1, #2, root): a verified mark must have been updated by its oracle within this many slots (~60 s, the
+    canonical feed age `CANON_MAX_AGE_SECS`; half of `CANON_MIN_STALENESS`). Every refused crank (feed above `MAX_PRICE`,
+    confidence wider than the bound, stale feed, Core's OI notional cap, a relay halt) stops `lastOracleSlot`; `Activate` refuses
+    an older mark (`markStale` 1135) and `UnverifyMark` (Op 9) clears `verified` once it is older, whatever the cause. -/
+def CANON_MAX_MARK_AGE  : UInt64 := 150
+/-- v10 (council r6 #1, veto): the highest mark / feed price of a verified market, half of Core's `MAX_PRICE` (1e12): Core and the
+    adapter refuse a price above `MAX_PRICE` (SimpleOps.lean:197, OA:454, :833-834), so a verified price needs room to double before
+    the ceiling. `Activate` refuses above it (`markHeadroom` 1134); `UnverifyMark` clears `verified` once the mark passes it, before
+    the mark can reach the ceiling. -/
+def CANON_MAX_MARK      : UInt64 := 500_000_000_000
 /-- Core `maxMoveBps` (per-update clamp, SimpleOps.lean:211-215): 0 freezes the mark with OI open; Core allows up to 1500. -/
 def CANON_MIN_MOVE_BPS  : UInt64 := 2
 def CANON_MAX_MOVE_BPS  : UInt64 := 100
@@ -884,6 +926,27 @@ def withinStepU (p t mv : UInt64) : Bool := (if p ≥ t then p - t else t - p) �
 /-- v9 (r5 #1, veto): Core's step at `p` is nonzero even at the HALVED rate it uses for consecutive-slot cranks
     (`effMaxMove = mv >>> 1`, SimpleOps.lean:212-213, OracleAdapter.lean:656-657). -/
 def resolvedU (p mv : UInt64) : Bool := stepU p (mv >>> 1) ≥ 1
+/-- v10 (r6 #4): resolution WITH HEADROOM: Core's halved step at `p` is at least 2, so the price can halve before the step is 0
+    (THEOREM 22). `Activate` needs it at the mark and the feed; `UnverifyMark` clears `verified` once the mark loses it, while
+    the mark still moves (v9 cleared it only after the step was already 0). -/
+def headroomU (p mv : UInt64) : Bool := stepU p (mv >>> 1) ≥ 2
+/-- v10: the slots since the oracle last updated the Core mark, as Core measures it for Op 14 (SimpleOps.lean:276). -/
+def markAgeU (curSlot lastSlot : UInt64) : UInt64 := if curSlot ≥ lastSlot then curSlot - lastSlot else 0
+/-- v10 (council r6 root): the LIVE predicate of a verified market's Core state, symptom first: the market is ACTIVE, its mark was
+    updated within `lim` slots (`markAgeLimitU`: 150 adapter, relay below) (a mark that stops updating fails this whatever stopped it), it has room below the
+    ceiling (`CANON_MAX_MARK`) and resolution with headroom. `UnverifyMark` (Op 9) clears `verified` exactly when it is false;
+    `Activate` checks every clause (THEOREM 23 `activate_checks_live`); the client's `markLive` mirrors it. -/
+def markLiveU (st : UInt8) (p mv age lim : UInt64) : Bool :=
+  st == STATUS_ACTIVE && p ≤ CANON_MAX_MARK && mv ≤ CANON_MAX_MOVE_BPS && age ≤ lim && headroomU p mv
+/-- v10 (relay class): the mark-age limit of `markLiveU` by oracle class. The adapter class cranks every slot, so
+    `CANON_MAX_MARK_AGE`. FeedRelay legitimately refuses cranks while `dt < holdDt = maxStaleness - max(1, maxStaleness/8)`
+    (flat source before `minFundDt`, cap-limited holds; FeedRelay `gateRefuses`), and never refuses in `[holdDt, maxStaleness]`
+    (`relay_heartbeat_window`), so its limit is `maxStaleness - maxStaleness/16`: above `holdDt`, below Core's wind-down
+    (THEOREM 26 `relay_age_window`). -/
+def markAgeLimitU (cls : UInt8) (ms : UInt64) : UInt64 :=
+  if cls == 1 then ms - (ms >>> 4) else CANON_MAX_MARK_AGE
+/-- v10: `|x - y|` in `UInt64` (no underflow). -/
+def distU (x y : UInt64) : UInt64 := if x ≥ y then x - y else y - x
 /-- v9 (r5 #3): canonical EWMA terms of a verified market (`requireEwmaTerms`): pass-through, or
     `alpha ∈ [CANON_MIN_ALPHA_BPS, 10⁴]` with the outlier clamp off or `maxDev ∈ [CANON_MIN_DEV_BPS, 10⁴]` and
     `alpha · maxDev >= mv · 10⁴` (one crank's reach at the clamp covers a Core step). -/
@@ -951,9 +1014,87 @@ theorem resolvedU_iff (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm :
   have h1 : (1:UInt64).toNat = 1 := rfl
   rw [h1, Nat.le_div_iff_mul_le (by decide)]
 
-/-- THEOREM 18 (`synced_crank_lands_on_feed`): from a mark `Activate` accepts (`withinStepNat`), one crank at the full step
-    (a non-consecutive slot) lands exactly on the feed price `t` in Toly's crank model `clampedStepNat` (OracleAdapter.lean:161,
-    the step his `computeCrankStep` takes, OA:651-667). At a consecutive slot Core halves the step; THEOREM 19 still applies. -/
+/-- Lemma (v10): the runtime headroom check is `2 · 10⁴ <= p · ⌊mv / 2⌋`. -/
+theorem headroomU_iff (p mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) (hm : mv.toNat ≤ 10_000) :
+    headroomU p mv = true ↔ 20_000 ≤ p.toNat * (mv.toNat / 2) := by
+  unfold headroomU
+  have hsh : (mv >>> 1).toNat = mv.toNat / 2 := by
+    rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
+  have hs := stepU_toNat p (mv >>> 1) hp (by rw [hsh]; omega)
+  rw [hsh] at hs
+  rw [decide_eq_true_iff, ge_iff_le, UInt64.le_iff_toNat_le, hs]
+  have h2 : (2:UInt64).toNat = 2 := rfl
+  rw [h2, Nat.le_div_iff_mul_le (by decide)]
+
+/-- Lemma (v10): headroom implies resolution. -/
+theorem headroomU_resolved (p mv : UInt64) (h : headroomU p mv = true) : resolvedU p mv = true := by
+  unfold headroomU at h; unfold resolvedU
+  simp only [decide_eq_true_eq, ge_iff_le] at h ⊢
+  rw [UInt64.le_iff_toNat_le] at h ⊢
+  have e1 : (1:UInt64).toNat = 1 := rfl
+  have e2 : (2:UInt64).toNat = 2 := rfl
+  omega
+
+/-- THEOREM 22 (`headroom_keeps_resolution`, r6 #4): a mark with headroom (`2 · 10⁴ <= p · h`, `headroomU_iff`) keeps resolution
+    (`10⁴ <= q · h`, `resolvedU_iff`) at every price `q >= p / 2`: the price can halve before Core's halved step is 0, so
+    `UnverifyMark` (which fires once headroom is lost) can clear `verified` while the mark still moves. -/
+theorem headroom_keeps_resolution (p q h : Nat) (hh : 20_000 ≤ p * h) (hq : p ≤ 2 * q) : 10_000 ≤ q * h := by
+  have : p * h ≤ 2 * q * h := Nat.mul_le_mul_right h hq
+  rw [Nat.mul_assoc] at this; omega
+
+/-- Lemma (v10): `markAgeU` is the truncated slot difference `curSlot - lastSlot`. -/
+theorem markAgeU_toNat (c l : UInt64) : (markAgeU c l).toNat = c.toNat - l.toNat := by
+  unfold markAgeU
+  by_cases h : c ≥ l
+  · simp only [h, ite_true]; rw [UInt64.toNat_sub_of_le _ _ h]
+  · have h' : ¬ l.toNat ≤ c.toNat := fun hh => h (UInt64.le_iff_toNat_le.mpr hh)
+    simp only [h, ite_false]; show (0:UInt64).toNat = _; rw [show (0:UInt64).toNat = 0 from rfl]; omega
+
+/-- THEOREM 23 (`activate_checks_live`, council r6 root): the clauses `Activate` requires (Core status ACTIVE `mktNotActive`, mark at
+    most `CANON_MAX_MARK` `markHeadroom`, canonical `mv` `markTerms`, mark age at most the class limit `lim` (`markAgeLimitU`) `markStale`, headroom
+    `markResolution`) make `markLiveU` true: `Activate` never grants a label that `UnverifyMark` could clear in the same slot. -/
+theorem activate_checks_live (st : UInt8) (p mv age lim : UInt64) (hs : st = STATUS_ACTIVE) (hp : p ≤ CANON_MAX_MARK)
+    (hm : mv ≤ CANON_MAX_MOVE_BPS) (ha : age ≤ lim) (hh : headroomU p mv = true) :
+    markLiveU st p mv age lim = true := by
+  unfold markLiveU; simp [hs, hp, hm, ha, hh]
+
+/-- THEOREM 24 (`stale_not_live`, council r6 #1, #2, LOW #5): a mark not updated for more than its class limit `lim` slots is not live,
+    whatever the cause (feed above `MAX_PRICE`, confidence wider than the bound, stale feed, OI notional cap, relay halt), so
+    `UnverifyMark` clears `verified` (anyone may send it) and the client's `markLive` drops the label at once. -/
+theorem stale_not_live (st : UInt8) (p mv age lim : UInt64) (ha : lim < age) : markLiveU st p mv age lim = false := by
+  unfold markLiveU
+  have : ¬ age ≤ lim := fun h => absurd (UInt64.lt_of_lt_of_le ha h) (UInt64.lt_irrefl _)
+  simp [this]
+
+/-- THEOREM 25 (`ceiling_not_live`, council r6 #1, veto): a mark above `CANON_MAX_MARK` (half of Core's `MAX_PRICE`) is not live, so
+    `UnverifyMark` clears `verified` before the mark can reach the ceiling where Core and the adapter refuse every crank. -/
+theorem ceiling_not_live (st : UInt8) (p mv age lim : UInt64) (hp : CANON_MAX_MARK < p) : markLiveU st p mv age lim = false := by
+  unfold markLiveU
+  have : ¬ p ≤ CANON_MAX_MARK := fun h => absurd (UInt64.lt_of_lt_of_le hp h) (UInt64.lt_irrefl _)
+  simp [this]
+
+/-- THEOREM 26 (`relay_age_window`, v10 relay class): for a canonical `maxStaleness` (`[CANON_MIN_STALENESS, CANON_MAX_STALENESS]`),
+    the relay limit `ms - ms/16` is above FeedRelay's hold window `holdDtNat ms` (by at least 18 slots of keeper slack, so an
+    honest relay mark is never un-verifiable: a crank lands by `holdDt`) and below `ms` (by at least 18 slots, so `UnverifyMark`
+    can clear the label before Core's Op 14 wind-down at the frozen mark), and above any `minFundDt` the relay class accepts. -/
+theorem relay_age_window (ms fdt : Nat) (h1 : 300 ≤ ms) (h2 : ms ≤ 1_500) (hf : 2 * fdt ≤ ms) :
+    FeedRelay.holdDtNat ms + 18 ≤ ms - ms / 16 ∧ ms - ms / 16 + 18 ≤ ms ∧ fdt < ms - ms / 16 := by
+  unfold FeedRelay.holdDtNat
+  have hm : max 1 (ms / 8) = ms / 8 := by simp only [Nat.max_def]; split <;> omega
+  rw [hm]; omega
+
+/-- Lemma (v10): the relay-class limit is `ms - ms >>> 4` and the adapter-class limit is `CANON_MAX_MARK_AGE`. -/
+theorem markAgeLimitU_cases (cls : UInt8) (ms : UInt64) :
+    markAgeLimitU cls ms = (if cls = 1 then ms - (ms >>> 4) else CANON_MAX_MARK_AGE) := by
+  unfold markAgeLimitU; by_cases h : cls = 1 <;> simp [h]
+
+/-- THEOREM 18 (`synced_crank_lands_on_feed`): from a mark within one step of a target `t` (`withinStepNat`), one crank at the full
+    step (a non-consecutive slot) lands exactly on `t` in Toly's crank model `clampedStepNat` (OracleAdapter.lean:161, the step his
+    `computeCrankStep` takes, OA:651-667). At a consecutive slot Core halves the step; THEOREM 19 still applies.
+    v10 (council r6 #3): `t` is the price the crank TARGETS. With pass-through (alpha 0) that is the feed. With smoothing
+    (alpha > 0) it is the EWMA blend (OA:806-808), not the raw feed: v9's doc said "lands on the feed", which is false there.
+    `Activate` bounds a seeded EWMA to the feed's own published confidence (`|ewma - raw| <= conf`, and half a Core step), so the
+    target is within the feed's confidence interval and the gap at least halves per crank (THEOREM 21). -/
 theorem synced_crank_lands_on_feed (p t mv : Nat) (ht : 1 ≤ t) (h : withinStepNat p t mv) :
     (OracleAdapter.clampedStepNat p t mv).1 = t := by
   unfold withinStepNat at h; unfold OracleAdapter.clampedStepNat
@@ -1971,23 +2112,40 @@ def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
       mark cannot freeze with OI open (THEOREM 19); `UnverifyMark` (Op 9) withdraws `verified` if the mark later loses it;
     - v9 (r5 #2): a seeded EWMA within HALF a Core step of `rawBase` (`withinStepU` at `mv >> 1`; v8 allowed a full step, so a
       creator's `initEwma` could stand up to 1% off). Under the canonical terms each crank at least halves the rest (THEOREM 21),
-      so the EWMA is never behind Core's own clamp; exact equality would block re-activation on any live feed. -/
-@[noinline] def checkMarkSynced (mData : Ptr) (spot ewma rawBase : UInt64) : SolanaM Unit := do
+      so the EWMA is never behind Core's own clamp; exact equality would block re-activation on any live feed.
+    v10 (council r6): the clauses of `markLiveU` (THEOREM 23), so `Activate` grants only a label `UnverifyMark` keeps:
+    - resolution WITH HEADROOM at the mark and the feed (`headroomU`, halved step >= 2, `markResolution` 1132; r6 #4): the price
+      can halve before the step is 0 (THEOREM 22);
+    - room below the ceiling at the mark and the feed (`<= CANON_MAX_MARK`, `markHeadroom` 1134; r6 #1, veto);
+    - a live mark: the oracle updated it within `markAgeLimitU` slots (150; relay `ms - ms/16`) (`markStale` 1135; r6 root); honest flow
+      [Crank, Activate] gives age 0;
+    - a seeded EWMA also within the base leg's published confidence `conf` of `rawBase` (r6 #3): a creator's `initEwma` can sit
+      at most inside the feed's own uncertainty, so the crank target is too (THEOREM 18 doc); v9's half step let it pull a mark that
+      sat on the feed 25 bps off. -/
+@[noinline] def checkMarkSynced (mData : Ptr) (spot conf ewma rawBase curSlot lim : UInt64) : SolanaM Unit := do
   let mv ← loadU64 mData MktOff.maxMoveBps
   let p ← loadU64 mData MktOff.markPrice
   -- the theorems' bounds (Core keeps `mark <= MAX_PRICE`; `checkMarkTerms` already bounds mv)
   SolanaM.require (p <= MAX_PRICE && spot <= MAX_PRICE && mv <= CANON_MAX_MOVE_BPS) LErr.markOffFeed
   SolanaM.require (withinStepU p spot mv) LErr.markOffFeed
-  SolanaM.require (resolvedU p mv && resolvedU spot mv) LErr.markResolution
+  -- v10 (r6 #4): resolution with headroom (v9: `resolvedU`, the bare threshold)
+  SolanaM.require (headroomU p mv && headroomU spot mv) LErr.markResolution
+  -- v10 (r6 #1, veto): room below Core's MAX_PRICE
+  SolanaM.require (p <= CANON_MAX_MARK && spot <= CANON_MAX_MARK) LErr.markHeadroom
+  -- v10 (r6 root): the mark is live (the oracle's last update is recent; [Crank, Activate] gives age 0)
+  SolanaM.require (markAgeU curSlot (← loadU64 mData MktOff.lastOracleSlot) <= lim) LErr.markStale
   if ewma != 0 then
     SolanaM.require (rawBase <= MAX_PRICE && withinStepU rawBase ewma (mv >>> 1)) LErr.markOffFeed
+    -- v10 (r6 #3): and inside the feed's own confidence interval
+    SolanaM.require (distU rawBase ewma <= conf) LErr.markOffFeed
 
-/-- v8: one fresh registered leg reading, as the oracle's Crank parses it, with its confidence bound (`maxConfBps` of the price). -/
+/-- v8: one fresh registered leg reading, as the oracle's Crank parses it, with its confidence bound (`maxConfBps` of the price).
+    v10: returns the price and its confidence. -/
 @[noinline] def legSpot (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned : Bool)
-    (maxAge maxConfBps curSlot curTs : UInt64) : SolanaM UInt64 := do
+    (maxAge maxConfBps curSlot curTs : UInt64) : SolanaM (UInt64 × UInt64) := do
   let (p, c) ← OracleAdapter.parseOracleFeed feed keyPtr ownerPtr fidPtr ftype pinned false maxAge curSlot curTs
   SolanaM.require (c <= (← mulDiv64 p maxConfBps BPS_DEN)) LErr.markOffFeed
-  return p
+  return (p, c)
 
 /-- v7 (council r3 #3): the Core terms that move the mark of a verified market are canonical (both oracle classes):
     `maxStaleness ∈ [CANON_MIN_STALENESS, CANON_MAX_STALENESS]`, `maxMoveBps ∈ [CANON_MIN_MOVE_BPS, CANON_MAX_MOVE_BPS]`
@@ -2012,7 +2170,8 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
 /-- Toly OracleAdapter class (0). Bound to THIS market and Core, `mkt.oracleAuth == PDA["orac", adp, pdaBump]`, and
     (v6, council r2 #1) every term that decides the mark is canonical:
     - base leg and, with `FLAG_HAS_QUOTE`, the quote leg pass `checkOracleLeg` (Crank prices `base / quote`, OA:823-835);
-    - `maxFeedAge <= canonMaxAge`, `maxConfBps <= CANON_MAX_CONF_BPS`;
+    - `maxFeedAge <= canonMaxAge`, `maxConfBps <= CANON_MAX_CONF_BPS` (v10, r6 #2: `maxFeedAge == canonMaxAge`,
+      `maxConfBps >= CANON_MIN_CONF_BPS`);
     - no Hybrid After-Hours (it carries the stored EWMA, which the creator seeds at InitAdapter, while the feed is stale);
     - EWMA terms canonical (v6 also required `ewmaPrice == 0`; v8 replaced that with `checkMarkSynced`; v9: the EWMA is unseeded or
       within half a Core step of the live raw base, so a creator-chosen `initEwma` (OA:623, :631) cannot stand off the feed; a
@@ -2041,8 +2200,11 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
     checkOracleLeg cData g qIdx qType (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
       (aData + OracleAdapter.AdpOff.quoteFeedId) ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) qFeed
   let anyPyth := bType == OracleAdapter.FEED_PYTH_V2 || (hasQuote && qType == OracleAdapter.FEED_PYTH_V2)
-  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) <= canonMaxAge anyPyth) LErr.oracleTerms
-  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.oracleTerms
+  -- v10 (r6 #2): two-sided terms: the age bound is the canonical one, the confidence bound at least CANON_MIN_CONF_BPS (a creator's
+  -- tighter bound would let Activate pass on a tight print and then refuse every wider one, freezing the mark)
+  SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.maxFeedAge) == canonMaxAge anyPyth) LErr.oracleTerms
+  let mcb ← loadU64 aData OracleAdapter.AdpOff.maxConfBps
+  SolanaM.require (mcb >= CANON_MIN_CONF_BPS && mcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms
   SolanaM.require ((flags &&& OracleAdapter.FLAG_HYBRID_AH) == 0) LErr.oracleTerms
   let alpha ← loadU64 aData OracleAdapter.AdpOff.ewmaAlphaBps
   requireEwmaTerms alpha (← loadU64 aData OracleAdapter.AdpOff.ewmaMaxDevBps) (← loadU64 mData MktOff.maxMoveBps)
@@ -2052,17 +2214,17 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
   let maxAge ← loadU64 aData OracleAdapter.AdpOff.maxFeedAge
   let maxConf ← loadU64 aData OracleAdapter.AdpOff.maxConfBps
-  let baseP ← legSpot bFeed (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
+  let (baseP, baseC) ← legSpot bFeed (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
     (aData + OracleAdapter.AdpOff.feedId) bType ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) maxAge maxConf curSlot curTs
   let spot ← if hasQuote then do
-      let qP ← legSpot qFeed (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
+      let (qP, _) ← legSpot qFeed (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
         (aData + OracleAdapter.AdpOff.quoteFeedId) qType ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) maxAge maxConf curSlot curTs
       let r ← mulDiv64 baseP POS_SCALE qP
       SolanaM.require (r > 0 && r <= MAX_PRICE) LErr.markOffFeed
       pure r
     else pure baseP
   let ewma ← loadU64 aData OracleAdapter.AdpOff.ewmaPrice
-  checkMarkSynced mData spot (if alpha > 0 then ewma else 0) baseP
+  checkMarkSynced mData spot baseC (if alpha > 0 then ewma else 0) baseP curSlot (markAgeLimitU 0 0)
 
 /-- FeedRelay class (1): the market's `oracleAuth` is the PDA of a FeedRelay mode-1 cfg (FeedRelay.lean).
     The relay cfg must be owned by the pinned FeedRelay program, bound to THIS market instance and
@@ -2098,8 +2260,10 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   SolanaM.require ((← legState g sIdx (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner) sType
     (rData + FeedRelay.CfgOff.sourceFeedId) src) == 0) LErr.feedNotRegistered
   let age ← loadU64 rData FeedRelay.CfgOff.maxSourceAge
-  SolanaM.require (age >= 1 && age <= canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms
-  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.oracleTerms
+  -- v10 (r6 #2, relay sibling): two-sided terms, as the adapter class
+  SolanaM.require (age == canonMaxAge (sType == OracleAdapter.FEED_PYTH_V2)) LErr.oracleTerms
+  let rcb ← loadU64 rData FeedRelay.CfgOff.maxConfBps
+  SolanaM.require (rcb >= CANON_MIN_CONF_BPS && rcb <= CANON_MAX_CONF_BPS) LErr.oracleTerms
   requireEwmaTerms (← loadU64 rData FeedRelay.CfgOff.ewmaAlphaBps) (← loadU64 rData FeedRelay.CfgOff.ewmaMaxDevBps)
     (← loadU64 mData MktOff.maxMoveBps)
   let mult ← loadU64 rData FeedRelay.CfgOff.multBps
@@ -2110,11 +2274,12 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   -- v8 (r4 #1, veto): the mark (and a seeded relay EWMA) agree with the registered source now (FeedRelay Crank targets the
   -- smoothed source, read by Toly's parser with the relay's age / confidence terms)
   let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
-  let spot ← legSpot src (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner)
-    (rData + FeedRelay.CfgOff.sourceFeedId) sType true age (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs
+  let (spot, sConf) ← legSpot src (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner)
+    (rData + FeedRelay.CfgOff.sourceFeedId) sType true age rcb curSlot curTs
   let alpha ← loadU64 rData FeedRelay.CfgOff.ewmaAlphaBps
   let ewma ← loadU64 rData FeedRelay.CfgOff.ewmaPrice
-  checkMarkSynced mData spot (if alpha > 0 then ewma else 0) spot
+  checkMarkSynced mData spot sConf (if alpha > 0 then ewma else 0) spot curSlot
+    (markAgeLimitU 1 (← loadU64 mData MktOff.maxStaleness))
 
 /-- Op 3 (`Activate`): permissionless; marks a launched market `verified` once its two
     remaining birth roles are Toly's companions, bound to THIS market:
@@ -2131,6 +2296,9 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
     within half a Core step of the feed (crank, then Activate in the same transaction).
     v9 (council r5): the Core market is ACTIVE (`mktNotActive` 1133), Core's halved clamp step is nonzero at the mark and the feed
     (`markResolution` 1132), a seeded EWMA is within half a Core step of the raw feed, and EWMA terms meet `ewmaTermsU`.
+    v10 (council r6): every clause of `markLiveU` (THEOREM 23): resolution headroom at the mark and the feed (1132), both at most
+    `CANON_MAX_MARK` (`markHeadroom` 1134), the mark updated within its class limit `markAgeLimitU` (`markStale` 1135); two-sided oracle
+    terms (age = 60 s, conf in [50, 200] bps); a seeded EWMA also within the feed's confidence.
     Accounts (7 or 8): `0. cfg`, `1. mrec (W)`, `2. mkt`, `3. adapterCfg`, `4. bufPool`, v7: `5. registry`, `6. baseFeed`
     (the adapter's feed account, or the relay's source account), `7. quoteFeed` (only for an adapter with a quote leg).
     Ix data (3 B): `[3, baseIdx:u8, quoteIdx:u8]` (registry entry indexes). -/
@@ -2412,6 +2580,9 @@ def handleUnverify (input : Ptr) : SolanaM Unit := do
 /-- Op 9 (`UnverifyMark`, v9, permissionless; council r5 #1): clears `record.verified` once the market's Core state no longer meets
     `Activate`'s state rules: Core's halved clamp step at the mark is 0 (`resolvedU` false: with OI open the mark would freeze), or
     the Core market is not ACTIVE. Refused `stillValid` while both hold. A later `Activate` re-checks everything.
+    v10 (council r6 root): the rule is `markLiveU`, symptom first: also once the mark has not been updated for more than
+    its class limit `markAgeLimitU` slots (150 adapter; relay `ms - ms/16`, THEOREM 26; THEOREM 24: any refused crank, whatever its cause), once the mark is above `CANON_MAX_MARK`
+    (THEOREM 25: before the MAX_PRICE ceiling), and once it loses resolution headroom (THEOREM 22: while it still moves).
     Accounts (3): `0. cfg`, `1. mrec (W)`, `2. mkt`. Ix data: `[9]`. Event `EVT_UNVERIFY (marketId, 255, status, mark)`. -/
 def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -2433,7 +2604,9 @@ def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
   let p  ← loadU64 mData MktOff.markPrice
   let mv ← loadU64 mData MktOff.maxMoveBps
   let st ← loadU8 mData MktOff.status
-  let live := st == STATUS_ACTIVE && p <= MAX_PRICE && mv <= CANON_MAX_MOVE_BPS && resolvedU p mv
+  let age := markAgeU (← getSlot) (← loadU64 mData MktOff.lastOracleSlot)
+  let lim := markAgeLimitU (← loadU8 rData RecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness)
+  let live := markLiveU st p mv age lim
   SolanaM.require (!live) LErr.stillValid
   storeU8 rData RecOff.verified 0
   log64 EVT_UNVERIFY (← loadU64 rData RecOff.marketId) 255 st.toUInt64 p

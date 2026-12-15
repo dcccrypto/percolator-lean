@@ -1,5 +1,11 @@
 /**
- * Client for Companions.Launcher v9 (percolator_launcher.so): instruction builders + account parsers.
+ * Client for Companions.Launcher v10 (percolator_launcher.so): instruction builders + account parsers.
+ * v10 (council lean-launcher-r6): one liveness rule for Activate, unverifyMark (op 9) and isOurMarket (`markLive`): Core ACTIVE, the mark
+ * updated by its oracle within markAgeLimit (150 slots for the adapter class; maxStaleness - maxStaleness/16 for the FeedRelay class,
+ * above FeedRelay's own hold window), the mark <= CANON_LIVE.maxMark (5e11), resolution headroom (halved step
+ * >= 2). Activate refuses 1134 markHeadroom / 1135 markStale; oracle terms are two-sided (maxFeedAge / maxSourceAge == 60 s, maxConfBps in
+ * [50, 200]); a seeded EWMA must also be within the feed's confidence. `isOurMarket` needs `curSlot`. Keepers must crank a verified market
+ * at least every 150 slots (relay class: within its limit) to keep the label (anyone may unverifyMark after that; re-activation is [crank, activate]).
  * v9 (council lean-launcher-r5): Activate also needs clamp resolution (Core's halved step `mark * (maxMoveBps >> 1) / 1e4 >= 1` at the
  * mark and the feed, 1132 markResolution), a Core market ACTIVE (1133 mktNotActive), a seeded EWMA within half a Core step of the feed, and EWMA terms
  * alpha >= 5000 with alpha * maxDev >= maxMoveBps * 1e4 (or the clamp off). `unverifyMark` (op 9, permissionless) clears `verified`
@@ -44,7 +50,7 @@ export const FEED_TYPE = { pyth: 1, chainlink: 2, switchboard: 3 } as const;
 export const MARKET_RECORD_SIZE = 272;
 export const MARKET_RECORD_SIZE_V5 = 264;
 export const MARKET_RECORD_SIZE_V3 = 256;
-export const LAUNCHER_VERSION = 9;
+export const LAUNCHER_VERSION = 10;
 /** v8: live LP shares a bound vault needs before the LP leg pays it (100 x the 1,000 dead shares). */
 export const LP_MIN_LIVE_SHARES = 100_000n;
 /** Pyth push oracle (writes the price-feed PDAs) and receiver (owns them): the same ids on devnet and mainnet. */
@@ -64,7 +70,7 @@ export const LP_LOCKUP_FLOOR = 150n;
 /** v6 default LP drip window (slots, ~1 h); the cfg value must be in [minLpLockup, 216000]. */
 export const LP_DRIP_DEFAULT = 9000n;
 /** v6 canonical oracle terms of a verified market (Launcher.lean CANON_*). */
-export const CANON = { maxAgeSecs: 60n, maxAgeSlots: 150n, maxConfBps: 200n, minAlphaBps: 5000n, minDevBps: 10n,
+export const CANON = { maxAgeSecs: 60n, maxAgeSlots: 150n, maxConfBps: 200n, /** v10 (r6 #2) */ minConfBps: 50n, minAlphaBps: 5000n, minDevBps: 10n,
   minMultBps: 5000n, maxMultBps: 20000n, minFundDt: 1n, maxFundDt: 600n } as const;
 export const BPF_UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 export const ORACLE_CLASS = { oracleAdapter: 0, feedRelay: 1 } as const;
@@ -76,8 +82,10 @@ export const LERR = {
   vaultAlreadyBound: 916, badVault: 917, gateMismatch: 918, notAuthorized: 919, badRelay: 913,
   oracleTerms: 1090, feedNotPinned: 1091, badVersion: 1092, vaultEmpty: 1093,
   feedNotRegistered: 1094, markTerms: 1095, badRegistry: 1096, stillValid: 1097, deadShares: 1098, notPushFeed: 1099,
-  markOffFeed: 1130, notPinnable: 1131, markResolution: 1132, mktNotActive: 1133,
+  markOffFeed: 1130, notPinnable: 1131, markResolution: 1132, mktNotActive: 1133, markHeadroom: 1134, markStale: 1135,
 } as const;
+/** v10 (council lean-launcher-r6) liveness terms of a verified mark (Launcher.lean CANON_MAX_MARK_AGE / CANON_MAX_MARK). */
+export const CANON_LIVE = { maxMarkAge: 150n, maxMark: 500_000_000_000n } as const;
 /** Pyth push-oracle price-feed PDA [shard u16 LE, feed_id] (Toly percolator-cli src/lean/pyth.ts:63-66). */
 export function derivePushFeed(pushProg: PublicKey, shard: number, feedId: Buffer): [PublicKey, number] {
   const s = Buffer.alloc(2); s.writeUInt16LE(shard, 0);
@@ -212,12 +220,31 @@ export function unverify(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; 
   return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.record), r(a.oracleCfg), r(a.registry), ...a.legs.map((l) => r(l.feed))],
     data: Buffer.from([7, a.legs[0].idx, a.legs[1]?.idx ?? 0]) });
 }
-/** v9 Op 9 (permissionless): clear record.verified once the market's mark has lost clamp resolution or the market is not ACTIVE. */
+/** v9 Op 9 (permissionless): clear record.verified once the market's mark has lost clamp resolution or the market is not ACTIVE.
+ *  v10: once `markLive` fails (also: mark not updated for 150 slots, above 5e11, or without resolution headroom). */
 export function unverifyMark(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey }) {
   return new TransactionInstruction({ programId: lp, keys: [r(a.cfg), w(a.record), r(a.market)], data: Buffer.from([9]) });
 }
 /** v9: Core's clamp step at `mark` is nonzero at the halved (consecutive-slot) rate (Launcher.lean `resolvedU`). */
 export function markResolved(mark: bigint, maxMoveBps: bigint): boolean { return (mark * (maxMoveBps >> 1n)) / 10_000n >= 1n; }
+/** v10 (r6 #4): resolution with headroom, halved step >= 2 (Launcher.lean `headroomU`). */
+export function markHeadroomOk(mark: bigint, maxMoveBps: bigint): boolean { return (mark * (maxMoveBps >> 1n)) / 10_000n >= 2n; }
+/** v10 (relay class): Launcher.lean `markAgeLimitU`: CANON_LIVE.maxMarkAge (150) for the adapter class; for the FeedRelay class
+ *  (oracleClass 1) `maxStaleness - maxStaleness/16`, above FeedRelay's hold window `maxStaleness - maxStaleness/8` (THEOREM 26). */
+export function markAgeLimit(oracleClass: number, maxStaleness: bigint): bigint {
+  return oracleClass === 1 ? maxStaleness - (maxStaleness >> 4n) : CANON_LIVE.maxMarkAge;
+}
+/** v10 (r6 root): Launcher.lean `markLiveU`, the rule UnverifyMark (Op 9) enforces: ACTIVE, mark updated within CANON_LIVE.maxMarkAge
+ *  slots, mark <= CANON_LIVE.maxMark, canonical maxMoveBps, resolution with headroom. Returns the failing clause or null. */
+export function markLive(status: number, mark: bigint, maxMoveBps: bigint, curSlot: bigint, lastOracleSlot: bigint, oracleClass = 0, maxStaleness = 0n): string | null {
+  const age = curSlot >= lastOracleSlot ? curSlot - lastOracleSlot : 0n, lim = markAgeLimit(oracleClass, maxStaleness);
+  if (status !== 0) return `Core market status ${status} is not ACTIVE`;
+  if (age > lim) return `mark not updated for ${age} slots (> ${lim}): the oracle's cranks stopped landing`;
+  if (mark > CANON_LIVE.maxMark) return `mark ${mark} above ${CANON_LIVE.maxMark} (no room below Core's MAX_PRICE)`;
+  if (maxMoveBps > CANON_MARK.maxMoveBps) return `maxMoveBps ${maxMoveBps} above canonical`;
+  if (!markHeadroomOk(mark, maxMoveBps)) return "mark lost clamp-resolution headroom (Core's halved step < 2)";
+  return null;
+}
 /** v9: a seeded EWMA terms check as Activate runs it (Launcher.lean `ewmaTermsU`). */
 export function ewmaTermsOk(alpha: bigint, maxDev: bigint, maxMoveBps: bigint): boolean {
   return alpha === 0n || (alpha >= CANON.minAlphaBps && alpha <= 10_000n && (maxDev === 0n || (maxDev >= CANON.minDevBps && maxDev <= 10_000n && alpha * maxDev >= maxMoveBps * 10_000n)));
@@ -261,12 +288,15 @@ export function parseMarketRecord(b: Buffer) {
  * Pass the record, its cfg's FeedRegistry and the record's oracle cfg (record.adapterCfg) account data.
  * v9 (council lean-launcher-r5 #1): also the Core market data: ours only while the market is ACTIVE and its mark keeps clamp
  * resolution (`markResolved`), the state `unverifyMark` would otherwise clear.
+ * v10 (council lean-launcher-r6): ours only while `markLive` holds at `curSlot` (the current cluster slot): the mark was updated within
+ * 150 slots, is at most 5e11 E6 and keeps resolution headroom; the label drops at once when the mark stops updating, whatever stopped it.
  */
 export function isOurMarket(a: {
   recordOwner: PublicKey; recordData: Buffer; market: PublicKey; launcherId: PublicKey; canonicalCfgs: PublicKey[];
   /** the cfg's FeedRegistry account data (cfg.feedRegistry) */ registryData?: Buffer;
   /** record.adapterCfg account data: an OracleAdapter cfg (class 0) or a FeedRelay cfg (class 1) */ oracleCfgData?: Buffer;
   /** v9: the Core market account data (record.market): status and mark resolution */ marketData?: Buffer;
+  /** v10: the current cluster slot (getSlot), for the mark's age */ curSlot?: bigint;
 }): { ours: boolean; launchedByUs: boolean; verified: boolean; listable: boolean; why?: string } {
   const no = (why: string, launchedByUs = false, verified = false) => ({ ours: false, launchedByUs, verified, listable: false, why });
   if (!a.recordOwner.equals(a.launcherId)) return no("record not owned by our launcher program");
@@ -289,9 +319,10 @@ export function isOurMarket(a: {
   if (!a.marketData) return no("verified, but market data not supplied: mark resolution unknown", true, true);
   const m = a.marketData;
   if (m.length < 168 || m.readUInt32LE(0) !== MKT_MAGIC) return no("not a Core market", true, true);
-  if (m[4] !== 0) return no(`Core market status ${m[4]} is not ACTIVE: unverified in effect (send unverifyMark)`, true, true);
-  if (!markResolved(m.readBigUInt64LE(80), m.readBigUInt64LE(160))) return no("mark below clamp resolution (Core's step is 0): unverified in effect (send unverifyMark)", true, true);
+  if (a.curSlot === undefined) return no("verified, but the current slot was not supplied: mark age unknown", true, true);
+  const why = markLive(m[4], m.readBigUInt64LE(80), m.readBigUInt64LE(160), a.curSlot, m.readBigUInt64LE(88), rec.oracleClass, m.readBigUInt64LE(112));
+  if (why) return no(`${why}: unverified in effect (send unverifyMark)`, true, true);
   return { ours: true, launchedByUs: true, verified: true, listable: true };
 }
-/** Core Market magic "MKTP" (u32 LE @0); status u8 @4, markPrice u64 @80, maxMoveBps u64 @160 (percolator-cli constants.ts MktOff). */
+/** Core Market magic "MKTP" (u32 LE @0); status u8 @4, markPrice u64 @80, lastOracleSlot u64 @88, maxMoveBps u64 @160 (percolator-cli constants.ts MktOff). */
 const MKT_MAGIC = 0x50544b4d;

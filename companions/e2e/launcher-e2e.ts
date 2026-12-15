@@ -268,7 +268,7 @@ async function main() {
   check("L1.oracle-pinned-at-birth", r0.adapterCfg.equals(L.adp.publicKey) && r0.oracleClass === 0, `record.adapterCfg = ${r0.adapterCfg.toBase58().slice(0, 8)}… (want the launch's adapter cfg ${L.adp.publicKey.toBase58().slice(0, 8)}…), oracleClass ${r0.oracleClass}`);
   /** v8 (r4 #3): the client label, with the registry + oracle cfg data it needs */
   const labelOf = async (rec: PublicKey, mkt: PublicKey, adp: PublicKey, cfgs: PublicKey[] = [cfg.kp.publicKey]) => { const ri = await conn.getAccountInfo(rec, "confirmed");
-    return isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: mkt, launcherId: LP, canonicalCfgs: cfgs, registryData: await acct(cfg.reg.publicKey), oracleCfgData: (await acct(adp)) ?? Buffer.alloc(0), marketData: await acct(mkt) }); };
+    return isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: mkt, launcherId: LP, canonicalCfgs: cfgs, registryData: await acct(cfg.reg.publicKey), oracleCfgData: (await acct(adp)) ?? Buffer.alloc(0), marketData: await acct(mkt), curSlot: (await acct(SYSVAR_CLOCK_PUBKEY)).readBigUInt64LE(0) }); };
   { const l = await labelOf(REC, MKT, L.adp.publicKey);
     check("L1.client-unverified-not-ours", !l.ours && !l.listable && l.launchedByUs, `isOurMarket before Activate: ours ${l.ours}, listable ${l.listable}, launchedByUs ${l.launchedByUs} (${l.why})`); }
   check("L1.cfg-count", parseLauncherCfg(await acct(cfg.kp.publicKey)).marketCount === 1n, "cfg.marketCount == 1");

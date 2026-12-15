@@ -15,7 +15,9 @@
  *   ST (r5 LOW): Activate refuses a WINDDOWN market; UnverifyMark clears a verified market that wound down.
  *   C  (client): isOurMarket drops ours once the mark lost resolution or the market is not ACTIVE.
  * Rows marked [v9-only] test a guard of the new Op 9 (mutant kill rows); on v8 they print SKIP and are not RED evidence.
- * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON) + LAUNCHER_V=8|9 (default 9).
+ * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON) + LAUNCHER_V=8|9|10 (default 10).
+ * v10 (council lean-launcher-r6 #4): Activate needs resolution HEADROOM (halved step >= 2), so the Z6 edge control moves from 10000 to
+ * 20000 E6 at maxMoveBps 2 on v10 (10000 is now refused, launcher-findings6 R1); every other row is unchanged.
  */
 import fs from "node:fs";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
@@ -29,12 +31,13 @@ import {
   LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, distribute, activate, bindVault, unverify, retireFeed,
   parseMarketRecord, parseFeedRegistry, LaunchParams, FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, refreshFeed, PYTH_PUSH_PROGRAM, PYTH_RECEIVER, PYTH_DEVNET_FEEDS,
 } from "../client/launcher.js";
-import * as clientV9 from "../client/launcher.js";
+import * as clientV10 from "../client/launcher.js";
+import * as clientV9 from "./legacy/launcher-client-v9.js";
 import * as clientV8 from "./legacy/launcher-client-v8.js";
 import { mockPythBytes } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
-const LV = process.env.LAUNCHER_V === "8" ? 8 : 9;
-const CL: any = LV === 9 ? clientV9 : clientV8; // the client reviewed with each ELF (isOurMarket rows)
+const LV = process.env.LAUNCHER_V === "8" ? 8 : process.env.LAUNCHER_V === "9" ? 9 : 10;
+const CL: any = LV === 10 ? clientV10 : LV === 9 ? clientV9 : clientV8; // the client reviewed with each ELF (isOurMarket rows)
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
@@ -141,7 +144,7 @@ async function main() {
   const mk = async (T: Mk) => parseMarket(await acct(T.MKT));
   const label = async (T: Mk) => { const ri = await conn.getAccountInfo(T.REC, "confirmed");
     return CL.isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: T.MKT, launcherId: LP, canonicalCfgs: [CFG], registryData: await acct(REG),
-      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT) }); };
+      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), curSlot: (await clockNow()).slot }); };
   const alice = Keypair.generate(), bob = Keypair.generate();
   const [aliceTok, bobTok] = [await tokFor(alice.publicKey), await tokFor(bob.publicKey)];
   for (const t of [aliceTok, bobTok]) await mintTo(conn, funder, MINT, t, funder, 40_000_000_000n, [], { commitment: "confirmed" });
@@ -155,7 +158,7 @@ async function main() {
   /** a crank at least 3 slots after the last one (Core's full step, not the consecutive-slot half step), feed re-stamped fresh */
   const crankLater = async (T: Mk) => { const m = await mk(T); await waitSlot(m.lastOracleSlot + 3n); await setPx(SOL, pythE6(SOL.last!)); return trySend([crankIx(T)], []); };
   const offBps = (mark: bigint, px: bigint) => ((mark > px ? mark - px : px - mark) * 10_000n) / px;
-  const v9only = (id: string) => { if (LV !== 9) { console.log(`SKIP ${id}: [v9-only] guard of Op 9 (absent on v8; not RED evidence)`); return false; } return true; };
+  const v9only = (id: string) => { if (LV < 9) { console.log(`SKIP ${id}: [v9-only] guard of Op 9 (absent on v8; not RED evidence)`); return false; } return true; };
 
   // ST markets first (they need maxStaleness = 300 slots of oracle silence before Op 14 can wind them down; the other rows run meanwhile)
   const stTerms = { ...base, maxStaleness: 300n };
@@ -186,7 +189,8 @@ async function main() {
   await zRow("Z1.freeze-1500-move2-refused", 1_500n, 2n, [1_650n, 3_000n, 750n], true, "veto row: $0.0015 at the minimum canonical maxMoveBps");
   await zRow("Z3.freeze-1500-move6-refused", 1_500n, 6n, [3_000n], true, "threshold row: step 1500*6/1e4 = 0");
   await zRow("Z5.halved-7000-move2-refused", 7_000n, 2n, [7_700n], true, "LOW band [5000, 10000): full step 1, consecutive-slot step 0");
-  await zRow("Z6.edge-10000-move2-moves", 10_000n, 2n, [11_000n], false, "edge control: halved step exactly 1");
+  if (LV >= 10) await zRow("Z6.edge-20000-move2-moves", 20_000n, 2n, [22_000n], false, "edge control (v10 headroom): halved step exactly 2");
+  else await zRow("Z6.edge-10000-move2-moves", 10_000n, 2n, [11_000n], false, "edge control: halved step exactly 1");
 
   // ---------------- UM (r5 #1): a verified market whose mark falls below resolution is un-verified by anyone
   { await setPx(SOL, 20_000n); const T = await mkLaunch(withPrice({ ...base, maxMoveBps: 2n }, 20_000n)); await setupOracle(T); await setPx(SOL, 20_000n);

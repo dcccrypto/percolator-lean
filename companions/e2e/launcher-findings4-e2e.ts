@@ -257,7 +257,7 @@ async function main() {
     // C rows on M0 (verified, live) vs this one after retirement (before Unverify)
     const recInfo = async (X: Mk) => conn.getAccountInfo(X.REC, "confirmed");
     const label = async (X: Mk) => { const ri = await recInfo(X); return (CL.isOurMarket as any)({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: X.MKT, launcherId: LP, canonicalCfgs: [CFG],
-      registryData: await acct(REG), oracleCfgData: await acct(X.adp.publicKey), marketData: await acct(X.MKT) }); };
+      registryData: await acct(REG), oracleCfgData: await acct(X.adp.publicKey), marketData: await acct(X.MKT), curSlot: (await clockNow()).slot }); };
     { const l = await label(M0); check("C2.verified-live-is-ours", l.ours === true, `verified market on a live entry: ours ${l.ours}`); }
     await send([retireFeed(LP, { cfg: CFG, registry: REG, protocolOwner: protocolOwner.publicKey, idx: 0 })], [protocolOwner]);
     { const l = await label(T); check("C3.retired-leg-not-ours-before-unverify", l.ours === false && (await verifiedOf(T)) === 1, `entry 0 retired, record still verified ${await verifiedOf(T)} (nobody sent Unverify): isOurMarket ours ${l.ours} (want false) ${l.why ?? ""}`); }

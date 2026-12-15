@@ -25,8 +25,8 @@ import {
   withGatePin, withGate, parseGateCfg, parsePermit, Caps,
 } from "../client/betagate.js";
 
-const LV = process.env.LAUNCHER_V === "2" ? 2 : ["5", "6", "7", "8", "9"].includes(process.env.LAUNCHER_V ?? "") ? 5 : 3; // 5 = the live client (v7 since council lean-launcher-r3)
-const V7 = ["7", "8", "9"].includes(process.env.LAUNCHER_V ?? ""); // v7/v8/v9 InitLauncher: + FeedRegistry account (11 accounts, 264 B data)
+const LV = process.env.LAUNCHER_V === "2" ? 2 : ["5", "6", "7", "8", "9", "10"].includes(process.env.LAUNCHER_V ?? "") ? 5 : 3; // 5 = the live client (v7 since council lean-launcher-r3)
+const V7 = ["7", "8", "9", "10"].includes(process.env.LAUNCHER_V ?? ""); // v7/v8/v9 InitLauncher: + FeedRegistry account (11 accounts, 264 B data)
 const LC: any = LV === 2 ? LC2 : LV === 5 ? LC5 : LC3;
 const { LAUNCHER_CFG_SIZE, MARKET_RECORD_SIZE, deriveSplitPda, initLauncher, launchMarket, parseLauncherCfg, parseMarketRecord } = LC;
 type LaunchParams = LC3.LaunchParams;

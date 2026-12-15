@@ -25,7 +25,7 @@ import { LEAN_CODE, oracleFundingNetE6, oracleFundingCapE6 } from "../../work/pe
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
 import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import {
-  LAUNCHER_CFG_SIZE_V7, LAUNCHER_CFG_SIZE_V6, FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, activate, parseLauncherCfg, parseMarketRecord, LaunchParams,
+  LAUNCHER_CFG_SIZE_V7, LAUNCHER_CFG_SIZE_V6, FEED_REGISTRY_SIZE, derivePushFeed, registerFeed, MARKET_RECORD_SIZE, LERR, deriveSplitPda, initLauncher, launchMarket, activate, parseLauncherCfg, parseMarketRecord, LaunchParams, markLive, markAgeLimit,
 } from "../client/launcher.js";
 import { RELAY_CFG_SIZE, RERR, SOURCE_PYTH_V2, initRelay, setHalt, crank, deriveRelayPda, parseRelayCfg, initRoot, registerSource } from "../client/feedrelay.js";
 
@@ -72,9 +72,9 @@ const slotNow = async () => BigInt(await conn.getSlot("confirmed"));
 async function waitUntilSlot(target: bigint) { while ((await slotNow()) < target) await sleep(150); }
 
 const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
-async function writeSource(src: PublicKey, priceE6: bigint) {
+async function writeSource(src: PublicKey, priceE6: bigint, confBps = 4n) {
   const { slot, unixTs } = await clusterClock(conn);
-  await localSetFeed(conn, src, mockPythBytes({ authority: funder.publicKey, feedId: FEED_ID.toString("hex"), priceE6, confE6: (priceE6 * 4n) / 10_000n, publishTime: unixTs, postedSlot: slot - 1n }));
+  await localSetFeed(conn, src, mockPythBytes({ authority: funder.publicKey, feedId: FEED_ID.toString("hex"), priceE6, confE6: (priceE6 * confBps) / 10_000n, publishTime: unixTs, postedSlot: slot - 1n }));
 }
 const PREM_ZERO = 1n << 62n;
 const packFund = (dead: bigint, base: bigint, cap: bigint, decay = 0n) => base | (dead << 16n) | (cap << 32n) | (decay << 48n);
@@ -120,6 +120,7 @@ async function main() {
     SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: stranger.publicKey, lamports: 50_000_000 })), [funder], { commitment: "confirmed" });
   const MIN_FEE = 5n;
   // v7: each cfg has its own FeedRegistry; the relay source is the push-oracle PDA [shard 0, BTC feed id] of a stand-in push program
+  const LV = Number(process.env.LAUNCHER_V ?? "10");
   const V7 = process.env.LAUNCHER_V !== "6", MOCK_PUSH = Keypair.generate().publicKey;
   const [SRC, SRC_BUMP] = derivePushFeed(MOCK_PUSH, 0, FEED_ID);
   const REGS = new Map<string, PublicKey>();
@@ -198,6 +199,9 @@ async function main() {
     ["RB5.conf-5000bps", { maxConfBps: 5000n }, "maxConfBps 5000 > 200"],
     ["RB6.ewma-alpha-1bps", { ewmaAlphaBps: 1n }, "EWMA alpha 1 bps < 5000 (v9; 100 before)"],
     ["RB8.ewma-v8-floors", { ewmaAlphaBps: 100n, ewmaMaxDevBps: 10n }, "EWMA alpha 100 / maxDev 10 (v8 floors: 10 ppm per crank; v9 needs alpha >= 5000 and alpha * maxDev >= maxMoveBps * 1e4, council r5 #3)"],
+    // launcher v10 (council r6 #2, relay sibling): two-sided terms (a creator's tighter bound refuses later cranks, freezing the mark)
+    ["RB9.conf-3bps", { maxConfBps: 3n }, "maxConfBps 3 < CANON_MIN_CONF_BPS 50 (r6 #2: Activate on a tight print, then every wider print refused)"],
+    ["RB10.source-age-5s", { maxSourceAge: 5n }, "maxSourceAge 5 s != the canonical 60 s (r6 #2 sibling)"],
     ["RB7.min-fund-dt-above-half-staleness", { minFundDt: 400n }, `minFundDt 400 > market maxStaleness ${MP.maxStaleness} / 2 (r3 #9: FeedRelay's own bound; v6 only required < maxStaleness)`],
   ] as [string, Partial<RelayTerms>, string][]) {
     // RB2: the r1-fixed FeedRelay (8eb83fd0) already refuses minFundDt > maxStaleness/2 at InitRelay (963), so that cfg is
@@ -208,7 +212,11 @@ async function main() {
     const X = await mkRelayMarket({ terms: raw ? {} : terms }); await send(X.launchIxs, X.launchSigners); await send([X.init, X.pool], [X.relay.kp]);
     if (raw) { const ai = await conn.getAccountInfo(X.RELAY, "confirmed"); const d = Buffer.from(ai!.data); d.writeBigUInt64LE(terms.minFundDt!, RELAY_OFF_MIN_FUND_DT);
       await setRawAccount(X.RELAY, RP, d, ai!.lamports); }
+    // launcher v10 rows: a FRESH, TIGHT print (2 bps conf, published now) that the creator's own terms accept, so the row tests the
+    // launcher's term check and not the print (v9 lands these)
+    if (id.startsWith("RB9.") || id.startsWith("RB10.")) await writeSource(src.publicKey, 100_000_000n, 2n);
     await expectFail(id, [actIx(X, X.RELAY)], [], LERR.oracleTerms, `relay ${why}${raw ? " (cfg written in place)" : ""}`);
+    if (id.startsWith("RB9.") || id.startsWith("RB10.")) await writeSource(src.publicKey, 100_000_000n);
   }
   { // RS1 (council r5 LOW: Launcher.lean relay non-Pyth refusal had no row): a relay cfg whose source type is Switchboard (cfg written in
     // place: the launcher must refuse it whatever relay build wrote it) is refused notPinnable before the registry check
@@ -282,9 +290,38 @@ async function main() {
   const lastBefore = parseMarket(await acct(M.MKT)).lastOracleSlot;
   await expectFail("H1.crank-refused-while-halted", [crankIx()], [], RERR.halted, "launched market halted by the protocol key: Crank refused, Core's mark ages");
   check("H1.core-untouched", parseMarket(await acct(M.MKT)).lastOracleSlot === lastBefore, `lastOracleSlot unchanged ${lastBefore}`);
+  // RH (launcher v10, council r6 LOW #5 + root): a halted relay stops the mark; once it is older than the relay-class limit
+  // (maxStaleness - maxStaleness/16; adapter class 150) anyone clears `verified` with UnverifyMark (Op 9); v9 kept the label (Op 9 read only resolution and status)
+  const umIx = () => new TransactionInstruction({ programId: LP, keys: [{ pubkey: LCFG, isSigner: false, isWritable: false }, { pubkey: M.REC, isSigner: false, isWritable: true },
+    { pubkey: M.MKT, isSigner: false, isWritable: false }], data: Buffer.from([9]) });
+  if (V7) {
+    const vH = parseMarketRecord(await acct(M.REC)).verified;
+    const e0 = await trySend([umIx()], []);
+    const code = (e: string | null) => e === null ? "ok" : `refused ${/0x([0-9a-f]+)/i.exec(e)?.[1] ? parseInt(/0x([0-9a-f]+)/i.exec(e)![1], 16) : e.slice(0, 60)}`;
+    const waitPast = async (s: bigint) => { for (let i = 0; i < 5000 && (await clusterClock(conn)).slot <= s; i++) await new Promise((r) => setTimeout(r, 400)); };
+    // the relay-class limit (Launcher.lean markAgeLimitU, THEOREM 26): maxStaleness - maxStaleness/16, above FeedRelay's own hold
+    // window maxStaleness - maxStaleness/8 (an honest relay may refuse cranks that long), below Core's Op 14 wind-down
+    const lim = markAgeLimit(1, MP.maxStaleness);
+    if (LV >= 10) { // RH0 (v10 guard): past 150 slots but inside the relay limit, the label stays (a flat 150 would strip honest relay holds)
+      await waitPast(lastBefore + 200n);
+      const em = await trySend([umIx()], []); const vM = parseMarketRecord(await acct(M.REC)).verified;
+      const md = await acct(M.MKT), cs = (await clusterClock(conn)).slot;
+      const why = markLive(md[4], md.readBigUInt64LE(80), md.readBigUInt64LE(160), cs, md.readBigUInt64LE(88), 1, md.readBigUInt64LE(112));
+      check("RH0.relay-hold-past-150-keeps-label", em !== null && code(em) === "refused 1097" && vM === 2 && why === null,
+        `relay mark not updated for ${cs - lastBefore} slots (> 150, <= relay limit ${lim}): UnverifyMark ${code(em)} (want 1097 stillValid), verified ${vM} (want 2), client markLive ${why ?? "live"} (want live)`);
+    }
+    await waitPast(lastBefore + lim + 2n);
+    const e1 = await trySend([umIx()], []); const vA = parseMarketRecord(await acct(M.REC)).verified;
+    check("RH1.unverify-halted-relay-after-mark-age", vH === 2 && e0 !== null && vA === 0,
+      `verified relay market (${vH}) halted at slot ${lastBefore}: UnverifyMark at once ${code(e0)} (want refused: not stale yet); after > ${lim} slots (the relay limit) of a halted crank: ${code(e1)} -> verified ${vA} (want 0)`);
+  }
   await send([setHalt(RP, { cfg: M.RELAY, guardian: protocolOwner.publicKey, halt: false })], [protocolOwner]);
+  await writeSource(src.publicKey, 100_000_000n); // a fresh print: the RH wait (past the relay limit) outlasts the 60 s source age
   await send([crankIx()], []);
   check("H2.unhalt-resumes", parseMarket(await acct(M.MKT)).lastOracleSlot > lastBefore, "after unhalt Crank lands again");
+  if (V7 && parseMarketRecord(await acct(M.REC)).verified === 0) { // re-Activate after the unhalt crank (same flow as any re-activation)
+    const e = await trySend([actIx(M, M.RELAY)], []); const v = parseMarketRecord(await acct(M.REC)).verified;
+    check("RH2.reactivate-after-unhalt", e === null && v === 2, `unhalted, cranked: Activate ${e ?? "ok"} -> verified ${v}`); }
   // ---------------- MR (launcher v8, council r4 #1 on the relay class): launched at 3x the registered source with OI opened before the first
   // relay crank, the market is never verified (launcher v7 lands Activate: verified 2 with the mark at 3x the source)
   { const X = await mkRelayMarket({ mp: { ...MP, initPrice: 300_000_000n } }); await send(X.launchIxs, X.launchSigners);
