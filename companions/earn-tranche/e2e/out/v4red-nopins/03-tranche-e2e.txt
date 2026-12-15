@@ -78,3 +78,12 @@ ok   X8.batch-drained: eligible 0, open 0
 ok   X8.close: CloseBatch: PV request cancelled, no batch open
 ok   X8.invariants: after the batch: NAV 27.544290 = Vs 27.544290 + Vj 0.000000 (E1 true); C 32.125252 hw 51.847264; senior 29167643+dead 1000+pend 0 == 29168643, junior 17998999+1000+0 == 17999999 (true)
     02:20:00.927 price driver goto BTC +3.0% ETH -3.0% (G1)
+    02:23:19.888 02:23:19.874 GOTO done: BTC +3.00% ($51500.000000) / ETH -3.00% ($1455.000000) @slot 2606 after 198 s | conservation OK
+ok   G1.recovery-no-bump: E2: NAV 27.544290 -> 39.080504 <= hw 51.847264: claim unchanged
+ok   G4.junior-deposit-after-recovery: junior deposit 5.000000 from the user's own account (PDA = delegate): spent 5.000000, credited aEff 5.000000, minted 12939861 (model 12939861); NAV 39.080504 -> 44.080504
+ok   G4.junior-no-dilution: E3: junior value per share non-decreasing
+ok   Z.final-invariants: end of run: NAV 44.080504 = Vs 32.125252 + Vj 11.955252 (E1 true); C 32.125252 hw 56.847264; senior 29167643+dead 1000+pend 0 == 29168643, junior 30938860+1000+0 == 30939860 (true)
+ok   Z.conservation-end: SPL 1739637905 == V 1739637905 == C+I+R+F+B 1739637905
+CU (max per tranche instruction, whole transaction incl. live-mark cranks / refreshes / PV / Core): {"Init":2526,"InitPins":4636,"Deposit":22663,"RequestExit":13840,"CancelExit":2688,"Sync":13086,"LaunchBatch":15089,"CompleteExit":24841,"CloseBatch":2959}
+
+71 ok, 1 failed

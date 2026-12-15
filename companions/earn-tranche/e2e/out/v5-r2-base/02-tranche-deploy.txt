@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+horror fury bring permit exotic slam end toward refuse supreme image bounce
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close 7x8RcsTob274U76XLS23ZjZBza5KDgafWLvnfcgTFmRi
+===========================================================================
+Program Id: aLXJgH6hxxpnT423hxTQf1B4qaDDVKn2SHNPrF8WKYq
+
+Signature: 2xpW8yP4DUk5LCKQR2rvMXDPUJTNSgA7desD6wHdfYomNuHPfjqMummPgzEuv1i8f3TgKYQCSgx6Td5hasy6eoVg
+

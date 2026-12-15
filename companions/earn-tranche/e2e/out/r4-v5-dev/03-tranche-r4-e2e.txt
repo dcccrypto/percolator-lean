@@ -1,0 +1,56 @@
+tranche r4 rows ELF_V 5: core 6Cb78NJ1hmWz1fkEfjJhZkPwr9xXbCdeAn72PaRv3c6u PV 8uh5U7gnjfjV887wRHgTXUX6x9gKXamfwwjQhRQeQ4J tranche AxUVuS5bXF14AHr9prKW73gHpRD9bYtVJgZSyvaCRcRC
+FAIL PROP.B52D.1.deposit: B52D#1 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0 :: A (actor) lost 0.002000 on own deposit
+FAIL PROP.B52D.2.deposit: B52D#2 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000 :: B (actor) lost 0.001000 on own deposit
+    03:51:59.218 ok B52D#3 C deposit: senior deposit 600 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1599999000 C 600000000->1200000000
+ok   K0.loss-junior-first: B52D#4 loss: vault -40% (-640000000) sync ok; dV A-399.998000 B-120.000100 C-120.000300; nav 1599999000->959999400 C 1200000000->1200000000 :: no transfer between holders
+ok   K0b.senior-impaired: after the loss NAV 959999400 < senior claim 1200000000 (junior wiped)
+ok   K1.impaired-request-no-transfer: B52D#5 B request: senior request 299999500 shares ; dV A0.000000 B-0.000000 C0.000000; nav 959999400->719999950 C 1200000000->900000500 :: no transfer between holders
+ok   K2.impaired-cancel-no-transfer: B52D#6 B cancel-refused: cancel 1006; dV A0.000000 B0.000000 C0.000000; nav 719999950->719999950 C 900000500->900000500 :: no transfer between holders
+ok   K2b.impaired-cancel-refused-1006: cancel while the senior class is impaired: refused 1006 (want 1006; the ticket keeps its PV value)
+ok   K3.recovery-gain: B52D#7 gain: vault +70% (672000000) sync ok; dV A323.998605 B227.999665 C120.000300; nav 719999950->1223999915 C 900000500->900000500 :: no transfer between holders
+ok   K4.restored-cancel-no-transfer: B52D#8 B cancel: cancel ; dV A0.000000 B0.000000 C0.000000; nav 1223999915->1631998980 C 900000500->1307999565 :: no transfer between holders
+FAIL PROP.8EJQ.9.deposit: 8EJQ#9 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 C0.000000 Z0.000000; nav 0->399999000 C 0->0 :: A (actor) lost 0.002000 on own deposit
+FAIL PROP.8EJQ.10.deposit: 8EJQ#10 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 C0.000000 Z0.000000; nav 399999000->999999000 C 0->600000000 :: B (actor) lost 0.001000 on own deposit
+    03:52:05.969 ok 8EJQ#11 C deposit: senior deposit 600 ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 999999000->1599999000 C 600000000->1200000000
+ok   J1.request-no-transfer: 8EJQ#12 B request: senior request 299999500 shares ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 1599999000->1299999500 C 1200000000->900000500 :: no transfer between holders
+ok   J2.gain-pro-rata: 8EJQ#13 gain: vault +10% (160000000) sync ok; dV A102.999707 B38.999925 C17.999980 Z0.000000; nav 1299999500->1429999450 C 900000500->927000485 :: no transfer between holders
+ok   J3.jit-senior-deposit-no-transfer: 8EJQ#14 Z deposit: senior deposit 300 ; dV A0.000000 B0.000000 C0.000000 Z-0.000001; nav 1429999450->1729999449 C 927000485->1227000484 :: no transfer between holders
+ok   J4.launch-no-transfer: 8EJQ#15 launch: launch ; dV A0.000000 B-0.000000 C0.000000 Z0.000000; nav 1729999449->1729999449 C 1227000484->1227000484 :: no transfer between holders
+ok   J5.complete-no-transfer: 8EJQ#16 B complete: owner completes: paid 329999450, PV payout 329999450, live 329999450 ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 1729999449->1729999449 C 1227000484->1227000484 :: no transfer between holders
+ok   X1.owner-paid-exact-pv-payout: paid 329999450 == PV payout 329999450 (live 329999450)
+ok   J6.sync-after-no-transfer: J#17 sync: sync ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 1729999449->1729999449 C 1227000484->1227000484 :: no transfer between holders
+FAIL PROP.97os.18.deposit: 97os#18 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 D0.000000 E0.000000; nav 0->399999000 C 0->0 :: A (actor) lost 0.002000 on own deposit
+FAIL PROP.97os.19.deposit: 97os#19 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 D0.000000 E0.000000; nav 399999000->999999000 C 0->600000000 :: B (actor) lost 0.001000 on own deposit
+    03:52:15.968 ok 97os#20 D deposit: junior deposit 300 ; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 999999000->1299999000 C 600000000->600000000
+ok   M1.junior-request-no-transfer: 97os#21 D request: junior request 300000000 shares ; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 1299999000->999999000 C 600000000->600000000 :: no transfer between holders
+ok   M2.launch-no-transfer: 97os#22 launch: launch ; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 999999000->999999000 C 600000000->600000000 :: no transfer between holders
+ok   M3.gain-during-batch: 97os#23 gain: vault +10% (130000000) sync ok; dV A81.999725 B17.999940 D0.000000 E0.000000; nav 999999000->1099998900 C 600000000->617999970 :: no transfer between holders
+ok   M4.mid-batch-junior-deposit-no-transfer: 97os#24 E deposit: junior deposit 300 ; dV A0.000000 B0.000000 D0.000000 E-0.000001; nav 1099998900->1399998899 C 617999970->617999970 :: no transfer between holders
+ok   M5.complete-no-transfer: 97os#25 D complete-refused: stranger completes: paid 0, PV payout 300000000, live 330000000 Cannot sign with non signer key 9e8uzp1ofce9Pj3N8gwsLVHSsZd1; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 1399998899->1399998899 C 617999970->617999970 :: no transfer between holders
+FAIL X2.stranger-paid-exact-at-cap: stranger completes in full at the snapshot cap: paid 0 == PV payout 300000000 <= live 330000000
+ok   M6.mid-batch-depositor-paid-no-forfeit: E's value (cash + shares) 5000000000 -> 4999999998 atoms across the deposit and the batch completion (E paid nothing for D's forfeit)
+FAIL PROP.BbBe.26.deposit: BbBe#26 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0 :: A (actor) lost 0.002000 on own deposit
+FAIL PROP.BbBe.27.deposit: BbBe#27 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000 :: B (actor) lost 0.001000 on own deposit
+    03:52:23.708 ok BbBe#28 C deposit: senior deposit 400 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1399999000 C 600000000->1000000000
+ok   G0.request-no-transfer: BbBe#29 B request: senior request 199999666 shares ; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1199999334 C 1000000000->800000334 :: no transfer between holders
+ok   G1.launch-outside-window-no-transfer: BbBe#30 launch-refused: launch 1107; dV A0.000000 B0.000000 C0.000000; nav 1199999334->1199999334 C 800000334->800000334 :: no transfer between holders
+ok   G1b.launch-outside-window-refused-1107: LaunchBatch at slot % 16 >= 8: refused 1107 (want 1107)
+ok   G2.launch-in-window: BbBe#31 launch: launch ; dV A0.000000 B0.000000 C0.000000; nav 1199999334->1199999334 C 800000334->800000334 :: no transfer between holders
+ok   N1.cancel-queued-no-transfer: BbBe#32 B cancel-refused: cancel 1108; dV A0.000000 B0.000000 C0.000000; nav 1199999334->1199999334 C 800000334->800000334 :: no transfer between holders
+ok   N1b.cancel-queued-refused-1108: cancel of a ticket queued in the open batch: refused 1108 (want 1108)
+ok   S0.dip-after-launch: BbBe#33 loss: vault -5% (-70000000) sync ok; dV A-59.999817 B-9.999983 C0.000000; nav 1199999334->1139999367 C 800000334->800000334 :: no transfer between holders
+ok   S1.stranger-below-cap-no-transfer: BbBe#34 B complete-refused: stranger completes: paid 0, PV payout 189999682, live 189999682 Cannot sign with non signer key 9e8uzp1ofce9Pj3N8gwsLVHSsZd1; dV A0.000000 B0.000000 C0.000000; nav 1139999367->1139999367 C 800000334->800000334 :: no transfer between holders
+FAIL S1b.stranger-below-cap-refused: stranger completes below the snapshot cap: refused (Cannot sign with non signer key 9e8uzp1ofce9Pj3N8g)
+ok   S2.owner-completes-no-transfer: BbBe#35 B complete: owner completes: paid 189999682, PV payout 189999682, live 189999682 ; dV A0.000000 B-0.000001 C0.000000; nav 1139999367->1139999367 C 800000334->800000334 :: no transfer between holders
+ok   X3.owner-paid-exact-below-cap: owner completes in the dip: paid 189999682 == PV payout 189999682 (live 189999682)
+FAIL PROP.AnE4.36.deposit: AnE4#36 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000; nav 0->399999000 C 0->0 :: A (actor) lost 0.002000 on own deposit
+FAIL PROP.AnE4.37.deposit: AnE4#37 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000; nav 399999000->999999000 C 0->600000000 :: B (actor) lost 0.001000 on own deposit
+ok   Z1.delay0-request-no-transfer: AnE4#38 B request: senior request 149999750 shares ; dV A0.000000 B0.000000; nav 999999000->849999250 C 600000000->450000250 :: no transfer between holders
+ok   Z2.delay0-launch: AnE4#39 launch: launch ; dV A0.000000 B0.000000; nav 849999250->849999250 C 450000250->450000250 :: no transfer between holders
+ok   Z3.delay0-stranger-no-transfer: AnE4#40 B complete-refused: stranger completes: paid 0, PV payout 149999750, live 149999750 Cannot sign with non signer key 9e8uzp1ofce9Pj3N8gwsLVHSsZd1; dV A0.000000 B0.000000; nav 849999250->849999250 C 450000250->450000250 :: no transfer between holders
+FAIL Z3b.delay0-stranger-refused: PV delay 0 (no snapshot cap): stranger refused (Cannot sign with non signer key 9e8uzp1ofce9Pj3N8g)
+ok   Z4.delay0-owner-completes-no-transfer: AnE4#41 B complete: owner completes: paid 149999750, PV payout 149999750, live 149999750 ; dV A0.000000 B0.000000; nav 849999250->849999250 C 450000250->450000250 :: no transfer between holders
+ok   Z4b.delay0-paid-live-exact: paid 149999750 == live 149999750 (PV delay 0 pays live)
+FAIL R4.no-transfer-all-steps: 41 checked steps, 10 with a transfer between holders
+
+ELF_V 5: 35 ok, 14 failed

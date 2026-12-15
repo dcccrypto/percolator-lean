@@ -1,0 +1,16 @@
+=====================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=====================================================================
+shadow fade siege skin catch price charge tree tag onion debris cargo
+=====================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=====================================================================
+solana program close 4AjTKLm2mXmKKBMYi3LaiwrrEj7CcVKTyhbxvsFZYZ5J
+=====================================================================
+Program Id: GkQVfngvg1ycq4VqhQyk2kzappRn2yb4esiJW9YV5DNq
+
+Signature: WyM9hzcqqWcEhDhypwCoB5fEXZLzJzBjxqmn8B7WVD4RT1fiVLpm5vdp4joHDBsSB7HjSbEw3oykDiYMon6Xioq
+

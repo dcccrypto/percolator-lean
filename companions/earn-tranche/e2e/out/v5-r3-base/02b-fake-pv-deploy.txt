@@ -1,0 +1,16 @@
+=================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=================================================================================
+approve prosper stable car apple electric equip famous average near adapt display
+=================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=================================================================================
+solana program close Bjug4e6wjZm1xrKhQ2xgxX5rc2AnJtomQz31t3JYdbvG
+=================================================================================
+Program Id: 7naY6ncy3856EgHCGPa6Qw7fL5VeUSFMF6iJECVBMPYb
+
+Signature: 4rGDFDsXT58qXNzDS7D2pBqTez4qxwqApEFDujieDw1ojsXn4WLuFX7XGiGpdE9Lst83UmnCKh4GgoGahHZMvvJo
+

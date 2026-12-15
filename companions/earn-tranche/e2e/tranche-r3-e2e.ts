@@ -17,10 +17,10 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { U } from "../../../work/percolator-cli-local/scripts/_lean-lib.js";
 import { parseDex } from "../../../work/percolator-cli-local/src/lean/index.js";
 import {
-  conn, P, PV, TP, DEX, DEXV, VAULT, funder, rows, check, acct, tokBal, say, send, customOf, mkUser, shareAta, waitSlot, goto, phase, cuRows, supply,
+  conn, P, PV, TP, DEX, DEXV, VAULT, funder, rows, check, acct, tokBal, say, send, customOf, mkUser, shareAta, waitSlot, goto, phase, cuRows, supply, pfl,
 } from "./lib.js";
-import { ELF_V, makeTranche, snap, cfgOf, doDeposit, requestIxs, launchIxs, completeIxs, syncIxs, cancelIxs, closeIx, parseTicketAny, Class, model, type Tranche } from "./ops.js";
-import { parsePvVault } from "../../../work/percolator-cli-local/src/lean/index.js";
+import { ELF_V, isV5, makeTranche, snap, cfgOf, doDeposit, requestIxs, launchIxs, completeIxs, syncIxs, cancelIxs, closeIx, parseTicketAny, Class, model, type Tranche } from "./ops.js";
+import { parsePvVault, parsePvReceipt } from "../../../work/percolator-cli-local/src/lean/index.js";
 import * as v2 from "../client/tranche.js";
 
 const D = (x: number) => BigInt(Math.round(x * 1e6));
@@ -33,6 +33,39 @@ async function tryLand(ixs: any[], signers: Keypair[]): Promise<string> {
 const open_ = async (k: PublicKey) => { const b = await acct(k); return !!b && !!parseTicketAny(b); };
 const tk = async (k: PublicKey) => parseTicketAny((await acct(k))!)!;
 const inBand = (paid: bigint, want: bigint) => paid + want / 100_000n + 2n >= want && paid <= want + SLACK;
+/** v5: PV's state right before a completion and PV's exact payout for burning `x` of the ticket's OWN PV shares
+ *  (`model.pvPay` = min(floor(x*cap/T), floor(x*exitCap/pending)), PV:894-905), plus who may pay (`model.strangerMayPay`). */
+async function pvQuote(t: Tranche, ticket: PublicKey, maxShares = 0n) {
+  const tt = parseTicketAny((await acct(ticket))!)!, v = parsePvVault((await acct(t.vault))!), rc = parsePvReceipt((await acct(t.receipt))!), p = await pfl(t.pfl);
+  const cap = p.capital + p.totalLockedMm, T = v.totalShares, P = rc.pendingWithdrawShares, E = rc.exitCapPayout, snap = v.withdrawDelaySlots > 0n;
+  const b = tt.pvShares, x = maxShares > 0n && maxShares < b ? maxShares : b;
+  const live = (x * cap) / T, capLim = snap ? (P === 0n ? 0n : (x * E) / P) : live;
+  return { b, x, T, cap, P, E, snap, live, capLim, want: model.pvPay(snap, x, T, cap, P, E), stranger: model.strangerMayPay(snap, live, capLim, x, b, tt.claim) };
+}
+/** v5 CompleteExit of `x` (= `maxShares`, or the whole ticket) of the ticket's PV shares. The instructions are built first (they crank the
+ *  oracle), then PV's state is read, then the transaction is sent: by a stranger, by the owner, or ("auto") by a stranger exactly when
+ *  `strangerMayPay` holds. `exact`: the owner received EXACTLY PV's payout `model.pvPay` on the PV state read just before the send ("pre");
+ *  anything else is a MISMATCH (the detail also shows PV's formula on the state at the CPI reconstructed from the post-state, for diagnosis). */
+async function complete5(t: Tranche, ticket: PublicKey, owner: { kp: Keypair; usdc: PublicKey }, cls: number, o: { maxShares?: bigint; who?: "stranger" | "owner" | "auto" } = {}) {
+  const ixs = await completeIxs(t, ticket, owner.kp.publicKey, owner.usdc, cls, o.maxShares ? { maxPay: o.maxShares } : {});
+  const q = await pvQuote(t, ticket, o.maxShares ?? 0n), who = o.who ?? "auto";
+  const signs = who === "owner" || (who === "auto" && !q.stranger);
+  const last = ixs[ixs.length - 1]; last.keys[2] = { ...last.keys[2], isSigner: signs };
+  const u0 = await tokBal(owner.usdc), c0 = await cfgOf(t);
+  let landed = true, code: number | null = null, msg = "landed", sigRefused = false;
+  try { await send(ixs, signs ? [owner.kp] : []); } catch (e: any) {
+    landed = false; code = customOf(e); const full = `${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`;
+    sigRefused = code === null && /missing required signature/i.test(full); msg = `refused ${code ?? (sigRefused ? "MissingRequiredSignature" : full.slice(0, 160))}`;
+  }
+  const paid = (await tokBal(owner.usdc)) - u0, c1 = await cfgOf(t);
+  const v1 = parsePvVault((await acct(t.vault))!), p1 = await pfl(t.pfl), cap1 = p1.capital + p1.totalLockedMm;
+  const wantCpi = model.pvPay(q.snap, q.x, v1.totalShares + q.x, cap1 + paid, q.P, q.E);
+  const how = !landed ? "-" : paid === q.want ? "pre" : "MISMATCH";
+  const exact = landed && how === "pre" && paid > 0n;
+  const isOpen = !!(await acct(ticket)) && !!parseTicketAny((await acct(ticket))!);
+  const txt = `${signs ? "owner-signed" : "stranger"} ${msg}: burn ${q.x}/${q.b} PV shares, paid ${paid} (PV pays min(live ${q.live}, cap ${q.capLim}) = ${q.want}${how === "MISMATCH" ? `; PV's formula at the CPI ${wantCpi}, cap ${q.cap} -> ${cap1} + paid` : ""}; ${how})`;
+  return { landed, code, msg, sigRefused, paid, q, signs, exact, how, open: isOpen, c0, c1, txt };
+}
 /** value of `shares` senior shares of `t` right now (floor(vs * shares / S)) */
 const seniorValue = async (t: Tranche, shares: bigint) => { const s = await snap(t); return (s.vs * shares) / s.cfg.seniorShares; };
 
@@ -62,6 +95,13 @@ async function main() {
     const s1 = await snap(Cn), tt = await tk(t.publicKey);
     await send(await cancelIxs(Cn, t.publicKey, carol, cS, Class.senior), [carol.kp]);
     const s2 = await snap(Cn), back = await tokBal(cS);
+    if (isV5) {
+      // v5: CancelExit re-deposits the ticket's own PV shares at the class price (deposit rules); nothing gained -> she gets her value back, no one else moves
+      const cVal = (s2.vs * back) / s2.cfg.seniorShares;
+      check("Cn.no-gain-cancel-is-1to1", back <= sh && s2.cfg.seniorShares - s1.cfg.seniorShares === back && s2.cfg.seniorClaim * s1.cfg.seniorShares >= s1.cfg.seniorClaim * s2.cfg.seniorShares
+        && inBand(cVal, tt.claim) && s2.cfg.tktPv === s1.cfg.tktPv - tt.pvShares && !(await open_(t.publicKey)),
+        `nothing gained while the ticket waited: the cancel re-deposits its ${tt.pvShares} PV shares at the class price: carol gets back ${back} of ${sh} shares worth ${U(cVal)} (request value ${U(tt.claim)}); class count ${s1.cfg.seniorShares} -> ${s2.cfg.seniorShares} (+ exactly her mint), claim per share of the others ${U(s1.cfg.seniorClaim)}/${s1.cfg.seniorShares} -> ${U(s2.cfg.seniorClaim)}/${s2.cfg.seniorShares} (not lowered)`);
+    } else
     check("Cn.no-gain-cancel-is-1to1", back === sh && back === tt.shares && s2.cfg.seniorShares === s1.cfg.seniorShares,
       `nothing gained while the ticket waited: carol gets back ${back} of ${sh} shares, class count ${s1.cfg.seniorShares} -> ${s2.cfg.seniorShares}`);
   });
@@ -80,10 +120,18 @@ async function main() {
     const cVal = (c1.vs * back) / c1.cfg.seniorShares, q = g.C1.tk.claim;
     check("C1.free-senior-keeps-full-bump", mVal1 + 20_000n >= mVal0,
       `mallory (30 USDC free senior) holds ${U(mVal1)} after carol's ticket was cancelled, ${U(mVal0)} in the control tranche with no ticket (${mVal0 - mVal1} atoms apart; the bump is ${bump0})`);
+    if (isV5) {
+      // v5: her ticket is her own PV shares (it rode PV's gain, the class's bump went to the free seniors only); the cancel re-deposits
+      // exactly those PV shares' value at the class price: she gets at most what the re-deposit added to the class, at least its PV value less rounding
+      const b = g.C1.tk.pvShares, valB = model.pvValue(b, b1.cap, b1.totSh), added = c1.cfg.seniorClaim - b1.cfg.seniorClaim;
+      check("C1.canceller-not-above-claim", valB > q && cVal <= added + 2n && cVal + added / 100_000n + 3n >= valB && c1.cfg.seniorClaim * b1.cfg.seniorShares >= b1.cfg.seniorClaim * c1.cfg.seniorShares,
+        `carol's ticket (request value ${U(q)}) holds ${b} PV shares worth ${U(valB)} after the gain: the cancel added ${U(added)} to the senior claim and minted her ${back} shares worth ${U(cVal)} (at most what she put back); the others' claim per share ${U(b1.cfg.seniorClaim)}/${b1.cfg.seniorShares} -> ${U(c1.cfg.seniorClaim)}/${c1.cfg.seniorShares} (not lowered)`);
+    } else
     check("C1.canceller-not-above-claim", cVal <= q + 2n && cVal + 3n >= q,
       `carol's ticket claim ${U(q)}: her ${back}/${g.C1.cShares} re-minted shares are worth ${U(cVal)} (at most the claim; the rest of the ticket's bump share left the class)`);
-    check("C1.class-count-is-ledger", c1.cfg.seniorShares === c1.sSupply + c1.cfg.seniorDead + c1.cfg.pendSenior,
-      `class count ${c1.cfg.seniorShares} == supply ${c1.sSupply} + dead ${c1.cfg.seniorDead} + pending ${c1.cfg.pendSenior}`);
+    const pendS = isV5 ? 0n : c1.cfg.pendSenior; // v5: no ticket shares in a class (that cfg offset is tktPv)
+    check("C1.class-count-is-ledger", c1.cfg.seniorShares === c1.sSupply + c1.cfg.seniorDead + pendS,
+      `class count ${c1.cfg.seniorShares} == supply ${c1.sSupply} + dead ${c1.cfg.seniorDead}${isV5 ? " (v5: no ticket shares in a class)" : ` + pending ${c1.cfg.pendSenior}`}`);
   });
 
   // ---------------- setup at the gain price: W (wiped junior), L3 (dip), U1 (partial rounding)
@@ -117,20 +165,83 @@ async function main() {
     await send(await launchIxs(W), []);
     const s2 = await snap(W), needQ = (g.W.tk.claim * s2.totSh + s2.cap - 1n) / s2.cap;
     g.W.launched = s2;
+    if (isV5) {
+      const b = g.W.tk.pvShares;
+      check("W.batch-request-sized-to-live-value", s2.pend === b && s2.cfg.batchPv === s2.pend && s2.cfg.tktPv === b && s2.pend < s2.recSh,
+        `a junior ticket of a wiped class (request value ${U(g.W.tk.claim)}): the batch queued exactly the ticket's own ${b} PV shares (${s2.pend} of ${s2.recSh} receipt shares; batchPv ${s2.cfg.batchPv}), never sized from a claim and never the classes' shares`);
+    } else
     check("W.batch-request-sized-to-live-value", s2.pend * 10n < needQ,
       `a wiped junior ticket (claim ${U(g.W.tk.claim)} ~ ${needQ} PV shares at the claim): the batch queued ${s2.pend} of ${s2.recSh} receipt shares (v3 sized it from the claim and queued ${needQ + needQ / 4n}+)`);
   });
   await phase("L3.launch", async () => {
     await send(await launchIxs(L3), []);
-    const sL = await snap(L3), t0 = await tk(g.L3.t.publicKey), l0 = (t0.shares * sL.vj) / sL.cfg.juniorShares;
+    const sL = await snap(L3), t0 = await tk(g.L3.t.publicKey);
+    if (isV5) {
+      // v5: the ticket's value at the launch = PV's snapshot (exitCap) of exactly its own PV shares (L3's only ticket)
+      const l0 = sL.exitCap; g.L3.l0 = l0;
+      check("L3.dip-at-launch", l0 < t0.claim && sL.pend === (t0 as v2.Ticket).pvShares, `junior ticket request value ${U(t0.claim)}; PV's snapshot of its ${sL.pend} PV shares at the scheduled launch (after the loss) ${U(l0)}`);
+      return;
+    }
+    const l0 = (t0.shares * sL.vj) / sL.cfg.juniorShares;
     g.L3.l0 = l0;
     check("L3.dip-at-launch", l0 < t0.claim, `junior ticket claim ${U(t0.claim)}; value at the launch (after the loss) ${U(l0)}`);
   });
-  await phase("U1.launch", async () => { await send(await launchIxs(U1), []); });
+  await phase("U1.launch", async () => { await send(await launchIxs(U1), []); g.U1.E = (await snap(U1)).exitCap; });
   goto("-3.0", "+3.0", "R3-recover");
   const unlock = (await Promise.all([W, L3, U1].map(async (t) => { try { return (await cfgOf(t)).batchUnlock; } catch { return 0n; } }))).reduce((a, b) => (a > b ? a : b), 0n);
   await waitSlot(unlock + 2n, "round-2 unlocks");
 
+  if (isV5) {
+    await phase("W.zero", async () => {
+      // v5: no target (the v3/v4 min(q, live, launch) that could be 0 is gone): the ticket IS its own PV shares, so the class wipe
+      // cannot zero it; any completion pays exactly PV's payout for them (> 0), a stranger only at PV's cap
+      await send(await syncIxs(W), []);
+      const t0 = g.W.tk as v2.Ticket, t1 = await tk(g.W.t.publicKey) as v2.Ticket, q1 = await pvQuote(W, g.W.t.publicKey);
+      g.W.q1 = q1;
+      say(`W at the unlock: the ticket's ${t1.pvShares} PV shares: live ${U(q1.live)}, PV's batch-1 cap ${U(q1.capLim)} (request value ${U(t0.claim)}); the junior class was worth ${U(g.Wpre.vj)} at the launch`);
+      const low = q1.capLim + t0.claim / t1.pvShares + 3n < t0.claim; // the batch-1 snapshot pays less than the request value
+      check("W.zero-target-not-closed-by-a-stranger", t1.pvShares === t0.pvShares && q1.want > 0n && q1.want > g.Wpre.vj && (!low || !q1.stranger),
+        `the junior class was wiped (worth ${U(g.Wpre.vj)} at the launch) but erin's ticket holds its own ${t1.pvShares} PV shares (untouched): PV would pay ${U(q1.want)} for them in this batch (live ${U(q1.live)}, cap ${U(q1.capLim)}, request value ${U(t0.claim)}; a stranger ${q1.stranger ? "may complete only at that cap" : "may not complete: the snapshot is below the request value"}), never 0`);
+    });
+    await phase("W.roll", async () => {
+      // the owner is not bound to batch 1's snapshot (taken in the dip): no one completes it, the batch expires, the ticket rides the next batch
+      if (!(await open_(g.W.t.publicKey))) { check("W.rolled-ticket-paid", false, "the ticket was closed in the first batch: nothing to roll"); return; }
+      const c = await cfgOf(W);
+      await waitSlot(c.batchUnlock + c.exitWindow + 2n, "W batch window over");
+      await send([closeIx(W)], []);
+      await send(await launchIxs(W), []);
+      const c2 = await cfgOf(W), E2 = (await snap(W)).exitCap;
+      await waitSlot(c2.batchUnlock + 2n, "W batch 2 unlock");
+      await send(await syncIxs(W), []);
+      const t0 = g.W.tk as v2.Ticket, r = await complete5(W, g.W.t.publicKey, erin, Class.junior, { who: "owner" });
+      check("W.rolled-ticket-paid", r.landed && r.exact && !r.open && r.q.b === t0.pvShares && r.paid > g.W.q1.want && r.paid + t0.claim / 200n >= t0.claim,
+        `the ticket rode the next batch (launched after the recovery, PV snapshot ${U(E2)}) with its ${r.q.b} PV shares: ${r.txt}; batch 1 would have paid ${U(g.W.q1.want)}; request value ${t0.claim}`);
+    });
+    await phase("L3", async () => {
+      await send(await syncIxs(L3), []);
+      // a dip at the scheduled launch, recovered by the unlock: PV pays at most its snapshot for these shares; a stranger may complete only AT that
+      // cap (never below it: L1 in the r2 file shows the refusal below the cap), and the owner gets exactly it
+      const sx = await complete5(L3, g.L3.t.publicKey, erin, Class.junior, { who: "stranger" });
+      check("L3.outsider-cannot-settle-below-claim", !sx.landed && sx.sigRefused && sx.open && !sx.q.stranger && sx.q.capLim < (g.L3.tk as v2.Ticket).claim,
+        `request value ${U((g.L3.tk as v2.Ticket).claim)}, PV's launch snapshot ${U(g.L3.l0)} (cap ${sx.q.capLim}), live ${U(sx.q.live)}: a stranger's CompleteExit ${sx.landed ? "LANDED (settled below the request value)" : "refused (" + sx.msg + ")"}; ticket ${sx.open ? "still open" : "closed"}`);
+      const r = await complete5(L3, g.L3.t.publicKey, erin, Class.junior, { who: "owner" });
+      check("L3.owner-settles-at-launch-value", r.landed && r.paid === g.L3.l0 && !r.open,
+        `erin is paid exactly the launch snapshot of her PV shares (${g.L3.l0}): paid ${r.paid}; ticket ${r.open ? "still open" : "closed"}`);
+    });
+    await phase("U1", async () => {
+      // an owner partial that leaves the smallest remainder PV still pays for (k shares): the ticket is not closed short, then the rest completes
+      const t = g.U1.t.publicKey, tt = await tk(t) as v2.Ticket, q0 = await pvQuote(U1, t), b = tt.pvShares;
+      const ceil = (a: bigint, d: bigint) => (a + d - 1n) / d;
+      const k = [1n, ceil(q0.T, q0.cap), q0.E === 0n ? 1n : ceil(q0.P, q0.E)].reduce((a, c) => (a > c ? a : c));
+      const r1 = await complete5(U1, t, carol, Class.senior, { maxShares: b - k, who: "owner" }), rest = r1.open ? await tk(t) as v2.Ticket : null;
+      check("U1.partial-never-closes-ticket-short", r1.landed && r1.exact && r1.q.x === b - k && rest !== null && rest.pvShares === k && rest.paid === r1.paid && r1.c0.tktPv - r1.c1.tktPv === b - k,
+        `owner partial of ${b - k} of the ticket's ${b} PV shares (leaves ${k}): ${r1.txt}; ticket ${rest ? `still open with ${rest.pvShares} PV shares` : "CLOSED short"}; tktPv ${r1.c0.tktPv} -> ${r1.c1.tktPv}`);
+      if (!rest) return;
+      const r2 = await complete5(U1, t, carol, Class.senior), capped = r1.q.capLim <= r1.q.live && r2.q.capLim <= r2.q.live, tot = r1.paid + r2.paid;
+      check("U1.rest-completes", r2.landed && r2.exact && !r2.open && (capped ? tot === g.U1.E : tot <= g.U1.E),
+        `the rest (${k} PV shares) completes (${r2.signs ? "owner" : "permissionless at PV's cap"}): ${r2.txt}; carol received ${tot} in total = PV's launch snapshot ${g.U1.E} of the ticket's shares${capped ? "" : " (or less: live below the cap)"}`);
+    });
+  } else {
   await phase("W.zero", async () => {
     await send(await syncIxs(W), []);
     const s1 = await snap(W), t0 = g.W.tk, e0 = await tokBal(erin.usdc);
@@ -182,6 +293,7 @@ async function main() {
       check("U1.rest-completes", inBand(paid2, tt.claim) && !(await open_(t)), `the whole ticket then completes (permissionless): paid ${paid2} of claim ${tt.claim}`);
     }
   });
+  }
 
   {
     const d = parseDex((await acct(DEX))!); const spl = await tokBal(DEXV);

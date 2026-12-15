@@ -1,6 +1,7 @@
 /**
- * Client for Companions.EarnTranche v4 (earn_tranche.so; council lean-earn-r3 fixes on top of v3; the account lists and cfg layout are the v3 ones; the v2 ABI is a strict subset, so
- * this client also drives the reviewed v2 ELF d01e5d3a for the fail-first rows): instruction builders + account parsers + `verifyTranche`.
+ * Client for Companions.EarnTranche v5 (earn_tranche.so; council lean-earn-r4: a ticket leaves its class at the request and holds its own PV shares;
+ * launch windows; CancelExit = re-deposit). The v5 ABI is append-compatible with v3/v4 (extra init data and extra CancelExit accounts are ignored by
+ * the older ELFs), so this client also drives the reviewed v4 ELF dd0d61c1 / v3 2fb62936 / v2 d01e5d3a for the fail-first rows: instruction builders + account parsers + `verifyTranche`.
  * Account orders and data layouts mirror Companions/EarnTranche.lean (CfgOff, TktOff, PinsOff, handler docs).
  *
  * The PV-facing part of Deposit / LaunchBatch / CompleteExit is NOT re-implemented here: it is the instruction Toly's own
@@ -29,7 +30,7 @@ export const TERR = {
   impaired: 1006, coverViolated: 1007, sharesZero: 1008, slippage: 1009, batchBusy: 1010, ticketMismatch: 1011,
   delayActive: 1012, badDestination: 1013, supplyMismatch: 1014, navMismatch: 1015, exitTooSmall: 1016,
   lastPvShare: 1017, badTail: 1018, notPending: 1019, depositWindow: 1100, notEligible: 1101, notUpgradeAuth: 1102,
-  badPins: 1103, batchOpen: 1104, noTickets: 1105, queueShort: 1106,
+  badPins: 1103, batchOpen: 1104, noTickets: 1105, queueShort: 1106, launchWindow: 1107, notCancelable: 1108,
 } as const;
 export const Class = { senior: 0, junior: 1 } as const;
 const BPF_UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
@@ -60,11 +61,13 @@ export function initTranche(tp: PublicKey, a: {
   cfg: PublicKey; percolator: PublicKey; dex: PublicKey; quoteMint: PublicKey; pvProgram: PublicKey; pvVault: PublicKey;
   pvReceipt: PublicKey; seniorMint: PublicKey; juniorMint: PublicKey; pda: PublicKey; pvPortfolio: PublicKey; bump: number;
   seniorTargetBps: bigint; juniorMinBps: bigint; withdrawDelay: bigint; exitWindow: bigint; pins?: PublicKey;
+  launchEvery?: bigint; launchWindow?: bigint;
 }) {
-  const d = Buffer.alloc(40);
+  const d = Buffer.alloc(56);
   d.writeUInt8(0, 0); d.writeUInt8(a.bump, 1);
   d.writeBigUInt64LE(a.seniorTargetBps, 8); d.writeBigUInt64LE(a.juniorMinBps, 16); d.writeBigUInt64LE(a.withdrawDelay, 24);
   d.writeBigUInt64LE(a.exitWindow, 32);
+  d.writeBigUInt64LE(a.launchEvery ?? 1n, 40); d.writeBigUInt64LE(a.launchWindow ?? 1n, 48);
   return new TransactionInstruction({ programId: tp, data: d, keys: [
     w(a.cfg, true), r(a.percolator), r(a.dex), r(a.quoteMint), r(a.pvProgram), r(a.pvVault), r(a.pvReceipt),
     r(a.seniorMint), r(a.juniorMint), r(a.pda), r(a.pvPortfolio), r(a.pins ?? derivePins(tp)[0])] });
@@ -125,9 +128,12 @@ export function completeExit(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicK
     w(a.cfg), w(a.ticket), w(a.ownerWallet, !!a.ownerSigns), r(a.shareMint), r(a.pvProgram), ...pvTail(a.pvIx, a.pda)] });
 }
 
-export function cancelExit(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicKey; user: PublicKey; shareMint: PublicKey; userShareTok: PublicKey; pda: PublicKey }) {
+/** v5: CancelExit is a re-deposit at the class price after a Sync, so it takes the PV accounts + the open legs' markets (older ELFs ignore them). */
+export function cancelExit(tp: PublicKey, a: { cfg: PublicKey; ticket: PublicKey; user: PublicKey; shareMint: PublicKey; userShareTok: PublicKey; pda: PublicKey;
+  vault?: PublicKey; receipt?: PublicKey; vaultPfl?: PublicKey; percolator?: PublicKey; markets?: PublicKey[] }) {
+  const pv = a.vault && a.receipt && a.vaultPfl && a.percolator ? [r(a.vault), r(a.receipt), r(a.vaultPfl), r(a.percolator), ...(a.markets ?? []).map((m) => r(m))] : [];
   return new TransactionInstruction({ programId: tp, data: Buffer.from([5]), keys: [
-    w(a.cfg), w(a.ticket), w(a.user, true), w(a.shareMint), w(a.userShareTok), r(TOKEN_PROGRAM_ID), r(a.pda)] });
+    w(a.cfg), w(a.ticket), w(a.user, true), w(a.shareMint), w(a.userShareTok), r(TOKEN_PROGRAM_ID), r(a.pda), ...pv] });
 }
 
 export interface TrancheCfg {
@@ -139,6 +145,8 @@ export interface TrancheCfg {
   batchActive: bigint; batchLaunchSeq: bigint; batchUnlock: bigint; batchEligible: bigint; exitWindow: bigint; ticketSeq: bigint;
   pendSenior: bigint; pendJunior: bigint; openTickets: bigint; batchLaunchSlot: bigint; batchCount: bigint;
   openClaim: bigint; snapSV: bigint; snapSS: bigint; snapJV: bigint; snapJS: bigint;
+  /** v5 names of the same offsets: tktPv = 432 (PV shares owned by open tickets), batchPv = 440, openValue = 472, launchEvery = 480, launchWindow = 488 */
+  tktPv: bigint; batchPv: bigint; openValue: bigint; launchEvery: bigint; launchWindow: bigint;
 }
 export function parseCfg(b: Buffer): TrancheCfg {
   if (b.length !== TRANCHE_CFG_SIZE || b.readUInt32LE(0) !== 0x4e525445) throw new Error("not a TrancheCfg v2/v3");
@@ -150,13 +158,15 @@ export function parseCfg(b: Buffer): TrancheCfg {
     navLast: u(368), lastSyncSlot: u(376), batchActive: u(384), batchLaunchSeq: u(392), batchUnlock: u(400), batchEligible: u(408),
     exitWindow: u(416), ticketSeq: u(424), pendSenior: u(432), pendJunior: u(440), openTickets: u(448), batchLaunchSlot: u(456), batchCount: u(464),
     openClaim: u(472), snapSV: u(480), snapSS: u(488), snapJV: u(496), snapJS: u(504),
+    tktPv: u(432), batchPv: u(440), openValue: u(472), launchEvery: u(480), launchWindow: u(488),
   };
 }
-export interface Ticket { cls: number; cfg: PublicKey; owner: PublicKey; shares: bigint; claim: bigint; paid: bigint; requestSlot: bigint; ticketNo: bigint }
+/** v5: `claim` = the exit value at the request, `pvShares` = the ticket's own PV shares (offset 104, 0 on older ELFs) */
+export interface Ticket { cls: number; cfg: PublicKey; owner: PublicKey; shares: bigint; claim: bigint; paid: bigint; requestSlot: bigint; ticketNo: bigint; pvShares: bigint }
 export function parseTicket(b: Buffer): Ticket | null {
   if (b.length !== TICKET_SIZE || b.readUInt32LE(0) !== 0x544b5445) return null;
   const k = (o: number) => new PublicKey(b.subarray(o, o + 32)), u = (o: number) => b.readBigUInt64LE(o);
-  return { cls: b[4], cfg: k(8), owner: k(40), shares: u(72), claim: u(80), paid: u(88), requestSlot: u(96), ticketNo: u(112) };
+  return { cls: b[4], cfg: k(8), owner: k(40), shares: u(72), claim: u(80), paid: u(88), requestSlot: u(96), ticketNo: u(112), pvShares: u(104) };
 }
 export interface Pins { bump: number; percolator: PublicKey; pvProgram: PublicKey }
 export function parsePins(b: Buffer): Pins | null {
@@ -168,7 +178,7 @@ export function parsePins(b: Buffer): Pins | null {
  *  program ids equal the on-chain pins AND the ids the app expects (Toly's deployment on this cluster). */
 export function verifyTranche(cfg: TrancheCfg, pins: Pins | null, expect: { percolator: PublicKey; pvProgram: PublicKey }): string[] {
   const p: string[] = [];
-  if (cfg.version !== 3) p.push(`cfg version ${cfg.version} != 3`);
+  if (cfg.version !== 5) p.push(`cfg version ${cfg.version} != 5`);
   if (!pins) p.push("no InitPins singleton for this tranche program");
   else {
     if (!pins.percolator.equals(expect.percolator)) p.push(`pinned Core ${pins.percolator.toBase58()} != expected ${expect.percolator.toBase58()}`);
@@ -177,6 +187,7 @@ export function verifyTranche(cfg: TrancheCfg, pins: Pins | null, expect: { perc
   if (!cfg.percolator.equals(expect.percolator)) p.push(`cfg Core ${cfg.percolator.toBase58()} != expected`);
   if (!cfg.pvProgram.equals(expect.pvProgram)) p.push(`cfg PV ${cfg.pvProgram.toBase58()} != expected`);
   if (cfg.exitWindow < 1n || cfg.exitWindow > cfg.withdrawDelay) p.push(`exitWindow ${cfg.exitWindow} outside 1..withdrawDelay`);
+  if (cfg.launchWindow < 1n || cfg.launchWindow > cfg.launchEvery) p.push(`launchWindow ${cfg.launchWindow} outside 1..launchEvery ${cfg.launchEvery}`);
   return p;
 }
 
@@ -208,6 +219,19 @@ export const model = {
   },
   /** v4 (`needsOwner`, council r3 #2): the ticket owner must sign unless the ticket is paid its full claim in full */
   needsOwner: (q: bigint, target: bigint, maxPay: bigint) => (target < q && q - target > q / 100000n + 2n) || (maxPay > 0n && maxPay < target),
+  /** v5 (`navNat`): tranche NAV = PV value of the receipt's shares not owned by open tickets */
+  nav5: (R: bigint, B: bigint, cap: bigint, T: bigint) => (T === 0n ? 0n : ((R - B) * cap) / T),
+  /** v5 (`sExitVal` / `sExitClaim` / `jExitVal`): the request value at the class price, the claim a senior request takes */
+  sExitVal: (s: bigint, S: bigint, nav: bigint, C: bigint) => (s * (nav < C ? nav : C)) / S,
+  sExitClaim: (s: bigint, S: bigint, C: bigint) => (s * C) / S,
+  jExitVal: (s: bigint, Sj: bigint, nav: bigint, C: bigint) => (s * (nav - (nav < C ? nav : C))) / Sj,
+  /** v5 (`pvSharesFor`): the ticket's own PV shares for request value v at PV's live price */
+  pvShares: (v: bigint, T: bigint, cap: bigint) => (v * T) / cap,
+  /** PV's payout for burning x queued shares (`pvPayNat`, PV:894-905) */
+  pvPay: (snap: boolean, x: bigint, T: bigint, cap: bigint, P: bigint, E: bigint) => { const live = (x * cap) / T; if (!snap) return live; const c = (x * E) / P; return live < c ? live : c; },
+  /** v5 (`strangerMayPay`): anyone may pay a ticket only at PV's snapshot cap, in full, and when that cap is at least the request value `v` (claim) up to one PV share + 3 atoms */
+  strangerMayPay: (snap: boolean, live: bigint, capLim: bigint, x: bigint, b: bigint, v?: bigint) =>
+    snap && capLim <= live && x === b && (v === undefined || v <= capLim + (b === 0n ? 0n : v / b) + 3n),
   mint: (a: bigint, S: bigint, V: bigint) => (a * S) / V,
   exit: (s: bigint, S: bigint, V: bigint) => (s * V) / S,
   freeVal: (v: bigint, S: bigint, pend: bigint) => (S === 0n ? 0n : (v * (S - pend)) / S),
