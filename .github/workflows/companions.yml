@@ -62,6 +62,12 @@ jobs:
       - name: BufferTranche ELF certified + hash
         working-directory: companions
         run: ./ci/check-btranche-elf.sh
+      - name: FeedRelay ELF certified + hash
+        working-directory: companions
+        run: ./ci/check-feedrelay-elf.sh
+      - name: FeedRelay root and launcher v7 registry use one source-identity rule (kernel-checked)
+        working-directory: companions
+        run: lake env lean ci/check-identity-rule.lean
       - name: EarnTranche theorems + ELF certified + hash (companions/earn-tranche, own lake package)
         working-directory: companions/earn-tranche
         run: |
