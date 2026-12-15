@@ -70,9 +70,9 @@ async function agree(pos: Pos, buyer: PublicKey, dest: PublicKey): Promise<Agree
   const h = H(pos, ALICE.publicKey, pos.tok);
   if (ABI >= 4) {
     const sn = await custody.snapshotPosition(conn, CP, pos.rec);
-    const commit = custody.saleCommit(sn, { maxValueDrop: 0n });   // v5 (lane lean-custody-fix4): + leg K/status, maxValueDrop
+    const commit = custody.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n });   // v5 (lane lean-custody-fix4): + leg K/status, maxValueDrop
     return { data: sn.data, protect: () => custody.transfer(CP, h, { portfolio: pos.pfl, nftMint: pos.nft, destTok: dest, destOwner: buyer, commit }),
-      clientSays: (_ix, tx, payment) => custody.checkSaleTransaction(tx, { program: CP, rec: pos.rec, buyer, destTok: dest, commit, payment }) };
+      clientSays: (_ix, tx, payment) => custody.checkSaleTransaction(ready(tx, ALICE.publicKey), { program: CP, rec: pos.rec, buyer, destTok: dest, commit, payment }) };
   }
   const st = await legacy.readPositionState(conn, CP, pos.rec);
   const guard = { minCapital: st.capital, maxTotalIm: st.totalIm, maxLegs: st.legCount };
@@ -81,6 +81,8 @@ async function agree(pos: Pos, buyer: PublicKey, dest: PublicKey): Promise<Agree
 }
 let ALICE: Keypair;
 
+/** v6 refuses to judge an in-memory Transaction without fee payer / blockhash: the test sets the seller as fee payer (the honest case) */
+const ready = <T,>(tx: T, payer: PublicKey): T => { if (tx instanceof Transaction && !tx.feePayer) { tx.feePayer = payer; tx.recentBlockhash = PublicKey.default.toBase58(); } return tx; };
 async function main() {
   console.log(`custody findings3 e2e (ABI v${ABI}): core ${P.toBase58()} custody ${CP.toBase58()}`);
   const alice = Keypair.generate(), bob = Keypair.generate(), mallory = Keypair.generate(), oracle = Keypair.generate(), sink = Keypair.generate(); ALICE = alice;
@@ -191,12 +193,12 @@ async function main() {
     {
       const pos = await openPos(alice); await fund(pos, 50_000_000n); const bobTok = await nftDest(pos, bob.publicKey);
       const sn = await custody.snapshotPosition(conn, CP, pos.rec);
-      const e = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n, deadlineSlot: sn.slot - 1n }) })], [alice, bob]);
+      const e = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n, deadlineSlot: sn.slot - 1n }) })], [alice, bob]);
       check("E1.expired-deadline-refused", customCode(e) === CERR.saleExpired, `deadline = snapshot slot - 1: ${why(e)} (want ${CERR.saleExpired})`);
       const fake = Keypair.generate().publicKey;
-      const e2 = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n }), ixSysvar: fake })], [alice, bob]);
+      const e2 = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n }), ixSysvar: fake })], [alice, bob]);
       check("E2.fake-instructions-sysvar-refused", customCode(e2) === CERR.notLastIx, `account 10 is not the Instructions sysvar: ${why(e2)} (want ${CERR.notLastIx})`);
-      const ok = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n }) })], [alice, bob]);
+      const ok = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n }) })], [alice, bob]);
       const after = await acct(pos.pfl);
       const same = Buffer.compare(Buffer.concat([sn.data.subarray(0, 112), sn.data.subarray(144)]), Buffer.concat([after.subarray(0, 112), after.subarray(144)])) === 0;
       check("E3.buyer-receives-the-committed-bytes", ok === null && (await tokBal(bobTok)) === 1n && same && after.subarray(112, 144).every((x) => x === 0),
@@ -206,7 +208,7 @@ async function main() {
       const pos = await legPos(); const bobTok = await nftDest(pos, bob.publicKey);
       const sn = await custody.snapshotPosition(conn, CP, pos.rec);
       const kr = await attempt([refreshLeg(P, { dex: DEX, market: MKT, portfolio: pos.pfl })], []);   // anyone (a keeper) refreshes the leg
-      const e = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n }) })], [alice, bob]);
+      const e = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n }) })], [alice, bob]);
       const changed = !custody.portfolioSnapshot(pos.pfl, await acct(pos.pfl)).equals(sn.snapshot);
       check("E4.refresh-after-snapshot-fails-safe", (changed ? customCode(e) === CERR.snapshotMismatch : e === null), `a keeper refresh (${why(kr)}) after the snapshot; bytes changed: ${changed}; sale: ${why(e)} (fails safe: nobody loses, re-sign)`);
       const ok = await attempt([await custody.transferNow(conn, CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey })], [alice, bob]);

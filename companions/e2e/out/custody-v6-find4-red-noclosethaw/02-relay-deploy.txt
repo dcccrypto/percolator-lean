@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+sponsor level custom tilt apple reopen what juice cloud front before bonus
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close HDgQVtNR9WjGZEydspXgqKRxNaYbQwFYTfQTMSDzFR7Q
+==========================================================================
+Program Id: EMoFL7SPapKBxrV4U3xpCHH2AozskNF1fvZFCxj5sgwx
+
+Signature: 3mCDTsr21tAbw1JVC1HvBzAqxiiTxPGvbkFNpsDGa6iriKB3SMTJqe8mDoSskyYoWwGfsfAxyoK58w85aKuEVCfr
+

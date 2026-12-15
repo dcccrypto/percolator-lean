@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+rare control toe fall century project cost retire news panel discover badge
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close AZRppB5sQHw5CqVDVmDhgzsQPVyrnYLDDstXvL6fG7qx
+===========================================================================
+Program Id: 9YjzeeB3dxuCTNTxt97AkS9aCi54w55RLrwUQRGVzPP8
+
+Signature: 3ypyge8iyCzJkJxbGjSrWNjDJDE3Q6e9Ee65RQpU4pFCDSzcn7v74iLhDyTQo31mXsmnYqiod2rU7bNqgjfMhCAr
+

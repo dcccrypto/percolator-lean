@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+fall grain blind govern twist hollow elite umbrella exist ready minor project
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close 9XqpyHpBAEJButjUyXQ7pUpej9NY59Jtkmf1cHNT2JDX
+=============================================================================
+Program Id: 7XTSh3H9zGRjzzAEjcDonqV2uPKeiv8N6FwF2U5Gm6vJ
+
+Signature: 4L7j8bS2ZHmoBoz1h8Vs4CfCwQ38oagqftBHgt2akCvp6iguEZRGbQUtu7HU6niaTbq66nRn9CJVoqnW4D4ABrfB
+

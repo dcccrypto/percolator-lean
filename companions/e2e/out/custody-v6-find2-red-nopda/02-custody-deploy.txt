@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+solid canyon flip where width home innocent utility control quantum chest artist
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close 4bB6KRNqAs3fhksiN1rL6aK1ifR23YbvLNDryCnJyqF2
+================================================================================
+Program Id: 9rvd7ToV92XLGUgdPtxfnTzKDVc8g9wdisb5sP7peFJA
+
+Signature: 266nk4Wd89VfQ5Xw8tsymBZMwDqf7jF8po5YPxwGf6sEsBRLmyqXdhjG6PBEKXwyBtejLueEQuFnVXMeB7SsdMs7
+

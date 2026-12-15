@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+wreck ride seat reduce unlock defy crisp section carbon fade table good
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close Frw66te7Xbia8Wy4xN2uCUoQx4pY9ATTVC5eePR2ppF1
+=======================================================================
+Program Id: HesZfBWjoXGy8Z95wPmuHgX7qsDcx4aZNQCDtA4dvymw
+
+Signature: grdcACD2uYCnvvudX2qv6NybWUnA8vaDE1SZAhPSNXSbCE42qQeUtjC3gjhJJWHnKLqe7tfcAcxg9Ldpc5pXyDC
+

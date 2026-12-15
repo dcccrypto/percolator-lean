@@ -28,8 +28,8 @@
   6 InitConfig `[cfg(W), authority(S,W), selfProg, programData, percProg, dex, sysProg]`, data `[6, bump]` (v2): one-shot
                singleton `cfg = PDA["pccf", bump]`, only the custody program's UPGRADE AUTHORITY may create it; pins Core + Dex.
   7 Transfer   `pfl(W), nftMint, destTok(W), tokProg, destOwner(S), ixSysvar, +legMarkets`,
-               data `[7, snapshot:32, deadlineSlot:u64, maxValueDrop:u64, n x (kSide:u64, status:u8)]`
-               (v2-v5): the ONLY way the NFT changes hands. Clears the Core matcher binding (Op 22), thaws holderTok, moves the
+               data `[7, snapshot:32, deadlineSlot:u64, maxValueDrop:u64, maxMarkMove:u64, n x (kSide:u64, status:u8, markPrice:u64)]`
+               (v2-v6): the ONLY way the NFT changes hands. Clears the Core matcher binding (Op 22), thaws holderTok, moves the
                NFT to destTok, freezes destTok. v3: destOwner (destTok's token owner) must sign, so the NFT can never be sent to a
                key that cannot sign. v4 (council lean-custody-r3): the sale commitment is REQUIRED: the portfolio must be byte-for-
                byte the one the buyer checked (sha256 of its key and all 976 bytes), the slot must be <= the deadline, and Op 7 must
@@ -37,10 +37,13 @@
                v5 (council lean-custody-r4): Op 7 must also BE that top-level instruction (not CPI'd by a wrapper that could
                run more code with the buyer's signature after it), and the sale commits value as well as state: one
                `(kSide, status)` per active leg, the leg markets as trailing accounts, and a buyer-chosen `maxValueDrop`.
+               v6 (council lean-custody-r5): the commitment also carries each leg's markPrice and a buyer-chosen `maxMarkMove`:
+               a leg market whose mark is further than that from the committed one is refused (997) even when K did not move.
 
   Liveness cost (disclosed, v4-v5): the commitment is exact, so ANY write to the portfolio between the snapshot and the landing
   (a permissionless keeper refresh, a deposit by anyone, a liquidation, a funding/mark step that moves a leg's K by more than
-  `maxValueDrop`, a market status change) makes the sale fail (993 / 997). Nobody loses money: the NFT does not move, and the
+  `maxValueDrop`, a mark price further than `maxMarkMove` from the committed one, a market status change) makes the sale
+  fail (993 / 997). Nobody loses money: the NFT does not move, and the
   parties re-snapshot and re-sign. On a busy market the buyer picks a `maxValueDrop` that covers normal K movement over the sale
   window. A programmatic escrow cannot CPI Op 7 (v5): sales are one co-signed transaction (payment + Op 7 last).
 
@@ -88,12 +91,12 @@ def IXS_W0 : UInt64 := 0x66d17b1817d5a706
 def IXS_W1 : UInt64 := 0xc0c2fd5504d4da35
 def IXS_W2 : UInt64 := 0xa57556218fc624c1
 def IXS_W3 : UInt64 := 0x000000085fcbbadb
-/-- Op 7 data (v5): `[7, snapshot:[u8;32], deadlineSlot:u64, maxValueDrop:u64]` (49 B) then one 9 B leg commitment
-    `(kSide:u64, status:u8)` per active portfolio leg, in leg-slot order (0..8 of them). -/
-def XFER_BASE_LEN : UInt64 := 49
-def XFER_LEG_LEN  : UInt64 := 9
+/-- Op 7 data (v6): `[7, snapshot:[u8;32], deadlineSlot:u64, maxValueDrop:u64, maxMarkMove:u64]` (57 B) then one 17 B leg
+    commitment `(kSide:u64, status:u8, markPrice:u64)` per active portfolio leg, in leg-slot order (0..8 of them). -/
+def XFER_BASE_LEN : UInt64 := 57
+def XFER_LEG_LEN  : UInt64 := 17
 def XFER_MAX_LEGS : UInt64 := 8
-/-- Is `len` a valid v5 Op 7 data length (`49 + 9 n`, `n <= 8`)? -/
+/-- Is `len` a valid v6 Op 7 data length (`57 + 17 n`, `n <= 8`)? -/
 def xferLenOk (len : UInt64) : Bool :=
   len >= XFER_BASE_LEN && (len - XFER_BASE_LEN) % XFER_LEG_LEN == 0 && (len - XFER_BASE_LEN) / XFER_LEG_LEN <= XFER_MAX_LEGS
 
@@ -1009,7 +1012,10 @@ def loadU16b (d : Ptr) (k : UInt64) : SolanaM UInt64 := do
     code runs around it, and since it is the last top-level instruction nothing runs after it. Custody's Op 7 only CPIs Core
     Op 22 and SPL Token, neither of which calls back into custody (and the runtime forbids indirect re-entry).
     Sysvar layout (Agave `construct_instructions_data`): u16 count, u16 offsets[count], per instruction u16 nAccounts,
-    nAccounts x (u8 flags, 32 B key), 32 B program id, u16 data length, data; then u16 current index. -/
+    nAccounts x (u8 flags, 32 B key), 32 B program id, u16 data length, data; then u16 current index.
+    Assumption (council lean-custody-r5 note): the u16 offsets are exact. That holds for Agave's instructions sysvar (>= 4.0
+    rejects offsets above u16; a 1232 B transaction yields a sysvar far below 64 KB, so the older `as u16` truncation of
+    `construct_instructions_data` cannot be reached). -/
 @[noinline] def requireTopLevelSelf (ixSysvar : AccountView) (progId : Ptr) (ix : LeanSVM.ByteSlice) : SolanaM Unit := do
   let len ← AccountView.dataLen ixSysvar
   let d := AccountView.dataPtr ixSysvar
@@ -1038,7 +1044,8 @@ def loadU16b (d : Ptr) (k : UInt64) : SolanaM UInt64 := do
 /-- v5: one active leg's value check. `mkt` must be the leg's own Core market (key == `leg.market`, owned by `percProg`, 464 B,
     magic) (996); its status must equal the committed status byte, and if the leg-side K index fell below the committed one,
     the cost to the position `ceil(rawBasis * (kCommitted - kNow) / (POS_SCALE * K_SCALE))` (Core's own settle-loss formula,
-    `Kernels.settleAndRefreshLeg`) is added to the running total at `acc + 8`. `acc + 0` counts the commitments used. -/
+    `Kernels.settleAndRefreshLeg`) is added to the running total at `acc + 8`. `acc + 0` counts the commitments used. v6: the
+    market's markPrice must also be within `maxMarkMove` (`acc + 16`) of the leg's committed mark (997), whichever way it moved. -/
 @[noinline] def checkLegValue (lp : Ptr) (percProg mkt : AccountView) (cbase acc : Ptr) (nLegs : UInt64) : SolanaM Unit := do
   let j ← loadU64 acc 0
   SolanaM.require (j < nLegs) CErr.badParams
@@ -1050,6 +1057,10 @@ def loadU16b (d : Ptr) (k : UInt64) : SolanaM UInt64 := do
   SolanaM.require ((← loadU32 md MktOff.magic) == MAGIC_MARKET) CErr.legMarketMismatch
   let c := cbase + j * XFER_LEG_LEN
   SolanaM.require ((← loadU8 md MktOff.status) == (← loadU8 c 8)) CErr.valueDrift
+  let markNow ← loadU64 md MktOff.markPrice
+  let markC ← loadU64 c 9
+  let markMove := if markNow >= markC then markNow - markC else markC - markNow
+  SolanaM.require (markMove <= (← loadU64 acc 16)) CErr.valueDrift
   let side ← loadU8 lp LegOff.side
   let kNow ← loadU64 md (if side == SIDE_LONG then MktOff.kLong else MktOff.kShort)
   let kc ← loadU64 c 0
@@ -1077,16 +1088,24 @@ decreasing_by
 
 /-- v5 (council lean-custody-r4 finding 2): the sale commits VALUE, not only state. The byte-exact snapshot fixes every portfolio
     byte, but a leg's worth also depends on its market: Core moves the side index K eagerly with every mark-price step and every
-    funding payment (`handleUpdateOracle` -> `applySidePay`, SimpleOps:199-257), and a leg's unrealised PnL is
+    funding payment, netted together in one `applySidePay` (`handleUpdateOracle`, SimpleOps:199-257; a step whose funding exactly
+    offsets the price move leaves K unchanged, see `checkSaleValue`), and a leg's unrealised PnL is
     `rawBasis * (K - entryK) / (POS_SCALE * K_SCALE)`. A seller who is a leg market's oracle authority could otherwise move the
     price between the buyer's check and the landing. Op 7 carries one `(kSide, status)` commitment per active leg (slot order) and
     the accounts after the Instructions sysvar are those legs' markets. Refuse unless: every active leg has exactly one
-    commitment (987), each market account is the leg's Core market (996), its status is unchanged (997), and the summed cost of
-    K-drops since the commitment is <= `maxValueDrop` (the u64 at data offset 41) (997). K-rises (gains to the buyer) are not
-    netted against drops. Margin health (the mark used for cachedMm/Im) is not part of the bound. -/
+    commitment (987), each market account is the leg's Core market (996), its status is unchanged (997), its markPrice is within
+    `maxMarkMove` (the u64 at data offset 49) of the committed mark (997, v6), and the summed cost of K-drops since the
+    commitment is <= `maxValueDrop` (the u64 at data offset 41) (997). K-rises (gains to the buyer) are not netted against
+    drops. Why both K and the mark: Core's Op 4 nets the price step against funding in ONE `applySidePay` (SimpleOps:236-252), so
+    a step whose funding exactly offsets the price move leaves K unchanged while markPrice and lastOracleSlot move; K alone
+    would not see it. The committed mark closes that channel (a K-neutral step moves the mark by the step, which `maxMarkMove`
+    bounds). `lastOracleSlot` is NOT committed: by itself it moves no value (it gates staleness, not PnL; every value-moving
+    use of an oracle step shows in K or markPrice), and committing it would fail every sale that a no-op oracle ping touched. Not bounded, disclosed: margin health beyond the mark (cachedMm/Im), the ADL side scale
+    (a bankrupt liquidation can shrink a leg's effective size without moving K: value per raw unit is unchanged), the
+    realised-pool / insurance BACKING of posPnl (the market's insurance authority can withdraw unencumbered insurance), and K-rises. -/
 @[noinline] def checkSaleValue (pfl percProg firstMkt : AccountView) (ix : LeanSVM.ByteSlice) (nLegs : UInt64) : SolanaM Unit := do
-  let acc ← stackAlloc 16
-  storeU64 acc 0 0; storeU64 acc 8 0
+  let acc ← stackAlloc 24
+  storeU64 acc 0 0; storeU64 acc 8 0; storeU64 acc 16 (← loadU64 ix.ptr 49)
   saleValueLoop (AccountView.dataPtr pfl + PflOff.headerSize) percProg firstMkt (ix.ptr + XFER_BASE_LEN) acc 0 nLegs
   SolanaM.require ((← loadU64 acc 0) == nLegs) CErr.badParams
   -- (mutant: K-drop cost not bounded)
@@ -1109,13 +1128,13 @@ def requireMatcherCleared (pfl : AccountView) : SolanaM Unit := do
     Accounts (11 + n, v5): prefix(5) with `holderTok (W)`, `5. pfl (W)`, `6. nftMint`, `7. destTok (W)`, `8. tokProg`,
     `9. destOwner (S)` (v3: the destination token account's owner, who must sign), `10. ixSysvar` (v4: the Instructions sysvar),
     `11..` (v5) the Core market of each active leg, in leg-slot order.
-    Ix data (v5, required): `[7, snapshot:[u8;32], deadlineSlot:u64, maxValueDrop:u64]` + one `(kSide:u64, status:u8)` per
-    active leg (49 + 9n B, n <= 8); any other length 987. Before anything moves: Op 7 is the last top-level instruction and is
+    Ix data (v6, required): `[7, snapshot:[u8;32], deadlineSlot:u64, maxValueDrop:u64, maxMarkMove:u64]` + one
+    `(kSide:u64, status:u8, markPrice:u64)` per active leg (57 + 17n B, n <= 8); any other length 987 (the v5 49 + 9n form too). Before anything moves: Op 7 is the last top-level instruction and is
     itself that top-level instruction, not a CPI (995), `Clock.slot <= deadlineSlot` (994), the portfolio is byte-exactly the
     committed snapshot (993, `checkSaleSnapshot`), and every leg market is the leg's own (996) with unchanged status and K-drops
-    costing at most `maxValueDrop` (997, `checkSaleValue`). A buyer co-signs only a sale whose snapshot is the hash of the bytes
-    they checked and whose K/status are the ones they priced; a gift or a move to one's own other key commits to the current
-    bytes with `maxValueDrop = 2^64-1` (the client reads them). -/
+    costing at most `maxValueDrop`, marks within `maxMarkMove` of the committed ones (997, `checkSaleValue`). A buyer co-signs
+    only a sale whose snapshot is the hash of the bytes they checked and whose K/status/mark are the ones they priced; a gift or
+    a move to one's own other key commits to the current bytes with `maxValueDrop = maxMarkMove = 2^64-1` (the client reads them). -/
 def handleTransfer (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 11 && ix.len >= 1) Err.invalidInstructionData

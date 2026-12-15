@@ -43,7 +43,7 @@ const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok,
 async function attempt(ixs: TransactionInstruction[], s: Keypair[]) { try { await send(ixs, s); return null; } catch (e: any) { return e; } }
 const state = async (rec: PublicKey) => custody.readPositionState(conn, CP, rec);
 const snap = async (rec: PublicKey) => custody.snapshotPosition(conn, CP, rec);
-const commitOf = (sn: custody.PositionSnapshot): custody.SaleCommit => custody.saleCommit(sn, { maxValueDrop: 0n });   // v5: + leg K/status, maxValueDrop
+const commitOf = (sn: custody.PositionSnapshot): custody.SaleCommit => custody.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n });   // v5: + leg K/status, maxValueDrop
 const MISSING_SIG = "missing required signature for instruction";
 
 const [CFG] = deriveCfgPda(CP);
@@ -99,7 +99,7 @@ async function main() {
     // the buyer checked the bytes (capital 300) and agreed; the seller withdraws BEFORE the sale lands, then the committed sale is submitted
     await send([wd(pos, 299_000_000n)], [alice]);
     const agreed = commitOf(sn0);
-    const txOf = async (c: custody.SaleCommit) => new Transaction().add(await sale(pos, bob, bobTok, c));
+    const txOf = async (c: custody.SaleCommit) => { const t = new Transaction().add(await sale(pos, bob, bobTok, c)); t.feePayer = alice.publicKey; t.recentBlockhash = PublicKey.default.toBase58(); return t; };   // v6: the check needs the fee payer / blockhash set
     const okc = custody.checkSaleTransaction(await txOf(agreed), { program: CP, rec: pos.rec, buyer: bob.publicKey, destTok: bobTok, commit: agreed });
     const other = custody.checkSaleTransaction(await txOf({ ...agreed, snapshot: (await snap(pos.rec)).snapshot }), { program: CP, rec: pos.rec, buyer: bob.publicKey, destTok: bobTok, commit: agreed });
     check("G0.client-flags-other-snapshot", okc.length === 0 && other.length === 1, `checkSaleTransaction: agreed snapshot -> [${okc.join("; ")}]; a snapshot of the stripped state -> [${other.join("; ")}]`);

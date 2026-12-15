@@ -107,16 +107,16 @@ theorem requireMatcherCleared_zero {pfl : AccountView} {s t : SvmState} (h : req
 
 set_option maxHeartbeats 2000000 in
 /-- **THEOREM (`transfer_clears_binding`, council lean-custody-r1 finding 1; ordered for r2 finding 4; v4 for r3 findings 1, 2, 4;
-    v5 for r4 findings 1, 2)**: every successful Transfer (Op 7) ran, in this order and each from the state the previous one left,
+    v5 for r4 findings 1, 2; v6 for r5: the commitment also carries each leg's mark and `maxMarkMove`, inside `checkSaleValue`)**: every successful Transfer (Op 7) ran, in this order and each from the state the previous one left,
     (1) the holder gate `checkHolder` on the record `crec` (so `percProg` is `crec.percProg` and `custPda` is
         `PDA["pcus", crec, crec.bump]`, both enforced inside `checkHolder`) and the checks that `pfl` is the record's portfolio,
         `nftMint` the record's mint, `destOwner` signed and is `destTok`'s token owner, the data length is a v5 commitment
-        (`xferLenOk`: 49 + 9n, n <= 8), and Op 7 is the last top-level instruction (`requireLastInstruction` on account 10);
+        (`xferLenOk`: 57 + 17n, n <= 8), and Op 7 is the last top-level instruction (`requireLastInstruction` on account 10);
     (2) (v5) `requireTopLevelSelf`: the running top-level instruction is this program with exactly this instruction's data,
         i.e. Op 7 was not CPI'd by a wrapper;
     (3) the deadline check and the byte-exact sale commitment (`checkSaleSnapshot`: sha256 of the portfolio key and its 976 bytes
         equals the committed snapshot);
-    (4) (v5) the value commitment `checkSaleValue` over `n = (len - 49) / 9` leg commitments, starting at account `firstMkt`
+    (4) (v5) the value commitment `checkSaleValue` over `n = (len - 57) / 17` leg commitments, starting at account `firstMkt`
         (account 11, the one after the Instructions sysvar, whenever n > 0);
     (5) Core Op 22 CLEAR (`cpiClearMatcher`, no ctx account) on the record's own portfolio `pfl`, signed by `custPda` with the
         record's bump, and its EFFECT read back: in the state the CPI left, the portfolio's 32-byte `matcherCtx` is zero;

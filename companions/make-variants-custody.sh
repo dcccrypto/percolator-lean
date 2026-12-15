@@ -29,6 +29,8 @@
 #  CustNoLegMkt     = checkLegValue does not tie the market account to the leg's market key  -> findings4 M3 RED
 #  CustNoStatus     = checkLegValue does not compare the market status with the committed one -> findings4 M5 RED
 #  CustNoValueBound = checkSaleValue does not compare the K-drop cost with maxValueDrop      -> findings4 M1 RED
+#  v6 (council lean-custody-r5, lane lean-custody-fix5):
+#  CustNoMarkBound  = checkLegValue does not bound the mark move by maxMarkMove              -> findings5 K1a RED (a K-neutral mark step lands)
 #  (the 989 matcher read-back still has no mutant of its own: the pinned real Core's Op 22 always clears, so removing only the
 #   read-back is behaviour-equivalent on chain; it is covered by `requireMatcherCleared_zero` / `transfer_clears_binding`.)
 # Usage: ./make-variants-custody.sh   (builds build/custody_<variant>.so, logs/elf-custody-variants.log)
@@ -82,11 +84,12 @@ variant('CustNoTopLevel', [("  requireTopLevelSelf ixSysvar progId ix\n","  -- (
 variant('CustNoLegMkt', [("  SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt) (lp + LegOff.market)) CErr.legMarketMismatch\n","  -- (mutant: market account not tied to the leg)\n")])
 variant('CustNoStatus', [("  SolanaM.require ((← loadU8 md MktOff.status) == (← loadU8 c 8)) CErr.valueDrift\n","  -- (mutant: market status not compared)\n")])
 variant('CustNoValueBound', [("  SolanaM.require ((← loadU64 acc 8) <= (← loadU64 ix.ptr 41)) CErr.valueDrift\n","  -- (mutant: K-drop cost not bounded)\n")])
+variant('CustNoMarkBound', [("  SolanaM.require (markMove <= (← loadU64 acc 16)) CErr.valueDrift\n","  -- (mutant: mark move not bounded)\n")])
 variant('CustNoCloseTok', [("  cpiCloseTokAcct tokProg holderTok holder holder\n","  -- (mutant: NFT token account not closed)\n")])
 variant('CustNoCloseThaw', [("  cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump\n  tokenBurn tokProg holderTok nftMint holder 1\n","  tokenBurn tokProg holderTok nftMint holder 1\n")])
 PY
 : > logs/elf-custody-variants.log
-for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound; do
+for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound CustNoMarkBound; do
   n=custody_$(echo ${v#Cust} | tr A-Z a-z)
   ./build-custody.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-custody-variants.log
 done
