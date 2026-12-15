@@ -29,6 +29,7 @@ import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work
 import {
   RELAY_CFG_SIZE, FEED_SIZE, RERR, OERR, SOURCE_PYTH_V2, SOURCE_CHAINLINK, SOURCE_SWITCHBOARD, ROOT_SIZE, initRelay, push, setHalt, crank, deriveRelayPda,
   parseRelayCfg, parseFeed, initRoot, registerSource, retireSource, parseRelayRoot, deriveRelayRoot, derivePushFeed, holdSlots, fundingRegime, RELAY_VERSION, MIN_MOVE_BPS, fundingGapSlots,
+  smoothSource as smoothTS,
 } from "../client/feedrelay.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
@@ -422,10 +423,13 @@ async function main() {
     // clamp) and Core's cap below 256 units; a crank before holdDt that moves nothing and pays nothing while funding is owed is refused (no-op)
     const reserve = reserveOf(pCap, oW, maxAllowed), room = maxAllowed > reserve ? maxAllowed - reserve : 0n, trackLim = a.diff >= room;
     const maxFull = (a.oldP * a.maxMove) / 10_000n, dtNext = dtCap < 720_000n ? dtCap + 1n : dtCap, fits = (a.oldP * (cap * dtNext)) / FUND_D <= maxFull >> 1n;
-    const noopHeld = a.dt < holdDt && (a.priceUnchanged ?? false) && f === 0n && o !== 0n;   // only while funding is owed (netted carry != 0)
-    const capHeld = a.dt < holdDt && !trackLim && fits && pCap < 256n && rem > 0n && pCap <= rem && pCap < need && capHold > 0n;
-    // fix round 4 (council r4 #2): a halved dt = 1 crank is refused unless Core's cap pays its new whole units (no exemption)
-    const halvedHeld = a.dt === 1n && a.maxMove > 1n && a.dt < holdDt && (pCap < rem ? pCap : rem) < need;
+    // fix round 7 (council r7 #5): the no-op hold needs Core to be able to pay a unit within holdDt (capHold > 0), else the minFundDt rule
+    const noopHeld = a.dt < holdDt && (a.priceUnchanged ?? false) && f === 0n && o !== 0n && capHold > 0n;   // only while funding is owed (netted carry != 0)
+    // round 7 (H2): inside the band a crank that would pay 0 while whole units are owed is held as well
+    const capHeld = a.dt < holdDt && !trackLim && fits && pCap < 256n && capHold > 0n && ((rem > 0n && pCap <= rem && pCap < need) || (f === 0n && oW > 0n));
+    // fix round 4 (council r4 #2): a halved dt = 1 crank is refused unless Core's cap pays its new whole units (no exemption); round 7 (r7 #4, G10):
+    // and whenever the source is a half-clamp room away (it lands one slot later with the full clamp)
+    const halvedHeld = a.dt === 1n && a.maxMove > 1n && !a.empty && a.dt < holdDt && ((pCap < rem ? pCap : rem) < need || trackLim);
     const held = (a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld;
     return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr, trackLim, fits, pCap, capHold, holdDt];
   }
@@ -451,18 +455,53 @@ async function main() {
     return { cfg, mkt, srcK, pda, bump, ixs: [cfg.ix, mkt.ix, cm, ini], signers: [cfg.kp, mkt.kp], CFG: cfg.kp.publicKey, MKT: mkt.kp.publicKey };
   }
   const crankR = (m: { CFG: PublicKey; MKT: PublicKey; srcK: { publicKey: PublicKey }; pda: PublicKey }) => crank(RP, { cfg: m.CFG, market: m.MKT, source: m.srcK.publicKey, relayPda: m.pda, percolator: P });
-  /** the keeper's crank: retried while the relay holds it (tooSoon 971: price-unchanged before minFundDt, or Core's per-update cap
-   *  cannot pay this crank's new whole units before holdSlots(maxStaleness)) or Core refuses a same-slot update (126). Returns the number of
-   *  refusals seen. Any other error is thrown. */
-  async function crankLand(m: { CFG: PublicKey; MKT: PublicKey; srcK: { publicKey: PublicKey }; pda: PublicKey }, extra: TransactionInstruction[] = [], signers: Keypair[] = [], tries = 400, refresh?: () => Promise<void>) {
-    for (let i = 0; ; i++) {
-      try { await send([crankR(m), ...extra], signers); return i; } catch (e: any) {
-        const msg = `${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`;
-        if (i >= tries || !/custom program error: 0x(3cb|7e|12c)\b/i.test(msg)) throw e;
-        await sleep(400);
-        if (refresh && i % 20 === 19) await refresh();   // a held crank can outlast the 60 s source age (rate == cap: the hold is the normal state): print again
-      }
+  /** fix round 7 (council r7 veto): a crank the gate refuses is a HOLD: the transaction succeeds, Core is not called, `crankCount` and the market
+   *  are unchanged, the program logs EVT_HOLD (127 = "0x7f") and only the EWMA + its slot tag may change. One attempt: "landed", "held",
+   *  "same-slot" (Core 126: a second update in one slot), "stale" (source older than maxSourceAge, 0x12c) or "refused" (tooSoon 971: the r6/r7
+   *  ELFs' failing hold, never the fixed relay's); anything else throws. */
+  async function tryCrank(m: { CFG: PublicKey; MKT: PublicKey; srcK: { publicKey: PublicKey }; pda: PublicKey }, extra: TransactionInstruction[] = [], signers: Keypair[] = []): Promise<{ r: "landed" | "held" | "same-slot" | "stale" | "refused"; slot: bigint; logs: string[] }> {
+    const c0 = parseRelayCfg(await acct(m.CFG)).crankCount;
+    let sig: string;
+    try { sig = await send([crankR(m), ...extra], signers); } catch (e: any) {
+      const msg = `${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`;
+      if (/custom program error: 0x7e\b/i.test(msg)) return { r: "same-slot", slot: 0n, logs: [] };
+      if (/custom program error: 0x12c\b/i.test(msg)) return { r: "stale", slot: 0n, logs: [] };
+      if (/custom program error: 0x3cb\b/i.test(msg)) return { r: "refused", slot: 0n, logs: [] };   // r6/r7 ELFs: a hold FAILED the transaction (tooSoon 971); kept so RED runs finish
+      throw e;
     }
+    const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    const slot = BigInt(tx?.slot ?? 0), logs = tx?.meta?.logMessages ?? [];
+    const landed = parseRelayCfg(await acct(m.CFG)).crankCount > c0;
+    if (!landed && !logs.some((l) => /Program log: 0x7f, /.test(l))) throw new Error(`crank neither landed nor logged EVT_HOLD (0x7f): ${logs.join(" | ").slice(0, 300)}`);
+    return { r: landed ? "landed" : "held", slot, logs };
+  }
+  /** the keeper's crank: retried a slot later while the relay holds it (price-unchanged before minFundDt, Core's per-update cap cannot pay its new
+   *  whole units, a no-op while funding is owed, or a halved dt = 1 crank one half-clamp away) or Core refuses a same-slot update (126). `extra`
+   *  instructions are bundled with the FIRST crank that does not fail (a hold no longer fails the transaction, so they run exactly once).
+   *  Returns the number of attempts before the landing. Any other error is thrown. */
+  async function crankLand(m: { CFG: PublicKey; MKT: PublicKey; srcK: { publicKey: PublicKey }; pda: PublicKey }, extra: TransactionInstruction[] = [], signers: Keypair[] = [], tries = 400, refresh?: () => Promise<void>) {
+    let pend = extra;
+    for (let i = 0; ; i++) {
+      const t = await tryCrank(m, pend, pend.length ? signers : []);
+      if (t.r === "landed" || t.r === "held") pend = [];
+      if (t.r === "landed") return i;
+      if (i >= tries) throw new Error(`crank not landed after ${tries} attempts (last: ${t.r})`);
+      await sleep(400);
+      if (t.r === "stale" || (refresh && i % 20 === 19)) await refresh?.();   // a held crank can outlast the 60 s source age (rate == cap: the hold is the normal state): print again
+    }
+  }
+  /** a held crank: the transaction SUCCEEDS (r6/r7 ELFs: tooSoon 971), the market account is byte-identical (no Core CPI), crankCount is unchanged and
+   *  the cfg differs at most in ewmaPrice (296..303) and ewmaTag (348..351), and not at all when alpha = 0. */
+  async function expectHeld(id: string, m: { CFG: PublicKey; MKT: PublicKey; srcK: { publicKey: PublicKey }; pda: PublicKey }, why: string, extra: TransactionInstruction[] = [], signers: Keypair[] = []) {
+    const cB = Buffer.from(await acct(m.CFG)), mB = Buffer.from(await acct(m.MKT));
+    let t: Awaited<ReturnType<typeof tryCrank>> | null = null, err = "";
+    try { t = await tryCrank(m, extra, signers); } catch (e: any) { const mm = /custom program error: 0x([0-9a-f]+)/i.exec(`${e?.message ?? e} ${(e?.logs ?? []).join(" ")}`); err = mm ? `refused ${parseInt(mm[1], 16)}` : String(e?.message ?? e).slice(0, 120); }
+    const cA = await acct(m.CFG), mA = await acct(m.MKT), alpha = parseRelayCfg(cB).ewmaAlphaBps;
+    const mask = (b: Buffer) => { const c = Buffer.from(b); c.fill(0, 296, 304); c.fill(0, 348, 352); return c; };
+    const cfgOk = alpha === 0n ? Buffer.compare(cA, cB) === 0 : Buffer.compare(mask(cA), mask(cB)) === 0;
+    const mktOk = extra.length > 0 ? parseMarket(mA).lastOracleSlot === parseMarket(mB).lastOracleSlot && parseMarket(mA).markPrice === parseMarket(mB).markPrice : Buffer.compare(mA, mB) === 0;
+    check(id, t?.r === "held" && cfgOk && mktOk, `${why}: ${t ? (t.r === "refused" ? "FAILED with tooSoon 971" : t.r) : err} (want: held, tx succeeds, EVT_HOLD logged); market ${extra.length ? "oracle slot / mark" : "bytes"} ${mktOk ? "unchanged" : "CHANGED"}; cfg ${cfgOk ? (alpha === 0n ? "byte-identical" : "unchanged but EWMA + tag") : "CHANGED"}`);
+    return t;
   }
   const fundNet = async (mkt: PublicKey, initPrice = 100_000_000n) => oracleFundingNetE6(parseMarket(await acct(mkt)), initPrice);
   const SEND_FUND_Q = 10_000_000n;
@@ -530,7 +569,7 @@ async function main() {
     await expectFail("FR-H1.crank-halted", [crankR(m)], [], RERR.halted, "Crank while halted: no CPI, Core's mark is not touched");
     check("FR-H1.core-untouched", parseMarket(await acct(m.MKT)).lastOracleSlot === post.lastOracleSlot, `lastOracleSlot still ${post.lastOracleSlot}`);
     await send([setHalt(RP, { cfg: m.CFG, guardian: guardian.publicKey, halt: false })], [guardian]);
-    const heldU = await crankLand(m);   // round 6: a flat crank owing a carry fraction that pays 0 waits (971) until it pays or holdDt
+    const heldU = await crankLand(m);   // round 6: a flat crank owing a carry fraction that pays 0 is held until it pays or holdDt
     check("FR-H1.unhalt-resumes", parseMarket(await acct(m.MKT)).lastOracleSlot > post.lastOracleSlot, `after unhalt Crank lands again (${heldU} no-op attempt(s) held first)`);
     // RED rows on this mode-1 relay
     await expectFail("FR-R1.push-on-mode1", [push(RP, { cfg: m.CFG, feed: FEED, source: m.srcK.publicKey })], [], RERR.wrongMode, "Push (mode-0 op) on a mode-1 cfg");
@@ -596,7 +635,7 @@ async function main() {
     // FR-U1: min dt between price-unchanged cranks (default birth param 10 slots) -- fresh relay with minFundDt 10
     const m2 = await relay1Market({ fundingCfg: FC, mult: 10_000n, minFundDt: 250n, srcPrice: 100_040_000n }); // 250 <= maxStaleness 600 / 2
     await send(m2.ixs, m2.signers); await send([crankR(m2)], []); // first crank moves the price (empty-market snap), so it is allowed
-    await expectFail("FR-U1.too-soon", [crankR(m2)], [], RERR.tooSoon, "price-unchanged Crank 1-2 slots after the last update with minFundDt 250");
+    await expectHeld("FR-U1.too-soon-held", m2, "price-unchanged Crank 1-2 slots after the last update with minFundDt 250");
   }
   // ===== fix round 5 (council lean-feedrelay-r5) =====================================================================================
   // VER1 (r5 #6): RELAY_VERSION is 3. A cfg an earlier build created (version 2: it may name Chainlink / Switchboard) is never served. (r4 ELF: version 2 accepted.)
@@ -650,18 +689,20 @@ async function main() {
     await rsvRow("RSV1", 9_500n, m, parseMarket(pre), pre, cB, target, true, tries + 1);
   }
   {
-    // RSV2: crank, then crank again in the next slot (dt = 1); a held halved crank (971) or a later slot ends the try, the sequence restarts
+    // RSV2: crank, then crank again in the next slot (dt = 1) with the source 1.5 bps away; a held halved crank or a later slot ends the try, the sequence restarts
     const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 1n, initPrice: 100_000_000n, srcPrice: 100_000_010n, maxStaleness: 300n });
     await send(m.ixs, m.signers); await send([crankR(m)], []);
     const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
     let done = false, seq = 0;
     for (; seq < 25 && !done; seq++) {
       const a0 = parseMarket(await acct(m.MKT)); await writeSource(m.srcK.publicKey, a0.markPrice + 1_000_000n); await crankLand(m, [], [], 400, () => writeSource(m.srcK.publicKey, a0.markPrice + 1_000_000n));   // keeps the mark one clamp step below the source
-      const base = parseMarket(await acct(m.MKT)), target = base.markPrice + 1_000_000n;
+      // fix round 7 (G10): a dt = 1 crank whose source is a half-clamp room away is held (FR-HT1), so the dt = 1 landing here has the source
+      // within the half clamp (+1.5 bps of 2 bps): Core's halved budget minus the step must still pay the crank's units
+      const base = parseMarket(await acct(m.MKT)), target = base.markPrice + 15_000n;
       await writeSource(m.srcK.publicKey, target);
       const pre = await acct(m.MKT), cB = parseRelayCfg(await acct(m.CFG));
       for (let t = 0; t < 40 && !done; t++) {
-        try { await send([crankR(m)], []); } catch (e: any) { const msg = `${e?.message} ${(e?.logs ?? []).join(" ")}`; if (/custom program error: 0x7e\b/i.test(msg)) { await sleep(5); continue; } if (/custom program error: 0x12c\b/i.test(msg)) { await sleep(300); await writeSource(m.srcK.publicKey, target); continue; } if (/custom program error: 0x3cb\b/i.test(msg)) break; throw e; }
+        const tc = await tryCrank(m); if (tc.r === "same-slot") { await sleep(5); continue; } if (tc.r === "stale") { await sleep(300); await writeSource(m.srcK.publicKey, target); continue; } if (tc.r === "held" || tc.r === "refused") break;
         const post = parseMarket(await acct(m.MKT));
         if (post.lastOracleSlot - base.lastOracleSlot === 1n) { await rsvRow("RSV2", 5_000n, m, base, pre, cB, target, true, seq + 1); done = true; }
         else break;
@@ -695,7 +736,7 @@ async function main() {
     const mk = async () => { const m = await relay1Market({ fundingCfg: packFund(0n, 100n, 100n), mult: 10_000n }); await send(m.ixs, m.signers); await send([crankR(m)], []);
       const pr = await newPair(); await send([crankR(m), trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]); return m; };
     const A = await mk(); const aStart = parseMarket(await acct(A.MKT)).lastOracleSlot;
-    // round 6 (council r6 #4): a flat crank that would pay no whole unit while funding is owed is refused (971) until one is owed; the keeper
+    // round 6 (council r6 #4): a flat crank that would pay no whole unit while funding is owed is held until one is owed; the keeper
     // retries every slot (crankLand), so this is still an every-slot payer and must still collect the formula
     let heldA = 0;
     for (let i = 0; i < 12; i++) { await waitUntilSlot(parseMarket(await acct(A.MKT)).lastOracleSlot + 1n); heldA += await crankLand(A); }
@@ -724,11 +765,15 @@ async function main() {
       const mv = o.moveAtoms ?? 10n; await writeSource(m.srcK.publicKey, o.move ? (i % 2 === 0 ? mk0 + mv : mk0 - mv) : mk0); // fresh publish every attempt
       const pre = await acct(m.MKT), pm = parseMarket(pre), cB = parseRelayCfg(await acct(m.CFG));
       lastTry = await slotNow();
-      try { await send([crankR(m)], []); } catch (e: any) {
-        const msg = `${e?.message} ${(e?.logs ?? []).join(" ")}`;
-        if (/custom program error: 0x3cb\b/i.test(msg)) { refused++; continue; }
-        if (/custom program error: 0x7e\b/i.test(msg)) continue; // same slot as the last update (Core 126): not an attempt
-        throw e;
+      const cfgB = Buffer.from(await acct(m.CFG));
+      const tc = await tryCrank(m);
+      if (tc.r === "same-slot") continue; // same slot as the last update (Core 126): not an attempt
+      if (tc.r === "stale") throw new Error(`${id}: source stale`);
+      if (tc.r === "refused") { refused++; allExact = false; bad ||= `crank ${i}: the hold FAILED its transaction (tooSoon 971)`; continue; }
+      if (tc.r === "held") {   // fix round 7: a hold succeeds and writes nothing but the EWMA tag (alpha 0 here: nothing at all) and leaves the market alone
+        refused++; const cfgA = await acct(m.CFG), pA = await acct(m.MKT);
+        if (Buffer.compare(cfgA.subarray(0, 348), cfgB.subarray(0, 348)) !== 0 || Buffer.compare(pA, pre) !== 0) { allExact = false; bad ||= `held crank ${i} changed the cfg or the market`; }
+        continue;
       }
       landed++;
       const post = parseMarket(await acct(m.MKT)), cA = parseRelayCfg(await acct(m.CFG)), dt = post.lastOracleSlot - pm.lastOracleSlot;
@@ -746,13 +791,13 @@ async function main() {
       // the run ended with some owed whole units still in the carry (held, not dropped): paid + carried == formula, no whole unit lost
       const cu = cE.fundCarry / FUND_D;
       check(`${id}.no-unit-dropped`, paid + cu === ideal && ideal > 0n && cE.fundCarry % FUND_D === rem,
-        `${o.note}: ${o.attempts} cranks tried every ${o.every} slot(s): ${landed} landed, ${refused} held (tooSoon 971), longest landed gap ${maxGap}; collected ${paid} + ${cu} whole unit(s) still carried == floor(formula over ${lastLand - start} slots) ${ideal}, fraction ${cE.fundCarry % FUND_D} == remainder ${rem}`);
+        `${o.note}: ${o.attempts} cranks tried every ${o.every} slot(s): ${landed} landed, ${refused} held, longest landed gap ${maxGap}; collected ${paid} + ${cu} whole unit(s) still carried == floor(formula over ${lastLand - start} slots) ${ideal}, fraction ${cE.fundCarry % FUND_D} == remainder ${rem}`);
       check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds ${bad}`);
       await conservation(`${id}.conservation`);
       return { landed, refused, paid, ideal, maxGap, carryUnits: cu };
     }
     check(`${id}.collects-formula`, paid === ideal && ideal > 0n && cE.fundCarry === rem,
-      `${o.note}: ${o.attempts} cranks tried every ${o.every} slot(s), minFundDt ${o.minFundDt}: ${landed} landed, ${refused} held (tooSoon 971), longest landed gap ${maxGap} slots; collected ${paid} == floor(formula over ${lastLand - start} slots) ${ideal}, carry ${cE.fundCarry} == remainder ${rem}`);
+      `${o.note}: ${o.attempts} cranks tried every ${o.every} slot(s), minFundDt ${o.minFundDt}: ${landed} landed, ${refused} held, longest landed gap ${maxGap} slots; collected ${paid} == floor(formula over ${lastLand - start} slots) ${ideal}, carry ${cE.fundCarry} == remainder ${rem}`);
     check(`${id}.every-crank-exact`, allExact && landed > 0, `every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds ${bad}`);
     await conservation(`${id}.conservation`);
     return { landed, refused, paid, ideal, maxGap, carryUnits: 0n };
@@ -805,11 +850,11 @@ async function main() {
     let landedBad = true; try { await send(bad.ixs, bad.signers); } catch (e: any) { landedBad = false; const m = /custom program error: 0x([0-9a-f]+)/i.exec(`${e?.message} ${(e?.logs ?? []).join(" ")}`); check("FR-I2.init-refused", !!m && parseInt(m[1], 16) === RERR.badParams, `InitRelay with minFundDt 400 on a maxStaleness-60 market refused ${m ? parseInt(m[1], 16) : "?"} (want ${RERR.badParams}): the relay could never refresh a flat source inside maxStaleness`); }
     if (landedBad) {
       check("FR-I2.init-refused", false, "InitRelay with minFundDt 400 > maxStaleness 60 / 2 LANDED");
-      // reproduce the attack the bound prevents: flat source, crank refused tooSoon, mark ages past maxStaleness, ANYONE winds the market down
+      // reproduce the attack the bound prevents: flat source, crank held, mark ages past maxStaleness, ANYONE winds the market down
       const pr = await newPair(); await send([crankR(bad)], []); await send([trade(P, { dex: DEX, market: bad.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
       const last0 = parseMarket(await acct(bad.MKT)).lastOracleSlot; await waitUntilSlot(last0 + 62n);
       await writeSource(bad.srcK.publicKey, 100_010_000n);
-      await expectFail("FR-I2.repro-crank-refused", [crankR(bad)], [], RERR.tooSoon, "flat source, dt 62 < minFundDt 400: the keeper cannot refresh");
+      await expectHeld("FR-I2.repro-crank-held", bad, "flat source, dt 62 < minFundDt 400: the keeper cannot refresh");
       let wound = true; try { await send([startWindDown(P, { market: bad.MKT })], []); } catch { wound = false; }
       check("FR-I2.repro-flat-source-cannot-be-forced-down", !wound, `Op 14 on a healthy flat-source market ${wound ? "LANDED (anyone forced WINDDOWN)" : "refused"}`);
     }
@@ -825,7 +870,11 @@ async function main() {
     const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
     const t0 = parseMarket(await acct(m.MKT)).lastOracleSlot; let ok = true, beat = 0, early = "";
     await writeSource(m.srcK.publicKey, 100_010_000n);
-    await expectFail("FR-F1.early-heartbeat-refused", [crankR(m)], [], RERR.tooSoon, "flat source, dt 1-2 < minFundDt 12");
+    await expectHeld("FR-F1.early-heartbeat-held", m, "flat source, dt 1-2 < minFundDt 12");
+    // FR-HOLD1 (fix round 7): a held crank bundled into a user's trade no longer fails the trade (r6/r7: tooSoon 971 reverted the whole transaction)
+    { const oi0 = parseMarket(await acct(m.MKT)).oiLong;
+      await expectHeld("FR-HOLD1.held-crank-bundled", m, "[flat Crank at dt < minFundDt 12, open 1_000_000] in one transaction", [trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: 1_000_000n })], [pr.a, pr.b]);
+      check("FR-HOLD1.trade-landed", parseMarket(await acct(m.MKT)).oiLong === oi0 + 1_000_000n, `the bundled open landed: OI ${oi0} -> ${parseMarket(await acct(m.MKT)).oiLong}`); }
     for (let i = 0; i < 4; i++) {
       const last = parseMarket(await acct(m.MKT)).lastOracleSlot; await waitUntilSlot(last + 12n);
       await writeSource(m.srcK.publicKey, 100_010_000n); // same price, fresh publish time
@@ -886,6 +935,91 @@ async function main() {
     await conservation("FR-K2.conservation");
   }
 
+  // ===== fix round 7 (council lean-feedrelay-r7) =====================================================================================
+  // FR-HT1 / FR-EW1 (r7 #4, #1): a dt = 1 crank whose target is a half-clamp room away is HELD (r7 ELF: it landed with Core's halved clamp,
+  // so an every-slot keeper fell behind a cadence-2 one at odd maxMove) and lands one slot later with the full clamp. With alpha 5000 the held
+  // crank still advances the EWMA (r7 ELF: a refused crank reverted it, the veto): EWMA after == smoothSource(EWMA before, source), the slot tag
+  // == slot + 1, and the landing blends once more from there. No funding owed (rate 0), so the gate's only reason is the half clamp.
+  const htRow = async (id: string, alpha: bigint, jump: bigint, empty = false) => {
+    const m = await relay1Market({ fundingCfg: FC, mult: 10_000n, alpha, minFundDt: 1n, initPrice: 100_000_000n, srcPrice: 100_000_000n });
+    await send(m.ixs, m.signers); await send([crankR(m)], []);
+    if (!empty) { const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]); }
+    let outcome = "", ok = false, seq = 0;
+    for (; seq < 25 && !outcome; seq++) {
+      const a0 = parseMarket(await acct(m.MKT)); await writeSource(m.srcK.publicKey, a0.markPrice);
+      await waitUntilSlot(a0.lastOracleSlot + 2n); await crankLand(m, [], [], 400, () => writeSource(m.srcK.publicKey, a0.markPrice));
+      const base = parseMarket(await acct(m.MKT)), src = base.markPrice + jump;
+      await writeSource(m.srcK.publicKey, src);
+      const c0 = parseRelayCfg(await acct(m.CFG)), mB = Buffer.from(await acct(m.MKT));
+      for (let t = 0; t < 40; t++) {
+        const tc = await tryCrank(m);
+        if (tc.r === "same-slot") { await sleep(5); continue; }
+        if (tc.r === "stale") break;
+        if (tc.r === "refused") { outcome = "held by FAILING the transaction (tooSoon 971)"; ok = false; break; }
+        const dtA = tc.slot - base.lastOracleSlot;
+        if (tc.r === "landed") {
+          const post = parseMarket(await acct(m.MKT));
+          if (post.lastOracleSlot - base.lastOracleSlot === 1n) {
+            if (empty) { ok = post.markPrice === src; outcome = `empty market: landed at dt 1 and Core snapped the mark ${base.markPrice} -> ${post.markPrice} (want the source ${src}: an empty market is never held as halved)`; }
+            else { outcome = `LANDED at dt 1 with the halved clamp: mark ${base.markPrice} -> ${post.markPrice} (r7 ELF behaviour)`; ok = false; }
+          }
+          break;   // landed at dt >= 2 (missed the slot): next sequence
+        }
+        // held
+        if (dtA !== 1n || empty) { outcome = `held at dt ${dtA}${empty ? " on an EMPTY market (Core would snap it)" : " (want only dt 1 holds here)"}`; ok = false; break; }
+        const c1 = parseRelayCfg(await acct(m.CFG)), mH = await acct(m.MKT);
+        const wantE1 = alpha === 0n ? c0.ewmaPrice : smoothTS(c0.ewmaPrice, src, alpha, 500n);
+        const ewOk = alpha === 0n ? c1.ewmaPrice === c0.ewmaPrice : c1.ewmaPrice === wantE1 && c1.ewmaPrice !== c0.ewmaPrice && c1.ewmaTag === Number((tc.slot + 1n) & 0xffff_ffffn);
+        const half = (base.markPrice * (base.maxMoveBps >> 1n)) / 10_000n, tgt = alpha === 0n ? src : wantE1;
+        await crankLand(m, [], [], 400, () => writeSource(m.srcK.publicKey, src));
+        const post = parseMarket(await acct(m.MKT)), c2 = parseRelayCfg(await acct(m.CFG)), dtL = post.lastOracleSlot - base.lastOracleSlot;
+        const full = (base.markPrice * base.maxMoveBps) / 10_000n, tgt2 = alpha === 0n ? src : smoothTS(c1.ewmaPrice, src, alpha, 500n);
+        const want = tgt2 - base.markPrice < full ? tgt2 : base.markPrice + full;
+        ok = Buffer.compare(mH, mB) === 0 && tgt - base.markPrice >= half && ewOk && dtL >= 2n && post.markPrice === want && (alpha === 0n || c2.ewmaPrice === tgt2);
+        outcome = `held at dt 1 (target ${tgt} is ${tgt - base.markPrice} >= the half-clamp room ${half} away), market untouched; EWMA ${c0.ewmaPrice} -> ${c1.ewmaPrice} on the hold (want ${alpha === 0n ? "unchanged, alpha 0" : `${wantE1}, tag ${c1.ewmaTag} == slot + 1`}); landed at dt ${dtL}: mark ${base.markPrice} -> ${post.markPrice} (want ${want}: target ${tgt2}, full clamp ${full})`;
+        break;
+      }
+    }
+    check(`${id}.${empty ? "empty-snaps-at-dt1" : "halved-tracking-held"}`, ok, outcome || `no attempt reached dt 1 in ${seq} sequences`);
+    await conservation(`${id}.conservation`);
+  };
+  await htRow("FR-HT1", 0n, 30_000n);        // $100, maxMove 5: half clamp 20000, full 50000; source 3 bps away
+  await htRow("FR-EW1", 5_000n, 60_000n);
+  await htRow("FR-HT0", 0n, 300_000n, true); // empty market: Core snaps (no clamp, nothing owed), so a dt = 1 crank 30 bps away lands at once    // alpha 5000: the EWMA moves 30000 toward the source on the held crank, 15000 more on the landing
+  // FR-EW2 (r7 #1): the EWMA blends at most once per slot (Toly's adapter blends once per accepted update; Core refuses a second update in a slot).
+  // [crank, crank] in one transaction: the first lands; the second sees the same EWMA (slot tag), so its price is unchanged and it is held at
+  // dt 0. Without the tag (r7 ELF) the second blends again, its price moves and Core refuses the CPI (126): the whole transaction fails.
+  {
+    const m = await relay1Market({ fundingCfg: FC, mult: 10_000n, alpha: 5_000n, minFundDt: 1n, srcPrice: 100_000_000n });
+    await send(m.ixs, m.signers); await send([crankR(m)], []);
+    const a0 = parseMarket(await acct(m.MKT)); await waitUntilSlot(a0.lastOracleSlot + 2n);
+    await writeSource(m.srcK.publicKey, 100_040_000n);
+    const c0 = parseRelayCfg(await acct(m.CFG));
+    let res = "", sig = "";
+    for (let t = 0; t < 10 && !sig; t++) {
+      try { sig = await send([crankR(m), crankR(m)], []); } catch (e: any) { const mm = /custom program error: 0x([0-9a-f]+)/i.exec(`${e?.message ?? e} ${(e?.logs ?? []).join(" ")}`); res = mm ? `refused ${parseInt(mm[1], 16)}` : String(e?.message ?? e).slice(0, 100); if (mm && parseInt(mm[1], 16) === 0x12c) { await writeSource(m.srcK.publicKey, 100_040_000n); continue; } break; }
+    }
+    const c1 = parseRelayCfg(await acct(m.CFG)), mk = parseMarket(await acct(m.MKT));
+    const slot = sig ? BigInt((await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))?.slot ?? 0) : 0n;
+    const once = smoothTS(c0.ewmaPrice, 100_040_000n, 5_000n, 500n);
+    check("FR-EW2.once-per-slot", !!sig && c1.crankCount === c0.crankCount + 1n && c1.ewmaPrice === once && mk.markPrice === once && c1.ewmaTag === Number((slot + 1n) & 0xffff_ffffn),
+      `[crank, crank] in one transaction: ${sig ? "landed" : res}; crankCount +${c1.crankCount - c0.crankCount} (want +1: the second is held), EWMA ${c0.ewmaPrice} -> ${c1.ewmaPrice} == one blend ${once} (two would be ${smoothTS(once, 100_040_000n, 5_000n, 500n)}), mark ${mk.markPrice}, tag ${c1.ewmaTag} == slot ${slot} + 1`);
+  }
+  // FR-B2 (r7 #5): when Core cannot pay a whole unit within holdSlots (capHold = 0: $0.13, cap 1%/8h, maxStaleness 60, holdSlots 53), a flat crank
+  // owing only a fraction is NOT held by the no-op rule: it lands from minFundDt on (r7 ELF: held until holdSlots, leaving the source's freshness to
+  // the last maxStaleness/8 slots, about as close to the launcher's mark-age limit as the r7 council measured).
+  {
+    const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 5n, initPrice: 130_000n, srcPrice: 130_010n, maxStaleness: 60n });
+    await send(m.ixs, m.signers); await send([crankR(m)], []);
+    const pr = await newPair(); await send([trade(P, { dex: DEX, market: m.MKT, longPortfolio: pr.pa, longOwner: pr.a.publicKey, shortPortfolio: pr.pb, shortOwner: pr.b.publicKey, mode: TRADE_MODE.OPEN, qty: SEND_FUND_Q })], [pr.a, pr.b]);
+    const mk0 = parseMarket(await acct(m.MKT)); await writeSource(m.srcK.publicKey, mk0.markPrice);
+    await waitUntilSlot(mk0.lastOracleSlot + 1n); await crankLand(m);   // a landing just before: the next flat crank owes a fraction only
+    const base = parseMarket(await acct(m.MKT)); await waitUntilSlot(base.lastOracleSlot + 6n); await writeSource(m.srcK.publicKey, base.markPrice);
+    const capHold = (130_000n * 10_000n * holdSlots(60n)) / FUND_D;
+    const tc = await tryCrank(m), post = parseMarket(await acct(m.MKT)), dt = post.lastOracleSlot - base.lastOracleSlot;
+    check("FR-B2.cap0-noop-lands", capHold === 0n && tc.r === "landed" && dt >= 5n && dt < holdSlots(60n) && post.markPrice === base.markPrice,
+      `capHold ${capHold} (Core's cap over holdSlots ${holdSlots(60n)} pays no unit), flat source, funding owed (fraction): crank ${tc.r} at dt ${dt} in [minFundDt 5, holdSlots) (r7 ELF: held, tooSoon 971, until holdSlots)`);
+  }
   // FR-E1: Toly's EWMA in mode 1 (alpha 50%, maxDev 5%): a spike source moves the target by half, then Core's clamp bounds the step
   {
     const m = await relay1Market({ fundingCfg: FC, mult: 10_000n, alpha: 5000n });

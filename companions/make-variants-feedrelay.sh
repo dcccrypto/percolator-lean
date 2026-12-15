@@ -54,14 +54,14 @@ mk('NoCap',[("  let fundE6 := if oW < fundCap then oW else fundCap\n  let restW"
 mk('EmptyFund',[("  let (fundE6, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n","  let (fundE6a, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n  let fundE6 := if isEmpty then 1 else fundE6a\n",1)])
 mk('NoCarry',[("  let carryIn := if active then carryRaw else 0\n","  let carryIn : UInt64 := 0\n",1),
               ("  let carryOut := if active then carryStore else 0\n","  let carryOut : UInt64 := 0\n",1)])
-mk('NoCapGate',[("  (dt < holdDt && !trackLim && fits && pCap < HOLD_UNITS && remBudget > 0 && pCap <= remBudget && pCap < need && capHold > 0) ||\n","  false ||\n",1)])
+mk('NoCapGate',[("  (dt < holdDt && !trackLim && fits && pCap < HOLD_UNITS && capHold > 0 &&\n    ((remBudget > 0 && pCap <= remBudget && pCap < need) || (fundE6 == 0 && owesW))) ||\n","  false ||\n",1)])
 mk('HoldAtMin',[("  (dt < holdDt && !trackLim && fits","  (dt < minFundDt && !trackLim && fits",1)])
 mk('NoFullCarry',[("  let keepW := if restW < carryMaxW then restW else carryMaxW\n  (fundE6","  let keepW : UInt64 := 0\n  (fundE6",1)])
 mk('NoNet',[("  let carryIn := if active then carryRaw else 0\n","  let cDirM ← loadU8 cData CfgOff.carrySign\n  let carryIn := if active && cDirM == rSign then carryRaw else 0\n",1)])
 mk('NoNetDir',[("  if cDir == aDir then\n    let tot := cF + aF","  if true then\n    let tot := cF + aF",1)])
 mk('NoInitBound',[("    SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams\n","",1)])
 mk('NoInitMin',[("minFundDt >= 1 && minFundDt <= (maxStal >>> 1)","minFundDt <= (maxStal >>> 1)",1)])
-mk('NoMinGate',[("  SolanaM.require (!(gateRefusesU dt minDt holdDt (np == oldP) halved trackLim fits owes pCap remBudget need capHold fundE6)) RErr.tooSoon\n","",1)])
+mk('NoMinGate',[("  if gateRefusesU dt minDt holdDt (np == oldP) (halved && !isEmpty)","  if false && gateRefusesU dt minDt holdDt (np == oldP) (halved && !isEmpty)",1)])
 mk('NoDeadband',[("  let dead    := (fundingCfg >>> 16) &&& 0xFFFF\n","  let dead : UInt64 := 0\n",1)])
 mk('NoDecay',[("  let premAvg ← avgPremU64 premAbs dt ((fundingCfg >>> 48) &&& 0xFFFF)\n","  let premAvg := premAbs\n",1)])
 mk('NoIdInit',[("  checkSourceIdentity cData source root progId\n  storeU8  cData CfgOff.version RELAY_VERSION","  storeU8  cData CfgOff.version RELAY_VERSION",1)])
@@ -84,8 +84,8 @@ mk('HoldHalf',[("  let holdDt := holdDtOf (← loadU64 mData MktOff.maxStaleness
 #     (since fix round 5 behaviourally EQUIVALENT in e2e: `readSource`, called right after, carries the same guard, so InitRelay still refuses with 981; killed by
 #      ci/check-identity-mutants.sh (term check: `relayAcceptsType` is no longer a live call in handleInitRelay; native check))
 #   acceptall   = relayAcceptsType true for every type (both sites): all ID3 / ID4 refusal rows
-mk('NoHalfHold',[("  (halved && dt < holdDt && (if pCap < remBudget then pCap else remBudget) < need)\n","  false\n",1)])
-mk('HalfZeroOnly',[("  (halved && dt < holdDt && (if pCap < remBudget then pCap else remBudget) < need)\n","  (halved && dt < holdDt && remBudget == 0 && need > 0)\n",1)])
+mk('NoHalfHold',[("  (halved && dt < holdDt && ((if pCap < remBudget then pCap else remBudget) < need || trackLim))\n","  (halved && dt < holdDt && trackLim)\n",1)])
+mk('HalfZeroOnly',[("  (halved && dt < holdDt && ((if pCap < remBudget then pCap else remBudget) < need || trackLim))\n","  (halved && dt < holdDt && ((remBudget == 0 && need > 0) || trackLim))\n",1)])
 mk('NoPythOnlyReg',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","",1)])
 mk('NoPythOnlyInit',[("  SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable\n","",1)])
 mk('AcceptAll',[("def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2\n","def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2 || t == OracleAdapter.FEED_CHAINLINK || t == OracleAdapter.FEED_SWITCHBOARD\n",1),
@@ -94,7 +94,8 @@ mk('AcceptAll',[("def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.
 #   noreserve   = no funding reserve in the price step (the reviewed 847c3a8d behaviour): FR-RSV*, FR-LONG*
 #   reserveowed = reserve = owed whole units, not min(pCap, owed, maxAllowed/2): RSV1 (mark moved exactly maxAllowed - reserve), RSV3
 #   nohalfcap   = reserve not capped at maxAllowed/2 (a funding cap above the move budget freezes the mark): RSV3.mark-keeps-moving
-#   reservenothalved = no reserve at dt = 1 (the half clamp): FR-RSV2
+#   reservenothalved = no reserve at dt = 1 (the half clamp): FR-RSV2. RETIRED in fix round 7 (EQUIVALENT): the halved-tracking hold (G10) lands a
+#                 dt = 1 crank only with the source inside the reserved half-clamp room, where the reserve's pull-back of the target is a no-op
 #   noversion3  = RELAY_VERSION stays 2 (an r3-era cfg is accepted): VER1
 #   nomaxmove   = InitRelay accepts maxMoveBps < 2: MM1
 #   notypeguards = Push / Crank / readSource / checkSourceIdentity accept any cfg type (only creation was Pyth-only): PY1, PY2
@@ -118,11 +119,35 @@ mk('NoTypeGuards',[("  SolanaM.require (relayAcceptsType (← loadU8 cData CfgOf
 mk('NoTrackLim',[("  let trackLim := dist >= room\n","  let trackLim := dist >= room && false\n",1)])
 mk('NoFits',[("  let fits := pNext <= (maxFull >>> 1)\n","  let fits := pNext <= (maxFull >>> 1) || true\n",1)])
 mk('NoK',[("def HOLD_UNITS : UInt64 := 256","def HOLD_UNITS : UInt64 := 0xFFFFFFFFFFFFFFFF",1)])
-mk('NoNoop',[("  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes) ||\n","  false ||\n",1)])
+mk('NoNoop',[("  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes && capHold > 0) ||\n","  false ||\n",1)])
 #   acceptcustom = relayAcceptsType also accepts FEED_CUSTOM (type 0) (council r6 LOW: the old identity check missed it): identity term
 #                  check (evaluated on all 256 types) and native Push / Crank type-0 cases
 mk('AcceptCustom',[("def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2\n","def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2 || t == 0\n",1),
                 ("  simp [relayAcceptsType]\n","  sorry\n",1)])
+# fix round 7 (council lean-feedrelay-r7), each must go RED on the rows named (main = feedrelay-e2e.ts, long = feedrelay-longrun-e2e.ts):
+#   refusefails = a hold FAILS the transaction again (tooSoon 971), so the EWMA it stored is reverted (the r7 veto): main FR-U1 / FR-F1 / FR-HOLD1 held rows,
+#                 long E* .ewma-advances (the EWMA advances only on landings)
+#   nohalvedtrk = the round-7 halved-tracking hold removed (G10): main FR-HT1 / FR-EW1 .halved-tracking-held
+#   noslottag   = the EWMA blends on every crank, not once per slot: main FR-EW2.once-per-slot
+#   halvedempty = an empty market's dt = 1 crank is treated as halved: main FR-HT0.empty-snaps-at-dt1
+#   noopnocap   = the no-op hold without capHold > 0 (the r7 gate): main FR-B2.cap0-noop-lands
+#   noopnoowes  = the no-op hold without `owes`: main FR-F1.flat-source-kept-alive (nothing owed, flat heartbeat held until holdSlots)
+#   noopnofe0   = the no-op hold without `fundE6 == 0` (a paying flat crank held): main FR-CAD2 / FR-K1
+#   noopnopu    = the no-op hold without `priceUnchanged` (a price-moving crank paying 0 held): long .tracking-bound / .no-hold-outside-band
+#   noh2        = the zero-pay hold H2 removed: long R1 .zero-pay-landings
+#   noroom      = trackLim measured against maxAllowed instead of the reserved room: long .tracking-bound / .no-hold-outside-band
+#   dtnext0     = `fits` checked at dt instead of dt + 1: long FT2 .loss-per-landing
+mk('RefuseFails',[("    log64 EVT_HOLD target dt need fundE6\n    return\n","    SolanaM.require false RErr.tooSoon\n",1)])
+mk('NoHalvedTrk',[("  (halved && dt < holdDt && ((if pCap < remBudget then pCap else remBudget) < need || trackLim))\n","  (halved && dt < holdDt && ((if pCap < remBudget then pCap else remBudget) < need))\n",1)])
+mk('NoSlotTag',[("  if prevEwma > 0 && (← loadU32 cData CfgOff.ewmaTag) == tag then return prevEwma\n","",1)])
+mk('HalvedEmpty',[("(np == oldP) (halved && !isEmpty) trackLim","(np == oldP) halved trackLim",1)])
+mk('NoopNoCap',[("  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes && capHold > 0) ||\n","  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes) ||\n",1)])
+mk('NoopNoOwes',[("  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes && capHold > 0) ||\n","  (dt < holdDt && priceUnchanged && fundE6 == 0 && capHold > 0) ||\n",1)])
+mk('NoopNoFe0',[("  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes && capHold > 0) ||\n","  (dt < holdDt && priceUnchanged && owes && capHold > 0) ||\n",1)])
+mk('NoopNoPu',[("  (dt < holdDt && priceUnchanged && fundE6 == 0 && owes && capHold > 0) ||\n","  (dt < holdDt && fundE6 == 0 && owes && capHold > 0) ||\n",1)])
+mk('NoH2',[("    ((remBudget > 0 && pCap <= remBudget && pCap < need) || (fundE6 == 0 && owesW))) ||\n","    ((remBudget > 0 && pCap <= remBudget && pCap < need))) ||\n",1)])
+mk('NoRoom',[("  let trackLim := dist >= room\n","  let trackLim := dist >= maxAllowed\n",1)])
+mk('DtNext0',[("  let dtNext := if dtCap < SLOTS_PER_8H * 10 then dtCap + 1 else dtCap\n","  let dtNext := dtCap\n",1)])
 mk('IdCommentReg',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","  -- SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n",1)])
 mk('IdDeadReg',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","  if false then SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n",1)])
 mk('IdNoGuards',[("  SolanaM.require (relayAcceptsType ftype) RErr.notPinnable\n","",1),("  SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable\n","",1)])
@@ -131,7 +156,7 @@ mk('IdNoPushId',[("  let (p, c) ← readSource cData source false curSlot curTs\
 mk('IdNoDrift',[("  SolanaM.require ((← ctlState source st e) == 0) RErr.sourceDrift\n","",1)])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0   # GEN_ONLY=1: write Companions/Variants/FR*.lean only (no ELF builds)
-for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf NoHalfHold HalfZeroOnly NoPythOnlyReg NoPythOnlyInit AcceptAll NoReserve ReserveOwed NoHalfCap ReserveNotHalved NoVersion3 NoMaxMove NoTypeGuards NoTrackLim NoFits NoK NoNoop}; do   # the Id* identity mutants are Lean-only (ci/check-identity-mutants.sh): no ELF
+for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf NoHalfHold HalfZeroOnly NoPythOnlyReg NoPythOnlyInit AcceptAll NoReserve ReserveOwed NoHalfCap NoVersion3 NoMaxMove NoTypeGuards NoTrackLim NoFits NoK NoNoop RefuseFails NoHalvedTrk NoSlotTag HalvedEmpty NoopNoCap NoopNoOwes NoopNoFe0 NoopNoPu NoH2 NoRoom DtNext0}; do   # the Id* identity mutants are Lean-only (ci/check-identity-mutants.sh): no ELF
   lake build Companions.Variants.FR$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
     "$LSB" build Companions.Variants.FR$v Companions.Variants.FR$v.entrypoint -o build/feedrelay_$(echo $v | tr A-Z a-z).so --certify

@@ -1,4 +1,4 @@
-e2e/out/feedrelay-fix6b-green-main-1
-e2e/out/feedrelay-fix6b-green-main-2
-e2e/out/feedrelay-fix6b-final-long-1
-e2e/out/feedrelay-fix6b-final-long-2
+e2e/out/feedrelay-fix7-green-main-1
+e2e/out/feedrelay-fix7-green-main-2
+e2e/out/feedrelay-fix7-final-long-1
+e2e/out/feedrelay-fix7-final-long-2

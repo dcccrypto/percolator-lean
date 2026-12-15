@@ -127,7 +127,7 @@ def checkAll (rns lns tns : Name) : MetaM (List String) := do
   bad := bad ++ (← requireLive (r "checkSourceIdentity") [r "relayAcceptsType", r "RErr.notPinnable", r "ctlState", r "checkRoot", r "RErr.sourceRetired", r "RErr.sourceDrift"])
   bad := bad ++ (← requireLive (r "handlePush") [r "checkCfg", r "readSource", r "checkSourceIdentity", r "relayAcceptsType", r "RErr.notPinnable"])
   bad := bad ++ (← requireLive (r "handleCrank") [r "checkCfg", r "readSource", r "checkSourceIdentity", r "relayAcceptsType", r "RErr.notPinnable",
-    r "gateRefusesU", r "fundSplitU", r "reserveTargetU", r "RErr.tooSoon"])
+    r "gateRefusesU", r "fundSplitU", r "reserveTargetU", r "EVT_HOLD", r "smoothSource"])   -- fix round 7: a refusal is a HOLD (EVT_HOLD), not tooSoon
   -- relay: the accepted type set itself is the launcher's
   bad := bad ++ (← requireLive (r "relayAcceptsType") [pyth])
   bad := bad ++ (← requireAbsent (r "relayAcceptsType") [``Percolator.OracleAdapter.FEED_CHAINLINK, ``Percolator.OracleAdapter.FEED_SWITCHBOARD,

@@ -21,14 +21,16 @@ export const DEFAULT_MIN_FUND_DT = 10n;
 export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;
 /** `minFundDtOk` mirror: the range InitRelay (mode 1) accepts. */
 export const minFundDtOk = (minFundDt: bigint, maxStaleness: bigint): boolean => minFundDt >= 1n && minFundDt <= maxStaleness / 2n;
-/** Fix round 4 (council r4 #2): a crank at dt = 1 (Core halves the price-move budget) is refused (tooSoon 971) unless Core's per-update cap pays
- *  all its new whole funding units; a keeper retries one slot later (dt = 2 has the full clamp). At rate = cap the hold is the steady state:
+/** Fix round 4 (council r4 #2): a crank at dt = 1 (Core halves the price-move budget to `maxMove >>> 1`) is held unless Core's per-update cap pays
+ *  all its new whole funding units, and (round 7, council r7 #4) whenever its source is at least one HALF-clamp room away: it lands one slot
+ *  later with the full clamp, so an every-slot keeper is never slower than a cadence-2 Core keeper (odd maxMove). At rate = cap the hold is the steady state:
  *  (round 5: most every-slot attempts were refused at rate = cap; round 6 ends a hold as soon as the source is one reserved step away).
  *  Fix round 5 (council r5 #1): the price step leaves room for the funding (the relay pulls the target back by `min(pCap, owedWhole)` atoms), so the
  *  landing crank pays what Core's cap allows instead of being starved by a full-clamp price step. */
-/** Crank hold window (fix round 3, `holdDtOf`): a crank whose new whole funding units Core's per-update cap cannot pay is refused
- *  (tooSoon 971) until `maxStaleness - max(1, maxStaleness / 8)` slots after the last oracle update; a keeper should retry it a slot later.
- *  The last `max(1, maxStaleness / 8) + 1` slots before Core's Op 14 wind-down are never refused (heartbeat window). */
+/** Crank hold window (fix round 3, `holdDtOf`): a crank whose new whole funding units Core's per-update cap cannot pay is held
+ *  until `maxStaleness - max(1, maxStaleness / 8)` slots after the last oracle update; a keeper should retry it a slot later.
+ *  The last `max(1, maxStaleness / 8) + 1` slots before Core's Op 14 wind-down are never refused (heartbeat window). The launcher's relay
+ *  mark-age limit `ms - ms/16` is at least `ms/16` slots (18 at ms 300) after `holdSlots` (Lean `relay_window_before_launcher_limit`). */
 export const holdSlots = (maxStaleness: bigint): bigint => { const w = maxStaleness / 8n < 1n ? 1n : maxStaleness / 8n; return maxStaleness > w ? maxStaleness - w : 0n; };
 /** Core's per-update funding cap in whole units over `dt` slots: floor(oldP * maxFundE6 * min(dt, 720000) / (1e6 * 72000)). */
 export const coreFundCapUnits = (oldP: bigint, maxFundE6: bigint, dt: bigint): bigint => (oldP * maxFundE6 * (dt < 720_000n ? dt : 720_000n)) / (1_000_000n * 72_000n);
@@ -37,12 +39,14 @@ export const coreFundCapUnits = (oldP: bigint, maxFundE6: bigint, dt: bigint): b
 export const fundingGapSlots = (oldP: bigint, maxFundE6: bigint): bigint => {
   const d = oldP * maxFundE6; return d === 0n ? 0n : (FUND_CARRY_DEN + d - 1n) / d;
 };
-/** Fix round 6 (council r6 veto, #2): the relay holds a crank (tooSoon 971) only while the source is within one reserved clamp step of the mark,
- *  the next slot still fits (`2 * pCap(dt + 1) <= maxAllowed`) and Core's cap over the gap is below `HOLD_UNITS` whole units. A crank whose
- *  source is a whole reserved step away always lands (Core's dt = 1 half clamp may delay it one slot), so with an every-slot keeper the mark
- *  stays within one clamp step plus one slot of source movement of the source (Lean `trk_run_bound`). A crank that would neither move the price
- *  nor pay a whole unit while funding is owed is refused before `holdSlots` (`gate_noop_refused`): keepers retry it later. A market that owes
- *  nothing (empty, funding off) keeps the `minFundDt` rule. */
+/** Fix round 6 (council r6 veto, #2) and 7 (r7 veto, #3): the relay holds a crank only while the source (its EWMA target) is within one reserved
+ *  clamp step of the mark, the next slot still fits (`2 * pCap(dt + 1) <= maxAllowed`), Core's cap over the gap is below `HOLD_UNITS` whole units
+ *  and Core can pay a unit within `holdSlots` (`capHold > 0`), and either Core's cap cannot pay the crank's new whole units or (round 7) the crank
+ *  would pay nothing while whole units are owed. A crank whose source is a whole reserved step away always lands (a dt = 1 crank one slot
+ *  later), so with an every-slot keeper the mark stays within one clamp step of the target (Lean `trk_gate_run_bound`) and within one clamp
+ *  step + `ewmaLagAtoms` of the RAW source (`trk_raw_bound`). A crank that would neither move the price nor pay a whole unit while funding is owed
+ *  is held before `holdSlots` if Core can pay a unit by then (`gate_noop_refused`); a market that owes nothing (empty, funding off) or that Core
+ *  cannot pay within `holdSlots` keeps the `minFundDt` rule. */
 export const HOLD_UNITS = 256n;
 /** Where a market sits for funding (fix rounds 3, 5 and 6; Lean `pCap_zero_below_G`, `pCap_unfundable`, `held_landing_grow`), in units, with
  *  `G = fundingGapSlots` (Core pays a whole unit only on an update at least G slots after the previous one, whoever sends it):
@@ -55,7 +59,9 @@ export const HOLD_UNITS = 256n;
  *  "residual"   - holdSlots < G <= maxStaleness: Core would pay on a gap in [G, maxStaleness], but the relay's heartbeat window opens at holdSlots < G
  *                 and a crank landing there pays 0 and resets the gap. Also the relay's choice (freshness before Op 14), not Core-inherent: a keeper
  *                 that waits until dt >= G collects;
- *  "unfundable" - G > maxStaleness: no update Core accepts before its Op 14 wind-down pays a unit (Core-inherent, `pCap_unfundable`).
+ *  "unfundable" - G > maxStaleness: no update at a gap dt <= maxStaleness pays a whole unit (Core-inherent, `pCap_unfundable`). Only an update at a
+ *                 gap > maxStaleness could, i.e. one that lets the market go stale and risks Core's Op 14 wind-down first; the relay never waits
+ *                 that long (its heartbeat window lands every crank by maxStaleness), so it collects nothing here.
  *  A launcher / UI should refuse or label every term set that is not "pays"; for "held" show `fundingTrendLimitBps`. */
 export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: bigint): "pays" | "held" | "residual" | "unfundable" {
   const g = fundingGapSlots(oldP, maxFundE6);
@@ -158,8 +164,11 @@ export function setHalt(rp: PublicKey, a: { cfg: PublicKey; guardian: PublicKey;
 }
 
 /** Op 3 (mode 1, permissionless): price + premium funding CPI into Core UpdateOracle. v2: account 5 is the relay root.
- *  A crank can be refused by design (tooSoon 971: holds, the dt = 1 rule, and since round 6 a price-unchanged crank that would pay 0 while
- *  funding is owed). A refused crank fails its whole transaction, so send it on its own (keeper) and never bundle it into a user's trade. */
+ *  Fix round 7 (council r7 veto): a crank the gate refuses is a HOLD, not a failure. It succeeds without calling Core, logs `EVT_HOLD`
+ *  (127) and writes only the EWMA (once per slot, `ewmaTag`), so the smoothing advances on every crank, held or landed. A held crank leaves
+ *  `crankCount` and Core's `lastOracleSlot` unchanged (use `crankLanded`). A crank still FAILS on a real error (stale or wide source, halt,
+ *  identity, Core 126 for a second update in one slot). Bundling a crank into a user's transaction is therefore safe: a hold no longer
+ *  fails the user's instruction (r6/r7: it did, with tooSoon 971). */
 export function crank(rp: PublicKey, a: { cfg: PublicKey; market: PublicKey; source: PublicKey; relayPda: PublicKey; percolator: PublicKey; root?: PublicKey }) {
   return new TransactionInstruction({ programId: rp,
     keys: [w(a.cfg), w(a.market), r(a.source), r(a.relayPda), r(a.percolator), r(a.root ?? deriveRelayRoot(rp)[0])], data: Buffer.from([3]) });
@@ -200,6 +209,31 @@ export function parseRelayRoot(b: Buffer) {
 
 const u64 = (b: Buffer, o: number) => b.readBigUInt64LE(o);
 const pk = (b: Buffer, o: number) => new PublicKey(b.subarray(o, o + 32));
+/** Crank event ids in the program log (`log64`): a landed crank logs `EVT_CRANK` (123), a held one `EVT_HOLD` (127, fix round 7). */
+export const EVT_CRANK = 123n;
+export const EVT_HOLD = 127n;
+/** A crank landed iff the cfg's `crankCount` grew (a hold leaves it unchanged). */
+export const crankLanded = (before: { crankCount: bigint }, after: { crankCount: bigint }): boolean => after.crankCount > before.crankCount;
+/** Toly's `ewmaBlendU64` (OracleAdapter.lean:386-399 @ d8dee78): move `prev` toward `spot` by `ceil(|spot - prev| * alpha / 1e4)`, never past it. */
+export function ewmaBlend(prev: bigint, spot: bigint, alphaBps: bigint): bigint {
+  if (prev === 0n || alphaBps === 0n || alphaBps >= 10_000n) return spot;
+  const d = spot > prev ? spot - prev : prev - spot, st = (d * alphaBps + 9_999n) / 10_000n, m = st < d ? st : d;
+  return spot > prev ? prev + m : prev - m;
+}
+/** The relay's `smoothSource` (FeedRelay.lean): outlier clamp by `maxDevBps` around the previous EWMA (ceil), then `ewmaBlend`; alpha 0 = the raw source. */
+export function smoothSource(prev: bigint, raw: bigint, alphaBps: bigint, maxDevBps: bigint): bigint {
+  if (alphaBps === 0n) return raw;
+  let c = raw;
+  if (maxDevBps > 0n && prev > 0n) {
+    const md = (prev * maxDevBps + 9_999n) / 10_000n;
+    if (raw > prev) c = raw - prev > md ? prev + md : raw; else c = prev - raw > md ? (prev > md ? prev - md : 1n) : raw;
+  }
+  return ewmaBlend(prev, c, alphaBps);
+}
+/** The EWMA's lag behind a raw source that moves at most `v` atoms per slot (Lean `ewma_step`, T1S `trk_raw_bound`): `L = ceil((1e4 - alpha) * v / alpha)`
+ *  (0 at alpha 0 or >= 1e4). With an every-slot keeper the mark is within one clamp step + L of the raw source. This is Toly's smoothing lag (Core
+ *  alone with the same EWMA has it too), not the relay's: e.g. v at alpha 5000, 9v at alpha 1000, 99v at alpha 100. */
+export const ewmaLagAtoms = (alphaBps: bigint, v: bigint): bigint => (alphaBps === 0n || alphaBps >= 10_000n ? 0n : ((10_000n - alphaBps) * v + alphaBps - 1n) / alphaBps);
 export function parseRelayCfg(b: Buffer) {
   if (b.length !== RELAY_CFG_SIZE || b.readUInt32LE(0) !== 0x594c5246) throw new Error("not a RelayCfg");
   return { version: b[4], sourceType: b[5], mode: b[6], halt: b[7], percolator: pk(b, 8), feed: pk(b, 40),
@@ -208,7 +242,8 @@ export function parseRelayCfg(b: Buffer) {
     market: pk(b, 232), marketId: u64(b, 264), pdaBump: b[272], ewmaAlphaBps: u64(b, 280), ewmaMaxDevBps: u64(b, 288),
     ewmaPrice: u64(b, 296), multBps: u64(b, 304), minFundDt: u64(b, 312), crankCount: u64(b, 320), cumFundE6: u64(b, 328),
     /** mode 1: unpaid funding numerator in 1/FUND_CARRY_DEN units (whole units + fraction, fix round 2) and its direction (0 = longs pay). */
-    fundCarry: u64(b, 336), carrySign: b[344], /** v2: the source's relay-root entry */ rootIdx: b[346] };
+    fundCarry: u64(b, 336), carrySign: b[344], /** v2: the source's relay-root entry */ rootIdx: b[346],
+    /** fix round 7: low 32 bits of (slot + 1) of the slot whose crank last blended the EWMA (0 = none) */ ewmaTag: b.readUInt32LE(348) };
 }
 /** Toly's Custom FEED (OracleAdapter.lean FeedOff): magic "FEED"@0, price@8, conf@16, publishSlot@24. */
 export function parseFeed(b: Buffer) {
