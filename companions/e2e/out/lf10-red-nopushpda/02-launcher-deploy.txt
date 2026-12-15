@@ -1,0 +1,16 @@
+======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+======================================================================
+fix resist economy use fog portion bean unlock east quiz bamboo recipe
+======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+======================================================================
+solana program close 4aZCx4xddDbh6qnpPyM4dS84Rz98VKMUC3LNUrfu15PZ
+======================================================================
+Program Id: CYZoRGpcFVkPEfHhhs7GYiLyAM6XBrsxrnZYQzH2U2vJ
+
+Signature: 4Lp3rLccQPnkzwNT1DfdUfPWDDuFaS9SwFBbuMKaMseXb6cN9EPjke1JAM8PTgjzeVLZgZMNC8dJoDegntNek2G
+

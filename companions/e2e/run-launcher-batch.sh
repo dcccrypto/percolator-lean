@@ -36,7 +36,7 @@ for i in 1 2; do run $PFX-fund-green-$i $LSO 10 FL; done
 for i in 1 2; do run $PFX-f6-green-$i $LSO 10 F6; run $PFX-f5-green-$i $LSO 10 F5; run $PFX-f4-green-$i $LSO 10 F4; run $PFX-green-$i $LSO 10 L; run $PFX-f3-green-$i $LSO 10 F3; run $PFX-lr-green-$i $LSO 10 R; run $PFX-gate-green-$i $LSO 10 G; done
 }
 [ -n "${SKIP_MUT:-}" ] || {
-for m in ${F6MUT:-noumage noumceiling noumheadroom umagetight noactceiling noactage noresheadroom nospotheadroom noewmaconf noconffloor noageexact}; do run $PFX-f6-red-$m $(m10 $m) 10 F6; done
+for m in ${F6MUT:-noumage noumceiling noumheadroom umagetight noactceiling noactage noresheadroom nospotheadroom noewmaconf noconffloor noageexact noumstatus}; do run $PFX-f6-red-$m $(m10 $m) 10 F6; done
 for m in ${R10MUT:-norelayconffloor norelayageexact noumage relayage150 relayagenocap}; do run $PFX-lr-red-$m $(m10 $m) 10 R; done
 for m in ${F5MUT:-noresolution nohalfresolution noewmaeq noewmaband noewmareach nostatus nounverifymark noumlive noummkt noumstatus}; do run $PFX-f5-red-$m $(m10 $m) 10 F5; done
 for m in ${R9MUT:-norelaypyth noresolution noewmareach}; do run $PFX-lr-red-$m $(m10 $m) 10 R; done

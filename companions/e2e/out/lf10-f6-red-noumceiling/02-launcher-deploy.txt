@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+welcome display supreme into jar love flame main diagram badge rapid pipe
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close 4RbbztKwiie5hoysDA6epGeADk1QRFrw2CaqF5DJvKDH
+=========================================================================
+Program Id: 7udpnuQepDHoipFh14FKoqRyRw8LE6jx5aUFBmqwqoU3
+
+Signature: 2tN9MFNVJWnMcAM8YASbEFsn5jx1UQVWQAcpAdkKKMvdA52bb53gJJaYCCxAEDRmhbcdhRfKBFhubay4GKRC2LaB
+

@@ -15,6 +15,8 @@
  *        a verified mark that loses headroom is un-verified by anyone while it still moves (R3).
  *   N  (r6 LOW #5): a verified market whose OI sits at Core's notional cap (every crank refused 114 oiLimitExceeded once the price rises)
  *        is un-verified by anyone once its mark is stale, and the client drops it (N1, C5).
+ *   W  (status clause guard): Core winds a market down with a FRESH mark when a bankrupt leg's shortfall empties the buffer; UnverifyMark
+ *        clears it on status alone and the client drops it (W1, C8; kills NoUmStatus, which the age clause would otherwise mask).
  *   S  (r6 root, Activate side): Activate refuses a mark the oracle has not updated for > 150 slots (S1); [Crank, Activate] lands (S2).
  *   C  (client): isOurMarket drops ours for V3 / V4 / H3 / R3 / N1 (with the current slot), and keeps a healthy verified market (C0).
  * Rows marked [v10-only] are guards of the new rules (mutant-kill rows); on v9 they print SKIP and are not RED evidence.
@@ -23,7 +25,7 @@
 import fs from "node:fs";
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
 import { createAccount as createTokAccount, mintTo } from "@solana/spl-token";
-import { deriveDexVault, initPortfolio, depositCollateral, trade, deriveOracleAuth, adapterInit, adapterCrank } from "../../work/percolator-cli-local/src/lean/instructions.js";
+import { deriveDexVault, initPortfolio, depositCollateral, trade, deriveOracleAuth, adapterInit, adapterCrank, liquidate } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { deriveInsPool, insInitPool } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
 import { parseMarket } from "../../work/percolator-cli-local/src/lean/parsers.js";
 import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, ADAPTER_CFG_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
@@ -288,6 +290,20 @@ async function main() {
     if (v === 0) { const a = await verify(S1); // control (only meaningful once S1 refused: on v9 S1's Activate already verified it)
       check("S2.crank-then-activate-ok", a.e === null && a.v === 1, `control: [crank, Activate] on the same market ${fmt(a.e)} -> verified ${a.v}`); }
     else console.log(`skip S2.crank-then-activate-ok: S1 left the market verified ${v}`); }
+
+  // ---------------- W (status clause; guard row, mutant NoUmStatus): Core winds a market down with a FRESH mark when a bankrupt leg's
+  // shortfall empties the market buffer (Kernels.lean:807-813, TradeAndLiqOps.lean:328-336 on Liquidate). The age clause cannot see it; UnverifyMark must clear on status alone.
+  { await setPx(SOL, 55_000_000n, 4n); const T = await mkLaunch(withPrice(base, 55_000_000n)); await setupOracle(T, SOL); const a = await verify(T);
+    const [sA, sB] = await pfl2(210_000_000n); const qty = 10n ** 15n / 55_000_000n; // ~$1,000 long on $210 (IM 20%)
+    const eo = await trySend([trade(P, { dex: DEX, market: T.MKT, longPortfolio: sA, longOwner: alice.publicKey, shortPortfolio: sB, shortOwner: bob.publicKey, mode: TRADE_MODE.OPEN, qty })], [alice, bob]);
+    await setPx(SOL, 38_500_000n); const ce: string[] = [];
+    for (let i = 0; i < 45 && (await mk(T)).markPrice > 38_500_000n; i++) { const e = await crankLater(T); if (e) { ce.push(fmt(e)); break; } }
+    const er = await trySend([liquidate(P, V, { market: T.MKT, portfolio: sA, liquidatorToken: bobTok, mode: 0 })], []); const m = await mk(T);
+    const age = (await clockNow()).slot - m.lastOracleSlot; const l = await label(T);
+    const e9 = await trySend([umIx(T)], []); const v = await verifiedOf(T);
+    check("W1.unverify-winddown-fresh-mark", a.e === null && a.v === 1 && eo === null && er === null && m.status === 1 && age <= MARK_AGE && v === 0,
+      `verified SOL market (${fmt(a.e)}), long ~$1000 on $210 (${fmt(eo)}); feed -30%, ${ce.length ? `crank ${ce[0]}` : "cranks ok"}, mark ${m.markPrice}; liquidate the bankrupt long, anyone (${fmt(er)}) -> Core status ${m.status} (want 1 WINDDOWN) with the mark ${age} slots old (<= ${MARK_AGE}); stranger UnverifyMark ${fmt(e9)} -> verified ${v} (want 0)`);
+    check("C8.label-drops-winddown-fresh-mark", l.ours === false, `WINDDOWN with a fresh mark: isOurMarket ours ${l.ours} (want false) ${l.why ?? ""}`); }
 
   const failed = rows.filter((x) => !x.ok).length;
   if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify({ launcherV: LV, launcher: LP.toBase58(), rows, passed: rows.length - failed, failed }, null, 1));

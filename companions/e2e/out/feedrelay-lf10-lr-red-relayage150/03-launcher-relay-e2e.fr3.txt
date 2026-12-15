@@ -1,0 +1,49 @@
+launcher-relay e2e: RPC http://127.0.0.1:19941 core 7BgHq7cU7P4Tcrk59GH2faU5SvRNEiYJvUeVToGx4ihf launcher 4YvXTqH2DzyBqSD5kMxzzWp4LebM6LHMScSwyEvjF1We relay 78wQnDdPkCB9zNej3uXABd2y3MtMjDZxYGVfEymVENjp
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+ok   L0.init-v4-relay-pinned: launcher cfg FJR6u6oL…: feedRelayProg 78wQnDdP… pinned, OracleAdapter 9gTcwMZ7… still pinned, source-owner allowlist = [mock Pyth owner]
+ok   L0.relay-off-by-default: InitLauncher with a zero FeedRelay slot leaves feedRelayProg = 0 (relay class off)
+ok   FR3.relay-root-registered: relay root initialised by the relay upgrade authority; SRC registered as entry 0 (Pyth push PDA)
+ok   L1.launch-bound-to-relay-pda: market 8UAGN1B2… id 3: oracleAuth = PDA["frly", relayCfg] 5hTgwFGh…, rewardRecipient = launcher split PDA, fundingCfg cap 100 bps/8h, tradeFeeBps 10
+ok   A0.relay-not-initialised: Activate with a relay cfg that has no magic yet (owner = FeedRelay program, size ok): refused with 913 (want 913)
+ok   A0.relay-init-mode1: FeedRelay cfg CKB6HWz1… mode 1, bound to the launched market and Core, guardian = launcher protocolOwner
+ok   A1.guardian-is-not-protocol: relay guardian is a stranger, not the launcher's protocolOwner: refused with 913 (want 913)
+ok   A1.relay-bound-to-other-market: Activate market G with the relay cfg bound to market M: refused with 913 (want 913)
+ok   A2.source-owner-not-allowed: relay source owner (mock Pyth) not on this launcher's allowlist: refused with 914 (want 914)
+ok   RB1.min-fund-dt-0: relay minFundDt 0 < 1 (cfg written in place): refused with 1090 (want 1090)
+ok   RB2.min-fund-dt-not-below-staleness: relay minFundDt 600 >= market maxStaleness 600 (a flat source lets anyone force WINDDOWN via Op 14) (cfg written in place): refused with 1090 (want 1090)
+ok   RB3.mult-100x: relay multBps 1,000,000 (100x) > 20,000: refused with 1090 (want 1090)
+ok   RB4.source-age-9000s: relay maxSourceAge 9000 s > 60 s: refused with 1090 (want 1090)
+ok   RB5.conf-5000bps: relay maxConfBps 5000 > 200: refused with 1090 (want 1090)
+ok   RB6.ewma-alpha-1bps: relay EWMA alpha 1 bps < 5000 (v9; 100 before): refused with 1090 (want 1090)
+ok   RB8.ewma-v8-floors: relay EWMA alpha 100 / maxDev 10 (v8 floors: 10 ppm per crank; v9 needs alpha >= 5000 and alpha * maxDev >= maxMoveBps * 1e4, council r5 #3): refused with 1090 (want 1090)
+ok   RB9.conf-3bps: relay maxConfBps 3 < CANON_MIN_CONF_BPS 50 (r6 #2: Activate on a tight print, then every wider print refused): refused with 1090 (want 1090)
+ok   RB10.source-age-5s: relay maxSourceAge 5 s != the canonical 60 s (r6 #2 sibling): refused with 1090 (want 1090)
+ok   RB7.min-fund-dt-above-half-staleness: relay minFundDt 400 > market maxStaleness 600 / 2 (r3 #9: FeedRelay's own bound; v6 only required < maxStaleness) (cfg written in place): refused with 1090 (want 1090)
+ok   RS1.relay-switchboard-source: relay cfg source type 3 (Switchboard), otherwise the canonical relay (cfg written in place): refused with 1131 (want 1131)
+ok   A3.relay-class-off-by-default: launcher with feedRelayProg = 0: a FeedRelay-class launch is refused at birth (v5 oracle pin, 913): refused with 913 (want 913)
+ok   A5.source-not-registered-relay-refuses: relay source = a keypair PriceUpdateV2 (mock Pyth owner, BTC feed id) that is not in the relay root: refused with 976 (want 976)
+ok   A6.source-not-in-launcher-registry: relay source registered in the relay root (InitRelay + crank land) but not in this launcher cfg's own registry (empty): relay crank + Activate: refused with 1094 (want 1094)
+ok   A4.activated-relay-class: record verified 2 (2 = FeedRelay class; OracleAdapter class stays 1), oracle cfg CKB6HWz1…
+ok   A4.activate-twice: second Activate: refused with 915 (want 915)
+ok   R0.empty-market-crank: first Crank on the empty launched market landed, fundE6 0
+ok   R1.premium-built: 4 fills at exec 100040000 vs mark 100000000: Core premiumEwma +273 E6 (positive: mark above index)
+ok   R2.funding-size-exact: dt 42 slots: relay sent fundE6 10 == formula 10 (rate 173 E6/8h from premium 273, mult 1x)
+ok   R2.core-cap-respected: fundE6 10 <= Core fundCap 583 (Toly's oracleFundingCapE6 at slot 283); Core accepted the update
+ok   R3.longs-pay-sign-and-money: premium > 0 => longs pay: Core K-index net funding 0 -> -10 (Δ -10); long equity -100, short equity 100 (want ∓100 = qty·fundE6/1e6)
+ok   R3.conserved-between-sides: long Δ + short Δ = 0 atoms (dust ≤ 2)
+ok   R3.conservation: SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000 (F=2760002)
+ok   H0.creator-cannot-halt: the market creator tries to halt its own market: refused with 962 (want 962)
+ok   H1.crank-refused-while-halted: launched market halted by the protocol key: Crank refused, Core's mark ages: refused with 961 (want 961)
+ok   H1.core-untouched: lastOracleSlot unchanged 283
+FAIL RH0.relay-hold-past-150-keeps-label: relay mark not updated for 202 slots (> 150, <= relay limit 563): UnverifyMark ok (want 1097 stillValid), verified 0 (want 2), client markLive live (want live)
+ok   RH1.unverify-halted-relay-after-mark-age: verified relay market (2) halted at slot 283: UnverifyMark at once refused 1097 (want refused: not stale yet); after > 563 slots (the relay limit) of a halted crank: refused 1097 -> verified 0 (want 0)
+ok   H2.unhalt-resumes: after unhalt Crank lands again
+ok   RH2.reactivate-after-unhalt: unhalted, cranked: Activate ok -> verified 2
+ok   MR1.oi-before-first-crank: the creator's wallets opened OI 3000000 at 3x the source before any relay crank
+ok   MR1.relay-mark-off-source: relay-class market at initPrice 3x the registered source (100), OI 3000000 opened before the first crank (ok): refused with 1130 (want 1130)
+ok   MR0.relay-crank-then-activate-ok: empty relay market at 3x: relay crank (fast-snap to the source) + Activate in one tx: verified 2, mark 100000000
+ok   MR2.relay-no-clamp-resolution: relay market at 300 E6 (source 300), maxMoveBps 50: Core step 1, halved 0: relay crank + Activate: refused with 1132 (want 1132)
+ok   Z.conservation-end: SPL 3085000000 == V 3085000000 == C+I+R+F+B 3085000000 (F=4560002)
+
+LAUNCHER-RELAY E2E: 45 ok / 1 failed

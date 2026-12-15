@@ -1,0 +1,11 @@
+lf10-f6-red-noumage: exit 1 | LAUNCHER R6 FINDINGS E2E: 22 ok / 3 failed | elf fc59297b51c48569 | rows failed: V4.unverify-frozen-ratio-at-ceiling N1.unverify-frozen-oi-cap H3.unverify-frozen-wide-conf 
+lf10-f6-red-noumceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 1 failed | elf 0525b6e550407096 | rows failed: V3.unverify-past-headroom 
+lf10-f6-red-noumheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 1 failed | elf e25c9644afdc0271 | rows failed: R3.unverify-on-headroom-loss 
+lf10-f6-red-umagetight: exit 1 | LAUNCHER R6 FINDINGS E2E: 23 ok / 2 failed | elf e122b82cfe991a68 | rows failed: V4a.unverify-before-mark-age-refused C0.healthy-verified-is-ours 
+lf10-f6-red-noactceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 23 ok / 2 failed | elf 24211888a16568ef | rows failed: V1.ratio-near-ceiling-refused V2.single-leg-near-ceiling-refused 
+lf10-f6-red-noactage: exit 1 | LAUNCHER R6 FINDINGS E2E: 23 ok / 1 failed | elf 00635a4c64a3efd9 | rows failed: S1.activate-stale-mark-refused 
+lf10-f6-red-noresheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 23 ok / 2 failed | elf 4b64d12449f5913c | rows failed: R1.no-headroom-mark-refused R2.no-headroom-feed-refused 
+lf10-f6-red-nospotheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 1 failed | elf 132c59ced1bd5df5 | rows failed: R2.no-headroom-feed-refused 
+lf10-f6-red-noewmaconf: exit 1 | LAUNCHER R6 FINDINGS E2E: 23 ok / 2 failed | elf e97f9d82ed0e64e6 | rows failed: E1.creator-ewma-half-step-refused E2.creator-ewma-after-crank-refused 
+lf10-f6-red-noconffloor: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 1 failed | elf e0ac63df25f4d772 | rows failed: H1.adapter-conf-3bps-refused 
+lf10-f6-red-noageexact: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 1 failed | elf 2b662c1879720451 | rows failed: H2.adapter-age-5s-refused 

@@ -258,7 +258,10 @@ async function main() {
     const recInfo = async (X: Mk) => conn.getAccountInfo(X.REC, "confirmed");
     const label = async (X: Mk) => { const ri = await recInfo(X); return (CL.isOurMarket as any)({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: X.MKT, launcherId: LP, canonicalCfgs: [CFG],
       registryData: await acct(REG), oracleCfgData: await acct(X.adp.publicKey), marketData: await acct(X.MKT), curSlot: (await clockNow()).slot }); };
-    { const l = await label(M0); check("C2.verified-live-is-ours", l.ours === true, `verified market on a live entry: ours ${l.ours}`); }
+    { // launcher v10: a verified market keeps its label only while its mark is fresh (<= 150 slots), so crank M0 first as its keeper
+      // would (on devnet the rows since M0's Activate can take longer than 150 slots)
+      const ek = LV === 9 ? (await refresh(SOL), await trySend([crankIx(M0)], [])) : null;
+      const l = await label(M0); check("C2.verified-live-is-ours", l.ours === true, `verified market on a live entry (keeper crank ${ek ?? "ok"}): ours ${l.ours} ${l.why ?? ""}`); }
     await send([retireFeed(LP, { cfg: CFG, registry: REG, protocolOwner: protocolOwner.publicKey, idx: 0 })], [protocolOwner]);
     { const l = await label(T); check("C3.retired-leg-not-ours-before-unverify", l.ours === false && (await verifiedOf(T)) === 1, `entry 0 retired, record still verified ${await verifiedOf(T)} (nobody sent Unverify): isOurMarket ours ${l.ours} (want false) ${l.why ?? ""}`); }
     { const e = await trySend([uvIx(T)], []); check("E3.unverify-after-retire", e === null && (await verifiedOf(T)) === 0, e ? `Unverify refused: ${e}` : "a permissionless Unverify (no signer beyond the fee payer) cleared verified"); }

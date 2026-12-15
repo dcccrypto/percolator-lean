@@ -1,0 +1,38 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[06:44:17 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/lf10-fund-green-1, /Users/khubair/leanmig/keys/companions-local-lf10-fund-green-1)
+[06:44:19 +2s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[06:44:19 +2s]     launcher ELF: a28d50979033ab96b86057640a9d603ac6118112cb0bd434ed9c91138123557f    74624 B (/Users/khubair/leanmig/companions/build/percolator_launcher_v10.so)
+[06:44:19 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19831
+[06:44:20 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[06:45:00 +43s]     deploy exit 0 in 40s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/lf10-fund-green-1/manifest.json
+[06:45:00 +43s] [4] deploy OUR launcher companion next to it
+[06:45:03 +46s]     launcher program HiFPeEoEohhrcWoP1BcxJoGJ7FnKaU84vZ4bTEwKTkrw: 
+[06:45:03 +46s] [5] launcher-funding-longrun-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+launcher funding long-run e2e (v10, 2000 every-slot cranks per market, seed 6061): core CE24pgQ64az9i31kEu7ZN8QoPm72n9KZhdC2QA8X6p54 launcher HiFPeEoEohhrcWoP1BcxJoGJ7FnKaU84vZ4bTEwKTkrw
+ok   S.A.verified-with-oi: market A (SOL 55000000 E6, mv 50, fund 5 bps/step, cap 100 bps/8h): [crank, Activate] ok, OI qty 18181818 (ok), verified 1
+ok   S.B.verified-with-oi: market B (SOL 55000000 E6, mv 5, fund 1 bps/step, cap 5 bps/8h): [crank, Activate] ok, OI qty 18181818 (ok), verified 1
+ok   S.C.verified-with-oi: market C (BTC 499000000000 E6, mv 100, fund 5 bps/step, cap 100 bps/8h): [crank, Activate] ok, OI qty 2004 (ok), verified 1
+ok   S.D.verified-with-oi: market D (ETH 499000000000 E6, mv 100, fund 5 bps/step, cap 100 bps/8h): [crank, Activate] ok, OI qty 2004 (ok), verified 1
+ok   S.E.verified-with-oi: market E (SOL 55000000 E6, mv 2, fund 5 bps/step, cap 100 bps/8h): [crank, Activate] ok, OI qty 18181818 (ok), verified 1
+  tick 100/2000 slot 345 (25 s) SOL 55207355 BTC 499024650600
+  tick 200/2000 slot 445 (50 s) SOL 55322663 BTC 498992714600
+  tick 300/2000 slot 545 (75 s) SOL 55515682 BTC 498977495100
+  tick 400/2000 slot 645 (100 s) SOL 55703589 BTC 499013972000
+  tick 500/2000 slot 745 (125 s) SOL 55573764 BTC 499018363200
+  tick 600/2000 slot 845 (150 s) SOL 55449278 BTC 498980588900
+  tick 700/2000 slot 945 (175 s) SOL 55224426 BTC 498987375300
+  tick 800/2000 slot 1045 (200 s) SOL 55084353 BTC 499023153600
+  tick 900/2000 slot 1145 (225 s) SOL 55323933 BTC 499005788400
+  tick 1000/2000 slot 1245 (250 s) SOL 55491711 BTC 498975149800
+  tick 1100/2000 slot 1345 (275 s) SOL 55629305 BTC 499001596800
+  tick 1200/2000 slot 1445 (300 s) SOL 55760869 BTC 499024401100
+  tick 1300/2000 slot 1545 (325 s) SOL 55641235 BTC 498991217600
+  tick 1400/2000 slot 1645 (350 s) SOL 55531655 BTC 498978193700
+./e2e-launcher.sh: line 23: 56806 Exit 143                OUT_JSON=$OUT/$TN.json $TSX $TEST 2>&1
+     56807 Terminated: 15          | tee $OUT/03-$TN.txt
