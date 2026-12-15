@@ -36,6 +36,7 @@ import {
   BT_CFG_SIZE, BT_REC_SIZE, BT_DEAD_SHARES, BERR, deriveTranchePda, initTranche, depositSenior, depositJunior, sync, requestExit, cancelExit,
   completeExit, juniorWithdraw, juniorNotice, GATE, closeReceipt, parseTrCfg, parseTrReceipt, settle, seniorMint, seniorRedeem, claimOut,
   liveNavOf, type TrEnv, type Led, initPins, derivePinsPda, parsePins, seniorExit, juniorExit, hasRealSenior, verifyTranche, readTranche,
+  quoteStakerDeposit, stakerDeposit, juniorKept,
 } from "../client/btranche.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
@@ -48,7 +49,8 @@ const TOLY_BTC_ADP = new PublicKey(mani.markets.BTC.adapterCfg);
 const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const [VAULT] = deriveDexVault(P, DEX);
 const V = { dex: DEX, mint: MINT, vault: VAULT };
-const ABI = Number(process.env.BT_ABI ?? 5), V5 = ABI >= 5;   // v5: strict exitMode gone; a flat-market junior release with stakers needs a matured JuniorNotice
+const ABI = Number(process.env.BT_ABI ?? 6), V5 = ABI >= 5, V6 = ABI >= 6;   // v6: every non-final junior release needs a matured notice (2*exitDelay + 2*exitWindow), minJunior mandatory, no deposit while a release is usable
+// v5: strict exitMode gone; a flat-market junior release with stakers needs a matured JuniorNotice
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
 const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
 
@@ -219,7 +221,7 @@ async function main() {
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: POOL, dex: DEX, market: MKT, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   let c = parseTrCfg(await acct(env.cfg));
   check("B1.init", c.market.equals(MKT) && c.pool.equals(POOL) && c.juniorOwner.equals(creator.publicKey) && c.record.equals(L.rec) && c.launcherProg.equals(LP) && c.staging.equals(staging) && c.imReceipt.equals(imRec.kp.publicKey)
-    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 40n && c.exitMode === 0n && c.exitWindow === 10n && c.version === (V5 ? 5 : 4) && c.sv === 0n && c.jv === 0n && c.claim === 0n && c.jclaim === 0n && c.seniorShares === 0n,
+    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 40n && c.exitMode === 0n && c.exitWindow === 10n && c.version === (V6 ? 6 : V5 ? 5 : 4) && c.sv === 0n && c.jv === 0n && c.claim === 0n && c.jclaim === 0n && c.seniorShares === 0n,
     `tranche ${env.cfg.toBase58().slice(0, 8)}… v${c.version} pinned: market, IM pool, creator ${c.juniorOwner.toBase58().slice(0, 8)}… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 40, exitMode 0 (live), window 10; ledger empty`);
   { const probs = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: IM, launcherProg: LP }), bad = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: OA, launcherProg: LP });
     check("B1.client-verify", probs.length === 0 && bad.length > 0, `client verifyTranche: genuine -> [${probs.join("; ")}]; against a wrong expected IM -> [${bad.join("; ")}]`); }
@@ -258,24 +260,33 @@ async function main() {
   // ---------------- S: two senior stakers (fresh tranche receipts sign)
   const recA = await newProgAcct(BT, BT_REC_SIZE), recB = await newProgAcct(BT, BT_REC_SIZE);
   const A_DEP = 100_000_000n, B_DEP = 60_000_000n;
-  await expectFail("S0.senior-min-shares", [recA.ix, depositSenior(env, { receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: aliceTok, amount: A_DEP, minShares: 200_000_000n })], [recA.kp, alice], BERR.minSharesNotMet, "slippage floor above what the deposit mints");
+  await expectFail("S0.senior-min-shares", [recA.ix, depositSenior(env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: aliceTok, amount: A_DEP, minShares: 200_000_000n })], [recA.kp, alice], BERR.minSharesNotMet, "slippage floor above what the deposit mints");
   { const l0 = (await snap()).led;
-    await send([recA.ix, depositSenior(env, { receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: aliceTok, amount: A_DEP })], [recA.kp, alice]);
+    // the staker path (client/btranche.ts): quote (verify + read + disclosure) -> deposit bound to the junior the quote showed
+    const q = await quoteStakerDeposit(conn, BT, env.cfg, { percProg: P, imProg: IM, launcherProg: LP });
+    const sd = stakerDeposit(env, q, { receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: aliceTok, amount: A_DEP });
+    const c0 = parseTrCfg(await acct(env.cfg));
+    check("S1.staker-path-quote", q.problems.length === 0 && q.minJunior === juniorKept(c0.jv, c0.jPending) && sd.ix.data.length === 25 && sd.ix.data.readBigUInt64LE(17) === q.minJunior
+      && q.disclosure.some((l) => l.includes(`stays after announced releases: ${(Number(q.minJunior) / 1e6).toFixed(6)}`)),
+      `alice's deposit is built by stakerDeposit(quoteStakerDeposit(..)): problems [${q.problems.join("; ")}], ${q.disclosure.length} disclosure lines shown, minJunior ${U(q.minJunior)} = juniorKept on chain, ix ${sd.ix.data.length} B`);
+    console.log(q.disclosure.map((x) => `    | ${x}`).join("\n"));
+    await send([recA.ix, sd.ix], [recA.kp, alice]);
     s = await snap();
     check("S1.alice-first-senior", s.cfg.sv === A_DEP && s.cfg.claim === A_DEP && s.cfg.seniorShares === A_DEP && s.cfg.jv === l0.jv && parseTrReceipt(await acct(recA.kp.publicKey)).shares === A_DEP - BT_DEAD_SHARES && s.V === l0.jv + A_DEP,
       `alice staked ${U(A_DEP)}: first senior deposit locks ${BT_DEAD_SHARES} dead shares, alice holds ${A_DEP - BT_DEAD_SHARES}, total senior shares ${s.cfg.seniorShares}; sv ${U(s.cfg.sv)} claim ${U(s.cfg.claim)} jv ${U(s.cfg.jv)}`); }
   { const before = await snap(); const mintExp = seniorMint(before.cfg.seniorShares, before.cfg.sv, B_DEP);
-    await send([recB.ix, depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: bobTok, amount: B_DEP })], [recB.kp, bob]);
+    const qb = await quoteStakerDeposit(conn, BT, env.cfg, { percProg: P, imProg: IM, launcherProg: LP });
+    await send([recB.ix, stakerDeposit(env, qb, { receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: bobTok, amount: B_DEP }).ix], [recB.kp, bob]);
     s = await snap();
     const rb = parseTrReceipt(await acct(recB.kp.publicKey));
     check("S2.bob-senior", rb.shares === mintExp && s.cfg.sv === before.cfg.sv + B_DEP && s.cfg.claim === before.cfg.claim + B_DEP && s.cfg.seniorShares === before.cfg.seniorShares + mintExp && s.cfg.jv === before.cfg.jv,
       `bob staked ${U(B_DEP)}: minted ${rb.shares} (model floor(credit*SS/sv) = ${mintExp}); sv ${U(s.cfg.sv)}, jv unchanged ${U(s.cfg.jv)}`); }
   await invariants("S3");
-  await expectFail("S4.cushion-breached", [depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 100_000_000n })], [bob], BERR.ratioBreached, "sv would be 260 but jv 39.999 only allows sv <= jv*10000/2000 = 199.995");
-  await expectFail("S5.wrong-receipt-owner", [depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: false, owner: alice.publicKey, sourceToken: aliceTok, amount: 2_000_000n })], [alice], BERR.notOwner, "alice signs for bob's receipt");
-  await expectFail("S6.forged-pda", [swapKey(depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 2_000_000n }), 5, stranger.publicKey)], [bob], BERR.badPda, "tranchePda slot replaced by another key");
-  await expectFail("S7.foreign-staging", [depositSenior({ ...env, staging: stagingBad }, { receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 2_000_000n })], [bob], BERR.pinMismatch, "staging account other than the cfg pin");
-  await expectFail("S8.foreign-pool", [depositSenior({ ...env, pool: L2.pool }, { receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 2_000_000n })], [bob], BERR.pinMismatch, "another market's IM pool in the pool slot");
+  await expectFail("S4.cushion-breached", [depositSenior(env, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 100_000_000n })], [bob], BERR.ratioBreached, "sv would be 260 but jv 39.999 only allows sv <= jv*10000/2000 = 199.995");
+  await expectFail("S5.wrong-receipt-owner", [depositSenior(env, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: false, owner: alice.publicKey, sourceToken: aliceTok, amount: 2_000_000n })], [alice], BERR.notOwner, "alice signs for bob's receipt");
+  await expectFail("S6.forged-pda", [swapKey(depositSenior(env, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 2_000_000n }), 5, stranger.publicKey)], [bob], BERR.badPda, "tranchePda slot replaced by another key");
+  await expectFail("S7.foreign-staging", [depositSenior({ ...env, staging: stagingBad }, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 2_000_000n })], [bob], BERR.pinMismatch, "staging account other than the cfg pin");
+  await expectFail("S8.foreign-pool", [depositSenior({ ...env, pool: L2.pool }, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: false, owner: bob.publicKey, sourceToken: bobTok, amount: 2_000_000n })], [bob], BERR.pinMismatch, "another market's IM pool in the pool slot");
   await expectFail("S9.stranger-sync-foreign-pool", [sync({ ...env, pool: L2.pool })], [], BERR.pinMismatch, "Sync with another pool");
   // nobody else can take out of the tranche's IM receipt: IM checks receipt.owner == signer (the tranche PDA only signs through this program)
   await expectFail("S10.direct-im-withdraw", [insWithdraw(IM, V, { market: MKT, receipt: imRec.kp.publicKey, owner: stranger.publicKey, percolatorProgram: P, poolCooldownSlots: 0n, poolWithdrawDelaySlots: 0n, poolKind: 1, destToken: strangerTok, burnShares: 1n })], [stranger], 111, "a stranger calls IM Withdraw on the tranche's receipt (IM ownerMismatch)");
@@ -357,7 +368,7 @@ async function main() {
   // ---------------- L5 (council r1 #3): while the senior class has an open deficit, no newcomer can buy in at the depressed price
   { const pre = await snap(); const recN = await newProgAcct(BT, BT_REC_SIZE);
     check("L5.deficit-is-open", pre.cfg.claim > pre.cfg.sv, `senior deficit ${U(pre.cfg.claim - pre.cfg.sv)} still open after the partial recovery`);
-    await expectFail("L5.deposit-refused-while-deficit", [recN.ix, depositSenior(env, { receipt: recN.kp.publicKey, freshReceipt: true, owner: erin.publicKey, sourceToken: erinTok, amount: 2_000_000n })], [recN.kp, erin], BERR.deficitOpen,
+    await expectFail("L5.deposit-refused-while-deficit", [recN.ix, depositSenior(env, { minJunior: 0n, receipt: recN.kp.publicKey, freshReceipt: true, owner: erin.publicKey, sourceToken: erinTok, amount: 2_000_000n })], [recN.kp, erin], BERR.deficitOpen,
       `erin would mint at sv/ss = ${U(pre.cfg.sv)}/${pre.cfg.seniorShares} and take part of the ${U(pre.cfg.claim - pre.cfg.sv)} restoration owed to alice and bob`); }
 
   // ---------------- X: exit tickets (v2: settled at request, value snapshot, expiry window)
@@ -426,7 +437,7 @@ async function main() {
   { const m = parseMarket(await acct(MKT)); const t = await readTranche(conn, env.cfg);
     check("K3.market-flat", t.gate === GATE.flat && (V5 ? t.juniorWithdrawable === 0n : t.juniorWithdrawable > 0n && t.juniorWithdrawable < jv1),
       `ClearDeadLeg(carol): oi ${m.oiLong}/${m.oiShort} rawBasis ${m.rawBasisLong}/${m.rawBasisShort} activeLegs ${m.activeLegs}: gate FLAT; client withdrawable ${U(t.juniorWithdrawable)} of jv ${U(jv1)} (keeps 20% of sv ${U(sv1)})`); }
-  await expectFail("K4.junior-withdraw-wrong-owner", [juniorWithdraw(env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], BERR.notJuniorOwner, "flat market: a stranger signs as the junior owner");
+  await expectFail("K4.junior-withdraw-wrong-owner", [juniorWithdraw(env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], V6 ? BERR.noticeRequired : BERR.notJuniorOwner, V6 ? "flat market, no notice: a stranger signing as the junior owner is refused (v6: the notice check comes first)" : "flat market: a stranger signs as the junior owner");
   const keep = (sv1 * 2000n + 9_999n) / 10_000n, amt = jv1 > keep ? jv1 - keep : 0n;
   if (V5) { // council r4-5: a release on a flat market with stakers in needs a notice that matures after one full staker exit window
     await expectFail("K4.v5-no-notice", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator], BERR.noticeRequired,
@@ -434,13 +445,15 @@ async function main() {
     await expectFail("K4.v5-notice-stranger", [juniorNotice(BT, env.cfg, { owner: stranger.publicKey, amount: jv1 })], [stranger], BERR.notJuniorOwner, "only the junior owner can post a notice");
     const s0 = await slotNow(); await send([juniorNotice(BT, env.cfg, { owner: creator.publicKey, amount: jv1 })], [creator]);
     const c = parseTrCfg(await acct(env.cfg));
-    check("K4.v5-notice", c.jPending === jv1 && c.jUnlock >= s0 + PARAMS.exitDelay + PARAMS.exitWindow && c.jUnlock <= s0 + PARAMS.exitDelay + PARAMS.exitWindow + 40n,
-      `JuniorNotice ${U(jv1)}: usable from slot ${c.jUnlock} (= notice ~${s0} + exitDelay ${PARAMS.exitDelay} + exitWindow ${PARAMS.exitWindow}): a staker who requests now can complete first`);
+    const wait = V6 ? 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow : PARAMS.exitDelay + PARAMS.exitWindow;
+    check("K4.v5-notice", c.jPending === jv1 && c.jUnlock >= s0 + wait && c.jUnlock <= s0 + wait + 40n,
+      `JuniorNotice ${U(jv1)}: usable from slot ${c.jUnlock} (= notice ~${s0} + ${V6 ? "2*" : ""}exitDelay ${PARAMS.exitDelay} + ${V6 ? "2*" : ""}exitWindow ${PARAMS.exitWindow}): a staker who requests within exitDelay + exitWindow slots can complete first`);
     await expectFail("K4.v5-notice-not-matured", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator], BERR.noticeRequired, "before jUnlock");
     await waitSlot(c.jUnlock); }
   await expectFail("K4.junior-withdraw-breaks-cushion", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: jv1 })], [creator], BERR.ratioBreached,
     `flat market: the whole junior ${U(jv1)} while bob (sv ${U(sv1)}) is in: the cushion stays`);
-  await expectFail("K4.junior-withdraw-more-than-jv", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: jv1 + 1n })], [creator], BERR.insufficient, "more than the junior value");
+  await expectFail("K4.junior-withdraw-more-than-jv", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: jv1 + 1n })], [creator], V6 ? BERR.noticeRequired : BERR.insufficient, V6 ? "more than the junior value (and than the notice)" : "more than the junior value");
+  if (V6) await expectFail("K4.v6-wrong-owner-with-notice", [juniorWithdraw(env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], BERR.notJuniorOwner, "matured notice: a stranger signing as the junior owner");
   await expectFail("K4.junior-withdraw-zero", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: 0n })], [creator], BERR.badParams, "amount 0");
   check("K5.partial-amount", amt > 0n && amt === (await readTranche(conn, env.cfg)).juniorWithdrawable, `junior ${U(jv1)} may take ${U(amt)} and keep ${U(keep)} (= ceil(20% of senior ${U(sv1)}))`);
   { const pre = await snap(), tokPre = await tokBal(creatorTok);
@@ -486,11 +499,16 @@ async function main() {
     const post = await snap(); const exp = settle(hasRealSenior(pre.cfg.seniorShares), 8000n, pre.led, post.V);
     check("X11b.dead-shares-take-no-gain", post.V - pre.V > jdef && post.cfg.sv === pre.cfg.sv && post.cfg.jv - pre.cfg.jv === post.V - pre.V && ledEq(post.led, exp),
       `donation ${U(don)} (junior deficit ${U(jdef)} + 2.0) with only the dead shares left: junior +${U(post.cfg.jv - pre.cfg.jv)} (all of the NAV gain ${U(post.V - pre.V)}), dead-share sv unchanged ${post.cfg.sv}`); }
+  if (V6) { // v6 (council r5 VETO): no real staker, flat market: the junior still leaves only through a matured notice
+    const amt0 = (await snap()).cfg.jv;
+    await expectFail("X12.v6-no-notice", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt0 })], [creator], BERR.noticeRequired, "no real staker: an un-announced release is refused (v5 let it land at once)");
+    await send([juniorNotice(BT, env.cfg, { owner: creator.publicKey, amount: amt0 })], [creator]);
+    await waitSlot(parseTrCfg(await acct(env.cfg)).jUnlock); }
   { const pre = await snap(), amt2 = pre.cfg.jv;
     const tokPre = await tokBal(creatorTok); await send([juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt2 })], [creator]);
     const post = await snap(), paid = (await tokBal(creatorTok)) - tokPre;
     check("X12.junior-leaves", paid > 0n && paid <= amt2 && amt2 - paid <= 2n * (pre.mkt.buffer / pre.pool.totalShares + 1n) && post.cfg.jv <= 2n * (pre.mkt.buffer / pre.pool.totalShares + 1n),
-      `flat market, no real seniors left: the creator takes the whole junior in one JuniorWithdraw: asked ${U(amt2)}, paid ${U(paid)}; jv now ${post.cfg.jv} atoms (IM rounding dust), dead-share sv ${post.cfg.sv}`); }
+      `flat market, no real seniors left: the creator takes the whole junior in one JuniorWithdraw${V6 ? " (after its matured notice)" : ""}: asked ${U(amt2)}, paid ${U(paid)}; jv now ${post.cfg.jv} atoms (IM rounding dust), dead-share sv ${post.cfg.sv}`); }
   await invariants("X13");
   const dexEnd = parseDex(await acct(DEX));
   check("Z.final", dexEnd.vaultBalance === (await tokBal(VAULT)), `whole run: SPL vault ${await tokBal(VAULT)} == Dex V ${dexEnd.vaultBalance}`);

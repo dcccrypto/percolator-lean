@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+detect problem unique story connect host equal jump reason shallow alone note
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close DHJTpPxeuJ6KtSwrJqcHYHju5XntVzwMmdGNhu7sSaCm
+=============================================================================
+Program Id: FdQfGEracxvsFBPM4dhdWuojUvM5kzd92HVX3ntNrmJk
+
+Signature: 4DDuxg8RRz64JVfFwnNTSzu8JbiyagRMDCEu4UnkUwFwhKGGsvrPa9so1aEhyXBcrDv4zVk7UU4tMRPLCDgW9F5x
+

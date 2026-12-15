@@ -1,0 +1,4 @@
+'Companions.IdentityRuleSync.entry_layout_eq' does not depend on any axioms
+'Companions.IdentityRuleSync.controller_offsets_eq' does not depend on any axioms
+'Companions.IdentityRuleSync.ctlState_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+EXIT 0

@@ -1,0 +1,15 @@
+Build completed successfully (273 jobs).
+[lean-svm] Compiled Companions.Launcher.entrypoint (sBPF v3)
+  instructions : 3007 (helpers: 28)
+  .text size   : 24056 bytes
+  .rodata size : 0 bytes
+  stack frame  : 712 bytes (spills: 111)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 24392 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 144 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 24392 B, 0 unverified peephole rewrites)
+  output       : build/percolator_launcher.so
+ae6d56cee9d771cb61dab287759b9c1d691b1d6e10f5426b558024fdd5721192  build/percolator_launcher.so
+   24392

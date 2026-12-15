@@ -1,0 +1,185 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[21:41:06 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/btranche-f2-v3-a, /Users/khubair/leanmig/keys/companions-local-btranche-f2-v3-a)
+[21:41:07 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[21:41:07 +1s]     launcher ELF: 39ac0ca2c8d10ee18b49095fe9745642e1868aab4db2366b1be3fe78dd53cf50    34528 B (/Users/khubair/leanmig/companions/build/percolator_launcher.so)
+[21:41:07 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19620
+[21:41:08 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[21:41:43 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/btranche-f2-v3-a/manifest.json
+[21:41:43 +37s] [4] deploy OUR launcher companion next to it
+[21:41:46 +40s]     launcher program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu: 
+[21:41:48 +42s]     extra program btranche = 6sDqMBFn35AyYbBAvWmpDQpgumFV8gLi1Y9DZCxrNgay (e7d25e302f7f0ea6…)
+[21:41:50 +44s]     extra program fakelauncher = 6gViFNdupdRupdQYG1AwjsFZfWPWzMMaCcthjMwPAz3T (39ac0ca2c8d10ee1…)
+[21:41:52 +46s]     extra program fakeim = DMWhYeyMSLnQC1JVdVue6h6L29cbU8mcxk1SUzRJGfSn (2281aecb52b3ed9a…)
+[21:41:52 +46s] [5] btranche-findings2-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-2 e2e (ABI 3): RPC http://127.0.0.1:19620 tranche 6sDqMBFn35AyYbBAvWmpDQpgumFV8gLi1Y9DZCxrNgay
+FAIL block1.fatal: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1] | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction
+FAIL block2.fatal: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1] | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction
+FAIL blockJ.fatal: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1] | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction
+FAIL block3.fatal: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1] | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction
+ok   B.non-authority-initpins-refused: mallory InitPins: refused 1082
+ok   B.second-pins-by-authority-refused: upgrade authority InitPins on non-canonical bump 252 (canonical 254) with FAKE IM/launcher: refused 1083 (want 1083)
+FAIL block5.fatal: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1] | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction
+FAIL block6.fatal: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1] | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction
+FAIL block7.fatal: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1] | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction
+FAIL block8.fatal: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units
+Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1]",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units",
+  "Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu invoke [1] | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu consumed 570 of 205700 compute units | Program CGTy7JvNikbnZGPg6QYCg4fTNJFz5XYE17UGTUpqghLu failed: invalid account data for instruction
+
+BTRANCHE FINDINGS-2 E2E (ABI 3): 2 ok / 8 failed
+[21:41:56 +50s] LAUNCHER E2E (btranche-f2-v3-a): RED in 50s; evidence /Users/khubair/leanmig/companions/e2e/out/btranche-f2-v3-a; log /Users/khubair/leanmig/companions/e2e/out/run-btranche-f2-v3-a-20261214-214106.log

@@ -1,0 +1,16 @@
+====================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+====================================================================
+sure shallow when cable raise tuna blood romance wet theme best cash
+====================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+====================================================================
+solana program close 5qA24DhbQKmPYQjfWNeirnph6Yj53FCDmGqe9q7igHaX
+====================================================================
+Program Id: 99djVkZjhNM6m91HZu2qyFvjv1uZUh44KM546s5StnnT
+
+Signature: 4s5Vk8Vh3JnQieNtoeq8mQaehPN9cr5gCU3wjG3GW1wDxEbBiJjRZ3JDHrHrpoBfvPUhaeNHxjhhgbdtu9JFrjcG
+

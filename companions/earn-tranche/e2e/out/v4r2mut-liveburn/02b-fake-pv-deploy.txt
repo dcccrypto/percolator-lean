@@ -1,0 +1,16 @@
+===============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===============================================================================
+inherit imitate snack loan festival venture leaf dream copy wrestle diary panel
+===============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===============================================================================
+solana program close 8g2Ajc6JTtWHmaLuAaWFS4eNAwZ1164vnAzBo14fgaH5
+===============================================================================
+Program Id: HkTbzAirXyZPYvdXDvgNLt94grQBymEoxRXVScHLppp
+
+Signature: 3e1RF3y7jJcQi1ukfioVefnMzTbqsZokFvVZD4aHgwCSfNFDpWvTfWpkbMk1JtMPhWn9C1RmY6PUQexS8jTV1WTD
+

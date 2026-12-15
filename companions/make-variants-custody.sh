@@ -1,0 +1,93 @@
+#!/bin/bash
+# Test-only mutants of Companions/PositionCustody.lean for fail-first (RED) evidence (never deployed outside the local simnet):
+#  CustNoHolder  = N1 removed: no holder gate on Withdraw/Trade/TWM/SetMatcher/Close  -> the non-holder / transferred-NFT rows go RED
+#  CustNoLock    = N3 removed: mint authority is not revoked at Open (supply can grow)   -> O1.nft-supply-locked / O2 rows go RED
+#  CustNoPda     = N2 removed at Open: the owner PDA is not verified and may sign       -> O0.pda-is-a-wallet-that-signs lands (RED)
+#  CustNoPflBind = portfolio != rec.portfolio is not checked                             -> T3.portfolio-not-the-records rows go RED
+#  v2 (council lean-custody-r1):
+#  CustNoXferClear = Transfer does not clear the Core matcher binding                    -> X0.binding-cleared-on-sale, F1b-F1d go RED
+#  CustNoFreeze    = Open does not freeze the NFT account (gate accepts any state)       -> X0.plain-spl/burn/approve/owner rows, F1a, F3a go RED
+#  CustNoPin       = Open does not check percProg/dex against the cfg pins               -> O0.foreign-dex/unpinned-core, F2a/F2b go RED
+#  CustNoUpgAuth   = InitConfig does not check the upgrade authority                     -> CF0.non-upgrade-authority-cannot-pin goes RED
+#  v3 (council lean-custody-r2):
+#  CustNoDestSigner = Op 7 does not require destOwner to sign                            -> findings2 D1/D2 RED
+#  CustNoDestOwnerKey = Op 7 does not tie destOwner to destTok's token owner             -> findings2 D3 RED
+#  CustNoInitCanon  = InitConfig accepts a non-canonical cfg address / bump              -> findings2 C0 RED
+#  CustNoOpenCanon  = Open accepts any program-owned PCCF account as cfg                 -> findings2 C1 RED
+#  CustNoCfgChecks  = checkCfg without the owner / size / magic checks                   -> findings2 C6-C8 RED (C2-C4 are also refused by the canonical-address check, so they do not catch it)
+#  CustNoFreshDelegate  = checkFreshNftTokAcct without the delegate check (close-authority check kept) -> findings2 D4, D6 RED
+#  CustNoFreshCloseAuth = checkFreshNftTokAcct without the close-authority check (delegate check kept) -> findings2 D5 RED
+#  CustNoCloseTok   = Close does not close the NFT token account (rent stays)            -> findings F3c, main K6 RED
+#  CustNoCloseThaw  = Close does not thaw before the burn                                -> main K rows RED (burn of a frozen account refused)
+#  v4 (council lean-custody-r3, lane lean-custody-fix3; the v3 field guard and its CustNoGuard mutant are gone):
+#  CustNoSnapshot   = Op 7 does not compare the portfolio hash with the committed snapshot -> findings3 V1/V2/T1, findings2 G1/G2/G5a/G5b RED
+#  CustNoSnapLen    = Op 7 accepts the bare [7] and skips every v4 check for it         -> findings3 T2, findings2 G2b RED
+#  CustNoDeadline   = Op 7 does not check the deadline slot                            -> findings3 E1 RED
+#  CustNoLastIx     = Op 7 need not be the last instruction (no Instructions-sysvar check) -> findings3 W4/E2 RED
+#  v5 (council lean-custody-r4, lane lean-custody-fix4):
+#  CustNoTopLevel   = Op 7 need not be the running top-level instruction itself (wrapper CPI allowed) -> findings4 W5/W5b RED
+#  CustNoLegMkt     = checkLegValue does not tie the market account to the leg's market key  -> findings4 M3 RED
+#  CustNoStatus     = checkLegValue does not compare the market status with the committed one -> findings4 M5 RED
+#  CustNoValueBound = checkSaleValue does not compare the K-drop cost with maxValueDrop      -> findings4 M1 RED
+#  (the 989 matcher read-back still has no mutant of its own: the pinned real Core's Op 22 always clears, so removing only the
+#   read-back is behaviour-equivalent on chain; it is covered by `requireMatcherCleared_zero` / `transfer_clears_binding`.)
+# Usage: ./make-variants-custody.sh   (builds build/custody_<variant>.so, logs/elf-custody-variants.log)
+set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
+D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
+mkdir -p Companions/Variants build logs
+python3 - <<'PY'
+import re
+src=open('Companions/PositionCustody.lean').read()
+def variant(name, pairs, regex=()):
+    s=src.replace('namespace Companions.PositionCustody',f'namespace Companions.Variants.{name}').replace('end Companions.PositionCustody',f'end Companions.Variants.{name}')
+    for old,new in pairs:
+        assert old in s, (name, old[:70]); s=s.replace(old,new)
+    for pat,new in regex:
+        s,n=re.subn(pat,new,s,flags=re.M); assert n>0,(name,pat)
+    open(f'Companions/Variants/{name}.lean','w').write(s)
+variant('CustNoHolder', [("  SolanaM.require (holderGate mintEq ownerEq (← loadU64 tData 64) (← loadU8 tData 108)) CErr.notHolder\n","  -- (mutant: holder gate removed)\n")])
+variant('CustNoLock', [("  cpiRevokeMintAuth tokProg nftMint custPda (AccountView.keyPtr crec) bump\n  checkFinalNftMint nftMint openerTok custPda\n","  -- (mutant: mint authority not revoked)\n")])
+variant('CustNoPda', [("""  SolanaM.require (!(← AccountView.isSigner custPda)) CErr.badPda
+  verifyPda3 TAG_CUST (AccountView.keyPtr crec) bump progId (AccountView.keyPtr custPda) CErr.badPda
+  -- NFT mint""","""  -- (mutant: custody PDA not verified)
+  -- NFT mint""")])
+variant('CustNoPflBind', [], regex=[(r'^.*CErr\.pflMismatch.*\n','  -- (mutant: portfolio pin removed)\n')])
+# v2 mutants (council lean-custody-r1 fixes)
+variant('CustNoXferClear', [("  cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) bump\n  requireMatcherCleared pfl\n  cpiFreezeThaw tokProg holderTok nftMint custPda 11","  -- (mutant: Transfer keeps the matcher binding; v4: clear and read-back both removed)\n  cpiFreezeThaw tokProg holderTok nftMint custPda 11")])
+variant('CustNoFreeze', [("  cpiFreezeThaw tokProg openerTok nftMint custPda 10 (AccountView.keyPtr crec) bump\n","  -- (mutant: NFT account not frozen at Open)\n"),
+  ("  SolanaM.require ((← loadU64 t 64) == 1 && (← loadU8 t 108) == TOK_FROZEN) CErr.birthMismatch\n","  -- (mutant)\n"),
+  ("(← loadU64 tData 64) (← loadU8 tData 108)) CErr.notHolder","(← loadU64 tData 64) 2) CErr.notHolder")])
+variant('CustNoPin', [("  requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) CErr.progMismatch\n  requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) CErr.dexMismatch\n","  -- (mutant: Core/Dex pins not checked)\n")])
+variant('CustNoUpgAuth', [("  SolanaM.require (← keyAtEq (pdData + 13) (AccountView.keyPtr authority)) CErr.notUpgradeAuth\n","  -- (mutant: upgrade authority not checked)\n")])
+# v3 mutants (council lean-custody-r2 fixes)
+variant('CustNoDestSigner', [("  SolanaM.require (← AccountView.isSigner destOwner) Err.missingRequiredSignature\n","  -- (mutant: destOwner need not sign)\n")])
+variant('CustNoDestOwnerKey', [("  requireKeyEq (AccountView.dataPtr destTok + 32) (AccountView.keyPtr destOwner) CErr.badTokenAcct\n","  -- (mutant: destOwner not tied to destTok)\n")])
+variant('CustNoInitCanon', [("  SolanaM.require ((← requireCanonicalCfg cfg progId) == bump) CErr.badCfg\n","  -- (mutant: InitConfig takes any bump)\n")])
+variant('CustNoOpenCanon', [("  let _ ← requireCanonicalCfg cfg progId\n","  -- (mutant: cfg address not checked at Open)\n")])
+variant('CustNoCfgChecks', [("  SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) CErr.badCfg\n  SolanaM.require ((← AccountView.dataLen cfg) == CfgOff.size) CErr.badCfg\n  SolanaM.require ((← loadU32 (AccountView.dataPtr cfg) CfgOff.magic) == MAGIC_CCFG) CErr.badCfg\n","  -- (mutant: cfg owner / size / magic not checked)\n")])
+variant('CustNoFreshDelegate', [("  SolanaM.require ((← loadU32 tData 72) == 0 && (← loadU8 tData 129) == 0) CErr.badTokenAcct -- delegate / close auth None\n","  SolanaM.require ((← loadU8 tData 129) == 0) CErr.badTokenAcct -- (mutant: delegate allowed)\n")])
+variant('CustNoFreshCloseAuth', [("  SolanaM.require ((← loadU32 tData 72) == 0 && (← loadU8 tData 129) == 0) CErr.badTokenAcct -- delegate / close auth None\n","  SolanaM.require ((← loadU32 tData 72) == 0) CErr.badTokenAcct -- (mutant: close authority allowed)\n")])
+# v4 mutants (council lean-custody-r3 fixes)
+variant('CustNoSnapshot', [("  checkSaleSnapshot pfl (ix.ptr + 1)\n","  -- (mutant: snapshot not compared)\n")])
+V5BLOCK = ("  SolanaM.require (xferLenOk ix.len) CErr.badParams\n  let nLegs := (ix.len - XFER_BASE_LEN) / XFER_LEG_LEN\n"
+  "  SolanaM.require (n >= 11 + nLegs) Err.invalidInstructionData\n  requireLastInstruction ixSysvar\n  requireTopLevelSelf ixSysvar progId ix\n"
+  "  requireBeforeDeadline ix\n  checkSaleSnapshot pfl (ix.ptr + 1)\n"
+  "  -- v5: the leg markets follow the Instructions sysvar (none when the portfolio has no active leg)\n"
+  "  let firstMkt ← if nLegs > 0 then AccountView.nextCursor ixSysvar else pure ixSysvar\n  checkSaleValue pfl percProg firstMkt ix nLegs\n")
+variant('CustNoSnapLen', [(V5BLOCK, "  if ix.len != 1 then  -- (mutant: the bare [7] skips the commitment)\n" + "".join("  " + l + "\n" for l in V5BLOCK.splitlines()))])
+variant('CustNoDeadline', [("  requireBeforeDeadline ix\n","  -- (mutant: deadline not checked)\n")])
+variant('CustNoLastIx', [("  requireLastInstruction ixSysvar\n","  -- (mutant: Op 7 need not be last)\n")])
+# v5 mutants (council lean-custody-r4 fixes)
+variant('CustNoTopLevel', [("  requireTopLevelSelf ixSysvar progId ix\n","  -- (mutant: Op 7 may be CPI'd by a wrapper)\n")])
+variant('CustNoLegMkt', [("  SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt) (lp + LegOff.market)) CErr.legMarketMismatch\n","  -- (mutant: market account not tied to the leg)\n")])
+variant('CustNoStatus', [("  SolanaM.require ((← loadU8 md MktOff.status) == (← loadU8 c 8)) CErr.valueDrift\n","  -- (mutant: market status not compared)\n")])
+variant('CustNoValueBound', [("  SolanaM.require ((← loadU64 acc 8) <= (← loadU64 ix.ptr 41)) CErr.valueDrift\n","  -- (mutant: K-drop cost not bounded)\n")])
+variant('CustNoCloseTok', [("  cpiCloseTokAcct tokProg holderTok holder holder\n","  -- (mutant: NFT token account not closed)\n")])
+variant('CustNoCloseThaw', [("  cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump\n  tokenBurn tokProg holderTok nftMint holder 1\n","  tokenBurn tokProg holderTok nftMint holder 1\n")])
+PY
+: > logs/elf-custody-variants.log
+for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound; do
+  n=custody_$(echo ${v#Cust} | tr A-Z a-z)
+  ./build-custody.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-custody-variants.log
+done
+shasum -a 256 build/custody_*.so build/position_custody.so

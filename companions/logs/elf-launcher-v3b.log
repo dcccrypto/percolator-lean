@@ -1,0 +1,4 @@
+  ELF .so size : 29784 bytes
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 29784 B, 0 unverified peephole rewrites)
+  output       : build/percolator_launcher.so
+72a4a31a3d2f351910d40cffbbd0ae0499ba070a2cb1e62f29483af04695ac93  build/percolator_launcher.so

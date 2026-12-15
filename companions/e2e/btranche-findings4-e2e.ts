@@ -2,6 +2,8 @@
  * BufferTranche FINDINGS-4 e2e (lane lean-buffertranche-fix5): every council lean-buffertranche-r4 finding as on-chain rows, run on
  *   BT_ABI=4  b7757af4 (the v4 ELF r4 reviewed, plean 199d38b)   want RED: r4-1, r4-2, r4-5, r4-7 (r4-3 is a client row)
  *   BT_ABI=5  v5 (this lane)                                      want GREEN: every row
+ *   BT_ABI=6  v6 (lane lean-buffertranche-fix6, council r5)       want GREEN: every row (no-staker releases go through a
+ *             matured notice; notices mature after 2*exitDelay + 2*exitWindow)
  * Same test file and assertions for both ELFs. Market setup = launcher v7 (head pin) via btranche-world.ts.
  *  r4-1 (VETO): a parked dust leg (two wallets, anyone) keeps the market OPEN with a fresh oracle. Every cfg the program accepts must
  *        let a staker complete: v4 accepts exitMode 1 and then refuses CompleteExit 1089 at every try (ticket re-requested); v5
@@ -37,7 +39,7 @@ import {
 } from "../client/btranche.js";
 
 const ABI = Number(process.env.BT_ABI ?? "5");
-const V4 = ABI >= 4, V5 = ABI >= 5;
+const V4 = ABI >= 4, V5 = ABI >= 5, V6 = ABI >= 6;
 const RPC = process.env.SOLANA_RPC_URL!; const conn = new Connection(RPC, "confirmed");
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
 const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
@@ -135,8 +137,8 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: L.pool, dex: DEX, market: L.mkt, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   await send([depositJunior(env, { owner: creator.publicKey, sourceToken: tok.creator, amount: 40_000_000n, imReceiptSigner: true })], [creator, imRec.kp]);
   const recA = await newProgAcct(BT, REC_SIZE), recB = await newProgAcct(BT, REC_SIZE);
-  if (!o.noAlice) await send([recA.ix, depositSenior(env, { receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
-  if (o.bob) await send([recB.ix, depositSenior(env, { receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
+  if (!o.noAlice) await send([recA.ix, depositSenior(env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
+  if (o.bob) await send([recB.ix, depositSenior(env, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
   const snap = async () => {
     const cfg = cfgOf(await acct(env.cfg)); const pool = parseInsPool(await acct(L.pool)); const mkt = parseMarket(await acct(L.mkt));
     const r = parseModuleInsReceipt(await acct(imRec.kp.publicKey));
@@ -225,6 +227,9 @@ async function tryInit(lcfg: LCfg, exitMode: bigint) {
     juniorOwner: creator.publicKey, staging, imReceipt: imRec.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: { ...PARAMS, exitMode } })], [trCfg.kp, imRec.kp, creator]);
 }
 const cfgV5 = async (w: W) => { const b = await acct(w.env.cfg); return { ...cfgOf(b), version: b[5], exitMode: u64(b, 384) }; };
+/** v6: a release on a market that is not FINAL needs a matured notice, also with no real staker: post it and wait (no-op before v6) */
+const NOTICE_WAIT = V6 ? 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow : PARAMS.exitDelay + PARAMS.exitWindow;
+async function announceV6(w: W, amount: bigint) { if (!V6) return; await send([juniorNotice(BT, w.env.cfg, { owner: w.creator.publicKey, amount })], [w.creator]); await waitSlot((await cfgV5(w)).jUnlock); }
 
 async function main() {
   console.log(`btranche FINDINGS-4 e2e (ABI ${ABI}): RPC ${RPC} tranche ${BT.toBase58()}`);
@@ -264,16 +269,17 @@ async function main() {
   await guard("r4-2", async () => {
     const w = await world("r4-2", lcfg, { noAlice: true }); await parkDust(w); await send([sync(w.env)], []);
     const s0 = await w.snap(); const g = await w.gate();
+    await announceV6(w, s0.cfg.jv);
     const j = await w.juniorOut(s0.cfg.jv);
     check("r4-2.free-without-staker", g === GATE.open && s0.cfg.seniorShares === 0n && j.done === null && j.paid + 2_000n >= s0.cfg.jv,
-      `OPEN market (dust leg), no staker (seniorShares ${s0.cfg.seniorShares}): the creator takes all of jv ${U(s0.cfg.jv)}: ${show(j.done)}, paid ${U(j.paid)}`);
+      `OPEN market (dust leg), no staker (seniorShares ${s0.cfg.seniorShares}): the creator takes all of jv ${U(s0.cfg.jv)}${V6 ? " after a matured notice (v6)" : ""}: ${show(j.done)}, paid ${U(j.paid)}`);
     // a staker arrives (the creator re-posts a junior first: the cushion is checked at deposit)
     await send([depositJunior(w.env, { owner: w.creator.publicKey, sourceToken: w.tok.creator, amount: 30_000_000n })], [w.creator]);
-    const dA = await attempt([w.recA.ix, depositSenior(w.env, { receipt: w.recA.kp.publicKey, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 100_000_000n })], [w.recA.kp, w.alice]);
+    const dA = await attempt([w.recA.ix, depositSenior(w.env, { minJunior: 0n, receipt: w.recA.kp.publicKey, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 100_000_000n })], [w.recA.kp, w.alice]);
     const j2 = await w.juniorOut(5_000_000n);
     check("r4-2.locked-with-staker", dA === null && j2.done === BERR.juniorLocked && j2.paid === 0n, `alice deposits 100 (${show(dA)}); OPEN market: JuniorWithdraw 5: ${show(j2.done)} (want ${BERR.juniorLocked})`);
     const ra = recOf(await acct(w.recA.kp.publicKey)); const a = await seniorOut(w, "alice", ra.shares);
-    const s1 = await w.snap(); const j3 = await w.juniorOut(s1.cfg.jv);
+    const s1 = await w.snap(); await announceV6(w, s1.cfg.jv); const j3 = await w.juniorOut(s1.cfg.jv);
     check("r4-2.free-after-last-staker", a.done === null && s1.cfg.seniorShares <= 1_000n && j3.done === null && j3.paid + 2_000n >= s1.cfg.jv,
       `alice leaves with the leg still open (${show(a.done)}, paid ${U(a.paid)}); seniorShares ${s1.cfg.seniorShares} (dead only): the creator takes jv ${U(s1.cfg.jv)}: ${show(j3.done)}`);
     cons("r4-2.cons", await w.snap());
@@ -287,13 +293,13 @@ async function main() {
     const n = await attempt([juniorNotice(BT, w.env.cfg, { owner: w.creator.publicKey, amount: 10_000_000n })], [w.creator]); const nSlot = await slotNow();
     const ra = recOf(await acct(w.recA.kp.publicKey)); const aReq = await attempt([reqIx(w.env, { receipt: w.recA.kp.publicKey, owner: w.alice.publicKey, shares: ra.shares / 10n })], [w.alice]);
     const c1 = await cfgV5(w);
-    check("r4-5.notice-recorded", n === null && c1.jPending === 10_000_000n && c1.jUnlock >= nSlot + PARAMS.exitDelay + PARAMS.exitWindow - 3n,
-      `JuniorNotice 10: ${show(n)}; jPending ${U(c1.jPending)}, usable from slot ${c1.jUnlock} (notice at ~${nSlot}, exitDelay ${PARAMS.exitDelay} + exitWindow ${PARAMS.exitWindow})`);
+    check("r4-5.notice-recorded", n === null && c1.jPending === 10_000_000n && c1.jUnlock >= nSlot + NOTICE_WAIT - 3n,
+      `JuniorNotice 10: ${show(n)}; jPending ${U(c1.jPending)}, usable from slot ${c1.jUnlock} (notice at ~${nSlot} + ${V6 ? "2*" : ""}exitDelay ${PARAMS.exitDelay} + exitWindow ${PARAMS.exitWindow})`);
     const j1 = await w.juniorOut(10_000_000n);
     check("r4-5.notice-not-matured", j1.done === BERR.noticeRequired, `JuniorWithdraw 10 before slot ${c1.jUnlock}: ${show(j1.done)} (want ${BERR.noticeRequired})`);
     // a newcomer is checked against the junior that stays (jv - jPending), and may ask for a minimum
     const carolRec = await newProgAcct(BT, REC_SIZE);
-    const d1 = await attempt([carolRec.ix, depositSenior(w.env, { receipt: carolRec.kp.publicKey, freshReceipt: true, owner: w.carol.publicKey, sourceToken: w.tok.carol, amount: 60_000_000n })], [carolRec.kp, w.carol]);
+    const d1 = await attempt([carolRec.ix, depositSenior(w.env, { minJunior: 0n, receipt: carolRec.kp.publicKey, freshReceipt: true, owner: w.carol.publicKey, sourceToken: w.tok.carol, amount: 60_000_000n })], [carolRec.kp, w.carol]);
     check("r4-5.deposit-vs-kept", d1 === BERR.ratioBreached, `carol deposits 60 during the notice: kept junior ${U(c1.jv - c1.jPending)} vs 20% of ${U(c1.sv + 60_000_000n)}: ${show(d1)} (want ${BERR.ratioBreached}; the announced 10 does not count)`);
     const kept = c1.jv - c1.jPending;
     const d2 = await attempt([carolRec.ix, depositSenior(w.env, { receipt: carolRec.kp.publicKey, freshReceipt: true, owner: w.carol.publicKey, sourceToken: w.tok.carol, amount: 5_000_000n, minJunior: kept + 1n })], [carolRec.kp, w.carol]);
@@ -333,6 +339,7 @@ async function main() {
     const s0 = await w.snap(); const jv = s0.cfg.jv, jc = s0.cfg.jclaim;
     let a = jv / 3n; while ((a * jc) % jv === 0n) a += 1n;
     const want = juniorExit(a, jv, jc, 5)[2], v4 = juniorExit(a, jv, jc, 4)[2];
+    await announceV6(w, a);
     const j = await w.juniorOut(a); const s1 = await w.snap();
     check("r4-7.jclaim-ceil", r.debit > 0n && cl === null && jc > jv && j.done === null && s1.cfg.jclaim === want,
       `charge ${U(r.debit)} left jv ${jv} < jclaim ${jc}; flat (ClearDeadLeg ${show(cl)}); JuniorWithdraw ${a}: ${show(j.done)}; jclaim ${s1.cfg.jclaim} (want ceil cut ${want}; the v4 floor cut gives ${v4})`);

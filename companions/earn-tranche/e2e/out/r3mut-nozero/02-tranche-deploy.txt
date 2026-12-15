@@ -1,0 +1,16 @@
+=================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=================================================================================
+false truck force purpose chapter purpose select crouch blade dose cluster myself
+=================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=================================================================================
+solana program close 9xWb59DTuV3AiBU2YjgEHiPpfWeC4CSD3J8dqaMNy1ns
+=================================================================================
+Program Id: 7K1ssRLE93B6mmkENZYM1KqwUx1AjMDmWZTC1pw8TiAt
+
+Signature: TxDd6L7wUNr4Q9hxwKriYNed4HnQzFeXSmwuLTZ7oLbSUxzndxgQy5U6nsn3aa3cgA79htQrLKN5A9mj3ndth7u
+

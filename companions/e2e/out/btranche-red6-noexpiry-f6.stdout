@@ -1,0 +1,27 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[04:35:17 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/btranche-red6-noexpiry-f6, /Users/khubair/leanmig/keys/companions-local-btranche-red6-noexpiry-f6)
+[04:35:18 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[04:35:18 +1s]     launcher ELF: 25030cc405a204e9605b79b2e5488de81370becf292dc9ab809749752471887a    50400 B (/Users/khubair/leanmig/companions/build/percolator_launcher_v7.so)
+[04:35:18 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :20040
+[04:35:19 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[04:35:54 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/btranche-red6-noexpiry-f6/manifest.json
+[04:35:54 +37s] [4] deploy OUR launcher companion next to it
+[04:35:56 +39s]     launcher program 2Ai8sE8N1AMrgVh1tkrwiqkizYkLUNsyjRApPCFtoKY1: 
+[04:35:59 +42s]     extra program btranche = AmKLrVetYUyXRkNUZcPEtXocdh1jNVznhTD8ZewhRa6V (4065d5707c627939…)
+[04:36:01 +44s]     extra program fakelauncher = C1SuJawNQtJav9XDPgerg1PdUb5BiqDP41YRz7MRitJd (25030cc405a204e9…)
+[04:36:03 +46s]     extra program fakeim = 4Gra7NVVK8k5WGuNczsp42hgSvnRavwLbdNqdWCUFd1V (2281aecb52b3ed9a…)
+[04:36:03 +46s] [5] btranche-findings3-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-3 e2e (ABI 6): RPC http://127.0.0.1:20040 tranche AmKLrVetYUyXRkNUZcPEtXocdh1jNVznhTD8ZewhRa6V fake launcher C1SuJawNQtJav9XDPgerg1PdUb5BiqDP41YRz7MRitJd fake IM 4Gra7NVVK8k5WGuNczsp42hgSvnRavwLbdNqdWCUFd1V
+FAIL r1-2.held-senior-ticket-cannot-fire: bob's ticket matured at slot 278, held; bad debt visible since slot 360; CompleteExit LANDED: bob took 60.000000
+FAIL r1-2.senior-loss-shared-pro-rata: bad debt 79.000000 > junior 39.999000: alice 99.999000 -> 60.998954 (lost 39.000046, pro-rata share 24.375381)
+
+families: r1-2: 0/2 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 6): 0 ok / 2 failed
+[04:36:42 +85s] LAUNCHER E2E (btranche-red6-noexpiry-f6): RED in 85s; evidence /Users/khubair/leanmig/companions/e2e/out/btranche-red6-noexpiry-f6; log /Users/khubair/leanmig/companions/e2e/out/run-btranche-red6-noexpiry-f6-20261215-043517.log

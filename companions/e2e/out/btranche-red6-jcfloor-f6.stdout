@@ -1,0 +1,27 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[04:32:26 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/btranche-red6-jcfloor-f6, /Users/khubair/leanmig/keys/companions-local-btranche-red6-jcfloor-f6)
+[04:32:27 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[04:32:27 +1s]     launcher ELF: 25030cc405a204e9605b79b2e5488de81370becf292dc9ab809749752471887a    50400 B (/Users/khubair/leanmig/companions/build/percolator_launcher_v7.so)
+[04:32:27 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :20060
+[04:32:28 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[04:33:03 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/btranche-red6-jcfloor-f6/manifest.json
+[04:33:03 +37s] [4] deploy OUR launcher companion next to it
+[04:33:06 +40s]     launcher program 7exZznotReCqzJPRE7uSGHoVpyCurJDB19K7Y5mvemLg: 
+[04:33:08 +42s]     extra program btranche = 7iZxadBE4DRDoEhxkHLKswEP77kdBUeRNUiycS766rFD (23c019cc99096ef1…)
+[04:33:10 +44s]     extra program fakelauncher = BQxuUmUvZeTkX4f7UhwmBb9RDxAMDhzyVBfqcqTg1oAD (25030cc405a204e9…)
+[04:33:13 +47s]     extra program fakeim = FrGE3BxNbE1q13iJG61hA9pY8iUULpngL82ZNtgkY8Ut (2281aecb52b3ed9a…)
+[04:33:13 +47s] [5] btranche-findings4-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-4 e2e (ABI 6): RPC http://127.0.0.1:20060 tranche 7iZxadBE4DRDoEhxkHLKswEP77kdBUeRNUiycS766rFD
+FAIL r4-7.jclaim-ceil: charge 29.000000 left jv 10999725 < jclaim 39999000; flat (ClearDeadLeg LANDED); JuniorWithdraw 3666576: LANDED; jclaim 26665997 (want ceil cut 26665996; the v4 floor cut gives 26665997)
+ok   r4-7.dead-shares-to-junior: alice left (LANDED); StartWindDown LANDED, ResolveMarket LANDED, gate 2; dead shares hold 1000 atoms, jv 39999000; JuniorWithdraw jv + dead: LANDED, paid 40000000; sv after 0
+
+families: r4-7: 1/2 RED
+
+BTRANCHE FINDINGS-4 E2E (ABI 6): 1 ok / 1 failed
+[04:35:16 +170s] LAUNCHER E2E (btranche-red6-jcfloor-f6): RED in 170s; evidence /Users/khubair/leanmig/companions/e2e/out/btranche-red6-jcfloor-f6; log /Users/khubair/leanmig/companions/e2e/out/run-btranche-red6-jcfloor-f6-20261215-043226.log

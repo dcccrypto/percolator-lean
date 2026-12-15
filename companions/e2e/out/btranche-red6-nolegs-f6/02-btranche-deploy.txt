@@ -1,0 +1,16 @@
+==============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==============================================================================
+damage envelope sweet battle prison lunar unable inform slow opera royal swamp
+==============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==============================================================================
+solana program close 9ch6Tqc3NMmzWermWHzzQ9b3jsq5WFJuLBs8wJx7ER4F
+==============================================================================
+Program Id: CNM1fqqEMASAKaSqgz9Mpv7JuSEWvZip8u1hnz9dAzA4
+
+Signature: 2BMKzhnTMmJL7okGQ6YWbtQcv6gJos5p2cY4nLDCoHbPu5ZR9YLVmEUyrkd2QEwkoES8kjzWQfZJ5Ltn9nRQtPUk
+

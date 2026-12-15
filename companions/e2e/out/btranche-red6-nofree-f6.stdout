@@ -1,0 +1,28 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[04:32:26 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/btranche-red6-nofree-f6, /Users/khubair/leanmig/keys/companions-local-btranche-red6-nofree-f6)
+[04:32:27 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[04:32:27 +1s]     launcher ELF: 25030cc405a204e9605b79b2e5488de81370becf292dc9ab809749752471887a    50400 B (/Users/khubair/leanmig/companions/build/percolator_launcher_v7.so)
+[04:32:27 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :20030
+[04:32:28 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[04:33:03 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/btranche-red6-nofree-f6/manifest.json
+[04:33:03 +37s] [4] deploy OUR launcher companion next to it
+[04:33:06 +40s]     launcher program EUQhRdjpXGWG8NFqodegCiHLHmLxuFeBE1B58Bcz7bcu: 
+[04:33:08 +42s]     extra program btranche = 4ARdMVfjeWPc2BZreUCe8CPBCwtz612D65hLrLBsmv11 (3edc1861c850fb7e…)
+[04:33:10 +44s]     extra program fakelauncher = 2m2N6DfWcDo6fUT6vmXuNnpkwz2qLtsSAo9Fk46veE2U (25030cc405a204e9…)
+[04:33:13 +47s]     extra program fakeim = 4cux7d8R6VQSFZHyBR52AeXExyc1VXP6Z4aAwoBsJGjm (2281aecb52b3ed9a…)
+[04:33:13 +47s] [5] btranche-findings4-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-4 e2e (ABI 6): RPC http://127.0.0.1:20030 tranche 4ARdMVfjeWPc2BZreUCe8CPBCwtz612D65hLrLBsmv11
+FAIL r4-2.free-without-staker: OPEN market (dust leg), no staker (seniorShares 0): the creator takes all of jv 39.999000 after a matured notice (v6): refused 1088, paid 0.000000
+FAIL r4-2.locked-with-staker: alice deposits 100 (refused 1086); OPEN market: JuniorWithdraw 5: refused 1088 (want 1088)
+FAIL r4-2.fatal: Cannot read properties of undefined (reading 'readBigUInt64LE') 
+
+families: r4-2: 0/3 RED
+
+BTRANCHE FINDINGS-4 E2E (ABI 6): 0 ok / 3 failed
+[04:33:46 +80s] LAUNCHER E2E (btranche-red6-nofree-f6): RED in 80s; evidence /Users/khubair/leanmig/companions/e2e/out/btranche-red6-nofree-f6; log /Users/khubair/leanmig/companions/e2e/out/run-btranche-red6-nofree-f6-20261215-043226.log

@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+pitch minor cannon trigger six bottom cliff icon evil field catalog child
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close 9KeabC3LaiMm4WuT8owA1LnpotBt93wcaj3bJ91FEcrU
+=========================================================================
+Program Id: BdgEk6eZ21TgJK98F4G4wm5fUS6jQmExh3xZ2brskh3
+
+Signature: 478BaJpeCa29FDhuduYABxXssvS69L9H8wjd2XNW9JdkyBkypGPVwBJyKegHv7q8HDQFK4YNVeHGe7C4wVhqvBwU
+

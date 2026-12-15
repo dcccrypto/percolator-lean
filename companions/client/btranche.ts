@@ -10,6 +10,12 @@
  * at once when no real staker holds shares; a flat-market release with stakers needs a matured `juniorNotice` (op 8, error 1084);
  * deposits may pass `minJunior` (1085). Every function here is version-aware (cfg.version 4 or 5), so the same client drives the
  * r4-reviewed v4 ELF and v5. `trancheDisclosure` prints the terms a staker / creator must see before depositing.
+ * v6 (lane lean-buffertranche-fix6, council lean-buffertranche-r5): every junior release from a market that is not FINAL needs a
+ * matured, unexpired notice (also with no real staker: v5's instant release front-ran the first staker's deposit); a notice matures
+ * after 2*exitDelay + 2*exitWindow and expires exitDelay + exitWindow later; while it is usable no senior deposit lands (1086);
+ * `minJunior` is mandatory (the program refuses the 17 B form). THE STAKER PATH is `quoteStakerDeposit` -> `stakerDeposit`: the quote verifies the tranche, reads it, renders the disclosure
+ * with the live numbers, and the deposit it builds carries `minJunior = the junior the quote showed`, so a deposit can only land
+ * against the protection the staker was shown (else 1085).
  */
 import { PublicKey, TransactionInstruction, AccountMeta, Connection } from "@solana/web3.js";
 import { parseInsPool, parseModuleInsReceipt } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
@@ -38,9 +44,11 @@ export const BERR = {
   juniorLocked: 1088, seniorLocked: 1089,
   // v5 (council lean-buffertranche-r4)
   noticeRequired: 1084, juniorBelowMin: 1085,
+  // v6 (lane lean-buffertranche-fix6)
+  releaseWindow: 1086,
 } as const;
 export const BIX = { Init: 0, DepositSenior: 1, DepositJunior: 2, Sync: 3, RequestExit: 4, CompleteExit: 5, CancelExit: 6, JuniorWithdraw: 7, JuniorNotice: 8, CloseReceipt: 10, InitPins: 11 } as const;
-export const BT_VERSION = 5;
+export const BT_VERSION = 6;
 /** exitMode: 0 live (the only mode v5 accepts). 1 = the v4 strict mode, refused by v5 Init (1068): on v4 one open position, anyone's,
  *  could block every staker exit indefinitely (council r4 veto). */
 export const EXIT_MODE = { live: 0n, strict: 1n } as const;
@@ -88,13 +96,15 @@ export function initTranche(a: {
     w(a.staging), w(a.imReceipt, true), r(pda), r(a.tokenProgram), r(a.pins ?? derivePinsPda(a.prog)[0])] });
 }
 
-/** `receipt`: fresh 96 B program-owned account (signs) or the owner's own; `imReceiptSigner`: true only for the tranche's very first IM deposit. */
-/** v5 `minJunior`: the least junior protection (`juniorKept`) the depositor accepts; refused 1085 below it (a junior release cannot
- *  front-run the deposit). Omit it for the 17 B v4 form. */
-export function depositSenior(e: TrEnv, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint; minShares?: bigint; imReceiptSigner?: boolean; minJunior?: bigint }) {
+/** Raw DepositSenior builder. `receipt`: fresh 104 B program-owned account (signs) or the owner's own; `imReceiptSigner`: true only
+ *  for the tranche's very first IM deposit. `minJunior` (v6: mandatory, fail closed): the least junior protection (`juniorKept`) the
+ *  depositor accepts, refused 1085 below it. Stakers use `stakerDeposit(quote)`, which sets it to the junior the quote showed; an
+ *  explicit 0n accepts any junior (test setups only). Always the 25 B form (v4/v5 ELFs ignore or honour the extra word). */
+export function depositSenior(e: TrEnv, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint; minShares?: bigint; imReceiptSigner?: boolean; minJunior: bigint }) {
+  if (typeof a.minJunior !== "bigint") throw new Error("depositSenior: minJunior is required (use quoteStakerDeposit -> stakerDeposit)");
   const [pda] = deriveTranchePda(e.prog, e.cfg);
-  const d = Buffer.alloc(a.minJunior === undefined ? 17 : 25); d.writeUInt8(BIX.DepositSenior, 0); d.writeBigUInt64LE(a.amount, 1); d.writeBigUInt64LE(a.minShares ?? 0n, 9);
-  if (a.minJunior !== undefined) d.writeBigUInt64LE(a.minJunior, 17);
+  const d = Buffer.alloc(25); d.writeUInt8(BIX.DepositSenior, 0); d.writeBigUInt64LE(a.amount, 1); d.writeBigUInt64LE(a.minShares ?? 0n, 9);
+  d.writeBigUInt64LE(a.minJunior, 17);
   return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), w(a.receipt, a.freshReceipt), r(a.owner, true), w(a.sourceToken), ...trailer(e, pda, a.imReceiptSigner === true)] });
 }
 export function depositJunior(e: TrEnv, a: { owner: PublicKey; sourceToken: PublicKey; amount: bigint; imReceiptSigner?: boolean }) {
@@ -116,16 +126,17 @@ export function completeExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.CompleteExit]), keys: [w(e.cfg), w(a.receipt), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
 }
-/** Op 7 JuniorWithdraw: the creator takes `amount <= jv` out. v5: FINAL (RESOLVED or gone) or no real staker -> any amount at once;
- *  FLAT with real stakers -> keep the cushion (1069) AND `amount <= jPending` from a matured `juniorNotice` (1084); OPEN with real
- *  stakers -> 1088. (v4: FLAT needed no notice; OPEN refused even with no real staker.) */
+/** Op 7 JuniorWithdraw: the creator takes `amount <= jv` out. v6: FINAL (RESOLVED or gone) -> any amount at once; any other market
+ *  -> only `amount <= jPending` from a matured, unexpired `juniorNotice` (1084), and with real stakers never while OPEN (1088) and on
+ *  FLAT keeping the cushion (1069). (v5: no real staker -> any amount at once on any gate; v4: FLAT needed no notice.) */
 export function juniorWithdraw(e: TrEnv, a: { owner: PublicKey; destToken: PublicKey; amount: bigint }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorWithdraw, 0); d.writeBigUInt64LE(a.amount, 1);
   return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
 }
-/** Op 8 JuniorNotice (v5): announce a junior release of `amount` (0 = withdraw the notice); usable on a flat market from
- *  `now + exitDelay + exitWindow`. Accounts: cfg (W), owner (S). */
+/** Op 8 JuniorNotice: announce a junior release of `amount` (0 = withdraw the notice). v6: usable from `now + 2*exitDelay +
+ *  2*exitWindow` for `exitDelay + exitWindow` slots, and no senior deposit lands meanwhile (v5: from `now + exitDelay + exitWindow`,
+ *  never expired). Accounts: cfg (W), owner (S). */
 export function juniorNotice(prog: PublicKey, cfg: PublicKey, a: { owner: PublicKey; amount: bigint }) {
   const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorNotice, 0); d.writeBigUInt64LE(a.amount, 1);
   return new TransactionInstruction({ programId: prog, data: d, keys: [w(cfg), r(a.owner, true)] });
@@ -189,6 +200,13 @@ export function juniorExit(amount: bigint, jv: bigint, jclaim: bigint, version =
 }
 /** v5: the junior that stays after the announced release, `jv - min(jPending, jv)` (what new deposits are checked against) */
 export const juniorKept = (jv: bigint, jPending: bigint) => sub0(jv, jPending);
+/** slot a notice posted at `now` becomes usable (model `noticeUnlock`): v6 `now + 2D + 2W`, v5 `now + D + W` */
+export const noticeUnlockOf = (version: number, now: bigint, D: bigint, W: bigint) => (version >= 6 ? now + 2n * D + 2n * W : now + D + W);
+/** v6: an announced release is usable at `now` (then no senior deposit lands, 1086; model `depositAllowed`) */
+export const releaseUsableAt = (c: { jPending: bigint; jUnlock: bigint; exitDelay: bigint; exitWindow: bigint }, now: bigint) =>
+  c.jPending > 0n && c.jUnlock > 0n && now >= c.jUnlock && now <= c.jUnlock + c.exitDelay + c.exitWindow;
+/** last slot a matured notice can be used (model `noticeUsable`): v6 `jUnlock + D + W`; v5 never expired */
+export const noticeExpiryOf = (version: number, jUnlock: bigint, D: bigint, W: bigint) => (version >= 6 ? jUnlock + D + W : 2n ** 64n - 1n);
 /** v4 market gate mirror (BufferTranche.lean `gateCode`, theorems gate_open_iff / gate_nonzero_no_open_position / gate_final_only) */
 export const GATE = { open: 0, flat: 1, final: 2 } as const;
 export const STATUS_RESOLVED = 2;
@@ -199,7 +217,16 @@ export function gateOf(live: boolean, m: { status: number; oiLong: bigint; oiSho
 /** largest junior amount op 7 accepts now. v4: 0 while OPEN; FLAT keeps `(jv - a) * 10000 >= minBps * sv`. v5 (`version >= 5`):
  *  no real staker -> all of jv on any gate; FLAT with real stakers -> also capped by a matured notice (`jPending`, `now >= jUnlock`). */
 export function juniorWithdrawable(gate: number, jv: bigint, sv: bigint, seniorShares: bigint, minBps: bigint,
-    v5?: { version: number; jPending: bigint; jUnlock: bigint; now: bigint }) {
+    v5?: { version: number; jPending: bigint; jUnlock: bigint; now: bigint; exitDelay?: bigint; exitWindow?: bigint }) {
+  if (v5 !== undefined && v5.version >= 6) {
+    if (gate === GATE.final) return jv;
+    const exp = noticeExpiryOf(6, v5.jUnlock, v5.exitDelay ?? 0n, v5.exitWindow ?? 0n);
+    const noticed = v5.jPending > 0n && v5.jUnlock > 0n && v5.now >= v5.jUnlock && v5.now <= exp ? min(v5.jPending, jv) : 0n;
+    if (!hasRealSenior(seniorShares)) return noticed;
+    if (gate === GATE.open) return 0n;
+    const keep6 = (minBps * sv + 9_999n) / 10_000n;
+    return min(noticed, jv > keep6 ? jv - keep6 : 0n);
+  }
   const isV5 = v5 !== undefined && v5.version >= 5;
   if (isV5 && !hasRealSenior(seniorShares)) return jv;
   if (gate === GATE.open) return 0n;
@@ -231,31 +258,73 @@ export async function readTranche(conn: Connection, cfgKey: PublicKey) {
   const now = BigInt(await conn.getSlot("confirmed"));
   return { cfg, pool, mkt, imReceipt: rec, V, inSync: cfg.sv + cfg.jv === V, foreignShares, gate, now,
     juniorWithdrawable: juniorWithdrawable(gate, cfg.jv, cfg.sv, cfg.seniorShares, cfg.juniorMinBps,
-      cfg.version >= 5 ? { version: cfg.version, jPending: cfg.jPending, jUnlock: cfg.jUnlock, now } : undefined),
+      cfg.version >= 5 ? { version: cfg.version, jPending: cfg.jPending, jUnlock: cfg.jUnlock, now, exitDelay: cfg.exitDelay, exitWindow: cfg.exitWindow } : undefined),
     juniorKept: cfg.version >= 5 ? juniorKept(cfg.jv, cfg.jPending) : cfg.jv,
     stakerExitsOpen: cfg.version >= 5 || cfg.exitMode === 0n || gate !== GATE.open };
 }
 
 /** The terms a staker or creator must see before depositing (council r4 G6: residuals and the creator lock in client output, not
- *  only in the Lean header). Plain lines, numbers from the live cfg. */
+ *  only in the Lean header). Plain lines, numbers from the live cfg. v6: shown by the staker path (`quoteStakerDeposit`), which binds
+ *  the deposit to the junior these lines state. */
 export function trancheDisclosure(t: Awaited<ReturnType<typeof readTranche>>): string[] {
   const c = t.cfg, U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
   const kept = c.version >= 5 ? juniorKept(c.jv, c.jPending) : c.jv;
+  const v6 = c.version >= 6;
   const lines = [
     `Creator first-loss junior: ${U(c.jv)} (stays after announced releases: ${U(kept)}); senior (stakers) value ${U(c.sv)}.`,
+    v6
+      ? `Your deposit is protected by the junior that stays, ${U(kept)}: it lands only if at least that much is still there (minJunior), and a junior release can only take announced junior, so it cannot lower this amount.`
+      : `A deposit may pass minJunior to refuse landing against less junior than it saw.`,
     `While real stakers are in, the junior cannot leave as long as Core can still charge this market: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. It takes every loss first.`,
     c.version >= 5
       ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. No market state, open position or oracle can block the completion.`
       : c.exitMode !== 0n
         ? `WARNING v4 strict cfg: your exit completes only when the market is flat or resolved; one open position (anyone's) can block it indefinitely.`
         : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots.`,
-    `Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed until your exit completes; a charge after that is not yours. A loss LARGER than the whole junior (${U(c.jv)}) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess. Example: stakers A 50 + B 50, junior 20, loss 60: if A completes before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).`,
+    `Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed until your exit completes; a charge after that is not yours. A loss LARGER than the whole junior (${U(c.jv)}) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything. Example: stakers A 50 + B 50, junior 20, loss 60: if A completes before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).`,
     `Direct InsuranceModule depositors on this pool (${t.foreignShares} shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never part of your protection.`,
   ];
-  if (c.version >= 5) lines.push(c.jPending > 0n
+  if (v6) {
+    const D = c.exitDelay, W = c.exitWindow, exp = noticeExpiryOf(6, c.jUnlock, D, W);
+    lines.push(c.jPending > 0n
+      ? `Announced junior release: ${U(c.jPending)}, usable only from slot ${c.jUnlock} to slot ${exp} (now ${t.now})${t.now > exp ? " - EXPIRED, it can no longer be used" : ""}; it is not counted in your protection. No deposit lands while it is usable${releaseUsableAt(c, t.now) ? " - deposits are refused NOW, try after slot " + exp : ""}. With stakers in it can be used only on a market with no open position, and the cushion (${c.juniorMinBps} bps of senior value) always stays.`
+      : `No junior release announced. Any release before the market is final needs a public notice: it can be used only from ${2n * D + 2n * W} slots after the notice (so you can request your exit at any of the ${D + W} slots after it and still have your whole exit window first) and for ${D + W} slots after that; no deposit lands while it is usable.`);
+    lines.push(`If the last staker leaves while gains are landing, the gain above that staker's exit cap stays on the 1000 dead shares and goes to the creator once the market is final.`);
+  } else if (c.version >= 5) lines.push(c.jPending > 0n
     ? `Announced junior release: ${U(c.jPending)}, usable on a flat market from slot ${c.jUnlock} (now ${t.now}); the cushion ${c.juniorMinBps} bps of senior value always stays while stakers are in.`
     : `No junior release announced. A release above the cushion (${c.juniorMinBps} bps of senior value) needs a public notice of ${c.exitDelay + c.exitWindow} slots and a flat market; with no real staker left the creator may take the junior at once.`);
   return lines;
+}
+
+/** What a staker sees and signs against (v6 staker path). `minJunior` = the junior the disclosure states (`juniorKept`). */
+export interface StakerQuote {
+  cfgKey: PublicKey; version: number; slot: bigint; problems: string[]; disclosure: string[];
+  jv: bigint; jPending: bigint; sv: bigint; minJunior: bigint; gate: number;
+  /** v6: an announced release is usable at the quote slot, so the program refuses deposits now (1086) */
+  depositsBlocked: boolean;
+}
+/** Pure part of the quote (unit-testable): from a `readTranche` view and the `verifyTranche` problems. */
+export function stakerQuoteOf(cfgKey: PublicKey, t: Awaited<ReturnType<typeof readTranche>>, problems: string[]): StakerQuote {
+  const c = t.cfg;
+  return { cfgKey, version: c.version, slot: t.now, problems, disclosure: trancheDisclosure(t), jv: c.jv, jPending: c.jPending, sv: c.sv,
+    minJunior: c.version >= 5 ? juniorKept(c.jv, c.jPending) : c.jv, gate: t.gate,
+    depositsBlocked: c.version >= 6 && releaseUsableAt(c, t.now) };
+}
+/** THE STAKER PATH, step 1: verify the tranche against the cluster pins and the ids the app expects, read it, and render the
+ *  disclosure with the live numbers. Show `quote.disclosure` to the staker; refuse if `quote.problems` is not empty. */
+export async function quoteStakerDeposit(conn: Connection, prog: PublicKey, cfgKey: PublicKey, expect: { percProg: PublicKey; imProg: PublicKey; launcherProg: PublicKey }) {
+  const problems = await verifyTranche(conn, prog, cfgKey, expect);
+  return stakerQuoteOf(cfgKey, await readTranche(conn, cfgKey), problems);
+}
+/** THE STAKER PATH, step 2: the deposit, bound to the quote. Refuses a quote with problems or for another cfg; the instruction
+ *  carries `minJunior = quote.minJunior`, so it lands only against at least the junior the disclosure stated (else 1085). Returns
+ *  the instruction and the disclosure lines it was bound to. */
+export function stakerDeposit(e: TrEnv, q: StakerQuote, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint; minShares?: bigint; imReceiptSigner?: boolean }) {
+  if (q.problems.length) throw new Error(`stakerDeposit: tranche failed verification: ${q.problems.join("; ")}`);
+  if (!q.cfgKey.equals(e.cfg)) throw new Error("stakerDeposit: quote is for another tranche");
+  if (q.disclosure.length === 0) throw new Error("stakerDeposit: no disclosure in the quote");
+  if (q.depositsBlocked) throw new Error("stakerDeposit: an announced junior release is usable now; deposits are refused until it expires or is used");
+  return { ix: depositSenior(e, { ...a, minJunior: q.minJunior }), disclosure: q.disclosure, minJunior: q.minJunior };
 }
 
 /** Client-side check before any deposit into a tranche (council r1 #4): the cfg belongs to `prog`, its Core / IM / launcher ids
@@ -276,7 +345,7 @@ export async function verifyTranche(conn: Connection, prog: PublicKey, cfgKey: P
       if (!cfg[k].equals(expect[k])) problems.push(`cfg.${k} != expected`);
     }
   }
-  if (cfg.version < 4) problems.push(`cfg version ${cfg.version} < 4 (v4 locks the creator junior until the market is final or flat)`);
+  if (cfg.version !== BT_VERSION) problems.push(`cfg version ${cfg.version} != ${BT_VERSION}: only v6 binds a deposit to the junior it was shown (v5: the creator can take the junior at once while no real staker is in, council r5 veto; v4 ignores minJunior)`);
   if (cfg.exitMode !== 0n) problems.push("strict exitMode (v4 only): one open position can block every staker exit indefinitely");
   if (cfg.juniorMinBps < BT_MIN_JUNIOR_BPS || cfg.exitDelay < BT_MIN_EXIT_DELAY || cfg.exitWindow < 1n || cfg.exitWindow * 4n > cfg.exitDelay) problems.push("params below the v2 floors");
   return problems;

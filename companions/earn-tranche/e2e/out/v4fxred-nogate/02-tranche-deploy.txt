@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+group stadium road lava vital quantum judge miss spray daring miss wild
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close 937e6tTfPkXWPYw89zAUmAYsM9pTCuGAXKMZ7KPZhzwZ
+=======================================================================
+Program Id: CnH1ZKPMxBrBfu2uj9ms3kWQaYq2TLsREhHKUdg7zi9J
+
+Signature: 4FYaroaXQH1deEZujW2e71QFYrYwsAv8Rz5rqF12cQTHeV7rCoXPT4Pgqh2gwRm5oJivjCMFT4mTwhoJ3SydXqTp
+
