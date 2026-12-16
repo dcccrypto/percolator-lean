@@ -8,6 +8,7 @@
 #        ./run-custody-v7.sh mutants [LIST]     # every mutant in MUTANTS (or LIST)
 #        ./run-custody-v7.sh cmutants [LIST]    # CLIENT mutants (make-client-mutants-custody.sh) on the head ELF -> out/custody-v7-cm-summary.txt
 #        ./run-custody-v7.sh f6 LABEL [SO] [CLIENT]   # findings6 only (dev loop)
+#        ./run-custody-v7.sh f7 LABEL                 # findings7 only (lane lean-custody-fix7: Close grief AT1a-AT1d)
 PB=${PORTBASE:-19800}
 cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-d8dee78/build
 TSX=$(bash -c 'source $HOME/leanmig/e2e/env.sh > /dev/null 2>&1; echo $TSX')
@@ -20,7 +21,7 @@ MUTANTS="nomarkbound markuponly markdownonly giftnovd giftnomm giftnozero giftno
 last() { grep -h "$2" "$1" 2>/dev/null | tail -1; }
 line() { # LABEL
   local l=$1 o=out/custody-v7
-  echo "main: $(last $o-$l/03-custody-e2e.txt 'CUSTODY E2E:' | cut -c1-80) | findings: $(last $o-find-$l/03-custody-findings-e2e.txt 'FINDINGS E2E') | findings2: $(last $o-find2-$l/03-custody-findings2-e2e.txt 'FINDINGS2 E2E') | findings3: $(last $o-find3-$l/03-custody-findings3-e2e.txt 'FINDINGS3 E2E') | findings4: $(last $o-find4-$l/03-custody-findings4-e2e.txt 'FINDINGS4 E2E') | findings5: $(last $o-find5-$l/03-custody-findings5-e2e.txt 'FINDINGS5 E2E') | findings6: $(last $o-find6-$l/03-custody-findings6-e2e.txt 'FINDINGS6 E2E')"
+  echo "main: $(last $o-$l/03-custody-e2e.txt 'CUSTODY E2E:' | cut -c1-80) | findings: $(last $o-find-$l/03-custody-findings-e2e.txt 'FINDINGS E2E') | findings2: $(last $o-find2-$l/03-custody-findings2-e2e.txt 'FINDINGS2 E2E') | findings3: $(last $o-find3-$l/03-custody-findings3-e2e.txt 'FINDINGS3 E2E') | findings4: $(last $o-find4-$l/03-custody-findings4-e2e.txt 'FINDINGS4 E2E') | findings5: $(last $o-find5-$l/03-custody-findings5-e2e.txt 'FINDINGS5 E2E') | findings6: $(last $o-find6-$l/03-custody-findings6-e2e.txt 'FINDINGS6 E2E') | findings7: $(last $o-find7-$l/03-custody-findings7-e2e.txt 'FINDINGS7 E2E')"
 }
 suites() { # SO LABEL
   local so=$1 l=$2
@@ -31,10 +32,11 @@ suites() { # SO LABEL
   ( RPC_PORT=$((PB+40)) CUSTODY_ABI=5 TEST=custody-findings4-e2e.ts EXTRA_PROGRAMS="$RELAY" CUSTODY_SO=$so ./e2e-custody.sh v7-find4-$l > /dev/null 2>&1 ) &
   ( RPC_PORT=$((PB+50)) CUSTODY_ABI=6 TEST=custody-findings5-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find5-$l > /dev/null 2>&1 ) &
   ( RPC_PORT=$((PB+60)) TEST=custody-findings6-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$l > /dev/null 2>&1 ) &
+  ( RPC_PORT=$((PB+80)) TEST=custody-findings7-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find7-$l > /dev/null 2>&1 ) &   # r7 #1: Close grief rows
   wait
   line $l
 }
-fails() { local o=out/custody-v7; grep -h "^FAIL\|^FATAL" $o-$1/03-custody-e2e.txt $o-find-$1/03-custody-findings-e2e.txt $o-find2-$1/03-custody-findings2-e2e.txt $o-find3-$1/03-custody-findings3-e2e.txt $o-find4-$1/03-custody-findings4-e2e.txt $o-find5-$1/03-custody-findings5-e2e.txt $o-find6-$1/03-custody-findings6-e2e.txt 2>/dev/null | cut -c1-140 | sed 's/^/    /'; }
+fails() { local o=out/custody-v7; grep -h "^FAIL\|^FATAL" $o-$1/03-custody-e2e.txt $o-find-$1/03-custody-findings-e2e.txt $o-find2-$1/03-custody-findings2-e2e.txt $o-find3-$1/03-custody-findings3-e2e.txt $o-find4-$1/03-custody-findings4-e2e.txt $o-find5-$1/03-custody-findings5-e2e.txt $o-find6-$1/03-custody-findings6-e2e.txt $o-find7-$1/03-custody-findings7-e2e.txt 2>/dev/null | cut -c1-140 | sed 's/^/    /'; }
 unit() { # LABEL CLIENT
   mkdir -p out/custody-v7-unit-$1
   { echo "client: ${2:-../client/custody.js} sha256 $(shasum -a 256 $(echo ${2:-../client/custody.js} | sed 's/\.js$/.ts/') | cut -c1-64); unit5 $(shasum -a 256 custody-client5-unit.ts | cut -c1-64); unit6 $(shasum -a 256 custody-client6-unit.ts | cut -c1-64)"
@@ -51,6 +53,8 @@ case "$1" in
   f6) so=${3:-$C/build/position_custody.so}
     ( RPC_PORT=${F6PORT:-$((PB+70))} TEST=custody-findings6-e2e.ts CUSTODY_CLIENT=${4:-../client/custody.js} CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$2 > /dev/null 2>&1 )
     grep -h "^FAIL\|^ok\|FINDINGS6\|FATAL" out/custody-v7-find6-$2/03-custody-findings6-e2e.txt | cut -c1-400 ;;
+  f7) ( RPC_PORT=${F7PORT:-$((PB+80))} TEST=custody-findings7-e2e.ts CUSTODY_SO=${3:-$C/build/position_custody.so} ./e2e-custody.sh v7-find7-$2 > /dev/null 2>&1 )
+    grep -h "^FAIL\|^ok\|FINDINGS7\|FATAL" out/custody-v7-find7-$2/03-custody-findings7-e2e.txt | cut -c1-400 ;;
   one) v=$2; so=$C/build/custody_$v.so; r=$(suites $so red-$v); echo "$v $(shasum -a 256 $so | cut -c1-16) | $r" | tee -a out/custody-v7-red-summary.txt; fails red-$v | tee -a out/custody-v7-red-summary.txt ;;
   mutants) for v in ${2:-$MUTANTS}; do "$0" one $v; done ;;
   cmutants) so=$C/build/position_custody.so; ( cd $C && ./make-client-mutants-custody.sh > /dev/null )

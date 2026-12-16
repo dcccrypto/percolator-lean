@@ -1,4 +1,4 @@
-custody findings5 e2e (ABI v6): core FUCPdGuMdaf4ZnPcZeTFjVB3gqXNjA54nnz26JSmT5SH custody ARHrKLiE6DtBY4avaJHnLH4vDvjHMSgj8dXqXzocKdCX
+custody findings5 e2e (ABI v6): core FBFwBxoe25Ax5ECB11MgnCZBhwaf6H2gp8dkcKAxWNuF custody 3pgJV46S21pWAsfeABYW7gU13CBaaZZqEcgSiHdTwXqo
 ok   F1a.buyer-fee-payer-huge-priority-flagged: fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU: client -> [the buyer is the fee payer and the fee can reach 100010000 lamports (2 signatures + priority 100000000 = compute unit price 71428571 micro-lamports x 1400000 CU), more than the 10000 accepted], wire bytes -> 1 problem(s)
 ok   F1b.seller-fee-payer-priority-ok: fee payer = seller, same CU price: client -> [] (the buyer pays no fee)
 ok   F1c.buyer-base-fee-only-ok: fee payer = buyer, no ComputeBudget: client -> []
@@ -16,7 +16,7 @@ ok   K1b.k-neutral-mark-step-inside-bound-lands: seller steps mark 100000000 -> 
 FAIL K1c.client-flags-mark-and-bound-mismatch: honest -> []; wrong committed mark -> []; bigger maxMarkMove -> []
 ok   K1d.v5-data-form-refused: the v5 data (49 + 9n = 58 B): refused 987 (want 987)
 ok   K1e.honest-leg-sale-lands: [payment, Op 7] with maxMarkMove 0 and an unmoved mark: LANDED
-ok   B1.insurance-authority-seller-flagged: market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 8vV369o7RmKXe7hyivXbXaMXQrDikZrkL55xNVyQrAuy's insurance authority (can withdraw the backing of the position's PnL)]
+ok   B1.insurance-authority-seller-flagged: market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 5Rd9KjN96XPdSBoy8QWbmg8mZXByyKV1ybcb8ouZRaMF's insurance authority (can withdraw the backing of the position's PnL)]
 ok   B2.snapshot-reports-backing: legs[0].backing R_m 0 I_m 0 P+ 0 covered true insuranceAuth = seller true; unbackedClaims 0
 
 CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed

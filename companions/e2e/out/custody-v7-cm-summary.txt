@@ -2,7 +2,8 @@ cm_nofeecap (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 16 ok / 3 failed
     FAIL F1a.buyer-fee-payer-huge-priority-flagged: fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU:
     FAIL F1d.buyer-priority-within-agreed-cap: buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): de
     FAIL F1g.price-without-limit-uses-default-limit: CU price 1e9 micro-lamports and no limit (default 200k CU per
-cm_nopayerdecl (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 19 ok / 0 failed
+cm_nopayerdecl (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
+    FAIL F1e.transaction-without-fee-payer-refused: an in-memory Transaction with no feePayer / blockhash (the sel
 cm_cbany (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
     FAIL F1f.deprecated-request-units-fee-flagged: ComputeBudget RequestUnitsDeprecated (additional fee 100,000,00
 cm_anyata (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 17 ok / 2 failed
@@ -36,7 +37,7 @@ cm_nosignerflag (unit6) | unit6: CUSTODY CLIENT6 UNIT: 2 FAILED
     FAIL S1.pad-signers-buyer-pays-flag-signer-and-fee: [the buyer is the fee payer and the fee can reach 25000 la
     FAIL S2.undeclared-signer-seller-pays-flagged: []
 cm_nsigcap (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
-    FAIL S1.pad-signers-buyer-pays-flag-signer-and-fee: [signer BNS7TE9Kw8UBCY5qHG4ZrePyEamkcotJhZQT4jGn5tiC is no
+    FAIL S1.pad-signers-buyer-pays-flag-signer-and-fee: [signer 7LAwqCgyMPwXdx5yg9aNZpYUC9BjtKBpnKCanNafrEjD is no
 cm_noavailcap (unit6) | unit6: CUSTODY CLIENT6 UNIT: 8 FAILED
     FAIL C1.fronting-off-insurance-backs-nothing: market {"bps":0,"R":"0","I":"1000","P":"100"}: covered true, Cor
     FAIL C3.half-cap-not-enough: market {"bps":5000,"R":"0","I":"100","P":"100"}: covered true, Core pays now fals
@@ -59,5 +60,3 @@ cm_noracyflag (unit6) | unit6: CUSTODY CLIENT6 UNIT: 1 FAILED
 cm_nogift (findings6) | CUSTODY FINDINGS6 E2E: 23 ok / 2 failed
     FAIL G1.gift-lands-after-outsider-deposit: transferNow (client gift = false), then an outsider deposits 1 unit
     FAIL G1b.gift-of-leg-position-lands-after-outsider-refresh: transferNow on a 1-leg position, then an outsider 
-cm_nopayerdecl (findings5) | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
-    FAIL F1e.transaction-without-fee-payer-refused: an in-memory Transaction with no feePayer / blockhash (the sel

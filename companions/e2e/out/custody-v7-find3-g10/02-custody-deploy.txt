@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+river actor hospital rule flag easy nothing what chapter alert soft local
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close 7dc4BFQo9L1zoNJjpb7t9JbRVaZtqLU3rPi3As47Svru
+=========================================================================
+Program Id: 8FDFfbhp8SgpWYEvof8hsKmvuMSje6qx6JrVdhm9479v
+
+Signature: 32Yfpg8STLJRM2RMfF3wXuHR8FuBzgFN9xpGKGaWvL6AsZJZpYDpdQoD2iYDtSpctXccMHjXjCtPxbZk5CmAoqFY
+

@@ -1,0 +1,3 @@
+client 2604e08d661dd8168bf118643403f7053864aa8cad3356009e9d15644697696b ./legacy/custody-r7-judged.ts test 41a291450033ad78abb6ab48c91defc34d63c9198bb12e3195b706997e6ac50c at 2026-12-16T09:50:25Z
+COVERAGE DIFF: 300000 states (gain 59952, loss 59924, saturated 39206, Core pays 135780, pending 164220): 0 disagreements
+exit 0

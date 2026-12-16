@@ -1,6 +1,6 @@
 {
  "client": "../client/custody_mut_nogift.js",
- "custody": "BgqL4e1MCwzcNNwdjgN6bRwoRFqbDtWHhgiHTfwBdng3",
+ "custody": "QAefo92ys8avgEp17iXXv1X1BoQPm42oLKea24BRDXo",
  "rows": [
   {
    "id": "G1.gift-lands-after-outsider-deposit",
@@ -100,12 +100,12 @@
   {
    "id": "P1.covered-matches-core-with-fronting-off",
    "ok": true,
-   "detail": "step LANDED; after refresh: posPnl 10000000, R_m 0, I_m 1000000000, P+ 10000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core on the next refresh paid 0 (posPnl 10000000); verifyPosition -> [leg 0: market S8hgFb4U8qRCBcC23iFSH94QTy3Mg3YhhTgMPpXeDmE would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh): gains are paid only as losers settle (see snapshotPosition().unbackedClaims)]"
+   "detail": "step LANDED; after refresh: posPnl 10000000, R_m 0, I_m 1000000000, P+ 10000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core on the next refresh paid 0 (posPnl 10000000); verifyPosition -> [leg 0: market CJETxvWekV9wuRFic6Zj4PtHcEP1izfBhk5hnf2J4kai would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh): gains are paid only as losers settle (see snapshotPosition().unbackedClaims)]"
   },
   {
    "id": "P2.fresh-gain-covered-matches-core",
    "ok": true,
-   "detail": "step LANDED; before any refresh: lazy gain 10000000, posPnl 0, R_m 0, P+ 0, I_m 1000000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core refresh realized 0 of the claim 10000000 (posPnl now 10000000; capital+lockedMm moved 0 by the margin sync); verifyPosition -> [leg 0: market F15djo38AtVzyf7MT1XCmQfmK3C9kF9U85z1aUb8nj17 would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh): gains are paid only as losers settle (see snapshotPosition().unbackedClaims)]"
+   "detail": "step LANDED; before any refresh: lazy gain 10000000, posPnl 0, R_m 0, P+ 0, I_m 1000000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core refresh realized 0 of the claim 10000000 (posPnl now 10000000; capital+lockedMm moved 0 by the margin sync); verifyPosition -> [leg 0: market C4SQtsEtYFSjRPZ3E1ZtiYqxXao61RFo7HzoHdHpTRcH would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh): gains are paid only as losers settle (see snapshotPosition().unbackedClaims)]"
   },
   {
    "id": "G9.paid-gift-transfer-flagged",
@@ -115,12 +115,12 @@
   {
    "id": "R1.racy-claim-flagged-and-refresh-first-binds-it",
    "ok": true,
-   "detail": "step LANDED, X's loser refresh LANDED: X lazy gain 10000000, covered true; verifyPosition -> [leg 0: PnL claim 10000000 is not in capital yet; Core would pay it on a refresh of this leg now, but another winner's refresh on market 4fDsBStwbNxCQXcWFQXrq74K6e9HuUDHVWrDfXikxs6h can take R_m first and the sale still lands. Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot: the payout is then in capital, which the commitment binds]; seller refreshes X first (LANDED): X capital +10500000, verifyPosition -> []; seller's Y refresh (LANDED); sale LANDED; X capital at landing 208500000 (committed 208500000)"
+   "detail": "step LANDED, X's loser refresh LANDED: X lazy gain 10000000, covered true; verifyPosition -> [leg 0: PnL claim 10000000 is not in capital yet; Core would pay it on a refresh of this leg now, but a gain credited to market AAHoDyt8fsMRqSJrHAD9HrJsefPiH7joWEa96mjrH8n5's claims first (another winner's refresh with a fresh lazy gain, or a K rise on this leg) can leave it pending and the sale still lands. Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot: the payout is then in capital, which the commitment binds]; seller refreshes X first (LANDED): X capital +10500000, verifyPosition -> []; seller's Y refresh (LANDED); sale LANDED; X capital at landing 208500000 (committed 208500000)"
   },
   {
    "id": "S1.pad-signers-flagged-signer-and-fee",
    "ok": true,
-   "detail": "buyer = fee payer, seller adds 3 pad signers: client -> [signer 7pYD4ASGaNkfDp1nr9dC3YJLhkALZwSq3MizbVTBi2Kr is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer 99kn1QdhszZgXkCYQPBsZNNYiNJEuu71NHs5hpEtq3wj is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer Dufxy6Yo9maGnmpbq5maGG5dajF8duXVZ767nB5p9FT6 is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); the buyer is the fee payer and the fee can reach 25000 lamports (5 signatures + priority 0 = compute unit price 0 micro-lamports x 1000000 CU), more than the 10000 accepted]"
+   "detail": "buyer = fee payer, seller adds 3 pad signers: client -> [signer 2ammgEcbuH4ZK6VWqQqGWa1AqcEwLXpf6StQ35v4FTc9 is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer 8bJ8wLxGnxW2osbExtd8TMRfaVi3KosWLCsbaGDPNm1A is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer HAeASU41pF5qDR46exm8RATpQtZzE3Zgv4zPu7JFsCNw is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); the buyer is the fee payer and the fee can reach 25000 lamports (5 signatures + priority 0 = compute unit price 0 micro-lamports x 1000000 CU), more than the 10000 accepted]"
   },
   {
    "id": "E1.holder-withdraw-lands-after-outsider-deposit",

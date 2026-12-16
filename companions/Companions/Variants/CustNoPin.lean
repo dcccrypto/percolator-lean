@@ -44,7 +44,14 @@
                an overflowing K-drop cost saturates and is refused 997 (not a generic error).
 
   What "always" means (v7, council lean-custody-r6 #4):
-  - EXIT always: Withdraw / Trade / Close need only the holder's signature (+ Core's own checks); no snapshot or status gate.
+  - EXIT: Withdraw / Trade / Close need only the holder's signature (+ Core's own checks); no snapshot or status gate. An outsider's
+    deposit cannot fail a Withdraw (row E1). Close is NOT guaranteed to land on the first try (council lean-custody-r7 #1): Core
+    Deposit (Op 6, `VaultOps.lean:36`) has no owner check and Core CloseAccount (Op 19) needs capital == 0 (`SimpleOps.lean:328-329`),
+    so an outsider's 1-unit Core Deposit landing before the holder's one transaction [Withdraw(capital), Close] makes Close fail 119
+    (`nonzeroState`) and the transaction reverts (row AT1a: 4 of 4 tries). The holder loses nothing: Withdraw still lands, and the
+    retry with the exact capital lands (row AT1b: the holder also receives the griefer's units). Each grief costs the griefer one
+    fee plus 1 unit; the rent of crec + portfolio + NFT account stays locked until a retry lands. Same as Core alone: an owner's
+    [Withdraw(capital), CloseAccount] on a plain Core portfolio fails 119 the same way (row AT1c).
   - A GIFT or a move to one's own other key always lands when the holder and the receiver both sign it before its deadline, as the
     last top-level instruction: gift mode reads no portfolio byte and no market, so no third party can fail it.
   - A PRICED SALE is NOT guaranteed to land (disclosed liveness cost): the commitment is exact, so ANY write to the portfolio between
@@ -767,7 +774,8 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   storeU64 rData RecOff.createdSlot slot
   log64 EVT_OPEN slot 0 0 0
 
-/-- Op 1 (`Withdraw`): the holder withdraws collateral to ANY token account `destTok` (the exit path is always open).
+/-- Op 1 (`Withdraw`): the holder withdraws collateral to ANY token account `destTok` (no custody gate beyond the holder's
+    signature; an outsider's deposit cannot fail it, row E1; Close can be delayed, see the module header and rows AT1a/AT1b).
     Accounts (11 + ≤8 markets): prefix(5), `5. dex (W)`, `6. pfl (W)`, `7. destTok (W)`, `8. mint`, `9. vaultPda (W)`,
     `10. tokProg`, then the freshness-witness markets. Ix data (9 B): `[1, amount:u64]`. -/
 def handleWithdraw (input : Ptr) : SolanaM Unit := do
@@ -1144,7 +1152,11 @@ decreasing_by
     bounds). `lastOracleSlot` is NOT committed: by itself it moves no value (it gates staleness, not PnL; every value-moving
     use of an oracle step shows in K or markPrice), and committing it would fail every sale that a no-op oracle ping touched. Not bounded, disclosed: margin health beyond the mark (cachedMm/Im), the ADL side scale
     (a bankrupt liquidation can shrink a leg's effective size without moving K: value per raw unit is unchanged), the
-    realised-pool / insurance BACKING of posPnl (the market's insurance authority can withdraw unencumbered insurance), and K-rises. -/
+    realised-pool / insurance BACKING of posPnl (the market's insurance authority can withdraw unencumbered insurance), and K-rises.
+    Kernel-checked PER LEG only (`checkLegValue_checks`, `checkMarkBound_ok`, `markWithin_iff`); no theorem states that this loop
+    ran the leg check on EVERY active leg or that the summed cost is <= `maxValueDrop` (council lean-custody-r7 #3). Those are
+    covered by e2e rows Ku1/Ku2/Kd1/Kd2 (mark, both directions) and O1-O4 (summed / saturated cost) and the mutants
+    markuponly / markdownonly / nosatadd. -/
 @[noinline] def checkSaleValue (pfl percProg firstMkt : AccountView) (ix : LeanSVM.ByteSlice) (nLegs : UInt64) : SolanaM Unit := do
   let acc ← stackAlloc 24
   storeU64 acc 0 0; storeU64 acc 8 0; storeU64 acc 16 (← loadU64 ix.ptr 49)

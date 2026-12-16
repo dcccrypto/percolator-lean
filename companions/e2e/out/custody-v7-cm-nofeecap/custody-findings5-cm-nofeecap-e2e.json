@@ -1,6 +1,6 @@
 {
  "abi": 6,
- "custody": "AktT5T8d4iFAyt2B8K2Z7ByjbE7jmdUKxCFdCwqDzpNA",
+ "custody": "67V4MkitXjDU2xBmcCpNETxviozaXezwesVeWBaaqYAE",
  "rows": [
   {
    "id": "F1a.buyer-fee-payer-huge-priority-flagged",
@@ -90,7 +90,7 @@
   {
    "id": "B1.insurance-authority-seller-flagged",
    "ok": true,
-   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market BXrfZnE7yvLPN9CDobaAXeX8Lqbw13jwuzocVSbZozyU's insurance authority (can withdraw the backing of the position's PnL)]"
+   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 7Dr4vPgR9XHAt546xUjwN6cjpLKGhcF4ZkXpyXXfUZGA's insurance authority (can withdraw the backing of the position's PnL)]"
   },
   {
    "id": "B2.snapshot-reports-backing",
