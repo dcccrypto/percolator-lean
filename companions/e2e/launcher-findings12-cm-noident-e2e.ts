@@ -1,7 +1,6 @@
 /**
- * findings12 (lane lean-launcher-fix12, council lean-launcher-r12 #1 veto, #2, #4): the verified label is bound to the market's IDENTITY
- * (Launcher.lean `identityU`: the account at record.market exists as a Core market, on cfg.dex, with record.marketId, and its oracleAuth is
- * PDA[tag, record.adapterCfg, record.oracleBump]), not to its address; adapter-class LaunchMarket refuses maxStaleness < 316.
+ * findings12 (lane lean-launcher-fix12, council lean-launcher-r12 #1 veto, #2, #4): rows for the verified label's identity rule (stated once:
+ * Launcher.lean `identityU` / `instanceBound`) and the adapter-class LaunchMarket staleness floor (THEOREM 41a).
  * F12_REVIEWED=1 marks a run on the r12-reviewed launcher 7be44d61 with the r12-reviewed client (legacy/launcher-client-r11.ts):
  * expected RED exactly on the rows marked [RED]; default: the revised ELF + client, every row GREEN. Every row asserts the SAFE behaviour.
  *   L  (#4): L1 [RED] adapter ms 315 LaunchMarket refused 1095; L2 adapter ms 316 lands (control).
@@ -18,7 +17,7 @@
  *        extended strips (kills IdNoAuth); the wallet can then UpdateOracle (why the conjunct matters).
  *   I5 [RED] the council's X4-X6 path: re-created with the creator's WALLET as oracleAuth: client ours false, Op 9 strips.
  *   A0 [RED] (self-attack SA-1) the I3 instance (fresh dex, recorded marketId, OUR oracle PDA, the OLD buffer pool as bufferAuth), stripped
- *        by Op 9: [crank, Activate] refused mktMismatch 903 (Activate grants only under `instanceBound`; kills ActNoIdentity).
+ *        by Op 9: [crank, Activate] refused mktMismatch 903 (Launcher.lean THEOREM 40f; kills ActNoIdentity).
  *   A1 [RED] (self-attack A5) an unverified adapter market whose maxStaleness reads 315 (surfnet_setAccount: the state a pre-r12 launch
  *        leaves): Activate refused markTerms 1095 (kills ActNoStale / ActStale315); the same market at 316 activates (control, vmk).
  * r13 (lane lean-launcher-fix13, council lean-launcher-r13 G3): the council's seat rows committed:
@@ -287,7 +286,7 @@ async function main() {
     lamports: await rentFor(MARKET_SIZE), space: MARKET_SIZE, programId: P }), createMarket(P, { dex, market: T.MKT, mint: MINT, oracleAuth, params: { ...p316, rewardRecipient: creator.publicKey } as any })], [T.mktKp]);
   const ident = (m: any) => `dex ${m.dex.toBase58().slice(0, 8)}…, marketId ${m.marketId}, oracleAuth ${m.oracleAuth.toBase58().slice(0, 8)}…`;
 
-  // ---------------- L (#4): adapter-class LaunchMarket refuses maxStaleness < 316
+  // ---------------- L (#4): the adapter-class LaunchMarket staleness floor (THEOREM 41a)
   { await setPx(SOL, PX, 4n); let e315: string | null = null; try { await mkLaunch(withPrice({ ...base, maxStaleness: 315n }, PX)); } catch (e: any) { e315 = `${e?.message ?? e} ${(e?.logs ?? []).join(" ")}`; }
     check("L1.adapter-ms315-launch-refused", errCode(e315) === E.markTerms, `adapter-class LaunchMarket at maxStaleness 315: ${e315 === null ? "LANDED" : `refused ${errCode(e315) ?? e315.slice(0, 120)}`} (want ${E.markTerms}: Op 9's 316-slot grace must fit inside Core's wind-down horizon)`);
     let e316: string | null = null; try { await mkLaunch(p316); } catch (e: any) { e316 = `${e?.message ?? e}`; }

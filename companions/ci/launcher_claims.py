@@ -13,17 +13,21 @@ place to live. The check is lexical and runs at HEAD. It does not judge meaning;
     qualified outside functions (`FeedRelay.x`, `OracleAdapter.y`) that reached code calls. A theorem is MODEL-LEVEL when its
     statement names a launcher function that no handler reaches and that is not a Nat / Int / Prop statement or a Prop
     structure (a MODEL function: listed in the tag), or names no reached function at all.
- 3. WORDS. Header lines and client/launcher.ts prose (comments, string literals of 3+ words) may not use a word of WORDS. A
-    client string literal with a word is allowed on a throw / Error( / no( / return "..." line (status code: an error or
-    reason message the client returns; the check does not judge its wording). Backticked
-    spans are code and are skipped unless they hold two plain words in a row.
+ 3. WORDS. Header lines and client/launcher.ts prose (comments, and string literals of 3+ words, or 2+ words on a return /
+    throw / Error( / no( line; there is no exemption for those lines) may not use a word of WORDS. A client string may not use a word of ADVICE
+    either: it says what the client observed (the clause that failed, the input missing), not an action and not a chain outcome.
+    Backticked spans are code and are skipped unless they hold two plain words in a row.
+    LIMIT: the check is lexical. A sentence with no listed word passes, and so does a synonym of a listed word (gen and check both
+    pass it). The other controls are ci/check-launcher-single-source.sh (the same guarantees must not be restated outside the spec) and
+    council review of the strings. The TSV lists the client/launcher.ts strings of a throw / Error( / no( / return line. client/btranche.ts
+    is not scanned here.
  4. CITES. A line cite into this repo is refused (lines move). `<File>.lean:N[-M]` and a following `:N` resolve to lines of that
     file in the Toly pin (PIN_DIR) when the pin is present; a bare alias cite (OA:12) is refused. A repo path written in prose
     exists in the tree. A row cite suite:ID names a catalogue row of a suite with two GREEN runs on the pinned ELF and the
     current test file (SUMMARY); the check does not judge whether the row is about the line. "THEOREM" appears in client prose
     nowhere, and a client line naming a MODEL-LEVEL theorem says MODEL-LEVEL.
  5. TSV. ci/launcher-claims.tsv = the header lines, the theorems (status, label, exact statement) and the client lines with row
-    cites or error-string words, as generated here. `gen` writes it; `check` refuses any difference.
+    cites or reason strings, as generated here. `gen` writes it; `check` refuses any difference.
 Modes: check (default) | gen | list (the lines that fail 1 or 3).
 """
 import re, os, sys, glob, hashlib, json
@@ -33,7 +37,7 @@ os.chdir(ROOT)
 LEAN = "Companions/Launcher.lean"
 CLIENT = "client/launcher.ts"
 TSV = "ci/launcher-claims.tsv"
-SUMMARY = "e2e/out/launcher-r13-summary.txt"
+SUMMARY = "e2e/out/launcher-r16-summary.txt"
 SUITES = {"f12": "e2e/launcher-findings12-e2e.ts"}
 OTHER = ["Companions/BufferTranche.lean", "Companions/BetaGate.lean", "Companions/FeedRelay.lean", "Companions/PositionCustody.lean",
          "Companions/LongTailVault.lean"]
@@ -79,7 +83,7 @@ def lean_split(lines):
         out.append(("".join(prose), "".join(code)))
     return out
 
-REASON = re.compile(r"\bthrow\b|Error\(|\bno\(|\breturn [\"'`]")   # a string the client returns or throws as a reason
+REASON = re.compile(r"\bthrow\b|Error\(|\bno\(|\breturn [^;]*[\"'`]")   # a string the client returns or throws as a reason
 def ts_split(lines):
     """per line: (comment prose, string prose of 3+ words; 2+ words on a reason line) of a TS file; a template literal may span lines."""
     out = []; blk = False; q = None; cur = []

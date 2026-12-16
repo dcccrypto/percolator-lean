@@ -1,8 +1,7 @@
 /**
  * findings11 (lane lean-launcher-fix11, council lean-launcher-r11 #3 / #7, owner decision PROD-009; supersedes findings10, whose rows are
- * carried with these changes). ONE grace origin (the last moment a readable price existed): path A strips a print older than
- * maxFeedAge + 120 s = 180 s (r10: 2 x 60 s from the publish time); path B (the state rule) strips a mark older than 316 slots (r10: 300;
- * 316 slots >= 120 s at 380 ms slots). F11_REVIEWED=1 marks a run on the r11-reviewed ELF 7028afb3, RED exactly on
+ * carried with these changes). ONE grace origin (the last moment a readable price existed): path A (the print's age) and path B
+ * (the state rule, the mark's age): both limits are stated once in the spec (Launcher.lean `unverifyAgeLimitU` and the readable-price theorems). F11_REVIEWED=1 marks a run on the r11-reviewed ELF 7028afb3, RED exactly on
  * U1n U6n A5n G0G1 G3 W1 S1b S1 (G2 / W2 / S2 run on their own markets). U1 / U6 / A5 now at 181 s (stripped on both ELFs). G0G1 / W1 at 179 / 180 s, G2 / W2 at 181 s, G3 121 s.
  * S0 200 / S1b 301 / S1 316 kept, S2 317 stripped. U5's forged / wrong-feed-id bytes are 200 s old (past the grace; fix10 126 s), so
  * a build that reads them strips (kills UrNoPin).
@@ -20,7 +19,7 @@
  *        legs) kept; W4 [RED] quote leg wide kept; W5 [RED] a print 31 s / 1000 s ahead of the clock kept (Toly refuses it: a bad fresh print).
  *   C  (conf bound, inclusive; mark held 55,000,000, feed 56,500,000 = 265 bps off): C0 conf exactly the bound (282,500 E6): readable, the
  *        band strips; C1 [RED] conf 1 E6 unit over the bound: a bad print, kept.
- *   S  (PROD-009 state rule, r11 Op 9 age limit CANON_GRACE_SLOTS = 316 slots, r10 2 x 150): a run of wide prints (Toly's Crank refuses
+ *   S  (PROD-009 state rule; limit: Launcher.lean `unverifyAgeLimitU`): a run of wide prints (Toly's Crank refuses
  *        each, the mark stops): S0 mark age 200 kept; S1b mark age 301 kept [RED on r10]; S1 mark age 316 kept [RED]; S2 mark age 317
  *        stripped (state, event 255; own market). S3: the crank refuses the wide print (feedWideConf), so the mark really stops.
  * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON).
@@ -343,14 +342,14 @@ async function main() {
     const s = await fresh(); await setPx(SOL, px, 4n); const r = await op9(s.T);
     check(id, s.ok && r.e === null && r.v === 0, `${s.pre}; feed ${px} (1 unit past the 200 bps edge; mark ${s.m.markPrice} ${px > s.m.markPrice ? "below" : "above"} the feed): stranger Op 9 extended ${fmt(r.e)} -> verified ${r.v} (want ok, 0)`); }
 
-  // ---------------- S (PROD-009 state rule: Op 9 judges the mark age at 316 slots (r10: 2 x 150); time travel at a frozen clock; LAST: it moves the clock)
+  // ---------------- S (PROD-009 state rule, limit: Launcher.lean `unverifyAgeLimitU`; time travel at a frozen clock; LAST: it moves the clock)
   { const s = await fresh(); const L = (await mk(s.T)).lastOracleSlot; const wide = (c: { slot: bigint; ts: bigint }) => putPx(SOL, c, PX, bps(PX, 80n), 0n);
     const cr = await atFrozen(async (c) => { await wide(c); return [crankIx(s.T)]; });
     check("S3.crank-refuses-wide-print", s.ok && cr.e !== null && (await mk(s.T)).lastOracleSlot === L, `control: ${s.pre}; a fresh wide print (80 bps): Toly's Crank ${fmt(cr.e)} (want refused feedWideConf), lastOracleSlot unchanged`);
     const r0s = await op9F(s.T, wide, L + 200n, true); const r0x = await op9F(s.T, wide, undefined, false);
     check("S0.bad-run-mark-age-200-kept", s.ok && r0s.age === 200n && errCode(r0s.e) === E.stillValid && errCode(r0x.e) === E.stillValid && r0x.v === 1,
       `control: ${s.pre}; wide prints since, the mark stopped; at mark age ${r0s.age}: stranger Op 9 short ${fmt(r0s.e)}, extended (age ${r0x.age}) ${fmt(r0x.e)} -> verified ${r0x.v} (want ${E.stillValid} both, 1: inside Op 9's 316-slot limit)`);
-    // r11 (council r11 #3): Op 9's adapter limit is 316 slots (>= 120 s at 380 ms slots); r10 stripped past 300
+    // r11 (council r11 #3): the adapter limit is Launcher.lean `unverifyAgeLimitU`; r10 stripped earlier (row S1b)
     const r1b = await op9F(s.T, wide, L + 301n);
     check("S1b.bad-run-mark-age-301-kept", s.ok && r1b.age === 301n && errCode(r1b.e) === E.stillValid && r1b.v === 1, `control: ${s.pre}; wide prints, mark age exactly ${r1b.age} (the r10 strip edge): stranger Op 9 extended ${fmt(r1b.e)} -> verified ${r1b.v} (want ${E.stillValid}, 1)`);
     const r1 = await op9F(s.T, wide, L + 316n);
@@ -358,7 +357,7 @@ async function main() {
   }
   { const s = await fresh(); const L = (await mk(s.T)).lastOracleSlot; const wide = (c: { slot: bigint; ts: bigint }) => putPx(SOL, c, PX, bps(PX, 80n), 0n);
     const r2 = await op9F(s.T, wide, L + 317n);
-    check("S2.bad-run-mark-age-317-stripped", s.ok && r2.age === 317n && r2.e === null && r2.v === 0, `${s.pre}; wide prints since Activate, mark age exactly ${r2.age}: stranger Op 9 extended ${fmt(r2.e)} -> verified ${r2.v} (want ok, 0: the state rule past 316 slots)`); }
+    check("S2.bad-run-mark-age-317-stripped", s.ok && r2.age === 317n && r2.e === null && r2.v === 0, `${s.pre}; wide prints since Activate, mark age exactly ${r2.age}: stranger Op 9 extended ${fmt(r2.e)} -> verified ${r2.v} (want ok, 0; limit: Launcher.lean unverifyAgeLimitU)`); }
 
   const failed = rows.filter((x) => !x.ok).length;
   if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify({ reviewed: REVIEWED, launcher: LP.toBase58(), rows, passed: rows.length - failed, failed }, null, 1));

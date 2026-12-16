@@ -8,7 +8,7 @@
  *   BT9   17 accounts: refused InvalidInstructionData (kills n >= 17).
  *   BT10  [RED] a duplicated verify account (leg 1 = leg 0; oracle cfg = launcher cfg): refused 109 aliasedAccounts (1b06a870: another refusal).
  *   BT11  a 66 s gap on the leg (Op 9 keeps the label; verifiedNow keeps maxFeedAge 60 s): InitTranche refused (kills a gap-tolerant verifiedNow).
- *   BT12  a verified market whose mark is older than 150 slots while the feed is fresh and the mark in band: refused (kills verifiedNow
+ *   BT12  a verified market whose mark is older than the mark-age limit (Launcher.lean `markAgeLimitU`) while the feed is fresh and the mark in band: refused (kills verifiedNow
  *         without markLiveU).
  *   BT14  a launcher cfg with an older version byte (simulated post-upgrade state): refused (kills verifiedNow without checkCfg).
  *   BT17  [RED on BufferTranche 269bf314] (lane fix12, council lean-launcher-r12 #1) a verified market whose oracleAuth moved to the creator's
@@ -362,7 +362,7 @@ async function main() {
     for (let i = 0; i < 400 && (await slotNow()) <= m0.lastOracleSlot + 155n; i++) { await writeFeed(PRICE0); await sleep(1000); }
     await writeFeed(PRICE0); const e = await tryInitM(L, c); const m = parseMarket(await acct(L.mkt)); const age = (await slotNow()) - m.lastOracleSlot;
     check("BT12.stale-mark-fresh-feed-in-band-refused", (await verifiedByte(L.rec)) === 1 && age > 150n && m.markPrice === PRICE0 && e !== null && codeOf(e) === `refused ${BERR.badRecord}`,
-      `verified market, nobody cranks: mark ${m.markPrice} (== the feed, in band) age ${age} > 150 slots, feed fresh: InitTranche ${codeOf(e)} (want ${BERR.badRecord}: not live)`); }
+      `verified market, nobody cranks: mark ${m.markPrice} (== the feed, in band) age ${age} (limit 150n in this row), feed fresh: InitTranche ${codeOf(e)} (want ${BERR.badRecord}: not live)`); }
   { // BT17 (before BT14, which leaves the shared launcher cfg at an older version) (lane lean-launcher-fix12, council lean-launcher-r12 #1): verifiedNow binds the label to the market's identity: a verified market whose
     // oracleAuth bytes (@48) are moved to the creator's wallet (dex, marketId, pool unchanged; surfnet_setAccount models a Core upgrade that could
     // move it): InitTranche refused badRecord (kills a verifiedNow without the identity check; BufferTranche's own pool / marketId checks still pass)
@@ -372,8 +372,8 @@ async function main() {
       params: [L.mkt.toBase58(), { lamports: info.lamports, data: d.toString("hex"), owner: info.owner.toBase58(), executable: false }] }) }); const j: any = await r.json();
     await writeFeed(PRICE0); const e = await tryInitM(L, c); const m = parseMarket(await acct(L.mkt));
     check("BT17.verified-now-identity-oracleauth-refused", !j.error && (await verifiedByte(L.rec)) !== 0 && m.oracleAuth.equals(c.publicKey) && e !== null && codeOf(e) === `refused ${BERR.badRecord}`,
-      `verified market (record.verified ${await verifiedByte(L.rec)}); market oracleAuth ${auth0.toBase58().slice(0, 8)}… -> the creator's wallet (surfnet_setAccount ${j.error ? "FAILED" : "ok"}), mark in band: InitTranche ${codeOf(e)} (want refused ${BERR.badRecord}: not the market the label was granted to)`); }
-  { // BT18 / BT19 / BT20 (lane lean-launcher-fix12, council lean-buffertranche-r6 #1): the tranche binds the market INSTANCE and its canonical pool
+      `verified market (record.verified ${await verifiedByte(L.rec)}); market oracleAuth ${auth0.toBase58().slice(0, 8)}… -> the creator's wallet (surfnet_setAccount ${j.error ? "FAILED" : "ok"}), mark in band: InitTranche ${codeOf(e)} (want refused ${BERR.badRecord})`); }
+  { // BT18 / BT19 / BT20 (lane lean-launcher-fix12, council lean-buffertranche-r6 #1): rows for docs/btranche-design.md 8.1 (the identity rule: Launcher.lean `instanceBound`)
     const verifyX = process.env.F12_REVIEWED === "1" ? btClientR11.verifyTranche : verifyTranche;
     const nonCanon = (mkt: PublicKey) => { const [canon, cb] = deriveInsPool(IM, mkt, 0n, 0n, 1); const seeds = [Buffer.from("buf_pool"), mkt.toBuffer(), Buffer.alloc(8)];
       for (let b = cb - 1; b >= 0; b--) { try { return { pool: PublicKey.createProgramAddressSync([...seeds, Buffer.from([b])], IM), bump: b, canon, cb }; } catch { /* on curve */ } }

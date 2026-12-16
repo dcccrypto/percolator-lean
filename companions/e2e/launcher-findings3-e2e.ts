@@ -126,7 +126,7 @@ async function main() {
     ...(V7 ? { registry: REG, legs: legs.map((feed) => ({ feed, idx: 0 })) } : {}) });
   /** launch + oracle + Activate; the row passes iff Activate is refused with `code` (null: must land and verify) */
   const actRow = async (id: string, p: LaunchParams, o: AdpOpts, code: number | null, why: string) => {
-    // r12 (council r12 #4): an adapter-class maxStaleness below 316 is refused at LaunchMarket (markTerms), before Activate
+    // r12 (council r12 #4): the adapter-class maxStaleness floor (THEOREM 41a) is checked at LaunchMarket (markTerms), before Activate
     let T; try { T = await mkLaunch(p); await setupOracle(T, o); } catch (e: any) { const msg = `${e?.message ?? e} ${(e?.logs ?? []).join(" ")}`;
       if (code !== null && errCode(msg) === code) { check(id, true, `${why}: refused at LaunchMarket ${code}`); return; }
       check(id, false, `${why}: setup failed (${msg.slice(0, 160)})`); return; }

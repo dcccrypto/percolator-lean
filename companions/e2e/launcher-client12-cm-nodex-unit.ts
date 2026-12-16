@@ -1,7 +1,7 @@
 /**
  * Client unit rows (lane lean-launcher-fix12, council lean-launcher-r12 #1): `marketIdentity` / `isOurMarket`'s identity binding on synthetic
- * accounts, one row per conjunct (as the chain's `Launcher.identityU`): owner, size / magic, dex, marketId, oracleAuth (adapter and relay
- * class), missing inputs; the intact identity answers null. No cluster. Run: $TSX e2e/launcher-client12-unit.ts (exit 0 = all rows ok)
+ * accounts, one row per field read by `marketIdentity` (the identity rule is stated once, Launcher.lean `identityU`): owner, size / magic, dex,
+ * marketId, oracleAuth (adapter and relay class), missing inputs; the intact identity answers null. No cluster. Run: $TSX e2e/launcher-client12-unit.ts (exit 0 = all rows ok)
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { marketIdentity, parseMarketRecord, LAUNCHER_CFG_SIZE_V7, MARKET_RECORD_SIZE } from "../client/launcher_mut_nodex.js";

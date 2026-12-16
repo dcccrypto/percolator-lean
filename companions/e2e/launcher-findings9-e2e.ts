@@ -3,7 +3,7 @@
  * expected RED on the U rows marked [RED]) and on the revised ELF (default: GREEN). Every row asserts the SAFE behaviour. The launcher cfg has
  * NO FeedRelay program (adapter class standing alone). Relay rows: relay suite (RD0, RU*); BufferTranche rows: btranche-findings8-e2e.ts.
  * Feeds: the real Pyth SOL / BTC push PDAs (registered through RegisterFeed) holding MOCK PriceUpdateV2 bytes (as findings6-8).
- *   U  (r9 #4, owner decision): Op 9 strips when the pinned price is GENUINELY unreadable (older than 2 x maxFeedAge = 120 s, confidence wider
+ *   U  (r9 #4, owner decision): Op 9 strips when the pinned price is GENUINELY unreadable (Launcher.lean THEOREM 31, 33 and 35; rows below: older print, confidence wider
  *        than maxConfBps, a base / quote ratio above MAX_PRICE); a plain gap under 120 s does not strip; a forged or wrong account never strips.
  *        U1 [RED] leg 126 s old; U2 gap 66 s and 115 s kept; U3 [RED] conf 80 bps (maxConfBps 50); U3c conf exactly 50 bps kept;
  *        U4 [RED] ratio BTC / SOL with SOL at $0.05: 2e12 > MAX_PRICE; U4c ratio readable in band kept; U5 forged key / wrong feed id with

@@ -13,7 +13,7 @@
  *        legs) kept; W4 [RED] quote leg wide kept; W5 [RED] a print 31 s / 1000 s ahead of the clock kept (Toly refuses it: a bad fresh print).
  *   C  (conf bound, inclusive; mark held 55,000,000, feed 56,500,000 = 265 bps off): C0 conf exactly the bound (282,500 E6): readable, the
  *        band strips; C1 [RED] conf 1 E6 unit over the bound: a bad print, kept.
- *   S  (PROD-009 state rule, Op 9 age limit 2 x 150 slots): a run of wide prints (Toly's Crank refuses each, the mark stops): S0 [RED] mark
+ *   S  (PROD-009 state rule; limit: Launcher.lean `unverifyAgeLimitU`): a run of wide prints (Toly's Crank refuses each, the mark stops): S0 [RED] mark
  *        age 200 kept (short and extended Op 9); S1 mark age 300 kept; S2 mark age 301 stripped (state, event 255). S3: the crank refuses the
  *        wide print (feedWideConf), so the mark really stops.
  * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON).
@@ -325,7 +325,7 @@ async function main() {
     const s = await fresh(); await setPx(SOL, px, 4n); const r = await op9(s.T);
     check(id, s.ok && r.e === null && r.v === 0, `${s.pre}; feed ${px} (1 unit past the 200 bps edge; mark ${s.m.markPrice} ${px > s.m.markPrice ? "below" : "above"} the feed): stranger Op 9 extended ${fmt(r.e)} -> verified ${r.v} (want ok, 0)`); }
 
-  // ---------------- S (PROD-009 state rule: Op 9 judges the mark age at 2 x 150 slots; time travel at a frozen clock; LAST: it moves the clock)
+  // ---------------- S (PROD-009 state rule, limit: Launcher.lean `unverifyAgeLimitU`; time travel at a frozen clock; LAST: it moves the clock)
   { const s = await fresh(); const L = (await mk(s.T)).lastOracleSlot; const wide = (c: { slot: bigint; ts: bigint }) => putPx(SOL, c, PX, bps(PX, 80n), 0n);
     const cr = await atFrozen(async (c) => { await wide(c); return [crankIx(s.T)]; });
     check("S3.crank-refuses-wide-print", s.ok && cr.e !== null && (await mk(s.T)).lastOracleSlot === L, `control: ${s.pre}; a fresh wide print (80 bps): Toly's Crank ${fmt(cr.e)} (want refused feedWideConf), lastOracleSlot unchanged`);

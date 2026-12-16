@@ -166,7 +166,7 @@ async function main() {
   const offBps = (mark: bigint, px: bigint) => ((mark > px ? mark - px : px - mark) * 10_000n) / px;
   const v9only = (id: string) => { if (LV < 9) { console.log(`SKIP ${id}: [v9-only] guard of Op 9 (absent on v8; not RED evidence)`); return false; } return true; };
 
-  // ST markets first (they need maxStaleness = 316 slots (r12 adapter minimum) of oracle silence before Op 14 can wind them down; the other rows run meanwhile)
+  // ST markets first (they need maxStaleness of oracle silence, Launcher.lean THEOREM 41a, before Op 14 can wind them down; the other rows run meanwhile)
   const stTerms = { ...base, maxStaleness: 316n }; // r12: the adapter-class minimum (LaunchMarket refuses < 316)
   await setPx(SOL, 55_000_000n);
   const ST_V = await mkLaunch(withPrice(stTerms, 55_000_000n)); await setupOracle(ST_V); await setPx(SOL, 55_000_000n);

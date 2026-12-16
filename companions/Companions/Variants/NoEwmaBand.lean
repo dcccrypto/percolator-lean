@@ -12,24 +12,27 @@
   `rewardRecipient` (Core/VaultOps.lean:243-272). `LaunchMarket` sets `rewardRecipient` to the PDA `["lspl", record, bump]` of
   this program, and `Distribute` splits `rewardAccrued` with the `plan*` functions.
 
-  Reading this file (lane lean-launcher-fix15):
+  Reading this file (lane lean-launcher-fix16):
   - The claims of this file are its theorem statements. A theorem's docstring is its label: `THEOREM <id>` or `Lemma`, the name,
     and a MODEL-LEVEL tag where it applies. The kernel checks the statements; CI builds the module (`lake build Companions`,
     refusing `sorry`) and runs ci/axioms.sh (standard axioms).
   - MODEL-LEVEL: a tag that ci/launcher_claims.py computes from the call graph; its docstring (item 2) is the rule. Handlers here:
-    `entrypoint`, and the launcher functions other companion programs call (BufferTranche calls `Launcher.verifiedNow`). Untagged
+    `entrypoint`, and each launcher function named `Launcher.<name>`, or reached through `open Companions.Launcher`, in a file of the
+    list OTHER in ci/launcher_claims.py (the checker computes the set). Untagged
     theorems include some that name Nat / Int / Prop definitions or structures that no handler reaches; the tag does not mark those.
   - The other comments in this file are layout tags (`-- u64`, `-- Pubkey`), magic-string decodes, one `Op N` line per
     handler and ten section titles (`/-! ## Title -/`). A section title is a Lean command: deleting one changed the ELF hash
     in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI and writes
     ci/launcher-claims.tsv: this header, the theorems with their statements, the section titles and the client lines it lists.
-  - Tests: the e2e suites are e2e/launcher-*-e2e.ts. Their run results are the lines of e2e/out/launcher-r*-summary.txt; the pinned
-    ELF is ci/elf-hashes.txt; each line names its own ELF where the harness printed one. The native identity cases
-    (ci/check-launcher-identity-native.lean), their mutants and the nine unit client identity mutants run in CI
-    (ci/check-identity-mutants.sh); cl_noident runs in e2e (it needs a cluster). Coverage limits: the relay class (class 1) close-and-re-create has
+  - Tests: the e2e suites are e2e/launcher-e2e.ts and e2e/launcher-*-e2e.ts (the relay suite run is launcher-relay-e2e.fr6.ts). Their
+    run results are the lines of e2e/out/launcher-r*-summary.txt; the pinned ELF is ci/elf-hashes.txt; each line names its own ELF
+    where the harness printed one. The native identity cases (ci/check-launcher-identity-native.lean) and their mutants run in CI
+    (ci/check-identity-mutants.sh), which also runs the nine unit client identity mutants (ci/check-launcher-client-mutants.sh) and
+    the reason-string rows (e2e/launcher-client16-unit.ts). The client mutant cl_noident needs a cluster; its run is the f12cm-red-noident line of
+    e2e/out/launcher-r16-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
     native cases and no e2e row; the chain's size and magic conjuncts have native cases and no mutant, and
     the client has mutants cl_nosize and cl_nomagic (make-client-mutants-launcher.sh).
-  - The design history (v2-v10, council rounds r1-r15): the git log of this file.
+  - The design history (v2-v10, council rounds r1-r16): the git log of this file.
 -/
 import LeanSVM
 import Percolator.Layout

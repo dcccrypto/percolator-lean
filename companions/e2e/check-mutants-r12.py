@@ -9,7 +9,7 @@ S = sys.argv[1]; OLDF = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 PFX = 'lz12'; OLDPFX = 'lf15'
 NEW = {
  'f12-red-rev': {'L1', 'I0', 'I1', 'I1b', 'I2', 'I3', 'I4', 'I5', 'A0', 'A1'}, 'lr-red-rev': {'RI0'}, 'btf8-red-rev': {'BT17', 'BT18', 'BT18b', 'BT19', 'BT20'},
- 'f12-red-idgonereverts': {'I1', 'I1b'}, 'f12-red-idnodex': {'I3'}, 'f12-red-idnomarketid': {'I2'},  # I5 (wallet oracle on a re-created market) differs in marketId AND oracleAuth: the oa conjunct still strips it
+ 'f12-red-idgonereverts': {'I1', 'I1b'}, 'f12-red-idnodex': {'I3'}, 'f12-red-idnomarketid': {'I2'},  # I5 (wallet oracle at the same address) differs in marketId AND oracleAuth: the oa conjunct still strips it
   'f12-red-idnoauth': {'I4'},
  'f12-red-nostorebump': {'I0'}, 'f12-red-nolaunchstale': {'L1'}, 'f12-red-launchstale315': {'L1'}, 'f12-red-launchstale317': {'L2'},
  'lr-red-idauthoneclass': {'A4c'}, 'lr-red-nostorebump': {'A4c'}, 'lr-red-launchstaleboth': {'RL0'},  # r12c: Activate checks the identity, so these die at the honest relay Activate (A4c, 903) before RI0

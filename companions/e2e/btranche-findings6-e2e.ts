@@ -3,7 +3,7 @@
  * never expires on its own (it stays 1 until someone sends Op 9), so InitTranche must not trust it alone: it derives liveness from the
  * Core market (launcher `markLiveU`: ACTIVE, mark updated within the class limit, below the ceiling, headroom).
  *   BT0  control: a fresh verified market takes InitTranche.
- *   BT1  the market's mark is older than 150 slots (nobody cranked), the record byte is still 1: InitTranche refused 1066 (v6 reviewed: landed).
+ *   BT1  the market's mark is older than the mark-age limit (Launcher.lean `markAgeLimitU`; nobody cranked), the record byte is still 1: InitTranche refused 1066 (v6 reviewed: landed).
  *   BT2  after a stranger's Op 9 clears the stale label, [crank, Activate] re-labels it and InitTranche lands (the recovery path).
  * Env: as btranche-findings5-e2e.ts; BT_ABI=6 (the revised ELF, want GREEN) or the reviewed v6 ELF 0804586c (want RED on BT1).
  */
@@ -251,10 +251,10 @@ async function main() {
   { const c = await mkCreator(); const L = await launch(LP, IM, lcfg, c); const m0 = parseMarket(await acct(L.mkt));
     await waitSlot(m0.lastOracleSlot + 152n); const m1 = parseMarket(await acct(L.mkt)); const age = (await slotNow()) - m1.lastOracleSlot;
     const e = await tryInit(L, c); const vb = await verifiedByte(L.rec);
-    check("BT1.stale-mark-verified-byte-refused", vb === 1 && age > 150n && e === BERR.badRecord, `record byte ${vb} (nobody sent Op 9), mark age ${age} > 150 slots: InitTranche ${show(e)} (want refused ${BERR.badRecord})`);
+    check("BT1.stale-mark-verified-byte-refused", vb === 1 && age > 150n && e === BERR.badRecord, `record byte ${vb} (nobody sent Op 9), mark age ${age} (limit 150n in this row): InitTranche ${show(e)} (want refused ${BERR.badRecord})`);
     // BT2: a stranger's Op 9 clears the stale label; [crank, Activate] re-labels; InitTranche lands
     const stranger = await mkCreator();
-    await waitSlot(m0.lastOracleSlot + 318n); // r11 (PROD-009): Op 9 judges the adapter mark age at CANON_GRACE_SLOTS = 316 (r10: 300; verifiedNow keeps 150: BT1)
+    await waitSlot(m0.lastOracleSlot + 318n); // r11 (PROD-009): wait past the Op 9 limit (Launcher.lean `unverifyAgeLimitU`; `verifiedNow` uses `markAgeLimitU`: row BT1)
     const eU = await attemptRaw([unverifyMark(LP, { cfg: lcfg.cfg, record: L.rec, market: L.mkt })], []); const v1 = await verifiedByte(L.rec);
     await writeFeed(PRICE0);
     const eA = await attemptRaw([adapterCrank(OA, { cfg: L.adp, market: L.mkt, feed: src.publicKey, percolator: P }),

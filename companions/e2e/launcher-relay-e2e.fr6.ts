@@ -1,18 +1,17 @@
 /**
  * fr6 (lane lean-launcher-fix12, council lean-launcher-r12 #1, #6; supersedes fr5, every fr5 row carried unchanged):
  *   A4c the honest relay-class Activate lands (named row: r12c Activate checks the identity, so identity mutants die here, 903).
- *   RI0 [RED on launcher 7be44d61] relay-class Activate records the relay PDA bump (record byte 7) and an honest relay label is kept by Op 9
+ *   RI0 [RED on launcher 7be44d61] relay-class Activate records the relay PDA bump (oracleBump, the record's byte 7) and the relay label is kept by Op 9
  *        (identity intact; kills IdAuthOneClass / NoStoreBump on the relay class).
  *   RL0 control: a relay-class LaunchMarket at maxStaleness 300 lands (the r12 adapter-class floor; kills LaunchStaleBoth).
  *   RA4 a REAL relay hold followed by a bad source run (r12 #6; RA0-RA2 start the bad source at Activate): minFundDt 300 (= ms/2, the
  *        longest flat-price hold Activate admits at ms 600): a fresh, flat, readable source -> every crank at mark age 10 / 150 / 299 is HELD (it
  *        lands without the Core CPI, FeedRelay EVT_HOLD; the gate's minFundDt rule) and Core's mark ages; from age 300 the source turns bad (80 bps > 50) -> the crank is refused wideConf (965).
- *        Op 9 keeps through mark age holdDt + 316 = 841 and strips at 842: the bad run before the strip is 542 slots (>= 316). Core Op 14
+ *        Op 9's limit is `unverifyAgeLimitU` (rows RA0-RA2 measure its edges). Core Op 14
  *        opens at mark age ms + 1 = 601, after a bad run of 301 slots (the FeedRelay lane's residual, r12 #3).
  * fr5 (lane lean-launcher-fix11, council lean-launcher-r11 #1 / #7, owner decisions PROD-009 / PROD-011: the relay class ships in the beta):
- * Op 9's state rule for the relay class waits the relay's hold horizon (FeedRelay holdDt = ms - ms/8) PLUS the 316-slot grace
- * (841 slots at ms 600; r10: ms - ms/16 = 563, so a bad source run of ms/16 slots after an honest hold stripped). Path A (the source's
- * publish time) strips past maxSourceAge + 120 s = 180 s (r10: 2 x 60 s). New rows: RH1n (565 slots, kept), RU2n / RU7n (126 / 121 s,
+ * Op 9's state rule for the relay class (limit stated once: Launcher.lean `unverifyAgeLimitU`, THEOREM 41b; rows below measure the edges).
+ * Path A (the source's publish time) is stated in the spec too. New rows: RH1n (565 slots, kept), RU2n / RU7n (126 / 121 s,
  * kept), RG0 / RG1 (179-180 / 181 s exact edges), RA0-RA2 (mark age 564 / 840 / 841 kept, 842 stripped, at a frozen clock), RA3 (Core
  * Op 14 winds the market down: Op 9 strips at once). RU2 / RU7 now at 181 s; RU5's forged source 200 s old (past the grace, kills UrNoPin).
  * Rows RED on launcher 7028afb3: RH1n RU2n RU7n RG0 RA0 RA1 RA3.
@@ -301,7 +300,7 @@ async function main() {
     await expectFail("A6.source-not-in-launcher-registry", [crank(RP, { cfg: W.RELAY, market: W.MKT, source: SRC, relayPda: W.relayPda, percolator: P }), actIx(W, W.RELAY, LCFG_EMPTY)], [],
       LERR.feedNotRegistered, "relay source registered in the relay root (InitRelay + crank land) but not in this launcher cfg's own registry (empty): relay crank + Activate");
   }
-  // A4c (fr6, lane fix12 r12c): the honest relay-class Activate is a named row (r12c Activate requires `instanceBound`, so an identity
+  // A4c (fr6, lane fix12 r12c): the honest relay-class Activate is a named row (Launcher.lean THEOREM 40f; an identity
   // mutant is refused HERE, 903, before RI0; the rest of the suite needs this verified market, so a refusal ends the run after the row)
   { const eA0 = await trySend([actIx(M, M.RELAY)], []); const m0 = eA0 ? /0x([0-9a-f]+)/i.exec(eA0) : null;
     check("A4c.relay-activate-lands", eA0 === null, `honest relay-class [Activate] on the suite market M: ${eA0 === null ? "landed" : "refused " + (m0 ? parseInt(m0[1], 16) : eA0.slice(0, 80))}`);
@@ -378,7 +377,7 @@ async function main() {
     }
     await waitPast(lastBefore + lim + 2n);
     // fr5 (r11, PROD-011): past the r10 limit (ms - ms/16 = 563) the 3-account Op 9 now KEEPS the label: its state rule waits the relay's
-    // hold horizon + 316 slots (841 at ms 600); the halt itself is unreadable, so the extended form strips at once (RH1)
+    // past the Op 9 limit (Launcher.lean `unverifyAgeLimitU`); the halt itself is unreadable, so the extended form strips at once (RH1)
     const u = unverifyAgeLimit(1, MP.maxStaleness), a1 = (await clusterClock(conn)).slot - lastBefore;
     const e1 = await trySend([umIx()], []); const vA = parseMarketRecord(await acct(M.REC)).verified;
     check("RH1n.halted-relay-past-r10-limit-short-op9-kept", vH === 2 && e0 !== null && a1 > lim && a1 <= u && codeOf0(e1) === "refused 1097" && vA === 2,
@@ -417,8 +416,8 @@ async function main() {
       await writeSource(src.publicKey, 100_000_000n); } }
   await conservation("Z.conservation-end");
 
-  // ---------------- RD (launcher v10 r7, council lean-launcher-r7 #3): a frozen relay mark with a MOVING source is cleared by the deviation rule long
-  // before the relay-class age window (maxStaleness - maxStaleness/16, 563 slots at ms 600; THEOREM 26) runs out.
+  // ---------------- RD (launcher v10 r7, council lean-launcher-r7 #3): a frozen relay mark with a MOVING source, measured against the deviation rule
+  // (Launcher.lean `markBandU`) and the relay-class age window (THEOREM 26).
   // v10 r9 (owner decision on council lean-launcher-r9 #4): a HALTED relay is genuinely unreadable (no crank lands, the mark is frozen): Op 9
   // extended strips at once, whatever the source (r8: RD0 kept the label with the source unchanged, refused 1097; RD2c kept it 150 bps off).
   const codeOf = (e: string | null) => e === null ? "ok" : `refused ${/0x([0-9a-f]+)/i.exec(e)?.[1] ? parseInt(/0x([0-9a-f]+)/i.exec(e)![1], 16) : e.slice(0, 60)}`;
@@ -574,7 +573,7 @@ async function main() {
       check("RG1.relay-source-181s-stripped", eA === null && vD === 2 && r.e === null && r.v === 0, `verified relay market (${codeOf(eA)} -> ${vD}); the source's good print 181 s old at execution: stranger Op 9 extended ${codeOf(r.e)} -> verified ${r.v} (want ok, 0)`);
       await writeSource(SRC, 100_000_000n); }
     // RA: the state rule. A verified relay market whose source turns BAD (fresh prints, conf 80 bps > maxConfBps 50): the relay's Crank refuses
-    // every one (wideConf), so the Core mark stops. Op 9 keeps the label until the mark is older than holdDt + 316 (an honest relay may hold to
+    // every one (wideConf), so the Core mark stops. Op 9 keeps the label up to its limit (Launcher.lean `unverifyAgeLimitU`; an honest relay may hold to
     // holdDt while the source is readable, so only the slots after it count), then strips. r10 (7028afb3) stripped past ms - ms/16.
     { const { D, eA, vD } = await relayVerified(5n); const wide = (c: { slot: bigint; ts: bigint }) => sourceAt(SRC, c, 100_000_000n, 80n, 0n);
       const L = parseMarket(await acct(D.MKT)).lastOracleSlot;
@@ -593,7 +592,7 @@ async function main() {
     { const { D, eA, vD } = await relayVerified(5n); const wide = (c: { slot: bigint; ts: bigint }) => sourceAt(SRC, c, 100_000_000n, 80n, 0n);
       const L = parseMarket(await acct(D.MKT)).lastOracleSlot; const r2 = await op9F(D, wide, L + u + 1n);
       check("RA2.relay-bad-run-mark-age-grace-plus-1-stripped", eA === null && vD === 2 && r2.age === u + 1n && r2.e === null && r2.v === 0,
-        `verified relay market (${codeOf(eA)} -> ${vD}), wide source prints since Activate; mark age exactly ${r2.age} (holdDt ${hd} + 317: no readable source price for the last 316 slots beyond the hold): stranger Op 9 extended ${codeOf(r2.e)} -> verified ${r2.v} (want ok, 0)`);
+        `verified relay market (${codeOf(eA)} -> ${vD}), wide source prints since Activate; mark age exactly ${r2.age} (holdDt ${hd} + 317: no readable source price beyond the hold, past the Op 9 limit): stranger Op 9 extended ${codeOf(r2.e)} -> verified ${r2.v} (want ok, 0)`);
       await writeSource(SRC, 100_000_000n); }
     // RI0 / RA4 (fr6, lane fix12)
     { const D = await mkRelayMarket({ mp: { ...MP, maxMoveBps: 5n }, terms: { minFundDt: 300n } }); await send(D.launchIxs, D.launchSigners); await writeSource(SRC, 100_000_000n);
@@ -618,7 +617,7 @@ async function main() {
         + `extended at age ${kU.age} (holdDt + 316) ${codeOf(kU.e)} -> ${kU.v} (want 1097, 2); at age ${sU.age} ${codeOf(sU.e)} -> ${sU.v} (want ok, 0; bad run before the strip ${sU.age - 300n} slots >= 316)`);
       await writeSource(SRC, 100_000_000n); }
     // RA3 (control): Core's wind-down horizon. Past ms the market can be wound down by anyone (Op 14, permanent); once it is, the market is
-    // not ACTIVE and the 3-account Op 9 strips at once, whatever its age limit: strippable at once after the wind-down (r12: the exact guarantee, Launcher.lean header).
+    // not ACTIVE and the 3-account Op 9 strips at once (the rule: Launcher.lean header and theorems; this row measures it).
     { const { D, eA, vD } = await relayVerified(5n); const L = parseMarket(await acct(D.MKT)).lastOracleSlot;
       const rk = await op9F(D, async () => {}, L + MP.maxStaleness + 2n, true);
       const wd = await atFrozen(async () => [startWindDown(P, { market: D.MKT })]); const st = parseMarket(await acct(D.MKT)).status;

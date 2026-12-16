@@ -1,7 +1,7 @@
 #!/bin/bash
 # CI (lane lean-launcher-fix14, council lean-launcher-r14 note 4): the launcher CLIENT identity mutants run in CI. Pure TypeScript, no cluster.
 # 1. make-client-mutants-launcher.sh regenerates the 10 mutant files from client/launcher.ts at HEAD; they must equal the committed ones;
-# 2. the head unit suite passes and each of the 9 unit mutants fails its named rows (cl_noident needs a cluster: e2e only, not here).
+# 2. the head unit suites (identity rows, and e2e/launcher-client16-unit.ts: the reason strings) pass and each of the 9 unit mutants fails its named rows (cl_noident needs a cluster: e2e only, not here).
 # tsx and @solana/web3.js: $TSX, or ./node_modules (installed here at the pinned versions when missing).
 set -euo pipefail
 cd "$(dirname "$0")/.."

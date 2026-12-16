@@ -225,7 +225,7 @@ export function oracleSpotE6(oracleClass: number, oracleCfgData: Buffer, feedDat
   const q = feedData[1] && pythPriceE6(feedData[1]);
   return q ? (base * 1_000_000n) / q : null;
 }
-/** v10 r8: Launcher.lean `markBandU`: `|mark - spot| * 1e4 <= CANON_LIVE.maxMarkDevBps (200) * spot`, mark <= MAX_PRICE, spot <= MAX_PRICE. */
+/** v10 r8: client copy of Launcher.lean `markBandU` (the rule is stated there). */
 export function markBandOk(mark: bigint, spot: bigint): boolean {
   if (mark > MAX_PRICE || spot > MAX_PRICE) return false;
   const d = mark >= spot ? mark - spot : spot - mark;
@@ -237,19 +237,18 @@ export function trackingOk(mark: bigint, spot: bigint, _maxMoveBps?: bigint): bo
 export type FeedAccount = { key: PublicKey; owner: PublicKey; data: Buffer };
 const DISC_PYTH_V2 = 0xcdf47e9d6323f122n;
 /** v10 r8 (council r8 LOW #5): one Pyth PriceUpdateV2 leg, the client copy of Toly's `parseOracleFeed` (Pyth V2) + Launcher `legSpot`:
- *  key and owner pins, discriminator, Full verification, pinned feed id, price > 0, freshness (`curTs - publishTime <= maxAge`, or
- *  `publishTime - curTs <= 30`; postedSlot <= curSlot), E6 scaling (price floor, conf ceil), price <= MAX_PRICE, conf <= floor(price * maxConfBps / 1e4).
- *  Returns the E6 price, or the reason it is unreadable (the client copy of Launcher.lean `legSpot`). */
+ *  the clauses are those of Launcher.lean `legSpot` (the rule is stated there, not here). Returns the E6 price, or a string naming the clause
+ *  that failed. */
 export function pythLegE6(f: FeedAccount, pin: { key: PublicKey; owner: PublicKey; feedId: Buffer | null }, maxAge: bigint, maxConfBps: bigint, curTs: bigint, curSlot: bigint): bigint | string {
   if (!f.key.equals(pin.key)) return `leg ${f.key.toBase58()} is not the pinned feed ${pin.key.toBase58()}`;
   if (!f.owner.equals(pin.owner)) return `leg ${f.key.toBase58()} owner ${f.owner.toBase58()} is not the pinned owner`;
   const b = f.data;
-  if (b.length < 133 || b.readBigUInt64LE(0) !== DISC_PYTH_V2 || b[40] !== 1) return `leg ${f.key.toBase58()} is not a Full Pyth PriceUpdateV2`;
+  if (b.length < 133 || b.readBigUInt64LE(0) !== DISC_PYTH_V2 || b[40] !== 1) return `leg ${f.key.toBase58()} fails the Full PriceUpdateV2 read (data under 133 bytes, discriminator, or verification level not Full)`;
   if (pin.feedId && !b.subarray(41, 73).equals(pin.feedId)) return `leg ${f.key.toBase58()} has another feed id`;
   const price = b.readBigInt64LE(73), conf = b.readBigUInt64LE(81), expo = b.readInt32LE(89), pub = b.readBigInt64LE(93), posted = b.readBigUInt64LE(125);
   if (price <= 0n) return `leg ${f.key.toBase58()} price <= 0`;
   const fresh = pub >= 0n && curTs >= 0n && ((curTs >= pub && curTs - pub <= maxAge) || (pub > curTs && pub - curTs <= 30n)) && posted <= curSlot;
-  if (!fresh) return `leg ${f.key.toBase58()} is stale (publishTime ${pub}, now ${curTs}, max age ${maxAge} s)`;
+  if (!fresh) return `leg ${f.key.toBase58()} fails the freshness clause (publishTime ${pub}, now ${curTs}, max age ${maxAge} s, postedSlot ${posted}, slot ${curSlot})`;
   let pE6: bigint, cE6: bigint;
   if (expo < 0) { const n = -expo; if (n > 18) return "bad exponent";
     if (n >= 6) { const d = 10n ** BigInt(n - 6); pE6 = BigInt.asUintN(64, price) / d; cE6 = conf / d + (conf % d !== 0n ? 1n : 0n); }
@@ -261,17 +260,17 @@ export function pythLegE6(f: FeedAccount, pin: { key: PublicKey; owner: PublicKe
 }
 /** v10 r8: the price the pinned oracle cfg targets now from its live leg accounts, read as the chain reads it (Launcher `adapterSpot` /
  *  `relaySpot`): adapter base [/ quote] with the cfg's age / confidence terms and pins; relay: its Pyth source with the relay's terms.
- *  Returns the E6 spot or the reason it is unreadable. `feeds` in `oracleLegKeys` order. */
+ *  Returns the E6 spot or a string naming the clause that failed or the input not supplied. `feeds` in `oracleLegKeys` order. */
 export function oracleSpotChecked(oracleClass: number, cfgData: Buffer, feeds: FeedAccount[], curTs: bigint, curSlot: bigint): bigint | string {
   if (oracleClass === 1) {   // FeedRelay CfgOff: sourceType @5, sourceAccount @72, sourceOwner @104, sourceFeedId @136, maxSourceAge @200, maxConfBps @208
-    if (cfgData.length < 216 || cfgData[5] !== FEED_TYPE.pyth) return "relay source is not Pyth";
-    if (cfgData[7] !== 0) return "relay halted by its guardian (FeedRelay CfgOff.halt @7): unreadable";   // v10 r9: Launcher `relayRead`
+    if (cfgData.length < 216 || cfgData[5] !== FEED_TYPE.pyth) return "relay cfg is under 216 bytes or its source type is not Pyth";
+    if (cfgData[7] !== 0) return "relay halt byte is nonzero (FeedRelay CfgOff.halt @7)";   // v10 r9: Launcher `relayRead`
     if (!feeds[0]) return "relay source account not supplied";
     return pythLegE6(feeds[0], { key: pk(cfgData, 72), owner: pk(cfgData, 104), feedId: Buffer.from(cfgData.subarray(136, 168)) }, u64(cfgData, 200), u64(cfgData, 208), curTs, curSlot);
   }
   // OracleAdapter AdpOff: feedType @5, quoteFeedType @6, flags @7, feedAccount @72, maxFeedAge @104, maxConfBps @112, feedOwner @128, feedId @160,
   // quoteFeed @192, quoteFeedOwner @224, quoteFeedId @256; FLAG_HAS_QUOTE 1, FLAG_PIN_FID 2, FLAG_PIN_QFID 4
-  if (cfgData.length < 312) return "not an OracleAdapter cfg";
+  if (cfgData.length < 312) return "adapter cfg is under 312 bytes";
   const flags = cfgData[7], maxAge = u64(cfgData, 104), maxConf = u64(cfgData, 112);
   if (cfgData[5] !== FEED_TYPE.pyth) return "adapter base leg is not Pyth";
   if (!feeds[0]) return "adapter base feed account not supplied";
@@ -288,15 +287,13 @@ export function oracleSpotChecked(oracleClass: number, cfgData: Buffer, feeds: F
 export function markResolved(mark: bigint, maxMoveBps: bigint): boolean { return (mark * (maxMoveBps >> 1n)) / 10_000n >= 1n; }
 /** v10 (r6 #4): resolution with headroom, halved step >= 2 (Launcher.lean `headroomU`). */
 export function markHeadroomOk(mark: bigint, maxMoveBps: bigint): boolean { return (mark * (maxMoveBps >> 1n)) / 10_000n >= 2n; }
-/** v10 (relay class): Launcher.lean `markAgeLimitU`: CANON_LIVE.maxMarkAge (150) for the adapter class; for the FeedRelay class
- *  (oracleClass 1) `maxStaleness - maxStaleness/16`. */
+/** v10 (relay class): client copy of Launcher.lean `markAgeLimitU` (the rule is stated there). */
 export function markAgeLimit(oracleClass: number, maxStaleness: bigint): bigint {
   return oracleClass === 1 ? maxStaleness - (maxStaleness >> 4n) : CANON_LIVE.maxMarkAge;
 }
 /** v10 r11: FeedRelay `holdDtOf`: maxStaleness - max(1, maxStaleness/8). */
 export function relayHoldDt(maxStaleness: bigint): bigint { const w = (maxStaleness >> 3n) < 1n ? 1n : maxStaleness >> 3n; return maxStaleness > w ? maxStaleness - w : 0n; }
-/** v10 r11: Launcher.lean `unverifyAgeLimitU` (Op 9's state-rule limit, not a client rule): max(the class's hold horizon (adapter 0, relay
- *  `relayHoldDt`) + CANON_GRACE_SLOTS (316), `markAgeLimit`). */
+/** v10 r11: client copy of Launcher.lean `unverifyAgeLimitU` (Op 9's limit, not a client rule; the rule is stated there). */
 export const CANON_GRACE_SLOTS = 316n;
 export function unverifyAgeLimit(oracleClass: number, maxStaleness: bigint): bigint {
   const g = (oracleClass === 1 ? relayHoldDt(maxStaleness) : 0n) + CANON_GRACE_SLOTS, m = markAgeLimit(oracleClass, maxStaleness);
@@ -396,18 +393,20 @@ export function isOurMarket(a: {
   // v10 r8: the band against the price the pinned oracle reads now (`oracleSpotChecked`)
   if (!a.feedAccounts || a.curTs === undefined) return no("live feed accounts (key, owner, data) or curTs not supplied: distance to the source not checked", true, true);
   const spot = oracleSpotChecked(rec.oracleClass, a.oracleCfgData, a.feedAccounts, a.curTs, a.curSlot);
-  if (typeof spot === "string") return no(`the oracle's live price is unreadable (${spot}): distance to the source not checked`, true, true);
+  if (typeof spot === "string") return no(`oracle price not obtained (${spot}): distance to the source not checked`, true, true);
   const mark = m.readBigUInt64LE(80);
-  if (!markBandOk(mark, spot)) return no(`mark ${mark} and source price ${spot} fail markBandOk (band ${CANON_LIVE.maxMarkDevBps} bps, or a price above MAX_PRICE)`, true, true);
+  if (!markBandOk(mark, spot)) return no(`mark ${mark} and source price ${spot} fail markBandOk`, true, true);
   return { ours: true, launchedByUs: true, verified: true, listable: true };
 }
 /** v10 r12: Core Market size (MktOff.size). */
 const MKT_SIZE = 464;
 /**
  * Identity fields of the market account at record.market against the record and the launcher cfg (related: Launcher.lean `marketBound`,
- * `instanceBound`, `identityU`): null when each field read below equals the record's value, the cfg's value or, for oracleAuth, the
- * derived PDA; else a message naming the first field that differs, or the input not supplied. A record whose oracleBump byte is 0 is
- * read as 0 (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
+ * `instanceBound`, `identityU`; those state the identity rule, this comment does not). Compares in this order: owner with cfg.percolator;
+ * size and magic with MKT_SIZE and MKT_MAGIC; dex with cfg.dex; marketId with the record's; oracleAuth with the PDA for the record's stored
+ * oracleBump byte. Returns null when each passes, else the message of the first that fails ("identity mismatch: ..."), or "identity not
+ * checked: ..." when owner or cfg is not supplied or the cfg does not parse. A record whose stored byte is 0, with the earlier comparisons
+ * passing, returns the oracleAuth message for the market the record was written for (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
  */
 export function marketIdentity(rec: ReturnType<typeof parseMarketRecord>, m: Buffer, marketOwner?: PublicKey, cfgData?: Buffer): string | null {
   if (!marketOwner || !cfgData) return "identity not checked: market owner or launcher cfg not supplied";
@@ -420,7 +419,7 @@ export function marketIdentity(rec: ReturnType<typeof parseMarketRecord>, m: Buf
   const prog = relay ? cfg.feedRelay : cfg.oracleAdapter;
   let want: PublicKey | null = null;
   try { want = PublicKey.createProgramAddressSync([Buffer.from(relay ? "frly" : "orac"), rec.adapterCfg.toBuffer(), Buffer.from([rec.oracleBump])], prog); } catch { want = null; }
-  if (!want || !pk(m, 48).equals(want)) return "identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, record.oracleBump] of the class program, or that PDA does not exist";
+  if (!want || !pk(m, 48).equals(want)) return `identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, oracleBump ${rec.oracleBump}] of the class program, or that PDA does not exist`;
   return null;
 }
 /** Core Market magic "MKTP" (u32 LE @0); status u8 @4, markPrice u64 @80, lastOracleSlot u64 @88, maxMoveBps u64 @160 (percolator-cli constants.ts MktOff). */

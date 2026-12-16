@@ -1,0 +1,13 @@
+files: client/launcher.ts b0e14d228cc606a6 | e2e/launcher-client12-unit.ts 849ec2c5b361aa1a
+head: exit 0 | LAUNCHER CLIENT12 UNIT: 22 ok / 0 failed
+head16: exit 0 | LAUNCHER CLIENT16 UNIT: 14 ok / 0 failed | e2e/launcher-client16-unit.ts 9d68dc0b39260652
+killed      cl_noowner by its named rows [U1.0.owner U1.1.owner] (failed: U1.0.owner U1.1.owner ) [client/launcher_mut_noowner.ts 37c9ad3b629ca3cd, e2e/launcher-client12-cm-noowner-unit.ts 8c05e9c711241952]
+killed      cl_nosize by its named rows [U1.0.size U1.1.size] (failed: U1.0.size U1.1.size ) [client/launcher_mut_nosize.ts 59e23e4f16181ad3, e2e/launcher-client12-cm-nosize-unit.ts 1f25b723c322fa8d]
+killed      cl_nomagic by its named rows [U1.0.magic U1.1.magic] (failed: U1.0.magic U1.1.magic ) [client/launcher_mut_nomagic.ts ea7deb592ecc3671, e2e/launcher-client12-cm-nomagic-unit.ts 6774949664fbbe10]
+killed      cl_nodex by its named rows [U1.0.dex U1.1.dex] (failed: U1.0.dex U1.1.dex ) [client/launcher_mut_nodex.ts 3de96cf68b6a352a, e2e/launcher-client12-cm-nodex-unit.ts 6703f2ee9e4e6894]
+killed      cl_nomarketid by its named rows [U1.0.marketId U1.1.marketId] (failed: U1.0.marketId U1.1.marketId ) [client/launcher_mut_nomarketid.ts 3747ef230d0405e0, e2e/launcher-client12-cm-nomarketid-unit.ts 7b9492b4c56294e7]
+killed      cl_noauth by its named rows [U1.0.oracleAuth U1.1.oracleAuth] (failed: U1.0.oracleAuth U1.0.bump U1.0.class U1.1.oracleAuth U1.1.bump U1.1.class ) [client/launcher_mut_noauth.ts e192a6d628c94734, e2e/launcher-client12-cm-noauth-unit.ts 8030fbb1ea5bbb25]
+killed      cl_nobump by its named rows [U1.0.bump U1.1.bump] (failed: U1.0.bump U1.1.bump ) [client/launcher_mut_nobump.ts 8aedb54bbc288658, e2e/launcher-client12-cm-nobump-unit.ts acf0983012ed1cf9]
+killed      cl_noclass by its named rows [U0.1.intact] (failed: U1.0.class U0.1.intact ) [client/launcher_mut_noclass.ts 5ec15c7b274f810d, e2e/launcher-client12-cm-noclass-unit.ts 71f8923735f1fd22]
+killed      cl_noinputs by its named rows [U1.0.no-owner U1.0.no-cfg U1.1.no-owner U1.1.no-cfg] (failed: U1.0.no-owner U1.0.no-cfg U1.1.no-owner U1.1.no-cfg ) [client/launcher_mut_noinputs.ts 09648e5b8ac47e21, e2e/launcher-client12-cm-noinputs-unit.ts 8365129559ef87ec]
+client mutants (unit): all killed by their named rows

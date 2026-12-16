@@ -6,7 +6,7 @@
  *   V  (r6 #1 veto, MAX_PRICE ceiling): Activate refuses a mark / feed above CANON_MAX_MARK (5e11, half of MAX_PRICE) on the ratio and the
  *        single-leg path (V1, V2; V0 is the edge control); a verified mark that rises past 5e11 is un-verified by anyone before it can reach
  *        the ceiling (V3); a verified ratio market whose feed passes MAX_PRICE (every crank refused 103) is un-verified by anyone once its
- *        mark is older than CANON_MAX_MARK_AGE (150 slots) and the client drops it (V4; V4a: not before).
+ *        mark is older than the mark-age limit (Launcher.lean `markAgeLimitU`) and the client drops it (V4; V4a: not before).
  *   H  (r6 #2, creator-chosen terms): Activate refuses adapter maxConfBps 3 and maxFeedAge 5 (H1, H2); a verified market at the canonical
  *        floor whose feed confidence widens past its bound (every crank refused 301) is un-verified once its mark is stale (H3).
  *   E  (r6 #3): a creator-seeded EWMA inside half a Core step but outside the feed's confidence is refused, alone (E1) and after the
@@ -17,7 +17,7 @@
  *        is un-verified by anyone once its mark is stale, and the client drops it (N1, C5).
  *   W  (status clause guard): Core winds a market down with a FRESH mark when a bankrupt leg's shortfall empties the buffer; UnverifyMark
  *        clears it on status alone and the client drops it (W1, C8; kills NoUmStatus, which the age clause would otherwise mask).
- *   S  (r6 root, Activate side): Activate refuses a mark the oracle has not updated for > 150 slots (S1); [Crank, Activate] lands (S2).
+ *   S  (r6 root, Activate side): Activate refuses a mark older than the mark-age limit (Launcher.lean `markAgeLimitU`) (S1); [Crank, Activate] lands (S2).
  *   C  (client): isOurMarket drops ours for V3 / V4 / H3 / R3 / N1 (with the current slot), and keeps a healthy verified market (C0).
  * Rows marked [v10-only] are guards of the new rules (mutant-kill rows); on v9 they print SKIP and are not RED evidence.
  * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON) + LAUNCHER_V=9|10 (default 10).
@@ -177,7 +177,7 @@ async function main() {
   /** a verified market: [crank, Activate] must land (setup step; a refusal makes the row's later checks fail) */
   const verify = async (T: Mk) => { await restamp(T.b, ...(T.q ? [T.q] : [])); const e = await trySend([crankIx(T), actIx(T)], []); return { e, v: await verifiedOf(T) }; };
 
-  // ---------------- aging markets first (V4, H3, S1 need > 150 slots of mark silence; the other rows run meanwhile)
+  // ---------------- aging markets first (V4, H3, S1 need mark silence past the mark-age limit; the other rows run meanwhile)
   // V4: verified ratio market (BTC / q) at ~4.9e11 with OI; the quote halves so the ratio passes MAX_PRICE (OA:833-834 refuses every crank 103)
   await setPx(BTC, 100_000_000_000n); await setPx(SOL, 204_100n);
   const V4 = await mkLaunch(withPrice(base, (100_000_000_000n * 1_000_000n) / 204_100n)); await setupOracle(V4, BTC, SOL);
@@ -280,8 +280,8 @@ async function main() {
 
   // ---------------- the aging rows: wait until every aging mark is older than CANON_MAX_MARK_AGE
   const lastMax = [v4m1.lastOracleSlot, h3m1.lastOracleSlot, s1m0.lastOracleSlot, n1m1.lastOracleSlot].reduce((x, y) => (x > y ? x : y));
-  // r11 (PROD-009, one strip-grace origin): Op 9 judges the adapter-class mark age at CANON_GRACE_SLOTS = 316 slots (>= 120 s at
-  // 380 ms slots; r10 used 2 x 150 = 300); Activate (S1) and the client label (C1 C2 C5) keep 150. Wait past 316 so every aging row is past both.
+  // r11 (PROD-009, one strip-grace origin): the Op 9 limit is Launcher.lean `unverifyAgeLimitU`; Activate (S1) and the client label (C1 C2 C5) use the mark-age
+  // limit of Launcher.lean `markAgeLimitU`. OP9_LIMIT below is the value the rows wait past.
   const OP9_LIMIT = 316n;
   console.log(`waiting for slot ${lastMax + OP9_LIMIT + 2n} (mark age > ${OP9_LIMIT})`); await waitSlot(lastMax + OP9_LIMIT + 2n);
   { const l = await label(V4); const e9 = await trySend([umIx(V4)], []); const v = await verifiedOf(V4); const m = await mk(V4);

@@ -629,7 +629,7 @@ async function main() {
   // Op 24 is refused after RESOLVED (VaultOps.lean:191), so the 12% buffer leg goes to the PROTOCOL; no vault is bound, so (v6) the LP bucket
   // goes to the protocol too (end state: rewardAccrued 0, the Core market can close); the creator gets only its 36%.
   {
-    const STALE = 316n; // r12 (council r12 #4): LaunchMarket refuses an adapter-class maxStaleness < 316 (was 20)
+    const STALE = 316n; // r12 (council r12 #4): the adapter-class maxStaleness floor is Launcher.lean THEOREM 41a (was 20)
     const R = await mkLaunch({ ...params, maxStaleness: STALE });
     await send(R.ixs, R.signers);
     const RMKT = R.mkt.kp.publicKey, RREC = R.rec.kp.publicKey;

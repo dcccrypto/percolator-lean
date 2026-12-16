@@ -364,8 +364,8 @@ async function main() {
       await writeSource(src.publicKey, 100_000_000n); } }
   await conservation("Z.conservation-end");
 
-  // ---------------- RD (launcher v10 r7, council lean-launcher-r7 #3): a frozen relay mark with a MOVING source is cleared by the deviation rule long
-  // before the relay-class age window (maxStaleness - maxStaleness/16, 563 slots at ms 600; THEOREM 26) runs out.
+  // ---------------- RD (launcher v10 r7, council lean-launcher-r7 #3): a frozen relay mark with a MOVING source, measured against the deviation rule
+  // (Launcher.lean `markBandU`) and the relay-class age window (THEOREM 26).
   // v10 r9 (owner decision on council lean-launcher-r9 #4): a HALTED relay is genuinely unreadable (no crank lands, the mark is frozen): Op 9
   // extended strips at once, whatever the source (r8: RD0 kept the label with the source unchanged, refused 1097; RD2c kept it 150 bps off).
   const codeOf = (e: string | null) => e === null ? "ok" : `refused ${/0x([0-9a-f]+)/i.exec(e)?.[1] ? parseInt(/0x([0-9a-f]+)/i.exec(e)![1], 16) : e.slice(0, 60)}`;

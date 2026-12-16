@@ -373,15 +373,14 @@ export async function verifyTranche(conn: Connection, prog: PublicKey, cfgKey: P
   return problems;
 }
 
-/** v6 r12 (council lean-buffertranche-r6 #1, lane lean-launcher-fix12): the tranche's market is still the market INSTANCE its launcher
- *  record was granted to (Core-owned, same dex, same marketId, oracleAuth = the record's oracle PDA: `marketIdentity`, as the chain's
- *  `Launcher.instanceBound`), its pool is that address's canonical kind-1 buffer pool (as InitTranche's `requireCanonicalBufPool`), and the
- *  pool still names the live market's marketId. Any failure is a problem: a market closed and re-created after InitTranche, with the
- *  creator's wallet as oracle, would otherwise quote clean. */
+/** The market, record and pool of a tranche, read at call time. Market identity is `marketIdentity` of client/launcher.ts (the rule is stated
+ *  once, in Launcher.lean `instanceBound` / `identityU`; this comment does not restate it); the pool checks are docs/btranche-design.md 8.1
+ *  and InitTranche's `requireCanonicalBufPool`. Each string says what was observed; a missing market, a missing record or a record that does
+ *  not parse returns at once. */
 export async function trancheIdentityProblems(conn: Connection, cfg: TrCfg): Promise<string[]> {
   const out: string[] = [];
   const [mi, ri, pi] = await Promise.all([cfg.market, cfg.record, cfg.pool].map((k) => conn.getAccountInfo(k, "confirmed")));
-  if (!mi) return ["market account missing (closed): not the market the tranche was bound to"];
+  if (!mi) return ["market account missing"];
   if (!ri) return ["launcher record missing"];
   let rec; try { rec = parseMarketRecord(Buffer.from(ri.data)); } catch { return ["not a launcher MarketRecord"]; }
   if (!rec.market.equals(cfg.market)) out.push("the launcher record is not this market's");
@@ -391,6 +390,6 @@ export async function trancheIdentityProblems(conn: Connection, cfg: TrCfg): Pro
   if (!deriveInsPool(cfg.imProg, cfg.market, 0n, 0n, 1)[0].equals(cfg.pool)) out.push("the pool is not the market's canonical buffer pool");
   if (!pi) out.push("buffer pool missing");
   else { try { const pool = parseInsPool(Buffer.from(pi.data)); const m = parseMarket(Buffer.from(mi.data));
-    if (pool.marketId !== m.marketId) out.push(`pool marketId ${pool.marketId} != market ${m.marketId} (re-created market)`); } catch { out.push("pool / market unreadable"); } }
+    if (pool.marketId !== m.marketId) out.push(`pool marketId ${pool.marketId} != market ${m.marketId}`); } catch { out.push("pool / market unreadable"); } }
   return out;
 }

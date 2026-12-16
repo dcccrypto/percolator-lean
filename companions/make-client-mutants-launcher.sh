@@ -48,6 +48,7 @@ bad=0
 sha() { shasum -a 256 "$1" | cut -c1-16; }
 echo "files: client/launcher.ts $(sha client/launcher.ts) | e2e/launcher-client12-unit.ts $(sha e2e/launcher-client12-unit.ts)"
 rc=0; out=$($TSX e2e/launcher-client12-unit.ts 2>&1) || rc=$?; echo "head: exit $rc | $(echo "$out" | tail -1)"; [ $rc = 0 ] || bad=1
+rc=0; out=$($TSX e2e/launcher-client16-unit.ts 2>&1) || rc=$?; echo "head16: exit $rc | $(echo "$out" | tail -1) | e2e/launcher-client16-unit.ts $(sha e2e/launcher-client16-unit.ts)"; [ $rc = 0 ] || bad=1
 for n in noowner nosize nomagic nodex nomarketid noauth nobump noclass noinputs; do
   rc=0; out=$($TSX e2e/launcher-client12-cm-$n-unit.ts 2>&1) || rc=$?
   failed=$(echo "$out" | grep -E '^FAIL' | sed -E 's/^FAIL ([^:]*):.*/\1/' | tr '\n' ' ')
