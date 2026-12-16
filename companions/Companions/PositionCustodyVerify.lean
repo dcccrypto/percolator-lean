@@ -144,7 +144,7 @@ theorem checkMarkBound_refuses {md c acc : Ptr} {s : SvmState}
   rw [h] at this; exact Bool.false_ne_true this
 
 /-- **THEOREM (`checkLegValue_checks`, council lean-custody-r6 #6)**: every successful per-leg value check (`checkLegValue`, the
-    body `checkSaleValue` runs for each ACTIVE leg, by the code, not by a theorem here; it uses commitment `j = acc[0]`) ran from a
+    body `checkSaleValue` runs per active leg: code read and rows find8:RS3-RS5, not a theorem here; it uses commitment `j = acc[0]`) ran from a
     state `s` in which: `j < n`, the market
     account is the leg's own market (key = `leg.market`) and is owned by `percProg`, its status equals the committed status byte,
     and its markPrice is within `maxMarkMove` (`acc + 16`) of the committed mark, in BOTH directions (`markWithin_iff`). -/
@@ -178,8 +178,8 @@ theorem isGift_ok {ix : LeanSVM.ByteSlice} {s t : SvmState} {b : Bool} (h : isGi
     (`giftMode`: 57 B data, zero snapshot, `maxValueDrop = maxMarkMove = 2^64-1`; nothing checked, nothing written) OR not a gift
     and passed the byte-exact snapshot (`checkSaleSnapshot`) and then the value commitment `checkSaleValue` from the state the
     snapshot check left. `checkSaleValue` is a black box here (council lean-custody-r7 #3): its per-leg body is proved by
-    `checkLegValue_checks` / `checkMarkBound_ok`, per leg only; that it covers every active leg and bounds the summed K-drop cost by
-    `maxValueDrop` is NOT a theorem, it is covered by rows Ku1/Ku2/Kd1/Kd2 and O1-O4. -/
+    `checkLegValue_checks` / `checkMarkBound_ok`, for ONE leg. The loop over the legs and the summed K-drop cost bound are NOT a theorem;
+    rows on a 2-leg position: find8:RS1-RS7, RS4d, RS6d (see the CLAIMS block in PositionCustody.lean). -/
 theorem checkSaleCommit_ok {pfl percProg ixSysvar : AccountView} {ix : LeanSVM.ByteSlice} {n : UInt64} {s t : SvmState}
     (h : checkSaleCommit pfl percProg ixSysvar ix n s = .ok () t) :
     (giftMode ix.len (s.readU64 (ix.ptr + 1)) (s.readU64 (ix.ptr + 9)) (s.readU64 (ix.ptr + 17)) (s.readU64 (ix.ptr + 25))
@@ -228,8 +228,8 @@ set_option maxHeartbeats 2000000 in
         byte-exact snapshot (`checkSaleSnapshot`: sha256 of the portfolio key and its 976 bytes equals the committed snapshot)
         followed by the value commitment `checkSaleValue` from account 11 (the one after the Instructions sysvar, when n > 0),
         which this theorem treats as a black box. Its mark bound is proved PER LEG only (`checkLegValue_checks`,
-        `checkMarkBound_ok`, two-sided by `markWithin_iff`); that every active leg is checked and that the summed K-drop cost is
-        <= `maxValueDrop` is covered by rows Ku1/Ku2/Kd1/Kd2 and O1-O4, not by a theorem (council lean-custody-r7 #3);
+        `checkMarkBound_ok`, two-sided by `markWithin_iff`); the loop over the legs and the summed K-drop cost bound are
+        shown by rows find8:RS1-RS7, RS4d, RS6d on a 2-leg position, not by a theorem (council lean-custody-r7 #3, r8 #1);
     (5) Core Op 22 CLEAR (`cpiClearMatcher`, no ctx account) on the record's own portfolio `pfl`, signed by `custPda` with the
         record's bump, and its EFFECT read back: in the state the CPI left, the portfolio's 32-byte `matcherCtx` is zero;
     (6) the thaw of the holder's NFT account; (7) the NFT move (`tokenTransferChecked`, holder signing) to `destTok`;

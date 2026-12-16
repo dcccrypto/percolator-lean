@@ -1,0 +1,42 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[11:23:29 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/custody-v7-cm-anyata, /Users/khubair/leanmig/keys/custody-local-v7-cm-anyata)
+[11:23:30 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[11:23:30 +1s]     custody ELF: 071321fc8aab253e87bd4e1823599f3534dccbcd34cd28cfcc5573460eb43fb2    52528 B (/Users/khubair/leanmig/companions/build/position_custody.so)
+[11:23:30 +1s]     test file: 99b07f565c7e8fed19fb3f373557634f2575961e0799d0a4c18b256f7dac81fa custody-findings5-cm-anyata-e2e.ts; client: dfe37e85249944cc629a141617568df31e3a80cb00f7580494fbe171b5a749b0 client/custody.ts 
+[11:23:30 +1s]     client used: dfe37e85249944cc629a141617568df31e3a80cb00f7580494fbe171b5a749b0 client/custody.ts
+[11:23:30 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :26270
+[11:23:31 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[11:24:05 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/custody-v7-cm-anyata/manifest.json
+[11:24:05 +36s] [3b] Toly's price driver (_r9-liq9-drive.ts, unmodified): keeps the mock Pyth feeds fresh so the OracleAmm quotes (own R9_SCRATCH, killed by pid only)
+[11:24:11 +42s] [4] deploy OUR PositionCustody companion next to it
+[11:24:13 +44s]     custody program sAFsvpC6MbPNAxQFKpvFfBTW3DKakDkJfJ42AXhYhuY: 
+[11:24:13 +44s] [5] custody-findings5-cm-anyata-e2e.ts (custody e2e)
+custody findings5 e2e (ABI v6): core D56UgaayPQC6pTKapzLvcVAPVrbPMRJpPU2V1DZhvqYM custody sAFsvpC6MbPNAxQFKpvFfBTW3DKakDkJfJ42AXhYhuY
+ok   F1a.buyer-fee-payer-huge-priority-flagged: fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU: client -> [the buyer is the fee payer and the fee can reach 100010000 lamports (2 signatures + priority 100000000 = compute unit price 71428571 micro-lamports x 1400000 CU), more than the 10000 accepted], wire bytes -> 1 problem(s)
+ok   F1b.seller-fee-payer-priority-ok: fee payer = seller, same CU price: client -> [] (the buyer pays no fee)
+ok   F1c.buyer-base-fee-only-ok: fee payer = buyer, no ComputeBudget: client -> []
+ok   F1d.buyer-priority-within-agreed-cap: buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): default cap -> [the buyer is the fee payer and the fee can reach 12000 lamports (2 signatures + priority 2000 = compute unit price 10000 micro-lamports x 200000 CU), more than the 10000 accepted]; maxFeeLamports 12000 -> []
+ok   F1e.transaction-without-fee-payer-refused: an in-memory Transaction with no feePayer / blockhash (the seller sets the fee payer to the buyer after the check): client -> [the transaction has no fee payer / recent blockhash set: who pays the fee, and how much, is unknown (set both to what you will sign)]
+ok   F1f.deprecated-request-units-fee-flagged: ComputeBudget RequestUnitsDeprecated (additional fee 100,000,000 lamports): client -> [instruction 0: ComputeBudget instruction 0 (9 B) is not one of the four known ones]
+ok   F1g.price-without-limit-uses-default-limit: CU price 1e9 micro-lamports and no limit (default 200k CU per instruction): client -> [the buyer is the fee payer and the fee can reach 400010000 lamports (2 signatures + priority 400000000 = compute unit price 1000000000 micro-lamports x 400000 CU), more than the 10000 accepted]
+FAIL F2a.buyer-funded-seller-atas-flagged: 3 CreateIdempotent ATAs (funder = buyer, wallet = seller-owned keys): client -> []; co-signed and sent: LANDED, buyer SOL -4465320 lamports (buyer is not the fee payer), seller reclaimed 4455320 by closing the ATAs
+ok   F2b.buyer-own-nft-ata-sale-lands: [payment, ATA create (funder = wallet = buyer, mint = NFT), Op 7 -> that ATA]: client -> []; LANDED
+FAIL F2c.buyer-ata-of-another-mint-flagged: ATA create for wallet = buyer but mint = USDC (not the NFT mint): client -> []
+ok   F2e.others-own-ata-not-flagged: the seller's own ATA create (funder = wallet = seller) next to the buyer's own NFT ATA: client -> []
+ok   F3a.delegate-spend-of-payment-source-flagged: [payment 10, SPL transfer 500 by the seller as delegate of the buyer's account, Op 7]: client -> [instruction 1 (TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment]
+ok   K1a.k-neutral-mark-step-beyond-bound-refused: seller steps mark 100000000 -> 99995000 with shorts paying funding 5000 (step LANDED; K unchanged true, mark moved true); maxValueDrop 0, maxMarkMove 1000: committed sale refused 997 (want refused 997)
+ok   K1b.k-neutral-mark-step-inside-bound-lands: seller steps mark 100000000 -> 99995000 with shorts paying funding 5000 (step LANDED; K unchanged true, mark moved true); maxValueDrop 0, maxMarkMove 5000: committed sale LANDED
+ok   K1c.client-flags-mark-and-bound-mismatch: honest -> []; wrong committed mark -> [leg 0: committed mark 100000001 != the buyer's 100000000]; bigger maxMarkMove -> [maxMarkMove 1 > agreed 0]
+ok   K1d.v5-data-form-refused: the v5 data (49 + 9n = 58 B): refused 987 (want 987)
+ok   K1e.honest-leg-sale-lands: [payment, Op 7] with maxMarkMove 0 and an unmoved mark: LANDED
+ok   B1.insurance-authority-seller-flagged: market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 3nf4VuLcJ7XyyEux1UUzy85A6rGLXmuUgzdXJtawGfh6's insurance authority (can withdraw the backing of the position's PnL)]
+ok   B2.snapshot-reports-backing: legs[0].backing R_m 0 I_m 0 P+ 0 covered true insuranceAuth = seller true; unbackedClaims 0
+
+CUSTODY FINDINGS5 E2E (ABI v6): 17 ok / 2 failed
+[11:24:59 +90s] CUSTODY E2E (v7-cm-anyata): RED in 90s; evidence /Users/khubair/leanmig/companions/e2e/out/custody-v7-cm-anyata; log /Users/khubair/leanmig/companions/e2e/out/run-custody-v7-cm-anyata-20261216-112329.log

@@ -41,9 +41,12 @@
 #  CustNoGift       = no gift mode (v6 behaviour)                                           -> findings6 G1/G1b RED
 #  CustNoSatMul     = a leg cost beyond u64 fails mulDiv64Ceil (generic overflow error)     -> findings6 O1/O2 RED
 #  CustNoSatAdd     = the K-drop sum uses checkedAdd64 (generic overflow error)             -> findings6 O3/O4 RED
+#  v7.2 (council lean-custody-r8 #1, lane lean-custody-fix8: rows that fail when the all-legs / summed-cost property is removed):
+#  CustFirstLegOnly = checkLegValue checks status / mark / K only for the FIRST commitment (later legs counted, not checked) -> findings8 RS1 RED (lands; RS2-RS6 then fail 982: the NFT has moved)
+#  CustPerLegMax    = the K-drop total is the per-leg MAX, not the saturating sum             -> findings8 RS1 RED (lands; RS2-RS6 then fail 982 as above)
 #  (the 989 matcher read-back still has no mutant of its own: the pinned real Core's Op 22 always clears, so removing only the
 #   read-back is behaviour-equivalent on chain; it is covered by `requireMatcherCleared_zero` / `transfer_clears_binding`.)
-# Usage: ./make-variants-custody.sh   (builds build/custody_<variant>.so, logs/elf-custody-variants.log)
+# Usage: ./make-variants-custody.sh   (builds build/custody_<variant>.so, logs/elf-custody-variants.log); ONLY="CustA CustB" builds those only (sources: all)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
@@ -108,10 +111,14 @@ variant('CustNoSatMul', [("    let l ← if mulHi64 rb (kc - kNow) < POS_SCALE *
 variant('CustNoSatAdd', [("    storeU64 acc 8 (satAdd64 (← loadU64 acc 8) l)\n", "    storeU64 acc 8 (← checkedAdd64 (← loadU64 acc 8) l) -- (mutant: sum not saturated)\n")])
 variant('CustNoCloseTok', [("  cpiCloseTokAcct tokProg holderTok holder holder\n","  -- (mutant: NFT token account not closed)\n")])
 variant('CustNoCloseThaw', [("  cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump\n  tokenBurn tokProg holderTok nftMint holder 1\n","  tokenBurn tokProg holderTok nftMint holder 1\n")])
+variant('CustFirstLegOnly', [("  SolanaM.require (j < nLegs) CErr.badParams\n  requireNonDup mkt\n",
+  "  SolanaM.require (j < nLegs) CErr.badParams\n  if j > 0 then\n    storeU64 acc 0 (j + 1) -- (mutant: legs after the first are counted, not checked)\n    return\n  requireNonDup mkt\n")])
+variant('CustPerLegMax', [("    storeU64 acc 8 (satAdd64 (← loadU64 acc 8) l)\n",
+  "    let cur ← loadU64 acc 8\n    storeU64 acc 8 (if l > cur then l else cur) -- (mutant: per-leg max, not the sum)\n")])
 PY
-: > logs/elf-custody-variants.log
-for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound CustNoMarkBound CustMarkUpOnly CustMarkDownOnly CustGiftNoVd CustGiftNoMm CustGiftNoZero CustGiftNoLen CustNoGift CustNoSatMul CustNoSatAdd; do
+VL=logs/elf-custody-variants${ONLY:+-only}.log; : > $VL
+for v in ${ONLY:-CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound CustNoMarkBound CustMarkUpOnly CustMarkDownOnly CustGiftNoVd CustGiftNoMm CustGiftNoZero CustGiftNoLen CustNoGift CustNoSatMul CustNoSatAdd CustFirstLegOnly CustPerLegMax}; do
   n=custody_$(echo ${v#Cust} | tr A-Z a-z)
-  ./build-custody.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-custody-variants.log
+  ./build-custody.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> $VL
 done
 shasum -a 256 build/custody_*.so build/position_custody.so

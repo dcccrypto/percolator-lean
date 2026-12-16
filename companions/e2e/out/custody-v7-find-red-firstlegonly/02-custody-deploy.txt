@@ -1,0 +1,16 @@
+===================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================================
+skate cream surround hub morning library dilemma uncover produce airport agent core
+===================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================================
+solana program close Ea7tfTQUYuBuTj4LpKG5rN4qMVaLHpeMWEBj3QyhA2jR
+===================================================================================
+Program Id: 3wosjgKbkjL1vtnRyWmpvWtdxWcawXTTeBNtwxCxxXx6
+
+Signature: 4p7hSxnCfVj2DbnyXmBQAmatheV8jpjamqJ1mq3Nx2UXLE1a4BhMdmPLSc11JuATcX2P1ArPJ9btWitwytat96Vn
+

@@ -1,0 +1,32 @@
+Dec 16 11:20:20.357 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 16 11:20:20.363 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 16 11:20:20.454 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 16 11:20:20.454 [32mINFO[0m Continuing with simnet startup...
+Dec 16 11:20:20.454 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 16 11:20:20.454 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 16 11:20:20.454 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 16 11:20:36.653 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB not found, creating a new account from default values
+Dec 16 11:20:36.653 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:20:39.223 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:20:39.731 [32mINFO[0m Account DxuCBhBGGbGUrtz396Mvqoxnu6yau41xtFoLC1fn59FY not found, creating a new account from default values
+Dec 16 11:20:39.731 [32mINFO[0m Account DxuCBhBGGbGUrtz396Mvqoxnu6yau41xtFoLC1fn59FY updated.
+Dec 16 11:20:42.293 [32mINFO[0m Account DxuCBhBGGbGUrtz396Mvqoxnu6yau41xtFoLC1fn59FY updated.
+Dec 16 11:20:44.843 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:20:45.861 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:20:46.880 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:20:47.894 [32mINFO[0m Account DxuCBhBGGbGUrtz396Mvqoxnu6yau41xtFoLC1fn59FY updated.
+Dec 16 11:20:56.583 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:20:56.595 [32mINFO[0m Account DxuCBhBGGbGUrtz396Mvqoxnu6yau41xtFoLC1fn59FY updated.
+Dec 16 11:20:59.568 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:20:59.569 [32mINFO[0m Account DxuCBhBGGbGUrtz396Mvqoxnu6yau41xtFoLC1fn59FY updated.
+Dec 16 11:21:02.568 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:21:02.569 [32mINFO[0m Account DxuCBhBGGbGUrtz396Mvqoxnu6yau41xtFoLC1fn59FY updated.
+Dec 16 11:21:05.571 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:21:05.573 [32mINFO[0m Account DxuCBhBGGbGUrtz396Mvqoxnu6yau41xtFoLC1fn59FY updated.
+Dec 16 11:21:07.396 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77
+Dec 16 11:21:07.645 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77
+Dec 16 11:21:07.891 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77
+Dec 16 11:21:08.143 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77
+Dec 16 11:21:08.576 [32mINFO[0m Account GF7S2tqnuM89ZVV3PgsHL6vXgDNC1YyKijHk4xeUrZGB updated.
+Dec 16 11:21:08.577 [32mINFO[0m Account DxuCBhBGGbGUrtz396Mvqoxnu6yau41xtFoLC1fn59FY updated.
+Dec 16 11:21:09.140 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x77

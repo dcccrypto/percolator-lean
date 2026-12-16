@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+industry end control bring arrest until usual lend illness pride hood hawk
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close J835bduYGYojLSEYXaFBjFZKQ9TokxYEqtRzKhqzpPMZ
+==========================================================================
+Program Id: mb6CYxjVJc1zTQrf6qnbh2zCDAqaRJAuqsCrQNUwXo3
+
+Signature: DFD3QSu7FdN7Yi3N5B3oHc8HLYSdVuyuHZQxDFrJEMweghaHKk31KUYD5tZ4pw5bkLaBBDrfjmMTYRPuDEsMVtf
+

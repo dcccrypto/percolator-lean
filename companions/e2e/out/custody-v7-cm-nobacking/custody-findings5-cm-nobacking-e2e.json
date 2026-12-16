@@ -1,6 +1,6 @@
 {
  "abi": 6,
- "custody": "4joTdsm3Ct9CDdyTfK3MoLHQKXZcyZz5QAZEseYsB3EV",
+ "custody": "Gz67ijmUXQGTa8SEAxjoQe9EzFGDyQRu3H2ww3dxCEBp",
  "rows": [
   {
    "id": "F1a.buyer-fee-payer-huge-priority-flagged",
@@ -25,7 +25,7 @@
   {
    "id": "F1e.transaction-without-fee-payer-refused",
    "ok": true,
-   "detail": "an in-memory Transaction with no feePayer / blockhash (the seller sets the fee payer to the buyer after the check): client -> [the transaction has no fee payer / recent blockhash set: who pays the fee, and how much, cannot be judged (set both to what you will sign)]"
+   "detail": "an in-memory Transaction with no feePayer / blockhash (the seller sets the fee payer to the buyer after the check): client -> [the transaction has no fee payer / recent blockhash set: who pays the fee, and how much, is unknown (set both to what you will sign)]"
   },
   {
    "id": "F1f.deprecated-request-units-fee-flagged",

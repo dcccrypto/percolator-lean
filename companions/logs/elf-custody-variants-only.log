@@ -1,0 +1,32 @@
+✔ [268/269] Built Companions.Variants.CustFirstLegOnly (1.8s)
+Build completed successfully (269 jobs).
+[lean-svm] Compiled Companions.Variants.CustFirstLegOnly.entrypoint (sBPF v3)
+  instructions : 6530 (helpers: 55)
+  .text size   : 52240 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2024 bytes (spills: 230)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 52576 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 234 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 52576 B, 0 unverified peephole rewrites)
+  output       : build/custody_firstlegonly.so
+7e19dac1f32de154aa394047cd167de40d57897da10b2df43d431b6e69460f65  build/custody_firstlegonly.so
+   52576
+✔ [268/269] Built Companions.Variants.CustPerLegMax (1.8s)
+Build completed successfully (269 jobs).
+[lean-svm] Compiled Companions.Variants.CustPerLegMax.entrypoint (sBPF v3)
+  instructions : 6523 (helpers: 55)
+  .text size   : 52184 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2024 bytes (spills: 228)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 52520 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 234 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 52520 B, 0 unverified peephole rewrites)
+  output       : build/custody_perlegmax.so
+1786376863c0ebb7edcc70c98493bdd1233d3c454b1f5665d16172079d945f6e  build/custody_perlegmax.so
+   52520

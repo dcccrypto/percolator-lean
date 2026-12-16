@@ -183,3 +183,19 @@ nopin 59077e7264b930b1 | main: CUSTODY E2E: 75 ok / 2 failed | findings: CUSTODY
 noupgauth 545c0f1698e58735 | main: CUSTODY E2E: 4 ok / 2 failed (fatal) | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v5): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v5): 14 ok / 0 failed | findings4: CUSTODY FINDINGS4 E2E (ABI v5): 15 ok / 0 failed | findings5: CUSTODY FINDINGS5 E2E (ABI v6): 19 ok / 0 failed | findings6: CUSTODY FINDINGS6 E2E: 25 ok / 0 failed
     FAIL CF0.non-upgrade-authority-cannot-pin: eve (not the custody upgrade authority) tries to pin a Core/Dex of her choice: LANDED, expected e
     FATAL Simulation failed. 
+firstlegonly 7e19dac1f32de154 | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v5): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v5): 14 ok / 0 failed | findings4: CUSTODY FINDINGS4 E2E (ABI v5): 15 ok / 0 failed | findings5: CUSTODY FINDINGS5 E2E (ABI v6): 19 ok / 0 failed | findings6: CUSTODY FINDINGS6 E2E: 25 ok / 0 failed | findings7: CUSTODY FINDINGS7 E2E: 4 ok / 0 failed | findings8: CUSTODY FINDINGS8 E2E: 13 ok / 7 failed
+    FAIL RS1.each-leg-under-sum-over-refused-997: 2 legs, costs 1001, 1501 (each <= maxValueDrop 1501), sum 2502 > 1501: LANDED (want 997)
+    FAIL RS2.sum-minus-1-refused-997: maxValueDrop = sum - 1 = 2501: refused 982
+    FAIL RS3.second-leg-alone-over-refused-997: K-drop only on leg 2 (cost 1501), maxValueDrop 1500: refused 982
+    FAIL RS4.second-leg-mark-1001-refused-997: leg 2 committed mark = mark + 1001, maxMarkMove 1000: refused 982
+    FAIL RS4d.second-leg-mark-minus-1001-refused-997: leg 2 committed mark = mark - 1001, maxMarkMove 1000: refused 982
+    FAIL RS5.second-leg-status-refused-997: leg 2 committed status flipped: refused 982
+    FAIL RS6.control-sum-equal-and-mark-1000-lands: maxValueDrop = sum 2502, leg 2 mark +1000: refused 982
+perlegmax 1786376863c0ebb7 | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v5): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v5): 14 ok / 0 failed | findings4: CUSTODY FINDINGS4 E2E (ABI v5): 15 ok / 0 failed | findings5: CUSTODY FINDINGS5 E2E (ABI v6): 19 ok / 0 failed | findings6: CUSTODY FINDINGS6 E2E: 25 ok / 0 failed | findings7: CUSTODY FINDINGS7 E2E: 4 ok / 0 failed | findings8: CUSTODY FINDINGS8 E2E: 13 ok / 7 failed
+    FAIL RS1.each-leg-under-sum-over-refused-997: 2 legs, costs 1001, 1501 (each <= maxValueDrop 1501), sum 2502 > 1501: LANDED (want 997)
+    FAIL RS2.sum-minus-1-refused-997: maxValueDrop = sum - 1 = 2501: refused 982
+    FAIL RS3.second-leg-alone-over-refused-997: K-drop only on leg 2 (cost 1501), maxValueDrop 1500: refused 982
+    FAIL RS4.second-leg-mark-1001-refused-997: leg 2 committed mark = mark + 1001, maxMarkMove 1000: refused 982
+    FAIL RS4d.second-leg-mark-minus-1001-refused-997: leg 2 committed mark = mark - 1001, maxMarkMove 1000: refused 982
+    FAIL RS5.second-leg-status-refused-997: leg 2 committed status flipped: refused 982
+    FAIL RS6.control-sum-equal-and-mark-1000-lands: maxValueDrop = sum 2502, leg 2 mark +1000: refused 982

@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+also dismiss tooth double intact multiply account upset critic photo pass day
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close 3bp7LYuYJ5TieqWtAKR4Dys1rHdCQc3Wbb86FHvveEgA
+=============================================================================
+Program Id: 6oLLzviktnuusvAqdjmeGHsrG4MEwF9jC2aJYXzYpRnJ
+
+Signature: 3EDX8uuNeDZMTkj624ZuYCgqkQduCN3GXnhfAQmhXihLg6NkxXs7mgS2F1ftAMvy1LNjqhHRmrLteZft1Vgr7Y2C
+

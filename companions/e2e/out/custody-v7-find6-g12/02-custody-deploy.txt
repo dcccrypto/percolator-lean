@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+merge boost mouse palm pulp exit large name access confirm armor emerge
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close AX7VEN1SDuLbrmMAs9i6WSPftAn1S78U5UKHEnc4HNj3
+=======================================================================
+Program Id: 7E34s6Mi3mu1VNq1Zywwc6LxeFE7umPdiXrysjXT4dFH
+
+Signature: 2eHN4WGeZsCubKgqAkfHAAGptGGLpRQUzmHnEKh3TpoQh3CB1kbNMnKrjA9yQGZKncJkZnBwZUeMxmjMZs5EbKLQ
+

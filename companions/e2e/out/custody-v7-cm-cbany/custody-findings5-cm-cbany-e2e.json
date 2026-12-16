@@ -1,6 +1,6 @@
 {
  "abi": 6,
- "custody": "29G818jVnuF8gbmXagwHfCs9fzu5dAj6kmoStN5ubxY2",
+ "custody": "5EqWdJVpCbA1NaUY25FRnhCe7XAEJARoWzBgqJao2HoV",
  "rows": [
   {
    "id": "F1a.buyer-fee-payer-huge-priority-flagged",
@@ -25,7 +25,7 @@
   {
    "id": "F1e.transaction-without-fee-payer-refused",
    "ok": true,
-   "detail": "an in-memory Transaction with no feePayer / blockhash (the seller sets the fee payer to the buyer after the check): client -> [the transaction has no fee payer / recent blockhash set: who pays the fee, and how much, cannot be judged (set both to what you will sign)]"
+   "detail": "an in-memory Transaction with no feePayer / blockhash (the seller sets the fee payer to the buyer after the check): client -> [the transaction has no fee payer / recent blockhash set: who pays the fee, and how much, is unknown (set both to what you will sign)]"
   },
   {
    "id": "F1f.deprecated-request-units-fee-flagged",
@@ -90,7 +90,7 @@
   {
    "id": "B1.insurance-authority-seller-flagged",
    "ok": true,
-   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market HC395Hu45a4nafvdnogHAmRhrYoCfW4R5oZugnfuo5St's insurance authority (can withdraw the backing of the position's PnL)]"
+   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 9JYhxDvzdv8p6nDk5nqKWdcmYZkVG8nvoBUBD8ctvcr's insurance authority (can withdraw the backing of the position's PnL)]"
   },
   {
    "id": "B2.snapshot-reports-backing",
