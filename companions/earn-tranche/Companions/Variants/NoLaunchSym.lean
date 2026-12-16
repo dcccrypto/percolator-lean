@@ -45,7 +45,7 @@ import LeanSVM.Token2022
 import Percolator.Layout
 import Percolator.PercolatorVault
 
-namespace Companions.Variants.PosNoRecheck
+namespace Companions.Variants.NoLaunchSym
 
 open LeanSVM
 open LeanSVM.Input
@@ -395,7 +395,7 @@ theorem batch_unlock_bound (launch pvDelay wd lastDep lockup : Nat) (h : lastDep
 /-- **Exit-time arithmetic (model only)**: if a ticket is requested at slot `r` while an earlier batch (launched at `l0 ≤ r`) is open,
     and the next batch launches by `U0 + W + 1`, then its unlock is `U1 ≤ r + 2*M + W + 1` with
     `M = max(max(pvDelay, wd), max(lockup, 1))`. The hypotheses are not guaranteed by the handlers: `CloseBatch` is refused at
-    expiry while the queue forfeits (1115), a launch needs its window, a spot Sync and symmetric NAV (1105, 1114, `posGate`),
+    expiry while the queue forfeits (1115), a launch needs its window, a spot Sync and symmetric NAV (1105, 1114),
     and PV's IM exit gate can refuse a payment. No completion time bound is claimed. -/
 theorem exit_time_bounded (r l0 U0 W M l1 U1 : Nat) (hl0 : l0 ≤ r) (hU0 : U0 ≤ l0 + M) (hl1 : l1 ≤ U0 + W + 1)
     (hU1 : U1 ≤ l1 + M) : U1 ≤ r + 2 * M + W + 1 := by
@@ -623,77 +623,13 @@ theorem stranger_pays_cap (snap : Bool) (live capLim live' : Nat) (h : strangerM
   obtain ⟨_, h1⟩ := h
   exact ⟨by omega, by omega⟩
 
-/-- **The posPnl launch gate (v6e, council r6 #1)**: `Sync(spot)`, and so every launch, needs symmetric NAV (`sym`:
-    `navDep == totCap`, no unrealised posPnl; PV's deposit rule PV:1299-1305) in every slot of the launch window but the
-    LAST one, and needs it in every slot when PV does not snapshot (`snap = false`, PV delay 0: a launched ticket is paid
-    PV's live value, so it would take posPnl the class price left out; self-attack R5-gain). With PV's snapshot the last
-    window slot (`slot % every = w - 1`), when the seniors are unimpaired at PV's withdrawal NAV (handleSync passes
-    `snap && nav ≥ claim` as `snap`; `healthy_senior_price`), launches at that NAV `totCap` even with posPnl unrealised: PV pays the
-    ticket at most its launch value (`snap_paid_le_launch`), so the exiter's part of the posPnl stays with the class,
-    as for a direct PV LP who withdraws (PV:1305). That slot recurs within any `every` consecutive slots when PV snapshots (`posGate_within`, model); this is a gate fact, not a launch time bound: other launch guards and PV delay 0 can still block (rows LP2a, LP2d). -/
-def posGate (sym snap : Bool) (slot every w : Nat) : Bool :=
-  sym || (snap && decide (0 < every) && decide (0 < w) && decide (slot % every = w - 1))
-
-/-- **Why the exception needs `nav ≥ claim` (self-attack v6e)**: then the senior class price at PV's withdrawal NAV equals
-    the price with any unrealised posPnl `p` counted, so a launch on an asymmetric sync prices seniors exactly as after the
-    posPnl is realised (only the juniors' price, and the seniors' bump, leave the posPnl out). -/
-theorem healthy_senior_price (nav C p : Nat) (h : C ≤ nav) : min nav C = min (nav + p) C := by
-  omega
-
-/-- An asymmetric (posPnl > 0) spot sync passes only with PV's snapshot and only in the window's last slot. -/
-theorem posGate_asym (snap : Bool) (slot every w : Nat) (h : posGate false snap slot every w = true) :
-    snap = true ∧ 0 < every ∧ 0 < w ∧ slot % every = w - 1 := by
-  unfold posGate at h
-  simp only [Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at h
-  exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
-
-theorem posGate_sym (snap : Bool) (slot every w : Nat) : posGate true snap slot every w = true := by
-  simp [posGate]
-
-/-- PV delay 0 (no snapshot): the gate is exactly `sym` (the residual: no time bound while posPnl is unrealised). -/
-theorem posGate_nosnap (sym : Bool) (slot every w : Nat) : posGate sym false slot every w = sym := by
-  cases sym <;> simp [posGate]
-
-/-- **Time bound (snapshot)**: from any slot `s0`, a slot that passes the gate with posPnl > 0 AND lies in the launch
-    window (`s % every < w`, LaunchBatch's 1105 rule) comes within `every` slots (InitTranche: `1 ≤ w < every`). -/
-theorem posGate_within (s0 every w : Nat) (he : 0 < every) (hw1 : 1 ≤ w) (hw : w ≤ every) :
-    ∃ s, s0 ≤ s ∧ s < s0 + every ∧ posGate false true s every w = true ∧ s % every < w := by
-  have hdm := Nat.div_add_mod s0 every
-  have hr := Nat.mod_lt s0 he
-  have hm : ∀ k, (every * k + (w - 1)) % every = w - 1 := fun k => by
-    rw [Nat.mul_add_mod]; exact Nat.mod_eq_of_lt (by omega)
-  have hg : ∀ k, posGate false true (every * k + (w - 1)) every w = true := fun k => by
-    simp only [posGate, hm, Bool.false_or, Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨he, by omega⟩, trivial⟩
-  generalize hq : s0 / every = q at *
-  generalize hrr : s0 % every = r at *
-  by_cases ht : r ≤ w - 1
-  · refine ⟨every * q + (w - 1), by omega, by omega, hg q, by rw [hm]; omega⟩
-  · refine ⟨every * (q + 1) + (w - 1), ?_, ?_, hg (q + 1), by rw [hm]; omega⟩
-    · rw [Nat.mul_add, Nat.mul_one]; omega
-    · rw [Nat.mul_add, Nat.mul_one]; omega
-
-/-- **With PV's snapshot a launched ticket is paid at most its launch value, at ANY later price** (`T'`, `cap'`): PV pays
-    `min(x*cap'/T', x*E/P)` (PV:894-905) and fixed `E = floor(P*cap/T)` at the launch's request (PV:1611), where `cap`
-    is PV's withdrawal NAV of the launch slot (no posPnl). So posPnl realised after the launch does not raise the ticket's payout above its launch value (model: `snap_paid_le_launch`; handler: rows LP1d, LP1e). -/
-theorem snap_paid_le_launch (v T cap T' cap' P : Nat) (hT : 0 < T) (hcap : 0 < cap) (hP : 0 < P) :
-    pvPayNat true (pvSharesFor v T cap) T' cap' P (P * cap / T) ≤ v := by
-  unfold pvPayNat
-  simp only [ite_true]
-  generalize hb : pvSharesFor v T cap = b
-  have hv : b * cap / T ≤ v := hb ▸ ticket_value_le_claim v T cap hT hcap
-  generalize hE : P * cap / T = E
-  have h1 : E * T ≤ P * cap := hE ▸ Nat.div_mul_le_self _ _
-  have h2 : b * E / P * P ≤ b * E := Nat.div_mul_le_self _ _
-  have h3 : b * E / P * T * P ≤ b * cap * P := by
-    calc b * E / P * T * P = (b * E / P * P) * T := by rw [Nat.mul_assoc, Nat.mul_comm T P, ← Nat.mul_assoc]
-      _ ≤ (b * E) * T := Nat.mul_le_mul_right _ h2
-      _ = b * (E * T) := by rw [Nat.mul_assoc]
-      _ ≤ b * (P * cap) := Nat.mul_le_mul_left _ h1
-      _ = b * cap * P := by rw [Nat.mul_comm P cap, Nat.mul_assoc]
-  have h4 : b * E / P * T ≤ b * cap := Nat.le_of_mul_le_mul_right h3 hP
-  have h5 : b * E / P ≤ b * cap / T := (Nat.le_div_iff_mul_le hT).mpr h4
-  exact Nat.le_trans (Nat.min_le_right _ _) (Nat.le_trans h5 hv)
+/- **The posPnl launch rule (v6f, PROD-023 after council r7)**: `Sync(spot)` AND `LaunchBatch` each need symmetric NAV
+    (`navDep == totCap`: no unrealised posPnl; PV's deposit rule PV:1299-1305) in every slot, at every PV delay (1114).
+    v6e let the window's last slot launch with posPnl unrealised; council r7 showed two value moves from that (the
+    juniors' posPnl to outside PV LPs; a senior paid above its launch claim after an expiry close and a relaunch), so it
+    was reverted to v6d's Sync rule. v6f adds the same check in LaunchBatch: posPnl that appears after a separate
+    symmetric Sync(spot) in the same slot (r7 #7, A4) is refused too. Cost: no launch while posPnl is unrealised, with
+    no time bound. Handler evidence only (e2e rows); no theorem covers this rule. -/
 
 /-- **CompleteExit's payout gate (v6d; PORT-B + self-attack 2 dust freeze)**: a burn must pay at least 1 atom, EXCEPT a
     whole dust ticket under PV's snapshot cap (`capLim = 0`): PV pays it 0 at any later price (PV:894-905), and PV
@@ -1445,7 +1381,7 @@ namespace TErr
   def groupOpen      : UInt64 := 1111 -- v6: LaunchBatch before every ticket of the last groups is materialised
   def extNotFinal    : UInt64 := 1112 -- v6: ClaimSettled before the settled cash is final
   def notExt         : UInt64 := 1113 -- v6: ClaimSettled with no settled batch, Sweep with no OPEN (not final) one
-  def notAligned     : UInt64 := 1114 -- v6: LaunchBatch without a spot-aligned Sync in the same slot (v6b: Sync(spot) also needs posPnl = 0; v6e: except with PV's snapshot in the window's last slot, `posGate`)
+  def notAligned     : UInt64 := 1114 -- v6: LaunchBatch without a spot-aligned Sync in the same slot (v6b: Sync(spot) needs posPnl = 0; v6f: LaunchBatch too, every slot)
   def forfeitOpen    : UInt64 := 1115 -- v6: CloseBatch at expiry while the open queue forfeits to the classes
 end TErr
 
@@ -1521,8 +1457,7 @@ namespace CfgOff
   def spotSlot        : UInt64 := 720 -- u64 last slot a Sync saw every open leg's mark equal its live feed
   def grpJFill        : UInt64 := 728 -- u64 v6b: launched junior shares of the junior group not yet materialised
   def jBack           : UInt64 := 736 -- u64 v6b: escrowed junior shares of a partially launched group owed back
-  def spotAsym        : UInt64 := 744 -- u64 v6e: 1 = the Sync(spot) of `spotSlot` passed with posPnl > 0 (`posGate` exception)
-  def reserved0       : UInt64 := 752
+  def reserved0       : UInt64 := 744
 end CfgOff
 
 namespace TktOff
@@ -1550,7 +1485,7 @@ namespace PinsOff
 end PinsOff
 
 theorem tranche_layout_sizes_valid :
-    CfgOff.cashTok + 32 ≤ CfgOff.spotSlot ∧ CfgOff.reserved0 + 16 ≤ CfgOff.size ∧ CfgOff.jBack + 8 ≤ CfgOff.spotAsym ∧ CfgOff.spotAsym + 8 ≤ CfgOff.reserved0 ∧ CfgOff.size % 8 == 0 ∧
+    CfgOff.cashTok + 32 ≤ CfgOff.spotSlot ∧ CfgOff.reserved0 + 24 ≤ CfgOff.size ∧ CfgOff.jBack + 8 ≤ CfgOff.reserved0 ∧ CfgOff.size % 8 == 0 ∧
     TktOff.back + 8 ≤ TktOff.size ∧ TktOff.size % 8 == 0 ∧
     PinsOff.pvProg + 32 ≤ PinsOff.size ∧ PinsOff.size % 8 == 0 := by
   decide
@@ -1800,29 +1735,6 @@ theorem navU_spec (R B cap T n : UInt64) (st st' : SvmState) (hsp : 8 ≤ st.sta
   · simp only [hT] at hr
     obtain ⟨_, hq, -, -⟩ := mulDiv64_ok_spec _ _ _ _ _ _ hsp hr
     unfold navNat; rw [hq, hsub]
-
-/-- `posGate` on UInt64 (the `Sync(spot)` rule, v6e). -/
-def posGateU (sym snap : Bool) (slot every w : UInt64) : Bool :=
-  sym || (snap && every > 0 && w > 0 && slot % every == w - 1)
-
-theorem posGateU_spec (sym snap : Bool) (slot every w : UInt64) :
-    posGateU sym snap slot every w = posGate sym snap slot.toNat every.toNat w.toNat := by
-  unfold posGateU posGate
-  have h1 : decide (every > 0) = decide (0 < every.toNat) := by simp [UInt64.lt_iff_toNat_lt]
-  have h2 : decide (w > 0) = decide (0 < w.toNat) := by simp [UInt64.lt_iff_toNat_lt]
-  rw [h1, h2]
-  by_cases hw : 0 < w.toNat
-  · have hle : (1 : UInt64) ≤ w := UInt64.le_iff_toNat_le.mpr (by simp; omega)
-    have e : (w - 1).toNat = w.toNat - 1 := by rw [UInt64.toNat_sub_of_le _ _ hle]; rfl
-    have h3 : (slot % every == w - 1) = decide (slot.toNat % every.toNat = w.toNat - 1) := by
-      rw [← e, ← UInt64.toNat_mod]
-      cases h : slot % every == w - 1
-      · have : slot % every ≠ w - 1 := by simpa using h
-        exact (decide_eq_false (fun hh => this (UInt64.toNat_inj.mp hh))).symm
-      · have : slot % every = w - 1 := by simpa using h
-        simp [this]
-    rw [h3]
-  · simp [hw]
 
 /-- `strangerMayPay` on UInt64 (the CompleteExit signer rule). -/
 def strangerMayPayU (snap : Bool) (live capLim : UInt64) : Bool :=
@@ -2299,8 +2211,7 @@ def handleInitTranche (input : Ptr) : SolanaM Unit := do
     live supply, reconciles an external settle of the queue (`checkPvState`), runs Toly's `loadFreshPvNav` (the open legs must be
     refreshed in this slot) and crystallises the gain above the high-water mark. Ix data: `[2]` or `[2, 1]` (spot:
     v6, PV's withdraw spot rule `pvCheckDepositSpotAligned` (PV:852) on the open legs, whose `ammCtx` and one live feed
-    per market follow the markets; records `spotSlot`, which `LaunchBatch` needs; posPnl must be 0 except with PV's
-    snapshot in the launch window's last slot, `posGate`, v6e). -/
+    per market follow the markets; records `spotSlot`, which `LaunchBatch` needs; posPnl must be 0, 1114). -/
 def handleSync (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 7) Err.notEnoughAccountKeys
@@ -2329,18 +2240,10 @@ def handleSync (input : Ptr) : SolanaM Unit := do
     else pure (n - 7)
   let sym ← freshNavSym (AccountView.dataPtr vault) vaultPfl percProg k slot 2
   if spot then
-    -- the posPnl gate (`posGate`, v6e, council r6 #1): no unsettled `posPnl` (PV's deposit rule PV:1299-1305), except
-    -- with PV's snapshot in the launch window's last slot (`snap_paid_le_launch`; at PV delay 0 a launched ticket is
-    -- paid live value and would keep a gain the class price did not include: self-attack R5-gain, so no exception)
-    -- self-attack v6e: the exception also needs the seniors unimpaired at PV's withdrawal NAV (`nav >= claim`), else a
-    -- last-slot launch would price seniors as impaired while the unrealised posPnl covers the claim (`healthy_senior_price`)
-    let snapPv := (← loadU64 (AccountView.dataPtr vault) PercolatorVault.PvOff.withdrawDelaySlots) > 0
-    let navS ← poolNav cData (AccountView.dataPtr vault) (AccountView.dataPtr receipt) (AccountView.dataPtr vaultPfl)
-    syncCfg cData navS
-    let healthy := navS >= (← loadU64 cData CfgOff.seniorClaim)
-    SolanaM.require (posGateU sym (snapPv && healthy) slot (← loadU64 cData CfgOff.launchEvery)
-      (← loadU64 cData CfgOff.launchWindow)) TErr.notAligned
-    storeU64 cData CfgOff.spotAsym (if sym then 0 else 1)
+    -- the launch prices like a PV deposit (PV:1299-1305, Issue #121): no unsettled `posPnl`, in every slot and at every
+    -- PV delay (v6d rule, restored by PROD-023 after council r7: a launch with posPnl unrealised moved value to outside
+    -- PV LPs and, after an expiry close and a relaunch, to the exiter; lanes/lean-earn-fix7/ROOTCAUSE.md)
+    SolanaM.require sym TErr.notAligned
     let mktStart ← if n > 7 then AccountView.nextCursor percProg else pure 0
     let mCtx ← stackAlloc 24
     storeU64 mCtx 0  mktStart
@@ -2782,13 +2685,13 @@ def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   -- PV's spot rule for an exit (PV:852, the rule of PV's own `WithdrawVault`): a `Sync` of THIS slot saw every open
   -- leg's mark equal its live feed (`spotSlot`; send `[Sync(spot), LaunchBatch]` in one transaction)
   SolanaM.require ((← loadU64 cData CfgOff.spotSlot) == slot) TErr.notAligned
+  -- v6f (council r7 #7, A4): no unrealised posPnl at THIS instruction either, at every PV delay. Without it, posPnl
+  -- that appears after a separate symmetric Sync(spot) in the same slot would be left out of the class price, which is
+  -- the value move of both r7 vetoes (lanes/lean-earn-fix7/ROOTCAUSE.md). Markets: accounts 9.. (`n - 9`).
+  -- (mutant: v6d, no posPnl re-check at the launch)
   -- the class prices of this slot (the PV request CPI below re-checks that the legs are fresh, mode 2)
   let nav0 ← poolNav cData vData rData pData
   syncCfg cData nav0
-  -- v6e: a launch on an asymmetric spot sync (posPnl > 0) needs the seniors unimpaired at this slot's NAV too (a loss
-  -- realised between a separate Sync and this instruction in the same slot cannot make it price seniors as impaired)
-  if (← loadU64 cData CfgOff.spotAsym) != 0 then
-    pure () -- (mutant: no same-slot re-check)
   let totSh ← loadU64 vData PercolatorVault.PvOff.totalShares
   let cap ← checkedAdd64 (← loadU64 pData PflOff.capital) (← loadU64 pData PflOff.totalLockedMm)
   let recSh ← loadU64 rData PercolatorVault.PvRecOff.shares
@@ -3168,4 +3071,4 @@ def dispatch (input : Ptr) : SolanaM Unit := do
 def entrypoint (input : Ptr) (s : SvmState) : UInt64 × SvmState :=
   SolanaM.runEntry (dispatch input) s
 
-end Companions.Variants.PosNoRecheck
+end Companions.Variants.NoLaunchSym

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test-only one-check mutants of the HEAD Companions/EarnTranche.lean (v6e, lane lean-earn-fix6; v6 lane lean-earn-fix5, council r5 G5):
+# Test-only one-check mutants of the HEAD Companions/EarnTranche.lean (v6f, lane lean-earn-fix7; v6e lane lean-earn-fix6; v6 lane lean-earn-fix5, council r5 G5):
 # every guard the v6 handlers rely on, each removed or weakened ONE at a time; the row it must turn RED is named (rows in
 # e2e/tranche-r5-e2e.ts unless another file is given). Never deployed outside the local simnet. ELFs: build/t6_<name>.so.
 # The v5 set (built from the r5-reviewed source) is make-variants-v5.sh; its .so files stay as the r5 evidence.
@@ -66,12 +66,9 @@ variant('DepCoverNoPend', [("    let vj ← if pj > 0 && pj < sj then pure (vj0 
 variant('NoBackCheck', [("  -- v6b: a partially launched junior ticket is materialised by op 11 first (its rest is minted back there)\n  SolanaM.require ((← loadU64 t TktOff.back) == 0) TErr.groupOpen\n  let b ← loadU64 t TktOff.pvShares\n", "  let b ← loadU64 t TktOff.pvShares -- (mutant: complete leaves the rest unminted)\n")])  # V6.X5e
 variant('NoBackMint', [("    storeU64 cData CfgOff.jBack (← checkedSub64 (← loadU64 cData CfgOff.jBack) back)\n    storeU64 t TktOff.back 0\n    tokenMintToSigned tokProg shareMint ownerTok pda back TAG_ETRN (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.pdaBump)\n", "    storeU64 t TktOff.back 0 -- (mutant: the rest is not minted back)\n")])  # V6.X5b
 variant('NoDustBurn', [("  SolanaM.require (completeGateU snap live capLim (x == b)) TErr.exitTooSmall\n", "  SolanaM.require (expected > 0) TErr.exitTooSmall -- (mutant: v6c gate, dust freezes the batch)\n")])  # V6.DF
-# --- v6e (lane lean-earn-fix6, council r6 #1): the posPnl gate, killed on the leg bed (e2e/tranche-r6-e2e.ts)
-variant('UPosPnl', [('    SolanaM.require (posGateU sym (snapPv && healthy) slot (← loadU64 cData CfgOff.launchEvery)\n      (← loadU64 cData CfgOff.launchWindow)) TErr.notAligned\n', "    let _ := (sym, snapPv, healthy) -- (mutant: posPnl gate removed)\n")])  # LP1b / LP2a
-variant('PosNoSnap', [("posGateU sym (snapPv && healthy) slot", "posGateU sym healthy slot")])  # LP2a (R5-gain back at PV delay 0)
-variant('PosAnySlot', [('    SolanaM.require (posGateU sym (snapPv && healthy) slot (← loadU64 cData CfgOff.launchEvery)\n      (← loadU64 cData CfgOff.launchWindow)) TErr.notAligned\n', "    SolanaM.require (sym || (snapPv && healthy)) TErr.notAligned -- (mutant: exception in every window slot)\n")])  # LP1b
-variant('PosNoHealthy', [("posGateU sym (snapPv && healthy) slot", "posGateU sym snapPv slot")])  # LP3a (impaired-looking seniors)
-variant('PosNoRecheck', [("    SolanaM.require (nav0 >= (← loadU64 cData CfgOff.seniorClaim)) TErr.notAligned\n", "    pure () -- (mutant: no same-slot re-check)\n")])  # LP3b
+# --- v6f (lane lean-earn-fix7, PROD-023 after council r7): posPnl = 0 at Sync(spot) and at LaunchBatch (leg bed, e2e/tranche-r6-e2e.ts / tranche-r7-e2e.ts)
+variant('UPosPnl', [("    SolanaM.require sym TErr.notAligned\n", "    let _ := sym -- (mutant: Sync(spot) with posPnl)\n")])  # LP3d (Sync alone)
+variant('NoLaunchSym', [("  SolanaM.require (← freshNavSym vData vaultPfl percProg (n - 9) slot 2) TErr.notAligned\n", "  -- (mutant: v6d, no posPnl re-check at the launch)\n")])  # V4a (A4), LP3b
 # --- UNREACH: fail-closed assertions behind a theorem or PV's exact arithmetic (reason in RESULT.md)
 variant('UNavDrop', [("  SolanaM.require (navEnd <= nav0 && nav0 - navEnd <= (← checkedAdd64 vS vJ)) TErr.navMismatch\n", "  -- (mutant)\n")])
 variant('ULastShare', [("  SolanaM.require (tkt < recSh) TErr.lastPvShare\n", "  -- (mutant)\n")])

@@ -6,17 +6,18 @@
  * posPnl is not yet realised (the loser has not paid in). Realising it (`realise`) moves X into the Portfolio capital,
  * the Dex totals and the SPL vault (the flat.ts `moveCap` fixture), then clears the leg. Fixture, like `moveCap`.
  *  LP0  the fixture: PV refuses a deposit (Issue #121 rule) while the leg holds posPnl; Sync without spot lands.
- *  LP1  PV delay 6 (snapshot): Sync(spot)+LaunchBatch with posPnl > 0 is refused 1114 in an early window slot (LP1b),
- *       lands in the window's LAST slot (LP1a; RED on the r6-reviewed ELF 2b2933ab: 1114 there), moves no value (LP1c),
- *       and after the posPnl is realised each exiter is paid at most its launch value while the stayers keep the posPnl
- *       (LP1d/LP1e; theorem `snap_paid_le_launch`).
+ *  v6f (lane lean-earn-fix7, PROD-023 after council r7): the v6e last-slot exception is reverted. Every row below now
+ *  expects 1114 while posPnl is unrealised, in every slot and at every PV delay (Sync(spot) AND LaunchBatch check it).
+ *  LP1  PV delay 6 (snapshot): Sync(spot)+LaunchBatch with posPnl > 0 is refused 1114 in an early window slot (LP1b)
+ *       and in the window's LAST slot (LP1a; v6e landed there: RED on c45e67ed). Once the posPnl is realised the launch
+ *       lands and moves no value between holders (LP1c), each exiter is paid its launch value (LP1d), and the stayers
+ *       keep their value (LP1e: no forfeit, nothing left out of the launch price).
  *  LP3  PV delay 6, seniors impaired at PV's withdrawal NAV only because of the unrealised posPnl (a realised loss of
- *       500, posPnl +500; claim 1600): the last-slot exception is refused (LP3a, 1114; self-attack v6e: it would price
- *       the seniors as impaired), and once the posPnl is realised the launch prices Alice's senior ticket at the claim
- *       (LP3c). LP3b: LaunchBatch re-checks `nav >= claim` on an asymmetric spot sync of the same slot (fixture: cfg
- *       spotSlot / spotAsym patched as such a Sync leaves them, then LaunchBatch alone in that slot: 1114). LP3d: Sync(spot)
- *       alone in the last slot is refused 1114 by Sync's own `nav >= claim` term.
- *  LP2  PV delay 0 (no snapshot): refused 1114 in an early and in the last window slot (LP2a; every slot: theorem `posGate_nosnap`; the exact residual: no time
+ *       500, posPnl +500; claim 1600): refused 1114 in the last slot (LP3a); Sync(spot) alone is refused 1114 (LP3d);
+ *       LaunchBatch alone on the state a symmetric Sync(spot) of the slot leaves (spotSlot = slot), with posPnl > 0, is
+ *       refused 1114 by LaunchBatch's own posPnl check (LP3b, v6f); once the posPnl is realised the launch prices Alice's
+ *       senior ticket at the claim (LP3c).
+ *  LP2  PV delay 0 (no snapshot): refused 1114 in an early and in the last window slot (LP2a; the residual: no time
  *       bound while posPnl is unrealised); a senior may still cancel (LP2b, escrow back exactly), a junior may not
  *       without a skip (LP2c, 1108); once the posPnl is realised the launch lands (LP2d).
  */
@@ -35,7 +36,8 @@ const code = (x: { landed: boolean; code: string }) => (x.landed ? "landed" : x.
 const eq = (x: bigint, y: bigint, tol: bigint) => (x > y ? x - y : y - x) <= tol;
 
 // Portfolio layout (Toly's Layout.lean): header 144 B, legs of 104 B; leg: active @0, side @1, posPnl @64; legCount @4
-const CFG_SPOTSLOT = 720, CFG_SPOTASYM = 744;
+// 744: v6e's spotAsym (reserved in v6d/v6f); the LP3b fixture sets it so the same row runs on v6e's re-check
+const CFG_SPOTSLOT = 720, CFG_SPOTASYM_V6E = 744;
 const LEG0 = 144, LEG_ACTIVE = 0, LEG_SIDE = 1, LEG_POSPNL = 64, PFL_LEGCOUNT = 4;
 async function setLeg(b: F6.Bed6, posPnl: bigint) {
   await patchAccount(b.pfl, (x) => {
@@ -89,19 +91,23 @@ async function main() {
   }
 
   if (want("LP1")) {
-    const { b, hs, Carol, Bob, Alice, qa, qb } = await setup(F6.PVD);
+    const { b, hs, Alice, Bob, qa, qb } = await setup(F6.PVD);
     await setLeg(b, X);
     // LP1b: an early window slot (not the last) with posPnl > 0
     const e = await launchAt(b, 1n, 3);
     check("LP1b.snapshot-early-window-slot-refused", !e.landed && all1114(e), `slot%LE 1: [${e.tries.join(" ")}]`);
-    const w0 = await F6.world6(b, hs);
+    // LP1a (v6f): the window's last slot is refused too (v6e's exception reverted)
     const l = await launchAt(b, last, 6);
     const c0 = await F6.cfgOf(b);
-    check("LP1a.snapshot-last-window-slot-launches-with-posPnl", l.landed && c0.batchActive === 1n && c0.pendS === 0n && c0.pendJ === 0n && c0.tktPv > 0n && c0.batchLaunchSlot % F6.LE === last,
-      `slot%LE ${last}: ${code(l)} [${l.tries.join(" ")}]; batchActive ${c0.batchActive} tktPv ${c0.tktPv} launch slot%LE ${c0.batchLaunchSlot % F6.LE}`);
-    if (!l.landed) { out.LP1 = `launch ${l.code}`; } else {
+    check("LP1a.snapshot-last-window-slot-refused-with-posPnl", !l.landed && all1114(l) && c0.batchActive === 0n,
+      `slot%LE ${last}: ${code(l)} [${l.tries.join(" ")}]; batchActive ${c0.batchActive}`);
+    if (l.landed) { out.LP1 = `launched with posPnl (v6e behaviour)`; } else {
+      await realise(b, X);
+      const w0 = await F6.world6(b, hs);
+      const l2 = await F6.launch(b);
+      const c1 = await F6.cfgOf(b);
       const w1 = await F6.world6(b, hs);
-      check("LP1c.posPnl-launch-moves-no-value-between-holders", hs.every((h) => eq(w1.vals.get(h.name)! - w0.vals.get(h.name)!, 0n, 3n * MU)), F6.deltas(w0, w1, hs));
+      check("LP1c.realised-launch-moves-no-value-between-holders", l2.landed && hs.every((h) => eq(w1.vals.get(h.name)! - w0.vals.get(h.name)!, 0n, 3n * MU)), `launch ${code(l2)}; ${F6.deltas(w0, w1, hs)}`);
       const launchVal: Record<string, bigint> = {}, xs: Record<string, bigint> = {}, tShares: Record<string, bigint> = {};
       for (const [h, q] of [[Alice, qa], [Bob, qb]] as [H, typeof qa][]) {
         const m = await tryTx([F6.materializeIx(b, q.kp.publicKey, h)], []);
@@ -109,11 +115,8 @@ async function main() {
         launchVal[h.name] = tk.claim; xs[h.name] = tk.pvShares; tShares[h.name] = tk.shares;
         if (!m.landed) say(`materialize ${h.name} ${m.code}`);
       }
-      // the posPnl is realised after the launch: PV's live value of the queue rises above its snapshot cap
       const w1m = await F6.world6(b, hs);
-      await realise(b, X);
-      const w2 = await F6.world6(b, hs);
-      await F6.waitSlot(c0.batchUnlock + 1n);
+      await F6.waitSlot(c1.batchUnlock + 1n);
       const paid: Record<string, bigint> = {}, ok: Record<string, boolean> = {};
       for (const [h, q] of [[Alice, qa], [Bob, qb]] as [H, typeof qa][]) {
         const pre = await tokBal(h.usdc);
@@ -121,21 +124,11 @@ async function main() {
         paid[h.name] = (await tokBal(h.usdc)) - pre; ok[h.name] = x.landed;
         if (!x.landed) say(`complete ${h.name} ${x.code}`);
       }
-      check("LP1d.exiters-paid-at-most-the-launch-value", ["Alice", "Bob"].every((n) => ok[n] && paid[n] > 0n && paid[n] <= launchVal[n]),
-        `Alice paid ${paid.Alice} <= launch value ${launchVal.Alice} (x ${xs.Alice}); Bob paid ${paid.Bob} <= launch value ${launchVal.Bob} (x ${xs.Bob})`);
-      // who got the realised posPnl: the class holders (Carol, and Alice's and Bob's remaining shares), not the tickets
-      const gain = hs.reduce((a, h) => a + (w2.vals.get(h.name)! - w1m.vals.get(h.name)!), 0n);
-      const tGain = hs.reduce((a, h) => a + (w2.parts.get(h.name)!.tv - w1m.parts.get(h.name)!.tv), 0n);
-      const own = (X * MU * w2.R) / w2.T;
-      check("LP1e.stayers-keep-the-posPnl", tGain <= 2n * MU && eq(gain, own, 2n * MU + own / 10000n),
-        `realised ${fmt(X * MU)}: tranche part ${fmt(own)}; holders +${fmt(gain)} (tickets ${fmt(tGain)}); Carol +${fmt(w2.vals.get("Carol")! - w1m.vals.get("Carol")!)}`);
-      // the exiters' forfeit: their ticket shares at the per-share class gain the stayers got (no value moves at launch)
-      const sS = await tokBal(Carol.tok[Class.senior]), sJ = await tokBal(Bob.tok[Class.junior]);
-      const perS = (w2.parts.get("Carol")!.sv - w1m.parts.get("Carol")!.sv) / (sS === 0n ? 1n : sS), perJ = (w2.parts.get("Bob")!.jv - w1m.parts.get("Bob")!.jv) / (sJ === 0n ? 1n : sJ);
-      const fA = perS * tShares.Alice, fB = perJ * tShares.Bob;
-      say(`LP1 forfeit: Alice ${fmt(fA)} USDC (${tShares.Alice} senior shares), Bob ${fmt(fB)} USDC (${tShares.Bob} junior shares) of the ${fmt(X * MU)} posPnl; deltas ${F6.deltas(w1m, w2, hs)}`);
-      out.LP1forfeit = `Alice ${fmt(fA)} Bob ${fmt(fB)}`;
-      out.LP1 = `paid A ${paid.Alice}/${launchVal.Alice} B ${paid.Bob}/${launchVal.Bob}; gain ${fmt(gain)} tickets ${fmt(tGain)}`;
+      check("LP1d.exiters-paid-the-launch-value", ["Alice", "Bob"].every((n) => ok[n] && paid[n] > 0n && paid[n] <= launchVal[n] && launchVal[n] - paid[n] <= 2n),
+        `Alice paid ${paid.Alice} / launch value ${launchVal.Alice} (x ${xs.Alice}, ${tShares.Alice} sh); Bob paid ${paid.Bob} / launch value ${launchVal.Bob} (x ${xs.Bob}, ${tShares.Bob} sh)`);
+      const w2 = await F6.world6(b, hs);
+      check("LP1e.stayers-keep-their-value", hs.every((h) => eq(w2.vals.get(h.name)!, w1m.vals.get(h.name)!, 2n * MU)), F6.deltas(w1m, w2, hs));
+      out.LP1 = `refused with posPnl; after realising: paid A ${paid.Alice}/${launchVal.Alice} B ${paid.Bob}/${launchVal.Bob}`;
     }
   }
 
@@ -147,20 +140,20 @@ async function main() {
     const e = await launchAt(b, last, 3);
     check("LP3a.impaired-looking-seniors-no-last-slot-exception", !e.landed && all1114(e) && w0.nav < c0.seniorClaim,
       `nav ${w0.nav} < claim ${c0.seniorClaim}, posPnl ${L}: last slot [${e.tries.join(" ")}]`);
-    // LP3d: Sync(spot) alone in the last slot is refused too (Sync's own `nav >= claim` term, not only LaunchBatch's re-check)
+    // LP3d: Sync(spot) alone in the last slot is refused too (Sync's own posPnl rule, not only LaunchBatch's)
     const so = await launchAt(b, last, 3, true);
     check("LP3d.sync-alone-refused-on-impaired-looking-seniors", !so.landed && all1114(so), `Sync(spot) alone, last slot: [${so.tries.join(" ")}]`);
-    // LP3b: the state a Sync(spot) of slot s leaves with posPnl > 0 (spotSlot = s, spotAsym = 1), then LaunchBatch alone in s
+    // LP3b: the state a symmetric Sync(spot) of slot s leaves (spotSlot = s) with posPnl > 0 (it appeared after the Sync), then LaunchBatch alone in s
     const tries: string[] = []; let landed = false;
     for (let p = 0; p < 4 && !landed; p++) {
       let s0 = await slotNow(); let target = s0 + 3n; while (target % F6.LE !== last) target++;
-      await patchAccount(b.cfg, (x) => { x.writeBigUInt64LE(target, CFG_SPOTSLOT); x.writeBigUInt64LE(1n, CFG_SPOTASYM); });
+      await patchAccount(b.cfg, (x) => { x.writeBigUInt64LE(target, CFG_SPOTSLOT); x.writeBigUInt64LE(1n, CFG_SPOTASYM_V6E); });
       for (let i = 0; i < 2000; i++) { if ((await slotNow()) >= target) break; await new Promise((r) => setTimeout(r, 10)); }
       const sNow = await slotNow();
       const t = await tryTx([F6.launchIx(b)], []); tries.push(`${sNow - target}:${code(t)}`); landed = t.landed;
     }
-    check("LP3b.launch-rechecks-unimpaired-on-an-asymmetric-sync", !landed && tries.every((t) => t.endsWith(":1114")), `LaunchBatch alone at the patched spot slot: [${tries.join(" ")}]`);
-    await patchAccount(b.cfg, (x) => { x.writeBigUInt64LE(0n, CFG_SPOTSLOT); x.writeBigUInt64LE(0n, CFG_SPOTASYM); });
+    check("LP3b.launch-rechecks-posPnl-after-a-spot-sync", !landed && tries.every((t) => t.endsWith(":1114")), `LaunchBatch alone at the patched spot slot: [${tries.join(" ")}]`);
+    await patchAccount(b.cfg, (x) => { x.writeBigUInt64LE(0n, CFG_SPOTSLOT); x.writeBigUInt64LE(0n, CFG_SPOTASYM_V6E); });
     await realise(b, L);
     const l = await F6.launch(b);
     await tryTx([F6.materializeIx(b, qa.kp.publicKey, Alice)], []);
