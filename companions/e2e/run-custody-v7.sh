@@ -41,15 +41,17 @@ suites() { # SO LABEL
   line $l
 }
 fails() { local o=out/custody-v7; grep -h "^FAIL\|^FATAL" $o-$1/03-custody-e2e.txt $o-find-$1/03-custody-findings-e2e.txt $o-find2-$1/03-custody-findings2-e2e.txt $o-find3-$1/03-custody-findings3-e2e.txt $o-find4-$1/03-custody-findings4-e2e.txt $o-find5-$1/03-custody-findings5-e2e.txt $o-find6-$1/03-custody-findings6-e2e.txt $o-find7-$1/03-custody-findings7-e2e.txt $o-find8-$1/03-custody-findings8-e2e.txt $o-find9-$1/03-custody-findings9-e2e.txt 2>/dev/null | cut -c1-140 | sed 's/^/    /'; }
-unit() { # LABEL CLIENT
+unit() { # LABEL CLIENT [ELF]
+  # council lean-custody-r10 note 6: both unit logs name the ELF of the GREEN run they belong to (the unit suites are offline:
+  # they test the client and do not load the ELF)
   mkdir -p out/custody-v7-unit-$1
-  { echo "client: ${2:-../client/custody.js} sha256 $(shasum -a 256 $(echo ${2:-../client/custody.js} | sed 's/\.js$/.ts/') | cut -c1-64); unit5 $(shasum -a 256 custody-client5-unit.ts | cut -c1-64); unit6 $(shasum -a 256 custody-client6-unit.ts | cut -c1-64)"
-    CUSTODY_CLIENT=$2 $TSX custody-client6-unit.ts; } > out/custody-v7-unit-$1/unit6.txt 2>&1
-  [ -z "$2" ] && $TSX custody-client5-unit.ts > out/custody-v7-unit-$1/unit5.txt 2>&1
+  local hdr="client: ${2:-../client/custody.js} sha256 $(shasum -a 256 $(echo ${2:-../client/custody.js} | sed 's/\.js$/.ts/') | cut -c1-64); unit5 $(shasum -a 256 custody-client5-unit.ts | cut -c1-64); unit6 $(shasum -a 256 custody-client6-unit.ts | cut -c1-64)${3:+; elf $(shasum -a 256 $3 | cut -c1-64)}"
+  { echo "$hdr"; CUSTODY_CLIENT=$2 $TSX custody-client6-unit.ts; } > out/custody-v7-unit-$1/unit6.txt 2>&1
+  [ -z "$2" ] && { echo "$hdr"; $TSX custody-client5-unit.ts; } > out/custody-v7-unit-$1/unit5.txt 2>&1
   echo "unit6: $(tail -1 out/custody-v7-unit-$1/unit6.txt)$( [ -z "$2" ] && echo " | unit5: $(tail -1 out/custody-v7-unit-$1/unit5.txt)")"
 }
 case "$1" in
-  green) so=$C/build/position_custody.so; echo "$2 $(shasum -a 256 $so | cut -c1-16) | $(suites $so $2) | $(unit $2)" | tee -a out/custody-v7-green-summary.txt; fails $2 ;;
+  green) so=$C/build/position_custody.so; echo "$2 $(shasum -a 256 $so | cut -c1-16) | $(suites $so $2) | $(unit $2 "" $so)" | tee -a out/custody-v7-green-summary.txt; fails $2 ;;
   reviewed) so=$C/build/position_custody_dcf1f408.so
     ( RPC_PORT=$((PB+60)) TEST=custody-findings6-e2e.ts CUSTODY_CLIENT=./legacy/custody-v6.js CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$2 > /dev/null 2>&1 )
     echo "$2 $(shasum -a 256 $so | cut -c1-16) | findings6 (reviewed client): $(last out/custody-v7-find6-$2/03-custody-findings6-e2e.txt 'FINDINGS6 E2E') | $(unit $2 ./legacy/custody-v6.js)" | tee -a out/custody-v7-reviewed-summary.txt

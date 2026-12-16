@@ -2,11 +2,13 @@
  * Custody findings8 (lane lean-custody-fix8, council lean-custody-r8): the rows that the v7.2 claims cite, on the head ELF (071321fc,
  * unchanged since v7). A row is "ok" when the STATED behaviour holds exactly (griefing / pending rows are ok when the disclosed
  * residual happens exactly as stated). Row ids are unique across all custody suites; cite them as find8:<id>.
- *  RS1-RS6  (adopted verbatim from the r8 Risk seat, seats/risk-evidence/custody-risk8-e2e.ts): Op 7 checks EVERY active leg and
- *           bounds the SUMMED K-drop cost, on a 2-leg position: each leg under maxValueDrop but the sum over -> 997 (RS1); sum - 1 ->
- *           997 (RS2); a K-drop on leg 2 only -> 997 (RS3); leg 2 mark +1001 -> 997 (RS4); leg 2 status flipped -> 997 (RS5);
- *           control: maxValueDrop = sum and leg 2 mark +1000 lands (RS6).
- *  RS4d     (new, falling direction of RS4): leg 2 mark -1001 -> 997; RS6d control: leg 2 mark -1000 with maxValueDrop = sum lands.
+ *  RS1-RS6  (adopted verbatim from the r8 Risk seat, seats/risk-evidence/custody-risk8-e2e.ts): on a 2-leg position, rows for the per-leg
+ *           checks and the SUMMED K-drop cost: maxValueDrop = the larger leg cost (neither leg alone over it) but the sum over -> 997 (RS1); sum - 1 ->
+ *           997 (RS2); a K-drop on leg 2 only -> 997 (RS3); leg 2 committed mark = market mark + 1001 -> 997 (RS4); leg 2 status flipped -> 997 (RS5);
+ *           control: maxValueDrop = sum and leg 2 committed mark = market mark + 1000 lands (RS6).
+ *  RS4d     (new, the other mark direction of RS4: committed mark = market mark - 1001, i.e. the market mark 1001 above
+ *           the committed one, the rising case like find6:Ku1; RS4 is the falling case like find6:Kd1) -> 997; RS6d control:
+ *           leg 2 committed mark = market mark - 1000 with maxValueDrop = sum lands.
  *  RS7      (new) a K RISE on leg 2 does not offset leg 1's K-drop: maxValueDrop = leg 1 cost - 1 -> 997.
  *  ATK8a/b  (adopted verbatim from the r8 Attacker seat, seats/attacker-evidence/custody-attacker8-e2e.ts): the holder (fee payer)
  *           pays the fee of every griefed [Withdraw(seen), Close] (3 x 5000 lamports for +3 units); there is no withdraw-all amount
@@ -108,7 +110,7 @@ async function main() {
   const recOpen = async (pos: Pos) => (await conn.getAccountInfo(pos.rec, "confirmed")) !== null;
   const priceOf = async (m: PublicKey) => (await acct(m)).readBigUInt64LE(80);
 
-  // ===== RS (r8 Risk seat, verbatim; + RS4d / RS6d falling direction): every active leg is checked and the K-drop cost is summed
+  // ===== RS (r8 Risk seat, verbatim; + RS4d / RS6d: the other mark direction): rows for the per-leg checks and the summed K-drop cost
   const twoLeg = async () => { const pos = await openPos(alice); await fund(pos, 2_000_000_000n); const mkts: PublicKey[] = [];
     for (let i = 0; i < 2; i++) { const m = await mkMarket(oracle.publicKey, 50n); mkts.push(m); const other = await puppet();
       await send([...mkts.filter((x) => !x.equals(m)).map((x) => refreshLeg(P, { dex: DEX, market: x, portfolio: pos.pfl })), H6.trade(CP, H(pos, alice.publicKey, pos.tok), { dex: DEX, market: m, custodyPortfolio: pos.pfl, otherPortfolio: other, otherOwner: mallory.publicKey,
@@ -132,13 +134,13 @@ async function main() {
     const eD = await attempt([op7(pos, bobTok, commitWith(sn, cs[1] - 1n, U64_MAX - 1n, (l: any, i: number) => (i === 1 ? { k: l.k + ds[1] } : {})))], [alice, bob]);
     check("RS3.second-leg-alone-over-refused-997", customCode(eD) === CERR.valueDrift, `K-drop only on leg 2 (cost ${cs[1]}), maxValueDrop ${cs[1] - 1n}: ${why(eD)}`);
     const eM = await attempt([op7(pos, bobTok, commitWith(sn, U64_MAX - 1n, 1000n, (l: any, i: number) => (i === 1 ? { mark: l.markPrice + 1001n } : {})))], [alice, bob]);
-    check("RS4.second-leg-mark-1001-refused-997", customCode(eM) === CERR.valueDrift, `leg 2 committed mark = mark + 1001, maxMarkMove 1000: ${why(eM)}`);
+    check("RS4.second-leg-mark-1001-refused-997", customCode(eM) === CERR.valueDrift, `leg 2 committed mark = market mark + 1001, maxMarkMove 1000: ${why(eM)}`);
     const eMd = await attempt([op7(pos, bobTok, commitWith(sn, U64_MAX - 1n, 1000n, (l: any, i: number) => (i === 1 ? { mark: l.markPrice - 1001n } : {})))], [alice, bob]);
-    check("RS4d.second-leg-mark-minus-1001-refused-997", customCode(eMd) === CERR.valueDrift, `leg 2 committed mark = mark - 1001, maxMarkMove 1000: ${why(eMd)}`);
+    check("RS4d.second-leg-mark-minus-1001-refused-997", customCode(eMd) === CERR.valueDrift, `leg 2 committed mark = market mark - 1001, maxMarkMove 1000: ${why(eMd)}`);
     const eS = await attempt([op7(pos, bobTok, commitWith(sn, U64_MAX - 1n, U64_MAX - 1n, (l: any, i: number) => (i === 1 ? { status: l.status ^ 1 } : {})))], [alice, bob]);
     check("RS5.second-leg-status-refused-997", customCode(eS) === CERR.valueDrift, `leg 2 committed status flipped: ${why(eS)}`);
     const eC = await attempt([op7(pos, bobTok, commitWith(sn, sum, 1000n, (l: any, i: number) => ({ k: l.k + ds[i], mark: l.markPrice + (i === 1 ? 1000n : 0n) })))], [alice, bob]);
-    check("RS6.control-sum-equal-and-mark-1000-lands", eC === null && (await tokBal(bobTok)) === 1n, `maxValueDrop = sum ${sum}, leg 2 mark +1000: ${why(eC)}`);
+    check("RS6.control-sum-equal-and-mark-1000-lands", eC === null && (await tokBal(bobTok)) === 1n, `maxValueDrop = sum ${sum}, leg 2 committed mark = market mark + 1000: ${why(eC)}`);
   }
   {
     const pos = await twoLeg(); const bobTok = await nftDest(pos, bob.publicKey); const sn = await H6.snapshotPosition(conn, CP, pos.rec);
@@ -149,7 +151,7 @@ async function main() {
     check("RS7.k-rise-on-leg-2-does-not-offset-leg-1-drop-refused-997", customCode(eR) === CERR.valueDrift,
       `leg 1 K-drop cost ${cs[0]}, leg 2 K rise worth ${(sn.legs[1].rawBasis * rise) / KD} atoms, maxValueDrop ${cs[0] - 1n}: ${why(eR)} (want ${CERR.valueDrift})`);
     const eC = await attempt([op7(pos, bobTok, commitWith(sn, sum, 1000n, (l: any, i: number) => ({ k: l.k + ds[i], mark: l.markPrice - (i === 1 ? 1000n : 0n) })))], [alice, bob]);
-    check("RS6d.control-sum-equal-and-mark-minus-1000-lands", eC === null && (await tokBal(bobTok)) === 1n, `maxValueDrop = sum ${sum}, leg 2 mark -1000: ${why(eC)}`);
+    check("RS6d.control-sum-equal-and-mark-minus-1000-lands", eC === null && (await tokBal(bobTok)) === 1n, `maxValueDrop = sum ${sum}, leg 2 committed mark = market mark - 1000: ${why(eC)}`);
   }
 
   // ===== ATK8a / ATK8b (r8 Attacker seat, verbatim): the cost of the Close grief to the holder, and that it can repeat

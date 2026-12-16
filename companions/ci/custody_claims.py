@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
-"""CI (lane lean-custody-fix9, council lean-custody-r9 #1): the custody claim rule, v2. Run by ci/check-custody-claims.sh.
+"""ADVISORY LINT (lane lean-custody-fix10, v3) for the custody claim text. Run by ci/check-custody-claims.sh.
+
+What this is: a helper that keeps the claim text and its evidence ids in step. It is lexical. It does NOT judge whether a sentence
+is true or whether a cited row asserts what the sentence says, and it is not complete: an overstated line can pass it (council
+lean-custody-r10 showed forms that do). The claim rule itself (v7.4) is a review rule: a sentence about a limit or a bound names
+a theorem with its statement, or GREEN rows as suite:ID; every other sentence describes code. Reviewers check the text.
 
 Surfaces: Companions/PositionCustody.lean, PositionCustodyVerify.lean, client/custody.ts, docs/nft-custody-spec.md.
-1. PROSE LOCK. Every prose line (Lean comment text, TS comment text and string literals of 3+ words, every non-blank spec line)
-   is registered, with its exact text, either in ci/custody-claims.tsv (a claim: kept / weakened, with evidence) or in
-   ci/custody-prose.tsv (a plain line). A plain line may not contain a listed word (WORDS). So any edit to prose, a continuation
-   line included, fails until it is registered again, and a registration as plain is refused when the line uses a listed word.
-2. ROW CATALOGUE. The rows of each suite are the string literals "ID.slug" in its source file (SUITES). Group ids are unique per
-   suite. In each GREEN run listed in ci/custody-evidence.txt (and the unit runs next to the main runs) every catalogue row is
-   "ok" exactly once, no row FAILs, and no row outside the catalogue appears. So a row removed from a log fails, wherever it is.
-3. EVIDENCE per kept / weakened claim (column 4, space separated):
-     suite:ID | suite:ID.slug   one catalogue row (ids are unique per suite; the suite is required: ids repeat across suites)
-     suite:A-B                  every catalogue row from A to B (same letter prefix), expanded from the catalogue, not the logs
-     thm:Name                   a top-level `theorem Name` (comments stripped) listed with standard axioms only in AXLOG
-     log:path                   a committed log that reports 0 disagreements;  sim:path  a sim that ci/check-custody-elf.sh runs
-     code-read                  the registered line itself says code read (not inside quotes)
-     disclosure                 every listed word in the line is governed by a negation within the 3 words before it ("not
-                                guaranteed", "NOT bounded", "no ... gate"); the line states an absence
-   (`def` is no longer accepted.) TOPIC: when the claim names an operation (TOPICS) and cites rows or theorems, at least one cited
-   row (topics from ci/custody-row-topics.tsv) or theorem (THM_TOPICS) must be about one of the operations the claim names.
-   Whether a row asserts exactly what the sentence means is still a reviewer's check; this script checks presence, GREEN,
-   uniqueness and topic.
-Modes: check (default) | draft (list unregistered word lines) | regen-lock (rewrite ci/custody-prose.tsv from the plain lines).
+What it checks:
+1. PROSE LOCK. Each prose line (Lean comment text, TS comment text and string literals of 3+ words, each non-blank spec line) is
+   registered with its exact text, in ci/custody-claims.tsv or in ci/custody-prose.tsv (plain). A plain line may not contain a
+   word of WORDS. An edited prose line fails until it is registered again.
+2. ROW CATALOGUE. The rows of each suite are the string literals "ID.slug" in its source file (SUITES); ids are unique per suite.
+   In each GREEN run listed in ci/custody-evidence.txt (and the unit runs next to the main runs) each catalogue row is "ok" once,
+   no row FAILs, and no row outside the catalogue appears.
+3. REGISTERED LINES (ci/custody-claims.tsv: file, line, status, evidence, text). Status:
+     kept         evidence = thm:Name (a top-level theorem, comments stripped, listed with standard axioms only in AXLOG) and/or
+                  suite:ID / suite:A-B (catalogue rows; a range expands from the catalogue, both ends share one prefix)
+     disclosure   evidence "-": the line states what is NOT covered; each listed word has a negation within the 3 words before it
+     code         evidence "-": a TS string literal of the client's code (an error or problem message on a throw / bad.push line)
+   TOPIC: when a kept line names an operation (TOPICS), one cited row or theorem is about one of those operations.
+4. IN-TEXT CITES. Each suite:ID or suite:A-B written in a prose line resolves to catalogue rows. A bare catalogue id (W1 without
+   its suite) is refused, except the names in NONROW (invariant and K-dependency names, not rows).
+Modes: check (default) | draft (list word lines that are not registered) | regen-lock (rewrite ci/custody-prose.tsv).
 """
 import re, os, sys, glob
 
@@ -31,6 +32,7 @@ SURF = ["Companions/PositionCustody.lean", "Companions/PositionCustodyVerify.lea
 SUITES = {"main": "e2e/custody-e2e.ts", "find": "e2e/custody-findings-e2e.ts", "unit5": "e2e/custody-client5-unit.ts",
           "unit6": "e2e/custody-client6-unit.ts", **{f"find{k}": f"e2e/custody-findings{k}-e2e.ts" for k in range(2, 10)}}
 AXLOG = "logs/axioms-custody-v7-fix9.log"
+NONROW = {"N1", "N2", "N3", "N4", "K4"}   # invariant names (spec Invariants) and a K-dependency, not row ids
 WORDS = re.compile(r"\b(always|never|only|cannot|can't|can ?not|every|everything|everyone|all|any|anyone|anything|none|nothing|"
                    r"nobody|no one|no other|loses?|lost|made whole|for sure|surely|certain(?:ly)?|guarantee[ds]?|ensures?|impossible|"
                    r"unblockable|exactly|bounded|bounds (?=(?:the|what|it|its|a|an|each|all)\b)|(?:is|are|be|stays?|not) bound\b|at most|"
@@ -116,13 +118,12 @@ def read_tsv(path, ncol):
     return rows
 src = {f: open(f, encoding="utf-8").read().split("\n") for f in SURF}
 prose = {f: prose_of(f, src[f]) for f in SURF}
-claims = {}; nst = {"kept": 0, "weakened": 0, "deleted": 0}
+claims = {}; nst = {"kept": 0, "disclosure": 0, "code": 0}
 for k, (f, ln, st, ev, txt) in read_tsv("ci/custody-claims.tsv", 5):
-    if st not in nst: err(f"custody-claims.tsv:{k}: bad status {st}"); continue
+    if st not in nst: err(f"custody-claims.tsv:{k}: bad status {st} (v3: kept / disclosure / code)"); continue
     nst[st] += 1
-    if st == "deleted": continue
     if (f, int(ln)) in claims: err(f"custody-claims.tsv:{k}: {f}:{ln} registered twice")
-    claims[(f, int(ln))] = (txt, ev.split(), k)
+    claims[(f, int(ln))] = (txt, ev.split(), k, st)
 plain = {}
 if os.path.exists("ci/custody-prose.tsv"):
     for k, (f, ln, txt) in read_tsv("ci/custody-prose.tsv", 3):
@@ -241,10 +242,18 @@ for (f, i), (txt, k) in plain.items():
     if f not in src or i > len(src[f]) or src[f][i - 1].strip() != txt: err(f"custody-prose.tsv:{k}: {f}:{i} not found as registered")
 
 # ---------------------------------------------------------------- 2-3. claims: evidence resolves, tags hold, topic matches
-for (f, i), (txt, ev, k) in claims.items():
+for (f, i), (txt, ev, k, st) in claims.items():
     if f not in src or i > len(src[f]) or src[f][i - 1].strip() != txt: err(f"custody-claims.tsv:{k}: {f}:{i} not found as registered"); continue
-    if not ev or ev == ["-"]: err(f"custody-claims.tsv:{k}: kept/weakened claim without evidence"); continue
     p = prose[f][i - 1] if prose[f][i - 1].strip() else txt
+    if st == "disclosure":
+        ws = [m.group(0) for m in WORDS.finditer(scrub(p))]; bad = ungoverned(scrub(p))
+        if ev != ["-"]: err(f"custody-claims.tsv:{k}: a disclosure line has evidence '-'")
+        if bad: err(f"custody-claims.tsv:{k}: disclosure, but {bad} in the line are not negated")
+        continue
+    if st == "code":
+        if ev != ["-"] or not f.endswith(".ts") or not re.search(r"throw new Error\(|bad\.push\(", txt): err(f"custody-claims.tsv:{k}: 'code' is for a client throw / bad.push message line, evidence '-'")
+        continue
+    if not ev or ev == ["-"]: err(f"custody-claims.tsv:{k}: kept line without evidence"); continue
     ctop = claim_topics(p); etop = set(); cited = False; only_tags = True
     for tok in ev:
         tok = tok.rstrip(",")
@@ -252,28 +261,29 @@ for (f, i), (txt, ev, k) in claims.items():
             n = tok[4:]; cited = True; only_tags = False; etop |= thm_topics(n)
             if n not in thms: err(f"custody-claims.tsv:{k}: thm:{n} is not a top-level theorem of the custody sources (comments ignored)")
             elif n not in axok: err(f"custody-claims.tsv:{k}: thm:{n} is not listed with standard axioms only in {AXLOG}")
-        elif tok.startswith("log:"):
-            only_tags = False
-            if not os.path.exists(tok[4:]) or "0 disagreements" not in open(tok[4:]).read(): err(f"custody-claims.tsv:{k}: {tok} missing or not 0 disagreements")
-        elif tok.startswith("sim:"):
-            only_tags = False
-            if not os.path.exists(tok[4:]) or tok[4:] not in open("ci/check-custody-elf.sh").read(): err(f"custody-claims.tsv:{k}: {tok} not run by CI")
-        elif tok == "code-read":
-            if not re.search(r"(?<![\"'`])\bcode read\b(?![\"'`])", txt): err(f"custody-claims.tsv:{k}: code-read cited but the line does not say code read (outside quotes)")
-        elif tok == "disclosure":
-            ws = [m.group(0) for m in WORDS.finditer(scrub(p))]
-            if not ws or len(ungoverned(scrub(p))) == len(ws): err(f"custody-claims.tsv:{k}: disclosure, but no listed word in the line is negated")
-        elif tok == "def": err(f"custody-claims.tsv:{k}: the def tag is no longer accepted (cite a row or theorem, or reword)")
+        elif tok.split(":")[0] in ("log", "sim", "code-read", "disclosure", "def") or tok in ("code-read", "disclosure", "def"):
+            err(f"custody-claims.tsv:{k}: evidence {tok} is not accepted in v3 (cite thm: or suite:ID)")
         else:
             rs, e = resolve(tok); cited = True; only_tags = False
             if e: err(f"custody-claims.tsv:{k}: {e}"); continue
             for s, nm in rs: etop |= row_topics(s, nm) or set()
-    if only_tags:   # no row / theorem / log / sim: each listed word must be a disclosed absence (or the line says code read)
-        bad = ungoverned(scrub(p))
-        if bad and "disclosure" in ev and "code read" not in txt: err(f"custody-claims.tsv:{k}: disclosure, but {bad} in the line are not negated")
     if ctop and cited and not (ctop & etop):
         err(f"custody-claims.tsv:{k}: the claim is about {sorted(ctop)}, the cited rows/theorems about {sorted(etop) or 'nothing named'}")
 
+# ---------------------------------------------------------------- 4. in-text cites resolve; bare catalogue ids refused
+allids = {nm.split(".")[0] for names in cat.values() for nm in names}
+CITE = re.compile(r"\b((?:main|find\d?|unit[56]):[A-Za-z][A-Za-z0-9-]*?(?:-?\d+[a-z]?)(?:-[A-Za-z]+-?\d+[a-z]?)?)(?![A-Za-z0-9])")
+BARE = re.compile(r"(?<![A-Za-z0-9_:.\-])([A-Z][A-Za-z]*-?\d+[a-z]?)(?![A-Za-z0-9_])")
+ncite = 0
+for f in SURF:
+    for i, p in enumerate(prose[f], 1):
+        if not p.strip(): continue
+        for m in CITE.finditer(p):
+            ncite += 1; rs, e = resolve(m.group(1))
+            if e: err(f"{f}:{i}: in-text cite {m.group(1)}: {e}")
+        rest = CITE.sub(" ", p)
+        for t in BARE.findall(rest):
+            if t in allids and t not in NONROW: err(f"{f}:{i}: bare row id {t} (write it with its suite, e.g. find9:{t})")
 mode = sys.argv[1] if len(sys.argv) > 1 else "check"
 if mode in ("draft", "regen-lock"):
     out = ["file\tline\ttext"]
@@ -286,6 +296,6 @@ if mode in ("draft", "regen-lock"):
     sys.exit(0)
 for e in errs: print("FAIL:", e)
 if errs: print(f"custody claims: {len(errs)} failures"); sys.exit(1)
-print(f"custody claims ok: {nst['kept']} kept, {nst['weakened']} weakened, {nst['deleted']} deleted; {len(claims)} claim lines + "
+print(f"custody claims lint ok (advisory): {nst['kept']} kept, {nst['disclosure']} disclosure, {nst['code']} code; {ncite} in-text cites resolve; {len(claims)} registered lines + "
       f"{len(plain)} plain lines = {nprose} prose lines registered; catalogue " + ", ".join(f"{s} {len(cat[s])}" for s in SUITES) +
       "; runs per suite: " + ", ".join(f"{s} {len(v)}" for s, v in sorted(runs.items())))

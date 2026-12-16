@@ -78,8 +78,8 @@ local macro "n1_proof" : tactic => `(tactic| (
   obtain ⟨g1, g2, g3, g4, g5, g6, g7, _, g9⟩ := g
   refine ⟨_, ‹_›, _, _, ?_, ?_, ⟨g1, g2, g3, g4, g5, g6, g7⟩, g9⟩ <;> assumption))
 
-/-- **THEOREM (handler-level N1)**: every successful Withdraw / Trade / TradeWithMatcher / SetMatcher / Close /
-    Transfer was signed by the key that owns a FROZEN token account holding exactly 1 of the record's NFT mint. -/
+/-- **THEOREMS (handler-level N1)**: `N1 handleWithdraw`, `N1 handleTrade`, `N1 handleTradeWithMatcher`,
+    `N1 handleSetMatcher`, `N1 handleClose`, `N1 handleTransfer`, with `N1` and `HolderAuthorized` as defined above. -/
 theorem withdraw_requires_holder : N1 handleWithdraw := by n1_proof
 theorem trade_requires_holder : N1 handleTrade := by n1_proof
 theorem twm_requires_holder : N1 handleTradeWithMatcher := by n1_proof
@@ -105,9 +105,8 @@ theorem requireMatcherCleared_zero {pfl : AccountView} {s t : SvmState} (h : req
   obtain ⟨⟨⟨h0, h8⟩, h16⟩, h24⟩ := hc
   exact ⟨h0, h8, h16, h24, rfl⟩
 
-/-- **THEOREM (`markWithin_iff`, council lean-custody-r6 #6)**: the v6/v7 mark bound is two-sided: `markWithin now committed bound`
-    holds exactly when the mark moved by at most `bound` UP (`now <= committed + bound`) AND at most `bound` DOWN
-    (`committed <= now + bound`), over `Nat` (no wrap-around). -/
+/-- **THEOREM (`markWithin_iff`, council lean-custody-r6 #6)**: the mark bound in both directions, over `Nat` (statement
+    below: `n.toNat ≤ c.toNat + b.toNat ∧ c.toNat ≤ n.toNat + b.toNat`). -/
 theorem markWithin_iff (n c b : UInt64) :
     markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧ c.toNat ≤ n.toNat + b.toNat) := by
   unfold markWithin
@@ -122,8 +121,8 @@ theorem markWithin_iff (n c b : UInt64) :
     simp only [decide_eq_true_eq, UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ hle]
     omega
 
-/-- **THEOREM (`checkMarkBound_ok`)**: if the Op 7 per-leg mark check succeeds from `s`, then in `s` the market's markPrice is within
-    the `maxMarkMove` word at `acc + 16` of the committed mark at `c + 9` (both directions by `markWithin_iff`), and it wrote nothing. -/
+/-- **THEOREM (`checkMarkBound_ok`)**: on success from `s`, `markWithin` holds for the market's markPrice, the committed
+    mark at `c + 9` and the `maxMarkMove` word at `acc + 16`, read in `s`, and `t = s` (statement below). -/
 theorem checkMarkBound_ok {md c acc : Ptr} {s t : SvmState} (h : checkMarkBound md c acc s = .ok () t) :
     markWithin (s.readU64 (md + Percolator.MktOff.markPrice)) (s.readU64 (c + 9)) (s.readU64 (acc + 16)) = true ∧ t = s := by
   unfold checkMarkBound at h
@@ -135,7 +134,8 @@ theorem checkMarkBound_ok {md c acc : Ptr} {s t : SvmState} (h : checkMarkBound 
   obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp hd
   exact (require_ok_iff ..).mp h
 
-/-- **THEOREM (`checkMarkBound_refuses`)**: a mark outside the bound (either direction) never passes. -/
+/-- **THEOREM (`checkMarkBound_refuses`)**: if `markWithin ... = false` in `s`, then `checkMarkBound md c acc s ≠ .ok () t`
+    for each `t` (statement below). -/
 theorem checkMarkBound_refuses {md c acc : Ptr} {s : SvmState}
     (h : markWithin (s.readU64 (md + Percolator.MktOff.markPrice)) (s.readU64 (c + 9)) (s.readU64 (acc + 16)) = false) :
     ∀ t, checkMarkBound md c acc s ≠ .ok () t := by
@@ -143,11 +143,10 @@ theorem checkMarkBound_refuses {md c acc : Ptr} {s : SvmState}
   have := (checkMarkBound_ok ht).1
   rw [h] at this; exact Bool.false_ne_true this
 
-/-- **THEOREM (`checkLegValue_checks`, council lean-custody-r6 #6)**: every successful per-leg value check (`checkLegValue`, the
-    body `checkSaleValue` runs per active leg: code read and rows find8:RS3-RS5, not a theorem here; it uses commitment `j = acc[0]`) ran from a
-    state `s` in which: `j < n`, the market
-    account is the leg's own market (key = `leg.market`) and is owned by `percProg`, its status equals the committed status byte,
-    and its markPrice is within `maxMarkMove` (`acc + 16`) of the committed mark, in BOTH directions (`markWithin_iff`). -/
+/-- **THEOREM (`checkLegValue_checks`, council lean-custody-r6 #6)**: on success of the per-leg check `checkLegValue` from
+    `s`, in `s`: `j < n` (with `j = acc[0]`), the market key is `leg.market`, its owner is `percProg`, its status equals the
+    committed status byte, and `markWithin` holds for its markPrice (statement below). It has no conjunct about the K-drop
+    cost or `maxValueDrop`. -/
 theorem checkLegValue_checks {lp cbase acc : Ptr} {percProg mkt : AccountView} {n : UInt64} {s t : SvmState}
     (h : checkLegValue lp percProg mkt cbase acc n s = .ok () t) :
     s.readU64 (acc + 0) < n ∧
@@ -160,7 +159,7 @@ theorem checkLegValue_checks {lp cbase acc : Ptr} {percProg mkt : AccountView} {
   svm_peel_ext_all h
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> assumption
 
-/-- `isGift` reads the gift-mode fields of the Op 7 data and writes nothing. -/
+/-- `isGift_ok`: the result is `giftMode` of the Op 7 data fields, and `t = s` (statement below). -/
 theorem isGift_ok {ix : LeanSVM.ByteSlice} {s t : SvmState} {b : Bool} (h : isGift ix s = .ok b t) :
     b = giftMode ix.len (s.readU64 (ix.ptr + 1)) (s.readU64 (ix.ptr + 9)) (s.readU64 (ix.ptr + 17)) (s.readU64 (ix.ptr + 25))
         (s.readU64 (ix.ptr + 41)) (s.readU64 (ix.ptr + 49)) ∧ t = s := by
@@ -174,12 +173,12 @@ theorem isGift_ok {ix : LeanSVM.ByteSlice} {s t : SvmState} {b : Bool} (h : isGi
   obtain ⟨hb, ht⟩ := (pure_ok_iff ..).mp h
   exact ⟨hb, ht⟩
 
-/-- **THEOREM (`checkSaleCommit_ok`, council lean-custody-r6 #4)**: every successful sale-commitment check was EITHER a gift
-    (`giftMode`: 57 B data, zero snapshot, `maxValueDrop = maxMarkMove = 2^64-1`; nothing checked, nothing written) OR not a gift
-    and passed the byte-exact snapshot (`checkSaleSnapshot`) and then the value commitment `checkSaleValue` from the state the
-    snapshot check left. `checkSaleValue` is a black box here (council lean-custody-r7 #3): its per-leg body is proved by
-    `checkLegValue_checks` / `checkMarkBound_ok`, for ONE leg. The loop over the legs and the summed K-drop cost bound are NOT a theorem;
-    rows on a 2-leg position: find8:RS1-RS7, RS4d, RS6d (see the CLAIMS block in PositionCustody.lean). -/
+/-- **THEOREM (`checkSaleCommit_ok`, council lean-custody-r6 #4)**: on success, EITHER `giftMode ... = true` and `t = s`,
+    OR `giftMode ... = false` and the snapshot check `checkSaleSnapshot` succeeded, followed by `checkSaleValue` from the
+    state it left (statement below). `checkSaleValue` is opaque here (council lean-custody-r7 #3). No theorem covers its loop
+    over the legs or the summed K-drop cost compared with `maxValueDrop`; rows do (the K-drop rows of CLAIMS, SALE VALUE CHECK,
+    in PositionCustody.lean: find4:M1, find4:M2, find4:M2b, find6:L1, find6:O1-O4, find8:RS1, find8:RS2, find8:RS3, find8:RS6,
+    find8:RS6d, find8:RS7, find9:W1-W3, find9:LG1, find9:LG5, find9:LG7, find9:GP1, find9:GP3). -/
 theorem checkSaleCommit_ok {pfl percProg ixSysvar : AccountView} {ix : LeanSVM.ByteSlice} {n : UInt64} {s t : SvmState}
     (h : checkSaleCommit pfl percProg ixSysvar ix n s = .ok () t) :
     (giftMode ix.len (s.readU64 (ix.ptr + 1)) (s.readU64 (ix.ptr + 9)) (s.readU64 (ix.ptr + 17)) (s.readU64 (ix.ptr + 25))
@@ -216,29 +215,23 @@ theorem checkSaleCommit_ok {pfl percProg ixSysvar : AccountView} {ix : LeanSVM.B
 
 set_option maxHeartbeats 2000000 in
 /-- **THEOREM (`transfer_clears_binding`, council lean-custody-r1 finding 1; ordered for r2 finding 4; v4 for r3 findings 1, 2, 4;
-    v5 for r4 findings 1, 2; v6 for r5: each leg's mark and `maxMarkMove`, inside `checkSaleValue`; v7 for r6: gift mode, `checkSaleCommit`)**: every successful Transfer (Op 7) ran, in this order and each from the state the previous one left,
-    (1) the holder gate `checkHolder` on the record `crec` (so `percProg` is `crec.percProg` and `custPda` is
-        `PDA["pcus", crec, crec.bump]`, both enforced inside `checkHolder`) and the checks that `pfl` is the record's portfolio,
-        `nftMint` the record's mint, `destOwner` signed and is `destTok`'s token owner, the data length is a v5 commitment
-        (`xferLenOk`: 57 + 17n, n <= 8), and Op 7 is the last top-level instruction (`requireLastInstruction` on account 10);
-    (2) (v5) `requireTopLevelSelf`: the running top-level instruction is this program with exactly this instruction's data,
-        i.e. Op 7 was not CPI'd by a wrapper;
-    (3) the deadline check, then (4) the sale commitment `checkSaleCommit` over `n = (len - 57) / 17` leg commitments, which by
-        `checkSaleCommit_ok` is EITHER a gift (v7: zero snapshot and both bounds 2^64-1, the receiver accepts any state) OR the
-        byte-exact snapshot (`checkSaleSnapshot`: sha256 of the portfolio key and its 976 bytes equals the committed snapshot)
-        followed by the value commitment `checkSaleValue` from account 11 (the one after the Instructions sysvar, when n > 0),
-        which this theorem treats as a black box. Its mark bound is proved PER LEG only (`checkLegValue_checks`,
-        `checkMarkBound_ok`, two-sided by `markWithin_iff`); the loop over the legs and the summed K-drop cost bound are
-        shown by rows find8:RS1-RS7, RS4d, RS6d on a 2-leg position, not by a theorem (council lean-custody-r7 #3, r8 #1);
-    (5) Core Op 22 CLEAR (`cpiClearMatcher`, no ctx account) on the record's own portfolio `pfl`, signed by `custPda` with the
-        record's bump, and its EFFECT read back: in the state the CPI left, the portfolio's 32-byte `matcherCtx` is zero;
+    v5 for r4 findings 1, 2; v6 for r5; v7 for r6)**. Statement below. In words: a run of `handleTransfer` that returns
+    `.ok () t` from `s` consists of these steps, in this order, each from the state the previous one left:
+    (1) the holder gate `checkHolder` on the record `crec` (it compares `percProg` with `crec.percProg` and `custPda` with
+    `PDA["pcus", crec, crec.bump]`), and the checks that `pfl` is the record's portfolio, `nftMint` the record's mint,
+    `destOwner` signed and is `destTok`'s token owner, the data length passes `xferLenOk` (57 + 17n, n <= 8), and
+    `requireLastInstruction` on account 10;
+    (2) (v5) `requireTopLevelSelf`: the running top-level instruction is this program with this instruction's data;
+    (3) the deadline check; (4) `checkSaleCommit` over `n = (len - 57) / 17` leg commitments (by `checkSaleCommit_ok`: a gift,
+    or the snapshot check then `checkSaleValue`, which is opaque here; see `checkSaleCommit_ok` for what covers it);
+    (5) Core Op 22 CLEAR (`cpiClearMatcher`, no ctx account) on `pfl`, signed by `custPda` with the record's bump, then
+    `requireMatcherCleared`: in the state the CPI left, the portfolio's 32-byte `matcherCtx` reads zero;
     (6) the thaw of the holder's NFT account; (7) the NFT move (`tokenTransferChecked`, holder signing) to `destTok`;
-    (8) the freeze of `destTok`; and the handler's final state `t` is exactly the freeze's state plus the event log.
-    The accounts are the instruction's accounts 1..10 in order (the `nextCursor` chain from the record). So every check runs
-    BEFORE anything moves, the binding is cleared (and observed cleared) before the NFT moves, and no matcher binding made by a
-    previous holder survives a change of holder. What this does NOT prove: Core's or SPL's internal behaviour (each CPI is the
-    model's success of that call), the sha256 syscall's semantics (the model's success of the compare), and the Instructions
-    sysvar contents (written by the runtime). -/
+    (8) the freeze of `destTok`; and `t` is the freeze's state plus the event log.
+    The accounts are the instruction's accounts 1..10 in order (the `nextCursor` chain from the record). So steps (1)-(5) ran
+    before the NFT moved in (7). What this does not prove: Core's or SPL's internal behaviour (each CPI is the model's success
+    of that call), the sha256 syscall's semantics (the model's success of the compare), and the Instructions sysvar contents
+    (written by the runtime). -/
 theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTransfer input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧
     ∃ (holder holderTok percProg custPda pfl nftMint destTok tokProg destOwner ixSysvar : Ptr)

@@ -29,10 +29,12 @@ for d in $(grep -E '/custody-v7-g[0-9]+$' ci/custody-evidence.txt); do u=e2e/out
   h=$(head -1 $u/unit6.txt)
   case "$h" in *"sha256 $CL;"*) ;; *) echo "FAIL: $u/unit6.txt was not produced with the head client $CL"; exit 1;; esac
   case "$h" in *"unit5 $(shasum -a 256 e2e/custody-client5-unit.ts | cut -c1-64);"*"unit6 $(shasum -a 256 e2e/custody-client6-unit.ts | cut -c1-64)"*) ;; *) echo "FAIL: $u ran other unit suites"; exit 1;; esac
+  # council lean-custody-r10 note 6: each unit log names the ELF of its GREEN run (the pinned one)
+  for f in unit5 unit6; do case "$(head -1 $u/$f.txt)" in *"; elf $H") ;; *) echo "FAIL: $u/$f.txt does not name the pinned ELF $H"; exit 1;; esac; done
   for f in unit5 unit6; do tail -1 $u/$f.txt | grep -q "all ok" || { echo "FAIL: $u/$f.txt: $(tail -1 $u/$f.txt)"; exit 1; }; done
   echo "unit ok: $u (client $CL)"
 done
-./ci/check-custody-claims.sh
-./ci/test-custody-claims.sh   # council lean-custody-r9 #1: the Attacker's probes P1-P7 must be refused
+./ci/check-custody-claims.sh   # advisory claim lint (lane lean-custody-fix10): it does not judge meaning
+./ci/test-custody-claims.sh    # its negative tests (r9 probes P1-P7, r10 forms P8-P11)
 lake env lean --run tests/CustodyArithSim.lean
-echo "custody ELF $H certified; client $CL; $n evidence runs on ELF + client + suite file; claims checked + negative tests refused; arithmetic sim 0 mismatches"
+echo "custody ELF $H certified; client $CL; $n evidence runs on ELF + client + suite file; unit logs name the ELF; claim lint (advisory) ok + its negative tests refused; arithmetic sim 0 mismatches"

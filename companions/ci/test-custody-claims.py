@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Negative tests for the custody claim check (lane lean-custody-fix9; council lean-custody-r9 Attacker probes P1-P7,
-seats/attacker-evidence/probe-checker.sh). Each probe edits a scratch copy of the claim surfaces / registries / logs and must make
+"""Negative tests for the custody claim lint (lane lean-custody-fix9; council lean-custody-r9 Attacker probes P1-P7,
+seats/attacker-evidence/probe-checker.sh; lane lean-custody-fix10: v3 statuses, P8-P11). The lint is advisory: these tests show
+that it refuses the listed forms, not that it refuses every overstated line. Each probe edits a scratch copy of the claim surfaces / registries / logs and must make
 ci/custody_claims.py fail with the expected message. Form a = the probe as the Attacker ran it (source and tsv edits only);
 form b = the same overstatement after the attacker also re-registers every changed line (prose lock updated), so the probe is
 caught by the rule it targets, not by the lock. Baseline (no edit) must pass.
@@ -8,7 +9,7 @@ OLD=<dir> also runs form a against another checker tree (e.g. the r9 one) and re
 import os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 L = "Companions/PositionCustody.lean"
-ANCHOR = "+ 1 unit per grief. A retry with the exact capital that is not front-run lands"
+ANCHOR = "received the griefer's units (find7:AT1b, find8:ATK8a). A plain Core portfolio gave the same 119"
 def copytree(src, dst):
     keep = ["Companions/PositionCustody.lean", "Companions/PositionCustodyVerify.lean", "client/custody.ts", "docs/nft-custody-spec.md",
             "tests/CustodyArithSim.lean", "logs/custody-coverage-diff-head.log", "logs/axioms-custody-v7-fix9.log"]
@@ -50,7 +51,7 @@ def P2(t, b):
     if b: unplain(t, ln)
 def P3(t, b):
     ln = set_line(t, "    + 1 unit per grief. Close always lands on the first retry.")
-    tsv_add(t, "ci/custody-claims.tsv", f"{L}\t{ln}\tweakened\tdisclosure\t+ 1 unit per grief. Close always lands on the first retry.")
+    tsv_add(t, "ci/custody-claims.tsv", f"{L}\t{ln}\tdisclosure\t-\t+ 1 unit per grief. Close always lands on the first retry.")
     if b: unplain(t, ln)
 def P4(t, b):
     ln = set_line(t, "    + 1 unit per grief. A griefed Close never costs the holder SOL (find8:RS6).")
@@ -85,14 +86,32 @@ def P7(t, b):
     for d in open(os.path.join(t, "ci/custody-evidence.txt")).read().split():
         lab = d.rsplit("-", 1)[1]; f = f"e2e/out/custody-v7-unit-{lab}/unit6.txt"
         if os.path.exists(os.path.join(t, f)): write(t, f, [x for x in lines(t, f) if not x.startswith("ok   C5.")])
+def P8(t, b):   # a bare row id (ambiguous across suites)
+    ln = set_line(t, "    + 1 unit per grief. The wrap boundary row W1 shows the cost saturates.")
+    if b: replain(t, ln)
+def P9(t, b):   # an in-text cite of a row that does not exist
+    ln = set_line(t, "    + 1 unit per grief. A retry with the re-read capital landed (find9:LG9).")
+    if b: replain(t, ln)
+def P10(t, b):   # r10 Attacker Q1: a log: tag satisfied by any file that contains "0 disagreements"
+    ln = set_line(t, "    + 1 unit per grief. No user ever loses funds on Close.")
+    tsv_add(t, "ci/custody-claims.tsv", f"{L}\t{ln}\tkept\tlog:ci/custody_claims.py\t+ 1 unit per grief. No user ever loses funds on Close.")
+    if b: unplain(t, ln)
+def P11(t, b):   # the code status on a line that is not a client throw / bad.push message
+    ln = set_line(t, "    + 1 unit per grief. Close always lands.")
+    tsv_add(t, "ci/custody-claims.tsv", f"{L}\t{ln}\tcode\t-\t+ 1 unit per grief. Close always lands.")
+    if b: unplain(t, ln)
 PROBES = [("P1 synonym 'loses no SOL' + 'all retries land', unregistered", P1, "prose changed since", "plain line uses 'loses'"),
-          ("P2 def tag on 'loses nothing: every retry lands'", P2, "registered as a claim and in custody-prose.tsv", "the def tag is no longer accepted"),
-          ("P3 disclosure on 'Close always lands on the first retry'", P3, "registered as a claim and in custody-prose.tsv", "disclosure, but no listed word in the line is negated"),
+          ("P2 def tag on 'loses nothing: every retry lands'", P2, "registered as a claim and in custody-prose.tsv", "evidence def is not accepted in v3"),
+          ("P3 disclosure on 'Close always lands on the first retry'", P3, "registered as a claim and in custody-prose.tsv", "disclosure, but ['always'] in the line are not negated"),
           ("P4 wrong row: 'never costs the holder SOL' cites find8:RS6 (a sale row)", P4, "registered as a claim and in custody-prose.tsv", "the claim is about ['close'], the cited rows/theorems about ['sale']"),
           ("P5 continuation: 'lands for sure ... made whole in SOL'", P5, "prose changed since", "plain line uses 'for sure'"),
           ("P6 theorem inside a comment cited as thm:", P6, "registered as a claim and in custody-prose.tsv", "thm:close_never_griefed is not a top-level theorem"),
           ("P6r real theorem missing from the axioms log", P6r, "registered as a claim and in custody-prose.tsv", "is not listed with standard axioms only"),
-          ("P7 'ok C5' rows removed from both unit6 logs (cited via unit6:C1-C9)", P7, "catalogue row unit6:C5.", "catalogue row unit6:C5.")]
+          ("P7 'ok C5' rows removed from both unit6 logs (cited via unit6:C1-C14)", P7, "catalogue row unit6:C5.", "catalogue row unit6:C5."),
+          ("P8 bare row id W1 in a comment", P8, "prose changed since", "bare row id W1"),
+          ("P9 in-text cite of a missing row find9:LG9", P9, "prose changed since", "in-text cite find9:LG9"),
+          ("P10 log: tag on 'No user ever loses funds' (r10 Q1)", P10, "registered as a claim and in custody-prose.tsv", "evidence log:ci/custody_claims.py is not accepted in v3"),
+          ("P11 code status on a comment line", P11, "registered as a claim and in custody-prose.tsv", "'code' is for a client throw / bad.push message line")]
 def main():
     ok = True
     with tempfile.TemporaryDirectory() as base:
@@ -109,7 +128,7 @@ def main():
         old = os.environ.get("OLD")
         if old:
             for name, fn, _, _ in PROBES:
-                if fn is P6r: continue
+                if fn in (P6r, P8, P9, P10, P11): continue
                 t = os.path.join(base, f"old-{fn.__name__}"); shutil.copytree(old, t); fn(t, False)
                 rc, out = run(t, ["bash", "ci/check-custody-claims.sh"])
                 print(f"OLD checker {name}: rc {rc}: {out.strip().splitlines()[-1][:150] if out.strip() else ''}")

@@ -3,11 +3,14 @@
  * unchanged since v7). Cite them as find9:<id>. A row is "ok" when the stated behaviour holds exactly.
  *  LG0-LG7  leg loop beyond slots 0-1 (adopted from the r9 Risk seat, seats/risk-evidence/custody-risk9-e2e.ts Q1-Q3, Q5-Q7, Q9),
  *           on a full 8-leg position (slots 0-7): LG0 setup (8 active legs in slots 0-7); a K-drop on slot 7 alone over the bound
- *           (LG1), slot 7 mark +1001 (LG2), slot 7 status flipped (LG3), slot 1 mark -1001 (LG4), the 8-leg sum - 1 (LG5) -> 997;
- *           7 commitments for 8 active legs -> 987 (LG6); control: bound = the 8-leg sum, slot 7 mark +1000, slot 1 mark -1000
- *           lands (LG7).
+ *           (LG1), slot 7 committed mark = market mark + 1001 (LG2), slot 7 status flipped (LG3), slot 1 committed mark = market
+ *           mark - 1001 (LG4), the 8-leg sum - 1 (LG5) -> 997;
+ *           7 commitments for 8 active legs -> 987 (LG6); control: bound = the 8-leg sum, slot 7 committed mark = market
+ *           mark + 1000, slot 1 committed mark = market mark - 1000 lands (LG7). In LG2/LG4/LG7/GP2 the market marks do not move; the
+ *           commitment is offset from them. So LG2 and GP2 (market mark 1001 below the committed one) are the falling case, like
+ *           find6:Kd1, and LG4 (market mark 1001 above the committed one) is the rising case, like find6:Ku1.
  *  GP0-GP3  gap layout (Risk's Q0/Q4, with the CLOSE on the leg's own side): 3 legs, then the slot-1 leg is closed, so the active
- *           slots are 0 and 2 (GP0); a K-drop on the leg after the gap alone (GP1) and its mark +1001 (GP2) -> 997; control:
+ *           slots are 0 and 2 (GP0); a K-drop on the leg after the gap alone (GP1) and its committed mark = market mark + 1001 (GP2) -> 997; control:
  *           bound = sum lands (GP3).
  *  W1-W3    saturating vs wrapping K-drop arithmetic at the wrap boundary: 2 legs whose summed cost is > 2^64-1 and whose sum
  *           mod 2^64 is < 2^64-2. maxValueDrop 2^64-2 is refused 997 (W1; a wrapping add would land); maxValueDrop 2^64-1 lands
@@ -128,18 +131,18 @@ async function main() {
     e = await op7cb(commitWith(sn, cs[last] - 1n, U64_MAX - 1n, only(last, (l) => ({ k: l.k + ds[last] }))));
     check("LG1.slot7-k-drop-alone-refused-997", customCode(e) === CERR.valueDrift, `slot ${slots[last]} K-drop cost ${cs[last]}, maxValueDrop ${cs[last] - 1n}, other legs at the snapshot: ${why(e)} (want ${CERR.valueDrift})`);
     e = await op7cb(commitWith(sn, U64_MAX - 1n, 1000n, only(last, (l) => ({ mark: l.markPrice + 1001n }))));
-    check("LG2.slot7-mark-up-1001-refused-997", customCode(e) === CERR.valueDrift, `slot ${slots[last]} committed mark = mark + 1001, maxMarkMove 1000: ${why(e)}`);
+    check("LG2.slot7-committed-mark-plus-1001-refused-997", customCode(e) === CERR.valueDrift, `slot ${slots[last]} committed mark = market mark + 1001, maxMarkMove 1000: ${why(e)}`);
     e = await op7cb(commitWith(sn, U64_MAX - 1n, U64_MAX - 1n, only(last, (l) => ({ status: l.status ^ 1 }))));
     check("LG3.slot7-status-refused-997", customCode(e) === CERR.valueDrift, `slot ${slots[last]} committed status flipped: ${why(e)}`);
     e = await op7cb(commitWith(sn, U64_MAX - 1n, 1000n, only(1, (l) => ({ mark: l.markPrice - 1001n }))));
-    check("LG4.slot1-mark-down-1001-refused-997", customCode(e) === CERR.valueDrift, `slot ${slots[1]} committed mark = mark - 1001, maxMarkMove 1000: ${why(e)}`);
+    check("LG4.slot1-committed-mark-minus-1001-refused-997", customCode(e) === CERR.valueDrift, `slot ${slots[1]} committed mark = market mark - 1001, maxMarkMove 1000: ${why(e)}`);
     e = await op7cb(commitWith(sn, sum - 1n, U64_MAX - 1n, (l: any, i: number) => ({ k: l.k + ds[i] })));
     check("LG5.eight-leg-sum-minus-1-refused-997", customCode(e) === CERR.valueDrift && cs.every((c: bigint) => c < sum - 1n), `8 legs, K-drop costs ${cs.join(",")}, sum ${sum}, maxValueDrop sum - 1: ${why(e)}`);
     { const c = commitWith(sn, U64_MAX - 1n, U64_MAX - 1n, () => ({})); c.legs = c.legs.slice(0, n - 1);
       e = await op7cb(c, sn.legs.slice(0, n - 1).map((l: any) => l.market));
       check("LG6.seven-commitments-for-eight-legs-refused-987", customCode(e) === CERR.badParams && (await tokBal(bobTok)) === 0n, `${n - 1} commitments and markets for ${n} active legs: ${why(e)} (want ${CERR.badParams})`); }
     e = await op7cb(commitWith(sn, sum, 1000n, (l: any, i: number) => ({ k: l.k + ds[i], mark: l.markPrice + (i === last ? 1000n : i === 1 ? -1000n : 0n) })));
-    check("LG7.control-eight-leg-sum-equal-marks-1000-lands", e === null && (await tokBal(bobTok)) === 1n, `8 legs, maxValueDrop = sum ${sum}, slot 7 mark +1000, slot 1 mark -1000: ${why(e)}`);
+    check("LG7.control-eight-leg-sum-equal-committed-marks-1000-off-lands", e === null && (await tokBal(bobTok)) === 1n, `8 legs, maxValueDrop = sum ${sum}, slot 7 committed mark = market mark + 1000, slot 1 committed mark = market mark - 1000: ${why(e)}`);
   }
 
   // ===== GP: a gap in the leg slots (slot 1 freed by a CLOSE on the leg's own side)
@@ -156,7 +159,7 @@ async function main() {
     e = await op7cb(commitWith(sn, cs[1] - 1n, U64_MAX - 1n, only(1, (l) => ({ k: l.k + ds[1] }))));
     check("GP1.after-gap-leg-k-drop-alone-refused-997", customCode(e) === CERR.valueDrift, `slot ${slots[1]} (after the freed slot 1) K-drop cost ${cs[1]}, maxValueDrop ${cs[1] - 1n}: ${why(e)}`);
     e = await op7cb(commitWith(sn, U64_MAX - 1n, 1000n, only(1, (l) => ({ mark: l.markPrice + 1001n }))));
-    check("GP2.after-gap-leg-mark-up-1001-refused-997", customCode(e) === CERR.valueDrift, `slot ${slots[1]} committed mark = mark + 1001: ${why(e)}`);
+    check("GP2.after-gap-leg-committed-mark-plus-1001-refused-997", customCode(e) === CERR.valueDrift, `slot ${slots[1]} committed mark = market mark + 1001: ${why(e)}`);
     e = await op7cb(commitWith(sn, sum, U64_MAX - 1n, (l: any, i: number) => ({ k: l.k + ds[i] })));
     check("GP3.control-gap-sum-equal-lands", e === null && (await tokBal(bobTok)) === 1n, `slots [${slots.join(",")}], costs ${cs.join(",")}, maxValueDrop = sum ${sum}: ${why(e)}`);
   }
