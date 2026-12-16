@@ -1,0 +1,9 @@
+simM1 vs Core bilateralReduceCore: cases=29504 (q=min cap: 5826) both-land=12830 both-refuse=16674 mismatches=0
+A sideCapAndRedU64 vs Pure: cases=2635 mismatches=0
+B proportionalRawRed: cases=2635 mismatches=0
+C deriveAdl/postAdlRawAdd: cases=2922 mismatches=9
+D legCloseCap K:246 vs Pure: cases=487 mismatches=0
+E RC simCapRed vs Core: cases=2635 mismatches=0
+F hand-off dust guard Pure vs Core: cases=1353 mismatches=3
+OK risk grids (simM1 0/29504; A1 A,B,D,E 0, C 9 overflow-only, F 3 partial-path)
+rc=0
