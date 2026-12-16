@@ -430,7 +430,7 @@ async function main() {
     // fix round 4 (council r4 #2): a halved dt = 1 crank is refused unless Core's cap pays its new whole units (no exemption); round 7 (r7 #4, G10):
     // and whenever the source is a half-clamp room away (it lands one slot later with the full clamp)
     const halvedHeld = a.dt === 1n && a.maxMove > 1n && !a.empty && a.dt < holdDt && ((pCap < rem ? pCap : rem) < need || trackLim);
-    // fix round 9 (council r9 #1): ONE hold-distance rule on every hold path at dt >= 1: held only while the target is < ceil(5 bp) from the mark
+    // fix round 9 (council r9 #1): the hold-distance rule (G15, spec §Theorems G15), mirrored: the target < ceil(5 bp) from the mark
     const nearHd = a.diff < (a.oldP * 5n + 9_999n) / 10_000n || farTrack(a.oldP, a.diff, maxAllowed, (a.oldP * a.maxMove) / 10_000n, a.dt === 1n && a.maxMove > 1n && !a.empty, trackLim);   // fix round 9b: + the bounded far tracking hold
     const held = nearHd && ((a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld);
     return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr, trackLim, fits, pCap, capHold, holdDt];

@@ -20,11 +20,11 @@ while read -r d; do [ -z "$d" ] && continue
   read -r _ ts tf < "$d/test-files.sha256"; [ "$(shasum -a 256 "e2e/$tf" | cut -c1-64)" = "$ts" ] || { echo "FAIL: $d ran e2e/$tf $ts, not the committed file"; exit 1; }
   echo "evidence ok: $d ($(basename $t): $(tail -1 $t))"
 done < ci/feedrelay-evidence.txt
-# fix round 10 (council r10 #3; list refreshed in fix round 11 after comment-only FeedRelay.lean edits): the committed mutant list e2e/out/feedrelay-variant-hashes-fix11.txt (name, source sha256, ELF sha256)
+# fix round 10 (council r10 #3; list refreshed in fix rounds 11 and 12 after comment-only FeedRelay.lean edits): the committed mutant list e2e/out/feedrelay-variant-hashes-fix12.txt (name, source sha256, ELF sha256)
 # must match what the generator writes from this tree: regenerate the sources (no ELF build) and compare every source hash.
 GEN_ONLY=1 ./make-variants-feedrelay.sh
 n=0; while read -r v _ s _ _; do f=$(ls Companions/Variants/FR*.lean | awk -v v="$v" '{b=$0; sub(".*/FR","",b); sub(".lean$","",b); if (tolower(b)==v) print $0}')
   [ -n "$f" ] || { echo "FAIL: mutant $v: no generated source"; exit 1; }
   [ "$(shasum -a 256 "$f" | cut -c1-64)" = "$s" ] || { echo "FAIL: mutant $v: generated source $f differs from the recorded hash"; exit 1; }; n=$((n+1))
-done < e2e/out/feedrelay-variant-hashes-fix11.txt
-echo "mutant sources ok: $n generated sources == e2e/out/feedrelay-variant-hashes-fix11.txt"
+done < e2e/out/feedrelay-variant-hashes-fix12.txt
+echo "mutant sources ok: $n generated sources == e2e/out/feedrelay-variant-hashes-fix12.txt"

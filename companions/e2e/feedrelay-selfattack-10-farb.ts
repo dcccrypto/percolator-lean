@@ -1,55 +1,8 @@
-// HISTORICAL: the fix round 10 self-attack harness, kept as the record of that round's run. Its FARB (`far-regime-bound`) check and its
-// slack forms ("+1% +2", "+ v / + 2 v after a missed slot") were withdrawn in fix round 11 (PROD-021). It is not run and is not evidence for any
-// current claim; the current long-run checks are e2e/feedrelay-longrun-e2e.ts.
-/**
- * Long-run funding e2e (council lean-feedrelay-r5 findings 1, 3, 4): for several markets AT THE SAME TIME, a keeper cranks EVERY slot for
- * thousands of slots (LONG_ATTEMPTS, default 2500) over a range of prices, rates and source paths (flat, trending +-9%/h, +-1 bp/slot walk,
- * rate == cap, 0.999 cap, 0.95 cap), on the relay ELF under test next to Toly's UNMODIFIED Core. It measures cumulative funding PAID
- * (cfg.cumFundE6) against the formula floor((carry0 + sum over landed cranks of oldP * rate * dtCap) / (1e6 * 72000)) taken along the
- * relay's own mark path, and asserts (Lean `fundRunB_gap_le`, `held_landing_grow`, `trk_run_bound`; spec "Exact residual", fix round 6):
- *   exact     : gap <= sum over landings of max(0, need - fundE6)              (always: the unpaid units are counted per landing)
- *   per-landing: every landing leaves <= 1 unit unpaid, and a gated landing 0 (only the exemptions tracking / heartbeat / fit / >= 256 units /
- *               capHold = 0 / pCap = 0 can lose); so gap <= the number of lossy landings
- *   holds     : no refused attempt with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units; no landing
- *               before holdDt that moved nothing and paid nothing (r6 #4)
- *   tracking  : the mark within one clamp step + the per-attempt source move of the target (T1; slack x2 for slots the keeper misses)
- *   exactness : every landing's fundE6 / carry / direction == the independent TS formula (round-6 gate); the mark moved exactly the reserved
- *               step; paid*D + carry + dropped*D == carry0 + sum accruals (conservation of the carry).
- * Scenarios T1, T2 (Toly's terms), K1 ($60k), FT1 / FT2 (launcher maxMove 2 / maxStaleness 1500 at $100 / $1.37) are round 6. The same file runs on the r6 ELF
- * 1c690195 (RED: T1 / T2 / L1 / L3-L5 tracking and holds, FT1 loss per landing, L6-L7 no-op landings).
- * Fix round 7 (council r7 veto + #2-#7): a hold is a successful crank (crankCount unchanged); the relay's EWMA must advance on EVERY crank attempt,
- * once per slot (cfg ewmaTag), to exactly smoothSource(previous EWMA, source) (`ewma-advances`); the mark is checked against the RAW source,
- * within one clamp step + the EWMA's own lag L = ceil((1e4 - alpha) v / alpha) + 2 v (T1S `trk_raw_bound`, `raw-tracking`), and against a
- * Core-alone model with the same EWMA updated at the same attempts (`vs-core-alone`, for source steps where maxDev binds); no landing pays 0 while
- * whole units are owed inside the band (`zero-pay-landings`, G12); funding is conserved SIGNED (premium sign flips). New scenarios E1-E7 (alpha
- * 100 / 1000 / 5000 / 10000, trends and +-3% steps), V1 / V2 (fast sources at odd maxMove), R1 (r7 Risk $1.37 mm4), M1 / M2 (mult 5000 / 20000 from
- * Core's premium), S1 (premium sign flip), X1-X3 (launcher extremes with alpha and mult). The r7 ELF ce0bddf5 is RED on ewma-advances, raw-tracking,
- * vs-core-alone and zero-pay-landings.
- * Fix round 8 (council r8): a crank in a slot Core already updated is a hold (dt = 0); the reserve follows the price plan (`pricePlanU`: cut so
- * the reserved step leaves the mark at most lc = min(ceil(5 bp), clamp/2) behind, 0 beyond clamp + lc; full-clamp hold threshold min(room, ceil(5 bp))).
- * tracking-bound / raw-tracking / vs-core-alone take their bounds at the CURRENT mark (r8 kept the run's largest clamp step, loose on a falling
- * price): B = max(min(clamp, 5 bp), lc + v) (T1R `trk_gate_run_bound`). New scenarios G4L (r8 Risk: mm2 cap1% at Core's speed limit), A10
- * (alpha 10), X4 (mm100 without an EWMA), E8 (-8% step, maxDev binds). The r8 ELF a46d0c9f is RED on G4L tracking.
- * Fix round 9 (council r9): ONE hold distance on every hold path: a crank at dt >= 1 is held only while the target is less than H = ceil(5 bp of
- * the mark) away or through the far tracking hold (`no-far-hold`, G15), so the mark stays within H of the target while the target moves no
- * faster than Core's dt = 1 half clamp (`hold-dist-bound`, T1H `trk_hold_dist_bound`) and within Core alone's lag + H there (`vs-core-alone-h`,
- * T1H-C `relay_vs_core_alone`; fix round 10: outside that premise nothing is claimed: `vs-core-alone-h-out` is a reported NOTE, `-counter` asserts the r10 statement false on the rev rows); no hold at a gap at or past the hold horizon holdSlots(maxStaleness) = ms - max(max(1, ms/8), min(ms/2, 300))
- * (`within-horizon`, G16: leaves Core's Op 14 window room). New scenarios FT10 / FT20 / FT45 (mm100 rate=cap fast falls), FR10 / FR45 (fast
- * rises), RS2 (mm2 +1 bp/slot: the rising speed limit), HZ1 ($0.035 ms300 flat: the horizon). The r9 ELF 1269e52b is RED on no-far-hold /
- * hold-dist-bound (FT / FR rows) and within-horizon (HZ1).
- * Fix round 9b: the one bounded exception, the cadence-2 tracking hold beyond H + one full clamp where 2 half < full and half < H (`farTrackU`: odd maxMove <= 11, even <= 10 at
- * about half of prices, any maxMove at tiny prices); raw-tracking
- * is asserted under T1R's premise (v <= Core's dt = 1 half clamp) and `far-regime-bound` covers faster targets there (V1, V1F).
- * Fix round 10 (council r10 #1, #2): "relay lag <= Core-alone lag + H" is not a property (false on reversing sources, with or without the far
- * hold; no fixed bound). `vs-core-alone-h` asserts T1H-C exactly: inside T1H's premise (the target moved <= Core's dt = 1 half clamp on every
- * attempt so far) relay lag <= Core-alone lag + H (+1% +2 rounding, + v after a missed slot), no other slack (r10: + 2 v); outside the
- * premise the comparison is only reported (NOTE `vs-core-alone-h-out`: probe2 saw G4L / RS2 exceed it by 3-6 bp after missed slots), and the `rev` rows (the council
- * seats' traces: REV5 / REV3 mean-reverting jumps, ZZ11 zigzag, TINY, REVL trend-then-revert) must show the excess (`vs-core-alone-h`
- * counter-example: the r10 statement is false there). `far-regime-bound` is FARB (the sim's): in the far scope (2 fH < fF, fH < H at the
- * mark), once a landing is within H + fF of the target, landings stay within H + fF and held attempts within H + fF + v while every
- * attempt's target move is <= fF / 2 (otherwise it disarms until a landing is within H + fF again); no "not growing" fallback (r10).
- * Env: as feedrelay-e2e.ts, plus LONG_ATTEMPTS, LONG_ONLY (comma list of scenario ids).
- */
+// HISTORICAL (fix round 12): the fix round 10 self-attack harness, kept only as the record of that round's run. It is not run, not CI, and
+// not evidence for any claim. Every statement it makes or asserts (FARB `far-regime-bound`, the slack forms, the r9 / r10 comparisons) was
+// withdrawn or superseded: the current claims are ONLY in the spec (`~/orch-lab/kb/lean/specs/feed-relay.md` §Theorems and §Named-row
+// facts), the current long-run checks are e2e/feedrelay-longrun-e2e.ts. Its comments and check labels below record what that round
+// tested; they are not restated claims. (Whether to delete this file is listed for Khubair in the fix12 RESULT.md.)
 import fs from "node:fs";
 import crypto from "node:crypto";
 import {

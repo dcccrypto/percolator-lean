@@ -392,8 +392,7 @@ async function main() {
   const FUND_D = 1_000_000n * 72_000n; // POS_SCALE * SLOTS_PER_8H: the funding carry denominator
   /** fix round 5: the reserve the relay holds back from the price step, min(pCap, owedWhole, maxAllowed / 2) (Lean `reserveOf`) */
   const reserveOf = (pCap: bigint, oW: bigint, maxA: bigint): bigint => { const r = pCap < oW ? pCap : oW, h = maxA / 2n; return r < h ? r : h; };
-  /** fix round 8 (Lean `pricePlanU`): the reserve cut so the reserved step leaves the mark at most the lag budget
-   *  lc = min(ceil(5 bp of the mark), maxAllowed / 2) behind (0 beyond maxAllowed + lc); trackLim = dist >= the hold threshold (halved: the
+  /** fix round 8: TS mirror of Lean `pricePlanU` (reserve cut to the lag budget lc = min(ceil(5 bp), maxAllowed / 2); 0 beyond maxAllowed + lc); trackLim = dist >= the hold threshold (halved: the
    *  reserved room; else min(ceil(5 bp), reserved room)); step = min(dist, maxAllowed - reserve) */
   const planOf = (oldP: bigint, dist: bigint, maxA: bigint, pCap: bigint, oW: bigint, halved: boolean) => {
     const holdCap = (oldP * 5n + 9_999n) / 10_000n, half = maxA / 2n, lc = holdCap < half ? holdCap : half, r0 = reserveOf(pCap, oW, maxA);
@@ -446,7 +445,7 @@ async function main() {
     // fix round 4 (council r4 #2): a halved dt = 1 crank is refused unless Core's cap pays its new whole units (no exemption); round 7 (r7 #4, G10):
     // and whenever the source is a half-clamp room away (it lands one slot later with the full clamp)
     const halvedHeld = a.dt === 1n && a.maxMove > 1n && !a.empty && a.dt < holdDt && ((pCap < rem ? pCap : rem) < need || trackLim);
-    // fix round 9 (council r9 #1): ONE hold-distance rule on every hold path at dt >= 1: held only while the target is < ceil(5 bp) from the mark
+    // fix round 9 (council r9 #1): the hold-distance rule (G15, spec §Theorems G15), mirrored: the target < ceil(5 bp) from the mark
     const nearHd = (a.dist ?? a.diff) < (a.oldP * 5n + 9_999n) / 10_000n || farTrack(a.oldP, (a.dist ?? a.diff), maxAllowed, (a.oldP * a.maxMove) / 10_000n, a.dt === 1n && a.maxMove > 1n && !a.empty, trackLim);   // fix round 9b: + the bounded far tracking hold
     const held = nearHd && ((a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld);
     return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr, trackLim, fits, pCap, capHold, holdDt];
@@ -767,7 +766,7 @@ async function main() {
     }
   }
   // FR-NR1: a halved (dt = 1) crank with the source one atom inside the half clamp but past the RESERVED room (half clamp - reserve, reserve >= 1)
-  // is tracking-limited and held (G10), whatever the funding; mutant noroom measures it against the half clamp and lands it at dt = 1.
+  // is tracking-limited and held (the G10 hold, spec §Theorems G10); mutant noroom measures it against the half clamp and lands it at dt = 1.
   {
     const m = await relay1Market({ fundingCfg: packFund(0n, 5_000n, 100n), mult: 10_000n, minFundDt: 1n, initPrice: 100_000_000n, srcPrice: 100_000_010n, maxStaleness: 300n });
     await send(m.ixs, m.signers); await send([crankR(m)], []);
@@ -792,7 +791,7 @@ async function main() {
   }
   // FR-HH1 / FR-HH2 (council r9 #3, mutants nohalfhold / halfzeroonly: a literal row, not the TS mirror): rate == cap 1%/8h, flat source, a
   // keeper every slot. Core's 1-slot cap pays floor(accrual) units, so the carry's fraction grows until a dt = 1 crank owes one unit more than the
-  // cap: the gate HOLDS it (the source is within H of the mark), and no dt = 1 landing ever adds a whole unit to the carry. FR-HH1 ($100, cap 13
+  // cap: the gate HOLDS it (the source is within H of the mark); the row checks the carry (`halved-landing-adds-no-whole-unit`). FR-HH1 ($100, cap 13
   // units < HOLD_UNITS 256) is also held by the capHold branch, so it does not reach the halved term; FR-HH2 ($2000, cap 277 >= 256: only the
   // halved term holds) is the kill row: without the halved funding term (or with it only for remBudget = 0) that crank lands paying 277 and
   // adds a whole unit to the carry (probe fix9b-hhprobe-*: GREEN 13 dt = 1 landings, none adding; nohalfhold / halfzeroonly 119 of 119 adding).

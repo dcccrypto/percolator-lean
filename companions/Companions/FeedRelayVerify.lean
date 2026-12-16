@@ -11,10 +11,8 @@ namespace Companions.FeedRelay
 theorem landX_le (f r l d : Nat) : landX f r l d ≤ f := by
   unfold landX; split <;> omega
 
-/-- Fix round 10 (council r10 #1): what a hold at a halved slot (`s.2 = 0`, e.g. the far tracking hold) costs at that slot, exactly: the
-    held mark is at most `fH` (Core's dt = 1 half budget at the mark) further from the target than the mark a landing would leave. This is
-    a comparison with the relay's own landing at the same slot, NOT with Core alone (whose mark can differ from the relay's before the
-    slot: council r10 #1). -/
+/-- **far_hold_cost (fix round 10, council r10 #1)**: the cost of a hold at a halved slot (e.g. the far tracking hold). Statement and premises:
+    spec §Theorems far_hold_cost. -/
 theorem far_hold_cost (s : Nat × Nat) (sl : GSlot) (h0 : s.2 = 0) :
     distNat s.1 sl.x ≤ distNat (moveToward s.1 sl.x (gRoom s sl)) sl.x + sl.fH := by
   have hr : gRoom s sl ≤ sl.fH := by

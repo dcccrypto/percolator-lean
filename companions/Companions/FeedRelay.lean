@@ -26,48 +26,28 @@
   2. `SetHalt` — guardian only: flips the halt bit, touches nothing else.
   3. `Crank` — permissionless, mode 1 only (see the section below).
 
-  Crank (mode 1), what it does now (fix round 11: no runtime change since round 10). Every claim below is a theorem (kernel-checked by
-  `lake build --wfail`; the ones kept out of the ELF are in `Companions/FeedRelayVerify.lean`) with its premise, or a named sim / e2e row
-  (`tests/FeedRelayFundingSim.lean`, `e2e/feedrelay-e2e.ts`, `e2e/feedrelay-longrun-e2e.ts`). There is no fitted or empirical bound. The
-  claim list with evidence ids is CLAIMS.tsv in the fix lane; the oracle table (what each check checks, when it is off) is in
-  feed-relay/README.md; the round history is in git and in the spec.
+  Crank (mode 1), what it does now (fix round 12: no runtime change since round 10). GUARANTEES: each one has exactly one statement, in
+  the spec (`~/orch-lab/kb/lean/specs/feed-relay.md`): §Theorems for the kernel-checked theorems (Lean signature copied verbatim, every
+  premise), §Named-row facts for what sim / e2e rows assert and what is not claimed. This file names a theorem and does not restate it.
+  Evidence: the kernel (`lake build --wfail`; proofs kept out of the ELF are in `Companions/FeedRelayVerify.lean`), the sim
+  (`tests/FeedRelayFundingSim.lean`) and the e2e (`e2e/feedrelay-e2e.ts`, `e2e/feedrelay-longrun-e2e.ts`). The claim list with evidence ids
+  is CLAIMS.tsv in the fix lane; what each oracle checks is the oracle table in feed-relay/README.md.
   - Funding: a crank owes `oldP · rate · dt` (numerator over `DEN`), sends `fundE6 = min(owed whole units, Core's fundCap)` (`fundSplitU`,
-    L2 `fundSplitU_eq`; `relay_fund_le_cap`) and carries the rest in `cfg.fundCarry`, netted by sign, up to `capHold` whole units.
-    Conservation over any run of landings: `paid·DEN + carry + dropped·DEN = carry₀ + Σ accruals` (`fundRunB_conserve`; e2e
-    `*.conservation`); the shortfall against the formula is counted per landing (`fundRunB_gap_le`; e2e `*.gap-exact-bound`).
+    L2 `fundSplitU_eq`; `relay_fund_le_cap`) and carries the rest in `cfg.fundCarry`, netted by sign, up to `capHold` whole units. Theorems:
+    `fundRunB_conserve`, `fundRunB_gap_le`, `held_landing_grow` (spec §Theorems R-CONS, R-GAP, R2).
   - Hold or land: a crank that passes the source checks either lands (Core Op 4 CPI) or holds (success, no CPI, `EVT_HOLD`; only the
     EWMA and its slot tag are written: e2e `*.holds-write-only-ewma`). It holds exactly when `crankHoldsU`: `dt = 0`, or `near` and the
-    gate `gateRefusesU` refuses (L6 `crankHoldsU_eq`, L1 `gateRefusesU_eq`). `near` is `nearU` (the target less than
-    `H = ⌈oldP·5/10⁴⌉` atoms from the mark, L8 `nearU_eq`) or the far tracking hold `farTrackU` (L10 `farTrackU_eq`, below). A crank on a
-    market that is not ACTIVE is a hold (e2e FR-NA1). `H` is 5 bp rounded up to a whole atom: 10 bp at 1000 atoms, 67 bp at 150 atoms.
-  - Tracking, run model `gStep` (an every-slot keeper: one crank in every slot; a keeper that misses a slot is outside every theorem
-    below). The runtime pieces equal the model (L1, L5 `pricePlanU_eq`, L8, L9, L10), but no single lemma says `handleCrank`'s state
-    step is `gStep`.
-    - T1H `trk_hold_dist_bound`: `H` is one constant for the run, at least every slot's hold distance `hd = ⌈oldP·5/10⁴⌉`. If the mark
-      starts within `H` of the target, the target moves at most `v` per slot with `v ≤ fH` (Core's dt = 1 half clamp at the mark) and `v ≤ fF`, and on
-      every slot `hd ≤ H`, `H + fH ≤ hd + fF` and the lag budgets `lr, lrH ≤ H` (true with the runtime terms, `lr = min(hd, fF/2)`), then
-      the mark is within `H` of the target after every slot, whatever the gate and the funding inputs decide.
-    - T1H-C `relay_vs_core_alone`: under T1H's premise, with Core alone (an every-slot keeper with the same target) starting on the target
-      and `v` at most its own half clamp, Core alone stays on the target and the relay's mark is within `H` of Core alone's (T1H restated).
-    - T1R `trk_gate_run_bound` and T1S `trk_raw_bound`: one run-constant bound `B` (target) or `C + L` (raw source, EWMA α > 0) under ALL
-      the hypotheses stated at each theorem (among them `2v ≤ fF`, `v ≤ fH` or `B < hd`, hold window ≥ 2, `rmF ≤ B`, `lr + v ≤ B`, the
-      start condition, and for T1S the outlier clamp not binding); nothing is claimed when one of them fails.
-    - `far_hold_cost` (FeedRelayVerify.lean): a hold at a halved slot leaves the mark at most `fH` further from the target than landing at
-      that slot would. A statement about one slot, compared with the relay's own landing, not with Core alone.
-  - The far tracking hold (`farTrackU`): a dt = 1 tracking-limited crank whose target is beyond `H + fF` (`fF` = Core's full clamp) is held
-    where `2·fH < fF` and `fH < H`, and lands the next slot with `fF`. T1H's one-slot step (`gStep_holdDist`) covers every slot, held or
-    landed, with it in place (it cannot fire inside T1H's premise).
-  - Outside those premises NO bound on the relay's lag is claimed, neither against the target nor against Core alone. Named rows print
-    the lags (INFO). The ones that assert something:
-    - Counter-example rows: on a source that reverses, "relay lag ≤ Core-alone lag + H" is false, with or without the far tracking hold.
-      Asserted on sim rows ATK (40 rows with maxMove 3-11), CTRL, ZZ, TINY, LIN and REV-L (every slot). The e2e prints it as a NOTE
-      (`*.vs-core-alone-h-counter` on REV5, REV3, ZZ11, TINY, REVL): its keeper misses executed slots under load, so it is not asserted
-      there. The REV-L rows (mm5) print an excess of 145.9 / 291.9 / 572.4 bp after 500 / 1000 / 2000 slots.
-    - FALL rows (council r11): the source falls `⌊fF(mark)/2⌋` every slot, sim and e2e. Asserted on those rows only: the relay's
-      largest lag ≤ Core alone's largest lag. The per-slot form fails on 3-5 early slots of each row.
-    - FARB, the round-10 far-regime bound, is deleted (council r11 #1: a sim-fitted rounding term, false on the FALL source).
-  - Hold horizon: no hold at a gap of `holdHznOf ms = ms − max(max(1, ms/8), min(ms/2, 300))` or more (L9 `holdHznOf_eq`), so after a hold
-    Core's Op 14 window keeps `min(ms/2, 300)` slots (G16 `hold_tolerance`; e2e `*.within-horizon`).
+    gate `gateRefusesU` refuses (L6 `crankHoldsU_eq`, L1 `gateRefusesU_eq`). `near` is `nearU` (the target less than the hold distance
+    `hd = ⌈oldP·5/10⁴⌉` atoms from the mark, L8 `nearU_eq`) or the far tracking hold `farTrackU` (L10 `farTrackU_eq`, below). A crank on a
+    market that is not ACTIVE is a hold (e2e FR-NA1). `hd` is 5 bp rounded up to a whole atom: 10 bp at 1000 atoms, 67 bp at 150 atoms.
+  - Tracking: T1H `trk_hold_dist_bound`, T1H-C `relay_vs_core_alone`, T1R `trk_gate_run_bound`, T1S `trk_raw_bound` and `far_hold_cost`
+    (FeedRelayVerify.lean) are theorems about the run model `gStep`: spec §Theorems (it states their scope and every premise). The runtime
+    pieces equal the model (L1, L5 `pricePlanU_eq`, L8, L9, L10), but no single lemma says `handleCrank`'s state step is `gStep`.
+  - The far tracking hold (`farTrackU`): a dt = 1 tracking-limited crank whose target is beyond `hd + fF` (`fF` = Core's full clamp) is
+    held where `2·fH < fF` and `fH < hd`; its cost: `far_hold_cost` (spec §Theorems).
+  - Named rows (counter-examples, FALL rows, FARB deleted) and what is NOT claimed: spec §Named-row facts.
+  - Hold horizon: the runtime uses `holdHznOf ms = ms − max(max(1, ms/8), min(ms/2, 300))` (L9 `holdHznOf_eq`); its theorem is G16
+    `hold_tolerance` (spec §Theorems G16); e2e `*.within-horizon`.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -586,8 +566,8 @@ theorem drop_needs_exempt_or_shrunk (c a k bound : Nat) (hd : 0 < dropOf (c + a)
   · left; exact drop_needs_exempt c a k bound hb hd
   · right; omega
 
-/-- The gate's cap hold does not apply once Core's per-update cap over this gap reaches `HOLD_UNITS_NAT` whole units (`gateExempt`; a
-    landing at a rate within the cap then leaves at most 1 unit unpaid, `grow_le_one`, so at most 1 in 256). -/
+/-- The gate's cap hold does not apply once Core's per-update cap over this gap reaches `HOLD_UNITS_NAT` whole units (`gateExempt`; what a landing then
+    leaves unpaid: `grow_le_one`, spec §Theorems R-GROW). -/
 def HOLD_UNITS_NAT : Nat := 256
 
 /-- The runtime gate's exemptions from the cap hold (fix round 3, council r3 #4): the hold has run out (`holdDt ≤ dt`), the price
@@ -773,8 +753,7 @@ theorem pair_sub_eq (hW hF lW lF : Nat) (hh : hF < FUND_DEN_NAT) (hl : lF < FUND
   · rw [Nat.sub_mul]; omega
   · rw [Nat.sub_mul, Nat.sub_mul]; omega
 
-/-- **K13 (`carry_exceeds_core_cap_by_one`)**: with a rate within the market's own cap (accrual ≤ the raw Core bound `b`), a
-    carry below one unit adds at most ONE unit above Core's per-update cap `⌊b/DEN⌋`: the gate's `need` is at most `pCap + 1`. -/
+/-- **K13 (`carry_exceeds_core_cap_by_one`)**: the gate's `need` against Core's per-update cap; the statement is the signature below. -/
 theorem carry_exceeds_core_cap_by_one (owed a b : Nat) (ho : owed < FUND_DEN_NAT) (hab : a ≤ b) :
     (owed + a) / FUND_DEN_NAT ≤ b / FUND_DEN_NAT + 1 := by
   rw [fund_den_eq] at *; omega
@@ -784,7 +763,7 @@ theorem carry_exceeds_core_cap_by_one (owed a b : Nat) (ho : owed < FUND_DEN_NAT
 A landed crank sends `p = min(⌊o/DEN⌋, k)` whole units (`k` = Core's `fundCap` at that crank, `o = c + a` the owed numerator) and keeps the
 rest up to its bound `b` (`carryMaxW`, which moves with the price). Whatever the gate, exemptions, binding caps, cadence or price
 path, the total shortfall against the formula `⌊(c + Σ a)/DEN⌋` is counted PER LANDING by the whole units Core's cap did not cover:
-`growOf c a k = max(0, need − k)` with `need = ⌊(c+a)/DEN⌋ − ⌊c/DEN⌋`. `fundRunB_gap_le` is the stated residual; `grow_le_one` and
+`growOf c a k = max(0, need − k)` with `need = ⌊(c+a)/DEN⌋ − ⌊c/DEN⌋`. `fundRunB_gap_le` is the stated residual (spec §Theorems R-GAP); `grow_le_one` and
 `reserved_landing_grow` bound each landing by 1 when the rate is within the market's own cap, and `holdover_count_le` bounds the number of
 landings that can be left unpaid by the hold window. -/
 
@@ -807,7 +786,7 @@ def fundRunB (c : Nat) : List (Nat × Nat × Nat) → Nat × Nat × Nat × Nat
     let r := fundRunB (fundStep (c + a) k b).2 tl
     ((fundStep (c + a) k b).1 + r.1, r.2.1, dropOf (c + a) k b + r.2.2.1, growOf c a k + r.2.2.2)
 
-/-- **R-CONS (`fundRunB_conserve`)**: paid + final carry + dropped = c + Σ accruals, for any run (K3' over a run, per-crank bounds). -/
+/-- **R-CONS (`fundRunB_conserve`)**: statement and premises: spec §Theorems R-CONS. -/
 theorem fundRunB_conserve (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
     (fundRunB c l).1 * FUND_DEN_NAT + (fundRunB c l).2.1 + (fundRunB c l).2.2.1 * FUND_DEN_NAT = c + (l.map Prod.fst).sum := by
   induction l with
@@ -820,10 +799,7 @@ theorem fundRunB_conserve (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
     simp only [fundRunB, List.map_cons, List.sum_cons, Nat.add_mul] at h1 h2 ⊢
     omega
 
-/-- **R-GAP (`fundRunB_gap_le`, council r5 #3, #4)**: over ANY run of landed cranks `(accrual, Core's fundCap, carry bound)` from carry `c`, the formula
-    `⌊(c + Σ accr)/DEN⌋` exceeds what was paid by at most `⌊c/DEN⌋ + Σ growOf` (units Core's cap did not cover, per landing). Covers the
-    drop of an exempt crank and the drop when the price fell under the carried units (the bound moved). The final carry is part of the
-    gap: what is still owed is not lost. -/
+/-- **R-GAP (`fundRunB_gap_le`, council r5 #3, #4)**: statement and premises: spec §Theorems R-GAP. -/
 theorem fundRunB_gap_le (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
     (c + (l.map Prod.fst).sum) / FUND_DEN_NAT ≤ (fundRunB c l).1 + c / FUND_DEN_NAT + (fundRunB c l).2.2.2 := by
   induction l with
@@ -848,8 +824,7 @@ theorem need_le_accr_add_one (c a : Nat) :
     (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT ≤ a / FUND_DEN_NAT + 1 := by
   rw [fund_den_eq]; omega
 
-/-- **R-GROW (`grow_le_one`)**: with the rate within the market's own cap (`a ≤ b`, `b` = Core's raw bound) and Core's cap covering `⌊b/DEN⌋`,
-    a landing leaves at most 1 whole unit unpaid. -/
+/-- **R-GROW (`grow_le_one`)**: statement and premises: spec §Theorems R-GROW. -/
 theorem grow_le_one (c a b k : Nat) (hab : a ≤ b) (hk : b / FUND_DEN_NAT ≤ k) :
     (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT - k ≤ 1 := by
   have := need_le_accr_add_one c a
@@ -940,9 +915,7 @@ def HOLD_TOL_NAT : Nat := 300
 /-- The hold horizon the runtime uses (fix round 9): `ms − max(max(1, ms/8), min(ms/2, 300))`. -/
 def holdHznNat (maxStal : Nat) : Nat := maxStal - max (max 1 (maxStal / 8)) (min (maxStal / 2) HOLD_TOL_NAT)
 
-/-- **G16 (`hold_tolerance`, fix round 9, PROVEN)**: the hold horizon is inside the outer window (`holdHznNat ≤ holdDtNat`, so the
-    launcher's `holdDtOf`-based limits stay valid upper bounds), and after any hold Core's wind-down is at least `min(ms/2, 300)` and at
-    least `max(1, ms/8)` slots of unreadable source away; the canonical horizons are 150 (ms 300), 300 (ms 600), 1200 (ms 1500). -/
+/-- **G16 (`hold_tolerance`, fix round 9)**: statement and premises: spec §Theorems G16. -/
 theorem hold_tolerance (ms : Nat) :
     holdHznNat ms ≤ holdDtNat ms ∧ min (ms / 2) HOLD_TOL_NAT ≤ ms - holdHznNat ms ∧ (1 ≤ ms → max 1 (ms / 8) ≤ ms - holdHznNat ms) ∧
     holdHznNat 300 = 150 ∧ holdHznNat 600 = 300 ∧ holdHznNat 1500 = 1200 := by
@@ -1058,11 +1031,7 @@ theorem gate_noop_unpayable_lands (dt minFundDt holdDt : Nat) (ha ft ow owW : Bo
     gateRefuses dt minFundDt holdDt true ha false ft ow owW pCap remBudget need 0 fe = false := by
   unfold gateRefuses; cases ha <;> simp at hn ⊢ <;> omega
 
-/-- **G10 (`gate_halved_tracking_held`, fix round 7, council r7 #4)**: a dt = 1 crank (Core's half clamp, `maxMove >>> 1`) whose source is at
-    least one HALF-clamp room from the mark is held: the relay lands it one slot later with Core's full clamp, which moves the mark at least
-    as far over two slots as two halved landings (strictly further at odd `maxMove`), so T1R below needs no half-clamp premise. (Fix round
-    8, council r8 #2: the r7 corollary "never slower than a cadence-2 Core keeper" did not hold with the funding reserve; the exact bound
-    is T1R / T1R-C.) -/
+/-- **G10 (`gate_halved_tracking_held`, fix round 7, council r7 #4)**: statement and premises: spec §Theorems G10. -/
 theorem gate_halved_tracking_held (dt minFundDt holdDt : Nat) (pu ft ow owW : Bool) (pCap remBudget need capHold fe : Nat)
     (hd : dt < holdDt) :
     gateRefuses dt minFundDt holdDt pu true true ft ow owW pCap remBudget need capHold fe = true := by
@@ -1078,7 +1047,7 @@ theorem gate_zero_pay_held (dt minFundDt holdDt : Nat) (pu ha ow : Bool) (pCap r
 
 /-- **G12 (`gate_land_before_hold`, fix round 7, council r7 #3)**: every crank that LANDS before `holdDt` pays at least one whole unit, or
     owes no whole unit, or is tracking-limited (and then not halved), or is outside the hold (`!fits`, ≥ 256 units, `capHold = 0`). With
-    the per-landing bound (≤ 1 unit, `held_landing_grow`), the lossy landings are the tracking ones (counted by `trk_count_bound`), the
+    `held_landing_grow` (spec §Theorems R2), the lossy landings are the tracking ones (counted by `trk_count_bound`), the
     heartbeat ones (`holdover_count_le`) and the exempt ones. -/
 theorem gate_land_before_hold (dt minFundDt holdDt : Nat) (pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : Nat)
     (hg : gateRefuses dt minFundDt holdDt pu ha tl ft ow owW pCap remBudget need capHold fe = false) (hd : dt < holdDt) :
@@ -1211,9 +1180,7 @@ theorem fits_next_reserve (oldP mf dt oW maxAllowed : Nat) (hf : 2 * pCapNat old
     reserveOf (pCapNat oldP mf (dt + 1)) oW maxAllowed = min (pCapNat oldP mf (dt + 1)) oW :=
   reserveOf_eq _ _ _ hf
 
-/-- **R2 (`held_landing_grow`)**: so that landing leaves at most ONE whole unit unpaid when the rate is within the market's cap
-    (accrual `a ≤ b`, `b` = the accrual at the cap, whose whole units are Core's `pCap`): the bound of council r6 #2 holds at every term set
-    for an every-slot keeper. -/
+/-- **R2 (`held_landing_grow`)**: statement and premises: spec §Theorems R2 -/
 theorem held_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hf : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed) :
     growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed
       (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1 :=
@@ -1293,13 +1260,8 @@ def trkOk (C v : Nat) : Nat × Bool → List TrkSlot → Prop
   | _, [] => True
   | s, sl :: tl => distNat (trkStep s sl).1 sl.x ≤ C + v ∧ trkOk C v (trkStep s sl) tl
 
-/-- **T1 (`trk_run_bound`, council r6 veto, PROVEN)**: with an every-slot keeper, a source that moves at most `v` per slot, a half-clamp room
-    `≥ v` and a full room `≥ 2v`, each at most `C` (one clamp step at the mark), the round-6 model's (`trkStep`) mark is never more than `C + v` from the
-    source after any slot, whatever the funding wants: one Core clamp step plus one slot of source movement. (At Toly's terms, $100, maxMove 5:
-    C = 50000 atoms = 5 bp. Round 7, council r7 #4: Core's dt = 1 clamp is `maxMove >>> 1` = 2 bp at maxMove 5, so the half-room premise
-    `v ≤ rmH` holds only up to 2 bp per slot (180% per hour) minus the reserve, and between that and half the full room an every-slot
-    keeper of r7 fell behind a cadence-2 keeper. Superseded by T1R `trk_gate_run_bound` (round 7), which is stated over the runtime gate,
-    has no half-room premise (G10 holds a dt = 1 crank that is a half room behind), and bounds the mark within `C`.) -/
+/-- **T1 (`trk_run_bound`, council r6 veto)**: the round-6 model's run bound; superseded by T1R `trk_gate_run_bound` (round 7).
+    statement and premises: spec §Theorems T1. -/
 theorem trk_run_bound (C v : Nat) : ∀ (l : List TrkSlot) (xPrev : Nat) (s : Nat × Bool), trkInv C v xPrev s →
     trkChain v xPrev l → (∀ sl ∈ l, v ≤ sl.rmH ∧ 2 * v ≤ sl.rmF ∧ sl.rmF ≤ C) → trkOk C v s l := by
   intro l
@@ -1337,7 +1299,7 @@ structure GSlot where
   rsv : Nat := 0
   /-- the lag budget `min(holdCap, maxAllowed/2)` (`pricePlanU`) -/
   lr : Nat := 0
-  /-- the hold distance `H = ⌈oldP·HOLD_DIST_BPS/10⁴⌉` (`nearU`); a held slot is within it or far-held (`gHeld_near`) -/
+  /-- the hold distance `hd = ⌈oldP·HOLD_DIST_BPS/10⁴⌉` at this slot (`nearU`); a held slot is within it or far-held (`gHeld_near`) -/
   hd : Nat
   /-- fix round 9b: the bounded far tracking hold may apply at this slot (runtime `farTrackU` without its distance term: halved, tracking
       limited, a cadence-2 gain `2·fH < fF` and a one-slot cost `fH < hd`); arbitrary in every theorem -/
@@ -1428,10 +1390,8 @@ theorem gHeld_full_track (m k : Nat) (sl : GSlot) (hk : k ≠ 0) (hne : moveTowa
 theorem moveToward_eq_self (m x r : Nat) (h : moveToward m x r = m) : distNat m x = 0 ∨ r = 0 := by
   unfold moveToward distNat at *; split at h <;> split <;> omega
 
-/-- One slot of T1R (fix rounds 8-9), two-level form. After a landing the mark is within `A` of its target, after a hold within `B`.
-    Premises per slot: `A + v ≤ B` (a halved slot after a landing), `B + v ≤ fF + A` (a full-clamp landing beyond its budget leaves
-    `D − fF`), the lag budgets `lr, lrH ≤ A`, the full-clamp threshold `rmF ≤ B`, and (fix round 9, the hold-distance rule) `v ≤ fH` (Core
-    alone's every-slot speed limit) or `A + v < hd` (the G10 hold to the full clamp is within the hold distance). -/
+/-- One slot of T1R (fix rounds 8-9), two-level form: an internal step of `trk_gate_run_bound2`; its hypotheses are the arguments below
+    (T1R, statement and premises: spec §Theorems T1R). -/
 theorem gStep_inv2 (A B v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : gInv2 A B xPrev s)
     (hv : distNat xPrev sl.x ≤ v) (hAB : A + v ≤ B) (hF : B + v ≤ sl.fF + A) (hT : sl.rmF ≤ B) (hR : sl.lr ≤ A) (hRH : sl.lrH ≤ A)
     (hHD : v ≤ sl.fH ∨ A + v < sl.hd) (hh : 2 ≤ sl.holdDt) :
@@ -1499,12 +1459,7 @@ def gOk (C : Nat) : Nat × Nat → List GSlot → Prop
   | _, [] => True
   | s, sl :: tl => distNat (gStep s sl).1 sl.x ≤ C ∧ gOk C (gStep s sl) tl
 
-/-- **T1R2 (`trk_gate_run_bound2`, fix round 9, PROVEN)**: the two-level run bound. With an every-slot keeper, whatever every funding
-    input of the RUNTIME gate is on every slot, a target that moves at most `v` per slot, and per slot `A + v ≤ B`, `B + v ≤ fF + A`
-    (so `2v ≤ fF`: Core's full clamp, the speed limit of a cadence-2 Core keeper), `lr, lrH ≤ A`, `rmF ≤ B`, `v ≤ fH` or `A + v < hd`, and a
-    hold window of at least 2 slots, from a start state satisfying `gInv2 A B`: the relay's mark is within `B` of the target after every
-    slot. Take `B = max(rmF, lr + v)` and
-    `A = max(lr, B + v − fF)`. -/
+/-- **T1R2 (`trk_gate_run_bound2`, fix round 9)**: the internal form T1R is derived from. statement and premises: spec §Theorems T1R. -/
 theorem trk_gate_run_bound2 (A B v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat), gInv2 A B xPrev s →
     gChain v xPrev l → (∀ sl ∈ l, A + v ≤ B ∧ B + v ≤ sl.fF + A ∧ sl.rmF ≤ B ∧ sl.lr ≤ A ∧ sl.lrH ≤ A ∧ (v ≤ sl.fH ∨ A + v < sl.hd) ∧
       2 ≤ sl.holdDt) → gOk B s l := by
@@ -1517,12 +1472,7 @@ theorem trk_gate_run_bound2 (A B v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (
     have hn := gStep_inv2 A B v xPrev s sl hi hch.1 h1.1 h1.2.1 h1.2.2.1 h1.2.2.2.1 h1.2.2.2.2.1 h1.2.2.2.2.2.1 h1.2.2.2.2.2.2
     exact ⟨hn.2, ih sl.x (gStep s sl) hn.1 hch.2 (fun y hy => hr y (List.mem_cons_of_mem _ hy))⟩
 
-/-- **T1R (`trk_gate_run_bound`, fix rounds 8-9, PROVEN)**: T1R2 with `A = B − v`: with an every-slot keeper, whatever every funding input of
-    the RUNTIME gate is on every slot, a target that moves at most `v` per slot with `2v ≤ fF` (a cadence-2 Core keeper's speed limit), and a
-    hold window of at least 2 slots, from a start state satisfying `gInv B v` (the mark within `B` of the target, within `B − v` when
-    `s.2 = 0`), the relay's mark is within `B` of the target after every slot, for any `B` with `rmF ≤ B` (the full-clamp
-    hold threshold), `lr + v ≤ B` and `lrH + v ≤ B` (the lag budgets), and (fix round 9) `v ≤ fH` (Core alone's every-slot speed limit;
-    the same as `2v ≤ fF` at even maxMove) or `B < hd`. The bound that does not grow with `v` is T1H (`trk_hold_dist_bound`). -/
+/-- **T1R (`trk_gate_run_bound`, fix rounds 8-9)**: statement and premises: spec §Theorems T1R. -/
 theorem trk_gate_run_bound (B v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat × Nat) (hi : gInv B v xPrev s) (hch : gChain v xPrev l)
     (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.rmF ≤ B ∧ sl.lr + v ≤ B ∧ sl.lrH + v ≤ B ∧ (v ≤ sl.fH ∨ B < sl.hd) ∧ 2 ≤ sl.holdDt) :
     gOk B s l := by
@@ -1535,9 +1485,7 @@ theorem trk_gate_run_bound (B v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat �
       refine ⟨by omega, by omega, this.2.1, by omega, by omega, by rcases this.2.2.2.2.1 with h1 | h1; exact Or.inl h1; exact Or.inr (by omega),
         this.2.2.2.2.2⟩)
 
-/-- **T1R-C (`trk_gate_run_bound_C`, fix rounds 8-9)**: under a cadence-2 Core keeper's premise (`2v ≤ fF ≤ C`, one clamp step), with the
-    runtime's threshold `rmF ≤ fF`, lag budgets `lr ≤ fF/2`, `lrH ≤ fF/2` (`plan_post_le`), `v ≤ fH` or `C < hd`, a hold window ≥ 2 and a
-    start state satisfying `gInv C v`, the relay's mark is within one clamp step `C` of the target after every slot. -/
+/-- **T1R-C (`trk_gate_run_bound_C`, fix rounds 8-9)**: statement and premises: spec §Theorems T1R-C. -/
 theorem trk_gate_run_bound_C (C v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat × Nat) (hi : gInv C v xPrev s) (hch : gChain v xPrev l)
     (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.fF ≤ C ∧ sl.rmF ≤ sl.fF ∧ sl.lr ≤ sl.fF / 2 ∧ sl.lrH ≤ sl.fF / 2 ∧ (v ≤ sl.fH ∨ C < sl.hd) ∧
       2 ≤ sl.holdDt) : gOk C s l :=
@@ -1547,14 +1495,10 @@ theorem trk_gate_run_bound_C (C v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat
 
 /-! #### T1H: the hold-distance rule against Core alone
 
-In the run model, under the FULL premise of `trk_hold_dist_bound` (the mark starts within `H` of the target; on every slot the target
-moves at most `v` with `v ≤ fH` (Core's dt = 1 half clamp) and `v ≤ fF`, `hd ≤ H`, `lr, lrH ≤ H` and `H + fH ≤ hd + fF`), the relay is
-within `H` of the target after every slot, and under `relay_vs_core_alone`'s premise within `H` of Core alone. No gate property is used.
-Outside that premise no bound is claimed (sim rows ATK, CTRL, ZZ, TINY, LIN, REV-L are counter-examples against Core alone). -/
+Theorems of this part: `trk_hold_dist_bound` (T1H) and `relay_vs_core_alone` (T1H-C). Statements: spec §Theorems T1H, T1H-C. -/
 
-/-- One slot of T1H: from a mark within `H` of the previous target, the mark ends within `H` of this slot's target. Premises: the target
-    moved at most `v` with `v ≤ fH` and `v ≤ fF`, the lag budgets `lr, lrH ≤ H`, the hold distance `hd ≤ H`, and `H + fH ≤ hd + fF`
-    (without the last one the step is false: a far tracking hold can end beyond `H`). No gate property is used. -/
+/-- One slot of T1H: an internal step of `trk_hold_dist_bound`; its hypotheses are the arguments below (T1H, statement and premises: spec §Theorems T1H). The case
+    that needs the last hypothesis: `tests/FeedRelaySA11.lean`. -/
 theorem gStep_holdDist (H v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : distNat s.1 xPrev ≤ H) (hv : distNat xPrev sl.x ≤ v)
     (hvH : v ≤ sl.fH) (hvF : v ≤ sl.fF) (hl : sl.lr ≤ H) (hlH : sl.lrH ≤ H) (hdH : sl.hd ≤ H) (hfar : H + sl.fH ≤ sl.hd + sl.fF) :
     distNat (gStep s sl).1 sl.x ≤ H := by
@@ -1581,17 +1525,8 @@ theorem gStep_holdDist (H v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : dis
         omega
     simp only [gStep, hg, ite_true]; omega
 
-/-- **T1H (`trk_hold_dist_bound`, fix round 9, council r9 #1, PROVEN)**: with an every-slot keeper, whatever the gate and every funding
-    input decide on every slot, a mark that starts within `H` of the target, a target moving at most `v` per slot with `v ≤ fH` (Core's
-    dt = 1 half clamp at the mark: the speed at which Core alone, cranked every slot, keeps the mark on the target) and `v ≤ fF`, the hold
-    distance and both lag budgets at most `H`, and `H + fH ≤ hd + fF` on every slot (fix round 9b, below): the relay's
-    mark is within `H` of the target after EVERY slot, on every hold path (halved, full clamp, funding, no-op, G10) and every dt. With
-    the runtime terms (`H = ⌈oldP·5/10⁴⌉`, `lr = min(H, fF/2)`, `lrH = min(H, fH/2)`, `pricePlanU`) the bound is `H` atoms at any maxMove:
-    5 bp rounded up to a whole atom (10 bp at oldP 1000 atoms, 67 bp at 150 atoms; council r10 #4).
-    This is a run-model result: the runtime pieces equal the model (L1, L5, L8, L9, L10), but no single lemma states that handleCrank's
-    state step is `gStep`.
-    Fix round 9b: `H + fH ≤ hd + fF` (each slot's hold distance at most `fF − fH ≥ fH` below `H`, i.e. the price varies by less than
-    a half clamp's share of 5 bp over the run) keeps the bounded far tracking hold (`farTrackU`, beyond `hd + fF`) out of the run. -/
+/-- **T1H (`trk_hold_dist_bound`, fix round 9, council r9 #1; premise list completed in fix round 9b)**: statement and premises: spec §Theorems T1H, which also states
+    the scope (run model `gStep`, an every-slot keeper; the runtime pieces equal the model, no single lemma says `handleCrank`'s state step is `gStep`). -/
 theorem trk_hold_dist_bound (H v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat), distNat s.1 xPrev ≤ H →
     gChain v xPrev l → (∀ sl ∈ l, v ≤ sl.fH ∧ v ≤ sl.fF ∧ sl.lr ≤ H ∧ sl.lrH ≤ H ∧ sl.hd ≤ H ∧ H + sl.fH ≤ sl.hd + sl.fF) → gOk H s l := by
   intro l
@@ -1616,12 +1551,7 @@ def jOk (D : Nat) : Nat × Nat → Nat → List (GSlot × Nat) → Prop
   | _, _, [] => True
   | s, c, p :: tl => distNat (gStep s p.1).1 (moveToward c p.1.x p.2) ≤ D ∧ jOk D (gStep s p.1) (moveToward c p.1.x p.2) tl
 
-/-- **T1H-C (`relay_vs_core_alone`, fix round 9, council r9 #1 "stated against Core alone", PROVEN)**: Core alone (Toly's adapter with
-    the same target, cranked every slot, its dt = 1 half clamp `h` at its own mark) and the relay start on the target; while the target
-    moves at most `v` per slot with `v ≤ h` and `v ≤ fH` (both inside Core alone's every-slot speed limit, at each one's mark), Core alone
-    stays exactly on the target and the relay's mark is within `H` (`⌈oldP·5/10⁴⌉` atoms) of Core alone's after every slot, whatever the funding does.
-    This restates T1H (Core alone's lag is 0 under this premise). Outside the premise "relay lag ≤ Core-alone lag + H" is FALSE in
-    general (fix round 10, council r10 #1: reversing sources; sim rows ATK / ZZ / TINY / LIN / REV-L; printed by the e2e NOTE `*.vs-core-alone-h-counter`). -/
+/-- **T1H-C (`relay_vs_core_alone`, fix round 9, council r9 #1 "stated against Core alone")**: statement and premises: spec §Theorems T1H-C. Rows outside its premises: spec §Named-row facts. -/
 theorem relay_vs_core_alone (H v : Nat) : ∀ (l : List (GSlot × Nat)) (xPrev : Nat) (s : Nat × Nat), distNat s.1 xPrev ≤ H →
     jChain v xPrev l → (∀ p ∈ l, v ≤ p.2 ∧ v ≤ p.1.fH ∧ v ≤ p.1.fF ∧ p.1.lr ≤ H ∧ p.1.lrH ≤ H ∧ p.1.hd ≤ H ∧ H + p.1.fH ≤ p.1.hd + p.1.fF) →
     jOk H s xPrev l := by
@@ -1646,11 +1576,7 @@ def gTV : Nat → List GSlot → Nat
   | _, [] => 0
   | xp, sl :: tl => distNat xp sl.x + gTV sl.x tl
 
-/-- **T2 (`trk_count_bound`, fix rounds 7-8, council r7 #3, PROVEN)**: over ANY run (any gate decisions), each tracking landing moves the
-    mark at least its hold threshold toward the target (`plan_track_moves`; premise `rmF ≤ fF − rsv`, true of the runtime's threshold),
-    so the number of tracking landings times the smallest threshold is at most the initial distance plus the target's total variation. On
-    a trend of `v` per slot over `T` slots: at most `(d₀ + T·v) / rmin` tracking landings; with G12 and `holdover_count_le` this bounds the
-    landings that can leave units unpaid. -/
+/-- **T2 (`trk_count_bound`, fix rounds 7-8, council r7 #3)**: statement and premises: spec §Theorems T2. -/
 theorem trk_count_bound (rmin : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat),
     (∀ sl ∈ l, rmin ≤ sl.rmF ∧ sl.rmF ≤ sl.fF - min sl.rsv sl.fF) →
     gTrkCount s l * rmin ≤ distNat s.1 xPrev + gTV xPrev l := by
@@ -1682,10 +1608,8 @@ theorem trk_count_bound (rmin : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : N
 
 /-! #### The relay EWMA against the raw source (fix round 7, council r7 #2)
 
-Toly's `ewmaBlendU64` moves the EWMA toward the source by `⌈gap·α/10⁴⌉` (`ewmaBlendU64_eq`). `ewma_step`: if the raw source moves at most `v`
-per slot and `(10⁴ − α)·v ≤ α·L`, the EWMA stays within `L` of the raw source and itself moves at most `⌈(L + v)·α/10⁴⌉` per slot. So the
-smallest lag is `L = ⌈(10⁴ − α)·v/α⌉`: `v` at α = 5000 (the launcher's minimum), `9v` at α = 1000, `99v` at α = 100. This is Toly's own
-smoothing lag: Core alone with the same EWMA and an every-slot keeper follows the same smoothed target. -/
+Toly's `ewmaBlendU64` moves the EWMA toward the source by `⌈gap·α/10⁴⌉` (`ewmaBlendU64_eq`). The EWMA's lag lemma is `ewma_step`
+(spec §Theorems E1); T1S `trk_raw_bound` uses it. The lag term `L = ⌈(10⁴ − α)·v/α⌉` is Toly's own smoothing lag. -/
 
 /-- Toly's `ewmaBlendU64` (OracleAdapter.lean:386-399, d8dee78) on `Nat`: move `prev` toward `spot` by `⌈|spot − prev|·α/10⁴⌉`, never past it. -/
 def ewmaBlendNat (prev spot a : Nat) : Nat :=
@@ -1808,13 +1732,7 @@ def rOk (D : Nat) : Nat × Nat → List (GSlot × Nat) → Prop
   | _, [] => True
   | s, p :: tl => distNat (gStep s p.1).1 p.2 ≤ D ∧ rOk D (gStep s p.1) tl
 
-/-- **T1S (`trk_raw_bound`, fix round 7, council r7 veto / G1 against the RAW source, PROVEN)**: with an every-slot keeper, the runtime gate
-    deciding every slot (any funding inputs), EWMA weight `α > 0` (Toly's `ewmaBlendU64`, outlier clamp off or not binding), a raw source
-    moving at most `v` per slot, `(10⁴ − α)·v ≤ α·L`, the EWMA's per-slot move `vₑ = ⌈(L + v)·α/10⁴⌉`, and on every slot `2·vₑ ≤ fF`,
-    `rmF ≤ C`, `lr + vₑ ≤ C`, `lrH + vₑ ≤ C`, `vₑ ≤ fH ∨ C < hd` and a hold window ≥ 2, with a positive EWMA starting within `L` of the
-    raw source and the start condition `gInv C vₑ`: the mark is within `C + L` of the RAW source after every slot. `C` is the relay's
-    own term (one clamp step, the hold); `L` is the EWMA's lag, the same as Core alone with that EWMA. At α = 0 the target is the raw
-    source and T1R gives `C` (`trk_raw_bound_alpha0`). -/
+/-- **T1S (`trk_raw_bound`, fix round 7, council r7 veto / G1 against the RAW source)**: statement and premises: spec §Theorems T1S. -/
 theorem trk_raw_bound (C L v a : Nat) (ha : 0 < a) (hk : (10000 - a) * v ≤ a * L) :
     ∀ (l : List (GSlot × Nat)) (e r : Nat) (s : Nat × Nat), 0 < e → distNat e r ≤ L →
       gInv C (((L + v) * a + 9999) / 10000) e s → rChain a v e r l →
@@ -1836,10 +1754,7 @@ theorem trk_raw_bound (C L v a : Nat) (ha : 0 < a) (hk : (10000 - a) * v ≤ a *
     refine ⟨by omega, ih p.1.x p.2 (gStep s p.1) (by rw [hx]; exact ewma_pos e p.2 a he hp) hst.1 hn.1 hch'
       (fun y hy => hr y (List.mem_cons_of_mem _ hy))⟩
 
-/-- **T1S0 (`trk_raw_bound_alpha0`)**: at α = 0 `smoothSource` passes the raw source through, so the target IS the raw source and T1R
-    bounds the mark within `C` of the raw source after every slot, under T1R's hypotheses with `B = C`: a source moving at most `v` per
-    slot, on every slot `2v ≤ fF`, `rmF ≤ C`, `lr + v ≤ C`, `lrH + v ≤ C`, `v ≤ fH ∨ C < hd` and a hold window ≥ 2, and `gInv C v` at the
-    start. -/
+/-- **T1S0 (`trk_raw_bound_alpha0`)**: statement and premises: spec §Theorems T1S / T1S0. -/
 theorem trk_raw_bound_alpha0 (C v : Nat) (l : List GSlot) (r0 : Nat) (s : Nat × Nat) (hi : gInv C v r0 s) (hch : gChain v r0 l)
     (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.rmF ≤ C ∧ sl.lr + v ≤ C ∧ sl.lrH + v ≤ C ∧ (v ≤ sl.fH ∨ C < sl.hd) ∧ 2 ≤ sl.holdDt) : gOk C s l :=
   trk_gate_run_bound C v l r0 s hi hch hr
@@ -2132,8 +2047,8 @@ away, where the crank takes Toly's full clamp and the funding stays in the carry
 `plan_full_reserve`, `plan_track_moves`). A crank at `dt = 0` is a hold (`crankHoldsU`, `crank_same_slot_held`): Core refuses a
 same-slot update (`oracleSameSlot` 126, SimpleOps.lean:191-193), so a bundled crank does not fail its transaction with 126 (e2e FR-SS1/2). -/
 
-/-- The hold distance in bp (`H = ⌈oldP·5/10⁴⌉` atoms): at dt ≥ 1 a crank whose target is this far or more from the mark holds only
-    through the far tracking hold (`crankHolds_near`, `nearU_eq`, `farTrackU_eq`). -/
+/-- The hold distance in bp (`hd = ⌈oldP·5/10⁴⌉` atoms). The hold-distance rule: G15 `crankHolds_near` (spec §Theorems G15; runtime
+    pieces `nearU_eq`, `farTrackU_eq`). -/
 def HOLD_DIST_BPS : UInt64 := 5
 
 /-- The price side of one crank (fix round 8): returns `(reserve, target', trackLim)`. `reserve` = `reserveOfU` cut so that the reserved
@@ -2313,11 +2228,9 @@ theorem nearU_eq (oldP target holdCap : UInt64) :
 /-- Fix round 9b (council r9 #1, the one exception, bounded): the cadence-2 tracking hold beyond the hold distance. A halved (dt = 1)
     tracking-limited crank may still be held (G10: it lands one slot later with Core's FULL clamp) when the target is beyond the hold
     distance plus one full clamp step (`holdCap + maxFull < dist`), only where `2·maxAllowed < maxFull` (two floored half clamps move
-    less than one full clamp) and `maxAllowed < holdCap`. At its own slot the held mark is at most `maxAllowed` (one floored half
-    clamp) further from the target than a landing would leave it (`far_hold_cost` in FeedRelayVerify.lean, a comparison with the relay's own landing, not with
-    Core alone: council r10 #1). The scope is exactly these two terms at the mark; it depends on rounding, so it is not a maxMove list
-    (self-attack SA-1; sim `TINY` rows show it at maxMove 100 at 150 atoms). It does not fire under T1H's premise
-    (`gStep_holdDist`). Outside that premise no lag bound is claimed (fix round 11: FARB deleted; named rows in the header). -/
+    less than one full clamp) and `maxAllowed < holdCap`. What a held slot costs: `far_hold_cost` (spec §Theorems). The scope is exactly
+    these two terms at the mark; it depends on rounding, so it is not a maxMove list (self-attack SA-1; sim `TINY` rows show it at maxMove
+    100 at 150 atoms). -/
 def farTrackU (halved trackLim : Bool) (oldP target maxAllowed maxFull holdCap : UInt64) : Bool :=
   let dist := if target >= oldP then target - oldP else oldP - target
   halved && trackLim && maxAllowed <= maxFull && maxAllowed < maxFull - maxAllowed && maxAllowed < holdCap &&
@@ -2361,9 +2274,8 @@ theorem farTrackU_eq (halved trackLim : Bool) (oldP target a f h : UInt64) :
 /-- The crank's hold decision (fix round 8, council r8 #1; fix round 9, council r9 #1): `dt = 0` (Core already took an update this slot),
     or the target is within the hold distance (`near`) AND the gate refuses. The hold-distance rule is AND-ed onto EVERY gate path
     (`gateRefuses` branches 1-4: the flat-source and no-op holds, the full-clamp funding hold, the dt = 1 halved funding hold and the G10
-    halved tracking hold), so a crank at dt ≥ 1 is held only with `near` true (G15 `crankHolds_near`). In `handleCrank`, `near` is
-    `nearU` (the target under `H = ⌈5 bp⌉` from the mark, L8) or the bounded far tracking hold `farTrackU` (L10): the one case where a
-    crank whose target is `H` or more away is held. -/
+    halved tracking hold); its theorem is G15 `crankHolds_near` (spec §Theorems G15). In `handleCrank`, `near` is `nearU` (the target
+    under `hd = ⌈5 bp⌉` from the mark, L8) or the bounded far tracking hold `farTrackU` (L10). -/
 def crankHoldsU (dt minFundDt holdDt : UInt64) (near priceUnchanged halved trackLim fits owes owesW : Bool) (pCap remBudget need capHold fundE6 : UInt64) : Bool :=
   dt == 0 || (near && gateRefusesU dt minFundDt holdDt priceUnchanged halved trackLim fits owes owesW pCap remBudget need capHold fundE6)
 
@@ -2397,10 +2309,7 @@ theorem crankHolds_pos (dt minFundDt holdDt : Nat) (nr pu ha tl ft ow owW : Bool
   have : decide (dt = 0) = false := by simp; omega
   simp [crankHolds, this]
 
-/-- **G15 (`crankHolds_near`, fix round 9, council r9 #1, PROVEN)**: ONE hold-distance rule for every hold path and every dt ≥ 1: a crank
-    that holds at a positive gap has `near` true, whichever gate branch refused it (in `handleCrank`: the target within the hold distance,
-    `dist < ⌈oldP·5 bp⌉`, `nearU_eq`, or the bounded far tracking hold `farTrackU`, L10) (flat / no-op, full-clamp funding, dt = 1 halved funding, G10 halved tracking). At dt = 0 Core itself refuses the update
-    (`oracleSameSlot` 126). -/
+/-- **G15 (`crankHolds_near`, fix round 9, council r9 #1)**: statement and premises: spec §Theorems G15 (runtime: `nearU_eq`, `farTrackU`, L10). -/
 theorem crankHolds_near (dt minFundDt holdDt : Nat) (nr pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : Nat) (h : 0 < dt)
     (hh : crankHolds dt minFundDt holdDt nr pu ha tl ft ow owW pCap remBudget need capHold fe = true) : nr = true := by
   rw [crankHolds_pos dt minFundDt holdDt nr pu ha tl ft ow owW pCap remBudget need capHold fe h] at hh
@@ -2885,8 +2794,8 @@ def writeRelaySeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
     `ewmaMaxDevBps` around the previous EWMA, then his `ewmaBlendU64`. `alphaBps = 0` = pass-through.
     Fix round 7 (council r7 veto): the blend is stored by EVERY crank that passes the source checks, held or landed (a hold is a
     successful crank without the Core CPI, see `handleCrank`), at most once per slot (`ewmaTag`): a second crank in the same slot reuses
-    the stored value. Toly's adapter blends once per landed crank and Core takes one update per slot, so with an every-slot keeper the
-    relay's EWMA is exactly Core-alone-with-the-same-EWMA's, whatever the funding hold does (T1S `trk_raw_bound`). -/
+    the stored value. Toly's adapter blends once per landed crank and Core takes one update per slot. The EWMA's role in T1S
+    `trk_raw_bound`: spec §Theorems T1S. -/
 def smoothSource (cData : Ptr) (rawP curSlot : UInt64) : SolanaM UInt64 := do
   let alphaBps ← loadU64 cData CfgOff.ewmaAlphaBps
   if alphaBps == 0 then return rawP
@@ -3069,9 +2978,9 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   -- the gate is the pure `gateRefusesU` (L1 `gateRefusesU_eq`: = `gateRefuses`; its branches are G7-G10, H2 and the no-op rule).
   -- `owes` = the netted carry is non-zero. A refused crank is a HOLD: it succeeds without calling Core; the EWMA `smoothSource` stored
   -- above (once per slot) stays, nothing else is written (e2e `*.holds-write-only-ewma`). At dt = 0 the crank holds
-  -- (`crank_same_slot_held`; Core would refuse it with 126). At dt ≥ 1 it holds only when `near` (L6 `crankHoldsU_eq`, G15
-  -- `crankHolds_near`): the target within `holdCapP` (⌈5 bp⌉) of the mark (`nearU`, L8) or the far tracking hold `farTrackU` (L10:
-  -- halved, tracking-limited, `2·maxAllowed < maxFull`, `maxAllowed < holdCap`, target beyond `holdCap + maxFull`; `far_hold_cost`).
+  -- (`crank_same_slot_held`; Core would refuse it with 126). At dt ≥ 1 the decision is `crankHoldsU` (L6 `crankHoldsU_eq`; G15
+  -- `crankHolds_near`, spec §Theorems G15); `near` = the target within `holdCapP` (⌈5 bp⌉) of the mark (`nearU`, L8) or the far tracking hold `farTrackU` (L10:
+  -- halved, tracking-limited, `2·maxAllowed < maxFull`, `maxAllowed < holdCap`, target beyond `holdCap + maxFull`; cost: `far_hold_cost`).
   let minDt ← loadU64 cData CfgOff.minFundDt
   let need := if oW > cW then oW - cW else 0
   let owes := oW != 0 || oF != 0

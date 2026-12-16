@@ -1,4 +1,4 @@
-e2e/out/feedrelay-fix11-main-g1
-e2e/out/feedrelay-fix11-main-g2
-e2e/out/feedrelay-fix11-long-g5
-e2e/out/feedrelay-fix11-long-g6
+e2e/out/feedrelay-fix12-main-g1
+e2e/out/feedrelay-fix12-main-g2
+e2e/out/feedrelay-fix12-long-g1
+e2e/out/feedrelay-fix12-long-g2

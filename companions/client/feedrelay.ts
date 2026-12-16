@@ -23,11 +23,11 @@ export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;
 export const minFundDtOk = (minFundDt: bigint, maxStaleness: bigint): boolean => minFundDt >= 1n && minFundDt <= maxStaleness / 2n;
 /** Fix round 4 (council r4 #2): a crank at dt = 1 (Core halves the price-move budget to `maxMove >>> 1`) is held unless Core's per-update cap pays
  *  all its new whole funding units, and (round 7, council r7 #4) whenever its source is at least one HALF-clamp room away: it lands one slot
- *  later with the full clamp (odd maxMove; the bound it gives is Lean `trk_gate_run_bound`, see `pricePlan`). At rate = cap the hold is the steady state:
+ *  later with the full clamp (see `pricePlan`; theorem T1R `trk_gate_run_bound`, G10: spec §Theorems). At rate = cap the hold is the steady state:
  *  (round 5: most every-slot attempts were refused at rate = cap; round 6 ends a hold as soon as the source is one reserved step away).
  *  Fix round 5 (council r5 #1): the price step leaves room for the funding (the relay pulls the target back by `min(pCap, owedWhole)` atoms), so the
  *  landing crank pays what Core's cap allows instead of being starved by a full-clamp price step. Fix round 8 (council r8 #2): that reserve is cut
- *  so the mark ends at most the lag budget `min(5 bp, clamp / 2)` behind the source, and is 0 once the source is further than the clamp + that
+ *  by the lag budget `min(5 bp, clamp / 2)` (`pricePlan`), and is 0 once the source is further than the clamp + that
  *  budget (the price then takes Core's whole budget, as Core alone; the units carry up to `capHold`, the rest is dropped): `pricePlan`. */
 /** The OUTER hold window (fix round 3, Lean `holdDtOf` / `holdDtNat`): `maxStaleness - max(1, maxStaleness / 8)`. The launcher's relay class reads
  *  this (`holdHorizonU`); since fix round 9 the relay stops holding earlier (`holdSlots`), so it is an upper bound. */
@@ -35,9 +35,8 @@ export const holdWindowSlots = (maxStaleness: bigint): bigint => { const w = max
 /** Bad-source tolerance the hold leaves (fix round 9, Lean `HOLD_TOL_SLOTS`): 300 slots = 120 s at 0.4 s slots, the launcher's relay grace. */
 export const HOLD_TOL_SLOTS = 300n;
 /** Crank hold horizon (Lean `holdHznOf`): at a gap of `maxStaleness - max(max(1, maxStaleness / 8), min(maxStaleness / 2, 300))` slots or
- *  more after the last oracle update the gate does not hold a crank (G2h `relay_heartbeat_window_hzn`, L9 `holdHznOf_eq`). So after ANY hold at least `min(ms / 2, 300)` slots of unreadable source pass before anyone can wind the
- *  market down (Core Op 14 at age > ms): 300 slots (120 s) from ms = 600, 150 slots (60 s) at the launcher minimum ms = 300 (G16
- *  `hold_tolerance`). Cost: Core pays a whole unit only on a gap >= G slots (`fundingGapSlots`), so a
+ *  more after the last oracle update the gate does not hold a crank (G2h `relay_heartbeat_window_hzn`, L9 `holdHznOf_eq`); the tolerance theorem
+ *  is G16 `hold_tolerance` (spec §Theorems G16). Cost: Core pays a whole unit only on a gap >= G slots (`fundingGapSlots`), so a
  *  market with G between this horizon and the old window collects 0 (sim HZ2/HZ3; `fundingRegime` "residual"). Horizons: 150 (ms 300),
  *  300 (ms 600), 1200 (ms 1500). */
 export const holdSlots = (maxStaleness: bigint): bigint => {
@@ -55,8 +54,8 @@ export const fundingGapSlots = (oldP: bigint, maxFundE6: bigint): bigint => {
  *  hold rule is `crankHoldsU` (L6): dt = 0, or the target near the mark (`holdAllowed`) or the far tracking hold (`farTrack`), and the gate
  *  refuses. What that gives for the mark is stated at `pricePlan` below. */
 export const HOLD_UNITS = 256n;
-/** The hold distance in bp of the mark (Lean `HOLD_DIST_BPS`): at dt >= 1 a crank whose target is `holdDistAtoms(oldP)` (ceil 5 bp; 10 bp
- *  at 1000 atoms) or more from the mark holds only through the far tracking hold (`farTrack`; Lean G15 `crankHolds_near`). */
+/** The hold distance in bp of the mark (Lean `HOLD_DIST_BPS`): `holdDistAtoms(oldP)` (ceil 5 bp; 10 bp at 1000 atoms) is the distance the hold-distance
+ *  rule uses (`farTrack`; Lean G15 `crankHolds_near`, spec §Theorems G15). */
 export const HOLD_DIST_BPS = 5n;
 /** The hold distance in atoms at mark `oldP`: ceil(oldP * 5 / 1e4) (Lean `mulDiv64Ceil oldP HOLD_DIST_BPS BPS_DEN`). */
 export const holdDistAtoms = (oldP: bigint): bigint => (oldP * HOLD_DIST_BPS + 9_999n) / 10_000n;
@@ -64,8 +63,8 @@ export const holdDistAtoms = (oldP: bigint): bigint => (oldP * HOLD_DIST_BPS + 9
 export const holdAllowed = (oldP: bigint, dist: bigint): boolean => dist < holdDistAtoms(oldP);
 /** Lean `farTrackU` (L10): a halved (dt = 1) tracking-limited crank may be held (it lands a slot later with Core's FULL clamp) when the
  *  target is beyond the hold distance plus one full clamp (`holdCap + maxFull < dist`), where `2 maxAllowed < maxFull` and
- *  `maxAllowed < holdCap`. The held slot leaves the mark at most `maxAllowed` further from the target than landing would (`far_hold_cost`).
- *  No bound on the lag with it is claimed (fix round 11: FARB deleted). `maxAllowed` = the halved budget. */
+ *  `maxAllowed < holdCap`. What a held slot costs: `far_hold_cost` (spec §Theorems). Not claimed: spec §Named-row facts. `maxAllowed` = the
+ *  halved budget. */
 export const farTrack = (oldP: bigint, dist: bigint, maxAllowed: bigint, maxFull: bigint, halved: boolean, trackLim: boolean): boolean => {
   const h = holdDistAtoms(oldP); return halved && trackLim && 2n * maxAllowed < maxFull && maxAllowed < h && h + maxFull < dist;
 };
@@ -73,13 +72,10 @@ export const farTrack = (oldP: bigint, dist: bigint, maxAllowed: bigint, maxFull
 export const reserveOf = (pCap: bigint, owedWhole: bigint, maxAllowed: bigint): bigint => { const r = pCap < owedWhole ? pCap : owedWhole, h = maxAllowed / 2n; return r < h ? r : h; };
 /** Fix round 8, Lean `pricePlanU` (non-empty market): one crank's price plan at source distance `dist` from the mark `oldP`, Core's budget
  *  `maxAllowed` (halved at dt = 1), Core's cap `pCap` and the owed whole units. `holdCap = ceil(oldP * 5 bp)`, lag budget `lc = min(holdCap, maxAllowed / 2)`;
- *  `reserve` = 0 beyond `maxAllowed + lc`, else min(reserveOf, maxAllowed + lc - dist), so the mark ends at most `lc` behind (or `dist - maxAllowed`
- *  beyond); `step` = min(dist, maxAllowed - reserve); `trackLim` = dist >= the hold threshold (halved: the reserved room; else min(holdCap, room)).
- *  The gate does not hold a tracking-limited crank outside Core's dt = 1 slot (G7 `gate_tracking_lands`), and at dt >= 1 a crank holds only
- *  when `near` (G15). Proven for the run model with an every-slot keeper, each ONLY under the full premise stated at the theorem (FeedRelay.lean
- *  header and docstrings): T1H (`trk_hold_dist_bound`) keeps the mark within a run constant H of the target, T1H-C (`relay_vs_core_alone`)
- *  within H of Core alone, T1R (`trk_gate_run_bound`) within a run constant B of the target. Outside those premises no lag bound is claimed:
- *  the relay can end further from the target than Core alone (sim ATK / CTRL / ZZ / TINY / LIN / REV-L rows; e2e `vs-core-alone-h-counter`). */
+ *  `reserve` = 0 beyond `maxAllowed + lc`, else min(reserveOf, maxAllowed + lc - dist); `step` = min(dist, maxAllowed - reserve); `trackLim` = dist >= the hold threshold (halved: the reserved room; else min(holdCap, room)).
+ *  The gate rules G7 `gate_tracking_lands` and G15 `crankHolds_near` (spec §Theorems G15) govern when a crank holds. Theorems about this plan in the run model: T1H `trk_hold_dist_bound`, T1H-C `relay_vs_core_alone`, T1R
+ *  `trk_gate_run_bound`. Their statements, premises and scope are in the spec, §Theorems, and nowhere else. What is not claimed, and the
+ *  named rows: spec §Named-row facts. */
 export function pricePlan(oldP: bigint, dist: bigint, maxAllowed: bigint, pCap: bigint, owedWhole: bigint, halved: boolean, maxFull?: bigint) {
   const holdCap = (oldP * HOLD_DIST_BPS + 9_999n) / 10_000n, half = maxAllowed / 2n, lc = holdCap < half ? holdCap : half;
   const r0 = reserveOf(pCap, owedWhole, maxAllowed), reserve = dist > maxAllowed + lc ? 0n : (r0 < maxAllowed + lc - dist ? r0 : maxAllowed + lc - dist);
@@ -90,8 +86,8 @@ export function pricePlan(oldP: bigint, dist: bigint, maxAllowed: bigint, pCap: 
 }
 /** Where a market sits for funding (fix rounds 3, 5 and 6; Lean `pCap_zero_below_G`, `pCap_unfundable`, `held_landing_grow`), in units, with
  *  `G = fundingGapSlots` (Core pays a whole unit only on an update at least G slots after the previous one, whoever sends it):
- *  "pays"       - G = 1: Core's cap pays a unit every slot; the relay sends everything Core allows (reserve in the price step); a landing leaves at
- *                 most one unit unpaid, and only an exempt one (tracking / heartbeat / fit / >= 256 units) can;
+ *  "pays"       - G = 1: Core's cap pays a unit every slot; the relay sends everything Core allows (reserve in the price step); units a landing
+ *                 can leave unpaid: `held_landing_grow` (spec §Theorems R2);
  *  "held"       - 1 < G <= holdSlots: the relay holds a crank until Core can pay its new units, but only while the source stays within one
  *                 reserved clamp step. A source that leaves that band in fewer than G slots lands at a gap Core pays 0 for: that funding is not
  *                 collected. This is the RELAY's choice (price priority), not Core-inherent: a patient keeper updating every G slots would collect
@@ -124,9 +120,9 @@ export const fundingTrendLimitBps = (maxMoveBps: bigint, g: bigint): number => (
 export const fundingTrackingPriority = (oldP: bigint, maxFundE6: bigint, maxMoveBps: bigint): boolean => {
   const g = fundingGapSlots(oldP, maxFundE6); return g > 1n && fundingTrendLimitBps(maxMoveBps, g) < 1;
 };
-/** The units the relay may leave unpaid over a run of landed cranks (Lean `fundRunB_gap_le`, `held_landing_grow`; spec "Exact residual" 2): the start
- *  carry's whole units plus ONE unit per lossy landing (a landing that was exempt from the hold: tracking, heartbeat, fit, >= 256 units, capHold = 0
- *  or pCap = 0). A gated landing leaves nothing unpaid. Heartbeat landings are at most `fundingHeartbeatLandings`. */
+/** The units the relay may leave unpaid over a run of landed cranks: this returns `lossyLandings + startCarryUnits`. The theorems behind it are
+ *  `fundRunB_gap_le` and `held_landing_grow` (spec §Theorems R-GAP, R2). A lossy landing is one that was exempt from the hold:
+ *  tracking, heartbeat, fit, >= 256 units, capHold = 0 or pCap = 0. Heartbeat landings are at most `fundingHeartbeatLandings`. */
 export const fundingGapBound = (lossyLandings: bigint, startCarryUnits = 0n): bigint => lossyLandings + startCarryUnits;
 /** At most `floor(slots / holdSlots)` landings over `slots` slots follow a gap of at least `holdSlots` (`holdover_count_le`). */
 export const fundingHeartbeatLandings = (slots: bigint, maxStaleness: bigint): bigint => { const h = holdSlots(maxStaleness); return h === 0n ? 0n : slots / h; };
@@ -290,9 +286,8 @@ export function smoothSource(prev: bigint, raw: bigint, alphaBps: bigint, maxDev
   }
   return ewmaBlend(prev, c, alphaBps);
 }
-/** The EWMA's lag behind a raw source that moves at most `v` atoms per slot (Lean `ewma_step`, T1S `trk_raw_bound`): `L = ceil((1e4 - alpha) * v / alpha)`
- *  (0 at alpha 0 or >= 1e4). With an every-slot keeper the mark is within one clamp step + L of the raw source. This is Toly's smoothing lag (Core
- *  alone with the same EWMA has it too), not the relay's: e.g. v at alpha 5000, 9v at alpha 1000, 99v at alpha 100. */
+/** The EWMA's lag behind a raw source that moves at most `v` atoms per slot (Lean `ewma_step`, spec §Theorems E1; T1S `trk_raw_bound`): `L = ceil((1e4 - alpha) * v / alpha)`
+ *  (0 at alpha 0 or >= 1e4). This is Toly's smoothing lag, not the relay's. */
 export const ewmaLagAtoms = (alphaBps: bigint, v: bigint): bigint => (alphaBps === 0n || alphaBps >= 10_000n ? 0n : ((10_000n - alphaBps) * v + alphaBps - 1n) / alphaBps);
 export function parseRelayCfg(b: Buffer) {
   if (b.length !== RELAY_CFG_SIZE || b.readUInt32LE(0) !== 0x594c5246) throw new Error("not a RelayCfg");
