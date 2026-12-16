@@ -44,6 +44,12 @@ import Companions.EarnTranche
 #print axioms Companions.EarnTranche.sreq_others
 #print axioms Companions.EarnTranche.jreq_others
 #print axioms Companions.EarnTranche.stranger_pays_cap
+#print axioms Companions.EarnTranche.healthy_senior_price
+#print axioms Companions.EarnTranche.posGate_asym
+#print axioms Companions.EarnTranche.posGate_sym
+#print axioms Companions.EarnTranche.posGate_nosnap
+#print axioms Companions.EarnTranche.posGate_within
+#print axioms Companions.EarnTranche.snap_paid_le_launch
 #print axioms Companions.EarnTranche.batch_resolvable
 #print axioms Companions.EarnTranche.step5_inv
 #print axioms Companions.EarnTranche.sin_mono
@@ -88,5 +94,6 @@ import Companions.EarnTranche
 #print axioms Companions.EarnTranche.ancNavU_spec
 #print axioms Companions.EarnTranche.matU_spec
 #print axioms Companions.EarnTranche.navU_spec
+#print axioms Companions.EarnTranche.posGateU_spec
 #print axioms Companions.EarnTranche.strangerMayPayU_spec
 #print axioms Companions.EarnTranche.completeGateU_spec
