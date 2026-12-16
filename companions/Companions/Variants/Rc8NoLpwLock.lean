@@ -135,11 +135,13 @@ def EVT_DRAIN  : UInt64 := 167 -- v8 Drain [landed 0/1, qty, exitCase, side 1 rx
 def EVT_TOPUP  : UInt64 := 168 -- v8b Split top-up [atoms deposited, side 1 rxL / 2 rxS, rxHeld of that side after, 0]
 /-- The largest stress σ (bps of the mark) a cfg may set. -/
 def PAD_MAX    : UInt64 := 5000
-/-- v8b (owner decision PROD-016, lane lean-risk-v8b): the smallest stress σ. The LP lock covers Core's buyer requirement at
-    the mark moved up by σ plus the loss of W over σ, so 2000 bps gives every same-side exit a no-deposit window of a 20% adverse
-    mark move (on any path, `CapitalV8.window_path`) since the last gated action, at any leverage the RC admits. NOT covered:
-    funding (it moves K like a price move and uses up the same band; self-attack r4 A3-FUND, open decision) and the one-atom
-    per-settle rounding. -/
+/-- v8b (owner decisions PROD-016, PROD-018): the smallest stress σ. The LP lock covers Core's buyer requirement at the mark
+    moved up by σ plus the loss of L* over a K move of σ. So 2000 bps gives every same-side exit a no-deposit window
+    (`CapitalV8.window_path`, any path, any exit order) while, since the LP's last gated action, the mark stays within +20% of
+    the lock mark AND the price move plus the funding the LP side has paid (Core's K move, SO:211-249) stays within 20% of the
+    lock mark. Funding uses up the same band as price (self-attack r4 A3-FUND); it is part of the promise, not covered beyond
+    it. Not covered: the one-atom per-settle rounding. At σ 20% (im 5%, fee 0.1%) the lock caps the LP's own exposure at
+    3.83× its equity (`CapitalV8.lev_cap`). -/
 def PAD_MIN    : UInt64 := 2000
 /-- An admissible stress σ (InitRisk, SetDials). -/
 def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
@@ -1481,8 +1483,9 @@ def bookOk (imW fee padR c : UInt64) : Bool := satAdd (satAdd imW fee) padR <= c
     `stressImFee w pS` + the loss of the LOSS LEG `l` over the move, `⌈l·up/1e6⌉` (v8b-2, self-attack r3 OSC: `l = L*`, see
     `lpCovers`); saturating (a wrapped term can only refuse a gated
     action). `CapitalV8.window_handoff`: an LP whose settled equity covers it at a gated action takes every same-side hand-off
-    (IM on its new leg ≤ w + fee) while its later drain (mark-to-market only: funding and settle rounding are not in this term, A3-FUND) stays within that loss term and the
-    mark stays ≤ pS. -/
+    (IM on its new leg ≤ w + fee) while its later drain stays within that loss term and the mark stays ≤ pS.
+    `CapitalV8.window_path` discharges the drain: Core's settle loss over K (price and funding, PROD-018) is ≤ that loss term
+    while K stays within `mark ± up` of the lock; settle rounding (≤ 1 atom per settle) is not in this term. -/
 @[noinline] def stressReq (mData : Ptr) (w l sigma : UInt64) : SolanaM UInt64 := do
   let mark ← Market.get_markPrice mData
   let up ← mulDiv64Ceil mark sigma BPS_DEN

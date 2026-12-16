@@ -17,6 +17,10 @@
  *   - WINDDOWN (or ACTIVE with the holder's side oi 0): Core ClearDeadLeg of the holder's own leg (permissionless; RefreshLeg
  *     of her other markets first), then RC SyncRec so the coverage record follows the cleared leg.
  * The on-chain program decides; `ec` is what this client expects (client/risk-plan.ts closeAllPlan, ExitV8.solo_exit_v8).
+ * Capital (v8b, owner decisions PROD-016 / PROD-018; `EXIT_WINDOW_TEXT` is the user-facing wording): a same-side exit needs LP
+ * capital, and the LP's stress lock guarantees it, with no deposit by anyone, while since the LP's last gated action the mark
+ * stays within +σ (20%) of the lock mark AND the price move plus the funding the LP side has paid stays within σ
+ * (CapitalV8.window_path). Past that window the hand-off can be refused 107; the client then has no gift-free route to offer.
  */
 import { Connection, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
@@ -36,6 +40,15 @@ export type ExitStep = { op: "trade"; buys: boolean; qty: bigint; closeAll: bool
   | { op: "split"; j: bigint; topUp: bigint };
 const legIn = (p: Portfolio, mkt: PublicKey) => p.legs.find((l) => l.market.equals(mkt) && l.sideName !== "flat" && l.rawBasis > 0n);
 export const MAXQ = (1n << 64n) - 1n;
+
+/** The exit promise in user terms (PROD-016 / PROD-018; spec §2.11 v8c; CapitalV8.window_path, row FUND20 / FUND21). */
+export const EXIT_WINDOW_TEXT =
+  "While your own position is solvent, you can close it in one transaction without depositing anything, as long as, since the " +
+  "pool's lock was last checked (the last open through the pool, LP withdrawal or drain), the price has stayed within 20% of " +
+  "the price at that moment AND the price move plus the funding the pool's side has paid stays within 20%. Funding counts " +
+  "against the same 20%: at a 1%/8h funding cap, a full day of maximum funding uses about 3 of the 20 points. Beyond that window " +
+  "you can wait for the price to come back, close peer-to-peer with any counterparty, or, if the oracle goes stale, use the " +
+  "market's wind-down. To back this, the pool's own exposure is capped at 3.83x its capital (at the 20% setting).";
 
 /** Build the exit of `qty` (default: the whole leg). `steps` empty = nothing to exit in this market. */
 export async function buildExit(conn: Connection, a: ExitCtx, qty: bigint = MAXQ): Promise<{ steps: ExitStep[]; ixs: TransactionInstruction[]; desc: string[]; ec: number }> {

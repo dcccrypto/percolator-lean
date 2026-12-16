@@ -285,38 +285,89 @@ theorem split_topup_ok (e e' j oi raw p im minMm fee E : Nat) (he : e' ≤ e + j
     unfold bookReqN; omega
   omega
 
-/-! ## The drain over a path (self-attack r3 OSC, ROOTCAUSE.md)
+/-! ## The drain over a path (self-attack r3 OSC and r4 FUND, ROOTCAUSE.md; owner decision PROD-018)
 
-Between two gated actions the mark moves and ungated covered exits move the LP's leg. A bound `move × W` on the LP's
-mark-to-market loss assumes a fixed leg, and it broke (OSC: ±8% and a covered exit that flipped the LP). Summation by parts
-gives the right bound: with every mark in `[p0 − up, p0 + up]`, the loss is ≤ `up·(|s| + U + D)`, where U / D are the leg's
+Between two gated actions three things move or drain the LP: the mark moves, Core charges funding, and ungated covered exits
+move the LP's leg. Core settles the LP against its K index, and UpdateOracle moves K by the price step plus fundE6 in one
+`applySidePay` (SO:211-249). So the drained quantity is K, not the mark. `k` is K in price units, with `k = p0` at the lock:
+a mark step moves `k` by the same step, and a funding step `f` (paid to longs per unit, `f > 0` when shorts pay) moves `k` by
+`f` and leaves the mark alone. Then `k − p0 = (mark − p0) + Σ funding` (`k_sub_p`): the price move plus the funding paid
+since the lock. A bound `move × W` on the LP's loss assumes a fixed leg, and it broke (OSC: ±8% and a covered exit that
+flipped the LP); a bound on the mark alone leaves out funding, and it broke (FUND). Summation by parts over K gives the right
+bound: with every `k` of the path in `[p0 − up, p0 + up]`, the loss is ≤ `up·(|s| + U + D)`, where U / D are the leg's
 total up / down moves. Exits consume records, so U ≤ aL and D ≤ aS, and `|s| + U + D ≤ L* = max(wL + aL, wS + aS)`. -/
 namespace Path
 
-/-- One event between two gated actions: the mark moves to `p`, or an ungated covered exit moves the LP leg to `s`. -/
+/-- One event between two gated actions:
+    * `px p`: the mark moves to `p`, and K moves by the same step;
+    * `fund f`: Core charges funding `f` per unit through K (`f > 0`: shorts pay longs); the mark does not move;
+    * `upd p f`: one Core UpdateOracle: the mark moves to `p` and K moves by the price step plus `f` in ONE step (Core nets
+      the two into one `applySidePay`, SO:235-249), so only the K after the whole update must be in the band;
+    * `leg s`: an ungated covered exit moves the LP leg to `s`. -/
 inductive Ev where
   | px (p : Int)
+  | fund (f : Int)
+  | upd (p f : Int)
   | leg (s : Int)
 
-/-- LP leg `s`, mark `p`, accumulated mark-to-market loss `loss` (atoms × 1e6), up-moves `U` and down-moves `D` of the leg. -/
+/-- LP leg `s`, mark `p`, K index `k` (price units, `k = p0` at the lock), accumulated settle loss `loss` (atoms × 1e6),
+    up-moves `U` and down-moves `D` of the leg. -/
 structure PS where
   s : Int
   p : Int
+  k : Int
   loss : Int
   U : Int
   D : Int
 
+/-- Core's settle rule on a K step `k → k'`: the leg `s` loses `s·(k − k')`. -/
 def step (st : PS) : Ev → PS
-  | .px p' => { st with p := p', loss := st.loss + st.s * (st.p - p') }
+  | .px p' => { st with p := p', k := st.k + (p' - st.p), loss := st.loss + st.s * (st.p - p') }
+  | .fund f => { st with k := st.k + f, loss := st.loss - st.s * f }
+  | .upd p' f => { st with p := p', k := st.k + (p' - st.p) + f, loss := st.loss + st.s * (st.p - p') - st.s * f }
   | .leg s' => if st.s ≤ s' then { st with s := s', U := st.U + (s' - st.s) } else { st with s := s', D := st.D + (st.s - s') }
 
 def run (st : PS) (es : List Ev) : PS := es.foldl step st
 
-/-- every mark of the path stays in the band `[p0 − up, p0 + up]` -/
-def inBand (p0 up : Int) : List Ev → Prop
-  | [] => True
-  | .px p :: es => p0 - up ≤ p ∧ p ≤ p0 + up ∧ inBand p0 up es
-  | .leg _ :: es => inBand p0 up es
+/-- The state at the LP's last gated action: leg `s0`, mark and K at `p0`, no loss, no leg moves. -/
+def lock (s0 p0 : Int) : PS := { s := s0, p := p0, k := p0, loss := 0, U := 0, D := 0 }
+
+/-- After every event of the path, K stays in the band `[p0 − up, p0 + up]`. -/
+def inBand (p0 up : Int) : PS → List Ev → Prop
+  | _, [] => True
+  | st, e :: es => p0 - up ≤ (step st e).k ∧ (step st e).k ≤ p0 + up ∧ inBand p0 up (step st e) es
+
+/-- The funding charged along a path, per unit (paid to longs). -/
+def fundSum : List Ev → Int
+  | [] => 0
+  | .px _ :: es => fundSum es
+  | .fund f :: es => f + fundSum es
+  | .upd _ f :: es => f + fundSum es
+  | .leg _ :: es => fundSum es
+
+theorem step_leg_kp (st : PS) (s' : Int) : (step st (.leg s')).k = st.k ∧ (step st (.leg s')).p = st.p := by
+  by_cases h : st.s ≤ s' <;> simp [step, h]
+
+/-- **K is the mark plus the funding.** `k − p = (k₀ − p₀) + Σ funding`; from the lock, `k − p0 = (mark − p0) + Σ funding`. -/
+theorem k_sub_p : ∀ (es : List Ev) (st : PS), (run st es).k - (run st es).p = st.k - st.p + fundSum es
+  | [], st => by simp [run, fundSum]
+  | .px p :: es, st => by
+    have hr : run st (Ev.px p :: es) = run (step st (.px p)) es := rfl
+    have hf : fundSum (Ev.px p :: es) = fundSum es := rfl
+    rw [hr, k_sub_p es, hf]; simp only [step]; omega
+  | .fund f :: es, st => by
+    have hr : run st (Ev.fund f :: es) = run (step st (.fund f)) es := rfl
+    have hf : fundSum (Ev.fund f :: es) = f + fundSum es := rfl
+    rw [hr, k_sub_p es, hf]; simp only [step]; omega
+  | .upd p f :: es, st => by
+    have hr : run st (Ev.upd p f :: es) = run (step st (.upd p f)) es := rfl
+    have hf : fundSum (Ev.upd p f :: es) = f + fundSum es := rfl
+    rw [hr, k_sub_p es, hf]; simp only [step]; omega
+  | .leg s :: es, st => by
+    have hr : run st (Ev.leg s :: es) = run (step st (.leg s)) es := rfl
+    have hf : fundSum (Ev.leg s :: es) = fundSum es := rfl
+    have ⟨e1, e2⟩ := step_leg_kp st s
+    rw [hr, k_sub_p es, hf, e1, e2]
 
 theorem abs_mul_le (a b up : Int) (hb1 : -up ≤ b) (hb2 : b ≤ up) (ha : 0 ≤ a) : -(a * up) ≤ a * b ∧ a * b ≤ a * up := by
   constructor
@@ -324,72 +375,95 @@ theorem abs_mul_le (a b up : Int) (hb1 : -up ≤ b) (hb2 : b ≤ up) (ha : 0 ≤
     rw [Int.mul_neg] at this; exact this
   · exact Int.mul_le_mul_of_nonneg_left hb2 ha
 
-/-- Invariant: `loss + s·(p − p0) = X` with `|X| ≤ up·(U + D)`, `s = s0 + U − D`, `U, D ≥ 0`, mark in band. -/
+/-- Invariant: `loss + s·(k − p0) = X` with `|X| ≤ up·(U + D)`, `s = s0 + U − D`, `U, D ≥ 0`, K in band. -/
 theorem inv_run (p0 up s0 : Int) (hup : 0 ≤ up) : ∀ (es : List Ev) (st : PS),
-    inBand p0 up es → p0 - up ≤ st.p → st.p ≤ p0 + up → 0 ≤ st.U → 0 ≤ st.D → st.s = s0 + st.U - st.D →
-    -(up * (st.U + st.D)) ≤ st.loss + st.s * (st.p - p0) → st.loss + st.s * (st.p - p0) ≤ up * (st.U + st.D) →
+    inBand p0 up st es → p0 - up ≤ st.k → st.k ≤ p0 + up → 0 ≤ st.U → 0 ≤ st.D → st.s = s0 + st.U - st.D →
+    -(up * (st.U + st.D)) ≤ st.loss + st.s * (st.k - p0) → st.loss + st.s * (st.k - p0) ≤ up * (st.U + st.D) →
     let r := run st es
-    p0 - up ≤ r.p ∧ r.p ≤ p0 + up ∧ 0 ≤ r.U ∧ 0 ≤ r.D ∧ r.s = s0 + r.U - r.D ∧
-    -(up * (r.U + r.D)) ≤ r.loss + r.s * (r.p - p0) ∧ r.loss + r.s * (r.p - p0) ≤ up * (r.U + r.D)
+    p0 - up ≤ r.k ∧ r.k ≤ p0 + up ∧ 0 ≤ r.U ∧ 0 ≤ r.D ∧ r.s = s0 + r.U - r.D ∧
+    -(up * (r.U + r.D)) ≤ r.loss + r.s * (r.k - p0) ∧ r.loss + r.s * (r.k - p0) ≤ up * (r.U + r.D)
   | [], st, _, h1, h2, h3, h4, h5, h6, h7 => ⟨h1, h2, h3, h4, h5, h6, h7⟩
-  | .px p :: es, st, hb, h1, h2, h3, h4, h5, h6, h7 => by
+  | .px p :: es, st, hb, _, _, h3, h4, h5, h6, h7 => by
     obtain ⟨b1, b2, hb⟩ := hb
-    have e : (st.loss + st.s * (st.p - p)) + st.s * (p - p0) = st.loss + st.s * (st.p - p0) := by
+    have e : (st.loss + st.s * (st.p - p)) + st.s * (st.k + (p - st.p) - p0) = st.loss + st.s * (st.k - p0) := by
       rw [Int.add_assoc, ← Int.mul_add]; congr 2; omega
-    have hr : run st (Ev.px p :: es) = run { st with p := p, loss := st.loss + st.s * (st.p - p) } es := rfl
+    have hr : run st (Ev.px p :: es) = run (step st (.px p)) es := rfl
     simp only []; rw [hr]
-    exact inv_run p0 up s0 hup es { st with p := p, loss := st.loss + st.s * (st.p - p) } hb b1 b2 h3 h4 h5
-      (by simp only []; rw [e]; exact h6) (by simp only []; rw [e]; exact h7)
+    exact inv_run p0 up s0 hup es (step st (.px p)) hb b1 b2 h3 h4 h5
+      (by simp only [step]; rw [e]; exact h6) (by simp only [step]; rw [e]; exact h7)
+  | .fund f :: es, st, hb, _, _, h3, h4, h5, h6, h7 => by
+    obtain ⟨b1, b2, hb⟩ := hb
+    have m : st.s * (st.k + f - p0) = st.s * (st.k - p0) + st.s * f := by
+      rw [← Int.mul_add]; congr 1; omega
+    have e : (st.loss - st.s * f) + st.s * (st.k + f - p0) = st.loss + st.s * (st.k - p0) := by
+      rw [m]; omega
+    have hr : run st (Ev.fund f :: es) = run (step st (.fund f)) es := rfl
+    simp only []; rw [hr]
+    exact inv_run p0 up s0 hup es (step st (.fund f)) hb b1 b2 h3 h4 h5
+      (by simp only [step]; rw [e]; exact h6) (by simp only [step]; rw [e]; exact h7)
+  | .upd p f :: es, st, hb, _, _, h3, h4, h5, h6, h7 => by
+    obtain ⟨b1, b2, hb⟩ := hb
+    have m : st.s * (st.k + (p - st.p) + f - p0) = st.s * (st.k - p0) + st.s * (p - st.p) + st.s * f := by
+      rw [← Int.mul_add, ← Int.mul_add]; congr 1; omega
+    have m2 : st.s * (st.p - p) = -(st.s * (p - st.p)) := by
+      rw [← Int.mul_neg]; congr 1; omega
+    have e : (st.loss + st.s * (st.p - p) - st.s * f) + st.s * (st.k + (p - st.p) + f - p0) = st.loss + st.s * (st.k - p0) := by
+      rw [m, m2]; omega
+    have hr : run st (Ev.upd p f :: es) = run (step st (.upd p f)) es := rfl
+    simp only []; rw [hr]
+    exact inv_run p0 up s0 hup es (step st (.upd p f)) hb b1 b2 h3 h4 h5
+      (by simp only [step]; rw [e]; exact h6) (by simp only [step]; rw [e]; exact h7)
   | .leg s' :: es, st, hb, h1, h2, h3, h4, h5, h6, h7 => by
-    have hd1 : -up ≤ st.p - p0 := by omega
-    have hd2 : st.p - p0 ≤ up := by omega
-    have key : st.loss + s' * (st.p - p0) = (st.loss + st.s * (st.p - p0)) + (s' - st.s) * (st.p - p0) := by
+    have hd1 : -up ≤ st.k - p0 := by omega
+    have hd2 : st.k - p0 ≤ up := by omega
+    have key : st.loss + s' * (st.k - p0) = (st.loss + st.s * (st.k - p0)) + (s' - st.s) * (st.k - p0) := by
       rw [Int.add_assoc, ← Int.add_mul]; congr 2; omega
     have hr : run st (Ev.leg s' :: es) = run (step st (.leg s')) es := rfl
+    have hb' : inBand p0 up (step st (.leg s')) es := hb.2.2
     by_cases hs : st.s ≤ s'
     · have hst : step st (.leg s') = { st with s := s', U := st.U + (s' - st.s) } := by simp [step, hs]
-      simp only [] ; rw [hr, hst]
-      have ⟨m1, m2⟩ := abs_mul_le (s' - st.s) (st.p - p0) up hd1 hd2 (by omega)
+      simp only [] ; rw [hr, hst]; rw [hst] at hb'
+      have ⟨m1, m2⟩ := abs_mul_le (s' - st.s) (st.k - p0) up hd1 hd2 (by omega)
       have u1 : up * (st.U + (s' - st.s) + st.D) = up * (st.U + st.D) + (s' - st.s) * up := by
         rw [Int.mul_comm (s' - st.s) up, ← Int.mul_add]; congr 1; omega
-      exact inv_run p0 up s0 hup es { st with s := s', U := st.U + (s' - st.s) } hb h1 h2 (by simp only []; omega) h4
+      exact inv_run p0 up s0 hup es { st with s := s', U := st.U + (s' - st.s) } hb' h1 h2 (by simp only []; omega) h4
         (by simp only []; omega) (by simp only []; rw [key, u1]; omega) (by simp only []; rw [key, u1]; omega)
     · have hst : step st (.leg s') = { st with s := s', D := st.D + (st.s - s') } := by simp [step, hs]
-      simp only [] ; rw [hr, hst]
-      have ⟨m1, m2⟩ := abs_mul_le (st.s - s') (st.p - p0) up hd1 hd2 (by omega)
-      have neg : (s' - st.s) * (st.p - p0) = -((st.s - s') * (st.p - p0)) := by
+      simp only [] ; rw [hr, hst]; rw [hst] at hb'
+      have ⟨m1, m2⟩ := abs_mul_le (st.s - s') (st.k - p0) up hd1 hd2 (by omega)
+      have neg : (s' - st.s) * (st.k - p0) = -((st.s - s') * (st.k - p0)) := by
         rw [← Int.neg_mul]; congr 1; omega
       have u1 : up * (st.U + (st.D + (st.s - s'))) = up * (st.U + st.D) + (st.s - s') * up := by
         rw [Int.mul_comm (st.s - s') up, ← Int.mul_add]; congr 1; omega
-      exact inv_run p0 up s0 hup es { st with s := s', D := st.D + (st.s - s') } hb h1 h2 h3 (by simp only []; omega)
+      exact inv_run p0 up s0 hup es { st with s := s', D := st.D + (st.s - s') } hb' h1 h2 h3 (by simp only []; omega)
         (by simp only []; omega) (by simp only []; rw [key, neg, u1]; omega) (by simp only []; rw [key, neg, u1]; omega)
 
-
-/-- **Path drain.** From the lock state (mark p0, leg s0, no loss, no moves), on any path whose marks stay in the band, the
-    accumulated mark-to-market loss (atoms × 1e6) is ≤ `up·(U + D + |s|)` at every point of the path. -/
-theorem path_drain (p0 up s0 : Int) (hup : 0 ≤ up) (es : List Ev) (hb : inBand p0 up es) :
-    let r := run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es
+/-- **Path drain over K (price + funding).** From the lock state (mark and K at p0, leg s0, no loss, no moves), on any path of
+    mark steps, funding steps and leg steps whose K values stay in the band, the accumulated settle loss (atoms × 1e6) is
+    ≤ `up·(U + D + |s|)` at every point of the path. -/
+theorem path_drain (p0 up s0 : Int) (hup : 0 ≤ up) (es : List Ev) (hb : inBand p0 up (lock s0 p0) es) :
+    let r := run (lock s0 p0) es
     r.loss ≤ up * (r.U + r.D + (r.s.natAbs : Int)) ∧ r.s = s0 + r.U - r.D ∧ 0 ≤ r.U ∧ 0 ≤ r.D := by
-  have h := inv_run p0 up s0 hup es { s := s0, p := p0, loss := 0, U := 0, D := 0 } hb (by simp; omega) (by simp; omega)
-    (by simp) (by simp) (by simp) (by simp) (by simp)
+  have h := inv_run p0 up s0 hup es (lock s0 p0) hb (by simp [lock]; omega) (by simp [lock]; omega)
+    (by simp [lock]) (by simp [lock]) (by simp [lock]) (by simp [lock]) (by simp [lock])
   simp only [] at h ⊢
   obtain ⟨b1, b2, hU, hD, hs, _, h7⟩ := h
   refine ⟨?_, hs, hU, hD⟩
-  generalize run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es = r at *
-  have hd1 : -up ≤ r.p - p0 := by omega
-  have hd2 : r.p - p0 ≤ up := by omega
+  generalize run (lock s0 p0) es = r at *
+  have hd1 : -up ≤ r.k - p0 := by omega
+  have hd2 : r.k - p0 ≤ up := by omega
   rcases Int.natAbs_eq r.s with e | e
   · have hs0 : 0 ≤ r.s := by omega
-    have ⟨m1, _⟩ := abs_mul_le r.s (r.p - p0) up hd1 hd2 hs0
+    have ⟨m1, _⟩ := abs_mul_le r.s (r.k - p0) up hd1 hd2 hs0
     have : up * (r.U + r.D + (r.s.natAbs : Int)) = up * (r.U + r.D) + r.s * up := by
       rw [← e, Int.mul_comm r.s up, ← Int.mul_add]
     rw [this]; omega
   · have hs0 : 0 ≤ -r.s := by omega
-    have ⟨_, m2⟩ := abs_mul_le (-r.s) (r.p - p0) up hd1 hd2 hs0
+    have ⟨_, m2⟩ := abs_mul_le (-r.s) (r.k - p0) up hd1 hd2 hs0
     have : up * (r.U + r.D + (r.s.natAbs : Int)) = up * (r.U + r.D) + (-r.s) * up := by
       rw [← Int.neg_eq_of_add_eq_zero (by omega : r.s + (r.s.natAbs : Int) = 0), Int.mul_comm (-r.s) up, ← Int.mul_add]
     rw [this]
-    have : r.s * (r.p - p0) = -((-r.s) * (r.p - p0)) := by rw [Int.neg_mul, Int.neg_neg]
+    have : r.s * (r.k - p0) = -((-r.s) * (r.k - p0)) := by rw [Int.neg_mul, Int.neg_neg]
     omega
 
 /-- **The loss leg.** Exits move the LP leg up by U ≤ aL (long records and the long receiver) and down by D ≤ aS. With
@@ -404,25 +478,37 @@ theorem tv_le_lstar (s0 U D aL aS wL wS : Int) (hU : 0 ≤ U) (hD : 0 ≤ D) (hU
 
 end Path
 
-/-- **Window over any path in the band (closes self-attack r3 OSC).** At the LP's last gated action its settled equity `E0`
-    met the stress lock on `w` (IM leg) and `l` (loss leg) with `l ≥ L*`. Since then, the marks stayed in
-    `[p0 − up, p0 + up]` (`up = ⌈p0·σ/1e4⌉`), the covered exits moved the LP leg by U ≤ aL up and D ≤ aS down, and the LP's
-    equity fell only by the path's mark-to-market loss plus earlier hand-off fees. Then the hand-off (post ≤ w) lands: Core's
-    buyer requirement ≤ E1. Funding and the per-settle rounding atom are not in the model (stated residual). -/
+/-- **PROD-018 in the owner's terms (σ = 20%).** If the price move plus the funding paid since the lock, `x = (mark − p0) +
+    Σ funding` (`Path.k_sub_p`), is within 20% of the lock mark, then K is inside the lock's band `p0 ± ⌈p0·σ/1e4⌉`. -/
+theorem band_20pct (p0 : Nat) (x : Int) (h1 : -(p0 : Int) ≤ 5 * x) (h2 : 5 * x ≤ (p0 : Int)) :
+    (p0 : Int) - (upN p0 2000 : Int) ≤ p0 + x ∧ (p0 : Int) + x ≤ p0 + (upN p0 2000 : Int) := by
+  unfold upN cdivN
+  omega
+
+/-- **Window over any path in the band, funding included (closes self-attack r3 OSC; PROD-018 for r4 FUND).** At the LP's
+    last gated action its settled equity `E0` met the stress lock on `w` (IM leg) and `l` (loss leg) with `l ≥ L*`. Since
+    then, on any path of mark steps, funding steps and covered exits:
+    * K (the mark plus the funding paid to longs per unit since the lock) stayed in `[p0 − up, p0 + up]` after every event
+      (`up = ⌈p0·σ/1e4⌉`; a Core UpdateOracle is one `upd` event): the price move plus the funding the LP has paid is within σ;
+    * the covered exits moved the LP leg by U ≤ aL up and D ≤ aS down;
+    * the LP's equity fell only by Core's settle loss on that path (price and funding) plus earlier hand-off fees (`hbook`);
+    * the mark at the hand-off is ≤ the stressed mark `p0 + up` (a falling mark only lowers IM).
+    Then the hand-off (post ≤ w) lands: Core's buyer requirement ≤ E1. The per-settle rounding atom is not in the model
+    (stated residual). -/
 theorem window_path (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
     (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
-    (hb : Path.inBand p0 (upN p0 σ) es)
-    (hUa : (Path.run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es).U ≤ aL)
-    (hDa : (Path.run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es).D ≤ aS)
+    (hb : Path.inBand p0 (upN p0 σ) (Path.lock s0 p0) es)
+    (hUa : (Path.run (Path.lock s0 p0) es).U ≤ aL)
+    (hDa : (Path.run (Path.lock s0 p0) es).D ≤ aS)
     (hwL : s0 + aL ≤ wL) (hwS : aS - s0 ≤ wS) (hl : max (wL + aL) (wS + aS) ≤ l)
-    (hbook : 1000000 * (E0 : Int) ≤ 1000000 * (E1 + feesPrev) + (Path.run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es).loss)
+    (hbook : 1000000 * (E0 : Int) ≤ 1000000 * (E1 + feesPrev) + (Path.run (Path.lock s0 p0) es).loss)
     (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
     (hp : p1 ≤ pSigN p0 σ) (hpost : post ≤ w) :
     handReqN post q oi raw p1 im minMm fee ≤ E1 := by
   have hd := Path.path_drain p0 (upN p0 σ) s0 (by omega) es hb
   simp only [] at hd
   obtain ⟨hloss, hs, hU, hD⟩ := hd
-  generalize hr : Path.run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es = r at *
+  generalize hr : Path.run (Path.lock s0 p0) es = r at *
   have ht := Path.tv_le_lstar s0 r.U r.D aL aS wL wS hU hD hUa hDa hwL hwS
   rw [← hs] at ht
   -- the exact loss ≤ up·l ≤ 1e6·lossN l
@@ -443,6 +529,28 @@ theorem window_path (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Na
     have := Int.le_of_mul_le_mul_left h6 (by decide)
     exact Int.ofNat_le.mp this
   exact window_handoff w l post q p0 p1 σ im minMm fee oi raw E0 E1 (lossN l p0 σ) feesPrev hlock hdrain (Nat.le_refl _) hfees hp hpost
+
+/-- **The FUND edge, kernel-checked (non-vacuity of `window_path` with funding).** R9S book on the test market (mark 100 USDC
+    = 1e8 atoms, im 5%, fee 0.1%, minMm 1 USDC, σ 20%): LP short 296 with short records 4 (s0 = −296e6, aS = 4e6, aL = 0,
+    wS = 300e6, wL = 0, so W = 300e6 and L* = 304e6), at its lock 7,916.000150 USDC. The mark rises 10% and the LP pays 10%
+    funding (K at +20%: the combined edge). The LP's settled equity is the lock minus Core's settle loss 296 × 20 = 5,920 USDC,
+    and alice's hand-off (LP leg 298 at mark 110, her 2 units) is covered by it: every hypothesis of `window_path` holds. -/
+theorem fund_edge_instance :
+    handReqN 298000000 2000000 0 0 110000000 500 1000000 10 ≤ 1996000150 :=
+  window_path 300000000 304000000 298000000 2000000 100000000 110000000 2000 500 1000000 10 0 0 7916000150 1996000150 0
+    (-296000000) 0 4000000 0 300000000 [.px 110000000, .fund 10000000]
+    (by decide) (by simp only [Path.inBand]; decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide)
+
+/-- **One netted UpdateOracle (non-vacuity of `upd`).** The same book after funding alone has taken K to +20% (mark still 100);
+    then one update moves the mark +5% with 5% funding the other way (longs pay). Core nets the two (K stays at +20%); a
+    `px`-then-`fund` model would pass through +25% and leave the band, the `upd` event does not. The hand-off at mark 105 lands. -/
+theorem upd_net_instance :
+    handReqN 298000000 2000000 0 0 105000000 500 1000000 10 ≤ 1996000150 :=
+  window_path 300000000 304000000 298000000 2000000 100000000 105000000 2000 500 1000000 10 0 0 7916000150 1996000150 0
+    (-296000000) 0 4000000 0 300000000 [.fund 20000000, .upd 105000000 (-5000000)]
+    (by decide) (by simp only [Path.inBand]; decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide)
 
 /-! ## Numbers (kernel-evaluated): the test market (mark 100 USDC = 1e8 atoms, im 500, fee 10, minMm 1 USDC) -/
 
