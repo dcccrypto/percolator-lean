@@ -55,7 +55,7 @@
   whole life. That is the product trade-off: the creator's capital backs the stakers for as long as Core could still charge them.
   STAKERS are never locked by the market: request, wait `exitDelay`, complete within `exitWindow` or expire
   (`ticket_no_standing_option`), paid `min(live share, claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`).
-  No gate, oracle state, open position or sweep can refuse a completion (v5 removed the r4-vetoed strict mode: Init refuses `exitMode != 0`).
+  On the market the tranche is bound to, no gate, oracle state, open position or sweep can refuse a completion (v5 removed the r4-vetoed strict mode: Init refuses `exitMode != 0`). Apart from IM's whole-share rounding (a payout worth less than one pool share is refused `dustExit`, `exitIm`), there is one exception (council r8 note 1, code read): Core closes a market only with buffer 0 (`Core/SimpleOps.lean:338`), so the close leaves the stakers' value at 0; if the market keypair holder then re-creates the address on a fresh dex numbered up to the same marketId (it reads live, see below) and its buffer becomes nonzero (anyone can donate: Core DepositBuffer has no bufferAuth check, `Core/VaultOps.lean:175-200`; row btranche-e2e Y0), every completion paying more than 0 reverts on Core's dex check (`Core/VaultOps.lean:220`), so the receipt and its rent stay locked; the books then show a paper value that cannot be redeemed, and no staker value is lost.
   STAKER RESIDUAL beyond the junior (inherited from Toly's IM delayed exits, IM:615-645,777-779,786-833): a staker's shares stay
   exposed from request to completion (`exitDelay` .. `exitDelay + exitWindow` slots); a Core charge that lands after the completion is
   not theirs. While the junior has value this costs the stayers nothing (`exit_before_charge_within_junior`). If a loss is LARGER than
@@ -92,9 +92,9 @@
   - After InitTranche (r13, council lean-buffertranche-r7 note 2: the r12 text "a re-created market reads as not live" was not exact):
     `liveNav` and `marketGate` compare the market's owner, size, magic and marketId with the tranche's pool, NOT its dex. A market
     re-created at the same address on the same dex has another marketId and fails that comparison. One re-created on a fresh dex
-    numbered up to the same marketId passes it and reads live here. The council's code read found no value path for it:
-    BufferTranche passes its pinned dex to Core, which requires it to be the market's dex (WithdrawBuffer, VaultOps.lean:220), and Core
-    closes a market only with buffer 0 (SimpleOps.lean:338). No row exercises the fresh-dex case after InitTranche. The client's `verifyTranche` reports an identity problem (`trancheIdentityProblems`; row BT20).
+    numbered up to the same marketId passes it and reads live here. There is no value path for it: BufferTranche passes its pinned dex to
+    Core, which requires it to be the market's dex on both sides (DepositBuffer `Core/VaultOps.lean:187`, WithdrawBuffer `:220`), and Core
+    closes a market only with buffer 0 (SimpleOps.lean:338). Row btranche-findings8 ATK8 (council r8 seat row; lane lean-btranche-fix9) runs it after InitTranche: the client's mirror of liveNav/marketGate (`readTranche`) reads M2 live (gate not FINAL), DepositJunior is refused on both routes (Core dexMismatch 127 with the pinned dex, pinMismatch 1061 with M2's dex; both codes asserted), the creator's tokens do not move, and the client's `verifyTranche` reports "the market is on another dex" (`trancheIdentityProblems`). Row BT20 is the same-dex re-create (marketId flagged). The one completion it can block is the header's exit-liveness exception.
   - r13 rows (lane lean-launcher-fix13): BT18b isolates verifiedNow's marketId conjunct (council r7 ATK-R7-1: M1 on a non-canonical pool,
     M2 re-created on the free canonical pool with the record's oracle PDA) and BT18c its dex conjunct (M2 on a fresh dex numbered up to
     the recorded marketId, canonical pool, the record's oracle PDA). Comments only; the ELF is r12c's (ci/btranche-elf-hashes.txt).
@@ -1802,7 +1802,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     v4: fixed accounts, never refused for a pending loss (council r3 #2). While the junior has value a charge never reaches the
     seniors, so an exit before a charge within the junior costs the stayers nothing (`exit_before_charge_within_junior`); the
     excess of a charge larger than the whole junior is shared by the stakers present when Core charges it
-    (`exit_before_charge_bound`, the disclosed residual). v5: no strict mode; no gate, oracle state or open position can refuse a completion.
+    (`exit_before_charge_bound`, the disclosed residual). v5: no strict mode; on the bound market no gate, oracle state or open position can refuse a completion (one exception, a closed market re-created on a fresh dex with a nonzero buffer: header, council r8 note 1).
     Ix data: `[5]`. -/
 @[noinline] def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input

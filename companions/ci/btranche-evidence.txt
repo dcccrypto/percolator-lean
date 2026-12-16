@@ -1,2 +1,2 @@
-e2e/out/btranche-r13-summary-a.txt
-e2e/out/btranche-r13-summary-b.txt
+e2e/out/btranche-fix9-summary-a.txt
+e2e/out/btranche-fix9-summary-b.txt

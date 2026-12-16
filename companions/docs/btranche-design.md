@@ -285,10 +285,24 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
 - After InitTranche (r13, council r7 note 2; the r12 text "a re-created market reads as not live" was not exact): `liveNav` /
   `marketGate` compare the market's owner, size, magic and marketId with the pool, not the dex. A same-dex re-create has another
   marketId and fails that comparison; a re-create on a fresh dex numbered up to the same marketId passes it and reads live to the
-  tranche. The council's code read found no value path for it: BufferTranche passes its pinned dex to Core, which requires it to be the
-  market's dex (WithdrawBuffer, Core VaultOps.lean:220), and Core closes a market only with buffer 0 (SimpleOps.lean:338). No row
-  exercises the fresh-dex case after InitTranche. The client's `verifyTranche` reports an identity problem (`trancheIdentityProblems`;
-  BT20, same-dex re-create).
+  tranche. There is no value path for it: BufferTranche passes its pinned dex to Core, which requires it to be the market's dex on
+  both sides (DepositBuffer Core VaultOps.lean:187, WithdrawBuffer :220), and Core closes a market only with buffer 0 (SimpleOps.lean:338).
+  Row btranche-findings8 ATK8 (the council r8 Attacker seat row, committed in lane fix9) runs it after InitTranche: the client's mirror of
+  liveNav/marketGate (`readTranche`) reads M2 live (gate not FINAL), DepositJunior is refused with the pinned dex (Core dexMismatch 127)
+  and with M2's dex (pinMismatch 1061; both codes asserted), the creator's tokens do not move, and `verifyTranche`
+  reports "the market is on another dex" (`trancheIdentityProblems`, client/launcher.ts). BT20 is the same-dex re-create (marketId flagged).
+- Exit liveness in that state (council r8 note 1; code read, seat evidence risk-evidence/code-read-trace.txt R1). On the bound market no
+  gate, oracle state, open position or sweep can refuse a completion (CompleteExit never reads marketGate; it reads only liveNav). Apart
+  from IM's whole-share rounding (a payout worth less than one pool share is refused dustExit in exitIm; a donation raises the share
+  price, so it can move that floor), the one exception: after the close (buffer 0, so the close leaves the stakers' value at 0) the
+  market keypair holder re-creates the address on a fresh dex numbered up to the same marketId, and its buffer becomes nonzero. Anyone can make
+  it nonzero: Core DepositBuffer has no bufferAuth check (VaultOps.lean:175-200; row btranche-e2e Y0 is a stranger's donation). Then every
+  CompleteExit with a payout > 0 reverts on WithdrawBuffer's dex check (BufferTranche.lean exitIm -> IM withdraw -> VaultOps.lean:220),
+  the shares stay, so CloseReceipt refuses and the receipt rent stays locked. The books show a paper value that cannot be redeemed (the
+  donation itself is stuck: only the tranche's pool can withdraw, and IM pins the old dex). With buffer 0 the payout is 0 and the
+  completion lands.
+  No row drives a staker through this state (it needs a full Core charge before the close); the header (:58), the CompleteExit
+  docstring and the client disclosure (`trancheDisclosure`) state the exception.
 - Cost: a market launched with a non-canonical buffer bump can never get a tranche (our SDK always derives the canonical bump).
 
 ### 8.2 Other r6 findings
@@ -305,8 +319,8 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
   matured ticket is completable for a 2-slot band. A miss does not lose the shares: the staker requests again and waits a full
   `exitDelay` again. The notice timing (JuniorNotice: 2*exitDelay + 2*exitWindow) does not cover a re-request after a miss.
 - R6-3 / R5-5e (CI scope): ci/check-btranche-elf.sh requires all 7 suites (main, f3-f8) with "N ok / 0 failed" lines naming the pinned
-  ELF in the committed summaries (e2e/out/btranche-r13-summary-{a,b}.txt: f8 run in r13, main and f3-f7 carried from r12 with their
-  test files' sha256 re-checked unchanged). CI does not run any BufferTranche e2e itself; those runs are
+  ELF in the committed summaries (e2e/out/btranche-fix9-summary-{a,b}.txt: since fix9 every suite is run fresh x2 at one companions
+  commit, each line names its test file sha256). CI does not run any BufferTranche e2e itself; those runs are
   builder runs plus the council's own repro.
 - R5-5d (proof bound): `gainSplitU_refines` (BufferTrancheRefine.lean:20) assumes `claim + v < 2^64` and `jclaim + v < 2^64`; the runtime
   accepts any gain whose restore targets do not wrap (`claim' >= claim && jclaim' >= jclaim`, BufferTranche.lean:979 at r13). So the theorem
@@ -314,3 +328,13 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
   (`add_ge_no_wrap`, seat evidence risk-x.lean); the refinement is not restated with it.
 - R5-5c (wording): the staker-residual text says the residual is "inherited from Toly's IM delayed exits" (BufferTranche.lean:59,
   client btranche.ts:305); unchanged.
+- Guards not shown load-bearing (council r8 note 4; stated, no new row or mutant in fix9):
+  - InitTranche's pool-field checks (BufferTranche.lean:1513-1518) have no isolating row or mutant. By code read they are implied by
+    requireCanonicalBufPool, IM InitPool, Activate and verifiedNow's instance binding, so no row can make them the only refusal.
+  - The requireNonDup mutants are still refused on their rows, only with another code (council r8 evidence/mutant-kills.log:15-18):
+    Bt10NoNdF0 on BT10c (302), Bt10NoNdF1 on BT10/BT10d (302 / 109), Bt10NoNdOc on BT10/BT10b (109 / 913), and Bt10NoNdLcfg on BT10a
+    with an unparsed "Simulation failed" (no code). So these four checks are defence in depth: removing one does not let InitTranche
+    land on those rows. (Bt9F1NoCursor is not a requireNonDup mutant; it dies on BT7, a want-LANDED row, and on BT10/BT10d.)
+- Carried suites (council r8 note 5): none since fix9. All 7 suites (main, f3-f8) and the client unit test were rerun x2 at one
+  companions commit on ELF 741c7310. Each summary line names its test file sha256, and the summary prints the sha256 and last-change
+  commit of the shared helper e2e/btranche-world.ts and the client/btranche.ts sha256 (e2e/out/btranche-fix9-summary-{a,b}.txt).

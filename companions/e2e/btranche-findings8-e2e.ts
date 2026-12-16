@@ -30,6 +30,10 @@
  *   BT10a-d (r10 #4) one row per requireNonDup check of accounts 15-18 (lcfg = record, oc = lcfg, f0 = oc, f1 = f0): each refused 109.
  *   BT16  [RED] (r10 #1) a fresh leg print with raw price 0: InitTranche refused badRecord 1066 (67504d9e: the read reverted 304).
  *   BT15  (r10 #4) verifiedNow's band at its exact edges: feed 102,040,816 / 98,039,216 land, 102,040,817 / 98,039,215 refused.
+ *   ATK8  (council lean-buffertranche-r8 Attacker seat row, committed by lane lean-btranche-fix9) a tranche on a genuine canonical-pool
+ *         market; M1 closed; M2 at the same address on a FRESH dex numbered up to M1's marketId, bufferAuth = the tranche's pool, the
+ *         record's oracle PDA: readTranche (the client mirror of liveNav/marketGate) reads M2 live (gate not FINAL), DepositJunior is refused with the
+ *         pinned dex (Core dexMismatch 127) and with M2's dex (pinMismatch 1061), codes asserted (lane fix9 self-attack), the creator's tokens do not move, and verifyTranche reports "the market is on another dex".
  * Env: as btranche-findings7-e2e.ts (BT_ABI=6) + FEED_RELAY_ID (BT_EXTRA feed_relay=<relay ELF>).
  */
 import fs from "node:fs";
@@ -416,12 +420,18 @@ async function main() {
     // r13: BT18b / BT18c launch M1 on a NON-canonical pool so the address's canonical buf_pool PDA stays free for the re-create (council r7 ATK-R7-1)
     const c18c = await mkCreator();
     const x18 = await launchX(c18, { ms: 316n }), x18b = await launchX(c18b, { ms: 316n, nonCanonical: true }), x18c = await launchX(c18c, { ms: 316n, nonCanonical: true }), x20 = await launchX(c20, { ms: 316n });
+    // ATK8 (council r8 attacker): a tranche on a genuine canonical-pool market, then fresh-dex same-marketId re-create AFTER InitTranche
+    const c8 = await mkCreator(); const x8 = await launchX(c8, { ms: 316n });
+    const t8 = await newProgAcct(BT, CFG_SIZE); const [t8Pda] = deriveTranchePda(BT, t8.kp.publicKey); const t8Stg = await tokFor(t8Pda); const t8Im = await newProgAcct(IM, MODULE_INS_RECEIPT_SIZE);
+    const it8 = await attemptRaw([t8.ix, t8Im.ix, await initIx({ prog: BT, cfg: t8.kp.publicKey, percProg: P, imProg: IM, pool: x8.pool, market: x8.mkt, dex: DEX, mint: MINT, launcherProg: LP, record: x8.rec,
+      juniorOwner: c8.publicKey, staging: t8Stg, imReceipt: t8Im.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })], [t8.kp, t8Im.kp, c8]);
+    const t8p0 = it8 === null ? await verifyX(conn, BT, t8.kp.publicKey, expect) : ["InitTranche refused"];
     // BT20 part 1: a tranche on the genuine market (canonical pool), the client sees no problem
     const tc = await newProgAcct(BT, CFG_SIZE); const [tPda] = deriveTranchePda(BT, tc.kp.publicKey); const tStg = await tokFor(tPda); const tIm = await newProgAcct(IM, MODULE_INS_RECEIPT_SIZE);
     const it20 = await attemptRaw([tc.ix, tIm.ix, await initIx({ prog: BT, cfg: tc.kp.publicKey, percProg: P, imProg: IM, pool: x20.pool, market: x20.mkt, dex: DEX, mint: MINT, launcherProg: LP, record: x20.rec,
       juniorOwner: c20.publicKey, staging: tStg, imReceipt: tIm.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })], [tc.kp, tIm.kp, c20]);
     const p0 = it20 === null ? await verifyX(conn, BT, tc.kp.publicKey, expect) : ["InitTranche refused"];
-    const k18 = await kill(x18), k18b = await kill(x18b), k18c = await kill(x18c), k20 = await kill(x20);
+    const k8 = await kill(x8); const k18 = await kill(x18), k18b = await kill(x18b), k18c = await kill(x18c), k20 = await kill(x20);
     { const r = await recreate(x18, c18); const e = await tryInitM({ rec: x18.rec, mkt: x18.mkt, pool: r.pool, adp: x18.adp }, c18);
       check("BT18.recreated-wallet-oracle-market-refused", k18.e === null && k18.gone && r.re === null && r.pi === null && r.up === null && r.marketId !== undefined && r.marketId !== k18.marketId &&
         !!r.oracleAuth && r.oracleAuth.equals(c18.publicKey) && (await verifiedByte(x18.rec)) !== 0 && e !== null && codeOf(e) === `refused ${BERR.badRecord}`,
@@ -459,6 +469,30 @@ async function main() {
       check("BT18c.recreated-fresh-dex-same-id-refused", x18c.bufBump < x18c.cb && k18c.e === null && k18c.gone && de === null && reC === null && piC === null && mC !== null && mC.marketId === k18c.marketId &&
         mC.dex.equals(D2) && !D2.equals(DEX) && mC.oracleAuth.equals(x18c.oracleAuth) && !!pC && pC.marketId === mC.marketId && eC !== null && codeOf(eC) === `refused ${BERR.badRecord}`,
         `M1 (marketId ${k18c.marketId}, non-canonical pool bump ${x18c.bufBump}) closed (${k18c.e ?? "ok"}); fresh dex ${de ?? "ok"} + ${filler} filler markets ${fillErrs.join(",")}; M2 at the same address on the fresh dex (${reC ?? "ok"}): marketId ${mC?.marketId} (want ${k18c.marketId}), oracleAuth = the record's PDA ${!!mC && mC.oracleAuth.equals(x18c.oracleAuth)}, canonical pool on that dex (init ${piC ?? "ok"}, pool.marketId ${pC?.marketId}); InitTranche with M1's record and the fresh dex ${codeOf(eC)} (want refused ${BERR.badRecord}: only verifiedNow's dex conjunct differs)`); }
+    { // ATK8: after InitTranche, M1 closed; M2 at the same address on a FRESH dex numbered up to M1's marketId, bufferAuth = the tranche's own pool, oracleAuth = record PDA
+      const d2 = await newProgAcct(P, DEX_SIZE); const de = await attemptRaw([d2.ix, initDex(P, { dex: d2.kp.publicKey, admin: funder.publicKey, mint: MINT, decimals: 6 })], [d2.kp]);
+      const D2 = d2.kp.publicKey; let filler = 0; const fillErrs: string[] = [];
+      while (de === null && filler < 256) { const next = (await acct(D2)).readBigUInt64LE(72); if (next >= k8.marketId) break;
+        const xs = [] as TransactionInstruction[]; const ks = [] as Keypair[];
+        for (let i = 0n; i < 3n && next + i < k8.marketId; i++) { const mm = await newProgAcct(P, MARKET_SIZE); xs.push(mm.ix, createMarket(P, { dex: D2, market: mm.kp.publicKey, mint: MINT, oracleAuth: funder.publicKey, params: { ...LPARAMS, maxStaleness: 316n, rewardRecipient: c8.publicKey } as any })); ks.push(mm.kp); filler++; }
+        const fe = await attemptRaw(xs, ks); if (fe) { fillErrs.push(String(fe).slice(0, 80)); break; } }
+      const re8 = de === null ? await attemptRaw([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: x8.mkt, lamports: await rentFor(MARKET_SIZE), space: MARKET_SIZE, programId: P }),
+        createMarket(P, { dex: D2, market: x8.mkt, mint: MINT, oracleAuth: x8.oracleAuth, params: { ...LPARAMS, maxStaleness: 316n, rewardRecipient: c8.publicKey, bufferAuth: x8.pool } as any })], [x8.mktKp]) : "no-dex";
+      await waitSlot((await slotNow()) + 3n); await writeFeed(PRICE0);
+      const m8: any = re8 === null ? parseMarket(await acct(x8.mkt)) : null;
+      const pl8 = parseInsPool(await acct(x8.pool));
+      const rt8: any = await readTranche(conn, t8.kp.publicKey).catch((e: any) => ({ err: String(e).slice(0, 120) }));
+      const p8 = await verifyX(conn, BT, t8.kp.publicKey, expect);
+      const tk = await tokFor(c8.publicKey); await mintTo(conn, funder, MINT, tk, funder, 100_000_000n, [], { commitment: "confirmed" });
+      const env8: TrEnv = { prog: BT, cfg: t8.kp.publicKey, staging: t8Stg, imReceipt: t8Im.kp.publicKey, pool: x8.pool, dex: DEX, market: x8.mkt, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
+      const dj = await attemptRaw([depositJunior(env8, { owner: c8.publicKey, sourceToken: tk, amount: 40_000_000n, imReceiptSigner: true })], [c8, t8Im.kp]);
+      const dj2 = await attemptRaw([depositJunior({ ...env8, dex: D2 }, { owner: c8.publicKey, sourceToken: tk, amount: 40_000_000n, imReceiptSigner: true })], [c8, t8Im.kp]);
+      const bal = (await getAccount(conn, tk, "confirmed")).amount; const m8b: any = re8 === null ? parseMarket(await acct(x8.mkt)) : null;
+      console.log(`ATK8 detail: InitTranche ${it8 ?? "ok"} p0 ${JSON.stringify(t8p0)}; M1 id ${k8.marketId} killed ${k8.e ?? "ok"} gone ${k8.gone}; fresh dex ${de ?? "ok"} fillers ${filler} ${fillErrs.join(",")}; M2 ${re8 ?? "ok"} id ${m8?.marketId} dex=D2 ${!!m8 && m8.dex.equals(D2)} bufferAuth=pool ${!!m8 && m8.bufferAuth?.equals?.(x8.pool)}; pool.marketId ${pl8.marketId} pool.dex=D1 ${pl8.dex?.equals?.(DEX)}; readTranche gate ${rt8?.gate} err ${rt8?.err ?? "-"}; verifyTranche ${JSON.stringify(p8).slice(0, 300)}; depositJunior(D1) ${(dj === null ? "LANDED" : `code ${dj}`)}; depositJunior(D2) ${(dj2 === null ? "LANDED" : `code ${dj2}`)}; creator bal ${bal}; M2.buffer ${m8b?.buffer}`);
+      check("ATK8.fresh-dex-recreate-after-init-no-value-path", it8 === null && t8p0.length === 0 && k8.e === null && k8.gone && re8 === null && !!m8 && m8.marketId === k8.marketId && m8.dex.equals(D2) &&
+        rt8?.err === undefined && rt8?.gate !== undefined && rt8.gate !== GATE.final && // lane fix9: "reads live" is asserted, not only printed
+        pl8.marketId === m8.marketId && dj === 127 && dj2 === 1061 && bal === 100_000_000n && p8.some((x) => /another dex/.test(x)),
+        `M2 reads live to the tranche (gate ${rt8?.gate}); deposits refused (${(dj === null ? "LANDED" : `code ${dj}`)} / ${(dj2 === null ? "LANDED" : `code ${dj2}`)}); creator tokens intact ${bal}; client flags dex: ${p8.some((x) => /another dex/.test(x))}`); }
     { const r = await recreate(x20, c20); const p1 = await verifyX(conn, BT, tc.kp.publicKey, expect);
       check("BT20.client-verify-flags-recreated-market", it20 === null && p0.length === 0 && k20.e === null && k20.gone && r.re === null && p1.some((x) => /identity|re-created|canonical/.test(x)),
         `tranche on the genuine market (InitTranche ${it20 ?? "ok"}): verifyTranche ${JSON.stringify(p0)} (want []); market closed (${k20.e ?? "ok"}) and re-created with the creator's wallet as oracle (${r.re ?? "ok"}): verifyTranche ${JSON.stringify(p1).slice(0, 300)} (want an identity problem)`); }

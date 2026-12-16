@@ -142,7 +142,7 @@ export function requestExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey;
 }
 export const cancelExit = (prog: PublicKey, cfg: PublicKey, a: { receipt: PublicKey; owner: PublicKey }) =>
   new TransactionInstruction({ programId: prog, data: Buffer.from([BIX.CancelExit]), keys: [r(cfg), w(a.receipt), r(a.owner, true)] });
-/** v5: nothing about the market can refuse a completion (v4 strict cfgs refused it with 1089 while the market was OPEN) */
+/** v5: nothing about the bound market can refuse a completion (v4 strict cfgs refused it with 1089 while the market was OPEN). One exception (council r8 note 1): a market closed (buffer 0) and re-created on a fresh dex with the same marketId and a nonzero buffer: a payout > 0 reverts on Core's dex check; value at stake 0. */
 export function completeExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey; destToken: PublicKey }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.CompleteExit]), keys: [w(e.cfg), w(a.receipt), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
@@ -298,7 +298,7 @@ export function trancheDisclosure(t: Awaited<ReturnType<typeof readTranche>>): s
       : `A deposit may pass minJunior to refuse landing against less junior than it saw.`,
     `While real stakers are in, the junior cannot leave as long as Core can still charge this market: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. It takes every loss first.`,
     c.version >= 5
-      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. No market state, open position or oracle can block the completion.`
+      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. No market state, open position or oracle of this market can block the completion. One exception: if this market is closed (Core needs its buffer at 0, so your stake is already worth 0) and re-created on another dex, a completion can revert; only the receipt rent stays locked.`
       : c.exitMode !== 0n
         ? `WARNING v4 strict cfg: your exit completes only when the market is flat or resolved; one open position (anyone's) can block it indefinitely.`
         : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots.`,
