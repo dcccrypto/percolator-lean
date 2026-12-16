@@ -9,8 +9,9 @@
  *       LP opposite leg Core dust (c = 0): Core ClearDeadLeg of the LP's leg, then the RC Trade (case 1);
  *       c = q or c ≥ q + 2: RC Trade (Core mode 1 of q; 3a/3b); c ≤ q − 2: RC Trade (mode 4 of c + q2; 3c);
  *       |q − c| = 1: RC Split (j ≤ 4 atoms into the same-side receiver) then, unless that emptied the leg, the RC Trade (3d/3e).
- *         If that receiver would be left short of one more exit (the RC's post-Split check, 1037), the holder first deposits the
- *         shortfall into it (`topUp`, Core DepositCollateral, a few atoms; self-attack A6).
+ *         If that receiver would be left short of one more exit (the RC's post-Split check, 1037), the RC itself deposits the
+ *         shortfall (settle debt included) from the holder's token account inside the Split (`topUp` accounts; v8b, council
+ *         r10c #3), and holds it in `rxHeld` out of lpAuth's reach (#4).
  *     A partial `qty` is one RC Trade reduce-only of `qty`.
  *   - ACTIVE with the oracle older than maxStaleness: Core StartWindDown (permissionless) first, then as WINDDOWN.
  *   - WINDDOWN (or ACTIVE with the holder's side oi 0): Core ClearDeadLeg of the holder's own leg (permissionless; RefreshLeg
@@ -18,7 +19,8 @@
  * The on-chain program decides; `ec` is what this client expects (client/risk-plan.ts closeAllPlan, ExitV8.solo_exit_v8).
  */
 import { Connection, PublicKey, TransactionInstruction } from "@solana/web3.js";
-import { clearDeadLeg, depositCollateral, refreshLeg, startWindDown, type VaultAccounts } from "../../work/percolator-cli-local/src/lean/instructions.js";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { clearDeadLeg, refreshLeg, startWindDown, type VaultAccounts } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { parseMarket, parsePortfolio, type Portfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
 import * as rc from "./risk.js";
 import { closeAllPlan, simFrom } from "./risk-plan.js";
@@ -26,11 +28,12 @@ import { closeAllPlan, simFrom } from "./risk-plan.js";
 export type ExitCtx = {
   program: PublicKey; cfg: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey; rxLong: PublicKey; rxShort: PublicKey; rcPda: PublicKey;
   holderPortfolio: PublicKey; holderOwner: PublicKey; slot?: bigint;
-  /** the holder's token account (and the Core vault) that pays a receiver top-up before a Split; without it no top-up is added */
+  /** the holder's token account (and the Core vault) the RC's Split draws a receiver top-up from; without it the Split carries no
+   *  top-up accounts (and lands only if the receiver is already covered) */
   topUp?: { vault: VaultAccounts; sourceToken: PublicKey };
 };
 export type ExitStep = { op: "trade"; buys: boolean; qty: bigint; closeAll: boolean; ec: number } | { op: "windDown" } | { op: "clearOwn" } | { op: "clearLp" } | { op: "syncRec" }
-  | { op: "split"; j: bigint } | { op: "topUp"; amount: bigint };
+  | { op: "split"; j: bigint; topUp: bigint };
 const legIn = (p: Portfolio, mkt: PublicKey) => p.legs.find((l) => l.market.equals(mkt) && l.sideName !== "flat" && l.rawBasis > 0n);
 export const MAXQ = (1n << 64n) - 1n;
 
@@ -76,15 +79,16 @@ export async function buildExit(conn: Connection, a: ExitCtx, qty: bigint = MAXQ
   return { steps, ixs, desc, ec: 9 };
 }
 type Push = (st: ExitStep, ix: TransactionInstruction, d: string) => void;
-/** The Split step of an exit (case 5): when the same-side receiver would be left short of one more exit (the RC's post-Split
- *  check, 1037), first a Core DepositCollateral of the shortfall from the holder's token account (`a.topUp`; self-attack A6). */
+/** The Split step of an exit (case 5): the RC Split, with the holder's token accounts (`a.topUp`) so the RC deposits the
+ *  receiver's shortfall to its Split need itself (`rxTopUp`: settle debt included; event 168). The split step's `topUp` is the
+ *  amount this client expects the RC to deposit (0 = none); the chain decides. */
 async function splitSteps(conn: Connection, a: ExitCtx, m: ReturnType<typeof parseMarket>, long: boolean, j: bigint, push: Push) {
   const rxK = long ? a.rxLong : a.rxShort; const i = await conn.getAccountInfo(rxK, "confirmed"); if (!i) throw new Error(`missing receiver ${rxK.toBase58()}`);
   const amt = rc.rxTopUp(m, parsePortfolio(i.data as Buffer), a.market, long, j);
-  if (amt > 0n && a.topUp) push({ op: "topUp", amount: amt }, depositCollateral(a.percolator, a.topUp.vault, { portfolio: rxK, depositor: a.holderOwner, sourceToken: a.topUp.sourceToken, amount: amt }),
-    `Core DepositCollateral ${amt} atoms into ${long ? "RX_L" : "RX_S"} (receiver short of one more exit after the Split)`);
-  push({ op: "split", j }, rc.split(a.program, { cfg: a.cfg, percolator: a.percolator, dex: a.dex, market: a.market, lpPortfolio: a.lpPortfolio, rxLong: a.rxLong, rxShort: a.rxShort,
-    rcPda: a.rcPda, holderPortfolio: a.holderPortfolio, holderOwner: a.holderOwner }), `RC Split ${j} into ${long ? "RX_L" : "RX_S"}`);
+  const t = a.topUp ? { holderTok: a.topUp.sourceToken, mint: a.topUp.vault.mint, vault: a.topUp.vault.vault, tokenProgram: a.topUp.vault.tokenProgram ?? TOKEN_PROGRAM_ID } : undefined;
+  push({ op: "split", j, topUp: t ? amt : 0n }, rc.split(a.program, { cfg: a.cfg, percolator: a.percolator, dex: a.dex, market: a.market, lpPortfolio: a.lpPortfolio, rxLong: a.rxLong, rxShort: a.rxShort,
+    rcPda: a.rcPda, holderPortfolio: a.holderPortfolio, holderOwner: a.holderOwner, topUp: t }),
+    `RC Split ${j} into ${long ? "RX_L" : "RX_S"}${amt > 0n ? ` (the RC deposits ${amt} atoms of the holder's into it first)` : ""}`);
 }
 /** The Split step alone (top-up + RC Split) for a holder in exit case 5, whether or not Core would net the plain close-all. */
 export async function buildSplit(conn: Connection, a: ExitCtx) {

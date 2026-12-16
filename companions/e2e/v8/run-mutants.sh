@@ -15,7 +15,13 @@ Rc8DrainCase5|risk_8draincase5|SPLIT|DRAIN.1.noop-case5
 Rc8Flags4E|risk_8flags4e|BASE|BASE2.flag-own-only-retired
 Rc8NoRxSWdGate|risk_8norxswdgate|LPW|LPW.5.rxs-all-refused
 Rc8SplitNoRxGate|risk_8splitnorxgate|RXG|RXG.2.outsider-split-refused
-Rc8DrainNoLock|risk_8drainnolock|DRLOCK|DRLOCK.5.drain-past-lock-refused"
+Rc8DrainNoLock|risk_8drainnolock|DRLOCK|DRLOCK.5.drain-past-lock-refused
+Rc8NoStress|risk_8nostress|LOCK|LOCK2c.open-past-stress-lock
+Rc8NoStressLoss|risk_8nostressloss|LOCK|LOCK2c.open-past-stress-lock
+Rc8LossW|risk_8lossw|OSC|OSC8.7.alice-exit
+Rc8NoHeld|risk_8noheld|TOPD|TOPD.5.lpauth-cannot-take-topup
+Rc8NoTopUp|risk_8notopup|TOPD|TOPD.3.case5-exit-debt
+Rc8NoDebt|risk_8nodebt|TOPD|TOPD.3.case5-exit-debt"
 SUM=$C/e2e/out/mutants-v8.txt; mkdir -p $C/e2e/out; : > $SUM; fails=0
 # evidence binding (G3): Core + deps + test/client files every mutant run deploys/uses; each mutant line adds its ELF sha256
 $C/e2e/v8/elf-binding.sh "MUT-BIND" "$C/build/risk_controller.so" v8/risk-v8-e2e.ts | grep -v " rc " | tee -a $SUM

@@ -22,6 +22,8 @@ import { parseDex, parseMarket, parsePortfolio } from "../../../work/percolator-
 import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../../work/percolator-cli-local/src/lean/constants.js";
 import * as rc from "../../client/risk.js";
 import { RERR, RC_CFG_SIZE, deriveRcPda, parseRiskCfg, Dials } from "../../client/risk.js";
+// RED runs on a v8 (536 B cfg) ELF set RC_CFG_ALLOC=536
+const RC_CFG_ALLOC = Number(process.env.RC_CFG_ALLOC ?? RC_CFG_SIZE);
 import * as rp from "../../client/risk-plan.js";
 import * as rx from "../../client/risk-exit.js";
 import * as kp from "../../client/risk-keeper.js";
@@ -48,10 +50,11 @@ async function rcLogs(sig: string) {
   const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
   const l64 = (tx?.meta?.logMessages ?? []).map((x) => /^Program log: (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+)$/.exec(x)).filter((m): m is RegExpExecArray => !!m).map((m) => m.slice(1, 6).map((v) => BigInt(v)));
   const last = (t: number) => l64.filter((v) => v[0] === BigInt(t)).pop();
-  const rt = last(rc.EVT_ROUTE), sp = last(rc.EVT_SPLIT), dr = last(rc.EVT_DRAIN);
+  const rt = last(rc.EVT_ROUTE), sp = last(rc.EVT_SPLIT), dr = last(rc.EVT_DRAIN), tu = last(rc.EVT_TOPUP);
   const fill = l64.filter((v) => v[0] === 152n && (v[4] === 0n || v[4] === 1n)).pop();
   return { route: rt ? { ec: Number(rt[1]), qty: rt[2], c: rt[3], burn: rt[4] } : null, split: sp ? { j: sp[1], q: sp[2], c: sp[3], burn: sp[4] } : null,
     drain: dr ? { landed: dr[1] === 1n, qty: dr[2], ec: Number(dr[3]), side: Number(dr[4]) } : null,
+    topUp: tu ? { amount: tu[1], side: Number(tu[2]), held: tu[3] } : null,
     fill: fill ? { qty: fill[1], px: fill[2], uf: fill[3], buys: fill[4] === 1n } : null, cu: tx?.meta?.computeUnitsConsumed ?? null };
 }
 async function simOk(ixs: TransactionInstruction[], signers: Keypair[]) {
@@ -124,7 +127,7 @@ async function main() {
   // one book = fresh market + RC cfg + LP + RX_L + RX_S (LP 10,000 USDC, each receiver 5 USDC unless told otherwise)
   const mkBook = async (o: { mkt?: Partial<typeof params>; d?: Partial<Dials>; lpCap?: bigint; rxCap?: bigint } = {}) => {
     const MK = await mkMarket(o.mkt ?? {});
-    const cfg = await newAcct(RP, RC_CFG_SIZE), lp = await newAcct(P, PORTFOLIO_SIZE), xl = await newAcct(P, PORTFOLIO_SIZE), xs = await newAcct(P, PORTFOLIO_SIZE);
+    const cfg = await newAcct(RP, RC_CFG_ALLOC), lp = await newAcct(P, PORTFOLIO_SIZE), xl = await newAcct(P, PORTFOLIO_SIZE), xs = await newAcct(P, PORTFOLIO_SIZE);
     const [PDA, bump] = deriveRcPda(RP, cfg.kp.publicKey);
     await send([cfg.ix, lp.ix, rc.initRisk(RP, { cfg: cfg.kp.publicKey, payer: funder.publicKey, percolator: P, dex: DEX, market: MK, lpPortfolio: lp.kp.publicKey, rcPda: PDA, bump, dials: dials(o.d ?? {}) })], [cfg.kp, lp.kp]);
     await send([xl.ix, xs.ix, rc.initRx(RP, { cfg: cfg.kp.publicKey, percolator: P, dex: DEX, rx: xl.kp.publicKey, rcPda: PDA, long: true }),
@@ -270,7 +273,8 @@ async function main() {
     await expectFail("RXG.2.outsider-split-refused", [B.splitIx(mal)], [mal.kp], RERR.rxIm, "mallory's bare Split (case 5) would leave RX_L short of one more exit");
     await expectFail("RXG.3.victim-bare-split-refused", [B.splitIx(al)], [al.kp], RERR.rxIm, "alice's bare Split (no top-up) is refused the same way");
     const ctx = (t: Taker) => ({ ...B.accts, program: RP, holderPortfolio: t.pfl, holderOwner: t.kp.publicKey, topUp: { vault: V, sourceToken: t.tok } });
-    const sp = await rx.buildSplit(conn, ctx(al)); const top = sp.steps.find((x) => x.op === "topUp") as { op: "topUp"; amount: bigint } | undefined;
+    const sp = await rx.buildSplit(conn, ctx(al)); const top0 = sp.steps.find((x) => x.op === "split") as { op: "split"; topUp: bigint } | undefined;
+    const top = top0 && top0.topUp > 0n ? { amount: top0.topUp } : undefined;
     const ab0 = await tokBal(al.tok), rq0 = await B.rec(al);
     await expectLand("RXG.4.victim-split-topup", sp.ixs, [al.kp], `alice's client Split step [${sp.desc.join(" + ")}]`);
     const spent = ab0 - (await tokBal(al.tok)), rq1 = await B.rec(al);
@@ -296,10 +300,14 @@ async function main() {
   await section("LOCK", async () => { const B = await mkBook({ lpCap: 1_000_000_000n, d: { lambdaBps: 100_000n } });
     const big = await mkTaker(20_000_000_000n), al = await mkTaker(10_000_000_000n);
     let x = await B.st(); info("LOCK0", `N ${fx(x.N)} (λ 10x, C 1000), pad ${x.c.padBps}`);
-    await expectFail("LOCK1.open-past-lock-below-N", [B.tr(big, true, 80n * U)], [big.kp], RERR.lpLock, "a taker buys 80 (W 80 <= N 100, but the LP lock needs 80·$100·15.1% > C)");
-    await expectLand("LOCK2.open-50", [B.tr(al, true, 50n * U)], [al.kp], "alice buys 50 (lock 755 <= C 1000)");
-    x = await B.st(); info("LOCK2b", `W ${fx(x.lm.lp.W)} N ${fx(x.N)} lock ${fx(x.lm.lp.reqS)} eq ${fx(x.lm.lp.eq)}`);
-    await expectFail("LOCK3.lpw-past-lock-inside-N", await B.lpw(300_000_000n), [lpAuth], RERR.oiLock, "the LP withdraws 300 (C 700: W 50 <= N 70, lock 755 > 700)");
+    // v8b stress lock (σ 20%): IM 5% at $120 + fee 0.1% at $120 + the $20 move = $26.12 per unit of W (lev_cap: LP <= 3.83x)
+    await expectFail("LOCK1.open-past-lock-below-N", [B.tr(big, true, 80n * U)], [big.kp], RERR.lpLock, "a taker buys 80 (W 80 <= N 100, but the stress lock needs 80·$26.12 = $2,089.6 > C)");
+    await expectLand("LOCK2.open-30", [B.tr(al, true, 30n * U)], [al.kp], "alice buys 30 (stress lock $783.6 <= C 1000)");
+    x = await B.st(); const want30 = 26_120_000n * 30n + 15n; // + the worst-case ADL dust margin ⌊(W − 1)/2e6⌋ + 1 = 15 atoms
+    check("LOCK2b.model", x.lm.lp.W === 30n * U && x.lm.lp.reqS === want30 && x.lm.lp.reqL === want30, `W ${fx(x.lm.lp.W)} N ${fx(x.N)} stress lock ${x.lm.lp.reqS} (want ${want30}) eq ${fx(x.lm.lp.eq)}`);
+    await expectFail("LOCK2c.open-past-stress-lock", [B.tr(big, true, 9n * U)], [big.kp], RERR.lpLock, "a taker buys 9 more (W 39: stress lock $1,018.7 > C 1000; the v8 15.1% pad lock was $589)");
+    await expectFail("LOCK3.lpw-past-lock-inside-N", await B.lpw(300_000_000n), [lpAuth], RERR.oiLock, "the LP withdraws 300 (C 700: W 30 <= N 70, stress lock 783.6 > 700)");
+    await expectLand("LOCK4.lpw-to-stress-lock", await B.lpw(200_000_000n), [lpAuth], "the LP withdraws 200 (C 800 >= stress lock 783.6)");
     await conservation("LOCK.conservation"); });
   await section("SPLITUNC", async () => { const B = await mkBook(); const al = await mkTaker(2_000_000_000n), bo = await mkTaker(2_000_000_000n), mal = await mkTaker(2_000_000_000n);
     await expectLand("SPLITUNC.0", [B.tr(al, true, 2n)], [al.kp], "alice buys 2 atoms via the RC (record 2)");
@@ -322,7 +330,7 @@ async function main() {
     while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
     const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
     x = await B.st();
-    info(`${tag}3.lp-withdraws-to-lock`, `LP withdraws ${fx(lo)} (to its lock): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, lock ${fx(x.lm.lp.reqL)} / ${fx(x.lm.lp.reqS)} (no pad ${fx(x.lm.lp.req0L)}), W ${fx(x.lm.lp.W)} N ${fx(x.N)}, pad ${x.c.padBps}`);
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.eq - x.lm.lp.reqL <= 1_000_000n, `LP withdraws ${fx(lo)} (to its lock): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)} / ${fx(x.lm.lp.reqS)} (no pad ${fx(x.lm.lp.req0L)}), W ${fx(x.lm.lp.W)} N ${fx(x.N)}, σ ${x.c.padBps}`);
     const pushes = await pushDir(B.MK, (100_000_000n * (10_000n - o.drop)) / 10_000n); await fresh(B.MK);
     x = await B.st(); info(`${tag}4.after-drop`, `mark ${x.mark} (−${Number(o.drop) / 100}%, ${pushes} updates); LP settled ${fx(x.lm.lp.eq)} vs no-pad req ${fx(x.lm.lp.req0L)}; ${await B.lpStr()}`);
     const tb0 = await tokBal(al.tok);
@@ -351,8 +359,103 @@ async function main() {
   await section("R9", () => r9("R9.", { drop: 600n, want: "land" }));
   await section("R9X", async () => {
     await r9("R9X9.", { drop: 900n, want: "land" });
-    await r9("R9X12.", { drop: 1200n, want: "refuse" });
-    await r9("R9XP5.", { drop: 600n, pad: 500n, want: "refuse" }); });
+    await r9("R9X12.", { drop: 1200n, want: "land" }); });
+  // v8b (PROD-016): the long-side window edge (LP long, holders long, mark falls) at σ 20%: d* ≈ 22.55% (bo) for this book
+  await section("R9L", async () => {
+    await r9("R9L22.", { drop: 2200n, want: "land" });
+    await r9("R9L23.", { drop: 2300n, want: "refuse" }); });
+
+  // ============ R9S (council r10c #6): the binding short-side window edge (LP short, holders short, mark RISES) on the shipped ELF.
+  // W = 300 (records 4 + LP short 296), L* = 304; the LP withdraws to its stress lock $7,916; after +r its settled equity is
+  // 7,916 − 29,600·r and alice's / bo's hand-off needs IM(298 / 300 at 100(1+r)) + fee: lands through +20% (σ) and +20.5%,
+  // refused 107 from ≈ +20.63%.
+  const r9s = async (tag: string, o: { rise: bigint; want: "land" | "refuse" }) => { const B = await mkBook({ lpCap: 60_000_000_000n, d: { lambdaBps: 100_000n } });
+    const al = await mkTaker(2_000_000_000n), bo = await mkTaker(2_000_000_000n), lg = await mkTaker(40_000_000_000n), zed = await mkTaker(40_000_000_000n);
+    await expectLand(`${tag}0.alice-short-2`, [B.tr(al, false, 2n * U)], [al.kp], "alice sells 2 through the RC (LP long 2, record 2)");
+    await expectLand(`${tag}0b.bo-short-2`, [B.tr(bo, false, 2n * U)], [bo.kp], "bo sells 2 through the RC (LP long 4)");
+    let q = 0n; for (const t of [300n, 200n, 100n, 50n]) { const a = await attempt([B.tr(lg, true, t * U)], [lg.kp]); info(`${tag}1.try`, `outsider lg buys ${t} via RC: ${a.landed ? "landed" : "refused " + a.code}`); if (a.landed) { q = t * U; break; } }
+    check(`${tag}1.outsider-long-open`, q === 300n * U, `outsider lg opened long ${fx(q)} via RC (want 300); ${await B.lpStr()}`);
+    await expectLand(`${tag}2.lg-closes-p2p`, [B.p2p(zed, lg, q, TRADE_MODE.NETTED)], [lg.kp, zed.kp], `lg sells ${fx(q)} P2P to his accomplice zed (Core Op 11, no RC)`);
+    await expectLand(`${tag}2b.sync-lg`, [B.sync(lg)], [], "SyncRec(lg): record -> 0 (permissionless)");
+    let x = await B.st(); info(`${tag}2c.state`, `rcLong ${fx(x.c.rcLong)} rcShort ${fx(x.c.rcShort)}; W ${fx(x.lm.lp.W)}; ${await B.lpStr()}`);
+    let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
+    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
+    const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    x = await B.st();
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)} (to its lock): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)} (no pad ${fx(x.lm.lp.req0S)}), W ${fx(x.lm.lp.W)} N ${fx(x.N)}, σ ${x.c.padBps}`);
+    const pushes = await pushDir(B.MK, (100_000_000n * (10_000n + o.rise)) / 10_000n); await fresh(B.MK);
+    x = await B.st(); info(`${tag}4.after-rise`, `mark ${x.mark} (+${Number(o.rise) / 100}%, ${pushes} updates); LP settled ${fx(x.lm.lp.eq)} vs no-pad req ${fx(x.lm.lp.req0S)}; ${await B.lpStr()}`);
+    const tb0 = await tokBal(al.tok), tc0 = await tokBal(bo.tok);
+    const opt = o.want === "land" ? {} : { refusedWith: [107, 108] };
+    const r = await runExit(`${tag}5.alice-exit`, B, al, `alice's one-tx client exit after +${Number(o.rise) / 100}% (LP at its lock, no outside capital)`, opt);
+    await runExit(`${tag}6.bo-exit`, B, bo, "bo's one-tx client exit", opt);
+    check(`${tag}7.no-deposit`, (await tokBal(al.tok)) === tb0 && (await tokBal(bo.tok)) === tc0, `${r ? r.r.desc.join(" + ") : "none"}; alice / bo token balances unchanged (no deposit by any holder)`);
+    await conservation(`${tag}.conservation`); };
+  await section("R9S", async () => {
+    await r9s("R9S20.", { rise: 2000n, want: "land" });
+    await r9s("R9S205.", { rise: 2050n, want: "land" });
+    await r9s("R9S21.", { rise: 2100n, want: "refuse" }); });
+
+  // ============ OSC (self-attack r3, ROOTCAUSE.md): a two-way path inside the band. The outsider leaves the LP a naked short 95,
+  // mallory sells 200 (LP long 105, short records 205: W 105, L* 305), the LP withdraws to its lock; the mark falls `swing`,
+  // mallory's covered exit flips the LP to short 95, the mark rises to +`swing` of the lock mark. Alice (short 5) must still exit
+  // with no deposit: v8b-1 (loss on W) refused her 107 at ±8%; the loss leg L* covers the whole ±σ band (`window_path`).
+  const osc = async (tag: string, swing: bigint) => { const B = await mkBook({ lpCap: 60_000_000_000n, d: { lambdaBps: 100_000n } });
+    const al = await mkTaker(2_000_000_000n), lg = await mkTaker(40_000_000_000n), zed = await mkTaker(40_000_000_000n), mal = await mkTaker(40_000_000_000n);
+    await expectLand(`${tag}0.alice-short-5`, [B.tr(al, false, 5n * U)], [al.kp], "alice sells 5 through the RC (LP long 5, record 5)");
+    await expectLand(`${tag}1.lg-long-100`, [B.tr(lg, true, 100n * U)], [lg.kp], "outsider lg buys 100 through the RC (LP short 95)");
+    await expectLand(`${tag}1b.lg-out-p2p`, [B.p2p(zed, lg, 100n * U, TRADE_MODE.NETTED)], [lg.kp, zed.kp], "lg sells 100 P2P to accomplice zed (Core, no RC)");
+    await expectLand(`${tag}1c.sync-lg`, [B.sync(lg)], [], "SyncRec(lg): record -> 0; the LP keeps a naked short 95");
+    await expectLand(`${tag}2.mal-short-200`, [B.tr(mal, false, 200n * U)], [mal.kp], "mallory sells 200 through the RC (LP long 105, records short 205)");
+    let x = await B.st();
+    check(`${tag}2b.state`, x.lm.lp.W === 105n * U && x.lm.lp.L === 305n * U, `rcShort ${fx(x.c.rcShort)}; wL ${fx(x.lm.lp.wL)} wS ${fx(x.lm.lp.wS)} W ${fx(x.lm.lp.W)} L* ${fx(x.lm.lp.L)} (want 105 / 305)`);
+    let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
+    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
+    const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    x = await B.st(); const p0 = x.mark;
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.eq - x.lm.lp.reqL <= 1_000_000n, `LP withdraws ${fx(lo)}: ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)}, σ ${x.c.padBps}`);
+    const n1 = await pushDir(B.MK, (p0 * (10_000n - swing)) / 10_000n); await fresh(B.MK);
+    x = await B.st(); info(`${tag}4.after-fall`, `mark ${x.mark} (−${Number(swing) / 100}%, ${n1} updates); LP settled ${fx(x.lm.lp.eq)}; ${await B.lpStr()}`);
+    await runExit(`${tag}5.mallory-takes-profit`, B, mal, `mallory's covered exit of her short 200 at −${Number(swing) / 100}% (LP long 105 -> short 95)`);
+    const n2 = await pushDir(B.MK, (p0 * (10_000n + swing)) / 10_000n); await fresh(B.MK);
+    x = await B.st(); info(`${tag}6.after-rise`, `mark ${x.mark} (+${Number(swing) / 100}% of the lock mark, ${n2} updates); LP settled ${fx(x.lm.lp.eq)}; ${await B.lpStr()}`);
+    const tb0 = await tokBal(al.tok);
+    await runExit(`${tag}7.alice-exit`, B, al, `alice's one-tx client exit at +${Number(swing) / 100}% after the −${Number(swing) / 100}% leg (mark never left ±${Number(swing) / 100}%)`);
+    check(`${tag}7b.no-deposit`, (await tokBal(al.tok)) === tb0, "alice's token balance unchanged (no deposit by anyone)");
+    await conservation(`${tag}.conservation`); };
+  await section("OSC", async () => { await osc("OSC8.", 800n); await osc("OSC20.", 2000n); });
+
+  // ============ TOPD (council r10c #3 / #4): a receiver in settle DEBT (minMm 1 atom market, mark −20%) and a case-5 exit. The RC
+  // tops the receiver up inside the Split from the holder's tokens (debt included), books it in rxHeld, and lpAuth cannot take it.
+  await section("TOPD", async () => { const B = await mkBook({ mkt: { minMm: 1n } });
+    const al = await mkTaker(2_000_000_000n), mal = await mkTaker(2_000_000_000n), acc = await mkTaker(2_000_000_000n);
+    for (const t of [al, mal]) await mintTo(conn, funder, MINT, t.tok, funder, 50_000_000n, [], { commitment: "confirmed" });
+    await expectLand("TOPD.0a", [B.tr(al, true, 5n * U)], [al.kp], "alice buys 5 via the RC");
+    await expectLand("TOPD.0b", [B.tr(mal, true, 5n * U)], [mal.kp], "mallory buys 5 via the RC");
+    await expectLand("TOPD.0c", [B.tr(acc, false, 5n * U + 1n)], [acc.kp], "acc sells 5000001 via the RC (LP short 4999999: alice and mallory case 5)");
+    await expectLand("TOPD.1a.alice-split", [B.splitIx(al)], [al.kp], "alice Splits (bare): RX_L takes j atoms");
+    let x = await B.st(); const w0 = x.lm.rxL.wdMax;
+    await expectLand("TOPD.1b.rx-to-floor", await B.lpw(w0, 1), [lpAuth], `lpAuth withdraws RX_L to its gate floor (${w0} atoms; RX_L ${legStr(await legIn(B.RXL, B.MK))})`);
+    const pushes = await pushDir(B.MK, 80_000_000n); await fresh(B.MK);
+    const rx0 = rc.freshState(parseMarket(await acct(B.MK)) as any, parsePortfolio(await acct(B.RXL)), B.MK);
+    check("TOPD.2.rx-in-debt", rx0.debt > 0n, `mark −20% (${pushes} pushes): RX_L settled equity ${rx0.eq}, settle debt ${rx0.debt} atoms (net loss beyond its equity)`);
+    const mw0 = await tokBal(mal.tok); const mIm = rc.marginReq(5n * U, parseMarket(await acct(B.MK)).markPrice, 500n);
+    const sp = await rx.buildSplit(conn, { ...B.accts, program: RP, holderPortfolio: mal.pfl, holderOwner: mal.kp.publicKey, topUp: { vault: V, sourceToken: mal.tok } });
+    const st = sp.steps.find((s) => s.op === "split") as { op: "split"; j: bigint; topUp: bigint } | undefined;
+    const sig = await expectLand("TOPD.3.case5-exit-debt", sp.ixs, [mal.kp], `mallory's client Split step [${sp.desc.join(" + ")}] into RX_L in debt`);
+    const lg = sig ? await rcLogs(sig) : null; const spent = mw0 - (await tokBal(mal.tok)); const c1 = parseRiskCfg(await acct(B.CFG));
+    check("TOPD.3b.topup-includes-debt", !!st && !!lg?.topUp && lg.topUp.amount === st.topUp && spent === st.topUp && st.topUp > rx0.debt && lg.topUp.side === 1 && c1.rxHeldL === st.topUp && lg.topUp.held === c1.rxHeldL,
+      `client top-up ${st?.topUp} (debt ${rx0.debt} included) == RC event 168 ${lg?.topUp?.amount} == mallory's token delta ${spent}; cfg.rxHeldL ${c1.rxHeldL}`);
+    check("TOPD.3c.prod016", spent <= mIm, `mallory's deposit ${spent} atoms <= her own position's IM ${mIm} (PROD-016)`);
+    await runExit("TOPD.3d.mal-exit-rest", B, mal, "mallory's one-tx client exit of the rest after her Split");
+    const d = await attempt([B.drainIx(true)], []); const dl = d.landed ? await rcLogs(d.sig) : null;
+    info("TOPD.4.drain", `permissionless Drain RX_L: ${d.landed ? `landed=${dl?.drain?.landed} ec ${dl?.drain?.ec} qty ${dl?.drain?.qty}` : "refused " + d.code}; RX_L ${legStr(await legIn(B.RXL, B.MK))}`);
+    x = await B.st(); const old = x.lm.rxL.eq > x.lm.rxL.req ? x.lm.rxL.eq - x.lm.rxL.req : 0n;
+    check("TOPD.5a.held", x.c.rxHeldL > 0n && old > x.lm.rxL.wdMax, `RX_L eq ${x.lm.rxL.eq} gate ${x.lm.rxL.req} held ${x.c.rxHeldL}: v8 allowance ${old} vs v8b ${x.lm.rxL.wdMax}`);
+    await expectFail("TOPD.5.lpauth-cannot-take-topup", await B.lpw(old, 1), [lpAuth], RERR.rxIm, `lpAuth withdraws ${old} atoms from RX_L (its equity above the gate, the holder top-up included)`);
+    if (x.lm.rxL.wdMax > 0n) await expectLand("TOPD.6.lpauth-rest", await B.lpw(x.lm.rxL.wdMax, 1), [lpAuth], `lpAuth withdraws ${x.lm.rxL.wdMax} atoms (all above gate + held)`);
+    await runExit("TOPD.7.alice-exit", B, al, "alice's one-tx client exit of her rest");
+    await conservation("TOPD.conservation"); });
 
   await conservation("Z.conservation-end");
   const bad = rows.filter((r) => r.ok === false);

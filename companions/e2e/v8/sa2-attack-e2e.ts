@@ -14,6 +14,8 @@ import { parseDex, parseMarket, parsePortfolio } from "../../../work/percolator-
 import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../../work/percolator-cli-local/src/lean/constants.js";
 import * as rc from "../../client/risk.js";
 import { RERR, RC_CFG_SIZE, deriveRcPda, parseRiskCfg, Dials } from "../../client/risk.js";
+// RED runs on a v8 (536 B cfg) ELF set RC_CFG_ALLOC=536
+const RC_CFG_ALLOC = Number(process.env.RC_CFG_ALLOC ?? RC_CFG_SIZE);
 import * as rp from "../../client/risk-plan.js";
 import * as rx from "../../client/risk-exit.js";
 import * as kp from "../../client/risk-keeper.js";
@@ -40,10 +42,11 @@ async function rcLogs(sig: string) {
   const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
   const l64 = (tx?.meta?.logMessages ?? []).map((x) => /^Program log: (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+)$/.exec(x)).filter((m): m is RegExpExecArray => !!m).map((m) => m.slice(1, 6).map((v) => BigInt(v)));
   const last = (t: number) => l64.filter((v) => v[0] === BigInt(t)).pop();
-  const rt = last(rc.EVT_ROUTE), sp = last(rc.EVT_SPLIT), dr = last(rc.EVT_DRAIN);
+  const rt = last(rc.EVT_ROUTE), sp = last(rc.EVT_SPLIT), dr = last(rc.EVT_DRAIN), tu = last(rc.EVT_TOPUP);
   const fill = l64.filter((v) => v[0] === 152n && (v[4] === 0n || v[4] === 1n)).pop();
   return { route: rt ? { ec: Number(rt[1]), qty: rt[2], c: rt[3], burn: rt[4] } : null, split: sp ? { j: sp[1], q: sp[2], c: sp[3], burn: sp[4] } : null,
     drain: dr ? { landed: dr[1] === 1n, qty: dr[2], ec: Number(dr[3]), side: Number(dr[4]) } : null,
+    topUp: tu ? { amount: tu[1], side: Number(tu[2]), held: tu[3] } : null,
     fill: fill ? { qty: fill[1], px: fill[2], uf: fill[3], buys: fill[4] === 1n } : null, cu: tx?.meta?.computeUnitsConsumed ?? null };
 }
 async function simOk(ixs: TransactionInstruction[], signers: Keypair[]) {
@@ -116,7 +119,7 @@ async function main() {
   // one book = fresh market + RC cfg + LP + RX_L + RX_S (LP 10,000 USDC, each receiver 5 USDC unless told otherwise)
   const mkBook = async (o: { mkt?: Partial<typeof params>; d?: Partial<Dials>; lpCap?: bigint; rxCap?: bigint } = {}) => {
     const MK = await mkMarket(o.mkt ?? {});
-    const cfg = await newAcct(RP, RC_CFG_SIZE), lp = await newAcct(P, PORTFOLIO_SIZE), xl = await newAcct(P, PORTFOLIO_SIZE), xs = await newAcct(P, PORTFOLIO_SIZE);
+    const cfg = await newAcct(RP, RC_CFG_ALLOC), lp = await newAcct(P, PORTFOLIO_SIZE), xl = await newAcct(P, PORTFOLIO_SIZE), xs = await newAcct(P, PORTFOLIO_SIZE);
     const [PDA, bump] = deriveRcPda(RP, cfg.kp.publicKey);
     await send([cfg.ix, lp.ix, rc.initRisk(RP, { cfg: cfg.kp.publicKey, payer: funder.publicKey, percolator: P, dex: DEX, market: MK, lpPortfolio: lp.kp.publicKey, rcPda: PDA, bump, dials: dials(o.d ?? {}) })], [cfg.kp, lp.kp]);
     await send([xl.ix, xs.ix, rc.initRx(RP, { cfg: cfg.kp.publicKey, percolator: P, dex: DEX, rx: xl.kp.publicKey, rcPda: PDA, long: true }),
@@ -206,23 +209,24 @@ async function main() {
     await expectLand("RXF.1.rx-at-floor", await B.lpw(e0 - floor, 1), [lpAuth], `lpAuth withdraws RX_L to exactly the gate floor ${floor}`);
     // alice's client builds her exit now (top-up sized for the current RX_L)
     const aPlan = await rx.buildExit(conn, ctxOf(B, al));
-    const aTop = aPlan.steps.find((x) => x.op === "topUp") as { amount: bigint } | undefined;
-    info("RXF.2a", `alice's plan [${aPlan.desc.join(" + ")}] case ${aPlan.ec}; top-up ${aTop?.amount ?? 0n} atoms`);
+    const aTop = aPlan.steps.find((x) => x.op === "split") as { topUp: bigint } | undefined;
+    info("RXF.2a", `alice's plan [${aPlan.desc.join(" + ")}] case ${aPlan.ec}; top-up ${aTop?.topUp ?? 0n} atoms`);
     // mallory front-runs with her own client exit (her own top-up + Split + Trade)
-    const mPlan = await rx.buildExit(conn, ctxOf(B, mal)); const mTop = mPlan.steps.find((x) => x.op === "topUp") as { amount: bigint } | undefined;
+    const mPlan = await rx.buildExit(conn, ctxOf(B, mal)); const mTop = mPlan.steps.find((x) => x.op === "split") as { topUp: bigint } | undefined;
     const mw0 = await tokBal(mal.tok);
-    await expectLand("RXF.2b.outsider-exit-first", mPlan.ixs, [mal.kp], `mallory's client exit lands first [${mPlan.desc.join(" + ")}], top-up ${mTop?.amount ?? 0n}`);
+    await expectLand("RXF.2b.outsider-exit-first", mPlan.ixs, [mal.kp], `mallory's client exit lands first [${mPlan.desc.join(" + ")}], top-up ${mTop?.topUp ?? 0n}`);
     info("RXF.2c", `mallory wallet delta ${(await tokBal(mal.tok)) - mw0}; RX_L ${legStr(await legIn(B.RXL, B.MK))} equity ${await eqOf(B.RXL)}`);
     const aw0 = await tokBal(al.tok); const ae0 = await eqOf(al.pfl);
     const st1 = await attempt(aPlan.ixs, [al.kp]);
-    info("RXF.3.stale-plan", `alice's pre-built plan after mallory's exit: ${st1.landed ? "LANDED" : "refused " + st1.code} (a refusal is a retry, not a lock, if RXF.4 lands)`);
+    // v8b (council r10c #7, asserted): the RC sizes the top-up at execution, so a plan built before another holder's exit still lands
+    check("RXF.3.stale-plan", st1.landed, `alice's pre-built plan after mallory's exit: ${st1.landed ? "LANDED" : "refused " + st1.code} (want LANDED: the RC re-sizes the receiver top-up on-chain)`);
     if (!st1.landed) await runExit("RXF.4.rebuilt-exit", B, al, "alice rebuilds and sends her client exit");
     const aw1 = await tokBal(al.tok);
     check("RXF.4b.cost", aw0 - aw1 <= 1_000n, `alice's out-of-pocket top-up ${aw0 - aw1} atoms (want <= 1000 atoms = 0.001 USDC); her equity delta ${(await eqOf(al.pfl)) - ae0}`);
     // receiver at its floor + a mark move: do RC opens stall (1037) until someone deposits?
     const lm = (await B.st()).lm; const rxEq = lm.rxL.eq, rxReq = lm.rxL.req;
-    info("RXF.5a", `RX_L ${legStr(await legIn(B.RXL, B.MK))} eq ${rxEq} req ${rxReq}`);
-    if (rxEq > rxReq) await expectLand("RXF.5b.rx-to-floor", await B.lpw(rxEq - rxReq, 1), [lpAuth], `lpAuth trims RX_L to its floor again (${rxEq - rxReq})`);
+    info("RXF.5a", `RX_L ${legStr(await legIn(B.RXL, B.MK))} eq ${rxEq} req ${rxReq} held ${lm.rxL.held} (lpAuth may take ${lm.rxL.wdMax})`);
+    if (lm.rxL.wdMax > 0n) await expectLand("RXF.5b.rx-to-floor", await B.lpw(lm.rxL.wdMax, 1), [lpAuth], `lpAuth trims RX_L to its floor + held top-ups again (${lm.rxL.wdMax})`);
     const pushes = await pushDir(B.MK, (parseMarket(await acct(B.MK)).markPrice * 9_900n) / 10_000n);
     const lm2 = (await B.st()).lm; info("RXF.5c", `mark -1% (${pushes} pushes): RX_L eq ${lm2.rxL.eq} req ${lm2.rxL.req} ok ${lm2.rxL.ok}`);
     const op = await attempt([B.tr(bo, true, U)], [bo.kp]);
@@ -265,7 +269,9 @@ async function main() {
     const d = await attempt([B.drainIx(true)], []); const dl = d.landed ? await rcLogs(d.sig) : null;
     info("DRF.2b.outsider-drain", `permissionless Drain RX_L: ${d.landed ? `landed=${dl?.drain?.landed} ec ${dl?.drain?.ec} qty ${dl?.drain?.qty}` : "refused " + d.code}; ${await B.lpStr()}`);
     const st = await attempt(aPlan.ixs, [al.kp]);
-    info("DRF.3.stale-plan", `alice's pre-built plan after the Drain: ${st.landed ? "LANDED" : "refused " + st.code}`);
+    // council r10c #7 (asserted): alice's plan is one reduce-only close-all (Core nets her case-5 leg whole); the RC sizes it on-chain
+    // at execution, so the Drain between plan and send (LP short 4999999 -> 4999996: case 5 -> case 4) does not invalidate it
+    check("DRF.3.stale-plan", st.landed && aPlan.ec === 5 && aPlan.steps.length === 1 && !(await legIn(al.pfl, B.MK)), `alice's pre-built plan (case ${aPlan.ec}, ${aPlan.steps.length} step) after the Drain: ${st.landed ? "LANDED" : "refused " + st.code} (want LANDED, alice flat)`);
     if (!st.landed) await runExit("DRF.4.rebuilt-exit", B, al, "alice rebuilds and sends her client exit");
     await runExit("DRF.5.mal-exit", B, mal, "mallory's remaining leg exits");
     await conservation("DRF.conservation"); });

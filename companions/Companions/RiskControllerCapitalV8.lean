@@ -1,0 +1,455 @@
+import Companions.RiskController
+
+/-! # RC v8b: the capital layer (lane lean-risk-v8b, owner decision PROD-016, council lean-risk-r10c #1/#2)
+
+`ExitV8.solo_exit_v8` (RiskControllerExitV8.lean) is a theorem WITHOUT capital: over Toly's a653dcf rounding, cap and side
+kernels it proves the RC route reaches flat, and every capital refusal (settle 107, buyer fee 108, buyer IM 107), oracle
+freshness (106) and the RC's own gates are outside it. This file is the capital layer, kept separate. It works on the Nat
+models of Core's margin kernels that `ExitV7b` already uses (`mReqN`, `dustN`, `imN`, `handReqN`):
+
+* `window_handoff`: an LP that met the v8b stress lock at its last gated action takes every same-side hand-off (exit
+  cases 0, 4's second fill, a Drain) with no deposit, while (i) its drain since then (mark-to-market + funding + settle
+  rounding) is ≤ the lock's loss term, (ii) the hand-off fees since then fit the lock's fee term, and (iii) the mark is ≤ the
+  stressed mark. At σ = 2000 that is a 20% adverse move.
+* `lev_cap`: what the lock admits. LP notional·(σ·1e4 + (1e4 + σ)(im + fee)) ≤ 1e14·equity, i.e. ≤ 3.83× at
+  σ 20%, im 5%, fee 0.1%.
+* `pool_dominates`: no reallocation of RC capital between Core portfolios (LP ↔ receiver ↔ any other rcPda portfolio, by any
+  keeper, under Core's withdraw rule) lands a hand-off that the pooled capital in one portfolio could not land. So past
+  the window, an RC-internal capital move gives no same-side exit; only fresh capital or Core's own liquidation machinery does.
+* `split_topup_ok`: after the RC's on-chain Split top-up (`rxSplitNeed`), Core's buyer check on the receiver and the RC's
+  post-Split `rxCovers` both hold.
+* `stressImFee_sound`: the runtime stress kernel is ≥ its Nat model whenever it returns `.ok` (soundness direction). -/
+
+namespace Companions.RiskController.CapitalV8
+open ExitV7b
+
+/-- The stressed mark `p + ⌈p·σ/1e4⌉` (`stressReq`). -/
+def upN (p σ : Nat) : Nat := cdivN (p * σ) 10000
+def pSigN (p σ : Nat) : Nat := p + upN p σ
+/-- Core `adlDustMargin` (K:269) with `oi < raw`: its largest value, independent of the side's live `(oi, raw)`. -/
+def dustMaxN (w : Nat) : Nat := if w = 0 then 0 else (w - 1) / 2000000 + 1
+/-- Core `computeMarginWithAdlFloor` (K:282) with the worst-case dust margin. -/
+def imMaxN (w p im minMm : Nat) : Nat := if w = 0 then 0 else max (mReqN w p im + dustMaxN w) minMm
+/-- The loss of `w` effective units over the move `upN` (`⌈w·up/1e6⌉`). -/
+def lossN (w p σ : Nat) : Nat := if w = 0 then 0 else cdivN (w * upN p σ) 1000000
+/-- The v8b LP lock (runtime `stressReq`): IM (worst-case dust, minMm floor) + buyer fee at the stressed mark on `w` (= W) +
+    the loss over the band on the loss leg `l` (= L* = max(wL + aL, wS + aS), `lpCovers`; `path_drain`, `tv_le_lstar`). -/
+def stressReqN (w l p σ im minMm fee : Nat) : Nat :=
+  if w = 0 then 0 else imMaxN w (pSigN p σ) im minMm + mReqN w (pSigN p σ) fee + lossN l p σ
+
+/-! ## Monotonicity -/
+
+theorem mReqN_mono_p (w : Nat) {p p' : Nat} (bps : Nat) (h : p ≤ p') : mReqN w p bps ≤ mReqN w p' bps := by
+  unfold mReqN
+  split
+  · exact Nat.le_refl 0
+  · exact cdivN_mono (Nat.mul_le_mul_right _ (cdivN_mono (Nat.mul_le_mul_left _ h)))
+
+theorem dustN_le_max (w oi raw : Nat) : dustN w oi raw ≤ dustMaxN w := by
+  unfold dustN dustMaxN
+  by_cases hw : w = 0
+  · simp [hw]
+  · simp only [hw, ite_false]
+    split
+    · exact Nat.zero_le _
+    · exact Nat.le_refl _
+
+theorem dustMaxN_mono {w w' : Nat} (h : w ≤ w') : dustMaxN w ≤ dustMaxN w' := by
+  unfold dustMaxN
+  by_cases hw : w = 0
+  · simp [hw]
+  · have hw' : w' ≠ 0 := by omega
+    simp only [hw, hw', ite_false]
+    exact Nat.succ_le_succ (Nat.div_le_div_right (by omega))
+
+/-- Core's IM on any leg `post ≤ w`, at any mark `p ≤ p'` and any live `(oi, raw)`, is at most the lock's worst-case IM. -/
+theorem imN_le_imMax (post w oi raw p p' im minMm : Nat) (hw : post ≤ w) (hp : p ≤ p') :
+    imN post oi raw p im minMm ≤ imMaxN w p' im minMm := by
+  unfold imN imMaxN
+  by_cases h0 : post = 0
+  · simp [h0]
+  · have hw0 : w ≠ 0 := by omega
+    simp only [h0, hw0, ite_false]
+    have h1 : mReqN post p im ≤ mReqN w p' im :=
+      Nat.le_trans (mReqN_mono p im hw) (mReqN_mono_p w im hp)
+    have h2 : dustN post oi raw ≤ dustMaxN w := Nat.le_trans (dustN_le_max post oi raw) (dustMaxN_mono hw)
+    omega
+
+/-! ## The window -/
+
+/-- **Window (same-side hand-off into the LP).** At the LP's last gated action its settled equity `E0` met the stress lock on
+    `w` (= W, the LP's worst exposure: its leg plus every covered record and receiver leg on the side; the LP's leg stays in
+    `[−wS, wL]` through ungated exits, so `post ≤ w` for the LP's leg after any covered hand-off). Afterwards its settled
+    equity is `E1 ≥ E0 − drain − feesPrev`, with:
+    * `drain`: mark-to-market + funding + settle rounding, ≤ the lock's loss term `⌈w·⌈p0·σ/1e4⌉/1e6⌉`;
+    * `feesPrev`: buyer fees of the earlier hand-offs. Together with this one's fee they fit in the lock's fee term
+      (Σq ≤ w; Core rounds each fee up, so ≤ 2 atoms per hand-off move into `drain`, `fee_add_le`);
+    * the mark `p1` ≤ the stressed mark.
+    Then Core's buyer requirement on the LP (IM on its whole new leg `post` at `p1`, any live `(oi, raw)`, + the fee on the
+    handed `q`, K:1102-1112) is met: the hand-off lands with no deposit. Settle refusals of the seller (her own bankruptcy) and
+    oracle freshness (106) are outside, as in `solo_exit_v8`. -/
+theorem window_handoff (w l post q p0 p1 σ im minMm fee oi raw E0 E1 drain feesPrev : Nat)
+    (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
+    (hbook : E0 ≤ E1 + drain + feesPrev)
+    (hdrain : drain ≤ lossN l p0 σ)
+    (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
+    (hp : p1 ≤ pSigN p0 σ) (hpost : post ≤ w) :
+    handReqN post q oi raw p1 im minMm fee ≤ E1 := by
+  unfold handReqN
+  have hi := imN_le_imMax post w oi raw p1 (pSigN p0 σ) im minMm hpost hp
+  by_cases hw : w = 0
+  · have hp0 : post = 0 := by omega
+    subst hp0
+    have h0 : imN 0 oi raw p1 im minMm = 0 := by unfold imN; simp
+    have hf0 : mReqN w (pSigN p0 σ) fee = 0 := by unfold mReqN; simp [hw]
+    omega
+  · unfold stressReqN at hlock
+    simp only [hw, ite_false] at hlock
+    omega
+
+/-- The window in the owner's terms: with `σ = 2000` the stressed mark is ≥ 1.2·p0, so every mark up to a 20% rise (and
+    every fall) is inside it. -/
+theorem pSig_covers_20pct (p0 p1 : Nat) (h : 10 * p1 ≤ 12 * p0) : p1 ≤ pSigN p0 2000 := by
+  unfold pSigN upN cdivN
+  omega
+
+/-- Fees: Core rounds each hand-off fee up twice (notional, then bps), so splitting a quantity costs ≤ 2 atoms per split
+    (`feesPrev` absorbs this into `drain`). -/
+theorem cdivN_add_ge (x y d : Nat) (hd : 0 < d) : cdivN x d + cdivN y d ≤ cdivN (x + y) d + 1 := by
+  unfold cdivN
+  have h1 := Nat.div_add_mod (x + d - 1) d
+  have h2 := Nat.div_add_mod (y + d - 1) d
+  have h3 := Nat.div_add_mod (x + y + d - 1) d
+  have h4 := Nat.mod_lt (x + d - 1) hd
+  have h5 := Nat.mod_lt (y + d - 1) hd
+  have h6 := Nat.mod_lt (x + y + d - 1) hd
+  have key : d * ((x + d - 1) / d) + d * ((y + d - 1) / d) < d * ((x + y + d - 1) / d) + 2 * d := by omega
+  have : (x + d - 1) / d + (y + d - 1) / d < (x + y + d - 1) / d + 2 := by
+    have : d * ((x + d - 1) / d + (y + d - 1) / d) < d * ((x + y + d - 1) / d + 2) := by
+      rw [Nat.mul_add, Nat.mul_add]; omega
+    exact Nat.lt_of_mul_lt_mul_left this
+  omega
+
+/-! ## What the lock admits -/
+
+theorem cdivN_ge (x d : Nat) (hd : 0 < d) : x ≤ d * cdivN x d := le_mul_cdivN x d hd
+
+/-- **Leverage the lock admits.** If the stress lock holds on `w` at mark `p0` within equity `E`, then
+    `w·p0·(σ·1e4 + (1e4 + σ)·(im + fee)) ≤ 1e14·E`: the LP's notional `w·p0/1e6` is at most `1e8/(σ·1e4 + (1e4+σ)(im+fee))`
+    times its equity. That is 3.83× at σ = 2000, im = 500, fee = 10 (today's pad 1000 rule: 6.62×). -/
+theorem lossN_mono {w l : Nat} (p σ : Nat) (h : w ≤ l) : lossN w p σ ≤ lossN l p σ := by
+  unfold lossN
+  by_cases hw : w = 0
+  · simp [hw]
+  · simp only [hw, show l ≠ 0 by omega, ite_false]
+    exact cdivN_mono (Nat.mul_le_mul_right _ h)
+
+theorem lev_cap (w l p0 σ im minMm fee E : Nat) (hw : 0 < w) (hl : w ≤ l) (h0 : stressReqN w l p0 σ im minMm fee ≤ E) :
+    w * p0 * (σ * 10000 + (10000 + σ) * (im + fee)) ≤ 100000000000000 * E := by
+  have h : imMaxN w (pSigN p0 σ) im minMm + mReqN w (pSigN p0 σ) fee + lossN w p0 σ ≤ E := by
+    have := lossN_mono p0 σ hl
+    unfold stressReqN at h0
+    simp only [show w ≠ 0 by omega, ite_false] at h0
+    omega
+  unfold imMaxN at h
+  simp only [show w ≠ 0 by omega, ite_false] at h
+  -- lower bounds of each ceiling term by its exact value
+  have hup : p0 * σ ≤ 10000 * upN p0 σ := cdivN_ge _ _ (by decide)
+  have hps : 10000 * p0 + p0 * σ ≤ 10000 * pSigN p0 σ := by unfold pSigN; omega
+  have hn : w * pSigN p0 σ ≤ 1000000 * cdivN (w * pSigN p0 σ) 1000000 := cdivN_ge _ _ (by decide)
+  have him : cdivN (w * pSigN p0 σ) 1000000 * im ≤ 10000 * mReqN w (pSigN p0 σ) im := by
+    unfold mReqN; simp only [show w ≠ 0 by omega, ite_false]; exact cdivN_ge _ _ (by decide)
+  have hfe : cdivN (w * pSigN p0 σ) 1000000 * fee ≤ 10000 * mReqN w (pSigN p0 σ) fee := by
+    unfold mReqN; simp only [show w ≠ 0 by omega, ite_false]; exact cdivN_ge _ _ (by decide)
+  have hlo : w * upN p0 σ ≤ 1000000 * lossN w p0 σ := by
+    unfold lossN; simp only [show w ≠ 0 by omega, ite_false]; exact cdivN_ge _ _ (by decide)
+  have hmax : mReqN w (pSigN p0 σ) im ≤ max (mReqN w (pSigN p0 σ) im + dustMaxN w) minMm :=
+    Nat.le_trans (Nat.le_add_right _ _) (Nat.le_max_left _ _)
+  -- chain: w·p0·(1e4+σ)(im+fee) ≤ 1e4·w·pSig·(im+fee) ≤ 1e14·(mReq im + mReq fee); w·p0·σ·1e4 ≤ 1e8·w·up ≤ 1e14·loss
+  have hA : w * p0 * ((10000 + σ) * (im + fee)) ≤ 100000000000000 * (mReqN w (pSigN p0 σ) im + mReqN w (pSigN p0 σ) fee) := by
+    have e1 : w * p0 * ((10000 + σ) * (im + fee)) = w * (10000 * p0 + p0 * σ) * (im + fee) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+    have e2 : w * (10000 * p0 + p0 * σ) * (im + fee) ≤ w * (10000 * pSigN p0 σ) * (im + fee) :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hps)
+    have e3 : w * (10000 * pSigN p0 σ) * (im + fee) = 10000 * ((w * pSigN p0 σ) * (im + fee)) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+    have e4 : (w * pSigN p0 σ) * (im + fee) ≤ (1000000 * cdivN (w * pSigN p0 σ) 1000000) * (im + fee) :=
+      Nat.mul_le_mul_right _ hn
+    have e5 : (1000000 * cdivN (w * pSigN p0 σ) 1000000) * (im + fee) =
+        1000000 * (cdivN (w * pSigN p0 σ) 1000000 * im + cdivN (w * pSigN p0 σ) 1000000 * fee) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+    omega
+  have hB : w * p0 * (σ * 10000) ≤ 100000000000000 * lossN w p0 σ := by
+    have e1 : w * p0 * (σ * 10000) = 10000 * (w * (p0 * σ)) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+    have e2 : w * (p0 * σ) ≤ w * (10000 * upN p0 σ) := Nat.mul_le_mul_left _ hup
+    have e3 : w * (10000 * upN p0 σ) = 10000 * (w * upN p0 σ) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+    omega
+  have hsum : lossN w p0 σ + (mReqN w (pSigN p0 σ) im + mReqN w (pSigN p0 σ) fee) ≤ E := by omega
+  calc w * p0 * (σ * 10000 + (10000 + σ) * (im + fee))
+      = w * p0 * (σ * 10000) + w * p0 * ((10000 + σ) * (im + fee)) := Nat.mul_add _ _ _
+    _ ≤ 100000000000000 * lossN w p0 σ + 100000000000000 * (mReqN w (pSigN p0 σ) im + mReqN w (pSigN p0 σ) fee) :=
+        Nat.add_le_add hB hA
+    _ = 100000000000000 * (lossN w p0 σ + (mReqN w (pSigN p0 σ) im + mReqN w (pSigN p0 σ) fee)) := (Nat.mul_add _ _ _).symm
+    _ ≤ 100000000000000 * E := Nat.mul_le_mul_left _ hsum
+
+/-! ## Pooling dominates any split of RC capital -/
+
+theorem cdivN_add_le' (x y d : Nat) (hd : 0 < d) : cdivN (x + y) d ≤ cdivN x d + cdivN y d := cdivN_add_le x y d hd
+
+theorem mReqN_add_le (x y p bps : Nat) : mReqN (x + y) p bps ≤ mReqN x p bps + mReqN y p bps := by
+  unfold mReqN
+  by_cases hx : x = 0
+  · subst hx; simp
+  by_cases hy : y = 0
+  · subst hy; simp [hx]
+  simp only [hx, hy, show x + y ≠ 0 by omega, ite_false]
+  have h1 : cdivN ((x + y) * p) 1000000 ≤ cdivN (x * p) 1000000 + cdivN (y * p) 1000000 := by
+    rw [Nat.add_mul]; exact cdivN_add_le _ _ _ (by decide)
+  calc cdivN (cdivN ((x + y) * p) 1000000 * bps) 10000
+      ≤ cdivN ((cdivN (x * p) 1000000 + cdivN (y * p) 1000000) * bps) 10000 :=
+        cdivN_mono (Nat.mul_le_mul_right _ h1)
+    _ = cdivN (cdivN (x * p) 1000000 * bps + cdivN (y * p) 1000000 * bps) 10000 := by rw [Nat.add_mul]
+    _ ≤ _ := cdivN_add_le _ _ _ (by decide)
+
+theorem dustN_add_le (x y oi raw : Nat) : dustN (x + y) oi raw ≤ dustN x oi raw + dustN y oi raw := by
+  unfold dustN
+  by_cases hx : x = 0
+  · subst hx; simp
+  by_cases hy : y = 0
+  · subst hy; simp
+  by_cases hc : raw = 0 ∨ raw ≤ oi
+  · have : raw = 0 ∨ raw ≤ oi ∨ x + y = 0 := by rcases hc with h | h <;> simp [h]
+    simp only [this, ite_true]; exact Nat.zero_le _
+  · have h1 : ¬ (raw = 0 ∨ raw ≤ oi ∨ x + y = 0) := by omega
+    have h2 : ¬ (raw = 0 ∨ raw ≤ oi ∨ x = 0) := by omega
+    have h3 : ¬ (raw = 0 ∨ raw ≤ oi ∨ y = 0) := by omega
+    simp only [h1, h2, h3, ite_false]
+    have a := Nat.div_add_mod (x + y - 1) 2000000
+    have b := Nat.div_add_mod (x - 1) 2000000
+    have c := Nat.div_add_mod (y - 1) 2000000
+    have b' := Nat.mod_lt (x - 1) (show 0 < 2000000 by decide)
+    have c' := Nat.mod_lt (y - 1) (show 0 < 2000000 by decide)
+    have a' := Nat.mod_lt (x + y - 1) (show 0 < 2000000 by decide)
+    omega
+
+/-- Core IM is subadditive across portfolios (ceilings, the worst-case dust and the per-portfolio minMm floor only add). -/
+theorem imN_add_le (x y oi raw p im minMm : Nat) :
+    imN (x + y) oi raw p im minMm ≤ imN x oi raw p im minMm + imN y oi raw p im minMm := by
+  unfold imN
+  by_cases hx : x = 0
+  · subst hx; simp
+  by_cases hy : y = 0
+  · subst hy; simp [hx]
+  simp only [hx, hy, show x + y ≠ 0 by omega, ite_false]
+  have := mReqN_add_le x y p im
+  have := dustN_add_le x y oi raw
+  omega
+
+/-- **Pooling dominates.** Portfolio A (the LP, leg `a`) moves `d` of its equity `Ea` to portfolio B (a receiver or any other
+    rcPda portfolio, leg `b`, equity `Eb`) under Core's withdraw rule (A keeps `imN a`, VaultOps:94-96), and B then takes a
+    hand-off of `q` effective units (Core's buyer check, K:1102-1112). Then the pooled capital `Ea + Eb` in ONE portfolio
+    holding `a + b` would also take it. Contrapositive: past the window (pooled equity < the pooled requirement), no keeper
+    reallocation between RC portfolios lands a same-side exit; only fresh capital does. -/
+theorem pool_dominates (a b q oi raw p im minMm fee Ea Eb d : Nat)
+    (hw : imN a oi raw p im minMm + d ≤ Ea)
+    (hb : handReqN (b + q) q oi raw p im minMm fee ≤ Eb + d) :
+    handReqN (a + b + q) q oi raw p im minMm fee ≤ Ea + Eb := by
+  unfold handReqN at hb ⊢
+  have := imN_add_le a (b + q) oi raw p im minMm
+  rw [Nat.add_assoc]
+  omega
+
+/-! ## The Split top-up (council r10c #3) -/
+
+/-- `bookReqN` is monotone in the leg (the RC's receiver gate). -/
+theorem bookReqN_mono {w w' : Nat} (oi raw p im minMm fee pad : Nat) (h : w ≤ w') :
+    bookReqN w oi raw p im minMm fee pad ≤ bookReqN w' oi raw p im minMm fee pad := by
+  unfold bookReqN
+  have := imN_mono oi raw p im minMm h
+  have := mReqN_mono p fee h
+  have := mReqN_mono p pad h
+  omega
+
+/-- After the RC's top-up the receiver's settled equity `E` is ≥ `rxSplitNeed`
+    = `bookReqN (e + j + 1 + RX_ATOMS)` + fee(j). The hand-off of `j` grows its effective leg to `e' ≤ e + j + 1` (an ADL'd side
+    rounds the intake up by ≤ 1, self-attack r1 A5). Then Core's buyer check on the receiver holds, and so does the RC's post-Split
+    gate `rxCovers` (IM(e' + RX_ATOMS) + fee ≤ the equity left after the fee). The Split lands, whatever the receiver's state
+    was: debt, an outsider's earlier Split, lpAuth's trim. -/
+theorem split_topup_ok (e e' j oi raw p im minMm fee E : Nat) (he : e' ≤ e + j + 1)
+    (hE : bookReqN (e + j + (4 + 1)) oi raw p im minMm fee 0 + mReqN j p fee ≤ E) :
+    handReqN e' j oi raw p im minMm fee ≤ E ∧
+    bookReqN (e' + 4) oi raw p im minMm fee 0 + mReqN j p fee ≤ E := by
+  have h1 : bookReqN (e' + 4) oi raw p im minMm fee 0 ≤ bookReqN (e + j + (4 + 1)) oi raw p im minMm fee 0 :=
+    bookReqN_mono oi raw p im minMm fee 0 (by omega)
+  have h2 : imN e' oi raw p im minMm ≤ imN (e' + 4) oi raw p im minMm := imN_mono oi raw p im minMm (by omega)
+  refine ⟨?_, by omega⟩
+  unfold handReqN
+  have h3 : imN (e' + 4) oi raw p im minMm ≤ bookReqN (e' + 4) oi raw p im minMm fee 0 := by
+    unfold bookReqN; omega
+  omega
+
+/-! ## The drain over a path (self-attack r3 OSC, ROOTCAUSE.md)
+
+Between two gated actions the mark moves and ungated covered exits move the LP's leg. A bound `move × W` on the LP's
+mark-to-market loss assumes a fixed leg, and it broke (OSC: ±8% and a covered exit that flipped the LP). Summation by parts
+gives the right bound: with every mark in `[p0 − up, p0 + up]`, the loss is ≤ `up·(|s| + U + D)`, where U / D are the leg's
+total up / down moves. Exits consume records, so U ≤ aL and D ≤ aS, and `|s| + U + D ≤ L* = max(wL + aL, wS + aS)`. -/
+namespace Path
+
+/-- One event between two gated actions: the mark moves to `p`, or an ungated covered exit moves the LP leg to `s`. -/
+inductive Ev where
+  | px (p : Int)
+  | leg (s : Int)
+
+/-- LP leg `s`, mark `p`, accumulated mark-to-market loss `loss` (atoms × 1e6), up-moves `U` and down-moves `D` of the leg. -/
+structure PS where
+  s : Int
+  p : Int
+  loss : Int
+  U : Int
+  D : Int
+
+def step (st : PS) : Ev → PS
+  | .px p' => { st with p := p', loss := st.loss + st.s * (st.p - p') }
+  | .leg s' => if st.s ≤ s' then { st with s := s', U := st.U + (s' - st.s) } else { st with s := s', D := st.D + (st.s - s') }
+
+def run (st : PS) (es : List Ev) : PS := es.foldl step st
+
+/-- every mark of the path stays in the band `[p0 − up, p0 + up]` -/
+def inBand (p0 up : Int) : List Ev → Prop
+  | [] => True
+  | .px p :: es => p0 - up ≤ p ∧ p ≤ p0 + up ∧ inBand p0 up es
+  | .leg _ :: es => inBand p0 up es
+
+theorem abs_mul_le (a b up : Int) (hb1 : -up ≤ b) (hb2 : b ≤ up) (ha : 0 ≤ a) : -(a * up) ≤ a * b ∧ a * b ≤ a * up := by
+  constructor
+  · have := Int.mul_le_mul_of_nonneg_left hb1 ha
+    rw [Int.mul_neg] at this; exact this
+  · exact Int.mul_le_mul_of_nonneg_left hb2 ha
+
+/-- Invariant: `loss + s·(p − p0) = X` with `|X| ≤ up·(U + D)`, `s = s0 + U − D`, `U, D ≥ 0`, mark in band. -/
+theorem inv_run (p0 up s0 : Int) (hup : 0 ≤ up) : ∀ (es : List Ev) (st : PS),
+    inBand p0 up es → p0 - up ≤ st.p → st.p ≤ p0 + up → 0 ≤ st.U → 0 ≤ st.D → st.s = s0 + st.U - st.D →
+    -(up * (st.U + st.D)) ≤ st.loss + st.s * (st.p - p0) → st.loss + st.s * (st.p - p0) ≤ up * (st.U + st.D) →
+    let r := run st es
+    p0 - up ≤ r.p ∧ r.p ≤ p0 + up ∧ 0 ≤ r.U ∧ 0 ≤ r.D ∧ r.s = s0 + r.U - r.D ∧
+    -(up * (r.U + r.D)) ≤ r.loss + r.s * (r.p - p0) ∧ r.loss + r.s * (r.p - p0) ≤ up * (r.U + r.D)
+  | [], st, _, h1, h2, h3, h4, h5, h6, h7 => ⟨h1, h2, h3, h4, h5, h6, h7⟩
+  | .px p :: es, st, hb, h1, h2, h3, h4, h5, h6, h7 => by
+    obtain ⟨b1, b2, hb⟩ := hb
+    have e : (st.loss + st.s * (st.p - p)) + st.s * (p - p0) = st.loss + st.s * (st.p - p0) := by
+      rw [Int.add_assoc, ← Int.mul_add]; congr 2; omega
+    have hr : run st (Ev.px p :: es) = run { st with p := p, loss := st.loss + st.s * (st.p - p) } es := rfl
+    simp only []; rw [hr]
+    exact inv_run p0 up s0 hup es { st with p := p, loss := st.loss + st.s * (st.p - p) } hb b1 b2 h3 h4 h5
+      (by simp only []; rw [e]; exact h6) (by simp only []; rw [e]; exact h7)
+  | .leg s' :: es, st, hb, h1, h2, h3, h4, h5, h6, h7 => by
+    have hd1 : -up ≤ st.p - p0 := by omega
+    have hd2 : st.p - p0 ≤ up := by omega
+    have key : st.loss + s' * (st.p - p0) = (st.loss + st.s * (st.p - p0)) + (s' - st.s) * (st.p - p0) := by
+      rw [Int.add_assoc, ← Int.add_mul]; congr 2; omega
+    have hr : run st (Ev.leg s' :: es) = run (step st (.leg s')) es := rfl
+    by_cases hs : st.s ≤ s'
+    · have hst : step st (.leg s') = { st with s := s', U := st.U + (s' - st.s) } := by simp [step, hs]
+      simp only [] ; rw [hr, hst]
+      have ⟨m1, m2⟩ := abs_mul_le (s' - st.s) (st.p - p0) up hd1 hd2 (by omega)
+      have u1 : up * (st.U + (s' - st.s) + st.D) = up * (st.U + st.D) + (s' - st.s) * up := by
+        rw [Int.mul_comm (s' - st.s) up, ← Int.mul_add]; congr 1; omega
+      exact inv_run p0 up s0 hup es { st with s := s', U := st.U + (s' - st.s) } hb h1 h2 (by simp only []; omega) h4
+        (by simp only []; omega) (by simp only []; rw [key, u1]; omega) (by simp only []; rw [key, u1]; omega)
+    · have hst : step st (.leg s') = { st with s := s', D := st.D + (st.s - s') } := by simp [step, hs]
+      simp only [] ; rw [hr, hst]
+      have ⟨m1, m2⟩ := abs_mul_le (st.s - s') (st.p - p0) up hd1 hd2 (by omega)
+      have neg : (s' - st.s) * (st.p - p0) = -((st.s - s') * (st.p - p0)) := by
+        rw [← Int.neg_mul]; congr 1; omega
+      have u1 : up * (st.U + (st.D + (st.s - s'))) = up * (st.U + st.D) + (st.s - s') * up := by
+        rw [Int.mul_comm (st.s - s') up, ← Int.mul_add]; congr 1; omega
+      exact inv_run p0 up s0 hup es { st with s := s', D := st.D + (st.s - s') } hb h1 h2 h3 (by simp only []; omega)
+        (by simp only []; omega) (by simp only []; rw [key, neg, u1]; omega) (by simp only []; rw [key, neg, u1]; omega)
+
+
+/-- **Path drain.** From the lock state (mark p0, leg s0, no loss, no moves), on any path whose marks stay in the band, the
+    accumulated mark-to-market loss (atoms × 1e6) is ≤ `up·(U + D + |s|)` at every point of the path. -/
+theorem path_drain (p0 up s0 : Int) (hup : 0 ≤ up) (es : List Ev) (hb : inBand p0 up es) :
+    let r := run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es
+    r.loss ≤ up * (r.U + r.D + (r.s.natAbs : Int)) ∧ r.s = s0 + r.U - r.D ∧ 0 ≤ r.U ∧ 0 ≤ r.D := by
+  have h := inv_run p0 up s0 hup es { s := s0, p := p0, loss := 0, U := 0, D := 0 } hb (by simp; omega) (by simp; omega)
+    (by simp) (by simp) (by simp) (by simp) (by simp)
+  simp only [] at h ⊢
+  obtain ⟨b1, b2, hU, hD, hs, _, h7⟩ := h
+  refine ⟨?_, hs, hU, hD⟩
+  generalize run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es = r at *
+  have hd1 : -up ≤ r.p - p0 := by omega
+  have hd2 : r.p - p0 ≤ up := by omega
+  rcases Int.natAbs_eq r.s with e | e
+  · have hs0 : 0 ≤ r.s := by omega
+    have ⟨m1, _⟩ := abs_mul_le r.s (r.p - p0) up hd1 hd2 hs0
+    have : up * (r.U + r.D + (r.s.natAbs : Int)) = up * (r.U + r.D) + r.s * up := by
+      rw [← e, Int.mul_comm r.s up, ← Int.mul_add]
+    rw [this]; omega
+  · have hs0 : 0 ≤ -r.s := by omega
+    have ⟨_, m2⟩ := abs_mul_le (-r.s) (r.p - p0) up hd1 hd2 hs0
+    have : up * (r.U + r.D + (r.s.natAbs : Int)) = up * (r.U + r.D) + (-r.s) * up := by
+      rw [← Int.neg_eq_of_add_eq_zero (by omega : r.s + (r.s.natAbs : Int) = 0), Int.mul_comm (-r.s) up, ← Int.mul_add]
+    rw [this]
+    have : r.s * (r.p - p0) = -((-r.s) * (r.p - p0)) := by rw [Int.neg_mul, Int.neg_neg]
+    omega
+
+/-- **The loss leg.** Exits move the LP leg up by U ≤ aL (long records and the long receiver) and down by D ≤ aS. With
+    `wL ≥ s0 + aL` and `wS ≥ aS − s0` (the RC's W sides), `|s| + U + D ≤ L* = max(wL + aL, wS + aS)`. -/
+theorem tv_le_lstar (s0 U D aL aS wL wS : Int) (hU : 0 ≤ U) (hD : 0 ≤ D) (hUa : U ≤ aL) (hDa : D ≤ aS)
+    (hwL : s0 + aL ≤ wL) (hwS : aS - s0 ≤ wS) :
+    ((s0 + U - D).natAbs : Int) + U + D ≤ max (wL + aL) (wS + aS) := by
+  rcases Int.natAbs_eq (s0 + U - D) with e | e
+  · rw [← e]; omega
+  · have : ((s0 + U - D).natAbs : Int) = -(s0 + U - D) := by omega
+    rw [this]; omega
+
+end Path
+
+/-- **Window over any path in the band (closes self-attack r3 OSC).** At the LP's last gated action its settled equity `E0`
+    met the stress lock on `w` (IM leg) and `l` (loss leg) with `l ≥ L*`. Since then, the marks stayed in
+    `[p0 − up, p0 + up]` (`up = ⌈p0·σ/1e4⌉`), the covered exits moved the LP leg by U ≤ aL up and D ≤ aS down, and the LP's
+    equity fell only by the path's mark-to-market loss plus earlier hand-off fees. Then the hand-off (post ≤ w) lands: Core's
+    buyer requirement ≤ E1. Funding and the per-settle rounding atom are not in the model (stated residual). -/
+theorem window_path (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
+    (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
+    (hb : Path.inBand p0 (upN p0 σ) es)
+    (hUa : (Path.run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es).U ≤ aL)
+    (hDa : (Path.run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es).D ≤ aS)
+    (hwL : s0 + aL ≤ wL) (hwS : aS - s0 ≤ wS) (hl : max (wL + aL) (wS + aS) ≤ l)
+    (hbook : 1000000 * (E0 : Int) ≤ 1000000 * (E1 + feesPrev) + (Path.run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es).loss)
+    (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
+    (hp : p1 ≤ pSigN p0 σ) (hpost : post ≤ w) :
+    handReqN post q oi raw p1 im minMm fee ≤ E1 := by
+  have hd := Path.path_drain p0 (upN p0 σ) s0 (by omega) es hb
+  simp only [] at hd
+  obtain ⟨hloss, hs, hU, hD⟩ := hd
+  generalize hr : Path.run { s := s0, p := p0, loss := 0, U := 0, D := 0 } es = r at *
+  have ht := Path.tv_le_lstar s0 r.U r.D aL aS wL wS hU hD hUa hDa hwL hwS
+  rw [← hs] at ht
+  -- the exact loss ≤ up·l ≤ 1e6·lossN l
+  have hl0 : r.loss ≤ (upN p0 σ : Int) * l := by
+    have : (upN p0 σ : Int) * (r.U + r.D + (r.s.natAbs : Int)) ≤ (upN p0 σ : Int) * l :=
+      Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
+    omega
+  have hcd : l * upN p0 σ ≤ 1000000 * lossN l p0 σ := by
+    unfold lossN
+    by_cases h0 : l = 0
+    · simp [h0]
+    · simp only [h0, ite_false]; exact le_mul_cdivN _ _ (by decide)
+  have hA : ((l * upN p0 σ : Nat) : Int) = (l : Int) * (upN p0 σ : Int) := Int.natCast_mul _ _
+  have hcd' : ((l * upN p0 σ : Nat) : Int) ≤ 1000000 * (lossN l p0 σ : Int) := by omega
+  have hdrain : E0 ≤ E1 + lossN l p0 σ + feesPrev := by
+    have : (upN p0 σ : Int) * l = (l : Int) * (upN p0 σ : Int) := Int.mul_comm _ _
+    have h6 : 1000000 * (E0 : Int) ≤ 1000000 * ((E1 + lossN l p0 σ + feesPrev : Nat) : Int) := by omega
+    have := Int.le_of_mul_le_mul_left h6 (by decide)
+    exact Int.ofNat_le.mp this
+  exact window_handoff w l post q p0 p1 σ im minMm fee oi raw E0 E1 (lossN l p0 σ) feesPrev hlock hdrain (Nat.le_refl _) hfees hp hpost
+
+/-! ## Numbers (kernel-evaluated): the test market (mark 100 USDC = 1e8 atoms, im 500, fee 10, minMm 1 USDC) -/
+
+/-- At σ = 2000 the lock on W = 1000 units (1e9 effective atoms; notional 100,000 USDC) is 26,120.501 USDC, i.e. 26.12%
+    of notional (3.83×), and the stressed mark is 120 USDC. -/
+theorem lock_numbers :
+    pSigN 100000000 2000 = 120000000 ∧ stressReqN 1000000000 1000000000 100000000 2000 500 1000000 10 = 26120000500 := by
+  constructor <;> decide
+
+end Companions.RiskController.CapitalV8

@@ -17,6 +17,8 @@ import { parseDex, parseMarket, parsePortfolio } from "../../../work/percolator-
 import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../../work/percolator-cli-local/src/lean/constants.js";
 import * as rc from "../../client/risk.js";
 import { RERR, RC_CFG_SIZE, deriveRcPda, parseRiskCfg, Dials } from "../../client/risk.js";
+// RED runs on a v8 (536 B cfg) ELF set RC_CFG_ALLOC=536
+const RC_CFG_ALLOC = Number(process.env.RC_CFG_ALLOC ?? RC_CFG_SIZE);
 
 const RPC = process.env.SOLANA_RPC_URL!;
 const conn = new Connection(RPC, "confirmed");
@@ -93,7 +95,7 @@ async function main() {
   // v8: one LP + the two receivers RX_L / RX_S (op 12, anyone, once per side); `RX` maps cfg -> receivers
   const RX = new Map<string, { l: PublicKey; s: PublicKey }>(); const rxOf = (cfg: PublicKey) => RX.get(cfg.toBase58())!;
   const mkInit = async (market: PublicKey, d: Dials, o: { pdaOverride?: PublicKey } = {}) => {
-    const cfg = await newAcct(RP, RC_CFG_SIZE), lp = await newAcct(P, PORTFOLIO_SIZE), xl = await newAcct(P, PORTFOLIO_SIZE), xs = await newAcct(P, PORTFOLIO_SIZE); const [pda, bump] = deriveRcPda(RP, cfg.kp.publicKey);
+    const cfg = await newAcct(RP, RC_CFG_ALLOC), lp = await newAcct(P, PORTFOLIO_SIZE), xl = await newAcct(P, PORTFOLIO_SIZE), xs = await newAcct(P, PORTFOLIO_SIZE); const [pda, bump] = deriveRcPda(RP, cfg.kp.publicKey);
     const ix = rc.initRisk(RP, { cfg: cfg.kp.publicKey, payer: funder.publicKey, percolator: P, dex: DEX, market, lpPortfolio: lp.kp.publicKey, rcPda: o.pdaOverride ?? pda, bump, dials: d });
     const rxIxs = [xl.ix, xs.ix, rc.initRx(RP, { cfg: cfg.kp.publicKey, percolator: P, dex: DEX, rx: xl.kp.publicKey, rcPda: o.pdaOverride ?? pda, long: true }),
       rc.initRx(RP, { cfg: cfg.kp.publicKey, percolator: P, dex: DEX, rx: xs.kp.publicKey, rcPda: o.pdaOverride ?? pda, long: false })];
@@ -116,9 +118,12 @@ async function main() {
   { const t = await mkInit(MKT2, dials({ lLaunch: 2500n })); await expectFail("I0.launch-above-core-ceiling", t.ixs, t.signers, RERR.badParams, "L_launch 25x > L_tier = 1e6/imBps = 20x"); }
   { const t = await mkInit(MKT2, dials({ spreadBps: 60n, utilMaxBps: 200n })); await expectFail("I0.fee-exceeds-exec-clamp", t.ixs, t.signers, RERR.badParams, "spread 60 + util max 200 >= im-mm 250 (Core exec-price clamp K:836)"); }
   { const t = await mkInit(MKT2, dials({ lev: [500n, 400n, 2000n] })); await expectFail("I0.tier-table-not-monotone", t.ixs, t.signers, RERR.badParams, "tier leverage 5x/4x/20x"); }
-  { const other = await newAcct(RP, RC_CFG_SIZE); const t = await mkInit(MKT2, dials(), { pdaOverride: deriveRcPda(RP, other.kp.publicKey)[0] });
+  { const other = await newAcct(RP, RC_CFG_ALLOC); const t = await mkInit(MKT2, dials(), { pdaOverride: deriveRcPda(RP, other.kp.publicKey)[0] });
     await expectFail("I0.pda-of-another-cfg", t.ixs, t.signers, RERR.badPda, "LP owner PDA derived from a different cfg"); }
   { const t = await mkInit(MKT2, dials({ lpAuth: PublicKey.default })); await expectFail("I0.lp-auth-zero", t.ixs, t.signers, RERR.badParams, "zero LP authority would lock the LP capital for good (council r1 #5)"); }
+  // v8b (PROD-016): the stress σ of the LP lock is at least 20% (PAD_MIN 2000), at most 50%
+  { const t = await mkInit(MKT2, dials({ padBps: 1999n })); await expectFail("I0.pad-below-20pct", t.ixs, t.signers, RERR.badParams, "σ 1999 bps < PAD_MIN 2000: the no-gift window would be under 20%"); }
+  { const t = await mkInit(MKT2, dials({ padBps: 5001n })); await expectFail("I0.pad-above-max", t.ixs, t.signers, RERR.badParams, "σ 5001 bps > PAD_MAX 5000"); }
 
   const I1 = await mkInit(MKT, dials());
   await initAll(I1);
@@ -126,7 +131,7 @@ async function main() {
   {
     const c = parseRiskCfg(await acct(CFG)), f = parsePortfolio(await acct(LP));
     const fl = parsePortfolio(await acct(rxOf(CFG).l)), fs = parsePortfolio(await acct(rxOf(CFG).s));
-    check("I1.init-birth", f.owner.equals(PDA) && fl.owner.equals(PDA) && fs.owner.equals(PDA) && c.rxLong.equals(rxOf(CFG).l) && c.rxShort.equals(rxOf(CFG).s) && c.lpPortfolio.equals(LP) && c.market.equals(MKT) && c.lTier === 2000n && c.ceilX100 === 200n && c.lLaunch === 200n && c.padBps === rc.PAD_DEFAULT && c.version === 5,
+    check("I1.init-birth", f.owner.equals(PDA) && fl.owner.equals(PDA) && fs.owner.equals(PDA) && c.rxLong.equals(rxOf(CFG).l) && c.rxShort.equals(rxOf(CFG).s) && c.lpPortfolio.equals(LP) && c.market.equals(MKT) && c.lTier === 2000n && c.ceilX100 === 200n && c.lLaunch === 200n && c.padBps === rc.PAD_DEFAULT && c.padBps === 2000n && c.version === rc.RC_CFG_VERSION,
       `LP, RX_L and RX_S owner = RC PDA ${PDA.toBase58().slice(0, 8)}…, cfg.rxLong/rxShort set; L_tier ${c.lTier} (=1e6/500), stored ceiling ${c.ceilX100} = L_launch; pad ${c.padBps} (default), cfg version ${c.version}`);
     let bound = true; try { rc.assertCfgBound(c, { percolator: P, dex: DEX, market: MKT }); } catch { bound = false; }
     let foreign = false; try { rc.assertCfgBound(c, { percolator: RP }); } catch { foreign = true; }
@@ -227,6 +232,9 @@ async function main() {
   const sd = (key: Keypair, lev: [bigint, bigint, bigint]) => rc.setDials(RP, { cfg: CFG, riskAuth: key.publicKey, market: MKT, lambdaBps: 10_000n, kinkBps: 5_000n, utilMaxBps: 200n, thr: [5_000_000_000n, 20_000_000_000n, 100_000_000_000n], lev });
   await expectFail("D2.dials-need-risk-authority", [sd(eve, [300n, 300n, 300n])], [eve], RERR.unauthorized, "eve sets dials");
   await expectFail("D2.dials-validated", [sd(riskAuth, [300n, 3000n, 3000n])], [riskAuth], RERR.badParams, "tier leverage 30x > L_tier 20x");
+  { const sp = (pad: bigint) => rc.setDials(RP, { cfg: CFG, riskAuth: riskAuth.publicKey, market: MKT, lambdaBps: 10_000n, kinkBps: 5_000n, utilMaxBps: 200n,
+      thr: [5_000_000_000n, 20_000_000_000n, 100_000_000_000n], lev: [500n, 1000n, 2000n], padBps: pad });
+    await expectFail("D2.pad-below-20pct", [sp(1999n)], [riskAuth], RERR.badParams, "SetDials σ 1999 bps < PAD_MIN 2000 (PROD-016: the no-gift window stays >= 20%)"); }
   await send([sd(riskAuth, [300n, 300n, 300n])], [riskAuth]); await send([ck()], []);
   { const c = await cfg(); check("D3.lower-table-falls-at-once", c.ceilX100 === 300n && c.lastTarget === 300n, `tier leverage set to 3x: the next crank drops the stored ceiling 500 -> ${c.ceilX100} in one step (target ${c.lastTarget})`); }
   // ---------------- G: reduce / flip under TIGHTENED leverage (council r1 #7): a reduce always passes, a flip is an open

@@ -1,0 +1,84 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[11:13:43 +0s] [0] clean state (/Users/khubair/leanmig/companions-v8/e2e/out/risk-green1-9caf1d01-sa2, /Users/khubair/leanmig/keys/risk-local-green1-9caf1d01-sa2)
+[11:13:45 +2s] [1] Core ELF gate: Toly's 6 ELFs (/Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2) sha256 == /Users/khubair/leanmig/companions-v8/e2e/out/abi-a653dcf-green1-9caf1d01-sa2.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[11:13:45 +2s]     risk ELF: 9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37    95312 B (/Users/khubair/leanmig/companions-v8/build/risk_controller.so)
+LOADED(green1-9caf1d01-sa2) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/percolator.so
+LOADED(green1-9caf1d01-sa2) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/oracle_adapter.so
+LOADED(green1-9caf1d01-sa2) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/reward_module.so
+LOADED(green1-9caf1d01-sa2) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/insurance_module.so
+LOADED(green1-9caf1d01-sa2) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/oracle_amm_matcher.so
+LOADED(green1-9caf1d01-sa2) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/percolator_vault.so
+LOADED(green1-9caf1d01-sa2) rc     9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37    95312 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+LOADED(green1-9caf1d01-sa2) test   3f94fcea41a0db06bcc00a46c9900dbfa817a874abeac648d11bebdd196de2e6    28051 B /Users/khubair/leanmig/companions-v8/e2e/v8/sa2-attack-e2e.ts
+LOADED(green1-9caf1d01-sa2) client ce0b4e80c22786b78af5438947b5447b4082ce5b3d8f5840a61363bbb4e4ce35    25456 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+LOADED(green1-9caf1d01-sa2) client f3a1dbcb0bef55001788a4e5fdcf8945cdde24d9b5691fefd14ba32df4633d48     9578 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+LOADED(green1-9caf1d01-sa2) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+LOADED(green1-9caf1d01-sa2) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[11:13:45 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19989
+[11:13:46 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[11:14:20 +37s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-v8/e2e/out/risk-green1-9caf1d01-sa2/manifest.json
+[11:14:20 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[11:14:20 +37s] [4] deploy OUR RiskController companion next to it
+[11:14:23 +40s]     risk program 8mWTJgtEvWYukouqmFSyMfEx53hLZLBNbXQYu5jAo5kB: 
+[11:14:23 +40s] [5] v8/sa2-attack-e2e.ts (risk e2e)
+risk v8 e2e: RPC http://127.0.0.1:19989 core 4upizJ8iCkWjmKZdsWHGTYqjM1ruYfyqUnxtRbFoZS6J dex FD8qL9avSQwgpdkBuSysCirqareReTH4a4vKVWTXj9ZY risk 8mWTJgtEvWYukouqmFSyMfEx53hLZLBNbXQYu5jAo5kB
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… == pinned a79323f143268571… (a653dcf, 113664 B)
+ok   C0.risk-hash: on-chain RiskController sha256 9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37 == pinned 9caf1d01bafb3796… (95312 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   RXF.0a: victim alice buys 5 via the RC: landed
+ok   RXF.0b: outsider mallory buys 5 via the RC: landed
+ok   RXF.0c: accomplice sells 5000001 via the RC (LP short 4999999: alice and mallory both case 5): landed
+ok   RXF.1.rx-at-floor: lpAuth withdraws RX_L to exactly the gate floor 1000001: landed
+info RXF.2a: alice's plan [RC Trade reduce-only close-all (exit case 5)] case 5; top-up 0 atoms
+ok   RXF.2b.outsider-exit-first: mallory's client exit lands first [RC Trade reduce-only close-all (exit case 5)], top-up 0: landed
+info RXF.2c: mallory wallet delta 0; RX_L flat equity 1000001
+ok   RXF.3.stale-plan: alice's pre-built plan after mallory's exit: LANDED (want LANDED: the RC re-sizes the receiver top-up on-chain)
+ok   RXF.4b.cost: alice's out-of-pocket top-up 0 atoms (want <= 1000 atoms = 0.001 USDC); her equity delta 0
+info RXF.5a: RX_L flat eq 1000001 req 1000001 held 0 (lpAuth may take 0)
+info RXF.5c: mark -1% (10 pushes): RX_L eq 1000001 req 1000001 ok true
+info RXF.6.open-after-move: bo's RC open after RX_L fell below its floor by the move: landed (1037 = every RC open waits for any deposit)
+ok   RXF.conservation: SPL 19691000001 == V 19691000001 == C+I+R+F+B 19691000001
+ok   PX.0a: alice buys 5 via the RC: landed
+ok   PX.0b: bo buys 2 via the RC (LP short 7): landed
+ok   PX.0c: sh sells 2000001 via the RC (LP short 4999999): landed
+info PX.0d: mark +3% to 103000000 (29 pushes); LP short raw 4999999, RX_L flat, RX_S flat
+ok   PX.1.case5: alice exits at mark +3% (case 5: top-up? + Split + mode 1): client [RC Trade reduce-only close-all (exit case 5)] (client case 5, want 5): landed; on-chain exit case 5 qty 5000000; 14570 CU; holder flat, record 0
+FAIL PX.1.case5b.fair: equity after a fresh settle 2013500000 -> 1998500000 (delta -15000000; want 0: exit at mark, seller pays no fee), wallet delta 0, mark 103000000 -> 103000000
+FAIL PX.2.case3: bo exits at mark +3% (case 3): client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 3): landed; on-chain exit case 0 qty 2000000; 11244 CU; holder flat, record 0
+FAIL PX.2.case3b.fair: equity after a fresh settle 2005400000 -> 1999400000 (delta -6000000; want 0: exit at mark, seller pays no fee), wallet delta 0, mark 103000000 -> 103000000
+ok   PX.3a: cy sells 3 via the RC: landed
+ok   PX.3.case3-short: sh exits (short) against the LP long 3 (case 3, mode 1): client [RC Trade reduce-only close-all (exit case 3)] (client case 3, want 3): landed; on-chain exit case 3 qty 2000001; 10855 CU; holder flat, record 0
+ok   PX.3.case3-shortb.fair: equity after a fresh settle 1993399995 -> 1993399995 (delta 0; want 0: exit at mark, seller pays no fee), wallet delta 0, mark 103000000 -> 103000000
+ok   PX.conservation: SPL 37701000001 == V 37701000001 == C+I+R+F+B 37701000001
+ok   DRF.0a: alice buys 5 via the RC: landed
+ok   DRF.0b: mallory buys 5 via the RC: landed
+ok   DRF.0c: accomplice sells 5000001 (LP short 4999999): landed
+ok   DRF.1.mal-split: mallory Splits (RX_L long 3 atoms): landed
+info DRF.1b: LP short raw 4999999, RX_L long raw 3, RX_S flat
+info DRF.2a: alice's plan [RC Trade reduce-only close-all (exit case 5)] case 5
+info DRF.2b.outsider-drain: permissionless Drain RX_L: landed=true ec 3 qty 3; LP short raw 4999996, RX_L flat, RX_S flat
+ok   DRF.3.stale-plan: alice's pre-built plan (case 5, 1 step) after the Drain: LANDED (want LANDED, alice flat)
+ok   DRF.5.mal-exit: mallory's remaining leg exits: client [RC Trade reduce-only close-all (exit case 0)] (client case 0): landed; on-chain exit case 0 qty 4999997; 11470 CU; holder flat, record 0
+ok   DRF.conservation: SPL 53711000001 == V 53711000001 == C+I+R+F+B 53711000001
+ok   Z.conservation-end: SPL 53711000001 == V 53711000001 == C+I+R+F+B 53711000001
+
+SA2 RCV8 E2E: 27 ok / 3 failed
+BOUND(green1-9caf1d01-sa2) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/percolator.so
+BOUND(green1-9caf1d01-sa2) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/oracle_adapter.so
+BOUND(green1-9caf1d01-sa2) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/reward_module.so
+BOUND(green1-9caf1d01-sa2) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/insurance_module.so
+BOUND(green1-9caf1d01-sa2) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/oracle_amm_matcher.so
+BOUND(green1-9caf1d01-sa2) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-green1-9caf1d01-sa2/percolator_vault.so
+BOUND(green1-9caf1d01-sa2) rc     9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37    95312 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+BOUND(green1-9caf1d01-sa2) test   3f94fcea41a0db06bcc00a46c9900dbfa817a874abeac648d11bebdd196de2e6    28051 B /Users/khubair/leanmig/companions-v8/e2e/v8/sa2-attack-e2e.ts
+BOUND(green1-9caf1d01-sa2) client ce0b4e80c22786b78af5438947b5447b4082ce5b3d8f5840a61363bbb4e4ce35    25456 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+BOUND(green1-9caf1d01-sa2) client f3a1dbcb0bef55001788a4e5fdcf8945cdde24d9b5691fefd14ba32df4633d48     9578 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+BOUND(green1-9caf1d01-sa2) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+BOUND(green1-9caf1d01-sa2) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[11:14:53 +70s] RISK E2E (green1-9caf1d01-sa2): RED in 70s; evidence /Users/khubair/leanmig/companions-v8/e2e/out/risk-green1-9caf1d01-sa2; log /Users/khubair/leanmig/companions-v8/e2e/out/run-risk-green1-9caf1d01-sa2-20261216-111343.log

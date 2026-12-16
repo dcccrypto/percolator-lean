@@ -11,7 +11,10 @@ for f in Companions/RiskController*.lean; do
        /^(@\[[^]]*\] )?theorem [A-Za-z0-9_]+/{ t=($1=="theorem")?$2:$3; ns=""; for(i=1;i<=d;i++) ns=ns st[i] "."; print "#print axioms " ns t }' $f >> $F
 done
 for t in ExitV8.solo_exit_v8 ExitV8.route_rx_le4 ExitV8.witness_stuck_without_receiver ExitV8.lemmaA ExitV8.lemmaB ExitV8.dust_clear_inv \
-         ExitV8.Refine.legCloseCap_ok ExitV8.Refine.prr_ok ExitV8.Refine.scr_ok ExitV8.Link.exitCase_toNat ExitV8.Link.splitJ_toNat ExitV8.Link.route_of_case; do
+         ExitV8.Refine.legCloseCap_ok ExitV8.Refine.prr_ok ExitV8.Refine.scr_ok ExitV8.Link.exitCase_toNat ExitV8.Link.splitJ_toNat ExitV8.Link.route_of_case \
+         Companions.RiskController.CapitalV8.window_handoff Companions.RiskController.CapitalV8.lev_cap Companions.RiskController.CapitalV8.pool_dominates \
+         Companions.RiskController.CapitalV8.split_topup_ok Companions.RiskController.CapitalV8.lock_numbers Companions.RiskController.CapitalV8.Refine.stressImFee_sound \
+         Companions.RiskController.CapitalV8.window_path Companions.RiskController.CapitalV8.Path.path_drain Companions.RiskController.CapitalV8.Path.tv_le_lstar; do
   grep -q "^#print axioms $t\$" $F || { echo "FAIL: v8 theorem $t not found"; exit 1; }
 done
 n=$(grep -c '^#print' $F)

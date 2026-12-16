@@ -42,7 +42,7 @@ jobs:
       - name: Build the RC modules (runtime, v8 exit proofs, refinement, link, cross-check), refuse sorry warnings
         working-directory: companions
         run: |
-          lake build Companions.RiskController Companions.RiskControllerExitV8 Companions.RiskControllerExitV8Refine Companions.RiskControllerV8Link Companions.RiskControllerExit 2>&1 | tee /tmp/build.log
+          lake build Companions.RiskController Companions.RiskControllerExitV8 Companions.RiskControllerExitV8Refine Companions.RiskControllerV8Link Companions.RiskControllerCapitalV8 Companions.RiskControllerCapitalV8Refine Companions.RiskControllerExit 2>&1 | tee /tmp/build.log
           if grep -n "declaration uses 'sorry'" /tmp/build.log; then echo "FAIL: sorry"; exit 1; fi
       - name: RC theorems use standard axioms only
         working-directory: companions

@@ -55,8 +55,11 @@
     exit on the holder's own side:
     * One LP (`lpPfl`, either side). W = max(s + rcL + rxL, rcS + rxS − s) over the signed LP leg s, the records at the live
       (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
-      buyer fee + `padBps` on both worst-case sides ≤ settled equity) gates opens and uncovered fills (1035), LpWithdraw (1029)
-      and Drain (1035), never a covered exit. Default pad PAD_DEFAULT = 1000 bps.
+      buyer fee on W at the STRESSED mark p·(1 + σ), plus the loss over a ±σ band on the loss leg L* = max(wL + aL, wS + aS),
+      ≤ settled equity; v8b, owner decision PROD-016: σ = `padBps` ≥ PAD_MIN = 2000, so while the mark stays within ±20% of
+      the lock mark, on any path and in any exit order, a same-side exit lands with no deposit,
+      Companions/RiskControllerCapitalV8.lean `window_path`) gates opens and uncovered fills (1035), LpWithdraw (1029)
+      and Drain (1035), never a covered exit. Default σ PAD_DEFAULT = 2000 bps.
     * Receivers RX_L / RX_S (op 12, anyone, once per side). Each must cover IM(leg + RX_ATOMS) + fee (`rxCovers`, 1037) after
       every gated fill, every receiver withdrawal and every Split into it (self-attack A6).
     * Exit of a holder with close cap q against the LP's opposite cap c (`exitCase`, the first step of the route
@@ -74,7 +77,7 @@
 
   Instructions (1-byte opcode):
   0 InitRisk  `[rcfg(W,S fresh 536 B), payer(S), percProg, dex(W), mkt, lpPfl(W fresh Core pfl), rcPda]`, data 232 B
-              (`padBps` u64 @224: 0 = PAD_DEFAULT, else PAD_MIN..PAD_MAX)
+              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
   1 Trade     `[rcfg(W), percProg, dex(W), mkt(W), lp(W), rxL(W), rxS(W), rcPda, takerPfl(W), takerOwner(S,W), takerRec(W),
                systemProgram, +≤8 markets]`
               data `[1, takerBuys u8, recBump u8 (unused), flags u8, pad4, qty u64 @8, limitPx u64 @16]`; flags bit 0 =
@@ -94,9 +97,13 @@
   12 InitReceiver `[rcfg(W), percProg, dex(W), rx(W fresh Core pfl), rcPda]` data `[12, side (1 RX_L / 2 RX_S)]` (anyone, once
               per side; 1033 if set or equal to another RC portfolio). Until both exist every Trade / LpWithdraw / Split /
               Drain refuses (1033).
-  13 Split    `[rcfg(W), percProg, dex(W), mkt(W), lp, rxL(W), rxS(W), rcPda, holderPfl(W), holderOwner(S), holderRec(W)]`
+  13 Split    `[rcfg(W), percProg, dex(W), mkt(W), lp, rxL(W), rxS(W), rcPda, holderPfl(W), holderOwner(S), holderRec(W),
+              (holderTok(W), mint, vaultPda(W), tokProg)?]`
               data `[13]`: exit case 5 only (else 1038); j = `splitJ q c` covered atoms (else 1032) to the same-side receiver
-              at mark; event 166 `[j, q, c, burn]`.
+              at mark; event 166 `[j, q, c, burn]`. v8b (council r10c #3/#4): with the 4 token accounts the RC itself deposits the
+              receiver's shortfall (`rxTopUp`: IM(e + j + 1 + RX_ATOMS) + fee(e + j + 1 + RX_ATOMS) + fee(j) + its settle debt − its
+              settled equity) from the holder's token account (holder signs) before the hand-off, and adds it to `rxHeld` of that
+              side, which LpWithdraw never takes (event 168 `[topUp, side, held, 0]`).
   14 Drain    `[rcfg, percProg, dex(W), mkt(W), lp(W), rxL(W), rxS(W), rcPda]` data `[14, side]` (permissionless): the
               receiver's leg into the LP by `exitCase` (cases 0 / 3 / 4; otherwise a no-op); event 167 `[landed, qty, case, side]`.
 -/
@@ -125,15 +132,19 @@ def EVT_ROUTE  : UInt64 := 161 -- v8 [exitCase (0 hand-off / 1 LP dust / 3 mode 
 def EVT_RXINIT : UInt64 := 165 -- v8 InitReceiver [side 1 long / 2 short, 0, 0, 0]
 def EVT_SPLIT  : UInt64 := 166 -- v8 Split [j, q, c, holder raw burn]
 def EVT_DRAIN  : UInt64 := 167 -- v8 Drain [landed 0/1, qty, exitCase, side 1 rxL / 2 rxS]
-/-- The largest stress pad (bps of the book's notional) a cfg may set. -/
+def EVT_TOPUP  : UInt64 := 168 -- v8b Split top-up [atoms deposited, side 1 rxL / 2 rxS, rxHeld of that side after, 0]
+/-- The largest stress σ (bps of the mark) a cfg may set. -/
 def PAD_MAX    : UInt64 := 5000
-/-- v7b (council lean-risk-r8 #9): the smallest stress pad. 1% of the notional a book may receive covers the per-exit rounding of
-    Core's fee and IM ceilings (≤ 2 atoms per exit, `fee_ceil_split`) at any mark ≥ 1. -/
-def PAD_MIN    : UInt64 := 100
-/-- v7b: an admissible stress pad (InitRisk, SetDials). -/
+/-- v8b (owner decision PROD-016, lane lean-risk-v8b): the smallest stress σ. The LP lock covers Core's buyer requirement at
+    the mark moved up by σ plus the loss of W over σ, so 2000 bps gives every same-side exit a no-deposit window of a 20% adverse
+    mark move (on any path, `CapitalV8.window_path`) since the last gated action, at any leverage the RC admits. NOT covered:
+    funding (it moves K like a price move and uses up the same band; self-attack r4 A3-FUND, open decision) and the one-atom
+    per-settle rounding. -/
+def PAD_MIN    : UInt64 := 2000
+/-- An admissible stress σ (InitRisk, SetDials). -/
 def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
-/-- v8 default stress pad (DESIGN.md §4: a same-side exit window of 9.51% path-independent at im 5%); InitRisk pad 0 = default. -/
-def PAD_DEFAULT : UInt64 := 1000
+/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+def PAD_DEFAULT : UInt64 := 2000
 /-- v8: the most a receiver absorbs per exit (route 3d hands 1 or 3 atoms, 3e at most 4: `ExitV8.route_rx_le4`). -/
 def RX_ATOMS : UInt64 := 4
 
@@ -163,12 +174,12 @@ end RErr
 
 /-! ### Exact byte offsets: `RiskCfg` (504 B, v7). All u64 fields 8-aligned. -/
 namespace CfgOff
-  def size          : UInt64 := 536
+  def size          : UInt64 := 552
   def magic         : UInt64 := 0    -- u32 "PLRC"
   def bump          : UInt64 := 4    -- u8 bump of rcPda = PDA["plrc", rcfg, bump]
   def venueMode     : UInt64 := 5    -- u8: 0 = book tier only, 1 = venue (attested) tier required
   def attMaxTier    : UInt64 := 6    -- u8: attested venue tier cap (v2.2 ATTESTED_MAX_TIER_DEFAULT = 1)
-  def version       : UInt64 := 7    -- u8 = 5 (v8: one LP + two receivers; v3 raw-basis aggregates); `checkCfg` requires it
+  def version       : UInt64 := 7    -- u8 = 6 (v8b: stress lock + rxHeld; v8: one LP + two receivers); `checkCfg` requires it
   def percProg      : UInt64 := 8
   def dex           : UInt64 := 40
   def market        : UInt64 := 72
@@ -206,8 +217,10 @@ namespace CfgOff
   def rcShort       : UInt64 := 448  -- v3: Σ short records, raw-basis units
   def lastTarget    : UInt64 := 456
   def rxLong        : UInt64 := 464  -- v8: RX_L, the long receiver (zero until op 12 InitReceiver side 1)
-  def padBps        : UInt64 := 496  -- stress pad of the LP lock, bps of notional (PAD_MIN..PAD_MAX; v8 default 1000)
+  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
   def rxShort       : UInt64 := 504  -- v8: RX_S, the short receiver (zero until op 12 InitReceiver side 2)
+  def rxHeldL       : UInt64 := 536  -- v8b: Σ holder top-ups into RX_L (Split, r10c #3/#4); LpWithdraw keeps them in RX_L
+  def rxHeldS       : UInt64 := 544  -- v8b: the same for RX_S
 end CfgOff
 
 /-! ### `TakerRec` (80 B) = PDA["plrt", rcfg, takerPfl, bump] owned by this program -/
@@ -222,7 +235,7 @@ namespace RecOff
   def pfl     : UInt64 := 48
 end RecOff
 def MAGIC_REC : UInt32 := 0x54524C50 -- "PLRT"
-def CFG_VERSION : UInt8 := 5
+def CFG_VERSION : UInt8 := 6
 def REC_VERSION : UInt8 := 2
 def TAG_REC   : UInt32 := 0x74726c70 -- "plrt"
 /-- Rent-exempt minimum for 80 B at the default rent (`(128 + 80)·3480·2`). -/
@@ -232,7 +245,7 @@ theorem rec_layout_valid : RecOff.rcfg + 32 = RecOff.pfl ∧ RecOff.pfl + 32 = R
 
 theorem rc_layout_sizes_valid :
     CfgOff.lastTarget + 8 = CfgOff.rxLong ∧ CfgOff.rxLong + 32 = CfgOff.padBps ∧ CfgOff.padBps + 8 = CfgOff.rxShort ∧
-    CfgOff.rxShort + 32 = CfgOff.size ∧
+    CfgOff.rxShort + 32 = CfgOff.rxHeldL ∧ CfgOff.rxHeldL + 8 = CfgOff.rxHeldS ∧ CfgOff.rxHeldS + 8 = CfgOff.size ∧
     CfgOff.size % 8 == 0 ∧
     CfgOff.percProg + 32 = CfgOff.dex ∧ CfgOff.dex + 32 = CfgOff.market ∧
     CfgOff.market + 32 = CfgOff.lpPfl ∧ CfgOff.lpPfl + 32 = CfgOff.riskAuth ∧
@@ -1137,6 +1150,34 @@ decreasing_by
   let rc ← sysInvokeSignedC buf infos 8 signersArr 1
   SolanaM.require (rc == 0) rc
 
+/-- Core Op 6 `DepositCollateral` `[dex(W), pfl(W), depositor(S), srcTok(W), mint, vaultPda(W), tokProg]`, data `[6, amount]`;
+    the depositor signed the outer transaction (no PDA seeds). v8b: the Split top-up from the holder into a receiver. -/
+@[noinline] def cpiDeposit (percProg dex pfl depositor srcTok mint dexVault tokProg : AccountView)
+    (amount : UInt64) : SolanaM Unit := do
+  let buf ← stackAlloc 632
+  let metas := buf + 40
+  let infos := buf + 152
+  let data  := buf + 544
+  storeU8  data 0 IxOp.depositCollateral
+  storeU64 data 1 amount
+  writeMeta metas        dex       1 0
+  writeMeta (metas + 16) pfl       1 0
+  writeMeta (metas + 32) depositor 0 1
+  writeMeta (metas + 48) srcTok    1 0
+  writeMeta (metas + 64) mint      0 0
+  writeMeta (metas + 80) dexVault  1 0
+  writeMeta (metas + 96) tokProg   0 0
+  writeAccountInfo infos         dex
+  writeAccountInfo (infos + 56)  pfl
+  writeAccountInfo (infos + 112) depositor
+  writeAccountInfo (infos + 168) srcTok
+  writeAccountInfo (infos + 224) mint
+  writeAccountInfo (infos + 280) dexVault
+  writeAccountInfo (infos + 336) tokProg
+  writeInstruction buf (AccountView.keyPtr percProg) metas 7 data 9
+  let rc ← sysInvokeSignedC buf infos 7 0 0
+  SolanaM.require (rc == 0) rc
+
 /-! ### Dial validation (v2.2 `growth_dials_ok` G:828, `tier_config_ok` G:1807, fee fit G:759) -/
 
 /-- λ tie (council lean-risk-r3 #2): W ≤ N = λ·C/P keeps the LP's IM + Core's buyer fee on any covered exit ≤ C
@@ -1424,6 +1465,31 @@ def bookOk (imW fee padR c : UInt64) : Bool := satAdd (satAdd imW fee) padR <= c
   let imW := if r < minMm then minMm else r
   return (if w == 0 then 0 else satAdd (satAdd imW fee) padR)
 
+/-- v8b stress kernel (pure, ≤ 5 arguments; `CapitalV8.stressImFee_ok`): Core's buyer requirement on `w` effective units at the
+    stressed mark `pS` = Core `computeMarginWithAdlFloor` (K:282) with the WORST-CASE ADL dust margin `⌊(w − 1)/2e6⌋ + 1`
+    (K:269 with `oi < raw`, so it does not depend on the side's live `(oi, raw)`) and the minMm floor, plus the buyer fee
+    `computeMarginReq w pS fee` (K:1102); 0 for `w = 0`. -/
+@[noinline] def stressImFee (w pS im minMm feeBps : UInt64) : SolanaM UInt64 := do
+  let notional ← mulDiv64Ceil w pS POS_SCALE
+  let r0 ← mulDiv64Ceil notional im BPS_DEN
+  let r := satAdd r0 ((w - 1) / 2000000 + 1)
+  let imW := if r < minMm then minMm else r
+  let fee ← mulDiv64Ceil notional feeBps BPS_DEN
+  return (if w == 0 then 0 else satAdd imW fee)
+
+/-- v8b stress requirement of the LP lock (owner decision PROD-016): with `up = ⌈mark·σ/1e4⌉` and `pS = mark + up`,
+    `stressImFee w pS` + the loss of the LOSS LEG `l` over the move, `⌈l·up/1e6⌉` (v8b-2, self-attack r3 OSC: `l = L*`, see
+    `lpCovers`); saturating (a wrapped term can only refuse a gated
+    action). `CapitalV8.window_handoff`: an LP whose settled equity covers it at a gated action takes every same-side hand-off
+    (IM on its new leg ≤ w + fee) while its later drain (mark-to-market only: funding and settle rounding are not in this term, A3-FUND) stays within that loss term and the
+    mark stays ≤ pS. -/
+@[noinline] def stressReq (mData : Ptr) (w l sigma : UInt64) : SolanaM UInt64 := do
+  let mark ← Market.get_markPrice mData
+  let up ← mulDiv64Ceil mark sigma BPS_DEN
+  let imf ← stressImFee w (← checkedAdd64 mark up) (← Market.get_imBps mData) (← Market.get_minMm mData) (← Market.get_tradeFeeBps mData)
+  let loss ← mulDiv64Ceil l up POS_SCALE
+  return (if w == 0 then 0 else satAdd imf loss)
+
 /-- v8 LP lock decision (the handlers call it verbatim): the LP's settled equity covers the requirement on BOTH worst-case sides. -/
 def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
 
@@ -1441,9 +1507,14 @@ def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
   let aS := satAdd rcS rxSe
   let wL := if lpLong then satAdd m aL else (if aL >= m then aL - m else 0)
   let wS := if lpLong then (if aS >= m then aS - m else 0) else satAdd aS m
-  let reqL ← bookReq mData true wL pad
-  let reqS ← bookReq mData false wS pad
-  return lpLockOk reqL reqS (← freshEquity mData lpData mid)
+  -- v8b: IM + fee at the stressed mark on W = max(wL, wS) (the LP's post leg of any hand-off is ≤ W), and the loss over the
+  -- band on the loss leg L* = max(wL + aL, wS + aS): ungated covered exits move the LP leg s by U ≤ aL up and D ≤ aS down, and
+  -- the mark-to-market loss of a moving leg with |mark − p0| ≤ up is ≤ up·(|s| + U + D) ≤ up·L* (`CapitalV8.path_drain`,
+  -- `tv_le_lstar`; ROOTCAUSE.md: a fixed-leg bound `up·W` broke under a ±8% two-way path, self-attack r3 OSC)
+  let lL := satAdd wL aL
+  let lS := satAdd wS aS
+  let req ← stressReq mData (if wL < wS then wS else wL) (if lL < lS then lS else lL) pad
+  return lpLockOk req req (← freshEquity mData lpData mid)
 
 /-- v8 receiver gate (1037): a receiver's settled equity covers Core's buyer requirement (IM with the ADL dust margin and the
     minMm floor, plus the fee) on its leg plus `RX_ATOMS`, the most one exit hands it (`ExitV8.route_rx_le4`). -/
@@ -1451,6 +1522,44 @@ def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
   let e ← legPosMag rxData mData mid
   let req ← bookReq mData long (satAdd e RX_ATOMS) 0
   return req <= (← freshEquity mData rxData mid)
+
+/-- v8b (council r10c #4): a receiver withdrawal by lpAuth must leave the receiver's gate (`rxCovers`) AND the holder top-ups held
+    in it (`rxHeld` of its side): settled equity ≥ IM(leg + RX_ATOMS) + fee + held. -/
+@[noinline] def rxWdOk (mData rxData : Ptr) (mid held : UInt64) (long : Bool) : SolanaM Bool := do
+  let e ← legPosMag rxData mData mid
+  let req ← bookReq mData long (satAdd e RX_ATOMS) 0
+  return satAdd req held <= (← freshEquity mData rxData mid)
+
+/-- v8b (council r10c #3): the settled equity a receiver needs before a Split of `j` into it, as the RC tops it up on-chain:
+    IM(e + j + 1 + RX_ATOMS) + fee on that (the post-Split `rxCovers` on a leg grown by ≤ j + 1, the +1 for an ADL'd side's
+    rounding) + Core's buyer fee on `j` (K:1102). -/
+@[noinline] def rxSplitNeed (mData rxData : Ptr) (mid j : UInt64) (long : Bool) : SolanaM UInt64 := do
+  let e ← legPosMag rxData mData mid
+  let req ← bookReq mData long (satAdd (satAdd e j) (RX_ATOMS + 1)) 0
+  return satAdd req (← mulDiv64Ceil (← mulDiv64Ceil j (← Market.get_markPrice mData) POS_SCALE) (← Market.get_tradeFeeBps mData) BPS_DEN)
+
+/-- v8b: the net loss Core's settle would charge a portfolio's leg on `mid` (`loss − posPnl`, 0 if none), as `freshEquity`. -/
+@[noinline] def settleNet (mData pflData : Ptr) (mid : UInt64) : SolanaM UInt64 := do
+  let slot ← Core.Kernels.findLegLoop pflData mid 0
+  if slot >= MAX_LEGS then return 0
+  let lp := Core.Kernels.legPtrAt pflData slot
+  let side ← Leg.get_side lp
+  let rawB ← Leg.get_rawBasis lp
+  if side == SIDE_FLAT || rawB == 0 then return 0
+  let kSide ← loadU64 mData (if side == SIDE_LONG then Market.kLongOff else Market.kShortOff)
+  let entryK ← Leg.get_entryK lp
+  if entryK <= kSide then return 0
+  let loss ← Core.Kernels.mulDiv64CeilSat rawB (entryK - kSide) (POS_SCALE * K_SCALE)
+  let pp ← Leg.get_posPnl lp
+  return (if loss > pp then loss - pp else 0)
+
+/-- v8b (council r10c #3): the deposit that brings a portfolio's SETTLED equity to `need` after Core settles its leg on `mid`:
+    `need + (loss − posPnl) − (capital + totalLockedMm)`, saturating at 0 (`settleNet` is the net loss `freshEquity` subtracts).
+    Unlike `freshEquity`, a settle debt (net loss beyond the equity) is not truncated: the deposit covers the debt first. -/
+@[noinline] def shortfallTo (mData pflData : Ptr) (mid need : UInt64) : SolanaM UInt64 := do
+  let eq ← lpEquity pflData
+  let tot := satAdd need (← settleNet mData pflData mid)
+  return (if tot > eq then tot - eq else 0)
 
 /-- Core `computeMarginWithAdlFloor` (K:282) of `eff` effective units on side `long` at `imr` bps (the taker requirement of
     `postFillGate`, G:361). Its own function (v8): inlined into `postFillGate` it hit a lean-svm forwardOpt validator
@@ -2189,11 +2298,11 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   let mid ← loadU64 cData CfgOff.marketId
   if src == 1 then
     cpiWithdraw percProg dex rxL rcPda destTok mint vaultPda tokProg mkt amount (AccountView.keyPtr rcfg) bump
-    SolanaM.require (← rxCovers mData (AccountView.dataPtr rxL) mid true) RErr.rxIm
+    SolanaM.require (← rxWdOk mData (AccountView.dataPtr rxL) mid (← loadU64 cData CfgOff.rxHeldL) true) RErr.rxIm
     log64 EVT_LPWD amount 1 0 0
   else if src == 2 then
     cpiWithdraw percProg dex rxS rcPda destTok mint vaultPda tokProg mkt amount (AccountView.keyPtr rcfg) bump
-    SolanaM.require (← rxCovers mData (AccountView.dataPtr rxS) mid false) RErr.rxIm
+    SolanaM.require (← rxWdOk mData (AccountView.dataPtr rxS) mid (← loadU64 cData CfgOff.rxHeldS) false) RErr.rxIm
     log64 EVT_LPWD amount 2 0 0
   else
     cpiWithdraw percProg dex lp rcPda destTok mint vaultPda tokProg mkt amount (AccountView.keyPtr rcfg) bump
@@ -2409,6 +2518,23 @@ def handleSplit (input : Ptr) : SolanaM Unit := do
   let rawT ← loadU64 mData (if hL then Market.rawBasisLongOff else Market.rawBasisShortOff)
   let burn ← simCapRed oiT rawT hR j
   SolanaM.require (burn != 0 && rM != 0 && rL == hL && burn <= rM) RErr.recMismatch
+  -- v8b (council r10c #3/#4): with the holder's token accounts, the RC tops the receiver up to its Split need itself (settle debt
+  -- included) and keeps the top-up out of lpAuth's reach (`rxHeld`, `rxWdOk`)
+  let rxP := if hL then rxL else rxS
+  if n >= 15 then
+    let holderTok ← AccountView.nextCursor holderRec
+    let mint      ← AccountView.nextCursor holderTok
+    let vaultPda  ← AccountView.nextCursor mint
+    let tokProg   ← AccountView.nextCursor vaultPda
+    requireNonDup holderTok; requireNonDup mint; requireNonDup vaultPda; requireNonDup tokProg
+    let need ← rxSplitNeed mData (AccountView.dataPtr rxP) mid j hL
+    let topUp ← shortfallTo mData (AccountView.dataPtr rxP) mid need
+    if topUp > 0 then
+      cpiDeposit percProg dex rxP holderOwner holderTok mint vaultPda tokProg topUp
+      let hOff := if hL then CfgOff.rxHeldL else CfgOff.rxHeldS
+      let held := satAdd (← loadU64 cData hOff) topUp
+      storeU64 cData hOff held
+      log64 EVT_TOPUP topUp (if hL then 1 else 2) held 0
   let mark ← Market.get_markPrice mData
   -- a long holder sells `j` to RX_L (Core mode 2), a short holder buys `j` back from RX_S (Core mode 3)
   let pA := if hL then rxL else holderPfl
@@ -2418,7 +2544,6 @@ def handleSplit (input : Ptr) : SolanaM Unit := do
   cpiTrade percProg dex mkt pA oA pB oB j mark 0 0 cfgKey bump
   -- self-attack A6: the receiver that took `j` must still cover one more exit (IM(e + RX_ATOMS) + fee, 1037), so an outsider's
   -- Split cannot spend the headroom the gate left for the next holder; a short receiver is cured by any deposit into it
-  let rxP := if hL then rxL else rxS
   -- (mutant: no post-Split receiver check)
   -- record: the covered part handed to the receiver leaves it; never more than the live leg
   let taL ← legLong tData mid
@@ -2708,8 +2833,8 @@ theorem umin_le_left (x y : UInt64) : (if x < y then x else y) ≤ x := by
   · exact UInt64.le_refl _
   · next h => exact UInt64.not_lt.mp h
 
-/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
-theorem padOk_bounds (pad : UInt64) (h : padOk pad = true) : 100 ≤ pad.toNat ∧ pad.toNat ≤ 5000 := by
+/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+theorem padOk_bounds (pad : UInt64) (h : padOk pad = true) : 2000 ≤ pad.toNat ∧ pad.toNat ≤ 5000 := by
   unfold padOk at h
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨h1, h2⟩ := h
