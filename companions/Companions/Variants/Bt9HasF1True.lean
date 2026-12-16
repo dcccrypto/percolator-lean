@@ -82,6 +82,15 @@
    4 RequestExit   5 CompleteExit    6 CancelExit
    7 JuniorWithdraw (v4; v6 notice on every non-FINAL market)   8 JuniorNotice (v5; v6 2*exitDelay + 2*exitWindow, expires)
   10 CloseReceipt   11 InitPins
+
+  v6 r12 (council lean-buffertranche-r6 #1, owner patch by lane lean-launcher-fix12): InitTranche binds the market INSTANCE.
+  - `verifiedNow` (launcher r12, `Launcher.instanceBound`) requires the market Core-owned with the record's dex, the record's marketId
+    and `oracleAuth` = the record's oracle PDA. BufferTranche's own `pool.marketId == mkt.marketId` does not bind the RECORD: a market
+    closed and re-created at the same address gets a second IM pool at a lower bump (IM takes the bump from ix data, IM:421, :459)
+    that names the new marketId (council r6 repro A1-A8).
+  - `requireCanonicalBufPool`: the pool must be the market address's canonical kind-1 buffer pool PDA (badPool).
+  - After InitTranche, a re-created market reads as not live here (`liveNav` / `marketGate` compare marketId with the tranche's pool),
+    and the client's `verifyTranche` reports the identity break (`trancheIdentityProblems`).
 -/
 import LeanSVM
 import LeanSVM.Token2022
@@ -1126,6 +1135,25 @@ def key4Eq (p q : Ptr) : SolanaM Bool := do
   SolanaM.require (← pubkeyEq addrOut (AccountView.keyPtr pins)) BErr.badPins
   loadU8 bumpOut 0
 
+/-- v6 r12 (council lean-buffertranche-r6 #1, lane lean-launcher-fix12): `pool` must be the CANONICAL kind-1 buffer pool PDA of the
+    market address, `find_program_address(["buf_pool", mkt, cooldown_le8 = 0], imProg)` (IM's seeds with cooldown 0 and delay 0,
+    IM:276-289; InitTranche already requires both 0). IM's `InitPool` takes the bump from instruction data (IM:421, :459), so a market
+    re-created at the same address can get a SECOND pool at a lower bump that names the new marketId. Only one address per market is
+    accepted here. Refused `badPool`. -/
+@[noinline] def requireCanonicalBufPool (mktKeyPtr imProgPtr poolKeyPtr : Ptr) : SolanaM Unit := do
+  let buf ← stackAlloc 112
+  let seedsArr := buf + 16
+  let addrOut  := buf + 64
+  let bumpOut  := buf + 96
+  storeU64 buf 0 InsuranceModule.TAG_BUF_POOL
+  storeU64 buf 8 0
+  storeU64 seedsArr 0 buf;         storeU64 seedsArr 8 8
+  storeU64 seedsArr 16 mktKeyPtr;  storeU64 seedsArr 24 32
+  storeU64 seedsArr 32 (buf + 8);  storeU64 seedsArr 40 8
+  let rc ← tryFindProgramAddress seedsArr 3 imProgPtr addrOut bumpOut
+  SolanaM.require (rc == 0) BErr.badPool
+  SolanaM.require (← pubkeyEq addrOut poolKeyPtr) BErr.badPool
+
 /-- The initialised pins singleton (owned by this program, 104 B, magic "BPIN"; only `InitPins` writes it, and only the
     upgrade authority can run that). `percProg`, `imProg`, `lProg` must be the pinned ids (council r1 #4); v3: at the canonical address. -/
 @[noinline] def checkPins (pins percProg imProg lProg : AccountView) (progId : Ptr) : SolanaM Unit := do
@@ -1493,6 +1521,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   -- (`Launcher.verifiedNow`: `markLiveU` of the Core market AND the mark within 2% of the price the pinned oracle reads now, `markBandU`)
   requireKeyEq (lData + LrecOff.market) (AccountView.keyPtr mkt) BErr.badRecord
   SolanaM.require (← Companions.Launcher.verifiedNow (AccountView.keyPtr lProg) lcfg lData mData oc f0 f1 true) BErr.badRecord
+  -- v6 r12 (council lean-buffertranche-r6 #1): `verifiedNow` (launcher r12) binds the record to the market INSTANCE (dex, marketId,
+  -- oracleAuth = the record's oracle PDA, `Launcher.instanceBound`); the pool must also be the market address's canonical buffer pool
+  requireCanonicalBufPool (AccountView.keyPtr mkt) (AccountView.keyPtr imProg) (AccountView.keyPtr pool)
   requireKeyEq (lData + LrecOff.creator) (AccountView.keyPtr jOwner) BErr.notJuniorOwner
   -- tranche PDA + staging token account
   let bump ← loadU8 ix.ptr 1

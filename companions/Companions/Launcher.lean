@@ -254,7 +254,7 @@
       60 s; r9 / r10: `2 · maxAge` = 120 s from the publish time, only 60 s after the print stopped being readable). THEOREM 39a.
     - path B (the state rule, both forms): the Core mark is older than `unverifyAgeLimitU cls ms = holdHorizonU cls ms + CANON_GRACE_SLOTS`.
       The hold horizon is how long an honest oracle may legitimately not land while a readable price exists: 0 for Toly's adapter,
-      FeedRelay's `holdDt = ms - max(1, ms/8)` for the relay (FeedRelay.lean:55; the relay never holds at `dt >= holdDt`, THEOREM 39d
+      FeedRelay's `holdDt = ms - max(1, ms/8)` for the relay (`holdDtOf`, FeedRelay.lean:2569; the relay never holds at `dt >= holdDt`, THEOREM 39d
       from its G1). r10 kept the relay at `ms - ms/16` (Launcher.lean r10 :1033-1034, :1120-1121): after an honest hold to `holdDt` a bad
       source run of `ms/16` slots (7-38 s) stripped. Now: adapter 316; relay 579 / 841 / 1629 slots at ms 300 / 600 / 1500.
       THEOREMS 39b, 39c, 39 (`op9_state_strip_120s`), `op9_limit_canonical`, `op9_relay_limits`.
@@ -307,20 +307,28 @@
     - consumers fail closed: `verifiedNow` (BufferTranche) and `isOurMarket` never trust the byte alone: they recompute the mark's age at
       `markAgeLimitU` (below `ms`), the 2% band against the pinned oracle's live price, and the identity. (`Activate` grants only from
       `verified = 0`.)
+    - `Activate` grants only under the same identity (r12 self-attack SA-1: it checked marketId and the oracle PDA but not the dex, so a
+      stripped record could be re-granted on a market re-created on a fresh dex numbered up to the recorded marketId; Op 9 stripped it
+      again and every consumer failed closed, but the byte was wrong). It now requires `instanceBound` before writing `verified`
+      (`LErr.mktMismatch`; THEOREM 40f / 40g, e2e findings12 A0) and the adapter-class staleness floor below (findings12 A1).
   - Adapter class (r12 #4, owner decision via the orchestrator): `LaunchMarket` refuses an adapter-class `maxStaleness` below
     `CANON_GRACE_SLOTS` (316; `launchStaleOkU`, `LErr.markTerms`), so Op 9's adapter limit (316) is at most Core's wind-down horizon: the
     120 s grace fits inside it and Op 9 can strip at every age Op 14 can wind the market down (THEOREM 41; e2e findings12 W0 / W1). r11 let
     ms 300-315 be wound down at 301 slots (114 s at 380 ms) before Op 9 could strip. Relay class: unchanged (Activate's `[300, 1500]`).
-  - Relay horizon (r12 #3, owned by the FeedRelay lane): with FeedRelay 1269e52b (the head pin), after a full legitimate hold to
-    `holdDt - 1` a bad source run or keeper stall of `max(1, ms/8) + 1` slots (38 at ms 300, about 15 s; 188 at ms 1500, about 75 s) opens
-    Core's Op 14 to anyone. The launcher cannot change that; with the FeedRelay lane's fix9 hold horizon (`holdHznOf = ms - max(max(1, ms/8),
-    min(ms/2, 300))`, not yet on main) it becomes `max(ms/8, min(ms/2, 300)) + 1` slots (151 at ms 300, 301 at ms 600-1500). Op 9 keeps
-    `holdDtOf` as the relay hold bound: an upper bound on either relay, so THEOREMS 39, 39b, 39d stay sound (conservative on fix9).
+    `Activate` applies the same floor (self-attack A5), so a market launched by an older ELF with adapter ms 300-315 is never (re-)granted.
+  - Relay horizon (r12 #3, owned by the FeedRelay lane): with FeedRelay fix9 9411878f (the head pin; hold horizon `holdHznOf = ms -
+    max(max(1, ms/8), min(ms/2, 300))`), after a full legitimate hold a bad source run or keeper stall of `max(ms/8, min(ms/2, 300)) + 1`
+    slots (151 at ms 300, about 57 s at 380 ms; 301 at ms 600-1500, about 114 s; e2e relay row RA4: 301 at ms 600) opens Core's Op 14 to
+    anyone. The launcher cannot change that (on the older relay 1269e52b it was `max(1, ms/8) + 1`: 38-188 slots). Op 9 keeps `holdDtOf`
+    as the relay hold bound, an upper bound on the relay's hold (`holdHznOf <= holdDtOf`, FeedRelay G16), so THEOREMS 39, 39b, 39d stay
+    sound (conservative).
   - THEOREM 39b / 39d premises (r12 #5): the honest-keeper premise also fails when the relay refuses a crank on a retired root source
-    (FeedRelay.lean:2741) or Core refuses an update past its OI notional cap (SimpleOps.lean:232-234); both make Op 9 strip EARLY (safe).
-  - New theorems: THEOREM 40 (`identity_iff`), 40a-40e, 41 (`adapter_grace_in_winddown`), 41a, 41b (`relay_limit_above_ms`).
-  - Proof count (from the axioms log, ci/axioms.sh): Launcher.lean has 89 public theorems (r11: 80; r12 adds the 9 above); the
-    Companions library has 475, standard axioms only.
+    (FeedRelay.lean:2663) or Core refuses an update past its OI notional cap (SimpleOps.lean:232-234); both make Op 9 strip EARLY (safe).
+  - New theorems: THEOREM 40 (`identity_iff`), 40a-40g, 41 (`adapter_grace_in_winddown`), 41a, 41b (`relay_limit_above_ms`). 40f
+    (`activate_grant_identity`) and 40g (`activate_then_op9_no_identity_strip`) are model-level: they restate `activateOkU`, whose two
+    conjuncts the handler requires as separate lines (tied to the runtime by findings12 A0 / A1 and their mutants, not by a proof).
+  - Proof count (from the axioms log, ci/axioms.sh): Launcher.lean has 91 public theorems (r11: 80; r12 adds the 11 above); the
+    Companions library has 509 at the synced head, standard axioms only.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -1734,9 +1742,9 @@ theorem holdDtOf_eq_nat (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤
     canonical `maxStaleness` with `Activate`'s relay term `2 · minFundDt ≤ ms`, a crank at `dt ≥ holdHorizonU 1 ms` is never held
     (`gateRefuses` false, FeedRelay G1 `gate_open_after_hold`; `dt > 0`, so not the same-slot hold either), whatever the price and the
     funding. What stays ASSUMED is that a keeper sends it, and that the source is readable to the relay and Core accepts the update (r12,
-    council r12 #5: the relay refuses a retired root source, FeedRelay.lean:2741, and Core refuses an update past its OI notional cap,
+    council r12 #5: the relay refuses a retired root source, FeedRelay.lean:2663, and Core refuses an update past its OI notional cap,
     SimpleOps.lean:232-234; both make Op 9 strip early, the safe direction). Horizon (r12, council r12 #3): `holdHorizonU` is `holdDtOf`,
-    FeedRelay 1269e52b's hold bound; a relay whose holds end sooner (the FeedRelay lane's fix9 design, `holdHznOf ≤ holdDtOf`) still never
+    the hold bound of FeedRelay before fix9 (1269e52b); the fix9 relay at the head pin 9411878f holds for less (`holdHznOf ≤ holdDtOf`, G16) and still never
     holds at `dt ≥ holdDtOf`, so this theorem and Op 9's limit stay sound for it (the limit is then conservative). -/
 theorem relay_hold_horizon_open (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) (minFundDt dt : Nat)
     (hf : 2 * minFundDt ≤ ms.toNat) (hdt : (holdHorizonU 1 ms).toNat ≤ dt) (pu ha tl ft ow owW : Bool) (pc rb nd ch fe : Nat) :
@@ -1818,7 +1826,7 @@ theorem account_grace_no_readable (posted : List Nat) (cur now m G : Nat) (hnew 
     `last` = Core's `lastOracleSlot`. Premise (ASSUMED, honest keeper): a crank is sent every slot, and it lands whenever a readable price
     exists and the class does not legitimately hold (`last + hold ≤ s`, `hold = holdHorizonU`), so `last` is at least every such slot.
     r12 (council r12 #5): the premise also fails, in the SAFE direction only (Op 9 strips EARLY, never late), when a crank is refused although
-    the price is readable to Op 9: FeedRelay refuses a crank on a source its root has RETIRED (`checkSourceIdentity`, FeedRelay.lean:2741;
+    the price is readable to Op 9: FeedRelay refuses a crank on a source its root has RETIRED (`checkSourceIdentity`, FeedRelay.lean:2663;
     Op 9's `legRead` reads the bytes, not the root), and Core refuses an `UpdateOracle` whose open-interest notional at the new price exceeds
     `MAX_MKT_NOTIONAL` (`oiLimitExceeded`, Core SimpleOps.lean:232-234). The mark then ages while a readable price exists, so the state rule
     can strip sooner than 120 s after the last readable price; a keeper that cranks less than every slot does the same.
@@ -1909,6 +1917,34 @@ theorem launch_stale_edges : launchStaleOkU 0 315 = false ∧ launchStaleOkU 0 3
 theorem relay_limit_above_ms (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) :
     ms.toNat < (unverifyAgeLimitU 1 ms).toNat := by
   rw [op9_limit_canonical 1 ms h1 h2, holdHorizon_toNat 1 ms h1 h2]; simp; omega
+
+/-- v10 r12 (self-attack SA-1 / A5): `Activate`'s grant decision beyond the r5-r11 checks: the instance identity (`instanceBound`, the
+    same `identityU` Op 9 and `verifiedNow` read) and the launch staleness floor (`launchStaleOkU`). This is a MODEL: `handleActivate`
+    does not call it; it requires the same two conjuncts as two separate `SolanaM.require` lines before it writes `verified`. The link
+    to the runtime is by code reading plus e2e findings12 A0 / A1 and the mutants ActNoIdentity / ActNoStale / ActStale315. -/
+def activateOkU (ident : Bool) (cls : UInt8) (ms : UInt64) : Bool := ident && launchStaleOkU cls ms
+
+/-- THEOREM 40f (`activate_grant_identity`, self-attack SA-1): a grant implies the identity and, for the adapter class, `ms >= 316`.
+    It restates the model's hypothesis (`activateOkU` is the conjunction); it proves nothing about the handler beyond the model above. -/
+theorem activate_grant_identity (ident : Bool) (cls : UInt8) (ms : UInt64) (h : activateOkU ident cls ms = true) :
+    ident = true ∧ (cls = 0 → CANON_GRACE_SLOTS ≤ ms) := by
+  unfold activateOkU launchStaleOkU at h
+  simp at h
+  refine ⟨h.1, fun hc => ?_⟩
+  rcases h.2 with h2 | h2
+  · exact absurd hc h2
+  · exact h2
+
+/-- THEOREM 40g (`activate_then_op9_no_identity_strip`): what `Activate` grants, Op 9 never strips for identity while the instance is
+    unchanged (both forms); with THEOREM 40b, Op 9 then decides exactly as the r11 age/state rule. Model-level, like 40f. -/
+theorem activate_then_op9_no_identity_strip (ident : Bool) (cls : UInt8) (ms : UInt64) (live : Bool) (k : UInt8) (p t : UInt64)
+    (h : activateOkU ident cls ms = true) :
+    op9DecideU ident live k p t = unverifyDecideU live k p t ∧ op9ShortDecideU ident live ≠ UM_STRIP_IDENTITY := by
+  have hi := (activate_grant_identity ident cls ms h).1
+  subst hi
+  refine ⟨rfl, ?_⟩
+  unfold op9ShortDecideU UM_STRIP_IDENTITY UM_STRIP_STATE UM_KEEP
+  cases live <;> decide
 
 
 /-- THEOREM 28 (`ewma_synced_fixed`, council r7 #1): when the adapter's EWMA equals the raw base (what `Activate` now requires of a
@@ -3185,7 +3221,7 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   let (curSlot, _) ← OracleAdapter.getClockSlotAndTs
   let spot ← relaySpot rData src
   -- v10 r7: no EWMA clause for the relay class: a relay cfg has no `initEwma` (InitRelay never writes `ewmaPrice`; only its Crank does,
-  -- FeedRelay.lean:1521-1533), so its EWMA cannot be a creator's seed. Distance to the source is bounded by `markBandU` (Op 9) instead.
+  -- FeedRelay.lean:2994-3008 at 9411878f), so its EWMA cannot be a creator's seed. Distance to the source is bounded by `markBandU` (Op 9) instead.
   checkMarkSynced mData spot 0 spot curSlot
     (markAgeLimitU 1 (← loadU64 mData MktOff.maxStaleness))
 
@@ -3249,6 +3285,9 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   let isRelay := (← loadU8 rData RecOff.oracleClass) == 1
   -- v7 (r3 #3): the Core mark terms the creator chose at launch are canonical (v8: checked first; the mark check uses maxMoveBps)
   checkMarkTerms mData
+  -- v10 r12 (self-attack A5): LaunchMarket's adapter-class floor (maxStaleness >= 316) also at Activate, so a market launched by an older
+  -- ELF with adapter ms 300-315 cannot be (re-)activated under r12 (council r12 #4 stays closed for every label r12 grants)
+  SolanaM.require (launchStaleOkU (← loadU8 rData RecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness)) LErr.markTerms
   if isRelay then
     checkRelayOracle cData g adp mkt mData marketId bIdx bFeed
   else
@@ -3268,6 +3307,9 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   -- so Op 9 / verifiedNow / the client can bind the label to it (`oracleAuthBound`)
   storeU8 rData RecOff.oracleBump (← loadU8 (AccountView.dataPtr adp)
     (if isRelay then FeedRelay.CfgOff.pdaBump else OracleAdapter.AdpOff.pdaBump))
+  -- v10 r12 (self-attack SA-1): grant only to an instance Op 9 / verifiedNow would keep: the SAME `instanceBound` (dex, marketId,
+  -- oracleAuth = PDA[tag, adp, the bump just recorded]); a market re-created on a fresh dex numbered up to the recorded marketId is refused
+  SolanaM.require (← instanceBound cData rData mData) LErr.mktMismatch
   storeU8 rData RecOff.verified (if isRelay then 2 else 1) -- 1 = OracleAdapter class, 2 = FeedRelay class (v4)
   log64 EVT_ACTIVATE marketId 0 0 0
 

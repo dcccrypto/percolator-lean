@@ -18,7 +18,8 @@
  * against the protection the staker was shown (else 1085).
  */
 import { PublicKey, TransactionInstruction, AccountMeta, Connection } from "@solana/web3.js";
-import { parseInsPool, parseModuleInsReceipt } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
+import { parseInsPool, parseModuleInsReceipt, deriveInsPool } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
+import { parseMarketRecord, marketIdentity } from "./launcher.js";
 import { parseMarket } from "../../work/percolator-cli-local/src/lean/parsers.js";
 
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
@@ -368,5 +369,28 @@ export async function verifyTranche(conn: Connection, prog: PublicKey, cfgKey: P
   if (cfg.version !== BT_VERSION) problems.push(`cfg version ${cfg.version} != ${BT_VERSION}: only v6 binds a deposit to the junior it was shown (v5: the creator can take the junior at once while no real staker is in, council r5 veto; v4 ignores minJunior)`);
   if (cfg.exitMode !== 0n) problems.push("strict exitMode (v4 only): one open position can block every staker exit indefinitely");
   if (cfg.juniorMinBps < BT_MIN_JUNIOR_BPS || cfg.exitDelay < BT_MIN_EXIT_DELAY || cfg.exitWindow < 1n || cfg.exitWindow * 4n > cfg.exitDelay) problems.push("params below the v2 floors");
+  problems.push(...(await trancheIdentityProblems(conn, cfg)));
   return problems;
+}
+
+/** v6 r12 (council lean-buffertranche-r6 #1, lane lean-launcher-fix12): the tranche's market is still the market INSTANCE its launcher
+ *  record was granted to (Core-owned, same dex, same marketId, oracleAuth = the record's oracle PDA: `marketIdentity`, as the chain's
+ *  `Launcher.instanceBound`), its pool is that address's canonical kind-1 buffer pool (as InitTranche's `requireCanonicalBufPool`), and the
+ *  pool still names the live market's marketId. Any failure is a problem: a market closed and re-created after InitTranche, with the
+ *  creator's wallet as oracle, would otherwise quote clean. */
+export async function trancheIdentityProblems(conn: Connection, cfg: TrCfg): Promise<string[]> {
+  const out: string[] = [];
+  const [mi, ri, pi] = await Promise.all([cfg.market, cfg.record, cfg.pool].map((k) => conn.getAccountInfo(k, "confirmed")));
+  if (!mi) return ["market account missing (closed): not the market the tranche was bound to"];
+  if (!ri) return ["launcher record missing"];
+  let rec; try { rec = parseMarketRecord(Buffer.from(ri.data)); } catch { return ["not a launcher MarketRecord"]; }
+  if (!rec.market.equals(cfg.market)) out.push("the launcher record is not this market's");
+  const lc = await conn.getAccountInfo(rec.cfg, "confirmed");
+  const why = marketIdentity(rec, Buffer.from(mi.data), mi.owner, lc ? Buffer.from(lc.data) : undefined);
+  if (why) out.push(`market identity: ${why}`);
+  if (!deriveInsPool(cfg.imProg, cfg.market, 0n, 0n, 1)[0].equals(cfg.pool)) out.push("the pool is not the market's canonical buffer pool");
+  if (!pi) out.push("buffer pool missing");
+  else { try { const pool = parseInsPool(Buffer.from(pi.data)); const m = parseMarket(Buffer.from(mi.data));
+    if (pool.marketId !== m.marketId) out.push(`pool marketId ${pool.marketId} != market ${m.marketId} (re-created market)`); } catch { out.push("pool / market unreadable"); } }
+  return out;
 }

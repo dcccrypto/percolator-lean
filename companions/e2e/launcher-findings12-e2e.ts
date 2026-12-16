@@ -17,6 +17,10 @@
  *        that could move oracleAuth; under Core d8dee78 only CreateMarket writes it), dex and marketId unchanged: client ours false, Op 9
  *        extended strips (kills IdNoAuth); the wallet can then UpdateOracle (why the conjunct matters).
  *   I5 [RED] the council's X4-X6 path: re-created with the creator's WALLET as oracleAuth: client ours false, Op 9 strips.
+ *   A0 [RED] (self-attack SA-1) the I3 instance (fresh dex, recorded marketId, OUR oracle PDA, the OLD buffer pool as bufferAuth), stripped
+ *        by Op 9: [crank, Activate] refused mktMismatch 903 (Activate grants only under `instanceBound`; kills ActNoIdentity).
+ *   A1 [RED] (self-attack A5) an unverified adapter market whose maxStaleness reads 315 (surfnet_setAccount: the state a pre-r12 launch
+ *        leaves): Activate refused markTerms 1095 (kills ActNoStale / ActStale315); the same market at 316 activates (control, vmk).
  * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON).
  */
 import fs from "node:fs";
@@ -342,6 +346,33 @@ async function main() {
     const l = await label(X.T); const r = await sendLogs([umIx(X.T)]); const v = await verifiedOf(X.T);
     check("I5.recreated-wallet-oracle-stripped", X.ok && k.gone && re === null && m && l.ours === false && r.e === null && v === 0 && hasEvt(r.logs, 252),
       `${X.pre}; closed (${fmt(k.e)}); re-created ${fmt(re)}: ${m ? ident(m) : "-"}; wallet UpdateOracle ${fmt(up)}; isOurMarket ours ${l.ours} (want false) ${l.why ?? ""}; stranger Op 9 short ${fmt(r.e)} -> verified ${v} (want ok, 0, event 252)`); }
+
+  // ---------------- A0 [RED] (self-attack SA-1): re-Activate on a re-created instance on a FOREIGN dex (only dex differs) is refused
+  { const C = await vmk(); const k = await killTx(C.T);
+    const d2 = await newProgAcct(P, DEX_SIZE); const de = await trySend([d2.ix, initDex(P, { dex: d2.kp.publicKey, admin: funder.publicKey, mint: MINT, decimals: 6 })], [d2.kp]);
+    const D2 = d2.kp.publicKey; let filler = 0; const fillErrs: string[] = [];
+    while (de === null && filler < 64) { const next = (await acct(D2)).readBigUInt64LE(72); if (next >= C.r.marketId) break;
+      const xs = [] as TransactionInstruction[]; const ks = [] as Keypair[];
+      for (let i = 0n; i < 3n && next + i < C.r.marketId; i++) { const mm = await newProgAcct(P, MARKET_SIZE); xs.push(mm.ix, createMarket(P, { dex: D2, market: mm.kp.publicKey, mint: MINT, oracleAuth: funder.publicKey, params: { ...p316, rewardRecipient: creator.publicKey } as any })); ks.push(mm.kp); filler++; }
+      const fe = await trySend(xs, ks); if (fe) { fillErrs.push(fmt(fe)); break; } }
+    const poolInfo = await conn.getAccountInfo(C.T.bufPool, "confirmed");
+    const re = await trySend([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: C.T.MKT, lamports: await rentFor(MARKET_SIZE), space: MARKET_SIZE, programId: P }),
+      createMarket(P, { dex: D2, market: C.T.MKT, mint: MINT, oracleAuth: C.T.oracleAuth, params: { ...p316, rewardRecipient: creator.publicKey, bufferAuth: C.T.bufPool } as any })], [C.T.mktKp]);
+    const m: any = re === null ? await mk(C.T) : undefined;
+    await restamp(SOL); const s1 = await sendLogs([umIx(C.T)]); const v1 = await verifiedOf(C.T);
+    await waitSlot((await clockNow()).slot + 3n);
+    const a = await verify(C.T); const l = await label(C.T);
+    check("A0.reactivate-foreign-dex-refused", C.ok && k.gone && de === null && re === null && !!m && m.marketId === C.r.marketId && m.dex.equals(D2) && m.oracleAuth.equals(C.T.oracleAuth) &&
+      poolInfo !== null && s1.e === null && v1 === 0 && a.e !== null && errCode(a.e) === 903 && a.v === 0 && l.ours === false,
+      `${C.pre}; closed (${fmt(k.e)}); fresh dex ${fmt(de)} + ${filler} filler ${fillErrs.join(",")}; re-created ${fmt(re)}: ${m ? ident(m) : "-"}, bufferAuth = the old pool (${poolInfo ? "exists" : "MISSING"}); stranger Op 9 short ${fmt(s1.e)} -> ${v1} ${evtLine(s1.logs)}; [crank, Activate] ${fmt(a.e)} -> verified ${a.v} (want refused 903, 0); isOurMarket ours ${l.ours}`); }
+
+  // ---------------- A1 [RED] (self-attack A5): Activate applies the adapter-class staleness floor too (a pre-r12 launch can leave ms 300-315)
+  { await setPx(SOL, PX, 4n); const T = await mkLaunch(p316); await setupOracle(T, SOL);
+    const d = Buffer.from(await acct(T.MKT)); d.writeBigUInt64LE(315n, 112);
+    let inj = "ok"; try { await setRawAccount(T.MKT, P, d); } catch (e: any) { inj = `${e?.message ?? e}`.slice(0, 120); }
+    const ms = (await mk(T)).maxStaleness; const a = await verify(T);
+    check("A1.activate-adapter-ms315-refused", inj === "ok" && ms === 315n && a.e !== null && errCode(a.e) === 1095 && a.v === 0,
+      `unverified adapter market, Core maxStaleness rewritten 316 -> ${ms} (surfnet_setAccount ${inj}; the state a pre-r12 LaunchMarket leaves); [crank, Activate] ${fmt(a.e)} -> verified ${a.v} (want refused 1095 markTerms, 0)`); }
 
   const failed = rows.filter((x) => !x.ok).length;
   if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify({ launcher: LP.toBase58(), rows, passed: rows.length - failed, failed }, null, 1));

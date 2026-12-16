@@ -1,236 +1,269 @@
+# check-mutants-r12.py e2e/out/launcher-r12-summary.txt (launcher r12c 1bbfcddc, relay head pin 9411878f; BufferTranche-only rows delegated to check-bt-mutants-r12.py)
   lz12-bt6-red-liveonly: survives this suite (by design, see SURVIVE_OK); killed by lz12-bt7-red-liveonly: True
-OK  lz12-bt6-red-liveonly: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | elf 11462ea26b06765d relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-bt6-red-noverifiednow: exit 1 | BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed | elf 4fede4c363f3ad85 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt6-red-vnnolive: exit 1 | BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed | elf d51f9ddef4a798b9 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt7-red-liveonly: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 1 ok / 3 failed | elf 11462ea26b06765d relay 1269e52b5f5ee1e4 | failed 3
-OK  lz12-bt7-red-noverifiednow: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 1 ok / 3 failed | elf 4fede4c363f3ad85 relay 1269e52b5f5ee1e4 | failed 3
-OK  lz12-bt7-red-vnnoband: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 3 ok / 1 failed | elf 3da08febad5e5df1 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt7-red-vnnocfgkey: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 3 ok / 1 failed | elf 9ef027b4ecfe18bc relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-f1nocursor: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 13 ok / 3 failed | elf 17b4c14d56c823b7 relay 1269e52b5f5ee1e4 | failed 3
-OK  lz12-bt8-red-hasf1false: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 5beb44114947d3d6 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-hasf1true: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 4348f4d79c09232a relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-minaccts17: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 1146d4b3359f5bb4 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-nondf0: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 954615b902fb76ad relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-nondf1: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 2 failed | elf f54c157cd0924195 relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-bt8-red-nondlcfg: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf db56a6bbae9fb350 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-nondoc: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 2 failed | elf 76ff0c1f75aa296f relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-bt8-red-urnohalt: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 776b1a05ff381a20 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-vnband199: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 7257b177ef557bbb relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-vnband201: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 3a43ddb686895f07 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-vngapok: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf b7ccd2c77adc5d95 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-vnnocheckcfg: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf c4c1abdb313f8839 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-vnnoidentity: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 9f6f56d1f2a31a6a relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-bt8-red-vnnolive: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf d51f9ddef4a798b9 relay 1269e52b5f5ee1e4 | failed 1
+OK  lz12-bt6-red-liveonly: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | elf ed4c3f110d65c855 relay 9411878ff1805b7c | failed 0
+OK  lz12-bt6-red-noverifiednow: exit 1 | BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed | elf c80927e6658a963b relay 9411878ff1805b7c | failed 1
+OK  lz12-bt6-red-vnnolive: exit 1 | BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed | elf a67f564ab7948add relay 9411878ff1805b7c | failed 1
+OK  lz12-bt7-red-liveonly: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 1 ok / 3 failed | elf ed4c3f110d65c855 relay 9411878ff1805b7c | failed 3
+OK  lz12-bt7-red-noverifiednow: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 1 ok / 3 failed | elf c80927e6658a963b relay 9411878ff1805b7c | failed 3
+OK  lz12-bt7-red-vnnoband: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 3 ok / 1 failed | elf cbd82cab6cee1dcf relay 9411878ff1805b7c | failed 1
+OK  lz12-bt7-red-vnnocfgkey: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 3 ok / 1 failed | elf 19d2a9ed331559aa relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-f1nocursor: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 17 ok / 3 failed | elf edeae6df422a2266 relay 9411878ff1805b7c | failed 3
+OK  lz12-bt8-red-hasf1false: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf 557dade38ee29b54 relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-hasf1true: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf 1268b64cf143b800 relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-minaccts17: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf a6ab03e1e6d613ed relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-nocanonpool: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf 7d5d9c771fa309db relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-nondf0: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf f43dc75295aced63 relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-nondf1: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 18 ok / 2 failed | elf 97301d1b76f6c408 relay 9411878ff1805b7c | failed 2
+OK  lz12-bt8-red-nondlcfg: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf f79d36ac4817070b relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-nondoc: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 18 ok / 2 failed | elf 8f10d78a0a913da9 relay 9411878ff1805b7c | failed 2
+OK  lz12-bt8-red-urnohalt: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf 5a7798832732539d relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-vnband199: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf ceedf5f0fe31b139 relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-vnband201: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf 07d8d2c5e904702a relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-vngapok: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf 9118754acbae480b relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-vnidnoauth: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf f87524eb2b28643a relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-vnidnomarketid: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf 50eeebf6ad110e36 relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-vnnocheckcfg: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf 7bc408ed07dc54f1 relay 9411878ff1805b7c | failed 1
+OK  lz12-bt8-red-vnnoidentity: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 17 ok / 3 failed | elf 272f5df421e2048a relay 9411878ff1805b7c | failed 3
+OK  lz12-bt8-red-vnnolive: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 19 ok / 1 failed | elf a67f564ab7948add relay 9411878ff1805b7c | failed 1
   lz12-btf3-ctl-rev: control on the reviewed pair (a suite edited in r12 must still pass there)
-OK  lz12-btf3-ctl-rev: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | elf 269bf314ae055ce0 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf3-green-1: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf3-green-2: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
+OK  lz12-btf3-ctl-rev: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | elf 269bf314ae055ce0 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf3-green-1: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf3-green-2: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
   lz12-btf4-ctl-rev: control on the reviewed pair (a suite edited in r12 must still pass there)
-OK  lz12-btf4-ctl-rev: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | elf 269bf314ae055ce0 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf4-green-1: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf4-green-2: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf5-green-1: exit 0 | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf5-green-2: exit 0 | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf6-green-1: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf6-green-2: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf7-green-1: exit 0 | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf7-green-2: exit 0 | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf8-green-1: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 6): 16 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf8-green-2: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 6): 16 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btf8-red-rev: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 269bf314ae055ce0 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-btmain-green-1: exit 0 | BTRANCHE E2E: 113 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-btmain-green-2: exit 0 | BTRANCHE E2E: 113 ok / 0 failed | elf 33315823904b96c9 relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-f11-green-1: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f11-green-2: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f11-red-band199: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 87ae18ec012d6dad | failed 1
-OK  lz12-f11-red-band201: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf c0706874d27ca947 | failed 2
-OK  lz12-f11-red-bandloose: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | elf 9750236d0225557f | failed 3
-OK  lz12-f11-red-bandonesidedhi: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 1f23fc2c6994e041 | failed 2
-OK  lz12-f11-red-bandonesidedlo: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf f1a49c90cd6cde3d | failed 1
-OK  lz12-f11-red-bandtight: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf c8442f9a738f8412 | failed 1
-OK  lz12-f11-red-umagelt: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf d3c0caddc0d3687a | failed 1
-OK  lz12-f11-red-umageminus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 753f0d341d3e2257 | failed 1
-OK  lz12-f11-red-umagenograce: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | elf 5382f773aad9d4a2 | failed 3
-OK  lz12-f11-red-umageplus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 87557bc1fec38c68 | failed 1
-OK  lz12-f11-red-umageplus5: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 5e1ecb3913348f75 | failed 1
-OK  lz12-f11-red-umgapstrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 15 ok / 22 failed | elf fdfaf41e558e4dae | failed 22
-OK  lz12-f11-red-umgrace300: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 20e58ed6e2c928f9 | failed 2
-OK  lz12-f11-red-umnounreadable: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | elf 846ae73c320a5e84 | failed 5
-OK  lz12-f11-red-urbadstrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 23 ok / 14 failed | elf d6bd2285541b03a6 | failed 14
-OK  lz12-f11-red-urconflt: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 52a650d87df048f2 | failed 1
-OK  lz12-f11-red-urconfplus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 5868e4a059592586 | failed 1
-OK  lz12-f11-red-urgrace2x: exit 1 | LAUNCHER R11 FINDINGS E2E: 31 ok / 6 failed | elf 957a9e641579dbdf | failed 6
-OK  lz12-f11-red-urgrace5s: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | elf 544fc7f288e91cf3 | failed 5
-OK  lz12-f11-red-urgracefuture: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf e59928c63fd1a96e | failed 1
-OK  lz12-f11-red-urgracege: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 76022936c69972a8 | failed 2
-OK  lz12-f11-red-urnoagetest: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 5b909ce74acfe425 | failed 1
-OK  lz12-f11-red-urnoconf: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf ad42cd2cc22df653 | failed 1
-OK  lz12-f11-red-urnograce: exit 1 | LAUNCHER R11 FINDINGS E2E: 29 ok / 8 failed | elf c229927ccea4e50f | failed 8
-OK  lz12-f11-red-urnopin: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 97a3a9b973d4d069 | failed 2
-OK  lz12-f11-red-urnorange: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 6c4314d1ebbca5ec | failed 2
-OK  lz12-f11-red-urnoratio: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 47c83cd1cb4aaf60 | failed 1
-OK  lz12-f11-red-urnosign: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 8a9e47ab0d510f3d | failed 1
-OK  lz12-f11-red-urnostale: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | elf 86c61fcc6528cb24 | failed 5
-OK  lz12-f11-red-urratiostrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf b016c6def90c243b | failed 1
-OK  lz12-f11-red-urscalerevert: exit 1 | LAUNCHER R11 FINDINGS E2E: 29 ok / 8 failed | elf f2b7fc76f77861ab | failed 8
-OK  lz12-f11-red-urworstbase: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | elf 57f901d2b98e345e | failed 3
-OK  lz12-f12-green-1: exit 0 | LAUNCHER FINDINGS12 E2E: 11 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f12-green-2: exit 0 | LAUNCHER FINDINGS12 E2E: 11 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f12-red-idgonereverts: exit 1 | LAUNCHER FINDINGS12 E2E: 9 ok / 2 failed | elf a572becf7569ca35 | failed 2
-OK  lz12-f12-red-idnoauth: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf 25344b9fb163972e | failed 1
-OK  lz12-f12-red-idnodex: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf 737994c59cfdec6d | failed 1
-OK  lz12-f12-red-idnomarketid: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf 5cf5d1c2da776671 | failed 1
-OK  lz12-f12-red-launchstale315: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf 19a684153b48f054 | failed 1
-OK  lz12-f12-red-launchstale317: exit 1 | LAUNCHER FINDINGS12 E2E: 1 ok / 2 failed (fatal) | elf 961f5ebfd207c1d2 | failed 1
-OK  lz12-f12-red-nolaunchstale: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf e24c19ba18a51bd4 | failed 1
-  lz12-f12-red-nostorebump: also failing ['W0']
-OK  lz12-f12-red-nostorebump: exit 1 | LAUNCHER FINDINGS12 E2E: 2 ok / 3 failed (fatal) | elf 7fdf22e5146419b1 | failed 2
-OK  lz12-f12-red-rev: exit 1 | LAUNCHER FINDINGS12 E2E: 3 ok / 8 failed | elf 7be44d61c484487b | failed 8
+OK  lz12-btf4-ctl-rev: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | elf 269bf314ae055ce0 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf4-green-1: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf4-green-2: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf5-green-1: exit 0 | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf5-green-2: exit 0 | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf6-green-1: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf6-green-2: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf7-green-1: exit 0 | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf7-green-2: exit 0 | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf8-green-1: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 6): 20 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf8-green-2: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 6): 20 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btf8-red-rev: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 5 failed | elf 269bf314ae055ce0 relay 9411878ff1805b7c | failed 5
+  lz12-btf8-red-rev2: BufferTranche-only row, checked by check-bt-mutants-r12.py
+OK  lz12-btmain-green-1: exit 0 | BTRANCHE E2E: 113 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+OK  lz12-btmain-green-2: exit 0 | BTRANCHE E2E: 113 ok / 0 failed | elf 741c73103388e819 relay 9411878ff1805b7c | failed 0
+  lz12-btv6-red-depwindow: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-freenonotice: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-initstrict: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-jcfloor: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-len17: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nocanon: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-noclaimcap: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nocushion: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nodeadsweep: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nodeficit: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-noexpiry: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nofree: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nokept: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nolegs: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nolock: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nominjunior: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nonotice: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-nonoticeexp: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-noprogpin: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-notice1x: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-strictgate: BufferTranche-only row, checked by check-bt-mutants-r12.py
+  lz12-btv6-red-wdfinal: BufferTranche-only row, checked by check-bt-mutants-r12.py
+OK  lz12-f11-green-1: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f11-green-2: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f11-red-band199: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 0bc59465753e90cb | failed 1
+OK  lz12-f11-red-band201: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 83a6a25ba77ed611 | failed 2
+OK  lz12-f11-red-bandloose: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | elf cbcd1790de052e7f | failed 3
+OK  lz12-f11-red-bandonesidedhi: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 0212daf1293cc930 | failed 2
+OK  lz12-f11-red-bandonesidedlo: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 51e39fd48b95676c | failed 1
+OK  lz12-f11-red-bandtight: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 1e42294f9b43ee6a | failed 1
+OK  lz12-f11-red-umagelt: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf dc0415033f3d63ee | failed 1
+OK  lz12-f11-red-umageminus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf fb7631c24db47d4d | failed 1
+OK  lz12-f11-red-umagenograce: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | elf 9fdcdb09f51d0905 | failed 3
+OK  lz12-f11-red-umageplus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 8a3ef6a4c2e9631e | failed 1
+OK  lz12-f11-red-umageplus5: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 5e9ccde55446b17f | failed 1
+OK  lz12-f11-red-umgapstrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 15 ok / 22 failed | elf 12e5a362f006e46f | failed 22
+OK  lz12-f11-red-umgrace300: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 9ffd564afe3e51af | failed 2
+OK  lz12-f11-red-umnounreadable: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | elf 7c4747377cc15b64 | failed 5
+OK  lz12-f11-red-urbadstrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 23 ok / 14 failed | elf dc0746e1b627da76 | failed 14
+OK  lz12-f11-red-urconflt: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 1dd5ab2c9e17a52d | failed 1
+OK  lz12-f11-red-urconfplus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 481df688d5834236 | failed 1
+OK  lz12-f11-red-urgrace2x: exit 1 | LAUNCHER R11 FINDINGS E2E: 31 ok / 6 failed | elf 1e49c0dd0f8378f2 | failed 6
+OK  lz12-f11-red-urgrace5s: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | elf f037773db3c46bad | failed 5
+OK  lz12-f11-red-urgracefuture: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf b4682eccab68d19e | failed 1
+OK  lz12-f11-red-urgracege: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 7770b471835f349d | failed 2
+OK  lz12-f11-red-urnoagetest: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf d087e2e01adc1647 | failed 1
+OK  lz12-f11-red-urnoconf: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 41998765b45615b3 | failed 1
+OK  lz12-f11-red-urnograce: exit 1 | LAUNCHER R11 FINDINGS E2E: 29 ok / 8 failed | elf f171ea76babe49e5 | failed 8
+OK  lz12-f11-red-urnopin: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf ac80775790c8dea7 | failed 2
+OK  lz12-f11-red-urnorange: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 30b9757d04d4cd90 | failed 2
+OK  lz12-f11-red-urnoratio: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 14cc9d5ae7b8570a | failed 1
+OK  lz12-f11-red-urnosign: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf e78ddcd1ff24aec1 | failed 1
+OK  lz12-f11-red-urnostale: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | elf 1536ef7819069522 | failed 5
+OK  lz12-f11-red-urratiostrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 2823e4575a081e6e | failed 1
+OK  lz12-f11-red-urscalerevert: exit 1 | LAUNCHER R11 FINDINGS E2E: 29 ok / 8 failed | elf 4ca90f0285dd7eb8 | failed 8
+OK  lz12-f11-red-urworstbase: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | elf 198fc4b721e8b0cc | failed 3
+OK  lz12-f12-green-1: exit 0 | LAUNCHER FINDINGS12 E2E: 13 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f12-green-2: exit 0 | LAUNCHER FINDINGS12 E2E: 13 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f12-red-actnoidentity: exit 1 | LAUNCHER FINDINGS12 E2E: 12 ok / 1 failed | elf c0b24bfec729eea4 | failed 1
+OK  lz12-f12-red-actnostale: exit 1 | LAUNCHER FINDINGS12 E2E: 12 ok / 1 failed | elf 442743765dba2c80 | failed 1
+OK  lz12-f12-red-actstale315: exit 1 | LAUNCHER FINDINGS12 E2E: 12 ok / 1 failed | elf 1ec75ac9c3ba718b | failed 1
+OK  lz12-f12-red-idgonereverts: exit 1 | LAUNCHER FINDINGS12 E2E: 11 ok / 2 failed | elf 8cb65b5abe476a63 | failed 2
+OK  lz12-f12-red-idnoauth: exit 1 | LAUNCHER FINDINGS12 E2E: 12 ok / 1 failed | elf 5ead4ef71211dd32 | failed 1
+  lz12-f12-red-idnodex: also failing ['A0']
+OK  lz12-f12-red-idnodex: exit 1 | LAUNCHER FINDINGS12 E2E: 11 ok / 2 failed | elf 164a3e3a9e396d10 | failed 2
+OK  lz12-f12-red-idnomarketid: exit 1 | LAUNCHER FINDINGS12 E2E: 12 ok / 1 failed | elf cd15424adf005874 | failed 1
+OK  lz12-f12-red-launchstale315: exit 1 | LAUNCHER FINDINGS12 E2E: 12 ok / 1 failed | elf 0e72e03115713c23 | failed 1
+OK  lz12-f12-red-launchstale317: exit 1 | LAUNCHER FINDINGS12 E2E: 1 ok / 2 failed (fatal) | elf c794b380dd67b03e | failed 1
+OK  lz12-f12-red-nolaunchstale: exit 1 | LAUNCHER FINDINGS12 E2E: 12 ok / 1 failed | elf 57c5467b48287fe5 | failed 1
+  lz12-f12-red-nostorebump: also failing ['A0', 'I1', 'I1b', 'I2', 'I3', 'I4', 'I5', 'W0', 'W1']
+OK  lz12-f12-red-nostorebump: exit 1 | LAUNCHER FINDINGS12 E2E: 3 ok / 10 failed | elf 0fb5bac246c399ff | failed 10
+OK  lz12-f12-red-r12a: exit 1 | LAUNCHER FINDINGS12 E2E: 11 ok / 2 failed | elf a8c117e212ab208f | failed 2
+OK  lz12-f12-red-rev: exit 1 | LAUNCHER FINDINGS12 E2E: 3 ok / 10 failed | elf 7be44d61c484487b | failed 10
   lz12-f3-ctl-rev: control on the reviewed pair (a suite edited in r12 must still pass there)
 OK  lz12-f3-ctl-rev: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 7be44d61c484487b | failed 0
-OK  lz12-f3-green-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f3-red-nodeadshares: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf b4b53af426229c8f | failed 1
-OK  lz12-f3-red-nodripcap: exit 1 | LAUNCHER R3 FINDINGS E2E: 17 ok / 2 failed | elf 4a4029913710caeb | failed 1
-OK  lz12-f3-red-nofundstep: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf f66b2c80ad55b098 | failed 1
-OK  lz12-f3-red-nomarkterms: exit 1 | LAUNCHER R3 FINDINGS E2E: 15 ok / 4 failed | elf 0ee08715c94757c7 | failed 1
-OK  lz12-f3-red-nopushpda: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf 0f4e0458c4096f76 | failed 1
-OK  lz12-f3-red-noregistry: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf adb7b0fe90e15e66 | failed 1
-OK  lz12-f3-red-noterminallive: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf 7e23b7b912c4bf47 | failed 1
+OK  lz12-f3-green-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f3-green-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f3-red-nodeadshares: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf 753847a5c226283f | failed 1
+OK  lz12-f3-red-nodripcap: exit 1 | LAUNCHER R3 FINDINGS E2E: 17 ok / 2 failed | elf 06ed4ae40ee20e2c | failed 1
+OK  lz12-f3-red-nofundstep: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf 1e7c389a5693aac3 | failed 1
+OK  lz12-f3-red-nomarkterms: exit 1 | LAUNCHER R3 FINDINGS E2E: 15 ok / 4 failed | elf ebb8fbb1cb2a257c | failed 1
+OK  lz12-f3-red-nopushpda: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf 6758bf7443bd04c2 | failed 1
+OK  lz12-f3-red-noregistry: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf e2ad66f81a4139a0 | failed 1
+OK  lz12-f3-red-noterminallive: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf f7ecedd8550511d1 | failed 1
   lz12-f4-envcheck-rev: env probe on the reviewed ELF, rows ['P0']
 OK  lz12-f4-envcheck-rev: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf 7be44d61c484487b | failed 1
   lz12-f4-green-1: ENV only ['P0']: live devnet feed stale; the reviewed ELF fails the same rows (lz12-f4-envcheck-rev)
-OK  lz12-f4-green-1: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf a8c117e212ab208f | failed 1
+OK  lz12-f4-green-1: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf 1bbfcddc589917cc | failed 1
   lz12-f4-green-2: ENV only ['P0']: live devnet feed stale; the reviewed ELF fails the same rows (lz12-f4-envcheck-rev)
-OK  lz12-f4-green-2: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf a8c117e212ab208f | failed 1
-OK  lz12-f4-red-noctldrift: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 6edcc6418f2007ce | failed 2
-OK  lz12-f4-red-noewmasync: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 7ede3b86d5615991 | failed 2
-OK  lz12-f4-red-nolegconf: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf aee711314c1ac56f | failed 2
-OK  lz12-f4-red-nolivebind: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 4df2bae3aece77f0 | failed 2
-OK  lz12-f4-red-nolivedist: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf b227bc046350a8a6 | failed 2
-OK  lz12-f4-red-nomarksync: exit 1 | LAUNCHER R4 FINDINGS E2E: 22 ok / 7 failed | elf 37838d2245a335f9 | failed 7
-OK  lz12-f4-red-nopinnablereg: exit 1 | LAUNCHER R4 FINDINGS E2E: 25 ok / 4 failed | elf 1ba022becdf44257 | failed 4
-OK  lz12-f4-red-norefreshauth: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 7de95a7a0bfb1cb0 | failed 2
-OK  lz12-f5-green-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f5-green-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f5-red-noewmaband: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf 6157d86d6fc9eae6 | failed 2
-OK  lz12-f5-red-noewmaeq: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | elf 060264df2bf81ddf | failed 4
-OK  lz12-f5-red-noewmareach: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf 3a5ae6a62eec0b74 | failed 2
-OK  lz12-f5-red-nohalfresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | elf 3f5ca9e147c0b26a | failed 1
-OK  lz12-f5-red-noresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | elf 4a29e8f87a1b7c84 | failed 3
-OK  lz12-f5-red-nostatus: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | elf 7d740f37002edd5d | failed 1
-OK  lz12-f5-red-noumlive: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | elf 88ea9fc3be2b0262 | failed 3
-OK  lz12-f5-red-noummkt: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf e89ea7519a46444c | failed 2
+OK  lz12-f4-green-2: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf 1bbfcddc589917cc | failed 1
+OK  lz12-f4-red-noctldrift: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 01523037b5e8a334 | failed 2
+OK  lz12-f4-red-noewmasync: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 1ee061b3e0f2c1a9 | failed 2
+OK  lz12-f4-red-nolegconf: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf fc981f35f03d3b11 | failed 2
+OK  lz12-f4-red-nolivebind: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 47cc9c783f77355f | failed 2
+OK  lz12-f4-red-nolivedist: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf ec36802b19f8e987 | failed 2
+OK  lz12-f4-red-nomarksync: exit 1 | LAUNCHER R4 FINDINGS E2E: 22 ok / 7 failed | elf 38f18b5b8d697209 | failed 7
+OK  lz12-f4-red-nopinnablereg: exit 1 | LAUNCHER R4 FINDINGS E2E: 25 ok / 4 failed | elf f1383dee438f5a99 | failed 4
+OK  lz12-f4-red-norefreshauth: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf c1e8fe6bdbe09e58 | failed 2
+OK  lz12-f5-green-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f5-green-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f5-red-noewmaband: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf 21b9ac36cb3354a3 | failed 2
+OK  lz12-f5-red-noewmaeq: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | elf 0a52214df80546ea | failed 4
+OK  lz12-f5-red-noewmareach: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf da8821fd13eb718a | failed 2
+OK  lz12-f5-red-nohalfresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | elf dc573d8a0dc97336 | failed 1
+OK  lz12-f5-red-noresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | elf e7952a1211d0f69f | failed 3
+OK  lz12-f5-red-nostatus: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | elf 7c4add706b727988 | failed 1
+OK  lz12-f5-red-noumlive: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | elf fb8f183526f60ad8 | failed 3
+OK  lz12-f5-red-noummkt: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf 397f28d0c3d410df | failed 2
   lz12-f5-red-noumstatus: survives this suite (by design, see SURVIVE_OK); killed by lz12-f6-red-noumstatus: True
-OK  lz12-f5-red-noumstatus: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf 057b95bc43ef44d2 | failed 0
-OK  lz12-f5-red-nounverifymark: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | elf 1af87323d13bfc46 | failed 4
-OK  lz12-f6-green-1: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f6-green-2: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f6-red-noactage: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 1 failed | elf c56f3b646c6a5951 | failed 1
-OK  lz12-f6-red-noactceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | elf b6582836f5bda135 | failed 2
-OK  lz12-f6-red-noageexact: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf d78a0858b767f669 | failed 1
-OK  lz12-f6-red-noconffloor: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf ae40fed7d1a4521f | failed 1
-OK  lz12-f6-red-noewmasync: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | elf 7ede3b86d5615991 | failed 3
-OK  lz12-f6-red-noresheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | elf 949dc2b085c5cd8f | failed 2
-OK  lz12-f6-red-nospotheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf adf421870e610d9c | failed 1
-OK  lz12-f6-red-noumage: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | elf 110808d35f228a1a | failed 3
-OK  lz12-f6-red-noumceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf 4152c29415ad1f48 | failed 1
-OK  lz12-f6-red-noumheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf dd44e0658876d0b3 | failed 1
-OK  lz12-f6-red-noumstatus: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf 057b95bc43ef44d2 | failed 1
-OK  lz12-f6-red-umagetight: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | elf 85e70552323a0af3 | failed 2
-OK  lz12-f7-green-1: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f7-green-2: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f7-red-noewmaband: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 6157d86d6fc9eae6 | failed 2
-OK  lz12-f7-red-noewmaeq: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 060264df2bf81ddf | failed 2
-OK  lz12-f7-red-noewmasync: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 7ede3b86d5615991 | failed 2
-OK  lz12-f7-red-noumdeviation: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf da7f5eeb4aa80b54 | failed 2
-OK  lz12-f7-red-noumfeedkey: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | elf ff02f147fb37acdf | failed 1
-OK  lz12-f7-red-noumquote: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | elf 131c9a8b8639da14 | failed 1
-OK  lz12-f8-green-1: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f8-green-2: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-f8-red-bandloose: exit 1 | LAUNCHER R8 FINDINGS E2E: 10 ok / 1 failed | elf 9750236d0225557f | failed 1
-OK  lz12-f8-red-bandtight: exit 1 | LAUNCHER R8 FINDINGS E2E: 10 ok / 1 failed | elf c8442f9a738f8412 | failed 1
-OK  lz12-f8-red-noumdeviation: exit 1 | LAUNCHER R8 FINDINGS E2E: 6 ok / 5 failed | elf da7f5eeb4aa80b54 | failed 5
-OK  lz12-f8-red-umdevr7: exit 1 | LAUNCHER R8 FINDINGS E2E: 6 ok / 5 failed | elf 95d015c3009e0cd2 | failed 5
-OK  lz12-fund-green-1: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-fund-green-2: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-gate-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-gate-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-gate-red-nogatepin: exit 1 | BETAGATE E2E: 69 ok / 2 failed | elf b6c0920be9283d44 | failed 2
-OK  lz12-green-2: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf a8c117e212ab208f | failed 0
-OK  lz12-lr-green-1: exit 0 | LAUNCHER-RELAY E2E: 76 ok / 0 failed | elf a8c117e212ab208f relay 1269e52b5f5ee1e4 | failed 0
-OK  lz12-lr-green-2: exit 0 | LAUNCHER-RELAY E2E: 76 ok / 0 failed | elf a8c117e212ab208f relay 1269e52b5f5ee1e4 | failed 0
-  lz12-lr-red-idauthoneclass: also failing ['RA0', 'RA1', 'RA3', 'RA4', 'RD0c2', 'RG0', 'RH0', 'RH1n', 'RT0', 'RT1', 'RU2n', 'RU3', 'RU4', 'RU5', 'RU6', 'RU7n', 'RU8']
-OK  lz12-lr-red-idauthoneclass: exit 1 | LAUNCHER-RELAY E2E: 58 ok / 18 failed | elf 7552b4fc331c0c16 relay 1269e52b5f5ee1e4 | failed 18
-OK  lz12-lr-red-launchstaleboth: exit 1 | LAUNCHER-RELAY E2E: 65 ok / 2 failed (fatal) | elf d2c08713e1d9cdaf relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-noewmareach: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 3a5ae6a62eec0b74 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-norelayageexact: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 81b0984537a289e5 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-norelayconffloor: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf eece9826ed04cefa relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-norelaypyth: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 859415e16d57d7f7 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-norelayregistry: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 8c2a3b9a6a1faa07 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-norelaysync: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf de53228f11210c67 relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-norelayterms: exit 1 | LAUNCHER-RELAY E2E: 66 ok / 10 failed | elf 70b4f1293c917bf3 relay 1269e52b5f5ee1e4 | failed 10
-OK  lz12-lr-red-norelayversion: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 0bec5ac5e41b6e5d relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-noresolution: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 4a29e8f87a1b7c84 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-nostalebound: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 971555fdbf073641 relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-nostalehalf: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf f396d6044608b22f relay 1269e52b5f5ee1e4 | failed 1
-  lz12-lr-red-nostorebump: also failing ['RA0', 'RA1', 'RA3', 'RA4', 'RD0c2', 'RG0', 'RH0', 'RH1n', 'RT0', 'RT1', 'RU2n', 'RU3', 'RU4', 'RU5', 'RU6', 'RU7n', 'RU8']
-OK  lz12-lr-red-nostorebump: exit 1 | LAUNCHER-RELAY E2E: 58 ok / 18 failed | elf 7fdf22e5146419b1 relay 1269e52b5f5ee1e4 | failed 18
-OK  lz12-lr-red-noumage: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 110808d35f228a1a relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-noumclass: exit 1 | LAUNCHER-RELAY E2E: 53 ok / 22 failed | elf 740b11301701faea relay 1269e52b5f5ee1e4 | failed 22
-OK  lz12-lr-red-noumdeviation: exit 1 | LAUNCHER-RELAY E2E: 64 ok / 11 failed | elf da7f5eeb4aa80b54 relay 1269e52b5f5ee1e4 | failed 11
-OK  lz12-lr-red-relayage150: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 5 failed (fatal) | elf f1a17671d87bea56 relay 1269e52b5f5ee1e4 | failed 4
-OK  lz12-lr-red-relayagenocap: exit 1 | LAUNCHER-RELAY E2E: 73 ok / 3 failed | elf affe7fbd2e081460 relay 1269e52b5f5ee1e4 | failed 3
-OK  lz12-lr-red-rev: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 7be44d61c484487b relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-umagelt: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf d3c0caddc0d3687a relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-umageminus1: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 753f0d341d3e2257 relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-umagenograce: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 5 failed | elf 5382f773aad9d4a2 relay 1269e52b5f5ee1e4 | failed 5
-OK  lz12-lr-red-umageplus1: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 87557bc1fec38c68 relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-umageplus5: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 5e1ecb3913348f75 relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-umdevr7: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 95d015c3009e0cd2 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-umgapstrips: exit 1 | LAUNCHER-RELAY E2E: 65 ok / 11 failed | elf fdfaf41e558e4dae relay 1269e52b5f5ee1e4 | failed 11
-OK  lz12-lr-red-umgrace300: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 20e58ed6e2c928f9 relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-umnounreadable: exit 1 | LAUNCHER-RELAY E2E: 65 ok / 10 failed | elf 846ae73c320a5e84 relay 1269e52b5f5ee1e4 | failed 10
-OK  lz12-lr-red-umrelaygraceold: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 5 failed | elf 94b6553107777b11 relay 1269e52b5f5ee1e4 | failed 5
-OK  lz12-lr-red-umrelayholdms: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 75e3657004c12cb5 relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-umrelaynohold: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 5 failed | elf c2c2e4380bc3e576 relay 1269e52b5f5ee1e4 | failed 5
-OK  lz12-lr-red-urbadstrips: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 6 failed | elf d6bd2285541b03a6 relay 1269e52b5f5ee1e4 | failed 6
-OK  lz12-lr-red-urgrace2x: exit 1 | LAUNCHER-RELAY E2E: 73 ok / 3 failed | elf 957a9e641579dbdf relay 1269e52b5f5ee1e4 | failed 3
-OK  lz12-lr-red-urgrace5s: exit 1 | LAUNCHER-RELAY E2E: 73 ok / 3 failed | elf 544fc7f288e91cf3 relay 1269e52b5f5ee1e4 | failed 3
-OK  lz12-lr-red-urgracege: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 76022936c69972a8 relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-urhaltlast: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf e462a8ae6250bdab relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-lr-red-urnograce: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 6 failed | elf c229927ccea4e50f relay 1269e52b5f5ee1e4 | failed 6
-OK  lz12-lr-red-urnohalt: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 5 failed | elf 2d582bc3eb060268 relay 1269e52b5f5ee1e4 | failed 5
-OK  lz12-lr-red-urnopin: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 97a3a9b973d4d069 relay 1269e52b5f5ee1e4 | failed 2
-OK  lz12-lr-red-urnostale: exit 1 | LAUNCHER-RELAY E2E: 73 ok / 3 failed | elf 86c61fcc6528cb24 relay 1269e52b5f5ee1e4 | failed 3
-OK  lz12-lr-red-urscalerevert: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf f2b7fc76f77861ab relay 1269e52b5f5ee1e4 | failed 1
-OK  lz12-red-nobindauth: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf 16aa9fb654ab24c2 | failed 1
-OK  lz12-red-nobufpin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | elf 1bf718b2fde0e391 | failed 1
-OK  lz12-red-nodrip: exit 1 | LAUNCHER E2E: 108 ok / 5 failed | elf fc7d280bed543f8c | failed 3
-OK  lz12-red-nodripcap: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 4a4029913710caeb | failed 2
-OK  lz12-red-nodripfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 99e31c0c4c671957 | failed 1
-OK  lz12-red-nodripsteps: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 56c164267c6d4fc7 | failed 1
-OK  lz12-red-noescrow: exit 1 | LAUNCHER E2E: 105 ok / 8 failed | elf cc77e3b9e47420a5 | failed 5
-OK  lz12-red-noexeccheck: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 63be45281dde2289 | failed 1
-OK  lz12-red-nofidpin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf 18aa26e495072283 | failed 2
-OK  lz12-red-noinitauth: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 510e857e8421de89 | failed 1
-OK  lz12-red-nolegtype: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf 5fe2c761c97246ec | failed 2
-OK  lz12-red-nolivebind: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 4df2bae3aece77f0 | failed 1
-OK  lz12-red-nolivedist: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf b227bc046350a8a6 | failed 2
-OK  lz12-red-nolockupfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf d361f8d0da373a34 | failed 1
-OK  lz12-red-nolppin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf 68986e60a829ff9b | failed 2
-OK  lz12-red-nooraclepin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | elf 5ab5085441c45731 | failed 1
-OK  lz12-red-nooracleterms: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | elf 9ce4b7725781739b | failed 4
-OK  lz12-red-nopinnableleg: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 44a8825ddf16ee0f | failed 1
-OK  lz12-red-nopushpda: exit 1 | LAUNCHER E2E: 33 ok / 4 failed (fatal) | elf 0f4e0458c4096f76 | failed 3
-OK  lz12-red-noquotepin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf b18e7a6ab16d3eab | failed 2
-OK  lz12-red-noregistry: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf adb7b0fe90e15e66 | failed 2
-OK  lz12-red-noretire: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 69c6e798de122f96 | failed 3
-OK  lz12-red-noskip: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 34899388812a1266 | failed 3
-OK  lz12-red-nostillvalid: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 896b880e58d56d19 | failed 3
-OK  lz12-red-noterminallp: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 15cb756725910d58 | failed 1
-OK  lz12-red-novaultcap: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 79b575f04e6e7ac4 | failed 1
-OK  lz12-red-novaultlockup: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 49b8051d533d432e | failed 1
-OK  lz12-red-novaultpin: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 5891d345b1a21d40 | failed 1
-OK  lz12-red-noversion: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf b93dcef48c9e0f73 | failed 1
-OK  lz12-red-stub: exit 1 | LAUNCHER E2E: 91 ok / 22 failed | elf cd33b6c1cb47980b | failed 12
-224 runs, 0 expected runs missing, 0 bad
+OK  lz12-f5-red-noumstatus: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf fbe9c2adf2c22ab3 | failed 0
+OK  lz12-f5-red-nounverifymark: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | elf 51fb1b472f4d51b9 | failed 4
+OK  lz12-f6-green-1: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f6-green-2: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f6-red-noactage: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 1 failed | elf baf6f6c6be83cce0 | failed 1
+OK  lz12-f6-red-noactceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | elf 50e97be385eca688 | failed 2
+OK  lz12-f6-red-noageexact: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf 826fd12dc963ff24 | failed 1
+OK  lz12-f6-red-noconffloor: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf ce708403221051fa | failed 1
+OK  lz12-f6-red-noewmasync: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | elf 1ee061b3e0f2c1a9 | failed 3
+OK  lz12-f6-red-noresheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | elf f8b68e11343719b4 | failed 2
+OK  lz12-f6-red-nospotheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf 5584e29b2eca8234 | failed 1
+OK  lz12-f6-red-noumage: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | elf a92c1030c90a6b41 | failed 3
+OK  lz12-f6-red-noumceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf e27f0dc9be14b062 | failed 1
+OK  lz12-f6-red-noumheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf 16d0d79ad806fcfe | failed 1
+OK  lz12-f6-red-noumstatus: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf fbe9c2adf2c22ab3 | failed 1
+OK  lz12-f6-red-umagetight: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | elf 965f06109662ab30 | failed 2
+OK  lz12-f7-green-1: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f7-green-2: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f7-red-noewmaband: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 21b9ac36cb3354a3 | failed 2
+OK  lz12-f7-red-noewmaeq: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 0a52214df80546ea | failed 2
+OK  lz12-f7-red-noewmasync: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 1ee061b3e0f2c1a9 | failed 2
+OK  lz12-f7-red-noumdeviation: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 0cc05bec29461f24 | failed 2
+OK  lz12-f7-red-noumfeedkey: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | elf 4fff206be65c4cf6 | failed 1
+OK  lz12-f7-red-noumquote: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | elf cc5cdae18219f18a | failed 1
+OK  lz12-f8-green-1: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f8-green-2: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-f8-red-bandloose: exit 1 | LAUNCHER R8 FINDINGS E2E: 10 ok / 1 failed | elf cbcd1790de052e7f | failed 1
+OK  lz12-f8-red-bandtight: exit 1 | LAUNCHER R8 FINDINGS E2E: 10 ok / 1 failed | elf 1e42294f9b43ee6a | failed 1
+OK  lz12-f8-red-noumdeviation: exit 1 | LAUNCHER R8 FINDINGS E2E: 6 ok / 5 failed | elf 0cc05bec29461f24 | failed 5
+OK  lz12-f8-red-umdevr7: exit 1 | LAUNCHER R8 FINDINGS E2E: 6 ok / 5 failed | elf 91c0bd2146a1b6a7 | failed 5
+OK  lz12-fund-green-1: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-fund-green-2: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-gate-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-gate-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-gate-red-nogatepin: exit 1 | BETAGATE E2E: 69 ok / 2 failed | elf 4505960c0bf9173a | failed 2
+OK  lz12-green-1: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-green-2: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf 1bbfcddc589917cc | failed 0
+OK  lz12-lr-green-1: exit 0 | LAUNCHER-RELAY E2E: 77 ok / 0 failed | elf 1bbfcddc589917cc relay 9411878ff1805b7c | failed 0
+OK  lz12-lr-green-2: exit 0 | LAUNCHER-RELAY E2E: 77 ok / 0 failed | elf 1bbfcddc589917cc relay 9411878ff1805b7c | failed 0
+OK  lz12-lr-red-actstaleboth: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf cff67a3dd4b6ef22 relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-idauthoneclass: exit 1 | LAUNCHER-RELAY E2E: 25 ok / 2 failed (fatal) | elf 74f2b3010c95e3ff relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-launchstaleboth: exit 1 | LAUNCHER-RELAY E2E: 66 ok / 2 failed (fatal) | elf c90c329db01e4086 relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-noewmareach: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf da8821fd13eb718a relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-norelayageexact: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf f09a535c008bc826 relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-norelayconffloor: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf 11b7e56a031e51d7 relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-norelaypyth: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf cc3639ebc93f9667 relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-norelayregistry: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf c2d12a4adafe255c relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-norelaysync: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf 33d31770036947ba relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-norelayterms: exit 1 | LAUNCHER-RELAY E2E: 67 ok / 10 failed | elf 6ebfb8c7f32ffcba relay 9411878ff1805b7c | failed 10
+OK  lz12-lr-red-norelayversion: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf aeacfce1f46b8fdb relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-noresolution: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf e7952a1211d0f69f relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-nostalebound: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf b5ba35454d0023c4 relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-nostalehalf: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf dbf5b56ac2cb54ec relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-nostorebump: exit 1 | LAUNCHER-RELAY E2E: 25 ok / 2 failed (fatal) | elf 0fb5bac246c399ff relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-noumage: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf a92c1030c90a6b41 relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-noumclass: exit 1 | LAUNCHER-RELAY E2E: 54 ok / 22 failed | elf 9dcfc9f0224610cf relay 9411878ff1805b7c | failed 22
+OK  lz12-lr-red-noumdeviation: exit 1 | LAUNCHER-RELAY E2E: 65 ok / 11 failed | elf 0cc05bec29461f24 relay 9411878ff1805b7c | failed 11
+OK  lz12-lr-red-relayage150: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 5 failed (fatal) | elf e516a0c188acf6e7 relay 9411878ff1805b7c | failed 4
+OK  lz12-lr-red-relayagenocap: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 3 failed | elf 1078f63e1300d84b relay 9411878ff1805b7c | failed 3
+OK  lz12-lr-red-rev: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf 7be44d61c484487b relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-umagelt: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf dc0415033f3d63ee relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-umageminus1: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf fb7631c24db47d4d relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-umagenograce: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 5 failed | elf 9fdcdb09f51d0905 relay 9411878ff1805b7c | failed 5
+OK  lz12-lr-red-umageplus1: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf 8a3ef6a4c2e9631e relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-umageplus5: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf 5e9ccde55446b17f relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-umdevr7: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf 91c0bd2146a1b6a7 relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-umgapstrips: exit 1 | LAUNCHER-RELAY E2E: 66 ok / 11 failed | elf 12e5a362f006e46f relay 9411878ff1805b7c | failed 11
+OK  lz12-lr-red-umgrace300: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf 9ffd564afe3e51af relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-umnounreadable: exit 1 | LAUNCHER-RELAY E2E: 66 ok / 10 failed | elf 7c4747377cc15b64 relay 9411878ff1805b7c | failed 10
+OK  lz12-lr-red-umrelaygraceold: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 5 failed | elf 351ea89ef5717c17 relay 9411878ff1805b7c | failed 5
+OK  lz12-lr-red-umrelayholdms: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf bf377938902c1208 relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-umrelaynohold: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 5 failed | elf fb824d21aa9de163 relay 9411878ff1805b7c | failed 5
+OK  lz12-lr-red-urbadstrips: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 6 failed | elf dc0746e1b627da76 relay 9411878ff1805b7c | failed 6
+OK  lz12-lr-red-urgrace2x: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 3 failed | elf 1e49c0dd0f8378f2 relay 9411878ff1805b7c | failed 3
+OK  lz12-lr-red-urgrace5s: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 3 failed | elf f037773db3c46bad relay 9411878ff1805b7c | failed 3
+OK  lz12-lr-red-urgracege: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf 7770b471835f349d relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-urhaltlast: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf 71be6588d284b2b7 relay 9411878ff1805b7c | failed 1
+OK  lz12-lr-red-urnograce: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 6 failed | elf f171ea76babe49e5 relay 9411878ff1805b7c | failed 6
+OK  lz12-lr-red-urnohalt: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 5 failed | elf fb3b5b1f9ff95a37 relay 9411878ff1805b7c | failed 5
+OK  lz12-lr-red-urnopin: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 2 failed | elf ac80775790c8dea7 relay 9411878ff1805b7c | failed 2
+OK  lz12-lr-red-urnostale: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 3 failed | elf 1536ef7819069522 relay 9411878ff1805b7c | failed 3
+OK  lz12-lr-red-urscalerevert: exit 1 | LAUNCHER-RELAY E2E: 76 ok / 1 failed | elf 4ca90f0285dd7eb8 relay 9411878ff1805b7c | failed 1
+OK  lz12-red-nobindauth: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf a735c33b83a20de3 | failed 1
+OK  lz12-red-nobufpin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | elf 012eee57f79c4c37 | failed 1
+OK  lz12-red-nodrip: exit 1 | LAUNCHER E2E: 108 ok / 5 failed | elf 9711f39351820ae9 | failed 3
+OK  lz12-red-nodripcap: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 06ed4ae40ee20e2c | failed 2
+OK  lz12-red-nodripfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf aec2f98b2e609337 | failed 1
+OK  lz12-red-nodripsteps: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 862eb086160981af | failed 1
+OK  lz12-red-noescrow: exit 1 | LAUNCHER E2E: 105 ok / 8 failed | elf 5505377a3fd0bc6f | failed 5
+OK  lz12-red-noexeccheck: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 4e51e2302b8c21e0 | failed 1
+OK  lz12-red-nofidpin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf a15d19d43bbc369e | failed 2
+OK  lz12-red-noinitauth: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 8cf3b0f8dc861e12 | failed 1
+OK  lz12-red-nolegtype: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf d3b0c3901e3ed37a | failed 2
+OK  lz12-red-nolivebind: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 47cc9c783f77355f | failed 1
+OK  lz12-red-nolivedist: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf ec36802b19f8e987 | failed 2
+OK  lz12-red-nolockupfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 226c506e3a1ade2e | failed 1
+OK  lz12-red-nolppin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf ab40c8c083472355 | failed 2
+OK  lz12-red-nooraclepin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | elf af14d17a863829f9 | failed 1
+OK  lz12-red-nooracleterms: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | elf e84a39647b7bb1f3 | failed 4
+OK  lz12-red-nopinnableleg: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf d26e23c344f602b2 | failed 1
+OK  lz12-red-nopushpda: exit 1 | LAUNCHER E2E: 33 ok / 4 failed (fatal) | elf 6758bf7443bd04c2 | failed 3
+OK  lz12-red-noquotepin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf df9a949724f19b4e | failed 2
+OK  lz12-red-noregistry: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf e2ad66f81a4139a0 | failed 2
+OK  lz12-red-noretire: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf d476da781b44d720 | failed 3
+OK  lz12-red-noskip: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf e8397f1683cbb1c2 | failed 3
+OK  lz12-red-nostillvalid: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 591fc0c6b82e72c1 | failed 3
+OK  lz12-red-noterminallp: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf fb35b4b2b9b72131 | failed 1
+OK  lz12-red-novaultcap: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf d19d4cb951a9cd96 | failed 1
+OK  lz12-red-novaultlockup: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf a6b4f5a21eb40285 | failed 1
+OK  lz12-red-novaultpin: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 03e4fba6afd38e17 | failed 1
+OK  lz12-red-noversion: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf a96953ea23069ff8 | failed 1
+OK  lz12-red-stub: exit 1 | LAUNCHER E2E: 91 ok / 22 failed | elf c92d013159a0f1c2 | failed 12
+257 runs, 0 expected runs missing, 0 bad

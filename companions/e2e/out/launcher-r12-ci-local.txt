@@ -1,15 +1,22 @@
-# launcher r12 local CI (lane lean-launcher-fix12, ci-local.sh = companions.yml steps + lake build --wfail) on launcher-fix12 f412f263
-build-companions rc 0 04:29:35
-build-wfail rc 0 04:29:36
-axioms rc 0 04:29:37
-check-elf rc 0 04:30:22
-check-ltv-elf rc 0 04:30:36
-check-btranche-elf rc 0 04:31:00
-check-feedrelay-elf rc 0 04:31:47
-check-risk-elf rc 0 04:35:07
-check-identity-rule rc 0 04:35:11
-identity-mutants rc 0 04:36:03
-feedrelay-sim rc 0 04:37:42
-earn-tranche rc 0 04:38:04
-core-elf rc 0 04:48:13
+# launcher r12c / BufferTranche r12c local CI (lane lean-launcher-fix12, ci-local.sh = companions.yml steps + lake build --wfail) on launcher-fix12 rebased onto main 34ae5ac9 (relay pin 9411878f), run 16 Dec 10:14-10:34Z
+build-companions rc 0 10:14:55
+build-wfail rc 0 10:14:55
+axioms rc 0 10:14:57
+check-elf rc 0 10:15:40
+check-ltv-elf rc 0 10:15:54
+check-btranche-elf rc 0 10:16:18
+check-feedrelay-elf rc 0 10:17:13
+check-risk-elf rc 0 10:20:36
+check-identity-rule rc 0 10:20:41
+identity-mutants rc 0 10:21:51
+feedrelay-sim rc 0 10:24:45
+earn-tranche rc 0 10:25:08
+core-elf rc 0 10:34:02
 ALL DONE
+axioms OK: 509 theorems, standard axioms only
+build/percolator_launcher.so: OK
+build/percolator_buffer_tranche_v6.so: OK
+OK   evidence e2e/out/btranche-r12-summary-a.txt names v6 ELF 741c73103388e819
+OK   evidence e2e/out/btranche-r12-summary-b.txt names v6 ELF 741c73103388e819
+# after the last doc-only edit (Launcher header proof count, FeedRelay line citations; Variants regenerated): lake build --wfail Companions rc 0; ci/axioms.sh rc 0 (axioms OK: 509 theorems, standard axioms only); check-elf rc 0 (build/percolator_launcher.so: OK); check-btranche-elf rc 0 (build/percolator_buffer_tranche_v6.so: OK)
+# rebased onto main b3105849 (custody v7.1 doc/claim only): lake build --wfail Companions rc 0; axioms OK: 509 theorems (Launcher 91); check-elf / check-btranche-elf / check-feedrelay-elf rc 0 (1bbfcddc / 741c7310 / 9411878f unchanged)

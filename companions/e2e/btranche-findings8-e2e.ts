@@ -13,6 +13,14 @@
  *   BT14  a launcher cfg with an older version byte (simulated post-upgrade state): refused (kills verifiedNow without checkCfg).
  *   BT17  [RED on BufferTranche 269bf314] (lane fix12, council lean-launcher-r12 #1) a verified market whose oracleAuth moved to the creator's
  *         wallet (dex / marketId unchanged): refused badRecord (kills verifiedNow without the identity check).
+ *   BT18  [RED on 269bf314] (lane fix12, council lean-buffertranche-r6 #1, the council's re-create): the creator closes the empty verified
+ *         market (ms 316), re-creates the SAME address with his wallet as oracleAuth and a buf_pool PDA at a non-canonical bump as
+ *         bufferAuth, opens that IM pool (new marketId) and runs InitTranche with the old record: refused badRecord 1066 (verifiedNow identity).
+ *   BT18b [RED on 269bf314] the same re-create with oracleAuth = the record's own oracle PDA (only marketId differs): refused badRecord.
+ *   BT19  [RED on 269bf314] an honest launch whose bufferAuth is a NON-canonical buf_pool PDA (LaunchMarket and IM take the bump from ix
+ *         data): verified, but InitTranche refused badPool 1065 (requireCanonicalBufPool).
+ *   BT20  [RED with the reviewed client] a tranche on a genuine market, then the market is closed and re-created with the creator's
+ *         wallet as oracle: verifyTranche (client) reports no problem before and an identity problem after.
  *   BT13  [RED] relay class (FeedRelay mode 1): a HALTED relay (source in band) is unreadable: InitTranche refused (1b06a870: lands);
  *         BT13c control: the same unhalted lands.
  *   BT10a-d (r10 #4) one row per requireNonDup check of accounts 15-18 (lcfg = record, oc = lcfg, f0 = oc, f1 = f0): each refused 109.
@@ -41,6 +49,8 @@ import {
   quoteStakerDeposit, stakerDeposit, stakerQuoteOf, juniorKept, noticeExpiryOf,
 } from "../client/btranche.js";
 import { trancheVerifyAccounts } from "../client/btranche.js";
+import * as btClientR11 from "./legacy/btranche-client-r11.js"; // r12: F12_REVIEWED=1 runs BT20 with the reviewed client
+import { createMarket, updateOracle, closeAccount } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { LAUNCHER_CFG_SIZE_V7, FEED_REGISTRY_SIZE, initLauncher, registerFeed, activate } from "../client/launcher.js";
 import { MOCK_PUSH } from "./btranche-world.js";
 import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, setHalt, deriveRelayPda, initRoot, registerSource } from "../client/feedrelay.js";
@@ -355,6 +365,70 @@ async function main() {
     await writeFeed(PRICE0); const e = await tryInitM(L, c); const m = parseMarket(await acct(L.mkt));
     check("BT17.verified-now-identity-oracleauth-refused", !j.error && (await verifiedByte(L.rec)) !== 0 && m.oracleAuth.equals(c.publicKey) && e !== null && codeOf(e) === `refused ${BERR.badRecord}`,
       `verified market (record.verified ${await verifiedByte(L.rec)}); market oracleAuth ${auth0.toBase58().slice(0, 8)}… -> the creator's wallet (surfnet_setAccount ${j.error ? "FAILED" : "ok"}), mark in band: InitTranche ${codeOf(e)} (want refused ${BERR.badRecord}: not the market the label was granted to)`); }
+  { // BT18 / BT19 / BT20 (lane lean-launcher-fix12, council lean-buffertranche-r6 #1): the tranche binds the market INSTANCE and its canonical pool
+    const verifyX = process.env.F12_REVIEWED === "1" ? btClientR11.verifyTranche : verifyTranche;
+    const nonCanon = (mkt: PublicKey) => { const [canon, cb] = deriveInsPool(IM, mkt, 0n, 0n, 1); const seeds = [Buffer.from("buf_pool"), mkt.toBuffer(), Buffer.alloc(8)];
+      for (let b = cb - 1; b >= 0; b--) { try { return { pool: PublicKey.createProgramAddressSync([...seeds, Buffer.from([b])], IM), bump: b, canon, cb }; } catch { /* on curve */ } }
+      throw new Error("no non-canonical bump"); };
+    const initPoolAt = async (mkt: PublicKey, pool: PublicKey, bump: number) => { const ip0 = insInitPool(IM, { payer: funder.publicKey, market: mkt, dex: DEX, quoteMint: MINT, percolatorProgram: P, cooldownSlots: 0n, withdrawDelaySlots: 0n, poolKind: 1 });
+      const d = Buffer.from(ip0.data); d.writeUInt8(bump, 1);
+      return attemptRaw([new TransactionInstruction({ programId: IM, keys: ip0.keys.map((k, i) => (i === 0 ? { ...k, pubkey: pool } : k)), data: d })], []); };
+    /** a verified adapter market (base PFEED); `ms`: maxStaleness; `nonCanonical`: bufferAuth = the next lower off-curve buf_pool bump */
+    const launchX = async (creator: Keypair, o: { ms?: bigint; nonCanonical?: boolean } = {}) => {
+      await writeFeed(PRICE0);
+      const rec = await newProgAcct(LP, MARKET_RECORD_SIZE), mkt = await newProgAcct(P, MARKET_SIZE), adp = Keypair.generate();
+      const [split, bump] = deriveSplitPda(LP, rec.kp.publicKey); const nc = nonCanon(mkt.kp.publicKey);
+      const pool = o.nonCanonical ? nc.pool : nc.canon, bufBump = o.nonCanonical ? nc.bump : nc.cb; const [oracleAuth, oracleBump] = deriveOracleAuth(OA, adp.publicKey);
+      await sendRaw([rec.ix, mkt.ix, launchMarket(LP, { cfg: lcfg.cfg, record: rec.kp.publicKey, creator: creator.publicKey, percolator: P, dex: DEX, market: mkt.kp.publicKey, mint: MINT,
+        oracleAuth, splitPda: split, bump, bufBump, params: { ...LPARAMS, maxStaleness: o.ms ?? LPARAMS.maxStaleness, bufferAuth: pool }, oracleCfg: adp.publicKey, oracleBump, oracleClass: 0 })], [rec.kp, mkt.kp, creator]);
+      const pe = await initPoolAt(mkt.kp.publicKey, pool, bufBump); if (pe !== null) throw new Error(`IM InitPool at bump ${bufBump}: ${pe}`);
+      await writeFeed(PRICE0);
+      await sendRaw([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: adp.publicKey, lamports: await rentFor(ADAPTER_CFG_SIZE), space: ADAPTER_CFG_SIZE, programId: OA }),
+        adapterInit(OA, { cfg: adp.publicKey, payer: funder.publicKey, percolator: P, market: mkt.kp.publicKey, feed: PFEED, feedType: FEED_TYPE, maxFeedAge: V7_MAX_FEED_AGE, maxConfBps: V7_MAX_CONF_BPS, fundingBpsPerStep: 0n, feedId: FEED_ID }),
+        activate(LP, { cfg: lcfg.cfg, record: rec.kp.publicKey, market: mkt.kp.publicKey, adapterCfg: adp.publicKey, bufPool: pool, registry: lcfg.registry, legs: [{ feed: PFEED, idx: 0 }] })], [adp]);
+      return { rec: rec.kp.publicKey, mkt: mkt.kp.publicKey, mktKp: mkt.kp, pool, adp: adp.publicKey, bufBump, cb: nc.cb, canon: nc.canon, oracleAuth };
+    };
+    type X = Awaited<ReturnType<typeof launchX>>;
+    /** one permissionless tx once the oracle is stale: StartWindDown, ResolveMarket, CloseAccount (the market account is deleted) */
+    const kill = async (x: X) => { const m = parseMarket(await acct(x.mkt)); await waitSlot(m.lastOracleSlot + m.maxStaleness + 3n);
+      const e = await attemptRaw([startWindDown(P, { market: x.mkt }), resolveMarket(P, { dex: DEX, market: x.mkt }), closeAccount(P, { account: x.mkt, authority: funder.publicKey, destination: funder.publicKey })], []);
+      return { e, gone: (await conn.getAccountInfo(x.mkt, "confirmed")) === null, marketId: m.marketId }; };
+    /** the creator re-creates the same address: oracleAuth = his wallet, bufferAuth = a non-canonical buf_pool PDA, that IM pool opened, mark set */
+    const recreate = async (x: X, c: Keypair, oa: PublicKey = c.publicKey) => { const nc = nonCanon(x.mkt);
+      const re = await attemptRaw([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: x.mkt, lamports: await rentFor(MARKET_SIZE), space: MARKET_SIZE, programId: P }),
+        createMarket(P, { dex: DEX, market: x.mkt, mint: MINT, oracleAuth: oa, params: { ...LPARAMS, maxStaleness: 316n, rewardRecipient: c.publicKey, bufferAuth: nc.pool } as any })], [x.mktKp]);
+      const pi = re === null ? await initPoolAt(x.mkt, nc.pool, nc.bump) : -2;
+      await waitSlot((await slotNow()) + 3n); await writeFeed(PRICE0);
+      const up = re === null && oa.equals(c.publicKey) ? await attemptRaw([updateOracle(P, { market: x.mkt, oracleAuth: c.publicKey, price: PRICE0 })], [c]) : re === null ? null : -2; await writeFeed(PRICE0);
+      const m = re === null ? parseMarket(await acct(x.mkt)) : null;
+      return { re, pi, up, pool: nc.pool, bump: nc.bump, marketId: m?.marketId, oracleAuth: (m as any)?.oracleAuth as PublicKey | undefined }; };
+    const expect = { percProg: P, imProg: IM, launcherProg: LP };
+    // BT19 first (no wait): honest launch at a non-canonical pool bump
+    { const c = await mkCreator(); const x = await launchX(c, { nonCanonical: true }); const e = await tryInitM({ rec: x.rec, mkt: x.mkt, pool: x.pool, adp: x.adp }, c);
+      check("BT19.noncanonical-buffer-pool-refused", (await verifiedByte(x.rec)) === 1 && x.bufBump < x.cb && e !== null && codeOf(e) === `refused ${BERR.badPool}`,
+        `honest launch with bufferAuth = buf_pool at bump ${x.bufBump} (canonical ${x.cb}): LaunchMarket + IM InitPool + Activate landed (record.verified ${await verifiedByte(x.rec)}); InitTranche ${codeOf(e)} (want refused ${BERR.badPool}: requireCanonicalBufPool)`); }
+    // BT18 + BT20: two ms-316 markets wait out the same staleness window
+    const c18 = await mkCreator(), c18b = await mkCreator(), c20 = await mkCreator();
+    const x18 = await launchX(c18, { ms: 316n }), x18b = await launchX(c18b, { ms: 316n }), x20 = await launchX(c20, { ms: 316n });
+    // BT20 part 1: a tranche on the genuine market (canonical pool), the client sees no problem
+    const tc = await newProgAcct(BT, CFG_SIZE); const [tPda] = deriveTranchePda(BT, tc.kp.publicKey); const tStg = await tokFor(tPda); const tIm = await newProgAcct(IM, MODULE_INS_RECEIPT_SIZE);
+    const it20 = await attemptRaw([tc.ix, tIm.ix, await initIx({ prog: BT, cfg: tc.kp.publicKey, percProg: P, imProg: IM, pool: x20.pool, market: x20.mkt, dex: DEX, mint: MINT, launcherProg: LP, record: x20.rec,
+      juniorOwner: c20.publicKey, staging: tStg, imReceipt: tIm.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })], [tc.kp, tIm.kp, c20]);
+    const p0 = it20 === null ? await verifyX(conn, BT, tc.kp.publicKey, expect) : ["InitTranche refused"];
+    const k18 = await kill(x18), k18b = await kill(x18b), k20 = await kill(x20);
+    { const r = await recreate(x18, c18); const e = await tryInitM({ rec: x18.rec, mkt: x18.mkt, pool: r.pool, adp: x18.adp }, c18);
+      check("BT18.recreated-wallet-oracle-market-refused", k18.e === null && k18.gone && r.re === null && r.pi === null && r.up === null && r.marketId !== undefined && r.marketId !== k18.marketId &&
+        !!r.oracleAuth && r.oracleAuth.equals(c18.publicKey) && (await verifiedByte(x18.rec)) !== 0 && e !== null && codeOf(e) === `refused ${BERR.badRecord}`,
+        `verified ms-316 market (marketId ${k18.marketId}) wound down + closed in one tx (${k18.e ?? "ok"}, deleted ${k18.gone}); re-created at the same address (${r.re ?? "ok"}): marketId ${r.marketId}, oracleAuth = creator wallet ${!!r.oracleAuth && r.oracleAuth.equals(c18.publicKey)}, IM pool at bump ${r.bump} (${r.pi ?? "ok"}), wallet UpdateOracle ${r.up ?? "ok"}; record.verified ${await verifiedByte(x18.rec)}; InitTranche with the old record ${codeOf(e)} (want refused ${BERR.badRecord}: verifiedNow identity)`); }
+    { // BT18b: the same re-create, but oracleAuth = the record's own oracle PDA (only the marketId differs): refused badRecord (verifiedNow marketId)
+      const r = await recreate(x18b, c18b, x18b.oracleAuth); const e = await tryInitM({ rec: x18b.rec, mkt: x18b.mkt, pool: r.pool, adp: x18b.adp }, c18b);
+      check("BT18b.recreated-own-oracle-pda-refused", k18b.e === null && k18b.gone && r.re === null && r.pi === null && r.marketId !== undefined && r.marketId !== k18b.marketId &&
+        !!r.oracleAuth && r.oracleAuth.equals(x18b.oracleAuth) && e !== null && codeOf(e) === `refused ${BERR.badRecord}`,
+        `verified market (marketId ${k18b.marketId}) closed (${k18b.e ?? "ok"}); re-created with oracleAuth = the record's oracle PDA (${r.re ?? "ok"}): marketId ${r.marketId}, IM pool bump ${r.bump} (${r.pi ?? "ok"}); InitTranche ${codeOf(e)} (want refused ${BERR.badRecord}: verifiedNow marketId)`); }
+    { const r = await recreate(x20, c20); const p1 = await verifyX(conn, BT, tc.kp.publicKey, expect);
+      check("BT20.client-verify-flags-recreated-market", it20 === null && p0.length === 0 && k20.e === null && k20.gone && r.re === null && p1.some((x) => /identity|re-created|canonical/.test(x)),
+        `tranche on the genuine market (InitTranche ${it20 ?? "ok"}): verifyTranche ${JSON.stringify(p0)} (want []); market closed (${k20.e ?? "ok"}) and re-created with the creator's wallet as oracle (${r.re ?? "ok"}): verifyTranche ${JSON.stringify(p1).slice(0, 300)} (want an identity problem)`); }
+  }
   { // BT14: a launcher cfg with an older version byte under this program id (the state an in-place upgrade leaves; simulated here by writing
     // the one byte, cfg @4): verifiedNow's checkCfg refuses it (kills verifiedNow without checkCfg)
     const c = await mkCreator(); const L = await launchA(c, false); const ver = await trancheVerifyAccounts(conn, L.rec);

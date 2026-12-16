@@ -262,3 +262,25 @@ cfg version 6 (layout unchanged). JuniorWithdraw: `requireNotice` on every non-F
 keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exitWindow`. DepositSenior: `requireNoLiveRelease`
 (1086, retired v3 code reused). `requireNotice`: `amount <= jPending`,
 `jUnlock > 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`. DepositSenior: `ix.len >= 25`, `minJunior` always checked.
+
+## 8. v6 r12 (council lean-buffertranche-r6: FAIL 6.5, one veto; owner patch by lane lean-launcher-fix12)
+
+### 8.1 InitTranche binds the market INSTANCE, not its address (r6 #1, VETO)
+- Attack (r6 repro A1-A8): the creator lets his empty verified market go stale; one permissionless tx winds it down, resolves and closes it.
+  He re-creates the same address with his wallet as oracleAuth (new marketId) and a buffer pool at a lower PDA bump (IM's InitPool takes
+  the bump from instruction data), then runs InitTranche with the old launcher record. v6 r11 accepted it: its own check
+  `pool.marketId == mkt.marketId` compares the market with the NEW pool, not with the record.
+- Fix: InitTranche calls the launcher r12 `verifiedNow`, which requires `Launcher.instanceBound`: the market is on the launcher's dex,
+  carries the record's marketId, and its oracleAuth is the record's oracle PDA (one definition, shared with Op 9 and Activate). Then
+  `requireCanonicalBufPool`: the pool is the market address's canonical `buf_pool` PDA (cooldown 0, delay 0). Rows: btranche-findings8
+  BT18 (the council's sequence, refused badRecord), BT18b (re-created with our own oracle PDA: only the marketId differs), BT19 (an
+  honest launch at a non-canonical pool bump: refused badPool). Mutants: Bt12VnNoIdentity, Bt12VnIdNoMarketId, Bt12VnIdNoAuth, Bt12NoCanonPool.
+- After InitTranche: a re-created market reads as not live to the tranche (`liveNav` / `marketGate` compare marketId with the pool), and
+  the client's `verifyTranche` reports the identity break (`trancheIdentityProblems`; BT20), so the staker quote fails closed.
+- Cost: a market launched with a non-canonical buffer bump can never get a tranche (our SDK always derives the canonical bump).
+
+### 8.2 Other r6 findings
+- r6 #2: every BufferTranche mutant is rebuilt from the synced head and the ELFs are kept with their sha256 (lane evidence/bt-mutants).
+  The two v6r7 mutants are retired: their site (InitTranche's own markLiveU) was replaced by verifiedNow in r8 (Bt8NoVerifiedNow, Bt9VnNoLive).
+- r6 #3: ci/check-btranche-elf.sh requires all 7 suites (main, f3-f8) GREEN in each committed summary.
+- r6 #4-#6: unchanged (exit-window band, wording, upstream note), not in this patch's scope.

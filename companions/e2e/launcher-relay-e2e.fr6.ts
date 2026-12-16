@@ -1,5 +1,6 @@
 /**
  * fr6 (lane lean-launcher-fix12, council lean-launcher-r12 #1, #6; supersedes fr5, every fr5 row carried unchanged):
+ *   A4c the honest relay-class Activate lands (named row: r12c Activate checks the identity, so identity mutants die here, 903).
  *   RI0 [RED on launcher 7be44d61] relay-class Activate records the relay PDA bump (record byte 7) and an honest relay label is kept by Op 9
  *        (identity intact; kills IdAuthOneClass / NoStoreBump on the relay class).
  *   RL0 control: a relay-class LaunchMarket at maxStaleness 300 lands (the r12 adapter-class floor; kills LaunchStaleBoth).
@@ -300,7 +301,11 @@ async function main() {
     await expectFail("A6.source-not-in-launcher-registry", [crank(RP, { cfg: W.RELAY, market: W.MKT, source: SRC, relayPda: W.relayPda, percolator: P }), actIx(W, W.RELAY, LCFG_EMPTY)], [],
       LERR.feedNotRegistered, "relay source registered in the relay root (InitRelay + crank land) but not in this launcher cfg's own registry (empty): relay crank + Activate");
   }
-  await send([actIx(M, M.RELAY)], []);
+  // A4c (fr6, lane fix12 r12c): the honest relay-class Activate is a named row (r12c Activate requires `instanceBound`, so an identity
+  // mutant is refused HERE, 903, before RI0; the rest of the suite needs this verified market, so a refusal ends the run after the row)
+  { const eA0 = await trySend([actIx(M, M.RELAY)], []); const m0 = eA0 ? /0x([0-9a-f]+)/i.exec(eA0) : null;
+    check("A4c.relay-activate-lands", eA0 === null, `honest relay-class [Activate] on the suite market M: ${eA0 === null ? "landed" : "refused " + (m0 ? parseInt(m0[1], 16) : eA0.slice(0, 80))}`);
+    if (eA0 !== null) throw new Error("A4c: the honest relay Activate was refused; every later row needs the verified relay market"); }
   const rA = parseMarketRecord(await acct(M.REC));
   check("A4.activated-relay-class", rA.verified === 2 && rA.adapterCfg.equals(M.RELAY), `record verified ${rA.verified} (2 = FeedRelay class; OracleAdapter class stays 1), oracle cfg ${rA.adapterCfg.toBase58().slice(0, 8)}…`);
   await expectFail("A4.activate-twice", [actIx(M, M.RELAY)], [], LERR.alreadyActive, "second Activate");
@@ -613,7 +618,7 @@ async function main() {
         + `extended at age ${kU.age} (holdDt + 316) ${codeOf(kU.e)} -> ${kU.v} (want 1097, 2); at age ${sU.age} ${codeOf(sU.e)} -> ${sU.v} (want ok, 0; bad run before the strip ${sU.age - 300n} slots >= 316)`);
       await writeSource(SRC, 100_000_000n); }
     // RA3 (control): Core's wind-down horizon. Past ms the market can be wound down by anyone (Op 14, permanent); once it is, the market is
-    // not ACTIVE and the 3-account Op 9 strips at once, whatever its age limit: the label never outlives the market.
+    // not ACTIVE and the 3-account Op 9 strips at once, whatever its age limit: strippable at once after the wind-down (r12: the exact guarantee, Launcher.lean header).
     { const { D, eA, vD } = await relayVerified(5n); const L = parseMarket(await acct(D.MKT)).lastOracleSlot;
       const rk = await op9F(D, async () => {}, L + MP.maxStaleness + 2n, true);
       const wd = await atFrozen(async () => [startWindDown(P, { market: D.MKT })]); const st = parseMarket(await acct(D.MKT)).status;
