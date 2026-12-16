@@ -1,0 +1,11 @@
+Build completed successfully (511 jobs).
+axioms OK: 217 RC theorems, standard axioms only
+killed      Rc8PadMin  [variant module: theorem padOk_bounds fails]
+OK RC v8 proof-killed mutants
+  opt cert     : CERTIFIED (validateOptProgram = true, 524 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 95312 B, 0 unverified peephole rewrites)
+  output       : build/risk_controller.so
+9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37  build/risk_controller.so
+   95312
+build/risk_controller.so: OK
+CI-LOCAL EXIT 0

@@ -137,9 +137,10 @@ def EVT_TOPUP  : UInt64 := 168 -- v8b Split top-up [atoms deposited, side 1 rxL 
 def PAD_MAX    : UInt64 := 5000
 /-- v8b (owner decisions PROD-016, PROD-018): the smallest stress σ. The LP lock covers Core's buyer requirement at the mark
     moved up by σ plus the loss of L* over a K move of σ. So 2000 bps gives every same-side exit a no-deposit window
-    (`CapitalV8.window_path`, any path, any exit order) while, since the LP's last gated action, the mark stays within +20% of
-    the lock mark AND the price move plus the funding the LP side has paid (Core's K move, SO:211-249) stays within 20% of the
-    lock mark. Funding uses up the same band as price (self-attack r4 A3-FUND); it is part of the promise, not covered beyond
+    (`CapitalV8.window_path`, any path, any exit order) while, since the last landed `lpCovers` check (an open or uncovered
+    fill, LpWithdraw src 0, a Drain of case 0/4; a case-3 or qty-0 Drain and a receiver LpWithdraw do not check it), the mark
+    stays within +20% of that lock mark AND the price move against the LP plus the net funding the LP side has paid (Core's K
+    move, SO:211-249) stays within 20% of the lock mark. Funding uses up the same band as price (self-attack r4 A3-FUND); it is part of the promise, not covered beyond
     it. Not covered: the one-atom per-settle rounding. At σ 20% (im 5%, fee 0.1%) the lock caps the LP's own exposure at
     3.83× its equity (`CapitalV8.lev_cap`). -/
 def PAD_MIN    : UInt64 := 2000

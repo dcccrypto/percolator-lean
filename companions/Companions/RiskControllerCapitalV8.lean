@@ -486,7 +486,8 @@ theorem band_20pct (p0 : Nat) (x : Int) (h1 : -(p0 : Int) ≤ 5 * x) (h2 : 5 * x
   omega
 
 /-- **Window over any path in the band, funding included (closes self-attack r3 OSC; PROD-018 for r4 FUND).** At the LP's
-    last gated action its settled equity `E0` met the stress lock on `w` (IM leg) and `l` (loss leg) with `l ≥ L*`. Since
+    last landed lock check (`lpCovers`: an open or uncovered fill, LpWithdraw src 0, a Drain of case 0/4; a case-3 or qty-0
+    Drain and a receiver LpWithdraw do not check it, self-attack r5 A3-RANCH) its settled equity `E0` met the stress lock on `w` (IM leg) and `l` (loss leg) with `l ≥ L*`. Since
     then, on any path of mark steps, funding steps and covered exits:
     * K (the mark plus the funding paid to longs per unit since the lock) stayed in `[p0 − up, p0 + up]` after every event
       (`up = ⌈p0·σ/1e4⌉`; a Core UpdateOracle is one `upd` event): the price move plus the funding the LP has paid is within σ;
