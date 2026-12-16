@@ -274,7 +274,7 @@ async function main() {
   check("L1.oracle-pinned-at-birth", r0.adapterCfg.equals(L.adp.publicKey) && r0.oracleClass === 0, `record.adapterCfg = ${r0.adapterCfg.toBase58().slice(0, 8)}… (want the launch's adapter cfg ${L.adp.publicKey.toBase58().slice(0, 8)}…), oracleClass ${r0.oracleClass}`);
   /** v8 (r4 #3): the client label, with the registry + oracle cfg data it needs */
   const labelOf = async (rec: PublicKey, mkt: PublicKey, adp: PublicKey, cfgs: PublicKey[] = [cfg.kp.publicKey]) => { const ri = await conn.getAccountInfo(rec, "confirmed");
-    return isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: mkt, launcherId: LP, canonicalCfgs: cfgs, registryData: await acct(cfg.reg.publicKey), oracleCfgData: (await acct(adp)) ?? Buffer.alloc(0), marketData: await acct(mkt), curSlot: (await acct(SYSVAR_CLOCK_PUBKEY)).readBigUInt64LE(0), feedData: await feedsOfCfg(adp), ...(await feedInfoOf(adp)) }); };
+    return isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: mkt, launcherId: LP, canonicalCfgs: cfgs, registryData: await acct(cfg.reg.publicKey), oracleCfgData: (await acct(adp)) ?? Buffer.alloc(0), marketData: await acct(mkt), marketOwner: (await conn.getAccountInfo(mkt, "confirmed"))?.owner, cfgData: await acct(parseMarketRecord(ri!.data as Buffer).cfg), curSlot: (await acct(SYSVAR_CLOCK_PUBKEY)).readBigUInt64LE(0), feedData: await feedsOfCfg(adp), ...(await feedInfoOf(adp)) }); };
   { const l = await labelOf(REC, MKT, L.adp.publicKey);
     check("L1.client-unverified-not-ours", !l.ours && !l.listable && l.launchedByUs, `isOurMarket before Activate: ours ${l.ours}, listable ${l.listable}, launchedByUs ${l.launchedByUs} (${l.why})`); }
   check("L1.cfg-count", parseLauncherCfg(await acct(cfg.kp.publicKey)).marketCount === 1n, "cfg.marketCount == 1");
@@ -629,7 +629,7 @@ async function main() {
   // Op 24 is refused after RESOLVED (VaultOps.lean:191), so the 12% buffer leg goes to the PROTOCOL; no vault is bound, so (v6) the LP bucket
   // goes to the protocol too (end state: rewardAccrued 0, the Core market can close); the creator gets only its 36%.
   {
-    const STALE = 20n;
+    const STALE = 316n; // r12 (council r12 #4): LaunchMarket refuses an adapter-class maxStaleness < 316 (was 20)
     const R = await mkLaunch({ ...params, maxStaleness: STALE });
     await send(R.ixs, R.signers);
     const RMKT = R.mkt.kp.publicKey, RREC = R.rec.kp.publicKey;
@@ -645,7 +645,7 @@ async function main() {
     const mo = parseMarket(await acct(RMKT));
     check("R0.traded-flat", rErr === null && mo.oiLong === 0n && mo.oiShort === 0n && mo.rewardAccrued > 0n, rErr ? `open+close refused: ${rErr}` : `open + close ${QTY}: OI ${mo.oiLong}/${mo.oiShort}, fees accrued ${mo.rewardAccrued}`);
     const lastOracle = BigInt(await conn.getSlot("confirmed")); // >= the market's lastOracleSlot (stamped at birth, SO:123; no crank since)
-    for (let i = 0; i < 120 && BigInt(await conn.getSlot("confirmed")) <= lastOracle + STALE + 2n; i++) await new Promise((r) => setTimeout(r, 500));
+    for (let i = 0; i < 1200 && BigInt(await conn.getSlot("confirmed")) <= lastOracle + STALE + 2n; i++) await new Promise((r) => setTimeout(r, 500));
     const wErr = await trySend([startWindDown(P, { market: RMKT }), resolveMarket(P, { dex: DEX, market: RMKT })], []);
     const mr = parseMarket(await acct(RMKT));
     check("R0.resolved", wErr === null && mr.statusName === "Resolved", wErr ? `wind-down/resolve refused: ${wErr}` : `stale oracle > ${STALE} slots: permissionless Op 14 + ResolveMarket -> ${mr.statusName}`);

@@ -175,7 +175,7 @@ async function main() {
   const mk = async (T: Mk) => parseMarket(await acct(T.MKT));
   const label = async (T: Mk) => { const ri = await conn.getAccountInfo(T.REC, "confirmed");
     return CL.isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: T.MKT, launcherId: LP, canonicalCfgs: [CFG], registryData: await acct(REG),
-      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), curSlot: (await clockNow()).slot, feedData: await feedsOfCfg(T.adp.publicKey), ...(await feedInfoOf(T.adp.publicKey)) }); };
+      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), marketOwner: (await conn.getAccountInfo(T.MKT, "confirmed"))?.owner, cfgData: await acct(CFG), curSlot: (await clockNow()).slot, feedData: await feedsOfCfg(T.adp.publicKey), ...(await feedInfoOf(T.adp.publicKey)) }); };
   const alice = Keypair.generate(), bob = Keypair.generate();
   const [aliceTok, bobTok] = [await tokFor(alice.publicKey), await tokFor(bob.publicKey)];
   for (const t of [aliceTok, bobTok]) await mintTo(conn, funder, MINT, t, funder, 40_000_000_000n, [], { commitment: "confirmed" });
@@ -197,7 +197,7 @@ async function main() {
   const labelWith = async (T: Mk, accts: { key: PublicKey; owner: PublicKey; data: Buffer }[]) => { const ri = await conn.getAccountInfo(T.REC, "confirmed");
     const c = await clockNow();
     return CL.isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: T.MKT, launcherId: LP, canonicalCfgs: [CFG], registryData: await acct(REG),
-      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), curSlot: c.slot, curTs: c.ts, feedData: accts.map((x) => x.data), feedAccounts: accts }); };
+      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), marketOwner: (await conn.getAccountInfo(T.MKT, "confirmed"))?.owner, cfgData: await acct(CFG), curSlot: c.slot, curTs: c.ts, feedData: accts.map((x) => x.data), feedAccounts: accts }); };
   const legAcct = async (k: PublicKey) => { const i = (await conn.getAccountInfo(k, "confirmed"))!; return { key: k, owner: i.owner, data: i.data as Buffer }; };
   /** a verified SOL market at maxMoveBps `mv` with OI open; the feed moves to `px`; `n` spaced cranks land; then a stranger's Op 9 extended */
   const deviate = async (mv: bigint, px: bigint, n: number) => {

@@ -33,11 +33,12 @@ import {
 import * as clientV9 from "../client/launcher.js";
 import * as clientV8 from "./legacy/launcher-client-v8.js";
 import * as clientV7 from "./legacy/launcher-client-v7.js";
+import * as clientR11 from "./legacy/launcher-client-r11.js"; // r12: F12_REVIEWED=1 runs the r12-reviewed pair (7be44d61 + its client)
 import { oracleLegKeys } from "../client/launcher.js";
 import { mockPythBytes } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 
 const LV = process.env.LAUNCHER_V === "7" ? 7 : process.env.LAUNCHER_V === "8" ? 8 : 9;
-const CL: any = LV === 9 ? clientV9 : LV === 8 ? clientV8 : clientV7; // the client reviewed with each ELF (isOurMarket rows)
+const CL: any = process.env.F12_REVIEWED === "1" ? clientR11 : LV === 9 ? clientV9 : LV === 8 ? clientV8 : clientV7; // the client reviewed with each ELF (isOurMarket rows)
 /** v9 (council r5 #3): EWMA rows use terms v9 accepts (alpha >= 5000, alpha * maxDev >= maxMoveBps * 1e4); v7/v8 keep the r4 terms */
 const EW = LV === 9 ? { alpha: 5_000n, maxDev: 100n } : { alpha: 500n, maxDev: 100n };
 const FEED_SRC = process.env.FEED_SRC === "mock" ? "mock" : process.env.FEED_SRC === "live" ? "live" : "devnet";
@@ -263,7 +264,7 @@ async function main() {
     // C rows on M0 (verified, live) vs this one after retirement (before Unverify)
     const recInfo = async (X: Mk) => conn.getAccountInfo(X.REC, "confirmed");
     const label = async (X: Mk) => { const ri = await recInfo(X); return (CL.isOurMarket as any)({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: X.MKT, launcherId: LP, canonicalCfgs: [CFG],
-      registryData: await acct(REG), oracleCfgData: await acct(X.adp.publicKey), marketData: await acct(X.MKT), curSlot: (await clockNow()).slot, feedData: await feedsOfCfg(X.adp.publicKey), ...(await feedInfoOf(X.adp.publicKey)) }); };
+      registryData: await acct(REG), oracleCfgData: await acct(X.adp.publicKey), marketData: await acct(X.MKT), marketOwner: (await conn.getAccountInfo(X.MKT, "confirmed"))?.owner, cfgData: await acct(CFG), curSlot: (await clockNow()).slot, feedData: await feedsOfCfg(X.adp.publicKey), ...(await feedInfoOf(X.adp.publicKey)) }); };
     { // launcher v10: a verified market keeps its label only while its mark is fresh (<= 150 slots), so crank M0 first as its keeper
       // would (on devnet the rows since M0's Activate can take longer than 150 slots)
       const ek = LV === 9 ? (await refresh(SOL), await trySend([crankIx(M0)], [])) : null;

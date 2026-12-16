@@ -1,0 +1,225 @@
+# launcher r12 evidence batch (lane lean-launcher-fix12, run-batch12.sh + 2 reruns, superseded lines and reasons in the lane's batch12-superseded.txt): RED on 7be44d61 (+ BufferTranche 269bf314), GREEN x2 on a8c117e2 (+ BufferTranche 33315823), one run per mutant; relay-dependent rows name the relay ELF (head pin 1269e52b)
+lz12-f12-red-rev: exit 1 | LAUNCHER FINDINGS12 E2E: 3 ok / 8 failed | elf 7be44d61c484487b | rows failed: L1.adapter-ms315-launch-refused I0.activate-records-bump-honest-kept I1.gone-op9-short-strips I1b.gone-op9-extended-strips I2.recreated-same-dex-our-pda-stripped I3.recreated-fresh-dex-same-id-stripped I4.oracleauth-moved-stripped I5.recreated-wallet-oracle-stripped 
+lz12-btf8-red-rev: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 269bf314ae055ce0 | relay 1269e52b5f5ee1e4 | rows failed: BT17.verified-now-identity-oracleauth-refused 
+lz12-lr-red-rev: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 7be44d61c484487b | relay 1269e52b5f5ee1e4 | rows failed: RI0.relay-activate-records-bump-kept 
+lz12-f12-green-1: exit 0 | LAUNCHER FINDINGS12 E2E: 11 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f11-green-1: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f3-ctl-rev: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 7be44d61c484487b | rows failed: 
+lz12-f8-green-1: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-btf4-ctl-rev: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | elf 269bf314ae055ce0 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-f7-green-1: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-lr-green-1: exit 0 | LAUNCHER-RELAY E2E: 76 ok / 0 failed | elf a8c117e212ab208f | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-f5-green-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f6-green-1: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f4-green-1: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf a8c117e212ab208f | rows failed: P0.devnet-ETH-push-feed 
+lz12-gate-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-btmain-green-1: exit 0 | BTRANCHE E2E: 113 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-btf5-green-1: exit 0 | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-btf4-green-1: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-btf3-green-1: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-btf6-green-1: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-btf7-green-1: exit 0 | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-fund-green-1: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f12-green-2: exit 0 | LAUNCHER FINDINGS12 E2E: 11 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-btf8-green-1: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 6): 16 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-f11-green-2: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f8-green-2: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f7-green-2: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f6-green-2: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f5-green-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-f4-green-2: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf a8c117e212ab208f | rows failed: P0.devnet-ETH-push-feed 
+lz12-lr-green-2: exit 0 | LAUNCHER-RELAY E2E: 76 ok / 0 failed | elf a8c117e212ab208f | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-gate-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-green-2: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-btmain-green-2: exit 0 | BTRANCHE E2E: 113 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-f3-green-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-btf5-green-2: exit 0 | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-fund-green-2: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | elf a8c117e212ab208f | rows failed: 
+lz12-btf4-green-2: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-btf3-green-2: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-btf7-green-2: exit 0 | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-btf6-green-2: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-btf8-green-2: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 6): 16 ok / 0 failed | elf 33315823904b96c9 | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-f12-red-idgonereverts: exit 1 | LAUNCHER FINDINGS12 E2E: 9 ok / 2 failed | elf a572becf7569ca35 | rows failed: I1.gone-op9-short-strips I1b.gone-op9-extended-strips 
+lz12-f12-red-nostorebump: exit 1 | LAUNCHER FINDINGS12 E2E: 2 ok / 3 failed (fatal) | elf 7fdf22e5146419b1 | rows failed: I0.activate-records-bump-honest-kept W0.age316-op9-keeps-op14-refused 
+lz12-f12-red-idnodex: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf 737994c59cfdec6d | rows failed: I3.recreated-fresh-dex-same-id-stripped 
+lz12-f12-red-idnomarketid: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf 5cf5d1c2da776671 | rows failed: I2.recreated-same-dex-our-pda-stripped 
+lz12-f12-red-idnoauth: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf 25344b9fb163972e | rows failed: I4.oracleauth-moved-stripped 
+lz12-f12-red-launchstale317: exit 1 | LAUNCHER FINDINGS12 E2E: 1 ok / 2 failed (fatal) | elf 961f5ebfd207c1d2 | rows failed: L2.adapter-ms316-launch-ok 
+lz12-f12-red-nolaunchstale: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf e24c19ba18a51bd4 | rows failed: L1.adapter-ms315-launch-refused 
+lz12-f12-red-launchstale315: exit 1 | LAUNCHER FINDINGS12 E2E: 10 ok / 1 failed | elf 19a684153b48f054 | rows failed: L1.adapter-ms315-launch-refused 
+lz12-f11-red-band201: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf c0706874d27ca947 | rows failed: E2.band-1-unit-above-edge-stripped E3.band-1-unit-below-edge-stripped 
+lz12-bt8-red-vnnoidentity: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 9f6f56d1f2a31a6a | relay 1269e52b5f5ee1e4 | rows failed: BT17.verified-now-identity-oracleauth-refused 
+lz12-f11-red-band199: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 87ae18ec012d6dad | rows failed: E1.band-edges-exactly-200bps-kept 
+lz12-f11-red-bandonesidedhi: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 1f23fc2c6994e041 | rows failed: C0.conf-exactly-bound-readable-band-strips E2.band-1-unit-above-edge-stripped 
+lz12-lr-red-idauthoneclass: exit 1 | LAUNCHER-RELAY E2E: 58 ok / 18 failed | elf 7552b4fc331c0c16 | relay 1269e52b5f5ee1e4 | rows failed: RH0.relay-hold-past-150-keeps-label RH1n.halted-relay-past-r10-limit-short-op9-kept RD0c2.running-relay-partial-verified-source-refused RU2n.relay-source-126s-inside-grace-kept RU7n.relay-source-wide-121s-inside-grace-kept RU4.relay-source-one-wide-print-kept RU8.relay-source-raw-0-fresh-kept RU3.relay-source-gap-under-grace-keeps-label RU5.forged-stale-source-refused-keeps-label RU6.relay-source-readable-in-band-keeps-label RT0.relay-lag-inside-band-keeps-label RT1.relay-lag-past-band-unverified RG0.relay-source-179s-180s-kept RA0.relay-bad-run-mark-age-past-r10-limit-kept RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RI0.relay-activate-records-bump-kept RA4.relay-real-hold-then-bad-run RA3.core-winddown-then-op9-strips-at-once 
+lz12-lr-red-nostorebump: exit 1 | LAUNCHER-RELAY E2E: 58 ok / 18 failed | elf 7fdf22e5146419b1 | relay 1269e52b5f5ee1e4 | rows failed: RH0.relay-hold-past-150-keeps-label RH1n.halted-relay-past-r10-limit-short-op9-kept RD0c2.running-relay-partial-verified-source-refused RU2n.relay-source-126s-inside-grace-kept RU7n.relay-source-wide-121s-inside-grace-kept RU4.relay-source-one-wide-print-kept RU8.relay-source-raw-0-fresh-kept RU3.relay-source-gap-under-grace-keeps-label RU5.forged-stale-source-refused-keeps-label RU6.relay-source-readable-in-band-keeps-label RT0.relay-lag-inside-band-keeps-label RT1.relay-lag-past-band-unverified RG0.relay-source-179s-180s-kept RA0.relay-bad-run-mark-age-past-r10-limit-kept RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RI0.relay-activate-records-bump-kept RA4.relay-real-hold-then-bad-run RA3.core-winddown-then-op9-strips-at-once 
+lz12-f11-red-bandonesidedlo: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf f1a49c90cd6cde3d | rows failed: E3.band-1-unit-below-edge-stripped 
+lz12-lr-red-launchstaleboth: exit 1 | LAUNCHER-RELAY E2E: 65 ok / 2 failed (fatal) | elf d2c08713e1d9cdaf | relay 1269e52b5f5ee1e4 | rows failed: RL0.relay-ms300-launch-ok 
+lz12-f11-red-bandloose: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | elf 9750236d0225557f | rows failed: C0.conf-exactly-bound-readable-band-strips E2.band-1-unit-above-edge-stripped E3.band-1-unit-below-edge-stripped 
+lz12-f11-red-bandtight: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf c8442f9a738f8412 | rows failed: E1.band-edges-exactly-200bps-kept 
+lz12-f11-red-umnounreadable: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | elf 846ae73c320a5e84 | rows failed: U1.leg-181s-beyond-grace-stripped U6.ratio-quote-leg-181s-stripped A5.raw-price-0-181s-stripped G2.good-print-181s-stripped W2.wide-print-181s-stripped 
+lz12-f11-red-urnostale: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | elf 86c61fcc6528cb24 | rows failed: U1.leg-181s-beyond-grace-stripped U6.ratio-quote-leg-181s-stripped A5.raw-price-0-181s-stripped G2.good-print-181s-stripped W2.wide-print-181s-stripped 
+lz12-f11-red-umgapstrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 15 ok / 22 failed | elf fdfaf41e558e4dae | rows failed: U1n.leg-126s-inside-grace-kept U2.gap-under-grace-kept U2c.gap-66s-price-off-band-kept U6n.ratio-quote-leg-126s-kept A1.raw-price-0-fresh-kept A2.raw-price-negative-fresh-kept A2b.raw-price-negative-expo-18-fresh-kept A3.price-scales-to-0-fresh-kept A4.leg-above-max-price-fresh-kept A5n.raw-price-0-121s-kept A6.quote-leg-raw-0-fresh-kept G0G1.good-print-179s-180s-kept G3.good-print-121s-kept W0.one-wide-print-fresh-kept W1.wide-print-179s-180s-kept W3.ratio-above-max-price-fresh-kept W4.quote-leg-wide-fresh-kept W5.future-print-kept C1.conf-1-unit-over-bound-kept S0.bad-run-mark-age-200-kept S1b.bad-run-mark-age-301-kept S1.bad-run-mark-age-316-kept 
+lz12-f11-red-urnograce: exit 1 | LAUNCHER R11 FINDINGS E2E: 29 ok / 8 failed | elf c229927ccea4e50f | rows failed: U1n.leg-126s-inside-grace-kept U2.gap-under-grace-kept U2c.gap-66s-price-off-band-kept U6n.ratio-quote-leg-126s-kept A5n.raw-price-0-121s-kept G0G1.good-print-179s-180s-kept G3.good-print-121s-kept W1.wide-print-179s-180s-kept 
+lz12-f11-red-urgrace2x: exit 1 | LAUNCHER R11 FINDINGS E2E: 31 ok / 6 failed | elf 957a9e641579dbdf | rows failed: U1n.leg-126s-inside-grace-kept U6n.ratio-quote-leg-126s-kept A5n.raw-price-0-121s-kept G0G1.good-print-179s-180s-kept G3.good-print-121s-kept W1.wide-print-179s-180s-kept 
+lz12-f11-red-urnoconf: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf ad42cd2cc22df653 | rows failed: C1.conf-1-unit-over-bound-kept 
+lz12-f11-red-urnoratio: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 47c83cd1cb4aaf60 | rows failed: W3.ratio-above-max-price-fresh-kept 
+lz12-f11-red-urnopin: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 97a3a9b973d4d069 | rows failed: U5.forged-or-wrong-feed-id-stale-leg-refused U5b.forged-key-raw-0-old-refused 
+lz12-f11-red-urnoagetest: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 5b909ce74acfe425 | rows failed: U2c.gap-66s-price-off-band-kept 
+lz12-f11-red-urworstbase: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | elf 57f901d2b98e345e | rows failed: U6.ratio-quote-leg-181s-stripped A6.quote-leg-raw-0-fresh-kept W4.quote-leg-wide-fresh-kept 
+lz12-f11-red-urgrace5s: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | elf 544fc7f288e91cf3 | rows failed: U1.leg-181s-beyond-grace-stripped U6.ratio-quote-leg-181s-stripped A5.raw-price-0-181s-stripped G2.good-print-181s-stripped W2.wide-print-181s-stripped 
+lz12-f11-red-urgracege: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 76022936c69972a8 | rows failed: G0G1.good-print-179s-180s-kept W1.wide-print-179s-180s-kept 
+lz12-f11-red-urgracefuture: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf e59928c63fd1a96e | rows failed: W5.future-print-kept 
+lz12-f11-red-urconflt: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 52a650d87df048f2 | rows failed: C0.conf-exactly-bound-readable-band-strips 
+lz12-f11-red-urconfplus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 5868e4a059592586 | rows failed: C1.conf-1-unit-over-bound-kept 
+lz12-f11-red-urscalerevert: exit 1 | LAUNCHER R11 FINDINGS E2E: 29 ok / 8 failed | elf f2b7fc76f77861ab | rows failed: A1.raw-price-0-fresh-kept A2.raw-price-negative-fresh-kept A2b.raw-price-negative-expo-18-fresh-kept A3.price-scales-to-0-fresh-kept A4.leg-above-max-price-fresh-kept A5n.raw-price-0-121s-kept A5.raw-price-0-181s-stripped A6.quote-leg-raw-0-fresh-kept 
+lz12-f11-red-urnorange: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 6c4314d1ebbca5ec | rows failed: A3.price-scales-to-0-fresh-kept A4.leg-above-max-price-fresh-kept 
+lz12-f11-red-urnosign: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 8a9e47ab0d510f3d | rows failed: A2b.raw-price-negative-expo-18-fresh-kept 
+lz12-f11-red-urratiostrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf b016c6def90c243b | rows failed: W3.ratio-above-max-price-fresh-kept 
+lz12-f11-red-urbadstrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 23 ok / 14 failed | elf d6bd2285541b03a6 | rows failed: A1.raw-price-0-fresh-kept A2.raw-price-negative-fresh-kept A2b.raw-price-negative-expo-18-fresh-kept A3.price-scales-to-0-fresh-kept A4.leg-above-max-price-fresh-kept A5n.raw-price-0-121s-kept A6.quote-leg-raw-0-fresh-kept W0.one-wide-print-fresh-kept W1.wide-print-179s-180s-kept W4.quote-leg-wide-fresh-kept C1.conf-1-unit-over-bound-kept S0.bad-run-mark-age-200-kept S1b.bad-run-mark-age-301-kept S1.bad-run-mark-age-316-kept 
+lz12-f11-red-umagenograce: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | elf 5382f773aad9d4a2 | rows failed: S0.bad-run-mark-age-200-kept S1b.bad-run-mark-age-301-kept S1.bad-run-mark-age-316-kept 
+lz12-f11-red-umageplus5: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 5e1ecb3913348f75 | rows failed: S2.bad-run-mark-age-317-stripped 
+lz12-f11-red-umagelt: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf d3c0caddc0d3687a | rows failed: S1.bad-run-mark-age-316-kept 
+lz12-f11-red-umgrace300: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | elf 20e58ed6e2c928f9 | rows failed: S1b.bad-run-mark-age-301-kept S1.bad-run-mark-age-316-kept 
+lz12-f11-red-umageminus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 753f0d341d3e2257 | rows failed: S1.bad-run-mark-age-316-kept 
+lz12-f11-red-umageplus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | elf 87557bc1fec38c68 | rows failed: S2.bad-run-mark-age-317-stripped 
+lz12-lr-red-umnounreadable: exit 1 | LAUNCHER-RELAY E2E: 65 ok / 10 failed | elf 846ae73c320a5e84 | relay 1269e52b5f5ee1e4 | rows failed: RH1.unverify-halted-relay-extended RD0.halted-relay-source-unchanged-unverified RD0b.halted-relay-unparseable-source-stripped RD0c.halted-relay-partial-verified-source-stripped RD1.frozen-relay-mark-moving-source-unverified RD2.halted-relay-mv5-source+2.5pct-unverified RU1.halted-relay-mv5-source+1.5pct-in-band-unverified RU2.relay-source-181s-beyond-grace-unverified RU7.relay-source-wide-181s-beyond-grace-unverified RG1.relay-source-181s-stripped 
+lz12-lr-red-umgapstrips: exit 1 | LAUNCHER-RELAY E2E: 65 ok / 11 failed | elf fdfaf41e558e4dae | relay 1269e52b5f5ee1e4 | rows failed: RU2n.relay-source-126s-inside-grace-kept RU7n.relay-source-wide-121s-inside-grace-kept RU4.relay-source-one-wide-print-kept RU8.relay-source-raw-0-fresh-kept RU3.relay-source-gap-under-grace-keeps-label RU5.forged-stale-source-refused-keeps-label RU6.relay-source-readable-in-band-keeps-label RG0.relay-source-179s-180s-kept RA0.relay-bad-run-mark-age-past-r10-limit-kept RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-urnostale: exit 1 | LAUNCHER-RELAY E2E: 73 ok / 3 failed | elf 86c61fcc6528cb24 | relay 1269e52b5f5ee1e4 | rows failed: RU2.relay-source-181s-beyond-grace-unverified RU7.relay-source-wide-181s-beyond-grace-unverified RG1.relay-source-181s-stripped 
+lz12-lr-red-urnograce: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 6 failed | elf c229927ccea4e50f | relay 1269e52b5f5ee1e4 | rows failed: RU2n.relay-source-126s-inside-grace-kept RU7n.relay-source-wide-121s-inside-grace-kept RU3.relay-source-gap-under-grace-keeps-label RU5.forged-stale-source-refused-keeps-label RU6.relay-source-readable-in-band-keeps-label RG0.relay-source-179s-180s-kept 
+lz12-lr-red-urgrace2x: exit 1 | LAUNCHER-RELAY E2E: 73 ok / 3 failed | elf 957a9e641579dbdf | relay 1269e52b5f5ee1e4 | rows failed: RU2n.relay-source-126s-inside-grace-kept RU7n.relay-source-wide-121s-inside-grace-kept RG0.relay-source-179s-180s-kept 
+lz12-lr-red-urgrace5s: exit 1 | LAUNCHER-RELAY E2E: 73 ok / 3 failed | elf 544fc7f288e91cf3 | relay 1269e52b5f5ee1e4 | rows failed: RU2.relay-source-181s-beyond-grace-unverified RU7.relay-source-wide-181s-beyond-grace-unverified RG1.relay-source-181s-stripped 
+lz12-lr-red-urgracege: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 76022936c69972a8 | relay 1269e52b5f5ee1e4 | rows failed: RG0.relay-source-179s-180s-kept 
+lz12-lr-red-urnohalt: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 5 failed | elf 2d582bc3eb060268 | relay 1269e52b5f5ee1e4 | rows failed: RH1.unverify-halted-relay-extended RD0.halted-relay-source-unchanged-unverified RD0b.halted-relay-unparseable-source-stripped RD0c.halted-relay-partial-verified-source-stripped RU1.halted-relay-mv5-source+1.5pct-in-band-unverified 
+lz12-lr-red-urnopin: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 97a3a9b973d4d069 | relay 1269e52b5f5ee1e4 | rows failed: RU5.forged-stale-source-refused-keeps-label RU6.relay-source-readable-in-band-keeps-label 
+lz12-lr-red-urbadstrips: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 6 failed | elf d6bd2285541b03a6 | relay 1269e52b5f5ee1e4 | rows failed: RU7n.relay-source-wide-121s-inside-grace-kept RU4.relay-source-one-wide-print-kept RU8.relay-source-raw-0-fresh-kept RA0.relay-bad-run-mark-age-past-r10-limit-kept RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-urhaltlast: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf e462a8ae6250bdab | relay 1269e52b5f5ee1e4 | rows failed: RD0c.halted-relay-partial-verified-source-stripped 
+lz12-lr-red-norelayversion: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 0bec5ac5e41b6e5d | relay 1269e52b5f5ee1e4 | rows failed: RV1.activate-relay-cfg-version-2-refused RV1c.activate-relay-cfg-version-3-ok 
+lz12-lr-red-urscalerevert: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf f2b7fc76f77861ab | relay 1269e52b5f5ee1e4 | rows failed: RU8.relay-source-raw-0-fresh-kept 
+lz12-lr-red-umrelaygraceold: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 5 failed | elf 94b6553107777b11 | relay 1269e52b5f5ee1e4 | rows failed: RH1n.halted-relay-past-r10-limit-short-op9-kept RA0.relay-bad-run-mark-age-past-r10-limit-kept RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RA4.relay-real-hold-then-bad-run RA3.core-winddown-then-op9-strips-at-once 
+lz12-lr-red-umrelaynohold: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 5 failed | elf c2c2e4380bc3e576 | relay 1269e52b5f5ee1e4 | rows failed: RH1n.halted-relay-past-r10-limit-short-op9-kept RA0.relay-bad-run-mark-age-past-r10-limit-kept RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RA4.relay-real-hold-then-bad-run RA3.core-winddown-then-op9-strips-at-once 
+lz12-lr-red-umrelayholdms: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 75e3657004c12cb5 | relay 1269e52b5f5ee1e4 | rows failed: RA2.relay-bad-run-mark-age-grace-plus-1-stripped RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-umgrace300: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 20e58ed6e2c928f9 | relay 1269e52b5f5ee1e4 | rows failed: RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-umageminus1: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 753f0d341d3e2257 | relay 1269e52b5f5ee1e4 | rows failed: RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-umageplus1: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 87557bc1fec38c68 | relay 1269e52b5f5ee1e4 | rows failed: RA2.relay-bad-run-mark-age-grace-plus-1-stripped RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-umagenograce: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 5 failed | elf 5382f773aad9d4a2 | relay 1269e52b5f5ee1e4 | rows failed: RH1n.halted-relay-past-r10-limit-short-op9-kept RA0.relay-bad-run-mark-age-past-r10-limit-kept RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RA4.relay-real-hold-then-bad-run RA3.core-winddown-then-op9-strips-at-once 
+lz12-lr-red-umageplus5: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 5e1ecb3913348f75 | relay 1269e52b5f5ee1e4 | rows failed: RA2.relay-bad-run-mark-age-grace-plus-1-stripped RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-umagelt: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf d3c0caddc0d3687a | relay 1269e52b5f5ee1e4 | rows failed: RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-noumclass: exit 1 | LAUNCHER-RELAY E2E: 53 ok / 22 failed | elf 740b11301701faea | relay 1269e52b5f5ee1e4 | rows failed: RH1.unverify-halted-relay-extended RD0.halted-relay-source-unchanged-unverified RD0b.halted-relay-unparseable-source-stripped RD0c.halted-relay-partial-verified-source-stripped RD1.frozen-relay-mark-moving-source-unverified RD2.halted-relay-mv5-source+2.5pct-unverified RU1.halted-relay-mv5-source+1.5pct-in-band-unverified RU2n.relay-source-126s-inside-grace-kept RU7n.relay-source-wide-121s-inside-grace-kept RU2.relay-source-181s-beyond-grace-unverified RU7.relay-source-wide-181s-beyond-grace-unverified RU4.relay-source-one-wide-print-kept RU8.relay-source-raw-0-fresh-kept RU6.relay-source-readable-in-band-keeps-label RT0.relay-lag-inside-band-keeps-label RT1.relay-lag-past-band-unverified RG0.relay-source-179s-180s-kept RG1.relay-source-181s-stripped RA0.relay-bad-run-mark-age-past-r10-limit-kept RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RI0.relay-activate-records-bump-kept RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-noumdeviation: exit 1 | LAUNCHER-RELAY E2E: 64 ok / 11 failed | elf da7f5eeb4aa80b54 | relay 1269e52b5f5ee1e4 | rows failed: RH1.unverify-halted-relay-extended RD0.halted-relay-source-unchanged-unverified RD0b.halted-relay-unparseable-source-stripped RD0c.halted-relay-partial-verified-source-stripped RD1.frozen-relay-mark-moving-source-unverified RD2.halted-relay-mv5-source+2.5pct-unverified RU1.halted-relay-mv5-source+1.5pct-in-band-unverified RU2.relay-source-181s-beyond-grace-unverified RU7.relay-source-wide-181s-beyond-grace-unverified RT1.relay-lag-past-band-unverified RG1.relay-source-181s-stripped 
+lz12-lr-red-umdevr7: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 95d015c3009e0cd2 | relay 1269e52b5f5ee1e4 | rows failed: RT1.relay-lag-past-band-unverified 
+lz12-lr-red-norelayconffloor: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf eece9826ed04cefa | relay 1269e52b5f5ee1e4 | rows failed: RB9.conf-3bps 
+lz12-lr-red-norelayageexact: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 81b0984537a289e5 | relay 1269e52b5f5ee1e4 | rows failed: RB10.source-age-5s 
+lz12-lr-red-noumage: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 110808d35f228a1a | relay 1269e52b5f5ee1e4 | rows failed: RA2.relay-bad-run-mark-age-grace-plus-1-stripped RA4.relay-real-hold-then-bad-run 
+lz12-lr-red-relayage150: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 5 failed (fatal) | elf f1a17671d87bea56 | relay 1269e52b5f5ee1e4 | rows failed: RH0.relay-hold-past-150-keeps-label RH1n.halted-relay-past-r10-limit-short-op9-kept RA0.relay-bad-run-mark-age-past-r10-limit-kept RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept 
+lz12-lr-red-relayagenocap: exit 1 | LAUNCHER-RELAY E2E: 73 ok / 3 failed | elf affe7fbd2e081460 | relay 1269e52b5f5ee1e4 | rows failed: RA1.relay-bad-run-mark-age-grace-minus-1-and-grace-kept RA4.relay-real-hold-then-bad-run RA3.core-winddown-then-op9-strips-at-once 
+lz12-lr-red-norelaypyth: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 859415e16d57d7f7 | relay 1269e52b5f5ee1e4 | rows failed: RS1.relay-switchboard-source 
+lz12-lr-red-noresolution: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 4a29e8f87a1b7c84 | relay 1269e52b5f5ee1e4 | rows failed: MR2.relay-no-clamp-resolution 
+lz12-lr-red-noewmareach: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 3a5ae6a62eec0b74 | relay 1269e52b5f5ee1e4 | rows failed: RB8.ewma-v8-floors 
+lz12-lr-red-norelayterms: exit 1 | LAUNCHER-RELAY E2E: 66 ok / 10 failed | elf 70b4f1293c917bf3 | relay 1269e52b5f5ee1e4 | rows failed: RB1.min-fund-dt-0 RB2.min-fund-dt-not-below-staleness RB3.mult-100x RB4.source-age-9000s RB5.conf-5000bps RB6.ewma-alpha-1bps RB8.ewma-v8-floors RB9.conf-3bps RB10.source-age-5s RB7.min-fund-dt-above-half-staleness 
+lz12-lr-red-nostalebound: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf 971555fdbf073641 | relay 1269e52b5f5ee1e4 | rows failed: RB2.min-fund-dt-not-below-staleness RB7.min-fund-dt-above-half-staleness 
+lz12-bt8-red-hasf1false: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 5beb44114947d3d6 | relay 1269e52b5f5ee1e4 | rows failed: BT7.ratio-market-19-accounts-init-lands 
+lz12-bt8-red-hasf1true: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 4348f4d79c09232a | relay 1269e52b5f5ee1e4 | rows failed: BT8.ratio-market-18-accounts-not-enough-keys 
+lz12-lr-red-norelayregistry: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf 8c2a3b9a6a1faa07 | relay 1269e52b5f5ee1e4 | rows failed: A6.source-not-in-launcher-registry 
+lz12-lr-red-nostalehalf: exit 1 | LAUNCHER-RELAY E2E: 75 ok / 1 failed | elf f396d6044608b22f | relay 1269e52b5f5ee1e4 | rows failed: RB7.min-fund-dt-above-half-staleness 
+lz12-bt8-red-f1nocursor: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 13 ok / 3 failed | elf 17b4c14d56c823b7 | relay 1269e52b5f5ee1e4 | rows failed: BT7.ratio-market-19-accounts-init-lands BT10.duplicated-verify-account-aliased BT10d.f1-aliased-f0 
+lz12-lr-red-norelaysync: exit 1 | LAUNCHER-RELAY E2E: 74 ok / 2 failed | elf de53228f11210c67 | relay 1269e52b5f5ee1e4 | rows failed: MR1.relay-mark-off-source MR2.relay-no-clamp-resolution 
+lz12-bt8-red-minaccts17: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 1146d4b3359f5bb4 | relay 1269e52b5f5ee1e4 | rows failed: BT9.17-accounts-invalid-instruction-data 
+lz12-bt8-red-vnnolive: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf d51f9ddef4a798b9 | relay 1269e52b5f5ee1e4 | rows failed: BT12.stale-mark-fresh-feed-in-band-refused 
+lz12-bt8-red-vngapok: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf b7ccd2c77adc5d95 | relay 1269e52b5f5ee1e4 | rows failed: BT11.gap-66s-leg-init-refused 
+lz12-bt8-red-vnnocheckcfg: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf c4c1abdb313f8839 | relay 1269e52b5f5ee1e4 | rows failed: BT14.older-version-launcher-cfg-refused 
+lz12-bt8-red-urnohalt: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 776b1a05ff381a20 | relay 1269e52b5f5ee1e4 | rows failed: BT13.halted-relay-init-refused 
+lz12-bt8-red-nondlcfg: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf db56a6bbae9fb350 | relay 1269e52b5f5ee1e4 | rows failed: BT10a.lcfg-aliased-record 
+lz12-bt8-red-nondoc: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 2 failed | elf 76ff0c1f75aa296f | relay 1269e52b5f5ee1e4 | rows failed: BT10.duplicated-verify-account-aliased BT10b.oc-aliased-lcfg 
+lz12-bt8-red-nondf0: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 954615b902fb76ad | relay 1269e52b5f5ee1e4 | rows failed: BT10c.f0-aliased-oc 
+lz12-bt8-red-nondf1: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 2 failed | elf f54c157cd0924195 | relay 1269e52b5f5ee1e4 | rows failed: BT10.duplicated-verify-account-aliased BT10d.f1-aliased-f0 
+lz12-bt8-red-vnband201: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 3a43ddb686895f07 | relay 1269e52b5f5ee1e4 | rows failed: BT15.verified-now-band-exact-edges 
+lz12-bt8-red-vnband199: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 1 failed | elf 7257b177ef557bbb | relay 1269e52b5f5ee1e4 | rows failed: BT15.verified-now-band-exact-edges 
+lz12-bt7-red-noverifiednow: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 1 ok / 3 failed | elf 4fede4c363f3ad85 | relay 1269e52b5f5ee1e4 | rows failed: BT3.verified-byte-mark-far-from-feed-refused BT5.forged-leg-refused BT6.other-launcher-cfg-refused 
+lz12-bt7-red-liveonly: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 1 ok / 3 failed | elf 11462ea26b06765d | relay 1269e52b5f5ee1e4 | rows failed: BT3.verified-byte-mark-far-from-feed-refused BT5.forged-leg-refused BT6.other-launcher-cfg-refused 
+lz12-bt7-red-vnnoband: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 3 ok / 1 failed | elf 3da08febad5e5df1 | relay 1269e52b5f5ee1e4 | rows failed: BT3.verified-byte-mark-far-from-feed-refused 
+lz12-bt7-red-vnnocfgkey: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 3 ok / 1 failed | elf 9ef027b4ecfe18bc | relay 1269e52b5f5ee1e4 | rows failed: BT6.other-launcher-cfg-refused 
+lz12-bt6-red-vnnolive: exit 1 | BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed | elf d51f9ddef4a798b9 | relay 1269e52b5f5ee1e4 | rows failed: BT1.stale-mark-verified-byte-refused 
+lz12-f8-red-noumdeviation: exit 1 | LAUNCHER R8 FINDINGS E2E: 6 ok / 5 failed | elf da7f5eeb4aa80b54 | rows failed: B1.mv100-feed-74pct-stripped B2.mv20-feed-12pct-stripped B3.mv10-feed-7pct-stripped B4.mv100-feed+70pct-mark-below-stripped B5.mv10-just-outside-band-stripped 
+lz12-f8-red-umdevr7: exit 1 | LAUNCHER R8 FINDINGS E2E: 6 ok / 5 failed | elf 95d015c3009e0cd2 | rows failed: B1.mv100-feed-74pct-stripped B2.mv20-feed-12pct-stripped B3.mv10-feed-7pct-stripped B4.mv100-feed+70pct-mark-below-stripped B5.mv10-just-outside-band-stripped 
+lz12-f8-red-bandloose: exit 1 | LAUNCHER R8 FINDINGS E2E: 10 ok / 1 failed | elf 9750236d0225557f | rows failed: B5.mv10-just-outside-band-stripped 
+lz12-bt6-red-noverifiednow: exit 1 | BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed | elf 4fede4c363f3ad85 | relay 1269e52b5f5ee1e4 | rows failed: BT1.stale-mark-verified-byte-refused 
+lz12-bt6-red-liveonly: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | elf 11462ea26b06765d | relay 1269e52b5f5ee1e4 | rows failed: 
+lz12-f8-red-bandtight: exit 1 | LAUNCHER R8 FINDINGS E2E: 10 ok / 1 failed | elf c8442f9a738f8412 | rows failed: C1.mv10-inside-band-kept 
+lz12-f7-red-noewmasync: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 7ede3b86d5615991 | rows failed: E1.seed-49bps-conf-100-refused E2.seed-after-crank-refused 
+lz12-f7-red-noewmaeq: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 060264df2bf81ddf | rows failed: E1.seed-49bps-conf-100-refused E2.seed-after-crank-refused 
+lz12-f7-red-noewmaband: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf 6157d86d6fc9eae6 | rows failed: E1.seed-49bps-conf-100-refused E2.seed-after-crank-refused 
+lz12-f7-red-noumdeviation: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | elf da7f5eeb4aa80b54 | rows failed: D1.unverify-far-moving-mark D6.ratio-quote-leg-deviation 
+lz12-f7-red-noumfeedkey: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | elf ff02f147fb37acdf | rows failed: D3.other-oracle-cfg-cannot-strip-label 
+lz12-f7-red-noumquote: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | elf 131c9a8b8639da14 | rows failed: D6.ratio-quote-leg-deviation 
+lz12-f6-red-noumage: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | elf 110808d35f228a1a | rows failed: V4.unverify-frozen-ratio-at-ceiling N1.unverify-frozen-oi-cap H3.unverify-frozen-wide-conf 
+lz12-f6-red-noumceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf 4152c29415ad1f48 | rows failed: V3.unverify-past-headroom 
+lz12-f6-red-noumheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf dd44e0658876d0b3 | rows failed: R3.unverify-on-headroom-loss 
+lz12-f6-red-umagetight: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | elf 85e70552323a0af3 | rows failed: V4a.unverify-before-mark-age-refused C0.healthy-verified-is-ours 
+lz12-f6-red-noactceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | elf b6582836f5bda135 | rows failed: V1.ratio-near-ceiling-refused V2.single-leg-near-ceiling-refused 
+lz12-f6-red-noactage: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 1 failed | elf c56f3b646c6a5951 | rows failed: S1.activate-stale-mark-refused 
+lz12-f6-red-noresheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | elf 949dc2b085c5cd8f | rows failed: R1.no-headroom-mark-refused R2.no-headroom-feed-refused 
+lz12-f6-red-nospotheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf adf421870e610d9c | rows failed: R2.no-headroom-feed-refused 
+lz12-f6-red-noconffloor: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf ae40fed7d1a4521f | rows failed: H1.adapter-conf-3bps-refused 
+lz12-f6-red-noageexact: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf d78a0858b767f669 | rows failed: H2.adapter-age-5s-refused 
+lz12-f5-red-noresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | elf 4a29e8f87a1b7c84 | rows failed: Z1.freeze-1500-move2-refused Z3.freeze-1500-move6-refused Z5.halved-7000-move2-refused 
+lz12-f5-red-nohalfresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | elf 3f5ca9e147c0b26a | rows failed: Z5.halved-7000-move2-refused 
+lz12-f5-red-noewmaeq: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | elf 060264df2bf81ddf | rows failed: X1.creator-ewma-60bps-refused X2.ewma-drift-30bps-refused X5.live-ticking-feed-refused-until-settled X5b.flat-feed-settles-then-activates 
+lz12-f6-red-noumstatus: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | elf 057b95bc43ef44d2 | rows failed: W1.unverify-winddown-fresh-mark 
+lz12-f6-red-noewmasync: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | elf 7ede3b86d5615991 | rows failed: E1.creator-ewma-half-step-refused E2.creator-ewma-after-crank-refused E3.ewma-inside-conf-refused-r7 
+lz12-f5-red-noewmaband: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf 6157d86d6fc9eae6 | rows failed: X5.live-ticking-feed-refused-until-settled X5b.flat-feed-settles-then-activates 
+lz12-f5-red-noewmareach: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf 3a5ae6a62eec0b74 | rows failed: EW1.v8-floors-refused EW2.reach-below-step-refused 
+lz12-f5-red-nostatus: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | elf 7d740f37002edd5d | rows failed: ST1.activate-winddown-refused 
+lz12-f5-red-nounverifymark: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | elf 1af87323d13bfc46 | rows failed: UM1.unverify-below-resolution UM2.unverify-mark-healthy-refused UM3.unverify-mark-other-market UM4.unverify-winddown 
+lz12-f5-red-noumlive: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | elf 88ea9fc3be2b0262 | rows failed: UM2.unverify-mark-healthy-refused UM3.unverify-mark-other-market C6.healthy-verified-is-ours 
+lz12-gate-red-nogatepin: exit 1 | BETAGATE E2E: 69 ok / 2 failed | elf b6c0920be9283d44 | rows failed: H1.substituted-gate-cfg O2.open-launch-without-permit 
+lz12-f5-red-noummkt: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | elf e89ea7519a46444c | rows failed: UM3.unverify-mark-other-market C6.healthy-verified-is-ours 
+lz12-f5-red-noumstatus: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | elf 057b95bc43ef44d2 | rows failed: 
+lz12-f4-red-nomarksync: exit 1 | LAUNCHER R4 FINDINGS E2E: 22 ok / 7 failed | elf 37838d2245a335f9 | rows failed: P0.devnet-ETH-push-feed A1.mark-3x-move2 A1b.still-refused-after-6-cranks A2.mark-3x-move100 R1.mark-2x-move50 V3.empty-market-off-feed M2.beyond-one-step-refused 
+lz12-f4-red-noewmasync: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 7ede3b86d5615991 | rows failed: P0.devnet-ETH-push-feed E1b.creator-ewma-mark-on-feed 
+lz12-f4-red-nopinnablereg: exit 1 | LAUNCHER R4 FINDINGS E2E: 25 ok / 4 failed | elf 1ba022becdf44257 | rows failed: P0.devnet-ETH-push-feed P3.chainlink-not-registrable P4.switchboard-not-registrable RF3.refresh-revives-entry 
+lz12-f4-red-norefreshauth: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 7de95a7a0bfb1cb0 | rows failed: P0.devnet-ETH-push-feed RF1.refresh-by-stranger 
+lz12-f4-red-nolivebind: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 4df2bae3aece77f0 | rows failed: P0.devnet-ETH-push-feed LS1.bind-below-live-floor 
+lz12-f4-red-nolegconf: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf aee711314c1ac56f | rows failed: P0.devnet-ETH-push-feed W1.wide-confidence-refused 
+lz12-f4-red-nolivedist: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf b227bc046350a8a6 | rows failed: P0.devnet-ETH-push-feed LS2.no-drip-below-live-floor 
+lz12-f4-red-noctldrift: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | elf 6edcc6418f2007ce | rows failed: P0.devnet-ETH-push-feed D1.owner-drift-unverify 
+lz12-f3-red-noregistry: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf adb7b0fe90e15e66 | rows failed: F2.pyth-keypair-feed 
+lz12-f3-red-nopushpda: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf 0f4e0458c4096f76 | rows failed: F2.register-keypair-refused 
+lz12-f3-red-nomarkterms: exit 1 | LAUNCHER R3 FINDINGS E2E: 15 ok / 4 failed | elf 0ee08715c94757c7 | rows failed: F3.staleness-9000 F3.max-move-0 F3.max-move-101 F3.funding-cap-101 
+lz12-f3-red-nofundstep: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf f66b2c80ad55b098 | rows failed: F3.fund-step-6 
+lz12-f3-red-nodeadshares: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf b4b53af426229c8f | rows failed: F4.bind-after-donation 
+lz12-red-stub: exit 1 | LAUNCHER E2E: 91 ok / 22 failed | elf cd33b6c1cb47980b | rows failed: D0.nothing-accrued D1.protocol-slot-wrong-owner D1.creator-slot-wrong-owner D1.swapped-destinations D1.buffer-transit-wrong-owner E1.creator-gets-only-its-share E1.lp-leg-held-in-core E2.held-not-redistributed SK.same-slot-skim-refused D1.lp-portfolio-not-bound D1.vault-not-bound ATK.jit-capture-bounded ATK.lump-stays-held D2.split-exact D2.drip D2.dex-buckets DR.capped-drip LV.dead-vault-holds D3.dust-accrued D3.dust-split Z.fees-conserved R1.resolved-buffer-and-lp-to-protocol 
+lz12-red-noskip: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 34899388812a1266 | rows failed: DR.capped-drip D3.dust-split Z.fees-conserved 
+lz12-red-nobufpin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | elf 1bf718b2fde0e391 | rows failed: L1.foreign-buffer-auth L1.buffer-pool-wrong-delay L1.insurance-pool-as-buffer L1.cfg-count 
+lz12-f3-red-nodripcap: exit 1 | LAUNCHER R3 FINDINGS E2E: 17 ok / 2 failed | elf 4a4029913710caeb | rows failed: F5.gap-skim-bounded F5.rest-streams-later 
+lz12-f3-red-noterminallive: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | elf 7e23b7b912c4bf47 | rows failed: F6.terminal-dead-vault-releases-lp 
+lz12-red-nolppin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf 68986e60a829ff9b | rows failed: D1.lp-portfolio-not-bound Z.fees-conserved 
+lz12-red-noinitauth: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 510e857e8421de89 | rows failed: L0.init-by-stranger 
+lz12-red-nobindauth: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf 16aa9fb654ab24c2 | rows failed: V0.bind-by-stranger V0.bind-by-creator 
+lz12-red-noescrow: exit 1 | LAUNCHER E2E: 105 ok / 8 failed | elf cc77e3b9e47420a5 | rows failed: E1.creator-gets-only-its-share E1.lp-leg-held-in-core ATK.lump-stays-held D2.split-exact D2.drip D2.dex-buckets DR.capped-drip LV.dead-vault-holds 
+lz12-red-nooraclepin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | elf 5ab5085441c45731 | rows failed: L1.oracle-auth-wallet L1.oracle-auth-other-cfg L1.relay-class-off L1.cfg-count 
+lz12-red-nolockupfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf d361f8d0da373a34 | rows failed: L0.lp-lockup-below-floor 
+lz12-red-noexeccheck: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 63be45281dde2289 | rows failed: L0.fake-insurance-module 
+lz12-red-novaultcap: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 79b575f04e6e7ac4 | rows failed: V0.private-vault 
+lz12-red-novaultlockup: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 49b8051d533d432e | rows failed: V0.zero-lockup-vault 
+lz12-red-noquotepin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf b18e7a6ab16d3eab | rows failed: O1.quote-leg-creator-custom-feed O2.quote-leg-pyth-unpinned 
+lz12-red-nofidpin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf 18aa26e495072283 | rows failed: O2.quote-leg-pyth-unpinned O3.base-pyth-unpinned 
+lz12-red-nolegtype: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf 5fe2c761c97246ec | rows failed: O1.quote-leg-creator-custom-feed O4.base-custom-type 
+lz12-red-nooracleterms: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | elf 9ce4b7725781739b | rows failed: O5.feed-age-9000s O6.conf-5000bps O8.ewma-alpha-1bps O9.hybrid-after-hours 
+lz12-red-nolivebind: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 4df2bae3aece77f0 | rows failed: V0.empty-vault 
+lz12-red-nolivedist: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf b227bc046350a8a6 | rows failed: LV.dead-vault-holds D3.dust-split 
+lz12-red-novaultpin: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 5891d345b1a21d40 | rows failed: D1.vault-not-bound 
+lz12-red-nodrip: exit 1 | LAUNCHER E2E: 108 ok / 5 failed | elf fc7d280bed543f8c | rows failed: ATK.jit-capture-bounded ATK.lump-stays-held D2.drip D2.dex-buckets DR.capped-drip 
+lz12-red-noversion: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf b93dcef48c9e0f73 | rows failed: L0.old-version-cfg-refused 
+lz12-red-noterminallp: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 15cb756725910d58 | rows failed: R1.resolved-buffer-and-lp-to-protocol 
+lz12-red-nodripfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 99e31c0c4c671957 | rows failed: L0.drip-below-8-lockups 
+lz12-red-nopushpda: exit 1 | LAUNCHER E2E: 33 ok / 4 failed (fatal) | elf 0f4e0458c4096f76 | rows failed: FR2.pyth-keypair-account FR3.push-feeds-registered A0.pool-not-created 
+lz12-red-noregistry: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | elf adb7b0fe90e15e66 | rows failed: U6.activate-retired U11.reactivate-after-refresh 
+lz12-red-noretire: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 69c6e798de122f96 | rows failed: U5.unverify-after-retire U6.activate-retired U11.reactivate-after-refresh 
+lz12-red-nostillvalid: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 896b880e58d56d19 | rows failed: U3.unverify-still-valid U4.label-drops-at-retire U5.unverify-after-retire 
+lz12-red-nodripcap: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | elf 4a4029913710caeb | rows failed: D2.drip D2.dex-buckets DR.capped-drip 
+lz12-red-nodripsteps: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 56c164267c6d4fc7 | rows failed: L0.drip-below-8-lockups 
+lz12-red-nopinnableleg: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | elf 44a8825ddf16ee0f | rows failed: U1b.legacy-chainlink-entry-not-verifiable 
+lz12-f4-envcheck-rev: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | elf 7be44d61c484487b | rows failed: P0.devnet-ETH-push-feed 
+lz12-btf3-ctl-rev: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | elf 269bf314ae055ce0 | relay 1269e52b5f5ee1e4 | rows failed: 

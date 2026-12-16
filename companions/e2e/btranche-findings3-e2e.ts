@@ -437,8 +437,8 @@ async function main() {
   // ================= v4 W: the late charge path. Loss 29 < junior 40 visible and NOT liquidated; the oracle goes stale; StartWindDown;
   //   the junior is still locked in WINDDOWN; ClearDeadLeg charges the buffer (Core's late charge, TradeAndLiqOps.lean:391-403); then
   //   ResolveMarket: the junior leaves with what is left, the seniors lose 0, a staker exit lands after resolution.
-  await guard("v4W", async () => { const w = await world("v4W", lcfg, { maxStaleness: 300n }); const s0 = await w.snap();
-    await writeFeed(PRICE0); await w.crank();   // maxStaleness 300 (v7 canonical minimum): refresh the oracle before trading
+  await guard("v4W", async () => { const w = await world("v4W", lcfg, { maxStaleness: 316n }); const s0 = await w.snap(); // r12: adapter-class minimum
+    await writeFeed(PRICE0); await w.crank();   // maxStaleness 316 (r12 adapter-class minimum): refresh the oracle before trading
     await w.openShort(); await w.pushPrice(113_000_000n);
     const wd = await w.windDown(); const m1 = parseMarket(await acct(w.L.mkt));
     const j1 = await w.juniorOut(1_000_000n);

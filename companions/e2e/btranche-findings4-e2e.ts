@@ -345,7 +345,7 @@ async function main() {
     check("r4-7.jclaim-ceil", r.debit > 0n && cl === null && jc > jv && j.done === null && s1.cfg.jclaim === want,
       `charge ${U(r.debit)} left jv ${jv} < jclaim ${jc}; flat (ClearDeadLeg ${show(cl)}); JuniorWithdraw ${a}: ${show(j.done)}; jclaim ${s1.cfg.jclaim} (want ceil cut ${want}; the v4 floor cut gives ${v4})`);
     // dead shares: a staker comes and goes, the market resolves, the creator takes jv + the dead shares' value
-    const w2 = await world("r4-7d", lcfg, { maxStaleness: 300n });
+    const w2 = await world("r4-7d", lcfg, { maxStaleness: 316n }); // r12: adapter-class minimum
     const ra = recOf(await acct(w2.recA.kp.publicKey)); const a2 = await seniorOut(w2, "alice", ra.shares);
     const wd = await w2.windDown(); const rs = await w2.resolve(); await send([sync(w2.env)], []);
     const t0 = await w2.snap(); const g = await w2.gate();

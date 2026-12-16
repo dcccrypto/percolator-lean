@@ -265,9 +265,9 @@
   - Core's wind-down (`Op 14`, `age > ms`): the relay limit is always above `ms`, and the adapter limit is above it for `ms < 316`. No
     120 s rule can sit below Core's wind-down for the relay class: after a full honest hold to `holdDt` only `ms/8` slots (15-75 s) remain
     before Op 14, so a bad source run that long lets anyone wind the market down whatever the launcher does. Then the market is not ACTIVE
-    and Op 9 strips at once (`markLiveU` status): the label never outlives the market. Until someone calls Op 14 the byte may stay, but
-    every consumer (`Activate`, `verifiedNow`, the client) judges the mark at `markAgeLimitU` (below `ms`) and fails closed. (FeedRelay's
-    `ms/8` window to Op 14 under a bad source is a market-liveness property of the relay, handed to the FeedRelay lane.)
+    and Op 9 strips at once (`markLiveU` status). (r12, council r12 #2: r11 called this "the label never outlives the market"; that was
+    false: a closed or re-created market kept it. The exact statement is in the v10 r12 section below.) (FeedRelay's `ms/8` window to Op 14
+    under a bad source is a market-liveness property of the relay, handed to the FeedRelay lane.)
   - THEOREM 38's premise (r11 #2): the Pyth PUSH ORACLE program (`cfg.pythPushProg`, `update_price_feed`) writes a price-feed PDA only with a
     strictly newer print, and only push-oracle PDAs can be pinned (`verifyPushPda`, `handleRegisterFeed`). The Pyth receiver alone does not
     give this (its write authority can post an older print). Version dependency: the push oracle is an upgradeable third-party program; an
@@ -283,6 +283,44 @@
     6ede8479 base and 466 after the rebase onto main 9599af1f (FeedRelay r8 and RiskController v7b add theorems), standard axioms only
     (no `bv_decide`: it would add `Lean.ofReduceBool`). (r10's "420" was not from a log; its CI log said 351, before
     RiskController v7 merged.)
+
+  v10 r12 revision (council lean-launcher-r12 lite: FAIL 6.4, VETO held, 16 Dec 2026). Same cfg layout and `LAUNCHER_VERSION`; the record's
+  unused byte 7 becomes `oracleBump`; a new ELF (and a new BufferTranche ELF: it calls `verifiedNow`).
+  - Identity binding (r12 #1, veto). r11 keyed the label by the market ADDRESS only: a stranger's one transaction [Core Op 14, Op 16, Op 19]
+    closed an empty verified market, Op 9 then reverted on the missing account, and the creator re-created the same address with his
+    wallet as `oracleAuth`; the label (and the client's `ours`) stayed. Now the label is bound to the market's identity as `Activate` saw it
+    (`identityU`): the account exists as a Core market (owner `cfg.percProg`, size, magic), its dex is `cfg.dex`, its `marketId` is
+    `record.marketId`, and its `oracleAuth` is `PDA[tag(cls), record.adapterCfg, record.oracleBump]` under the class's pinned program
+    (`Activate` writes the bump it verified). Op 9 checks it first, in both forms, and strips on any mismatch (THEOREM 40a; event 252);
+    `verifiedNow` is false on a mismatch (THEOREM 40c; BufferTranche pins key, owner, size, magic); the client's `isOurMarket` answers
+    ours = false (`marketIdentity`). The dex is bound because Core numbers markets per dex (`Dex.nextMarketId`, SimpleOps.lean:64,
+    :111-112): a fresh dex can reproduce the recorded `marketId` at the old address (THEOREM 40e). Under Core d8dee78 `oracleAuth` is written
+    only by `CreateMarket` (:121), so it follows from the others; it is bound anyway (it is what the label certifies, and it does not rely on
+    Core never adding a setter). A record activated before r12 has byte 7 = 0: its label fails the identity (fail closed) until re-activated.
+  - The guarantee, exactly (r12 #2; r11's "the label never outlives the market" was false):
+    - the label is strippable AT ONCE, by anyone, (a) after Core's Op 14 has wound the market down (not ACTIVE, `markLiveU`), (b) after the
+      market account is closed, re-created or reassigned (identity), (c) on the r9-r11 rules (band, unreadable past the grace, state rule at
+      `unverifyAgeLimitU`). It is not stripped by itself: the byte stays set until someone sends Op 9.
+    - between mark age `ms` and Op 9's state-rule limit the market can be wound down while Op 9's state rule still keeps the label: relay
+      class `(ms, holdDt + 316]` for every canonical `ms` (`relay_limit_above_ms`); adapter class: never (THEOREM 41, below). A stranger
+      can wind it down and strip it in one transaction ([Op 14, Op 9]).
+    - consumers fail closed: `verifiedNow` (BufferTranche) and `isOurMarket` never trust the byte alone: they recompute the mark's age at
+      `markAgeLimitU` (below `ms`), the 2% band against the pinned oracle's live price, and the identity. (`Activate` grants only from
+      `verified = 0`.)
+  - Adapter class (r12 #4, owner decision via the orchestrator): `LaunchMarket` refuses an adapter-class `maxStaleness` below
+    `CANON_GRACE_SLOTS` (316; `launchStaleOkU`, `LErr.markTerms`), so Op 9's adapter limit (316) is at most Core's wind-down horizon: the
+    120 s grace fits inside it and Op 9 can strip at every age Op 14 can wind the market down (THEOREM 41; e2e findings12 W0 / W1). r11 let
+    ms 300-315 be wound down at 301 slots (114 s at 380 ms) before Op 9 could strip. Relay class: unchanged (Activate's `[300, 1500]`).
+  - Relay horizon (r12 #3, owned by the FeedRelay lane): with FeedRelay 1269e52b (the head pin), after a full legitimate hold to
+    `holdDt - 1` a bad source run or keeper stall of `max(1, ms/8) + 1` slots (38 at ms 300, about 15 s; 188 at ms 1500, about 75 s) opens
+    Core's Op 14 to anyone. The launcher cannot change that; with the FeedRelay lane's fix9 hold horizon (`holdHznOf = ms - max(max(1, ms/8),
+    min(ms/2, 300))`, not yet on main) it becomes `max(ms/8, min(ms/2, 300)) + 1` slots (151 at ms 300, 301 at ms 600-1500). Op 9 keeps
+    `holdDtOf` as the relay hold bound: an upper bound on either relay, so THEOREMS 39, 39b, 39d stay sound (conservative on fix9).
+  - THEOREM 39b / 39d premises (r12 #5): the honest-keeper premise also fails when the relay refuses a crank on a retired root source
+    (FeedRelay.lean:2741) or Core refuses an update past its OI notional cap (SimpleOps.lean:232-234); both make Op 9 strip EARLY (safe).
+  - New theorems: THEOREM 40 (`identity_iff`), 40a-40e, 41 (`adapter_grace_in_winddown`), 41a, 41b (`relay_limit_above_ms`).
+  - Proof count (from the axioms log, ci/axioms.sh): Launcher.lean has 89 public theorems (r11: 80; r12 adds the 9 above); the
+    Companions library has 475, standard axioms only.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -501,6 +539,8 @@ namespace RecOff
   def splitBump     : UInt64 := 4   -- u8
   def verified      : UInt64 := 5   -- u8 (1 after `Activate`; 2 = FeedRelay class)
   def oracleClass   : UInt64 := 6   -- u8 (v5: 0 = Toly OracleAdapter, 1 = FeedRelay; pinned at launch)
+  def oracleBump    : UInt64 := 7   -- u8 (v10 r12: bump of `oracleAuth = PDA[tag, adapterCfg, bump]` as `Activate` verified it;
+                                    --  0 on a record never activated by r12; identity binding, council lean-launcher-r12 #1)
   def cfg           : UInt64 := 8   -- Pubkey
   def market        : UInt64 := 40  -- Pubkey
   def creator       : UInt64 := 72  -- Pubkey (owner of the creator's quote token accounts)
@@ -1180,8 +1220,11 @@ def holdHorizonU (cls : UInt8) (ms : UInt64) : UInt64 := if cls == 1 then FeedRe
     no readable price for more than 120 s at slots of at least 380 ms (THEOREM 39c). Canonical values: adapter 316; relay 579 (ms 300),
     841 (ms 600), 1629 (ms 1500). r10 kept the relay class at `markAgeLimitU` (`ms - ms/16`): after an honest hold to `holdDt` a bad
     source run of only `ms/16` slots (7-38 s) stripped (council r11 #1). Relay and adapter limits can exceed Core's wind-down horizon
-    `ms` (Op 14 `age > ms`); a market Op 14 winds down is no longer ACTIVE, and Op 9 strips it at once (`markLiveU` status), so the label
-    never outlives the market, and `Activate`, `verifiedNow` and the client keep `markAgeLimitU` (below `ms`, fail closed). -/
+    `ms` (Op 14 `age > ms`) for the relay class (`relay_limit_above_ms`); r12: the adapter class cannot (LaunchMarket needs `ms ≥ 316`,
+    THEOREM 41). A market Op 14 winds down is no longer ACTIVE, and Op 9 strips it at once (`markLiveU` status): the label is strippable at
+    once after Op 14, and (r12) at once after the market account is closed or re-created (`identityU`); it is not stripped by itself (the
+    byte stays until someone sends Op 9). `Activate`, `verifiedNow` and the client never trust the byte alone: they recompute the mark at
+    `markAgeLimitU` (below `ms`), the 2% band and (r12) the identity, and fail closed. -/
 def unverifyAgeLimitU (cls : UInt8) (ms : UInt64) : UInt64 :=
   let h := holdHorizonU cls ms
   let g := if h ≤ 0xFFFFFFFFFFFFFFFF - CANON_GRACE_SLOTS then h + CANON_GRACE_SLOTS else 0xFFFFFFFFFFFFFFFF
@@ -1204,6 +1247,30 @@ def unverifyDecideU (live : Bool) (k : UInt8) (p t : UInt64) : UInt8 :=
   else UM_KEEP
 /-- v10 r9: `verifiedNow`'s rule as a pure function: live, readable now, inside the band. -/
 def verifiedRuleU (live : Bool) (k : UInt8) (p t : UInt64) : Bool := live && k == READ_OK && markBandU p t
+/-- v10 r12 (council lean-launcher-r12 #1, veto): the IDENTITY of a verified label: the market account at `record.market` is the Core
+    instance `Activate` judged, with the oracle authority `Activate` judged. Conjuncts: `ex` the account exists as a Core market (owned by
+    `cfg.percProg`, `MktOff.size`, `MAGIC_MARKET`); `dx` its dex is `cfg.dex`; `mi` its `marketId` is `record.marketId`; `oa` its
+    `oracleAuth` is `PDA[tag(cls), record.adapterCfg, record.oracleBump]` under the class's pinned program. Core numbers markets per dex
+    (`Dex.nextMarketId`, SimpleOps.lean:64, :111-112), so `(dex, marketId)` names one instance; Core writes `oracleAuth` only in
+    `CreateMarket` (:121), so under Core d8dee78 `oa` follows from `ex ∧ dx ∧ mi` (kept: it is the property the label certifies, and it
+    does not depend on Core never adding an `oracleAuth` setter). -/
+def identityU (ex dx mi oa : Bool) : Bool := ex && dx && mi && oa
+/-- v10 r12: Op 9's decision code for a label whose identity no longer holds (event `(marketId, 252, 0, 0)`). -/
+def UM_STRIP_IDENTITY : UInt8 := 4
+/-- v10 r12: `UnverifyMark`'s whole decision (extended form): identity first (no oracle read on a foreign or missing market), then the
+    r9-r11 rule `unverifyDecideU`. The short form strips on `!ident` or `!live` and keeps otherwise. -/
+def op9DecideU (ident live : Bool) (k : UInt8) (p t : UInt64) : UInt8 :=
+  if !ident then UM_STRIP_IDENTITY else unverifyDecideU live k p t
+/-- v10 r12: Op 9's short form (3 accounts, no oracle): strip on a broken identity or a failed state rule. -/
+def op9ShortDecideU (ident live : Bool) : UInt8 :=
+  if !ident then UM_STRIP_IDENTITY else if !live then UM_STRIP_STATE else UM_KEEP
+/-- v10 r12: `verifiedNow`'s rule with identity: the instance fields (`dx`, `mi`, `oa`; the caller pins key, owner, size, magic) AND
+    `verifiedRuleU`. -/
+def verifiedNowRuleU (ident live : Bool) (k : UInt8) (p t : UInt64) : Bool := ident && verifiedRuleU live k p t
+/-- v10 r12 (council lean-launcher-r12 #4, owner decision): `LaunchMarket`'s staleness rule: an adapter-class market (0) needs
+    `maxStaleness ≥ CANON_GRACE_SLOTS` (316), so Op 9's adapter limit (316, `op9_age_canonical`) is never above Core's wind-down horizon
+    (Op 14 `age > ms`): the 120 s grace fits inside it (THEOREM 41). The relay class keeps Activate's `[300, 1500]`. -/
+def launchStaleOkU (cls : UInt8) (ms : UInt64) : Bool := cls != 0 || ms ≥ CANON_GRACE_SLOTS
 /-- v9 (r5 #3): canonical EWMA terms of a verified market (`requireEwmaTerms`): pass-through, or
     `alpha ∈ [CANON_MIN_ALPHA_BPS, 10⁴]` with the outlier clamp off or `maxDev ∈ [CANON_MIN_DEV_BPS, 10⁴]` and
     `alpha · maxDev >= mv · 10⁴` (one crank's reach at the clamp covers a Core step). -/
@@ -1666,7 +1733,11 @@ theorem holdDtOf_eq_nat (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤
 /-- THEOREM 39d (`relay_hold_horizon_open`, r11): the relay half of THEOREM 39b's honest-keeper premise is FeedRelay's own gate: at a
     canonical `maxStaleness` with `Activate`'s relay term `2 · minFundDt ≤ ms`, a crank at `dt ≥ holdHorizonU 1 ms` is never held
     (`gateRefuses` false, FeedRelay G1 `gate_open_after_hold`; `dt > 0`, so not the same-slot hold either), whatever the price and the
-    funding. What stays ASSUMED is that a keeper sends it, and that the source is readable to the relay and Core accepts the update. -/
+    funding. What stays ASSUMED is that a keeper sends it, and that the source is readable to the relay and Core accepts the update (r12,
+    council r12 #5: the relay refuses a retired root source, FeedRelay.lean:2741, and Core refuses an update past its OI notional cap,
+    SimpleOps.lean:232-234; both make Op 9 strip early, the safe direction). Horizon (r12, council r12 #3): `holdHorizonU` is `holdDtOf`,
+    FeedRelay 1269e52b's hold bound; a relay whose holds end sooner (the FeedRelay lane's fix9 design, `holdHznOf ≤ holdDtOf`) still never
+    holds at `dt ≥ holdDtOf`, so this theorem and Op 9's limit stay sound for it (the limit is then conservative). -/
 theorem relay_hold_horizon_open (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) (minFundDt dt : Nat)
     (hf : 2 * minFundDt ≤ ms.toNat) (hdt : (holdHorizonU 1 ms).toNat ≤ dt) (pu ha tl ft ow owW : Bool) (pc rb nd ch fe : Nat) :
     0 < dt ∧ FeedRelay.gateRefuses dt minFundDt (FeedRelay.holdDtNat ms.toNat) pu ha tl ft ow owW pc rb nd ch fe = false := by
@@ -1746,6 +1817,11 @@ theorem account_grace_no_readable (posted : List Nat) (cur now m G : Nat) (hnew 
 /-- THEOREM 39b (`state_grace_no_readable`, path B). Model of the Core mark: `readable s` = a readable in-band price exists at slot `s`;
     `last` = Core's `lastOracleSlot`. Premise (ASSUMED, honest keeper): a crank is sent every slot, and it lands whenever a readable price
     exists and the class does not legitimately hold (`last + hold ≤ s`, `hold = holdHorizonU`), so `last` is at least every such slot.
+    r12 (council r12 #5): the premise also fails, in the SAFE direction only (Op 9 strips EARLY, never late), when a crank is refused although
+    the price is readable to Op 9: FeedRelay refuses a crank on a source its root has RETIRED (`checkSourceIdentity`, FeedRelay.lean:2741;
+    Op 9's `legRead` reads the bytes, not the root), and Core refuses an `UpdateOracle` whose open-interest notional at the new price exceeds
+    `MAX_MKT_NOTIONAL` (`oiLimitExceeded`, Core SimpleOps.lean:232-234). The mark then ages while a readable price exists, so the state rule
+    can strip sooner than 120 s after the last readable price; a keeper that cranks less than every slot does the same.
     If the mark age exceeds `hold + G` (`unverifyAgeLimitU`, `op9_limit_canonical`), no slot of the last `G` had a readable price. -/
 theorem state_grace_no_readable (readable : Nat → Prop) (last now hold G : Nat)
     (honest : ∀ s, last + hold ≤ s → s ≤ now → readable s → s ≤ last) (hage : hold + G < now - last) :
@@ -1776,6 +1852,63 @@ theorem op9_state_strip_120s (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat)
   have hgs : CANON_GRACE_SLOTS.toNat = 316 := by decide
   rw [hgs] at hg
   exact state_grace_no_readable readable last now (holdHorizonU cls ms).toNat 316 honest hage s hg hs
+
+/-! ### v10 r12 (council lean-launcher-r12 #1 veto, #2, #4): the label is bound to the market's identity -/
+
+/-- THEOREM 40 (`identity_iff`): the identity holds exactly when every conjunct holds (exists as a Core market, the launcher's dex, the
+    recorded marketId, the recorded oracle authority). -/
+theorem identity_iff (ex dx mi oa : Bool) : identityU ex dx mi oa = true ↔ ex = true ∧ dx = true ∧ mi = true ∧ oa = true := by
+  unfold identityU; cases ex <;> cases dx <;> cases mi <;> cases oa <;> decide
+
+/-- THEOREM 40a (`op9_identity_strips`): whatever the Core state, the oracle's reading and the mark, Op 9 strips a label whose identity
+    fails (extended and short form), so a closed, re-created or foreign market never keeps it. -/
+theorem op9_identity_strips (live : Bool) (k : UInt8) (p t : UInt64) :
+    op9DecideU false live k p t = UM_STRIP_IDENTITY ∧ op9ShortDecideU false live = UM_STRIP_IDENTITY ∧ UM_STRIP_IDENTITY ≠ UM_KEEP := by
+  refine ⟨rfl, rfl, by decide⟩
+
+/-- THEOREM 40b (`op9_identity_conservative`): with the identity intact Op 9 decides exactly as r11 (`unverifyDecideU`; THEOREMS 31-39 are
+    unchanged), and its short form strips exactly on a failed state rule. -/
+theorem op9_identity_conservative (live : Bool) (k : UInt8) (p t : UInt64) :
+    op9DecideU true live k p t = unverifyDecideU live k p t ∧ (op9ShortDecideU true live = UM_KEEP ↔ live = true) := by
+  refine ⟨rfl, ?_⟩; cases live <;> decide
+
+/-- THEOREM 40c (`verified_now_identity`): `verifiedNow` is false whenever the identity fails, and with it intact it is the r10 rule. -/
+theorem verified_now_identity (live : Bool) (k : UInt8) (p t : UInt64) :
+    verifiedNowRuleU false live k p t = false ∧ verifiedNowRuleU true live k p t = verifiedRuleU live k p t := by
+  constructor <;> rfl
+
+/-- THEOREM 40d (`verified_now_identity_not_strippable`): THEOREM 34c with identity: what `verifiedNow` admits, Op 9 keeps. -/
+theorem verified_now_identity_not_strippable (ident : Bool) (st : UInt8) (p mv age : UInt64) (cls : UInt8) (ms : UInt64) (k : UInt8)
+    (t : UInt64) (h : verifiedNowRuleU ident (markLiveU st p mv age (markAgeLimitU cls ms)) k p t = true) :
+    op9DecideU ident (markLiveU st p mv age (unverifyAgeLimitU cls ms)) k p t = UM_KEEP := by
+  cases ident
+  · simp [verifiedNowRuleU] at h
+  · exact verified_now_not_strippable_ages st p mv age cls ms k t h
+
+/-- THEOREM 40e (`dex_ids_distinct`, model of Core's numbering; premise ASSUMED from Core d8dee78): a dex hands out `marketId`s from a
+    counter that only increases (`InitDex` sets 1, `CreateMarket` takes it and adds 1, SimpleOps.lean:64, :111-112; a dex account is never
+    closed, `CloseAccount` takes portfolios and markets only, :314-344). The `i`-th and `j`-th markets of one dex have different ids, so
+    a re-created account at the same address (another `CreateMarket`) never matches the recorded `(dex, marketId)`. -/
+theorem dex_ids_distinct (start i j : Nat) (h : i ≠ j) : start + i ≠ start + j := by omega
+
+/-- THEOREM 41 (`adapter_grace_in_winddown`, council r12 #4): an adapter-class market `LaunchMarket` admits (`launchStaleOkU`) has Op 9's
+    state-rule limit (316) at most Core's wind-down horizon `ms` (Op 14 needs `age > ms`): Op 9 can strip at every age Op 14 can wind the
+    market down. The relay class is the opposite (`relay_limit_above_ms`). -/
+theorem adapter_grace_in_winddown (ms : UInt64) (h : launchStaleOkU 0 ms = true) :
+    (unverifyAgeLimitU 0 ms).toNat ≤ ms.toNat := by
+  have hl : (316 : UInt64) ≤ ms := by
+    unfold launchStaleOkU at h; simp at h; exact h
+  rw [op9_age_canonical]; exact UInt64.le_iff_toNat_le.mp hl
+
+/-- THEOREM 41a (`launch_stale_edges`): the Launch rule at its edges: adapter 315 refused, 316 admitted; the relay class unaffected. -/
+theorem launch_stale_edges : launchStaleOkU 0 315 = false ∧ launchStaleOkU 0 316 = true ∧ launchStaleOkU 1 300 = true := by decide
+
+/-- THEOREM 41b (`relay_limit_above_ms`, council r12 #2 wording): for every canonical `maxStaleness` the relay class's Op 9 limit is above
+    `ms`: Core's Op 14 can wind a relay market down (`age > ms`) while Op 9's state rule still keeps the label; after Op 14 the market is not
+    ACTIVE and Op 9 strips at once (`markLiveU` status). -/
+theorem relay_limit_above_ms (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) :
+    ms.toNat < (unverifyAgeLimitU 1 ms).toNat := by
+  rw [op9_limit_canonical 1 ms h1 h2, holdHorizon_toNat 1 ms h1 h2]; simp; omega
 
 
 /-- THEOREM 28 (`ewma_synced_fixed`, council r7 #1): when the adapter's EWMA equals the raw base (what `Activate` now requires of a
@@ -1950,6 +2083,26 @@ def writeSplitSeeds (sbuf : Ptr) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
   let rc ← sysSha256 vec 5 outPtr
   SolanaM.require (rc == 0) Err.invalidAccountData
   SolanaM.require (← pubkeyEq outPtr expectPtr) err
+
+/-- v10 r12: the Bool form of `verifyPda3` (same digest): `PDA[tag, key, bump]` under `prog` equals `*expectPtr`; a failed hash is false. -/
+@[noinline] def pda3Eq (tag : UInt32) (keyPtr : Ptr) (bump : UInt8) (progPtr expectPtr : Ptr) : SolanaM Bool := do
+  let buf ← stackAlloc 144
+  storeU32 buf 0  tag
+  storeU8  buf 4  bump
+  storeU64 buf 8  0x446d6172676f7250 -- "ProgramD"
+  storeU64 buf 16 0x6441646576697265 -- "erivedAd"
+  storeU32 buf 24 0x73657264         -- "dres"
+  storeU8  buf 28 0x73               -- "s"
+  let vec := buf + 32
+  storeU64 vec 0  buf;       storeU64 vec 8  4
+  storeU64 vec 16 keyPtr;    storeU64 vec 24 32
+  storeU64 vec 32 (buf + 4); storeU64 vec 40 1
+  storeU64 vec 48 progPtr;   storeU64 vec 56 32
+  storeU64 vec 64 (buf + 8); storeU64 vec 72 21
+  let outPtr := buf + 112
+  let rc ← sysSha256 vec 5 outPtr
+  if rc != 0 then return false
+  pubkeyEq outPtr expectPtr
 
 /-- `splitPda` must be the exact PDA `SHA-256("lspl" ‖ rec.key ‖ bump ‖ progId ‖ "ProgramDerivedAddress")`
     and must not sign. A client that passes a non-canonical bump whose digest is on-curve creates a
@@ -2491,6 +2644,9 @@ def handleLaunchMarket (input : Ptr) : SolanaM Unit := do
   let oClass ← loadU8 ix.ptr LaunchIx.oracleClass
   let oBump  ← loadU8 ix.ptr LaunchIx.oracleBump
   SolanaM.require (!(← keyIsZero (ix.ptr + LaunchIx.oracleCfg))) LErr.badAdapter
+  -- v10 r12 (council r12 #4, owner decision): an adapter-class market needs maxStaleness >= 316, so Op 9's 120 s grace fits inside Core's
+  -- wind-down horizon (THEOREM 41)
+  SolanaM.require (launchStaleOkU oClass (← loadU64 ix.ptr LaunchIx.maxStaleness)) LErr.markTerms
   if oClass == 0 then
     verifyPda3 OracleAdapter.TAG_ORAC_AUTH (ix.ptr + LaunchIx.oracleCfg) oBump
       (cData + CfgOff.oracleAdapterProg) (AccountView.keyPtr oracleAuth) LErr.badAdapter
@@ -2877,17 +3033,48 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   if (← loadU8 rData RecOff.oracleClass) == 1 then relayClassRead cData oc f0
   else adapterClassRead cData oc f0 f1 hasF1
 
+/-- v10 r12 (council lean-launcher-r12 #1): the recorded oracle authority: `mkt.oracleAuth == PDA[tag, record.adapterCfg, record.oracleBump]`
+    under the class's pinned program (adapter: "orac" under `cfg.oracleAdapterProg`; relay: "frly" under `cfg.feedRelayProg`), the PDA
+    `Activate` verified and recorded. -/
+@[noinline] def oracleAuthBound (cData rData mData : Ptr) : SolanaM Bool := do
+  let bump ← loadU8 rData RecOff.oracleBump
+  if (← loadU8 rData RecOff.oracleClass) == 1 then
+    pda3Eq FeedRelay.TAG_FRLY (rData + RecOff.adapterCfg) bump (cData + CfgOff.feedRelayProg) (mData + MktOff.oracleAuth)
+  else
+    pda3Eq OracleAdapter.TAG_ORAC_AUTH (rData + RecOff.adapterCfg) bump (cData + CfgOff.oracleAdapterProg) (mData + MktOff.oracleAuth)
+
+/-- v10 r12: the instance conjuncts of `identityU` on a Core market's data (`dx`, `mi`, `oa`); `ex` is the caller's. -/
+@[noinline] def instanceBound (cData rData mData : Ptr) : SolanaM Bool := do
+  let dx ← pubkeyEq (mData + MktOff.dex) (cData + CfgOff.dex)
+  let mi := (← loadU64 mData MktOff.marketId) == (← loadU64 rData RecOff.marketId)
+  let oa ← oracleAuthBound cData rData mData
+  return identityU true dx mi oa
+
+/-- v10 r12 (council lean-launcher-r12 #1, veto): `identityU` of the account at `record.market` (the caller pins its key): it exists as a
+    Core market (`ex`: owner `cfg.percProg`, size, magic; a closed, re-assigned or foreign account is false, never a revert) and its
+    instance fields are the recorded ones (`instanceBound`). -/
+@[noinline] def marketBound (cData rData : Ptr) (mkt : AccountView) : SolanaM Bool := do
+  if !(← pubkeyEq (AccountView.ownerPtr mkt) (cData + CfgOff.percProg)) then return false
+  if (← AccountView.dataLen mkt) != MktOff.size then return false
+  let mData := AccountView.dataPtr mkt
+  if (← loadU32 mData MktOff.magic) != MAGIC_MARKET then return false
+  instanceBound cData rData mData
+
 /-- v10 r8 (council lean-launcher-r8 #3; r9): the whole `verified` rule NOW, for a program that reads a launcher record and must not
     trust its byte alone (BufferTranche `InitTranche`): `verifiedRuleU`: the Core market is live (`markLiveU`: ACTIVE, mark age within the
     class limit, below the ceiling, headroom) AND the pinned oracle is readable now (`READ_OK`: at the canonical `maxAge`; a gap or an
     unreadable price is false, fail closed) AND the mark is inside the band (`markBandU`) against that price. THEOREM 34: what it admits,
     Op 9 cannot strip. `lProg` is the launcher program id (pinned by the caller), `lcfg` the record's launcher cfg (checked: owner, size,
     magic, version, the record's cfg). The caller passes every account through `requireNonDup`. Refuses (fails the transaction) on a wrong
-    account. Registry retirement of a leg is enforced through `Unverify` (Op 7), not here. -/
+    account. Registry retirement of a leg is enforced through `Unverify` (Op 7), not here. v10 r12 (council r12 #1): false unless the
+    market data is the instance the label was granted to (`instanceBound`: `cfg.dex`, `record.marketId`, the recorded `oracleAuth` PDA;
+    THEOREM 40c); the caller pins the market's key (`record.market`), owner, size and magic (BufferTranche `InitTranche` does). -/
 @[noinline] def verifiedNow (lProg : Ptr) (lcfg : AccountView) (rData mData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) :
     SolanaM Bool := do
   checkCfg lcfg lProg
   requireKeyEq (rData + RecOff.cfg) (AccountView.keyPtr lcfg) LErr.cfgMismatch
+  -- v10 r12 (council r12 #1): the label's identity (dex, marketId, oracleAuth as Activate recorded it); false on any mismatch
+  if !(← instanceBound (AccountView.dataPtr lcfg) rData mData) then return false
   let p ← loadU64 mData MktOff.markPrice
   let age := markAgeU (← getSlot) (← loadU64 mData MktOff.lastOracleSlot)
   let lim := markAgeLimitU (← loadU8 rData RecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness)
@@ -3077,6 +3264,10 @@ def handleActivate (input : Ptr) : SolanaM Unit := do
   requireKeyEq (pData + InsuranceModule.InsPoolOff.market) (AccountView.keyPtr mkt) LErr.badBufferAuth
   SolanaM.require ((← loadU64 pData InsuranceModule.InsPoolOff.marketId) == marketId) LErr.badBufferAuth
 
+  -- v10 r12 (council r12 #1): record the oracle authority's bump the oracle check just verified (`mkt.oracleAuth == PDA[tag, adp, bump]`),
+  -- so Op 9 / verifiedNow / the client can bind the label to it (`oracleAuthBound`)
+  storeU8 rData RecOff.oracleBump (← loadU8 (AccountView.dataPtr adp)
+    (if isRelay then FeedRelay.CfgOff.pdaBump else OracleAdapter.AdpOff.pdaBump))
   storeU8 rData RecOff.verified (if isRelay then 2 else 1) -- 1 = OracleAdapter class, 2 = FeedRelay class (v4)
   log64 EVT_ACTIVATE marketId 0 0 0
 
@@ -3302,7 +3493,7 @@ def handleUnverify (input : Ptr) : SolanaM Unit := do
     `Activate`'s state rules: Core's halved clamp step at the mark is 0 (`resolvedU` false: with OI open the mark would freeze), or
     the Core market is not ACTIVE. Refused `stillValid` while both hold. A later `Activate` re-checks everything.
     v10 (council r6 root): the rule is `markLiveU`, symptom first: also once the mark has not been updated for more than
-    its class limit `markAgeLimitU` slots (150 adapter; relay `ms - ms/16`, THEOREM 26; THEOREM 24: any refused crank, whatever its cause), once the mark is above `CANON_MAX_MARK`
+    its class limit (v10: `markAgeLimitU`; r11: `unverifyAgeLimitU`, adapter 316, relay holdDt + 316; THEOREM 24: any refused crank, whatever its cause), once the mark is above `CANON_MAX_MARK`
     (THEOREM 25: before the MAX_PRICE ceiling), and once it loses resolution headroom (THEOREM 22: while it still moves).
     v10 r7 (council lean-launcher-r7 #2, #3): the DEVIATION rule, for a mark that still moves but is far from the feed, in the extended form
     (the oracle's cfg and live feed account(s) appended). v10 r8 (council lean-launcher-r8 #1, #2): the rule is the DISTANCE band
@@ -3313,11 +3504,15 @@ def handleUnverify (input : Ptr) : SolanaM Unit := do
     decision): the decision is `unverifyDecideU` on the reading class (`oracleReadNow`): a GENUINELY unreadable price strips (older than
     `graceAgeU maxAge` = 120 s (r11: 180 s), confidence wider than the bound, a ratio outside `(0, MAX_PRICE]`, a halted relay; THEOREM 31), a plain gap
     (60-120 s) keeps (THEOREM 32), a readable price strips exactly outside the band (THEOREM 33); a forged or wrong leg still fails the
-    transaction. A relay mark held while its source moves is cleared once 2% behind, long before the relay's `ms - ms/16` age window.
+    transaction. A relay mark held while its source moves is cleared once 2% behind, long before Op 9's relay age limit (holdDt + 316).
+    v10 r12 (council lean-launcher-r12 #1, veto): FIRST the label's identity (`marketBound`, `identityU`): the account at `record.market`
+    exists as a Core market (owner, size, magic), on `cfg.dex`, with `record.marketId`, and its `oracleAuth` is the PDA `Activate` recorded
+    (`record.oracleBump`). Any mismatch strips at once, in either form, without reading the oracle (event `(marketId, 252, 0, 0)`;
+    THEOREM 40a); a closed account no longer reverts (r11: `illegalOwner`). With the identity intact the decision is r11's (THEOREM 40b).
     Accounts: 3 = `0. cfg`, `1. mrec (W)`, `2. mkt` (state rule only); 5 or 6 = `+ 3. oracleCfg` (record.adapterCfg), `4. leg0` (adapter
     base feed or relay source), `5. leg1` (adapter quote feed, only when the adapter has a quote leg). Ix data: `[9]`.
-    Event `EVT_UNVERIFY (marketId, 255, status, mark)` (state rule), `(marketId, 254, spot, mark)` (band) or `(marketId, 253, spot, mark)`
-    (unreadable price, r9). -/
+    Event `EVT_UNVERIFY (marketId, 255, status, mark)` (state rule), `(marketId, 254, spot, mark)` (band), `(marketId, 253, spot, mark)`
+    (unreadable price, r9) or `(marketId, 252, 0, 0)` (identity, r12). -/
 def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n == 3 || n >= 5) Err.notEnoughAccountKeys
@@ -3335,10 +3530,13 @@ def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
   let rData := AccountView.dataPtr mrec
   SolanaM.require ((← loadU8 rData RecOff.verified) != 0) LErr.stillValid
   requireKeyEq (AccountView.keyPtr mkt) (rData + RecOff.market) LErr.mktMismatch
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (cData + CfgOff.percProg)) Err.illegalOwner
-  SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
+  -- v10 r12 (council r12 #1, veto): the label is bound to the market's identity, not its address: a closed / re-assigned / foreign account,
+  -- another dex or marketId, or another oracle authority strips at once, in either form, with no oracle read (`op9DecideU`)
+  if !(← marketBound cData rData mkt) then
+    storeU8 rData RecOff.verified 0
+    log64 EVT_UNVERIFY (← loadU64 rData RecOff.marketId) 252 0 0
+    return
   let mData := AccountView.dataPtr mkt
-  SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
   let p  ← loadU64 mData MktOff.markPrice
   let mv ← loadU64 mData MktOff.maxMoveBps
   let st ← loadU8 mData MktOff.status

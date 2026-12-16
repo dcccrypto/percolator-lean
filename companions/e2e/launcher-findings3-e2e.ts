@@ -126,7 +126,10 @@ async function main() {
     ...(V7 ? { registry: REG, legs: legs.map((feed) => ({ feed, idx: 0 })) } : {}) });
   /** launch + oracle + Activate; the row passes iff Activate is refused with `code` (null: must land and verify) */
   const actRow = async (id: string, p: LaunchParams, o: AdpOpts, code: number | null, why: string) => {
-    let T; try { T = await mkLaunch(p); await setupOracle(T, o); } catch (e: any) { check(id, false, `${why}: setup failed (${`${e?.message ?? e}`.slice(0, 160)})`); return; }
+    // r12 (council r12 #4): an adapter-class maxStaleness below 316 is refused at LaunchMarket (markTerms), before Activate
+    let T; try { T = await mkLaunch(p); await setupOracle(T, o); } catch (e: any) { const msg = `${e?.message ?? e} ${(e?.logs ?? []).join(" ")}`;
+      if (code !== null && errCode(msg) === code) { check(id, true, `${why}: refused at LaunchMarket ${code}`); return; }
+      check(id, false, `${why}: setup failed (${msg.slice(0, 160)})`); return; }
     const legs = [o.feed ?? PFEED, ...(o.quote ? [o.quote.feed] : [])];
     if (code !== null) { await expectFail(id, [actIx(T, legs)], [], code, why); return; }
     if (V8) await pyth(PFEED, PFEED);
@@ -197,7 +200,7 @@ async function main() {
   await actRow("F3.max-move-101", { ...params, imBps: 2000n, mmBps: 1000n, maxMoveBps: 101n }, {}, LERR.markTerms, "maxMoveBps 101 > 100");
   await actRow("F3.funding-cap-101", { ...params, fundingCfg: 101n << 32n }, {}, LERR.markTerms, "Core funding cap 101 bps / 8 h > 100");
   await actRow("F3.fund-step-6", params, { fundStep: 6n }, LERR.markTerms, "adapter fundingBpsPerStep 6 > 5");
-  await actRow("F3.canonical-edges-ok", { ...params, maxStaleness: 300n, maxMoveBps: 2n, fundingCfg: 100n << 32n }, { fundStep: 5n }, null, "maxStaleness 300, maxMoveBps 2, funding cap 100, step 5 (positive control)");
+  await actRow("F3.canonical-edges-ok", { ...params, maxStaleness: 316n, maxMoveBps: 2n, fundingCfg: 100n << 32n }, { fundStep: 5n }, null, "maxStaleness 316 (r12: the adapter-class minimum), maxMoveBps 2, funding cap 100, step 5 (positive control)");
 
   // ---------------- F4 (r3 #4): 1 atom donated into the vault portfolio before the seed deposit -> 1,001 dead shares
   { const M4 = await mkLaunch(params); const m4 = parseMarket(await acct(M4.MKT)); const bufTok4 = await tokFor(M4.split);
@@ -218,13 +221,14 @@ async function main() {
       check("F4.no-drip-into-dead-shares", we === null && de === null && cap1 === cap0, `seed LP withdrew all (${we ?? "ok"}); vault totalShares ${parsePvVault(await acct(PV4.vault)).totalShares} (dead only); Distribute donated ${cap1 - cap0} into dead shares (want 0) ${de ?? ""}`); } }
 
   // ---------------- F6 (r3 #6): RESOLVED market, vault bound, the only LP left: the LP bucket must not stay held forever
-  { const STALE = 60n; const M6 = await mkLaunch({ ...params, maxStaleness: STALE }); const m6 = parseMarket(await acct(M6.MKT)); const bufTok6 = await tokFor(M6.split);
+  { const STALE = 316n /* r12: adapter-class launch minimum (was 60) */; const M6 = await mkLaunch({ ...params, maxStaleness: STALE }); const m6 = parseMarket(await acct(M6.MKT)); const bufTok6 = await tokFor(M6.split);
     const PV6 = await mkPv(m6.marketId); const seed6 = await pvDep(PV6, dave, daveTok, 20_000_000n);
     const te = await trySend(openClose(M6.MKT, pA, pB, 10_000_000n), [alice, bob]);
     const de = await trySend([dIx(M6, bufTok6)], []);
     const be = await trySend([bvIx(M6, PV6, seed6)], [protocolOwner]);
     const rc = parsePvReceipt(await acct(seed6)); await waitSlot(rc.lastDepositSlot + LP_LOCKUP + 2n);
     const we = await trySend([pvWithdraw(PVP, V, { vault: PV6.vault, receipt: seed6, owner: dave.publicKey, vaultPortfolio: PV6.pfl, percolatorProgram: P, destToken: daveTok, burnShares: rc.shares })], [dave]);
+    await waitSlot(parseMarket(await acct(M6.MKT)).lastOracleSlot + STALE + 2n); // r12: STALE 60 -> 316 (adapter-class launch minimum); LP_LOCKUP no longer covers it
     const re = await trySend([startWindDown(P, { market: M6.MKT }), resolveMarket(P, { dex: DEX, market: M6.MKT })], []);
     const b = { p: await tokBal(protoTok), held: parseMarketRecord(await acct(M6.REC)).heldLp, acc: parseMarket(await acct(M6.MKT)).rewardAccrued };
     const fe = await trySend([dIx(M6, bufTok6, PV6.pfl, PV6.vault)], []);

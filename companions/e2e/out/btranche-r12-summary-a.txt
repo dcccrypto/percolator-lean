@@ -1,0 +1,9 @@
+== client-unit | BTRANCHE CLIENT UNIT: 12 ok / 0 failed
+== v6main (btranche-e2e) | BTRANCHE E2E: 113 ok / 0 failed
+== f3-v6 (btranche-findings3-e2e) | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed
+== f4-v6 (btranche-findings4-e2e) | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed
+== f5-v6 (btranche-findings5-e2e) | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed
+== f6-v6 (btranche-findings6-e2e) | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed
+== f7-v6 (btranche-findings7-e2e) | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed
+== f8-v6 (btranche-findings8-e2e) | BTRANCHE FINDINGS-8 E2E (ABI 6): 16 ok / 0 failed
+ELFs: v6 33315823904b96c9 launcher a8c117e212ab208f relay 1269e52b5f5ee1e4

@@ -150,7 +150,7 @@ async function main() {
   const mk = async (T: Mk) => parseMarket(await acct(T.MKT));
   const label = async (T: Mk) => { const ri = await conn.getAccountInfo(T.REC, "confirmed");
     return CL.isOurMarket({ recordOwner: ri!.owner, recordData: ri!.data as Buffer, market: T.MKT, launcherId: LP, canonicalCfgs: [CFG], registryData: await acct(REG),
-      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), curSlot: (await clockNow()).slot, feedData: await feedsOfCfg(T.adp.publicKey), ...(await feedInfoOf(T.adp.publicKey)) }); };
+      oracleCfgData: await acct(T.adp.publicKey), marketData: await acct(T.MKT), marketOwner: (await conn.getAccountInfo(T.MKT, "confirmed"))?.owner, cfgData: await acct(CFG), curSlot: (await clockNow()).slot, feedData: await feedsOfCfg(T.adp.publicKey), ...(await feedInfoOf(T.adp.publicKey)) }); };
   const alice = Keypair.generate(), bob = Keypair.generate();
   const [aliceTok, bobTok] = [await tokFor(alice.publicKey), await tokFor(bob.publicKey)];
   for (const t of [aliceTok, bobTok]) await mintTo(conn, funder, MINT, t, funder, 40_000_000_000n, [], { commitment: "confirmed" });
@@ -166,8 +166,8 @@ async function main() {
   const offBps = (mark: bigint, px: bigint) => ((mark > px ? mark - px : px - mark) * 10_000n) / px;
   const v9only = (id: string) => { if (LV < 9) { console.log(`SKIP ${id}: [v9-only] guard of Op 9 (absent on v8; not RED evidence)`); return false; } return true; };
 
-  // ST markets first (they need maxStaleness = 300 slots of oracle silence before Op 14 can wind them down; the other rows run meanwhile)
-  const stTerms = { ...base, maxStaleness: 300n };
+  // ST markets first (they need maxStaleness = 316 slots (r12 adapter minimum) of oracle silence before Op 14 can wind them down; the other rows run meanwhile)
+  const stTerms = { ...base, maxStaleness: 316n }; // r12: the adapter-class minimum (LaunchMarket refuses < 316)
   await setPx(SOL, 55_000_000n);
   const ST_V = await mkLaunch(withPrice(stTerms, 55_000_000n)); await setupOracle(ST_V); await setPx(SOL, 55_000_000n);
   const stVe = await trySend([crankIx(ST_V), actIx(ST_V)], []);
