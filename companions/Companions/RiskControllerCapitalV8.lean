@@ -13,7 +13,7 @@ models of Core's margin kernels that `ExitV7b` already uses (`mReqN`, `dustN`, `
   stressed mark. `window_path` derives (i) from the two-sided K band `hb` (at σ = 2000: K within ±20% of its lock value after
   every event, either direction, PROD-020) TOGETHER WITH its other hypotheses (hUa, hDa, hbook, hfees, hpost, no ADL), none
   of which the runtime checks; (ii) is `hfees` itself, which fails when other hand-offs happen above the stressed mark (council
-  r12, rows HF1 / HFC). The user text promises only "inside the risk window" = all of them (PROD-022, spec §2.11 v8e).
+  r12, rows HF1 / HFC). The user text promises only "inside the risk window" = all of them (PROD-022, spec §2.11 v8e/v8f).
 * `lev_cap`: what the lock admits. LP notional·(σ·1e4 + (1e4 + σ)(im + fee)) ≤ 1e14·equity, i.e. ≤ 3.83× at
   σ 20%, im 5%, fee 0.1%.
 * `pool_dominates`: no reallocation of RC capital between Core portfolios (LP ↔ receiver ↔ any other rcPda portfolio, by any
@@ -77,6 +77,47 @@ theorem imN_le_imMax (post w oi raw p p' im minMm : Nat) (hw : post ≤ w) (hp :
       Nat.le_trans (mReqN_mono p im hw) (mReqN_mono_p w im hp)
     have h2 : dustN post oi raw ≤ dustMaxN w := Nat.le_trans (dustN_le_max post oi raw) (dustMaxN_mono hw)
     omega
+
+/-! ## The stress σ after the lock (lane v8f, council r13 #1: SetDials) -/
+
+theorem upN_mono_sigma (p : Nat) {σ σ' : Nat} (h : σ ≤ σ') : upN p σ ≤ upN p σ' :=
+  cdivN_mono (Nat.mul_le_mul_left _ h)
+
+theorem pSigN_mono_sigma (p : Nat) {σ σ' : Nat} (h : σ ≤ σ') : pSigN p σ ≤ pSigN p σ' :=
+  Nat.add_le_add_left (upN_mono_sigma p h) p
+
+theorem imMaxN_mono_p (w im minMm : Nat) {p p' : Nat} (h : p ≤ p') : imMaxN w p im minMm ≤ imMaxN w p' im minMm := by
+  unfold imMaxN
+  by_cases hw : w = 0
+  · simp [hw]
+  · simp only [hw, ite_false]
+    have := mReqN_mono_p w im h
+    omega
+
+theorem lossN_mono_sigma (l p : Nat) {σ σ' : Nat} (h : σ ≤ σ') : lossN l p σ ≤ lossN l p σ' := by
+  unfold lossN
+  by_cases hl : l = 0
+  · simp [hl]
+  · simp only [hl, ite_false]
+    exact cdivN_mono (Nat.mul_le_mul_left _ (upN_mono_sigma p h))
+
+/-- The stress lock is monotone in σ: every term (the stressed mark, IM and fee there, the loss over the band) only grows. -/
+theorem stressReqN_mono_sigma (w l p im minMm fee : Nat) {σ σ' : Nat} (h : σ ≤ σ') :
+    stressReqN w l p σ im minMm fee ≤ stressReqN w l p σ' im minMm fee := by
+  unfold stressReqN
+  by_cases hw : w = 0
+  · simp [hw]
+  · simp only [hw, ite_false]
+    have hs := pSigN_mono_sigma p h
+    exact Nat.add_le_add (Nat.add_le_add (imMaxN_mono_p w im minMm hs) (mReqN_mono_p w fee hs)) (lossN_mono_sigma l p h)
+
+/-- **A lowered σ keeps the lock (SetDials, no accounts).** If the LP met the lock at σ at its last landed check, it meets it
+    at every σ' ≤ σ with the same W, L*, mark and equity: `hlock` of `window_path` at σ' holds with no new check. A RAISE
+    has no such lemma (attacker-r13-sigma: R9S at σ 2000 holds, at 3000 fails), so the runtime checks `lpCovers` at the new
+    σ before a raise lands (`handleSetDials`, 1035). -/
+theorem lock_lowered (w l p0 σ σ' im minMm fee E0 : Nat) (hlock : stressReqN w l p0 σ im minMm fee ≤ E0) (h : σ' ≤ σ) :
+    stressReqN w l p0 σ' im minMm fee ≤ E0 :=
+  Nat.le_trans (stressReqN_mono_sigma w l p0 im minMm fee h) hlock
 
 /-! ## The window -/
 
@@ -174,16 +215,16 @@ theorem lev_cap (w l p0 σ im minMm fee E : Nat) (hw : 0 < w) (hl : w ≤ l) (h0
     have e1 : w * p0 * ((10000 + σ) * (im + fee)) = w * (10000 * p0 + p0 * σ) * (im + fee) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
     have e2 : w * (10000 * p0 + p0 * σ) * (im + fee) ≤ w * (10000 * pSigN p0 σ) * (im + fee) :=
       Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hps)
-    have e3 : w * (10000 * pSigN p0 σ) * (im + fee) = 10000 * ((w * pSigN p0 σ) * (im + fee)) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+    have e3 : w * (10000 * pSigN p0 σ) * (im + fee) = 10000 * ((w * pSigN p0 σ) * (im + fee)) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_comm, Nat.mul_left_comm]
     have e4 : (w * pSigN p0 σ) * (im + fee) ≤ (1000000 * cdivN (w * pSigN p0 σ) 1000000) * (im + fee) :=
       Nat.mul_le_mul_right _ hn
     have e5 : (1000000 * cdivN (w * pSigN p0 σ) 1000000) * (im + fee) =
-        1000000 * (cdivN (w * pSigN p0 σ) 1000000 * im + cdivN (w * pSigN p0 σ) 1000000 * fee) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+        1000000 * (cdivN (w * pSigN p0 σ) 1000000 * im + cdivN (w * pSigN p0 σ) 1000000 * fee) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_comm, Nat.mul_left_comm]
     omega
   have hB : w * p0 * (σ * 10000) ≤ 100000000000000 * lossN w p0 σ := by
-    have e1 : w * p0 * (σ * 10000) = 10000 * (w * (p0 * σ)) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+    have e1 : w * p0 * (σ * 10000) = 10000 * (w * (p0 * σ)) := by simp only [Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
     have e2 : w * (p0 * σ) ≤ w * (10000 * upN p0 σ) := Nat.mul_le_mul_left _ hup
-    have e3 : w * (10000 * upN p0 σ) = 10000 * (w * upN p0 σ) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+    have e3 : w * (10000 * upN p0 σ) = 10000 * (w * upN p0 σ) := by simp only [Nat.mul_left_comm]
     omega
   have hsum : lossN w p0 σ + (mReqN w (pSigN p0 σ) im + mReqN w (pSigN p0 σ) fee) ≤ E := by omega
   calc w * p0 * (σ * 10000 + (10000 + σ) * (im + fee))
@@ -475,7 +516,7 @@ theorem path_drain (p0 up s0 : Int) (hup : 0 ≤ up) (es : List Ev) (hb : inBand
 
 /-- **The loss leg.** Exits move the LP leg up by U ≤ aL (long records and the long receiver) and down by D ≤ aS. With
     `wL ≥ s0 + aL` and `wS ≥ aS − s0` (the RC's W sides), `|s| + U + D ≤ L* = max(wL + aL, wS + aS)`. -/
-theorem tv_le_lstar (s0 U D aL aS wL wS : Int) (hU : 0 ≤ U) (hD : 0 ≤ D) (hUa : U ≤ aL) (hDa : D ≤ aS)
+theorem tv_le_lstar (s0 U D aL aS wL wS : Int) (_hU : 0 ≤ U) (_hD : 0 ≤ D) (hUa : U ≤ aL) (hDa : D ≤ aS)
     (hwL : s0 + aL ≤ wL) (hwS : aS - s0 ≤ wS) :
     ((s0 + U - D).natAbs : Int) + U + D ≤ max (wL + aL) (wS + aS) := by
   rcases Int.natAbs_eq (s0 + U - D) with e | e
@@ -498,9 +539,11 @@ theorem band_20pct (p0 : Nat) (x : Int) (h1 : -(p0 : Int) ≤ 5 * x) (h2 : 5 * x
     src 0, a Drain of case 0/4; a case-3 or qty-0 Drain and a receiver LpWithdraw do not check it, self-attack r5 A3-RANCH),
     lock mark `p0` and K = `p0` (K in price units), the hand-off of `q` at mark `p1` lands (Core's buyer requirement ≤ E1) if
     every hypothesis below holds. What each one is:
-    * `hlock` — the LP's settled equity `E0` met the stress lock on `w` (IM leg) and `l` (loss leg). Checked by the runtime
+    * `hlock` — the LP's settled equity `E0` met the stress lock on `w` (IM leg) and `l` (loss leg) at `σ`. Checked by the runtime
       (`lpCovers`): its kernel is ≥ the model (`Refine.stressImFee_sound`); the wrapper (getters, `up`, loss term, L*) is
       TESTED, not proved (rows R9*.3 / OSC*.3).
+    * `σ` (a parameter, not a hypothesis) — the cfg's `padBps`. The runtime keeps `hlock` true at it (v8f, council r13 #1): a
+      SetDials raise is a lock check at the new σ (1035; rows SD / SDC), a lowering keeps the lock (`lock_lowered`).
     * `hb` — NOT checked by the runtime: after EVERY event of the path (a mark step, a funding step, one netted Core UpdateOracle `upd`, a covered
       exit), K stays in `[p0 − up, p0 + up]`, `up = ⌈p0·σ/1e4⌉`: BOTH directions. An excursion below `p0 − up` (funding paid
       to the LP's side, a favourable price move) leaves it even if K returns (rows FUND22 outside / FUND23 inside). This is
@@ -510,9 +553,12 @@ theorem band_20pct (p0 : Nat) (x : Int) (h1 : -(p0 : Int) ≤ 5 * x) (h2 : 5 * x
       (`lpCovers`); TESTED, not proved (row OSC*.2b).
     * `hUa`, `hDa` — NOT checked by the runtime: the covered exits since the lock moved the LP leg by
       U ≤ aL up and D ≤ aS down (the records bound the covered exits).
-    * `hbook` — NOT checked by the runtime: the LP's equity fell only by Core's settle loss on that path (price and funding,
-      through K) plus the earlier hand-off fees `feesPrev`. Literally false while LP gains are pending; that the runtime is
-      then no worse is argued (FUND22 / FUND23 re-derive the drop to the atom), not proved.
+    * `hbook` — NOT checked by the runtime: the LP's real equity fell by no more than the MODEL's exact settle loss on that
+      path (`Path.run … .loss`, Σ s·ΔK over price and funding, atoms × 1e6, unrounded) plus the earlier hand-off fees
+      `feesPrev`. Core ceils each LP loss-settle (K:806-809), so the real drop exceeds the model loss by < 1 atom per settle;
+      with `E0` = the settled equity at the lock, `hbook` fails by those atoms (the theorem still applies with `E0` lowered by
+      them if `hlock` holds there). Literally false while LP gains are pending; that the runtime is then no worse is argued
+      (FUND22 / FUND23 re-derive the drop to the atom), not proved.
     * `hfees` — NOT checked by the runtime: `feesPrev` (the earlier hand-off fees, the fee part of `hbook`) plus this
       hand-off's model fee fit ONE buyer fee on `w` at the stressed mark. False on a reachable path: other holders hand off
       at a mark above `p0 + up` while funding holds K in band. Core charges each fee at the current mark from LP capital,
@@ -522,7 +568,7 @@ theorem band_20pct (p0 : Nat) (x : Int) (h1 : -(p0 : Int) ≤ 5 * x) (h2 : 5 * x
     * (no binder) — NOT checked by the runtime: no liquidation or ADL on the market since the lock. `Path.Ev` has no ADL event, and
       `k` is the drain per EFFECTIVE unit (mark + funding); on a side with oi < raw Core's kSide moves by oi/raw of that
       (self-attack r6 A3/A9).
-    The RISK WINDOW of the user text (PROD-022, spec §2.11 v8e) is the conjunction of ALL the hypotheses above.
+    The RISK WINDOW of the user text (PROD-022, spec §2.11 v8f) is the conjunction of ALL the hypotheses above.
     Core effects the model does not track: the per-settle rounding atom; on an ADL'd side, the per-update loser-K ceil and
     winner-K floor (SO:145-167). Each lowers the real `E1` against the model `loss`, so where one matters, `hbook` fails (it
     is stated on the real equity) and the hand-off is outside the risk window. No bound on how often that happens is

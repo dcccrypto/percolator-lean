@@ -1,1 +1,1 @@
-9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37  build/risk_controller.so
+dddc00ba478079628575ec5b4c6fb66a1b2bae2663b06630589a7dc4b7cfdee4  build/risk_controller.so

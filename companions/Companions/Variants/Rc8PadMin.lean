@@ -58,8 +58,8 @@
       buyer fee on W at the STRESSED mark p·(1 + σ), plus the loss over a ±σ band on the loss leg L* = max(wL + aL, wS + aS),
       ≤ settled equity; v8b, owner decisions PROD-016 / PROD-020 / PROD-022: σ = `padBps` ≥ PAD_MIN = 2000; a same-side exit
       lands with no deposit when EVERY hypothesis of Companions/RiskControllerCapitalV8.lean `window_path` holds, the band
-      hb / hp being only two of them (see PAD_MIN below and spec §2.11 v8e)) gates opens and uncovered fills (1035), LpWithdraw (1029)
-      and Drain (1035), never a covered exit. Default σ PAD_DEFAULT = 2000 bps.
+      hb / hp being only two of them (see PAD_MIN below and spec §2.11 v8f)) gates opens and uncovered fills (1035), LpWithdraw (1029),
+      Drain (1035) and (v8f) a SetDials σ raise (1035), never a covered exit. Default σ PAD_DEFAULT = 2000 bps.
     * Receivers RX_L / RX_S (op 12, anyone, once per side). Each must cover IM(leg + RX_ATOMS) + fee (`rxCovers`, 1037) after
       every gated fill, every receiver withdrawal and every Split into it (self-attack A6).
     * Exit of a holder with close cap q against the LP's opposite cap c (`exitCase`, the first step of the route
@@ -86,8 +86,9 @@
               Creates `takerRec` (payer takerOwner) on the first RC fill. Event 161 `[exitCase (9 = not a close-all), qty, c, burn]`.
   2 Crank     `[rcfg(W), mkt, lp]` (permissionless: stress + ratchet)
   3 Report    `[rcfg(W), riskKey(S)]` data `[3, pad7, lCapX100 @8, nMultBps @16, attestedDepth @24]`
-  4 SetDials  `[rcfg(W), riskAuth(S), mkt]` data `[4, pad7, lambda @8, kink @16, utilMax @24, thr0..2 @32.., lev1..3 @56..,
-              padBps @80 (optional)]`
+  4 SetDials  `[rcfg(W), riskAuth(S), mkt]` (+ `[lp, rxL, rxS]` for a σ raise) data `[4, pad7, lambda @8, kink @16, utilMax @24,
+              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; v8f: a σ raise lands only if `lpCovers` holds at the new σ
+              (1035); a lowering needs no accounts (`CapitalV8.lock_lowered`)
   5 LpWithdraw `[rcfg, percProg, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt, rxL(W), rxS(W)]`
               data `[5, src u8 (0 LP / 1 RX_L / 2 RX_S), pad6, amount @8]`; Core Op 7 from the source, then for the LP
               `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
@@ -139,16 +140,21 @@ def PAD_MAX    : UInt64 := 5000
     requirement on W at the mark moved up by σ (IM with the worst-case ADL dust and minMm, plus ONE buyer fee on W) plus the
     loss of L* over a K band of ±σ. What that buys is exactly `CapitalV8.window_path`, and nothing wider: a same-side hand-off
     (exit case 0 / 1 / 4) passes Core's 107 / 108 checks (in Core's Nat model) when ALL of these hold since the last LANDED `lpCovers` check (an
-    open or uncovered fill, LpWithdraw src 0, a Drain of case 0/4; not a case-3 or qty-0 Drain, not a receiver LpWithdraw):
-    * checked by the runtime at that check: `hlock` (settled equity ≥ the lock), `hwL` / `hwS` / `hl` (W sides, L*). The kernel
+    open or uncovered fill, LpWithdraw src 0, a Drain of case 0/4, a SetDials σ raise; not a case-3 or qty-0 Drain, not a receiver
+    LpWithdraw, not a SetDials that lowers or keeps σ):
+    * σ = the cfg's `padBps`. The runtime keeps `hlock` true at it (v8f, council r13 #1): a SetDials raise is a lock check at the
+      new σ (1035) and so moves the anchor; a lowering needs no check because the lock at the old σ implies it at the new one
+      (`CapitalV8.lock_lowered`). InitRisk and SetDials admit only PAD_MIN ≤ σ ≤ PAD_MAX (`padOk`, 1023);
+    * checked by the runtime at that check: `hlock` (settled equity ≥ the lock at σ), `hwL` / `hwS` / `hl` (W sides, L*). The kernel
       is ≥ the model (`stressImFee_sound`); the wrapper is TESTED, not proved;
     * not checked by the runtime (facts about the path since the check):
       - `hb`: after every event, K (in price units per effective unit: the mark move plus the funding paid to longs; = Core's
         kSide move only while the side's oi = raw) stays within ±⌈p0·σ/1e4⌉ of p0, in BOTH directions;
       - `hp`: the mark at this hand-off is ≤ p0 + ⌈p0·σ/1e4⌉;
       - `hUa` / `hDa`: the covered exits since the check moved the LP leg by U ≤ aL up and D ≤ aS down;
-      - `hbook`: the LP's equity fell only by Core's settle loss on K plus the earlier hand-off fees (literally false while LP
-        gains are pending);
+      - `hbook`: the LP's real equity fell by no more than the MODEL's exact settle loss on K (`Path.run … .loss`, unrounded) plus
+        the earlier hand-off fees. Core ceils each LP loss-settle (K:806-809), so its real drop exceeds that by < 1 atom per
+        settle, and `hbook` fails by those atoms unless E0 is read with that slack; literally false while LP gains are pending;
       - `hfees`: the hand-off fees Core actually charged since the check plus this one fit ONE buyer fee on W at p0 + up.
         It FAILS when other holders hand off at a mark above p0 + up (Core charges at the current mark, from LP capital, with no
         lock check): council r12 veto, rows HF1 (not claimed, refused) / HFC (lands). Rounding can also break it, since Core
@@ -157,7 +163,7 @@ def PAD_MAX    : UInt64 := 5000
       - (no binder) no liquidation or ADL on the market since the check.
     Core effects the model does not track: the per-settle rounding atom and, on an ADL'd side, the per-update loser-K ceil and
     winner-K floor (SO:145-167). Each lowers the LP's real equity against the model loss, so where one matters, `hbook` fails
-    and the hand-off is outside the window. The user text promises only "inside the risk window" (= all of the above; PROD-022). At σ 20%, im 5%,
+    and the hand-off is outside the risk window. The user text promises only "inside the risk window" (= all of the above; PROD-022). At σ 20%, im 5%,
     fee 0.1% the lock caps the LP's own exposure at 3.83× its equity (`CapitalV8.lev_cap`; other im / fee give other caps). -/
 def PAD_MIN    : UInt64 := 100 -- (mutant: v8 pad floor)
 /-- An admissible stress σ (InitRisk, SetDials). -/
@@ -184,7 +190,7 @@ namespace RErr
   def recMismatch    : UInt64 := 1032 -- takerRec is not this (rcfg, takerPfl)'s record / not a record
   def rxMismatch     : UInt64 := 1033 -- v8: a receiver already set / not a fresh rcPda-owned Core portfolio / the LP's key
   -- 1034 (v7 legMin) is retired in v8: a leg of any size has a route (`ExitV8.solo_exit_v8`)
-  def lpLock         : UInt64 := 1035 -- v8: an open / uncovered fill / Drain hand-off the LP cannot margin on both worst-case sides
+  def lpLock         : UInt64 := 1035 -- v8: an open / uncovered fill / Drain hand-off / (v8f) SetDials σ raise the LP cannot margin on both worst-case sides
   -- 1036 (v7b Rebalance) is retired in v8 (one LP, nothing to rebalance)
   def rxIm           : UInt64 := 1037 -- v8: a receiver cannot margin its leg + RX_ATOMS (gates opens and its own withdrawals)
   def splitFirst     : UInt64 := 1038 -- v8: a close-all on |q - c| = 1 that Core would refuse (send op 13 Split first), or a
@@ -1497,12 +1503,9 @@ def bookOk (imW fee padR c : UInt64) : Bool := satAdd (satAdd imW fee) padR <= c
   return (if w == 0 then 0 else satAdd imW fee)
 
 /-- v8b stress requirement of the LP lock (owner decision PROD-016): with `up = ⌈mark·σ/1e4⌉` and `pS = mark + up`,
-    `stressImFee w pS` + the loss of the LOSS LEG `l` over the move, `⌈l·up/1e6⌉` (v8b-2, self-attack r3 OSC: `l = L*`, see
-    `lpCovers`); saturating (a wrapped term can only refuse a gated
-    action). `CapitalV8.window_handoff`: an LP whose settled equity covers it at a gated action takes every same-side hand-off
-    (IM on its new leg ≤ w + fee) while its later drain stays within that loss term and the mark stays ≤ pS.
-    `CapitalV8.window_path` discharges the drain: Core's settle loss over K (price and funding, PROD-018) is ≤ that loss term
-    while K stays within `mark ± up` of the lock; settle rounding (≤ 1 atom per settle) is not in this term. -/
+    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+    hypotheses; spec §2.11 ("The risk window") is the only statement of it, and nothing here restates it. -/
 @[noinline] def stressReq (mData : Ptr) (w l sigma : UInt64) : SolanaM UInt64 := do
   let mark ← Market.get_markPrice mData
   let up ← mulDiv64Ceil mark sigma BPS_DEN
@@ -1513,11 +1516,11 @@ def bookOk (imW fee padR c : UInt64) : Bool := satAdd (satAdd imW fee) padR <= c
 /-- v8 LP lock decision (the handlers call it verbatim): the LP's settled equity covers the requirement on BOTH worst-case sides. -/
 def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
 
-/-- v8 LP lock (one LP, DESIGN.md §4-5 I3): the LP's SETTLED equity (`freshEquity`) covers Core's buyer requirement + pad
-    (`bookReq`) on both worst-case exposures: `wL = s + rcL + rxL` on the long side (every covered long record and the long
-    receiver handed into it) and `wS = rcS + rxS − s` on the short side, with `s` the signed LP leg and the records converted at
-    the live `(oi, raw)`. `max(wL, wS) = W` (`wOf`). It gates opens, uncovered fills, LpWithdraw and Drain hand-offs, never a
-    covered exit. -/
+/-- v8b LP lock (one LP): `stressReq` on W = max(wL, wS) and L* = max(wL + aL, wS + aS), at σ = the cfg's `padBps`, is ≤ the
+    LP's SETTLED equity (`freshEquity`). Here `wL = s + aL`, `wS = aS − s` (each floored at 0), `aL = rcL + rxL`, `aS = rcS + rxS`,
+    `s` the signed LP leg and the records converted at the live `(oi, raw)`. Called by opens and uncovered fills (1035),
+    LpWithdraw src 0 (1029), Drain case 0 / 4 (1035) and a SetDials σ raise (1035); never by a covered exit. A landed call is
+    the anchor of spec §2.11; what it buys is stated there only (`CapitalV8.window_path`). -/
 @[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
     SolanaM Bool := do
   let pad ← loadU64 cData CfgOff.padBps
@@ -1527,10 +1530,9 @@ def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
   let aS := satAdd rcS rxSe
   let wL := if lpLong then satAdd m aL else (if aL >= m then aL - m else 0)
   let wS := if lpLong then (if aS >= m then aS - m else 0) else satAdd aS m
-  -- v8b: IM + fee at the stressed mark on W = max(wL, wS) (the LP's post leg of any hand-off is ≤ W), and the loss over the
-  -- band on the loss leg L* = max(wL + aL, wS + aS): ungated covered exits move the LP leg s by U ≤ aL up and D ≤ aS down, and
-  -- the settle loss of a moving leg with K within p0 ± up after every event is ≤ up·(|s| + U + D) ≤ up·L* (`CapitalV8.Path.path_drain`,
-  -- `tv_le_lstar`; ROOTCAUSE.md: a fixed-leg bound `up·W` broke under a ±8% two-way path, self-attack r3 OSC)
+  -- v8b: IM + fee at the stressed mark on W = max(wL, wS), and the loss over the band on the loss leg L* = max(wL + aL, wS + aS)
+  -- (why L*: `CapitalV8.Path.path_drain`, `tv_le_lstar`; ROOTCAUSE.md, self-attack r3 OSC). The premises those use (hpost,
+  -- hUa / hDa, hb) are NOT checked here: spec §2.11 binder table.
   let lL := satAdd wL aL
   let lS := satAdd wS aS
   let req ← stressReq mData (if wL < wS then wS else wL) (if lL < lS then lS else lL) pad
@@ -2230,7 +2232,8 @@ def handleReport (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.repSlot (if now == 0 then 1 else now)
   log64 EVT_REPORT lCap nMult (← loadU64 ix.ptr 24) now
 
-/-- Op 4 `SetDials` (risk authority): v2.2 tag 93 V22Tiers semantics; the stored ceiling is untouched. -/
+/-- Op 4 `SetDials` (risk authority): v2.2 tag 93 V22Tiers semantics; the stored ceiling is untouched. v8f: a σ raise
+    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and lands only if `lpCovers` holds at the new σ (1035). -/
 def handleSetDials (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 3 && ix.len >= 80) Err.invalidInstructionData
@@ -2270,7 +2273,26 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
   if ix.len >= 88 then
     let pad ← loadU64 ix.ptr 80
     SolanaM.require (padOk pad) RErr.badParams
+    let oldPad ← loadU64 cData CfgOff.padBps
     storeU64 cData CfgOff.padBps pad
+    -- v8f (council r13 #1): a RAISE of σ is a lock check at the new σ (1035), so `hlock` holds at σ = padBps at all times;
+    -- a lowering keeps the last lock (`CapitalV8.lock_lowered`) and needs no accounts. Spec §2.11 "The anchor".
+    if oldPad < pad then
+      SolanaM.require (n >= 6) RErr.lpLock
+      let lp  ← AccountView.nextCursor mkt
+      let rxL ← AccountView.nextCursor lp
+      let rxS ← AccountView.nextCursor rxL
+      requireNonDup lp; requireNonDup rxL; requireNonDup rxS
+      checkLp lp cData
+      checkRx rxL rxS cData
+      let lpData := AccountView.dataPtr lp
+      let mid ← loadU64 cData CfgOff.marketId
+      let lL ← legLong lpData mid
+      let lM ← legPosMag lpData mData mid
+      let rxLe ← rxSideEff mData (AccountView.dataPtr rxL) (AccountView.dataPtr rxS) mid true
+      let rxSe ← rxSideEff mData (AccountView.dataPtr rxL) (AccountView.dataPtr rxS) mid false
+      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+        rxLe rxSe) RErr.lpLock
   log64 EVT_DIALS lam kink util (← loadU64 cData CfgOff.padBps)
 
 /-- Op 5 `LpWithdraw` `[rcfg, percProg, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt, rxL(W),

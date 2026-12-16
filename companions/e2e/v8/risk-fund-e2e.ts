@@ -1,12 +1,14 @@
 /**
- * FUND rows (lane lean-risk-v8c, owner decision PROD-018) on RiskController v8b, ELF 9caf1d01 (UNCHANGED), Core a653dcf.
+ * FUND rows (lane lean-risk-v8c, owner decision PROD-018) on RiskController v8b, Core a653dcf. FUND / HF rows: written on ELF
+ * 9caf1d01 (no money-path change through v8e); SD / SDC (lane v8f) are the SetDials σ guard of the v8f ELF.
  * Helpers copied verbatim from e2e/v8/sa4-attack-e2e.ts (self-attack r4), except `send`, which retries ONLY the harness fault
  * "Blockhash not found" that follows a surfnet_timeTravel warp (r4 FUND.fatal); a program error is never retried.
- * The promise under test (CapitalV8.window_path hb + hp; owner decisions PROD-018 / PROD-020, TWO-SIDED): while, since the last
- * landed lock check, the K move per effective unit (mark move + funding paid to longs) stays within ±20% of the lock mark after
- * every oracle update, in EITHER
- * direction, and the mark at the exit is ≤ +20%, every same-side hand-off exit lands with no deposit. An excursion beyond 20%
- * either way ends the promise (FUND22, lane v8d); FUND23 is the control just inside.
+ * What these rows measure (spec §2.11 v8f; no promise is restated here). The risk window is DEFINED in the spec as every
+ * hypothesis of CapitalV8.window_path. Rows FUND20-23 test two of them, the K band `hb` (two-sided, PROD-020) and `hp`. A row
+ * that lands is evidence that the ELF covered that path, not that every hypothesis held.
+ *   FUND20: in the band; lands. FUND21: K past +20%; refused 107. FUND22: K below −20% at the trough; refused 107, not claimed.
+ *   FUND23: K stays in the band, but `hbook` is literally FALSE there (an LP funding gain is pending), so FUND23 is NOT inside
+ *   the risk window; it lands, which is evidence about the ELF only. HF1 / HFC: `hfees`. SD / SDC: σ (SetDials).
  *   Book: the R9S shape (LP short 296, short records alice 2 + bo 2: W 300, L* 304), the LP withdrawn to its stress lock,
  *   on a funding market (fundingCfg 1000<<32: cap 10%/8h). Then UpdateOracle every 1500 simulated slots: the mark +0.1% and
  *   MAXIMUM adverse funding (shorts pay longs) = the whole maxMove budget left after the price step (SO:211-229), so K moves
@@ -205,7 +207,7 @@ async function main() {
     for (let i = 0; i < 40 && (await slotNow()) < slot; i++) await new Promise((res) => setTimeout(res, 100));
   };
 
-  // ============ FUND (PROD-018): the funding-inclusive window edge on the R9S book
+  // ============ FUND (PROD-018): the funding-inclusive band edge (`hb`) on the R9S book
   const maxFundStep = async (MK: PublicKey, dt = 1500n) => {
     const m0 = parseMarket(await acct(MK)); await warpTo((await slotNow()) + dt);
     const step = (m0.markPrice * 10n) / 10_000n, maxAllowed = (m0.markPrice * 20n) / 10_000n;
@@ -250,18 +252,19 @@ async function main() {
   await section("FUND20", () => fund("FUND20.", { n: Number(process.env.FUND_LAND_N ?? 95), want: "land" }));
   await section("FUND21", () => fund("FUND21.", { n: Number(process.env.FUND_REFUSE_N ?? 102), want: "refuse" }));
 
-  // ============ FUND22 / FUND23 (lane v8d, owner decision PROD-020: the window is TWO-SIDED on K). Council r11 veto (Attacker A3,
+  // ============ FUND22 / FUND23 (lane v8d, owner decision PROD-020: the band `hb` is TWO-SIDED on K). Council r11 veto (Attacker A3,
   // Risk S1b): funding paid TO the LP's side takes K below p0 − 20% (the LP gains), a same-side holder hands off into the LP down
-  // there (covered, ungated: no lock check, the window does not restart), then K comes back up to the top of the band. The units
-  // handed in at the trough ride more than the 2σ the lock covers. The promise does NOT cover this path: K left [p0 − 20%, p0 + 20%].
+  // there (covered, ungated: no lock check, the anchor does not move), then K comes back up to the top of the band. The units
+  // handed in at the trough ride more than the 2σ the lock covers. `hb` is false on this path: K left [p0 − 20%, p0 + 20%].
   //   Book: LP short 296, short records alice 2 + mallory 100 (W 398, L* 500), the LP withdrawn to its stress lock.
   //   1. n1 UpdateOracles, mark flat, maximum funding paid by LONGS to shorts (the LP's side): K falls 0.2% of p0 per update.
   //   2. mallory's one-tx client exit (case 0: her 100 handed into the LP, LP short 396; no lpCovers).
   //   3. n1 updates, mark flat, the same funding paid back by shorts (Σ funding since the lock = 0, K back at p0).
   //   4. price-only updates to the mark p0 + 19.9% (K +19.9%: inside the band on the top side).
   //   5. alice's one-tx client exit (case 0, LP post leg 398 at mark +19.9%).
-  //   FUND22 (n1 115: trough K −23%, OUTSIDE the window; the promise is not claimed): refused 107 (model: Risk S1b, Attacker path2).
-  //   FUND23 (n1 99: trough K −19.8%, just INSIDE; same steps 2-5): lands with no deposit (CapitalV8.window_path).
+  //   FUND22 (n1 115: trough K −23%, `hb` FALSE: outside the risk window, not claimed): refused 107 (model: Risk S1b, Attacker path2).
+  //   FUND23 (n1 99: trough K −19.8%, `hb` holds; same steps 2-5): lands with no deposit. NOT inside the risk window: `hbook` is
+  //   literally false (the LP's funding gain from the trough is pending), so window_path does not apply; ELF evidence only.
   const fundStep = async (MK: PublicKey, sign: 0 | 1, dt = 1500n) => {
     const m0 = parseMarket(await acct(MK)); await warpTo((await slotNow()) + dt);
     const maxAllowed = (m0.markPrice * 20n) / 10_000n, maxFundDelta = (m0.markPrice * (100_000n * dt)) / (1_000_000n * 72_000n);
@@ -290,12 +293,12 @@ async function main() {
     while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
     const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
     x = await B.st(); const p0 = x.mark, e0 = x.lm.lp.eq, up = (p0 * 2000n + 9_999n) / 10_000n;
-    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)}: LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)}, σ ${x.c.padBps}, mark ${p0} (the last landed lock check: the window starts here, band K in [${p0 - up}, ${p0 + up}])`);
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)}: LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)}, σ ${x.c.padBps}, mark ${p0} (the last landed lock check = the anchor; band K in [${p0 - up}, ${p0 + up}])`);
     let f1 = 0n; for (let i = 0; i < o.n1; i++) f1 += await fundStep(B.MK, 0);
     await fresh(B.MK); x = await B.st();
     const troughBps = (f1 * 10_000n) / p0, outside = p0 - f1 < p0 - up;
     check(`${tag}4.trough`, x.mark === p0 && (o.want === "refuse" ? outside : !outside),
-      `${o.n1} updates, mark flat ${x.mark}, longs pay ${fx(f1)} per unit to shorts (the LP's side): K at the trough = p0 − ${Number(troughBps) / 100}% (${outside ? "BELOW p0 − 20%: OUTSIDE the window, the promise is not claimed from here on" : ">= p0 − 20%: inside the window"}); LP settled ${fx(e0)} -> ${fx(x.lm.lp.eq)}; harness blockhash retries ${bhRetries}`);
+      `${o.n1} updates, mark flat ${x.mark}, longs pay ${fx(f1)} per unit to shorts (the LP's side): K at the trough = p0 − ${Number(troughBps) / 100}% (${outside ? "BELOW p0 − 20%: hb FALSE, outside the risk window, not claimed from here on" : ">= p0 − 20%: hb holds (in the band); hbook is false while the LP's funding gain is pending, so NOT inside the risk window"}); LP settled ${fx(e0)} -> ${fx(x.lm.lp.eq)}; harness blockhash retries ${bhRetries}`);
     await runExit(`${tag}5.mallory-exit-at-trough`, B, mal, `mallory's one-tx client exit at the trough (hand-off of 100 into the LP; covered, no lock check)`, { ec: 0 });
     info(`${tag}5b.book`, `${await B.lpStr()}; LP settled ${fx((await B.st()).lm.lp.eq)}`);
     let f2 = 0n; for (let i = 0; i < o.n1; i++) f2 += await fundStep(B.MK, 1);
@@ -304,12 +307,12 @@ async function main() {
     await fresh(B.MK); x = await B.st();
     const kEnd = p0 + s2 + (f2 - f1); // K = p0 + price Σ + funding Σ paid to longs (−f1 + f2)
     const kEndOk = f2 === f1 && x.mark === target && x.mark === p0 + s2 && kEnd - p0 <= up;
-    check(`${tag}6.k-end`, kEndOk, `${o.n1} funding updates back (shorts pay ${fx(f2)}; Σ funding since the lock ${fx(f2 - f1)}), then ${n2} price updates: mark ${x.mark} (+${Number(((x.mark - p0) * 10_000n) / p0) / 100}%), K = p0 + ${Number(((kEnd - p0) * 10_000n) / p0) / 100}% (inside the top of the band; the only event outside the window is the trough)`);
+    check(`${tag}6.k-end`, kEndOk, `${o.n1} funding updates back (shorts pay ${fx(f2)}; Σ funding since the lock ${fx(f2 - f1)}), then ${n2} price updates: mark ${x.mark} (+${Number(((x.mark - p0) * 10_000n) / p0) / 100}%), K = p0 + ${Number(((kEnd - p0) * 10_000n) / p0) / 100}% (inside the top of the band; the only event outside the band is the trough)`);
     const lpP = parsePortfolio(await acct(B.LP));
     info(`${tag}6b.lp`, `before alice's exit: LP settled ${fx(x.lm.lp.eq)} (lock was ${fx(e0)}; drop ${fx(e0 - x.lm.lp.eq)}), capital ${fx(lpP.capital)}, pending posPnl ${fx(lpP.legs.reduce((a, l) => a + l.posPnl, 0n))}; model drop 100 × trough + 396 × 19.9 + fee 10 = ${fx(100n * f1 + 396n * s2 + 10n * U)}`);
     const ta = await tokBal(al.tok);
-    if (o.want === "land") await runExit(`${tag}7.alice-exit`, B, al, `alice's one-tx client exit at mark +19.9% after a trough INSIDE the window (−${Number(troughBps) / 100}%)`, { ec: 0 });
-    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit at mark +19.9% after a trough OUTSIDE the window (−${Number(troughBps) / 100}%; PROD-020: the promise is not claimed)`, { refusedWith: [107] });
+    if (o.want === "land") await runExit(`${tag}7.alice-exit`, B, al, `alice's one-tx client exit at mark +19.9% after a trough inside the band (−${Number(troughBps) / 100}%; hbook false: not inside the risk window, ELF evidence only)`, { ec: 0 });
+    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit at mark +19.9% after a trough outside the band (−${Number(troughBps) / 100}%; hb false: outside the risk window, not claimed)`, { refusedWith: [107] });
     check(`${tag}8.no-deposit`, (await tokBal(al.tok)) === ta, "alice's token balance unchanged (no holder deposit)");
     await conservation(`${tag}.conservation`);
   };
@@ -362,7 +365,7 @@ async function main() {
       await upd(B.MK, m - d, 1, d + ks); k += ks; note();
     }
     await fresh(B.MK); x = await B.st();
-    check(`${tag}6.window`, x.mark === pS && k === up && inBand && kMin >= -up && kMax <= up, `${n} updates total; after EVERY one K - p0 in [${kMin}, ${kMax}] within ±${up} (20% of p0): ${inBand}; mark at the exit ${x.mark} = p0 + 20% (hp holds); no liquidation / ADL`);
+    check(`${tag}6.band-hb-hp`, x.mark === pS && k === up && inBand && kMin >= -up && kMax <= up, `${n} updates total; after EVERY one K - p0 in [${kMin}, ${kMax}] within ±${up} (20% of p0): ${inBand}; mark at the exit ${x.mark} = p0 + 20% (hp holds); no liquidation / ADL`);
     const lpP = parsePortfolio(await acct(B.LP));
     info(`${tag}6b.lp`, `before alice's exit: LP settled ${fx(x.lm.lp.eq)} (lock was ${fx(e0)}), capital ${fx(lpP.capital)}; alice's hand-off needs IM(LP 1000.1 at ${x.mark}) + fee(0.1) ≈ ${fx(cdiv((V + qA) * x.mark, 1_000_000n) * 500n / 10_000n)}`);
     const ta = await tokBal(al.tok);
@@ -374,6 +377,74 @@ async function main() {
   const cdiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
   await section("HF1", () => hf("HF1.", { mh: 140_000_000n, want: "refuse" }));
   await section("HFC", () => hf("HFC.", { mh: 120_000_000n, want: "land" }));
+
+  // ============ SD (council lean-risk-r13 #1, Attacker; lane v8f): SetDials and σ. Spec §2.11: σ = padBps, and `hlock` must hold at
+  // that σ. On ELF 9caf1d01 SetDials rewrote padBps with no lock check, so a raise after a lock left every binder row reading true
+  // at the new σ while the lock held only at the old one (seats/attacker-evidence/attacker-r13-sigma.lean: R9S locked at σ 2000,
+  // raised to 3000, mark +25%: the hand-off needs 1,862.75 vs 516 USDC, refused 107). v8f: a raise is a lock check at the new σ
+  // (needs [lp, rxL, rxS], 1035); a lowering or the same σ needs no accounts (`CapitalV8.lock_lowered`).
+  //   SD (the attacker's book): SD.5 / SD.6 / SD.6b RED on 9caf1d01 (the raise lands, σ 3000), GREEN on v8f; SD.8 RED on 9caf1d01 (a
+  //   refusal at a mark the stored σ's band covers: the r13 #1 gap on the ELF). SDC (controls): a covered raise lands (an anchor), a lowering lands, a raise without accounts never does.
+  const sdIx = async (B: Book, pad: bigint, lock: boolean, swap = false) => { const c = parseRiskCfg(await acct(B.CFG));
+    return rc.setDials(RP, { cfg: B.CFG, riskAuth: riskAuth.publicKey, market: B.MK, lambdaBps: c.lambdaBps, kinkBps: c.kinkBps, utilMaxBps: c.utilMaxBps,
+      thr: [c.thr[0], c.thr[1], c.thr[2]], lev: [c.lev[0], c.lev[1], c.lev[2]], padBps: pad,
+      lock: lock ? (swap ? { lpPortfolio: B.RXL, rxLong: B.LP, rxShort: B.RXS } : { lpPortfolio: B.LP, rxLong: B.RXL, rxShort: B.RXS }) : undefined }); };
+  const reqAt = async (B: Book, pad: bigint) => { const m = parseMarket(await acct(B.MK)), c = parseRiskCfg(await acct(B.CFG));
+    const lm = rc.lpModel(m, { ...c, padBps: pad }, parsePortfolio(await acct(B.LP)), parsePortfolio(await acct(B.RXL)), parsePortfolio(await acct(B.RXS)), B.MK);
+    return { eq: lm.lp.eq, req: lm.lp.reqS > lm.lp.reqL ? lm.lp.reqS : lm.lp.reqL }; };
+  const upOf = (p: bigint, pad: bigint) => (p * pad + 9_999n) / 10_000n;
+  const r9sLocked = async (tag: string) => {
+    const B = await mkBook({ lpCap: 60_000_000_000n, d: { lambdaBps: 100_000n } });
+    const al = await mkTaker(2_000_000_000n), bo = await mkTaker(2_000_000_000n), lg = await mkTaker(40_000_000_000n), zed = await mkTaker(40_000_000_000n);
+    await expectLand(`${tag}1.alice-short-2`, [B.tr(al, false, 2n * U)], [al.kp], "alice sells 2 through the RC");
+    await expectLand(`${tag}1b.bo-short-2`, [B.tr(bo, false, 2n * U)], [bo.kp], "bo sells 2 through the RC");
+    await expectLand(`${tag}2.lg-long-300`, [B.tr(lg, true, 300n * U)], [lg.kp], "outsider lg buys 300 through the RC (LP short 296)");
+    await expectLand(`${tag}2b.lg-out-p2p`, [B.p2p(zed, lg, 300n * U, TRADE_MODE.NETTED)], [lg.kp, zed.kp], "lg sells 300 P2P to accomplice zed (Core, no RC)");
+    await expectLand(`${tag}2c.sync-lg`, [B.sync(lg)], [], "SyncRec(lg): record -> 0");
+    let x = await B.st();
+    check(`${tag}2d.state`, x.lm.lp.W === 300n * U && x.lm.lp.L === 304n * U, `W ${fx(x.lm.lp.W)} L* ${fx(x.lm.lp.L)} (want 300 / 304); ${await B.lpStr()}`);
+    let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
+    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
+    const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    x = await B.st();
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.c.padBps === 2000n && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n,
+      `LP withdraws ${fx(lo)}: LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)} at σ ${x.c.padBps}, mark ${x.mark} (the anchor: LpWithdraw src 0)`);
+    return { B, al, bo, p0: x.mark };
+  };
+  await section("SD", async () => {
+    const { B, al, p0 } = await r9sLocked("SD.");
+    const r3 = await reqAt(B, 3000n);
+    info("SD.3b.lock-at-3000", `at σ 3000 the same book needs ${fx(r3.req)} > settled ${fx(r3.eq)}: the lock holds at 2000 only (attacker-r13-sigma (1))`);
+    await expectLand("SD.4.same-sigma-no-accounts", [await sdIx(B, 2000n, false)], [riskAuth], "SetDials at the stored σ 2000 with no extra accounts (not a raise; λ / tiers unchanged)");
+    await expectFail("SD.5.raise-uncovered-refused", [await sdIx(B, 3000n, true)], [riskAuth], RERR.lpLock, "riskAuth raises σ 2000 -> 3000 with [lp, rxL, rxS] while the LP covers only σ 2000 (r13 #1: on 9caf1d01 this landed with no lock check)");
+    await expectFail("SD.6.raise-no-accounts-refused", [await sdIx(B, 3000n, false)], [riskAuth], RERR.lpLock, "riskAuth raises σ 2000 -> 3000 with no LP / receiver accounts (a raise cannot be lock-checked without them)");
+    let x = await B.st();
+    check("SD.6b.sigma-unchanged", x.c.padBps === 2000n, `padBps ${x.c.padBps} after SD.4-6 (want 2000: σ = padBps is still the σ the lock was checked at)`);
+    const pushes = await pushDir(B.MK, 125_000_000n); await fresh(B.MK); x = await B.st();
+    const sig = x.c.padBps, top = p0 + upOf(p0, sig);
+    info("SD.7.mark-plus-25", `${pushes} price-only UpdateOracles (fundingCfg 0: K = mark): mark ${p0} -> ${x.mark} (+${Number(((x.mark - p0) * 10_000n) / p0) / 100}%); stored σ ${sig}, its band top p0 + up = ${top}; LP settled ${fx(x.lm.lp.eq)}`);
+    const ta = await tokBal(al.tok);
+    const r = await runExit("SD.8a.alice-exit", B, al, `alice's one-tx client exit at mark ${x.mark}`, { refusedWith: [107, 108] });
+    const refused = !!r && !r.a.landed;
+    check("SD.8.refusal-outside-window", !refused || x.mark > top,
+      `alice ${refused ? "refused " + r?.a.code : "landed"} at mark ${x.mark}; the stored σ ${sig} puts the band top at ${top}: ${x.mark > top ? "the mark is above it (hp false), outside the risk window, not claimed" : "the mark is INSIDE the stored σ's band, so a refusal here is the r13 #1 gap"}`);
+    check("SD.9.no-deposit", (await tokBal(al.tok)) === ta, "alice's token balance unchanged");
+    await conservation("SD.conservation");
+  });
+  await section("SDC", async () => {
+    const { B } = await r9sLocked("SDC.");
+    const r3 = await reqAt(B, 3000n); const dep = r3.req - r3.eq + 1_000_000n;
+    await expectLand("SDC.4.lp-deposits", [depositCollateral(P, V, { portfolio: B.LP, depositor: lpFunder.publicKey, sourceToken: lpFunderTok, amount: dep })], [lpFunder], `LP deposits ${fx(dep)} (σ 3000 lock ${fx(r3.req)} − settled ${fx(r3.eq)} + 1 USDC)`);
+    await expectFail("SDC.5.raise-swapped-accounts", [await sdIx(B, 3000n, true, true)], [riskAuth], RERR.bindMismatch, "σ raise with RX_L passed as the LP and the LP as RX_L (checkLp / checkRx bind the cfg's keys)");
+    await expectFail("SDC.6.raise-covered-no-accounts", [await sdIx(B, 3000n, false)], [riskAuth], RERR.lpLock, "σ raise with no accounts, even though the LP now covers σ 3000");
+    await expectLand("SDC.7.raise-covered-lands", [await sdIx(B, 3000n, true)], [riskAuth], "σ raise 2000 -> 3000 with [lp, rxL, rxS] and the LP covering σ 3000 (a lock check: the anchor moves here)");
+    let x = await B.st(); let q = await reqAt(B, 3000n);
+    check("SDC.7b.sigma-3000-covered", x.c.padBps === 3000n && q.eq >= q.req, `padBps ${x.c.padBps}; LP settled ${fx(q.eq)} >= lock at σ 3000 ${fx(q.req)}`);
+    await expectLand("SDC.8.lower-no-accounts", [await sdIx(B, 2000n, false)], [riskAuth], "σ lowered 3000 -> 2000 with no extra accounts (CapitalV8.lock_lowered: the σ 3000 lock implies the σ 2000 one)");
+    x = await B.st(); q = await reqAt(B, 2000n); const q3 = await reqAt(B, 3000n);
+    check("SDC.8b.lowered-lock-holds", x.c.padBps === 2000n && q.req <= q3.req && q.eq >= q.req, `padBps ${x.c.padBps}; lock at σ 2000 ${fx(q.req)} <= at σ 3000 ${fx(q3.req)} <= settled ${fx(q.eq)} (lock_lowered instance)`);
+    await conservation("SDC.conservation");
+  });
 
   await conservation("Z.conservation-end");
   const bad = rows.filter((r) => r.ok === false);

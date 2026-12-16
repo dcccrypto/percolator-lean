@@ -919,7 +919,7 @@ async function main() {
     const pushes = await pushTo(B.MK, P1); const b = await B.bm();
     const short = b.L.req0 + b.S.req0 - b.L.eq - b.S.eq;
     check("WN3.window", short === U, `mark +25% in ${pushes} updates: settled LP_L ${fx(b.L.eq)} + LP_S ${fx(b.S.eq)} = ${fx(b.L.eq + b.S.eq)} vs no-pad rules ${fx(b.L.req0)} + ${fx(b.S.req0)} = ${fx(b.L.req0 + b.S.req0)}: short ${fx(short)} (want 1.000000)`);
-    await runExit("WN4.cured-exit-still-refused", B, al, "alice's own-side exit WITH the client's cure (it moves LP_S's whole no-pad surplus): inside the window", { want: "own", refusedWith: [107, 108], extra: { ownOnly: true } });
+    await runExit("WN4.cured-exit-still-refused", B, al, "alice's own-side exit WITH the client's cure (it moves LP_S's whole no-pad surplus): inside the V7-R1 window (v7 two-book design; not the v8 risk window)", { want: "own", refusedWith: [107, 108], extra: { ownOnly: true } });
     await expectLand("WN5.deposit-1-usdc", [depositCollateral(P, V, { portfolio: B.LP, depositor: gifter.publicKey, sourceToken: gTok, amount: U })], [gifter], "anyone deposits the 1 USDC shortfall into LP_L (Core Op 6): the residual cure");
     await runExit("WN6.exit-lands", B, al, "alice's own-side exit with the client's cure after the deposit", { want: "own", extra: { ownOnly: true } });
     await conservation("WN.conservation"); });

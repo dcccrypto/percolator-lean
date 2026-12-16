@@ -261,7 +261,7 @@ async function main() {
     const kAll = sSum + fSum + sS2 + fS2;
     info("RANCH.8.window", `since the anchor (drain/withdrawal at mark ${pA}): mark +${Number(((x.mark - pA) * 10_000n) / pA) / 100}%, price+funding (K) +${Number(((sS2 + fS2) * 10_000n) / pA) / 100}% (inside the text's 20%/20%); since the real lock p0 ${p0}: mark +${Number(((x.mark - p0) * 10_000n) / p0) / 100}%, K +${Number((kAll * 10_000n) / p0) / 100}%`);
     const ta = await tokBal(al.tok);
-    const r = await runExit("RANCH.9.alice-exit", B, al, "alice's one-tx client exit inside the window anchored at the last drain / LP withdrawal", { refusedWith: [107] });
+    const r = await runExit("RANCH.9.alice-exit", B, al, "alice's one-tx client exit inside the band re-anchored (wrongly) at the last drain / LP withdrawal", { refusedWith: [107] });
     check("RANCH.9b.no-deposit", (await tokBal(al.tok)) === ta, "alice token balance unchanged");
     info("RANCH.9c", `alice exit ${r?.a.landed ? "LANDED (text holds here)" : "refused " + r?.a.code + " (text's re-anchored window not backed)"}`);
     await conservation("RANCH.conservation");

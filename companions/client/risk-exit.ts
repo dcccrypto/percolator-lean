@@ -19,17 +19,19 @@
  * The on-chain program decides; `ec` is what this client expects (client/risk-plan.ts closeAllPlan, ExitV8.solo_exit_v8).
  * Capital (v8b; owner decisions PROD-016 / PROD-018 / PROD-020 / PROD-022). `EXIT_WINDOW_TEXT` is the user-facing wording, and
  * it is deliberately weak (PROD-022, lane v8e). It promises a no-deposit close only "inside the pool's risk window". The risk
- * window is DEFINED in spec §2.11 (v8e) as the conjunction of ALL hypotheses of CapitalV8.window_path (hlock, hb, hp, hwL, hwS,
- * hl, hUa, hDa, hbook, hfees, hpost) plus the premise with no binder (no liquidation or ADL on the market since the lock). The
+ * window is DEFINED in spec §2.11 (v8f) as the conjunction of ALL hypotheses of CapitalV8.window_path (hlock, hb, hp, hwL, hwS,
+ * hl, hUa, hDa, hbook, hfees, hpost) at σ = the cfg's padBps (a SetDials raise is a lock check, v8f), plus the premise with no
+ * binder (no liquidation or ADL on the market since the lock). The
  * spec gives the exact statement, and what each hypothesis means at runtime. The theorem's conclusion is Core's 107/108
  * requirement on a same-side hand-off (case 0 / 1 / 4), for a position covered by the holder's RC record. Most of the hypotheses
  * are path facts the RC does not check:
  *   - hfees fails when others hand off above p0 + up (rows HF1 / HFC);
- *   - hbook fails while LP gains are pending, and wherever Core's rounding or an ADL'd side's K ceil / floor takes LP equity
- *     beyond the model;
+ *   - hbook (stated with the model's exact, unrounded settle loss) fails while LP gains are pending, and by the atoms Core's
+ *     ceiled settles (< 1 per settle) or an ADL'd side's K ceil / floor take from LP equity beyond the model;
  *   - hb / hp / hUa / hDa / hpost and no-ADL are not checked.
- * So a holder cannot verify the window in advance, and the text gives no numbers. Past it a hand-off can be refused 107 / 108;
- * the client then offers wait / P2P / wind-down (the Core baseline).
+ * So a holder cannot verify the window in advance, and the text gives no numbers. Past it a hand-off can be refused 107 / 108.
+ * The holder can then wait or trade P2P. This client builds the wind-down route only once the oracle is stale (ACTIVE past
+ * maxStaleness, or WINDDOWN; above), the Core baseline.
  */
 import { Connection, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
@@ -50,7 +52,7 @@ export type ExitStep = { op: "trade"; buys: boolean; qty: bigint; closeAll: bool
 const legIn = (p: Portfolio, mkt: PublicKey) => p.legs.find((l) => l.market.equals(mkt) && l.sideName !== "flat" && l.rawBasis > 0n);
 export const MAXQ = (1n << 64n) - 1n;
 
-/** The exit promise in user terms (PROD-022: minimal; the exact statement is spec §2.11 v8e, CapitalV8.window_path with every
+/** The exit promise in user terms (PROD-022: minimal; the exact statement is spec §2.11 v8f, CapitalV8.window_path with every
  *  hypothesis). Two route facts outside window_path are stated so the text stays true: the holder's own solvency (Core settles
  *  her leg first), and the case-5 receiver top-up from her own wallet (|q − c| = 1 atom; sized on-chain, no bound proved). */
 export const EXIT_WINDOW_TEXT =

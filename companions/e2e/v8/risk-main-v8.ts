@@ -122,7 +122,7 @@ async function main() {
     await expectFail("I0.pda-of-another-cfg", t.ixs, t.signers, RERR.badPda, "LP owner PDA derived from a different cfg"); }
   { const t = await mkInit(MKT2, dials({ lpAuth: PublicKey.default })); await expectFail("I0.lp-auth-zero", t.ixs, t.signers, RERR.badParams, "zero LP authority would lock the LP capital for good (council r1 #5)"); }
   // v8b (PROD-016): the stress σ of the LP lock is at least 20% (PAD_MIN 2000), at most 50%
-  { const t = await mkInit(MKT2, dials({ padBps: 1999n })); await expectFail("I0.pad-below-20pct", t.ixs, t.signers, RERR.badParams, "σ 1999 bps < PAD_MIN 2000: the no-gift window would be under 20%"); }
+  { const t = await mkInit(MKT2, dials({ padBps: 1999n })); await expectFail("I0.pad-below-20pct", t.ixs, t.signers, RERR.badParams, "σ 1999 bps < PAD_MIN 2000: the band σ of the lock would be under 20%"); }
   { const t = await mkInit(MKT2, dials({ padBps: 5001n })); await expectFail("I0.pad-above-max", t.ixs, t.signers, RERR.badParams, "σ 5001 bps > PAD_MAX 5000"); }
 
   const I1 = await mkInit(MKT, dials());
@@ -234,7 +234,7 @@ async function main() {
   await expectFail("D2.dials-validated", [sd(riskAuth, [300n, 3000n, 3000n])], [riskAuth], RERR.badParams, "tier leverage 30x > L_tier 20x");
   { const sp = (pad: bigint) => rc.setDials(RP, { cfg: CFG, riskAuth: riskAuth.publicKey, market: MKT, lambdaBps: 10_000n, kinkBps: 5_000n, utilMaxBps: 200n,
       thr: [5_000_000_000n, 20_000_000_000n, 100_000_000_000n], lev: [500n, 1000n, 2000n], padBps: pad });
-    await expectFail("D2.pad-below-20pct", [sp(1999n)], [riskAuth], RERR.badParams, "SetDials σ 1999 bps < PAD_MIN 2000 (PROD-016: the no-gift window stays >= 20%)"); }
+    await expectFail("D2.pad-below-20pct", [sp(1999n)], [riskAuth], RERR.badParams, "SetDials σ 1999 bps < PAD_MIN 2000 (PROD-016: the band σ stays >= 20%)"); }
   await send([sd(riskAuth, [300n, 300n, 300n])], [riskAuth]); await send([ck()], []);
   { const c = await cfg(); check("D3.lower-table-falls-at-once", c.ceilX100 === 300n && c.lastTarget === 300n, `tier leverage set to 3x: the next crank drops the stored ceiling 500 -> ${c.ceilX100} in one step (target ${c.lastTarget})`); }
   // ---------------- G: reduce / flip under TIGHTENED leverage (council r1 #7): a reduce always passes, a flip is an open

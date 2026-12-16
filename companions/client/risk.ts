@@ -23,7 +23,8 @@ export const EVT_DRAIN = 167; // [167, landed 0/1, qty, exit case, side]
 export const EVT_TOPUP = 168; // [168, atoms deposited by the holder into the receiver, side (1 RX_L / 2 RX_S), rxHeld of that side after, 0]
 /** v8b: σ of the LP lock's stress requirement (bps of the lock mark, PAD_MIN ..= PAD_MAX; 0 at InitRisk = PAD_DEFAULT = 20%,
  *  PROD-016). σ sets the band of CapitalV8.window_path's hb / hp; the exit promise is the whole of window_path's hypotheses
- *  (spec §2.11 v8e, PROD-022), not the band alone. At σ 20%, im 5%, fee 0.1% the lock caps the LP's own exposure at 3.83× its
+ *  (spec §2.11 v8f, PROD-022), not the band alone. v8f: a SetDials raise of σ is a lock check at the new σ (1035, needs
+ *  the LP and both receivers: `setDials` `lock`); a lowering needs none. At σ 20%, im 5%, fee 0.1% the lock caps the LP's own exposure at 3.83× its
  *  equity (CapitalV8.lev_cap; other im / fee give other caps). Receivers' gate covers leg + RX_ATOMS. */
 export const PAD_MAX = 5000n, PAD_MIN = 2000n, PAD_DEFAULT = 2000n, RX_ATOMS = 4n;
 export const RERR = {
@@ -206,12 +207,16 @@ export function report(program: PublicKey, a: { cfg: PublicKey; riskKey: PublicK
   return new TransactionInstruction({ programId: program, data: d, keys: [w(a.cfg), r(a.riskKey, true)] });
 }
 
+/** Op 4 SetDials `[cfg(W), riskAuth(S), market]` (+ `[lp, rxL, rxS]`, read-only, for a σ raise). v8f: a `padBps` above the stored
+ *  one lands only if the LP lock (`lpCovers`) holds at the new σ (1035; without the three accounts also 1035); a lowering or
+ *  the same σ needs no extra accounts. */
 export function setDials(program: PublicKey, a: { cfg: PublicKey; riskAuth: PublicKey; market: PublicKey; lambdaBps: bigint; kinkBps: bigint; utilMaxBps: bigint;
-  thr: [bigint, bigint, bigint]; lev: [bigint, bigint, bigint]; padBps?: bigint }) {
+  thr: [bigint, bigint, bigint]; lev: [bigint, bigint, bigint]; padBps?: bigint; lock?: { lpPortfolio: PublicKey; rxLong: PublicKey; rxShort: PublicKey } }) {
   const d = Buffer.alloc(a.padBps !== undefined ? 88 : 80); d.writeUInt8(4, 0); if (a.padBps !== undefined) u64(d, 80, a.padBps);
   u64(d, 8, a.lambdaBps); u64(d, 16, a.kinkBps); u64(d, 24, a.utilMaxBps);
   u64(d, 32, a.thr[0]); u64(d, 40, a.thr[1]); u64(d, 48, a.thr[2]); u64(d, 56, a.lev[0]); u64(d, 64, a.lev[1]); u64(d, 72, a.lev[2]);
-  return new TransactionInstruction({ programId: program, data: d, keys: [w(a.cfg), r(a.riskAuth, true), r(a.market)] });
+  return new TransactionInstruction({ programId: program, data: d, keys: [w(a.cfg), r(a.riskAuth, true), r(a.market),
+    ...(a.lock ? [r(a.lock.lpPortfolio), r(a.lock.rxLong), r(a.lock.rxShort)] : [])] });
 }
 
 /** Op 5 LpWithdraw `[cfg, percolator, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vault(W), tokenProgram, market, rxL(W), rxS(W)]`,

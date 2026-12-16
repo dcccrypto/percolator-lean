@@ -9,7 +9,7 @@
  *   R9    the council lean-risk-r9 veto scenario (seats/attacker-evidence ATKZ) on v8: λ 10x, default pad, alice + bo long 2,
  *         an outsider sells 300 through the RC, buys it back P2P from an accomplice + SyncRec, the LP withdraws to its lock, the
  *         mark falls 6%: both holders' one-tx client exits must land with no outside capital (on v7b 2db3685b: refused 107).
- *   R9X   the same at −9% (inside the guaranteed 9.51% window at pad 1000) and the documented bounds: −12% at pad 1000 and −6% at
+ *   R9X   the same at −9% (inside the 9.51% band of v8's pad 1000; a v8-era row) and the documented bounds: −12% at pad 1000 and −6% at
  *         pad 500 are refused by Core (LP solvency, DESIGN §1: no design with finite LP capital avoids it).
  * Env: SOLANA_RPC_URL, V2_MANIFEST, RISK_ID, RISK_SO, EXPECT_RISK_SHA, CORE_SHA, CORE_LEN, CORE_LABEL, HOME, OUT_JSON, RC_SECTIONS.
  */
@@ -360,12 +360,12 @@ async function main() {
   await section("R9X", async () => {
     await r9("R9X9.", { drop: 900n, want: "land" });
     await r9("R9X12.", { drop: 1200n, want: "land" }); });
-  // v8b (PROD-016): the long-side window edge (LP long, holders long, mark falls) at σ 20%: d* ≈ 22.55% (bo) for this book
+  // v8b (PROD-016): the long-side refusal edge (LP long, holders long, mark falls) at σ 20%: d* ≈ 22.55% (bo) for this book
   await section("R9L", async () => {
     await r9("R9L22.", { drop: 2200n, want: "land" });
     await r9("R9L23.", { drop: 2300n, want: "refuse" }); });
 
-  // ============ R9S (council r10c #6): the binding short-side window edge (LP short, holders short, mark RISES) on the shipped ELF.
+  // ============ R9S (council r10c #6): the binding short-side refusal edge (LP short, holders short, mark RISES) on the shipped ELF.
   // W = 300 (records 4 + LP short 296), L* = 304; the LP withdraws to its stress lock $7,916; after +r its settled equity is
   // 7,916 − 29,600·r and alice's / bo's hand-off needs IM(298 / 300 at 100(1+r)) + fee: lands through +20% (σ) and +20.5%,
   // refused 107 from ≈ +20.63%.

@@ -22,6 +22,10 @@
 #  proof-killed (Companions/RiskControllerV8Link.lean re-checked against the variant fails; ci/check-risk-mutants.sh):
 #  Rc8CaseNo5      = exitCase without case 5 (|q − c| = 1 sent as mode 1)                       -> exitCase_toNat / route_of_case
 #  Rc8SplitJ       = splitJ = q − c + 1                                                         -> splitJ_toNat
+#  v8f (council r13 #1, SetDials σ):
+#       Rc8DialsNoLock = a σ raise lands with no lock check (9caf1d01 behaviour)               -> SD.5 / SD.6 / SD.6b / SD.8 / SDC.5 / SDC.6
+#       Rc8DialsOldPad = the raise's lock check runs at the OLD σ (store after the check)     -> SD.5
+#       Rc8DialsLe     = `oldPad <= pad`: the same σ also needs the accounts                   -> SD.4
 # Usage: ./make-variants-risk-v8.sh [names...]   GEN_ONLY=1: write the .lean variants only. ELFs: build/risk_<v>.so (direct lean-svm build,
 # no --certify: test-only), log logs/elf-risk-v8-variants.log
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
@@ -56,6 +60,11 @@ variant('Rc8Flags4', [("def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFE) =
 # the ELF of the same mutant (ExitV7.flags_admitted no longer holds: dropped so the module compiles)
 variant('Rc8Flags4E', [("def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFE) == 0","def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFA) == 0 -- (mutant: bit 2 admitted)"),
   ("/-- v8 flags: only reduce-only (bit 0) is admitted. -/\ntheorem flags_admitted : flagsOk 0 = true ∧ flagsOk 1 = true ∧ flagsOk 2 = false ∧ flagsOk 4 = false ∧\n    flagsOk 5 = false := by decide","-- (mutant: flags_admitted dropped)")])
+# v8f (council r13 #1): the SetDials σ-raise lock check; rows of e2e/v8/risk-fund-e2e.ts section SD / SDC
+variant('Rc8DialsNoLock', [("    if oldPad < pad then\n      SolanaM.require (n >= 6) RErr.lpLock\n","    if false then -- (mutant: no lock check on a σ raise)\n      SolanaM.require (n >= 6) RErr.lpLock\n")])
+variant('Rc8DialsOldPad', [("    let oldPad ← loadU64 cData CfgOff.padBps\n    storeU64 cData CfgOff.padBps pad\n","    let oldPad ← loadU64 cData CfgOff.padBps\n"),
+  ("        rxLe rxSe) RErr.lpLock\n  log64 EVT_DIALS","        rxLe rxSe) RErr.lpLock\n    storeU64 cData CfgOff.padBps pad -- (mutant: the raise is checked at the OLD σ)\n  log64 EVT_DIALS")])
+variant('Rc8DialsLe', [("    if oldPad < pad then\n","    if oldPad <= pad then -- (mutant: the same σ also needs the accounts)\n")])
 variant('Rc8CaseNo5', [("  else if c + 2 <= q then 4\n  else 5","  else if c + 2 <= q then 4\n  else 3 -- (mutant: no case 5)")])
 variant('Rc8SplitJ', [("def splitJ (q c : UInt64) : UInt64 := if c >= 4 then q + 2 - c else q","def splitJ (q c : UInt64) : UInt64 := if c >= 4 then q + 1 - c else q -- (mutant)")])
 PY
