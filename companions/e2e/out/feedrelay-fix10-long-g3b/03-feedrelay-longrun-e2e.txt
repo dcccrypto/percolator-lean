@@ -1,0 +1,5 @@
+feedrelay long-run e2e: RPC http://127.0.0.1:19970 core Exk1ozYmFxpoaGbit1dj6TEoJ8WoHTs9hnc2jDnnucan dex EUcp3N3v7dYyujrYMMdLKcK8zZkKc7d68jzsH8DgvJj7 relay 8bHQQqEW1U3q5BeW6vc9dqt9Key5hrk2TvcS3HJnaNmi
+ok   C0.relay-elf-hash: relay ELF under test sha256 9411878ff1805b7c4b8c7c61a1ba644b0fd95f8842742853576d5c7c70d6e19b (54160 B); on-chain programdata ==
+FATAL fetch failed 
+
+FEEDRELAY E2E: 1 ok / 1 failed (fatal)

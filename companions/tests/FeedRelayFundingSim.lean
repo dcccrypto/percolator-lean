@@ -9,7 +9,7 @@
   - fix round 8: after every slot, the mark's distance from the smoothed target against T1R's `B = max(T, rsv + v)` and from the RAW
     source against T1S's `B + L` (`L = ⌈(10⁴ − α)·v/α⌉`, 0 at α = 0), with `T = min(full clamp, ⌈5 bp⌉)` and the reserve taken at the
     CURRENT mark (council r8 #2: the run-wide maximum was lenient on a falling price); the same bound against a cadence-2 Core keeper
-    (VS-K2) and Core alone + one current clamp step (VS-CORE);
+    (VS-K2); the relay's lag against Core alone's lag + `H` (VS-CORE, see fix round 10 below);
   - zero-pay landings (G12), no-op waits in the capHold = 0 band (G9c), mark age against the launcher's relay limit `ms − ms/16`;
   - a Core-alone reference (Toly's adapter: the same EWMA and Core's clamp on EVERY slot, no hold, funding `min(owed, Core's fundCap)`
     with a full carry): its tracking and what it collects.
@@ -28,12 +28,21 @@
   - Fix round 9 (council r9 #1, #2, #5, launcher hand-off): the hold decision is the REAL `crankHoldsU` with the hold-distance input
     `nearU` (one rule on every hold path), the horizon is the REAL `holdHznOf`; T1H is checked per slot (the mark within `H = ⌈5 bp⌉` of the
     target while the target moved at most Core's dt = 1 half clamp at the mark on every slot so far), every hold at `dist ≥ H` is counted
-    (FAR-HOLD, must be 0), VS-CORE is the claim (the relay's lag within Core alone's + `H`), and the mark gap within the horizon (HZN).
+    (FAR-HOLD, must be 0), VS-CORE (the relay's lag within Core alone's + `H`), and the mark gap within the horizon (HZN).
+  - Fix round 10 (council r10 #1, #2, #4): "relay lag ≤ Core-alone lag + H" is NOT a property of the relay. It is false on reversing sources
+    (the relay followed the move faster than Core alone, so it is further from a target that comes back), with or without the far tracking
+    hold (CTRL rows switch it off in the sim: the excess stays), and the excess has no fixed bound (REV-L: it grows with the trend length).
+    VS-CORE stays asserted (≤ 0, no slack beyond `H`'s rounding) on every row not marked `rev`; `rev` rows (ATK, CTRL, ZZ, TINY, LIN, REV-L:
+    the council seats' traces, named) must show the excess. FARB replaces the r10 far bound "H + fF + 2v": in the far scope (2·fH < fF and
+    fH < H at the mark), once a landing is within H + fF of the target, landings stay within H + fF and held slots within H + fF + v while
+    every slot's target move is at most fF/2 (a slot outside that disarms it until a landing is within H + fF again). `r10claim` mode
+    re-checks the round-10 rows against the r10 statements: every one must fail them. G8X: the Risk seat's G8 sweep (relay ≥ Core alone).
   - `r9` mode runs the council r9 head (relay ELF 1269e52b @ c75fef0e): `pricePlanU` (unchanged), the gate without the hold-distance
     rule (`crankHolds` at dt ≥ 1 = `gateRefusesU`) and the outer window `holdDtOf`; it must FAIL the named assertions (RED).
 
-  Run: `lake env lean --run tests/FeedRelayFundingSim.lean [new|r9|both] [quick] [only=PREFIX]` (exit 1 when an assertion of the selected
-  mode fails; `r9` mode exits 0 only if every RED expectation is met).
+  Run: `lake env lean --run tests/FeedRelayFundingSim.lean [new|r9|both|r10claim] [quick] [only=PREFIX]` (exit 1 when an assertion of the
+  selected mode fails; `r9` mode exits 0 only if every RED expectation is met; `r10claim` exits 0 only if every round-10 row fails the r10
+  statements).
 -/
 import Companions.FeedRelay
 
@@ -64,6 +73,12 @@ structure Scn where
   trk      : Bool := true
   /-- `cmp` = the relay's raw lag must stay within Core alone's raw lag + one clamp step (step rows) -/
   cmp      : Bool := false
+  /-- fix round 10 (council r10 #1): a STATED COUNTER-EXAMPLE row (reversing source): the r9 statement "relay lag ≤ Core-alone lag + H" is
+      false here, so VS-CORE must show an excess (> 0); every other assertion still holds -/
+  rev      : Bool := false
+  /-- fix round 10: a CONTROL row: the far tracking hold switched off in the SIM ONLY (not the runtime), to show the reversal excess does
+      not come from it; only conservation and the reversal excess are asserted -/
+  farOff   : Bool := false
 
 structure St where
   oldP : Nat
@@ -113,9 +128,27 @@ structure St where
   inH : Bool           -- T1H's premise held on every slot so far (target move ≤ Core's dt = 1 half clamp at the mark)
   hSlots : Nat         -- slots checked against T1H
   hExcess : Int        -- max (|mark − target| − H_now) over the T1H slots: must be ≤ 0 (T1H)
-  vcExcess : Int       -- max (|mark − target| − |Core-alone mark − target| − H_now): must be ≤ 0 (VS-CORE, the claim)
+  vcExcess : Int       -- max (|mark − target| − |Core-alone mark − target| − H_now): must be ≤ 0 on non-`rev` rows (VS-CORE: a check on those named rows only, not a claim; > 0 on `rev` rows)
   hzOver : Nat         -- slots whose gap exceeded the hold horizon holdHznOf (a hold past it): must be 0 (G16)
   hOff : String        -- where T1H's premise first failed (slot, target move, fH)
+  vcAt : Nat := 0      -- slot of the largest VS-CORE excess
+  vcBp : Nat := 0      -- the largest VS-CORE excess in 0.01 bp of the target
+  -- fix round 10 (council r10 #2): FARB, the far-regime statement. In the far scope (2·fH < fF and fH < H at the mark, holdDt ≥ 2), once a landing
+  -- leaves the mark within H + fF of the target, every following slot whose target move v_t is at most fF/2 keeps landings within
+  -- H + fF and held slots within H + fF + v (v = the largest move since that landing); a slot outside the premise (2·v_t > fF, or out
+  -- of the far scope) disarms it until a landing is again within H + fF. Rounding slack (H + fF)/100 + 2 atoms (the bound moves with the mark).
+  fArm : Bool := true
+  fFarH : Nat := 0
+  fHeldN : Nat := 0
+  fHeldMax : Int := -1000000000000
+  fV : Nat := 0
+  fSlots : Nat := 0
+  fEx : Int := -1000000000000
+  fOff : String := ""
+  fDisarm : Nat := 0
+  -- the r10 statement it replaces (H + fF + 2·vT at the current slot, vT = the run's largest move, wherever 2·vT ≤ fF): reported only
+  farOld : Int := -1000000000000
+  farOldAt : Nat := 0
   r2Slots : Nat
   in2 : Bool           -- T1R's premise held on every slot so far, at the mark (2v ≤ fF and (v ≤ fH or B < H)); T1R / T1S / VS-K2 are
                        -- asserted only then (council r9 #5: a rising source at mm2 breaks 2v ≤ fF by one atom of rounding at the lagging mark)
@@ -232,7 +265,7 @@ def step (s : Scn) (r8 : Bool) (L vR : Nat) (st : St) (t : Nat) : St := Id.run d
   let owes := oW != 0 || oF != 0
   -- fix round 9b: plus the one bounded exception, the cadence-2 tracking hold beyond H + one full clamp where 2·half < full and half < H (`farTrackU`)
   let farT := farTrackU halved trackLim (u oldP) (u target) (u maxAllowed) (u maxFull) (u holdCapP)
-  let near := nearU (u oldP) (u target) (u holdCapP) || farT
+  let near := nearU (u oldP) (u target) (u holdCapP) || (farT && !s.farOff)
   -- FAR-HOLD's oracle is the spec in Nat, independent of `nearU` / `farTrackU` / `holdCapP` (self-attack SA-3): a hold at dt ≥ 1 is allowed
   -- only with the target under H = ⌈5 bp⌉ of the mark, or as the bounded far tracking hold (dt = 1, tracking-limited, 2·half < full,
   -- half < H, target beyond H + full)
@@ -263,10 +296,21 @@ def step (s : Scn) (r8 : Bool) (L vR : Nat) (st : St) (t : Nat) : St := Id.run d
   let aT := max rsvB (bT + vt - maxFull)
   let in2 := st.in2 && (t == 1 || (2 * vt ≤ maxFull && (vt ≤ fH || aT + vt < holdCapP)))
   let st := if st.in2 && !in2 then { st with r2Off := s!" T1R-premise-off@t={t}(v={vt},fF={maxFull},fH={fH},A={aT})" } else st
-  let in2 := in2 && s.trk
-  let hNow := holdCapP + holdCapP / 100 + 2
+  let in2 := in2 && s.trk && holdDt ≥ 2   -- T1R's premise `2 ≤ sl.holdDt` (self-attack SA-MS: ms 2 has holdDt 1)
+  let hNow := holdCapP   -- fix round 10 (self-attack): T1H / T1H-C with no rounding slack (passes on every row)
   let cLag := dist st.cP target
   let hzo := if dt > (holdHznOf (u s.maxStal)).toNat then 1 else 0
+  -- fix round 10: FARB premise at this slot (see `St.fArm`)
+  -- fix round 10 (self-attack SA-MS): FARB needs a hold to be possible at all: holdDt (the horizon) >= 2 (ms >= 3)
+  let fScope := s.maxMove > 1 && 2 * fH < maxFull && fH < hS && holdDt ≥ 2
+  let fPrem := st.fArm && fScope && 2 * vt ≤ maxFull
+  let fV := if fPrem then max st.fV vt else 0
+  let fRnd := (hS + maxFull) / 100 + 2   -- FARB's stated rounding term (H and fF are taken at the moving mark)
+  let fOff' := if st.fArm && !fPrem && st.fOff == "" then s!" FARB-premise-off@t={t}(v={vt},fF={maxFull},fH={fH},H={hS},scope={fScope})" else st.fOff
+  let fDis' := if st.fArm && !fPrem then st.fDisarm + 1 else st.fDisarm
+  let st := { st with fOff := fOff', fDisarm := fDis' }
+  let oldPrem := fScope && 2 * st.vT ≤ maxFull
+  let vcOf (lg cl : Nat) : Int := (lg : Int) - (cl + hNow : Nat)
   if refused then
     let lg := dist oldP target
     let rl := dist oldP raw
@@ -286,7 +330,14 @@ def step (s : Scn) (r8 : Bool) (L vR : Nat) (st : St) (t : Nat) : St := Id.run d
                      farHold := st.farHold + (if far && dt ≥ 1 then 1 else 0), farTrk := st.farTrk + (if farSpec && refused then 1 else 0), inH,
                      hSlots := st.hSlots + (if inH then 1 else 0),
                      hExcess := if inH then max st.hExcess ((lg : Int) - hNow) else st.hExcess,
-                     vcExcess := max st.vcExcess ((lg : Int) - (cLag + hNow : Nat)), hzOver := st.hzOver + hzo }
+                     vcExcess := max st.vcExcess (vcOf lg cLag), hzOver := st.hzOver + hzo,
+                     vcAt := if vcOf lg cLag > st.vcExcess then t else st.vcAt,
+                     vcBp := if vcOf lg cLag > 0 then max st.vcBp (bp100 (lg - (cLag + hNow)) target) else st.vcBp,
+                     fFarH := st.fFarH + (if fPrem && farSpec then 1 else 0), fHeldN := st.fHeldN + (if fPrem then 1 else 0), fHeldMax := if fPrem then max st.fHeldMax ((lg : Int) - (hS + maxFull + fV : Nat)) else st.fHeldMax,
+                     fArm := fPrem, fV, fSlots := st.fSlots + (if fPrem then 1 else 0),
+                     fEx := if fPrem then max st.fEx ((lg : Int) - (hS + maxFull + fV + fRnd : Nat)) else st.fEx,
+                     farOld := if oldPrem then max st.farOld ((lg : Int) - (hS + maxFull + 2 * st.vT : Nat)) else st.farOld,
+                     farOldAt := if oldPrem && (lg : Int) - (hS + maxFull + 2 * st.vT : Nat) > st.farOld then t else st.farOldAt }
   let (fE, keepW, carryStore) := fundSplitU (u oW) (u oF) (u fundCap) (u carryMaxW)
   let fE := fE.toNat
   let dropU := (oW - fE) - keepW.toNat
@@ -328,7 +379,15 @@ def step (s : Scn) (r8 : Bool) (L vR : Nat) (st : St) (t : Nat) : St := Id.run d
            ageOver := st.ageOver + (if dt > lim then 1 else 0),
            inH, hSlots := st.hSlots + (if inH then 1 else 0),
            hExcess := if inH then max st.hExcess ((lg : Int) - hNow) else st.hExcess,
-           vcExcess := max st.vcExcess ((lg : Int) - (dist st.cP target + hNow : Nat)), hzOver := st.hzOver + hzo }
+           vcExcess := max st.vcExcess (vcOf lg cLag), hzOver := st.hzOver + hzo,
+           vcAt := if vcOf lg cLag > st.vcExcess then t else st.vcAt,
+           vcBp := if vcOf lg cLag > 0 then max st.vcBp (bp100 (lg - (cLag + hNow)) target) else st.vcBp,
+           -- FARB: a landing under the premise is within H + fF; a landing within H + fF (premise holding at this slot) re-arms
+           fArm := fPrem || (fScope && 2 * vt ≤ maxFull && lg ≤ hS + maxFull), fV := if fPrem then fV else 0,
+           fSlots := st.fSlots + (if fPrem then 1 else 0),
+           fEx := if fPrem then max st.fEx ((lg : Int) - (hS + maxFull + fRnd : Nat)) else st.fEx,
+           farOld := if oldPrem then max st.farOld ((lg : Int) - (hS + maxFull + 2 * st.vT : Nat)) else st.farOld,
+           farOldAt := if oldPrem && (lg : Int) - (hS + maxFull + 2 * st.vT : Nat) > st.farOld then t else st.farOldAt }
 
 def vmaxOf (s : Scn) : Nat := Id.run do
   let mut v := 0
@@ -395,6 +454,47 @@ def stepPath (p0 : Nat) (bp : Int) (at0 T : Nat) : Array Nat := Id.run do
     a := a.push (if t < at0 then p0 else p1)
   return a
 
+/-- fix round 10 (council r10 Attacker): mean-reverting jumps: each slot, with probability (100 − zeroPct)%, a move of up to ±maxJ tenths of
+    a bp (LCG, fixed seed); the seat's `jp` generator verbatim -/
+def jpPath (p0 maxJ zeroPct seed T : Nat) : Array Nat := Id.run do
+  let mut a : Array Nat := #[]
+  let mut p := p0
+  let mut x := seed
+  for _ in [0:T] do
+    a := a.push p
+    x := (x * 6364136223846793005 + 1442695040888963407) % 18446744073709551616
+    let r := (x / 65536) % 1000000
+    if r % 100 ≥ zeroPct then
+      let j := (r / 100) % (2 * maxJ + 1)
+      p := if j ≥ maxJ then p + p * (j - maxJ) / 100000 else p - p * (maxJ - j) / 100000
+  return a
+/-- fix round 10 (council r10 Risk): a zigzag of `d` atoms per slot for `half` slots, then `−d`, repeating (floor 1); the seat's `zigPath` -/
+def zigPath (p0 : Nat) (d : Int) (half T : Nat) : Array Nat := Id.run do
+  let mut a := Array.mkEmpty T
+  let mut p : Int := p0
+  for t in [1:T+1] do
+    p := p + (if (t / half) % 2 == 0 then d else -d)
+    if p < 1 then p := 1
+    a := a.push p.toNat
+  return a
+/-- fix round 10 (council r10 Risk): `d` atoms per slot (floor 1); the seat's `linPath` -/
+def linPath (p0 : Nat) (d : Int) (T : Nat) : Array Nat := Id.run do
+  let mut a := Array.mkEmpty T
+  let mut p : Int := p0
+  for _ in [1:T+1] do
+    p := p + d
+    if p < 1 then p := 1
+    a := a.push p.toNat
+  return a
+/-- fix round 10: a trend of `ppb` per slot for `n` slots, then one jump back by `back` per mille of the distance travelled, flat after -/
+def revertPath (p0 : Nat) (ppb : Int) (n back T : Nat) : Array Nat := Id.run do
+  let tr := trendPath p0 ppb n
+  let pn := tr[n-1]!
+  let pb : Nat := (((pn : Int) + ((p0 : Int) - (pn : Int)) * (back : Int) / 1000)).toNat
+  let mut a := tr
+  for _ in [n:T] do a := a.push pb
+  return a
+
 def G (p cap : Nat) : Nat := let d := p * cap * 100; if d == 0 then 0 else (DEN + d - 1) / d
 
 structure Res where
@@ -407,7 +507,7 @@ structure Res where
     (when `cmp`) the raw lag within Core alone's + one clamp step at the current mark; (when `trk`) within a cadence-2 Core keeper's + B
     (VS-K2). Units left unpaid at a landing BEYOND the move budget (no reserve, round 8) are counted apart (`beyond`, carried up to the
     carry bound); every other landing leaves at most 1. `r8`: report; RED expectations are checked in `main`. -/
-def check (s : Scn) (r7 : Bool) : St × Res :=
+def check (s : Scn) (r7 : Bool) (r10c : Bool := false) : St × Res :=
   let st := run s r7
   let formula := st.accr / DEN
   let gap : Int := (formula : Int) - st.paid
@@ -423,28 +523,35 @@ def check (s : Scn) (r7 : Bool) : St × Res :=
   let ht := st.halvedTrkLand == 0
   let holds := st.badHold == 0
   let age := st.ageOver == 0
-  let trk := !s.trk || st.lagExcess ≤ 0
-  let rawT := !s.trk || st.rawExcess ≤ 0
-  let cmp := st.vcExcess ≤ 0   -- fix round 9: VS-CORE is the claim (Core alone's lag + H) on EVERY row
+  -- T1R / T1S / VS-K2 need a hold to be possible (T1R premise `2 ≤ holdDt`; at ms 2 the relay is Core alone: VS-CORE still applies)
+  let trk := !s.trk || holdDt < 2 || st.lagExcess ≤ 0
+  let rawT := !s.trk || holdDt < 2 || st.rawExcess ≤ 0
+  -- fix round 9: VS-CORE (relay lag ≤ Core-alone lag + H, every slot, no slack beyond H's rounding) on every row; fix round 10 (council
+  -- r10 #1): it is NOT a general property: on a reversing source it is false (rows marked `rev`, the stated counter-examples, must show
+  -- the excess). The statement is kept only as a TESTED fact about the non-`rev` rows.
+  let cmp := if s.rev && !r10c then st.vcExcess > 0 else st.vcExcess ≤ 0
+  -- fix round 10 (council r10 #2): FARB, the far-regime statement under its run premise (see `St.fArm`), on every row
+  let farB := if r10c then st.farOld ≤ 0 else st.fEx ≤ 0
   let far := st.farHold == 0
   let tH := st.hExcess ≤ 0
   let hz := st.hzOver == 0
-  let k2 := !s.trk || st.k2Excess ≤ 0
+  let k2 := !s.trk || holdDt < 2 || st.k2Excess ≤ 0
   let bigOk := st.lossBig * 256 ≤ st.paidBig + 256
-  let ok := cons && exact && (r7 || (perLanding && kinds && noop && zp && nw && ht && holds && age && trk && rawT && cmp && k2 && bigOk && far && tH && hz))
+  let ok := if s.farOff && !r10c then cons && st.vcExcess > 0 else
+    cons && exact && (r7 || (perLanding && kinds && noop && zp && nw && ht && holds && age && trk && rawT && cmp && k2 && bigOk && far && tH && hz && farB))
   let pm := if formula == 0 then 1000 else st.paid * 1000 / formula
   let cpm := if formula == 0 then 1000 else st.cPaid * 1000 / formula
   let pct (x : Nat) := s!"{x / 10}.{x % 10}%"
   let bpS (x : Nat) := s!"{x / 100}.{x % 100 / 10}bp"
   let fl (b : Bool) (n : String) := if b then "" else s!" {n}"
   let T := max s.slots 1
-  (st, { ok, line := s!"{if ok then "ok  " else "FAIL"} {s.name} [{if r7 then "r9" else "new"}] G={G s.p0 s.capField} holdDt={holdDt} L={lagL s.alpha (vmaxOf s)} landed={st.landed} held={st.held} paid={st.paid}/{formula} ({pct pm}){if signed then s!" signed net {st.paidS}/{st.accrS / DEN}" else ""} gap={gap} drop={st.dropped} loss[trk={st.lossTrk} cut={st.lossBeyond}/{st.beyondLand}L hb={st.lossHb} fit={st.lossFit} big={st.lossBig} cap0={st.lossCap0} other={st.lossOther}] maxLoss/landing={st.maxGrow} noop={st.noopLand} zeroPay={st.zeroPayLand} cap0wait={st.noopWaitCap0} halvedTrk={st.halvedTrkLand} badHold={st.badHold} lagT<= {bpS st.lagBpMax} RAW<= {bpS st.srcBpMax} avg {bpS (st.srcBpSum / T)} T1R[{st.r2Slots}/{T}] excessT={st.lagExcess} excessRaw={st.rawExcess} T1H[{st.hSlots}/{T}]={st.hExcess} vsCore={st.vcExcess} vsK2={st.k2Excess} farHold={st.farHold} farTrk={st.farTrk} hzOver={st.hzOver}{st.hOff}{st.r2Off} maxGap={st.maxGap} | core-alone paid {pct cpm} RAW<= {bpS st.cSrcBpMax} avg {bpS (st.cSrcBpSum / T)} | cadence-2 paid {pct (if formula == 0 then 1000 else st.k2Paid * 1000 / formula)} RAW<= {bpS st.k2SrcBpMax} avg {bpS (st.k2SrcBpSum / T)}{fl cons "CONSERVATION"}{fl exact "EXACT-BOUND"}{if r7 then "" else fl perLanding "LOSS>1" ++ fl kinds "LOSS-OTHER" ++ fl noop "NOOP" ++ fl zp "ZEROPAY" ++ fl nw "CAP0WAIT" ++ fl ht "HALVEDTRK" ++ fl holds "BAD-HOLD" ++ fl age "AGE" ++ fl trk "TRACKING" ++ fl rawT "RAWTRACK" ++ fl cmp "VS-CORE" ++ fl k2 "VS-K2" ++ fl bigOk "BIG" ++ fl far "FAR-HOLD" ++ fl tH "TRACK-H" ++ fl hz "HZN"}" })
+  (st, { ok, line := s!"{if ok then "ok  " else "FAIL"} {s.name} [{if r7 then "r9" else "new"}] G={G s.p0 s.capField} holdDt={holdDt} L={lagL s.alpha (vmaxOf s)} landed={st.landed} held={st.held} paid={st.paid}/{formula} ({pct pm}){if signed then s!" signed net {st.paidS}/{st.accrS / DEN}" else ""} gap={gap} drop={st.dropped} loss[trk={st.lossTrk} cut={st.lossBeyond}/{st.beyondLand}L hb={st.lossHb} fit={st.lossFit} big={st.lossBig} cap0={st.lossCap0} other={st.lossOther}] maxLoss/landing={st.maxGrow} noop={st.noopLand} zeroPay={st.zeroPayLand} cap0wait={st.noopWaitCap0} halvedTrk={st.halvedTrkLand} badHold={st.badHold} lagT<= {bpS st.lagBpMax} RAW<= {bpS st.srcBpMax} avg {bpS (st.srcBpSum / T)} T1R[{st.r2Slots}/{T}] excessT={st.lagExcess} excessRaw={st.rawExcess} T1H[{st.hSlots}/{T}]={st.hExcess} vsCore={st.vcExcess}@{st.vcAt}({st.vcBp / 100}.{st.vcBp % 100 / 10}bp){if s.rev then "[rev]" else ""}{if s.farOff then "[CTRL farOff]" else ""} FARB[{st.fSlots}/{T}]={st.fEx} armedFarHolds={st.fFarH} armedHeld={st.fHeldN} heldMargin={st.fHeldMax}{st.fOff}(disarm {st.fDisarm}) r10far={st.farOld}@{st.farOldAt} vsK2={st.k2Excess} farHold={st.farHold} farTrk={st.farTrk} hzOver={st.hzOver}{st.hOff}{st.r2Off} maxGap={st.maxGap} | core-alone paid {pct cpm} RAW<= {bpS st.cSrcBpMax} avg {bpS (st.cSrcBpSum / T)} | cadence-2 paid {pct (if formula == 0 then 1000 else st.k2Paid * 1000 / formula)} RAW<= {bpS st.k2SrcBpMax} avg {bpS (st.k2SrcBpSum / T)}{fl cons "CONSERVATION"}{fl exact "EXACT-BOUND"}{if r7 then "" else fl perLanding "LOSS>1" ++ fl kinds "LOSS-OTHER" ++ fl noop "NOOP" ++ fl zp "ZEROPAY" ++ fl nw "CAP0WAIT" ++ fl ht "HALVEDTRK" ++ fl holds "BAD-HOLD" ++ fl age "AGE" ++ fl trk "TRACKING" ++ fl rawT "RAWTRACK" ++ fl cmp (if s.rev && !r10c then "NO-COUNTER" else "VS-CORE") ++ fl farB (if r10c then "R10-FAR" else "FARB") ++ fl k2 "VS-K2" ++ fl bigOk "BIG" ++ fl far "FAR-HOLD" ++ fl tH "TRACK-H" ++ fl hz "HZN"}" })
 
 end FundingSim
 
 open FundingSim in
-def mk (name : String) (p0 mm ms cap : Nat) (rate : Nat → Int) (minDt alpha T : Nat) (path : Array Nat) (trk := true) (maxDev := 0) (cmp := false) : Scn :=
-  { name, p0, maxMove := mm, maxStal := ms, capField := cap, rate, minFundDt := minDt, alpha, maxDev, slots := T, path, trk, cmp }
+def mk (name : String) (p0 mm ms cap : Nat) (rate : Nat → Int) (minDt alpha T : Nat) (path : Array Nat) (trk := true) (maxDev := 0) (cmp := false) (rev := false) (farOff := false) : Scn :=
+  { name, p0, maxMove := mm, maxStal := ms, capField := cap, rate, minFundDt := minDt, alpha, maxDev, slots := T, path, trk, cmp, rev, farOff }
 
 open FundingSim in
 /-- (scenario, RED expectation on r8: "" = none, else the failure the r8 head a46d0c9f must show) -/
@@ -550,7 +657,57 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk "HZ4 $100 mm5 cap5bps ms600 rate=cap flat" 100000000 5 600 5 (atCap 5) 10 0 T (flatPath 100000000 T), "")]
   let sweep := [2500, 4500, 9000, 18000].map fun n =>
     (mk s!"G8-T{n} $100 mm2 cap1% ms1500 rate=cap -1.0bp/slot (Core's speed limit)" 100000000 2 1500 100 (atCap 100) 10 0 n (trendPath 100000000 (bpSlot (-1)) n), "")
-  tolyRows ++ cornerRows ++ ewmaRows ++ fastRows ++ fundRows ++ r8Rows ++ r9Rows ++ sweep
+  -- fix round 10 (council r10 #1, #2, #4): the seats' rows, named. ATK = the Attacker's mean-reverting jumps (`jpPath`, every row of
+  -- seats/attacker-evidence/out2.txt; `rev` where the seat measured VS-CORE false: maxMove 3-11; maxMove 100 held); CTRL = the same jumps
+  -- with the far hold switched off IN THE SIM (the excess stays: it is not caused by the far hold); ZZ / TINY / LIN = the Risk seat's rows
+  -- (zz.txt, far.txt); REV-L = a trend faster than Core's dt = 1 half clamp, then one jump back to about Core alone's mark (the excess grows
+  -- with the trend length: no fixed bound); FARB-EDGE = the 14-atom r10 far-bound case (premise off before slot 214); G8X = the Risk
+  -- seat's G8 sweep (asserted: the relay pays at least what Core alone pays, conservation).
+  let atk := ((([3, 4, 5, 10, 11, 100].map fun mm => ([100000000, 123456789].map fun p =>
+      ([100, 0].map fun cap => ([1, 2].map fun sd =>
+        (mk s!"ATK mm{mm} p{p} cap{cap} seed{sd} jumps<=25bp" p mm 1500 cap (atCap cap) 10 0 3000 (jpPath p 250 50 sd 3000) (trk := false)
+          (rev := mm != 100), "")))))))
+  let atkRows := atk.flatten.flatten.flatten
+  let ctrlRows := [(3, 100), (3, 0), (5, 100), (5, 0)].map fun (mm, cap) =>
+    (mk s!"CTRL farOff ATK mm{mm} p100000000 cap{cap} seed1" 100000000 mm 1500 cap (atCap cap) 10 0 3000 (jpPath 100000000 250 50 1 3000)
+      (trk := false) (rev := true) (farOff := true), "")
+  let zzRows := [(100000000, -55001, 60), (100000000, -53751, 60), (100000000, 55001, 37), (1000000, -538, 60), (3000000000, -1650001, 60),
+      (137000, -75, 37)].map fun (p, d, h) =>
+    (mk s!"ZZ p{p} mm11 v{d} half{h}" p 11 1500 100 (atCap 100) 10 0 (if h == 37 then 1200 else 600) (zigPath p d h (if h == 37 then 1200 else 600))
+      (trk := false) (rev := true), "")
+  let tinyRows := [(150, 100, -1), (1000, 10, 1), (1000, 11, 1), (1000, 20, -2)].map fun (p, mm, d) =>
+    (mk s!"TINY ZIG p{p} mm{mm} v{d} half37" p mm 1500 100 (atCap 100) 10 0 1200 (zigPath p d 37 1200) (trk := false) (rev := true), "")
+  let linRows := [
+    (mk "LIN p100000000 mm10 v-50000 cap1% (monotone, funding: counter-example)" 100000000 10 1500 100 (atCap 100) 10 0 1200 (linPath 100000000 (-50000) 1200) (trk := false) (rev := true), ""),
+    (mk "LIN p60000000000 mm10 v-30000000 cap1% (monotone, funding: counter-example)" 60000000000 10 1500 100 (atCap 100) 10 0 1200 (linPath 60000000000 (-30000000) 1200) (trk := false) (rev := true), ""),
+    (mk "FARB-EDGE LIN p137000 mm2 v14 cap1% (r10 Risk 14 atoms: premise off before slot 214)" 137000 2 1500 100 (atCap 100) 10 0 1200 (linPath 137000 14 1200) (trk := false), ""),
+    (mk "FARB-EDGE LIN p137000 mm2 v-14 cap1% (falling: premise off as fF shrinks)" 137000 2 1500 100 (atCap 100) 10 0 1200 (linPath 137000 (-14) 1200) (trk := false), "")]
+  let revRows := [(500, 130), (1000, 130), (2000, 130), (1000, 1000)].map fun (n, back) =>
+    (mk s!"REV-L{n} back{back} $100 mm5 rate0 -2.3bp/slot for {n} slots then +{back / 10}% of the fall" 100000000 5 300 5 (fun _ => 0) 10 0 (n + 600)
+      (revertPath 100000000 (-230000) n back (n + 600)) (trk := false) (rev := true), "")
+  let g8xa := ((([(100000000, "$100"), (1370000, "$1.37")].map fun (p, pn) => ([2, 4, 20, 100].map fun mm => ([100, 5].map fun cap =>
+      ([(-1 : Int), 1].map fun sg => ([2500, 4500, 9000, 18000].map fun n0 =>
+        (mk s!"G8X {pn} mm{mm} cap{cap} {if sg < 0 then "fall" else "rise"} {mm / 2}bp/slot T={if mm ≥ 20 then n0 / 10 else n0}" p mm 1500 cap (atCap cap) 10 0
+          (if mm ≥ 20 then n0 / 10 else n0) (trendPath p (sg * ((mm / 2 : Nat) : Int) * 100000) (if mm ≥ 20 then n0 / 10 else n0)), ""))))))))
+  let g8x := g8xa.flatten.flatten.flatten.flatten
+  -- SELF-ATTACK r10 rows (prefix "SA"): FARB-premise-respecting sources in the far scope
+  let saPrices := [100000000, 123456789, 1370000, 13700]
+  let saMm := [3, 5, 7, 9]
+  let saF1 := (saPrices.map fun p => (saMm.map fun mm => ([(100, true), (5, false)].map fun (cap, rc) => ([(-1 : Int), 1].map fun sg =>
+      (mk s!"SA-F1 lin p{p} mm{mm} cap{cap}{if rc then " rate=cap" else " rate0"} {if sg < 0 then "fall" else "rise"} fF/2" p mm 1500 cap (if rc then atCap cap else fun _ => 0) 10 0 1500
+        (linPath p (sg * (((p * mm / 10000) / 2 : Nat) : Int)) 1500), ""))))).flatten.flatten.flatten
+  let saF2 := (saPrices.map fun p => (saMm.map fun mm => ([1, 2, 3].map fun sd =>
+      (mk s!"SA-F2 walk p{p} mm{mm} cap100 rate=cap seed{sd} |v|<=fF/2" p mm 1500 100 (atCap 100) 10 0 3000 (jpPath p (mm * 5) 0 sd 3000), "")))).flatten.flatten
+  let saF3 := (saPrices.map fun p => (saMm.map fun mm => ([7, 40].map fun h =>
+      (mk s!"SA-F3 zig p{p} mm{mm} cap100 rate=cap half{h} v=fF/2" p mm 1500 100 (atCap 100) 10 0 1200 (zigPath p (((p * mm / 10000) / 2 : Nat) : Int) h 1200), "")))).flatten.flatten
+  let saF4 := (saPrices.map fun p => (saMm.map fun mm => ([1, 2].map fun sd =>
+      (mk s!"SA-F4 walk70 p{p} mm{mm} cap100 rate=cap ms300 seed{sd} |v|<=fF/2 30% still" p mm 300 100 (atCap 100) 10 0 3000 (jpPath p (mm * 5) 30 sd 3000), "")))).flatten.flatten
+  let saMs := ([2, 3, 4].map fun ms => ([5, 3].map fun mm => ([(100, true), (5, false)].map fun (cap, rc) =>
+      (mk s!"SA-MS ms{ms} $100 mm{mm} cap{cap}{if rc then " rate=cap" else " rate0"} fall {mm * 10 / 2 - 1}/10 bp/slot" 100000000 mm ms cap (if rc then atCap cap else fun _ => 0) 1 0 600
+        (trendPath 100000000 (-(((mm * 100000 / 2) - 10000 : Nat) : Int)) 600), "")))).flatten.flatten
+  let saRows := saMs ++ saF1 ++ saF2 ++ saF3 ++ saF4
+  tolyRows ++ cornerRows ++ ewmaRows ++ fastRows ++ fundRows ++ r8Rows ++ r9Rows ++ sweep ++ atkRows ++ ctrlRows ++ zzRows ++ tinyRows ++
+    linRows ++ revRows ++ g8x ++ saRows
 
 def main (args : List String) : IO UInt32 := do
   let which := args.headD "both"
@@ -559,6 +716,22 @@ def main (args : List String) : IO UInt32 := do
   let mut redMiss := 0
   let mut g8 : Array (Nat × Nat × Nat × Nat × Nat × Nat × Nat) := #[]
   let only := (args.find? (·.startsWith "only=")).map (·.drop 5)
+  -- fix round 10: `r10claim` re-checks the fix-round-10 rows (ATK / CTRL / ZZ / TINY / LIN / REV-L / FARB-EDGE) against the r10 STATEMENTS
+  -- ("relay lag ≤ Core-alone lag + H" on every slot; far bound H + fF + 2v at the current slot): each named row must FAIL them (the oracle can
+  -- fail on these traces); exit 0 only if every one does
+  if which == "r10claim" then
+    let mut miss := 0
+    let mut n := 0
+    for (s, _) in scenarios true do
+      let named := ["ATK ", "CTRL ", "ZZ ", "TINY ", "LIN ", "REV-L", "FARB-EDGE LIN p137000 mm2 v14 "].any (fun pre => s.name.startsWith pre)
+      if !named || (s.name.startsWith "ATK mm100") then continue
+      let (_, r) := FundingSim.check s false true
+      n := n + 1
+      IO.println s!"{r.line}{if r.ok then " [R10 CLAIM NOT FALSIFIED]" else " [r10 statement fails as expected]"}"
+      if r.ok then miss := miss + 1
+    IO.println s!"FUNDING SIM (r10 statements on the round-10 rows): {n - miss} of {n} rows falsify them{if miss == 0 then "" else s!", {miss} do not"}"
+    return (if miss == 0 then 0 else 1)
+  let mut g8x : Array (String × Nat × Nat × Bool) := #[]
   for (s, red) in scenarios quick do
     if let some pre := only then
       if !s.name.startsWith pre then continue
@@ -567,6 +740,7 @@ def main (args : List String) : IO UInt32 := do
       IO.println r.line
       if !r.ok then bad := bad + 1
       if s.name.startsWith "G8-T" then g8 := g8.push (s.slots, st.paid, st.cPaid, st.k2Paid, st.accr / FundingSim.DEN, st.lagBpMax, st.cSrcBpMax)
+      if s.name.startsWith "G8X " then g8x := g8x.push (s!"{s.name}: relay {st.paid}/{st.accr / FundingSim.DEN} Core alone {st.cPaid} dropped {st.dropped} carryW {st.c / FundingSim.DEN}", st.paid, st.cPaid, r.ok)
     if which == "r9" || which == "both" then
       -- RED expectation: the r9 head (1269e52b) shows the named failure (the same assertion the new code passes)
       let (st, r) := FundingSim.check s true
@@ -595,6 +769,13 @@ def main (args : List String) : IO UInt32 := do
       s!"T={n}: relay {p}/{f} ({p * 1000 / max f 1 / 10}.{p * 1000 / max f 1 % 10}%) lag<= {lb / 100}.{lb % 100 / 10}bp, Core alone {c} (RAW<= {cb / 100}.{cb % 100 / 10}bp), cadence-2 {k}")
     IO.println s!"{if lump && ge then "ok  " else "FAIL"} G8 SWEEP (lump then 0 at Core's speed limit): {String.intercalate "; " rows}{if lump then "" else " NOT-A-LUMP"}{if ge then "" else " BELOW-CORE"}"
     if !(lump && ge) then bad := bad + 1
+  -- fix round 10 (council r10 #4): G8 per regime (the Risk seat's sweep): the relay pays at least Core alone on every row; units the formula
+  -- owes beyond what Core's cap lets through are dropped (receivers get them neither from the relay nor from Core alone)
+  if g8x.size > 0 then
+    let ge := g8x.all (fun e => e.2.1 ≥ e.2.2.1)
+    IO.println s!"{if ge then "ok  " else "FAIL"} G8X SWEEP ({g8x.size} rows: $100 / $1.37 x mm 2/4/20/100 x cap 1% / 5 bp x fall / rise at Core's dt = 1 half clamp x 4 run lengths): relay >= Core alone on every row{if ge then "" else " BELOW-CORE"}; rows ok {(g8x.filter (·.2.2.2)).size}/{g8x.size}"
+    for e in g8x do IO.println s!"  {e.1}"
+    if !ge then bad := bad + 1
   IO.println s!"{if bad == 0 then "FUNDING SIM (new): all assertions hold" else s!"FUNDING SIM (new): {bad} scenario(s) failed"}"
   if which != "new" then IO.println s!"FUNDING SIM (r9 RED): {if redMiss == 0 then "every RED expectation met" else s!"{redMiss} RED expectation(s) missing"}"
   return (if bad == 0 && redMiss == 0 then 0 else 1)

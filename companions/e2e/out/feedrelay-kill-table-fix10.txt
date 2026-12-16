@@ -1,0 +1,68 @@
+stub             elf 26804360 test 897202a2 | FEEDRELAY E2E: 61 ok / 2 failed (fatal) | NAMED 1: FR-NO1.Z1-empty-crank-lands | mirror 0 | FATAL FATAL Simulation failed. 
+nohaltpush       elf e94488a1 test 897202a2 | FEEDRELAY E2E: 218 ok / 2 failed | NAMED 2: H3.feed-untouched, H3.push-while-halted | mirror 0
+nohaltcrank      elf dadd5442 test 897202a2 | FEEDRELAY E2E: 218 ok / 2 failed | NAMED 2: FR-H1.crank-halted, FR-H2.crank-refused-while-halted | mirror 0
+flipsign         elf 60b35409 test 897202a2 | FEEDRELAY E2E: 191 ok / 29 failed | NAMED 18: FR-B1.base-interest, FR-C1.K0-carry-exact, FR-C1.M1-size-exact, FR-C1.S-sign-and-money, FR-C2.nothing-dropped, FR-C2.repaid-cumulative-formula ... | mirror 11
+nocap            elf ea694e9c test 897202a2 | FEEDRELAY E2E: 114 ok / 2 failed (fatal) | NAMED 1: FR-RB1.crank-within-core-cap | mirror 0 | FATAL FATAL Simulation failed. 
+emptyfund        elf 674077e9 test 897202a2 | FEEDRELAY E2E: 61 ok / 2 failed (fatal) | NAMED 1: FR-NO1.Z1-empty-crank-lands | mirror 0 | FATAL FATAL Simulation failed. 
+nocarry          elf a96c6df2 test 897202a2 | FEEDRELAY E2E: 181 ok / 39 failed | NAMED 28: FR-B0.band-held, FR-B0.collects-formula, FR-C1.K0-carry-exact, FR-C2.nothing-dropped, FR-C2.repaid-cumulative-formula, FR-CAD1.collects-formula ... | mirror 11
+nocapgate        elf 01e03cf5 test 897202a2 | FEEDRELAY E2E: 206 ok / 14 failed | NAMED 7: FR-B0.collects-formula, FR-CAD2.collects-formula, FR-CAP.collects-formula, FR-CAP60.no-unit-dropped, FR-HC1.halved-cranks-held, FR-HC1.no-unit-dropped ... | mirror 7
+holdatmin        elf e485e6e6 test 897202a2 | FEEDRELAY E2E: 206 ok / 14 failed | NAMED 7: FR-B0.collects-formula, FR-CAD2.collects-formula, FR-CAP.collects-formula, FR-CAP60.no-unit-dropped, FR-HC1.halved-cranks-held, FR-HC1.no-unit-dropped ... | mirror 7
+nofullcarry      elf 0ce97d22 test 897202a2 | FEEDRELAY E2E: 208 ok / 12 failed | NAMED 9: FR-CAP60.no-unit-dropped, FR-HC1.halved-cranks-held, FR-HC1.no-unit-dropped, FR-HC2.halved-cranks-held, FR-HC2.no-unit-dropped, FR-RB1.full-clamp-beyond-budget ... | mirror 3
+nonet            elf 2dba659b test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-K2.carry-direction | mirror 0
+nonetdir         elf 6df7a9cf test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-K2.carry-direction | mirror 0
+noinitbound      elf 1e17edf8 test 897202a2 | FEEDRELAY E2E: 219 ok / 3 failed | NAMED 3: FR-I0.min-fund-dt-zero-refused, FR-I2.init-refused, FR-I2.repro-flat-source-cannot-be-forced-down | mirror 0
+noinitmin        elf 8ab673ec test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-I0.min-fund-dt-zero-refused | mirror 0
+nomingate        elf 8235a9d5 test 897202a2 | FEEDRELAY E2E: 182 ok / 38 failed | NAMED 27: FR-B0.band-held, FR-B0.collects-formula, FR-CAD1.collects-formula, FR-CAD2.collects-formula, FR-CAP.collects-formula, FR-CAP.steady-state ... | mirror 11
+nodeadband       elf 341352f0 test 897202a2 | FEEDRELAY E2E: 211 ok / 9 failed | NAMED 9: FR-D1.D1-no-funding, FR-D1.K0-carry-exact, FR-D1.M1-size-exact, FR-S1.K0-carry-exact, FR-S1.M1-size-exact, FR-S1.S-sign-and-money ... | mirror 0
+nodecay          elf cf377334 test 897202a2 | FEEDRELAY E2E: 217 ok / 3 failed | NAMED 3: FR-L1.K0-carry-exact, FR-L1.M1-size-exact, FR-L1.S-sign-and-money | mirror 0
+noidinit         elf 533dc884 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: ID2.pyth-keypair-relay-refused | mirror 0
+noiduse          elf 45b384a0 test 897202a2 | FEEDRELAY E2E: 214 ok / 6 failed | NAMED 6: F3.crank-before-push, ID5.push-after-retire, ID6.fake-root-refused, ID7.mode1-crank-after-retire, ID7.mode1-fake-root, P1.push-writes-source-exactly | mirror 0
+noretire         elf 09cf71e2 test 897202a2 | FEEDRELAY E2E: 218 ok / 2 failed | NAMED 2: ID5.push-after-retire, ID7.mode1-crank-after-retire | mirror 0
+nopushpda        elf a11edfe5 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: ID2.pyth-keypair-not-registrable | mirror 0
+noupgauth        elf 4371012a test 897202a2 | FEEDRELAY E2E: 8 ok / 3 failed (fatal) | NAMED 2: ID0.init-root, ID0.init-root-not-upgrade-authority | mirror 0 | FATAL FATAL Simulation failed. 
+noregistrar      elf 42e8fa96 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: ID1.register-not-registrar | mirror 0
+noownertype      elf 2b835008 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: ID3.pyth-wrong-owner-type | mirror 0
+nodup            elf ef7d0517 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: ID5.re-register-refused | mirror 0
+norootmagic      elf ad8b8028 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: ID6.fake-root-refused | mirror 0
+holdhalf         elf f0667ed6 test 897202a2 | FEEDRELAY E2E: 217 ok / 3 failed | NAMED 2: FR-HZ0.collects-formula, FR-HZ0.heartbeat-at-horizon | mirror 1
+nohalfhold       elf f49d05f9 test 897202a2 | FEEDRELAY E2E: 217 ok / 3 failed | NAMED 1: FR-HH2.halved-landing-adds-no-whole-unit | mirror 2
+halfzeroonly     elf 1fe95f52 test 897202a2 | FEEDRELAY E2E: 217 ok / 3 failed | NAMED 1: FR-HH2.halved-landing-adds-no-whole-unit | mirror 2
+nopythonlyreg    elf e7a1411b test 897202a2 | FEEDRELAY E2E: 215 ok / 3 failed (fatal) | NAMED 2: ID3.sb-not-registrable, ID4.chainlink-not-registrable | mirror 0 | FATAL FATAL Simulation failed. 
+nopythonlyinit   elf 85db35e9 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: ID3.sb-relay-refused-before-params | mirror 0
+acceptall        elf 940c64ed test 897202a2 | FEEDRELAY E2E: 207 ok / 11 failed (fatal) | NAMED 10: ID3.sb-not-registrable, ID3.sb-relay-refused, ID3.sb-relay-refused-before-params, ID3.sb-valid-relay-refused, ID4.chainlink-not-registrable, ID4.chainlink-relay-refused ... | mirror 0 | FATAL FATAL Simulation failed. 
+noreserve        elf 955efcd5 test 897202a2 | FEEDRELAY E2E: 213 ok / 7 failed | NAMED 7: FR-C2.budget-reserved, FR-C2.nothing-dropped, FR-RB2.reserve-cut-to-lag-budget, FR-RB3.reserve-is-core-cap-not-owed, FR-RB4.reserve-cut-to-lag-budget, RSV1.price-leaves-room ... | mirror 0
+reserveowed      elf 2120afdf test 897202a2 | FEEDRELAY E2E: 218 ok / 2 failed | NAMED 2: FR-RB3.reserve-is-core-cap-not-owed, RSV3.mark-keeps-moving | mirror 0
+nohalfcap        elf 99851b90 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: RSV3.mark-keeps-moving | mirror 0
+noversion3       elf 68ef4d52 test 897202a2 | FEEDRELAY E2E: 218 ok / 2 failed | NAMED 2: VER1.new-relay-version, VER1.v2-cfg-refused | mirror 0
+nomaxmove        elf 5c54e9e5 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: MM1.maxmove-1-refused | mirror 0
+notypeguards     elf c82905e2 test 897202a2 | FEEDRELAY E2E: 216 ok / 4 failed | NAMED 4: PY1.push-chainlink-cfg-refused, PY1.push-switchboard-cfg-refused, PY2.crank-chainlink-cfg-refused, PY2.crank-switchboard-cfg-refused | mirror 0
+notracklim       elf cfc4c3f0 test 77a06d63 | FEEDRELAY E2E: 853 ok / 46 failed | NAMED 14: G4L.no-hold-outside-band, G4L.vs-core-alone, L4.no-hold-outside-band, L9.no-hold-outside-band, R1.no-hold-outside-band, R1.raw-tracking ... | mirror 28 | timing 4
+nofits           elf 35a0974f test 77a06d63 | FEEDRELAY E2E: 895 ok / 4 failed | NAMED 3: FT2.gap-within-stated-bound, FT2.loss-per-landing, FT2.no-hold-outside-band | mirror 1
+nok              elf b4d3b410 test 77a06d63 | FEEDRELAY E2E: 875 ok / 24 failed | NAMED 12: E2.no-hold-outside-band, FR10.no-hold-outside-band, FR45.no-hold-outside-band, FT1.no-hold-outside-band, FT10.no-hold-outside-band, FT20.no-hold-outside-band ... | mirror 12
+nonoop           elf e538d5d7 test 77a06d63 | FEEDRELAY E2E: 893 ok / 6 failed | NAMED 3: FT2.no-noop-landing, L6.no-noop-landing, L7.no-noop-landing | mirror 3
+refusefails      elf 8cac8324 test 897202a2 | FEEDRELAY E2E: 197 ok / 23 failed | NAMED 12: FR-EW1.halved-tracking-held, FR-EW2.once-per-slot, FR-F1.early-heartbeat-held, FR-HD3.halved-far-tracking-held, FR-HH1.halved-landing-adds-no-whole-unit, FR-HOLD1.held-crank-bundled ... | mirror 11
+nohalvedtrk      elf c25eca1f test 897202a2 | FEEDRELAY E2E: 216 ok / 4 failed | NAMED 3: FR-EW1.halved-tracking-held, FR-HT1.halved-tracking-held, FR-NR1.halved-past-reserved-room-held | mirror 1
+noslottag        elf 1bafb44b test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-EW2.once-per-slot | mirror 0
+halvedempty      elf 91ffa4ea test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-U1.too-soon-held | mirror 0
+noopnocap        elf c54a81e2 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-B2.cap0-noop-lands | mirror 0
+noopnoowes       elf 3b5c4f71 test 897202a2 | FEEDRELAY E2E: 64 ok / 3 failed (fatal) | NAMED 2: FR-NO1.flat-nothing-owed-lands, FR-S1.Z1-empty-no-funding | mirror 0 | FATAL FATAL crank not landed after 400 attempts (last: stale)  
+noopnofe0        elf 3b5807de test 897202a2 | FEEDRELAY E2E: 65 ok / 2 failed (fatal) | NAMED 1: FR-NO2.flat-paying-crank-lands | mirror 0 | FATAL FATAL crank not landed after 400 attempts (last: stale)  
+noopnopu         elf 27e0a021 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-NO3.moving-zero-pay-crank-lands | mirror 0
+noh2             elf 4d46d273 test 77a06d63 | FEEDRELAY E2E: 864 ok / 35 failed | NAMED 17: A10.zero-pay-landings, E1.zero-pay-landings, E2.zero-pay-landings, E3.zero-pay-landings, E4.zero-pay-landings, E5.zero-pay-landings ... | mirror 17 | timing 1
+noroom           elf 6ef24d95 test 897202a2 | FEEDRELAY E2E: 218 ok / 2 failed | NAMED 1: FR-NR1.halved-past-reserved-room-held | mirror 1
+dtnext0          elf edf79390 test 77a06d63 | FEEDRELAY E2E: 896 ok / 3 failed | NAMED 1: FT2.no-hold-outside-band | mirror 1 | timing 1
+dt0              elf 5d2ec979 test 897202a2/2f18224d | FEEDRELAY E2E: 218 ok / 2 failed ; ATTACKER E2E: 60 ok / 2 failed | NAMED 4: ATK-SS1.same-slot-crank-not-held, ATK-SS2.bundled-user-tx-survives, FR-SS1.same-slot-crank-held, FR-SS2.bundled-user-tx-survives | mirror 0
+rsvbeyond        elf 5f8fb9e6 test 897202a2 | FEEDRELAY E2E: 216 ok / 4 failed | NAMED 4: FR-RB1.full-clamp-beyond-budget, FR-RB2.reserve-cut-to-lag-budget, FR-RB3.reserve-is-core-cap-not-owed, FR-RB4.reserve-cut-to-lag-budget | mirror 0
+nocut            elf 1f7fdb3d test 897202a2 | FEEDRELAY E2E: 218 ok / 2 failed | NAMED 2: FR-RB2.reserve-cut-to-lag-budget, FR-RB4.reserve-cut-to-lag-budget | mirror 0
+nodistcap        elf 34be7322 | FEEDRELAY E2E: 898 ok / 1 failed | EQUIVALENT (FeedRelayVerify.nodistcap_equiv); timing-only FAIL rows: REVL.vs-core-alone-h-counter
+nolagcap         elf 97351cd4 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-RB4.reserve-cut-to-lag-budget | mirror 0
+nonear           elf bf2268be test 897202a2 | FEEDRELAY E2E: 216 ok / 4 failed | NAMED 4: FR-HD1.halved-far-source-lands, FR-HD2.halved-far-source-lands, FR-HD4.halved-far-source-lands, FR-HD5.halved-far-source-lands | mirror 0
+nearle           elf 8a4a5dc2 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-HD2.halved-far-source-lands | mirror 0
+hznold           elf 2a19c4cb test 897202a2 | FEEDRELAY E2E: 218 ok / 2 failed | NAMED 2: FR-B0R.residual-as-stated, FR-CAP60.steady-state | mirror 0
+notactivefail    elf 2c440663 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-NA1.winddown-crank-holds-bundle-closes | mirror 0
+nofar            elf 4f7b1779 test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-HD3.halved-far-tracking-held | mirror 0
+farnogain        elf f4b619cf test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-HD4.halved-far-source-lands | mirror 0
+farnocost        elf 9d22ab7a test 897202a2 | FEEDRELAY E2E: 219 ok / 1 failed | NAMED 1: FR-HD5.halved-far-source-lands | mirror 0
+STALE (rerun needed): none
+
+KILL TABLE: 64 of 65 mutants killed by >= 1 named row; equivalent (theorem): nodistcap; not named-killed: none

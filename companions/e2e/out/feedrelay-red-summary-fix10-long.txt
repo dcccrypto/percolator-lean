@@ -1,0 +1,126 @@
+== notracklim: FEEDRELAY E2E: 853 ok / 46 failed
+   FAIL L4.no-hold-outside-band: 1 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 2013 dt >= 48: refused with the source 2450 ato
+   FAIL L4.every-hold-exact: 2318 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 16 not attem
+   FAIL L5.every-landing-exact: 283 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 50 dt 1: sent 13 vs 13, carry 214936860000 vs 214936860000, formul
+   FAIL L5.every-hold-exact: 2217 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 43 not attem
+   FAIL L9.no-hold-outside-band: 1 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 189 dt >= 6: refused with the source 500 atoms 
+   FAIL L9.every-hold-exact: 2281 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 24 not attem
+   FAIL T1.every-hold-exact: 2318 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1 not attemp
+   FAIL T2.no-hold-outside-band: 2 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 816 dt >= 24: refused with the source 49665 ato
+   FAIL T2.every-hold-exact: 2242 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 40 not attem
+   FAIL E1.every-landing-exact: 181 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 112 dt 1: sent 0 vs 0, carry 648971017500 vs 648971017500, formula
+   FAIL E2.every-landing-exact: 159 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 112 dt 1: sent 0 vs 0, carry 651030894500 vs 651030894500, formula
+   FAIL E7.every-hold-exact: 2318 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1 not attemp
+   FAIL V1.every-landing-exact: 2500 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 0 vs 0, formula says held true
+   FAIL V1.far-regime-bound: FARB on 2500 armed attempts (far scope 2 fH < fF and fH < H at the mark, every attempt's target move <= fF / 2 since a landing within H + fF; disarmed 0 times): landings with
+   FAIL V2.every-landing-exact: 1167 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 13 vs 13, carry 63860900000 vs 63860900000, formula 
+   FAIL V2.no-hold-outside-band: 1 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 4 dt >= 2: refused with the source 45995 atoms 
+   FAIL V2.every-hold-exact: 1333 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 168 not atte
+   FAIL R1.no-hold-outside-band: 59 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 52 dt >= 39: refused with the source 548 atoms
+   FAIL R1.tracking-bound: mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark while T1R's premise has held on every attempt (2 v <= clamp, v <= Core's dt = 1 half clamp, at t
+   FAIL R1.every-hold-exact: 2382 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 59 not attem
+   FAIL R1.raw-tracking: T1S: mark within B + L + 2 v of the RAW source (B at the current mark) on every attempt: worst excess 78; raw-source lag <= 4.985 bp (avg 1.278), Core alone with the same EWMA <=
+   FAIL G4L.every-landing-exact: 1697 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 13 vs 13, carry 63900900000 vs 63900900000, formula
+   FAIL G4L.no-hold-outside-band: 2 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 4 dt >= 2: refused with the source 30004 atoms
+   FAIL G4L.every-hold-exact: 803 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 5 not attemp
+   FAIL G4L.vs-core-alone: relay raw lag <= Core-alone raw lag + one CURRENT clamp step + 2 v on every attempt: worst excess 9755; raw-source lag <= 5.002 bp (avg 4.591), Core alone with the same EWMA <=
+   FAIL E8.every-landing-exact: 469 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 102 dt 1: sent 0 vs 0, carry 221895132000 vs 221895132000, formula
+   FAIL E8.every-hold-exact: 2031 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1 not attemp
+   FAIL RS2.every-landing-exact: 1249 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 13 vs 13, carry 64100900000 vs 64100900000, formula
+   FAIL RS2.no-hold-outside-band: 2 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 4 dt >= 2: refused with the source 30022 atoms
+   FAIL RS2.every-hold-exact: 1251 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 3 not attem
+   FAIL RS2.vs-core-alone: relay raw lag <= Core-alone raw lag + one CURRENT clamp step + 2 v on every attempt: worst excess 676; raw-source lag <= 4.071 bp (avg 3.53), Core alone with the same EWMA <= 0
+   FAIL V1F.every-landing-exact: 2500 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 29 dt 1: sent 0 vs 0, carry 0 vs 0, formula says held true
+   FAIL REV5.every-landing-exact: 2500 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 4 dt 1: sent 0 vs 0, carry 0 vs 0, formula says held true
+   FAIL REV5.vs-core-alone-h-counter: stated counter-example (r10): outside T1H's premise (2498 attempts) relay lag exceeds Core-alone lag + H by up to -50134 atoms (attempt 137): "relay lag <= Core-alon
+   FAIL REV3.every-landing-exact: 2260 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 2 dt 1: sent 0 vs 0, carry 1064000900000 vs 1064000900000, form
+   FAIL REV3.no-hold-outside-band: 33 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 167 dt >= 2: refused with the source 33184 a
+   FAIL REV3.every-hold-exact: 240 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 55 not atte
+   FAIL ZZ11.every-landing-exact: 2462 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 21 dt 1: sent 0 vs 0, carry 17139850800000 vs 17139850800000, f
+   FAIL ZZ11.vs-core-alone-h-counter: stated counter-example (r10): outside T1H's premise (2500 attempts) relay lag exceeds Core-alone lag + H by up to -1234 atoms (attempt 482): "relay lag <= Core-alone
+   FAIL TINY.every-landing-exact: 2500 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 100990000 vs 100990000, formula says
+   FAIL TINY.vs-core-alone-h-counter: stated counter-example (r10): outside T1H's premise (2500 attempts) relay lag exceeds Core-alone lag + H by up to -3 atoms (attempt 0): "relay lag <= Core-alone lag 
+   FAIL REVL.every-landing-exact: 2500 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 0 vs 0, formula says held true
+   FAIL REVL.far-regime-bound: FARB on 2489 armed attempts (far scope 2 fH < fF and fH < H at the mark, every attempt's target move <= fF / 2 since a landing within H + fF; disarmed 1 times): landings wi
+   FAIL REVL.vs-core-alone-h-counter: stated counter-example (r10): outside T1H's premise (2499 attempts) relay lag exceeds Core-alone lag + H by up to -41354 atoms (attempt 998): "relay lag <= Core-alon
+   FAIL FEDGE.every-landing-exact: 1703 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 13701040000 vs 13701040000, formula
+   FAIL FEDGE.every-hold-exact: 797 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 170 not at
+== nofits: FEEDRELAY E2E: 895 ok / 4 failed
+   FAIL FT2.loss-per-landing: largest per-landing unpaid 2 <= 1; unpaid units by landing kind: cut (carried) 0, tracking 0, heartbeat 0, fit 2, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+   FAIL FT2.gap-within-stated-bound: paid 435 of 437 (99.5%): gap 2 <= lossy landings 1 + cut-landing units 0 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 1)
+   FAIL FT2.no-hold-outside-band: 609 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1657 slot 1996: held at exact dt 720 with 2 
+   FAIL FT2.every-hold-exact: 2484 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 305 not att
+== nok: FEEDRELAY E2E: 875 ok / 24 failed
+   FAIL L1.no-hold-outside-band: 2351 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 28 slot 227: held at exact dt 19 with 2 pCap
+   FAIL L1.every-hold-exact: 2385 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1201 not att
+   FAIL L3.no-hold-outside-band: 2166 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 56 slot 275: held at exact dt 19 with 2 pCap
+   FAIL L3.every-hold-exact: 2245 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1106 not att
+   FAIL L5.no-hold-outside-band: 888 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 138 slot 377: held at exact dt 19 with 2 pCap
+   FAIL L5.every-hold-exact: 2276 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 462 not atte
+   FAIL K1.no-hold-outside-band: 3880 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 3 slot 322: held at exact dt 2 with 2 pCap(d
+   FAIL K1.every-hold-exact: 2231 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 2022 not att
+   FAIL FT1.no-hold-outside-band: 75 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 28 slot 357: held at exact dt 19 with 2 pCap(
+   FAIL FT1.every-hold-exact: 2229 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 75 not atte
+   FAIL E2.no-hold-outside-band: 1683 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1338 slot 1697: held at exact dt 358 with 2 
+   FAIL E2.every-hold-exact: 2357 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 842 not atte
+   FAIL X1.no-hold-outside-band: 2296 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 28 slot 516: held at exact dt 19 with 2 pCap
+   FAIL X1.every-hold-exact: 2366 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1171 not att
+   FAIL FT10.no-hold-outside-band: 901 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1599 slot 2160: held at exact dt 83 with 2 
+   FAIL FT10.every-hold-exact: 993 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 901 not att
+   FAIL FT20.no-hold-outside-band: 827 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1673 slot 2244: held at exact dt 137 with 2
+   FAIL FT20.every-hold-exact: 1481 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 827 not at
+   FAIL FT45.no-hold-outside-band: 1338 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 684 slot 1265: held at exact dt 176 with 2
+   FAIL FT45.every-hold-exact: 1994 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1338 not a
+   FAIL FR10.no-hold-outside-band: 972 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1508 slot 2099: held at exact dt 5 with 2 p
+   FAIL FR10.every-hold-exact: 992 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 972 not att
+   FAIL FR45.no-hold-outside-band: 1982 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 506 slot 1107: held at exact dt 2 with 2 p
+   FAIL FR45.every-hold-exact: 1989 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1982 not a
+== nonoop: FEEDRELAY E2E: 893 ok / 6 failed
+   FAIL L6.every-landing-exact: 82 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 12987899100 vs 12987899100, formula says
+   FAIL L6.no-noop-landing: 46 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+   FAIL L7.every-landing-exact: 75 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 28000900000 vs 28000900000, formula says
+   FAIL L7.no-noop-landing: 5 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+   FAIL FT2.every-landing-exact: 10 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 65000900000 vs 65000900000, formula say
+   FAIL FT2.no-noop-landing: 1 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+== noh2: FEEDRELAY E2E: 864 ok / 35 failed
+   FAIL L4.every-landing-exact: 193 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1952 dt 1: sent 0 vs 0, carry 2014485170000 vs 2014485170000, form
+   FAIL L4.zero-pay-landings: 7 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 1952 dt 1: paid 0 with 27 whole unit(s) owed, pCap 0
+   FAIL L9.every-landing-exact: 350 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 18 dt 1: sent 0 vs 0, carry 125984920000 vs 125984920000, formula 
+   FAIL L9.zero-pay-landings: 211 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 18 dt 1: paid 0 with 1 whole unit(s) owed, pCap 0
+   FAIL Z1.every-landing-exact: 2013 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 146 dt 1: sent 0 vs 0, carry 77437624500 vs 77437624500, formula 
+   FAIL Z1.zero-pay-landings: 1858 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 146 dt 1: paid 0 with 1 whole unit(s) owed, pCap 0
+   FAIL T1.every-landing-exact: 198 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 891 dt 1: sent 0 vs 0, carry 1007565762500 vs 1007565762500, formu
+   FAIL T1.zero-pay-landings: 19 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 891 dt 1: paid 0 with 13 whole unit(s) owed, pCap 0
+   FAIL T2.every-landing-exact: 290 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 184 dt 1: sent 0 vs 0, carry 429010905500 vs 429010905500, formula
+   FAIL T2.zero-pay-landings: 18 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 184 dt 1: paid 0 with 5 whole unit(s) owed, pCap 0
+   FAIL E1.every-landing-exact: 167 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 227 dt 1: sent 0 vs 0, carry 3366201174500 vs 3366201174500, formu
+   FAIL E1.zero-pay-landings: 4 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 227 dt 1: paid 0 with 46 whole unit(s) owed, pCap 0
+   FAIL E2.every-landing-exact: 155 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 217 dt 1: sent 0 vs 0, carry 3595216331000 vs 3595216331000, formu
+   FAIL E2.zero-pay-landings: 5 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 217 dt 1: paid 0 with 49 whole unit(s) owed, pCap 0
+   FAIL E3.every-landing-exact: 74 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 178 dt 1: sent 0 vs 0, carry 133925368500 vs 133925368500, formula 
+   FAIL E3.zero-pay-landings: 2 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 178 dt 1: paid 0 with 1 whole unit(s) owed, pCap 0
+   FAIL E4.every-landing-exact: 165 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1006 dt 1: sent 0 vs 0, carry 1007192911000 vs 1007192911000, form
+   FAIL E4.zero-pay-landings: 15 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 1006 dt 1: paid 0 with 13 whole unit(s) owed, pCap 0
+   FAIL E5.every-landing-exact: 189 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1095 dt 1: sent 0 vs 0, carry 1076880028500 vs 1076880028500, form
+   FAIL E5.zero-pay-landings: 16 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 1095 dt 1: paid 0 with 14 whole unit(s) owed, pCap 0
+   FAIL E6.every-landing-exact: 175 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 63 dt 1: sent 0 vs 0, carry 122308230000 vs 122308230000, formula 
+   FAIL E6.zero-pay-landings: 76 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 63 dt 1: paid 0 with 1 whole unit(s) owed, pCap 0
+   FAIL E7.every-landing-exact: 197 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 892 dt 1: sent 0 vs 0, carry 1007731213000 vs 1007731213000, formu
+   FAIL E7.zero-pay-landings: 19 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 892 dt 1: paid 0 with 13 whole unit(s) owed, pCap 0
+   FAIL R1.every-landing-exact: 222 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 53 dt 1: sent 0 vs 0, carry 140327957500 vs 140327957500, formula 
+   FAIL R1.zero-pay-landings: 138 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 53 dt 1: paid 0 with 1 whole unit(s) owed, pCap 0
+   FAIL A10.every-landing-exact: 63 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 178 dt 1: sent 0 vs 0, carry 133991264500 vs 133991264500, formula
+   FAIL A10.zero-pay-landings: 4 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 178 dt 1: paid 0 with 1 whole unit(s) owed, pCap 0
+   FAIL X4.every-landing-exact: 172 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 896 dt 1: sent 0 vs 0, carry 1007828545000 vs 1007828545000, formu
+   FAIL X4.zero-pay-landings: 19 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 896 dt 1: paid 0 with 13 whole unit(s) owed, pCap 0
+   FAIL E8.every-landing-exact: 241 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 299 dt 1: sent 0 vs 0, carry 7052267177000 vs 7052267177000, formu
+   FAIL E8.zero-pay-landings: 7 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 299 dt 1: paid 0 with 97 whole unit(s) owed, pCap 0
+   FAIL REVL.vs-core-alone-h-counter: stated counter-example (r10): outside T1H's premise (2499 attempts) relay lag exceeds Core-alone lag + H by up to -30495 atoms (attempt 1): "relay lag <= Core-alone 
+   FAIL FEDGE.every-landing-exact: 1965 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 2096 dt 1: sent 0 vs 0, carry 2061776710000 vs 2061776710000, 
+   FAIL FEDGE.zero-pay-landings: 354 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 2096 dt 1: paid 0 with 28 whole unit(s) owed, pCap 0
+== dtnext0: FEEDRELAY E2E: 896 ok / 3 failed
+   FAIL FT2.no-hold-outside-band: 1 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1427 slot 1994: held at exact dt 720 with 2 pC
+   FAIL FT2.every-hold-exact: 2484 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1 not attem
+   FAIL REVL.vs-core-alone-h-counter: stated counter-example (r10): outside T1H's premise (2499 attempts) relay lag exceeds Core-alone lag + H by up to -30495 atoms (attempt 1): "relay lag <= Core-alone 
+== nodistcap: FEEDRELAY E2E: 898 ok / 1 failed
+   FAIL REVL.vs-core-alone-h-counter: stated counter-example (r10): outside T1H's premise (2499 attempts) relay lag exceeds Core-alone lag + H by up to -30495 atoms (attempt 1): "relay lag <= Core-alone 

@@ -30,6 +30,11 @@
 #   nodup     = a source can be registered twice (a retired one revived): ID5.re-register-refused
 #   norootmagic = any program-owned account of root size is THE root: ID6.fake-root-refused (976, want 975)
 #   holdhalf  = hold window back to maxStaleness/2 (the reviewed e7b17f4c): FR-B0.*
+# Every mutant source (fix round 10, council r10 #3, stated): besides its one named change, `mk` renames the namespace to
+#   Companions.Variants.FR<Name> and replaces the proofs of the 7 runtime-equals-model link lemmas with `sorry`: L1 gateRefusesU_eq,
+#   L2 fundSplitU_eq, L5 pricePlanU_eq, L6 crankHoldsU_eq, L8 nearU_eq, L9 holdHznOf_eq, L10 farTrackU_eq (they are about the REAL
+#   gate / split / plan / hold / horizon, which a mutant changes on purpose). acceptall / acceptcustom also replace the proof of
+#   relayAcceptsType_iff. No other line differs from Companions/FeedRelay.lean; the sorry is in theorems only, so the ELF is not affected.
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
@@ -171,7 +176,9 @@ mk('IdNoPushId',[("  let (p, c) ← readSource cData source false curSlot curTs\
 #   dt0       = no hold at dt = 0 (the r8 a46d0c9f behaviour: a same-slot crank calls Core, 126 fails a bundled tx): main FR-SS1 / FR-SS2, atk ATK-SS1 / ATK-SS2
 #   rsvbeyond = the reserve min(pCap, owed, clamp/2) on every landing (no lag budget, the r8 behaviour): main FR-RB1 / FR-RB2, long G4L .tracking-bound
 #   nocut     = no reserve beyond clamp + lc, but uncut inside it: main FR-RB2.reserve-cut-to-lag-budget
-#   nodistcap = the full-clamp hold threshold without the 5 bp cap (thr = room): long X4 / X1 .no-hold-outside-band / .tracking-bound
+#   nodistcap = the full-clamp hold threshold without the 5 bp cap (thr = room). EQUIVALENT since fix round 9 (fix10 theorem
+#               FeedRelayVerify.nodistcap_equiv: a hold needs `near`, and off a halved slot near is dist < holdCap, where min(holdCap, room)
+#               <= dist iff room <= dist); its fix9 / fix10 RED rows came from missed slots (timing), so it is kept as a control, not a kill
 #   nolagcap  = the lag budget without the 5 bp cap (lc = clamp/2): FR-RB4 (maxMove 20: reserve cut to 3 at clamp + 5 bp - 3; the long run never nears the cut at maxMove > 10)
 #   (notracklim / noroom / noreserve / reserveowed / nomingate are repointed to pricePlanU / crankHoldsU; nofits / nok / dtnext0 / noop* sites unchanged, rebuilt on the r8 code)
 mk('Dt0',[("  dt == 0 || (near && gateRefusesU dt minFundDt","  (near && gateRefusesU dt minFundDt",1)])

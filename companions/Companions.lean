@@ -3,6 +3,7 @@ import Companions.StakeBufferModel
 import Companions.PositionCustody
 import Companions.PositionCustodyVerify
 import Companions.FeedRelay
+import Companions.FeedRelayVerify
 import Companions.BetaGate
 import Companions.RiskController
 import Companions.RiskControllerExit
