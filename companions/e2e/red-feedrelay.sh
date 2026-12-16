@@ -9,7 +9,7 @@ S=${S:-out/feedrelay-red-summary-fix8.txt}; JOBS=${JOBS:-4}; mkdir -p out/red; :
 ALL="stub nohaltpush nohaltcrank flipsign nocap emptyfund nocarry nocapgate holdatmin nofullcarry nonet nonetdir noinitbound noinitmin nomingate nodeadband nodecay noidinit noiduse noretire nopushpda noupgauth noregistrar noownertype nodup norootmagic holdhalf nohalfhold halfzeroonly nopythonlyreg nopythonlyinit acceptall noreserve reserveowed nohalfcap noversion3 nomaxmove notypeguards notracklim nofits nok nonoop refusefails nohalvedtrk noslottag halvedempty noopnocap noopnoowes noopnofe0 noopnopu noh2 noroom dtnext0 dt0 rsvbeyond nocut nodistcap nolagcap"
 # fix round 8 (r8 #3): noroom / noopnopu / noopnoowes / noopnofe0 run the main e2e, where named rows with literal outcomes kill them (FR-NR1,
 # FR-RB1, FR-NO1, FR-NO2); dtnext0 runs the long-run e2e, killed by the exact-gap hold band (no-hold-outside-band), not the formula mirror
-LONG="${LONG_MUTANTS:-notracklim nofits nok nonoop noh2 dtnext0 nodistcap nolagcap}"   # these run the long-run e2e (feedrelay-longrun-e2e.ts)
+LONG="${LONG_MUTANTS:-notracklim nofits nok nonoop noh2 dtnext0 nodistcap}"   # these run the long-run e2e (feedrelay-longrun-e2e.ts)
 ATK="${ATK_MUTANTS:-dt0}"   # fix round 8: also run the council Attacker's ELF repro (feedrelay-atk-r8-e2e.ts)
 run1() { # $1 = slot, $2 = mutant
   local t=feedrelay-e2e.ts; case " $LONG " in *" $2 "*) t=feedrelay-longrun-e2e.ts;; esac

@@ -97,8 +97,8 @@ mk('AcceptAll',[("def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.
                 ("  simp [relayAcceptsType]\n","  sorry\n",1)])
 # fix round 5 (council lean-feedrelay-r5), each must go RED on the rows named:
 #   noreserve   = no funding reserve in the price step (the reviewed 847c3a8d behaviour): FR-RSV*, FR-LONG*
-#   reserveowed = reserve = owed whole units, not min(pCap, owed, maxAllowed/2): RSV1 (mark moved exactly maxAllowed - reserve), RSV3
-#   nohalfcap   = reserve not capped at maxAllowed/2 (a funding cap above the move budget freezes the mark): RSV3.mark-keeps-moving
+#   reserveowed = reserve = owed whole units, not min(pCap, owed, maxAllowed/2): FR-RB3 (fix8: carried units > Core's cap, reserve must be the cap)
+#   nohalfcap   = reserve not capped at maxAllowed/2 (a funding cap above the move budget freezes the mark): RSV3.mark-keeps-moving (fix8: source ½ clamp + 1 atom, inside clamp + lc)
 #   reservenothalved = no reserve at dt = 1 (the half clamp): FR-RSV2. RETIRED in fix round 7 (EQUIVALENT): the halved-tracking hold (G10) lands a
 #                 dt = 1 crank only with the source inside the reserved half-clamp room, where the reserve's pull-back of the target is a no-op
 #   noversion3  = RELAY_VERSION stays 2 (an r3-era cfg is accepted): VER1
@@ -163,7 +163,7 @@ mk('IdNoPushId',[("  let (p, c) ← readSource cData source false curSlot curTs\
 #   rsvbeyond = the reserve min(pCap, owed, clamp/2) on every landing (no lag budget, the r8 behaviour): main FR-RB1 / FR-RB2, long G4L .tracking-bound
 #   nocut     = no reserve beyond clamp + lc, but uncut inside it: main FR-RB2.reserve-cut-to-lag-budget
 #   nodistcap = the full-clamp hold threshold without the 5 bp cap (thr = room): long X4 / X1 .no-hold-outside-band / .tracking-bound
-#   nolagcap  = the lag budget without the 5 bp cap (lc = clamp/2): long X4 .tracking-bound (mm100: lc 50 bp)
+#   nolagcap  = the lag budget without the 5 bp cap (lc = clamp/2): FR-RB4 (maxMove 20: reserve cut to 3 at clamp + 5 bp - 3; the long run never nears the cut at maxMove > 10)
 #   (notracklim / noroom / noreserve / reserveowed / nomingate are repointed to pricePlanU / crankHoldsU; nofits / nok / dtnext0 / noop* sites unchanged, rebuilt on the r8 code)
 mk('Dt0',[("  dt == 0 || gateRefusesU dt minFundDt","  gateRefusesU dt minFundDt",1)])
 mk('RsvBeyond',[("  let reserve := if dist > maxAllowed + lagCap then 0 else (let b := maxAllowed + lagCap - dist; if r0 < b then r0 else b)\n","  let reserve := r0\n",1)])
