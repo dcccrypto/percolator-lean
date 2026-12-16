@@ -316,6 +316,65 @@ async function main() {
   await section("FUND22", () => excursion("FUND22.", { n1: Number(process.env.FUND_EXC_N ?? 115), want: "refuse" }));
   await section("FUND23", () => excursion("FUND23.", { n1: Number(process.env.FUND_CTL_N ?? 99), want: "land" }));
 
+  // ============ HF1 / HFC (council lean-risk-r12 veto, Risk seat; lane v8e, owner decision PROD-022). Others' hand-offs at a mark
+  // ABOVE the stressed mark p0 + 20% while funding paid by longs holds K inside the band: Core charges each hand-off fee at the current
+  // mark from LP capital and a covered hand-off runs no lock check, so window_path's hfees fails (by USDC, not atoms). hb (K within
+  // ±20% of p0 after EVERY update), hp (the mark at alice's exit <= +20%) and no ADL all hold. PROD-022: the user text promises only
+  // "inside its risk window" = ALL window_path hypotheses; hfees fails on HF1, so HF1 is NOT claimed (refused 107/108 recorded).
+  //   HF1: mallory hands 1000 off at mark +40% (K at the band bottom), then K back to +20% and the mark to +20%: alice refused.
+  //   HFC: the same with mallory's hand-off at +20% (hfees holds with equality: fees 120,000,000 + 12,000 atoms = one fee on W
+  //   1000.1 at +20%): alice lands, no deposit.
+  const MAXMOVE = 40n, DT = 3000n;
+  const upd = async (MK: PublicKey, price: bigint, sign: 0 | 1, f: bigint) => {
+    await warpTo((await slotNow()) + DT);
+    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price, fundingSign: sign, fundingE6: f })], [oracle]);
+  };
+  const hf = async (tag: string, o: { mh: bigint; want: "land" | "refuse" }) => {
+    const B = await mkBook({ mkt: { fundingCfg: 1000n << 32n, maxMoveBps: MAXMOVE } as any, lpCap: 60_000_000_000n, d: { lambdaBps: 100_000n } });
+    const al = await mkTaker(2_000_000_000n), mal = await mkTaker(200_000_000_000n), lg = await mkTaker(150_000_000_000n), zed = await mkTaker(200_000_000_000n);
+    const qA = U / 10n, V = 1000n * U;
+    await expectLand(`${tag}1.alice-short-0.1`, [B.tr(al, false, qA)], [al.kp], "alice sells 0.1 through the RC");
+    await expectLand(`${tag}1b.mallory-short-1000`, [B.tr(mal, false, V)], [mal.kp], "mallory sells 1000 through the RC");
+    await expectLand(`${tag}2.lg-long`, [B.tr(lg, true, V + qA)], [lg.kp], "outsider lg buys 1000.1 through the RC (LP flat)");
+    await expectLand(`${tag}2b.lg-out-p2p`, [B.p2p(zed, lg, V + qA, TRADE_MODE.NETTED)], [lg.kp, zed.kp], "lg sells 1000.1 P2P to zed (Core, no RC)");
+    await expectLand(`${tag}2c.sync-lg`, [B.sync(lg)], [], "SyncRec(lg): record -> 0");
+    let x = await B.st();
+    check(`${tag}2d.state`, x.lm.lp.W === V + qA && x.lm.lp.L === 2n * (V + qA), `W ${fx(x.lm.lp.W)} L* ${fx(x.lm.lp.L)}; ${await B.lpStr()}`);
+    let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
+    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
+    const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    x = await B.st(); const p0 = x.mark, e0 = x.lm.lp.eq, up = (p0 * 2000n + 9_999n) / 10_000n;
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP settled ${fx(e0)}, stress lock ${fx(x.lm.lp.reqS)}, mark ${p0}, band K in [${p0 - up}, ${p0 + up}]`);
+    let k = 0n, n = 0, inBand = true, kMin = 0n, kMax = 0n; const note = () => { if (k < -up || k > up) inBand = false; if (k < kMin) kMin = k; if (k > kMax) kMax = k; n++; };
+    // A: funding only (longs pay shorts), K -> p0 - up
+    while (k > -up) { const m = parseMarket(await acct(B.MK)).markPrice; const f0 = (m * MAXMOVE) / 10_000n; const f = f0 < k + up ? f0 : k + up; await upd(B.MK, m, 0, f); k -= f; note(); }
+    // A2: mark -> mh with equal funding paid by longs each update (Core nets to 0: K unchanged)
+    for (;;) { const m = parseMarket(await acct(B.MK)).markPrice; if (m >= o.mh) break; const h = (m * MAXMOVE) / 10_000n / 2n; const d = h < o.mh - m ? h : o.mh - m; await upd(B.MK, m + d, 0, d); note(); }
+    x = await B.st();
+    check(`${tag}4.at-handin`, x.mark === o.mh && k === -up && inBand, `${n} updates: mark ${x.mark} (+${Number(((x.mark - p0) * 10_000n) / p0) / 100}%), K = p0 ${k} (band bottom), every update in band ${inBand}; LP settled ${fx(x.lm.lp.eq)}`);
+    await runExit(`${tag}5.mallory-exit`, B, mal, `mallory's one-tx client exit at mark ${x.mark} (hand-off of 1000 into the flat LP; covered)`, { ec: 0 });
+    x = await B.st(); info(`${tag}5b.book`, `${await B.lpStr()}; LP settled ${fx(x.lm.lp.eq)} (hand-off fee at mark ${x.mark})`);
+    // C: mark -> p0 + up, K -> p0 + up (funding paid by shorts), K monotone up, never above p0 + up
+    const pS = p0 + up;
+    for (let i = 0; i < 2000; i++) {
+      const m = parseMarket(await acct(B.MK)).markPrice; const dm = m - pS, dk = up - k; if (dm <= 0n && dk <= 0n) break;
+      const Bud = (m * MAXMOVE) / 10_000n; const d = dm < Bud / 4n ? dm : Bud / 4n; const ks = dk < Bud - 2n * d ? dk : Bud - 2n * d;
+      await upd(B.MK, m - d, 1, d + ks); k += ks; note();
+    }
+    await fresh(B.MK); x = await B.st();
+    check(`${tag}6.window`, x.mark === pS && k === up && inBand && kMin >= -up && kMax <= up, `${n} updates total; after EVERY one K - p0 in [${kMin}, ${kMax}] within ±${up} (20% of p0): ${inBand}; mark at the exit ${x.mark} = p0 + 20% (hp holds); no liquidation / ADL`);
+    const lpP = parsePortfolio(await acct(B.LP));
+    info(`${tag}6b.lp`, `before alice's exit: LP settled ${fx(x.lm.lp.eq)} (lock was ${fx(e0)}), capital ${fx(lpP.capital)}; alice's hand-off needs IM(LP 1000.1 at ${x.mark}) + fee(0.1) ≈ ${fx(cdiv((V + qA) * x.mark, 1_000_000n) * 500n / 10_000n)}`);
+    const ta = await tokBal(al.tok);
+    if (o.want === "land") await runExit(`${tag}7.alice-exit`, B, al, `alice's one-tx client exit with hb, hp and hfees (equality) holding`, { ec: 0 });
+    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit with hb + hp holding but hfees FALSE (mallory's hand-off fee at +40% > the lock's fee term at +20%; PROD-022: outside the risk window, not claimed)`, { refusedWith: [107, 108] });
+    check(`${tag}8.no-deposit`, (await tokBal(al.tok)) === ta, "alice's token balance unchanged");
+    await conservation(`${tag}.conservation`);
+  };
+  const cdiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
+  await section("HF1", () => hf("HF1.", { mh: 140_000_000n, want: "refuse" }));
+  await section("HFC", () => hf("HFC.", { mh: 120_000_000n, want: "land" }));
+
   await conservation("Z.conservation-end");
   const bad = rows.filter((r) => r.ok === false);
   console.log(`\nRISK FUND E2E: ${rows.filter((r) => r.ok === true).length} ok / ${bad.length} failed`);

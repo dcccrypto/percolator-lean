@@ -56,10 +56,9 @@
     * One LP (`lpPfl`, either side). W = max(s + rcL + rxL, rcS + rxS − s) over the signed LP leg s, the records at the live
       (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
       buyer fee on W at the STRESSED mark p·(1 + σ), plus the loss over a ±σ band on the loss leg L* = max(wL + aL, wS + aS),
-      ≤ settled equity; v8b, owner decisions PROD-016 / PROD-020: σ = `padBps` ≥ PAD_MIN = 2000, so while the K move per effective unit
-      (mark move + funding paid to longs) since the last landed lock check stays within ±20% of the lock mark, in EITHER
-      direction, after every oracle update, and the mark at the exit is ≤ +20%, on any path and in any exit order, a same-side exit lands with no
-      deposit (window as stated at PAD_MIN below), Companions/RiskControllerCapitalV8.lean `window_path`) gates opens and uncovered fills (1035), LpWithdraw (1029)
+      ≤ settled equity; v8b, owner decisions PROD-016 / PROD-020 / PROD-022: σ = `padBps` ≥ PAD_MIN = 2000; a same-side exit
+      lands with no deposit when EVERY hypothesis of Companions/RiskControllerCapitalV8.lean `window_path` holds, the band
+      hb / hp being only two of them (see PAD_MIN below and spec §2.11 v8e)) gates opens and uncovered fills (1035), LpWithdraw (1029)
       and Drain (1035), never a covered exit. Default σ PAD_DEFAULT = 2000 bps.
     * Receivers RX_L / RX_S (op 12, anyone, once per side). Each must cover IM(leg + RX_ATOMS) + fee (`rxCovers`, 1037) after
       every gated fill, every receiver withdrawal and every Split into it (self-attack A6).
@@ -136,25 +135,30 @@ def EVT_DRAIN  : UInt64 := 167 -- v8 Drain [landed 0/1, qty, exitCase, side 1 rx
 def EVT_TOPUP  : UInt64 := 168 -- v8b Split top-up [atoms deposited, side 1 rxL / 2 rxS, rxHeld of that side after, 0]
 /-- The largest stress σ (bps of the mark) a cfg may set. -/
 def PAD_MAX    : UInt64 := 5000
-/-- v8b (owner decisions PROD-016, PROD-018, PROD-020): the smallest stress σ. The LP lock covers Core's buyer requirement at
-    the mark moved up by σ plus the loss of L* over a K move of σ. So 2000 bps gives every same-side exit a no-deposit window
-    (`CapitalV8.window_path`, any path, any exit order). The window is TWO-SIDED, exactly the theorem's hypothesis `hb`:
-    * it starts at the last LANDED `lpCovers` check (an open or uncovered fill, LpWithdraw src 0, a Drain of case 0/4; a
-      case-3 or qty-0 Drain and a receiver LpWithdraw do not check it), with lock mark p0;
-    * it holds while, after EVERY oracle update since then (funding-only ones included; Core nets price and funding in one
-      update, SO:211-249), the K move since the lock in price units per effective unit (the LP-side drained quantity: the mark
-      move plus the funding paid to longs; = Core's kSide move only while the side's oi = raw) stays within ±⌈p0·σ/1e4⌉
-      (20% of p0), in EITHER direction, and the mark at the exit is ≤ p0 + ⌈p0·σ/1e4⌉ (`hp`);
-    * an excursion of K beyond 20% in either direction ends it, even if K comes back, including one caused by funding paid TO
-      the LP's side or by a price move in the LP's favour (council r11 veto; rows FUND22 outside / FUND23 inside); afterwards a
-      holder can wait (the next lock check that passes restarts it), close P2P, or wind down on a stale oracle.
-    Assumed of the runtime, not proved of it (`window_path` hypotheses hUa, hDa, hbook, hfees, hpost, and no liquidation / ADL
-    on the market since the lock: the model has no ADL event, self-attack r6): covered exits move the
-    LP leg by at most the records (U ≤ aL, D ≤ aS); the LP's equity falls only by Core's settle loss on K plus earlier hand-off
-    fees (pending LP gains make this literally false but conservative); the hand-off fees since the lock fit the lock's fee
-    term; the LP's post leg is ≤ W. Not covered: the one-atom per-settle rounding, Core's double hand-off fee ceil (about 2
-    atoms per hand-off) and, on an ADL'd side, the per-update loser-K ceil. At σ 20% (im 5%, fee 0.1%) the lock caps the LP's own exposure at 3.83× its equity
-    (`CapitalV8.lev_cap`). -/
+/-- v8b (owner decisions PROD-016, PROD-018, PROD-020, PROD-022): the smallest stress σ. The LP lock covers Core's buyer
+    requirement on W at the mark moved up by σ (IM with the worst-case ADL dust and minMm, plus ONE buyer fee on W) plus the
+    loss of L* over a K band of ±σ. What that buys is exactly `CapitalV8.window_path`, and nothing wider: a same-side hand-off
+    (exit case 0 / 1 / 4) passes Core's 107 / 108 checks (in Core's Nat model) when ALL of these hold since the last LANDED `lpCovers` check (an
+    open or uncovered fill, LpWithdraw src 0, a Drain of case 0/4; not a case-3 or qty-0 Drain, not a receiver LpWithdraw):
+    * checked by the runtime at that check: `hlock` (settled equity ≥ the lock), `hwL` / `hwS` / `hl` (W sides, L*). The kernel
+      is ≥ the model (`stressImFee_sound`); the wrapper is TESTED, not proved;
+    * not checked by the runtime (facts about the path since the check):
+      - `hb`: after every event, K (in price units per effective unit: the mark move plus the funding paid to longs; = Core's
+        kSide move only while the side's oi = raw) stays within ±⌈p0·σ/1e4⌉ of p0, in BOTH directions;
+      - `hp`: the mark at this hand-off is ≤ p0 + ⌈p0·σ/1e4⌉;
+      - `hUa` / `hDa`: the covered exits since the check moved the LP leg by U ≤ aL up and D ≤ aS down;
+      - `hbook`: the LP's equity fell only by Core's settle loss on K plus the earlier hand-off fees (literally false while LP
+        gains are pending);
+      - `hfees`: the hand-off fees Core actually charged since the check plus this one fit ONE buyer fee on W at p0 + up.
+        It FAILS when other holders hand off at a mark above p0 + up (Core charges at the current mark, from LP capital, with no
+        lock check): council r12 veto, rows HF1 (not claimed, refused) / HFC (lands). Rounding can also break it, since Core
+        ceils each fee; no bound on that is proved;
+      - `hpost`: the LP's post leg is ≤ W;
+      - (no binder) no liquidation or ADL on the market since the check.
+    Core effects the model does not track: the per-settle rounding atom and, on an ADL'd side, the per-update loser-K ceil and
+    winner-K floor (SO:145-167). Each lowers the LP's real equity against the model loss, so where one matters, `hbook` fails
+    and the hand-off is outside the window. The user text promises only "inside the risk window" (= all of the above; PROD-022). At σ 20%, im 5%,
+    fee 0.1% the lock caps the LP's own exposure at 3.83× its equity (`CapitalV8.lev_cap`; other im / fee give other caps). -/
 def PAD_MIN    : UInt64 := 2000
 /-- An admissible stress σ (InitRisk, SetDials). -/
 def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
@@ -1525,7 +1529,7 @@ def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
   let wS := if lpLong then (if aS >= m then aS - m else 0) else satAdd aS m
   -- v8b: IM + fee at the stressed mark on W = max(wL, wS) (the LP's post leg of any hand-off is ≤ W), and the loss over the
   -- band on the loss leg L* = max(wL + aL, wS + aS): ungated covered exits move the LP leg s by U ≤ aL up and D ≤ aS down, and
-  -- the mark-to-market loss of a moving leg with |mark − p0| ≤ up is ≤ up·(|s| + U + D) ≤ up·L* (`CapitalV8.path_drain`,
+  -- the settle loss of a moving leg with K within p0 ± up after every event is ≤ up·(|s| + U + D) ≤ up·L* (`CapitalV8.Path.path_drain`,
   -- `tv_le_lstar`; ROOTCAUSE.md: a fixed-leg bound `up·W` broke under a ±8% two-way path, self-attack r3 OSC)
   let lL := satAdd wL aL
   let lS := satAdd wS aS

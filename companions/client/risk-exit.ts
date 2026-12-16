@@ -17,17 +17,19 @@
  *   - WINDDOWN (or ACTIVE with the holder's side oi 0): Core ClearDeadLeg of the holder's own leg (permissionless; RefreshLeg
  *     of her other markets first), then RC SyncRec so the coverage record follows the cleared leg.
  * The on-chain program decides; `ec` is what this client expects (client/risk-plan.ts closeAllPlan, ExitV8.solo_exit_v8).
- * Capital (v8b, owner decisions PROD-016 / PROD-018 / PROD-020; `EXIT_WINDOW_TEXT` is the user-facing wording): a same-side
- * exit needs LP capital, and the LP's stress lock guarantees it, with no deposit by anyone, inside a TWO-SIDED window
- * (CapitalV8.window_path, hypotheses hb + hp): since the last LANDED lock check (`lpCovers`: an open or uncovered fill 1035, an
- * LpWithdraw src 0 1029, a Drain of case 0/4 1035; NOT a case-3 or qty-0 Drain, NOT a receiver LpWithdraw src 1/2, self-attack r5
- * A3-RANCH), the K move in price units per effective unit (= the mark move + the funding paid to longs since that check; it equals
- * Core's kSide move only while the side's oi = raw) stays within ±⌈p0·σ/1e4⌉ (20% of the lock mark p0) after every oracle update
- * (funding-only ones included), in EITHER direction, and the mark at the exit is ≤ p0 + σ. A K excursion beyond σ either way
- * ends the window even if K comes back, including one from funding paid TO the LP's side (council r11; rows FUND22 / FUND23).
- * Past the window the hand-off can be refused 107; the client then has no gift-free route to offer. The runtime hypotheses
- * hUa / hDa / hbook / hfees / hpost of window_path, and no liquidation / ADL on the market since the lock (the model has no
- * ADL event), are assumed, not proved (spec §2.11, self-attack r6).
+ * Capital (v8b; owner decisions PROD-016 / PROD-018 / PROD-020 / PROD-022). `EXIT_WINDOW_TEXT` is the user-facing wording, and
+ * it is deliberately weak (PROD-022, lane v8e). It promises a no-deposit close only "inside the pool's risk window". The risk
+ * window is DEFINED in spec §2.11 (v8e) as the conjunction of ALL hypotheses of CapitalV8.window_path (hlock, hb, hp, hwL, hwS,
+ * hl, hUa, hDa, hbook, hfees, hpost) plus the premise with no binder (no liquidation or ADL on the market since the lock). The
+ * spec gives the exact statement, and what each hypothesis means at runtime. The theorem's conclusion is Core's 107/108
+ * requirement on a same-side hand-off (case 0 / 1 / 4), for a position covered by the holder's RC record. Most of the hypotheses
+ * are path facts the RC does not check:
+ *   - hfees fails when others hand off above p0 + up (rows HF1 / HFC);
+ *   - hbook fails while LP gains are pending, and wherever Core's rounding or an ADL'd side's K ceil / floor takes LP equity
+ *     beyond the model;
+ *   - hb / hp / hUa / hDa / hpost and no-ADL are not checked.
+ * So a holder cannot verify the window in advance, and the text gives no numbers. Past it a hand-off can be refused 107 / 108;
+ * the client then offers wait / P2P / wind-down (the Core baseline).
  */
 import { Connection, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
@@ -48,23 +50,14 @@ export type ExitStep = { op: "trade"; buys: boolean; qty: bigint; closeAll: bool
 const legIn = (p: Portfolio, mkt: PublicKey) => p.legs.find((l) => l.market.equals(mkt) && l.sideName !== "flat" && l.rawBasis > 0n);
 export const MAXQ = (1n << 64n) - 1n;
 
-/** The exit promise in user terms (PROD-016 / PROD-018 / PROD-020; spec §2.11 v8d; CapitalV8.window_path hb + hp; rows FUND20-23). */
+/** The exit promise in user terms (PROD-022: minimal; the exact statement is spec §2.11 v8e, CapitalV8.window_path with every
+ *  hypothesis). Two route facts outside window_path are stated so the text stays true: the holder's own solvency (Core settles
+ *  her leg first), and the case-5 receiver top-up from her own wallet (|q − c| = 1 atom; sized on-chain, no bound proved). */
 export const EXIT_WINDOW_TEXT =
-  "While your own position is solvent, you can close it in one transaction without anyone else depositing anything, as long " +
-  "as, since the pool's lock was last checked: (1) after every oracle update (including ones that only charge funding), the " +
-  "pool's price-plus-funding index has moved by no more than 20% of the price at that check, up or down, and (2) when you " +
-  "close, the price is at most 20% above the price at that check. The index moves with the price and with funding: funding " +
-  "paid by shorts pushes it up, funding paid by longs pushes it down, whichever side the pool is on. A move of the index " +
-  "beyond 20% in either direction ends the guarantee, even a move in the pool's favour and even if the index later comes " +
-  "back. The guarantee also assumes no forced deleveraging (ADL) on this market since that check. In one rare case (a " +
-  "one-unit mismatch with the pool) the close first tops up a small helper account from your own wallet; the pool sizes it " +
-  "on-chain, and in every test it has been far below your own position's margin. The lock is checked by every new position " +
-  "or uncovered fill through the pool, every withdrawal from the pool's own account, and every drain that hands a position " +
-  "into the pool; other drains and withdrawals from the pool's receivers do not restart the window. With a flat price, " +
-  "maximum funding in one direction uses the whole window in about 6.5 days on a market capped at 1%/8h, or 16 hours at " +
-  "10%/8h. Beyond the window you can wait (the next lock check that passes restarts the window; a close may also go through " +
-  "without it, but that is not promised), close peer-to-peer with any counterparty, or, if the oracle goes stale, use the " +
-  "market's wind-down. To back this, the pool's own exposure is capped at 3.83x its capital (at the 20% setting).";
+  "While the pool is inside its risk window and your own position is solvent, you can close your whole position with no " +
+  "deposit from anyone. One exception: if your position and the pool's differ by a single atom, the close may first move a " +
+  "top-up, sized on-chain, from your own wallet. Outside the window, for example in extreme moves, you may have to wait, " +
+  "trade peer-to-peer, or use wind-down.";
 
 /** Build the exit of `qty` (default: the whole leg). `steps` empty = nothing to exit in this market. */
 export async function buildExit(conn: Connection, a: ExitCtx, qty: bigint = MAXQ): Promise<{ steps: ExitStep[]; ixs: TransactionInstruction[]; desc: string[]; ec: number }> {

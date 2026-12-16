@@ -22,9 +22,9 @@ export const EVT_SPLIT = 166; // [166, j, q, c, raw burn]
 export const EVT_DRAIN = 167; // [167, landed 0/1, qty, exit case, side]
 export const EVT_TOPUP = 168; // [168, atoms deposited by the holder into the receiver, side (1 RX_L / 2 RX_S), rxHeld of that side after, 0]
 /** v8b: σ of the LP lock's stress requirement (bps of the lock mark, PAD_MIN ..= PAD_MAX; 0 at InitRisk = PAD_DEFAULT = 20%,
- *  PROD-016). The band is two-sided on the K move per effective unit (mark move + funding paid to longs since the lock: within
- *  ±σ of the lock mark after every oracle update, either direction; PROD-018 / PROD-020) plus the mark at the exit (≤ +σ); at σ 20%
- *  the LP's own exposure is capped at 3.83× its equity. Receivers' gate covers leg + RX_ATOMS. */
+ *  PROD-016). σ sets the band of CapitalV8.window_path's hb / hp; the exit promise is the whole of window_path's hypotheses
+ *  (spec §2.11 v8e, PROD-022), not the band alone. At σ 20%, im 5%, fee 0.1% the lock caps the LP's own exposure at 3.83× its
+ *  equity (CapitalV8.lev_cap; other im / fee give other caps). Receivers' gate covers leg + RX_ATOMS. */
 export const PAD_MAX = 5000n, PAD_MIN = 2000n, PAD_DEFAULT = 2000n, RX_ATOMS = 4n;
 export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,

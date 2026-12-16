@@ -186,7 +186,7 @@ async function main() {
   const MAXQ = (1n << 64n) - 1n;
   // v8d (council r11 #4): count posPnl on EVERY active leg, flat ones included. Core leaves a winner's gain pending on the
   // now-flat leg until the market's realized pool covers it (realizeWinnerPnl K:646-668; freeLegIfEmpty keeps a leg with
-  // pnl != 0, K:450-458), so the old sum (non-flat legs only) dropped exactly qty × Δmark from a winner's equity (PX.1b/PX.2b).
+  // pnl != 0, K:450-458), so the old sum (non-flat legs only) dropped exactly qty × Δmark from a winner's equity (rows PX.1.case5b.fair / PX.2.case0b.fair).
   const eqOf = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
   const pflStr = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return `capital ${f.capital} locked ${f.totalLockedMm} totalIm ${f.totalIm}`; };
   const waitStale = async (MK: PublicKey) => {
