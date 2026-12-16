@@ -1,0 +1,103 @@
+# v8f grep of window / promise / SetDials wording in companions/ RC scope (client/risk*, e2e/v8/*, e2e/risk-*, Companions/RiskController*, ci/*risk*, make-variants-risk*), final tree
+# hits outside RC scope (btranche, feedrelay, launcher, custody) use 'window' for unrelated windows and are not RC text: logs/grep-window-all.txt
+## window / promise
+Companions/RiskController.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/RiskController.lean:60:      lands with no deposit when EVERY hypothesis of Companions/RiskControllerCapitalV8.lean `window_path` holds, the band
+Companions/RiskController.lean:141:    loss of L* over a K band of ±σ. What that buys is exactly `CapitalV8.window_path`, and nothing wider: a same-side hand-off
+Companions/RiskController.lean:166:    and the hand-off is outside the risk window. The user text promises only "inside the risk window" (= all of the above; PROD-022). At σ 20%, im 5%,
+Companions/RiskController.lean:1507:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/RiskController.lean:1508:    hypotheses; spec §2.11 ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/RiskController.lean:1523:    the anchor of spec §2.11; what it buys is stated there only (`CapitalV8.window_path`). -/
+Companions/RiskControllerCapitalV8.lean:10:* `window_handoff`: an LP that met the v8b stress lock at its last gated action takes every same-side hand-off (exit
+Companions/RiskControllerCapitalV8.lean:13:  stressed mark. `window_path` derives (i) from the two-sided K band `hb` (at σ = 2000: K within ±20% of its lock value after
+Companions/RiskControllerCapitalV8.lean:16:  r12, rows HF1 / HFC). The user text promises only "inside the risk window" = all of them (PROD-022, spec §2.11 v8e/v8f).
+Companions/RiskControllerCapitalV8.lean:21:  the window, an RC-internal capital move gives no same-side exit; only fresh capital or Core's own liquidation machinery does.
+Companions/RiskControllerCapitalV8.lean:115:    at every σ' ≤ σ with the same W, L*, mark and equity: `hlock` of `window_path` at σ' holds with no new check. A RAISE
+Companions/RiskControllerCapitalV8.lean:122:/-! ## The window -/
+Companions/RiskControllerCapitalV8.lean:124:/-- **Window (same-side hand-off into the LP).** At the LP's last gated action its settled equity `E0` met the stress lock on
+Companions/RiskControllerCapitalV8.lean:135:theorem window_handoff (w l post q p0 p1 σ im minMm fee oi raw E0 E1 drain feesPrev : Nat)
+Companions/RiskControllerCapitalV8.lean:154:/-- The window in the owner's terms: with `σ = 2000` the stressed mark is ≥ 1.2·p0, so every mark up to a 20% rise (and
+Companions/RiskControllerCapitalV8.lean:293:    holding `a + b` would also take it. Contrapositive: past the window (pooled equity < the pooled requirement), no keeper
+Companions/RiskControllerCapitalV8.lean:346:edge ends the window even if K returns. -/
+Companions/RiskControllerCapitalV8.lean:537:/-- **Window over a path in the band, funding included, under EVERY hypothesis below (closes self-attack r3 OSC; PROD-018 for r4 FUND; PROD-020: the
+Companions/RiskControllerCapitalV8.lean:550:      one condition of the risk window, not all of it.
+Companions/RiskControllerCapitalV8.lean:571:    The RISK WINDOW of the user text (PROD-022, spec §2.11 v8f) is the conjunction of ALL the hypotheses above.
+Companions/RiskControllerCapitalV8.lean:574:    is stated on the real equity) and the hand-off is outside the risk window. No bound on how often that happens is
+Companions/RiskControllerCapitalV8.lean:576:theorem window_path (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
+Companions/RiskControllerCapitalV8.lean:609:  exact window_handoff w l post q p0 p1 σ im minMm fee oi raw E0 E1 (lossN l p0 σ) feesPrev hlock hdrain (Nat.le_refl _) hfees hp hpost
+Companions/RiskControllerCapitalV8.lean:611:/-- **The FUND edge, kernel-checked (non-vacuity of `window_path` with funding).** R9S book on the test market (mark 100 USDC
+Companions/RiskControllerCapitalV8.lean:615:    and alice's hand-off (LP leg 298 at mark 110, her 2 units) is covered by it: every hypothesis of `window_path` holds. -/
+Companions/RiskControllerCapitalV8.lean:618:  window_path 300000000 304000000 298000000 2000000 100000000 110000000 2000 500 1000000 10 0 0 7916000150 1996000150 0
+Companions/RiskControllerCapitalV8.lean:628:  window_path 300000000 304000000 298000000 2000000 100000000 105000000 2000 500 1000000 10 0 0 7916000150 1996000150 0
+ci/axioms-risk.sh:15:         Companions.RiskController.CapitalV8.window_handoff Companions.RiskController.CapitalV8.lev_cap Companions.RiskController.CapitalV8.pool_dominates \
+ci/axioms-risk.sh:17:         Companions.RiskController.CapitalV8.window_path Companions.RiskController.CapitalV8.Path.path_drain Companions.RiskController.CapitalV8.Path.tv_le_lstar \
+client/risk-exit.ts:20: * Capital (v8b; owner decisions PROD-016 / PROD-018 / PROD-020 / PROD-022). `EXIT_WINDOW_TEXT` is the user-facing wording, and
+client/risk-exit.ts:21: * it is deliberately weak (PROD-022, lane v8e). It promises a no-deposit close only "inside the pool's risk window". The risk
+client/risk-exit.ts:22: * window is DEFINED in spec §2.11 (v8f) as the conjunction of ALL hypotheses of CapitalV8.window_path (hlock, hb, hp, hwL, hwS,
+client/risk-exit.ts:32: * So a holder cannot verify the window in advance, and the text gives no numbers. Past it a hand-off can be refused 107 / 108.
+client/risk-exit.ts:55:/** The exit promise in user terms (PROD-022: minimal; the exact statement is spec §2.11 v8f, CapitalV8.window_path with every
+client/risk-exit.ts:56: *  hypothesis). Two route facts outside window_path are stated so the text stays true: the holder's own solvency (Core settles
+client/risk-exit.ts:58:export const EXIT_WINDOW_TEXT =
+client/risk-exit.ts:59:  "While the pool is inside its risk window and your own position is solvent, you can close your whole position with no " +
+client/risk-exit.ts:61:  "top-up, sized on-chain, from your own wallet. Outside the window, for example in extreme moves, you may have to wait, " +
+client/risk.ts:25: *  PROD-016). σ sets the band of CapitalV8.window_path's hb / hp; the exit promise is the whole of window_path's hypotheses
+e2e/risk-exits-e2e.ts:905:  // ============ WN: the exact V7-R1 window. Same book as T2, but LP_S is cut so that, after +25%, the two books together are 1 USDC
+e2e/risk-exits-e2e.ts:921:    check("WN3.window", short === U, `mark +25% in ${pushes} updates: settled LP_L ${fx(b.L.eq)} + LP_S ${fx(b.S.eq)} = ${fx(b.L.eq + b.S.eq)} vs no-pad rules ${fx(b.L.req0)} + ${fx(b.S.req0)} = ${fx(b.L.
+e2e/risk-exits-e2e.ts:922: (v7 suite, not run on v8) label now "inside the V7-R1 window (v7 two-book design; not the v8 risk window)"
+e2e/v8/risk-fund-e2e.ts:6: * What these rows measure (spec §2.11 v8f; no promise is restated here). The risk window is DEFINED in the spec as every
+e2e/v8/risk-fund-e2e.ts:7: * hypothesis of CapitalV8.window_path. Rows FUND20-23 test two of them, the K band `hb` (two-sided, PROD-020) and `hp`. A row
+e2e/v8/risk-fund-e2e.ts:11: *   the risk window; it lands, which is evidence about the ELF only. HF1 / HFC: `hfees`. SD / SDC: σ (SetDials).
+e2e/v8/risk-fund-e2e.ts:263:  //   4. price-only updates to the mark p0 + 19.9% (K +19.9%: inside the band on the top side).
+e2e/v8/risk-fund-e2e.ts:265:  //   FUND22 (n1 115: trough K −23%, `hb` FALSE: outside the risk window, not claimed): refused 107 (model: Risk S1b, Attacker path2).
+e2e/v8/risk-fund-e2e.ts:266:  //   FUND23 (n1 99: trough K −19.8%, `hb` holds; same steps 2-5): lands with no deposit. NOT inside the risk window: `hbook` is
+e2e/v8/risk-fund-e2e.ts:267:  //   literally false (the LP's funding gain from the trough is pending), so window_path does not apply; ELF evidence only.
+e2e/v8/risk-fund-e2e.ts:301:      `${o.n1} updates, mark flat ${x.mark}, longs pay ${fx(f1)} per unit to shorts (the LP's side): K at the trough = p0 − ${Number(troughBps) / 100}% (${outside ? "BELOW p0 − 20%: hb FALSE, outside th
+e2e/v8/risk-fund-e2e.ts:314:    if (o.want === "land") await runExit(`${tag}7.alice-exit`, B, al, `alice's one-tx client exit at mark +19.9% after a trough inside the band (−${Number(troughBps) / 100}%; hbook false: not inside the
+e2e/v8/risk-fund-e2e.ts:315:    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit at mark +19.9% after a trough outside the band (−${Number(troughBps) / 100}%; hb false: outside the risk windo
+e2e/v8/risk-fund-e2e.ts:323:  // ABOVE the stressed mark p0 + 20% while funding paid by longs holds K inside the band: Core charges each hand-off fee at the current
+e2e/v8/risk-fund-e2e.ts:324:  // mark from LP capital and a covered hand-off runs no lock check, so window_path's hfees fails (by USDC, not atoms). hb (K within
+e2e/v8/risk-fund-e2e.ts:326:  // "inside its risk window" = ALL window_path hypotheses; hfees fails on HF1, so HF1 is NOT claimed (refused 107/108 recorded).
+e2e/v8/risk-fund-e2e.ts:373:    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit with hb + hp holding but hfees FALSE (mallory's hand-off fee at +40% > the lock's fee term at +20%; PROD-022: 
+e2e/v8/risk-fund-e2e.ts:429:    check("SD.8.refusal-outside-window", !refused || x.mark > top,
+e2e/v8/risk-fund-e2e.ts:430:      `alice ${refused ? "refused " + r?.a.code : "landed"} at mark ${x.mark}; the stored σ ${sig} puts the band top at ${top}: ${x.mark > top ? "the mark is above it (hp false), outside the risk window
+e2e/v8/risk-v8-e2e.ts:399:  // ============ OSC (self-attack r3, ROOTCAUSE.md): a two-way path inside the band. The outsider leaves the LP a naked short 95,
+e2e/v8/risk-v8-e2e.ts:402:  // with no deposit: v8b-1 (loss on W) refused her 107 at ±8%; the loss leg L* covers the whole ±σ band (`window_path`).
+e2e/v8/sa3-attack-e2e.ts:3: *   OSC    A1/A3/PROP: the LP lock's "20% adverse move" window under a two-leg path that stays within ±8% of the lock mark.
+e2e/v8/sa4-attack-e2e.ts:7: *         never leaves +20% of the lock mark; a same-side hand-off is then refused 107 (the r4-era "20% window" wording of PAD_MIN, since replaced by the spec §2.11 risk window).
+e2e/v8/sa4-attack-e2e.ts:201:  // ============ FUND (A3 / PROP): funding inside the band
+e2e/v8/sa5-attack-e2e.ts:4: * Question: the promise text (client/risk-exit.ts EXIT_WINDOW_TEXT, goal PROD-018) anchors the window at "the last open through the
+e2e/v8/sa5-attack-e2e.ts:7: * window the text promises (anchored at them) is not backed?
+e2e/v8/sa5-attack-e2e.ts:262:    info("RANCH.8.window", `since the anchor (drain/withdrawal at mark ${pA}): mark +${Number(((x.mark - pA) * 10_000n) / pA) / 100}%, price+funding (K) +${Number(((sS2 + fS2) * 10_000n) / pA) / 100}% 
+e2e/v8/sa5-attack-e2e.ts:264:    const r = await runExit("RANCH.9.alice-exit", B, al, "alice's one-tx client exit inside the band re-anchored (wrongly) at the last drain / LP withdrawal", { refusedWith: [107] });
+e2e/v8/sa5-attack-e2e.ts:266:    info("RANCH.9c", `alice exit ${r?.a.landed ? "LANDED (text holds here)" : "refused " + r?.a.code + " (text's re-anchored window not backed)"}`);
+## SetDials / padBps
+Companions/RiskController.lean:62:      Drain (1035) and (v8f) a SetDials σ raise (1035), never a covered exit. Default σ PAD_DEFAULT = 2000 bps.
+Companions/RiskController.lean:89:  4 SetDials  `[rcfg(W), riskAuth(S), mkt]` (+ `[lp, rxL, rxS]` for a σ raise) data `[4, pad7, lambda @8, kink @16, utilMax @24,
+Companions/RiskController.lean:143:    open or uncovered fill, LpWithdraw src 0, a Drain of case 0/4, a SetDials σ raise; not a case-3 or qty-0 Drain, not a receiver
+Companions/RiskController.lean:144:    LpWithdraw, not a SetDials that lowers or keeps σ):
+Companions/RiskController.lean:145:    * σ = the cfg's `padBps`. The runtime keeps `hlock` true at it (v8f, council r13 #1): a SetDials raise is a lock check at the
+Companions/RiskController.lean:147:      (`CapitalV8.lock_lowered`). InitRisk and SetDials admit only PAD_MIN ≤ σ ≤ PAD_MAX (`padOk`, 1023);
+Companions/RiskController.lean:169:/-- An admissible stress σ (InitRisk, SetDials). -/
+Companions/RiskController.lean:193:  def lpLock         : UInt64 := 1035 -- v8: an open / uncovered fill / Drain hand-off / (v8f) SetDials σ raise the LP cannot margin on both worst-case sides
+Companions/RiskController.lean:1522:    LpWithdraw src 0 (1029), Drain case 0 / 4 (1035) and a SetDials σ raise (1035); never by a covered exit. A landed call is
+Companions/RiskController.lean:2235:/-- Op 4 `SetDials` (risk authority): v2.2 tag 93 V22Tiers semantics; the stored ceiling is untouched. v8f: a σ raise
+Companions/RiskController.lean:2237:def handleSetDials (input : Ptr) : SolanaM Unit := do
+Companions/RiskController.lean:2670:  else if op == 4 then handleSetDials input
+Companions/RiskControllerCapitalV8.lean:81:/-! ## The stress σ after the lock (lane v8f, council r13 #1: SetDials) -/
+Companions/RiskControllerCapitalV8.lean:114:/-- **A lowered σ keeps the lock (SetDials, no accounts).** If the LP met the lock at σ at its last landed check, it meets it
+Companions/RiskControllerCapitalV8.lean:117:    σ before a raise lands (`handleSetDials`, 1035). -/
+Companions/RiskControllerCapitalV8.lean:546:      SetDials raise is a lock check at the new σ (1035; rows SD / SDC), a lowering keeps the lock (`lock_lowered`).
+client/risk-exit.ts:23: * hl, hUa, hDa, hbook, hfees, hpost) at σ = the cfg's padBps (a SetDials raise is a lock check, v8f), plus the premise with no
+client/risk.ts:26: *  (spec §2.11 v8f, PROD-022), not the band alone. v8f: a SetDials raise of σ is a lock check at the new σ (1035, needs
+client/risk.ts:27: *  the LP and both receivers: `setDials` `lock`); a lowering needs none. At σ 20%, im 5%, fee 0.1% the lock caps the LP's own exposure at 3.83× its
+client/risk.ts:210:/** Op 4 SetDials `[cfg(W), riskAuth(S), market]` (+ `[lp, rxL, rxS]`, read-only, for a σ raise). v8f: a `padBps` above the stored
+client/risk.ts:213:export function setDials(program: PublicKey, a: { cfg: PublicKey; riskAuth: PublicKey; market: PublicKey; lambdaBps: bigint; kinkBps: bigint; utilMaxBps: bigint;
+e2e/v8/risk-fund-e2e.ts:3: * 9caf1d01 (no money-path change through v8e); SD / SDC (lane v8f) are the SetDials σ guard of the v8f ELF.
+e2e/v8/risk-fund-e2e.ts:11: *   the risk window; it lands, which is evidence about the ELF only. HF1 / HFC: `hfees`. SD / SDC: σ (SetDials).
+e2e/v8/risk-fund-e2e.ts:381:  // ============ SD (council lean-risk-r13 #1, Attacker; lane v8f): SetDials and σ. Spec §2.11: σ = padBps, and `hlock` must hold at
+e2e/v8/risk-fund-e2e.ts:382:  // that σ. On ELF 9caf1d01 SetDials rewrote padBps with no lock check, so a raise after a lock left every binder row reading true
+e2e/v8/risk-fund-e2e.ts:389:    return rc.setDials(RP, { cfg: B.CFG, riskAuth: riskAuth.publicKey, market: B.MK, lambdaBps: c.lambdaBps, kinkBps: c.kinkBps, utilMaxBps: c.utilMaxBps,
+e2e/v8/risk-fund-e2e.ts:418:    await expectLand("SD.4.same-sigma-no-accounts", [await sdIx(B, 2000n, false)], [riskAuth], "SetDials at the stored σ 2000 with no extra accounts (not a raise; λ / tiers
+e2e/v8/risk-main-v8.ts:232:  const sd = (key: Keypair, lev: [bigint, bigint, bigint]) => rc.setDials(RP, { cfg: CFG, riskAuth: key.publicKey, market: MKT, lambdaBps: 10_000n, kinkBps: 5_000n, utilMaxB
+e2e/v8/risk-main-v8.ts:235:  { const sp = (pad: bigint) => rc.setDials(RP, { cfg: CFG, riskAuth: riskAuth.publicKey, market: MKT, lambdaBps: 10_000n, kinkBps: 5_000n, utilMaxBps: 200n,
+e2e/v8/risk-main-v8.ts:237:    await expectFail("D2.pad-below-20pct", [sp(1999n)], [riskAuth], RERR.badParams, "SetDials σ 1999 bps < PAD_MIN 2000 (PROD-016: the band σ stays >= 20%)"); }

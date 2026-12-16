@@ -1,0 +1,106 @@
+V8F-mLe core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/src/percolator-lean-a653dcf/build/percolator.so
+V8F-mLe dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_adapter.so
+V8F-mLe dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/reward_module.so
+V8F-mLe dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/insurance_module.so
+V8F-mLe dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_amm_matcher.so
+V8F-mLe dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/percolator_vault.so
+V8F-mLe rc     575e8a2084e5a2b8688ab5d91e446a73fd7c826b8c193afaf7c15cdbb281474d    95672 B /Users/khubair/leanmig/companions-v8/build/risk_8dialsle.so
+V8F-mLe test   7e940f06fda15aa7c5f7f770f6c38ff8f538d536be9ebd7fe85f1f01c8237cbb    47294 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+V8F-mLe client 5067a35acc72ac9958dea67e51f710c7b87581ff316d729e3756994b38f79d16    26430 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+V8F-mLe client 1679472ca93e4bade3960b03dc6095d1532f28e391f6406da2ad8cfa53f73b19    11970 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+V8F-mLe client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+V8F-mLe client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[17:08:55 +0s] [0] clean state (/Users/khubair/leanmig/companions-v8/e2e/out/risk-v8f-sd-mLe, /Users/khubair/leanmig/keys/risk-local-v8f-sd-mLe)
+[17:08:56 +1s] [1] Core ELF gate: Toly's 6 ELFs (/Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe) sha256 == /Users/khubair/leanmig/companions-v8/e2e/out/abi-a653dcf-v8f-mLe.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[17:08:56 +1s]     risk ELF: 575e8a2084e5a2b8688ab5d91e446a73fd7c826b8c193afaf7c15cdbb281474d    95672 B (/Users/khubair/leanmig/companions-v8/build/risk_8dialsle.so)
+LOADED(v8f-sd-mLe) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/percolator.so
+LOADED(v8f-sd-mLe) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/oracle_adapter.so
+LOADED(v8f-sd-mLe) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/reward_module.so
+LOADED(v8f-sd-mLe) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/insurance_module.so
+LOADED(v8f-sd-mLe) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/oracle_amm_matcher.so
+LOADED(v8f-sd-mLe) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/percolator_vault.so
+LOADED(v8f-sd-mLe) rc     575e8a2084e5a2b8688ab5d91e446a73fd7c826b8c193afaf7c15cdbb281474d    95672 B /Users/khubair/leanmig/companions-v8/build/risk_8dialsle.so
+LOADED(v8f-sd-mLe) test   7e940f06fda15aa7c5f7f770f6c38ff8f538d536be9ebd7fe85f1f01c8237cbb    47294 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+LOADED(v8f-sd-mLe) client 5067a35acc72ac9958dea67e51f710c7b87581ff316d729e3756994b38f79d16    26430 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+LOADED(v8f-sd-mLe) client 1679472ca93e4bade3960b03dc6095d1532f28e391f6406da2ad8cfa53f73b19    11970 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+LOADED(v8f-sd-mLe) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+LOADED(v8f-sd-mLe) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[17:08:56 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19969
+[17:08:57 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[17:09:32 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-v8/e2e/out/risk-v8f-sd-mLe/manifest.json
+[17:09:32 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[17:09:32 +37s] [4] deploy OUR RiskController companion next to it
+[17:09:34 +39s]     risk program HRDwqMkCEFY9fTQKKuoAUitaRBRhoJ1hekWGiis3GKEG: 
+[17:09:34 +39s] [5] v8/risk-fund-e2e.ts (risk e2e)
+risk v8 e2e: RPC http://127.0.0.1:19969 core 8TMQEkvNDR6PCQw8NvWMt9ipbsXPRm1aa4MsEtgegz7t dex HmMSMFhStzwFpEkaB44MBUkHFZwwjMQrydzAnttdMnz1 risk HRDwqMkCEFY9fTQKKuoAUitaRBRhoJ1hekWGiis3GKEG
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… == pinned a79323f143268571… (a653dcf, 113664 B)
+ok   C0.risk-hash: on-chain RiskController sha256 575e8a2084e5a2b8688ab5d91e446a73fd7c826b8c193afaf7c15cdbb281474d == pinned 575e8a2084e5a2b8… (95672 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   SD.1.alice-short-2: alice sells 2 through the RC: landed
+ok   SD.1b.bo-short-2: bo sells 2 through the RC: landed
+ok   SD.2.lg-long-300: outsider lg buys 300 through the RC (LP short 296): landed
+ok   SD.2b.lg-out-p2p: lg sells 300 P2P to accomplice zed (Core, no RC): landed
+ok   SD.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   SD.2d.state: W 300.000000 L* 304.000000 (want 300 / 304); LP short raw 296000000, RX_L flat, RX_S flat
+ok   SD.3.lp-withdraws-to-lock: LP withdraws 52114.673510: LP settled 7916.126490, stress lock 7916.000150 at σ 2000, mark 100000000 (the anchor: LpWithdraw src 0)
+info SD.3b.lock-at-3000: at σ 3000 the same book needs 11109.000150 > settled 7916.126490: the lock holds at 2000 only (attacker-r13-sigma (1))
+FAIL SD.4.same-sigma-no-accounts: SetDials at the stored σ 2000 with no extra accounts (not a raise; λ / tiers unchanged): REFUSED 1035 Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x40b: 5 log messages: Program ComputeBudget111111111111111111111111111111 invoke [1] P
+ok   SD.5.raise-uncovered-refused: riskAuth raises σ 2000 -> 3000 with [lp, rxL, rxS] while the LP covers only σ 2000 (r13 #1: on 9caf1d01 this landed with no lock check): refused with 1035 (want 1035)
+ok   SD.6.raise-no-accounts-refused: riskAuth raises σ 2000 -> 3000 with no LP / receiver accounts (a raise cannot be lock-checked without them): refused with 1035 (want 1035)
+ok   SD.6b.sigma-unchanged: padBps 2000 after SD.4-6 (want 2000: σ = padBps is still the σ the lock was checked at)
+info SD.7.mark-plus-25: 223 price-only UpdateOracles (fundingCfg 0: K = mark): mark 100000000 -> 125000000 (+25%); stored σ 2000, its band top p0 + up = 120000000; LP settled 516.126490
+ok   SD.8a.alice-exit: alice's one-tx client exit at mark 125000000: client [RC Trade reduce-only close-all (exit case 0)]: refused 108 (want Core 107/108); holder short raw 2000000
+ok   SD.8.refusal-outside-window: alice refused 108 at mark 125000000; the stored σ 2000 puts the band top at 120000000: the mark is above it (hp false), outside the risk window, not claimed
+ok   SD.9.no-deposit: alice's token balance unchanged
+ok   SD.conservation: SPL 93580326490 == V 93580326490 == C+I+R+F+B 93580326490
+ok   SDC.1.alice-short-2: alice sells 2 through the RC: landed
+ok   SDC.1b.bo-short-2: bo sells 2 through the RC: landed
+ok   SDC.2.lg-long-300: outsider lg buys 300 through the RC (LP short 296): landed
+ok   SDC.2b.lg-out-p2p: lg sells 300 P2P to accomplice zed (Core, no RC): landed
+ok   SDC.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   SDC.2d.state: W 300.000000 L* 304.000000 (want 300 / 304); LP short raw 296000000, RX_L flat, RX_S flat
+ok   SDC.3.lp-withdraws-to-lock: LP withdraws 52114.673510: LP settled 7916.126490, stress lock 7916.000150 at σ 2000, mark 100000000 (the anchor: LpWithdraw src 0)
+ok   SDC.4.lp-deposits: LP deposits 3193.873660 (σ 3000 lock 11109.000150 − settled 7916.126490 + 1 USDC): landed
+ok   SDC.5.raise-swapped-accounts: σ raise with RX_L passed as the LP and the LP as RX_L (checkLp / checkRx bind the cfg's keys): refused with 1021 (want 1021)
+ok   SDC.6.raise-covered-no-accounts: σ raise with no accounts, even though the LP now covers σ 3000: refused with 1035 (want 1035)
+ok   SDC.7.raise-covered-lands: σ raise 2000 -> 3000 with [lp, rxL, rxS] and the LP covering σ 3000 (a lock check: the anchor moves here): landed
+ok   SDC.7b.sigma-3000-covered: padBps 3000; LP settled 11110.000150 >= lock at σ 3000 11109.000150
+ok   SDC.8.lower-no-accounts: σ lowered 3000 -> 2000 with no extra accounts (CapitalV8.lock_lowered: the σ 3000 lock implies the σ 2000 one): landed
+ok   SDC.8b.lowered-lock-holds: padBps 2000; lock at σ 2000 7916.000150 <= at σ 3000 11109.000150 <= settled 11110.000150 (lock_lowered instance)
+ok   SDC.conservation: SPL 188669526640 == V 188669526640 == C+I+R+F+B 188669526640
+ok   Z.conservation-end: SPL 188669526640 == V 188669526640 == C+I+R+F+B 188669526640
+
+RISK FUND E2E: 33 ok / 1 failed
+BOUND(v8f-sd-mLe) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/percolator.so
+BOUND(v8f-sd-mLe) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/oracle_adapter.so
+BOUND(v8f-sd-mLe) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/reward_module.so
+BOUND(v8f-sd-mLe) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/insurance_module.so
+BOUND(v8f-sd-mLe) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/oracle_amm_matcher.so
+BOUND(v8f-sd-mLe) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-mLe/percolator_vault.so
+BOUND(v8f-sd-mLe) rc     575e8a2084e5a2b8688ab5d91e446a73fd7c826b8c193afaf7c15cdbb281474d    95672 B /Users/khubair/leanmig/companions-v8/build/risk_8dialsle.so
+BOUND(v8f-sd-mLe) test   7e940f06fda15aa7c5f7f770f6c38ff8f538d536be9ebd7fe85f1f01c8237cbb    47294 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+BOUND(v8f-sd-mLe) client 5067a35acc72ac9958dea67e51f710c7b87581ff316d729e3756994b38f79d16    26430 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+BOUND(v8f-sd-mLe) client 1679472ca93e4bade3960b03dc6095d1532f28e391f6406da2ad8cfa53f73b19    11970 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+BOUND(v8f-sd-mLe) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+BOUND(v8f-sd-mLe) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[17:10:44 +109s] RISK E2E (v8f-sd-mLe): RED in 109s; evidence /Users/khubair/leanmig/companions-v8/e2e/out/risk-v8f-sd-mLe; log /Users/khubair/leanmig/companions-v8/e2e/out/run-risk-v8f-sd-mLe-20261216-170855.log
+EXIT 1
+V8F-mLe-END core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/src/percolator-lean-a653dcf/build/percolator.so
+V8F-mLe-END dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_adapter.so
+V8F-mLe-END dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/reward_module.so
+V8F-mLe-END dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/insurance_module.so
+V8F-mLe-END dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_amm_matcher.so
+V8F-mLe-END dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/percolator_vault.so
+V8F-mLe-END rc     575e8a2084e5a2b8688ab5d91e446a73fd7c826b8c193afaf7c15cdbb281474d    95672 B /Users/khubair/leanmig/companions-v8/build/risk_8dialsle.so
+V8F-mLe-END test   7e940f06fda15aa7c5f7f770f6c38ff8f538d536be9ebd7fe85f1f01c8237cbb    47294 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+V8F-mLe-END client 5067a35acc72ac9958dea67e51f710c7b87581ff316d729e3756994b38f79d16    26430 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+V8F-mLe-END client 1679472ca93e4bade3960b03dc6095d1532f28e391f6406da2ad8cfa53f73b19    11970 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+V8F-mLe-END client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+V8F-mLe-END client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts

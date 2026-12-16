@@ -1,0 +1,6 @@
+  ELF .so size : 93976 bytes
+  output       : build/risk_8dialsnolock.so
+  ELF .so size : 95696 bytes
+  output       : build/risk_8dialsoldpad.so
+  ELF .so size : 95672 bytes
+  output       : build/risk_8dialsle.so

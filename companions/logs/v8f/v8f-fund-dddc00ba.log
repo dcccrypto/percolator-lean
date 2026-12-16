@@ -1,0 +1,195 @@
+V8F-fund core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/src/percolator-lean-a653dcf/build/percolator.so
+V8F-fund dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_adapter.so
+V8F-fund dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/reward_module.so
+V8F-fund dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/insurance_module.so
+V8F-fund dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_amm_matcher.so
+V8F-fund dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/percolator_vault.so
+V8F-fund rc     dddc00ba478079628575ec5b4c6fb66a1b2bae2663b06630589a7dc4b7cfdee4    97024 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+V8F-fund test   7e940f06fda15aa7c5f7f770f6c38ff8f538d536be9ebd7fe85f1f01c8237cbb    47294 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+V8F-fund client 5067a35acc72ac9958dea67e51f710c7b87581ff316d729e3756994b38f79d16    26430 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+V8F-fund client 1679472ca93e4bade3960b03dc6095d1532f28e391f6406da2ad8cfa53f73b19    11970 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+V8F-fund client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+V8F-fund client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[16:54:37 +0s] [0] clean state (/Users/khubair/leanmig/companions-v8/e2e/out/risk-v8f-fund-dddc00ba, /Users/khubair/leanmig/keys/risk-local-v8f-fund-dddc00ba)
+[16:54:38 +1s] [1] Core ELF gate: Toly's 6 ELFs (/Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund) sha256 == /Users/khubair/leanmig/companions-v8/e2e/out/abi-a653dcf-v8f-fund.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[16:54:38 +1s]     risk ELF: dddc00ba478079628575ec5b4c6fb66a1b2bae2663b06630589a7dc4b7cfdee4    97024 B (/Users/khubair/leanmig/companions-v8/build/risk_controller.so)
+LOADED(v8f-fund-dddc00ba) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/percolator.so
+LOADED(v8f-fund-dddc00ba) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/oracle_adapter.so
+LOADED(v8f-fund-dddc00ba) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/reward_module.so
+LOADED(v8f-fund-dddc00ba) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/insurance_module.so
+LOADED(v8f-fund-dddc00ba) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/oracle_amm_matcher.so
+LOADED(v8f-fund-dddc00ba) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/percolator_vault.so
+LOADED(v8f-fund-dddc00ba) rc     dddc00ba478079628575ec5b4c6fb66a1b2bae2663b06630589a7dc4b7cfdee4    97024 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+LOADED(v8f-fund-dddc00ba) test   7e940f06fda15aa7c5f7f770f6c38ff8f538d536be9ebd7fe85f1f01c8237cbb    47294 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+LOADED(v8f-fund-dddc00ba) client 5067a35acc72ac9958dea67e51f710c7b87581ff316d729e3756994b38f79d16    26430 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+LOADED(v8f-fund-dddc00ba) client 1679472ca93e4bade3960b03dc6095d1532f28e391f6406da2ad8cfa53f73b19    11970 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+LOADED(v8f-fund-dddc00ba) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+LOADED(v8f-fund-dddc00ba) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[16:54:38 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19941
+[16:54:39 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[16:55:14 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-v8/e2e/out/risk-v8f-fund-dddc00ba/manifest.json
+[16:55:14 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[16:55:14 +37s] [4] deploy OUR RiskController companion next to it
+[16:55:16 +39s]     risk program 7YMfReZDUjbnoCgd6FzZgJ9wef9C3zv7Z861jzBfTvhu: 
+[16:55:16 +39s] [5] v8/risk-fund-e2e.ts (risk e2e)
+risk v8 e2e: RPC http://127.0.0.1:19941 core 8GfaSHrGwKXSTevu3othksPz1WQ79dhMCPX9Rbn8pDkN dex 3BLBwhm8acXHPM2PGEtkf5mZvqD23Tk5vE2pnnqxxMQw risk 7YMfReZDUjbnoCgd6FzZgJ9wef9C3zv7Z861jzBfTvhu
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… == pinned a79323f143268571… (a653dcf, 113664 B)
+ok   C0.risk-hash: on-chain RiskController sha256 dddc00ba478079628575ec5b4c6fb66a1b2bae2663b06630589a7dc4b7cfdee4 == pinned dddc00ba47807962… (97024 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+info FUND20.0.market: funding market fundingCfg 4294967296000 (cap 10%/8h); InitRisk and both receivers accepted it
+ok   FUND20.1.alice-short-2: alice sells 2 through the RC: landed
+ok   FUND20.1b.bo-short-2: bo sells 2 through the RC: landed
+ok   FUND20.2.lg-long-300: outsider lg buys 300 through the RC (LP short 296): landed
+ok   FUND20.2b.lg-out-p2p: lg sells 300 P2P to accomplice zed (Core, no RC): landed
+ok   FUND20.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   FUND20.2d.state: W 300.000000 L* 304.000000 (want 300 / 304); LP short raw 296000000, RX_L flat, RX_S flat
+ok   FUND20.3.lp-withdraws-to-lock: LP withdraws 52114.673510: LP settled 7916.126490, stress lock 7916.000150, σ 2000, mark 100000000
+ok   FUND20.4.k-move: 95 updates: mark 109960622 (+9.96%), price Σ 9.960622 + funding Σ 9.960664 per unit (shorts pay) = K move +19.92% of the lock mark 100000000 (<= 20%: inside the combined band); harness blockhash retries 2
+ok   FUND20.4b.drain-is-K: LP settled 7916.126490 -> 2019.425834: drop 5896.700656 vs 296 × K move 5896.700656 (Core charges price + funding through K; ≤ 2 atoms/update rounding)
+ok   FUND20.5.alice-exit: alice's one-tx client exit at K +19.92% (inside 20%), mark +9.96%: client [RC Trade reduce-only close-all (exit case 0)] (client case 0): landed; on-chain exit case 0 qty 2000000; 12782 CU; holder flat, record 0
+ok   FUND20.6.bo-exit: bo's one-tx client exit: client [RC Trade reduce-only close-all (exit case 0)] (client case 0): landed; on-chain exit case 0 qty 2000000; 12128 CU; holder flat, record 0
+ok   FUND20.7.no-deposit: alice / bo token balances unchanged (no holder deposit)
+ok   FUND20..conservation: SPL 93580326490 == V 93580326490 == C+I+R+F+B 93580326490
+info FUND21.0.market: funding market fundingCfg 4294967296000 (cap 10%/8h); InitRisk and both receivers accepted it
+ok   FUND21.1.alice-short-2: alice sells 2 through the RC: landed
+ok   FUND21.1b.bo-short-2: bo sells 2 through the RC: landed
+ok   FUND21.2.lg-long-300: outsider lg buys 300 through the RC (LP short 296): landed
+ok   FUND21.2b.lg-out-p2p: lg sells 300 P2P to accomplice zed (Core, no RC): landed
+ok   FUND21.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   FUND21.2d.state: W 300.000000 L* 304.000000 (want 300 / 304); LP short raw 296000000, RX_L flat, RX_S flat
+ok   FUND21.3.lp-withdraws-to-lock: LP withdraws 52114.673510: LP settled 7916.126490, stress lock 7916.000150, σ 2000, mark 100000000
+ok   FUND21.4.k-move: 102 updates: mark 110732656 (+10.73%), price Σ 10.732656 + funding Σ 10.732703 per unit (shorts pay) = K move +21.46% of the lock mark 100000000 (> 20%: outside the combined band); harness blockhash retries 4
+ok   FUND21.4b.drain-is-K: LP settled 7916.126490 -> 1562.380226: drop 6353.746264 vs 296 × K move 6353.746264 (Core charges price + funding through K; ≤ 2 atoms/update rounding)
+ok   FUND21.5.alice-exit: alice's one-tx client exit at K +21.46% (outside 20%), mark only +10.73%: client [RC Trade reduce-only close-all (exit case 0)]: refused 107 (want Core 107); holder short raw 2000000
+ok   FUND21.7.no-deposit: alice / bo token balances unchanged (no holder deposit)
+ok   FUND21..conservation: SPL 185475652980 == V 185475652980 == C+I+R+F+B 185475652980
+info FUND22.0.market: funding market fundingCfg 4294967296000 (cap 10%/8h)
+ok   FUND22.1.alice-short-2: alice sells 2 through the RC: landed
+ok   FUND22.1b.mallory-short-100: mallory sells 100 through the RC: landed
+ok   FUND22.2.lg-long-398: outsider lg buys 398 through the RC (LP short 296): landed
+ok   FUND22.2b.lg-out-p2p: lg sells 398 P2P to accomplice zed (Core, no RC): landed
+ok   FUND22.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   FUND22.2d.state: W 398.000000 L* 500.000000 (want 398 / 500); LP short raw 296000000, RX_L flat, RX_S flat
+ok   FUND22.3.lp-withdraws-to-lock: LP withdraws 47623.794597: LP settled 12436.405403, stress lock 12435.760199, σ 2000, mark 100000000 (the last landed lock check = the anchor; band K in [80000000, 120000000])
+ok   FUND22.4.trough: 115 updates, mark flat 100000000, longs pay 23.000000 per unit to shorts (the LP's side): K at the trough = p0 − 23% (BELOW p0 − 20%: hb FALSE, outside the risk window, not claimed from here on); LP settled 12436.405403 -> 12436.405403; harness blockhash retries 4
+ok   FUND22.5.mallory-exit-at-trough: mallory's one-tx client exit at the trough (hand-off of 100 into the LP; covered, no lock check): client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 100000000; 12409 CU; holder flat, record 0
+info FUND22.5b.book: LP short raw 396000000, RX_L flat, RX_S flat; LP settled 12426.405403
+ok   FUND22.6.k-end: 115 funding updates back (shorts pay 23.000000; Σ funding since the lock 0.000000), then 91 price updates: mark 119900000 (+19.9%), K = p0 + 19.9% (inside the top of the band; the only event outside the band is the trough)
+info FUND22.6b.lp: before alice's exit: LP settled 2246.005403 (lock was 12436.405403; drop 10190.400000), capital 11436.405403, pending posPnl 6808.000000; model drop 100 × trough + 396 × 19.9 + fee 10 = 10190.400000
+ok   FUND22.7.alice-exit-not-claimed: alice's one-tx client exit at mark +19.9% after a trough outside the band (−23%; hb false: outside the risk window, not claimed): client [RC Trade reduce-only close-all (exit case 0)]: refused 107 (want Core 107); holder short raw 2000000
+ok   FUND22.8.no-deposit: alice's token balance unchanged (no holder deposit)
+ok   FUND22..conservation: SPL 359861858383 == V 359861858383 == C+I+R+F+B 359861858383
+info FUND23.0.market: funding market fundingCfg 4294967296000 (cap 10%/8h)
+ok   FUND23.1.alice-short-2: alice sells 2 through the RC: landed
+ok   FUND23.1b.mallory-short-100: mallory sells 100 through the RC: landed
+ok   FUND23.2.lg-long-398: outsider lg buys 398 through the RC (LP short 296): landed
+ok   FUND23.2b.lg-out-p2p: lg sells 398 P2P to accomplice zed (Core, no RC): landed
+ok   FUND23.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   FUND23.2d.state: W 398.000000 L* 500.000000 (want 398 / 500); LP short raw 296000000, RX_L flat, RX_S flat
+ok   FUND23.3.lp-withdraws-to-lock: LP withdraws 47623.794597: LP settled 12436.405403, stress lock 12435.760199, σ 2000, mark 100000000 (the last landed lock check = the anchor; band K in [80000000, 120000000])
+ok   FUND23.4.trough: 99 updates, mark flat 100000000, longs pay 19.800000 per unit to shorts (the LP's side): K at the trough = p0 − 19.8% (>= p0 − 20%: hb holds (in the band); hbook is false while the LP's funding gain is pending, so NOT inside the risk window); LP settled 12436.405403 -> 12436.405403; harness blockhash retries 5
+ok   FUND23.5.mallory-exit-at-trough: mallory's one-tx client exit at the trough (hand-off of 100 into the LP; covered, no lock check): client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 100000000; 12409 CU; holder flat, record 0
+info FUND23.5b.book: LP short raw 396000000, RX_L flat, RX_S flat; LP settled 12426.405403
+ok   FUND23.6.k-end: 99 funding updates back (shorts pay 19.800000; Σ funding since the lock 0.000000), then 91 price updates: mark 119900000 (+19.9%), K = p0 + 19.9% (inside the top of the band; the only event outside the band is the trough)
+info FUND23.6b.lp: before alice's exit: LP settled 2566.005403 (lock was 12436.405403; drop 9870.400000), capital 11436.405403, pending posPnl 5860.800000; model drop 100 × trough + 396 × 19.9 + fee 10 = 9870.400000
+ok   FUND23.7.alice-exit: alice's one-tx client exit at mark +19.9% after a trough inside the band (−19.8%; hbook false: not inside the risk window, ELF evidence only): client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 2000000; 12760 CU; holder flat, record 0
+ok   FUND23.8.no-deposit: alice's token balance unchanged (no holder deposit)
+ok   FUND23..conservation: SPL 534248063786 == V 534248063786 == C+I+R+F+B 534248063786
+ok   HF1.1.alice-short-0.1: alice sells 0.1 through the RC: landed
+ok   HF1.1b.mallory-short-1000: mallory sells 1000 through the RC: landed
+ok   HF1.2.lg-long: outsider lg buys 1000.1 through the RC (LP flat): landed
+ok   HF1.2b.lg-out-p2p: lg sells 1000.1 P2P to zed (Core, no RC): landed
+ok   HF1.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   HF1.2d.state: W 1000.100000 L* 2000.200000; LP flat, RX_L flat, RX_S flat
+ok   HF1.3.lp-withdraws-to-lock: LP settled 46124.885619, stress lock 46124.612501, mark 100000000, band K in [80000000, 120000000]
+ok   HF1.4.at-handin: 219 updates: mark 140000000 (+40%), K = p0 -20000000 (band bottom), every update in band true; LP settled 46124.885619
+ok   HF1.5.mallory-exit: mallory's one-tx client exit at mark 140000000 (hand-off of 1000 into the flat LP; covered): client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 1000000000; 12301 CU; holder flat, record 0
+info HF1.5b.book: LP short raw 1000000000, RX_L flat, RX_S flat; LP settled 45984.885619 (hand-off fee at mark 140000000)
+ok   HF1.6.band-hb-hp: 374 updates total; after EVERY one K - p0 in [-20000000, 20000000] within ±20000000 (20% of p0): true; mark at the exit 120000000 = p0 + 20% (hp holds); no liquidation / ADL
+info HF1.6b.lp: before alice's exit: LP settled 5984.885619 (lock was 46124.885619), capital 42484.885619; alice's hand-off needs IM(LP 1000.1 at 120000000) + fee(0.1) ≈ 6000.600000
+ok   HF1.7.alice-exit-not-claimed: alice's one-tx client exit with hb + hp holding but hfees FALSE (mallory's hand-off fee at +40% > the lock's fee term at +20%; PROD-022: outside the risk window, not claimed): client [RC Trade reduce-only close-all (exit case 0)]: refused 107 (want Core 107/108); holder short raw 100000
+ok   HF1.8.no-deposit: alice's token balance unchanged
+ok   HF1..conservation: SPL 1132082919405 == V 1132082919405 == C+I+R+F+B 1132082919405
+ok   HFC.1.alice-short-0.1: alice sells 0.1 through the RC: landed
+ok   HFC.1b.mallory-short-1000: mallory sells 1000 through the RC: landed
+ok   HFC.2.lg-long: outsider lg buys 1000.1 through the RC (LP flat): landed
+ok   HFC.2b.lg-out-p2p: lg sells 1000.1 P2P to zed (Core, no RC): landed
+ok   HFC.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   HFC.2d.state: W 1000.100000 L* 2000.200000; LP flat, RX_L flat, RX_S flat
+ok   HFC.3.lp-withdraws-to-lock: LP settled 46124.885619, stress lock 46124.612501, mark 100000000, band K in [80000000, 120000000]
+ok   HFC.4.at-handin: 142 updates: mark 120000000 (+20%), K = p0 -20000000 (band bottom), every update in band true; LP settled 46124.885619
+ok   HFC.5.mallory-exit: mallory's one-tx client exit at mark 120000000 (hand-off of 1000 into the flat LP; covered): client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 1000000000; 12301 CU; holder flat, record 0
+info HFC.5b.book: LP short raw 1000000000, RX_L flat, RX_S flat; LP settled 46004.885619 (hand-off fee at mark 120000000)
+ok   HFC.6.band-hb-hp: 226 updates total; after EVERY one K - p0 in [-20000000, 20000000] within ±20000000 (20% of p0): true; mark at the exit 120000000 = p0 + 20% (hp holds); no liquidation / ADL
+info HFC.6b.lp: before alice's exit: LP settled 6004.885619 (lock was 46124.885619), capital 43004.885619; alice's hand-off needs IM(LP 1000.1 at 120000000) + fee(0.1) ≈ 6000.600000
+ok   HFC.7.alice-exit: alice's one-tx client exit with hb, hp and hfees (equality) holding: client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 100000; 12795 CU; holder flat, record 0
+ok   HFC.8.no-deposit: alice's token balance unchanged
+ok   HFC..conservation: SPL 1729917775024 == V 1729917775024 == C+I+R+F+B 1729917775024
+ok   SD.1.alice-short-2: alice sells 2 through the RC: landed
+ok   SD.1b.bo-short-2: bo sells 2 through the RC: landed
+ok   SD.2.lg-long-300: outsider lg buys 300 through the RC (LP short 296): landed
+ok   SD.2b.lg-out-p2p: lg sells 300 P2P to accomplice zed (Core, no RC): landed
+ok   SD.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   SD.2d.state: W 300.000000 L* 304.000000 (want 300 / 304); LP short raw 296000000, RX_L flat, RX_S flat
+ok   SD.3.lp-withdraws-to-lock: LP withdraws 52114.673510: LP settled 7916.126490, stress lock 7916.000150 at σ 2000, mark 100000000 (the anchor: LpWithdraw src 0)
+info SD.3b.lock-at-3000: at σ 3000 the same book needs 11109.000150 > settled 7916.126490: the lock holds at 2000 only (attacker-r13-sigma (1))
+ok   SD.4.same-sigma-no-accounts: SetDials at the stored σ 2000 with no extra accounts (not a raise; λ / tiers unchanged): landed
+ok   SD.5.raise-uncovered-refused: riskAuth raises σ 2000 -> 3000 with [lp, rxL, rxS] while the LP covers only σ 2000 (r13 #1: on 9caf1d01 this landed with no lock check): refused with 1035 (want 1035)
+ok   SD.6.raise-no-accounts-refused: riskAuth raises σ 2000 -> 3000 with no LP / receiver accounts (a raise cannot be lock-checked without them): refused with 1035 (want 1035)
+ok   SD.6b.sigma-unchanged: padBps 2000 after SD.4-6 (want 2000: σ = padBps is still the σ the lock was checked at)
+info SD.7.mark-plus-25: 223 price-only UpdateOracles (fundingCfg 0: K = mark): mark 100000000 -> 125000000 (+25%); stored σ 2000, its band top p0 + up = 120000000; LP settled 516.126490
+ok   SD.8a.alice-exit: alice's one-tx client exit at mark 125000000: client [RC Trade reduce-only close-all (exit case 0)]: refused 108 (want Core 107/108); holder short raw 2000000
+ok   SD.8.refusal-outside-window: alice refused 108 at mark 125000000; the stored σ 2000 puts the band top at 120000000: the mark is above it (hp false), outside the risk window, not claimed
+ok   SD.9.no-deposit: alice's token balance unchanged
+ok   SD.conservation: SPL 1821813101514 == V 1821813101514 == C+I+R+F+B 1821813101514
+ok   SDC.1.alice-short-2: alice sells 2 through the RC: landed
+ok   SDC.1b.bo-short-2: bo sells 2 through the RC: landed
+ok   SDC.2.lg-long-300: outsider lg buys 300 through the RC (LP short 296): landed
+ok   SDC.2b.lg-out-p2p: lg sells 300 P2P to accomplice zed (Core, no RC): landed
+ok   SDC.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   SDC.2d.state: W 300.000000 L* 304.000000 (want 300 / 304); LP short raw 296000000, RX_L flat, RX_S flat
+ok   SDC.3.lp-withdraws-to-lock: LP withdraws 52114.673510: LP settled 7916.126490, stress lock 7916.000150 at σ 2000, mark 100000000 (the anchor: LpWithdraw src 0)
+ok   SDC.4.lp-deposits: LP deposits 3193.873660 (σ 3000 lock 11109.000150 − settled 7916.126490 + 1 USDC): landed
+ok   SDC.5.raise-swapped-accounts: σ raise with RX_L passed as the LP and the LP as RX_L (checkLp / checkRx bind the cfg's keys): refused with 1021 (want 1021)
+ok   SDC.6.raise-covered-no-accounts: σ raise with no accounts, even though the LP now covers σ 3000: refused with 1035 (want 1035)
+ok   SDC.7.raise-covered-lands: σ raise 2000 -> 3000 with [lp, rxL, rxS] and the LP covering σ 3000 (a lock check: the anchor moves here): landed
+ok   SDC.7b.sigma-3000-covered: padBps 3000; LP settled 11110.000150 >= lock at σ 3000 11109.000150
+ok   SDC.8.lower-no-accounts: σ lowered 3000 -> 2000 with no extra accounts (CapitalV8.lock_lowered: the σ 3000 lock implies the σ 2000 one): landed
+ok   SDC.8b.lowered-lock-holds: padBps 2000; lock at σ 2000 7916.000150 <= at σ 3000 11109.000150 <= settled 11110.000150 (lock_lowered instance)
+ok   SDC.conservation: SPL 1916902301664 == V 1916902301664 == C+I+R+F+B 1916902301664
+ok   Z.conservation-end: SPL 1916902301664 == V 1916902301664 == C+I+R+F+B 1916902301664
+
+RISK FUND E2E: 111 ok / 0 failed
+BOUND(v8f-fund-dddc00ba) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/percolator.so
+BOUND(v8f-fund-dddc00ba) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/oracle_adapter.so
+BOUND(v8f-fund-dddc00ba) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/reward_module.so
+BOUND(v8f-fund-dddc00ba) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/insurance_module.so
+BOUND(v8f-fund-dddc00ba) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/oracle_amm_matcher.so
+BOUND(v8f-fund-dddc00ba) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8f-fund/percolator_vault.so
+BOUND(v8f-fund-dddc00ba) rc     dddc00ba478079628575ec5b4c6fb66a1b2bae2663b06630589a7dc4b7cfdee4    97024 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+BOUND(v8f-fund-dddc00ba) test   7e940f06fda15aa7c5f7f770f6c38ff8f538d536be9ebd7fe85f1f01c8237cbb    47294 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+BOUND(v8f-fund-dddc00ba) client 5067a35acc72ac9958dea67e51f710c7b87581ff316d729e3756994b38f79d16    26430 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+BOUND(v8f-fund-dddc00ba) client 1679472ca93e4bade3960b03dc6095d1532f28e391f6406da2ad8cfa53f73b19    11970 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+BOUND(v8f-fund-dddc00ba) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+BOUND(v8f-fund-dddc00ba) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[17:08:53 +856s] RISK E2E (v8f-fund-dddc00ba): GREEN in 856s; evidence /Users/khubair/leanmig/companions-v8/e2e/out/risk-v8f-fund-dddc00ba; log /Users/khubair/leanmig/companions-v8/e2e/out/run-risk-v8f-fund-dddc00ba-20261216-165437.log
+EXIT 0
+V8F-fund-END core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/src/percolator-lean-a653dcf/build/percolator.so
+V8F-fund-END dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_adapter.so
+V8F-fund-END dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/reward_module.so
+V8F-fund-END dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/insurance_module.so
+V8F-fund-END dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_amm_matcher.so
+V8F-fund-END dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/percolator_vault.so
+V8F-fund-END rc     dddc00ba478079628575ec5b4c6fb66a1b2bae2663b06630589a7dc4b7cfdee4    97024 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+V8F-fund-END test   7e940f06fda15aa7c5f7f770f6c38ff8f538d536be9ebd7fe85f1f01c8237cbb    47294 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+V8F-fund-END client 5067a35acc72ac9958dea67e51f710c7b87581ff316d729e3756994b38f79d16    26430 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+V8F-fund-END client 1679472ca93e4bade3960b03dc6095d1532f28e391f6406da2ad8cfa53f73b19    11970 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+V8F-fund-END client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+V8F-fund-END client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts

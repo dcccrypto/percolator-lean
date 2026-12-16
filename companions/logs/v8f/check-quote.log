@@ -1,0 +1,4 @@
+quote == source: True
+binders: ['hlock', 'hb', 'hUa', 'hDa', 'hwL', 'hwS', 'hl', 'hbook', 'hfees', 'hp', 'hpost']
+missing from spec table: []
+EXIT 0
