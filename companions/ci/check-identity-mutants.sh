@@ -8,7 +8,8 @@ RV=${RELAY_VARIANTS:-IdCommentReg IdDeadReg IdNoGuards IdNoCrankId IdNoPushId Id
 LV=${LAUNCHER_VARIANTS:-NoPinnableReg NoPinnableLeg NoRelayPyth NoCtlDrift NoRelayRegistry}
 TV=${LTV_VARIANTS:-LtvNoRelayVer LtvRelaySwitchboard}   # fix round 6 (council lean-feedrelay-r6 #5): make-variants-ltv.sh GEN_ONLY=1
 # fix round 6: build every mutant module first (CI step; the variant files come from make-variants-feedrelay.sh / make-variants-ltv.sh GEN_ONLY=1)
-MODS=""; for v in $RV; do MODS="$MODS Companions.Variants.FR$v"; done; for v in $LV $TV; do MODS="$MODS Companions.Variants.$v"; done
+MV=${MARKET_ID_VARIANTS:-IdNoOwner IdGoneReverts IdNoDex IdNoMarketId IdNoAuth VnNoIdentity}   # launcher market-identity mutants (committed sources, make-variants.sh)
+MODS=""; for v in $MV; do MODS="$MODS Companions.Variants.$v"; done; for v in $RV; do MODS="$MODS Companions.Variants.FR$v"; done; for v in $LV $TV; do MODS="$MODS Companions.Variants.$v"; done
 lake build $MODS > /dev/null 2>&1 || { echo "ERROR: mutant modules do not build"; lake build $MODS 2>&1 | grep -E "error" | head -5; exit 1; }
 fails=0; total=0; T=$(mktemp -d)
 term() { # $1 = relay ns, $2 = launcher ns, $3 = extra import, $4 = LTV ns: 0 when the TERM check fails (kills), 1 when it passes, 2 on no verdict
@@ -41,5 +42,19 @@ for v in $LV; do
   total=$((total+1)); term Companions.FeedRelay Companions.Variants.$v "import Companions.Variants.$v"; t=$?
   if [ $t = 0 ]; then echo "killed      launcher $v  [term: FAILS] $TERM_MSG"; else echo "NOT KILLED  launcher $v ($t)"; fails=$((fails+1)); fi
 done
-echo "identity-rule mutants: $((total-fails)) of $total killed (term check on the elaborated definitions, native execution on the relay handlers and LTV checkRelayOracle)"
+# launcher market-identity section: native execution of ci/check-launcher-identity-native.lean on head (must pass) and on each mutant (must fail)
+T0=$SECONDS
+mid_native() { # $1 = launcher namespace: runs the native check; sets MID_OUT
+  f=$T/l.lean; sed "s/Companions\.Launcher/$1/g" ci/check-launcher-identity-native.lean > $f
+  MID_OUT=$(lake env lean --run $f 2>&1); }
+mid_native Companions.Launcher   # the head check is not a mutant: it is not counted in "killed" (r13 self-attack); it adds to fails if it errs
+if echo "$MID_OUT" | grep -q "launcher identity native check OK"; then echo "passes      launcher-identity head [$(echo "$MID_OUT" | tail -1)]"
+else echo "ERROR       launcher-identity head ($(echo "$MID_OUT" | grep -m1 -E "^FAIL|error" | cut -c1-110))"; fails=$((fails+1)); fi
+for v in $MV; do
+  total=$((total+1)); mid_native Companions.Variants.$v; m=$(echo "$MID_OUT" | grep -E "^FAIL" | head -1 | cut -c1-110)
+  if [ -n "$m" ]; then echo "killed      launcher-identity $v [$m]"
+  else echo "NOT KILLED  launcher-identity $v [$(echo "$MID_OUT" | tail -1 | cut -c1-110)]"; fails=$((fails+1)); fi
+done
+echo "launcher-identity section: $((SECONDS-T0)) s"
+echo "identity-rule mutants: $((total-fails)) of $total killed, $fails failures incl. head checks (term check on the elaborated definitions, native execution on the relay handlers and LTV checkRelayOracle)"
 [ $fails = 0 ]

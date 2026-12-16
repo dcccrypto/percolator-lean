@@ -21,6 +21,12 @@
  *        by Op 9: [crank, Activate] refused mktMismatch 903 (Activate grants only under `instanceBound`; kills ActNoIdentity).
  *   A1 [RED] (self-attack A5) an unverified adapter market whose maxStaleness reads 315 (surfnet_setAccount: the state a pre-r12 launch
  *        leaves): Activate refused markTerms 1095 (kills ActNoStale / ActStale315); the same market at 316 activates (control, vmk).
+ * r13 (lane lean-launcher-fix13, council lean-launcher-r13 G3): the council's seat rows committed:
+ *   X1 [RED] a legacy record (byte 7 = 0, the oracle cfg's bump not 0): client ours false, Op 9 strips 252, [crank, Activate] restores the bump.
+ *   X3 [RED] a Core-owned zombie (closed, rent sent back in the same tx): Op 9 strips 252, Activate refused.
+ *   X5 [RED] the original bytes at the same address under a NON-Core owner: client ours false, Op 9 short strips 252, Activate refused
+ *        (the named killing row of mutant IdNoOwner: only the owner conjunct differs).
+ *   X6 control: the same bytes Core-owned are kept (1097).
  * Env as launcher-e2e.ts (SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, HOME, OUT_JSON).
  */
 import fs from "node:fs";
@@ -373,6 +379,43 @@ async function main() {
     const ms = (await mk(T)).maxStaleness; const a = await verify(T);
     check("A1.activate-adapter-ms315-refused", inj === "ok" && ms === 315n && a.e !== null && errCode(a.e) === 1095 && a.v === 0,
       `unverified adapter market, Core maxStaleness rewritten 316 -> ${ms} (surfnet_setAccount ${inj}; the state a pre-r12 LaunchMarket leaves); [crank, Activate] ${fmt(a.e)} -> verified ${a.v} (want refused 1095 markTerms, 0)`); }
+
+  // ================= r13 (lane lean-launcher-fix13): council lean-launcher-r13 seat rows, committed (Attacker X1, X3, X5, X6; seat file
+  // seats/attacker-evidence/r13-attacker-e2e.ts, text unchanged but the label prefix). X5 is the named killing row of mutant IdNoOwner.
+  const fmtE = (e: string | null) => (e === null ? "ok" : `refused ${errCode(e) ?? e.slice(0, 80)}`);
+  // X1 [RED] legacy record: record byte 7 (oracleBump) = 0 on an honest live verified market (what a pre-r12 Activate leaves)
+  { const Lg = await vmk(); const d = Buffer.from(await acct(Lg.T.REC)); const realBump = d[7]; d[7] = 0;
+    let inj = "ok"; try { await setRawAccount(Lg.T.REC, LP, d); } catch (e: any) { inj = `${e?.message ?? e}`.slice(0, 120); }
+    await restamp(SOL); const l = await label(Lg.T); const x = await sendLogs([umxIx(Lg.T)]); const v = await verifiedOf(Lg.T);
+    await waitSlot((await clockNow()).slot + 3n); const a = await verify(Lg.T); const r2 = parseMarketRecord(await acct(Lg.T.REC)); const l2 = await label(Lg.T);
+    check("X1.legacy-bump0-fails-closed-then-reactivates", Lg.ok && inj === "ok" && realBump !== 0 && l.ours === false && x.e === null && v === 0 && hasEvt(x.logs, 252) && a.e === null && a.v === 1 && r2.oracleBump === realBump && l2.ours === true,
+      `${Lg.pre}; record byte7 ${realBump} -> 0 (setAccount ${inj}); isOurMarket ours ${l.ours} (want false) ${l.why ?? ""}; stranger Op 9 extended ${fmtE(x.e)} -> verified ${v} ${evtLine(x.logs)} (want ok, 0, 252); [crank, Activate] ${fmtE(a.e)} -> ${a.v}, bump ${r2.oracleBump} (want ok, 1, ${realBump}); ours ${l2.ours} (want true)`); }
+  // X3 [RED] zombie: stranger [Op14, Op16, Op19, transfer rent back] in ONE tx keeps the closed account alive (Core-owned, size 464, magic CLOSED)
+  { const Z = await vmk(); const L = (await mk(Z.T)).lastOracleSlot; const rent = await rentFor(MARKET_SIZE);
+    const r = await atFrozen(async (c) => { await putPx(SOL, c, PX, C4, 0n); return [startWindDown(P, { market: Z.T.MKT }), resolveMarket(P, { dex: DEX, market: Z.T.MKT }),
+      closeAccount(P, { account: Z.T.MKT, authority: stranger.publicKey, destination: stranger.publicKey }), SystemProgram.transfer({ fromPubkey: stranger.publicKey, toPubkey: Z.T.MKT, lamports: rent })]; }, [stranger], L + 317n);
+    const zi = await conn.getAccountInfo(Z.T.MKT, "confirmed"); const zmag = zi ? (zi.data as Buffer).readUInt32LE(0).toString(16) : "-";
+    const l = await label(Z.T); const s = await sendLogs([umIx(Z.T)]); const v = await verifiedOf(Z.T);
+    const re = await trySend([createMarket(P, { dex: DEX, market: Z.T.MKT, mint: MINT, oracleAuth: Z.T.oracleAuth, params: { ...p316, rewardRecipient: creator.publicKey } as any })], [Z.T.mktKp]);
+    const a = await trySend([actIx(Z.T)], []); const va = await verifiedOf(Z.T);
+    check("X3.zombie-core-owned-closed-strips", Z.ok && r.e === null && !!zi && zi.owner.equals(P) && zi.data.length === MARKET_SIZE && l.ours === false && s.e === null && v === 0 && hasEvt(s.logs, 252) && a !== null && va === 0,
+      `${Z.pre}; stranger [Op14, Op16, Op19, transfer ${rent}] ${fmtE(r.e)}: account ${zi ? `alive owner ${zi.owner.toBase58().slice(0, 8)}… size ${zi.data.length} magic 0x${zmag}` : "gone"}; isOurMarket ours ${l.ours} ${l.why ?? ""}; stranger Op 9 short ${fmtE(s.e)} -> ${v} ${evtLine(s.logs)} (want ok, 0, 252); Core CreateMarket over the zombie ${fmtE(re)}; Activate ${fmtE(a)} -> ${va} (want refused, 0)`); }
+  // X5 [RED] lookalike: after close, the address holds the ORIGINAL market bytes (dex, marketId, oracleAuth, status ACTIVE, fresh mark) under a
+  //    NON-Core owner (OracleAdapter; models the creator's own program re-creating it). Only the owner conjunct of `ex` distinguishes it.
+  { const K = await vmk(); const orig = Buffer.from(await acct(K.T.MKT)); const k = await killTx(K.T);
+    const c0 = await clockNow(); orig.writeBigUInt64LE(c0.slot, 88);
+    let inj = "ok"; try { await setRawAccount(K.T.MKT, OA, orig); } catch (e: any) { inj = `${e?.message ?? e}`.slice(0, 120); }
+    await restamp(SOL); const l = await label(K.T); const s = await sendLogs([umIx(K.T)]); const v = await verifiedOf(K.T);
+    const a = await trySend([actIx(K.T)], []); const va = await verifiedOf(K.T);
+    check("X5.lookalike-foreign-owner-strips", K.ok && k.gone && inj === "ok" && l.ours === false && s.e === null && v === 0 && hasEvt(s.logs, 252) && a !== null && va === 0,
+      `${K.pre}; closed (${fmtE(k.e)}); original bytes re-injected under owner OracleAdapter (setAccount ${inj}); isOurMarket ours ${l.ours} (want false) ${l.why ?? ""}; stranger Op 9 short ${fmtE(s.e)} -> ${v} ${evtLine(s.logs)} (want ok, 0, 252); Activate ${fmtE(a)} -> ${va} (want refused, 0)`); }
+  // X6 control: the same lookalike but Core-owned and live (models Core writing it): identity intact, so the label is KEPT (X5 turned on the owner only)
+  { const K = await vmk(); const orig = Buffer.from(await acct(K.T.MKT)); const k = await killTx(K.T);
+    const c0 = await clockNow(); orig.writeBigUInt64LE(c0.slot, 88);
+    let inj = "ok"; try { await setRawAccount(K.T.MKT, P, orig); } catch (e: any) { inj = `${e?.message ?? e}`.slice(0, 120); }
+    const s = await trySend([umIx(K.T)], []); const v = await verifiedOf(K.T);
+    check("X6.control-core-owned-lookalike-kept", K.ok && k.gone && inj === "ok" && errCode(s) === E.stillValid && v === 1,
+      `control: ${K.pre}; closed; original bytes re-injected under Core (setAccount ${inj}); stranger Op 9 short ${fmtE(s)} -> ${v} (want ${E.stillValid}, 1)`); }
 
   const failed = rows.filter((x) => !x.ok).length;
   if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify({ launcher: LP.toBase58(), rows, passed: rows.length - failed, failed }, null, 1));

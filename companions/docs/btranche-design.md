@@ -273,14 +273,44 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
 - Fix: InitTranche calls the launcher r12 `verifiedNow`, which requires `Launcher.instanceBound`: the market is on the launcher's dex,
   carries the record's marketId, and its oracleAuth is the record's oracle PDA (one definition, shared with Op 9 and Activate). Then
   `requireCanonicalBufPool`: the pool is the market address's canonical `buf_pool` PDA (cooldown 0, delay 0). Rows: btranche-findings8
-  BT18 (the council's sequence, refused badRecord), BT18b (re-created with our own oracle PDA: only the marketId differs), BT19 (an
-  honest launch at a non-canonical pool bump: refused badPool). Mutants: Bt12VnNoIdentity, Bt12VnIdNoMarketId, Bt12VnIdNoAuth, Bt12NoCanonPool.
-- After InitTranche: a re-created market reads as not live to the tranche (`liveNav` / `marketGate` compare marketId with the pool), and
-  the client's `verifyTranche` reports the identity break (`trancheIdentityProblems`; BT20), so the staker quote fails closed.
+  BT18 (the council's sequence, refused badRecord), BT19 (an honest launch at a non-canonical pool bump: refused badPool), and (r13)
+  one row per instance conjunct, each re-created so that only that conjunct differs:
+  - BT18b (council r7 ATK-R7-1): M1 launched on a NON-canonical pool, closed, M2 re-created on the free CANONICAL pool with the record's
+    own oracle PDA: only the marketId differs. Refused badRecord; mutant Bt12VnIdNoMarketId LANDS it (r12's BT18b also used a
+    non-canonical pool, so that mutant died there only by refusal 1065 instead of 1066);
+  - BT18c (r13): as BT18b, but M2 on a fresh dex numbered up to the recorded marketId: only the dex differs. Refused badRecord; mutant
+    Bt12VnIdNoDex LANDS it;
+  - BT17: only the oracleAuth differs (mutant Bt12VnIdNoAuth).
+  Mutants: Bt12VnNoIdentity, Bt12VnIdNoMarketId, Bt12VnIdNoDex, Bt12VnIdNoAuth, Bt12NoCanonPool.
+- After InitTranche (r13, council r7 note 2; the r12 text "a re-created market reads as not live" was not exact): `liveNav` /
+  `marketGate` compare the market's owner, size, magic and marketId with the pool, not the dex. A same-dex re-create has another
+  marketId and fails that comparison; a re-create on a fresh dex numbered up to the same marketId passes it and reads live to the
+  tranche. The council's code read found no value path for it: BufferTranche passes its pinned dex to Core, which requires it to be the
+  market's dex (WithdrawBuffer, Core VaultOps.lean:220), and Core closes a market only with buffer 0 (SimpleOps.lean:338). No row
+  exercises the fresh-dex case after InitTranche. The client's `verifyTranche` reports an identity problem (`trancheIdentityProblems`;
+  BT20, same-dex re-create).
 - Cost: a market launched with a non-canonical buffer bump can never get a tranche (our SDK always derives the canonical bump).
 
 ### 8.2 Other r6 findings
 - r6 #2: every BufferTranche mutant is rebuilt from the synced head and the ELFs are kept with their sha256 (lane evidence/bt-mutants).
+  r13 (council r7 note 3): the rebuild compare names the companions commit it built and shows that the mutant sources (Launcher.lean,
+  BufferTranche.lean, the make-variants scripts) are byte-identical between that commit and the synced head
+  (e2e/out/launcher-r13-mutant-rebuild-compare.txt).
   The two v6r7 mutants are retired: their site (InitTranche's own markLiveU) was replaced by verifiedNow in r8 (Bt8NoVerifiedNow, Bt9VnNoLive).
 - r6 #3: ci/check-btranche-elf.sh requires all 7 suites (main, f3-f8) GREEN in each committed summary.
 - r6 #4-#6: unchanged (exit-window band, wording, upstream note), not in this patch's scope.
+
+### 8.3 Carried items, stated exactly (r13; not fixed, none is a fund path)
+- R6-4 (liveness): `exitWindow` may be as small as 1 (InitTranche: `1 <= window <= exitDelay / 4`, BufferTranche.lean:1436-1437 at r13), so a
+  matured ticket is completable for a 2-slot band. A miss does not lose the shares: the staker requests again and waits a full
+  `exitDelay` again. The notice timing (JuniorNotice: 2*exitDelay + 2*exitWindow) does not cover a re-request after a miss.
+- R6-3 / R5-5e (CI scope): ci/check-btranche-elf.sh requires all 7 suites (main, f3-f8) with "N ok / 0 failed" lines naming the pinned
+  ELF in the committed summaries (e2e/out/btranche-r13-summary-{a,b}.txt: f8 run in r13, main and f3-f7 carried from r12 with their
+  test files' sha256 re-checked unchanged). CI does not run any BufferTranche e2e itself; those runs are
+  builder runs plus the council's own repro.
+- R5-5d (proof bound): `gainSplitU_refines` (BufferTrancheRefine.lean:20) assumes `claim + v < 2^64` and `jclaim + v < 2^64`; the runtime
+  accepts any gain whose restore targets do not wrap (`claim' >= claim && jclaim' >= jclaim`, BufferTranche.lean:979 at r13). So the theorem
+  does not cover gains in that gap. Council r7 Risk kernel-checked that the runtime guard is exactly "no wrap" for one u64 add
+  (`add_ge_no_wrap`, seat evidence risk-x.lean); the refinement is not restated with it.
+- R5-5c (wording): the staker-residual text says the residual is "inherited from Toly's IM delayed exits" (BufferTranche.lean:59,
+  client btranche.ts:305); unchanged.

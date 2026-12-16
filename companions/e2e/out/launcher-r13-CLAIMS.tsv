@@ -1,0 +1,34 @@
+file	line	status	evidence	claim
+Companions/Launcher.lean	265	kept	thm:relay_limit_above_ms(41b)	for every canonical ms (300-1500) the relay Op 9 limit is above ms (r13 self-attack: was "always")
+Companions/Launcher.lean	267	kept	arith:holdHznOf + Core age>ms (Relay horizon bullet :339; max run 301 < 316) row:fr6.RA3	relay class: after a full hold a bad run shorter than the 316-slot grace opens Op 14 (r13 self-attack: was cited to 41b; now arithmetic)
+Companions/Launcher.lean	269	weakened	-	r11 relay-window figure withdrawn; one statement kept (Relay horizon bullet)
+Companions/Launcher.lean	296	kept	native:ci/check-launcher-identity-native.lean (one case per conjunct, both classes; size/magic no mutant) row:f12.I1 f12.I1b f12.X5 f12.I2 f12.I3 f12.I4 mut:IdGoneReverts IdNoOwner IdNoMarketId IdNoDex IdNoAuth native:ci/check-launcher-identity-native.lean(I-owner..I-bump, class 0+1)	Op 9 (both forms) strips on a mismatch of any identity conjunct
+Companions/Launcher.lean	298	kept	row:btf8.BT17 btf8.BT18b btf8.BT18c mut:Bt12VnIdNoAuth Bt12VnIdNoMarketId(LANDED) Bt12VnIdNoDex(LANDED) Bt12VnNoIdentity native:verifiedNow dex/marketId/oracleAuth mismatch	verifiedNow is false on any instance mismatch
+Companions/Launcher.lean	300	kept	unit:launcher-client12 U1.* cmut:cl_noowner..cl_noinputs(9, named U rows) cl_noident(f12 I2 I3)	client isOurMarket answers ours=false on a mismatch
+Companions/Launcher.lean	301	weakened	grep:op9DecideU/op9ShortDecideU/verifiedNowRuleU/activateOkU appear only at Launcher.lean:1302,1305,1309,1903,1907,1913,1916,1920,1924,1926,1927,1929,1962,1965,1966,1968,1978,1979,1983 (their defs and THEOREMS 40a-40g)	theorems 40a/40c are model-level; rows+mutants tie the ELF
+Companions/Launcher.lean	303	kept	row:f12.I3 f12.A0 btf8.BT18c	a fresh dex can reproduce the recorded marketId at the old address
+Companions/Launcher.lean	304	weakened	code-read:Core SimpleOps.lean:121 row:f12.I4 (injected change strips)	was "written only by CreateMarket"; now a code-read finding
+Companions/Launcher.lean	308	kept	row:f12.X1	pre-r12 record with cfg bump != 0 fails the identity until re-Activate
+Companions/Launcher.lean	311	disclosed	code-read:OracleAdapter.lean:578 Companions/FeedRelay.lean:2689 (after rebase onto fix10) row:f12.I2 f12.I3 (dex/marketId bind)	pre-r12 record with cfg bump 0 passes for the same instance (not reproduced)
+Companions/Launcher.lean	312	disclosed	code-read (not reproduced: needs a pre-r12 ELF + bump-0 cfg)	pre-r12 bump-0 adapter label at ms 300-315 keeps the r11 AA4 window
+Companions/Launcher.lean	314	kept	row:f12.A1 mut:ActNoStale ActStale315 thm:launch_stale_edges(41a)	Activate refuses adapter ms < 316
+Companions/Launcher.lean	321	kept	thm:adapter_grace_in_winddown(41) row:f12.W0 f12.W1 f12.L1 f12.A1	adapter class: Op 9 limit <= ms for every market Launch/Activate admits
+Companions/Launcher.lean	323	weakened	row:fr6.RA3	was "in one transaction"; RA3 is Op 14 then Op 9
+Companions/Launcher.lean	339	kept	arith:holdHznOf + Core age>ms; row:fr6.RA4 (Op 9 keeps at ms+1=601 and at u, strips at u+1, u+1-300>=316; does not land Op 14) fr6.RA3 (Op 14 at ms+2)	relay window 151/301 slots (relay 9411878f)
+Companions/Launcher.lean	348	kept	grep:no call site outside defs/theorems	40a-40d,40f,40g model-level
+Companions/Launcher.lean	358	kept	build:logs/build-r13.log 1bbfcddc+741c7310 == ci pins; CI check-elf/check-btranche-elf	r13 changes no ELF
+Companions/BufferTranche.lean	93	kept	code:BufferTranche.lean liveNav/marketGate (owner,size,magic,marketId conjunction)	liveNav/marketGate do not compare the dex
+Companions/BufferTranche.lean	94	kept	row:f12.I2 btf8.BT18 btf8.BT18b (same-dex re-create gets a new marketId)	same-dex re-create fails the marketId comparison
+Companions/BufferTranche.lean	95	disclosed	council r7 Attacker code read: Core VaultOps.lean:220, SimpleOps.lean:338	attributed, not our claim
+Companions/BufferTranche.lean	97	disclosed	-	gap stated
+Companions/BufferTranche.lean	98	kept	row:btf8.BT18b btf8.BT18c mut:Bt12VnIdNoMarketId Bt12VnIdNoDex (both LANDED)	one BT row per instance conjunct
+docs/btranche-design.md	278	kept	row:btf8.BT18b mut:Bt12VnIdNoMarketId(LANDED)	BT18b only the marketId differs
+docs/btranche-design.md	281	kept	row:btf8.BT18c mut:Bt12VnIdNoDex(LANDED)	BT18c only the dex differs
+docs/btranche-design.md	285	kept	as BufferTranche.lean :93-97	reads-live wording corrected
+docs/btranche-design.md	296	kept	e2e/out/launcher-r13-mutant-rebuild-compare.txt	mutants rebuilt at a named commit == head sources
+docs/btranche-design.md	304	disclosed	code:BufferTranche.lean:1436-1437	2-slot band at exitWindow 1
+docs/btranche-design.md	307	disclosed	ci/check-btranche-elf.sh	CI runs no BT e2e
+docs/btranche-design.md	310	disclosed	BufferTrancheRefine.lean:20, BufferTranche.lean:979	theorem narrower than runtime
+docs/btranche-design.md	314	disclosed	-	unchanged
+client/launcher.ts	425	kept	unit:launcher-client12 U1.* cmut:9 unit + cl_noident row:f12 I1-I5 X1 X3 X5	client ours=false on non-instance
+client/launcher.ts	427	disclosed	-	integrator note (council r13 Attacker note 6)

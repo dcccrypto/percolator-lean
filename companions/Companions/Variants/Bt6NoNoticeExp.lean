@@ -89,8 +89,15 @@
     closed and re-created at the same address gets a second IM pool at a lower bump (IM takes the bump from ix data, IM:421, :459)
     that names the new marketId (council r6 repro A1-A8).
   - `requireCanonicalBufPool`: the pool must be the market address's canonical kind-1 buffer pool PDA (badPool).
-  - After InitTranche, a re-created market reads as not live here (`liveNav` / `marketGate` compare marketId with the tranche's pool),
-    and the client's `verifyTranche` reports the identity break (`trancheIdentityProblems`).
+  - After InitTranche (r13, council lean-buffertranche-r7 note 2: the r12 text "a re-created market reads as not live" was not exact):
+    `liveNav` and `marketGate` compare the market's owner, size, magic and marketId with the tranche's pool, NOT its dex. A market
+    re-created at the same address on the same dex has another marketId and fails that comparison. One re-created on a fresh dex
+    numbered up to the same marketId passes it and reads live here. The council's code read found no value path for it:
+    BufferTranche passes its pinned dex to Core, which requires it to be the market's dex (WithdrawBuffer, VaultOps.lean:220), and Core
+    closes a market only with buffer 0 (SimpleOps.lean:338). No row exercises the fresh-dex case after InitTranche. The client's `verifyTranche` reports an identity problem (`trancheIdentityProblems`; row BT20).
+  - r13 rows (lane lean-launcher-fix13): BT18b isolates verifiedNow's marketId conjunct (council r7 ATK-R7-1: M1 on a non-canonical pool,
+    M2 re-created on the free canonical pool with the record's oracle PDA) and BT18c its dex conjunct (M2 on a fresh dex numbered up to
+    the recorded marketId, canonical pool, the record's oracle PDA). Comments only; the ELF is r12c's (ci/btranche-elf-hashes.txt).
 -/
 import LeanSVM
 import LeanSVM.Token2022

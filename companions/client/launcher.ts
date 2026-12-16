@@ -422,7 +422,11 @@ export function parseMarketRecord(b: Buffer) {
  * (`Launcher.identityU`): ours only while the account at record.market is a Core market (owner = cfg.percolator, size, magic), on the
  * launcher's dex, with the record's marketId, and its oracleAuth is PDA[tag, record.adapterCfg, record.oracleBump] under the class's
  * program (cfg.oracleAdapter "orac" / cfg.feedRelay "frly"). Pass `marketOwner` (the market account's owner) and `cfgData` (the record's
- * launcher cfg account data); without them ours = false. A closed, re-created or foreign market at the same address is never ours.
+ * launcher cfg account data); without them ours = false. A closed, re-created or foreign market at the same address is ours = false
+ * (client unit rows launcher-client12 U1.*, client mutants make-client-mutants-launcher.sh, e2e findings12 I1-I5 / X1 / X3 / X5).
+ * r13 (council lean-launcher-r13 notes): take `marketData` and `marketOwner` from ONE getAccountInfo(record.market) response, and
+ * `cfgData` from getAccountInfo(record.cfg): this function cannot check that they belong together. Two separate fetches can pair one
+ * instance's data with another instance's owner across a close and re-create.
  */
 export function isOurMarket(a: {
   recordOwner: PublicKey; recordData: Buffer; market: PublicKey; launcherId: PublicKey; canonicalCfgs: PublicKey[];

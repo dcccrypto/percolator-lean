@@ -16,7 +16,11 @@
  *   BT18  [RED on 269bf314] (lane fix12, council lean-buffertranche-r6 #1, the council's re-create): the creator closes the empty verified
  *         market (ms 316), re-creates the SAME address with his wallet as oracleAuth and a buf_pool PDA at a non-canonical bump as
  *         bufferAuth, opens that IM pool (new marketId) and runs InitTranche with the old record: refused badRecord 1066 (verifiedNow identity).
- *   BT18b [RED on 269bf314] the same re-create with oracleAuth = the record's own oracle PDA (only marketId differs): refused badRecord.
+ *   BT18b [RED on 269bf314] (r13: council lean-buffertranche-r7 ATK-R7-1, committed) M1 launched on a NON-canonical pool and closed; M2
+ *         re-created at the same address on the same dex with oracleAuth = the record's own oracle PDA and the free CANONICAL pool: only
+ *         the marketId differs: refused badRecord 1066 (r12's BT18b also used a non-canonical pool: its kill was by error code only).
+ *   BT18c [RED on 269bf314] (r13, dex conjunct) as BT18b, but M2 on a FRESH dex numbered up to M1's marketId: only the dex differs:
+ *         refused badRecord 1066.
  *   BT19  [RED on 269bf314] an honest launch whose bufferAuth is a NON-canonical buf_pool PDA (LaunchMarket and IM take the bump from ix
  *         data): verified, but InitTranche refused badPool 1065 (requireCanonicalBufPool).
  *   BT20  [RED with the reviewed client] a tranche on a genuine market, then the market is closed and re-created with the creator's
@@ -38,7 +42,7 @@ import {
 import { withLegRefresh } from "../../work/percolator-cli-local/src/lean/refresh.js";
 import { deriveInsPool, insInitPool, parseInsPool, parseModuleInsReceipt, MODULE_INS_RECEIPT_SIZE } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
 import { parseMarket } from "../../work/percolator-cli-local/src/lean/parsers.js";
-import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, ADAPTER_CFG_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
+import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE, ADAPTER_CFG_SIZE, DEX_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
 import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import { MARKET_RECORD_SIZE, deriveSplitPda, launchMarket, LaunchParams, unverifyMark } from "../client/launcher.js";
@@ -50,7 +54,7 @@ import {
 } from "../client/btranche.js";
 import { trancheVerifyAccounts } from "../client/btranche.js";
 import * as btClientR11 from "./legacy/btranche-client-r11.js"; // r12: F12_REVIEWED=1 runs BT20 with the reviewed client
-import { createMarket, updateOracle, closeAccount } from "../../work/percolator-cli-local/src/lean/instructions.js";
+import { createMarket, updateOracle, closeAccount, initDex } from "../../work/percolator-cli-local/src/lean/instructions.js";
 import { LAUNCHER_CFG_SIZE_V7, FEED_REGISTRY_SIZE, initLauncher, registerFeed, activate } from "../client/launcher.js";
 import { MOCK_PUSH } from "./btranche-world.js";
 import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, setHalt, deriveRelayPda, initRoot, registerSource } from "../client/feedrelay.js";
@@ -281,7 +285,7 @@ async function main() {
   };
   const lcfg = await mkCfg();
   const verifiedByte = async (rec: PublicKey) => (await acct(rec))[5];
-  type Lm = { rec: PublicKey; mkt: PublicKey; pool: PublicKey; adp: PublicKey };
+  type Lm = { rec: PublicKey; mkt: PublicKey; pool: PublicKey; adp: PublicKey; dex?: PublicKey };   // r13: dex (default DEX) for BT18c
   const mkCreator = async () => { const c = Keypair.generate(); await sendRaw([SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: c.publicKey, lamports: 50_000_000 })], []); return c; };
   /** a verified adapter market, base PFEED [/ quote QFEED] (ratio 100 E6 = PRICE0) */
   const launchA = async (creator: Keypair, ratio: boolean): Promise<Lm> => {
@@ -304,7 +308,7 @@ async function main() {
   const tryInitM = async (L: Lm, creator: Keypair, verify?: { launcherCfg: PublicKey; oracleCfg: PublicKey; legs: PublicKey[] }, keys?: number) => {
     const trCfg = await newProgAcct(BT, CFG_SIZE); const [PDA] = deriveTranchePda(BT, trCfg.kp.publicKey); const staging = await tokFor(PDA);
     const imRec = await newProgAcct(IM, MODULE_INS_RECEIPT_SIZE);
-    const ix = await initIx({ prog: BT, cfg: trCfg.kp.publicKey, percProg: P, imProg: IM, pool: L.pool, market: L.mkt, dex: DEX, mint: MINT, launcherProg: LP, record: L.rec,
+    const ix = await initIx({ prog: BT, cfg: trCfg.kp.publicKey, percProg: P, imProg: IM, pool: L.pool, market: L.mkt, dex: L.dex ?? DEX, mint: MINT, launcherProg: LP, record: L.rec,
       juniorOwner: creator.publicKey, staging, imReceipt: imRec.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS, ...(verify ? { verify } : {}) });
     const ix2 = keys === undefined ? ix : new TransactionInstruction({ programId: ix.programId, keys: ix.keys.slice(0, keys), data: ix.data });
     try { await sendRaw([trCfg.ix, imRec.ix, ix2], [trCfg.kp, imRec.kp, creator]); return null; } catch (e: any) { return errMsg(e).slice(0, 600); }
@@ -370,7 +374,7 @@ async function main() {
     const nonCanon = (mkt: PublicKey) => { const [canon, cb] = deriveInsPool(IM, mkt, 0n, 0n, 1); const seeds = [Buffer.from("buf_pool"), mkt.toBuffer(), Buffer.alloc(8)];
       for (let b = cb - 1; b >= 0; b--) { try { return { pool: PublicKey.createProgramAddressSync([...seeds, Buffer.from([b])], IM), bump: b, canon, cb }; } catch { /* on curve */ } }
       throw new Error("no non-canonical bump"); };
-    const initPoolAt = async (mkt: PublicKey, pool: PublicKey, bump: number) => { const ip0 = insInitPool(IM, { payer: funder.publicKey, market: mkt, dex: DEX, quoteMint: MINT, percolatorProgram: P, cooldownSlots: 0n, withdrawDelaySlots: 0n, poolKind: 1 });
+    const initPoolAt = async (mkt: PublicKey, pool: PublicKey, bump: number, dex: PublicKey = DEX) => { const ip0 = insInitPool(IM, { payer: funder.publicKey, market: mkt, dex, quoteMint: MINT, percolatorProgram: P, cooldownSlots: 0n, withdrawDelaySlots: 0n, poolKind: 1 });
       const d = Buffer.from(ip0.data); d.writeUInt8(bump, 1);
       return attemptRaw([new TransactionInstruction({ programId: IM, keys: ip0.keys.map((k, i) => (i === 0 ? { ...k, pubkey: pool } : k)), data: d })], []); };
     /** a verified adapter market (base PFEED); `ms`: maxStaleness; `nonCanonical`: bufferAuth = the next lower off-curve buf_pool bump */
@@ -409,22 +413,52 @@ async function main() {
         `honest launch with bufferAuth = buf_pool at bump ${x.bufBump} (canonical ${x.cb}): LaunchMarket + IM InitPool + Activate landed (record.verified ${await verifiedByte(x.rec)}); InitTranche ${codeOf(e)} (want refused ${BERR.badPool}: requireCanonicalBufPool)`); }
     // BT18 + BT20: two ms-316 markets wait out the same staleness window
     const c18 = await mkCreator(), c18b = await mkCreator(), c20 = await mkCreator();
-    const x18 = await launchX(c18, { ms: 316n }), x18b = await launchX(c18b, { ms: 316n }), x20 = await launchX(c20, { ms: 316n });
+    // r13: BT18b / BT18c launch M1 on a NON-canonical pool so the address's canonical buf_pool PDA stays free for the re-create (council r7 ATK-R7-1)
+    const c18c = await mkCreator();
+    const x18 = await launchX(c18, { ms: 316n }), x18b = await launchX(c18b, { ms: 316n, nonCanonical: true }), x18c = await launchX(c18c, { ms: 316n, nonCanonical: true }), x20 = await launchX(c20, { ms: 316n });
     // BT20 part 1: a tranche on the genuine market (canonical pool), the client sees no problem
     const tc = await newProgAcct(BT, CFG_SIZE); const [tPda] = deriveTranchePda(BT, tc.kp.publicKey); const tStg = await tokFor(tPda); const tIm = await newProgAcct(IM, MODULE_INS_RECEIPT_SIZE);
     const it20 = await attemptRaw([tc.ix, tIm.ix, await initIx({ prog: BT, cfg: tc.kp.publicKey, percProg: P, imProg: IM, pool: x20.pool, market: x20.mkt, dex: DEX, mint: MINT, launcherProg: LP, record: x20.rec,
       juniorOwner: c20.publicKey, staging: tStg, imReceipt: tIm.kp.publicKey, tokenProgram: TOKEN_PROGRAM, params: PARAMS })], [tc.kp, tIm.kp, c20]);
     const p0 = it20 === null ? await verifyX(conn, BT, tc.kp.publicKey, expect) : ["InitTranche refused"];
-    const k18 = await kill(x18), k18b = await kill(x18b), k20 = await kill(x20);
+    const k18 = await kill(x18), k18b = await kill(x18b), k18c = await kill(x18c), k20 = await kill(x20);
     { const r = await recreate(x18, c18); const e = await tryInitM({ rec: x18.rec, mkt: x18.mkt, pool: r.pool, adp: x18.adp }, c18);
       check("BT18.recreated-wallet-oracle-market-refused", k18.e === null && k18.gone && r.re === null && r.pi === null && r.up === null && r.marketId !== undefined && r.marketId !== k18.marketId &&
         !!r.oracleAuth && r.oracleAuth.equals(c18.publicKey) && (await verifiedByte(x18.rec)) !== 0 && e !== null && codeOf(e) === `refused ${BERR.badRecord}`,
         `verified ms-316 market (marketId ${k18.marketId}) wound down + closed in one tx (${k18.e ?? "ok"}, deleted ${k18.gone}); re-created at the same address (${r.re ?? "ok"}): marketId ${r.marketId}, oracleAuth = creator wallet ${!!r.oracleAuth && r.oracleAuth.equals(c18.publicKey)}, IM pool at bump ${r.bump} (${r.pi ?? "ok"}), wallet UpdateOracle ${r.up ?? "ok"}; record.verified ${await verifiedByte(x18.rec)}; InitTranche with the old record ${codeOf(e)} (want refused ${BERR.badRecord}: verifiedNow identity)`); }
-    { // BT18b: the same re-create, but oracleAuth = the record's own oracle PDA (only the marketId differs): refused badRecord (verifiedNow marketId)
-      const r = await recreate(x18b, c18b, x18b.oracleAuth); const e = await tryInitM({ rec: x18b.rec, mkt: x18b.mkt, pool: r.pool, adp: x18b.adp }, c18b);
-      check("BT18b.recreated-own-oracle-pda-refused", k18b.e === null && k18b.gone && r.re === null && r.pi === null && r.marketId !== undefined && r.marketId !== k18b.marketId &&
-        !!r.oracleAuth && r.oracleAuth.equals(x18b.oracleAuth) && e !== null && codeOf(e) === `refused ${BERR.badRecord}`,
-        `verified market (marketId ${k18b.marketId}) closed (${k18b.e ?? "ok"}); re-created with oracleAuth = the record's oracle PDA (${r.re ?? "ok"}): marketId ${r.marketId}, IM pool bump ${r.bump} (${r.pi ?? "ok"}); InitTranche ${codeOf(e)} (want refused ${BERR.badRecord}: verifiedNow marketId)`); }
+    { // BT18b (r13: council lean-buffertranche-r7 ATK-R7-1, committed; r12's BT18b re-created on a non-canonical pool, so the pool check also
+      // refused it): M1 ran on a non-canonical pool; M2 is re-created at the same address on the same dex with oracleAuth = the record's own
+      // oracle PDA and bufferAuth = the free CANONICAL pool (opened, names M2's marketId). Only the marketId differs from the record: refused
+      // badRecord (verifiedNow marketId). The named killing row of Bt12VnIdNoMarketId, which LANDS it.
+      const reA = await attemptRaw([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: x18b.mkt, lamports: await rentFor(MARKET_SIZE), space: MARKET_SIZE, programId: P }),
+        createMarket(P, { dex: DEX, market: x18b.mkt, mint: MINT, oracleAuth: x18b.oracleAuth, params: { ...LPARAMS, maxStaleness: 316n, rewardRecipient: c18b.publicKey, bufferAuth: x18b.canon } as any })], [x18b.mktKp]);
+      const piA = reA === null ? await initPoolAt(x18b.mkt, x18b.canon, x18b.cb) : "no-recreate";
+      await waitSlot((await slotNow()) + 3n); await writeFeed(PRICE0);
+      const mA: any = reA === null ? parseMarket(await acct(x18b.mkt)) : null;
+      const eA = await tryInitM({ rec: x18b.rec, mkt: x18b.mkt, pool: x18b.canon, adp: x18b.adp }, c18b);
+      const pA = piA === null ? parseInsPool(await acct(x18b.canon)) : null;
+      check("BT18b.recreated-canonical-pool-own-oracle-refused", x18b.bufBump < x18b.cb && k18b.e === null && k18b.gone && reA === null && piA === null && mA !== null && mA.marketId !== k18b.marketId &&
+        mA.dex.equals(DEX) && mA.oracleAuth.equals(x18b.oracleAuth) && !!pA && pA.marketId === mA.marketId && eA !== null && codeOf(eA) === `refused ${BERR.badRecord}`,
+        `M1 (marketId ${k18b.marketId}, non-canonical pool bump ${x18b.bufBump}, canonical ${x18b.cb}) closed (${k18b.e ?? "ok"}); M2 at the same address on the same dex (${reA ?? "ok"}): marketId ${mA?.marketId}, oracleAuth = the record's PDA ${!!mA && mA.oracleAuth.equals(x18b.oracleAuth)}, bufferAuth = the canonical pool (init ${piA ?? "ok"}, pool.marketId ${pA?.marketId}); InitTranche with M1's record ${codeOf(eA)} (want refused ${BERR.badRecord}: only verifiedNow's marketId conjunct differs)`); }
+    { // BT18c (r13, council r7 note 3: a dex-conjunct row): as BT18b, but M2 is created on a FRESH dex whose counter is moved up to M1's marketId,
+      // so dex is the only conjunct that differs (marketId equal, oracleAuth = the record's PDA, canonical pool on that dex): refused badRecord
+      // (verifiedNow dex). The named killing row of Bt12VnIdNoDex, which LANDS it.
+      const d2 = await newProgAcct(P, DEX_SIZE); const de = await attemptRaw([d2.ix, initDex(P, { dex: d2.kp.publicKey, admin: funder.publicKey, mint: MINT, decimals: 6 })], [d2.kp]);
+      const D2 = d2.kp.publicKey; let filler = 0; const fillErrs: string[] = [];
+      while (de === null && filler < 256) { const next = (await acct(D2)).readBigUInt64LE(72); if (next >= k18c.marketId) break;
+        const xs = [] as TransactionInstruction[]; const ks = [] as Keypair[];
+        for (let i = 0n; i < 3n && next + i < k18c.marketId; i++) { const mm = await newProgAcct(P, MARKET_SIZE); xs.push(mm.ix, createMarket(P, { dex: D2, market: mm.kp.publicKey, mint: MINT, oracleAuth: funder.publicKey, params: { ...LPARAMS, maxStaleness: 316n, rewardRecipient: c18c.publicKey } as any })); ks.push(mm.kp); filler++; }
+        const fe = await attemptRaw(xs, ks); if (fe) { fillErrs.push(String(fe).slice(0, 80)); break; } }
+      const reC = de === null ? await attemptRaw([SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: x18c.mkt, lamports: await rentFor(MARKET_SIZE), space: MARKET_SIZE, programId: P }),
+        createMarket(P, { dex: D2, market: x18c.mkt, mint: MINT, oracleAuth: x18c.oracleAuth, params: { ...LPARAMS, maxStaleness: 316n, rewardRecipient: c18c.publicKey, bufferAuth: x18c.canon } as any })], [x18c.mktKp]) : "no-dex";
+      const piC = reC === null ? await initPoolAt(x18c.mkt, x18c.canon, x18c.cb, D2) : "no-recreate";
+      await waitSlot((await slotNow()) + 3n); await writeFeed(PRICE0);
+      const mC: any = reC === null ? parseMarket(await acct(x18c.mkt)) : null;
+      const eC = await tryInitM({ rec: x18c.rec, mkt: x18c.mkt, pool: x18c.canon, adp: x18c.adp, dex: D2 }, c18c);
+      const pC = piC === null ? parseInsPool(await acct(x18c.canon)) : null;
+      check("BT18c.recreated-fresh-dex-same-id-refused", x18c.bufBump < x18c.cb && k18c.e === null && k18c.gone && de === null && reC === null && piC === null && mC !== null && mC.marketId === k18c.marketId &&
+        mC.dex.equals(D2) && !D2.equals(DEX) && mC.oracleAuth.equals(x18c.oracleAuth) && !!pC && pC.marketId === mC.marketId && eC !== null && codeOf(eC) === `refused ${BERR.badRecord}`,
+        `M1 (marketId ${k18c.marketId}, non-canonical pool bump ${x18c.bufBump}) closed (${k18c.e ?? "ok"}); fresh dex ${de ?? "ok"} + ${filler} filler markets ${fillErrs.join(",")}; M2 at the same address on the fresh dex (${reC ?? "ok"}): marketId ${mC?.marketId} (want ${k18c.marketId}), oracleAuth = the record's PDA ${!!mC && mC.oracleAuth.equals(x18c.oracleAuth)}, canonical pool on that dex (init ${piC ?? "ok"}, pool.marketId ${pC?.marketId}); InitTranche with M1's record and the fresh dex ${codeOf(eC)} (want refused ${BERR.badRecord}: only verifiedNow's dex conjunct differs)`); }
     { const r = await recreate(x20, c20); const p1 = await verifyX(conn, BT, tc.kp.publicKey, expect);
       check("BT20.client-verify-flags-recreated-market", it20 === null && p0.length === 0 && k20.e === null && k20.gone && r.re === null && p1.some((x) => /identity|re-created|canonical/.test(x)),
         `tranche on the genuine market (InitTranche ${it20 ?? "ok"}): verifyTranche ${JSON.stringify(p0)} (want []); market closed (${k20.e ?? "ok"}) and re-created with the creator's wallet as oracle (${r.re ?? "ok"}): verifyTranche ${JSON.stringify(p1).slice(0, 300)} (want an identity problem)`); }
