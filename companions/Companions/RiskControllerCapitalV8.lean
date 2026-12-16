@@ -198,7 +198,7 @@ theorem mReqN_add_le (x y p bps : Nat) : mReqN (x + y) p bps ≤ mReqN x p bps +
   by_cases hx : x = 0
   · subst hx; simp
   by_cases hy : y = 0
-  · subst hy; simp [hx]
+  · subst hy; simp only [Nat.add_zero, ↓reduceIte]; exact Nat.le_refl _
   simp only [hx, hy, show x + y ≠ 0 by omega, ite_false]
   have h1 : cdivN ((x + y) * p) 1000000 ≤ cdivN (x * p) 1000000 + cdivN (y * p) 1000000 := by
     rw [Nat.add_mul]; exact cdivN_add_le _ _ _ (by decide)
