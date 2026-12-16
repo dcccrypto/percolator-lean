@@ -18,4 +18,4 @@ noimpaired	tranche-e2e.ts	.*	^W4\.	deposit into an impaired tranche
 nopins	tranche-findings-e2e.ts	.*	^F6\.	init over an unpinned PV
 uqueueshort	tranche-r6x-e2e.ts	CS1	^CS1\.	CompleteExit queue guard removed (corrupted-state row: PV refuses with 513 instead of 1106)
 nodustburn	tranche-r4-e2e.ts	.*	^DF[1-4]\.	CompleteExit gate back to expected > 0 (dust freezes the batch)
-posnohealthy	tranche-r6-e2e.ts	LP3	^LP3a\.	posPnl exception without nav >= claim: seniors priced as impaired while the posPnl covers the claim (self-attack v6e A1)
+posnohealthy	tranche-r6-e2e.ts	LP3	^LP3d\.	posPnl exception without nav >= claim: seniors priced as impaired while the posPnl covers the claim (self-attack v6e A1)

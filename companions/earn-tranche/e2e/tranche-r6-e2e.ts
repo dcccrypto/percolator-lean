@@ -14,7 +14,8 @@
  *       500, posPnl +500; claim 1600): the last-slot exception is refused (LP3a, 1114; self-attack v6e: it would price
  *       the seniors as impaired), and once the posPnl is realised the launch prices Alice's senior ticket at the claim
  *       (LP3c). LP3b: LaunchBatch re-checks `nav >= claim` on an asymmetric spot sync of the same slot (fixture: cfg
- *       spotSlot / spotAsym patched as such a Sync leaves them, then LaunchBatch alone in that slot: 1114).
+ *       spotSlot / spotAsym patched as such a Sync leaves them, then LaunchBatch alone in that slot: 1114). LP3d: Sync(spot)
+ *       alone in the last slot is refused 1114 by Sync's own `nav >= claim` term.
  *  LP2  PV delay 0 (no snapshot): refused 1114 in an early and in the last window slot (LP2a; every slot: theorem `posGate_nosnap`; the exact residual: no time
  *       bound while posPnl is unrealised); a senior may still cancel (LP2b, escrow back exactly), a junior may not
  *       without a skip (LP2c, 1108); once the posPnl is realised the launch lands (LP2d).
@@ -48,14 +49,14 @@ async function holders(b: F6.Bed6, names: string[], usdc = 5000) { return F6.hol
 async function slotNow() { return BigInt(await conn.getSlot("processed")); }
 /** Sync(spot)+LaunchBatch sent as soon as `slot % LE == pos` (from the slot before), once per launch period, for
  *  `periods` periods or until it lands. Every try is recorded as `<slot%LE at send>..<slot%LE after>:<result>`. */
-async function launchAt(b: F6.Bed6, pos: bigint, periods: number): Promise<{ landed: boolean; code: string; tries: string[]; codes: string[] }> {
+async function launchAt(b: F6.Bed6, pos: bigint, periods: number, syncOnly = false): Promise<{ landed: boolean; code: string; tries: string[]; codes: string[] }> {
   const tries: string[] = [], codes: string[] = [], prev = (pos + F6.LE - 1n) % F6.LE;
   for (let p = 0; p < periods; p++) {
     for (let i = 0; i < 2000; i++) { if ((await slotNow()) % F6.LE === prev) break; await new Promise((r) => setTimeout(r, 30)); }
     for (let i = 0; i < 2000; i++) { if ((await slotNow()) % F6.LE !== prev) break; await new Promise((r) => setTimeout(r, 10)); }
     const s0 = await slotNow();
     if (s0 % F6.LE !== pos) { tries.push(`missed(${s0 % F6.LE})`); continue; }
-    const t = await tryTx([F6.syncIx(b), F6.launchIx(b)], []);
+    const t = await tryTx(syncOnly ? [F6.syncIx(b)] : [F6.syncIx(b), F6.launchIx(b)], []);
     tries.push(`${s0 % F6.LE}..${(await slotNow()) % F6.LE}:${code(t)}`); codes.push(code(t));
     if (t.landed) return { ...t, tries, codes };
   }
@@ -146,6 +147,9 @@ async function main() {
     const e = await launchAt(b, last, 3);
     check("LP3a.impaired-looking-seniors-no-last-slot-exception", !e.landed && all1114(e) && w0.nav < c0.seniorClaim,
       `nav ${w0.nav} < claim ${c0.seniorClaim}, posPnl ${L}: last slot [${e.tries.join(" ")}]`);
+    // LP3d: Sync(spot) alone in the last slot is refused too (Sync's own `nav >= claim` term, not only LaunchBatch's re-check)
+    const so = await launchAt(b, last, 3, true);
+    check("LP3d.sync-alone-refused-on-impaired-looking-seniors", !so.landed && all1114(so), `Sync(spot) alone, last slot: [${so.tries.join(" ")}]`);
     // LP3b: the state a Sync(spot) of slot s leaves with posPnl > 0 (spotSlot = s, spotAsym = 1), then LaunchBatch alone in s
     const tries: string[] = []; let landed = false;
     for (let p = 0; p < 4 && !landed; p++) {
