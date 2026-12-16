@@ -134,6 +134,13 @@ export const freshEq = (m: MktLike, f: Parameters<typeof freshState>[1], market:
 type PflLike = Parameters<typeof freshEq>[1];
 const effLeg = (m: MktLike, f: PflLike, market: PublicKey) => { const l = f.legs.find((x) => x.market.equals(market) && x.sideName !== "flat" && x.rawBasis > 0n);
   if (!l) return { long: false, eff: 0n, raw: 0n }; const long = l.sideName === "long"; return { long, raw: l.rawBasis, eff: effCeil(l.rawBasis, long ? m.oiLong : m.oiShort, long ? m.rawBasisLong : m.rawBasisShort) }; };
+/** Self-attack A6: the atoms a holder's client deposits into the same-side receiver before a Split of `j` so the RC's post-Split
+ *  receiver check (`rxCovers` after the fill, 1037) holds: IM(e + j + 1 + RX_ATOMS) + fee (the +1 covers an ADL'd side's rounding)
+ *  plus the Split's own fee on `j`, minus the receiver's settled equity; 0 when it is already covered. */
+export function rxTopUp(m: MktLike, rx: PflLike, market: PublicKey, long: boolean, j: bigint) {
+  const e = effLeg(m, rx, market); const need = bookReq(m, long, e.eff + j + 1n + RX_ATOMS, 0n) + marginReq(j, m.markPrice, m.tradeFeeBps);
+  const eq = freshEq(m, rx, market); return need > eq ? need - eq : 0n;
+}
 /** v8 LP lock and receiver gate as the RC computes them (Lean `lpCovers`, `rxCovers`): records at the live (oi, raw), settled equity. */
 export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps: bigint }, lp: PflLike, rxL: PflLike, rxS: PflLike, market: PublicKey) {
   const s = effLeg(m, lp, market), a = effLeg(m, rxL, market), b = effLeg(m, rxS, market);

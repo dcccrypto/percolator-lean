@@ -1,2 +1,22 @@
-  ELF .so size : 88560 bytes
+  ELF .so size : 88424 bytes
+  output       : build/risk_8norxgate.so
+  ELF .so size : 88496 bytes
+  output       : build/risk_8nolplock.so
+  ELF .so size : 88456 bytes
+  output       : build/risk_8nolpwlock.so
+  ELF .so size : 88592 bytes
+  output       : build/risk_8norxwdgate.so
+  ELF .so size : 88528 bytes
+  output       : build/risk_8splitanycase.so
+  ELF .so size : 88624 bytes
+  output       : build/risk_8splitunc.so
+  ELF .so size : 88776 bytes
+  output       : build/risk_8draincase5.so
+  ELF .so size : 88744 bytes
   output       : build/risk_8flags4e.so
+  ELF .so size : 88552 bytes
+  output       : build/risk_8norxswdgate.so
+  ELF .so size : 88440 bytes
+  output       : build/risk_8drainnolock.so
+  ELF .so size : 88560 bytes
+  output       : build/risk_8splitnorxgate.so

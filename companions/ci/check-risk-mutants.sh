@@ -6,6 +6,10 @@ set -uo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
 GEN_ONLY=1 ./make-variants-risk-v8.sh
 fails=0; T=$(mktemp -d)
+# evidence binding (G3): proof-killed mutants load no ELF; bind the sources the kernel checks (RC, Link file, each variant)
+echo "BIND rc-src  $(shasum -a 256 Companions/RiskController.lean | cut -c1-64) Companions/RiskController.lean"
+echo "BIND link    $(shasum -a 256 Companions/RiskControllerV8Link.lean | cut -c1-64) Companions/RiskControllerV8Link.lean"
+for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4}; do echo "BIND variant $(shasum -a 256 Companions/Variants/$v.lean | cut -c1-64) Companions/Variants/$v.lean"; done
 for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4}; do
   if ! lake build Companions.Variants.$v > $T/b 2>&1; then
     e=$(grep -m1 -E "error: .*Variants/$v.lean" $T/b); ln=$(echo "$e" | sed -E 's/.*\.lean:([0-9]+):.*/\1/')

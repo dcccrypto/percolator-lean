@@ -58,7 +58,7 @@
       buyer fee + `padBps` on both worst-case sides ≤ settled equity) gates opens and uncovered fills (1035), LpWithdraw (1029)
       and Drain (1035), never a covered exit. Default pad PAD_DEFAULT = 1000 bps.
     * Receivers RX_L / RX_S (op 12, anyone, once per side). Each must cover IM(leg + RX_ATOMS) + fee (`rxCovers`, 1037) after
-      every gated fill and every receiver withdrawal.
+      every gated fill, every receiver withdrawal and every Split into it (self-attack A6).
     * Exit of a holder with close cap q against the LP's opposite cap c (`exitCase`, the first step of the route
       `ExitV8.route` that `ExitV8.solo_exit_v8` proves leaves the holder flat over Toly's runtime kernels):
       q = 0: Core ClearDeadLeg of her own leg (F1); LP flat / same side: the whole cap handed into the LP (case 0, a mode-2/3
@@ -2357,7 +2357,8 @@ def handleInitRx (input : Ptr) : SolanaM Unit := do
     (the receiver is flat or on that side). Only a covered leg (the raw moved ≤ the record), only in that case (else 1038), so a
     receiver never takes more than 4 atoms per exit or anything else; the record shrinks by the raw moved. After it the holder's
     cap is `q' ≤ c − 2` (case 3b, Lemma B) or 0 (3e). Not gated (an exit); the receiver's fee and IM are Core's (107/108),
-    covered by the receiver gate (1037) on every open. -/
+    covered by the receiver gate (1037) on every open, and the Split itself must leave the receiver covering one more exit
+    (1037, post-check): a receiver short of that is topped up by the exiting holder's client (any deposit into it cures). -/
 def handleSplit (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 11) Err.invalidInstructionData
@@ -2415,6 +2416,10 @@ def handleSplit (input : Ptr) : SolanaM Unit := do
   let pB := if hL then holderPfl else rxS
   let oB := if hL then holderOwner else rcPda
   cpiTrade percProg dex mkt pA oA pB oB j mark 0 0 cfgKey bump
+  -- self-attack A6: the receiver that took `j` must still cover one more exit (IM(e + RX_ATOMS) + fee, 1037), so an outsider's
+  -- Split cannot spend the headroom the gate left for the next holder; a short receiver is cured by any deposit into it
+  let rxP := if hL then rxL else rxS
+  SolanaM.require (← rxCovers mData (AccountView.dataPtr rxP) mid hL) RErr.rxIm
   -- record: the covered part handed to the receiver leaves it; never more than the live leg
   let taL ← legLong tData mid
   let taR ← legRawMag tData mid
