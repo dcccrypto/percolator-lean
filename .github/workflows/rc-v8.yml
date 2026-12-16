@@ -8,6 +8,8 @@ name: rc-v8
 on:
   push:
     branches: [feat/rc-v8]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

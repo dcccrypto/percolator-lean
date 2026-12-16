@@ -19,6 +19,8 @@ permissions:
   contents: read
 jobs:
   companions:
+    # 16 Dec: feat/rc-v8 re-pins companions to a653dcf and is built by rc-v8.yml instead
+    if: github.head_ref != 'feat/rc-v8' && github.ref != 'refs/heads/feat/rc-v8'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
