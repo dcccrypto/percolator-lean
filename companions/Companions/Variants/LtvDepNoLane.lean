@@ -1,6 +1,9 @@
 /-
-  Companions.LongTailVault (LTV) v5 (council lean-ltv-r3 fixes, lane lean-ltv-fix3: seniors exit through the RC's EXIT LANE, the junior keeps
-  the records gate, outside money only where the root declares an exit lane; v4 = FeedRelay fix round 6, ELF d59f029b: relay cfg version
+  Companions.LongTailVault (LTV) v6 (council lean-ltv-r4, owner decision PROD-017, lane lean-ltv-fix4: CREATOR-ONLY beta. InitRoot and
+  InitVault refuse the exit lane (1127), so no new cfg can book exitLane = 1, and `EXIT_LANE_ON = false` makes every withdrawal take the
+  RC's records gate (gate 0) and refuses outside money (1125) also on a cfg an older ELF wrote with exitLane = 1. The v5 exit-lane code below is kept for the joint LTV + RC v8 round but is UNREACHABLE: see "v6" notes.
+  v5 = council lean-ltv-r3 fixes, ELF b1d0b280: seniors exit through the RC's EXIT LANE, the junior keeps the records gate, outside money only
+  where the root declares an exit lane; v4 = FeedRelay fix round 6, ELF d59f029b: relay cfg version
   1124 + Pyth only 1120; v3 = council lean-ltv-r2 fixes, ELF 1961ea2c; v2 = fd21cd5, ELF e171a6e3; v1 = fdf188a, ELF ef20e485)
   The creator-junior / senior waterfall over the RiskController-owned long-tail LP portfolio, as a thin
   companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md §5.2.
@@ -45,21 +48,30 @@
       `capital - amount + lockedMm >= totalIm`) holds; the RC still refuses W-growing opens while W > N (the RC refuses opens, not exits).
       `gate = 0` is the RC's normal records gate. An RC that ignores the gate byte would silently gate seniors on records, so the LTV
       sends gate 1 only when the upgrade-authority root declares (`exitLane = 1`) that its pinned rcProg implements it.
-    * Seniors (ExecRedeem) use the exit lane; the junior (WithdrawJunior) keeps the records gate while any live senior share exists
+    * v6 (council lean-ltv-r4 veto A6, PROD-017): everything in this list that depends on `exitLane = 1` is UNREACHABLE. The r4 Attacker
+      showed that ANY RC-gate bypass for LP capital (the junior once no live senior is left, and a senior lane payout too) can strip the LP
+      under RC holders, whose closes Core then refuses (107 / 108). InitRoot refuses exitLane = 1 and InitVault refuses a root carrying it
+      (both 1127), so every new cfg books exitLane = 0; and every use of the byte is conjoined with `EXIT_LANE_ON = false`, so also a cfg
+      an older ELF wrote with exitLane = 1 sends gate 0 on every LTV withdrawal (senior and junior) and takes no outside money.
+    * (v5, dormant) Seniors (ExecRedeem) use the exit lane; the junior (WithdrawJunior) keeps the records gate while any live senior share exists
       (council r3: "put the W limit on the junior") and takes the lane once none is left (self-attack SA1b). The junior's own rule (floor + Core IM) then means no junior withdrawal can take capacity a senior needs, and the junior
       is frozen while any senior is blocked (theorems `junior_leaves_senior_capacity`, `junior_frozen_while_senior_blocked`).
-    * InitVault refuses `allowOutside = 1` unless the root declares an exit lane (1125): on an RC without one (every RC deployed today),
-      no outside money can sit behind a records gate, so the r3 hedged-pair lock cannot reach anyone but the creator's own capital.
-      DepositSenior refuses non-junior money into a cfg not booked on the lane (1125; a v2 / v3 cfg reads exitLane = 0).
+    * InitVault refuses `allowOutside = 1` unless the root declares an exit lane (1125); with v6 no root can, so every vault is
+      creator-only: only the junior owner may DepositSenior (a cfg with exitLane = 0 refuses other money, 1125). The r3 hedged-pair lock
+      therefore reaches only the creator's own capital, both her junior and her own senior shares (spec R30d / PROD-015).
+    * v6 residual R30f (stated, latent in creator-only): the junior has no cooldown and is priced on any Core-fresh mark, so a junior owner
+      can withdraw ahead of a move larger than junior + IM and leave the loss on the seniors. In a creator-only vault every senior share
+      is the creator's own, so this only moves her money between her own tranches; it must be closed before outside money is re-enabled.
   - v5 (r3 R27, self-attack SA3): an ExecRedeem on a stale mark (oracle older than Core's maxStaleness, or market not ACTIVE) with an
     open LP lands only when the junior covers the LP's whole Core IM (`V - min(V, IM) ≥ min(V, C)`); then it pays exactly what it would
     after any unbooked loss ≤ IM (`stale_gate_exact`), so no loss moves onto stayers and nothing moves to the junior. Otherwise it waits
     (1126) for a fresh mark or a flat LP: anyone may StartWindDown a stale market and ClearDeadLeg the LP's leg (Core ops 14 / 13).
   - v5 (r3 G1): the relay must be Pyth (v4, 1120); Switchboard is refused before any other relay check. allowlist slots 0..2 all count.
-  - Residual stated, not hidden (spec R30b): Core's margin on the LP's LIVE legs cannot leave while they are open. A senior exit on the
-    exit lane is refused only when `pay + totalIm > V` (or `pay > capital`); a flat LP (any records, any hedged pair) never refuses.
+  - Residual stated, not hidden (spec R30b): Core's margin on the LP's LIVE legs cannot leave while they are open (Core 107). v6: a
+    senior or junior withdrawal is also refused (RC records gate, e.g. 1029 on RC v3) while the RC's records need the capital for RC
+    holders' covered exits; that protects the holders and holds only the creator's own money (spec R30d).
 
-  Instructions (1-byte opcode), error band 1040-1059 (+ v3 1120-1123, v4 1124, v5 1125-1126), events 161-169. v2 appends accounts at the END of v1 lists:
+  Instructions (1-byte opcode), error band 1040-1059 (+ v3 1120-1123, v4 1124, v5 1125-1126, v6 1127), events 161-169. v2 appends accounts at the END of v1 lists:
   0 InitVault      `[cfg(W,S fresh 320 B), payer(S), percProg, dex, mkt, lpPfl, rcProg, rcfg, ltvPda, root, relayCfg]`
                    data `[0, bump, allowOutside, pad5, cooldown@8, floorBps@16, minJunior@24, juniorOwner@32(32)]` (64 B)
   1 DepositSenior  `[cfg(W), holder(W; fresh 128 B signs on first use), depositor(S), depositorTok(W), percProg, dex(W), lpPfl(W),
@@ -119,6 +131,10 @@ def RC_HDR_MIN : UInt64 := 200
 /-- v5 (RC-LTV-1): LpWithdraw gate byte (data[2]): 0 = the RC's records gate, 1 = the exit lane (Core's own withdraw rule only). -/
 def GATE_RECORDS   : UInt8 := 0
 def GATE_EXIT_LANE : UInt8 := 1
+/-- v6 (PROD-017, self-attack 4 A4): the exit lane is OFF in this build. Every use of `cfg.exitLane` is conjoined with this constant, so
+    a cfg that already carries exitLane = 1 (written by the v5 ELF at the same program id before an in-place upgrade) is treated as 0:
+    gate 0 for every withdrawal and no outside deposits. The dormant v5 branches stay in the source for the joint LTV + RC v8 round. -/
+def EXIT_LANE_ON : Bool := false
 
 -- Error band 1040-1059 (specs/README.md, risk-v22.md).
 namespace LErr
@@ -150,6 +166,7 @@ namespace LErr
   def badRelayVer    : UInt64 := 1124 -- v4 (FeedRelay fix round 6, council lean-feedrelay-r6 #5): relay cfg version is not FeedRelay.RELAY_VERSION
   def noExitLane     : UInt64 := 1125 -- v5 (council lean-ltv-r3 veto 1): allowOutside = 1 on a root whose RC has no exit lane
   def staleHold      : UInt64 := 1126 -- v5 (self-attack SA3): stale / non-ACTIVE mark, open LP, junior below the LP's IM: the exit waits
+  def laneOff        : UInt64 := 1127 -- v6 (council lean-ltv-r4 veto A6, PROD-017): the exit lane is off for the creator-only beta (InitRoot exitLane = 1, InitVault on such a root)
 end LErr
 
 /-! ### Exact byte offsets: `LtvCfg` (320 B) -/
@@ -1101,6 +1118,9 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   SolanaM.require (allow <= 1) LErr.badParams
   -- v5 (council lean-ltv-r3 veto 1): outside money only where the root declares the pinned RC's exit lane
   let lane ← loadU8 rt RootOff.exitLane
+  -- v6 (council lean-ltv-r4 veto A6, PROD-017): creator-only beta: no vault on a root that declares the exit lane (also a root written by
+  -- an older ELF), so cfg.exitLane is always 0 below and every withdrawal of this vault takes the RC's records gate
+  SolanaM.require (lane == 0) LErr.laneOff
   SolanaM.require (allow == 0 || lane == 1) LErr.noExitLane
   SolanaM.require (cd >= MIN_COOLDOWN && cd <= 10000000) LErr.badParams
   SolanaM.require (fl >= 1000 && fl <= 10000) LErr.badParams
@@ -1166,6 +1186,7 @@ def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let isJr ← pubkeyEq (AccountView.keyPtr depositor) (cData + CfgOff.juniorOwner)
   SolanaM.require (allow == 1 || isJr) LErr.outsideClosed
   -- v5: outside money only into a cfg booked on the exit lane (a v2 / v3 cfg reads exitLane = 0: no new outside money behind a records gate)
+  -- v6: EXIT_LANE_ON = false, so only the junior owner may deposit, also into a legacy cfg carrying exitLane = 1 (self-attack 4 SA1)
   -- (mutant: legacy cfgs take outside money)
   -- holder receipt
   let hData := AccountView.dataPtr holder
@@ -1302,8 +1323,10 @@ def checkOut (cfg ltvPda rcProg rcfg percProg dex lpPfl destTok mint tokProg mkt
   checkDestTok destTok tokProg mint (AccountView.keyPtr payee)
 
 /-- Op 5 `ExecRedeem`: after the cooldown, pay `min(reqValue, ⌊sh·min(V',C)/S⌋)` from the LP through the RC, `V' = V` (fresh mark or
-    flat LP) or `V - min(V, IM)` (stale mark, open LP; v5 R27). v5: on the RC's exit lane when the root declared one (cfg.exitLane),
-    so the RC's records / W gate cannot refuse it; else the RC's records gate (a creator-only vault, allowOutside = 0). -/
+    flat LP) or `V - min(V, IM)` (stale mark, open LP; v5 R27). Through the RC's records gate (gate 0): v6 (PROD-017) no cfg can book
+    exitLane = 1 (InitRoot / InitVault 1127) and `EXIT_LANE_ON = false` overrides a legacy cfg's byte, so the v5 exit-lane branch below
+    is unreachable. Dormant v5 branch, NOT safe as written:
+    a lane payout skips the records bound and can leave RC holders' closes refused by Core (council lean-ltv-r4 finding 2). -/
 def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 15 && n <= 17) Err.invalidInstructionData
@@ -1364,8 +1387,9 @@ def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   storeU64 hData ShOff.reqShares 0
   storeU64 hData ShOff.reqValue 0
   let capBefore ← PortfolioHeader.get_capital lpData
-  -- v5 (council lean-ltv-r3 veto 1): seniors exit on the RC's exit lane when the root declared one (no records / W gate)
-  let gate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS
+  -- v6: always gate 0: InitVault writes cfg.exitLane = 0 and EXIT_LANE_ON = false also for a cfg an older ELF wrote with 1 (PROD-017);
+  -- the v5 lane branch is dormant until the joint LTV + RC v8 round
+  let gate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS
   cpiRcWithdraw rcProg rcfg percProg dex lpPfl rcPda ltvPda destTok mint vaultPda tokProg mkt x1 x2 (n - 15) pay gate
     (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.bump)
   let capAfter ← PortfolioHeader.get_capital lpData
@@ -1373,7 +1397,9 @@ def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   log64 EVT_REDEEM sh pay claimRed v
 
 /-- Op 6 `WithdrawJunior` (creator): `a ≤ V - min(V,C)`, junior stays `≥ ⌈C·floor⌉ + IM` and `≥ minJunior` (or zero); the RC's records
-    gate applies (v5: always gate 0, the W limit stays on the junior). -/
+    gate applies (gate 0). v6 (PROD-017): always gate 0 (`EXIT_LANE_ON = false`; no new cfg can book exitLane = 1 either). The dormant v5 branch (lane once no live
+    senior is left) is exactly the council lean-ltv-r4 veto A6 path (the creator strips the LP under RC holders) and must not be re-enabled
+    without the joint LTV + RC v8 redesign. -/
 def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 14 && n <= 16 && ix.len >= 16) Err.invalidInstructionData
@@ -1421,9 +1447,9 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.juniorNet (if a < net then net - a else 0)
   storeU64 cData CfgOff.cumJuniorPaid (← checkedAdd64 (← loadU64 cData CfgOff.cumJuniorPaid) a)
   let capBefore ← PortfolioHeader.get_capital lpData
-  -- v5: the junior takes the RC's records gate while any live senior share exists (council r3: "put the W limit on the junior");
-  -- once none is left (S = the dead shares) it protects nobody, so on a lane root the junior exits on the lane too (self-attack SA1b)
-  let jGate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS
+  -- v6: always gate 0 (EXIT_LANE_ON = false, PROD-017). Dormant v5 branch: lane once no live senior is left; council lean-ltv-r4
+  -- veto A6 showed that this strips the LP under RC holders (their covered exits refused by Core 107 / 108), so it stays unreachable
+  let jGate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS
   cpiRcWithdraw rcProg rcfg percProg dex lpPfl rcPda ltvPda destTok mint vaultPda tokProg mkt x1 x2 (n - 14) a jGate
     (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.bump)
   let capAfter ← PortfolioHeader.get_capital lpData
@@ -1438,7 +1464,8 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
     `4. percProg`, `5. rcProg`, `6. feedRelayProg` (all three executable, distinct, not this program).
     Ix data (176 B): `[7, 0×7, oracleGuardian:32, dialAuth:32, feedOwner0:32, feedOwner1:32, feedOwner2:32, exitLane:u8, 0×7]`; guardian
     and `feedOwner0` nonzero (`dialAuth` zero = every vault's RC must have frozen dials); v5 `exitLane` ∈ {0, 1}: 1 = the authority
-    declares that `rcProg` implements the RC-LTV-1 exit lane (spec §5.2.1); only then may a vault take outside money. -/
+    declares that `rcProg` implements the RC-LTV-1 exit lane (spec §5.2.1); v6 (PROD-017): 1 is refused (1127), the creator-only beta
+    has no exit lane. -/
 def handleInitRoot (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 7 && ix.len >= 176) Err.invalidInstructionData
@@ -1471,6 +1498,8 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
   -- v5: the upgrade authority declares whether the pinned rcProg implements the RC-LTV-1 exit lane (0 / 1)
   let lane ← loadU8 ix.ptr 168
   SolanaM.require (lane <= 1) LErr.badParams
+  -- v6 (council lean-ltv-r4 veto A6, PROD-017): the exit lane is off for the creator-only beta; the byte stays in the layout (always 0)
+  SolanaM.require (lane == 0) LErr.laneOff
   let slot ← getSlot
   let rt := AccountView.dataPtr root
   zeroWords rt 0 (RootOff.size >>> 3)

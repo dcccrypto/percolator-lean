@@ -1,0 +1,63 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[11:00:05 +0s] [0] clean state (/Users/khubair/leanmig/companions-ltv6/e2e/out/ltv-fin-g2-f4, /Users/khubair/leanmig/keys/ltv-local-fin-g2-f4)
+[11:00:06 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[11:00:06 +1s]     risk ELF: 8f5ef2551197cdfccdaac0b2c82f027f4e0328fed1a64d668dcc85a77c425fc3    58616 B (/Users/khubair/leanmig/lanes/lean-ltv-fix4/deps/rc-v3-exitlane-fixture.so)
+[11:00:06 +1s]     ltv ELF: c3709199468cfdb326891124d4558a4ac801828d1b8ebab1caf17bbe9f4dc080    59400 B (/Users/khubair/leanmig/lanes/lean-ltv-fix4/deps/long_tail_vault-v6-c3709199.so)
+[11:00:06 +1s]     feed-relay ELF: 9411878ff1805b7c4b8c7c61a1ba644b0fd95f8842742853576d5c7c70d6e19b    54160 B (/Users/khubair/leanmig/lanes/lean-ltv-fix4/deps/feedrelay-head-9411878f.so)
+[11:00:06 +1s]     extra ELF rcstock: 8feb765837c8674b2fe10c4c46a62b84d4f21480565cc0c111b7cab1486c53d1 (/Users/khubair/leanmig/lanes/lean-ltv-fix4/deps/rc-v3-stock-8feb7658.so)
+[11:00:06 +1s]     test file: 97e95d75dfd2929d3a4ab97f163399f297d361a336f9c723e82a7ae9eafdc413 (/Users/khubair/leanmig/companions-ltv6/e2e/ltv-findings4-e2e.ts)
+[11:00:06 +1s]     test file: 0b95c17aada78203059774f1e4c24e8f45742f924471f6109350e7d91da61c10 (/Users/khubair/leanmig/companions-ltv6/client/ltv.ts)
+[11:00:06 +1s]     test file: 1a23354aa70be7243d0f6ba98fdc4d8dd02751fba2d5610825411eb8200fceca (/Users/khubair/leanmig/companions-ltv6/client/ltv-rc3.ts)
+[11:00:06 +1s]     test file: b787833e47925fad0e12dc25bb17951ff69463823d326d048cf50c2984b84c9c (/Users/khubair/leanmig/companions-ltv6/client/feedrelay.ts)
+[11:00:06 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :28100
+[11:00:07 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[11:00:42 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-ltv6/e2e/out/ltv-fin-g2-f4/manifest.json
+[11:00:42 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[11:00:42 +37s] [4] deploy OUR LongTailVault companion (and the frozen RiskController v1 it sits on) next to it
+[11:00:44 +39s]     risk program Fycy5efnBzfFvJ2K7yhg4VqjAts1HX7wR7RjMC7oWYtw: 
+[11:00:47 +42s]     ltv program 7WGn15wxPXREAK12zfHTv3rokXqPyXkxyNm7eYAWsgCS: 
+[11:00:49 +44s]     extra program feedrelay = DFw1iAeuH7PnRUYJqFn3sk9sTWcZMhEUjrbK9FxnrGya (9411878ff1805b7c…)
+[11:00:51 +46s]     extra program rc2 = 77piMUvCLWdNMPkRWdeqBu5RBxMCFHK4RLihEHcfwtQh (8f5ef2551197cdfc…)
+[11:00:53 +48s]     extra program rcstock = DBtKy7MB167efw7LB7TiMjpADsY1orVWCRoURhUHX62C (8feb765837c8674b…)
+[11:00:53 +48s] [5] ltv-findings4-e2e.ts (ltv e2e)
+ltv findings4 e2e: RPC http://127.0.0.1:28100 core H1XC6asFFoT7a96PYfYQf1KyTEsXGvdVGwF7Ua1BCSw4 risk Fycy5efnBzfFvJ2K7yhg4VqjAts1HX7wR7RjMC7oWYtw (exit lane declared: false) rcstock DBtKy7MB167efw7LB7TiMjpADsY1orVWCRoURhUHX62C ltv 7WGn15wxPXREAK12zfHTv3rokXqPyXkxyNm7eYAWsgCS relay DFw1iAeuH7PnRUYJqFn3sk9sTWcZMhEUjrbK9FxnrGya
+ok   C0.core-hash: on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)
+     risk ELF on chain sha256 8f5ef2551197cdfccdaac0b2c82f027f4e0328fed1a64d668dcc85a77c425fc3 (58616 B)
+     ltv ELF on chain sha256 c3709199468cfdb326891124d4558a4ac801828d1b8ebab1caf17bbe9f4dc080 (59400 B)
+     feedrelay ELF on chain sha256 9411878ff1805b7c4b8c7c61a1ba644b0fd95f8842742853576d5c7c70d6e19b (54160 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   L1b.root-without-lane-lands: root v3 exitLane=false, stock root exitLane=false
+ok   L1.root-exit-lane-refused: InitRoot exitLane = 1 pinning the RC-LTV-1 fixture (an RC that implements gate 1): the creator-only beta has no exit lane (PROD-017): refused with 1127 (want 1127)
+ok   L1s.root-exit-lane-over-stock-rc-refused: InitRoot exitLane = 1 pinning stock RC v3, which ignores the gate byte (r4 finding 4): refused with 1127 (want 1127)
+ok   L1c.root-exit-lane-byte-2-refused: InitRoot with exitLane byte 2 (K0b): refused with 1043 (want 1043)
+ok   L1d.root-exit-lane-byte-255-refused: InitRoot with exitLane byte 255: refused with 1043 (want 1043)
+ok   L2.creator-only-vault-on-lane-root-refused: creator-only InitVault on a root whose exitLane byte is 1 (the r4 veto configuration: cfg.exitLane would be 1): refused with 1127 (want 1127)
+ok   L2b.outside-vault-on-lane-root-refused: allowOutside InitVault on a root whose exitLane byte is 1: refused with 1127 (want 1127)
+ok   L2c.vault-on-root-with-lane-byte-2-refused: creator-only InitVault on a root whose exitLane byte is 2 (only 0 is accepted): refused with 1127 (want 1127)
+ok   L3.creator-only-vault-books-no-lane: cfg v3 allowOutside 0 exitLane 0
+ok   L4b.outsider-senior-deposit-refused: dave's $100 DepositSenior into a creator-only vault: refused with 1046 (want 1046)
+ok   L4c.creator-senior-deposit-lands: the creator's own $100 senior deposit: landed
+ok   L4.outside-vault-refused: allowOutside InitVault on a root without the exit lane (K4): refused with 1125 (want 1125)
+ok   L5.creator-cannot-strip-lp-under-rc-holders: [fixture RC] veto root (exitLane = 1): 1127; vault cfg.exitLane 0, allowOutside 0; alice / bob open 30000000 raw each through the RC (W = N/2, LP flat: true); creator WithdrawJunior of the whole LP 2009.00: 1029, took 0.00 (want 1029: the RC's records gate keeps the holders' cushion)
+ok   L5b.rc-holders-covered-exits-land: alice close: LANDED; bob close: LANDED (the r4 veto: 108 / 108 after a lane strip)
+ok   L5c.creator-full-exit-after-holders-close: creator WithdrawJunior of the whole LP 2006.00 once both holders closed: LANDED, got 2006.00, RC log "0x9c, 0x77912180, 0x0, 0xb, 0x0" (gate 0x0 = records)
+ok   L5s.creator-cannot-strip-lp-under-rc-holders: [stock RC] veto root (exitLane = 1): 1127; vault cfg.exitLane 0, allowOutside 0; alice / bob open 30000000 raw each through the RC (W = N/2, LP flat: true); creator WithdrawJunior of the whole LP 2009.00: 1029, took 0.00 (want 1029: the RC's records gate keeps the holders' cushion)
+ok   L5sb.rc-holders-covered-exits-land: alice close: LANDED; bob close: LANDED (the r4 veto: 108 / 108 after a lane strip)
+ok   L5sc.creator-full-exit-after-holders-close: creator WithdrawJunior of the whole LP 2006.00 once both holders closed: LANDED, got 2006.00, RC log "0x9c, 0x77912180, 0x0, 0x0, 0x0" (gate 0x0 = records)
+ok   L6.creator-senior-exit-cannot-strip-lp-under-rc-holders: veto root: 1127; cfg.exitLane 0; junior $500, the creator's own senior 1499.99 requested; alice / bob 30000000 raw each (W = N(V 2000.00)/2); creator ExecRedeem: 1029, paid 0.00 (want 1029)
+ok   L6b.rc-holders-covered-exits-land: alice close: LANDED; bob close: LANDED (v5 lane: Core 107, the LP kept only the junior)
+ok   L6c.creator-senior-exits-after-holders-close: creator ExecRedeem 1499.99 once both holders closed: LANDED, paid 1499.99, RC log "0x9c, 0x59682b18, 0x0, 0xb, 0x0" (want gate 0x0)
+ok   L7.stale-exit-waits-when-the-junior-is-below-im: creator-only, oracle age 155 > 40, LP open (IM 900.00, V 1618.00, C 1000.00): the creator's senior ExecRedeem 1126 (want 1126)
+ok   L7b.records-still-count-after-the-lp-leg-is-cleared: StartWindDown: LANDED; ClearDeadLeg on the LP: LANDED (LP flat); the taker's RC record rcL 30000000 rcS 0 still counts: the creator's senior ExecRedeem 1029 (want 1029)
+ok   L7c.escape-winddown-cleardeadlegs-syncrec-then-exit: ClearDeadLeg on the taker: LANDED; SyncRec (RC op 6) on the taker's record: LANDED; RC records rcL 0 rcS 0; the creator's senior ExecRedeem LANDED, RC log "0x9c, 0x3b9ac618, 0x0, 0xb, 0x0", paid 999.99 = request 999.99
+ok   L8.legacy-cfg-without-lane-refuses-outside-deposits: dave's $100 DepositSenior into a cfg injected with allowOutside 1, exitLane 0: refused with 1125 (want 1125)
+ok   Z.conservation-end: SPL 74873002000 == V 74873002000 == C+I+R+F+B 74873002000
+
+LTV FINDINGS4 E2E: 28 ok / 0 failed
+[11:02:36 +151s] LTV E2E (fin-g2-f4): GREEN in 151s; evidence /Users/khubair/leanmig/companions-ltv6/e2e/out/ltv-fin-g2-f4; log /Users/khubair/leanmig/companions-ltv6/e2e/out/run-ltv-fin-g2-f4-20261216-110005.log

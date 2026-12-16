@@ -1,3 +1,32 @@
+# LongTailVault v6 evidence (lane lean-ltv-fix4, council lean-ltv-r4 veto A6, owner decision PROD-017 creator-only beta), 16 Dec 2026.
+# Logs: e2e/out/run-ltv-fin-*.log (final), run-ltv-red1961-*.log, run-ltv-mut-*.log. Each prints the sha256 of every ELF and test file.
+LTV ELF (CERTIFIED, ci/ltv-elf-hashes.txt): c3709199468cfdb326891124d4558a4ac801828d1b8ebab1caf17bbe9f4dc080 (59,400 B)
+r4-reviewed LTV: b1d0b2807b615be17076234f27431a05f92e1468fd7473dbefcff2f70e12e58b; first v6 build (self-attack 4 target): baaf1a0cd8cb22ffa14275ebe73b8b885177456a889a07740eaa51237d99e2f8
+Dormant exit-lane code: variant LtvLaneOn (head minus the v6 refusals, the 1127 constant and EXIT_LANE_ON) rebuilds to b1d0b280 byte for byte,
+  so the v5 lane evidence below (GREEN x2 main 78/0, f1 29/0, f2 29/0, f3 40/0; 41/41 mutants) is evidence for the dormant code verbatim.
+Pins: FeedRelay 9411878f, RC-LTV-1 fixture 8f5ef255, stock RC v3 8feb7658, Core 8187a207 (d8dee78).
+findings4 test sha256: 97e95d75dfd2929d3a4ab97f163399f297d361a336f9c723e82a7ae9eafdc413; selfattack4 test sha256: 866efe290288b7afb3d66093e56581a21bfc4fe52ff168e1fa89fb4de72019e6
+
+## GREEN x2 on the head (LTV_EXIT_LANE=0) and RED on the reviewed / pre-fix ELFs
+g1-f4: LTV FINDINGS4 E2E: 28 ok / 0 failed
+g2-f4: LTV FINDINGS4 E2E: 28 ok / 0 failed
+red-f4 (b1d0b280): LTV FINDINGS4 E2E: 17 ok / 11 failed  [L1 L1s L2 L2b L2c L5 L5b L5c L6 L6b L6c]
+g1-sa4: LTV SELFATTACK4 E2E: 19 ok / 0 failed  (real v5 state: in-place upgrade v5 -> head, row SA0r)
+g2-sa4: LTV SELFATTACK4 E2E: 19 ok / 0 failed
+red-sa4 (baaf1a0c, first v6 build): LTV SELFATTACK4 E2E: 14 ok / 5 failed  [SA1 SA2 SA2b SA3 SA3b]
+red-sa4 (b1d0b280): LTV SELFATTACK4 E2E: 13 ok / 6 failed  [SA0c SA1 SA2 SA2b SA3 SA3b]
+## council lean-ltv-r4 finding 5: changed older-suite rows on the r3-reviewed 1961ea2c (fixture RC, LTV_EXIT_LANE=1, root 304 B)
+red1961-main: LTV E2E: 56 ok / 4 failed (fatal)  [R10 refused 1029 (0x405); P0b / I1b are client layout rows (304 B root, cfg v2): N/A]
+red1961-f1: LTV FINDINGS E2E: 29 ok / 0 failed  [no f1 row changed behaviour in v5; I1b passes]
+red1961-f2: LTV FINDINGS2 E2E: 22 ok / 7 failed  [X2 1029, X3, X3a, X4 RED; V1 / V2 = LTV v4 relay rows, RED as expected; P0c client layout N/A]
+## v6 mutants (mutants/TABLE.txt in the lane): 6/6 KILLED by named rows, no FATAL
+KILLED LtvRootLaneOk elf ae45beef5a5a4247 ltv-findings4-e2e.ts (test 97e95d75dfd2929d) by L1 L1s | LTV FINDINGS4 E2E: 26 ok / 2 failed
+KILLED LtvVaultLaneOk elf f8cabc1e8958616d ltv-findings4-e2e.ts (test 97e95d75dfd2929d) by L2 L2b L2c | LTV FINDINGS4 E2E: 25 ok / 3 failed
+KILLED LtvLaneConstOn elf c266796a37435e75 ltv-selfattack4-e2e.ts (test 866efe290288b7af) by SA1 SA2 SA3 | LTV SELFATTACK4 E2E: 14 ok / 5 failed
+KILLED LtvSrLaneOn elf 8684a27aba92787d ltv-selfattack4-e2e.ts (test 866efe290288b7af) by SA3 | LTV SELFATTACK4 E2E: 17 ok / 2 failed
+KILLED LtvJrLaneOn elf 8554961c298eb0a9 ltv-selfattack4-e2e.ts (test 866efe290288b7af) by SA2 | LTV SELFATTACK4 E2E: 17 ok / 2 failed
+KILLED LtvDepLaneOn elf 8855ced527419051 ltv-selfattack4-e2e.ts (test 866efe290288b7af) by SA1 | LTV SELFATTACK4 E2E: 18 ok / 1 failed
+
 # LongTailVault v5 evidence (lane lean-ltv-fix3, council lean-ltv-r3), 16 Dec 2026. Logs: e2e/out/run-ltv-h9-*.log, e2e/out/run-ltv-mut-final9-*.log
 # Every log prints the sha256 of each ELF it deploys (Core x6 gate, LTV, RC fixture, stock RC, FeedRelay) and of the test file + clients.
 LTV ELF (CERTIFIED, ci/ltv-elf-hashes.txt): b1d0b2807b615be17076234f27431a05f92e1468fd7473dbefcff2f70e12e58b

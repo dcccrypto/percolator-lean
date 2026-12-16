@@ -47,6 +47,15 @@
 #  LtvRootLaneAny    = InitRoot accepts any exitLane byte                                       -> K0b lands (RED)
 #  LtvRootShortData  = InitRoot accepts the 168 B v4 data (lane byte read past the data)        -> K0c (RED)
 #  LtvNoSlot2        = the relay source owner is matched against allowlist slots 0 / 1 only     -> K8a refused 1120 (RED)
+# v6 (lane lean-ltv-fix4, council lean-ltv-r4 veto A6, PROD-017 creator-only), run with TEST=ltv-findings4-e2e.ts (RC fixture, lane 0):
+#  LtvRootLaneOk  = InitRoot accepts exitLane = 1 again (no 1127)                             -> L1 / L1s land (RED)
+#  LtvVaultLaneOk = InitVault accepts a root carrying exitLane = 1 (no 1127)                   -> L2 / L2b land (RED)
+#  LtvLaneConstOn = EXIT_LANE_ON := true (a legacy cfg carrying exitLane = 1 takes the lane again)  -> L9 / L9b / L9c (RED)
+#  LtvSrLaneOn    = ExecRedeem reads cfg.exitLane without EXIT_LANE_ON (senior lane payout)         -> L9b (RED)
+#  LtvJrLaneOn    = WithdrawJunior reads cfg.exitLane without EXIT_LANE_ON (junior strips the LP)  -> L9 (RED)
+#  LtvDepLaneOn   = DepositSenior reads cfg.exitLane without EXIT_LANE_ON (outside money)           -> L9c (RED)
+#  LtvLaneOn      = TEST-ONLY dormant-path build: both v6 refusals, the 1127 constant and EXIT_LANE_ON removed; its ELF is b1d0b280 byte for byte
+#                   (the r4-reviewed v5 ELF), so the v5 lane evidence (lane lean-ltv-fix3) covers the dormant exit-lane code verbatim
 # Usage: ./make-variants-ltv.sh   (builds build/ltv_<variant>.so, logs/elf-ltv-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 mkdir -p Companions/Variants build logs
@@ -85,14 +94,14 @@ variant('LtvRelaySwitchboard', [("  SolanaM.require (FeedRelay.relayAcceptsType 
 variant('LtvNoSrcConf', [("  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.badTerms\n","  -- (mutant: any source confidence)\n")])
 variant('LtvNoDialAuth', [("  requireKeyEq (rData + 136) (rt + RootOff.dialAuth)       LErr.badDialAuth\n","  -- (mutant: any RC dial authority)\n")])
 # ---- v5 (r3)
-variant('LtvNoExitLane', [("  let gate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS\n","  let gate : UInt8 := GATE_RECORDS -- (mutant: seniors on the records gate)\n")])
+variant('LtvNoExitLane', [("  let gate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS\n","  let gate : UInt8 := GATE_RECORDS -- (mutant: seniors on the records gate)\n")])
 variant('LtvCfgNoLane', [("  storeU8  cData CfgOff.exitLane lane\n","  storeU8  cData CfgOff.exitLane 0 -- (mutant: lane never booked)\n")])
 variant('LtvOutsideAnyRc', [("  SolanaM.require (allow == 0 || lane == 1) LErr.noExitLane\n","  -- (mutant: outside money without an exit lane)\n")])
-variant('LtvJrExitLane', [("  let jGate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n","  let jGate : UInt8 := GATE_EXIT_LANE -- (mutant: junior always on the lane)\n")])
-variant('LtvJrAlwaysRecords', [("  let jGate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n","  let jGate : UInt8 := GATE_RECORDS -- (mutant: junior never on the lane)\n")])
+variant('LtvJrExitLane', [("  let jGate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n","  let jGate : UInt8 := GATE_EXIT_LANE -- (mutant: junior always on the lane)\n")])
+variant('LtvJrAlwaysRecords', [("  let jGate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n","  let jGate : UInt8 := GATE_RECORDS -- (mutant: junior never on the lane)\n")])
 variant('LtvNoStaleGate', [("  SolanaM.require (!stale || staleValU v imNow >= minU64 v c) LErr.staleHold\n","  let _ := (stale, imNow) -- (mutant: no stale gate)\n")])
 variant('LtvStaleAlwaysHold', [("  SolanaM.require (!stale || staleValU v imNow >= minU64 v c) LErr.staleHold\n","  SolanaM.require (!stale) LErr.staleHold -- (mutant: every stale exit waits)\n  let _ := imNow\n")])
-variant('LtvDepNoLane', [("  SolanaM.require (isJr || (← loadU8 cData CfgOff.exitLane) == 1) LErr.noExitLane\n","  -- (mutant: legacy cfgs take outside money)\n")])
+variant('LtvDepNoLane', [("  SolanaM.require (isJr || (EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1)) LErr.noExitLane\n","  -- (mutant: legacy cfgs take outside money)\n")])
 variant('LtvNoStatusStale', [("  return age > maxStale || st != STATUS_ACTIVE\n","  let _ := st\n  return age > maxStale -- (mutant: status ignored)\n")])
 variant('LtvNoAgeStale', [("  return age > maxStale || st != STATUS_ACTIVE\n","  let _ := (age, maxStale)\n  return st != STATUS_ACTIVE -- (mutant: age ignored)\n")])
 variant('LtvRcfgExact', [("  SolanaM.require ((← AccountView.dataLen rcfg) >= RC_HDR_MIN) Err.invalidAccountData\n","  SolanaM.require ((← AccountView.dataLen rcfg) == 464) Err.invalidAccountData -- (mutant: v4 exact size)\n")])
@@ -103,6 +112,24 @@ variant('LtvJrNoExtraCap', [("  SolanaM.require (n >= 14 && n <= 16 && ix.len >=
 variant('LtvRootLaneAny', [("  SolanaM.require (lane <= 1) LErr.badParams\n","  -- (mutant: any exitLane byte)\n")])
 variant('LtvRootShortData', [("  SolanaM.require (n >= 7 && ix.len >= 176) Err.invalidInstructionData\n","  SolanaM.require (n >= 7 && ix.len >= 168) Err.invalidInstructionData -- (mutant: v4 length)\n")])
 variant('LtvNoSlot2', [("  SolanaM.require (ok0 || ok1 || ok2) LErr.badSource\n","  SolanaM.require (ok0 || ok1) LErr.badSource -- (mutant: slot 2 ignored)\n  let _ := ok2\n")])
+# ---- v6 (r4, PROD-017)
+RG=("  -- v6 (council lean-ltv-r4 veto A6, PROD-017): the exit lane is off for the creator-only beta; the byte stays in the layout (always 0)\n"
+    "  SolanaM.require (lane == 0) LErr.laneOff\n")
+VG=("  -- v6 (council lean-ltv-r4 veto A6, PROD-017): creator-only beta: no vault on a root that declares the exit lane (also a root written by\n"
+    "  -- an older ELF), so cfg.exitLane is always 0 below and every withdrawal of this vault takes the RC's records gate\n"
+    "  SolanaM.require (lane == 0) LErr.laneOff\n")
+variant('LtvRootLaneOk', [(RG,"  -- (mutant: InitRoot accepts exitLane = 1)\n")])
+variant('LtvVaultLaneOk', [(VG,"  -- (mutant: InitVault accepts a lane root)\n")])
+LD="  def laneOff        : UInt64 := 1127 -- v6 (council lean-ltv-r4 veto A6, PROD-017): the exit lane is off for the creator-only beta (InitRoot exitLane = 1, InitVault on such a root)\n"
+DEFB=("/-- v6 (PROD-017, self-attack 4 A4): the exit lane is OFF in this build. Every use of `cfg.exitLane` is conjoined with this constant, so\n"
+      "    a cfg that already carries exitLane = 1 (written by the v5 ELF at the same program id before an in-place upgrade) is treated as 0:\n"
+      "    gate 0 for every withdrawal and no outside deposits. The dormant v5 branches stay in the source for the joint LTV + RC v8 round. -/\n"
+      "def EXIT_LANE_ON : Bool := false\n")
+variant('LtvLaneOn', [(RG,""),(VG,""),(LD,""),(DEFB,""),("  let gate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS\n","  let gate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS\n"),("  let jGate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n","  let jGate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n"),("  SolanaM.require (isJr || (EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1)) LErr.noExitLane\n","  SolanaM.require (isJr || (← loadU8 cData CfgOff.exitLane) == 1) LErr.noExitLane\n")])
+variant('LtvLaneConstOn', [("def EXIT_LANE_ON : Bool := false\n","def EXIT_LANE_ON : Bool := true -- (mutant: exit lane on)\n")])
+variant('LtvSrLaneOn', [("  let gate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS\n","  let gate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS\n")])
+variant('LtvJrLaneOn', [("  let jGate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n","  let jGate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n")])
+variant('LtvDepLaneOn', [("  SolanaM.require (isJr || (EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1)) LErr.noExitLane\n","  SolanaM.require (isJr || (← loadU8 cData CfgOff.exitLane) == 1) LErr.noExitLane\n")])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0   # GEN_ONLY=1: write Companions/Variants/Ltv*.lean only (no ELF builds)
 if [ -z "${ONLY:-}" ]; then : > logs/elf-ltv-variants.log; fi

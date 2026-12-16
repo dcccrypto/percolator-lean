@@ -32,6 +32,8 @@ export const LERR = {
   /** v5: allowOutside = 1 on a root whose pinned RC has no exit lane. */
   noExitLane: 1125,
   staleHold: 1126,
+  /** v6 (council lean-ltv-r4 veto A6, PROD-017): the exit lane is off for the creator-only beta (InitRoot exitLane = 1; InitVault on a root carrying it). */
+  laneOff: 1127,
 } as const;
 export const CANON_MAX_AGE_SECS = 60n, CANON_MAX_AGE_SLOTS = 150n, CANON_MAX_CONF_BPS = 200n;
 
@@ -113,7 +115,7 @@ export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: 
  */
 export function initRoot(program: PublicKey, a: { root: PublicKey; authority: PublicKey; programData: PublicKey; percolator: PublicKey; riskProgram: PublicKey; feedRelay: PublicKey;
   oracleGuardian: PublicKey; dialAuth: PublicKey; feedOwners: PublicKey[];
-  /** v5: the authority declares that `riskProgram` implements the RC-LTV-1 exit lane (spec §5.2.1). Only set it for an RC that does. Raw byte for tests: `exitLaneByte`. */
+  /** v5: the authority declares that `riskProgram` implements the RC-LTV-1 exit lane (spec §5.2.1). v6 (PROD-017): the program refuses 1 (1127); the beta is creator-only. Raw byte for tests: `exitLaneByte`. */
   exitLane?: boolean; exitLaneByte?: number }) {
   if (a.feedOwners.length < 1 || a.feedOwners.length > 3) throw new Error("InitRoot: 1..3 feed owners");
   const d = Buffer.alloc(176); d.writeUInt8(7, 0); a.oracleGuardian.toBuffer().copy(d, 8); a.dialAuth.toBuffer().copy(d, 40);

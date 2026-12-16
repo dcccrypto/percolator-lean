@@ -137,7 +137,8 @@ async function main() {
   await expectFail("P0.root-not-by-upgrade-authority", [rootKp.ix, rootIx(eve.publicKey)], [rootKp.kp, eve], LERR.notAuthorized, "eve (not the LTV upgrade authority) writes the root");
   await expectLand("P0.root-by-upgrade-authority", [rootKp.ix, rootIx(funder.publicKey)], [rootKp.kp], "the LTV upgrade authority pins Core / RC / FeedRelay");
   const ROOT = rootKp.kp.publicKey;
-  { const r0 = parseRoot(await acct(ROOT)); check("P0b.root-books", r0.percolator.equals(P) && r0.riskProgram.equals(RP) && r0.feedRelay.equals(FR) && r0.authority.equals(funder.publicKey), `root: Core ${P.toBase58().slice(0, 6)}…, RC ${RP.toBase58().slice(0, 6)}…, FeedRelay ${FR.toBase58().slice(0, 6)}…`); }
+  { let r0: ReturnType<typeof parseRoot> | null = null; try { r0 = parseRoot(await acct(ROOT)); } catch (e: any) { check("P0b.root-books", false, `client parseRoot: ${String(e.message).slice(0, 80)} (a pre-v5 root layout; the rows below still run)`); }
+    if (r0) check("P0b.root-books", r0.percolator.equals(P) && r0.riskProgram.equals(RP) && r0.feedRelay.equals(FR) && r0.authority.equals(funder.publicKey), `root: Core ${P.toBase58().slice(0, 6)}…, RC ${RP.toBase58().slice(0, 6)}…, FeedRelay ${FR.toBase58().slice(0, 6)}…`); }
 
   const dials = (lpAuth: PublicKey): Dials => ({
     lambdaBps: 30_000n, kinkBps: 5_000n, utilMaxBps: 200n, spreadBps: 20n, lLaunch: 300n,
