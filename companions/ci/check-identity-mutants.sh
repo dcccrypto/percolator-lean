@@ -56,5 +56,8 @@ for v in $MV; do
   else echo "NOT KILLED  launcher-identity $v [$(echo "$MID_OUT" | tail -1 | cut -c1-110)]"; fails=$((fails+1)); fi
 done
 echo "launcher-identity section: $((SECONDS-T0)) s"
+# launcher CLIENT identity mutants (lane lean-launcher-fix14, council lean-launcher-r14 note 4): 9 unit mutants, pure TypeScript
+if ./ci/check-launcher-client-mutants.sh > $T/cm.log 2>&1; then grep -E "^(files|head|killed)" $T/cm.log | sed 's/^/  client  /'; echo "passes      launcher-client [$(tail -1 $T/cm.log)]"
+else echo "ERROR       launcher-client mutants ($(grep -m1 -E 'FAIL|NOT KILLED|ERROR' $T/cm.log | cut -c1-110))"; tail -5 $T/cm.log; fails=$((fails+1)); fi
 echo "identity-rule mutants: $((total-fails)) of $total killed, $fails failures incl. head checks (term check on the elaborated definitions, native execution on the relay handlers and LTV checkRelayOracle)"
 [ $fails = 0 ]

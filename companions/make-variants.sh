@@ -16,10 +16,14 @@ set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
 python3 - <<'PY'
+import re
 src=open('Companions/Launcher.lean').read()
 def variant(name, pairs):
     s=src.replace('namespace Companions.Launcher',f'namespace Companions.Variants.{name}').replace('end Companions.Launcher',f'end Companions.Variants.{name}')
     for old,new in pairs:
+        if old not in s:   # lane lean-launcher-fix14: Launcher.lean comments were removed; match the anchor's code only, and only if unique
+            old = '\n'.join(re.sub(r'\s+--.*$', '', l) for l in old.split('\n') if not l.strip().startswith('--'))
+            assert s.count(old) == 1, (name, 'comment-free anchor not unique', s.count(old), old[:60])
         assert old in s, (name, old[:60]); s=s.replace(old,new)
     open(f'Companions/Variants/{name}.lean','w').write(s)
 D="    let d := unverifyDecideU live k p spot\n"
@@ -156,7 +160,7 @@ variant('NoUnverifyMark', [("  else if op == 9 then handleUnverifyMark input\n",
 variant('NoUmLive', [("  SolanaM.require (!live) LErr.stillValid\n", "  let _ := live -- (mutant: UnverifyMark of a healthy market allowed)\n")])
 variant('NoUmMkt', [("!= 0) LErr.stillValid\n  requireKeyEq (AccountView.keyPtr mkt) (rData + RecOff.market) LErr.mktMismatch\n", "!= 0) LErr.stillValid\n  -- (mutant: UnverifyMark reads any market account)\n")])
 variant('NoUmStatus', [("  let live := markLiveU st p mv age lim\n", "  let live := p ≤ CANON_MAX_MARK && mv ≤ CANON_MAX_MOVE_BPS && age ≤ lim && headroomU p mv -- (mutant: Core status not read)\n")])
-variant('NoRelayPyth', [("  -- v8 (r4 #2): a Pyth push source only\n  SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable\n", "  -- (mutant: relay source type not limited to Pyth here)\n")])
+variant('NoRelayPyth', [("  SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable\n", "  -- (mutant: relay source type not limited to Pyth here)\n")])
 # --- v10 (council lean-launcher-r6): one mutant per fix site
 variant('NoUmAge', [("  let live := markLiveU st p mv age lim\n", "  let live := markLiveU st p mv 0 lim -- (mutant: mark age ignored by UnverifyMark, as in v9)\n")])
 variant('NoUmCeiling', [("  let live := markLiveU st p mv age lim\n", "  let live := st == STATUS_ACTIVE && p ≤ MAX_PRICE && mv ≤ CANON_MAX_MOVE_BPS && age ≤ lim && headroomU p mv -- (mutant: no ceiling headroom in Op 9)\n")])
@@ -179,7 +183,7 @@ variant('UmDevR7', [(D, "    let d := if k == READ_UNREADABLE then UM_STRIP_UNRE
 variant('BandLoose', [(D, "    let d := if k == READ_UNREADABLE then UM_STRIP_UNREADABLE else if k == READ_OK && !(p ≤ MAX_PRICE && spot ≤ MAX_PRICE && distU p spot * BPS_DEN ≤ 400 * spot) then UM_STRIP_BAND else UM_KEEP -- (mutant: band 400 bps)\n")])
 variant('BandTight', [(D, "    let d := if k == READ_UNREADABLE then UM_STRIP_UNREADABLE else if k == READ_OK && !(p ≤ MAX_PRICE && spot ≤ MAX_PRICE && distU p spot * BPS_DEN ≤ 100 * spot) then UM_STRIP_BAND else UM_KEEP -- (mutant: band 100 bps)\n")])
 variant('VnNoBand', [("  return verifiedRuleU live k p spot\n", "  let _ := spot\n  return live && k == READ_OK -- (mutant: verifiedNow ignores the band, r7 InitTranche)\n")])
-variant('VnNoCfgKey', [("  requireKeyEq (rData + RecOff.cfg) (AccountView.keyPtr lcfg) LErr.cfgMismatch\n  -- v10 r12 (council r12 #1): the label's identity", "  -- (mutant: verifiedNow takes any launcher cfg)\n  -- v10 r12 (council r12 #1): the label's identity")])
+variant('VnNoCfgKey', [("  requireKeyEq (rData + RecOff.cfg) (AccountView.keyPtr lcfg) LErr.cfgMismatch\n  if !(← instanceBound", "  -- (mutant: verifiedNow takes any launcher cfg)\n  if !(← instanceBound")])
 # --- v10 r9 (council lean-launcher-r9 #1, #4): band edges / one-sided band (Op 9 call site), verifiedNow conjuncts, the unreadable-strip sites
 variant('Band201', [(D, inl('p ≤ MAX_PRICE && spot ≤ MAX_PRICE && distU p spot * BPS_DEN ≤ 201 * spot') + " -- (mutant: band 201 bps)\n")])
 variant('Band199', [(D, inl('p ≤ MAX_PRICE && spot ≤ MAX_PRICE && distU p spot * BPS_DEN ≤ 199 * spot') + " -- (mutant: band 199 bps)\n")])
@@ -214,8 +218,8 @@ variant('UrNoRange', [("  let (sOk, pg, cg) := pythScaleU (← loadU64", "  let 
 variant('UrNoSign', [("  if !(rawPrice > 0 && (rawPrice >>> 63) == 0) then (false, 0, 0)\n", "  if rawPrice == 0 then (false, 0, 0) -- (mutant: the i64 sign bit not checked)\n")])
 variant('UrRatioStrips', [("  if r == 0 || r > MAX_PRICE then return (READ_GAP, 0)\n", "  if r == 0 || r > MAX_PRICE then return (READ_UNREADABLE, 0) -- (mutant: r9, an out-of-range ratio strips at once)\n")])
 variant('UrBadStrips', [("  return (printClassU (pastGraceU curTs pubTime (graceAgeU maxAge)) fresh good, if good then pg else 0)\n", "  return (printClassU (pastGraceU curTs pubTime (graceAgeU maxAge) || !good) fresh good, if good then pg else 0) -- (mutant: r9 PROD-007, one bad print strips at once)\n")])
-variant('UrHaltLast', [(HALT, ""), ("    (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs\n\n/-- Adapter class",
-  "    (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs >>= fun kp =>\n    do if (← loadU8 rData FeedRelay.CfgOff.halt) != 0 then return (READ_UNREADABLE, 0) else return kp -- (mutant: r9 order, the source read first)\n\n/-- Adapter class")])
+variant('UrHaltLast', [(HALT, ""), ("    (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs\n\n@[noinline] def adapterClassRead",
+  "    (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs >>= fun kp =>\n    do if (← loadU8 rData FeedRelay.CfgOff.halt) != 0 then return (READ_UNREADABLE, 0) else return kp -- (mutant: r9 order, the source read first)\n\n@[noinline] def adapterClassRead")])
 variant('UmAgeNoGrace', [(OPLIM, "  let lim := markAgeLimitU cls (← loadU64 mData MktOff.maxStaleness) -- (mutant: r9, Op 9 at the 150-slot limit)\n")])
 variant('UmAgePlus5', [(OPLIM, "  let lim := unverifyAgeLimitU cls (← loadU64 mData MktOff.maxStaleness) + 5 -- (mutant: Op 9 limit + 5 slots)\n")])
 variant('UmAgeLt', [("  let live := markLiveU st p mv age lim\n  if live && n >= 5 then\n", "  let live := markLiveU st p mv (age + 1) lim -- (mutant: < vs <= at Op 9's age limit)\n  if live && n >= 5 then\n")])

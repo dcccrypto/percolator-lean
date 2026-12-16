@@ -45,11 +45,14 @@ want() { case $1 in noowner) echo "U1.0.owner U1.1.owner";; nosize) echo "U1.0.s
   nodex) echo "U1.0.dex U1.1.dex";; nomarketid) echo "U1.0.marketId U1.1.marketId";; noauth) echo "U1.0.oracleAuth U1.1.oracleAuth";;
   nobump) echo "U1.0.bump U1.1.bump";; noclass) echo "U0.1.intact";; noinputs) echo "U1.0.no-owner U1.0.no-cfg U1.1.no-owner U1.1.no-cfg";; esac; }   # bash 3 (macOS): no assoc arrays
 bad=0
+sha() { shasum -a 256 "$1" | cut -c1-16; }
+echo "files: client/launcher.ts $(sha client/launcher.ts) | e2e/launcher-client12-unit.ts $(sha e2e/launcher-client12-unit.ts)"
 rc=0; out=$($TSX e2e/launcher-client12-unit.ts 2>&1) || rc=$?; echo "head: exit $rc | $(echo "$out" | tail -1)"; [ $rc = 0 ] || bad=1
 for n in noowner nosize nomagic nodex nomarketid noauth nobump noclass noinputs; do
   rc=0; out=$($TSX e2e/launcher-client12-cm-$n-unit.ts 2>&1) || rc=$?
   failed=$(echo "$out" | grep -E '^FAIL' | sed -E 's/^FAIL ([^:]*):.*/\1/' | tr '\n' ' ')
   miss=""; for w in $(want $n); do echo " $failed " | grep -q " $w " || miss="$miss $w"; done
-  if [ $rc != 0 ] && [ -z "$miss" ]; then echo "killed      cl_$n by its named rows [$(want $n)] (failed: $failed)"; else echo "NOT KILLED  cl_$n (exit $rc; named rows not failing:$miss)"; bad=1; fi
+  h="client/launcher_mut_$n.ts $(sha client/launcher_mut_$n.ts), e2e/launcher-client12-cm-$n-unit.ts $(sha e2e/launcher-client12-cm-$n-unit.ts)"
+  if [ $rc != 0 ] && [ -z "$miss" ]; then echo "killed      cl_$n by its named rows [$(want $n)] (failed: $failed) [$h]"; else echo "NOT KILLED  cl_$n (exit $rc; named rows not failing:$miss)"; bad=1; fi
 done
 echo "client mutants (unit): $([ $bad = 0 ] && echo 'all killed by their named rows' || echo FAILURES)"; exit $bad
