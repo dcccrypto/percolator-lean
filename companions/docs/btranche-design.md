@@ -299,7 +299,8 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
   it nonzero: Core DepositBuffer has no bufferAuth check (VaultOps.lean:175-200; row btranche-e2e Y0 is a stranger's donation). Then every
   CompleteExit with a payout > 0 reverts on WithdrawBuffer's dex check (BufferTranche.lean exitIm -> IM withdraw -> VaultOps.lean:220),
   the shares stay, so CloseReceipt refuses and the receipt rent stays locked. The books show a paper value that cannot be redeemed (the
-  donation itself is stuck: only the tranche's pool can withdraw, and IM pins the old dex). With buffer 0 the payout is 0 and the
+  donation itself is stuck: WithdrawBuffer needs the market's bufferAuth, the tranche's pool, to sign (VaultOps.lean:221-222), and IM
+  pins the old dex (IM withdraw `dex == pool.dex`)). With buffer 0 the payout is 0 and the
   completion lands.
   No row drives a staker through this state (it needs a full Core charge before the close); the header (:58), the CompleteExit
   docstring and the client disclosure (`trancheDisclosure`) state the exception.
@@ -330,7 +331,7 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
   client btranche.ts:305); unchanged.
 - Guards not shown load-bearing (council r8 note 4; stated, no new row or mutant in fix9):
   - InitTranche's pool-field checks (BufferTranche.lean:1513-1518) have no isolating row or mutant. By code read they are implied by
-    requireCanonicalBufPool, IM InitPool, Activate and verifiedNow's instance binding, so no row can make them the only refusal.
+    requireCanonicalBufPool, IM InitPool, Activate and verifiedNow's instance binding, and no row that makes them the only refusal was found (ASSUMED, not shown).
   - The requireNonDup mutants are still refused on their rows, only with another code (council r8 evidence/mutant-kills.log:15-18):
     Bt10NoNdF0 on BT10c (302), Bt10NoNdF1 on BT10/BT10d (302 / 109), Bt10NoNdOc on BT10/BT10b (109 / 913), and Bt10NoNdLcfg on BT10a
     with an unparsed "Simulation failed" (no code). So these four checks are defence in depth: removing one does not let InitTranche
