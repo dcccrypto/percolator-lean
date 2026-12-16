@@ -1,3 +1,6 @@
+// HISTORICAL: the fix round 10 self-attack harness, kept as the record of that round's run. Its FARB (`far-regime-bound`) check and its
+// slack forms ("+1% +2", "+ v / + 2 v after a missed slot") were withdrawn in fix round 11 (PROD-021). It is not run and is not evidence for any
+// current claim; the current long-run checks are e2e/feedrelay-longrun-e2e.ts.
 /**
  * Long-run funding e2e (council lean-feedrelay-r5 findings 1, 3, 4): for several markets AT THE SAME TIME, a keeper cranks EVERY slot for
  * thousands of slots (LONG_ATTEMPTS, default 2500) over a range of prices, rates and source paths (flat, trending +-9%/h, +-1 bp/slot walk,

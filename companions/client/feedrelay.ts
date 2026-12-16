@@ -65,7 +65,7 @@ export const holdAllowed = (oldP: bigint, dist: bigint): boolean => dist < holdD
 /** Lean `farTrackU` (L10): a halved (dt = 1) tracking-limited crank may be held (it lands a slot later with Core's FULL clamp) when the
  *  target is beyond the hold distance plus one full clamp (`holdCap + maxFull < dist`), where `2 maxAllowed < maxFull` and
  *  `maxAllowed < holdCap`. The held slot leaves the mark at most `maxAllowed` further from the target than landing would (`far_hold_cost`).
- *  Measured (TESTED, not proven): FARB, sim and e2e `far-regime-bound`. `maxAllowed` = the halved budget. */
+ *  No bound on the lag with it is claimed (fix round 11: FARB deleted). `maxAllowed` = the halved budget. */
 export const farTrack = (oldP: bigint, dist: bigint, maxAllowed: bigint, maxFull: bigint, halved: boolean, trackLim: boolean): boolean => {
   const h = holdDistAtoms(oldP); return halved && trackLim && 2n * maxAllowed < maxFull && maxAllowed < h && h + maxFull < dist;
 };
@@ -76,11 +76,10 @@ export const reserveOf = (pCap: bigint, owedWhole: bigint, maxAllowed: bigint): 
  *  `reserve` = 0 beyond `maxAllowed + lc`, else min(reserveOf, maxAllowed + lc - dist), so the mark ends at most `lc` behind (or `dist - maxAllowed`
  *  beyond); `step` = min(dist, maxAllowed - reserve); `trackLim` = dist >= the hold threshold (halved: the reserved room; else min(holdCap, room)).
  *  The gate does not hold a tracking-limited crank outside Core's dt = 1 slot (G7 `gate_tracking_lands`), and at dt >= 1 a crank holds only
- *  when `near` (G15). Bounds, every-slot keeper, target move v per slot: T1H (Lean `trk_hold_dist_bound`, run model) within H = ceil(5 bp)
- *  of the target while v <= Core's dt = 1 half clamp from the start (where Core alone has 0 lag, so within H of Core alone,
- *  `relay_vs_core_alone`); T1R (`trk_gate_run_bound`) within max(min(clamp, 5 bp), lc + v) under its premise on every slot. Outside T1H's
- *  premise no bound against Core alone holds: the relay can end further from the target than Core alone, without limit as a trend lengthens
- *  (sim ATK / ZZ / TINY / REV-L rows; e2e `vs-core-alone-h-counter`). */
+ *  when `near` (G15). Proven for the run model with an every-slot keeper, each ONLY under the full premise stated at the theorem (FeedRelay.lean
+ *  header and docstrings): T1H (`trk_hold_dist_bound`) keeps the mark within a run constant H of the target, T1H-C (`relay_vs_core_alone`)
+ *  within H of Core alone, T1R (`trk_gate_run_bound`) within a run constant B of the target. Outside those premises no lag bound is claimed:
+ *  the relay can end further from the target than Core alone (sim ATK / CTRL / ZZ / TINY / LIN / REV-L rows; e2e `vs-core-alone-h-counter`). */
 export function pricePlan(oldP: bigint, dist: bigint, maxAllowed: bigint, pCap: bigint, owedWhole: bigint, halved: boolean, maxFull?: bigint) {
   const holdCap = (oldP * HOLD_DIST_BPS + 9_999n) / 10_000n, half = maxAllowed / 2n, lc = holdCap < half ? holdCap : half;
   const r0 = reserveOf(pCap, owedWhole, maxAllowed), reserve = dist > maxAllowed + lc ? 0n : (r0 < maxAllowed + lc - dist ? r0 : maxAllowed + lc - dist);
