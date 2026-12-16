@@ -28,15 +28,15 @@ def mut(name, pairs, suite='unit'):
         t=open('e2e/launcher-findings12-e2e.ts').read(); imp='from "../client/launcher.js"'; assert t.count(imp)>=1, name
         open(f'e2e/launcher-findings12-cm-{name}-e2e.ts','w').write(t.replace(imp,f'from "../client/launcher_mut_{name}.js"'))
 mut('noowner',[('  if (!marketOwner.equals(cfg.percolator)) return','  if (false as boolean && !marketOwner.equals(cfg.percolator)) return')])
-mut('nosize',[('  if (m.length !== MKT_SIZE || m.readUInt32LE(0) !== MKT_MAGIC) return "the market account is not a Core market";','  if (m.length < 168 || m.readUInt32LE(0) !== MKT_MAGIC) return "the market account is not a Core market";')])
-mut('nomagic',[('  if (m.length !== MKT_SIZE || m.readUInt32LE(0) !== MKT_MAGIC) return "the market account is not a Core market";','  if (m.length !== MKT_SIZE) return "the market account is not a Core market";')])
+mut('nosize',[('  if (m.length !== MKT_SIZE || m.readUInt32LE(0) !== MKT_MAGIC) return "identity mismatch: the market account size or magic differs from a Core market";','  if (m.length < 168 || m.readUInt32LE(0) !== MKT_MAGIC) return "identity mismatch: the market account size or magic differs from a Core market";')])
+mut('nomagic',[('  if (m.length !== MKT_SIZE || m.readUInt32LE(0) !== MKT_MAGIC) return "identity mismatch: the market account size or magic differs from a Core market";','  if (m.length !== MKT_SIZE) return "identity mismatch: the market account size or magic differs from a Core market";')])
 mut('nodex',[('  if (!pk(m, 16).equals(cfg.dex)) return','  if (false as boolean && !pk(m, 16).equals(cfg.dex)) return')])
 mut('nomarketid',[('  if (u64(m, 8) !== rec.marketId) return','  if (false as boolean && u64(m, 8) !== rec.marketId) return')])
 mut('noauth',[('  if (!want || !pk(m, 48).equals(want)) return','  if (false as boolean && (!want || !pk(m, 48).equals(want))) return')])
 mut('nobump',[('  try { want = PublicKey.createProgramAddressSync([Buffer.from(relay ? "frly" : "orac"), rec.adapterCfg.toBuffer(), Buffer.from([rec.oracleBump])], prog); } catch { want = null; }',
                '  try { want = PublicKey.findProgramAddressSync([Buffer.from(relay ? "frly" : "orac"), rec.adapterCfg.toBuffer()], prog)[0]; } catch { want = null; }')])
 mut('noclass',[('  const relay = rec.oracleClass === 1;\n  const prog = relay ? cfg.feedRelay : cfg.oracleAdapter;','  const relay = false as boolean;\n  const prog = relay ? cfg.feedRelay : cfg.oracleAdapter;')])
-mut('noinputs',[('  if (!marketOwner || !cfgData) return "market owner / launcher cfg not supplied: identity unknown";','  if (!marketOwner || !cfgData) return null;')])
+mut('noinputs',[('  if (!marketOwner || !cfgData) return "identity not checked: market owner or launcher cfg not supplied";','  if (!marketOwner || !cfgData) return null;')])
 mut('noident',[('  const idWhy = marketIdentity(rec, m, a.marketOwner, a.cfgData);','  const idWhy = null as string | null;')], suite='e2e')
 PY
 [ "${1:-}" = run ] || exit 0

@@ -103,7 +103,7 @@ export function initLauncher(lp: PublicKey, a: {
   d.writeBigUInt64LE(a.lpBps, 176);
   d.writeUInt8(0, 0);
   [a.protocolBps, a.bufferBps, a.minTradeFeeBps, a.bufCooldown, a.bufDelay].forEach((v, i) => d.writeBigUInt64LE(v, 8 + 8 * i));
-  if (a.feedOwners.length > 3) throw new Error("initLauncher: at most 3 feed owners");
+  if (a.feedOwners.length > 3) throw new Error("initLauncher: feedOwners length above 3");
   a.feedOwners.forEach((k, i) => k.toBuffer().copy(d, 48 + 32 * i));
   return new TransactionInstruction({ programId: lp,
     keys: [w(a.cfg, true), r(a.percolator), r(a.dex), r(a.protocolOwner), r(a.insuranceModule), r(a.oracleAdapter), r(a.percolatorVault),
@@ -307,10 +307,10 @@ export function unverifyAgeLimit(oracleClass: number, maxStaleness: bigint): big
 export function markLive(status: number, mark: bigint, maxMoveBps: bigint, curSlot: bigint, lastOracleSlot: bigint, oracleClass = 0, maxStaleness = 0n): string | null {
   const age = curSlot >= lastOracleSlot ? curSlot - lastOracleSlot : 0n, lim = markAgeLimit(oracleClass, maxStaleness);
   if (status !== 0) return `Core market status ${status} is not ACTIVE`;
-  if (age > lim) return `mark not updated for ${age} slots (> ${lim}): the oracle's cranks stopped landing`;
-  if (mark > CANON_LIVE.maxMark) return `mark ${mark} above ${CANON_LIVE.maxMark} (no room below Core's MAX_PRICE)`;
+  if (age > lim) return `mark age ${age} slots exceeds the markAgeLimit ${lim}`;
+  if (mark > CANON_LIVE.maxMark) return `mark ${mark} above CANON_LIVE.maxMark ${CANON_LIVE.maxMark}`;
   if (maxMoveBps > CANON_MARK.maxMoveBps) return `maxMoveBps ${maxMoveBps} above canonical`;
-  if (!markHeadroomOk(mark, maxMoveBps)) return "mark lost clamp-resolution headroom (Core's halved step < 2)";
+  if (!markHeadroomOk(mark, maxMoveBps)) return "clamp-resolution headroom: Core's halved step is below 2";
   return null;
 }
 /** v9: a seeded EWMA terms check as Activate runs it (Launcher.lean `ewmaTermsU`). */
@@ -347,19 +347,9 @@ export function parseMarketRecord(b: Buffer) {
 }
 
 /**
- * Is this market OURS (`ours`: the flag an indexer / app uses to list, label or route it)? `ours` is true when each check passes:
- * - provenance (`launchedByUs`): the record is owned by our launcher program id, is a v6+ record, its cfg is in `canonicalCfgs`, and
- *   it points at this market;
- * - record.verified, and each price leg of the record's oracle cfg (OracleAdapter base [and quote] feed, or FeedRelay source) is a
- *   live Pyth entry of the cfg's FeedRegistry;
- * - the Core market is ACTIVE and `markLive` holds at `curSlot` (mark age <= `markAgeLimit`, mark <= CANON_LIVE.maxMark,
- *   resolution headroom);
- * - the mark is within the band of the price the pinned oracle reads now (`markBandOk`, legs read by `oracleSpotChecked` with
- *   `feedAccounts` and `curTs`); an unreadable leg answers false;
- * - identity (`marketIdentity`, the client copy of Launcher.lean `identityU`): the account at record.market is owned by
- *   cfg.percolator, has the Core market size and magic, the launcher's dex and the record's marketId, and its oracleAuth is
- *   PDA[tag, record.adapterCfg, record.oracleBump] under the class's program (cfg.oracleAdapter "orac" / cfg.feedRelay "frly").
- *   A missing `marketOwner` or `cfgData` answers false.
+ * Is this market OURS (`ours`: the flag an indexer / app uses to list, label or route it)? The checks run in the order of the code below;
+ * `why` is the first clause that failed, or the input that was not supplied. Related definitions in Launcher.lean: `markLiveU` (this
+ * function uses `markAgeLimit`; Op 9 uses `unverifyAgeLimitU`), `markBandU`, `marketBound`. The other clauses have no theorem named here.
  * Rows: client units launcher-client12 U1.* (e2e/launcher-client12-unit.ts), client mutants make-client-mutants-launcher.sh,
  * e2e f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5.
  * Fetching: take `marketData` and `marketOwner` from one getAccountInfo(record.market) response, and `cfgData` from
@@ -384,8 +374,8 @@ export function isOurMarket(a: {
   if (!a.canonicalCfgs.some((c) => c.equals(rec.cfg))) return no("cfg is not a canonical launcher cfg");
   if (!rec.market.equals(a.market)) return no("record is for another market");
   const verified = rec.verified === 1 || rec.verified === 2;
-  if (!verified) return no("not verified: do not list, label or route", true, false);
-  if (!a.registryData || !a.oracleCfgData) return no("verified, but registry / oracle cfg not supplied: leg liveness unknown", true, true);
+  if (!verified) return no("record.verified is not 1 or 2", true, false);
+  if (!a.registryData || !a.oracleCfgData) return no("registry or oracle cfg not supplied: leg liveness not checked", true, true);
   let reg; try { reg = parseFeedRegistry(a.registryData); } catch { return no("not a FeedRegistry", true, true); }
   if (!reg.cfg.equals(rec.cfg)) return no("registry belongs to another cfg", true, true);
   const o = a.oracleCfgData, legs: PublicKey[] = [];
@@ -393,42 +383,44 @@ export function isOurMarket(a: {
   else { legs.push(pk(o, 72)); if ((o[7] & 1) !== 0) legs.push(pk(o, 192)); }     // OracleAdapter feedAccount, quoteFeed (FLAG_HAS_QUOTE)
   for (const leg of legs) {
     const e = reg.entries.find((x) => x.feed.equals(leg));
-    if (!e || e.status !== 1 || e.feedType !== FEED_TYPE.pyth) return no(`leg ${leg.toBase58()} is not a live Pyth registry entry: unverified in effect (send Unverify)`, true, true);
+    if (!e || e.status !== 1 || e.feedType !== FEED_TYPE.pyth) return no(`leg ${leg.toBase58()} is not a live Pyth entry of the registry`, true, true);
   }
-  if (!a.marketData) return no("verified, but market data not supplied: mark resolution unknown", true, true);
+  if (!a.marketData) return no("market data not supplied: mark state not checked", true, true);
   const m = a.marketData;
-  if (m.length < 168 || m.readUInt32LE(0) !== MKT_MAGIC) return no("not a Core market", true, true);
+  if (m.length < 168 || m.readUInt32LE(0) !== MKT_MAGIC) return no("market data is shorter than 168 bytes or lacks the MKTP magic", true, true);
   const idWhy = marketIdentity(rec, m, a.marketOwner, a.cfgData);
-  if (idWhy) return no(`${idWhy}: not the market the label was granted to (send unverifyMark)`, true, true);
-  if (a.curSlot === undefined) return no("verified, but the current slot was not supplied: mark age unknown", true, true);
+  if (idWhy) return no(idWhy, true, true);
+  if (a.curSlot === undefined) return no("current slot not supplied: mark age not checked", true, true);
   const why = markLive(m[4], m.readBigUInt64LE(80), m.readBigUInt64LE(160), a.curSlot, m.readBigUInt64LE(88), rec.oracleClass, m.readBigUInt64LE(112));
-  if (why) return no(`${why}: unverified in effect (send unverifyMark)`, true, true);
+  if (why) return no(why, true, true);
   // v10 r8: the band against the price the pinned oracle reads now (`oracleSpotChecked`)
-  if (!a.feedAccounts || a.curTs === undefined) return no("verified, but the live feed accounts (key, owner, data) or curTs were not supplied: distance to the source unknown", true, true);
+  if (!a.feedAccounts || a.curTs === undefined) return no("live feed accounts (key, owner, data) or curTs not supplied: distance to the source not checked", true, true);
   const spot = oracleSpotChecked(rec.oracleClass, a.oracleCfgData, a.feedAccounts, a.curTs, a.curSlot);
-  if (typeof spot === "string") return no(`verified, but the oracle's live price is unreadable (${spot}): distance to the source unknown`, true, true);
+  if (typeof spot === "string") return no(`the oracle's live price is unreadable (${spot}): distance to the source not checked`, true, true);
   const mark = m.readBigUInt64LE(80);
-  if (!markBandOk(mark, spot)) return no(`mark ${mark} is more than ${CANON_LIVE.maxMarkDevBps} bps from the source price ${spot}: unverified in effect (send unverifyMarkDeviation)`, true, true);
+  if (!markBandOk(mark, spot)) return no(`mark ${mark} and source price ${spot} fail markBandOk (band ${CANON_LIVE.maxMarkDevBps} bps, or a price above MAX_PRICE)`, true, true);
   return { ours: true, launchedByUs: true, verified: true, listable: true };
 }
 /** v10 r12: Core Market size (MktOff.size). */
 const MKT_SIZE = 464;
 /**
- * v10 r12 (council lean-launcher-r12 #1): the label's identity as the chain checks it (`Launcher.marketBound`): null when the account is
- * the Core market instance the record was activated on, else why not. `rec` = parseMarketRecord(record), `m` the market data.
+ * Identity fields of the market account at record.market against the record and the launcher cfg (related: Launcher.lean `marketBound`,
+ * `instanceBound`, `identityU`): null when each field read below equals the record's value, the cfg's value or, for oracleAuth, the
+ * derived PDA; else a message naming the first field that differs, or the input not supplied. A record whose oracleBump byte is 0 is
+ * read as 0 (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
  */
 export function marketIdentity(rec: ReturnType<typeof parseMarketRecord>, m: Buffer, marketOwner?: PublicKey, cfgData?: Buffer): string | null {
-  if (!marketOwner || !cfgData) return "market owner / launcher cfg not supplied: identity unknown";
-  let cfg; try { cfg = parseLauncherCfg(cfgData); } catch { return "not a launcher cfg: identity unknown"; }
-  if (!marketOwner.equals(cfg.percolator)) return "the market account is not owned by Core (closed or re-assigned)";
-  if (m.length !== MKT_SIZE || m.readUInt32LE(0) !== MKT_MAGIC) return "the market account is not a Core market";
-  if (!pk(m, 16).equals(cfg.dex)) return "the market is on another dex";
-  if (false as boolean && u64(m, 8) !== rec.marketId) return `marketId ${u64(m, 8)} != recorded ${rec.marketId} (re-created market)`;
+  if (!marketOwner || !cfgData) return "identity not checked: market owner or launcher cfg not supplied";
+  let cfg; try { cfg = parseLauncherCfg(cfgData); } catch { return "identity not checked: the supplied launcher cfg does not parse"; }
+  if (!marketOwner.equals(cfg.percolator)) return "identity mismatch: the market account owner differs from cfg.percolator";
+  if (m.length !== MKT_SIZE || m.readUInt32LE(0) !== MKT_MAGIC) return "identity mismatch: the market account size or magic differs from a Core market";
+  if (!pk(m, 16).equals(cfg.dex)) return "identity mismatch: the market is on another dex";
+  if (false as boolean && u64(m, 8) !== rec.marketId) return `identity mismatch: the market marketId ${u64(m, 8)} differs from the recorded ${rec.marketId}`;
   const relay = rec.oracleClass === 1;
   const prog = relay ? cfg.feedRelay : cfg.oracleAdapter;
   let want: PublicKey | null = null;
   try { want = PublicKey.createProgramAddressSync([Buffer.from(relay ? "frly" : "orac"), rec.adapterCfg.toBuffer(), Buffer.from([rec.oracleBump])], prog); } catch { want = null; }
-  if (!want || !pk(m, 48).equals(want)) return "the market's oracleAuth is not the recorded oracle PDA";
+  if (!want || !pk(m, 48).equals(want)) return "identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, record.oracleBump] of the class program, or that PDA does not exist";
   return null;
 }
 /** Core Market magic "MKTP" (u32 LE @0); status u8 @4, markPrice u64 @80, lastOracleSlot u64 @88, maxMoveBps u64 @160 (percolator-cli constants.ts MktOff). */

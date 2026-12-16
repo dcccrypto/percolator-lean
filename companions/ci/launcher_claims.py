@@ -49,6 +49,9 @@ WORDS = re.compile(r"(?<![.\-/])\b(always|never|only|can|cannot|can't|can’t|ca
                    r"one-shot|permissionless|final|permanent(?:ly)?|unique|keeps?|stays?|blocks?|no longer|otherwise|once|while|until|"
                    r"may|still|invariant|honest|so|so that|more than|less than|fewer than|entirely|fully|completely|whole|stops?|"
                    r"closes|protects?|loses?|lost|drain(?:s|ed)?|steal|attack(?:er)?|trust(?:ed|s)?)\b", re.I)
+# r15: a client string (reason / return / throw included) states what the client observed. It does not advise an action and does not say
+# what the chain will do or has done: that statement has one home, the spec (Launcher.lean theorem statements).
+ADVICE = re.compile(r"\b(send|sends|should|will|would|do not|don't|in effect|unverif\w*|strips?|stripped|clears?|cleared)\b", re.I)
 errs = []
 def err(m): errs.append(m)
 
@@ -76,11 +79,12 @@ def lean_split(lines):
         out.append(("".join(prose), "".join(code)))
     return out
 
+REASON = re.compile(r"\bthrow\b|Error\(|\bno\(|\breturn [\"'`]")   # a string the client returns or throws as a reason
 def ts_split(lines):
-    """per line: (comment prose, string prose of 3+ words) of a TS file; a template literal may span lines."""
+    """per line: (comment prose, string prose of 3+ words; 2+ words on a reason line) of a TS file; a template literal may span lines."""
     out = []; blk = False; q = None; cur = []
     for t in lines:
-        com, strs = [], []; i = 0; n = len(t)
+        com, strs = [], []; i = 0; n = len(t); mw = 2 if REASON.search(t) else 3
         while i < n:
             c = t[i]
             if blk:
@@ -90,7 +94,7 @@ def ts_split(lines):
                 if c == "\\": cur.append(t[i:i + 2]); i += 2; continue
                 if c == q:
                     s = "".join(cur)
-                    if len(s.split()) >= 3: strs.append(s)
+                    if len(s.split()) >= mw: strs.append(s)
                     q = None; cur = []; i += 1; continue
                 cur.append(c); i += 1; continue
             if t.startswith("/*", i): blk = True; i += 2; continue
@@ -102,10 +106,10 @@ def ts_split(lines):
                 i = j + 1; continue
             i += 1
         if q == "`":
-            if len("".join(cur).split()) >= 3: strs.append("".join(cur))
+            if len("".join(cur).split()) >= mw: strs.append("".join(cur))
             cur.append(" ")
         elif q:
-            if len("".join(cur).split()) >= 3: strs.append("".join(cur))
+            if len("".join(cur).split()) >= mw: strs.append("".join(cur))
             q = None; cur = []
         out.append(("".join(com), " | ".join(strs)))
     return out
@@ -298,9 +302,11 @@ for f, ln, p, kind in prose_lines():
     if kind == "header":
         if words: err(f"{f}:{ln}: header uses {', '.join(words)}: {text[:100]}"); listing.append((f, ln, text))
         rows.append((f, str(ln), "header", " ".join(sorted(set(m.group(1).rstrip('.') for m in PATHTOK.finditer(p)))) or "-", "-", text))
-    elif words:
-        if kind == "string" and re.search(r"\bthrow\b|Error\(|\bno\(|\breturn [\"'`]", src[f][ln - 1]): rows.append((f, str(ln), "code", "-", ",".join(words), text))
-        else: err(f"{f}:{ln}: property word ({', '.join(words)}): {text[:100]}"); listing.append((f, ln, text))
+        continue
+    adv = sorted({w.lower() for w in ADVICE.findall(scrub(p))}) if kind == "string" else []
+    if words or adv:
+        err(f"{f}:{ln}: {'client string' if kind == 'string' else 'property word'} ({', '.join(words + adv)}): {text[:100]}"); listing.append((f, ln, text))
+    elif kind == "string" and REASON.search(src[f][ln - 1]): rows.append((f, str(ln), "reason", " ".join(f"{s}:{i}" for s, i in toks) or "-", "-", text))
     elif toks: rows.append((f, str(ln), "rows", " ".join(f"{s}:{i}" for s, i in toks), "-", text))
 for n, d in sorted(thms.items(), key=lambda x: x[1][2]):
     tid = next((k for k, v in thm_label.items() if v == n), None)
@@ -318,7 +324,7 @@ if mode == "gen": open(TSV, "w").write(hdr + body)
 elif not os.path.exists(TSV) or open(TSV).read() != hdr + body: err(f"{TSV} differs from the text at HEAD (run: python3 ci/launcher_claims.py gen)")
 ml = sorted(model)
 print(f"launcher claims: {sum(r[2] == 'header' for r in rows)} header lines, {sum(r[2] == 'rows' for r in rows)} client row-cite lines, "
-      f"{sum(r[2] == 'code' for r in rows)} client error strings, {len(thms)} theorems ({len(ml)} MODEL-LEVEL: {' '.join(ml)}); "
+      f"{sum(r[2] == 'reason' for r in rows)} client reason strings, {len(thms)} theorems ({len(ml)} MODEL-LEVEL: {' '.join(ml)}); "
       f"{len(reach)} of {len(defs)} launcher functions reached from the handlers; GREEN runs: " + " ".join(f"{s}={green[s]}" for s in SUITES))
 if errs:
     for e in errs: print("FAIL", e)
