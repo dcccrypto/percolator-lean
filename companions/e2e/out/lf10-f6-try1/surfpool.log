@@ -1,0 +1,97 @@
+Dec 15 06:32:23.004 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 15 06:32:23.009 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 06:32:23.076 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 06:32:23.076 [32mINFO[0m Continuing with simnet startup...
+Dec 15 06:32:23.076 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 15 06:32:23.076 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 15 06:32:23.076 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 15 06:32:38.785 [32mINFO[0m Account ETyRkDPmh21qzTPPmTpBnm5Neasyu5Sj2LwWcXJWgbuQ not found, creating a new account from default values
+Dec 15 06:32:38.785 [32mINFO[0m Account ETyRkDPmh21qzTPPmTpBnm5Neasyu5Sj2LwWcXJWgbuQ updated.
+Dec 15 06:32:41.347 [32mINFO[0m Account ETyRkDPmh21qzTPPmTpBnm5Neasyu5Sj2LwWcXJWgbuQ updated.
+Dec 15 06:32:41.858 [32mINFO[0m Account 3So8CDn2XVDVmFwb6gPms1TNwCcjNnCEME3Uow8NWM1x not found, creating a new account from default values
+Dec 15 06:32:41.858 [32mINFO[0m Account 3So8CDn2XVDVmFwb6gPms1TNwCcjNnCEME3Uow8NWM1x updated.
+Dec 15 06:32:44.429 [32mINFO[0m Account 3So8CDn2XVDVmFwb6gPms1TNwCcjNnCEME3Uow8NWM1x updated.
+Dec 15 06:32:46.984 [32mINFO[0m Account ETyRkDPmh21qzTPPmTpBnm5Neasyu5Sj2LwWcXJWgbuQ updated.
+Dec 15 06:32:48.002 [32mINFO[0m Account ETyRkDPmh21qzTPPmTpBnm5Neasyu5Sj2LwWcXJWgbuQ updated.
+Dec 15 06:32:49.020 [32mINFO[0m Account ETyRkDPmh21qzTPPmTpBnm5Neasyu5Sj2LwWcXJWgbuQ updated.
+Dec 15 06:32:50.038 [32mINFO[0m Account 3So8CDn2XVDVmFwb6gPms1TNwCcjNnCEME3Uow8NWM1x updated.
+Dec 15 06:33:01.520 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE not found, creating a new account from default values
+Dec 15 06:33:01.520 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:01.521 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo not found, creating a new account from default values
+Dec 15 06:33:01.521 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:03.269 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:03.270 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:03.762 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:03.763 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:04.517 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:04.519 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:04.519 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:04.522 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x67
+Dec 15 06:33:04.524 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:04.525 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:04.529 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x67
+Dec 15 06:33:04.532 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x449
+Dec 15 06:33:04.534 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:05.021 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:05.772 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:05.773 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:05.776 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x12d
+Dec 15 06:33:05.778 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:05.781 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x12d
+Dec 15 06:33:05.782 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:06.515 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:06.516 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:07.012 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:07.013 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:07.016 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x46e
+Dec 15 06:33:07.017 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:07.519 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:07.522 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x46e
+Dec 15 06:33:07.523 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:08.012 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:08.272 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:08.272 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:08.766 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:08.766 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:09.519 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:09.520 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:09.521 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:10.566 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:10.567 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:11.568 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:11.569 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:12.577 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 06:33:12.578 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:13.016 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:13.522 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:13.525 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x442
+Dec 15 06:33:13.526 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:14.022 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:14.025 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x442
+Dec 15 06:33:14.026 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:14.512 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:14.768 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:15.272 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:15.274 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46a
+Dec 15 06:33:15.276 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:15.772 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:15.775 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x46a
+Dec 15 06:33:15.777 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:16.272 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:16.513 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:17.016 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:17.019 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x46c
+Dec 15 06:33:17.021 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:17.764 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:17.766 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46c
+Dec 15 06:33:17.768 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:18.266 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:19.019 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:19.021 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:19.927 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:20.012 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:20.518 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:20.767 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x449
+Dec 15 06:33:44.763 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+Dec 15 06:33:44.766 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46f
+Dec 15 06:33:44.768 [32mINFO[0m Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.

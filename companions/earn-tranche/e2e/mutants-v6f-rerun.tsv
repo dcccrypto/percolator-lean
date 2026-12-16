@@ -1,0 +1,10 @@
+# mutant	test file	ONLY blocks (r5 suite)	row that must FAIL (regex on the row name)	what the mutant does
+noimpaired	tranche-e2e.ts	.*	^W4\.	deposit into an impaired tranche
+nopins	tranche-findings-e2e.ts	.*	^F6\.	init over an unpinned PV
+uqueueshort	tranche-r6x-e2e.ts	CS1	^CS1\.	CompleteExit queue guard removed (corrupted-state row: PV refuses with 513 instead of 1106)
+nodustburn	tranche-r4-e2e.ts	.*	^DF[1-4]\.	CompleteExit gate back to expected > 0 (dust freezes the batch)
+nolaunchsym	tranche-r7-e2e.ts	V4	^V4a\.	v6d: LaunchBatch has no posPnl re-check (A4)
+nogate	tranche-findings-e2e.ts	.*	^F2\.deposit-at-maturity-refused	deposit gate removed
+claimprice	tranche-r5-e2e.ts	X6	^V6\.X6a\.	senior group launched at the claim while impaired (v6 prices at launch; r4 K has no impaired launch, X6a does)
+uclaimrem	tranche-r6x-e2e.ts	CS2	^CS2\.	ClaimSettled x <= extSharesRem removed (corrupted-state row: no 1011)
+udepositmono	tranche-r7-e2e.ts	G4	^G4a\.	Deposit without navPost > navPre: a 1-atom deposit that adds no NAV lands

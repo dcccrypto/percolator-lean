@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+lift top once alter tilt smart interest code coconut ethics base talent
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close 5BaD4Pk46VXXwq259R1d5F7ArXvbXHwiEcHVTWeMXtg5
+=======================================================================
+Program Id: 2iRciCNtq1fzCXbsbUTqzEKmGigmfLm9qRKczuEhS61j
+
+Signature: 4LGKKaQ8yAYKAmFfV5eGTEkY8YK5nfmNy2kigmSWsQeci5wcK2PSB4GBDWjij87tDj36aqe1ugCpiVyMQiTSG29p
+

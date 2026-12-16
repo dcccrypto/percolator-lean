@@ -1,0 +1,29 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[17:27:35 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/feedrelay-a-dev, /Users/khubair/leanmig/keys/feedrelay-local-a-dev)
+[17:27:36 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[17:27:36 +1s]     feed-relay ELF: 803a6a3b1dd96b916cf380de70b3ed3ccf2c3fca646d5372d13cc4954faa58db    19768 B (/Users/khubair/leanmig/companions/build/percolator_feed_relay.a1.so)
+[17:27:36 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19299
+[17:27:37 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[17:28:11 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/feedrelay-a-dev/manifest.json
+[17:28:11 +36s] [4] deploy OUR feed-relay companion next to it
+[17:28:13 +38s]     feed-relay program Dk8ugB6VMpiF3m9QqzbExzoDEkTcq8NK9bE651Wmu9xP: 
+[17:28:13 +38s] [5] feedrelay-e2e.ts
+feedrelay e2e: RPC http://127.0.0.1:19299 core EkMCgK6STm3J7SmtDz7v1PJDtJyfJrT53sZfYhp2BQaG dex FxQyqP6RrMPQ5qQ5UpWgSFb56uhtJjH4UNXcYJP6yyqj adapter AjF6bDxp7kShZELZtF5mFZne493zugQXGmnjfVd8fo2N relay Dk8ugB6VMpiF3m9QqzbExzoDEkTcq8NK9bE651Wmu9xP
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   F1.bad-source-type: sourceType 2 (Chainlink) is not shipped: refused with 963 (want 963)
+ok   F1.pyth-needs-feed-id: a Pyth relay without a pinned feed id would accept any Pyth account: refused with 963 (want 963)
+ok   F1.zero-guardian: zero guardian: refused with 963 (want 963)
+ok   F1.feed-not-ours: FEED owned by the System program: relay could never write it: refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: Provided owner is not allowed: 7 log messages:
+P (want any)
+FATAL not a RelayCfg 
+
+FEEDRELAY E2E: 6 ok / 1 failed (fatal)
+[17:28:14 +39s] FEEDRELAY E2E (a-dev): RED in 39s; evidence /Users/khubair/leanmig/companions/e2e/out/feedrelay-a-dev; log /Users/khubair/leanmig/companions/e2e/out/run-feedrelay-a-dev-20261214-172735.log

@@ -1,0 +1,103 @@
+{
+ "abi": 6,
+ "custody": "62oyAiCd3xZdGA66LJYtn2NV67gRm5yaHNos48PeRGTg",
+ "rows": [
+  {
+   "id": "F1a.buyer-fee-payer-huge-priority-flagged",
+   "ok": true,
+   "detail": "fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU: client -> [the buyer is the fee payer and the fee can reach 100010000 lamports (2 signatures + priority 100000000 = compute unit price 71428571 micro-lamports x 1400000 CU), more than the 10000 accepted], wire bytes -> 1 problem(s)"
+  },
+  {
+   "id": "F1b.seller-fee-payer-priority-ok",
+   "ok": true,
+   "detail": "fee payer = seller, same CU price: client -> [] (the buyer pays no fee)"
+  },
+  {
+   "id": "F1c.buyer-base-fee-only-ok",
+   "ok": true,
+   "detail": "fee payer = buyer, no ComputeBudget: client -> []"
+  },
+  {
+   "id": "F1d.buyer-priority-within-agreed-cap",
+   "ok": true,
+   "detail": "buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): default cap -> [the buyer is the fee payer and the fee can reach 12000 lamports (2 signatures + priority 2000 = compute unit price 10000 micro-lamports x 200000 CU), more than the 10000 accepted]; maxFeeLamports 12000 -> []"
+  },
+  {
+   "id": "F1e.transaction-without-fee-payer-refused",
+   "ok": true,
+   "detail": "an in-memory Transaction with no feePayer / blockhash (the seller sets the fee payer to the buyer after the check): client -> [the transaction has no fee payer / recent blockhash set: who pays the fee, and how much, cannot be judged (set both to what you will sign)]"
+  },
+  {
+   "id": "F1f.deprecated-request-units-fee-flagged",
+   "ok": true,
+   "detail": "ComputeBudget RequestUnitsDeprecated (additional fee 100,000,000 lamports): client -> [instruction 0: ComputeBudget instruction 0 (9 B) is not one of the four known ones]"
+  },
+  {
+   "id": "F1g.price-without-limit-uses-default-limit",
+   "ok": true,
+   "detail": "CU price 1e9 micro-lamports and no limit (default 200k CU per instruction): client -> [the buyer is the fee payer and the fee can reach 400010000 lamports (2 signatures + priority 400000000 = compute unit price 1000000000 micro-lamports x 400000 CU), more than the 10000 accepted]"
+  },
+  {
+   "id": "F2a.buyer-funded-seller-atas-flagged",
+   "ok": true,
+   "detail": "3 CreateIdempotent ATAs (funder = buyer, wallet = seller-owned keys): client -> [instruction 2 is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not \"create the buyer's own ATA of the NFT mint\" (wallet, mint, derived address, System and SPL Token programs); instruction 3 is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not \"create the buyer's own ATA of the NFT mint\" (wallet, mint, derived address, System and SPL Token programs); instruction 4 is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not \"create the buyer's own ATA of the NFT mint\" (wallet, mint, derived address, System and SPL Token programs)]"
+  },
+  {
+   "id": "F2b.buyer-own-nft-ata-sale-lands",
+   "ok": true,
+   "detail": "[payment, ATA create (funder = wallet = buyer, mint = NFT), Op 7 -> that ATA]: client -> []; LANDED"
+  },
+  {
+   "id": "F2c.buyer-ata-of-another-mint-flagged",
+   "ok": true,
+   "detail": "ATA create for wallet = buyer but mint = USDC (not the NFT mint): client -> [instruction 1 is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not \"create the buyer's own ATA of the NFT mint\" (wallet, mint, derived address, System and SPL Token programs)]"
+  },
+  {
+   "id": "F2e.others-own-ata-not-flagged",
+   "ok": true,
+   "detail": "the seller's own ATA create (funder = wallet = seller) next to the buyer's own NFT ATA: client -> []"
+  },
+  {
+   "id": "F3a.delegate-spend-of-payment-source-flagged",
+   "ok": true,
+   "detail": "[payment 10, SPL transfer 500 by the seller as delegate of the buyer's account, Op 7]: client -> [instruction 1 (TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment]"
+  },
+  {
+   "id": "K1a.k-neutral-mark-step-beyond-bound-refused",
+   "ok": true,
+   "detail": "seller steps mark 100000000 -> 99995000 with shorts paying funding 5000 (step LANDED; K unchanged true, mark moved true); maxValueDrop 0, maxMarkMove 1000: committed sale refused 997 (want refused 997)"
+  },
+  {
+   "id": "K1b.k-neutral-mark-step-inside-bound-lands",
+   "ok": true,
+   "detail": "seller steps mark 100000000 -> 99995000 with shorts paying funding 5000 (step LANDED; K unchanged true, mark moved true); maxValueDrop 0, maxMarkMove 5000: committed sale LANDED"
+  },
+  {
+   "id": "K1c.client-flags-mark-and-bound-mismatch",
+   "ok": true,
+   "detail": "honest -> []; wrong committed mark -> [leg 0: committed mark 100000001 != the buyer's 100000000]; bigger maxMarkMove -> [maxMarkMove 1 > agreed 0]"
+  },
+  {
+   "id": "K1d.v5-data-form-refused",
+   "ok": true,
+   "detail": "the v5 data (49 + 9n = 58 B): refused 987 (want 987)"
+  },
+  {
+   "id": "K1e.honest-leg-sale-lands",
+   "ok": true,
+   "detail": "[payment, Op 7] with maxMarkMove 0 and an unmoved mark: LANDED"
+  },
+  {
+   "id": "B1.insurance-authority-seller-flagged",
+   "ok": true,
+   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 4wNCGE2FLowHrufaNrkeixJTm4xYiiPBw316mvzZHNvc's insurance authority (can withdraw the backing of the position's PnL)]"
+  },
+  {
+   "id": "B2.snapshot-reports-backing",
+   "ok": true,
+   "detail": "legs[0].backing R_m 0 I_m 0 P+ 0 covered true insuranceAuth = seller true; unbackedClaims 0"
+  }
+ ],
+ "passed": 19,
+ "failed": 0
+}

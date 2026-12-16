@@ -1,0 +1,27 @@
+/** Self-attack run 2, offline. NEW file. Other routes to run-1 BROKE-2 (pay for a gift-mode Op 7) after the head client fix. */
+import { Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { createTransferInstruction, createTransferCheckedInstruction } from "@solana/spl-token";
+import * as C from "../client/custody.js";
+const prog = Keypair.generate().publicKey, rec = Keypair.generate().publicKey, buyer = Keypair.generate().publicKey, seller = Keypair.generate().publicKey;
+const destTok = Keypair.generate().publicKey, src = Keypair.generate().publicKey, sellerUsdc = Keypair.generate().publicKey, mint = Keypair.generate().publicKey;
+const relayer = Keypair.generate().publicKey, usdcMint = Keypair.generate().publicKey;
+const h: C.Holder = { rec, holder: seller, holderTok: Keypair.generate().publicKey, percolator: Keypair.generate().publicKey, custodyPda: Keypair.generate().publicKey };
+const real: C.SaleCommit = { snapshot: Buffer.alloc(32, 7), deadlineSlot: 1000n, maxValueDrop: 0n, maxMarkMove: 0n, legs: [] };
+const gc = C.giftCommit(1000n);
+const op7 = (c: C.SaleCommit) => C.transfer(prog, h, { portfolio: Keypair.generate().publicKey, nftMint: mint, destTok, destOwner: buyer, commit: c, markets: [] });
+const tx = (ixs: TransactionInstruction[], payer = seller) => { const t = new Transaction().add(...ixs); t.feePayer = payer; t.recentBlockhash = Keypair.generate().publicKey.toBase58(); return t; };
+const base = (c: C.SaleCommit) => ({ program: prog, rec, buyer, destTok, commit: c });
+const splPay = createTransferInstruction(src, sellerUsdc, buyer, 10_000_000n);
+const solPay = SystemProgram.transfer({ fromPubkey: buyer, toPubkey: seller, lamports: 1_000_000_000 });
+const show = (id: string, said: string[], wantFlag: boolean) => console.log(`${(said.length > 0) === wantFlag ? "ok  " : "GAP "} ${id}: [${said.join("; ")}]`);
+show("V1 gift expectation + declared SOL payment", C.checkSaleTransaction(tx([solPay, op7(gc)]), { ...base(gc), payment: { kind: "sol", to: seller, lamports: 1_000_000_000n } }), true);
+show("V1b gift expectation + declared SPL TransferChecked payment", C.checkSaleTransaction(tx([createTransferCheckedInstruction(src, usdcMint, sellerUsdc, buyer, 10_000_000n, 6), op7(gc)]), { ...base(gc), payment: { kind: "spl", source: src, dest: sellerUsdc, amount: 10_000_000n } }), true);
+show("V2 gift expectation, payment NOT declared, SPL payment by the buyer in the tx", C.checkSaleTransaction(tx([splPay, op7(gc)]), base(gc)), true);
+show("V3 gift expectation, payment NOT declared, SOL payment by the buyer in the tx", C.checkSaleTransaction(tx([solPay, op7(gc)]), base(gc)), true);
+show("V4 gift expectation, the BUYER's declared extra signer (a second wallet / relayer) pays the seller SOL", C.checkSaleTransaction(tx([SystemProgram.transfer({ fromPubkey: relayer, toPubkey: seller, lamports: 1_000_000_000 }), op7(gc)]), { ...base(gc), extraSigners: [relayer] }), true);
+show("V5 gift expectation + declared payment, the buyer is ALSO the fee payer", C.checkSaleTransaction(tx([splPay, op7(gc)], buyer), { ...base(gc), payment: { kind: "spl", source: src, dest: sellerUsdc, amount: 10_000_000n } }), true);
+show("V6 real commit + gift Op 7 + payment (run-1 F4 regression)", C.checkSaleTransaction(tx([splPay, op7(gc)]), { ...base(real), payment: { kind: "spl", source: src, dest: sellerUsdc, amount: 10_000_000n } }), true);
+show("V7 gift expectation, no payment at all (a real gift must pass)", C.checkSaleTransaction(tx([op7(gc)]), base(gc)), false);
+show("V8 real commit + real Op 7 + payment (a real sale must pass)", C.checkSaleTransaction(tx([splPay, op7(real)]), { ...base(real), payment: { kind: "spl", source: src, dest: sellerUsdc, amount: 10_000_000n } }), false);
+const unb: C.SaleCommit = { ...real, maxValueDrop: C.U64_MAX, maxMarkMove: C.U64_MAX };
+show("V9 'pinned now' expectation (real snapshot, both bounds 2^64-1) + payment: not flagged by design (snapshot binds the bytes)", C.checkSaleTransaction(tx([splPay, op7(unb)]), { ...base(unb), payment: { kind: "spl", source: src, dest: sellerUsdc, amount: 10_000_000n } }), false);

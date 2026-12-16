@@ -1,0 +1,16 @@
+===============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===============================================================================
+city frost welcome weapon ritual banner voyage tilt promote client fragile rice
+===============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===============================================================================
+solana program close 4PUNZRKX132MB5MZxGnq1URHGLJuxfogP31XyrA3bBjP
+===============================================================================
+Program Id: 6BjBNPUeX4LPbsTDn6LWm4sgD7FUV6MUsbEBhm4L8m9y
+
+Signature: 2qNFX4NsaeqL9rZW4iKfpCCjd8E21H4Jau3L4jCxfpP11XkMAfejf6whbVogwNJUhTAgsZFhSRUmzUYSpd9AuLYh
+

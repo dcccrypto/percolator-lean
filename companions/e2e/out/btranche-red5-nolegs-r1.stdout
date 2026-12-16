@@ -1,0 +1,135 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[01:35:54 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/btranche-red5-nolegs-r1, /Users/khubair/leanmig/keys/companions-local-btranche-red5-nolegs-r1)
+[01:35:55 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[01:35:55 +1s]     launcher ELF: 25030cc405a204e9605b79b2e5488de81370becf292dc9ab809749752471887a    50400 B (/Users/khubair/leanmig/companions/build/percolator_launcher_v7.so)
+[01:35:55 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19770
+[01:35:56 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[01:36:31 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/btranche-red5-nolegs-r1/manifest.json
+[01:36:31 +37s] [4] deploy OUR launcher companion next to it
+[01:36:34 +40s]     launcher program B9AofpEeSfFsGx6PQckgHjSpsY8MV2LeUgK474EcBdPB: 
+[01:36:36 +42s]     extra program btranche = EYsQygw9jzYJ17cZ2TJfTe4SefhzUgmhZQinDKr7BWWA (11db178ef8d285b1…)
+[01:36:38 +44s]     extra program fakelauncher = 2x6eK2u8zrDwc9qyTFDGvcoYpTUG4oQG3nb9waV7co6v (25030cc405a204e9…)
+[01:36:41 +47s]     extra program fakeim = Z6y52zJBmoCw8bqgP4FHth4S2RLK2kKY8QUdSR8RRh1 (2281aecb52b3ed9a…)
+[01:36:41 +47s] [5] btranche-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche e2e: RPC http://127.0.0.1:19770 core 4anRXNfN6Q8eEhPQDa5RhKgQdZQpctergvE7WfTFrzUv IM 6jqz8UVxyBqaCzHQTFAHZ8jvNLgAHr3S3HKzyyyiKAK2 launcher B9AofpEeSfFsGx6PQckgHjSpsY8MV2LeUgK474EcBdPB tranche EYsQygw9jzYJ17cZ2TJfTe4SefhzUgmhZQinDKr7BWWA
+ok   C0.core-hash: on-chain core sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78)
+ok   C0.im-hash: on-chain im sha256(28056 B) 2281aecb52b3ed9a… == certified 2281aecb52b3ed9a… (abi.ts LEAN_CODE, rev d8dee78)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (B=40000000)
+ok   M0.launched: market BybKcUVz… id 3: record verified 1 creator FvF7wpGj…, bufferAuth = IM kind-1 pool H45dadBy… cooldown 0 delay 0
+ok   P0.pins-not-upgrade-authority: a stranger tries to pin the program ids: refused with 1082 (want 1082)
+ok   P0.pins-not-a-program: IM slot = a wallet, not an executable program: refused with 1060 (want 1060)
+ok   P1.pins: pins PDA F4VJroBd…: Core 4anRXNfN…, IM 6jqz8UVx…, launcher B9AofpEe… (upgrade authority signed)
+ok   P2.pins-once: a second InitPins (re-pin to another IM): refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
+ok   B0.staging-not-tranche-owned: staging token account owned by another PDA (staging was made for a different cfg): refused with 1063 (want 1063)
+ok   B0.junior-is-not-the-creator: a stranger names itself junior owner: the launcher record's creator is someone else: refused with 1067 (want 1067)
+ok   B0.record-not-verified: launcher record of a never-activated market (verified 0): refused with 1066 (want 1066)
+ok   B0.record-of-another-market: the record of another (unactivated) launched market: refused with 1066 (want 1066)
+ok   B0.pool-with-delay: IM pool with withdraw delay 300 (v1 needs delay 0 and cooldown 0): refused with 1065 (want 1065)
+ok   B0.gain-bps-over-100pct: seniorGainBps 10001: refused with 1068 (want 1068)
+ok   B0.im-receipt-not-im-owned: the receipt slot is a fresh 136 B account owned by the tranche program, not by Toly's InsuranceModule: refused with 1064 (want 1064)
+ok   B0.floor-minbps-0: juniorMinBps 0 (no cushion): refused with 1068 (want 1068)
+ok   B0.floor-minbps-999: juniorMinBps 999 < floor 1000: refused with 1068 (want 1068)
+ok   B0.exit-mode-2: exitMode 2 (only 0 live / 1 strict): refused with 1068 (want 1068)
+ok   B0.exit-mode-1-gone: v5: strict exitMode 1 is refused (council r4 veto: a dust leg could block every staker exit): refused with 1068 (want 1068)
+ok   B0.floor-exit-delay-19: exitDelay 19 < floor 20: refused with 1068 (want 1068)
+ok   B0.floor-window-0: exitWindow 0: refused with 1068 (want 1068)
+ok   B0.floor-window-wide: exitWindow 11 > exitDelay 40 / 4: refused with 1068 (want 1068)
+ok   B0.unpinned-im: imProg = another program (Toly's oracle adapter) instead of the pinned IM: refused with 1060 (want 1060)
+ok   B0.unpinned-launcher: launcherProg = another program (Toly's vault) instead of the pinned launcher: refused with 1060 (want 1060)
+ok   B1.init: tranche 5g5MfkYV… v5 pinned: market, IM pool, creator FvF7wpGj… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 40, exitMode 0 (live), window 10; ledger empty
+ok   B1.client-verify: client verifyTranche: genuine -> []; against a wrong expected IM -> [pins.imProg != expected; cfg.imProg != expected]
+ok   B1.reinit-refused: second InitTranche on the same cfg: refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
+ok   J0.stranger-cannot-deposit-junior: junior deposit signed by a wallet that is not the creator: refused with 1067 (want 1067)
+ok   J0.dust-deposit: amount below minDeposit 1,000,000: refused with 1074 (want 1074)
+ok   J1.junior-deposited: creator deposited 40.000000: IM's first deposit locks 1000 dead shares, so the measured credit is 39999000 (nominal 40000000); IM receipt owner = tranche PDA, shares 39999000; jv 39.999000 == NAV
+ok   J2.books==chain: sv 0.000000 + jv 39.999000 == live NAV 39.999000 (= tranche IM shares x buffer / pool shares); sv <= claim 0.000000; staging balance 0; IM pool invariants ok
+ok   J2.conservation: SPL 1725000000 == V 1725000000 == C+I+R+F+B 1725000000 (B=80000000)
+ok   S0.senior-min-shares: slippage floor above what the deposit mints: refused with 1079 (want 1079)
+ok   S1.alice-first-senior: alice staked 100.000000: first senior deposit locks 1000 dead shares, alice holds 99999000, total senior shares 100000000; sv 100.000000 claim 100.000000 jv 39.999000
+ok   S2.bob-senior: bob staked 60.000000: minted 60000000 (model floor(credit*SS/sv) = 60000000); sv 160.000000, jv unchanged 39.999000
+ok   S3.books==chain: sv 160.000000 + jv 39.999000 == live NAV 199.999000 (= tranche IM shares x buffer / pool shares); sv <= claim 160.000000; staging balance 0; IM pool invariants ok
+ok   S3.conservation: SPL 1885000000 == V 1885000000 == C+I+R+F+B 1885000000 (B=240000000)
+ok   S4.cushion-breached: sv would be 260 but jv 39.999 only allows sv <= jv*10000/2000 = 199.995: refused with 1069 (want 1069)
+ok   S5.wrong-receipt-owner: alice signs for bob's receipt: refused with 1070 (want 1070)
+ok   S6.forged-pda: tranchePda slot replaced by another key: refused with 1062 (want 1062)
+ok   S7.foreign-staging: staging account other than the cfg pin: refused with 1061 (want 1061)
+ok   S8.foreign-pool: another market's IM pool in the pool slot: refused with 1061 (want 1061)
+ok   S9.stranger-sync-foreign-pool: Sync with another pool: refused with 1061 (want 1061)
+ok   S10.direct-im-withdraw: a stranger calls IM Withdraw on the tranche's receipt (IM ownerMismatch): refused with 111 (want 111)
+ok   Y0.donation-visible: donation 20.000000 raised the live NAV 199.999000 -> 219.998900; the books have not moved yet (sv 160.000000, jv 39.999000)
+ok   Y1.gain-split: Permissionless Sync: gain 19.999900: sv 160.000000 claim 160.000000 jv 39.999000 jclaim 39.999000 -> sv 175.999920 claim 175.999920 jv 43.998980 jclaim 43.998980 (model: senior 15.999920 = 80% of the gain, junior 3.999980)
+ok   Y2.books==chain: sv 175.999920 + jv 43.998980 == live NAV 219.998900 (= tranche IM shares x buffer / pool shares); sv <= claim 175.999920; staging balance 0; IM pool invariants ok
+ok   Y2.conservation: SPL 1905000000 == V 1905000000 == C+I+R+F+B 1905000000 (B=260000000)
+ok   Y3.sync-idempotent: a second Sync with no change leaves the books unchanged (theorem settle_idem)
+ok   L1.buffer-debited: bankruptcy 1 (dave short): Core charged 9.000000 of bad debt to Market.buffer 220.000000 -> 211.000000 (status Active); live NAV 219.998900 -> 210.998945; the tranche books have not moved yet
+ok   L1.junior-first: loss 8.999955 < junior 43.998980: the creator's junior absorbs all of it (jv 43.998980 -> 34.999025); senior value 175.999920 and claim UNCHANGED (theorem settle_loss_within_junior)
+ok   L1b.books==chain: sv 175.999920 + jv 34.999025 == live NAV 210.998945 (= tranche IM shares x buffer / pool shares); sv <= claim 175.999920; staging balance 0; IM pool invariants ok
+ok   L1b.conservation: SPL 3009000000 == V 3009000000 == C+I+R+F+B 3009000000 (B=251000000)
+ok   L2.buffer-debited: bankruptcy 2 (frank short 10 units, price 118): Core charged 79.000000 of bad debt to Market.buffer 211.000000 -> 132.000000 (status Active); live NAV 210.998945 -> 131.999340; the tranche books have not moved yet
+ok   L2.junior-wiped-then-senior: loss 78.999605 > junior 34.999025: junior wiped to 0, seniors lose the remaining 44.000580 (sv 175.999920 -> 131.999340); claim 175.999920 stays: the deficit 44.000580 is restored first by later gains (settle_junior_first)
+ok   L2b.books==chain: sv 131.999340 + jv 0.000000 == live NAV 131.999340 (= tranche IM shares x buffer / pool shares); sv <= claim 175.999920; staging balance 0; IM pool invariants ok
+ok   L2b.conservation: SPL 3009000000 == V 3009000000 == C+I+R+F+B 3009000000 (B=172000000)
+ok   L3.seniors-pro-rata: alice 99.999000 shares worth 82.498762, bob 60.000000 shares worth 49.499752: equal value per share (cross-multiplied, +1 atom rounding)
+ok   L4.recovery-first-to-senior: donation 5.000000 while senior sv 131.999340 < claim 175.999920: ALL of the gain (4.999975) restores the senior deficit, none goes to the creator yet
+ok   L5.deficit-is-open: senior deficit 39.000605 still open after the partial recovery
+ok   L5.deposit-refused-while-deficit: erin would mint at sv/ss = 136.999315/160000000 and take part of the 39.000605 restoration owed to alice and bob: refused with 1081 (want 1081)
+ok   X0.complete-nothing-pending: CompleteExit without a ticket: refused with 1073 (want 1073)
+ok   X1.request-too-many: more shares than alice owns: refused with 1076 (want 1076)
+ok   X1.request-wrong-owner: bob requests on alice's receipt: refused with 1070 (want 1070)
+ok   X1.request-foreign-pool: request with another market's pool (the snapshot must use the pinned NAV): refused with 1061 (want 1061)
+ok   X2.ticket-open: alice ticket for 99999000 shares, cap = claim share at request 109.998850 (model 109.998850; value 85.623715, senior deficit 39.000605), unlock slot 389 (~ request 349 + 40); shares NOT burned (99999000): still exposed
+ok   X3.second-ticket: one live ticket per receipt: refused with 1072 (want 1072)
+ok   X4.complete-before-delay: ticket not matured: refused with 1071 (want 1071)
+ok   X4.held-ticket-expired: ticket matured at slot 389 and was held past the 10-slot window (now 401): refused with 1080 (want 1080)
+ok   X4.expired-ticket-replaced: a new request replaces the expired ticket and needs the full delay again (unlock 442, now 402)
+ok   X5.cancel: CancelExit clears the ticket and its value snapshot
+ok   X6.alice-exit-capped: alice redeemed 99999000 shares: live value 87.498687 (with the 3.0 donation that arrived while she was pending: it restores the deficit her shares carried) vs cap = claim share at request 109.998850; paid min = 87.498687 -> IM paid 87.498686 (model 87.498686); never above the claim at request (v3, r2 #6)
+ok   X7.ledger-after-exit: books after the exit == model seniorExit + settle: sv 52.500613 claim 66.001070 jv 0.000000 jclaim 43.998980; senior shares = bob 60000000 + dead 1000; sv <= claim (senior_exit_capped)
+ok   X8.books==chain: sv 52.500613 + jv 0.000000 == live NAV 52.500613 (= tranche IM shares x buffer / pool shares); sv <= claim 66.001070; staging balance 0; IM pool invariants ok
+ok   X8.conservation: SPL 2929501314 == V 2929501314 == C+I+R+F+B 2929501314 (B=92501314)
+ok   K0.deficit-restored: donation 15.500457 restores the senior deficit 13.500457 first (then the junior's, then the split): sv 66.001070 claim 66.001070 jv 1.999794 jclaim 43.998980
+ok   K1.books==chain: sv 66.001070 + jv 31.999794 == live NAV 98.000864 (= tranche IM shares x buffer / pool shares); sv <= claim 66.001070; staging balance 0; IM pool invariants ok
+ok   K1.conservation: SPL 2975001771 == V 2975001771 == C+I+R+F+B 2975001771 (B=138001771)
+ok   K2.market-open: after both liquidations: oiLong 0 oiShort 0 rawBasisLong 20000000 rawBasisShort 0 activeLegs 1, status Active: gate OPEN (carol's long leg can still be charged), client withdrawable 0
+FAIL K2.junior-withdraw-open-refused: the creator takes 1.0 of the junior while a leg of the market is still open (refused before any write): refused with 1084 (want 1088)
+FAIL K2.junior-withdraw-open-stranger: a stranger: the gate runs first: refused with 1067 (want 1088)
+ok   K2.junior-withdraw-foreign-flat-market: the creator passes another launched market that IS flat (never traded) in the market slot to dodge the gate: the gate reads only the cfg's own market: refused with 1061 (want 1061)
+ok   K2.junior-withdraw-foreign-pool: another market's IM pool in the pool slot: refused with 1061 (want 1061)
+ok   K3.market-flat: ClearDeadLeg(carol): oi 0/0 rawBasis 0/0 activeLegs 0: gate FLAT; client withdrawable 0.000000 of jv 31.999794 (keeps 20% of sv 66.001070)
+ok   K4.junior-withdraw-wrong-owner: flat market: a stranger signs as the junior owner: refused with 1067 (want 1067)
+ok   K4.v5-no-notice: flat market, bob in: even the excess 18.799580 above the cushion needs a matured JuniorNotice: refused with 1084 (want 1084)
+ok   K4.v5-notice-stranger: only the junior owner can post a notice: refused with 1067 (want 1067)
+ok   K4.v5-notice: JuniorNotice 31.999794: usable from slot 500 (= notice ~449 + exitDelay 40 + exitWindow 10): a staker who requests now can complete first
+ok   K4.v5-notice-not-matured: before jUnlock: refused with 1084 (want 1084)
+ok   K4.junior-withdraw-breaks-cushion: flat market: the whole junior 31.999794 while bob (sv 66.001070) is in: the cushion stays: refused with 1069 (want 1069)
+ok   K4.junior-withdraw-more-than-jv: more than the junior value: refused with 1076 (want 1076)
+ok   K4.junior-withdraw-zero: amount 0: refused with 1068 (want 1068)
+ok   K5.partial-amount: junior 31.999794 may take 18.799580 and keep 13.200214 (= ceil(20% of senior 66.001070))
+ok   K6.junior-partial-exit: flat market: creator took 18.799579 out (asked 18.799580, one instruction, no ticket); jv 31.999794 -> 13.200215 still >= 20% of senior 66.001070; books == model; senior untouched
+ok   K6.v5-notice-consumed: the withdraw consumed 18.799580 of the 31.999794 notice: 13.200214 left
+ok   K6.v5-notice-withdrawn: JuniorNotice 0 withdraws the rest of the notice
+ok   K7a.reopened: gina long 1 / hank short 1: gate OPEN again
+ok   K7a.reopened-junior-locked: a position is open again: the junior is locked again: refused with 1088 (want 1088)
+ok   K7b.closed-flat-again: both close: oi 0/0 rawBasis 0/0 activeLegs 0: gate FLAT
+ok   K7.books==chain: sv 66.001070 + jv 13.200215 == live NAV 79.201285 (= tranche IM shares x buffer / pool shares); sv <= claim 66.001070; staging balance 0; IM pool invariants ok
+ok   K7.conservation: SPL 3156202192 == V 3156202192 == C+I+R+F+B 3156202192 (B=119202192)
+ok   X9.bob-exit: bob redeemed 60000000 shares for 65.999969; only the 1000 dead shares remain (senior value 1100 atoms)
+ok   X10.receipt-closed: CloseReceipt reclaims the empty receipt (magic DEAD)
+ok   X11.books==chain: sv 0.001100 + jv 13.200216 == live NAV 13.201316 (= tranche IM shares x buffer / pool shares); sv <= claim 0.001100; staging balance 0; IM pool invariants ok
+ok   X11.conservation: SPL 3090202223 == V 3090202223 == C+I+R+F+B 3090202223 (B=53202223)
+ok   X11b.dead-shares-take-no-gain: donation 6.949774 (junior deficit 4.949774 + 2.0) with only the dead shares left: junior +6.949297 (all of the NAV gain 6.949297), dead-share sv unchanged 1100
+ok   X12.junior-leaves: flat market, no real seniors left: the creator takes the whole junior in one JuniorWithdraw: asked 20.149513, paid 20.149512; jv now 0 atoms (IM rounding dust), dead-share sv 1100
+ok   X13.books==chain: sv 0.001100 + jv 0.000000 == live NAV 0.001100 (= tranche IM shares x buffer / pool shares); sv <= claim 0.001100; staging balance 0; IM pool invariants ok
+ok   X13.conservation: SPL 3077002485 == V 3077002485 == C+I+R+F+B 3077002485 (B=40002485)
+ok   Z.final: whole run: SPL vault 3077002485 == Dex V 3077002485
+
+BTRANCHE E2E: 108 ok / 2 failed
+[01:38:07 +133s] LAUNCHER E2E (btranche-red5-nolegs-r1): RED in 133s; evidence /Users/khubair/leanmig/companions/e2e/out/btranche-red5-nolegs-r1; log /Users/khubair/leanmig/companions/e2e/out/run-btranche-red5-nolegs-r1-20261215-013554.log

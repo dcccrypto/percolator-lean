@@ -1,0 +1,159 @@
+{
+ "abi": 6,
+ "tranche": "ARFxynGpjCeh46m6p54FpGCoNu5A4FsZn9B2Lvr4vLAT",
+ "rows": [
+  {
+   "id": "r1-1.junior-not-paid-ahead-of-visible-loss",
+   "ok": true,
+   "detail": "JuniorWithdraw 19.998999 with positions open (before the loss: refused 1088) and after the loss became visible at slot 301: refused 1088: creator took 0.000000"
+  },
+  {
+   "id": "r1-1.refused-1088",
+   "ok": true,
+   "detail": "both attempts refused with 1088/1088 (want 1088: open positions, Core can still charge)"
+  },
+  {
+   "id": "r1-1.seniors-untouched-by-bad-debt-below-junior",
+   "ok": true,
+   "detail": "Core charged 29.000000 (< junior 39.999000); senior 100.000000 -> 100.000000 (loss 0.000000); junior 10.999207"
+  },
+  {
+   "id": "r1-1.cons",
+   "ok": true,
+   "detail": "sv 100.000000 + jv 10.999207 = 110.999207 vs live NAV 110.999207"
+  },
+  {
+   "id": "r1-2.held-senior-ticket-cannot-fire",
+   "ok": true,
+   "detail": "bob's ticket matured at slot 369, held; bad debt visible since slot 452; CompleteExit refused 1080: bob took 0.000000"
+  },
+  {
+   "id": "r1-2.senior-loss-shared-pro-rata",
+   "ok": true,
+   "detail": "bad debt 79.000000 > junior 39.999000: alice 99.999000 -> 75.623865 (lost 24.375135, pro-rata share 24.375381)"
+  },
+  {
+   "id": "r1-3.newcomer-cannot-capture-restoration",
+   "ok": true,
+   "detail": "senior deficit 39.000436 open, cushion jv 100.000000; erin deposits 10: refused 1081 (want exactly 1081); erin's gain from the restoration 0.000000"
+  },
+  {
+   "id": "r1-3.restoration-while-pending-reaches-leaver",
+   "ok": true,
+   "detail": "alice requested at 60.998954 during a 39.000436 deficit, restored while pending (her share 39.000045); CompleteExit LANDED, paid 99.998999"
+  },
+  {
+   "id": "r1-4.cfg-over-fake-im-and-launcher-refused",
+   "ok": true,
+   "detail": "InitTranche with imProg = a 2nd IM deployment, launcherProg = a 2nd launcher deployment: refused 1060 (want 1060)"
+  },
+  {
+   "id": "r1-4.pins-singleton",
+   "ok": true,
+   "detail": "mallory InitPins refused 1082; upgrade authority InitPins on non-canonical bump 251 with FAKE IM/launcher refused 1083"
+  },
+  {
+   "id": "r2-1A.cons-after-liq",
+   "ok": true,
+   "detail": "sv 60.999564 + jv 0.000000 = 60.999564 vs live NAV 60.999564"
+  },
+  {
+   "id": "r2-1A.fresh-junior-exit-takes-nothing",
+   "ok": true,
+   "detail": "loss visible at slot 696; creator asks 7.0: refused 1088/refused 1088, took 0.000000"
+  },
+  {
+   "id": "r2-1A.v5-staker-residual-within-bound",
+   "ok": true,
+   "detail": "RESIDUAL (v5 live, disclosed): bob requested after the loss, CompleteExit before Core's 79.000000 charge LANDED, paid 60.000000 vs charge-first fair 45.374625: escaped 14.625375 <= bound 14.625376; his exit was never blocked"
+  },
+  {
+   "id": "r2-1A.alice-loss-pro-rata",
+   "ok": true,
+   "detail": "v5: + bob's escaped 14.625375 (<= bound 14.625376); alice 99.999000 -> 60.998954: lost 39.000046 vs fair pro-rata 24.375381"
+  },
+  {
+   "id": "r2-1R2.fresh-junior-exit-after-visible-loss",
+   "ok": true,
+   "detail": "creator asks 19.998999 after mark 113: refused 1088/refused 1088, took 0.000000"
+  },
+  {
+   "id": "r2-1R2.cons-after-liq",
+   "ok": true,
+   "detail": "sv 100.000000 + jv 10.999207 = 110.999207 vs live NAV 110.999207"
+  },
+  {
+   "id": "r2-1R2.seniors-untouched-by-bad-debt-below-junior",
+   "ok": true,
+   "detail": "Core charged 29.000000 (< junior 39.999000); senior loss 0.000000; junior 10.999207"
+  },
+  {
+   "id": "r3-1.cons",
+   "ok": true,
+   "detail": "sv 9.999928 + jv 0.000000 = 9.999928 vs live NAV 9.999928"
+  },
+  {
+   "id": "r3-1.charge-happened",
+   "ok": true,
+   "detail": "Core charged M.buffer 130.000000 > junior 39.999000 with no price move (sweep said 0.000000)"
+  },
+  {
+   "id": "r3-1.creator-not-paid-ahead",
+   "ok": true,
+   "detail": "creator asks 7.0 before the hidden charge: refused 1088/refused 1088, took 0.000000"
+  },
+  {
+   "id": "r3-1.v5-staker-residual-within-bound",
+   "ok": true,
+   "detail": "RESIDUAL (v5 live, disclosed): bob's exit before the hidden charge LANDED (never blocked): paid 60.000000 vs charge-first fair 26.249868: escaped 33.750132 <= bound 33.750132"
+  },
+  {
+   "id": "r3-1.stayer-not-diluted",
+   "ok": true,
+   "detail": "v5: less bob's escaped 33.750132; alice after the charge 9.999828 vs charge-first fair 43.749343"
+  },
+  {
+   "id": "r3-2.exit-completes-with-50-open-portfolios",
+   "ok": true,
+   "detail": "activeLegs 50; alice RequestExit LANDED, CompleteExit LANDED, paid 99.999000"
+  },
+  {
+   "id": "v4W.junior-locked-in-winddown",
+   "ok": true,
+   "detail": "StartWindDown LANDED (status WindDown); creator asks 1.0 with dave's bankrupt short still open: refused 1088/refused 1088, took 0.000000"
+  },
+  {
+   "id": "v4W.late-charge-on-junior",
+   "ok": true,
+   "detail": "ClearDeadLeg(dave) in WINDDOWN LANDED charged 29.000000 (< junior 39.999000): junior 39.999000 -> 10.999207, senior 100.000000 unchanged"
+  },
+  {
+   "id": "v4W.junior-free-at-resolution",
+   "ok": true,
+   "detail": "ClearDeadLeg(carol) LANDED, ResolveMarket LANDED (status Resolved, gate 2); the creator takes all of jv 10.999207: LANDED, paid 10.999206"
+  },
+  {
+   "id": "v4W.staker-exit-after-resolution",
+   "ok": true,
+   "detail": "alice after resolution: RequestExit LANDED, CompleteExit LANDED, paid 99.998999 vs her full value 99.999000 (the junior took the whole loss)"
+  },
+  {
+   "id": "v4L.creator-takes-nothing",
+   "ok": true,
+   "detail": "creator asks 7.0 with the loss visible: refused 1088, took 0.000000"
+  },
+  {
+   "id": "v4L.residual-within-theorem-bound",
+   "ok": true,
+   "detail": "RESIDUAL (live mode, by design): bob exited before Core's 79.000000 charge (LANDED), paid 60.000000; escaped 14.625375 of his 14.625375 share of the 39.001000 beyond the junior; theorem bound 14.625376; v5 has no strict mode: this is the disclosed residual"
+  },
+  {
+   "id": "v4L.cons",
+   "ok": true,
+   "detail": "sv 60.999564 + jv 0.000000 = 60.999564 vs live NAV 60.999564"
+  }
+ ],
+ "passed": 30,
+ "failed": 0,
+ "summary": "r1-1: 4/4 green; r1-2: 2/2 green; r1-3: 2/2 green; r1-4: 2/2 green; r2-1: 7/7 green; r3-1: 5/5 green; r3-2: 1/1 green; v4W: 4/4 green; v4L: 3/3 green"
+}

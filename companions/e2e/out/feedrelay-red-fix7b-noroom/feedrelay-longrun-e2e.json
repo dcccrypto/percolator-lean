@@ -1,0 +1,651 @@
+{
+ "relay": "CQN1cE3YdT2ENzcFWZ8JPCzMEnXtAhVAU9qSwMSPLT9n",
+ "rows": [
+  {
+   "id": "C0.relay-elf-hash",
+   "ok": true,
+   "detail": "relay ELF under test sha256 b0bf2ca8f5e955f888456ed0254471befc01ba1f731c4de8c8f8880437b084d0 (53976 B); on-chain programdata =="
+  },
+  {
+   "id": "L1.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 34323 * D + 5677740900000 + 0 * D == 0 + 2476933740900000 (signed form too)"
+  },
+  {
+   "id": "L1.every-landing-exact",
+   "ok": true,
+   "detail": "281 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds "
+  },
+  {
+   "id": "L1.mark-step-reserved",
+   "ok": true,
+   "detail": "281 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "L1.gap-exact-bound",
+   "ok": true,
+   "detail": "L1 $100 rate=cap source -9%/h (council headline): 2500 attempts over 2500 slots, 281 landed, 2219 held (0 attempts skipped: source clock); paid 34323 of formula 34401 (99.7%), gap 78 (carry 78 + dropped 0); unpaid-landing units: relay (pCap>0) 78, Core-zero (pCap=0) 0, no-room 0; lossy landings 78; longest gap 19; reserve lag <= 0 atoms; mark-target lag <= 1 bp; gap 78 <= sum of per-landing unpaid units 78 (fundRunB_gap_le)"
+  },
+  {
+   "id": "L1.loss-per-landing",
+   "ok": true,
+   "detail": "largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 0, >=256 78, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "L1.gap-within-stated-bound",
+   "ok": true,
+   "detail": "paid 34323 of 34401 (99.7%): gap 78 <= lossy landings 78 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)"
+  },
+  {
+   "id": "L1.no-noop-landing",
+   "ok": true,
+   "detail": "0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "L1.no-hold-outside-band",
+   "ok": true,
+   "detail": "0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units "
+  },
+  {
+   "id": "L1.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -31770 atoms over C + v (v = 1010); worst lag 1 bp "
+  },
+  {
+   "id": "L1.zero-pay-landings",
+   "ok": true,
+   "detail": "0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) "
+  },
+  {
+   "id": "L1.every-hold-exact",
+   "ok": true,
+   "detail": "2219 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not "
+  },
+  {
+   "id": "L1.holds-write-only-ewma",
+   "ok": true,
+   "detail": "2219 holds: each succeeded and changed nothing but the EWMA + tag; Core not called "
+  },
+  {
+   "id": "L5.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 34590 * D + 7054154720000 + 0 * D == 0 + 2497534154720000 (signed form too)"
+  },
+  {
+   "id": "L5.every-landing-exact",
+   "ok": true,
+   "detail": "286 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds "
+  },
+  {
+   "id": "L5.mark-step-reserved",
+   "ok": true,
+   "detail": "286 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "L5.gap-exact-bound",
+   "ok": true,
+   "detail": "L5 $100 rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 286 landed, 2214 held (0 attempts skipped: source clock); paid 34590 of formula 34687 (99.7%), gap 97 (carry 97 + dropped 0); unpaid-landing units: relay (pCap>0) 97, Core-zero (pCap=0) 0, no-room 0; lossy landings 97; longest gap 19; reserve lag <= 263 atoms; mark-target lag <= 5 bp; gap 97 <= sum of per-landing unpaid units 97 (fundRunB_gap_le)"
+  },
+  {
+   "id": "L5.loss-per-landing",
+   "ok": true,
+   "detail": "largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 55, heartbeat 0, fit 0, >=256 42, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "L5.gap-within-stated-bound",
+   "ok": true,
+   "detail": "paid 34590 of 34687 (99.7%): gap 97 <= lossy landings 97 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)"
+  },
+  {
+   "id": "L5.no-noop-landing",
+   "ok": true,
+   "detail": "0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "L5.no-hold-outside-band",
+   "ok": true,
+   "detail": "0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units "
+  },
+  {
+   "id": "L5.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -10006 atoms over C + v (v = 10010); worst lag 5 bp "
+  },
+  {
+   "id": "L5.zero-pay-landings",
+   "ok": true,
+   "detail": "0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) "
+  },
+  {
+   "id": "L5.every-hold-exact",
+   "ok": false,
+   "detail": "2214 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 36 not attempt 17 slot 221: held at dt 7 (log Program log: 0x7f, 0x5f4cfa3, 0x7, 0x62, 0x61), target 99930019, dist 49980, room 49892 (reserve 97), step 49892: formula says held false, need 98, fundE6 97"
+  },
+  {
+   "id": "L5.holds-write-only-ewma",
+   "ok": true,
+   "detail": "2214 holds: each succeeded and changed nothing but the EWMA + tag; Core not called "
+  },
+  {
+   "id": "L6.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 44 * D + 43685999100 + 0 * D == 0 + 3211685999100 (signed form too)"
+  },
+  {
+   "id": "L6.every-landing-exact",
+   "ok": true,
+   "detail": "45 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds "
+  },
+  {
+   "id": "L6.mark-step-reserved",
+   "ok": true,
+   "detail": "45 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "L6.gap-exact-bound",
+   "ok": true,
+   "detail": "L6 $0.13 rate=0.999 cap flat price (council finding 3): 2500 attempts over 2500 slots, 45 landed, 2455 held (0 attempts skipped: source clock); paid 44 of formula 44 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0, Core-zero (pCap=0) 0, no-room 0; lossy landings 0; longest gap 56; reserve lag <= 0 atoms; mark-target lag <= 0 bp; gap 0 <= sum of per-landing unpaid units 0 (fundRunB_gap_le)"
+  },
+  {
+   "id": "L6.loss-per-landing",
+   "ok": true,
+   "detail": "largest per-landing unpaid 0 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "L6.gap-within-stated-bound",
+   "ok": true,
+   "detail": "paid 44 of 44 (100%): gap 0 <= lossy landings 0 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)"
+  },
+  {
+   "id": "L6.no-noop-landing",
+   "ok": true,
+   "detail": "0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "L6.no-hold-outside-band",
+   "ok": true,
+   "detail": "0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units "
+  },
+  {
+   "id": "L6.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -75 atoms over C + v (v = 10); worst lag 0 bp "
+  },
+  {
+   "id": "L6.zero-pay-landings",
+   "ok": true,
+   "detail": "0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) "
+  },
+  {
+   "id": "L6.every-hold-exact",
+   "ok": true,
+   "detail": "2455 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not "
+  },
+  {
+   "id": "L6.holds-write-only-ewma",
+   "ok": true,
+   "detail": "2455 holds: each succeeded and changed nothing but the EWMA + tag; Core not called "
+  },
+  {
+   "id": "L7.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 345 * D + 70000900000 + 0 * D == 0 + 24910000900000 (signed form too)"
+  },
+  {
+   "id": "L7.every-landing-exact",
+   "ok": true,
+   "detail": "75 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds "
+  },
+  {
+   "id": "L7.mark-step-reserved",
+   "ok": true,
+   "detail": "75 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "L7.gap-exact-bound",
+   "ok": true,
+   "detail": "L7 $1 rate=cap flat price: 2500 attempts over 2500 slots, 75 landed, 2425 held (0 attempts skipped: source clock); paid 345 of formula 345 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0, Core-zero (pCap=0) 0, no-room 0; lossy landings 0; longest gap 36; reserve lag <= 0 atoms; mark-target lag <= 0 bp; gap 0 <= sum of per-landing unpaid units 0 (fundRunB_gap_le)"
+  },
+  {
+   "id": "L7.loss-per-landing",
+   "ok": true,
+   "detail": "largest per-landing unpaid 0 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "L7.gap-within-stated-bound",
+   "ok": true,
+   "detail": "paid 345 of 345 (100%): gap 0 <= lossy landings 0 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)"
+  },
+  {
+   "id": "L7.no-noop-landing",
+   "ok": true,
+   "detail": "0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "L7.no-hold-outside-band",
+   "ok": true,
+   "detail": "0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units "
+  },
+  {
+   "id": "L7.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -510 atoms over C + v (v = 10); worst lag 0 bp "
+  },
+  {
+   "id": "L7.zero-pay-landings",
+   "ok": true,
+   "detail": "0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) "
+  },
+  {
+   "id": "L7.every-hold-exact",
+   "ok": true,
+   "detail": "2425 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not "
+  },
+  {
+   "id": "L7.holds-write-only-ewma",
+   "ok": true,
+   "detail": "2425 holds: each succeeded and changed nothing but the EWMA + tag; Core not called "
+  },
+  {
+   "id": "T1.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 1668 * D + 2302024266500 + 0 * D == 0 + 122398024266500 (signed form too)"
+  },
+  {
+   "id": "T1.every-landing-exact",
+   "ok": true,
+   "detail": "182 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds "
+  },
+  {
+   "id": "T1.mark-step-reserved",
+   "ok": true,
+   "detail": "182 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "T1.gap-exact-bound",
+   "ok": true,
+   "detail": "T1 Toly terms $100 5 bps cap rate=cap source -9%/h (r6 veto): 2500 attempts over 2500 slots, 182 landed, 2318 held (0 attempts skipped: source clock); paid 1668 of formula 1699 (98.1%), gap 31 (carry 31 + dropped 0); unpaid-landing units: relay (pCap>0) 31, Core-zero (pCap=0) 0, no-room 0; lossy landings 31; longest gap 50; reserve lag <= 34 atoms; mark-target lag <= 5 bp; gap 31 <= sum of per-landing unpaid units 31 (fundRunB_gap_le)"
+  },
+  {
+   "id": "T1.loss-per-landing",
+   "ok": true,
+   "detail": "largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 31, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "T1.gap-within-stated-bound",
+   "ok": true,
+   "detail": "paid 1668 of 1699 (98.1%): gap 31 <= lossy landings 31 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)"
+  },
+  {
+   "id": "T1.no-noop-landing",
+   "ok": true,
+   "detail": "0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "T1.no-hold-outside-band",
+   "ok": true,
+   "detail": "0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units "
+  },
+  {
+   "id": "T1.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -1027 atoms over C + v (v = 1010); worst lag 5 bp "
+  },
+  {
+   "id": "T1.zero-pay-landings",
+   "ok": true,
+   "detail": "0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) "
+  },
+  {
+   "id": "T1.every-hold-exact",
+   "ok": false,
+   "detail": "2318 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1 not attempt 2013 slot 2247: held at dt 49 (log Program log: 0x7f, 0x5d725d0, 0x31, 0x22, 0x21), target 97986000, dist 49000, room 48984 (reserve 33), step 48984: formula says held false, need 34, fundE6 33"
+  },
+  {
+   "id": "T1.holds-write-only-ewma",
+   "ok": true,
+   "detail": "2318 holds: each succeeded and changed nothing but the EWMA + tag; Core not called "
+  },
+  {
+   "id": "T2.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 1672 * D + 4391775031500 + 0 * D == 0 + 124775775031500 (signed form too)"
+  },
+  {
+   "id": "T2.every-landing-exact",
+   "ok": true,
+   "detail": "267 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds "
+  },
+  {
+   "id": "T2.mark-step-reserved",
+   "ok": true,
+   "detail": "267 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "T2.gap-exact-bound",
+   "ok": true,
+   "detail": "T2 Toly terms $100 5 bps cap rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 267 landed, 2233 held (0 attempts skipped: source clock); paid 1672 of formula 1732 (96.5%), gap 60 (carry 60 + dropped 0); unpaid-landing units: relay (pCap>0) 60, Core-zero (pCap=0) 0, no-room 0; lossy landings 60; longest gap 94; reserve lag <= 65 atoms; mark-target lag <= 5 bp; gap 60 <= sum of per-landing unpaid units 60 (fundRunB_gap_le)"
+  },
+  {
+   "id": "T2.loss-per-landing",
+   "ok": true,
+   "detail": "largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 60, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "T2.gap-within-stated-bound",
+   "ok": true,
+   "detail": "paid 1672 of 1732 (96.5%): gap 60 <= lossy landings 60 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)"
+  },
+  {
+   "id": "T2.no-noop-landing",
+   "ok": true,
+   "detail": "0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "T2.no-hold-outside-band",
+   "ok": true,
+   "detail": "0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units "
+  },
+  {
+   "id": "T2.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -10004 atoms over C + v (v = 10010); worst lag 5 bp "
+  },
+  {
+   "id": "T2.zero-pay-landings",
+   "ok": true,
+   "detail": "0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) "
+  },
+  {
+   "id": "T2.every-hold-exact",
+   "ok": false,
+   "detail": "2233 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 39 not attempt 38 slot 282: held at dt 11 (log Program log: 0x7f, 0x5f3be72, 0xb, 0x8, 0x7), target 99860082, dist 49951, room 49948 (reserve 7), step 49948: formula says held false, need 8, fundE6 7"
+  },
+  {
+   "id": "T2.holds-write-only-ewma",
+   "ok": true,
+   "detail": "2233 holds: each succeeded and changed nothing but the EWMA + tag; Core not called "
+  },
+  {
+   "id": "FT2.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 475 * D + 143950090000 + 0 * D == 0 + 34343950090000 (signed form too)"
+  },
+  {
+   "id": "FT2.every-landing-exact",
+   "ok": true,
+   "detail": "10 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds "
+  },
+  {
+   "id": "FT2.mark-step-reserved",
+   "ok": true,
+   "detail": "10 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "FT2.gap-exact-bound",
+   "ok": true,
+   "detail": "FT2 launcher corner maxMove 2 maxStaleness 1500 cap 1%/8h $1.37 rate=cap -5bp/h (fits binds): 2500 attempts over 2500 slots, 10 landed, 2490 held (0 attempts skipped: source clock); paid 475 of formula 476 (99.7%), gap 1 (carry 1 + dropped 0); unpaid-landing units: relay (pCap>0) 1, Core-zero (pCap=0) 0, no-room 0; lossy landings 1; longest gap 720; reserve lag <= 0 atoms; mark-target lag <= 0 bp; gap 1 <= sum of per-landing unpaid units 1 (fundRunB_gap_le)"
+  },
+  {
+   "id": "FT2.loss-per-landing",
+   "ok": true,
+   "detail": "largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 1, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "FT2.gap-within-stated-bound",
+   "ok": true,
+   "detail": "paid 475 of 476 (99.7%): gap 1 <= lossy landings 1 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 1)"
+  },
+  {
+   "id": "FT2.no-noop-landing",
+   "ok": true,
+   "detail": "0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "FT2.no-hold-outside-band",
+   "ok": true,
+   "detail": "0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units "
+  },
+  {
+   "id": "FT2.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -227 atoms over C + v (v = 10); worst lag 0 bp "
+  },
+  {
+   "id": "FT2.zero-pay-landings",
+   "ok": true,
+   "detail": "0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) "
+  },
+  {
+   "id": "FT2.every-hold-exact",
+   "ok": true,
+   "detail": "2490 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not "
+  },
+  {
+   "id": "FT2.holds-write-only-ewma",
+   "ok": true,
+   "detail": "2490 holds: each succeeded and changed nothing but the EWMA + tag; Core not called "
+  },
+  {
+   "id": "E4.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 1683 * D + 2159440844500 + 0 * D == 0 + 123335440844500 (signed form too)"
+  },
+  {
+   "id": "E4.every-landing-exact",
+   "ok": true,
+   "detail": "179 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds "
+  },
+  {
+   "id": "E4.mark-step-reserved",
+   "ok": true,
+   "detail": "179 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "E4.gap-exact-bound",
+   "ok": true,
+   "detail": "E4 Toly terms $100 rate=cap alpha 1000 -9%/h: 2500 attempts over 2500 slots, 179 landed, 2321 held (0 attempts skipped: source clock); paid 1683 of formula 1712 (98.3%), gap 29 (carry 29 + dropped 0); unpaid-landing units: relay (pCap>0) 29, Core-zero (pCap=0) 0, no-room 0; lossy landings 29; longest gap 51; reserve lag <= 35 atoms; mark-target lag <= 4 bp; gap 29 <= sum of per-landing unpaid units 29 (fundRunB_gap_le)"
+  },
+  {
+   "id": "E4.loss-per-landing",
+   "ok": true,
+   "detail": "largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 29, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "E4.gap-within-stated-bound",
+   "ok": true,
+   "detail": "paid 1683 of 1712 (98.3%): gap 29 <= lossy landings 29 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)"
+  },
+  {
+   "id": "E4.no-noop-landing",
+   "ok": true,
+   "detail": "0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "E4.no-hold-outside-band",
+   "ok": true,
+   "detail": "0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units "
+  },
+  {
+   "id": "E4.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -1037 atoms over C + v (v = 1000); worst lag 4 bp "
+  },
+  {
+   "id": "E4.zero-pay-landings",
+   "ok": true,
+   "detail": "0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) "
+  },
+  {
+   "id": "E4.every-hold-exact",
+   "ok": true,
+   "detail": "2321 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not "
+  },
+  {
+   "id": "E4.holds-write-only-ewma",
+   "ok": true,
+   "detail": "2321 holds: each succeeded and changed nothing but the EWMA + tag; Core not called "
+  },
+  {
+   "id": "E4.ewma-advances",
+   "ok": true,
+   "detail": "alpha 1000 maxDev 500: 2500 crank attempts at new slots, 0 where the stored EWMA != smoothSource(previous, source) or the slot tag did not move "
+  },
+  {
+   "id": "E4.raw-tracking",
+   "ok": true,
+   "detail": "T1S: mark within C + L + 2 v of the RAW source on every attempt: worst excess -2584; raw-source lag <= 5.916 bp (avg 2.728), Core alone with the same EWMA <= 0.922 bp (avg 0.906); L = 9090 atoms at v = 1010 "
+  },
+  {
+   "id": "E4.vs-core-alone",
+   "ok": true,
+   "detail": "relay raw lag <= Core-alone raw lag + one clamp step + 2 v on every attempt: worst excess -2485; raw-source lag <= 5.916 bp (avg 2.728), Core alone with the same EWMA <= 0.922 bp (avg 0.906); L = 9090 atoms at v = 1010 "
+  },
+  {
+   "id": "R1.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 95 * D + 1577273012500 + 0 * D == 0 + 8417273012500 (signed form too)"
+  },
+  {
+   "id": "R1.every-landing-exact",
+   "ok": true,
+   "detail": "108 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds "
+  },
+  {
+   "id": "R1.mark-step-reserved",
+   "ok": true,
+   "detail": "108 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "R1.gap-exact-bound",
+   "ok": true,
+   "detail": "R1 r7 Risk $1.37 mm4 cap25bps ms1000 rate=cap -9%/h: 2500 attempts over 2500 slots, 108 landed, 2392 held (0 attempts skipped: source clock); paid 95 of formula 116 (81.8%), gap 21 (carry 21 + dropped 0); unpaid-landing units: relay (pCap>0) 21, Core-zero (pCap=0) 0, no-room 0; lossy landings 21; longest gap 40; reserve lag <= 1 atoms; mark-target lag <= 3 bp; gap 21 <= sum of per-landing unpaid units 21 (fundRunB_gap_le)"
+  },
+  {
+   "id": "R1.loss-per-landing",
+   "ok": true,
+   "detail": "largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 21, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "R1.gap-within-stated-bound",
+   "ok": true,
+   "detail": "paid 95 of 116 (81.8%): gap 21 <= lossy landings 21 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 2)"
+  },
+  {
+   "id": "R1.no-noop-landing",
+   "ok": true,
+   "detail": "0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "R1.no-hold-outside-band",
+   "ok": true,
+   "detail": "0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units "
+  },
+  {
+   "id": "R1.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -25 atoms over C + v (v = 23); worst lag 3 bp "
+  },
+  {
+   "id": "R1.zero-pay-landings",
+   "ok": true,
+   "detail": "0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) "
+  },
+  {
+   "id": "R1.every-hold-exact",
+   "ok": true,
+   "detail": "2392 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not "
+  },
+  {
+   "id": "R1.holds-write-only-ewma",
+   "ok": true,
+   "detail": "2392 holds: each succeeded and changed nothing but the EWMA + tag; Core not called "
+  },
+  {
+   "id": "R1.raw-tracking",
+   "ok": true,
+   "detail": "T1S: mark within C + L + 2 v of the RAW source on every attempt: worst excess -58; raw-source lag <= 3.985 bp (avg 1.371), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 23 "
+  },
+  {
+   "id": "LONG.conservation",
+   "ok": true,
+   "detail": "SPL 10685000000 == V 10685000000 == C+I+R+F+B 10685000000"
+  }
+ ],
+ "passed": 111,
+ "failed": 3,
+ "results": [
+  {
+   "id": "L1",
+   "paid": "34323",
+   "formula": "34401",
+   "gap": "78",
+   "bound": "9",
+   "pct": "99.7%"
+  },
+  {
+   "id": "L5",
+   "paid": "34590",
+   "formula": "34687",
+   "gap": "97",
+   "bound": "9",
+   "pct": "99.7%"
+  },
+  {
+   "id": "L6",
+   "paid": "44",
+   "formula": "44",
+   "gap": "0",
+   "bound": "9",
+   "pct": "100%"
+  },
+  {
+   "id": "L7",
+   "paid": "345",
+   "formula": "345",
+   "gap": "0",
+   "bound": "9",
+   "pct": "100%"
+  },
+  {
+   "id": "T1",
+   "paid": "1668",
+   "formula": "1699",
+   "gap": "31",
+   "bound": "9",
+   "pct": "98.1%"
+  },
+  {
+   "id": "T2",
+   "paid": "1672",
+   "formula": "1732",
+   "gap": "60",
+   "bound": "9",
+   "pct": "96.5%"
+  },
+  {
+   "id": "FT2",
+   "paid": "475",
+   "formula": "476",
+   "gap": "1",
+   "bound": "1",
+   "pct": "99.7%"
+  },
+  {
+   "id": "E4",
+   "paid": "1683",
+   "formula": "1712",
+   "gap": "29",
+   "bound": "9",
+   "pct": "98.3%"
+  },
+  {
+   "id": "R1",
+   "paid": "95",
+   "formula": "116",
+   "gap": "21",
+   "bound": "2",
+   "pct": "81.8%"
+  }
+ ]
+}

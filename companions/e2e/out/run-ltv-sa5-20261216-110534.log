@@ -1,0 +1,59 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[11:05:34 +0s] [0] clean state (/Users/khubair/leanmig/companions-ltv6/e2e/out/ltv-sa5, /Users/khubair/leanmig/keys/ltv-local-sa5)
+[11:05:35 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[11:05:35 +1s]     risk ELF: 8f5ef2551197cdfccdaac0b2c82f027f4e0328fed1a64d668dcc85a77c425fc3    58616 B (/Users/khubair/leanmig/lanes/lean-ltv-fix4/deps/rc-v3-exitlane-fixture.so)
+[11:05:35 +1s]     ltv ELF: c3709199468cfdb326891124d4558a4ac801828d1b8ebab1caf17bbe9f4dc080    59400 B (/Users/khubair/leanmig/lanes/lean-ltv-fix4/deps/long_tail_vault-v6-c3709199.so)
+[11:05:35 +1s]     feed-relay ELF: 9411878ff1805b7c4b8c7c61a1ba644b0fd95f8842742853576d5c7c70d6e19b    54160 B (/Users/khubair/leanmig/lanes/lean-ltv-fix4/deps/feedrelay-head-9411878f.so)
+[11:05:35 +1s]     extra ELF rcstock: 8feb765837c8674b2fe10c4c46a62b84d4f21480565cc0c111b7cab1486c53d1 (/Users/khubair/leanmig/lanes/lean-ltv-fix4/deps/rc-v3-stock-8feb7658.so)
+[11:05:35 +1s]     test file: a560f0ab627ad8c3e0983a7228d71935a290bbd373418601f2b3c17984638fc9 (/Users/khubair/leanmig/companions-ltv6/e2e/ltv-selfattack5-e2e.ts)
+[11:05:35 +1s]     test file: 0b95c17aada78203059774f1e4c24e8f45742f924471f6109350e7d91da61c10 (/Users/khubair/leanmig/companions-ltv6/client/ltv.ts)
+[11:05:35 +1s]     test file: 1a23354aa70be7243d0f6ba98fdc4d8dd02751fba2d5610825411eb8200fceca (/Users/khubair/leanmig/companions-ltv6/client/ltv-rc3.ts)
+[11:05:35 +1s]     test file: b787833e47925fad0e12dc25bb17951ff69463823d326d048cf50c2984b84c9c (/Users/khubair/leanmig/companions-ltv6/client/feedrelay.ts)
+[11:05:35 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :29600
+[11:05:36 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[11:06:11 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-ltv6/e2e/out/ltv-sa5/manifest.json
+[11:06:11 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[11:06:11 +37s] [4] deploy OUR LongTailVault companion (and the frozen RiskController v1 it sits on) next to it
+[11:06:13 +39s]     risk program GESjMKxdEeCaMg99XG4LRW1wX6R7KySTf11Bec4fksD8: 
+[11:06:15 +41s]     ltv program ABKkhM5W1DutkHmxHvGPMAMypdS9tpvVuue8hxH22873: 
+[11:06:17 +43s]     extra program feedrelay = 6Dr8yifM36WsfS5GkHXeL4PmMC3G5rvYTyXLRWe2bZeN (9411878ff1805b7c…)
+[11:06:19 +45s]     extra program rc2 = 7SxKcpLQNNbQrK1TXDSfovDryM6M8q9ZxQmeTVMsN2fe (8f5ef2551197cdfc…)
+[11:06:22 +48s]     extra program rcstock = vRS7uft6pVZDuLUH5KHX7P4J9iCjJSRVfcXp3VtaL2h (8feb765837c8674b…)
+[11:06:22 +48s] [5] ltv-selfattack5-e2e.ts (ltv e2e)
+ltv findings4 e2e: RPC http://127.0.0.1:29600 core 3USxSBbZDN7JNzdE4W1D9CWpkTNjPitJjMHXociQFRwr risk GESjMKxdEeCaMg99XG4LRW1wX6R7KySTf11Bec4fksD8 (exit lane declared: false) rcstock vRS7uft6pVZDuLUH5KHX7P4J9iCjJSRVfcXp3VtaL2h ltv ABKkhM5W1DutkHmxHvGPMAMypdS9tpvVuue8hxH22873 relay 6Dr8yifM36WsfS5GkHXeL4PmMC3G5rvYTyXLRWe2bZeN
+ok   C0.core-hash: on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)
+     risk ELF on chain sha256 8f5ef2551197cdfccdaac0b2c82f027f4e0328fed1a64d668dcc85a77c425fc3 (58616 B)
+     ltv ELF on chain sha256 c3709199468cfdb326891124d4558a4ac801828d1b8ebab1caf17bbe9f4dc080 (59400 B)
+     feedrelay ELF on chain sha256 9411878ff1805b7c4b8c7c61a1ba644b0fd95f8842742853576d5c7c70d6e19b (54160 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+     downgrade to v5: Signature: 324sDcbKahEH8zN2KdkTERrmXKoXz9aiijMHqakmrMSaMc3ugJpoVHCqADafBBfyFcuUeiTrj6BaaKLdP5r8sr2C
+ok   X0a.program-id-runs-v5: on-chain LTV b1d0b2807b615be1… vs v5 file b1d0b2807b615be1…
+     upgrade to v6: Signature: 4rRkJaKtVG4v5ggCjt49Q2ueaEsgRRuTdvNWSdTwQ4NJZdVzJR4Q5M9RcQ8pB6KJeJwcaACxgxJmdhKqo5jTZ4HX
+ok   X0b.program-id-runs-v6: on-chain LTV c3709199468cfdb3… vs v6 file c3709199468cfdb3…
+ok   X0c.v5-state-with-outside-money: v5 wrote lane root + allowOutside lane cfg; dave $1500 and carol $500 outside senior deposits landed under v5; dave requested under v5
+     VL cfg v3 allowOutside 1 exitLane 1 S 2000000000 C 2000000000
+ok   X1.no-outside-money-into-legacy-lane-cfg: carol (legacy outside holder) $100 top-up into her v5 holder: 1125; eve 1-atom new holder: 1125; eve spent 0 (want 1125 / 1125, nothing moves)
+ok   X1b.creator-still-deposits-on-legacy-cfg: creator $100 senior into the legacy lane cfg: LANDED
+ok   X2.legacy-outside-senior-not-held-by-outsider-pair: outsiders alice/bob open 61500000 raw each through the RC (W = N, LP legs 0); dave (OUTSIDE senior, deposited + requested under v5) ExecRedeem 1499.99: LANDED gate log "0x9c, 0x59682b18, 0x0, 0xb, 0x0", paid 1499.99 (goal: the r3 hedged-pair lock reaches only the creator's own capital; on v5 this exit took gate 1)
+ok   X2a.refusal-is-the-records-gate: code LANDED (records gate 1029)
+ok   X2b.junior-strip-refused: creator WithdrawJunior whole LP capital 2618.45 with RC holders open: 1047
+ok   X3.rc-holders-closes-land: opens LANDED/LANDED; closes LANDED/LANDED (I3)
+FAIL X4.dave-exit-exact-gate0: ExecRedeem 1050; paid 0 want min(req 0, floor(0*min(V -1,C 600001000)/S 600001000) 0) = 0; C -0 (want 0); S -0; RC log ""
+ok   X5.carol-exit-exact-gate0: ExecRedeem LANDED; paid 500000000 want min(req 500000000, floor(500000000*min(V 2612301000,C 600001000)/S 600001000) 500000000) = 500000000; C -500000000 (want 500000000); S -500000000; RC log "0x9c, 0x1dcd6500, 0x0, 0xb, 0x0"
+ok   X5b.creator-senior-exit-gate0: LANDED RC log "0x9c, 0x5f5e100, 0x0, 0xb, 0x0"
+ok   X6.legacy-lane-cfg-junior-live0-takes-gate0: S 1000 (dead only, live 0), exitLane byte 1; WithdrawJunior 1512300000: LANDED RC log "0x9c, 0x5a23dde0, 0x0, 0xb, 0x0"; rest 500000000: LANDED RC log "0x9c, 0x1dcd6500, 0x0, 0xb, 0x0"; LP capital left 1000 (= dead claim 1000)
+ok   X6b.no-atom-past-v-minus-c: 1 more atom: 1047
+ok   X7.v5-lane-root-cannot-be-rewritten: v6 InitRoot over the v5 lane root (exitLane 0): Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages: Progra; root exitLane byte still 1
+ok   X8.legacy-cfg-cannot-be-reinitialised: v6 InitVault over the legacy lane cfg on ROOT0: Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages: Progra; cfg still allowOutside 1 exitLane 1
+ok   X9.one-share-request-exact: S 1000000010 C 1000000010 V 2000000010; 3-atom holder got 3 sh; RequestRedeem 1 sh: LANDED, reqValue 1 (want floor(1*min(V,C)/S) = 1)
+ok   X9b.over-request-refused: request shares+1: 1052 (want 1052)
+ok   Z.conservation-end: SPL 23672701010 == V 23672701010 == C+I+R+F+B 23672701010
+
+LTV SELFATTACK5 E2E: 20 ok / 1 failed
+[11:07:17 +103s] LTV E2E (sa5): RED in 103s; evidence /Users/khubair/leanmig/companions-ltv6/e2e/out/ltv-sa5; log /Users/khubair/leanmig/companions-ltv6/e2e/out/run-ltv-sa5-20261216-110534.log

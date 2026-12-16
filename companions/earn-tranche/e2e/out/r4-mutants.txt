@@ -1,0 +1,10 @@
+noimpaired: 43 ok, 1 FAIL: K2b.impaired-cancel-refused-1006 
+inclass: 35 ok, 9 FAIL: K2b.impaired-cancel-refused-1006 K6b.cancel-after-unsynced-gain-landed X1.owner-paid-exact-pv-payout M4.mid-batch-junior-deposit-no-transfer X2.stranger-paid-exact-at-cap M6.mid-batch-depositor-paid-no-forfeit X3.owner-paid-exact-below-cap Z4b.delay0-paid-live-exact R4.no-transfer-all-steps 
+nowindow: 41 ok, 1 FAIL: G1b.launch-outside-window-refused-1107 
+cancelqueued: 38 ok, 1 FAIL: N1b.cancel-queued-refused-1108 
+strangerpays: 38 ok, 2 FAIL: S1b.stranger-below-cap-refused Z3b.delay0-stranger-refused 
+fullqueue: 43 ok, 1 FAIL: G2b.batch-queues-only-ticket-shares 
+claimprice: 42 ok, 2 FAIL: K1.impaired-request-no-transfer R4.no-transfer-all-steps 
+nosynccancel: 44 ok, 0 FAIL: 
+badwaterfall: 42 ok, 2 FAIL: M1.junior-request-no-transfer R4.no-transfer-all-steps 
+stub: 19 ok, 3 FAIL: K1.impaired-request-no-transfer G1b.launch-outside-window-refused-1107 G2b.batch-queues-only-ticket-shares 

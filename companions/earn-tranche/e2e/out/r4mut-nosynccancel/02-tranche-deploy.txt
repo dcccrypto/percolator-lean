@@ -1,0 +1,16 @@
+==================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================================
+breeze kingdom suggest dismiss nation hunt drastic keep logic onion script initial
+==================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================================
+solana program close AcyxCfoQDyu3fdpeuGnYkcg3NVvW4rjxLgUv4ympPd1u
+==================================================================================
+Program Id: 8rERa5BFN2Eb9mV2xfjwZ5TRHz5G8kWDTbQBE6NbW1QD
+
+Signature: 4XKtrCXJiTSLHtLTBX6UKoeiueV3x1rkApgWwexbF73NqrffxUfhgDbcm8ehLUGNudRnQW6bahwdCVmZaNG14QW
+

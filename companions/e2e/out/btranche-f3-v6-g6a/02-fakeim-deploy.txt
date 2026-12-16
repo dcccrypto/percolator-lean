@@ -1,0 +1,16 @@
+==================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================================
+fluid spoon horse account deliver hollow bargain dwarf major arrive outside lounge
+==================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================================
+solana program close 7MyqffPsomrM69QYvHqhEo2bmNnw8iCoEGhUyjLQ3ZpJ
+==================================================================================
+Program Id: HJnLSnww6RtPx67Uz7AnuLGxb8RtvLMBWMVEEan5eWgb
+
+Signature: 5M23wxnnRc4FL3zFri3QD4k9Puts99Cd5XKzsWqxWGFd9cz3Uub4ztJJ2HQvotskPEwJ154oAUMJNUcBpohzqRCY
+

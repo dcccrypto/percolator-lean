@@ -1,0 +1,84 @@
+{
+ "abi": 6,
+ "tranche": "HeWrNZgyjncosWFaUpCg8iRP7K9i82n7iPhxyUoLgEXQ",
+ "rows": [
+  {
+   "id": "r5-1.no-release-ahead-of-first-deposit",
+   "ok": true,
+   "detail": "OPEN market, uncharged bankrupt short, no staker yet: creator JuniorWithdraw 27.499312 of the 39.999000 Bob was quoted: refused 1084, took 0.000000 (want 1084: un-announced junior never leaves before FINAL)"
+  },
+  {
+   "id": "r5-1.first-staker-protected",
+   "ok": true,
+   "detail": "Bob's staker-path deposit 60 (minJunior 39.999000): LANDED; Core charged 29.000000 -> Bob 59.999000 -> 59.999000 (loss 0.000000; r5 Attacker on v5: 16.499); jv 10.999290"
+  },
+  {
+   "id": "r5-1.cons",
+   "ok": true,
+   "detail": "sv 60.000000 + jv 10.999290 = 70.999290 vs live NAV 70.999290"
+  },
+  {
+   "id": "r5-1.notice-race-refused",
+   "ok": true,
+   "detail": "Bob quoted juniorKept 29.999000; the creator then announces 20 (kept 19.999000): Bob's deposit refused 1085 (want 1085)"
+  },
+  {
+   "id": "r5-1.no-deposit-in-release-window",
+   "ok": true,
+   "detail": "matured notice 20, no real staker, OPEN (dust leg): Bob's deposit while the release is usable: refused 1086 (want 1086); client quote depositsBlocked true"
+  },
+  {
+   "id": "r5-1.release-keeps-kept",
+   "ok": true,
+   "detail": "the creator takes the announced 20 (LANDED, paid 20.000000); kept before 19.999000, after 19.999000; Bob re-quotes and deposits against 19.999000: LANDED"
+  },
+  {
+   "id": "r5-1.locked-once-staker-in",
+   "ok": true,
+   "detail": "Bob is in, the market OPEN: JuniorWithdraw 1: refused 1088"
+  },
+  {
+   "id": "r5-1n.cons",
+   "ok": true,
+   "detail": "sv 60.000000 + jv 19.999000 = 79.999000 vs live NAV 79.999000"
+  },
+  {
+   "id": "r5-1.legacy-17b-refused",
+   "ok": true,
+   "detail": "DepositSenior without the minJunior word (17 B): refused -1 (want refused); with it (25 B): LANDED"
+  },
+  {
+   "id": "r5-2.late-request-out-first",
+   "ok": true,
+   "detail": "notice 6 at 485 (usable from 585 = +100, want +2*exitDelay+2*exitWindow = 100); Bob requests 21 slots later (> exitWindow 10), unlock 546; creator cut at slot 535: refused 1084, took 0.000000; Bob completes LANDED at 547"
+  },
+  {
+   "id": "r5-2.notice-expires",
+   "ok": true,
+   "detail": "inside the window (from 585): JuniorWithdraw 2: LANDED; after slot 635 (= jUnlock + exitDelay + exitWindow), the 4 left on the notice (jPending 4.000000): refused 1084 (want 1084)"
+  },
+  {
+   "id": "r5-2.cons",
+   "ok": true,
+   "detail": "sv 100.000000 + jv 37.999000 = 137.999000 vs live NAV 137.999000"
+  },
+  {
+   "id": "r5-3.quote-shows-live-terms",
+   "ok": true,
+   "detail": "quoteStakerDeposit: problems []; 8 lines; live numbers 5/5, terms 7/7; stakerDeposit ix 25 B, minJunior 39.999000 = kept on chain 39.999000"
+  },
+  {
+   "id": "r5-3.deposit-bound-to-quote",
+   "ok": true,
+   "detail": "old quote (kept 39.999000) after a 5.0 notice: refused 1085 (want 1085); new quote shows \"Announced junior release: 5.000000, usable only from slot 762 to slot 812..\": true; deposit at kept 34.999000: LANDED"
+  },
+  {
+   "id": "r5-3.fails-closed",
+   "ok": true,
+   "detail": "depositSenior without minJunior throws: true; stakerDeposit with a problem quote: true; quote for another cfg: true; quote against a wrong expected IM: [pins.imProg != expected; cfg.imProg != expected] -> throws"
+  }
+ ],
+ "passed": 15,
+ "failed": 0,
+ "summary": "r5-1: 9/9 green; r5-2: 3/3 green; r5-3: 3/3 green"
+}

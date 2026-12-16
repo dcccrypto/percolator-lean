@@ -1,0 +1,51 @@
+[2026-12-14--17-41-21 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
+[2026-12-14--17-41-21 INFO actix_server::builder] starting 5 workers
+[2026-12-14--17-41-21 INFO actix_server::server] Tokio runtime found; starting in existing Tokio runtime
+[2026-12-14--17-41-21 INFO actix_server::server] starting service: "actix-web-service-127.0.0.1:18488", workers: 5, listening on: 127.0.0.1:18488
+[2026-12-14--17-41-21 INFO parity_ws] Listening for new connections on 127.0.0.1:19000.
+[2026-12-14--17-41-21 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+[2026-12-14--17-41-21 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+[2026-12-14--17-41-21 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+[2026-12-14--17-41-36 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:56497.
+[2026-12-14--17-41-37 INFO surfpool::cli::simnet] Account ETCJM5Q64oT7n8r6tUT7gxxqCDnALhYYYNoAtVygowjR not found, creating a new account from default values
+[2026-12-14--17-41-37 INFO surfpool::cli::simnet] Account ETCJM5Q64oT7n8r6tUT7gxxqCDnALhYYYNoAtVygowjR updated.
+[2026-12-14--17-41-39 INFO surfpool::cli::simnet] Account ETCJM5Q64oT7n8r6tUT7gxxqCDnALhYYYNoAtVygowjR updated.
+[2026-12-14--17-41-40 INFO surfpool::cli::simnet] Account CC3z6P6zZkGPMP1BhKsurVdfT6bgxsQFARhmCQ87stzD not found, creating a new account from default values
+[2026-12-14--17-41-40 INFO surfpool::cli::simnet] Account CC3z6P6zZkGPMP1BhKsurVdfT6bgxsQFARhmCQ87stzD updated.
+[2026-12-14--17-41-42 INFO surfpool::cli::simnet] Account CC3z6P6zZkGPMP1BhKsurVdfT6bgxsQFARhmCQ87stzD updated.
+[2026-12-14--17-41-45 INFO surfpool::cli::simnet] Account ETCJM5Q64oT7n8r6tUT7gxxqCDnALhYYYNoAtVygowjR updated.
+[2026-12-14--17-41-46 INFO surfpool::cli::simnet] Account ETCJM5Q64oT7n8r6tUT7gxxqCDnALhYYYNoAtVygowjR updated.
+[2026-12-14--17-41-47 INFO surfpool::cli::simnet] Account ETCJM5Q64oT7n8r6tUT7gxxqCDnALhYYYNoAtVygowjR updated.
+[2026-12-14--17-41-48 INFO surfpool::cli::simnet] Account CC3z6P6zZkGPMP1BhKsurVdfT6bgxsQFARhmCQ87stzD updated.
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x38b
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x38b
+[2026-12-14--17-41-59 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:56631.
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38a
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 2: custom program error: 0x389
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38f
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38f
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38f
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 2: custom program error: 0x390
+[2026-12-14--17-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 2: custom program error: 0x67
+[2026-12-14--17-42-00 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38f
+[2026-12-14--17-42-00 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x391
+[2026-12-14--17-42-00 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x393
+[2026-12-14--17-42-01 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x392
+[2026-12-14--17-42-01 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x395
+[2026-12-14--17-42-02 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x395
+[2026-12-14--17-42-02 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x394
+[2026-12-14--17-42-06 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38d
+[2026-12-14--17-42-06 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x66
+[2026-12-14--17-42-07 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38c
+[2026-12-14--17-42-07 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38c
+[2026-12-14--17-42-07 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38c
+[2026-12-14--17-42-07 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x395
+[2026-12-14--17-42-07 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38c
+[2026-12-14--17-42-07 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38d
+[2026-12-14--17-42-08 INFO actix_server::worker] shutting down idle worker
+[2026-12-14--17-42-08 INFO actix_server::accept] accept thread stopped
+[2026-12-14--17-42-08 INFO actix_server::worker] shutting down idle worker
+[2026-12-14--17-42-08 INFO actix_server::worker] shutting down idle worker
+[2026-12-14--17-42-08 INFO actix_server::worker] shutting down idle worker
+[2026-12-14--17-42-08 INFO actix_server::worker] shutting down idle worker

@@ -1,0 +1,109 @@
+tranche r4 rows (v6 port) ELF_V 6: core 2mVTyPd9NmhVo2ajsJ1Ub17hXNNFdgRUa4mXdLzV1kek PV 4j1jobGUPjYVLocBDGozVFzasJrS4FmH7YtAxTgTDbGi tranche 95pAQdyomytAYvfdYQ8J9YSvgMbc2qURTPe9coE76WKM
+    10:50:03.427 ok C9eV#1 A deposit: junior deposit 400.000000 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0 N 0.000005
+    10:50:03.674 ok C9eV#2 B deposit: senior deposit 600.000000 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000 N 0.000005
+    10:50:03.929 ok C9eV#3 C deposit: senior deposit 600.000000 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1599999000 C 600000000->1200000000 N 0.000005
+ok   K0.loss-junior-first: C9eV#4 loss: vault -40% (-640.000000) sync ok; dV A-399.998000 B-120.000100 C-120.000300; nav 1599999000->959999400 C 1200000000->1200000000 N 0.000005 :: matches the counterfactual oracle
+ok   K0b.senior-impaired: after the loss NAV 959999400 < senior claim 1200000000 (junior wiped)
+ok   K1.impaired-request-no-transfer: C9eV#5 B request: senior request 299999500 shares ; dV A0.000000 B0.000000 C0.000000; nav 959999400->959999400 C 1200000000->1200000000 N 0.000005 :: matches the counterfactual oracle
+ok   K2.impaired-cancel-no-transfer: C9eV#6 B cancel: cancel senior ticket 8z3Yj8 ; dV A0.000000 B0.000000 C0.000000; nav 959999400->959999400 C 1200000000->1200000000 N 0.000005 :: matches the counterfactual oracle
+ok   K2b.impaired-cancel-refused-1006: v6: cancel while impaired landed; B senior shares 599999000 -> 599999000 (exact escrow back, no price)
+ok   K3.recovery-gain: C9eV#7 gain: vault +70% (672.000000) sync ok; dV A424.797918 B123.600094 C123.600300; nav 959999400->1631998980 C 1200000000->1207200000 N 0.000007 :: matches the counterfactual oracle
+ok   K4a.restored-request-no-transfer: C9eV#8 B request: senior request 299999500 shares ; dV A0.000000 B0.000000 C0.000000; nav 1631998980->1631998980 C 1207200000->1207200000 N 0.000007 :: matches the counterfactual oracle
+ok   K4.restored-cancel-no-transfer: C9eV#9 B cancel: cancel senior ticket HEJhCP ; dV A0.000000 B0.000000 C0.000000; nav 1631998980->1631998980 C 1207200000->1207200000 N 0.000007 :: matches the counterfactual oracle
+    10:50:11.434 ok 5Ksc#10 A deposit: junior deposit 400.000000 ; dV A-0.002000 B0.000000 C0.000000 Z0.000000; nav 0->399999000 C 0->0 N 0.000005
+    10:50:11.684 ok 5Ksc#11 B deposit: senior deposit 600.000000 ; dV A0.000000 B-0.001000 C0.000000 Z0.000000; nav 399999000->999999000 C 0->600000000 N 0.000005
+    10:50:11.924 ok 5Ksc#12 C deposit: senior deposit 600.000000 ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 999999000->1599999000 C 600000000->1200000000 N 0.000005
+ok   J1.request-no-transfer: 5Ksc#13 B request: senior request 299999500 shares ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 1599999000->1599999000 C 1200000000->1200000000 N 0.000005 :: matches the counterfactual oracle
+ok   J2.gain-pro-rata: 5Ksc#14 gain: vault +10% (160.000000) sync ok; dV A123.999590 B17.999970 C18.000000 Z0.000000; nav 1599999000->1759998900 C 1200000000->1236000000 N 0.000007 :: matches the counterfactual oracle
+ok   J3.jit-senior-deposit-no-transfer: 5Ksc#15 Z deposit: senior deposit 300.000000 ; dV A0.000000 B0.000000 C0.000000 Z-0.000002; nav 1759998900->2059998899 C 1236000000->1535999999 N 0.000007 :: matches the counterfactual oracle
+ok   J4.launch-no-transfer: 5Ksc#16 launch: launch (pendS 299999500 pendJ 0 tktPv 0) ; dV A0.000001 B-0.000001 C0.000000 Z0.000000; nav 2059998899->1750999415 C 1535999999->1227000514 N 0.000007 :: matches the counterfactual oracle
+ok   J5.complete-no-transfer: 5Ksc#17 B complete: owner completes 280908622 PV sh: paid 308999484, PV payout 308999484, live 308999484, forfeit 0, launch value 308999485 ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 1750999415->1750999415 C 1227000514->1227000514 N 0.000007 :: matches the counterfactual oracle
+ok   X1.owner-paid-exact-pv-payout: paid 308999484 == PV payout 308999484 (live 308999484)
+ok   J6.sync-after-no-transfer: 5Ksc#18 sync: sync ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 1750999415->1750999415 C 1227000514->1227000514 N 0.000007 :: matches the counterfactual oracle
+    10:50:21.184 ok 6nQB#19 A deposit: junior deposit 400.000000 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0 N 0.000005
+    10:50:21.424 ok 6nQB#20 B deposit: senior deposit 600.000000 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000 N 0.000005
+    10:50:21.676 ok 6nQB#21 C deposit: senior deposit 600.000000 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1599999000 C 600000000->1200000000 N 0.000005
+ok   Y1.request-no-transfer: 6nQB#22 B request: senior request 199999666 shares ; dV A0.000000 B0.000000 C0.000000; nav 1599999000->1599999000 C 1200000000->1200000000 N 0.000005 :: matches the counterfactual oracle
+ok   Y2.unsynced-gain: 6nQB#23 gain: vault +8% (128.000000) sync not run; dV A99.199672 B14.399976 C14.400000; nav 1599999000->1727998920 C 1200000000->1228800000 N 0.000007 :: matches the counterfactual oracle
+ok   Y2b.gain-above-high-water: the synced claim 1228800000 > stored 1200000000: a bump is pending (NAV 1727998920 > hw 1599999000)
+ok   Y3.cancel-after-unsynced-gain-no-transfer: 6nQB#24 B cancel: cancel senior ticket 2Bg8ct ; dV A0.000000 B0.000000 C0.000000; nav 1727998920->1727998920 C 1228800000->1228800000 N 0.000007 :: matches the counterfactual oracle
+ok   Y3b.cancel-after-unsynced-gain-landed: cancel after an unsynced gain landed
+    10:50:27.934 ok HMQN#25 A deposit: junior deposit 400.000000 ; dV A-0.002000 B0.000000 D0.000000 E0.000000; nav 0->399999000 C 0->0 N 0.000005
+    10:50:28.180 ok HMQN#26 B deposit: senior deposit 600.000000 ; dV A0.000000 B-0.001000 D0.000000 E0.000000; nav 399999000->999999000 C 0->600000000 N 0.000005
+    10:50:28.433 ok HMQN#27 D deposit: junior deposit 300.000000 ; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 999999000->1299999000 C 600000000->600000000 N 0.000005
+ok   M1.junior-request-no-transfer: HMQN#28 D request: junior request 300000000 shares ; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 1299999000->1299999000 C 600000000->600000000 N 0.000005 :: matches the counterfactual oracle
+ok   M2.launch-no-transfer: HMQN#29 launch: launch (pendS 0 pendJ 300000000 tktPv 0) ; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 1299999000->999999000 C 600000000->600000000 N 0.000005 :: matches the counterfactual oracle
+ok   M3.gain-during-batch: HMQN#30 gain: vault +10% (130.000000) sync ok; dV A106.599603 B23.399961 D0.000000 E0.000000; nav 999999000->1129998870 C 600000000->623400000 N 0.000007 :: matches the counterfactual oracle
+ok   M4.mid-batch-junior-deposit-no-transfer: HMQN#31 E deposit: junior deposit 300.000000 ; dV A0.000005 B0.000000 D0.000000 E0.000001; nav 1129998870->1429998876 C 623400000->623400000 N 0.000007 :: matches the counterfactual oracle
+ok   M5.complete-no-transfer: HMQN#32 D complete: stranger completes 300000000 PV sh: paid 300000000, PV payout 300000000, live 330000000, forfeit 30000000, launch value 300000000 ; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 1429998876->1429998876 C 623400000->623400000 N 0.000007 :: matches the counterfactual oracle
+ok   X2.stranger-paid-exact-at-cap: stranger completes in full at the snapshot cap: paid 300000000 == PV payout 300000000 < live 330000000 (forfeit 30000000)
+ok   M6.mid-batch-depositor-paid-no-forfeit: E's value (cash + shares) 5000.000000 -> 5000.000001 across the deposit and the batch completion (E paid nothing for D's forfeit and took none of it)
+    10:50:36.932 ok 7E3V#33 A deposit: junior deposit 400.000000 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0 N 0.000005
+    10:50:37.184 ok 7E3V#34 B deposit: senior deposit 600.000000 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000 N 0.000005
+    10:50:37.424 ok 7E3V#35 C deposit: senior deposit 400.000000 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1399999000 C 600000000->1000000000 N 0.000005
+ok   G0.request-no-transfer: 7E3V#36 B request: senior request 199999666 shares ; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1399999000 C 1000000000->1000000000 N 0.000005 :: matches the counterfactual oracle
+ok   G1.launch-outside-window-no-transfer: 7E3V#37 launch-refused: launch (pendS 199999666 pendJ 0 tktPv 0) 1107; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1399999000 C 1000000000->1000000000 N 0.000005 :: matches the counterfactual oracle
+ok   G1b.launch-outside-window-refused-1107: [Sync(spot), LaunchBatch] at slot % 16 >= 8: refused 1107 (want 1107)
+ok   G2.launch-in-window: 7E3V#38 launch: launch (pendS 199999666 pendJ 0 tktPv 0) ; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1199999334 C 1000000000->800000334 N 0.000005 :: matches the counterfactual oracle
+ok   G2b.batch-queues-only-ticket-shares: PV pending 199999666 == the launched tickets' PV shares 199999666 (receipt 1399999000, pvQueued 199999666, escrow left 0): the classes' own PV shares are never queued
+ok   N1.cancel-queued-no-transfer: 7E3V#39 B cancel-refused: cancel senior ticket 2csrkY 1108; dV A0.000000 B0.000000 C0.000000; nav 1199999334->1199999334 C 800000334->800000334 N 0.000005 :: matches the counterfactual oracle
+ok   N1b.cancel-queued-refused-1108: cancel of a ticket queued in the open batch: refused 1108 (want 1108)
+ok   S0.dip-after-launch: 7E3V#40 loss: vault -5% (-70.000000) sync ok; dV A-59.999817 B-9.999983 C0.000000; nav 1199999334->1139999367 C 800000334->800000334 N 0.000005 :: matches the counterfactual oracle
+ok   S1.stranger-below-cap-no-transfer: 7E3V#41 B complete-refused: stranger completes 199999666 PV sh: paid 0, PV payout 189999682, live 189999682, forfeit 189999682, launch value 199999666 MissingRequiredSignature; dV A0.000000 B0.000000 C0.000000; nav 1139999367->1139999367 C 800000334->800000334 N 0.000005 :: matches the counterfactual oracle
+ok   S1b.stranger-below-cap-refused: stranger completes below the snapshot cap (live 189999682 < cap): refused (MissingRequiredSignature)
+ok   S2.owner-completes-no-transfer: 7E3V#42 B complete: owner completes 199999666 PV sh: paid 189999682, PV payout 189999682, live 189999682, forfeit 0, launch value 199999666 ; dV A0.000000 B-0.000001 C0.000000; nav 1139999367->1139999367 C 800000334->800000334 N 0.000005 :: matches the counterfactual oracle
+ok   X3.owner-paid-exact-below-cap: owner completes in the dip: paid 189999682 == PV payout 189999682 (live 189999682)
+    10:50:48.929 ok EWhy#43 A deposit: junior deposit 400.000000 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0 N 0.000005
+    10:50:49.182 ok EWhy#44 B deposit: senior deposit 600.000000 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000 N 0.000005
+    10:50:49.429 ok EWhy#45 C deposit: senior deposit 400.000000 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1399999000 C 600000000->1000000000 N 0.000005
+ok   L0.request-no-transfer: EWhy#46 B request: senior request 199999666 shares ; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1399999000 C 1000000000->1000000000 N 0.000005 :: matches the counterfactual oracle
+ok   L0c.second-request-no-transfer: EWhy#47 C request: senior request 133333333 shares ; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1399999000 C 1000000000->1000000000 N 0.000005 :: matches the counterfactual oracle
+ok   L1.dip-before-launch: EWhy#48 loss: vault -6% (-84.000000) sync ok; dV A-83.999730 B0.000000 C0.000000; nav 1399999000->1315999060 C 1000000000->1000000000 N 0.000005 :: matches the counterfactual oracle
+ok   L2.launch-in-the-dip: EWhy#49 launch: launch (pendS 333332999 pendJ 0 tktPv 0) ; dV A0.000000 B-0.000001 C-0.000000; nav 1315999060->982666061 C 1000000000->666667001 N 0.000005 :: matches the counterfactual oracle
+ok   L3.recovery-during-batch: EWhy#50 gain: vault +12% (157.920000) sync ok; dV A144.059491 B8.315981 C5.543996; nav 982666061->1140585910 C 666667001->680526999 N 0.000007 :: matches the counterfactual oracle
+ok   L4.stranger-below-request-value-no-transfer: EWhy#51 B complete: stranger completes 212765601 PV sh: paid 199999664, PV payout 199999664, live 223999624, forfeit 23999960, launch value 199999666 ; dV A0.000000 B-0.000001 C0.000001; nav 1140585910->1140585910 C 680526999->680526999 N 0.000007 :: matches the counterfactual oracle
+ok   L4b.stranger-below-request-value-refused: v6c (earn-tranche.md:126): a stranger pays only PV's snapshot cap: completes, paid 199999664 == PV payout 199999664 <= live 223999624, and >= launch value 199999666 - one PV share - 3 (no outsider settles a ticket below its launch value)
+ok   L5.batch-expires-ticket-back-to-live: EWhy#52 close-refused: close (eligible 1, pend 141843972, forfeits true) 1115; dV A0.000000 B0.000000 C0.000000; nav 1140585910->1140585910 C 680526999->680526999 N 0.000007 :: matches the counterfactual oracle
+ok   L5a.expiry-close-refused-while-queue-forfeits: v6c (earn-tranche.md:127): CloseBatch at expiry with the unpaid ticket's PV payout above the snapshot cap: refused 1115 (want 1115); exitCap 133333334, pending 141843972, live 152200711
+ok   L5c.stranger-pays-forfeiting-ticket-at-cap-no-transfer: EWhy#53 C complete: stranger completes 141843972 PV sh: paid 133333334, PV payout 133333334, live 152200711, forfeit 18867377, launch value 133333333 ; dV A0.000000 B0.000000 C0.000000; nav 1140585910->1140585910 C 680526999->680526999 N 0.000007 :: matches the counterfactual oracle
+ok   L5d.forfeiting-ticket-paid-cap-at-least-launch-value: stranger pays C at the cap: paid 133333334 == PV payout 133333334 <= live 152200711, >= launch value 133333333 - one PV share - 3
+ok   L5e.close-after-queue-paid-no-transfer: EWhy#54 close: close (eligible 0, pend 0, forfeits false) ; dV A0.000000 B0.000000 C0.000000; nav 1140585910->1140585910 C 680526999->680526999 N 0.000007 :: matches the counterfactual oracle
+ok   L5b.expired-batch-closed: close after the queue is paid landed; pending 0; value moved by the close 0.000000 USDC (bound 1 atom)
+ok   L6a.third-request-no-transfer: EWhy#55 C request: senior request 88888889 shares ; dV A0.000000 B0.000000 C-0.000000; nav 1140585910->1140585910 C 680526999->680526999 N 0.000007 :: matches the counterfactual oracle
+ok   L6b.launch: EWhy#56 launch: launch (pendS 88888889 pendJ 0 tktPv 0) ; dV A0.000001 B0.000001 C-0.000002; nav 1140585910->1049849024 C 680526999->589790112 N 0.000007 :: matches the counterfactual oracle
+ok   L6c.dip-during-batch: EWhy#57 loss: vault -8% (-91.246960) sync ok; dV A-83.987711 B0.000000 C-7.258950; nav 1049849024->965861103 C 589790112->589790112 N 0.000007 :: matches the counterfactual oracle
+ok   L6d.expiry-close-in-dip-ticket-rides-next-batch: EWhy#58 close: close (eligible 1, pend 83163733, forfeits false) ; dV A-0.000001 B0.000000 C0.000000; nav 965861103->965861102 C 589790112->589790112 N 0.000007 :: matches the counterfactual oracle
+ok   L6e.expiry-close-in-dip-lands: no forfeit in a dip: CloseBatch landed; pending 0; value moved 0.000000 USDC (bound 1 atom)
+    10:50:58.680 ok EWhy#59 C materialize: materialize senior ticket ; dV A0.000000 B0.000000 C0.000000; nav 965861102->965861102 C 589790112->589790112 N 0.000007
+ok   L6.relaunch: EWhy#60 launch: launch (pendS 0 pendJ 0 tktPv 83163733) ; dV A0.000001 B0.000000 C-0.000001; nav 965861102->965861103 C 589790112->589790112 N 0.000007 :: matches the counterfactual oracle
+ok   L7.stranger-at-new-snapshot-no-transfer: EWhy#61 C complete: stranger completes 83163733 PV sh: paid 83477935, PV payout 83477935, live 83477935, forfeit 0, launch value 90736887 ; dV A0.000000 B0.000000 C0.000000; nav 965861103->965861103 C 589790112->589790112 N 0.000007 :: matches the counterfactual oracle
+ok   L7b.rolled-ticket-paid-at-least-request-value: next batch: stranger completes, paid 83477935 == PV payout 83477935 (live 83477935) >= launch value 90736887 x dip 1049340042/1140587002 = 83477936 - one PV share - 3
+    10:51:05.180 ok 4qfm#62 A deposit: junior deposit 400.000000 ; dV A-0.002000 B0.000000 D0.000000; nav 0->399999000 C 0->0 N 0.000005
+    10:51:05.432 ok 4qfm#63 B deposit: senior deposit 600.000000 ; dV A0.000000 B-0.001000 D0.000000; nav 399999000->999999000 C 0->600000000 N 0.000005
+    10:51:05.682 ok 4qfm#64 D deposit: senior deposit 1.000000 ; dV A0.000000 B0.000000 D0.000000; nav 999999000->1000999000 C 600000000->601000000 N 0.000005
+ok   DFs0.loss-pv-share-below-one-atom: 4qfm#65 loss: vault -10% (-100.100000) sync ok; dV A-100.099650 B0.000000 D0.000000; nav 1000999000->900899100 C 601000000->601000000 N 0.000005 :: matches the counterfactual oracle
+ok   DFs1.dust-request-no-transfer: 4qfm#66 D request: senior request 1 shares ; dV A0.000000 B0.000000 D0.000000; nav 900899100->900899100 C 601000000->601000000 N 0.000005 :: matches the counterfactual oracle
+ok   DFs2.dust-launch-no-transfer: 4qfm#67 launch: launch (pendS 1 pendJ 0 tktPv 0) ; dV A0.000000 B0.000000 D-0.000001; nav 900899100->900899099 C 601000000->600999999 N 0.000005 :: matches the counterfactual oracle
+ok   DFpre.dust-ticket-capLim-0: launch landed: queue 1 PV shares, exitCap 0 (want 0), PV price 900900000/1001000000 < 1 atom per share
+ok   DFs3.gain-live-above-snapshot: 4qfm#68 gain: vault +12% (108.108000) sync ok; dV A106.665226 B1.439997 D0.002400; nav 900899099->1009006991 C 600999999->602442398 N 0.000007 :: matches the counterfactual oracle
+ok   DFpre.queue-forfeits: after the gain: live 1 > exitCap 0 (CloseBatch's 1115 condition)
+ok   DFs4.stranger-burns-dust-ticket-no-transfer: 4qfm#69 D complete: stranger completes 1 PV sh: paid 0, PV payout 0, live 1, forfeit 1, launch value 1 ; dV A0.000000 B0.000000 D0.000000; nav 1009006991->1009006991 C 602442398->602442398 N 0.000007 :: matches the counterfactual oracle
+ok   DF1.stranger-burns-dust-ticket-for-0: stranger completes the whole dust ticket: landed (v6c: 1016); paid 0 (want 0), ticket closed, PV pend 1 -> 0
+ok   DFs5.other-holder-request-no-transfer: 4qfm#70 B request: senior request 149999750 shares ; dV A0.000000 B0.000000 D0.000000; nav 1009006991->1009006991 C 602442398->602442398 N 0.000007 :: matches the counterfactual oracle
+ok   DFs6.close-no-transfer: 4qfm#71 close: close (eligible 0, pend 0, forfeits false) ; dV A0.000000 B0.000000 D0.000000; nav 1009006991->1009006991 C 602442398->602442398 N 0.000007 :: matches the counterfactual oracle
+ok   DF2.close-lands-after-dust-burn: CloseBatch landed (v6c: 1115); batchActive 0
+ok   DFs7.other-holder-launch-no-transfer: 4qfm#72 launch: launch (pendS 149999750 pendJ 0 tktPv 0) ; dV A0.000001 B-0.000001 D0.000000; nav 1009006991->858647243 C 602442398->452082649 N 0.000007 :: matches the counterfactual oracle
+ok   DF3.other-holder-launch-lands: B's exit launch landed (v6c: 1010); pendS 149999750 -> 0
+ok   DF4.dust-resolution-moves-nobody: burn ok, close ok, launch ok; value change from before the burn to after the close: A 0.000000 B 0.000000 D 0.000000 USDC (bound 1 atom)
+    10:51:14.180 ok CbpJ#73 A deposit: junior deposit 400.000000 ; dV A-0.002000 B0.000000; nav 0->399999000 C 0->0 N 0.000005
+    10:51:14.463 ok CbpJ#74 B deposit: senior deposit 600.000000 ; dV A0.000000 B-0.001000; nav 399999000->999999000 C 0->600000000 N 0.000005
+ok   Z1.delay0-request-no-transfer: CbpJ#75 B request: senior request 149999750 shares ; dV A0.000000 B0.000000; nav 999999000->999999000 C 600000000->600000000 N 0.000005 :: matches the counterfactual oracle
+ok   Z2.delay0-launch: CbpJ#76 launch: launch (pendS 149999750 pendJ 0 tktPv 0) ; dV A0.000000 B0.000000; nav 999999000->849999250 C 600000000->450000250 N 0.000005 :: matches the counterfactual oracle
+ok   Z3.delay0-stranger-no-transfer: CbpJ#77 B complete-refused: stranger completes 149999750 PV sh: paid 0, PV payout 149999750, live 149999750, forfeit 149999750, launch value 149999750 MissingRequiredSignature; dV A0.000000 B0.000000; nav 849999250->849999250 C 450000250->450000250 N 0.000005 :: matches the counterfactual oracle
+ok   Z3b.delay0-stranger-refused: PV delay 0 (no snapshot cap): stranger refused (MissingRequiredSignature)
+ok   Z4.delay0-owner-completes-no-transfer: CbpJ#78 B complete: owner completes 149999750 PV sh: paid 149999750, PV payout 149999750, live 149999750, forfeit 0, launch value 149999750 ; dV A0.000000 B0.000000; nav 849999250->849999250 C 450000250->450000250 N 0.000005 :: matches the counterfactual oracle
+ok   Z4b.delay0-paid-live-exact: paid 149999750 == live 149999750 (PV delay 0 pays live)
+ok   R4.no-transfer-all-steps: 78 checked steps, 0 with a deviation from the counterfactual oracle; max |err| per kind (USDC) {"deposit:first-into-empty-class":"0.002000","deposit":"0.000005","loss:model":"0.000000","request":"0.000000","cancel":"0.000000","gain:model":"0.000000","launch":"0.000002","complete":"0.000001","sync":"0.000000","launch:refused":"0.000000","cancel:refused":"0.000000","complete:refused":"0.000000","close:refused":"0.000000","close:model":"0.000000","materialize":"0.000000"}; max N 0.000007
+    10:51:17.124 landed {"deposit":25,"loss":5,"request":12,"cancel":3,"gain":6,"launch":9,"complete":8,"sync":1,"close":3,"materialize":1} refused {"launch":1,"cancel":1,"complete":2,"close":1} forfeits (atoms) 30000000,23999960,18867377,1 disclosed close transfers (USDC) ; sensitivity {"gains":5,"byValue":{"dropped":5,"doubled":5},"byClaim":{"dropped":5,"doubled":5,"minus1":5,"plus1":5}}
+
+ELF_V 6: 81 ok, 0 failed

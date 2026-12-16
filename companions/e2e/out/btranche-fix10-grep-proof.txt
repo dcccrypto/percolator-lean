@@ -1,0 +1,117 @@
+files scanned: 45
+  Companions/BufferTranche.lean
+  Companions/BufferTrancheRefine.lean
+  Companions/BufferTrancheVerify.lean
+  build-btranche.sh
+  ci/btranche-elf-hashes.txt
+  ci/btranche-evidence.txt
+  ci/check-btranche-elf.sh
+  client/btranche-v3.ts
+  client/btranche.ts
+  docs/btranche-design.md
+  e2e/btranche-client-unit.ts
+  e2e/btranche-e2e.ts
+  e2e/btranche-findings-e2e.ts
+  e2e/btranche-findings2-e2e.ts
+  e2e/btranche-findings3-e2e.ts
+  e2e/btranche-findings4-e2e.ts
+  e2e/btranche-findings5-e2e.ts
+  e2e/btranche-findings6-e2e.ts
+  e2e/btranche-findings7-e2e.ts
+  e2e/btranche-findings8-e2e.ts
+  e2e/btranche-world.ts
+  e2e/e2e-btranche.sh
+  e2e/out/btranche-fix10-CLAIMS.tsv
+  e2e/run-btranche-findings.sh
+  e2e/run-btranche-red-v3.sh
+  e2e/run-btranche-red-v4.sh
+  e2e/run-btranche-red-v5.sh
+  e2e/run-btranche-red-v6.sh
+  e2e/run-btranche-red.sh
+  e2e/run-btranche-v3.sh
+  e2e/run-btranche-v4.sh
+  e2e/run-btranche-v5.sh
+  e2e/run-btranche-v6-l10.sh
+  e2e/run-btranche-v6.sh
+  make-variants-btranche-r10.sh
+  make-variants-btranche-r12.sh
+  make-variants-btranche-r8.sh
+  make-variants-btranche-r9.sh
+  make-variants-btranche-v2.sh
+  make-variants-btranche-v3.sh
+  make-variants-btranche-v4.sh
+  make-variants-btranche-v5.sh
+  make-variants-btranche-v6.sh
+  make-variants-btranche-v6r7.sh
+  make-variants-btranche.sh
+
+## EXIT-LIVENESS key words: every hit
+Companions/BufferTranche.lean:57:  claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`). What can still refuse a completion is written in ONE place:
+Companions/BufferTranche.lean:58:  docs/btranche-design.md section 8.1 (EXIT-LIVENESS). This header makes no liveness promise of its own.
+Companions/BufferTranche.lean:99:    M2 re-created on the free canonical pool with the record's oracle PDA) and BT18c its dex conjunct (M2 on a fresh dex numbered up to
+Companions/BufferTranche.lean:1805:    (`exit_before_charge_bound`, the disclosed residual). v5: no strict mode; CompleteExit reads `liveNav` only, never `marketGate`. What can still refuse a completi
+client/btranche.ts:12: * refuses the 17 B form). THE RULES (junior release, exit liveness) are written in ONE place, docs/btranche-design.md section 7.1
+client/btranche.ts:13: * (JUNIOR-RELEASE) and section 8.1 (EXIT-LIVENESS); this file restates none of them. THE STAKER PATH is `quoteStakerDeposit` ->
+client/btranche.ts:145:/** v5: CompleteExit reads no market gate (v4 strict cfgs refused it with 1089 while the market was OPEN). What can still refuse a completion: docs/btranche-design.md section 8.
+client/btranche.ts:301:      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. This text does not promise that a completion cannot fail; what can make it fail is
+client/btranche.ts:303:        ? `WARNING v4 strict cfg: your exit completes only when the market is flat or resolved; one open position (anyone's) can block it indefinitely.`
+client/btranche.ts:370:  if (cfg.exitMode !== 0n) problems.push("strict exitMode (v4 only): one open position can block every staker exit indefinitely");
+docs/btranche-design.md:10:instead of restating them: JUNIOR-RELEASE (section 7.1) and EXIT-LIVENESS with FRESH-DEX RE-CREATE (section 8.1). Sections 1-7 are the per-version
+docs/btranche-design.md:32:"exits are live", "bounded transaction" and "nobody exits ahead of an uncharged loss", at most two can hold at once for an
+docs/btranche-design.md:85:  - R4: staker exit liveness in live mode (what can still refuse a completion: section 8.1, EXIT-LIVENESS). The junior waits for final or
+docs/btranche-design.md:295:  - BT18c (r13): as BT18b, but M2 on a fresh dex numbered up to the recorded marketId: only the dex differs. Refused badRecord; mutant
+docs/btranche-design.md:308:  The deposit side is that row; the withdraw side (WithdrawBuffer's dex check, VaultOps.lean:220) is a code read with no row (see EXIT-LIVENESS X3).
+docs/btranche-design.md:309:- **EXIT-LIVENESS (canonical statement; the ONLY place this guarantee is written. Every other file points here and restates nothing).**
+e2e/btranche-findings3-e2e.ts:212:/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
+e2e/btranche-findings4-e2e.ts:198:/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
+e2e/btranche-findings5-e2e.ts:195:/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
+e2e/btranche-findings6-e2e.ts:190:/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
+e2e/btranche-findings7-e2e.ts:192:/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
+e2e/btranche-findings8-e2e.ts:22: *   BT18c [RED on 269bf314] (r13, dex conjunct) as BT18b, but M2 on a FRESH dex numbered up to M1's marketId: only the dex differs:
+e2e/btranche-findings8-e2e.ts:34: *         market; M1 closed; M2 at the same address on a FRESH dex numbered up to M1's marketId, bufferAuth = the tranche's pool, the
+e2e/btranche-findings8-e2e.ts:224:/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
+e2e/btranche-findings8-e2e.ts:453:    { // BT18c (r13, council r7 note 3: a dex-conjunct row): as BT18b, but M2 is created on a FRESH dex whose counter is moved up to M1's marketId,
+e2e/btranche-findings8-e2e.ts:471:        `M1 (marketId ${k18c.marketId}, non-canonical pool bump ${x18c.bufBump}) closed (${k18c.e ?? "ok"}); fresh dex ${de ?? "ok"} + ${filler} filler markets ${fill
+e2e/btranche-findings8-e2e.ts:472:    { // ATK8: after InitTranche, M1 closed; M2 at the same address on a FRESH dex numbered up to M1's marketId, bufferAuth = the tranche's own pool, oracleAuth = rec
+e2e/btranche-findings8-e2e.ts:491:      console.log(`ATK8 detail: InitTranche ${it8 ?? "ok"} p0 ${JSON.stringify(t8p0)}; M1 id ${k8.marketId} killed ${k8.e ?? "ok"} gone ${k8.gone}; fresh dex ${de ?? 
+e2e/out/btranche-fix10-CLAIMS.tsv:2:F10-1	design 8.1 EXIT-LIVENESS; BufferTranche.lean:57-58, :1805; client btranche.ts:145, :301	No market gate, oracle state, open position or sweep refuses CompleteE
+make-variants-btranche-r12.sh:5:#  Bt12VnIdNoDex     verifiedNow from launcher mutant IdNoDex (no dex conjunct)              -> BT18c (r13: fresh dex, same marketId, canonical pool: LANDS)
+
+## JUNIOR-RELEASE key words: every hit
+Companions/BufferTranche.lean:225:/-- **THEOREM 5 (`settle_gain_monotone`)**: a gain never lowers either class. -/
+Companions/BufferTranche.lean:610:/-- **THEOREM 32 (`release_keeps_kept`, v6, council r5 VETO)**: every junior release on a market that is not FINAL takes at most the
+Companions/BufferTranche.lean:1073:    that is not FINAL needs a notice covering it (`amount <= jPending`) that has matured (`now >= jUnlock`) and has not expired
+Companions/BufferTranche.lean:1606:    can take, and why it cannot lower that amount: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). No deposit lands while an announced
+docs/btranche-design.md:223:- Withdraw side: on any market that is not FINAL, every release, real stakers or not, takes only `amount <= jPending` from a notice
+docs/btranche-design.md:302:  tranche. There is no value path for it: BufferTranche passes its pinned dex to Core, which requires it to be the market's dex on
+e2e/out/btranche-fix10-CLAIMS.tsv:8:F10-7	design 8.1 FRESH-DEX RE-CREATE	After InitTranche a re-create on another dex up to the same marketId reads live; the deposit side has no value path	ROW	btranch
+
+## hits that are NOT a pointer (no 'docs/btranche-design.md section' / EXIT-LIVENESS / JUNIOR-RELEASE / FRESH-DEX on the line) and NOT in the canonical design blocks
+Companions/BufferTranche.lean:57:  claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`). What can still refuse a completion is written in ONE place:
+Companions/BufferTranche.lean:99:    M2 re-created on the free canonical pool with the record's oracle PDA) and BT18c its dex conjunct (M2 on a fresh dex numbered up to
+Companions/BufferTranche.lean:225:/-- **THEOREM 5 (`settle_gain_monotone`)**: a gain never lowers either class. -/
+Companions/BufferTranche.lean:610:/-- **THEOREM 32 (`release_keeps_kept`, v6, council r5 VETO)**: every junior release on a market that is not FINAL takes at most the
+Companions/BufferTranche.lean:1073:    that is not FINAL needs a notice covering it (`amount <= jPending`) that has matured (`now >= jUnlock`) and has not expired
+client/btranche.ts:303:        ? `WARNING v4 strict cfg: your exit completes only when the market is flat or resolved; one open position (anyone's) can block it indefinitely.`
+client/btranche.ts:370:  if (cfg.exitMode !== 0n) problems.push("strict exitMode (v4 only): one open position can block every staker exit indefinitely");
+docs/btranche-design.md:32:"exits are live", "bounded transaction" and "nobody exits ahead of an uncharged loss", at most two can hold at once for an
+docs/btranche-design.md:223:- Withdraw side: on any market that is not FINAL, every release, real stakers or not, takes only `amount <= jPending` from a notice
+docs/btranche-design.md:295:  - BT18c (r13): as BT18b, but M2 on a fresh dex numbered up to the recorded marketId: only the dex differs. Refused badRecord; mutant
+e2e/btranche-findings8-e2e.ts:22: *   BT18c [RED on 269bf314] (r13, dex conjunct) as BT18b, but M2 on a FRESH dex numbered up to M1's marketId: only the dex differs:
+e2e/btranche-findings8-e2e.ts:34: *         market; M1 closed; M2 at the same address on a FRESH dex numbered up to M1's marketId, bufferAuth = the tranche's pool, the
+e2e/btranche-findings8-e2e.ts:453:    { // BT18c (r13, council r7 note 3: a dex-conjunct row): as BT18b, but M2 is created on a FRESH dex whose counter is moved up to M1's marketId,
+e2e/btranche-findings8-e2e.ts:471:        `M1 (marketId ${k18c.marketId}, non-canonical pool bump ${x18c.bufBump}) closed (${k18c.e ?? "ok"}); fresh dex ${de ?? "ok"} + ${filler} filler markets ${fill
+e2e/btranche-findings8-e2e.ts:472:    { // ATK8: after InitTranche, M1 closed; M2 at the same address on a FRESH dex numbered up to M1's marketId, bufferAuth = the tranche's own pool, oracleAuth = rec
+e2e/btranche-findings8-e2e.ts:491:      console.log(`ATK8 detail: InitTranche ${it8 ?? "ok"} p0 ${JSON.stringify(t8p0)}; M1 id ${k8.marketId} killed ${k8.e ?? "ok"} gone ${k8.gone}; fresh dex ${de ?? 
+make-variants-btranche-r12.sh:5:#  Bt12VnIdNoDex     verifiedNow from launcher mutant IdNoDex (no dex conjunct)              -> BT18c (r13: fresh dex, same marketId, canonical pool: LANDS)
+
+## classification of the 17 residual hits above (none restates a guarantee; the canonical blocks are docs/btranche-design.md section 7.1 JUNIOR-RELEASE and 8.1 EXIT-LIVENESS / FRESH-DEX RE-CREATE)
+- BufferTranche.lean:57            the first half of the pointer sentence (the pointer, "docs/btranche-design.md section 8.1 (EXIT-LIVENESS)", is on :58)
+- BufferTranche.lean:99, design:295, e2e/btranche-findings8-e2e.ts:22, :34, :453, :471, :472, :491, make-variants-btranche-r12.sh:5
+                                   describe what a row does ("M2 on a FRESH dex numbered up to M1's marketId"): the scenario the test builds, not a promise
+- BufferTranche.lean:225           THEOREM 5 `settle_gain_monotone` ("a gain never lowers either class"): a ledger theorem, unrelated to the two guarantees
+- BufferTranche.lean:610           THEOREM 32 `release_keeps_kept`: the docstring of a kernel-checked theorem, scoped to "a market that is not FINAL"
+- BufferTranche.lean:1073          docstring of the `requireNotice` helper: what the helper checks, scoped to "a market that is not FINAL"
+- client/btranche.ts:303, :370     the v4 strict-mode warning and `verifyTranche` problem for exitMode != 0: true for a v4 cfg (the mode v5 removed); verifyTranche accepts only v6
+- design:32                        section 1 (the v4 requirement list: "exits are live" is a requirement name there)
+- design:223                       the 7.1 decision-record bullet (the fix as it was made in v6); design line 6-11 says the canonical block wins over any record sentence

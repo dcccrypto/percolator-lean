@@ -1,0 +1,16 @@
+===================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================================
+struggle cart chief meadow venture mystery require height club isolate dress divide
+===================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================================
+solana program close hx5noqWN6yYu1JsydjK6Fh4NnvheQX4e4kYdgFdMAfU
+===================================================================================
+Program Id: DjbyFsyd3B6Cqgge45QBg6tBksNj8vW2S9rxedMooR52
+
+Signature: 31L8c6vxgZwxAwhYm7G4qmU7z3CzAUJZ2ncFXSNbiFFHnv5FhmD66w2o7iURhoHi2NuQeSaHwgSmVJ44zfzb9rYW
+

@@ -1,0 +1,56 @@
+Dec 14 18:49:19.474 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 14 18:49:19.480 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 14 18:49:19.543 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 14 18:49:19.543 [32mINFO[0m Continuing with simnet startup...
+Dec 14 18:49:19.543 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 14 18:49:19.543 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 14 18:49:19.543 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 14 18:49:35.511 [32mINFO[0m Account HVeAQSX95aKvfPVkTcD1dakaFiSfiyH6Eg8gRRJhUr8h not found, creating a new account from default values
+Dec 14 18:49:35.511 [32mINFO[0m Account HVeAQSX95aKvfPVkTcD1dakaFiSfiyH6Eg8gRRJhUr8h updated.
+Dec 14 18:49:38.087 [32mINFO[0m Account HVeAQSX95aKvfPVkTcD1dakaFiSfiyH6Eg8gRRJhUr8h updated.
+Dec 14 18:49:38.597 [32mINFO[0m Account 46LHFhQkyZC8oZmroWkGbfKS1VpxH6XYcdUU2iWDngy9 not found, creating a new account from default values
+Dec 14 18:49:38.597 [32mINFO[0m Account 46LHFhQkyZC8oZmroWkGbfKS1VpxH6XYcdUU2iWDngy9 updated.
+Dec 14 18:49:41.175 [32mINFO[0m Account 46LHFhQkyZC8oZmroWkGbfKS1VpxH6XYcdUU2iWDngy9 updated.
+Dec 14 18:49:43.745 [32mINFO[0m Account HVeAQSX95aKvfPVkTcD1dakaFiSfiyH6Eg8gRRJhUr8h updated.
+Dec 14 18:49:44.779 [32mINFO[0m Account HVeAQSX95aKvfPVkTcD1dakaFiSfiyH6Eg8gRRJhUr8h updated.
+Dec 14 18:49:45.821 [32mINFO[0m Account HVeAQSX95aKvfPVkTcD1dakaFiSfiyH6Eg8gRRJhUr8h updated.
+Dec 14 18:49:46.879 [32mINFO[0m Account 46LHFhQkyZC8oZmroWkGbfKS1VpxH6XYcdUU2iWDngy9 updated.
+Dec 14 18:50:00.253 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3a1
+Dec 14 18:50:00.259 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3a1
+Dec 14 18:50:00.265 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3a1
+Dec 14 18:50:00.490 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+Dec 14 18:50:00.996 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x399
+Dec 14 18:50:01.001 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398
+Dec 14 18:50:01.005 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3a6
+Dec 14 18:50:01.244 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+Dec 14 18:50:01.248 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: Cross-program invocation with unauthorized signer or writable account
+Dec 14 18:50:01.254 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x6d
+Dec 14 18:50:01.997 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x399
+Dec 14 18:50:02.253 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x39c
+Dec 14 18:50:02.263 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x39d
+Dec 14 18:50:02.273 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x39e
+Dec 14 18:50:02.284 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x39f
+Dec 14 18:50:02.292 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x3a0
+Dec 14 18:50:02.498 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x39b
+Dec 14 18:50:02.738 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398
+Dec 14 18:50:02.995 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x39a
+Dec 14 18:50:03.003 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+Dec 14 18:50:03.008 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3a2
+Dec 14 18:50:03.010 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3a2
+Dec 14 18:50:03.014 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3a2
+Dec 14 18:50:03.496 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x396
+Dec 14 18:50:03.505 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: insufficient account keys for instruction
+Dec 14 18:50:03.743 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398
+Dec 14 18:50:03.748 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3a1
+Dec 14 18:50:03.997 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x39c
+Dec 14 18:50:04.489 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398
+Dec 14 18:50:05.010 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x39c
+Dec 14 18:50:05.020 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x3a0
+Dec 14 18:50:05.246 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3a1
+Dec 14 18:50:05.500 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x399
+Dec 14 18:50:05.504 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398
+Dec 14 18:50:05.990 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398
+Dec 14 18:50:05.995 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398
+Dec 14 18:50:05.999 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398
+Dec 14 18:50:06.003 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398
+Dec 14 18:50:06.006 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x398

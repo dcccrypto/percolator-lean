@@ -1,0 +1,3 @@
+lf11-lr-r5relay-red-v10: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | elf 06b68f0fafe99622 | rows failed: RD1.frozen-relay-mark-moving-source-unverified 
+lf11-lr-r5relay-green-1: exit 0 | LAUNCHER-RELAY E2E: 48 ok / 0 failed | elf 65c875a56312daef | rows failed: 
+lf11-lr-r5relay-green-2: exit 0 | LAUNCHER-RELAY E2E: 48 ok / 0 failed | elf 65c875a56312daef | rows failed: 

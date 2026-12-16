@@ -1,0 +1,9 @@
+== client-unit | BTRANCHE CLIENT UNIT: 12 ok / 0 failed
+== v6main (btranche-e2e) | BTRANCHE E2E: 113 ok / 0 failed
+== f3-v6 (btranche-findings3-e2e) | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed
+== f4-v6 (btranche-findings4-e2e) | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed
+== f5-v6 (btranche-findings5-e2e) | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed
+== f6-v6 (btranche-findings6-e2e) | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed
+== f6-v6old (btranche-findings6-e2e) | BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed
+    FAIL BT1.stale-mark-verified-byte-refused: record byte 1 (nobody sent Op 9), mark age 152 > 150 slots: InitTranche LANDED (want refused 1066)
+ELFs: v6 2dc3e52d1ac80dbb reviewed-v6 0804586ced201cc8 launcher 65c875a56312daef

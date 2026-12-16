@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+beyond sting oyster hidden menu waste arrest airport cause type aisle about
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close E6Tuck3mQ3Tv6q3nrEk2pfCQf3Gd3S6XL3T4hQpGoB8U
+===========================================================================
+Program Id: 2h1sBV523wrqupSAQU3XH5Tu761t4epJSkGsjCJ9fn4E
+
+Signature: 3e4e3EdabYa2aNXaqFsT8QDY7gUdsHZEPUhWKZg4bPxCtkqUULBqMHm8Ly8wSR1C3tAJddUjmtQ4xvpr6o8LUHTU
+

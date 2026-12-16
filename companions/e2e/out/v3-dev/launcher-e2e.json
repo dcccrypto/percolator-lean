@@ -1,0 +1,261 @@
+{
+ "launcher": "A3RPYWa7LyVGtMTKHav1YEDK7xAvUPMHYcgAXizNZLU7",
+ "cfg": "Liq2A2qHjK8e1wx8gDF81iGyAcbEwRBHaxD5qiA5xFA",
+ "market": "C1kwzDqw4tNXawL7SiVErtLvTRaKnjn2sMriXjQEXwe6",
+ "record": "DMqD2Ci2ZH6c4XgEcRKPAHuuvYKPvvmViut6KnU6iJug",
+ "splitPda": "CqgqxcQ5JimAVnJWNL2gcxufMTTE3fEsRoG4VQBQLpzZ",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)"
+  },
+  {
+   "id": "L0.bps-sum-over-100pct",
+   "ok": true,
+   "detail": "protocolBps 9500 + bufferBps 600 > 10000: refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.lp-bps-over-100pct",
+   "ok": true,
+   "detail": "protocol 2000 + buffer 1200 + lp 6801 > 10000: refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.init",
+   "ok": true,
+   "detail": "cfg Liq2A2qHjK8e1wx8gDF81iGyAcbEwRBHaxD5qiA5xFA v3: protocolBps 2000, bufferBps 1200, minTradeFeeBps 5, IM/OA pinned, buffer pool cooldown 0 delay 300"
+  },
+  {
+   "id": "L0.reinit-refused",
+   "ok": true,
+   "detail": "second InitLauncher refused; cfg unchanged"
+  },
+  {
+   "id": "L1.fee-below-floor",
+   "ok": true,
+   "detail": "tradeFeeBps 4 < launcher floor 5: refused with 906 (want 906)"
+  },
+  {
+   "id": "L1.foreign-split-pda",
+   "ok": true,
+   "detail": "rewardRecipient not derived from this record: refused with 905 (want 905)"
+  },
+  {
+   "id": "L1.foreign-buffer-auth",
+   "ok": true,
+   "detail": "bufferAuth = a wallet (could withdraw the staker buffer): refused with 911 (want 911)"
+  },
+  {
+   "id": "L1.buffer-pool-wrong-delay",
+   "ok": true,
+   "detail": "bufferAuth = IM buffer pool with delay 0 instead of the launcher's 300: refused with 911 (want 911)"
+  },
+  {
+   "id": "L1.insurance-pool-as-buffer",
+   "ok": true,
+   "detail": "bufferAuth = the IM *insurance* pool PDA: refused with 911 (want 911)"
+  },
+  {
+   "id": "L1.insurance-auth-set",
+   "ok": true,
+   "detail": "insuranceAuth nonzero while fronting is off: refused with 912 (want 912)"
+  },
+  {
+   "id": "L1.core-validates-params",
+   "ok": true,
+   "detail": "mmBps below the 5-slot envelope: Core CreateMarket (via CPI) rejects 103: refused with 103 (want 103)"
+  },
+  {
+   "id": "L1.launch-birth",
+   "ok": true,
+   "detail": "market C1kwzDqw4tNXawL7SiVErtLvTRaKnjn2sMriXjQEXwe6 id 3: rewardRecipient = split PDA, oracleAuth = OA PDA GH4HXxo9…, bufferAuth = IM buf_pool ADabojHx…, insuranceAuth 0, maxFrontBps 0, Active"
+  },
+  {
+   "id": "L1.record",
+   "ok": true,
+   "detail": "record DMqD2Ci2ZH6c4XgEcRKPAHuuvYKPvvmViut6KnU6iJug: protocolBps 2000, bufferBps 1200 (snapshots), marketId 3, verified 0"
+  },
+  {
+   "id": "L1.cfg-count",
+   "ok": true,
+   "detail": "cfg.marketCount == 1"
+  },
+  {
+   "id": "A0.pool-not-created",
+   "ok": true,
+   "detail": "Activate before Toly's IM InitPool created the buffer pool: refused with 911 (want 911)"
+  },
+  {
+   "id": "A0.pool-created",
+   "ok": true,
+   "detail": "IM buffer pool ADabojHx… kind 1, delay 300, bound to market id 3"
+  },
+  {
+   "id": "A1.foreign-adapter",
+   "ok": true,
+   "detail": "Activate with Toly's BTC adapter (bound to another market): refused with 913 (want 913)"
+  },
+  {
+   "id": "A2.activated",
+   "ok": true,
+   "detail": "record verified 1, adapterCfg 8WAxSgjd…"
+  },
+  {
+   "id": "A3.activate-twice",
+   "ok": true,
+   "detail": "second Activate: refused with 915 (want 915)"
+  },
+  {
+   "id": "A4.feed-owner-not-allowed",
+   "ok": true,
+   "detail": "adapter feed owner (Pyth receiver) not on this launcher's allowlist: refused with 914 (want 914)"
+  },
+  {
+   "id": "V0.vault-not-listing-market",
+   "ok": true,
+   "detail": "PercolatorVault whose immutable allowedMarkets lacks this market: refused with 917 (want 917)"
+  },
+  {
+   "id": "V0.portfolio-not-vaults",
+   "ok": true,
+   "detail": "portfolio of another vault: refused with 917 (want 917)"
+  },
+  {
+   "id": "V1.bound",
+   "ok": true,
+   "detail": "record.lpPortfolio = vault portfolio 63xogUHg…"
+  },
+  {
+   "id": "V1.bind-twice",
+   "ok": true,
+   "detail": "second BindVault: refused with 916 (want 916)"
+  },
+  {
+   "id": "V2.lp-deposited",
+   "ok": true,
+   "detail": "dave deposited 20000000 into Toly's vault: portfolio capital 20000000, shares 20000000"
+  },
+  {
+   "id": "S0.staked",
+   "ok": true,
+   "detail": "carol staked 50000000 into the buffer pool: Market.buffer 50000000, pool shares 50000000"
+  },
+  {
+   "id": "D0.nothing-accrued",
+   "ok": true,
+   "detail": "Distribute on a fresh market: refused with 909 (want 909)"
+  },
+  {
+   "id": "T0.conservation-after-deposits",
+   "ok": true,
+   "detail": "SPL 2755000000 == V 2755000000 == C+I+R+F+B 2755000000 (F=760002)"
+  },
+  {
+   "id": "T1.open-fee-accrued",
+   "ok": true,
+   "detail": "alice long / bob short 10000000 at 100000000: rewardAccrued 2000000 == 2 x ceil fee 2000000; capital+lockedMm -2000000"
+  },
+  {
+   "id": "T2.direct-claim-refused",
+   "ok": true,
+   "detail": "creator signs Core ClaimReward on the launched market: refused with 102 (want 102)"
+  },
+  {
+   "id": "T3.adapter-crank",
+   "ok": true,
+   "detail": "Toly adapter crank (feed far above): mark 100000000 -> 100500000 (<= +50 bps clamp)"
+  },
+  {
+   "id": "T4.conservation-after-trade",
+   "ok": true,
+   "detail": "SPL 2755000000 == V 2755000000 == C+I+R+F+B 2755000000 (F=2760002)"
+  },
+  {
+   "id": "D1.protocol-slot-wrong-owner",
+   "ok": true,
+   "detail": "protocol share to a token account not owned by protocolOwner: refused with 908 (want 908)"
+  },
+  {
+   "id": "D1.creator-slot-wrong-owner",
+   "ok": true,
+   "detail": "creator share to a token account not owned by the creator: refused with 908 (want 908)"
+  },
+  {
+   "id": "D1.swapped-destinations",
+   "ok": true,
+   "detail": "protocol and creator destinations swapped: refused with 908 (want 908)"
+  },
+  {
+   "id": "D1.lp-portfolio-not-bound",
+   "ok": true,
+   "detail": "LP share to a portfolio other than the bound vault's: refused with 917 (want 917)"
+  },
+  {
+   "id": "D1.buffer-transit-wrong-owner",
+   "ok": true,
+   "detail": "buffer transit account not owned by the split PDA: refused with 908 (want 908)"
+  },
+  {
+   "id": "D2.split-exact",
+   "ok": true,
+   "detail": "accrued 2000000: protocol +400000 (want 400000), buffer +240000 (want 240000), vault LP +640000 (want floor(A*3200/1e4) = 640000), creator +720000 (want 720000); transit 0->0"
+  },
+  {
+   "id": "D2.market-drained",
+   "ok": true,
+   "detail": "rewardAccrued 0; Dex F -2000000, B +240000, C +640000, V -1120000, SPL vault -1120000 (= protocol + creator)"
+  },
+  {
+   "id": "D2.record-counters",
+   "ok": true,
+   "detail": "record cumProtocol 400000, cumBuffer 240000, cumLp 640000, cumCreator 720000, distributions 1"
+  },
+  {
+   "id": "D2.staker-yield",
+   "ok": true,
+   "detail": "pool shares unchanged 50000000; buffer per share 50000000/50000000 -> 50240000/50000000 (staker yield 240000)"
+  },
+  {
+   "id": "D2.lp-yield",
+   "ok": true,
+   "detail": "vault shares unchanged 20000000; vault capital 20000000 -> 20640000 (LP yield 640000, Toly pv_donation_attack_unprofitable case)"
+  },
+  {
+   "id": "D2.conservation-after-distribute",
+   "ok": true,
+   "detail": "SPL 2753880000 == V 2753880000 == C+I+R+F+B 2753880000 (F=760002)"
+  },
+  {
+   "id": "D2.repeat-nothing",
+   "ok": true,
+   "detail": "second Distribute with nothing new accrued: refused with 909 (want 909)"
+  },
+  {
+   "id": "D3.dust-accrued",
+   "ok": true,
+   "detail": "dust accrued 2 atoms; protocol, buffer and LP shares floor to 0"
+  },
+  {
+   "id": "D3.dust-split",
+   "ok": true,
+   "detail": "protocol +0 (want 0), creator +2 (want 2); counters 400000/720002/2"
+  },
+  {
+   "id": "Z.fees-conserved",
+   "ok": true,
+   "detail": "fees accrued 2000002 == protocol+creator received + buffer + vault LP donated 2000002 == record counters 2000002"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 2753879998 == V 2753879998 == C+I+R+F+B 2753879998 (F=760002)"
+  }
+ ],
+ "passed": 50,
+ "failed": 0
+}

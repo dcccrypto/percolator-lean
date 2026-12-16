@@ -1,0 +1,16 @@
+==================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================================
+trigger convince news treat silent resource jungle final surface armor clown pulse
+==================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================================
+solana program close 3mMhTta8D8Fh2TtJDJ9m1pho5FsyjVVyi8KdRyGKWW1U
+==================================================================================
+Program Id: ehiuUnZs64Csrn3x34CPsVNUftEmBFfr4mbFPXRfxW2
+
+Signature: 53XHLRjpZJzwnWJjMnjmNAwDhD2ZwjTRRhq2NSmviviR3MAMSjwBQfrLDbUQe788RWPGtF7TC3HPZec3fXTfFAR2
+

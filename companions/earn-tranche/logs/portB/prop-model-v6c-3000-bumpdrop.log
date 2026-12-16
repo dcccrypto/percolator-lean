@@ -1,0 +1,34 @@
+EarnTranche v6c property model  MUT=bumpdrop  seeds=3000  ops/seq=60  (16.0s)
+sequences run: 3000   ops executed (accepted): 94035
+executed by kind: {"dep":19794,"req":15772,"mkt":27106,"sync":7717,"launch":4462,"odep":8737,"complete":855,"close":3153,"cancel":2965,"mat":2179,"mktJ":1295}
+attempted by kind: {"dep":25152,"mat":11235,"req":30741,"mkt":27106,"cancel":14740,"sync":7717,"complete":16991,"launch":16938,"odep":10554,"close":16072,"mktJ":4788}
+coverage: {"cancel":2965,"close-on-expiry-with-tickets":2898,"close-with-queue":2898,"complete-by-stranger":197,"complete-full":599,"complete-partial":256,"complete-stranger-partial":35,"complete-with-forfeit":347,"complete-with-forfeit>=1USDC":98,"deposit-during-batch-with-anticipated-forfeit":269,"launch-junior-group":3040,"launch-junior-partial":700,"launch-junior-skipped-for-cover":239,"launch-senior-group":1480,"materialize-mints-back":619,"request-junior":8999,"request-senior":6773,"steps-impaired(nav<C)":8406,"steps-with-escrow-during-open-batch":16119,"toggles-compared":2853}
+max forfeit at one completion: 352257220 atoms
+refusals by kind:code: {"cancel:1108":3868,"cancel:NOTKT":7907,"close:1019":10681,"close:1104":895,"close:1115":1343,"complete:1012":766,"complete:1019":1253,"complete:1101":2964,"complete:1111":171,"complete:NOTKT":10804,"complete:SIG":178,"dep:1006":1068,"dep:1007":739,"dep:1100":3551,"launch:1010":4580,"launch:1105":3351,"launch:1111":4545,"mat:1101":2703,"mat:NOTKT":6353,"mktJ:NOPAT":3493,"odep:NOPV":1817,"req:1005":12823,"req:1007":2146}
+max |value change| per op kind and role (uatoms; actor/other bound DUST = 3 atoms + one class share + one PV share): {"cancel:actor":"1","cancel:other":"0","close:from-outside-PV-holders":"950682","complete:actor":"1525229","complete:other":"1446196","dep:actor":"121056678647584","dep:from-outside-PV-holders":"11242325960487","dep:other":"142014691451142","launch:other":"75049674343933","mat:other":"1132629","req:actor":"1","req:other":"0","sync:other":"247122411279163","wait:other":"0"}
+toggle_noop: 2853 request..cancel pairs compared, 2853 exactly equal to the counterfactual (112 pairs not comparable: the toggler requested again inside the window, sized from its wallet, or a state-sized mktJ loss sits in the window); junior toggles whose escrow changed a launch's skip decision (out of toggle_noop_J's scope, by design): 0
+CloseBatch moved value to launched tickets 2178 times (any amount > 0), max 999514 uatoms (v6c: must be <= DUST, check a:close-transfer-to-ticket)
+violations: 9068 in 1086 sequences
+violations by check: {"a:actor!=fair":716,"a:sum>outside-loss":756,"a:transfer":5918,"e:bump!=bump6Nat":1678}
+--- first 15 violations (seed, step, op, check, holder, before -> after) ---
+seed=5 step=48 op=sync() check=e:bump!=bump6Nat holder=cfg before=85080 after=0 
+seed=5 step=48 op=sync() check=a:transfer holder=u0 before=-1793477975320 after=-1791097984722 delta 2379990598 uatoms on u-1's sync, DUST 6000000, from outside PV holders 0
+seed=5 step=48 op=sync() check=a:transfer holder=u1 before=10936251464 after=0 delta -10936251464 uatoms on u-1's sync, DUST 6000000, from outside PV holders 0
+seed=5 step=48 op=sync() check=a:transfer holder=u2 before=-4676224749965 after=-4675442750004 delta 781999961 uatoms on u-1's sync, DUST 6000000, from outside PV holders 0
+seed=5 step=48 op=sync() check=a:transfer holder=u3 before=14505992730599 after=14513770458079 delta 7777727480 uatoms on u-1's sync, DUST 6000000, from outside PV holders 0
+seed=7 step=15 op=deposit(u0,J,151261089) check=e:bump!=bump6Nat holder=cfg before=10533510 after=0 
+seed=7 step=15 op=deposit(u0,J,151261089) check=a:actor!=fair holder=u0 before=7761003241131 after=12994005419163 delta 5233002178032 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=15 op=deposit(u0,J,151261089) check=a:transfer holder=u1 before=8659713205259 after=-1000000000 delta -8660713205259 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=15 op=deposit(u0,J,151261089) check=a:transfer holder=u2 before=7862977180974 after=13163371365414 delta 5300394184440 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=15 op=deposit(u0,J,151261089) check=a:transfer holder=u3 before=1872684659942 after=0 delta -1872684659942 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=19 op=sync() check=e:bump!=bump6Nat holder=cfg before=12850463 after=0 
+seed=7 step=19 op=sync() check=a:transfer holder=u0 before=51457802315913 after=61462970480822 delta 10005168164909 uatoms on u-1's sync, DUST 7000000, from outside PV holders 0
+seed=7 step=19 op=sync() check=a:transfer holder=u1 before=10564725441737 after=-1000000000 delta -10565725441737 uatoms on u-1's sync, DUST 7000000, from outside PV holders 0
+seed=7 step=19 op=sync() check=a:transfer holder=u2 before=24101567959762 after=26946801794609 delta 2845233834847 uatoms on u-1's sync, DUST 7000000, from outside PV holders 0
+seed=7 step=19 op=sync() check=a:transfer holder=u3 before=2284600758270 after=0 delta -2284600758270 uatoms on u-1's sync, DUST 7000000, from outside PV holders 0
+--- minimal failing sequence for e:bump!=bump6Nat (seed 5, 4 ops; cfg bps=2000 minBps=5000 pvDelay=10 lockup=0 wd=50 window=1) ---
+  #0 deposit(u0,J,12281416) -> ok  nav=12280416 C=0 hw=12280416 R=12280416 tkt=0 P=0 E=0 cap=12281416 T=12281416
+  #3 deposit(u3,S,20255666) -> ok  nav=32536082 C=20255666 hw=32536082 R=32536082 tkt=0 P=0 E=0 cap=32537082 T=32537082
+  #47 market(1025bps) -> ok  nav=35871029 C=20255666 hw=32536082 R=32536082 tkt=0 P=0 E=0 cap=35872132 T=32537082
+  #48 sync() -> ok VIOLATION e:bump!=bump6Nat[cfg 415240->0] a:transfer[u0 2917469246897->3332675433711] a:transfer[u3 414219500056->-1000000000]  nav=35871029 C=20255666 hw=35871029 R=32536082 tkt=0 P=0 E=0 cap=35872132 T=32537082
+EXIT 1

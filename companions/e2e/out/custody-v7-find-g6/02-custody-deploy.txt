@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+vacant mercy negative flock joy alert fruit belt phone husband real action
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close E5gNF9WwerHXs1gZ9wRzzFMzCNF5cBgeBYbXjM7GPi5q
+==========================================================================
+Program Id: 7nwVBCJPJ8k1DtR4sieB6u2KssD4HTzaeieDDV59WXDZ
+
+Signature: 4PkaHbtK88bjLzGQcaySQFBXQWuvEV8KAYB4vhktDzEqNtbv9aWNQumyiM8E6gx6XdFEu6e1N8jZ8ZGwMpCjM8jf
+

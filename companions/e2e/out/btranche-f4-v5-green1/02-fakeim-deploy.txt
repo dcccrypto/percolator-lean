@@ -1,0 +1,16 @@
+=====================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=====================================================================
+man detect where cinnamon dice cup copy bamboo recycle fine safe axis
+=====================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=====================================================================
+solana program close FrYC6AyMkKMNLX7vm8ZzMbRnyewqwm4EU5owgmBfUfXS
+=====================================================================
+Program Id: C5K7BMTYzL8Bo5HsDFEh1evnWD4FEfSjSRZ1VR792WYd
+
+Signature: 5PfS5yBCizPasy9vBHUawbJmSuuPDyD5QWkGzjpxXnY7sLyvwgTTjtzYqKsXAYh5S8LwWJT3MGmncACYHayyRzGT
+

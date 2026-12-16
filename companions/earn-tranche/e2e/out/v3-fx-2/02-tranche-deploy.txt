@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+undo bleak shallow flavor pair move body finger feed shallow tattoo virtual
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close 7Xff7DNNMeRzjgzFBCEqWtigDNp1t7Lf3XBiECSb3cYz
+===========================================================================
+Program Id: BkLfhMzfV6LU7EoGGCuVBnUitU9nDdktTBWcxavt9W9W
+
+Signature: 2MbtvJuA3c2Fs7oeBacKdt61jsZs21XZp88nX5SUMuASBJzaMMgZSKTeYuYzUP4LJFBjhGd92yyRsJcoAp5FmaJF
+

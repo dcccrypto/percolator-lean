@@ -1,0 +1,93 @@
+{
+ "elf": 3,
+ "rows": [
+  {
+   "id": "GT.fixture-im-set",
+   "ok": true,
+   "detail": "vault portfolio totalIm 94.999975 -> 380.313843 by a simnet account write"
+  },
+  {
+   "id": "GT.gate-line",
+   "ok": true,
+   "detail": "vault equity 3101.568616, IM 380.313843: PV lets at most 1199.999401 through in one withdraw (equity - 5*IM); alice's ticket is worth 1999.998999 (1999998999 shares)"
+  },
+  {
+   "id": "GT.gate-refuses-full",
+   "ok": true,
+   "detail": "a stranger's CompleteExit of the whole ticket (1999.998999): refused 510 (PV imCapExceeded = 510); the ticket is still open, 0 paid, receipt shares 1996465781 -> 1996465781"
+  },
+  {
+   "id": "GT.owner-partial",
+   "ok": true,
+   "detail": "PV's gate lets 1199.999401 through at once: the owner takes 799.999599 of the 1999.998999 ticket: landed, paid 799999599; ticket open with 1199999400/1999998999 shares, claim 1199.999400"
+  },
+  {
+   "id": "GT.gate-bounds-rest",
+   "ok": true,
+   "detail": "the rest of the ticket (claim 879.999559) in one withdraw: refused 510; ticket still open"
+  },
+  {
+   "id": "GT.rest-completes",
+   "ok": true,
+   "detail": "the gate has room again: the rest completes (landed), paid 879999558 of 879999559; alice received 1999.998998 in total of the 1999.998999 claim"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 1685001002 == V 1685001002 == C+I+R+F+B 1685001002"
+  }
+ ],
+ "failed": 0,
+ "cuRows": [
+  {
+   "op": "InitPins",
+   "cu": 4636,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22609,
+   "legacy": false
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13777,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 15017,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11965,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24780,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24779,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11965,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24840,
+   "legacy": true
+  }
+ ]
+}

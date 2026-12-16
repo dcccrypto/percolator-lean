@@ -1,0 +1,16 @@
+name = "percolator-companions"
+version = "0.1.0"
+defaultTargets = ["Companions"]
+
+# Pin UP-011: Toly's deployed pair percolator-lean d8dee78 + lean-svm 4adb202, used read-only by path
+# (no Core change; only Percolator.Layout is imported for the Core account ABI).
+[[require]]
+name = "lean-svm"
+path = "../src/percolator-lean-d8dee78/.lake/packages/lean-svm"
+
+[[require]]
+name = "percolator-lean"
+path = "../src/percolator-lean-d8dee78"
+
+[[lean_lib]]
+name = "Companions"

@@ -1,0 +1,16 @@
+==============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==============================================================================
+thunder grunt sustain wrap able enemy maple dignity retreat capital basic yard
+==============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==============================================================================
+solana program close AosE29MWA5xziATYYzL6VMGM5C3ZhijNcxwVUDXjbT25
+==============================================================================
+Program Id: A5Q9Uf7snzeAH9eMmmbqt1C5K2L6dD9hC5EQkcoEAt2b
+
+Signature: 76pgJubmjB4g7d4bAg7QitszodiZ8Askr3SbYjYX3GFjtSpcdkBXtSfR88ve91LMYRHGqV8YbD4FwRBZkcigKFK
+

@@ -1,0 +1,78 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[06:52:54 +1s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/feedrelay-red-fix9b-noupgauth, /Users/khubair/leanmig/keys/feedrelay-local-red-fix9b-noupgauth)
+[06:52:55 +2s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[06:52:55 +2s]     feed-relay ELF: 4371012add2f6bc696054a015e084f395f56f55edd4aeaf363e776903ed34193    53048 B (/Users/khubair/leanmig/companions/e2e/../build/feedrelay_noupgauth.so)
+[06:52:55 +2s]     test file + imports: 897202a24babf4425fdbd8f29d923c10dd703cb45f8bb5b8102336f4e3ce7dd9 feedrelay-e2e.ts (+7 modules, /Users/khubair/leanmig/companions/e2e/out/feedrelay-red-fix9b-noupgauth/test-files.sha256)
+[06:52:55 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19410
+[06:52:56 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[06:53:31 +38s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/feedrelay-red-fix9b-noupgauth/manifest.json
+[06:53:31 +38s] [4] deploy OUR feed-relay companion next to it
+[06:53:34 +41s]     feed-relay program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU: 
+[06:53:34 +41s] [5] feedrelay-e2e.ts
+feedrelay e2e: RPC http://127.0.0.1:19410 core Adi1wDCNwPTuMR9ekKCQBKVRQenAHBoqhRPjH3sn4iM8 dex 5QN7mqYXiBivZA6SypPrMmrMLkHj4bRkYibm5dkB5HJc adapter CRE3wA3GMjTmPC5MfvTyQA76hXJWuzV3eS57Xtzf2nMm relay 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C0.relay-elf-hash: relay ELF under test sha256 4371012add2f6bc696054a015e084f395f56f55edd4aeaf363e776903ed34193 (53048 B, /Users/khubair/leanmig/companions/e2e/../build/feedrelay_noupgauth.so); on-chain programdata ==
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+FAIL ID0.init-root-not-upgrade-authority: a stranger signs InitRoot as 'authority' (would make the stranger the registrar of every source): LANDED, expected 980
+ID0.init-root error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages:
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU invoke [1]
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU consumed 1913 of 200000 compute units
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU failed: instruction requires an uninitialized account. 
+Logs: 
+[
+  "Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU invoke [1]",
+  "Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU consumed 1913 of 200000 compute units",
+  "Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU failed: instruction requires an uninitialized account"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details.
+FAIL ID0.init-root: InitRoot by the upgrade authority REFUSED: root BPXPyCtHxF8sPSqHy2kZiNMUFwm8ruWpnMDG4s8VvRU9 owner 2R34EE5s…, registrar / push program / per-type owners pinned, 0 entries
+ok   ID0.init-root-twice: a second InitRoot (root is final): refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
+ok   F1.bad-source-type: sourceType 4 is not an oracle type (1 Pyth, 2 Chainlink, 3 Switchboard): refused with 963 (want 963)
+ok   F1.pyth-needs-feed-id: a Pyth relay without a pinned feed id would accept any Pyth account: refused with 963 (want 963)
+ok   F1.zero-guardian: zero guardian: refused with 963 (want 963)
+ok   F1.feed-not-ours: FEED owned by the System program: relay could never write it: refused with 976 (want any)
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x3d0: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU invoke [1]
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU consumed 1321 of 205700 compute units
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU failed: custom program error: 0x3d0. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Program 11111111111111111111111111111111 success",
+  "Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU invoke [1]",
+  "Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU consumed 1321 of 205700 compute units",
+  "Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU failed: custom program error: 0x3d0"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU invoke [1]
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU consumed 1321 of 205700 compute units
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU failed: custom program error: 0x3d0 
+ Error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x3d0: 7 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU invoke [1]
+Program 2R34EE5sWiSjGyx35eeii3Dee7DK1ydFz119MxHMpQZU consumed 1321 of 205700 compute units
+
+FEEDRELAY E2E: 8 ok / 3 failed (fatal)
+[06:53:35 +42s] FEEDRELAY E2E (red-fix9b-noupgauth): RED on relay ELF 4371012add2f6bc696054a015e084f395f56f55edd4aeaf363e776903ed34193 in 42s; evidence /Users/khubair/leanmig/companions/e2e/out/feedrelay-red-fix9b-noupgauth; log /Users/khubair/leanmig/companions/e2e/out/run-feedrelay-red-fix9b-noupgauth-20261216-065253.log

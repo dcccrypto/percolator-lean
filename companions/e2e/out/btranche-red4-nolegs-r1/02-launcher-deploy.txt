@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+cancel pizza couple abuse soul mosquito minimum update marine cart organ aerobic
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close 4Y8B6aTDbRjLuyCgB5RD9MDz3SedqfZVjuYrh4undpEr
+================================================================================
+Program Id: 4NmHhnqBrHRjAcHw7kCJ8ot4Byvj988cQwJCxY4dnBp3
+
+Signature: 2rbLnAG7GjZk22EBX2uqinUvDiaC6vgPwupkj3EySZGHATACaTRMZRhGYLpYGjy2QcgA3bieJrY4Y7mFw5Tk1TQy
+

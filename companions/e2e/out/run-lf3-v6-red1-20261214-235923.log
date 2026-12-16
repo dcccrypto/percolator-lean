@@ -1,0 +1,12 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[23:59:23 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/lf3-v6-red1, /Users/khubair/leanmig/keys/companions-local-lf3-v6-red1)
+[23:59:24 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[23:59:24 +1s]     launcher ELF: 803e4ea9884eed529bb6df3a98754b99e41124ff6ba29969fe4291ceb2149c3b    38296 B (/Users/khubair/leanmig/lanes/lean-launcher-fix3/launcher_v6_803e4ea9.so)
+[23:59:24 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :18979
+[00:00:05 +42s] LAUNCHER E2E (lf3-v6-red1) FAILED: simnet did not come up

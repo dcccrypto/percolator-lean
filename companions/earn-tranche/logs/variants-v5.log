@@ -1,0 +1,47 @@
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 52056 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57976 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57976 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 58016 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 58040 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57648 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57912 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 58064 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57552 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57976 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57856 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57928 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57968 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57864 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 58008 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 58008 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 57904 B, 0 unverified peephole rewrites)
+b456b0393867316d64636b741c3f392df9fd87ff9067ba8b6a4c9f8ceb04f3a1  build/tranche_badwaterfall.so
+f3b7a2b41c28456c8134ea384868f239df924e41564016931aba2609982476e5  build/tranche_cancelqueued.so
+e7398976583b9da08d6443a9429e1e9ccf920447c7cbff8c7d8998191bdb287e  build/tranche_claimprice.so
+7b40ac0f317a376703bf6f1cdc6032a7779e6fe73b425babf54877f866b3fde3  build/tranche_deltacharge.so
+ad66e2189f18b0523e9ca99ec6597239b58c4294142a7f38a131cba7e9b5ce24  build/tranche_exactsupply.so
+b153b2ca13ffe39d01507c074a0bfafca6316cab9d2ce589097761ead359b59e  build/tranche_fullbump.so
+2ad6ff2cbc7d2961674fb212aa6ee34d114a74887af4e7f5cf796f228881c8a2  build/tranche_fullqueue.so
+c9fec09936aac53364f3a4bf0d7ada158485dff0d86bfa24d974c29f7a2c7113  build/tranche_inclass.so
+742ded4a3c9bc65748835034aa75b27e239e56ece5a70c630e346eb976006fd4  build/tranche_liveburn.so
+ea9becb5f79bf063d0a490c8b95b0f1e584e681a4c4ee68efbfab5efe7cf1c9b  build/tranche_nocancelburn.so
+cd4182270fca0e24f382d0685634b5440b4bdd76e255edbedafdaba8f5310de7  build/tranche_nocover.so
+814379eee338aa968e630266b1787321b4fe6f485a04ec2d661b5f94412bdb70  build/tranche_nodelay.so
+d88f624fcccdcc857733383a2eeb06dd18fe4d881efd2143576d786dcba5ece3  build/tranche_noeligible.so
+2173930297af3a59fd131d75e8202d0c8b01a573e9c9d99448591a52d66bd53e  build/tranche_nogate.so
+e1595891021bfd54154e370e89818de4831d507047476d6f9f7a414d93c24a96  build/tranche_noimpaired.so
+c26d967ba2af97dc8bdb4d1f9e0f3a986e176515b95d078191fee1ec54a38e63  build/tranche_nopartial.so
+cb49954a9c12bc06f5860d91413a8c73c32f441654204c37984e1fcb4cda54ae  build/tranche_nopartialguard.so
+c0bffb39d18015eb94b912877ce275d8bf2a3495b0c541de481d4f4004713cca  build/tranche_nopartialsig.so
+a494f0d4d38672f6ce36c890cd70093af6b3dfcc50a171ad46d828a1fd7afd39  build/tranche_nopins.so
+2d49363e7678b1b4851068b858b42aae7f7e96c8efa9661875f2220e985cd64e  build/tranche_nosig.so
+e35ced3502e0d0e280135f72a7c5ef4c7344192aa14e085e30d59f192cc4cc22  build/tranche_nosnapcap.so
+740ae5cf2c23e4719b89408c8b0f2d0658a227e038d063afffcf59c802fc3a48  build/tranche_nosynccancel.so
+29366b494b5691970cab1fd99c532a387ed7ee25f49d930c4b4865eb9da74006  build/tranche_nowindow.so
+ffa6f8700fc8270766ddaef6903c7b822b4145ddeb87cedebc0d8057b023476a  build/tranche_nozero.so
+a66bf3b65ba9357b470ecf68868a820b9108085b3b6b128ba3ecab545f08a19d  build/tranche_pendbump.so
+368d9c15e478535505066bc596003573ed5b8673a2bbcb8bd2d19540d434e70c  build/tranche_qfull.so
+9a4a9034ee9f662886198ca16897a7d55a2e0ab1c399d95d6f89394a7019420c  build/tranche_strangerpays.so
+02ff81c77ce595feb62227172496b6ced04fd27a55491703dd3cdd291319fe21  build/tranche_stub.so
+EXIT 0
+EXIT 0

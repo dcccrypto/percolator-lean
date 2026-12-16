@@ -1,0 +1,15 @@
+heavy: queued lean-earn-fix5 (prio 9, 8 GB); 3 running, 22/44 GB in use
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87336 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87432 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87568 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87376 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87392 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87312 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87392 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87416 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87264 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87472 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87384 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87200 B, 0 unverified peephole rewrites)
+/Users/khubair/orch-lab/bin/heavy: line 48: 90424 Terminated: 15          "$@"
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87288 B, 0 unverified peephole rewrites)

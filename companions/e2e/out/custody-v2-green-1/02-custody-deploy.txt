@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+immense home near brother spawn jeans scatter also vault nerve inherit only
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close 2pL8EHMN6SeXz398Httnx21jLjXhZg4rKLWhk9epbfRk
+===========================================================================
+Program Id: FgtJU6tfx6qSaDPLNbgumVBrGX1Mvx2wvzc84vqMe1Ji
+
+Signature: 4Czeaakizbjm13gZuWEv7RmTCduncHLktMdEvuoM92AEtSVe3Yr6RNzq2wK9kRw3T9nZe6F3Gx6zm9Pguxei5SLe
+

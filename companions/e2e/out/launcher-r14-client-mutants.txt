@@ -1,0 +1,12 @@
+files: client/launcher.ts fc43dbfa31df2e0b | e2e/launcher-client12-unit.ts 310f0c6bf209e686
+head: exit 0 | LAUNCHER CLIENT12 UNIT: 22 ok / 0 failed
+killed      cl_noowner by its named rows [U1.0.owner U1.1.owner] (failed: U1.0.owner U1.1.owner ) [client/launcher_mut_noowner.ts fcce869d73ecf799, e2e/launcher-client12-cm-noowner-unit.ts 3f5e8e0d820f0015]
+killed      cl_nosize by its named rows [U1.0.size U1.1.size] (failed: U1.0.size U1.1.size ) [client/launcher_mut_nosize.ts 779771e1d91d9ca8, e2e/launcher-client12-cm-nosize-unit.ts 25076c48af6b1f11]
+killed      cl_nomagic by its named rows [U1.0.magic U1.1.magic] (failed: U1.0.magic U1.1.magic ) [client/launcher_mut_nomagic.ts dd8b3eff2c08fc05, e2e/launcher-client12-cm-nomagic-unit.ts 3147b9415068e79c]
+killed      cl_nodex by its named rows [U1.0.dex U1.1.dex] (failed: U1.0.dex U1.1.dex ) [client/launcher_mut_nodex.ts 8593773ab9f495ea, e2e/launcher-client12-cm-nodex-unit.ts 323be32245bd5554]
+killed      cl_nomarketid by its named rows [U1.0.marketId U1.1.marketId] (failed: U1.0.marketId U1.1.marketId ) [client/launcher_mut_nomarketid.ts fe5d8040e7a3b96d, e2e/launcher-client12-cm-nomarketid-unit.ts 9c9b133f94bb433e]
+killed      cl_noauth by its named rows [U1.0.oracleAuth U1.1.oracleAuth] (failed: U1.0.oracleAuth U1.0.bump U1.0.class U1.1.oracleAuth U1.1.bump U1.1.class ) [client/launcher_mut_noauth.ts b187a8310ecd9faa, e2e/launcher-client12-cm-noauth-unit.ts 66609d6a398a481c]
+killed      cl_nobump by its named rows [U1.0.bump U1.1.bump] (failed: U1.0.bump U1.1.bump ) [client/launcher_mut_nobump.ts d29d437fdcbe6908, e2e/launcher-client12-cm-nobump-unit.ts 0a507be752ac154f]
+killed      cl_noclass by its named rows [U0.1.intact] (failed: U1.0.class U0.1.intact ) [client/launcher_mut_noclass.ts 92f052216eb643d3, e2e/launcher-client12-cm-noclass-unit.ts e560590ae9eed154]
+killed      cl_noinputs by its named rows [U1.0.no-owner U1.0.no-cfg U1.1.no-owner U1.1.no-cfg] (failed: U1.0.no-owner U1.0.no-cfg U1.1.no-owner U1.1.no-cfg ) [client/launcher_mut_noinputs.ts 9dead677aabd631a, e2e/launcher-client12-cm-noinputs-unit.ts 081a661447b3db10]
+client mutants (unit): all killed by their named rows

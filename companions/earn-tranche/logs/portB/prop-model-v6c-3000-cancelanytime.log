@@ -1,0 +1,51 @@
+EarnTranche v6c property model  MUT=cancelanytime  seeds=3000  ops/seq=60  (18.3s)
+sequences run: 3000   ops executed (accepted): 97236
+executed by kind: {"dep":19973,"req":15919,"mkt":27106,"cancel":6309,"sync":7717,"odep":8737,"launch":4381,"close":3044,"mat":2159,"complete":655,"mktJ":1236}
+attempted by kind: {"dep":25152,"mat":11235,"req":30741,"mkt":27106,"cancel":14740,"sync":7717,"complete":16991,"launch":16938,"odep":10554,"close":16072,"mktJ":4788}
+coverage: {"cancel":6309,"close-on-expiry-with-tickets":2829,"close-with-queue":2827,"complete-by-stranger":154,"complete-full":469,"complete-partial":186,"complete-stranger-partial":26,"complete-with-forfeit":273,"complete-with-forfeit>=1USDC":73,"deposit-during-batch-with-anticipated-forfeit":250,"launch-junior-group":2791,"launch-junior-partial":712,"launch-junior-skipped-for-cover":183,"launch-senior-group":1581,"materialize-mints-back":655,"request-junior":9135,"request-senior":6784,"steps-impaired(nav<C)":8341,"steps-with-escrow-during-open-batch":15001,"toggles-compared":5513}
+max forfeit at one completion: 352257220 atoms
+refusals by kind:code: {"cancel:NOTKT":8431,"close:1019":10820,"close:1104":907,"close:1115":1301,"complete:1012":630,"complete:1019":940,"complete:1101":2135,"complete:1111":104,"complete:NOTKT":12382,"complete:SIG":145,"dep:1006":1074,"dep:1007":691,"dep:1100":3414,"launch:1010":4429,"launch:1105":4140,"launch:1111":3988,"mat:1101":2312,"mat:NOTKT":6764,"mktJ:NOPAT":3552,"odep:NOPV":1817,"req:1005":12779,"req:1007":2043}
+max |value change| per op kind and role (uatoms; actor/other bound DUST = 3 atoms + one class share + one PV share): {"cancel:actor":"289269510181942","cancel:other":"121677974219817","close:from-outside-PV-holders":"956174","complete:actor":"1458552","complete:other":"1806600","dep:actor":"11218001460526","dep:from-outside-PV-holders":"11242325960487","dep:other":"2364763473995","launch:other":"2975078","mat:other":"1320036","req:actor":"1","req:other":"0","sync:other":"0","wait:other":"0"}
+toggle_noop: 5513 request..cancel pairs compared, 5288 exactly equal to the counterfactual (796 pairs not comparable: the toggler requested again inside the window, sized from its wallet, or a state-sized mktJ loss sits in the window); junior toggles whose escrow changed a launch's skip decision (out of toggle_noop_J's scope, by design): 0
+CloseBatch moved value to launched tickets 2182 times (any amount > 0), max 999999 uatoms (v6c: must be <= DUST, check a:close-transfer-to-ticket)
+violations: 24306 in 733 sequences
+violations by check: {"a:actor!=fair":731,"a:sum>outside-loss":88,"a:transfer":1266,"d:conservation-over":716,"d:conservation-under":4567,"f:group-shares":4569,"f:launchedOpen":9772,"f:queue==tktPv":2372,"g:toggle-not-noop":225}
+--- first 15 violations (seed, step, op, check, holder, before -> after) ---
+seed=4 step=49 op=cancel(ticket@30) check=a:transfer holder=u0 before=-8535705204661 after=-8528172541563 delta 7532663098 uatoms on u2's cancel, DUST 5000000, from outside PV holders 0
+seed=4 step=49 op=cancel(ticket@30) check=a:actor!=fair holder=u2 before=-520152088252 after=-527685811837 delta -7533723585 uatoms on u2's cancel, DUST 5000000, from outside PV holders 0
+seed=4 step=49 op=cancel(ticket@30) check=f:queue==tktPv holder=cfg before=12862236 after=11470773 batch true
+seed=4 step=49 op=cancel(ticket@30) check=f:launchedOpen holder=cfg before=2 after=1 
+seed=4 step=53 op=request(u1,S,150bps) check=f:queue==tktPv holder=cfg before=12862236 after=11470773 batch true
+seed=4 step=53 op=request(u1,S,150bps) check=f:launchedOpen holder=cfg before=2 after=1 
+seed=4 step=54 op=market(-1067bps) check=f:queue==tktPv holder=cfg before=12862236 after=11470773 batch true
+seed=4 step=54 op=market(-1067bps) check=f:launchedOpen holder=cfg before=2 after=1 
+seed=4 step=55 op=cancel(ticket@53) check=f:queue==tktPv holder=cfg before=12862236 after=11470773 batch true
+seed=4 step=55 op=cancel(ticket@53) check=f:launchedOpen holder=cfg before=2 after=1 
+seed=4 step=56 op=outsiderDeposit(6499390) check=f:queue==tktPv holder=cfg before=12862236 after=11470773 batch true
+seed=4 step=56 op=outsiderDeposit(6499390) check=f:launchedOpen holder=cfg before=2 after=1 
+seed=4 step=57 op=market(-1935bps) check=f:queue==tktPv holder=cfg before=12862236 after=11470773 batch true
+seed=4 step=57 op=market(-1935bps) check=f:launchedOpen holder=cfg before=2 after=1 
+seed=4 step=58 op=sync() check=f:queue==tktPv holder=cfg before=12862236 after=11470773 batch true
+--- minimal failing sequence for a:transfer (seed 4, 5 ops; cfg bps=8000 minBps=0 pvDelay=0 lockup=3 wd=8 window=5) ---
+  #1 deposit(u0,J,86642750) -> ok  nav=86641750 C=0 hw=86641750 R=86641750 tkt=0 P=0 E=0 cap=86642750 T=86642750
+  #3 deposit(u2,J,3884450) -> ok  nav=90526200 C=0 hw=90526200 R=90526200 tkt=0 P=0 E=0 cap=90527200 T=90527200
+  #30 request(u2,J,3713bps) -> ok  nav=90526200 C=0 hw=90526200 R=90526200 tkt=0 P=0 E=0 cap=90527200 T=90527200
+  #32 launch() -> ok  nav=89083904 C=0 hw=89083904 R=90526200 tkt=1442296 P=1442296 E=1442296 cap=90527200 T=90527200
+  #49 cancel(ticket@30) -> ok VIOLATION a:transfer[u0 -2000000000->-1382391612175] a:actor!=fair[u2 0->-61888455466] d:conservation-under[all 90527200000000->89084903999999] f:group-shares[cfg 0/1442296->0/0] f:launchedOpen[cfg 1->0]  nav=89083904 C=0 hw=89083904 R=90526200 tkt=1442296 P=1442296 E=1442296 cap=90527200 T=90527200
+--- minimal failing sequence for a:actor!=fair (seed 10, 4 ops; cfg bps=2000 minBps=0 pvDelay=0 lockup=3 wd=8 window=7) ---
+  #2 deposit(u1,S,12621399) -> ok  nav=12620399 C=12620399 hw=12620399 R=12620399 tkt=0 P=0 E=0 cap=12621399 T=12621399
+  #25 request(u1,S,2578bps) -> ok  nav=12620399 C=12620399 hw=12620399 R=12620399 tkt=0 P=0 E=0 cap=12621399 T=12621399
+  #28 launch() -> ok  nav=9367118 C=9367118 hw=9367118 R=12620399 tkt=3253281 P=3253281 E=3253281 cap=12621399 T=12621399
+  #39 cancel(ticket@25) -> ok VIOLATION a:actor!=fair[u1 -2000000000->-3255023220433] d:conservation-under[all 12621399000000->9368117999999] f:group-shares[cfg 3253281/0->0/0] f:launchedOpen[cfg 1->0]  nav=9367118 C=9367118 hw=9367118 R=12620399 tkt=3253281 P=3253281 E=3253281 cap=12621399 T=12621399
+--- minimal failing sequence for f:queue==tktPv (seed 141, 5 ops; cfg bps=10000 minBps=0 pvDelay=0 lockup=3 wd=8 window=6) ---
+  #18 deposit(u1,J,14267332) -> ok  nav=14266332 C=0 hw=14266332 R=14266332 tkt=0 P=0 E=0 cap=14267332 T=14267332
+  #28 request(u1,J,5877bps) -> ok  nav=14266332 C=0 hw=14266332 R=14266332 tkt=0 P=0 E=0 cap=14267332 T=14267332
+  #30 launch() -> ok  nav=5882597 C=0 hw=5882597 R=14266332 tkt=8383735 P=8383735 E=8383735 cap=14267332 T=14267332
+  #31 materialize(ticket@28) -> ok  nav=5882597 C=0 hw=5882597 R=14266332 tkt=8383735 P=8383735 E=8383735 cap=14267332 T=14267332
+  #37 cancel(ticket@28) -> ok VIOLATION f:queue==tktPv[cfg 8383735->0] f:launchedOpen[cfg 1->0]  nav=14266332 C=0 hw=5882597 R=14266332 tkt=0 P=8383735 E=8383735 cap=14267332 T=14267332
+--- minimal failing sequence for f:launchedOpen (seed 329, 4 ops; cfg bps=8000 minBps=0 pvDelay=60 lockup=3 wd=68 window=34) ---
+  #2 deposit(u2,J,1525684) -> ok  nav=1524684 C=0 hw=1524684 R=1524684 tkt=0 P=0 E=0 cap=1525684 T=1525684
+  #11 request(u2,J,6699bps) -> ok  nav=1524684 C=0 hw=1524684 R=1524684 tkt=0 P=0 E=0 cap=1525684 T=1525684
+  #13 launch() -> ok  nav=503969 C=0 hw=503969 R=1524684 tkt=1020715 P=1020715 E=1020715 cap=1525684 T=1525684
+  #19 cancel(ticket@11) -> ok VIOLATION a:actor!=fair[u2 -2000000000->-1022045539968] d:conservation-under[all 1525684000000->504968999999] f:group-shares[cfg 0/1020715->0/0] f:launchedOpen[cfg 1->0]  nav=503969 C=0 hw=503969 R=1524684 tkt=1020715 P=1020715 E=1020715 cap=1525684 T=1525684
+EXIT 1

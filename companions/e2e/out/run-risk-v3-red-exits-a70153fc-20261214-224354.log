@@ -1,0 +1,164 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[22:43:54 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/risk-v3-red-exits-a70153fc, /Users/khubair/leanmig/keys/risk-local-v3-red-exits-a70153fc)
+[22:43:55 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[22:43:55 +1s]     risk ELF: a70153fceb518bff9f352d34a295b7fba0c3994e4b6f2c9f47037cebfded8702    52632 B (/Users/khubair/leanmig/lanes/lean-risk-fix2/new-a70153fc-risk_controller.so)
+[22:43:55 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19835
+[22:43:56 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[22:44:30 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/risk-v3-red-exits-a70153fc/manifest.json
+[22:44:30 +36s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[22:44:30 +36s] [4] deploy OUR RiskController companion next to it
+[22:44:33 +39s]     risk program Bfpx8S9gTDLKoDk6ZtZkbDX2xga7DR2BV41o7Jjz69g8: 
+[22:44:33 +39s] [5] risk-exits-e2e.ts (risk e2e)
+risk exits e2e: RPC http://127.0.0.1:19835 core BXhNYhMx3GjpqvGNpSCaiDeW4PpfRq5mpc5AY7cSV5Pe dex DQHGk6urvvRmMz5d514TgjEcxNarRsUSwZv9QAHVRwZc risk Bfpx8S9gTDLKoDk6ZtZkbDX2xga7DR2BV41o7Jjz69g8 legacy=false
+ok   C0.core-hash: on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)
+ok   C0.risk-hash: on-chain RiskController sha256 a70153fceb518bff9f352d34a295b7fba0c3994e4b6f2c9f47037cebfded8702 == pinned a70153fceb518bff… (52632 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+info K0: LP flat, C=10000.000000, mark 100000000, N=100.000000, W=0.000000 (rcL 0.000000, rcS 0.000000)
+ok   K1.alice-opens-long-via-rc: honest alice buys 30.000000 from the RC LP: landed
+ok   K2.mallory-p2p-open: mallory A long / B short 200 P2P (Core Op 11, no RC): landed
+ok   K3.mallory-dump-to-N-refused: mallory-A sells 129.030000 of her P2P long into the LP (LP short 30.000000 -> long 99.030000 ≤ N, but it grows the LP's worst case W: r2 landed): refused with 1031 (want 1031)
+ok   K4.lp-within-N: LP short 30.000000, C=10003.000000, mark 100000000, N=100.030000, W=30.000000 (rcL 30.000000, rcS 0.000000)
+ok   K1x.alice-opens-long-via-rc: alice buys 30.000000 from the RC LP: landed
+ok   K2x.mallory-p2p-open: mallory P2P pair 200: landed
+info K3x.largest-dump.try: dump 129.030000 refused 1031
+info K3x.largest-dump.try: dump 80.015000 refused 1031
+info K3x.largest-dump.try: dump 60.000000 refused 1031
+info K3x.largest-dump: admitted dump 30.000000; LP flat, C=10009.000000, mark 100000000, N=100.090000, W=30.000000 (rcL 30.000000, rcS 0.000000)
+ok   K6.alice-partial-close: alice sells 2 units (partial close of her RC-opened long) [r2: refused 1031]: landed
+ok   K5.alice-full-close: alice sells her remaining 28.000000 [r2: refused 1031]: landed
+ok   K7.alice-flat: alice flat 0.000000; LP long 30.000000, C=10012.000000, mark 100000000, N=100.120000, W=30.000000 (rcL 0.000000, rcS 0.000000)
+ok   K8.lp-within-N: LP long 30.000000, C=10012.000000, mark 100000000, N=100.120000, W=30.000000 (rcL 0.000000, rcS 0.000000)
+ok   V1.u1-opens-long-via-rc: U1 buys 51 units from the RC LP: landed
+ok   V1b.control-partial-close: control: U1 sells 1 unit back before any P2P flow: landed
+ok   V2.mallory-p2p-pair: mallory P2P pair 160.073400: landed
+info V3.largest-dump.try: dump 148.073400 refused 1031
+info V3.largest-dump.try: dump 100.036700 refused 1031
+info V3.largest-dump: admitted dump 50.000000; LP flat, C=10017.340000, mark 100000000, N=100.173400, W=50.000000 (rcL 50.000000, rcS 0.000000)
+ok   V4c.u1-close-tiny: U1 sells 25.000000 (|LP| room 100.173400) [r2: refused 1031]: landed
+ok   V4.u1-close-1-unit: U1 sells 1 unit [r2: refused 1031]: landed
+ok   V4d.u1-close-after-crank: 15 slots later, after a crank, U1 sells 1 unit [r2: refused 1031]: landed
+ok   V4b.u1-close-full: U1 sells her remaining 23.000000 [r2: refused 1031]: landed
+ok   V4e.u1-flat: U1 flat 0.000000; LP long 50.000000, C=10022.340000, mark 100000000, N=100.223400, W=50.000000 (rcL 0.000000, rcS 0.000000)
+ok   V5.lp-within-N: LP long 50.000000, C=10022.340000, mark 100000000, N=100.223400, W=50.000000 (rcL 0.000000, rcS 0.000000)
+ok   A5.0.alice-rc-long: alice buys 20 through the RC (LP short 20): landed
+ok   A5.1.mallory-p2p-pair: mallory P2P pair 200.040000: landed
+info A5.2.largest-dump.try: dump 119.920000 refused 1031
+info A5.2.largest-dump.try: dump 40.000000 refused 1031
+info A5.2.largest-dump: admitted dump 20.000000; LP flat, C=10006.000000, mark 100000000, N=100.060000, W=20.000000 (rcL 20.000000, rcS 0.000000)
+ok   A5.3.lp-withdraw-not-frozen-by-p2p-dump: the LP authority withdraws 100 of ~10,000 USDC after mallory's dump (LP flat, C=10006.000000, mark 100000000, N=100.060000, W=20.000000 (rcL 20.000000, rcS 0.000000)) [r2: frozen 1029]: landed
+ok   N1.s1-opens-short-via-rc: S1 sells 5 units to the RC LP: landed
+ok   N2.whale-opens-long-via-rc: whale buys 100.005000 (users long -> N): landed
+ok   N3.control-s1-partial-close: control: S1 buys back 1 unit at the opening mark: landed
+ok   N4.mark-up-lp-over-N: mark 100000000 -> 105000000 in 48 updates: LP short 96.005000, C=9731.085500, mark 105000000, N=92.677004, W=100.005000 (rcL 100.005000, rcS 4.000000)
+ok   N5.s1-close-1-unit: S1 (short, losing) buys back 1 unit [r2: refused 1031]: landed
+ok   N5b.s1-close-full: S1 buys back her remaining 3.000000 [r2: refused 1031]: landed
+ok   N6.winning-side-can-close: the whale (long, winning) sells 1 unit: landed
+ok   N7.no-new-opens-past-N: the whale buys 1 more unit while users long > N (an open: refused): refused with 1024 (want 1024)
+ok   M1.u2-opens-long-via-rc: U2 buys 5 units: landed
+ok   M2.whale-opens-short-via-rc: whale sells 100.005000 (users short -> N): landed
+ok   M3.control-u2-partial-close: control: U2 sells 1 unit: landed
+info M4.after-mark-up: 48 updates: LP long 96.005000, C=10211.110500, mark 105000000, N=97.248671, W=100.005000 (rcL 4.000000, rcS 100.005000)
+ok   M5.u2-close-1-unit: U2 (long, winning) sells 1 unit: landed
+ok   M5b.u2-close-full: U2 sells her remaining 3.000000: landed
+ok   WD0.alice-long: alice buys 10 through the RC: landed
+ok   WD0.bob-short: bob sells 10 through the RC (LP flat): landed
+ok   WD0.mallory-p2p: mallory P2P pair 5 (opened while ACTIVE): landed
+ok   WD0.start-wind-down: permissionless Core Op 14 after the oracle went stale: landed
+info WD0.state: status 1 (1 = WindDown); LP flat, C=10003.000000, mark 100000000, N=100.030000, W=10.000000 (rcL 10.000000, rcS 10.000000)
+ok   WD1.alice-close-grows-lp-off-active: alice closes her RC long (LP flat -> long 10, market not ACTIVE) [r2: refused 1031]: landed
+ok   WD2.handoff-off-active-refused: mallory-A sells her P2P long into the LP off-ACTIVE (W would grow): refused with 1031 (want 1031)
+ok   WD3.bob-close: bob closes his RC short: landed
+info WD9: LP flat, C=10006.000000, mark 100000000, N=100.060000, W=0.000000 (rcL 0.000000, rcS 0.000000)
+ok   LM1.open-long-at-mark-27: t1 buys 1000.000000 at mark 27 (E6): ceil(27·1.002) = 28 is outside Core's clamp 27 ± 0 [r2: execPriceClamp]: landed
+ok   LM2.open-short-at-mark-27: t2 sells 1000.000000 at mark 27 [r2: execPriceClamp]: landed
+info NC0: C·λ/1e4 = 20000000000000000000 ≥ 2^64 = 18446744073709551616; LP flat, C=2000000000000.000000, mark 100000000, N=200000000000.000000, W=0.000000 (rcL 0.000000, rcS 0.000000)
+ok   NC1.fill-with-huge-capital: t buys 1 unit from an LP with 2e18 atoms of capital at λ 10x [r2: arithmetic overflow in nCap]: landed
+ok   RC1.first-fill-creates-record: alice's first RC fill (the program creates her record; she pays its rent): landed
+ok   RC1b.record: record +10.000000; LP short 10.000000, C=10001.000000, mark 100000000, N=100.010000, W=10.000000 (rcL 10.000000, rcS 0.000000)
+ok   RC2.foreign-record-refused: bob trades with alice's record: refused with 1032 (want 1032)
+ok   RC3.p2p-transfer: alice sells her 10 long to bob P2P (Core Op 11 mode 4): landed
+ok   RC4.sync-by-anyone: a third party (fee payer only) syncs alice's record: landed
+ok   RC4b.stale-record-cleared: record 0.000000, W 10.000000 -> 10.000000 = |LP| 10.000000
+ok   RC5.transferee-handoff-shrinking-W: bob (no RC record) sells the 10 into the LP: W 10 -> 0: landed
+ok   RC5b.transferee-rc-open: bob sells 1 more: that part is an RC open (record -1, W 0 -> 1 ≤ N): landed
+ok   RC5c.transferee-covered-exit: bob buys it back: a covered exit (record 0, LP flat): landed
+ok   RC6a.p2p-pair-keeps-long-side-open: a third pair holds 1 unit long/short P2P: landed
+ok   RC6.carol-opens-80pct: carol buys 80.026400 through the RC: landed
+ok   RC6b.carol-p2p-to-dave: carol hands it to dave P2P: landed
+ok   RC6c.dave-handoff: dave sells it into the LP (W unchanged while carol's record is stale): landed
+ok   RC7.stale-record-locks-withdraw: LP flat but W 80.026400 (carol's stale record): withdraw 2173.900656 refused: refused with 1029 (want 1029)
+ok   RC7b.sync-carol: anyone syncs carol's record: landed
+ok   RC7c.withdraw-after-sync: the same withdrawal lands (W 0.000000): landed
+ok   RC8.prefunded-record-trade: someone pre-funded ev's record address: Trade asks for InitRec: refused with 1032 (want 1032)
+ok   RC8b.initrec-allocate: top up + InitRec (Allocate): landed
+ok   RC8c.initrec-assign: InitRec (Assign + header): landed
+ok   RC8d.trade-after-initrec: ev's RC fill lands: landed
+ok   RC8e.record: record 1.000000
+ok   RC9.initrec-fresh: InitRec ahead of a first fill (CreateAccount): landed
+ok   RC9b.trade: fr's RC fill lands: landed
+ok   RC10.aggregates-match-records: Σ records +1.000000 / -1.000000 == cfg +1.000000 / -1.000000; LP flat, C=7952.940000, mark 100000000, N=79.529400, W=1.000000 (rcL 1.000000, rcS 1.000000)
+ok   AD0.bob-rc-short-80: bob sells 80 through the RC (LP long 80): landed
+ok   AD0.alice-rc-long-60: alice buys 60 through the RC (LP long 20): landed
+ok   AD0.eve-rc-long-5: eve buys 5 through the RC: landed
+ok   AD0.victim-rc-short-10: the victim sells 10 through the RC: landed
+info AD0.state: victim withdrew 925.500000 (now at Core IM); LP long 25.000000, C=10159.150000, mark 100000000, N=101.591500, W=90.000000 (rcL 65.000000, rcS 90.000000)
+ok   AD1.victim-bankrupt-liquidation: mark +8% in 77 updates; Core Op 12 mode 0 (bankrupt: buffer pays, the winning long side is ADL'd): landed
+ok   AD1b.long-side-adl: status 0; long oi 80.000000 < raw 90.000000; LP long 22.222223, C=10159.150000, mark 108000000, N=94.066203, W=87.222223 (rcL 65.000000, rcS 90.000000)
+ok   AD1c.w-core-move-bound: r3 #5: W 90.000000 -> 87.222223 across Core's liquidation/ADL (no RC fill); LP 25.000000 -> 22.222223: bound W + |Δs| = 92.777777 (w_core_move_bound, spec R15)
+ok   AD2.sync-alice-after-adl: anyone syncs alice's record after the ADL (v2: clamps it to her ADL'd effective leg; v3: her raw leg did not move): landed
+info AD3.drift: 30 P2P opens by others on the ADL'd long side (rounding-maximising sizes); alice raw 60000000, live effective 53333352, record 53333334 (record v1); LP long 22.222230, C=10159.150000, mark 108000000, N=94.066203, W=80.555564 (rcL 58.333334, rcS 90.000000)
+FAIL AD3b.record-tracks-leg: record 53333334 == alice's raw leg 60000000 (her live effective leg is 53333352; a v2 effective record synced after the ADL sits below it)
+FAIL AD4.alice-full-close-on-adl-side: alice sells her whole leg (Core close cap 53.333351) on the ADL'd side, LP long, W's long branch dominant [r3 veto: refused 1031]: REFUSED 1031 Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x407: 6 log messages: Program Bfpx8S9gTDLKoDk6ZtZkbDX2xga7DR2BV41o7Jjz69g8 invoke [1] 
+FAIL AD5.alice-flat-record-0: alice long 60000000, record 53333334; LP long 22.222230, C=10159.150000, mark 108000000, N=94.066203, W=80.555564 (rcL 58.333334, rcS 90.000000)
+ok   AD6.sync-liquidated-victim: anyone clears the liquidated victim's stale record: landed
+ok   AD6b.stale-record-cleared: victim record 0; LP long 22.222230, C=10159.150000, mark 108000000, N=94.066203, W=80.555564 (rcL 58.333334, rcS 80.000000)
+ok   AD7.bob-full-close: bob buys back his whole short 80.000000: landed
+info AD9: LP short 57.777771, C=10370.190001, mark 108000000, N=96.020277, W=57.777771 (rcL 58.333334, rcS 0.000000)
+ok   LQ0.carol-rc-long-20: carol buys 20 through the RC: landed
+ok   LQ0.dave-rc-long-10: dave buys 10 through the RC: landed
+info LQ0.state: mark -4.5% in 46 updates; LP short 30.000000, C=10003.000000, mark 95500000, N=104.743455, W=30.000000 (rcL 30.000000, rcS 0.000000)
+ok   LQ1.carol-partially-liquidated: Core Op 12 mode 1 takeover of 15.000000: carol keeps 5.000000, record 20.000000 (record ≥ leg: the rest is covered)
+ok   LQ2.carol-closes-rest-after-liquidation: carol sells her remaining 5.000000: landed
+ok   LQ2b.carol-flat-record-0: carol flat, record 0
+ok   LQ3.dave-full-takeover: Core Op 12 mode 1 takes dave's whole leg: landed
+ok   LQ3b.stale-record-overstates-w: dave flat, record still 10.000000: W 25.000000 -> 25.000000 (conservative until synced)
+ok   LQ4.sync-dave: anyone clears dave's stale record: landed
+ok   LQ4b.aggregate-after-sync: record 0; rcL 10.000000 -> 0.000000; W 25.000000 -> 25.000000; LP short 25.000000, C=10003.955000, mark 95500000, N=104.753455, W=25.000000 (rcL 0.000000, rcS 0.000000)
+ok   AP1.open: alice RC short 180.000000 (capital 1000 USDC); LP long 180.000000, C=100018.000000, mark 100000000, N=1000.180000, W=180.000000 (rcL 0.000000, rcS 180.000000)
+ok   AP2.control-partial-close-at-open-mark: alice buys back 1 unit at the opening mark: landed
+info AP3.after-mark-up: 14 pushes, mark 100000000 -> 101500000; alice capital 223087500 lockedMm 454212500 totalIm 908425000 (below Core IM, above MM)
+FAIL AP4.covered-partial-exit-under-im: alice (RC-opened short, covered) buys back 1 unit while below Core IM [r3 #3: Core 107, the RC charged her the spread]: REFUSED 107 Simulation failed. Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x6b: 12 log messages: Program BXhNYhMx3GjpqvGNpSCaiDeW4PpfRq5mpc5AY7cSV5Pe invoke [1] 
+ok   AP5.covered-half: alice buys back half: landed
+ok   AP6.covered-full: alice buys back all 89.500000: landed
+FAIL TL1.init-lambda-tied-to-im: InitRisk λ 10x on a 5x-IM market (λ·(im+fee) = 1e5·2010 > 1e8): LANDED (want 1023) [r3: landed]
+FAIL TL2.setdials-lambda-tied-to-im: SetDials λ 10x on the same market [r3: landed]: LANDED, expected error 1023
+info TL3.open: alice long 300 via RC: landed; LP short 300.000000, C=10030.000000, mark 100000000, N=1003.000000, W=300.000000 (rcL 300.000000, rcS 0.000000)
+info TL3.open: bob short 300 via RC: landed; LP flat, C=10090.000000, mark 100000000, N=1009.000000, W=300.000000 (rcL 300.000000, rcS 300.000000)
+info TL3.open: carol long 300 via RC: landed; LP short 300.000000, C=10234.000000, mark 100000000, N=1023.400000, W=600.000000 (rcL 600.000000, rcS 300.000000)
+info TL3.open: dave short 300 via RC: landed; LP flat, C=10399.000000, mark 100000000, N=1039.900000, W=600.000000 (rcL 600.000000, rcS 600.000000)
+FAIL TL3.every-covered-exit-lands: after the largest book this ELF admits: alice 300.000000 closed; carol 300.000000 REFUSED 107; bob 300.000000 closed; dave 300.000000 closed [r3 #2: λ 10x let W reach 600 > LP IM capacity 500, carol's covered exit Core 107]
+ok   UC0.bob-rc-short-5: bob sells 5 through the RC (LP long 5): landed
+ok   UC0.alice-rc-long-1: alice buys 1 through the RC (LP long 4): landed
+ok   UC1.alice-p2p-topup-1-atom: alice buys 1 atom more P2P (not covered): landed
+FAIL UC2.uncovered-atom-may-not-grow-w: alice sells 1.000001 (record 1.000000 + 1 P2P atom), W's long branch dominant: LANDED; W 5.000000 -> 5.000001 [r3 #4: landed, W +1 atom per cycle with no N check]
+FAIL UC4.w-not-grown: W 5.000000 -> 5.000001
+ok   SO-ctl.1.alice-long: alice buys 10 via RC: landed
+ok   SO-ctl.6.covered-close-stale-lp-opposite: alice sells 2 (covered) with the oracle stale: Core mode 1 against the LP's short: landed
+ok   SO-ctl.7.start-wind-down: permissionless Core Op 14 after maxStaleness: landed
+ok   SO-ctl.8.covered-close-in-wind-down: alice sells 2 in WindDown: landed
+ok   SO-atk.1.alice-long: alice buys 10 via RC: landed
+ok   SO-atk.2.p2p: mallory P2P pair 10: landed
+ok   SO-atk.3.handoff-flattens-lp: mallory-A sells her P2P long 10 into the LP (W-neutral hand-off; LP flat): landed
+ok   SO-atk.6.core-stale-oracle-disclosed: alice sells 2 (covered) with the oracle stale and the LP flat: Core mode 2 needs a fresh oracle on ACTIVE (Core 106; spec §2.6 R22): refused with 106 (want 106)
+ok   SO-atk.7.start-wind-down: permissionless Core Op 14 after maxStaleness: landed
+ok   SO-atk.8.covered-close-in-wind-down: alice sells 2 in WindDown: landed
+ok   Z.conservation-end: SPL 2000000874653630594 == V 2000000874653630594 == C+I+R+F+B 2000000874653630594
+
+RISK EXITS E2E: 110 ok / 9 failed
+[22:47:42 +228s] RISK E2E (v3-red-exits-a70153fc): RED in 228s; evidence /Users/khubair/leanmig/companions/e2e/out/risk-v3-red-exits-a70153fc; log /Users/khubair/leanmig/companions/e2e/out/run-risk-v3-red-exits-a70153fc-20261214-224354.log

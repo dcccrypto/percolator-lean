@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+behind scare you siren danger original home legal dad awesome frog october
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close Bz17UoxaiuHQ5uKksr9g8wRDxAV2hCDDmWNj4XczXnPQ
+==========================================================================
+Program Id: 7jUwcoqqzqbFE2qzZtjdq1a5nuPgrNix5PpVti8b5bCw
+
+Signature: 2fnPpWefc5Xe7AFSodtjK3BuSyETfL1UWB2wNLxTKfssy7nkh3jdzSZSPhzGaba9Sv6KzY22vZGaBHG3DEuh8ne1
+

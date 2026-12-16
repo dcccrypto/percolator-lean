@@ -1,0 +1,62 @@
+custody e2e: RPC http://127.0.0.1:19399 core Ga3UoCJepx4QzYjwdxZ6imugCuiaCJfumuin7MtfYKfS dex F1WN9kT1KE3vtBq8YzLp47dUUpcsHDqxUHpZCqgTigSW custody 7h5nNLCqZ96uLhVQrLkv8rLsmYqkUym6rhnk7c6PNYms
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C0.custody-hash: on-chain custody programdata sha256(32248 B) a9e12c23992a8fba… == local build
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (C=1244239998 F=760002)
+ok   O0.mint-authority-not-custody-pda: NFT mint authority is alice, not the custody PDA (she could mint more): refused with 983 (want 983)
+ok   O0.mint-has-freeze-authority: NFT mint has a freeze authority (eve could freeze the holder): refused with 983 (want 983)
+ok   O0.mint-decimals-6: NFT mint with 6 decimals: refused with 983 (want 983)
+ok   O0.opener-token-not-openers: the token account to mint into is eve's, not the opener's: refused with 986 (want 986)
+ok   O0.pda-of-another-record: custody PDA derived from a different record: refused with 984 (want 984)
+ok   O0.pda-is-a-wallet-that-signs: portfolio owner = eve's own key (she signs): she would keep control after selling the NFT: refused with 984 (want 984)
+ok   O0.portfolio-front-run: Open on a portfolio eve already initialised for herself: Core refuses InitPortfolio: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: instruction require)
+ok   O0.opener-must-sign: the opener account is not flagged as a signer: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 6: missing required si)
+ok   O1.open-birth: portfolio 3DUsNiGC… owner = custody PDA EDMY7qZs… (not alice); record binds (core, dex, portfolio, nft mint), bump 255
+ok   O1.nft-supply-locked: NFT mint Hw9Tp5VT…: supply 1, decimals 0, mintAuthority null, freezeAuthority null; alice holds 1
+ok   O2.second-mint-refused: MintTo 1 more NFT (no authority exists): refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program erro)
+ok   O2.mint-authority-cannot-be-reset: SetAuthority(MintTokens) on the NFT mint: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program erro)
+ok   O2.reopen-same-record: Open on an already-initialised record: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: instruction require)
+ok   D1.deposits: custody portfolio capital 301000000 (alice 300 + eve 1 USDC, no custody call)
+ok   D2.conservation-after-deposits: SPL 2486000000 == V 2486000000 == C+I+R+F+B 2486000000 (C=2045239998 F=760002)
+ok   T1.custody-trade: custody portfolio LONG 10000000 / carol SHORT, OI 10000000/10000000; fees 2000000 left both portfolios' equity (2000000)
+ok   T2.conservation-after-trade: SPL 2486000000 == V 2486000000 == C+I+R+F+B 2486000000 (C=2043239998 F=2760002)
+ok   T3.eve-with-alices-token: eve signs as holder but the token account belongs to alice: refused with 982 (want 982)
+ok   T3.eve-empty-account-of-right-mint: eve's own NFT-mint token account with amount 0: refused with 982 (want 982)
+ok   T3.eve-amount-1-of-wrong-mint: eve's token account holds amount 1 of ANOTHER mint (USDC): refused with 982 (want 982)
+ok   T3.other-positions-nft: alice holds NFT #2 but passes it for position #1: refused with 982 (want 982)
+ok   T3.portfolio-not-the-records: holder passes carol's portfolio in the custody slot (CPI with another portfolio): refused with 985 (want 985)
+ok   T3.record-2-with-portfolio-1: alice's valid NFT #2 + record #2, but position #1's portfolio: refused with 985 (want 985)
+ok   T3.wrong-custody-pda: custody PDA of record #2 used with record #1: refused with 984 (want 984)
+ok   X0.nft-moved: NFT transferred (plain SPL transfer): bob 1, alice 0; the portfolio owner is unchanged (still the PDA)
+ok   X1.alice-withdraw-refused: alice (no longer holds the NFT; her token account has 0) withdraws: refused with 982 (want 982)
+ok   X1.alice-with-bobs-token: alice passes bob's NFT account (owner is bob, she is the signer): refused with 982 (want 982)
+ok   X1.alice-trade-refused: alice tries to close the position she sold: refused with 982 (want 982)
+ok   X2.stale-leg-refused-by-core: bob withdraws without a same-slot RefreshLeg: Core's freshness rule still applies through custody: refused with 122 (want 122)
+ok   X3.bob-withdraws: bob (new holder) withdrew 50 USDC from the custody portfolio to his own token account: bobTok +50000000, capital -50000000
+ok   X4.conservation-after-withdraw: SPL 2436000000 == V 2436000000 == C+I+R+F+B 2436000000 (C=1993239998 F=2760002)
+ok   X5.core-margin-still-applies: withdraw more than the free capital: Core insufficientFunds through custody: refused with 108 (want 108)
+ok   X6.eve-cannot-withdraw: eve passes bob's NFT account as if it were hers: refused with 982 (want 982)
+ok   X7.any-destination: bob sent 1 USDC to carol's token account (the holder chooses destTok; custody never signs a token transfer)
+ok   S0.non-holder-cannot-bind: eve binds a matcher context to bob's portfolio: refused with 982 (want 982)
+ok   S1.bound: portfolio.matcherCtx = BPhZLSfC… (bound by the holder through custody)
+ok   S2.cleared: portfolio.matcherCtx cleared
+ok   K0.close-with-open-position-refused: Close while the custody portfolio has capital and an open leg: Core nonzeroState: refused with 119 (want 119)
+ok   K0b.nft-intact: the failed Close left the NFT with bob (atomic)
+ok   K1.non-holder-cannot-close: eve tries to close bob's position: refused with 982 (want 982)
+ok   K2.flat: after bob's CLOSE trade: custody legs none, market OI 0/0
+ok   K3.all-capital-out: bob withdrew the remaining 249000000; custody capital 0
+ok   K4.conservation-before-close: SPL 2186000000 == V 2186000000 == C+I+R+F+B 2186000000 (C=1743239998 F=2760002)
+ok   K5.closed-and-burned: NFT burned (supply 0), portfolio and record accounts gone
+ok   K6.rent-to-holder: bob received portfolio rent 5608320 + record rent 1381760 = 6990080 lamports (delta 6990080)
+ok   K7.closed-position-unusable: Withdraw through the closed record: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: Provided owner is n)
+ok   M-1.control-plain-taker: plain portfolio shorts BTC against the same OracleAmm: accepted
+ok   M0.non-holder-amm-trade-refused: eve (signing as holder of #2 with alice's NFT account) shorts BTC through custody: refused with 982 (want 982)
+ok   M1.amm-short-through-custody: custody #2 is SHORT BTC (rawBasis 2985) after one Core Op 23 against Toly's OracleAmm; the AMM LP inventory 19000 -> 13030
+ok   M2.conservation-after-amm-trade: SPL 2286000000 == V 2286000000 == C+I+R+F+B 2286000000 (C=1843180298 F=2819702)
+ok   M3.amm-closed: custody #2 legs after the CLOSE: none
+ok   M4.drained: custody #2 capital 99716406 withdrawn by its holder (round trip cost 283594 atoms of spread/fees)
+ok   M5.conservation-after-amm-round-trip: SPL 2186283594 == V 2186283594 == C+I+R+F+B 2186283594 (C=1743434042 F=2849552)
+ok   K8.position2-other-nft-cannot-close: closing position #2 with a different NFT's token account: refused with 982 (want 982)
+ok   K9.position2-closed: position #2 closed by its holder: NFT burned, record gone
+ok   Z.conservation-end: SPL 2186283594 == V 2186283594 == C+I+R+F+B 2186283594 (C=1743434042 F=2849552)
+
+CUSTODY E2E: 59 ok / 0 failed

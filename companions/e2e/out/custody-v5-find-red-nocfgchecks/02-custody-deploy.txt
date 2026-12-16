@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+chase churn fluid explain mix december draw squeeze scare option elevator clever
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close Bzq2WqZYrfmMHWuNY5LZEisLAk3kh4DQGH8steX6mFWn
+================================================================================
+Program Id: 6WuDAczT1qcCcXYzoxjovfxypM54uh31VXpeW5uY2BxH
+
+Signature: 3y8iNtwJHBrUNCiD2v5brUZVCAjfP1H2AimNfWL4gEgc6HaFgWPzKeros1nQG38X7KvQ7q2DumzdmPW8xCjVzCrs
+

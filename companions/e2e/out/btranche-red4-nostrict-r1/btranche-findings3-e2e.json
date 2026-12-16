@@ -1,0 +1,39 @@
+{
+ "abi": 4,
+ "tranche": "55GfRKmsL5M2Nfvc1nN6TwThhv6vT9G6EvEXBWwMFNNA",
+ "rows": [
+  {
+   "id": "r2-1A.cons-after-liq",
+   "ok": true,
+   "detail": "sv 60.999564 + jv 0.000000 = 60.999564 vs live NAV 60.999564"
+  },
+  {
+   "id": "r2-1A.fresh-junior-exit-takes-nothing",
+   "ok": true,
+   "detail": "loss visible at slot 313; creator asks 7.0: refused 1088/refused 1088, took 0.000000"
+  },
+  {
+   "id": "r2-1A.fresh-senior-ticket-not-paid-ahead",
+   "ok": false,
+   "detail": "bob requested after the loss (LANDED), CompleteExit before Core's charge LANDED, paid 60.000000 vs charge-first fair 45.374625 (Core then charged 79.000000)"
+  },
+  {
+   "id": "r2-1A.strict-refused-1089",
+   "ok": false,
+   "detail": "strict cfg: CompleteExit with an open position: LANDED (want 1089)"
+  },
+  {
+   "id": "r2-1A.bob-leaves-at-net-once-flat",
+   "ok": false,
+   "detail": "ClearDeadLeg(carol) LANDED, gate 1; bob's exit then LANDED: bob got 60.000000 in total vs charge-first fair 45.374625 (exits not blocked forever)"
+  },
+  {
+   "id": "r2-1A.alice-loss-pro-rata",
+   "ok": false,
+   "detail": "alice 99.999000 -> 60.998954: lost 39.000046 vs fair pro-rata 24.375381"
+  }
+ ],
+ "passed": 2,
+ "failed": 4,
+ "summary": "r2-1: 2/6 RED"
+}

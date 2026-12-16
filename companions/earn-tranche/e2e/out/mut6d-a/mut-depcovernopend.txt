@@ -1,0 +1,5 @@
+r5 rows ELF_V 6 tranche 9CnDGx3Hgtbs1gJqUyDFLdmf86TgGY8YzJJeBPBTnjuV
+FAIL V6.J1a.senior-deposit-into-escrowed-junior-room-refused: Mallory request landed; Mallory senior deposit landed
+FAIL V6.J1b.group-launches-and-others-may-request: launch landed tktPv 224999000; Alice request 1007
+
+ELF_V 6: 0 ok, 2 failed

@@ -1,0 +1,136 @@
+feedrelay long-run e2e: RPC http://127.0.0.1:19781 core DN9FdvumtxqTHggC9V3a4SsM8jiwwftP4Hp911HivCnR dex ACfwwaGswY1UWwEeNkvDCoqnzhggNMEcZu41DJnG7o27 relay 8puNsxn4bGUL6mds8Zuiw3m58ShrGkLZchNvszHde83e
+ok   C0.relay-elf-hash: relay ELF under test sha256 30b9d1093b6ed3332b3115c400df4c764275a392131f8839dcfc754e549ca425 (54120 B); on-chain programdata ==
+ok   L1.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 34323 * D + 5677740900000 + 0 * D == 0 + 2476933740900000 (signed form too)
+ok   L1.every-landing-exact: 281 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L1.mark-step-reserved: 281 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L1.gap-exact-bound: L1 $100 rate=cap source -9%/h (council headline): 2500 attempts over 2500 slots, 281 landed, 2219 held (0 attempts skipped: source clock); paid 34323 of formula 34401 (99.7%), gap 78 (carry 78 + dropped 0); unpaid-landing units: relay (pCap>0) 78, Core-zero (pCap=0) 0, no-room 0; lossy landings 78; longest gap 19; reserve lag <= 0 atoms; mark-target lag <= 1 bp; gap 78 <= sum of per-landing unpaid units 78 (fundRunB_gap_le)
+ok   L1.loss-per-landing: largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 0, >=256 78, capHold=0 0, pCap=0 0, halved 0, gated 0
+ok   L1.gap-within-stated-bound: paid 34323 of 34401 (99.7%): gap 78 <= lossy landings 78 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)
+ok   L1.no-noop-landing: 0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+ok   L1.no-hold-outside-band: 0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units 
+ok   L1.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -31770 atoms over C + v (v = 1010); worst lag 1 bp 
+ok   L1.zero-pay-landings: 0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) 
+ok   L1.every-hold-exact: 2219 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not 
+ok   L1.holds-write-only-ewma: 2219 holds: each succeeded and changed nothing but the EWMA + tag; Core not called 
+L1 $100 rate=cap source -9%/h (council headline): 2500 attempts over 2500 slots, 281 landed, 2219 held (0 attempts skipped: source clock); paid 34323 of formula 34401 (99.7%), gap 78 (carry 78 + dropped 0); unpaid-landing units: relay (pCap>0) 78, Core-zero (pCap=0) 0, no-room 0; lossy landings 78; longest gap 19; reserve lag <= 0 atoms; mark-target lag <= 1 bp; raw-source lag <= 1.846 bp (avg 0.693), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 1010; zero-pay landings 0
+ok   L5.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 34500 * D + 7484416390000 + 0 * D == 0 + 2491484416390000 (signed form too)
+ok   L5.every-landing-exact: 290 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L5.mark-step-reserved: 290 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L5.gap-exact-bound: L5 $100 rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 290 landed, 2210 held (0 attempts skipped: source clock); paid 34500 of formula 34603 (99.7%), gap 103 (carry 103 + dropped 0); unpaid-landing units: relay (pCap>0) 103, Core-zero (pCap=0) 0, no-room 0; lossy landings 103; longest gap 19; reserve lag <= 263 atoms; mark-target lag <= 4 bp; gap 103 <= sum of per-landing unpaid units 103 (fundRunB_gap_le)
+ok   L5.loss-per-landing: largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 68, heartbeat 0, fit 0, >=256 35, capHold=0 0, pCap=0 0, halved 0, gated 0
+ok   L5.gap-within-stated-bound: paid 34500 of 34603 (99.7%): gap 103 <= lossy landings 103 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)
+ok   L5.no-noop-landing: 0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+ok   L5.no-hold-outside-band: 0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units 
+ok   L5.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -10235 atoms over C + v (v = 10010); worst lag 4 bp 
+ok   L5.zero-pay-landings: 0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) 
+ok   L5.every-hold-exact: 2210 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not 
+ok   L5.holds-write-only-ewma: 2210 holds: each succeeded and changed nothing but the EWMA + tag; Core not called 
+L5 $100 rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 290 landed, 2210 held (0 attempts skipped: source clock); paid 34500 of formula 34603 (99.7%), gap 103 (carry 103 + dropped 0); unpaid-landing units: relay (pCap>0) 103, Core-zero (pCap=0) 0, no-room 0; lossy landings 103; longest gap 19; reserve lag <= 263 atoms; mark-target lag <= 4 bp; raw-source lag <= 4.974 bp (avg 1.386), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 10010; zero-pay landings 0
+ok   L6.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 44 * D + 32002394400 + 0 * D == 0 + 3200002394400 (signed form too)
+ok   L6.every-landing-exact: 44 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L6.mark-step-reserved: 44 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L6.gap-exact-bound: L6 $0.13 rate=0.999 cap flat price (council finding 3): 2500 attempts over 2500 slots, 44 landed, 2456 held (0 attempts skipped: source clock); paid 44 of formula 44 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0, Core-zero (pCap=0) 0, no-room 0; lossy landings 0; longest gap 56; reserve lag <= 0 atoms; mark-target lag <= 0 bp; gap 0 <= sum of per-landing unpaid units 0 (fundRunB_gap_le)
+ok   L6.loss-per-landing: largest per-landing unpaid 0 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+ok   L6.gap-within-stated-bound: paid 44 of 44 (100%): gap 0 <= lossy landings 0 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)
+ok   L6.no-noop-landing: 0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+ok   L6.no-hold-outside-band: 0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units 
+ok   L6.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -65 atoms over C + v (v = 10); worst lag 0 bp 
+ok   L6.zero-pay-landings: 0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) 
+FAIL L6.every-hold-exact: 2456 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 47 not attempt 0 slot 216: held at dt 9 (log Program log: 0x7f, 0x1fbd0, 0x9, 0x0, 0x0), target 130000, dist 10, room 65 (reserve 0), step 10: formula says held false, need 0, fundE6 0
+ok   L6.holds-write-only-ewma: 2456 holds: each succeeded and changed nothing but the EWMA + tag; Core not called 
+L6 $0.13 rate=0.999 cap flat price (council finding 3): 2500 attempts over 2500 slots, 44 landed, 2456 held (0 attempts skipped: source clock); paid 44 of formula 44 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0, Core-zero (pCap=0) 0, no-room 0; lossy landings 0; longest gap 56; reserve lag <= 0 atoms; mark-target lag <= 0 bp; raw-source lag <= 0.769 bp (avg 0.014), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 10; zero-pay landings 0
+ok   L7.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 345 * D + 70000900000 + 0 * D == 0 + 24910000900000 (signed form too)
+ok   L7.every-landing-exact: 75 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L7.mark-step-reserved: 75 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L7.gap-exact-bound: L7 $1 rate=cap flat price: 2500 attempts over 2500 slots, 75 landed, 2425 held (0 attempts skipped: source clock); paid 345 of formula 345 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0, Core-zero (pCap=0) 0, no-room 0; lossy landings 0; longest gap 36; reserve lag <= 0 atoms; mark-target lag <= 0 bp; gap 0 <= sum of per-landing unpaid units 0 (fundRunB_gap_le)
+ok   L7.loss-per-landing: largest per-landing unpaid 0 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+ok   L7.gap-within-stated-bound: paid 345 of 345 (100%): gap 0 <= lossy landings 0 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)
+ok   L7.no-noop-landing: 0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+ok   L7.no-hold-outside-band: 0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units 
+ok   L7.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -510 atoms over C + v (v = 10); worst lag 0 bp 
+ok   L7.zero-pay-landings: 0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) 
+ok   L7.every-hold-exact: 2425 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not 
+ok   L7.holds-write-only-ewma: 2425 holds: each succeeded and changed nothing but the EWMA + tag; Core not called 
+L7 $1 rate=cap flat price: 2500 attempts over 2500 slots, 75 landed, 2425 held (0 attempts skipped: source clock); paid 345 of formula 345 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0, Core-zero (pCap=0) 0, no-room 0; lossy landings 0; longest gap 36; reserve lag <= 0 atoms; mark-target lag <= 0 bp; raw-source lag <= 0 bp (avg 0), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 10; zero-pay landings 0
+ok   T1.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 1687 * D + 2299396302500 + 0 * D == 0 + 123763396302500 (signed form too)
+ok   T1.every-landing-exact: 186 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   T1.mark-step-reserved: 186 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   T1.gap-exact-bound: T1 Toly terms $100 5 bps cap rate=cap source -9%/h (r6 veto): 2500 attempts over 2500 slots, 186 landed, 2314 held (0 attempts skipped: source clock); paid 1687 of formula 1718 (98.1%), gap 31 (carry 31 + dropped 0); unpaid-landing units: relay (pCap>0) 31, Core-zero (pCap=0) 0, no-room 0; lossy landings 31; longest gap 50; reserve lag <= 34 atoms; mark-target lag <= 4 bp; gap 31 <= sum of per-landing unpaid units 31 (fundRunB_gap_le)
+ok   T1.loss-per-landing: largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 31, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+ok   T1.gap-within-stated-bound: paid 1687 of 1718 (98.1%): gap 31 <= lossy landings 31 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)
+ok   T1.no-noop-landing: 0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+ok   T1.no-hold-outside-band: 0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units 
+ok   T1.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -1062 atoms over C + v (v = 1010); worst lag 4 bp 
+ok   T1.zero-pay-landings: 0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) 
+FAIL T1.every-hold-exact: 2314 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1 not attempt 1 slot 237: held at dt 1 (log Program log: 0x7f, 0x5f5d930, 0x1, 0x0, 0x0), target 99998000, dist 1000, room 19999 (reserve 0), step 1000: formula says held false, need 0, fundE6 0
+ok   T1.holds-write-only-ewma: 2314 holds: each succeeded and changed nothing but the EWMA + tag; Core not called 
+T1 Toly terms $100 5 bps cap rate=cap source -9%/h (r6 veto): 2500 attempts over 2500 slots, 186 landed, 2314 held (0 attempts skipped: source clock); paid 1687 of formula 1718 (98.1%), gap 31 (carry 31 + dropped 0); unpaid-landing units: relay (pCap>0) 31, Core-zero (pCap=0) 0, no-room 0; lossy landings 31; longest gap 50; reserve lag <= 34 atoms; mark-target lag <= 4 bp; raw-source lag <= 4.997 bp (avg 1.844), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 1010; zero-pay landings 0
+ok   T2.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 1664 * D + 4967572734000 + 0 * D == 0 + 124775572734000 (signed form too)
+ok   T2.every-landing-exact: 285 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   T2.mark-step-reserved: 285 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   T2.gap-exact-bound: T2 Toly terms $100 5 bps cap rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 285 landed, 2215 held (0 attempts skipped: source clock); paid 1664 of formula 1732 (96%), gap 68 (carry 68 + dropped 0); unpaid-landing units: relay (pCap>0) 68, Core-zero (pCap=0) 0, no-room 0; lossy landings 68; longest gap 88; reserve lag <= 46 atoms; mark-target lag <= 5 bp; gap 68 <= sum of per-landing unpaid units 68 (fundRunB_gap_le)
+ok   T2.loss-per-landing: largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 68, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+ok   T2.gap-within-stated-bound: paid 1664 of 1732 (96%): gap 68 <= lossy landings 68 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)
+ok   T2.no-noop-landing: 0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+ok   T2.no-hold-outside-band: 0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units 
+ok   T2.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -10008 atoms over C + v (v = 10010); worst lag 5 bp 
+ok   T2.zero-pay-landings: 0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) 
+FAIL T2.every-hold-exact: 2215 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1 not attempt 1 slot 247: held at dt 1 (log Program log: 0x7f, 0x5f6080e, 0x1, 0x0, 0x0), target 100009998, dist 9999, room 19999 (reserve 0), step 9999: formula says held false, need 0, fundE6 0
+ok   T2.holds-write-only-ewma: 2215 holds: each succeeded and changed nothing but the EWMA + tag; Core not called 
+T2 Toly terms $100 5 bps cap rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 285 landed, 2215 held (0 attempts skipped: source clock); paid 1664 of formula 1732 (96%), gap 68 (carry 68 + dropped 0); unpaid-landing units: relay (pCap>0) 68, Core-zero (pCap=0) 0, no-room 0; lossy landings 68; longest gap 88; reserve lag <= 46 atoms; mark-target lag <= 5 bp; raw-source lag <= 5.001 bp (avg 1.416), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 10010; zero-pay landings 0
+ok   FT2.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 475 * D + 143950090000 + 0 * D == 0 + 34343950090000 (signed form too)
+ok   FT2.every-landing-exact: 10 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   FT2.mark-step-reserved: 10 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   FT2.gap-exact-bound: FT2 launcher corner maxMove 2 maxStaleness 1500 cap 1%/8h $1.37 rate=cap -5bp/h (fits binds): 2500 attempts over 2500 slots, 10 landed, 2490 held (0 attempts skipped: source clock); paid 475 of formula 476 (99.7%), gap 1 (carry 1 + dropped 0); unpaid-landing units: relay (pCap>0) 1, Core-zero (pCap=0) 0, no-room 0; lossy landings 1; longest gap 720; reserve lag <= 0 atoms; mark-target lag <= 0 bp; gap 1 <= sum of per-landing unpaid units 1 (fundRunB_gap_le)
+ok   FT2.loss-per-landing: largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 1, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+ok   FT2.gap-within-stated-bound: paid 475 of 476 (99.7%): gap 1 <= lossy landings 1 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 1)
+ok   FT2.no-noop-landing: 0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+ok   FT2.no-hold-outside-band: 0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units 
+ok   FT2.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -227 atoms over C + v (v = 10); worst lag 0 bp 
+ok   FT2.zero-pay-landings: 0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) 
+ok   FT2.every-hold-exact: 2490 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 0 not 
+ok   FT2.holds-write-only-ewma: 2490 holds: each succeeded and changed nothing but the EWMA + tag; Core not called 
+FT2 launcher corner maxMove 2 maxStaleness 1500 cap 1%/8h $1.37 rate=cap -5bp/h (fits binds): 2500 attempts over 2500 slots, 10 landed, 2490 held (0 attempts skipped: source clock); paid 475 of formula 476 (99.7%), gap 1 (carry 1 + dropped 0); unpaid-landing units: relay (pCap>0) 1, Core-zero (pCap=0) 0, no-room 0; lossy landings 1; longest gap 720; reserve lag <= 0 atoms; mark-target lag <= 0 bp; raw-source lag <= 0.408 bp (avg 0.125), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 10; zero-pay landings 0
+ok   E4.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 1683 * D + 2159510098000 + 0 * D == 0 + 123335510098000 (signed form too)
+ok   E4.every-landing-exact: 182 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   E4.mark-step-reserved: 182 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   E4.gap-exact-bound: E4 Toly terms $100 rate=cap alpha 1000 -9%/h: 2500 attempts over 2500 slots, 182 landed, 2318 held (0 attempts skipped: source clock); paid 1683 of formula 1712 (98.3%), gap 29 (carry 29 + dropped 0); unpaid-landing units: relay (pCap>0) 29, Core-zero (pCap=0) 0, no-room 0; lossy landings 29; longest gap 51; reserve lag <= 35 atoms; mark-target lag <= 4 bp; gap 29 <= sum of per-landing unpaid units 29 (fundRunB_gap_le)
+ok   E4.loss-per-landing: largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 29, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+ok   E4.gap-within-stated-bound: paid 1683 of 1712 (98.3%): gap 29 <= lossy landings 29 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 9)
+ok   E4.no-noop-landing: 0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+ok   E4.no-hold-outside-band: 0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units 
+ok   E4.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -1037 atoms over C + v (v = 1000); worst lag 4 bp 
+ok   E4.zero-pay-landings: 0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) 
+FAIL E4.every-hold-exact: 2318 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1 not attempt 1 slot 267: held at dt 1 (log Program log: 0x7f, 0x5f5dfe6, 0x1, 0x0, 0x0), target 99999718, dist 191, room 19999 (reserve 0), step 191: formula says held false, need 0, fundE6 0
+ok   E4.holds-write-only-ewma: 2318 holds: each succeeded and changed nothing but the EWMA + tag; Core not called 
+ok   E4.ewma-advances: alpha 1000 maxDev 500: 2500 crank attempts at new slots, 0 where the stored EWMA != smoothSource(previous, source) or the slot tag did not move 
+ok   E4.raw-tracking: T1S: mark within C + L + 2 v of the RAW source on every attempt: worst excess -2584; raw-source lag <= 5.916 bp (avg 2.733), Core alone with the same EWMA <= 0.922 bp (avg 0.906); L = 9090 atoms at v = 1010 
+ok   E4.vs-core-alone: relay raw lag <= Core-alone raw lag + one clamp step + 2 v on every attempt: worst excess -2485; raw-source lag <= 5.916 bp (avg 2.733), Core alone with the same EWMA <= 0.922 bp (avg 0.906); L = 9090 atoms at v = 1010 
+E4 Toly terms $100 rate=cap alpha 1000 -9%/h: 2500 attempts over 2500 slots, 182 landed, 2318 held (0 attempts skipped: source clock); paid 1683 of formula 1712 (98.3%), gap 29 (carry 29 + dropped 0); unpaid-landing units: relay (pCap>0) 29, Core-zero (pCap=0) 0, no-room 0; lossy landings 29; longest gap 51; reserve lag <= 35 atoms; mark-target lag <= 4 bp; raw-source lag <= 5.916 bp (avg 2.733), Core alone with the same EWMA <= 0.922 bp (avg 0.906); L = 9090 atoms at v = 1010; zero-pay landings 0
+ok   R1.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 101 * D + 1212013512500 + 0 * D == 0 + 8484013512500 (signed form too)
+ok   R1.every-landing-exact: 101 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   R1.mark-step-reserved: 101 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   R1.gap-exact-bound: R1 r7 Risk $1.37 mm4 cap25bps ms1000 rate=cap -9%/h: 2500 attempts over 2500 slots, 101 landed, 2399 held (0 attempts skipped: source clock); paid 101 of formula 117 (86.3%), gap 16 (carry 16 + dropped 0); unpaid-landing units: relay (pCap>0) 16, Core-zero (pCap=0) 0, no-room 0; lossy landings 16; longest gap 40; reserve lag <= 1 atoms; mark-target lag <= 3 bp; gap 16 <= sum of per-landing unpaid units 16 (fundRunB_gap_le)
+ok   R1.loss-per-landing: largest per-landing unpaid 1 <= 1; unpaid units by landing kind: tracking 16, heartbeat 0, fit 0, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+ok   R1.gap-within-stated-bound: paid 101 of 117 (86.3%): gap 16 <= lossy landings 16 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 2)
+ok   R1.no-noop-landing: 0 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+ok   R1.no-hold-outside-band: 0 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units 
+ok   R1.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -25 atoms over C + v (v = 23); worst lag 3 bp 
+ok   R1.zero-pay-landings: 0 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) 
+FAIL R1.every-hold-exact: 2399 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 228 not attempt 0 slot 276: held at dt 9 (log Program log: 0x7f, 0x14e783, 0x9, 0x0, 0x0), target 1369987, dist 23, room 548 (reserve 0), step 23: formula says held false, need 0, fundE6 0
+ok   R1.holds-write-only-ewma: 2399 holds: each succeeded and changed nothing but the EWMA + tag; Core not called 
+ok   R1.raw-tracking: T1S: mark within C + L + 2 v of the RAW source on every attempt: worst excess -59; raw-source lag <= 3.98 bp (avg 1.299), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 23 
+R1 r7 Risk $1.37 mm4 cap25bps ms1000 rate=cap -9%/h: 2500 attempts over 2500 slots, 101 landed, 2399 held (0 attempts skipped: source clock); paid 101 of formula 117 (86.3%), gap 16 (carry 16 + dropped 0); unpaid-landing units: relay (pCap>0) 16, Core-zero (pCap=0) 0, no-room 0; lossy landings 16; longest gap 40; reserve lag <= 1 atoms; mark-target lag <= 3 bp; raw-source lag <= 3.98 bp (avg 1.299), Core alone with the same EWMA <= 0 bp (avg 0); L = 0 atoms at v = 23; zero-pay landings 0
+long-run: 9 scenarios x 2500 attempts in 648 s
+  L1: paid 34323 / formula 34401 (99.7%), gap 78, bound 9
+  L5: paid 34500 / formula 34603 (99.7%), gap 103, bound 9
+  L6: paid 44 / formula 44 (100%), gap 0, bound 9
+  L7: paid 345 / formula 345 (100%), gap 0, bound 9
+  T1: paid 1687 / formula 1718 (98.1%), gap 31, bound 9
+  T2: paid 1664 / formula 1732 (96%), gap 68, bound 9
+  FT2: paid 475 / formula 476 (99.7%), gap 1, bound 1
+  E4: paid 1683 / formula 1712 (98.3%), gap 29, bound 9
+  R1: paid 101 / formula 117 (86.3%), gap 16, bound 2
+ok   LONG.conservation: SPL 10685000000 == V 10685000000 == C+I+R+F+B 10685000000
+
+FEEDRELAY E2E: 109 ok / 5 failed

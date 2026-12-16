@@ -1,0 +1,17 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "PD1.owner-partial-may-not-leave-a-dust-ticket",
+   "ok": false,
+   "detail": "launch landed materialize landed pvShares 111111111; partial leaving 1 share (worth 0 at a PV price < 1): landed"
+  },
+  {
+   "id": "PD2.partial-leaving-a-worthwhile-rest-lands",
+   "ok": false,
+   "detail": "partial leaving 2 shares: 1016 rest 1"
+  }
+ ],
+ "out": {},
+ "failed": 2
+}

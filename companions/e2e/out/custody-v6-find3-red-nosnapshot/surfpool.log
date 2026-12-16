@@ -1,0 +1,39 @@
+Dec 15 05:29:38.936 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 15 05:29:38.942 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 05:29:39.035 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 05:29:39.035 [32mINFO[0m Continuing with simnet startup...
+Dec 15 05:29:39.035 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 15 05:29:39.035 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 15 05:29:39.035 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 15 05:29:57.483 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok not found, creating a new account from default values
+Dec 15 05:29:57.483 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:00.051 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:00.559 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH not found, creating a new account from default values
+Dec 15 05:30:00.559 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:03.121 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:05.676 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:06.695 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:07.713 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:08.731 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:17.712 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:17.714 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:20.711 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:20.711 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:23.715 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:23.716 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:26.743 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:26.755 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:29.732 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:29.735 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:29.974 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3db
+Dec 15 05:30:32.736 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:32.737 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:35.228 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3db
+Dec 15 05:30:35.743 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:35.744 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:36.227 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3e3
+Dec 15 05:30:37.226 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e2
+Dec 15 05:30:37.232 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e3
+Dec 15 05:30:38.751 [32mINFO[0m Account Fzn1YwDwbL87dqYWPxQVdxK9Re5Po28Rw2CCdDwAkyok updated.
+Dec 15 05:30:38.751 [32mINFO[0m Account 3gMYMREZqtuUrnMCRrAVfoDq5pDgKi2ixY9ssqbJvUvH updated.
+Dec 15 05:30:39.231 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6

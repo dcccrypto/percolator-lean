@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+gold absurd frog accident mail rent upon umbrella mansion rent peanut north
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close 4sLZcDp75S86cBW5ceZaMG8pGvA1CX8NA7gHg777LERm
+===========================================================================
+Program Id: BVtXYFgZz39xnMaZ1SkD4UPS27Nq5mu4VE7nEfeaH6Av
+
+Signature: 2wRP72KtPhdc8bp41c1Kqy4AUqThzJsYb9s2xVb7CveNa3Xn7AZWbwwDDNLpa99J1AwFXKafAeEStqgcCCoZDDVS
+

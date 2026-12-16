@@ -1,0 +1,16 @@
+==============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==============================================================================
+recycle always approve about renew erosion toy city remove brief social marble
+==============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==============================================================================
+solana program close CoGsrzDmy1kVPp6nuFsxDjgGQvxhfzvsT3WAsz6vgxrQ
+==============================================================================
+Program Id: BX5CMpSF9tR8ftKaM8nsW89ka5LAWyMEqb5Ht3dd63Cr
+
+Signature: 4zLNH7tp7hXnv56JFEQDB6oirj3r6C58gr6HfE66Z4BieLxBKcnQEhSKBXtgCiBkwKSpDCaEshJziPEW3rKnHGTv
+

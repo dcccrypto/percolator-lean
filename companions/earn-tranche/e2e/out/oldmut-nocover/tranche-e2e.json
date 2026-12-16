@@ -1,0 +1,548 @@
+{
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78)"
+  },
+  {
+   "id": "C0.vault-hash",
+   "ok": true,
+   "detail": "on-chain PercolatorVault sha256(63688 B) == certified c80adf988d004466…"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000"
+  },
+  {
+   "id": "S0.init-before-pins",
+   "ok": true,
+   "detail": "InitTranche before InitPins (no pinned ids): refused with 1103 (want 1103)"
+  },
+  {
+   "id": "S0.pins",
+   "ok": true,
+   "detail": "InitPins by the upgrade authority: Core + PV ids pinned"
+  },
+  {
+   "id": "S0.share-mint-authority-not-pda",
+   "ok": true,
+   "detail": "junior mint authority = a wallet: refused with 1002 (want 1002)"
+  },
+  {
+   "id": "S0.delay-below-pv-delay",
+   "ok": true,
+   "detail": "withdrawDelay 10 < PV delay 300: refused with 1005 (want 1005)"
+  },
+  {
+   "id": "S0.bps-over-100pct",
+   "ok": true,
+   "detail": "seniorTargetBps 10001: refused with 1005 (want 1005)"
+  },
+  {
+   "id": "S0.window-zero",
+   "ok": true,
+   "detail": "exitWindow 0: refused with 1005 (want 1005)"
+  },
+  {
+   "id": "S0.window-over-delay",
+   "ok": true,
+   "detail": "exitWindow 301 > withdrawDelay 300: refused with 1005 (want 1005)"
+  },
+  {
+   "id": "S1.init",
+   "ok": true,
+   "detail": "cfg v5 2SZaYYF4…: pins Toly's vault, receipt, Core, PV; targetBps 3000 (pro-rata), minBps 2000, wd 300, window 150, launch every 30 window 15"
+  },
+  {
+   "id": "S1.client-verify",
+   "ok": true,
+   "detail": "client verifyTranche: the live cfg passes; a cfg over another PV id is flagged"
+  },
+  {
+   "id": "S1.reinit-refused",
+   "ok": true,
+   "detail": "second InitTranche on the live cfg: refused; state unchanged"
+  },
+  {
+   "id": "D0.senior-first-no-junior-cover",
+   "ok": false,
+   "detail": "senior deposit with no junior at all (juniorMinBps 20%): LANDED, expected error 1007"
+  },
+  {
+   "id": "D0.min-shares-slippage",
+   "ok": true,
+   "detail": "minSharesOut 1e15 on a $10 junior deposit: refused with 1009 (want 1009)"
+  },
+  {
+   "id": "D0.foreign-source-account",
+   "ok": true,
+   "detail": "Deposit by bob pulling from alice's token account (alice had approved the PDA): refused with 1013 (want 1013)"
+  },
+  {
+   "id": "D1.junior-genesis",
+   "ok": true,
+   "detail": "junior deposit 10.000000 from the user's own account (PDA = delegate): spent 10.000000, credited aEff 9.999999, minted 9998999 (model 9998999); NAV 39.999999 -> 49.999998"
+  },
+  {
+   "id": "D1.pv-receipt-owner",
+   "ok": true,
+   "detail": "PV receipt: owner = tranche PDA, vault = Toly's"
+  },
+  {
+   "id": "D1.no-staging-left",
+   "ok": true,
+   "detail": "the deposit came straight from bob's account; nothing is staged anywhere"
+  },
+  {
+   "id": "D1.invariants",
+   "ok": true,
+   "detail": "after junior genesis: NAV 49.999998 = Vs 39.999999 + Vj 9.999999 (E1 true); C 39.999999 hw 49.999998; senior 39998999+dead 1000+pend 0 == 39999999, junior 9998999+1000+0 == 9999999 (true); tickets' PV shares 0 of receipt 49911643"
+  },
+  {
+   "id": "D2.senior-genesis",
+   "ok": true,
+   "detail": "senior deposit 40.000000 from the user's own account (PDA = delegate): spent 40.000000, credited aEff 39.999999, minted 39999999 (model 39999999); NAV 49.999998 -> 89.999997"
+  },
+  {
+   "id": "D2.invariants",
+   "ok": true,
+   "detail": "after senior genesis: NAV 89.999997 = Vs 79.999998 + Vj 9.999999 (E1 true); C 79.999998 hw 89.999997; senior 79998998+dead 1000+pend 0 == 79999998, junior 9998999+1000+0 == 9999999 (true); tickets' PV shares 0 of receipt 89840958"
+  },
+  {
+   "id": "D2.claim-equals-deposit",
+   "ok": false,
+   "detail": "senior claim 79.999998 == credited 39.999999"
+  },
+  {
+   "id": "D3.senior-over-subscription",
+   "ok": false,
+   "detail": "senior 40+30=70 needs junior >= 14 > 10 (juniorMinBps 20%): LANDED, expected error 1007"
+  },
+  {
+   "id": "D4.junior-topup",
+   "ok": true,
+   "detail": "junior deposit 8.000000 from the user's own account (PDA = delegate): spent 8.000000, credited aEff 8.000000, minted 8000000 (model 8000000); NAV 119.999997 -> 127.999997"
+  },
+  {
+   "id": "D4.no-dilution-junior",
+   "ok": true,
+   "detail": "E3: junior value per share non-decreasing"
+  },
+  {
+   "id": "D5.senior-topup",
+   "ok": true,
+   "detail": "senior deposit 10.000000 from the user's own account (PDA = delegate): spent 10.000000, credited aEff 9.999999, minted 9999999 (model 9999999); NAV 127.999997 -> 137.999996"
+  },
+  {
+   "id": "D5.invariants",
+   "ok": true,
+   "detail": "after the deposits: NAV 137.999996 = Vs 119.999997 + Vj 17.999999 (E1 true); C 119.999997 hw 137.999996; senior 119998997+dead 1000+pend 0 == 119999997, junior 17998999+1000+0 == 17999999 (true); tickets' PV shares 0 of receipt 137756135"
+  },
+  {
+   "id": "D5.conservation",
+   "ok": true,
+   "detail": "SPL 1823000000 == V 1823000000 == C+I+R+F+B 1823000000"
+  },
+  {
+   "id": "C0.request-leaves-class-at-class-price",
+   "ok": true,
+   "detail": "RequestExit of 19999999 on a whole tranche: 19999999 senior shares left the class (S 119999997 -> 99999998) at the class price: ticket value 19.999999 (model 19.999999), PV shares 19964656 (model floor(v*T/cap) 19964656), tktPv 0 -> 19964656; C 119.999997 -> 99.999998 (model 99.999998), hw 117.999998 (model 117.999998); NAV 137.999996 -> 117.999998 (-19.999998 <= v); others: Vs 119.999997/119999997 -> 99.999998/99999998, Vj 17.999999 -> 18.000000 (none lower)"
+  },
+  {
+   "id": "C1.cancel-redeposits-at-class-price",
+   "ok": true,
+   "detail": "CancelExit (no batch open): the ticket's 19964656 PV shares (value 19.999998) re-deposited at the class price: minted 19999998 (model floor(a*S/V) 19999998), S 99999998 -> 119999996, C 99.999998 -> 119.999996, NAV 117.999998 -> 137.999996, tktPv 19964656 -> 0; ticket closed true; others: Vs 99.999998 -> 119.999996, Vj 18.000000 -> 18.000000 (none lower per share)"
+  },
+  {
+   "id": "C1.round-trip-no-gain",
+   "ok": true,
+   "detail": "request + cancel: carol holds 39999998 <= 39999999 shares she started with (a round trip cannot take value from the class); open tickets 0, tickets' PV shares 0"
+  },
+  {
+   "id": "C1.invariants",
+   "ok": true,
+   "detail": "after RequestExit + CancelExit: NAV 137.999996 = Vs 119.999996 + Vj 18.000000 (E1 true); C 119.999996 hw 137.999996; senior 119998996+dead 1000+pend 0 == 119999996, junior 17998999+1000+0 == 17999999 (true); tickets' PV shares 0 of receipt 137756135"
+  },
+  {
+   "id": "Y0.sync-without-fresh-legs",
+   "ok": true,
+   "detail": "Sync with the vault's open legs neither refreshed nor passed (PErr.stalePortfolioLeg): refused with 122 (want 122)"
+  },
+  {
+   "id": "Y1.sync-foreign-receipt",
+   "ok": true,
+   "detail": "Sync with a receipt that is not the one pinned in the cfg: refused with 1003 (want 1003)"
+  },
+  {
+   "id": "Y2.sync",
+   "ok": true,
+   "detail": "Sync: navLast 137.999996 == chain NAV 137.999996"
+  },
+  {
+   "id": "Y3.sync-idempotent",
+   "ok": true,
+   "detail": "second Sync at the same NAV changes nothing"
+  },
+  {
+   "id": "E1.gain-bumps-senior-claim-prorata",
+   "ok": true,
+   "detail": "E2: NAV 137.999996 -> 142.230502 (gain 4.230506 above hw 137.999996): claim 119.999996 -> 121.103597 (+1.103601, model 1.103601 = 30% of C_free/hw, C_free = C on the free live senior shares); Vj 18.000000 -> 21.126905"
+  },
+  {
+   "id": "E1.invariants",
+   "ok": true,
+   "detail": "after the gain: NAV 142.230502 = Vs 121.103597 + Vj 21.126905 (E1 true); C 121.103597 hw 142.230502; senior 119998996+dead 1000+pend 0 == 119999996, junior 17998999+1000+0 == 17999999 (true); tickets' PV shares 0 of receipt 137756135"
+  },
+  {
+   "id": "E1.conservation",
+   "ok": true,
+   "detail": "SPL 1823000000 == V 1823000000 == C+I+R+F+B 1823000000"
+  },
+  {
+   "id": "E2.sync-idempotent-after-gain",
+   "ok": true,
+   "detail": "second Sync after the gain: claim unchanged"
+  },
+  {
+   "id": "W1.pv-loss-realised",
+   "ok": true,
+   "detail": "tranche NAV 142.230502 -> 125.308487 (-16.922015); PV capital 1277.568631 -> 1125.568644"
+  },
+  {
+   "id": "W1.junior-absorbs-first",
+   "ok": true,
+   "detail": "E2: loss 16.922015 < junior 21.126905: Vj 21.126905 -> 4.204890, Vs unchanged 121.103597"
+  },
+  {
+   "id": "W1.invariants",
+   "ok": true,
+   "detail": "after loss 1: NAV 125.308487 = Vs 121.103597 + Vj 4.204890 (E1 true); C 121.103597 hw 142.230502; senior 119998996+dead 1000+pend 0 == 119999996, junior 17998999+1000+0 == 17999999 (true); tickets' PV shares 0 of receipt 137756135"
+  },
+  {
+   "id": "W1.conservation",
+   "ok": true,
+   "detail": "SPL 1823000000 == V 1823000000 == C+I+R+F+B 1823000000"
+  },
+  {
+   "id": "W2.cover-after-loss",
+   "ok": false,
+   "detail": "junior 4.204890 < 20% of claim 126.103597: refused: LANDED, expected error 1007"
+  },
+  {
+   "id": "W3.junior-wiped-senior-hit",
+   "ok": true,
+   "detail": "E2: NAV 99.649534 < claim 126.103597: Vj 0, Vs = NAV"
+  },
+  {
+   "id": "W3.invariants",
+   "ok": true,
+   "detail": "after loss 2 (junior wiped): NAV 99.649534 = Vs 99.649534 + Vj 0.000000 (E1 true); C 126.103597 hw 147.230502; senior 124953431+dead 1000+pend 0 == 124954431, junior 17998999+1000+0 == 17999999 (true); tickets' PV shares 0 of receipt 143252815"
+  },
+  {
+   "id": "W4.deposit-into-impaired",
+   "ok": true,
+   "detail": "senior deposit while NAV < claim: refused with 1006 (want 1006)"
+  },
+  {
+   "id": "W4.junior-deposit-into-impaired",
+   "ok": true,
+   "detail": "junior deposit while NAV < claim: refused with 1006 (want 1006)"
+  },
+  {
+   "id": "X0.junior-exit-zero-value",
+   "ok": true,
+   "detail": "junior exit at junior value 0 pays 0: refused with 1016 (want 1016)"
+  },
+  {
+   "id": "X0.launch-without-tickets",
+   "ok": true,
+   "detail": "LaunchBatch with no open ticket: refused with 1105 (want 1105)"
+  },
+  {
+   "id": "X1.request",
+   "ok": true,
+   "detail": "impaired senior RequestExit (value min(NAV, C) pro rata: the loss is shared by every senior): 39999499 senior shares left the class (S 124954431 -> 84954932) at the class price: ticket value 31.899080 (model 31.899080), PV shares 45857043 (model floor(v*T/cap) 45857043), tktPv 0 -> 45857043; C 126.103597 -> 85.736236 (model 85.736236), hw 115.331422 (model 115.331422); NAV 99.649534 -> 67.750454 (-31.899080 <= v); others: Vs 99.649534/124954431 -> 67.750454/84954932, Vj 0.000000 -> 0.000000 (none lower)"
+  },
+  {
+   "id": "X2.second-request",
+   "ok": true,
+   "detail": "a second senior ticket while one is open: 22477216 senior shares left the class (S 84954932 -> 62477716) at the class price: ticket value 17.925287 (model 17.925287), PV shares 25768788 (model floor(v*T/cap) 25768788), tktPv 45857043 -> 71625831; C 85.736236 -> 63.052305 (model 63.052305), hw 97.406136 (model 97.406136); NAV 67.750454 -> 49.825168 (-17.925286 <= v); others: Vs 67.750454/84954932 -> 49.825168/62477716, Vj 0.000000 -> 0.000000 (none lower)"
+  },
+  {
+   "id": "X2.second-ticket",
+   "ok": true,
+   "detail": "both queued (no single exit slot): open 2; the tickets' PV shares 71625831 = 45857043 + 25768788"
+  },
+  {
+   "id": "X2.launch",
+   "ok": true,
+   "detail": "LaunchBatch at 1471 (slot % 30 = 1 < window 15): PV request of exactly the tickets' PV shares 71625831 (min(tktPv 71625831, R-1) = 71625831) of 143252815; the classes' shares are not queued; PV exit cap 49.824366 (live value 49.824366); unlock 1771 == model; eligible 2"
+  },
+  {
+   "id": "X2.launch-twice",
+   "ok": true,
+   "detail": "a second LaunchBatch while a batch is open: refused with 1010 (want 1010)"
+  },
+  {
+   "id": "X2.nav-excludes-tickets",
+   "ok": true,
+   "detail": "pool NAV 49.825168 = the receipt's 71626984 non-ticket PV shares only (all 143252815 would be 99.649534): the queued shares belong to the tickets, no class holds any part of them"
+  },
+  {
+   "id": "X3.complete-before-unlock",
+   "ok": true,
+   "detail": "CompleteExit before the batch unlock (E5): refused with 1012 (want 1012)"
+  },
+  {
+   "id": "X4.complete-wrong-destination",
+   "ok": true,
+   "detail": "destination token account owned by someone else: refused with 1013 (want 1013)"
+  },
+  {
+   "id": "X5.complete",
+   "ok": true,
+   "detail": "alice's senior ticket (impaired tranche): burned 45857043 of the ticket's 45857043 PV shares, paid 31.899079 == PV's payout min(live 31.899079, cap 31.899079) 31.899079 (T 1242874839, cap 864.568692, queued 71625831, exitCap 49.824366); at the snapshot cap, in full, cap >= request value 31.899080: paid by a stranger; NAV 49.825168 -> 49.825168 (not lower), C 63.052305 -> 63.052305, S 62477716/17999999 -> 62477716/17999999, tktPv 71625831 -> 25768788; ticket closed"
+  },
+  {
+   "id": "X5.no-dilution-senior",
+   "ok": true,
+   "detail": "E3: no class pays any part of the ticket: Vs/Ss 49.825168/62477716 -> 49.825168/62477716, Vj 0.000000 -> 0.000000"
+  },
+  {
+   "id": "X5.invariants",
+   "ok": true,
+   "detail": "after CompleteExit: NAV 49.825168 = Vs 49.825168 + Vj 0.000000 (E1 true); C 63.052305 hw 97.406136; senior 62476716+dead 1000+pend 0 == 62477716, junior 17998999+1000+0 == 17999999 (true); tickets' PV shares 25768788 of receipt 97395772"
+  },
+  {
+   "id": "X5.conservation",
+   "ok": true,
+   "detail": "SPL 1796100921 == V 1796100921 == C+I+R+F+B 1796100921"
+  },
+  {
+   "id": "X6.double-complete",
+   "ok": true,
+   "detail": "completing a closed ticket: refused; state unchanged"
+  },
+  {
+   "id": "X7.cancel-in-batch-refused",
+   "ok": true,
+   "detail": "CancelExit of a ticket whose PV shares are queued in the open batch (v5: no cancel out of PV's queue): refused with 1108 (want 1108)"
+  },
+  {
+   "id": "X7.complete-second-ticket",
+   "ok": true,
+   "detail": "carol's ticket of the same batch (PV keeps the snapshot per share after a partial burn): burned 25768788 of the ticket's 25768788 PV shares, paid 17.925286 == PV's payout min(live 17.925286, cap 17.925287) 17.925286 (T 1197017796, cap 832.669613, queued 25768788, exitCap 17.925287); below the snapshot cap, the cap below the request value 17.925287, or partial: a stranger's completion refused (missing signature), the owner signed; NAV 49.825168 -> 49.825168 (not lower), C 63.052305 -> 63.052305, S 62477716/17999999 -> 62477716/17999999, tktPv 25768788 -> 0; ticket closed"
+  },
+  {
+   "id": "X8.batch-drained",
+   "ok": true,
+   "detail": "eligible 0, open 0, tickets' PV shares 0, PV queue 0"
+  },
+  {
+   "id": "X8.close",
+   "ok": true,
+   "detail": "CloseBatch: PV request cancelled, no batch open"
+  },
+  {
+   "id": "X8.invariants",
+   "ok": true,
+   "detail": "after the batch: NAV 49.825168 = Vs 49.825168 + Vj 0.000000 (E1 true); C 63.052305 hw 97.406136; senior 62476716+dead 1000+pend 0 == 62477716, junior 17998999+1000+0 == 17999999 (true); tickets' PV shares 0 of receipt 71626984"
+  },
+  {
+   "id": "X9.request-outside-batch",
+   "ok": true,
+   "detail": "an impaired senior RequestExit with no batch open: 1000000 senior shares left the class (S 62477716 -> 61477716) at the class price: ticket value 0.797487 (model 0.797487), PV shares 1146440 (model floor(v*T/cap) 1146440), tktPv 0 -> 1146440; C 63.052305 -> 62.043109 (model 62.043109), hw 96.608649 (model 96.608649); NAV 49.825168 -> 49.027681 (-0.797487 <= v); others: Vs 49.825168/62477716 -> 49.027681/61477716, Vj 0.000000 -> 0.000000 (none lower)"
+  },
+  {
+   "id": "X9.cancel-into-impaired-refused",
+   "ok": true,
+   "detail": "CancelExit (a re-deposit at the class price) while NAV < C, like any deposit: refused with 1006 (want 1006)"
+  },
+  {
+   "id": "X9.ticket-kept",
+   "ok": true,
+   "detail": "the refused cancel changed nothing: ticket open, tickets' PV shares 1146440"
+  },
+  {
+   "id": "G1.recovery-no-bump",
+   "ok": true,
+   "detail": "E2: NAV 49.027681 -> 68.464378 <= hw 96.608649: claim unchanged"
+  },
+  {
+   "id": "G4.junior-deposit-after-recovery",
+   "ok": true,
+   "detail": "junior deposit 5.000000 from the user's own account (PDA = delegate): spent 5.000000, credited aEff 4.999999, minted 14015917 (model 14015917); NAV 68.464378 -> 73.464377"
+  },
+  {
+   "id": "G4.junior-no-dilution",
+   "ok": true,
+   "detail": "E3: junior value per share non-decreasing"
+  },
+  {
+   "id": "G5.cancel-under-deposit-rules",
+   "ok": false,
+   "detail": "alice's open ticket (1.113645 of PV value) after the recovery: NAV 73.464377, C 62.043109, Vj 11.421268: a senior re-deposit is refused like a deposit: LANDED, expected error 1007"
+  },
+  {
+   "id": "Z.final-invariants",
+   "ok": true,
+   "detail": "end of run: NAV 74.578022 = Vs 63.156754 + Vj 11.421268 (E1 true); C 63.156754 hw 102.722293; senior 62580212+dead 1000+pend 0 == 62581212, junior 32014916+1000+0 == 32015916 (true); tickets' PV shares 0 of receipt 76774225"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 1783175635 == V 1783175635 == C+I+R+F+B 1783175635"
+  }
+ ],
+ "failed": 5,
+ "cuMax": {
+  "InitPins": 4636,
+  "Init": 2631,
+  "Deposit": 22643,
+  "RequestExit": 13993,
+  "CancelExit": 14146,
+  "Sync": 13076,
+  "LaunchBatch": 14807,
+  "CompleteExit": 23573,
+  "CloseBatch": 2960
+ },
+ "cuRows": [
+  {
+   "op": "InitPins",
+   "cu": 4636,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2631,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22643,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22535,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22624,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22624,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22559,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22624,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13930,
+   "legacy": true
+  },
+  {
+   "op": "CancelExit",
+   "cu": 14142,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11958,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11958,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 12917,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11962,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 13076,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22628,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 12942,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13993,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13923,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14807,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 23573,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 23536,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 2960,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13923,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 12836,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22563,
+   "legacy": true
+  },
+  {
+   "op": "CancelExit",
+   "cu": 14146,
+   "legacy": true
+  }
+ ]
+}

@@ -1,0 +1,52 @@
+tranche r4 rows ELF_V 5: core 7feiB8qoAf1dhzWFxZLDuJHbZo2aMSzYG1jYfohWDHLa PV 4CCB5EDoUHkpe9axpMstByqiVYzD3pFpvdpWTsGonyDy tranche GEJ1L7w33ERLJWaMQpCLyxHUaoPmV6x721jgXpmBXDfe
+    04:34:38.034 ok BnHa#1 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0
+    04:34:38.287 ok BnHa#2 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000
+    04:34:38.536 ok BnHa#3 C deposit: senior deposit 600 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1599999000 C 600000000->1200000000
+ok   K0.loss-junior-first: BnHa#4 loss: vault -40% (-640000000) sync ok; dV A-399.998000 B-120.000100 C-120.000300; nav 1599999000->959999400 C 1200000000->1200000000 :: no transfer between holders
+ok   K0b.senior-impaired: after the loss NAV 959999400 < senior claim 1200000000 (junior wiped)
+ok   K1.impaired-request-no-transfer: BnHa#5 B request-refused: senior request 299999500 shares 123; dV A0.000000 B0.000000 C0.000000; nav 959999400->959999400 C 1200000000->1200000000 :: no transfer between holders
+FAIL K1.impaired-request-no-transfer: request refused 123
+    04:34:44.037 ok BQBS#6 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 C0.000000 Z0.000000; nav 0->399999000 C 0->0
+    04:34:44.277 ok BQBS#7 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 C0.000000 Z0.000000; nav 399999000->999999000 C 0->600000000
+    04:34:44.535 ok BQBS#8 C deposit: senior deposit 600 ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 999999000->1599999000 C 600000000->1200000000
+ok   J1.request-no-transfer: BQBS#9 B request-refused: senior request 299999500 shares 123; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 1599999000->1599999000 C 1200000000->1200000000 :: no transfer between holders
+ok   J2.gain-pro-rata: BQBS#10 gain: vault +10% (160000000) sync ok; dV A123.999620 B17.999955 C17.999985 Z0.000000; nav 1599999000->1759998900 C 1200000000->1235999970 :: no transfer between holders
+ok   J3.jit-senior-deposit-no-transfer: BQBS#11 Z deposit: senior deposit 300 ; dV A0.000000 B0.000000 C0.000000 Z-0.000001; nav 1759998900->2059998899 C 1235999970->1535999969 :: no transfer between holders
+ok   J4.launch-no-transfer: BQBS#12 launch-refused: launch 1105; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 2059998899->2059998899 C 1535999969->1535999969 :: no transfer between holders
+ok   J6.sync-after-no-transfer: J#13 sync: sync ; dV A0.000000 B0.000000 C0.000000 Z0.000000; nav 2059998899->2059998899 C 1535999969->1535999969 :: no transfer between holders
+    04:34:51.776 ok 9YXP#14 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0
+    04:34:52.029 ok 9YXP#15 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000
+    04:34:52.280 ok 9YXP#16 C deposit: senior deposit 600 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1599999000 C 600000000->1200000000
+ok   Y1.request-no-transfer: 9YXP#17 B request-refused: senior request 199999666 shares 123; dV A0.000000 B0.000000 C0.000000; nav 1599999000->1599999000 C 1200000000->1200000000 :: no transfer between holders
+ok   Y2.unsynced-gain: 9YXP#18 gain: vault +8% (128000000) sync not run; dV A99.199696 B14.399964 C14.399988; nav 1599999000->1727998920 C 1200000000->1228799976 :: no transfer between holders
+ok   Y2b.gain-above-high-water: the synced claim 1228799976 > stored 1200000000: a bump is pending (NAV 1727998920 > hw 1599999000)
+    04:34:57.528 ok HFXo#19 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 D0.000000 E0.000000; nav 0->399999000 C 0->0
+    04:34:57.776 ok HFXo#20 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 D0.000000 E0.000000; nav 399999000->999999000 C 0->600000000
+    04:34:58.027 ok HFXo#21 D deposit: junior deposit 300 ; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 999999000->1299999000 C 600000000->600000000
+ok   M1.junior-request-no-transfer: HFXo#22 D request-refused: junior request 300000000 shares 123; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 1299999000->1299999000 C 600000000->600000000 :: no transfer between holders
+ok   M2.launch-no-transfer: HFXo#23 launch-refused: launch 1105; dV A0.000000 B0.000000 D0.000000 E0.000000; nav 1299999000->1299999000 C 600000000->600000000 :: no transfer between holders
+ok   M3.gain-during-batch: HFXo#24 gain: vault +10% (130000000) sync ok; dV A63.999731 B17.999940 D48.000039 E0.000000; nav 1299999000->1429998900 C 600000000->617999970 :: no transfer between holders
+ok   M4.mid-batch-junior-deposit-no-transfer: HFXo#25 E deposit: junior deposit 300 ; dV A0.000000 B0.000000 D0.000000 E-0.000001; nav 1429998900->1729998899 C 617999970->617999970 :: no transfer between holders
+ok   M6.mid-batch-depositor-paid-no-forfeit: E's value (cash + shares) 5000000000 -> 4999999998 atoms across the deposit and the batch completion (E paid nothing for D's forfeit)
+    04:35:04.028 ok VWzh#26 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0
+    04:35:04.277 ok VWzh#27 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000
+    04:35:04.532 ok VWzh#28 C deposit: senior deposit 400 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1399999000 C 600000000->1000000000
+ok   G0.request-no-transfer: VWzh#29 B request-refused: senior request 199999666 shares 123; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1399999000 C 1000000000->1000000000 :: no transfer between holders
+ok   G1.launch-outside-window-no-transfer: VWzh#30 launch-refused: launch 1105; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1399999000 C 1000000000->1000000000 :: no transfer between holders
+FAIL G1b.launch-outside-window-refused-1107: LaunchBatch at slot % 16 >= 8: refused 1105 (want 1107)
+ok   G2.launch-in-window: VWzh#31 launch-refused: launch 1105; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1399999000 C 1000000000->1000000000 :: no transfer between holders
+FAIL G2b.batch-queues-only-ticket-shares: PV pending 0 == the open tickets' PV shares 0 (receipt 1399999000): the classes' own PV shares are never queued
+    04:35:11.526 ok dtQr#32 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000 C0.000000; nav 0->399999000 C 0->0
+    04:35:11.775 ok dtQr#33 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000 C0.000000; nav 399999000->999999000 C 0->600000000
+    04:35:12.034 ok dtQr#34 C deposit: senior deposit 400 ; dV A0.000000 B0.000000 C0.000000; nav 999999000->1399999000 C 600000000->1000000000
+ok   L0.request-no-transfer: dtQr#35 B request-refused: senior request 199999666 shares 123; dV A0.000000 B0.000000 C0.000000; nav 1399999000->1399999000 C 1000000000->1000000000 :: no transfer between holders
+ok   L1.dip-before-launch: dtQr#36 loss: vault -6% (-84000000) sync ok; dV A-83.999730 B0.000000 C0.000000; nav 1399999000->1315999060 C 1000000000->1000000000 :: no transfer between holders
+ok   L2.launch-in-the-dip: dtQr#37 launch-refused: launch 1105; dV A0.000000 B0.000000 C0.000000; nav 1315999060->1315999060 C 1000000000->1000000000 :: no transfer between holders
+ok   L3.recovery-during-batch: dtQr#38 gain: vault +12% (157920000) sync ok; dV A142.079548 B9.503975 C6.335994; nav 1315999060->1473918947 C 1000000000->1015839984 :: no transfer between holders
+    04:35:15.775 ok D5n7#39 A deposit: junior deposit 400 ; dV A-0.002000 B0.000000; nav 0->399999000 C 0->0
+    04:35:16.027 ok D5n7#40 B deposit: senior deposit 600 ; dV A0.000000 B-0.001000; nav 399999000->999999000 C 0->600000000
+ok   Z1.delay0-request-no-transfer: D5n7#41 B request-refused: senior request 149999750 shares 123; dV A0.000000 B0.000000; nav 999999000->999999000 C 600000000->600000000 :: no transfer between holders
+ok   Z2.delay0-launch: D5n7#42 launch-refused: launch 1105; dV A0.000000 B0.000000; nav 999999000->999999000 C 600000000->600000000 :: no transfer between holders
+ok   R4.no-transfer-all-steps: 42 checked steps, 0 with a transfer between holders
+
+ELF_V 5: 26 ok, 3 failed

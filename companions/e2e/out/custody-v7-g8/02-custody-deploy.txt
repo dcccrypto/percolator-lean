@@ -1,0 +1,16 @@
+============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+============================================================================
+fame come license forward science require position sad win melody sure asset
+============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+============================================================================
+solana program close 3pqT9PjmWqNe1tzzsGgX2VsPmjR3cC98RPFHoPcKH2Zd
+============================================================================
+Program Id: 7tWGt775MJQgRCpRTDoAhzbYXgrpavogsUQqpcopYP2J
+
+Signature: 2mYJXufBP3g9DS2fs7xsvsHXfd3b4A65vocdHxbeEVJs9nq5fNXf2YUSx4h7CVcJCMHDeujsrMTXUEUr4DHwHtA
+

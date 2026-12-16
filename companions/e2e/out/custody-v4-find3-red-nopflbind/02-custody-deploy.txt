@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+puzzle clinic cactus donor remain matrix piece will vacant someone cost table
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close 9S9SHRPHF6iR9LdkiN1daR46a9DMJr9q4i6PuX18TW6v
+=============================================================================
+Program Id: 4DsjVYYvnhHdQMg8JBqeEyovJzUa4zAiww2r9gPSVrt5
+
+Signature: 4o1oFD4P6CRma4YKpebc43rjgn3V7ykPs4hfXpcQ8aoPhQGpZwk65KGbDicAfkVtJdCEZd8yJyyZ7bivAwC3CdKq
+

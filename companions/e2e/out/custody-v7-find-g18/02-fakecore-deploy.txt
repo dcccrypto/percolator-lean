@@ -1,0 +1,16 @@
+===============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===============================================================================
+filter impulse outer wagon world enter finger discover glue bamboo pudding shed
+===============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===============================================================================
+solana program close DEbBfR284pT3ohjEFwxk1m19mNWUeaQoddnpVew398VH
+===============================================================================
+Program Id: BaEuyzMojfLYzhmhabgk45THhpbePqgFUSy4SXTjP3Rk
+
+Signature: 2847EKM2jRdRAH6hBdi6WWvsJQ7LjGfMsAD6fShULsVJWNB4FsPNWr1Jn51LhXZZG984T2a5VyJCdUuVjk1G9ffd
+

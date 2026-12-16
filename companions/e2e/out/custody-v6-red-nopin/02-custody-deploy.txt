@@ -1,0 +1,16 @@
+=================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=================================================================================
+remove resist coyote wheel sponsor toward vote use gallery viable ordinary expire
+=================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=================================================================================
+solana program close 9SHxBBkS1oV2rW24Y4yHCV3Re3q39d2DqX2iXFPz1RTN
+=================================================================================
+Program Id: 9Vgn4m6ATbYiRLBjeM7SnsWBFLVyZwJYSEnZFmLJ6jXx
+
+Signature: 2pt61jxWmTaPJqAQATfEckys1zv1Z7Zim2TfLEnqUwUhnXeaMUYBdqCgL8Xa5qhn1uSK3ZVcBBipJTWjuFLxkBi
+

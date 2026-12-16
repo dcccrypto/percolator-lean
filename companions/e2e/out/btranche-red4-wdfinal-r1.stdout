@@ -1,0 +1,29 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[23:58:56 +0s] [0] clean state (/Users/khubair/leanmig/companions-bt3/e2e/out/btranche-red4-wdfinal-r1, /Users/khubair/leanmig/keys/companions-local-btranche-red4-wdfinal-r1)
+[23:58:57 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[23:58:57 +1s]     launcher ELF: 39ac0ca2c8d10ee18b49095fe9745642e1868aab4db2366b1be3fe78dd53cf50    34528 B (/Users/khubair/leanmig/companions-bt3/build/percolator_launcher.so)
+[23:58:57 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19770
+[23:58:58 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[23:59:35 +39s]     deploy exit 0 in 37s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-bt3/e2e/out/btranche-red4-wdfinal-r1/manifest.json
+[23:59:35 +39s] [4] deploy OUR launcher companion next to it
+[23:59:37 +41s]     launcher program EdWQs68az5RGQQZoFA6jFgraVvA4TsnYBjhVquy35Yk: 
+[23:59:39 +43s]     extra program btranche = 7kUQ7v5eBWhPUUHMgv2kAdBe1edPXNDzXkA33WJ3ozYR (7e446d19f9110089…)
+[23:59:42 +46s]     extra program fakelauncher = HnqaDiy4XnYRgUo2KWPuB9FW9ZJyzNS1WxLpCr47KwhC (39ac0ca2c8d10ee1…)
+[23:59:44 +48s]     extra program fakeim = AjCWDHs5XLZekt7gUBh5LxeXsVarMtWa9jXqQV6kTGHr (2281aecb52b3ed9a…)
+[23:59:44 +48s] [5] btranche-findings3-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-3 e2e (ABI 4): RPC http://127.0.0.1:19770 tranche 7kUQ7v5eBWhPUUHMgv2kAdBe1edPXNDzXkA33WJ3ozYR fake launcher HnqaDiy4XnYRgUo2KWPuB9FW9ZJyzNS1WxLpCr47KwhC fake IM AjCWDHs5XLZekt7gUBh5LxeXsVarMtWa9jXqQV6kTGHr
+FAIL v4W.junior-locked-in-winddown: StartWindDown LANDED (status WindDown); creator asks 1.0 with dave's bankrupt short still open: LANDED/LANDED, took 1.000000
+ok   v4W.late-charge-on-junior: ClearDeadLeg(dave) in WINDDOWN LANDED charged 29.000000 (< junior 39.999000): junior 38.999000 -> 9.999208, senior 100.000000 unchanged
+ok   v4W.junior-free-at-resolution: ClearDeadLeg(carol) LANDED, ResolveMarket LANDED (status Resolved, gate 2); the creator takes all of jv 9.999208: LANDED, paid 9.999207
+ok   v4W.staker-exit-after-resolution: alice after resolution: RequestExit LANDED, CompleteExit LANDED, paid 99.998999 vs her full value 99.999000 (the junior took the whole loss)
+
+families: v4W: 3/4 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 4): 3 ok / 1 failed
+[00:00:25 +89s] LAUNCHER E2E (btranche-red4-wdfinal-r1): RED in 89s; evidence /Users/khubair/leanmig/companions-bt3/e2e/out/btranche-red4-wdfinal-r1; log /Users/khubair/leanmig/companions-bt3/e2e/out/run-btranche-red4-wdfinal-r1-20261214-235856.log

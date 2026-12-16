@@ -1,0 +1,4 @@
+r5 rows ELF_V 6 tranche DNdsCwf3b8koW3iUDtnvf9SEHj2qKEXnqS1eERccCtS2
+FAIL V6.N9.no-bump-with-only-dead-seniors: ss 1000 sd 1000; hw 400000000 -> 499999750; claim 1000 -> 1074
+
+ELF_V 6: 0 ok, 1 failed

@@ -1,0 +1,28 @@
+{
+ "client": "../client/custody.js",
+ "custody": "9amRqd8fFXdE2wDGa3GrteqeWJgzDfgge5cqy9a6cMrD",
+ "rows": [
+  {
+   "id": "AT1a.close-griefed-by-outsider-1-unit-deposit",
+   "ok": true,
+   "detail": "outsider deposits 1 unit before each of the holder's [Withdraw(capital seen), Close]: codes [119, 119, 119, 119] (want 119 x4; -1 = landed); record still open true"
+  },
+  {
+   "id": "AT1b.close-lands-with-exact-capital-no-loss",
+   "ok": true,
+   "detail": "holder re-reads capital 100000004 and retries [Withdraw(100000004), Close]: LANDED; record closed true; holder received 100000004 (own 100000000 + griefer's 4)"
+  },
+  {
+   "id": "AT1c.core-alone-same-grief-same-code",
+   "ok": true,
+   "detail": "plain Core portfolio: outsider deposits 1; owner [Withdraw 100 USDC, CloseAccount]: refused 119 (account still open true); exact retry [Withdraw(100000001), CloseAccount]: LANDED; owner received 100000001"
+  },
+  {
+   "id": "AT1d.withdraw-alone-lands-after-outsider-deposit",
+   "ok": true,
+   "detail": "outsider deposits 1; holder Withdraw(100 USDC) alone: LANDED; capital left 1; [Withdraw(1), Close]: LANDED; holder received 100000001"
+  }
+ ],
+ "passed": 4,
+ "failed": 0
+}

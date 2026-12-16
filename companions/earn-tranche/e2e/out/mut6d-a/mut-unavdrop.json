@@ -1,0 +1,281 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "TL1.junior-loss-share-independent-of-others-toggle",
+   "ok": true,
+   "detail": "Bob control -99.999200 attack -99.999200 (diff 0.000000); Carol control 0.000000 attack 0.000000 (diff 0.000000); Alice control -100.000200 attack -100.000200 (diff 0.000000) tol 0.000005"
+  },
+  {
+   "id": "TG1.junior-gain-share-independent-of-senior-toggle",
+   "ok": true,
+   "detail": "Bob control 151.999520 attack 151.999520 (diff 0.000000); Carol control 23.999970 attack 23.999970 (diff 0.000000); Alice control 24.000000 attack 24.000000 (diff 0.000000) tol 0.000005"
+  },
+  {
+   "id": "TA1.no-zero-latency-class-exit-and-reentry",
+   "ok": true,
+   "detail": "create+RequestExit+CancelExit in ONE tx refused 1108; Alice senior shares 800000000 -> 800000000"
+  },
+  {
+   "id": "O3a.pending-exit-shares-a-loss-before-launch",
+   "ok": true,
+   "detail": "Carol control 0.000000 attack 0.000000 (diff 0.000000); Bob control -99.999575 attack -99.999575 (diff 0.000000) tol 0.000005"
+  },
+  {
+   "id": "D3a.mid-batch-depositor-takes-none-of-the-forfeit",
+   "ok": true,
+   "detail": "Carol control 39.999949 attack 39.999949 (diff 0.000000); Bob control 159.999434 attack 159.999442 (diff 0.000008) tol 0.000020"
+  },
+  {
+   "id": "D3b.depositor-minted-on-what-she-paid-with-outside-pv-lp",
+   "ok": true,
+   "detail": "Olga PV deposit ok; Dan request ok; launch ok; Eve paid 300000000 atoms, minted 230769153 junior shares = 299999999 atoms at the pre-deposit junior price (<= paid + 2); deltas (incl. her pro-rata part of the outside LP's forfeit, kept by the class): Carol 0.000000, Bob 2.490096, Dan 0.000000, Eve 1.436601, Olga 0.000000"
+  },
+  {
+   "id": "V6.X1a.launch-converts-both-groups-at-the-launch-price",
+   "ok": true,
+   "detail": "launch landed; pendS 0 pendJ 0 tktPv 499999500 pvQueued 499999500 grpS 400000000/400000000/400000000 grpJ 99999500/99999500/99999500"
+  },
+  {
+   "id": "V6.X1b.launch-moves-no-value-between-holders",
+   "ok": true,
+   "detail": "Carol 0.000000, Bob 0.000000, Alice 0.000000"
+  },
+  {
+   "id": "V6.X1c.launched-ticket-cannot-cancel",
+   "ok": true,
+   "detail": "cancel after launch: 1108"
+  },
+  {
+   "id": "V6.X1d.Alice-exit-lands",
+   "ok": true,
+   "detail": "complete landed paid 400000000"
+  },
+  {
+   "id": "V6.X1d.Bob-exit-lands",
+   "ok": true,
+   "detail": "complete landed paid 99999500"
+  },
+  {
+   "id": "V6.X1e.batch-closes-after-all-paid",
+   "ok": true,
+   "detail": "close landed tktPv 0 launchedOpen 0"
+  },
+  {
+   "id": "V6.X2a.launch-outside-window-refused",
+   "ok": true,
+   "detail": "1107"
+  },
+  {
+   "id": "V6.X2b.launch-without-spot-sync-refused",
+   "ok": true,
+   "detail": "1114"
+  },
+  {
+   "id": "V6.X2c.launch-with-unmaterialised-group-refused",
+   "ok": true,
+   "detail": "first landed second 1111"
+  },
+  {
+   "id": "V6.X2d.materialize-is-permissionless-and-exact",
+   "ok": true,
+   "detail": "materialize landed state 1 x 5000000 v 5000000"
+  },
+  {
+   "id": "V6.X2e.materialize-twice-refused",
+   "ok": true,
+   "detail": "second materialize 1101"
+  },
+  {
+   "id": "V6.X4a.junior-request-breaking-cover-refused",
+   "ok": true,
+   "detail": "request 3/4 of the junior class: 1007"
+  },
+  {
+   "id": "V6.X4b.junior-cancel-before-a-skip-refused",
+   "ok": true,
+   "detail": "request landed; cancel 1108"
+  },
+  {
+   "id": "V6.X4c.launch-skips-uncovered-juniors",
+   "ok": true,
+   "detail": "launch landed pendJ 199999000 tktPv 0 jSkipSeq 1"
+  },
+  {
+   "id": "V6.X4d.skipped-junior-may-cancel-exactly",
+   "ok": true,
+   "detail": "cancel landed; Bob junior shares 399998000 (had 399998000); Carol 0.000000, Bob 0.000000"
+  },
+  {
+   "id": "V6.X5a.junior-group-launches-the-cover-room",
+   "ok": true,
+   "detail": "launch landed pendJ 0 launched 79998359 of 199999000 back 120000641 tktPv 44443443"
+  },
+  {
+   "id": "V6.X5e.complete-before-the-rest-is-minted-refused",
+   "ok": true,
+   "detail": "complete before op 11: 1111"
+  },
+  {
+   "id": "V6.X5b.rest-minted-back-exactly",
+   "ok": true,
+   "detail": "materialize landed; Bob got back 120000641 shares (owed 120000641); ticket PV shares 44443443"
+  },
+  {
+   "id": "V6.X5c.partial-launch-moves-no-value",
+   "ok": true,
+   "detail": "launch: Carol 0.000000, Bob -0.000001; materialize: Carol 0.000000, Bob -0.000001"
+  },
+  {
+   "id": "V6.X5d.launched-part-exit-lands",
+   "ok": true,
+   "detail": "complete landed paid 39999098"
+  },
+  {
+   "id": "V6.J1a.senior-deposit-into-escrowed-junior-room-refused",
+   "ok": true,
+   "detail": "Mallory request landed; Mallory senior deposit 1007"
+  },
+  {
+   "id": "V6.J1b.group-launches-and-others-may-request",
+   "ok": true,
+   "detail": "launch landed tktPv 230000000; Alice request landed"
+  },
+  {
+   "id": "V6.X3.unknown-receipt-deviation-fails-closed",
+   "ok": true,
+   "detail": "sync after a foreign receipt change: 1109"
+  },
+  {
+   "id": "V6.OP9a.settle-by-others-reconciled",
+   "ok": true,
+   "detail": "launch landed sync landed; pend 800000000 exitCap 800000000 pay 800000000; ext 1 open 2 shares 800000000 cap 800000000"
+  },
+  {
+   "id": "V6.OP9b.complete-refused-while-settled",
+   "ok": true,
+   "detail": "1110"
+  },
+  {
+   "id": "V6.N7.launch-refused-while-settled",
+   "ok": true,
+   "detail": "Carol request landed; launch 1110"
+  },
+  {
+   "id": "V6.OP9c.claim-before-final-refused-then-sweep-finalises",
+   "ok": true,
+   "detail": "claim early 1112; sweep landed ext 2 cash 800000000 stray left 0"
+  },
+  {
+   "id": "V6.OP9d.tickets-paid-the-whole-settle-pro-rata",
+   "ok": true,
+   "detail": "paid Alice 600000000 Dan 200000000 sum 800000000 == settle 800000000; ext 0 cash left 0"
+  },
+  {
+   "id": "V6.OP9e.classes-unhurt-by-settle",
+   "ok": true,
+   "detail": "Carol 0.000000, Bob 0.000000, Alice 0.000000, Dan 0.000000"
+  },
+  {
+   "id": "V6.OP9f.launches-resume-after-claims",
+   "ok": true,
+   "detail": "next launch (no tickets, so nothing to launch) 1105"
+  },
+  {
+   "id": "V6.OP9g1.no-claim-inside-the-sweep-window",
+   "ok": true,
+   "detail": "sync landed ext 1; claim at extSlot+WD+2: 1112"
+  },
+  {
+   "id": "V6.OP9g2.no-sweep-after-final-no-theft",
+   "ok": true,
+   "detail": "claim Alice landed paid 0; sweep 1113; claim Dan landed paid 0 (settle 800000000 left in the stray account: the residual when nobody sweeps in the window)"
+  },
+  {
+   "id": "V6.EX1.expiry-close-refused-while-forfeit",
+   "ok": true,
+   "detail": "launch landed; close at expiry with a 10% gain past the snapshot: 1115"
+  },
+  {
+   "id": "V6.EX2.stranger-pays-at-the-cap-in-parts",
+   "ok": true,
+   "detail": "stranger partial landed, rest landed; Alice paid 400000000"
+  },
+  {
+   "id": "V6.EX3.close-lands-classes-keep-the-forfeit",
+   "ok": true,
+   "detail": "close landed; Carol 0.000000, Bob 0.000000"
+  },
+  {
+   "id": "ID1a.closed-ticket-replay-in-same-tx-refused",
+   "ok": true,
+   "detail": "launch landed; complete x2 in one tx: 100; Alice paid 0"
+  },
+  {
+   "id": "ID1b.close-and-recreate-in-same-tx-refused",
+   "ok": true,
+   "detail": "complete + re-create in one tx: 0"
+  },
+  {
+   "id": "ID1c.recreated-ticket-is-new-and-unlaunched",
+   "ok": true,
+   "detail": "exit landed paid 100000000 gone true; re-create landed ticketNo 1 -> 2 state 0 shares 50000000; complete 1101 materialize 1101"
+  },
+  {
+   "id": "ID1d.recreate-moves-no-value-and-cancels-exactly",
+   "ok": true,
+   "detail": "request: Carol 0.000000, Bob 0.000000, Alice -50.000000; request+cancel: Carol 0.000000, Bob 0.000000, Alice 0.000000; cancel landed returned 50000000; (exit vs w0: Carol 0.000000, Bob 0.000000, Alice 0.000000)"
+  },
+  {
+   "id": "V6.N1.init-launch-window-must-be-shorter-than-period",
+   "ok": true,
+   "detail": "control init landed; window == every: 1005"
+  },
+  {
+   "id": "V6.N2.init-cash-account-with-close-authority-refused",
+   "ok": true,
+   "detail": "cash account with a close authority: 1013"
+  },
+  {
+   "id": "V6.N3.materialize-unlaunched-refused",
+   "ok": true,
+   "detail": "materialize before launch: 1101"
+  },
+  {
+   "id": "V6.N5.sweep-without-settle-refused",
+   "ok": true,
+   "detail": "sweep: 1113"
+  },
+  {
+   "id": "V6.N4.sweep-from-cash-account-refused",
+   "ok": true,
+   "detail": "sweep cashTok -> cashTok: 109 (aliased accounts)"
+  },
+  {
+   "id": "V6.N6.claim-without-settle-refused",
+   "ok": true,
+   "detail": "launch landed; claim: 1113"
+  },
+  {
+   "id": "V6.N8.bump-exact-with-a-small-live-senior",
+   "ok": true,
+   "detail": "ss 4000 sd 1000 C 4000 hw 100003000 -> 110002900; bump 119 want 119"
+  },
+  {
+   "id": "V6.N9.no-bump-with-only-dead-seniors",
+   "ok": true,
+   "detail": "ss 1000 sd 1000; hw 400000000 -> 499999750; claim 1000 -> 1000"
+  }
+ ],
+ "out": {
+  "TL.control": "hold; dV Carol 0.000000 Bob -99.999200 Alice -100.000200",
+  "TL.attack": "request ok cancel 1108; dV Carol 0.000000 Bob -99.999200 Alice -100.000200",
+  "TG.control": "hold; dV Carol 23.999970 Bob 151.999520 Alice 24.000000",
+  "TG.attack": "request ok cancel ok; dV Carol 23.999970 Bob 151.999520 Alice 24.000000",
+  "O3.control": "request-after-loss ok launch ok; dV Carol 0.000000 Bob -99.999575 Alice -100.000076",
+  "O3.attack": "request-before-loss ok launch ok; dV Carol 0.000000 Bob -99.999575 Alice -100.000076",
+  "D3.control": "Dan request ok launch ok Dan complete ok; dV Carol 39.999949 Bob 159.999434 Dan 0.000000 Eve 0.000000",
+  "D3.attack": "Dan request ok launch ok Eve deposits 300 junior mid-batch Dan complete ok; dV Carol 39.999949 Bob 159.999442 Dan 0.000000 Eve 0.000004"
+ },
+ "failed": 0
+}

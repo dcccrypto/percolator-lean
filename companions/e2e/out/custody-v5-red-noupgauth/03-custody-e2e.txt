@@ -1,0 +1,22 @@
+custody e2e: RPC http://127.0.0.1:19579 core 8R89H8nnKiQRq7PTz2kNPCuFDwmNU7Zdh8PXkssQWGJB dex DXKcdZY35dhU2erg7KfLwe7PXwdenJny6U8mvpiKqKq2 custody 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C0.custody-hash: on-chain custody programdata sha256(51104 B) 76ff35ab6ab49cf9… == local build
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (C=1244239998 F=760002)
+FAIL CF0.non-upgrade-authority-cannot-pin: eve (not the custody upgrade authority) tries to pin a Core/Dex of her choice: LANDED, expected error 992
+ok   CF0.foreign-programdata: the Core program's ProgramData passed instead of custody's: refused with 992 (want 992)
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages:
+Program 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9 invoke [1]
+Program 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9 consumed 621 of 200000 compute units
+Program 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9 failed: instruction requires an uninitialized account. 
+Logs: 
+[
+  "Program 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9 invoke [1]",
+  "Program 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9 consumed 621 of 200000 compute units",
+  "Program 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9 failed: instruction requires an uninitialized account"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9 invoke [1]
+Program 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9 consumed 621 of 200000 compute units
+Program 5p8e99m7hXegSaXdKRH3wRv7NeVerW38cQxQh5jiDTt9 failed: instruction requires an uninitialized account
+
+CUSTODY E2E: 4 ok / 2 failed (fatal)

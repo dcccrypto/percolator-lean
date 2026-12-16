@@ -1,0 +1,117 @@
+OK  lf11-f3-green-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | failed 0
+OK  lf11-f3-green-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | failed 0
+OK  lf11-f3-red-nodeadshares: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+OK  lf11-f3-red-nodripcap: exit 1 | LAUNCHER R3 FINDINGS E2E: 17 ok / 2 failed | failed 2
+OK  lf11-f3-red-nofundstep: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+OK  lf11-f3-red-nomarkterms: exit 1 | LAUNCHER R3 FINDINGS E2E: 14 ok / 5 failed | failed 5
+OK  lf11-f3-red-nopushpda: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+OK  lf11-f3-red-noregistry: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+OK  lf11-f3-red-noterminallive: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+OK  lf11-f4-green-1: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | failed 0
+OK  lf11-f4-green-2: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | failed 0
+OK  lf11-f4-red-noctldrift: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | failed 1
+OK  lf11-f4-red-noewmasync: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | failed 1
+OK  lf11-f4-red-nolegconf: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | failed 1
+OK  lf11-f4-red-nolivebind: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | failed 1
+OK  lf11-f4-red-nolivedist: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | failed 1
+OK  lf11-f4-red-nomarksync: exit 1 | LAUNCHER R4 FINDINGS E2E: 23 ok / 6 failed | failed 6
+OK  lf11-f4-red-nopinnablereg: exit 1 | LAUNCHER R4 FINDINGS E2E: 26 ok / 3 failed | failed 3
+OK  lf11-f4-red-norefreshauth: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | failed 1
+OK  lf11-f5-green-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | failed 0
+OK  lf11-f5-green-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | failed 0
+OK  lf11-f5-red-noewmaband: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | failed 2
+OK  lf11-f5-red-noewmaeq: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | failed 4
+OK  lf11-f5-red-noewmareach: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | failed 2
+OK  lf11-f5-red-nohalfresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | failed 1
+OK  lf11-f5-red-noresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | failed 3
+OK  lf11-f5-red-nostatus: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | failed 1
+OK  lf11-f5-red-noumlive: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | failed 3
+OK  lf11-f5-red-noummkt: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | failed 2
+  lf11-f5-red-noumstatus: survives this suite (age clause masks it); killed by lf11-f6-red-noumstatus: True
+OK  lf11-f5-red-noumstatus: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | failed 0
+OK  lf11-f5-red-nounverifymark: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | failed 4
+OK  lf11-f5-red-v10: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | failed 2
+OK  lf11-f6-green-1: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | failed 0
+OK  lf11-f6-green-2: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | failed 0
+OK  lf11-f6-red-noactage: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 1 failed | failed 1
+OK  lf11-f6-red-noactceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | failed 2
+OK  lf11-f6-red-noageexact: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf11-f6-red-noconffloor: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+  lf11-f6-red-noewmasync: no fix6 record for this mutant/suite; RED with ['E1.creator-ewma-half-step-refused', 'E2.creator-ewma-after-crank-refused', 'E3.ewma-inside-conf-refused-r7']
+OK  lf11-f6-red-noewmasync: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | failed 3
+OK  lf11-f6-red-noresheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | failed 2
+OK  lf11-f6-red-nospotheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf11-f6-red-noumage: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | failed 3
+OK  lf11-f6-red-noumceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf11-f6-red-noumheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf11-f6-red-noumstatus: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf11-f6-red-umagetight: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | failed 2
+OK  lf11-f6-red-v10: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf11-f7-green-1: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | failed 0
+OK  lf11-f7-green-2: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | failed 0
+OK  lf11-f7-red-noewmaband: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | failed 2
+OK  lf11-f7-red-noewmaeq: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | failed 2
+OK  lf11-f7-red-noewmasync: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | failed 2
+OK  lf11-f7-red-noumdeviation: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | failed 2
+OK  lf11-f7-red-noumfeedkey: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | failed 1
+OK  lf11-f7-red-noumquote: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | failed 1
+OK  lf11-f7-red-umdevloose: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | failed 2
+OK  lf11-f7-red-umdevtight: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | failed 1
+OK  lf11-f7-red-v10: exit 1 | LAUNCHER R7 FINDINGS E2E: 7 ok / 5 failed | failed 5
+OK  lf11-fund-green-1: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | failed 0
+OK  lf11-fund-green-2: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | failed 0
+OK  lf11-gate-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | failed 0
+OK  lf11-gate-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | failed 0
+OK  lf11-gate-red-nogatepin: exit 1 | BETAGATE E2E: 69 ok / 2 failed | failed 2
+OK  lf11-green-1: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | failed 0
+OK  lf11-green-2: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | failed 0
+OK  lf11-lr-green-1: exit 0 | LAUNCHER-RELAY E2E: 48 ok / 0 failed | failed 0
+OK  lf11-lr-green-2: exit 0 | LAUNCHER-RELAY E2E: 48 ok / 0 failed | failed 0
+OK  lf11-lr-red-noewmareach: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-norelayageexact: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-norelayconffloor: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-norelaypyth: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-norelayregistry: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-norelaysync: exit 1 | LAUNCHER-RELAY E2E: 46 ok / 2 failed | failed 2
+OK  lf11-lr-red-norelayterms: exit 1 | LAUNCHER-RELAY E2E: 38 ok / 10 failed | failed 10
+OK  lf11-lr-red-noresolution: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-nostalebound: exit 1 | LAUNCHER-RELAY E2E: 46 ok / 2 failed | failed 2
+OK  lf11-lr-red-nostalehalf: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-noumage: exit 1 | LAUNCHER-RELAY E2E: 46 ok / 1 failed | failed 1
+OK  lf11-lr-red-noumclass: exit 1 | LAUNCHER-RELAY E2E: 46 ok / 2 failed | failed 2
+OK  lf11-lr-red-noumdeviation: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-relayage150: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-relayagenocap: exit 1 | LAUNCHER-RELAY E2E: 46 ok / 1 failed | failed 1
+OK  lf11-lr-red-umdevloose: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-lr-red-v10: exit 1 | LAUNCHER-RELAY E2E: 47 ok / 1 failed | failed 1
+OK  lf11-red-nobindauth: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf11-red-nobufpin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | failed 4
+OK  lf11-red-nodrip: exit 1 | LAUNCHER E2E: 108 ok / 5 failed | failed 5
+OK  lf11-red-nodripcap: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | failed 3
+OK  lf11-red-nodripfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-nodripsteps: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-noescrow: exit 1 | LAUNCHER E2E: 105 ok / 8 failed | failed 8
+OK  lf11-red-noexeccheck: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-nofidpin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf11-red-noinitauth: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-nolegtype: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf11-red-nolivebind: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-nolivedist: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf11-red-nolockupfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-nolppin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf11-red-nooraclepin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | failed 4
+OK  lf11-red-nooracleterms: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | failed 4
+OK  lf11-red-nopinnableleg: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-nopushpda: exit 1 | LAUNCHER E2E: 33 ok / 4 failed (fatal) | failed 3
+OK  lf11-red-noquotepin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf11-red-noregistry: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf11-red-noretire: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | failed 3
+OK  lf11-red-noskip: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | failed 3
+OK  lf11-red-nostillvalid: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | failed 3
+OK  lf11-red-noterminallp: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-novaultcap: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-novaultlockup: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-novaultpin: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-noversion: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf11-red-stub: exit 1 | LAUNCHER E2E: 91 ok / 22 failed | failed 22
+114 runs, 0 bad

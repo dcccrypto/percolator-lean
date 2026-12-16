@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+parent divide valve inmate gain opera lamp sample awake trial kind fire
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close AfBaCiyj5ZqFQMVECybykUrDjVxCGsj92FB2jc1V6Nwb
+=======================================================================
+Program Id: DHK9wzbskHT3eA6GrpAgcq6GZk4TVLH5nxhjz4iGwCgk
+
+Signature: 2V3VXW2tCqjSutxMrnGQH2vycXpSPFFhPa4MssAkboevLnWfNaKVxfmnovEjULYKrWuWxTDXhiDkd217fbdnsKXL
+

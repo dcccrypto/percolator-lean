@@ -1,0 +1,37 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.X1a.launch-converts-both-groups-at-the-launch-price",
+   "ok": true,
+   "detail": "launch landed; pendS 0 pendJ 0 tktPv 499999500 pvQueued 499999500 grpS 400000000/400000000/400000000 grpJ 99999500/99999500/99999500"
+  },
+  {
+   "id": "V6.X1b.launch-moves-no-value-between-holders",
+   "ok": true,
+   "detail": "Carol 0.000000, Bob 0.000000, Alice 0.000000"
+  },
+  {
+   "id": "V6.X1c.launched-ticket-cannot-cancel",
+   "ok": false,
+   "detail": "cancel after launch: Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: Program a"
+  },
+  {
+   "id": "V6.X1d.Alice-exit-lands",
+   "ok": true,
+   "detail": "complete landed paid 400000000"
+  },
+  {
+   "id": "V6.X1d.Bob-exit-lands",
+   "ok": true,
+   "detail": "complete landed paid 99999500"
+  },
+  {
+   "id": "V6.X1e.batch-closes-after-all-paid",
+   "ok": true,
+   "detail": "close landed tktPv 0 launchedOpen 0"
+  }
+ ],
+ "out": {},
+ "failed": 1
+}

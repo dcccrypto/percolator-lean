@@ -1,0 +1,561 @@
+{
+ "tranche": "EYsQygw9jzYJ17cZ2TJfTe4SefhzUgmhZQinDKr7BWWA",
+ "launcher": "B9AofpEeSfFsGx6PQckgHjSpsY8MV2LeUgK474EcBdPB",
+ "cfg": "5g5MfkYVLS7bptwxv9YWwvj1YiUSMoa8qXViMeRtR7dX",
+ "market": "BybKcUVzfafo6FSfcNgNCJebsVfrECGNMY84rWa5kDwR",
+ "pool": "H45dadByn7GefF5UQ86rBuaLPKeLeFFg88MWG3u8CpoS",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain core sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78)"
+  },
+  {
+   "id": "C0.im-hash",
+   "ok": true,
+   "detail": "on-chain im sha256(28056 B) 2281aecb52b3ed9a… == certified 2281aecb52b3ed9a… (abi.ts LEAN_CODE, rev d8dee78)"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (B=40000000)"
+  },
+  {
+   "id": "M0.launched",
+   "ok": true,
+   "detail": "market BybKcUVz… id 3: record verified 1 creator FvF7wpGj…, bufferAuth = IM kind-1 pool H45dadBy… cooldown 0 delay 0"
+  },
+  {
+   "id": "P0.pins-not-upgrade-authority",
+   "ok": true,
+   "detail": "a stranger tries to pin the program ids: refused with 1082 (want 1082)"
+  },
+  {
+   "id": "P0.pins-not-a-program",
+   "ok": true,
+   "detail": "IM slot = a wallet, not an executable program: refused with 1060 (want 1060)"
+  },
+  {
+   "id": "P1.pins",
+   "ok": true,
+   "detail": "pins PDA F4VJroBd…: Core 4anRXNfN…, IM 6jqz8UVx…, launcher B9AofpEe… (upgrade authority signed)"
+  },
+  {
+   "id": "P2.pins-once",
+   "ok": true,
+   "detail": "a second InitPins (re-pin to another IM): refused with non-custom error: Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)"
+  },
+  {
+   "id": "B0.staging-not-tranche-owned",
+   "ok": true,
+   "detail": "staging token account owned by another PDA (staging was made for a different cfg): refused with 1063 (want 1063)"
+  },
+  {
+   "id": "B0.junior-is-not-the-creator",
+   "ok": true,
+   "detail": "a stranger names itself junior owner: the launcher record's creator is someone else: refused with 1067 (want 1067)"
+  },
+  {
+   "id": "B0.record-not-verified",
+   "ok": true,
+   "detail": "launcher record of a never-activated market (verified 0): refused with 1066 (want 1066)"
+  },
+  {
+   "id": "B0.record-of-another-market",
+   "ok": true,
+   "detail": "the record of another (unactivated) launched market: refused with 1066 (want 1066)"
+  },
+  {
+   "id": "B0.pool-with-delay",
+   "ok": true,
+   "detail": "IM pool with withdraw delay 300 (v1 needs delay 0 and cooldown 0): refused with 1065 (want 1065)"
+  },
+  {
+   "id": "B0.gain-bps-over-100pct",
+   "ok": true,
+   "detail": "seniorGainBps 10001: refused with 1068 (want 1068)"
+  },
+  {
+   "id": "B0.im-receipt-not-im-owned",
+   "ok": true,
+   "detail": "the receipt slot is a fresh 136 B account owned by the tranche program, not by Toly's InsuranceModule: refused with 1064 (want 1064)"
+  },
+  {
+   "id": "B0.floor-minbps-0",
+   "ok": true,
+   "detail": "juniorMinBps 0 (no cushion): refused with 1068 (want 1068)"
+  },
+  {
+   "id": "B0.floor-minbps-999",
+   "ok": true,
+   "detail": "juniorMinBps 999 < floor 1000: refused with 1068 (want 1068)"
+  },
+  {
+   "id": "B0.exit-mode-2",
+   "ok": true,
+   "detail": "exitMode 2 (only 0 live / 1 strict): refused with 1068 (want 1068)"
+  },
+  {
+   "id": "B0.exit-mode-1-gone",
+   "ok": true,
+   "detail": "v5: strict exitMode 1 is refused (council r4 veto: a dust leg could block every staker exit): refused with 1068 (want 1068)"
+  },
+  {
+   "id": "B0.floor-exit-delay-19",
+   "ok": true,
+   "detail": "exitDelay 19 < floor 20: refused with 1068 (want 1068)"
+  },
+  {
+   "id": "B0.floor-window-0",
+   "ok": true,
+   "detail": "exitWindow 0: refused with 1068 (want 1068)"
+  },
+  {
+   "id": "B0.floor-window-wide",
+   "ok": true,
+   "detail": "exitWindow 11 > exitDelay 40 / 4: refused with 1068 (want 1068)"
+  },
+  {
+   "id": "B0.unpinned-im",
+   "ok": true,
+   "detail": "imProg = another program (Toly's oracle adapter) instead of the pinned IM: refused with 1060 (want 1060)"
+  },
+  {
+   "id": "B0.unpinned-launcher",
+   "ok": true,
+   "detail": "launcherProg = another program (Toly's vault) instead of the pinned launcher: refused with 1060 (want 1060)"
+  },
+  {
+   "id": "B1.init",
+   "ok": true,
+   "detail": "tranche 5g5MfkYV… v5 pinned: market, IM pool, creator FvF7wpGj… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 40, exitMode 0 (live), window 10; ledger empty"
+  },
+  {
+   "id": "B1.client-verify",
+   "ok": true,
+   "detail": "client verifyTranche: genuine -> []; against a wrong expected IM -> [pins.imProg != expected; cfg.imProg != expected]"
+  },
+  {
+   "id": "B1.reinit-refused",
+   "ok": true,
+   "detail": "second InitTranche on the same cfg: refused with non-custom error: Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)"
+  },
+  {
+   "id": "J0.stranger-cannot-deposit-junior",
+   "ok": true,
+   "detail": "junior deposit signed by a wallet that is not the creator: refused with 1067 (want 1067)"
+  },
+  {
+   "id": "J0.dust-deposit",
+   "ok": true,
+   "detail": "amount below minDeposit 1,000,000: refused with 1074 (want 1074)"
+  },
+  {
+   "id": "J1.junior-deposited",
+   "ok": true,
+   "detail": "creator deposited 40.000000: IM's first deposit locks 1000 dead shares, so the measured credit is 39999000 (nominal 40000000); IM receipt owner = tranche PDA, shares 39999000; jv 39.999000 == NAV"
+  },
+  {
+   "id": "J2.books==chain",
+   "ok": true,
+   "detail": "sv 0.000000 + jv 39.999000 == live NAV 39.999000 (= tranche IM shares x buffer / pool shares); sv <= claim 0.000000; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "J2.conservation",
+   "ok": true,
+   "detail": "SPL 1725000000 == V 1725000000 == C+I+R+F+B 1725000000 (B=80000000)"
+  },
+  {
+   "id": "S0.senior-min-shares",
+   "ok": true,
+   "detail": "slippage floor above what the deposit mints: refused with 1079 (want 1079)"
+  },
+  {
+   "id": "S1.alice-first-senior",
+   "ok": true,
+   "detail": "alice staked 100.000000: first senior deposit locks 1000 dead shares, alice holds 99999000, total senior shares 100000000; sv 100.000000 claim 100.000000 jv 39.999000"
+  },
+  {
+   "id": "S2.bob-senior",
+   "ok": true,
+   "detail": "bob staked 60.000000: minted 60000000 (model floor(credit*SS/sv) = 60000000); sv 160.000000, jv unchanged 39.999000"
+  },
+  {
+   "id": "S3.books==chain",
+   "ok": true,
+   "detail": "sv 160.000000 + jv 39.999000 == live NAV 199.999000 (= tranche IM shares x buffer / pool shares); sv <= claim 160.000000; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "S3.conservation",
+   "ok": true,
+   "detail": "SPL 1885000000 == V 1885000000 == C+I+R+F+B 1885000000 (B=240000000)"
+  },
+  {
+   "id": "S4.cushion-breached",
+   "ok": true,
+   "detail": "sv would be 260 but jv 39.999 only allows sv <= jv*10000/2000 = 199.995: refused with 1069 (want 1069)"
+  },
+  {
+   "id": "S5.wrong-receipt-owner",
+   "ok": true,
+   "detail": "alice signs for bob's receipt: refused with 1070 (want 1070)"
+  },
+  {
+   "id": "S6.forged-pda",
+   "ok": true,
+   "detail": "tranchePda slot replaced by another key: refused with 1062 (want 1062)"
+  },
+  {
+   "id": "S7.foreign-staging",
+   "ok": true,
+   "detail": "staging account other than the cfg pin: refused with 1061 (want 1061)"
+  },
+  {
+   "id": "S8.foreign-pool",
+   "ok": true,
+   "detail": "another market's IM pool in the pool slot: refused with 1061 (want 1061)"
+  },
+  {
+   "id": "S9.stranger-sync-foreign-pool",
+   "ok": true,
+   "detail": "Sync with another pool: refused with 1061 (want 1061)"
+  },
+  {
+   "id": "S10.direct-im-withdraw",
+   "ok": true,
+   "detail": "a stranger calls IM Withdraw on the tranche's receipt (IM ownerMismatch): refused with 111 (want 111)"
+  },
+  {
+   "id": "Y0.donation-visible",
+   "ok": true,
+   "detail": "donation 20.000000 raised the live NAV 199.999000 -> 219.998900; the books have not moved yet (sv 160.000000, jv 39.999000)"
+  },
+  {
+   "id": "Y1.gain-split",
+   "ok": true,
+   "detail": "Permissionless Sync: gain 19.999900: sv 160.000000 claim 160.000000 jv 39.999000 jclaim 39.999000 -> sv 175.999920 claim 175.999920 jv 43.998980 jclaim 43.998980 (model: senior 15.999920 = 80% of the gain, junior 3.999980)"
+  },
+  {
+   "id": "Y2.books==chain",
+   "ok": true,
+   "detail": "sv 175.999920 + jv 43.998980 == live NAV 219.998900 (= tranche IM shares x buffer / pool shares); sv <= claim 175.999920; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "Y2.conservation",
+   "ok": true,
+   "detail": "SPL 1905000000 == V 1905000000 == C+I+R+F+B 1905000000 (B=260000000)"
+  },
+  {
+   "id": "Y3.sync-idempotent",
+   "ok": true,
+   "detail": "a second Sync with no change leaves the books unchanged (theorem settle_idem)"
+  },
+  {
+   "id": "L1.buffer-debited",
+   "ok": true,
+   "detail": "bankruptcy 1 (dave short): Core charged 9.000000 of bad debt to Market.buffer 220.000000 -> 211.000000 (status Active); live NAV 219.998900 -> 210.998945; the tranche books have not moved yet"
+  },
+  {
+   "id": "L1.junior-first",
+   "ok": true,
+   "detail": "loss 8.999955 < junior 43.998980: the creator's junior absorbs all of it (jv 43.998980 -> 34.999025); senior value 175.999920 and claim UNCHANGED (theorem settle_loss_within_junior)"
+  },
+  {
+   "id": "L1b.books==chain",
+   "ok": true,
+   "detail": "sv 175.999920 + jv 34.999025 == live NAV 210.998945 (= tranche IM shares x buffer / pool shares); sv <= claim 175.999920; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "L1b.conservation",
+   "ok": true,
+   "detail": "SPL 3009000000 == V 3009000000 == C+I+R+F+B 3009000000 (B=251000000)"
+  },
+  {
+   "id": "L2.buffer-debited",
+   "ok": true,
+   "detail": "bankruptcy 2 (frank short 10 units, price 118): Core charged 79.000000 of bad debt to Market.buffer 211.000000 -> 132.000000 (status Active); live NAV 210.998945 -> 131.999340; the tranche books have not moved yet"
+  },
+  {
+   "id": "L2.junior-wiped-then-senior",
+   "ok": true,
+   "detail": "loss 78.999605 > junior 34.999025: junior wiped to 0, seniors lose the remaining 44.000580 (sv 175.999920 -> 131.999340); claim 175.999920 stays: the deficit 44.000580 is restored first by later gains (settle_junior_first)"
+  },
+  {
+   "id": "L2b.books==chain",
+   "ok": true,
+   "detail": "sv 131.999340 + jv 0.000000 == live NAV 131.999340 (= tranche IM shares x buffer / pool shares); sv <= claim 175.999920; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "L2b.conservation",
+   "ok": true,
+   "detail": "SPL 3009000000 == V 3009000000 == C+I+R+F+B 3009000000 (B=172000000)"
+  },
+  {
+   "id": "L3.seniors-pro-rata",
+   "ok": true,
+   "detail": "alice 99.999000 shares worth 82.498762, bob 60.000000 shares worth 49.499752: equal value per share (cross-multiplied, +1 atom rounding)"
+  },
+  {
+   "id": "L4.recovery-first-to-senior",
+   "ok": true,
+   "detail": "donation 5.000000 while senior sv 131.999340 < claim 175.999920: ALL of the gain (4.999975) restores the senior deficit, none goes to the creator yet"
+  },
+  {
+   "id": "L5.deficit-is-open",
+   "ok": true,
+   "detail": "senior deficit 39.000605 still open after the partial recovery"
+  },
+  {
+   "id": "L5.deposit-refused-while-deficit",
+   "ok": true,
+   "detail": "erin would mint at sv/ss = 136.999315/160000000 and take part of the 39.000605 restoration owed to alice and bob: refused with 1081 (want 1081)"
+  },
+  {
+   "id": "X0.complete-nothing-pending",
+   "ok": true,
+   "detail": "CompleteExit without a ticket: refused with 1073 (want 1073)"
+  },
+  {
+   "id": "X1.request-too-many",
+   "ok": true,
+   "detail": "more shares than alice owns: refused with 1076 (want 1076)"
+  },
+  {
+   "id": "X1.request-wrong-owner",
+   "ok": true,
+   "detail": "bob requests on alice's receipt: refused with 1070 (want 1070)"
+  },
+  {
+   "id": "X1.request-foreign-pool",
+   "ok": true,
+   "detail": "request with another market's pool (the snapshot must use the pinned NAV): refused with 1061 (want 1061)"
+  },
+  {
+   "id": "X2.ticket-open",
+   "ok": true,
+   "detail": "alice ticket for 99999000 shares, cap = claim share at request 109.998850 (model 109.998850; value 85.623715, senior deficit 39.000605), unlock slot 389 (~ request 349 + 40); shares NOT burned (99999000): still exposed"
+  },
+  {
+   "id": "X3.second-ticket",
+   "ok": true,
+   "detail": "one live ticket per receipt: refused with 1072 (want 1072)"
+  },
+  {
+   "id": "X4.complete-before-delay",
+   "ok": true,
+   "detail": "ticket not matured: refused with 1071 (want 1071)"
+  },
+  {
+   "id": "X4.held-ticket-expired",
+   "ok": true,
+   "detail": "ticket matured at slot 389 and was held past the 10-slot window (now 401): refused with 1080 (want 1080)"
+  },
+  {
+   "id": "X4.expired-ticket-replaced",
+   "ok": true,
+   "detail": "a new request replaces the expired ticket and needs the full delay again (unlock 442, now 402)"
+  },
+  {
+   "id": "X5.cancel",
+   "ok": true,
+   "detail": "CancelExit clears the ticket and its value snapshot"
+  },
+  {
+   "id": "X6.alice-exit-capped",
+   "ok": true,
+   "detail": "alice redeemed 99999000 shares: live value 87.498687 (with the 3.0 donation that arrived while she was pending: it restores the deficit her shares carried) vs cap = claim share at request 109.998850; paid min = 87.498687 -> IM paid 87.498686 (model 87.498686); never above the claim at request (v3, r2 #6)"
+  },
+  {
+   "id": "X7.ledger-after-exit",
+   "ok": true,
+   "detail": "books after the exit == model seniorExit + settle: sv 52.500613 claim 66.001070 jv 0.000000 jclaim 43.998980; senior shares = bob 60000000 + dead 1000; sv <= claim (senior_exit_capped)"
+  },
+  {
+   "id": "X8.books==chain",
+   "ok": true,
+   "detail": "sv 52.500613 + jv 0.000000 == live NAV 52.500613 (= tranche IM shares x buffer / pool shares); sv <= claim 66.001070; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "X8.conservation",
+   "ok": true,
+   "detail": "SPL 2929501314 == V 2929501314 == C+I+R+F+B 2929501314 (B=92501314)"
+  },
+  {
+   "id": "K0.deficit-restored",
+   "ok": true,
+   "detail": "donation 15.500457 restores the senior deficit 13.500457 first (then the junior's, then the split): sv 66.001070 claim 66.001070 jv 1.999794 jclaim 43.998980"
+  },
+  {
+   "id": "K1.books==chain",
+   "ok": true,
+   "detail": "sv 66.001070 + jv 31.999794 == live NAV 98.000864 (= tranche IM shares x buffer / pool shares); sv <= claim 66.001070; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "K1.conservation",
+   "ok": true,
+   "detail": "SPL 2975001771 == V 2975001771 == C+I+R+F+B 2975001771 (B=138001771)"
+  },
+  {
+   "id": "K2.market-open",
+   "ok": true,
+   "detail": "after both liquidations: oiLong 0 oiShort 0 rawBasisLong 20000000 rawBasisShort 0 activeLegs 1, status Active: gate OPEN (carol's long leg can still be charged), client withdrawable 0"
+  },
+  {
+   "id": "K2.junior-withdraw-open-refused",
+   "ok": false,
+   "detail": "the creator takes 1.0 of the junior while a leg of the market is still open (refused before any write): refused with 1084 (want 1088)"
+  },
+  {
+   "id": "K2.junior-withdraw-open-stranger",
+   "ok": false,
+   "detail": "a stranger: the gate runs first: refused with 1067 (want 1088)"
+  },
+  {
+   "id": "K2.junior-withdraw-foreign-flat-market",
+   "ok": true,
+   "detail": "the creator passes another launched market that IS flat (never traded) in the market slot to dodge the gate: the gate reads only the cfg's own market: refused with 1061 (want 1061)"
+  },
+  {
+   "id": "K2.junior-withdraw-foreign-pool",
+   "ok": true,
+   "detail": "another market's IM pool in the pool slot: refused with 1061 (want 1061)"
+  },
+  {
+   "id": "K3.market-flat",
+   "ok": true,
+   "detail": "ClearDeadLeg(carol): oi 0/0 rawBasis 0/0 activeLegs 0: gate FLAT; client withdrawable 0.000000 of jv 31.999794 (keeps 20% of sv 66.001070)"
+  },
+  {
+   "id": "K4.junior-withdraw-wrong-owner",
+   "ok": true,
+   "detail": "flat market: a stranger signs as the junior owner: refused with 1067 (want 1067)"
+  },
+  {
+   "id": "K4.v5-no-notice",
+   "ok": true,
+   "detail": "flat market, bob in: even the excess 18.799580 above the cushion needs a matured JuniorNotice: refused with 1084 (want 1084)"
+  },
+  {
+   "id": "K4.v5-notice-stranger",
+   "ok": true,
+   "detail": "only the junior owner can post a notice: refused with 1067 (want 1067)"
+  },
+  {
+   "id": "K4.v5-notice",
+   "ok": true,
+   "detail": "JuniorNotice 31.999794: usable from slot 500 (= notice ~449 + exitDelay 40 + exitWindow 10): a staker who requests now can complete first"
+  },
+  {
+   "id": "K4.v5-notice-not-matured",
+   "ok": true,
+   "detail": "before jUnlock: refused with 1084 (want 1084)"
+  },
+  {
+   "id": "K4.junior-withdraw-breaks-cushion",
+   "ok": true,
+   "detail": "flat market: the whole junior 31.999794 while bob (sv 66.001070) is in: the cushion stays: refused with 1069 (want 1069)"
+  },
+  {
+   "id": "K4.junior-withdraw-more-than-jv",
+   "ok": true,
+   "detail": "more than the junior value: refused with 1076 (want 1076)"
+  },
+  {
+   "id": "K4.junior-withdraw-zero",
+   "ok": true,
+   "detail": "amount 0: refused with 1068 (want 1068)"
+  },
+  {
+   "id": "K5.partial-amount",
+   "ok": true,
+   "detail": "junior 31.999794 may take 18.799580 and keep 13.200214 (= ceil(20% of senior 66.001070))"
+  },
+  {
+   "id": "K6.junior-partial-exit",
+   "ok": true,
+   "detail": "flat market: creator took 18.799579 out (asked 18.799580, one instruction, no ticket); jv 31.999794 -> 13.200215 still >= 20% of senior 66.001070; books == model; senior untouched"
+  },
+  {
+   "id": "K6.v5-notice-consumed",
+   "ok": true,
+   "detail": "the withdraw consumed 18.799580 of the 31.999794 notice: 13.200214 left"
+  },
+  {
+   "id": "K6.v5-notice-withdrawn",
+   "ok": true,
+   "detail": "JuniorNotice 0 withdraws the rest of the notice"
+  },
+  {
+   "id": "K7a.reopened",
+   "ok": true,
+   "detail": "gina long 1 / hank short 1: gate OPEN again"
+  },
+  {
+   "id": "K7a.reopened-junior-locked",
+   "ok": true,
+   "detail": "a position is open again: the junior is locked again: refused with 1088 (want 1088)"
+  },
+  {
+   "id": "K7b.closed-flat-again",
+   "ok": true,
+   "detail": "both close: oi 0/0 rawBasis 0/0 activeLegs 0: gate FLAT"
+  },
+  {
+   "id": "K7.books==chain",
+   "ok": true,
+   "detail": "sv 66.001070 + jv 13.200215 == live NAV 79.201285 (= tranche IM shares x buffer / pool shares); sv <= claim 66.001070; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "K7.conservation",
+   "ok": true,
+   "detail": "SPL 3156202192 == V 3156202192 == C+I+R+F+B 3156202192 (B=119202192)"
+  },
+  {
+   "id": "X9.bob-exit",
+   "ok": true,
+   "detail": "bob redeemed 60000000 shares for 65.999969; only the 1000 dead shares remain (senior value 1100 atoms)"
+  },
+  {
+   "id": "X10.receipt-closed",
+   "ok": true,
+   "detail": "CloseReceipt reclaims the empty receipt (magic DEAD)"
+  },
+  {
+   "id": "X11.books==chain",
+   "ok": true,
+   "detail": "sv 0.001100 + jv 13.200216 == live NAV 13.201316 (= tranche IM shares x buffer / pool shares); sv <= claim 0.001100; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "X11.conservation",
+   "ok": true,
+   "detail": "SPL 3090202223 == V 3090202223 == C+I+R+F+B 3090202223 (B=53202223)"
+  },
+  {
+   "id": "X11b.dead-shares-take-no-gain",
+   "ok": true,
+   "detail": "donation 6.949774 (junior deficit 4.949774 + 2.0) with only the dead shares left: junior +6.949297 (all of the NAV gain 6.949297), dead-share sv unchanged 1100"
+  },
+  {
+   "id": "X12.junior-leaves",
+   "ok": true,
+   "detail": "flat market, no real seniors left: the creator takes the whole junior in one JuniorWithdraw: asked 20.149513, paid 20.149512; jv now 0 atoms (IM rounding dust), dead-share sv 1100"
+  },
+  {
+   "id": "X13.books==chain",
+   "ok": true,
+   "detail": "sv 0.001100 + jv 0.000000 == live NAV 0.001100 (= tranche IM shares x buffer / pool shares); sv <= claim 0.001100; staging balance 0; IM pool invariants ok"
+  },
+  {
+   "id": "X13.conservation",
+   "ok": true,
+   "detail": "SPL 3077002485 == V 3077002485 == C+I+R+F+B 3077002485 (B=40002485)"
+  },
+  {
+   "id": "Z.final",
+   "ok": true,
+   "detail": "whole run: SPL vault 3077002485 == Dex V 3077002485"
+  }
+ ],
+ "passed": 108,
+ "failed": 2
+}

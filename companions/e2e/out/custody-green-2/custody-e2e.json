@@ -1,0 +1,306 @@
+{
+ "custody": "7h5nNLCqZ96uLhVQrLkv8rLsmYqkUym6rhnk7c6PNYms",
+ "record": "E5b9PMp1cAT94km4T5LxxJf4zGjKUYDFKsvAWcUjkNHo",
+ "portfolio": "3DUsNiGCDuh6PstzDf38MXkQovSNxzmMq6Rnwkd2FJsZ",
+ "nftMint": "Hw9Tp5VTph5Gzcdnu9YwtvWVsxMsCvQ7ZXQY7pE8j8F2",
+ "custodyPda": "EDMY7qZsxVrhV8zVSk5bzxWJwfXLYGZTgF8TbZbAi2eQ",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true"
+  },
+  {
+   "id": "C0.custody-hash",
+   "ok": true,
+   "detail": "on-chain custody programdata sha256(32248 B) a9e12c23992a8fba… == local build"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (C=1244239998 F=760002)"
+  },
+  {
+   "id": "O0.mint-authority-not-custody-pda",
+   "ok": true,
+   "detail": "NFT mint authority is alice, not the custody PDA (she could mint more): refused with 983 (want 983)"
+  },
+  {
+   "id": "O0.mint-has-freeze-authority",
+   "ok": true,
+   "detail": "NFT mint has a freeze authority (eve could freeze the holder): refused with 983 (want 983)"
+  },
+  {
+   "id": "O0.mint-decimals-6",
+   "ok": true,
+   "detail": "NFT mint with 6 decimals: refused with 983 (want 983)"
+  },
+  {
+   "id": "O0.opener-token-not-openers",
+   "ok": true,
+   "detail": "the token account to mint into is eve's, not the opener's: refused with 986 (want 986)"
+  },
+  {
+   "id": "O0.pda-of-another-record",
+   "ok": true,
+   "detail": "custody PDA derived from a different record: refused with 984 (want 984)"
+  },
+  {
+   "id": "O0.pda-is-a-wallet-that-signs",
+   "ok": true,
+   "detail": "portfolio owner = eve's own key (she signs): she would keep control after selling the NFT: refused with 984 (want 984)"
+  },
+  {
+   "id": "O0.portfolio-front-run",
+   "ok": true,
+   "detail": "Open on a portfolio eve already initialised for herself: Core refuses InitPortfolio: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: instruction require)"
+  },
+  {
+   "id": "O0.opener-must-sign",
+   "ok": true,
+   "detail": "the opener account is not flagged as a signer: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 6: missing required si)"
+  },
+  {
+   "id": "O1.open-birth",
+   "ok": true,
+   "detail": "portfolio 3DUsNiGC… owner = custody PDA EDMY7qZs… (not alice); record binds (core, dex, portfolio, nft mint), bump 255"
+  },
+  {
+   "id": "O1.nft-supply-locked",
+   "ok": true,
+   "detail": "NFT mint Hw9Tp5VT…: supply 1, decimals 0, mintAuthority null, freezeAuthority null; alice holds 1"
+  },
+  {
+   "id": "O2.second-mint-refused",
+   "ok": true,
+   "detail": "MintTo 1 more NFT (no authority exists): refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program erro)"
+  },
+  {
+   "id": "O2.mint-authority-cannot-be-reset",
+   "ok": true,
+   "detail": "SetAuthority(MintTokens) on the NFT mint: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program erro)"
+  },
+  {
+   "id": "O2.reopen-same-record",
+   "ok": true,
+   "detail": "Open on an already-initialised record: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: instruction require)"
+  },
+  {
+   "id": "D1.deposits",
+   "ok": true,
+   "detail": "custody portfolio capital 301000000 (alice 300 + eve 1 USDC, no custody call)"
+  },
+  {
+   "id": "D2.conservation-after-deposits",
+   "ok": true,
+   "detail": "SPL 2486000000 == V 2486000000 == C+I+R+F+B 2486000000 (C=2045239998 F=760002)"
+  },
+  {
+   "id": "T1.custody-trade",
+   "ok": true,
+   "detail": "custody portfolio LONG 10000000 / carol SHORT, OI 10000000/10000000; fees 2000000 left both portfolios' equity (2000000)"
+  },
+  {
+   "id": "T2.conservation-after-trade",
+   "ok": true,
+   "detail": "SPL 2486000000 == V 2486000000 == C+I+R+F+B 2486000000 (C=2043239998 F=2760002)"
+  },
+  {
+   "id": "T3.eve-with-alices-token",
+   "ok": true,
+   "detail": "eve signs as holder but the token account belongs to alice: refused with 982 (want 982)"
+  },
+  {
+   "id": "T3.eve-empty-account-of-right-mint",
+   "ok": true,
+   "detail": "eve's own NFT-mint token account with amount 0: refused with 982 (want 982)"
+  },
+  {
+   "id": "T3.eve-amount-1-of-wrong-mint",
+   "ok": true,
+   "detail": "eve's token account holds amount 1 of ANOTHER mint (USDC): refused with 982 (want 982)"
+  },
+  {
+   "id": "T3.other-positions-nft",
+   "ok": true,
+   "detail": "alice holds NFT #2 but passes it for position #1: refused with 982 (want 982)"
+  },
+  {
+   "id": "T3.portfolio-not-the-records",
+   "ok": true,
+   "detail": "holder passes carol's portfolio in the custody slot (CPI with another portfolio): refused with 985 (want 985)"
+  },
+  {
+   "id": "T3.record-2-with-portfolio-1",
+   "ok": true,
+   "detail": "alice's valid NFT #2 + record #2, but position #1's portfolio: refused with 985 (want 985)"
+  },
+  {
+   "id": "T3.wrong-custody-pda",
+   "ok": true,
+   "detail": "custody PDA of record #2 used with record #1: refused with 984 (want 984)"
+  },
+  {
+   "id": "X0.nft-moved",
+   "ok": true,
+   "detail": "NFT transferred (plain SPL transfer): bob 1, alice 0; the portfolio owner is unchanged (still the PDA)"
+  },
+  {
+   "id": "X1.alice-withdraw-refused",
+   "ok": true,
+   "detail": "alice (no longer holds the NFT; her token account has 0) withdraws: refused with 982 (want 982)"
+  },
+  {
+   "id": "X1.alice-with-bobs-token",
+   "ok": true,
+   "detail": "alice passes bob's NFT account (owner is bob, she is the signer): refused with 982 (want 982)"
+  },
+  {
+   "id": "X1.alice-trade-refused",
+   "ok": true,
+   "detail": "alice tries to close the position she sold: refused with 982 (want 982)"
+  },
+  {
+   "id": "X2.stale-leg-refused-by-core",
+   "ok": true,
+   "detail": "bob withdraws without a same-slot RefreshLeg: Core's freshness rule still applies through custody: refused with 122 (want 122)"
+  },
+  {
+   "id": "X3.bob-withdraws",
+   "ok": true,
+   "detail": "bob (new holder) withdrew 50 USDC from the custody portfolio to his own token account: bobTok +50000000, capital -50000000"
+  },
+  {
+   "id": "X4.conservation-after-withdraw",
+   "ok": true,
+   "detail": "SPL 2436000000 == V 2436000000 == C+I+R+F+B 2436000000 (C=1993239998 F=2760002)"
+  },
+  {
+   "id": "X5.core-margin-still-applies",
+   "ok": true,
+   "detail": "withdraw more than the free capital: Core insufficientFunds through custody: refused with 108 (want 108)"
+  },
+  {
+   "id": "X6.eve-cannot-withdraw",
+   "ok": true,
+   "detail": "eve passes bob's NFT account as if it were hers: refused with 982 (want 982)"
+  },
+  {
+   "id": "X7.any-destination",
+   "ok": true,
+   "detail": "bob sent 1 USDC to carol's token account (the holder chooses destTok; custody never signs a token transfer)"
+  },
+  {
+   "id": "S0.non-holder-cannot-bind",
+   "ok": true,
+   "detail": "eve binds a matcher context to bob's portfolio: refused with 982 (want 982)"
+  },
+  {
+   "id": "S1.bound",
+   "ok": true,
+   "detail": "portfolio.matcherCtx = BPhZLSfC… (bound by the holder through custody)"
+  },
+  {
+   "id": "S2.cleared",
+   "ok": true,
+   "detail": "portfolio.matcherCtx cleared"
+  },
+  {
+   "id": "K0.close-with-open-position-refused",
+   "ok": true,
+   "detail": "Close while the custody portfolio has capital and an open leg: Core nonzeroState: refused with 119 (want 119)"
+  },
+  {
+   "id": "K0b.nft-intact",
+   "ok": true,
+   "detail": "the failed Close left the NFT with bob (atomic)"
+  },
+  {
+   "id": "K1.non-holder-cannot-close",
+   "ok": true,
+   "detail": "eve tries to close bob's position: refused with 982 (want 982)"
+  },
+  {
+   "id": "K2.flat",
+   "ok": true,
+   "detail": "after bob's CLOSE trade: custody legs none, market OI 0/0"
+  },
+  {
+   "id": "K3.all-capital-out",
+   "ok": true,
+   "detail": "bob withdrew the remaining 249000000; custody capital 0"
+  },
+  {
+   "id": "K4.conservation-before-close",
+   "ok": true,
+   "detail": "SPL 2186000000 == V 2186000000 == C+I+R+F+B 2186000000 (C=1743239998 F=2760002)"
+  },
+  {
+   "id": "K5.closed-and-burned",
+   "ok": true,
+   "detail": "NFT burned (supply 0), portfolio and record accounts gone"
+  },
+  {
+   "id": "K6.rent-to-holder",
+   "ok": true,
+   "detail": "bob received portfolio rent 5608320 + record rent 1381760 = 6990080 lamports (delta 6990080)"
+  },
+  {
+   "id": "K7.closed-position-unusable",
+   "ok": true,
+   "detail": "Withdraw through the closed record: refused (Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: Provided owner is n)"
+  },
+  {
+   "id": "M-1.control-plain-taker",
+   "ok": true,
+   "detail": "plain portfolio shorts BTC against the same OracleAmm: accepted"
+  },
+  {
+   "id": "M0.non-holder-amm-trade-refused",
+   "ok": true,
+   "detail": "eve (signing as holder of #2 with alice's NFT account) shorts BTC through custody: refused with 982 (want 982)"
+  },
+  {
+   "id": "M1.amm-short-through-custody",
+   "ok": true,
+   "detail": "custody #2 is SHORT BTC (rawBasis 2985) after one Core Op 23 against Toly's OracleAmm; the AMM LP inventory 19000 -> 13030"
+  },
+  {
+   "id": "M2.conservation-after-amm-trade",
+   "ok": true,
+   "detail": "SPL 2286000000 == V 2286000000 == C+I+R+F+B 2286000000 (C=1843180298 F=2819702)"
+  },
+  {
+   "id": "M3.amm-closed",
+   "ok": true,
+   "detail": "custody #2 legs after the CLOSE: none"
+  },
+  {
+   "id": "M4.drained",
+   "ok": true,
+   "detail": "custody #2 capital 99716406 withdrawn by its holder (round trip cost 283594 atoms of spread/fees)"
+  },
+  {
+   "id": "M5.conservation-after-amm-round-trip",
+   "ok": true,
+   "detail": "SPL 2186283594 == V 2186283594 == C+I+R+F+B 2186283594 (C=1743434042 F=2849552)"
+  },
+  {
+   "id": "K8.position2-other-nft-cannot-close",
+   "ok": true,
+   "detail": "closing position #2 with a different NFT's token account: refused with 982 (want 982)"
+  },
+  {
+   "id": "K9.position2-closed",
+   "ok": true,
+   "detail": "position #2 closed by its holder: NFT burned, record gone"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 2186283594 == V 2186283594 == C+I+R+F+B 2186283594 (C=1743434042 F=2849552)"
+  }
+ ],
+ "passed": 59,
+ "failed": 0
+}

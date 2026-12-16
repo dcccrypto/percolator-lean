@@ -1,0 +1,7 @@
+btranche FINDINGS-3 e2e (ABI 4): RPC http://127.0.0.1:19820 tranche 987Rw45WkWtjkJ1j1KZrw2r9uKGAinEkh1eS4CWpkfUm fake launcher Gv1WxAAp9wJC4qzBxFYoxo9AyXsKv7MsXMpqzNAqEsMF fake IM 8H2K762A8hZG6cn7qAjRD15GWfeTg6cLAbHCgvumiRCS
+FAIL r1-4.cfg-over-fake-im-and-launcher-refused: InitTranche with imProg = a 2nd IM deployment, launcherProg = a 2nd launcher deployment: LANDED (want 1060); then junior deposit LANDED, alice's senior deposit through the fake IM LANDED (her 50.0 went to a program nobody pinned)
+ok   r1-4.pins-singleton: mallory InitPins refused 1082; upgrade authority InitPins on non-canonical bump 247 with FAKE IM/launcher refused 1083
+
+families: r1-4: 1/2 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 4): 1 ok / 1 failed

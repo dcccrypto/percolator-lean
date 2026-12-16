@@ -1,0 +1,166 @@
+{
+ "launcher": "4FWZcSiube459Dgs8MQLU5CrUyorsY6Mr3gcCqvt6zTg",
+ "relay": "FjWXCu4wcsXnD455wuv7NmuyjzykVo82ZnVwtEdjryxV",
+ "market": "7RxewgVWxiVUtyb593UB6ckcZgStTumGKwYpKsgytKiJ",
+ "record": "DAS12WdHeSXFYq67bRffxHsx4pnbMa1wxzhFctzpCPYn",
+ "relayCfg": "F9FzTJFZde8pXMLPMBnhENDDk43tfgqM2cHTfbAKWm8h",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78)"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)"
+  },
+  {
+   "id": "L0.init-v4-relay-pinned",
+   "ok": true,
+   "detail": "launcher cfg 6c7BU7YZ…: feedRelayProg FjWXCu4w… pinned, OracleAdapter ED2CWs8z… still pinned, source-owner allowlist = [mock Pyth owner]"
+  },
+  {
+   "id": "L0.relay-off-by-default",
+   "ok": true,
+   "detail": "InitLauncher with a zero FeedRelay slot leaves feedRelayProg = 0 (relay class off)"
+  },
+  {
+   "id": "L1.launch-bound-to-relay-pda",
+   "ok": true,
+   "detail": "market 7RxewgVW… id 3: oracleAuth = PDA[\"frly\", relayCfg] 4ry4WGKW…, rewardRecipient = launcher split PDA, fundingCfg cap 100 bps/8h, tradeFeeBps 10"
+  },
+  {
+   "id": "A0.relay-not-initialised",
+   "ok": true,
+   "detail": "Activate with a relay cfg that has no magic yet (owner = FeedRelay program, size ok): refused with 913 (want 913)"
+  },
+  {
+   "id": "A0.relay-init-mode1",
+   "ok": true,
+   "detail": "FeedRelay cfg F9FzTJFZ… mode 1, bound to the launched market and Core, guardian = launcher protocolOwner"
+  },
+  {
+   "id": "A1.guardian-is-not-protocol",
+   "ok": true,
+   "detail": "relay guardian is a stranger, not the launcher's protocolOwner: refused with 913 (want 913)"
+  },
+  {
+   "id": "A1.relay-bound-to-other-market",
+   "ok": true,
+   "detail": "Activate market G with the relay cfg bound to market M: refused with 913 (want 913)"
+  },
+  {
+   "id": "A2.source-owner-not-allowed",
+   "ok": true,
+   "detail": "relay source owner (mock Pyth) not on this launcher's allowlist: refused with 914 (want 914)"
+  },
+  {
+   "id": "RB1.min-fund-dt-0",
+   "ok": true,
+   "detail": "relay minFundDt 0 < 1: refused with 1090 (want 1090)"
+  },
+  {
+   "id": "RB2.min-fund-dt-not-below-staleness",
+   "ok": true,
+   "detail": "relay minFundDt 600 >= market maxStaleness 600 (a flat source lets anyone force WINDDOWN via Op 14) (cfg written in place): refused with 1090 (want 1090)"
+  },
+  {
+   "id": "RB3.mult-100x",
+   "ok": true,
+   "detail": "relay multBps 1,000,000 (100x) > 20,000: refused with 1090 (want 1090)"
+  },
+  {
+   "id": "RB4.source-age-9000s",
+   "ok": true,
+   "detail": "relay maxSourceAge 9000 s > 60 s: refused with 1090 (want 1090)"
+  },
+  {
+   "id": "RB5.conf-5000bps",
+   "ok": true,
+   "detail": "relay maxConfBps 5000 > 200: refused with 1090 (want 1090)"
+  },
+  {
+   "id": "RB6.ewma-alpha-1bps",
+   "ok": true,
+   "detail": "relay EWMA alpha 1 bps < 100: refused with 1090 (want 1090)"
+  },
+  {
+   "id": "A3.relay-class-off-by-default",
+   "ok": true,
+   "detail": "launcher with feedRelayProg = 0: a FeedRelay-class launch is refused at birth (v5 oracle pin, 913): refused with 913 (want 913)"
+  },
+  {
+   "id": "A4.activated-relay-class",
+   "ok": true,
+   "detail": "record verified 2 (2 = FeedRelay class; OracleAdapter class stays 1), oracle cfg F9FzTJFZ…"
+  },
+  {
+   "id": "A4.activate-twice",
+   "ok": true,
+   "detail": "second Activate: refused with 915 (want 915)"
+  },
+  {
+   "id": "R0.empty-market-crank",
+   "ok": true,
+   "detail": "first Crank on the empty launched market landed, fundE6 0"
+  },
+  {
+   "id": "R1.premium-built",
+   "ok": true,
+   "detail": "4 fills at exec 100040000 vs mark 100000000: Core premiumEwma +273 E6 (positive: mark above index)"
+  },
+  {
+   "id": "R2.funding-size-exact",
+   "ok": true,
+   "detail": "dt 42 slots: relay sent fundE6 10 == formula 10 (rate 173 E6/8h from premium 273, mult 1x)"
+  },
+  {
+   "id": "R2.core-cap-respected",
+   "ok": true,
+   "detail": "fundE6 10 <= Core fundCap 583 (Toly's oracleFundingCapE6 at slot 265); Core accepted the update"
+  },
+  {
+   "id": "R3.longs-pay-sign-and-money",
+   "ok": true,
+   "detail": "premium > 0 => longs pay: Core K-index net funding 0 -> -10 (Δ -10); long equity -100, short equity 100 (want ∓100 = qty·fundE6/1e6)"
+  },
+  {
+   "id": "R3.conserved-between-sides",
+   "ok": true,
+   "detail": "long Δ + short Δ = 0 atoms (dust ≤ 2)"
+  },
+  {
+   "id": "R3.conservation",
+   "ok": true,
+   "detail": "SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000 (F=2760002)"
+  },
+  {
+   "id": "H0.creator-cannot-halt",
+   "ok": true,
+   "detail": "the market creator tries to halt its own market: refused with 962 (want 962)"
+  },
+  {
+   "id": "H1.crank-refused-while-halted",
+   "ok": true,
+   "detail": "launched market halted by the protocol key: Crank refused, Core's mark ages: refused with 961 (want 961)"
+  },
+  {
+   "id": "H1.core-untouched",
+   "ok": true,
+   "detail": "lastOracleSlot unchanged 265"
+  },
+  {
+   "id": "H2.unhalt-resumes",
+   "ok": true,
+   "detail": "after unhalt Crank lands again"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000 (F=2760002)"
+  }
+ ],
+ "passed": 31,
+ "failed": 0
+}

@@ -1,0 +1,16 @@
+==================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================================
+today question pigeon elevator custom happy enter toddler turtle accuse badge this
+==================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================================
+solana program close B2uQqhR5gCvHTqiTuoKxNsUbbGbFDMqHybGrkVBzt13f
+==================================================================================
+Program Id: 2tddJD7XqcxVbF1yLTf9gqj46fS66KXSBCWT5YiavmCg
+
+Signature: XdUoD2fe2WKibsdeRgxJTg2kHep5Tz4aovqEvY2rPLrHzpekS792bq9Wy5VTn1isSX4ARdAsTX8GVKQ8R2b4yBh
+

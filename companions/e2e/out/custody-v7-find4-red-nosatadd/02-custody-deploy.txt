@@ -1,0 +1,16 @@
+========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+========================================================================
+hollow rare royal hope casino foam attend upgrade pause fresh aware sign
+========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+========================================================================
+solana program close 6ariH8dgoVmwFNkcq6SYu7nkr9sdCADFj9xBDDCkTzu7
+========================================================================
+Program Id: 9tYS4pUUwBbKyRFKELQX69TSCQAgXNnhysUUNgVVmKkz
+
+Signature: 2Mk1DEgUaLKSZhouGbtPmn1qTuwxsnNhq177sbb3YPPSCjtfhnEvtYVaFevtVNC2sD68wjMsyrDxQTTgPg6iFRTX
+

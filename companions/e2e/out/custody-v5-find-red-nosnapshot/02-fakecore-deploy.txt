@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+lunar bind conduct evoke gate crater gun nuclear ridge girl charge unit
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close DthNu7ddebSne5FyASk5W8cNXGER67NyitcuWiDz7e9x
+=======================================================================
+Program Id: 3bT8uoavAnrc6PiwEBTbjbWTFPPiAGCcAxmxejhD3YLZ
+
+Signature: 2QRkigqUQFQ9aRXKENQWE9fSZ7UxKnAeo1N1bzkQd531KTFwKqdN8ANCLfZ1myaG3wxiULWGTkQqvrNfAv1Ljnn5
+

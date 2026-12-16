@@ -1,0 +1,37 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[02:11:11 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/lf8-f4-red-nomarksync, /Users/khubair/leanmig/keys/companions-local-lf8-f4-red-nomarksync)
+[02:11:12 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[02:11:12 +1s]     launcher ELF: 0fd3243051a2a6465555a8351fd5e461f8c35b748e36e26591d61ae9ec8bbbf0    62344 B (/Users/khubair/leanmig/companions/build/launcher8_nomarksync.so)
+[02:11:12 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :18979
+[02:11:13 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[02:11:47 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/lf8-f4-red-nomarksync/manifest.json
+[02:11:47 +36s] [4] deploy OUR launcher companion next to it
+[02:11:50 +39s]     launcher program BbFFpKWmrC2cTUkM4eMafEb5VnuXertURSiJjADXB69s: 
+[02:11:50 +39s] [5] launcher-findings4-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+launcher r4 findings e2e (launcher v8, feeds devnet https://api.devnet.solana.com): RPC http://127.0.0.1:18979 core qdTyQU7meFauEsLfF3LHmqi5zCGK73KDYUhBn599ZnX launcher BbFFpKWmrC2cTUkM4eMafEb5VnuXertURSiJjADXB69s
+ok   P0.devnet-SOL-push-feed: SOL/USD 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE = push PDA [0, feed id] under pythWSns… (bump 252); devnet owner rec5EKMG…, ver 1, feed id ==, publish age 23 s, price 55620001 E6
+ok   P0.devnet-ETH-push-feed: ETH/USD 42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC = push PDA [0, feed id] under pythWSns… (bump 255); devnet owner rec5EKMG…, ver 1, feed id ==, publish age 79 s, price 1390939856 E6
+ok   P1.real-push-feeds-register: entry 0 = SOL/USD push PDA, entry 1 = ETH/USD push PDA, owner = Pyth receiver, push program = pythWSns…
+ok   P2.keypair-copy-not-registrable: a receiver-owned keypair account holding the same real SOL/USD PriceUpdateV2 bytes (control): refused with 1099 (want 1099)
+ok   P3.chainlink-not-registrable: Chainlink store feed: its price is controlled by the store owner (transferable, no feed byte changes) and a swappable writer: refused with 1131 (want 1131)
+ok   P4.switchboard-not-registrable: Switchboard pull feed: queue / variance / sample config not pinned by the snapshot: refused with 1131 (want 1131)
+Server responded with 429 Too Many Requests.  Retrying after 500ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 1000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 2000ms delay...
+Server responded with 429 Too Many Requests.  Retrying after 4000ms delay...
+FATAL failed to get info about account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE: Error: 429 Too Many Requests:  {"jsonrpc":"2.0","error":{"code": 429, "message":"Connection rate limits exceeded"}, "id": "88525c08-ad26-4f5c-bc2f-0507998e36c5" } 
+ Error: failed to get info about account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE: Error: 429 Too Many Requests:  {"jsonrpc":"2.0","error":{"code": 429, "message":"Connection rate limits exceeded"}, "id": "88525c08-ad26-4f5c-bc2f-0507998e36c5" } 
+
+    at Connection.getAccountInfo (/Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/@solana+web3.js@1.98.4_bufferutil@4.1.0_typescript@5.9.3_utf-8-validate@5.0.10/node_modules/@solana/web3.js/src/connection.ts:3622:13)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async refresh (/Users/khubair/leanmig/companions/e2e/launcher-findings4-e2e.ts:107:16)
+    at async main (/Users/khubair/leanmig/companions/e2e/launcher-findings4-e2e.ts:204:58) 
+
+LAUNCHER R4 FINDINGS E2E: 6 ok / 1 failed (fatal)
+[02:12:02 +51s] LAUNCHER E2E (lf8-f4-red-nomarksync): RED in 51s; evidence /Users/khubair/leanmig/companions/e2e/out/lf8-f4-red-nomarksync; log /Users/khubair/leanmig/companions/e2e/out/run-lf8-f4-red-nomarksync-20261215-021111.log

@@ -1,0 +1,64 @@
+Dec 16 11:18:18.456 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 16 11:18:18.462 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 16 11:18:18.540 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 16 11:18:18.540 [32mINFO[0m Continuing with simnet startup...
+Dec 16 11:18:18.540 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 16 11:18:18.540 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 16 11:18:18.540 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 16 11:18:34.987 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s not found, creating a new account from default values
+Dec 16 11:18:34.987 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:18:37.549 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:18:38.059 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU not found, creating a new account from default values
+Dec 16 11:18:38.059 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:18:40.629 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:18:43.184 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:18:44.204 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:18:45.222 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:18:46.240 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:18:55.050 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:18:55.052 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:18:58.040 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:18:58.041 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:01.044 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:01.046 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:04.049 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:04.051 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:07.055 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:07.056 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:10.060 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:10.061 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:11.225 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 16 11:19:12.229 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 16 11:19:12.236 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 16 11:19:12.475 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 16 11:19:13.066 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:13.067 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:14.225 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 16 11:19:15.233 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e2
+Dec 16 11:19:15.240 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e3
+Dec 16 11:19:16.069 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:16.070 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:17.475 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e5
+Dec 16 11:19:19.076 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:19.077 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:22.082 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:22.083 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:22.230 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e5
+Dec 16 11:19:25.084 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:25.086 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:28.090 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:28.091 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:28.982 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e5
+Dec 16 11:19:31.093 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:31.094 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:31.731 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e5
+Dec 16 11:19:34.096 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:34.097 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:37.102 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:37.103 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:40.108 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:40.110 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:43.109 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:43.110 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.
+Dec 16 11:19:46.114 [32mINFO[0m Account 5oYeCUwR8SHiD9SCT2TnFvGUPhXhcckumC4YHYmvg8s updated.
+Dec 16 11:19:46.116 [32mINFO[0m Account BUpujMMoKgAgJRP7xax2ReaVvabc7kRWxJCSDUzprFuU updated.

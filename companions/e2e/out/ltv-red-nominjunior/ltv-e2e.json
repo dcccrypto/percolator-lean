@@ -1,0 +1,395 @@
+{
+ "risk": "6FXL5iWtXet8Hkdb3NGhDYnabWhhVCLksJhPrdZZsWUZ",
+ "ltv": "7JXQi4g1qG6GPX5Qkw5t5ATpyA3J6XTeMgxJP3h21oMc",
+ "cfg": "3kpnGqhsqXeaUDbVnRSnkrcSzLRNqhK428ckxKSUxRvx",
+ "lp": "6BvGfhb49uaEZzENokX9Gw9NVZyGTALZJDy56bvW6zRQ",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78): Core unmodified"
+  },
+  {
+   "id": "C0.risk-hash",
+   "ok": true,
+   "detail": "on-chain risk sha256 4ebe6708cdc63b5b… == local build (41776 B)"
+  },
+  {
+   "id": "C0.ltv-hash",
+   "ok": true,
+   "detail": "on-chain ltv sha256 f3c5c48e44d103a0… == local build (53560 B)"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000"
+  },
+  {
+   "id": "P0.root-not-by-upgrade-authority",
+   "ok": true,
+   "detail": "eve (not the LTV upgrade authority) writes the root: refused with 1059 (want 1059)"
+  },
+  {
+   "id": "P0.root-by-upgrade-authority",
+   "ok": true,
+   "detail": "the LTV upgrade authority pins Core / RC / FeedRelay: landed"
+  },
+  {
+   "id": "P0b.root-books",
+   "ok": true,
+   "detail": "root: Core A6z5DG…, RC 6FXL5i…, FeedRelay GbEaTj…"
+  },
+  {
+   "id": "I0.rc-lpauth-is-not-our-pda",
+   "ok": true,
+   "detail": "the RC's LP withdrawal authority is eve: the waterfall would not control the capital: refused with 1041 (want 1041)"
+  },
+  {
+   "id": "I0.rc-cfg-of-another-market",
+   "ok": true,
+   "detail": "RC cfg + LP of market 2 passed with market 1: refused with 1041 (want 1041)"
+  },
+  {
+   "id": "I0.cooldown-below-150",
+   "ok": true,
+   "detail": "redemption cooldown 149 < 150 slots: refused with 1043 (want 1043)"
+  },
+  {
+   "id": "I0.floor-below-10pct",
+   "ok": true,
+   "detail": "junior floor 9.99% < 10%: refused with 1043 (want 1043)"
+  },
+  {
+   "id": "I0.junior-owner-zero",
+   "ok": true,
+   "detail": "no junior owner: refused with 1043 (want 1043)"
+  },
+  {
+   "id": "I0.pda-of-another-cfg",
+   "ok": true,
+   "detail": "ltvPda derived from a different cfg (also not the RC's lpAuth): refused with 1041 (want 1041)"
+  },
+  {
+   "id": "I0.rc-not-canonical",
+   "ok": true,
+   "detail": "an RC deployed at another id (6hRxXW…, same ELF, upgrade authority not ours to vouch for) is not the root's RC: refused with 1040 (want 1040)"
+  },
+  {
+   "id": "I0.core-not-canonical",
+   "ok": true,
+   "detail": "percProg = an executable that is not the root's Core (the depositor's signature would be forwarded to it): refused with 1040 (want 1040)"
+  },
+  {
+   "id": "I0.root-not-written",
+   "ok": true,
+   "detail": "a root-sized LTV-owned account that InitRoot never wrote: refused with 1040 (want 1040)"
+  },
+  {
+   "id": "I0.market-on-a-raw-oracle-key",
+   "ok": true,
+   "detail": "market whose oracleAuth is a plain key (no FeedRelay TWAP; relay cfg of another market passed): refused with 1058 (want 1058)"
+  },
+  {
+   "id": "I0.relay-without-smoothing",
+   "ok": true,
+   "detail": "FeedRelay market with ewmaAlphaBps 0 (pass-through, no TWAP): refused with 1058 (want 1058)"
+  },
+  {
+   "id": "I0.relay-too-little-smoothing",
+   "ok": true,
+   "detail": "FeedRelay market with ewmaAlphaBps 9000 > 5000: refused with 1058 (want 1058)"
+  },
+  {
+   "id": "I1b.client-pins",
+   "ok": true,
+   "detail": "client assertVaultBound accepts the canonical (Core, RC), refuses RC 6hRxXW…; market oracleAuth = FeedRelay PDA; cfg version 2"
+  },
+  {
+   "id": "I1.init-birth",
+   "ok": true,
+   "detail": "vault binds (core, dex, market, RC 6FXL5i…, LP 6BvGfh…); LP owner = RC PDA D4vbmv… (not us, not the creator); cooldown 150, floor 20%, min junior $500"
+  },
+  {
+   "id": "J0.non-owner-cannot-deposit-junior",
+   "ok": true,
+   "detail": "eve signs a junior deposit: refused with 1044 (want 1044)"
+  },
+  {
+   "id": "J0.below-minimum-junior",
+   "ok": true,
+   "detail": "first junior deposit $499 < $500 minimum: refused with 1054 (want 1054)"
+  },
+  {
+   "id": "J1.creator-junior-500",
+   "ok": true,
+   "detail": "creator deposits $500 junior (Core Op 6, creator signs; no PDA involved): landed"
+  },
+  {
+   "id": "J1.books",
+   "ok": true,
+   "detail": "V 500.00 = junior 500.00, C 0, S 0, juniorNet 500.00"
+  },
+  {
+   "id": "S0.genesis-needs-more-than-dead-shares",
+   "ok": true,
+   "detail": "first senior deposit of exactly 1,000 atoms = the dead shares: nothing would be left for the depositor: refused with 1057 (want 1057)"
+  },
+  {
+   "id": "S1.genesis-deposit",
+   "ok": true,
+   "detail": "bob +$1000: C 1000.00, S 1000000000 (1,000 dead), bob 999999000 shares, V 1500.00, junior unchanged 500.00"
+  },
+  {
+   "id": "S2.second-deposit-exact-shares",
+   "ok": true,
+   "detail": "carol +$500 mints ⌊x·S/C⌋ = 500000000 shares (model 500000000, chain 500000000); C 1500.00, S 1500000000"
+  },
+  {
+   "id": "S3.junior-cover-floor",
+   "ok": true,
+   "detail": "bob +$1001 would make C 2501.00 and need junior ≥ ⌈20%·live C⌉ = 500.19 > the creator's 500.00: refused with 1047 (want 1047)"
+  },
+  {
+   "id": "S3b.cover-met",
+   "ok": true,
+   "detail": "bob +$1000: C = $2500 needs ⌈20%·(C - dead claim)⌉ = 499999800 atoms ≤ junior $500: landed"
+  },
+  {
+   "id": "S4.conservation-after-deposits",
+   "ok": true,
+   "detail": "SPL 4685000000 == V 4685000000 == C+I+R+F+B 4685000000"
+  },
+  {
+   "id": "S5.donation-goes-to-junior",
+   "ok": true,
+   "detail": "donor +$100 straight into the LP: V 3000.00 -> 3100.00; senior value 2500.00 unchanged, junior 500.00 -> 600.00 (C 2500.00 unchanged)"
+  },
+  {
+   "id": "R0.cannot-redeem-more-than-held",
+   "ok": true,
+   "detail": "carol requests one share more than she owns: refused with 1052 (want 1052)"
+  },
+  {
+   "id": "R0.not-the-holder",
+   "ok": true,
+   "detail": "eve signs a request on carol's share account: refused with 1044 (want 1044)"
+  },
+  {
+   "id": "R1.request-locks-shares",
+   "ok": true,
+   "detail": "carol locks 500000000 shares: reqValue 500.00 = ⌊sh·min(V,C)/S⌋ (model 500.00) at slot 249"
+  },
+  {
+   "id": "R2.second-request-while-pending",
+   "ok": true,
+   "detail": "carol already has a pending request (and no free shares left): refused with 1051 (want 1051)"
+  },
+  {
+   "id": "R3.pending-blocks-second-request",
+   "ok": true,
+   "detail": "bob has a pending request: refused with 1051 (want 1051)"
+  },
+  {
+   "id": "R3.cancel-unlocks",
+   "ok": true,
+   "detail": "request locked 1000000000, cancel restored bob's 1999999000 free shares"
+  },
+  {
+   "id": "R4.exec-before-cooldown-refused",
+   "ok": true,
+   "detail": "ExecRedeem right after the request (cooldown 150 slots): refused with 1049 (want 1049)"
+  },
+  {
+   "id": "W0.dave-long-30-against-the-lp",
+   "ok": true,
+   "detail": "dave buys 30 units ($3,000) from the RC LP (RC capacity N = 3·V/P = 93 units): landed"
+  },
+  {
+   "id": "W0b.price-via-feedrelay-twap",
+   "ok": true,
+   "detail": "source 100.00 -> 108.30: the mark followed through 6 relay Cranks (EWMA + clamp), never a direct oracle write"
+  },
+  {
+   "id": "W1.loss-not-booked-until-refresh",
+   "ok": true,
+   "detail": "mark 108.30; V is 3103.00 until a Core RefreshLeg settles the LP leg (the LTV demands a fresh LP before it prices shares)"
+  },
+  {
+   "id": "W2.stale-lp-refused-for-deposits",
+   "ok": true,
+   "detail": "bob deposits while the LP leg was not refreshed this slot: Core's stalePortfolioLeg through the LTV (no share is priced on a stale V): refused with 122 (want 122)"
+  },
+  {
+   "id": "W3.junior-first",
+   "ok": true,
+   "detail": "mark 108.30 (+8%): V 2854.00 -> junior 354.00 (was 600.00), senior value 2500.00 = C 2500.00 UNCHANGED: the creator absorbed the whole loss"
+  },
+  {
+   "id": "W3b.senior-nav-unchanged",
+   "ok": true,
+   "detail": "1,000 senior shares redeem for 1000.00 (model ⌊sh·min(V,C)/S⌋): NAV/share still 1.000000"
+  },
+  {
+   "id": "W3c.program-prices-seniors-at-par-under-junior-loss",
+   "ok": true,
+   "detail": "bob locks 100000000 shares while the junior (354.00) is still absorbing: the program fixes reqValue 100000000 = par (model 100000000)"
+  },
+  {
+   "id": "W4.loss-exceeds-junior",
+   "ok": true,
+   "detail": "mark 124.50: V 2368.00 < C 2500.00: junior 0.00 (wiped), senior value 2368.00 = V: the seniors now take the excess"
+  },
+  {
+   "id": "W5.impaired-no-senior-deposits",
+   "ok": true,
+   "detail": "V < C: a senior deposit would buy shares at the old claim: refused with 1045 (want 1045)"
+  },
+  {
+   "id": "W6.no-junior-withdraw-when-wiped",
+   "ok": true,
+   "detail": "junior value is 0: even 1 atom is refused: refused with 1047 (want 1047)"
+  },
+  {
+   "id": "W7.conservation-after-loss",
+   "ok": true,
+   "detail": "SPL 6785000000 == V 6785000000 == C+I+R+F+B 6785000000"
+  },
+  {
+   "id": "R6.exec-wrong-owner-token",
+   "ok": true,
+   "detail": "payout to eve's token account (the holder's own account is required): refused with 1055 (want 1055)"
+  },
+  {
+   "id": "R7.exec-pays-worse-of",
+   "ok": true,
+   "detail": "carol requested at 500.00 (pre-loss); now 473.60: paid 473.60 = min(request, now) (model 473.60), LP still open"
+  },
+  {
+   "id": "R7b.books",
+   "ok": true,
+   "detail": "C 2500.00 -> 2000.00 (retired ⌊sh·C/S⌋ = 500.00), S 2500000000 -> 2000000000, LP capital -473.60 = payout"
+  },
+  {
+   "id": "R7c.remaining-nav-not-diluted",
+   "ok": true,
+   "detail": "senior value per share before 2368000000/2500000000, after 1894400000/2000000000 (cross-multiplied ≥; theorem redeem_nav_nondecreasing)"
+  },
+  {
+   "id": "R8.conservation-after-redeem",
+   "ok": true,
+   "detail": "SPL 6311400000 == V 6311400000 == C+I+R+F+B 6311400000"
+  },
+  {
+   "id": "R9.request-gone-after-exec",
+   "ok": true,
+   "detail": "ExecRedeem again: nothing pending: refused with 1050 (want 1050)"
+  },
+  {
+   "id": "R5.sizing",
+   "ok": true,
+   "detail": "LP V 1894.40, Core IM of the open LP leg 1120.50, RC lock needs C ≥ 1245.00: leave 1230.00"
+  },
+  {
+   "id": "R5.request-while-impaired",
+   "ok": true,
+   "detail": "bob locks 701435810 of his 1999999000 shares at the IMPAIRED value 664.39 (< par 701.43); shares after the request 1298563190"
+  },
+  {
+   "id": "R10.oi-lock-through-the-rc",
+   "ok": true,
+   "detail": "bob's payout passes Core's margin check but would leave N = 3·C_after/P below the open interest the LP backs: the RC OI lock (1029) bubbles up and his request stays: refused with 1029 (want 1029)"
+  },
+  {
+   "id": "R11.lp-flat-after-close",
+   "ok": true,
+   "detail": "dave closed: LP legs none"
+  },
+  {
+   "id": "J2.topup-restores-and-adds-junior",
+   "ok": true,
+   "detail": "creator tops up 998.13: V 2900.00 ≥ C 2000.00, junior 900.00, senior whole again"
+  },
+  {
+   "id": "R12.worse-of-uses-request-value",
+   "ok": true,
+   "detail": "bob requested while impaired (664.39); the vault is whole now (701.43 at par): paid 664.39 = min (model 664.39)"
+  },
+  {
+   "id": "S6.deposit-after-redemptions",
+   "ok": true,
+   "detail": "S 1298564190 = C 1298564190 (shares are par claim: theorems deposit_par / redeem_par): bob +333000007 mints ⌊x·S/C⌋ = 333000007 (chain 333000007); claim/share did not fall: 1631564197*1298564190 ≥ 1298564190*1631564197 is true"
+  },
+  {
+   "id": "J3.not-the-junior-owner",
+   "ok": true,
+   "detail": "eve signs a junior withdrawal: refused with 1044 (want 1044)"
+  },
+  {
+   "id": "J3.more-than-the-junior",
+   "ok": true,
+   "detail": "withdraw junior + 1 atom (junior 937.03): refused with 1047 (want 1047)"
+  },
+  {
+   "id": "J3.breaks-the-floor",
+   "ok": true,
+   "detail": "leaving 326.31 < ⌈20%·live C⌉ = 326.31: refused with 1047 (want 1047)"
+  },
+  {
+   "id": "J3.min-junior-residual",
+   "ok": false,
+   "detail": "leaving 499.99: above the floor 326.31 but below the $500 junior minimum (and not zero): LANDED, expected error 1054"
+  },
+  {
+   "id": "J3.wrong-destination",
+   "ok": true,
+   "detail": "destination token account belongs to eve: refused with 1055 (want 1055)"
+  },
+  {
+   "id": "J4.withdraw-down-to-the-minimum",
+   "ok": false,
+   "detail": "creator withdraws 437.03 leaving the $500 minimum (floor 326.31): REFUSED Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x417: 3 log messages: Program 7JXQi4g1qG6GPX5Qkw5t5ATpyA3J6XTeMgxJP3h21oMc invoke [1] Program 7JXQi4g1qG6GPX5Qkw5t5ATpyA3J6XTeMgxJP3h21oMc consume"
+  },
+  {
+   "id": "J4b.books",
+   "ok": false,
+   "detail": "paid 437.03; junior 937.03 -> 499.99, senior value 1631.56 unchanged, juniorNet 1061.09"
+  },
+  {
+   "id": "J5.conservation-after-junior-withdraw",
+   "ok": true,
+   "detail": "SPL 6541094196 == V 6541094196 == C+I+R+F+B 6541094196"
+  },
+  {
+   "id": "O1.outsider-refused",
+   "ok": true,
+   "detail": "eve deposits senior into a vault with allowOutside = 0: refused with 1046 (want 1046)"
+  },
+  {
+   "id": "O2.junior-owner-may-hold-senior",
+   "ok": true,
+   "detail": "the creator (junior owner) deposits $1000 senior into the closed vault: landed"
+  },
+  {
+   "id": "O2b.closed-vault-books",
+   "ok": true,
+   "detail": "closed vault: allowOutside 0, C 1000.00, S 1000000000"
+  },
+  {
+   "id": "Z0.share-books-balance",
+   "ok": true,
+   "detail": "Σ holder shares + pending + 1,000 dead = 1631564197 == S 1631564197"
+  },
+  {
+   "id": "Z1.lp-owned-by-rc-only",
+   "ok": true,
+   "detail": "LP owner still the RC PDA; senior paid out 1137.99 via redemptions only, junior 437.03"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 8041094196 == V 8041094196 == C+I+R+F+B 8041094196"
+  }
+ ],
+ "passed": 74,
+ "failed": 3
+}

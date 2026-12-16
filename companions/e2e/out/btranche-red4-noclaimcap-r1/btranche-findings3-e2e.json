@@ -1,0 +1,19 @@
+{
+ "abi": 4,
+ "tranche": "A2bxoW5aMVEUZsnbksDiwdDgX4sjuzUTb6dJGhh3ETTT",
+ "rows": [
+  {
+   "id": "r1-3.newcomer-cannot-capture-restoration",
+   "ok": true,
+   "detail": "senior deficit 39.000436 open, cushion jv 100.000000; erin deposits 10: refused 1081 (want exactly 1081); erin's gain from the restoration 0.000000"
+  },
+  {
+   "id": "r1-3.restoration-while-pending-reaches-leaver",
+   "ok": false,
+   "detail": "alice requested at 60.998954 during a 39.000436 deficit, restored while pending (her share 39.000045); CompleteExit LANDED, paid 60.998953"
+  }
+ ],
+ "passed": 1,
+ "failed": 1,
+ "summary": "r1-3: 1/2 RED"
+}

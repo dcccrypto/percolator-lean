@@ -1,0 +1,16 @@
+===================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================================
+quantum grocery token bind pattern present layer choose bonus asset confirm someone
+===================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================================
+solana program close 7BV7Zat6AKz6Hj5yE16LVEVhbYKwqYFHGnvjYbZCcADS
+===================================================================================
+Program Id: C99auAyEFvgVNuhmzVWoWxrMPDea81adqvSKeT2zpj7R
+
+Signature: 38VcVyKJ8cH5gsJoxZq8KxPAWDT1XuJx8W2JypQYYajVRcqgJPMzKi7G8caVGenqmd8zhMSaeYv9DiYQGeSdJcXE
+

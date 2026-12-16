@@ -1,0 +1,16 @@
+=================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=================================================================================
+letter mother visa bright tree silent patient private allow chimney stock scatter
+=================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=================================================================================
+solana program close DXzn7Li7iZkU6Bvz33HuUuLNxeZ6LBHmNJwW27PJBFso
+=================================================================================
+Program Id: BdjGVH8Z8tNDTozmUVrZctxkeSeKCCA6crY4nJMLWSVa
+
+Signature: 3kTDnfag4bMv4fj7TV77KKH74Qof88Y1kG9HBR3xAwz3J5MsxDBpYVawQnTEzGGdcwfDYjPWzowyihu7hWo2tzgg
+

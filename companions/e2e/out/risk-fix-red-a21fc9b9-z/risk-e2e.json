@@ -1,0 +1,264 @@
+{
+ "risk": "3Sr9NqbU6Dn5d2NckresZdJKZDprfu1KSqNdWqAfAZir",
+ "cfg": "J2WP8YyKeqN5meekhokcCtRf4QwHEz3BKqvFTKyE481b",
+ "lp": "G6qsjnFW4KkoGYfoM5CqUGrejkkVqzKShY7vCrfuk684",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)"
+  },
+  {
+   "id": "C0.risk-hash",
+   "ok": true,
+   "detail": "on-chain RiskController sha256 2d7736852583c014… == pinned 2d7736852583c014… (40608 B)"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000"
+  },
+  {
+   "id": "I0.launch-above-core-ceiling",
+   "ok": true,
+   "detail": "L_launch 25x > L_tier = 1e6/imBps = 20x: refused with 1023 (want 1023)"
+  },
+  {
+   "id": "I0.fee-exceeds-exec-clamp",
+   "ok": true,
+   "detail": "spread 60 + util max 200 >= im-mm 250 (Core exec-price clamp K:836): refused with 1023 (want 1023)"
+  },
+  {
+   "id": "I0.tier-table-not-monotone",
+   "ok": true,
+   "detail": "tier leverage 5x/4x/20x: refused with 1023 (want 1023)"
+  },
+  {
+   "id": "I0.pda-of-another-cfg",
+   "ok": true,
+   "detail": "LP owner PDA derived from a different cfg: refused with 1022 (want 1022)"
+  },
+  {
+   "id": "I0.lp-auth-zero",
+   "ok": false,
+   "detail": "zero LP authority would lock the LP capital for good (council r1 #5): LANDED, expected error 1023"
+  },
+  {
+   "id": "I1.init-birth",
+   "ok": true,
+   "detail": "LP portfolio owner = RC PDA 9hRA5XmF…; L_tier 2000 (=1e6/500), stored ceiling 200 = L_launch"
+  },
+  {
+   "id": "I1.client-checks-core-binding",
+   "ok": true,
+   "detail": "client assertCfgBound accepts the cfg for our Core/dex/market and rejects it for another program id (cfg.percolator is set at Init)"
+  },
+  {
+   "id": "D1.lp-deposit-permissionless",
+   "ok": true,
+   "detail": "LP equity 10000000000 after a plain Core DepositCollateral (no RC op)"
+  },
+  {
+   "id": "A1.small-open",
+   "ok": true,
+   "detail": "alice buys 5 units ($500) against the RC LP at ≤ 2x: landed"
+  },
+  {
+   "id": "A1.limit-price",
+   "ok": true,
+   "detail": "limit $100.00 below the LP's ask (mark + spread): refused with 1027 (want 1027)"
+  },
+  {
+   "id": "A2.leverage-cap-refuses",
+   "ok": true,
+   "detail": "bob ($1000) buys 23 units = 1.15× his limit at the in-force 200x100 (base IMR 5000 bps); Core alone needs only 5%: refused with 1025 (want 1025)"
+  },
+  {
+   "id": "A2b.core-envelope-same-order-p2p",
+   "ok": true,
+   "detail": "RESIDUAL R1: the same 23-unit open as a direct P2P Core Op 11 (no RC) is bound only by Core's 20x envelope: landed"
+  },
+  {
+   "id": "K0.no-rise-within-epoch",
+   "ok": true,
+   "detail": "two back-to-back cranks: ceiling 300 -> 300 (target 500; epoch 12 slots)"
+  },
+  {
+   "id": "K1.rise-one-step-per-epoch",
+   "ok": true,
+   "detail": "after one epoch the crank raised the ceiling 300 -> 400 (+1x, not straight to target 500)"
+  },
+  {
+   "id": "A3.same-order-lands-after-update",
+   "ok": true,
+   "detail": "bob's 23-unit order now lands at the raised ceiling 400x100: landed"
+  },
+  {
+   "id": "K2.never-past-target",
+   "ok": true,
+   "detail": "ceiling climbed to the target 500 (tier 1 = 5x: book depth C=10003 USDC ≥ $5k) and stays there after another epoch (500)"
+  },
+  {
+   "id": "B1.capacity-full",
+   "ok": true,
+   "detail": "whale buys 54 units: users long 51 + that > N = λ·C/P = 100 units: refused with 1024 (want 1024)"
+  },
+  {
+   "id": "B2.crowd-open-at-85pct",
+   "ok": true,
+   "detail": "whale buys 34 units -> u = 85%: kinked IMR 7600 bps (base 2000): landed"
+  },
+  {
+   "id": "U1.util-fee-paid-to-lp",
+   "ok": true,
+   "detail": "LP equity +51047430 = exec spread 54450592 (px 101600000 = mark·(1 + 20 spread + 140 util bps)) − its Core trade fee 3403162"
+  },
+  {
+   "id": "B3.kinked-imr-refuses",
+   "ok": true,
+   "detail": "erin ($1000) buys 15 units ($1551): u -> 100% so IMR_dyn = 10000 bps; at base 2000 bps she would need only $310: refused with 1025 (want 1025)"
+  },
+  {
+   "id": "B4.thin-side-open-pays-base",
+   "ok": true,
+   "detail": "erin SELLS 15 units (the LP's short shrinks: thin side) at base IMR 2000 bps: landed"
+  },
+  {
+   "id": "N0.over-capacity",
+   "ok": true,
+   "detail": "whale +20 units > N 100: refused with 1024 (want 1024)"
+  },
+  {
+   "id": "N1.lp-deposit-raises-capacity",
+   "ok": true,
+   "detail": "after +20,000 USDC LP capital N = 300 units: the same 20-unit order lands: landed"
+  },
+  {
+   "id": "L0.report-needs-risk-key",
+   "ok": true,
+   "detail": "eve signs a report: refused with 1028 (want 1028)"
+  },
+  {
+   "id": "L1.report-cuts-capacity",
+   "ok": true,
+   "detail": "n_mult 10%: N_eff = 30 units < users long 105 + 5 (N = 300): refused with 1024 (want 1024)"
+  },
+  {
+   "id": "G1.reduce-never-gated",
+   "ok": true,
+   "detail": "alice closes her 5-unit long while capacity is over the reported limit: landed"
+  },
+  {
+   "id": "L2.report-caps-leverage",
+   "ok": true,
+   "detail": "l_cap 2.5x: erin2 ($1000) sells 30 units ($3000, thin side) needs 40% = $1200: refused with 1025 (want 1025)"
+  },
+  {
+   "id": "L3.cleared-report-same-order-lands",
+   "ok": true,
+   "detail": "report cleared (l_cap 0, n_mult 100%): the same order lands at 5x (needs $600): landed"
+  },
+  {
+   "id": "D2.dials-need-risk-authority",
+   "ok": true,
+   "detail": "eve sets dials: refused with 1028 (want 1028)"
+  },
+  {
+   "id": "D2.dials-validated",
+   "ok": true,
+   "detail": "tier leverage 30x > L_tier 20x: refused with 1023 (want 1023)"
+  },
+  {
+   "id": "D3.lower-table-falls-at-once",
+   "ok": true,
+   "detail": "tier leverage set to 3x: the next crank drops the stored ceiling 500 -> 300 in one step (target 300)"
+  },
+  {
+   "id": "G2.reduce-under-tightened-leverage",
+   "ok": true,
+   "detail": "l_cap 2x (in force 200x100; bob long 23 units on ~$992): bob sells 5 units (reduce, never gated): landed"
+  },
+  {
+   "id": "G3.flip-under-tightened-leverage",
+   "ok": true,
+   "detail": "bob sells 60 units -> short 42: a flip is risk-increasing, needs 50% at 2x > his ~$992: refused with 1025 (want 1025)"
+  },
+  {
+   "id": "W0.withdraw-needs-lp-authority",
+   "ok": true,
+   "detail": "eve withdraws LP capital: refused with 1028 (want 1028)"
+  },
+  {
+   "id": "W1.oi-lock",
+   "ok": true,
+   "detail": "withdraw 27371 USDC would leave N < |LP| 27 (the LP's own exposure; users long 95, short 68 incl. P2P): refused with 1029 (want 1029)"
+  },
+  {
+   "id": "W2.small-withdraw",
+   "ok": true,
+   "detail": "LP authority withdraws 100 USDC within the lock: landed"
+  },
+  {
+   "id": "W2.withdraw-arrived",
+   "ok": true,
+   "detail": "LP authority token account 100000000"
+  },
+  {
+   "id": "S1.lp-only-through-rc",
+   "ok": true,
+   "detail": "direct Core Op 11 against the RC LP with eve as 'owner': Core ownerMismatch: refused with 111 (want 111)"
+  },
+  {
+   "id": "Y1.age-gate",
+   "ok": true,
+   "detail": "open before t0 + minAge (LevGuard D-j): refused with 1026 (want 1026)"
+  },
+  {
+   "id": "Y2.cfg-market-binding",
+   "ok": true,
+   "detail": "RC cfg of market 1 with market 2's account: refused with 1021 (want 1021)"
+  },
+  {
+   "id": "Z0.pre",
+   "ok": true,
+   "detail": "mark 270 (E6), C=200000 USDC, λ 10x: N = 7407407407407407, kink·N = 37037037037037035000 > 2^64 (the reviewed head's checkedMul64 failed here)"
+  },
+  {
+   "id": "Z1.p2p-open-low-mark",
+   "ok": true,
+   "detail": "t1/t2 open 1000000 units P2P at mark 270: landed"
+  },
+  {
+   "id": "Z2.close-at-low-mark-lands",
+   "ok": false,
+   "detail": "t2 closes her short through the RC (was: arithmeticOverflow on every RC fill, closes included): REFUSED Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: Program arithmetic overflowed: 3 log messages: Program 3Sr9NqbU6Dn5d2NckresZdJKZDprfu1KSqNdWqAfAZir invoke [1] Program 3Sr9NqbU6D"
+  },
+  {
+   "id": "Z3.open-at-low-mark-lands",
+   "ok": false,
+   "detail": "t3 opens 100000 units through the RC (scaled util/IMR maths, exact below N = 1e15): REFUSED Simulation failed. Message: Transaction simulation failed: Error processing Instruction 0: Program arithmetic overflowed: 3 log messages: Program 3Sr9NqbU6Dn5d2NckresZdJKZDprfu1KSqNdWqAfAZir invoke [1] Program 3Sr9NqbU6D"
+  },
+  {
+   "id": "Z4.lp-within-N",
+   "ok": true,
+   "detail": "|LP| 0 ≤ N 7407407407407407"
+  },
+  {
+   "id": "I2.capacity-invariant",
+   "ok": true,
+   "detail": "|LP| 27 ≤ N 299 (λ·C/P, C=29967); users long 95, short 68"
+  },
+  {
+   "id": "I3.fills-counted",
+   "ok": true,
+   "detail": "RC fills recorded 8"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 449885000000 == V 449885000000 == C+I+R+F+B 449885000000"
+  }
+ ],
+ "passed": 48,
+ "failed": 3
+}

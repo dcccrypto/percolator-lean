@@ -1,0 +1,76 @@
+Dec 16 08:10:57.352 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 16 08:10:57.359 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 16 08:10:57.426 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 16 08:10:57.426 [32mINFO[0m Continuing with simnet startup...
+Dec 16 08:10:57.426 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 16 08:10:57.426 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 16 08:10:57.426 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 16 08:11:13.882 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 not found, creating a new account from default values
+Dec 16 08:11:13.882 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:16.451 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:16.960 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC not found, creating a new account from default values
+Dec 16 08:11:16.960 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:19.524 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:22.091 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:23.112 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:24.380 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:25.406 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:34.167 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:34.168 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:37.160 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:37.161 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:40.164 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:40.165 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:42.379 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e0
+Dec 16 08:11:42.382 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e0
+Dec 16 08:11:42.621 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+Dec 16 08:11:43.169 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:43.170 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:45.370 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d7
+Dec 16 08:11:45.619 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d7
+Dec 16 08:11:45.868 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d7
+Dec 16 08:11:46.118 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d7
+Dec 16 08:11:46.171 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:46.172 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:46.368 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3da
+Dec 16 08:11:46.618 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d8
+Dec 16 08:11:46.876 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d8
+Dec 16 08:11:47.619 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d5
+Dec 16 08:11:47.868 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d4
+Dec 16 08:11:48.367 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+Dec 16 08:11:48.616 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: missing required signature for instruction
+Dec 16 08:11:49.176 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:49.177 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:49.366 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x5
+Dec 16 08:11:49.369 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x5
+Dec 16 08:11:49.623 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+Dec 16 08:11:51.617 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 16 08:11:51.623 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 16 08:11:51.629 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 16 08:11:51.635 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 16 08:11:51.641 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d9
+Dec 16 08:11:51.647 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d9
+Dec 16 08:11:51.653 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d8
+Dec 16 08:11:51.868 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+Dec 16 08:11:51.872 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+Dec 16 08:11:51.875 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+Dec 16 08:11:51.879 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+Dec 16 08:11:52.130 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 16 08:11:52.180 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:52.180 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:52.376 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3da
+Dec 16 08:11:52.619 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 16 08:11:52.623 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3d6
+Dec 16 08:11:52.628 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3d6
+Dec 16 08:11:52.634 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 16 08:11:52.870 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x7a
+Dec 16 08:11:53.121 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x6c
+Dec 16 08:11:53.126 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3d6
+Dec 16 08:11:53.366 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 16 08:11:53.872 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x77
+Dec 16 08:11:53.877 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 16 08:11:54.618 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: Provided owner is not allowed
+Dec 16 08:11:55.119 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x3d6
+Dec 16 08:11:55.182 [32mINFO[0m Account AMeccLjhpZA67YNHYBdwzxFuaxkwuceyVbfq68tetQS3 updated.
+Dec 16 08:11:55.183 [32mINFO[0m Account F6F7fNfA4bNNHrLcyvF67zpeTMMyvdBBFPDjLqvRemqC updated.
+Dec 16 08:11:55.868 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6

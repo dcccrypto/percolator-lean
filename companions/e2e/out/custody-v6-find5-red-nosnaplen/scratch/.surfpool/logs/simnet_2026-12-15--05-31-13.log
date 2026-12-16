@@ -1,0 +1,60 @@
+[2026-12-15--05-31-13 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
+[2026-12-15--05-31-13 ERROR surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-15--05-31-13 INFO parity_ws] Listening for new connections on 127.0.0.1:21251.
+[2026-12-15--05-31-13 WARN surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-15--05-31-13 INFO surfpool::cli::simnet] Continuing with simnet startup...
+[2026-12-15--05-31-13 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+[2026-12-15--05-31-13 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+[2026-12-15--05-31-13 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+[2026-12-15--05-31-29 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:58438.
+[2026-12-15--05-31-30 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y not found, creating a new account from default values
+[2026-12-15--05-31-30 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-31-33 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-31-33 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut not found, creating a new account from default values
+[2026-12-15--05-31-33 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-31-36 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-31-39 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-31-40 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-31-41 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-31-42 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-31-50 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-31-50 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-31-53 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-31-53 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-31-56 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-31-56 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-31-59 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:59112.
+[2026-12-15--05-31-59 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-31-59 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-02 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-02 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-05 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-05 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-08 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-08 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-11 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-11 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-14 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-14 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-17 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-17 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-20 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-20 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-23 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:59613.
+[2026-12-15--05-32-23 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e5
+[2026-12-15--05-32-23 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-23 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-26 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-26 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-29 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-29 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-32 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-32 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-35 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-35 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-38 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-38 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-40 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:59927.
+[2026-12-15--05-32-41 INFO surfpool::cli::simnet] Account 7mbiupkpF1doo86eft7NsDYrvETMWGRbVkLpop4pj2y updated.
+[2026-12-15--05-32-41 INFO surfpool::cli::simnet] Account ESbw8nAWoFteGcPMz6fdHENSzGg3VqqPWtNcNZhiNVut updated.
+[2026-12-15--05-32-42 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3db

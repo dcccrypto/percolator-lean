@@ -1,0 +1,5 @@
+r5 rows ELF_V 6 tranche 5TUjwAEj5kK1EitskAHQbF8qzDWXRPa5wA9JMn8ZYHsr
+FAIL V6.N1.init-launch-window-must-be-shorter-than-period: control init landed; window == every: landed
+ok   V6.N2.init-cash-account-with-close-authority-refused: cash account with a close authority: 1013
+
+ELF_V 6: 1 ok, 1 failed

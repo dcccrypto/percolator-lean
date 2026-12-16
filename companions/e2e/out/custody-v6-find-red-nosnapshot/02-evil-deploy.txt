@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+supply gravity brush memory glide truck brisk garment aisle oil rare manual
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close HPrha5Ehyx8sZYgFJRTEKgV85mUAGGFp4xRAkRHcHMq2
+===========================================================================
+Program Id: 5DbFtaWprcHyktPbxSc6Dh7A573GKgBZzTBrCG1c3WNi
+
+Signature: 4UcDyDJAvsVhUixWL33hk39jj2jva3kefpYQGfW5jabhjZF5cjo7NmFk2LWy5HHSGwRcNPUgHAccvuFW2r9UrE5y
+

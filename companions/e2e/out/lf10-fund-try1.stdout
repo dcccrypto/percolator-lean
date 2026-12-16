@@ -1,0 +1,69 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[06:39:15 +1s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/lf10-fund-try1, /Users/khubair/leanmig/keys/companions-local-lf10-fund-try1)
+[06:39:16 +2s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[06:39:16 +2s]     launcher ELF: a28d50979033ab96b86057640a9d603ac6118112cb0bd434ed9c91138123557f    74624 B (/Users/khubair/leanmig/companions/build/percolator_launcher_v10.so)
+[06:39:16 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19771
+[06:39:17 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[06:39:55 +41s]     deploy exit 0 in 38s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/lf10-fund-try1/manifest.json
+[06:39:55 +41s] [4] deploy OUR launcher companion next to it
+[06:39:57 +43s]     launcher program 7Fn2FkkBsHRwWHtL64gHzigQMhHn7PV77Ekb4yA3JbFw: 
+[06:39:57 +43s] [5] launcher-funding-longrun-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+launcher funding long-run e2e (v10, 2000 every-slot cranks per market, seed 6061): core DrHJRCo8WoVLDopDBUZg4iAWUtEXL8X5XQznv3tCGmxU launcher 7Fn2FkkBsHRwWHtL64gHzigQMhHn7PV77Ekb4yA3JbFw
+ok   S.A.verified-with-oi: market A (SOL 55000000 E6, mv 50, fund 5 bps/step, cap 100 bps/8h): [crank, Activate] ok, OI qty 18181818 (ok), verified 1
+ok   S.B.verified-with-oi: market B (SOL 55000000 E6, mv 5, fund 1 bps/step, cap 5 bps/8h): [crank, Activate] ok, OI qty 18181818 (ok), verified 1
+ok   S.C.verified-with-oi: market C (BTC 499000000000 E6, mv 100, fund 5 bps/step, cap 100 bps/8h): [crank, Activate] ok, OI qty 2004 (ok), verified 1
+ok   S.D.verified-with-oi: market D (ETH 499000000000 E6, mv 100, fund 5 bps/step, cap 100 bps/8h): [crank, Activate] ok, OI qty 2004 (ok), verified 1
+ok   S.E.verified-with-oi: market E (SOL 55000000 E6, mv 2, fund 5 bps/step, cap 100 bps/8h): [crank, Activate] ok, OI qty 18181818 (ok), verified 1
+  tick 100/2000 slot 334 (25 s) SOL 55207355 BTC 499024650600
+  tick 200/2000 slot 434 (50 s) SOL 55322663 BTC 498992714600
+  tick 300/2000 slot 534 (75 s) SOL 55515682 BTC 498977495100
+  tick 400/2000 slot 634 (100 s) SOL 55703589 BTC 499013972000
+  tick 500/2000 slot 734 (125 s) SOL 55573764 BTC 499018363200
+  tick 600/2000 slot 834 (150 s) SOL 55449278 BTC 498980588900
+  tick 700/2000 slot 934 (175 s) SOL 55224426 BTC 498987375300
+  tick 800/2000 slot 1034 (200 s) SOL 55084353 BTC 499023153600
+  tick 900/2000 slot 1134 (225 s) SOL 55323933 BTC 499005788400
+  tick 1000/2000 slot 1234 (250 s) SOL 55491711 BTC 498975149800
+  tick 1100/2000 slot 1334 (275 s) SOL 55629305 BTC 499001596800
+  tick 1200/2000 slot 1434 (300 s) SOL 55760869 BTC 499024401100
+  tick 1300/2000 slot 1534 (325 s) SOL 55641235 BTC 498991217600
+  tick 1400/2000 slot 1634 (350 s) SOL 55531655 BTC 498978193700
+  tick 1500/2000 slot 1734 (375 s) SOL 55325336 BTC 499015269400
+  tick 1600/2000 slot 1834 (400 s) SOL 55209396 BTC 499017265400
+  tick 1700/2000 slot 1934 (425 s) SOL 55393985 BTC 498979640800
+  tick 1800/2000 slot 2034 (450 s) SOL 55573304 BTC 498988772500
+  tick 1900/2000 slot 2134 (475 s) SOL 55724641 BTC 499023702500
+  tick 2000/2000 slot 2234 (500 s) SOL 55890404 BTC 499004241500
+FAIL F1.A.per-crank-exact: 2000 cranks (3 not at consecutive slots): 1 mismatches vs computeCrankStep crank 2 slot 235: got (55004130,0,7) want (55011478,0,0); Core mark 55890404 == replay 55890404
+FAIL F2.A.cumulative-gap-0: cumulative fundE6 paid 14184 == formula 14177 (gap 7); net long-pays 772; 2000 cranks paid funding
+FAIL F3.A.within-stated-bound: paid 14184 vs the continuous terms min(fundingBpsPerStep, cap 100 bps/8h x dt, budget) = 15579.2 over 2000 funding cranks: gap 1395.2 E6 units (8.96%), worst per crank 1000000000.000 (bound: 0 <= gap < 1 unit per crank, floor only)
+FAIL F1.B.per-crank-exact: 2000 cranks (3 not at consecutive slots): 1 mismatches vs computeCrankStep crank 2 slot 235: got (55004130,0,0) want (55011478,0,0); Core mark 55890404 == replay 55890404
+ok   F2.B.cumulative-gap-0: cumulative fundE6 paid 7 == formula 7 (gap 0); net long-pays 7; 1 cranks paid funding
+ok   F3.B.within-stated-bound: paid 7 vs the continuous terms min(fundingBpsPerStep, cap 5 bps/8h x dt, budget) = 777.1 over 2000 funding cranks: gap 770.1 E6 units (99.10%), worst per crank 0.764 (bound: 0 <= gap < 1 unit per crank, floor only)
+NOTE B: Core's per-slot funding cap floors to ~0 here (oldP * cap * 1 / (1e4 * 72000) < 1): every-slot cranks pay 99% less than the cap rate (Core-inherent floor; see RESULT)
+FAIL F1.C.per-crank-exact: 2000 cranks (3 not at consecutive slots): 1 mismatches vs computeCrankStep crank 2 slot 235: got (499007035900,1,69306) want (499010379200,0,0); Core mark 499004241500 == replay 499004241500
+FAIL F2.C.cumulative-gap-0: cumulative fundE6 paid 138956721 == formula 138887415 (gap 69306); net long-pays 1039287; 1991 cranks paid funding
+FAIL F3.C.within-stated-bound: paid 138956721 vs the continuous terms min(fundingBpsPerStep, cap 100 bps/8h x dt, budget) = 138888377.1 over 1991 funding cranks: gap -68343.9 E6 units (-0.05%), worst per crank 1000000000.000 (bound: 0 <= gap < 1 unit per crank, floor only)
+ok   F1.D.per-crank-exact: 2000 cranks (3 not at consecutive slots): 0 mismatches vs computeCrankStep ; Core mark 499000000000 == replay 499000000000
+ok   F2.D.cumulative-gap-0: cumulative fundE6 paid 0 == formula 0 (gap 0); net long-pays 0; 0 cranks paid funding
+ok   F3.D.within-stated-bound: paid 0 vs the continuous terms min(fundingBpsPerStep, cap 100 bps/8h x dt, budget) = 0.0 over 0 funding cranks: gap 0.0 E6 units (0.00%), worst per crank 0.000 (bound: 0 <= gap < 1 unit per crank, floor only)
+ok   F1.E.per-crank-exact: 2000 cranks (1 not at consecutive slots): 0 mismatches vs computeCrankStep ; Core mark 55890404 == replay 55890404
+ok   F2.E.cumulative-gap-0: cumulative fundE6 paid 8974 == formula 8974 (gap 0); net long-pays 138; 1280 cranks paid funding
+ok   F3.E.within-stated-bound: paid 8974 vs the continuous terms min(fundingBpsPerStep, cap 100 bps/8h x dt, budget) = 9871.0 over 1280 funding cranks: gap 897.0 E6 units (9.09%), worst per crank 0.763 (bound: 0 <= gap < 1 unit per crank, floor only)
+ok   L1.no-crank-refused: 0 refused cranks over 2000 slots x 5 markets 
+ok   L1.label-live-every-sample: 20 samples x 5 markets: markLive + verified 1 held at every sample
+ok   L1.A.unverify-refused-at-end: after the run (mark 55890404): UnverifyMark refused 1097 (want 1097)
+ok   L1.B.unverify-refused-at-end: after the run (mark 55890404): UnverifyMark refused 1097 (want 1097)
+ok   L1.C.unverify-refused-at-end: after the run (mark 499004241500): UnverifyMark refused 1097 (want 1097)
+ok   L1.D.unverify-refused-at-end: after the run (mark 499000000000): UnverifyMark refused 1097 (want 1097)
+ok   L1.E.unverify-refused-at-end: after the run (mark 55890404): UnverifyMark refused 1097 (want 1097)
+
+LAUNCHER FUNDING LONG-RUN E2E: 20 ok / 7 failed
+[06:48:33 +559s] LAUNCHER E2E (lf10-fund-try1): RED in 559s; evidence /Users/khubair/leanmig/companions/e2e/out/lf10-fund-try1; log /Users/khubair/leanmig/companions/e2e/out/run-lf10-fund-try1-20261215-063914.log
+EXIT 1

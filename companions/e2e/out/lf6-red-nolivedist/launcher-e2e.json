@@ -1,0 +1,471 @@
+{
+ "launcher": "ABGjsQrv8UJKXescRyyXXxZ9vGVakjHDHnoHxNh1GJ89",
+ "cfg": "9i6TGv9WsxhJzubAuscipuaNMFVGYpqQYizjH7x9WGGj",
+ "market": "GKAaAu5C9eEL7RTogmpzCAtn2zbDaHd5nndVWSpArMei",
+ "record": "8spzNekviED48odFJaBNvvmYWJD2x5DDmJYfxn8QDDQA",
+ "splitPda": "4FWDyuaNix2wKzx4VtqFpmL56hkd43t8XKn1KKULwJNE",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)"
+  },
+  {
+   "id": "L0.bps-sum-over-100pct",
+   "ok": true,
+   "detail": "protocolBps 9500 + bufferBps 600 > 10000: refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.lp-bps-over-100pct",
+   "ok": true,
+   "detail": "protocol 2000 + buffer 1200 + lp 6801 > 10000: refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.init-by-stranger",
+   "ok": true,
+   "detail": "a stranger (not the launcher upgrade authority) signs InitLauncher for a cfg whose protocolOwner is his own key: refused with 919 (want 919)"
+  },
+  {
+   "id": "L0.fake-insurance-module",
+   "ok": true,
+   "detail": "insModuleProg = a wallet (not a deployed program): refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.lp-lockup-below-floor",
+   "ok": true,
+   "detail": "minLpLockup 10 < floor 150 slots: refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.drip-below-lockup",
+   "ok": true,
+   "detail": "lpDripSlots 100 < minLpLockup 150 (r2 #4: the LP bucket drips over at least one lockup): refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.init",
+   "ok": true,
+   "detail": "cfg 9i6TGv9WsxhJzubAuscipuaNMFVGYpqQYizjH7x9WGGj v6 (want 6; signed by the upgrade authority): lpDripSlots 450, protocolBps 2000, bufferBps 1200, lpBps 3200, minLpLockup 150, minTradeFeeBps 5, IM/OA/PV pinned, buffer pool cooldown 0 delay 300"
+  },
+  {
+   "id": "L0.reinit-refused",
+   "ok": true,
+   "detail": "second InitLauncher refused; cfg unchanged"
+  },
+  {
+   "id": "L1.fee-below-floor",
+   "ok": true,
+   "detail": "tradeFeeBps 4 < launcher floor 5: refused with 906 (want 906)"
+  },
+  {
+   "id": "L1.foreign-split-pda",
+   "ok": true,
+   "detail": "rewardRecipient not derived from this record: refused with 905 (want 905)"
+  },
+  {
+   "id": "L1.foreign-buffer-auth",
+   "ok": true,
+   "detail": "bufferAuth = a wallet (could withdraw the staker buffer): refused with 911 (want 911)"
+  },
+  {
+   "id": "L1.buffer-pool-wrong-delay",
+   "ok": true,
+   "detail": "bufferAuth = IM buffer pool with delay 0 instead of the launcher's 300: refused with 911 (want 911)"
+  },
+  {
+   "id": "L1.insurance-pool-as-buffer",
+   "ok": true,
+   "detail": "bufferAuth = the IM *insurance* pool PDA: refused with 911 (want 911)"
+  },
+  {
+   "id": "L1.insurance-auth-set",
+   "ok": true,
+   "detail": "insuranceAuth nonzero while fronting is off: refused with 912 (want 912)"
+  },
+  {
+   "id": "L1.core-validates-params",
+   "ok": true,
+   "detail": "mmBps below the 5-slot envelope: Core CreateMarket (via CPI) rejects 103: refused with 103 (want 103)"
+  },
+  {
+   "id": "L1.oracle-auth-wallet",
+   "ok": true,
+   "detail": "oracleAuth = a wallet (could push any price before/without Activate): refused with 913 (want 913)"
+  },
+  {
+   "id": "L1.oracle-auth-other-cfg",
+   "ok": true,
+   "detail": "oracleAuth = OA PDA of another adapter cfg than the one named at launch: refused with 913 (want 913)"
+  },
+  {
+   "id": "L1.relay-class-off",
+   "ok": true,
+   "detail": "oracle class 1 (FeedRelay) on a cfg without a FeedRelay program: refused with 913 (want 913)"
+  },
+  {
+   "id": "L1.launch-birth",
+   "ok": true,
+   "detail": "market GKAaAu5C9eEL7RTogmpzCAtn2zbDaHd5nndVWSpArMei id 3: rewardRecipient = split PDA, oracleAuth = OA PDA BRNCvYoY…, bufferAuth = IM buf_pool 4DHWsgHf…, insuranceAuth 0, maxFrontBps 0, Active"
+  },
+  {
+   "id": "L1.record",
+   "ok": true,
+   "detail": "record 8spzNekviED48odFJaBNvvmYWJD2x5DDmJYfxn8QDDQA: protocolBps 2000, bufferBps 1200 (snapshots), marketId 3, verified 0"
+  },
+  {
+   "id": "L1.oracle-pinned-at-birth",
+   "ok": true,
+   "detail": "record.adapterCfg = 6JHxnmeZ… (want the launch's adapter cfg 6JHxnmeZ…), oracleClass 0"
+  },
+  {
+   "id": "L1.client-labels-ours",
+   "ok": true,
+   "detail": "isOurMarket: canonical cfg -> true; same record vs another canonical list -> false (cfg is not a canonical launcher cfg)"
+  },
+  {
+   "id": "L1.cfg-count",
+   "ok": true,
+   "detail": "cfg.marketCount == 1"
+  },
+  {
+   "id": "A0.pool-not-created",
+   "ok": true,
+   "detail": "Activate before Toly's IM InitPool created the buffer pool: refused with 911 (want 911)"
+  },
+  {
+   "id": "A0.pool-created",
+   "ok": true,
+   "detail": "IM buffer pool 4DHWsgHf… kind 1, delay 300, bound to market id 3"
+  },
+  {
+   "id": "A1.foreign-adapter",
+   "ok": true,
+   "detail": "Activate with Toly's BTC adapter (bound to another market): refused with 913 (want 913)"
+  },
+  {
+   "id": "A2.activated",
+   "ok": true,
+   "detail": "record verified 1, adapterCfg 6JHxnmeZ…"
+  },
+  {
+   "id": "A3.activate-twice",
+   "ok": true,
+   "detail": "second Activate: refused with 915 (want 915)"
+  },
+  {
+   "id": "A4.feed-owner-not-allowed",
+   "ok": true,
+   "detail": "adapter feed owner (Pyth receiver) not on this launcher's allowlist: refused with 914 (want 914)"
+  },
+  {
+   "id": "O1.quote-leg-creator-custom-feed",
+   "ok": true,
+   "detail": "base = allowlisted Pyth BTC (pinned) / quote = the creator's own Custom FEED: the creator would set the mark of a verified market: refused with 914 (want 914)"
+  },
+  {
+   "id": "O2.quote-leg-pyth-unpinned",
+   "ok": true,
+   "detail": "quote = allowlisted Pyth account without its feed-id pin (anyone can repost any Pyth price into an account): refused with 1091 (want 1091)"
+  },
+  {
+   "id": "O3.base-pyth-unpinned",
+   "ok": true,
+   "detail": "base = allowlisted Pyth account, no feed-id pin: refused with 1091 (want 1091)"
+  },
+  {
+   "id": "O4.base-custom-type",
+   "ok": true,
+   "detail": "base feed type Custom (an unsigned FEED) on an allowlisted owner: refused with 914 (want 914)"
+  },
+  {
+   "id": "O5.feed-age-9000s",
+   "ok": true,
+   "detail": "maxFeedAge 9000 s > canonical 60 s (a poster could pick among stale prices): refused with 1090 (want 1090)"
+  },
+  {
+   "id": "O6.conf-5000bps",
+   "ok": true,
+   "detail": "maxConfBps 5000 > canonical 200: refused with 1090 (want 1090)"
+  },
+  {
+   "id": "O7.ewma-seeded-by-creator",
+   "ok": true,
+   "detail": "EWMA on with initEwma 1000 chosen by the creator (the mark would start at his price): refused with 1090 (want 1090)"
+  },
+  {
+   "id": "O8.ewma-alpha-1bps",
+   "ok": true,
+   "detail": "EWMA alpha 1 bps < canonical 100 (the mark would barely follow the feed): refused with 1090 (want 1090)"
+  },
+  {
+   "id": "O9.hybrid-after-hours",
+   "ok": true,
+   "detail": "Hybrid After-Hours (carries the stored EWMA while the feed is stale): refused with 1090 (want 1090)"
+  },
+  {
+   "id": "O10.two-pinned-pyth-legs-ok",
+   "ok": true,
+   "detail": "base Pyth BTC + quote Pyth ETH, both owners allowlisted and both feed ids pinned: verified 1"
+  },
+  {
+   "id": "O11.ewma-unseeded-ok",
+   "ok": true,
+   "detail": "EWMA alpha 500 / maxDev 100 unseeded: the first live crank seeds it from the feed: verified 1"
+  },
+  {
+   "id": "O11.first-crank-seeds-from-feed",
+   "ok": true,
+   "detail": "ewmaPrice after the first crank 50000000000 == live feed 50000000000"
+  },
+  {
+   "id": "L0.old-version-cfg-refused",
+   "ok": true,
+   "detail": "LaunchMarket on a byte-identical cfg with version 5 (as an old cfg would be after an in-place upgrade): refused with 1092 (want 1092)"
+  },
+  {
+   "id": "S0.staked",
+   "ok": true,
+   "detail": "carol staked 50000000 into the buffer pool: Market.buffer 50000000, pool shares 50000000"
+  },
+  {
+   "id": "D0.nothing-accrued",
+   "ok": true,
+   "detail": "Distribute on a fresh market: refused with 909 (want 909)"
+  },
+  {
+   "id": "T0.conservation-after-deposits",
+   "ok": true,
+   "detail": "SPL 2735000000 == V 2735000000 == C+I+R+F+B 2735000000 (F=760002)"
+  },
+  {
+   "id": "T1.open-fee-accrued",
+   "ok": true,
+   "detail": "alice long / bob short 10000000 at 100000000: rewardAccrued 2000000 == 2 x ceil fee 2000000; capital+lockedMm -2000000"
+  },
+  {
+   "id": "T2.direct-claim-refused",
+   "ok": true,
+   "detail": "creator signs Core ClaimReward on the launched market: refused with 102 (want 102)"
+  },
+  {
+   "id": "T3.adapter-crank",
+   "ok": true,
+   "detail": "Toly adapter crank (feed far above): mark 100000000 -> 100500000 (<= +50 bps clamp)"
+  },
+  {
+   "id": "T4.conservation-after-trade",
+   "ok": true,
+   "detail": "SPL 2735000000 == V 2735000000 == C+I+R+F+B 2735000000 (F=2760002)"
+  },
+  {
+   "id": "D1.protocol-slot-wrong-owner",
+   "ok": true,
+   "detail": "protocol share to a token account not owned by protocolOwner: refused with 908 (want 908)"
+  },
+  {
+   "id": "D1.creator-slot-wrong-owner",
+   "ok": true,
+   "detail": "creator share to a token account not owned by the creator: refused with 908 (want 908)"
+  },
+  {
+   "id": "D1.swapped-destinations",
+   "ok": true,
+   "detail": "protocol and creator destinations swapped: refused with 908 (want 908)"
+  },
+  {
+   "id": "D1.buffer-transit-wrong-owner",
+   "ok": true,
+   "detail": "buffer transit account not owned by the split PDA: refused with 908 (want 908)"
+  },
+  {
+   "id": "E1.creator-gets-only-its-share",
+   "ok": true,
+   "detail": "accrued 2000000, no vault bound: creator +720000 (want 720000 = 36%, NOT 68%), protocol +400000 (want 400000), buffer +240000 (want 240000)"
+  },
+  {
+   "id": "E1.lp-leg-held-in-core",
+   "ok": true,
+   "detail": "rewardAccrued 640000 == record.heldLp 640000 == floor(A*3200/1e4) 640000; counters p 400000 b 240000 c 720000 lp 0"
+  },
+  {
+   "id": "E1.conservation",
+   "ok": true,
+   "detail": "SPL 2733880000 == V 2733880000 == C+I+R+F+B 2733880000 (F=1400002)"
+  },
+  {
+   "id": "E2.held-not-redistributed",
+   "ok": true,
+   "detail": "Distribute again, nothing new and no vault: the held LP leg is not split again: refused with 909 (want 909)"
+  },
+  {
+   "id": "V0.vault-not-listing-market",
+   "ok": true,
+   "detail": "PercolatorVault whose immutable allowedMarkets lacks this market: refused with 917 (want 917; simulated)"
+  },
+  {
+   "id": "V0.portfolio-not-vaults",
+   "ok": true,
+   "detail": "portfolio of another vault: refused with 917 (want 917; simulated)"
+  },
+  {
+   "id": "V0.bind-by-stranger",
+   "ok": true,
+   "detail": "a stranger binds his own zero-lockup vault first (signing only for himself): refused with 919 (want 919; simulated)"
+  },
+  {
+   "id": "V0.bind-by-creator",
+   "ok": true,
+   "detail": "the creator binds his own private vault: refused with 919 (want 919; simulated)"
+  },
+  {
+   "id": "V0.private-vault",
+   "ok": true,
+   "detail": "protocolOwner binds a vault with depositCap > 0 (private): refused with 917 (want 917; simulated)"
+  },
+  {
+   "id": "V0.zero-lockup-vault",
+   "ok": true,
+   "detail": "protocolOwner binds a vault with lockupSlots 0 < minLpLockup 150: refused with 917 (want 917; simulated)"
+  },
+  {
+   "id": "V0.empty-vault",
+   "ok": true,
+   "detail": "protocolOwner binds its own vault before anyone deposited (totalShares 0): refused with 1093 (want 1093; simulated)"
+  },
+  {
+   "id": "V2.lp-deposited",
+   "ok": true,
+   "detail": "dave (seed LP) deposited 20000000 into the protocol's vault: portfolio capital 20000000, shares 20000000 (> 1000 dead)"
+  },
+  {
+   "id": "V1.bound-by-protocol",
+   "ok": true,
+   "detail": "record.lpPortfolio = protocol's seeded vault portfolio 6NRBeVKi… (lockup 150, public, live shares)"
+  },
+  {
+   "id": "V1.drip-clock-at-bind",
+   "ok": true,
+   "detail": "record.lastLpSlot 246 (the bind slot; now 247): the held bucket drips from the bind on"
+  },
+  {
+   "id": "V1.bind-twice",
+   "ok": true,
+   "detail": "second BindVault: refused with 916 (want 916)"
+  },
+  {
+   "id": "T5.second-fees",
+   "ok": true,
+   "detail": "new accrual 2010000 on top of held LP 640000"
+  },
+  {
+   "id": "SK.same-slot-skim-refused",
+   "ok": true,
+   "detail": "eve's deposit+Distribute+withdraw tx refused with 501 (want 501 lockupActive, Toly PV:1393); eve still holds 80000000"
+  },
+  {
+   "id": "D1.lp-portfolio-not-bound",
+   "ok": true,
+   "detail": "LP share to a portfolio other than the bound vault's: refused with 917 (want 917)"
+  },
+  {
+   "id": "D1.vault-not-bound",
+   "ok": true,
+   "detail": "bound portfolio but another vault account (its live-share count would be read from the wrong vault): refused with 917 (want 917)"
+  },
+  {
+   "id": "ATK.jit-capture-bounded",
+   "ok": true,
+   "detail": "mal deposit 2000000000 + first Distribute after the bind (same tx), withdraw after 150 slots: vault donation 17109 (want the drip 17109 = bucket 1283200 * 6/450), mal profit 16939 (132 bps of the lump; v5: ~9900 bps)"
+  },
+  {
+   "id": "ATK.lump-stays-held",
+   "ok": true,
+   "detail": "held after the JIT Distribute 1266091 == rewardAccrued 1266091 (want bucket - drip 1266091)"
+  },
+  {
+   "id": "D2.split-exact",
+   "ok": true,
+   "detail": "new 2010000: protocol +402000 (want 402000), buffer +241200 (want 241200), creator +723600 (want 723600); transit 0->0"
+  },
+  {
+   "id": "D2.drip",
+   "ok": true,
+   "detail": "LP bucket 1909291 (held 1266091 + new 643200): vault +657644 (want drip 657644 = bucket * 155/450, dt 155 since 252), held 1251647 == rewardAccrued 1251647 (want 1251647)"
+  },
+  {
+   "id": "D2.dex-buckets",
+   "ok": true,
+   "detail": "Dex F -2024444, B +241200, C +657644, V -1125600, SPL vault -1125600 (= protocol + creator)"
+  },
+  {
+   "id": "D2.conservation-after-distribute",
+   "ok": true,
+   "detail": "SPL 2751611861 == V 2751611861 == C+I+R+F+B 2751611861 (F=2011649)"
+  },
+  {
+   "id": "DR.full-window-drains",
+   "ok": true,
+   "detail": "held 1251647 paid in full after 454 >= 450 slots: vault +1251647; held 0, rewardAccrued 0"
+  },
+  {
+   "id": "D2.repeat-nothing",
+   "ok": true,
+   "detail": "Distribute with nothing new accrued and nothing held: refused with 909 (want 909)"
+  },
+  {
+   "id": "LV.vault-emptied",
+   "ok": true,
+   "detail": "dave withdrew all 19999000 shares: vault totalShares 1000 (dead only)"
+  },
+  {
+   "id": "LV.dead-vault-holds",
+   "ok": false,
+   "detail": "vault without live LP: donation 4288 (want 0, v5 donated into dead shares), held 638912 == rewardAccrued 638912 (want the new LP leg 643200); drip clock restarted 861 -> 864"
+  },
+  {
+   "id": "D3.dust-accrued",
+   "ok": true,
+   "detail": "dust accrued 2 atoms; protocol, buffer and LP shares floor to 0"
+  },
+  {
+   "id": "D3.dust-split",
+   "ok": false,
+   "detail": "protocol +0 (want 0), creator +2 (want 2); rewardAccrued 636073 == held 638912"
+  },
+  {
+   "id": "Z.fees-conserved",
+   "ok": true,
+   "detail": "fees 8030002: protocol+creator tokens 4496802 == counters 4496802; buffer +963600 == 963600; vault donations 1933527 == cumLp 1933527; held 636073 == rewardAccrued 636073"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 2728577894 == V 2728577894 == C+I+R+F+B 2728577894 (F=1396075)"
+  },
+  {
+   "id": "R0.traded-flat",
+   "ok": true,
+   "detail": "open + close 10000000: OI 0/0, fees accrued 2000000"
+  },
+  {
+   "id": "R0.resolved",
+   "ok": true,
+   "detail": "stale oracle > 20 slots: permissionless Op 14 + ResolveMarket -> Resolved"
+  },
+  {
+   "id": "R1.resolved-buffer-and-lp-to-protocol",
+   "ok": true,
+   "detail": "RESOLVED, no vault, accrued 2000000: protocol +1280000 (want 20% + the 12% buffer leg + the 32% LP bucket = 1280000), creator +720000 (want 36% = 720000), buffer +0; rewardAccrued 0, held 0 (want 0: end state, v5 kept 640000 forever)"
+  },
+  {
+   "id": "R1.conservation",
+   "ok": true,
+   "detail": "SPL 3726577894 == V 3726577894 == C+I+R+F+B 3726577894 (F=1396075)"
+  }
+ ],
+ "passed": 90,
+ "failed": 2
+}

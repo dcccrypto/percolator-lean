@@ -1,0 +1,16 @@
+============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+============================================================================
+junior stem orphan toss square calm pact enter attitude picnic pledge define
+============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+============================================================================
+solana program close 3HUatvJamjnWt9pAFrmxWbzYpjbtfEhGHP6hHkQLc7g4
+============================================================================
+Program Id: Fjw531Z8xTReQpPgptN1APa4hebJdmxmqJoMr86DVnWs
+
+Signature: 5cGfWvmewh5oPfAdCwr4qRiWyQ5L8v1JUjcw1e1YXsWSUxPEFx1XiiMZ1YaQ8KtTiiuXd9XeAS8D4daxM5LFFXkX
+

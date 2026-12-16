@@ -1,0 +1,5 @@
+SAME Companions/BufferTranche.lean
+SAME Companions/BufferTrancheVerify.lean
+SAME Companions/Launcher.lean
+       0
+(last line: lines of git diff --stat for Companions/Launcher.lean fca3518e..HEAD; 0 = untouched)

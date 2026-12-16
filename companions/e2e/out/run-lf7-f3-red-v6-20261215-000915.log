@@ -1,0 +1,41 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[00:09:15 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/lf7-f3-red-v6, /Users/khubair/leanmig/keys/companions-local-lf7-f3-red-v6)
+[00:09:16 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[00:09:16 +1s]     launcher ELF: 803e4ea9884eed529bb6df3a98754b99e41124ff6ba29969fe4291ceb2149c3b    38296 B (/Users/khubair/leanmig/lanes/lean-launcher-fix3/launcher_v6_803e4ea9.so)
+[00:09:16 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :18969
+[00:09:17 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[00:09:52 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/lf7-f3-red-v6/manifest.json
+[00:09:52 +37s] [4] deploy OUR launcher companion next to it
+[00:09:55 +40s]     launcher program D3kVsj8nUj9p5S7ptfpNjTYGJ4fAjYzVvcXtTJtwwzcP: 
+[00:09:55 +40s] [5] launcher-findings3-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+launcher r3 findings e2e (ABI v6): RPC http://127.0.0.1:18969 core 61UgNMHsV1XdWD1X5hNkwFUN9fWb9WDuCaJyS6dZ6zPu launcher D3kVsj8nUj9p5S7ptfpNjTYGJ4fAjYzVvcXtTJtwwzcP
+cfg 61r9cpGge1aZmX5WBdvmSyeyrd5k7sUpHdFpbWfQ2KoX (v6); push feed D5Cnn9mQComsJrysDgoDo8Yz57kaHdANpKMFw36HFmbL (v6: no registry)
+ok   F5.setup: M5: fees + Distribute before the bind hold an LP bucket of 640000; vault bound at slot 207 with a 20,000,000 seed LP 
+FAIL F1.chainlink-creator-feed: base = a Chainlink store feed the creator created and writes (owner = Chainlink store, allowlisted): LANDED, expected error 1094
+FAIL F1.switchboard-creator-feed: base = a Switchboard pull feed the creator configured (owner = Switchboard program, allowlisted): LANDED, expected error 1094
+FAIL F1.chainlink-creator-quote-leg: base = registered Pyth push feed, quote = the creator's Chainlink feed: LANDED, expected error 1094
+FAIL F2.pyth-keypair-feed: base = a keypair PriceUpdateV2 the creator posts and alone refreshes (owner + pinned feed id pass): LANDED, expected error 1094
+FAIL F2.register-keypair-refused: protocolOwner tries to register that keypair account (not the push-oracle PDA of its feed id): refused with 123 (want 1099)
+ok   F2.push-feed-ok: base = the push-oracle PDA for the BTC feed id (positive control): verified 1
+FAIL F3.staleness-9000: maxStaleness 9000 slots (~1 h of trading on an old mark) > 1500: LANDED, expected error 1095
+FAIL F3.staleness-100: maxStaleness 100 slots (a 40 s keeper stall lets anyone wind the market down) < 300: LANDED, expected error 1095
+FAIL F3.max-move-0: maxMoveBps 0: the mark is frozen once OI is open: LANDED, expected error 1095
+FAIL F3.max-move-101: maxMoveBps 101 > 100: LANDED, expected error 1095
+FAIL F3.funding-cap-101: Core funding cap 101 bps / 8 h > 100: LANDED, expected error 1095
+FAIL F3.fund-step-6: adapter fundingBpsPerStep 6 > 5: LANDED, expected error 1095
+ok   F3.canonical-edges-ok: maxStaleness 300, maxMoveBps 2, funding cap 100, step 5 (positive control): verified 1
+F4: vault totalShares 20000001, seed receipt 19999000 -> dead 1001
+FAIL F4.bind-after-donation: bind a vault with 1001 dead shares (1 atom donated before the seed deposit): LANDED, expected error 1098
+FAIL F4.no-drip-into-dead-shares: seed LP withdrew all (ok); vault totalShares 1001 (dead only); Distribute donated 80533 into dead shares (want 0) 
+FAIL F6.terminal-dead-vault-releases-lp: Resolved, bound vault with dead shares only: held 640000 of rewardAccrued 640000 -> protocol +0 (want >= held), held 640000, rewardAccrued 640000 (want 0: Core can close the market) 
+FAIL F5.gap-skim-bounded: idle gap 1212 >= 1200 slots, bucket 640000: one deposit + Distribute paid the vault 640000 (10000 bps of the bucket; want <= 1250); mal holds 90% of the shares
+FAIL F5.rest-streams-later: held after 0 (want >= 7/8 of 640000): the rest drips to whoever holds shares over the next calls
+
+LAUNCHER R3 FINDINGS E2E: 3 ok / 16 failed
+[00:15:04 +349s] LAUNCHER E2E (lf7-f3-red-v6): RED in 349s; evidence /Users/khubair/leanmig/companions/e2e/out/lf7-f3-red-v6; log /Users/khubair/leanmig/companions/e2e/out/run-lf7-f3-red-v6-20261215-000915.log

@@ -1,0 +1,39 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[07:28:03 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/custody-v7-find-red-noclosetok, /Users/khubair/leanmig/keys/custody-local-v7-find-red-noclosetok)
+[07:28:04 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[07:28:04 +1s]     custody ELF: e59e5e847a95e72ebefe4d9b2d92545dcb523fbab4f373f3a845e7e3203ec004    51840 B (/Users/khubair/leanmig/companions/build/custody_noclosetok.so)
+[07:28:04 +1s]     test file: 1e2910002d110b701ae017eeb054bbe69775ea6bfade8a82620add46cb4f5e07 custody-findings-e2e.ts; client: 8a4a07c85b27b12ef6ff0617fe1fe97f357409b9005c2421000b25fe78847a76 client/custody.ts 
+[07:28:04 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :26410
+[07:28:05 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[07:28:40 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/custody-v7-find-red-noclosetok/manifest.json
+[07:28:40 +37s] [3b] Toly's price driver (_r9-liq9-drive.ts, unmodified): keeps the mock Pyth feeds fresh so the OracleAmm quotes (own R9_SCRATCH, killed by pid only)
+[07:28:46 +43s] [4] deploy OUR PositionCustody companion next to it
+[07:28:49 +46s]     custody program 5GeXXFHhRof6mnsELuVYdeYqfgF4BEZQSY1qgBNwNxfb: 
+[07:28:51 +48s]     extra program evil = 6yx9nMxNGBsckRebqkCU57zdSHwsH4fTFyu1XEaPBf99 (eb1d09e5c2952fee…)
+[07:28:53 +50s]     extra program fakecore = DATQc3ujn63uumyMoqsKo7Ny8Ko66xerqZW3pf9bgNmw (8187a20723694156…)
+[07:28:53 +50s] [5] custody-findings-e2e.ts (custody e2e)
+custody findings e2e (ABI v2): core 2bpJ1UzzgTYD6ckEGH1YR9rNdQpT49LUZdDBJ8ybRc4Y custody 5GeXXFHhRof6mnsELuVYdeYqfgF4BEZQSY1qgBNwNxfb evil 6yx9nMxNGBsckRebqkCU57zdSHwsH4fTFyu1XEaPBf99 fakeCore DATQc3ujn63uumyMoqsKo7Ny8Ko66xerqZW3pf9bgNmw
+ok   F1.0-seller-bound-evil-matcher: alice (holder) bound an EvilMatcher ctx she controls (allowed: it is her portfolio while she holds the NFT)
+ok   F1a.sale-only-through-custody: plain SPL transfer of the NFT: refused (SPL 17 AccountFrozen); sold via custody Transfer (Op 7)
+ok   F1b.binding-gone-after-sale: after the sale bob holds 1; portfolio.matcherCtx = 11111111111111111111111111111111
+ok   F1c.seller-op23-drain-refused: alice's direct Core Op 23 against bob's portfolio refused (131; Core invalidMatcher = 131: the LP binding is gone)
+ok   F1d.buyer-capital-intact: bob's custody capital 289800000 -> 289800000; alice's plain portfolio 89800000 -> 89800000
+ok   F1e.seller-cannot-rebind: alice re-binds through custody after the sale: refused 982 (want 982)
+ok   F1f.seller-cannot-withdraw: alice withdraws through custody after the sale: refused 982 (want 982)
+ok   F2a.foreign-dex-open-refused: Open on the real Core but eve's own Dex (worthless quote mint): refused 981 (want 981)
+ok   F2b.fake-core-open-refused: Open on a second deployment of the Core bytes (a "Core" eve controls the upgrade key of): refused 980 (want 980)
+ok   F2c.client-flags-fake-core-position: verifyPosition(fake-Core record): not a live custody record
+ok   F2d.client-accepts-genuine-position: verifyPosition(genuine record): [] (genuine)
+ok   F2e.client-rejects-wrong-expectation: verifyPosition(genuine record, buyer expects another Core): record Core 2bpJ1UzzgTYD6ckEGH1YR9rNdQpT49LUZdDBJ8ybRc4Y is not the expected Core
+ok   F3a.burn-outside-close-refused: alice burns the NFT outside Close: refused (SPL 17 AccountFrozen)
+ok   F3b.position-closable-after-burn-attempt: Close of the same (empty) position by its holder: landed
+FAIL F3c.token-account-rent-reclaimed: after Close the NFT token account still exists holding 1488440 lamports of rent (holder +6990080)
+
+CUSTODY FINDINGS E2E (ABI v2): 14 ok / 1 failed
+[07:29:00 +57s] CUSTODY E2E (v7-find-red-noclosetok): RED in 57s; evidence /Users/khubair/leanmig/companions/e2e/out/custody-v7-find-red-noclosetok; log /Users/khubair/leanmig/companions/e2e/out/run-custody-v7-find-red-noclosetok-20261216-072803.log

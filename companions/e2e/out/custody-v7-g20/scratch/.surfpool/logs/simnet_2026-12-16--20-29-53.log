@@ -1,0 +1,79 @@
+[2026-12-16--20-29-53 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
+[2026-12-16--20-29-53 ERROR surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-16--20-29-53 INFO parity_ws] Listening for new connections on 127.0.0.1:29001.
+[2026-12-16--20-29-53 WARN surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-16--20-29-53 INFO surfpool::cli::simnet] Continuing with simnet startup...
+[2026-12-16--20-29-53 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+[2026-12-16--20-29-53 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+[2026-12-16--20-29-53 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+[2026-12-16--20-30-09 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:62973.
+[2026-12-16--20-30-10 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 not found, creating a new account from default values
+[2026-12-16--20-30-10 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-13 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-13 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS not found, creating a new account from default values
+[2026-12-16--20-30-13 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-16 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-18 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-19 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-20 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-21 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-30 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-30 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-33 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-33 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-36 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-36 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-38 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:63406.
+[2026-12-16--20-30-38 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e0
+[2026-12-16--20-30-38 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e0
+[2026-12-16--20-30-39 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+[2026-12-16--20-30-39 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-39 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-41 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d7
+[2026-12-16--20-30-42 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d7
+[2026-12-16--20-30-42 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d7
+[2026-12-16--20-30-42 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-42 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-42 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d7
+[2026-12-16--20-30-42 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3da
+[2026-12-16--20-30-43 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d8
+[2026-12-16--20-30-43 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d8
+[2026-12-16--20-30-44 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d5
+[2026-12-16--20-30-44 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d4
+[2026-12-16--20-30-44 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+[2026-12-16--20-30-45 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: missing required signature for instruction
+[2026-12-16--20-30-45 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-45 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-45 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x5
+[2026-12-16--20-30-45 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x5
+[2026-12-16--20-30-46 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d9
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d9
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d8
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+[2026-12-16--20-30-48 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-48 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+[2026-12-16--20-30-48 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3da
+[2026-12-16--20-30-49 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+[2026-12-16--20-30-49 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3d6
+[2026-12-16--20-30-49 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3d6
+[2026-12-16--20-30-49 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+[2026-12-16--20-30-49 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x7a
+[2026-12-16--20-30-49 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x6c
+[2026-12-16--20-30-49 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3d6
+[2026-12-16--20-30-49 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+[2026-12-16--20-30-50 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x77
+[2026-12-16--20-30-50 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+[2026-12-16--20-30-51 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: Provided owner is not allowed
+[2026-12-16--20-30-51 INFO surfpool::cli::simnet] Account i4W5XnZZ5okwBvex7A8Zb8B9PT2josSTwieGXdPzUV8 updated.
+[2026-12-16--20-30-51 INFO surfpool::cli::simnet] Account GC4kfR1boXUz8C9JH6ZWtAAhNeVLY1MdvBrGg4sYR1jS updated.
+[2026-12-16--20-30-51 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 2: custom program error: 0x3d6
+[2026-12-16--20-30-52 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6

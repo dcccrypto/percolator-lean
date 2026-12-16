@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+traffic struggle symbol remove joke exotic envelope aisle voice topic elder camp
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close 6PFZLN3g19AfMMiK6nBH2hhNvjtGYUBxZmJ6DNKfp9Bt
+================================================================================
+Program Id: CMwb7ZVtUPctuTA3e1VXNAd1pjvsBUhETGmkmz1i8uo9
+
+Signature: 5x8qbifC8nQPjQrwVhC8afqSi71kyuXKqmjppZzpEd3abReVifseTLAhxpvenFLzP18SQahACuoWjBNxwdBJcmh4
+

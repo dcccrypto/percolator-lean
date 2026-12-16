@@ -1,0 +1,16 @@
+==============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==============================================================================
+woman indoor loyal party own under pumpkin reject inherit memory guilt feature
+==============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==============================================================================
+solana program close 5nivkm2W9csaPzAZceNbHg92qxbr2FnYVs85ouCZMsmt
+==============================================================================
+Program Id: FAdQhNVcWiKinDrK5DyEnvhbdwpn9drNQF2nGsATeaC9
+
+Signature: 5P2k5WXCzm6KAWEwqNAUq33ZeZRDyaJom58c2xRviEBbBR1WeezmYoVLjX6AYZcwGm5GQjCsbk31XsuZ7YPVccLV
+

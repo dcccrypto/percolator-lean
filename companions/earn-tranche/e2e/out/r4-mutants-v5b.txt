@@ -1,0 +1,11 @@
+noimpaired: 54 ok, 1 FAIL: K2b.impaired-cancel-refused-1006 
+inclass: 44 ok, 11 FAIL: K2b.impaired-cancel-refused-1006 X1.owner-paid-exact-pv-payout Y2b.gain-above-high-water Y3b.cancel-after-unsynced-gain-landed M4.mid-batch-junior-deposit-no-transfer X2.stranger-paid-exact-at-cap M6.mid-batch-depositor-paid-no-forfeit X3.owner-paid-exact-below-cap L7b.rolled-ticket-paid-at-least-request-value Z4b.delay0-paid-live-exact R4.no-transfer-all-steps 
+nowindow: 52 ok, 1 FAIL: G1b.launch-outside-window-refused-1107 
+cancelqueued: 49 ok, 1 FAIL: N1b.cancel-queued-refused-1108 
+strangerpays: 42 ok, 6 FAIL: S1b.stranger-below-cap-refused L4.stranger-below-request-value-no-transfer L4b.stranger-below-request-value-refused L7b.rolled-ticket-paid-at-least-request-value Z3b.delay0-stranger-refused R4.no-transfer-all-steps 
+strangerlow: 48 ok, 4 FAIL: L4.stranger-below-request-value-no-transfer L4b.stranger-below-request-value-refused L7b.rolled-ticket-paid-at-least-request-value R4.no-transfer-all-steps 
+fullqueue: 54 ok, 1 FAIL: G2b.batch-queues-only-ticket-shares 
+claimprice: 53 ok, 2 FAIL: K1.impaired-request-no-transfer R4.no-transfer-all-steps 
+nosynccancel: 53 ok, 2 FAIL: Y3.cancel-after-unsynced-gain-no-transfer R4.no-transfer-all-steps 
+badwaterfall: 53 ok, 2 FAIL: M1.junior-request-no-transfer R4.no-transfer-all-steps 
+stub: 26 ok, 3 FAIL: K1.impaired-request-no-transfer G1b.launch-outside-window-refused-1107 G2b.batch-queues-only-ticket-shares 

@@ -1,0 +1,16 @@
+==============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==============================================================================
+torch farm access minute short furnace obtain another neutral switch grit maze
+==============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==============================================================================
+solana program close E87F37j7PyyEvNweQtphG6QWnSeXHg8MRkJNt53tCNge
+==============================================================================
+Program Id: CEhNbCTAXp7FJP8rUmXmU7pcnGKh275km1DV8d6hsxp6
+
+Signature: 2nZKwuE5uqmpZYCKiTgQEL2rmJ5CrBNbAirTCHHnJW2x4VpQkg8Ubzz1tnsRXYYpgrTynMZHYXSzULfPUYwH4eQd
+

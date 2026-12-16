@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+case unknown chicken mercy fiber age solve saddle quit elite stock side
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close xkrFWX6U2cqtZaAhce6QLtjtWc5JnaGPKbenjPnswes
+=======================================================================
+Program Id: AikuJDW5f8T4LhcU8ZdJYqwmjLyq7uVFxmF6qCKcCGdp
+
+Signature: 62huN1doTNMVUh8sBqaMqejumR3136jtAxuESgWt8GaHvi7fJpiZR5JkDkBHHZ51aQhrmAGFnQ9QmRDaCRyMZkYq
+

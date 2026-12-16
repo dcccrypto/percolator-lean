@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+trash rather capable bamboo certain wrong tail mask seed across soul fever
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close cjrAmVevZtmBLzJCEYMb8nzmJqm3mnLrD9EeKvAbAzb
+==========================================================================
+Program Id: 8H22TGU3dmQQkuQtgfGE6VxZo88DkhgaKSTCktc6GKCA
+
+Signature: 59PTc5YGhsz2wdvw3FpXWwCmjZ3YEu4AZd1yEceW9AeZxmTCqcrhKLuL1U98D1YAJe1LkT5pWVSMjRJgo6ghwMaf
+

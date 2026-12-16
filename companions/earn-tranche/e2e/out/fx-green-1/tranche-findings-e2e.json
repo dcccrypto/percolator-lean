@@ -1,0 +1,443 @@
+{
+ "abi": 2,
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core programdata sha256 8187a20723694156… == certified (d8dee78)"
+  },
+  {
+   "id": "C0.vault-hash",
+   "ok": true,
+   "detail": "on-chain PercolatorVault == certified c80adf988d004466…"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000"
+  },
+  {
+   "id": "P0.init-pins-by-stranger",
+   "ok": true,
+   "detail": "InitPins signed by a stranger: refused with 1102 (want 1102)"
+  },
+  {
+   "id": "P1.init-pins",
+   "ok": true,
+   "detail": "pins PDA CGAos6aw…: Core Cqsf2Lrj…, PV Bqc6tQxs…"
+  },
+  {
+   "id": "P2.re-pin-refused",
+   "ok": true,
+   "detail": "second InitPins refused; pins unchanged"
+  },
+  {
+   "id": "F6.init-over-unpinned-pv-refused",
+   "ok": true,
+   "detail": "InitTranche whose pvProg is a second PercolatorVault deployment (creator-supplied, not Toly's pinned id): refused with 1103 (want 1103)"
+  },
+  {
+   "id": "F1.junior-exit-after-burn",
+   "ok": true,
+   "detail": "bob's junior RequestExit after a stranger burned 1 junior unit: landed"
+  },
+  {
+   "id": "F1.junior-deposit-after-burn",
+   "ok": true,
+   "detail": "junior deposit after the burn: landed"
+  },
+  {
+   "id": "F1.senior-exit-after-burn",
+   "ok": true,
+   "detail": "alice's senior RequestExit after a stranger burned 1 senior unit: landed"
+  },
+  {
+   "id": "F1.burn-is-donation",
+   "ok": true,
+   "detail": "class count = live supply + dead + pending: junior 10998995+1000+1000000 == 11999995, senior 19998997+1000+1000000 == 20999997"
+  },
+  {
+   "id": "F1.cancel-after-burn",
+   "ok": true,
+   "detail": "both tickets cancelled (shares re-minted 1:1): landed"
+  },
+  {
+   "id": "F1.ledger-after-cancel",
+   "ok": true,
+   "detail": "ledger == live count after the cancels"
+  },
+  {
+   "id": "F5.second-ticket-while-one-open",
+   "ok": true,
+   "detail": "bob queues an exit while carol's ticket is open (ATK2: v1 allowed one ticket per tranche): landed"
+  },
+  {
+   "id": "F5.queue-not-held-by-cancel-rerequest",
+   "ok": true,
+   "detail": "alice queues an exit after carol's cancel + re-request in one transaction: landed"
+  },
+  {
+   "id": "F2.batch-launched",
+   "ok": true,
+   "detail": "A: one batch for 3 tickets (eligible 3), launched at 416, unlock 716 (>= launch + max(PV delay, wd) = +300)"
+  },
+  {
+   "id": "F2.late-ticket-not-eligible",
+   "ok": true,
+   "detail": "a ticket requested after the launch rides in the NEXT batch: refused with 1101 (want 1101)"
+  },
+  {
+   "id": "F2.complete-before-unlock",
+   "ok": true,
+   "detail": "CompleteExit before the batch unlock (E5): refused with 1012 (want 1012)"
+  },
+  {
+   "id": "F2.close-while-tickets-pending",
+   "ok": true,
+   "detail": "CloseBatch before every eligible ticket is done and before U + W: refused with 1104 (want 1104)"
+  },
+  {
+   "id": "F2.deposit-in-window",
+   "ok": true,
+   "detail": "deposit early in the batch (slot + lockup < U) lands: landed"
+  },
+  {
+   "id": "F2.deposit-at-maturity-refused",
+   "ok": true,
+   "detail": "a deposit within PV's lockup of the batch unlock is refused (refused 1100)"
+  },
+  {
+   "id": "F2.complete-after-stranger-deposit",
+   "ok": true,
+   "detail": "carol's matured exit right after a stranger's deposit (ATK1): landed"
+  },
+  {
+   "id": "F2.exit-time-bounded",
+   "ok": true,
+   "detail": "carol requested at 343, paid 4.999999 at slot 749 (bound r + 2M + W + 1 = 1096, + 40 slots of harness latency)"
+  },
+  {
+   "id": "F2.second-exit-after-redeposit",
+   "ok": true,
+   "detail": "bob's exit of the same batch after the stranger re-deposited (ATK3): landed"
+  },
+  {
+   "id": "F2.third-exit",
+   "ok": true,
+   "detail": "alice's exit of the same batch: landed"
+  },
+  {
+   "id": "F2.batch-drained",
+   "ok": true,
+   "detail": "eligible 0, open 0, pending 0/0"
+  },
+  {
+   "id": "F2.close-then-deposit",
+   "ok": true,
+   "detail": "a depositor closes the drained batch and deposits in one transaction: landed"
+  },
+  {
+   "id": "F2.ledger",
+   "ok": true,
+   "detail": "ledger == live count"
+  },
+  {
+   "id": "F8.no-foreign-token-claim",
+   "ok": true,
+   "detail": "mallory's Deposit pulling from alice's token account (alice approved the PDA): refused with 1013 (want 1013)"
+  },
+  {
+   "id": "F4.senior-all-exit",
+   "ok": true,
+   "detail": "carol exits all her live senior shares of F: landed"
+  },
+  {
+   "id": "F4.gain-seen",
+   "ok": true,
+   "detail": "E NAV 100.001999 -> 104.083504 (gain above hw 4.081505)"
+  },
+  {
+   "id": "F4.small-senior-bump-prorata",
+   "ok": true,
+   "detail": "E: senior claim 2000 atoms of NAV 100.001999; gain 4.081505: bump 24 atoms (pro-rata cap 81)"
+  },
+  {
+   "id": "F4.junior-gets-prorata",
+   "ok": true,
+   "detail": "E: the junior keeps 4.081481 of the 4.081505 gain (>= its pro-rata share)"
+  },
+  {
+   "id": "F4.dead-only-no-bump",
+   "ok": true,
+   "detail": "F (live senior supply 0): NAV 20.001000 -> 20.817325 > hw 20.001000; senior claim 1001 -> 1001"
+  },
+  {
+   "id": "F3.junior-ticket-completes",
+   "ok": true,
+   "detail": "dave's junior ticket after the loss: landed"
+  },
+  {
+   "id": "F3.junior-ticket-paid-le-waterfall-share",
+   "ok": true,
+   "detail": "dave paid 8.904576 <= his junior class share 8.904577 after the loss (v1 paid PV pro-rata: the loss moved to the seniors)"
+  },
+  {
+   "id": "F3.seniors-whole",
+   "ok": true,
+   "detail": "senior claim 50.612213 -> 50.612213, senior value 50.612213 after the junior ticket was paid (junior left 3.816886)"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 1971098429 == V 1971098429 == C+I+R+F+B 1971098429"
+  }
+ ],
+ "failed": 0,
+ "cuRows": [
+  {
+   "op": "InitPins",
+   "cu": 4636,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22627,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22547,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22654,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13871,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22547,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "CancelExit",
+   "cu": 5019,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22627,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22654,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22547,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13871,
+   "legacy": true
+  },
+  {
+   "op": "CancelExit",
+   "cu": 16196,
+   "legacy": false
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22627,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13762,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22625,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13869,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14583,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13871,
+   "legacy": true
+  },
+  {
+   "op": "CancelExit",
+   "cu": 2588,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22554,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24492,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24491,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24492,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 25356,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24492,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 2959,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2620,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22575,
+   "legacy": false
+  },
+  {
+   "op": "Deposit",
+   "cu": 22587,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11723,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11721,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 12660,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11732,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11789,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 12847,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 24497,
+   "legacy": true
+  }
+ ]
+}

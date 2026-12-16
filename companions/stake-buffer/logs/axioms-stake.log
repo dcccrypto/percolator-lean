@@ -1,0 +1,7 @@
+'Companions.StakeBufferModel.donation_never_hurts' depends on axioms: [propext]
+'Companions.StakeBufferModel.loss_never_helps' depends on axioms: [propext]
+'Companions.StakeBufferModel.charge_bounded' depends on axioms: [propext]
+'Companions.StakeBufferModel.loss_is_pro_rata' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Companions.StakeBufferModel.stakers_never_overpaid' depends on axioms: [propext, Quot.sound]
+'Companions.StakeBufferModel.queued_exit_takes_loss' depends on axioms: [propext, Quot.sound]
+'Companions.StakeBufferModel.queued_exit_loss_exact' depends on axioms: [propext]

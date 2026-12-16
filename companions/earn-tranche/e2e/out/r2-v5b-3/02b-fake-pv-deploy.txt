@@ -1,0 +1,16 @@
+============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+============================================================================
+target cancel affair limit wheel prize spawn glory album town replace shrimp
+============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+============================================================================
+solana program close EyXYyKdkCEEd2S5ZW3WmqL4iBHnYtCCH4kuAqo4h8UWJ
+============================================================================
+Program Id: J9HmNFdtzuV59r13bYfXxJAx95MciLsqnSS1U7cNdsDm
+
+Signature: yUG9qfPeLiwdKxqhGFbjge4FoYAZfD67DkaZrBQs5WWWoiktZUYRwARBMTvAj9afGKMAymemLxYq5SiruGVrX7j
+

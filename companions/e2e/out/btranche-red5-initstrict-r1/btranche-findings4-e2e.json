@@ -1,0 +1,24 @@
+{
+ "abi": 5,
+ "tranche": "yFKArZzyoFb5ThRuVGz5oNkTwVn3WupCf1SnNi6Rwyt",
+ "rows": [
+  {
+   "id": "r4-1.strict-init-refused",
+   "ok": false,
+   "detail": "InitTranche with exitMode 1 (strict): LANDED (want 1068: v5 has no strict mode)"
+  },
+  {
+   "id": "r4-1.exit-with-griefer-leg",
+   "ok": true,
+   "detail": "dust leg parked (oi 10000/10000, activeLegs 2, gate 0, oracle fresh): every accepted cfg must let alice out. strict try 1: request LANDED, complete at unlock LANDED, mid-window LANDED; live cfg: request LANDED, complete LANDED, paid 99.999000 vs value 99.999000"
+  },
+  {
+   "id": "r4-1.cons",
+   "ok": true,
+   "detail": "sv 0.001000 + jv 39.999000 = 40.000000 vs live NAV 40.000000"
+  }
+ ],
+ "passed": 2,
+ "failed": 1,
+ "summary": "r4-1: 2/3 RED"
+}

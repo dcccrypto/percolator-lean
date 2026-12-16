@@ -1,0 +1,10 @@
+== client-unit | BTRANCHE CLIENT UNIT: 12 ok / 0 failed
+== v6main (btranche-e2e) | BTRANCHE E2E: 113 ok / 0 failed | run lz10-btmain-green-1 (test btranche-e2e.ts 58d0bdf2edc6dd69)
+== f3-v6 (btranche-findings3-e2e) | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | run lz10-btf3-green-1 (test btranche-findings3-e2e.ts c4efac45ef856845)
+== f4-v6 (btranche-findings4-e2e) | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | run lz10-btf4-green-1 (test btranche-findings4-e2e.ts 0a0fd92999b6e1be)
+== f5-v6 (btranche-findings5-e2e) | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | run lz10-btf5-green-1 (test btranche-findings5-e2e.ts 81decc9f10fcc7ad)
+== f6-v6 (btranche-findings6-e2e) | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | run lz10-btf6-green-1 (test btranche-findings6-e2e.ts 565d54e8e8599378)
+== f7-v6 (btranche-findings7-e2e) | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | run lz10-btf7-green-1 (test btranche-findings7-e2e.ts 983382a175a349da)
+== f8-v6 (btranche-findings8-e2e) | BTRANCHE FINDINGS-8 E2E (ABI 6): 22 ok / 0 failed | run lz10-btf8-green-1 (test btranche-findings8-e2e.ts 96998647edcd9357)
+# one source state: every suite and the client unit test ran on the e2e/ and client/ files of companions commit 2ddd8385 (git diff 2ddd8385..HEAD over e2e/btranche-*.ts and client/ is empty); summary written at 052e8f07; helper btranche-world.ts 5d98785191eeb0fd (last changed in 120b8531); client/btranche.ts 37c82815368188e8; every suite run fresh in lane btranche-fix10
+ELFs: v6 741c73103388e819 launcher 1bbfcddc589917cc relay 9411878ff1805b7c

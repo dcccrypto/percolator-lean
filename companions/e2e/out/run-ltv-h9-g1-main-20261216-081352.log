@@ -1,0 +1,110 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[08:13:52 +0s] [0] clean state (/Users/khubair/leanmig/companions-ltv5/e2e/out/ltv-h9-g1-main, /Users/khubair/leanmig/keys/ltv-local-h9-g1-main)
+[08:13:53 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[08:13:53 +1s]     risk ELF: 8f5ef2551197cdfccdaac0b2c82f027f4e0328fed1a64d668dcc85a77c425fc3    58616 B (/Users/khubair/leanmig/lanes/lean-ltv-fix3/deps/rc-v3-exitlane-fixture.so)
+[08:13:53 +1s]     ltv ELF: b1d0b2807b615be17076234f27431a05f92e1468fd7473dbefcff2f70e12e58b    53024 B (/Users/khubair/leanmig/lanes/lean-ltv-fix3/deps/long_tail_vault-v5-b1d0b280.so)
+[08:13:53 +1s]     feed-relay ELF: 9411878ff1805b7c4b8c7c61a1ba644b0fd95f8842742853576d5c7c70d6e19b    54160 B (/Users/khubair/leanmig/lanes/lean-ltv-fix3/deps/feedrelay-head-9411878f.so)
+[08:13:53 +1s]     extra ELF rcstock: 8feb765837c8674b2fe10c4c46a62b84d4f21480565cc0c111b7cab1486c53d1 (/Users/khubair/leanmig/lanes/lean-ltv-fix3/deps/rc-v3-stock-8feb7658.so)
+[08:13:53 +1s]     test file: b22f5a7a35bc68b408655d66936b03a45a5cf03f3955e44650892d865214f4f4 (/Users/khubair/leanmig/companions-ltv5/e2e/ltv-e2e.ts)
+[08:13:53 +1s]     test file: 3573a4e5b66363471bd64ee42b35b37360c0c5814047fab86977478a72a20ffa (/Users/khubair/leanmig/companions-ltv5/client/ltv.ts)
+[08:13:53 +1s]     test file: 1a23354aa70be7243d0f6ba98fdc4d8dd02751fba2d5610825411eb8200fceca (/Users/khubair/leanmig/companions-ltv5/client/ltv-rc3.ts)
+[08:13:53 +1s]     test file: b787833e47925fad0e12dc25bb17951ff69463823d326d048cf50c2984b84c9c (/Users/khubair/leanmig/companions-ltv5/client/feedrelay.ts)
+[08:13:53 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :27000
+[08:13:54 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[08:14:29 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-ltv5/e2e/out/ltv-h9-g1-main/manifest.json
+[08:14:29 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[08:14:29 +37s] [4] deploy OUR LongTailVault companion (and the frozen RiskController v1 it sits on) next to it
+[08:14:31 +39s]     risk program GH2iaDBcE8SCK1DRdwnQy9vpXAEpRevTgjCDcnvjQgzM: 
+[08:14:34 +42s]     ltv program 3YammanvmVZrkYRvMhweVMc6uxXLJhaJYu6LswADf9QD: 
+[08:14:36 +44s]     extra program feedrelay = Gg2eXHbGrCxwkSUizV9kNQQ1AnnpqmqJbXmc6hZDqdWs (9411878ff1805b7c…)
+[08:14:38 +46s]     extra program rc2 = 7qyaqNxS6BboWKT9SEHKh3iHhCWW4A3xNWVi1ixi5cbJ (8f5ef2551197cdfc…)
+[08:14:40 +48s]     extra program rcstock = nWQKbmsc27dsd98upiwxcYMLtkbngD1V33TrtxtVavc (8feb765837c8674b…)
+[08:14:40 +48s] [5] ltv-e2e.ts (ltv e2e)
+ltv e2e: RPC http://127.0.0.1:27000 core 3Jwd4WuHprwwVejTNKXDMimkdmJVBiGeKmVgyqLSK6mF dex 91kqfvZpt5LqmWthkxZsnhtYELwkVbpWKRSQse2Vnv5n risk GH2iaDBcE8SCK1DRdwnQy9vpXAEpRevTgjCDcnvjQgzM ltv 3YammanvmVZrkYRvMhweVMc6uxXLJhaJYu6LswADf9QD
+ok   C0.core-hash: on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78): Core unmodified
+ok   C0.risk-hash: on-chain risk sha256 8f5ef2551197cdfc… == local build (58616 B)
+ok   C0.ltv-hash: on-chain ltv sha256 b1d0b2807b615be1… == local build (53024 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   P0.root-not-by-upgrade-authority: eve (not the LTV upgrade authority) writes the root: refused with 1059 (want 1059)
+ok   P0.root-by-upgrade-authority: the LTV upgrade authority pins Core / RC / FeedRelay: landed
+ok   P0b.root-books: root: Core 3Jwd4W…, RC GH2iaD…, FeedRelay Gg2eXH…
+ok   I0.rc-lpauth-is-not-our-pda: the RC's LP withdrawal authority is eve: the waterfall would not control the capital: refused with 1041 (want 1041)
+ok   I0.rc-cfg-of-another-market: RC cfg + LP of market 2 passed with market 1: refused with 1041 (want 1041)
+ok   I0.cooldown-below-150: redemption cooldown 149 < 150 slots: refused with 1043 (want 1043)
+ok   I0.floor-below-10pct: junior floor 9.99% < 10%: refused with 1043 (want 1043)
+ok   I0.junior-owner-zero: no junior owner: refused with 1043 (want 1043)
+ok   I0.pda-of-another-cfg: ltvPda derived from a different cfg (also not the RC's lpAuth): refused with 1041 (want 1041)
+ok   I0.rc-not-canonical: an RC deployed at another id (7qyaqN…, same ELF, upgrade authority not ours to vouch for) is not the root's RC: refused with 1040 (want 1040)
+ok   I0.core-not-canonical: percProg = an executable that is not the root's Core (the depositor's signature would be forwarded to it): refused with 1040 (want 1040)
+ok   I0.root-not-written: a root-sized LTV-owned account that InitRoot never wrote: refused with 1040 (want 1040)
+ok   I0.market-on-a-raw-oracle-key: market whose oracleAuth is a plain key (no FeedRelay TWAP; relay cfg of another market passed): refused with 1058 (want 1058)
+ok   I0.relay-without-smoothing: FeedRelay market with ewmaAlphaBps 0 (pass-through, no TWAP): refused with 1058 (want 1058)
+ok   I0.relay-too-little-smoothing: FeedRelay market with ewmaAlphaBps 9000 > 5000: refused with 1058 (want 1058)
+ok   I1b.client-pins: client assertVaultBound accepts the canonical (Core, RC), refuses RC 7qyaqN…; market oracleAuth = FeedRelay PDA; cfg version 3
+ok   I1.init-birth: vault binds (core, dex, market, RC GH2iaD…, LP BbuyQn…); LP owner = RC PDA 6vQKgC… (not us, not the creator); cooldown 150, floor 20%, min junior $500
+ok   J0.non-owner-cannot-deposit-junior: eve signs a junior deposit: refused with 1044 (want 1044)
+ok   J0.below-minimum-junior: first junior deposit $499 < $500 minimum: refused with 1054 (want 1054)
+ok   J1.creator-junior-500: creator deposits $500 junior (Core Op 6, creator signs; no PDA involved): landed
+ok   J1.books: V 500.00 = junior 500.00, C 0, S 0, juniorNet 500.00
+ok   S0.genesis-needs-more-than-dead-shares: first senior deposit of exactly 1,000 atoms = the dead shares: nothing would be left for the depositor: refused with 1057 (want 1057)
+ok   S1.genesis-deposit: bob +$1000: C 1000.00, S 1000000000 (1,000 dead), bob 999999000 shares, V 1500.00, junior unchanged 500.00
+ok   S2.second-deposit-exact-shares: carol +$500 mints ⌊x·S/C⌋ = 500000000 shares (model 500000000, chain 500000000); C 1500.00, S 1500000000
+ok   S3.junior-cover-floor: bob +$1001 would make C 2501.00 and need junior ≥ ⌈20%·live C⌉ = 500.19 > the creator's 500.00: refused with 1047 (want 1047)
+ok   S3b.cover-met: bob +$1000: C = $2500 needs ⌈20%·(C - dead claim)⌉ = 499999800 atoms ≤ junior $500: landed
+ok   S4.conservation-after-deposits: SPL 4685000000 == V 4685000000 == C+I+R+F+B 4685000000
+ok   S5.donation-goes-to-junior: donor +$100 straight into the LP: V 3000.00 -> 3100.00; senior value 2500.00 unchanged, junior 500.00 -> 600.00 (C 2500.00 unchanged)
+ok   R0.cannot-redeem-more-than-held: carol requests one share more than she owns: refused with 1052 (want 1052)
+ok   R0.not-the-holder: eve signs a request on carol's share account: refused with 1044 (want 1044)
+ok   R1.request-locks-shares: carol locks 500000000 shares: reqValue 500.00 = ⌊sh·min(V,C)/S⌋ (model 500.00) at slot 272
+ok   R2.second-request-while-pending: carol already has a pending request (and no free shares left): refused with 1051 (want 1051)
+ok   R3.pending-blocks-second-request: bob has a pending request: refused with 1051 (want 1051)
+ok   R3.cancel-unlocks: request locked 1000000000, cancel restored bob's 1999999000 free shares
+ok   R4.exec-before-cooldown-refused: ExecRedeem right after the request (cooldown 150 slots): refused with 1049 (want 1049)
+ok   W0.dave-long-30-against-the-lp: dave buys 30 units ($3,000) from the RC LP (RC capacity N = 3·V/P = 93 units): landed
+ok   W0b.price-via-feedrelay-twap: source 100.00 -> 108.30: the mark followed through 6 relay Cranks (EWMA + clamp), never a direct oracle write
+ok   W1.loss-not-booked-until-refresh: mark 108.30; V is 3103.00 until a Core RefreshLeg settles the LP leg (the LTV demands a fresh LP before it prices shares)
+ok   W2.stale-lp-refused-for-deposits: bob deposits while the LP leg was not refreshed this slot: Core's stalePortfolioLeg through the LTV (no share is priced on a stale V): refused with 122 (want 122)
+ok   W3.junior-first: mark 108.30 (+8%): V 2854.00 -> junior 354.00 (was 600.00), senior value 2500.00 = C 2500.00 UNCHANGED: the creator absorbed the whole loss
+ok   W3b.senior-nav-unchanged: 1,000 senior shares redeem for 1000.00 (model ⌊sh·min(V,C)/S⌋): NAV/share still 1.000000
+ok   W3c.program-prices-seniors-at-par-under-junior-loss: bob locks 100000000 shares while the junior (354.00) is still absorbing: the program fixes reqValue 100000000 = par (model 100000000)
+ok   W4.loss-exceeds-junior: mark 124.50: V 2368.00 < C 2500.00: junior 0.00 (wiped), senior value 2368.00 = V: the seniors now take the excess
+ok   W5.impaired-no-senior-deposits: V < C: a senior deposit would buy shares at the old claim: refused with 1045 (want 1045)
+ok   W6.no-junior-withdraw-when-wiped: junior value is 0: even 1 atom is refused: refused with 1047 (want 1047)
+ok   W7.conservation-after-loss: SPL 6785000000 == V 6785000000 == C+I+R+F+B 6785000000
+ok   R6.exec-wrong-owner-token: payout to eve's token account (the holder's own account is required): refused with 1055 (want 1055)
+ok   R7.exec-pays-worse-of: carol requested at 500.00 (pre-loss); now 473.60: paid 473.60 = min(request, now) (model 473.60), LP still open
+ok   R7b.books: C 2500.00 -> 2000.00 (retired ⌊sh·C/S⌋ = 500.00), S 2500000000 -> 2000000000, LP capital -473.60 = payout
+ok   R7c.remaining-nav-not-diluted: senior value per share before 2368000000/2500000000, after 1894400000/2000000000 (cross-multiplied ≥; theorem redeem_nav_nondecreasing)
+ok   R8.conservation-after-redeem: SPL 6311400000 == V 6311400000 == C+I+R+F+B 6311400000
+ok   R9.request-gone-after-exec: ExecRedeem again: nothing pending: refused with 1050 (want 1050)
+ok   R5.sizing: LP V 1894.40, Core IM of the open LP leg 1120.50, RC lock needs C ≥ 1245.00: leave 1230.00
+ok   R5.request-while-impaired: bob locks 701435810 of his 1999999000 shares at the IMPAIRED value 664.39 (< par 701.43); shares after the request 1298563190
+ok   R10.lane-senior-exit-over-the-oi-lock-lands: bob's payout passes Core's margin check and leaves N = 3·C_after/P below the open interest: on the exit lane (gate 1) the RC skips its OI lock: LANDED, paid 664.39 = min(request 664.39, now 664.39) (model 664.39)
+ok   R10b.re-request-while-impaired: V 1230.00 < C 1298.56: bob locks 324640797 shares at 307.49 (< par)
+ok   R11.lp-flat-after-close: dave closed: LP legs none
+ok   J2.topup-restores-and-adds-junior: creator tops up 968.56: V 2198.56 ≥ C 1298.56, junior 900.00, senior whole again
+ok   R12.worse-of-uses-request-value: bob requested while impaired (307.49); the vault is whole now (324.64 at par): paid 307.49 = min (model 307.49)
+ok   S6.deposit-after-redemptions: S 973923393 = C 973923393 (shares are par claim: theorems deposit_par / redeem_par): bob +333000007 mints ⌊x·S/C⌋ = 333000007 (chain 333000007); claim/share did not fall: 1306923400*973923393 ≥ 973923393*1306923400 is true
+ok   J3.not-the-junior-owner: eve signs a junior withdrawal: refused with 1044 (want 1044)
+ok   J3.more-than-the-junior: withdraw junior + 1 atom (junior 917.14): refused with 1047 (want 1047)
+ok   J3.breaks-the-floor: leaving 261.38 < ⌈20%·live C⌉ = 261.38: refused with 1047 (want 1047)
+ok   J3.min-junior-residual: leaving 499.99: above the floor 261.38 but below the $500 junior minimum (and not zero): refused with 1054 (want 1054)
+ok   J3.wrong-destination: destination token account belongs to eve: refused with 1055 (want 1055)
+ok   J4.withdraw-down-to-the-minimum: creator withdraws 417.14 leaving the $500 minimum (floor 261.38): landed
+ok   J4b.books: paid 417.14; junior 917.14 -> 500.00, senior value 1306.92 unchanged, juniorNet 1051.42
+ok   J5.conservation-after-junior-withdraw: SPL 6223923400 == V 6223923400 == C+I+R+F+B 6223923400
+ok   O1.outsider-refused: eve deposits senior into a vault with allowOutside = 0: refused with 1046 (want 1046)
+ok   O2.junior-owner-may-hold-senior: the creator (junior owner) deposits $1000 senior into the closed vault: landed
+ok   O2b.closed-vault-books: closed vault: allowOutside 0, C 1000.00, S 1000000000
+ok   Z0.share-books-balance: Σ holder shares + pending + 1,000 dead = 1306923400 == S 1306923400
+ok   Z1.lp-owned-by-rc-only: LP owner still the RC PDA; senior paid out 1445.49 via redemptions only, junior 417.14
+ok   Z.conservation-end: SPL 7723923400 == V 7723923400 == C+I+R+F+B 7723923400
+
+LTV E2E: 78 ok / 0 failed
+[08:16:51 +179s] LTV E2E (h9-g1-main): GREEN in 179s; evidence /Users/khubair/leanmig/companions-ltv5/e2e/out/ltv-h9-g1-main; log /Users/khubair/leanmig/companions-ltv5/e2e/out/run-ltv-h9-g1-main-20261216-081352.log

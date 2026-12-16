@@ -1,0 +1,403 @@
+{
+ "elf": 5,
+ "rows": [
+  {
+   "id": "PROP.s3.ledger",
+   "ok": true,
+   "detail": "receipt shares 1330610539 >= ticket PV shares 1247935378"
+  },
+  {
+   "id": "PROP.seq3",
+   "ok": true,
+   "detail": "seed 3: 62 checked steps, 0 with a transfer between holders"
+  },
+  {
+   "id": "PROP.s4.ledger",
+   "ok": true,
+   "detail": "receipt shares 45438460 >= ticket PV shares 29542984"
+  },
+  {
+   "id": "PROP.seq4",
+   "ok": true,
+   "detail": "seed 4: 62 checked steps, 0 with a transfer between holders"
+  },
+  {
+   "id": "PROP.coverage",
+   "ok": true,
+   "detail": "landed {\"deposit\":13,\"gain\":13,\"request\":9,\"cancel\":1,\"loss\":19,\"launch\":6,\"complete\":4,\"close\":6} refused {\"deposit\":41,\"request\":7,\"cancel\":5}"
+  }
+ ],
+ "failed": 0,
+ "cuRows": [
+  {
+   "op": "InitPins",
+   "cu": 4636,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2631,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10169,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10206,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10238,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10172,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10238,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1542,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10240,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10172,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10172,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10172,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 3475,
+   "legacy": true
+  },
+  {
+   "op": "CancelExit",
+   "cu": 3578,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10172,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 3475,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 3433,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 4081,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 9815,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 2961,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 4081,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 9796,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 2960,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 3432,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 4081,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 2961,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 4081,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 3432,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 2961,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2631,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10169,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10206,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1542,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 10172,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 3432,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 4081,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 9786,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 3432,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 2960,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 4081,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 9796,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 3432,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  },
+  {
+   "op": "RequestExit",
+   "cu": 3432,
+   "legacy": true
+  },
+  {
+   "op": "CloseBatch",
+   "cu": 2960,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 1461,
+   "legacy": true
+  }
+ ]
+}

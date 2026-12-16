@@ -1,0 +1,9 @@
+== client-unit | BTRANCHE CLIENT UNIT: 12 ok / 0 failed
+== v6main (btranche-e2e) | BTRANCHE E2E: 113 ok / 0 failed | run lz12-btmain-green-1 (carried from r12: test btranche-e2e.ts dc69964de6edc656 unchanged)
+== f3-v6 (btranche-findings3-e2e) | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | run lz12-btf3-green-1 (carried from r12: test btranche-findings3-e2e.ts 29b93e8ea2c2b26f unchanged)
+== f4-v6 (btranche-findings4-e2e) | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | run lz12-btf4-green-1 (carried from r12: test btranche-findings4-e2e.ts c6b4f136d722d36e unchanged)
+== f5-v6 (btranche-findings5-e2e) | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | run lz12-btf5-green-1 (carried from r12: test btranche-findings5-e2e.ts 7a428c3e70cf0c61 unchanged)
+== f6-v6 (btranche-findings6-e2e) | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | run lz12-btf6-green-1 (carried from r12: test btranche-findings6-e2e.ts f29d41a4a1f2ae64 unchanged)
+== f7-v6 (btranche-findings7-e2e) | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | run lz12-btf7-green-1 (carried from r12: test btranche-findings7-e2e.ts 1ba7fd0b553ce8f6 unchanged)
+== f8-v6 (btranche-findings8-e2e) | BTRANCHE FINDINGS-8 E2E (ABI 6): 21 ok / 0 failed | run lz13-btf8-green-1
+ELFs: v6 741c73103388e819 launcher 1bbfcddc589917cc relay 9411878ff1805b7c

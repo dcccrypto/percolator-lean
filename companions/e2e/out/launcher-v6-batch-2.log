@@ -1,0 +1,15 @@
+lf6-red-nolivedist: exit 1 | LAUNCHER E2E: 90 ok / 2 failed | elf 4dcca97d0cd1e414 | rows failed: LV.dead-vault-holds D3.dust-split 
+lf6-red-novaultpin: exit 1 | LAUNCHER E2E: 91 ok / 1 failed | elf 0275407f3336b519 | rows failed: D1.vault-not-bound 
+lf6-red-nodrip: exit 1 | LAUNCHER E2E: 87 ok / 5 failed | elf 81408ee464da1821 | rows failed: ATK.jit-capture-bounded ATK.lump-stays-held D2.drip D2.dex-buckets DR.full-window-drains 
+lf6-red-noversion: exit 1 | LAUNCHER E2E: 91 ok / 1 failed | elf d5c41368a21f63b5 | rows failed: L0.old-version-cfg-refused 
+lf6-red-noterminallp: exit 1 | LAUNCHER E2E: 91 ok / 1 failed | elf 64cf09ad5b04dd06 | rows failed: R1.resolved-buffer-and-lp-to-protocol 
+lf6-red-nodripfloor: exit 1 | LAUNCHER E2E: 91 ok / 1 failed | elf 4f66944df762458d | rows failed: L0.drip-below-lockup 
+betagate-lf6-gate-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf 803e4ea9884eed52 | rows failed: 
+betagate-lf6-gate-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf 803e4ea9884eed52 | rows failed: 
+betagate-lf6-gate-red-nogatepin: exit 1 | BETAGATE E2E: 69 ok / 2 failed | elf a753412f9767211a | rows failed: H1.substituted-gate-cfg O2.open-launch-without-permit 
+lf6-lr-green-1: exit 0 | LAUNCHER-RELAY E2E: 31 ok / 0 failed | elf 803e4ea9884eed52 | rows failed: 
+lf6-lr-green-2: exit 0 | LAUNCHER-RELAY E2E: 31 ok / 0 failed | elf 803e4ea9884eed52 | rows failed: 
+lf6-lr-red-v5: exit 1 | LAUNCHER-RELAY E2E: 25 ok / 6 failed | elf 39ac0ca2c8d10ee1 | rows failed: RB1.min-fund-dt-0 RB2.min-fund-dt-not-below-staleness RB3.mult-100x RB4.source-age-9000s RB5.conf-5000bps RB6.ewma-alpha-1bps 
+lf6-lr-red-norelayterms: exit 1 | LAUNCHER-RELAY E2E: 25 ok / 6 failed | elf 420b95edda5e1974 | rows failed: RB1.min-fund-dt-0 RB2.min-fund-dt-not-below-staleness RB3.mult-100x RB4.source-age-9000s RB5.conf-5000bps RB6.ewma-alpha-1bps 
+lf6-lr-red-nostalebound: exit 1 | LAUNCHER-RELAY E2E: 30 ok / 1 failed | elf 2b60b7cf69ac8910 | rows failed: RB2.min-fund-dt-not-below-staleness 
+batch done 2026-12-14T23:01:26Z

@@ -1,0 +1,23 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[18:16:01 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/risk-run1, /Users/khubair/leanmig/keys/risk-local-run1)
+[18:16:02 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[18:16:03 +2s]     risk ELF: 2d7736852583c0140d95fa4d6f6d590affe6b4c92d421def170664c88f84b7d7    40608 B (/Users/khubair/leanmig/companions/build/risk_controller.so)
+[18:16:03 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19599
+[18:16:04 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[18:16:37 +36s]     deploy exit 0 in 33s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/risk-run1/manifest.json
+[18:16:37 +36s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[18:16:37 +36s] [4] deploy OUR RiskController companion next to it
+[18:16:40 +39s]     risk program GZH2Etr99n1vvcr3981VjYkybQuz6mNZfzgUdRxK4MM7: 
+[18:16:40 +39s] [5] risk-e2e.ts (risk e2e)
+risk e2e: RPC http://127.0.0.1:19599 core CBbHe3GdRAstmKzfp29o1Mud7i6XDxnAkJzetzKN2bWp dex Eh5yQc5yknpvcpSrJgndFuzQivnUZqzdafYn2caBJUfJ risk GZH2Etr99n1vvcr3981VjYkybQuz6mNZfzgUdRxK4MM7
+ok   C0.core-hash: on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)
+FATAL The "path" argument must be of type string or an instance of Buffer or URL. Received undefined 
+
+RISK E2E: 1 ok / 1 failed (fatal)
+[18:16:40 +39s] RISK E2E (run1): RED in 39s; evidence /Users/khubair/leanmig/companions/e2e/out/risk-run1; log /Users/khubair/leanmig/companions/e2e/out/run-risk-run1-20261214-181601.log

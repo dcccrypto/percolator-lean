@@ -1,0 +1,16 @@
+==============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==============================================================================
+dinner vacant music price narrow under matter learn anchor want domain because
+==============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==============================================================================
+solana program close 5yr5ZBwGVYqQdXisJp5VjPDjuVh9R4cAKjmK9LGzjyvX
+==============================================================================
+Program Id: xFYiqEF9hTfAhBEQYokojaowMeGbYmJrgu84Xz1E5t9
+
+Signature: 3o4AewKw9bLsEHdrkWKuFV3TxbtRxJj4xbjk6y1r69gjh6egA7H13Dw6PABHYHPMSvpsxkRpfeUEzq9txpgyp4UE
+

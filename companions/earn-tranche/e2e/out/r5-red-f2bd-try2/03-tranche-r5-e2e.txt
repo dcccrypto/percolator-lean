@@ -1,0 +1,16 @@
+r5 rows ELF_V 5 tranche Fu4mgaeESPsstmgGbmtbbhq86P5zdqrmRQZDfgx1DQZb
+TL control: hold; dV Carol 0.000000 Bob -99.999200 Alice -100.000200
+TL attack: request ok cancel ok; dV Carol 0.000000 Bob -179.999000 Alice -20.000000
+FAIL TL1.junior-loss-share-independent-of-others-toggle: Bob control -99.999200 attack -179.999000 (diff -79.999800); Carol control 0.000000 attack 0.000000 (diff 0.000000); Alice control -100.000200 attack -20.000000 (diff 80.000200) tol 0.000004
+TG control: hold; dV Carol 23.999955 Bob 151.999550 Alice 23.999985
+TG attack: request ok cancel ok; dV Carol 23.999940 Bob 95.999690 Alice 80.000000
+FAIL TG1.junior-gain-share-independent-of-senior-toggle: Bob control 151.999550 attack 95.999690 (diff -55.999860); Carol control 23.999955 attack 23.999940 (diff -0.000015); Alice control 23.999985 attack 80.000000 (diff 56.000015) tol 0.000005
+FAIL TA1.no-zero-latency-class-exit-and-reentry: create+RequestExit+CancelExit in ONE tx LANDED; Alice senior shares 800000000 -> 800000000
+O3 control: request-after-loss ok launch ok; dV Carol 0.000000 Bob -99.999575 Alice -100.000076
+O3 attack: request-before-loss ok launch ok; dV Carol 0.000000 Bob -119.999533 Alice -80.000067
+FAIL O3a.pending-exit-shares-a-loss-before-launch: Carol control 0.000000 attack 0.000000 (diff 0.000000); Bob control -99.999575 attack -119.999533 (diff -19.999959) tol 0.000004
+D3 control: Dan request ok launch ok Dan complete ok; dV Carol 38.981719 Bob 161.017662 Dan 0.000000 Eve 0.000000
+D3 attack: Dan request ok launch ok Eve deposits 300 junior mid-batch Dan complete ok; dV Carol 36.207316 Bob 138.242147 Dan 0.000000 Eve 25.549991
+FAIL D3a.mid-batch-depositor-takes-none-of-the-forfeit: Carol control 38.981719 attack 36.207316 (diff -2.774404); Bob control 161.017662 attack 138.242147 (diff -22.775515) tol 0.000020
+
+ELF_V 5: 0 ok, 5 failed

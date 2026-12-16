@@ -1,0 +1,28 @@
+launcher-relay e2e: RPC http://127.0.0.1:19289 core CVgasTUjowfDz4WdbmsT74PRNJnymuHPMrmqev1qDrvR launcher 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu relay 7huNxy6wj4W6TTWvXWFpQBjyXEUiFHKsT9xgxm5SYs7F
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+FAIL L0.init-v4-relay-pinned: launcher cfg 8rxsTtuA…: feedRelayProg 11111111… pinned, OracleAdapter 525KQior… still pinned, source-owner allowlist = [mock Pyth owner]
+ok   L0.v3-init-data-still-works: InitLauncher with the unchanged 184-byte data leaves feedRelayProg = 0 (relay class off)
+ok   L1.launch-bound-to-relay-pda: market 9ax6q1cJ… id 3: oracleAuth = PDA["frly", relayCfg] 9nbEXsbz…, rewardRecipient = launcher split PDA, fundingCfg cap 100 bps/8h, tradeFeeBps 10
+FAIL A0.relay-not-initialised: Activate with a relay cfg that has no magic yet (owner = FeedRelay program, size ok): refused with 913 (want 919)
+ok   A0.relay-init-mode1: FeedRelay cfg CN3ZekoA… mode 1, bound to the launched market and Core, guardian = launcher protocolOwner
+FAIL A1.guardian-is-not-protocol: relay guardian is a stranger, not the launcher's protocolOwner: refused with 913 (want 919)
+FAIL A1.relay-bound-to-other-market: Activate market G with the relay cfg bound to market M: refused with 913 (want 919)
+FAIL A2.source-owner-not-allowed: relay source owner (mock Pyth) not on this launcher's allowlist: refused with 913 (want 914)
+ok   A3.relay-class-off-by-default: launcher with feedRelayProg = 0: a FeedRelay cfg is refused by the OracleAdapter path (913): refused with 913 (want 913)
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x391: 3 log messages:
+Program 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu invoke [1]
+Program 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu consumed 490 of 200000 compute units
+Program 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu failed: custom program error: 0x391. 
+Logs: 
+[
+  "Program 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu invoke [1]",
+  "Program 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu consumed 490 of 200000 compute units",
+  "Program 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu failed: custom program error: 0x391"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu invoke [1]
+Program 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu consumed 490 of 200000 compute units
+Program 8uYNngbLuE4Ad6vPY88jVPCzCMbPV5pXofgPHKvJTMgu failed: custom program error: 0x391
+
+LAUNCHER-RELAY E2E: 6 ok / 6 failed (fatal)

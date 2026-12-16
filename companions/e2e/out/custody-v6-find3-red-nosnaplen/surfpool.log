@@ -1,0 +1,40 @@
+Dec 15 05:31:13.810 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 15 05:31:13.816 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 05:31:13.907 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 05:31:13.907 [32mINFO[0m Continuing with simnet startup...
+Dec 15 05:31:13.907 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 15 05:31:13.907 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 15 05:31:13.907 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 15 05:31:31.601 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr not found, creating a new account from default values
+Dec 15 05:31:31.601 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:31:34.170 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:31:34.679 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL not found, creating a new account from default values
+Dec 15 05:31:34.679 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:31:37.242 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:31:39.799 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:31:40.818 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:31:41.835 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:31:42.851 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:31:51.588 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:31:51.589 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:31:54.591 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:31:54.593 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:31:57.596 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:31:57.598 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:32:00.599 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:32:00.600 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:32:03.605 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:32:03.607 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:32:03.844 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 15 05:32:05.593 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 15 05:32:06.610 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:32:06.611 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:32:07.592 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 15 05:32:09.611 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:32:09.612 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.
+Dec 15 05:32:09.857 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3e3
+Dec 15 05:32:10.852 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e2
+Dec 15 05:32:10.858 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e3
+Dec 15 05:32:12.591 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 15 05:32:12.617 [32mINFO[0m Account 6pDzhNHjFCEpkm8abTpHShtSmvQqW6YLu7WUuEUxyDgr updated.
+Dec 15 05:32:12.618 [32mINFO[0m Account 2cwEiNPy7XV4BihLLHeM2hpbahSFS6D36e2mTAy5u2BL updated.

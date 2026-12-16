@@ -1,0 +1,6 @@
+lf8-f4x-red-noewmasync: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 1 failed | elf 462b8eb0a50b6558 | rows failed: E1b.creator-ewma-mark-on-feed 
+lf8-f4x-green-1: exit 0 | LAUNCHER R4 FINDINGS E2E: 28 ok / 0 failed | elf c2946546b3a9cee6 | rows failed: 
+lf8-f4x-red-nomarksync: exit 1 | LAUNCHER R4 FINDINGS E2E: 22 ok / 6 failed | elf 0fd3243051a2a646 | rows failed: A1.mark-3x-move2 A1b.still-refused-after-6-cranks A2.mark-3x-move100 R1.mark-2x-move50 V3.empty-market-off-feed M2.beyond-one-step-refused 
+lf8-f4x-red-nolegconf: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 1 failed | elf 507f6fc1d2e96175 | rows failed: W1.wide-confidence-refused 
+lf8-f4x-red-v7: exit 1 | LAUNCHER R4 FINDINGS E2E: 9 ok / 19 failed | elf 25030cc405a204e9 | rows failed: P3.chainlink-not-registrable P4.switchboard-not-registrable A1.mark-3x-move2 A1b.still-refused-after-6-cranks A2.mark-3x-move100 R1.mark-2x-move50 V3.empty-market-off-feed M2.beyond-one-step-refused W1.wide-confidence-refused E2.ewma-honest-verified C3.retired-leg-not-ours-before-unverify E3.unverify-after-retire RF1.refresh-by-stranger RF2.refresh-wrong-account RF3.refresh-revives-entry E4.reactivate-after-refresh C1.unverified-never-ours LS1.bind-below-live-floor LS2.no-drip-below-live-floor 
+lf8-f4x-green-2: exit 0 | LAUNCHER R4 FINDINGS E2E: 28 ok / 0 failed | elf c2946546b3a9cee6 | rows failed: 

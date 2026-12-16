@@ -1,0 +1,3 @@
+.lake/
+build/*.so
+node_modules

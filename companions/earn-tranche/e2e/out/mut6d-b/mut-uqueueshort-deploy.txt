@@ -1,0 +1,16 @@
+==============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==============================================================================
+assume scale impact album shy tennis decrease high dash bamboo resource recall
+==============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==============================================================================
+solana program close DhefwvFE4SogSjYeLmQuWcwXZZH6K1DhKkGKodgk95MW
+==============================================================================
+Program Id: 4pew2uLqqhSY6zQQjfwV86YbDhobVJnD9B8D9m36bhru
+
+Signature: 5CgNB5xXvcdXweNqjvQSdojGVg4CCrudr6qDrobAFcJca45drebzUfQ2BGi9KCHtHvwP2CWHwE1zwqEVL5jmQdpy
+

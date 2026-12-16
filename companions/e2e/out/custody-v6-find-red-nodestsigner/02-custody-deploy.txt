@@ -1,0 +1,16 @@
+============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+============================================================================
+file since priority connect more cycle sort water tank crystal employ barrel
+============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+============================================================================
+solana program close 9PGUVcgcpBBsHg8i6C5RDXeZfcRt7CdAUQRknzwUJDAM
+============================================================================
+Program Id: EEtUk2QjjN2HTGNvHQZvAWoFoCJAzFCKdtcF2p6QK1qu
+
+Signature: 44ZVikuCQeM6rB9cs7s5haaXJbnxwFbjbcNitH1g8hkiCwgeXSN9godhnGtHaXhHLzUNEKyXTC3mSt4vwFCfq4BV
+

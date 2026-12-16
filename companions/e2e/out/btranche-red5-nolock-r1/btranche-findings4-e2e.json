@@ -1,0 +1,29 @@
+{
+ "abi": 5,
+ "tranche": "bYnxLHzy9ch1ox2p2pyBxJ2gK5ztcSDcTFwxGMPtjjP",
+ "rows": [
+  {
+   "id": "r4-2.free-without-staker",
+   "ok": true,
+   "detail": "OPEN market (dust leg), no staker (seniorShares 0): the creator takes all of jv 39.999000: LANDED, paid 39.999000"
+  },
+  {
+   "id": "r4-2.locked-with-staker",
+   "ok": false,
+   "detail": "alice deposits 100 (LANDED); OPEN market: JuniorWithdraw 5: LANDED (want 1088)"
+  },
+  {
+   "id": "r4-2.free-after-last-staker",
+   "ok": true,
+   "detail": "alice leaves with the leg still open (LANDED, paid 99.999000); seniorShares 1000 (dead only): the creator takes jv 25.000000: LANDED"
+  },
+  {
+   "id": "r4-2.cons",
+   "ok": true,
+   "detail": "sv 0.001000 + jv 0.000000 = 0.001000 vs live NAV 0.001000"
+  }
+ ],
+ "passed": 3,
+ "failed": 1,
+ "summary": "r4-2: 3/4 RED"
+}

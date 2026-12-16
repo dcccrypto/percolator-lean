@@ -1,0 +1,29 @@
+{
+ "abi": 6,
+ "tranche": "4RBsXjnTiuKuoSj1TqkMshN2c67bGLpKHbthh3gSgbbr",
+ "rows": [
+  {
+   "id": "v4W.junior-locked-in-winddown",
+   "ok": false,
+   "detail": "StartWindDown LANDED (status WindDown); creator asks 1.0 with dave's bankrupt short still open: LANDED/LANDED, took 1.000000"
+  },
+  {
+   "id": "v4W.late-charge-on-junior",
+   "ok": true,
+   "detail": "ClearDeadLeg(dave) in WINDDOWN LANDED charged 29.000000 (< junior 39.999000): junior 38.999000 -> 9.999208, senior 100.000000 unchanged"
+  },
+  {
+   "id": "v4W.junior-free-at-resolution",
+   "ok": true,
+   "detail": "ClearDeadLeg(carol) LANDED, ResolveMarket LANDED (status Resolved, gate 2); the creator takes all of jv 9.999208: LANDED, paid 9.999207"
+  },
+  {
+   "id": "v4W.staker-exit-after-resolution",
+   "ok": true,
+   "detail": "alice after resolution: RequestExit LANDED, CompleteExit LANDED, paid 99.998999 vs her full value 99.999000 (the junior took the whole loss)"
+  }
+ ],
+ "passed": 3,
+ "failed": 1,
+ "summary": "v4W: 3/4 RED"
+}

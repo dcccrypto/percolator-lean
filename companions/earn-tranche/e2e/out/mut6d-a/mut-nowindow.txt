@@ -1,0 +1,8 @@
+r5 rows ELF_V 6 tranche GuqT5PGpknU7FxhnJbVgnwCw2QPnKQfApat888ewAS4f
+FAIL V6.X2a.launch-outside-window-refused: landed
+FAIL V6.X2b.launch-without-spot-sync-refused: 1010
+FAIL V6.X2c.launch-with-unmaterialised-group-refused: first 1010 second 1111
+ok   V6.X2d.materialize-is-permissionless-and-exact: materialize landed state 1 x 5000000 v 5000000
+ok   V6.X2e.materialize-twice-refused: second materialize 1101
+
+ELF_V 6: 2 ok, 3 failed

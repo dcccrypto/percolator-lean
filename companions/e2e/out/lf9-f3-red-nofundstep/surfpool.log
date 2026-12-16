@@ -1,0 +1,36 @@
+Dec 15 04:56:45.563 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 15 04:56:45.620 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 15 04:56:45.620 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 15 04:56:45.620 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 15 04:57:01.337 [32mINFO[0m Account 6m2GiJJh1yuGDzii4aRPCKZsrGFg8UxWTr78PLUyfi2N not found, creating a new account from default values
+Dec 15 04:57:01.337 [32mINFO[0m Account 6m2GiJJh1yuGDzii4aRPCKZsrGFg8UxWTr78PLUyfi2N updated.
+Dec 15 04:57:03.898 [32mINFO[0m Account 6m2GiJJh1yuGDzii4aRPCKZsrGFg8UxWTr78PLUyfi2N updated.
+Dec 15 04:57:04.408 [32mINFO[0m Account 8fV8Aa5Ch949NMf1eWMUyTX2RgAjqTZ9JJHAJ7fPRxMq not found, creating a new account from default values
+Dec 15 04:57:04.408 [32mINFO[0m Account 8fV8Aa5Ch949NMf1eWMUyTX2RgAjqTZ9JJHAJ7fPRxMq updated.
+Dec 15 04:57:06.968 [32mINFO[0m Account 8fV8Aa5Ch949NMf1eWMUyTX2RgAjqTZ9JJHAJ7fPRxMq updated.
+Dec 15 04:57:09.522 [32mINFO[0m Account 6m2GiJJh1yuGDzii4aRPCKZsrGFg8UxWTr78PLUyfi2N updated.
+Dec 15 04:57:10.539 [32mINFO[0m Account 6m2GiJJh1yuGDzii4aRPCKZsrGFg8UxWTr78PLUyfi2N updated.
+Dec 15 04:57:11.556 [32mINFO[0m Account 6m2GiJJh1yuGDzii4aRPCKZsrGFg8UxWTr78PLUyfi2N updated.
+Dec 15 04:57:12.572 [32mINFO[0m Account 8fV8Aa5Ch949NMf1eWMUyTX2RgAjqTZ9JJHAJ7fPRxMq updated.
+Dec 15 04:57:24.069 [32mINFO[0m Account FQwpPvE9qu5BC7pVqZJXA2AFewLv8XBhwV5HJ4DhwTwi not found, creating a new account from default values
+Dec 15 04:57:24.069 [32mINFO[0m Account FQwpPvE9qu5BC7pVqZJXA2AFewLv8XBhwV5HJ4DhwTwi updated.
+Dec 15 04:57:29.317 [32mINFO[0m Account 35QrGXfUHN6SKZTzzjriPfkXD2Bu6vTUMoE3S4b5kYid not found, creating a new account from default values
+Dec 15 04:57:29.317 [32mINFO[0m Account 35QrGXfUHN6SKZTzzjriPfkXD2Bu6vTUMoE3S4b5kYid updated.
+Dec 15 04:57:29.317 [32mINFO[0m Account 5aMuwJs1Gsznsm6wsBs46UgZuCB3Nes3RutuVeqmYHTN not found, creating a new account from default values
+Dec 15 04:57:29.317 [32mINFO[0m Account 5aMuwJs1Gsznsm6wsBs46UgZuCB3Nes3RutuVeqmYHTN updated.
+Dec 15 04:57:29.828 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+Dec 15 04:57:30.323 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+Dec 15 04:57:30.823 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+Dec 15 04:57:30.825 [32mINFO[0m Account 5VoB6vrfevSGZgyYKGGrqWf2ai6EyRVKyCE3v1q8XS3p not found, creating a new account from default values
+Dec 15 04:57:30.825 [32mINFO[0m Account 5VoB6vrfevSGZgyYKGGrqWf2ai6EyRVKyCE3v1q8XS3p updated.
+Dec 15 04:57:31.320 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x446
+Dec 15 04:57:31.323 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x44b
+Dec 15 04:57:31.826 [32mINFO[0m Account FQwpPvE9qu5BC7pVqZJXA2AFewLv8XBhwV5HJ4DhwTwi updated.
+Dec 15 04:57:32.572 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+Dec 15 04:57:33.077 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+Dec 15 04:57:33.570 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+Dec 15 04:57:34.071 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+Dec 15 04:57:34.571 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+Dec 15 04:57:35.077 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46a
+Dec 15 04:57:35.569 [32mINFO[0m Account FQwpPvE9qu5BC7pVqZJXA2AFewLv8XBhwV5HJ4DhwTwi updated.
+Dec 15 04:57:38.329 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x44a

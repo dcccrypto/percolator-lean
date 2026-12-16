@@ -1,0 +1,22 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.EX1.expiry-close-refused-while-forfeit",
+   "ok": true,
+   "detail": "launch landed; close at expiry with a 10% gain past the snapshot: 1115"
+  },
+  {
+   "id": "V6.EX2.stranger-pays-at-the-cap-in-parts",
+   "ok": false,
+   "detail": "stranger partial MissingRequiredSignature, rest landed; Alice paid 400000000"
+  },
+  {
+   "id": "V6.EX3.close-lands-classes-keep-the-forfeit",
+   "ok": true,
+   "detail": "close landed; Carol 0.000000, Bob 0.000000"
+  }
+ ],
+ "out": {},
+ "failed": 1
+}

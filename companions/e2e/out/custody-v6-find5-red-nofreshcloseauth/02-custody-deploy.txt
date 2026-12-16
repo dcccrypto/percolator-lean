@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+slot hundred target surround define news earth seven loud churn joke impact
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close AeNTLa7Ky7nAUtRfD8WBpHTYw74mzBUu7gKXvu24tmuC
+===========================================================================
+Program Id: 6PXUPTc5VVWhRjMYWLR2TXaubKD9qbrKthmgxZRSyZkB
+
+Signature: 55UdmmSMsVWAZnH5tfomtHKoocv5GxiwYYGQWrBQ2PgU8c7MkbXP6dYccpzx6qhRdW8dKYGydsumFrG6fYHGthK
+

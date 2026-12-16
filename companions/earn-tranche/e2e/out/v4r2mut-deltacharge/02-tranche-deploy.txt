@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+crime girl metal usual crouch deny pelican web motor spoon account caution
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close BHgcLFtzFz9ykJJpYZWVBBo9ZWSbgVtsZejqLM3BMgXn
+==========================================================================
+Program Id: DpFNtb7FS8QybrPrB7njgWusmXKh9BEdKRKXtsbh1jeq
+
+Signature: 3zpVPngpEveHMWsemSbnGadBkkJd2KfCKCfHpBNymxP8D9yXUdGz4hSAm2eE5aA1AhtrLdyJVTbR5mg8AtwA3Hyx
+

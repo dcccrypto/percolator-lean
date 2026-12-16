@@ -1,0 +1,18 @@
+custody findings e2e (ABI v2): core FpSJmCWFi9VdNJYppge1ACyZUoeYeKd55yh9RfoEvJw2 custody 7PK258PBMpu7U3QHpFk7U7toLgwL7MfSmGM2v6nzNJjJ evil E3Vda3GPqZxdCQa7go9wLwE4SpjNQNYr5hqzvgbuRnsz fakeCore BaEuyzMojfLYzhmhabgk45THhpbePqgFUSy4SXTjP3Rk
+ok   F1.0-seller-bound-evil-matcher: alice (holder) bound an EvilMatcher ctx she controls (allowed: it is her portfolio while she holds the NFT)
+ok   F1a.sale-only-through-custody: plain SPL transfer of the NFT: refused (SPL 17 AccountFrozen); sold via custody Transfer (Op 7)
+ok   F1b.binding-gone-after-sale: after the sale bob holds 1; portfolio.matcherCtx = 11111111111111111111111111111111
+ok   F1c.seller-op23-drain-refused: alice's direct Core Op 23 against bob's portfolio refused (131; Core invalidMatcher = 131: the LP binding is gone)
+ok   F1d.buyer-capital-intact: bob's custody capital 289800000 -> 289800000; alice's plain portfolio 89800000 -> 89800000
+ok   F1e.seller-cannot-rebind: alice re-binds through custody after the sale: refused 982 (want 982)
+ok   F1f.seller-cannot-withdraw: alice withdraws through custody after the sale: refused 982 (want 982)
+ok   F2a.foreign-dex-open-refused: Open on the real Core but eve's own Dex (worthless quote mint): refused 981 (want 981)
+ok   F2b.fake-core-open-refused: Open on a second deployment of the Core bytes (a "Core" eve controls the upgrade key of): refused 980 (want 980)
+ok   F2c.client-flags-fake-core-position: verifyPosition(fake-Core record): not a live custody record
+ok   F2d.client-accepts-genuine-position: verifyPosition(genuine record): [] (genuine)
+ok   F2e.client-rejects-wrong-expectation: verifyPosition(genuine record, buyer expects another Core): record Core FpSJmCWFi9VdNJYppge1ACyZUoeYeKd55yh9RfoEvJw2 is not the expected Core
+ok   F3a.burn-outside-close-refused: alice burns the NFT outside Close: refused (SPL 17 AccountFrozen)
+ok   F3b.position-closable-after-burn-attempt: Close of the same (empty) position by its holder: landed
+ok   F3c.token-account-rent-reclaimed: after Close the NFT token account is closed, its 1488440 lamports went to the holder (holder +8478520)
+
+CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed

@@ -1,0 +1,6 @@
+r5 rows ELF_V 6 tranche HcURegkXi4rpfm3uFsK9WcM6o7XQ1ACnhp6Jkf5fdB6c
+FAIL V6.X4a.junior-request-breaking-cover-refused: request 3/4 of the junior class: landed
+FATAL TypeError: Cannot read properties of null (reading 'kp')
+    at v6Rows (/Users/khubair/leanmig/companions/earn-tranche/e2e/tranche-r5-e2e.ts:253:47)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async main (/Users/khubair/leanmig/companions/earn-tranche/e2e/tranche-r5-e2e.ts:184:13)

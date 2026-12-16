@@ -1,0 +1,8 @@
+buffer create Fmg5292EsuSuztJQr4U5J4TymjZa1mZr2KYXLEEboDn2 3TK2XGZ8z9PuPJ3EXiPr8gxfb76GMrvwNY6Kxg3EMpmBxJJEaN3Dbm4jQe7Jz5ZVrFiX9qYNmAZUy5m9q5wbieRW
+pass 1: 70 chunks to write of 70
+pass 2: 0 chunks to write of 70
+buffer complete Fmg5292EsuSuztJQr4U5J4TymjZa1mZr2KYXLEEboDn2
+Program Id: AaoMqX4dc6KkPNj5cEzSjm2ofTv7fKtUSRrKZPBUv1K6
+
+Signature: 57coUrGzc4nQ3boEwC99627HkfrHFb5a7m4kgVsJEDPwrtvcaTMUcUBpGFjQimZShoZ8fzu4dy3NfasuSiaucTo
+

@@ -1,0 +1,119 @@
+percolator-lean v2 (d8dee78) deploy — DEVNET (executing)
+funder / upgrade authority 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn | keys /Users/khubair/leanmig/keys/custody-local-v5-find-red-noopencanon | manifest /Users/khubair/leanmig/companions/e2e/out/custody-v5-find-red-noopencanon/manifest.json
+
+[0 local v2 build]
+  OK   percolator.so: 113544 B sha256 8187a20723694156… == the pinned d8dee78 build (abi.ts LEAN_CODE)
+  OK   oracle_adapter.so: 25152 B sha256 842cdd3f4dfe9a68… == the pinned d8dee78 build (abi.ts LEAN_CODE)
+  OK   reward_module.so: 38256 B sha256 2f7ec17b9e492b56… == the pinned d8dee78 build (abi.ts LEAN_CODE)
+  OK   insurance_module.so: 28056 B sha256 2281aecb52b3ed9a… == the pinned d8dee78 build (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher.so: 35472 B sha256 f162fcf65b097ad8… == the pinned d8dee78 build (abi.ts LEAN_CODE)
+  OK   percolator_vault.so: 63688 B sha256 c80adf988d004466… == the pinned d8dee78 build (abi.ts LEAN_CODE)
+
+[parameters]
+  OK   CreateMarket params pass the v2 checks: IM 500 MM 250 liqFee 50 tradeFee 2 maxMove 5 bps, minMm 1000000, 100% of the trade fee -> the reward pot (rewardRecipient set), funding ON: cap 5 bps / 8 h (Market.fundingCfg), adapter fundingBpsPerStep 1 — each crank that moves the mark inside the clamp pays min(mark x 1 bps, cap rate x slots since the last update, clamp budget left) in the direction of its price step
+  OK   bands at maxMove 5: CORE opening band IM - MM = 250 bps (bilateral / limit fills, error 130 beyond); OracleAmm band = 250 bps (what the core hands the matcher; 604 beyond for mode 0 / 4 fills; a taker's mode-1 close is unbanded). AMM profile "tight": quote offset = mark lag + Pyth conf + edge, edge 5 bps at rest .. 15 bps worst case -> with a conf of 5 bps opens tolerate a mark lag of 240 bps at rest and 230 bps in the worst case (required: worst edge + 7 bps of conf inside the band)
+  NOTE censorship / keeper windows at maxMove 5 (top mark speed 2 bps per slot): a leg AT maintenance margin (250 bps of equity) needs >= 99 slots (~40 s) of unanswered maximum adverse moves before bad debt; the program's creation rule guarantees only 5 moves (9 slots). The liquidator must RefreshLeg losing legs inside that window (FIREWALL_REFRESH_BPS, d6d9c11 "Change 4")
+  NOTE funding: ON: cap 5 bps / 8 h (Market.fundingCfg), adapter fundingBpsPerStep 1 — each crank that moves the mark inside the clamp pays min(mark x 1 bps, cap rate x slots since the last update, clamp budget left) in the direction of its price step. Cap in money: at most 15 bps of notional per day between the sides — a leg of the cross position ($950.000000 notional per leg) moves at most $1.425000 a day between OUR two portfolios; the OracleAmm LP with the cross position's opposite inventory (~$1900.000000 notional over both markets) pays or receives at most $2.850000 a day. The sign of each crank's funding is the direction of its price step, and the crank is permissionless: a holder of one side that cranks only when the feed is on its side of the mark collects up to that rate. Price move + funding of one update stay inside the maxMove clamp
+  OK   funding cap 5 bps / 8 h <= 10: steering the sign by crank timing against the OracleAmm LP at its caps yields at most $2.850000 a day
+  OK   a funding cap above 1000 bps / 8 h would be rejected (the only fundingCfg rule left)
+  OK   CreateMarket WITHOUT a rewardRecipient would be rejected (tradeFeeBps > 0): the reward cfg is wired at birth
+
+[1 programs -> NEW ids]
+  deploying percolator.so -> 4KSSNLuBn63GAKQtamaFrFmc3hjYTu42xdisZzoAu8Sj …
+    Program Id: 4KSSNLuBn63GAKQtamaFrFmc3hjYTu42xdisZzoAu8Sj
+    Signature: 4vyfbN6JTzUsh7cqRpXdyGC3ZrBzZWieE1drHpCiQxMRQpwc59KJTvaxh3po15pjp9dHnmzpL9Rik6ZHXSs25tfK
+  OK   percolator 4KSSNLuBn63GAKQtamaFrFmc3hjYTu42xdisZzoAu8Sj: on-chain code sha256 8187a20723694156… == d8dee78 build (113544 B; program data holds 113544 B of code space), upgrade authority = funder
+  deploying oracle_adapter.so -> 4ezxx6fSa3bXNETb9HrfnRgyqFZFDW7GAoYgSTrbvWGS …
+    Program Id: 4ezxx6fSa3bXNETb9HrfnRgyqFZFDW7GAoYgSTrbvWGS
+    Signature: 4iWiPFhazxcrBTwZ1GtwTsMxLA7XSBQTQMPpjxa337HVgFYD3nM5WTmP6ztJFmqWZGDnoCai68Q45fBQLuR3K6J4
+  OK   oracle_adapter 4ezxx6fSa3bXNETb9HrfnRgyqFZFDW7GAoYgSTrbvWGS: on-chain code sha256 842cdd3f4dfe9a68… == d8dee78 build (25152 B; program data holds 25152 B of code space), upgrade authority = funder
+  deploying reward_module.so -> 2wEJWsdceAU7bCoMrEKhC9nwfELE2vwrr4yWFQHPG5na …
+    Program Id: 2wEJWsdceAU7bCoMrEKhC9nwfELE2vwrr4yWFQHPG5na
+    Signature: 5BeRxkWLRSNSuXSnWo7Mj1DDhfU4afzKu7ETjBA51AjcyHcVHutZJuRVuyjuABEbQhMXebCDXE85kYpRq1GNCY29
+  OK   reward_module 2wEJWsdceAU7bCoMrEKhC9nwfELE2vwrr4yWFQHPG5na: on-chain code sha256 2f7ec17b9e492b56… == d8dee78 build (38256 B; program data holds 38256 B of code space), upgrade authority = funder
+  deploying insurance_module.so -> BFGmqjPXXPz1oAp8MLHpRaGBXgt8N454XD7FbeXd3KHG …
+    Program Id: BFGmqjPXXPz1oAp8MLHpRaGBXgt8N454XD7FbeXd3KHG
+    Signature: 53FP3vN6KzW7SoMHVMKbtah3ecFp8NqkPWfvz9pNdhdoCR7okbx3XHZhPpP2AqbGEFG7nXRXT8xSwGvpQWCtKFQt
+  OK   insurance_module BFGmqjPXXPz1oAp8MLHpRaGBXgt8N454XD7FbeXd3KHG: on-chain code sha256 2281aecb52b3ed9a… == d8dee78 build (28056 B; program data holds 28056 B of code space), upgrade authority = funder
+  deploying oracle_amm_matcher.so -> 9Q1mqQHZR1iGupfDow8dMPr32HKPvFzAnosMNUfMHNHM …
+    Program Id: 9Q1mqQHZR1iGupfDow8dMPr32HKPvFzAnosMNUfMHNHM
+    Signature: 5m3viRpSUefXHXKY54ojA1KXKoZXwReArWv9NGnEt5UZBawqg5EZvbMYCWXFiBgMy1Wn7aWizFrNL6EK6qHdXb4a
+  OK   oracle_amm_matcher 9Q1mqQHZR1iGupfDow8dMPr32HKPvFzAnosMNUfMHNHM: on-chain code sha256 f162fcf65b097ad8… == d8dee78 build (35472 B; program data holds 35472 B of code space), upgrade authority = funder
+  deploying percolator_vault.so -> 9HWCZqHFyoLDgi42w7crpTva7pLRdAqyWfFkD9JofzkD …
+    Program Id: 9HWCZqHFyoLDgi42w7crpTva7pLRdAqyWfFkD9JofzkD
+    Signature: 4XNPSoT9qET84e8B95TVUmj7rCG5VM99K7Se9XWQM7dSJgjLZshxrudsKbKkQjfRXQss4oAgzW8euXjgTZg6UR4R
+  OK   percolator_vault 9HWCZqHFyoLDgi42w7crpTva7pLRdAqyWfFkD9JofzkD: on-chain code sha256 c80adf988d004466… == d8dee78 build (63688 B; program data holds 63688 B of code space), upgrade authority = funder
+  NOTE TRUST: the program upgrade authority 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn is KEPT on all 6 programs (percolator, oracle_adapter, reward_module, insurance_module, oracle_amm_matcher, percolator_vault) — one key that can replace program code. Check: `solana program show <program id>` (Authority = this key) and sha256 of the ProgramData code == the pinned d8dee78 hashes (abi.ts LEAN_CODE). No other admin role exists: DEX adminless, market oracleAuth = adapter PDA, adapter cfg self-signed (no admin), insuranceAuth = module pool PDA, bufferAuth the funder wallet (BUFFER_AUTH=wallet!), rewardRecipient = reward-module PDA, OracleAmm ctx ownerless
+
+[2 quote mint, DEX]
+  devnet test USDC mint BMMoKqactmRuwa2irHgRsaGeEPDSNuPZFfYQNXZWt9GY (6 decimals, no freeze authority)
+    tx initDex: 38NtxKoADXWjevzfFRrHzRYexCPEjA36hqRMfWgaN6iEAakgPhEFBwgoZnUka4XP3t1GbU49BprQCgviHVAqqYGe
+  OK   DEX 3XLNJHRhH88PcKujU7ehPYiDeQDu4zPtukqi2uYikuEk: 136 B, adminless, quote mint BMMoKqactmRuwa2irHgRsaGeEPDSNuPZFfYQNXZWt9GY
+
+[3 markets (oracleAuth = Pyth adapter PDA from birth) + reward cfgs]
+    tx BTC.market+adapter: JbXrhMMQbtAH9JpEhd9MaNS1VDSMJUsvN4w1HMMxqpgQ1pZcjS1DcipkTaeAsgoCp3MzGzhuAaxNsG6jKg3BFVp
+    tx BTC.insurance: 4qKPzWH1ySvK44SZ54HfZX9W3qRGqnLxbeTpo44CkoQfyfSU4nT3UDas4DF21T4LCxmET6mQP4ZZYcWHJUJr1mNk
+    tx BTC.buffer: 5WbsFA17v7Ac2SDCvmWrkPeWHJ9wGMj4vRydQPQKVfGbRkvi98L2GgXQYb6Z7LHDRuPZWSsgchMKrbP5FRmpUJJU
+    tx BTC.reward-token-accounts: 2zWzCNo5SN6udFybsc5g7tCEf6aaXG4uop2woHfexAFyqpV16f3wnQE19nfLo22qL7dUNrJfGbrmEotXac1P9szp
+    tx BTC.reward-cfg: 3zwb1gLMcPdeNb5TvH83Usz93gxvo82eNDsXP2qzJPjNpn8of15nSDUSqmRK4h7CcbV3mFhkvw2XLKubHJuqWjbW
+    BTC first real-Pyth crank: mark $50000.000000 (feed $50000.000000)
+    tx ETH.market+adapter: 4HN93heAsQjyZsz9BBbjznpa1qfzhrmFgdZmADH9rvpC6GdT55YR2P7v5buvBA5yzcJV6F7WxYKPxaRsXohXPcQL
+    tx ETH.insurance: 5mfFXgdie3YkPQ7ma9BsiDUmwfc3gmqDZotskSAzknPijC9ypTeNfBQAURncC45B6raCbS8EXeJH8esq4aEA1bDH
+    tx ETH.buffer: 5RLT4aZxJbbYshe4Ru1RhuvQkYwrnLLUnaPdhJkaF4ibM4Ji1ZZiS3scbvRHjipSbtht5ATBgYXFBgQ2jbmwTAng
+    tx ETH.reward-token-accounts: 63unrWUdii3MhvJGjhaRpa79g1NBm5UoPSUcgZvQUA1uqBGkJuQuPmBck9RV4q3jNKehwg3xJz4XJLff8K1U5Xj4
+    tx ETH.reward-cfg: 64rhQZFVrtY9pAWFUP6Za7raVwhFQxxxte135WWmyFYpQSW59zukcVMftEjyLgJFVcmXMim9wPhRTK49vStGet3H
+    ETH first real-Pyth crank: mark $1500.000000 (feed $1500.000000)
+
+[4 ownerless Pyth-fed OracleAmm ctx + LP | 5 prize portfolios and insurance]
+  NOTE AMM entry cap (609): the cross leaves the LP with ~$94.999975 of initial margin against the $110.000000 it may carry when a fill adds inventory (a tenth of its $1100.000000) = 86 % used; $300.000500 of notional is left for other takers (the canary). Fills that REDUCE its inventory — closes, the liquidator unloading a leg of this cross — are never capped
+    tx amm.ctx: 4D66AxGZa6asJiEKwYaM3XTDqDJWkXnTkpTafj2f1xY9jTUUdbsXq7gGDt3m161ZE16kYKyJBJ5xJfr2GqYWxb9f
+    tx vault.init+bind: 2ttucj5zdVYZJHqzzW5evAo56Ge7kJkf4j5MYmkDZMtBawg5fJxqRMhNzBRzsBDATwhuWbrHZ73tbkLto7AdRGfk
+    tx pfl.userCross: 61RmMrPjLaaPKSL6JaDGeagZWLRbB9SSY9fBJkzRFvvVtp1rurtcynVqUtGQeNFzbduNfDxcyB1731WnNypWmpX9
+    tx vault.deposit-probe: 4sn73FuF5VACnHQvnNT3G5k9rFK4ZsM1ufjwXhdL3Y4yPdeTD4iVDqQigNCrDw5eAXQUrQKosCcc5UjASzqfHvNy
+    tx vault.probe-fill.0: 4rdYtsrVXmb2enACv9iKW471CYXBMdTamRysQcCbESzvhB5r6nyZZuF3z4boAXjuVbWdY2MFL4zdxnk7MhJLtT3h
+    vault probe: $20.000000 deposited, the cross bought 200 BTC units from the vault's ctx (4rdYtsrVXmb2enACv9iKW471CYXBMdTamRysQcCbESzvhB5r6nyZZuF3z4boAXjuVbWdY2MFL4zdxnk7MhJLtT3h): the bind quotes
+    tx vault.deposit: 2Bmz8p57YCDotUyS5QjHeAB3QFuKJES6ALhr5DpwPPW9K9HjGddGHJ7N2NVU41Dd3YQiKczsm62grV4Mx1AYsU78
+    vault funded: $1100.000000 in all on receipt AeTW6ivVNepqauKvCzn1D8Sd5x6Usg4zX1URhpFuDVam = 1099621024 of 1099622024 shares (1000 dead)
+    tx BTC.open-cross.200: 3Jo2KKbpkKdjSLwaim9AJWWm6LZKhwFkL4SrcH9wCnZq6gXoL5A4UJ73GsdceRCSwcjDh6F17SLegrq6pcLBmo53
+    tx ETH.open-cross.0: 56gGAG9k3zPTY9Dn84msw3wU25WRZxU8WUqxTribRjtyCLAAFCFyG1T6e5Cc6C436wtmS5Dc4n1n4CHWi1M6yAD1
+    tx BTC.open-cross.3185: 4WNQydj3B2UrqAGBbvF1uwuTgbrJ1vWEjxUznhRqEUL5vzZp5AAzJUqLgYxqarsGT7dqyuFguxKgC2StvAU6FSe3
+    tx ETH.open-cross.99523: 5YxGN6Y547jxrLdHCnXmWBJ23QfwMsucU1d6GJCcaQ5EFtVmQbY5LoNcs9DgwvJg6YDUPgvE2sdqphpXtbSK5XQu
+    tx BTC.open-cross.6170: 3ykCfKYNpzGfcgC1gJoKySnp89QRpUm8d1Y4Why1q6heTr4y5c6LJLSgV8icS1ah5FoqtDe42Z15d1qS5tgvD88m
+    tx ETH.open-cross.199046: 5HjhZi9CJfYk2LWUQ7Pvv7tJcGJNvJ8A6aixxVLsJKVrmC8Fy8xgFMVsepizaSShNg3MhTc5BPL5ccyRVAomoJ4E
+    tx BTC.open-cross.9155: 5tzeeRRwzMUPfpXdtg1Kkb5cdMK4nQLTZrhyE8oV2ibq46YLkTvCqfgoBzLryQLRVcgKZEEev7n88EX3ExnrnEtq
+    tx ETH.open-cross.298569: x7ucHN8bc4DtSUfpb4PiH7E9ECu56DMpc7acVvPc5GvJp8k7H9F8i5ucXbXzmf6V7M4k4SQ5qgNSDWzKVLKuEmU
+    tx BTC.open-cross.12140: TTpeJQut1v4RCANAkfsyq98W3QK2UFpKTfhagYyt6g6hkGc11XkGvQJ7Nxn79M1expy1KQifcP5kY91GQXURray
+    tx ETH.open-cross.398092: 22ktZMTobKK9zzHJrxkn5J1esHi1hr9Ugo2t3nzxrtmiZypsPyrkJuNaXpoy2Rq1GYp3Fqq7AjdUtonU1BDaFMgZ
+    tx BTC.open-cross.15125: 4fMcPsKtkbDeMnzUV2VLAZSDh7GXKRw6PeowzRc2gTgzMu6xVMMYk2VkeU6eTPTwLPi7UX2K5XH4RJdrkqpzXB7h
+    tx ETH.open-cross.497615: 21ZTSVoAtaLNCZhHDqENiuZ5BWPChNEJeKmtxG3oRakyvnve9j27WzD6p5zCTt6SP7Er68piUD78Yf91wemBJ6i8
+    tx BTC.open-cross.18110: 42GuD48V2atEsvdiyj2djErV4viabhNgbnAoD1UM2XDfPn4EJkepM7VZFrvcxy1WgNPMo7eSQN78gfodM9gL2qjD
+    tx ETH.open-cross.597138: BzunRrRYwbkgsHVAU8UbfA1xYxJeXJUAMC4QFqeZ3sreawtug9tBdE2biCy2zhHfEXepr8iD4yFfLdwqxUUWXXt
+    cross portfolio $100.000000: LONG 19000 BTC = $950.000000 [target] + SHORT 633333 ETH = $949.999500 [target] against the OracleAmm = 18.99x (asked 19.00x; IM 500 / MM 250); caps BTC maxInv 20900 / maxFill 2985, ETH maxInv 696666 / maxFill 99523, maxUtil 20000 bps. LIQUIDATABLE after BTC -5.67% alone | ETH +5.40% alone | both 2.77% each; BANKRUPT after BTC -10.53% | ETH +10.53% | both 5.27%. AMM LP $1100.000000 short BTC + long ETH at 1.72x: liquidatable after ETH never (not even at -100%) | BTC +108.09% | both 55.40%; bankrupt after ETH never (not even at -100%) | BTC +115.79% | both 57.90%
+
+[6 liquidator: ONE shared takeover portfolio, used in slices (mode 1 is the ONLY liquidation of a solvent leg)]
+    tx pfl.liquidator.shared: 22cu6Qsf6mTxKynADpsRho6sy6gtK8pJS1zrojKAPdNmvq6vUfMe5rt5ACuJiS6scwG7X7k7w6xZruiG1yysE8ym
+    tx liquidator.fund-sol: 5kNrruTzC63uz7Wf9KVh1uAzREzGfECwVweczVhyj3Lcbgbp2oARNDA8eoh9yRnQXXNFvVJHmmeUVLfpoeRQe4YQ
+
+[7 verify]
+  OK   BTC market 9eT7zCFXmXZWbBrg3s7NT9KJHQWeYH1V85JHonYJdqH8 id 1: 464 B, oracleAuth = Pyth adapter PDA, minMm 1000000, maxFrontBps 5000 (insFronted 0), insuranceAuth H15qyCXv3faMbHqnHijAYywnArNuXhrufRxHxra3Ls3N [module], rewardRecipient = its reward-module auth PDA (100% of the fee), funding cap 5bps/8h, mark $50000.000000
+  OK   BTC adapter cfg AxzvfjDeV29sDo9rsL43tYgba3WyhVUMGimWX5cgA1r5: 312 B, Pyth feed id pinned, bound to the market
+  OK   BTC reward cfg DHMM9uopXVg1LcCE9pGCuyiMzYewAWwXUnhQ39frDtP4: bound to the v2 market / dex / program
+  OK   BTC insurance $200.000000 + fronted $0.000000 (no bad debt paid; no core shares; withdrawable by insuranceAuth only)
+  OK   BTC buffer $20.000000 (bufferAuth D5DZUFmazYejscTk39BCTJhnazY1AcgweJP55AM8abk6 [module]; no bad debt paid; fronted $0.000000 / repaid $0.000000: fronting a backed gain once positions exist is the feature)
+  OK   BTC InsuranceModule pool H15qyCXv3faMbHqnHijAYywnArNuXhrufRxHxra3Ls3N: 168 B owned by the module (2060160 lamports), == Market.insuranceAuth, bound to the market / dex / program / mint, cooldown 0 slots, withdraw delay 300 slots; totalShares 200000000, our 136 B receipt 6XNgDznyPr4U7CwUj9c9W2VyvwoXYgAyQEJ7wX5yHWW2 holds 199999000, nothing queued (dead shares 1000)
+  OK   ETH market HyQnTxCGctopSrjxumLZv55VZS399pDEN7j5PWYNJcgc id 2: 464 B, oracleAuth = Pyth adapter PDA, minMm 1000000, maxFrontBps 5000 (insFronted 0), insuranceAuth J8tavsvc9Ps5KSu2UCkRXxdKkqgE1Cn7FZ88BqKW71Ui [module], rewardRecipient = its reward-module auth PDA (100% of the fee), funding cap 5bps/8h, mark $1500.000000
+  OK   ETH adapter cfg 6yUSY3jw64GqxzcMAoeamb46XXdxXAt9fh926AnDPpcY: 312 B, Pyth feed id pinned, bound to the market
+  OK   ETH reward cfg 2ZRDp9eem2tnHLhX3ZDdrf6QkbH7MtNyS3SXAj7yxqFo: bound to the v2 market / dex / program
+  OK   ETH insurance $200.000000 + fronted $0.000000 (no bad debt paid; no core shares; withdrawable by insuranceAuth only)
+  OK   ETH buffer $20.000000 (bufferAuth 3ejA7Nm67fK3QWbpgqDoXpxfu1tSffLHddQJWWjScGPd [module]; no bad debt paid; fronted $0.000000 / repaid $0.000000: fronting a backed gain once positions exist is the feature)
+  OK   ETH InsuranceModule pool J8tavsvc9Ps5KSu2UCkRXxdKkqgE1Cn7FZ88BqKW71Ui: 168 B owned by the module (2060160 lamports), == Market.insuranceAuth, bound to the market / dex / program / mint, cooldown 0 slots, withdraw delay 300 slots; totalShares 200000000, our 136 B receipt 3tRRcudMS4aiFP93CoX9Sf96Buwgm1NQRULzAso3ZHf2 holds 199999000, nothing queued (dead shares 1000)
+  OK   OracleAmm ctx AHC34gertFjcQ9R1rzez2AckcTbaaXV6k5HZfnmba9u7: 1856 B, ownerless, Pyth-fed, pinned to the program and the Dex, the vault's portfolio bound
+  OK   OracleAmm ctx: LP portfolio pinned at @80 = 2U699DH66xD1soJdW8aTbknnT7ybhrm7vvFKaPRvVYcx == our LP 2U699DH66xD1soJdW8aTbknnT7ybhrm7vvFKaPRvVYcx (the matcher quotes for this portfolio only)
+  OK   BTC funding: Market.fundingCfg 21474836480 (cap 5 bps / 8 h), adapter fundingBpsPerStep 1 — ON
+  OK   ETH funding: Market.fundingCfg 21474836480 (cap 5 bps / 8 h), adapter fundingBpsPerStep 1 — ON
+  OK   PercolatorVault FWJVKxQyEfSUnZmfXvG3GuFK8VSvNaqzhnKABFHx3Y1P: adminless, its PDA BEVarNsbryctPACU2KGd7Zr71MovfS9Rj1EdY15dMV9r owns the LP portfolio 2U699DH66xD1soJdW8aTbknnT7ybhrm7vvFKaPRvVYcx, lockup 150 slots, withdraw delay 300 slots, no deposit cap; totalShares 1099622024, our receipt AeTW6ivVNepqauKvCzn1D8Sd5x6Usg4zX1URhpFuDVam holds 1099621024 (dead shares 1000)
+  OK   prize cross KoqWUuAmZYZgkeWtwNWAAvfyBGmgw4sfYg1SA2RjCGr $97.671382 [long 19000 m1, short 633333 m2] + AMM LP 2U699DH66xD1soJdW8aTbknnT7ybhrm7vvFKaPRvVYcx $1101.568616 [short 19000 m1, long 633333 m2] (+ the markets' pots $0.000000) >= 6 x $200.000000 less 1%
+  OK   cross layout: the cross portfolio holds long 19000 BTC + short 633333 ETH in ONE portfolio and the AMM LP the opposite inventory on both markets (18.99x)
+  OK   V == SPL == C + I + R + F + B @slot 195 V=$1685.000000 SPL=$1685.000000 C=$1244.239998 I=$400.000000 R=$0.000000 Rew=$0.760002 B=$40.000000
+
+V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/custody-v5-find-red-noopencanon/manifest.json

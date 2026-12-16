@@ -1,0 +1,2 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[07:15:09 +0s] LAUNCHER E2E (lf10-f6-red-noactceiling) FAILED: missing /Users/khubair/leanmig/companions/build/launcher10_noactceiling.so

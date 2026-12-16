@@ -1,0 +1,6 @@
+btranche FINDINGS-3 e2e (ABI 4): RPC http://127.0.0.1:19810 tranche GuvFKphwerNgV3ZN9j6XK8jVYt871mHKLHu5XeEpVBcf fake launcher 2UsaEmjMbkoXFMqSDeuCSYqKBhUXgzLToMHrMtYgzBP1 fake IM 4pQtrW41jMovQaryxvDZxNkRA4tWQMnVNUw11JNkXBWe
+FAIL r1-3.newcomer-cannot-capture-restoration: senior deficit 39.000436 open, cushion jv 100.000000; erin deposits 10: LANDED (want exactly 1081); erin's gain from the restoration 5.605717
+
+families: r1-3: 0/1 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 4): 0 ok / 1 failed

@@ -1,0 +1,16 @@
+=================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=================================================================================
+fringe evoke resemble situate magnet timber earth bright script slow text correct
+=================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=================================================================================
+solana program close J26Yo6r4RTZLafbrVScSRaWQwMriePn5D9gkpT2nzirf
+=================================================================================
+Program Id: GXM2NcTf6hCi3crpM6n1wz3g4kdvMUC37vxByPJ5UfHc
+
+Signature: 4H8gKPj7dgYfrMTcmWvMzFHxhkw5sWqnNyiBoRPnQB7K3xijV2axQRajdyE8Y4LT9K9DMidGZG8BkLg33pe8zzN4
+

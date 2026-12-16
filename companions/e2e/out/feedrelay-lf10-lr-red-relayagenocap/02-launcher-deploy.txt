@@ -1,0 +1,16 @@
+=====================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=====================================================================
+bundle bomb make egg category axis rally together win essay fish base
+=====================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=====================================================================
+solana program close Bx83mna1sVP9ZWXiLSiQqnuDLYQ64F61z6Rqz4umh6NE
+=====================================================================
+Program Id: 2w2ZJ1WqqX7gP4pjhQ7myUnB455ZqCfp7tYFviM3MXz7
+
+Signature: 5Dq6hpogPycpjFZwytDwQGUAVgXwqTJZZmUQmhM1PNNUDxbMt9y5KMSaLkPMqaXXqKsnqCyBFyyTkjeydhNxVHfw
+

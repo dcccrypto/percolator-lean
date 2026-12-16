@@ -1,0 +1,48 @@
+✔ [268/269] Built Companions.Variants.CustWrapAdd (1.7s)
+Build completed successfully (269 jobs).
+[lean-svm] Compiled Companions.Variants.CustWrapAdd.entrypoint (sBPF v3)
+  instructions : 6519 (helpers: 55)
+  .text size   : 52152 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2024 bytes (spills: 228)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 52488 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 234 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 52488 B, 0 unverified peephole rewrites)
+  output       : build/custody_wrapadd.so
+9e7b575ab641141f20795fb83d31f341f0cc2dd6f974ecdd15c2c54fd50a2399  build/custody_wrapadd.so
+   52488
+✔ [268/269] Built Companions.Variants.CustLoop7 (1.7s)
+Build completed successfully (269 jobs).
+[lean-svm] Compiled Companions.Variants.CustLoop7.entrypoint (sBPF v3)
+  instructions : 6524 (helpers: 55)
+  .text size   : 52192 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2024 bytes (spills: 228)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 52528 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 234 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 52528 B, 0 unverified peephole rewrites)
+  output       : build/custody_loop7.so
+698591b68bcf75aa9251b5d061e97cb3bcb1991477fac05ee52bd08522a87efc  build/custody_loop7.so
+   52528
+✔ [268/269] Built Companions.Variants.CustCursorAll (1.7s)
+Build completed successfully (269 jobs).
+[lean-svm] Compiled Companions.Variants.CustCursorAll.entrypoint (sBPF v3)
+  instructions : 6514 (helpers: 55)
+  .text size   : 52112 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2024 bytes (spills: 227)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 52448 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 235 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 52448 B, 0 unverified peephole rewrites)
+  output       : build/custody_cursorall.so
+901b538a20eac08cc60bbe6121dfab5b4f8257ca429dcb8f2a20d9130fb55b93  build/custody_cursorall.so
+   52448

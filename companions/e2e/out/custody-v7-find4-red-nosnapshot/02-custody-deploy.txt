@@ -1,0 +1,16 @@
+=====================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=====================================================================
+art build west two grid will blind melody negative gravity donor grab
+=====================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=====================================================================
+solana program close 7fz1KCPgVKfKjr8ibrWYasTHUhvxANqsbJdY9JrKtYgV
+=====================================================================
+Program Id: EpTufJd4Q5nK4nxoQMixBZ1SBzaT2CMmhk1JG1qskpZK
+
+Signature: XSJuTLej51p5DfqncWruZTK4ANsgNYeECiKZFhCzkmR9FuBnV4T5bXZzxRDeJuJZKHiNKT8u2G2HaPERNNMc3tU
+

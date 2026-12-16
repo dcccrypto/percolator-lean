@@ -1,0 +1,16 @@
+======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+======================================================================
+ring outer leisure scatter all dove rival ball race track useful price
+======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+======================================================================
+solana program close 9hVNa92GGVnZb4gvk6hPaFfYMYDrsQbuyNyVTdT4nCnb
+======================================================================
+Program Id: 8QqtkdmBQAbC31chBKyxPySSUHgctXCQ6zmHnNRe6HPm
+
+Signature: 5Gr6AYEz9kZn4QYntC7vkujBa8Dn6f822SfxqHgsFYGbzR1neHmCwcA6FXykNTRbgdB6HD1ncGrCX1y1PAHYkQgL
+

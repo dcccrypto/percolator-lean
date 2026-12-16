@@ -1,0 +1,433 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "PROP.s101.toggle.1",
+   "ok": true,
+   "detail": "D junior request 84390000 (ok) -> move 10.970000 -> cancel refused 1108: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D -0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s101.toggle.2",
+   "ok": true,
+   "detail": "D junior request 10088000 (ok) -> move 11.079700 -> cancel refused 1108: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s101.toggle.3",
+   "ok": true,
+   "detail": "D senior request 21417664 (ok) -> move -52.656533 -> cancel ok: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s101.toggle.4",
+   "ok": true,
+   "detail": "C senior request 33010150 (ok) -> move -70.044518 -> cancel ok: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s101.toggle.5",
+   "ok": true,
+   "detail": "D senior request 1375303 (ok) -> move 64.903973 -> cancel ok: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s101.v6d.batch-closes",
+   "ok": true,
+   "detail": "end of sequence: no batch open; batchActive 0"
+  },
+  {
+   "id": "PROP.s101.ledger",
+   "ok": true,
+   "detail": "receipt shares 1247855655 > ticket PV shares 0; recorded 1247855655/0; ledger invariants hold"
+  },
+  {
+   "id": "PROP.seq101",
+   "ok": true,
+   "detail": "seed 101: 80 checked steps, 0 deviating from the oracle; landed {\"deposit\":11,\"request\":11,\"gain\":14,\"launch\":5,\"complete\":9,\"close\":5,\"loss\":9,\"materialize\":1,\"cancel\":3} refused {\"cancel\":4,\"request\":3,\"deposit\":5}"
+  },
+  {
+   "id": "PROP.seq101.forfeit",
+   "ok": true,
+   "detail": "completions with a PV forfeit: 6, >= 1 USDC: 2, max 3.403966 USDC (forfeit cycles, random or forced: 2); every completion moved no holder beyond N"
+  },
+  {
+   "id": "PROP.seq101.toggles",
+   "ok": true,
+   "detail": "5 request -> move -> cancel toggles, 0 differing from the control"
+  },
+  {
+   "id": "PROP.s102.toggle.1",
+   "ok": true,
+   "detail": "A junior request 150345141 (1007) -> move -2.517450 -> no ticket: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s102.v6d.batch-closes",
+   "ok": true,
+   "detail": "end of sequence: closed; batchActive 0"
+  },
+  {
+   "id": "PROP.s102.ledger",
+   "ok": true,
+   "detail": "receipt shares 164091193 > ticket PV shares 0; recorded 164091193/0; ledger invariants hold"
+  },
+  {
+   "id": "PROP.seq102",
+   "ok": true,
+   "detail": "seed 102: 81 checked steps, 0 deviating from the oracle; landed {\"deposit\":6,\"request\":15,\"gain\":12,\"launch\":5,\"complete\":14,\"close\":5,\"loss\":8,\"materialize\":4} refused {\"request\":1,\"deposit\":11}"
+  },
+  {
+   "id": "PROP.seq102.forfeit",
+   "ok": true,
+   "detail": "completions with a PV forfeit: 8, >= 1 USDC: 7, max 15.239023 USDC (forfeit cycles, random or forced: 4); every completion moved no holder beyond N"
+  },
+  {
+   "id": "PROP.seq102.toggles",
+   "ok": true,
+   "detail": "1 request -> move -> cancel toggles, 0 differing from the control"
+  },
+  {
+   "id": "PROP.s103.toggle.1",
+   "ok": true,
+   "detail": "A senior request 10139164 (ok) -> move 18.879060 -> cancel ok: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s103.toggle.2",
+   "ok": true,
+   "detail": "A senior request 13916499 (ok) -> move -3.502065 -> cancel ok: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s103.toggle.3",
+   "ok": true,
+   "detail": "C senior request 1695030 (ok) -> move 24.269315 -> cancel ok: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s103.toggle.4",
+   "ok": true,
+   "detail": "A junior request 64490510 (1007) -> move 22.115975 -> no ticket: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s103.v6d.batch-closes",
+   "ok": true,
+   "detail": "end of sequence: closed; batchActive 0"
+  },
+  {
+   "id": "PROP.s103.ledger",
+   "ok": true,
+   "detail": "receipt shares 739034881 > ticket PV shares 0; recorded 739034881/0; ledger invariants hold"
+  },
+  {
+   "id": "PROP.seq103",
+   "ok": true,
+   "detail": "seed 103: 81 checked steps, 0 deviating from the oracle; landed {\"deposit\":9,\"request\":15,\"gain\":16,\"launch\":5,\"complete\":8,\"close\":5,\"loss\":9,\"materialize\":2,\"cancel\":4} refused {\"request\":3,\"deposit\":5}"
+  },
+  {
+   "id": "PROP.seq103.forfeit",
+   "ok": true,
+   "detail": "completions with a PV forfeit: 8, >= 1 USDC: 5, max 24.143960 USDC (forfeit cycles, random or forced: 2); every completion moved no holder beyond N"
+  },
+  {
+   "id": "PROP.seq103.toggles",
+   "ok": true,
+   "detail": "4 request -> move -> cancel toggles, 0 differing from the control"
+  },
+  {
+   "id": "PROP.s104.toggle.1",
+   "ok": true,
+   "detail": "A junior request 4750177 (1007) -> move -1.332171 -> no ticket: value - control (world without the toggle) A 0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s104.toggle.2",
+   "ok": true,
+   "detail": "A junior request 3187236 (ok) -> move 7.535437 -> cancel refused 1108: value - control (world without the toggle) A -0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s104.toggle.3",
+   "ok": true,
+   "detail": "A junior request 241538 (ok) -> move 2.158892 -> cancel refused 1108: value - control (world without the toggle) A -0.000000 B 0.000000 C 0.000000 D 0.000000 (N_MKT 0.000001)"
+  },
+  {
+   "id": "PROP.s104.v6d.batch-closes",
+   "ok": true,
+   "detail": "end of sequence: no batch open; batchActive 0"
+  },
+  {
+   "id": "PROP.s104.ledger",
+   "ok": true,
+   "detail": "receipt shares 20883309 > ticket PV shares 0; recorded 20883309/0; ledger invariants hold"
+  },
+  {
+   "id": "PROP.seq104",
+   "ok": true,
+   "detail": "seed 104: 85 checked steps, 0 deviating from the oracle; landed {\"deposit\":3,\"request\":20,\"gain\":11,\"launch\":4,\"complete\":13,\"close\":4,\"loss\":4,\"materialize\":5,\"sync\":1} refused {\"cancel\":6,\"request\":3,\"deposit\":10,\"close\":1}"
+  },
+  {
+   "id": "PROP.seq104.forfeit",
+   "ok": true,
+   "detail": "completions with a PV forfeit: 12, >= 1 USDC: 8, max 29.733747 USDC (forfeit cycles, random or forced: 3); every completion moved no holder beyond N"
+  },
+  {
+   "id": "PROP.seq104.toggles",
+   "ok": true,
+   "detail": "3 request -> move -> cancel toggles, 0 differing from the control"
+  },
+  {
+   "id": "PROP.coverage",
+   "ok": true,
+   "detail": "landed {\"deposit\":29,\"request\":61,\"gain\":53,\"launch\":19,\"complete\":44,\"close\":19,\"loss\":30,\"materialize\":12,\"cancel\":7,\"sync\":1} refused {\"cancel\":10,\"request\":10,\"deposit\":31,\"close\":1}"
+  },
+  {
+   "id": "PROP.v6c.expiry-close-transfer-zero",
+   "ok": true,
+   "detail": "CloseBatch moved ticket value up 0 times, max 0.000000 USDC (bound 1 atom: no forfeit is handed back at expiry); CloseBatch refused 1115 1 times"
+  },
+  {
+   "id": "PROP.v6c.coverage",
+   "ok": true,
+   "detail": "partial junior launches (fill/group) 214746278/279998600, 341617842/375740127, 62557426/92651116; close refused 1115 then settled by strangers: 1; stranger partial completions: 5"
+  },
+  {
+   "id": "PROP.v6d.dust-burns",
+   "ok": true,
+   "detail": "whole dust tickets burned for 0 (completeGate): 0; CloseBatch refused 1115 1 times"
+  },
+  {
+   "id": "PROP.oracle-summary",
+   "ok": true,
+   "detail": "327 checked steps; max |value - oracle| per kind (USDC) {\"deposit:first-into-empty-class\":\"0.002000\",\"deposit\":\"0.000003\",\"request\":\"0.000000\",\"gain:model\":\"0.000000\",\"cancel:refused\":\"0.000000\",\"launch\":\"0.000002\",\"complete\":\"0.000001\",\"close:model\":\"0.000000\",\"request:refused\":\"0.000000\",\"loss:model\":\"0.000000\",\"materialize\":\"0.000000\",\"cancel\":\"0.000000\",\"deposit:refused\":\"0.000000\",\"close:refused\":\"0.000000\",\"sync\":\"0.000000\"}; N max 0.000019; forfeits 34 (>= 1 USDC: 22, max 29.733747); disclosed close transfers 0 (max 0.000000); oracle sensitivity on 11 synced gains with a bump: flagged by the per-holder value check {\"dropped\":11,\"doubled\":11}, by the stored-claim check {\"dropped\":11,\"doubled\":11,\"minus1\":11,\"plus1\":11}"
+  }
+ ],
+ "failed": 0,
+ "per": {
+  "s101": {
+   "steps": 80,
+   "viol": 0,
+   "landed": {
+    "deposit": 11,
+    "request": 11,
+    "gain": 14,
+    "launch": 5,
+    "complete": 9,
+    "close": 5,
+    "loss": 9,
+    "materialize": 1,
+    "cancel": 3
+   },
+   "refused": {
+    "cancel": 4,
+    "request": 3,
+    "deposit": 5
+   },
+   "toggles": 5,
+   "forfeits": [
+    "3403966",
+    "439572",
+    "2306913",
+    "484272",
+    "487729",
+    "278655"
+   ],
+   "forced": 2,
+   "disclosed": [],
+   "jCycles": 1
+  },
+  "s102": {
+   "steps": 81,
+   "viol": 0,
+   "landed": {
+    "deposit": 6,
+    "request": 15,
+    "gain": 12,
+    "launch": 5,
+    "complete": 14,
+    "close": 5,
+    "loss": 8,
+    "materialize": 4
+   },
+   "refused": {
+    "request": 1,
+    "deposit": 11
+   },
+   "toggles": 1,
+   "forfeits": [
+    "12719978",
+    "15239023",
+    "4800403",
+    "10603182",
+    "10643826",
+    "1972868",
+    "2190989",
+    "21801"
+   ],
+   "forced": 4,
+   "disclosed": [],
+   "jCycles": 1
+  },
+  "s103": {
+   "steps": 81,
+   "viol": 0,
+   "landed": {
+    "deposit": 9,
+    "request": 15,
+    "gain": 16,
+    "launch": 5,
+    "complete": 8,
+    "close": 5,
+    "loss": 9,
+    "materialize": 2,
+    "cancel": 4
+   },
+   "refused": {
+    "request": 3,
+    "deposit": 5
+   },
+   "toggles": 4,
+   "forfeits": [
+    "24143960",
+    "2101851",
+    "6888176",
+    "7451315",
+    "73500",
+    "74130",
+    "188384",
+    "3547277"
+   ],
+   "forced": 2,
+   "disclosed": [],
+   "jCycles": 2
+  },
+  "s104": {
+   "steps": 85,
+   "viol": 0,
+   "landed": {
+    "deposit": 3,
+    "request": 20,
+    "gain": 11,
+    "launch": 4,
+    "complete": 13,
+    "close": 4,
+    "loss": 4,
+    "materialize": 5,
+    "sync": 1
+   },
+   "refused": {
+    "cancel": 6,
+    "request": 3,
+    "deposit": 10,
+    "close": 1
+   },
+   "toggles": 3,
+   "forfeits": [
+    "8039986",
+    "10062557",
+    "334211",
+    "6461121",
+    "29733747",
+    "20898683",
+    "28371789",
+    "6941928",
+    "755666",
+    "481296",
+    "3169051",
+    "489098"
+   ],
+   "forced": 3,
+   "disclosed": [],
+   "jCycles": 1
+  }
+ },
+ "stats": {
+  "ops": {
+   "deposit": 29,
+   "request": 61,
+   "gain": 53,
+   "launch": 19,
+   "complete": 44,
+   "close": 19,
+   "loss": 30,
+   "materialize": 12,
+   "cancel": 7,
+   "sync": 1
+  },
+  "refused": {
+   "cancel": 10,
+   "request": 10,
+   "deposit": 31,
+   "close": 1
+  },
+  "viol": 0,
+  "steps": 327,
+  "maxErr": {
+   "deposit:first-into-empty-class": "2000000000",
+   "deposit": "2563789",
+   "request": "1",
+   "gain:model": "0",
+   "cancel:refused": "0",
+   "launch": "1864501",
+   "complete": "922204",
+   "close:model": "0",
+   "request:refused": "0",
+   "loss:model": "0",
+   "materialize": "105933",
+   "cancel": "1",
+   "deposit:refused": "0",
+   "close:refused": "0",
+   "sync": "0"
+  },
+  "forfeits": [
+   "3403966",
+   "439572",
+   "2306913",
+   "484272",
+   "487729",
+   "278655",
+   "12719978",
+   "15239023",
+   "4800403",
+   "10603182",
+   "10643826",
+   "1972868",
+   "2190989",
+   "21801",
+   "24143960",
+   "2101851",
+   "6888176",
+   "7451315",
+   "73500",
+   "74130",
+   "188384",
+   "3547277",
+   "8039986",
+   "10062557",
+   "334211",
+   "6461121",
+   "29733747",
+   "20898683",
+   "28371789",
+   "6941928",
+   "755666",
+   "481296",
+   "3169051",
+   "489098"
+  ],
+  "disclosed": [],
+  "nMax": "19000000",
+  "violLines": [],
+  "sens": {
+   "gains": 11,
+   "byValue": {
+    "dropped": 11,
+    "doubled": 11
+   },
+   "byClaim": {
+    "dropped": 11,
+    "doubled": 11,
+    "minus1": 11,
+    "plus1": 11
+   }
+  },
+  "partialJ": [
+   "214746278/279998600",
+   "341617842/375740127",
+   "62557426/92651116"
+  ],
+  "close1115": 1,
+  "strangerPart": 5,
+  "dustBurn": 0
+ }
+}

@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+logic art mother firm fiscal deposit victory shop glance matrix style stock
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close APKzHc7odzcm3aku7VZPYSzPQw7nBBxUD4LCJzLKWZ1b
+===========================================================================
+Program Id: 81fBjs1PHHQic6E8VAq43sN6o8DnAyd2Z8Tu1VeF9u6b
+
+Signature: 5rW1LWQKYPb1pWSLNG3v3XFiQeecCwh3LcVp8jvqhbjNzqHW4SyhwsEMyjsHVV1v87Q6tv9jidxRfxgfwHBQ4pZC
+

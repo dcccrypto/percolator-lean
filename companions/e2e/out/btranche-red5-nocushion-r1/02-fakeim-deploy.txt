@@ -1,0 +1,16 @@
+==============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==============================================================================
+almost click idle tortoise creek damage pill install rubber people kitten rack
+==============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==============================================================================
+solana program close 6HoYGV9Zuqtn2T3CMCDsyCDMrMdTusV9QGjq74YmMHZP
+==============================================================================
+Program Id: 6fhuw1H1yRpwyjyZgDiEkCRDdmANNr46Sd2Ea2rTx1s5
+
+Signature: 5x4uSdB1BvXkMuRRFQQp7cPYeWKh8HsHFZ16TAdhWuMBSG1Zv5omJbgs6B6qRXeiYrKXXNto3dwUgLy5wqh7ky1C
+

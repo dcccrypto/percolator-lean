@@ -1,0 +1,16 @@
+=================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=================================================================================
+guard misery logic cloth disease country entire country priority drive sign noise
+=================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=================================================================================
+solana program close 8qyEqfJPW1HsRUAS9vHZ8F2UXTstGxozyygN4aBQnxsX
+=================================================================================
+Program Id: 4oicuR6ewXbLP35Q6aUT7FnthR7rtbjCv42aHcspaMiP
+
+Signature: 57UBB4NM565bZjbPXd2U1xSxAUSBWy1CXSyQr7sj5ajJGUh6roC8JLxQS3KAD3txwn51wCoh6CfJ6MLv3eBL2NdF
+

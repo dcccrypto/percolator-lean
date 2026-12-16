@@ -1,0 +1,17 @@
+cm_nofeecap | CUSTODY FINDINGS5 E2E (ABI v6): 16 ok / 3 failed
+    FAIL F1a.buyer-fee-payer-huge-priority-flagged: fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU:
+    FAIL F1d.buyer-priority-within-agreed-cap: buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): de
+    FAIL F1g.price-without-limit-uses-default-limit: CU price 1e9 micro-lamports and no limit (default 200k CU per
+cm_nopayerdecl | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
+    FAIL F1e.transaction-without-fee-payer-refused: an in-memory Transaction with no feePayer / blockhash (the sel
+cm_cbany | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
+    FAIL F1f.deprecated-request-units-fee-flagged: ComputeBudget RequestUnitsDeprecated (additional fee 100,000,00
+cm_anyata | CUSTODY FINDINGS5 E2E (ABI v6): 17 ok / 2 failed
+    FAIL F2a.buyer-funded-seller-atas-flagged: 3 CreateIdempotent ATAs (funder = buyer, wallet = seller-owned keys
+    FAIL F2c.buyer-ata-of-another-mint-flagged: ATA create for wallet = buyer but mint = USDC (not the NFT mint): 
+cm_nodelegate | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
+    FAIL F3a.delegate-spend-of-payment-source-flagged: [payment 10, SPL transfer 500 by the seller as delegate of 
+cm_nomark | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
+    FAIL K1c.client-flags-mark-and-bound-mismatch: honest -> []; wrong committed mark -> []; bigger maxMarkMove ->
+cm_nobacking | CUSTODY FINDINGS5 E2E (ABI v6): 18 ok / 1 failed
+    FAIL B1.insurance-authority-seller-flagged: market with insuranceAuth = the seller: verifyPosition -> []
