@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+envelope pluck cradle cradle unit tongue ugly trade install elegant page soft
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close FC3GfywbHYXVJJN665Yta5UHtZ3bcxSTUA4gee6HLoV4
+=============================================================================
+Program Id: 7TGe7w2htdHpD8wDzrMf6qPVBe4H1ZGafibX2XDzD75v
+
+Signature: 4Q5CAHTYKv44dwas1KLogxCk8D5TCmxeV7dP3RecZYgXpYcE1FDUUkxiteoJv64iQzKDnXpBYvaWxrU8xXWDTzzi
+

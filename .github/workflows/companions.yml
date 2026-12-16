@@ -1,0 +1,95 @@
+# Companions CI (dcccrypto/percolator-lean, branch feat/companions-1216; companions/ only, never main).
+# Builds our Lean companions against Toly's pin UP-011 (aeyakovenko/percolator-lean d8dee78 + lean-svm 4adb202, read-only),
+# checks every theorem uses only standard axioms, rebuilds + certifies the launcher ELF and compares its sha256 with
+# companions/ci/elf-hashes.txt, and does the same for the earn-tranche sub-package (companions/earn-tranche/ci). The Core ELF rebuild (== Toly's certified 8187a207) is manual only (workflow_dispatch core=true):
+# on ubuntu-latest it is SIGTERMed (exit 143) mid-build (runs 49370497583, 49370512147). Every e2e run checks the deployed
+# Core hash (row C0) and the local rebuild matched (companions/ci/check-elf.sh CORE=1).
+name: companions
+on:
+  push:
+    branches: [feat/companions-1216]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      core:
+        description: also rebuild Toly's Core ELF and compare with his certified hash (long, may not fit a standard runner)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  companions:
+    # 16 Dec: feat/rc-v8 re-pins companions to a653dcf and is built by rc-v8.yml instead
+    if: github.head_ref != 'feat/rc-v8' && github.ref != 'refs/heads/feat/rc-v8'
+    runs-on: [self-hosted, lean]
+    timeout-minutes: 300
+    env:
+      PIN_REV: d8dee788534e55d3a85f7a1e6afc949ad8b59a30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toly pin UP-011 (read-only clone)
+        run: |
+          C="$HOME/.cache/plean-ci/$(basename src/percolator-lean-d8dee78)-$PIN_REV"
+          mkdir -p "$HOME/.cache/plean-ci" src
+          if [ ! -d "$C/.git" ]; then rm -rf "$C"; git clone -q https://github.com/aeyakovenko/percolator-lean "$C"; fi
+          git -C "$C" checkout -q "$PIN_REV"
+          rm -rf src/percolator-lean-d8dee78; ln -s "$C" src/percolator-lean-d8dee78
+          git -C src/percolator-lean-d8dee78 log --oneline -1
+      - name: Lean toolchain (machine elan in ~/.elan, companions/lean-toolchain)
+        run: |
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          command -v lake && (cd companions && lean --version)
+      - name: Build the pinned Toly modules + lean-svm compiler
+        working-directory: src/percolator-lean-d8dee78
+        run: |
+          nice -n 10 lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault
+          nice -n 10 lake build lean-svm:lean-svm
+      - name: Build companions (theorems), refuse sorry warnings
+        working-directory: companions
+        run: |
+          nice -n 10 lake build Companions 2>&1 | tee /tmp/build.log
+          if grep -n "declaration uses 'sorry'" /tmp/build.log; then echo "FAIL: sorry"; exit 1; fi
+      - name: Theorems use standard axioms only
+        working-directory: companions
+        run: nice -n 10 ./ci/axioms.sh
+      - name: Launcher ELF certified + hash
+        working-directory: companions
+        run: nice -n 10 ./ci/check-elf.sh
+      - name: LongTailVault ELF certified + hash
+        working-directory: companions
+        run: nice -n 10 ./ci/check-ltv-elf.sh
+      - name: BufferTranche ELF certified + hash
+        working-directory: companions
+        run: nice -n 10 ./ci/check-btranche-elf.sh
+      - name: FeedRelay ELF certified + hash
+        working-directory: companions
+        run: nice -n 10 ./ci/check-feedrelay-elf.sh
+      - name: RiskController ELF certified + hash (== e2e/risk-elf.sha256, the ELF the RC e2e evidence ran on; council lean-risk-r6 #9)
+        working-directory: companions
+        run: nice -n 10 ./ci/check-risk-elf.sh
+      - name: FeedRelay root and launcher registry use one source-identity rule (kernel + live-call term check + native execution of the handlers; text only for the Pyth registration code and push PDA)
+        working-directory: companions
+        run: nice -n 10 ./ci/check-identity-rule.sh
+      - name: Identity-rule mutants are killed (relay, LTV and launcher guards; council lean-feedrelay-r6 LOW)
+        working-directory: companions
+        run: |
+          GEN_ONLY=1 nice -n 10 ./make-variants-feedrelay.sh
+          GEN_ONLY=1 nice -n 10 ./make-variants-ltv.sh
+          nice -n 10 ./ci/check-identity-mutants.sh
+      - name: FeedRelay long-run funding sim (every-slot cranks over prices, rates and source paths; new gate holds every assertion, the r6 gate fails its RED expectations)
+        working-directory: companions
+        run: nice -n 10 lake env lean --run tests/FeedRelayFundingSim.lean both
+      - name: EarnTranche theorems + ELF certified + hash (companions/earn-tranche, own lake package)
+        working-directory: companions/earn-tranche
+        run: |
+          nice -n 10 lake build Companions.EarnTranche 2>&1 | tee /tmp/et-build.log
+          if grep -n "declaration uses 'sorry'" /tmp/et-build.log; then echo "FAIL: sorry"; exit 1; fi
+          nice -n 10 ./ci/check-elf.sh
+      - name: Core ELF == Toly certified (manual)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.core }}
+        working-directory: companions
+        run: CORE=1 nice -n 10 ./ci/check-elf.sh

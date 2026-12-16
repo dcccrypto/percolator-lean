@@ -1,0 +1,7 @@
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+feed-relay a46d0c9f68f3cbbb71cda27af1a1ec4e8a6c43a1b6dcb1be035cf4cebbc26f8a    54200 /Users/khubair/leanmig/lanes/lean-feedrelay-fix7/scratch/feedrelay-dev1-a46d0c9f.so

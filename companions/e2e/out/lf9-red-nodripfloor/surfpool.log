@@ -1,0 +1,102 @@
+Dec 15 05:20:16.802 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 15 05:20:16.808 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 05:20:16.866 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 05:20:16.866 [32mINFO[0m Continuing with simnet startup...
+Dec 15 05:20:16.866 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 15 05:20:16.866 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 15 05:20:16.866 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 15 05:20:32.574 [32mINFO[0m Account 7ieV78i8uw224UWGBakjefADPvBxS4fEaWnQXbt4horQ not found, creating a new account from default values
+Dec 15 05:20:32.574 [32mINFO[0m Account 7ieV78i8uw224UWGBakjefADPvBxS4fEaWnQXbt4horQ updated.
+Dec 15 05:20:35.132 [32mINFO[0m Account 7ieV78i8uw224UWGBakjefADPvBxS4fEaWnQXbt4horQ updated.
+Dec 15 05:20:35.641 [32mINFO[0m Account Di1oe9aM9GKAwabpyJygie23k74UaC7X6DAv6dzcdaNT not found, creating a new account from default values
+Dec 15 05:20:35.641 [32mINFO[0m Account Di1oe9aM9GKAwabpyJygie23k74UaC7X6DAv6dzcdaNT updated.
+Dec 15 05:20:38.208 [32mINFO[0m Account Di1oe9aM9GKAwabpyJygie23k74UaC7X6DAv6dzcdaNT updated.
+Dec 15 05:20:40.762 [32mINFO[0m Account 7ieV78i8uw224UWGBakjefADPvBxS4fEaWnQXbt4horQ updated.
+Dec 15 05:20:41.779 [32mINFO[0m Account 7ieV78i8uw224UWGBakjefADPvBxS4fEaWnQXbt4horQ updated.
+Dec 15 05:20:42.797 [32mINFO[0m Account 7ieV78i8uw224UWGBakjefADPvBxS4fEaWnQXbt4horQ updated.
+Dec 15 05:20:43.812 [32mINFO[0m Account Di1oe9aM9GKAwabpyJygie23k74UaC7X6DAv6dzcdaNT updated.
+Dec 15 05:20:54.564 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo not found, creating a new account from default values
+Dec 15 05:20:54.564 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 05:20:54.565 [32mINFO[0m Account 42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC not found, creating a new account from default values
+Dec 15 05:20:54.565 [32mINFO[0m Account 42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC updated.
+Dec 15 05:20:54.585 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38b
+Dec 15 05:20:54.594 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38b
+Dec 15 05:20:54.822 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x397
+Dec 15 05:20:54.830 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38b
+Dec 15 05:20:54.838 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38b
+Dec 15 05:20:55.322 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+Dec 15 05:20:55.327 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x397
+Dec 15 05:20:55.328 [32mINFO[0m Account 5d2DnREJQh37WDC1YMwGd8ha8VdTmoZZ2RykmPjAYZeW not found, creating a new account from default values
+Dec 15 05:20:55.328 [32mINFO[0m Account 5d2DnREJQh37WDC1YMwGd8ha8VdTmoZZ2RykmPjAYZeW updated.
+Dec 15 05:20:55.332 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x44b
+Dec 15 05:20:55.570 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x448
+Dec 15 05:20:55.571 [32mINFO[0m Account CTt4nvhTFp7GimMPEioo1G4RqFqhYJq3sckWD5jXF3tG not found, creating a new account from default values
+Dec 15 05:20:55.571 [32mINFO[0m Account CTt4nvhTFp7GimMPEioo1G4RqFqhYJq3sckWD5jXF3tG updated.
+Dec 15 05:20:55.575 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x392
+Dec 15 05:20:55.575 [32mINFO[0m Account 4zjuhU7RAmScM9Zy6iTdUVbasTpqstR1tZ7VmeFpxVjg not found, creating a new account from default values
+Dec 15 05:20:55.575 [32mINFO[0m Account 4zjuhU7RAmScM9Zy6iTdUVbasTpqstR1tZ7VmeFpxVjg updated.
+Dec 15 05:20:55.579 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+Dec 15 05:20:55.583 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x397
+Dec 15 05:20:55.592 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38a
+Dec 15 05:20:55.602 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x389
+Dec 15 05:20:55.610 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38f
+Dec 15 05:20:55.619 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38f
+Dec 15 05:20:55.628 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x38f
+Dec 15 05:20:55.636 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x390
+Dec 15 05:20:55.645 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x67
+Dec 15 05:20:55.654 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x391
+Dec 15 05:20:55.663 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x391
+Dec 15 05:20:55.671 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x391
+Dec 15 05:20:56.062 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38f
+Dec 15 05:20:56.317 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x391
+Dec 15 05:20:56.319 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 05:20:56.569 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 05:20:56.573 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x393
+Dec 15 05:20:57.312 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x392
+Dec 15 05:20:57.314 [32mINFO[0m Account 4gw8Ft2wCJKdKVxSB4wgm48en3RJffij1zjgQyueaeY4 not found, creating a new account from default values
+Dec 15 05:20:57.314 [32mINFO[0m Account 4gw8Ft2wCJKdKVxSB4wgm48en3RJffij1zjgQyueaeY4 updated.
+Dec 15 05:20:57.823 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x392
+Dec 15 05:20:58.314 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x443
+Dec 15 05:20:58.821 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x443
+Dec 15 05:20:59.317 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x392
+Dec 15 05:20:59.812 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x442
+Dec 15 05:21:00.320 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x442
+Dec 15 05:21:00.322 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 05:21:00.815 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46a
+Dec 15 05:21:00.816 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 05:21:01.322 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x442
+Dec 15 05:21:01.814 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x442
+Dec 15 05:21:02.311 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 05:21:02.312 [32mINFO[0m Account 42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC updated.
+Dec 15 05:21:03.068 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 05:21:03.320 [32mINFO[0m Account EL7YFWTVR7KwYYSM2FcQWDe4435d6drj16vNQkiqf1gN not found, creating a new account from default values
+Dec 15 05:21:03.320 [32mINFO[0m Account EL7YFWTVR7KwYYSM2FcQWDe4435d6drj16vNQkiqf1gN updated.
+Dec 15 05:21:03.329 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x444
+Dec 15 05:21:03.329 [32mINFO[0m Account CqndoryJufV6H3T9pmM7VvNfy5ZRjMYKBNsSkCWsXMX6 not found, creating a new account from default values
+Dec 15 05:21:03.329 [32mINFO[0m Account CqndoryJufV6H3T9pmM7VvNfy5ZRjMYKBNsSkCWsXMX6 updated.
+Dec 15 05:21:03.330 [32mINFO[0m Account 51ZrAmDc4e1ywUKQtxS1s5g8Bo9PhhJ384AnSbmBHxdZ not found, creating a new account from default values
+Dec 15 05:21:03.330 [32mINFO[0m Account 51ZrAmDc4e1ywUKQtxS1s5g8Bo9PhhJ384AnSbmBHxdZ updated.
+Dec 15 05:21:03.333 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+Dec 15 05:21:03.337 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+Dec 15 05:21:03.338 [32mINFO[0m Account J33sZcLaKCxU622sduypTDEDPGdeUAp5aHXCthjoXDoe updated.
+Dec 15 05:21:03.812 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+Dec 15 05:21:04.321 [32mINFO[0m Account 42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC updated.
+Dec 15 05:21:04.568 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x449
+Dec 15 05:21:05.061 [32mINFO[0m Account 42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC updated.
+Dec 15 05:21:05.066 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x446
+Dec 15 05:21:05.070 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x448
+Dec 15 05:21:05.074 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x397
+Dec 15 05:21:05.077 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x448
+Dec 15 05:21:05.317 [32mINFO[0m Account 42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC updated.
+Dec 15 05:21:08.320 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38d
+Dec 15 05:21:09.072 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x66
+Dec 15 05:21:09.073 [32mINFO[0m Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+Dec 15 05:21:09.315 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38c
+Dec 15 05:21:09.318 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38c
+Dec 15 05:21:09.321 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38c
+Dec 15 05:21:09.324 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38c
+Dec 15 05:21:09.817 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x38d
+Dec 15 05:21:13.328 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x394
+Dec 15 05:21:14.077 [31mERROR[0m Transaction simulation failed: Error processing Instruction 3: custom program error: 0x1f5
+Dec 15 05:21:14.091 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x395
+Dec 15 05:21:14.095 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x395

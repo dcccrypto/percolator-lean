@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+oxygen explain three cricket smart habit snake expire source elder banner hollow
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close 5V1KEWvn2rR4rQeKyDuwqnSgs6tXdG4EwoyTnrSa2vw3
+================================================================================
+Program Id: 8gFLVTTcExTSLU7dDyoJB7uLhF8CKLVNi9wPhVMqMeTY
+
+Signature: VSH5wxwuu54cu9SLL48q8Ne2x1gUdKPzbfj4jvratf8U6pTvzo8gTmU2qhJqK8oZS2TVurasR67CJzHiQBEswdh
+

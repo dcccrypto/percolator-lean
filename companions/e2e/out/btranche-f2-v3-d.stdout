@@ -1,0 +1,50 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[22:06:53 +0s] [0] clean state (/Users/khubair/leanmig/companions-bt3/e2e/out/btranche-f2-v3-d, /Users/khubair/leanmig/keys/companions-local-btranche-f2-v3-d)
+[22:06:54 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[22:06:54 +1s]     launcher ELF: 39ac0ca2c8d10ee18b49095fe9745642e1868aab4db2366b1be3fe78dd53cf50    34528 B (/Users/khubair/leanmig/companions-bt3/build/percolator_launcher.so)
+[22:06:54 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19620
+[22:06:55 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[22:07:30 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-bt3/e2e/out/btranche-f2-v3-d/manifest.json
+[22:07:30 +37s] [4] deploy OUR launcher companion next to it
+[22:07:32 +39s]     launcher program 8or7EqsnuvEA4Qi4XHZT63nqf1waZTXskTjyGd9F9Pr3: 
+[22:07:34 +41s]     extra program btranche = HtkjHMU5AcW7fX6UsJBpRKP215JtqWrwPvydZ4PmWkvk (e7d25e302f7f0ea6…)
+[22:07:36 +43s]     extra program fakelauncher = WgcDrHtu5Gz3LzAYbmEe5ghEYkVZJ8fm5r9UiUTZjRa (39ac0ca2c8d10ee1…)
+[22:07:39 +46s]     extra program fakeim = C9PFDg9nX6UF3wEXCcQrbMxdnM62VuyhpcKtpXdKcr9h (2281aecb52b3ed9a…)
+[22:07:39 +46s] [5] btranche-findings2-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-2 e2e (ABI 3): RPC http://127.0.0.1:19620 tranche HtkjHMU5AcW7fX6UsJBpRKP215JtqWrwPvydZ4PmWkvk
+  A: loss visible at slot 304: mark 118000000, buffer 200.000000 uncharged, pending shortfall 79.000000 over 2/2 legs; cfg sv 160.000000 jv 39.999000
+ok   A.cons-after-liq: sv 75.624737 + jv 0.000000 = 75.624737 vs live NAV 75.624737
+  A: bob requested 1 slots after the loss (landed), CompleteExit landed paid 45.374773; creator JuniorRequest refused 1076, paid 0.000000; buffer before liq 154.625227; Core charged 79.000000
+ok   A.fresh-senior-ticket-pays-net-of-pending-loss: bob's value 60.000000 less his pro-rata share 14.625375 of the on-chain loss = 45.374625; paid 45.374773 (exit landed: a pending loss reprices, it does not block)
+ok   A.alice-loss-pro-rata: alice 99.999000 -> 75.623980 lost 24.375020 vs fair pro-rata 24.375381 (bob stayed or not)
+ok   A.fresh-junior-ticket-takes-nothing: creator asked 7.000000 while the pending loss 79.000000 exceeds the junior 39.999000: request refused 1076, took 0.000000
+ok   A.fresh-junior-request-refused: creator JuniorRequest 7.000000 under a pending loss 79.000000 > junior 39.999000: refused 1076 (want 1076 or 1069 at request, not only at completion)
+ok   A.staging-empty: staging balance 0
+ok   R2.fresh-junior-ticket-after-visible-loss: creator requests 19.998999 after mark 113 (refused 1076; want 1076 or 1069); JuniorComplete not reached: took 0.000000
+ok   R2.fresh-junior-request-refused: creator JuniorRequest 19.998999 after mark 113: refused 1076 (want 1076 or 1069 at request)
+ok   R2.cons-after-liq: sv 100.000000 + jv 10.999207 = 110.999207 vs live NAV 110.999207
+ok   R2.seniors-untouched-by-bad-debt-below-junior: Core charged 29.000000 (< junior 39.999000); senior 100.000000 -> 100.000000 (loss 0.000000); junior 10.999207
+ok   J.held-junior-ticket-after-loss-cannot-take-claimed-value: creator requested 19.998999 before the loss (visible at 503, unlock 498); JuniorComplete refused 1069; Core then charged 29.000000 (< junior 39.999000); seniors lost 0.000000 (want 0)
+ok   C.control-liquidated-first-shared-pro-rata: charge 79.000000 before unlock; bob paid 45.374772 vs pro-rata 45.374625
+ok   B.non-authority-initpins-refused: mallory InitPins: refused 1082
+ok   B.second-pins-by-authority-refused: upgrade authority InitPins on non-canonical bump 252 (canonical 255) with FAKE IM/launcher: refused 1083 (want 1083)
+ok   P.junior-redeposit-fills-deficit: junior deficit 28.999793 after the charge; re-deposit credit 28.999793; deficit after 0.000000 (want <= 0.000000)
+ok   P.later-gain-split-with-seniors: a 10.000000 gain after the re-deposit: seniors +7.999954 (want ~8.000000), junior +1.999989
+ok   D.deposit-refused-by-deficit-rule-exactly: senior deficit 39.000436 open, cushion ok (true: jv 100.000000 vs sv+10 70.999564); erin's deposit refused 1081 (want exactly 1081)
+ok   C4.restoration-while-pending-reaches-leaver: alice requested at 60.998954 during a 39.000436 deficit; it was restored while pending (her share 39.000045); CompleteExit landed, paid 99.998999 (want >= 99.998999)
+ok   S3.deposit-under-pending-senior-loss-refused: pending 79.000000 > junior; erin deposits 10: refused 1085 (want 1085)
+ok   S1.incomplete-sweep-refused: CompleteExit with the bankrupt short's portfolio left out (simulated): refused 1084 (want 1084)
+ok   S2.non-portfolio-in-sweep-refused: CompleteExit with a token account in the sweep (simulated): refused 1087 (want 1087)
+ok   S2b.forged-portfolio-substituted-refused: CompleteExit with a forged no-loss copy of the bankrupt portfolio (owner DfXeMg…) instead of the real one: refused 1087 (want 1087)
+ok   S4.complete-sweep-exit-lands-at-net: full sweep (2 portfolios, 2 legs): CompleteExit landed, paid 30.499477 vs net 30.499196
+ok   T1.stale-oracle-complete-refused: oracle age 62 > maxStaleness 30: CompleteExit refused 1086 (want 1086)
+ok   T2.after-winddown-exit-lands: permissionless StartWindDown landed; CompleteExit landed, paid 99.999000
+
+BTRANCHE FINDINGS-2 E2E (ABI 3): 25 ok / 0 failed
+[22:11:13 +260s] LAUNCHER E2E (btranche-f2-v3-d): GREEN in 260s; evidence /Users/khubair/leanmig/companions-bt3/e2e/out/btranche-f2-v3-d; log /Users/khubair/leanmig/companions-bt3/e2e/out/run-btranche-f2-v3-d-20261214-220653.log

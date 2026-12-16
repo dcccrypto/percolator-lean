@@ -1,0 +1,35 @@
+EarnTranche v5 property model  MUT=inclass  seeds=3000  ops/seq=60  (4.5s)
+sequences run: 3000   ops attempted: 180000   ops executed (accepted): 107087
+executed by kind: {"dep":32645,"mkt":23399,"odep":18203,"req":15147,"launch":4885,"close":2882,"sync":9926}
+attempted by kind: {"dep":45345,"launch":14946,"mkt":23399,"odep":18203,"req":23365,"complete":23344,"cancel":11510,"close":9962,"sync":9926}
+coverage: {"request-junior":7388,"request-senior":7759,"steps-impaired(nav<C)":4874,"steps-with-late-ticket-in-open-batch":19994,"steps-with>=2-open-tickets":55756,"syncing-ops-with-bump(nav>hw)":3087}
+refusals by kind:code: {"cancel:1015":5030,"cancel:1108":3817,"cancel:NOTKT":2663,"close:1019":5437,"close:1104":1643,"complete:1012":2842,"complete:1015":3853,"complete:1019":7587,"complete:1101":2769,"complete:NOTKT":5169,"complete:SIG":1124,"dep:1006":1437,"dep:1007":644,"dep:1100":10619,"launch:1010":6699,"launch:1105":3362,"req:1005":7518,"req:1007":131,"req:1016":544,"req:1017":25}
+refusal total: 72913
+non-actor gains above the literal 3-atom dust (still within one-share-value bound, informational): 40828
+cancel re-minted value exceeded ticket PV value by exactly 1 atom (floor(a+b) vs floor(a)+floor(b) NAV credit; accepted as rounding, strict spec bound would flag these): 0
+violations: 137499 in 2971 sequences
+violations by check: {"a:gain>dust":40118,"c:nav-formula":18106,"d:conservation-over":75422,"x:proven-require-tripped":3853}
+--- first 15 violations (seed, step, op, check, holder, before -> after) ---
+seed=1 step=15 op=request(u1,S,43bps) check=a:gain>dust holder=J0 before=144225880 after=144244541 delta 18661, dust bound 4
+seed=1 step=15 op=request(u1,S,43bps) check=a:gain>dust holder=J2 before=13482724 after=13484469 delta 1745, dust bound 4
+seed=1 step=15 op=request(u1,S,43bps) check=d:conservation-over holder=all before=171751452 after=171771853 positions exceed floor(R*cap/T)
+seed=1 step=16 op=deposit(u2,J,3425942) check=d:conservation-over holder=all before=175177394 after=175197796 positions exceed floor(R*cap/T)
+seed=1 step=19 op=request(u0,J,1529bps) check=a:gain>dust holder=J2 before=16910411 after=19591624 delta 2681213, dust bound 4
+seed=1 step=19 op=request(u0,J,1529bps) check=a:gain>dust holder=JD before=828 after=960 delta 132, dust bound 4
+seed=1 step=19 op=request(u0,J,1529bps) check=d:conservation-over holder=all before=175177394 after=197252785 positions exceed floor(R*cap/T)
+seed=1 step=20 op=launch() check=d:conservation-over holder=all before=175177394 after=197252785 positions exceed floor(R*cap/T)
+seed=1 step=21 op=request(u2,J,27bps) check=a:gain>dust holder=J0 before=141563197 after=141609678 delta 46481, dust bound 4
+seed=1 step=21 op=request(u2,J,27bps) check=d:conservation-over holder=all before=175177394 after=197305680 positions exceed floor(R*cap/T)
+seed=1 step=22 op=deposit(u2,J,3436) check=d:conservation-over holder=all before=175180829 after=197309115 positions exceed floor(R*cap/T)
+seed=1 step=23 op=market(-456bps) check=c:nav-formula holder=pool before=146073343 after=167192583 
+seed=1 step=23 op=market(-456bps) check=d:conservation-over holder=all before=167192583 after=188311818 positions exceed floor(R*cap/T)
+seed=1 step=24 op=outsiderDeposit(8315090) check=d:conservation-over holder=all before=167192583 after=188311818 positions exceed floor(R*cap/T)
+seed=1 step=25 op=market(-2498bps) check=c:nav-formula holder=pool before=109584222 after=125427876 
+--- minimal failing sequence for a:gain>dust (seed 1, 3 ops; cfg bps=10000 minBps=0 pvDelay=60 lockup=3 wd=103 window=83) ---
+  #0 deposit(u0,J,174077012) -> ok  nav=174076012 C=0 hw=174076012 R=174076012 tkt=0 cap=174077012 T=174077012
+  #1 deposit(u1,S,4558152) -> ok  nav=178634164 C=4558152 hw=178634164 R=178634164 tkt=0 cap=178635164 T=178635164
+  #2 request(u1,S,43bps) -> ok VIOLATION a:gain>dust[J0 174075012->174094606] d:conservation-over[all 178634164->178653758]  nav=178634164 C=4538557 hw=178634164 R=178634164 tkt=19595 cap=178635164 T=178635164
+--- minimal failing sequence for d:conservation-over (seed 720, 3 ops; cfg bps=0 minBps=5000 pvDelay=10 lockup=0 wd=50 window=49) ---
+  #0 deposit(u0,J,35518634) -> ok  nav=35517634 C=0 hw=35517634 R=35517634 tkt=0 cap=35518634 T=35518634
+  #1 deposit(u0,S,8390) -> ok  nav=35526024 C=8390 hw=35526024 R=35526024 tkt=0 cap=35527024 T=35527024
+  #2 request(u0,S,48bps) -> ok VIOLATION d:conservation-over[all 35526024->35526058]  nav=35526024 C=8355 hw=35526024 R=35526024 tkt=35 cap=35527024 T=35527024

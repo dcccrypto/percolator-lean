@@ -1,0 +1,61 @@
+== Companions/RiskController.lean (HEAD e3d5cc0e vs v8f, comments stripped): 17 changed code lines
+--- 
++++ 
++    let oldPad ← loadU64 cData CfgOff.padBps
++    if oldPad < pad then
++      SolanaM.require (n >= 6) RErr.lpLock
++      let lp  ← AccountView.nextCursor mkt
++      let rxL ← AccountView.nextCursor lp
++      let rxS ← AccountView.nextCursor rxL
++      requireNonDup lp; requireNonDup rxL; requireNonDup rxS
++      checkLp lp cData
++      checkRx rxL rxS cData
++      let lpData := AccountView.dataPtr lp
++      let mid ← loadU64 cData CfgOff.marketId
++      let lL ← legLong lpData mid
++      let lM ← legPosMag lpData mData mid
++      let rxLe ← rxSideEff mData (AccountView.dataPtr rxL) (AccountView.dataPtr rxS) mid true
++      let rxSe ← rxSideEff mData (AccountView.dataPtr rxL) (AccountView.dataPtr rxS) mid false
++      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
++        rxLe rxSe) RErr.lpLock
+== Companions/RiskControllerCapitalV8.lean (HEAD e3d5cc0e vs v8f, comments stripped): 38 changed code lines
+--- 
++++ 
++theorem upN_mono_sigma (p : Nat) {σ σ' : Nat} (h : σ ≤ σ') : upN p σ ≤ upN p σ' :=
++  cdivN_mono (Nat.mul_le_mul_left _ h)
++theorem pSigN_mono_sigma (p : Nat) {σ σ' : Nat} (h : σ ≤ σ') : pSigN p σ ≤ pSigN p σ' :=
++  Nat.add_le_add_left (upN_mono_sigma p h) p
++theorem imMaxN_mono_p (w im minMm : Nat) {p p' : Nat} (h : p ≤ p') : imMaxN w p im minMm ≤ imMaxN w p' im minMm := by
++  unfold imMaxN
++  by_cases hw : w = 0
++  · simp [hw]
++  · simp only [hw, ite_false]
++    have := mReqN_mono_p w im h
++    omega
++theorem lossN_mono_sigma (l p : Nat) {σ σ' : Nat} (h : σ ≤ σ') : lossN l p σ ≤ lossN l p σ' := by
++  unfold lossN
++  by_cases hl : l = 0
++  · simp [hl]
++  · simp only [hl, ite_false]
++    exact cdivN_mono (Nat.mul_le_mul_left _ (upN_mono_sigma p h))
++theorem stressReqN_mono_sigma (w l p im minMm fee : Nat) {σ σ' : Nat} (h : σ ≤ σ') :
++    stressReqN w l p σ im minMm fee ≤ stressReqN w l p σ' im minMm fee := by
++  unfold stressReqN
++  by_cases hw : w = 0
++  · simp [hw]
++  · simp only [hw, ite_false]
++    have hs := pSigN_mono_sigma p h
++    exact Nat.add_le_add (Nat.add_le_add (imMaxN_mono_p w im minMm hs) (mReqN_mono_p w fee hs)) (lossN_mono_sigma l p h)
++theorem lock_lowered (w l p0 σ σ' im minMm fee E0 : Nat) (hlock : stressReqN w l p0 σ im minMm fee ≤ E0) (h : σ' ≤ σ) :
++    stressReqN w l p0 σ' im minMm fee ≤ E0 :=
++  Nat.le_trans (stressReqN_mono_sigma w l p0 im minMm fee h) hlock
+-    have e3 : w * (10000 * pSigN p0 σ) * (im + fee) = 10000 * ((w * pSigN p0 σ) * (im + fee)) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
++    have e3 : w * (10000 * pSigN p0 σ) * (im + fee) = 10000 * ((w * pSigN p0 σ) * (im + fee)) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_comm, Nat.mul_left_comm]
+-        1000000 * (cdivN (w * pSigN p0 σ) 1000000 * im + cdivN (w * pSigN p0 σ) 1000000 * fee) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
++        1000000 * (cdivN (w * pSigN p0 σ) 1000000 * im + cdivN (w * pSigN p0 σ) 1000000 * fee) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_comm, Nat.mul_left_comm]
+-    have e1 : w * p0 * (σ * 10000) = 10000 * (w * (p0 * σ)) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
++    have e1 : w * p0 * (σ * 10000) = 10000 * (w * (p0 * σ)) := by simp only [Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
+-    have e3 : w * (10000 * upN p0 σ) = 10000 * (w * upN p0 σ) := by simp only [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm]
++    have e3 : w * (10000 * upN p0 σ) = 10000 * (w * upN p0 σ) := by simp only [Nat.mul_left_comm]
+-theorem tv_le_lstar (s0 U D aL aS wL wS : Int) (hU : 0 ≤ U) (hD : 0 ≤ D) (hUa : U ≤ aL) (hDa : D ≤ aS)
++theorem tv_le_lstar (s0 U D aL aS wL wS : Int) (_hU : 0 ≤ U) (_hD : 0 ≤ D) (hUa : U ≤ aL) (hDa : D ≤ aS)

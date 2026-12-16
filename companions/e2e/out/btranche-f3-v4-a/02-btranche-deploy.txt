@@ -1,0 +1,16 @@
+==================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================================
+regret primary olympic type exhaust water exchange rigid network rocket scrap boat
+==================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================================
+solana program close 2cEu6W46C1BKe8Jb3Kg2d5hyGkB6mxn2sh1UiS1ZoUq7
+==================================================================================
+Program Id: FSjspjDHpH5MjzvAMkgrEtuHYdRHLGK4dDHhFG91ZQ1Q
+
+Signature: 58qyJtRVQqARrxVgGb6ErBFQ3NuL7SAktdMmgekXZNePAyB19wqrzGsE9n7ph4xaVorjr86qBhdg4xHR97B5RSN2
+

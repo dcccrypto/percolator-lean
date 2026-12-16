@@ -1,0 +1,35 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[01:39:59 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/btranche-red5-nokept-r1, /Users/khubair/leanmig/keys/companions-local-btranche-red5-nokept-r1)
+[01:40:00 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[01:40:00 +1s]     launcher ELF: 25030cc405a204e9605b79b2e5488de81370becf292dc9ab809749752471887a    50400 B (/Users/khubair/leanmig/companions/build/percolator_launcher_v7.so)
+[01:40:00 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19760
+[01:40:01 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[01:40:39 +40s]     deploy exit 0 in 38s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/btranche-red5-nokept-r1/manifest.json
+[01:40:39 +40s] [4] deploy OUR launcher companion next to it
+[01:40:41 +42s]     launcher program FhRFvkojV9nS5XYVj8cL86K1TWLp8xZXmAvH2tA6gpnz: 
+[01:40:43 +44s]     extra program btranche = Eqr6rBHPCMgk2TYDSCAVRWo7X5Xcmhg7J8QFXELza84 (26bfcc2af20753b7…)
+[01:40:46 +47s]     extra program fakelauncher = GDxP39ay61xS6Tdqsif3DLTNdMW35SuAe1bQnPB1efJV (25030cc405a204e9…)
+[01:40:48 +49s]     extra program fakeim = 35ANY6XMJzoMPK2fRw7BaUtTKd57ND37exmNddCBim86 (2281aecb52b3ed9a…)
+[01:40:48 +49s] [5] btranche-findings4-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-4 e2e (ABI 5): RPC http://127.0.0.1:19760 tranche Eqr6rBHPCMgk2TYDSCAVRWo7X5Xcmhg7J8QFXELza84
+ok   r4-5.instant-cut-refused: flat market, stakers in: JuniorWithdraw 10 with no notice: refused 1084 (want 1084), took 0.000000
+ok   r4-5.notice-recorded: JuniorNotice 10: LANDED; jPending 10.000000, usable from slot 301 (notice at ~251, exitDelay 40 + exitWindow 10)
+ok   r4-5.notice-not-matured: JuniorWithdraw 10 before slot 301: refused 1084 (want 1084)
+FAIL r4-5.deposit-vs-kept: carol deposits 60 during the notice: kept junior 29.999000 vs 20% of 160.000000: LANDED (want 1069; the announced 10 does not count)
+FAIL r4-5.min-junior: carol deposits 5 asking minJunior 29.999001: refused 0 (want 1085); asking 29.999000: refused 0
+ok   r4-5.staker-out-before-cut: alice requested at the notice (LANDED), completed LANDED at slot 293 <= notice usable slot 301
+ok   r4-5.amount-above-notice: matured notice of 10; JuniorWithdraw 15: refused 1084 (want 1084)
+FAIL r4-5.noticed-cut-lands: JuniorWithdraw 10 after the notice: refused 1069, paid 0.000000; jPending 10.000000; jv 39.999000 >= 20% of senior 150.000100
+ok   r4-5.cut-keeps-cushion: matured notice 10.998980 (1.0 past the cushion of jv 39.999000 vs senior 150.000100): refused 1069 (want 1069)
+ok   r4-5.cons: sv 150.000100 + jv 39.999000 = 189.999100 vs live NAV 189.999100
+
+families: r4-5: 7/10 RED
+
+BTRANCHE FINDINGS-4 E2E (ABI 5): 7 ok / 3 failed
+[01:41:21 +82s] LAUNCHER E2E (btranche-red5-nokept-r1): RED in 82s; evidence /Users/khubair/leanmig/companions/e2e/out/btranche-red5-nokept-r1; log /Users/khubair/leanmig/companions/e2e/out/run-btranche-red5-nokept-r1-20261215-013959.log

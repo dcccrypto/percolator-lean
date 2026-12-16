@@ -1,0 +1,7 @@
+LongTailVault RED mutants, test ltv-findings-e2e.ts (rows that FAIL against the mutant ELF)
+Mon Dec 14 20:55:26 UTC 2026
+
+== deadfloor: 26 ok / 3 FAIL
+FAIL B1.full-junior-exit-lands: creator withdraws the WHOLE junior 1998.00 (v1: residual 0 < floor(C=1000) refused 1047, last $500 locked for ever): REFUSED with 1047 Simulation failed. Message: Transaction simulation failed: Erro
+FAIL B2.only-dead-claim-left: vault A after: V 1998001000 atoms = dead claim, C=S=1000, juniorNet 1998000000
+FAIL B5.full-junior-exit-after-outsider-genesis-lands: vault C (C=S=1000): creator withdraws the whole junior 600.00 (v1: 1047, an outsider's 1,001 atoms locked $500 for ever): REFUSED with 1047 Simulation failed. Message: Transac

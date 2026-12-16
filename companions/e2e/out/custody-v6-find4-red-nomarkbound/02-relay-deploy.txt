@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+when settle exclude exchange actual reunion gauge farm flip wool host host
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close DHNaQxZG1JTrvrcmZTM28Qh4FXKyeGs1sWfgf9oTGeRv
+==========================================================================
+Program Id: FyRnYSZQSARw6y1bwrjH2DvGgEpgueN3AaRZcfSVJ6dZ
+
+Signature: mSr756KffbDs4DVNuGiGXsR5LZqNPcxTMFhabmHZ8xNViiLxHYzNHMDpd5CCw4Dmo8BtV6Pf3mcTZkh3HVFwJkV
+

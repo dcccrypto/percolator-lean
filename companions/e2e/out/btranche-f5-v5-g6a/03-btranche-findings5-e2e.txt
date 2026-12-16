@@ -1,0 +1,27 @@
+btranche FINDINGS-5 e2e (ABI 5): RPC http://127.0.0.1:21150 tranche 8YNqcNArSB5V2TBJ5Zra4maKkmsErMan2uzm6253KkKT
+FAIL r5-1.no-release-ahead-of-first-deposit: OPEN market, uncharged bankrupt short, no staker yet: creator JuniorWithdraw 27.499312 of the 39.999000 Bob was quoted: LANDED, took 27.499312 (want 1084: un-announced junior never leaves before FINAL)
+FAIL r5-1.first-staker-protected: Bob's staker-path deposit 60 (minJunior 39.999000): refused 1085; Core charged 12.500688 -> Bob 0.000000 -> 0.000000 (loss 0.000000; r5 Attacker on v5: 16.499); jv 0.000000
+ok   r5-1.cons: sv 0.000000 + jv 0.000000 = 0.000000 vs live NAV 0.000000
+ok   r5-1.notice-race-refused: Bob quoted juniorKept 29.999000; the creator then announces 20 (kept 19.999000): Bob's deposit refused 1085 (want 1085)
+FAIL r5-1.no-deposit-in-release-window: matured notice 20, no real staker, OPEN (dust leg): Bob's deposit while the release is usable: LANDED (want 1086); client quote depositsBlocked false
+FAIL r5-1.release-keeps-kept: the creator takes the announced 20 (refused 1088, paid 0.000000); kept before 19.999000, after 19.999000; Bob re-quotes and deposits against 19.999000: refused 0
+ok   r5-1.locked-once-staker-in: Bob is in, the market OPEN: JuniorWithdraw 1: refused 1088
+ok   r5-1n.cons: sv 60.000000 + jv 39.999000 = 99.999000 vs live NAV 99.999000
+FAIL r5-1.legacy-17b-refused: DepositSenior without the minJunior word (17 B): LANDED (want refused); with it (25 B): refused 0
+FAIL r5-2.late-request-out-first: notice 6 at 428 (usable from 478 = +50, want +2*exitDelay+2*exitWindow = 100); Bob requests 21 slots later (> exitWindow 10), unlock 489; creator cut at slot 479: LANDED, took 6.000000; Bob completes LANDED at 490
+FAIL r5-2.notice-expires: inside the window (from 478): JuniorWithdraw 2: refused 1084; after slot 528 (= jUnlock + exitDelay + exitWindow), the 4 left on the notice (jPending 0.000000): refused 1084 (want 1084)
+ok   r5-2.cons: sv 100.000000 + jv 33.999000 = 133.999000 vs live NAV 133.999000
+FAIL r5-3.quote-shows-live-terms: quoteStakerDeposit: problems [cfg version 5 != 6: only v6 binds a deposit to the junior it was shown (v5: the creator can take the junior at once while no real staker is in, council r5 veto; v4 ignores minJunior)]; 7 lines; live numbers 3/5, terms 6/7; stakerDeposit ix - B, minJunior - = kept on chain 39.999000
+    | Creator first-loss junior: 39.999000 (stays after announced releases: 39.999000); senior (stakers) value 100.000000.
+    | A deposit may pass minJunior to refuse landing against less junior than it saw.
+    | While real stakers are in, the junior cannot leave as long as Core can still charge this market: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. It takes every loss first.
+    | Your exit: request, wait 40 slots, complete within 10 slots. No market state, open position or oracle can block the completion.
+    | Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed until your exit completes; a charge after that is not yours. A loss LARGER than the whole junior (39.999000) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything. Example: stakers A 50 + B 50, junior 20, loss 60: if A completes before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).
+    | Direct InsuranceModule depositors on this pool (0 shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never part of your protection.
+    | No junior release announced. A release above the cushion (2000 bps of senior value) needs a public notice of 50 slots and a flat market; with no real staker left the creator may take the junior at once.
+FAIL r5-3.deposit-bound-to-quote: old quote (kept 39.999000) after a 5.0 notice: refused 1085 (want 1085); new quote shows "Announced junior release: 5.000000, usable only from slot 605 to slot 655..": false; deposit at kept 34.999000: LANDED
+ok   r5-3.fails-closed: depositSenior without minJunior throws: true; stakerDeposit with a problem quote: true; quote for another cfg: true; quote against a wrong expected IM: [pins.imProg != expected; cfg.imProg != expected; cfg version 5 != 6: only v6 binds a deposit to the junior it was shown (v5: the creator can take the junior at once while no real staker is in, council r5 veto; v4 ignores minJunior)] -> throws
+
+families: r5-1: 4/9 RED; r5-2: 1/3 RED; r5-3: 1/3 RED
+
+BTRANCHE FINDINGS-5 E2E (ABI 5): 6 ok / 9 failed

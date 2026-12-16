@@ -1,0 +1,26 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[00:00:44 +0s] [0] clean state (/Users/khubair/leanmig/companions-bt3/e2e/out/btranche-red4-nodeficit-r1, /Users/khubair/leanmig/keys/companions-local-btranche-red4-nodeficit-r1)
+[00:00:45 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[00:00:45 +1s]     launcher ELF: 39ac0ca2c8d10ee18b49095fe9745642e1868aab4db2366b1be3fe78dd53cf50    34528 B (/Users/khubair/leanmig/companions-bt3/build/percolator_launcher.so)
+[00:00:45 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19810
+[00:00:47 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[00:01:22 +38s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-bt3/e2e/out/btranche-red4-nodeficit-r1/manifest.json
+[00:01:22 +38s] [4] deploy OUR launcher companion next to it
+[00:01:24 +40s]     launcher program DUR2Kx9HGMgH8xVgKGjqwCBJhqMWg9AVu1cRDjhsS5zH: 
+[00:01:26 +42s]     extra program btranche = GuvFKphwerNgV3ZN9j6XK8jVYt871mHKLHu5XeEpVBcf (b1ab83b67dfca29b…)
+[00:01:29 +45s]     extra program fakelauncher = 2UsaEmjMbkoXFMqSDeuCSYqKBhUXgzLToMHrMtYgzBP1 (39ac0ca2c8d10ee1…)
+[00:01:31 +47s]     extra program fakeim = 4pQtrW41jMovQaryxvDZxNkRA4tWQMnVNUw11JNkXBWe (2281aecb52b3ed9a…)
+[00:01:31 +47s] [5] btranche-findings3-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-3 e2e (ABI 4): RPC http://127.0.0.1:19810 tranche GuvFKphwerNgV3ZN9j6XK8jVYt871mHKLHu5XeEpVBcf fake launcher 2UsaEmjMbkoXFMqSDeuCSYqKBhUXgzLToMHrMtYgzBP1 fake IM 4pQtrW41jMovQaryxvDZxNkRA4tWQMnVNUw11JNkXBWe
+FAIL r1-3.newcomer-cannot-capture-restoration: senior deficit 39.000436 open, cushion jv 100.000000; erin deposits 10: LANDED (want exactly 1081); erin's gain from the restoration 5.605717
+
+families: r1-3: 0/1 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 4): 0 ok / 1 failed
+[00:01:56 +72s] LAUNCHER E2E (btranche-red4-nodeficit-r1): RED in 72s; evidence /Users/khubair/leanmig/companions-bt3/e2e/out/btranche-red4-nodeficit-r1; log /Users/khubair/leanmig/companions-bt3/e2e/out/run-btranche-red4-nodeficit-r1-20261215-000044.log

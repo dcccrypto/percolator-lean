@@ -1,0 +1,7 @@
+red-v3-stub rc=1 (attempt 1: infra, "simnet did not come up"; not a test result)
+red-v3-stub rc=1 LAUNCHER E2E: 33 ok / 7 failed (fatal) (rerun 17:43Z)
+red-v3-noskip rc=1 LAUNCHER E2E: 48 ok / 2 failed
+red-v3-nobufpin rc=1 LAUNCHER E2E: 46 ok / 4 failed
+red-v3-nolppin rc=1 LAUNCHER E2E: 38 ok / 2 failed (fatal)
+green-v3-1 rc=0 LAUNCHER E2E: 50 ok / 0 failed
+green-v3-2 rc=0 LAUNCHER E2E: 50 ok / 0 failed

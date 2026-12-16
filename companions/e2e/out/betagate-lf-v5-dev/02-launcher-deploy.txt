@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+social account million deal brave monitor ice clerk monitor strategy keen jaguar
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close 5x5VajQnWXW5RttkududpE2XYNVWj4ifhEi84AoPqS5M
+================================================================================
+Program Id: 89KV6FQEX9u1ZJexEcCfCERqodEt5xoZ74zR6Bzec6Pg
+
+Signature: AafErWmsMuw1RZrGNWGvk4oeHFfiQZPeMe4RG7QGkfUbrpmj6c6Pv1kroHn8kW78voy5d3TJnFCGKegGgFyM9Uk
+

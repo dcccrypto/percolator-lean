@@ -1,0 +1,102 @@
+launcher e2e: RPC http://127.0.0.1:18989 core H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds dex Bsbze99FqfG57erDb2gU8kaTe7pPawkzShLT3Tbh9WZt launcher 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+feed EBNaZQfSkxMKxGkWyhiPk793pR6MWzLXyxGW53swDSPg type 1 owner rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ (from Toly's BTC adapter 7cqQuGTdSuLEUFjTXmoTKajQL1VQzaALpBGXBf8W4hR)
+push feeds: BTC 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo (bump 254), ETH 42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC (bump 255) under pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT
+ok   L0.bps-sum-over-100pct: protocolBps 9500 + bufferBps 600 > 10000: refused with 907 (want 907)
+ok   L0.lp-bps-over-100pct: protocol 2000 + buffer 1200 + lp 6801 > 10000: refused with 907 (want 907)
+ok   L0.init-by-stranger: a stranger (not the launcher upgrade authority) signs InitLauncher for a cfg whose protocolOwner is his own key: refused with 919 (want 919)
+ok   L0.fake-insurance-module: insModuleProg = a wallet (not a deployed program): refused with 907 (want 907)
+ok   L0.lp-lockup-below-floor: minLpLockup 10 < floor 150 slots: refused with 907 (want 907)
+ok   L0.drip-below-8-lockups: lpDripSlots 1199 < 8 x minLpLockup 150 (r3 #5: one Distribute pays at most 1/8 of the bucket): refused with 907 (want 907)
+ok   L0.init: cfg DJLR12KwjJgy65q3zSBRcw51uJ2piBxjLSP73wtUoeWp v9 (want 9; registry 9fRLVwZw…, push program pinned; signed by the upgrade authority): lpDripSlots 1200, protocolBps 2000, bufferBps 1200, lpBps 3200, minLpLockup 150, minTradeFeeBps 5, IM/OA/PV pinned, buffer pool cooldown 0 delay 300
+ok   L0.reinit-refused: second InitLauncher refused; cfg unchanged
+ok   FR0.registry-initialized: registry 9fRLVwZw… v9, 0 entries, cfg back-pointer true
+ok   FR1.register-by-stranger: a stranger registers a feed: refused with 919 (want 919)
+FAIL FR2.pyth-keypair-account: protocolOwner registers a receiver-owned keypair PriceUpdateV2 (a poster's own account: its write_authority alone refreshes it): LANDED, expected error 1099
+FAIL FR3.push-feeds-registered: entries: [0] Cm9Uxqx7… Pyth BTC push PDA (status 1), [1] 4cSM2e6r… Pyth ETH push PDA
+ok   FR4.duplicate: the same feed account registered twice: refused with 1096 (want 1096)
+ok   FR5.owner-not-allowlisted: a Pyth-format account owned by a program not on the allowlist: refused with 914 (want 914)
+ok   FR6.chainlink-type-not-pinnable: v8 (r4 #2): a Chainlink store feed under the allowlisted store program: refused with 1131 (want 1131)
+ok   FR7.retire-by-stranger: a stranger retires an entry: refused with 919 (want 919)
+ok   L1.fee-below-floor: tradeFeeBps 4 < launcher floor 5: refused with 906 (want 906)
+ok   L1.foreign-split-pda: rewardRecipient not derived from this record: refused with 905 (want 905)
+ok   L1.foreign-buffer-auth: bufferAuth = a wallet (could withdraw the staker buffer): refused with 911 (want 911)
+ok   L1.buffer-pool-wrong-delay: bufferAuth = IM buffer pool with delay 0 instead of the launcher's 300: refused with 911 (want 911)
+ok   L1.insurance-pool-as-buffer: bufferAuth = the IM *insurance* pool PDA: refused with 911 (want 911)
+ok   L1.insurance-auth-set: insuranceAuth nonzero while fronting is off: refused with 912 (want 912)
+ok   L1.core-validates-params: mmBps below the 5-slot envelope: Core CreateMarket (via CPI) rejects 103: refused with 103 (want 103)
+ok   L1.oracle-auth-wallet: oracleAuth = a wallet (could push any price before/without Activate): refused with 913 (want 913)
+ok   L1.oracle-auth-other-cfg: oracleAuth = OA PDA of another adapter cfg than the one named at launch: refused with 913 (want 913)
+ok   L1.relay-class-off: oracle class 1 (FeedRelay) on a cfg without a FeedRelay program: refused with 913 (want 913)
+ok   L1.launch-birth: market 36WnuNfZ45NPGu5teRL6daAe45mpwSXmcd4PrEg7pcVg id 3: rewardRecipient = split PDA, oracleAuth = OA PDA F9zMf389…, bufferAuth = IM buf_pool 4jFJk1U9…, insuranceAuth 0, maxFrontBps 0, Active
+ok   L1.record: record DdvGw11eaQNbYV1pVDBVhGX6EFf3o3h8Hn4WqiwtiLg7: protocolBps 2000, bufferBps 1200 (snapshots), marketId 3, verified 0
+ok   L1.oracle-pinned-at-birth: record.adapterCfg = GogBTdGD… (want the launch's adapter cfg GogBTdGD…), oracleClass 0
+ok   L1.client-unverified-not-ours: isOurMarket before Activate: ours false, listable false, launchedByUs true (not verified: do not list, label or route)
+ok   L1.cfg-count: cfg.marketCount == 1
+FAIL A0.pool-not-created: Activate before Toly's IM InitPool created the buffer pool: refused with 1094 (want 911)
+ok   A0.pool-created: IM buffer pool 4jFJk1U9… kind 1, delay 300, bound to market id 3
+ok   A1.foreign-adapter: Activate with Toly's BTC adapter (bound to another market): refused with 913 (want 913)
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x446: 9 log messages:
+Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd invoke [1]
+Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds invoke [2]
+Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds consumed 430 of 398051 compute units
+Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds success
+Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd consumed 2399 of 400000 compute units
+Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd success
+Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C invoke [1]
+Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C consumed 1350 of 397601 compute units
+Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C failed: custom program error: 0x446. 
+Logs: 
+[
+  "Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd invoke [1]",
+  "Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds invoke [2]",
+  "Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds consumed 430 of 398051 compute units",
+  "Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds success",
+  "Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd consumed 2399 of 400000 compute units",
+  "Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd success",
+  "Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C invoke [1]",
+  "Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C consumed 1350 of 397601 compute units",
+  "Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C failed: custom program error: 0x446"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x446: 9 log messages:
+Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd invoke [1]
+Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds invoke [2]
+Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds consumed 430 of 398051 compute units
+Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds success
+Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd consumed 2399 of 400000 compute units
+Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd success
+Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C invoke [1]
+Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C consumed 1350 of 397601 compute units
+Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C failed: custom program error: 0x446. 
+Logs: 
+[
+  "Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd invoke [1]",
+  "Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds invoke [2]",
+  "Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds consumed 430 of 398051 compute units",
+  "Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds success",
+  "Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd consumed 2399 of 400000 compute units",
+  "Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd success",
+  "Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C invoke [1]",
+  "Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C consumed 1350 of 397601 compute units",
+  "Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C failed: custom program error: 0x446"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details.
+    at Connection.sendEncodedTransaction (/Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/@solana+web3.js@1.98.4_bufferutil@4.1.0_typescript@5.9.3_utf-8-validate@5.0.10/node_modules/@solana/web3.js/src/connection.ts:6053:13)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Connection.sendRawTransaction (/Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/@solana+web3.js@1.98.4_bufferutil@4.1.0_typescript@5.9.3_utf-8-validate@5.0.10/node_modules/@solana/web3.js/src/connection.ts:6009:20)
+    at async Connection.sendTransaction (/Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/@solana+web3.js@1.98.4_bufferutil@4.1.0_typescript@5.9.3_utf-8-validate@5.0.10/node_modules/@solana/web3.js/src/connection.ts:5997:12)
+    at async sendAndConfirmTransaction (/Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/@solana+web3.js@1.98.4_bufferutil@4.1.0_typescript@5.9.3_utf-8-validate@5.0.10/node_modules/@solana/web3.js/src/utils/send-and-confirm-transaction.ts:36:21)
+    at async main (/Users/khubair/leanmig/companions/e2e/launcher-e2e.ts:287:3) Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd invoke [1]
+Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds invoke [2]
+Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds consumed 430 of 398051 compute units
+Program H39rBTq7ZsWRt91TparrLk6xV4WKnkYM2tJhCud2m7Ds success
+Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd consumed 2399 of 400000 compute units
+Program 56QFbjCQWuQJNcb81STvbqSsCorgrGmtDiCUa1xdbQBd success
+Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C invoke [1]
+Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C consumed 1350 of 397601 compute units
+Program 5qzgMhzrdxncBrgHspgsWjtY8i2Pm6WXP1ienmuqyV5C failed: custom program error: 0x446
+
+LAUNCHER E2E: 33 ok / 4 failed (fatal)

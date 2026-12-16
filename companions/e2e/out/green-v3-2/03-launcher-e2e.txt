@@ -1,0 +1,54 @@
+launcher e2e: RPC http://127.0.0.1:18999 core 9HaUCrrQ7ZczFabWG6mgszhSkyruHyVcu1XANdqVm6ZZ dex 51Uqrn7BSdMFAty4AGpNLHKRkefhYiuHbPPsHi4Nkm9Z launcher HnGiedcpCHoTMJghhUFy3hRGEWVayjjBG68whpez4ALA
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+feed ETCJM5Q64oT7n8r6tUT7gxxqCDnALhYYYNoAtVygowjR type 1 owner DfXeMgWFAVMqXewt1CBSu1wVjXvN79uaj8yvaemQnEcG (from Toly's BTC adapter 9YAtH3YJHfCsDQQC72V1Dw61wj1pMRKSfEyiMPd8fQt6)
+ok   L0.bps-sum-over-100pct: protocolBps 9500 + bufferBps 600 > 10000: refused with 907 (want 907)
+ok   L0.lp-bps-over-100pct: protocol 2000 + buffer 1200 + lp 6801 > 10000: refused with 907 (want 907)
+ok   L0.init: cfg 8xqzMmZzNtadzbwpPk9daUJaKjCUP6Ut17MtbeDUzQrC v3: protocolBps 2000, bufferBps 1200, minTradeFeeBps 5, IM/OA pinned, buffer pool cooldown 0 delay 300
+ok   L0.reinit-refused: second InitLauncher refused; cfg unchanged
+ok   L1.fee-below-floor: tradeFeeBps 4 < launcher floor 5: refused with 906 (want 906)
+ok   L1.foreign-split-pda: rewardRecipient not derived from this record: refused with 905 (want 905)
+ok   L1.foreign-buffer-auth: bufferAuth = a wallet (could withdraw the staker buffer): refused with 911 (want 911)
+ok   L1.buffer-pool-wrong-delay: bufferAuth = IM buffer pool with delay 0 instead of the launcher's 300: refused with 911 (want 911)
+ok   L1.insurance-pool-as-buffer: bufferAuth = the IM *insurance* pool PDA: refused with 911 (want 911)
+ok   L1.insurance-auth-set: insuranceAuth nonzero while fronting is off: refused with 912 (want 912)
+ok   L1.core-validates-params: mmBps below the 5-slot envelope: Core CreateMarket (via CPI) rejects 103: refused with 103 (want 103)
+ok   L1.launch-birth: market 2wM1vbCt61PhSQcy8BxFkcauqRTTXwnuTfkvU8SMVR16 id 3: rewardRecipient = split PDA, oracleAuth = OA PDA BovJijDf…, bufferAuth = IM buf_pool 5NBMuBW6…, insuranceAuth 0, maxFrontBps 0, Active
+ok   L1.record: record DDmtJDgCKSkdGq5i4C92prR2aSYwKL9gdzxxU6yxgU94: protocolBps 2000, bufferBps 1200 (snapshots), marketId 3, verified 0
+ok   L1.cfg-count: cfg.marketCount == 1
+ok   A0.pool-not-created: Activate before Toly's IM InitPool created the buffer pool: refused with 911 (want 911)
+ok   A0.pool-created: IM buffer pool 5NBMuBW6… kind 1, delay 300, bound to market id 3
+ok   A1.foreign-adapter: Activate with Toly's BTC adapter (bound to another market): refused with 913 (want 913)
+ok   A2.activated: record verified 1, adapterCfg CUvswSFD…
+ok   A3.activate-twice: second Activate: refused with 915 (want 915)
+ok   A4.feed-owner-not-allowed: adapter feed owner (Pyth receiver) not on this launcher's allowlist: refused with 914 (want 914)
+ok   V0.vault-not-listing-market: PercolatorVault whose immutable allowedMarkets lacks this market: refused with 917 (want 917)
+ok   V0.portfolio-not-vaults: portfolio of another vault: refused with 917 (want 917)
+ok   V1.bound: record.lpPortfolio = vault portfolio H6ziyRSp…
+ok   V1.bind-twice: second BindVault: refused with 916 (want 916)
+ok   V2.lp-deposited: dave deposited 20000000 into Toly's vault: portfolio capital 20000000, shares 20000000
+ok   S0.staked: carol staked 50000000 into the buffer pool: Market.buffer 50000000, pool shares 50000000
+ok   D0.nothing-accrued: Distribute on a fresh market: refused with 909 (want 909)
+ok   T0.conservation-after-deposits: SPL 2755000000 == V 2755000000 == C+I+R+F+B 2755000000 (F=760002)
+ok   T1.open-fee-accrued: alice long / bob short 10000000 at 100000000: rewardAccrued 2000000 == 2 x ceil fee 2000000; capital+lockedMm -2000000
+ok   T2.direct-claim-refused: creator signs Core ClaimReward on the launched market: refused with 102 (want 102)
+ok   T3.adapter-crank: Toly adapter crank (feed far above): mark 100000000 -> 100500000 (<= +50 bps clamp)
+ok   T4.conservation-after-trade: SPL 2755000000 == V 2755000000 == C+I+R+F+B 2755000000 (F=2760002)
+ok   D1.protocol-slot-wrong-owner: protocol share to a token account not owned by protocolOwner: refused with 908 (want 908)
+ok   D1.creator-slot-wrong-owner: creator share to a token account not owned by the creator: refused with 908 (want 908)
+ok   D1.swapped-destinations: protocol and creator destinations swapped: refused with 908 (want 908)
+ok   D1.lp-portfolio-not-bound: LP share to a portfolio other than the bound vault's: refused with 917 (want 917)
+ok   D1.buffer-transit-wrong-owner: buffer transit account not owned by the split PDA: refused with 908 (want 908)
+ok   D2.split-exact: accrued 2000000: protocol +400000 (want 400000), buffer +240000 (want 240000), vault LP +640000 (want floor(A*3200/1e4) = 640000), creator +720000 (want 720000); transit 0->0
+ok   D2.market-drained: rewardAccrued 0; Dex F -2000000, B +240000, C +640000, V -1120000, SPL vault -1120000 (= protocol + creator)
+ok   D2.record-counters: record cumProtocol 400000, cumBuffer 240000, cumLp 640000, cumCreator 720000, distributions 1
+ok   D2.staker-yield: pool shares unchanged 50000000; buffer per share 50000000/50000000 -> 50240000/50000000 (staker yield 240000)
+ok   D2.lp-yield: vault shares unchanged 20000000; vault capital 20000000 -> 20640000 (LP yield 640000, Toly pv_donation_attack_unprofitable case)
+ok   D2.conservation-after-distribute: SPL 2753880000 == V 2753880000 == C+I+R+F+B 2753880000 (F=760002)
+ok   D2.repeat-nothing: second Distribute with nothing new accrued: refused with 909 (want 909)
+ok   D3.dust-accrued: dust accrued 2 atoms; protocol, buffer and LP shares floor to 0
+ok   D3.dust-split: protocol +0 (want 0), creator +2 (want 2); counters 400000/720002/2
+ok   Z.fees-conserved: fees accrued 2000002 == protocol+creator received + buffer + vault LP donated 2000002 == record counters 2000002
+ok   Z.conservation-end: SPL 2753879998 == V 2753879998 == C+I+R+F+B 2753879998 (F=760002)
+
+LAUNCHER E2E: 50 ok / 0 failed

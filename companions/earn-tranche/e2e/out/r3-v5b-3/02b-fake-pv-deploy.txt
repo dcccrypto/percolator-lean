@@ -1,0 +1,16 @@
+======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+======================================================================
+paper people object blind box miracle rose cannon law double odor home
+======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+======================================================================
+solana program close 2EXVNSkw8YrdW2fsB5XhPca3Bhjhz58H3xf999tZ8AsE
+======================================================================
+Program Id: AjNZbYYpJvAEsyG6JW5qat53qE1HUjarbWYNPrqQ3bvr
+
+Signature: 4MWDN2GXJuNubHRqUA9S7eqBgN6xWGbHL7YYm3mXgAd3wFBtfZiMTq7AUmBMM8oMXeyeKGUr7yAyLMsJ7vwxVmTc
+

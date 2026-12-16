@@ -1,0 +1,5 @@
+red-v2-stub rc=1 LAUNCHER E2E: 27 ok / 6 failed (fatal)
+red-v2-noskip rc=1 LAUNCHER E2E: 40 ok / 2 failed
+red-v2-nobufpin rc=1 LAUNCHER E2E: 38 ok / 4 failed
+green-v2-1 rc=0 LAUNCHER E2E: 42 ok / 0 failed
+green-v2-2 rc=0 LAUNCHER E2E: 42 ok / 0 failed

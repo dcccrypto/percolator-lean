@@ -1,0 +1,120 @@
+noholder 7dbb1f12c7c82e1a | main: CUSTODY E2E: 58 ok / 15 failed (fatal) | findings: CUSTODY FINDINGS E2E (ABI v2): 13 ok / 2 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL T3.eve-with-alices-token: eve signs as holder but the token account belongs to alice: LANDED, expected error 982
+    FAIL T3.eve-empty-account-of-right-mint: eve's own NFT-mint token account with amount 0: refused with 107 (want 982)
+    FAIL T3.eve-amount-1-of-wrong-mint: eve's token account holds amount 1 of ANOTHER mint (USDC): refused with 107 (want 98
+    FAIL T3.other-positions-nft: alice holds NFT #2 but passes it for position #1: refused with 107 (want 982)
+    FAIL X0.non-holder-transfer-refused: eve moves alice's NFT through custody: refused with 4 (want 982)
+    FAIL X0.old-holder-cannot-rebind: alice re-binds her matcher after the sale: LANDED, expected error 982
+    FAIL X1.alice-withdraw-refused: alice (no longer holds the NFT; her token account has 0) withdraws: LANDED, expected err
+    FAIL X1.alice-with-bobs-token: alice passes bob's NFT account (owner is bob, she is the signer): LANDED, expected error 
+    FAIL X1.alice-trade-refused: alice tries to close the position she sold: LANDED, expected error 982
+    FAIL X6.eve-cannot-withdraw: eve passes bob's NFT account as if it were hers: LANDED, expected error 982
+    FAIL S0.non-holder-cannot-bind: eve binds a matcher context to bob's portfolio: LANDED, expected error 982
+    FAIL K1.non-holder-cannot-close: eve tries to close bob's position: refused with 119 (want 982)
+    FAIL M0.non-holder-amm-trade-refused: eve (signing as holder of #2 with alice's NFT account) shorts BTC through custody:
+    FAIL M3.amm-closed: custody #2 legs after the CLOSE: short
+    FATAL Simulation failed. 
+    FAIL F1e.seller-cannot-rebind: alice re-binds through custody after the sale: LANDED (want 982)
+    FAIL F1f.seller-cannot-withdraw: alice withdraws through custody after the sale: refused 122 (want 982)
+nolock eb5ca65e2913d4ce | main: CUSTODY E2E: 73 ok / 4 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 14 ok / 1 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 32 ok / 1 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL O1.nft-supply-locked: NFT mint Hzergu8Z…: supply 1, decimals 0, mintAuthority FGvVzkBNo6YZ1wTm1Z4gE6J11XzUt5Ef4iYoZ
+    FAIL O2.second-mint-refused: MintTo 1 more NFT into a fresh (unfrozen) account: SPL FixedSupply (no mint authority exist
+    FAIL O2.mint-authority-cannot-be-reset: SetAuthority(MintTokens) on the NFT mint: SPL FixedSupply: refused with 4 (want 
+    FAIL O2.supply-still-1: supply 1, mint authority FGvVzkBNo6YZ1wTm1Z4gE6J11XzUt5Ef4iYoZqUrs7B6
+    FAIL F2d.client-accepts-genuine-position: verifyPosition(genuine record): NFT mint still has a mint authority
+    FAIL G5c.verifyPosition-snapshot: verifyPosition(own snapshot) -> [NFT mint still has a mint authority]; (another state'
+nopda 42e80ae43c032cf2 | main: CUSTODY E2E: 75 ok / 2 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL O0.pda-of-another-record: custody PDA derived from a different record: refused with 983 (want 984)
+    FAIL O0.pda-is-a-wallet-that-signs: portfolio owner = eve's own key (she signs): she would keep control after selling th
+nopflbind 89a5105d274dce99 | main: CUSTODY E2E: 75 ok / 2 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL T3.portfolio-not-the-records: holder passes carol's portfolio in the custody slot (CPI with another portfolio): ref
+    FAIL T3.record-2-with-portfolio-1: alice's valid NFT #2 + record #2, but position #1's portfolio: refused with 111 (want
+noxferclear 2e52b182f54cf83a | main: CUSTODY E2E: 76 ok / 1 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 12 ok / 3 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL X0.binding-cleared-on-sale: portfolio.matcherCtx after the sale: 8m63zS8CA5g6jJkJG7ykKSeC7CPu9XdfZbmBRUNMsuvj (alic
+    FAIL F1b.binding-gone-after-sale: after the sale bob holds 1; portfolio.matcherCtx = STILL alice's EvilMatcher ctx
+    FAIL F1c.seller-op23-drain-refused: LANDED: bob's custody capital 289800000 -> 99800000, alice's portfolio 89800000 -> 2
+    FAIL F1d.buyer-capital-intact: bob's custody capital 289800000 -> 99800000; alice's plain portfolio 89800000 -> 29980000
+nofreeze 9ff75e4e634c1824 | main: CUSTODY E2E: 34 ok / 6 failed (fatal) | findings: CUSTODY FINDINGS E2E (ABI v2): 7 ok / 8 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 26 ok / 7 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 12 ok / 2 failed
+    FAIL O1.nft-supply-locked: NFT mint AdtKWNco…: supply 1, decimals 0, mintAuthority null, freezeAuthority = custody PDA t
+    FAIL X0.plain-spl-transfer-refused: alice sends the NFT with a plain SPL Transfer (custody would not see the holder chan
+    FAIL X0.burn-outside-close-refused: alice burns the NFT outside Close (would strand the position: nobody could pass the 
+    FAIL X0.approve-refused: alice approves a delegate on the NFT account: LANDED, expected error 17
+    FAIL X0.owner-change-refused: alice hands the token ACCOUNT itself to bob (SetAuthority AccountOwner): LANDED, expected 
+    FATAL Simulation failed. 
+    FAIL F1a.sale-only-through-custody: plain SPL transfer of the NFT: LANDED (custody never sees the holder change); sold v
+    FAIL F1b.binding-gone-after-sale: after the sale bob holds 1; portfolio.matcherCtx = STILL alice's EvilMatcher ctx
+    FAIL F1c.seller-op23-drain-refused: LANDED: bob's custody capital 289800000 -> 99800000, alice's portfolio 89800000 -> 2
+    FAIL F1d.buyer-capital-intact: bob's custody capital 289800000 -> 99800000; alice's plain portfolio 89800000 -> 29980000
+    FAIL F2d.client-accepts-genuine-position: verifyPosition(genuine record): seller's token account does not hold the NFT f
+    FAIL F3a.burn-outside-close-refused: alice burns the NFT outside Close: LANDED (supply 0: nobody can ever pass the holde
+    FAIL F3b.position-closable-after-burn-attempt: Close of the same (empty) position by its holder: refused 982 (stranded)
+    FAIL F3c.token-account-rent-reclaimed: after Close the NFT token account still exists holding 1488440 lamports of rent (
+    FAIL G3.exact-snapshot-lands: commitment == the state (capital 300, no legs): refused 13
+    FAIL G5c.verifyPosition-snapshot: verifyPosition(own snapshot) -> [seller's token account does not hold the NFT frozen];
+    FAIL G5d.exact-snapshot-with-a-leg-lands: commitment == state (capital 289799984, locked 10000015, totalIm 20000030, leg
+    FAIL D7.normal-sale-lands: a clean destTok with its owner signing: refused 13
+    FAIL S1.reown-frozen-account-refused: SetAuthority(AccountOwner) on the frozen NFT account: LANDED (want 17)
+    FAIL S2.approve-frozen-account-refused: Approve(delegate) on the frozen NFT account: refused (SPL 4) (want 17)
+    FAIL S3.close-authority-frozen-account-refused: SetAuthority(CloseAccount) on the frozen NFT account: refused (SPL 4) (w
+    FAIL E3.buyer-receives-the-committed-bytes: committed sale: refused 13; portfolio bytes after == the snapshot except mat
+    FAIL E5.re-snapshot-lands: re-snapshot and re-sign: refused 13
+nopin c080c6e63d3bbadb | main: CUSTODY E2E: 75 ok / 2 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 13 ok / 2 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL O0.foreign-dex-refused: a genuine Dex on the real Core but not the pinned one (eve's own Dex with a worthless quote
+    FAIL O0.unpinned-core-refused: percProg = another executable program (not the pinned Core): refused with non-custom erro
+    FAIL F2a.foreign-dex-open-refused: Open on the real Core but eve's own Dex (worthless quote mint): LANDED (an NFT of thi
+    FAIL F2b.fake-core-open-refused: Open on a second deployment of the Core bytes (a "Core" eve controls the upgrade key of
+noupgauth 2b8e2c9b15c28fbc | main: CUSTODY E2E: 4 ok / 2 failed (fatal) | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL CF0.non-upgrade-authority-cannot-pin: eve (not the custody upgrade authority) tries to pin a Core/Dex of her choice
+    FATAL Simulation failed. 
+nodestsigner 066b0ca59817fa67 | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 31 ok / 2 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL D1.transfer-to-program-id-owner-refused: LANDED (a program id can never sign)
+    FAIL D2.new-owner-must-sign: LANDED without the new holder's signature (gift/lock to a key that may not exist)
+nodestownerkey 934913d6eb51ad4f | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 32 ok / 1 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL D3.destOwner-must-be-the-token-owner: destOwner = carol (signs) but destTok is bob's: LANDED (want 986)
+noinitcanon b4776fbeecad48ae | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 32 ok / 1 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL C0.second-cfg-noncanonical-bump-refused: InitConfig at bump 250 (canonical 253) with the same pins: LANDED (a secon
+noopencanon c7bf9c2eac608eca | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 32 ok / 1 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL C1.open-via-lookalike-cfg-refused: Open through a program-owned PCCF account that is not the canonical cfg PDA: LAN
+nocfgchecks 0c5bbe87ee0d291d | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 30 ok / 3 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL C6.canonical-cfg-wrong-magic-refused: the canonical cfg address holding a wrong magic: LANDED (want 991)
+    FAIL C7.canonical-cfg-wrong-size-refused: the canonical cfg address holding 72 bytes: LANDED (want 991)
+    FAIL C8.canonical-cfg-wrong-owner-refused: the canonical cfg address owned by the System program: LANDED (want 991)
+nofreshdelegate 456b324ae19218de | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 29 ok / 4 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL D6.open-with-delegate-refused: Open with an openerTok that has a delegate: LANDED (want 986)
+    FAIL D4.dest-with-delegate-refused: destTok with a delegate: LANDED (want 986)
+    FAIL D5.dest-with-close-authority-refused: destTok with a close authority: refused 982 (want 986)
+    FAIL D7.normal-sale-lands: a clean destTok with its owner signing: refused 982
+nofreshcloseauth 072fc630e2230ca6 | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 31 ok / 2 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL D5.dest-with-close-authority-refused: destTok with a close authority: LANDED (want 986)
+    FAIL D7.normal-sale-lands: a clean destTok with its owner signing: refused 982
+noclosetok 16f2561c85f6087d | main: CUSTODY E2E: 75 ok / 2 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 14 ok / 1 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FAIL K5.closed-and-burned: NFT burned (supply 0); bob's NFT token account, the portfolio and the record are gone
+    FAIL K6.rent-to-holder: bob received portfolio rent 5608320 + record rent 1381760 + NFT token-account rent 1488440 = 847
+    FAIL F3c.token-account-rent-reclaimed: after Close the NFT token account still exists holding 1488440 lamports of rent (
+noclosethaw 0fb109c22a37076b | main: CUSTODY E2E: 64 ok / 1 failed (fatal) | findings: CUSTODY FINDINGS E2E (ABI v2): 13 ok / 2 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 14 ok / 0 failed
+    FATAL Simulation failed. 
+    FAIL F3b.position-closable-after-burn-attempt: Close of the same (empty) position by its holder: refused 17 (stranded)
+    FAIL F3c.token-account-rent-reclaimed: after Close the NFT token account still exists holding 1488440 lamports of rent (
+nosnapshot 5738df044f12beda | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 28 ok / 5 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 9 ok / 5 failed
+    FAIL G1.frontrun-sale-refused-by-snapshot: LANDED: bob holds the NFT of a portfolio with capital 1000000 (was 300000000 
+    FAIL G1b.nft-not-moved: after the refused sale alice still holds the NFT (0)
+    FAIL G2.snapshot-of-other-state-refused: commitment to the same bytes with capital + 1: LANDED (want 993)
+    FAIL G5a.leg-added-after-check-refused: buyer checked a flat position, seller opened a leg: LANDED (want 993)
+    FAIL G5b.leg-grown-after-check-refused: seller grew the leg after the check (totalIm 20000020 -> 30000020): LANDED (want
+    FAIL V1.strip-close-withdraw-refused: client before co-signing: []; seller CLOSE LANDED, withdraw LANDED -> capital 1980
+    FAIL V2.strip-partial-reduce-refused: agreed short:20000000 equity 298000000; seller reduce LANDED, withdraw LANDED -> s
+    FAIL T1.flip-at-equal-im-refused: agreed short:20000000 (totalIm 200000000); seller flips LANDED -> long:20000000 totalI
+    FAIL E4.refresh-after-snapshot-fails-safe: a keeper refresh (LANDED) after the snapshot; bytes changed: true; sale: LAND
+    FAIL E5.re-snapshot-lands: re-snapshot and re-sign: refused 982
+nosnaplen fbb5d809623e9309 | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 32 ok / 1 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 13 ok / 1 failed
+    FAIL G2b.uncommitted-transfer-refused: the bare [7] (no commitment): LANDED (want 987; v4: the commitment is required, r
+    FAIL T2.bare-op7-refused: Op 7 data [7] (no buyer protection at all): LANDED (want 987)
+nodeadline 9470f28f3eadfbdb | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 11 ok / 3 failed
+    FAIL E1.expired-deadline-refused: deadline = snapshot slot - 1: LANDED (want 994)
+    FAIL E2.fake-instructions-sysvar-refused: account 10 is not the Instructions sysvar: refused 982 (want 995)
+    FAIL E3.buyer-receives-the-committed-bytes: committed sale: refused 982; portfolio bytes after == the snapshot except ma
+nolastix 61b323f870ac2762 | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v4): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v4): 11 ok / 3 failed
+    FAIL W4.appended-withdraw-refused-on-chain: co-signed [payment, Op 7, Withdraw(holder = buyer)]: LANDED; the buyer's por
+    FAIL E2.fake-instructions-sysvar-refused: account 10 is not the Instructions sysvar: LANDED (want 995)
+    FAIL E3.buyer-receives-the-committed-bytes: committed sale: refused 982; portfolio bytes after == the snapshot except ma
+SWEEP-DONE

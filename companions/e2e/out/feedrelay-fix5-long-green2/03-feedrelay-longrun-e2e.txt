@@ -1,0 +1,85 @@
+feedrelay long-run e2e: RPC http://127.0.0.1:19670 core 5JXveoiuWPnNE5xHaPbJ8iVYzyxU8vbCn3qEnMTYrJvL dex DSsfi2tT1766nLwJSHWTvnGoYj91v3Z8MZwGnRry4BBM relay Hgs8hrbmaWAbpRPv8UrtweQKDw46PqWbxeav6xzJnB9z
+ok   C0.relay-elf-hash: relay ELF under test sha256 1c690195a8619d0a17bf177d6b6a1e28afc59df60474c458793457a24e235296 (52752 B); on-chain programdata ==
+ok   L1.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 31394 * D + 431862320000 + 0 * D == 0 + 2260799862320000
+ok   L1.every-landing-exact: 31 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L1.mark-step-reserved: 31 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L1.gap-exact-bound: L1 $100 rate=cap source -9%/h (council headline): 2500 attempts over 2500 slots, 31 landed, 2469 held (0 attempts skipped: source clock); paid 31394 of formula 31399 (99.9%), gap 5 (carry 5 + dropped 0); unpaid-landing units: relay (pCap>0) 5 <= bound floor(2274/263) = 8, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 3650 atoms; gap 5 <= sum of per-landing unpaid units 5 (fundRunB_gap_le)
+ok   L1.gap-within-stated-bound: relay-caused unpaid units 5 <= floor(span/holdSlots) 8; units lost to the price step taking the budget 0 == 0
+ok   L1.collects-formula: paid 31394 of 31399 (99.9%): gap 5 <= bound 8 + Core-zero landings 0
+L1 $100 rate=cap source -9%/h (council headline): 2500 attempts over 2500 slots, 31 landed, 2469 held (0 attempts skipped: source clock); paid 31394 of formula 31399 (99.9%), gap 5 (carry 5 + dropped 0); unpaid-landing units: relay (pCap>0) 5 <= bound floor(2274/263) = 8, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 3650 atoms
+ok   L2.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 32679 * D + 37734355000 + 0 * D == 0 + 2352925734355000
+ok   L2.every-landing-exact: 2357 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L2.mark-step-reserved: 2357 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L2.gap-exact-bound: L2 $100 rate=0.95 cap source -9%/h: 2500 attempts over 2500 slots, 2357 landed, 143 held (0 attempts skipped: source clock); paid 32679 of formula 32679 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0 <= bound floor(2508/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 9; mark lag <= 0 atoms; gap 0 <= sum of per-landing unpaid units 0 (fundRunB_gap_le)
+ok   L2.gap-within-stated-bound: relay-caused unpaid units 0 <= floor(span/holdSlots) 9; units lost to the price step taking the budget 0 == 0
+ok   L2.collects-formula: paid 32679 of 32679 (100%): gap 0 <= bound 9 + Core-zero landings 0
+L2 $100 rate=0.95 cap source -9%/h: 2500 attempts over 2500 slots, 2357 landed, 143 held (0 attempts skipped: source clock); paid 32679 of formula 32679 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0 <= bound floor(2508/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 9; mark lag <= 0 atoms
+ok   L3.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 34279 * D + 431753510000 + 0 * D == 0 + 2468519753510000
+ok   L3.every-landing-exact: 36 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L3.mark-step-reserved: 36 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L3.gap-exact-bound: L3 $100 rate=cap source +9%/h: 2500 attempts over 2500 slots, 36 landed, 2464 held (0 attempts skipped: source clock); paid 34279 of formula 34284 (99.9%), gap 5 (carry 5 + dropped 0); unpaid-landing units: relay (pCap>0) 5 <= bound floor(2457/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 3682 atoms; gap 5 <= sum of per-landing unpaid units 5 (fundRunB_gap_le)
+ok   L3.gap-within-stated-bound: relay-caused unpaid units 5 <= floor(span/holdSlots) 9; units lost to the price step taking the budget 0 == 0
+ok   L3.collects-formula: paid 34279 of 34284 (99.9%): gap 5 <= bound 9 + Core-zero landings 0
+L3 $100 rate=cap source +9%/h: 2500 attempts over 2500 slots, 36 landed, 2464 held (0 attempts skipped: source clock); paid 34279 of formula 34284 (99.9%), gap 5 (carry 5 + dropped 0); unpaid-landing units: relay (pCap>0) 5 <= bound floor(2457/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 3682 atoms
+ok   L4.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 1685 * D + 575744440000 + 0 * D == 0 + 121895744440000
+ok   L4.every-landing-exact: 48 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L4.mark-step-reserved: 48 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L4.gap-exact-bound: L4 $5 rate=cap source -9%/h: 2500 attempts over 2500 slots, 48 landed, 2452 held (0 attempts skipped: source clock); paid 1685 of formula 1692 (99.5%), gap 7 (carry 7 + dropped 0); unpaid-landing units: relay (pCap>0) 7 <= bound floor(2458/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 182 atoms; gap 7 <= sum of per-landing unpaid units 7 (fundRunB_gap_le)
+ok   L4.gap-within-stated-bound: relay-caused unpaid units 7 <= floor(span/holdSlots) 9; units lost to the price step taking the budget 0 == 0
+ok   L4.collects-formula: paid 1685 of 1692 (99.5%): gap 7 <= bound 9 + Core-zero landings 0
+L4 $5 rate=cap source -9%/h: 2500 attempts over 2500 slots, 48 landed, 2452 held (0 attempts skipped: source clock); paid 1685 of formula 1692 (99.5%), gap 7 (carry 7 + dropped 0); unpaid-landing units: relay (pCap>0) 7 <= bound floor(2458/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 182 atoms
+ok   L5.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 33076 * D + 431879700000 + 0 * D == 0 + 2381903879700000
+ok   L5.every-landing-exact: 26 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L5.mark-step-reserved: 26 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L5.gap-exact-bound: L5 $100 rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 26 landed, 2474 held (0 attempts skipped: source clock); paid 33076 of formula 33081 (99.9%), gap 5 (carry 5 + dropped 0); unpaid-landing units: relay (pCap>0) 5 <= bound floor(2388/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 3651 atoms; gap 5 <= sum of per-landing unpaid units 5 (fundRunB_gap_le)
+ok   L5.gap-within-stated-bound: relay-caused unpaid units 5 <= floor(span/holdSlots) 9; units lost to the price step taking the budget 0 == 0
+ok   L5.collects-formula: paid 33076 of 33081 (99.9%): gap 5 <= bound 9 + Core-zero landings 0
+L5 $100 rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 26 landed, 2474 held (0 attempts skipped: source clock); paid 33076 of formula 33081 (99.9%), gap 5 (carry 5 + dropped 0); unpaid-landing units: relay (pCap>0) 5 <= bound floor(2388/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 3651 atoms
+ok   L6.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 36 * D + 359945999100 + 0 * D == 0 + 2951945999100
+ok   L6.every-landing-exact: 117 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L6.mark-step-reserved: 117 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L6.gap-exact-bound: L6 $0.13 rate=0.999 cap flat price (council finding 3): 2500 attempts over 2500 slots, 117 landed, 2383 held (0 attempts skipped: source clock); paid 36 of formula 40 (90%), gap 4 (carry 4 + dropped 0); unpaid-landing units: relay (pCap>0) 4 <= bound floor(2273/263) = 8, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 0 atoms; gap 4 <= sum of per-landing unpaid units 4 (fundRunB_gap_le)
+ok   L6.gap-within-stated-bound: relay-caused unpaid units 4 <= floor(span/holdSlots) 8; units lost to the price step taking the budget 0 == 0
+ok   L6.collects-formula: paid 36 of 40 (90%): gap 4 <= bound 8 + Core-zero landings 0
+L6 $0.13 rate=0.999 cap flat price (council finding 3): 2500 attempts over 2500 slots, 117 landed, 2383 held (0 attempts skipped: source clock); paid 36 of formula 40 (90%), gap 4 (carry 4 + dropped 0); unpaid-landing units: relay (pCap>0) 4 <= bound floor(2273/263) = 8, Core-zero (pCap=0) 0, no-room 0; longest gap 263; mark lag <= 0 atoms
+ok   L7.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 345 * D + 70000900000 + 0 * D == 0 + 24910000900000
+ok   L7.every-landing-exact: 75 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L7.mark-step-reserved: 75 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L7.gap-exact-bound: L7 $1 rate=cap flat price: 2500 attempts over 2500 slots, 75 landed, 2425 held (0 attempts skipped: source clock); paid 345 of formula 345 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0 <= bound floor(2491/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 36; mark lag <= 0 atoms; gap 0 <= sum of per-landing unpaid units 0 (fundRunB_gap_le)
+ok   L7.gap-within-stated-bound: relay-caused unpaid units 0 <= floor(span/holdSlots) 9; units lost to the price step taking the budget 0 == 0
+ok   L7.collects-formula: paid 345 of 345 (100%): gap 0 <= bound 9 + Core-zero landings 0
+L7 $1 rate=cap flat price: 2500 attempts over 2500 slots, 75 landed, 2425 held (0 attempts skipped: source clock); paid 345 of formula 345 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0 <= bound floor(2491/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 36; mark lag <= 0 atoms
+ok   L8.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 34763 * D + 64000900000 + 0 * D == 0 + 2503000000900000
+ok   L8.every-landing-exact: 279 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L8.mark-step-reserved: 279 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L8.gap-exact-bound: L8 $100 rate=cap flat price: 2500 attempts over 2500 slots, 279 landed, 2221 held (0 attempts skipped: source clock); paid 34763 of formula 34763 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0 <= bound floor(2503/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 9; mark lag <= 0 atoms; gap 0 <= sum of per-landing unpaid units 0 (fundRunB_gap_le)
+ok   L8.gap-within-stated-bound: relay-caused unpaid units 0 <= floor(span/holdSlots) 9; units lost to the price step taking the budget 0 == 0
+ok   L8.collects-formula: paid 34763 of 34763 (100%): gap 0 <= bound 9 + Core-zero landings 0
+L8 $100 rate=cap flat price: 2500 attempts over 2500 slots, 279 landed, 2221 held (0 attempts skipped: source clock); paid 34763 of formula 34763 (100%), gap 0 (carry 0 + dropped 0); unpaid-landing units: relay (pCap>0) 0 <= bound floor(2503/263) = 9, Core-zero (pCap=0) 0, no-room 0; longest gap 9; mark lag <= 0 atoms
+ok   L9.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 322 * D + 935601560000 + 0 * D == 0 + 24119601560000
+ok   L9.every-landing-exact: 87 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   L9.mark-step-reserved: 87 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   L9.gap-exact-bound: L9 $1 rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 87 landed, 2413 held (0 attempts skipped: source clock); paid 322 of formula 334 (96.4%), gap 12 (carry 12 + dropped 0); unpaid-landing units: relay (pCap>0) 5 <= bound floor(2422/263) = 9, Core-zero (pCap=0) 7, no-room 0; longest gap 263; mark lag <= 36 atoms; gap 12 <= sum of per-landing unpaid units 12 (fundRunB_gap_le)
+ok   L9.gap-within-stated-bound: relay-caused unpaid units 5 <= floor(span/holdSlots) 9; units lost to the price step taking the budget 0 == 0
+ok   L9.collects-formula: paid 322 of 334 (96.4%): gap 12 <= bound 9 + Core-zero landings 7
+L9 $1 rate=cap +-1bp/slot walk: 2500 attempts over 2500 slots, 87 landed, 2413 held (0 attempts skipped: source clock); paid 322 of formula 334 (96.4%), gap 12 (carry 12 + dropped 0); unpaid-landing units: relay (pCap>0) 5 <= bound floor(2422/263) = 9, Core-zero (pCap=0) 7, no-room 0; longest gap 263; mark lag <= 36 atoms
+ok   Z1.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 0 * D + 143761595500 + 15 * D == 0 + 1223761595500
+ok   Z1.every-landing-exact: 1969 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds 
+ok   Z1.mark-step-reserved: 1969 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   Z1.gap-exact-bound: Z1 $1 rate=cap 5 bps cap (G = 144), +-1bp/slot walk: the stated zero regime: 2500 attempts over 2500 slots, 1969 landed, 531 held (0 attempts skipped: source clock); paid 0 of formula 16 (0%), gap 16 (carry 1 + dropped 15); unpaid-landing units: relay (pCap>0) 0 <= bound floor(2457/263) = 9, Core-zero (pCap=0) 16, no-room 0; longest gap 74; mark lag <= 0 atoms; gap 16 <= sum of per-landing unpaid units 16 (fundRunB_gap_le)
+ok   Z1.gap-within-stated-bound: relay-caused unpaid units 0 <= floor(span/holdSlots) 9; units lost to the price step taking the budget 0 == 0; Core-zero landings (reported, not bounded): 16
+Z1 $1 rate=cap 5 bps cap (G = 144), +-1bp/slot walk: the stated zero regime: 2500 attempts over 2500 slots, 1969 landed, 531 held (0 attempts skipped: source clock); paid 0 of formula 16 (0%), gap 16 (carry 1 + dropped 15); unpaid-landing units: relay (pCap>0) 0 <= bound floor(2457/263) = 9, Core-zero (pCap=0) 16, no-room 0; longest gap 74; mark lag <= 0 atoms
+long-run: 10 scenarios x 2500 attempts in 650 s
+  L1: paid 31394 / formula 31399 (99.9%), gap 5, bound 8
+  L2: paid 32679 / formula 32679 (100%), gap 0, bound 9
+  L3: paid 34279 / formula 34284 (99.9%), gap 5, bound 9
+  L4: paid 1685 / formula 1692 (99.5%), gap 7, bound 9
+  L5: paid 33076 / formula 33081 (99.9%), gap 5, bound 9
+  L6: paid 36 / formula 40 (90%), gap 4, bound 8
+  L7: paid 345 / formula 345 (100%), gap 0, bound 9
+  L8: paid 34763 / formula 34763 (100%), gap 0, bound 9
+  L9: paid 322 / formula 334 (96.4%), gap 12, bound 9
+  Z1: paid 0 / formula 16 (0%), gap 16, bound 9
+ok   LONG.conservation: SPL 11685000000 == V 11685000000 == C+I+R+F+B 11685000000
+
+FEEDRELAY E2E: 61 ok / 0 failed

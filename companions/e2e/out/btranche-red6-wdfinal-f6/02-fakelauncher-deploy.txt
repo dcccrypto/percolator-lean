@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+purity cement real lab omit three universe memory explain project blade waste
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close 2oW5kKaRZHG8fuynMwMUTxkx65mgmVnkSgnCQTZxTd7W
+=============================================================================
+Program Id: B1o1g2QSRxXR5B9csULK1uvAjVzTG88Eewq7Bm2g2oUX
+
+Signature: 4reAM51KpVvoFfKrHTqGyp7avg2Q3QeSPq6fkUMeTLigovS7cQawQ87E5SXtaNET6LX1zaKMzcZrbC4nbgwuPMP7
+

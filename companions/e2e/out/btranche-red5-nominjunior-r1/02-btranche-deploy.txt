@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+sight title dawn risk lawn equal tent deny equip patrol document property
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close 9p3oNiownYypSsr3FaVRjUxnJKZgFR35NS8vJWP5PQ6z
+=========================================================================
+Program Id: dLNjDuLYgbrvb32uDZKezhwbdaAmgWbcfkuNr8FAbyP
+
+Signature: 4t34BgtD2WSgT3boaAduBaNQKedcjmcmeMKDF1waBjLzTREwgBTAosmjfG4VPwtsUmo5QDHSJ3vv4wLJuyMsydos
+

@@ -1,0 +1,40 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[18:52:41 +1s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/custody-v2-red-noupgauth, /Users/khubair/leanmig/keys/custody-local-v2-red-noupgauth)
+[18:52:42 +2s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[18:52:42 +2s]     custody ELF: 1f9277e2508763af6e15593804788bab54d1fab1cfd99419b71dcea9fb9a7c31    42880 B (/Users/khubair/leanmig/companions/build/custody_noupgauth.so)
+[18:52:42 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19399
+[18:52:43 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[18:53:17 +37s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/custody-v2-red-noupgauth/manifest.json
+[18:53:17 +37s] [3b] Toly's price driver (_r9-liq9-drive.ts, unmodified): keeps the mock Pyth feeds fresh so the OracleAmm quotes (own R9_SCRATCH, killed by pid only)
+[18:53:23 +43s] [4] deploy OUR PositionCustody companion next to it
+[18:53:25 +45s]     custody program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17: 
+[18:53:25 +45s] [5] custody-e2e.ts (custody e2e)
+custody e2e: RPC http://127.0.0.1:19399 core 7qrytu2ueeGt4C3PoyM87iiBLjvdt5GPChKz6BW6nwDL dex 7z4HmrmpCRr4URXQrue4AZMFQYJGcV3oRZVYqX1noDRm custody CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C0.custody-hash: on-chain custody programdata sha256(42880 B) 1f9277e2508763af… == local build
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (C=1244239998 F=760002)
+FAIL CF0.non-upgrade-authority-cannot-pin: eve (not the custody upgrade authority) tries to pin a Core/Dex of her choice: LANDED, expected error 992
+ok   CF0.foreign-programdata: the Core program's ProgramData passed instead of custody's: refused with 992 (want 992)
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages:
+Program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17 invoke [1]
+Program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17 consumed 621 of 200000 compute units
+Program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17 failed: instruction requires an uninitialized account. 
+Logs: 
+[
+  "Program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17 invoke [1]",
+  "Program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17 consumed 621 of 200000 compute units",
+  "Program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17 failed: instruction requires an uninitialized account"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17 invoke [1]
+Program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17 consumed 621 of 200000 compute units
+Program CaBVtkszzUuyvWB7g3mm6o1E3LM66cfWqMQtqz7vNc17 failed: instruction requires an uninitialized account
+
+CUSTODY E2E: 4 ok / 2 failed (fatal)
+[18:53:26 +46s] CUSTODY E2E (v2-red-noupgauth): RED in 46s; evidence /Users/khubair/leanmig/companions/e2e/out/custody-v2-red-noupgauth; log /Users/khubair/leanmig/companions/e2e/out/run-custody-v2-red-noupgauth-20261214-185240.log

@@ -1,0 +1,16 @@
+======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+======================================================================
+disease penalty make embark forum uncover truth safe cave raw bone gap
+======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+======================================================================
+solana program close 8zox48x9PasxUzn1yaLi61APYUMe4oLW554E7Nh6RpuX
+======================================================================
+Program Id: Fe5YxCwjn8r9CTRE5BNeCeJjQKqVgh1ugf9cZhaxKNAb
+
+Signature: rEhhkKh6Vpijb51iFQ6YS6FJLfnRat2838ubW26hUM49EhKGjzq2ULRpkbXeUKhMfumAowoa1dQsMgRy2R85Pou
+

@@ -1,0 +1,363 @@
+# fix8 RED mutants: relay ELFs rebuilt from the fix8 head (make-variants-feedrelay.sh), each run on the harness red-feedrelay.sh names (LONG list: long-run e2e, LONG_ONLY=T1,T2,L1,L3,L5,FT1,FT2,K1,L6,L7,L8,R1,X1,X4,G4L,E6; dt0 also runs the council Attacker repro).
+# nohalfcap / reserveowed / noopnoowes / noopnofe0 rerun (label red-fix8b-*) on the final harness (RSV3 target, FR-RB3, FR-NO1/NO2 before FR-S1); nolagcap rerun on the main harness (FR-RB4).
+== stub: KILLED FEEDRELAY E2E: 61 ok / 1 failed (fatal)
+== nohaltpush: KILLED FEEDRELAY E2E: 195 ok / 2 failed
+   FAIL H3.push-while-halted: Push while halted (R1): LANDED, expected 961
+   FAIL H3.feed-untouched: FEED bytes unchanged after the refused Push
+== nohaltcrank: KILLED FEEDRELAY E2E: 195 ok / 2 failed
+   FAIL FR-H1.crank-halted: Crank while halted: no CPI, Core's mark is not touched: LANDED, expected 961
+   FAIL FR-H2.crank-refused-while-halted: mode-1 Crank after SetHalt(1): no CPI, the mark ages: LANDED, expected 961
+== flipsign: KILLED FEEDRELAY E2E: 172 ok / 25 failed
+   FAIL FR-S1.M1-size-exact: dt 42 slots: relay sent fundE6 10 == formula 9 (rate 173 E6/8h from premium 273, mult 10000, carry in 34200000000); price unchanged 100000000; 0 held attempt(s) before it lan
+   FAIL FR-S1.K0-carry-exact: carry out 40800000000 == formula 44400000000; direction byte 1
+   FAIL FR-S1.S-sign-and-money: longs pay: Core K-index net funding 2 -> 12 (Δ 10, want -9); long equity +100, short equity -100 (qty 10000000: want ∓90 = qty·fundE6/1e6)
+   FAIL FR-S2.M1-size-exact: dt 42 slots: relay sent fundE6 10 == formula 9 (rate 173 E6/8h from premium -273, mult 10000, carry in 34200000000); price unchanged 100000000; 0 held attempt(s) before it la
+   FAIL FR-S2.K0-carry-exact: carry out 40800000000 == formula 44400000000; direction byte 0
+   FAIL FR-S2.S-sign-and-money: shorts pay: Core K-index net funding -2 -> -12 (Δ -10, want 9); long equity -100, short equity +100 (qty 10000000: want ∓90 = qty·fundE6/1e6)
+   FAIL FR-B1.base-interest: premium 0, baseIntE6 50: dt 41, fundE6 2 == formula 2; longs paid (net funding Δ 2)
+   FAIL FR-C1.M1-size-exact: dt 44 slots: relay sent fundE6 6 == formula 5 (rate 100 E6/8h from premium 273, mult 1000000, carry in 54000000000); price unchanged 100000000; 1 held attempt(s) before it la
+   FAIL FR-C1.K0-carry-exact: carry out 62000000000 == formula 26000000000; direction byte 1
+   FAIL FR-C1.S-sign-and-money: longs pay: Core K-index net funding 3 -> 9 (Δ 6, want -5); long equity +60, short equity -60 (qty 10000000: want ∓50 = qty·fundE6/1e6)
+   FAIL FR-C2.nothing-dropped: fundE6 1 == formula 1; carry after 58000000000 == formula 58000000000 (< 1 unit: everything owed was sent or kept)
+   FAIL FR-C2.repaid-cumulative-formula: flat crank after 4 slots paid 0; both cranks together paid 2 == floor((carry in + accruals)/D) 2, carry 26019999600 < 1 unit
+   FAIL FR-RB2.reserve-cut-to-lag-budget: source +74997 atoms (= clamp 50000 + lc 25000 - 3) at dt 13: reserve cut from 173 to 3: mark moved 49997 == clamp - 3, ends 25000 == lc behind; sent 3 == 3 == fo
+   FAIL FR-CAD1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 2 dt 34: sent 1 vs 1, carry 13001700000 vs 13001700000, dir 1 vs 
+   FAIL FR-CAD2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 5 vs 5, carry 40000800000 vs 40000800000, dir 1 vs 0
+   FAIL FR-K3.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 1 vs 1, carry 24004800000 vs 24004800000, dir 1 vs 0, 
+   FAIL FR-B0.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 0 vs 0, carry 8000400000 vs 8000400000, dir 1 vs 0, fo
+   FAIL FR-B1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula crank 0 dt 8: sent 0 vs 0, carry 5200400000 vs 5200400000, dir 1 vs 0, formula says held false
+   FAIL FR-HC1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 5 vs 5, carry 40000800000 vs 40000800000, dir 1 vs 0,
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 111 vs 111, carry 8000800000 vs 8000800000, dir 1 vs 
+   FAIL FR-CAP.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 5 vs 5, carry 40000800000 vs 40000800000, dir 1 vs 0,
+   FAIL FR-L1.M1-size-exact: dt 42 slots: relay sent fundE6 4 == formula 3 (rate 73 E6/8h from premium 206, mult 10000, carry in 24100000000); price unchanged 100000000; 0 held attempt(s) before it lande
+   FAIL FR-L1.K0-carry-exact: carry out 42700000000 == formula 66500000000; direction byte 1
+   FAIL FR-L1.S-sign-and-money: longs pay: Core K-index net funding 3 -> 7 (Δ 4, want -3); long equity +40, short equity -40 (qty 10000000: want ∓30 = qty·fundE6/1e6)
+   FAIL FR-K2.carry-direction: 6 longs-pay and 5 shorts-pay cranks, every fundE6 / carry / direction == formula; 8 crank(s) netted a non-zero opposite carry; signed paid*D + carry == signed carry0 + accr
+== nocap: KILLED FEEDRELAY E2E: 110 ok / 1 failed (fatal)
+== emptyfund: KILLED FEEDRELAY E2E: 61 ok / 1 failed (fatal)
+== nocarry: KILLED FEEDRELAY E2E: 166 ok / 31 failed
+   FAIL FR-S1.K0-carry-exact: carry out 0 == formula 6600000000; direction byte 0
+   FAIL FR-S2.K0-carry-exact: carry out 0 == formula 6600000000; direction byte 1
+   FAIL FR-C1.K0-carry-exact: carry out 0 == formula 60000000000; direction byte 0
+   FAIL FR-C2.nothing-dropped: fundE6 1 == formula 1; carry after 0 == formula 58000000000 (< 1 unit: everything owed was sent or kept)
+   FAIL FR-C2.repaid-cumulative-formula: flat crank after 8 slots paid 1; both cranks together paid 2 == floor((carry in + accruals)/D) 2, carry 0 < 1 unit
+   FAIL FR-RB1.full-clamp-beyond-budget: source +1000000 atoms (> clamp 50000 + lc 25000) at dt 13: mark moved 50000 == Core's full clamp 50000 (r8: clamp - reserve 173); sent 0 == 0; all 173 owed whole 
+   FAIL FR-RB2.reserve-cut-to-lag-budget: source +74997 atoms (= clamp 50000 + lc 25000 - 3) at dt 13: reserve cut from 173 to 3: mark moved 49997 == clamp - 3, ends 25000 == lc behind; sent 3 == 3 == fo
+   FAIL FR-K1.per-slot-cranks-collect-formula: 96 slots of every-slot cranks (12 landed, 36 no-op attempts refused) at 100 E6/8h: collected 12 atoms/unit == floor(formula) 13; carry 0 == formula remainde
+   FAIL FR-K1.chunked-collects-formula: one crank after 97 slots: collected 13 == floor(formula) 13; per-slot total == chunked total for equal spans
+   FAIL FR-CAD1.collects-formula: RISK-A $0.50 0.5%/8h cap 1%/8h: 12 cranks tried every 11 slot(s), minFundDt 10: 4 landed, 8 held, longest landed gap 34 slots; collected 4 == floor(formula over 133 slot
+   FAIL FR-CAD1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 2 dt 34: sent 1 vs 1, carry 0 vs 13001700000, dir 0 vs 0, formula
+   FAIL FR-CAD2.collects-formula: r1 example $5 at the 1%/8h cap: 24 cranks tried every 2 slot(s), minFundDt 1: 24 landed, 0 held, longest landed gap 8 slots; collected 28 == floor(formula over 54 slots)
+   FAIL FR-CAD2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 5 vs 5, carry 0 vs 40000800000, dir 0 vs 0, formula 
+   FAIL FR-K3.collects-formula: ATK-K3 attacker $0.20 6%/8h cap 10%/8h: 40 cranks tried every 1 slot(s), minFundDt 1: 40 landed, 0 held, longest landed gap 8 slots; collected 1 == floor(formula over 47 s
+   FAIL FR-K3.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 1 vs 1, carry 0 vs 24004800000, dir 0 vs 0, formula sa
+   FAIL FR-K3.attacker-held: 0 of the attacker's price-moving cranks were held because Core's per-update cap could not pay them
+   FAIL FR-B0.collects-formula: ATK-B0 payer every slot $0.20 0.5%/8h cap 1%/8h maxStal 60 (old band): 200 cranks tried every 1 slot(s), minFundDt 1: 200 landed, 0 held, longest landed gap 8 slots; colle
+   FAIL FR-B0.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 0 vs 0, carry 0 vs 8000400000, dir 0 vs 0, formula say
+   FAIL FR-B0.band-held: regime held (Core cap over 30 slots = 0: the r3 band; over holdSlots 53 = 1); 0 of the payer's cranks held
+   FAIL FR-B1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula crank 0 dt 8: sent 0 vs 0, carry 0 vs 5200400000, dir 0 vs 0, formula says held false
+   FAIL FR-HC1.no-unit-dropped: r4 #2 payer every slot, remBudget = 0 at dt 1 ($5, rate == cap 1%/8h, source +-3 bps, maxStal 20): 150 cranks tried every 1 slot(s): 75 landed, 75 held, longest landed gap
+   FAIL FR-HC1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 5 vs 5, carry 0 vs 40000800000, dir 0 vs 0, formula s
+   FAIL FR-HC1.halved-cranks-held: 75 halved cranks held; collected 79 + 0 carried of formula 109 (reviewed ELF: exempt, funding dropped)
+   FAIL FR-HC2.no-unit-dropped: r4 #2 sibling remBudget < pCap at dt 1 ($100, rate == cap, source +-1.9995 bps, maxStal 20): 100 cranks tried every 1 slot(s): 51 landed, 49 held, longest landed gap 8; co
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 111 vs 111, carry 0 vs 8000800000, dir 0 vs 0, formul
+   FAIL FR-HC2.halved-cranks-held: 49 halved cranks held; collected 1447 + 0 carried of formula 1480
+   FAIL FR-CAP.collects-formula: r4 #7 rate == cap, every-slot cranker ($5, 1%/8h cap, maxStal 60): 150 cranks tried every 1 slot(s), minFundDt 1: 150 landed, 0 held, longest landed gap 8 slots; collecte
+   FAIL FR-CAP.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 8: sent 5 vs 5, carry 0 vs 40000800000, dir 0 vs 0, formula s
+   FAIL FR-CAP.steady-state: rate == cap: 150 landed, 0 held of 150 counted attempts (the hold is the normal state at the cap), longest landed gap 8 < maxStaleness 60
+   FAIL FR-L1.K0-carry-exact: carry out 0 == formula 65400000000; direction byte 0
+   FAIL FR-K2.carry-direction: 6 longs-pay and 5 shorts-pay cranks, every fundE6 / carry / direction == formula; 0 crank(s) netted a non-zero opposite carry; signed paid*D + carry == signed carry0 + accr
+== nocapgate: KILLED FEEDRELAY E2E: 185 ok / 12 failed
+   FAIL FR-CAD2.collects-formula: r1 example $5 at the 1%/8h cap: 24 cranks tried every 2 slot(s), minFundDt 1: 24 landed, 0 held, longest landed gap 8 slots; collected 28 == floor(formula over 54 slots)
+   FAIL FR-CAD2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 2 dt 2: sent 1 vs 1, carry 96001200000 vs 96001200000, dir 0 vs 0
+   FAIL FR-K3.collects-formula: ATK-K3 attacker $0.20 6%/8h cap 10%/8h: 40 cranks tried every 1 slot(s), minFundDt 1: 34 landed, 6 held, longest landed gap 8 slots; collected 1 == floor(formula over 47 s
+   FAIL FR-K3.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 5 dt 2: sent 0 vs 0, carry 84009000000 vs 84009000000, dir 0 vs 0, 
+   FAIL FR-B0.collects-formula: ATK-B0 payer every slot $0.20 0.5%/8h cap 1%/8h maxStal 60 (old band): 200 cranks tried every 1 slot(s), minFundDt 1: 198 landed, 2 held, longest landed gap 8 slots; colle
+   FAIL FR-B0.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 65 dt 2: sent 0 vs 0, carry 73005250000 vs 73005250000, dir 0 vs 0,
+   FAIL FR-HC1.no-unit-dropped: r4 #2 payer every slot, remBudget = 0 at dt 1 ($5, rate == cap 1%/8h, source +-3 bps, maxStal 20): 150 cranks tried every 1 slot(s): 75 landed, 75 held, longest landed gap
+   FAIL FR-HC1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 4 dt 2: sent 1 vs 1, carry 96091200000 vs 96091200000, dir 0 vs 0,
+   FAIL FR-HC1.halved-cranks-held: 75 halved cranks held; collected 79 + 12 carried of formula 109 (reviewed ELF: exempt, funding dropped)
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 4 dt 2: sent 27 vs 27, carry 121200900000 vs 121200900000, dir 0 v
+   FAIL FR-CAP.collects-formula: r4 #7 rate == cap, every-slot cranker ($5, 1%/8h cap, maxStal 60): 150 cranks tried every 1 slot(s), minFundDt 1: 91 landed, 59 held, longest landed gap 8 slots; collecte
+   FAIL FR-CAP.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 4 dt 2: sent 1 vs 1, carry 96001800000 vs 96001800000, dir 0 vs 0,
+== holdatmin: KILLED FEEDRELAY E2E: 185 ok / 12 failed
+   FAIL FR-CAD2.collects-formula: r1 example $5 at the 1%/8h cap: 24 cranks tried every 2 slot(s), minFundDt 1: 24 landed, 0 held, longest landed gap 8 slots; collected 28 == floor(formula over 54 slots)
+   FAIL FR-CAD2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 2 dt 2: sent 1 vs 1, carry 96001200000 vs 96001200000, dir 0 vs 0
+   FAIL FR-K3.collects-formula: ATK-K3 attacker $0.20 6%/8h cap 10%/8h: 40 cranks tried every 1 slot(s), minFundDt 1: 34 landed, 6 held, longest landed gap 8 slots; collected 1 == floor(formula over 47 s
+   FAIL FR-K3.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 5 dt 2: sent 0 vs 0, carry 84009000000 vs 84009000000, dir 0 vs 0, 
+   FAIL FR-B0.collects-formula: ATK-B0 payer every slot $0.20 0.5%/8h cap 1%/8h maxStal 60 (old band): 200 cranks tried every 1 slot(s), minFundDt 1: 198 landed, 2 held, longest landed gap 8 slots; colle
+   FAIL FR-B0.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 65 dt 2: sent 0 vs 0, carry 73005250000 vs 73005250000, dir 0 vs 0,
+   FAIL FR-HC1.no-unit-dropped: r4 #2 payer every slot, remBudget = 0 at dt 1 ($5, rate == cap 1%/8h, source +-3 bps, maxStal 20): 150 cranks tried every 1 slot(s): 75 landed, 75 held, longest landed gap
+   FAIL FR-HC1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 4 dt 2: sent 1 vs 1, carry 96091200000 vs 96091200000, dir 0 vs 0,
+   FAIL FR-HC1.halved-cranks-held: 75 halved cranks held; collected 79 + 12 carried of formula 109 (reviewed ELF: exempt, funding dropped)
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 4 dt 2: sent 27 vs 27, carry 121200900000 vs 121200900000, dir 0 v
+   FAIL FR-CAP.collects-formula: r4 #7 rate == cap, every-slot cranker ($5, 1%/8h cap, maxStal 60): 150 cranks tried every 1 slot(s), minFundDt 1: 91 landed, 59 held, longest landed gap 8 slots; collecte
+   FAIL FR-CAP.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 4 dt 2: sent 1 vs 1, carry 96001800000 vs 96001800000, dir 0 vs 0,
+== nofullcarry: KILLED FEEDRELAY E2E: 189 ok / 8 failed
+   FAIL FR-RB1.full-clamp-beyond-budget: source +1000000 atoms (> clamp 50000 + lc 25000) at dt 13: mark moved 50000 == Core's full clamp 50000 (r8: clamp - reserve 173); sent 0 == 0; all 173 owed whole 
+   FAIL FR-RB2.reserve-cut-to-lag-budget: source +74997 atoms (= clamp 50000 + lc 25000 - 3) at dt 13: reserve cut from 173 to 3: mark moved 49997 == clamp - 3, ends 25000 == lc behind; sent 3 == 3 == fo
+   FAIL FR-HC1.no-unit-dropped: r4 #2 payer every slot, remBudget = 0 at dt 1 ($5, rate == cap 1%/8h, source +-3 bps, maxStal 20): 150 cranks tried every 1 slot(s): 16 landed, 134 held, longest landed ga
+   FAIL FR-HC1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 33 dt 18: sent 12 vs 12, carry 34694100000 vs 106694100000, dir 0 
+   FAIL FR-HC1.halved-cranks-held: 134 halved cranks held; collected 96 + 0 carried of formula 99 (reviewed ELF: exempt, funding dropped)
+   FAIL FR-HC2.no-unit-dropped: r4 #2 sibling remBudget < pCap at dt 1 ($100, rate == cap, source +-1.9995 bps, maxStal 20): 100 cranks tried every 1 slot(s): 11 landed, 89 held, longest landed gap 18; c
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 38 dt 18: sent 250 vs 250, carry 5001350000 vs 77001350000, dir 0 
+   FAIL FR-HC2.halved-cranks-held: 89 halved cranks held; collected 1399 + 0 carried of formula 1402
+== nonet: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL FR-K2.carry-direction: 6 longs-pay and 5 shorts-pay cranks, every fundE6 / carry / direction == formula; 1 crank(s) netted a non-zero opposite carry; signed paid*D + carry == signed carry0 + accr
+== nonetdir: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL FR-K2.carry-direction: 6 longs-pay and 5 shorts-pay cranks, every fundE6 / carry / direction == formula; 1 crank(s) netted a non-zero opposite carry; signed paid*D + carry == signed carry0 + accr
+== noinitbound: KILLED FEEDRELAY E2E: 196 ok / 3 failed
+   FAIL FR-I0.min-fund-dt-zero-refused: InitRelay mode 1 with minFundDt 0: LANDED, expected 963
+   FAIL FR-I2.init-refused: InitRelay with minFundDt 400 > maxStaleness 60 / 2 LANDED
+   FAIL FR-I2.repro-flat-source-cannot-be-forced-down: Op 14 on a healthy flat-source market LANDED (anyone forced WINDDOWN)
+== noinitmin: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL FR-I0.min-fund-dt-zero-refused: InitRelay mode 1 with minFundDt 0: LANDED, expected 963
+== nomingate: KILLED FEEDRELAY E2E: 169 ok / 28 failed
+   FAIL FR-U1.too-soon-held: price-unchanged Crank 1-2 slots after the last update with minFundDt 250: landed (want: held, tx succeeds, EVT_HOLD logged); market bytes CHANGED; cfg CHANGED
+   FAIL FR-SS1.same-slot-crank-held: [crank, crank] in one transaction on a +3% source: FAILED 126 (r8: Core 126); crankCount 1 -> 1 (one landing); second crank EVT_HOLD none (want dt 0)
+   FAIL FR-SS2.bundled-user-tx-survives: [crank, crank, open 1_000_000] in one transaction on a +3% source: FAILED 126 (r8: Core 126); crankCount 1 -> 1 (one landing); second crank EVT_HOLD none (want dt
+   FAIL FR-NR1.halved-past-reserved-room-held: dt 1 crank with the source 20009 atoms away (half clamp 20010, reserve >= 1): landed, mark 100050010 -> 100070007; crankCount 2 -> 3
+   FAIL FR-CAD1.collects-formula: RISK-A $0.50 0.5%/8h cap 1%/8h: 12 cranks tried every 11 slot(s), minFundDt 10: 12 landed, 0 held, longest landed gap 12 slots; collected 0 == floor(formula over 133 slo
+   FAIL FR-CAD1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0 dt 12: sent 0 vs 0, carry 30000600000 vs 30000600000, dir 0 vs 
+   FAIL FR-CAD2.collects-formula: r1 example $5 at the 1%/8h cap: 24 cranks tried every 2 slot(s), minFundDt 1: 24 landed, 0 held, longest landed gap 8 slots; collected 28 == floor(formula over 54 slots)
+   FAIL FR-CAD2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 2 dt 2: sent 1 vs 1, carry 96001200000 vs 96001200000, dir 0 vs 0
+   FAIL FR-K3.collects-formula: ATK-K3 attacker $0.20 6%/8h cap 10%/8h: 40 cranks tried every 1 slot(s), minFundDt 1: 40 landed, 0 held, longest landed gap 8 slots; collected 1 == floor(formula over 47 s
+   FAIL FR-K3.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 4 dt 1: sent 0 vs 0, carry 72008400000 vs 72008400000, dir 0 vs 0, 
+   FAIL FR-K3.attacker-held: 0 of the attacker's price-moving cranks were held because Core's per-update cap could not pay them
+   FAIL FR-B0.collects-formula: ATK-B0 payer every slot $0.20 0.5%/8h cap 1%/8h maxStal 60 (old band): 200 cranks tried every 1 slot(s), minFundDt 1: 200 landed, 0 held, longest landed gap 8 slots; colle
+   FAIL FR-B0.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 64 dt 1: sent 0 vs 0, carry 72005200000 vs 72005200000, dir 0 vs 0,
+   FAIL FR-B0.band-held: regime held (Core cap over 30 slots = 0: the r3 band; over holdSlots 53 = 1); 0 of the payer's cranks held
+   FAIL FR-B1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula crank 103 dt 1: sent 0 vs 0, carry 158150000 vs 158150000, dir 0 vs 0, formula says held true
+   FAIL FR-HC1.no-unit-dropped: r4 #2 payer every slot, remBudget = 0 at dt 1 ($5, rate == cap 1%/8h, source +-3 bps, maxStal 20): 150 cranks tried every 1 slot(s): 150 landed, 0 held, longest landed gap
+   FAIL FR-HC1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 90015900000 vs 90015900000, dir 0 vs 0,
+   FAIL FR-HC1.halved-cranks-held: 0 halved cranks held; collected 5 + 12 carried of formula 109 (reviewed ELF: exempt, funding dropped)
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 1 dt 1: sent 13 vs 13, carry 72200850000 vs 72200850000, dir 0 vs 
+   FAIL FR-HC2.halved-cranks-held: 0 halved cranks held; collected 1398 + 88 carried of formula 1486
+   FAIL FR-CAP.collects-formula: r4 #7 rate == cap, every-slot cranker ($5, 1%/8h cap, maxStal 60): 150 cranks tried every 1 slot(s), minFundDt 1: 150 landed, 0 held, longest landed gap 8 slots; collecte
+   FAIL FR-CAP.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 90001000000 vs 90001000000, dir 0 vs 0,
+   FAIL FR-CAP.steady-state: rate == cap: 150 landed, 0 held of 150 counted attempts (the hold is the normal state at the cap), longest landed gap 8 < maxStaleness 60
+   FAIL FR-F1.early-heartbeat-held: flat source, dt 1-2 < minFundDt 12: landed (want: held, tx succeeds, EVT_HOLD logged); market bytes CHANGED; cfg CHANGED
+   FAIL FR-HOLD1.held-crank-bundled: [flat Crank at dt < minFundDt 12, open 1_000_000] in one transaction: landed (want: held, tx succeeds, EVT_HOLD logged); market oracle slot / mark CHANGED; cfg CHANGE
+   FAIL FR-HT1.halved-tracking-held: LANDED at dt 1 with the halved clamp: mark 100000000 -> 100020000 (r7 ELF behaviour)
+   FAIL FR-EW1.halved-tracking-held: LANDED at dt 1 with the halved clamp: mark 100000000 -> 100020000 (r7 ELF behaviour)
+   FAIL FR-EW2.once-per-slot: [crank, crank] in one transaction: refused 126; crankCount +0 (want +1: the second is held), EWMA 100000000 -> 100000000 == one blend 100020000 (two would be 100030000), mar
+== nodeadband: KILLED FEEDRELAY E2E: 188 ok / 9 failed
+   FAIL FR-S1.M1-size-exact: dt 42 slots: relay sent fundE6 16 == formula 10 (rate 173 E6/8h from premium 273, mult 10000, carry in 22700000000); price unchanged 100000000; 0 held attempt(s) before it la
+   FAIL FR-S1.K0-carry-exact: carry out 17300000000 == formula 29300000000; direction byte 0
+   FAIL FR-S1.S-sign-and-money: longs pay: Core K-index net funding -3 -> -19 (Δ -16, want -10); long equity -160, short equity +160 (qty 10000000: want ∓100 = qty·fundE6/1e6)
+   FAIL FR-S2.M1-size-exact: dt 42 slots: relay sent fundE6 16 == formula 10 (rate 173 E6/8h from premium -273, mult 10000, carry in 22700000000); price unchanged 100000000; 0 held attempt(s) before it l
+   FAIL FR-S2.K0-carry-exact: carry out 17300000000 == formula 29300000000; direction byte 1
+   FAIL FR-S2.S-sign-and-money: shorts pay: Core K-index net funding 3 -> 19 (Δ 16, want 10); long equity +160, short equity -160 (qty 10000000: want ∓100 = qty·fundE6/1e6)
+   FAIL FR-D1.M1-size-exact: dt 42 slots: relay sent fundE6 3 == formula 0 (rate 0 E6/8h from premium 67, mult 10000, carry in 4900000000); price unchanged 100000000; 0 held attempt(s) before it landed
+   FAIL FR-D1.K0-carry-exact: carry out 70300000000 == formula 4900000000; direction byte 0
+   FAIL FR-D1.D1-no-funding: fundE6 0; Core net funding unchanged (-3 -> -6); long/short equity unchanged
+== nodecay: KILLED FEEDRELAY E2E: 194 ok / 3 failed
+   FAIL FR-L1.M1-size-exact: dt 42 slots: relay sent fundE6 12 == formula 4 (rate 77 E6/8h from premium 216, mult 10000, carry in 5900000000); price unchanged 100000000; 0 held attempt(s) before it lande
+   FAIL FR-L1.K0-carry-exact: carry out 49100000000 == formula 41300000000; direction byte 0
+   FAIL FR-L1.S-sign-and-money: longs pay: Core K-index net funding -3 -> -15 (Δ -12, want -4); long equity -120, short equity +120 (qty 10000000: want ∓40 = qty·fundE6/1e6)
+== noidinit: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL ID2.pyth-keypair-relay-refused: InitRelay on that keypair Pyth account (owner + feed id are right; identity is not): LANDED, expected 976
+== noiduse: KILLED FEEDRELAY E2E: 191 ok / 6 failed
+   FAIL ID5.push-after-retire: Push on a retired source: LANDED, expected 977
+   FAIL ID6.fake-root-refused: Push with a client-made program-owned account as the root: LANDED, expected 975
+   FAIL F3.crank-before-push: adapter crank on a FEED nobody has pushed yet: LANDED, expected a refusal
+   FAIL P1.push-writes-source-exactly: FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 197; pushCount 2
+   FAIL ID7.mode1-crank-after-retire: Crank after the registrar retired the source (entry 6; retire landed): LANDED, expected 977
+   FAIL ID7.mode1-fake-root: Crank with the FEED account passed as the root: LANDED, expected 975
+== noretire: KILLED FEEDRELAY E2E: 195 ok / 2 failed
+   FAIL ID5.push-after-retire: Push on a retired source: LANDED, expected 977
+   FAIL ID7.mode1-crank-after-retire: Crank after the registrar retired the source (entry 6; retire landed): LANDED, expected 977
+== nopushpda: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL ID2.pyth-keypair-not-registrable: RegisterSource of a Pyth account that is not the push-oracle PDA of its feed id: LANDED, expected 979
+== noupgauth: KILLED FEEDRELAY E2E: 8 ok / 3 failed (fatal)
+   FAIL ID0.init-root-not-upgrade-authority: a stranger signs InitRoot as 'authority' (would make the stranger the registrar of every source): LANDED, expected 980
+   FAIL ID0.init-root: InitRoot by the upgrade authority REFUSED: root 7ugp7WhDHAq52ZoCBAwVPhDxcPxdog6jMz2n4bEZBEAT owner 3QVuaJWc…, registrar / push program / per-type owners pinned, 0 entries
+== noregistrar: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL ID1.register-not-registrar: a stranger registers a fresh, valid push-oracle source: LANDED, expected 974
+== noownertype: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL ID3.pyth-wrong-owner-type: a push-PDA account owned by the Switchboard program registered as Pyth: LANDED, expected 975
+== nodup: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL ID5.re-register-refused: registering the retired account again (retirement is final): LANDED, expected 975
+== norootmagic: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL ID6.fake-root-refused: Push with a client-made program-owned account as the root: refused with 976 (want 975)
+== holdhalf: KILLED FEEDRELAY E2E: 189 ok / 8 failed
+   FAIL FR-B0.collects-formula: ATK-B0 payer every slot $0.20 0.5%/8h cap 1%/8h maxStal 60 (old band): 200 cranks tried every 1 slot(s), minFundDt 1: 198 landed, 2 held, longest landed gap 8 slots; colle
+   FAIL FR-B0.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 65 dt 2: sent 0 vs 0, carry 1005250000 vs 73005250000, dir 0 vs 0, 
+   FAIL FR-HC1.no-unit-dropped: r4 #2 payer every slot, remBudget = 0 at dt 1 ($5, rate == cap 1%/8h, source +-3 bps, maxStal 20): 150 cranks tried every 1 slot(s): 22 landed, 128 held, longest landed ga
+   FAIL FR-HC1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 12 dt 10: sent 6 vs 6, carry 136332000000 vs 136332000000, dir 0 v
+   FAIL FR-HC1.halved-cranks-held: 128 halved cranks held; collected 94 + 6 carried of formula 106 (reviewed ELF: exempt, funding dropped)
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 30 dt 10: sent 138 vs 138, carry 137801350000 vs 137801350000, dir
+   FAIL FR-CAP.collects-formula: r4 #7 rate == cap, every-slot cranker ($5, 1%/8h cap, maxStal 60): 150 cranks tried every 1 slot(s), minFundDt 1: 12 landed, 138 held, longest landed gap 30 slots; collec
+   FAIL FR-CAP.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 45 dt 30: sent 20 vs 20, carry 130011100000 vs 130011100000, dir 0
+== nohalfhold: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL FR-B1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula crank 103 dt 1: sent 0 vs 0, carry 158150000 vs 158150000, dir 0 vs 0, formula says held true
+== halfzeroonly: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL FR-B1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula crank 103 dt 1: sent 0 vs 0, carry 158150000 vs 158150000, dir 0 vs 0, formula says held true
+== nopythonlyreg: KILLED FEEDRELAY E2E: 195 ok / 2 failed
+   FAIL ID3.sb-not-registrable: RegisterSource of a well-formed Switchboard feed by the registrar (its authority can change config / queue; no field pins that): LANDED, expected 981
+   FAIL ID4.chainlink-not-registrable: RegisterSource of a well-formed Chainlink aggregator (its owner can swap and restore the writer inside one transaction): LANDED, expected 981
+== nopythonlyinit: SURVIVED FEEDRELAY E2E: 197 ok / 0 failed
+== acceptall: KILLED FEEDRELAY E2E: 188 ok / 9 failed
+   FAIL ID3.sb-relay-refused: InitRelay on a Switchboard feed (the LTV r3 veto source; launcher v8 refuses it, so the relay does): refused with 976 (want 981)
+   FAIL ID3.sb-not-registrable: RegisterSource of a well-formed Switchboard feed by the registrar (its authority can change config / queue; no field pins that): LANDED, expected 981
+   FAIL ID3.sb-valid-relay-refused: InitRelay on a well-formed Switchboard feed: refused with 976 (want 981)
+   FAIL ID4.chainlink-not-registrable: RegisterSource of a well-formed Chainlink aggregator (its owner can swap and restore the writer inside one transaction): LANDED, expected 981
+   FAIL ID4.chainlink-relay-refused: InitRelay on a well-formed Chainlink aggregator: refused with 976 (want 981)
+   FAIL PY1.push-chainlink-cfg-refused: Push on a copy of a live cfg whose source type byte is 2 (chainlink): refused with 961 (want 981)
+   FAIL PY1.push-switchboard-cfg-refused: Push on a copy of a live cfg whose source type byte is 3 (switchboard): refused with 961 (want 981)
+   FAIL PY2.crank-chainlink-cfg-refused: Crank on a copy of a live mode-1 cfg whose source type byte is 2 (chainlink): refused before the parse, no CPI: refused with 967 (want 981)
+   FAIL PY2.crank-switchboard-cfg-refused: Crank on a copy of a live mode-1 cfg whose source type byte is 3 (switchboard): refused before the parse, no CPI: refused with 967 (want 981)
+== noreserve: KILLED FEEDRELAY E2E: 192 ok / 5 failed
+   FAIL FR-C2.budget-reserved: source +5 bps: mark 100000000 -> 100050000 = full clamp 50000 - reserve 1 (min(Core's cap 180, owed 1) at dt 13); fundE6 sent 0 == 1 (r4 ELF: whole clamp, 0 sent)
+   FAIL FR-C2.nothing-dropped: fundE6 0 == formula 0; carry after 130000000000 == formula 130000000000 (< 1 unit: everything owed was sent or kept)
+   FAIL FR-RB2.reserve-cut-to-lag-budget: source +74997 atoms (= clamp 50000 + lc 25000 - 3) at dt 13: reserve cut from 173 to 3: mark moved 50000 == clamp - 3, ends 24997 == lc behind; sent 0 == 3 == fo
+   FAIL RSV1.price-leaves-room: landed at dt 31 (1 tries, full clamp 50000): mark 100000010 -> 100050010, step 50000 == maxAllowed 50000 - reserve 409 (min(Core cap 430, owed 409, maxAllowed/2)) = 49591;
+   FAIL RSV3.mark-keeps-moving: dt 301: Core's per-update cap 41805 > the whole clamp 20000, owed 27397 > half the clamp; the mark moved 20000 == maxAllowed - reserve 10000 (reserve capped at maxAllowed/
+== reserveowed: KILLED FEEDRELAY E2E: 196 ok / 2 failed
+   FAIL FR-RB3.reserve-is-core-cap-not-owed: after FR-RB1 (173 whole units carried), dt 4, source one clamp step 50025 away: mark moved 49799 == clamp - min(Core's cap 55, lc 25012) = 49970; sent 55 == 5
+   FAIL RSV3.mark-keeps-moving: dt 301: Core's per-update cap 41805 > the whole clamp 20000, owed 27397 > half the clamp; the mark moved 1 == maxAllowed - reserve 10000 (reserve capped at maxAllowed/2 = 
+== nohalfcap: KILLED FEEDRELAY E2E: 197 ok / 1 failed
+   FAIL RSV3.mark-keeps-moving: dt 301: Core's per-update cap 41805 > the whole clamp 20000, owed 27397 > half the clamp; the mark moved 1 == maxAllowed - reserve 10000 (reserve capped at maxAllowed/2 = 
+== noversion3: KILLED FEEDRELAY E2E: 195 ok / 2 failed
+   FAIL VER1.new-relay-version: a relay created by InitRelay carries cfg version 2 (want 3)
+   FAIL VER1.v2-cfg-refused: Push on a copy of a live cfg with version byte 2 (an r3-era relay): refused with 961 (want 968)
+== nomaxmove: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL MM1.maxmove-1-refused: InitRelay mode 1 on a market with maxMoveBps 1 (MIN_MOVE_BPS 2): LANDED, expected 963
+== notypeguards: KILLED FEEDRELAY E2E: 193 ok / 4 failed
+   FAIL PY1.push-chainlink-cfg-refused: Push on a copy of a live cfg whose source type byte is 2 (chainlink): refused with 961 (want 981)
+   FAIL PY1.push-switchboard-cfg-refused: Push on a copy of a live cfg whose source type byte is 3 (switchboard): refused with 961 (want 981)
+   FAIL PY2.crank-chainlink-cfg-refused: Crank on a copy of a live mode-1 cfg whose source type byte is 2 (chainlink): refused before the parse, no CPI: refused with 967 (want 981)
+   FAIL PY2.crank-switchboard-cfg-refused: Crank on a copy of a live mode-1 cfg whose source type byte is 3 (switchboard): refused before the parse, no CPI: refused with 967 (want 981)
+== notracklim: KILLED FEEDRELAY E2E: 178 ok / 27 failed
+   FAIL L5.no-hold-outside-band: 222 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 34 dt >= 15: refused with the source 50063 at
+   FAIL L5.tracking-bound: mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess 69695 atoms over B 
+   FAIL L5.every-hold-exact: 2255 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 274 not atte
+   FAIL T1.no-hold-outside-band: 2396 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 77 dt >= 49: refused with the source 50000 a
+   FAIL T1.tracking-bound: mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess 1972766 atoms over 
+   FAIL T1.every-hold-exact: 2487 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 2405 not att
+   FAIL T2.no-hold-outside-band: 2165 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 39 dt >= 11: refused with the source 59937 a
+   FAIL T2.tracking-bound: mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess 487404 atoms over B
+   FAIL T2.every-hold-exact: 2480 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 2181 not att
+   FAIL E6.no-hold-outside-band: 2116 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 62 dt >= 49: refused with the source 685 ato
+   FAIL E6.tracking-bound: mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess 13446 atoms over B 
+   FAIL E6.every-hold-exact: 2477 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 2118 not att
+   FAIL E6.raw-tracking: T1S: mark within B + L + 2 v of the RAW source (B at the current mark) on every attempt: worst excess 13390; raw-source lag <= 104.706 bp (avg 43.868), Core alone with the same E
+   FAIL E6.vs-core-alone: relay raw lag <= Core-alone raw lag + one CURRENT clamp step + 2 v on every attempt: worst excess 298; raw-source lag <= 104.706 bp (avg 43.868), Core alone with the same EWMA <
+   FAIL R1.no-hold-outside-band: 2442 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 52 dt >= 39: refused with the source 548 ato
+   FAIL R1.tracking-bound: mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess 32424 atoms over B 
+   FAIL R1.every-hold-exact: 2485 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 2444 not att
+   FAIL R1.raw-tracking: T1S: mark within B + L + 2 v of the RAW source (B at the current mark) on every attempt: worst excess 32378; raw-source lag <= 246.887 bp (avg 122.033), Core alone with the same 
+   FAIL G4L.every-landing-exact: 133 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 13 vs 13, carry 63900900000 vs 63900900000, formula 
+   FAIL G4L.no-hold-outside-band: 2103 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 4 dt >= 2: refused with the source 30004 at
+   FAIL G4L.every-hold-exact: 2367 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 2235 not at
+   FAIL G4L.raw-tracking: T1S: mark within B + L + 2 v of the RAW source (B at the current mark) on every attempt where the premise 2 v <= C held (outside it on 2 of 2500 attempts: a missed slot doubles 
+   FAIL G4L.vs-core-alone: relay raw lag <= Core-alone raw lag + one CURRENT clamp step + 2 v on every attempt: worst excess 19474481; raw-source lag <= 2505.666 bp (avg 1206.233), Core alone with the sa
+   FAIL X4.no-hold-outside-band: 1556 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 77 dt >= 49: refused with the source 50000 a
+   FAIL X4.tracking-bound: mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess 211537 atoms over B
+   FAIL X4.every-hold-exact: 2449 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1556 not att
+   FAIL X4.raw-tracking: T1S: mark within B + L + 2 v of the RAW source (B at the current mark) on every attempt: worst excess 209517; raw-source lag <= 26.832 bp (avg 9.964), Core alone with the same EW
+== nofits: KILLED FEEDRELAY E2E: 201 ok / 4 failed
+   FAIL FT2.loss-per-landing: largest per-landing unpaid 2 <= 1; unpaid units by landing kind: cut (carried) 0, tracking 0, heartbeat 0, fit 2, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+   FAIL FT2.gap-within-stated-bound: paid 435 of 437 (99.5%): gap 2 <= lossy landings 1 + cut-landing units 0 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 1)
+   FAIL FT2.no-hold-outside-band: 609 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1657 slot 1952: held at exact dt 720 with 2 
+   FAIL FT2.every-hold-exact: 2484 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 305 not att
+== nok: KILLED FEEDRELAY E2E: 193 ok / 12 failed
+   FAIL L1.no-hold-outside-band: 2351 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 28 slot 224: held at exact dt 19 with 2 pCap
+   FAIL L1.every-hold-exact: 2385 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1201 not att
+   FAIL L3.no-hold-outside-band: 2166 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 56 slot 262: held at exact dt 19 with 2 pCap
+   FAIL L3.every-hold-exact: 2245 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1106 not att
+   FAIL L5.no-hold-outside-band: 888 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 138 slot 354: held at exact dt 19 with 2 pCap
+   FAIL L5.every-hold-exact: 2276 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 462 not atte
+   FAIL K1.no-hold-outside-band: 3880 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 3 slot 279: held at exact dt 2 with 2 pCap(d
+   FAIL K1.every-hold-exact: 2231 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 2022 not att
+   FAIL FT1.no-hold-outside-band: 75 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 28 slot 314: held at exact dt 19 with 2 pCap(
+   FAIL FT1.every-hold-exact: 2229 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 75 not atte
+   FAIL X1.no-hold-outside-band: 2296 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 28 slot 354: held at exact dt 19 with 2 pCap
+   FAIL X1.every-hold-exact: 2366 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1171 not att
+== nonoop: KILLED FEEDRELAY E2E: 199 ok / 6 failed
+   FAIL L6.every-landing-exact: 78 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 12987899100 vs 12987899100, formula says
+   FAIL L6.no-noop-landing: 46 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+   FAIL L7.every-landing-exact: 75 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 28000900000 vs 28000900000, formula says
+   FAIL L7.no-noop-landing: 5 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+   FAIL FT2.every-landing-exact: 10 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 65000900000 vs 65000900000, formula say
+   FAIL FT2.no-noop-landing: 1 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+== refusefails: KILLED FEEDRELAY E2E: 180 ok / 18 failed
+   FAIL FR-U1.too-soon-held: price-unchanged Crank 1-2 slots after the last update with minFundDt 250: FAILED with tooSoon 971 (want: held, tx succeeds, EVT_HOLD logged); market bytes unchanged; cfg byte
+   FAIL FR-SS1.same-slot-crank-held: [crank, crank] in one transaction on a +3% source: FAILED 971 (r8: Core 126); crankCount 1 -> 1 (one landing); second crank EVT_HOLD none (want dt 0)
+   FAIL FR-SS2.bundled-user-tx-survives: [crank, crank, open 1_000_000] in one transaction on a +3% source: FAILED 971 (r8: Core 126); crankCount 1 -> 1 (one landing); second crank EVT_HOLD none (want dt
+   FAIL FR-NR1.halved-past-reserved-room-held: no crank ran at dt = 1 in 30 sequences
+   FAIL FR-CAD1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 0: the hold FAILED its transaction (tooSoon 971)
+   FAIL FR-CAD2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 2: the hold FAILED its transaction (tooSoon 971)
+   FAIL FR-K3.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 4: the hold FAILED its transaction (tooSoon 971)
+   FAIL FR-B0.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 64: the hold FAILED its transaction (tooSoon 971)
+   FAIL FR-B1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula crank 103: the hold FAILED its transaction (tooSoon 971)
+   FAIL FR-HC1.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 1: the hold FAILED its transaction (tooSoon 971)
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 1: the hold FAILED its transaction (tooSoon 971)
+   FAIL FR-CAP.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 1: the hold FAILED its transaction (tooSoon 971)
+   FAIL FR-F1.early-heartbeat-held: flat source, dt 1-2 < minFundDt 12: FAILED with tooSoon 971 (want: held, tx succeeds, EVT_HOLD logged); market bytes unchanged; cfg byte-identical
+   FAIL FR-HOLD1.held-crank-bundled: [flat Crank at dt < minFundDt 12, open 1_000_000] in one transaction: FAILED with tooSoon 971 (want: held, tx succeeds, EVT_HOLD logged); market oracle slot / mark un
+   FAIL FR-HOLD1.trade-landed: the bundled open landed: OI 10000000 -> 10000000
+   FAIL FR-HT1.halved-tracking-held: held by FAILING the transaction (tooSoon 971)
+   FAIL FR-EW1.halved-tracking-held: held by FAILING the transaction (tooSoon 971)
+   FAIL FR-EW2.once-per-slot: [crank, crank] in one transaction: refused 971; crankCount +0 (want +1: the second is held), EWMA 100000000 -> 100000000 == one blend 100020000 (two would be 100030000), mar
+== nohalvedtrk: KILLED FEEDRELAY E2E: 194 ok / 4 failed
+   FAIL FR-NR1.halved-past-reserved-room-held: dt 1 crank with the source 20009 atoms away (half clamp 20010, reserve >= 1): landed, mark 100050010 -> 100070007; crankCount 2 -> 3
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 58 dt 1: sent 13 vs 13, carry 213001350000 vs 213001350000, dir 0 
+   FAIL FR-HT1.halved-tracking-held: LANDED at dt 1 with the halved clamp: mark 100000000 -> 100020000 (r7 ELF behaviour)
+   FAIL FR-EW1.halved-tracking-held: LANDED at dt 1 with the halved clamp: mark 100000000 -> 100020000 (r7 ELF behaviour)
+== noslottag: KILLED FEEDRELAY E2E: 196 ok / 1 failed
+   FAIL FR-EW2.once-per-slot: [crank, crank] in one transaction: landed; crankCount +1 (want +1: the second is held), EWMA 100000000 -> 100030000 == one blend 100020000 (two would be 100030000), mark 100
+== halvedempty: KILLED FEEDRELAY E2E: 196 ok / 2 failed
+   FAIL FR-U1.too-soon-held: price-unchanged Crank 1-2 slots after the last update with minFundDt 250: landed (want: held, tx succeeds, EVT_HOLD logged); market bytes CHANGED; cfg CHANGED
+   FAIL FR-HT0.empty-snaps-at-dt1: held at dt 1 on an EMPTY market (Core would snap it)
+== noopnocap: KILLED FEEDRELAY E2E: 197 ok / 1 failed
+   FAIL FR-B2.cap0-noop-lands: capHold 0 (Core's cap over holdSlots 53 pays no unit), flat source, funding owed (fraction): crank held at dt 0 in [minFundDt 5, holdSlots) (r7 ELF: held, tooSoon 971, unti
+== noopnoowes: KILLED FEEDRELAY E2E: 62 ok / 3 failed (fatal)
+   FAIL FR-NO1.flat-nothing-owed-lands: rate 0, carry 0, flat source, 0 slots after the last update: crank held (want landed: nothing is owed, so the no-op hold does not apply), sent 0
+   FAIL FR-S1.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
+== noopnofe0: KILLED FEEDRELAY E2E: 63 ok / 2 failed (fatal)
+   FAIL FR-NO2.flat-paying-crank-lands: rate 0.95 cap, flat source, 0 slots after the last update: crank held (want landed and paying: the no-op hold is only for a crank that pays 0), sent 0
+== noopnopu: KILLED FEEDRELAY E2E: 196 ok / 2 failed
+   FAIL FR-RB1.full-clamp-beyond-budget: source +1000000 atoms (> clamp 50000 + lc 25000) at dt 0: mark moved 0 == Core's full clamp 50000 (r8: clamp - reserve 0); sent 0 == 0; all 0 owed whole units kep
+   FAIL FR-RB3.reserve-is-core-cap-not-owed: after FR-RB1 (0 whole units carried), dt 14, source one clamp step 50000 away: mark moved 49814 == clamp - min(Core's cap 194, lc 25000) = 49806; sent 186 == 
+== noh2: KILLED FEEDRELAY E2E: 195 ok / 10 failed
+   FAIL T1.every-landing-exact: 170 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1129 dt 1: sent 0 vs 0, carry 1079563676500 vs 1079563676500, form
+   FAIL T1.zero-pay-landings: 15 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 1129 dt 1: paid 0 with 14 whole unit(s) owed, pCap 0
+   FAIL T2.every-landing-exact: 274 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 184 dt 1: sent 0 vs 0, carry 429010905500 vs 429010905500, formula
+   FAIL T2.zero-pay-landings: 16 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 184 dt 1: paid 0 with 5 whole unit(s) owed, pCap 0
+   FAIL E6.every-landing-exact: 176 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 63 dt 1: sent 0 vs 0, carry 122308230000 vs 122308230000, formula 
+   FAIL E6.zero-pay-landings: 83 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 63 dt 1: paid 0 with 1 whole unit(s) owed, pCap 0
+   FAIL R1.every-landing-exact: 203 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 53 dt 1: sent 0 vs 0, carry 140327957500 vs 140327957500, formula 
+   FAIL R1.zero-pay-landings: 124 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 53 dt 1: paid 0 with 1 whole unit(s) owed, pCap 0
+   FAIL X4.every-landing-exact: 170 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1129 dt 1: sent 0 vs 0, carry 1079559545000 vs 1079559545000, form
+   FAIL X4.zero-pay-landings: 16 landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) crank 1129 dt 1: paid 0 with 14 whole unit(s) owed, pCap 0
+== noroom: KILLED FEEDRELAY E2E: 196 ok / 2 failed
+   FAIL FR-NR1.halved-past-reserved-room-held: dt 1 crank with the source 20009 atoms away (half clamp 20010, reserve >= 1): landed, mark 100050010 -> 100070007; crankCount 2 -> 3
+   FAIL FR-HC2.every-crank-exact: every landed crank's fundE6 / carry / direction == TS formula and none was one the formula holds crank 58 dt 1: sent 13 vs 13, carry 213001350000 vs 213001350000, dir 0 
+== dtnext0: KILLED FEEDRELAY E2E: 203 ok / 2 failed
+   FAIL FT2.no-hold-outside-band: 1 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1657 slot 1953: held at exact dt 720 with 2 pC
+   FAIL FT2.every-hold-exact: 2484 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1 not attem
+== dt0: KILLED FEEDRELAY E2E: 196 ok / 2 failed
+   FAIL FR-SS1.same-slot-crank-held: [crank, crank] in one transaction on a +3% source: FAILED 126 (r8: Core 126); crankCount 1 -> 1 (one landing); second crank EVT_HOLD none (want dt 0)
+   FAIL FR-SS2.bundled-user-tx-survives: [crank, crank, open 1_000_000] in one transaction on a +3% source: FAILED 126 (r8: Core 126); crankCount 1 -> 1 (one landing); second crank EVT_HOLD none (want dt
+   atk: ATTACKER E2E: 60 ok / 2 failed
+     FAIL ATK-SS1.same-slot-crank-not-held: [crank, crank] in one tx on a +3% step: FAILED with 126 (0x7e); crankCount 1 -> 1 (want: second crank HELD, tx succeeds)
+     FAIL ATK-SS2.bundled-user-tx-survives: 12 rounds keeper [crank] || user [crank, open]: user failed with Core 126 (same slot) 1x, user ok 11x, other 0x (want: 0 failures)
+== rsvbeyond: KILLED FEEDRELAY E2E: 195 ok / 3 failed
+   FAIL FR-RB1.full-clamp-beyond-budget: source +1000000 atoms (> clamp 50000 + lc 25000) at dt 13: mark moved 49827 == Core's full clamp 50000 (r8: clamp - reserve 173); sent 173 == 0; all 173 owed whol
+   FAIL FR-RB3.reserve-is-core-cap-not-owed: after FR-RB1 (0 whole units carried), dt 4, source one clamp step 50024 away: mark moved 49971 == clamp - min(Core's cap 55, lc 25012) = 49969; sent 53 == 55 
+   FAIL FR-RB2.reserve-cut-to-lag-budget: source +74997 atoms (= clamp 50000 + lc 25000 - 3) at dt 13: reserve cut from 173 to 3: mark moved 49827 == clamp - 3, ends 25170 == lc behind; sent 173 == 3 == 
+== nocut: KILLED FEEDRELAY E2E: 197 ok / 1 failed
+   FAIL FR-RB2.reserve-cut-to-lag-budget: source +74997 atoms (= clamp 50000 + lc 25000 - 3) at dt 13: reserve cut from 173 to 3: mark moved 49827 == clamp - 3, ends 25170 == lc behind; sent 173 == 3 == 
+== nodistcap: KILLED FEEDRELAY E2E: 197 ok / 8 failed
+   FAIL E6.no-hold-outside-band: 2171 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 62 dt >= 49: refused with the source 685 ato
+   FAIL E6.tracking-bound: mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess 12775 atoms over B 
+   FAIL E6.every-hold-exact: 2482 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 2171 not att
+   FAIL E6.raw-tracking: T1S: mark within B + L + 2 v of the RAW source (B at the current mark) on every attempt: worst excess 12719; raw-source lag <= 99.694 bp (avg 35.235), Core alone with the same EW
+   FAIL X4.no-hold-outside-band: 1556 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 77 dt >= 49: refused with the source 50000 a
+   FAIL X4.tracking-bound: mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess 211537 atoms over B
+   FAIL X4.every-hold-exact: 2449 holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; 1556 not att
+   FAIL X4.raw-tracking: T1S: mark within B + L + 2 v of the RAW source (B at the current mark) on every attempt: worst excess 209517; raw-source lag <= 26.832 bp (avg 9.964), Core alone with the same EW
+== nolagcap: KILLED FEEDRELAY E2E: 199 ok / 1 failed
+   FAIL FR-RB4.reserve-cut-to-lag-budget: maxMove 20 bps, source +249997 atoms (= clamp 200000 + lc 50000 - 3) at dt 13: reserve cut from 173 to 3: mark moved 199827 == clamp - 3, ends 50170 == lc behind
+# total: 58 mutants, 57 killed, 1 survived (nopythonlyinit: e2e-equivalent since fix5, killed by the ci/check-identity-mutants.sh term check)

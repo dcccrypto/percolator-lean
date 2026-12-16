@@ -1,0 +1,16 @@
+==============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==============================================================================
+jaguar this oven crystal draw enforce diamond cherry door gravity beyond flock
+==============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==============================================================================
+solana program close 8JEHyvqd5gANZ53p8cxtMnwSruHidFaYvDo3HEfouyZK
+==============================================================================
+Program Id: Hs4FfnuZEoxpZGcoULSjsfd3g5wmrYnFmPAht7hoz5fo
+
+Signature: 4KcyCQQSiJ9NA9dzhcvo1X7c2xWLT9fVVTwrpkKDoU2un7gqZD3qucuf5SSdWDvVJVUv39ZGctbcVJcxtDDryMo1
+

@@ -1,0 +1,329 @@
+GREEN-green2(pre) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/src/percolator-lean-a653dcf/build/percolator.so
+GREEN-green2(pre) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_adapter.so
+GREEN-green2(pre) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/reward_module.so
+GREEN-green2(pre) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/insurance_module.so
+GREEN-green2(pre) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/oracle_amm_matcher.so
+GREEN-green2(pre) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/src/percolator-lean-d8dee78/build/percolator_vault.so
+GREEN-green2(pre) rc     450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+GREEN-green2(pre) test   91d762591e92bdc31471113ec29c7383cace4f03eafcce77309279e5d593a819    38714 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-v8-e2e.ts
+GREEN-green2(pre) client 13facad8bc2ddb57947658df6cc6d3d79cb521348e95f9aaae2b96ccf2b6029b    23189 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+GREEN-green2(pre) client d3074e7b11214f726b9a0b6c7044414aa25a2965222cf83fb21ccff1b417b8e9     9330 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+GREEN-green2(pre) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+GREEN-green2(pre) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+GREEN-green2(pre) test   ecd549dbb5646f5249b477a90eef18f3a290f604f76ef6bc95290fd60cf5609d    37381 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-main-v8.ts
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[08:00:36 +0s] [0] clean state (/Users/khubair/leanmig/companions-v8/e2e/out/risk-green2-exits, /Users/khubair/leanmig/keys/risk-local-green2-exits)
+[08:00:37 +1s] [1] Core ELF gate: Toly's 6 ELFs (/Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf) sha256 == /Users/khubair/leanmig/companions-v8/e2e/out/abi-a653dcf.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[08:00:37 +1s]     risk ELF: 450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B (/Users/khubair/leanmig/companions-v8/build/risk_controller.so)
+LOADED(green2-exits) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator.so
+LOADED(green2-exits) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_adapter.so
+LOADED(green2-exits) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/reward_module.so
+LOADED(green2-exits) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/insurance_module.so
+LOADED(green2-exits) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_amm_matcher.so
+LOADED(green2-exits) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator_vault.so
+LOADED(green2-exits) rc     450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+LOADED(green2-exits) test   91d762591e92bdc31471113ec29c7383cace4f03eafcce77309279e5d593a819    38714 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-v8-e2e.ts
+LOADED(green2-exits) client 13facad8bc2ddb57947658df6cc6d3d79cb521348e95f9aaae2b96ccf2b6029b    23189 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+LOADED(green2-exits) client d3074e7b11214f726b9a0b6c7044414aa25a2965222cf83fb21ccff1b417b8e9     9330 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+LOADED(green2-exits) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+LOADED(green2-exits) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[08:00:37 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19981
+[08:00:38 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[08:01:12 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-v8/e2e/out/risk-green2-exits/manifest.json
+[08:01:12 +36s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[08:01:12 +36s] [4] deploy OUR RiskController companion next to it
+[08:01:14 +38s]     risk program H4ugRKZzdcQzjWhYEPnt4D9riEMBaJecQoZWf1qo4NNV: 
+[08:01:14 +38s] [5] v8/risk-v8-e2e.ts (risk e2e)
+risk v8 e2e: RPC http://127.0.0.1:19981 core jRj8okAAtiMwqquVZx4VyMTWZEFE9mKDcV56fvG2FQP dex 9rQuwB6aSjRxHqGcaPr5xaB74aqSGT6bbXUQHdhSYx3y risk H4ugRKZzdcQzjWhYEPnt4D9riEMBaJecQoZWf1qo4NNV
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… == pinned a79323f143268571… (a653dcf, 113664 B)
+ok   C0.risk-hash: on-chain RiskController sha256 450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46 == pinned 450063d1db38f0ae… (89992 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   BASE1.alice-long-2: alice buys 2 through the RC (LP short 2, record 2): landed
+ok   BASE1b.record: record long 2000000 (want long 2000000)
+info BASE1c.cu: 18200 CU; LP short raw 2000000, RX_L flat, RX_S flat
+ok   BASE2.flag-own-only-retired: flags bit 2 (v7 own-side book) is refused: refused with 1023 (want 1023)
+ok   BASE2b.flag-lift-retired: flags bit 1 (v5 LIFT) is refused: refused with 1023 (want 1023)
+ok   BASE2c.ro-not-reducing: a reduce-only order that does not reduce is refused: refused with 1023 (want 1023)
+ok   BASE3.unfunded-receiver-refuses-open: an open with the receivers unfunded (each needs IM(leg + 4) + fee, minMm floor): refused with 1037 (want 1037)
+ok   BASE.conservation: SPL 25695000000 == V 25695000000 == C+I+R+F+B 25695000000
+ok   EC3A.0: alice buys 2 (LP short 2): landed
+ok   EC3A.1.exit-mode1-c-eq-q: alice exits: c = q = 2, Core mode 1 of q (case 3a): client [RC Trade reduce-only close-all (exit case 3)] (client case 3, want 3): landed; on-chain exit case 3 qty 2000000; 10800 CU; holder flat, record 0
+info EC3A.2: LP flat, RX_L flat, RX_S flat
+ok   EC3B.0: alice buys 2: landed
+ok   EC3B.0b: bo buys 3 (LP short 5): landed
+ok   EC3B.1.exit-mode1-c-ge-q2: alice exits: q = 2, c = 5 >= q + 2, Core mode 1 (case 3b): client [RC Trade reduce-only close-all (exit case 3)] (client case 3, want 3): landed; on-chain exit case 3 qty 2000000; 10805 CU; holder flat, record 0
+ok   EC3B.2.bo-exit: bo exits: q = 3, c = 3 (case 3a): client [RC Trade reduce-only close-all (exit case 3)] (client case 3, want 3): landed; on-chain exit case 3 qty 3000000; 10804 CU; holder flat, record 0
+ok   EC0.0: alice buys 2 (LP short 2): landed
+ok   EC0.0b: sh sells 10 (LP long 8): landed
+ok   EC0.1.exit-handoff-same-side-lp: alice exits with the LP long (same side): her whole cap handed into the LP (case 2): client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 2000000; 11444 CU; holder flat, record 0
+info EC0.2: LP long raw 10000000, RX_L flat, RX_S flat
+ok   EC0.3.sh-exit: sh exits: LP long 10 vs his short 10 (case 3a): client [RC Trade reduce-only close-all (exit case 3)] (client case 3, want 3): landed; on-chain exit case 3 qty 10000000; 10837 CU; holder flat, record 0
+ok   EC4.0: alice buys 5 (LP short 5): landed
+ok   EC4.0b: sh sells 2 (LP short 3): landed
+ok   EC4.1.exit-mode4-c-plus-q2: alice exits: q = 5, c = 3 <= q - 2: Core mode 4 of c + q2 (case 3c): client [RC Trade reduce-only close-all (exit case 4)] (client case 4, want 4): landed; on-chain exit case 4 qty 5000000; 14262 CU; holder flat, record 0
+ok   EC4.2.qty: RC sent 5000000 (want c + q2 = 5000000)
+info EC4.3: LP long raw 2000000, RX_L flat, RX_S flat
+ok   EC5.0: alice buys 5 (LP short 5): landed
+ok   EC5.0b: sh sells 1 atom (LP short 5000000 − 1): landed
+ok   EC5.1.exit-plain-when-core-nets: alice exits: q = 5000000, c = 4999999 (case 5; Core nets it whole, no Split needed): client [RC Trade reduce-only close-all (exit case 5)] (client case 5, want 5): landed; on-chain exit case 5 qty 5000000; 14352 CU; holder flat, record 0
+ok   SPLIT.0: alice buys 5 (LP short 5): landed
+ok   SPLIT.0b: sh sells 1 atom (LP short 5000000 − 1): landed
+ok   SPLIT.1.split-3d: alice Splits (case 3d, |q − c| = 1 atom): j = q − c + 2 = 3 atoms into RX_L at mark: landed
+ok   SPLIT.2.state: split j 3; alice long raw 4999997 record 4999997; RX_L long raw 3 (want j 3, alice 4999997, RX_L long 3, record 4999997)
+ok   SPLIT.3.split-outside-case5: a second Split (now q = 4999997, c = 4999999: case 3b) is refused: refused with 1038 (want 1038)
+ok   SPLIT.4.exit-after-split: alice exits the rest: q' = c − 2 (case 3b, mode 1): client [RC Trade reduce-only close-all (exit case 3)] (client case 3, want 3): landed; on-chain exit case 3 qty 4999997; 10358 CU; holder flat, record 0
+ok   DRAIN.1.noop-case5: Drain RX_L (long 3) vs LP short 2: event landed=false ec 5 (want a no-op, case 5)
+ok   DRAIN.2.bo-long-3: bo buys 3 (LP short 3000002 atoms): landed
+ok   DRAIN.3.mode1: Drain RX_L (long 3 atoms) vs LP short 3000002: event landed=true ec 3 qty 3; RX_L flat (want mode 1, RX_L flat)
+ok   DRAIN.4.empty-noop: Drain RX_S (flat): event landed=false (want a no-op)
+ok   DRAIN.5.keeper: keeper tick: crank lands
+ok   SPLIT.5.bo-exit: bo exits: q = 3000000 vs LP short 2999999 (case 5, Core nets it whole): client [RC Trade reduce-only close-all (exit case 5)] (client case 5, want 5): landed; on-chain exit case 5 qty 3000000; 14352 CU; holder flat, record 0
+ok   SPLIT.conservation: SPL 109755000000 == V 109755000000 == C+I+R+F+B 109755000000
+ok   EC3E.0: alice buys 3 atoms (LP short 3): landed
+ok   EC3E.0b: sh sells 1 atom (LP short 2): landed
+ok   EC3E.1.split-whole: alice Splits (case 3e, c < 4): her whole cap q = 3 atoms into RX_L: landed
+ok   EC3E.2.flat: alice flat record 0; RX_L long raw 3 (want flat, RX_L long 3 atoms)
+ok   EC3E.conservation: SPL 123765000000 == V 123765000000 == C+I+R+F+B 123765000000
+ok   RXG.0a: alice buys 5 via the RC (record 5): landed
+ok   RXG.0b: mallory buys 5 via the RC (LP short 10): landed
+ok   RXG.0c: accomplice sells 5000001 via the RC (LP short 4999999: alice and mallory both |q − c| = 1): landed
+ok   RXG.1.rx-at-floor: lpAuth withdraws RX_L to exactly the receiver gate floor 1000001 (IM(0 + 4) + fee, minMm): landed
+ok   RXG.2.outsider-split-refused: mallory's bare Split (case 5) would leave RX_L short of one more exit: refused with 1037 (want 1037)
+ok   RXG.3.victim-bare-split-refused: alice's bare Split (no top-up) is refused the same way: refused with 1037 (want 1037)
+ok   RXG.4.victim-split-topup: alice's client Split step [Core DepositCollateral 1 atoms into RX_L (receiver short of one more exit after the Split) + RC Split 3 into RX_L]: landed
+ok   RXG.5.solo-exit-cost: alice paid 1 atoms (0.000001 USDC) into RX_L from her own token account for j 3 (client top-up 1; want 1..10 atoms); record 5000000 -> 4999997
+ok   RXG.6.victim-exit-rest: alice's client exit of the rest after her Split: client [RC Trade reduce-only close-all (exit case 3)] (client case 3): landed; on-chain exit case 3 qty 4999997; 10358 CU; holder flat, record 0
+ok   RXG.7.opens-not-blocked: an RC open after alice's exit (RX_L still covers one more exit): landed
+ok   RXG.8.mal-exit: mallory's client exit: client [RC Trade reduce-only close-all (exit case 4)] (client case 4): landed; on-chain exit case 4 qty 5000000; 13811 CU; holder flat, record 0
+ok   RXG.conservation: SPL 141771000002 == V 141771000002 == C+I+R+F+B 141771000002
+ok   LPW.0: alice buys 2 (LP short 2): landed
+ok   LPW.1.lp-past-lock-refused: the LP withdraws all but 100 USDC with W = 2 (W <= N needs C >= 200; Core's own IM needs 10): refused with 1029 (want 1029)
+ok   LPW.2.lp-some: the LP withdraws 1,000 USDC (lock holds): landed
+ok   LPW.3.rx-all-refused: RX_L withdraws all 5 USDC (gate needs IM(4) + fee, minMm floor 1 USDC): refused with 1037 (want 1037)
+ok   LPW.4.rx-some: RX_S withdraws 3 of 5 USDC (gate holds): landed
+ok   LPW.5.rxs-all-refused: RX_S withdraws its last 2 USDC (flat: gate needs IM(4) + fee, minMm floor 1 USDC): refused with 1037 (want 1037)
+ok   LPW.conservation: SPL 152778000002 == V 152778000002 == C+I+R+F+B 152778000002
+info LOCK0: N 100.000000 (λ 10x, C 1000), pad 1000
+ok   LOCK1.open-past-lock-below-N: a taker buys 80 (W 80 <= N 100, but the LP lock needs 80·$100·15.1% > C): refused with 1035 (want 1035)
+ok   LOCK2.open-50: alice buys 50 (lock 755 <= C 1000): landed
+info LOCK2b: W 50.000000 N 100.500000 lock 755.000000 eq 1005.000000
+ok   LOCK3.lpw-past-lock-inside-N: the LP withdraws 300 (C 700: W 50 <= N 70, lock 755 > 700): refused with 1029 (want 1029)
+ok   LOCK.conservation: SPL 183788000002 == V 183788000002 == C+I+R+F+B 183788000002
+ok   SPLITUNC.0: alice buys 2 atoms via the RC (record 2): landed
+ok   SPLITUNC.0b: bo buys 4999997 via the RC (LP short 4999999): landed
+ok   SPLITUNC.0c: alice buys 4999998 more P2P (leg 5000000, record 2): landed
+ok   SPLITUNC.1.split-past-record: alice Splits (q 5000000, c 4999999: j 3 > record 2): a receiver takes only covered legs: refused with 1032 (want 1032)
+ok   SPLITUNC.2.exit: alice exits the mixed leg anyway (Core nets it whole at oi = raw): client [RC Trade reduce-only close-all (exit case 5)] (client case 5): landed; on-chain exit case 5 qty 5000000; 17236 CU; holder flat, record 0
+ok   DRLOCK.0: alice buys 5 (LP short 5): landed
+ok   DRLOCK.0b: sh sells 1 atom (LP short 5000000 − 1): landed
+ok   DRLOCK.1.split: alice Splits: 3 atoms into RX_L (RX_L long 3): landed
+ok   DRLOCK.2.lp-long: big sells 300 through the RC (LP long ~295: same side as RX_L): landed
+info DRLOCK.3.lp-to-lock: LP withdraws 55500.800534 (to its lock): landed; LP settled 4530.199467, lock 4530.000016 / 75.500000; LP long raw 295000001, RX_L long raw 3, RX_S flat
+info DRLOCK.4.after-drop: mark 94000000 (−6%, 61 updates); LP settled 2760.199461 vs lock 4258.200016; LP long raw 295000001, RX_L long raw 3, RX_S flat
+ok   DRLOCK.5.drain-past-lock-refused: Drain RX_L (long raw 3) into the LP (long, same side: a hand-off) with the LP past its lock: refused with 1035 (want 1035)
+ok   DRLOCK.conservation: SPL 248307199468 == V 248307199468 == C+I+R+F+B 248307199468
+ok   R9.0.alice-long-2: alice buys 2 through the RC (LP short 2, record 2): landed
+ok   R9.0b.bo-long-2: bo buys 2 through the RC (LP short 4): landed
+info R9.1.try: outsider sh sells 300 via RC: landed
+ok   R9.1.outsider-short-open: outsider sh opened short 300.000000 via RC; LP long raw 296000000, RX_L flat, RX_S flat
+ok   R9.2.sh-closes-p2p: sh buys back 300.000000 P2P from his accomplice zed (Core Op 11, no RC): landed
+ok   R9.2b.sync-sh: SyncRec(sh): record -> 0 (permissionless): landed
+info R9.2c.state: rcLong 4.000000 rcShort 0.000000; W 300.000000; LP long raw 296000000, RX_L flat, RX_S flat
+info R9.3.lp-withdraws-to-lock: LP withdraws 55500.082653 (to its lock): landed; LP settled 4530.717347, lock 4530.000000 / 0.000000 (no pad 1530.000000), W 300.000000 N 453.071734, pad 1000
+info R9.4.after-drop: mark 94000000 (−6%, 61 updates); LP settled 2754.717347 vs no-pad req 1438.200000; LP long raw 296000000, RX_L flat, RX_S flat
+ok   R9.5.alice-exit: alice's one-tx client exit after −6% (LP at its lock, no outside capital): client [RC Trade reduce-only close-all (exit case 0)] (client case 0): landed; on-chain exit case 0 qty 2000000; 12374 CU; holder flat, record 0
+info R9.5b.alice-steps: RC Trade reduce-only close-all (exit case 0); alice tokens 0 -> 0 (no deposit)
+ok   R9.6.bo-exit: bo's one-tx client exit: client [RC Trade reduce-only close-all (exit case 0)] (client case 0): landed; on-chain exit case 0 qty 2000000; 11968 CU; holder flat, record 0
+ok   R9..conservation: SPL 336817116815 == V 336817116815 == C+I+R+F+B 336817116815
+ok   R9X9.0.alice-long-2: alice buys 2 through the RC (LP short 2, record 2): landed
+ok   R9X9.0b.bo-long-2: bo buys 2 through the RC (LP short 4): landed
+info R9X9.1.try: outsider sh sells 300 via RC: landed
+ok   R9X9.1.outsider-short-open: outsider sh opened short 300.000000 via RC; LP long raw 296000000, RX_L flat, RX_S flat
+ok   R9X9.2.sh-closes-p2p: sh buys back 300.000000 P2P from his accomplice zed (Core Op 11, no RC): landed
+ok   R9X9.2b.sync-sh: SyncRec(sh): record -> 0 (permissionless): landed
+info R9X9.2c.state: rcLong 4.000000 rcShort 0.000000; W 300.000000; LP long raw 296000000, RX_L flat, RX_S flat
+info R9X9.3.lp-withdraws-to-lock: LP withdraws 55500.082653 (to its lock): landed; LP settled 4530.717347, lock 4530.000000 / 0.000000 (no pad 1530.000000), W 300.000000 N 453.071734, pad 1000
+info R9X9.4.after-drop: mark 91000000 (−9%, 94 updates); LP settled 1866.717347 vs no-pad req 1392.300000; LP long raw 296000000, RX_L flat, RX_S flat
+ok   R9X9.5.alice-exit: alice's one-tx client exit after −9% (LP at its lock, no outside capital): client [RC Trade reduce-only close-all (exit case 0)] (client case 0): landed; on-chain exit case 0 qty 2000000; 12604 CU; holder flat, record 0
+info R9X9.5b.alice-steps: RC Trade reduce-only close-all (exit case 0); alice tokens 0 -> 0 (no deposit)
+ok   R9X9.6.bo-exit: bo's one-tx client exit: client [RC Trade reduce-only close-all (exit case 0)] (client case 0): landed; on-chain exit case 0 qty 2000000; 11968 CU; holder flat, record 0
+ok   R9X9..conservation: SPL 425327034162 == V 425327034162 == C+I+R+F+B 425327034162
+ok   R9X12.0.alice-long-2: alice buys 2 through the RC (LP short 2, record 2): landed
+ok   R9X12.0b.bo-long-2: bo buys 2 through the RC (LP short 4): landed
+info R9X12.1.try: outsider sh sells 300 via RC: landed
+ok   R9X12.1.outsider-short-open: outsider sh opened short 300.000000 via RC; LP long raw 296000000, RX_L flat, RX_S flat
+ok   R9X12.2.sh-closes-p2p: sh buys back 300.000000 P2P from his accomplice zed (Core Op 11, no RC): landed
+ok   R9X12.2b.sync-sh: SyncRec(sh): record -> 0 (permissionless): landed
+info R9X12.2c.state: rcLong 4.000000 rcShort 0.000000; W 300.000000; LP long raw 296000000, RX_L flat, RX_S flat
+info R9X12.3.lp-withdraws-to-lock: LP withdraws 55500.082653 (to its lock): landed; LP settled 4530.717347, lock 4530.000000 / 0.000000 (no pad 1530.000000), W 300.000000 N 453.071734, pad 1000
+info R9X12.4.after-drop: mark 88000000 (−12%, 127 updates); LP settled 978.717347 vs no-pad req 1346.400000; LP long raw 296000000, RX_L flat, RX_S flat
+ok   R9X12.5.alice-exit: alice's one-tx client exit after −12% (LP at its lock, no outside capital): client [RC Trade reduce-only close-all (exit case 0)]: refused 107 (want Core 107/108); holder long raw 2000000
+info R9X12.5b.alice-steps: RC Trade reduce-only close-all (exit case 0); alice tokens 0 -> 0 (no deposit)
+ok   R9X12.6.bo-exit: bo's one-tx client exit: client [RC Trade reduce-only close-all (exit case 0)]: refused 107 (want Core 107/108); holder long raw 2000000
+ok   R9X12..conservation: SPL 513836951509 == V 513836951509 == C+I+R+F+B 513836951509
+ok   R9XP5.0.alice-long-2: alice buys 2 through the RC (LP short 2, record 2): landed
+ok   R9XP5.0b.bo-long-2: bo buys 2 through the RC (LP short 4): landed
+info R9XP5.1.try: outsider sh sells 300 via RC: landed
+ok   R9XP5.1.outsider-short-open: outsider sh opened short 300.000000 via RC; LP long raw 296000000, RX_L flat, RX_S flat
+ok   R9XP5.2.sh-closes-p2p: sh buys back 300.000000 P2P from his accomplice zed (Core Op 11, no RC): landed
+ok   R9XP5.2b.sync-sh: SyncRec(sh): record -> 0 (permissionless): landed
+info R9XP5.2c.state: rcLong 4.000000 rcShort 0.000000; W 300.000000; LP long raw 296000000, RX_L flat, RX_S flat
+info R9XP5.3.lp-withdraws-to-lock: LP withdraws 57000.084886 (to its lock): landed; LP settled 3030.715114, lock 3030.000000 / 0.000000 (no pad 1530.000000), W 300.000000 N 303.071511, pad 500
+info R9XP5.4.after-drop: mark 94000000 (−6%, 61 updates); LP settled 1254.715114 vs no-pad req 1438.200000; LP long raw 296000000, RX_L flat, RX_S flat
+ok   R9XP5.5.alice-exit: alice's one-tx client exit after −6% (LP at its lock, no outside capital): client [RC Trade reduce-only close-all (exit case 0)]: refused 107 (want Core 107/108); holder long raw 2000000
+info R9XP5.5b.alice-steps: RC Trade reduce-only close-all (exit case 0); alice tokens 0 -> 0 (no deposit)
+ok   R9XP5.6.bo-exit: bo's one-tx client exit: client [RC Trade reduce-only close-all (exit case 0)]: refused 107 (want Core 107/108); holder long raw 2000000
+ok   R9XP5..conservation: SPL 600846866623 == V 600846866623 == C+I+R+F+B 600846866623
+ok   Z.conservation-end: SPL 600846866623 == V 600846866623 == C+I+R+F+B 600846866623
+
+RISK V8 E2E: 112 ok / 0 failed
+BOUND(green2-exits) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator.so
+BOUND(green2-exits) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_adapter.so
+BOUND(green2-exits) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/reward_module.so
+BOUND(green2-exits) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/insurance_module.so
+BOUND(green2-exits) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_amm_matcher.so
+BOUND(green2-exits) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator_vault.so
+BOUND(green2-exits) rc     450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+BOUND(green2-exits) test   91d762591e92bdc31471113ec29c7383cace4f03eafcce77309279e5d593a819    38714 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-v8-e2e.ts
+BOUND(green2-exits) client 13facad8bc2ddb57947658df6cc6d3d79cb521348e95f9aaae2b96ccf2b6029b    23189 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+BOUND(green2-exits) client d3074e7b11214f726b9a0b6c7044414aa25a2965222cf83fb21ccff1b417b8e9     9330 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+BOUND(green2-exits) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+BOUND(green2-exits) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[08:04:12 +216s] RISK E2E (green2-exits): GREEN in 216s; evidence /Users/khubair/leanmig/companions-v8/e2e/out/risk-green2-exits; log /Users/khubair/leanmig/companions-v8/e2e/out/run-risk-green2-exits-20261216-080036.log
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[08:04:13 +0s] [0] clean state (/Users/khubair/leanmig/companions-v8/e2e/out/risk-green2-main, /Users/khubair/leanmig/keys/risk-local-green2-main)
+[08:04:14 +1s] [1] Core ELF gate: Toly's 6 ELFs (/Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf) sha256 == /Users/khubair/leanmig/companions-v8/e2e/out/abi-a653dcf.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[08:04:14 +1s]     risk ELF: 450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B (/Users/khubair/leanmig/companions-v8/build/risk_controller.so)
+LOADED(green2-main) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator.so
+LOADED(green2-main) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_adapter.so
+LOADED(green2-main) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/reward_module.so
+LOADED(green2-main) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/insurance_module.so
+LOADED(green2-main) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_amm_matcher.so
+LOADED(green2-main) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator_vault.so
+LOADED(green2-main) rc     450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+LOADED(green2-main) test   ecd549dbb5646f5249b477a90eef18f3a290f604f76ef6bc95290fd60cf5609d    37381 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-main-v8.ts
+LOADED(green2-main) client 13facad8bc2ddb57947658df6cc6d3d79cb521348e95f9aaae2b96ccf2b6029b    23189 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+LOADED(green2-main) client d3074e7b11214f726b9a0b6c7044414aa25a2965222cf83fb21ccff1b417b8e9     9330 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+LOADED(green2-main) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+LOADED(green2-main) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[08:04:14 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19981
+[08:04:15 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[08:04:50 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-v8/e2e/out/risk-green2-main/manifest.json
+[08:04:50 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[08:04:50 +37s] [4] deploy OUR RiskController companion next to it
+[08:04:52 +39s]     risk program 477AJxn5H6YTrjcDHiNCsorzgeFY4n87kqZKqRiwenGs: 
+[08:04:52 +39s] [5] v8/risk-main-v8.ts (risk e2e)
+risk e2e: RPC http://127.0.0.1:19981 core 4GbAswRUCRfZLqayrK7sszNqUSSqo7rKpNEuDcgodYRC dex 6hnWT6pq9QofxuRhGKn3H434QNjAckVhe8nyR3aLrk7x risk 477AJxn5H6YTrjcDHiNCsorzgeFY4n87kqZKqRiwenGs
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… == pinned a79323f143268571… (a653dcf)
+ok   C0.risk-hash: on-chain RiskController sha256 450063d1db38f0ae… == pinned 450063d1db38f0ae… (89992 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   I0.launch-above-core-ceiling: L_launch 25x > L_tier = 1e6/imBps = 20x: refused with 1023 (want 1023)
+ok   I0.fee-exceeds-exec-clamp: spread 60 + util max 200 >= im-mm 250 (Core exec-price clamp K:836): refused with 1023 (want 1023)
+ok   I0.tier-table-not-monotone: tier leverage 5x/4x/20x: refused with 1023 (want 1023)
+ok   I0.pda-of-another-cfg: LP owner PDA derived from a different cfg: refused with 1022 (want 1022)
+ok   I0.lp-auth-zero: zero LP authority would lock the LP capital for good (council r1 #5): refused with 1023 (want 1023)
+ok   I1.init-birth: LP, RX_L and RX_S owner = RC PDA 8tGTasZB…, cfg.rxLong/rxShort set; L_tier 2000 (=1e6/500), stored ceiling 200 = L_launch; pad 1000 (default), cfg version 5
+ok   I1.client-checks-core-binding: client assertCfgBound accepts the cfg for our Core/dex/market and rejects it for another program id (cfg.percolator is set at Init)
+ok   D1.lp-deposit-permissionless: LP equity 10000000000 after a plain Core DepositCollateral (no RC op)
+ok   A1.small-open: alice buys 5 units ($500) against the RC LP at ≤ 2x: landed
+ok   A1.limit-price: limit $100.00 below the LP's ask (mark + spread): refused with 1027 (want 1027)
+ok   A2.leverage-cap-refuses: bob ($1000) buys 23 units = 1.15× his limit at the in-force 200x100 (base IMR 5000 bps); Core alone needs only 5%: refused with 1025 (want 1025)
+ok   A2b.core-envelope-same-order-p2p: RESIDUAL R1: the same 23-unit open as a direct P2P Core Op 11 (no RC) is bound only by Core's 20x envelope: landed
+ok   K0.no-rise-within-epoch: two back-to-back cranks: ceiling 300 -> 300 (target 500; epoch 12 slots)
+ok   K1.rise-one-step-per-epoch: after one epoch the crank raised the ceiling 300 -> 400 (+1x, not straight to target 500)
+ok   A3.same-order-lands-after-update: bob's 23-unit order now lands at the raised ceiling 400x100: landed
+ok   K2.never-past-target: ceiling climbed to the target 500 (tier 1 = 5x: book depth C=10003 USDC ≥ $5k) and stays there after another epoch (500)
+ok   B1.capacity-full: whale buys 54 units: users long 51 + that > N = λ·C/P = 100 units: refused with 1024 (want 1024)
+ok   B2.crowd-open-at-85pct: whale buys 34 units -> u = 85%: kinked IMR 7600 bps (base 2000): landed
+ok   U1.util-fee-paid-to-lp: LP equity +51047430 = exec spread 54450592 (px 101600000 = mark·(1 + 20 spread + 140 util bps)) − its Core trade fee 3403162
+ok   B3.kinked-imr-refuses: erin ($1000) buys 15 units ($1551): u -> 100% so IMR_dyn = 10000 bps; at base 2000 bps she would need only $310: refused with 1025 (want 1025)
+ok   B4.thin-side-open-pays-base: erin SELLS 15 units (the LP's short shrinks: thin side) at base IMR 2000 bps: landed
+ok   N0.over-capacity: whale +20 units > N 100: refused with 1024 (want 1024)
+ok   N1.lp-deposit-raises-capacity: after +20,000 USDC LP capital N = 300 units: the same 20-unit order lands: landed
+ok   L0.report-needs-risk-key: eve signs a report: refused with 1028 (want 1028)
+ok   L1.report-cuts-capacity: n_mult 10%: N_eff = 30 units < users long 105 + 5 (N = 300): refused with 1024 (want 1024)
+ok   G1.reduce-never-gated: alice closes her 5-unit long while capacity is over the reported limit: landed
+ok   L2.report-caps-leverage: l_cap 2.5x: erin2 ($1000) sells 30 units ($3000, thin side) needs 40% = $1200: refused with 1025 (want 1025)
+ok   L3.cleared-report-same-order-lands: report cleared (l_cap 0, n_mult 100%): the same order lands at 5x (needs $600): landed
+ok   D2.dials-need-risk-authority: eve sets dials: refused with 1028 (want 1028)
+ok   D2.dials-validated: tier leverage 30x > L_tier 20x: refused with 1023 (want 1023)
+ok   D3.lower-table-falls-at-once: tier leverage set to 3x: the next crank drops the stored ceiling 500 -> 300 in one step (target 300)
+ok   G2.reduce-under-tightened-leverage: l_cap 2x (in force 200x100; bob long 23 units on ~$992): bob sells 5 units (reduce, never gated): landed
+ok   G3.flip-under-tightened-leverage: bob sells 60 units -> short 42: a flip is risk-increasing, needs 50% at 2x > his ~$992: refused with 1025 (want 1025)
+ok   W0.withdraw-needs-lp-authority: eve withdraws LP capital: refused with 1028 (want 1028)
+ok   W1.oi-lock: the LP withdraws 29920 USDC (all its Core-free capital): its IM + fee + pad for the long side it may receive (records long 72) would not be covered (users long 95, short 68): refused with 1029 (want 1029)
+ok   W2.small-withdraw: LP authority withdraws 100 USDC within the lock: landed
+ok   W2.withdraw-arrived: LP authority token account 100000000
+ok   S1.lp-only-through-rc: direct Core Op 11 against the RC LP with eve as 'owner': Core ownerMismatch: refused with 111 (want 111)
+ok   Y1.age-gate: open before t0 + minAge (LevGuard D-j): refused with 1026 (want 1026)
+ok   Y2.cfg-market-binding: RC cfg of market 1 with market 2's account: refused with 1021 (want 1021)
+ok   X0.pre: LP flat, C=10000 USDC, mark 100000000, N=100 units
+ok   X1.rc-open-3N-refused: mallory-A buys 300 units (3x N) from the RC LP (Core insufficientMargin after the util-fee price): refused with 107 (want 107)
+ok   X2.p2p-open: mallory self-trades 300 units P2P (A long / B short, Core 20x envelope, no RC): landed
+ok   X3.lp-withdraw-not-locked-by-p2p: LP flat, only mallory's hedged P2P OI open: LP withdraws 1 USDC (the lock counts no P2P OI; was 1029): landed
+ok   X4.close-into-lp-past-N-refused: mallory-B closes her 300-unit P2P short by BUYING from the RC LP: |LP| would be 300 > N 99 (was: landed, |LP| 3x N): refused with 1031 (want 1031)
+ok   X5.lp-within-N-after-attack: |LP| 0 units (short) ≤ N 99
+ok   X6a.rc-open: alice opens 60 units long THROUGH the RC (LP short 60; W = 60 ≤ N 100): landed
+ok   X2b.p2p-open: mallory P2P pair 300 units: landed
+ok   X4b.handoff-growing-W-refused-within-N: mallory-B closes 30 units of her P2P short into the LP (LP short 60 -> 90 ≤ N 100): a hand-off may not grow W (v2: only RC opens grow the LP; r1/r2 this landed): refused with 1031 (want 1031)
+ok   X6b.p2p-leveraged-taker-add-gated: mallory-A (P2P-opened far above the RC leverage) ADDS 1 unit through the RC: gated on her whole leg (P2P OI already fills N: residual R2): refused with 1024 (want 1024)
+ok   X6.handoff-not-growing-W-lands: mallory-A sells 60 of her P2P long to the RC LP (LP short -> flat; W stays 60): a hand-off that does not grow W lands: landed
+ok   X6c.handoff-beyond-refused: mallory-A sells 1 more unit (W would grow): refused with 1031 (want 1031)
+ok   X7.rc-user-exit-after-handoff: alice closes her 60-unit RC long (a covered exit: never gated; LP long 60): landed
+ok   X7b.lp-withdraw-locked-by-own-exposure: withdraw 4046 USDC would leave N < |LP| 60: refused with 1029 (want 1029)
+ok   X7c.lp-withdraw-within-own-exposure: withdraw 100 USDC keeps N ≥ |LP| 60: landed
+ok   X8.p2p-open-2: P2P pair 300 units: landed
+ok   X9.full-hand-off-refused: full hand-off into the RC LP: refused with 1031 (want 1031)
+ok   X10.lp-bounded-after-attack: |LP| 0 units ≤ N 100 (was 600 units vs N 100)
+ok   Z0.pre: mark 270 (E6), C=200000 USDC, λ 10x: N = 7407407407407407, kink·N = 37037037037037035000 > 2^64 (the reviewed head's checkedMul64 failed here)
+ok   Z1.p2p-open-low-mark: t1/t2 open 1000000 units P2P at mark 270: landed
+ok   Z3.open-at-low-mark-lands: t3 opens 100000 units through the RC (scaled util/IMR maths, exact below N = 1e15): landed
+ok   Z2.handoff-at-low-mark-lands: t1 sells part of her P2P long to the LP (LP short -> flat, W unchanged; was: arithmeticOverflow on every RC fill): landed
+ok   Z2b.handoff-growing-W-refused: t2 closes her P2P short into the LP: grows W, refused cleanly (no overflow): refused with 1031 (want 1031)
+ok   Z5.close-at-low-mark-lands: t3 closes her RC long at the low mark (covered exit): landed
+ok   Z4.lp-within-N: |LP| 100000000000 ≤ N 7407412814814814
+ok   I2.capacity-invariant: |LP| 27 ≤ N 299 (λ·C/P, C=29965); users long 95, short 68
+ok   I3.rc-aggregates-match-records: records alice -0, bob +18, whale +54, erin -15, erin2 -30: Σlong 72578706 == cfg 72578706, Σshort 45516054 == cfg 45516054; W 72 ≥ |LP| 27, ≤ N 299
+ok   Z.conservation-end: SPL 496854000000 == V 496854000000 == C+I+R+F+B 496854000000
+
+RISK E2E: 71 ok / 0 failed
+BOUND(green2-main) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator.so
+BOUND(green2-main) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_adapter.so
+BOUND(green2-main) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/reward_module.so
+BOUND(green2-main) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/insurance_module.so
+BOUND(green2-main) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_amm_matcher.so
+BOUND(green2-main) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator_vault.so
+BOUND(green2-main) rc     450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+BOUND(green2-main) test   ecd549dbb5646f5249b477a90eef18f3a290f604f76ef6bc95290fd60cf5609d    37381 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-main-v8.ts
+BOUND(green2-main) client 13facad8bc2ddb57947658df6cc6d3d79cb521348e95f9aaae2b96ccf2b6029b    23189 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+BOUND(green2-main) client d3074e7b11214f726b9a0b6c7044414aa25a2965222cf83fb21ccff1b417b8e9     9330 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+BOUND(green2-main) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+BOUND(green2-main) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[08:05:33 +80s] RISK E2E (green2-main): GREEN in 80s; evidence /Users/khubair/leanmig/companions-v8/e2e/out/risk-green2-main; log /Users/khubair/leanmig/companions-v8/e2e/out/run-risk-green2-main-20261216-080413.log
+GREEN-green2(loaded) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator.so
+GREEN-green2(loaded) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_adapter.so
+GREEN-green2(loaded) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/reward_module.so
+GREEN-green2(loaded) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/insurance_module.so
+GREEN-green2(loaded) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/oracle_amm_matcher.so
+GREEN-green2(loaded) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf/percolator_vault.so
+GREEN-green2(loaded) rc     450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+GREEN-green2(loaded) test   91d762591e92bdc31471113ec29c7383cace4f03eafcce77309279e5d593a819    38714 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-v8-e2e.ts
+GREEN-green2(loaded) client 13facad8bc2ddb57947658df6cc6d3d79cb521348e95f9aaae2b96ccf2b6029b    23189 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+GREEN-green2(loaded) client d3074e7b11214f726b9a0b6c7044414aa25a2965222cf83fb21ccff1b417b8e9     9330 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+GREEN-green2(loaded) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+GREEN-green2(loaded) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+GREEN-green2(loaded) test   ecd549dbb5646f5249b477a90eef18f3a290f604f76ef6bc95290fd60cf5609d    37381 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-main-v8.ts
+GREEN RUN green2: GREEN
+rc=0

@@ -1,0 +1,38 @@
+Dec 15 01:03:08.512 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 15 01:03:08.518 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 01:03:08.593 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 01:03:08.593 [32mINFO[0m Continuing with simnet startup...
+Dec 15 01:03:08.593 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 15 01:03:08.593 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 15 01:03:08.593 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 15 01:03:25.592 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d not found, creating a new account from default values
+Dec 15 01:03:25.593 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:28.319 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:28.890 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 not found, creating a new account from default values
+Dec 15 01:03:28.890 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:03:31.657 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:03:34.229 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:35.253 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:36.272 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:37.288 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:03:47.157 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:47.164 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:03:50.155 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:50.167 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:03:53.162 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:53.169 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:03:56.170 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:56.174 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:03:59.042 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 15 01:03:59.201 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:03:59.220 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:04:00.829 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 15 01:04:02.185 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:04:02.188 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:04:02.788 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+Dec 15 01:04:05.051 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3e3
+Dec 15 01:04:05.210 [32mINFO[0m Account FJH8xUJDy7aGzGW2GpZSGx1jAgmifDMHA9HzWiNvEW9d updated.
+Dec 15 01:04:05.215 [32mINFO[0m Account 13Qop7UCSTAAV8H4CsPH78FD4LGvqycCUaTaG3pkvD74 updated.
+Dec 15 01:04:06.041 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e2
+Dec 15 01:04:06.061 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e3
+Dec 15 01:04:07.810 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1

@@ -1,0 +1,9 @@
+KILLED   Rc8NoRxGate  BASE3.unfunded-receiver-refuses-open: fail | an open with the receivers unfunded (each needs IM(leg + 4) + fee, minMm floor): LANDED, expected error 1037
+KILLED   Rc8NoLpLock  LOCK1.open-past-lock-below-N: fail | a taker buys 80 (W 80 <= N 100, but the LP lock needs 80·$100·15.1% > C): LANDED, expected error 1035
+KILLED   Rc8NoLpwLock  LOCK3.lpw-past-lock-inside-N: fail | the LP withdraws 300 (C 700: W 50 <= N 70, lock 755 > 700): LANDED, expected error 1029
+KILLED   Rc8NoRxWdGate  LPW.3.rx-all-refused: fail | RX_L withdraws all 5 USDC (gate needs IM(4) + fee, minMm floor 1 USDC): LANDED, expected error 1037
+KILLED   Rc8SplitAnyCase  SPLIT.3.split-outside-case5: fail | a second Split (now q = 4999997, c = 4999999: case 3b) is refused: refused with 1032 (want 1038)
+KILLED   Rc8SplitUnc  SPLITUNC.1.split-past-record: fail | alice Splits (q 5000000, c 4999999: j 3 > record 2): a receiver takes only covered legs: LANDED, expected error 1032
+KILLED   Rc8DrainCase5  DRAIN.1.noop-case5: fail | Drain RX_L (long 3) vs LP short 2: event landed=true ec 5 (want a no-op, case 5)
+KILLED   Rc8Flags4E  BASE2.flag-own-only-retired: fail | flags bit 2 (v7 own-side book) is refused: LANDED, expected error 1023
+OK all v8 ELF mutants killed

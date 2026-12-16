@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+egg bone cloud together bracket grant release start churn hollow canal drop
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close jqyGbwTHZfbyUmxEos664GQq3SnUd78gHBv5ZXRbKsU
+===========================================================================
+Program Id: 8FPYaw23ZqAorj6eDQVpK8Rumt5Wu9jRRNB1XSD3pwxw
+
+Signature: 38LXivnj19MPvCNK3CV89HdknnDhweFdPsjQfQzeVkLyichpU2Y95v3e7SWbftXmyHAzpKdkswWAUnhwYExMXMvc
+

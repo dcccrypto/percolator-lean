@@ -1,0 +1,17 @@
+feedrelay long-run e2e: RPC http://127.0.0.1:19420 core Hn2p1F4FSDCrwuKUiy2p7jEyZ9gGzh1tX8hKsxJt3br9 dex EJDGfqoPvKn5Yjki5r8nFazdcNj95qr2x34ao4mvox4c relay BfXUZxSWxoEW9CWbMG8MppCT9Zyg3K68Tv89zTx7ZnJe
+ok   C0.relay-elf-hash: relay ELF under test sha256 1c690195a8619d0a17bf177d6b6a1e28afc59df60474c458793457a24e235296 (52752 B); on-chain programdata ==
+ok   FT2.conservation: paid*D + carry + dropped*D == carry0 + sum accruals: 435 * D + 215948970000 + 0 * D == 0 + 31535948970000
+FAIL FT2.every-landing-exact: 14 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 65000900000 vs 65000900000, formula says held true
+ok   FT2.mark-step-reserved: 14 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) 
+ok   FT2.gap-exact-bound: FT2 launcher corner maxMove 2 maxStaleness 1500 cap 1%/8h $1.37 rate=cap -5bp/h (fits binds): 2500 attempts over 2500 slots, 14 landed, 2486 held (0 attempts skipped: source clock); paid 435 of formula 437 (99.5%), gap 2 (carry 2 + dropped 0); unpaid-landing units: relay (pCap>0) 2, Core-zero (pCap=0) 0, no-room 2; lossy landings 1; longest gap 1025; reserve lag <= 0 atoms; mark-target lag <= 0 bp; gap 2 <= sum of per-landing unpaid units 2 (fundRunB_gap_le)
+FAIL FT2.loss-per-landing: largest per-landing unpaid 2 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 2, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0
+FAIL FT2.gap-within-stated-bound: paid 435 of 437 (99.5%): gap 2 <= lossy landings 1 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 1)
+FAIL FT2.no-noop-landing: 6 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)
+FAIL FT2.no-hold-outside-band: 304 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1658 dt >= 720: refused with the source 56 atoms away (full clamp 273), 2 pCap(dt+1) 274, pCap 136
+ok   FT2.tracking-bound: mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -204 atoms over C + v (v = 10); worst lag 0 bp 
+FT2 launcher corner maxMove 2 maxStaleness 1500 cap 1%/8h $1.37 rate=cap -5bp/h (fits binds): 2500 attempts over 2500 slots, 14 landed, 2486 held (0 attempts skipped: source clock); paid 435 of formula 437 (99.5%), gap 2 (carry 2 + dropped 0); unpaid-landing units: relay (pCap>0) 2, Core-zero (pCap=0) 0, no-room 2; lossy landings 1; longest gap 1025; reserve lag <= 0 atoms; mark-target lag <= 0 bp
+long-run: 1 scenarios x 2500 attempts in 628 s
+  FT2: paid 435 / formula 437 (99.5%), gap 2, bound 1
+ok   LONG.conservation: SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000
+
+FEEDRELAY E2E: 6 ok / 5 failed

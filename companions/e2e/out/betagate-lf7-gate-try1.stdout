@@ -1,0 +1,94 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[00:12:12 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/betagate-lf7-gate-try1, /Users/khubair/leanmig/keys/betagate-local-lf7-gate-try1)
+[00:12:13 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[00:12:13 +1s]     betagate ELF: 5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2    15664 B (/Users/khubair/leanmig/lanes/lean-launcher-fix/elf/percolator_betagate.so)
+[00:12:13 +1s]     launcher+gate-hook ELF: 25030cc405a204e9605b79b2e5488de81370becf292dc9ab809749752471887a    50400 B (/Users/khubair/leanmig/companions/build/percolator_launcher_v7.so)
+[00:12:13 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19089
+[00:12:14 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[00:12:50 +38s]     deploy exit 0 in 36s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/betagate-lf7-gate-try1/manifest.json
+[00:12:50 +38s] [4] deploy OUR betagate companion and the gate-hooked launcher next to it
+[00:12:52 +40s]     betagate program DkEkV9wBbC7muTY6qrRNbHjLgEKhc6UrqyezDQXw5ksZ: 
+[00:12:54 +42s]     launcher program 2aPYYiAxVDR4RvnN6cZ33qzV8sJkMxW3cF7Ga4XCDQjN: 
+[00:12:54 +42s] [5] betagate-e2e.ts
+betagate e2e (launcher v5): RPC http://127.0.0.1:19089 core EMSCdrhvfgL9uYecHqyaxNPdVQ7C1sufxAbE7a3a1HiF dex FErwkEFZuJbjxtUpjAmnknJ2EaQR268ar3T88vxHEczR gate DkEkV9wBbC7muTY6qrRNbHjLgEKhc6UrqyezDQXw5ksZ launcher 2aPYYiAxVDR4RvnN6cZ33qzV8sJkMxW3cF7Ga4XCDQjN
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+ok   G0.min-im-zero: minImBps 0 is meaningless: refused with 929 (want 929)
+ok   G0.zero-authority: a gate born renounced would be unusable: refused with 929 (want 929)
+ok   G0.fee-cap-over-core-max: maxTradeFeeBps 1001 > Core's 1000: refused with 929 (want 929)
+ok   G1.init: gate cfg 2sii7bV2Vg3GPL1xPCsPsyi2kT7fHUcwPYffxVqyfKYp: closed, authority 65bEPVjV…, launcher+Core pinned, caps {"maxOiCap":"10000000000","minImBps":"1000","maxMoveBpsCap":"100","maxStalenessCap":"5000","maxMarketsPerCreator":"2","maxTradeFeeBps":"50"}
+ok   G1.reinit-refused: second InitGate refused; cfg bytes unchanged
+ok   L0.launcher-pins-gate: launcher cfg 4bH8sfP7… pins GateCfg 2sii7bV2…; ungated cfg pins 11111111…
+ok   R1.no-permit: gate closed and creator1 has no permit: refused with 921 (want 921)
+ok   G2.grant-by-non-authority: a stranger signing as authority: refused with 920 (want 920)
+ok   G2.grant-underfunded-rent: rentLamports below the 96 B rent exemption: refused with 934 (want 934)
+ok   G2.grant: permit PDA ANx1UunN… owned by the gate, creator1, marketsLaunched 0, revoked 0, rent-exempt (1559040 lamports); cfg.permitsGranted 1
+ok   G2.regrant-refused: second GrantPermit for creator1 refused
+ok   G2.grant-wrong-pda: GrantPermit with a permit address that is not ["bgpm", cfg, creator4, bump] refused by the runtime's PDA-signer derivation
+ok   G2.payer-aliases-creator: payer slot a duplicate of the creator (only a duplicate of the authority is accepted): refused with 109 (want 109)
+ok   G2.grant-authority-pays: payer == authority: permit created, authority paid 1559040 lamports (rent 1559040 + fee)
+ok   G2.grant-after-prefund: PDA pre-funded with 900000 lamports does not block the grant: topped up to 1559040
+ok   R1b.foreign-permit: creator2 presents creator1's permit: refused with 921 (want 921)
+ok   L2.conservation-before: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+ok   L2.permitted-launch: market ob7EGRsC… launched through the gated launcher: permit.marketsLaunched 1, launcher marketCount 1, rewardRecipient = split PDA, Active
+ok   L2.cfg-unchanged: GateCfg bytes identical before/after the launch
+ok   L2.conservation-after: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+ok   L3.cap-maxOi: maxOi 20e9 > cap 10e9: refused with 924 (want 924)
+ok   L3.cap-imBps: imBps 900 < minImBps 1000 (Core accepts it: mm 500 + m 50 <= 900): refused with 925 (want 925)
+ok   L3.cap-maxMoveBps: maxMoveBps 150 > cap 100 (Core accepts it with mm 900 / im 1200): refused with 926 (want 926)
+ok   L3.cap-maxStaleness: maxStaleness 9000 > cap 5000 (Core max is 9000): refused with 927 (want 927)
+ok   L3.cap-tradeFeeBps: tradeFeeBps 100 > cap 50 (launcher floor is 5, Core max 1000): refused with 928 (want 928)
+ok   L3.counter-unchanged: 5 refused launches did not count against creator1
+ok   L3.at-caps-allowed: a launch exactly at maxOi/minIm/maxStaleness/maxTradeFee caps is allowed; marketsLaunched 2 == maxMarketsPerCreator
+ok   L4.market-limit: third launch with maxMarketsPerCreator = 2: refused with 923 (want 923)
+ok   L4.counter-at-limit: counter stayed at the limit
+ok   R2.revoke-by-non-authority: stranger revoking: refused with 920 (want 920)
+ok   R2.revoked: creator2's permit revoked by the authority
+ok   R2.revoked-launch: creator2 launches with a revoked permit: refused with 922 (want 922)
+ok   R2.no-regrant-after-revoke: re-granting a revoked creator refused (revocation is permanent)
+ok   F1.forged-caller-wallet-signer: a wallet signing in place of the launcher's PDA (replay of a real record): refused with 930 (want 930)
+ok   F2.pda-not-signer: the right split PDA address but it did not sign (only the launcher program can sign it): refused with 930 (want 930)
+ok   F3.foreign-record: a record not owned by the launcher (here: the launcher cfg, wrong size/magic) or not at the PDA: refused with 930 (want 930)
+ok   F4.counter-unchanged: none of the forged calls moved creator1's counter
+ok   H1.substituted-gate-cfg: attacker-made open GateCfg passed instead of the pinned one: refused with 918 (want 918)
+ok   H2.wrong-gate-program: gateProg is not the program that owns the pinned GateCfg: refused with 918 (want 918)
+ok   H3.gate-accounts-omitted: a launch under a gated launcher cfg without the gate accounts refused
+ok   H4.ungated-launcher-unchanged: a launcher cfg without a gate pin launches exactly as before (9 accounts), gate untouched
+ok   H5.birth-parity: a gated launch creates the same Core market (risk params, status, price, maxFrontBps 0) as an ungated launch
+ok   H6.cu-cost: compute units: gated launch 7437 vs ungated 4944 (gate CPI + permit/market checks add 2493); default 200k limit not exceeded
+ok   S1.setcaps-by-non-authority: stranger tuning the caps: refused with 920 (want 920)
+ok   S1b.setcaps-invalid: invalid caps rejected: refused with 929 (want 929)
+ok   S2.setcaps: authority lowered maxOiCap to 5e9 and raised the per-creator limit to 3
+ok   S2.new-cap-applies: creator1 (permit 2/3) launches maxOi 10e9 under the new cap 5e9: refused with 924 (want 924)
+ok   S2.limit-raised: caps restored, limit 3: creator1's third launch counted (3/3)
+ok   O1.setopen-by-non-authority: stranger opening the gate: refused with 920 (want 920)
+ok   O1.open: authority set open = 1
+ok   O2.open-launch-without-permit: open gate: creator3 (no permit, none created) launches within caps
+ok   O3.caps-still-enforced-when-open: open gate still refuses maxOi over the cap (G2 regardless of open): refused with 924 (want 924)
+ok   O3b.fee-cap-when-open: open gate still refuses tradeFeeBps over the cap: refused with 928 (want 928)
+ok   O3c.open-ignores-revocation: open means anyone within caps: revoked creator2 launches; its existing permit still counts (revoked 1, marketsLaunched 1)
+ok   O3d.setopen-invalid-value: open must be 0 or 1: refused with 929 (want 929)
+ok   O4.closed-again: gate closed again: creator3 refused: refused with 921 (want 921)
+ok   Z0.renounce-by-non-authority: stranger renouncing: refused with 920 (want 920)
+ok   Z1.renounced: authority := 0
+ok   Z2.setcaps-after-renounce: the old authority tuning the caps after Renounce: refused with 920 (want 920)
+ok   Z3.setopen-after-renounce: the old authority opening the gate after Renounce: refused with 920 (want 920)
+ok   Z4.grant-after-renounce: granting a permit after Renounce: refused with 920 (want 920)
+ok   Z5.revoke-after-renounce: revoking after Renounce: refused with 920 (want 920)
+ok   Z5b.renounce-twice: second Renounce: refused with 920 (want 920)
+ok   Z5c.zero-key-authority: the all-zero key as the authority account refused (it can never sign, and the program also rejects it)
+ok   Z6.frozen-bytes: GateCfg and creator1's permit are byte-identical after the refused mutations
+ok   Z7.permitted-launch-after-renounce: a permitted creator still launches after Renounce (counters are not admin state)
+ok   G4.no-funds: gate program owns 7 accounts, all GateCfg/CreatorPermit (96:4d504742,192:54414742); 0 token accounts owned by the gate
+ok   Z.conservation-end: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+ok   Z.core-money-untouched: Dex V 1685000000->1685000000, C 1244239998->1244239998, F 760002->760002: launching through the gate moves no Core money
+
+BETAGATE E2E: 71 ok / 0 failed
+[00:13:01 +49s] BETAGATE E2E (lf7-gate-try1): GREEN in 49s; evidence /Users/khubair/leanmig/companions/e2e/out/betagate-lf7-gate-try1; log /Users/khubair/leanmig/companions/e2e/out/run-betagate-lf7-gate-try1-20261215-001212.log
+EXIT 0

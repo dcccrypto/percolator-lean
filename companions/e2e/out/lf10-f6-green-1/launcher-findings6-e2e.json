@@ -1,0 +1,123 @@
+{
+ "launcherV": 10,
+ "launcher": "5L4WrshqWy8y1NeJ1N7Z4zDUyDHbNWcC1vcoNdDHu8PP",
+ "rows": [
+  {
+   "id": "V4a.unverify-before-mark-age-refused",
+   "ok": true,
+   "detail": "ratio feed 1111111111111 > MAX_PRICE, cranks refused 103,refused 103, mark 489955903968 (age 3 <= 150): UnverifyMark refused 1097 (want 1097: not yet stale)"
+  },
+  {
+   "id": "V1.ratio-near-ceiling-refused",
+   "ok": true,
+   "detail": "BTC / q ratio 985221674876 E6 (MAX_PRICE 1e12; r6 A1 market): [crank, Activate] refused 1134 -> verified 0 (want 1134: above 500000000000)"
+  },
+  {
+   "id": "V2.single-leg-near-ceiling-refused",
+   "ok": true,
+   "detail": "BTC leg at 999000000000 E6: [crank, Activate] refused 1134 -> verified 0 (want 1134)"
+  },
+  {
+   "id": "V0.at-headroom-edge-ok",
+   "ok": true,
+   "detail": "control: BTC leg at exactly 500000000000 E6: [crank, Activate] ok -> verified 1 (want 1)"
+  },
+  {
+   "id": "V3.unverify-past-headroom",
+   "ok": true,
+   "detail": "ratio 489955903968 verified (ok), OI (ok); quote falls, ratio 515463917525; 4 spaced cranks ok,ok,ok,ok: mark 509850078391 > 500000000000 (still moving, under MAX_PRICE); stranger UnverifyMark ok -> verified 0 (want 0)"
+  },
+  {
+   "id": "C3.label-drops-past-headroom",
+   "ok": true,
+   "detail": "mark 509850078391 > 500000000000: isOurMarket ours false (want false) mark 509850078391 above 500000000000 (no room below Core's MAX_PRICE): unverified in effect (send unverifyMark)"
+  },
+  {
+   "id": "H1.adapter-conf-3bps-refused",
+   "ok": true,
+   "detail": "adapter maxConfBps 3 (feed conf 2 bps): [crank, Activate] refused 1090 -> verified 0 (want 1090: below CANON_MIN_CONF_BPS 50)"
+  },
+  {
+   "id": "H2.adapter-age-5s-refused",
+   "ok": true,
+   "detail": "adapter maxFeedAge 5 s (fresh feed): [crank, Activate] refused 1090 -> verified 0 (want 1090: the age bound must be the canonical 60 s)"
+  },
+  {
+   "id": "H0.conf-floor-50-ok",
+   "ok": true,
+   "detail": "control: maxConfBps 50 (the floor), maxFeedAge 60: [crank, Activate] ok -> verified 1"
+  },
+  {
+   "id": "E1.creator-ewma-half-step-refused",
+   "ok": true,
+   "detail": "mark 55000000 == feed 55000000 (conf 4 bps), maxMoveBps 100, creator initEwma -50 bps (= half a Core step, outside the conf): Activate alone refused 1130 -> verified 0 (want 1130)"
+  },
+  {
+   "id": "E2.creator-ewma-after-crank-refused",
+   "ok": true,
+   "detail": "same seed, [crank, Activate]: refused 1130 -> verified 0 (want 1130); tx rolled back"
+  },
+  {
+   "id": "E3.ewma-inside-conf-ok",
+   "ok": true,
+   "detail": "control: initEwma -3 bps (inside the feed's 4 bps conf): Activate alone ok -> verified 1"
+  },
+  {
+   "id": "R1.no-headroom-mark-refused",
+   "ok": true,
+   "detail": "price 10000 E6, maxMoveBps 2: halved step 1 (no headroom; r6 Risk market): [crank, Activate] refused 1132 -> verified 0 (want 1132)"
+  },
+  {
+   "id": "R2.no-headroom-feed-refused",
+   "ok": true,
+   "detail": "mark 20000 (halved step 2), feed 19999 (halved step 1), maxMoveBps 2: Activate alone refused 1132 -> verified 0 (want 1132: the spot-side clause)"
+  },
+  {
+   "id": "R3.unverify-on-headroom-loss",
+   "ok": true,
+   "detail": "verified at 20000 E6 / mv 2 (ok), OI (ok); feed 19000: crank ok -> mark 19996 (halved step 1); stranger UnverifyMark ok -> verified 0 (want 0); next crank ok -> mark 19993 (still moving)"
+  },
+  {
+   "id": "C4.label-drops-on-headroom-loss",
+   "ok": true,
+   "detail": "mark 19996 without headroom: isOurMarket ours false (want false) mark lost clamp-resolution headroom (Core's halved step < 2): unverified in effect (send unverifyMark)"
+  },
+  {
+   "id": "C0.healthy-verified-is-ours",
+   "ok": true,
+   "detail": "healthy verified market (ok): isOurMarket ours true ; UnverifyMark refused 1097 (want 1097)"
+  },
+  {
+   "id": "V4.unverify-frozen-ratio-at-ceiling",
+   "ok": true,
+   "detail": "verified ratio market (ok), OI (ok); quote halves: ratio 1111111111111 > MAX_PRICE, cranks refused 103,refused 103, mark frozen at 489955903968 (5590 bps under the feed); after 164 slots: stranger UnverifyMark ok -> verified 0 (want 0)"
+  },
+  {
+   "id": "C1.label-drops-stale-mark",
+   "ok": true,
+   "detail": "frozen ratio mark, age > 150: isOurMarket ours false (want false) mark not updated for 162 slots (> 150): the oracle's cranks stopped landing: unverified in effect (send unverifyMark)"
+  },
+  {
+   "id": "H3.unverify-frozen-wide-conf",
+   "ok": true,
+   "detail": "verified at maxConfBps 50 (ok), OI (ok); feed +1% at conf 60 bps: cranks refused 301,refused 301, mark 55000000; after > 150 slots: stranger UnverifyMark ok -> verified 0 (want 0)"
+  },
+  {
+   "id": "C2.label-drops-wide-conf",
+   "ok": true,
+   "detail": "mark stale behind a wide-conf feed: isOurMarket ours false (want false) mark not updated for 159 slots (> 150): the oracle's cranks stopped landing: unverified in effect (send unverifyMark)"
+  },
+  {
+   "id": "S1.activate-stale-mark-refused",
+   "ok": true,
+   "detail": "mark 55000000 == fresh flat feed, last updated 155 slots ago (> 150): Activate alone refused 1135 -> verified 0 (want 1135)"
+  },
+  {
+   "id": "S2.crank-then-activate-ok",
+   "ok": true,
+   "detail": "control: [crank, Activate] on the same market ok -> verified 1"
+  }
+ ],
+ "passed": 23,
+ "failed": 0
+}

@@ -1,0 +1,49 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[17:57:18 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/betagate-red-noauth, /Users/khubair/leanmig/keys/betagate-local-red-noauth)
+[17:57:19 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[17:57:19 +1s]     betagate ELF: 5d848b7b651698bf4e68dc6966c12a6cf148c186c9528b6c33a66f1813bac7de    14896 B (/Users/khubair/leanmig/companions/build/betagate_bgnoauth.so)
+[17:57:19 +1s]     launcher+gate-hook ELF: 19d365ee8a04080f49c5bc8985727745d70bd918d9ad053cd85b4bcc12c73f65    31592 B (/Users/khubair/leanmig/companions/build/betagate_gatelauncherv3.so)
+[17:57:19 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19099
+[17:57:20 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[17:57:54 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/betagate-red-noauth/manifest.json
+[17:57:54 +36s] [4] deploy OUR betagate companion and the gate-hooked launcher next to it
+[17:57:57 +39s]     betagate program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm: 
+[17:57:59 +41s]     launcher program GQTaNTDg1wDYRQM8ZkXdMEUCXH68r8hMLkJK9KZzjcRQ: 
+[17:57:59 +41s] [5] betagate-e2e.ts
+betagate e2e (launcher v3): RPC http://127.0.0.1:19099 core 7XS4PMg32PnjDQjQWhyJdGAdJ1pLqsPWdiEEX6zrm9Jh dex 8hTZNmawUG3Vi2XdYvQR6KWxXAfndC16Dx1oQwkaUrv3 gate 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm launcher GQTaNTDg1wDYRQM8ZkXdMEUCXH68r8hMLkJK9KZzjcRQ
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)
+ok   G0.min-im-zero: minImBps 0 is meaningless: refused with 929 (want 929)
+ok   G0.zero-authority: a gate born renounced would be unusable: refused with 929 (want 929)
+ok   G0.fee-cap-over-core-max: maxTradeFeeBps 1001 > Core's 1000: refused with 929 (want 929)
+ok   G1.init: gate cfg 5RhzjTEAhnJwbP8ub2JcaWT6CavysVJXfSY9MSQ9uegR: closed, authority 7Lj22xpo…, launcher+Core pinned, caps {"maxOiCap":"10000000000","minImBps":"1000","maxMoveBpsCap":"100","maxStalenessCap":"5000","maxMarketsPerCreator":"2","maxTradeFeeBps":"50"}
+ok   G1.reinit-refused: second InitGate refused; cfg bytes unchanged
+ok   L0.launcher-pins-gate: launcher cfg HD5hMHaH… pins GateCfg 5RhzjTEA…; ungated cfg pins 11111111…
+ok   R1.no-permit: gate closed and creator1 has no permit: refused with 921 (want 921)
+FAIL G2.grant-by-non-authority: a stranger signing as authority: LANDED, expected error 920
+FAIL G2.grant-underfunded-rent: rentLamports below the 96 B rent exemption: refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages:
+Progr (want 934)
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 log messages:
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm invoke [1]
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm consumed 429 of 200000 compute units
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm failed: instruction requires an uninitialized account. 
+Logs: 
+[
+  "Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm invoke [1]",
+  "Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm consumed 429 of 200000 compute units",
+  "Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm failed: instruction requires an uninitialized account"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm invoke [1]
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm consumed 429 of 200000 compute units
+Program 6yrV2BeLZt9A8d2RvPZZ9cfNRNwJ9ABi3ZVtYgZR8pYm failed: instruction requires an uninitialized account
+
+BETAGATE E2E: 9 ok / 3 failed (fatal)
+[17:58:00 +42s] BETAGATE E2E (red-noauth): RED in 42s; evidence /Users/khubair/leanmig/companions/e2e/out/betagate-red-noauth; log /Users/khubair/leanmig/companions/e2e/out/run-betagate-red-noauth-20261214-175718.log

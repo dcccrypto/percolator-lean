@@ -1,0 +1,16 @@
+===================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================
+lazy anger never creek traffic tuna scan above end age leopard leaf
+===================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================
+solana program close 6qpoqUmPXM96Q45jkBw6g9ad4vsT9GXWoHQs8KN52GQ9
+===================================================================
+Program Id: 8vg3LULESJQx32m3XhDZtpZ2VbAqGqY4sXh5TGeySkDQ
+
+Signature: 4vd2pLmYuySs3D5VGgVsjrSbN4L6GerVaZxMqZUfDVMWXLr8a8XuCSrHQhQwWzZzEgWANcmCYtbq8ceaqDKrzHMG
+

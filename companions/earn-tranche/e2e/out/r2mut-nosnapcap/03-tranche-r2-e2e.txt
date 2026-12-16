@@ -1,0 +1,41 @@
+tranche r2 FINDINGS e2e (ELF_V 3): core Urdga5wgJ2kQK8x4a5GVQ9CbgQjNiTzHqAtZveHLh5N PV J29UzMA7jRr4pZj1pLyYcYCRznLjejU1ZHKfUESo66uk vault 7P6Ff4RAWv47Mc3VrvQapgquiFcKh3P5jAkQFfJASUnc tranche 2jFotTLrQKQPoMG9T2m2za24xmLsUaqLgXaW1BXuJAdm
+    23:09:43.121 PV vault: lockup 150, withdrawDelay 300
+ok   Q1.batch-request-sized-to-tickets: one dust junior ticket (claim 0.049999 ~ 49911 PV shares): the batch queued 62391 of 399343064 receipt shares (= 0.062501); the rest keeps earning PV reward slots (PV:878-889)
+ok   Q1.dust-ticket-cannot-force-amm-exit: a stranger's PV op 7 RequestVaultAmmExit after the dust ticket's batch: refused 517
+    23:10:47.621 price driver goto BTC -3.0% ETH +3.0% (R2-gain)
+    23:11:20.099 23:11:20.088 GOTO done: BTC -3.00% ($48500.000000) / ETH +3.00% ($1545.000000) @slot 605 after 32 s | conservation OK
+ok   B1.gain-seen: NAV 69.999999 -> 72.147910, gain above hw 2147911
+ok   B1.no-bump-all-ticketed: every live senior share is in carol's ticket (live supply 0, pending 49998999): bump 0 atoms
+ok   B2.bump-only-free-seniors: gain 1258063: bump 9205 atoms vs the free seniors' cap 9205 (free claim 0.999999 of C 30.999998; 29.998999 shares ticketed)
+    23:11:22.618 waiting for slot 768 (round-1 unlocks; now 616)
+    23:11:42.621 waiting for slot 768 (round-1 unlocks; now 696)
+ok   G1.gain-exit-paid-in-full: vault GAINED while carol's senior ticket waited: paid 49999999 for claim 49999999 (+0 atoms)
+ok   G1.class-charged-target: senior claim 60.092041 -> 10.092042 (-49.999999, claim 49.999999); pool NAV -51.508760 (PV's forfeit on the burned shares stays with the junior)
+ok   G1.stayer-not-diluted: bob's senior claim per share 59.999998/59999998 -> 10.092042/9999999; senior whole (Vs == C)
+ok   G1.junior-bears-forfeit: junior 22.362713 -> 20.853952: pays PV's forfeit 1.508761 out of the gain it received on the ticketed shares
+ok   G2.gain-junior-exit-paid-in-full: vault GAINED while erin's junior ticket waited: paid 4999999 for claim 4999999
+ok   G2.seniors-untouched: senior claim 30.283789 -> 30.283789, senior value 30.283789
+ok   B1.paid-in-full: carol paid 49998999 for claim 49998999
+ok   B1.residual-claim-is-dead-value: after the only live senior left, the dead senior shares hold 1000 atoms (their value before: 1000); stranded 0
+ok   B2.dust-senior-no-windfall: mallory (1 USDC free senior next to carol's 30 USDC ticket) holds 1.009729 after the gain and carol's exit (v2 bumped the ticketed claim and handed it to her)
+ok   Q1.dust-ticket-paid: the dust ticket is paid 49999 for claim 49999 from its small queue
+ok   P1.partial-needs-owner: a stranger's CompleteExit with maxPay 4.999874 (owner not signing): refused Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 7: missing ; ticket still open
+ok   P1.owner-partial: alice takes 6.666499 of her 19.999498 ticket now (PV's per-withdraw exit gate): landed, paid 6666499; ticket open with 13332999/19999498 shares, claim 13.332999
+ok   P1.rest-completes: the rest of the ticket completes (permissionless): paid 13332999 for the remaining claim 13332999
+    23:12:24.871 price driver goto BTC 0.0% ETH 0.0% (R2-loss)
+    23:12:57.372 23:12:57.361 GOTO done: BTC +0.00% ($50000.000000) / ETH +0.00% ($1500.000000) @slot 994 after 32 s | conservation OK
+    23:12:57.374 waiting for slot 1167 (L1 unlock; now 995)
+    23:13:17.376 waiting for slot 1167 (L1 unlock; now 1075)
+    23:13:37.377 waiting for slot 1167 (L1 unlock; now 1155)
+ok   L1.loss-during-batch-senior-paid-claim: vault LOST while carol's ticket waited (NAV 51.683827 -> 50.055829): paid 29998999 for claim 29998999 (the junior absorbs the loss; the queue's 25% buffer covered the live-price burn)
+ok   L1.junior-absorbed: junior 21.683828 -> 20.055830, senior whole
+    23:13:46.371 price driver goto BTC -3.0% ETH +3.0% (R2-gain-2)
+    23:14:18.872 23:14:18.860 GOTO done: BTC -3.00% ($48500.000000) / ETH +3.00% ($1545.000000) @slot 1321 after 32 s | conservation OK
+    23:14:18.873 waiting for slot 1493 (L2 unlock; now 1321)
+    23:14:38.876 waiting for slot 1493 (L2 unlock; now 1401)
+    23:14:58.878 waiting for slot 1493 (L2 unlock; now 1481)
+FAIL L2.upside-frozen-at-launch: erin's junior ticket: claim 9.999999 at request, 9.370015 at the launch (after a loss), 10.009324 live at completion (after a gain): paid 9999999 = the launch value (PV freezes the batch's upside the same way)
+ok   Z.conservation-end: SPL 2296003760 == V 2296003760 == C+I+R+F+B 2296003760
+
+R2 ELF_V 3: 21 ok, 1 failed

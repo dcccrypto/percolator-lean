@@ -1,0 +1,80 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[15:34:54 +0s] [0] clean state (/Users/khubair/leanmig/companions-v8/e2e/out/risk-v8e-hfprobe, /Users/khubair/leanmig/keys/risk-local-v8e-hfprobe)
+[15:34:55 +1s] [1] Core ELF gate: Toly's 6 ELFs (/Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp) sha256 == /Users/khubair/leanmig/companions-v8/e2e/out/abi-a653dcf-v8e-hfp.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[15:34:56 +2s]     risk ELF: 9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37    95312 B (/Users/khubair/leanmig/companions-v8/build/risk_controller.so)
+LOADED(v8e-hfprobe) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/percolator.so
+LOADED(v8e-hfprobe) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/oracle_adapter.so
+LOADED(v8e-hfprobe) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/reward_module.so
+LOADED(v8e-hfprobe) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/insurance_module.so
+LOADED(v8e-hfprobe) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/oracle_amm_matcher.so
+LOADED(v8e-hfprobe) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/percolator_vault.so
+LOADED(v8e-hfprobe) rc     9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37    95312 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+LOADED(v8e-hfprobe) test   5e10198a439c0e9127135783e88416590955c5586bfa68e828d1b32f63333b11    38846 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+LOADED(v8e-hfprobe) client 691b41ae71cd162eb49f3d702f98e5ddff13be27885b360e92f5e2474c9c291b    25828 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+LOADED(v8e-hfprobe) client dd47b17eb14733fd5a77721837f5795e85333c2d9b6c6e70928c5aa5b1071f5d    12975 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+LOADED(v8e-hfprobe) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+LOADED(v8e-hfprobe) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[15:34:56 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19961
+[15:34:57 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[15:35:31 +37s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-v8/e2e/out/risk-v8e-hfprobe/manifest.json
+[15:35:31 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[15:35:31 +37s] [4] deploy OUR RiskController companion next to it
+[15:35:33 +39s]     risk program DsdoE4Gnr6qJ7McPP2iX8aJgRRqg6p4dqJXVQM8co31g: 
+[15:35:33 +39s] [5] v8/risk-fund-e2e.ts (risk e2e)
+risk v8 e2e: RPC http://127.0.0.1:19961 core J1mGj2b65bGJMNP7aNyB3QjbNtptoBCbS7MWoDvQSUof dex D6UP3yfiEttsnR79FT3xrnK19Li2DdH4PYrqjfa5pm6x risk DsdoE4Gnr6qJ7McPP2iX8aJgRRqg6p4dqJXVQM8co31g
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… == pinned a79323f143268571… (a653dcf, 113664 B)
+ok   C0.risk-hash: on-chain RiskController sha256 9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37 == pinned 9caf1d01bafb3796… (95312 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   HF1.1.alice-short-0.1: alice sells 0.1 through the RC: landed
+ok   HF1.1b.mallory-short-1000: mallory sells 1000 through the RC: landed
+ok   HF1.2.lg-long: outsider lg buys 1000.1 through the RC (LP flat): landed
+ok   HF1.2b.lg-out-p2p: lg sells 1000.1 P2P to zed (Core, no RC): landed
+ok   HF1.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   HF1.2d.state: W 1000.100000 L* 2000.200000; LP flat, RX_L flat, RX_S flat
+ok   HF1.3.lp-withdraws-to-lock: LP settled 46124.885619, stress lock 46124.612501, mark 100000000, band K in [80000000, 120000000]
+ok   HF1.4.at-handin: 219 updates: mark 140000000 (+40%), K = p0 -20000000 (band bottom), every update in band true; LP settled 46124.885619
+ok   HF1.5.mallory-exit: mallory's one-tx client exit at mark 140000000 (hand-off of 1000 into the flat LP; covered): client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 1000000000; 12301 CU; holder flat, record 0
+info HF1.5b.book: LP short raw 1000000000, RX_L flat, RX_S flat; LP settled 45984.885619 (hand-off fee at mark 140000000)
+ok   HF1.6.window: 374 updates total; after EVERY one K - p0 in [-20000000, 20000000] within ±20000000 (20% of p0): true; mark at the exit 120000000 = p0 + 20% (hp holds); no liquidation / ADL
+info HF1.6b.lp: before alice's exit: LP settled 5984.885619 (lock was 46124.885619), capital 42484.885619; alice's hand-off needs IM(LP 1000.1 at 120000000) + fee(0.1) ≈ 6000.600000
+ok   HF1.7.alice-exit-not-claimed: alice's one-tx client exit with hb + hp holding but hfees FALSE (mallory's hand-off fee at +40% > the lock's fee term at +20%; PROD-022: outside the risk window, not claimed): client [RC Trade reduce-only close-all (exit case 0)]: refused 107 (want Core 107/108); holder short raw 100000
+ok   HF1.8.no-deposit: alice's token balance unchanged
+ok   HF1..conservation: SPL 599519855619 == V 599519855619 == C+I+R+F+B 599519855619
+ok   HFC.1.alice-short-0.1: alice sells 0.1 through the RC: landed
+ok   HFC.1b.mallory-short-1000: mallory sells 1000 through the RC: landed
+ok   HFC.2.lg-long: outsider lg buys 1000.1 through the RC (LP flat): landed
+ok   HFC.2b.lg-out-p2p: lg sells 1000.1 P2P to zed (Core, no RC): landed
+ok   HFC.2c.sync-lg: SyncRec(lg): record -> 0: landed
+ok   HFC.2d.state: W 1000.100000 L* 2000.200000; LP flat, RX_L flat, RX_S flat
+ok   HFC.3.lp-withdraws-to-lock: LP settled 46124.885619, stress lock 46124.612501, mark 100000000, band K in [80000000, 120000000]
+ok   HFC.4.at-handin: 142 updates: mark 120000000 (+20%), K = p0 -20000000 (band bottom), every update in band true; LP settled 46124.885619
+ok   HFC.5.mallory-exit: mallory's one-tx client exit at mark 120000000 (hand-off of 1000 into the flat LP; covered): client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 1000000000; 12301 CU; holder flat, record 0
+info HFC.5b.book: LP short raw 1000000000, RX_L flat, RX_S flat; LP settled 46004.885619 (hand-off fee at mark 120000000)
+ok   HFC.6.window: 226 updates total; after EVERY one K - p0 in [-20000000, 20000000] within ±20000000 (20% of p0): true; mark at the exit 120000000 = p0 + 20% (hp holds); no liquidation / ADL
+info HFC.6b.lp: before alice's exit: LP settled 6004.885619 (lock was 46124.885619), capital 43004.885619; alice's hand-off needs IM(LP 1000.1 at 120000000) + fee(0.1) ≈ 6000.600000
+ok   HFC.7.alice-exit: alice's one-tx client exit inside the stated window: client [RC Trade reduce-only close-all (exit case 0)] (client case 0, want 0): landed; on-chain exit case 0 qty 100000; 12795 CU; holder flat, record 0
+ok   HFC.8.no-deposit: alice's token balance unchanged
+ok   HFC..conservation: SPL 1197354711238 == V 1197354711238 == C+I+R+F+B 1197354711238
+ok   Z.conservation-end: SPL 1197354711238 == V 1197354711238 == C+I+R+F+B 1197354711238
+
+RISK FUND E2E: 30 ok / 0 failed
+BOUND(v8e-hfprobe) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/percolator.so
+BOUND(v8e-hfprobe) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/oracle_adapter.so
+BOUND(v8e-hfprobe) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/reward_module.so
+BOUND(v8e-hfprobe) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/insurance_module.so
+BOUND(v8e-hfprobe) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/oracle_amm_matcher.so
+BOUND(v8e-hfprobe) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-v8e-hfp/percolator_vault.so
+BOUND(v8e-hfprobe) rc     9caf1d01bafb37960a890ccd332718dbad89c31f422338f25be3294b2e199f37    95312 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+BOUND(v8e-hfprobe) test   08593ca646d76fc581019ed8c0c2bb099b7aaafd4409376108c945a07be18f25    38915 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-fund-e2e.ts
+BOUND(v8e-hfprobe) client 258f414598298b0a1179018a3abe55fe1920b219859a064d4162c1e941713644    25823 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+BOUND(v8e-hfprobe) client f519691447fdbe08f7fdc3255161be22567ee9edffcda37bea5e93f040a5dc4a    11704 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+BOUND(v8e-hfprobe) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+BOUND(v8e-hfprobe) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[15:40:50 +356s] RISK E2E (v8e-hfprobe): GREEN in 356s; evidence /Users/khubair/leanmig/companions-v8/e2e/out/risk-v8e-hfprobe; log /Users/khubair/leanmig/companions-v8/e2e/out/run-risk-v8e-hfprobe-20261216-153454.log
+EXIT 0

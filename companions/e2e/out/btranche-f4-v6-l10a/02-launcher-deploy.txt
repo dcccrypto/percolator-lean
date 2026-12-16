@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+latin girl hour various damage march audit alert maximum cotton loyal box
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close 3LjRJgXpWZRSegH1yn4edZLeXyUzhgeN4vsLaN8foJKt
+=========================================================================
+Program Id: 7ZC7YWAF3vkwsoU8cHLH81mGJGKuiZZBSpgFXQHWXbb1
+
+Signature: 5scw7ddSk5t9WSwd5Ni7RCeABLo81uFf1GhJTfVbpyM7BSTeBPnkarsZC3RAjVERmbsrj5wB2DyGzYEksfYP8dMQ
+

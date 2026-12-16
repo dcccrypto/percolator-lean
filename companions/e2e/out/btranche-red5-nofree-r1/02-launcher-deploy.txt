@@ -1,0 +1,16 @@
+===================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================================
+brain wolf forum miracle saddle system cushion client business detect become answer
+===================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================================
+solana program close H3CmM5t7NYBBnd5UPHAXgMy5uXpH55LVV7hxhgsfxCSG
+===================================================================================
+Program Id: Bt5X9xRySy1KXCBB4VzBXcGDi7PurJrv7ZDKf8QTqi4L
+
+Signature: 3nfb89cAFTzDRyweMWjrojx3nXAu3KHNcSQYgq1BKS2EJXoAcnxKa6fNxKuH3j3VEuHXbUex2oK8rCmfqqArxCF2
+

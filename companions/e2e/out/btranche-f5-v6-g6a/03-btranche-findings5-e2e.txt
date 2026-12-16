@@ -1,0 +1,28 @@
+btranche FINDINGS-5 e2e (ABI 6): RPC http://127.0.0.1:21140 tranche EeYMEmHabNocK1qDQDPoFDse7K5XzKwL2Z3nxy3SMGtA
+ok   r5-1.no-release-ahead-of-first-deposit: OPEN market, uncharged bankrupt short, no staker yet: creator JuniorWithdraw 27.499312 of the 39.999000 Bob was quoted: refused 1084, took 0.000000 (want 1084: un-announced junior never leaves before FINAL)
+ok   r5-1.first-staker-protected: Bob's staker-path deposit 60 (minJunior 39.999000): LANDED; Core charged 29.000000 -> Bob 59.999000 -> 59.999000 (loss 0.000000; r5 Attacker on v5: 16.499); jv 10.999290
+ok   r5-1.cons: sv 60.000000 + jv 10.999290 = 70.999290 vs live NAV 70.999290
+ok   r5-1.notice-race-refused: Bob quoted juniorKept 29.999000; the creator then announces 20 (kept 19.999000): Bob's deposit refused 1085 (want 1085)
+ok   r5-1.no-deposit-in-release-window: matured notice 20, no real staker, OPEN (dust leg): Bob's deposit while the release is usable: refused 1086 (want 1086); client quote depositsBlocked true
+ok   r5-1.release-keeps-kept: the creator takes the announced 20 (LANDED, paid 20.000000); kept before 19.999000, after 19.999000; Bob re-quotes and deposits against 19.999000: LANDED
+ok   r5-1.locked-once-staker-in: Bob is in, the market OPEN: JuniorWithdraw 1: refused 1088
+ok   r5-1n.cons: sv 60.000000 + jv 19.999000 = 79.999000 vs live NAV 79.999000
+ok   r5-1.legacy-17b-refused: DepositSenior without the minJunior word (17 B): refused -1 (want refused); with it (25 B): LANDED
+ok   r5-2.late-request-out-first: notice 6 at 478 (usable from 578 = +100, want +2*exitDelay+2*exitWindow = 100); Bob requests 21 slots later (> exitWindow 10), unlock 539; creator cut at slot 528: refused 1084, took 0.000000; Bob completes LANDED at 540
+ok   r5-2.notice-expires: inside the window (from 578): JuniorWithdraw 2: LANDED; after slot 628 (= jUnlock + exitDelay + exitWindow), the 4 left on the notice (jPending 4.000000): refused 1084 (want 1084)
+ok   r5-2.cons: sv 100.000000 + jv 37.999000 = 137.999000 vs live NAV 137.999000
+ok   r5-3.quote-shows-live-terms: quoteStakerDeposit: problems []; 8 lines; live numbers 5/5, terms 7/7; stakerDeposit ix 25 B, minJunior 39.999000 = kept on chain 39.999000
+    | Creator first-loss junior: 39.999000 (stays after announced releases: 39.999000); senior (stakers) value 100.000000.
+    | Your deposit is protected by the junior that stays, 39.999000: it lands only if at least that much is still there (minJunior), and a junior release can only take announced junior, so it cannot lower this amount.
+    | While real stakers are in, the junior cannot leave as long as Core can still charge this market: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. It takes every loss first.
+    | Your exit: request, wait 40 slots, complete within 10 slots. No market state, open position or oracle can block the completion.
+    | Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed until your exit completes; a charge after that is not yours. A loss LARGER than the whole junior (39.999000) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything. Example: stakers A 50 + B 50, junior 20, loss 60: if A completes before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).
+    | Direct InsuranceModule depositors on this pool (0 shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never part of your protection.
+    | No junior release announced. Any release before the market is final needs a public notice: it can be used only from 100 slots after the notice (so you can request your exit at any of the 50 slots after it and still have your whole exit window first) and for 50 slots after that; no deposit lands while it is usable.
+    | If the last staker leaves while gains are landing, the gain above that staker's exit cap stays on the 1000 dead shares and goes to the creator once the market is final.
+ok   r5-3.deposit-bound-to-quote: old quote (kept 39.999000) after a 5.0 notice: refused 1085 (want 1085); new quote shows "Announced junior release: 5.000000, usable only from slot 755 to slot 805..": true; deposit at kept 34.999000: LANDED
+ok   r5-3.fails-closed: depositSenior without minJunior throws: true; stakerDeposit with a problem quote: true; quote for another cfg: true; quote against a wrong expected IM: [pins.imProg != expected; cfg.imProg != expected] -> throws
+
+families: r5-1: 9/9 green; r5-2: 3/3 green; r5-3: 3/3 green
+
+BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed

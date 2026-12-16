@@ -1,0 +1,23 @@
+Dec 15 00:09:17.041 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 15 00:09:17.185 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 15 00:09:17.185 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 15 00:09:17.185 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 15 00:09:33.159 [32mINFO[0m Account 5unxSEfKVEsDCDfztZFxg71DuFNNiJPwdV29bYdjtfpb not found, creating a new account from default values
+Dec 15 00:09:33.159 [32mINFO[0m Account 5unxSEfKVEsDCDfztZFxg71DuFNNiJPwdV29bYdjtfpb updated.
+Dec 15 00:09:35.747 [32mINFO[0m Account 5unxSEfKVEsDCDfztZFxg71DuFNNiJPwdV29bYdjtfpb updated.
+Dec 15 00:09:36.266 [32mINFO[0m Account 266r71iUWjnJpZ8H7D3EiqHz1tXGzxk2DBYa824YBQ1B not found, creating a new account from default values
+Dec 15 00:09:36.266 [32mINFO[0m Account 266r71iUWjnJpZ8H7D3EiqHz1tXGzxk2DBYa824YBQ1B updated.
+Dec 15 00:09:38.857 [32mINFO[0m Account 266r71iUWjnJpZ8H7D3EiqHz1tXGzxk2DBYa824YBQ1B updated.
+Dec 15 00:09:41.440 [32mINFO[0m Account 5unxSEfKVEsDCDfztZFxg71DuFNNiJPwdV29bYdjtfpb updated.
+Dec 15 00:09:42.464 [32mINFO[0m Account 5unxSEfKVEsDCDfztZFxg71DuFNNiJPwdV29bYdjtfpb updated.
+Dec 15 00:09:43.487 [32mINFO[0m Account 5unxSEfKVEsDCDfztZFxg71DuFNNiJPwdV29bYdjtfpb updated.
+Dec 15 00:09:44.509 [32mINFO[0m Account 266r71iUWjnJpZ8H7D3EiqHz1tXGzxk2DBYa824YBQ1B updated.
+Dec 15 00:09:56.360 [32mINFO[0m Account D5Cnn9mQComsJrysDgoDo8Yz57kaHdANpKMFw36HFmbL not found, creating a new account from default values
+Dec 15 00:09:56.360 [32mINFO[0m Account D5Cnn9mQComsJrysDgoDo8Yz57kaHdANpKMFw36HFmbL updated.
+Dec 15 00:10:01.362 [32mINFO[0m Account CPrUeMC5Svi1qebk8ghtGsySENDFZVfjeQ8BnZarz3ji not found, creating a new account from default values
+Dec 15 00:10:01.362 [32mINFO[0m Account CPrUeMC5Svi1qebk8ghtGsySENDFZVfjeQ8BnZarz3ji updated.
+Dec 15 00:10:01.363 [32mINFO[0m Account FcS5Yau4KcyN4acZ9ZNjZnqdimyRFDAuwcTRbH4ZRe2M not found, creating a new account from default values
+Dec 15 00:10:01.363 [32mINFO[0m Account FcS5Yau4KcyN4acZ9ZNjZnqdimyRFDAuwcTRbH4ZRe2M updated.
+Dec 15 00:10:03.615 [32mINFO[0m Account BQFxmrwjNZ1ccL7GzwnzruHygCs92JPQB8R5PQRs7yHR not found, creating a new account from default values
+Dec 15 00:10:03.615 [32mINFO[0m Account BQFxmrwjNZ1ccL7GzwnzruHygCs92JPQB8R5PQRs7yHR updated.
+Dec 15 00:10:04.367 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x7b

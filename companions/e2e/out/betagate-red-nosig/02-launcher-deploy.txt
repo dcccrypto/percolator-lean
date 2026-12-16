@@ -1,0 +1,16 @@
+===================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================================
+thrive hybrid bonus imitate fault electric lake frozen love gentle transfer auction
+===================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================================
+solana program close 34jUo8KuQAE4Lkk46ko8r8nGTfYDBoFDRdidCm913h4J
+===================================================================================
+Program Id: 8XvSvjQa15smEL51u6sejtDhF1zhZaZWg84sFtrCVfK6
+
+Signature: 5uFeFzP6JQ8h6cs1EFhaz1JKf5xpmu3Do4uwCZ9popP2PoGeUeWa61zVT1PLhA823gPck4qC5W8E3tYGXeCvAHNt
+

@@ -1,0 +1,72 @@
+{
+ "relay": "BfXUZxSWxoEW9CWbMG8MppCT9Zyg3K68Tv89zTx7ZnJe",
+ "rows": [
+  {
+   "id": "C0.relay-elf-hash",
+   "ok": true,
+   "detail": "relay ELF under test sha256 1c690195a8619d0a17bf177d6b6a1e28afc59df60474c458793457a24e235296 (52752 B); on-chain programdata =="
+  },
+  {
+   "id": "FT2.conservation",
+   "ok": true,
+   "detail": "paid*D + carry + dropped*D == carry0 + sum accruals: 435 * D + 215948970000 + 0 * D == 0 + 31535948970000"
+  },
+  {
+   "id": "FT2.every-landing-exact",
+   "ok": false,
+   "detail": "14 landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds crank 1 dt 1: sent 0 vs 0, carry 65000900000 vs 65000900000, formula says held true"
+  },
+  {
+   "id": "FT2.mark-step-reserved",
+   "ok": true,
+   "detail": "14 landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) "
+  },
+  {
+   "id": "FT2.gap-exact-bound",
+   "ok": true,
+   "detail": "FT2 launcher corner maxMove 2 maxStaleness 1500 cap 1%/8h $1.37 rate=cap -5bp/h (fits binds): 2500 attempts over 2500 slots, 14 landed, 2486 held (0 attempts skipped: source clock); paid 435 of formula 437 (99.5%), gap 2 (carry 2 + dropped 0); unpaid-landing units: relay (pCap>0) 2, Core-zero (pCap=0) 0, no-room 2; lossy landings 1; longest gap 1025; reserve lag <= 0 atoms; mark-target lag <= 0 bp; gap 2 <= sum of per-landing unpaid units 2 (fundRunB_gap_le)"
+  },
+  {
+   "id": "FT2.loss-per-landing",
+   "ok": false,
+   "detail": "largest per-landing unpaid 2 <= 1; unpaid units by landing kind: tracking 0, heartbeat 0, fit 2, >=256 0, capHold=0 0, pCap=0 0, halved 0, gated 0"
+  },
+  {
+   "id": "FT2.gap-within-stated-bound",
+   "ok": false,
+   "detail": "paid 435 of 437 (99.5%): gap 2 <= lossy landings 1 + start carry 0 (heartbeat landings <= floor(span/holdSlots) 1)"
+  },
+  {
+   "id": "FT2.no-noop-landing",
+   "ok": false,
+   "detail": "6 landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)"
+  },
+  {
+   "id": "FT2.no-hold-outside-band",
+   "ok": false,
+   "detail": "304 refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units attempt 1658 dt >= 720: refused with the source 56 atoms away (full clamp 273), 2 pCap(dt+1) 274, pCap 136"
+  },
+  {
+   "id": "FT2.tracking-bound",
+   "ok": true,
+   "detail": "mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess -204 atoms over C + v (v = 10); worst lag 0 bp "
+  },
+  {
+   "id": "LONG.conservation",
+   "ok": true,
+   "detail": "SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000"
+  }
+ ],
+ "passed": 6,
+ "failed": 5,
+ "results": [
+  {
+   "id": "FT2",
+   "paid": "435",
+   "formula": "437",
+   "gap": "2",
+   "bound": "1",
+   "pct": "99.5%"
+  }
+ ]
+}

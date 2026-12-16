@@ -1,0 +1,59 @@
+{
+ "abi": 5,
+ "tranche": "53LsKSyQ7PRroppM6rzgzjCLhYzgSXpumkT8P1Mz3WAi",
+ "rows": [
+  {
+   "id": "r4-5.instant-cut-refused",
+   "ok": false,
+   "detail": "flat market, stakers in: JuniorWithdraw 10 with no notice: LANDED (want 1084), took 10.000000"
+  },
+  {
+   "id": "r4-5.notice-recorded",
+   "ok": true,
+   "detail": "JuniorNotice 10: LANDED; jPending 10.000000, usable from slot 309 (notice at ~259, exitDelay 40 + exitWindow 10)"
+  },
+  {
+   "id": "r4-5.notice-not-matured",
+   "ok": false,
+   "detail": "JuniorWithdraw 10 before slot 309: refused 1069 (want 1084)"
+  },
+  {
+   "id": "r4-5.deposit-vs-kept",
+   "ok": true,
+   "detail": "carol deposits 60 during the notice: kept junior 19.999000 vs 20% of 160.000000: refused 1069 (want 1069; the announced 10 does not count)"
+  },
+  {
+   "id": "r4-5.min-junior",
+   "ok": false,
+   "detail": "carol deposits 5 asking minJunior 19.999001: refused 1069 (want 1085); asking 19.999000: refused 1069"
+  },
+  {
+   "id": "r4-5.staker-out-before-cut",
+   "ok": true,
+   "detail": "alice requested at the notice (LANDED), completed LANDED at slot 301 <= notice usable slot 309"
+  },
+  {
+   "id": "r4-5.amount-above-notice",
+   "ok": false,
+   "detail": "matured notice of 10; JuniorWithdraw 15: refused 1069 (want 1084)"
+  },
+  {
+   "id": "r4-5.noticed-cut-lands",
+   "ok": true,
+   "detail": "JuniorWithdraw 10 after the notice: LANDED, paid 10.000000; jPending 0.000000; jv 19.999000 >= 20% of senior 90.000100"
+  },
+  {
+   "id": "r4-5.cut-keeps-cushion",
+   "ok": true,
+   "detail": "matured notice 2.998980 (1.0 past the cushion of jv 19.999000 vs senior 90.000100): refused 1069 (want 1069)"
+  },
+  {
+   "id": "r4-5.cons",
+   "ok": true,
+   "detail": "sv 90.000100 + jv 19.999000 = 109.999100 vs live NAV 109.999100"
+  }
+ ],
+ "passed": 6,
+ "failed": 4,
+ "summary": "r4-5: 6/10 RED"
+}

@@ -1,0 +1,16 @@
+========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+========================================================================
+plug crumble mutual task answer exotic casino swap into trend track verb
+========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+========================================================================
+solana program close 5kXBmFMm3HbExvus7UQw8LbBP3VEwEgNK3yjuwBeUn7y
+========================================================================
+Program Id: BUQ51jACnMvaFyDC5YZdqCGXU72zWpRwY8dnFdFenP7z
+
+Signature: 4ReCmysju3CS3CeeKTxtJp72zHbLMhPwbRLW3QgvQFWcVT818rwopDeAJrZTaSLmymTYXe3L5HUZ2Yv1bkmydZYf
+

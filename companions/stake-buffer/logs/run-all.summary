@@ -1,0 +1,4 @@
+red-wallet-auth exit 1
+red-no-delay exit 1
+green-1 exit 0
+green-2 exit 0

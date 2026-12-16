@@ -1,0 +1,41 @@
+Dec 15 03:58:22.822 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 15 03:58:22.828 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 03:58:22.917 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 15 03:58:22.917 [32mINFO[0m Continuing with simnet startup...
+Dec 15 03:58:22.917 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 15 03:58:22.917 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 15 03:58:22.917 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 15 03:58:38.598 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T not found, creating a new account from default values
+Dec 15 03:58:38.598 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:58:41.165 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:58:41.676 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m not found, creating a new account from default values
+Dec 15 03:58:41.676 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:58:44.240 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:58:46.802 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:58:47.819 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:58:48.840 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:58:49.860 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:58:58.511 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:58:58.513 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:01.515 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:01.516 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:04.521 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:04.522 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:07.528 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:07.529 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:10.533 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:10.534 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:13.537 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:13.538 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:16.543 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:16.544 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:19.551 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:19.552 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:22.554 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:22.555 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:25.563 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:25.564 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:28.570 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:28.571 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.
+Dec 15 03:59:31.575 [32mINFO[0m Account Ewr6Tb4EqZwAj7xQFkSwLXy7bjUvawVvH1NkMU9sxP7T updated.
+Dec 15 03:59:31.577 [32mINFO[0m Account 6bTNZxJZSFePNpN7cb8mooaihfA7LwaQjrnz5ufhQx6m updated.

@@ -1,0 +1,22 @@
+ltv findings e2e: RPC http://127.0.0.1:19910 core HCxyQt7kBkNQtKXC7z8AyDsUW5qAAqtjkfUdftjNdDvS risk 6ewVMLUE6HRGD6nP15Qp8a4MNV4xoNrdecfQXTuBhSGT ltv Hm1fwhSEYbwWSuqDVh7fo4o8CrBuHS81dsuoWvtqjek relay G5f2GGcp7ifNgQFFAyUE6aoiKQm1P2DJ3sYi4jZTNoRB rc2 HR8AMPyVYqb9iFesKKLaz49hDbTK2KW15yYSViNzWkam
+ok   C0.core-hash: on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)
+     risk ELF on chain sha256 4ebe6708cdc63b5bbdb3e4b94140f684805884dc70fb777e16e43ca0f4598f54 (41776 B)
+     ltv ELF on chain sha256 0f8899a5889b2526833468620b8a979b802c9bc50b7500e7c8468c21ec260c5d (52624 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+FAIL P1.root-only-by-upgrade-authority: eve (not the LTV upgrade authority) writes the program-id root: LANDED, expected error 1059
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x0: 3 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Create Account: account Address { address: 8R72thj9dHmAbo28mpM1MWc4dwReZRDmRNmBurfdjHfv, base: None } already in use
+Program 11111111111111111111111111111111 failed: custom program error: 0x0. 
+Logs: 
+[
+  "Program 11111111111111111111111111111111 invoke [1]",
+  "Create Account: account Address { address: 8R72thj9dHmAbo28mpM1MWc4dwReZRDmRNmBurfdjHfv, base: None } already in use",
+  "Program 11111111111111111111111111111111 failed: custom program error: 0x0"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 11111111111111111111111111111111 invoke [1]
+Create Account: account Address { address: 8R72thj9dHmAbo28mpM1MWc4dwReZRDmRNmBurfdjHfv, base: None } already in use
+Program 11111111111111111111111111111111 failed: custom program error: 0x0
+
+LTV FINDINGS E2E: 2 ok / 2 failed (fatal)

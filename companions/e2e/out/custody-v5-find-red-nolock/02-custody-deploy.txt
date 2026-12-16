@@ -1,0 +1,16 @@
+====================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+====================================================================================
+crater current mutual aspect giraffe clinic crumble attitude later inherit trim cage
+====================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+====================================================================================
+solana program close 44BV6DdvMSMtSekY9pb8wRnV7LmLojppfZxBZSWe9hyB
+====================================================================================
+Program Id: GkYX8LHHVDzypsZX6vVsu82dFujzeqMt7iHqZ33JuMoX
+
+Signature: 62ZVtStDb9JSXKCSmjJvkxdnmW8c4ZL7oo9oErdriiDAvwUhkLeVLaKnmdE9Gzr5wk64ysvo2HuehJebiNWZBoKE
+

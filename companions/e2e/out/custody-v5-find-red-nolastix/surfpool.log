@@ -1,0 +1,37 @@
+Dec 15 01:05:31.120 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 15 01:05:31.175 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 15 01:05:31.175 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 15 01:05:31.175 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 15 01:05:47.637 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t not found, creating a new account from default values
+Dec 15 01:05:47.637 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:05:50.202 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:05:50.711 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC not found, creating a new account from default values
+Dec 15 01:05:50.711 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:05:53.270 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:05:55.978 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:05:57.095 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:05:58.139 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:05:59.240 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:06:08.339 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:06:08.359 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:06:11.334 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:06:11.336 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:06:14.339 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:06:14.340 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:06:17.347 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:06:17.349 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:06:20.350 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:06:20.351 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:06:23.355 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:06:23.356 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:06:23.876 [32mINFO[0m Account 3xw5dJCpUGH5bakeKsGnXvvVPN53uSPWNDQZ95U2mTCb not found, creating a new account from default values
+Dec 15 01:06:23.876 [32mINFO[0m Account 3xw5dJCpUGH5bakeKsGnXvvVPN53uSPWNDQZ95U2mTCb updated.
+Dec 15 01:06:24.381 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+Dec 15 01:06:24.638 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x83
+Dec 15 01:06:24.645 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 15 01:06:24.650 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 15 01:06:25.388 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d5
+Dec 15 01:06:25.886 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d4
+Dec 15 01:06:26.361 [32mINFO[0m Account 9wDPofkmbLs28RfTMh3GbhAV4cEeKn7a7jh39mSCTJ1t updated.
+Dec 15 01:06:26.362 [32mINFO[0m Account GRtQCDRhjYfHKBamwz4cfJvQaBEiF6aAyH2TtcTFNPMC updated.
+Dec 15 01:06:26.884 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11

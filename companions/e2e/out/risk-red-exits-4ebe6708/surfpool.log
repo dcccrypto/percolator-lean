@@ -1,0 +1,123 @@
+Dec 14 21:33:19.519 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 14 21:33:19.525 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 14 21:33:19.604 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 14 21:33:19.604 [32mINFO[0m Continuing with simnet startup...
+Dec 14 21:33:19.604 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 14 21:33:19.604 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 14 21:33:19.604 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 14 21:33:38.827 [32mINFO[0m Account 2bJYwvP8Q6Sroyw5SNsCyi6KZV7REATD3tiSaKAXcuJu not found, creating a new account from default values
+Dec 14 21:33:38.827 [32mINFO[0m Account 2bJYwvP8Q6Sroyw5SNsCyi6KZV7REATD3tiSaKAXcuJu updated.
+Dec 14 21:33:41.497 [32mINFO[0m Account 2bJYwvP8Q6Sroyw5SNsCyi6KZV7REATD3tiSaKAXcuJu updated.
+Dec 14 21:33:42.017 [32mINFO[0m Account FCYQtPkPhrzTxxswPLK19aaZRLcozASk6cS8unKtZ6sy not found, creating a new account from default values
+Dec 14 21:33:42.017 [32mINFO[0m Account FCYQtPkPhrzTxxswPLK19aaZRLcozASk6cS8unKtZ6sy updated.
+Dec 14 21:33:44.862 [32mINFO[0m Account FCYQtPkPhrzTxxswPLK19aaZRLcozASk6cS8unKtZ6sy updated.
+Dec 14 21:33:47.715 [32mINFO[0m Account 2bJYwvP8Q6Sroyw5SNsCyi6KZV7REATD3tiSaKAXcuJu updated.
+Dec 14 21:33:48.814 [32mINFO[0m Account 2bJYwvP8Q6Sroyw5SNsCyi6KZV7REATD3tiSaKAXcuJu updated.
+Dec 14 21:33:49.892 [32mINFO[0m Account 2bJYwvP8Q6Sroyw5SNsCyi6KZV7REATD3tiSaKAXcuJu updated.
+Dec 14 21:33:50.963 [32mINFO[0m Account FCYQtPkPhrzTxxswPLK19aaZRLcozASk6cS8unKtZ6sy updated.
+Dec 14 21:34:11.303 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x407
+Dec 14 21:34:11.317 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x407
+Dec 14 21:34:15.301 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x407
+Dec 14 21:34:19.787 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x407
+Dec 14 21:34:23.569 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x405
+Dec 14 21:34:26.792 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:27.040 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:27.296 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:27.543 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:27.789 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:28.048 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:28.294 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:28.555 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:28.796 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:29.041 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:29.312 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:29.539 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:29.809 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:30.036 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:30.293 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:30.548 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:30.808 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:31.091 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:31.302 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:31.568 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:31.793 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:32.050 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:32.345 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:32.547 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:32.824 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:33.071 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:33.293 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:33.545 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:33.793 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:34.043 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:34.300 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:34.547 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:34.795 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:35.039 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:35.285 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:35.588 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:35.788 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:36.064 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:36.288 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:36.575 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:36.792 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:37.042 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:37.288 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:37.539 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:37.818 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:38.065 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:38.794 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x407
+Dec 14 21:34:38.802 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x407
+Dec 14 21:34:39.053 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x407
+Dec 14 21:34:42.303 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:42.541 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:42.810 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:43.045 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:43.285 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:43.548 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:43.798 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:44.040 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:44.295 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:44.536 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:44.797 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:45.053 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:45.288 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:45.545 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:45.821 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:46.048 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:46.296 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:46.537 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:46.810 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:47.068 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:49.022 [33mWARN[0m Block production is behind the clock: slots are arriving later than every 250ms
+Dec 14 21:34:49.312 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:49.562 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:49.792 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:50.036 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:50.303 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:50.542 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:50.785 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:51.058 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:51.291 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:51.534 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:51.794 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:53.067 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:53.067 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:53.067 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:53.067 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:53.067 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:53.286 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:53.535 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:53.796 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:54.038 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:54.284 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:54.534 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:54.793 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:55.034 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68
+Dec 14 21:34:56.162 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x407
+Dec 14 21:35:12.333 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x407
+Dec 14 21:35:12.341 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x407
+Dec 14 21:35:12.348 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x407
+Dec 14 21:35:14.536 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x82
+Dec 14 21:35:14.552 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x82
+Dec 14 21:35:16.544 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: Program arithmetic overflowed

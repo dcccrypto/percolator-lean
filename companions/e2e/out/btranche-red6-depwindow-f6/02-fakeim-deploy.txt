@@ -1,0 +1,16 @@
+===============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===============================================================================
+gallery select spider begin observe dismiss evil bread east sting ability write
+===============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===============================================================================
+solana program close Cy5N8QKW1zVodQvk42Kc1L17J6pjjFcaLp1caeVPamXP
+===============================================================================
+Program Id: 9FVnPG2UsS2bn2hVYcA5A5zhCBkU3UdHAH1hk9zPmuHG
+
+Signature: 4q6GxuKjpTk8iMoqhrZfebLsTmJXmKuFABV345UmaWjHbFePGYMDAsbBXw7vEjAAa9udCR1NYMVTKGQSFmLZNsuA
+

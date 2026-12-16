@@ -1,0 +1,9 @@
+btranche FINDINGS-3 e2e (ABI 6): RPC http://127.0.0.1:20050 tranche 4RBsXjnTiuKuoSj1TqkMshN2c67bGLpKHbthh3gSgbbr fake launcher B1o1g2QSRxXR5B9csULK1uvAjVzTG88Eewq7Bm2g2oUX fake IM kC7R42rdfgkbNnEWT97t4oun8WgxKNzUErMFqHo4xHW
+FAIL v4W.junior-locked-in-winddown: StartWindDown LANDED (status WindDown); creator asks 1.0 with dave's bankrupt short still open: LANDED/LANDED, took 1.000000
+ok   v4W.late-charge-on-junior: ClearDeadLeg(dave) in WINDDOWN LANDED charged 29.000000 (< junior 39.999000): junior 38.999000 -> 9.999208, senior 100.000000 unchanged
+ok   v4W.junior-free-at-resolution: ClearDeadLeg(carol) LANDED, ResolveMarket LANDED (status Resolved, gate 2); the creator takes all of jv 9.999208: LANDED, paid 9.999207
+ok   v4W.staker-exit-after-resolution: alice after resolution: RequestExit LANDED, CompleteExit LANDED, paid 99.998999 vs her full value 99.999000 (the junior took the whole loss)
+
+families: v4W: 3/4 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 6): 3 ok / 1 failed

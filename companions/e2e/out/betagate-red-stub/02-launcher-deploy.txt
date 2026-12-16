@@ -1,0 +1,16 @@
+===================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================================
+critic omit shuffle ostrich pyramid drop magnet surge warfare during artist service
+===================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================================
+solana program close ATMcLgYRbxVJzvAK9rRxs7wfkuJdk1i7kEzECfAeuDSZ
+===================================================================================
+Program Id: 4Fs4Zzwcq5c5jYshFHnDTHDLyDntUQbyttXURbdTnX7g
+
+Signature: 4Gf3SRzKnbWtuZCSJxB1gwmKQwrNb4C4tC7zkesFcvjQbh6X9uP24KvyHQBAA7BjsuXBkPUGD4sWFs4X6m1QkqMU
+

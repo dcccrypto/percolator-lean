@@ -1,0 +1,158 @@
+{
+ "ltv": "FV8hyLYsK1dU8odpbcEJgQ2vRHD1GR3SCDntu4Gc4QZU",
+ "risk": "38jqphEcjvt35CQe7v6zAvW9F7G9XX7KuLrXs4xtCnY5",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000"
+  },
+  {
+   "id": "P1b.root-zero-guardian-refused",
+   "ok": true,
+   "detail": "InitRoot with a zero oracle guardian (a relay with any guardian could never be refused): refused with 1043 (want 1043)"
+  },
+  {
+   "id": "P1c.root-no-feed-owner-refused",
+   "ok": true,
+   "detail": "InitRoot with an empty source-owner allowlist (every relay would be refused / nothing pinned): refused with 1043 (want 1043)"
+  },
+  {
+   "id": "P0c.root-v3-books-oracle-policy",
+   "ok": true,
+   "detail": "root (304 B) holds guardian Euzoy5… and 2 source owners"
+  },
+  {
+   "id": "S0.canonical-source-and-guardian-lands",
+   "ok": true,
+   "detail": "relay: source owned by the allowlisted program (entry 2 of 3), guardian = the root's: InitVault landed"
+  },
+  {
+   "id": "S0b.client-accepts-canonical-relay",
+   "ok": true,
+   "detail": "assertRelayPinned: accepted"
+  },
+  {
+   "id": "S1.self-owned-source-refused",
+   "ok": true,
+   "detail": "allowOutside vault whose relay source is a Pyth-format account owned by E8XRFs… (creator's own program): the creator would set the mark, smoothed only by the EWMA: refused with 1120 (want 1120)"
+  },
+  {
+   "id": "S1b.client-refuses-self-owned-source",
+   "ok": true,
+   "detail": "assertRelayPinned: relay source owner E8XRFsMXTwRWGwHnBubrjNW6NKPyaCBdtaGpi3jJmf1c is not on the root's allowlist"
+  },
+  {
+   "id": "S2.foreign-guardian-refused",
+   "ok": true,
+   "detail": "relay whose guardian (the halt key) is a creator-held key, not the root's oracle guardian: refused with 1121 (want 1121)"
+  },
+  {
+   "id": "S2b.client-refuses-foreign-guardian",
+   "ok": true,
+   "detail": "assertRelayPinned: relay guardian 6kkuVFBBgqARdbp3oBXSt4KxDD5Piek6QoCvBMSrrro1 is not the root's oracle guardian"
+  },
+  {
+   "id": "S3.source-age-beyond-canonical-refused",
+   "ok": true,
+   "detail": "relay accepting a Pyth price up to 3,600 s old (canonical: 60 s): refused with 1122 (want 1122)"
+  },
+  {
+   "id": "S3b.client-refuses-long-source-age",
+   "ok": true,
+   "detail": "assertRelayPinned: relay maxSourceAge 3600 outside canonical bounds"
+  },
+  {
+   "id": "S4.source-confidence-beyond-canonical-refused",
+   "ok": true,
+   "detail": "relay accepting a price with a 50% confidence interval (canonical: 200 bps): refused with 1122 (want 1122)"
+  },
+  {
+   "id": "S4b.client-refuses-wide-confidence",
+   "ok": true,
+   "detail": "assertRelayPinned: relay maxConfBps 5000 > 200"
+  },
+  {
+   "id": "S5.rc-with-foreign-dial-authority-refused",
+   "ok": true,
+   "detail": "RC whose riskAuth (the SetDials key: lambda up to 10x, tiers) is eve, not the root's dialAuth: she could raise the LP's size past the 10% junior floor (r2 low): refused with 1123 (want 1123)"
+  },
+  {
+   "id": "S5b.client-refuses-foreign-dial-authority",
+   "ok": true,
+   "detail": "assertDialAuthority: RiskController dial authority 6kkuVFBBgqARdbp3oBXSt4KxDD5Piek6QoCvBMSrrro1 is not the prot"
+  },
+  {
+   "id": "V1.relay-cfg-v2-refused",
+   "ok": true,
+   "detail": "the live relay cfg (version byte was 3) rewritten in place with byte 4 = 2 (the old relay layout, no relay root): InitVault must refuse: refused with 1124 (want 1124)"
+  },
+  {
+   "id": "V2.relay-switchboard-refused",
+   "ok": true,
+   "detail": "the live relay cfg (sourceType was 1) rewritten in place with byte 5 = 3 (Switchboard): InitVault must refuse (only Pyth V2 sources are canonical): refused with 1120 (want 1120)"
+  },
+  {
+   "id": "X0.rc-routed-hedged-pair-lp-flat-W-eq-N",
+   "ok": true,
+   "detail": "mallory (A buys 90 units, B sells 90 units, both through RC Trade) with the LP flat: rcL=90000000 rcS=90000000 => W=90 units vs N(V=3366.30) = 100; A LANDED, B LANDED"
+  },
+  {
+   "id": "X1.syncrec-lands-but-does-not-clear-a-live-pair",
+   "ok": true,
+   "detail": "client syncStaleRecords (r2 #4): SyncRec(A, B) LANDED; both legs are live so rcL stays 90000000"
+  },
+  {
+   "id": "X5.cost-of-the-freeze-is-paid-to-the-vault",
+   "ok": true,
+   "detail": "mallory's open fees and spread went into the vault: V 3000.00 -> 3366.30 = +366.30 (12.2% of V; margin comes back on unwind; no time limit while she holds)"
+  },
+  {
+   "id": "X2.senior-exit-above-headroom-refused-1029",
+   "ok": true,
+   "detail": "bob's ExecRedeem of $1,000 (cooldown elapsed, V 3366.30 >= C): 1029 (want 1029 = the declared W <= N(C_after) lock; SyncRec cannot clear a live pair)"
+  },
+  {
+   "id": "X3.headroom-is-the-exact-exit-limit-0",
+   "ok": true,
+   "detail": "client lpExitHeadroom: V 3366.30, W 90 units, λ 3, mark 100.00 => 366.30 may leave the LP"
+  },
+  {
+   "id": "X3a.one-dollar-over-headroom-refused-1029",
+   "ok": true,
+   "detail": "creator WithdrawJunior 367.30 (headroom + $1): 1029 (want 1029)"
+  },
+  {
+   "id": "X3b.one-dollar-under-headroom-lands",
+   "ok": true,
+   "detail": "creator WithdrawJunior 365.30 (headroom - $1): LANDED"
+  },
+  {
+   "id": "X4.junior-top-up-frees-the-senior-exit",
+   "ok": true,
+   "detail": "creator +$1,500 junior, bob's ExecRedeem: LANDED (V 3501.00)"
+  },
+  {
+   "id": "E1.senior-exit-lands-on-a-stale-oracle-at-par",
+   "ok": true,
+   "detail": "oracle age 157 > maxStaleness 40, LP open: carol's ExecRedeem LANDED, received 999.99 = request-time value 999.99 (worse-of(request, now) at par: V >= C). Deposits and junior exits refuse here (F3/F4); exits stay live (R27)"
+  },
+  {
+   "id": "D1.client-accepts-the-root-dial-authority",
+   "ok": true,
+   "detail": "assertDialAuthority on the live vault's RC (riskAuth = the root's dialAuth): accepted"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 31319702000 == V 31319702000 == C+I+R+F+B 31319702000"
+  }
+ ],
+ "passed": 30,
+ "failed": 0
+}

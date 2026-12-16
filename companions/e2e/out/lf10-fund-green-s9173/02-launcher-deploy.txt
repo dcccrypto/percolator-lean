@@ -1,0 +1,16 @@
+===================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================
+actress vocal act wool army rate canvas rail rely ramp various seed
+===================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================
+solana program close ABUgukYYpmmeCwGkaJZAgJmMhBDf4QXcnHaUr9UGuuUF
+===================================================================
+Program Id: FFaPVDHeodBBTahKiK7q31AJfEMgQmiZXL7LNoeDTMVh
+
+Signature: 58koA1orixMC6WftNmahZHsvhfUHwCqB66MuqKr2SshVPUsUq2fbU6UtLUHvRDRyymHuxFBcoJHCiMEMCBmGNpWc
+

@@ -1,0 +1,19 @@
+  ELF .so size : 13808 bytes
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 111 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 13808 B, 0 unverified peephole rewrites)
+  output       : build/launcher_stub.so
+  ELF .so size : 24344 bytes
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 144 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 24344 B, 0 unverified peephole rewrites)
+  output       : build/launcher_noskip.so
+  ELF .so size : 23392 bytes
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 140 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 23392 B, 0 unverified peephole rewrites)
+  output       : build/launcher_nobufpin.so
+da82fee171ac3befe7dfc4f280ca7bc2097073688b4bcf77bfd33ec1d3c784da  build/launcher_nobufpin.so
+f16b89c70550257439e91d8644d4507365f7634adedab20acac21e5dc7af9f6b  build/launcher_noskip.so
+6838edfead73244b5a4837118180c8329eba7a1cedf68ccea59e4c4ad6121f7a  build/launcher_stub.so
+ae6d56cee9d771cb61dab287759b9c1d691b1d6e10f5426b558024fdd5721192  build/percolator_launcher.so

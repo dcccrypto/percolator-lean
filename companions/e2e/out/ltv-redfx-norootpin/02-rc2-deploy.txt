@@ -1,0 +1,16 @@
+==================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================
+minor spy hood cross elite visa shaft margin guide sun tragic void
+==================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================
+solana program close 9zKLPhZU8DnSN93WyuFYKwvwvztbFHwU6s5dxq32YMnw
+==================================================================
+Program Id: ADGNo3hy6tpKNjrXoVCMHJGv6nNMVBUvM7VyCrLXEy8h
+
+Signature: 4jdAqDX9UG56SmHU9wNWWVpBoUf3npPJZg7MWR9ZLJZNrcKewbz3SWB5icNJpCD4tKxnuj6b74cBLTP1hNhPW384
+

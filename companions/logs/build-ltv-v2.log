@@ -1,0 +1,17 @@
+Mon Dec 14 20:32:21 UTC 2026
+lean-svm build Companions.LongTailVault (pin UP-011) --certify
+[lean-svm] Compiled Companions.LongTailVault.entrypoint (sBPF v3)
+  instructions : 6675 (helpers: 41)
+  .text size   : 53400 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1224 bytes (spills: 240)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 53736 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 186 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 53736 B, 0 unverified peephole rewrites)
+  output       : /tmp/ltv-v2-rebuild.so
+e171a6e3ccc51055d55b3dd87aa76ef1991ce19093d5075cb47e9d5373ecd4d8  /tmp/ltv-v2-rebuild.so
+   53736
+e171a6e3ccc51055d55b3dd87aa76ef1991ce19093d5075cb47e9d5373ecd4d8  build/long_tail_vault.so

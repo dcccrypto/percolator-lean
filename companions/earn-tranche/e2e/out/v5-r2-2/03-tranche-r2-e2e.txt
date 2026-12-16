@@ -1,0 +1,40 @@
+tranche r2 FINDINGS e2e (ELF_V 5): core DczeTYYoycHZafa2DZaBrJPchN9GSUiGzdBwW8zrotqg PV DGJXNnBB4iiGShHoicfM8oE6MPJXpDRw8P4iLA9R7uiG vault yfRLiYsoeSa9RVQP63LECVoeXa8kJL5oi57H43LYczQ tranche FJPCmetaZr9h92UvXn8K59MejvcBKvgFccThwRGkSqxD
+    04:01:06.223 PV vault: lockup 150, withdrawDelay 300
+ok   Q1.batch-request-sized-to-tickets: one dust junior ticket (value 0.049999, its own 49910 PV shares): the batch queued exactly the tickets' PV shares, 49910 (= min(tktPv 49910, R-1)) of 399343064 receipt shares; the classes' shares keep earning PV reward slots (PV:878-889)
+ok   Q1.dust-ticket-cannot-force-amm-exit: a stranger's PV op 7 RequestVaultAmmExit after the dust ticket's batch: refused 517
+    04:02:29.463 price driver goto BTC -3.0% ETH +3.0% (R2-gain)
+    04:03:01.973 04:03:01.966 GOTO done: BTC -3.00% ($48500.000000) / ETH +3.00% ($1545.000000) @slot 686 after 32 s | conservation OK
+ok   B1.gain-seen: NAV 20.001000 -> 20.614719, gain above hw 613719
+ok   B1.no-bump-all-ticketed: every live senior share left the class with carol's request (live supply 0, class count 1000 = dead 1000): bump 0 atoms
+ok   B2.bump-only-free-seniors: gain 337559: bump 9205 atoms vs the free seniors' cap 9205 (free claim 0.999999 of C 1.000999; carol's ticketed shares left the class at her request)
+    04:03:04.724 waiting for slot 848 (round-1 unlocks; now 698)
+    04:03:24.725 waiting for slot 848 (round-1 unlocks; now 778)
+ok   G1.gain-exit-paid-in-full: vault GAINED while carol's senior ticket waited: a stranger completes it at PV's snapshot cap (live 51534221 >= cap 49999998): stranger landed: burn 49911643/49911643 PV shares, paid 49999998 (PV pays min(live 51534221, cap 49999998) = 49999998; pre); request value 49999999 (-1 atoms)
+ok   G1.class-charged-target: the senior class is charged once, at the request: claim 59.999998 -> 9.999999 (-49.999999 <= carol's pro-rata 49.999999; per-share claim kept); the completion charges no class: claim 10.092042 -> 10.092042, count 9999999 -> 9999999, NAV 30.920533 -> 30.945995
+ok   G1.stayer-not-diluted: bob's senior claim per share 9.999999/9999999 -> 10.092042/9999999; senior whole (Vs == C)
+ok   G1.junior-bears-forfeit: junior 20.828491 -> 20.853953: pays no part of the ticket (the ticket is paid from its own PV shares; PV's forfeit live - cap = 1534223 stays in PV)
+ok   G2.gain-junior-exit-paid-in-full: vault GAINED while erin's junior ticket waited: stranger landed: burn 4991163/4991163 PV shares, paid 4999998 (PV pays min(live 5157664, cap 4999998) = 4999998; pre); request value 4999999
+ok   G2.seniors-untouched: senior claim 30.283789 -> 30.283789, senior value 30.283789, NAV 51.576660 -> 51.581033
+ok   B1.paid-in-full: stranger landed: burn 49910645/49910645 PV shares, paid 49998999 (PV pays min(live 51580001, cap 49998999) = 49998999; pre); request value 49998999
+ok   B1.residual-claim-is-dead-value: after the only live senior left, the dead senior shares hold 1000 atoms (their value before: 1000); stranded 0
+ok   B2.dust-senior-no-windfall: mallory (1 USDC free senior next to carol's 30 USDC ticket) holds 1.009194 after the gain and carol's exit (v2 bumped the ticketed claim and handed it to her)
+ok   Q1.dust-ticket-paid: the dust ticket is paid from its own small queue: stranger landed: burn 49910/49910 PV shares, paid 49998 (PV pays min(live 51652, cap 49998) = 49998; pre); request value 49999
+ok   P1.partial-needs-owner: a stranger's CompleteExit of 4991039 of the ticket's 9982078 PV shares (owner not signing): refused MissingRequiredSignature; ticket still open with 9982078 PV shares, 0 paid
+ok   P1.owner-partial: alice burns 6654718 of her ticket's 19964156 PV shares now (PV's per-withdraw exit gate): owner-signed landed: burn 6654718/19964156 PV shares, paid 6666498 (PV pays min(live 6887093, cap 6666498) = 6666498; pre); ticket open with 13309438 PV shares, paid so far 6666498; tktPv 29946234 -> 23291516
+ok   P1.rest-completes: the rest of the ticket completes (permissionless at PV's cap): stranger landed: burn 13309438/13309438 PV shares, paid 13332999 (PV pays min(live 13775903, cap 13332999) = 13332999; pre); alice received 19999497 in total for the request value 19999498
+    04:04:10.465 price driver goto BTC 0.0% ETH 0.0% (R2-loss)
+    04:04:42.970 04:04:42.963 GOTO done: BTC +0.00% ($50000.000000) / ETH +0.00% ($1500.000000) @slot 1090 after 32 s | conservation OK
+    04:04:42.971 waiting for slot 1263 (L1 unlock; now 1091)
+    04:05:02.972 waiting for slot 1263 (L1 unlock; now 1171)
+    04:05:22.975 waiting for slot 1263 (L1 unlock; now 1251)
+ok   L1.loss-during-batch-senior-paid-claim: vault LOST while carol's ticket waited (NAV 20.674565 -> 20.023333): her ticket is her own PV shares, worth 30032496 live < PV's snapshot cap 31009262; a stranger: refused MissingRequiredSignature; the owner: owner-signed landed: burn 29945987/29945987 PV shares, paid 30032496 (PV pays min(live 30032496, cap 31009262) = 30032496; pre); request value 29998999 (the ticket bears its own PV shares' move, no class pays or receives any of it)
+ok   L1.junior-absorbed: the class's own loss: junior 20.673565 -> 20.022333, senior whole (Vs == C 0.001000); the completion moved no class value (NAV 20.023333 -> 20.023333)
+    04:05:32.962 price driver goto BTC -3.0% ETH +3.0% (R2-gain-2)
+    04:06:05.459 04:06:05.453 GOTO done: BTC -3.00% ($48500.000000) / ETH +3.00% ($1545.000000) @slot 1420 after 32 s | conservation OK
+    04:06:05.460 waiting for slot 1593 (L2 unlock; now 1420)
+    04:06:25.461 waiting for slot 1593 (L2 unlock; now 1500)
+    04:06:45.464 waiting for slot 1593 (L2 unlock; now 1581)
+ok   L2.upside-frozen-at-launch: erin's junior ticket: value 9.999999 at request, PV snapshot 9.685006 at the scheduled launch (after a loss; 9657109 queued = its 9657109 PV shares), live 10.005490 at completion (after a gain): stranger landed: burn 9657109/9657109 PV shares, paid 9685006 (PV pays min(live 10005490, cap 9685006) = 9685006; pre) = PV's launch snapshot (PV freezes the batch's upside)
+ok   Z.conservation-end: SPL 2296285261 == V 2296285261 == C+I+R+F+B 2296285261
+
+R2 ELF_V 5: 22 ok, 0 failed

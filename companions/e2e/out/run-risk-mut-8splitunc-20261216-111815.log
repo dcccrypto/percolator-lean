@@ -1,0 +1,54 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[11:18:15 +0s] [0] clean state (/Users/khubair/leanmig/companions-v8/e2e/out/risk-mut-8splitunc, /Users/khubair/leanmig/keys/risk-local-mut-8splitunc)
+[11:18:16 +1s] [1] Core ELF gate: Toly's 6 ELFs (/Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut) sha256 == /Users/khubair/leanmig/companions-v8/e2e/out/abi-a653dcf-mut.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[11:18:16 +1s]     risk ELF: ccaa85ef3d551138522e62a2b631b5c0467a4754be189340df24074baa70602d    93872 B (/Users/khubair/leanmig/companions-v8/build/risk_8splitunc.so)
+LOADED(mut-8splitunc) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/percolator.so
+LOADED(mut-8splitunc) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/oracle_adapter.so
+LOADED(mut-8splitunc) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/reward_module.so
+LOADED(mut-8splitunc) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/insurance_module.so
+LOADED(mut-8splitunc) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/oracle_amm_matcher.so
+LOADED(mut-8splitunc) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/percolator_vault.so
+LOADED(mut-8splitunc) rc     ccaa85ef3d551138522e62a2b631b5c0467a4754be189340df24074baa70602d    93872 B /Users/khubair/leanmig/companions-v8/build/risk_8splitunc.so
+LOADED(mut-8splitunc) test   ef1664c802a1bab6c397898d9c20911d62c9ac2b6c320653d6974c9bedb05d23    51272 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-v8-e2e.ts
+LOADED(mut-8splitunc) client ce0b4e80c22786b78af5438947b5447b4082ce5b3d8f5840a61363bbb4e4ce35    25456 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+LOADED(mut-8splitunc) client f3a1dbcb0bef55001788a4e5fdcf8945cdde24d9b5691fefd14ba32df4633d48     9578 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+LOADED(mut-8splitunc) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+LOADED(mut-8splitunc) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[11:18:17 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19983
+[11:18:18 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[11:18:52 +37s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-v8/e2e/out/risk-mut-8splitunc/manifest.json
+[11:18:52 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[11:18:52 +37s] [4] deploy OUR RiskController companion next to it
+[11:18:54 +39s]     risk program 35JZyicjY81TsTMPVMNmjtNPM35FEhFpwtZ5Kot4SVpA: 
+[11:18:54 +39s] [5] v8/risk-v8-e2e.ts (risk e2e)
+risk v8 e2e: RPC http://127.0.0.1:19983 core ESuDe9WtH6JDRSY7EJ6Un47AMGe4hpyD6PuLhWNgCUq8 dex G7XJbtDpKLF9AZ4qsfwwppXSWRJpaUib266zR8QKAarQ risk 35JZyicjY81TsTMPVMNmjtNPM35FEhFpwtZ5Kot4SVpA
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… == pinned a79323f143268571… (a653dcf, 113664 B)
+ok   C0.risk-hash: on-chain RiskController sha256 ccaa85ef3d551138522e62a2b631b5c0467a4754be189340df24074baa70602d == pinned ccaa85ef3d551138… (93872 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   SPLITUNC.0: alice buys 2 atoms via the RC (record 2): landed
+ok   SPLITUNC.0b: bo buys 4999997 via the RC (LP short 4999999): landed
+ok   SPLITUNC.0c: alice buys 4999998 more P2P (leg 5000000, record 2): landed
+FAIL SPLITUNC.1.split-past-record: alice Splits (q 5000000, c 4999999: j 3 > record 2): a receiver takes only covered legs: LANDED, expected error 1032
+ok   SPLITUNC.2.exit: alice exits the mixed leg anyway (Core nets it whole at oi = raw): client [RC Trade reduce-only close-all (exit case 3)] (client case 3): landed; on-chain exit case 3 qty 4999997; 10207 CU; holder flat, record 0
+ok   Z.conservation-end: SPL 17695000000 == V 17695000000 == C+I+R+F+B 17695000000
+
+RISK V8 E2E: 8 ok / 1 failed
+BOUND(mut-8splitunc) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/percolator.so
+BOUND(mut-8splitunc) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/oracle_adapter.so
+BOUND(mut-8splitunc) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/reward_module.so
+BOUND(mut-8splitunc) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/insurance_module.so
+BOUND(mut-8splitunc) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/oracle_amm_matcher.so
+BOUND(mut-8splitunc) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-mut/percolator_vault.so
+BOUND(mut-8splitunc) rc     ccaa85ef3d551138522e62a2b631b5c0467a4754be189340df24074baa70602d    93872 B /Users/khubair/leanmig/companions-v8/build/risk_8splitunc.so
+BOUND(mut-8splitunc) test   ef1664c802a1bab6c397898d9c20911d62c9ac2b6c320653d6974c9bedb05d23    51272 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-v8-e2e.ts
+BOUND(mut-8splitunc) client ce0b4e80c22786b78af5438947b5447b4082ce5b3d8f5840a61363bbb4e4ce35    25456 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+BOUND(mut-8splitunc) client f3a1dbcb0bef55001788a4e5fdcf8945cdde24d9b5691fefd14ba32df4633d48     9578 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+BOUND(mut-8splitunc) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+BOUND(mut-8splitunc) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[11:19:00 +45s] RISK E2E (mut-8splitunc): RED in 45s; evidence /Users/khubair/leanmig/companions-v8/e2e/out/risk-mut-8splitunc; log /Users/khubair/leanmig/companions-v8/e2e/out/run-risk-mut-8splitunc-20261216-111815.log

@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+anger guard black method exhibit dust upset hurt hybrid help disease fork
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close 8xxtctuYsYDRJtaGUFTpv6R39Az2WUm9B8YiuWqDgY5v
+=========================================================================
+Program Id: JCgzcTAKeusmFrM3hHM8CiRmqdgKj8sBCP8bWTbaETAd
+
+Signature: 4sh69LqEAomKZTCHvgqfo2GqM7E6kdJbdP7KJuPfCPeFM5EX3D9ZvEcXJ6yjJLDapErDAyE5PQcbry5b3fUsjvso
+

@@ -1,0 +1,98 @@
+{
+ "elf": 5,
+ "rows": [
+  {
+   "id": "GT.fixture-im-set",
+   "ok": true,
+   "detail": "vault portfolio totalIm 94.999975 -> 380.313843 by a simnet account write"
+  },
+  {
+   "id": "GT.gate-line",
+   "ok": true,
+   "detail": "vault equity 3101.568616, IM 380.313843: PV lets at most 1199.999401 through in one withdraw (equity - 5*IM); alice's ticket is worth 1999.998999 (1999998999 shares)"
+  },
+  {
+   "id": "GT.gate-refuses-full",
+   "ok": true,
+   "detail": "a stranger's CompleteExit of the whole ticket (1996464782 PV shares, PV pays 1999.998998): refused 510 (PV imCapExceeded = 510); the ticket is still open with 1996464782 PV shares, 0 paid, receipt shares 1996465781 -> 1996465781"
+  },
+  {
+   "id": "GT.owner-partial",
+   "ok": true,
+   "detail": "PV's gate lets 1199.999401 through at once: the owner burns 798585912 of the ticket's 1996464782 PV shares: owner-signed landed: burn 798585912/1996464782 PV shares, paid 799999598 (PV pays min(live 799999598, cap 799999598) = 799999598; pre); ticket open with 1197878870 PV shares"
+  },
+  {
+   "id": "GT.owner-partials-exact",
+   "ok": true,
+   "detail": "1 further owner partials within the gate, each paid exactly PV's payout for its burn: owner-signed landed: burn 319434367/1197878870 PV shares, paid 319999841 (PV pays min(live 319999841, cap 319999841) = 319999841; pre)"
+  },
+  {
+   "id": "GT.gate-bounds-rest",
+   "ok": true,
+   "detail": "the rest of the ticket (878444503 PV shares, PV pays 879.999559) in one withdraw: refused 510; ticket still open"
+  },
+  {
+   "id": "GT.rest-completes",
+   "ok": true,
+   "detail": "the gate has room again: the rest completes: stranger landed: burn 878444503/878444503 PV shares, paid 879999559 (PV pays min(live 879999559, cap 879999559) = 879999559; pre); alice received 1999.998998 in 3 payouts, each exactly PV's (pre,pre,pre); = PV's launch snapshot of her 1996464782 PV shares 1999.998998 (request value 1999.998999)"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 1685001002 == V 1685001002 == C+I+R+F+B 1685001002"
+  }
+ ],
+ "failed": 0,
+ "cuRows": [
+  {
+   "op": "InitPins",
+   "cu": 4636,
+   "legacy": true
+  },
+  {
+   "op": "Init",
+   "cu": 2631,
+   "legacy": true
+  },
+  {
+   "op": "Deposit",
+   "cu": 22602,
+   "legacy": false
+  },
+  {
+   "op": "RequestExit",
+   "cu": 13930,
+   "legacy": true
+  },
+  {
+   "op": "LaunchBatch",
+   "cu": 14813,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11951,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 23460,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 23460,
+   "legacy": true
+  },
+  {
+   "op": "Sync",
+   "cu": 11951,
+   "legacy": true
+  },
+  {
+   "op": "CompleteExit",
+   "cu": 23548,
+   "legacy": true
+  }
+ ]
+}

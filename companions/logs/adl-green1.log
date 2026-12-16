@@ -1,0 +1,75 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[08:22:56 +0s] [0] clean state (/Users/khubair/leanmig/companions-v8/e2e/out/risk-adl-green1, /Users/khubair/leanmig/keys/risk-local-adl-green1)
+[08:22:57 +1s] [1] Core ELF gate: Toly's 6 ELFs (/Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl) sha256 == /Users/khubair/leanmig/companions-v8/e2e/out/abi-a653dcf-adl.ts LEAN_CODE
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[08:22:57 +1s]     risk ELF: 450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B (/Users/khubair/leanmig/companions-v8/build/risk_controller.so)
+LOADED(adl-green1) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/percolator.so
+LOADED(adl-green1) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/oracle_adapter.so
+LOADED(adl-green1) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/reward_module.so
+LOADED(adl-green1) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/insurance_module.so
+LOADED(adl-green1) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/oracle_amm_matcher.so
+LOADED(adl-green1) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/percolator_vault.so
+LOADED(adl-green1) rc     450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+LOADED(adl-green1) test   60e9a6edad0a2b0b64dedc196a8e7812e32fbc50a5f5708b8b79d1de5f65f46c    26202 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-adl-e2e.ts
+LOADED(adl-green1) client 13facad8bc2ddb57947658df6cc6d3d79cb521348e95f9aaae2b96ccf2b6029b    23189 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+LOADED(adl-green1) client d3074e7b11214f726b9a0b6c7044414aa25a2965222cf83fb21ccff1b417b8e9     9330 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+LOADED(adl-green1) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+LOADED(adl-green1) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[08:22:57 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19987
+[08:22:58 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[08:23:33 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-v8/e2e/out/risk-adl-green1/manifest.json
+[08:23:33 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[08:23:33 +37s] [4] deploy OUR RiskController companion next to it
+[08:23:35 +39s]     risk program 21g6Jhmj2LURSLSRytCVSCrBZE35BPtfxtpuQpL9EFu4: 
+[08:23:35 +39s] [5] v8/risk-adl-e2e.ts (risk e2e)
+risk v8 ADL e2e: RPC http://127.0.0.1:19987 core 2HxtKghiyRtJ8bh95DdUrvkLGSp2i1jKcLboVu5ks6jd dex EGVYj4bcGeyfcGmZcDkjmeyXT4rtkScbBBQSGTJbyDs9 risk 21g6Jhmj2LURSLSRytCVSCrBZE35BPtfxtpuQpL9EFu4
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… == pinned a79323f143268571… (a653dcf, 113664 B)
+ok   C0.risk-hash: on-chain RiskController sha256 450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46 == pinned 450063d1db38f0ae… (89992 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   ADL5.0a: alice buys 3656009 atoms via the RC (LP short 3656009): landed
+ok   ADL5.0b: P2P: l1 long 1405055 vs s1 short 1405055 atoms (s1 thin: 8 USDC): landed
+ok   ADL5.0c: 100 USDC into the market's bad-debt buffer: landed
+ok   ADL5.1.liquidate-s1: mark +8% (bankrupt: loss > 8 USDC; 77 updates): Core Liquidate mode 0 of s1's short: landed
+ok   ADL5.2.long-side-adl: after the liquidation: oi L 3656009 / raw L 5061064, oi S 3656009 / raw S 3656009, mark 108000000 (want oi L < raw L)
+info ADL5.2b.plan: alice q 2641026 vs LP c 3656009: exit case 3
+ok   ADL5.3b: sh sells 1014984 atoms via the RC (LP short -> q − 1): landed
+info ADL5.3b.plan: alice q 2641026 vs LP c 2641025: exit case 5, Core nets the close-all: false
+ok   ADL5.4.split-needed: client plan: exit case 5, j 3, plain close-all not netted by Core (Split needed)
+ok   ADL5.5.rx-at-floor: lpAuth withdraws RX_L to its gate floor 1000001: landed
+ok   ADL5.6.exit-topup-split-trade: alice's one-tx client exit on the ADL'd side (RX_L at its floor): client [Core DepositCollateral 1 atoms into RX_L (receiver short of one more exit after the Split) + RC Split 3 into RX_L + RC Trade reduce-only close-all (exit case 3)] (client case 5, want 5): landed; on-chain exit case 3 qty 2641022; split j 3 (q 2641026, c 2641025); 21560 CU; holder flat, record 0
+ok   ADL5.7.route: client steps topUp+split+trade; alice paid 1 atoms (0.000001 USDC) into RX_L (want topUp+split+trade, 1..10 atoms)
+info ADL5.7b.alice-equity: alice settled equity 1998903197 -> 2028151269 (delta 29248072; capital-only view, pending PnL not counted)
+info ADL5.8.rx: RX_L long raw 5; oi L 1014987 / raw L 1405060, oi S 1014987 / raw S 1014987, mark 108000000
+info ADL5.9.drain: Drain RX_L: event landed=true ec 3 qty 3; RX_L flat
+ok   ADL5.11.rx-flat: RX_L flat after Drain / ClearDeadLeg (want flat)
+ok   ADL5.conservation: SPL 17799000002 == V 17799000002 == C+I+R+F+B 17799000002
+ok   ADL1.0a: alice buys 1 atom via the RC (LP short 1 atom): landed
+ok   ADL1.0b: P2P: l1 long 1 (thin: 5.5 USDC) vs s1 short 1; l2 long 9 vs s2 short 9: landed
+ok   ADL1.0c: 100 USDC into the market's bad-debt buffer: landed
+ok   ADL1.1.liquidate-l1: mark −8% (bankrupt; 83 updates): Core Liquidate mode 0 of l1's long: landed
+ok   ADL1.2.lp-dust: after the liquidation: oi L 9000001 / raw L 9000001, oi S 9000001 / raw S 10000001, mark 92000000; LP short raw 1 close cap 0 (want short side ADL'd, LP cap 0)
+ok   ADL1.3.exit-case1: alice's one-tx client exit: Core ClearDeadLeg of the LP's dust leg (F1) + RC Trade: client [Core ClearDeadLeg (the LP's Core-dust leg, F1) + RC Trade reduce-only close-all (exit case 0)] (client case 1, want 1): landed; on-chain exit case 0 qty 1; 13665 CU; holder flat, record 0
+ok   ADL1.4.route: client steps clearLp+trade (want clearLp+trade)
+ok   ADL1.conservation: SPL 35914500002 == V 35914500002 == C+I+R+F+B 35914500002
+ok   Z.conservation-end: SPL 35914500002 == V 35914500002 == C+I+R+F+B 35914500002
+
+RISK V8 ADL E2E: 24 ok / 0 failed
+BOUND(adl-green1) core   a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26   113664 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/percolator.so
+BOUND(adl-green1) dep    842cdd3f4dfe9a68dcca6f9b20d4f825f1e54edd10e29bd0f5bad066da9d445e    25152 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/oracle_adapter.so
+BOUND(adl-green1) dep    2f7ec17b9e492b56c9c9e6f662f06b6c7aeb2f5777056399cb8e480667d470a9    38256 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/reward_module.so
+BOUND(adl-green1) dep    2281aecb52b3ed9a9c9cc17c613e858842f841943df59327e2dfdcea26006425    28056 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/insurance_module.so
+BOUND(adl-green1) dep    f162fcf65b097ad8638f2a577af419b77f81f16973a45d9f59c0918e7c6d1b33    35472 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/oracle_amm_matcher.so
+BOUND(adl-green1) dep    c80adf988d004466fe70fe39b5159b52f17e16480834c8c910bff810a2a5d8b7    63688 B /Users/khubair/leanmig/companions-v8/e2e/out/build-a653dcf-adl/percolator_vault.so
+BOUND(adl-green1) rc     450063d1db38f0aeba5444d16be4acbf6a8cc3142f9be4a6732f3ccc1d09ec46    89992 B /Users/khubair/leanmig/companions-v8/build/risk_controller.so
+BOUND(adl-green1) test   60e9a6edad0a2b0b64dedc196a8e7812e32fbc50a5f5708b8b79d1de5f65f46c    26202 B /Users/khubair/leanmig/companions-v8/e2e/v8/risk-adl-e2e.ts
+BOUND(adl-green1) client 13facad8bc2ddb57947658df6cc6d3d79cb521348e95f9aaae2b96ccf2b6029b    23189 B /Users/khubair/leanmig/companions-v8/client/risk.ts
+BOUND(adl-green1) client d3074e7b11214f726b9a0b6c7044414aa25a2965222cf83fb21ccff1b417b8e9     9330 B /Users/khubair/leanmig/companions-v8/client/risk-exit.ts
+BOUND(adl-green1) client ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf     5746 B /Users/khubair/leanmig/companions-v8/client/risk-plan.ts
+BOUND(adl-green1) client f791bafb96337bc71a622fb6724b6cf8d32b0609eedbd33e5c4682da7893df6c     2594 B /Users/khubair/leanmig/companions-v8/client/risk-keeper.ts
+[08:24:29 +93s] RISK E2E (adl-green1): GREEN in 93s; evidence /Users/khubair/leanmig/companions-v8/e2e/out/risk-adl-green1; log /Users/khubair/leanmig/companions-v8/e2e/out/run-risk-adl-green1-20261216-082256.log
+rc=0

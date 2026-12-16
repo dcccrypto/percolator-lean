@@ -1,0 +1,350 @@
+Companions/BufferTranche.lean:32:  no-staker release front-ran the first staker's deposit); notices mature after 2*exitDelay + 2*exitWindow and expire; `minJunior`
+Companions/BufferTranche.lean:40:  - any other market: only an amount the creator announced with op 8 `JuniorNotice`, from `2*exitDelay + 2*exitWindow` slots after the
+Companions/BufferTranche.lean:41:    notice until `exitDelay + exitWindow` slots later (then it expires; errors 1084). On top of that:
+Companions/BufferTranche.lean:48:  exitWindow` slots after it and still have its whole ticket window before it can be used (`notice_reaction_window`,
+Companions/BufferTranche.lean:56:  STAKERS are never locked by the market: request, wait `exitDelay`, complete within `exitWindow` or expire
+Companions/BufferTranche.lean:60:  exposed from request to completion (`exitDelay` .. `exitDelay + exitWindow` slots); a Core charge that lands after the completion is
+Companions/BufferTranche.lean:69:  Kept from v2/v3: ticket expiry window + value cap (r1 #1/#2), Init floors, deficit-open refusal (r1 #3), pinned program ids with a
+Companions/BufferTranche.lean:78:  staker's exit is pending, above that staker's cap, ends with the creator: bounded by the gains of one exitDelay + exitWindow).
+Companions/BufferTranche.lean:83:   7 JuniorWithdraw (v4; v6 notice on every non-FINAL market)   8 JuniorNotice (v5; v6 2*exitDelay + 2*exitWindow, expires)
+Companions/BufferTranche.lean:405:/-- A ticket requested at a slot that gives `unlock` may complete only in `[unlock, unlock + window]` (findings #1, #2). -/
+Companions/BufferTranche.lean:406:def ticketLive (unlock window slot : Nat) : Prop := unlock ≤ slot ∧ slot ≤ unlock + window
+Companions/BufferTranche.lean:408:/-- **THEOREM 13 (`ticket_no_standing_option`)**: a ticket requested at slot `r` with delay `D` and window `W` can only be
+Companions/BufferTranche.lean:414:/-- **THEOREM 14 (`ticket_expired`)**: after the window the ticket is dead; a new one needs the full delay again. -/
+Companions/BufferTranche.lean:418:/-- Init floors: a real cushion, a delay, a window a quarter of the delay at most (v4: the junior has no ticket, see op 7). -/
+Companions/BufferTranche.lean:419:def paramsOk (minBps exitDelay window : Nat) : Prop :=
+Companions/BufferTranche.lean:420:  1000 ≤ minBps ∧ minBps ≤ 10000 ∧ 20 ≤ exitDelay ∧ 1 ≤ window ∧ 4 * window ≤ exitDelay
+Companions/BufferTranche.lean:422:/-- **THEOREM 15 (`params_window_inside_delay`)**: under the Init floors a ticket's completion window is at most a quarter of its
+Companions/BufferTranche.lean:423:    delay, so a leaver is exposed for at least 80% of the time between request and the end of the window. -/
+Companions/BufferTranche.lean:569:/-- v6 (council lean-buffertranche-r5 #2): a `JuniorNotice` posted at slot `r` matures at `r + 2*exitDelay + 2*exitWindow`, so a
+Companions/BufferTranche.lean:570:    staker may react at ANY slot of the `exitDelay + exitWindow` slots after the notice and still have its WHOLE ticket window
+Companions/BufferTranche.lean:574:/-- v6: a matured notice is usable only for `exitDelay + exitWindow` slots (then it expires; a new notice waits again). -/
+Companions/BufferTranche.lean:577:/-- **THEOREM 30 (`notice_reaction_window`, v6, council r5 #2)**: a staker who requests an exit `k < exitDelay + exitWindow` slots
+Companions/BufferTranche.lean:578:    after a junior notice posted at `r` has a ticket that is live from `r + k + exitDelay` to `r + k + exitDelay + exitWindow`, and
+Companions/BufferTranche.lean:579:    EVERY slot of that window comes strictly before the notice can be used. (v5 gave only `exitWindow` slots: a request later than
+Companions/BufferTranche.lean:581:theorem notice_reaction_window (r D W k : Nat) (hk : k < D + W) :
+Companions/BufferTranche.lean:586:    `[r + 2*exitDelay + 2*exitWindow, r + 3*exitDelay + 3*exitWindow]`: it neither fires early nor stands open forever. -/
+Companions/BufferTranche.lean:598:    could leave (`notice_reaction_window`). And while a notice is usable, no senior deposit lands at all (1086,
+Companions/BufferTranche.lean:609:    creator cannot pull announced junior between a staker reading it and the deposit landing in the release window. -/
+Companions/BufferTranche.lean:655:def MIN_EXIT_DELAY : UInt64 := 20     -- slots; and 1 <= exitWindow, 4 * exitWindow <= exitDelay
+Companions/BufferTranche.lean:699:  def ticketExpired  : UInt64 := 1080 -- exit ticket past unlock + exitWindow: request again
+Companions/BufferTranche.lean:714:  def releaseWindow  : UInt64 := 1086 -- v6: senior deposit while an announced junior release is usable (retired v3 code reused)
+Companions/BufferTranche.lean:745:  def jUnlock       : UInt64 := 440 -- slot from which that notice may be used (v6: notice + 2*exitDelay + 2*exitWindow; usable up to
+Companions/BufferTranche.lean:746:                                      -- jUnlock + exitDelay + exitWindow, then expired)
+Companions/BufferTranche.lean:749:  def exitWindow    : UInt64 := 456 -- slots a matured ticket stays completable (senior and junior)
+Companions/BufferTranche.lean:784:    CfgOff.jReqSlot + 8 = CfgOff.size ∧ CfgOff.size % 8 == 0 ∧ CfgOff.lastSync + 8 = CfgOff.exitWindow ∧
+Companions/BufferTranche.lean:1058:    (`now <= jUnlock + exitDelay + exitWindow`); else 1084. The cfg fields are read first; only the clock read follows. -/
+Companions/BufferTranche.lean:1063:  let w  ← loadU64 cData CfgOff.exitWindow
+Companions/BufferTranche.lean:1069:    release is usable (`jPending > 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`); else 1086. Otherwise, with no real
+Companions/BufferTranche.lean:1075:  let w  ← loadU64 cData CfgOff.exitWindow
+Companions/BufferTranche.lean:1078:    SolanaM.require (!(now >= ju && now - ju <= d + w)) BErr.releaseWindow
+Companions/BufferTranche.lean:1080:/-- A ticket that matured at `unlock` may complete only up to `unlock + exitWindow` (model `ticketLive`, council r1 #1/#2). -/
+Companions/BufferTranche.lean:1084:  SolanaM.require (now <= (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired
+Companions/BufferTranche.lean:1089:    SolanaM.require ((← getSlot) > (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.exitPending
+Companions/BufferTranche.lean:1398:  let window   ← loadU64 p 48
+Companions/BufferTranche.lean:1401:  SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && window >= 1 &&
+Companions/BufferTranche.lean:1402:    window <= (exitDly >>> 2)) BErr.badParams
+Companions/BufferTranche.lean:1413:    Ix data (56 B): `[0, bump, pad×6, seniorGainBps, juniorMinBps, exitDelay, exitMode, minDeposit, exitWindow]` (u64 each).
+Companions/BufferTranche.lean:1414:    Floors (model `paramsOk`, council r1 #1): `juniorMinBps >= 1000`, `exitDelay >= 20`, `1 <= exitWindow <= exitDelay / 4`;
+Companions/BufferTranche.lean:1456:  let window   ← loadU64 ix.ptr 48
+Companions/BufferTranche.lean:1537:  storeU64 cData CfgOff.exitWindow window
+Companions/BufferTranche.lean:1701:    pending stay with the stayers), and the ticket can only be completed within `exitWindow` slots after it unlocks. An
+Companions/BufferTranche.lean:1933:    notice). `JuniorWithdraw` on a market that is not FINAL can use it from slot `now + 2*exitDelay + 2*exitWindow` (`jUnlock`) to
+Companions/BufferTranche.lean:1934:    `jUnlock + exitDelay + exitWindow`, then it expires (model `noticeUnlock` / `noticeUsable`). So a staker who requests an exit at ANY
+Companions/BufferTranche.lean:1935:    of the `exitDelay + exitWindow` slots after the notice has its whole ticket window before it can be used (`notice_reaction_window`; v5 used
+Companions/BufferTranche.lean:1936:    `now + exitDelay + exitWindow`, which covered only requests within `exitWindow` slots), and the cut cannot wait for a later
+Companions/BufferTranche.lean:1954:  let w ← loadU64 cData CfgOff.exitWindow
+Companions/BufferTranche.lean:1955:  -- v6 (council r5 #2, model `noticeUnlock`): now + 2*exitDelay + 2*exitWindow, so a staker reacting at any of the exitDelay +
+Companions/BufferTranche.lean:1956:  -- exitWindow slots after the notice has its whole ticket window before the notice can be used (`notice_reaction_window`)
+Companions/BufferTrancheVerify.lean:162:    notice exists, and the clock (the `sysGetClock` read that `getSlot` makes from `s`) is inside the notice's use window
+Companions/BufferTrancheVerify.lean:163:    `[jUnlock, jUnlock + exitDelay + exitWindow]` (model `noticeUsable`). -/
+Companions/BufferTrancheVerify.lean:167:    now - s.readU64 (cData + CfgOff.jUnlock) ≤ s.readU64 (cData + CfgOff.exitDelay) + s.readU64 (cData + CfgOff.exitWindow)
+Companions/BufferTrancheVerify.lean:186:  have v4 : w = s.readU64 (cData + CfgOff.exitWindow) := by unfold loadU64 at h4; svm_peel_ext_all h4; cases h4; rfl
+Companions/BufferTrancheVerify.lean:200:    expired (`NoticeOk`: `amount <= jPending`, `jUnlock <= clock <= jUnlock + exitDelay + exitWindow`). This holds with or without real
+Companions/FeedRelay.lean:38:    kept up to `capHold` whole units (Core's cap over the hold window; the exact residual is `fundStep_exact_residual`);
+Companions/FeedRelay.lean:42:    window `[holdDt, maxStaleness]` stays open (`relay_heartbeat_window`). Price-lag trade-off: `gate_hold_price_lag`;
+Companions/FeedRelay.lean:55:  - capHold=0 band (r3 #1): the hold window is `holdDtOf maxStaleness = maxStaleness − max(1, maxStaleness/8)` (was `/2`), and the
+Companions/FeedRelay.lean:57:    `max(1, maxStaleness/8)` slots, which stay open for the heartbeat (`relay_heartbeat_window`). Exact residual: `capHold_zero_no_pay`.
+Companions/FeedRelay.lean:635:    window at THIS crank's price). A crank that drops whole units is either exempt, or the bound had fallen below the carried
+Companions/FeedRelay.lean:648:    step is the tighter limit (`remBudget = 0` or `remBudget < pCap`), or Core cannot pay one unit even over the whole hold window
+Companions/FeedRelay.lean:751:    carry holds at most `bound` whole units (Core's cap over the hold window): `paid ≥ ⌊(c+Σa)/DEN⌋ − bound − dropped`. Drops happen
+Companions/FeedRelay.lean:843:landings that can be left unpaid by the hold window. -/
+Companions/FeedRelay.lean:914:    the hold window cannot prevent (`dt ≥ holdDt`) are at most one per `holdDt` slots. -/
+Companions/FeedRelay.lean:929:    single unit even over the whole hold window (`capHold = 0`: holding would only lag the price; see `capHold_zero_no_pay`).
+Companions/FeedRelay.lean:950:/-- The hold window (fix round 3, council r3 #1): `maxStaleness − max(1, maxStaleness/8)` slots (fix round 2: `maxStaleness / 2`). -/
+Companions/FeedRelay.lean:959:/-- **G2 (`relay_heartbeat_window`)**: with the `InitRelay` bound, `minFundDt ≤ holdDt < maxStaleness`, and the window
+Companions/FeedRelay.lean:962:theorem relay_heartbeat_window (minFundDt maxStal : Nat) (hb : minFundDtOkNat minFundDt maxStal = true) :
+Companions/FeedRelay.lean:1055:    units and over the hold window is non-zero, and either Core's cap cannot pay the new whole units (H1) or the crank would pay nothing
+Companions/FeedRelay.lean:1065:    window (`capHold > 0`, round 7 #5: otherwise waiting buys nothing and the crank keeps the `minFundDt` rule); the heartbeat window
+Companions/FeedRelay.lean:1079:/-- **G9c (`gate_noop_unpayable_lands`, round 7 #5)**: when Core cannot pay a single unit over the whole hold window (`capHold = 0`, the
+Companions/FeedRelay.lean:1123:/-- **B1 (`band_now_held`)**: the r3 band. Wherever Core can pay one unit within the hold window (`DEN ≤ oldP·maxFund·holdDt`) the
+Companions/FeedRelay.lean:1453:    hold window of at least 2 slots, the relay's mark is within `C` of the target after every slot. No half-clamp premise: a dt = 1 crank
+Companions/FeedRelay.lean:1642:    room `≤ C` (one clamp step) and a hold window ≥ 2: the mark is within `C + L` of the RAW source after every slot. `C` is the relay's
+Companions/FeedRelay.lean:1794:    (`capHold`, Core's cap over the hold window) is far below it for any real market. -/
+Companions/FeedRelay.lean:2002:/-- Hold window (fix round 3; runtime mirror of `holdDtNat`): `maxStaleness − max(1, maxStaleness/8)`. -/
+Companions/FeedRelay.lean:2516:  -- fix round 3: the hold window is `holdDtOf maxStaleness = maxStaleness − max(1, maxStaleness/8)` (fix round 2: `/2`; never
+Companions/Launcher.lean:153:    maxStaleness/16` (282..1407 slots for canonical `maxStaleness`): above the hold window, below Core's Op 14 wind-down. The
+Companions/Launcher.lean:179:  - Relay class window (r7 #3): kept at `ms - ms/16` and documented exactly: FeedRelay legitimately refuses cranks for up to
+Companions/Launcher.lean:181:    deviation rule clears that as soon as the gap exceeds 150 slots of catch-up, long before the age window ends.
+Companions/Launcher.lean:196:    FeedRelay fix5 lands one price crank per `ms - ms/8` on a trend at rate == cap, and the age window (`ms - ms/16`, unchanged) never fires;
+Companions/Launcher.lean:241:    window (`holdDt`..`ms - ms/16`) can strip through the state rule before 120 s (the relay class ships off in the RC).
+Companions/Launcher.lean:428:  def lpDripSlots       : UInt64 := 464 -- u64 (v6: LP bucket drip window, slots)
+Companions/Launcher.lean:682:/-- v7: the drip paid from a bucket `x` for `num` slots of a `den`-slot window: nothing for `num = 0`; the whole bucket once it
+Companions/Launcher.lean:737:/-- The drip window hypotheses, checked on chain: `num = min(dt, W) ≤ W = den`, `0 < W ≤ LP_DRIP_MAX < 2³²`. -/
+Companions/Launcher.lean:952:/-- **THEOREM 13 (`plan_drip_full`)**: a full window (`num = den`) pays the whole bucket and nothing stays held. (v7: on chain
+Companions/Launcher.lean:977:/-- **THEOREM 14 (`plan_extends_split4`)**: with every leg deliverable, nothing held and a full drip window, the v6
+Companions/Launcher.lean:1031:    (`relay_heartbeat_window`), so its limit is `maxStaleness - maxStaleness/16`: above `holdDt`, below Core's wind-down
+Companions/Launcher.lean:1032:    (THEOREM 26 `relay_age_window`). -/
+Companions/Launcher.lean:1265:/-- THEOREM 26 (`relay_age_window`, v10 relay class): for a canonical `maxStaleness` (`[CANON_MIN_STALENESS, CANON_MAX_STALENESS]`),
+Companions/Launcher.lean:1266:    the relay limit `ms - ms/16` is above FeedRelay's hold window `holdDtNat ms` (by at least 18 slots of keeper slack, so an
+Companions/Launcher.lean:1269:theorem relay_age_window (ms fdt : Nat) (h1 : 300 ≤ ms) (h2 : ms ≤ 1_500) (hf : 2 * fdt ≤ ms) :
+Companions/Launcher.lean:1424:/-- THEOREM 29 (`band_bounds`, council lean-launcher-r8 #1): a mark inside the band is within 2% of the source price on both sides,
+Companions/Launcher.lean:1433:    canonical `mv ≤ CANON_MAX_MOVE_BPS` = 100) is inside the band (at most 1.0102% < 2% of the source): `Activate` never grants a label
+Companions/Launcher.lean:3120:    transaction. A relay mark held while its source moves is cleared once 2% behind, long before the relay's `ms - ms/16` age window.
+Companions/PositionCustody.lean:48:  window. A programmatic escrow cannot CPI Op 7 (v5): sales are one co-signed transaction (payment + Op 7 last).
+Companions/RiskController.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/RiskController.lean:60:      lands with no deposit when EVERY hypothesis of Companions/RiskControllerCapitalV8.lean `window_path` holds, the band
+Companions/RiskController.lean:141:    loss of L* over a K band of ±σ. What that buys is exactly `CapitalV8.window_path`, and nothing wider: a same-side hand-off
+Companions/RiskController.lean:161:    and the hand-off is outside the window. The user text promises only "inside the risk window" (= all of the above; PROD-022). At σ 20%, im 5%,
+Companions/RiskController.lean:1505:    `CapitalV8.window_path` discharges the drain: Core's settle loss over K (price and funding, PROD-018) is ≤ that loss term
+Companions/RiskControllerCapitalV8.lean:13:  stressed mark. `window_path` derives (i) from the two-sided K band `hb` (at σ = 2000: K within ±20% of its lock value after
+Companions/RiskControllerCapitalV8.lean:16:  r12, rows HF1 / HFC). The user text promises only "inside the risk window" = all of them (PROD-022, spec §2.11 v8e).
+Companions/RiskControllerCapitalV8.lean:21:  the window, an RC-internal capital move gives no same-side exit; only fresh capital or Core's own liquidation machinery does.
+Companions/RiskControllerCapitalV8.lean:115:    at every σ' ≤ σ with the same W, L*, mark and equity: `hlock` of `window_path` at σ' holds with no new check. A RAISE
+Companions/RiskControllerCapitalV8.lean:122:/-! ## The window -/
+Companions/RiskControllerCapitalV8.lean:124:/-- **Window (same-side hand-off into the LP).** At the LP's last gated action its settled equity `E0` met the stress lock on
+Companions/RiskControllerCapitalV8.lean:154:/-- The window in the owner's terms: with `σ = 2000` the stressed mark is ≥ 1.2·p0, so every mark up to a 20% rise (and
+Companions/RiskControllerCapitalV8.lean:293:    holding `a + b` would also take it. Contrapositive: past the window (pooled equity < the pooled requirement), no keeper
+Companions/RiskControllerCapitalV8.lean:346:edge ends the window even if K returns. -/
+Companions/RiskControllerCapitalV8.lean:537:/-- **Window over a path in the band, funding included, under EVERY hypothesis below (closes self-attack r3 OSC; PROD-018 for r4 FUND; PROD-020: the
+Companions/RiskControllerCapitalV8.lean:548:      one condition of the risk window, not all of it.
+Companions/RiskControllerCapitalV8.lean:566:    The RISK WINDOW of the user text (PROD-022, spec §2.11 v8e) is the conjunction of ALL the hypotheses above.
+Companions/RiskControllerCapitalV8.lean:569:    is stated on the real equity) and the hand-off is outside the risk window. No bound on how often that happens is
+Companions/RiskControllerCapitalV8.lean:571:theorem window_path (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
+Companions/RiskControllerCapitalV8.lean:606:/-- **The FUND edge, kernel-checked (non-vacuity of `window_path` with funding).** R9S book on the test market (mark 100 USDC
+Companions/RiskControllerCapitalV8.lean:610:    and alice's hand-off (LP leg 298 at mark 110, her 2 units) is covered by it: every hypothesis of `window_path` holds. -/
+Companions/RiskControllerCapitalV8.lean:613:  window_path 300000000 304000000 298000000 2000000 100000000 110000000 2000 500 1000000 10 0 0 7916000150 1996000150 0
+Companions/RiskControllerCapitalV8.lean:623:  window_path 300000000 304000000 298000000 2000000 100000000 105000000 2000 500 1000000 10 0 0 7916000150 1996000150 0
+ci/axioms-risk.sh:17:         Companions.RiskController.CapitalV8.window_path Companions.RiskController.CapitalV8.Path.path_drain Companions.RiskController.CapitalV8.Path.tv_le_lstar \
+client/btranche-v3.ts:14:export const BT_CFG_SIZE = 480;   // v2 (council lean-buffertranche-r1): + exitWindow, jclaim, jReqSlot
+client/btranche-v3.ts:55:export interface TrParams { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; juniorDelay: bigint; minDeposit: bigint; exitWindow: bigint }
+client/btranche-v3.ts:73:  [a.params.seniorGainBps, a.params.juniorMinBps, a.params.exitDelay, a.params.juniorDelay, a.params.minDeposit, a.params.exitWindow].forEach((v, i) => d.writeBigUInt64LE(v, 8
+client/btranche-v3.ts:127:    exitWindow: u64(b, 456), jclaim: u64(b, 464), jReqSlot: u64(b, 472) };
+client/btranche-v3.ts:207:  if (cfg.juniorMinBps < BT_MIN_JUNIOR_BPS || cfg.exitDelay < BT_MIN_EXIT_DELAY || cfg.juniorDelay < cfg.exitDelay || cfg.exitWindow < 1n || cfg.exitWindow * 4n > cfg.exitDel
+client/btranche.ts:15: * after 2*exitDelay + 2*exitWindow and expires exitDelay + exitWindow later; while it is usable no senior deposit lands (1086);
+client/btranche.ts:27:export const BT_CFG_SIZE = 480;   // v2 (council lean-buffertranche-r1): + exitWindow, jclaim, jReqSlot
+client/btranche.ts:48:  releaseWindow: 1086,
+client/btranche.ts:75:export interface TrParams { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; exitMode: bigint; minDeposit: bigint; exitWindow: bigint }
+client/btranche.ts:97:  [a.params.seniorGainBps, a.params.juniorMinBps, a.params.exitDelay, a.params.exitMode, a.params.minDeposit, a.params.exitWindow].forEach((v, i) => d.writeBigUInt64LE(v, 8 + 8 *
+client/btranche.ts:158: *  2*exitWindow` for `exitDelay + exitWindow` slots, and no senior deposit lands meanwhile (v5: from `now + exitDelay + exitWindow`,
+client/btranche.ts:175:    exitWindow: u64(b, 456), jclaim: u64(b, 464), jReqSlot: u64(b, 472) };
+client/btranche.ts:226:export const releaseUsableAt = (c: { jPending: bigint; jUnlock: bigint; exitDelay: bigint; exitWindow: bigint }, now: bigint) =>
+client/btranche.ts:227:  c.jPending > 0n && c.jUnlock > 0n && now >= c.jUnlock && now <= c.jUnlock + c.exitDelay + c.exitWindow;
+client/btranche.ts:240:    v5?: { version: number; jPending: bigint; jUnlock: bigint; now: bigint; exitDelay?: bigint; exitWindow?: bigint }) {
+client/btranche.ts:243:    const exp = noticeExpiryOf(6, v5.jUnlock, v5.exitDelay ?? 0n, v5.exitWindow ?? 0n);
+client/btranche.ts:281:      cfg.version >= 5 ? { version: cfg.version, jPending: cfg.jPending, jUnlock: cfg.jUnlock, now, exitDelay: cfg.exitDelay, exitWindow: cfg.exitWindow } : undefined),
+client/btranche.ts:300:      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. No market state, open position or oracle can block the completion.`
+client/btranche.ts:303:        : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots.`,
+client/btranche.ts:308:    const D = c.exitDelay, W = c.exitWindow, exp = noticeExpiryOf(6, c.jUnlock, D, W);
+client/btranche.ts:311:      : `No junior release announced. Any release before the market is final needs a public notice: it can be used only from ${2n * D + 2n * W} slots after the notice (so you ca
+client/btranche.ts:315:    : `No junior release announced. A release above the cushion (${c.juniorMinBps} bps of senior value) needs a public notice of ${c.exitDelay + c.exitWindow} slots and a flat m
+client/btranche.ts:370:  if (cfg.juniorMinBps < BT_MIN_JUNIOR_BPS || cfg.exitDelay < BT_MIN_EXIT_DELAY || cfg.exitWindow < 1n || cfg.exitWindow * 4n > cfg.exitDelay) problems.push("params below the v2
+client/custody.ts:217:/** Default sale window: ~60 s of slots. Long enough to co-sign and land, short enough that the seller holds no long free option. */
+client/custody.ts:220: *  150), `maxValueDrop`, the most adverse K movement (mark steps + funding) the buyer accepts during the sale window, in quote
+client/custody.ts:224:export function saleCommit(sn: { snapshot: Buffer; slot: bigint; legs: LegView[] }, o: { maxValueDrop: bigint; maxMarkMove: bigint; deadlineSlot?: bigint; window?: bigint }): Sal
+client/custody.ts:225:  return { snapshot: sn.snapshot, deadlineSlot: o.deadlineSlot ?? sn.slot + (o.window ?? SALE_WINDOW_SLOTS), maxValueDrop: o.maxValueDrop, maxMarkMove: o.maxMarkMove,
+client/custody.ts:230:    destOwnerSigns?: boolean; tokenProgram?: PublicKey; window?: bigint }) {
+client/custody.ts:232:  return transfer(program, h, { ...a, commit: saleCommit(snap, { maxValueDrop: U64_MAX, maxMarkMove: U64_MAX, window: a.window }) });
+client/custody.ts:400:    // during the sale window; after the sale the same authority can still move the price, so a buyer should only buy legs on
+client/feedrelay.ts:30:/** Crank hold window (fix round 3, `holdDtOf`): a crank whose new whole funding units Core's per-update cap cannot pay is held
+client/feedrelay.ts:32: *  The last `max(1, maxStaleness / 8) + 1` slots before Core's Op 14 wind-down are never refused (heartbeat window). The launcher's relay
+client/feedrelay.ts:59: *  "residual"   - holdSlots < G <= maxStaleness: Core would pay on a gap in [G, maxStaleness], but the relay's heartbeat window opens at holdSlots < G
+client/feedrelay.ts:64: *                 that long (its heartbeat window lands every crank by maxStaleness), so it collects nothing here.
+client/feedrelay.ts:88: *  (at most Core's cap over the hold window), `fundCarry % FUND_CARRY_DEN` = the fraction. */
+client/launcher.ts:21: * the label at once; (3) relay class: the age window stays `maxStaleness - maxStaleness/16` (FeedRelay holds a flat mark that long
+client/launcher.ts:26: * above FeedRelay's own hold window), the mark <= CANON_LIVE.maxMark (5e11), resolution headroom (halved step
+client/launcher.ts:91:/** v6 default LP drip window (slots, ~1 h); the cfg value must be in [minLpLockup, 216000]. */
+client/launcher.ts:138:  /** v6: LP bucket drip window in slots; v7: in [8 * minLpLockup, 216000]; default 9000. */
+client/launcher.ts:344: *  (oracleClass 1) `maxStaleness - maxStaleness/16`, above FeedRelay's hold window `maxStaleness - maxStaleness/8` (THEOREM 26). */
+client/risk-exit.ts:21: * it is deliberately weak (PROD-022, lane v8e). It promises a no-deposit close only "inside the pool's risk window". The risk
+client/risk-exit.ts:22: * window is DEFINED in spec §2.11 (v8e) as the conjunction of ALL hypotheses of CapitalV8.window_path (hlock, hb, hp, hwL, hwS,
+client/risk-exit.ts:31: * So a holder cannot verify the window in advance, and the text gives no numbers. Past it a hand-off can be refused 107 / 108;
+client/risk-exit.ts:53:/** The exit promise in user terms (PROD-022: minimal; the exact statement is spec §2.11 v8e, CapitalV8.window_path with every
+client/risk-exit.ts:54: *  hypothesis). Two route facts outside window_path are stated so the text stays true: the holder's own solvency (Core settles
+client/risk-exit.ts:57:  "While the pool is inside its risk window and your own position is solvent, you can close your whole position with no " +
+client/risk-exit.ts:59:  "top-up, sized on-chain, from your own wallet. Outside the window, for example in extreme moves, you may have to wait, " +
+client/risk.ts:25: *  PROD-016). σ sets the band of CapitalV8.window_path's hb / hp; the exit promise is the whole of window_path's hypotheses
+docs/btranche-design.md:66:- **Stakers** keep the v2 tickets that the councils accepted: request, `exitDelay`, complete within `exitWindow` or expire
+docs/btranche-design.md:102:- Exits complete only inside a window that a sweep opens after charging (or proving zero) every bankrupt leg of the market.
+docs/btranche-design.md:139:  pins (r1 #4 / r2 #5), junior deposit fills the deficit (r2 #2), claim-share cap (r2 #6), expiry window (r1 #2).
+docs/btranche-design.md:170:  `exitDelay + exitWindow` slots earlier (1084). A staker who requests when the notice appears is out before the cut
+docs/btranche-design.md:178:A staker's shares are exposed exactly from request to completion (`exitDelay` .. `exitDelay + exitWindow` slots): losses charged in
+docs/btranche-design.md:179:that window are shared pro rata after the junior is gone, a charge after completion is not theirs. That is Toly's IM kind-1 delayed
+docs/btranche-design.md:180:exit (IM:615-645, 777-779, 786-833) one level up. A bounded window that makes the excess exact for stayers and leavers is the exit
+docs/btranche-design.md:221:  can lower what a depositor counted on. A new notice can lower it, but it needs `2*exitDelay + 2*exitWindow` slots to mature, and
+docs/btranche-design.md:223:- Release window (added after an independent attacker read of v6, F1): with no staker and a matured notice, the creator could still
+docs/btranche-design.md:226:  is usable (`jPending > 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`) no senior deposit lands (1086,
+docs/btranche-design.md:227:  `requireNoLiveRelease`, model `no_deposit_while_usable`). Outside that window a release cannot land at all. The creator can
+docs/btranche-design.md:228:  close the window early with notice 0 or by using it.
+docs/btranche-design.md:232:Cost: with no staker, the creator now waits `2*exitDelay + 2*exitWindow` slots to leave a market that is not final, and deposits
+docs/btranche-design.md:233:pause for at most `exitDelay + exitWindow` slots per notice. FINAL stays instant.
+docs/btranche-design.md:235:### 7.2 The notice gives every staker exitDelay + exitWindow slots to react (r5 #2)
+docs/btranche-design.md:238:has its whole ticket window `[r + k + D, r + k + D + W]` before `jUnlock` (`notice_reaction_window`; `2D + W` would have left the
+docs/btranche-design.md:245:numbers (junior, junior kept, exit delay/window, notice windows or the announced release with its slots, the residual with the +1
+docs/btranche-design.md:250:release window and `stakerDeposit` refuses it. Tests: `e2e/btranche-client-unit.ts` (offline) and findings5 r5-3 (on chain: an old quote is
+docs/btranche-design.md:262:keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exitWindow`. DepositSenior: `requireNoLiveRelease`
+docs/btranche-design.md:264:`jUnlock > 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`. DepositSenior: `ix.len >= 25`, `minJunior` always checked.
+e2e/btranche-client-unit.ts:5: * market, 2*exitDelay + exitWindow, expiry). Run: $TSX e2e/btranche-client-unit.ts   (exit 0 = all rows ok)
+e2e/btranche-client-unit.ts:19:    exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n } as any;
+e2e/btranche-client-unit.ts:35:  check("u4.expired-notice-shown", q.disclosure.some((l) => l.includes("EXPIRED")), "a notice past jUnlock + exitDelay + exitWindow is shown as expired"); }
+e2e/btranche-client-unit.ts:37:  check("u5.no-notice-terms", q.disclosure.some((l) => l.includes(`from ${2n * D + 2n * W} slots after the notice`) && l.includes(`any of the ${D + W} slots after it`)),
+e2e/btranche-client-unit.ts:46:{ const v6 = (o: { jPending: bigint; jUnlock: bigint; now: bigint }) => ({ version: 6, exitDelay: D, exitWindow: W, ...o });
+e2e/btranche-client-unit.ts:66:  check("u12.release-window-blocks-deposit", qIn.depositsBlocked && thrown(() => stakerDeposit(env, qIn, a0)) && qIn.disclosure.some((l) => l.includes("deposits are refu
+e2e/btranche-client-unit.ts:68:    `in window: blocked ${qIn.depositsBlocked}; before maturity: ${qBefore.depositsBlocked}; after expiry (1000 + 50): ${qAfter.depositsBlocked}`); }
+e2e/btranche-e2e.ts:53:const ABI = Number(process.env.BT_ABI ?? 6), V5 = ABI >= 5, V6 = ABI >= 6;   // v6: every non-final junior release needs a matured notice (2*exitDelay + 2*exitWindow), minJunior
+e2e/btranche-e2e.ts:161:  const PARAMS = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, exitMode: 0n, minDeposit: 1_000_000n, exitWindow: 10n };
+e2e/btranche-e2e.ts:197:  // v2 floors (council r1 #1): no 0 cushion, no 0 delay, a window <= delay/4; v4: exitMode only 0 (live) or 1 (strict)
+e2e/btranche-e2e.ts:203:    ["B0.floor-exit-delay-19", { ...PARAMS, exitDelay: 19n, exitWindow: 4n }, "exitDelay 19 < floor 20"],
+e2e/btranche-e2e.ts:204:    ["B0.floor-window-0", { ...PARAMS, exitWindow: 0n }, "exitWindow 0"],
+e2e/btranche-e2e.ts:205:    ["B0.floor-window-wide", { ...PARAMS, exitWindow: 11n }, "exitWindow 11 > exitDelay 40 / 4"],
+e2e/btranche-e2e.ts:226:    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 40n && c.exitMode === 0n && c.exitWindow === 10n && c.version === (V6 ? 6 : V5 ? 5 : 4) && c.sv 
+e2e/btranche-e2e.ts:227:    `tranche ${env.cfg.toBase58().slice(0, 8)}… v${c.version} pinned: market, IM pool, creator ${c.juniorOwner.toBase58().slice(0, 8)}… (= launcher record creator), staging, IM
+e2e/btranche-e2e.ts:376:  // ---------------- X: exit tickets (v2: settled at request, value snapshot, expiry window)
+e2e/btranche-e2e.ts:390:  await waitSlot(ra1.unlock + PARAMS.exitWindow + 2n);
+e2e/btranche-e2e.ts:392:    `ticket matured at slot ${ra1.unlock} and was held past the ${PARAMS.exitWindow}-slot window (now ${await slotNow()})`);
+e2e/btranche-e2e.ts:444:  if (V5) { // council r4-5: a release on a flat market with stakers in needs a notice that matures after one full staker exit window
+e2e/btranche-e2e.ts:450:    const wait = V6 ? 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow : PARAMS.exitDelay + PARAMS.exitWindow;
+e2e/btranche-e2e.ts:452:      `JuniorNotice ${U(jv1)}: usable from slot ${c.jUnlock} (= notice ~${s0} + ${V6 ? "2*" : ""}exitDelay ${PARAMS.exitDelay} + ${V6 ? "2*" : ""}exitWindow ${PARAMS.exitWindow
+e2e/btranche-findings-e2e.ts:72:  exitWindow: ABI === 1 ? 0n : u64(b, 456), jclaim: ABI === 1 ? 0n : u64(b, 464) });
+e2e/btranche-findings-e2e.ts:74:type P2 = { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; juniorDelay: bigint; minDeposit: bigint; exitWindow: bigint };
+e2e/btranche-findings-e2e.ts:90:const PARAMS: P2 = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, juniorDelay: 48n, minDeposit: 1_000_000n, exitWindow: 10n };
+e2e/btranche-findings-e2e.ts:183:    await waitSlot(unlock + PARAMS.exitWindow + 2n);   // matured and held past any completion window
+e2e/btranche-findings-e2e.ts:215:    await waitSlot(unlock + PARAMS.exitWindow + 2n);
+e2e/btranche-findings2-e2e.ts:87:  exitWindow: ABI === 1 ? 0n : u64(b, 456), jclaim: ABI === 1 ? 0n : u64(b, 464) });
+e2e/btranche-findings2-e2e.ts:89:type P2 = { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; juniorDelay: bigint; minDeposit: bigint; exitWindow: bigint };
+e2e/btranche-findings2-e2e.ts:105:const PARAMS: P2 = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, juniorDelay: 48n, minDeposit: 1_000_000n, exitWindow: 10n };
+e2e/btranche-findings2-e2e.ts:239:  //    the creator completes inside the window, before the charge. Seniors must lose 0 from a shortfall smaller than the junior.
+e2e/btranche-findings3-e2e.ts:90:  exitWindow: ABI === 1 ? 0n : u64(b, 456), jclaim: ABI === 1 ? 0n : u64(b, 464) });
+e2e/btranche-findings3-e2e.ts:92:type Params = { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; exitMode: bigint; minDeposit: bigint; exitWindow: bigint };
+e2e/btranche-findings3-e2e.ts:93:const PARAMS: Params = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, exitMode: 0n, minDeposit: 1_000_000n, exitWindow: 10n };
+e2e/btranche-findings3-e2e.ts:216:  if (r0.pending > 0n && (await slotNow()) + 2n <= r0.unlock + PARAMS.exitWindow) { await waitSlot(r0.unlock); const c = await completeNow(w, who); if (c.done === nul
+e2e/btranche-findings3-e2e.ts:241:      if (pre === null) await waitSlot(cfgOf(await acct(w.env.cfg)).jUnlock + (ABI === 1 ? 2n : PARAMS.exitWindow + 2n)); }   // matured and held
+e2e/btranche-findings3-e2e.ts:260:    await waitSlot(unlock + PARAMS.exitWindow + 2n);
+e2e/btranche-findings4-e2e.ts:6: *             matured notice; notices mature after 2*exitDelay + 2*exitWindow)
+e2e/btranche-findings4-e2e.ts:13: *  r4-5: flat market with stakers: an instant cut to the cushion is refused (1084) until a JuniorNotice of exitDelay + exitWindow
+e2e/btranche-findings4-e2e.ts:83:  exitWindow: ABI === 1 ? 0n : u64(b, 456), jclaim: ABI === 1 ? 0n : u64(b, 464) });
+e2e/btranche-findings4-e2e.ts:85:type Params = { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; exitMode: bigint; minDeposit: bigint; exitWindow: bigint };
+e2e/btranche-findings4-e2e.ts:86:const PARAMS: Params = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, exitMode: 0n, minDeposit: 1_000_000n, exitWindow: 10n };
+e2e/btranche-findings4-e2e.ts:204:  if (r0.pending > 0n && (await slotNow()) + 2n <= r0.unlock + PARAMS.exitWindow) { await waitSlot(r0.unlock); const c = await completeNow(w, who); if (c.done === nul
+e2e/btranche-findings4-e2e.ts:232:const NOTICE_WAIT = V6 ? 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow : PARAMS.exitDelay + PARAMS.exitWindow;
+e2e/btranche-findings4-e2e.ts:254:        const later = o.done === null ? null : (await waitSlot(recOf(await acct(ws.recA.kp.publicKey)).unlock + PARAMS.exitWindow / 2n), (await completeNow(ws, "alice
+e2e/btranche-findings4-e2e.ts:255:        blocked.push(`strict try ${k + 1}: request ${show(o.req)}, complete at unlock ${show(o.done)}, mid-window ${show(later)}`);
+e2e/btranche-findings4-e2e.ts:257:        await waitSlot(recOf(await acct(ws.recA.kp.publicKey)).unlock + PARAMS.exitWindow + 2n);   // let the ticket expire, then request again
+e2e/btranche-findings4-e2e.ts:298:      `JuniorNotice 10: ${show(n)}; jPending ${U(c1.jPending)}, usable from slot ${c1.jUnlock} (notice at ~${nSlot} + ${V6 ? "2*" : ""}exitDelay ${PARAMS.exitDelay} +
+e2e/btranche-findings5-e2e.ts:8: *        junior leaves, after a notice that matures after 2*exitDelay + 2*exitWindow), the deposit lands and the charge hits only the
+e2e/btranche-findings5-e2e.ts:11: *  r5-2: a staker who requests k > exitWindow slots after a notice is out before it can be used; a matured notice expires.
+e2e/btranche-findings5-e2e.ts:79:  exitWindow: ABI === 1 ? 0n : u64(b, 456), jclaim: ABI === 1 ? 0n : u64(b, 464) });
+e2e/btranche-findings5-e2e.ts:81:type Params = { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; exitMode: bigint; minDeposit: bigint; exitWindow: bigint };
+e2e/btranche-findings5-e2e.ts:82:const PARAMS: Params = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, exitMode: 0n, minDeposit: 1_000_000n, exitWindow: 10n };
+e2e/btranche-findings5-e2e.ts:200:  if (r0.pending > 0n && (await slotNow()) + 2n <= r0.unlock + PARAMS.exitWindow) { await waitSlot(r0.unlock); const c = await completeNow(w, who); if (c.done === nul
+e2e/btranche-findings5-e2e.ts:228:const NOTICE_WAIT = V6 ? 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow : PARAMS.exitDelay + PARAMS.exitWindow;
+e2e/btranche-findings5-e2e.ts:282:    check("r5-1.no-deposit-in-release-window", dW === BERR.releaseWindow && (q2.problems.length > 0 || q2.depositsBlocked),
+e2e/btranche-findings5-e2e.ts:283:      `matured notice 20, no real staker, OPEN (dust leg): Bob's deposit while the release is usable: ${show(dW)} (want ${BERR.releaseWindow}); client quote depositsB
+e2e/btranche-findings5-e2e.ts:304:  // ================= r5-2: a notice gives every staker exitDelay + exitWindow slots to react, and expires
+e2e/btranche-findings5-e2e.ts:309:    const k = PARAMS.exitWindow + 10n;                         // later than exitWindow, sooner than exitDelay + exitWindow
+e2e/btranche-findings5-e2e.ts:315:    const v5Mature = nSlot + PARAMS.exitDelay + PARAMS.exitWindow;
+e2e/btranche-findings5-e2e.ts:320:    check("r5-2.late-request-out-first", g === GATE.flat && c0.jUnlock - nSlot === 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow && req === null && reqSlot - nSlot >
+e2e/btranche-findings5-e2e.ts:321:      `notice 6 at ${nSlot} (usable from ${c0.jUnlock} = +${c0.jUnlock - nSlot}, want +2*exitDelay+2*exitWindow = ${2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow}); 
+e2e/btranche-findings5-e2e.ts:322:    // the notice is usable inside its window, then expires
+e2e/btranche-findings5-e2e.ts:325:    const exp = noticeExpiryOf(6, c0.jUnlock, PARAMS.exitDelay, PARAMS.exitWindow);
+e2e/btranche-findings5-e2e.ts:329:      `inside the window (from ${c0.jUnlock}): JuniorWithdraw 2: ${show(u.done)}; after slot ${exp} (= jUnlock + exitDelay + exitWindow), the 4 left on the notice (jP
+e2e/btranche-findings5-e2e.ts:337:    const nums = [`Creator first-loss junior: ${U(c.jv)}`, `stays after announced releases: ${U(juniorKept(c.jv, c.jPending))}`, `wait ${PARAMS.exitDelay} slots, comp
+e2e/btranche-findings5-e2e.ts:338:      `from ${2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow} slots after the notice`, `any of the ${PARAMS.exitDelay + PARAMS.exitWindow} slots after it`];
+e2e/btranche-findings5-e2e.ts:348:    const line = `Announced junior release: ${U(c2.jPending)}, usable only from slot ${c2.jUnlock} to slot ${noticeExpiryOf(6, c2.jUnlock, PARAMS.exitDelay, PARAMS.ex
+e2e/btranche-findings6-e2e.ts:73:  exitWindow: ABI === 1 ? 0n : u64(b, 456), jclaim: ABI === 1 ? 0n : u64(b, 464) });
+e2e/btranche-findings6-e2e.ts:75:type Params = { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; exitMode: bigint; minDeposit: bigint; exitWindow: bigint };
+e2e/btranche-findings6-e2e.ts:76:const PARAMS: Params = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, exitMode: 0n, minDeposit: 1_000_000n, exitWindow: 10n };
+e2e/btranche-findings6-e2e.ts:194:  if (r0.pending > 0n && (await slotNow()) + 2n <= r0.unlock + PARAMS.exitWindow) { await waitSlot(r0.unlock); const c = await completeNow(w, who); if (c.done === nul
+e2e/btranche-findings6-e2e.ts:222:const NOTICE_WAIT = V6 ? 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow : PARAMS.exitDelay + PARAMS.exitWindow;
+e2e/btranche-findings7-e2e.ts:75:  exitWindow: ABI === 1 ? 0n : u64(b, 456), jclaim: ABI === 1 ? 0n : u64(b, 464) });
+e2e/btranche-findings7-e2e.ts:77:type Params = { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; exitMode: bigint; minDeposit: bigint; exitWindow: bigint };
+e2e/btranche-findings7-e2e.ts:78:const PARAMS: Params = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, exitMode: 0n, minDeposit: 1_000_000n, exitWindow: 10n };
+e2e/btranche-findings7-e2e.ts:196:  if (r0.pending > 0n && (await slotNow()) + 2n <= r0.unlock + PARAMS.exitWindow) { await waitSlot(r0.unlock); const c = await completeNow(w, who); if (c.done === nul
+e2e/btranche-findings7-e2e.ts:224:const NOTICE_WAIT = V6 ? 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow : PARAMS.exitDelay + PARAMS.exitWindow;
+e2e/btranche-findings8-e2e.ts:87:  exitWindow: ABI === 1 ? 0n : u64(b, 456), jclaim: ABI === 1 ? 0n : u64(b, 464) });
+e2e/btranche-findings8-e2e.ts:89:type Params = { seniorGainBps: bigint; juniorMinBps: bigint; exitDelay: bigint; exitMode: bigint; minDeposit: bigint; exitWindow: bigint };
+e2e/btranche-findings8-e2e.ts:90:const PARAMS: Params = { seniorGainBps: 8000n, juniorMinBps: 2000n, exitDelay: 40n, exitMode: 0n, minDeposit: 1_000_000n, exitWindow: 10n };
+e2e/btranche-findings8-e2e.ts:208:  if (r0.pending > 0n && (await slotNow()) + 2n <= r0.unlock + PARAMS.exitWindow) { await waitSlot(r0.unlock); const c = await completeNow(w, who); if (c.done === nul
+e2e/btranche-findings8-e2e.ts:236:const NOTICE_WAIT = V6 ? 2n * PARAMS.exitDelay + 2n * PARAMS.exitWindow : PARAMS.exitDelay + PARAMS.exitWindow;
+e2e/check-mutants-r10.py:37:# reviewed ELF 1aebb524 (which passed P0 in fix9) fails P0 in the same batch window (run lf14-f4-envcheck-rev).
+e2e/feedrelay-e2e.ts:815:  // the old hold window (30 slots) is 0, so e7b17f4c switched the hold and the carry off and a payer cranking every slot zeroed funding
+e2e/feedrelay-e2e.ts:837:  // once per `need <= pCap` slots; every landed gap stays below maxStaleness (the keeper window is never closed) and the funding is the formula.
+e2e/feedrelay-e2e.ts:866:  // so a keeper that cranks once per window keeps the market alive past several maxStaleness periods (zero-funding heartbeat: price unchanged, nothing due).
+e2e/feedrelay-longrun-e2e.ts:21: * whole units are owed inside the band (`zero-pay-landings`, G12); funding is conserved SIGNED (premium sign flips). New scenarios E1-E7 (alpha
+e2e/feedrelay-longrun-e2e.ts:270:    // near dt 720, before HOLD_UNITS or holdDt 1313; a -5 bp/h drift keeps the source inside the band (no tracking exemption) but moves the mark
+e2e/feedrelay-longrun-e2e.ts:414:      // G12 (round 7): inside the band (before holdDt, source within one reserved step, next slot fits, < 256 units, capHold > 0) no landing pays 0 while whole units 
+e2e/launcher-relay-e2e.fr3.ts:304:    // window maxStaleness - maxStaleness/8 (an honest relay may refuse cranks that long), below Core's Op 14 wind-down
+e2e/launcher-relay-e2e.fr3.ts:350:  // before the relay-class age window (maxStaleness - maxStaleness/16, 563 slots at ms 600; THEOREM 26) runs out.
+e2e/launcher-relay-e2e.fr3.ts:373:        `halted relay, mark ${mD.markPrice} (age ${ageD} <= 150, inside the relay window), source +10% (110000000): stranger Op 9 extended ${codeOf(e1)} -> verified $
+e2e/launcher-relay-e2e.fr3.ts:380:    // RD2: halted relay at maxMoveBps 5 (r7 bound 3% of the mark), source +2.5% (outside the band); RU1 (r9): +1.5% (inside the band) strips
+e2e/launcher-relay-e2e.fr3.ts:394:    // until the relay age window ran out); a plain gap under 120 s keeps it (no flapping on 66 s Pyth gaps); identity is still pinned.
+e2e/launcher-relay-e2e.fr4.ts:322:    // window maxStaleness - maxStaleness/8 (an honest relay may refuse cranks that long), below Core's Op 14 wind-down
+e2e/launcher-relay-e2e.fr4.ts:368:  // before the relay-class age window (maxStaleness - maxStaleness/16, 563 slots at ms 600; THEOREM 26) runs out.
+e2e/launcher-relay-e2e.fr4.ts:411:        `halted relay, mark ${mD.markPrice} (age ${ageD} <= 150, inside the relay window), source +10% (110000000): stranger Op 9 extended ${codeOf(e1)} -> verified $
+e2e/launcher-relay-e2e.fr4.ts:418:    // RD2: halted relay at maxMoveBps 5 (r7 bound 3% of the mark), source +2.5% (outside the band); RU1 (r9): +1.5% (inside the band) strips
+e2e/launcher-relay-e2e.fr4.ts:432:    // until the relay age window ran out); a plain gap under 120 s keeps it (no flapping on 66 s Pyth gaps); identity is still pinned.
+e2e/launcher-relay-e2e.fr4.ts:468:    // while the mark trails the source. RT0: +1.5% (inside the band) keeps the label; RT1: +6% (outside it) is cleared by a stranger.
+e2e/risk-exits-e2e.ts:905:  // ============ WN: the exact V7-R1 window. Same book as T2, but LP_S is cut so that, after +25%, the two books together are 1 USDC
+e2e/risk-exits-e2e.ts:921:    check("WN3.window", short === U, `mark +25% in ${pushes} updates: settled LP_L ${fx(b.L.eq)} + LP_S ${fx(b.S.eq)} = ${fx(b.L.eq + b.S.eq)} vs no-pad rules ${fx(b.L.req0)}
+e2e/risk-exits-e2e.ts:922:    await runExit("WN4.cured-exit-still-refused", B, al, "alice's own-side exit WITH the client's cure (it moves LP_S's whole no-pad surplus): inside the window", { want: "ow
+e2e/run-btranche-red-v6.sh:12:notice1x:f5:r5-2:r5-2.late-request-out-first nonoticeexp:f5:r5-2:r5-2.notice-expires len17:f5:r5-1:r5-1.legacy-17b-refused depwindow:f5:r5-1:r5-1.no-deposit-in-release-wi
+e2e/v8/risk-fund-e2e.ts:5: * The promise under test (CapitalV8.window_path hb + hp; owner decisions PROD-018 / PROD-020, TWO-SIDED): while, since the last
+e2e/v8/risk-fund-e2e.ts:9: * either way ends the promise (FUND22, lane v8d); FUND23 is the control just inside.
+e2e/v8/risk-fund-e2e.ts:208:  // ============ FUND (PROD-018): the funding-inclusive window edge on the R9S book
+e2e/v8/risk-fund-e2e.ts:253:  // ============ FUND22 / FUND23 (lane v8d, owner decision PROD-020: the window is TWO-SIDED on K). Council r11 veto (Attacker A3,
+e2e/v8/risk-fund-e2e.ts:255:  // there (covered, ungated: no lock check, the window does not restart), then K comes back up to the top of the band. The units
+e2e/v8/risk-fund-e2e.ts:256:  // handed in at the trough ride more than the 2σ the lock covers. The promise does NOT cover this path: K left [p0 − 20%, p0 + 20%].
+e2e/v8/risk-fund-e2e.ts:261:  //   4. price-only updates to the mark p0 + 19.9% (K +19.9%: inside the band on the top side).
+e2e/v8/risk-fund-e2e.ts:263:  //   FUND22 (n1 115: trough K −23%, OUTSIDE the window; the promise is not claimed): refused 107 (model: Risk S1b, Attacker path2).
+e2e/v8/risk-fund-e2e.ts:264:  //   FUND23 (n1 99: trough K −19.8%, just INSIDE; same steps 2-5): lands with no deposit (CapitalV8.window_path).
+e2e/v8/risk-fund-e2e.ts:293:    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)}: LP settled ${fx(x.lm.l
+e2e/v8/risk-fund-e2e.ts:298:      `${o.n1} updates, mark flat ${x.mark}, longs pay ${fx(f1)} per unit to shorts (the LP's side): K at the trough = p0 − ${Number(troughBps) / 100}% (${outside ? "BELOW 
+e2e/v8/risk-fund-e2e.ts:307:    check(`${tag}6.k-end`, kEndOk, `${o.n1} funding updates back (shorts pay ${fx(f2)}; Σ funding since the lock ${fx(f2 - f1)}), then ${n2} price updates: mark ${x.mark} (
+e2e/v8/risk-fund-e2e.ts:311:    if (o.want === "land") await runExit(`${tag}7.alice-exit`, B, al, `alice's one-tx client exit at mark +19.9% after a trough INSIDE the window (−${Number(troughBps) / 10
+e2e/v8/risk-fund-e2e.ts:312:    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit at mark +19.9% after a trough OUTSIDE the window (−${Number(troughBps) / 100}%; 
+e2e/v8/risk-fund-e2e.ts:320:  // ABOVE the stressed mark p0 + 20% while funding paid by longs holds K inside the band: Core charges each hand-off fee at the current
+e2e/v8/risk-fund-e2e.ts:321:  // mark from LP capital and a covered hand-off runs no lock check, so window_path's hfees fails (by USDC, not atoms). hb (K within
+e2e/v8/risk-fund-e2e.ts:323:  // "inside its risk window" = ALL window_path hypotheses; hfees fails on HF1, so HF1 is NOT claimed (refused 107/108 recorded).
+e2e/v8/risk-fund-e2e.ts:365:    check(`${tag}6.window`, x.mark === pS && k === up && inBand && kMin >= -up && kMax <= up, `${n} updates total; after EVERY one K - p0 in [${kMin}, ${kMax}] within ±${up
+e2e/v8/risk-fund-e2e.ts:370:    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit with hb + hp holding but hfees FALSE (mallory's hand-off fee at +40% > the lock'
+e2e/v8/risk-fund-e2e.ts:419:    check("SD.6b.sigma-unchanged", x.c.padBps === 2000n, `padBps ${x.c.padBps} after SD.4-6 (want 2000: the window's σ is still the lock's)`);
+e2e/v8/risk-fund-e2e.ts:426:    check("SD.8.refusal-outside-window", !refused || x.mark > top,
+e2e/v8/risk-fund-e2e.ts:427:      `alice ${refused ? "refused " + r?.a.code : "landed"} at mark ${x.mark}; the stored σ ${sig} puts the band top at ${top}: ${x.mark > top ? "the mark is above it (hp f
+e2e/v8/risk-fund-e2e.ts:437:    await expectLand("SDC.7.raise-covered-lands", [await sdIx(B, 3000n, true)], [riskAuth], "σ raise 2000 -> 3000 with [lp, rxL, rxS] and the LP covering σ 3000 (a lock che
+e2e/v8/risk-main-v8.ts:125:  { const t = await mkInit(MKT2, dials({ padBps: 1999n })); await expectFail("I0.pad-below-20pct", t.ixs, t.signers, RERR.badParams, "σ 1999 bps < PAD_MIN 2000: the no-gift 
+e2e/v8/risk-main-v8.ts:237:    await expectFail("D2.pad-below-20pct", [sp(1999n)], [riskAuth], RERR.badParams, "SetDials σ 1999 bps < PAD_MIN 2000 (PROD-016: the no-gift window stays >= 20%)"); }
+e2e/v8/risk-v8-e2e.ts:12: *   R9X   the same at −9% (inside the guaranteed 9.51% window at pad 1000) and the documented bounds: −12% at pad 1000 and −6% at
+e2e/v8/risk-v8-e2e.ts:363:  // v8b (PROD-016): the long-side window edge (LP long, holders long, mark falls) at σ 20%: d* ≈ 22.55% (bo) for this book
+e2e/v8/risk-v8-e2e.ts:368:  // ============ R9S (council r10c #6): the binding short-side window edge (LP short, holders short, mark RISES) on the shipped ELF.
+e2e/v8/risk-v8-e2e.ts:399:  // ============ OSC (self-attack r3, ROOTCAUSE.md): a two-way path inside the band. The outsider leaves the LP a naked short 95,
+e2e/v8/risk-v8-e2e.ts:402:  // with no deposit: v8b-1 (loss on W) refused her 107 at ±8%; the loss leg L* covers the whole ±σ band (`window_path`).
+e2e/v8/sa3-attack-e2e.ts:3: *   OSC    A1/A3/PROP: the LP lock's "20% adverse move" window under a two-leg path that stays within ±8% of the lock mark.
+e2e/v8/sa4-attack-e2e.ts:7: *         never leaves +20% of the lock mark; a same-side hand-off is then refused 107 (the "20% window" of PAD_MIN's docstring).
+e2e/v8/sa4-attack-e2e.ts:201:  // ============ FUND (A3 / PROP): funding inside the band
+e2e/v8/sa5-attack-e2e.ts:4: * Question: the promise text (client/risk-exit.ts EXIT_WINDOW_TEXT, goal PROD-018) anchors the window at "the last open through the
+e2e/v8/sa5-attack-e2e.ts:7: * window the text promises (anchored at them) is not backed?
+e2e/v8/sa5-attack-e2e.ts:262:    info("RANCH.8.window", `since the anchor (drain/withdrawal at mark ${pA}): mark +${Number(((x.mark - pA) * 10_000n) / pA) / 100}%, price+funding (K) +${Number(((sS2 + 
+e2e/v8/sa5-attack-e2e.ts:264:    const r = await runExit("RANCH.9.alice-exit", B, al, "alice's one-tx client exit inside the window anchored at the last drain / LP withdrawal", { refusedWith: [107] })
+e2e/v8/sa5-attack-e2e.ts:266:    info("RANCH.9c", `alice exit ${r?.a.landed ? "LANDED (text holds here)" : "refused " + r?.a.code + " (text's re-anchored window not backed)"}`);
+earn-tranche/e2e/run-r4-mutants.sh:5:MUTS=${@:-noimpaired inclass nowindow cancelqueued strangerpays strangerlow fullqueue claimprice nosynccancel badwaterfall stub}
+earn-tranche/make-variants.sh:17:#  nowindow     = LaunchBatch at any slot (r4 #4): r4 G1b.launch-outside-window-refused-1107 RED
+earn-tranche/make-variants.sh:42:variant('NoGate', [("    SolanaM.require ((← checkedAdd64 slot lockup) < (← loadU64 cData CfgOff.batchUnlock)) TErr.depositWindow\n", "    let _ := lockup -- (mutant: 
+earn-tranche/make-variants.sh:47:variant('NoWindow', [("  SolanaM.require (every > 0 && slot % every < (← loadU64 cData CfgOff.launchWindow)) TErr.launchWindow\n", "  let _ := every -- (mutant: launch
+earn-tranche/make-variants.sh:55:for v in ${@:-Stub NoCover NoDelay BadWaterfall NoImpaired FullBump NoGate ExactSupply NoPins NoEligible InClass NoWindow CancelQueued StrangerPays StrangerLow FullQue
+make-variants-btranche-v2.sh:21:variant('BtNoExpiry', [("  SolanaM.require (now <= (← checkedAdd64 unlock (← loadU64 cData CfgOff.exitWindow))) BErr.ticketExpired\n","  -- (mutant: no expiry)\n")])
+make-variants-btranche-v2.sh:25:variant('BtNoFloors', [("""  SolanaM.require (minBps >= MIN_JUNIOR_BPS && exitDly >= MIN_EXIT_DELAY && jDly >= exitDly && window >= 1 &&
+make-variants-btranche-v2.sh:26:    window <= (exitDly >>> 2)) BErr.badParams
+make-variants-btranche-v6.sh:7:#  Bt6DepWindow (deposits land while an announced release is usable) -> f5 r5-1.no-deposit-in-release-window.
+make-variants-btranche-v6.sh:46:variant('Bt6DepWindow', [("  SolanaM.require (jkeep >= (← loadU64 ix.ptr 17)) BErr.juniorBelowMin\n  requireNoLiveRelease cData\n","  SolanaM.require (jkeep >= (← loadU
+make-variants-btranche-v6.sh:62:ALL="Bt6NoLock Bt6NoLegs Bt6WdFinal Bt6NoCushion Bt6InitStrict Bt6StrictGate Bt6NoNotice Bt6FreeNoNotice Bt6Notice1x Bt6NoNoticeExp Bt6Len17 Bt6DepWindow Bt6NoFree Bt6N
+make-variants-feedrelay.sh:32:#   holdhalf  = hold window back to maxStaleness/2 (the reviewed e7b17f4c): FR-B0.*

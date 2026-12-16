@@ -1,0 +1,14 @@
+== stub: FEEDRELAY E2E: 38 ok / 1 failed (fatal)
+== nohaltpush: FEEDRELAY E2E: 78 ok / 2 failed
+   FAIL H3.push-while-halted: Push while halted (R1): LANDED, expected 961
+   FAIL H3.feed-untouched: FEED bytes unchanged after the refused Push
+== nohaltcrank: FEEDRELAY E2E: 78 ok / 2 failed
+   FAIL FR-H1.crank-halted: Crank while halted: no CPI, Core's mark is not touched: LANDED, expected 961
+   FAIL FR-H1.core-untouched: lastOracleSlot still 522
+== flipsign: FEEDRELAY E2E: 76 ok / 4 failed
+   FAIL FR-S1.S-sign-and-money: longs pay: Core K-index net funding 0 -> 10 (Δ 10, want -10); long equity +100, short equity -100 (qty 10000000: want ∓100 = qty·fundE6/1e6)
+   FAIL FR-S2.S-sign-and-money: shorts pay: Core K-index net funding 0 -> -10 (Δ -10, want 10); long equity -100, short equity +100 (qty 10000000: want ∓100 = qty·fundE6/1e6)
+   FAIL FR-B1.base-interest: premium 0, baseIntE6 50: dt 41, fundE6 2 == formula 2; longs paid (net funding Δ 2)
+   FAIL FR-C1.S-sign-and-money: longs pay: Core K-index net funding 0 -> 5 (Δ 5, want -5); long equity +50, short equity -50 (qty 10000000: want ∓50 = qty·fundE6/1e6)
+== nocap: FEEDRELAY E2E: 75 ok / 1 failed (fatal)
+== emptyfund: FEEDRELAY E2E: 38 ok / 1 failed (fatal)

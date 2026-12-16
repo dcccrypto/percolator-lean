@@ -1,0 +1,26 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[09:54:48 +0s] [0] clean state (/Users/khubair/leanmig/companions-lf7/e2e/out/btranche-f6-mut-initagezero-a, /Users/khubair/leanmig/keys/companions-local-btranche-f6-mut-initagezero-a)
+[09:54:49 +1s] [1] Core + companion ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[09:54:49 +1s]     launcher ELF: 65c875a56312daefd07598397be5f04d75f8b011af652c17bc9d83ca40728fca    86976 B (/Users/khubair/leanmig/companions-lf7/build/launcher_v11b.so)
+[09:54:49 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :21480
+[09:54:50 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[09:55:25 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-lf7/e2e/out/btranche-f6-mut-initagezero-a/manifest.json
+[09:55:25 +37s] [4] deploy OUR launcher companion next to it
+[09:55:27 +39s]     launcher program DhydEknJRwymMmUBN6ksPUAdfJLdLE52wJfwu131E2KB: 
+[09:55:29 +41s]     extra program btranche = JDBzViMyvKKzYM3fGhstrDHCf4TauY2Gka2DwbciABBq (7e8862c0213e57f8…)
+[09:55:31 +43s]     extra program fakelauncher = DzDiT2UWqfyjg2HthP9xdpkxF7ygRfMVCTw9f4eq2yq7 (65c875a56312daef…)
+[09:55:34 +46s]     extra program fakeim = GQAz2ATswxTncAfpRSVJgPwH6tUYL3EgQkuRCVD7fESe (2281aecb52b3ed9a…)
+[09:55:34 +46s] [5] btranche-findings6-e2e.ts (launcher e2e: create market via launcher, trade, distribute, conservation, refusals)
+btranche FINDINGS-6 e2e (ABI 6): RPC http://127.0.0.1:21480 tranche JDBzViMyvKKzYM3fGhstrDHCf4TauY2Gka2DwbciABBq
+ok   BT0.fresh-verified-market-takes-init: fresh verified market (record byte 1): InitTranche LANDED (want LANDED)
+FAIL BT1.stale-mark-verified-byte-refused: record byte 1 (nobody sent Op 9), mark age 152 > 150 slots: InitTranche LANDED (want refused 1066)
+ok   BT2.relabel-then-init-lands: stranger Op 9 LANDED -> byte 0; [crank, Activate] LANDED; InitTranche LANDED (want LANDED)
+
+BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed
+[09:56:16 +88s] LAUNCHER E2E (btranche-f6-mut-initagezero-a): RED in 88s; evidence /Users/khubair/leanmig/companions-lf7/e2e/out/btranche-f6-mut-initagezero-a; log /Users/khubair/leanmig/companions-lf7/e2e/out/run-btranche-f6-mut-initagezero-a-20261215-095448.log

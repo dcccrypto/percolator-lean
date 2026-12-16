@@ -1,0 +1,16 @@
+lf9-lr-red-v8: exit 1 | LAUNCHER-RELAY E2E: 39 ok / 2 failed | elf c2946546b3a9cee6 | rows failed: RB8.ewma-v8-floors MR2.relay-no-clamp-resolution 
+lf9-f5-red-dev52: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 1 failed | elf 5260012843c7a8d8 | rows failed: X5.reactivate-live-feed 
+lf9-f5-red-v8: exit 1 | LAUNCHER R5 FINDINGS E2E: 6 ok / 12 failed | elf c2946546b3a9cee6 | rows failed: Z1.freeze-1500-move2-refused Z3.freeze-1500-move6-refused Z5.halved-7000-move2-refused C5.label-drops-below-resolution UM1.unverify-below-resolution X1.creator-ewma-60bps-refused X2.ewma-drift-30bps-refused EW1.v8-floors-refused EW2.reach-below-step-refused ST1.activate-winddown-refused C7.label-drops-winddown UM4.unverify-winddown 
+lf9-f5-green-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 21 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-f4-green-1: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-green-1: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-lr-green-1: exit 0 | LAUNCHER-RELAY E2E: 41 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-gate-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-f5-green-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 21 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-f4-green-2: exit 0 | LAUNCHER R4 FINDINGS E2E: 29 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-f3-green-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-green-2: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-lr-green-2: exit 0 | LAUNCHER-RELAY E2E: 41 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-gate-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+lf9-f3-green-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | elf 462da63d48b4904d | rows failed: 
+batch done 2026-12-15T04:40:12Z

@@ -1,0 +1,16 @@
+==================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================================
+palace taxi embrace breeze yellow retreat mother genuine federal flush salon issue
+==================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================================
+solana program close BGUoGyv4TyEYZLRatRkTBmT5SkMozBNuLFJ1UPSBCq9s
+==================================================================================
+Program Id: 2pBuaRqoTMARLdWzbHijc3rEkCiNqtywnbUG2214FpbL
+
+Signature: 4LpgLorbzhMAXPj8gc4PWXtdABjKQqr43Yn4XP9Y9VaNpYMvkk6ebJoJZ4iUUk2fsda5LSqzmqjsUEqN7viKb18d
+

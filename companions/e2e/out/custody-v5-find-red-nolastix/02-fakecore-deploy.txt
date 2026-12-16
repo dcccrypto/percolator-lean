@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+van vault main jewel draw neutral hip response buyer because rural sell
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close 4e9quQrxuxE84YcPf9f54bKUx1C1ij3vwfMMyJPkiXo2
+=======================================================================
+Program Id: HZ8Rq8XPyEqeX8MFUgyDiaKfYFrkHAk6wzJMx1h4EebW
+
+Signature: prm9gx7tZHGWvLR4Cz47NL3qaHPboLjTq9o4VKrcprEHE9UbEqRRfZTvrgp3MbmAW5kWwNHf1SrXgQE9G2U3WRd
+

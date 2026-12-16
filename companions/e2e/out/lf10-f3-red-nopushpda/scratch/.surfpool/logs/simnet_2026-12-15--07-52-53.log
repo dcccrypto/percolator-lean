@@ -1,0 +1,43 @@
+[2026-12-15--07-52-53 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
+[2026-12-15--07-52-53 ERROR surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-15--07-52-53 INFO parity_ws] Listening for new connections on 127.0.0.1:19932.
+[2026-12-15--07-52-53 WARN surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-15--07-52-53 INFO surfpool::cli::simnet] Continuing with simnet startup...
+[2026-12-15--07-52-53 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+[2026-12-15--07-52-53 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+[2026-12-15--07-52-53 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+[2026-12-15--07-53-08 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:65080.
+[2026-12-15--07-53-09 INFO surfpool::cli::simnet] Account CMzgGvRxpwmFsCa14cJNrb5GVsbEAfpT5EGVkuuZyGSh not found, creating a new account from default values
+[2026-12-15--07-53-09 INFO surfpool::cli::simnet] Account CMzgGvRxpwmFsCa14cJNrb5GVsbEAfpT5EGVkuuZyGSh updated.
+[2026-12-15--07-53-11 INFO surfpool::cli::simnet] Account CMzgGvRxpwmFsCa14cJNrb5GVsbEAfpT5EGVkuuZyGSh updated.
+[2026-12-15--07-53-12 INFO surfpool::cli::simnet] Account 2aEvk62pAU8e9Mew5Z5doNgayZHcrqAAM9ASALWTWKsN not found, creating a new account from default values
+[2026-12-15--07-53-12 INFO surfpool::cli::simnet] Account 2aEvk62pAU8e9Mew5Z5doNgayZHcrqAAM9ASALWTWKsN updated.
+[2026-12-15--07-53-14 INFO surfpool::cli::simnet] Account 2aEvk62pAU8e9Mew5Z5doNgayZHcrqAAM9ASALWTWKsN updated.
+[2026-12-15--07-53-17 INFO surfpool::cli::simnet] Account CMzgGvRxpwmFsCa14cJNrb5GVsbEAfpT5EGVkuuZyGSh updated.
+[2026-12-15--07-53-18 INFO surfpool::cli::simnet] Account CMzgGvRxpwmFsCa14cJNrb5GVsbEAfpT5EGVkuuZyGSh updated.
+[2026-12-15--07-53-19 INFO surfpool::cli::simnet] Account CMzgGvRxpwmFsCa14cJNrb5GVsbEAfpT5EGVkuuZyGSh updated.
+[2026-12-15--07-53-20 INFO surfpool::cli::simnet] Account 2aEvk62pAU8e9Mew5Z5doNgayZHcrqAAM9ASALWTWKsN updated.
+[2026-12-15--07-53-31 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:49191.
+[2026-12-15--07-53-32 INFO surfpool::cli::simnet] Account 5apqVAgHKz5XBVkt9waMHELS5pE8cHWupWtSKc1ndxWG not found, creating a new account from default values
+[2026-12-15--07-53-32 INFO surfpool::cli::simnet] Account 5apqVAgHKz5XBVkt9waMHELS5pE8cHWupWtSKc1ndxWG updated.
+[2026-12-15--07-53-37 INFO surfpool::cli::simnet] Account BAhUZMpiB4ycM8LqyGXDtgeyPfiPHgJr4N1kf87kzx9M not found, creating a new account from default values
+[2026-12-15--07-53-37 INFO surfpool::cli::simnet] Account BAhUZMpiB4ycM8LqyGXDtgeyPfiPHgJr4N1kf87kzx9M updated.
+[2026-12-15--07-53-37 INFO surfpool::cli::simnet] Account FXqqvMjEwXBtQzgwjytZ791kVhcyhkMJcikAsJ7yUTk7 not found, creating a new account from default values
+[2026-12-15--07-53-37 INFO surfpool::cli::simnet] Account FXqqvMjEwXBtQzgwjytZ791kVhcyhkMJcikAsJ7yUTk7 updated.
+[2026-12-15--07-53-37 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+[2026-12-15--07-53-38 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+[2026-12-15--07-53-38 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x46b
+[2026-12-15--07-53-38 INFO surfpool::cli::simnet] Account DiS4TcGSiFzx3cKddZQnLoXZHP2QuQtCiFLp4FtyCo1z not found, creating a new account from default values
+[2026-12-15--07-53-38 INFO surfpool::cli::simnet] Account DiS4TcGSiFzx3cKddZQnLoXZHP2QuQtCiFLp4FtyCo1z updated.
+[2026-12-15--07-53-39 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x446
+[2026-12-15--07-53-40 INFO surfpool::cli::simnet] Account 5apqVAgHKz5XBVkt9waMHELS5pE8cHWupWtSKc1ndxWG updated.
+[2026-12-15--07-53-40 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+[2026-12-15--07-53-41 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+[2026-12-15--07-53-41 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+[2026-12-15--07-53-42 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+[2026-12-15--07-53-42 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+[2026-12-15--07-53-43 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x447
+[2026-12-15--07-53-43 INFO surfpool::cli::simnet] Account 5apqVAgHKz5XBVkt9waMHELS5pE8cHWupWtSKc1ndxWG updated.
+[2026-12-15--07-53-46 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x44a
+[2026-12-15--07-54-25 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:50319.
+[2026-12-15--07-58-39 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:55519.

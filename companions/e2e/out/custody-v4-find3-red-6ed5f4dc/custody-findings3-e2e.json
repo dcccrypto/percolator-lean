@@ -1,0 +1,53 @@
+{
+ "abi": 3,
+ "custody": "BG8zbz6MA5fpqNHFiZ3vyCA8C6sS8FKc7ZfLyeKQNocm",
+ "rows": [
+  {
+   "id": "V0.setup",
+   "ok": true,
+   "detail": "agreed state: free capital 198000000, totalLockedMm 100000000, book equity 298000000, legs short:20000000"
+  },
+  {
+   "id": "V1.strip-close-withdraw-refused",
+   "ok": false,
+   "detail": "client before co-signing: []; seller CLOSE LANDED, withdraw LANDED -> capital 198000000, locked 0, legs 0; protected sale: LANDED; bob holds the NFT: book equity 298000000 -> 198000000 (lost 100000000), seller USDC +100000000"
+  },
+  {
+   "id": "V2.strip-partial-reduce-refused",
+   "ok": false,
+   "detail": "agreed short:20000000 equity 298000000; seller reduce LANDED, withdraw LANDED -> short:10000000 capital 198000000 locked 50000000; protected sale: LANDED; buyer got short:10000000 equity 248000000 (lost 50000000)"
+  },
+  {
+   "id": "T1.flip-at-equal-im-refused",
+   "ok": false,
+   "detail": "agreed short:20000000 (totalIm 200000000); seller flips LANDED -> long:20000000 totalIm 200000000 capital 198000000; protected sale: LANDED (buyer now holds the opposite exposure)"
+  },
+  {
+   "id": "T2.bare-op7-refused",
+   "ok": false,
+   "detail": "Op 7 data [7] (no buyer protection at all): LANDED (want 987)"
+  },
+  {
+   "id": "W1.client-flags-appended-withdraw",
+   "ok": false,
+   "detail": "sale tx [payment, Op 7, Withdraw(holder = buyer, dest = seller)]: client -> []"
+  },
+  {
+   "id": "W2.client-flags-nonce-and-extra-buyer-transfer",
+   "ok": false,
+   "detail": "durable-nonce sale -> []; an extra buyer-signed transfer -> []"
+  },
+  {
+   "id": "W3.client-accepts-honest-sale",
+   "ok": true,
+   "detail": "[payment, Op 7]: client -> []"
+  },
+  {
+   "id": "W4.appended-withdraw-refused-on-chain",
+   "ok": false,
+   "detail": "co-signed [payment, Op 7, Withdraw(holder = buyer)]: LANDED; the buyer's portfolio capital 200000000 -> 0, seller USDC +210000000 (paid 10 + drained)"
+  }
+ ],
+ "passed": 2,
+ "failed": 7
+}

@@ -1,0 +1,19 @@
+{
+ "abi": 6,
+ "tranche": "8ohCqSTLHN3CRSERUQecTEcQdVLb66XrvF25Nnbd126H",
+ "rows": [
+  {
+   "id": "r4-7.jclaim-ceil",
+   "ok": true,
+   "detail": "charge 29.000000 left jv 10999725 < jclaim 39999000; flat (ClearDeadLeg LANDED); JuniorWithdraw 3666576: LANDED; jclaim 26665996 (want ceil cut 26665996; the v4 floor cut gives 26665997)"
+  },
+  {
+   "id": "r4-7.dead-shares-to-junior",
+   "ok": false,
+   "detail": "alice left (LANDED); StartWindDown LANDED, ResolveMarket LANDED, gate 2; dead shares hold 1000 atoms, jv 39999000; JuniorWithdraw jv + dead: refused 1076, paid 0; sv after 1000"
+  }
+ ],
+ "passed": 1,
+ "failed": 1,
+ "summary": "r4-7: 1/2 RED"
+}

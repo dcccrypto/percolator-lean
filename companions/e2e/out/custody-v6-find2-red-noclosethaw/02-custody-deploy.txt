@@ -1,0 +1,16 @@
+============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+============================================================================
+edge country talk quit turn ghost ocean monitor segment object orient custom
+============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+============================================================================
+solana program close 7fLGF5UYiFH54Hm6MaUhki88jD5tsuFUzyiyzyhWDW6c
+============================================================================
+Program Id: 6FcTkzxHemsj69sMJA2gZf3S9sMracjJjGw3sH7MzPwg
+
+Signature: 3RuG3rtBwr9GRNhGW3o1A42muAqS5Amxc6iYebg5g9wgYUpcKzY1D2iB5ihoZkuNPukNLKJobQmJ4mXaABkRDPfH
+

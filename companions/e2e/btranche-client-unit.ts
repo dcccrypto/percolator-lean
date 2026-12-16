@@ -1,0 +1,72 @@
+/**
+ * Offline unit test of the v6 staker path in client/btranche.ts (lane lean-buffertranche-fix6, council lean-buffertranche-r5 #3):
+ * no chain. A synthetic `readTranche` view goes through `stakerQuoteOf` -> `stakerDeposit`; the deposit carries minJunior = the junior
+ * the disclosure states; every fail-closed path throws; `juniorWithdrawable` mirrors the v6 program rules (notice on every non-final
+ * market, 2*exitDelay + exitWindow, expiry). Run: $TSX e2e/btranche-client-unit.ts   (exit 0 = all rows ok)
+ */
+import { Keypair, PublicKey } from "@solana/web3.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, type TrEnv } from "../client/btranche.js";
+
+const rows: { id: string; ok: boolean; detail: string }[] = [];
+const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
+const thrown = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
+const k = () => Keypair.generate().publicKey;
+const D = 40n, W = 10n;
+const cfgKey = k();
+const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
+function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; seniorShares?: bigint; now?: bigint; gate?: number } = {}) {
+  const cfg = { version: o.version ?? 6, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
+    exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n } as any;
+  return { cfg, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat } as any;
+}
+const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
+
+// quote -> deposit binding
+{ const q = stakerQuoteOf(cfgKey, view({ jPending: 9_999_000n, jUnlock: 1_090n }), []);
+  const sd = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n });
+  const all = q.disclosure.join("\n");
+  check("u1.quote-binds-minJunior", q.minJunior === 30_000_000n && sd.ix.data.length === 25 && sd.ix.data.readBigUInt64LE(17) === 30_000_000n && sd.ix.data.readBigUInt64LE(1) === 60_000_000n,
+    `jv 39.999 - announced 9.999 -> minJunior ${U(q.minJunior)}; ix ${sd.ix.data.length} B, word 17 = ${U(sd.ix.data.readBigUInt64LE(17))}`);
+  check("u2.disclosure-live-numbers", all.includes(`stays after announced releases: ${U(30_000_000n)}`) && all.includes("usable only from slot 1090 to slot 1140") && all.includes("plus 1 atom")
+    && all.includes("last stakers to stay can lose everything") && all.includes("whole life"),
+    `announced-release line: ${q.disclosure.find((l) => l.startsWith("Announced")) ?? "missing"}`);
+  check("u3.disclosure-returned-with-ix", sd.disclosure === q.disclosure && sd.minJunior === q.minJunior, "stakerDeposit returns the lines it was bound to"); }
+{ const q = stakerQuoteOf(cfgKey, view({ jPending: 1n, jUnlock: 1_090n, now: 1_141n }), []);
+  check("u4.expired-notice-shown", q.disclosure.some((l) => l.includes("EXPIRED")), "a notice past jUnlock + exitDelay + exitWindow is shown as expired"); }
+{ const q = stakerQuoteOf(cfgKey, view(), []);
+  check("u5.no-notice-terms", q.disclosure.some((l) => l.includes(`from ${2n * D + 2n * W} slots after the notice`) && l.includes(`any of the ${D + W} slots after it`)), "no notice: the reaction window and use window are stated"); }
+// fail closed
+{ const a0 = { receipt: k(), freshReceipt: false, owner: k(), sourceToken: k(), amount: 1n };
+  const q = stakerQuoteOf(cfgKey, view(), []);
+  check("u6.raw-needs-minJunior", thrown(() => depositSenior(env, a0 as any)) && !thrown(() => depositSenior(env, { ...a0, minJunior: 0n })), "depositSenior without minJunior throws; explicit 0n is allowed (test setups)");
+  check("u7.problems-refused", thrown(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view(), ["pins.imProg != expected"]), a0)), "a quote with verification problems cannot build a deposit");
+  check("u8.other-cfg-refused", thrown(() => stakerDeposit({ ...env, cfg: k() }, q, a0)), "a quote for another tranche cannot build a deposit");
+  check("u9.empty-disclosure-refused", thrown(() => stakerDeposit(env, { ...q, disclosure: [] }, a0)), "a quote without a disclosure cannot build a deposit"); }
+// v6 withdrawable mirror
+{ const v6 = (o: { jPending: bigint; jUnlock: bigint; now: bigint }) => ({ version: 6, exitDelay: D, exitWindow: W, ...o });
+  const none = { jPending: 0n, jUnlock: 0n, now: 1_000n };
+  const r = [
+    juniorWithdrawable(GATE.open, 40n, 1n, 1_000n, 2000n, v6(none)),                                    // no staker, no notice: 0 (v5: 40)
+    juniorWithdrawable(GATE.open, 40n, 1n, 1_000n, 2000n, v6({ jPending: 30n, jUnlock: 900n, now: 950n })),    // no staker, matured, last usable slot: 30
+    juniorWithdrawable(GATE.open, 40n, 1n, 1_000n, 2000n, v6({ jPending: 30n, jUnlock: 900n, now: 951n })),    // expired (> 900 + 50): 0
+    juniorWithdrawable(GATE.open, 40n, 100n, 5_000n, 2000n, v6({ jPending: 30n, jUnlock: 900n, now: 920n })),  // stakers + OPEN: 0
+    juniorWithdrawable(GATE.flat, 40n, 100n, 5_000n, 2000n, v6({ jPending: 30n, jUnlock: 900n, now: 920n })),  // stakers + FLAT: min(30, 40 - 20) = 20
+    juniorWithdrawable(GATE.final, 40n, 100n, 5_000n, 2000n, v6(none)),                                  // FINAL: 40
+    juniorWithdrawable(GATE.open, 40n, 1n, 1_000n, 2000n, { version: 5, jPending: 0n, jUnlock: 0n, now: 1_000n }), // v5 contrast: 40 at once
+  ];
+  check("u10.withdrawable-v6", JSON.stringify(r.map(String)) === JSON.stringify(["0", "30", "0", "0", "20", "40", "40"]), `[${r.join(", ")}] (want 0, 30, 0, 0, 20, 40 | v5 40)`);
+  check("u11.notice-slots", noticeUnlockOf(6, 100n, D, W) === 200n && noticeUnlockOf(5, 100n, D, W) === 150n && noticeExpiryOf(6, 190n, D, W) === 240n && juniorKept(5n, 9n) === 0n,
+    `v6 unlock 100 + 2*40 + 2*10 = ${noticeUnlockOf(6, 100n, D, W)} (v5 ${noticeUnlockOf(5, 100n, D, W)}); expiry ${noticeExpiryOf(6, 190n, D, W)}`); }
+
+// v6: no deposit while an announced release is usable (program 1086); the client fails closed on such a quote
+{ const a0 = { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 1n };
+  const qIn = stakerQuoteOf(cfgKey, view({ jPending: 5n, jUnlock: 1_000n, now: 1_020n }), []);
+  const qBefore = stakerQuoteOf(cfgKey, view({ jPending: 5n, jUnlock: 1_000n, now: 999n }), []);
+  const qAfter = stakerQuoteOf(cfgKey, view({ jPending: 5n, jUnlock: 1_000n, now: 1_051n }), []);
+  check("u12.release-window-blocks-deposit", qIn.depositsBlocked && thrown(() => stakerDeposit(env, qIn, a0)) && qIn.disclosure.some((l) => l.includes("deposits are refused NOW"))
+    && !qBefore.depositsBlocked && !thrown(() => stakerDeposit(env, qBefore, a0)) && !qAfter.depositsBlocked,
+    `in window: blocked ${qIn.depositsBlocked}; before maturity: ${qBefore.depositsBlocked}; after expiry (1000 + 50): ${qAfter.depositsBlocked}`); }
+
+const failed = rows.filter((x) => !x.ok).length;
+console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
+process.exit(failed ? 1 : 0);

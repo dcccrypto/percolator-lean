@@ -1,0 +1,16 @@
+============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+============================================================================
+come winter patrol supreme van refuse open diamond screen later circle climb
+============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+============================================================================
+solana program close 4mG7V1k5sjCrF2SQFQ4jGquqAuRo5X7eeQGip9EW5BHV
+============================================================================
+Program Id: 9LY2wPckRVspSpMtNxcPQwXB2kYtMpSFurPowjaa4vng
+
+Signature: 3ryWEUobUyCnt6iDQjpnaCa5Z65UwcJ6YVivgfFf6LhAUVXro8TCtyTTMZ5vLqxyUYGt6FuEjxeyHpK2NS2t81ni
+

@@ -1,0 +1,16 @@
+===================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================================
+cinnamon isolate health century maze cart evidence museum save mistake nominee walk
+===================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================================
+solana program close HsLYCCpJ1hBVeKwmVsoYP3kuXR1GAdFhKx132vU5XfYB
+===================================================================================
+Program Id: GtgvYS8vkuf6q6PLD3sLTLZht38525cmQ1C6z7qQUJHs
+
+Signature: 2vc9XfGZZVs9ysZALpdPkts3mQPopPgTwD6TbqDQhFpfe93n7gR6GW8kZbEmhpdXDLKY3CBg98eU3vzUjdPscTY4
+

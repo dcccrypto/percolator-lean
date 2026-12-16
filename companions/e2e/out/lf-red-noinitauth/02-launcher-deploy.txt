@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+trust toward twice empower alert cook cargo cook stock only police aspect
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close 7fF7jNegn2dVPvskLjinbCu3XW1UMK2p95rDsdB2oQnP
+=========================================================================
+Program Id: HpfAajKQpwSyMwBjFZVKJ3Yq95CdodaY6hJj74HDo3o2
+
+Signature: 4dJdT5JaVXY9NqNyjoWJGWMYJ4uPhGCUd1tYda9bAcKQopKYrk4mca49mZgsZ4WfLAHCMXFLjQktjbnw398WoHQs
+

@@ -1,0 +1,40 @@
+Dec 14 23:00:14.389 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 14 23:00:14.394 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 14 23:00:14.473 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 14 23:00:14.473 [32mINFO[0m Continuing with simnet startup...
+Dec 14 23:00:14.473 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 14 23:00:14.473 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 14 23:00:14.473 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 14 23:00:30.661 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ not found, creating a new account from default values
+Dec 14 23:00:30.661 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:00:33.229 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:00:33.737 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv not found, creating a new account from default values
+Dec 14 23:00:33.737 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:00:36.297 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:00:38.849 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:00:39.868 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:00:40.886 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:00:41.903 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:00:50.592 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:00:50.594 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:00:53.589 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:00:53.591 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:00:56.595 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:00:56.597 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:00:59.601 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:00:59.602 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:01:02.605 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:01:02.606 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:01:05.612 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:01:05.613 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:01:06.404 [32mINFO[0m Account 4AVxXNxZ48qfM6pR8srsYdc7ChVLBT61NTnXFe2WveCG not found, creating a new account from default values
+Dec 14 23:01:06.404 [32mINFO[0m Account 4AVxXNxZ48qfM6pR8srsYdc7ChVLBT61NTnXFe2WveCG updated.
+Dec 14 23:01:06.908 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11
+Dec 14 23:01:07.156 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x83
+Dec 14 23:01:07.162 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 14 23:01:07.167 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d6
+Dec 14 23:01:07.911 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d5
+Dec 14 23:01:08.402 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3d4
+Dec 14 23:01:08.619 [32mINFO[0m Account CMKGYGiP63hq4L9vjcScbAjC7jMUUaC1v6Rq8t8z6UdZ updated.
+Dec 14 23:01:08.620 [32mINFO[0m Account 821qkuU1hv9ir5RjehyE9mQwpsLcQFEbyR59XuvB86Hv updated.
+Dec 14 23:01:09.399 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x11

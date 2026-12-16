@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+badge basket beauty orange proof immune olive force fresh armor offer under
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close 9GKeCPjV5FMWuZZAhndUCPvQwfSmwEDcuWMG4VVmb2cF
+===========================================================================
+Program Id: 6eoCQ9GiNrhY3j4Qx2Ru7SEiUsweW1D82CXTkJSyrtiz
+
+Signature: 4HsWJ5DtzHBovHZ84KoVT7j5bPtpH5DSkn1Dbzp6pyMYJg7FUupUakVHKQp6iHu2Vz1AEXuXFAA47SxS6MvdsNZj
+

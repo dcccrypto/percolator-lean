@@ -1,0 +1,364 @@
+{
+ "gate": "DvbuxVUmB1w9RZHa8QuejQGHUhZvHmHibjVrxCUoPetC",
+ "launcher": "Fxvp2mWQTxJiUFDadBNyaDBzQz7tLnjUyQaNDM8vCugN",
+ "gateCfg": "3Z4rv6kBs6NDVB2nHJ9Jau1fg651sWemjdCCJS15PL5u",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)"
+  },
+  {
+   "id": "G0.min-im-zero",
+   "ok": true,
+   "detail": "minImBps 0 is meaningless: refused with 929 (want 929)"
+  },
+  {
+   "id": "G0.zero-authority",
+   "ok": true,
+   "detail": "a gate born renounced would be unusable: refused with 929 (want 929)"
+  },
+  {
+   "id": "G0.fee-cap-over-core-max",
+   "ok": true,
+   "detail": "maxTradeFeeBps 1001 > Core's 1000: refused with 929 (want 929)"
+  },
+  {
+   "id": "G1.init",
+   "ok": true,
+   "detail": "gate cfg 3Z4rv6kBs6NDVB2nHJ9Jau1fg651sWemjdCCJS15PL5u: closed, authority 2YbHN4om…, launcher+Core pinned, caps {\"maxOiCap\":\"10000000000\",\"minImBps\":\"1000\",\"maxMoveBpsCap\":\"100\",\"maxStalenessCap\":\"5000\",\"maxMarketsPerCreator\":\"2\",\"maxTradeFeeBps\":\"50\"}"
+  },
+  {
+   "id": "G1.reinit-refused",
+   "ok": true,
+   "detail": "second InitGate refused; cfg bytes unchanged"
+  },
+  {
+   "id": "L0.launcher-pins-gate",
+   "ok": true,
+   "detail": "launcher cfg 2KwKCJJg… pins GateCfg 3Z4rv6kB…; ungated cfg pins 11111111…"
+  },
+  {
+   "id": "R1.no-permit",
+   "ok": true,
+   "detail": "gate closed and creator1 has no permit: refused with 921 (want 921)"
+  },
+  {
+   "id": "G2.grant-by-non-authority",
+   "ok": true,
+   "detail": "a stranger signing as authority: refused with 920 (want 920)"
+  },
+  {
+   "id": "G2.grant-underfunded-rent",
+   "ok": true,
+   "detail": "rentLamports below the 96 B rent exemption: refused with 934 (want 934)"
+  },
+  {
+   "id": "G2.grant",
+   "ok": true,
+   "detail": "permit PDA GgAxAhsC… owned by the gate, creator1, marketsLaunched 0, revoked 0, rent-exempt (1559040 lamports); cfg.permitsGranted 1"
+  },
+  {
+   "id": "G2.regrant-refused",
+   "ok": true,
+   "detail": "second GrantPermit for creator1 refused"
+  },
+  {
+   "id": "G2.grant-wrong-pda",
+   "ok": true,
+   "detail": "GrantPermit with a permit address that is not [\"bgpm\", cfg, creator4, bump] refused by the runtime's PDA-signer derivation"
+  },
+  {
+   "id": "G2.payer-aliases-creator",
+   "ok": true,
+   "detail": "payer slot a duplicate of the creator (only a duplicate of the authority is accepted): refused with 109 (want 109)"
+  },
+  {
+   "id": "G2.grant-authority-pays",
+   "ok": true,
+   "detail": "payer == authority: permit created, authority paid 1559040 lamports (rent 1559040 + fee)"
+  },
+  {
+   "id": "G2.grant-after-prefund",
+   "ok": true,
+   "detail": "PDA pre-funded with 900000 lamports does not block the grant: topped up to 1559040"
+  },
+  {
+   "id": "R1b.foreign-permit",
+   "ok": true,
+   "detail": "creator2 presents creator1's permit: refused with 921 (want 921)"
+  },
+  {
+   "id": "L2.conservation-before",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)"
+  },
+  {
+   "id": "L2.permitted-launch",
+   "ok": true,
+   "detail": "market mhJkq4id… launched through the gated launcher: permit.marketsLaunched 1, launcher marketCount 1, rewardRecipient = split PDA, Active"
+  },
+  {
+   "id": "L2.cfg-unchanged",
+   "ok": true,
+   "detail": "GateCfg bytes identical before/after the launch"
+  },
+  {
+   "id": "L2.conservation-after",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)"
+  },
+  {
+   "id": "L3.cap-maxOi",
+   "ok": true,
+   "detail": "maxOi 20e9 > cap 10e9: refused with 924 (want 924)"
+  },
+  {
+   "id": "L3.cap-imBps",
+   "ok": true,
+   "detail": "imBps 900 < minImBps 1000 (Core accepts it: mm 500 + m 50 <= 900): refused with 925 (want 925)"
+  },
+  {
+   "id": "L3.cap-maxMoveBps",
+   "ok": true,
+   "detail": "maxMoveBps 150 > cap 100 (Core accepts it with mm 900 / im 1200): refused with 926 (want 926)"
+  },
+  {
+   "id": "L3.cap-maxStaleness",
+   "ok": true,
+   "detail": "maxStaleness 9000 > cap 5000 (Core max is 9000): refused with 927 (want 927)"
+  },
+  {
+   "id": "L3.cap-tradeFeeBps",
+   "ok": true,
+   "detail": "tradeFeeBps 100 > cap 50 (launcher floor is 5, Core max 1000): refused with 928 (want 928)"
+  },
+  {
+   "id": "L3.counter-unchanged",
+   "ok": true,
+   "detail": "5 refused launches did not count against creator1"
+  },
+  {
+   "id": "L3.at-caps-allowed",
+   "ok": true,
+   "detail": "a launch exactly at maxOi/minIm/maxStaleness/maxTradeFee caps is allowed; marketsLaunched 2 == maxMarketsPerCreator"
+  },
+  {
+   "id": "L4.market-limit",
+   "ok": true,
+   "detail": "third launch with maxMarketsPerCreator = 2: refused with 923 (want 923)"
+  },
+  {
+   "id": "L4.counter-at-limit",
+   "ok": true,
+   "detail": "counter stayed at the limit"
+  },
+  {
+   "id": "R2.revoke-by-non-authority",
+   "ok": true,
+   "detail": "stranger revoking: refused with 920 (want 920)"
+  },
+  {
+   "id": "R2.revoked",
+   "ok": true,
+   "detail": "creator2's permit revoked by the authority"
+  },
+  {
+   "id": "R2.revoked-launch",
+   "ok": true,
+   "detail": "creator2 launches with a revoked permit: refused with 922 (want 922)"
+  },
+  {
+   "id": "R2.no-regrant-after-revoke",
+   "ok": true,
+   "detail": "re-granting a revoked creator refused (revocation is permanent)"
+  },
+  {
+   "id": "F1.forged-caller-wallet-signer",
+   "ok": true,
+   "detail": "a wallet signing in place of the launcher's PDA (replay of a real record): refused with 930 (want 930)"
+  },
+  {
+   "id": "F2.pda-not-signer",
+   "ok": true,
+   "detail": "the right split PDA address but it did not sign (only the launcher program can sign it): refused with 930 (want 930)"
+  },
+  {
+   "id": "F3.foreign-record",
+   "ok": true,
+   "detail": "a record not owned by the launcher (here: the launcher cfg, wrong size/magic) or not at the PDA: refused with 930 (want 930)"
+  },
+  {
+   "id": "F4.counter-unchanged",
+   "ok": true,
+   "detail": "none of the forged calls moved creator1's counter"
+  },
+  {
+   "id": "H1.substituted-gate-cfg",
+   "ok": true,
+   "detail": "attacker-made open GateCfg passed instead of the pinned one: refused with 918 (want 918)"
+  },
+  {
+   "id": "H2.wrong-gate-program",
+   "ok": true,
+   "detail": "gateProg is not the program that owns the pinned GateCfg: refused with 918 (want 918)"
+  },
+  {
+   "id": "H3.gate-accounts-omitted",
+   "ok": true,
+   "detail": "a launch under a gated launcher cfg without the gate accounts refused"
+  },
+  {
+   "id": "H4.ungated-launcher-unchanged",
+   "ok": true,
+   "detail": "a launcher cfg without a gate pin launches exactly as before (9 accounts), gate untouched"
+  },
+  {
+   "id": "H5.birth-parity",
+   "ok": true,
+   "detail": "a gated launch creates the same Core market (risk params, status, price, maxFrontBps 0) as an ungated launch"
+  },
+  {
+   "id": "H6.cu-cost",
+   "ok": true,
+   "detail": "compute units: gated launch 7437 vs ungated 4944 (gate CPI + permit/market checks add 2493); default 200k limit not exceeded"
+  },
+  {
+   "id": "S1.setcaps-by-non-authority",
+   "ok": true,
+   "detail": "stranger tuning the caps: refused with 920 (want 920)"
+  },
+  {
+   "id": "S1b.setcaps-invalid",
+   "ok": true,
+   "detail": "invalid caps rejected: refused with 929 (want 929)"
+  },
+  {
+   "id": "S2.setcaps",
+   "ok": true,
+   "detail": "authority lowered maxOiCap to 5e9 and raised the per-creator limit to 3"
+  },
+  {
+   "id": "S2.new-cap-applies",
+   "ok": true,
+   "detail": "creator1 (permit 2/3) launches maxOi 10e9 under the new cap 5e9: refused with 924 (want 924)"
+  },
+  {
+   "id": "S2.limit-raised",
+   "ok": true,
+   "detail": "caps restored, limit 3: creator1's third launch counted (3/3)"
+  },
+  {
+   "id": "O1.setopen-by-non-authority",
+   "ok": true,
+   "detail": "stranger opening the gate: refused with 920 (want 920)"
+  },
+  {
+   "id": "O1.open",
+   "ok": true,
+   "detail": "authority set open = 1"
+  },
+  {
+   "id": "O2.open-launch-without-permit",
+   "ok": true,
+   "detail": "open gate: creator3 (no permit, none created) launches within caps"
+  },
+  {
+   "id": "O3.caps-still-enforced-when-open",
+   "ok": true,
+   "detail": "open gate still refuses maxOi over the cap (G2 regardless of open): refused with 924 (want 924)"
+  },
+  {
+   "id": "O3b.fee-cap-when-open",
+   "ok": true,
+   "detail": "open gate still refuses tradeFeeBps over the cap: refused with 928 (want 928)"
+  },
+  {
+   "id": "O3c.open-ignores-revocation",
+   "ok": true,
+   "detail": "open means anyone within caps: revoked creator2 launches; its existing permit still counts (revoked 1, marketsLaunched 1)"
+  },
+  {
+   "id": "O3d.setopen-invalid-value",
+   "ok": true,
+   "detail": "open must be 0 or 1: refused with 929 (want 929)"
+  },
+  {
+   "id": "O4.closed-again",
+   "ok": true,
+   "detail": "gate closed again: creator3 refused: refused with 921 (want 921)"
+  },
+  {
+   "id": "Z0.renounce-by-non-authority",
+   "ok": true,
+   "detail": "stranger renouncing: refused with 920 (want 920)"
+  },
+  {
+   "id": "Z1.renounced",
+   "ok": true,
+   "detail": "authority := 0"
+  },
+  {
+   "id": "Z2.setcaps-after-renounce",
+   "ok": true,
+   "detail": "the old authority tuning the caps after Renounce: refused with 920 (want 920)"
+  },
+  {
+   "id": "Z3.setopen-after-renounce",
+   "ok": true,
+   "detail": "the old authority opening the gate after Renounce: refused with 920 (want 920)"
+  },
+  {
+   "id": "Z4.grant-after-renounce",
+   "ok": true,
+   "detail": "granting a permit after Renounce: refused with 920 (want 920)"
+  },
+  {
+   "id": "Z5.revoke-after-renounce",
+   "ok": true,
+   "detail": "revoking after Renounce: refused with 920 (want 920)"
+  },
+  {
+   "id": "Z5b.renounce-twice",
+   "ok": true,
+   "detail": "second Renounce: refused with 920 (want 920)"
+  },
+  {
+   "id": "Z5c.zero-key-authority",
+   "ok": true,
+   "detail": "the all-zero key as the authority account refused (it can never sign, and the program also rejects it)"
+  },
+  {
+   "id": "Z6.frozen-bytes",
+   "ok": true,
+   "detail": "GateCfg and creator1's permit are byte-identical after the refused mutations"
+  },
+  {
+   "id": "Z7.permitted-launch-after-renounce",
+   "ok": true,
+   "detail": "a permitted creator still launches after Renounce (counters are not admin state)"
+  },
+  {
+   "id": "G4.no-funds",
+   "ok": true,
+   "detail": "gate program owns 7 accounts, all GateCfg/CreatorPermit (96:4d504742,192:54414742); 0 token accounts owned by the gate"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)"
+  },
+  {
+   "id": "Z.core-money-untouched",
+   "ok": true,
+   "detail": "Dex V 1685000000->1685000000, C 1244239998->1244239998, F 760002->760002: launching through the gate moves no Core money"
+  }
+ ],
+ "passed": 71,
+ "failed": 0
+}

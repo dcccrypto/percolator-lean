@@ -1,0 +1,222 @@
+/**
+ * Client for Companions.LongTailVault (long_tail_vault.so): instruction builders, cfg / share-account parsers and the pure
+ * waterfall model (same formulas as the Lean `Nat` model in Companions/LongTailVault.lean) used by the e2e to predict outcomes.
+ * Account orders / data layouts mirror the op table in the Lean file header and `CfgOff` / `ShOff`.
+ */
+import { PublicKey, TransactionInstruction, AccountMeta } from "@solana/web3.js";
+import { syncRec, parseRiskCfg } from "./risk.js";
+
+const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
+const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
+const u64 = (b: Buffer, o: number, v: bigint) => b.writeBigUInt64LE(v, o);
+
+export const LTV_CFG_SIZE = 320;
+export const ROOT_SIZE = 304; // v3 (council lean-ltv-r2 #1/#4): + oracle guardian, RC dial authority and the source-owner allowlist
+export const ROOT_VERSION = 2;
+export const MAX_RELAY_ALPHA = 5000n;
+export const SHARE_SIZE = 128;
+export const LTV_SEED = Buffer.from("pltv");
+export const DEAD_SHARES = 1000n;
+export const MIN_COOLDOWN = 150n;
+export const LERR = {
+  progMismatch: 1040, bindMismatch: 1041, badPda: 1042, badParams: 1043, unauthorized: 1044, impaired: 1045, outsideClosed: 1046,
+  juniorCover: 1047, notFresh: 1048, cooldown: 1049, noRequest: 1050, pendingRequest: 1051, noShares: 1052, ioMismatch: 1053,
+  minJunior: 1054, badToken: 1055, zeroShares: 1056, genesis: 1057, badOracle: 1058, notAuthorized: 1059,
+  /** v3: relay source owner not on the root's allowlist / source type; relay guardian != root guardian; source age / confidence terms. */
+  badSource: 1120, badGuardian: 1121, badTerms: 1122, badDialAuth: 1123, badRelayVer: 1124,
+} as const;
+export const CANON_MAX_AGE_SECS = 60n, CANON_MAX_AGE_SLOTS = 150n, CANON_MAX_CONF_BPS = 200n;
+
+export function deriveLtvPda(program: PublicKey, cfg: PublicKey): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync([LTV_SEED, cfg.toBuffer()], program);
+}
+
+export function initVault(program: PublicKey, a: {
+  cfg: PublicKey; payer: PublicKey; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey;
+  riskProgram: PublicKey; riskCfg: PublicKey; ltvPda: PublicKey; bump: number; allowOutside: boolean;
+  cooldown: bigint; floorBps: bigint; minJunior: bigint; juniorOwner: PublicKey; cfgSigns?: boolean;
+  /** v2: the upgrade-authority root (canonical Core / RC / FeedRelay ids) and the market's FeedRelay mode-1 cfg. */
+  root: PublicKey; relayCfg: PublicKey;
+}) {
+  const d = Buffer.alloc(64); d.writeUInt8(0, 0); d.writeUInt8(a.bump, 1); d.writeUInt8(a.allowOutside ? 1 : 0, 2);
+  u64(d, 8, a.cooldown); u64(d, 16, a.floorBps); u64(d, 24, a.minJunior); a.juniorOwner.toBuffer().copy(d, 32);
+  return new TransactionInstruction({ programId: program, data: d, keys: [
+    w(a.cfg, a.cfgSigns ?? true), r(a.payer, true), r(a.percolator), r(a.dex), r(a.market), r(a.lpPortfolio), r(a.riskProgram), r(a.riskCfg), r(a.ltvPda),
+    r(a.root), r(a.relayCfg),
+  ] });
+}
+
+export interface CoreAccts { percolator: PublicKey; dex: PublicKey; lpPortfolio: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey }
+
+/** v2 appends the bound `market` (post-oracle freshness + oracle age are checked against it). */
+export function depositSenior(program: PublicKey, a: CoreAccts & { cfg: PublicKey; holder: PublicKey; holderSigns?: boolean; depositor: PublicKey; depositorTok: PublicKey; amount: bigint; market: PublicKey }) {
+  const d = Buffer.alloc(16); d.writeUInt8(1, 0); u64(d, 8, a.amount);
+  return new TransactionInstruction({ programId: program, data: d, keys: [
+    w(a.cfg), w(a.holder, a.holderSigns ?? false), r(a.depositor, true), w(a.depositorTok), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.mint), w(a.vault), r(a.tokenProgram),
+    r(a.market),
+  ] });
+}
+
+export function depositJunior(program: PublicKey, a: CoreAccts & { cfg: PublicKey; juniorOwner: PublicKey; tok: PublicKey; amount: bigint }) {
+  const d = Buffer.alloc(16); d.writeUInt8(2, 0); u64(d, 8, a.amount);
+  return new TransactionInstruction({ programId: program, data: d, keys: [
+    w(a.cfg), r(a.juniorOwner, true), w(a.tok), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.mint), w(a.vault), r(a.tokenProgram),
+  ] });
+}
+
+export function requestRedeem(program: PublicKey, a: { cfg: PublicKey; holder: PublicKey; owner: PublicKey; lpPortfolio: PublicKey; shares: bigint }) {
+  const d = Buffer.alloc(16); d.writeUInt8(3, 0); u64(d, 8, a.shares);
+  return new TransactionInstruction({ programId: program, data: d, keys: [w(a.cfg), w(a.holder), r(a.owner, true), r(a.lpPortfolio)] });
+}
+
+export function cancelRedeem(program: PublicKey, a: { cfg: PublicKey; holder: PublicKey; owner: PublicKey }) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([4]), keys: [r(a.cfg), w(a.holder), r(a.owner, true)] });
+}
+
+export interface OutAccts extends CoreAccts { cfg: PublicKey; ltvPda: PublicKey; riskProgram: PublicKey; riskCfg: PublicKey; rcPda: PublicKey; market: PublicKey; destTok: PublicKey }
+
+export function execRedeem(program: PublicKey, a: OutAccts & { holder: PublicKey; owner: PublicKey }) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([5]), keys: [
+    w(a.cfg), w(a.holder), r(a.owner, true), r(a.ltvPda), r(a.riskProgram), r(a.riskCfg), r(a.rcPda), r(a.percolator), w(a.dex), w(a.lpPortfolio),
+    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
+  ] });
+}
+
+export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: PublicKey; amount: bigint }) {
+  const d = Buffer.alloc(16); d.writeUInt8(6, 0); u64(d, 8, a.amount);
+  return new TransactionInstruction({ programId: program, data: d, keys: [
+    w(a.cfg), r(a.juniorOwner, true), r(a.ltvPda), r(a.riskProgram), r(a.riskCfg), r(a.rcPda), r(a.percolator), w(a.dex), w(a.lpPortfolio),
+    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
+  ] });
+}
+
+/**
+ * Op 7 InitRoot (v3): only the LTV program's upgrade authority; `root` = fresh 304 B account owned by the LTV program (signs).
+ * `oracleGuardian` is the one guardian (halt key; production: the protocol's Squads vault) every vault's FeedRelay must have;
+ * `dialAuth` is the one `riskAuth` (RC dial setter) every vault's RC must have (PublicKey.default = RC dials frozen);
+ * `feedOwners` (1..3) are the programs allowed to own a relay's source account (Pyth receiver, Switchboard).
+ */
+export function initRoot(program: PublicKey, a: { root: PublicKey; authority: PublicKey; programData: PublicKey; percolator: PublicKey; riskProgram: PublicKey; feedRelay: PublicKey;
+  oracleGuardian: PublicKey; dialAuth: PublicKey; feedOwners: PublicKey[] }) {
+  if (a.feedOwners.length < 1 || a.feedOwners.length > 3) throw new Error("InitRoot: 1..3 feed owners");
+  const d = Buffer.alloc(168); d.writeUInt8(7, 0); a.oracleGuardian.toBuffer().copy(d, 8); a.dialAuth.toBuffer().copy(d, 40);
+  a.feedOwners.forEach((k, i) => k.toBuffer().copy(d, 72 + 32 * i));
+  return new TransactionInstruction({ programId: program, data: d, keys: [
+    w(a.root, true), r(a.authority, true), r(program), r(a.programData), r(a.percolator), r(a.riskProgram), r(a.feedRelay),
+  ] });
+}
+/** ProgramData address of an upgradeable-loader program. */
+export function programDataOf(program: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([program.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"))[0];
+}
+export interface LtvRoot { version: number; percolator: PublicKey; riskProgram: PublicKey; feedRelay: PublicKey; authority: PublicKey; createdSlot: bigint;
+  oracleGuardian: PublicKey; dialAuth: PublicKey; feedOwners: PublicKey[] }
+export function parseRoot(b: Buffer): LtvRoot {
+  if (b.length !== ROOT_SIZE || b.readUInt32LE(0) !== 0x52544c50) throw new Error("not an LtvRoot (v3: 304 B)");
+  const pk = (o: number) => new PublicKey(b.subarray(o, o + 32));
+  const owners = [208, 240, 272].map(pk).filter((k) => !k.equals(PublicKey.default));
+  return { version: b.readUInt8(4), percolator: pk(8), riskProgram: pk(40), feedRelay: pk(72), authority: pk(104), createdSlot: b.readBigUInt64LE(136),
+    oracleGuardian: pk(144), dialAuth: pk(176), feedOwners: owners };
+}
+
+export interface LtvCfg {
+  bump: number; allowOutside: number; version: number; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey;
+  riskProgram: PublicKey; riskCfg: PublicKey; juniorOwner: PublicKey; marketId: bigint; cooldown: bigint; floorBps: bigint; minJunior: bigint;
+  seniorClaim: bigint; shares: bigint; juniorNet: bigint; cumSeniorPaid: bigint; cumJuniorPaid: bigint;
+}
+export function parseLtvCfg(b: Buffer): LtvCfg {
+  if (b.length !== LTV_CFG_SIZE || b.readUInt32LE(0) !== 0x56544c50) throw new Error("not an LtvCfg");
+  const pk = (o: number) => new PublicKey(b.subarray(o, o + 32)); const q = (o: number) => b.readBigUInt64LE(o);
+  return { bump: b.readUInt8(4), allowOutside: b.readUInt8(5), version: b.readUInt8(6), percolator: pk(8), dex: pk(40), market: pk(72), lpPortfolio: pk(104),
+    riskProgram: pk(136), riskCfg: pk(168), juniorOwner: pk(200), marketId: q(232), cooldown: q(240), floorBps: q(248), minJunior: q(256),
+    seniorClaim: q(264), shares: q(272), juniorNet: q(280), cumSeniorPaid: q(304), cumJuniorPaid: q(312) };
+}
+
+export interface ShareAcct { cfg: PublicKey; owner: PublicKey; shares: bigint; reqShares: bigint; reqSlot: bigint; reqValue: bigint }
+export function parseShare(b: Buffer): ShareAcct {
+  if (b.length !== SHARE_SIZE || b.readUInt32LE(0) !== 0x48534c50) throw new Error("not a ShareAcct");
+  const pk = (o: number) => new PublicKey(b.subarray(o, o + 32)); const q = (o: number) => b.readBigUInt64LE(o);
+  return { cfg: pk(8), owner: pk(40), shares: q(72), reqShares: q(80), reqSlot: q(88), reqValue: q(96) };
+}
+
+// ---------------- pure model (mirrors the Lean `Nat` model; used to PREDICT, the chain decides) ----------------
+const min = (a: bigint, b: bigint) => (a < b ? a : b);
+export const seniorVal = (v: bigint, c: bigint) => min(v, c);
+export const juniorVal = (v: bigint, c: bigint) => v - min(v, c);
+export const depShares = (x: bigint, s: bigint, c: bigint) => (s === 0n ? x : (x * s) / c);
+export const payoutOf = (sh: bigint, v: bigint, c: bigint, s: bigint) => (sh * min(v, c)) / s;
+export const claimOf = (sh: bigint, c: bigint, s: bigint) => (sh * c) / s;
+export const floorReq = (c: bigint, fl: bigint) => (c * fl + 9999n) / 10000n;
+
+/** v2 (veto B): claim of the live senior shares, C - min(C, floor(1000*C/S)); 0 when S = 0. */
+export const liveClaim = (c: bigint, s: bigint) => (s === 0n ? 0n : c - min(c, (DEAD_SHARES * c) / s));
+/** v2: what a junior withdrawal must leave: floor on the live claim + the LP's Core IM while it is open. */
+export const juniorNeed = (c: bigint, s: bigint, fl: bigint, lpTotalIm: bigint) => floorReq(liveClaim(c, s), fl) + lpTotalIm;
+
+/**
+ * Client-side pin (council lean-ltv-r1 #5): refuse a vault whose Core / RiskController ids are not the canonical ones the app ships,
+ * or that is not a v2 cfg. On chain, v2 InitVault already refuses any id that differs from the upgrade-authority root; this check
+ * also catches a cfg of a different (non-canonical) LTV deployment. Throws on mismatch.
+ */
+export function assertVaultBound(c: LtvCfg, canon: { percolator: PublicKey; riskProgram: PublicKey }) {
+  if (c.version < 2) throw new Error(`LTV cfg version ${c.version} < 2 (no program-id pin, no FeedRelay pin)`);
+  if (!c.percolator.equals(canon.percolator)) throw new Error(`LTV cfg Core ${c.percolator.toBase58()} is not the canonical Core ${canon.percolator.toBase58()}`);
+  if (!c.riskProgram.equals(canon.riskProgram)) throw new Error(`LTV cfg RiskController ${c.riskProgram.toBase58()} is not the canonical RC ${canon.riskProgram.toBase58()}`);
+}
+/** The market's oracle authority must be PDA["frly", relayCfg] of the canonical FeedRelay (Core Market.oracleAuth @48). */
+export function assertMarketOnRelay(marketData: Buffer, feedRelay: PublicKey, relayCfg: PublicKey) {
+  const auth = new PublicKey(marketData.subarray(48, 80));
+  const [pda] = PublicKey.findProgramAddressSync([Buffer.from("frly"), relayCfg.toBuffer()], feedRelay);
+  if (!auth.equals(pda)) throw new Error(`market oracleAuth ${auth.toBase58()} is not the FeedRelay PDA ${pda.toBase58()}`);
+}
+
+/**
+ * v3 (council lean-ltv-r2 #1, client side): the relay behind a vault's market must have a source owner on the root's allowlist, the root's
+ * guardian and canonical age / confidence terms (the program refuses anything else at InitVault; this lets an app check a vault it
+ * did not create). `relay` = the FeedRelay cfg bytes (352 B), offsets as FeedRelay.CfgOff. Throws on mismatch.
+ */
+export function assertRelayPinned(relay: Buffer, root: LtvRoot) {
+  const pk = (o: number) => new PublicKey(relay.subarray(o, o + 32));
+  const owner = pk(104), guardian = pk(168), sType = relay.readUInt8(5);
+  if (!root.feedOwners.some((k) => k.equals(owner))) throw new Error(`relay source owner ${owner.toBase58()} is not on the root's allowlist`);
+  if (sType !== 1 && sType !== 3) throw new Error(`relay source type ${sType} is not Pyth V2 / Switchboard`);
+  if (!guardian.equals(root.oracleGuardian)) throw new Error(`relay guardian ${guardian.toBase58()} is not the root's oracle guardian`);
+  const age = relay.readBigUInt64LE(200), conf = relay.readBigUInt64LE(208);
+  if (age < 1n || age > (sType === 1 ? CANON_MAX_AGE_SECS : CANON_MAX_AGE_SLOTS)) throw new Error(`relay maxSourceAge ${age} outside canonical bounds`);
+  if (conf > CANON_MAX_CONF_BPS) throw new Error(`relay maxConfBps ${conf} > ${CANON_MAX_CONF_BPS}`);
+}
+
+// ---- r2 #2 (named residual R26) / #4: exits under the RiskController's W lock -------------------------------------------------------
+/**
+ * Largest amount (atoms) a WithdrawJunior / ExecRedeem may take out of the LP while the RC's worst-case exposure is `w` (units): the RC
+ * refuses an LpWithdraw (1029) when W > N(C_after), N(c) = c * lambda * 100 / price (client/risk.ts `nCap`, capped as on chain).
+ * An RC-routed hedged pair keeps W = N for as long as the attacker holds it (R26), so an app should show this number before a
+ * senior exit and offer a smaller redemption (CancelRedeem + RequestRedeem) or a junior top-up (each $1 added frees $1) instead of
+ * a bare 1029. Pure function; the chain decides.
+ */
+export function lpExitHeadroom(vNow: bigint, w: bigint, lambdaBps: bigint, price: bigint, nCapFn: (c: bigint, lam: bigint, price: bigint) => bigint): bigint {
+  if (nCapFn(vNow, lambdaBps, price) < w) return 0n; // already locked: nothing leaves
+  let lo = 0n, hi = vNow; // largest x with nCap(vNow - x) >= w
+  while (lo < hi) { const mid = (lo + hi + 1n) / 2n; if (nCapFn(vNow - mid, lambdaBps, price) >= w) lo = mid; else hi = mid - 1n; }
+  return lo;
+}
+
+/**
+ * r2 #4 (client never called SyncRec): SyncRec (RC op 6) is permissionless and clamps a taker's coverage record to its live Core leg.
+ * A stale record (the holder moved or closed the leg P2P) over-counts W and can hold an LpWithdraw at 1029 until it is synced. Prefix
+ * every ExecRedeem / WithdrawJunior with one SyncRec per taker portfolio the app knows the RC has a record for (the vault's indexer
+ * lists them); a live pair is not cleared by this (R26), a stale record is.
+ */
+export function syncStaleRecords(riskProgram: PublicKey, a: { riskCfg: PublicKey; market: PublicKey; takerPortfolios: PublicKey[] }): TransactionInstruction[] {
+  return a.takerPortfolios.map((takerPortfolio) => syncRec(riskProgram, { cfg: a.riskCfg, market: a.market, takerPortfolio }));
+}
+
+/**
+ * r2 #4 (RC riskAuthority): the RiskController's `riskAuth` can move λ, kink, utilMax and the leverage tiers with `SetDials` (RC op 4),
+ * which changes the LP's worst-case exposure N = λ·V/P under the seniors (spec R28). v3 InitVault refuses an RC whose `riskAuth`
+ * differs from the root's `dialAuth` (1123); this is the same check for an app that did not create the vault. Throws on mismatch.
+ */
+export function assertDialAuthority(riskCfgBytes: Buffer, root: LtvRoot) {
+  const a = parseRiskCfg(riskCfgBytes).riskAuth;
+  if (!a.equals(root.dialAuth)) throw new Error(`RiskController dial authority ${a.toBase58()} is not the protocol's (root dialAuth ${root.dialAuth.toBase58()}): it can raise lambda under the seniors`);
+}

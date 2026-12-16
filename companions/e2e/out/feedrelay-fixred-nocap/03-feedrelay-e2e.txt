@@ -1,0 +1,102 @@
+feedrelay e2e: RPC http://127.0.0.1:19299 core FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow dex FXxmu9gGE7af2gETkpUmUdE8UTJaHAFyAFP3xmHSsvAW adapter BCeTjvwXKdYfCdkmk2YnQdxBkgoSYMDw8nikELNkukxo relay 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv
+ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   F1.bad-source-type: sourceType 2 (Chainlink) is not shipped: refused with 963 (want 963)
+ok   F1.pyth-needs-feed-id: a Pyth relay without a pinned feed id would accept any Pyth account: refused with 963 (want 963)
+ok   F1.zero-guardian: zero guardian: refused with 963 (want 963)
+ok   F1.feed-not-ours: FEED owned by the System program: relay could never write it: refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: Provided owner is not allowed: 7 log messages:
+P (want any)
+ok   F2.init: cfg 6uK6bSa3azwyihQDqtftq5rgSGDBueqLSBpHtMQQzrNb feed 7XuTajCBCZDuSAWH5AVAxQM8seRCgYJuihnDSdNQbK7N: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0
+ok   F2.reinit-refused: second InitRelay refused; cfg unchanged
+ok   F3.adapter-pins-our-feed: adapter AM7Lw4vSkv8w9VwvoitMX8HhZgWDgL5vPEAgkzHn2Z8u: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)
+ok   F3.crank-before-push: adapter crank on a FEED nobody has pushed yet: refused with 300 (want any)
+ok   P1.push-writes-source-exactly: FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 187; pushCount 1
+ok   P2.adapter-crank-reads-our-feed: Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 188
+ok   P3.wrong-source-account: Push with a different Pyth account (price 150): Toly's parseOracleFeed pins the account key: refused with 302 (want 302)
+ok   P3.wrong-feed-account: Push writing another relay's FEED through this cfg: refused with 966 (want 966)
+ok   P3.init-wrong-feed-id: InitRelay pinning the BTC feed id on an account that carries the ETH feed id: refused with 305 (want 305)
+ok   P3.push-wrong-feed-id: pinned source account now carries the ETH feed id (Toly's parser pins the id on every read): refused with 305 (want 305)
+ok   P3.wide-confidence: source confidence 500 bps > relay maxConfBps 50: refused with 965 (want 965)
+ok   T1.open-through-relay: alice long / bob short 10000000 at mark 100040000 (bundle: Push + adapter Crank + Trade)
+ok   T2.conservation-after-open: SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000
+ok   T3.mark-follows-source-within-clamp: source 100.34: mark path 100040000 -> 100060008 -> 100110038 -> 100160093 -> 100210173; every step in [0, floor(mark*5/1e4)] (Core clamp SimpleOps.lean:213-215 + Toly's EWMA)
+ok   T4.conservation-after-moves: SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000
+ok   H1.non-guardian-sethalt: a stranger tries to halt: refused with 962 (want 962)
+ok   H1.guardian-must-sign: guardian key passed but not signing: refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: missing required signature for instruction: 3 lo (want any)
+ok   H1.nothing-changed: refused SetHalts changed neither FEED bytes nor cfg.halt
+ok   H2.sethalt-by-guardian: halt=1; FEED bytes identical (R3: SetHalt writes no price); pushCount 7
+ok   H3.push-while-halted: Push while halted (R1): refused with 961 (want 961)
+ok   H3.feed-untouched: FEED bytes unchanged after the refused Push
+ok   H4.crank-fails-stale: adapter Crank once FEED is older than maxFeedAge 25 slots (OracleAdapter.lean:263-271): refused with 300 (want 300)
+ok   H5.wind-down-not-yet: StartWindDown before the oracle is maxStaleness old (Core 105): refused with 105 (want 105)
+ok   H5.open-refused-stale: open trade after the mark is older than maxStaleness 60 (Core oracleStale 106): refused with 106 (want 106)
+ok   H6.reduce-only-close-works: mode-1 close of 4_000_000 on the stale market landed (Kernels.lean:1018-1022): OI 6000000/6000000
+ok   H7.wind-down-permissionless: Op 14 landed once age > maxStaleness: status WindDown
+ok   H8.conservation-after-wind-down-start: SPL 2685000000 == V 2685000000 == C+I+R+F+B 2685000000
+ok   U1.halted-crank-stale: M2 halted: adapter crank stale: refused with 300 (want 300)
+ok   U2.unhalt-resumes-oracle: unhalt after 27 stale slots (< maxStaleness 300): Push + Crank landed, mark 100000000 -> 100050000 (catching up to 100.20 within the clamp)
+ok   U3.open-after-unhalt: open trade after unhalt landed: OI 11000000
+ok   U4.conservation-end: SPL 3685000000 == V 3685000000 == C+I+R+F+B 3685000000
+ok   FR-S1.init-mode1: relay cfg 3oWpeTUq… mode 1 bound to market 666J7s2S… (id 5); market.oracleAuth == PDA["frly", cfg] Em9zfbbJ…
+ok   FR-S1.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
+ok   FR-S1.premium-built: open 10000000 at exec 100040000 vs mark 100000000: Core premiumEwma 273 (E6, 100 = 1 bps)
+ok   FR-S1.M1-size-exact: dt 42 slots: relay sent fundE6 10 == formula 10 (rate 173 E6/8h from premium 273, mult 10000, carry in 20600000000); price unchanged 100000000
+ok   FR-S1.K0-carry-exact: carry out 27200000000 == formula 27200000000 (< 72000000000); direction byte 0
+ok   FR-S1.S-sign-and-money: longs pay: Core K-index net funding 0 -> -10 (Δ -10, want -10); long equity -100, short equity +100 (qty 10000000: want ∓100 = qty·fundE6/1e6)
+ok   FR-S1.conserved-between-sides: long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it
+ok   FR-S1.conservation: SPL 4685000000 == V 4685000000 == C+I+R+F+B 4685000000
+ok   FR-S2.init-mode1: relay cfg 2C9m9uo1… mode 1 bound to market CefvvjDM… (id 6); market.oracleAuth == PDA["frly", cfg] 7hyDr6aj…
+ok   FR-S2.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
+ok   FR-S2.premium-built: open 10000000 at exec 99960000 vs mark 100000000: Core premiumEwma -273 (E6, 100 = 1 bps)
+ok   FR-S2.M1-size-exact: dt 42 slots: relay sent fundE6 10 == formula 10 (rate 173 E6/8h from premium -273, mult 10000, carry in 20600000000); price unchanged 100000000
+ok   FR-S2.K0-carry-exact: carry out 27200000000 == formula 27200000000 (< 72000000000); direction byte 1
+ok   FR-S2.S-sign-and-money: shorts pay: Core K-index net funding 0 -> 10 (Δ 10, want 10); long equity +100, short equity -100 (qty 10000000: want ∓100 = qty·fundE6/1e6)
+ok   FR-S2.conserved-between-sides: long Δ + short Δ = 0 (ADL/rounding dust ≤ 2 atoms); funding moved money, did not create it
+ok   FR-S2.conservation: SPL 5685000000 == V 5685000000 == C+I+R+F+B 5685000000
+ok   FR-D1.init-mode1: relay cfg DqErBJkz… mode 1 bound to market 45vHdxRD… (id 7); market.oracleAuth == PDA["frly", cfg] FykX9mQ9…
+ok   FR-D1.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
+ok   FR-D1.premium-built: open 10000000 at exec 100010000 vs mark 100000000: Core premiumEwma 67 (E6, 100 = 1 bps)
+ok   FR-D1.M1-size-exact: dt 42 slots: relay sent fundE6 0 == formula 0 (rate 0 E6/8h from premium 67, mult 10000, carry in 0); price unchanged 100000000
+ok   FR-D1.K0-carry-exact: carry out 0 == formula 0 (< 72000000000); direction byte 0
+ok   FR-D1.D1-no-funding: fundE6 0; Core net funding unchanged (0 -> 0); long/short equity unchanged
+ok   FR-D1.conservation: SPL 6685000000 == V 6685000000 == C+I+R+F+B 6685000000
+ok   FR-B1.base-interest: premium 0, baseIntE6 50: dt 41, fundE6 2 == formula 2; longs paid (net funding Δ -2)
+ok   FR-H1.crank-halted: Crank while halted: no CPI, Core's mark is not touched: refused with 961 (want 961)
+ok   FR-H1.core-untouched: lastOracleSlot still 525
+ok   FR-H1.unhalt-resumes: after unhalt Crank lands again
+ok   FR-R1.push-on-mode1: Push (mode-0 op) on a mode-1 cfg: refused with 970 (want 970)
+ok   FR-R2.crank-on-mode0: Crank on a mode-0 cfg: refused with 970 (want 970)
+ok   FR-R3.wrong-relay-pda: Crank with a PDA derived from another cfg: refused with 967 (want 967)
+ok   FR-R4.wrong-market: Crank pointed at another market: refused with 969 (want 969)
+ok   FR-R5.non-guardian-halt-mode1: stranger halts the mode-1 relay: refused with 962 (want 962)
+ok   FR-I1.market-not-bound-to-pda: market.oracleAuth is a foreign key, not PDA["frly", cfg]: refused with 967 (want 967)
+ok   FR-C1.init-mode1: relay cfg fHnUBr9p… mode 1 bound to market G7i3L54d… (id 9); market.oracleAuth == PDA["frly", cfg] 3TGWW4Ey…
+ok   FR-C1.Z1-empty-no-funding: empty market crank landed, cumFundE6 0 (Core would reject any funding here: SimpleOps.lean:209-212)
+ok   FR-C1.premium-built: open 10000000 at exec 100040000 vs mark 100000000: Core premiumEwma 273 (E6, 100 = 1 bps)
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x68: 6 log messages:
+Program 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv invoke [1]
+Program FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow invoke [2]
+Program FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow consumed 461 of 197448 compute units
+Program FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow failed: custom program error: 0x68
+Program 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv consumed 3013 of 200000 compute units
+Program 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv failed: custom program error: 0x68. 
+Logs: 
+[
+  "Program 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv invoke [1]",
+  "Program FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow invoke [2]",
+  "Program FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow consumed 461 of 197448 compute units",
+  "Program FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow failed: custom program error: 0x68",
+  "Program 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv consumed 3013 of 200000 compute units",
+  "Program 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv failed: custom program error: 0x68"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv invoke [1]
+Program FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow invoke [2]
+Program FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow consumed 461 of 197448 compute units
+Program FcXnfTxpSVdjLDLghqiczCP1HLXzifDedt4NYAGtm6ow failed: custom program error: 0x68
+Program 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv consumed 3013 of 200000 compute units
+Program 4hJ5dHt741cc5GJmZ7d8CXjB4scE6beeJYsbsCcfJfLv failed: custom program error: 0x68
+
+FEEDRELAY E2E: 73 ok / 1 failed (fatal)

@@ -1,0 +1,19 @@
+{
+ "abi": 6,
+ "tranche": "5Bxd5briipmhba6kmVdkep8NZeXr29tg7G9Lcbir8idL",
+ "rows": [
+  {
+   "id": "r1-4.cfg-over-fake-im-and-launcher-refused",
+   "ok": false,
+   "detail": "InitTranche with imProg = a 2nd IM deployment, launcherProg = a 2nd launcher deployment: LANDED (want 1060); then junior deposit LANDED, alice's senior deposit through the fake IM LANDED (her 50.0 went to a program nobody pinned)"
+  },
+  {
+   "id": "r1-4.pins-singleton",
+   "ok": true,
+   "detail": "mallory InitPins refused 1082; upgrade authority InitPins on non-canonical bump 252 with FAKE IM/launcher refused 1083"
+  }
+ ],
+ "passed": 1,
+ "failed": 1,
+ "summary": "r1-4: 1/2 RED"
+}

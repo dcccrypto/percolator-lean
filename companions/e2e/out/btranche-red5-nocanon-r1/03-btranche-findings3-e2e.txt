@@ -1,0 +1,7 @@
+btranche FINDINGS-3 e2e (ABI 5): RPC http://127.0.0.1:19790 tranche 755jdtupDQfGVMDyokWaS4mVq6xeVdtzdf4uqitNj3Cq fake launcher F4XdMMMQT7nxPNyV2m2R49aJb249PgKthXHsijuQKXGA fake IM BoujSjcPAsT6kKUYZT3EevzRhoKNSUAVpbUCUqhxi9u2
+ok   r1-4.cfg-over-fake-im-and-launcher-refused: InitTranche with imProg = a 2nd IM deployment, launcherProg = a 2nd launcher deployment: refused 1060 (want 1060)
+FAIL r1-4.pins-singleton: mallory InitPins refused 1082; upgrade authority InitPins on non-canonical bump 250 with FAKE IM/launcher LANDED
+
+families: r1-4: 1/2 RED
+
+BTRANCHE FINDINGS-3 E2E (ABI 5): 1 ok / 1 failed

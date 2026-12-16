@@ -1,0 +1,12 @@
+BIND rc-src  0764e4070afaf45d00940ce90e9690baa4007a0352bfb6c573550fa840d00f53 Companions/RiskController.lean
+BIND link    f26e3566a82b649c0cda1eb9d891f8d7826a08a3dd0f22f61923446623570208 Companions/RiskControllerV8Link.lean
+BIND variant 139ba0241fe408e0884aabeaacdeecc774db41181d35c22308a143846245be11 Companions/Variants/Rc8CaseNo5.lean
+BIND variant a914772043bf40180e9b6bf07cf9cb1edc710ec9aa6f231505405280ee570b49 Companions/Variants/Rc8SplitJ.lean
+BIND variant 358e30fa7f9e198908b55d06ccc62af629bb9f1ec8eda742c88979138ae62c4a Companions/Variants/Rc8Flags4.lean
+BIND variant 9465fcb6c5060a4e4904d569c0f9abf2ca3cdc28f8c91941bc42bd2b4bab5800 Companions/Variants/Rc8PadMin.lean
+killed      Rc8CaseNo5  [unsolved goals]
+killed      Rc8SplitJ  [omega could not prove the goal:]
+killed      Rc8Flags4  [variant module: theorem flags_admitted fails]
+killed      Rc8PadMin  [variant module: theorem padOk_bounds fails]
+OK RC v8 proof-killed mutants
+EXIT 0

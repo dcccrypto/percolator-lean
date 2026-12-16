@@ -1,0 +1,45 @@
+stake-buffer e2e: RPC http://127.0.0.1:19199 core 6Htgb5fbUafwVf5qoFhzgsveZb2QSYJUuBHGabj1TrDo dex BK7z7w3t4tiJ1rQYM4actmEQqqZRxrnhDf5xscPbBE2q IM GPHhCHLb4xA8qQUffjtiM4sYVz2ni5eM2dDFt39T5Bhv delay 300 mutant ''
+ok   C0.core-hash: on-chain Core sha256(113544 B) 8187a20723694156… == certified 8187a20723694156…
+ok   C0.im-hash: InsuranceModule ELF == certified 2281aecb52b3ed9a…
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (B=40000000)
+ok   R0.initpool-auth-not-pool: market bufferAuth = a wallet: IM InitPool refuses (authMismatch): refused with 506 (want 506)
+ok   R0.deposit-no-pool: Deposit into the pool PDA of that market (could never be created: System-owned, no data): refused with non-custom error: Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 1: Provided owner is not allowe (want any)
+ok   R0.initpool-wrong-delay: bufferAuth = pool of another market/delay: InitPool refuses: refused with 506 (want 506)
+ok   M0.birth: market J9tSSFrpLxruQLXbs2CjBHw28i8GjxoHMH3BA1k3DkfE id 5: bufferAuth = pool PDA 4dDLgoeh…, insuranceAuth 0, buffer 0, Active
+ok   M0.pool: pool kind 1 bound to market id 5, cooldown 0, withdrawDelay 300 (product default 300), shares 0
+ok   R1.core-op25-by-stranger: Core WithdrawBuffer signed by a wallet (not the pool PDA): refused with 102 (want 102)
+ok   R1.core-op25-by-funder: Core WithdrawBuffer signed by the market creator/funder wallet: refused with 102 (want 102)
+ok   R1.first-deposit-dust: first deposit must exceed the 1000 dead shares: refused with 103 (want 103)
+ok   S1.alice-staked: alice staked 50.000000: Market.buffer 50000000, totalShares 50000000 (dead 1000), alice shares 49999000, cash 49999000
+ok   S2.bob-staked: bob staked 30.000000: minted 30000000 (predicted 30000000), buffer 80000000, totalShares 80000000
+ok   S3.pool-invariants: Σreceipt 79999000 + dead 1000 == totalShares 80000000: ok
+ok   S4.conservation-after-stakes: SPL 1765000000 == V 1765000000 == C+I+R+F+B 1765000000 (B=120000000)
+ok   S5.dex-buffer: Dex.totalBuffer 120000000 >= this market's buffer 80000000
+ok   Q0.withdraw-without-request: Withdraw with no queued request (withdrawNotRequested): refused with 511 (want 511)
+ok   Q1.request: bob queued 30000000 shares: exitCap 30000000 (== stake 30000000), unlock slot 492 (~ request 192 + 300); nothing burned (shares 30000000)
+ok   Q2.withdraw-before-delay: Withdraw before the delay matured (withdrawTimerActive): refused with 513 (want 513)
+ok   Q3.withdraw-wrong-owner: a stranger signs as owner of bob's receipt (ownerMismatch): refused with 111 (want 111)
+ok   Y1.donation-yield: donation 4000000: buffer 80000000 -> 84000000, shares const 80000000, alice cash 49999000 -> 52498950 (+2499950; want floor(s*(B+d)/T) = 52498950), Dex.B +4000000
+ok   Y2.cash-per-share-nondecreasing: cross-multiplied: cash1/T1 >= cash0/T0 (staying staker never worse off on a donation)
+ok   Y3.conservation-after-donation: SPL 1769000000 == V 1769000000 == C+I+R+F+B 1769000000 (B=124000000)
+ok   T1.opened: carol long / dave short 10000000 @ 100000000; buffer untouched 84000000
+ok   T2.conservation-after-trade: SPL 2034000000 == V 2034000000 == C+I+R+F+B 2034000000 (B=124000000)
+ok   L0.oracle-moved: oracle walked to 109000000 (clamped, one update per slot); dave loss 90.000000 vs equity 65.000000 => expected shortfall 25.000000
+ok   L1.buffer-debited-by-shortfall: liquidate(mode 0) dave: Market.buffer 84000000 -> 59000000 (debit 25000000, want min(shortfall 25000000, buffer)), cumBadDebtPaid +25000000, Dex.B -25000000, status Active, liquidator fee 0
+ok   L2.pro-rata-loss: alice cash 52498950 -> 36874262 (lost 15624688), bob cash 31500000 -> 22125000 (lost 9375000); shares unchanged; loss shares 62.50% / 37.50% of the 25000000 debit (stakes 50.000000 / 30.000000)
+ok   L3.loss-bounded: Σ staker loss 24999688 <= debit 25000000 (rest = dead shares' share); Σ staker cash 58999262 <= buffer 59000000
+ok   L4.conservation-after-bad-debt: SPL 2034000000 == V 2034000000 == C+I+R+F+B 2034000000 (B=99000000)
+ok   L5.winner-paid: realizedPool 0 -> 90000000 (Core pays the winner from loser capital + buffer charge)
+waiting for the withdraw delay: now 219, unlock bob 492 alice 493
+ok   X1.bob-queued-exit-takes-loss: bob exit: paid 22125000 == min(live 22125000, cap 30000000-pro-rata) of stake 30000000; bad debt cost 7875000; Market.buffer -22125000
+ok   X1.conservation-after-bob-exit: SPL 2011875000 == V 2011875000 == C+I+R+F+B 2011875000 (B=76875000)
+ok   X2.alice-queued-exit-takes-loss: alice exit: paid 36874262 == min(live 36874262, cap 49999000-pro-rata) of stake 50000000; bad debt cost 13125738; Market.buffer -36874262
+ok   X2.conservation-after-alice-exit: SPL 1975000738 == V 1975000738 == C+I+R+F+B 1975000738 (B=40000738)
+ok   X3.only-dead-shares-left: pool shares 1000 == dead 1000; 738 atoms of buffer belong to the dead shares forever (IM:149)
+ok   E1.buffer-exhausted: buffer 10000000 -> 0, cumBadDebtPaid +10000000 (== buffer: charge = min(shortfall 25000000, buffer)), staker cash 0 of stake 10000000 (max loss = stake)
+ok   E2.market-winds-down: empty buffer + shortfall => market status WindDown (Core K:810-813)
+ok   E3.deposit-after-wind-down: new stake refused on a non-ACTIVE market (IM requires STATUS_ACTIVE: invalidStatus): refused with 101 (want 101)
+ok   E4.conservation-after-exhaustion: SPL 2250000738 == V 2250000738 == C+I+R+F+B 2250000738 (B=40000738)
+
+STAKE E2E: 40 ok / 0 failed

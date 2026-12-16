@@ -1,0 +1,16 @@
+============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+============================================================================
+various mention young club wing visual flight expire pony top dolphin repeat
+============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+============================================================================
+solana program close 9HN63DF8ZFw5qn48Hmp7Eb7qvTJsU3tpZyD2pTucGKKM
+============================================================================
+Program Id: NeR24cXb7LVYiZxfpE8dLtQu115NKcEyM6XgrqqgtLy
+
+Signature: 4jEHVXyCUptznHS6gYDeevobPfEuELU71WcpRU6ZexZCoxB6KdbsXNLM1MGnEC1h3Kypb2wKBcZchapSb19V3DUe
+

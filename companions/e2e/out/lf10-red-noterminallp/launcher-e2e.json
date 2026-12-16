@@ -1,0 +1,576 @@
+{
+ "launcher": "BcG4gVeQErox9iEvw6nn16Dhqiv5Zk9CM4d5ebtLKY8S",
+ "cfg": "CDt8Pqbi8z1GbHrxTiYiahjXLC15cdhZ5FibxzHrWsyG",
+ "market": "FAcuz42VHq8H8vpejSvD4LaQoX5vGRp56ARHTAKVpCWu",
+ "record": "4HV1q2N8UyC1DVVWrrrmMfoffpVWYyGhW8PeE78qCMXq",
+ "splitPda": "uo54jUkoqnxPi636Jzn7MQ4T567GsU5kErDwcgsUrdw",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000 (F=760002)"
+  },
+  {
+   "id": "L0.bps-sum-over-100pct",
+   "ok": true,
+   "detail": "protocolBps 9500 + bufferBps 600 > 10000: refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.lp-bps-over-100pct",
+   "ok": true,
+   "detail": "protocol 2000 + buffer 1200 + lp 6801 > 10000: refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.init-by-stranger",
+   "ok": true,
+   "detail": "a stranger (not the launcher upgrade authority) signs InitLauncher for a cfg whose protocolOwner is his own key: refused with 919 (want 919)"
+  },
+  {
+   "id": "L0.fake-insurance-module",
+   "ok": true,
+   "detail": "insModuleProg = a wallet (not a deployed program): refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.lp-lockup-below-floor",
+   "ok": true,
+   "detail": "minLpLockup 10 < floor 150 slots: refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.drip-below-8-lockups",
+   "ok": true,
+   "detail": "lpDripSlots 1199 < 8 x minLpLockup 150 (r3 #5: one Distribute pays at most 1/8 of the bucket): refused with 907 (want 907)"
+  },
+  {
+   "id": "L0.init",
+   "ok": true,
+   "detail": "cfg CDt8Pqbi8z1GbHrxTiYiahjXLC15cdhZ5FibxzHrWsyG v10 (want 10; registry 79zWbmjW…, push program pinned; signed by the upgrade authority): lpDripSlots 1200, protocolBps 2000, bufferBps 1200, lpBps 3200, minLpLockup 150, minTradeFeeBps 5, IM/OA/PV pinned, buffer pool cooldown 0 delay 300"
+  },
+  {
+   "id": "L0.reinit-refused",
+   "ok": true,
+   "detail": "second InitLauncher refused; cfg unchanged"
+  },
+  {
+   "id": "FR0.registry-initialized",
+   "ok": true,
+   "detail": "registry 79zWbmjW… v10, 0 entries, cfg back-pointer true"
+  },
+  {
+   "id": "FR1.register-by-stranger",
+   "ok": true,
+   "detail": "a stranger registers a feed: refused with 919 (want 919)"
+  },
+  {
+   "id": "FR2.pyth-keypair-account",
+   "ok": true,
+   "detail": "protocolOwner registers a receiver-owned keypair PriceUpdateV2 (a poster's own account: its write_authority alone refreshes it): refused with 1099 (want 1099)"
+  },
+  {
+   "id": "FR3.push-feeds-registered",
+   "ok": true,
+   "detail": "entries: [0] 4cSM2e6r… Pyth BTC push PDA (status 1), [1] 42amVS4K… Pyth ETH push PDA"
+  },
+  {
+   "id": "FR4.duplicate",
+   "ok": true,
+   "detail": "the same feed account registered twice: refused with 1096 (want 1096)"
+  },
+  {
+   "id": "FR5.owner-not-allowlisted",
+   "ok": true,
+   "detail": "a Pyth-format account owned by a program not on the allowlist: refused with 914 (want 914)"
+  },
+  {
+   "id": "FR6.chainlink-type-not-pinnable",
+   "ok": true,
+   "detail": "v8 (r4 #2): a Chainlink store feed under the allowlisted store program: refused with 1131 (want 1131)"
+  },
+  {
+   "id": "FR7.retire-by-stranger",
+   "ok": true,
+   "detail": "a stranger retires an entry: refused with 919 (want 919)"
+  },
+  {
+   "id": "L1.fee-below-floor",
+   "ok": true,
+   "detail": "tradeFeeBps 4 < launcher floor 5: refused with 906 (want 906)"
+  },
+  {
+   "id": "L1.foreign-split-pda",
+   "ok": true,
+   "detail": "rewardRecipient not derived from this record: refused with 905 (want 905)"
+  },
+  {
+   "id": "L1.foreign-buffer-auth",
+   "ok": true,
+   "detail": "bufferAuth = a wallet (could withdraw the staker buffer): refused with 911 (want 911)"
+  },
+  {
+   "id": "L1.buffer-pool-wrong-delay",
+   "ok": true,
+   "detail": "bufferAuth = IM buffer pool with delay 0 instead of the launcher's 300: refused with 911 (want 911)"
+  },
+  {
+   "id": "L1.insurance-pool-as-buffer",
+   "ok": true,
+   "detail": "bufferAuth = the IM *insurance* pool PDA: refused with 911 (want 911)"
+  },
+  {
+   "id": "L1.insurance-auth-set",
+   "ok": true,
+   "detail": "insuranceAuth nonzero while fronting is off: refused with 912 (want 912)"
+  },
+  {
+   "id": "L1.core-validates-params",
+   "ok": true,
+   "detail": "mmBps below the 5-slot envelope: Core CreateMarket (via CPI) rejects 103: refused with 103 (want 103)"
+  },
+  {
+   "id": "L1.oracle-auth-wallet",
+   "ok": true,
+   "detail": "oracleAuth = a wallet (could push any price before/without Activate): refused with 913 (want 913)"
+  },
+  {
+   "id": "L1.oracle-auth-other-cfg",
+   "ok": true,
+   "detail": "oracleAuth = OA PDA of another adapter cfg than the one named at launch: refused with 913 (want 913)"
+  },
+  {
+   "id": "L1.relay-class-off",
+   "ok": true,
+   "detail": "oracle class 1 (FeedRelay) on a cfg without a FeedRelay program: refused with 913 (want 913)"
+  },
+  {
+   "id": "L1.launch-birth",
+   "ok": true,
+   "detail": "market FAcuz42VHq8H8vpejSvD4LaQoX5vGRp56ARHTAKVpCWu id 3: rewardRecipient = split PDA, oracleAuth = OA PDA Hop3qyug…, bufferAuth = IM buf_pool GfaLWqrA…, insuranceAuth 0, maxFrontBps 0, Active"
+  },
+  {
+   "id": "L1.record",
+   "ok": true,
+   "detail": "record 4HV1q2N8UyC1DVVWrrrmMfoffpVWYyGhW8PeE78qCMXq: protocolBps 2000, bufferBps 1200 (snapshots), marketId 3, verified 0"
+  },
+  {
+   "id": "L1.oracle-pinned-at-birth",
+   "ok": true,
+   "detail": "record.adapterCfg = BtgpWVEU… (want the launch's adapter cfg BtgpWVEU…), oracleClass 0"
+  },
+  {
+   "id": "L1.client-unverified-not-ours",
+   "ok": true,
+   "detail": "isOurMarket before Activate: ours false, listable false, launchedByUs true (not verified: do not list, label or route)"
+  },
+  {
+   "id": "L1.cfg-count",
+   "ok": true,
+   "detail": "cfg.marketCount == 1"
+  },
+  {
+   "id": "A0.pool-not-created",
+   "ok": true,
+   "detail": "Activate before Toly's IM InitPool created the buffer pool: refused with 911 (want 911)"
+  },
+  {
+   "id": "A0.pool-created",
+   "ok": true,
+   "detail": "IM buffer pool GfaLWqrA… kind 1, delay 300, bound to market id 3"
+  },
+  {
+   "id": "A1.foreign-adapter",
+   "ok": true,
+   "detail": "Activate with Toly's BTC adapter (bound to another market): refused with 913 (want 913)"
+  },
+  {
+   "id": "A2.activated",
+   "ok": true,
+   "detail": "record verified 1, adapterCfg BtgpWVEU…, mark 100000000 = feed"
+  },
+  {
+   "id": "L1.client-labels-ours",
+   "ok": true,
+   "detail": "isOurMarket after Activate: ours true; same record vs another canonical list -> false (cfg is not a canonical launcher cfg)"
+  },
+  {
+   "id": "A3.activate-twice",
+   "ok": true,
+   "detail": "second Activate: refused with 915 (want 915)"
+  },
+  {
+   "id": "A4.feed-owner-not-allowed",
+   "ok": true,
+   "detail": "adapter feed owner (Pyth receiver) not on this launcher's allowlist: refused with 914 (want 914)"
+  },
+  {
+   "id": "O1.quote-leg-creator-custom-feed",
+   "ok": true,
+   "detail": "base = allowlisted Pyth BTC (pinned) / quote = the creator's own Custom FEED: the creator would set the mark of a verified market: refused with 914 (want 914)"
+  },
+  {
+   "id": "O2.quote-leg-pyth-unpinned",
+   "ok": true,
+   "detail": "quote = allowlisted Pyth account without its feed-id pin (anyone can repost any Pyth price into an account): refused with 1091 (want 1091)"
+  },
+  {
+   "id": "O3.base-pyth-unpinned",
+   "ok": true,
+   "detail": "base = allowlisted Pyth account, no feed-id pin: refused with 1091 (want 1091)"
+  },
+  {
+   "id": "O4.base-custom-type",
+   "ok": true,
+   "detail": "base feed type Custom (an unsigned FEED) on an allowlisted owner: refused with 914 (want 914)"
+  },
+  {
+   "id": "O5.feed-age-9000s",
+   "ok": true,
+   "detail": "maxFeedAge 9000 s > canonical 60 s (a poster could pick among stale prices): refused with 1090 (want 1090)"
+  },
+  {
+   "id": "O6.conf-5000bps",
+   "ok": true,
+   "detail": "maxConfBps 5000 > canonical 200: refused with 1090 (want 1090)"
+  },
+  {
+   "id": "O7.ewma-seeded-by-creator",
+   "ok": true,
+   "detail": "EWMA on (v9 terms) with initEwma 1000 chosen by the creator (the mark would start at his price): refused as off the feed: refused with 1130 (want 1130)"
+  },
+  {
+   "id": "O8.ewma-alpha-1bps",
+   "ok": true,
+   "detail": "EWMA alpha 1 bps < canonical 5000 (the mark would barely follow the feed): refused with 1090 (want 1090)"
+  },
+  {
+   "id": "O9.hybrid-after-hours",
+   "ok": true,
+   "detail": "Hybrid After-Hours (carries the stored EWMA while the feed is stale): refused with 1090 (want 1090)"
+  },
+  {
+   "id": "O10.two-pinned-pyth-legs-ok",
+   "ok": true,
+   "detail": "base Pyth BTC + quote Pyth ETH, both owners allowlisted and both feed ids pinned: verified 1"
+  },
+  {
+   "id": "O11.ewma-unseeded-ok",
+   "ok": true,
+   "detail": "EWMA alpha 5000 / maxDev 100 (alpha*maxDev = maxMoveBps*1e4) unseeded: crank (seeds it from the feed) + Activate in one tx: verified 1"
+  },
+  {
+   "id": "O11.first-crank-seeds-from-feed",
+   "ok": true,
+   "detail": "ewmaPrice after the first crank 50000000000 == live feed 50000000000"
+  },
+  {
+   "id": "L0.old-version-cfg-refused",
+   "ok": true,
+   "detail": "LaunchMarket on a byte-identical cfg with version 5 (as an old cfg would be after an in-place upgrade): refused with 1092 (want 1092)"
+  },
+  {
+   "id": "U0.chainlink-not-registrable",
+   "ok": true,
+   "detail": "a Chainlink store feed (store owner transferable, writer swappable in one tx): refused with 1131 (want 1131)"
+  },
+  {
+   "id": "U1.switchboard-not-registrable",
+   "ok": true,
+   "detail": "a Switchboard pull feed (queue / config not pinned): refused with 1131 (want 1131)"
+  },
+  {
+   "id": "U1b.legacy-chainlink-entry-not-verifiable",
+   "ok": true,
+   "detail": "a live Chainlink entry 2 (controller snapshot matches) written into the registry: Activate on it: refused with 1131 (want 1131)"
+  },
+  {
+   "id": "U2.pyth-market-verified",
+   "ok": true,
+   "detail": "ETH push-feed market: crank + Activate in one tx, verified"
+  },
+  {
+   "id": "U3.unverify-still-valid",
+   "ok": true,
+   "detail": "Unverify while the entry is live: refused with 1097 (want 1097)"
+  },
+  {
+   "id": "U4.label-drops-at-retire",
+   "ok": true,
+   "detail": "entry 1 retired, record still verified (no Unverify yet): isOurMarket ours false (leg 42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC is not a live Pyth registry entry: unverified in effect (send Unverify))"
+  },
+  {
+   "id": "U5.unverify-after-retire",
+   "ok": true,
+   "detail": "a stranger's Unverify cleared verified (0)"
+  },
+  {
+   "id": "U6.activate-retired",
+   "ok": true,
+   "detail": "crank + Activate while the entry is retired: refused with 1094 (want 1094)"
+  },
+  {
+   "id": "U7.reregister-retired",
+   "ok": true,
+   "detail": "register the retired account a second time (RefreshFeed revives it in place): refused with 1096 (want 1096)"
+  },
+  {
+   "id": "U8.refresh-by-stranger",
+   "ok": true,
+   "detail": "a stranger re-attests the entry: refused with 919 (want 919)"
+  },
+  {
+   "id": "U9.refresh-other-account",
+   "ok": true,
+   "detail": "re-attest the ETH entry with the BTC account: refused with 1096 (want 1096)"
+  },
+  {
+   "id": "U10.refresh-revives",
+   "ok": true,
+   "detail": "protocolOwner re-attested entry 1: status 1 (live)"
+  },
+  {
+   "id": "U11.reactivate-after-refresh",
+   "ok": true,
+   "detail": "crank + Activate again: verified 1, ours true"
+  },
+  {
+   "id": "S0.staked",
+   "ok": true,
+   "detail": "carol staked 50000000 into the buffer pool: Market.buffer 50000000, pool shares 50000000"
+  },
+  {
+   "id": "D0.nothing-accrued",
+   "ok": true,
+   "detail": "Distribute on a fresh market: refused with 909 (want 909)"
+  },
+  {
+   "id": "T0.conservation-after-deposits",
+   "ok": true,
+   "detail": "SPL 2735000000 == V 2735000000 == C+I+R+F+B 2735000000 (F=760002)"
+  },
+  {
+   "id": "T1.open-fee-accrued",
+   "ok": true,
+   "detail": "alice long / bob short 10000000 at 100000000: rewardAccrued 2000000 == 2 x ceil fee 2000000; capital+lockedMm -2000000"
+  },
+  {
+   "id": "T2.direct-claim-refused",
+   "ok": true,
+   "detail": "creator signs Core ClaimReward on the launched market: refused with 102 (want 102)"
+  },
+  {
+   "id": "T3.adapter-crank",
+   "ok": true,
+   "detail": "Toly adapter crank (feed far above): mark 100000000 -> 100500000 (<= +50 bps clamp)"
+  },
+  {
+   "id": "T4.conservation-after-trade",
+   "ok": true,
+   "detail": "SPL 2735000000 == V 2735000000 == C+I+R+F+B 2735000000 (F=2760002)"
+  },
+  {
+   "id": "D1.protocol-slot-wrong-owner",
+   "ok": true,
+   "detail": "protocol share to a token account not owned by protocolOwner: refused with 908 (want 908)"
+  },
+  {
+   "id": "D1.creator-slot-wrong-owner",
+   "ok": true,
+   "detail": "creator share to a token account not owned by the creator: refused with 908 (want 908)"
+  },
+  {
+   "id": "D1.swapped-destinations",
+   "ok": true,
+   "detail": "protocol and creator destinations swapped: refused with 908 (want 908)"
+  },
+  {
+   "id": "D1.buffer-transit-wrong-owner",
+   "ok": true,
+   "detail": "buffer transit account not owned by the split PDA: refused with 908 (want 908)"
+  },
+  {
+   "id": "E1.creator-gets-only-its-share",
+   "ok": true,
+   "detail": "accrued 2000000, no vault bound: creator +720000 (want 720000 = 36%, NOT 68%), protocol +400000 (want 400000), buffer +240000 (want 240000)"
+  },
+  {
+   "id": "E1.lp-leg-held-in-core",
+   "ok": true,
+   "detail": "rewardAccrued 640000 == record.heldLp 640000 == floor(A*3200/1e4) 640000; counters p 400000 b 240000 c 720000 lp 0"
+  },
+  {
+   "id": "E1.conservation",
+   "ok": true,
+   "detail": "SPL 2733880000 == V 2733880000 == C+I+R+F+B 2733880000 (F=1400002)"
+  },
+  {
+   "id": "E2.held-not-redistributed",
+   "ok": true,
+   "detail": "Distribute again, nothing new and no vault: the held LP leg is not split again: refused with 909 (want 909)"
+  },
+  {
+   "id": "V0.vault-not-listing-market",
+   "ok": true,
+   "detail": "PercolatorVault whose immutable allowedMarkets lacks this market: refused with 917 (want 917; simulated)"
+  },
+  {
+   "id": "V0.portfolio-not-vaults",
+   "ok": true,
+   "detail": "portfolio of another vault: refused with 917 (want 917; simulated)"
+  },
+  {
+   "id": "V0.bind-by-stranger",
+   "ok": true,
+   "detail": "a stranger binds his own zero-lockup vault first (signing only for himself): refused with 919 (want 919; simulated)"
+  },
+  {
+   "id": "V0.bind-by-creator",
+   "ok": true,
+   "detail": "the creator binds his own private vault: refused with 919 (want 919; simulated)"
+  },
+  {
+   "id": "V0.private-vault",
+   "ok": true,
+   "detail": "protocolOwner binds a vault with depositCap > 0 (private): refused with 917 (want 917; simulated)"
+  },
+  {
+   "id": "V0.zero-lockup-vault",
+   "ok": true,
+   "detail": "protocolOwner binds a vault with lockupSlots 0 < minLpLockup 150: refused with 917 (want 917; simulated)"
+  },
+  {
+   "id": "V0.empty-vault",
+   "ok": true,
+   "detail": "protocolOwner binds its own vault before anyone deposited (totalShares 0): refused with 1093 (want 1093; simulated)"
+  },
+  {
+   "id": "V2.lp-deposited",
+   "ok": true,
+   "detail": "dave (seed LP) deposited 20000000 into the protocol's vault: portfolio capital 20000000, shares 20000000 (> 1000 dead)"
+  },
+  {
+   "id": "V1.bound-by-protocol",
+   "ok": true,
+   "detail": "record.lpPortfolio = protocol's seeded vault portfolio 2MjqRuJP… (lockup 150, public, live shares)"
+  },
+  {
+   "id": "V1.drip-clock-at-bind",
+   "ok": true,
+   "detail": "record.lastLpSlot 275 (the bind slot; now 276): the held bucket drips from the bind on"
+  },
+  {
+   "id": "V1.bind-twice",
+   "ok": true,
+   "detail": "second BindVault: refused with 916 (want 916)"
+  },
+  {
+   "id": "T5.second-fees",
+   "ok": true,
+   "detail": "new accrual 2010000 on top of held LP 640000"
+  },
+  {
+   "id": "SK.same-slot-skim-refused",
+   "ok": true,
+   "detail": "eve's deposit+Distribute+withdraw tx refused with 501 (want 501 lockupActive, Toly PV:1393); eve still holds 80000000"
+  },
+  {
+   "id": "D1.lp-portfolio-not-bound",
+   "ok": true,
+   "detail": "LP share to a portfolio other than the bound vault's: refused with 917 (want 917)"
+  },
+  {
+   "id": "D1.vault-not-bound",
+   "ok": true,
+   "detail": "bound portfolio but another vault account (its live-share count would be read from the wrong vault): refused with 917 (want 917)"
+  },
+  {
+   "id": "ATK.jit-capture-bounded",
+   "ok": true,
+   "detail": "mal deposit 2000000000 + first Distribute after the bind (same tx), withdraw after 150 slots: vault donation 6416 (want the drip 6416 = bucket 1283200 * 6/1200), mal profit 6352 (49 bps of the lump; v5: ~9900 bps)"
+  },
+  {
+   "id": "ATK.lump-stays-held",
+   "ok": true,
+   "detail": "held after the JIT Distribute 1276784 == rewardAccrued 1276784 (want bucket - drip 1276784)"
+  },
+  {
+   "id": "D2.split-exact",
+   "ok": true,
+   "detail": "new 2010000: protocol +402000 (want 402000), buffer +241200 (want 241200), creator +723600 (want 723600); transit 0->0"
+  },
+  {
+   "id": "D2.drip",
+   "ok": true,
+   "detail": "LP bucket 1919984 (held 1276784 + new 643200): vault +239998 (want drip 239998 = bucket * 150/1200, dt 156 since 281), held 1679986 == rewardAccrued 1679986 (want 1679986)"
+  },
+  {
+   "id": "D2.dex-buckets",
+   "ok": true,
+   "detail": "Dex F -1606798, B +241200, C +239998, V -1125600, SPL vault -1125600 (= protocol + creator)"
+  },
+  {
+   "id": "D2.conservation-after-distribute",
+   "ok": true,
+   "detail": "SPL 2751622448 == V 2751622448 == C+I+R+F+B 2751622448 (F=2439988)"
+  },
+  {
+   "id": "DR.capped-drip",
+   "ok": true,
+   "detail": "gap 182 > 150 slots: vault +209998 (want bucket 1679986 * 150/1200 = 209998, at most 1/8), held 1469988 == rewardAccrued 1469988"
+  },
+  {
+   "id": "LV.vault-emptied",
+   "ok": true,
+   "detail": "dave withdrew all 19999000 shares: vault totalShares 1000 (dead only)"
+  },
+  {
+   "id": "LV.dead-vault-holds",
+   "ok": true,
+   "detail": "vault without live LP: donation 0 (want 0, v5 donated into dead shares), held 2113188 == rewardAccrued 2113188 (want the undripped 1469988 + the new LP leg 643200); drip clock restarted 619 -> 622"
+  },
+  {
+   "id": "D3.dust-accrued",
+   "ok": true,
+   "detail": "dust accrued 2 atoms; protocol, buffer and LP shares floor to 0"
+  },
+  {
+   "id": "D3.dust-split",
+   "ok": true,
+   "detail": "protocol +0 (want 0), creator +2 (want 2); rewardAccrued 2113188 == held 2113188"
+  },
+  {
+   "id": "Z.fees-conserved",
+   "ok": true,
+   "detail": "fees 8030002: protocol+creator tokens 4496802 == counters 4496802; buffer +963600 == 963600; vault donations 456412 == cumLp 456412; held 2113188 == rewardAccrued 2113188"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 2730047809 == V 2730047809 == C+I+R+F+B 2730047809 (F=2873190)"
+  },
+  {
+   "id": "R0.traded-flat",
+   "ok": true,
+   "detail": "open + close 10000000: OI 0/0, fees accrued 2000000"
+  },
+  {
+   "id": "R0.resolved",
+   "ok": true,
+   "detail": "stale oracle > 20 slots: permissionless Op 14 + ResolveMarket -> Resolved"
+  },
+  {
+   "id": "R1.resolved-buffer-and-lp-to-protocol",
+   "ok": false,
+   "detail": "RESOLVED, no vault, accrued 2000000: protocol +640000 (want 20% + the 12% buffer leg + the 32% LP bucket = 1280000), creator +720000 (want 36% = 720000), buffer +0; rewardAccrued 640000, held 640000 (want 0: end state, v5 kept 640000 forever)"
+  },
+  {
+   "id": "R1.conservation",
+   "ok": true,
+   "detail": "SPL 3728687809 == V 3728687809 == C+I+R+F+B 3728687809 (F=3513190)"
+  }
+ ],
+ "passed": 112,
+ "failed": 1
+}
