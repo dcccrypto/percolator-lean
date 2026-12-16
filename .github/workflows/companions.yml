@@ -17,9 +17,12 @@ on:
         default: false
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 jobs:
   companions:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, lean]
     timeout-minutes: 300
     env:
       PIN_REV: d8dee788534e55d3a85f7a1e6afc949ad8b59a30
@@ -27,69 +30,67 @@ jobs:
       - uses: actions/checkout@v4
       - name: Toly pin UP-011 (read-only clone)
         run: |
-          git clone -q https://github.com/aeyakovenko/percolator-lean src/percolator-lean-d8dee78
-          git -C src/percolator-lean-d8dee78 checkout -q "$PIN_REV"
+          C="$HOME/.cache/plean-ci/$(basename src/percolator-lean-d8dee78)-$PIN_REV"
+          mkdir -p "$HOME/.cache/plean-ci" src
+          if [ ! -d "$C/.git" ]; then rm -rf "$C"; git clone -q https://github.com/aeyakovenko/percolator-lean "$C"; fi
+          git -C "$C" checkout -q "$PIN_REV"
+          rm -rf src/percolator-lean-d8dee78; ln -s "$C" src/percolator-lean-d8dee78
           git -C src/percolator-lean-d8dee78 log --oneline -1
-      - name: Lean toolchain (elan, companions/lean-toolchain)
+      - name: Lean toolchain (machine elan in ~/.elan, companions/lean-toolchain)
         run: |
-          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.elan
-            src/percolator-lean-d8dee78/.lake
-          key: pin-${{ env.PIN_REV }}-${{ hashFiles('companions/lean-toolchain') }}-v1
+          export PATH="$HOME/.elan/bin:$PATH"
+          command -v lake && (cd companions && lean --version)
       - name: Build the pinned Toly modules + lean-svm compiler
         working-directory: src/percolator-lean-d8dee78
         run: |
-          lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault
-          lake build lean-svm:lean-svm
+          nice -n 10 lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault
+          nice -n 10 lake build lean-svm:lean-svm
       - name: Build companions (theorems), refuse sorry warnings
         working-directory: companions
         run: |
-          lake build Companions 2>&1 | tee /tmp/build.log
+          nice -n 10 lake build Companions 2>&1 | tee /tmp/build.log
           if grep -n "declaration uses 'sorry'" /tmp/build.log; then echo "FAIL: sorry"; exit 1; fi
       - name: Theorems use standard axioms only
         working-directory: companions
-        run: ./ci/axioms.sh
+        run: nice -n 10 ./ci/axioms.sh
       - name: Launcher ELF certified + hash
         working-directory: companions
-        run: ./ci/check-elf.sh
+        run: nice -n 10 ./ci/check-elf.sh
       - name: LongTailVault ELF certified + hash
         working-directory: companions
-        run: ./ci/check-ltv-elf.sh
+        run: nice -n 10 ./ci/check-ltv-elf.sh
       - name: BufferTranche ELF certified + hash
         working-directory: companions
-        run: ./ci/check-btranche-elf.sh
+        run: nice -n 10 ./ci/check-btranche-elf.sh
       - name: FeedRelay ELF certified + hash
         working-directory: companions
-        run: ./ci/check-feedrelay-elf.sh
+        run: nice -n 10 ./ci/check-feedrelay-elf.sh
       - name: RiskController ELF certified + hash (== e2e/risk-elf.sha256, the ELF the RC e2e evidence ran on; council lean-risk-r6 #9)
         working-directory: companions
-        run: ./ci/check-risk-elf.sh
+        run: nice -n 10 ./ci/check-risk-elf.sh
       - name: PositionCustody ELF certified + hash (== the ELF the custody v7 e2e evidence ran on; council lean-custody-r6) + arithmetic sim
         working-directory: companions
-        run: ./ci/check-custody-elf.sh
+        run: nice -n 10 ./ci/check-custody-elf.sh
       - name: FeedRelay root and launcher registry use one source-identity rule (kernel + live-call term check + native execution of the handlers; text only for the Pyth registration code and push PDA)
         working-directory: companions
-        run: ./ci/check-identity-rule.sh
+        run: nice -n 10 ./ci/check-identity-rule.sh
       - name: Identity-rule mutants are killed (relay, LTV and launcher guards; council lean-feedrelay-r6 LOW)
         working-directory: companions
         run: |
-          GEN_ONLY=1 ./make-variants-feedrelay.sh
-          GEN_ONLY=1 ./make-variants-ltv.sh
-          ./ci/check-identity-mutants.sh
+          GEN_ONLY=1 nice -n 10 ./make-variants-feedrelay.sh
+          GEN_ONLY=1 nice -n 10 ./make-variants-ltv.sh
+          nice -n 10 ./ci/check-identity-mutants.sh
       - name: FeedRelay long-run funding sim (every-slot cranks over prices, rates and source paths; new gate holds every assertion, the r6 gate fails its RED expectations)
         working-directory: companions
-        run: lake env lean --run tests/FeedRelayFundingSim.lean both
+        run: nice -n 10 lake env lean --run tests/FeedRelayFundingSim.lean both
       - name: EarnTranche theorems + ELF certified + hash (companions/earn-tranche, own lake package)
         working-directory: companions/earn-tranche
         run: |
-          lake build Companions.EarnTranche 2>&1 | tee /tmp/et-build.log
+          nice -n 10 lake build Companions.EarnTranche 2>&1 | tee /tmp/et-build.log
           if grep -n "declaration uses 'sorry'" /tmp/et-build.log; then echo "FAIL: sorry"; exit 1; fi
-          ./ci/check-elf.sh
+          nice -n 10 ./ci/check-elf.sh
       - name: Core ELF == Toly certified (manual)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.core }}
         working-directory: companions
-        run: CORE=1 ./ci/check-elf.sh
+        run: CORE=1 nice -n 10 ./ci/check-elf.sh
