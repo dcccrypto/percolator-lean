@@ -5,9 +5,8 @@
  * Journey: launcher market (creator = junior owner, buffer pool delay 0) -> InitTranche -> creator junior + two senior stakers ->
  * donation yield (senior/junior split) -> bankruptcy 1 smaller than the junior (seniors untouched) -> bankruptcy 2 bigger than the
  * remaining junior (junior wiped, seniors lose pro rata) -> exit tickets (delay, cushion rule) -> refusals.
- * v4 (lane lean-buffertranche-design): the creator junior is a bond. JuniorWithdraw (op 7) is refused (1088) while the market has an
- * open position (even a dead leg), lands down to the cushion once it is flat (ClearDeadLeg), is locked again when a new position opens,
- * and frees all of jv once no real senior is left. No sweep accounts on any op. Every number is checked
+ * v4 (lane lean-buffertranche-design): the creator junior is a bond; the release rule is written in docs/btranche-design.md section 7.1
+ * (JUNIOR-RELEASE) and this header does not restate it. No sweep accounts on any op. Every number is checked
  * against the BigInt mirror of the proven model (client/btranche.ts) AND against Toly's own state (Market.buffer, IM pool/receipt, Dex buckets).
  *
  * Env: SOLANA_RPC_URL, V2_MANIFEST, LAUNCHER_ID, BTRANCHE_ID, HOME (funder = $HOME/.config/solana/id.json), OUT_JSON.
@@ -50,8 +49,8 @@ const TOLY_BTC_ADP = new PublicKey(mani.markets.BTC.adapterCfg);
 const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const [VAULT] = deriveDexVault(P, DEX);
 const V = { dex: DEX, mint: MINT, vault: VAULT };
-const ABI = Number(process.env.BT_ABI ?? 6), V5 = ABI >= 5, V6 = ABI >= 6;   // v6: every non-final junior release needs a matured notice (2*exitDelay + 2*exitWindow), minJunior mandatory, no deposit while a release is usable
-// v5: strict exitMode gone; a flat-market junior release with stakers needs a matured JuniorNotice
+const ABI = Number(process.env.BT_ABI ?? 6), V5 = ABI >= 5, V6 = ABI >= 6;   // v6: release rule in docs/btranche-design.md section 7.1; minJunior mandatory
+// v5: strict exitMode gone; JuniorNotice added (design section 7.1)
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
 const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
 
@@ -441,7 +440,7 @@ async function main() {
       `ClearDeadLeg(carol): oi ${m.oiLong}/${m.oiShort} rawBasis ${m.rawBasisLong}/${m.rawBasisShort} activeLegs ${m.activeLegs}: gate FLAT; client withdrawable ${U(t.juniorWithdrawable)} of jv ${U(jv1)} (keeps 20% of sv ${U(sv1)})`); }
   await expectFail("K4.junior-withdraw-wrong-owner", [juniorWithdraw(env, { owner: stranger.publicKey, destToken: strangerTok, amount: 1_000_000n })], [stranger], V6 ? BERR.noticeRequired : BERR.notJuniorOwner, V6 ? "flat market, no notice: a stranger signing as the junior owner is refused (v6: the notice check comes first)" : "flat market: a stranger signs as the junior owner");
   const keep = (sv1 * 2000n + 9_999n) / 10_000n, amt = jv1 > keep ? jv1 - keep : 0n;
-  if (V5) { // council r4-5: a release on a flat market with stakers in needs a notice that matures after one full staker exit window
+  if (V5) { // council r4-5: the notice rows (design section 7.1 and 7.2)
     await expectFail("K4.v5-no-notice", [juniorWithdraw(env, { owner: creator.publicKey, destToken: creatorTok, amount: amt })], [creator], BERR.noticeRequired,
       `flat market, bob in: even the excess ${U(amt)} above the cushion needs a matured JuniorNotice`);
     await expectFail("K4.v5-notice-stranger", [juniorNotice(BT, env.cfg, { owner: stranger.publicKey, amount: jv1 })], [stranger], BERR.notJuniorOwner, "only the junior owner can post a notice");

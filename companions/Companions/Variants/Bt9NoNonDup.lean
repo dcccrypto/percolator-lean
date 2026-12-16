@@ -27,35 +27,35 @@
   - senior deposits need `jv * 10000 >= juniorMinBps * (sv + d)` (`ratio_iff`) and no open senior deficit (council r1 #3).
 
   v4 (council lean-buffertranche-r3; r1-r3 all failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
-  v5 (council lean-buffertranche-r4): no strict mode, the junior is free when it protects no staker, flat releases need notice.
-  v6 (council lean-buffertranche-r5): every junior release from a market that is not FINAL needs a matured notice (v5's instant
-  no-staker release front-ran the first staker's deposit); notices mature after 2*exitDelay + 2*exitWindow and expire; `minJunior`
-  is mandatory on every senior deposit.
+  v5 (council lean-buffertranche-r4): no strict mode; the junior release rule changed (docs/btranche-design.md section 6).
+  v6 (council lean-buffertranche-r5): the junior release rule changed again (docs/btranche-design.md section 7.1, JUNIOR-RELEASE);
+  `minJunior` is mandatory on every senior deposit.
 
-  THE CREATOR'S JUNIOR IS A BOND (op 7 `JuniorWithdraw`, error 1088). While real stakers hold shares it cannot leave as long as Core
-  can still charge the buffer, so every loss that exists on chain, charged or not, meets the WHOLE junior when Core charges it. The
-  gate is O(1) reads of the pinned market (`gateCode`, theorems `gate_open_iff`, `gate_nonzero_no_open_position`,
-  `gate_final_only`; handler level `BufferTrancheVerify.junior_withdraw_gated`). The junior can leave:
-  - `final` market (RESOLVED, or no longer the pool's live Core market): all of it, at once (nothing can be charged any more);
-  - any other market: only an amount the creator announced with op 8 `JuniorNotice`, from `2*exitDelay + 2*exitWindow` slots after the
-    notice until `exitDelay + exitWindow` slots later (then it expires; errors 1084). On top of that:
-    - with real stakers, never while the market is OPEN (1088), and on a FLAT market only down to the cushion (1069);
-    - with no real staker (`seniorShares <= DEAD_SHARES`) on any gate: it protects nobody then.
-  WHY A RELEASE CANNOT RACE A DEPOSIT (council r5 VETO; v5 let the no-staker release land at once): a release takes only announced
-  junior, and every senior deposit is checked against the junior that stays, `juniorKept = jv - jPending`, and against the
-  depositor's MANDATORY `minJunior` (1085). A release leaves `juniorKept` unchanged (`release_keeps_kept`). The only thing that lowers it
-  is a new notice: a deposit signed before it is refused (1085), and a staker already in can react at any of the `exitDelay +
-  exitWindow` slots after it and still have its whole ticket window before it can be used (`notice_reaction_window`,
-  `notice_use_bounded`). And while an announced release is usable, NO senior deposit lands (1086, `no_deposit_while_usable`), so
-  the announced part cannot be pulled just ahead of a first deposit either (independent attacker read of v6, F1).
+
+  THE CREATOR'S JUNIOR IS A BOND (op 7 `JuniorWithdraw`, error 1088). The release rule (which market states, which amounts, the notice,
+  the cushion, the FINAL case) and why a release cannot race a deposit are written in ONE place: docs/btranche-design.md section 7.1
+  (JUNIOR-RELEASE). This header does not restate them.
+  Proof index (names only; section 7.1 says what each covers): `gateCode` with `gate_open_iff`, `gate_nonzero_no_open_position`,
+  `gate_final_only`, handler level `BufferTrancheVerify.junior_withdraw_gated`; `release_keeps_kept`; `notice_reaction_window`,
+  `notice_use_bounded`; `no_deposit_while_usable`. The gate is O(1) reads of the pinned market.
+
+
+
+
+
+
+
+
+
+
   HOW LONG THE BOND CAN BE HELD (stated plainly): with real stakers, ANY single open position (any size, anyone's, a dead leg
   included) keeps the market OPEN. Core reaches `final` only through WINDDOWN, and WINDDOWN starts only when the oracle goes stale
   (permissionless `StartWindDown`) or a charge empties the buffer (`Core/SimpleOps.lean:272-284`, `Core/Kernels.lean:810-813`). So
   while the oracle authority keeps the price fresh and one leg stays open, the whole junior stays locked, possibly for the market's
   whole life. That is the product trade-off: the creator's capital backs the stakers for as long as Core could still charge them.
-  STAKERS are never locked by the market: request, wait `exitDelay`, complete within `exitWindow` or expire
-  (`ticket_no_standing_option`), paid `min(live share, claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`).
-  On the market the tranche is bound to, no gate, oracle state, open position or sweep can refuse a completion (v5 removed the r4-vetoed strict mode: Init refuses `exitMode != 0`). Apart from IM's whole-share rounding (a payout worth less than one pool share is refused `dustExit`, `exitIm`), there is one exception (council r8 note 1, code read): Core closes a market only with buffer 0 (`Core/SimpleOps.lean:338`), so the close leaves the stakers' value at 0; if the market keypair holder then re-creates the address on a fresh dex numbered up to the same marketId (it reads live, see below) and its buffer becomes nonzero (anyone can donate: Core DepositBuffer has no bufferAuth check, `Core/VaultOps.lean:175-200`; row btranche-e2e Y0), every completion paying more than 0 reverts on Core's dex check (`Core/VaultOps.lean:220`), so the receipt and its rent stay locked; the books then show a paper value that cannot be redeemed, and no staker value is lost.
+  STAKER EXITS: request, wait `exitDelay`, complete within `exitWindow` or expire (`ticket_no_standing_option`); paid `min(live share,
+  claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`). What can still refuse a completion is written in ONE place:
+  docs/btranche-design.md section 8.1 (EXIT-LIVENESS). This header makes no liveness promise of its own.
   STAKER RESIDUAL beyond the junior (inherited from Toly's IM delayed exits, IM:615-645,777-779,786-833): a staker's shares stay
   exposed from request to completion (`exitDelay` .. `exitDelay + exitWindow` slots); a Core charge that lands after the completion is
   not theirs. While the junior has value this costs the stayers nothing (`exit_before_charge_within_junior`). If a loss is LARGER than
@@ -80,7 +80,7 @@
   Instructions (1-byte opcode):
    0 InitTranche   1 DepositSenior   2 DepositJunior   3 Sync (permissionless)
    4 RequestExit   5 CompleteExit    6 CancelExit
-   7 JuniorWithdraw (v4; v6 notice on every non-FINAL market)   8 JuniorNotice (v5; v6 2*exitDelay + 2*exitWindow, expires)
+   7 JuniorWithdraw (v4)   8 JuniorNotice (v5)
   10 CloseReceipt   11 InitPins
 
   v6 r12 (council lean-buffertranche-r6 #1, owner patch by lane lean-launcher-fix12): InitTranche binds the market INSTANCE.
@@ -89,12 +89,12 @@
     closed and re-created at the same address gets a second IM pool at a lower bump (IM takes the bump from ix data, IM:421, :459)
     that names the new marketId (council r6 repro A1-A8).
   - `requireCanonicalBufPool`: the pool must be the market address's canonical kind-1 buffer pool PDA (badPool).
-  - After InitTranche (r13, council lean-buffertranche-r7 note 2: the r12 text "a re-created market reads as not live" was not exact):
-    `liveNav` and `marketGate` compare the market's owner, size, magic and marketId with the tranche's pool, NOT its dex. A market
-    re-created at the same address on the same dex has another marketId and fails that comparison. One re-created on a fresh dex
-    numbered up to the same marketId passes it and reads live here. There is no value path for it: BufferTranche passes its pinned dex to
-    Core, which requires it to be the market's dex on both sides (DepositBuffer `Core/VaultOps.lean:187`, WithdrawBuffer `:220`), and Core
-    closes a market only with buffer 0 (SimpleOps.lean:338). Row btranche-findings8 ATK8 (council r8 seat row; lane lean-btranche-fix9) runs it after InitTranche: the client's mirror of liveNav/marketGate (`readTranche`) reads M2 live (gate not FINAL), DepositJunior is refused on both routes (Core dexMismatch 127 with the pinned dex, pinMismatch 1061 with M2's dex; both codes asserted), the creator's tokens do not move, and the client's `verifyTranche` reports "the market is on another dex" (`trancheIdentityProblems`). Row BT20 is the same-dex re-create (marketId flagged). The one completion it can block is the header's exit-liveness exception.
+  - After InitTranche (r13, council lean-buffertranche-r7 note 2): `liveNav` and `marketGate` compare the market's owner, size, magic and
+    marketId with the tranche's pool, NOT its dex. What that means for a market closed and re-created at the same address (on the same
+    dex, or on another dex numbered up to the same marketId), what is and is not a value path, and the rows that run it (BT20, ATK8 in
+    btranche-findings8) are written in ONE place: docs/btranche-design.md section 8.1 (FRESH-DEX RE-CREATE). Nothing is restated here.
+    The identity rows BT17-BT20 and their mutants are listed in section 8.1 (rows) and in the next bullet.
+
   - r13 rows (lane lean-launcher-fix13): BT18b isolates verifiedNow's marketId conjunct (council r7 ATK-R7-1: M1 on a non-canonical pool,
     M2 re-created on the free canonical pool with the record's oracle PDA) and BT18c its dex conjunct (M2 on a fresh dex numbered up to
     the recorded marketId, canonical pool, the record's oracle PDA). Comments only; the ELF is r12c's (ci/btranche-elf-hashes.txt).
@@ -492,8 +492,8 @@ theorem foreign_stakers_never_hurt (t n f B Bf c : Nat) (hn : 0 < n) (hp : Bf * 
 
   v3 priced exits net of a "pending" loss that it estimated from a sweep of portfolios; r3 showed the estimate is wrong under
   cross-market capital and cannot fit in one transaction (DESIGN.md §1). v4 prices nothing that Core has not charged. Instead the
-  junior cannot leave while a charge is possible (runtime gate `gateCode`, theorems `gate_*` below the constants), so whatever
-  loss exists on chain meets the WHOLE junior when Core charges it. The theorems here say what that buys the stakers, with the
+  junior release is gated (runtime gate `gateCode`, theorems `gate_*` below the constants; rule: docs/btranche-design.md section 7.1), so whatever
+  loss exists on chain meets the junior the rule keeps in place when Core charges it. The theorems here say what that buys the stakers, with the
   charge `c` as the scenario (any later Core charge), not as a price input. Scope: these are Nat facts about the ledger, with
   `c` in tranche NAV atoms; the link from the gate to Core's charge paths is Core's own code (DESIGN.md §1) plus Toly's proof
   that every compiled Core op keeps RESOLVED absorbing (`MktBufStepLaw` first conjunct, discharged per op in
@@ -1601,9 +1601,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     class value, like an IM deposit at `B`). Ix data (25 B, v6: all three words mandatory, shorter data is refused):
     `[1, amount, minShares, minJunior]`; `minJunior` is the least junior protection (`juniorKept`) the depositor accepts, refused
     1085 below it (council r5 VETO: v5 made it optional and the default client omitted it, so a junior release front-ran a deposit).
-    The cushion and `minJunior` use the junior that stays after an announced release, `jv - min(jPending, jv)`; v6 every release
-    on a market that is not FINAL takes only announced junior, so a release never lowers it (`release_keeps_kept`), and no deposit
-    lands while an announced release is usable (1086, `requireNoLiveRelease`). -/
+    The cushion and `minJunior` use the junior that stays after an announced release, `jv - min(jPending, jv)` (`juniorKept`). What a release
+    can take, and why it cannot lower that amount: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). No deposit lands while an announced
+    release is usable (1086, `requireNoLiveRelease`). -/
 @[noinline] def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 15 && ix.len >= 25) Err.invalidInstructionData   -- v6: `minJunior` is mandatory (council r5 VETO)
@@ -1798,10 +1798,10 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     Accounts (15): `0. cfg (W)`, `1. rec (W)`, `2. owner (S)`, `3. destTok (W)`, `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`,
     `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`, `12. tokProg`, `13. imProg`, `14. percProg`.
     Pays `min(cap, x * sv / SS)` on the settled books (Toly's IM exit rule one level up, IM:615-631, theorem `senior_exit_capped`).
-    v4: fixed accounts, never refused for a pending loss (council r3 #2). While the junior has value a charge never reaches the
+    v4: fixed accounts, no sweep (council r3 #2). While the junior has value a charge never reaches the
     seniors, so an exit before a charge within the junior costs the stayers nothing (`exit_before_charge_within_junior`); the
     excess of a charge larger than the whole junior is shared by the stakers present when Core charges it
-    (`exit_before_charge_bound`, the disclosed residual). v5: no strict mode; on the bound market no gate, oracle state or open position can refuse a completion (one exception, a closed market re-created on a fresh dex with a nonzero buffer: header, council r8 note 1).
+    (`exit_before_charge_bound`, the disclosed residual). v5: no strict mode; CompleteExit reads `liveNav` only, never `marketGate`. What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
     Ix data: `[5]`. -/
 @[noinline] def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -1879,20 +1879,20 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     SolanaM.require ((← loadU64 cData CfgOff.seniorShares) <= DEAD_SHARES) BErr.juniorLocked
   return gate
 
-/-- Op 7 (`JuniorWithdraw`, v4, council lean-buffertranche-r3; v5 r4; v6 r5): the creator takes junior value out, never ahead of a
-    loss Core can still charge to real stakers, and never ahead of a staker deposit that counted on it (DESIGN.md §1, §6.4):
-    - market `final` (RESOLVED, or no longer the pool's live Core market): any `amount <= jv`, at once (nothing can be charged any
-      more); with no real staker left the dead shares' value (nobody's) is first moved to the junior (council r4 LOW);
-    - every other market (v6, council r5 VETO): only `amount <= jPending` from a `JuniorNotice` that has matured and not expired
-      (`requireNotice`, else 1084), AND
-      - real stakers in and the market OPEN: refused (1088), notice or not: a loss may exist that Core has not charged, and the whole
-        junior must still be there when it lands (theorems `gate_open_iff`, `gate_nonzero_no_open_position`; handler level
-        `junior_withdraw_gated`);
-      - real stakers in and the market FLAT: the cut also keeps the cushion `(jv - amount) * 10000 >= juniorMinBps * sv` (1069);
-      - no real staker (`seniorShares <= DEAD_SHARES`): any gate (the junior protects nobody now). v5 let this path take the junior
-        at once, and the creator front-ran the first staker's deposit ahead of a visible uncharged loss (r5 VETO). Now only announced
-        junior can leave, and every deposit is checked against the junior that stays (`juniorKept = jv - jPending`) and against the
-        depositor's mandatory `minJunior`, so a release never lowers what a depositor counted on (`release_keeps_kept`).
+/-- Op 7 (`JuniorWithdraw`, v4, council lean-buffertranche-r3; v5 r4; v6 r5): the creator takes junior value out. Which market states and
+    amounts it accepts (FINAL, notice, OPEN lock, cushion, no real staker), and what a depositor's `juniorKept` protects, are written
+    in ONE place: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). Code order here: `juniorGateChk`, then `requireNotice` unless the gate
+    is FINAL, then (FLAT with real stakers) `requireRatio`. Errors: 1084 `noticeRequired`, 1088 `juniorLocked`, 1069 `ratioBreached`.
+
+
+
+
+
+
+
+
+
+
     The gate is read before any write (`marketGate` is pure). The restore target is cut pro rata with the cut rounded UP (council r4
     LOW: the junior deficit never grows relative to `jv`), never below `jv'`.
     Accounts (14): `0. cfg (W)`, `1. owner (S)`, `2. destTok (W)`, `3. staging (W)`, `4. tranchePda`, `5. imRec (W)`, `6. pool (W)`,
@@ -1921,8 +1921,8 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let gate ← juniorGateChk cfg pool mkt progId
   let cData := AccountView.dataPtr cfg
   let amount ← loadU64 ix.ptr 1
-  -- v6 (council r5 VETO): unless the market is FINAL, only announced junior leaves, after a matured and unexpired notice, real
-  -- stakers or not (v5 freed it at once with no real staker, and it front-ran the first staker's deposit)
+  -- v6 (council r5 VETO): the notice is required unless the market is FINAL; the release rule: docs/btranche-design.md section 7.1
+  -- (JUNIOR-RELEASE)
   if gate != GATE_FINAL then requireNotice cData amount
   let accs ← stackAlloc 112
   storeU64 accs 0 cfg;       storeU64 accs 8 staging;   storeU64 accs 16 tranchePda; storeU64 accs 24 imRec
@@ -1967,13 +1967,13 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   log64 EVT_JR_EXIT amount paid (← loadU64 cData CfgOff.jv) gate.toUInt64
 
 /-- Op 8 (`JuniorNotice`, v5 council r4 #5; v6 council r5 #2): the creator announces a junior release of `amount` (0 withdraws the
-    notice). `JuniorWithdraw` on a market that is not FINAL can use it from slot `now + 2*exitDelay + 2*exitWindow` (`jUnlock`) to
-    `jUnlock + exitDelay + exitWindow`, then it expires (model `noticeUnlock` / `noticeUsable`). So a staker who requests an exit at ANY
-    of the `exitDelay + exitWindow` slots after the notice has its whole ticket window before it can be used (`notice_reaction_window`; v5 used
-    `now + exitDelay + exitWindow`, which covered only requests within `exitWindow` slots), and the cut cannot wait for a later
-    moment the stakers cannot foresee (`notice_use_bounded`). A new notice restarts the wait. While announced, the amount is still
-    junior (it takes losses first) but new senior deposits are checked against the junior that stays (`juniorKept`), and while it
-    is usable no senior deposit lands (1086, `requireNoLiveRelease`).
+    notice). It stores `jPending = amount` and `jUnlock = now + 2*exitDelay + 2*exitWindow` (model `noticeUnlock`); `requireNotice` (op 7)
+    accepts it from `jUnlock` to `jUnlock + exitDelay + exitWindow`, then it expires (model `noticeUsable`). A new notice restarts the wait.
+    What the delay gives a staker (`notice_reaction_window`, `notice_use_bounded`) and the deposit side (`juniorKept`, 1086): docs/btranche-design.md
+    section 7.1 and 7.2 (JUNIOR-RELEASE).
+
+
+
     Accounts (2): `0. cfg (W)`, `1. owner (S)` (== cfg.juniorOwner). Ix data (9 B): `[8, amount]`. -/
 @[noinline] def handleJuniorNotice (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
@@ -1989,8 +1989,8 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let now ← getSlot
   let d ← loadU64 cData CfgOff.exitDelay
   let w ← loadU64 cData CfgOff.exitWindow
-  -- v6 (council r5 #2, model `noticeUnlock`): now + 2*exitDelay + 2*exitWindow, so a staker reacting at any of the exitDelay +
-  -- exitWindow slots after the notice has its whole ticket window before the notice can be used (`notice_reaction_window`)
+  -- v6 (council r5 #2, model `noticeUnlock`): jUnlock = now + 2*exitDelay + 2*exitWindow (what that gives a staker: docs/btranche-design.md
+  -- section 7.2)
   let unlock ← if amount == 0 then pure 0 else
     checkedAdd64 now (← checkedAdd64 (← checkedAdd64 d d) (← checkedAdd64 w w))
   storeU64 cData CfgOff.jPending amount

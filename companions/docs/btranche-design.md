@@ -6,6 +6,11 @@ Paths: Core and IM files are under `~/leanmig/src/percolator-lean-d8dee78/Percol
 Sections 1-5 are the v4 record (lane lean-buffertranche-design), kept as written; section 6 is v5 (lane lean-buffertranche-fix5,
 after council lean-buffertranche-r4 FAIL 5.8 with one veto). Where v5 changed a v4 statement, section 6 says so.
 
+SINGLE SOURCE (fix10, after council lean-buffertranche-r9). Two guarantees are stated in exactly one place each, and every other file points here
+instead of restating them: JUNIOR-RELEASE (section 7.1) and EXIT-LIVENESS with FRESH-DEX RE-CREATE (section 8.1). Sections 1-7 are the per-version
+decision record: what changed at that version and why. Where a sentence there differs from the canonical statements, the canonical statement
+wins. A new state found later is added to the canonical block, not to a copy.
+
 ## 1. What keeps failing, stated as a fact about Core
 
 Rounds r1-r3 all tried to price, at exit time, a loss Core has not charged yet. Every fix failed on one of these Core facts:
@@ -77,7 +82,7 @@ conflict for the creator: the creator's capital is a bond, and it is reasonable 
     stakers only if that loss is larger than the WHOLE junior; then the excess is shared pro rata among the stakers present
     when Core charges it (Toly's IM semantics, #167), and the leaver's exposure ends when their exit completes. With
     `exitMode = 1` stakers too wait for final/flat, so R3 holds for everyone.
-  - R4: staker exits are never refused for pending losses, sweeps or oracle state (live mode). The junior waits for final or
+  - R4: staker exit liveness in live mode (what can still refuse a completion: section 8.1, EXIT-LIVENESS). The junior waits for final or
     flat; a stale oracle makes the market final permissionlessly (StartWindDown -> ClearDeadLeg -> ResolveMarket).
   - R5: unchanged (`settle_conserves`; payouts measured from IM's token transfer, BT `exitIm`).
 - Product impact: creator capital is a market-life bond (it can still take its excess above the cushion whenever the market
@@ -231,6 +236,15 @@ v6 closes it on both sides:
   quote and landing refuses the deposit (1085).
 Cost: with no staker, the creator now waits `2*exitDelay + 2*exitWindow` slots to leave a market that is not final, and deposits
 pause for at most `exitDelay + exitWindow` slots per notice. FINAL stays instant.
+- **JUNIOR-RELEASE (canonical statement; the ONLY place the release rule is written. The header, handler docstrings and client text point here).**
+  JuniorWithdraw (op 7) reads the market gate first (`juniorGateChk`, BufferTranche.lean:1873-1881) and then:
+  - FINAL (RESOLVED, or no longer the pool's live Core market; `GATE_FINAL`): any `amount <= jv`, at once. No notice is checked
+    (`if gate != GATE_FINAL then requireNotice`, BufferTranche.lean:1927) and no cushion applies (the cushion check runs only when
+    `gate == GATE_FLAT && real`, :1951); with no real staker left the dead shares' value moves to the junior first (:1940).
+  - every other market: only `amount <= jPending` from a notice that has matured and not expired (`requireNotice`, 1084); with real stakers
+    never while OPEN (1088), and on FLAT only down to the cushion `jv' * 10000 >= juniorMinBps * sv` (1069, :1951-1953).
+  - A depositor's protection is `juniorKept = jv - jPending` and its mandatory `minJunior` (1085); no senior deposit lands while a notice
+    is usable (1086). On a FINAL market nothing can be charged any more, so the amount a deposit counted on no longer protects anyone.
 
 ### 7.2 The notice gives every staker exitDelay + exitWindow slots to react (r5 #2)
 v5 matured a notice at `r + D + W`, so a staker requesting more than W slots after it completed after the cut (W can be 1 slot), and
@@ -282,28 +296,41 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
     Bt12VnIdNoDex LANDS it;
   - BT17: only the oracleAuth differs (mutant Bt12VnIdNoAuth).
   Mutants: Bt12VnNoIdentity, Bt12VnIdNoMarketId, Bt12VnIdNoDex, Bt12VnIdNoAuth, Bt12NoCanonPool.
-- After InitTranche (r13, council r7 note 2; the r12 text "a re-created market reads as not live" was not exact): `liveNav` /
+- **FRESH-DEX RE-CREATE (canonical; BufferTranche.lean header and the client point here).** After InitTranche (r13, council r7 note 2; the r12 text "a re-created market reads as not live" was not exact): `liveNav` /
   `marketGate` compare the market's owner, size, magic and marketId with the pool, not the dex. A same-dex re-create has another
-  marketId and fails that comparison; a re-create on a fresh dex numbered up to the same marketId passes it and reads live to the
+  marketId and fails that comparison; a re-create on any other dex numbered up to the same marketId passes it and reads live to the
   tranche. There is no value path for it: BufferTranche passes its pinned dex to Core, which requires it to be the market's dex on
   both sides (DepositBuffer Core VaultOps.lean:187, WithdrawBuffer :220), and Core closes a market only with buffer 0 (SimpleOps.lean:338).
   Row btranche-findings8 ATK8 (the council r8 Attacker seat row, committed in lane fix9) runs it after InitTranche: the client's mirror of
   liveNav/marketGate (`readTranche`) reads M2 live (gate not FINAL), DepositJunior is refused with the pinned dex (Core dexMismatch 127)
   and with M2's dex (pinMismatch 1061; both codes asserted), the creator's tokens do not move, and `verifyTranche`
   reports "the market is on another dex" (`trancheIdentityProblems`, client/launcher.ts). BT20 is the same-dex re-create (marketId flagged).
-- Exit liveness in that state (council r8 note 1; code read, seat evidence risk-evidence/code-read-trace.txt R1). On the bound market no
-  gate, oracle state, open position or sweep can refuse a completion (CompleteExit never reads marketGate; it reads only liveNav). Apart
-  from IM's whole-share rounding (a payout worth less than one pool share is refused dustExit in exitIm; a donation raises the share
-  price, so it can move that floor), the one exception: after the close (buffer 0, so the close leaves the stakers' value at 0) the
-  market keypair holder re-creates the address on a fresh dex numbered up to the same marketId, and its buffer becomes nonzero. Anyone can make
-  it nonzero: Core DepositBuffer has no bufferAuth check (VaultOps.lean:175-200; row btranche-e2e Y0 is a stranger's donation). Then every
-  CompleteExit with a payout > 0 reverts on WithdrawBuffer's dex check (BufferTranche.lean exitIm -> IM withdraw -> VaultOps.lean:220),
-  the shares stay, so CloseReceipt refuses and the receipt rent stays locked. The books show a paper value that cannot be redeemed (the
-  donation itself is stuck: WithdrawBuffer needs the market's bufferAuth, the tranche's pool, to sign (VaultOps.lean:221-222), and IM
-  pins the old dex (IM withdraw `dex == pool.dex`)). With buffer 0 the payout is 0 and the
-  completion lands.
-  No row drives a staker through this state (it needs a full Core charge before the close); the header (:58), the CompleteExit
-  docstring and the client disclosure (`trancheDisclosure`) state the exception.
+  The deposit side is that row; the withdraw side (WithdrawBuffer's dex check, VaultOps.lean:220) is a code read with no row (see EXIT-LIVENESS X3).
+- **EXIT-LIVENESS (canonical statement; the ONLY place this guarantee is written. Every other file points here and restates nothing).**
+  Scope: a staker's CompleteExit on the market the tranche is bound to. Code read (council r8 note 1 and r9 findings 1-2; seat
+  evidence risk-evidence/code-read-trace.txt R1, exit-state-enumeration.txt S2, attacker-evidence/code-read-trace.txt T1-T2).
+  What cannot refuse it: no market gate, oracle state, open position or sweep (CompleteExit never reads `marketGate`; it reads only
+  `liveNav`; v5 Init refuses `exitMode != 0`; row btranche-findings4 r4-1.exit-with-griefer-leg).
+  What can still refuse it (a complete list from the exit path `exitIm` and the token transfer; each is a refusal or revert, none moves value):
+  - X1 whole-share floor: a payout worth less than one IM pool share is refused `dustExit` 1077 (BufferTranche.lean:1409-1410, `exitIm`).
+    The floor is `buffer / totalShares` and anyone can raise it with a donation (Core DepositBuffer has no bufferAuth check,
+    `Core/VaultOps.lean:175-200`; row btranche-e2e Y0 is a stranger's donation). The refused payout is below one pool share. No row covers 1077.
+  - X2 issuer freeze: a dex may allow freezable quote mints (`allowFreeze == 1`, `Core/SimpleOps.lean:32-41`). InitTranche does not require
+    `allowFreeze == 0` (BufferTranche.lean:1497-1504, it reads the dex magic and the quote mint only). If the issuer freezes the
+    dex vault or the staker's destination token account, the payout transfer reverts and so does every completion that pays more than 0.
+    This is token-program behaviour (ASSUMED); the allowFreeze facts above are a code read. Not run on chain.
+  - X3 a market closed and re-created on another dex: Core closes a market only with buffer 0 (`Core/SimpleOps.lean:338`), so the
+    close leaves the stakers' value at 0. If the market keypair holder then re-creates the address on another dex numbered up to the
+    same marketId (it reads live to the tranche, see FRESH-DEX RE-CREATE above) and its buffer becomes nonzero (anyone can donate,
+    as in X1), every CompleteExit with a payout > 0 reverts on WithdrawBuffer's dex check (BufferTranche.lean `exitIm` -> IM withdraw ->
+    `Core/VaultOps.lean:220`), the shares stay, so CloseReceipt refuses and the receipt rent stays locked. The books show a paper value that
+    cannot be redeemed (the donation itself is stuck: WithdrawBuffer needs the market's bufferAuth, the tranche's pool, to sign,
+    `VaultOps.lean:221-222`, and IM pins the old dex, IM withdraw `dex == pool.dex`). With buffer 0 the payout is 0 and the completion lands.
+    The state is a code read: it needs a full Core charge before the close, so no row drives a staker through it.
+  What is not lost in any of X1-X3: no staker value moves; the refusal leaves the books and the receipt as they were. This is a code read for
+  X1-X3 and is not a tested row (no row covers 1077 or a frozen account; ATK8 covers the identity side of X3).
+  Where this is pointed to from: BufferTranche.lean header and the CompleteExit docstring, client/btranche.ts (`completeExit` docstring and
+  the staker text in `trancheDisclosure`), the requirement R4 in section 3, e2e/out/btranche-fix10-CLAIMS.tsv.
 - Cost: a market launched with a non-canonical buffer bump can never get a tranche (our SDK always derives the canonical bump).
 
 ### 8.2 Other r6 findings
@@ -320,9 +347,10 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
   matured ticket is completable for a 2-slot band. A miss does not lose the shares: the staker requests again and waits a full
   `exitDelay` again. The notice timing (JuniorNotice: 2*exitDelay + 2*exitWindow) does not cover a re-request after a miss.
 - R6-3 / R5-5e (CI scope): ci/check-btranche-elf.sh requires all 7 suites (main, f3-f8) with "N ok / 0 failed" lines naming the pinned
-  ELF in the committed summaries (e2e/out/btranche-fix9-summary-{a,b}.txt: since fix9 every suite is run fresh x2 at one companions
-  commit, each line names its test file sha256). CI does not run any BufferTranche e2e itself; those runs are
-  builder runs plus the council's own repro.
+  ELF in the committed summaries listed in ci/btranche-evidence.txt. CI does not run any BufferTranche e2e itself; those runs are
+  builder runs plus the council's own repro. Which commit each suite ran at, each test file's sha256, the helper btranche-world.ts sha256
+  and last-change commit, and the client/btranche.ts sha256 are printed in the summary files themselves (their `#` header line); this
+  document does not copy them.
 - R5-5d (proof bound): `gainSplitU_refines` (BufferTrancheRefine.lean:20) assumes `claim + v < 2^64` and `jclaim + v < 2^64`; the runtime
   accepts any gain whose restore targets do not wrap (`claim' >= claim && jclaim' >= jclaim`, BufferTranche.lean:979 at r13). So the theorem
   does not cover gains in that gap. Council r7 Risk kernel-checked that the runtime guard is exactly "no wrap" for one u64 add
@@ -336,6 +364,6 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
     Bt10NoNdF0 on BT10c (302), Bt10NoNdF1 on BT10/BT10d (302 / 109), Bt10NoNdOc on BT10/BT10b (109 / 913), and Bt10NoNdLcfg on BT10a
     with an unparsed "Simulation failed" (no code). So these four checks are defence in depth: removing one does not let InitTranche
     land on those rows. (Bt9F1NoCursor is not a requireNonDup mutant; it dies on BT7, a want-LANDED row, and on BT10/BT10d.)
-- Carried suites (council r8 note 5): none since fix9. All 7 suites (main, f3-f8) and the client unit test were rerun x2 at one
-  companions commit on ELF 741c7310. Each summary line names its test file sha256, and the summary prints the sha256 and last-change
-  commit of the shared helper e2e/btranche-world.ts and the client/btranche.ts sha256 (e2e/out/btranche-fix9-summary-{a,b}.txt).
+- Carried suites (council r8 note 5): none since fix9. In fix10 the client and the test comments changed, so the client unit test and all 7
+  suites were rerun fresh x2 on ELF 741c7310. The commits they ran at, the shas and the helper's last-change commit: see the summaries
+  named in ci/btranche-evidence.txt (the `#` line).

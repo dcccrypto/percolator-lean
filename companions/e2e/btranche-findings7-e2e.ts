@@ -189,7 +189,7 @@ async function completeNow(w: W, who: "alice" | "bob") {
   const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { done, paid: (await tokBal(tok)) - t0 };
 }
-/** exits not blocked forever: once the market is final or flat, a staker whose ticket was refused or expired leaves at the post-charge value */
+/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
 async function seniorLeaveLater(w: W, who: "alice" | "bob") {
   const rec = who === "alice" ? w.recA : w.recB;
   const r0 = recOf(await acct(rec.kp.publicKey));

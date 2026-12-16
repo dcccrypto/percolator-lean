@@ -209,7 +209,7 @@ async function completeNow(w: W, who: "alice" | "bob") {
   const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { done, paid: (await tokBal(tok)) - t0 };
 }
-/** exits not blocked forever: once the market is final or flat, a staker whose ticket was refused or expired leaves at the post-charge value */
+/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
 async function seniorLeaveLater(w: W, who: "alice" | "bob") {
   const rec = who === "alice" ? w.recA : w.recB;
   const r0 = recOf(await acct(rec.kp.publicKey));
@@ -335,13 +335,13 @@ async function main() {
     if (!V5) check("r2-1A.fresh-senior-ticket-not-paid-ahead", b.paid <= bobFairNet + 2_000n,
       `bob requested after the loss (${show(b.req)}), CompleteExit before Core's charge ${show(b.done)}, paid ${U(b.paid)} vs charge-first fair ${U(bobFairNet)} (Core then charged ${U(r.debit)})`);
     else check("r2-1A.v5-staker-residual-within-bound", b.done === null && b.paid <= bobFairNet + boundB + 2_000n,
-      `RESIDUAL (v5 live, disclosed): bob requested after the loss, CompleteExit before Core's ${U(r.debit)} charge ${show(b.done)}, paid ${U(b.paid)} vs charge-first fair ${U(bobFairNet)}: escaped ${U(b.paid > bobFairNet ? b.paid - bobFairNet : 0n)} <= bound ${U(boundB)}; his exit was never blocked`);
+      `RESIDUAL (v5 live, disclosed): bob requested after the loss, CompleteExit before Core's ${U(r.debit)} charge ${show(b.done)}, paid ${U(b.paid)} vs charge-first fair ${U(bobFairNet)}: escaped ${U(b.paid > bobFairNet ? b.paid - bobFairNet : 0n)} <= bound ${U(boundB)}`);
     if (ABI === 4) check("r2-1A.strict-refused-1089", b.done === BERR.seniorLocked, `strict cfg: CompleteExit with an open position: ${show(b.done)} (want ${BERR.seniorLocked})`);
     const cl = await w.clearCarol(); const g = await w.gate();
     const later = b.done === null ? { done: null as number | null, paid: 0n } : await seniorLeaveLater(w, "bob");
     const bobTotal = b.paid + later.paid;
     if (!V5) check("r2-1A.bob-leaves-at-net-once-flat", later.done === null && absd(bobTotal, bobFairNet) <= 3_000n,
-      `ClearDeadLeg(carol) ${show(cl)}, gate ${g}; bob's exit then ${show(later.done)}: bob got ${U(bobTotal)} in total vs charge-first fair ${U(bobFairNet)} (exits not blocked forever)`);
+      `ClearDeadLeg(carol) ${show(cl)}, gate ${g}; bob's exit then ${show(later.done)}: bob got ${U(bobTotal)} in total vs charge-first fair ${U(bobFairNet)}`);
     const post = await w.snap(); const ra2 = recOf(await acct(w.recA.kp.publicKey));
     const aliceVal0 = valOf(ra.shares, s0.cfg), aliceVal1 = valOf(ra2.shares, post.cfg);
     const escB = V5 && bobTotal > bobFairNet ? bobTotal - bobFairNet : 0n;   // v5: what bob escaped lands on the stayers (disclosed)
@@ -408,7 +408,7 @@ async function main() {
     const boundB = (rb.shares * sLoss) / s0.cfg.seniorShares + 1n, escB = V5 && b.paid > fairBob ? b.paid - fairBob : 0n;
     if (!V5) check("r3-1.fresh-senior-ticket-not-paid-ahead", b.paid <= fairBob + 2_000n, `bob's exit before the charge ${show(b.done)}: paid ${U(b.paid)} vs charge-first fair ${U(fairBob)}`);
     else check("r3-1.v5-staker-residual-within-bound", b.done === null && escB <= boundB + 2_000n,
-      `RESIDUAL (v5 live, disclosed): bob's exit before the hidden charge ${show(b.done)} (never blocked): paid ${U(b.paid)} vs charge-first fair ${U(fairBob)}: escaped ${U(escB)} <= bound ${U(boundB)}`);
+      `RESIDUAL (v5 live, disclosed): bob's exit before the hidden charge ${show(b.done)}: paid ${U(b.paid)} vs charge-first fair ${U(fairBob)}: escaped ${U(escB)} <= bound ${U(boundB)}`);
     const ra2 = recOf(await acct(w.recA.kp.publicKey)); const aliceVal = valOf(ra2.shares, ch.post.cfg);
     check("r3-1.stayer-not-diluted", aliceVal + escB + 2_000n >= fairAlice, `${V5 ? `v5: less bob's escaped ${U(escB)}; ` : ""}alice after the charge ${U(aliceVal)} vs charge-first fair ${U(fairAlice)}`);
     if (ABI === 4) { const cl = await clearCarolX(); const later = b.done === null ? { done: null as number | null, paid: 0n } : await seniorLeaveLater(w, "bob");

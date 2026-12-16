@@ -198,8 +198,8 @@ theorem requireNotice_spec {cData : Ptr} {amount : UInt64} {s t : SvmState} {u :
     `JuniorWithdraw` (op 7) either ran on a market whose gate was FINAL in the state `s` it started from (then `NoChargePossible`), or,
     in that same `s` before any write, the amount it was asked for (ix word 1) was covered by a notice that had matured and had not
     expired (`NoticeOk`: `amount <= jPending`, `jUnlock <= clock <= jUnlock + exitDelay + exitWindow`). This holds with or without real
-    stakers, so the v5 instant no-staker release (which front-ran the first staker's deposit) is gone, and every non-final release
-    takes only announced junior (model `release_keeps_kept`). With real stakers `junior_withdraw_gated` still adds `NoChargePossible`. -/
+    stakers (rule and consequences: docs/btranche-design.md section 7.1, JUNIOR-RELEASE; model `release_keeps_kept`).
+    With real stakers `junior_withdraw_gated` still adds `NoChargePossible`. -/
 theorem junior_withdraw_noticed : ∀ (input : Ptr) (s t : SvmState), handleJuniorWithdraw input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧
     ∃ owner destTok staging tranchePda imRec pool dex mkt : AccountView,

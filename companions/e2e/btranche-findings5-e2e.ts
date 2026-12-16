@@ -4,10 +4,9 @@
  *   BT_ABI=6  v6 (this lane)                                      want GREEN: every row
  * Same test file and assertions for both ELFs. Market setup = launcher v7 (head pin) via btranche-world.ts.
  *  r5-1 (VETO): no real staker, OPEN market with a bankrupt short Core has not charged. The creator tries to take most of the
- *        junior right before the first staker's deposit lands (r5 Attacker ATK.frontrun-escape). v6: refused 1084 (only announced
- *        junior leaves, after a notice that matures after 2*exitDelay + 2*exitWindow), the deposit lands and the charge hits only the
- *        junior. The 17 B DepositSenior (no minJunior) is refused. A new notice between quote and deposit -> 1085; while an
- *        announced release is usable no deposit lands (1086, attacker read of v6 F1); the release leaves juniorKept unchanged.
+ *        junior right before the first staker's deposit lands (r5 Attacker ATK.frontrun-escape). v6: refused 1084 (rule:
+ *        docs/btranche-design.md section 7.1 and 7.2), the deposit lands and the charge hits only the junior. The 17 B DepositSenior (no minJunior) is refused. A new notice between quote and deposit -> 1085; while an
+ *        announced release is usable no deposit lands (1086, attacker read of v6 F1); juniorKept (design section 7.1).
  *  r5-2: a staker who requests k > exitWindow slots after a notice is out before it can be used; a matured notice expires.
  *  r5-3: the staker path (quoteStakerDeposit -> stakerDeposit) shows the disclosure with the live numbers and binds the deposit to
  *        the junior it showed; it fails closed (no minJunior / problems / other cfg).
@@ -193,7 +192,7 @@ async function completeNow(w: W, who: "alice" | "bob") {
   const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { done, paid: (await tokBal(tok)) - t0 };
 }
-/** exits not blocked forever: once the market is final or flat, a staker whose ticket was refused or expired leaves at the post-charge value */
+/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
 async function seniorLeaveLater(w: W, who: "alice" | "bob") {
   const rec = who === "alice" ? w.recA : w.recB;
   const r0 = recOf(await acct(rec.kp.publicKey));
@@ -260,7 +259,7 @@ async function main() {
     const r = await w.liquidateDave(); const s3 = r.post;
     const bobVal1 = dB === null ? valOf(rb.shares, s3.cfg) : 0n;
     check("r5-1.no-release-ahead-of-first-deposit", g0 === GATE.open && s1.cfg.seniorShares === 0n && j.done === BERR.noticeRequired && j.paid === 0n,
-      `OPEN market, uncharged bankrupt short, no staker yet: creator JuniorWithdraw ${U(take)} of the ${U(seen)} Bob was quoted: ${show(j.done)}, took ${U(j.paid)} (want ${BERR.noticeRequired}: un-announced junior never leaves before FINAL)`);
+      `OPEN market, uncharged bankrupt short, no staker yet: creator JuniorWithdraw ${U(take)} of the ${U(seen)} Bob was quoted: ${show(j.done)}, took ${U(j.paid)} (want ${BERR.noticeRequired}; rule: docs/btranche-design.md section 7.1)`);
     check("r5-1.first-staker-protected", dB === null && r.debit > 0n && r.debit <= seen && bobVal0 - bobVal1 <= 2n,
       `Bob's staker-path deposit 60 (minJunior ${U(seen)}): ${show(dB)}; Core charged ${U(r.debit)} -> Bob ${U(bobVal0)} -> ${U(bobVal1)} (loss ${U(bobVal0 - bobVal1)}; r5 Attacker on v5: 16.499); jv ${U(s3.cfg.jv)}`);
     cons("r5-1.cons", s3);

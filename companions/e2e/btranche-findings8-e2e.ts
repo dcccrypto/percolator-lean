@@ -221,7 +221,7 @@ async function completeNow(w: W, who: "alice" | "bob") {
   const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { done, paid: (await tokBal(tok)) - t0 };
 }
-/** exits not blocked forever: once the market is final or flat, a staker whose ticket was refused or expired leaves at the post-charge value */
+/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
 async function seniorLeaveLater(w: W, who: "alice" | "bob") {
   const rec = who === "alice" ? w.recA : w.recB;
   const r0 = recOf(await acct(rec.kp.publicKey));
@@ -489,7 +489,7 @@ async function main() {
       const dj2 = await attemptRaw([depositJunior({ ...env8, dex: D2 }, { owner: c8.publicKey, sourceToken: tk, amount: 40_000_000n, imReceiptSigner: true })], [c8, t8Im.kp]);
       const bal = (await getAccount(conn, tk, "confirmed")).amount; const m8b: any = re8 === null ? parseMarket(await acct(x8.mkt)) : null;
       console.log(`ATK8 detail: InitTranche ${it8 ?? "ok"} p0 ${JSON.stringify(t8p0)}; M1 id ${k8.marketId} killed ${k8.e ?? "ok"} gone ${k8.gone}; fresh dex ${de ?? "ok"} fillers ${filler} ${fillErrs.join(",")}; M2 ${re8 ?? "ok"} id ${m8?.marketId} dex=D2 ${!!m8 && m8.dex.equals(D2)} bufferAuth=pool ${!!m8 && m8.bufferAuth?.equals?.(x8.pool)}; pool.marketId ${pl8.marketId} pool.dex=D1 ${pl8.dex?.equals?.(DEX)}; readTranche gate ${rt8?.gate} err ${rt8?.err ?? "-"}; verifyTranche ${JSON.stringify(p8).slice(0, 300)}; depositJunior(D1) ${(dj === null ? "LANDED" : `code ${dj}`)}; depositJunior(D2) ${(dj2 === null ? "LANDED" : `code ${dj2}`)}; creator bal ${bal}; M2.buffer ${m8b?.buffer}`);
-      check("ATK8.fresh-dex-recreate-after-init-no-value-path", it8 === null && t8p0.length === 0 && k8.e === null && k8.gone && re8 === null && !!m8 && m8.marketId === k8.marketId && m8.dex.equals(D2) &&
+      check("ATK8.fresh-dex-recreate-after-init-deposits-refused", it8 === null && t8p0.length === 0 && k8.e === null && k8.gone && re8 === null && !!m8 && m8.marketId === k8.marketId && m8.dex.equals(D2) &&
         rt8?.err === undefined && rt8?.gate !== undefined && rt8.gate !== GATE.final && // lane fix9: "reads live" is asserted, not only printed
         pl8.marketId === m8.marketId && dj === 127 && dj2 === 1061 && bal === 100_000_000n && p8.some((x) => /another dex/.test(x)),
         `M2 reads live to the tranche (gate ${rt8?.gate}); deposits refused (${(dj === null ? "LANDED" : `code ${dj}`)} / ${(dj2 === null ? "LANDED" : `code ${dj2}`)}); creator tokens intact ${bal}; client flags dex: ${p8.some((x) => /another dex/.test(x))}`); }

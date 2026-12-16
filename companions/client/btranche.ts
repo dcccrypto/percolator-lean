@@ -3,19 +3,19 @@
  * BigInt mirror of the proven ledger model (`settle`, `seniorRedeem`, ...). Account orders and layouts mirror
  * Companions/BufferTranche.lean (CfgOff, RecOff, handler docstrings). The tranche sits ABOVE Toly's InsuranceModule
  * kind-1 buffer pool (UNMODIFIED) as its single depositor.
- * v4 (lane lean-buffertranche-design): the creator junior is a bond. `juniorWithdraw` (op 7) lands only when Core can no longer
- * charge the buffer, else 1088. Staker tickets as v2/v3 without any sweep (fixed account lists). The v3 sweep / net view / junior
- * tickets are gone (frozen v3 client: btranche-v3.ts).
- * v5 (lane lean-buffertranche-fix5, council lean-buffertranche-r4): no strict mode (Init refuses exitMode != 0); the junior is free
- * at once when no real staker holds shares; a flat-market release with stakers needs a matured `juniorNotice` (op 8, error 1084);
- * deposits may pass `minJunior` (1085). Every function here is version-aware (cfg.version 4 or 5), so the same client drives the
+ * v4 (lane lean-buffertranche-design): the creator junior is a bond (`juniorWithdraw`, op 7). Staker tickets as v2/v3 without any sweep
+ * (fixed account lists). The v3 sweep / net view / junior tickets are gone (frozen v3 client: btranche-v3.ts).
+ * v5 (lane lean-buffertranche-fix5, council lean-buffertranche-r4): no strict mode (Init refuses exitMode != 0); `juniorNotice` (op 8)
+ * and `minJunior` (1085) added. Every function here is version-aware (cfg.version 4 or 5), so the same client drives the
  * r4-reviewed v4 ELF and v5. `trancheDisclosure` prints the terms a staker / creator must see before depositing.
- * v6 (lane lean-buffertranche-fix6, council lean-buffertranche-r5): every junior release from a market that is not FINAL needs a
- * matured, unexpired notice (also with no real staker: v5's instant release front-ran the first staker's deposit); a notice matures
- * after 2*exitDelay + 2*exitWindow and expires exitDelay + exitWindow later; while it is usable no senior deposit lands (1086);
- * `minJunior` is mandatory (the program refuses the 17 B form). THE STAKER PATH is `quoteStakerDeposit` -> `stakerDeposit`: the quote verifies the tranche, reads it, renders the disclosure
- * with the live numbers, and the deposit it builds carries `minJunior = the junior the quote showed`, so a deposit can only land
- * against the protection the staker was shown (else 1085).
+ * v6 (lane lean-buffertranche-fix6, council lean-buffertranche-r5): the junior release rule changed; `minJunior` is mandatory (the program
+ * refuses the 17 B form). THE RULES (junior release, exit liveness) are written in ONE place, docs/btranche-design.md section 7.1
+ * (JUNIOR-RELEASE) and section 8.1 (EXIT-LIVENESS); this file restates none of them. THE STAKER PATH is `quoteStakerDeposit` ->
+ * `stakerDeposit`: the quote verifies the tranche, reads it, renders the disclosure with the live numbers, and the deposit it builds
+ * carries `minJunior = the junior the quote showed`, so a deposit can only land against the protection the staker was shown (else 1085).
+ *
+ *
+ *
  */
 import { PublicKey, TransactionInstruction, AccountMeta, Connection } from "@solana/web3.js";
 import { parseInsPool, parseModuleInsReceipt, deriveInsPool } from "../../work/percolator-cli-local/src/lean/insurance-module.js";
@@ -142,22 +142,22 @@ export function requestExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey;
 }
 export const cancelExit = (prog: PublicKey, cfg: PublicKey, a: { receipt: PublicKey; owner: PublicKey }) =>
   new TransactionInstruction({ programId: prog, data: Buffer.from([BIX.CancelExit]), keys: [r(cfg), w(a.receipt), r(a.owner, true)] });
-/** v5: nothing about the bound market can refuse a completion (v4 strict cfgs refused it with 1089 while the market was OPEN). One exception (council r8 note 1): a market closed (buffer 0) and re-created on a fresh dex with the same marketId and a nonzero buffer: a payout > 0 reverts on Core's dex check; value at stake 0. */
+/** v5: CompleteExit reads no market gate (v4 strict cfgs refused it with 1089 while the market was OPEN). What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS). */
 export function completeExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey; destToken: PublicKey }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   return new TransactionInstruction({ programId: e.prog, data: Buffer.from([BIX.CompleteExit]), keys: [w(e.cfg), w(a.receipt), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
 }
-/** Op 7 JuniorWithdraw: the creator takes `amount <= jv` out. v6: FINAL (RESOLVED or gone) -> any amount at once; any other market
- *  -> only `amount <= jPending` from a matured, unexpired `juniorNotice` (1084), and with real stakers never while OPEN (1088) and on
- *  FLAT keeping the cushion (1069). (v5: no real staker -> any amount at once on any gate; v4: FLAT needed no notice.) */
+/** Op 7 JuniorWithdraw: the creator takes `amount <= jv` out. Which markets and amounts it accepts, and the error codes:
+ *  docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
+ *  Errors: 1084 noticeRequired, 1088 juniorLocked, 1069 ratioBreached. */
 export function juniorWithdraw(e: TrEnv, a: { owner: PublicKey; destToken: PublicKey; amount: bigint }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorWithdraw, 0); d.writeBigUInt64LE(a.amount, 1);
   return new TransactionInstruction({ programId: e.prog, data: d, keys: [w(e.cfg), r(a.owner, true), w(a.destToken), ...trailer(e, pda, false)] });
 }
-/** Op 8 JuniorNotice: announce a junior release of `amount` (0 = withdraw the notice). v6: usable from `now + 2*exitDelay +
- *  2*exitWindow` for `exitDelay + exitWindow` slots, and no senior deposit lands meanwhile (v5: from `now + exitDelay + exitWindow`,
- *  never expired). Accounts: cfg (W), owner (S). */
+/** Op 8 JuniorNotice: announce a junior release of `amount` (0 = withdraw the notice). When it becomes usable, when it expires and
+ *  the deposit side: docs/btranche-design.md section 7.1 and 7.2 (JUNIOR-RELEASE).
+ *  Accounts: cfg (W), owner (S). */
 export function juniorNotice(prog: PublicKey, cfg: PublicKey, a: { owner: PublicKey; amount: bigint }) {
   const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorNotice, 0); d.writeBigUInt64LE(a.amount, 1);
   return new TransactionInstruction({ programId: prog, data: d, keys: [w(cfg), r(a.owner, true)] });
@@ -235,8 +235,8 @@ export function gateOf(live: boolean, m: { status: number; oiLong: bigint; oiSho
   if (!live || m.status === STATUS_RESOLVED) return GATE.final;
   return m.oiLong === 0n && m.oiShort === 0n && m.rawBasisLong === 0n && m.rawBasisShort === 0n && m.activeLegs === 0n ? GATE.flat : GATE.open;
 }
-/** largest junior amount op 7 accepts now. v4: 0 while OPEN; FLAT keeps `(jv - a) * 10000 >= minBps * sv`. v5 (`version >= 5`):
- *  no real staker -> all of jv on any gate; FLAT with real stakers -> also capped by a matured notice (`jPending`, `now >= jUnlock`). */
+/** largest junior amount op 7 accepts now: a BigInt mirror of the release rule (docs/btranche-design.md section 7.1, JUNIOR-RELEASE);
+ *  `version >= 5` also takes the notice fields (`jPending`, `jUnlock`). */
 export function juniorWithdrawable(gate: number, jv: bigint, sv: bigint, seniorShares: bigint, minBps: bigint,
     v5?: { version: number; jPending: bigint; jUnlock: bigint; now: bigint; exitDelay?: bigint; exitWindow?: bigint }) {
   if (v5 !== undefined && v5.version >= 6) {
@@ -294,11 +294,11 @@ export function trancheDisclosure(t: Awaited<ReturnType<typeof readTranche>>): s
   const lines = [
     `Creator first-loss junior: ${U(c.jv)} (stays after announced releases: ${U(kept)}); senior (stakers) value ${U(c.sv)}.`,
     v6
-      ? `Your deposit is protected by the junior that stays, ${U(kept)}: it lands only if at least that much is still there (minJunior), and a junior release can only take announced junior, so it cannot lower this amount.`
+      ? `Your deposit lands only if at least the junior that stays, ${U(kept)}, is still there (minJunior). What a junior release can take, and when: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
       : `A deposit may pass minJunior to refuse landing against less junior than it saw.`,
-    `While real stakers are in, the junior cannot leave as long as Core can still charge this market: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. It takes every loss first.`,
+    `While real stakers are in, the junior is locked on a market with any open position: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. It takes every loss first. Other cases: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`,
     c.version >= 5
-      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. No market state, open position or oracle of this market can block the completion. One exception: if this market is closed (Core needs its buffer at 0, so your stake is already worth 0) and re-created on another dex, a completion can revert; only the receipt rent stays locked.`
+      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. This text does not promise that a completion cannot fail; what can make it fail is written in docs/btranche-design.md section 8.1 (EXIT-LIVENESS).`
       : c.exitMode !== 0n
         ? `WARNING v4 strict cfg: your exit completes only when the market is flat or resolved; one open position (anyone's) can block it indefinitely.`
         : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots.`,
@@ -308,12 +308,12 @@ export function trancheDisclosure(t: Awaited<ReturnType<typeof readTranche>>): s
   if (v6) {
     const D = c.exitDelay, W = c.exitWindow, exp = noticeExpiryOf(6, c.jUnlock, D, W);
     lines.push(c.jPending > 0n
-      ? `Announced junior release: ${U(c.jPending)}, usable only from slot ${c.jUnlock} to slot ${exp} (now ${t.now})${t.now > exp ? " - EXPIRED, it can no longer be used" : ""}; it is not counted in your protection. No deposit lands while it is usable${releaseUsableAt(c, t.now) ? " - deposits are refused NOW, try after slot " + exp : ""}. With stakers in it can be used only on a market with no open position, and the cushion (${c.juniorMinBps} bps of senior value) always stays.`
-      : `No junior release announced. Any release before the market is final needs a public notice: it can be used only from ${2n * D + 2n * W} slots after the notice (so you can request your exit at any of the ${D + W} slots after it and still have your whole exit window first) and for ${D + W} slots after that; no deposit lands while it is usable.`);
+      ? `Announced junior release: ${U(c.jPending)}, usable only from slot ${c.jUnlock} to slot ${exp} (now ${t.now})${t.now > exp ? " - EXPIRED, it can no longer be used" : ""}; it is not counted in your protection. No deposit lands while it is usable${releaseUsableAt(c, t.now) ? " - deposits are refused NOW, try after slot " + exp : ""}. Which markets and amounts it can be used on: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
+      : `No junior release announced. A notice, once posted, can be used only from ${2n * D + 2n * W} slots after the notice (so you can request your exit at any of the ${D + W} slots after it and still have your whole exit window first) and for ${D + W} slots after that; no deposit lands while it is usable.`);
     lines.push(`If the last staker leaves while gains are landing, the gain above that staker's exit cap stays on the 1000 dead shares and goes to the creator once the market is final.`);
   } else if (c.version >= 5) lines.push(c.jPending > 0n
-    ? `Announced junior release: ${U(c.jPending)}, usable on a flat market from slot ${c.jUnlock} (now ${t.now}); the cushion ${c.juniorMinBps} bps of senior value always stays while stakers are in.`
-    : `No junior release announced. A release above the cushion (${c.juniorMinBps} bps of senior value) needs a public notice of ${c.exitDelay + c.exitWindow} slots and a flat market; with no real staker left the creator may take the junior at once.`);
+    ? `Announced junior release: ${U(c.jPending)}, usable from slot ${c.jUnlock} (now ${t.now}); which markets and amounts: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
+    : `No junior release announced. The release rule: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE); this branch is for v5 cfgs, which verifyTranche refuses.`);
   return lines;
 }
 

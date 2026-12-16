@@ -2,17 +2,15 @@
  * BufferTranche FINDINGS-4 e2e (lane lean-buffertranche-fix5): every council lean-buffertranche-r4 finding as on-chain rows, run on
  *   BT_ABI=4  b7757af4 (the v4 ELF r4 reviewed, plean 199d38b)   want RED: r4-1, r4-2, r4-5, r4-7 (r4-3 is a client row)
  *   BT_ABI=5  v5 (this lane)                                      want GREEN: every row
- *   BT_ABI=6  v6 (lane lean-buffertranche-fix6, council r5)       want GREEN: every row (no-staker releases go through a
- *             matured notice; notices mature after 2*exitDelay + 2*exitWindow)
+ *   BT_ABI=6  v6 (lane lean-buffertranche-fix6, council r5)       want GREEN: every row (release rule and notice timing:
+ *             docs/btranche-design.md section 7.1 and 7.2)
  * Same test file and assertions for both ELFs. Market setup = launcher v7 (head pin) via btranche-world.ts.
  *  r4-1 (VETO): a parked dust leg (two wallets, anyone) keeps the market OPEN with a fresh oracle. Every cfg the program accepts must
  *        let a staker complete: v4 accepts exitMode 1 and then refuses CompleteExit 1089 at every try (ticket re-requested); v5
  *        refuses exitMode 1 at Init (1068) and the live exit completes with the leg still open.
- *  r4-2: with NO real staker the junior protects nobody: it leaves at once even on an OPEN market (v4: 1088); with a staker it stays
- *        locked (1088 on both); after the last staker leaves it is free again.
- *  r4-5: flat market with stakers: an instant cut to the cushion is refused (1084) until a JuniorNotice of exitDelay + exitWindow
- *        slots has matured; deposits during the notice are checked against the junior that stays; minJunior (1085); a staker who
- *        requests when the notice appears is out before it matures; the cut keeps the cushion (1069).
+ *  r4-2: the junior release with NO real staker vs with a staker, on an OPEN market (rule: docs/btranche-design.md section 7.1; the v6 form
+ *        of the row posts a notice first).
+ *  r4-5: flat market with stakers: the notice rows (1084, 1085, 1069; rule and timing: docs/btranche-design.md section 7.1 and 7.2).
  *  r4-3: the client prints the lock and the live residual with numbers (trancheDisclosure).
  *  r4-7: the jclaim cut rounds up (1 atom on these numbers); the dead shares' value goes to the junior at FINAL.
  *  O13 churn: open -> close -> FLAT (noticed release lands) -> reopen -> 1088.
@@ -197,7 +195,7 @@ async function completeNow(w: W, who: "alice" | "bob") {
   const done = await attempt([completeExit(w.env, { receipt: rec.kp.publicKey, owner: kp.publicKey, destToken: tok })], [kp]);
   return { done, paid: (await tokBal(tok)) - t0 };
 }
-/** exits not blocked forever: once the market is final or flat, a staker whose ticket was refused or expired leaves at the post-charge value */
+/** helper: retry a refused or expired exit once the market is FINAL or FLAT (what can refuse a completion: docs/btranche-design.md section 8.1) */
 async function seniorLeaveLater(w: W, who: "alice" | "bob") {
   const rec = who === "alice" ? w.recA : w.recB;
   const r0 = recOf(await acct(rec.kp.publicKey));
@@ -286,7 +284,7 @@ async function main() {
     cons("r4-2.cons", await w.snap());
   });
 
-  // ================= r4-5: a cushion cut on a flat market needs a public notice the stakers can act on
+  // ================= r4-5: the notice rows (design section 7.1 and 7.2)
   await guard("r4-5", async () => {
     const w = await world("r4-5", lcfg); await send([sync(w.env)], []); const s0 = await w.snap(); const g = await w.gate();
     const j0 = await w.juniorOut(10_000_000n);

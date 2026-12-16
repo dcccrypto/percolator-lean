@@ -1,0 +1,50 @@
+base rc 0
+base btranche 741c73103388e8194a85c292868895ae0ac03505a23d56fbfb147ed05549e5c0 pin 741c73103388e8194a85c292868895ae0ac03505a23d56fbfb147ed05549e5c0 SAME certified 1
+# every kept BT mutant ELF (fix13 evidence/bt-mutants, the ELFs the f8 runs load) vs a rebuild from companions 2ddd838581fb8c14374559ad3135a0bd2841d290
+# (lane/mutant sources dirty: 0; regenerated variants differing from the committed ones: 46; head after build: 2ddd838581fb8c14374559ad3135a0bd2841d290); 2026-12-16T18:25:53Z
+SAME btranche10_nondf0.so f43dc75295aced63
+SAME btranche10_nondf1.so 97301d1b76f6c408
+SAME btranche10_nondlcfg.so f79d36ac4817070b
+SAME btranche10_nondoc.so 8f10d78a0a913da9
+SAME btranche10_vnband199.so ceedf5f0fe31b139
+SAME btranche10_vnband201.so 07d8d2c5e904702a
+SAME btranche12_nocanonpool.so 7d5d9c771fa309db
+SAME btranche12_vnidnoauth.so f87524eb2b28643a
+SAME btranche12_vnidnodex.so 9ad82a064441281d
+SAME btranche12_vnidnomarketid.so 50eeebf6ad110e36
+SAME btranche12_vnnoidentity.so 272f5df421e2048a
+SAME btranche6_depwindow.so 568e6de795118e3d
+SAME btranche6_freenonotice.so 0de7abca7adffac2
+SAME btranche6_initstrict.so 0c8aebef6ee25006
+SAME btranche6_jcfloor.so 976ea89a0ba0f7fb
+SAME btranche6_len17.so be2f001ab648fe9b
+SAME btranche6_nocanon.so 3fd764b850547cc5
+SAME btranche6_noclaimcap.so 7940417eec7ba67f
+SAME btranche6_nocushion.so 95bb7e8785830239
+SAME btranche6_nodeadsweep.so 4ef31b1d1f7207c7
+SAME btranche6_nodeficit.so 2587373e6f9eb770
+SAME btranche6_noexpiry.so 6c68c7160cb8affe
+SAME btranche6_nofree.so c57977fe0428fbe7
+SAME btranche6_nokept.so f9e5902488ee1391
+SAME btranche6_nolegs.so a754f4b7d83223b0
+SAME btranche6_nolock.so e555ade6a858afb3
+SAME btranche6_nominjunior.so 101189c61fdfc636
+SAME btranche6_nonotice.so e9c0322f50f8c853
+SAME btranche6_nonoticeexp.so 80ce4656a1bfae64
+SAME btranche6_noprogpin.so 961187ecdd84ab91
+SAME btranche6_notice1x.so 19680ea7a1dae716
+SAME btranche6_strictgate.so f2ddf27230d49955
+SAME btranche6_wdfinal.so bed607a611065575
+SAME btranche8_liveonly.so ed4c3f110d65c855
+SAME btranche8_noverifiednow.so c80927e6658a963b
+SAME btranche8_vnnoband.so cbd82cab6cee1dcf
+SAME btranche8_vnnocfgkey.so 19d2a9ed331559aa
+SAME btranche9_f1nocursor.so edeae6df422a2266
+SAME btranche9_hasf1false.so 557dade38ee29b54
+SAME btranche9_hasf1true.so 1268b64cf143b800
+SAME btranche9_minaccts17.so a6ab03e1e6d613ed
+SAME btranche9_urnohalt.so 5a7798832732539d
+SAME btranche9_vngapok.so 9118754acbae480b
+SAME btranche9_vnnocheckcfg.so 7bc408ed07dc54f1
+SAME btranche9_vnnolive.so a67f564ab7948add
+summary: 45 SAME, 0 DIFF, 0 MISSING, stale-by-mtime 0

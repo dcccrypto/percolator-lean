@@ -1,8 +1,8 @@
 /**
  * Offline unit test of the v6 staker path in client/btranche.ts (lane lean-buffertranche-fix6, council lean-buffertranche-r5 #3):
  * no chain. A synthetic `readTranche` view goes through `stakerQuoteOf` -> `stakerDeposit`; the deposit carries minJunior = the junior
- * the disclosure states; every fail-closed path throws; `juniorWithdrawable` mirrors the v6 program rules (notice on every non-final
- * market, 2*exitDelay + exitWindow, expiry). Run: $TSX e2e/btranche-client-unit.ts   (exit 0 = all rows ok)
+ * the disclosure states; every fail-closed path throws; `juniorWithdrawable` mirrors the release rule of
+ * docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). Run: $TSX e2e/btranche-client-unit.ts   (exit 0 = all rows ok)
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, type TrEnv } from "../client/btranche.js";
