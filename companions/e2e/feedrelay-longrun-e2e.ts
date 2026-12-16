@@ -27,6 +27,16 @@
  * tracking-bound / raw-tracking / vs-core-alone take their bounds at the CURRENT mark (r8 kept the run's largest clamp step, loose on a falling
  * price): B = max(min(clamp, 5 bp), lc + v) (T1R `trk_gate_run_bound`). New scenarios G4L (r8 Risk: mm2 cap1% at Core's speed limit), A10
  * (alpha 10), X4 (mm100 without an EWMA), E8 (-8% step, maxDev binds). The r8 ELF a46d0c9f is RED on G4L tracking.
+ * Fix round 9 (council r9): ONE hold distance on every hold path: a crank at dt >= 1 is held only while the target is less than H = ceil(5 bp of
+ * the mark) away (`no-far-hold`, G15), so the mark stays within H of the target while the target moves no faster than Core's dt = 1 half clamp
+ * (`hold-dist-bound`, T1H `trk_hold_dist_bound`) and within Core alone's lag + H on every attempt (`vs-core-alone-h`: TESTED; T1H-C
+ * `relay_vs_core_alone` proves only the case where Core alone is on the target); no hold at a gap at or past the hold horizon holdSlots(maxStaleness) = ms - max(max(1, ms/8), min(ms/2, 300))
+ * (`within-horizon`, G16: leaves Core's Op 14 window room). New scenarios FT10 / FT20 / FT45 (mm100 rate=cap fast falls), FR10 / FR45 (fast
+ * rises), RS2 (mm2 +1 bp/slot: the rising speed limit), HZ1 ($0.035 ms300 flat: the horizon). The r9 ELF 1269e52b is RED on no-far-hold /
+ * hold-dist-bound (FT / FR rows) and within-horizon (HZ1).
+ * Fix round 9b: the one bounded exception, the cadence-2 tracking hold beyond H + one full clamp where 2 half < full and half < H (`farTrackU`: odd maxMove <= 11, even <= 10 at
+ * about half of prices, any maxMove at tiny prices); raw-tracking
+ * is asserted under T1R's premise (v <= Core's dt = 1 half clamp) and `far-regime-bound` covers faster targets there (V1, V1F).
  * Env: as feedrelay-e2e.ts, plus LONG_ATTEMPTS, LONG_ONLY (comma list of scenario ids).
  */
 import fs from "node:fs";
@@ -46,7 +56,7 @@ import { oracleFundingNetE6, oracleFundingCapE6 } from "../../work/percolator-cl
 import { MOCK_PYTH, mockPythBytes, localSetFeed, clusterClock } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
 import {
   RELAY_CFG_SIZE, FEED_SIZE, RERR, OERR, SOURCE_PYTH_V2, SOURCE_CHAINLINK, SOURCE_SWITCHBOARD, ROOT_SIZE, initRelay, push, setHalt, crank, deriveRelayPda,
-  parseRelayCfg, parseFeed, initRoot, registerSource, retireSource, parseRelayRoot, deriveRelayRoot, derivePushFeed, holdSlots, fundingRegime, RELAY_VERSION, MIN_MOVE_BPS, fundingGapSlots,
+  parseRelayCfg, parseFeed, initRoot, registerSource, retireSource, parseRelayRoot, deriveRelayRoot, derivePushFeed, holdSlots, farTrack, fundingRegime, RELAY_VERSION, MIN_MOVE_BPS, fundingGapSlots,
   smoothSource as smoothTS, ewmaLagAtoms,
 } from "../client/feedrelay.js";
 
@@ -204,7 +214,9 @@ async function main() {
     const noopHeld = a.dt < holdDt && (a.priceUnchanged ?? false) && f === 0n && o !== 0n && capHold > 0n;   // only while funding is owed (netted carry != 0)
     const capHeld = a.dt < holdDt && !trackLim && fits && pCap < 256n && capHold > 0n && ((rem > 0n && pCap <= rem && pCap < need) || (f === 0n && oW > 0n));
     const halvedHeld = a.dt === 1n && a.maxMove > 1n && !a.empty && a.dt < holdDt && ((pCap < rem ? pCap : rem) < need || trackLim);
-    const held = (a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld;
+    // fix round 9 (council r9 #1): ONE hold-distance rule on every hold path at dt >= 1: held only while the target is < ceil(5 bp) from the mark
+    const nearHd = (a.dist ?? a.diff) < (a.oldP * 5n + 9_999n) / 10_000n || farTrack(a.oldP, (a.dist ?? a.diff), maxAllowed, (a.oldP * a.maxMove) / 10_000n, a.dt === 1n && a.maxMove > 1n && !a.empty, trackLim);   // fix round 9b: + the bounded far tracking hold
+    const held = nearHd && ((a.dt < (a.minFundDt ?? 1n) && (a.priceUnchanged ?? false)) || noopHeld || capHeld || halvedHeld);
     return [f === 0n ? 0 : oDir, f, rate, carryOut, oW, sign, need, held, active ? oDir : 0, accr, trackLim, fits, pCap, capHold, holdDt, o !== 0n];
   }
 
@@ -259,6 +271,8 @@ async function main() {
    *  gets faster in bp as the price falls and leaves T1's premise 2 v <= one clamp step half way through the run) */
   const geo = (p0: bigint, ppm: bigint): PathFn => { const cache: bigint[] = [p0]; return (k) => { while (cache.length <= k) { const p = cache[cache.length - 1]; cache.push(p + (p * ppm) / 1_000_000n); } return cache[k]; }; };
   /** a step of `bp` basis points at attempt slot `at` (fix round 7: the r7 council's -3% step) */
+  /** geo for n slots, then flat (fast trends without running the price to 0 over the whole run) */
+  const geoN = (p0: bigint, ppm: bigint, n: number): PathFn => { const g = geo(p0, ppm); return (k) => g(k < n ? k : n); };
   const step = (p0: bigint, bp: bigint, at: number): PathFn => (k) => (k < at ? p0 : (p0 * (10_000n + bp)) / 10_000n);
   const ATT = Number(process.env.LONG_ATTEMPTS ?? 2500);
   /** fix round 7: alpha / maxDev (relay EWMA), mult + premBps (rate from Core's premium: the pair opens at exec = mark (1 + premBps/1e4) in 4 fills),
@@ -314,6 +328,19 @@ async function main() {
     { id: "A10", name: "Toly terms $100 rate=cap alpha 10 -2%/h", p0: P100, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: trend(P100, -2_222n), alpha: 10n, raw: true, cmp: true },
     { id: "X4", name: "launcher extreme mm100 cap5bps ms300 $100 rate=cap alpha 0 -9%/h", p0: P100, base: 500n, capField: 5n, maxStal: 300n, maxMove: 100n, path: trend(P100, -10_000n), raw: true, cmp: true },
     { id: "E8", name: "Toly terms $100 rate=cap alpha 100 maxDev 500 step -8% (maxDev binds)", p0: P100, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: step(P100, -800n, 100), alpha: 100n, cmp: true, fast: true },   // maxDev 500 x alpha 100: the EWMA target moves 5 bp a slot = one clamp step, outside T1R's 2v <= clamp (Core alone too): vs-core-alone binds
+    // ===== fix round 9 (council r9 #1 / #5 / #6): mm100 rate=cap fast trends (the r9 halved hold left the mark up to 49 bp behind), rising rows,
+    // the rising speed limit at mm2, and the hold horizon (launcher hand-off: a full hold left 15-75 s before Core's Op 14 window)
+    { id: "FT10", name: "r9 Attacker mm100 cap1% ms1500 $100 rate=cap -10bp/slot for 1500 slots", p0: P100, base: 10_000n, capField: 100n, maxStal: 1500n, maxMove: 100n, path: geoN(P100, -1_000n, 1500), raw: true, cmp: true },
+    { id: "FT20", name: "mm100 cap1% ms1500 $100 rate=cap -20bp/slot for 1000 slots", p0: P100, base: 10_000n, capField: 100n, maxStal: 1500n, maxMove: 100n, path: geoN(P100, -2_000n, 1000), raw: true, cmp: true },
+    { id: "FT45", name: "mm100 cap1% ms1500 $100 rate=cap -45bp/slot for 500 slots", p0: P100, base: 10_000n, capField: 100n, maxStal: 1500n, maxMove: 100n, path: geoN(P100, -4_500n, 500), raw: true, cmp: true, fast: true },
+    { id: "FR10", name: "mm100 cap1% ms1500 $100 rate=cap +10bp/slot for 1500 slots (rising)", p0: P100, base: 10_000n, capField: 100n, maxStal: 1500n, maxMove: 100n, path: geoN(P100, 1_000n, 1500), raw: true, cmp: true },
+    { id: "FR45", name: "mm100 cap1% ms1500 $100 rate=cap +45bp/slot for 500 slots (rising)", p0: P100, base: 10_000n, capField: 100n, maxStal: 1500n, maxMove: 100n, path: geoN(P100, 4_500n, 500), raw: true, cmp: true, fast: true },
+    { id: "RS2", name: "r9 Risk mm2 cap1% ms1500 $100 rate=cap +1bp/slot (rising speed limit)", p0: P100, base: 10_000n, capField: 100n, maxStal: 1500n, maxMove: 2n, path: geo(P100, 100n), raw: true, cmp: true, fast: true },
+    { id: "HZ1", name: "hand-off $0.035 mm5 cap1% ms300 rate=cap flat (G = 206 > horizon 150)", p0: 35_000n, base: 10_000n, capField: 100n, maxStal: 300n, maxMove: 5n, path: flat(35_000n) },
+    // fix round 9b: the far regime deterministically: a -20 bp step puts the source beyond H, then -2.3 bp/slot (faster than Core's 2 bp dt = 1
+    // half clamp at maxMove 5): the bounded far tracking hold must bring the mark back within H + one full clamp (r9 G2/G3 c30ead9e: once beyond
+    // H the mark fell to Core alone's speed, 717 bp behind)
+    { id: "V1F", name: "$100 mm5 rate 0 step -20 bp then -2.3bp/slot (far regime: the bounded far tracking hold)", p0: P100, base: 0n, capField: 5n, maxStal: 300n, maxMove: 5n, path: (k) => (k < 30 ? P100 : geo((P100 * 9_980n) / 10_000n, -230n)(k - 30)), raw: true, cmp: true, fast: true },
   ];
   const only = process.env.LONG_ONLY?.split(",");
   const scns = only ? all.filter((x) => only.includes(x.id)) : all;
@@ -341,6 +368,10 @@ async function main() {
     let sPaid = 0n, sAccr = 0n, sDrop = 0n, c0s = sv(cB.carrySign, cB.fundCarry), flipped = 0;
     let prevRaw = sc.p0 + 10n, vRaw = 0n, ewmaBad = "", nEwma = 0, nEwmaBad = 0, rawExcess = -(1n << 62n), rawBpMax = 0n, rawBpSum = 0n, nRaw = 0, rawBad = "";
     let cEw = cB.ewmaPrice > 0n ? cB.ewmaPrice : pm.markPrice, cMark = pm.markPrice, cLast = pm.lastOracleSlot, cBpMax = 0n, cBpSum = 0n, cmpExcess = -(1n << 62n), cmpBad = "", cMax = 0n;
+    // fix round 9: holds far from the target, holds past the horizon, T1H (sticky premise: the target moves <= Core's dt = 1 half clamp) and T1H-C
+    let vFarMax = 0n, lagM1 = 1n << 62n, lagM2 = 1n << 62n, nFarOut = 0;
+    let nFarHold = 0, nFar = 0, farExcess = -(1n << 62n), farBad = "";
+    let farHold = 0, farTxt = "", hzOver = 0, hzTxt = "", inH = true, hOff = "", nH = 0, hExcess = -(1n << 62n), hBad = "", vcH = -(1n << 62n), vcHBad = "", prevTryA = startSlot, gapA = 1n;
     let zeroPay = 0, zeroPayTxt = "", heldBad = "", outPrem = 0, vNow = 0n, nHoldExact = 0, nHoldBad = 0, holdExactBad = "";
     return async () => {
     let exactBad = "", reserveBad = "", nExact = 0, nReserve = 0;
@@ -354,16 +385,42 @@ async function main() {
       const bp = (rl * 10_000_000n) / (raw > 0n ? raw : 1n); if (bp > rawBpMax) rawBpMax = bp; rawBpSum += bp; nRaw++;
       // fast rows: T1S's premise for this attempt, 2 x this attempt's source move <= the clamp step at the CURRENT mark (an attempt after a slot the
       // keeper missed moves the source two slots' worth and is out of the premise)
-      const prem = !sc.fast || 2n * vNow <= C; if (!prem) outPrem++;
+      // fix round 9b: and T1R's premise (v <= Core's dt = 1 half clamp); a faster target is judged by far-regime-bound / vs-core-alone-h
+      const prem = (!sc.fast || 2n * vNow <= C) && t1rPrem(mark); if (!prem) outPrem++;
+      // fix round 9b: the far regime (2 half < full and half < H: the bounded far tracking hold): even a target faster than Core's dt = 1 half clamp
+      // (Core alone's lag then grows without bound) is followed within H + one full clamp + 2 v (+ L, + v after a missed slot)
+      // v here is the largest per-attempt move that is not a jump (2 v <= full clamp); after a jump the lag may exceed the bound but must
+      // not grow: beyond it, the lag two attempts later is no larger (+ v after a missed slot), since a hold + a full-clamp landing gain fF - 2 v
+      { const full = (mark * sc.maxMove) / 10_000n, fH = (mark * (sc.maxMove >> 1n)) / 10_000n, hN = holdCapOf(mark);
+        if (2n * vNow <= full && vNow > vFarMax) vFarMax = vNow;
+        if (sc.raw && sc.maxMove > 1n && 2n * fH < full && fH < hN && 2n * vNow <= full) {
+          nFar++; const fb = hN + full + 2n * vFarMax + L + (gapA > 1n ? vNow : 0n) + hN / 100n + 2n, fx = rl - fb; if (fx > farExcess) farExcess = fx;
+          if (fx > 0n && rl > lagM2 + (gapA > 1n ? vNow : 0n) + 2n) farBad ||= `attempt ${i} (${what}): mark ${mark} is ${rl} atoms from the raw source > H ${hN} + full clamp ${full} + 2 v ${2n * vFarMax} + L ${L}, and grew from ${lagM2} two attempts earlier`;
+          if (fx > 0n) nFarOut++;
+        }
+        if (2n * vNow > full) { lagM1 = 1n << 62n; lagM2 = 1n << 62n; } else { lagM2 = lagM1; lagM1 = rl; } }   // a jump starts a new excursion
       if (sc.raw && prem && ex > 0n) rawBad ||= `attempt ${i} (${what}): mark ${mark} is ${rl} atoms from the raw source ${raw} > B ${cMax} + L ${L} + 2 v ${2n * vRaw}`;
       const crl = cMark > raw ? cMark - raw : raw - cMark, cbp = (crl * 10_000_000n) / (raw > 0n ? raw : 1n); if (cbp > cBpMax) cBpMax = cbp; cBpSum += cbp;
       const cx = rl - (crl + cNow + 2n * vRaw); if (cx > cmpExcess) cmpExcess = cx;
       if (sc.cmp && cx > 0n) cmpBad ||= `attempt ${i} (${what}): relay mark ${mark} is ${rl} atoms from the raw source, Core alone ${cMark} is ${crl} (+ C ${cNow} + 2 v ${2n * vRaw})`;
     };
+    /** fix round 9: T1H (mark within H of the target while the target moves no faster than Core's dt = 1 half clamp; + v when the keeper missed
+     *  a slot) and T1H-C (relay lag <= Core-alone lag + H + 2 v), at the mark after this attempt */
+    /** fix round 9 (council r9 #5): T1R is asserted where its premise holds: 2 v <= the full clamp and v <= Core's dt = 1 half clamp (the r9
+     *  G10 dt = 1 hold let rows outside it pass; with one hold distance a far dt = 1 crank lands with the half clamp, as Core alone does, and those
+     *  rows (E1 / E2: the EWMA moves 3 bp a slot at maxMove 5) are judged by vs-core-alone / vs-core-alone-h) */
+    const t1rPrem = (mark: bigint) => { const full = (mark * sc.maxMove) / 10_000n, fH = (mark * (sc.maxMove > 1n ? sc.maxMove >> 1n : sc.maxMove)) / 10_000n; return 2n * vObs <= full && vObs <= fH; };
+    const hCheck = (i: number, what: string, mark: bigint, tgt: bigint, vS: bigint, cTgt: bigint) => {
+      const lag = mark > tgt ? mark - tgt : tgt - mark, fH = (mark * (sc.maxMove > 1n ? sc.maxMove >> 1n : sc.maxMove)) / 10_000n, hN = holdCapOf(mark), hNow = hN + hN / 100n + 2n, sl = gapA > 1n ? vS : 0n;
+      if (inH && i > 0 && vS > fH) { inH = false; hOff = ` (premise off from attempt ${i}: target move ${vS} > Core's dt = 1 half clamp ${fH})`; }
+      if (inH) { nH++; const ex = lag - (hNow + sl); if (ex > hExcess) hExcess = ex; if (ex > 0n) hBad ||= `attempt ${i} (${what}): mark ${mark} is ${lag} atoms from the target ${tgt} > H ${hN} (+1% +2${sl ? ` + v ${sl}: missed slot` : ""})`; }
+      const cl = cMark > cTgt ? cMark - cTgt : cTgt - cMark, cx = lag - (cl + hNow + 2n * vS); if (cx > vcH) vcH = cx;
+      if (cx > 0n) vcHBad ||= `attempt ${i} (${what}): relay mark ${mark} is ${lag} atoms from its target ${tgt}, Core alone ${cMark} is ${cl} from ${cTgt} (+ H ${hNow} + 2 v ${2n * vS})`;
+    };
     for (let i = 0; i < ATT; i++) {
       await waitUntilSlot(lastTry + 1n);
       if (sc.flipAt !== undefined && i === sc.flipAt) { for (let j = 0; j < 7; j++) { try { await openAt(-(sc.premBps ?? 4n), Q / 4n); flipped++; } catch { /* a fill refused by margin: the premium still moves on the others */ } } pre = await acct(m.MKT); pm = parseMarket(pre); }
-      lastTry = await slotNow();
+      lastTry = await slotNow(); gapA = lastTry - prevTryA; prevTryA = lastTry;
       const raw = sc.path(Number(lastTry - startSlot));
       await writeSource(m.srcK.publicKey, raw);
       const vR = raw > prevRaw ? raw - prevRaw : prevRaw - raw; if (vR > vRaw) vRaw = vR; prevRaw = raw; vNow = vR;
@@ -413,8 +470,11 @@ async function main() {
           }
           const bH = trkB(pm.markPrice, pm.maxMoveBps, vObs), lg = dist, ex = lg - bH; if (ex > lagExcess) lagExcess = ex;
           const bp = (lg * 10_000n) / (target > 0n ? target : 1n); if (bp > lagBpMax) lagBpMax = bp;
-          if (ex > vObs && (!sc.fast || 2n * vObs <= maxFull)) lagBad ||= `attempt ${i} (held): mark ${pm.markPrice} is ${lg} atoms from the target ${target} > B ${bH} + the largest per-attempt source move ${vObs}`;
+          if (ex > vObs && t1rPrem(pm.markPrice)) lagBad ||= `attempt ${i} (held): mark ${pm.markPrice} is ${lg} atoms from the target ${target} > B ${bH} + the largest per-attempt source move ${vObs}`;
           rawLagCheck(i, "held", pm.markPrice, raw, maxFull, Lr);
+          hCheck(i, "held", pm.markPrice, target, vStep, alpha > 0n ? cEw : raw);
+          if (!sig && dtLo >= 2n && dist >= hcF) { farHold++; farTxt ||= `attempt ${i} dt >= ${dtLo}: held with the target ${dist} atoms away >= H ${hcF}`; }
+          if (!sig && dtLo >= holdDt) { hzOver++; hzTxt ||= `attempt ${i}: held at gap >= ${dtLo} >= horizon ${holdDt}`; }
           if (sig) {   // fix7 (mutants NoRoom, NoopNoPu): every HOLD is one the formula holds, re-derived at the hold's own gap (its tx slot) with
             // the step the crank would have taken (min(dist, maxAllowed - reserve)); the EVT_HOLD log's target / dt / need / fundE6 must match
             nHoldExact++;
@@ -422,6 +482,11 @@ async function main() {
             const hl = (tx?.meta?.logMessages ?? []).find((l) => /Program log: 0x7f, /.test(l));
             const hv = hl ? hl.replace(/^.*Program log: /, "").split(", ").map((x) => BigInt(x.trim())) : [];
             const dtH = BigInt(tx?.slot ?? 0) - pm.lastOracleSlot;
+            // fix round 9 (G15 / G16): at its exact gap, a hold at dt >= 1 has the target < H away, and no hold is at or past the horizon
+            const farT = dtH === 1n && farTrack(pm.markPrice, dist, (pm.markPrice * (pm.maxMoveBps > 1n ? pm.maxMoveBps >> 1n : pm.maxMoveBps)) / 10_000n, maxFull, pm.maxMoveBps > 1n, true);
+            if (farT) nFarHold++;
+            if (dtH >= 1n && dist >= hcF && !farT) { farHold++; farTxt ||= `attempt ${i} slot ${tx?.slot}: held at dt ${dtH} with the target ${dist} atoms away >= H ${hcF}`; }
+            if (dtH >= holdDt) { hzOver++; hzTxt ||= `attempt ${i} slot ${tx?.slot}: held at gap ${dtH} >= horizon ${holdDt}`; }
             // fix round 8 (r8 #3, mutant dtnext0): the hold band at the hold's EXACT gap (its tx slot), from Core's terms alone (no formula mirror):
             // a hold at dt with 2 pCap(dt + 1) > the full clamp (the next slot would not fit) or pCap(dt) >= 256 is outside it
             if (dtH >= 2n && maxFull >= 2n && (2n * pc(dtH + 1n) > maxFull || pc(dtH) >= 256n)) {
@@ -469,8 +534,9 @@ async function main() {
       const lg = post.markPrice > target ? post.markPrice - target : target - post.markPrice, cStep = (post.markPrice * pm.maxMoveBps) / 10_000n, bL = trkB(post.markPrice, pm.maxMoveBps, vObs);
       const ex = lg - bL; if (ex > lagExcess) lagExcess = ex;
       const bp = (lg * 10_000n) / (target > 0n ? target : 1n); if (bp > lagBpMax) lagBpMax = bp;
-      if (ex > vObs && (!sc.fast || 2n * vObs <= cStep)) lagBad ||= `crank ${i} dt ${dt}: mark ${post.markPrice} is ${lg} atoms from the target ${target} > B ${bL} + the largest per-attempt source move ${vObs}`;
+      if (ex > vObs && t1rPrem(post.markPrice)) lagBad ||= `crank ${i} dt ${dt}: mark ${post.markPrice} is ${lg} atoms from the target ${target} > B ${bL} + the largest per-attempt source move ${vObs}`;
       rawLagCheck(i, `landed dt ${dt}`, post.markPrice, raw, cStep, Lr);
+      hCheck(i, `landed dt ${dt}`, post.markPrice, target, vStep, alpha > 0n ? cEw : raw);
       const dU = (oW - sent) - carryOut / FUND_D; dropped += dU; sDrop += sv(dirOut, dU);
       pre = await acct(m.MKT); pm = parseMarket(pre); cB = cA;
     }
@@ -493,7 +559,7 @@ async function main() {
     if (!sc.signed) check(`${sc.id}.gap-within-stated-bound`, gap <= BigInt(lossyLandings) + loss.cut + c0 / FUND_D, `paid ${paid} of ${formula} (${pct}): gap ${gap} <= lossy landings ${lossyLandings} + cut-landing units ${loss.cut} + start carry ${c0 / FUND_D} (heartbeat landings <= floor(span/holdSlots) ${bound})`);
     check(`${sc.id}.no-noop-landing`, noopLand === 0, `${noopLand} landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)`);
     check(`${sc.id}.no-hold-outside-band`, nBadHold === 0, `${nBadHold} refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units ${badHold}`);
-    check(`${sc.id}.tracking-bound`, lagBad === "", `mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess ${lagExcess} atoms over B (v = ${vObs}); worst lag ${lagBpMax} bp ${lagBad}`);
+    check(`${sc.id}.tracking-bound`, lagBad === "", `mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark where T1R's premise holds (2 v <= clamp, v <= Core's dt = 1 half clamp: ${t1rPrem(pm.markPrice) ? "in" : "OUT: see vs-core-alone-h"}) (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess ${lagExcess} atoms over B (v = ${vObs}); worst lag ${lagBpMax} bp ${lagBad}`);
     // fix round 7
     check(`${sc.id}.zero-pay-landings`, zeroPay === 0, `${zeroPay} landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) ${zeroPayTxt}`);
     check(`${sc.id}.every-hold-exact`, nHoldBad === 0, `${nHoldExact} holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; ${nHoldBad} not ${holdExactBad}`);
@@ -502,6 +568,11 @@ async function main() {
     const rawTxt = `raw-source lag <= ${b1000(rawBpMax)} bp (avg ${nRaw ? b1000(rawBpSum / BigInt(nRaw)) : "-"}), Core alone with the same EWMA <= ${b1000(cBpMax)} bp (avg ${nRaw ? b1000(cBpSum / BigInt(nRaw)) : "-"}); L = ${ewmaLagAtoms(alpha, vRaw)} atoms at v = ${vRaw}`;
     if (sc.raw) check(`${sc.id}.raw-tracking`, rawBad === "", `T1S: mark within B + L + 2 v of the RAW source (B at the current mark) on every attempt${sc.fast ? ` where the premise 2 v <= C held (outside it on ${outPrem} of ${nRaw} attempts: a missed slot doubles that attempt's move)` : ""}: worst excess ${rawExcess}; ${rawTxt} ${rawBad}`);
     if (sc.cmp) check(`${sc.id}.vs-core-alone`, cmpBad === "", `relay raw lag <= Core-alone raw lag + one CURRENT clamp step + 2 v on every attempt: worst excess ${cmpExcess}; ${rawTxt} ${cmpBad}`);
+    check(`${sc.id}.no-far-hold`, farHold === 0, `${refused} holds; ${farHold} at dt >= 1 with the target H = ceil(5 bp of the mark) or more away (r9: one hold distance on every path, G15), other than ${nFarHold} bounded far tracking hold(s) (dt 1, beyond H + full clamp, odd maxMove <= 11: farTrackU) ${farTxt}`);
+    if (sc.raw && nFar > 0) check(`${sc.id}.far-regime-bound`, farBad === "", `maxMove ${sc.maxMove} (2 half < full, half < H): mark within H + full clamp + 2 v + L of the RAW source on ${nFar} attempts, or beyond it (${nFarOut} attempts, after a jump) never growing over two attempts (the bounded far tracking hold keeps Core's cadence-2 speed): worst excess ${farExcess} ${farBad}`);
+    check(`${sc.id}.hold-dist-bound`, hBad === "", `T1H: mark within H (+1% +2 rounding, + v after a missed slot) of the target on ${nH} of ${landed + refused} attempts (the premise: target moves <= Core's dt = 1 half clamp)${hOff}; worst excess ${hExcess} ${hBad}`);
+    check(`${sc.id}.vs-core-alone-h`, vcHBad === "", `T1H-C: relay target lag <= Core-alone target lag + H + 2 v on every attempt: worst excess ${vcH} ${vcHBad}`);
+    check(`${sc.id}.within-horizon`, hzOver === 0, `${hzOver} hold(s) at a gap >= the hold horizon holdSlots(${sc.maxStal}) = ${holdDt} (G16) ${hzTxt}; largest landing gap ${maxGap}`);
     console.log(`${line}; ${rawTxt}; zero-pay landings ${zeroPay}`);
     return { id: sc.id, paid, formula, gap, bound, pct };
     };

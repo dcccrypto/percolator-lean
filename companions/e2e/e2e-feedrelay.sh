@@ -31,6 +31,11 @@ node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $REAL_HOME/leanmig/src/pe
 export FEED_RELAY_SO; RELAY_SHA=$(shasum -a 256 $FEED_RELAY_SO | cut -c1-64)
 echo "feed-relay $RELAY_SHA $(wc -c < $FEED_RELAY_SO) $FEED_RELAY_SO" | tee -a $OUT/hash-gate.txt > $OUT/relay-elf.sha256   # council r2 #4: relay ELF hash in the evidence
 say "    feed-relay ELF: $RELAY_SHA $(wc -c < $FEED_RELAY_SO) B ($FEED_RELAY_SO)"
+# fix round 9 (pre-council #10): bind the evidence to the exact test file and every local module it imports (+ the launcher ELF if loaded)
+TEST=${TEST:-feedrelay-e2e.ts}
+( cd $C/e2e && for f in $TEST $(grep -oE 'from "\.[^"]+\.js"' $TEST | sed -E 's/^from "(.*)\.js"$/\1.ts/' | sort -u); do echo "test $(shasum -a 256 $f | cut -c1-64) $f"; done ) | tee -a $OUT/hash-gate.txt > $OUT/test-files.sha256
+[ -n "${LAUNCHER_SO:-}" ] && echo "launcher $(shasum -a 256 $LAUNCHER_SO | cut -c1-64) $(wc -c < $LAUNCHER_SO) $LAUNCHER_SO" | tee -a $OUT/hash-gate.txt >/dev/null
+say "    test file + imports: $(head -1 $OUT/test-files.sha256 | cut -d' ' -f2-) (+$(( $(wc -l < $OUT/test-files.sha256) - 1 )) modules, $OUT/test-files.sha256)"
 
 say "[2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :$RPC_PORT"
 ( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio --tpu-quic-port 0 -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json -f 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC > $OUT/surfpool.log 2>&1 ) &

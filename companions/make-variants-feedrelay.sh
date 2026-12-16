@@ -46,10 +46,18 @@ def mk(name, subs):
         assert i_>0 and j_>i_,(name,a_)
         t=t[:i_]+":= sorry"+t[j_:]
     # fix round 8: the link lemmas L5 / L6 (pricePlanU_eq, crankHoldsU_eq) are about the real plan / hold decision too (each proof ends at a blank line)
-    for a_ in (":= by\n  unfold pricePlanU pricePlan\n",":= by\n  unfold crankHoldsU crankHolds\n"):
+    for a_ in (":= by\n  unfold pricePlanU pricePlan\n",":= by\n  unfold crankHoldsU crankHolds\n",":= by\n  unfold nearU distNat\n"):
         i_=t.find(a_); j_=t.find("\n\n",i_)
         assert i_>0 and j_>i_,(name,a_)
         t=t[:i_]+":= sorry"+t[j_:]
+    # fix round 9b: L10 farTrackU_eq is about the real far tracking hold
+    i_=t.find("theorem farTrackU_eq"); i_=t.find(":= by\n",i_); j_=t.find("\n\n",i_)
+    assert i_>0 and j_>i_,(name,"farTrackU_eq")
+    t=t[:i_]+":= sorry"+t[j_:]
+    # fix round 9: L9 holdHznOf_eq is about the real horizon (its proof ends before the "THE relay root" docstring)
+    i_=t.find("theorem holdHznOf_eq"); i_=t.find(":= by\n",i_); j_=t.find("\n\n",i_)
+    assert i_>0 and j_>i_,(name,"holdHznOf_eq")
+    t=t[:i_]+":= sorry"+t[j_:]
     open('Companions/Variants/FR%s.lean'%name,'w').write(t)
 mk('Stub',[("  else if op == 3 then handleCrank input\n","  -- (stub: Crank not implemented)\n",1)])
 mk('NoHaltPush',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted\n  requireKeyEq (AccountView.keyPtr feed)","  requireKeyEq (AccountView.keyPtr feed)",1)])
@@ -66,7 +74,7 @@ mk('NoNet',[("  let carryIn := if active then carryRaw else 0\n","  let cDirM �
 mk('NoNetDir',[("  if cDir == aDir then\n    let tot := cF + aF","  if true then\n    let tot := cF + aF",1)])
 mk('NoInitBound',[("    SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams\n","",1)])
 mk('NoInitMin',[("minFundDt >= 1 && minFundDt <= (maxStal >>> 1)","minFundDt <= (maxStal >>> 1)",1)])
-mk('NoMinGate',[("  if crankHoldsU dt minDt holdDt (np == oldP) (halved && !isEmpty)","  if false && crankHoldsU dt minDt holdDt (np == oldP) (halved && !isEmpty)",1)])
+mk('NoMinGate',[("  if crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty)","  if false && crankHoldsU dt minDt holdDt near (np == oldP) (halved && !isEmpty)",1)])
 mk('NoDeadband',[("  let dead    := (fundingCfg >>> 16) &&& 0xFFFF\n","  let dead : UInt64 := 0\n",1)])
 mk('NoDecay',[("  let premAvg ← avgPremU64 premAbs dt ((fundingCfg >>> 48) &&& 0xFFFF)\n","  let premAvg := premAbs\n",1)])
 mk('NoIdInit',[("  checkSourceIdentity cData source root progId\n  storeU8  cData CfgOff.version RELAY_VERSION","  storeU8  cData CfgOff.version RELAY_VERSION",1)])
@@ -80,7 +88,7 @@ mk('NoRegistrar',[("  requireKeyEq (AccountView.keyPtr registrar) (g + RootOff.r
 mk('NoOwnerType',[("  SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) (g + ownerOff)) RErr.badRoot\n","",1)])
 mk('NoDup',[("  rootDupLoop g (AccountView.keyPtr feed) count 0\n","",1)])
 mk('NoRootMagic',[("  SolanaM.require ((← loadU32 g RootOff.magic) == MAGIC_FRRT) RErr.badRoot\n  return g","  return g",1)])
-mk('HoldHalf',[("  let holdDt := holdDtOf (← loadU64 mData MktOff.maxStaleness)\n","  let holdDt := (← loadU64 mData MktOff.maxStaleness) >>> 1\n",1)])
+mk('HoldHalf',[("  let holdDt := holdHznOf (← loadU64 mData MktOff.maxStaleness)\n","  let holdDt := (← loadU64 mData MktOff.maxStaleness) >>> 1\n",1)])   # fix round 9: the site is holdHznOf
 # fix round 4 (council lean-feedrelay-r4), each must go RED on the rows named:
 #   nohalfhold  = the halved dt = 1 term removed from the gate (the reviewed 567306a9 behaviour): FR-HC1.*, FR-HC2.*
 #   halfzeroonly = only the council's literal case (halved, remBudget = 0) is refused, not remBudget < pCap: FR-HC2.* (sibling)
@@ -138,7 +146,8 @@ mk('AcceptCustom',[("def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapt
 #   noopnocap   = the no-op hold without capHold > 0 (the r7 gate): main FR-B2.cap0-noop-lands
 #   noopnoowes  = the no-op hold without `owes`: main FR-F1.flat-source-kept-alive (nothing owed, flat heartbeat held until holdSlots)
 #   noopnofe0   = the no-op hold without `fundE6 == 0` (a paying flat crank held): main FR-CAD2 / FR-K1
-#   noopnopu    = the no-op hold without `priceUnchanged` (a price-moving crank paying 0 held): long .tracking-bound / .no-hold-outside-band
+#   noopnopu    = the no-op hold without `priceUnchanged` (a price-moving crank paying 0 held): main FR-NO3.moving-zero-pay-crank-lands (fix9: the
+#                 r9 near rule keeps its extra holds inside H, so the long-run bound rows no longer see it)
 #   noh2        = the zero-pay hold H2 removed: long R1 .zero-pay-landings
 #   noroom      = trackLim measured against maxAllowed instead of the reserved room: long .tracking-bound / .no-hold-outside-band
 #   dtnext0     = `fits` checked at dt instead of dt + 1: long FT2 .loss-per-landing
@@ -165,17 +174,38 @@ mk('IdNoPushId',[("  let (p, c) ← readSource cData source false curSlot curTs\
 #   nodistcap = the full-clamp hold threshold without the 5 bp cap (thr = room): long X4 / X1 .no-hold-outside-band / .tracking-bound
 #   nolagcap  = the lag budget without the 5 bp cap (lc = clamp/2): FR-RB4 (maxMove 20: reserve cut to 3 at clamp + 5 bp - 3; the long run never nears the cut at maxMove > 10)
 #   (notracklim / noroom / noreserve / reserveowed / nomingate are repointed to pricePlanU / crankHoldsU; nofits / nok / dtnext0 / noop* sites unchanged, rebuilt on the r8 code)
-mk('Dt0',[("  dt == 0 || gateRefusesU dt minFundDt","  gateRefusesU dt minFundDt",1)])
+mk('Dt0',[("  dt == 0 || (near && gateRefusesU dt minFundDt","  (near && gateRefusesU dt minFundDt",1)])
 mk('RsvBeyond',[("  let reserve := if dist > maxAllowed + lagCap then 0 else (let b := maxAllowed + lagCap - dist; if r0 < b then r0 else b)\n","  let reserve := r0\n",1)])
 mk('NoCut',[("  let reserve := if dist > maxAllowed + lagCap then 0 else (let b := maxAllowed + lagCap - dist; if r0 < b then r0 else b)\n","  let reserve := if dist > maxAllowed + lagCap then 0 else r0\n",1)])
 mk('NoDistCap',[("  let thr := if halved then room else (if holdCap < room then holdCap else room)\n","  let thr := room\n",1)])
 mk('NoLagCap',[("  let lagCap := if holdCap < half then holdCap else half\n","  let lagCap := half\n",1)])
 mk('IdNoDrift',[("  SolanaM.require ((← ctlState source st e) == 0) RErr.sourceDrift\n","",1)])
+# fix round 9 (council r9), each must go RED on the rows named:
+#   nonear       = the hold-distance rule removed (near := true: the r9 gate): main FR-HD1.halved-far-source-lands; long-run FT10 / FT20 / FT45 /
+#                  FR10 / FR45 no-far-hold + hold-dist-bound
+#   nearle       = near is dist <= H (a hold at exactly H): main FR-HD2.halved-far-source-lands (the source exactly H away at dt = 1)
+#   nofar        = the bounded far tracking hold removed (fix round 9b): main FR-HD3.halved-far-tracking-held; long-run V1F far-regime-bound
+#   farnogain    = the far hold without its gain term (2 maxAllowed < maxFull): main FR-HD4 (maxMove 4)
+#   farnocost    = the far hold without its cost term (maxAllowed < holdCap): main FR-HD5 (maxMove 13)
+#   hznold       = the hold horizon back to holdDtOf = ms - max(1, ms/8) (the r9 hold): long-run HZ1.within-horizon; main FR-B0 / FR-B2 (holdSlots)
+#   notactivefail = a crank on a non-ACTIVE market fails notActive 972 (the r9 ELF): main FR-NA1.winddown-crank-holds-bundle-closes
+#   (nohalfhold / halfzeroonly: main FR-HH2.halved-landing-adds-no-whole-unit, a literal row at $2000 where only the halved term holds; stub / emptyfund: the named row
+#   FR-NO1.Z1-empty-crank-lands (the first empty-market crank of the funding section); nocap: FR-RB1.crank-within-core-cap; nopythonlyinit: ID3.sb-relay-refused-before-params)
+mk('NoNear',[("  let near := nearU oldP target holdCapP ||","  let near := true ||",1)])
+mk('NoFar',[("  let near := nearU oldP target holdCapP || farTrackU (halved && !isEmpty) trackLim oldP target maxAllowed maxFull holdCapP\n","  let near := nearU oldP target holdCapP\n",1)])
+mk('FarNoGain',[("  halved && trackLim && maxAllowed <= maxFull && maxAllowed < maxFull - maxAllowed && maxAllowed < holdCap &&","  halved && trackLim && maxAllowed <= maxFull && maxAllowed < holdCap &&",1)])
+mk('FarNoCost',[("  halved && trackLim && maxAllowed <= maxFull && maxAllowed < maxFull - maxAllowed && maxAllowed < holdCap &&","  halved && trackLim && maxAllowed <= maxFull && maxAllowed < maxFull - maxAllowed &&",1)])
+mk('NearLe',[("  (if target >= oldP then target - oldP else oldP - target) < holdCap\n","  (if target >= oldP then target - oldP else oldP - target) <= holdCap\n",1)])
+mk('HznOld',[("  let holdDt := holdHznOf (← loadU64 mData MktOff.maxStaleness)\n","  let holdDt := holdDtOf (← loadU64 mData MktOff.maxStaleness)\n",1)])
+mk('NotActiveFail',[("  if status != STATUS_ACTIVE then\n    log64 EVT_HOLD 0 0 0 status.toUInt64\n    return\n","  SolanaM.require (status == STATUS_ACTIVE) RErr.notActive\n",1)])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0   # GEN_ONLY=1: write Companions/Variants/FR*.lean only (no ELF builds)
-for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf NoHalfHold HalfZeroOnly NoPythOnlyReg NoPythOnlyInit AcceptAll NoReserve ReserveOwed NoHalfCap NoVersion3 NoMaxMove NoTypeGuards NoTrackLim NoFits NoK NoNoop RefuseFails NoHalvedTrk NoSlotTag HalvedEmpty NoopNoCap NoopNoOwes NoopNoFe0 NoopNoPu NoH2 NoRoom DtNext0 Dt0 RsvBeyond NoCut NoDistCap NoLagCap}; do   # the Id* identity mutants are Lean-only (ci/check-identity-mutants.sh): no ELF
+[ $# -gt 0 ] || : > build/feedrelay-variant-hashes.txt   # a full build restarts the per-ELF hash list (GEN_ONLY keeps it)
+for v in ${@:-Stub NoHaltPush NoHaltCrank FlipSign NoCap EmptyFund NoCarry NoCapGate HoldAtMin NoFullCarry NoNet NoNetDir NoInitBound NoInitMin NoMinGate NoDeadband NoDecay NoIdInit NoIdUse NoRetire NoPushPda NoUpgAuth NoRegistrar NoOwnerType NoDup NoRootMagic HoldHalf NoHalfHold HalfZeroOnly NoPythOnlyReg NoPythOnlyInit AcceptAll NoReserve ReserveOwed NoHalfCap NoVersion3 NoMaxMove NoTypeGuards NoTrackLim NoFits NoK NoNoop RefuseFails NoHalvedTrk NoSlotTag HalvedEmpty NoopNoCap NoopNoOwes NoopNoFe0 NoopNoPu NoH2 NoRoom DtNext0 Dt0 RsvBeyond NoCut NoDistCap NoLagCap NoNear NearLe HznOld NotActiveFail NoFar FarNoGain FarNoCost}; do   # the Id* identity mutants are Lean-only (ci/check-identity-mutants.sh): no ELF
   lake build Companions.Variants.FR$v
   LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
     "$LSB" build Companions.Variants.FR$v Companions.Variants.FR$v.entrypoint -o build/feedrelay_$(echo $v | tr A-Z a-z).so --certify
+  # fix round 9 (council r9 #3): each mutant ELF next to the hash of the exact Lean source it was built from
+  echo "$(echo $v | tr A-Z a-z) src $(shasum -a 256 Companions/Variants/FR$v.lean | cut -c1-64) elf $(shasum -a 256 build/feedrelay_$(echo $v | tr A-Z a-z).so | cut -c1-64)" >> build/feedrelay-variant-hashes.txt
 done
 shasum -a 256 build/feedrelay_*.so

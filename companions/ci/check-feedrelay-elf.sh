@@ -15,5 +15,8 @@ while read -r d; do [ -z "$d" ] && continue
   [ -f "$d/relay-elf.sha256" ] && [ -n "$t" ] || { echo "FAIL: evidence $d missing"; exit 1; }
   grep -q " $H " "$d/relay-elf.sha256" || { echo "FAIL: $d was not produced with the pinned relay ELF $H"; exit 1; }
   tail -1 "$t" | grep -qE "^FEEDRELAY E2E: [0-9]+ ok / 0 failed$" || { echo "FAIL: $d has failing rows"; exit 1; }
+  # fix round 9 (pre-council #10): the run is bound to the committed test file (sha256 recorded by e2e-feedrelay.sh in test-files.sha256)
+  [ -f "$d/test-files.sha256" ] || { echo "FAIL: $d has no test-files.sha256"; exit 1; }
+  read -r _ ts tf < "$d/test-files.sha256"; [ "$(shasum -a 256 "e2e/$tf" | cut -c1-64)" = "$ts" ] || { echo "FAIL: $d ran e2e/$tf $ts, not the committed file"; exit 1; }
   echo "evidence ok: $d ($(basename $t): $(tail -1 $t))"
 done < ci/feedrelay-evidence.txt

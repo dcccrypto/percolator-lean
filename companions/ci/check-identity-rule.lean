@@ -128,6 +128,8 @@ def checkAll (rns lns tns : Name) : MetaM (List String) := do
   bad := bad ++ (← requireLive (r "handlePush") [r "checkCfg", r "readSource", r "checkSourceIdentity", r "relayAcceptsType", r "RErr.notPinnable"])
   bad := bad ++ (← requireLive (r "handleCrank") [r "checkCfg", r "readSource", r "checkSourceIdentity", r "relayAcceptsType", r "RErr.notPinnable",
     r "crankHoldsU", r "fundSplitU", r "pricePlanU", r "EVT_HOLD", r "smoothSource"])   -- fix round 7: a refusal is a HOLD (EVT_HOLD), not tooSoon
+  -- fix round 9 (council r9 #1, #6): the hold-distance input `nearU` and the hold horizon `holdHznOf` are live in the crank
+  bad := bad ++ (← requireLive (r "handleCrank") [r "nearU", r "holdHznOf", r "farTrackU"])
   -- fix round 8 (council r8 #1, #2): the hold decision is `crankHoldsU` (dt = 0 or the gate) and the price side is `pricePlanU` (reserve + target)
   bad := bad ++ (← requireLive (r "crankHoldsU") [r "gateRefusesU"])
   bad := bad ++ (← requireLive (r "pricePlanU") [r "reserveOfU", r "reserveTargetU"])
