@@ -33,5 +33,6 @@ for d in $(grep -E '/custody-v7-g[0-9]+$' ci/custody-evidence.txt); do u=e2e/out
   echo "unit ok: $u (client $CL)"
 done
 ./ci/check-custody-claims.sh
+./ci/test-custody-claims.sh   # council lean-custody-r9 #1: the Attacker's probes P1-P7 must be refused
 lake env lean --run tests/CustodyArithSim.lean
-echo "custody ELF $H certified; client $CL; $n evidence runs on ELF + client + suite file; claims checked; arithmetic sim 0 mismatches"
+echo "custody ELF $H certified; client $CL; $n evidence runs on ELF + client + suite file; claims checked + negative tests refused; arithmetic sim 0 mismatches"

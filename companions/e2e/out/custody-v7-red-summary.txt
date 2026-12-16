@@ -199,3 +199,17 @@ perlegmax 1786376863c0ebb7 | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUS
     FAIL RS4d.second-leg-mark-minus-1001-refused-997: leg 2 committed mark = mark - 1001, maxMarkMove 1000: refused 982
     FAIL RS5.second-leg-status-refused-997: leg 2 committed status flipped: refused 982
     FAIL RS6.control-sum-equal-and-mark-1000-lands: maxValueDrop = sum 2502, leg 2 mark +1000: refused 982
+wrapadd 9e7b575ab641141f | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v5): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v5): 14 ok / 0 failed | findings4: CUSTODY FINDINGS4 E2E (ABI v5): 15 ok / 0 failed | findings5: CUSTODY FINDINGS5 E2E (ABI v6): 19 ok / 0 failed | findings6: CUSTODY FINDINGS6 E2E: 25 ok / 0 failed | findings7: CUSTODY FINDINGS7 E2E: 4 ok / 0 failed | findings8: CUSTODY FINDINGS8 E2E: 20 ok / 0 failed | findings9: CUSTODY FINDINGS9 E2E: 16 ok / 2 failed
+    FAIL W1.summed-cost-past-u64-saturates-refused-at-u64max-minus-1: committed K = 2^64-1 on 2 legs: costs 13835058055282163711, 13835058055282
+    FAIL W2.control-same-commitment-at-u64max-lands: same commitment, maxValueDrop 2^64-1: refused 982
+loop7 698591b68bcf75aa | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v5): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v5): 14 ok / 0 failed | findings4: CUSTODY FINDINGS4 E2E (ABI v5): 15 ok / 0 failed | findings5: CUSTODY FINDINGS5 E2E (ABI v6): 19 ok / 0 failed | findings6: CUSTODY FINDINGS6 E2E: 25 ok / 0 failed | findings7: CUSTODY FINDINGS7 E2E: 4 ok / 0 failed | findings8: CUSTODY FINDINGS8 E2E: 20 ok / 0 failed | findings9: CUSTODY FINDINGS9 E2E: 12 ok / 6 failed
+    FAIL LG1.slot7-k-drop-alone-refused-997: slot 7 K-drop cost 1701, maxValueDrop 1700, other legs at the snapshot: refused 987 (want 997)
+    FAIL LG2.slot7-mark-up-1001-refused-997: slot 7 committed mark = mark + 1001, maxMarkMove 1000: refused 987
+    FAIL LG3.slot7-status-refused-997: slot 7 committed status flipped: refused 987
+    FAIL LG5.eight-leg-sum-minus-1-refused-997: 8 legs, K-drop costs 1001,1101,1201,1301,1401,1501,1601,1701, sum 10808, maxValueDrop sum - 1: r
+    FAIL LG6.seven-commitments-for-eight-legs-refused-987: 7 commitments and markets for 8 active legs: LANDED (want 987)
+    FAIL LG7.control-eight-leg-sum-equal-marks-1000-lands: 8 legs, maxValueDrop = sum 10808, slot 7 mark +1000, slot 1 mark -1000: refused 982
+cursorall 901b538a20eac08c | main: CUSTODY E2E: 77 ok / 0 failed | findings: CUSTODY FINDINGS E2E (ABI v2): 15 ok / 0 failed | findings2: CUSTODY FINDINGS2 E2E (ABI v5): 33 ok / 0 failed | findings3: CUSTODY FINDINGS3 E2E (ABI v5): 14 ok / 0 failed | findings4: CUSTODY FINDINGS4 E2E (ABI v5): 15 ok / 0 failed | findings5: CUSTODY FINDINGS5 E2E (ABI v6): 19 ok / 0 failed | findings6: CUSTODY FINDINGS6 E2E: 25 ok / 0 failed | findings7: CUSTODY FINDINGS7 E2E: 4 ok / 0 failed | findings8: CUSTODY FINDINGS8 E2E: 20 ok / 0 failed | findings9: CUSTODY FINDINGS9 E2E: 15 ok / 3 failed
+    FAIL GP1.after-gap-leg-k-drop-alone-refused-997: slot 2 (after the freed slot 1) K-drop cost 1501, maxValueDrop 1500: refused 109
+    FAIL GP2.after-gap-leg-mark-up-1001-refused-997: slot 2 committed mark = mark + 1001: refused 109
+    FAIL GP3.control-gap-sum-equal-lands: slots [0,2], costs 1001,1501, maxValueDrop = sum 2502: refused 109

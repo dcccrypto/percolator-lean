@@ -1,14 +1,14 @@
 #!/bin/bash
 # Test-only mutants of Companions/PositionCustody.lean for fail-first (RED) evidence (never deployed outside the local simnet):
 #  CustNoHolder  = N1 removed: no holder gate on Withdraw/Trade/TWM/SetMatcher/Close  -> the non-holder / transferred-NFT rows go RED
-#  CustNoLock    = N3 removed: mint authority is not revoked at Open (supply can grow)   -> O1.nft-supply-locked / O2 rows go RED
-#  CustNoPda     = N2 removed at Open: the owner PDA is not verified and may sign       -> O0.pda-is-a-wallet-that-signs lands (RED)
-#  CustNoPflBind = portfolio != rec.portfolio is not checked                             -> T3.portfolio-not-the-records rows go RED
+#  CustNoLock    = N3 removed: mint authority is not revoked at Open (supply can grow)   -> O1b.nft-supply-locked / O2a-O2c rows go RED
+#  CustNoPda     = N2 removed at Open: the owner PDA is not verified and may sign       -> O0g.pda-is-a-wallet-that-signs lands (RED)
+#  CustNoPflBind = portfolio != rec.portfolio is not checked                             -> T3e.portfolio-not-the-records rows go RED
 #  v2 (council lean-custody-r1):
-#  CustNoXferClear = Transfer does not clear the Core matcher binding                    -> X0.binding-cleared-on-sale, F1b-F1d go RED
-#  CustNoFreeze    = Open does not freeze the NFT account (gate accepts any state)       -> X0.plain-spl/burn/approve/owner rows, F1a, F3a go RED
-#  CustNoPin       = Open does not check percProg/dex against the cfg pins               -> O0.foreign-dex/unpinned-core, F2a/F2b go RED
-#  CustNoUpgAuth   = InitConfig does not check the upgrade authority                     -> CF0.non-upgrade-authority-cannot-pin goes RED
+#  CustNoXferClear = Transfer does not clear the Core matcher binding                    -> X0i.binding-cleared-on-sale, F1b-F1d go RED
+#  CustNoFreeze    = Open does not freeze the NFT account (gate accepts any state)       -> X0a-X0d (plain SPL transfer / burn / approve / owner change), F1a, F3a go RED
+#  CustNoPin       = Open does not check percProg/dex against the cfg pins               -> O0h/O0i (foreign dex / unpinned core), F2a/F2b go RED
+#  CustNoUpgAuth   = InitConfig does not check the upgrade authority                     -> CF0a.non-upgrade-authority-cannot-pin goes RED
 #  v3 (council lean-custody-r2):
 #  CustNoDestSigner = Op 7 does not require destOwner to sign                            -> findings2 D1/D2 RED
 #  CustNoDestOwnerKey = Op 7 does not tie destOwner to destTok's token owner             -> findings2 D3 RED
@@ -44,6 +44,10 @@
 #  v7.2 (council lean-custody-r8 #1, lane lean-custody-fix8: rows that fail when the all-legs / summed-cost property is removed):
 #  CustFirstLegOnly = checkLegValue checks status / mark / K only for the FIRST commitment (later legs counted, not checked) -> findings8 RS1 RED (lands; RS2-RS6 then fail 982: the NFT has moved)
 #  CustPerLegMax    = the K-drop total is the per-leg MAX, not the saturating sum             -> findings8 RS1 RED (lands; RS2-RS6 then fail 982 as above)
+#  v7.3 (council lean-custody-r9 #3 / #6, lane lean-custody-fix9: rows at the wrap boundary and past slots 0-1):
+#  CustWrapAdd      = the K-drop sum is a plain wrapping add (no satAdd64)                    -> findings9 W1 RED (lands; W2 then fails 982: the NFT has moved)
+#  CustLoop7        = the leg loop walks slots 0-6 only (slot 7 never checked or counted)     -> findings9 LG0-LG7 rows on slot 7 / 8 legs RED (987, not 997; LG7 refused)
+#  CustCursorAll    = the market cursor also advances on an inactive slot                    -> findings9 GP1-GP3 RED (the leg after the gap reads the wrong account)
 #  (the 989 matcher read-back still has no mutant of its own: the pinned real Core's Op 22 always clears, so removing only the
 #   read-back is behaviour-equivalent on chain; it is covered by `requireMatcherCleared_zero` / `transfer_clears_binding`.)
 # Usage: ./make-variants-custody.sh   (builds build/custody_<variant>.so, logs/elf-custody-variants.log); ONLY="CustA CustB" builds those only (sources: all)
@@ -115,9 +119,12 @@ variant('CustFirstLegOnly', [("  SolanaM.require (j < nLegs) CErr.badParams\n  r
   "  SolanaM.require (j < nLegs) CErr.badParams\n  if j > 0 then\n    storeU64 acc 0 (j + 1) -- (mutant: legs after the first are counted, not checked)\n    return\n  requireNonDup mkt\n")])
 variant('CustPerLegMax', [("    storeU64 acc 8 (satAdd64 (← loadU64 acc 8) l)\n",
   "    let cur ← loadU64 acc 8\n    storeU64 acc 8 (if l > cur then l else cur) -- (mutant: per-leg max, not the sum)\n")])
+variant('CustWrapAdd', [("    storeU64 acc 8 (satAdd64 (← loadU64 acc 8) l)\n", "    storeU64 acc 8 ((← loadU64 acc 8) + l) -- (mutant: wrapping sum)\n")])
+variant('CustLoop7', [("  if _h : i < 8 then\n", "  if _h : i < 7 then -- (mutant: slot 7 never walked)\n"), ("  have hlt : i.toNat < 8 := UInt64.lt_iff_toNat_lt.mp _h\n", "  have hlt : i.toNat < 7 := UInt64.lt_iff_toNat_lt.mp _h\n")])
+variant('CustCursorAll', [("    let next ← if active && used < nLegs then AccountView.nextCursor cur else pure cur\n", "    let next ← if used < nLegs then AccountView.nextCursor cur else pure cur -- (mutant: cursor advances on inactive slots)\n")])
 PY
 VL=logs/elf-custody-variants${ONLY:+-only}.log; : > $VL
-for v in ${ONLY:-CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound CustNoMarkBound CustMarkUpOnly CustMarkDownOnly CustGiftNoVd CustGiftNoMm CustGiftNoZero CustGiftNoLen CustNoGift CustNoSatMul CustNoSatAdd CustFirstLegOnly CustPerLegMax}; do
+for v in ${ONLY:-CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound CustNoMarkBound CustMarkUpOnly CustMarkDownOnly CustGiftNoVd CustGiftNoMm CustGiftNoZero CustGiftNoLen CustNoGift CustNoSatMul CustNoSatAdd CustFirstLegOnly CustPerLegMax CustWrapAdd CustLoop7 CustCursorAll}; do
   n=custody_$(echo ${v#Cust} | tr A-Z a-z)
   ./build-custody.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> $VL
 done

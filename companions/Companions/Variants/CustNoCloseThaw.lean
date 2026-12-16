@@ -1,11 +1,11 @@
 /-
   Companions.PositionCustody
   Position NFTs over UNMODIFIED Toly Core (`percolator-lean` d8dee78): a Core portfolio is owned
-  by a PDA of this program from creation, and whoever holds the position NFT controls it.
+  by a PDA of this program from creation, and whoever holds the position NFT controls it (`holderGate_iff`, `n1_single_holder`).
 
-  Why custody must own the portfolio from birth (Core facts, d8dee78):
+  Why custody owns the portfolio from birth (Core facts, d8dee78):
   - `PortfolioHeader.owner` is written once by Op 5 `InitPortfolio` (`Core/SimpleOps.lean:261-268`)
-    and no Core op changes it (grep `set_owner`: none). So the owner PDA has to exist at creation.
+    and no Core op changes it (code read: grep `set_owner` finds no writer). So the owner PDA has to exist at creation.
   - The owner-gated Core ops compare the signer key with `portfolio.owner` (code read):
     Op 7 `VaultOps.lean:71`, Op 11 `TradeAndLiqOps.lean:145-146`, Op 19 `SimpleOps.lean:327`,
     Op 22 `SimpleOps.lean:358`, Op 23 `TradeAndLiqOps.lean:687`.
@@ -14,9 +14,9 @@
   - Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) have no owner
     check, so they need no proxy (`VaultOps.lean:36-57`, `TypedAccounts.lean:52-61`).
 
-  Instructions (1-byte opcode); every op but Open/InitConfig needs the NFT holder to sign (N1):
+  Instructions (1-byte opcode); every op but 0 and 6 needs the NFT holder to sign (N1):
   0 Open       `[crec(W,S), opener(S), percProg, custPda, dex(W), portfolio(W), nftMint(W), openerTok(W), tokProg, cfg]`, data `[0, bump]`
-               percProg/dex must equal the pinned `cfg` (v2); Core Op 5 (PDA-signed) + SPL MintTo 1 + FreezeAccount(openerTok)
+               percProg/dex must equal the pinned `cfg` (v2; main:O0h, O0i); Core Op 5 (PDA-signed) + SPL MintTo 1 + FreezeAccount(openerTok)
                + SetAuthority(MintTokens -> None).
   Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`, then:
   1 Withdraw   `dex, pfl, destTok, mint, vaultPda, tokProg, +markets`   data `[1, amount:u64]`        -> Core Op 7
@@ -26,12 +26,12 @@
   5 Close      `pfl, nftMint, tokProg` (rent of pfl + crec + holderTok to the holder), data `[5]`:
                Core Op 19 + SPL Thaw + Burn + CloseAccount(holderTok) + close crec.
   6 InitConfig `[cfg(W), authority(S,W), selfProg, programData, percProg, dex, sysProg]`, data `[6, bump]` (v2): one-shot
-               singleton `cfg = PDA["pccf", bump]`; a non-upgrade-authority signer is refused (row main:CF0), a second
+               singleton `cfg = PDA["pccf", bump]`; a non-upgrade-authority signer is refused (row main:CF0a), a second
                InitConfig is refused (main:CF2); pins Core + Dex (main:CF1).
   7 Transfer   `pfl(W), nftMint, destTok(W), tokProg, destOwner(S), ixSysvar, +legMarkets`,
                data `[7, snapshot:32, deadlineSlot:u64, maxValueDrop:u64, maxMarkMove:u64, n x (kSide:u64, status:u8, markPrice:u64)]`
                (v2-v6): the custody op that moves the NFT (plain SPL Transfer / Burn / Approve / SetAuthority on the frozen NFT
-               account are refused: rows main:X0, find2:S1-S3). Clears the Core matcher binding (Op 22), thaws holderTok, moves
+               account are refused: rows main:X0a-X0d, find2:S1-S3). Clears the Core matcher binding (Op 22), thaws holderTok, moves
                the NFT to destTok, freezes destTok (`transfer_clears_binding`). v3: destOwner (destTok's token owner) must sign
                (find2:D2, D3); transfers to a token account owned by the custody PDA or by a program id are refused (find2:D0, D1). v4:
                the sale commitment is REQUIRED (find3:T2): the portfolio must be byte-for-byte the one the buyer checked (sha256
@@ -41,21 +41,24 @@
                the leg markets as trailing accounts, and a buyer-chosen `maxValueDrop`. v6: the commitment also carries each
                leg's markPrice and a buyer-chosen `maxMarkMove` (find5:K1a, K1b). v7 (same wire format): GIFT MODE (`giftMode`:
                57 B, zero snapshot, both bounds 2^64-1) skips the snapshot and value checks (find6:G1, G1b; the gift-mode
-               conjuncts find6:G3a, G3b, G4, G5); an overflowing K-drop cost saturates and is refused 997 (find6:O1, O3).
+               conjuncts find6:G3a, G3b, G4, G5); an overflowing K-drop cost saturates (see CLAIMS, SATURATION).
 
-  CLAIMS (v7.2, lane lean-custody-fix8, council lean-custody-r8). Each claim cites suite:row (GREEN, `ci/custody-evidence.txt`) or a
-  theorem; `ci/custody-claims.tsv` registers each claim sentence of this file, Verify, the client and the spec, and
-  `ci/check-custody-claims.sh` fails CI when a cited row (or row group) is not GREEN in each run of its suite.
-  - EXIT, WITHDRAW. The custody gate on Withdraw is the holder gate (`withdraw_requires_holder`) plus a cap of 8 trailing accounts
-    (987; find8:TR3); there is no snapshot or status gate. A holder's Withdraw lands after an outsider's 1-unit deposit
-    (find6:E1, find7:AT1d).
-  - EXIT, TRADE / TRADE WITH MATCHER. The custody gate is the holder gate (`trade_requires_holder`, `twm_requires_holder`) plus a
-    cap of 8 trailing accounts: 9 are refused 987 (find8:TR1, TR2). A plain Core Trade by an owner with the same 9 trailing accounts
-    lands (find8:TR1c), so this cap is custody's, not Core's. It matters where Core needs 9 trailing accounts, for example a
-    TradeWithMatcher on a full 8-leg portfolio whose matcher needs an extra account (code read, no row).
+  CLAIMS (v7.3, lane lean-custody-fix9, council lean-custody-r9). Each claim line cites suite:row (GREEN in each run listed in
+  `ci/custody-evidence.txt`) or a theorem. `ci/custody-claims.tsv` registers each claim line of this file, Verify, the client and the
+  spec; `ci/custody-prose.tsv` registers each other prose line; `ci/check-custody-claims.sh` fails CI on a line in neither.
+  - EXIT, WITHDRAW. The custody gate on Withdraw is the holder gate (`withdraw_requires_holder`) plus a cap on trailing accounts:
+    9 are refused 987 (find8:TR3), 16 are refused 987 (find9:TR4), and 17 fail the account-count check first with the builtin
+    InvalidInstructionData (find9:TR5). Custody reads no snapshot and no market status on Withdraw (code read). A holder's
+    Withdraw lands after an outsider's 1-unit deposit (find6:E1, find7:AT1d).
+  - EXIT, TRADE / TRADE WITH MATCHER. The custody gate is the holder gate (`trade_requires_holder`, `twm_requires_holder`) plus
+    the same trailing cap: 9 are refused 987 (find8:TR1, TR2), 16 are refused 987 (find9:TR4), 17 fail the account-count check
+    with InvalidInstructionData (find9:TR5). With 9 trailing accounts a plain Core Trade (Op 11) by an owner lands (find8:TR1c),
+    and so does a plain Core TradeWithMatcher (Op 23) against Toly's OracleAmm (find9:TR2c), so this cap is custody's. It matters
+    where Core needs 9 trailing accounts, for example a TradeWithMatcher on a full 8-leg portfolio whose matcher needs an extra
+    account (code read, no row).
   - EXIT, CLOSE. Core Deposit (Op 6) has no owner check and Core CloseAccount (Op 19) needs capital == 0, so an outsider's 1-unit
     Core Deposit landing before the holder's [Withdraw(capital), Close] makes Close fail 119 and the transaction reverts
-    (find7:AT1a). Each reverted attempt costs the holder its transaction fee (5000 lamports per signature; 3 griefs = 15000
+    (find7:AT1a). Each reverted attempt costs the holder its transaction fee (base fee 5000 lamports per signature, plus its priority fee if set; 3 griefs = 15000
     lamports, find8:ATK8a). Core Withdraw has no withdraw-all amount (2^64-1 -> 108, 0 -> 103; find8:ATK8b), so a griefer who
     front-runs every retry can delay Close, and the refund of the crec + portfolio + NFT-account rent, on every retry, for one fee
     + 1 unit per grief. A retry with the exact capital that is not front-run lands, and the holder receives the griefer's units
@@ -70,24 +73,32 @@
     A failed sale reverts as one transaction: the NFT stays with the seller (find2:G1b), and the attempt costs its fee payer the fee.
     Committing value instead of bytes for the fields those ops touch was rejected: it re-opens the field-list bypasses v4 closed
     (council lean-custody-r3 veto class).
-  - SALE VALUE BOUND. Kernel-checked for ONE leg: `checkLegValue_checks`, `checkMarkBound_ok`, `checkMarkBound_refuses`,
-    `markWithin_iff`. That Op 7 checks every active leg and bounds the summed K-drop cost by `maxValueDrop` is shown by rows,
-    not a theorem, on a 2-leg position: each leg under the bound with the sum over it (find8:RS1), sum - 1 (find8:RS2), a K-drop,
-    a mark move up or down, or a status flip on the second leg only (find8:RS3, RS4, RS4d, RS5), and controls that land
-    (find8:RS6, RS6d). One-leg boundary rows: find6:Ku1, Ku2, Kd1, Kd2; saturation: find6:O1-O4.
+  - SALE VALUE CHECK. Kernel-checked for ONE leg: `checkLegValue_checks`, `checkMarkBound_ok`, `checkMarkBound_refuses`,
+    `markWithin_iff`. No theorem covers the loop over the legs or the summed K-drop cost (council lean-custody-r7 #3, r8 #1). Rows:
+    on a 2-leg position, each leg's K-drop cost under `maxValueDrop` with their sum over it (find8:RS1), maxValueDrop = sum - 1
+    (find8:RS2), a K-drop, a mark move up or down, or a status flip on the second leg only (find8:RS3, RS4, RS4d, RS5), a K rise on
+    one leg not offsetting a drop on the other (find8:RS7), controls that land (find8:RS6, RS6d); on an 8-leg position (slots 0-7),
+    slot 7 alone with a K-drop over maxValueDrop, a mark +1001 or a status flip (find9:LG1, LG2, LG3), slot 1 mark -1001 (find9:LG4),
+    maxValueDrop = the 8-leg sum - 1 (find9:LG5), 7 commitments for 8 legs (987, find9:LG6), a control that lands (find9:LG7); with
+    slot 1 freed between two legs, the leg after the gap (find9:GP1, GP2; control GP3). One-leg rows: find6:Ku1, Ku2, Kd1, Kd2.
+  - SATURATION. A leg cost or a running K-drop sum past 2^64-1 counts as 2^64-1 (the `mulHi64` guard, `satAdd64`). With
+    maxValueDrop = 2^64-2 such a sale is refused 997 although the sum mod 2^64 is below 2^64-2 (find9:W1 two legs, W3 one leg);
+    with maxValueDrop = 2^64-1 it lands (find9:W2, find6:O2, O4), and with maxValueDrop = 0 it is refused 997 (find6:O1, O3).
+    A wrapping add instead of `satAdd64` lands W1 (mutant CustWrapAdd). `tests/CustodyArithSim.lean` compares both with exact
+    Nat math (CI).
   - PENDING CLAIMS. A leg's PnL claim that is not in capital is not bound by the commitment. A claim that Core would pay at the
     snapshot can be left pending by the buyer's first refresh while the sale still lands. Rows for the causes we know: another
     winner's refresh with a fresh lazy gain (find8:PT3), a K rise on the bought leg (find8:PT1b; control PT1a), and on a
     fronting-on market the insurance authority's WithdrawInsurance (find8:PT2b; control PT2a; disclosed residual R-4). Other causes
-    are not ruled out. `verifyPosition` flags such a claim as "not in capital yet" (unit6:C11, find6:R1). The remedy is that the seller refreshes the leg before the snapshot, so the payout is in capital, which the
-    commitment binds (find6:R1).
+    are not ruled out. `verifyPosition` flags such a claim as "not in capital yet" (unit6:C11, find6:R1). The remedy is that the
+    seller refreshes the leg before the snapshot, so the payout is in capital, which the commitment binds (find6:R1).
   A programmatic escrow cannot CPI Op 7 (v5; find4:W5, W5b): sales are one co-signed transaction (payment + Op 7 last).
 
   v2 (council lean-custody-r1): the NFT token account is FROZEN at Open and after each Op 7 (freeze authority = custPda; rows
-  main:O1, X0), so a plain SPL Transfer / Burn / Approve / SetAuthority on it is refused by the SPL Token program (main:X0,
-  find2:S1-S3). Op 7 clears the Core matcher binding (`transfer_clears_binding`; main:X0 binding-cleared-on-sale, find:F1b). Core's
-  portfolio `owner` is the PDA and Core has no op that changes it (SO:261-269, :353-366; code read). After a sale the old holder's
-  Withdraw, Trade, rebind and Op 23 drain are refused (main:X1, X0 old-holder-cannot-rebind; find:F1c, F1e, F1f).
+  main:O1b, X0h), so a plain SPL Transfer / Burn / Approve / SetAuthority on it is refused by the SPL Token program (main:X0a-X0d,
+  find2:S1-S3). Op 7 clears the Core matcher binding (`transfer_clears_binding`; main:X0i, find:F1b). Core's portfolio `owner` is
+  the PDA and Core has no op that changes it (SO:261-269, :353-366; code read). After a sale the old holder's Withdraw, Trade,
+  rebind and Op 23 drain are refused (main:X1a, X1b, X1c, X0j; find:F1c, F1e, F1f).
 -/
 import LeanSVM
 import Percolator.Layout
@@ -141,7 +152,7 @@ namespace CErr
   def progMismatch  : UInt64 := 980 -- percProg != crec.percProg (or this program itself)
   def dexMismatch   : UInt64 := 981
   def notHolder     : UInt64 := 982 -- N1: holderTok is not (mint, owner == signer, amount 1, initialized)
-  def badMint       : UInt64 := 983 -- NFT mint is not (SPL, decimals 0, supply 0/1, authority = custPda/none, no freeze)
+  def badMint       : UInt64 := 983 -- NFT mint is not (SPL, decimals 0, supply 0/1, authority = custPda/none, no freeze) (main:O0a-O0d)
   def badPda        : UInt64 := 984 -- custPda is not PDA["pcus", crec, bump] (or signs at top level)
   def pflMismatch   : UInt64 := 985 -- portfolio != crec.portfolio
   def badTokenAcct  : UInt64 := 986 -- opener token account is not a fresh account of the NFT mint
@@ -157,8 +168,8 @@ namespace CErr
                                     --       (v5) not invoked directly at the top level (a wrapper program CPIs it)
   def legMarketMismatch : UInt64 := 996 -- Op 7 (v5): a leg-market account is not the leg's Core market (key, owner, size, magic)
   def valueDrift    : UInt64 := 997 -- Op 7 (v5): a leg market's status changed, or the K-moves since the commitment cost the
-                                    --       position more than the committed `maxValueDrop` (v7: incl. a cost beyond u64, saturated);
-                                    --       (v6) a leg's mark moved more than `maxMarkMove` either way
+                                    --       position more than the committed `maxValueDrop` (v7: incl. a cost beyond u64, saturated; find8:RS1, find9:W1);
+                                    --       (v6) a leg's mark moved more than `maxMarkMove` either way (find6:Ku1, Kd1)
 end CErr
 
 /-! ### `CustodyCfg` (80 B, v2): the singleton pin of Core and the Dex. -/
@@ -235,7 +246,7 @@ private theorem passes_le_sum (xs : List TokView) :
 
 /-- **THEOREM 2 (`n1_single_holder`)**: if the token accounts of the NFT mint hold at most one token in
     total (the supply is 1 after Open), at most one of them passes the holder gate, whoever the signer is.
-    So, while the supply is 1 (main:O2), at most one key passes the gate. -/
+    So, while the supply is 1 (main:O2a-O2c), at most one key passes the gate. -/
 theorem n1_single_holder (xs : List TokView)
     (hsupply : (xs.map (fun t => t.amount.toNat)).sum ≤ 1) :
     (xs.filter TokView.passes).length ≤ 1 :=
@@ -345,7 +356,7 @@ def checkHolder (crec holder holderTok percProg custPda : AccountView) (progId :
 
 /-! ### CPIs (one `@[noinline]` function per call, as in `Launcher.lean` / `PercolatorVault.lean`) -/
 
-/-- Append `nTrail ≤ 8` trailing (the loop runs at most 8 times for lean-svm TraceSpillSafe; callers refuse more with badParams, rows find8:TR1-TR3) accounts (non-dup, signer flag 0; the writable flag is copied from the
+/-- Append `nTrail ≤ 8` trailing (the loop runs at most 8 times for lean-svm TraceSpillSafe; callers refuse more with badParams, rows find8:TR1-TR3, find9:TR4; code read) accounts (non-dup, signer flag 0; the writable flag is copied from the
     caller's flag, which the runtime forbids escalating) to CPI `metas`/`infos`
     (pattern: `PercolatorVault.appendTrailReadonlyLoop` PV:1000-1013). -/
 def appendTrailLoop (cur : AccountView) (metas infos : Ptr) (i nTrail : UInt64) : SolanaM Unit := do
@@ -710,7 +721,7 @@ def checkFreshNftMint (mint tokProg custPda : AccountView) : SolanaM Unit := do
   SolanaM.require ((← loadU32 m 36) == 0 && (← loadU32 m 40) == 0) CErr.badMint -- supply 0
   SolanaM.require ((← loadU8 m 44) == 0) CErr.badMint                       -- decimals 0
   SolanaM.require ((← loadU8 m 45) == 1) CErr.badMint                       -- initialized
-  -- v2: the freeze authority must be Some(custPda) (main:O0 mint-has-freeze-authority, mint-without-freeze-authority)
+  -- v2: the freeze authority must be Some(custPda) (main:O0b, O0c)
   SolanaM.require ((← loadU16 m 46) == 1 && (← loadU16 m 48) == 0) CErr.badMint
   SolanaM.require (← keyAtEq (m + 50) (AccountView.keyPtr custPda)) CErr.badMint
 
@@ -731,7 +742,7 @@ def checkFinalNftMint (mint openerTok custPda : AccountView) : SolanaM Unit := d
     `6. nftMint (W)` classic SPL mint (decimals 0, supply 0, authority custPda, no freeze),
     `7. openerTok (W)` fresh token account of the mint owned by `opener`, `8. tokProg`, `9. cfg` (v2: the pinned
     Core program id and Dex). Ix data (2 B): `[0, bump]`. The fresh accounts may be created in an earlier transaction:
-    `crec` must sign Open, and a front-run of the portfolio makes Open fail (row main:O0 portfolio-front-run). -/
+    `crec` must sign Open (code read), and a front-run of the portfolio makes Open fail (row main:O0j). -/
 def handleOpen (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 10 && ix.len >= 2) Err.invalidInstructionData
@@ -762,7 +773,7 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr dex) (cData + CfgOff.dex) CErr.dexMismatch
   SolanaM.require (!(← pubkeyEq (AccountView.keyPtr percProg) progId)) CErr.progMismatch
   checkCoreDex dex percProg
-  -- PDA: exact derivation + must not be a top-level signer (an EOA there would keep control after the sale)
+  -- PDA: exact derivation + must not be a top-level signer (an EOA there would keep control of the portfolio; main:O0f, O0g)
   let bump ← loadU8 ix.ptr 1
   SolanaM.require (!(← AccountView.isSigner custPda)) CErr.badPda
   verifyPda3 TAG_CUST (AccountView.keyPtr crec) bump progId (AccountView.keyPtr custPda) CErr.badPda
@@ -799,7 +810,7 @@ def handleOpen (input : Ptr) : SolanaM Unit := do
 /-- Op 1 (`Withdraw`): the holder withdraws collateral to a token account `destTok` of their choice. Custody's gate is the
     holder gate and the 8-trailing-account cap (find8:TR3); a Withdraw landed after an outsider's deposit (find6:E1, find7:AT1d).
     Close can be delayed: see CLAIMS in the module header.
-    Accounts (11 + ≤8 markets): prefix(5), `5. dex (W)`, `6. pfl (W)`, `7. destTok (W)`, `8. mint`, `9. vaultPda (W)`,
+    Accounts (11 + ≤8 markets; find8:TR3, find9:TR4, TR5): prefix(5), `5. dex (W)`, `6. pfl (W)`, `7. destTok (W)`, `8. mint`, `9. vaultPda (W)`,
     `10. tokProg`, then the freshness-witness markets. Ix data (9 B): `[1, amount:u64]`. -/
 def handleWithdraw (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
@@ -827,7 +838,7 @@ def handleWithdraw (input : Ptr) : SolanaM Unit := do
   log64 EVT_WITHDRAW amount 0 0 0
 
 /-- Op 2 (`Trade`): bilateral Core trade where the custody portfolio is one side and `otherOwner` signs at top level.
-    Accounts (10 + ≤8 markets): prefix(5), `5. dex (W)`, `6. mkt (W)`, `7. custPfl (W)`, `8. otherPfl (W)`,
+    Accounts (10 + ≤8 markets; find8:TR1, find9:TR4, TR5): prefix(5), `5. dex (W)`, `6. mkt (W)`, `7. custPfl (W)`, `8. otherPfl (W)`,
     `9. otherOwner (S)`, then freshness-witness markets. Ix data: `[2, side, <Core Op 11 data after its opcode>]`
     with `side = 0` custody long, `1` custody short (Core data: `[mode, qty:u64, execPrice:u64?]`). -/
 def handleTrade (input : Ptr) : SolanaM Unit := do
@@ -861,8 +872,8 @@ def handleTrade (input : Ptr) : SolanaM Unit := do
   log64 EVT_TRADE side.toUInt64 0 0 0
 
 /-- Op 3 (`TradeWithMatcher`): the custody portfolio is the taker against an LP portfolio's bound matcher.
-    Accounts (10 + ≤8): prefix(5), `5. dex (W)`, `6. custPfl (W)`, `7. lpPfl (W)`, `8. matcherProg`, `9. matcherCtx (W)`,
-    then the market list and optional extra account in Core Op 23's order (at most 8 trailing accounts: 9 are refused 987, find8:TR2). Ix data: `[3, <Op 23 data after its opcode>]`. -/
+    Accounts (10 + ≤8; find8:TR2, find9:TR4, TR5): prefix(5), `5. dex (W)`, `6. custPfl (W)`, `7. lpPfl (W)`, `8. matcherProg`, `9. matcherCtx (W)`,
+    then the market list and optional extra account in Core Op 23's order (9 and 16 trailing accounts are refused 987, find8:TR2, find9:TR4; 17 fail the count check, find9:TR5). Ix data: `[3, <Op 23 data after its opcode>]`. -/
 def handleTradeWithMatcher (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 11 && n <= 26 && ix.len >= 2) Err.invalidInstructionData
@@ -947,7 +958,7 @@ def handleClose (input : Ptr) : SolanaM Unit := do
 
 /-- Op 6 (`InitConfig`, v2): create the singleton config `cfg = PDA["pccf", bump]` pinning the Core program id and the
     canonical Dex. A signer that is not the custody program's upgrade authority (read from its ProgramData account) is
-    refused 992 (main:CF0), so a front-run of the pin after a deploy is refused. One-shot: the PDA must still be a system-owned
+    refused 992 (main:CF0a, CF0b), so a front-run of the pin after a deploy is refused. One-shot: the PDA must still be a system-owned
     empty account (main:CF2).
     Accounts (7): `0. cfg (W)`, `1. authority (S, W)` payer, `2. selfProg` (this program's account),
     `3. programData`, `4. percProg`, `5. dex`, `6. sysProg`. Ix data: `[6, bump]`. -/
@@ -989,7 +1000,7 @@ def handleInitConfig (input : Ptr) : SolanaM Unit := do
   SolanaM.require ((← AccountView.dataLen cfg) == 0) Err.accountAlreadyInitialized
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized
   let bump ← loadU8 ix.ptr 1
-  -- v3: one cfg per program: the key must be the canonical PDA and the ix bump the canonical bump
+  -- v3: one cfg per program: the key must be the canonical PDA and the ix bump the canonical bump (find2:C0, C1)
   SolanaM.require ((← requireCanonicalCfg cfg progId) == bump) CErr.badCfg
   let curLam ← AccountView.lamports cfg
   if curLam < CFG_RENT then
@@ -1028,7 +1039,7 @@ def handleInitConfig (input : Ptr) : SolanaM Unit := do
     co-signs the whole transaction, and once Op 7 has run the buyer is the holder; a later instruction of the same transaction
     could otherwise use the buyer's signature as a holder signature (e.g. a custody Withdraw to the seller's account).
     `ixSysvar` must be the Instructions sysvar (`Sysvar1nstructions1…`, contents written by the runtime): its first u16 is the
-    number of top-level instructions and its last u16 the index of the one running now. Uses byte loads (any alignment). -/
+    number of top-level instructions and its last u16 the index of the one running now. Uses byte loads (any alignment; code read). -/
 @[noinline] def requireLastInstruction (ixSysvar : AccountView) : SolanaM Unit := do
   let k := AccountView.keyPtr ixSysvar
   SolanaM.require ((← loadU64 k 0) == IXS_W0 && (← loadU64 k 8) == IXS_W1 &&
@@ -1040,7 +1051,7 @@ def handleInitConfig (input : Ptr) : SolanaM Unit := do
   let cur := (← loadU8 d (len - 2)).toUInt64 + (← loadU8 d (len - 1)).toUInt64 * 256
   SolanaM.require (cur + 1 == num) CErr.notLastIx
 
-/-- Little-endian u16 at `d + k` (byte loads: any alignment). -/
+/-- Little-endian u16 at `d + k` (byte loads: any alignment; code read). -/
 def loadU16b (d : Ptr) (k : UInt64) : SolanaM UInt64 := do
   return (← loadU8 d k).toUInt64 + (← loadU8 d (k + 1)).toUInt64 * 256
 
@@ -1053,7 +1064,7 @@ def loadU16b (d : Ptr) (k : UInt64) : SolanaM UInt64 := do
     refused 995 (find3:W4). Custody's Op 7 CPIs Core Op 22 and SPL Token (code read).
     Sysvar layout (Agave `construct_instructions_data`): u16 count, u16 offsets[count], per instruction u16 nAccounts,
     nAccounts x (u8 flags, 32 B key), 32 B program id, u16 data length, data; then u16 current index.
-    Assumption (council lean-custody-r5 note): the u16 offsets are exact. That holds for Agave's instructions sysvar (>= 4.0
+    Assumption (council lean-custody-r5 note): the u16 offsets are exact. That holds (Agave code read) for its instructions sysvar (>= 4.0
     rejects offsets above u16; a 1232 B transaction yields a sysvar far below 64 KB, so the older `as u16` truncation of
     `construct_instructions_data` is not reached; Agave code read, no row). -/
 @[noinline] def requireTopLevelSelf (ixSysvar : AccountView) (progId : Ptr) (ix : LeanSVM.ByteSlice) : SolanaM Unit := do
@@ -1228,7 +1239,8 @@ def requireMatcherCleared (pfl : AccountView) : SolanaM Unit := do
     find2:S1-S3). Atomically: (1) clear the custody portfolio's
     Core matcher binding (Op 22 without a ctx), so no binding made by the old holder survives the sale (council
     lean-custody-r1 finding 1); (2) thaw `holderTok`; (3) move the NFT to `destTok` (holder signs); (4) freeze
-    `destTok`. `destTok` is any fresh NFT-mint token account (any owner, e.g. a buyer or an escrow PDA).
+    `destTok`. `destTok` is a fresh NFT-mint token account owned by `destOwner`, who signs (find2:D2, D3); a `destTok` owned by
+    the custody PDA or by a program id is refused (find2:D0, D1).
     Accounts (11 + n, v5): prefix(5) with `holderTok (W)`, `5. pfl (W)`, `6. nftMint`, `7. destTok (W)`, `8. tokProg`,
     `9. destOwner (S)` (v3: the destination token account's owner, who must sign), `10. ixSysvar` (v4: the Instructions sysvar),
     `11..` (v5) the Core market of each active leg, in leg-slot order.
@@ -1236,8 +1248,8 @@ def requireMatcherCleared (pfl : AccountView) : SolanaM Unit := do
     `(kSide:u64, status:u8, markPrice:u64)` per active leg (57 + 17n B, n <= 8); any other length 987 (the v5 49 + 9n form too). Before anything moves: Op 7 is the last top-level instruction and is
     itself that top-level instruction, not a CPI (995), `Clock.slot <= deadlineSlot` (994), the portfolio is byte-exactly the
     committed snapshot (993, `checkSaleSnapshot`), and each leg market is the leg's own (996) with unchanged status, summed K-drops
-    costing at most `maxValueDrop` and marks within `maxMarkMove` of the committed ones (997, `checkSaleValue`; rows: see CLAIMS,
-    SALE VALUE BOUND). A buyer should co-sign a sale whose snapshot is the hash of the bytes they checked and whose K/status/mark
+    within `maxValueDrop` and marks within `maxMarkMove` of the committed ones (997, `checkSaleValue`; rows: see CLAIMS,
+    SALE VALUE CHECK). A buyer should co-sign a sale whose snapshot is the hash of the bytes they checked and whose K/status/mark
     are the ones they priced. v7: a gift or a
     move to one's own other key uses GIFT MODE (`checkSaleCommit`: zero snapshot, both bounds 2^64-1, 57 B), which checks no
     portfolio byte and no market (the receiver accepts the position as it is); 995 and 994 still apply. -/

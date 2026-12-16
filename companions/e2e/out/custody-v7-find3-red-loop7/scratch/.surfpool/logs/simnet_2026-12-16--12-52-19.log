@@ -1,0 +1,50 @@
+[2026-12-16--12-52-19 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
+[2026-12-16--12-52-19 INFO actix_server::builder] starting 5 workers
+[2026-12-16--12-52-19 INFO actix_server::server] Tokio runtime found; starting in existing Tokio runtime
+[2026-12-16--12-52-19 INFO actix_server::server] starting service: "actix-web-service-127.0.0.1:18488", workers: 5, listening on: 127.0.0.1:18488
+[2026-12-16--12-52-19 INFO parity_ws] Listening for new connections on 127.0.0.1:27231.
+[2026-12-16--12-52-19 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+[2026-12-16--12-52-19 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+[2026-12-16--12-52-19 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+[2026-12-16--12-52-35 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:52156.
+[2026-12-16--12-52-36 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ not found, creating a new account from default values
+[2026-12-16--12-52-36 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-52-39 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-52-39 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb not found, creating a new account from default values
+[2026-12-16--12-52-39 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-52-42 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-52-44 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-52-45 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-52-46 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-52-47 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-52-56 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-52-56 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-52-59 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-52-59 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-53-02 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-53-02 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-53-05 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-53-05 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-53-07 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:52979.
+[2026-12-16--12-53-08 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-53-08 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-53-11 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-53-11 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-53-11 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+[2026-12-16--12-53-13 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+[2026-12-16--12-53-14 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-53-14 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-53-15 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+[2026-12-16--12-53-16 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3db
+[2026-12-16--12-53-17 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3e3
+[2026-12-16--12-53-17 INFO surfpool::cli::simnet] Account ALLejZFNaJniC5veksrnhTA4GRwKhjgMGJfA8KY38UEQ updated.
+[2026-12-16--12-53-17 INFO surfpool::cli::simnet] Account J8QDpN7uayFECCbcDmwBLbJ4ekiKxwyrotvawPmTgqeb updated.
+[2026-12-16--12-53-18 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e2
+[2026-12-16--12-53-18 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e3
+[2026-12-16--12-53-20 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e1
+[2026-12-16--12-53-20 INFO actix_server::accept] accept thread stopped
+[2026-12-16--12-53-20 INFO actix_server::worker] shutting down idle worker
+[2026-12-16--12-53-20 INFO actix_server::worker] shutting down idle worker
+[2026-12-16--12-53-20 INFO actix_server::worker] shutting down idle worker
+[2026-12-16--12-53-20 INFO actix_server::worker] shutting down idle worker
+[2026-12-16--12-53-20 INFO actix_server::worker] shutting down idle worker
