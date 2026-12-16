@@ -1,5 +1,9 @@
 /**
  * Client for Companions.Launcher v10 (percolator_launcher.so): instruction builders + account parsers.
+ * v10 r11 (owner decisions PROD-009 / PROD-011, council lean-launcher-r11 #1, #3, #7): no client logic change. The chain's Op 9 now gives BOTH
+ * oracle classes the same 120 s grace from one origin (the last moment a readable price existed): the pinned print older than maxAge + 120 s
+ * (180 s), or the mark older than the class's hold horizon + 316 slots (`unverifyAgeLimit`: adapter 316; relay holdDt + 316, e.g. 841 at
+ * maxStaleness 600). `isOurMarket` stays fail closed at `markAgeLimit` and the 60 s maxAge.
  * v10 r10 (owner decision PROD-009, council lean-launcher-r10 #1): no client logic change. The chain's Op 9 now keeps the label through ONE bad
  * print (wide confidence, a price Toly cannot scale, an out-of-range ratio, a publish time ahead of the clock) and strips only past the 120 s
  * grace or after 300 slots without a landed crank (adapter class); it no longer reverts on a bad price. `isOurMarket` stays fail closed, as
@@ -345,8 +349,17 @@ export function markHeadroomOk(mark: bigint, maxMoveBps: bigint): boolean { retu
 export function markAgeLimit(oracleClass: number, maxStaleness: bigint): bigint {
   return oracleClass === 1 ? maxStaleness - (maxStaleness >> 4n) : CANON_LIVE.maxMarkAge;
 }
-/** v10 (r6 root): Launcher.lean `markLiveU` as Activate / verifiedNow apply it (r10: Op 9 judges the adapter class at 2 x maxMarkAge = 300 slots,
- *  `unverifyAgeLimitU`; this client rule stays at maxMarkAge, fail closed): ACTIVE, mark updated within CANON_LIVE.maxMarkAge
+/** v10 r11: FeedRelay `holdDtOf` (maxStaleness - max(1, maxStaleness/8)): the relay never holds a crank at dt >= holdDt. */
+export function relayHoldDt(maxStaleness: bigint): bigint { const w = (maxStaleness >> 3n) < 1n ? 1n : maxStaleness >> 3n; return maxStaleness > w ? maxStaleness - w : 0n; }
+/** v10 r11: Launcher.lean `unverifyAgeLimitU` (Op 9's state-rule limit, NOT a client rule): the class's hold horizon (adapter 0, relay
+ *  `relayHoldDt`) + CANON_GRACE_SLOTS (316), never below `markAgeLimit`. */
+export const CANON_GRACE_SLOTS = 316n;
+export function unverifyAgeLimit(oracleClass: number, maxStaleness: bigint): bigint {
+  const g = (oracleClass === 1 ? relayHoldDt(maxStaleness) : 0n) + CANON_GRACE_SLOTS, m = markAgeLimit(oracleClass, maxStaleness);
+  return m <= g ? g : m;
+}
+/** v10 (r6 root): Launcher.lean `markLiveU` as Activate / verifiedNow apply it (r10 / r11: Op 9 judges the mark at `unverifyAgeLimit`,
+ *  316 adapter / holdDt + 316 relay; this client rule stays at maxMarkAge, fail closed): ACTIVE, mark updated within CANON_LIVE.maxMarkAge
  *  slots, mark <= CANON_LIVE.maxMark, canonical maxMoveBps, resolution with headroom. Returns the failing clause or null. */
 export function markLive(status: number, mark: bigint, maxMoveBps: bigint, curSlot: bigint, lastOracleSlot: bigint, oracleClass = 0, maxStaleness = 0n): string | null {
   const age = curSlot >= lastOracleSlot ? curSlot - lastOracleSlot : 0n, lim = markAgeLimit(oracleClass, maxStaleness);

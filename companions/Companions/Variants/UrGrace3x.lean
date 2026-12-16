@@ -148,8 +148,8 @@
     client's `isOurMarket` applies `markLive` at the current slot and drops the label at once. With Toly's adapter unmodified a
     mark can still stop (upstream refusals are by design); what v10 guarantees is that a verified mark that stops updating is
     un-verifiable by anyone within 150 slots and is never labelled ours by the client after that.
-  - Relay class age limit (`markAgeLimitU`, THEOREM 26): FeedRelay legitimately refuses cranks while `dt < holdDt =
-    maxStaleness - maxStaleness/8` (flat source before `minFundDt`, cap-limited holds), so its limit is `maxStaleness -
+  - Relay class age limit (`markAgeLimitU`, THEOREM 26): FeedRelay legitimately holds cranks (relay r7+: a successful crank without the
+    Core CPI) while `dt < holdDt = maxStaleness - maxStaleness/8` (a flat source, funding owed, cap-limited holds), so its limit is `maxStaleness -
     maxStaleness/16` (282..1407 slots for canonical `maxStaleness`): above the hold window, below Core's Op 14 wind-down. The
     adapter class cranks every slot and keeps 150.
   - Ceiling (r6 #1, veto): `Activate` refuses a mark or feed above `CANON_MAX_MARK` = MAX_PRICE / 2 (`markHeadroom` 1134), and
@@ -205,7 +205,7 @@
   v10 r9 revision (council lean-launcher-r9: FAIL 7.83, 0 vetoes, 15 Dec 2026). Same cfg / record layout and `LAUNCHER_VERSION`; a new ELF.
   - Unreadable price (r9 #4, owner decision): the pinned oracle is read in one of three classes (`READ_OK` / `READ_GAP` /
     `READ_UNREADABLE`, `legRead`, `adapterRead`, `relayRead`, `oracleReadNow`). Op 9 extended strips when the price is genuinely
-    unreadable: older than the grace `graceAgeU maxAge` = 2 x 60 s = 120 s, confidence wider than the cfg's bound, a base / quote ratio
+    unreadable: older than the grace `graceAgeU maxAge` = 2 x 60 s = 120 s (r11: `maxAge + 120 s` = 180 s), confidence wider than the cfg's bound, a base / quote ratio
     outside `(0, MAX_PRICE]`, or a halted relay (THEOREM 31). A plain gap (60-120 s) never strips (THEOREM 32: no flapping on 66 s Pyth
     gaps). Identity first: a forged or wrong leg (key, owner, format, feed id) still fails the transaction and never strips. `Activate`
     and `verifiedNow` keep `maxAge` = 60 s (THEOREM 34b: a gap is not verified now).
@@ -213,6 +213,72 @@
     fails; numeric form: a kept readable label is within 2% of the source), `verifiedNow` = `verifiedRuleU` (THEOREM 34: what BufferTranche
     admits, Op 9 cannot strip). One Toly parse per leg at the grace age; the 60 s test on the same bytes (THEOREM 36 `pyth_age_split`).
   - Proof count: 61 public theorems (THEOREM 1-26, 28-36); standard axioms only (logs/axioms-launcher-v10r9.log).
+
+  v10 r10 revision (council lean-launcher-r10: PASS WITH NOTES 7.6, 0 vetoes, 15 Dec 2026; owner decision PROD-009 refines PROD-007). Same cfg
+  / record layout and `LAUNCHER_VERSION`; a new ELF. No new state.
+  - PROD-009: one wide-confidence or otherwise unreadable print does NOT strip an honest label at once. Op 9 strips on the oracle only when no
+    readable in-band price has existed for longer than the 120 s grace, derived from the feed's own publish time: the pinned account's print
+    is older than the grace (`pastGraceU`; the Pyth push oracle only overwrites with a newer publish time, so no print of any kind is newer;
+    THEOREM 38 `unverify_strip_prod009`; r11: the premise is the push oracle, not the receiver, and the threshold is `maxAge + 120 s`). A bad print inside the grace (confidence wider than the bound, a price Toly cannot scale or outside
+    `(0, MAX_PRICE]`, an out-of-range ratio, a publish time ahead of the clock) is `READ_GAP` (keep; `verifiedNow` false). A RUN of bad prints
+    strips through the state rule: Toly's Crank refuses each one (feedWideConf / invalidParams / feedStale), so the Core mark stops, and Op 9
+    judges its age at `unverifyAgeLimitU` = 2 x 150 slots for the adapter class (THEOREM 34c: `verifiedNow` and `Activate` keep 150).
+    ASSUMED: an honest crank lands whenever a readable price allows, and a slot is ~400 ms (300 slots ~ 120 s; r11: 316 slots, >= 120 s at
+    >= 380 ms slots, and the relay class too, see v10 r11 below). Exact edges (r10): 119 / 120 s keep,
+    121 s strips (`grace_edges`); confidence equal to the bound is readable, one E6 unit over is a bad print; mark age 300 keeps, 301 strips.
+  - Reader (council r10 #1): `legRead` no longer calls Toly's `parseOracleFeed`; it checks identity and format exactly as he does (key, owner,
+    length, discriminator, verification level, pinned feed id: still a revert, so a forged account never strips), then reads the print with no
+    further revert: his freshness test (`tolyFreshU` + posted slot), his scaling and range as one pure function (`pythScaleU`, THEOREM 37
+    `pyth_scale_range`), the cfg's confidence bound. `relayRead` reads the pinned relay cfg's `halt` byte FIRST (a halted relay strips
+    whatever its source holds; a halt is the guardian's act, not a print, so the grace does not apply to it).
+  - Future publish time: a print more than 30 s ahead of the cluster clock fails Toly's test (his Crank refuses it, `feedStale`), so it is a
+    bad print: Op 9 keeps the label (never past the grace), `verifiedNow` is false, and a lasting run strips by the 300-slot state rule.
+  - Relay cfg version (FeedRelay lane fix6 hand-off): `checkRelayOracle` (Activate) requires `FeedRelay.RELAY_VERSION`.
+  - Equivalence of the owner / size pins in `adapterClassRead` / `relayClassRead` (r9 argument) is VERSION-DEPENDENT: it holds because
+    OracleAdapter d8dee78 (InitAdapter, Crank) and FeedRelay ops 0-6 (InitRelay, Push, SetHalt, Crank, InitRoot, RegisterSource,
+    RetireSource; relay cfg version 3) cannot close, reallocate or reassign a cfg account. A program upgrade that adds such an op must
+    re-establish it (the pins stay as defence in depth). r11 (council r11 #2): the grace on the publish time (path A) also depends on the
+    Pyth push oracle program (newer-only writes to its price-feed PDAs); see v10 r11.
+  - Relay class (r10): Op 9's age limit stayed `markAgeLimitU`; a bad source inside the relay's heartbeat window (`holdDt`..`ms - ms/16`)
+    could strip through the state rule before 120 s. Closed in r11 (below): the relay class gets the same 120 s rule.
+  - Proof count: 69 public theorems (THEOREM 1-26, 28-38 and lemmas; r9's THEOREM 35 `leg_class_spec` / 36 `pyth_age_split` replaced with
+    the per-print rule); standard axioms only.
+
+  v10 r11 revision (council lean-launcher-r11 lite: FAIL 7.4, 0 vetoes, G3 partial for the relay class, 15 Dec 2026; owner decision PROD-011:
+  relay-class markets, oracle = our FeedRelay with real premium funding, SHIP in the beta). Same cfg / record layout and `LAUNCHER_VERSION`;
+  a new ELF. No new state. Op 9 only: `Activate`, `verifiedNow` (BufferTranche `InitTranche`) and the client keep `markAgeLimitU` and the
+  60 s `maxAge` (fail closed; their decisions are unchanged).
+  - PROD-009 for BOTH classes (r11 #1): Op 9 strips an honest label on the oracle only when no readable in-band price has existed for more
+    than 120 s, on either path, counted from ONE origin, the last moment a readable price existed (r11 #7):
+    - path A (extended form, the pinned print itself): the print is older than `graceAgeU maxAge = maxAge + 120 s` (180 s at the canonical
+      60 s; r9 / r10: `2 · maxAge` = 120 s from the publish time, only 60 s after the print stopped being readable). THEOREM 39a.
+    - path B (the state rule, both forms): the Core mark is older than `unverifyAgeLimitU cls ms = holdHorizonU cls ms + CANON_GRACE_SLOTS`.
+      The hold horizon is how long an honest oracle may legitimately not land while a readable price exists: 0 for Toly's adapter,
+      FeedRelay's `holdDt = ms - max(1, ms/8)` for the relay (FeedRelay.lean:55; the relay never holds at `dt >= holdDt`, THEOREM 39d
+      from its G1). r10 kept the relay at `ms - ms/16` (Launcher.lean r10 :1033-1034, :1120-1121): after an honest hold to `holdDt` a bad
+      source run of `ms/16` slots (7-38 s) stripped. Now: adapter 316; relay 579 / 841 / 1629 slots at ms 300 / 600 / 1500.
+      THEOREMS 39b, 39c, 39 (`op9_state_strip_120s`), `op9_limit_canonical`, `op9_relay_limits`.
+  - Slot time (r11 #3): `CANON_GRACE_SLOTS` = 316 slots, at least 120 s whenever a slot lasts at least 380 ms (316 x 380 ms = 120.08 s;
+    r10's 300 slots were 114 s at 380 ms). ASSUMED: slots of at least 380 ms (faster slots shorten the grace in seconds), and an honest
+    keeper that cranks every slot (a sparse keeper makes path B strip EARLY: its mark ages without any bad print; path A does not depend on
+    a keeper). THEOREM 38 is the decision table; THEOREM 39 is the 120 s property itself, with these premises as hypotheses.
+  - Core's wind-down (`Op 14`, `age > ms`): the relay limit is always above `ms`, and the adapter limit is above it for `ms < 316`. No
+    120 s rule can sit below Core's wind-down for the relay class: after a full honest hold to `holdDt` only `ms/8` slots (15-75 s) remain
+    before Op 14, so a bad source run that long lets anyone wind the market down whatever the launcher does. Then the market is not ACTIVE
+    and Op 9 strips at once (`markLiveU` status): the label never outlives the market. Until someone calls Op 14 the byte may stay, but
+    every consumer (`Activate`, `verifiedNow`, the client) judges the mark at `markAgeLimitU` (below `ms`) and fails closed. (FeedRelay's
+    `ms/8` window to Op 14 under a bad source is a market-liveness property of the relay, handed to the FeedRelay lane.)
+  - THEOREM 38's premise (r11 #2): the Pyth PUSH ORACLE program (`cfg.pythPushProg`, `update_price_feed`) writes a price-feed PDA only with a
+    strictly newer print, and only push-oracle PDAs can be pinned (`verifyPushPda`, `handleRegisterFeed`). The Pyth receiver alone does not
+    give this (its write authority can post an older print). Version dependency: the push oracle is an upgradeable third-party program; an
+    upgrade that lets the PDA move back in time would break path A's soundness (the band and state rules do not depend on it).
+  - Two-leg ratio base (r11 note 6): `adapterRead` classes the base / quote ratio on the RAW base leg, while Toly's Crank divides his EWMA
+    base (OracleAdapter.lean:833-834). Carried by design, fail closed: Activate requires the EWMA equal to the raw feed (THEOREM 28), and a
+    ratio outside `(0, MAX_PRICE]` is a bad print (`READ_GAP`, kept) while Toly refuses the crank, so the state rule takes over.
+  - One out-of-band print (r11 note 8): a readable print outside the 2% band strips at once (the r8 band rule, THEOREM 33). That is by
+    design and outside PROD-009, which is about UNREADABLE prints: a readable price says where the market is.
+  - Relay class: SHIPS in the beta (PROD-011); the r10 "ships off" note is withdrawn.
+  - Proof count: see the release note in RESULT (from ci/axioms.sh); standard axioms only.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -998,8 +1064,9 @@ def markAgeU (curSlot lastSlot : UInt64) : UInt64 := if curSlot ≥ lastSlot the
 def markLiveU (st : UInt8) (p mv age lim : UInt64) : Bool :=
   st == STATUS_ACTIVE && p ≤ CANON_MAX_MARK && mv ≤ CANON_MAX_MOVE_BPS && age ≤ lim && headroomU p mv
 /-- v10 (relay class): the mark-age limit of `markLiveU` by oracle class. The adapter class cranks every slot, so
-    `CANON_MAX_MARK_AGE`. FeedRelay legitimately refuses cranks while `dt < holdDt = maxStaleness - max(1, maxStaleness/8)`
-    (flat source before `minFundDt`, cap-limited holds; FeedRelay `gateRefuses`), and never refuses in `[holdDt, maxStaleness]`
+    `CANON_MAX_MARK_AGE`. FeedRelay legitimately HOLDS cranks (a successful crank without the Core CPI, `EVT_HOLD`; relay rounds 7-8) while
+    `dt < holdDt = maxStaleness - max(1, maxStaleness/8)` (a flat source before `minFundDt` or, while funding is owed, before `holdDt`;
+    cap-limited holds; any crank at `dt = 0`; FeedRelay `gateRefuses`, `crankHolds_pos`), and never holds in `[holdDt, maxStaleness]`
     (`relay_heartbeat_window`), so its limit is `maxStaleness - maxStaleness/16`: above `holdDt`, below Core's wind-down
     (THEOREM 26 `relay_age_window`). -/
 def markAgeLimitU (cls : UInt8) (ms : UInt64) : UInt64 :=
@@ -1019,7 +1086,8 @@ def markBandU (p t : UInt64) : Bool :=
     A pinned leg (or relay source) whose identity checks pass (key, owner, Pyth format, feed id: a forged or wrong account still fails the
     transaction and never strips) is read in one of three classes:
     - `READ_OK`: readable now (age within the cfg's `maxAge`, confidence within its bound, ratio in `(0, MAX_PRICE]`): the band applies;
-    - `READ_GAP`: a plain gap, `maxAge < age <= 2 · maxAge` (`graceAgeU`: 120 s at the canonical 60 s), confidence within the bound: no strip
+    - `READ_GAP`: a plain gap, `maxAge < age <= graceAgeU maxAge` (r9 / r10: `2 · maxAge` = 120 s; r11: `maxAge + 120 s` = 180 s at the
+      canonical 60 s), confidence within the bound: no strip
       (real Pyth gaps reach 66 s: no flapping), and `verifiedNow` is false (fail closed: `Activate` and `verifiedNow` keep `maxAge` = 60 s);
     - `READ_UNREADABLE`: genuinely unreadable: older than the grace, confidence wider than the bound, a ratio outside `(0, MAX_PRICE]`,
       or a halted relay: `UnverifyMark` strips (THEOREM 31).
@@ -1028,21 +1096,34 @@ def markBandU (p t : UInt64) : Bool :=
     any kind for 120 s: THEOREM 38) or the relay is halted (the guardian's act, read before the source); a bad print inside the grace (wide
     confidence, out-of-range or unscalable price, a ratio outside `(0, MAX_PRICE]`, a publish time ahead of the clock) is `READ_GAP` (keep).
     A run of bad prints strips through the state rule: Toly's Crank refuses every bad print, so the Core mark stops; Op 9 judges the mark's
-    age at `unverifyAgeLimitU` (adapter class: 2 x 150 slots, the same grace) instead of 150. -/
+    age at `unverifyAgeLimitU` (r10 adapter class: 2 x 150 slots; r11 both classes: the hold horizon + 316 slots) instead of 150. -/
 def READ_OK         : UInt8 := 0
 def READ_GAP        : UInt8 := 1
 def READ_UNREADABLE : UInt8 := 2
-/-- v10 r9: the grace age, `2 · maxAge` (saturating; the canonical `maxAge` is 60 s / 150 slots, `checkAdapterOracle`, `checkRelayOracle`). -/
-def graceAgeU (m : UInt64) : UInt64 := if m ≤ 0x7FFFFFFFFFFFFFFF then m + m else 0xFFFFFFFFFFFFFFFF
+/-- v10 r11 (owner decisions PROD-009 / PROD-011, council lean-launcher-r11 #1, #3, #7): PROD-009's grace, both oracle classes, both strip
+    paths: no readable in-band price for longer than 120 s. Path A (the pinned print's publish time, `graceAgeU`) counts it in seconds;
+    path B (the Core mark's age, `unverifyAgeLimitU`) in slots, `CANON_GRACE_SLOTS`. -/
+def CANON_GRACE_SECS : UInt64 := 120
+/-- v10 r11 (council r11 #3): the state-rule grace in slots. 316 slots last at least 120 s whenever a slot lasts at least 380 ms
+    (316 x 380 ms = 120.08 s; ASSUMED slot time, THEOREM 39c `grace_slots_secs`); r10 used 300 slots (120 s only at 400 ms, 114 s at 380 ms).
+    Faster slots shorten the grace in seconds (a strip can come early), slower ones lengthen it. -/
+def CANON_GRACE_SLOTS : UInt64 := 316
+/-- v10 r11 (council r11 #7, ONE grace origin): the publish age past which the pinned print is past the grace, `maxAge + 120 s`
+    (saturating; 180 s at the canonical 60 s). The origin of both strip paths is the last moment a readable price could have existed: a
+    print is readable only while at most `maxAge` old (`tolyFreshU`; a print ahead of the clock is younger still), and the Pyth push oracle
+    overwrites its account only with a newer print, so no readable price existed after `publishTime + maxAge` (THEOREM 39a). r9 / r10
+    used `2 · maxAge` from the publish time, which ends only 60 s after the last readable moment. -/
+def graceAgeU (m : UInt64) : UInt64 := if m ≤ 0xFFFFFFFFFFFFFFFF - CANON_GRACE_SECS then m + CANON_GRACE_SECS else 0xFFFFFFFFFFFFFFFF
 /-- Toly's Pyth freshness test at age `m` without the posted-slot clause (age-independent), as `parseOracleFeed` evaluates it
     (OracleAdapter.lean:442-445): the publish time at most `m` behind the clock, or at most 30 s ahead of it. -/
 def tolyFreshU (curTs pubTime m : UInt64) : Bool :=
   (pubTime >>> 63) == 0 && (curTs >>> 63) == 0 &&
     ((curTs >= pubTime && (curTs - pubTime) <= m) || (pubTime > curTs && (pubTime - curTs) <= 30))
 /-- v10 r10 (owner decision PROD-009): the pinned account's print is older than the grace `g`: published at or before the clock and more
-    than `g` seconds ago. Pyth's receiver only writes a print with a NEWER publish time over the account, so no print of any kind (readable
-    or not) has been posted for more than `g` seconds, and the last readable one is at least as old: no readable in-band price has existed
-    for longer than the grace (THEOREM 38). A publish time ahead of the clock (Solana's clock lagging Pythnet's, or a print more than 30 s
+    than `g` seconds ago. The Pyth PUSH ORACLE (`update_price_feed`) only writes a print with a NEWER publish time over its price-feed PDA,
+    and only such PDAs can be pinned (`verifyPushPda`; r11, council r11 #2: the Pyth receiver alone does not give this, its write authority
+    can post an older print to an account it owns), so no print of any kind (readable or not) has been posted for more than `g` seconds,
+    and the last readable one is at least as old (THEOREM 39a; at `g = graceAgeU maxAge` no readable price for more than 120 s). A publish time ahead of the clock (Solana's clock lagging Pythnet's, or a print more than 30 s
     ahead, which Toly's test refuses) is never past the grace: such a print is a bad fresh print (a gap). -/
 def pastGraceU (curTs pubTime g : UInt64) : Bool := pubTime ≤ curTs && curTs - pubTime > g
 /-- v10 r10 (council lean-launcher-r10 #1): Toly's Pyth price scaling (`parseOracleFeed` PYTH_V2 branch, OracleAdapter.lean:433-464, with
@@ -1082,15 +1163,26 @@ def pythScaleU (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UInt64 �
     time ahead of the clock): one such print never strips at once (THEOREM 32), and `verifiedNow` is false on it (fail closed). -/
 def printClassU (old fresh good : Bool) : UInt8 :=
   if old then READ_UNREADABLE else if fresh && good then READ_OK else READ_GAP
-/-- v10 r10 (owner decision PROD-009): the mark-age limit `UnverifyMark` (Op 9) judges the state rule at. Adapter class: twice
-    `CANON_MAX_MARK_AGE` (300 slots, ~120 s: the same grace as the feed). Toly's Crank refuses every bad print (OracleAdapter.lean:799-835:
-    wide confidence `feedWideConf`, an out-of-range price `invalidParams`, a stale feed `feedStale`), so while bad prints last the Core mark
-    stops; with the 150-slot limit a 61 s run of wide prints would strip through the state rule. With an honest crank (it lands every slot
-    a readable price allows) the mark's age bounds the time since the last readable price from below, so Op 9 strips a run of bad prints only
-    once no readable price has landed for 300 slots. `Activate` and `verifiedNow` keep `markAgeLimitU` (fail closed; THEOREM 34 uses
-    `op9_age_limit_ge`). Relay class: unchanged (`markAgeLimitU`, below Core's wind-down, THEOREM 26). -/
+/-- v10 r11 (council r11 #1, owner decision PROD-011): the oracle class's HOLD HORIZON: how many slots past the Core mark's last update an
+    honest oracle may still legitimately not land while a readable price exists. Adapter class 0: Toly's Crank lands every slot a readable
+    price allows (it has no hold). Relay class 1: FeedRelay holds a crank (a successful crank without the Core CPI) only while
+    `dt < holdDt = ms - max(1, ms/8)` (`FeedRelay.holdDtOf`, the relay's own function; G1 `gate_open_after_hold`: never at `dt >= holdDt`). -/
+def holdHorizonU (cls : UInt8) (ms : UInt64) : UInt64 := if cls == 1 then FeedRelay.holdDtOf ms else 0
+/-- v10 r10 / r11 (owner decisions PROD-009, PROD-011): the mark-age limit `UnverifyMark` (Op 9) judges the state rule at: the class's hold
+    horizon plus the grace, `holdHorizonU cls ms + CANON_GRACE_SLOTS` (saturating), never below `markAgeLimitU` (so THEOREM 34c holds for
+    every `ms`). Toly's Crank and FeedRelay's Crank refuse every bad print (wide confidence, an unscalable or out-of-range price, a stale
+    source), so while bad prints last the Core mark stops. With an honest keeper (a crank every slot; it lands whenever a readable price
+    exists and the class does not hold) a mark age above the limit means no slot of the last 316 had a readable price (THEOREM 39b), i.e.
+    no readable price for more than 120 s at slots of at least 380 ms (THEOREM 39c). Canonical values: adapter 316; relay 579 (ms 300),
+    841 (ms 600), 1629 (ms 1500). r10 kept the relay class at `markAgeLimitU` (`ms - ms/16`): after an honest hold to `holdDt` a bad
+    source run of only `ms/16` slots (7-38 s) stripped (council r11 #1). Relay and adapter limits can exceed Core's wind-down horizon
+    `ms` (Op 14 `age > ms`); a market Op 14 winds down is no longer ACTIVE, and Op 9 strips it at once (`markLiveU` status), so the label
+    never outlives the market, and `Activate`, `verifiedNow` and the client keep `markAgeLimitU` (below `ms`, fail closed). -/
 def unverifyAgeLimitU (cls : UInt8) (ms : UInt64) : UInt64 :=
-  if cls == 1 then markAgeLimitU cls ms else graceAgeU CANON_MAX_MARK_AGE
+  let h := holdHorizonU cls ms
+  let g := if h ≤ 0xFFFFFFFFFFFFFFFF - CANON_GRACE_SLOTS then h + CANON_GRACE_SLOTS else 0xFFFFFFFFFFFFFFFF
+  let m := markAgeLimitU cls ms
+  if m ≤ g then g else m
 /-- v10 r9: the class of two legs read together: the worse one (unreadable > gap > ok). -/
 def worstU (a b : UInt8) : UInt8 := if a ≥ b then a else b
 /-- v10 r9: Op 9's decision codes. -/
@@ -1425,7 +1517,7 @@ theorem withinStepU_band (p t mv : UInt64) (hp : p.toNat ≤ 1_000_000_000_000) 
 theorem unverify_unreadable_strips (p t : UInt64) : unverifyDecideU true READ_UNREADABLE p t = UM_STRIP_UNREADABLE := by
   unfold unverifyDecideU; simp [READ_UNREADABLE]
 
-/-- THEOREM 32 (`unverify_gap_keeps`): a plain gap (`maxAge < age <= 2 · maxAge`, confidence within the bound) never strips through the
+/-- THEOREM 32 (`unverify_gap_keeps`): a plain gap (`maxAge < age <= graceAgeU maxAge`, confidence within the bound) never strips through the
     oracle, whatever the mark: no flapping on real 66 s Pyth gaps (the state rule `markLiveU` still applies). -/
 theorem unverify_gap_keeps (p t : UInt64) : unverifyDecideU true READ_GAP p t = UM_KEEP := by
   unfold unverifyDecideU; simp [READ_GAP, READ_UNREADABLE, READ_OK]
@@ -1483,9 +1575,10 @@ theorem past_grace_iff (c p g : UInt64) : pastGraceU c p g = true ↔ p.toNat �
     rw [UInt64.toNat_sub_of_le _ _ h1']
     exact h2
 
-/-- The grace's exact edges at the canonical 120 s: 119 and 120 s keep, 121 s is past it; a publish time ahead of the clock never is. -/
-theorem grace_edges : pastGraceU 1000 881 120 = false ∧ pastGraceU 1000 880 120 = false ∧ pastGraceU 1000 879 120 = true ∧
-    pastGraceU 1000 1031 120 = false := by decide
+/-- The grace's exact edges at the canonical `graceAgeU 60` = 180 s (r11: `maxAge` + 120 s): 179 and 180 s keep, 181 s is past it; a
+    publish time ahead of the clock never is. -/
+theorem grace_edges : pastGraceU 1000 821 (graceAgeU 60) = false ∧ pastGraceU 1000 820 (graceAgeU 60) = false ∧
+    pastGraceU 1000 819 (graceAgeU 60) = true ∧ pastGraceU 1000 1031 (graceAgeU 60) = false := by decide
 
 /-- THEOREM 37 (`pyth_scale_range`, r10 #1): a print `pythScaleU` calls good has a price in `(0, MAX_PRICE]`. -/
 theorem pyth_scale_range (a c : UInt64) (e : UInt32) (h : (pythScaleU a c e).1 = true) :
@@ -1532,14 +1625,90 @@ theorem markLiveU_mono (st : UInt8) (p mv age lim lim' : UInt64) (hl : lim ≤ l
   obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
   exact ⟨⟨⟨⟨h1, h2⟩, h3⟩, UInt64.le_trans h4 hl⟩, h5⟩
 
-/-- Lemma (r10): Op 9's age limit is never below `Activate` / `verifiedNow`'s (`markAgeLimitU`); 300 slots for the adapter class. -/
+/-- Lemma (r10, r11): Op 9's age limit is never below `Activate` / `verifiedNow`'s (`markAgeLimitU`), for every class and `ms`. -/
 theorem op9_age_limit_ge (cls : UInt8) (ms : UInt64) : markAgeLimitU cls ms ≤ unverifyAgeLimitU cls ms := by
-  unfold unverifyAgeLimitU markAgeLimitU
-  split
-  · simp_all
-  · decide
+  have hmax : ∀ m g : UInt64, m ≤ (if m ≤ g then g else m) := fun m g => by
+    split
+    · assumption
+    · exact UInt64.le_refl _
+  unfold unverifyAgeLimitU
+  exact hmax _ _
 
-theorem op9_age_canonical (ms : UInt64) : unverifyAgeLimitU 0 ms = 300 := by unfold unverifyAgeLimitU; rfl
+/-- r11: the adapter class's Op 9 limit is `CANON_GRACE_SLOTS` = 316 (no hold), whatever `ms`. -/
+theorem op9_age_canonical (ms : UInt64) : unverifyAgeLimitU 0 ms = 316 := by
+  unfold unverifyAgeLimitU holdHorizonU markAgeLimitU; rfl
+
+/-- r11: the relay class's Op 9 limit at canonical `maxStaleness` values: `holdDt + 316` (579 at ms 300, 841 at ms 600, 1629 at ms 1500),
+    above `markAgeLimitU` (282 / 563 / 1407) and above Core's wind-down horizon `ms` (see `unverifyAgeLimitU`). -/
+theorem op9_relay_limits : unverifyAgeLimitU 1 300 = 579 ∧ unverifyAgeLimitU 1 600 = 841 ∧ unverifyAgeLimitU 1 1500 = 1629 ∧
+    FeedRelay.holdDtOf 300 = 263 ∧ FeedRelay.holdDtOf 600 = 525 ∧ FeedRelay.holdDtOf 1500 = 1313 ∧
+    markAgeLimitU 1 300 = 282 ∧ markAgeLimitU 1 600 = 563 ∧ markAgeLimitU 1 1500 = 1407 := by decide
+
+/-- Lemma (r11): FeedRelay's hold horizon at a canonical `maxStaleness` is `ms - ms/8` (`FeedRelay.holdDtNat`'s value there). -/
+theorem holdDtOf_toNat (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) :
+    (FeedRelay.holdDtOf ms).toNat = ms.toNat - ms.toNat / 8 := by
+  have hs : (ms >>> 3).toNat = ms.toNat / 8 := by rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
+  have hw : ¬ (ms >>> 3 < 1) := fun h => by have := UInt64.lt_iff_toNat_lt.mp h; simp at this; omega
+  have hgt : ms >>> 3 < ms := UInt64.lt_iff_toNat_lt.mpr (by rw [hs]; omega)
+  unfold FeedRelay.holdDtOf
+  simp only [hw, ite_false, gt_iff_lt, hgt, ite_true]
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt hgt), hs]
+
+/-- Lemma (r11): the same value as FeedRelay's `Nat` model `holdDtNat` (the one its gate theorems G1 / G2 use). -/
+theorem holdDtOf_eq_nat (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) :
+    (FeedRelay.holdDtOf ms).toNat = FeedRelay.holdDtNat ms.toNat := by
+  rw [holdDtOf_toNat ms h1 h2]; unfold FeedRelay.holdDtNat; rw [Nat.max_eq_right (by omega)]
+
+/-- THEOREM 39d (`relay_hold_horizon_open`, r11): the relay half of THEOREM 39b's honest-keeper premise is FeedRelay's own gate: at a
+    canonical `maxStaleness` with `Activate`'s relay term `2 · minFundDt ≤ ms`, a crank at `dt ≥ holdHorizonU 1 ms` is never held
+    (`gateRefuses` false, FeedRelay G1 `gate_open_after_hold`; `dt > 0`, so not the same-slot hold either), whatever the price and the
+    funding. What stays ASSUMED is that a keeper sends it, and that the source is readable to the relay and Core accepts the update. -/
+theorem relay_hold_horizon_open (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) (minFundDt dt : Nat)
+    (hf : 2 * minFundDt ≤ ms.toNat) (hdt : (holdHorizonU 1 ms).toNat ≤ dt) (pu ha tl ft ow owW : Bool) (pc rb nd ch fe : Nat) :
+    0 < dt ∧ FeedRelay.gateRefuses dt minFundDt (FeedRelay.holdDtNat ms.toNat) pu ha tl ft ow owW pc rb nd ch fe = false := by
+  have hh : (holdHorizonU 1 ms).toNat = FeedRelay.holdDtNat ms.toNat := by
+    unfold holdHorizonU; simp only [show ((1 : UInt8) == 1) = true from rfl, ite_true]; exact holdDtOf_eq_nat ms h1 h2
+  rw [hh] at hdt
+  have hv : FeedRelay.holdDtNat ms.toNat = ms.toNat - ms.toNat / 8 := by
+    unfold FeedRelay.holdDtNat; rw [Nat.max_eq_right (by omega)]
+  refine ⟨by omega, FeedRelay.gate_open_after_hold dt minFundDt _ pu ha tl ft ow owW pc rb nd ch fe (by omega) hdt⟩
+
+/-- Lemma (r11): the relay class's `markAgeLimitU` is `ms - ms/16`. -/
+theorem markAgeLimitU_relay_toNat (ms : UInt64) : (markAgeLimitU 1 ms).toNat = ms.toNat - ms.toNat / 16 := by
+  have hs : (ms >>> 4).toNat = ms.toNat / 16 := by rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
+  have hle : ms >>> 4 ≤ ms := UInt64.le_iff_toNat_le.mpr (by rw [hs]; omega)
+  unfold markAgeLimitU; simp only [show ((1 : UInt8) == 1) = true from rfl, ite_true]
+  rw [UInt64.toNat_sub_of_le _ _ hle, hs]
+
+/-- Lemma (r11): the hold horizon by class at a canonical `maxStaleness`. -/
+theorem holdHorizon_toNat (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) :
+    (holdHorizonU cls ms).toNat = if cls = 1 then ms.toNat - ms.toNat / 8 else 0 := by
+  unfold holdHorizonU
+  by_cases hc : cls = 1
+  · subst hc; simp only [show ((1 : UInt8) == 1) = true from rfl, ite_true]; exact holdDtOf_toNat ms h1 h2
+  · simp [hc]
+
+/-- r11: for every canonical `maxStaleness` (`[CANON_MIN_STALENESS, CANON_MAX_STALENESS]`) and both classes, Op 9's limit is EXACTLY the
+    hold horizon plus the grace (no saturation, and `markAgeLimitU` never binds). -/
+theorem op9_limit_canonical (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) :
+    (unverifyAgeLimitU cls ms).toNat = (holdHorizonU cls ms).toNat + 316 := by
+  have hh := holdHorizon_toNat cls ms h1 h2
+  have hhb : (holdHorizonU cls ms).toNat ≤ 1500 := by rw [hh]; split <;> omega
+  have hG : CANON_GRACE_SLOTS.toNat = 316 := by decide
+  have hnov : holdHorizonU cls ms ≤ 0xFFFFFFFFFFFFFFFF - CANON_GRACE_SLOTS :=
+    UInt64.le_iff_toNat_le.mpr (by rw [UInt64.toNat_sub_of_le _ _ (by decide)]; rw [hG]; simp; omega)
+  have hadd : (holdHorizonU cls ms + CANON_GRACE_SLOTS).toNat = (holdHorizonU cls ms).toNat + 316 := by
+    rw [UInt64.toNat_add, hG]; exact Nat.mod_eq_of_lt (by omega)
+  have hm : markAgeLimitU cls ms ≤ holdHorizonU cls ms + CANON_GRACE_SLOTS := by
+    apply UInt64.le_iff_toNat_le.mpr; rw [hadd]
+    by_cases hc : cls = 1
+    · subst hc; rw [markAgeLimitU_relay_toNat, hh]; simp; omega
+    · have : markAgeLimitU cls ms = CANON_MAX_MARK_AGE := by unfold markAgeLimitU; simp [hc]
+      rw [this]; have : CANON_MAX_MARK_AGE.toNat = 150 := by decide
+      omega
+  unfold unverifyAgeLimitU
+  simp only [hnov, ite_true, hm]
+  exact hadd
 
 /-- THEOREM 34c (r10): what `verifiedNow` admits (state rule at `markAgeLimitU`), Op 9 cannot strip at the same reading (state rule at
     `unverifyAgeLimitU`). -/
@@ -1551,7 +1720,58 @@ theorem verified_now_not_strippable_ages (st : UInt8) (p mv age : UInt64) (cls :
   have hl' := markLiveU_mono st p mv age _ _ (op9_age_limit_ge cls ms) hl
   rw [hl']; rw [hl] at h; exact verified_now_not_strippable true k p t h
 
-theorem grace_canonical : graceAgeU CANON_MAX_AGE_SECS = 120 ∧ graceAgeU CANON_MAX_AGE_SLOTS = 2 * CANON_MAX_AGE_SLOTS := by decide
+theorem grace_canonical : graceAgeU CANON_MAX_AGE_SECS = 180 ∧ CANON_GRACE_SECS = 120 ∧ CANON_GRACE_SLOTS = 316 := by decide
+
+/-! ### v10 r11 (owner decisions PROD-009 / PROD-011; council lean-launcher-r11 #1, #2, #3, #7): what the 120 s grace means, both paths
+    THEOREM 38 is the decision table. THEOREM 39 states the property PROD-009 asks for, "no readable in-band price for more than 120 s",
+    for each strip path in a model, with its premises named: path A rests on the Pyth push oracle writing only newer prints (39a), path B on
+    an honest keeper (39b) and on slots of at least 380 ms (39c). Both paths count from ONE origin: the last moment a readable price existed. -/
+
+/-- THEOREM 39a (`account_grace_no_readable`, path A). Model of one pinned Pyth push account: `posted` are the publish times of every
+    print the account has held, `cur` the one it holds now. Premise (council r11 #2): the Pyth PUSH ORACLE (`update_price_feed`) writes an
+    account only with a strictly newer print, and only push-oracle PDAs can be pinned (`verifyPushPda`; the Pyth receiver alone can post
+    an older print to an account its writer owns), so every print it held is at most `cur`. A print is readable at time `t` only if
+    `t ≤ pub + m` (`tolyFreshU` at `maxAge = m`). If the current print is more than `m + G` seconds old (`pastGraceU` at `graceAgeU m`, `G`
+    = 120 s), then at no time in the last `G` seconds was any print the account held readable. -/
+theorem account_grace_no_readable (posted : List Nat) (cur now m G : Nat) (hnew : ∀ p ∈ posted, p ≤ cur)
+    (hgrace : m + G < now - cur) : ∀ p ∈ posted, ∀ t, now - G ≤ t → ¬ t ≤ p + m := by
+  intro p hp t ht h
+  have := hnew p hp
+  omega
+
+/-- THEOREM 39b (`state_grace_no_readable`, path B). Model of the Core mark: `readable s` = a readable in-band price exists at slot `s`;
+    `last` = Core's `lastOracleSlot`. Premise (ASSUMED, honest keeper): a crank is sent every slot, and it lands whenever a readable price
+    exists and the class does not legitimately hold (`last + hold ≤ s`, `hold = holdHorizonU`), so `last` is at least every such slot.
+    If the mark age exceeds `hold + G` (`unverifyAgeLimitU`, `op9_limit_canonical`), no slot of the last `G` had a readable price. -/
+theorem state_grace_no_readable (readable : Nat → Prop) (last now hold G : Nat)
+    (honest : ∀ s, last + hold ≤ s → s ≤ now → readable s → s ≤ last) (hage : hold + G < now - last) :
+    ∀ s, now - G ≤ s → s ≤ now → ¬ readable s := by
+  intro s h1 h2 hr
+  have := honest s (by omega) h2 hr
+  omega
+
+/-- THEOREM 39c (`grace_slots_secs`). Premise (ASSUMED slot time): `tsMs` gives each slot's cluster time in ms, and a slot lasts at least
+    380 ms. Then a slot at most 120 s before `now` is one of the last `CANON_GRACE_SLOTS` = 316 slots. -/
+theorem grace_slots_secs (tsMs : Nat → Nat) (hslot : ∀ a b, a ≤ b → tsMs a + 380 * (b - a) ≤ tsMs b) (now s : Nat) (hs : s ≤ now)
+    (hw : tsMs now ≤ tsMs s + 120_000) : now - CANON_GRACE_SLOTS.toNat ≤ s := by
+  have h := hslot s now hs
+  have hg : CANON_GRACE_SLOTS.toNat = 316 := by decide
+  rw [hg]; omega
+
+/-- THEOREM 39 (`op9_state_strip_120s`): Op 9's state rule at a canonical `maxStaleness`, either class: when it strips on the mark's age
+    (`age > unverifyAgeLimitU cls ms`), then under the honest keeper (39b) and slots of at least 380 ms (39c) no readable in-band price
+    existed at any slot of the last 120 s. Path A's counterpart is 39a (no premise beyond the push oracle). -/
+theorem op9_state_strip_120s (cls : UInt8) (ms : UInt64) (h1 : 300 ≤ ms.toNat) (h2 : ms.toNat ≤ 1500) (readable : Nat → Prop)
+    (tsMs : Nat → Nat) (last now : Nat) (hslot : ∀ a b, a ≤ b → tsMs a + 380 * (b - a) ≤ tsMs b)
+    (honest : ∀ s, last + (holdHorizonU cls ms).toNat ≤ s → s ≤ now → readable s → s ≤ last)
+    (hage : (unverifyAgeLimitU cls ms).toNat < now - last) :
+    ∀ s, s ≤ now → tsMs now ≤ tsMs s + 120_000 → ¬ readable s := by
+  rw [op9_limit_canonical cls ms h1 h2] at hage
+  intro s hs hw
+  have hg := grace_slots_secs tsMs hslot now s hs hw
+  have hgs : CANON_GRACE_SLOTS.toNat = 316 := by decide
+  rw [hgs] at hg
+  exact state_grace_no_readable readable last now (holdHorizonU cls ms).toNat 316 honest hage s hg hs
 
 
 /-- THEOREM 28 (`ewma_synced_fixed`, council r7 #1): when the adapter's EWMA equals the raw base (what `Activate` now requires of a
@@ -2572,7 +2792,7 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
     Identity and format first, exactly as Toly's `parseOracleFeed` checks them (OracleAdapter.lean:410-432: key, owner, length, Pyth
     discriminator, verification level Full, pinned feed id): a forged or wrong account fails the transaction and never strips. Then the
     print, with no further failure: Toly's freshness test at `maxAge` (`tolyFreshU`, posted slot not ahead of the clock), the grace on the
-    print's own publish time (`pastGraceU` at `graceAgeU maxAge`), his price scaling and range (`pythScaleU`: a raw price <= 0, a price that
+    print's own publish time (`pastGraceU` at `graceAgeU maxAge`, r11: `maxAge + 120 s`), his price scaling and range (`pythScaleU`: a raw price <= 0, a price that
     scales to 0 or above `MAX_PRICE`, an exponent or confidence he refuses are a BAD print, not a revert) and the cfg's confidence bound
     (`confE6 <= priceE6 · maxConfBps / 10⁴`, inclusive). Returns `(class, price)`; the price is 0 on a bad print. -/
 @[noinline] def legRead (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned : Bool)
@@ -3088,7 +3308,7 @@ def handleUnverify (input : Ptr) : SolanaM Unit := do
     a label this rule could clear). The feed is read exactly as Activate / Crank read it (`adapterSpot` / `relaySpot`: pinned key, owner,
     feed id, freshness, confidence), so a stranger cannot strip a label with a forged feed. v10 r9 (council lean-launcher-r9 #4, owner
     decision): the decision is `unverifyDecideU` on the reading class (`oracleReadNow`): a GENUINELY unreadable price strips (older than
-    `graceAgeU maxAge` = 120 s, confidence wider than the bound, a ratio outside `(0, MAX_PRICE]`, a halted relay; THEOREM 31), a plain gap
+    `graceAgeU maxAge` = 120 s (r11: 180 s), confidence wider than the bound, a ratio outside `(0, MAX_PRICE]`, a halted relay; THEOREM 31), a plain gap
     (60-120 s) keeps (THEOREM 32), a readable price strips exactly outside the band (THEOREM 33); a forged or wrong leg still fails the
     transaction. A relay mark held while its source moves is cleared once 2% behind, long before the relay's `ms - ms/16` age window.
     Accounts: 3 = `0. cfg`, `1. mrec (W)`, `2. mkt` (state rule only); 5 or 6 = `+ 3. oracleCfg` (record.adapterCfg), `4. leg0` (adapter
@@ -3121,7 +3341,8 @@ def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
   let st ← loadU8 mData MktOff.status
   let cls ← loadU8 rData RecOff.oracleClass
   let age := markAgeU (← getSlot) (← loadU64 mData MktOff.lastOracleSlot)
-  -- v10 r10 (PROD-009): the state rule at Op 9's age limit (adapter class 300 slots: a run of bad prints strips after the same grace)
+  -- v10 r10 / r11 (PROD-009, PROD-011): the state rule at Op 9's age limit (the class's hold horizon + 316 slots: a run of bad prints strips
+  -- only once no readable price existed for 120 s; adapter 316, relay holdDt + 316)
   let lim := unverifyAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)
   let live := markLiveU st p mv age lim
   if live && n >= 5 then

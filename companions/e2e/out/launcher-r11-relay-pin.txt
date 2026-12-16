@@ -1,0 +1,5 @@
+# r11 relay-dependent runs (fr5 relay suite, BufferTranche suites, their mutants) re-run on the head relay pin after main moved to 9599af1f:
+lf15-lr-green-1: feed-relay 1269e52b5f5ee1e4111f397d1fa8ad884c931d6526e074ac8a25536890a5e277    5
+lf15-lr-green-2: feed-relay 1269e52b5f5ee1e4111f397d1fa8ad884c931d6526e074ac8a25536890a5e277    5
+lf15-lr-red-rev: feed-relay 1269e52b5f5ee1e4111f397d1fa8ad884c931d6526e074ac8a25536890a5e277    5
+# BufferTranche runs: run-one.sh BT_EXTRA feed_relay=1269e52b5f5ee1e4 (lane copy of build/percolator_feed_relay.so, ci/feedrelay-elf-hashes.txt)

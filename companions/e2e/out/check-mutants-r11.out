@@ -1,0 +1,236 @@
+  lf15-bt6-red-liveonly: survives this suite (by design, see SURVIVE_OK); killed by lf15-bt7-red-liveonly: True
+OK  lf15-bt6-red-liveonly: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | failed 0
+OK  lf15-bt6-red-noverifiednow: exit 1 | BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed | failed 1
+OK  lf15-bt6-red-vnnolive: exit 1 | BTRANCHE FINDINGS-6 E2E (ABI 6): 2 ok / 1 failed | failed 1
+OK  lf15-bt7-red-liveonly: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 1 ok / 3 failed | failed 3
+OK  lf15-bt7-red-noverifiednow: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 1 ok / 3 failed | failed 3
+OK  lf15-bt7-red-vnnoband: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 3 ok / 1 failed | failed 1
+OK  lf15-bt7-red-vnnocfgkey: exit 1 | BTRANCHE FINDINGS-7 E2E (ABI 6): 3 ok / 1 failed | failed 1
+  lf15-bt8-red-f1nocursor: also failing ['BT10', 'BT10d']
+OK  lf15-bt8-red-f1nocursor: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 12 ok / 3 failed | failed 3
+OK  lf15-bt8-red-hasf1false: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+OK  lf15-bt8-red-hasf1true: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+OK  lf15-bt8-red-minaccts17: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+OK  lf15-bt8-red-nondf0: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+  lf15-bt8-red-nondf1: also failing ['BT10']
+OK  lf15-bt8-red-nondf1: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 13 ok / 2 failed | failed 2
+OK  lf15-bt8-red-nondlcfg: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+  lf15-bt8-red-nondoc: also failing ['BT10']
+OK  lf15-bt8-red-nondoc: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 13 ok / 2 failed | failed 2
+OK  lf15-bt8-red-urnohalt: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+OK  lf15-bt8-red-vnband199: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+OK  lf15-bt8-red-vnband201: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+OK  lf15-bt8-red-vngapok: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+OK  lf15-bt8-red-vnnocheckcfg: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+OK  lf15-bt8-red-vnnolive: exit 1 | BTRANCHE FINDINGS-8 E2E (ABI 6): 14 ok / 1 failed | failed 1
+OK  lf15-btf3-green-1: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | failed 0
+OK  lf15-btf3-green-2: exit 0 | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | failed 0
+OK  lf15-btf4-green-1: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | failed 0
+OK  lf15-btf4-green-2: exit 0 | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | failed 0
+OK  lf15-btf5-green-1: exit 0 | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | failed 0
+OK  lf15-btf5-green-2: exit 0 | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | failed 0
+  lf15-btf6-ctl-rev: control on the reviewed ELF (suite edited in r11 must still pass there)
+OK  lf15-btf6-ctl-rev: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | failed 0
+OK  lf15-btf6-green-1: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | failed 0
+OK  lf15-btf6-green-2: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | failed 0
+OK  lf15-btf7-green-1: exit 0 | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | failed 0
+OK  lf15-btf7-green-2: exit 0 | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | failed 0
+OK  lf15-btf8-green-1: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 0 failed | failed 0
+OK  lf15-btf8-green-2: exit 0 | BTRANCHE FINDINGS-8 E2E (ABI 6): 15 ok / 0 failed | failed 0
+OK  lf15-btmain-green-1: exit 0 | BTRANCHE E2E: 113 ok / 0 failed | failed 0
+OK  lf15-btmain-green-2: exit 0 | BTRANCHE E2E: 113 ok / 0 failed | failed 0
+OK  lf15-f11-green-1: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | failed 0
+OK  lf15-f11-green-2: exit 0 | LAUNCHER R11 FINDINGS E2E: 37 ok / 0 failed | failed 0
+OK  lf15-f11-red-band199: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-band201: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | failed 2
+  lf15-f11-red-bandloose: also failing ['C0']
+OK  lf15-f11-red-bandloose: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | failed 3
+  lf15-f11-red-bandonesidedhi: also failing ['C0']
+OK  lf15-f11-red-bandonesidedhi: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | failed 2
+OK  lf15-f11-red-bandonesidedlo: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-bandtight: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-rev: exit 1 | LAUNCHER R11 FINDINGS E2E: 29 ok / 8 failed | failed 8
+OK  lf15-f11-red-umagelt: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-umageminus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-umagenograce: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | failed 3
+OK  lf15-f11-red-umageplus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-umageplus5: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+  lf15-f11-red-umgapstrips: also failing ['A1', 'A2', 'A2b', 'A3', 'A4', 'A5n', 'A6', 'G3', 'S0', 'S1', 'S1b', 'U6n', 'W1', 'W3', 'W4', 'W5']
+OK  lf15-f11-red-umgapstrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 15 ok / 22 failed | failed 22
+OK  lf15-f11-red-umgrace300: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | failed 2
+OK  lf15-f11-red-umnounreadable: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | failed 5
+  lf15-f11-red-urbadstrips: also failing ['A5n', 'S0', 'S1', 'S1b', 'W1']
+OK  lf15-f11-red-urbadstrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 23 ok / 14 failed | failed 14
+OK  lf15-f11-red-urconflt: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-urconfplus1: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-urgrace2x: exit 1 | LAUNCHER R11 FINDINGS E2E: 31 ok / 6 failed | failed 6
+OK  lf15-f11-red-urgrace5s: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | failed 5
+OK  lf15-f11-red-urgracefuture: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-urgracege: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | failed 2
+OK  lf15-f11-red-urnoagetest: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-urnoconf: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+  lf15-f11-red-urnograce: also failing ['A5n', 'U6n']
+OK  lf15-f11-red-urnograce: exit 1 | LAUNCHER R11 FINDINGS E2E: 29 ok / 8 failed | failed 8
+OK  lf15-f11-red-urnopin: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | failed 2
+OK  lf15-f11-red-urnorange: exit 1 | LAUNCHER R11 FINDINGS E2E: 35 ok / 2 failed | failed 2
+OK  lf15-f11-red-urnoratio: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-urnosign: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+OK  lf15-f11-red-urnostale: exit 1 | LAUNCHER R11 FINDINGS E2E: 32 ok / 5 failed | failed 5
+OK  lf15-f11-red-urratiostrips: exit 1 | LAUNCHER R11 FINDINGS E2E: 36 ok / 1 failed | failed 1
+  lf15-f11-red-urscalerevert: also failing ['A5n']
+OK  lf15-f11-red-urscalerevert: exit 1 | LAUNCHER R11 FINDINGS E2E: 29 ok / 8 failed | failed 8
+  lf15-f11-red-urworstbase: also failing ['A6', 'W4']
+OK  lf15-f11-red-urworstbase: exit 1 | LAUNCHER R11 FINDINGS E2E: 34 ok / 3 failed | failed 3
+OK  lf15-f3-green-1: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | failed 0
+OK  lf15-f3-green-2: exit 0 | LAUNCHER R3 FINDINGS E2E: 19 ok / 0 failed | failed 0
+OK  lf15-f3-red-nodeadshares: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+OK  lf15-f3-red-nodripcap: exit 1 | LAUNCHER R3 FINDINGS E2E: 17 ok / 2 failed | failed 1
+OK  lf15-f3-red-nofundstep: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+OK  lf15-f3-red-nomarkterms: exit 1 | LAUNCHER R3 FINDINGS E2E: 14 ok / 5 failed | failed 1
+OK  lf15-f3-red-nopushpda: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+OK  lf15-f3-red-noregistry: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+OK  lf15-f3-red-noterminallive: exit 1 | LAUNCHER R3 FINDINGS E2E: 18 ok / 1 failed | failed 1
+  lf15-f4-envcheck-rev: env probe on reviewed ELF, rows ['P0']
+OK  lf15-f4-envcheck-rev: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | failed 1
+  lf15-f4-green-1: ENV only ['P0']: live devnet feed stale; reviewed ELF fails the same rows (lf15-f4-envcheck-rev)
+OK  lf15-f4-green-1: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | failed 1
+  lf15-f4-green-2: ENV only ['P0']: live devnet feed stale; reviewed ELF fails the same rows (lf15-f4-envcheck-rev)
+OK  lf15-f4-green-2: exit 1 | LAUNCHER R4 FINDINGS E2E: 28 ok / 1 failed | failed 1
+OK  lf15-f4-red-noctldrift: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | failed 2
+OK  lf15-f4-red-noewmasync: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | failed 2
+OK  lf15-f4-red-nolegconf: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | failed 2
+OK  lf15-f4-red-nolivebind: exit 1 | LAUNCHER R4 FINDINGS E2E: 26 ok / 3 failed | failed 3
+OK  lf15-f4-red-nolivedist: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | failed 2
+OK  lf15-f4-red-nomarksync: exit 1 | LAUNCHER R4 FINDINGS E2E: 22 ok / 7 failed | failed 7
+OK  lf15-f4-red-nopinnablereg: exit 1 | LAUNCHER R4 FINDINGS E2E: 25 ok / 4 failed | failed 4
+OK  lf15-f4-red-norefreshauth: exit 1 | LAUNCHER R4 FINDINGS E2E: 27 ok / 2 failed | failed 2
+OK  lf15-f5-green-1: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | failed 0
+OK  lf15-f5-green-2: exit 0 | LAUNCHER R5 FINDINGS E2E: 22 ok / 0 failed | failed 0
+OK  lf15-f5-red-noewmaband: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | failed 2
+OK  lf15-f5-red-noewmaeq: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | failed 4
+OK  lf15-f5-red-noewmareach: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | failed 2
+OK  lf15-f5-red-nohalfresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | failed 1
+OK  lf15-f5-red-noresolution: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | failed 3
+OK  lf15-f5-red-nostatus: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | failed 1
+OK  lf15-f5-red-noumlive: exit 1 | LAUNCHER R5 FINDINGS E2E: 19 ok / 3 failed | failed 3
+OK  lf15-f5-red-noummkt: exit 1 | LAUNCHER R5 FINDINGS E2E: 20 ok / 2 failed | failed 2
+  lf15-f5-red-noumstatus: no fix10 record for this mutant/suite; RED with ['UM4']
+OK  lf15-f5-red-noumstatus: exit 1 | LAUNCHER R5 FINDINGS E2E: 21 ok / 1 failed | failed 1
+OK  lf15-f5-red-nounverifymark: exit 1 | LAUNCHER R5 FINDINGS E2E: 18 ok / 4 failed | failed 4
+  lf15-f6-ctl-rev: control on the reviewed ELF (suite edited in r11 must still pass there)
+OK  lf15-f6-ctl-rev: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | failed 0
+OK  lf15-f6-green-1: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | failed 0
+OK  lf15-f6-green-2: exit 0 | LAUNCHER R6 FINDINGS E2E: 27 ok / 0 failed | failed 0
+OK  lf15-f6-red-noactage: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 1 failed | failed 1
+OK  lf15-f6-red-noactceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | failed 2
+OK  lf15-f6-red-noageexact: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf15-f6-red-noconffloor: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf15-f6-red-noewmasync: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | failed 3
+OK  lf15-f6-red-noresheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | failed 2
+OK  lf15-f6-red-nospotheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf15-f6-red-noumage: exit 1 | LAUNCHER R6 FINDINGS E2E: 24 ok / 3 failed | failed 3
+OK  lf15-f6-red-noumceiling: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf15-f6-red-noumheadroom: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf15-f6-red-noumstatus: exit 1 | LAUNCHER R6 FINDINGS E2E: 26 ok / 1 failed | failed 1
+OK  lf15-f6-red-umagetight: exit 1 | LAUNCHER R6 FINDINGS E2E: 25 ok / 2 failed | failed 2
+OK  lf15-f7-green-1: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | failed 0
+OK  lf15-f7-green-2: exit 0 | LAUNCHER R7 FINDINGS E2E: 12 ok / 0 failed | failed 0
+OK  lf15-f7-red-noewmaband: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | failed 2
+OK  lf15-f7-red-noewmaeq: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | failed 2
+OK  lf15-f7-red-noewmasync: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | failed 2
+OK  lf15-f7-red-noumdeviation: exit 1 | LAUNCHER R7 FINDINGS E2E: 10 ok / 2 failed | failed 2
+OK  lf15-f7-red-noumfeedkey: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | failed 1
+OK  lf15-f7-red-noumquote: exit 1 | LAUNCHER R7 FINDINGS E2E: 11 ok / 1 failed | failed 1
+OK  lf15-f8-green-1: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | failed 0
+OK  lf15-f8-green-2: exit 0 | LAUNCHER R8 FINDINGS E2E: 11 ok / 0 failed | failed 0
+OK  lf15-f8-red-bandloose: exit 1 | LAUNCHER R8 FINDINGS E2E: 10 ok / 1 failed | failed 1
+OK  lf15-f8-red-bandtight: exit 1 | LAUNCHER R8 FINDINGS E2E: 10 ok / 1 failed | failed 1
+OK  lf15-f8-red-noumdeviation: exit 1 | LAUNCHER R8 FINDINGS E2E: 6 ok / 5 failed | failed 5
+OK  lf15-f8-red-umdevr7: exit 1 | LAUNCHER R8 FINDINGS E2E: 6 ok / 5 failed | failed 5
+OK  lf15-fund-green-1: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | failed 0
+OK  lf15-fund-green-2: exit 0 | LAUNCHER FUNDING LONG-RUN E2E: 32 ok / 0 failed | failed 0
+OK  lf15-gate-green-1: exit 0 | BETAGATE E2E: 71 ok / 0 failed | failed 0
+OK  lf15-gate-green-2: exit 0 | BETAGATE E2E: 71 ok / 0 failed | failed 0
+OK  lf15-gate-red-nogatepin: exit 1 | BETAGATE E2E: 69 ok / 2 failed | failed 2
+OK  lf15-green-1: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | failed 0
+OK  lf15-green-2: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | failed 0
+OK  lf15-lr-green-1: exit 0 | LAUNCHER-RELAY E2E: 73 ok / 0 failed | failed 0
+OK  lf15-lr-green-2: exit 0 | LAUNCHER-RELAY E2E: 73 ok / 0 failed | failed 0
+OK  lf15-lr-red-noewmareach: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-norelayageexact: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-norelayconffloor: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-norelaypyth: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-norelayregistry: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-norelaysync: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 2 failed | failed 2
+OK  lf15-lr-red-norelayterms: exit 1 | LAUNCHER-RELAY E2E: 63 ok / 10 failed | failed 10
+  lf15-lr-red-norelayversion: also failing ['RV1c']
+OK  lf15-lr-red-norelayversion: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 2 failed | failed 2
+OK  lf15-lr-red-noresolution: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-nostalebound: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 2 failed | failed 2
+OK  lf15-lr-red-nostalehalf: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-noumage: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-noumclass: exit 1 | LAUNCHER-RELAY E2E: 52 ok / 20 failed | failed 20
+OK  lf15-lr-red-noumdeviation: exit 1 | LAUNCHER-RELAY E2E: 61 ok / 11 failed | failed 11
+  lf15-lr-red-relayage150: also failing ['RA0', 'RA1', 'RA3', 'RH1n']
+OK  lf15-lr-red-relayage150: exit 1 | LAUNCHER-RELAY E2E: 68 ok / 5 failed | failed 5
+OK  lf15-lr-red-relayagenocap: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 2 failed | failed 2
+OK  lf15-lr-red-rev: exit 1 | LAUNCHER-RELAY E2E: 66 ok / 7 failed | failed 7
+OK  lf15-lr-red-umagelt: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-umageminus1: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-umagenograce: exit 1 | LAUNCHER-RELAY E2E: 69 ok / 4 failed | failed 4
+OK  lf15-lr-red-umageplus1: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-umageplus5: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-umdevr7: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+  lf15-lr-red-umgapstrips: also failing ['RA0', 'RA1', 'RU5', 'RU6']
+OK  lf15-lr-red-umgapstrips: exit 1 | LAUNCHER-RELAY E2E: 63 ok / 10 failed | failed 10
+OK  lf15-lr-red-umgrace300: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+  lf15-lr-red-umnounreadable: also failing ['RD0c', 'RD1', 'RD2']
+OK  lf15-lr-red-umnounreadable: exit 1 | LAUNCHER-RELAY E2E: 62 ok / 10 failed | failed 10
+OK  lf15-lr-red-umrelaygraceold: exit 1 | LAUNCHER-RELAY E2E: 69 ok / 4 failed | failed 4
+OK  lf15-lr-red-umrelayholdms: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-umrelaynohold: exit 1 | LAUNCHER-RELAY E2E: 69 ok / 4 failed | failed 4
+  lf15-lr-red-urbadstrips: also failing ['RA0', 'RA1', 'RU7n']
+OK  lf15-lr-red-urbadstrips: exit 1 | LAUNCHER-RELAY E2E: 68 ok / 5 failed | failed 5
+OK  lf15-lr-red-urgrace2x: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 3 failed | failed 3
+OK  lf15-lr-red-urgrace5s: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 3 failed | failed 3
+OK  lf15-lr-red-urgracege: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-lr-red-urhaltlast: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+  lf15-lr-red-urnograce: also failing ['RU5', 'RU6']
+OK  lf15-lr-red-urnograce: exit 1 | LAUNCHER-RELAY E2E: 67 ok / 6 failed | failed 6
+  lf15-lr-red-urnohalt: also failing ['RD0c']
+OK  lf15-lr-red-urnohalt: exit 1 | LAUNCHER-RELAY E2E: 67 ok / 5 failed | failed 5
+  lf15-lr-red-urnopin: also failing ['RU6']
+OK  lf15-lr-red-urnopin: exit 1 | LAUNCHER-RELAY E2E: 71 ok / 2 failed | failed 2
+OK  lf15-lr-red-urnostale: exit 1 | LAUNCHER-RELAY E2E: 70 ok / 3 failed | failed 3
+OK  lf15-lr-red-urscalerevert: exit 1 | LAUNCHER-RELAY E2E: 72 ok / 1 failed | failed 1
+OK  lf15-red-nobindauth: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 1
+OK  lf15-red-nobufpin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | failed 1
+OK  lf15-red-nodrip: exit 1 | LAUNCHER E2E: 108 ok / 5 failed | failed 3
+OK  lf15-red-nodripcap: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | failed 2
+OK  lf15-red-nodripfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-nodripsteps: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-noescrow: exit 1 | LAUNCHER E2E: 105 ok / 8 failed | failed 5
+OK  lf15-red-noexeccheck: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-nofidpin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf15-red-noinitauth: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-nolegtype: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf15-red-nolivebind: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-nolivedist: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf15-red-nolockupfloor: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-nolppin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf15-red-nooraclepin: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | failed 1
+OK  lf15-red-nooracleterms: exit 1 | LAUNCHER E2E: 109 ok / 4 failed | failed 4
+OK  lf15-red-nopinnableleg: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-nopushpda: exit 1 | LAUNCHER E2E: 33 ok / 4 failed (fatal) | failed 3
+OK  lf15-red-noquotepin: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf15-red-noregistry: exit 1 | LAUNCHER E2E: 111 ok / 2 failed | failed 2
+OK  lf15-red-noretire: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | failed 3
+OK  lf15-red-noskip: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | failed 3
+OK  lf15-red-nostillvalid: exit 1 | LAUNCHER E2E: 110 ok / 3 failed | failed 3
+OK  lf15-red-noterminallp: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-novaultcap: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-novaultlockup: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-novaultpin: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-noversion: exit 1 | LAUNCHER E2E: 112 ok / 1 failed | failed 1
+OK  lf15-red-stub: exit 1 | LAUNCHER E2E: 91 ok / 22 failed | failed 12
+210 runs, 0 expected runs missing, 0 bad
