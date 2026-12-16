@@ -1,0 +1,1236 @@
+Companions/RiskController.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/RiskController.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/RiskController.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/RiskController.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/RiskController.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/RiskController.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/RiskController.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/RiskController.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/RiskController.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/RiskController.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/RiskController.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/RiskController.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/RiskController.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/RiskController.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/RiskController.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/RiskController.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/RiskController.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/RiskController.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/RiskController.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/RiskController.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/RiskController.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/RiskController.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/RiskController.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/RiskController.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/RiskController.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/RiskController.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/RiskController.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/RiskController.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/RiskController.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/RiskController.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/RiskController.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/RiskControllerCapitalV8.lean:10:* `window_handoff`, `window_path`: a same-side hand-off into an LP that met the stress lock, under the hypotheses in the
+Companions/RiskControllerCapitalV8.lean:11:  signature of `window_path` (the signature is the formal statement). Which hypotheses the runtime ensures, what the user-facing
+Companions/RiskControllerCapitalV8.lean:12:  "risk window" is, and where it is anchored: docs/risk-spec-2.11.md only.
+Companions/RiskControllerCapitalV8.lean:14:  σ 20%, im 5%, fee 0.1%.
+Companions/RiskControllerCapitalV8.lean:17:  (what that means outside the risk window: docs/risk-spec-2.11.md, "Outside the risk window").
+Companions/RiskControllerCapitalV8.lean:35:    the loss over the band on the loss leg `l` (= L* = max(wL + aL, wS + aS), `lpCovers`; `path_drain`, `tv_le_lstar`). -/
+Companions/RiskControllerCapitalV8.lean:110:/-- **A lowered σ keeps the lock.** If the LP met the lock at σ with equity `E0`, it meets it at every σ' ≤ σ with the same W, L*,
+Companions/RiskControllerCapitalV8.lean:112:    docs/risk-spec-2.11.md, "The anchor" and the σ row. -/
+Companions/RiskControllerCapitalV8.lean:113:theorem lock_lowered (w l p0 σ σ' im minMm fee E0 : Nat) (hlock : stressReqN w l p0 σ im minMm fee ≤ E0) (h : σ' ≤ σ) :
+Companions/RiskControllerCapitalV8.lean:115:  Nat.le_trans (stressReqN_mono_sigma w l p0 im minMm fee h) hlock
+Companions/RiskControllerCapitalV8.lean:117:/-! ## The window -/
+Companions/RiskControllerCapitalV8.lean:119:/-- **Hand-off lemma behind `window_path`.** Settled equity after the lock is `E1 ≥ E0 − drain − feesPrev`; `w` is the LP's
+Companions/RiskControllerCapitalV8.lean:123:theorem window_handoff (w l post q p0 p1 σ im minMm fee oi raw E0 E1 drain feesPrev : Nat)
+Companions/RiskControllerCapitalV8.lean:124:    (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
+Companions/RiskControllerCapitalV8.lean:125:    (hbook : E0 ≤ E1 + drain + feesPrev)
+Companions/RiskControllerCapitalV8.lean:127:    (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
+Companions/RiskControllerCapitalV8.lean:138:  · unfold stressReqN at hlock
+Companions/RiskControllerCapitalV8.lean:139:    simp only [hw, ite_false] at hlock
+Companions/RiskControllerCapitalV8.lean:142:/-- Arithmetic: with `σ = 2000` the stressed mark is ≥ 1.2·p0, so every mark up to a 20% rise (and every fall) is ≤ it. -/
+Companions/RiskControllerCapitalV8.lean:331:The band is two-sided; why that matters: docs/risk-spec-2.11.md ("The risk window", hb). -/
+Companions/RiskControllerCapitalV8.lean:514:/-- Arithmetic (σ = 20%): if the K move since the lock, `x = (mark − p0) + Σ funding paid to longs` (`Path.k_sub_p`), is within
+Companions/RiskControllerCapitalV8.lean:515:    20% of the lock mark in EITHER direction (`−p0 ≤ 5x ≤ p0`), then K is inside the band `p0 ± ⌈p0·σ/1e4⌉`. -/
+Companions/RiskControllerCapitalV8.lean:521:/-- **`window_path`: the formal statement of the risk window.** The signature is the statement: each hypothesis is a binder,
+Companions/RiskControllerCapitalV8.lean:524:    anchor (`p0`, `E0`, `s0`) and the rows that measure it: docs/risk-spec-2.11.md ("The risk window", "The anchor") and
+Companions/RiskControllerCapitalV8.lean:526:theorem window_path (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
+Companions/RiskControllerCapitalV8.lean:527:    (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
+Companions/RiskControllerCapitalV8.lean:532:    (hbook : 1000000 * (E0 : Int) ≤ 1000000 * (E1 + feesPrev) + (Path.run (Path.lock s0 p0) es).loss)
+Companions/RiskControllerCapitalV8.lean:533:    (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
+Companions/RiskControllerCapitalV8.lean:559:  exact window_handoff w l post q p0 p1 σ im minMm fee oi raw E0 E1 (lossN l p0 σ) feesPrev hlock hdrain (Nat.le_refl _) hfees hp hpost
+Companions/RiskControllerCapitalV8.lean:561:/-- **The FUND edge, kernel-checked (non-vacuity of `window_path` with funding).** R9S book on the test market (mark 100 USDC
+Companions/RiskControllerCapitalV8.lean:562:    = 1e8 atoms, im 5%, fee 0.1%, minMm 1 USDC, σ 20%): LP short 296 with short records 4 (s0 = −296e6, aS = 4e6, aL = 0,
+Companions/RiskControllerCapitalV8.lean:564:    funding (K at +20%: the combined edge). The LP's settled equity is the lock minus Core's settle loss 296 × 20 = 5,920 USDC,
+Companions/RiskControllerCapitalV8.lean:565:    and alice's hand-off (LP leg 298 at mark 110, her 2 units) is covered by it: this instantiates each binder of `window_path`. -/
+Companions/RiskControllerCapitalV8.lean:568:  window_path 300000000 304000000 298000000 2000000 100000000 110000000 2000 500 1000000 10 0 0 7916000150 1996000150 0
+Companions/RiskControllerCapitalV8.lean:573:/-- **One netted UpdateOracle (non-vacuity of `upd`).** The same book after funding alone has taken K to +20% (mark still 100);
+Companions/RiskControllerCapitalV8.lean:574:    then one update moves the mark +5% with 5% funding the other way (longs pay). Core nets the two (K stays at +20%); a
+Companions/RiskControllerCapitalV8.lean:578:  window_path 300000000 304000000 298000000 2000000 100000000 105000000 2000 500 1000000 10 0 0 7916000150 1996000150 0
+Companions/RiskControllerExit.lean:336:    (hbook : (w.leg e true).side ≠ 2)
+Companions/RiskControllerExit.lean:348:  have hB : legCloseCap (w.mkts e.j) (w.leg e true) 2 = 0 := legCloseCap_off _ _ _ hbook
+Companions/RiskControllerExit.lean:378:    (hbook : (w.leg e false).side ≠ 1)
+Companions/RiskControllerExit.lean:390:  have hB : legCloseCap (w.mkts e.j) (w.leg e false) 1 = 0 := legCloseCap_off _ _ _ hbook
+Companions/RiskControllerExit.lean:458:    (hbook : (w.leg e true).side ≠ 2) (hcap : 0 < legCloseCap (w.mkts e.j) (w.leg e false) 1)
+Companions/RiskControllerExit.lean:464:  rw [netted_long_exit e w px aw hj hbook hcap hle hst hpx] at h
+Companions/RiskControllerExit.lean:475:    (hbook : (w.leg e false).side ≠ 1) (hcap : 0 < legCloseCap (w.mkts e.j) (w.leg e true) 2)
+Companions/RiskControllerExit.lean:481:  rw [netted_short_exit e w px aw hj hbook hcap hle hst hpx] at h
+Companions/RiskControllerExit.lean:838:    (hbook : (w.leg e true).side ≠ 2)
+Companions/RiskControllerExit.lean:847:  netted_long_exit e w px aw hj hbook
+Companions/RiskControllerExit.lean:852:    (hbook : (w.leg e false).side ≠ 1)
+Companions/RiskControllerExit.lean:861:  netted_short_exit e w px aw hj hbook
+Companions/Variants/Rc7BookSame.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7BookSame.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7BookSame.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7BookSame.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7BookSame.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7BookSame.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7BookSame.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7BookTwice.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7BookTwice.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7BookTwice.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7BookTwice.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7BookTwice.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7BookTwice.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7BookTwice.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7Flags2.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7Flags2.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7Flags2.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7Flags2.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7Flags2.lean:2362:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7Flags2.lean:2365:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7Flags2.lean:2456:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7GateExits.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7GateExits.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7GateExits.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7GateExits.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7GateExits.lean:2362:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7GateExits.lean:2365:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7GateExits.lean:2456:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7NetNoSim.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7NetNoSim.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7NetNoSim.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7NetNoSim.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7NetNoSim.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7NetNoSim.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7NetNoSim.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7NoBookIm.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7NoBookIm.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7NoBookIm.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7NoBookIm.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7NoBookIm.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7NoBookIm.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7NoBookIm.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7NoBookLock.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7NoBookLock.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7NoBookLock.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7NoBookLock.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7NoBookLock.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7NoBookLock.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7NoBookLock.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7NoLegMin.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7NoLegMin.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7NoLegMin.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7NoLegMin.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7NoLegMin.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7NoLegMin.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7NoLegMin.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7NoOwnOnly.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7NoOwnOnly.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7NoOwnOnly.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7NoOwnOnly.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7NoOwnOnly.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7NoOwnOnly.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7NoOwnOnly.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7NoPad.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7NoPad.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7NoPad.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7NoPad.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7NoPad.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7NoPad.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7NoPad.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7OppAlways.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7OppAlways.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7OppAlways.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7OppAlways.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7OppAlways.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7OppAlways.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7OppAlways.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7OppNoSim.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7OppNoSim.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7OppNoSim.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7OppNoSim.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7OppNoSim.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7OppNoSim.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7OppNoSim.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7bBookNoBirth.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bBookNoBirth.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bBookNoBirth.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bBookNoBirth.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bBookNoBirth.lean:2435:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7bBookNoBirth.lean:2438:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7bBookNoBirth.lean:2529:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7bBookSwap.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bBookSwap.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bBookSwap.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bBookSwap.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bBookSwap.lean:2362:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7bBookSwap.lean:2365:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7bBookSwap.lean:2456:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7bFreshStale.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bFreshStale.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bFreshStale.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bFreshStale.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bFreshStale.lean:2435:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7bFreshStale.lean:2438:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7bFreshStale.lean:2529:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7bLpwOther.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bLpwOther.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bLpwOther.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bLpwOther.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bLpwOther.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7bLpwOther.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7bLpwOther.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7bNetLoop1.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bNetLoop1.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bNetLoop1.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bNetLoop1.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bNetLoop1.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7bNetLoop1.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7bNetLoop1.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7bNetNoPost.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bNetNoPost.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bNetNoPost.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bNetNoPost.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bNoDebt.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bNoDebt.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bNoDebt.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bNoDebt.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bNoDebt.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7bNoDebt.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7bNoDebt.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7bNoEscAuth.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bNoEscAuth.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bNoEscAuth.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bNoEscAuth.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bNoEscAuth.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7bNoEscAuth.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7bNoEscAuth.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7bNoTier2.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bNoTier2.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bNoTier2.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bNoTier2.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bPadNoMax.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bPadNoMax.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bPadNoMax.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bPadNoMax.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad -- (mutant: no ceiling)
+Companions/Variants/Rc7bPadNoMin.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bPadNoMin.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bPadNoMin.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bRebalNoCap.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bRebalNoCap.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bRebalNoCap.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bRebalNoCap.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bRebalNoSig.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bRebalNoSig.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bRebalNoSig.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bRebalNoSig.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc7bRebalNoSig.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/Rc7bRebalNoSig.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/Rc7bRebalNoSig.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/Rc7bRebalNoSrc.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/Rc7bRebalNoSrc.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/Rc7bRebalNoSrc.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/Rc7bRebalNoSrc.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8CaseNo5.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8CaseNo5.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8CaseNo5.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8CaseNo5.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8CaseNo5.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8CaseNo5.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8CaseNo5.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8CaseNo5.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8CaseNo5.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8CaseNo5.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8CaseNo5.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8CaseNo5.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8CaseNo5.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8CaseNo5.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8CaseNo5.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8CaseNo5.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8CaseNo5.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8CaseNo5.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8CaseNo5.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8CaseNo5.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8CaseNo5.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8CaseNo5.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8CaseNo5.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8CaseNo5.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8CaseNo5.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8CaseNo5.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8CaseNo5.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8CaseNo5.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8CaseNo5.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8CaseNo5.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8CaseNo5.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8DialsLe.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8DialsLe.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8DialsLe.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8DialsLe.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8DialsLe.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8DialsLe.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8DialsLe.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8DialsLe.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8DialsLe.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8DialsLe.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8DialsLe.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8DialsLe.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8DialsLe.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8DialsLe.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8DialsLe.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8DialsLe.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8DialsLe.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8DialsLe.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8DialsLe.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8DialsLe.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8DialsLe.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8DialsLe.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8DialsLe.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8DialsLe.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8DialsLe.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8DialsLe.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8DialsLe.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8DialsLe.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8DialsLe.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8DialsLe.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8DialsLe.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8DialsNoLock.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8DialsNoLock.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8DialsNoLock.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8DialsNoLock.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8DialsNoLock.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8DialsNoLock.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8DialsNoLock.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8DialsNoLock.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8DialsNoLock.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8DialsNoLock.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8DialsNoLock.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8DialsNoLock.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8DialsNoLock.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8DialsNoLock.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8DialsNoLock.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8DialsNoLock.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8DialsNoLock.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8DialsNoLock.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8DialsNoLock.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8DialsNoLock.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8DialsNoLock.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8DialsNoLock.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8DialsNoLock.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8DialsNoLock.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8DialsNoLock.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8DialsNoLock.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8DialsNoLock.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8DialsNoLock.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8DialsNoLock.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8DialsNoLock.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8DialsNoLock.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8DialsOldPad.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8DialsOldPad.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8DialsOldPad.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8DialsOldPad.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8DialsOldPad.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8DialsOldPad.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8DialsOldPad.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8DialsOldPad.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8DialsOldPad.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8DialsOldPad.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8DialsOldPad.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8DialsOldPad.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8DialsOldPad.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8DialsOldPad.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8DialsOldPad.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8DialsOldPad.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8DialsOldPad.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8DialsOldPad.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8DialsOldPad.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8DialsOldPad.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8DialsOldPad.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8DialsOldPad.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8DialsOldPad.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8DialsOldPad.lean:2249:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8DialsOldPad.lean:2250:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8DialsOldPad.lean:2265:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8DialsOldPad.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8DialsOldPad.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8DialsOldPad.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8DialsOldPad.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8DialsOldPad.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8DrainCase5.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8DrainCase5.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8DrainCase5.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8DrainCase5.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8DrainCase5.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8DrainCase5.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8DrainCase5.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8DrainCase5.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8DrainCase5.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8DrainCase5.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8DrainCase5.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8DrainCase5.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8DrainCase5.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8DrainCase5.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8DrainCase5.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8DrainCase5.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8DrainCase5.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8DrainCase5.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8DrainCase5.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8DrainCase5.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8DrainCase5.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8DrainCase5.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8DrainCase5.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8DrainCase5.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8DrainCase5.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8DrainCase5.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8DrainCase5.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8DrainCase5.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8DrainCase5.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8DrainCase5.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8DrainCase5.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8DrainNoLock.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8DrainNoLock.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8DrainNoLock.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8DrainNoLock.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8DrainNoLock.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8DrainNoLock.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8DrainNoLock.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8DrainNoLock.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8DrainNoLock.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8DrainNoLock.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8DrainNoLock.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8DrainNoLock.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8DrainNoLock.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8DrainNoLock.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8DrainNoLock.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8DrainNoLock.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8DrainNoLock.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8DrainNoLock.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8DrainNoLock.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8DrainNoLock.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8DrainNoLock.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8DrainNoLock.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8DrainNoLock.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8DrainNoLock.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8DrainNoLock.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8DrainNoLock.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8DrainNoLock.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8DrainNoLock.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8DrainNoLock.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8DrainNoLock.lean:2849:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8Flags4.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8Flags4.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8Flags4.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8Flags4.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8Flags4.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8Flags4.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8Flags4.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8Flags4.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8Flags4.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8Flags4.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8Flags4.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8Flags4.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8Flags4.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8Flags4.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8Flags4.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8Flags4.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8Flags4.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8Flags4.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8Flags4.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8Flags4.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8Flags4.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8Flags4.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8Flags4.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8Flags4.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8Flags4.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8Flags4.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8Flags4.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8Flags4.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8Flags4.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8Flags4.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8Flags4.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8Flags4E.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8Flags4E.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8Flags4E.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8Flags4E.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8Flags4E.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8Flags4E.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8Flags4E.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8Flags4E.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8Flags4E.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8Flags4E.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8Flags4E.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8Flags4E.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8Flags4E.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8Flags4E.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8Flags4E.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8Flags4E.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8Flags4E.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8Flags4E.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8Flags4E.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8Flags4E.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8Flags4E.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8Flags4E.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8Flags4E.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8Flags4E.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8Flags4E.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8Flags4E.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8Flags4E.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8Flags4E.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8Flags4E.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8Flags4E.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8Flags4E.lean:2848:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8LossW.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8LossW.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8LossW.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8LossW.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8LossW.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8LossW.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8LossW.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8LossW.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8LossW.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8LossW.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8LossW.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8LossW.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8LossW.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8LossW.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8LossW.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8LossW.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8LossW.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8LossW.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8LossW.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8LossW.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8LossW.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8LossW.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8LossW.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8LossW.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8LossW.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8LossW.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8LossW.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8LossW.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8LossW.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8LossW.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8LossW.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoDebt.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoDebt.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoDebt.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoDebt.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoDebt.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoDebt.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoDebt.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoDebt.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoDebt.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoDebt.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoDebt.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoDebt.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoDebt.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoDebt.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoDebt.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoDebt.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoDebt.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoDebt.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoDebt.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoDebt.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoDebt.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8NoDebt.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoDebt.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoDebt.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoDebt.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoDebt.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoDebt.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoDebt.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoDebt.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8NoDebt.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoDebt.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoHeld.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoHeld.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoHeld.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoHeld.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoHeld.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoHeld.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoHeld.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoHeld.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoHeld.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoHeld.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoHeld.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoHeld.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoHeld.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoHeld.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoHeld.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoHeld.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoHeld.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoHeld.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoHeld.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoHeld.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoHeld.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8NoHeld.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoHeld.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoHeld.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoHeld.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoHeld.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoHeld.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoHeld.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoHeld.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8NoHeld.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoHeld.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoLpLock.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoLpLock.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoLpLock.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoLpLock.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoLpLock.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoLpLock.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoLpLock.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoLpLock.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoLpLock.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoLpLock.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoLpLock.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoLpLock.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoLpLock.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoLpLock.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoLpLock.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoLpLock.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoLpLock.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoLpLock.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoLpLock.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoLpLock.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoLpLock.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoLpLock.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoLpLock.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoLpLock.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoLpLock.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoLpLock.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoLpLock.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoLpLock.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8NoLpLock.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoLpLock.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoLpwLock.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoLpwLock.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoLpwLock.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoLpwLock.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoLpwLock.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoLpwLock.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoLpwLock.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoLpwLock.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoLpwLock.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoLpwLock.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoLpwLock.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoLpwLock.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoLpwLock.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoLpwLock.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoLpwLock.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoLpwLock.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoLpwLock.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoLpwLock.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoLpwLock.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoLpwLock.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoLpwLock.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8NoLpwLock.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoLpwLock.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoLpwLock.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoLpwLock.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoLpwLock.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoLpwLock.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoLpwLock.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoLpwLock.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoLpwLock.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoRxGate.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoRxGate.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoRxGate.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoRxGate.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoRxGate.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoRxGate.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoRxGate.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoRxGate.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoRxGate.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoRxGate.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoRxGate.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoRxGate.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoRxGate.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoRxGate.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoRxGate.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoRxGate.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoRxGate.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoRxGate.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoRxGate.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoRxGate.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoRxGate.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8NoRxGate.lean:1726:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoRxGate.lean:2207:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoRxGate.lean:2249:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoRxGate.lean:2250:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoRxGate.lean:2265:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoRxGate.lean:2272:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoRxGate.lean:2334:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoRxGate.lean:2335:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8NoRxGate.lean:2629:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoRxGate.lean:2849:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoRxSWdGate.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoRxSWdGate.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoRxSWdGate.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoRxSWdGate.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoRxSWdGate.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoRxSWdGate.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoRxSWdGate.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoRxSWdGate.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoRxSWdGate.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoRxSWdGate.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoRxSWdGate.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoRxSWdGate.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoRxSWdGate.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoRxSWdGate.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoRxSWdGate.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoRxSWdGate.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoRxSWdGate.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoRxSWdGate.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoRxSWdGate.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoRxSWdGate.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoRxSWdGate.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8NoRxSWdGate.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoRxSWdGate.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoRxSWdGate.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoRxSWdGate.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoRxSWdGate.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoRxSWdGate.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoRxSWdGate.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoRxSWdGate.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8NoRxSWdGate.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoRxSWdGate.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoRxWdGate.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoRxWdGate.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoRxWdGate.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoRxWdGate.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoRxWdGate.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoRxWdGate.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoRxWdGate.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoRxWdGate.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoRxWdGate.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoRxWdGate.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoRxWdGate.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoRxWdGate.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoRxWdGate.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoRxWdGate.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoRxWdGate.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoRxWdGate.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoRxWdGate.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoRxWdGate.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoRxWdGate.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoRxWdGate.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoRxWdGate.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8NoRxWdGate.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoRxWdGate.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoRxWdGate.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoRxWdGate.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoRxWdGate.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoRxWdGate.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoRxWdGate.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoRxWdGate.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8NoRxWdGate.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoRxWdGate.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoStress.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoStress.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoStress.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoStress.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoStress.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoStress.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoStress.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoStress.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoStress.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoStress.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoStress.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoStress.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoStress.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoStress.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoStress.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoStress.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoStress.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoStress.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoStress.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoStress.lean:1697:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoStress.lean:1716:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8NoStress.lean:1726:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoStress.lean:2207:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoStress.lean:2249:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoStress.lean:2250:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoStress.lean:2265:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoStress.lean:2272:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoStress.lean:2334:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoStress.lean:2335:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8NoStress.lean:2629:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoStress.lean:2849:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoStressLoss.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoStressLoss.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoStressLoss.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoStressLoss.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoStressLoss.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoStressLoss.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoStressLoss.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoStressLoss.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoStressLoss.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoStressLoss.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoStressLoss.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoStressLoss.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoStressLoss.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoStressLoss.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoStressLoss.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoStressLoss.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoStressLoss.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoStressLoss.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoStressLoss.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoStressLoss.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoStressLoss.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8NoStressLoss.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoStressLoss.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoStressLoss.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoStressLoss.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoStressLoss.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoStressLoss.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoStressLoss.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoStressLoss.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8NoStressLoss.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoStressLoss.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8NoTopUp.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8NoTopUp.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8NoTopUp.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8NoTopUp.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8NoTopUp.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8NoTopUp.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8NoTopUp.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8NoTopUp.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8NoTopUp.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8NoTopUp.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8NoTopUp.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8NoTopUp.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8NoTopUp.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8NoTopUp.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8NoTopUp.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8NoTopUp.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8NoTopUp.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8NoTopUp.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8NoTopUp.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8NoTopUp.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8NoTopUp.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8NoTopUp.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8NoTopUp.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8NoTopUp.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8NoTopUp.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8NoTopUp.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoTopUp.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8NoTopUp.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8NoTopUp.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8NoTopUp.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8NoTopUp.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8PadMin.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8PadMin.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8PadMin.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8PadMin.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8PadMin.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8PadMin.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8PadMin.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8PadMin.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8PadMin.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8PadMin.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8PadMin.lean:141:def PAD_MIN    : UInt64 := 100 -- (mutant: v8 pad floor)
+Companions/Variants/Rc8PadMin.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8PadMin.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8PadMin.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8PadMin.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8PadMin.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8PadMin.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8PadMin.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8PadMin.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8PadMin.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8PadMin.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8PadMin.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8PadMin.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8PadMin.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8PadMin.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8PadMin.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8PadMin.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8PadMin.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8PadMin.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8PadMin.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8PadMin.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8SplitAnyCase.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8SplitAnyCase.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8SplitAnyCase.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8SplitAnyCase.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8SplitAnyCase.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8SplitAnyCase.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8SplitAnyCase.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8SplitAnyCase.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8SplitAnyCase.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8SplitAnyCase.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8SplitAnyCase.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8SplitAnyCase.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8SplitAnyCase.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8SplitAnyCase.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8SplitAnyCase.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8SplitAnyCase.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8SplitAnyCase.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8SplitAnyCase.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8SplitAnyCase.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8SplitAnyCase.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8SplitAnyCase.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8SplitAnyCase.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8SplitAnyCase.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8SplitAnyCase.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8SplitAnyCase.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8SplitAnyCase.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8SplitAnyCase.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8SplitAnyCase.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8SplitAnyCase.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8SplitAnyCase.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8SplitAnyCase.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8SplitJ.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8SplitJ.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8SplitJ.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8SplitJ.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8SplitJ.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8SplitJ.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8SplitJ.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8SplitJ.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8SplitJ.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8SplitJ.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8SplitJ.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8SplitJ.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8SplitJ.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8SplitJ.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8SplitJ.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8SplitJ.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8SplitJ.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8SplitJ.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8SplitJ.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8SplitJ.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8SplitJ.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8SplitJ.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8SplitJ.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8SplitJ.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8SplitJ.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8SplitJ.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8SplitJ.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8SplitJ.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8SplitJ.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8SplitJ.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8SplitJ.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8SplitNoRxGate.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8SplitNoRxGate.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8SplitNoRxGate.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8SplitNoRxGate.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8SplitNoRxGate.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8SplitNoRxGate.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8SplitNoRxGate.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8SplitNoRxGate.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8SplitNoRxGate.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8SplitNoRxGate.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8SplitNoRxGate.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8SplitNoRxGate.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8SplitNoRxGate.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8SplitNoRxGate.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8SplitNoRxGate.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8SplitNoRxGate.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8SplitNoRxGate.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8SplitNoRxGate.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8SplitNoRxGate.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8SplitNoRxGate.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8SplitNoRxGate.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8SplitNoRxGate.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8SplitNoRxGate.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8SplitNoRxGate.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8SplitNoRxGate.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8SplitNoRxGate.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8SplitNoRxGate.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8SplitNoRxGate.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8SplitNoRxGate.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8SplitNoRxGate.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8SplitNoRxGate.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/Rc8SplitUnc.lean:52:    outsider shapes the records and Nets one book flat, so the stated exit window depended on the record mix).
+Companions/Variants/Rc8SplitUnc.lean:57:      (oi, raw) and the receivers' legs; C = the LP's settled equity. The LP lock (`lpCovers`: Core IM with the ADL floor +
+Companions/Variants/Rc8SplitUnc.lean:59:      ≤ settled equity; σ = `padBps` ≥ PAD_MIN = 2000; what the lock buys: docs/risk-spec-2.11.md "The risk window") gates opens
+Companions/Variants/Rc8SplitUnc.lean:79:              (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+Companions/Variants/Rc8SplitUnc.lean:89:              thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
+Companions/Variants/Rc8SplitUnc.lean:90:              (1035; docs/risk-spec-2.11.md "The anchor")
+Companions/Variants/Rc8SplitUnc.lean:93:              `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+Companions/Variants/Rc8SplitUnc.lean:138:/-- v8b (PROD-016): the smallest stress σ (bps of the mark; 2000 = 20%). σ is the band of the LP lock `lpCovers`. What a lock
+Companions/Variants/Rc8SplitUnc.lean:139:    that holds buys, which parts of it the runtime ensures, and where it is anchored are stated in
+Companions/Variants/Rc8SplitUnc.lean:140:    docs/risk-spec-2.11.md ("The risk window", "The anchor") and nowhere else; the formal statement is `CapitalV8.window_path`. -/
+Companions/Variants/Rc8SplitUnc.lean:141:def PAD_MIN    : UInt64 := 2000
+Companions/Variants/Rc8SplitUnc.lean:143:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/Rc8SplitUnc.lean:144:/-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
+Companions/Variants/Rc8SplitUnc.lean:218:  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+Companions/Variants/Rc8SplitUnc.lean:1479:    `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
+Companions/Variants/Rc8SplitUnc.lean:1480:    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
+Companions/Variants/Rc8SplitUnc.lean:1481:    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+Companions/Variants/Rc8SplitUnc.lean:1495:    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
+Companions/Variants/Rc8SplitUnc.lean:1496:@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+Companions/Variants/Rc8SplitUnc.lean:1698:    not grow W at all (`wGateOk`); the LP lock `lpCovers`; both receivers' `rxCovers`. Reads `sim` (W before @120, unc @264,
+Companions/Variants/Rc8SplitUnc.lean:1717:  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+Companions/Variants/Rc8SplitUnc.lean:1727:    gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
+Companions/Variants/Rc8SplitUnc.lean:2208:    (`padBps` @80 above the stored one) also takes `[lp, rxL, rxS]` and runs `lpCovers` at the new σ; why: docs/risk-spec-2.11.md "The anchor". -/
+Companions/Variants/Rc8SplitUnc.lean:2250:    -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
+Companions/Variants/Rc8SplitUnc.lean:2251:    -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
+Companions/Variants/Rc8SplitUnc.lean:2266:      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8SplitUnc.lean:2273:    `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
+Companions/Variants/Rc8SplitUnc.lean:2335:    -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
+Companions/Variants/Rc8SplitUnc.lean:2336:    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+Companions/Variants/Rc8SplitUnc.lean:2630:    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
+Companions/Variants/Rc8SplitUnc.lean:2850:/-- (v8b, PROD-016) The stress floor: every admitted σ is in [PAD_MIN, PAD_MAX] = [2000, 5000] bps. -/
+Companions/Variants/RcEffRec.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/RcEffRec.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/RcEffRec.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/RcEffRec.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/RcEffRec.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/RcEffRec.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/RcEffRec.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/RcMixedAny.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/RcMixedAny.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/RcMixedAny.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/RcMixedAny.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/RcMixedAny.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/RcMixedAny.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/RcMixedAny.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/RcNoGate.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/RcNoGate.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/RcNoGate.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/RcNoGate.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/RcNoGate.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/RcNoGate.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/RcNoGate.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/RcNoLamTie.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/RcNoLamTie.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/RcNoLamTie.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/RcNoLamTie.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/RcNoLamTie.lean:2431:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/RcNoLamTie.lean:2434:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/RcNoLamTie.lean:2525:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/RcNoWGate.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/RcNoWGate.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/RcNoWGate.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/RcNoWGate.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/RcNoWGate.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/RcNoWGate.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/RcNoWGate.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/RcRatchetJump.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/RcRatchetJump.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/RcRatchetJump.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/RcRatchetJump.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/RcRatchetJump.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/RcRatchetJump.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/RcRatchetJump.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/RcSpreadExit.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/RcSpreadExit.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/RcSpreadExit.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/RcSpreadExit.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/RcSpreadExit.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/RcSpreadExit.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/RcSpreadExit.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+Companions/Variants/RcUncTol.lean:87:    * padBps floor PAD_MIN = 100 bps (r8 #5; `padOk`, 1023).
+Companions/Variants/RcUncTol.lean:94:              (v7: `padBps` u64 @224, ≤ PAD_MAX; v7b: ≥ PAD_MIN)
+Companions/Variants/RcUncTol.lean:155:def PAD_MIN    : UInt64 := 100
+Companions/Variants/RcUncTol.lean:157:def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
+Companions/Variants/RcUncTol.lean:2436:    (hbook : booksOk = true → bookReqN (effN rB oi raw + effN rc oi raw) oi raw p im minMm fee pad ≤ c)
+Companions/Variants/RcUncTol.lean:2439:  handoff_covered rB rH rc q oi raw p im minMm fee pad c hrH hq (hbook h)
+Companions/Variants/RcUncTol.lean:2530:/-- (r8 #5) The padBps floor: every admitted pad is in [PAD_MIN, PAD_MAX] = [100, 5000] bps. -/
+ci/axioms-risk.sh:15:         Companions.RiskController.CapitalV8.window_handoff Companions.RiskController.CapitalV8.lev_cap Companions.RiskController.CapitalV8.pool_dominates \
+ci/axioms-risk.sh:17:         Companions.RiskController.CapitalV8.window_path Companions.RiskController.CapitalV8.Path.path_drain Companions.RiskController.CapitalV8.Path.tv_le_lstar \
+ci/axioms-risk.sh:19:         Companions.RiskController.CapitalV8.stressReqN_mono_sigma Companions.RiskController.CapitalV8.lock_lowered; do
+ci/rc-v8.workflow.yml:50:      - name: Risk-window text has one source (docs/risk-spec-2.11.md); no restatement elsewhere
+client/risk-exit.ts:20: * Capital (v8b; owner decisions PROD-016 / PROD-018 / PROD-020 / PROD-022). `EXIT_WINDOW_TEXT` is the user-facing wording and is
+client/risk-exit.ts:21: * deliberately weak (PROD-022): it promises a no-deposit close only "inside the pool's risk window". What that window is, which of
+client/risk-exit.ts:22: * its conditions the runtime ensures, where it is anchored, and what happens past it: docs/risk-spec-2.11.md ("The risk window",
+client/risk-exit.ts:23: * "The anchor", "Outside the risk window") only; nothing here restates it, and the text gives no numbers. Past the window a
+client/risk-exit.ts:47:/** The exit promise in user terms (PROD-022: minimal). "Risk window": docs/risk-spec-2.11.md. Two route facts outside it are stated
+client/risk-exit.ts:50:export const EXIT_WINDOW_TEXT =
+client/risk-exit.ts:51:  "While the pool is inside its risk window and your own position is solvent, you can close your whole position with no " +
+client/risk-exit.ts:53:  "top-up, sized on-chain, from your own wallet. Outside the window, for example in extreme moves, you may have to wait, " +
+client/risk.ts:24:/** v8b: σ of the LP lock's stress requirement (bps of the lock mark, PAD_MIN ..= PAD_MAX; 0 at InitRisk = PAD_DEFAULT = 20%,
+client/risk.ts:25: *  PROD-016). What the lock buys, and what a SetDials raise of σ does (`setDials` `lock`): docs/risk-spec-2.11.md only. At σ 20%,
+client/risk.ts:28:export const PAD_MAX = 5000n, PAD_MIN = 2000n, PAD_DEFAULT = 2000n, RX_ATOMS = 4n;
+client/risk.ts:49:  /** σ of the LP lock's stress requirement (bps of mark, PAD_MIN..PAD_MAX); 0 / absent = PAD_DEFAULT (2000) */
+client/risk.ts:119:// ---------------- model of the LP lock on SETTLED equity (Lean `bookReq`, `settledEq`, `freshEquity`, `lpCovers`, `rxCovers`)
+client/risk.ts:164:/** v8b LP lock and receiver gate as the RC computes them (Lean `lpCovers`/`stressReq`, `rxCovers`, `rxWdOk`): records at the live (oi, raw), settled equity. */
+client/risk.ts:170:  // v8b: IM + fee on W = max(wL, wS), loss on L* = max(wL + aL, wS + aS) (Lean `lpCovers` → `stressReq`; ROOTCAUSE.md)
+client/risk.ts:210: *  why: docs/risk-spec-2.11.md ("The anchor"). */
+docs/btranche-design.md:66:- **Stakers** keep the v2 tickets that the councils accepted: request, `exitDelay`, complete within `exitWindow` or expire
+docs/btranche-design.md:101:### (b) Settlement windows opened by a permissionless "charge everything" sweep
+docs/btranche-design.md:102:- Exits complete only inside a window that a sweep opens after charging (or proving zero) every bankrupt leg of the market.
+docs/btranche-design.md:139:  pins (r1 #4 / r2 #5), junior deposit fills the deficit (r2 #2), claim-share cap (r2 #6), expiry window (r1 #2).
+docs/btranche-design.md:170:  `exitDelay + exitWindow` slots earlier (1084). A staker who requests when the notice appears is out before the cut
+docs/btranche-design.md:178:A staker's shares are exposed exactly from request to completion (`exitDelay` .. `exitDelay + exitWindow` slots): losses charged in
+docs/btranche-design.md:179:that window are shared pro rata after the junior is gone, a charge after completion is not theirs. That is Toly's IM kind-1 delayed
+docs/btranche-design.md:180:exit (IM:615-645, 777-779, 786-833) one level up. A bounded window that makes the excess exact for stayers and leavers is the exit
+docs/btranche-design.md:221:  can lower what a depositor counted on. A new notice can lower it, but it needs `2*exitDelay + 2*exitWindow` slots to mature, and
+docs/btranche-design.md:223:- Release window (added after an independent attacker read of v6, F1): with no staker and a matured notice, the creator could still
+docs/btranche-design.md:226:  is usable (`jPending > 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`) no senior deposit lands (1086,
+docs/btranche-design.md:227:  `requireNoLiveRelease`, model `no_deposit_while_usable`). Outside that window a release cannot land at all. The creator can
+docs/btranche-design.md:228:  close the window early with notice 0 or by using it.
+docs/btranche-design.md:232:Cost: with no staker, the creator now waits `2*exitDelay + 2*exitWindow` slots to leave a market that is not final, and deposits
+docs/btranche-design.md:233:pause for at most `exitDelay + exitWindow` slots per notice. FINAL stays instant.
+docs/btranche-design.md:235:### 7.2 The notice gives every staker exitDelay + exitWindow slots to react (r5 #2)
+docs/btranche-design.md:238:has its whole ticket window `[r + k + D, r + k + D + W]` before `jUnlock` (`notice_reaction_window`; `2D + W` would have left the
+docs/btranche-design.md:245:numbers (junior, junior kept, exit delay/window, notice windows or the announced release with its slots, the residual with the +1
+docs/btranche-design.md:250:release window and `stakerDeposit` refuses it. Tests: `e2e/btranche-client-unit.ts` (offline) and findings5 r5-3 (on chain: an old quote is
+docs/btranche-design.md:262:keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exitWindow`. DepositSenior: `requireNoLiveRelease`
+docs/btranche-design.md:264:`jUnlock > 0`, `jUnlock <= now <= jUnlock + exitDelay + exitWindow`. DepositSenior: `ix.len >= 25`, `minJunior` always checked.
+docs/risk-spec-2.11.md:3:the 9.51% window (pad 1000) left the last same-side holder needing a deposit sized by the LP's leg once the window passed. Council
+docs/risk-spec-2.11.md:5:are never gated. PROD-016 is the goal. Where it is met is stated exactly below: the risk window, for hand-offs. It is not
+docs/risk-spec-2.11.md:8:**Lock (`stressReq`, RiskController.lean).** σ = `padBps` ∈ [PAD_MIN 2000, PAD_MAX 5000], with default PAD_DEFAULT 2000 (InitRisk
+docs/risk-spec-2.11.md:22:- 3.83× at σ 20%, im 5%, fee 0.1% (`CapitalV8.lev_cap`);
+docs/risk-spec-2.11.md:43:v8b-r4 (A3-FUND) showed that a band on the mark alone is not the promise on a funding market: with the R9S book and maximum
+docs/risk-spec-2.11.md:47:after each whole update must be in the band (`upd_net_instance`: funding to +20%, then mark +5% with 5% funding back, lands).
+docs/risk-spec-2.11.md:50:**The risk window (exact; owner decision PROD-022, lane v8e).** The user text promises a no-deposit close only "while the
+docs/risk-spec-2.11.md:51:pool is inside its risk window". The risk window is DEFINED here as the conjunction of every hypothesis of
+docs/risk-spec-2.11.md:52:`CapitalV8.window_path` (Companions/RiskControllerCapitalV8.lean, kernel-checked, standard axioms), plus the one premise
+docs/risk-spec-2.11.md:55:theorem window_path (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
+docs/risk-spec-2.11.md:56:    (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
+docs/risk-spec-2.11.md:61:    (hbook : 1000000 * (E0 : Int) ≤ 1000000 * (E1 + feesPrev) + (Path.run (Path.lock s0 p0) es).loss)
+docs/risk-spec-2.11.md:62:    (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
+docs/risk-spec-2.11.md:73:"The lock" (p0, E0, s0) is the LP's state at its last LANDED `lpCovers` check (see "The anchor"). `es` is every event since
+docs/risk-spec-2.11.md:78:| σ (parameter) | the cfg's `padBps` now, and `hlock` holds at it | the runtime (v8f): InitRisk / SetDials admit only 2000..5000 (1023); a SetDials RAISE runs `lpCovers` at the new σ (1035) and is an anchor; a lowering or the same σ runs no check and moves no anchor, and the lock at the old σ implies it at the new one (`CapitalV8.lock_lowered`, kernel-checked). Rows SD / SDC (RED on 9caf1d01, where a raise landed unchecked: council r13 #1) |
+docs/risk-spec-2.11.md:79:| `hlock` | at the lock, the LP's settled equity E0 ≥ `stressReqN` on W = w and L* = l at mark p0 and σ | the runtime (`lpCovers`, 1035 / 1029); kernel ≥ model by `Refine.stressImFee_sound`; the wrapper (getters, `up`, loss term, L*) TESTED (R9*.3 / OSC*.3), not proved |
+docs/risk-spec-2.11.md:84:| `hbook` | 1e6·E0 ≤ 1e6·(E1 + feesPrev) + `loss`, where `loss` = `(Path.run (Path.lock s0 p0) es).loss` is the MODEL's exact settle loss Σ s·ΔK along `es` (atoms × 1e6, unrounded; `Path.step`), and E1 is the LP's real settled equity. Core ceils each LP loss-settle (K:806-809), so the real drop exceeds `loss`/1e6 by < 1 atom per LP loss-settle (plus, on an ADL'd side, the K ceil / floor dust). With E0 = the settled equity at the lock, `hbook` is therefore false by those atoms whenever a settle rounds; `window_path` applies with E0 lowered by them ONLY where `hlock` also holds at the lowered E0 (a lock met with equality fails at E0 − 1; council r14 checked an instance), and the runtime does NOT ensure that: it checks `hlock` at the real E0 only. Where it does not hold, the hand-off is outside the risk window | nobody; literally false while LP gains are pending (Core burns them later, K:757-782); that the runtime is then no worse is argued (FUND22/23 re-derive the drop to the atom), not proved |
+docs/risk-spec-2.11.md:85:| `hfees` | feesPrev (the fee part of `hbook`: the buyer fees Core actually charged the LP on the hand-offs since the lock) plus this hand-off's model fee ≤ ONE buyer fee on W at p0 + up | nobody. FALSE on a reachable path: others hand off at a mark above p0 + up while funding holds K in band. Core charges each fee at the current mark from LP capital, and a covered hand-off runs no lock check (`postFillGate` returns before `lpCovers` on a pure covered exit). Council r12 veto; rows HF1 (refused, not claimed) / HFC (lands). Core ceils each fee separately (notional, then bps), so rounding can also break it; no bound on that is proved (`cdivN_add_ge` is one ceil level) |
+docs/risk-spec-2.11.md:90:floor (SimpleOps.lean:145-167). Each lowers the LP's real equity E1 against the model loss. `hbook` is stated on the real E1,
+docs/risk-spec-2.11.md:91:so where one of them matters, `hbook` fails and the hand-off is outside the risk window. No bound on how often that happens is
+docs/risk-spec-2.11.md:93:FUND23 lands with `hbook` literally false (an LP gain pending).
+docs/risk-spec-2.11.md:95:The risk window is per exit, not a state of the pool: `hp` (the mark at THIS hand-off), `hfees` (this exit's q) and `hpost`
+docs/risk-spec-2.11.md:99:path. That is why the user text gives no numbers (ROOTCAUSE.md v8e: no plain-language window equals this theorem without
+docs/risk-spec-2.11.md:102:`CapitalV8.band_20pct`: at σ = 2000 a K move (price plus funding) within 20% of p0 in EITHER direction is inside the band.
+docs/risk-spec-2.11.md:103:`CapitalV8.fund_edge_instance` instantiates every hypothesis at the FUND edge (R9S book, mark +10%, funding 10%, K at +20%).
+docs/risk-spec-2.11.md:108:**The anchor (self-attack r5 A3-RANCH; v8f SetDials).** "The lock" is the LP's state at the last LANDED `lpCovers` check: an open or
+docs/risk-spec-2.11.md:110:SD.5 / SDC.7). A SetDials that lowers or keeps σ (rows SD.4 / SDC.8) checks nothing and does not move the anchor; the lock at
+docs/risk-spec-2.11.md:111:the anchor still holds at the new σ (`CapitalV8.lock_lowered`). A case-3 Drain, a qty-0 Drain (both
+docs/risk-spec-2.11.md:112:permissionless) and a receiver LpWithdraw (src 1/2, `rxWdOk` only) do not check the lock and do not restart the window
+docs/risk-spec-2.11.md:114:107, as `window_path` says). The anchor is not stored on chain; emitting the lock mark, K and slot at each passing `lpCovers` is
+docs/risk-spec-2.11.md:119:mark, and a one-way 20% adverse move is a special case.
+docs/risk-spec-2.11.md:125:    so the refusal is outside the risk window. On 9caf1d01 the raise lands (SD.5 / SD.6 / SD.6b RED), σ reads 3000, and the
+docs/risk-spec-2.11.md:128:    with RX_L in the LP's slot is refused 1021 (SDC.5), and a covered raise lands (SDC.7, an anchor). A lowering to 2000 with
+docs/risk-spec-2.11.md:129:    no accounts lands, and the lock holds there (SDC.8b, an instance of `lock_lowered`).
+docs/risk-spec-2.11.md:134:  and mallory short 1000 through the RC. Longs pay funding until K is at the band bottom (−20%). The mark then rises with equal
+docs/risk-spec-2.11.md:135:  funding, so K stays at −20%. Mallory hands her 1000 into the LP at mark mh. K and the mark both return to +20% (every update
+docs/risk-spec-2.11.md:137:  - HF1 (mh = +40%): mallory's hand-off fee at +40% exceeds the lock's fee term at +20%, so `hfees` fails. Alice is refused
+docs/risk-spec-2.11.md:138:    (outside the risk window; not claimed).
+docs/risk-spec-2.11.md:139:  - HFC (mh = +20%): `hfees` holds with equality (120,000,000 + 12,000 atoms = one fee on W = 1000.1 at +20%), and `hb` / `hp`
+docs/risk-spec-2.11.md:140:    hold (row HFC.6.band-hb-hp). Alice lands with no deposit.
+docs/risk-spec-2.11.md:143:  edge matters for a short LP: units handed into the LP while K is below p0 − 20% (the LP gains there, and covered hand-offs do
+docs/risk-spec-2.11.md:147:  rises to +19.9%. FUND22 (trough −23%: `hb` fails, so the promise is not claimed): alice is refused 107. FUND23 (trough
+docs/risk-spec-2.11.md:148:  −19.8%: inside the band; `hbook` literally false while the LP's funding gain is pending): alice exits with no deposit. See the lane RESULT.md for the measured numbers.
+docs/risk-spec-2.11.md:151:  at a K move of +19.9% (mark +9.96%, 95 updates) alice and bo both exit with no deposit; at +21.5% (mark +10.7%, 102 updates)
+docs/risk-spec-2.11.md:154:  accrued funding reaches about 21.7% of the mark (the lock's MEASURED edge, not the promise): at a 1%/8h cap that is about 7
+docs/risk-spec-2.11.md:158:  most 3.6 points with the mark at +20%).
+docs/risk-spec-2.11.md:159:- Short side (mark rises): the edge sits just above σ. For the shipped book, R9S20 (+20%) and R9S205 (+20.5%) land and
+docs/risk-spec-2.11.md:163:- Two-way paths: OSC8 (−8%, then mallory's flip, then +8%) and OSC20 (the same at ±20%) land with no deposit. OSC8 was
+docs/risk-spec-2.11.md:166:  (≈ 26.1% here). TESTED, not covered by `window_path`.
+docs/risk-spec-2.11.md:169:portfolios would. No book or receiver split extends the window. That is why there is one LP, and why the window cannot be
+docs/risk-spec-2.11.md:172:**User stories (shipped config: im 5%, mm 2.5%, fee 0.1%, σ 20%; book of rows R9 / R9S).**
+docs/risk-spec-2.11.md:176:  - The mark rises 20% to $120. The LP's settled equity is now $1,996. Alice's hand-off needs IM(298 at $120) + fee = $1,788.24,
+docs/risk-spec-2.11.md:181:  - The mark falls 20%, mallory takes profit, and the LP is flipped short 95.
+docs/risk-spec-2.11.md:182:  - The mark rises to +20%. The LP still has $835 against the $600.60 alice's exit needs, so she exits with no deposit (OSC20).
+docs/risk-spec-2.11.md:186:  equity after the move is $11,155 against the $5,750 the hand-off needs, so it lands with no deposit (it cost 5,635 USDC under v8).
+docs/risk-spec-2.11.md:188:**Outside the risk window (no gift-free same-side exit exists in Core).** When any row of the table fails, the promise does
+docs/risk-spec-2.11.md:192:- others' hand-offs above p0 + up (`hfees`, HF1).
+docs/risk-spec-2.11.md:200:What a same-side holder can do past the window, with no gift: **wait / P2P / wind-down**:
+docs/risk-spec-2.11.md:215:**User doc paragraph (exits; PROD-022, minimal).** "While the pool is inside its risk window and your own position is solvent, you can close your whole position with no deposit from anyone. One exception: if your position and the pool's differ by a single atom, the close may first move a top-up, sized on-chain, from your own wallet. Outside the window, for example in extreme moves, you may have to wait, trade peer-to-peer, or use wind-down."
+docs/risk-spec-2.11.md:216:- "Risk window" = every row of the table in "The risk window (exact)" above. No other meaning is intended, and the text gives
+docs/risk-spec-2.11.md:219:- PROD-022 fixed the owner text. Two route facts outside `window_path` are added so that it stays true, and "Outside the
+docs/risk-spec-2.11.md:220:  window, for example" replaces "In": the window can also end without an extreme move, as in HF1's earlier hand-offs (lane v8e
+docs/risk-spec-2.11.md:226:  - cases 0 / 1 / 4: `window_path` (model);
+docs/risk-spec-2.11.md:228:    bankrupt. Inside the risk window the LP's settled equity is ≥ IM + fee on W at p0 + up (the `hdrain` step of
+docs/risk-spec-2.11.md:229:    `window_path`), but no theorem maps that to Core's mode-1 bankruptcy check. Measured: lands until ≈ 26.1% here;
+docs/risk-spec-2.11.md:234:- "Wait, trade peer-to-peer, or use wind-down" is the Core baseline, not a promise that any of them lands at a given time.
+docs/risk-spec-2.11.md:235:(client `EXIT_WINDOW_TEXT`, client/risk-exit.ts.)
+docs/risk-spec-2.11.md:244:- Rows: TOPD.2-3c (a receiver in debt on a minMm-1 market at −20%, forced Split: the case-5 exit lands; the top-up includes the
+docs/risk-spec-2.11.md:251:  fee(j) + debt" was false (council r12 #2): 17 > 13 atoms at +20%, and 12 > 11 at a flat mark with a 6-atom receiver leg,
+docs/risk-spec-2.11.md:271:| 0 | hand-off of q into a flat / same-side LP | LP 108: free capital ≥ fee(q at p1); LP 107: equity ≥ IM(post leg) (+ADL dust, minMm). `window_path`: Core's requirement holds when every row of the risk-window table holds (model) |
+docs/risk-spec-2.11.md:285:- The `stressReq` wrapper (the market getters, `up`, the loss term, L* in `lpCovers`) is TESTED, not proved: rows R9*.3 /
+docs/risk-spec-2.11.md:294:- v8d (PROD-020): no ELF change; the window is stated two-sided everywhere; FUND22 / FUND23 on 9caf1d01 (lane lean-risk-v8d RESULT.md).
+docs/risk-spec-2.11.md:295:- v8e (PROD-022): no ELF change. The user text is minimal; the risk window is defined as every `window_path` hypothesis (table
+docs/risk-spec-2.11.md:297:- v8f (council r13): the first ELF change since v8b. A SetDials σ raise is a lock check (1035); `CapitalV8.lock_lowered` covers
+docs/risk-spec-2.11.md:298:  a lowering. Rows SD / SDC are RED on 9caf1d01 and GREEN on dddc00ba, and three guard mutants are killed by named rows. The window
+docs/risk-spec-2.11.md:299:  text is synced across companions/ (lane v8f logs/grep-window.txt). lane lean-risk-v8f RESULT.md.
+docs/risk-spec-2.11.md:300:- v8g (council r14; lane lean-risk-v8g): text only, ELF dddc00ba unchanged. This file is the SINGLE SOURCE for the risk window and
+docs/risk-spec-2.11.md:301:  the anchor (see "Single source" below); the hbook row now says the runtime does not ensure `hlock` at the lowered E0.
+docs/risk-spec-2.11.md:306:text `EXIT_WINDOW_TEXT` (client/risk-exit.ts), which must exist as text and is the only restatement; it is minimal by design (C2).
+docs/risk-spec-2.11.md:310:| what the risk window is, and who ensures each of its binders | "The risk window" and its table |
+docs/risk-spec-2.11.md:311:| where the window is anchored (which calls restart it) | "The anchor" |
+docs/risk-spec-2.11.md:312:| σ after the lock (SetDials) | the σ row of the table, and "The anchor" |
+docs/risk-spec-2.11.md:313:| what happens past the window | "Outside the risk window" |
+docs/risk-spec-2.11.md:314:| the formal statement (hypotheses, conclusion) | `CapitalV8.window_path` (the signature; the docstring says nothing more) |
+e2e/risk-exits-e2e.ts:680:      const r = await runExit(`${id}5.exit-with-rebalance-one-tx`, B, al, "alice's client exit: RefreshLeg + RC Rebalance LP_S->LP_L + hand-off, one tx, signed by alice alone, no deposit", { want: "own" });
+e2e/risk-exits-e2e.ts:692:  // v7b: pad 0 is no longer admitted (PAD_MIN 100): the residual run uses the smallest pad and a move past it (records-only LP_L
+e2e/risk-exits-e2e.ts:905:  // ============ WN: the exact V7-R1 window. Same book as T2, but LP_S is cut so that, after +25%, the two books together are 1 USDC
+e2e/risk-exits-e2e.ts:921:    check("WN3.window", short === U, `mark +25% in ${pushes} updates: settled LP_L ${fx(b.L.eq)} + LP_S ${fx(b.S.eq)} = ${fx(b.L.eq + b.S.eq)} vs no-pad rules ${fx(b.L.req0)} + ${fx(b.S.req0)} = ${fx(b.L.req0 + b.S.req0)}: short ${fx(short)} (want 1.000000)`);
+e2e/risk-exits-e2e.ts:922:    await runExit("WN4.cured-exit-still-refused", B, al, "alice's own-side exit WITH the client's cure (it moves LP_S's whole no-pad surplus): inside the V7-R1 window (v7 two-book design; not the v8 risk window)", { want: "own", refusedWith: [107, 108], extra: { ownOnly: true } });
+e2e/risk-exits-e2e.ts:977:  // ============ PF: v7b pad floor PAD_MIN 100 (council r8 #9) and the PAD_MAX bound
+e2e/risk-exits-e2e.ts:983:    const g = await init(100n); await expectLand("PF3.init-pad-100", g.ixs, g.signers, "InitRisk with pad 100 bps (PAD_MIN)");
+e2e/v8/risk-fund-e2e.ts:6: * What these rows measure, and what the risk window is: docs/risk-spec-2.11.md only (no promise is restated here). Rows FUND20-23
+e2e/v8/risk-fund-e2e.ts:8: *   FUND20: in the band; lands. FUND21: K past +20%; refused 107. FUND22: K below −20% at the trough; refused 107, not claimed.
+e2e/v8/risk-fund-e2e.ts:9: *   FUND23: K stays in the band, but `hbook` is literally FALSE there (an LP funding gain is pending), so FUND23 is NOT inside
+e2e/v8/risk-fund-e2e.ts:10: *   the risk window; it lands, which is evidence about the ELF only. HF1 / HFC: `hfees`. SD / SDC: σ (SetDials).
+e2e/v8/risk-fund-e2e.ts:15: *   FUND20: K move <= 20% (95 updates, about +19.9% K, mark +9.96%): alice and bo both exit, no deposit.
+e2e/v8/risk-fund-e2e.ts:239:      `${o.n} updates: mark ${x.mark} (+${Number(mBps) / 100}%), price Σ ${fx(sSum)} + funding Σ ${fx(fSum)} per unit (shorts pay) = K move +${Number(kBps) / 100}% of the lock mark ${p0} (${o.want === "land" ? "<= 20%: inside" : "> 20%: outside"} the combined band); harness blockhash retries ${bhRetries}`);
+e2e/v8/risk-fund-e2e.ts:243:      await runExit(`${tag}5.alice-exit`, B, al, `alice's one-tx client exit at K +${Number(kBps) / 100}% (inside 20%), mark +${Number(mBps) / 100}%`);
+e2e/v8/risk-fund-e2e.ts:246:      await runExit(`${tag}5.alice-exit`, B, al, `alice's one-tx client exit at K +${Number(kBps) / 100}% (outside 20%), mark only +${Number(mBps) / 100}%`, { refusedWith: [107] });
+e2e/v8/risk-fund-e2e.ts:255:  // Risk S1b): funding paid TO the LP's side takes K below p0 − 20% (the LP gains), a same-side holder hands off into the LP down
+e2e/v8/risk-fund-e2e.ts:256:  // there (covered, ungated: no lock check, the anchor does not move), then K comes back up to the top of the band. The units
+e2e/v8/risk-fund-e2e.ts:257:  // handed in at the trough ride more than the 2σ the lock covers. `hb` is false on this path: K left [p0 − 20%, p0 + 20%].
+e2e/v8/risk-fund-e2e.ts:260:  //   2. mallory's one-tx client exit (case 0: her 100 handed into the LP, LP short 396; no lpCovers).
+e2e/v8/risk-fund-e2e.ts:262:  //   4. price-only updates to the mark p0 + 19.9% (K +19.9%: inside the band on the top side).
+e2e/v8/risk-fund-e2e.ts:264:  //   FUND22 (n1 115: trough K −23%, `hb` FALSE: outside the risk window, not claimed): refused 107 (model: Risk S1b, Attacker path2).
+e2e/v8/risk-fund-e2e.ts:265:  //   FUND23 (n1 99: trough K −19.8%, `hb` holds; same steps 2-5): lands with no deposit. NOT inside the risk window: `hbook` is
+e2e/v8/risk-fund-e2e.ts:266:  //   literally false (the LP's funding gain from the trough is pending), so window_path does not apply; ELF evidence only.
+e2e/v8/risk-fund-e2e.ts:295:    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)}: LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)}, σ ${x.c.padBps}, mark ${p0} (the last landed lock check = the anchor; band K in [${p0 - up}, ${p0 + up}])`);
+e2e/v8/risk-fund-e2e.ts:300:      `${o.n1} updates, mark flat ${x.mark}, longs pay ${fx(f1)} per unit to shorts (the LP's side): K at the trough = p0 − ${Number(troughBps) / 100}% (${outside ? "BELOW p0 − 20%: hb FALSE, outside the risk window, not claimed from here on" : ">= p0 − 20%: hb holds (in the band); hbook is false while the LP's funding gain is pending, so NOT inside the risk window"}); LP settled ${fx(e0)} -> ${fx(x.lm.lp.eq)}; harness blockhash retries ${bhRetries}`);
+e2e/v8/risk-fund-e2e.ts:313:    if (o.want === "land") await runExit(`${tag}7.alice-exit`, B, al, `alice's one-tx client exit at mark +19.9% after a trough inside the band (−${Number(troughBps) / 100}%; hbook false: not inside the risk window, ELF evidence only)`, { ec: 0 });
+e2e/v8/risk-fund-e2e.ts:314:    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit at mark +19.9% after a trough outside the band (−${Number(troughBps) / 100}%; hb false: outside the risk window, not claimed)`, { refusedWith: [107] });
+e2e/v8/risk-fund-e2e.ts:322:  // ABOVE the stressed mark p0 + 20% while funding paid by longs holds K inside the band: Core charges each hand-off fee at the current
+e2e/v8/risk-fund-e2e.ts:323:  // mark from LP capital and a covered hand-off runs no lock check, so `hfees` fails (by USDC, not atoms). `hb`, `hp` and no ADL
+e2e/v8/risk-fund-e2e.ts:325:  //   HF1: mallory hands 1000 off at mark +40% (K at the band bottom), then K back to +20% and the mark to +20%: alice refused.
+e2e/v8/risk-fund-e2e.ts:326:  //   HFC: the same with mallory's hand-off at +20% (hfees holds with equality: fees 120,000,000 + 12,000 atoms = one fee on W
+e2e/v8/risk-fund-e2e.ts:327:  //   1000.1 at +20%): alice lands, no deposit.
+e2e/v8/risk-fund-e2e.ts:366:    check(`${tag}6.band-hb-hp`, x.mark === pS && k === up && inBand && kMin >= -up && kMax <= up, `${n} updates total; after EVERY one K - p0 in [${kMin}, ${kMax}] within ±${up} (20% of p0): ${inBand}; mark at the exit ${x.mark} = p0 + 20% (hp holds); no liquidation / ADL`);
+e2e/v8/risk-fund-e2e.ts:370:    if (o.want === "land") await runExit(`${tag}7.alice-exit`, B, al, `alice's one-tx client exit with hb, hp and hfees (equality) holding`, { ec: 0 });
+e2e/v8/risk-fund-e2e.ts:371:    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit with hb + hp holding but hfees FALSE (mallory's hand-off fee at +40% > the lock's fee term at +20%; PROD-022: outside the risk window, not claimed)`, { refusedWith: [107, 108] });
+e2e/v8/risk-fund-e2e.ts:379:  // ============ SD (council lean-risk-r13 #1, Attacker; lane v8f): SetDials and σ (the σ row and "The anchor" of docs/risk-spec-2.11.md).
+e2e/v8/risk-fund-e2e.ts:383:  //   refusal at a mark the stored σ's band covers: the r13 #1 gap on the ELF). SDC (controls): a covered raise lands (an anchor), a lowering lands, a raise without accounts never does.
+e2e/v8/risk-fund-e2e.ts:407:      `LP withdraws ${fx(lo)}: LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)} at σ ${x.c.padBps}, mark ${x.mark} (the anchor: LpWithdraw src 0)`);
+e2e/v8/risk-fund-e2e.ts:425:    check("SD.8.refusal-outside-window", !refused || x.mark > top,
+e2e/v8/risk-fund-e2e.ts:426:      `alice ${refused ? "refused " + r?.a.code : "landed"} at mark ${x.mark}; the stored σ ${sig} puts the band top at ${top}: ${x.mark > top ? "the mark is above it (hp false), outside the risk window, not claimed" : "the mark is INSIDE the stored σ's band, so a refusal here is the r13 #1 gap"}`);
+e2e/v8/risk-fund-e2e.ts:436:    await expectLand("SDC.7.raise-covered-lands", [await sdIx(B, 3000n, true)], [riskAuth], "σ raise 2000 -> 3000 with [lp, rxL, rxS] and the LP covering σ 3000 (a lock check: the anchor moves here)");
+e2e/v8/risk-fund-e2e.ts:439:    await expectLand("SDC.8.lower-no-accounts", [await sdIx(B, 2000n, false)], [riskAuth], "σ lowered 3000 -> 2000 with no extra accounts (CapitalV8.lock_lowered: the σ 3000 lock implies the σ 2000 one)");
+e2e/v8/risk-fund-e2e.ts:441:    check("SDC.8b.lowered-lock-holds", x.c.padBps === 2000n && q.req <= q3.req && q.eq >= q.req, `padBps ${x.c.padBps}; lock at σ 2000 ${fx(q.req)} <= at σ 3000 ${fx(q3.req)} <= settled ${fx(q.eq)} (lock_lowered instance)`);
+e2e/v8/risk-main-v8.ts:124:  // v8b (PROD-016): the stress σ of the LP lock is at least 20% (PAD_MIN 2000), at most 50%
+e2e/v8/risk-main-v8.ts:125:  { const t = await mkInit(MKT2, dials({ padBps: 1999n })); await expectFail("I0.pad-below-20pct", t.ixs, t.signers, RERR.badParams, "σ 1999 bps < PAD_MIN 2000: the band σ of the lock would be under 20%"); }
+e2e/v8/risk-main-v8.ts:237:    await expectFail("D2.pad-below-20pct", [sp(1999n)], [riskAuth], RERR.badParams, "SetDials σ 1999 bps < PAD_MIN 2000 (PROD-016: the band σ stays >= 20%)"); }
+e2e/v8/risk-v8-e2e.ts:303:    // v8b stress lock (σ 20%): IM 5% at $120 + fee 0.1% at $120 + the $20 move = $26.12 per unit of W (lev_cap: LP <= 3.83x)
+e2e/v8/risk-v8-e2e.ts:339:    info(`${tag}5b.alice-steps`, `${r ? r.r.desc.join(" + ") : "none"}; alice tokens ${tb0} -> ${await tokBal(al.tok)} (no deposit)`);
+e2e/v8/risk-v8-e2e.ts:363:  // v8b (PROD-016): the long-side refusal edge (LP long, holders long, mark falls) at σ 20%: d* ≈ 22.55% (bo) for this book
+e2e/v8/risk-v8-e2e.ts:370:  // 7,916 − 29,600·r and alice's / bo's hand-off needs IM(298 / 300 at 100(1+r)) + fee: lands through +20% (σ) and +20.5%,
+e2e/v8/risk-v8-e2e.ts:392:    check(`${tag}7.no-deposit`, (await tokBal(al.tok)) === tb0 && (await tokBal(bo.tok)) === tc0, `${r ? r.r.desc.join(" + ") : "none"}; alice / bo token balances unchanged (no deposit by any holder)`);
+e2e/v8/risk-v8-e2e.ts:399:  // ============ OSC (self-attack r3, ROOTCAUSE.md): a two-way path inside the band. The outsider leaves the LP a naked short 95,
+e2e/v8/risk-v8-e2e.ts:402:  // with no deposit: v8b-1 (loss on W) refused her 107 at ±8%; the v8b lock takes the loss on L* (docs/risk-spec-2.11.md, "Why L*").
+e2e/v8/risk-v8-e2e.ts:424:    check(`${tag}7b.no-deposit`, (await tokBal(al.tok)) === tb0, "alice's token balance unchanged (no deposit by anyone)");
+e2e/v8/risk-v8-e2e.ts:428:  // ============ TOPD (council r10c #3 / #4): a receiver in settle DEBT (minMm 1 atom market, mark −20%) and a case-5 exit. The RC
+e2e/v8/risk-v8-e2e.ts:441:    check("TOPD.2.rx-in-debt", rx0.debt > 0n, `mark −20% (${pushes} pushes): RX_L settled equity ${rx0.eq}, settle debt ${rx0.debt} atoms (net loss beyond its equity)`);
+e2e/v8/sa4-attack-e2e.ts:7: *         never leaves +20% of the lock mark; a same-side hand-off is then refused 107 (r4 finding; what the lock buys is stated in docs/risk-spec-2.11.md only).
+e2e/v8/sa4-attack-e2e.ts:201:  // ============ FUND (A3 / PROP): funding inside the band
+e2e/v8/sa4-attack-e2e.ts:226:    check(`${tag}5.mark-inside-band`, x.mark < (p0 * 12_000n) / 10_000n, `after ${o.n} updates: mark ${x.mark} = +${Number(riseBps) / 100}% of the lock mark ${p0} (< +20%); price Σ ${fx(sSum)}, funding Σ ${fx(fSum)} per unit to shorts; LP settled ${fx(e0)} -> ${fx(x.lm.lp.eq)}`);
+e2e/v8/sa4-attack-e2e.ts:228:    await runExit(`${tag}6.alice-exit`, B, al, `alice's one-tx client exit at +${Number(riseBps) / 100}% mark (below +20% of the lock mark) after funding`, { refusedWith: [107, 108] });
+e2e/v8/sa5-attack-e2e.ts:2: * Self-attack r5 A3 (timing / re-anchor) on RiskController v8b; written on ELF 9caf1d01, re-run on the current ELF (the log binds the
+e2e/v8/sa5-attack-e2e.ts:6: * lpCovers only `if ec != 3`) and a receiver LpWithdraw (src 1/2: rxWdOk only)? If so they are not anchors. Which calls ARE anchors, and
+e2e/v8/sa5-attack-e2e.ts:7: * what an anchor means for the risk window, is stated in docs/risk-spec-2.11.md ("The anchor") only; this file restates neither.
+e2e/v8/sa5-attack-e2e.ts:203:  // ============ RANCH (A3 re-anchor)
+make-variants-risk-v8.sh:14:#       Rc8PadMin    = PAD_MIN 100 (proof-killed: padOk_bounds)
+make-variants-risk-v8.sh:41:variant('Rc8NoLpLock', [("  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock\n","  -- (mutant: no LP lock on fills)\n")])
+make-variants-risk-v8.sh:42:variant('Rc8NoLpwLock', [("    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock\n","    -- (mutant: no LP lock on LpWithdraw)\n")])
+make-variants-risk-v8.sh:57:variant('Rc8PadMin', [("def PAD_MIN    : UInt64 := 2000","def PAD_MIN    : UInt64 := 100 -- (mutant: v8 pad floor)")])
+make-variants-risk-v8.sh:58:variant('Rc8DrainNoLock', [("    SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)\n      rxLe rxSe) RErr.lpLock\n","    -- (mutant: no LP lock on Drain hand-offs)\n")])
+make-variants-risk.sh:91:variant('Rc7bPadNoMin',   [("def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX","def padOk (pad : UInt64) : Bool := pad <= PAD_MAX -- (mutant: no floor)")], drop_from="namespace ExitV7b")
+make-variants-risk.sh:92:variant('Rc7bPadNoMax',   [("def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX","def padOk (pad : UInt64) : Bool := PAD_MIN <= pad -- (mutant: no ceiling)")], drop_from="namespace ExitV7b")
