@@ -14,8 +14,8 @@ import { deriveDexVault, createMarket, initPortfolio, depositCollateral, refresh
 import { parseDex, parseMarket, parsePortfolio } from "../../work/percolator-cli-local/src/lean/parsers.js";
 import { MARKET_SIZE, PORTFOLIO_SIZE } from "../../work/percolator-cli-local/src/lean/constants.js";
 import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
-import * as rc from "../client/risk.js";
-import { RC_CFG_SIZE, deriveRcPda, Dials } from "../client/risk.js";
+import * as rc from "../client/ltv-rc3.js";
+import { RC_CFG_SIZE, deriveRcPda, Dials } from "../client/ltv-rc3.js";
 import * as ltv from "../client/ltv.js";
 import { LERR, LTV_CFG_SIZE, SHARE_SIZE, ROOT_SIZE, DEAD_SHARES, deriveLtvPda, parseLtvCfg, parseShare, parseRoot, seniorVal, juniorVal, depShares, payoutOf, claimOf, floorReq, liveClaim, juniorNeed, programDataOf, assertVaultBound, assertMarketOnRelay } from "../client/ltv.js";
 import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda, initRoot, registerSource, derivePushFeed } from "../client/feedrelay.js";
@@ -24,6 +24,7 @@ import { mockPythBytes, localSetFeed, clusterClock, MOCK_PYTH } from "../../work
 
 const RPC = process.env.SOLANA_RPC_URL!;
 const ROOT_SZ = process.env.LTV_ROOT_SIZE ? Number(process.env.LTV_ROOT_SIZE) : ROOT_SIZE; // v3 root = 272 B (144 = the reviewed v2 ELF)
+const LANE = process.env.LTV_EXIT_LANE === "1"; // v5: the root declares the RC exit lane (RC-LTV-1 gate 1)
 const conn = new Connection(RPC, "confirmed");
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
 const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
@@ -132,7 +133,7 @@ async function main() {
   };
   // ---------------- R: the upgrade-authority root (canonical Core / RC / FeedRelay)
   const rootKp = await newAcct(LP_ID, ROOT_SZ);
-  const rootIx = (auth: PublicKey) => ltv.initRoot(LP_ID, { root: rootKp.kp.publicKey, authority: auth, programData: programDataOf(LP_ID), percolator: P, riskProgram: RP, feedRelay: FR, oracleGuardian: oracle.publicKey, dialAuth: riskAuth.publicKey, feedOwners: [MOCK_PYTH] });
+  const rootIx = (auth: PublicKey) => ltv.initRoot(LP_ID, { root: rootKp.kp.publicKey, authority: auth, programData: programDataOf(LP_ID), percolator: P, riskProgram: RP, feedRelay: FR, oracleGuardian: oracle.publicKey, dialAuth: riskAuth.publicKey, feedOwners: [MOCK_PYTH], exitLane: LANE });
   await expectFail("P0.root-not-by-upgrade-authority", [rootKp.ix, rootIx(eve.publicKey)], [rootKp.kp, eve], LERR.notAuthorized, "eve (not the LTV upgrade authority) writes the root");
   await expectLand("P0.root-by-upgrade-authority", [rootKp.ix, rootIx(funder.publicKey)], [rootKp.kp], "the LTV upgrade authority pins Core / RC / FeedRelay");
   const ROOT = rootKp.kp.publicKey;
@@ -200,7 +201,7 @@ async function main() {
     const c = parseLtvCfg(await acct(CFG)); const f = parsePortfolio(await acct(LP));
     let pinOk = true; try { assertVaultBound(c, { percolator: P, riskProgram: RP }); assertMarketOnRelay(await acct(MKT), FR, M1.relayCfg); } catch { pinOk = false; }
     let pinRefuses = false; try { assertVaultBound({ ...c, riskProgram: RC2 }, { percolator: P, riskProgram: RP }); } catch { pinRefuses = true; }
-    check("I1b.client-pins", pinOk && pinRefuses && c.version === 2, `client assertVaultBound accepts the canonical (Core, RC), refuses RC ${RC2.toBase58().slice(0, 6)}…; market oracleAuth = FeedRelay PDA; cfg version ${c.version}`);
+    check("I1b.client-pins", pinOk && pinRefuses && c.version === ltv.CFG_VERSION, `client assertVaultBound accepts the canonical (Core, RC), refuses RC ${RC2.toBase58().slice(0, 6)}…; market oracleAuth = FeedRelay PDA; cfg version ${c.version}`);
     check("I1.init-birth", c.percolator.equals(P) && c.dex.equals(DEX) && c.market.equals(MKT) && c.lpPortfolio.equals(LP) && c.riskProgram.equals(RP) && c.riskCfg.equals(RCCFG) && c.juniorOwner.equals(creator.publicKey) &&
       c.cooldown === 150n && c.floorBps === 2000n && c.minJunior === 500n * U && c.seniorClaim === 0n && c.shares === 0n && f.owner.equals(RCPDA),
       `vault binds (core, dex, market, RC ${RP.toBase58().slice(0, 6)}…, LP ${LP.toBase58().slice(0, 6)}…); LP owner = RC PDA ${RCPDA.toBase58().slice(0, 6)}… (not us, not the creator); cooldown 150, floor 20%, min junior $500`);
@@ -343,7 +344,21 @@ async function main() {
     check("R5.request-while-impaired", h.reqValue === payoutOf(bobReqSh, sv.v, sv.C, sv.s) && h.reqValue < bobReqSh, `bob locks ${bobReqSh} of his ${bobSh} shares at the IMPAIRED value ${usd(h.reqValue)} (< par ${usd(bobReqSh)}); shares after the request ${h.shares}`);
   }
   await waitFor((await shareOf(bob)).reqSlot + 150n);
-  await expectFail("R10.oi-lock-through-the-rc", [refreshLp(), exec(bob, bobTok)], [bob], 1029, "bob's payout passes Core's margin check but would leave N = 3·C_after/P below the open interest the LP backs: the RC OI lock (1029) bubbles up and his request stays");
+  if (!LANE) {
+    await expectFail("R10.oi-lock-through-the-rc", [refreshLp(), exec(bob, bobTok)], [bob], 1029, "bob's payout passes Core's margin check but would leave N = 3·C_after/P below the open interest the LP backs: the RC OI lock (1029) bubbles up and his request stays");
+  } else {
+    // RC-LTV-1 exit lane (v5): a senior exit is gated only by Core's own withdraw rule, so bob's exit lands over the RC OI lock
+    await send([refreshLp()], []);
+    const sv = await snap(); const h = await shareOf(bob); const tok0 = await tokBal(bobTok);
+    const now = payoutOf(h.reqShares, sv.v, sv.C, sv.s), want = h.reqValue < now ? h.reqValue : now;
+    let r = "LANDED"; try { await send([refreshLp(), exec(bob, bobTok)], [bob]); } catch (e: any) { r = String(e?.message ?? e).slice(0, 160); } const paid = (await tokBal(bobTok)) - tok0;
+    check("R10.lane-senior-exit-over-the-oi-lock-lands", r === "LANDED" && paid === want && want > 0n, `bob's payout passes Core's margin check and leaves N = 3·C_after/P below the open interest: on the exit lane (gate 1) the RC skips its OI lock: ${r}, paid ${usd(paid)} = min(request ${usd(h.reqValue)}, now ${usd(now)}) (model ${usd(want)})`);
+    // re-queue a smaller partial while still impaired, so R12 (worse-of uses the request value) has a low request to test
+    const sv2 = await snap(); const sh = (await shareOf(bob)).shares; const q = sh / 4n;
+    await send([reqIx(bob, q)], [bob]); const h2 = await shareOf(bob);
+    check("R10b.re-request-while-impaired", sv2.v < sv2.C && h2.reqValue === payoutOf(q, sv2.v, sv2.C, sv2.s) && h2.reqValue < q, `V ${usd(sv2.v)} < C ${usd(sv2.C)}: bob locks ${q} shares at ${usd(h2.reqValue)} (< par)`);
+    await waitFor(h2.reqSlot + 150n);
+  }
   // dave closes (reducing is never gated) -> LP flat
   await send([refreshLp(), refreshLeg(P, { dex: DEX, market: MKT, portfolio: DAVE }), tr(false, 30n * U)], [dave]);
   { const f = await lpf(); check("R11.lp-flat-after-close", f.legs.every((l) => l.sideName === "flat"), `dave closed: LP legs ${f.legs.map((l) => l.sideName).join(",") || "none"}`); }

@@ -1,7 +1,7 @@
 /-
-  Companions.LongTailVault (LTV) v4 (FeedRelay fix round 6, council lean-feedrelay-r6 #5: `checkRelayOracle` requires the relay's
-  current cfg version (1124) and a Pyth source (1120), the relay's own accepted set; v3 = council lean-ltv-r2 fixes, ELF 1961ea2c;
-  v2 = fd21cd5, ELF e171a6e3; v1 = fdf188a, ELF ef20e485)
+  Companions.LongTailVault (LTV) v5 (council lean-ltv-r3 fixes, lane lean-ltv-fix3: seniors exit through the RC's EXIT LANE, the junior keeps
+  the records gate, outside money only where the root declares an exit lane; v4 = FeedRelay fix round 6, ELF d59f029b: relay cfg version
+  1124 + Pyth only 1120; v3 = council lean-ltv-r2 fixes, ELF 1961ea2c; v2 = fd21cd5, ELF e171a6e3; v1 = fdf188a, ELF ef20e485)
   The creator-junior / senior waterfall over the RiskController-owned long-tail LP portfolio, as a thin
   companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md §5.2.
 
@@ -35,8 +35,31 @@
     the vault, so a loss the smoothed mark has not booked yet cannot be shifted to the seniors by a junior exit.
   - Shares are receipt accounts (`ShareAcct`, program-owned), not an SPL mint: nothing on the money path needs a token CPI.
   - Not built (spec §5.2): rescue (impaired deposits at NAV) and capacity bonds; v2 refuses senior deposits while V < C.
+  - v5 (council lean-ltv-r3 veto 1): the LTV depends on the RC only through the narrow interface RC-LTV-1 (spec §5.2.1), never on RC
+    internals (no rcfg size equality, no record / W reads):
+    * header: rcfg owned by the root-pinned rcProg, `dataLen >= 200`, magic "PLRC" @0, bump @4, percProg @8, dex @40, market @72,
+      LP @104, riskAuth @136, lpAuth @168 (identical in RC v2 .. v8);
+    * RC op 5 LpWithdraw: the 11 fixed accounts, then up to 2 RC-specific accounts the client passes after the LTV's own list, forwarded
+      verbatim (never as signers); data `[5, src = 0 (the LP), gate, 0×5, amount @8]`;
+    * `gate = 1` is the EXIT LANE: the RC applies NO record / W / covers gate to its lpAuth, only Core's own withdraw rule (Op 7:
+      `capital - amount + lockedMm >= totalIm`) holds; the RC still refuses W-growing opens while W > N (the RC refuses opens, not exits).
+      `gate = 0` is the RC's normal records gate. An RC that ignores the gate byte would silently gate seniors on records, so the LTV
+      sends gate 1 only when the upgrade-authority root declares (`exitLane = 1`) that its pinned rcProg implements it.
+    * Seniors (ExecRedeem) use the exit lane; the junior (WithdrawJunior) keeps the records gate while any live senior share exists
+      (council r3: "put the W limit on the junior") and takes the lane once none is left (self-attack SA1b). The junior's own rule (floor + Core IM) then means no junior withdrawal can take capacity a senior needs, and the junior
+      is frozen while any senior is blocked (theorems `junior_leaves_senior_capacity`, `junior_frozen_while_senior_blocked`).
+    * InitVault refuses `allowOutside = 1` unless the root declares an exit lane (1125): on an RC without one (every RC deployed today),
+      no outside money can sit behind a records gate, so the r3 hedged-pair lock cannot reach anyone but the creator's own capital.
+      DepositSenior refuses non-junior money into a cfg not booked on the lane (1125; a v2 / v3 cfg reads exitLane = 0).
+  - v5 (r3 R27, self-attack SA3): an ExecRedeem on a stale mark (oracle older than Core's maxStaleness, or market not ACTIVE) with an
+    open LP lands only when the junior covers the LP's whole Core IM (`V - min(V, IM) ≥ min(V, C)`); then it pays exactly what it would
+    after any unbooked loss ≤ IM (`stale_gate_exact`), so no loss moves onto stayers and nothing moves to the junior. Otherwise it waits
+    (1126) for a fresh mark or a flat LP: anyone may StartWindDown a stale market and ClearDeadLeg the LP's leg (Core ops 14 / 13).
+  - v5 (r3 G1): the relay must be Pyth (v4, 1120); Switchboard is refused before any other relay check. allowlist slots 0..2 all count.
+  - Residual stated, not hidden (spec R30b): Core's margin on the LP's LIVE legs cannot leave while they are open. A senior exit on the
+    exit lane is refused only when `pay + totalIm > V` (or `pay > capital`); a flat LP (any records, any hedged pair) never refuses.
 
-  Instructions (1-byte opcode), error band 1040-1059 (+ v3 1120-1123, v4 1124), events 161-169. v2 appends accounts at the END of v1 lists:
+  Instructions (1-byte opcode), error band 1040-1059 (+ v3 1120-1123, v4 1124, v5 1125-1126), events 161-169. v2 appends accounts at the END of v1 lists:
   0 InitVault      `[cfg(W,S fresh 320 B), payer(S), percProg, dex, mkt, lpPfl, rcProg, rcfg, ltvPda, root, relayCfg]`
                    data `[0, bump, allowOutside, pad5, cooldown@8, floorBps@16, minJunior@24, juniorOwner@32(32)]` (64 B)
   1 DepositSenior  `[cfg(W), holder(W; fresh 128 B signs on first use), depositor(S), depositorTok(W), percProg, dex(W), lpPfl(W),
@@ -44,10 +67,12 @@
   2 DepositJunior  `[cfg(W), juniorOwner(S), tok(W), percProg, dex(W), lpPfl(W), mint, vaultPda(W), tokProg]`, data `[2, pad7, amount@8]`
   3 RequestRedeem  `[cfg(W), holder(W), owner(S), lpPfl]`, data `[3, pad7, shares@8]`
   4 CancelRedeem   `[cfg(W), holder(W), owner(S)]`, data `[4]`
-  5 ExecRedeem     `[cfg(W), holder(W), owner(S), ltvPda, rcProg, rcfg, percProg, dex(W), lpPfl(W), destTok(W), mint, vaultPda(W), tokProg, mkt]`, data `[5]`
-  6 WithdrawJunior `[cfg(W), juniorOwner(S), ltvPda, rcProg, rcfg, percProg, dex(W), lpPfl(W), destTok(W), mint, vaultPda(W), tokProg, mkt]`, data `[6, pad7, amount@8]`
-  7 InitRoot       `[root(W,S fresh 304 B), authority(S), selfProg, programData, percProg, rcProg, feedRelayProg]`,
-                   data `[7, pad7, oracleGuardian@8, dialAuth@40, feedOwner0@72, feedOwner1@104, feedOwner2@136]` (168 B; v3)
+  5 ExecRedeem     `[cfg(W), holder(W), owner(S), ltvPda, rcProg, rcfg, rcPda, percProg, dex(W), lpPfl(W), destTok(W), mint, vaultPda(W), tokProg, mkt,
+                    ..≤2 RC extras]`, data `[5]` (v5: RC gate = cfg.exitLane)
+  6 WithdrawJunior `[cfg(W), juniorOwner(S), ltvPda, rcProg, rcfg, rcPda, percProg, dex(W), lpPfl(W), destTok(W), mint, vaultPda(W), tokProg, mkt,
+                    ..≤2 RC extras]`, data `[6, pad7, amount@8]` (v5: RC records gate, always)
+  7 InitRoot       `[root(W,S fresh 312 B), authority(S), selfProg, programData, percProg, rcProg, feedRelayProg]`,
+                   data `[7, pad7, oracleGuardian@8, dialAuth@40, feedOwner0@72, feedOwner1@104, feedOwner2@136, exitLane@168, pad7]` (176 B; v5)
 -/
 import LeanSVM
 import Percolator.Layout
@@ -89,6 +114,11 @@ def MAX_RELAY_ALPHA : UInt64 := 5000
 def CANON_MAX_AGE_SECS  : UInt64 := 60
 def CANON_MAX_AGE_SLOTS : UInt64 := 150
 def CANON_MAX_CONF_BPS  : UInt64 := 200
+/-- v5 (RC-LTV-1 header): the rcfg fields the LTV reads end at 200 (lpAuth @168 + 32); every RC v2 .. v8 cfg is larger. -/
+def RC_HDR_MIN : UInt64 := 200
+/-- v5 (RC-LTV-1): LpWithdraw gate byte (data[2]): 0 = the RC's records gate, 1 = the exit lane (Core's own withdraw rule only). -/
+def GATE_RECORDS   : UInt8 := 0
+def GATE_EXIT_LANE : UInt8 := 1
 
 -- Error band 1040-1059 (specs/README.md, risk-v22.md).
 namespace LErr
@@ -118,6 +148,8 @@ namespace LErr
   def badTerms       : UInt64 := 1122 -- v3: relay source age / confidence terms outside the canonical bounds
   def badDialAuth    : UInt64 := 1123 -- v3 (r2 #4): the RC's riskAuth (dial setter) is not the root's dialAuth
   def badRelayVer    : UInt64 := 1124 -- v4 (FeedRelay fix round 6, council lean-feedrelay-r6 #5): relay cfg version is not FeedRelay.RELAY_VERSION
+  def noExitLane     : UInt64 := 1125 -- v5 (council lean-ltv-r3 veto 1): allowOutside = 1 on a root whose RC has no exit lane
+  def staleHold      : UInt64 := 1126 -- v5 (self-attack SA3): stale / non-ACTIVE mark, open LP, junior below the LP's IM: the exit waits
 end LErr
 
 /-! ### Exact byte offsets: `LtvCfg` (320 B) -/
@@ -126,7 +158,8 @@ namespace CfgOff
   def magic        : UInt64 := 0    -- u32 "PLTV"
   def bump         : UInt64 := 4    -- u8 bump of ltvPda = PDA["pltv", cfg, bump]
   def allowOutside : UInt64 := 5    -- u8: 1 = senior deposits from anyone; 0 = only the junior owner (RC27-3 long-tail rule)
-  def version      : UInt64 := 6    -- u8 = 1
+  def version      : UInt64 := 6    -- u8 = 3 (v5)
+  def exitLane     : UInt64 := 7    -- u8 (v5): copy of root.exitLane at InitVault: 1 = seniors exit on the RC's exit lane (gate 1)
   def percProg     : UInt64 := 8
   def dex          : UInt64 := 40
   def market       : UInt64 := 72
@@ -147,11 +180,11 @@ namespace CfgOff
   def cumJuniorPaid : UInt64 := 312
 end CfgOff
 
-/-! ### Exact byte offsets: `LtvRoot` (144 B, v2): the canonical program ids, written once by the upgrade authority -/
+/-! ### Exact byte offsets: `LtvRoot` (312 B, v5): the canonical program ids, written once by the upgrade authority -/
 namespace RootOff
-  def size          : UInt64 := 304
+  def size          : UInt64 := 312
   def magic         : UInt64 := 0    -- u32 "PLTR"
-  def version       : UInt64 := 4    -- u8 = 2 (v3: oracle pins)
+  def version       : UInt64 := 4    -- u8 = 3 (v3: oracle pins; v5: exit lane)
   def percProg      : UInt64 := 8    -- canonical Core
   def rcProg        : UInt64 := 40   -- canonical RiskController
   def feedRelayProg : UInt64 := 72   -- canonical FeedRelay
@@ -162,6 +195,7 @@ namespace RootOff
   def feedOwner0    : UInt64 := 208  -- v3: allowed relay source owners (Pyth receiver, Switchboard); a zero entry is unused
   def feedOwner1    : UInt64 := 240
   def feedOwner2    : UInt64 := 272
+  def exitLane      : UInt64 := 304  -- v5: u8, 1 = the upgrade authority declares that `rcProg` implements the RC-LTV-1 exit lane (gate 1)
 end RootOff
 
 /-! ### Exact byte offsets: `ShareAcct` (128 B) -/
@@ -188,7 +222,8 @@ theorem ltv_layout_sizes_valid :
     RootOff.rcProg + 32 = RootOff.feedRelayProg ∧ RootOff.feedRelayProg + 32 = RootOff.authority ∧
     RootOff.authority + 32 = RootOff.createdSlot ∧ RootOff.createdSlot + 8 = RootOff.oracleGuardian ∧
     RootOff.oracleGuardian + 32 = RootOff.dialAuth ∧ RootOff.dialAuth + 32 = RootOff.feedOwner0 ∧ RootOff.feedOwner0 + 32 = RootOff.feedOwner1 ∧
-    RootOff.feedOwner1 + 32 = RootOff.feedOwner2 ∧ RootOff.feedOwner2 + 32 = RootOff.size := by
+    RootOff.feedOwner1 + 32 = RootOff.feedOwner2 ∧ RootOff.feedOwner2 + 32 = RootOff.exitLane ∧ RootOff.exitLane + 8 = RootOff.size ∧
+    CfgOff.version + 1 = CfgOff.exitLane ∧ CfgOff.exitLane + 1 = CfgOff.percProg ∧ RC_HDR_MIN = 168 + 32 := by
   decide
 
 /-! ## Pure waterfall model (Nat; mirrors the runtime functions below 1:1) and its theorems (0 sorry)
@@ -502,6 +537,62 @@ theorem floor_binds_with_live_seniors (fl : Nat) (st : LtvSt) (h : ltvInv st) (h
 theorem jr_keeps_im (j a f im mj : Nat) (h : jrOkN j a (f + im) mj = true) : f + im ≤ j - a ∧ a ≤ j := by
   unfold jrOkN at h; simp at h; omega
 
+/-! #### v5 (council lean-ltv-r3 veto 1): seniors on the RC exit lane, the junior behind them
+
+  On the exit lane (RC-LTV-1 gate 1) the RC applies nothing of its own to an lpAuth withdrawal, so a senior payment is refused only by
+  Core's Op 7 rule (`Core/VaultOps.lean:90-93`): `amount ≤ capital` and `capital - amount + lockedMm ≥ totalIm`. With the LTV's
+  `V = capital + lockedMm`, records, W, hedged pairs and record shaping cannot refuse it: a flat LP (`lk = im = 0`) pays any
+  `pay ≤ capital`. `lk ≤ im` is Core's own relation on fresh legs (per-leg lockedMm = cachedMm ≤ cachedIm, mmBps ≤ imBps). -/
+
+/-- Core Op 7's own withdraw rule on the LP portfolio, in the LTV's terms (`cap` = capital, `lk` = totalLockedMm, `im` = totalIm). -/
+def coreWdOkN (cap lk im pay : Nat) : Prop := pay ≤ cap ∧ im ≤ cap - pay + lk
+
+/-- A flat LP (no live leg: `lk = im = 0`) refuses no exit-lane payment up to its capital, whatever the RC's records say. -/
+theorem flat_lp_exit_lane (cap pay : Nat) (h : pay ≤ cap) : coreWdOkN cap 0 0 pay := by
+  unfold coreWdOkN; omega
+
+/-- **THEOREM 14 (`junior_leaves_senior_capacity`)**: after any junior withdrawal the LTV accepts, a senior payment up to the WHOLE
+    senior claim still passes Core's rule: the junior can never take capacity the seniors need (r3 veto 1, X3b). -/
+theorem junior_leaves_senior_capacity (cap lk im c f a mj pay : Nat) (hlk : lk ≤ im)
+    (hj : jrOkN (juniorVal (cap + lk) c) a (f + im) mj = true) (hpay : pay ≤ c) (ha : 0 < a) :
+    coreWdOkN (cap - a) lk im pay := by
+  have h := jr_keeps_im _ _ _ _ _ hj
+  unfold juniorVal at h; unfold coreWdOkN; omega
+
+/-- **THEOREM 15 (`junior_frozen_while_senior_blocked`)**: while ANY senior payment `pay ≤ C` is refused by Core's rule, every junior
+    withdrawal is refused by the LTV (council r3: the junior "must not withdraw while seniors wait"). -/
+theorem junior_frozen_while_senior_blocked (cap lk im c f a mj pay : Nat) (hlk : lk ≤ im) (hpay : pay ≤ c)
+    (hblk : ¬ coreWdOkN cap lk im pay) (ha : 0 < a) : jrOkN (juniorVal (cap + lk) c) a (f + im) mj = false := by
+  cases h : jrOkN (juniorVal (cap + lk) c) a (f + im) mj
+  · rfl
+  · have h2 := jr_keeps_im _ _ _ _ _ h
+    unfold juniorVal at h2
+    exact absurd (by unfold coreWdOkN; omega) hblk
+
+/-- v5 (r3 R27): the value a senior exit is priced on while the mark is stale and the LP is open: `V - min(V, IM)`. -/
+def staleValN (v im : Nat) : Nat := v - min v im
+
+/-- **THEOREM 16 (`stale_payout_le_after_loss`)**: a stale-mark senior payout is never more than the same shares' payout after ANY
+    unbooked loss `l ≤ IM` (the junior IM cushion's own bound), so a stale exit cannot move such a loss onto the seniors who stay. -/
+theorem stale_payout_le_after_loss (sh v c s im l : Nat) (hl : l ≤ im) :
+    payoutOf sh (staleValN v im) c s ≤ payoutOf sh (v - l) c s := by
+  unfold payoutOf staleValN
+  apply Nat.div_le_div_right
+  apply Nat.mul_le_mul_left
+  omega
+
+/-- **THEOREM 17 (`stale_gate_exact`)**: when the v5 stale gate passes (`min(V, C) ≤ V - min(V, IM)`: the junior covers the LP's
+    whole IM), the payout at `V` EQUALS the payout after any unbooked loss `l ≤ IM`, so a stale exit takes exactly its share under
+    every IM-bounded outcome: no loss moves onto the seniors who stay and no haircut moves to the junior (self-attack SA3). -/
+theorem stale_gate_exact (sh v c s im l : Nat) (hg : min v c ≤ staleValN v im) (hl : l ≤ im) :
+    payoutOf sh (v - l) c s = payoutOf sh v c s := by
+  unfold staleValN at hg
+  have : min (v - l) c = min v c := by omega
+  unfold payoutOf; rw [this]
+
+/-- A fresh mark (or a flat LP) is not haircut: `staleValN v 0 = v`. -/
+theorem stale_val_flat (v : Nat) : staleValN v 0 = v := by unfold staleValN; omega
+
 /-- The runtime junior-withdrawal decisions (`UInt64`, called verbatim by `handleWithdrawJunior`). -/
 def jrCoverOk (j a need : UInt64) : Bool := a <= j && need <= j - a
 def jrResidualOk (r mj : UInt64) : Bool := r == 0 || mj <= r
@@ -554,6 +645,17 @@ theorem minU64_toNat (a b : UInt64) : (minU64 a b).toNat = min a.toNat b.toNat :
   · have h' := UInt64.lt_iff_toNat_lt.mp h; simp [h, Nat.min_eq_left (Nat.le_of_lt h')]
   · have h' : b.toNat ≤ a.toNat := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp h)
     simp [h, Nat.min_eq_right h']
+
+/-- v5 (r3 R27): runtime of `staleValN` (called verbatim by `handleExecRedeem`). -/
+def staleValU (v im : UInt64) : UInt64 := v - minU64 v im
+
+theorem staleValU_toNat (v im : UInt64) : (staleValU v im).toNat = staleValN v.toNat im.toNat := by
+  unfold staleValU staleValN
+  have hle : minU64 v im ≤ v := by
+    unfold minU64; split
+    · exact UInt64.le_iff_toNat_le.mpr (Nat.le_refl _)
+    · rename_i h; exact UInt64.not_lt.mp h
+  rw [UInt64.toNat_sub_of_le v _ hle, minU64_toNat]
 
 /-- **THEOREM 13 (`redeem_books_toNat`)**: `handleExecRedeem`'s bookkeeping (`C - claimRed`, `S - sh`, payout `min(req, now)`) equals
     `ltvStep (.redeem sh pay)` of the model, given `mulDiv64` returned the model's `claimOf` / `payoutOf` values. -/
@@ -704,6 +806,16 @@ def requirePriced (lpData : Ptr) (percProg mkt : AccountView) (now : UInt64) (ne
     Core.Kernels.checkOracleFresh mData now
   return isOpen
 
+/-- v5 (r3 R27): Core's own oracle staleness as a value (`Core.Kernels.checkOracleFresh` refuses on exactly `age > maxStaleness`),
+    or the market not ACTIVE. `mkt` is the cfg-bound Core market (key-checked by `checkOut`). -/
+def markStale (mkt : AccountView) (now : UInt64) : SolanaM Bool := do
+  let mData := AccountView.dataPtr mkt
+  let lastSlot ← Market.get_lastOracleSlot mData
+  let maxStale ← Market.get_maxStaleness mData
+  let age := if now >= lastSlot then now - lastSlot else 0
+  let st ← loadU8 mData Market.statusOff
+  return age > maxStale || st != STATUS_ACTIVE
+
 /-- Mutable waterfall read `(C, S)`. -/
 def getC (cData : Ptr) : SolanaM UInt64 := loadU64 cData CfgOff.seniorClaim
 def getS (cData : Ptr) : SolanaM UInt64 := loadU64 cData CfgOff.shares
@@ -850,14 +962,18 @@ def checkDestTok (tok tokProg mint : AccountView) (ownerKeyPtr : Ptr) : SolanaM 
 /-- RiskController op 5 `LpWithdraw` `[rcfg, percProg, dex(W), lpPfl(W), rcPda, lpAuth = ltvPda (S), destTok(W), mint, vaultPda(W),
     tokProg, mkt]`, data `[5, pad7, amount]`; the LTV PDA signs as the RC's `lpAuth`. The RC PDA is read from the RC's cfg owner
     check, not passed by the caller (it is derived by the RC from `rcfg`); we pass the account the client supplied as `rcPda`. -/
-@[noinline] def cpiRcWithdraw (rcProg rcfg percProg dex lpPfl rcPda ltvPda destTok mint vaultPda tokProg mkt : AccountView)
-    (amount : UInt64) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
-  let buf ← stackAlloc 944
+@[noinline] def cpiRcWithdraw (rcProg rcfg percProg dex lpPfl rcPda ltvPda destTok mint vaultPda tokProg mkt x1 x2 : AccountView)
+    (nx amount : UInt64) (gate : UInt8) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
+  -- v5 (RC-LTV-1): 11 fixed accounts + `nx ≤ 2` RC-specific extras forwarded verbatim (never as signers); data
+  -- `[5, src 0 = the LP, gate, 0×5, amount]` (every pad byte written: an RC may read them)
+  let buf ← stackAlloc 1088
   let metas := buf + 40
-  let infos := buf + 232
-  let data  := buf + 848
-  let sbuf  := buf + 864
+  let infos := buf + 256
+  let data  := buf + 984
+  let sbuf  := buf + 1000
+  storeU64 data 0 0
   storeU8  data 0 5
+  storeU8  data 2 gate
   storeU64 data 8 amount
   writeMeta metas         rcfg     0 0
   writeMeta (metas + 16)  percProg 0 0
@@ -881,9 +997,23 @@ def checkDestTok (tok tokProg mint : AccountView) (ownerKeyPtr : Ptr) : SolanaM 
   writeAccountInfo (infos + 448)  vaultPda
   writeAccountInfo (infos + 504)  tokProg
   writeAccountInfo (infos + 560)  mkt
-  writeInstruction buf (AccountView.keyPtr rcProg) metas 11 data 16
+  if nx >= 1 then
+    writeMeta (metas + 176) x1 (if (← AccountView.isWritable x1) then 1 else 0) 0
+    writeAccountInfo (infos + 616) x1
+  if nx >= 2 then
+    writeMeta (metas + 192) x2 (if (← AccountView.isWritable x2) then 1 else 0) 0
+    writeAccountInfo (infos + 672) x2
   let signersArr ← writeLtvSeeds sbuf cfgKeyPtr bump
-  let rc ← sysInvokeSignedC buf infos 11 signersArr 1
+  -- literal account counts per branch (the certifier bounds every CPI descriptor)
+  let rc ← if nx >= 2 then do
+      writeInstruction buf (AccountView.keyPtr rcProg) metas 13 data 16
+      sysInvokeSignedC buf infos 13 signersArr 1
+    else if nx >= 1 then do
+      writeInstruction buf (AccountView.keyPtr rcProg) metas 12 data 16
+      sysInvokeSignedC buf infos 12 signersArr 1
+    else do
+      writeInstruction buf (AccountView.keyPtr rcProg) metas 11 data 16
+      sysInvokeSignedC buf infos 11 signersArr 1
   SolanaM.require (rc == 0) rc
 
 /-! ### Handlers -/
@@ -945,7 +1075,8 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   requireKeyEq (PortfolioHeader.ptr_dex lData) (AccountView.keyPtr dex) LErr.bindMismatch
   -- RiskController cfg: genuine (owner = rcProg), bound to the same market / dex / LP, lpAuth = our PDA
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr rcfg) (AccountView.keyPtr rcProg)) Err.illegalOwner
-  SolanaM.require ((← AccountView.dataLen rcfg) == 464) Err.invalidAccountData
+  -- v5 (RC-LTV-1 header): only the fixed header is read; any RC cfg size from the header up (RC v2/v3 464, v7b 504, v8 536 B)
+  SolanaM.require ((← AccountView.dataLen rcfg) >= RC_HDR_MIN) Err.invalidAccountData
   let rData := AccountView.dataPtr rcfg
   SolanaM.require ((← loadU32 rData 0) == MAGIC_RCFG) PErr.invalidMagic
   requireKeyEq (rData + 8)   (AccountView.keyPtr percProg) LErr.bindMismatch
@@ -968,6 +1099,9 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   let fl ← loadU64 ix.ptr 16
   let mj ← loadU64 ix.ptr 24
   SolanaM.require (allow <= 1) LErr.badParams
+  -- v5 (council lean-ltv-r3 veto 1): outside money only where the root declares the pinned RC's exit lane
+  let lane ← loadU8 rt RootOff.exitLane
+  SolanaM.require (allow == 0 || lane == 1) LErr.noExitLane
   SolanaM.require (cd >= MIN_COOLDOWN && cd <= 10000000) LErr.badParams
   SolanaM.require (fl >= 1000 && fl <= 10000) LErr.badParams
   SolanaM.require (mj > 0) LErr.badParams
@@ -977,7 +1111,8 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   storeU32 cData CfgOff.magic MAGIC_LTV
   storeU8  cData CfgOff.bump bump
   storeU8  cData CfgOff.allowOutside allow
-  storeU8  cData CfgOff.version 2
+  storeU8  cData CfgOff.version 3
+  storeU8  cData CfgOff.exitLane lane
   pubkeyCopy (cData + CfgOff.percProg) (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.dex)      (AccountView.keyPtr dex)
   pubkeyCopy (cData + CfgOff.market)   (AccountView.keyPtr mkt)
@@ -1030,6 +1165,8 @@ def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let allow ← loadU8 cData CfgOff.allowOutside
   let isJr ← pubkeyEq (AccountView.keyPtr depositor) (cData + CfgOff.juniorOwner)
   SolanaM.require (allow == 1 || isJr) LErr.outsideClosed
+  -- v5: outside money only into a cfg booked on the exit lane (a v2 / v3 cfg reads exitLane = 0: no new outside money behind a records gate)
+  SolanaM.require (isJr || (← loadU8 cData CfgOff.exitLane) == 1) LErr.noExitLane
   -- holder receipt
   let hData := AccountView.dataPtr holder
   if (← loadU32 hData ShOff.magic) == 0 then
@@ -1164,10 +1301,12 @@ def checkOut (cfg ltvPda rcProg rcfg percProg dex lpPfl destTok mint tokProg mkt
   requireKeyEq (AccountView.dataPtr dex + DexOff.quoteMint) (AccountView.keyPtr mint) LErr.bindMismatch
   checkDestTok destTok tokProg mint (AccountView.keyPtr payee)
 
-/-- Op 5 `ExecRedeem`: after the cooldown, pay `min(reqValue, ⌊sh·min(V,C)/S⌋)` from the LP through the RC (OI lock applies). -/
+/-- Op 5 `ExecRedeem`: after the cooldown, pay `min(reqValue, ⌊sh·min(V',C)/S⌋)` from the LP through the RC, `V' = V` (fresh mark or
+    flat LP) or `V - min(V, IM)` (stale mark, open LP; v5 R27). v5: on the RC's exit lane when the root declared one (cfg.exitLane),
+    so the RC's records / W gate cannot refuse it; else the RC's records gate (a creator-only vault, allowOutside = 0). -/
 def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 15) Err.invalidInstructionData
+  SolanaM.require (n >= 15 && n <= 17) Err.invalidInstructionData
   let holder   ← AccountView.nextCursor cfg
   let owner    ← AccountView.nextCursor holder
   let ltvPda   ← AccountView.nextCursor owner
@@ -1185,6 +1324,11 @@ def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   requireNonDup cfg; requireNonDup holder; requireNonDup owner; requireNonDup ltvPda; requireNonDup rcProg
   requireNonDup rcfg; requireNonDup rcPda; requireNonDup percProg; requireNonDup dex; requireNonDup lpPfl
   requireNonDup destTok; requireNonDup mint; requireNonDup vaultPda; requireNonDup tokProg; requireNonDup mkt
+  -- v5 (RC-LTV-1): up to 2 RC-specific accounts after our own list, forwarded to LpWithdraw
+  let x1 ← if n >= 16 then AccountView.nextCursor mkt else pure mkt
+  let x2 ← if n >= 17 then AccountView.nextCursor x1 else pure mkt
+  if n >= 16 then requireNonDup x1
+  if n >= 17 then requireNonDup x2
   checkOut cfg ltvPda rcProg rcfg percProg dex lpPfl destTok mint tokProg mkt owner progId
   let cData := AccountView.dataPtr cfg
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
@@ -1197,9 +1341,16 @@ def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   let now ← getSlot
   SolanaM.require (now >= (← loadU64 hData ShOff.reqSlot) + (← loadU64 cData CfgOff.cooldown)) LErr.cooldown
   let lpData := AccountView.dataPtr lpPfl
-  let _ ← requirePriced lpData percProg mkt now false
+  let isOpen ← requirePriced lpData percProg mkt now false
   let v ← lpValue lpData
+  -- v5 (r3 R27 + self-attack SA3): on a stale or non-ACTIVE mark with an open LP the exit lands only when the junior covers the
+  -- LP's whole Core IM (`V - min(V, IM) ≥ min(V, C)`, theorem `stale_gate_exact`: the payout then equals the payout after any
+  -- unbooked loss ≤ IM, and nothing moves to the junior). Otherwise the request waits (1126) for a fresh mark or a flat LP
+  -- (anyone may StartWindDown a stale market and ClearDeadLeg the LP's leg there).
+  let stale ← if isOpen then markStale mkt now else pure false
   let c ← getC cData
+  let imNow ← PortfolioHeader.get_totalIm lpData
+  SolanaM.require (!stale || staleValU v imNow >= minU64 v c) LErr.staleHold
   let s ← getS cData
   let nowVal ← mulDiv64 sh (minU64 v c) s
   let reqVal ← loadU64 hData ShOff.reqValue
@@ -1214,16 +1365,19 @@ def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   storeU64 hData ShOff.reqShares 0
   storeU64 hData ShOff.reqValue 0
   let capBefore ← PortfolioHeader.get_capital lpData
-  cpiRcWithdraw rcProg rcfg percProg dex lpPfl rcPda ltvPda destTok mint vaultPda tokProg mkt pay
+  -- v5 (council lean-ltv-r3 veto 1): seniors exit on the RC's exit lane when the root declared one (no records / W gate)
+  let gate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS
+  cpiRcWithdraw rcProg rcfg percProg dex lpPfl rcPda ltvPda destTok mint vaultPda tokProg mkt x1 x2 (n - 15) pay gate
     (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.bump)
   let capAfter ← PortfolioHeader.get_capital lpData
   SolanaM.require (capAfter + pay == capBefore) LErr.ioMismatch
   log64 EVT_REDEEM sh pay claimRed v
 
-/-- Op 6 `WithdrawJunior` (creator): `a ≤ V - min(V,C)`, junior stays `≥ ⌈C·floor⌉` and `≥ minJunior` (or zero); RC OI lock applies. -/
+/-- Op 6 `WithdrawJunior` (creator): `a ≤ V - min(V,C)`, junior stays `≥ ⌈C·floor⌉ + IM` and `≥ minJunior` (or zero); the RC's records
+    gate applies (v5: always gate 0, the W limit stays on the junior). -/
 def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 14 && ix.len >= 16) Err.invalidInstructionData
+  SolanaM.require (n >= 14 && n <= 16 && ix.len >= 16) Err.invalidInstructionData
   let jr       ← AccountView.nextCursor cfg
   let ltvPda   ← AccountView.nextCursor jr
   let rcProg   ← AccountView.nextCursor ltvPda
@@ -1240,6 +1394,10 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   requireNonDup cfg; requireNonDup jr; requireNonDup ltvPda; requireNonDup rcProg; requireNonDup rcfg
   requireNonDup rcPda; requireNonDup percProg; requireNonDup dex; requireNonDup lpPfl; requireNonDup destTok
   requireNonDup mint; requireNonDup vaultPda; requireNonDup tokProg; requireNonDup mkt
+  let x1 ← if n >= 15 then AccountView.nextCursor mkt else pure mkt
+  let x2 ← if n >= 16 then AccountView.nextCursor x1 else pure mkt
+  if n >= 15 then requireNonDup x1
+  if n >= 16 then requireNonDup x2
   checkOut cfg ltvPda rcProg rcfg percProg dex lpPfl destTok mint tokProg mkt jr progId
   let cData := AccountView.dataPtr cfg
   SolanaM.require (← AccountView.isWritable cfg) Err.invalidAccountData
@@ -1254,7 +1412,8 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   let c ← getC cData
   let j := juniorValue v c
   -- v2: floor on the LIVE claim (veto B: no dead-share lock) + the LP's Core IM while it is open (r1 #8; 0 when flat)
-  let fl ← floorNeed (← liveClaim c (← getS cData)) (← loadU64 cData CfgOff.floorBps)
+  let live ← liveClaim c (← getS cData)
+  let fl ← floorNeed live (← loadU64 cData CfgOff.floorBps)
   let need ← checkedAdd64 fl (← PortfolioHeader.get_totalIm lpData)
   SolanaM.require (jrCoverOk j a need) LErr.juniorCover
   let j2 := j - a
@@ -1263,7 +1422,10 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   storeU64 cData CfgOff.juniorNet (if a < net then net - a else 0)
   storeU64 cData CfgOff.cumJuniorPaid (← checkedAdd64 (← loadU64 cData CfgOff.cumJuniorPaid) a)
   let capBefore ← PortfolioHeader.get_capital lpData
-  cpiRcWithdraw rcProg rcfg percProg dex lpPfl rcPda ltvPda destTok mint vaultPda tokProg mkt a
+  -- v5: the junior takes the RC's records gate while any live senior share exists (council r3: "put the W limit on the junior");
+  -- once none is left (S = the dead shares) it protects nobody, so on a lane root the junior exits on the lane too (self-attack SA1b)
+  let jGate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS
+  cpiRcWithdraw rcProg rcfg percProg dex lpPfl rcPda ltvPda destTok mint vaultPda tokProg mkt x1 x2 (n - 14) a jGate
     (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.bump)
   let capAfter ← PortfolioHeader.get_capital lpData
   SolanaM.require (capAfter + a == capBefore) LErr.ioMismatch
@@ -1273,13 +1435,14 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
     (v3) the oracle policy: the one guardian a relay may have and the (up to three) program ids that may own a relay's source
     account (Pyth receiver, Switchboard). Only this program's upgrade authority may write it, so every `LtvRoot` owned by this
     program id is authorised; InitVault requires one.
-    Accounts (7): `0. root (W, S)` fresh 304 B owned by this program, `1. authority (S)`, `2. selfProg`, `3. programData`,
+    Accounts (7): `0. root (W, S)` fresh 312 B owned by this program, `1. authority (S)`, `2. selfProg`, `3. programData`,
     `4. percProg`, `5. rcProg`, `6. feedRelayProg` (all three executable, distinct, not this program).
-    Ix data (168 B): `[7, 0×7, oracleGuardian:32, dialAuth:32, feedOwner0:32, feedOwner1:32, feedOwner2:32]`; guardian and `feedOwner0`
-    nonzero (`dialAuth` zero = every vault's RC must have frozen dials). -/
+    Ix data (176 B): `[7, 0×7, oracleGuardian:32, dialAuth:32, feedOwner0:32, feedOwner1:32, feedOwner2:32, exitLane:u8, 0×7]`; guardian
+    and `feedOwner0` nonzero (`dialAuth` zero = every vault's RC must have frozen dials); v5 `exitLane` ∈ {0, 1}: 1 = the authority
+    declares that `rcProg` implements the RC-LTV-1 exit lane (spec §5.2.1); only then may a vault take outside money. -/
 def handleInitRoot (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
-  SolanaM.require (n >= 7 && ix.len >= 168) Err.invalidInstructionData
+  SolanaM.require (n >= 7 && ix.len >= 176) Err.invalidInstructionData
   let authority ← AccountView.nextCursor root
   let selfProg  ← AccountView.nextCursor authority
   let progData  ← AccountView.nextCursor selfProg
@@ -1306,10 +1469,14 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
   -- v3: oracle policy (guardian + source-owner allowlist), nonzero where required
   SolanaM.require (!(← Core.Kernels.pubkeyIsZero (ix.ptr + 8))) LErr.badParams
   SolanaM.require (!(← Core.Kernels.pubkeyIsZero (ix.ptr + 72))) LErr.badParams
+  -- v5: the upgrade authority declares whether the pinned rcProg implements the RC-LTV-1 exit lane (0 / 1)
+  let lane ← loadU8 ix.ptr 168
+  SolanaM.require (lane <= 1) LErr.badParams
   let slot ← getSlot
   let rt := AccountView.dataPtr root
   zeroWords rt 0 (RootOff.size >>> 3)
-  storeU8 rt RootOff.version 2
+  storeU8 rt RootOff.version 3
+  storeU8 rt RootOff.exitLane lane
   pubkeyCopy (rt + RootOff.oracleGuardian) (ix.ptr + 8)
   pubkeyCopy (rt + RootOff.dialAuth)       (ix.ptr + 40)
   pubkeyCopy (rt + RootOff.feedOwner0)     (ix.ptr + 72)

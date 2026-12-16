@@ -1,0 +1,62 @@
+# LongTailVault v5 evidence (lane lean-ltv-fix3, council lean-ltv-r3), 16 Dec 2026. Logs: e2e/out/run-ltv-h9-*.log, e2e/out/run-ltv-mut-final9-*.log
+# Every log prints the sha256 of each ELF it deploys (Core x6 gate, LTV, RC fixture, stock RC, FeedRelay) and of the test file + clients.
+LTV ELF (CERTIFIED, ci/ltv-elf-hashes.txt): b1d0b2807b615be17076234f27431a05f92e1468fd7473dbefcff2f70e12e58b
+reviewed LTV (r3): 1961ea2ce8db0002f0ee1cac0f7b52047eec1a6b1cd562b714b66070abd1e4cc
+FeedRelay head pin (ci/feedrelay-elf-hashes.txt): 9411878ff1805b7c4b8c7c61a1ba644b0fd95f8842742853576d5c7c70d6e19b
+RC v3 exit-lane TEST fixture (make-rc-exitlane-fixture.sh): 8f5ef2551197cdfccdaac0b2c82f027f4e0328fed1a64d668dcc85a77c425fc3; stock RC v3: 8feb765837c8674b2fe10c4c46a62b84d4f21480565cc0c111b7cab1486c53d1
+findings3 test file sha256: dcbea5b649d8f80662feab170550cb4739b8055653477a933fc90c1f151ee52d
+
+## GREEN x2 (v5 + fixture, LTV_EXIT_LANE=1) and RED (reviewed ELF, root 304 B)
+g1-f1: LTV FINDINGS E2E: 29 ok / 0 failed
+g1-f2: LTV FINDINGS2 E2E: 29 ok / 0 failed
+g1-f3: LTV FINDINGS3 E2E: 40 ok / 0 failed
+g1-main: LTV E2E: 78 ok / 0 failed
+g2-f1: LTV FINDINGS E2E: 29 ok / 0 failed
+g2-f2: LTV FINDINGS2 E2E: 29 ok / 0 failed
+g2-f3: LTV FINDINGS3 E2E: 40 ok / 0 failed
+g2-main: LTV E2E: 78 ok / 0 failed
+red-f3: LTV FINDINGS3 E2E: 20 ok / 19 failed
+
+## Mutants: 41, each rebuilt + certified on the v5 source, each killed by its NAMED row (logs/elf-ltv-variants.log)
+KILLED  LtvSeniorFirst 8f4bdb0a70260489 ltv-e2e.ts by R1 W3c R7
+KILLED  LtvNoCover 4e5cefef61f3ac86 ltv-e2e.ts by S3
+KILLED  LtvNoJrFloor e0d26c8583baac5d ltv-e2e.ts by J3
+KILLED  LtvNoCooldown ba18e7991f7d3b41 ltv-e2e.ts by R4 (then FATAL downstream)
+KILLED  LtvNoFresh 423df041111544de ltv-e2e.ts by W2
+KILLED  LtvNoOutside 992e0e1bc6dd8438 ltv-e2e.ts by O1
+KILLED  LtvNoOwner 8064282f7b86cc0f ltv-e2e.ts by J3
+KILLED  LtvNoImpaired 9674b3add1b82075 ltv-e2e.ts by W5
+KILLED  LtvNoMinJunior 97092922b237b1f8 ltv-e2e.ts by J3
+KILLED  LtvNoWorseOf 229bf6f61de92572 ltv-e2e.ts by R12
+KILLED  LtvNoLpAuthPin bbd5d487407fde93 ltv-e2e.ts by I0
+KILLED  LtvNoRootPin c6b82e3731706702 ltv-findings-e2e.ts by P2 P3
+KILLED  LtvNoUpgradeAuth 1dfc08c0f1423b2e ltv-findings-e2e.ts by P1 (then FATAL downstream)
+KILLED  LtvNoRelayPin 6bebf830bbcff1d6 ltv-findings-e2e.ts by O1 O2
+KILLED  LtvNoPostOracle 6d61e5d840e36b87 ltv-findings-e2e.ts by F1
+KILLED  LtvNoOracleAge f49ad5028033ffe2 ltv-findings-e2e.ts by F3 F4
+KILLED  LtvDeadFloor fbb20272a3f1303e ltv-findings-e2e.ts by B1 B5
+KILLED  LtvNoImCushion 736dc7957d8b8a86 ltv-findings-e2e.ts by I1
+KILLED  LtvNoSrcOwner 369fae76894a9c0b ltv-findings2-e2e.ts by S1
+KILLED  LtvNoGuardian 82b94c72601c9935 ltv-findings2-e2e.ts by S2
+KILLED  LtvNoSrcAge d3a68d5cd5a3ef7c ltv-findings2-e2e.ts by S3
+KILLED  LtvNoSrcConf 004dff703b60c278 ltv-findings2-e2e.ts by S4
+KILLED  LtvNoDialAuth 2a34cc1a69d4d8f0 ltv-findings2-e2e.ts by S5
+KILLED  LtvNoExitLane 21ca05052175ed5d ltv-findings3-e2e.ts by K1
+KILLED  LtvCfgNoLane 7f849f860429bf67 ltv-findings3-e2e.ts by K0d (then FATAL downstream)
+KILLED  LtvOutsideAnyRc 889b505eda3df6e8 ltv-findings3-e2e.ts by K4
+KILLED  LtvJrExitLane 2c87b2def5ece78f ltv-findings3-e2e.ts by K2
+KILLED  LtvJrAlwaysRecords 9c4717cecf94544a ltv-findings3-e2e.ts by K2c
+KILLED  LtvNoStaleGate 4aeec0e26acb91f5 ltv-findings3-e2e.ts by K6 K6b
+KILLED  LtvStaleAlwaysHold 961994430c00f613 ltv-findings2-e2e.ts by E1
+KILLED  LtvDepNoLane b3beac13c33b4260 ltv-findings3-e2e.ts by K4d
+KILLED  LtvNoStatusStale a1deb8defe54ce70 ltv-findings3-e2e.ts by K6b
+KILLED  LtvNoAgeStale 3caa01234391176d ltv-findings3-e2e.ts by K6
+KILLED  LtvRcfgExact 2000b1f45ed8f3a5 ltv-findings3-e2e.ts by K9
+KILLED  LtvNoHdrMin c7c13090ff2c61d3 ltv-findings3-e2e.ts by K9b
+KILLED  LtvNoFwd e1aa64846d8e14c8 ltv-findings3-e2e.ts by K10a
+KILLED  LtvNoExtraCap 67bc1f832bd4a3b8 ltv-findings3-e2e.ts by K10b
+KILLED  LtvJrNoExtraCap b8b00f9531446922 ltv-findings3-e2e.ts by K10d
+KILLED  LtvRootLaneAny be44f177db71319a ltv-findings3-e2e.ts by K0b
+KILLED  LtvRootShortData 1e7bdf395cab85a7 ltv-findings3-e2e.ts by K0c
+KILLED  LtvNoSlot2 cbe5a84fbf26200b ltv-findings3-e2e.ts by K8a
+(LtvNoAgeStale first run: RPC 'fetch failed' before its rows, infra; re-run killed by K6)

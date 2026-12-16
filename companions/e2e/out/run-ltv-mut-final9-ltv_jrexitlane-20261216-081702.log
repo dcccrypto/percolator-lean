@@ -1,0 +1,75 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[08:17:02 +0s] [0] clean state (/Users/khubair/leanmig/companions-ltv5/e2e/out/ltv-mut-final9-ltv_jrexitlane, /Users/khubair/leanmig/keys/ltv-local-mut-final9-ltv_jrexitlane)
+[08:17:03 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[08:17:03 +1s]     risk ELF: 8f5ef2551197cdfccdaac0b2c82f027f4e0328fed1a64d668dcc85a77c425fc3    58616 B (/Users/khubair/leanmig/lanes/lean-ltv-fix3/deps/rc-v3-exitlane-fixture.so)
+[08:17:03 +1s]     ltv ELF: 2c87b2def5ece78fb9658ee419395f78f5ff170f27040bc5592d3b8f56f5e699    52896 B (/Users/khubair/leanmig/companions-ltv5/build/ltv_jrexitlane.so)
+[08:17:03 +1s]     feed-relay ELF: 9411878ff1805b7c4b8c7c61a1ba644b0fd95f8842742853576d5c7c70d6e19b    54160 B (/Users/khubair/leanmig/lanes/lean-ltv-fix3/deps/feedrelay-head-9411878f.so)
+[08:17:03 +1s]     extra ELF rcstock: 8feb765837c8674b2fe10c4c46a62b84d4f21480565cc0c111b7cab1486c53d1 (/Users/khubair/leanmig/lanes/lean-ltv-fix3/deps/rc-v3-stock-8feb7658.so)
+[08:17:03 +1s]     test file: dcbea5b649d8f80662feab170550cb4739b8055653477a933fc90c1f151ee52d (/Users/khubair/leanmig/companions-ltv5/e2e/ltv-findings3-e2e.ts)
+[08:17:03 +1s]     test file: 3573a4e5b66363471bd64ee42b35b37360c0c5814047fab86977478a72a20ffa (/Users/khubair/leanmig/companions-ltv5/client/ltv.ts)
+[08:17:03 +1s]     test file: 1a23354aa70be7243d0f6ba98fdc4d8dd02751fba2d5610825411eb8200fceca (/Users/khubair/leanmig/companions-ltv5/client/ltv-rc3.ts)
+[08:17:03 +1s]     test file: b787833e47925fad0e12dc25bb17951ff69463823d326d048cf50c2984b84c9c (/Users/khubair/leanmig/companions-ltv5/client/feedrelay.ts)
+[08:17:03 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :25600
+[08:17:04 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[08:17:39 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions-ltv5/e2e/out/ltv-mut-final9-ltv_jrexitlane/manifest.json
+[08:17:39 +37s] [3b] (no price driver: the RC e2e creates its own markets; mark stays at initPrice)
+[08:17:39 +37s] [4] deploy OUR LongTailVault companion (and the frozen RiskController v1 it sits on) next to it
+[08:17:42 +40s]     risk program G1p8gR92Ah1r9VxwbVF9N1YJ5pnQtenxhYLUnFGnW2pR: 
+[08:17:44 +42s]     ltv program Cpi9uEHHxPNYSp6aXMGWhhEM4yonv3NWWxqdk2bUrBZM: 
+[08:17:46 +44s]     extra program feedrelay = F3gewcnQQ6dXiBxLxg7X1s3eoAAsr2QbAbGCdAgEHHmb (9411878ff1805b7c…)
+[08:17:48 +46s]     extra program rc2 = Dyw8mj4CPFRiCB9YbKACtNRJFFLRtrg9E2T5hxYcEeQa (8f5ef2551197cdfc…)
+[08:17:50 +48s]     extra program rcstock = J48YUCNsC1fEqLCVBNmjZpXJBzwT9WQho2v976d1sUCT (8feb765837c8674b…)
+[08:17:50 +48s] [5] ltv-findings3-e2e.ts (ltv e2e)
+ltv findings3 e2e: RPC http://127.0.0.1:25600 core 9z6o7Q6ALoCwRgfPN9qFBrWsumC5RppHiiPaiBggW8Mw risk G1p8gR92Ah1r9VxwbVF9N1YJ5pnQtenxhYLUnFGnW2pR (exit lane declared: true) rcstock J48YUCNsC1fEqLCVBNmjZpXJBzwT9WQho2v976d1sUCT ltv Cpi9uEHHxPNYSp6aXMGWhhEM4yonv3NWWxqdk2bUrBZM relay F3gewcnQQ6dXiBxLxg7X1s3eoAAsr2QbAbGCdAgEHHmb
+ok   C0.core-hash: on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)
+     risk ELF on chain sha256 8f5ef2551197cdfccdaac0b2c82f027f4e0328fed1a64d668dcc85a77c425fc3 (58616 B)
+     ltv ELF on chain sha256 2c87b2def5ece78fb9658ee419395f78f5ff170f27040bc5592d3b8f56f5e699 (52896 B)
+     feedrelay ELF on chain sha256 9411878ff1805b7c4b8c7c61a1ba644b0fd95f8842742853576d5c7c70d6e19b (54160 B)
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   K0.root-v5-books-exit-lane: lane root v3 exitLane=true, stock root exitLane=false
+ok   K0b.root-exit-lane-byte-2-refused: InitRoot with exitLane byte 2 (only 0 / 1 are declarations): refused with 1043 (want 1043)
+ok   K0c.root-data-without-the-lane-byte-refused: InitRoot with 168 B of data (the v4 length, no exitLane byte @168): the LTV refused with InvalidInstructionData
+ok   K0d.vault-on-lane-root-books-cfg-exit-lane: cfg version 3, allowOutside 1, exitLane 1 (root exitLane true)
+ok   K1a.hedged-pair-lp-flat-W-eq-N: mallory A buys / B sells 93 units through RC Trade, LP flat: rcL=93000000 rcS=93000000 (W = N(V=3478.51) = 93 units); A LANDED, B LANDED
+ok   K1b.creator-takes-records-headroom-first: creator WithdrawJunior headroom-$1 = 377.51 before bob's exit (records gate, the r3 race): LANDED (informational)
+ok   K1.senior-exit-over-hedged-pair-lands: bob's ExecRedeem of 999.99 with W = N (LP flat), after the creator took the records headroom: LANDED, paid 999.99
+ok   K1c.books-after-lane-exit: C 1100.00 -> 100.00, S 1100000000 -> 100001000, cfg.exitLane 1
+FAIL K2.junior-keeps-the-records-gate: after bob left (carol's $100 still live), W 93 units > N(V 2101.00) = 63: creator WithdrawJunior $1: LANDED (want 1029: the W limit stays on the junior while seniors remain, so the lock fee she earned stays in the LP; C now 100.00)
+ok   K2c.junior-takes-the-lane-once-no-live-senior-is-left: carol exits (LANDED, paid 100.00): S 1000 (dead shares only), W 93 units > N(V 2000.00) = 60: creator WithdrawJunior $1: LANDED, RC log "0x9c, 0xf4240, 0x1, 0xb, 0x0" (want gate 0x1)
+ok   K2b.rc-refuses-opens-not-exits: a new 1-unit RC open while W > N: 1024 (the RC refuses opens; the exit above landed)
+ok   K4.outside-money-refused-without-exit-lane: allowOutside vault on a root whose RC (stock RC v3) has no exit lane: seniors would sit behind the RC's records gate (r3 veto 1): refused with 1125 (want 1125)
+ok   K4b.creator-only-vault-without-exit-lane-lands: allowOutside 0, exitLane 0
+ok   K4c.client-flags-records-gated-senior-exits: assertSeniorExitLane: senior exits of this vault are gated by the RC's records (creator-only vault, no exit lane)
+ok   K4d.legacy-cfg-without-lane-refuses-outside-deposits: dave's $100 DepositSenior into an allowOutside cfg whose exitLane byte is 0 (a pre-v5 cfg): refused with 1125 (want 1125)
+ok   K4e.legacy-cfg-junior-owner-may-still-deposit: the junior owner's own $100 senior deposit into the same cfg: landed
+ok   K7.switchboard-relay-refused-for-outside-vault: the live relay cfg (sourceType 1) rewritten in place to 3 (Switchboard: no feed hash / queue / authority pin): a creator-made feed could price outside money: refused with 1120 (want 1120)
+ok   K7b.client-refuses-switchboard-relay: assertRelayPinned: relay source type 3 is not Pyth V2 (Switchboard and other sources are refused: no per-feed pin)
+ok   K8a.allowlist-slot-2-owner-lands: root allowlist [DEC, DEC2, MockPyth]: the relay source owner sits in slot 2: landed
+ok   K8b.allowlist-slot-1-owner-lands: root allowlist [DEC, MockPyth]: the relay source owner sits in slot 1: landed
+ok   K8c.owner-in-no-slot-refused: root allowlist [DEC, DEC2, DEC3] (all three slots used, none is the source owner): refused with 1120 (want 1120)
+ok   K9.rc-cfg-536-bytes-accepted-by-header: InitVault on an RC cfg of 536 B (the live RC v3 cfg + 72 zero bytes: the RC v8 size): only the RC-LTV-1 header is read: landed
+ok   K9b.rc-cfg-shorter-than-the-header-refused: InitVault on an RC cfg of 199 B (< RC_HDR_MIN 200 = lpAuth@168 + 32): the LTV refused with InvalidAccountData (want: Program <ltv> failed: invalid account data for instruction)
+ok   K5a.setup-lp-open-im-above-junior: LP short 30 units: Core IM 900.00 > junior 618.00 (V 1618.00); exit-lane headroom 718.00; dave wants 800.00
+ok   K5.senior-held-only-by-core-margin-on-live-leg: dave's ExecRedeem 800.00 > Core headroom 718.00 (V - IM): 107 (want 107 = Core insufficientMargin: the LP's own open leg, not RC records; residual R30b)
+ok   K5b.junior-frozen-while-a-senior-is-blocked: creator WithdrawJunior $1 while dave is blocked: 1047 (want 1047; theorem junior_frozen_while_senior_blocked)
+ok   K5c.exit-within-core-headroom-lands: carol's ExecRedeem 199.99 <= headroom 718.00: LANDED, paid 199.99
+ok   K5d.lp-flat-again-the-held-senior-exits: the taker closes (LP flat: LANDED); dave's ExecRedeem: LANDED, paid 800.00
+ok   K6.stale-exit-waits-when-the-junior-is-below-im: oracle age 157 > 40, LP open (IM 900.00 > junior 618.00, V 1618.00, C 1000.00): bob's ExecRedeem 1126 (want 1126); paid 0.00, request kept (199999000 shares), C unchanged: no haircut can move to the junior (self-attack SA3)
+ok   K6c.escape-winddown-cleardeadleg-then-full-exit: StartWindDown by an unrelated fee payer: LANDED (status 1); ClearDeadLeg on the LP leg: LANDED (LP flat true, IM 0.00); bob's ExecRedeem LANDED, paid 199.99 = request 199.99
+ok   K6b.winddown-exit-waits-when-the-junior-is-below-im: market status 0 -> 1 (WINDDOWN), oracle age 1 (fresh), LP open (IM 900.00, V 1618.00, C 1000.00): bob's ExecRedeem 1126 (want 1126), paid 0.00
+ok   K10b.three-rc-extras-refused: ExecRedeem with 3 RC extra accounts (RC-LTV-1 allows at most 2; n = 18 > 17): the LTV refused with InvalidInstructionData (want: Program <ltv> failed: invalid instruction data)
+ok   K10.two-rc-extras-forwarded: ExecRedeem with 2 RC extra accounts: landed
+ok   K10a.rc-received-13-accounts-on-the-lane: RC LpWithdraw log "0x9c, 0x5f5dd18, 0x1, 0xd, 0x0": 13 accounts (11 fixed + 2 forwarded), gate 1
+ok   K10d.junior-three-rc-extras-refused: WithdrawJunior with 3 RC extra accounts (n = 17 > 16): the LTV refused with InvalidInstructionData
+ok   K10c.junior-two-rc-extras-forwarded: WithdrawJunior $1 with 2 RC extra accounts: landed
+FAIL K10e.junior-rc-received-13-accounts-gate-0: RC LpWithdraw log "0x9c, 0xf4240, 0x1, 0xd, 0x0": no records-gate count log
+ok   Z.conservation-end: SPL 64104494000 == V 64104494000 == C+I+R+F+B 64104494000
+
+LTV FINDINGS3 E2E: 38 ok / 2 failed
+[08:20:09 +187s] LTV E2E (mut-final9-ltv_jrexitlane): RED in 187s; evidence /Users/khubair/leanmig/companions-ltv5/e2e/out/ltv-mut-final9-ltv_jrexitlane; log /Users/khubair/leanmig/companions-ltv5/e2e/out/run-ltv-mut-final9-ltv_jrexitlane-20261216-081702.log

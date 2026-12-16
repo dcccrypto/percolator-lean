@@ -19,13 +19,14 @@ import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../work/percolator-c
 import { LEAN_CODE } from "../../work/percolator-cli-local/src/lean/abi.js";
 import { PYTH_FEED_IDS } from "../../work/percolator-cli-local/src/lean/pyth.js";
 import { mockPythBytes, clusterClock, MOCK_PYTH, MOCK_FEED_SIZE } from "../../work/percolator-cli-local/scripts/_r9-liq9-mock.js";
-import * as rc from "../client/risk.js";
-import { RC_CFG_SIZE, deriveRcPda, Dials, RERR } from "../client/risk.js";
+import * as rc from "../client/ltv-rc3.js";
+import { RC_CFG_SIZE, deriveRcPda, Dials, RERR } from "../client/ltv-rc3.js";
 import * as ltv from "../client/ltv.js";
 import { LERR, LTV_CFG_SIZE, SHARE_SIZE, ROOT_SIZE, deriveLtvPda, parseLtvCfg, parseShare, juniorVal, programDataOf, assertRelayPinned, lpExitHeadroom, syncStaleRecords, assertDialAuthority } from "../client/ltv.js";
 import { RELAY_CFG_SIZE, SOURCE_PYTH_V2, initRelay, crank as relayCrank, deriveRelayPda, initRoot, registerSource, derivePushFeed } from "../client/feedrelay.js";
 
 const RPC = process.env.SOLANA_RPC_URL!;
+const LANE = process.env.LTV_EXIT_LANE === "1"; // v5: the root declares the RC exit lane (RC-LTV-1 gate 1)
 const conn = new Connection(RPC, "confirmed");
 const mani = JSON.parse(fs.readFileSync(process.env.V2_MANIFEST!, "utf8"));
 const P = new PublicKey(mani.percolator), DEX = new PublicKey(mani.dex), MINT = new PublicKey(mani.usdc);
@@ -140,7 +141,7 @@ async function main() {
   const ROOT_SZ = process.env.LTV_ROOT_SIZE ? Number(process.env.LTV_ROOT_SIZE) : ROOT_SIZE; // 144 = reviewed v2 ELF, 272 = v3
   const DEC = Keypair.generate().publicKey; // an unrelated allowlist entry: MOCK_PYTH sits at position 1
   const rootIxFor = (root: PublicKey, auth: PublicKey, o: { guardian?: PublicKey; owners?: PublicKey[] } = {}) =>
-    ltv.initRoot(LP_ID, { root, authority: auth, programData: programDataOf(LP_ID), percolator: P, riskProgram: RP, feedRelay: FR, oracleGuardian: o.guardian ?? oracle.publicKey, dialAuth: riskAuth.publicKey, feedOwners: o.owners ?? [DEC, MOCK_PYTH] });
+    ltv.initRoot(LP_ID, { root, authority: auth, programData: programDataOf(LP_ID), percolator: P, riskProgram: RP, feedRelay: FR, oracleGuardian: o.guardian ?? oracle.publicKey, dialAuth: riskAuth.publicKey, feedOwners: o.owners ?? [DEC, MOCK_PYTH], exitLane: LANE });
   { const r = await newAcct(LP_ID, ROOT_SZ);
     await expectFail("P1b.root-zero-guardian-refused", [r.ix, rootIxFor(r.kp.publicKey, funder.publicKey, { guardian: PublicKey.default })], [r.kp], LERR.badParams, "InitRoot with a zero oracle guardian (a relay with any guardian could never be refused)"); }
   { const r = await newAcct(LP_ID, ROOT_SZ);
@@ -150,7 +151,7 @@ async function main() {
   if (!rootOk) await send([rootKp.ix], [rootKp.kp]);
   const ROOT = rootKp.kp.publicKey;
   let rootObj: ltv.LtvRoot | null = null;
-  { let ok = false; try { rootObj = ltv.parseRoot(await acct(ROOT)); ok = rootObj.oracleGuardian.equals(oracle.publicKey) && rootObj.feedOwners.length === 2 && rootObj.feedOwners[1].equals(MOCK_PYTH) && rootObj.version === 2; } catch { ok = false; }
+  { let ok = false; try { rootObj = ltv.parseRoot(await acct(ROOT)); ok = rootObj.oracleGuardian.equals(oracle.publicKey) && rootObj.feedOwners.length === 2 && rootObj.feedOwners[1].equals(MOCK_PYTH) && rootObj.version === ltv.ROOT_VERSION; } catch { ok = false; }
     check("P0c.root-v3-books-oracle-policy", ok, `root (${ROOT_SZ} B) ${ok ? "holds guardian " + oracle.publicKey.toBase58().slice(0, 6) + "… and 2 source owners" : "has no oracle policy (v2 root layout)"}`); }
   // the policy the client knows (independent of the on-chain root bytes, so the client rows do not cascade from P0c)
   const policy: ltv.LtvRoot = { version: 2, percolator: P, riskProgram: RP, feedRelay: FR, authority: funder.publicKey, createdSlot: 0n, oracleGuardian: oracle.publicKey, dialAuth: riskAuth.publicKey, feedOwners: [DEC, MOCK_PYTH] };
@@ -276,18 +277,25 @@ async function main() {
 
   await waitUntil(tReqX > tReqE ? tReqX : tReqE);
   // ----- X rows after the cooldown
-  { const c2 = await code([exec(VX, bobH, bob, bobTok)], [bob]);
+  if (LANE) { const h0 = parseShare(await acct(bobH)); const t0 = await tokBal(bobTok); const c2 = await code([exec(VX, bobH, bob, bobTok)], [bob]); const paid = (await tokBal(bobTok)) - t0;
+    check("X2.lane-senior-exit-over-a-hedged-pair-lands", c2 === "LANDED" && paid === h0.reqValue && h0.reqValue > 900n * U, `exit lane (RC-LTV-1 gate 1): bob's ExecRedeem of $1,000 with W = N (LP flat): ${c2}, paid ${usd(paid)} = request ${usd(h0.reqValue)} (r3 veto 1 closed: the RC records gate does not apply to seniors)`); }
+  else { const c2 = await code([exec(VX, bobH, bob, bobTok)], [bob]);
     check("X2.senior-exit-above-headroom-refused-1029", c2 === String(RERR.oiLock), `bob's ExecRedeem of $1,000 (cooldown elapsed, V ${usd(await vOf(VX))} >= C): ${c2} (want ${RERR.oiLock} = the declared W <= N(C_after) lock; SyncRec cannot clear a live pair)`); }
   { const f = await lpOf(VX); const k = await rcCounters(VX); const w = k.rcL > k.rcS ? k.rcL : k.rcS; const v = f.capital + f.totalLockedMm;
     const hr = lpExitHeadroom(v, w, 30_000n, mkX, rc.nCap);
-    check("X3.headroom-is-the-exact-exit-limit-0", hr > 2n * U, `client lpExitHeadroom: V ${usd(v)}, W ${w / U} units, λ 3, mark ${usd(mkX)} => ${usd(hr)} may leave the LP`);
+    check("X3.headroom-is-the-exact-exit-limit-0", LANE ? hr === 0n : hr > 2n * U, `client lpExitHeadroom: V ${usd(v)}, W ${w / U} units, λ 3, mark ${usd(mkX)} => ${usd(hr)} may leave the LP`);
+    if (LANE) { // bob (VX's only senior) left on the exit lane in X2: no live senior share is left, so the junior takes the lane too
+      const one = await code([jrWd(VX, 1n * U)], [creator]);
+      check("X3a.lane-junior-exits-once-no-live-senior-is-left", hr === 0n && one === "LANDED", `records headroom ${usd(hr)} (W > N); creator WithdrawJunior $1: ${one} (want LANDED: S = dead shares only, gate 1; findings3 K2 keeps 1029 while a senior remains)`);
+    } else {
     const over = await code([jrWd(VX, hr + 1n * U)], [creator]);
     check("X3a.one-dollar-over-headroom-refused-1029", over === String(RERR.oiLock), `creator WithdrawJunior ${usd(hr + 1n * U)} (headroom + $1): ${over} (want ${RERR.oiLock})`);
     const under = await code([jrWd(VX, hr - 1n * U)], [creator]);
-    check("X3b.one-dollar-under-headroom-lands", under === "LANDED", `creator WithdrawJunior ${usd(hr - 1n * U)} (headroom - $1): ${under}`); }
+    check("X3b.one-dollar-under-headroom-lands", under === "LANDED", `creator WithdrawJunior ${usd(hr - 1n * U)} (headroom - $1): ${under}`); } }
   { await send([jrDep(VX, 1500n * U)], [creator]); // the escape: added capital frees one dollar per dollar (mallory must pay ~12% of it again, and post more margin, to re-lock)
     const c4 = await code([exec(VX, bobH, bob, bobTok)], [bob]);
-    check("X4.junior-top-up-frees-the-senior-exit", c4 === "LANDED", `creator +$1,500 junior, bob's ExecRedeem: ${c4} (V ${usd(await vOf(VX))})`); }
+    if (LANE) check("X4.lane-request-already-paid", c4 === String(LERR.noRequest), `exit lane: bob was paid in X2, so ExecRedeem again: ${c4} (want ${LERR.noRequest} noRequest)`);
+    else check("X4.junior-top-up-frees-the-senior-exit", c4 === "LANDED", `creator +$1,500 junior, bob's ExecRedeem: ${c4} (V ${usd(await vOf(VX))})`); }
   // ----- E1
   { const h0 = parseShare(await acct(carolH)); const t0 = await tokBal(carolTok); const mE = parseMarket(await acct(ME.market));
     const age = BigInt(await slotNow()) - BigInt(mE.lastOracleSlot);

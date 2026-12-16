@@ -9,7 +9,7 @@
 # Own port (default 19699), own output dir (out/ltv-<label>) and own keys dir; never touches the M1 lane or other lanes' state.
 set -uo pipefail
 export REAL_HOME=$HOME
-C=$REAL_HOME/leanmig/companions; LABEL=${1:-final}
+C=${C:-$REAL_HOME/leanmig/companions}; LABEL=${1:-final}
 export RPC_PORT=${RPC_PORT:-19699} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 source $REAL_HOME/leanmig/e2e/env.sh
@@ -40,6 +40,8 @@ node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $REAL_HOME/leanmig/src/pe
 say "    risk ELF: $(shasum -a 256 $RISK_SO | cut -c1-64) $(wc -c < $RISK_SO) B ($RISK_SO)"
 say "    ltv ELF: $(shasum -a 256 $LTV_SO | cut -c1-64) $(wc -c < $LTV_SO) B ($LTV_SO)"
 say "    feed-relay ELF: $(shasum -a 256 $FEED_RELAY_SO | cut -c1-64) $(wc -c < $FEED_RELAY_SO) B ($FEED_RELAY_SO)"
+for x in ${EXTRA_PROGRAMS:-}; do say "    extra ELF ${x%%=*}: $(shasum -a 256 ${x#*=} | cut -c1-64) (${x#*=})"; done
+for f in $C/e2e/${TEST:-ltv-e2e.ts} $C/client/ltv.ts $C/client/ltv-rc3.ts $C/client/feedrelay.js $C/client/feedrelay.ts; do [ -f $f ] && say "    test file: $(shasum -a 256 $f | cut -c1-64) ($f)"; done
 
 say "[2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :$RPC_PORT"
 ( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio --tpu-quic-port 0 -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json -f 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC > $OUT/surfpool.log 2>&1 ) &

@@ -4,15 +4,20 @@
  * Account orders / data layouts mirror the op table in the Lean file header and `CfgOff` / `ShOff`.
  */
 import { PublicKey, TransactionInstruction, AccountMeta } from "@solana/web3.js";
-import { syncRec, parseRiskCfg } from "./risk.js";
+import { syncRec, parseRiskCfg } from "./ltv-rc3.js";
 
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
 const u64 = (b: Buffer, o: number, v: bigint) => b.writeBigUInt64LE(v, o);
 
 export const LTV_CFG_SIZE = 320;
-export const ROOT_SIZE = 304; // v3 (council lean-ltv-r2 #1/#4): + oracle guardian, RC dial authority and the source-owner allowlist
-export const ROOT_VERSION = 2;
+export const ROOT_SIZE = 312; // v5 (council lean-ltv-r3): + exitLane byte @304 (v3: 304 B, + oracle guardian, RC dial authority, source-owner allowlist)
+export const ROOT_VERSION = 3;
+export const CFG_VERSION = 3; // v5: cfg.exitLane @7
+/** v5 (RC-LTV-1): LpWithdraw gate byte. */
+export const GATE_RECORDS = 0, GATE_EXIT_LANE = 1;
+/** v5 (RC-LTV-1 header): the rcfg fields the LTV reads end at byte 200. */
+export const RC_HDR_MIN = 200;
 export const MAX_RELAY_ALPHA = 5000n;
 export const SHARE_SIZE = 128;
 export const LTV_SEED = Buffer.from("pltv");
@@ -24,6 +29,9 @@ export const LERR = {
   minJunior: 1054, badToken: 1055, zeroShares: 1056, genesis: 1057, badOracle: 1058, notAuthorized: 1059,
   /** v3: relay source owner not on the root's allowlist / source type; relay guardian != root guardian; source age / confidence terms. */
   badSource: 1120, badGuardian: 1121, badTerms: 1122, badDialAuth: 1123, badRelayVer: 1124,
+  /** v5: allowOutside = 1 on a root whose pinned RC has no exit lane. */
+  noExitLane: 1125,
+  staleHold: 1126,
 } as const;
 export const CANON_MAX_AGE_SECS = 60n, CANON_MAX_AGE_SLOTS = 150n, CANON_MAX_CONF_BPS = 200n;
 
@@ -75,18 +83,25 @@ export function cancelRedeem(program: PublicKey, a: { cfg: PublicKey; holder: Pu
 
 export interface OutAccts extends CoreAccts { cfg: PublicKey; ltvPda: PublicKey; riskProgram: PublicKey; riskCfg: PublicKey; rcPda: PublicKey; market: PublicKey; destTok: PublicKey }
 
-export function execRedeem(program: PublicKey, a: OutAccts & { holder: PublicKey; owner: PublicKey }) {
+/**
+ * v5 (RC-LTV-1): `rcExtras` = the RC's own LpWithdraw accounts after its 11 fixed ones (RC v8: rxL, rxS; RC v2/v3: none), at most 2; the
+ * LTV forwards them verbatim (never as signers). Seniors exit on the RC's exit lane when the vault's cfg says so (`cfg.exitLane`).
+ */
+export function execRedeem(program: PublicKey, a: OutAccts & { holder: PublicKey; owner: PublicKey; rcExtras?: AccountMeta[] }) {
+  if ((a.rcExtras?.length ?? 0) > 2) throw new Error("ExecRedeem: at most 2 RC extra accounts");
   return new TransactionInstruction({ programId: program, data: Buffer.from([5]), keys: [
     w(a.cfg), w(a.holder), r(a.owner, true), r(a.ltvPda), r(a.riskProgram), r(a.riskCfg), r(a.rcPda), r(a.percolator), w(a.dex), w(a.lpPortfolio),
-    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
+    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market), ...(a.rcExtras ?? []),
   ] });
 }
 
-export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: PublicKey; amount: bigint }) {
+/** v5: the junior always takes the RC's records gate (gate 0). `rcExtras` as for `execRedeem`. */
+export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: PublicKey; amount: bigint; rcExtras?: AccountMeta[] }) {
+  if ((a.rcExtras?.length ?? 0) > 2) throw new Error("WithdrawJunior: at most 2 RC extra accounts");
   const d = Buffer.alloc(16); d.writeUInt8(6, 0); u64(d, 8, a.amount);
   return new TransactionInstruction({ programId: program, data: d, keys: [
     w(a.cfg), r(a.juniorOwner, true), r(a.ltvPda), r(a.riskProgram), r(a.riskCfg), r(a.rcPda), r(a.percolator), w(a.dex), w(a.lpPortfolio),
-    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
+    w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market), ...(a.rcExtras ?? []),
   ] });
 }
 
@@ -97,10 +112,13 @@ export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: 
  * `feedOwners` (1..3) are the programs allowed to own a relay's source account (Pyth receiver, Switchboard).
  */
 export function initRoot(program: PublicKey, a: { root: PublicKey; authority: PublicKey; programData: PublicKey; percolator: PublicKey; riskProgram: PublicKey; feedRelay: PublicKey;
-  oracleGuardian: PublicKey; dialAuth: PublicKey; feedOwners: PublicKey[] }) {
+  oracleGuardian: PublicKey; dialAuth: PublicKey; feedOwners: PublicKey[];
+  /** v5: the authority declares that `riskProgram` implements the RC-LTV-1 exit lane (spec §5.2.1). Only set it for an RC that does. Raw byte for tests: `exitLaneByte`. */
+  exitLane?: boolean; exitLaneByte?: number }) {
   if (a.feedOwners.length < 1 || a.feedOwners.length > 3) throw new Error("InitRoot: 1..3 feed owners");
-  const d = Buffer.alloc(168); d.writeUInt8(7, 0); a.oracleGuardian.toBuffer().copy(d, 8); a.dialAuth.toBuffer().copy(d, 40);
+  const d = Buffer.alloc(176); d.writeUInt8(7, 0); a.oracleGuardian.toBuffer().copy(d, 8); a.dialAuth.toBuffer().copy(d, 40);
   a.feedOwners.forEach((k, i) => k.toBuffer().copy(d, 72 + 32 * i));
+  d.writeUInt8(a.exitLaneByte ?? (a.exitLane ? 1 : 0), 168);
   return new TransactionInstruction({ programId: program, data: d, keys: [
     w(a.root, true), r(a.authority, true), r(program), r(a.programData), r(a.percolator), r(a.riskProgram), r(a.feedRelay),
   ] });
@@ -110,24 +128,24 @@ export function programDataOf(program: PublicKey): PublicKey {
   return PublicKey.findProgramAddressSync([program.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"))[0];
 }
 export interface LtvRoot { version: number; percolator: PublicKey; riskProgram: PublicKey; feedRelay: PublicKey; authority: PublicKey; createdSlot: bigint;
-  oracleGuardian: PublicKey; dialAuth: PublicKey; feedOwners: PublicKey[] }
+  oracleGuardian: PublicKey; dialAuth: PublicKey; feedOwners: PublicKey[]; exitLane?: boolean }
 export function parseRoot(b: Buffer): LtvRoot {
-  if (b.length !== ROOT_SIZE || b.readUInt32LE(0) !== 0x52544c50) throw new Error("not an LtvRoot (v3: 304 B)");
+  if (b.length !== ROOT_SIZE || b.readUInt32LE(0) !== 0x52544c50) throw new Error("not an LtvRoot (v5: 312 B)");
   const pk = (o: number) => new PublicKey(b.subarray(o, o + 32));
   const owners = [208, 240, 272].map(pk).filter((k) => !k.equals(PublicKey.default));
   return { version: b.readUInt8(4), percolator: pk(8), riskProgram: pk(40), feedRelay: pk(72), authority: pk(104), createdSlot: b.readBigUInt64LE(136),
-    oracleGuardian: pk(144), dialAuth: pk(176), feedOwners: owners };
+    oracleGuardian: pk(144), dialAuth: pk(176), feedOwners: owners, exitLane: b.readUInt8(304) === 1 };
 }
 
 export interface LtvCfg {
-  bump: number; allowOutside: number; version: number; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey;
+  bump: number; allowOutside: number; version: number; /** v5: 1 = seniors exit on the RC's exit lane */ exitLane: number; percolator: PublicKey; dex: PublicKey; market: PublicKey; lpPortfolio: PublicKey;
   riskProgram: PublicKey; riskCfg: PublicKey; juniorOwner: PublicKey; marketId: bigint; cooldown: bigint; floorBps: bigint; minJunior: bigint;
   seniorClaim: bigint; shares: bigint; juniorNet: bigint; cumSeniorPaid: bigint; cumJuniorPaid: bigint;
 }
 export function parseLtvCfg(b: Buffer): LtvCfg {
   if (b.length !== LTV_CFG_SIZE || b.readUInt32LE(0) !== 0x56544c50) throw new Error("not an LtvCfg");
   const pk = (o: number) => new PublicKey(b.subarray(o, o + 32)); const q = (o: number) => b.readBigUInt64LE(o);
-  return { bump: b.readUInt8(4), allowOutside: b.readUInt8(5), version: b.readUInt8(6), percolator: pk(8), dex: pk(40), market: pk(72), lpPortfolio: pk(104),
+  return { bump: b.readUInt8(4), allowOutside: b.readUInt8(5), version: b.readUInt8(6), exitLane: b.readUInt8(7), percolator: pk(8), dex: pk(40), market: pk(72), lpPortfolio: pk(104),
     riskProgram: pk(136), riskCfg: pk(168), juniorOwner: pk(200), marketId: q(232), cooldown: q(240), floorBps: q(248), minJunior: q(256),
     seniorClaim: q(264), shares: q(272), juniorNet: q(280), cumSeniorPaid: q(304), cumJuniorPaid: q(312) };
 }
@@ -177,16 +195,39 @@ export function assertMarketOnRelay(marketData: Buffer, feedRelay: PublicKey, re
  */
 export function assertRelayPinned(relay: Buffer, root: LtvRoot) {
   const pk = (o: number) => new PublicKey(relay.subarray(o, o + 32));
-  const owner = pk(104), guardian = pk(168), sType = relay.readUInt8(5);
+  const owner = pk(104), guardian = pk(168), sType = relay.readUInt8(5), ver = relay.readUInt8(4);
+  // v5 (council lean-ltv-r3 veto 2, client side of LTV v4): the relay's current cfg version and a Pyth source ONLY (Switchboard has no feed pin)
+  if (ver !== 3) throw new Error(`relay cfg version ${ver} is not the current FeedRelay version 3`);
+  if (sType !== 1) throw new Error(`relay source type ${sType} is not Pyth V2 (Switchboard and other sources are refused: no per-feed pin)`);
   if (!root.feedOwners.some((k) => k.equals(owner))) throw new Error(`relay source owner ${owner.toBase58()} is not on the root's allowlist`);
-  if (sType !== 1 && sType !== 3) throw new Error(`relay source type ${sType} is not Pyth V2 / Switchboard`);
   if (!guardian.equals(root.oracleGuardian)) throw new Error(`relay guardian ${guardian.toBase58()} is not the root's oracle guardian`);
   const age = relay.readBigUInt64LE(200), conf = relay.readBigUInt64LE(208);
-  if (age < 1n || age > (sType === 1 ? CANON_MAX_AGE_SECS : CANON_MAX_AGE_SLOTS)) throw new Error(`relay maxSourceAge ${age} outside canonical bounds`);
+  if (age < 1n || age > CANON_MAX_AGE_SECS) throw new Error(`relay maxSourceAge ${age} outside canonical bounds`);
   if (conf > CANON_MAX_CONF_BPS) throw new Error(`relay maxConfBps ${conf} > ${CANON_MAX_CONF_BPS}`);
 }
 
-// ---- r2 #2 (named residual R26) / #4: exits under the RiskController's W lock -------------------------------------------------------
+// ---- v5 (council lean-ltv-r3 veto 1): the exit lane --------------------------------------------------------------------------------
+/**
+ * What a senior exit on the RC's EXIT LANE can take right now: Core Op 7's own rule only (`amount <= capital`,
+ * `capital - amount + lockedMm >= totalIm`). Records, W and hedged pairs do not enter. A flat LP pays up to its capital. Pure; the chain decides.
+ */
+export function exitLaneHeadroom(lp: { capital: bigint; totalLockedMm: bigint; totalIm: bigint }): bigint {
+  const byIm = lp.capital + lp.totalLockedMm > lp.totalIm ? lp.capital + lp.totalLockedMm - lp.totalIm : 0n;
+  return byIm < lp.capital ? byIm : lp.capital;
+}
+/** v5: a vault takes outside money only with an exit lane (InitVault refuses otherwise, 1125); an app shows this before a senior deposit. */
+export function assertSeniorExitLane(c: LtvCfg) {
+  if (c.allowOutside === 1 && c.exitLane !== 1) throw new Error("vault takes outside money without an RC exit lane (refused on chain since LTV v5)");
+  if (c.exitLane !== 1) throw new Error("senior exits of this vault are gated by the RC's records (creator-only vault, no exit lane)");
+}
+/** v5: V - min(V, totalIm), the value the stale gate compares against min(V, C) (spec R27). */
+export const staleVal = (v: bigint, im: bigint) => v - (v < im ? v : im);
+/** v5 (self-attack SA3): on a stale / non-ACTIVE mark with an open LP, ExecRedeem lands only when `V - min(V, IM) >= min(V, C)`
+ *  (the junior covers the LP's whole IM); otherwise it is refused 1126 and the request waits for a fresh mark or a flat LP
+ *  (anyone may StartWindDown the stale market, then ClearDeadLeg the LP's leg). `stale` = oracle age > maxStaleness or status != 0. */
+export const staleExitAllowed = (stale: boolean, v: bigint, im: bigint, c: bigint) => !stale || staleVal(v, im) >= (v < c ? v : c);
+
+// ---- r2 #2 (named residual R26, closed by the v5 exit lane for seniors; still the junior's gate) / #4 -------------------------------
 /**
  * Largest amount (atoms) a WithdrawJunior / ExecRedeem may take out of the LP while the RC's worst-case exposure is `w` (units): the RC
  * refuses an LpWithdraw (1029) when W > N(C_after), N(c) = c * lambda * 100 / price (client/risk.ts `nCap`, capped as on chain).

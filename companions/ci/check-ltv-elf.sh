@@ -1,8 +1,9 @@
 #!/bin/bash
 # CI (council lean-ltv-r2 #3, Clerk-Skeptic): rebuild + certify the LongTailVault ELF with the pinned recipe (build-ltv.sh,
 # lean-svm --certify) and compare its sha256 with ci/ltv-elf-hashes.txt (the ELF the e2e evidence was produced with), so the
-# LTV e2e counts are tied to a reproducible binary. The RC (a70153fc) and FeedRelay (8eb83fd0) ELFs the LTV e2e runs on are
-# pinned the same way by their own lanes' hash files (ci/elf-hashes.txt / the e2e prints every hash it deploys).
+# LTV e2e counts are tied to a reproducible binary. v5 (lane lean-ltv-fix3): the LTV e2e runs on the head FeedRelay (1269e52b,
+# ci/feedrelay-elf-hashes.txt), the RC v3 exit-lane TEST fixture (make-rc-exitlane-fixture.sh, 8f5ef255) and stock RC v3 (8feb7658);
+# the e2e prints the sha256 of every ELF it deploys and of the test file it runs.
 set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
 if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-d8dee78 ]; then export PIN_DIR=$(cd ../src/percolator-lean-d8dee78 && pwd); fi

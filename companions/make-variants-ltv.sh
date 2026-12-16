@@ -28,6 +28,25 @@
 # v4 (lane lean-feedrelay-fix6, council lean-feedrelay-r6 #5), killed by ci/check-ltv-relay-native.lean and ci/check-identity-rule.lean:
 #  LtvNoRelayVer       = checkRelayOracle accepts any relay cfg version                         -> native V2 / V4 cases, term check
 #  LtvRelaySwitchboard = checkRelayOracle accepts a Switchboard relay again (the v3 set)        -> native SB case, term check
+# v5 (lane lean-ltv-fix3, council lean-ltv-r3), run with TEST=ltv-findings3-e2e.ts, fixture RC (make-rc-exitlane-fixture.sh), LTV_EXIT_LANE=1:
+#  LtvNoExitLane     = seniors take the records gate (gate 0) even on a lane root              -> K1 refused 1029 (RED)
+#  LtvCfgNoLane      = InitVault books cfg.exitLane = 0 whatever the root says                  -> K1 refused 1029, K1c books (RED)
+#  LtvOutsideAnyRc   = allowOutside accepted on a root without the exit lane (no 1125)          -> K4 lands (RED)
+#  LtvJrExitLane     = the junior always takes the exit lane (gate 1)                           -> K2 lands, K10e gate 1 (RED)
+#  LtvJrAlwaysRecords = the junior never takes the lane (no live senior left)                   -> K2c refused 1029 (RED)
+#  LtvNoStaleGate    = stale / non-ACTIVE exits land with the junior below IM (first mover)     -> K6 / K6b land (RED)
+#  LtvStaleAlwaysHold = every stale exit waits, also when the junior covers IM                  -> findings2 E1 refused (RED)
+#  LtvDepNoLane      = a legacy cfg (exitLane 0, allowOutside 1) takes outside deposits          -> K4d lands (RED)
+#  LtvNoStatusStale  = markStale ignores the market status (age only)                           -> K6b lands (RED)
+#  LtvNoAgeStale     = markStale ignores the oracle age (status only)                           -> K6 lands (RED)
+#  LtvRcfgExact      = InitVault requires the RC v3 cfg size (464 B) again                       -> K9 refused (RED)
+#  LtvNoHdrMin       = no RC cfg length check (header read past a short account)                -> K9b wrong error (RED)
+#  LtvNoFwd          = the RC extras are not forwarded (always 11 accounts)                     -> K10a / K10e count 11 (RED)
+#  LtvNoExtraCap     = ExecRedeem accepts any account count >= 15                                -> K10b lands (RED)
+#  LtvJrNoExtraCap   = WithdrawJunior accepts any account count >= 14                            -> K10d lands (RED)
+#  LtvRootLaneAny    = InitRoot accepts any exitLane byte                                       -> K0b lands (RED)
+#  LtvRootShortData  = InitRoot accepts the 168 B v4 data (lane byte read past the data)        -> K0c (RED)
+#  LtvNoSlot2        = the relay source owner is matched against allowlist slots 0 / 1 only     -> K8a refused 1120 (RED)
 # Usage: ./make-variants-ltv.sh   (builds build/ltv_<variant>.so, logs/elf-ltv-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 mkdir -p Companions/Variants build logs
@@ -56,7 +75,7 @@ variant('LtvNoUpgradeAuth', [("  requireUpgradeAuthority selfProg progData autho
 variant('LtvNoRelayPin', [("  checkRelayOracle rt relay mkt mData\n","  -- (mutant: any oracle)\n")])
 variant('LtvNoPostOracle', [("  Core.Kernels.checkAllLegsFreshLoop lpData ctx now 0 true\n","  Core.Kernels.checkAllLegsFreshLoop lpData 0 now 0 false -- (mutant: v1 freshness)\n")])
 variant('LtvNoOracleAge', [("  if needOracle && isOpen then\n","  if needOracle && isOpen && false then\n")])
-variant('LtvDeadFloor', [("  let fl ← floorNeed (← liveClaim c (← getS cData)) (← loadU64 cData CfgOff.floorBps)\n","  let fl ← floorNeed c (← loadU64 cData CfgOff.floorBps) -- (mutant: v1 floor incl. dead claim)\n")])
+variant('LtvDeadFloor', [("  let fl ← floorNeed live (← loadU64 cData CfgOff.floorBps)\n","  let fl ← floorNeed c (← loadU64 cData CfgOff.floorBps) -- (mutant: v1 floor incl. dead claim)\n")])
 variant('LtvNoImCushion', [("  let need ← checkedAdd64 fl (← PortfolioHeader.get_totalIm lpData)\n","  let need := fl -- (mutant: no IM cushion)\n")])
 variant('LtvNoSrcOwner', [("  SolanaM.require (ok0 || ok1 || ok2) LErr.badSource\n","  let _ := ok0 || ok1 || ok2 -- (mutant: source owner not on the allowlist is accepted)\n")])
 variant('LtvNoGuardian', [("  requireKeyEq (rData + FeedRelay.CfgOff.guardian) (rt + RootOff.oracleGuardian) LErr.badGuardian\n","  -- (mutant: any relay guardian)\n")])
@@ -65,10 +84,29 @@ variant('LtvNoRelayVer', [("  SolanaM.require ((← loadU8 rData FeedRelay.CfgOf
 variant('LtvRelaySwitchboard', [("  SolanaM.require (FeedRelay.relayAcceptsType sType) LErr.badSource\n","  SolanaM.require (sType == OracleAdapter.FEED_PYTH_V2 || sType == OracleAdapter.FEED_SWITCHBOARD) LErr.badSource -- (mutant: the v3 set)\n")])
 variant('LtvNoSrcConf', [("  SolanaM.require ((← loadU64 rData FeedRelay.CfgOff.maxConfBps) <= CANON_MAX_CONF_BPS) LErr.badTerms\n","  -- (mutant: any source confidence)\n")])
 variant('LtvNoDialAuth', [("  requireKeyEq (rData + 136) (rt + RootOff.dialAuth)       LErr.badDialAuth\n","  -- (mutant: any RC dial authority)\n")])
+# ---- v5 (r3)
+variant('LtvNoExitLane', [("  let gate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS\n","  let gate : UInt8 := GATE_RECORDS -- (mutant: seniors on the records gate)\n")])
+variant('LtvCfgNoLane', [("  storeU8  cData CfgOff.exitLane lane\n","  storeU8  cData CfgOff.exitLane 0 -- (mutant: lane never booked)\n")])
+variant('LtvOutsideAnyRc', [("  SolanaM.require (allow == 0 || lane == 1) LErr.noExitLane\n","  -- (mutant: outside money without an exit lane)\n")])
+variant('LtvJrExitLane', [("  let jGate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n","  let jGate : UInt8 := GATE_EXIT_LANE -- (mutant: junior always on the lane)\n")])
+variant('LtvJrAlwaysRecords', [("  let jGate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n","  let jGate : UInt8 := GATE_RECORDS -- (mutant: junior never on the lane)\n")])
+variant('LtvNoStaleGate', [("  SolanaM.require (!stale || staleValU v imNow >= minU64 v c) LErr.staleHold\n","  let _ := (stale, imNow) -- (mutant: no stale gate)\n")])
+variant('LtvStaleAlwaysHold', [("  SolanaM.require (!stale || staleValU v imNow >= minU64 v c) LErr.staleHold\n","  SolanaM.require (!stale) LErr.staleHold -- (mutant: every stale exit waits)\n  let _ := imNow\n")])
+variant('LtvDepNoLane', [("  SolanaM.require (isJr || (← loadU8 cData CfgOff.exitLane) == 1) LErr.noExitLane\n","  -- (mutant: legacy cfgs take outside money)\n")])
+variant('LtvNoStatusStale', [("  return age > maxStale || st != STATUS_ACTIVE\n","  let _ := st\n  return age > maxStale -- (mutant: status ignored)\n")])
+variant('LtvNoAgeStale', [("  return age > maxStale || st != STATUS_ACTIVE\n","  let _ := (age, maxStale)\n  return st != STATUS_ACTIVE -- (mutant: age ignored)\n")])
+variant('LtvRcfgExact', [("  SolanaM.require ((← AccountView.dataLen rcfg) >= RC_HDR_MIN) Err.invalidAccountData\n","  SolanaM.require ((← AccountView.dataLen rcfg) == 464) Err.invalidAccountData -- (mutant: v4 exact size)\n")])
+variant('LtvNoHdrMin', [("  SolanaM.require ((← AccountView.dataLen rcfg) >= RC_HDR_MIN) Err.invalidAccountData\n","  -- (mutant: no RC cfg length check)\n")])
+variant('LtvNoFwd', [("  let rc ← if nx >= 2 then do\n","  let rc ← if nx >= 99 then do\n"),("    else if nx >= 1 then do\n      writeInstruction buf (AccountView.keyPtr rcProg) metas 12","    else if nx >= 99 then do\n      writeInstruction buf (AccountView.keyPtr rcProg) metas 12")])
+variant('LtvNoExtraCap', [("  SolanaM.require (n >= 15 && n <= 17) Err.invalidInstructionData\n","  SolanaM.require (n >= 15) Err.invalidInstructionData -- (mutant: any extras)\n")])
+variant('LtvJrNoExtraCap', [("  SolanaM.require (n >= 14 && n <= 16 && ix.len >= 16) Err.invalidInstructionData\n","  SolanaM.require (n >= 14 && ix.len >= 16) Err.invalidInstructionData -- (mutant: any extras)\n")])
+variant('LtvRootLaneAny', [("  SolanaM.require (lane <= 1) LErr.badParams\n","  -- (mutant: any exitLane byte)\n")])
+variant('LtvRootShortData', [("  SolanaM.require (n >= 7 && ix.len >= 176) Err.invalidInstructionData\n","  SolanaM.require (n >= 7 && ix.len >= 168) Err.invalidInstructionData -- (mutant: v4 length)\n")])
+variant('LtvNoSlot2', [("  SolanaM.require (ok0 || ok1 || ok2) LErr.badSource\n","  SolanaM.require (ok0 || ok1) LErr.badSource -- (mutant: slot 2 ignored)\n  let _ := ok2\n")])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0   # GEN_ONLY=1: write Companions/Variants/Ltv*.lean only (no ELF builds)
 if [ -z "${ONLY:-}" ]; then : > logs/elf-ltv-variants.log; fi
-for v in ${ONLY:-LtvSeniorFirst LtvNoCover LtvNoJrFloor LtvNoCooldown LtvNoFresh LtvNoOutside LtvNoOwner LtvNoImpaired LtvNoMinJunior LtvNoWorseOf LtvNoLpAuthPin LtvNoRootPin LtvNoUpgradeAuth LtvNoRelayPin LtvNoPostOracle LtvNoOracleAge LtvDeadFloor LtvNoImCushion LtvNoSrcOwner LtvNoGuardian LtvNoSrcAge LtvNoSrcConf LtvNoDialAuth}; do
+for v in ${ONLY:-LtvSeniorFirst LtvNoCover LtvNoJrFloor LtvNoCooldown LtvNoFresh LtvNoOutside LtvNoOwner LtvNoImpaired LtvNoMinJunior LtvNoWorseOf LtvNoLpAuthPin LtvNoRootPin LtvNoUpgradeAuth LtvNoRelayPin LtvNoPostOracle LtvNoOracleAge LtvDeadFloor LtvNoImCushion LtvNoSrcOwner LtvNoGuardian LtvNoSrcAge LtvNoSrcConf LtvNoDialAuth LtvNoExitLane LtvCfgNoLane LtvOutsideAnyRc LtvJrExitLane LtvNoStaleGate LtvStaleAlwaysHold LtvDepNoLane LtvJrAlwaysRecords LtvNoStatusStale LtvNoAgeStale LtvRcfgExact LtvNoHdrMin LtvNoFwd LtvNoExtraCap LtvJrNoExtraCap LtvRootLaneAny LtvRootShortData LtvNoSlot2}; do
   n=ltv_$(echo ${v#Ltv} | tr A-Z a-z)
   ./build-ltv.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-ltv-variants.log
 done
