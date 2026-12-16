@@ -23,10 +23,12 @@ export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;
 export const minFundDtOk = (minFundDt: bigint, maxStaleness: bigint): boolean => minFundDt >= 1n && minFundDt <= maxStaleness / 2n;
 /** Fix round 4 (council r4 #2): a crank at dt = 1 (Core halves the price-move budget to `maxMove >>> 1`) is held unless Core's per-update cap pays
  *  all its new whole funding units, and (round 7, council r7 #4) whenever its source is at least one HALF-clamp room away: it lands one slot
- *  later with the full clamp, so an every-slot keeper is never slower than a cadence-2 Core keeper (odd maxMove). At rate = cap the hold is the steady state:
+ *  later with the full clamp (odd maxMove; the bound it gives is Lean `trk_gate_run_bound`, see `pricePlan`). At rate = cap the hold is the steady state:
  *  (round 5: most every-slot attempts were refused at rate = cap; round 6 ends a hold as soon as the source is one reserved step away).
  *  Fix round 5 (council r5 #1): the price step leaves room for the funding (the relay pulls the target back by `min(pCap, owedWhole)` atoms), so the
- *  landing crank pays what Core's cap allows instead of being starved by a full-clamp price step. */
+ *  landing crank pays what Core's cap allows instead of being starved by a full-clamp price step. Fix round 8 (council r8 #2): that reserve is cut
+ *  so the mark ends at most the lag budget `min(5 bp, clamp / 2)` behind the source, and is 0 once the source is further than the clamp + that
+ *  budget (the price then takes Core's whole budget, as Core alone; the units carry up to `capHold`, the rest is dropped): `pricePlan`. */
 /** Crank hold window (fix round 3, `holdDtOf`): a crank whose new whole funding units Core's per-update cap cannot pay is held
  *  until `maxStaleness - max(1, maxStaleness / 8)` slots after the last oracle update; a keeper should retry it a slot later.
  *  The last `max(1, maxStaleness / 8) + 1` slots before Core's Op 14 wind-down are never refused (heartbeat window). The launcher's relay
@@ -48,6 +50,22 @@ export const fundingGapSlots = (oldP: bigint, maxFundE6: bigint): bigint => {
  *  is held before `holdSlots` if Core can pay a unit by then (`gate_noop_refused`); a market that owes nothing (empty, funding off) or that Core
  *  cannot pay within `holdSlots` keeps the `minFundDt` rule. */
 export const HOLD_UNITS = 256n;
+/** Fix round 8 (council r8 #2, #4): the hold distance and lag budget, in bp of the mark (Lean `HOLD_DIST_BPS`). */
+export const HOLD_DIST_BPS = 5n;
+/** Lean `reserveOfU`: the funding reserve before the round-8 cut, min(pCap, owedWhole, maxAllowed / 2). */
+export const reserveOf = (pCap: bigint, owedWhole: bigint, maxAllowed: bigint): bigint => { const r = pCap < owedWhole ? pCap : owedWhole, h = maxAllowed / 2n; return r < h ? r : h; };
+/** Fix round 8, Lean `pricePlanU` (non-empty market): one crank's price plan at source distance `dist` from the mark `oldP`, Core's budget
+ *  `maxAllowed` (halved at dt = 1), Core's cap `pCap` and the owed whole units. `holdCap = ceil(oldP * 5 bp)`, lag budget `lc = min(holdCap, maxAllowed / 2)`;
+ *  `reserve` = 0 beyond `maxAllowed + lc`, else min(reserveOf, maxAllowed + lc - dist), so the mark ends at most `lc` behind (or `dist - maxAllowed`
+ *  beyond); `step` = min(dist, maxAllowed - reserve); `trackLim` = dist >= the hold threshold (halved: the reserved room; else min(holdCap, room)).
+ *  A tracking-limited crank is never held at dt >= 2, so (Lean `trk_gate_run_bound`, every-slot keeper, source move v per slot, 2 v <= clamp)
+ *  the mark stays within max(min(clamp, 5 bp), lc + v) of the target: at most one clamp step + v behind Core alone at cadence 2. */
+export function pricePlan(oldP: bigint, dist: bigint, maxAllowed: bigint, pCap: bigint, owedWhole: bigint, halved: boolean) {
+  const holdCap = (oldP * HOLD_DIST_BPS + 9_999n) / 10_000n, half = maxAllowed / 2n, lc = holdCap < half ? holdCap : half;
+  const r0 = reserveOf(pCap, owedWhole, maxAllowed), reserve = dist > maxAllowed + lc ? 0n : (r0 < maxAllowed + lc - dist ? r0 : maxAllowed + lc - dist);
+  const room = maxAllowed > reserve ? maxAllowed - reserve : 0n, thr = halved ? room : (holdCap < room ? holdCap : room);
+  return { reserve, room, lagBudget: lc, holdThreshold: thr, trackLim: dist >= thr, step: dist < room ? dist : room };
+}
 /** Where a market sits for funding (fix rounds 3, 5 and 6; Lean `pCap_zero_below_G`, `pCap_unfundable`, `held_landing_grow`), in units, with
  *  `G = fundingGapSlots` (Core pays a whole unit only on an update at least G slots after the previous one, whoever sends it):
  *  "pays"       - G = 1: Core's cap pays a unit every slot; the relay sends everything Core allows (reserve in the price step); a landing leaves at
@@ -62,6 +80,10 @@ export const HOLD_UNITS = 256n;
  *  "unfundable" - G > maxStaleness: no update at a gap dt <= maxStaleness pays a whole unit (Core-inherent, `pCap_unfundable`). Only an update at a
  *                 gap > maxStaleness could, i.e. one that lets the market go stale and risks Core's Op 14 wind-down first; the relay never waits
  *                 that long (its heartbeat window lands every crank by maxStaleness), so it collects nothing here.
+ *  Core-inherent zeros in every regime (no keeper collects these): an empty market (no open interest), `fundingCfg == 0`, and a market that
+ *  is not ACTIVE (WINDDOWN / resolved: Core takes no oracle update). A source further than one clamp step + the lag budget from the mark also
+ *  pays 0 on that landing (fix round 8: price first; the units carry up to the carry bound `capHold`, the rest is dropped and counted;
+ *  only with the source at or past Core's own clamp speed: sim RK-G4L 18.7% paid at mm2 / -1 bp/slot, 97.9% just inside it).
  *  A launcher / UI should refuse or label every term set that is not "pays"; for "held" show `fundingTrendLimitBps`. */
 export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: bigint): "pays" | "held" | "residual" | "unfundable" {
   const g = fundingGapSlots(oldP, maxFundE6);
@@ -167,8 +189,10 @@ export function setHalt(rp: PublicKey, a: { cfg: PublicKey; guardian: PublicKey;
  *  Fix round 7 (council r7 veto): a crank the gate refuses is a HOLD, not a failure. It succeeds without calling Core, logs `EVT_HOLD`
  *  (127) and writes only the EWMA (once per slot, `ewmaTag`), so the smoothing advances on every crank, held or landed. A held crank leaves
  *  `crankCount` and Core's `lastOracleSlot` unchanged (use `crankLanded`). A crank still FAILS on a real error (stale or wide source, halt,
- *  identity, Core 126 for a second update in one slot). Bundling a crank into a user's transaction is therefore safe: a hold no longer
- *  fails the user's instruction (r6/r7: it did, with tooSoon 971). */
+ *  identity). Fix round 8 (council r8 #1): a crank in a slot where Core already took an update (dt = 0, e.g. a keeper or another user cranked
+ *  first) is a hold too, so it never reaches Core's same-slot refusal (126). Bundling a crank into a user's transaction is therefore safe
+ *  against holds and same-slot cranks: only a real error above fails it (r6/r7: a hold failed it with tooSoon 971; r8: a second crank in a
+ *  slot failed it with Core 126). */
 export function crank(rp: PublicKey, a: { cfg: PublicKey; market: PublicKey; source: PublicKey; relayPda: PublicKey; percolator: PublicKey; root?: PublicKey }) {
   return new TransactionInstruction({ programId: rp,
     keys: [w(a.cfg), w(a.market), r(a.source), r(a.relayPda), r(a.percolator), r(a.root ?? deriveRelayRoot(rp)[0])], data: Buffer.from([3]) });

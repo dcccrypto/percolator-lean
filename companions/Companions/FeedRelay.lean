@@ -119,9 +119,18 @@
     classifies every landing before `holdDt`; T2 `trk_count_bound`: tracking landings × min room ≤ initial distance + the target's
     total variation.
   - r7 #4: G10 `gate_halved_tracking_held`: a dt = 1 crank whose source is a half-clamp room away is held to dt = 2 (Core's full clamp), so
-    an every-slot relay is never slower than a cadence-2 Core keeper at odd `maxMove` (`maxMove >>> 1`).
+    the halved clamp (`maxMove >>> 1`, odd `maxMove`) does not slow an every-slot relay. (The r7 wording "never slower than a cadence-2
+    Core keeper" was false with funding owed, council r8 #2; the exact statement is T1R / T1R-C, fix round 8 below.)
   - r7 #5: the no-op refusal needs `capHold > 0` (G9, G9c: when Core cannot pay a unit within `holdDt`, waiting buys nothing);
     G2b `relay_window_before_launcher_limit`: `holdDt + ms/16 ≤ ms − ms/16`, the launcher's relay mark-age limit.
+  Fix round 8 (council `lean-feedrelay-r8` FAIL 6.67, no veto), cfg version unchanged (3):
+  - r8 #1 (G6): a crank at `dt = 0` (Core already took an update this slot) is a hold (`crankHoldsU`, L6 `crankHoldsU_eq`, G13
+    `crank_same_slot_held`, G14 `crankHolds_pos`): Core's same-slot refusal 126 never fails a transaction that bundles a crank.
+  - r8 #2 / #4 (the reserve cost tracking; C was a whole 1% step at mm100): the price side is the pure `pricePlanU` (L5 `pricePlanU_eq`):
+    lag budget `lc = min(⌈5 bp⌉, maxAllowed/2)`; reserve 0 beyond `maxAllowed + lc`, else cut to `maxAllowed + lc − dist` (P1
+    `plan_post_le`: the mark ends ≤ `lc` behind, or `dist − maxAllowed` beyond); full-clamp hold threshold `min(⌈5 bp⌉, room)`. T1R
+    `trk_gate_run_bound`: within `B = max(thr, lc + v)` of the target under `2v ≤` the full clamp (no reserve in the premise); T1R-C
+    `trk_gate_run_bound_C`: within one clamp step under a cadence-2 keeper's premise.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -1085,8 +1094,9 @@ theorem gate_noop_unpayable_lands (dt minFundDt holdDt : Nat) (ha ft ow owW : Bo
 
 /-- **G10 (`gate_halved_tracking_held`, fix round 7, council r7 #4)**: a dt = 1 crank (Core's half clamp, `maxMove >>> 1`) whose source is at
     least one HALF-clamp room from the mark is held: the relay lands it one slot later with Core's full clamp, which moves the mark at least
-    as far over two slots as two halved landings (strictly further at odd `maxMove`). So an every-slot relay keeper is never slower than
-    a cadence-2 Core keeper (T1R below needs no half-clamp premise). -/
+    as far over two slots as two halved landings (strictly further at odd `maxMove`), so T1R below needs no half-clamp premise. (Fix round
+    8, council r8 #2: the r7 corollary "never slower than a cadence-2 Core keeper" did not hold with the funding reserve; the exact bound
+    is T1R / T1R-C.) -/
 theorem gate_halved_tracking_held (dt minFundDt holdDt : Nat) (pu ft ow owW : Bool) (pCap remBudget need capHold fe : Nat)
     (hd : dt < holdDt) :
     gateRefuses dt minFundDt holdDt pu true true ft ow owW pCap remBudget need capHold fe = true := by
@@ -1364,6 +1374,11 @@ structure GSlot where
   x : Nat
   rmH : Nat
   rmF : Nat
+  /-- fix round 8: Core's full move budget at this slot (`maxAllowed` at a gap ≥ 2) and the reserve a full-clamp crank would take -/
+  fF : Nat := rmF
+  rsv : Nat := 0
+  /-- fix round 8: the lag budget `min(holdCap, maxAllowed/2)`: the reserve never leaves the mark further than this behind -/
+  lr : Nat := 0
   minFundDt : Nat
   holdDt : Nat
   fits : Bool
@@ -1375,16 +1390,25 @@ structure GSlot where
   capHold : Nat
   fundE6 : Nat
 
-/-- Is this slot's crank refused (held) from state `(mark, slots since the last landing)`? `dt = k + 1`; `halved` = the previous slot
-    landed (Core's dt = 1 half clamp); `trackLim` = the source is at least the reserved room away; `priceUnchanged` = the step is 0. -/
-def gHeld (s : Nat × Nat) (sl : GSlot) : Bool :=
-  let room := if s.2 = 0 then sl.rmH else sl.rmF
-  gateRefuses (s.2 + 1) sl.minFundDt sl.holdDt (decide (moveToward s.1 sl.x room = s.1)) (decide (s.2 = 0))
-    (decide (room ≤ distNat s.1 sl.x)) sl.fits sl.owes sl.owesW sl.pCap sl.remBudget sl.need sl.capHold sl.fundE6
+/-- Fix round 8 (`pricePlanU`): the step budget of a full-clamp landing at source distance `d`: Core's full clamp `fF` beyond
+    `fF + lr` (no reserve, `plan_post_le`), within it the room `fF − r` with the reserve `r = min(rsv, fF + lr − d)` cut to the lag budget. -/
+def landF (sl : GSlot) (d : Nat) : Nat := if sl.fF + sl.lr < d then sl.fF else sl.fF - min (min sl.rsv (sl.fF + sl.lr - d)) sl.fF
 
-/-- One slot: a hold keeps the mark (`k + 1`), a landing moves it toward the target by at most the room (`k = 0`). -/
+/-- The step budget of this slot's crank from state `(mark, k)`: the reserved half room on Core's dt = 1 half clamp (a halved crank lands
+    only within it, G10), `landF` otherwise. -/
+def gRoom (s : Nat × Nat) (sl : GSlot) : Nat := if s.2 = 0 then sl.rmH else landF sl (distNat s.1 sl.x)
+
+/-- Is this slot's crank refused (held) from state `(mark, slots since the last landing)`? `dt = k + 1`; `halved` = the previous slot
+    landed (Core's dt = 1 half clamp); `trackLim` = the source is at least the hold threshold away (`rmH` halved, `rmF` = fix round 8's
+    `min(reserved room, holdCap)` on the full clamp); `priceUnchanged` = the step is 0. -/
+def gHeld (s : Nat × Nat) (sl : GSlot) : Bool :=
+  let thr := if s.2 = 0 then sl.rmH else sl.rmF
+  gateRefuses (s.2 + 1) sl.minFundDt sl.holdDt (decide (moveToward s.1 sl.x (gRoom s sl) = s.1)) (decide (s.2 = 0))
+    (decide (thr ≤ distNat s.1 sl.x)) sl.fits sl.owes sl.owesW sl.pCap sl.remBudget sl.need sl.capHold sl.fundE6
+
+/-- One slot: a hold keeps the mark (`k + 1`), a landing moves it toward the target by at most the step budget (`k = 0`). -/
 def gStep (s : Nat × Nat) (sl : GSlot) : Nat × Nat :=
-  if gHeld s sl then (s.1, s.2 + 1) else (moveToward s.1 sl.x (if s.2 = 0 then sl.rmH else sl.rmF), 0)
+  if gHeld s sl then (s.1, s.2 + 1) else (moveToward s.1 sl.x (gRoom s sl), 0)
 
 /-- The invariant: after a landing the mark is within `C − v` of its target, after a hold within `C`. -/
 def gInv (C v xPrev : Nat) (s : Nat × Nat) : Prop := if s.2 = 0 then distNat s.1 xPrev + v ≤ C else distNat s.1 xPrev ≤ C
@@ -1393,49 +1417,60 @@ theorem moveToward_ne (m x r : Nat) (hr : 0 < r) (hd : r ≤ distNat m x) : move
   unfold moveToward distNat at *; split <;> split at hd <;> omega
 
 theorem gHeld_halved_track (m : Nat) (sl : GSlot) (hd : sl.rmH ≤ distNat m sl.x) (hh : 2 ≤ sl.holdDt) : gHeld (m, 0) sl = true := by
-  have := gate_halved_tracking_held 1 sl.minFundDt sl.holdDt (decide (moveToward m sl.x sl.rmH = m)) sl.fits sl.owes sl.owesW
+  have := gate_halved_tracking_held 1 sl.minFundDt sl.holdDt (decide (moveToward m sl.x (gRoom (m, 0) sl) = m)) sl.fits sl.owes sl.owesW
     sl.pCap sl.remBudget sl.need sl.capHold sl.fundE6 (by omega)
   have e2 : decide (sl.rmH ≤ distNat m sl.x) = true := by simpa using hd
   simp only [gHeld, ite_true, e2]; simpa using this
 
-theorem gHeld_full_track (m k : Nat) (sl : GSlot) (hk : k ≠ 0) (hz : 0 < sl.rmF) (hd : sl.rmF ≤ distNat m sl.x) :
-    gHeld (m, k) sl = false := by
-  have hne := moveToward_ne m sl.x sl.rmF hz hd
+/-- G7 in the run model: a full-clamp crank at least the hold threshold from the target that would move the mark is never held. -/
+theorem gHeld_full_track (m k : Nat) (sl : GSlot) (hk : k ≠ 0) (hne : moveToward m sl.x (gRoom (m, k) sl) ≠ m)
+    (hd : sl.rmF ≤ distNat m sl.x) : gHeld (m, k) sl = false := by
   have := gate_tracking_lands (k + 1) sl.minFundDt sl.holdDt sl.fits sl.owes sl.owesW sl.pCap sl.remBudget sl.need sl.capHold sl.fundE6
-  have e1 : decide (moveToward m sl.x sl.rmF = m) = false := by simpa using hne
+  have e1 : decide (moveToward m sl.x (gRoom (m, k) sl) = m) = false := by simpa using hne
   have e2 : decide (sl.rmF ≤ distNat m sl.x) = true := by simpa using hd
   have e3 : decide (k = 0) = false := by simpa using hk
   simp only [gHeld, hk, ite_false, e1, e2]; exact this
 
-theorem gStep_inv (C v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : gInv C v xPrev s)
-    (hv : distNat xPrev sl.x ≤ v) (hF : 2 * v ≤ sl.rmF) (hC : sl.rmF ≤ C) (hh : 2 ≤ sl.holdDt) :
-    gInv C v sl.x (gStep s sl) ∧ distNat (gStep s sl).1 sl.x ≤ C := by
+theorem moveToward_eq_self (m x r : Nat) (h : moveToward m x r = m) : distNat m x = 0 ∨ r = 0 := by
+  unfold moveToward distNat at *; split at h <;> split <;> omega
+
+/-- One slot of T1R (fix round 8). The invariant `gInv B v`: after a landing the mark is within `B − v` of its target, after a hold
+    within `B`. Premises per slot: Core's cadence-2 speed limit `2v ≤ fF` (NO reserve in it, fix round 8), the full-clamp threshold
+    `rmF ≤ B`, and `lr + v ≤ B` (a landing within `fF + lr` leaves at most the lag budget `lr`). -/
+theorem gStep_inv (B v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : gInv B v xPrev s)
+    (hv : distNat xPrev sl.x ≤ v) (hF : 2 * v ≤ sl.fF) (hT : sl.rmF ≤ B) (hR : sl.lr + v ≤ B) (hh : 2 ≤ sl.holdDt) :
+    gInv B v sl.x (gStep s sl) ∧ distNat (gStep s sl).1 sl.x ≤ B := by
   obtain ⟨m, k⟩ := s
   have ht := distNat_tri m xPrev sl.x
-  have hmH := dist_moveToward m sl.x sl.rmH
-  have hmF := dist_moveToward m sl.x sl.rmF
   unfold gInv at hi
   by_cases hk : k = 0
   · subst hk
     simp only [ite_true] at hi
+    have hmH := dist_moveToward m sl.x sl.rmH
     cases hg : gHeld (m, 0) sl
     · -- a halved crank that lands is not tracking-limited (G10), so it reaches the target
       have hnt : distNat m sl.x < sl.rmH := by
         rcases Nat.lt_or_ge (distNat m sl.x) sl.rmH with h | h
         · exact h
         · rw [gHeld_halved_track m sl h hh] at hg; exact absurd hg (by simp)
-      simp only [gStep, gInv, hg]; simp; omega
+      simp only [gStep, gInv, hg, gRoom]; simp; omega
     · simp only [gStep, gInv, hg]; simp; omega
   · simp only [hk, ite_false] at hi
+    have hmF := dist_moveToward m sl.x (gRoom (m, k) sl)
+    have hroom : gRoom (m, k) sl = landF sl (distNat m sl.x) := by simp [gRoom, hk]
     cases hg : gHeld (m, k) sl
-    · simp only [gStep, gInv, hg, hk]; simp; omega
-    · -- a full-clamp crank that is held is not tracking-limited (G7), unless the room is 0 (then v = 0)
-      have hnt : sl.rmF = 0 ∨ distNat m sl.x < sl.rmF := by
+    · -- a landing: beyond `fF + lr` Core's full clamp (`D − fF`, and `2v ≤ fF`), within it at most the lag budget is left
+      simp only [gStep, gInv, hg, Bool.false_eq_true, ite_false, ite_true]
+      rw [hmF, hroom]; unfold landF; split <;> omega
+    · -- a held full-clamp crank is within the hold threshold (G7), or would not move the mark
+      have hnt : distNat m sl.x ≤ B := by
         rcases Nat.lt_or_ge (distNat m sl.x) sl.rmF with h | h
-        · exact Or.inr h
-        · rcases Nat.eq_zero_or_pos sl.rmF with hz | hz
-          · exact Or.inl hz
-          · rw [gHeld_full_track m k sl hk hz h] at hg; exact absurd hg (by simp)
+        · omega
+        · by_cases hne : moveToward m sl.x (gRoom (m, k) sl) = m
+          · rcases moveToward_eq_self m sl.x _ hne with h0 | h0
+            · omega
+            · rw [hroom] at h0; unfold landF at h0; split at h0 <;> omega
+          · rw [gHeld_full_track m k sl hk hne h] at hg; exact absurd hg (by simp)
       simp only [gStep, gInv, hg]; simp; omega
 
 /-- The target moves at most `v` per slot. -/
@@ -1448,22 +1483,34 @@ def gOk (C : Nat) : Nat × Nat → List GSlot → Prop
   | _, [] => True
   | s, sl :: tl => distNat (gStep s sl).1 sl.x ≤ C ∧ gOk C (gStep s sl) tl
 
-/-- **T1R (`trk_gate_run_bound`, fix round 7, council r7 veto / #4, PROVEN)**: with an every-slot keeper, whatever every funding input of the
-    RUNTIME gate is on every slot, a target that moves at most `v` per slot with `2v ≤` the full reserved room `≤ C` (one clamp step), and a
-    hold window of at least 2 slots, the relay's mark is within `C` of the target after every slot. No half-clamp premise: a dt = 1 crank
-    that is a half room behind is held to dt = 2 (G10), so the relay is never slower than a cadence-2 Core keeper; at odd `maxMove`
-    (`maxMove >>> 1` < half) Core's every-slot keeper is. (Toly terms, $100, maxMove 5: `C` = 5 bp, the premise covers sources up to
-    half the reserved full room per slot: 2.5 bp minus half the reserve, about 225% per hour.) -/
-theorem trk_gate_run_bound (C v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat), gInv C v xPrev s →
-    gChain v xPrev l → (∀ sl ∈ l, 2 * v ≤ sl.rmF ∧ sl.rmF ≤ C ∧ 2 ≤ sl.holdDt) → gOk C s l := by
+/-- **T1R (`trk_gate_run_bound`, fix round 8, council r8 #2 / #4, PROVEN)**: with an every-slot keeper, whatever every funding input of the
+    RUNTIME gate is on every slot, a target that moves at most `v` per slot with `2v ≤ fF` (Core's full clamp: the speed limit of a
+    cadence-2 Core keeper; fix round 8 removed the reserve from this premise), and a hold window of at least 2 slots, the relay's mark is
+    within `B` of the target after every slot, for any `B` with `rmF ≤ B` (the full-clamp hold threshold, `min(reserved room, 5 bp)`) and
+    `lr + v ≤ B` (the lag budget `min(5 bp, maxAllowed/2)` a reserved landing may leave). So `B = max(T, Λ + v)`, `T` = the largest
+    threshold and `Λ` the largest lag budget: at most 5 bp + one slot's move at any maxMove, and never more than one clamp step
+    (`trk_gate_run_bound_C`). A dt = 1 crank a half room behind is held to dt = 2 (G10). -/
+theorem trk_gate_run_bound (B v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat), gInv B v xPrev s →
+    gChain v xPrev l → (∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.rmF ≤ B ∧ sl.lr + v ≤ B ∧ 2 ≤ sl.holdDt) → gOk B s l := by
   intro l
   induction l with
   | nil => intros; trivial
   | cons sl tl ih =>
     intro xPrev s hi hch hr
     have h1 := hr sl (List.mem_cons_self ..)
-    have hn := gStep_inv C v xPrev s sl hi hch.1 h1.1 h1.2.1 h1.2.2
+    have hn := gStep_inv B v xPrev s sl hi hch.1 h1.1 h1.2.1 h1.2.2.1 h1.2.2.2
     exact ⟨hn.2, ih sl.x (gStep s sl) hn.1 hch.2 (fun y hy => hr y (List.mem_cons_of_mem _ hy))⟩
+
+/-- **T1R-C (`trk_gate_run_bound_C`, fix round 8, council r8 #2)**: under exactly a cadence-2 Core keeper's premise (`2v ≤ fF ≤ C`, one
+    clamp step), with the runtime's threshold `rmF ≤ fF` and lag budget `lr ≤ fF/2` (`plan_post_le`), the relay's mark is within one clamp
+    step `C` of the target after every slot. This is the exact form of the r7/r8 comparison with a cadence-2 Core keeper: under the
+    premise a cadence-2 keeper needs to keep up (`2v ≤` one clamp step), the relay keeps the same one-step bound whatever the funding
+    (r8: the reserve, not in this premise, drifted the mark 7.3 bp behind at mm2). -/
+theorem trk_gate_run_bound_C (C v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat × Nat) (hi : gInv C v xPrev s) (hch : gChain v xPrev l)
+    (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.fF ≤ C ∧ sl.rmF ≤ sl.fF ∧ sl.lr ≤ sl.fF / 2 ∧ 2 ≤ sl.holdDt) : gOk C s l :=
+  trk_gate_run_bound C v l xPrev s hi hch (fun sl h => by
+    have := hr sl h
+    refine ⟨this.1, by omega, by omega, this.2.2.2.2⟩)
 
 /-- Tracking landings of a run: slots on the full clamp (`k > 0`) whose source is at least the room away and that land. -/
 def gTrkCount : Nat × Nat → List GSlot → Nat
@@ -1475,11 +1522,13 @@ def gTV : Nat → List GSlot → Nat
   | _, [] => 0
   | xp, sl :: tl => distNat xp sl.x + gTV sl.x tl
 
-/-- **T2 (`trk_count_bound`, fix round 7, council r7 #3, PROVEN)**: over ANY run (any gate decisions), each tracking landing moves the mark a
-    full reserved room toward the target, so the number of tracking landings times the smallest room is at most the initial distance plus
-    the target's total variation. On a trend of `v` per slot over `T` slots: at most `(d₀ + T·v) / rmin` tracking landings, each leaving
-    at most one unit unpaid (`held_landing_grow`); with G12 and `holdover_count_le` this bounds every relay-caused unit lost. -/
-theorem trk_count_bound (rmin : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat), (∀ sl ∈ l, rmin ≤ sl.rmF) →
+/-- **T2 (`trk_count_bound`, fix rounds 7-8, council r7 #3, PROVEN)**: over ANY run (any gate decisions), each tracking landing moves the
+    mark at least its hold threshold toward the target (`plan_track_moves`; premise `rmF ≤ fF − rsv`, true of the runtime's threshold),
+    so the number of tracking landings times the smallest threshold is at most the initial distance plus the target's total variation. On
+    a trend of `v` per slot over `T` slots: at most `(d₀ + T·v) / rmin` tracking landings; with G12 and `holdover_count_le` this bounds the
+    landings that can leave units unpaid. -/
+theorem trk_count_bound (rmin : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat),
+    (∀ sl ∈ l, rmin ≤ sl.rmF ∧ sl.rmF ≤ sl.fF - min sl.rsv sl.fF) →
     gTrkCount s l * rmin ≤ distNat s.1 xPrev + gTV xPrev l := by
   intro l
   induction l with
@@ -1490,19 +1539,18 @@ theorem trk_count_bound (rmin : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : N
     have ih' := ih sl.x (gStep s sl) (fun y hy => hr y (List.mem_cons_of_mem _ hy))
     obtain ⟨m, k⟩ := s
     have ht := distNat_tri m xPrev sl.x
-    have hmH := dist_moveToward m sl.x sl.rmH
-    have hmF := dist_moveToward m sl.x sl.rmF
+    have hmF := dist_moveToward m sl.x (gRoom (m, k) sl)
     simp only [gTrkCount, gTV] at ih' ⊢
     unfold gStep at ih' ⊢
     cases hg : gHeld (m, k) sl
     · by_cases hk : k = 0
       · subst hk; simp [hg] at ih' ⊢; omega
-      · by_cases ht2 : sl.rmF ≤ distNat m sl.x
+      · have hroom : gRoom (m, k) sl = landF sl (distNat m sl.x) := by simp [gRoom, hk]
+        by_cases ht2 : sl.rmF ≤ distNat m sl.x
         · simp [hg, hk, ht2] at ih' ⊢
-          have hmin : min (distNat m sl.x) sl.rmF = sl.rmF := Nat.min_eq_right ht2
-          rw [hmin] at hmF; rw [hmF] at ih'
-          have e : (1 + gTrkCount (moveToward m sl.x sl.rmF, 0) tl) * rmin = rmin + gTrkCount (moveToward m sl.x sl.rmF, 0) tl * rmin := by
-            rw [Nat.add_mul, Nat.one_mul]
+          generalize gTrkCount (moveToward m sl.x (gRoom (m, k) sl), 0) tl = n at *
+          have hl : sl.rmF ≤ gRoom (m, k) sl := by rw [hroom]; unfold landF; split <;> omega
+          have e : (1 + n) * rmin = rmin + n * rmin := by rw [Nat.add_mul, Nat.one_mul]
           rw [e]; omega
         · simp [hg, hk, ht2] at ih' ⊢; omega
     · simp [hg] at ih' ⊢; omega
@@ -1645,7 +1693,8 @@ def rOk (D : Nat) : Nat × Nat → List (GSlot × Nat) → Prop
 theorem trk_raw_bound (C L v a : Nat) (ha : 0 < a) (hk : (10000 - a) * v ≤ a * L) :
     ∀ (l : List (GSlot × Nat)) (e r : Nat) (s : Nat × Nat), 0 < e → distNat e r ≤ L →
       gInv C (((L + v) * a + 9999) / 10000) e s → rChain a v e r l →
-      (∀ p ∈ l, 2 * (((L + v) * a + 9999) / 10000) ≤ p.1.rmF ∧ p.1.rmF ≤ C ∧ 2 ≤ p.1.holdDt) → rOk (C + L) s l := by
+      (∀ p ∈ l, 2 * (((L + v) * a + 9999) / 10000) ≤ p.1.fF ∧ p.1.rmF ≤ C ∧ p.1.lr + ((L + v) * a + 9999) / 10000 ≤ C ∧
+        2 ≤ p.1.holdDt) → rOk (C + L) s l := by
   intro l
   induction l with
   | nil => intros; trivial
@@ -1656,7 +1705,7 @@ theorem trk_raw_bound (C L v a : Nat) (ha : 0 < a) (hk : (10000 - a) * v ≤ a *
     have ht := distNat_tri e r p.2
     have hst := ewma_step e p.2 a L v he (by omega) hk ha
     rw [← hx] at hst
-    have hn := gStep_inv C (((L + v) * a + 9999) / 10000) e s p.1 hi hst.2 h1.1 h1.2.1 h1.2.2
+    have hn := gStep_inv C (((L + v) * a + 9999) / 10000) e s p.1 hi hst.2 h1.1 h1.2.1 h1.2.2.1 h1.2.2.2
     have ht2 := distNat_tri (gStep s p.1).1 p.1.x p.2
     refine ⟨by omega, ih p.1.x p.2 (gStep s p.1) (by rw [hx]; exact ewma_pos e p.2 a he hp) hst.1 hn.1 hch'
       (fun y hy => hr y (List.mem_cons_of_mem _ hy))⟩
@@ -1665,7 +1714,7 @@ theorem trk_raw_bound (C L v a : Nat) (ha : 0 < a) (hk : (10000 - a) * v ≤ a *
     bounds the mark within `C` (one clamp step) of the raw source after every slot, for a source moving at most `v` per slot with
     `2v ≤` the full reserved room `≤ C`. -/
 theorem trk_raw_bound_alpha0 (C v : Nat) (l : List GSlot) (r0 : Nat) (s : Nat × Nat) (hi : gInv C v r0 s) (hch : gChain v r0 l)
-    (hr : ∀ sl ∈ l, 2 * v ≤ sl.rmF ∧ sl.rmF ≤ C ∧ 2 ≤ sl.holdDt) : gOk C s l :=
+    (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.rmF ≤ C ∧ sl.lr + v ≤ C ∧ 2 ≤ sl.holdDt) : gOk C s l :=
   trk_gate_run_bound C v l r0 s hi hch hr
 
 /-- Time-weighted average premium over `dt` slots under Core's linear per-update decay over `S` slots
@@ -1946,6 +1995,206 @@ theorem reserveOfU_eq (pCap oW maxAllowed : UInt64) :
   generalize (if pCap < oW then pCap else oW) = r at *
   have h2 := ite_lt_toNat r (maxAllowed >>> 1)
   rw [h2, hs, h1]
+
+/-! ### Fix round 8 (council `lean-feedrelay-r8` FAIL 6.67, 0 vetoes): price first beyond one clamp step; a 5 bp hold distance; dt = 0 holds
+
+The price side of one crank is the pure `pricePlanU` (`handleCrank` calls exactly it; `pricePlanU_eq` is its `Nat` reading):
+- r8 #2 (Risk): the funding reserve may leave the mark at most `lagCap = min(holdCap, maxAllowed/2)` behind the target after a landing
+  (a fixed lag budget, not one reserve per landing): the reserve is cut to `maxAllowed + lagCap − dist`, and dropped once the source is
+  more than `maxAllowed + lagCap` away, where the crank takes Toly's full clamp as Core alone does and the funding stays in the carry.
+  So on Core's own speed limit the relay pays funding until the budget is used and never drifts (`plan_post_le`, T1R below); an
+  ordinary trend keeps the whole reserve (the source is within `maxAllowed − reserve + v` at its landing).
+- r8 #4 (Risk): the hold threshold on Core's full clamp is `min(reserved room, ⌈oldP·HOLD_DIST_BPS/10⁴⌉)` (5 bp): a crank whose source is
+  5 bp or more from the mark is tracking-limited and lands. Unchanged at maxMove ≤ 5 (the room is already ≤ 5 bp). Core's dt = 1 half clamp
+  keeps the room threshold (G10 holds a dt = 1 crank a half room behind to dt = 2, where the full clamp moves it further).
+- r8 #1 (G6): a crank at `dt = 0` (Core already took an update in this slot, or the clock is behind it) is a hold (`crankHoldsU`): Core
+  refuses a same-slot update (`oracleSameSlot` 126, SimpleOps.lean:191-193), so the crank succeeds without the CPI and a user transaction
+  it is bundled in never fails for it. The EWMA tag already makes a second crank in the slot reuse the stored blend. -/
+
+/-- The fixed hold distance (fix round 8): a hold never keeps the mark this far (5 bp of the mark) or more from the target. -/
+def HOLD_DIST_BPS : UInt64 := 5
+
+/-- The price side of one crank (fix round 8): returns `(reserve, target', trackLim)`. `reserve` = `reserveOfU` cut so that the reserved
+    step leaves the mark at most `lagCap = min(holdCap, maxAllowed/2)` from the target (`maxAllowed + lagCap − dist`), 0 beyond
+    `maxAllowed + lagCap`; `target'` = the target pulled back by the reserve (`reserveTargetU`; unchanged for an empty market or a zero
+    reserve); `trackLim` = the source is at least the hold threshold from the mark (`halved`: the reserved room; else
+    `min(reserved room, holdCap)`, `holdCap` = `⌈oldP·HOLD_DIST_BPS/10⁴⌉`). -/
+def pricePlanU (oldP target maxAllowed pCap oW holdCap : UInt64) (halved isEmpty : Bool) : UInt64 × UInt64 × Bool :=
+  let dist := if target >= oldP then target - oldP else oldP - target
+  let half := maxAllowed >>> 1
+  let lagCap := if holdCap < half then holdCap else half
+  let r0 := reserveOfU pCap oW maxAllowed
+  let reserve := if dist > maxAllowed + lagCap then 0 else (let b := maxAllowed + lagCap - dist; if r0 < b then r0 else b)
+  let room := if reserve < maxAllowed then maxAllowed - reserve else 0
+  let thr := if halved then room else (if holdCap < room then holdCap else room)
+  let target' := if isEmpty || reserve == 0 then target else reserveTargetU oldP target maxAllowed reserve
+  (reserve, target', dist >= thr)
+
+/-- The `Nat` reading of `pricePlanU`: `(reserve, the mark's step toward the target, trackLim)`. -/
+def pricePlan (oldP target maxAllowed pCap oW holdCap : Nat) (halved : Bool) : Nat × Nat × Bool :=
+  let d := distNat oldP target
+  let lc := min holdCap (maxAllowed / 2)
+  let r := if maxAllowed + lc < d then 0 else min (reserveOf pCap oW maxAllowed) (maxAllowed + lc - d)
+  let room := maxAllowed - min r maxAllowed
+  (r, stepNat oldP target maxAllowed r, decide ((if halved then room else min holdCap room) ≤ d))
+
+/-- **P1 (`plan_post_le`, fix round 8, council r8 #2)**: the mark's distance to the target after the planned step is at most the lag budget
+    `min(holdCap, maxAllowed/2)` while the source is within `maxAllowed` + that budget, and exactly `dist − maxAllowed` beyond it (Core's
+    own full clamp: no reserve). -/
+theorem plan_post_le (oldP target maxAllowed pCap oW holdCap : Nat) (ha : Bool) :
+    distNat oldP target - (pricePlan oldP target maxAllowed pCap oW holdCap ha).2.1 ≤
+      (if maxAllowed + min holdCap (maxAllowed / 2) < distNat oldP target then distNat oldP target - maxAllowed
+       else min holdCap (maxAllowed / 2)) := by
+  unfold pricePlan stepNat
+  dsimp only
+  split <;> omega
+
+/-- **P2 (`plan_reserve_le`)**: the reserve is at most half the move budget and at most Core's per-update cap `pCap` (so at most `pCap`
+    atoms of lag per landing, `reserve_lag_le`). -/
+theorem plan_reserve_le (oldP target maxAllowed pCap oW holdCap : Nat) (ha : Bool) :
+    (pricePlan oldP target maxAllowed pCap oW holdCap ha).1 ≤ maxAllowed / 2 ∧ (pricePlan oldP target maxAllowed pCap oW holdCap ha).1 ≤ pCap := by
+  unfold pricePlan reserveOf; dsimp only; split <;> omega
+
+/-- **P2b (`plan_full_reserve`)**: within the move budget minus the reserve plus the lag budget the reserve is the whole `reserveOf` (an
+    ordinary trend's landing pays exactly as in round 7, `reserve_pays_exact`). -/
+theorem plan_full_reserve (oldP target maxAllowed pCap oW holdCap : Nat) (ha : Bool)
+    (h : distNat oldP target + reserveOf pCap oW maxAllowed ≤ maxAllowed + min holdCap (maxAllowed / 2)) :
+    (pricePlan oldP target maxAllowed pCap oW holdCap ha).1 = reserveOf pCap oW maxAllowed := by
+  unfold pricePlan; dsimp only; split <;> omega
+
+/-- **P3 (`plan_track_moves`)**: a tracking-limited crank moves the mark at least its hold threshold toward the target (at least
+    `min(holdCap, reserved room)` on the full clamp), so T2's count bound applies with that threshold. -/
+theorem plan_track_moves (oldP target maxAllowed pCap oW holdCap : Nat)
+    (ht : (pricePlan oldP target maxAllowed pCap oW holdCap false).2.2 = true) :
+    min holdCap (maxAllowed - min (pricePlan oldP target maxAllowed pCap oW holdCap false).1 maxAllowed) ≤
+      (pricePlan oldP target maxAllowed pCap oW holdCap false).2.1 := by
+  unfold pricePlan stepNat at *
+  simp only [decide_eq_true_eq, Bool.false_eq_true, ite_false] at ht ⊢
+  split at ht <;> split <;> omega
+
+/-- **L7 (`plan_room_eq_landF`, fix round 8, council r8 #5 LOW: the price plan tied to the run model)**: with the run model's slot
+    terms read from the crank (`fF` = Core's full budget, `lr` = the lag budget, `rsv` = the uncut reserve `reserveOf`), the room the
+    runtime plan leaves for the price step is exactly the model's step budget `landF` at the same source distance, so `gStep`'s
+    landing is the crank's (with L5 `pricePlanU_eq` for the UInt64 side). -/
+theorem plan_room_eq_landF (oldP target maxAllowed pCap oW holdCap : Nat) (ha : Bool) (sl : GSlot) (hf : sl.fF = maxAllowed)
+    (hl : sl.lr = min holdCap (maxAllowed / 2)) (hr : sl.rsv = reserveOf pCap oW maxAllowed) :
+    maxAllowed - min (pricePlan oldP target maxAllowed pCap oW holdCap ha).1 maxAllowed = landF sl (distNat oldP target) := by
+  unfold pricePlan landF
+  simp only [hf, hl, hr]
+  split <;> simp
+
+/-- **L5 (`pricePlanU_eq`, fix round 8, O11 for the price side)**: the runtime plan is `pricePlan` on the numbers: the same reserve, the
+    clamp toward the planned target (`min(dist, maxAllowed)`, Toly's `computeCrankStep` on a non-empty market) moves the mark exactly the
+    model's step (`reserveTargetU_dist`), and the same `trackLim`, when the budget fits the
+    price (`maxAllowed < oldP`, no overflow) and the market is not empty. -/
+theorem pricePlanU_eq (oldP target maxAllowed pCap oW holdCap : UInt64) (ha : Bool)
+    (h1 : maxAllowed.toNat < oldP.toNat) (h2 : oldP.toNat + maxAllowed.toNat < 18446744073709551616) :
+    (pricePlanU oldP target maxAllowed pCap oW holdCap ha false).1.toNat
+      = (pricePlan oldP.toNat target.toNat maxAllowed.toNat pCap.toNat oW.toNat holdCap.toNat ha).1 ∧
+    min (distNat oldP.toNat (pricePlanU oldP target maxAllowed pCap oW holdCap ha false).2.1.toNat) maxAllowed.toNat
+      = (pricePlan oldP.toNat target.toNat maxAllowed.toNat pCap.toNat oW.toNat holdCap.toNat ha).2.1 ∧
+    (pricePlanU oldP target maxAllowed pCap oW holdCap ha false).2.2
+      = (pricePlan oldP.toNat target.toNat maxAllowed.toNat pCap.toNat oW.toNat holdCap.toNat ha).2.2 := by
+  unfold pricePlanU pricePlan
+  dsimp only
+  have hdist : (if target >= oldP then target - oldP else oldP - target).toNat = distNat oldP.toNat target.toNat := by
+    unfold distNat
+    by_cases hg : oldP ≤ target
+    · have hg' : oldP.toNat ≤ target.toNat := UInt64.le_iff_toNat_le.mp hg
+      have hge : target ≥ oldP := hg
+      simp only [hge, ite_true, hg', UInt64.toNat_sub_of_le _ _ hg]
+    · have hg' : ¬ oldP.toNat ≤ target.toNat := fun h => hg (UInt64.le_iff_toNat_le.mpr h)
+      have hge : ¬ (target ≥ oldP) := hg
+      simp only [hge, ite_false, hg']
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
+  have hhalf : (maxAllowed >>> 1).toNat = maxAllowed.toNat / 2 := by
+    rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
+  have hlc : (if holdCap < maxAllowed >>> 1 then holdCap else maxAllowed >>> 1).toNat = min holdCap.toNat (maxAllowed.toNat / 2) := by
+    rw [ite_lt_toNat, hhalf]
+  generalize (if holdCap < maxAllowed >>> 1 then holdCap else maxAllowed >>> 1) = lcU at *
+  rw [← hlc]
+  have hlcle : lcU.toNat ≤ maxAllowed.toNat / 2 := by omega
+  have hsum : (maxAllowed + lcU).toNat = maxAllowed.toNat + lcU.toNat := by
+    rw [UInt64.toNat_add]; apply Nat.mod_eq_of_lt; omega
+  have hstep : ∀ r : Nat, stepNat oldP.toNat target.toNat maxAllowed.toNat r =
+      min (if target >= oldP then target - oldP else oldP - target).toNat (maxAllowed.toNat - min r maxAllowed.toNat) := by
+    intro r; unfold stepNat; rw [hdist]
+  generalize (if target >= oldP then target - oldP else oldP - target) = dd at *
+  rw [← hdist]
+  have hres : (if dd > maxAllowed + lcU then 0 else
+        (if reserveOfU pCap oW maxAllowed < maxAllowed + lcU - dd then reserveOfU pCap oW maxAllowed else maxAllowed + lcU - dd)).toNat
+      = (if maxAllowed.toNat + lcU.toNat < dd.toNat then 0 else
+          min (reserveOf pCap.toNat oW.toNat maxAllowed.toNat) (maxAllowed.toNat + lcU.toNat - dd.toNat)) := by
+    by_cases hc : dd > maxAllowed + lcU
+    · have hc' : maxAllowed.toNat + lcU.toNat < dd.toNat := by rw [← hsum]; exact UInt64.lt_iff_toNat_lt.mp hc
+      simp only [hc, ite_true, hc', UInt64.toNat_zero]
+    · have hc' : ¬ maxAllowed.toNat + lcU.toNat < dd.toNat := fun h => hc (UInt64.lt_iff_toNat_lt.mpr (by rw [hsum]; exact h))
+      simp only [hc, ite_false, hc']
+      rw [ite_lt_toNat, reserveOfU_eq, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [hsum]; omega)), hsum]
+  generalize (if dd > maxAllowed + lcU then 0 else
+        (if reserveOfU pCap oW maxAllowed < maxAllowed + lcU - dd then reserveOfU pCap oW maxAllowed else maxAllowed + lcU - dd)) = R at *
+  generalize (if maxAllowed.toNat + lcU.toNat < dd.toNat then 0 else
+          min (reserveOf pCap.toNat oW.toNat maxAllowed.toNat) (maxAllowed.toNat + lcU.toNat - dd.toNat)) = Rn at *
+  subst hres
+  have hroom : (if R < maxAllowed then maxAllowed - R else 0).toNat = maxAllowed.toNat - min R.toNat maxAllowed.toNat := by
+    split
+    · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h
+      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; omega)]; omega
+    · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; simp; omega
+  refine ⟨rfl, ?_, ?_⟩
+  · rw [hstep]
+    by_cases hz : R = 0
+    · subst hz
+      have e0 : ((false || (0 : UInt64) == 0) = true) := by decide
+      simp only [e0, ite_true, UInt64.toNat_zero]
+      rw [hdist]; omega
+    · have hz' : (R == 0) = false := by simpa using hz
+      simp only [Bool.false_or, hz', Bool.false_eq_true, ite_false]
+      rw [reserveTargetU_dist oldP target maxAllowed R h1 h2, hstep]
+      omega
+  · generalize (if R < maxAllowed then maxAllowed - R else 0) = room at hroom
+    cases ha
+    · simp only [Bool.false_eq_true, ite_false]
+      have hm := ite_lt_toNat holdCap room
+      rw [hroom] at hm
+      generalize (if holdCap < room then holdCap else room) = t at *
+      rw [← hm]; simp only [ge_iff_le, UInt64.le_iff_toNat_le]
+    · simp only [ite_true]
+      rw [← hroom]; simp only [ge_iff_le, UInt64.le_iff_toNat_le]
+
+/-- The crank's hold decision (fix round 8, council r8 #1): `dt = 0` (Core already took an update this slot) or the gate refuses. -/
+def crankHoldsU (dt minFundDt holdDt : UInt64) (priceUnchanged halved trackLim fits owes owesW : Bool) (pCap remBudget need capHold fundE6 : UInt64) : Bool :=
+  dt == 0 || gateRefusesU dt minFundDt holdDt priceUnchanged halved trackLim fits owes owesW pCap remBudget need capHold fundE6
+
+def crankHolds (dt minFundDt holdDt : Nat) (priceUnchanged halved trackLim fits owes owesW : Bool) (pCap remBudget need capHold fundE6 : Nat) : Bool :=
+  decide (dt = 0) || gateRefuses dt minFundDt holdDt priceUnchanged halved trackLim fits owes owesW pCap remBudget need capHold fundE6
+
+/-- **L6 (`crankHoldsU_eq`)**: the runtime hold decision is `crankHolds` on the numbers. -/
+theorem crankHoldsU_eq (dt minFundDt holdDt : UInt64) (pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : UInt64) :
+    crankHoldsU dt minFundDt holdDt pu ha tl ft ow owW pCap remBudget need capHold fe =
+    crankHolds dt.toNat minFundDt.toNat holdDt.toNat pu ha tl ft ow owW pCap.toNat remBudget.toNat need.toNat capHold.toNat fe.toNat := by
+  unfold crankHoldsU crankHolds
+  rw [gateRefusesU_eq]
+  have : (dt == 0) = decide (dt.toNat = 0) := by
+    by_cases h : dt = 0
+    · subst h; rfl
+    · have : dt.toNat ≠ 0 := fun h0 => h (UInt64.toNat_inj.mp (by simpa using h0))
+      simp [h, this]
+  rw [this]
+
+/-- **G13 (`crank_same_slot_held`, fix round 8, council r8 #1 / G6)**: a crank at `dt = 0` is always held (a success without the Core
+    CPI), whatever the price, the funding and the gate inputs. -/
+theorem crank_same_slot_held (minFundDt holdDt : Nat) (pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : Nat) :
+    crankHolds 0 minFundDt holdDt pu ha tl ft ow owW pCap remBudget need capHold fe = true := by
+  simp [crankHolds]
+
+/-- **G14 (`crankHolds_pos`)**: at a positive gap the hold decision is exactly the gate (`gateRefuses`), so every gate theorem and the
+    run model (an every-slot keeper has `dt = k + 1 ≥ 1`) are unchanged by the dt = 0 hold. -/
+theorem crankHolds_pos (dt minFundDt holdDt : Nat) (pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : Nat) (h : 0 < dt) :
+    crankHolds dt minFundDt holdDt pu ha tl ft ow owW pCap remBudget need capHold fe =
+    gateRefuses dt minFundDt holdDt pu ha tl ft ow owW pCap remBudget need capHold fe := by
+  have : decide (dt = 0) = false := by simp; omega
+  simp [crankHolds, this]
 
 def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr cfg) progId) Err.illegalOwner
@@ -2541,13 +2790,12 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   -- budget, so the target is first pulled back to `oldP ± (maxAllowed − reserve)` with `reserve = min(pCap, oW)`, the whole units this
   -- crank can send (`reserveTargetU`, `reserve_room`, `reserve_pays`). An empty market snaps (no clamp, no funding) and a zero reserve
   -- leaves the target alone, so only a crank that owes funding moves the mark less, by at most `reserve` atoms (`reserve_lag_le`).
-  let reserve := reserveOfU pCap oW maxAllowed
-  let target' := if isEmpty || reserve == 0 then target else reserveTargetU oldP target maxAllowed reserve
-  -- fix round 6 (council r6 veto): the source's distance from the mark against the reserved room. `trackLim` = the reserved step is
-  -- budget-limited (the source is at least one reserved clamp step away): such a crank is never held (`gate_tracking_lands`).
-  let dist := if target >= oldP then target - oldP else oldP - target
-  let room := if reserve < maxAllowed then maxAllowed - reserve else 0
-  let trackLim := dist >= room
+  -- fix round 6 (council r6 veto): `trackLim` = the source is at least the hold threshold from the mark: such a crank is never held
+  -- (`gate_tracking_lands`). Fix round 8 (council r8 #2, #4): the price side is the pure `pricePlanU`: no reserve once the source is
+  -- beyond the move budget (the price keeps Core's full clamp, `plan_post_le`), and on Core's full clamp the threshold is at most
+  -- `HOLD_DIST_BPS` (5 bp) of the mark (`holdCap`), so a hold never keeps the mark 5 bp or more off the target.
+  let holdCapP ← mulDiv64Ceil oldP HOLD_DIST_BPS BPS_DEN
+  let (_, target', trackLim) := pricePlanU oldP target maxAllowed pCap oW holdCapP (halved && !isEmpty) isEmpty
   -- fix round 6 (council r6 #2): the hold needs the NEXT slot (gap dt + 1, Core's full clamp) to keep `2·pCap ≤ maxAllowed`, so the landing
   -- after a hold always has the uncapped reserve and pays `min(owedWhole, pCap)` (`fits_next_reserve`, `held_landing_grow`)
   let maxFull ← mulDiv64 oldP rawMaxMove BPS_DEN
@@ -2579,7 +2827,9 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   -- round 7 also holds a dt = 1 crank whose source is one half-clamp room away (`gate_halved_tracking_held`) and a crank that would pay
   -- nothing while whole units are owed (`owesW`, `gate_zero_pay_held`); the no-op refusal needs `capHold > 0`. An empty market snaps
   -- (Core applies no clamp and nothing is owed), so its crank is never treated as halved.
-  if gateRefusesU dt minDt holdDt (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold fundE6 then
+  -- fix round 8 (council r8 #1): a crank at dt = 0 is a hold (`crank_same_slot_held`): Core would refuse it (126), so a bundled crank
+  -- never fails the user's transaction.
+  if crankHoldsU dt minDt holdDt (np == oldP) (halved && !isEmpty) trackLim fits owes (oW != 0) pCap remBudget need capHold fundE6 then
     log64 EVT_HOLD target dt need fundE6
     return
 

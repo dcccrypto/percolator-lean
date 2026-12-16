@@ -22,6 +22,11 @@
  * 100 / 1000 / 5000 / 10000, trends and +-3% steps), V1 / V2 (fast sources at odd maxMove), R1 (r7 Risk $1.37 mm4), M1 / M2 (mult 5000 / 20000 from
  * Core's premium), S1 (premium sign flip), X1-X3 (launcher extremes with alpha and mult). The r7 ELF ce0bddf5 is RED on ewma-advances, raw-tracking,
  * vs-core-alone and zero-pay-landings.
+ * Fix round 8 (council r8): a crank in a slot Core already updated is a hold (dt = 0); the reserve follows the price plan (`pricePlanU`: cut so
+ * the reserved step leaves the mark at most lc = min(ceil(5 bp), clamp/2) behind, 0 beyond clamp + lc; full-clamp hold threshold min(room, ceil(5 bp))).
+ * tracking-bound / raw-tracking / vs-core-alone take their bounds at the CURRENT mark (r8 kept the run's largest clamp step, loose on a falling
+ * price): B = max(min(clamp, 5 bp), lc + v) (T1R `trk_gate_run_bound`). New scenarios G4L (r8 Risk: mm2 cap1% at Core's speed limit), A10
+ * (alpha 10), X4 (mm100 without an EWMA), E8 (-8% step, maxDev binds). The r8 ELF a46d0c9f is RED on G4L tracking.
  * Env: as feedrelay-e2e.ts, plus LONG_ATTEMPTS, LONG_ONLY (comma list of scenario ids).
  */
 import fs from "node:fs";
@@ -161,7 +166,7 @@ async function main() {
    *  r1 fixes (decay-aware average premium, carry) and the r2 fixes (FULL carry netted by sign and kept up to capHold whole units;
    *  cap gate until maxStaleness - max(1, maxStaleness/8) since fix round 3). Signed amounts are plain BigInts here (longs pay = positive), unlike the runtime's pairs.
    *  Returns [fundSign, fundE6, rate, carryOut, owedWhole, rateSign, need, held, carrySignOut, accrual, trackLim, fits, pCap, capHold, holdDt]. */
-  function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: bigint; dt: bigint; maxMove: bigint; diff: bigint; empty: boolean; carry?: bigint; carrySign?: number; maxStal?: bigint; minFundDt?: bigint; priceUnchanged?: boolean }): [number, bigint, bigint, bigint, bigint, number, bigint, boolean, number, bigint, boolean, boolean, bigint, bigint, bigint, boolean] {
+  function expectFund(a: { oldP: bigint; prem: bigint; fundingCfg: bigint; mult: bigint; dt: bigint; maxMove: bigint; diff: bigint; empty: boolean; carry?: bigint; carrySign?: number; maxStal?: bigint; minFundDt?: bigint; priceUnchanged?: boolean; dist?: bigint }): [number, bigint, bigint, bigint, bigint, number, bigint, boolean, number, bigint, boolean, boolean, bigint, bigint, bigint, boolean] {
     const stored = a.prem === 0n ? PREM_ZERO : a.prem, dead = (a.fundingCfg >> 16n) & 0xffffn, base = a.fundingCfg & 0xffffn, cap = ((a.fundingCfg >> 32n) & 0xffffn) * 100n, S = (a.fundingCfg >> 48n) & 0xffffn;
     const pos = stored >= PREM_ZERO; let abs = pos ? stored - PREM_ZERO : PREM_ZERO - stored;
     // Core decays the premium linearly over S slots at the END of each update; the relay charges the time-weighted average over the elapsed dt
@@ -191,7 +196,8 @@ async function main() {
     // fix round 6 (council r6 veto, #2, #4): the hold needs the source within one reserved step (`!trackLim`; the reserved step is
     // min(dist, room), so dist >= room <=> the mark moved the whole room), the next slot to fit (2 pCap(dt+1) <= maxAllowed at the full
     // clamp) and Core's cap below 256 units; a crank before holdDt that moves nothing and pays nothing while funding is owed is refused (no-op)
-    const reserve = reserveOf(pCap, oW, maxAllowed), room = maxAllowed > reserve ? maxAllowed - reserve : 0n, trackLim = a.diff >= room;
+    // fix round 8: trackLim from the price plan (Lean `pricePlanU`) at the source distance `dist` (callers without it: dist = the step taken)
+    const trackLim = planOf(a.oldP, a.dist ?? a.diff, maxAllowed, pCap, oW, a.dt === 1n && a.maxMove > 1n && !a.empty).trackLim;
     const maxFull = (a.oldP * a.maxMove) / 10_000n, dtNext = dtCap < 720_000n ? dtCap + 1n : dtCap, fits = (a.oldP * (cap * dtNext)) / FUND_D <= maxFull >> 1n;
     // fix round 7: the no-op hold needs capHold > 0; H2: a crank paying 0 while whole units are owed is held inside the band; G10: a halved
     // crank one half-clamp room away is held (it lands a slot later with the full clamp)
@@ -204,6 +210,21 @@ async function main() {
 
   /** fix round 5: the reserve the relay holds back from the price step, min(pCap, owedWhole, maxAllowed / 2) (Lean `reserveOf`) */
   const reserveOf = (pCap: bigint, oW: bigint, maxA: bigint): bigint => { const r = pCap < oW ? pCap : oW, h = maxA / 2n; return r < h ? r : h; };
+  /** fix round 8 (Lean `pricePlanU`): the reserve cut so the reserved step leaves the mark at most the lag budget lc = min(ceil(5 bp), maxAllowed/2)
+   *  behind (0 beyond maxAllowed + lc); trackLim = dist >= the hold threshold (halved: the reserved room; else min(ceil(5 bp), room)) */
+  const holdCapOf = (p: bigint) => (p * 5n + 9_999n) / 10_000n;
+  const planOf = (oldP: bigint, dist: bigint, maxA: bigint, pCap: bigint, oW: bigint, halved: boolean) => {
+    const holdCap = holdCapOf(oldP), half = maxA / 2n, lc = holdCap < half ? holdCap : half, r0 = reserveOf(pCap, oW, maxA);
+    const r = dist > maxA + lc ? 0n : (r0 < maxA + lc - dist ? r0 : maxA + lc - dist), room = maxA > r ? maxA - r : 0n;
+    const thr = halved ? room : (holdCap < room ? holdCap : room);
+    return { reserve: r, r0, room, thr, lc, trackLim: dist >= thr, step: dist < room ? dist : room };
+  };
+  /** fix round 8: the per-attempt tracking bound at mark p (Lean T1R `trk_gate_run_bound`): B = max(min(clamp, ceil(5 bp)), lc + v), lc =
+   *  min(ceil(5 bp), clamp / 2) at the FULL clamp, + 1% + 2 atoms for the rounding the run model does not carry (the sim's bNow) */
+  const trkB = (p: bigint, maxMove: bigint, v: bigint) => {
+    const cl = (p * maxMove) / 10_000n, hc = holdCapOf(p), thr = cl < hc ? cl : hc, lc = hc < cl / 2n ? hc : cl / 2n, b = thr > lc + v ? thr : lc + v;
+    return b + b / 100n + 2n;
+  };
   async function newPair() {
     const a = Keypair.generate(), b = Keypair.generate();
     const at = await tokFor(a.publicKey), bt = await tokFor(b.publicKey);
@@ -287,6 +308,12 @@ async function main() {
     { id: "X1", name: "launcher extreme mm100 ms300 $100 rate=cap alpha 5000 -9%/h", p0: P100, base: 10_000n, capField: 100n, maxStal: 300n, maxMove: 100n, path: trend(P100, -10_000n), alpha: 5_000n, raw: true, cmp: true },
     { id: "X2", name: "launcher extreme mm2 ms1500 cap1% $100 mult 20000 premium alpha 5000 -9%/h", p0: P100, base: 0n, capField: 100n, maxStal: 1500n, maxMove: 2n, path: trend(P100, -10_000n), mult: 20_000n, premBps: 4n, alpha: 5_000n, raw: true },
     { id: "X3", name: "launcher extreme minFundDt 600 ms1500 $1 rate=cap flat", p0: 1_000_000n, base: 10_000n, capField: 100n, maxStal: 1500n, maxMove: 5n, path: flat(1_000_000n), minFundDt: 600n },
+    // ===== fix round 8 (council r8): a source at Core's own speed limit (r8 Risk: the reserve drifted the mark 7.3 bp behind and growing), small
+    // alphas, the launcher's widest clamp without an EWMA, and a step where maxDev binds
+    { id: "G4L", name: "r8 Risk mm2 cap1% ms1500 rate=cap source -1bp/slot (Core's speed limit)", p0: P100, base: 10_000n, capField: 100n, maxStal: 1500n, maxMove: 2n, path: geo(P100, -100n), raw: true, cmp: true, fast: true },
+    { id: "A10", name: "Toly terms $100 rate=cap alpha 10 -2%/h", p0: P100, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: trend(P100, -2_222n), alpha: 10n, raw: true, cmp: true },
+    { id: "X4", name: "launcher extreme mm100 cap5bps ms300 $100 rate=cap alpha 0 -9%/h", p0: P100, base: 500n, capField: 5n, maxStal: 300n, maxMove: 100n, path: trend(P100, -10_000n), raw: true, cmp: true },
+    { id: "E8", name: "Toly terms $100 rate=cap alpha 100 maxDev 500 step -8% (maxDev binds)", p0: P100, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: step(P100, -800n, 100), alpha: 100n, cmp: true, fast: true },   // maxDev 500 x alpha 100: the EWMA target moves 5 bp a slot = one clamp step, outside T1R's 2v <= clamp (Core alone too): vs-core-alone binds
   ];
   const only = process.env.LONG_ONLY?.split(",");
   const scns = only ? all.filter((x) => only.includes(x.id)) : all;
@@ -307,7 +334,7 @@ async function main() {
     const c0 = cB.fundCarry, cum0 = cB.cumFundE6, start = pm.lastOracleSlot, startSlot = await slotNow();
     let srcStale = 0, landed = 0, refused = 0, sumAccr = 0n, dropped = 0n, grow = 0n, growRelay = 0n, growZero = 0n, growNoRoom = 0n, maxLag = 0n, maxGap = 0n, lastTry = startSlot, lastLand = start;
     // fix round 6: per-landing unpaid units by kind, the largest, no-op landings, holds the new gate never makes, and the tracking lag
-    const loss = { trk: 0n, hb: 0n, fit: 0n, big: 0n, cap0: 0n, zero: 0n, halved: 0n, gated: 0n }; let maxG = 0n, lossyLandings = 0, noopLand = 0, badHold = "", nBadHold = 0;
+    const loss = { cut: 0n, trk: 0n, hb: 0n, fit: 0n, big: 0n, cap0: 0n, zero: 0n, halved: 0n, gated: 0n }; let maxG = 0n, lossyLandings = 0, noopLand = 0, badHold = "", nBadHold = 0;
     let prevTarget = sc.p0 + 10n, vObs = 0n, lagExcess = -(1n << 62n), lagBpMax = 0n, lagBad = "";
     // fix round 7: signed funding (premium flips), the EWMA per attempt, the raw-source lag, the Core-alone model, zero-pay landings
     const sv = (d: number, x: bigint) => (d === 0 ? x : -x);
@@ -320,16 +347,18 @@ async function main() {
     /** T1S (`trk_raw_bound`): the mark within one clamp step C + the EWMA lag L of the RAW source (slack 2 v for slots the keeper misses), and
      *  never more than one clamp step worse than Core alone with the same EWMA at the same attempts */
     const rawLagCheck = (i: number, what: string, mark: bigint, raw: bigint, C: bigint, L: bigint) => {
-      if (C > cMax) cMax = C;
+      // fix round 8 (r8 #2): the bounds are taken at the CURRENT mark (the r8 check kept the run's largest clamp step cMax, loose on a falling
+      // price): raw lag <= B(v_target) + L + 2 v_raw (T1S with the round-8 B), and vs Core alone <= Core's lag + one current clamp step + 2 v
+      cMax = trkB(mark, sc.maxMove, vObs); const cNow = C + C / 100n + 2n;
       const rl = mark > raw ? mark - raw : raw - mark, ex = rl - (cMax + L + 2n * vRaw); if (ex > rawExcess) rawExcess = ex;
       const bp = (rl * 10_000_000n) / (raw > 0n ? raw : 1n); if (bp > rawBpMax) rawBpMax = bp; rawBpSum += bp; nRaw++;
       // fast rows: T1S's premise for this attempt, 2 x this attempt's source move <= the clamp step at the CURRENT mark (an attempt after a slot the
       // keeper missed moves the source two slots' worth and is out of the premise)
       const prem = !sc.fast || 2n * vNow <= C; if (!prem) outPrem++;
-      if (sc.raw && prem && ex > 0n) rawBad ||= `attempt ${i} (${what}): mark ${mark} is ${rl} atoms from the raw source ${raw} > C ${cMax} + L ${L} + 2 v ${2n * vRaw}`;
+      if (sc.raw && prem && ex > 0n) rawBad ||= `attempt ${i} (${what}): mark ${mark} is ${rl} atoms from the raw source ${raw} > B ${cMax} + L ${L} + 2 v ${2n * vRaw}`;
       const crl = cMark > raw ? cMark - raw : raw - cMark, cbp = (crl * 10_000_000n) / (raw > 0n ? raw : 1n); if (cbp > cBpMax) cBpMax = cbp; cBpSum += cbp;
-      const cx = rl - (crl + cMax + 2n * vRaw); if (cx > cmpExcess) cmpExcess = cx;
-      if (sc.cmp && cx > 0n) cmpBad ||= `attempt ${i} (${what}): relay mark ${mark} is ${rl} atoms from the raw source, Core alone ${cMark} is ${crl} (+ C ${cMax} + 2 v ${2n * vRaw})`;
+      const cx = rl - (crl + cNow + 2n * vRaw); if (cx > cmpExcess) cmpExcess = cx;
+      if (sc.cmp && cx > 0n) cmpBad ||= `attempt ${i} (${what}): relay mark ${mark} is ${rl} atoms from the raw source, Core alone ${cMark} is ${crl} (+ C ${cNow} + 2 v ${2n * vRaw})`;
     };
     for (let i = 0; i < ATT; i++) {
       await waitUntilSlot(lastTry + 1n);
@@ -377,12 +406,14 @@ async function main() {
           // the round-6 gate never makes (the r6 gate makes thousands).
           const dtLo = lastTry - pm.lastOracleSlot, maxFull = (pm.markPrice * pm.maxMoveBps) / 10_000n, dist = target > pm.markPrice ? target - pm.markPrice : pm.markPrice - target;
           const pc = (d: bigint) => (pm.markPrice * capE6 * (d < 720_000n ? d : 720_000n)) / FUND_D;
-          if (dtLo >= 2n && dist > 0n && maxFull >= 2n && (dist >= maxFull || 2n * pc(dtLo + 1n) > maxFull || pc(dtLo) >= 256n)) {
-            nBadHold++; badHold ||= `attempt ${i} dt >= ${dtLo}: refused with the source ${dist} atoms away (full clamp ${maxFull}), 2 pCap(dt+1) ${2n * pc(dtLo + 1n)}, pCap ${pc(dtLo)}`;
+          // fix round 8: at the full clamp the hold threshold is min(clamp - reserve, ceil(5 bp)), so a source min(clamp, ceil(5 bp)) away is never held
+          const hcF = holdCapOf(pm.markPrice), thrF = maxFull < hcF ? maxFull : hcF;
+          if (dtLo >= 2n && dist > 0n && maxFull >= 2n && (dist >= thrF || 2n * pc(dtLo + 1n) > maxFull || pc(dtLo) >= 256n)) {
+            nBadHold++; badHold ||= `attempt ${i} dt >= ${dtLo}: refused with the source ${dist} atoms away (hold threshold <= min(full clamp ${maxFull}, 5 bp ${hcF})), 2 pCap(dt+1) ${2n * pc(dtLo + 1n)}, pCap ${pc(dtLo)}`;
           }
-          const lg = dist, ex = lg - (maxFull + vObs); if (ex > lagExcess) lagExcess = ex;
+          const bH = trkB(pm.markPrice, pm.maxMoveBps, vObs), lg = dist, ex = lg - bH; if (ex > lagExcess) lagExcess = ex;
           const bp = (lg * 10_000n) / (target > 0n ? target : 1n); if (bp > lagBpMax) lagBpMax = bp;
-          if (ex > vObs && (!sc.fast || 2n * vObs <= maxFull)) lagBad ||= `attempt ${i} (held): mark ${pm.markPrice} is ${lg} atoms from the target ${target} > one clamp step ${maxFull} + 2 x the largest per-attempt source move ${vObs}`;
+          if (ex > vObs && (!sc.fast || 2n * vObs <= maxFull)) lagBad ||= `attempt ${i} (held): mark ${pm.markPrice} is ${lg} atoms from the target ${target} > B ${bH} + the largest per-attempt source move ${vObs}`;
           rawLagCheck(i, "held", pm.markPrice, raw, maxFull, Lr);
           if (sig) {   // fix7 (mutants NoRoom, NoopNoPu): every HOLD is one the formula holds, re-derived at the hold's own gap (its tx slot) with
             // the step the crank would have taken (min(dist, maxAllowed - reserve)); the EVT_HOLD log's target / dt / need / fundE6 must match
@@ -391,11 +422,16 @@ async function main() {
             const hl = (tx?.meta?.logMessages ?? []).find((l) => /Program log: 0x7f, /.test(l));
             const hv = hl ? hl.replace(/^.*Program log: /, "").split(", ").map((x) => BigInt(x.trim())) : [];
             const dtH = BigInt(tx?.slot ?? 0) - pm.lastOracleSlot;
+            // fix round 8 (r8 #3, mutant dtnext0): the hold band at the hold's EXACT gap (its tx slot), from Core's terms alone (no formula mirror):
+            // a hold at dt with 2 pCap(dt + 1) > the full clamp (the next slot would not fit) or pCap(dt) >= 256 is outside it
+            if (dtH >= 2n && maxFull >= 2n && (2n * pc(dtH + 1n) > maxFull || pc(dtH) >= 256n)) {
+              nBadHold++; badHold ||= `attempt ${i} slot ${tx?.slot}: held at exact dt ${dtH} with 2 pCap(dt+1) ${2n * pc(dtH + 1n)} > full clamp ${maxFull} or pCap ${pc(dtH)} >= 256`;
+            }
             const base = { oldP: pm.markPrice, prem: premOf(pre), fundingCfg: fcfg, mult, dt: dtH, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign, minFundDt: minFD };
             const e0 = expectFund({ ...base, diff: 0n, priceUnchanged: true });
             const effH = dtH === 1n && pm.maxMoveBps > 1n ? pm.maxMoveBps >> 1n : pm.maxMoveBps, maxAH = (pm.markPrice * effH) / 10_000n;
-            const resH = reserveOf(e0[12], e0[4], maxAH), roomH = maxAH > resH ? maxAH - resH : 0n, distH = dist, stepH = distH < roomH ? distH : roomH;
-            const eH = expectFund({ ...base, diff: stepH, priceUnchanged: stepH === 0n });
+            const plH = planOf(pm.markPrice, dist, maxAH, e0[12], e0[4], dtH === 1n && pm.maxMoveBps > 1n), resH = plH.reserve, roomH = plH.room, distH = dist, stepH = plH.step;
+            const eH = expectFund({ ...base, diff: stepH, dist, priceUnchanged: stepH === 0n });
             if (hv.length !== 5 || hv[1] !== target || hv[2] !== dtH || !eH[7] || hv[3] !== eH[6] || hv[4] !== eH[1]) {
               nHoldBad++; holdExactBad ||= `attempt ${i} slot ${tx?.slot}: held at dt ${dtH} (log ${hl ?? "none"}), target ${target}, dist ${distH}, room ${roomH} (reserve ${resH}), step ${stepH}: formula says held ${eH[7]}, need ${eH[6]}, fundE6 ${eH[1]}`;
             }
@@ -405,8 +441,8 @@ async function main() {
       }
       landed++;
       const post = parseMarket(await acct(m.MKT)), cA = parseRelayCfg(await acct(m.CFG)), dt = post.lastOracleSlot - pm.lastOracleSlot;
-      const diff = post.markPrice > pm.markPrice ? post.markPrice - pm.markPrice : pm.markPrice - post.markPrice;
-      const [fSign, f, rate, carryOut, oW, rSign, need, heldF, dirOut, accr, trackLim, fits, pCapF, capHoldF, holdDtF, owes] = expectFund({ oldP: pm.markPrice, prem: premOf(pre), fundingCfg: fcfg, mult, dt, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign, minFundDt: minFD, priceUnchanged: post.markPrice === pm.markPrice });
+      const diff = post.markPrice > pm.markPrice ? post.markPrice - pm.markPrice : pm.markPrice - post.markPrice, distT = target > pm.markPrice ? target - pm.markPrice : pm.markPrice - target;
+      const [fSign, f, rate, carryOut, oW, rSign, need, heldF, dirOut, accr, trackLim, fits, pCapF, capHoldF, holdDtF, owes] = expectFund({ oldP: pm.markPrice, prem: premOf(pre), fundingCfg: fcfg, mult, dt, maxMove: pm.maxMoveBps, maxStal: pm.maxStaleness, diff, empty: false, carry: cB.fundCarry, carrySign: cB.carrySign, minFundDt: minFD, priceUnchanged: post.markPrice === pm.markPrice, dist: distT });
       const sent = cA.cumFundE6 - cB.cumFundE6;
       sumAccr += accr; if (dt > maxGap) maxGap = dt; lastLand = post.lastOracleSlot;
       nExact++; if (sent !== f || cA.fundCarry !== carryOut || cA.carrySign !== dirOut || heldF) exactBad ||= `crank ${i} dt ${dt}: sent ${sent} vs ${f}, carry ${cA.fundCarry} vs ${carryOut}, formula says held ${heldF}`;
@@ -415,9 +451,9 @@ async function main() {
       if (sent === 0n && oW > 0n && dt < holdDtF && !trackLim && fits && pCapF < 256n && capHoldF > 0n) { zeroPay++; zeroPayTxt ||= `crank ${i} dt ${dt}: paid 0 with ${oW} whole unit(s) owed, pCap ${pCapF}`; }
       // the reserved step: mark = oldP -+ min(|target - oldP|, maxAllowed - min(reserve, maxAllowed)), reserve = min(pCap, owedWhole)
       const eff = dt === 1n && pm.maxMoveBps > 1n ? pm.maxMoveBps >> 1n : pm.maxMoveBps, maxA = (pm.markPrice * eff) / 10_000n;
-      const pCap = (pm.markPrice * capE6 * (dt < 720_000n ? dt : 720_000n)) / FUND_D, reserve = reserveOf(pCap, oW, maxA);
-      const room = maxA > (reserve < maxA ? reserve : maxA) ? maxA - (reserve < maxA ? reserve : maxA) : 0n, dist = target > pm.markPrice ? target - pm.markPrice : pm.markPrice - target;
-      const step = dist < room ? dist : room, wantNp = target > pm.markPrice ? pm.markPrice + step : (pm.markPrice > step ? pm.markPrice - step : 1n);
+      // fix round 8: the reserve from the price plan (cut to the lag budget; 0 beyond maxAllowed + lc)
+      const pCap = (pm.markPrice * capE6 * (dt < 720_000n ? dt : 720_000n)) / FUND_D, pl = planOf(pm.markPrice, distT, maxA, pCap, oW, dt === 1n && pm.maxMoveBps > 1n), reserve = pl.reserve;
+      const dist = distT, step = pl.step, cutL = pl.reserve < pl.r0, wantNp = target > pm.markPrice ? pm.markPrice + step : (pm.markPrice > step ? pm.markPrice - step : 1n);
       nReserve++; if (post.markPrice !== wantNp) reserveBad ||= `crank ${i} dt ${dt}: mark ${pm.markPrice} -> ${post.markPrice}, want ${wantNp} (target ${target}, maxAllowed ${maxA}, reserve ${reserve})`;
       const fullStep = dist < maxA ? dist : maxA, lag = fullStep > step ? fullStep - step : 0n; if (lag > maxLag) maxLag = lag;
       // per-landing accounting: units this landing could not cover (need - fundE6), and the units dropped (above the carry bound)
@@ -425,13 +461,15 @@ async function main() {
       if (pCap > 0n) { growRelay += g; if (dt < holdDt && (maxA > diff ? maxA - diff : 0n) < pCap) growNoRoom += g; } else growZero += g;
       // fix round 6: which exemption let this landing through (the sim's labels; a gated landing must leave nothing unpaid)
       const halvedL = dt === 1n && pm.maxMoveBps > 1n;
-      const kind = dt >= holdDtF ? "hb" : trackLim ? "trk" : !fits ? "fit" : pCapF >= 256n ? "big" : capHoldF === 0n ? "cap0" : pCapF === 0n ? "zero" : halvedL ? "halved" : "gated";
-      loss[kind as keyof typeof loss] += g; if (g > maxG) maxG = g; if (g > 0n && kind !== "gated") lossyLandings++;
+      const kind = cutL ? "cut" : dt >= holdDtF ? "hb" : trackLim ? "trk" : !fits ? "fit" : pCapF >= 256n ? "big" : capHoldF === 0n ? "cap0" : pCapF === 0n ? "zero" : halvedL ? "halved" : "gated";
+      // fix round 8: a "cut" landing (the reserve cut below min(pCap, owed, clamp/2) so the price takes Core's budget) carries the units it
+      // cannot pay (never drops them: dropped is checked by conservation); it is excluded from the <= 1 unit per landing bound and counted alone
+      loss[kind as keyof typeof loss] += g; if (g > maxG && kind !== "cut") maxG = g; if (g > 0n && kind !== "gated" && kind !== "cut") lossyLandings++;
       if (post.markPrice === pm.markPrice && sent === 0n && dt < holdDtF && owes && capHoldF > 0n) noopLand++;   // round 7: the no-op hold needs capHold > 0
-      const lg = post.markPrice > target ? post.markPrice - target : target - post.markPrice, cStep = (post.markPrice * pm.maxMoveBps) / 10_000n;
-      const ex = lg - (cStep + vObs); if (ex > lagExcess) lagExcess = ex;
+      const lg = post.markPrice > target ? post.markPrice - target : target - post.markPrice, cStep = (post.markPrice * pm.maxMoveBps) / 10_000n, bL = trkB(post.markPrice, pm.maxMoveBps, vObs);
+      const ex = lg - bL; if (ex > lagExcess) lagExcess = ex;
       const bp = (lg * 10_000n) / (target > 0n ? target : 1n); if (bp > lagBpMax) lagBpMax = bp;
-      if (ex > vObs && (!sc.fast || 2n * vObs <= cStep)) lagBad ||= `crank ${i} dt ${dt}: mark ${post.markPrice} is ${lg} atoms from the target ${target} > one clamp step ${cStep} + 2 x the largest per-attempt source move ${vObs}`;
+      if (ex > vObs && (!sc.fast || 2n * vObs <= cStep)) lagBad ||= `crank ${i} dt ${dt}: mark ${post.markPrice} is ${lg} atoms from the target ${target} > B ${bL} + the largest per-attempt source move ${vObs}`;
       rawLagCheck(i, `landed dt ${dt}`, post.markPrice, raw, cStep, Lr);
       const dU = (oW - sent) - carryOut / FUND_D; dropped += dU; sDrop += sv(dirOut, dU);
       pre = await acct(m.MKT); pm = parseMarket(pre); cB = cA;
@@ -446,24 +484,24 @@ async function main() {
     if (sc.signed) check(`${sc.id}.conservation-signed`, consS && flipped > 0, `premium flipped at attempt ${sc.flipAt} (${flipped} opposite fills): signed paid*D + signed carry + signed dropped*D == signed carry0 + signed accruals: ${sPaid} * D + ${sv(cE.carrySign, cE.fundCarry)} + ${sDrop} * D == ${c0s} + ${sAccr}`);
     else check(`${sc.id}.conservation`, cons && consS, `paid*D + carry + dropped*D == carry0 + sum accruals: ${paid} * D + ${cE.fundCarry} + ${dropped} * D == ${c0} + ${sumAccr} (signed form too)`);
     check(`${sc.id}.every-landing-exact`, landed > 0 && exactBad === "", `${nExact} landed cranks: fundE6 / carry / direction == the TS formula and none was one the formula holds ${exactBad}`);
-    check(`${sc.id}.mark-step-reserved`, landed > 0 && reserveBad === "", `${nReserve} landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - min(pCap, owedWhole)) ${reserveBad}`);
+    check(`${sc.id}.mark-step-reserved`, landed > 0 && reserveBad === "", `${nReserve} landed cranks: mark moved exactly min(|target - oldP|, maxAllowed - reserve), reserve = the round-8 plan (min(pCap, owedWhole, maxAllowed/2) cut to maxAllowed + lc - dist, 0 beyond) ${reserveBad}`);
     if (!sc.signed) check(`${sc.id}.gap-exact-bound`, gap <= grow, `${line}; gap ${gap} <= sum of per-landing unpaid units ${grow} (fundRunB_gap_le)`);
-    const lossTxt = `unpaid units by landing kind: tracking ${loss.trk}, heartbeat ${loss.hb}, fit ${loss.fit}, >=256 ${loss.big}, capHold=0 ${loss.cap0}, pCap=0 ${loss.zero}, halved ${loss.halved}, gated ${loss.gated}`;
+    const lossTxt = `unpaid units by landing kind: cut (carried) ${loss.cut}, tracking ${loss.trk}, heartbeat ${loss.hb}, fit ${loss.fit}, >=256 ${loss.big}, capHold=0 ${loss.cap0}, pCap=0 ${loss.zero}, halved ${loss.halved}, gated ${loss.gated}`;
     // fix round 6 (spec "Exact residual" 2): a gated landing leaves nothing unpaid, any landing at most ONE unit (held_landing_grow), so the gap
     // is at most the number of lossy landings (plus the start carry, 0 here)
     check(`${sc.id}.loss-per-landing`, maxG <= 1n && loss.gated === 0n, `largest per-landing unpaid ${maxG} <= 1; ${lossTxt}`);
-    if (!sc.signed) check(`${sc.id}.gap-within-stated-bound`, gap <= BigInt(lossyLandings) + c0 / FUND_D, `paid ${paid} of ${formula} (${pct}): gap ${gap} <= lossy landings ${lossyLandings} + start carry ${c0 / FUND_D} (heartbeat landings <= floor(span/holdSlots) ${bound})`);
+    if (!sc.signed) check(`${sc.id}.gap-within-stated-bound`, gap <= BigInt(lossyLandings) + loss.cut + c0 / FUND_D, `paid ${paid} of ${formula} (${pct}): gap ${gap} <= lossy landings ${lossyLandings} + cut-landing units ${loss.cut} + start carry ${c0 / FUND_D} (heartbeat landings <= floor(span/holdSlots) ${bound})`);
     check(`${sc.id}.no-noop-landing`, noopLand === 0, `${noopLand} landing(s) before holdDt moved nothing and paid nothing (r6 #4: refused now)`);
     check(`${sc.id}.no-hold-outside-band`, nBadHold === 0, `${nBadHold} refused attempt(s) with the source a full clamp step away, the next slot not fitting, or Core's cap >= 256 units ${badHold}`);
-    check(`${sc.id}.tracking-bound`, lagBad === "", `mark within one clamp step + the per-attempt source move of the target (T1 trk_run_bound, slack: x2 for missed slots): worst excess ${lagExcess} atoms over C + v (v = ${vObs}); worst lag ${lagBpMax} bp ${lagBad}`);
+    check(`${sc.id}.tracking-bound`, lagBad === "", `mark within B = max(min(clamp, 5 bp), lc + v) of the target at the current mark (T1R trk_gate_run_bound, round 8; slack: + v for missed slots): worst excess ${lagExcess} atoms over B (v = ${vObs}); worst lag ${lagBpMax} bp ${lagBad}`);
     // fix round 7
     check(`${sc.id}.zero-pay-landings`, zeroPay === 0, `${zeroPay} landing(s) inside the band paid 0 while whole units were owed (G12; r7: the 'lossy' zero-pay landings) ${zeroPayTxt}`);
     check(`${sc.id}.every-hold-exact`, nHoldBad === 0, `${nHoldExact} holds re-derived at their own gap (tx slot) with the step they would take: each is one the formula holds and its EVT_HOLD target / dt / need / fundE6 match; ${nHoldBad} not ${holdExactBad}`);
     check(`${sc.id}.holds-write-only-ewma`, heldBad === "", `${refused} holds: each succeeded and changed nothing but the EWMA + tag; Core not called ${heldBad}`);
     if (alpha > 0n) check(`${sc.id}.ewma-advances`, nEwma > 0 && nEwmaBad === 0, `alpha ${alpha} maxDev ${maxDev}: ${nEwma} crank attempts at new slots, ${nEwmaBad} where the stored EWMA != smoothSource(previous, source) or the slot tag did not move ${ewmaBad}`);
     const rawTxt = `raw-source lag <= ${b1000(rawBpMax)} bp (avg ${nRaw ? b1000(rawBpSum / BigInt(nRaw)) : "-"}), Core alone with the same EWMA <= ${b1000(cBpMax)} bp (avg ${nRaw ? b1000(cBpSum / BigInt(nRaw)) : "-"}); L = ${ewmaLagAtoms(alpha, vRaw)} atoms at v = ${vRaw}`;
-    if (sc.raw) check(`${sc.id}.raw-tracking`, rawBad === "", `T1S: mark within C + L + 2 v of the RAW source on every attempt${sc.fast ? ` where the premise 2 v <= C held (outside it on ${outPrem} of ${nRaw} attempts: a missed slot doubles that attempt's move)` : ""}: worst excess ${rawExcess}; ${rawTxt} ${rawBad}`);
-    if (sc.cmp) check(`${sc.id}.vs-core-alone`, cmpBad === "", `relay raw lag <= Core-alone raw lag + one clamp step + 2 v on every attempt: worst excess ${cmpExcess}; ${rawTxt} ${cmpBad}`);
+    if (sc.raw) check(`${sc.id}.raw-tracking`, rawBad === "", `T1S: mark within B + L + 2 v of the RAW source (B at the current mark) on every attempt${sc.fast ? ` where the premise 2 v <= C held (outside it on ${outPrem} of ${nRaw} attempts: a missed slot doubles that attempt's move)` : ""}: worst excess ${rawExcess}; ${rawTxt} ${rawBad}`);
+    if (sc.cmp) check(`${sc.id}.vs-core-alone`, cmpBad === "", `relay raw lag <= Core-alone raw lag + one CURRENT clamp step + 2 v on every attempt: worst excess ${cmpExcess}; ${rawTxt} ${cmpBad}`);
     console.log(`${line}; ${rawTxt}; zero-pay landings ${zeroPay}`);
     return { id: sc.id, paid, formula, gap, bound, pct };
     };

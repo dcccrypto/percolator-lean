@@ -127,7 +127,10 @@ def checkAll (rns lns tns : Name) : MetaM (List String) := do
   bad := bad ++ (← requireLive (r "checkSourceIdentity") [r "relayAcceptsType", r "RErr.notPinnable", r "ctlState", r "checkRoot", r "RErr.sourceRetired", r "RErr.sourceDrift"])
   bad := bad ++ (← requireLive (r "handlePush") [r "checkCfg", r "readSource", r "checkSourceIdentity", r "relayAcceptsType", r "RErr.notPinnable"])
   bad := bad ++ (← requireLive (r "handleCrank") [r "checkCfg", r "readSource", r "checkSourceIdentity", r "relayAcceptsType", r "RErr.notPinnable",
-    r "gateRefusesU", r "fundSplitU", r "reserveTargetU", r "EVT_HOLD", r "smoothSource"])   -- fix round 7: a refusal is a HOLD (EVT_HOLD), not tooSoon
+    r "crankHoldsU", r "fundSplitU", r "pricePlanU", r "EVT_HOLD", r "smoothSource"])   -- fix round 7: a refusal is a HOLD (EVT_HOLD), not tooSoon
+  -- fix round 8 (council r8 #1, #2): the hold decision is `crankHoldsU` (dt = 0 or the gate) and the price side is `pricePlanU` (reserve + target)
+  bad := bad ++ (← requireLive (r "crankHoldsU") [r "gateRefusesU"])
+  bad := bad ++ (← requireLive (r "pricePlanU") [r "reserveOfU", r "reserveTargetU"])
   -- relay: the accepted type set itself is the launcher's
   bad := bad ++ (← requireLive (r "relayAcceptsType") [pyth])
   bad := bad ++ (← requireAbsent (r "relayAcceptsType") [``Percolator.OracleAdapter.FEED_CHAINLINK, ``Percolator.OracleAdapter.FEED_SWITCHBOARD,
