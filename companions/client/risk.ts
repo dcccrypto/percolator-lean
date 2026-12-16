@@ -22,7 +22,8 @@ export const EVT_SPLIT = 166; // [166, j, q, c, raw burn]
 export const EVT_DRAIN = 167; // [167, landed 0/1, qty, exit case, side]
 export const EVT_TOPUP = 168; // [168, atoms deposited by the holder into the receiver, side (1 RX_L / 2 RX_S), rxHeld of that side after, 0]
 /** v8b: σ of the LP lock's stress requirement (bps of the lock mark, PAD_MIN ..= PAD_MAX; 0 at InitRisk = PAD_DEFAULT = 20%,
- *  PROD-016). The band is on Core's K move (price move + funding paid since the lock, PROD-018) and the mark (≤ +σ); at σ 20%
+ *  PROD-016). The band is two-sided on the K move per effective unit (mark move + funding paid to longs since the lock: within
+ *  ±σ of the lock mark after every oracle update, either direction; PROD-018 / PROD-020) plus the mark at the exit (≤ +σ); at σ 20%
  *  the LP's own exposure is capped at 3.83× its equity. Receivers' gate covers leg + RX_ATOMS. */
 export const PAD_MAX = 5000n, PAD_MIN = 2000n, PAD_DEFAULT = 2000n, RX_ATOMS = 4n;
 export const RERR = {
@@ -153,7 +154,7 @@ export function rxTopUp(m: MktLike, rx: PflLike, market: PublicKey, long: boolea
 }
 /** Lean `stressReq` (v8b, PROD-016): Core's buyer requirement on `w` at the stressed mark `pS = mark + ⌈mark·σ/1e4⌉` with the
  *  worst-case ADL dust margin and the minMm floor, plus the buyer fee at pS, plus the loss of the loss leg `l` (L*, `lpModel`)
- *  over a K move of `up` (price + funding, PROD-018) `⌈l·up/1e6⌉`. */
+ *  over a K move of `up` either way (price + funding, PROD-018 / PROD-020) `⌈l·up/1e6⌉`. */
 export function stressReq(m: MktLike, w: bigint, sigma: bigint, l: bigint = w) {
   if (w === 0n) return 0n;
   const up = cdivN(m.markPrice * sigma, 10_000n), pS = m.markPrice + up; const notional = cdivN(w * pS, 1_000_000n);

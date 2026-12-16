@@ -2,9 +2,11 @@
  * FUND rows (lane lean-risk-v8c, owner decision PROD-018) on RiskController v8b, ELF 9caf1d01 (UNCHANGED), Core a653dcf.
  * Helpers copied verbatim from e2e/v8/sa4-attack-e2e.ts (self-attack r4), except `send`, which retries ONLY the harness fault
  * "Blockhash not found" that follows a surfnet_timeTravel warp (r4 FUND.fatal); a program error is never retried.
- * The promise under test (CapitalV8.window_path, funding-inclusive): while the mark stays within +20% of the lock mark AND the
- * price move plus the funding the LP side has paid since the lock (Core's K move) stays within 20% of the lock mark, every
- * same-side hand-off exit lands with no deposit.
+ * The promise under test (CapitalV8.window_path hb + hp; owner decisions PROD-018 / PROD-020, TWO-SIDED): while, since the last
+ * landed lock check, the K move per effective unit (mark move + funding paid to longs) stays within ±20% of the lock mark after
+ * every oracle update, in EITHER
+ * direction, and the mark at the exit is ≤ +20%, every same-side hand-off exit lands with no deposit. An excursion beyond 20%
+ * either way ends the promise (FUND22, lane v8d); FUND23 is the control just inside.
  *   Book: the R9S shape (LP short 296, short records alice 2 + bo 2: W 300, L* 304), the LP withdrawn to its stress lock,
  *   on a funding market (fundingCfg 1000<<32: cap 10%/8h). Then UpdateOracle every 1500 simulated slots: the mark +0.1% and
  *   MAXIMUM adverse funding (shorts pay longs) = the whole maxMove budget left after the price step (SO:211-229), so K moves
@@ -247,6 +249,72 @@ async function main() {
   };
   await section("FUND20", () => fund("FUND20.", { n: Number(process.env.FUND_LAND_N ?? 95), want: "land" }));
   await section("FUND21", () => fund("FUND21.", { n: Number(process.env.FUND_REFUSE_N ?? 102), want: "refuse" }));
+
+  // ============ FUND22 / FUND23 (lane v8d, owner decision PROD-020: the window is TWO-SIDED on K). Council r11 veto (Attacker A3,
+  // Risk S1b): funding paid TO the LP's side takes K below p0 − 20% (the LP gains), a same-side holder hands off into the LP down
+  // there (covered, ungated: no lock check, the window does not restart), then K comes back up to the top of the band. The units
+  // handed in at the trough ride more than the 2σ the lock covers. The promise does NOT cover this path: K left [p0 − 20%, p0 + 20%].
+  //   Book: LP short 296, short records alice 2 + mallory 100 (W 398, L* 500), the LP withdrawn to its stress lock.
+  //   1. n1 UpdateOracles, mark flat, maximum funding paid by LONGS to shorts (the LP's side): K falls 0.2% of p0 per update.
+  //   2. mallory's one-tx client exit (case 0: her 100 handed into the LP, LP short 396; no lpCovers).
+  //   3. n1 updates, mark flat, the same funding paid back by shorts (Σ funding since the lock = 0, K back at p0).
+  //   4. price-only updates to the mark p0 + 19.9% (K +19.9%: inside the band on the top side).
+  //   5. alice's one-tx client exit (case 0, LP post leg 398 at mark +19.9%).
+  //   FUND22 (n1 115: trough K −23%, OUTSIDE the window; the promise is not claimed): refused 107 (model: Risk S1b, Attacker path2).
+  //   FUND23 (n1 99: trough K −19.8%, just INSIDE; same steps 2-5): lands with no deposit (CapitalV8.window_path).
+  const fundStep = async (MK: PublicKey, sign: 0 | 1, dt = 1500n) => {
+    const m0 = parseMarket(await acct(MK)); await warpTo((await slotNow()) + dt);
+    const maxAllowed = (m0.markPrice * 20n) / 10_000n, maxFundDelta = (m0.markPrice * (100_000n * dt)) / (1_000_000n * 72_000n);
+    const f = maxAllowed < maxFundDelta ? maxAllowed : maxFundDelta;
+    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: m0.markPrice, fundingSign: sign, fundingE6: f })], [oracle]);
+    return f;
+  };
+  const priceStepTo = async (MK: PublicKey, target: bigint, dt = 1500n) => {
+    const m0 = parseMarket(await acct(MK)); if (m0.markPrice >= target) return 0n; await warpTo((await slotNow()) + dt);
+    let next = m0.markPrice + (m0.markPrice * 20n) / 10_000n; if (next > target) next = target;
+    await send([updateOracle(P, { market: MK, oracleAuth: oracle.publicKey, price: next })], [oracle]);
+    return next - m0.markPrice;
+  };
+  const excursion = async (tag: string, o: { n1: number; want: "land" | "refuse" }) => {
+    const B = await mkBook({ mkt: { fundingCfg: 1000n << 32n } as any, lpCap: 60_000_000_000n, d: { lambdaBps: 100_000n } });
+    info(`${tag}0.market`, `funding market fundingCfg ${1000n << 32n} (cap 10%/8h)`);
+    const al = await mkTaker(2_000_000_000n), mal = await mkTaker(20_000_000_000n), lg = await mkTaker(60_000_000_000n), zed = await mkTaker(80_000_000_000n);
+    await expectLand(`${tag}1.alice-short-2`, [B.tr(al, false, 2n * U)], [al.kp], "alice sells 2 through the RC");
+    await expectLand(`${tag}1b.mallory-short-100`, [B.tr(mal, false, 100n * U)], [mal.kp], "mallory sells 100 through the RC");
+    await expectLand(`${tag}2.lg-long-398`, [B.tr(lg, true, 398n * U)], [lg.kp], "outsider lg buys 398 through the RC (LP short 296)");
+    await expectLand(`${tag}2b.lg-out-p2p`, [B.p2p(zed, lg, 398n * U, TRADE_MODE.NETTED)], [lg.kp, zed.kp], "lg sells 398 P2P to accomplice zed (Core, no RC)");
+    await expectLand(`${tag}2c.sync-lg`, [B.sync(lg)], [], "SyncRec(lg): record -> 0");
+    let x = await B.st();
+    check(`${tag}2d.state`, x.lm.lp.W === 398n * U && x.lm.lp.L === 500n * U, `W ${fx(x.lm.lp.W)} L* ${fx(x.lm.lp.L)} (want 398 / 500); ${await B.lpStr()}`);
+    let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
+    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
+    const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    x = await B.st(); const p0 = x.mark, e0 = x.lm.lp.eq, up = (p0 * 2000n + 9_999n) / 10_000n;
+    check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)}: LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)}, σ ${x.c.padBps}, mark ${p0} (the last landed lock check: the window starts here, band K in [${p0 - up}, ${p0 + up}])`);
+    let f1 = 0n; for (let i = 0; i < o.n1; i++) f1 += await fundStep(B.MK, 0);
+    await fresh(B.MK); x = await B.st();
+    const troughBps = (f1 * 10_000n) / p0, outside = p0 - f1 < p0 - up;
+    check(`${tag}4.trough`, x.mark === p0 && (o.want === "refuse" ? outside : !outside),
+      `${o.n1} updates, mark flat ${x.mark}, longs pay ${fx(f1)} per unit to shorts (the LP's side): K at the trough = p0 − ${Number(troughBps) / 100}% (${outside ? "BELOW p0 − 20%: OUTSIDE the window, the promise is not claimed from here on" : ">= p0 − 20%: inside the window"}); LP settled ${fx(e0)} -> ${fx(x.lm.lp.eq)}; harness blockhash retries ${bhRetries}`);
+    await runExit(`${tag}5.mallory-exit-at-trough`, B, mal, `mallory's one-tx client exit at the trough (hand-off of 100 into the LP; covered, no lock check)`, { ec: 0 });
+    info(`${tag}5b.book`, `${await B.lpStr()}; LP settled ${fx((await B.st()).lm.lp.eq)}`);
+    let f2 = 0n; for (let i = 0; i < o.n1; i++) f2 += await fundStep(B.MK, 1);
+    const target = p0 + (p0 * 1_990n) / 10_000n; let s2 = 0n, n2 = 0;
+    for (let i = 0; i < 400; i++) { const d = await priceStepTo(B.MK, target); if (d === 0n) break; s2 += d; n2++; }
+    await fresh(B.MK); x = await B.st();
+    const kEnd = p0 + s2 + (f2 - f1); // K = p0 + price Σ + funding Σ paid to longs (−f1 + f2)
+    const kEndOk = f2 === f1 && x.mark === target && x.mark === p0 + s2 && kEnd - p0 <= up;
+    check(`${tag}6.k-end`, kEndOk, `${o.n1} funding updates back (shorts pay ${fx(f2)}; Σ funding since the lock ${fx(f2 - f1)}), then ${n2} price updates: mark ${x.mark} (+${Number(((x.mark - p0) * 10_000n) / p0) / 100}%), K = p0 + ${Number(((kEnd - p0) * 10_000n) / p0) / 100}% (inside the top of the band; the only event outside the window is the trough)`);
+    const lpP = parsePortfolio(await acct(B.LP));
+    info(`${tag}6b.lp`, `before alice's exit: LP settled ${fx(x.lm.lp.eq)} (lock was ${fx(e0)}; drop ${fx(e0 - x.lm.lp.eq)}), capital ${fx(lpP.capital)}, pending posPnl ${fx(lpP.legs.reduce((a, l) => a + l.posPnl, 0n))}; model drop 100 × trough + 396 × 19.9 + fee 10 = ${fx(100n * f1 + 396n * s2 + 10n * U)}`);
+    const ta = await tokBal(al.tok);
+    if (o.want === "land") await runExit(`${tag}7.alice-exit`, B, al, `alice's one-tx client exit at mark +19.9% after a trough INSIDE the window (−${Number(troughBps) / 100}%)`, { ec: 0 });
+    else await runExit(`${tag}7.alice-exit-not-claimed`, B, al, `alice's one-tx client exit at mark +19.9% after a trough OUTSIDE the window (−${Number(troughBps) / 100}%; PROD-020: the promise is not claimed)`, { refusedWith: [107] });
+    check(`${tag}8.no-deposit`, (await tokBal(al.tok)) === ta, "alice's token balance unchanged (no holder deposit)");
+    await conservation(`${tag}.conservation`);
+  };
+  await section("FUND22", () => excursion("FUND22.", { n1: Number(process.env.FUND_EXC_N ?? 115), want: "refuse" }));
+  await section("FUND23", () => excursion("FUND23.", { n1: Number(process.env.FUND_CTL_N ?? 99), want: "land" }));
 
   await conservation("Z.conservation-end");
   const bad = rows.filter((r) => r.ok === false);

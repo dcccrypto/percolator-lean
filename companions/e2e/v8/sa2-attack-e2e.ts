@@ -184,7 +184,10 @@ async function main() {
   void slotNow; void rp; void kp;
   // ---------------- self-attack helpers
   const MAXQ = (1n << 64n) - 1n;
-  const eqOf = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + (l.sideName !== "flat" ? l.posPnl : 0n), 0n); };
+  // v8d (council r11 #4): count posPnl on EVERY active leg, flat ones included. Core leaves a winner's gain pending on the
+  // now-flat leg until the market's realized pool covers it (realizeWinnerPnl K:646-668; freeLegIfEmpty keeps a leg with
+  // pnl != 0, K:450-458), so the old sum (non-flat legs only) dropped exactly qty × Δmark from a winner's equity (PX.1b/PX.2b).
+  const eqOf = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return f.capital + f.totalLockedMm + f.legs.reduce((a, l) => a + l.posPnl, 0n); };
   const pflStr = async (k: PublicKey) => { const f = parsePortfolio(await acct(k)); return `capital ${f.capital} locked ${f.totalLockedMm} totalIm ${f.totalIm}`; };
   const waitStale = async (MK: PublicKey) => {
     for (let i = 0; i < 240; i++) { const m = parseMarket(await acct(MK)); const s = BigInt(await conn.getSlot("confirmed"));
@@ -219,7 +222,10 @@ async function main() {
     const aw0 = await tokBal(al.tok); const ae0 = await eqOf(al.pfl);
     const st1 = await attempt(aPlan.ixs, [al.kp]);
     // v8b (council r10c #7, asserted): the RC sizes the top-up at execution, so a plan built before another holder's exit still lands
-    check("RXF.3.stale-plan", st1.landed, `alice's pre-built plan after mallory's exit: ${st1.landed ? "LANDED" : "refused " + st1.code} (want LANDED: the RC re-sizes the receiver top-up on-chain)`);
+    // v8d (council r11 #4): info, not an asserted fix row. A stale plan lands on 450063d1 too: the post-Split rxCovers keeps
+    // RX_ATOMS of headroom, so this row never discriminated the v8b on-chain top-up sizing. That fix's fail-first evidence is
+    // TOPD.3 (RED on 450063d1) and the mutants Rc8NoTopUp / Rc8NoDebt (risk-v8-e2e.ts).
+    info("RXF.3.stale-plan", `alice's pre-built plan after mallory's exit: ${st1.landed ? "LANDED" : "refused " + st1.code} (observed on both 450063d1 and 9caf1d01; not fix evidence)`);
     if (!st1.landed) await runExit("RXF.4.rebuilt-exit", B, al, "alice rebuilds and sends her client exit");
     const aw1 = await tokBal(al.tok);
     check("RXF.4b.cost", aw0 - aw1 <= 1_000n, `alice's out-of-pocket top-up ${aw0 - aw1} atoms (want <= 1000 atoms = 0.001 USDC); her equity delta ${(await eqOf(al.pfl)) - ae0}`);
@@ -251,7 +257,7 @@ async function main() {
       check(`${id}b.fair`, !!r?.a.landed && e1 === e0 && mk0 === mk1, `equity after a fresh settle ${e0} -> ${e1} (delta ${e1 - e0}; want 0: exit at mark, seller pays no fee), wallet delta ${w1 - w0}, mark ${mk0} -> ${mk1}`);
     };
     await fairExit("PX.1.case5", al, 5, "alice exits at mark +3% (case 5: top-up? + Split + mode 1)");
-    await fairExit("PX.2.case3", bo, 3, "bo exits at mark +3% (case 3)");
+    await fairExit("PX.2.case0", bo, 0, "bo exits at mark +3% (case 0: alice's case-5 exit left the LP long 1 atom, bo's side; v8d: the old want 3 was an oracle error)");
     await expectLand("PX.3a", [B.tr(cy, false, 3n * U)], [cy.kp], "cy sells 3 via the RC");
     await fairExit("PX.3.case3-short", sh, 3, "sh exits (short) against the LP long 3 (case 3, mode 1)");
     await conservation("PX.conservation"); });
@@ -271,7 +277,8 @@ async function main() {
     const st = await attempt(aPlan.ixs, [al.kp]);
     // council r10c #7 (asserted): alice's plan is one reduce-only close-all (Core nets her case-5 leg whole); the RC sizes it on-chain
     // at execution, so the Drain between plan and send (LP short 4999999 -> 4999996: case 5 -> case 4) does not invalidate it
-    check("DRF.3.stale-plan", st.landed && aPlan.ec === 5 && aPlan.steps.length === 1 && !(await legIn(al.pfl, B.MK)), `alice's pre-built plan (case ${aPlan.ec}, ${aPlan.steps.length} step) after the Drain: ${st.landed ? "LANDED" : "refused " + st.code} (want LANDED, alice flat)`);
+    // v8d (council r11 #4): info, not an asserted fix row: Trade recomputes the exit case on-chain on both 450063d1 and 9caf1d01.
+    info("DRF.3.stale-plan", `alice's pre-built plan (case ${aPlan.ec}, ${aPlan.steps.length} step) after the Drain: ${st.landed ? "LANDED" : "refused " + st.code}; alice ${(await legIn(al.pfl, B.MK)) ? "NOT flat" : "flat"} (observed on both ELFs; not fix evidence)`);
     if (!st.landed) await runExit("DRF.4.rebuilt-exit", B, al, "alice rebuilds and sends her client exit");
     await runExit("DRF.5.mal-exit", B, mal, "mallory's remaining leg exits");
     await conservation("DRF.conservation"); });

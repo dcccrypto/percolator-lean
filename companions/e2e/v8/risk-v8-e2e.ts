@@ -453,7 +453,16 @@ async function main() {
     x = await B.st(); const old = x.lm.rxL.eq > x.lm.rxL.req ? x.lm.rxL.eq - x.lm.rxL.req : 0n;
     check("TOPD.5a.held", x.c.rxHeldL > 0n && old > x.lm.rxL.wdMax, `RX_L eq ${x.lm.rxL.eq} gate ${x.lm.rxL.req} held ${x.c.rxHeldL}: v8 allowance ${old} vs v8b ${x.lm.rxL.wdMax}`);
     await expectFail("TOPD.5.lpauth-cannot-take-topup", await B.lpw(old, 1), [lpAuth], RERR.rxIm, `lpAuth withdraws ${old} atoms from RX_L (its equity above the gate, the holder top-up included)`);
-    if (x.lm.rxL.wdMax > 0n) await expectLand("TOPD.6.lpauth-rest", await B.lpw(x.lm.rxL.wdMax, 1), [lpAuth], `lpAuth withdraws ${x.lm.rxL.wdMax} atoms (all above gate + held)`);
+    // v8d (council r11 #5): TOPD.6 always runs. A third party adds 100 atoms to RX_L, so lpAuth has something above gate + held;
+    // it can take exactly that (TOPD.6), not one atom more (TOPD.6b), and the held top-up stays in RX_L (TOPD.6c).
+    const anyK = Keypair.generate(); const anyTok = await tokFor(anyK.publicKey, 100n);
+    await expectLand("TOPD.6a.third-party-deposit", [depositCollateral(P, V, { portfolio: B.RXL, depositor: anyK.publicKey, sourceToken: anyTok, amount: 100n })], [anyK], "a third party deposits 100 atoms into RX_L");
+    x = await B.st(); const wd6 = x.lm.rxL.wdMax;
+    check("TOPD.6pre.wdmax", wd6 > 0n && wd6 <= 100n, `RX_L eq ${x.lm.rxL.eq} gate ${x.lm.rxL.req} held ${x.c.rxHeldL}: lpAuth may take ${wd6} atoms (> 0, ≤ the 100 deposited)`);
+    if (wd6 > 1n) await expectFail("TOPD.6b.lpauth-one-more", await B.lpw(wd6 + 1n, 1), [lpAuth], RERR.rxIm, `lpAuth withdraws ${wd6 + 1n} atoms (one above gate + held)`);
+    await expectLand("TOPD.6.lpauth-rest", await B.lpw(wd6, 1), [lpAuth], `lpAuth withdraws ${wd6} atoms (all above gate + held)`);
+    x = await B.st();
+    check("TOPD.6c.held-stays", x.c.rxHeldL > 0n && x.lm.rxL.eq >= x.lm.rxL.req + x.c.rxHeldL && x.lm.rxL.wdMax === 0n, `after: RX_L eq ${x.lm.rxL.eq} >= gate ${x.lm.rxL.req} + held ${x.c.rxHeldL}; lpAuth may take ${x.lm.rxL.wdMax}`);
     await runExit("TOPD.7.alice-exit", B, al, "alice's one-tx client exit of her rest");
     await conservation("TOPD.conservation"); });
 
