@@ -14,7 +14,7 @@ def copytree(src, dst):
     keep = ["Companions/PositionCustody.lean", "Companions/PositionCustodyVerify.lean", "client/custody.ts", "docs/nft-custody-spec.md",
             "tests/CustodyArithSim.lean", "logs/custody-coverage-diff-head.log", "logs/axioms-custody-v7-fix9.log"]
     keep += [os.path.join("ci", f) for f in os.listdir(os.path.join(src, "ci")) if "custody" in f]
-    keep += [os.path.join("e2e", f) for f in os.listdir(os.path.join(src, "e2e")) if re.match(r"custody-(e2e|findings\d?-e2e|client\d-unit)\.ts$", f)]
+    keep += [os.path.join("e2e", f) for f in os.listdir(os.path.join(src, "e2e")) if re.match(r"custody-(e2e|findings\d*-e2e|client\d-unit)\.ts$", f)]
     ev = os.environ.get("CUSTODY_EVIDENCE") or os.path.join(src, "ci/custody-evidence.txt")
     for d in open(ev).read().split():
         for f in os.listdir(os.path.join(src, d)):

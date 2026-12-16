@@ -189,7 +189,7 @@ async function main() {
       const e3 = await attempt([ag.op7({ markets: [MKT] })], [alice, bob]);
       check("M3.wrong-leg-market-refused", customCode(e3) === CERR.legMarketMismatch, `account 11 = another market: ${why(e3)} (want ${CERR.legMarketMismatch})`);
       const e4 = await attempt([ag.op7({ commit: { ...custody.saleCommit(ag.sn, { maxValueDrop: 0n, maxMarkMove: custody.U64_MAX }), legs: [] }, markets: [] })], [alice, bob]);
-      check("M4.missing-leg-commitment-refused", customCode(e4) === CERR.badParams, `1 active leg, 0 commitments (49 B): ${why(e4)} (want ${CERR.badParams})`);
+      check("M4.missing-leg-commitment-refused", customCode(e4) === CERR.badParams, `1 active leg, 0 commitments (57 B: no leg entries): ${why(e4)} (want ${CERR.badParams})`);
       const v4data = ag.op7().data.subarray(0, 41); const k4 = ag.op7().keys.slice(0, 11);
       const e5 = await attempt([new TransactionInstruction({ programId: CP, keys: k4, data: Buffer.from(v4data) })], [alice, bob]);
       check("M4b.v4-41-byte-data-refused", customCode(e5) === CERR.badParams, `the v4 data [7, snapshot, deadline] (41 B): ${why(e5)} (want ${CERR.badParams})`);

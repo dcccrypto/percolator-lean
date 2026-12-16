@@ -21,7 +21,7 @@ def ceilDivN (x d : Nat) : Nat := (x + d - 1) / d
 def legCost (a b : UInt64) : Option Nat :=
   if mulHi64 a b < 10_000_000_000 - 1 then
     let q := ceilDivN (a.toNat * b.toNat) D
-    if q ≤ MAXN then some q else none   -- none = mulDiv64Ceil would fail (must never happen)
+    if q ≤ MAXN then some q else none   -- none = mulDiv64Ceil would fail (the sim counts it as a mismatch)
   else some MAXN
 
 def check1 (a b : UInt64) : List String := Id.run do

@@ -93,10 +93,10 @@ async function main() {
     const bobNft = await createTokAccount(conn, funder, pos.nft, bob.publicKey, Keypair.generate(), { commitment: "confirmed" });
     const sale = await sell(pos, alice, bobNft, bob);
     check("F1a.sale-only-through-custody", sale.via !== "plain SPL transfer" && customCode(sale.plainErr) === 17,
-      `plain SPL transfer of the NFT: ${sale.plainErr ? `refused (SPL ${customCode(sale.plainErr)} AccountFrozen)` : "LANDED (custody never sees the holder change)"}; sold via ${sale.via}`);
+      `plain SPL transfer of the NFT: ${sale.plainErr ? `refused (SPL ${customCode(sale.plainErr)} AccountFrozen)` : "LANDED (custody does not see the holder change)"}; sold via ${sale.via}`);
     const pf0 = parsePortfolio(await acct(pos.pfl)), ap0 = parsePortfolio(await acct(APF));
     check("F1b.binding-gone-after-sale", pf0.matcherCtx.equals(PublicKey.default), `after the sale bob holds ${await tokBal(bobNft)}; portfolio.matcherCtx = ${pf0.matcherCtx.equals(ctx.publicKey) ? "STILL alice's EvilMatcher ctx" : pf0.matcherCtx.toBase58()}`);
-    // ATTACK: alice (no NFT, never touches custody) calls Core Op 23 directly with bob's custody portfolio as the LP
+    // ATTACK: alice (no NFT, no custody instruction) calls Core Op 23 directly with bob's custody portfolio as the LP
     const twm = tradeWithMatcher(P, { dex: DEX, takerPortfolio: APF, taker: mallory.publicKey, lpPortfolio: pos.pfl, matcherProgram: EVIL, matcherCtx: ctx.publicKey,
       legs: [{ market: MKT, mode: TRADE_MODE.CLOSE, takerIsLong: true, maxQty: QTY, limitPrice: 1n }] });
     const atk = await attempt([refreshLeg(P, { dex: DEX, market: MKT, portfolio: pos.pfl }), refreshLeg(P, { dex: DEX, market: MKT, portfolio: APF }), twm], [mallory]);
@@ -136,7 +136,7 @@ async function main() {
   {
     const pos = await openPos(alice); if (pos.err) throw new Error(`F3 open failed: ${errText(pos.err)}`);
     const burn = await attempt([createBurnInstruction(pos.tok, pos.nft, alice.publicKey, 1n)], [alice]);
-    check("F3a.burn-outside-close-refused", customCode(burn) === 17, `alice burns the NFT outside Close: ${burn ? `refused (SPL ${customCode(burn)} AccountFrozen)` : "LANDED (supply 0: nobody can ever pass the holder gate; the position is stranded)"}`);
+    check("F3a.burn-outside-close-refused", customCode(burn) === 17, `alice burns the NFT outside Close: ${burn ? `refused (SPL ${customCode(burn)} AccountFrozen)` : "LANDED (supply 0: no NFT left for the holder gate; the position is stranded)"}`);
     const H: Holder = { rec: pos.rec, holder: alice.publicKey, holderTok: pos.tok, percolator: P, custodyPda: pos.pda };
     const before = await lam(alice.publicKey), tokLam = await lam(pos.tok).catch(() => 0n);
     const close = await attempt([custody.close(CP, H, { portfolio: pos.pfl, nftMint: pos.nft, tokenProgram: TOKEN_PROGRAM_ID })], [alice]);

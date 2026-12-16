@@ -3,7 +3,7 @@
 # HIS runbook (scripts/_ub-deploy.ts via the M1 harness env), then OUR PositionCustody companion deployed next to it and exercised by
 # custody-e2e.ts (open position NFT, deposit, trade, transfer NFT, holder-gated withdraw/trade, close + burn, conservation, refusals).
 # Usage: [CUSTODY_SO=<path>] [TEST=custody-e2e.ts|custody-findings-e2e.ts] [EXTRA_PROGRAMS="evil=<so> fakecore=<so>"] [CUSTODY_ABI=1|2] ./e2e-custody.sh [label]
-# Own port (default 19399), own output dir (out/custody-<label>) and own keys dir; never touches the M1 lane or other lanes' state.
+# Own port (default 19399), own output dir (out/custody-<label>) and own keys dir; does not use the M1 lane's or other lanes' ports, dirs or keys.
 set -uo pipefail
 export REAL_HOME=$HOME
 C=$REAL_HOME/leanmig/companions; LABEL=${1:-final}

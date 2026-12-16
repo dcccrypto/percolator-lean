@@ -7,9 +7,9 @@
  *      the expected-signer cap (reviewed: [] and the buyer pays 5000 lamports per pad).
  *  P  (r6 #2): backing vs REAL Core: a market with maxFrontBps 0 and 1000 USDC insurance; the position's gain is refreshed into posPnl
  *      while R_m = 0. Core pays 0 on the next refresh; the client must say "not covered" and count the claim as unbacked.
- *  G  (r6 #4): gift mode: a gift / move to one's own key cannot be failed by an outsider's deposit or refresh (reviewed: 993);
+ *  G  (r6 #4): gift mode: a gift / move to one's own key landed after an outsider's deposit (G1) or refresh (G1b) (reviewed: 993);
  *      a priced sale still can (restated residual, 993 both); each gift-mode conjunct has its own row (G3a/G3b/G4/G5);
- *      deadline (994) and last-instruction (995) still apply to gifts (G6/G7); a seller cannot pass a gift off as a sale (G8).
+ *      deadline (994) and last-instruction (995) still apply to gifts (G6/G7); the buyer's client flagged a gift-mode Op 7 sent in place of the priced sale (G8).
  *  K  (r6 #3): the mark bound in BOTH directions at the boundary: +1001 / -1001 refused 997, +1000 / -1000 land (maxValueDrop huge).
  *  O  (r6 #5): a K-drop cost that does not fit in u64 is refused 997 (reviewed: a generic overflow error); with maxValueDrop = 2^64-1
  *      it lands (the buyer accepted any drop). L: a lazy GAIN (K rose) lands with maxValueDrop 0.
@@ -97,7 +97,7 @@ async function main() {
   const transferNow = (pos: Pos, dest: PublicKey) => C.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: dest, destOwner: bob.publicKey });
   const bal = (k: PublicKey) => conn.getBalance(k, "confirmed");
 
-  // ================= G (r6 #4): gifts cannot be griefed; priced sales can (restated); each gift-mode conjunct
+  // ================= G (r6 #4): gifts landed after an outsider's deposit / refresh; priced sales were refused 993 (restated); each gift-mode conjunct
   {
     const pos = await plainPos(); const bobTok = await nftDest(pos, bob.publicKey);
     const ix = await transferNow(pos, bobTok); const d0 = await acct(pos.pfl); await grief(pos); const changed = !d0.equals(await acct(pos.pfl));
@@ -115,7 +115,7 @@ async function main() {
     const pos = await plainPos(); const bobTok = await nftDest(pos, bob.publicKey);
     const sn = await H6.snapshotPosition(conn, CP, pos.rec); const commit = H6.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n });
     await grief(pos); const e = await attempt([op7(pos, bobTok, commit)], [alice, bob]);
-    check("G2.priced-sale-after-outsider-deposit-refused-993", customCode(e) === CERR.snapshotMismatch && (await tokBal(bobTok)) === 0n, `priced sale (real snapshot, bounds 0), outsider deposits 1 unit first: ${why(e)} (want ${CERR.snapshotMismatch}: the restated residual, nobody loses, re-sign)`);
+    check("G2.priced-sale-after-outsider-deposit-refused-993", customCode(e) === CERR.snapshotMismatch && (await tokBal(bobTok)) === 0n, `priced sale (real snapshot, bounds 0), outsider deposits 1 unit first: ${why(e)} (want ${CERR.snapshotMismatch}: the restated residual; the sale reverted, the NFT did not move and the fee payer paid the base fee; re-sign)`);
   }
   {
     const pos = await plainPos(); const bobTok = await nftDest(pos, bob.publicKey);

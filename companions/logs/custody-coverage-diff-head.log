@@ -1,3 +1,3 @@
-client dfe37e85249944cc629a141617568df31e3a80cb00f7580494fbe171b5a749b0 ../client/custody.ts test 41a291450033ad78abb6ab48c91defc34d63c9198bb12e3195b706997e6ac50c at 2026-12-16T11:16:59Z
+client a14eae771a2698b7dd236fcd5e66c820d8c1319fdbf0eb2b6244986ca5d543ae ../client/custody.ts test 41a291450033ad78abb6ab48c91defc34d63c9198bb12e3195b706997e6ac50c at 2026-12-16T17:49:56Z
 COVERAGE DIFF: 300000 states (gain 59952, loss 59924, saturated 39206, Core pays 135780, pending 164220): 0 disagreements
 exit 0

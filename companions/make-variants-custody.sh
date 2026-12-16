@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test-only mutants of Companions/PositionCustody.lean for fail-first (RED) evidence (never deployed outside the local simnet):
+# Test-only mutants of Companions/PositionCustody.lean for fail-first (RED) evidence (these scripts deploy them to the local simnet only):
 #  CustNoHolder  = N1 removed: no holder gate on Withdraw/Trade/TWM/SetMatcher/Close  -> the non-holder / transferred-NFT rows go RED
 #  CustNoLock    = N3 removed: mint authority is not revoked at Open (supply can grow)   -> O1b.nft-supply-locked / O2a-O2c rows go RED
 #  CustNoPda     = N2 removed at Open: the owner PDA is not verified and may sign       -> O0g.pda-is-a-wallet-that-signs lands (RED)
@@ -46,9 +46,9 @@
 #  CustPerLegMax    = the K-drop total is the per-leg MAX, not the saturating sum             -> findings8 RS1 RED (lands; RS2-RS6 then fail 982 as above)
 #  v7.3 (council lean-custody-r9 #3 / #6, lane lean-custody-fix9: rows at the wrap boundary and past slots 0-1):
 #  CustWrapAdd      = the K-drop sum is a plain wrapping add (no satAdd64)                    -> findings9 W1 RED (lands; W2 then fails 982: the NFT has moved)
-#  CustLoop7        = the leg loop walks slots 0-6 only (slot 7 never checked or counted)     -> findings9 LG0-LG7 rows on slot 7 / 8 legs RED (987, not 997; LG7 refused)
+#  CustLoop7        = the leg loop walks slots 0-6 only (slot 7 not checked or counted)       -> findings9 LG0-LG7 rows on slot 7 / 8 legs RED (987, not 997; LG7 refused)
 #  CustCursorAll    = the market cursor also advances on an inactive slot                    -> findings9 GP1-GP3 RED (the leg after the gap reads the wrong account)
-#  (the 989 matcher read-back still has no mutant of its own: the pinned real Core's Op 22 always clears, so removing only the
+#  (the 989 matcher read-back still has no mutant of its own: in every run here the pinned real Core's Op 22 cleared it, so removing only the
 #   read-back is behaviour-equivalent on chain; it is covered by `requireMatcherCleared_zero` / `transfer_clears_binding`.)
 # Usage: ./make-variants-custody.sh   (builds build/custody_<variant>.so, logs/elf-custody-variants.log); ONLY="CustA CustB" builds those only (sources: all)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH

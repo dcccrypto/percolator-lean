@@ -30,7 +30,7 @@ ROOT = os.environ.get("CUSTODY_ROOT") or os.path.dirname(os.path.dirname(os.path
 os.chdir(ROOT)
 SURF = ["Companions/PositionCustody.lean", "Companions/PositionCustodyVerify.lean", "client/custody.ts", "docs/nft-custody-spec.md"]
 SUITES = {"main": "e2e/custody-e2e.ts", "find": "e2e/custody-findings-e2e.ts", "unit5": "e2e/custody-client5-unit.ts",
-          "unit6": "e2e/custody-client6-unit.ts", **{f"find{k}": f"e2e/custody-findings{k}-e2e.ts" for k in range(2, 10)}}
+          "unit6": "e2e/custody-client6-unit.ts", **{f"find{k}": f"e2e/custody-findings{k}-e2e.ts" for k in range(2, 11)}}
 AXLOG = "logs/axioms-custody-v7-fix9.log"
 NONROW = {"N1", "N2", "N3", "N4", "K4"}   # invariant names (spec Invariants) and a K-dependency, not row ids
 WORDS = re.compile(r"\b(always|never|only|cannot|can't|can ?not|every|everything|everyone|all|any|anyone|anything|none|nothing|"
@@ -143,7 +143,7 @@ for s, f in SUITES.items():
     cat[s] = names
 runs = {}; labels = set()
 for d in open(os.environ.get("CUSTODY_EVIDENCE", "ci/custody-evidence.txt")).read().split():
-    b = os.path.basename(d); m = re.match(r"custody-v7-(?:(find\d?)-)?([gd]\d+)$", b)
+    b = os.path.basename(d); m = re.match(r"custody-v7-(?:(find\d*)-)?([gd]\d+)$", b)
     if not m: err(f"evidence dir name not understood: {d}"); continue
     fs = glob.glob(os.path.join(d, "03-*.txt"))
     if len(fs) != 1: err(f"{d}: want one 03-*.txt"); continue
@@ -180,7 +180,7 @@ def idkey(i):
     m = re.match(r"^([A-Za-z]+-?)(\d+)([a-z]?)$", i); return (m.group(1), int(m.group(2)), m.group(3)) if m else None
 def resolve(tok):
     """-> (list of (suite, full name), error)"""
-    m = re.match(r"^(main|find\d?|unit[56]):([A-Za-z0-9-]+?)(\.[A-Za-z0-9.+-]+)?$", tok)
+    m = re.match(r"^(main|find\d*|unit[56]):([A-Za-z0-9-]+?)(\.[A-Za-z0-9.+-]+)?$", tok)
     if not m: return [], f"bad evidence token {tok}"
     s, ids, slug = m.group(1), m.group(2), m.group(3)
     if s not in cat: return [], f"{tok}: unknown suite"
@@ -272,7 +272,7 @@ for (f, i), (txt, ev, k, st) in claims.items():
 
 # ---------------------------------------------------------------- 4. in-text cites resolve; bare catalogue ids refused
 allids = {nm.split(".")[0] for names in cat.values() for nm in names}
-CITE = re.compile(r"\b((?:main|find\d?|unit[56]):[A-Za-z][A-Za-z0-9-]*?(?:-?\d+[a-z]?)(?:-[A-Za-z]+-?\d+[a-z]?)?)(?![A-Za-z0-9])")
+CITE = re.compile(r"\b((?:main|find\d*|unit[56]):[A-Za-z][A-Za-z0-9-]*?(?:-?\d+[a-z]?)(?:-[A-Za-z]+-?\d+[a-z]?)?)(?![A-Za-z0-9])")
 BARE = re.compile(r"(?<![A-Za-z0-9_:.\-])([A-Z][A-Za-z]*-?\d+[a-z]?)(?![A-Za-z0-9_])")
 ncite = 0
 for f in SURF:

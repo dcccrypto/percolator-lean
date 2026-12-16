@@ -5,7 +5,7 @@
 
   Core facts this design uses (d8dee78, code read):
   - `PortfolioHeader.owner` is written by Op 5 `InitPortfolio` (`Core/SimpleOps.lean:261-268`), the one writer a grep for
-    `set_owner` found. After Open the owner is the custody PDA (main:O1a), and after a sale it is still the PDA (main:X0h).
+    `set_owner` found. After Open the owner is the custody PDA (main:O1a), and after a sale it was still the PDA (main:X0h).
   - The owner-gated Core ops compare the signer key with `portfolio.owner`: Op 7 `VaultOps.lean:71`, Op 11
     `TradeAndLiqOps.lean:145-146`, Op 19 `SimpleOps.lean:327`, Op 22 `SimpleOps.lean:358`, Op 23 `TradeAndLiqOps.lean:687`.
     Custody signs for the PDA with `invoke_signed`.
@@ -36,7 +36,7 @@
                were refused 17 (main:X0a-X0d, find2:S1-S3). Steps: clear the Core matcher binding (Op 22), thaw holderTok,
                move the NFT to destTok, freeze destTok (theorem `transfer_clears_binding`, statement in Verify).
 
-  CLAIMS (v7.4, lane lean-custody-fix10, council lean-custody-r10). Each claim names a theorem (with its statement or the line
+  CLAIMS (v7.5, lane lean-custody-fix11, council lean-custody-r11). Each claim names a theorem (with its statement or the line
   of its statement) or a row as suite:row, GREEN in each run listed in `ci/custody-evidence.txt`. Other comments describe
   code and are not claims. `ci/check-custody-claims.sh` is an advisory lint for these comments; it does not judge meaning.
   - HOLDER GATE. `holderGate_iff : holderGate m o a s = true ↔ (m = true ∧ o = true ∧ a = 1 ∧ s = 2)` (state 2 = Frozen).
@@ -48,13 +48,18 @@
   - TRADE / TRADE WITH MATCHER. 9 trailing accounts: refused 987 (find8:TR1, find8:TR2); 16: refused 987 (find9:TR4); 17:
     InvalidInstructionData (find9:TR5). A plain Core Trade (Op 11) with 9 trailing accounts landed (find8:TR1c), and so did a
     plain Core TradeWithMatcher (Op 23) against Toly's OracleAmm (find9:TR2c): the 9-account refusal is custody's, not Core's.
+    EXIT LIMIT. A TradeWithMatcher on a portfolio with 8 legs whose matcher needs one extra account has 9 trailing accounts:
+    custody refuses it with 987 (the 8-account cap in `cpiTwm`, as in find8:TR2), and Core alone accepted 9
+    trailing accounts on Op 23 (find9:TR2c). No row runs this 8-leg case (code read).
   - CLOSE. An outsider's 1-unit Core Deposit before the holder's [Withdraw(capital), Close] made Close fail 119 four times in a
     row, and each transaction reverted (find7:AT1a). Three such griefed attempts cost the holder 15000 lamports in base fees
     (find8:ATK8a). Withdraw(2^64-1) was refused 108 and Withdraw(0) refused 103 (find8:ATK8b). A retry with the re-read capital
     landed, and the holder received the griefer's units (find7:AT1b, find8:ATK8a). A plain Core portfolio gave the same 119
-    (find7:AT1c).
+    (find7:AT1c). A griefer who deposits 1 unit before each retry can delay Close and the rent refund for as long as they keep
+    doing it (find7:AT1a: 4 in a row; find8:ATK8b: no withdraw-all amount). Each grief costs the griefer its transaction fee
+    and the deposited unit, which the holder receives at Close (find7:AT1b); no row measures the griefer's cost.
   - GIFT. A gift (`giftCommit` / `transferNow`) landed after an outsider's deposit (find6:G1) and after an outsider's refresh
-    of a leg (find6:G1b). With a gift the deadline (994, find6:G6) and last-top-level (995, find6:G7) checks applied.
+    of a leg (find6:G1b). With a gift the deadline (994, find6:G6) and last-instruction (995, find6:G7) checks applied.
   - PRICED SALE. It can be made to fail: an outsider's deposit before landing gave 993 (find6:G2), a seller's withdraw 993
     (find2:G1), and after a failed sale the seller still held the NFT (find2:G1b). A market mark 1001 away from the committed
     one with maxMarkMove 1000 gave 997 (find6:Ku1, find6:Kd1); a status change 997 (find4:M5, find8:RS5).
@@ -83,6 +88,16 @@
     lazy gain (find8:PT3), a K rise on the bought leg (find8:PT1b; control find8:PT1a), WithdrawInsurance on a fronting-on
     market (find8:PT2b; control find8:PT2a; disclosed residual R-4). We have not ruled out other causes. `verifyPosition`
     flagged such a claim (unit6:C11, find6:R1); a seller refresh before the snapshot put it in capital (find6:R1).
+  - CLAIM PAYOUT (Core d8dee78, not custody). `positionValue` counts a PnL claim at face, and `unbackedClaims` counts the ones
+    that are not covered; Core may pay a claim below face. While the market is ACTIVE a refresh pays the leg's whole posPnl
+    when P+_m does not exceed R_m, or when R_m plus the insurance Core may front (maxFrontBps cap) covers P+_m, and otherwise
+    leaves it pending (Core/Kernels.lean:625-628, :654-687); a later loss on the open leg burns its posPnl first
+    (Core/Kernels.lean:760-764). In WINDDOWN a refresh pays 0 (Core/Kernels.lean:660-661). ResolveMarket sets
+    resolvedNum = min(R_m, P+_m) and resolvedDen = P+_m (Core/SimpleOps.lean:299-303); ClaimResolved pays
+    floor(posPnl * resolvedNum / resolvedDen) and zeroes the rest (Core/TradeAndLiqOps.lean:448-460). Row: find10:RZ1, a claim
+    that unbackedClaims counted at face was paid below that face at resolution. Core's theorem
+    `uncovered_settlement_counterexample_proRata_bridge` (Percolator/Verify/TypedPnlSolvent.lean:664) shows that its model of
+    a resolved market, applied to a reachable WINDDOWN state with R_m = 0, pays each claim 0.
   - WRAPPER. A wrapper program that CPIs Op 7 was refused 995 (find4:W5, find4:W5b), so a sale is one co-signed
     transaction with the payment before Op 7.
   - AFTER A SALE. The old holder's Withdraw, Trade, rebind and Op 23 drain were refused (main:X1a, main:X1b, main:X1c,

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Test-only CLIENT mutants of client/custody.ts (council lean-custody-r5, lane lean-custody-fix5): each removes ONE new buyer-side rule and
 # must turn its named findings5 rows RED against the v6 ELF. Writes client/custody_mut_<name>.ts and
-# e2e/custody-findings5-cm-<name>-e2e.ts (the findings5 suite importing that client). Never shipped.
+# e2e/custody-findings5-cm-<name>-e2e.ts (the findings5 suite importing that client). Test-only; not committed or deployed.
 #  cm_nofeecap    fee payer = buyer: no base+priority fee cap                       -> F1a, F1d, F1g RED
 #  cm_nopayerdecl a Transaction without fee payer / blockhash is judged anyway       -> F1e RED
 #  cm_cbany       any ComputeBudget instruction accepted (no whitelist)             -> F1f RED

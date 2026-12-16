@@ -5,7 +5,8 @@
  *  G (LOW, Attacker A5): a P2P sale can be front-run: the seller withdraws after the buyer's check and Op 7 still lands.
  *     Want (v4, lane lean-custody-fix3; the v3 field guard is gone): Op 7's required commitment [7, snapshot, deadline] fails the sale
  *     with 993 when the portfolio bytes moved; other data lengths (incl. the bare [7]) 987.
- *  D (LOW, Risk R4 / Attacker A6): Op 7 to a destTok whose owner can never sign (custody PDA, a program) locks the collateral for good.
+ *  D (LOW, Risk R4 / Attacker A6): on the reviewed ELF, Op 7 to a destTok owned by the custody PDA or the program id (no key the buyer
+ *     holds) left the collateral behind a holder no wallet signs for.
  *     Want: destOwner (the destTok token owner) must sign Op 7; a destTok with a delegate / close authority is still refused (986).
  *  C (LOW, Attacker A7): the cfg is not a singleton. Want: InitConfig only at the canonical PDA + canonical bump, and Open accepts only
  *     the canonical cfg address (a program-owned PCCF look-alike is refused); wrong magic / size / owner are refused (991).
@@ -129,7 +130,7 @@ async function main() {
     const eb = await attempt([bad], [alice, bob]);
     check("G4.bad-data-length-refused", customCode(eb) === CERR.badParams, `Op 7 data of 5 bytes: ${eb ? `refused ${customCode(eb)}` : "LANDED (the bytes were silently ignored)"} (want ${CERR.badParams})`);
   }
-  {   // legs / margin: positions with an open leg (a fresh one per row, so a sale that lands cannot hide the next row)
+  {   // legs / margin: positions with an open leg (a fresh one per row, so a sale that lands does not hide the next row)
     const apf = await newAcct(P, PORTFOLIO_SIZE);
     await send([apf.ix, initPortfolio(P, { dex: DEX, portfolio: apf.kp.publicKey, owner: mallory.publicKey }),
       depositCollateral(P, V, { portfolio: apf.kp.publicKey, depositor: alice.publicKey, sourceToken: aliceTok, amount: 1_000_000_000n })], [apf.kp, alice, mallory]);
@@ -158,13 +159,13 @@ async function main() {
     check("G5d.exact-snapshot-with-a-leg-lands", okx === null, `commitment == state (capital ${s2.capital}, locked ${s2.totalLockedMm}, totalIm ${s2.totalIm}, legs ${s2.activeLegs}): ${okx ? `refused ${customCode(okx) ?? errText(okx).slice(0, 100)}` : "landed"}`);
   }
 
-  // ================= D (R4 / A6): destination owner can never sign
+  // ================= D (R4 / A6): a destination owner with no wallet key (custody PDA, program id)
   {
     const pos = await mk(50_000_000n);
     const lockTok = await destAcct(pos.nft, pos.pda);   // token account owned by the custody PDA itself
     const e = await attempt([await custody.transferPinnedNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: lockTok, destOwner: pos.pda, destOwnerSigns: false })], [alice]);
     check("D0.transfer-to-custody-pda-refused", e !== null, e ? `Op 7 into a destTok owned by the custody PDA: refused (${customCode(e) ?? errText(e).slice(0, 90)})`
-      : `LANDED: the NFT is held by an account custPda owns; ${(await state(pos.rec)).capital} USDC units are locked behind a holder nobody can sign for`);
+      : `LANDED: the NFT is held by an account custPda owns; ${(await state(pos.rec)).capital} USDC units are behind a holder no wallet signs for`);
     const holds = (await tokBal(pos.tok).catch(() => 0n)) === 1n;
     check("D0b.collateral-still-withdrawable", holds && (await attempt([wd(pos, 1_000_000n)], [alice])) === null, `after the refused Op 7 alice still holds the NFT and withdraws 1 USDC`);
   }
@@ -172,7 +173,7 @@ async function main() {
     const pos = await mk(50_000_000n);
     const progTok = await destAcct(pos.nft, CP);
     const e2 = await attempt([await custody.transferPinnedNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: progTok, destOwner: CP, destOwnerSigns: false })], [alice]);
-    check("D1.transfer-to-program-id-owner-refused", e2 !== null && (ABI < 3 || errText(e2).includes(MISSING_SIG)), e2 ? `destTok owned by the custody program id (destOwner cannot sign): refused (${errText(e2).slice(-90)})` : "LANDED (a program id can never sign)");
+    check("D1.transfer-to-program-id-owner-refused", e2 !== null && (ABI < 3 || errText(e2).includes(MISSING_SIG)), e2 ? `destTok owned by the custody program id (destOwner does not sign): refused (${errText(e2).slice(-90)})` : "LANDED (with a program id as destOwner)");
   }
   {
     const pos = await mk(50_000_000n); const bobTok = await destAcct(pos.nft, bob.publicKey);

@@ -249,7 +249,8 @@ export function legViews(d: Buffer, markets: Map<string, Buffer>): LegView[] {
 /** Position value (council lean-custody-r4 finding 4): free capital + totalLockedMm + the legs' stored posPnl + the legs' LAZY
  *  K-delta PnL since their last settle (lastRefreshSlot), floored at 0. An estimate of what a refresh of the legs would settle the
  *  book to (rounding aside; find4:K1: |diff| 0 in one row). Caveats: posPnl is a claim on the market's realised pool R_m (+ insurance
- *  fronting up to the maxFrontBps cap), paid as R_m allows (unit6:C2-C5). */
+ *  fronting up to the maxFrontBps cap), paid as R_m allows (unit6:C2-C5), and at resolution pro rata, possibly below face
+ *  (find10:RZ1; see `unbackedClaims`). */
 export function positionValue(d: Buffer, legs: LegView[]): bigint {
   const v = d.readBigUInt64LE(88) + d.readBigUInt64LE(16) + legs.reduce((a, l) => a + l.posPnl + l.lazyPnl, 0n);
   return v > 0n ? v : 0n;
@@ -257,8 +258,15 @@ export function positionValue(d: Buffer, legs: LegView[]): bigint {
 
 /** The part of `positionValue` that is a PnL claim Core would not pay on a refresh of the leg now: the leg's posPnl after Core credits
  *  its lazy gain / burns its lazy loss (`legRefreshOutcome`), on legs where `LegView.backing.covered` is false (maxFrontBps cap on
- *  insurance, R_m vs the new P+, market status; unit6:C9, unit6:C12-C14). Valued at face; paid as losers settle into R_m
- *  (find8:PT1a) or at resolution. */
+ *  insurance, R_m vs the new P+, market status; unit6:C9, unit6:C12-C14). The sum is at face; Core may pay less (pin d8dee78):
+ *  - market ACTIVE: a later refresh pays the leg's whole posPnl when P+_m does not exceed R_m, or when R_m plus the insurance
+ *    Core may front (maxFrontBps cap) covers P+_m, and otherwise leaves it pending (Core/Kernels.lean:625-628, :654-687); a
+ *    later loss on the open leg burns its posPnl first (Core/Kernels.lean:760-764);
+ *  - market WINDDOWN: a refresh pays 0 (Core/Kernels.lean:660-661). Then ResolveMarket sets
+ *    resolvedNum = min(R_m, P+_m), resolvedDen = P+_m (Core/SimpleOps.lean:299-303), and ClaimResolved pays
+ *    floor(posPnl * resolvedNum / resolvedDen) and zeroes the rest (Core/TradeAndLiqOps.lean:448-460): below face when R_m < P+_m
+ *    (find10:RZ1: paid below the face this function returned), and 0 when R_m = 0 (Core theorem
+ *    `uncovered_settlement_counterexample_proRata_bridge`, on Core's model of a resolved market). */
 export function unbackedClaims(legs: LegView[]): bigint {
   return legs.reduce((a, l) => (l.backing.covered ? a : a + l.backing.claimAfterRefresh), 0n);
 }
@@ -299,7 +307,7 @@ export function saleCommit(sn: { snapshot: Buffer; slot: bigint; legs: LegView[]
 /** v7 (council lean-custody-r6 #4) GIFT MODE: 32 zero bytes as the snapshot, both bounds 2^64-1, zero leg commitments (57 B). For it
  *  the program skips the snapshot and value checks (`checkSaleCommit_ok`, gift case); a gift landed after an outsider's deposit
  *  and after an outsider's refresh between signing and landing (find6:G1, find6:G1b). The holder's and the receiver's signatures,
- *  Op 7 last and top-level (995, find6:G7) and the deadline (994, find6:G6) apply. The receiver takes the position as it is at
+ *  Op 7 last (995, find6:G7) and the deadline (994, find6:G6) apply. The receiver takes the position as it is at
  *  landing. Do not use it for a priced sale (`checkSaleTransaction` flagged it against a buyer's real commitment: find6:G8). */
 export const GIFT_SNAPSHOT = Buffer.alloc(32);
 export function giftCommit(deadlineSlot: bigint): SaleCommit {
@@ -532,7 +540,7 @@ export async function verifyPosition(conn: Connection, program: PublicKey, rec: 
       const bk = marketBacking(m);
       const side = d[o + 1], kNow = m.readBigUInt64LE(side === 1 ? 256 : 264);
       const lo = legRefreshOutcome(side, d.readBigUInt64LE(o + 48), d.readBigUInt64LE(o + 56), kNow, d.readBigUInt64LE(o + 64), m);
-      if (!lo.paidNow && !bk.deferred) bad.push(`leg ${slot}: market ${mk.toBase58()} would not pay this leg's PnL claim ${lo.claim} now (R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} (maxFrontBps ${bk.maxFrontBps}) < claims ${lo.totalPosPnl} after this leg's refresh): gains are paid as losers settle (see snapshotPosition().unbackedClaims)`);
+      if (!lo.paidNow && !bk.deferred) bad.push(`leg ${slot}: market ${mk.toBase58()} would not pay this leg's PnL claim ${lo.claim} now (R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} (maxFrontBps ${bk.maxFrontBps}) < claims ${lo.totalPosPnl} after this leg's refresh): it stays pending until R_m + frontable insurance covers the claims and the leg is refreshed; if the market leaves ACTIVE first, it is paid only at resolution, pro rata, possibly below face or 0 (see unbackedClaims)`);
       // self-attack run 2 (BROKE-A; council lean-custody-r7 #2, r8 #4): "paid now" is about the market state read here. Before the
       // buyer's first refresh the claim can be left pending while the sale lands (this portfolio's bytes did not change). Rows:
       // another winner's refresh with a fresh lazy gain (find8:PT3), a K rise on this leg (find8:PT1b), WithdrawInsurance on a

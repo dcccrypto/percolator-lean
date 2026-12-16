@@ -1,4 +1,4 @@
-updated: 2026-12-16 (v7.4, lane lean-custody-fix10 after council lean-custody-r10 FAIL 6.8 on claim text; ELF 071321fc unchanged since v7)
+updated: 2026-12-16 (v7.5, lane lean-custody-fix11 after council lean-custody-r11 FAIL 6.4 on claim text; ELF 071321fc unchanged since v7)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
@@ -16,7 +16,8 @@ not judge whether a sentence is true. A copy of this file is committed as `compa
 - `CustodyRec` (144 B, client pre-created, signs Open, magic "PCUS"): `percProg`, `dex`, `portfolio`, `nftMint`, `bump`, `createdSlot`.
 - `custodyPda = PDA(custody, ["pcus", rec.key, bump])`: the Core portfolio owner and the NFT freeze authority.
 - `cfg = PDA(custody, ["pccf"])` at the canonical bump (80 B, magic "PCCF"): pins Core + Dex (main:CF1). InitConfig by a signer that
-  is not the custody upgrade authority was refused 992 (main:CF0a, main:CF0b); a second InitConfig was refused (main:CF2); a
+  is not the custody upgrade authority was refused 992 (main:CF0a); with Core's programdata account passed in place of custody's
+  it was refused 992 (main:CF0b); a second InitConfig was refused (main:CF2); a
   non-canonical bump or a lookalike cfg was refused 991 (find2:C0-C4, find2:C6-C8).
 - NFT: classic SPL mint, decimals 0, supply 1, mint authority removed at Open, freeze authority = custodyPda (main:O1b,
   main:O2a-O2c). The NFT token account is frozen at Open and after each Op 7 (main:O1b, main:X0h).
@@ -37,6 +38,9 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   and 17 gave the builtin InvalidInstructionData (find9:TR5). With 9 trailing accounts a plain Core Trade (Op 11) landed
   (find8:TR1c), and so did a plain Core TradeWithMatcher (Op 23) against Toly's OracleAmm (find9:TR2c): the 9-account refusal
   is custody's.
+- Exit limit: a TradeWithMatcher on a portfolio with 8 legs whose matcher needs one extra account has 9 trailing accounts, so
+  custody refuses it with 987 (the 8-account cap in `cpiTwm`, as in find8:TR2) where Core alone accepted 9 trailing accounts on
+  Op 23 (find9:TR2c). No row runs this 8-leg case (code read).
 - Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved claims (Op 17) take no owner signature in Core
   (VaultOps.lean:36-57), and custody does not proxy them. An outsider's Deposit landed on a custody portfolio (find6:E1).
 
@@ -51,21 +55,25 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 - N2 (single holder). `n1_single_holder : (xs.map (fun t => t.amount.toNat)).sum ≤ 1 → (xs.filter TokView.passes).length ≤ 1`,
   for `xs` the token accounts of the NFT mint. Supply rows: main:O2a-O2c.
 - N3 (fixed supply). After Open, MintTo and SetAuthority(MintTokens) were refused 5 (main:O2a, main:O2b).
-- N4 (Close). Core CloseAccount refused a portfolio with an open leg (main:K0) or with capital (find7:AT1a), 119.
+- N4 (Close). Core CloseAccount refused 119 a portfolio with capital and an open leg (main:K0) and one with capital and no leg
+  (find7:AT1a).
 - Sale binding. `transfer_clears_binding` (statement in PositionCustodyVerify): a successful Op 7 ran the checks, then the Core
   Op 22 clear and the read-back `matcherCtx = 0` (`requireMatcherCleared_zero`), then the thaw, the NFT move and the freeze, in that
   order. Rows: main:X0i, find:F1b. After a sale the old holder's Withdraw, Trade, rebind and Op 23 drain were refused (main:X1a,
   main:X1b, main:X1c, main:X0j, find:F1c, find:F1e, find:F1f).
 
-## Claims (v7.4; the same claims as the CLAIMS block of `PositionCustody.lean`)
+## Claims (v7.5; the same claims as the CLAIMS block of `PositionCustody.lean`)
 - **Withdraw.** Trailing accounts as above (find8:TR3, find9:TR4, find9:TR5). A holder's Withdraw landed after an outsider's
   1-unit deposit (find6:E1, find7:AT1d).
 - **Close.** An outsider's 1-unit Core Deposit before the holder's [Withdraw(capital), Close] made Close fail 119 four times, and
   each transaction reverted (find7:AT1a). Three such griefed attempts cost the holder 15000 lamports in base fees (find8:ATK8a).
   Withdraw(2^64-1) was refused 108 and Withdraw(0) refused 103 (find8:ATK8b). A retry with the re-read capital landed, and the holder
-  received the griefer's units (find7:AT1b, find8:ATK8a). A plain Core portfolio gave the same 119 (find7:AT1c).
+  received the griefer's units (find7:AT1b, find8:ATK8a). A plain Core portfolio gave the same 119 (find7:AT1c). A griefer who
+  deposits 1 unit before each retry can delay Close and the rent refund for as long as they keep doing it (find7:AT1a: 4 in a
+  row; find8:ATK8b: no withdraw-all amount). Each grief costs the griefer its transaction fee and the deposited unit, which the
+  holder receives at Close (find7:AT1b); no row measures the griefer's cost.
 - **Gift.** Op 7 in gift mode (57 B, zero snapshot, both bounds 2^64-1) landed after an outsider's deposit (find6:G1) and after an
-  outsider's refresh of a leg (find6:G1b). The deadline 994 (find6:G6) and last-top-level 995 (find6:G7) checks applied. Refused 993
+  outsider's refresh of a leg (find6:G1b). The deadline 994 (find6:G6) and last-instruction 995 (find6:G7) checks applied. Refused 993
   as not a gift: a zero snapshot with maxMarkMove 0 (find6:G3a) or maxValueDrop 0 (find6:G3b), with a leg commitment (find6:G5), and a real
   snapshot with both bounds 2^64-1 (find6:G4).
 - **Priced sale (disclosed liveness cost R-1).** It can be made to fail. A write to the portfolio between the snapshot and the
@@ -110,6 +118,16 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   control find8:PT2a; residual R-4). We have not ruled out other causes. `verifyPosition` flagged a claim not in capital that Core
   would pay ("not in capital yet", unit6:C11) and one it would not pay ("would not pay", unit6:C10), and returned an empty list
   when no claim was outside capital (unit6:C15). Remedy: the seller refreshes the leg before the snapshot (find6:R1).
+- **Claim payout (Core d8dee78, not custody).** `positionValue` counts a PnL claim at face, and `unbackedClaims` counts the ones
+  that are not covered; Core may pay a claim below face. While the market is ACTIVE a refresh pays the leg's whole posPnl when
+  P+_m does not exceed R_m, or when R_m plus the insurance Core may front (maxFrontBps cap) covers P+_m, and otherwise leaves it
+  pending (Core/Kernels.lean:625-628, :654-687); a later loss on the open leg burns its posPnl first (Core/Kernels.lean:760-764).
+  In WINDDOWN a refresh pays 0 (Core/Kernels.lean:660-661). ResolveMarket sets resolvedNum = min(R_m, P+_m) and
+  resolvedDen = P+_m (Core/SimpleOps.lean:299-303); ClaimResolved pays floor(posPnl * resolvedNum / resolvedDen) and zeroes
+  the rest (Core/TradeAndLiqOps.lean:448-460). Row: find10:RZ1, a claim that unbackedClaims counted at face was paid below that
+  face at resolution. Core's theorem `uncovered_settlement_counterexample_proRata_bridge`
+  (Percolator/Verify/TypedPnlSolvent.lean:664) shows that its model of a resolved market, applied to a reachable WINDDOWN state
+  with R_m = 0, pays each claim 0.
 - **Client coverage mirror.** `marketBacking` / `legRefreshOutcome` were compared with an independent Kernels.lean mirror on 300,000
   states: 0 disagreements (`logs/custody-coverage-diff-head.log`). Rows: find6:P1, find6:P2, unit6:C1-C14.
 - **Client sale check.** `checkSaleTransaction` returns a list of problems. Rows by topic: signers (find6:S1, unit6:S1-S5), fee
@@ -119,12 +137,15 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   payment or other instructions (unit6:N2-N4, find6:G9). It does not revoke delegations the buyer granted earlier on other
   accounts (residual R5-3).
 
-## Disclosed residuals (unchanged in v7.4)
+## Disclosed residuals (v7.5: R-4 wording; R-6 added)
 - R-1 priced-sale griefing (above). R-3: one `maxMarkMove` applies to each leg; size it for the most volatile leg.
-- R-4: the realised-pool / insurance / buffer backing of posPnl is not in the commitment; an authority withdrew it after the
-  buyer's check in find8:PT2b. `verifyPosition` flags a seller or untrusted authority (find5:B1).
+- R-4: the realised-pool / insurance / buffer backing of posPnl is not in the commitment; an insurance or buffer authority can
+  withdraw its part after the buyer's check (find8:PT2b: an insurance authority did). `verifyPosition` flags a seller or untrusted authority (find5:B1).
 - R-5: `checkSaleTransaction` reads one transaction, so it does not see a payment made outside it for a gift; a paid deal uses
   `saleCommit`.
+- R-6: a PnL claim that is not in capital is counted at face by `positionValue` (and by `unbackedClaims` when it is not covered).
+  If the market leaves ACTIVE before a refresh pays it, Core pays it at resolution pro rata, below face when R_m < P+_m (Claim
+  payout above; find10:RZ1).
 - R5-3: earlier delegations on the buyer's other token accounts. R6-N1: upstream #192 (affects the pin; unchanged).
 - Not in the commitment: margin health beyond the mark, the ADL side scale, `lastOracleSlot`, the backing above, and events after
   the sale. The NFT mint's rent (~0.00146 SOL) stays in the mint (classic SPL mints have no close instruction).

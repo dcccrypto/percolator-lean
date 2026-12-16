@@ -2,9 +2,11 @@
  * Custody findings7 (lane lean-custody-fix7, council lean-custody-r7 #1): what "exit" means for Close, as GREEN rows on the head ELF.
  * Adapted from the r7 attacker seat's rows AT1a/AT1b (seats/attacker-evidence/custody-attacker7-e2e.ts), plus the Core-alone
  * baseline AT1c and the standalone-Withdraw row AT1d. A row is "ok" when the STATED behaviour holds (the griefing rows are ok when
- * the grief works exactly as disclosed, with no loss to the holder):
+ * the grief works exactly as disclosed). These rows measure quote units only; the holder also pays the base fee of each griefed
+ * attempt, which find8:ATK8a measures (3 griefed attempts, 15000 lamports):
  *  AT1a  an outsider's 1-unit Core Deposit before the holder's [Withdraw(capital), Close] makes Close fail 119 (nonzeroState), 4 of 4.
- *  AT1b  the retry with the exact capital lands; the holder receives all capital incl. the griefer's units (no loss).
+ *  AT1b  the retry with the exact capital lands; the holder receives its own capital plus the griefer's units (quote units;
+ *        the SOL fees of the 4 failed attempts are not counted here).
  *  AT1c  Core alone: an owner's [Withdraw(capital), CloseAccount] on a plain Core portfolio fails 119 the same way; exact retry lands.
  *  AT1d  after an outsider's deposit, the holder's Withdraw on its own lands (exit is not blocked), then [Withdraw(rest), Close] lands.
  * Env: as custody-e2e.ts + CUSTODY_CLIENT (module path, default ../client/custody.js).
@@ -85,7 +87,7 @@ async function main() {
     const cap = await capitalOf(pos.pfl);
     const e2 = await attempt([wd(pos, cap), cl(pos)], [alice]);
     const got = (await tokBal(aliceTok)) - a0;
-    check("AT1b.close-lands-with-exact-capital-no-loss", e2 === null && !(await recOpen(pos)) && cap === 100_000_000n + BigInt(tries) && got === cap,
+    check("AT1b.close-lands-with-exact-capital-holder-gets-all-units", e2 === null && !(await recOpen(pos)) && cap === 100_000_000n + BigInt(tries) && got === cap,
       `holder re-reads capital ${cap} and retries [Withdraw(${cap}), Close]: ${why(e2)}; record closed ${!(await recOpen(pos))}; holder received ${got} (own 100000000 + griefer's ${tries})`);
   }
   // ===== AT1c: Core alone (no custody): the same grief on a plain Core portfolio owned by alice

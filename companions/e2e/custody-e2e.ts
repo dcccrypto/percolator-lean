@@ -122,7 +122,7 @@ async function main() {
   const aliceTok = await tokFor(alice.publicKey), bobTok = await tokFor(bob.publicKey), carolTok = await tokFor(carol.publicKey), eveTok = await tokFor(eve.publicKey);
   for (const t of [aliceTok, carolTok, eveTok]) await mintTo(conn, funder, MINT, t, funder, 1_000_000_000n, [], { commitment: "confirmed" });
 
-  // ---------------- M: a Core market (oracle key = ours, never pushed: price stays at initPrice) and a plain counterparty (carol)
+  // ---------------- M: a Core market (oracle key = ours, not pushed here: price stays at initPrice) and a plain counterparty (carol)
   const params = { initPrice: 100_000_000n, imBps: 1000n, mmBps: 500n, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: 50n, maxOi: 10_000_000_000n, maxStaleness: 9000n, minMm: 1000n, rewardRecipient: feeSink.publicKey };
   const mkt = await newAcct(P, MARKET_SIZE);
   await send([mkt.ix, createMarket(P, { dex: DEX, market: mkt.kp.publicKey, mint: MINT, oracleAuth: oracle.publicKey, params })], [mkt.kp]);
@@ -240,7 +240,7 @@ async function main() {
   // matcher binding alice made while she held it (council finding 1: the binding used to survive the sale)
   const bobNft = await createTokAccount(conn, funder, NFT, bob.publicKey, Keypair.generate(), { commitment: "confirmed" });
   await expectFail("X0a.plain-spl-transfer-refused", [createTransferInstruction(ATOK, bobNft, alice.publicKey, 1n)], [alice], SPL.accountFrozen, "alice sends the NFT with a plain SPL Transfer (custody would not see the holder change)");
-  await expectFail("X0b.burn-outside-close-refused", [createBurnInstruction(ATOK, NFT, alice.publicKey, 1n)], [alice], SPL.accountFrozen, "alice burns the NFT outside Close (would strand the position: nobody could pass the holder gate)");
+  await expectFail("X0b.burn-outside-close-refused", [createBurnInstruction(ATOK, NFT, alice.publicKey, 1n)], [alice], SPL.accountFrozen, "alice burns the NFT outside Close (supply 0 would leave no NFT for the holder gate)");
   await expectFail("X0c.approve-refused", [createApproveInstruction(ATOK, eve.publicKey, alice.publicKey, 1n)], [alice], SPL.accountFrozen, "alice approves a delegate on the NFT account");
   await expectFail("X0d.owner-change-refused", [createSetAuthorityInstruction(ATOK, alice.publicKey, AuthorityType.AccountOwner, bob.publicKey)], [alice], SPL.accountFrozen, "alice hands the token ACCOUNT itself to bob (SetAuthority AccountOwner)");
   const ctxSeller = Keypair.generate().publicKey;
@@ -252,8 +252,8 @@ async function main() {
   { const usdcAcct = await tokFor(bob.publicKey);
     await expectFail("X0g.dest-not-an-nft-account", [await xfer(H1(alice.publicKey, ATOK), usdcAcct, bob.publicKey)], [alice, bob], CERR.badTokenAcct, "destination is a USDC token account"); }
   await send([await xfer(H1(alice.publicKey, ATOK), bobNft, bob.publicKey)], [alice, bob]);
-  { const b = await getAccount(conn, bobNft, "confirmed"), a = await getAccount(conn, ATOK, "confirmed");
-    check("X0h.nft-moved", b.amount === 1n && b.isFrozen && a.amount === 0n && !a.isFrozen, `custody Transfer: bob ${b.amount} (frozen ${b.isFrozen}), alice ${a.amount} (thawed, closable); the portfolio owner is unchanged (still the PDA)`);
+  { const b = await getAccount(conn, bobNft, "confirmed"), a = await getAccount(conn, ATOK, "confirmed"); const ownerPda = parsePortfolio(await acct(PFL)).owner.equals(PDA);
+    check("X0h.nft-moved", b.amount === 1n && b.isFrozen && a.amount === 0n && !a.isFrozen && ownerPda, `custody Transfer: bob ${b.amount} (frozen ${b.isFrozen}), alice ${a.amount} (thawed, closable); portfolio owner read after the sale = the PDA: ${ownerPda}`);
     check("X0i.binding-cleared-on-sale", parsePortfolio(await acct(PFL)).matcherCtx.equals(PublicKey.default), `portfolio.matcherCtx after the sale: ${parsePortfolio(await acct(PFL)).matcherCtx.toBase58()} (alice's binding is gone)`); }
   await expectFail("X0j.old-holder-cannot-rebind", [custody.setMatcher(CP, H1(alice.publicKey, ATOK), { portfolio: PFL, matcherCtx: ctxSeller })], [alice], CERR.notHolder, "alice re-binds her matcher after the sale");
   const aliceTokAfterSale = ATOK;
@@ -274,7 +274,7 @@ async function main() {
   await expectFail("X6.eve-cannot-withdraw", [refreshCustody(), wd(H1(eve.publicKey, bobNft), eveTok, 1_000_000n)], [eve], CERR.notHolder, "eve passes bob's NFT account as if it were hers");
   // the holder picks the destination: any token account of the quote mint
   { const before = await tokBal(carolTok); await send([refreshCustody(), wd(H1(bob.publicKey, bobNft), carolTok, 1_000_000n)], [bob]);
-    check("X7.any-destination", (await tokBal(carolTok)) - before === 1_000_000n, `bob sent 1 USDC to carol's token account (the holder chooses destTok; custody never signs a token transfer)`); }
+    check("X7.any-destination", (await tokBal(carolTok)) - before === 1_000_000n, `bob sent 1 USDC to carol's token account (the holder chooses destTok)`); }
 
   // ---------------- S: SetMatcher bind/clear (LP-type NFT plumbing); the matcher context is only a key to Core
   const ctxKey = Keypair.generate().publicKey;
@@ -308,7 +308,7 @@ async function main() {
     const mint = await getMint(conn, NFT, "confirmed"), bobSol1 = await lamports(bob.publicKey);
     const pAfter = await conn.getAccountInfo(PFL, "confirmed"), rAfter = await conn.getAccountInfo(REC, "confirmed"), tAfter = await conn.getAccountInfo(bobNft, "confirmed");
     check("K5.closed-and-burned", mint.supply === 0n && !tAfter && !pAfter && !rAfter, `NFT burned (supply ${mint.supply}); bob's NFT token account, the portfolio and the record are gone`);
-    check("K6.rent-to-holder", bobSol1 - bobSol0 === pflLam + recLam + tokLam, `bob received portfolio rent ${pflLam} + record rent ${recLam} + NFT token-account rent ${tokLam} = ${pflLam + recLam + tokLam} lamports (delta ${bobSol1 - bobSol0}); the mint's rent stays (classic SPL mints cannot be closed)`);
+    check("K6.rent-to-holder", bobSol1 - bobSol0 === pflLam + recLam + tokLam, `bob received portfolio rent ${pflLam} + record rent ${recLam} + NFT token-account rent ${tokLam} = ${pflLam + recLam + tokLam} lamports (delta ${bobSol1 - bobSol0}); the mint's rent stays (classic SPL Token has no instruction that closes a mint)`);
   }
   await expectBuiltin("K7.closed-position-unusable", [wd(H1(bob.publicKey, bobNft), bobTok, 1n, [])], [bob], 0, "Provided owner is not allowed", "Withdraw through the closed record (the record account is gone: owner = System)");
   // ---------------- M: position #2 as a TAKER against Toly's OracleAmm LP (Core Op 23 through custody; his matcher, his quoting)
@@ -343,7 +343,7 @@ async function main() {
     await conservation("M5.conservation-after-amm-round-trip");
   }
 
-  // position #2 (never traded) is closable by its holder alone, and nobody else
+  // position #2 (not traded): Close by another NFT's holder refused (K8), by its holder lands
   { const h2: Holder = { rec: O2.rec.kp.publicKey, holder: alice.publicKey, holderTok: O2.tok.publicKey, percolator: P, custodyPda: O2.pda };
     await expectFail("K8.position2-other-nft-cannot-close", [custody.close(CP, { ...h2, holderTok: bobNft }, { portfolio: O2.pfl.kp.publicKey, nftMint: O2.nft.publicKey, tokenProgram: TOKEN_PROGRAM_ID })], [alice], CERR.notHolder, "closing position #2 with a different NFT's token account");
     await send([custody.close(CP, h2, { portfolio: O2.pfl.kp.publicKey, nftMint: O2.nft.publicKey, tokenProgram: TOKEN_PROGRAM_ID })], [alice]);

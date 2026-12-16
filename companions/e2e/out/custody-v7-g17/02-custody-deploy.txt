@@ -1,0 +1,16 @@
+================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+================================================================================
+volcano enact family voyage step twenty similar element dizzy tuna broccoli next
+================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+================================================================================
+solana program close EMHxHhSp4sVRhHkndy2DfM8iq23cvyeT6iFvga5F7qiZ
+================================================================================
+Program Id: BgN3q9zuNKGd48NQS64fTyZPrUxnaE3R4HkksdJCc1Yk
+
+Signature: YT3H9vVxwgKpJuL2ChRYqarkDkUrc3T9b3dwhmRpHvvydjz6LZQLuDNSRbJudngsJjAfd5LjTLpu567Z91s63J4
+

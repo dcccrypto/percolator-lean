@@ -39,3 +39,4 @@ find9	LG\d+|GP\d+|W\d+	sale
 find9	TR2c	twm
 find9	TR[45]	trade,twm,withdraw
 main	Z	-
+find10	RZ\d+	sale
