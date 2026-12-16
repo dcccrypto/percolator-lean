@@ -1,0 +1,4 @@
+r5 rows ELF_V 6 tranche 6CVRBKh1nW53jwi9hQR7MhmME2Be6mfhjjDw88YBjnUZ
+FAIL V6.X3.unknown-receipt-deviation-fails-closed: sync after a foreign receipt change: landed
+
+ELF_V 6: 0 ok, 1 failed

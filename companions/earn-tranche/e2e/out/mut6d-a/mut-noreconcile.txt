@@ -1,0 +1,12 @@
+r5 rows ELF_V 6 tranche 7LgLRfht7HnKajwu2S2tmXXXfigZHXGWRpNgTB9r9U9D
+FAIL V6.OP9a.settle-by-others-reconciled: launch landed sync 1109; pend 800000000 exitCap 800000000 pay 800000000; ext 0 open 0 shares 0 cap 0
+FAIL V6.OP9b.complete-refused-while-settled: 1109
+FAIL V6.N7.launch-refused-while-settled: Carol request landed; launch 1109
+FAIL V6.OP9c.claim-before-final-refused-then-sweep-finalises: claim early 1113; sweep 1109 ext 0 cash 0 stray left 800000000
+    09:55:18.719 claim Alice 1113
+    09:55:18.726 claim Dan 1113
+FAIL V6.OP9d.tickets-paid-the-whole-settle-pro-rata: paid Alice 0 Dan 0 sum 0 == settle 800000000; ext 0 cash left 0
+FAIL V6.OP9e.classes-unhurt-by-settle: Carol -400.000500, Bob -399.998000, Alice 0.000000, Dan 0.000000
+FAIL V6.OP9f.launches-resume-after-claims: next launch (no tickets, so nothing to launch) 1109
+
+ELF_V 6: 0 ok, 7 failed

@@ -1,0 +1,17 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.OP9g1.no-claim-inside-the-sweep-window",
+   "ok": false,
+   "detail": "sync landed ext 1; claim at extSlot+WD+2: landed"
+  },
+  {
+   "id": "V6.OP9g2.no-sweep-after-final-no-theft",
+   "ok": false,
+   "detail": "claim Alice Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: Provided  paid 0; sweep 1113; claim Dan landed paid 0 (settle 800000000 left in the stray account: the residual when nobody sweeps in the window)"
+  }
+ ],
+ "out": {},
+ "failed": 2
+}

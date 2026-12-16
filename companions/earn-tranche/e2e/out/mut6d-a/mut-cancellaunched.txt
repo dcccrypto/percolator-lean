@@ -1,0 +1,9 @@
+r5 rows ELF_V 6 tranche 6PWwHJKSzEyzadxJMRtcAxrmXMikSJz6zZt6EVfqMEPt
+ok   V6.X1a.launch-converts-both-groups-at-the-launch-price: launch landed; pendS 0 pendJ 0 tktPv 499999500 pvQueued 499999500 grpS 400000000/400000000/400000000 grpJ 99999500/99999500/99999500
+ok   V6.X1b.launch-moves-no-value-between-holders: Carol 0.000000, Bob 0.000000, Alice 0.000000
+FAIL V6.X1c.launched-ticket-cannot-cancel: cancel after launch: Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: Program a
+ok   V6.X1d.Alice-exit-lands: complete landed paid 400000000
+ok   V6.X1d.Bob-exit-lands: complete landed paid 99999500
+ok   V6.X1e.batch-closes-after-all-paid: close landed tktPv 0 launchedOpen 0
+
+ELF_V 6: 5 ok, 1 failed

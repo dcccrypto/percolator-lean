@@ -1,0 +1,45 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "TL1.junior-loss-share-independent-of-others-toggle",
+   "ok": true,
+   "detail": "Bob control -99.999200 attack -99.999200 (diff 0.000000); Carol control 0.000000 attack 0.000000 (diff 0.000000); Alice control -100.000200 attack -100.000200 (diff 0.000000) tol 0.000005"
+  },
+  {
+   "id": "V6.X1a.launch-converts-both-groups-at-the-launch-price",
+   "ok": true,
+   "detail": "launch landed; pendS 0 pendJ 0 tktPv 666665888 pvQueued 666665888 grpS 400000000/533333333/533333333 grpJ 99999500/133332555/133332555"
+  },
+  {
+   "id": "V6.X1b.launch-moves-no-value-between-holders",
+   "ok": false,
+   "detail": "Carol -88.888778, Bob 0.000111, Alice 88.888889"
+  },
+  {
+   "id": "V6.X1c.launched-ticket-cannot-cancel",
+   "ok": false,
+   "detail": "cancel after launch: 1014"
+  },
+  {
+   "id": "V6.X1d.Alice-exit-lands",
+   "ok": false,
+   "detail": "complete 1014 paid 0"
+  },
+  {
+   "id": "V6.X1d.Bob-exit-lands",
+   "ok": false,
+   "detail": "complete 1014 paid 0"
+  },
+  {
+   "id": "V6.X1e.batch-closes-after-all-paid",
+   "ok": false,
+   "detail": "close 1104 tktPv 666665888 launchedOpen 2"
+  }
+ ],
+ "out": {
+  "TL.control": "hold; dV Carol 0.000000 Bob -99.999200 Alice -100.000200",
+  "TL.attack": "request ok cancel 1108; dV Carol 0.000000 Bob -99.999200 Alice -100.000200"
+ },
+ "failed": 5
+}

@@ -1,0 +1,48 @@
+KILLED   stub sha256 dfa3ee065251b36eed026ca2742b4b01505d1c527b27515435dd164065be4f1b by V6.X1a.launch-converts-both-groups-at-the-launch-price: launch 1105; pendS 0 pendJ 0 tktPv 0 pvQueued 0 grpS 0/0/0 grpJ 0/0/0
+KILLED   inclass sha256 3bf27007b6694a9d4f313af64ba30b2674a6ccc65379af5e0a1e2e38936a580a by V6.X1b.launch-moves-no-value-between-holders: Carol 0.000000, Bob 0.000333, Alice 0.000000
+SURVIVED badwaterfall sha256 57186763a100d8ddcb17eb842abec85e20614910b901d45c8d8ca8964e7cc6a8 row /^V6\.X1b\./ (4 ok, 2 FAIL, fatal 0): junior group launched at the whole NAV: value moves from seniors
+KILLED   nowindow sha256 d0dd1098960c08cc95bd2ff76eeae564b06475be23a398ca86b330af4c40d143 by V6.X2a.launch-outside-window-refused: landed
+KILLED   fullbump sha256 220715b7f0b7218219bc11a103ce17daff236e5058e94251720f9201e1211b74 by V6.N8.bump-exact-with-a-small-live-senior: ss 4000 sd 1000 C 4000 hw 100003000 -> 110002900; bump 2999970 want 119
+KILLED   cancellaunched sha256 5c5f5ef59e9476e5cb166350e2c3916df1f355c72725a49f0fa1b233da687093 by V6.X1c.launched-ticket-cannot-cancel: cancel after launch: Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: Program a
+KILLED   cancelsameslot sha256 7d26d248a2bf6613e01b1f76a52083a3fd4238c93e6f9be669bd234af305744f by TA1.no-zero-latency-class-exit-and-reentry: create+RequestExit+CancelExit in ONE tx LANDED; Alice senior shares 800000000 -> 800000000
+KILLED   cancelnoskip sha256 4421e70585829c3494126bf7786551298af8e26ae2e2083c11ffc0d5cef58b31 by V6.X4b.junior-cancel-before-a-skip-refused: request landed; cancel landed
+KILLED   noreqcover sha256 9f90d6a418a9f3f74b4abbc7412485c614d96e7406f2aadc48d86db8ab48b02a by V6.X4a.junior-request-breaking-cover-refused: request 3/4 of the junior class: landed
+KILLED   nolaunchcover sha256 f04d3236b68cb30f055365eb66a4ac38eac1f37bd6aef08167044bbb3e0307f0 by V6.X4c.launch-skips-uncovered-juniors: launch landed pendJ 0 tktPv 85713571 jSkipSeq 0
+KILLED   nogroupopen sha256 42d8308b0090cd26f1396681ca84da2dbfd8754dd6d33bd1a94c60d36cacb9e5 by V6.X2c.launch-with-unmaterialised-group-refused: first landed second landed
+KILLED   noalign sha256 a50e47628e30f09fa73f88a3e417af8da64ff99fc174137fe876daf7d1fdc8df by V6.X2b.launch-without-spot-sync-refused: landed
+KILLED   nopvcheck sha256 41c09cd4c31ebf8cb4e32a8419bc48795862fb20680f661b0dc9c49875fb3435 by V6.X3.unknown-receipt-deviation-fails-closed: sync after a foreign receipt change: landed
+KILLED   noreconcile sha256 99310a2acacc322af8c91bfad125e98706785c8e19fe92d4d380d76ea6f97ab3 by V6.OP9a.settle-by-others-reconciled: launch landed sync 1109; pend 800000000 exitCap 800000000 pay 800000000; ext 0 open 0 shares 0 cap 0
+KILLED   noextcomplete sha256 b2e0f73ec39d347fd5a8601f0631a7bb12f0172a6c999b8d73951820b37c6652 by V6.OP9b.complete-refused-while-settled: 1019
+KILLED   noextlaunch sha256 fc4e9a5a205766be255e4678f5bc8b267e61abf40ab51f56401e5aeb9c112e97 by V6.N7.launch-refused-while-settled: Carol request landed; launch 1111
+KILLED   noextfinal sha256 55695390d9d0fe9a2a313950619644c6189ed4bfcaf5d991680f0f4a04600c4b by V6.OP9c.claim-before-final-refused-then-sweep-finalises: claim early landed; sweep landed ext 2 cash 800000000 stray left 0
+KILLED   noextclaim sha256 a4a20f88da15a568cb740a1a742f5aedeec2f3322aef2acba2fc406f79323297 by V6.N6.claim-without-settle-refused: launch landed; claim: 1112
+KILLED   noextsweep sha256 5c42ca6a219fe9d394388f7b93e9fa8b5cb9c1664810a404ee4ee75e56e1c41d by V6.N5.sweep-without-settle-refused: sweep: landed
+KILLED   nomatlaunched sha256 7b04d14f1878df9bee8157e49e2f645b6c2171e17098763efcdaeb8024f8a0e0 by V6.N3.materialize-unlaunched-refused: materialize before launch: 1011
+KILLED   nomatstate sha256 f5331802ed34ad3635186650bb00e5fa43876042109663a1734cb47bb652d815 by V6.X2e.materialize-twice-refused: second materialize landed
+KILLED   noemptyrefuse sha256 e8f9706325a65db367365d7dc8eb4fc93278111cdc5e6bd6443b2f5ca8b7ed17 by V6.OP9f.launches-resume-after-claims: next launch (no tickets, so nothing to launch) landed
+KILLED   initwindoweq sha256 79d605ac1888dbf2cf3669999a7f0814c8f692f1490f1de5fb960f4166e8366a by V6.N1.init-launch-window-must-be-shorter-than-period: control init landed; window == every: landed
+KILLED   initcashauth sha256 f6382b5641a317d47329ee3e61b7916dda6e785af30f8d1cbc08a6d35350842e by V6.N2.init-cash-account-with-close-authority-refused: cash account with a close authority: landed
+KILLED   bumpdead sha256 37eef734d7ad46b8a928f169613cf583665893a554ede9c3aa592c05b93dd277 by V6.N9.no-bump-with-only-dead-seniors: ss 1000 sd 1000; hw 400000000 -> 499999750; claim 1000 -> 1074
+KILLED   bumptwice sha256 deb00c9c95d97bbc748ae4f990313a5b9b73812b2871d26537e2000893c6fbaa by V6.N8.bump-exact-with-a-small-live-senior: ss 0 sd 0 C 0 hw 0 -> 0; bump 0 want 0
+KILLED   noancnav sha256 2f10d5e431b6276170fa7197311414495bc9288e309ef8d05944582d2cad5ff3 by D3a.mid-batch-depositor-takes-none-of-the-forfeit: Carol control 38.981768 attack 36.207362 (diff -2.774407); Bob control 161.017613 attack 138.242107 (diff -22
+SURVIVED noapay sha256 726a0b71c510ee296c7b9f787d64c64c90975734baab3be4d9eb440b030022a0 row /^D3a\./ (1 ok, 0 FAIL, fatal 0): mid-batch depositor minted on the whole NAV gain
+KILLED   noescrowpend sha256 6d86c60c11946a3e0f286f35c3d61e6b763e465f14ebeb179daa08e5741b90c6 by V6.X1b.launch-moves-no-value-between-holders: Carol -88.888778, Bob 0.000111, Alice 88.888889
+KILLED   sweepfinal sha256 b5e8a7c5f073ba4ca279955075311d24f014eea27c4190a4c3e47fc6c02e7c88 by V6.OP9g2.no-sweep-after-final-no-theft: claim Alice landed paid 0; sweep landed; claim Dan landed paid 800000000 (settle 800000000 left in the stray account: th
+KILLED   deadlineshort sha256 184d35d7df2ab6f9d405872da433e5f0a966442550e5ebadaad85da90015e4c5 by V6.OP9g1.no-claim-inside-the-sweep-window: sync landed ext 1; claim at extSlot+WD+2: landed
+KILLED   strangerfull sha256 e4a3a2ceef743fe336a66264b6f4440992ea4321881dcf752851480d1762291d by V6.EX2.stranger-pays-at-the-cap-in-parts: stranger partial MissingRequiredSignature, rest landed; Alice paid 400000000
+KILLED   forfeitclose sha256 9738033d5adf5a543194ccef7b67d98ac8b95cbaa09bc7d98ca204a6a3269aff by V6.EX1.expiry-close-refused-while-forfeit: launch landed; close at expiry with a 10% gain past the snapshot: landed
+KILLED   nojpartial sha256 b77c60d36bc705cadd4566c0728160e7ea023d05fce7bad3016d8998e380dfb0 by V6.X5a.junior-group-launches-the-cover-room: launch landed pendJ 199999000 launched 0 of 199999000 back 0 tktPv 0
+KILLED   depcovernopend sha256 5cf7b2c49cfef20c51bb9978a0f684658b1efeeed6fddb48916aca900f59812f by V6.J1a.senior-deposit-into-escrowed-junior-room-refused: Mallory request landed; Mallory senior deposit landed
+KILLED   nobackcheck sha256 18b28cc4626d12142b0f9d0505df3da9e15f5b5615fda5a2108f01d17ecbd5ed by V6.X5e.complete-before-the-rest-is-minted-refused: complete before op 11: 1012
+KILLED   nobackmint sha256 d2c141b10fb2042fcec861b18af0f05ac1e674beb952e245016e07007402c0e0 by V6.X5b.rest-minted-back-exactly: materialize landed; Bob got back 0 shares (owed 120000641); ticket PV shares 44443443
+KILLED   strangerpays sha256 d40bbed5b4cdd99ea1963cc0271848cfafa7cdbf483598a6f829937f6e80a00f by S1b.stranger-below-cap-refused: stranger completes below the snapshot cap (live 189999682 < cap): LANDED
+KILLED   nocover sha256 713b064682a0a4514a8098a373f2c2dfcb1be7d1468138af372a23541d41659e by D0.senior-first-no-junior-cover: senior deposit with no junior at all (juniorMinBps 20%): LANDED, expected error 1007
+KILLED   nodelay sha256 0aebc217cef972131dd693db5a6a014e933d93a18414448952eebc9c5c3e9c47 by X3.complete-before-unlock: CompleteExit before the batch unlock (E5): refused with 514 (want 1012)
+KILLED   noimpaired sha256 482587a149d7ca57e31a9848a52104d3717b80ee1f83641c9b0bd0e95c9ca2c3 by W4.deposit-into-impaired: senior deposit while NAV < claim: refused with non-custom error: Simulation failed. 
+KILLED   nogate sha256 8360620d4cb24da95fdca56cf3674c6fad83242f3ffdc19a50bab2fdba36cb79 by F2.deposit-at-maturity-refused: a deposit within PV's lockup of the batch unlock is refused (landed)
+KILLED   exactsupply sha256 6bb273adf68bcd09e5f81e1077deffc918d2798baca433bbfc552e0af021de45 by F1.junior-exit-after-burn: bob's junior RequestExit after a stranger burned 1 junior unit: REFUSED with 1014
+KILLED   nopins sha256 61176689c1244c804353cd3a58ef2d5b543cbd4fba36a99d904fc6fc3e02c82e by F6.init-over-unpinned-pv-refused: InitTranche whose pvProg is a second PercolatorVault deployment (creator-supplied, not Toly's pinned id): LANDED, expected err
+SURVIVED claimprice sha256 dbb22dc3acb96205c4511f20b92ffe0d32cccd90d09957fb94485f421af06dbe row /^K[0-9]/ (81 ok, 0 FAIL, fatal 0): senior group launched at the claim while impaired
+SURVIVED partialdust sha256 24808cccb69497db17a7cb3c334c76f09d8f43a9a6ad9ddb322a8d5248255c4d row /^P[0-9]/ (30 ok, 0 FAIL, fatal 0): an owner partial may leave a dust ticket
+SURVIVED unavdrop sha256 05c3ccaa95aa9cbc7a53263b1c2e1b97fc2fccdb10cd205ddddbffb9ad41127d row /^$NEVER/ (53 ok, 0 FAIL, fatal 0): UNREACH: guard behind a theorem / PV arithmetic / flat bed (expected to survive)
+SURVIVED ulastshare sha256 b8bf1411cbb1cfdeea62d79d4b72ec199b5530e96c7e73ee00b7e52731f89a7d row /^$NEVER/ (53 ok, 0 FAIL, fatal 0): UNREACH: guard behind a theorem / PV arithmetic / flat bed (expected to survive)

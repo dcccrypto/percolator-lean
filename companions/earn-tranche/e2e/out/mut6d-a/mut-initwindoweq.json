@@ -1,0 +1,17 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.N1.init-launch-window-must-be-shorter-than-period",
+   "ok": false,
+   "detail": "control init landed; window == every: landed"
+  },
+  {
+   "id": "V6.N2.init-cash-account-with-close-authority-refused",
+   "ok": true,
+   "detail": "cash account with a close authority: 1013"
+  }
+ ],
+ "out": {},
+ "failed": 1
+}

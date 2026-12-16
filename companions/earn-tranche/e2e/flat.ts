@@ -11,8 +11,9 @@ import {
   parsePvVault, parsePvReceipt, pvInitVault, pvDeposit, pvWithdraw, pvRequestWithdraw, deriveVaultAuthority, PV_VAULT_SIZE, PV_RECEIPT_SIZE, PORTFOLIO_SIZE,
 } from "../../../work/percolator-cli-local/src/lean/index.js";
 import { conn, mani, P, DEX, DEXV, MINT, TP, PV, VA, funder, rows, check, acct, tokBal, supply, say, send, customOf, mkUser, shareAta, patchAccount, cuRows } from "./lib.js";
-import { ELF_V, isV5, Class, model } from "./ops.js";
-import * as v2 from "../client/tranche.js";
+import { ELF_V, isV5, Class } from "./ops.js";
+import * as v2 from "../client/tranche-v5.js";
+const model = v2.model;
 
 export const D = (x: number) => BigInt(Math.round(x * 1e6));
 export const MU = 1_000_000n; // micro-atoms per atom
@@ -30,14 +31,14 @@ export function rng(seed: number) {
 // ---------------------------------------------------------------- flat vault + tranche
 export interface Bed { pvd: bigint; vault: PublicKey; pfl: PublicKey; cfg: PublicKey; cfgKp: Keypair; pda: PublicKey; bump: number; receipt: PublicKey; receiptKp: Keypair; sMint: PublicKey; jMint: PublicKey; first: boolean }
 export const rent = (n: number) => conn.getMinimumBalanceForRentExemption(n);
-export async function flatVault(pvd = PVD) {
-  const vKp = Keypair.generate(), lpKp = Keypair.generate(), feeKp = Keypair.generate(), [vAuth] = deriveVaultAuthority(PV, vKp.publicKey);
+export async function flatVault(pvd = PVD, pvProg: PublicKey = PV) {
+  const vKp = Keypair.generate(), lpKp = Keypair.generate(), feeKp = Keypair.generate(), [vAuth] = deriveVaultAuthority(pvProg, vKp.publicKey);
   await send([
-    SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: vKp.publicKey, lamports: await rent(PV_VAULT_SIZE), space: PV_VAULT_SIZE, programId: PV }),
+    SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: vKp.publicKey, lamports: await rent(PV_VAULT_SIZE), space: PV_VAULT_SIZE, programId: pvProg }),
     SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: lpKp.publicKey, lamports: await rent(PORTFOLIO_SIZE), space: PORTFOLIO_SIZE, programId: P }),
     SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: feeKp.publicKey, lamports: await rent(165), space: 165, programId: TOKEN_PROGRAM_ID }),
     createInitializeAccount3Instruction(feeKp.publicKey, MINT, vAuth),
-    pvInitVault(PV, { vault: vKp.publicKey, payer: funder.publicKey, dex: DEX, vaultPortfolio: lpKp.publicKey, vaultFeeTok: feeKp.publicKey, percolatorProgram: P,
+    pvInitVault(pvProg, { vault: vKp.publicKey, payer: funder.publicKey, dex: DEX, vaultPortfolio: lpKp.publicKey, vaultFeeTok: feeKp.publicKey, percolatorProgram: P,
       matcherProgram: new PublicKey(mani.ammVault.matcherProgram), lockupSlots: 0n, depositCap: 0n, minDeposit: 1_000_000n,
       allowedMarketIds: ["BTC", "ETH"].map((s) => BigInt(mani.markets[s].marketId)), withdrawDelaySlots: pvd })], [vKp, lpKp, feeKp], 600_000);
   return { vault: vKp.publicKey, pfl: lpKp.publicKey };

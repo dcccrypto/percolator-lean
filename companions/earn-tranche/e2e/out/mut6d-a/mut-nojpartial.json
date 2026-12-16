@@ -1,0 +1,32 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.X5a.junior-group-launches-the-cover-room",
+   "ok": false,
+   "detail": "launch landed pendJ 199999000 launched 0 of 199999000 back 0 tktPv 0"
+  },
+  {
+   "id": "V6.X5e.complete-before-the-rest-is-minted-refused",
+   "ok": false,
+   "detail": "complete before op 11: 1101"
+  },
+  {
+   "id": "V6.X5b.rest-minted-back-exactly",
+   "ok": false,
+   "detail": "materialize 1101; Bob got back 0 shares (owed 0); ticket PV shares 0"
+  },
+  {
+   "id": "V6.X5c.partial-launch-moves-no-value",
+   "ok": true,
+   "detail": "launch: Carol 0.000000, Bob 0.000000; materialize: Carol 0.000000, Bob 0.000000"
+  },
+  {
+   "id": "V6.X5d.launched-part-exit-lands",
+   "ok": false,
+   "detail": "complete 1101 paid 0"
+  }
+ ],
+ "out": {},
+ "failed": 4
+}

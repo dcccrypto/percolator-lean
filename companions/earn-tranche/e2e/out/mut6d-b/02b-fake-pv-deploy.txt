@@ -1,0 +1,16 @@
+==================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==================================================================================
+comfort around prison author panel coast sadness stereo puzzle sword found initial
+==================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==================================================================================
+solana program close 9qATL1TkhYhRRAEA3w6gBEvkCG5Ei7QytUVSUWHfiyAz
+==================================================================================
+Program Id: DdsLccK8ss37Ey7dNXLLqFetv5151Cvg2ANJCW6GzMb8
+
+Signature: 47Tv3Arh8qouzitwTUNuacutboCdgxF4vLKGWAsgyVWYMrX9TeY4PhkBKm7tYSRXjXQvkoQe14YAB8jj77EefHDo
+

@@ -1,9 +1,10 @@
 /**
- * earn-tranche FINDINGS e2e (council lean-earn-r1): every finding is a row that states the SAFE behaviour.
- * ABI=1 runs it on the reviewed ELF c5aae797 (fail-first: the finding rows must go RED there), ABI=2 on the fixed v2 ELF
- * (GREEN). Same stack as tranche-e2e.ts: Toly's unmodified Lean programs on a local surfpool, his PercolatorVault.
+ * earn-tranche FINDINGS e2e (council lean-earn-r1): every finding is a row that states the SAFE behaviour, ported to the v6
+ * ABI (lane lean-earn-fix5; the fail-first runs on the reviewed ELF c5aae797 are in the r1 run logs: client/tranche.ts is v6
+ * now, so this file drives v6 only). Same stack as tranche-e2e.ts: Toly's unmodified Lean programs on a local surfpool, his
+ * PercolatorVault. v6: a request escrows class shares; the scheduled launch prices each class's escrowed group.
  * The reviewers' attack rows (ATK1-ATK5, risk R1-R3) are regressions here: F1 (burn freeze), F2 (lockup), F5 (slot hold).
- * Env: as tranche-e2e.ts, plus ABI (1|2) and FAKE_PV (a second deployment of Toly's PercolatorVault ELF, for F6).
+ * Env: as tranche-e2e.ts, plus FAKE_PV (a second deployment of Toly's PercolatorVault ELF, for F6).
  */
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -19,10 +20,13 @@ import {
   closed, near, mkUser, shareAta, waitSlot, goto,
 } from "./lib.js";
 import {
-  ABI, ELF_V, isV2, makeTranche, initIxs, snap, cfgOf, depositIxs, doDeposit, requestIxs, launchIxs, closeIx, completeIxs, cancelIxs, syncIxs,
-  unlockOf, parseTicketAny, TERR, Class, model, isV5, type Tranche, type User,
+  ABI, ELF_V, makeTranche, initIxs, snap, cfgOf, depositIxs, doDeposit, requestIxs, launchIxs, closeIx, completeIxs, cancelIxs, syncIxs,
+  unlockOf, parseTicketAny, TERR, Class, model, requireV6, ticketView, waitNextSlot, pvValue, type Tranche, type User, type TicketView,
 } from "./ops.js";
 import * as v2 from "../client/tranche.js";
+
+requireV6("tranche-findings-e2e.ts");
+const isV2 = true, isV5 = true;
 
 const D = (x: number) => BigInt(Math.round(x * 1e6));
 async function expectLand(id: string, ixs: TransactionInstruction[], signers: Keypair[], why: string): Promise<boolean> {
@@ -37,40 +41,42 @@ async function conservation(id: string) {
   const sum = d.totalCapital + d.totalInsurance + d.totalResidual + d.totalRewards + d.totalBuffer;
   check(id, spl === d.vaultBalance && sum === d.vaultBalance, `SPL ${spl} == V ${d.vaultBalance} == C+I+R+F+B ${sum}`);
 }
-/** class shares held by open tickets: v2-v4 keep them in the class (pendSenior / pendJunior); v5 tickets hold PV shares, not class
- *  shares (those cfg offsets are tktPv / batchPv on v5) */
-const pS = (c: { pendSenior: bigint }) => (isV5 ? 0n : c.pendSenior);
-const pJ = (c: { pendJunior: bigint }) => (isV5 ? 0n : c.pendJunior);
-/** v2: the class ledger equals the live count (supply + dead + pending; v5: supply + dead); v1: supply + dead == shares */
+/** v6: the class ledger equals the live count (supply + dead + escrowed) */
 async function ledgerOk(t: Tranche) {
   const s = await snap(t), c = s.cfg;
-  return s.sSupply + c.seniorDead + pS(c) === c.seniorShares && s.jSupply + c.juniorDead + pJ(c) === c.juniorShares;
+  return s.S === c.seniorShares && s.Sj === c.juniorShares;
 }
 const missingSig = (e: any) => /missing required signature/i.test(`${e?.message ?? e} ${(e?.logs ?? e?.transactionLogs ?? []).join(" ")}`);
-/** v5 CompleteExit (Companions/EarnTranche.lean handleCompleteExit): the owner is paid EXACTLY PV's payout for the ticket's own PV
- *  shares, `pvPayNat` from the PV state read just before; no class claim or share count moves and the tranche NAV does not fall.
- *  Who signs is PV's rule (`strangerMayPay`): a stranger only at PV's snapshot cap and in full; otherwise a stranger's attempt must
- *  be refused (missing signature) and the owner completes. One row `id`. */
+/** v6 CompleteExit (Companions/EarnTranche.lean handleCompleteExit): the owner is paid EXACTLY PV's payout for the ticket's own
+ *  PV shares (its part of its launched group, materialised in the same instruction), `pvPayNat` from the PV state read just
+ *  before the send (the instructions are built first: they crank the oracle); no class claim or share count moves and the
+ *  class NAV (anticipated) does not fall. Who signs is PV's rule (`strangerMayPay`, v6c: `snap && capLim <= live`): anyone
+ *  exactly when PV pays the burn its snapshot cap; otherwise a stranger's attempt must be refused (missing signature) and the owner completes. */
 async function completeV5(id: string, why: string, t: Tranche, ticket: PublicKey, owner: User, cls: number) {
-  const s0 = await snap(t), tk = v2.parseTicket((await acct(ticket))!)!, snapOn = parsePvVault((await acct(t.vault))!).withdrawDelaySlots > 0n;
-  const x = tk.pvShares, live = (x * s0.cap) / s0.totSh, capLim = snapOn ? (s0.pend === 0n ? 0n : (x * s0.exitCap) / s0.pend) : live;
-  const expected = s0.pend === 0n ? 0n : model.pvPay(snapOn, x, s0.totSh, s0.cap, s0.pend, s0.exitCap), stranger = model.strangerMayPay(snapOn, live, capLim, x, x, tk.claim);
-  let probe = "";
+  const ixs0 = await completeIxs(t, ticket, owner.kp.publicKey, owner.usdc, cls);
+  let s0 = await snap(t), tk = (await ticketView(t, ticket))!;
+  const x = tk.pvShares, q = (s: typeof s0) => { const live = (x * s.cap) / s.totSh, capLim = s.snapOn ? (s.pend === 0n ? 0n : (x * s.exitCap) / s.pend) : live;
+    return { live, capLim, expected: s.pend === 0n ? 0n : model.pvPay(s.snapOn, x, s.totSh, s.cap, s.pend, s.exitCap), stranger: model.strangerMayPay(s.snapOn, live, capLim, x, x, tk.claim) }; };
+  let qq = q(s0); const stranger = qq.stranger;
+  let probe = "", ixs = ixs0;
   if (!stranger) {
-    try { await send(await completeIxs(t, ticket, owner.kp.publicKey, owner.usdc, cls), []); probe = "a stranger's completion LANDED"; }
+    try { await send(ixs0, []); probe = "a stranger's completion LANDED"; }
     catch (e: any) { probe = missingSig(e) ? "a stranger's completion refused (missing signature)" : `a stranger's completion refused with ${customOf(e) ?? String(e?.message ?? e).slice(0, 100)}`; }
+    ixs = await completeIxs(t, ticket, owner.kp.publicKey, owner.usdc, cls, { ownerSigns: true });
+    s0 = await snap(t); qq = q(s0);
   }
+  const { live, capLim, expected } = qq;
   const u0 = await tokBal(owner.usdc);
   let landed = true, err = "", slot = 0n;
-  try { const sig = await send(await completeIxs(t, ticket, owner.kp.publicKey, owner.usdc, cls, { ownerSigns: !stranger }), stranger ? [] : [owner.kp]);
+  try { const sig = await send(ixs, stranger ? [] : [owner.kp]);
     slot = BigInt((await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))?.slot ?? 0); }
   catch (e: any) { landed = false; err = String(customOf(e) ?? String(e?.message ?? e).slice(0, 160)); }
   const paid = (await tokBal(owner.usdc)) - u0, s1 = await snap(t), c0 = s0.cfg, c1 = s1.cfg, tkClosed = closed(await acct(ticket));
   const probeOk = stranger || probe === "a stranger's completion refused (missing signature)";
   const ok = landed && probeOk && paid === expected && paid > 0n && s1.nav >= s0.nav && c1.seniorClaim === c0.seniorClaim && c1.seniorShares === c0.seniorShares
     && c1.juniorShares === c0.juniorShares && c1.tktPv === c0.tktPv - x && tkClosed;
-  check(id, ok, `${why}: ${landed ? "landed" : `REFUSED ${err}`}; burned the ticket's ${x} PV shares, paid ${U(paid)} == PV's payout min(live ${U(live)}, cap ${U(capLim)}) ${U(expected)} `
-    + `(T ${s0.totSh}, cap ${U(s0.cap)}, queued ${s0.pend}, exitCap ${U(s0.exitCap)}); ${stranger ? `at the snapshot cap, in full, cap >= request value ${U(tk.claim)}: paid by a stranger` : `below the snapshot cap or the cap below the request value ${U(tk.claim)}: ${probe}, the owner signed`}; `
+  check(id, ok, `${why}: ${landed ? "landed" : `REFUSED ${err}`}; burned the ticket's ${x} PV shares (launch value ${U(tk.claim)}), paid ${U(paid)} == PV's payout min(live ${U(live)}, cap ${U(capLim)}) ${U(expected)} `
+    + `(T ${s0.totSh}, cap ${U(s0.cap)}, queued ${s0.pend}, exitCap ${U(s0.exitCap)}); ${stranger ? `PV pays its snapshot cap (cap <= live): paid by a stranger` : `live below PV's snapshot cap: ${probe}, the owner signed`}; `
     + `NAV ${U(s0.nav)} -> ${U(s1.nav)} (not lower), C ${U(c0.seniorClaim)} -> ${U(c1.seniorClaim)}, S ${c0.seniorShares}/${c0.juniorShares} -> ${c1.seniorShares}/${c1.juniorShares}; ticket ${tkClosed ? "closed" : "OPEN"}`);
   return { landed, ok, paid, expected, live, capLim, stranger, slot, s0, s1, tk };
 }
@@ -135,18 +141,19 @@ async function main() {
     { const d = await depositIxs(B, bob, bJ, Class.junior, D(1)); await expectLand("F1.junior-deposit-after-burn", d.ixs, d.signers, "junior deposit after the burn"); }
     { const t = await requestIxs(B, alice, aS, tS, Class.senior, 1_000_000n); await expectLand("F1.senior-exit-after-burn", t.ixs, t.signers, "alice's senior RequestExit after a stranger burned 1 senior unit"); }
     const b1 = await snap(B);
-    check("F1.burn-is-donation", (await ledgerOk(B)) && b1.cfg.juniorShares === b1.jSupply + b1.cfg.juniorDead + pJ(b1.cfg),
-      `class count = live supply + dead${isV5 ? "" : " + pending"}: junior ${b1.jSupply}+${b1.cfg.juniorDead}+${pJ(b1.cfg)} == ${b1.cfg.juniorShares}, senior ${b1.sSupply}+${b1.cfg.seniorDead}+${pS(b1.cfg)} == ${b1.cfg.seniorShares}`);
-    if (isV5) {
-      // v5: CancelExit is a re-deposit at the class price (fresh PV accounts per cancel): one transaction per ticket
-      const r1 = await tryLand(await cancelIxs(B, tJ.publicKey, bob, bJ, Class.junior), [bob.kp]), r2 = await tryLand(await cancelIxs(B, tS.publicKey, alice, aS, Class.senior), [alice.kp]);
-      check("F1.cancel-after-burn", r1 === "landed" && r2 === "landed" && closed(await acct(tJ.publicKey)) && closed(await acct(tS.publicKey)),
-        `both tickets cancelled after the burns (re-deposited at the class price): junior ${r1}, senior ${r2}`);
-      check("F1.ledger-after-cancel", await ledgerOk(B), "ledger == live count after the cancels");
-    } else if (isV2) {
-      await expectLand("F1.cancel-after-burn", [...await cancelIxs(B, tJ.publicKey, bob, bJ, Class.junior), ...await cancelIxs(B, tS.publicKey, alice, aS, Class.senior)], [bob.kp, alice.kp], "both tickets cancelled (shares re-minted 1:1)");
-      check("F1.ledger-after-cancel", await ledgerOk(B), "ledger == live count after the cancels");
-    }
+    check("F1.burn-is-donation", (await ledgerOk(B)) && b1.cfg.juniorShares === b1.jSupply + b1.cfg.juniorDead + b1.cfg.pendJ + b1.cfg.jBack,
+      `class count = live supply + dead + escrowed (+ owed back, v6c): junior ${b1.jSupply}+${b1.cfg.juniorDead}+${b1.cfg.pendJ}+${b1.cfg.jBack} == ${b1.cfg.juniorShares}, senior ${b1.sSupply}+${b1.cfg.seniorDead}+${b1.cfg.pendS} == ${b1.cfg.seniorShares}`);
+    // v6: CancelExit returns an unlaunched ticket's escrow; a junior escrow only after a launch skipped the junior group for cover
+    // (a junior request holds cover capacity), so the burn's effect on cancelling is shown on the senior ticket, and the junior
+    // ticket is shown to ride the launch (not frozen by the burn)
+    await waitNextSlot();
+    const r2 = await tryLand(cancelIxs(B, tS.publicKey, alice, aS, Class.senior), [alice.kp]);
+    const r1 = await tryLand(cancelIxs(B, tJ.publicKey, bob, bJ, Class.junior), [bob.kp]);
+    check("F1.cancel-after-burn", r2 === "landed" && closed(await acct(tS.publicKey)) && r1 === `refused ${TERR.notCancelable}` && !closed(await acct(tJ.publicKey)),
+      `after the burns: the senior ticket cancels (escrow back exactly): ${r2}; the junior ticket (no launch skipped its group) keeps its escrow: ${r1}`);
+    const l = await tryLand(await launchIxs(B), []), tv = await ticketView(B, tJ.publicKey);
+    check("F1.ledger-after-cancel", (await ledgerOk(B)) && l === "landed" && !!tv && tv.launched && tv.pvShares > 0n,
+      `ledger == live count after the cancel; the junior ticket's group launched after the burn: ${l}, its part ${tv?.pvShares ?? 0n} PV shares worth ${U(tv?.claim ?? 0n)}`);
   }
 
   // ---------------- F5 + F2 on tranche A: the exit queue cannot be held, and no deposit can keep a matured exit shut
@@ -161,8 +168,9 @@ async function main() {
   let bobTicket = false, aliceTicket = false;
   { const t = await requestIxs(A, bob, bJ, tB, Class.junior, 2_000_000n); bobTicket = await expectLand("F5.second-ticket-while-one-open", t.ixs, t.signers, "bob queues an exit while carol's ticket is open (ATK2: v1 allowed one ticket per tranche)"); }
   { // carol cancels and re-requests in ONE transaction (the slot-hold attack): another holder must still be able to exit
+    await waitNextSlot();
     const t = await requestIxs(A, carol, cS, tC2, Class.senior, cHalf);
-    const c = await cancelIxs(A, tC.publicKey, carol, cS, Class.senior);
+    const c = cancelIxs(A, tC.publicKey, carol, cS, Class.senior);
     say(`carol cancel + re-request in one tx: ${await tryLand([...c, ...t.ixs], t.signers)}`);
     const ta = await requestIxs(A, alice, aS, tA, Class.senior, D(5));
     aliceTicket = await expectLand("F5.queue-not-held-by-cancel-rerequest", ta.ixs, ta.signers, "alice queues an exit after carol's cancel + re-request in one transaction");
@@ -179,24 +187,26 @@ async function main() {
   const dJD = await shareAta(dave.kp, Dt.jMint), aSD = await shareAta(alice.kp, Dt.sMint);
   await doDeposit(Dt, dave, dJD, Class.junior, D(20)); await doDeposit(Dt, alice, aSD, Class.senior, D(50));
   const tD = Keypair.generate();
-  const dShares = ((await tokBal(dJD)) * 7n) / 10n;   // 70% of the junior: within the 10% cover (v1 request cover and v2 free cover)
+  const dShares = ((await tokBal(dJD)) * 7n) / 10n;   // 70% of the junior: within the 10% cover (v6: the junior request's cover check and the launch's)
   { const t = await requestIxs(Dt, dave, dJD, tD, Class.junior, dShares); await send(t.ixs, t.signers); }
-  const dReq = parseTicketAny((await acct(tD.publicKey))!)!;
-  say(`D: dave's junior ticket ${dShares} shares, claim ${U(dReq.claim)}`);
+  say(`D: dave's junior ticket ${dShares} shares escrowed (no price until the launch)`);
+  let dLaunch: TicketView | null = null;
   if (isV2) {
     for (const t of [A, F, Dt]) await send(await launchIxs(t), []);
+    dLaunch = await ticketView(Dt, tD.publicKey);
     const ca = await cfgOf(A);
-    const launchSlot = BigInt(parseInt((await acct(A.cfg)).readBigUInt64LE(456).toString()));
-    check("F2.batch-launched", ca.batchActive === 1n && ca.batchEligible === ca.openTickets && ca.openTickets === 3n && ca.batchUnlock >= launchSlot + 300n,
-      `A: one batch for ${ca.openTickets} tickets (eligible ${ca.batchEligible}), launched at ${launchSlot}, unlock ${ca.batchUnlock} (>= launch + max(PV delay, wd) = +300)`);
-    { const tl = Keypair.generate(), t = await requestIxs(A, bob, bJ, tl, Class.junior, 1_000_000n); await send(t.ixs, t.signers);
-      await expectFail("F2.late-ticket-not-eligible", await completeIxs(A, tl.publicKey, bob.kp.publicKey, bob.usdc, Class.junior), [], TERR.notEligible, "a ticket requested after the launch rides in the NEXT batch");
-      await send(await cancelIxs(A, tl.publicKey, bob, bJ, Class.junior), [bob.kp]); }
+    const launchSlot = ca.batchLaunchSlot;
+    check("F2.batch-launched", ca.batchActive === 1n && ca.batchEligible === ca.openTickets && ca.openTickets === 3n && ca.launchedOpen === 3n && ca.pendS === 0n && ca.pendJ === 0n && ca.batchUnlock >= launchSlot + 300n,
+      `A: one batch for ${ca.openTickets} tickets (eligible ${ca.batchEligible}; both escrowed groups launched, escrow left ${ca.pendS}/${ca.pendJ}), launched at ${launchSlot}, unlock ${ca.batchUnlock} (>= launch + max(PV delay, wd) = +300)`);
+    { // a ticket requested after the launch is escrowed and rides the NEXT launch (v6: a senior one, so it can be cancelled afterwards)
+      const tl = Keypair.generate(), t = await requestIxs(A, alice, aS, tl, Class.senior, 1_000_000n); await send(t.ixs, t.signers);
+      await expectFail("F2.late-ticket-not-eligible", await completeIxs(A, tl.publicKey, alice.kp.publicKey, alice.usdc, Class.senior), [], TERR.notEligible, "a ticket requested after the launch rides in the NEXT batch");
+      await waitNextSlot(); await send(cancelIxs(A, tl.publicKey, alice, aS, Class.senior), [alice.kp]); }
     await expectFail("F2.complete-before-unlock", await completeIxs(A, carolTicket.publicKey, carol.kp.publicKey, carol.usdc, Class.senior), [], TERR.delayActive, "CompleteExit before the batch unlock (E5)");
     await expectFail("F2.close-while-tickets-pending", [closeIx(A)], [], TERR.batchOpen, "CloseBatch before every eligible ticket is done and before U + W");
     { const d = await depositIxs(A, mallory, mJ, Class.junior, D(1)); await expectLand("F2.deposit-in-window", d.ixs, d.signers, "deposit early in the batch (slot + lockup < U) lands"); }
   }
-  const unlock = await unlockOf(A, carolTicket.publicKey);
+  const unlock = await unlockOf(A);
   await waitSlot(unlock + 2n, `A exits unlock ${unlock}`);
   // the attack: a stranger's $1 deposit right after the exits matured (ATK1, risk R2)
   { const d = await depositIxs(A, mallory, mJ, Class.junior, D(1)); const r = await tryLand(d.ixs, d.signers); say(`mallory's $1 deposit after maturity: ${r}`);
@@ -208,16 +218,7 @@ async function main() {
     carolPaid = r.paid;
     const M = 300n + 1n, bound = reqSlot + 2n * M + 150n + 1n;
     check("F2.exit-time-bounded", r.landed && r.slot > 0n && r.slot <= bound, `carol requested at ${reqSlot}, paid ${U(carolPaid)} in the transaction of slot ${r.slot} (bound r + 2M + W + 1 = ${bound}, no slack)`);
-  } else { const u0 = await tokBal(carol.usdc);
-    let ok = false, landSlot = 0n;
-    try { const sig = await send(await completeIxs(A, carolTicket.publicKey, carol.kp.publicKey, carol.usdc, Class.senior), []); ok = true;
-      landSlot = BigInt((await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))?.slot ?? 0);
-      check("F2.complete-after-stranger-deposit", true, "carol's matured exit right after a stranger's deposit (ATK1): landed");
-    } catch (e: any) { check("F2.complete-after-stranger-deposit", false, `carol's matured exit right after a stranger's deposit (ATK1): REFUSED with ${customOf(e) ?? String(e?.message ?? e).slice(0, 160)}`); }
-    carolPaid = (await tokBal(carol.usdc)) - u0;
-    // council r2 #6: the bound is checked at the slot the completion LANDED in (the transaction's own slot), no harness slack
-    const M = 300n + 1n, bound = reqSlot + 2n * M + 150n + 1n;
-    check("F2.exit-time-bounded", ok && landSlot > 0n && landSlot <= bound, `carol requested at ${reqSlot}, paid ${U(carolPaid)} in the transaction of slot ${landSlot} (bound r + 2M + W + 1 = ${bound}, no slack)`); }
+  }
   { const d = await depositIxs(A, mallory, mJ, Class.junior, D(1)); say(`mallory deposits again: ${await tryLand(d.ixs, d.signers)}`); }
   if (isV5 && bobTicket) await completeV5("F2.second-exit-after-redeposit", "bob's junior exit of the same batch after the stranger re-deposited (ATK3)", A, tB.publicKey, bob, Class.junior);
   else if (bobTicket) await expectLand("F2.second-exit-after-redeposit", await completeIxs(A, tB.publicKey, bob.kp.publicKey, bob.usdc, Class.junior), [], "bob's exit of the same batch after the stranger re-deposited (ATK3)");
@@ -226,9 +227,9 @@ async function main() {
   else if (aliceTicket) await expectLand("F2.third-exit", await completeIxs(A, tA.publicKey, alice.kp.publicKey, alice.usdc, Class.senior), [], "alice's exit of the same batch");
   if (isV2) {
     const ca = await cfgOf(A);
-    if (isV5) { const sa = await snap(A);   // v5: no class shares are pending; the tickets' PV shares (tktPv) and PV's queue are empty
-      check("F2.batch-drained", ca.batchEligible === 0n && ca.openTickets === 0n && ca.tktPv === 0n && sa.pend === 0n, `eligible ${ca.batchEligible}, open ${ca.openTickets}, tickets' PV shares ${ca.tktPv}, PV queue ${sa.pend}`); }
-    else check("F2.batch-drained", ca.batchEligible === 0n && ca.openTickets === 0n && ca.pendSenior === 0n && ca.pendJunior === 0n, `eligible ${ca.batchEligible}, open ${ca.openTickets}, pending ${ca.pendSenior}/${ca.pendJunior}`);
+    { const sa = await snap(A);   // v6: no escrow left, no launched ticket, the tickets' PV shares (tktPv) and PV's queue are empty
+      check("F2.batch-drained", ca.batchEligible === 0n && ca.openTickets === 0n && ca.launchedOpen === 0n && ca.pendS === 0n && ca.pendJ === 0n && ca.tktPv === 0n && sa.pend === 0n,
+        `eligible ${ca.batchEligible}, open ${ca.openTickets}, launched ${ca.launchedOpen}, escrow ${ca.pendS}/${ca.pendJ}, tickets' PV shares ${ca.tktPv}, PV queue ${sa.pend}`); }
     { const d = await depositIxs(A, mallory, mJ, Class.junior, D(1));
       await expectLand("F2.close-then-deposit", [closeIx(A), ...d.ixs], d.signers, "a depositor closes the drained batch and deposits in one transaction"); }
     check("F2.ledger", await ledgerOk(A), "ledger == live count");
@@ -247,9 +248,8 @@ async function main() {
 
   // ---------------- F: carol's senior exit (all live senior shares) completes; then only dead senior shares remain
   {
-    await waitSlot((await unlockOf(F, tF.publicKey)) + 2n, "F exit unlock");
-    const ok = isV5 ? (await completeV5("F4.senior-all-exit", "carol exits all her live senior shares of F", F, tF.publicKey, carol, Class.senior)).landed
-      : await expectLand("F4.senior-all-exit", await completeIxs(F, tF.publicKey, carol.kp.publicKey, carol.usdc, Class.senior), [], "carol exits all her live senior shares of F");
+    await waitSlot((await unlockOf(F)) + 2n, "F exit unlock");
+    const ok = (await completeV5("F4.senior-all-exit", "carol exits all her live senior shares of F", F, tF.publicKey, carol, Class.senior)).landed;
     if (isV2 && ok) await send([closeIx(F)], []);
     const f = await snap(F);
     say(`F after the senior exit: senior supply ${f.sSupply}, shares ${f.cfg.seniorShares} (dead ${f.cfg.seniorDead}), claim ${U(f.cfg.seniorClaim)}`);
@@ -275,46 +275,31 @@ async function main() {
     `F (live senior supply ${f1.sSupply}): NAV ${U(f0.nav)} -> ${U(f1.nav)} > hw ${U(f0.cfg.hwNav)}; senior claim ${f0.cfg.seniorClaim} -> ${f1.cfg.seniorClaim}`);
 
   // ---------------- F3: a junior exit ticket keeps junior-first exposure through a loss; seniors stay whole (council #3)
-  // (v5: junior-first up to the request; afterwards the ticket is its own PV position and no class pays any part of its loss)
+  // (v6: junior-first while escrowed, up to the launch; from the launch the ticket's part of its group is its own PV position
+  // and no class pays any part of its loss)
   {
     await send(await syncIxs(Dt), []);
     const d0 = await snap(Dt);
     goto("+7.0", "-7.0", "F3");
     await send(await syncIxs(Dt), []);
     const d1 = await snap(Dt);
-    // the waterfall value of the ticket's shares at the loss, with the ticket counted in its class (v2 semantics; computed
-    // from the raw PV state for both ABIs): NAV over ALL receipt shares, junior = NAV - min(NAV, C)
-    const navAll = model.pvValue(d1.recSh, d1.cap, d1.totSh), vjAll = model.juniorVal(navAll, d1.cfg.seniorClaim);
-    const jTot = isV2 ? d1.cfg.juniorShares : d1.cfg.juniorShares + dShares;
-    const fair = model.exit(dShares, jTot, vjAll);
-    say(`D after the loss: NAV(all) ${U(navAll)}, claim ${U(d1.cfg.seniorClaim)}, junior(all) ${U(vjAll)}; ticket's waterfall share ${U(fair)} (claim ${U(dReq.claim)})`);
-    await waitSlot((await unlockOf(Dt, tD.publicKey)) + 2n, "D exit unlock");
-    if (isV5) {
-      // v5 (council r4): dave's shares left the junior class at the request, at the junior class price (every loss up to then was
-      // junior-first), into the ticket's own PV shares. From then on the ticket is a PV position: it bears the loss on its own PV
-      // shares and no class pays any part of it; the classes take only the loss on their own (non-ticket) PV shares, junior first.
-      const tk1 = v2.parseTicket((await acct(tD.publicKey))!)!;
-      const L = d0.nav > d1.nav ? d0.nav - d1.nav : 0n, jLoss = L < d0.vj ? L : d0.vj;
-      const r = await completeV5("F3.junior-ticket-completes", "dave's junior ticket after a loss that came after the launch", Dt, tD.publicKey, dave, Class.junior);
-      const d2 = r.s1;
-      check("F3.junior-ticket-paid-le-waterfall-share", r.landed && tk1.pvShares === dReq.pvShares && r.paid === r.live && r.paid < dReq.claim,
-        `dave's ticket keeps its own ${tk1.pvShares} PV shares through the loss and is paid their live PV value ${U(r.paid)} (below PV's snapshot cap ${U(r.capLim)}, below its request value ${U(dReq.claim)}): `
-        + `the loss on the ticket's shares is the ticket's, not moved to any class`);
-      check("F3.seniors-whole", d1.cfg.seniorClaim === d0.cfg.seniorClaim && d2.cfg.seniorClaim === d0.cfg.seniorClaim && d1.vj === d0.vj - jLoss && d1.vs === d0.vs - (L - jLoss)
-        && d2.vs >= r.s0.vs && d2.vj >= r.s0.vj,
-        `the classes' own loss ${U(L)} (their PV shares only) hit the junior first: Vj ${U(d0.vj)} -> ${U(d1.vj)}, Vs ${U(d0.vs)} -> ${U(d1.vs)} (C ${U(d0.cfg.seniorClaim)} unchanged); `
-        + `paying the ticket moved no class value: Vs ${U(r.s0.vs)} -> ${U(d2.vs)}, Vj ${U(r.s0.vj)} -> ${U(d2.vj)}, C ${U(d2.cfg.seniorClaim)}${d1.vs < d0.vs ? " [NOTE: the remaining junior did not cover the loss; seniors took the excess]" : ""}`);
-    } else {
-    const u0 = await tokBal(dave.usdc);
-    // v4 (council r3 #2): a ticket paid below its claim (here the loss took 36% of it) is settled by its owner, not a stranger
-    const own4 = isV2 && ELF_V >= 4;
-    await expectLand("F3.junior-ticket-completes", await completeIxs(Dt, tD.publicKey, dave.kp.publicKey, dave.usdc, Class.junior, own4 ? { ownerSigns: true } : {}), own4 ? [dave.kp] : [], "dave's junior ticket after the loss");
-    const paid = (await tokBal(dave.usdc)) - u0, d2 = await snap(Dt);
-    check("F3.junior-ticket-paid-le-waterfall-share", paid <= fair + fair / 1000n + 2n,
-      `dave paid ${U(paid)} <= his junior class share ${U(fair)} after the loss (v1 paid PV pro-rata: the loss moved to the seniors)`);
-    check("F3.seniors-whole", d2.cfg.seniorClaim === d0.cfg.seniorClaim && d2.vs === d0.cfg.seniorClaim,
-      `senior claim ${U(d0.cfg.seniorClaim)} -> ${U(d2.cfg.seniorClaim)}, senior value ${U(d2.vs)} after the junior ticket was paid (junior left ${U(d2.vj)})`);
-    }
+    const navAll = pvValue(d1.recSh, d1.cap, d1.totSh), vjAll = model.juniorVal(navAll, d1.cfg.seniorClaim);
+    say(`D after the loss: NAV(all receipt shares) ${U(navAll)}, claim ${U(d1.cfg.seniorClaim)}, junior(all) ${U(vjAll)}; dave's launched part ${dLaunch?.pvShares ?? 0n} PV shares, launch value ${U(dLaunch?.claim ?? 0n)}`);
+    await waitSlot((await unlockOf(Dt)) + 2n, "D exit unlock");
+    // dave's escrowed junior shares were converted at the launch at the junior class price (every loss up to then junior-first);
+    // from then on his part is a PV position: it bears the loss on its own PV shares and no class pays any part of it; the
+    // classes take only the loss on their own (non-ticket) PV shares, junior first.
+    const tk1 = await ticketView(Dt, tD.publicKey);
+    const L = d0.nav > d1.nav ? d0.nav - d1.nav : 0n, jLoss = L < d0.vj ? L : d0.vj;
+    const r = await completeV5("F3.junior-ticket-completes", "dave's junior ticket after a loss that came after the launch", Dt, tD.publicKey, dave, Class.junior);
+    const d2 = r.s1;
+    check("F3.junior-ticket-paid-le-waterfall-share", r.landed && !!dLaunch && !!tk1 && dLaunch.launched && tk1.pvShares === dLaunch.pvShares && r.paid === r.live && r.paid < dLaunch.claim,
+      `dave's ticket keeps its own ${tk1?.pvShares} PV shares (its part of the launched junior group) through the loss and is paid their live PV value ${U(r.paid)} (below PV's snapshot cap ${U(r.capLim)}, below its launch value ${U(dLaunch?.claim ?? 0n)}): `
+      + `the loss on the ticket's shares is the ticket's, not moved to any class`);
+    check("F3.seniors-whole", d1.cfg.seniorClaim === d0.cfg.seniorClaim && d2.cfg.seniorClaim === d0.cfg.seniorClaim && d1.vj === d0.vj - jLoss && d1.vs === d0.vs - (L - jLoss)
+      && d2.vs >= r.s0.vs && d2.vj >= r.s0.vj,
+      `the classes' own loss ${U(L)} (their PV shares only, anticipated NAV) hit the junior first: Vj ${U(d0.vj)} -> ${U(d1.vj)}, Vs ${U(d0.vs)} -> ${U(d1.vs)} (C ${U(d0.cfg.seniorClaim)} unchanged); `
+      + `paying the ticket moved no class value: Vs ${U(r.s0.vs)} -> ${U(d2.vs)}, Vj ${U(r.s0.vj)} -> ${U(d2.vj)}, C ${U(d2.cfg.seniorClaim)}${d1.vs < d0.vs ? " [NOTE: the remaining junior did not cover the loss; seniors took the excess]" : ""}`);
   }
   await conservation("Z.conservation-end");
 }

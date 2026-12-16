@@ -9,7 +9,7 @@ LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 OUTN=${1:-earn_tranche}
 MOD=${2:-Companions.EarnTranche}
 mkdir -p build logs
-lake build $MOD
+lake build --wfail $MOD
 LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" \
   "$LSB" build $MOD $MOD.entrypoint -o build/$OUTN.so --certify
 shasum -a 256 build/$OUTN.so; wc -c < build/$OUTN.so

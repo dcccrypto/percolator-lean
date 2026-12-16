@@ -1,0 +1,114 @@
+heavy: queued lean-earn-fix5 (prio 9, 8 GB); 3 running, 36/44 GB in use
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87464 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87560 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87696 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87504 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87440 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87544 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87392 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87600 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87512 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87328 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87328 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87416 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87560 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87488 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87512 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87536 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87040 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87488 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87512 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87432 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87456 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87448 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87504 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87576 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87360 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87296 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87496 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87088 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87472 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87168 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 85624 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87456 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87344 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87512 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87400 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 82184 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87560 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87512 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87504 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87528 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87432 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87472 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87520 B, 0 unverified peephole rewrites)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 87504 B, 0 unverified peephole rewrites)
+57186763a100d8ddcb17eb842abec85e20614910b901d45c8d8ca8964e7cc6a8  build/t6_badwaterfall.so
+37eef734d7ad46b8a928f169613cf583665893a554ede9c3aa592c05b93dd277  build/t6_bumpdead.so
+deb00c9c95d97bbc748ae4f990313a5b9b73812b2871d26537e2000893c6fbaa  build/t6_bumptwice.so
+5c5f5ef59e9476e5cb166350e2c3916df1f355c72725a49f0fa1b233da687093  build/t6_cancellaunched.so
+4421e70585829c3494126bf7786551298af8e26ae2e2083c11ffc0d5cef58b31  build/t6_cancelnoskip.so
+7d26d248a2bf6613e01b1f76a52083a3fd4238c93e6f9be669bd234af305744f  build/t6_cancelsameslot.so
+dbb22dc3acb96205c4511f20b92ffe0d32cccd90d09957fb94485f421af06dbe  build/t6_claimprice.so
+184d35d7df2ab6f9d405872da433e5f0a966442550e5ebadaad85da90015e4c5  build/t6_deadlineshort.so
+5cf7b2c49cfef20c51bb9978a0f684658b1efeeed6fddb48916aca900f59812f  build/t6_depcovernopend.so
+6bb273adf68bcd09e5f81e1077deffc918d2798baca433bbfc552e0af021de45  build/t6_exactsupply.so
+9738033d5adf5a543194ccef7b67d98ac8b95cbaa09bc7d98ca204a6a3269aff  build/t6_forfeitclose.so
+220715b7f0b7218219bc11a103ce17daff236e5058e94251720f9201e1211b74  build/t6_fullbump.so
+3bf27007b6694a9d4f313af64ba30b2674a6ccc65379af5e0a1e2e38936a580a  build/t6_inclass.so
+f6382b5641a317d47329ee3e61b7916dda6e785af30f8d1cbc08a6d35350842e  build/t6_initcashauth.so
+79d605ac1888dbf2cf3669999a7f0814c8f692f1490f1de5fb960f4166e8366a  build/t6_initwindoweq.so
+a50e47628e30f09fa73f88a3e417af8da64ff99fc174137fe876daf7d1fdc8df  build/t6_noalign.so
+2f10d5e431b6276170fa7197311414495bc9288e309ef8d05944582d2cad5ff3  build/t6_noancnav.so
+726a0b71c510ee296c7b9f787d64c64c90975734baab3be4d9eb440b030022a0  build/t6_noapay.so
+18b28cc4626d12142b0f9d0505df3da9e15f5b5615fda5a2108f01d17ecbd5ed  build/t6_nobackcheck.so
+d2c141b10fb2042fcec861b18af0f05ac1e674beb952e245016e07007402c0e0  build/t6_nobackmint.so
+713b064682a0a4514a8098a373f2c2dfcb1be7d1468138af372a23541d41659e  build/t6_nocover.so
+0aebc217cef972131dd693db5a6a014e933d93a18414448952eebc9c5c3e9c47  build/t6_nodelay.so
+8255f74ad4a0c0eb16184968842983f1d848e8937f0d4ff7d154ceb338225305  build/t6_nodustburn.so
+e8f9706325a65db367365d7dc8eb4fc93278111cdc5e6bd6443b2f5ca8b7ed17  build/t6_noemptyrefuse.so
+6d86c60c11946a3e0f286f35c3d61e6b763e465f14ebeb179daa08e5741b90c6  build/t6_noescrowpend.so
+a4a20f88da15a568cb740a1a742f5aedeec2f3322aef2acba2fc406f79323297  build/t6_noextclaim.so
+b2e0f73ec39d347fd5a8601f0631a7bb12f0172a6c999b8d73951820b37c6652  build/t6_noextcomplete.so
+55695390d9d0fe9a2a313950619644c6189ed4bfcaf5d991680f0f4a04600c4b  build/t6_noextfinal.so
+fc4e9a5a205766be255e4678f5bc8b267e61abf40ab51f56401e5aeb9c112e97  build/t6_noextlaunch.so
+5c42ca6a219fe9d394388f7b93e9fa8b5cb9c1664810a404ee4ee75e56e1c41d  build/t6_noextsweep.so
+8360620d4cb24da95fdca56cf3674c6fad83242f3ffdc19a50bab2fdba36cb79  build/t6_nogate.so
+42d8308b0090cd26f1396681ca84da2dbfd8754dd6d33bd1a94c60d36cacb9e5  build/t6_nogroupopen.so
+482587a149d7ca57e31a9848a52104d3717b80ee1f83641c9b0bd0e95c9ca2c3  build/t6_noimpaired.so
+b77c60d36bc705cadd4566c0728160e7ea023d05fce7bad3016d8998e380dfb0  build/t6_nojpartial.so
+f04d3236b68cb30f055365eb66a4ac38eac1f37bd6aef08167044bbb3e0307f0  build/t6_nolaunchcover.so
+7b04d14f1878df9bee8157e49e2f645b6c2171e17098763efcdaeb8024f8a0e0  build/t6_nomatlaunched.so
+f5331802ed34ad3635186650bb00e5fa43876042109663a1734cb47bb652d815  build/t6_nomatstate.so
+61176689c1244c804353cd3a58ef2d5b543cbd4fba36a99d904fc6fc3e02c82e  build/t6_nopins.so
+41c09cd4c31ebf8cb4e32a8419bc48795862fb20680f661b0dc9c49875fb3435  build/t6_nopvcheck.so
+99310a2acacc322af8c91bfad125e98706785c8e19fe92d4d380d76ea6f97ab3  build/t6_noreconcile.so
+9f90d6a418a9f3f74b4abbc7412485c614d96e7406f2aadc48d86db8ab48b02a  build/t6_noreqcover.so
+d0dd1098960c08cc95bd2ff76eeae564b06475be23a398ca86b330af4c40d143  build/t6_nowindow.so
+24808cccb69497db17a7cb3c334c76f09d8f43a9a6ad9ddb322a8d5248255c4d  build/t6_partialdust.so
+e4a3a2ceef743fe336a66264b6f4440992ea4321881dcf752851480d1762291d  build/t6_strangerfull.so
+d40bbed5b4cdd99ea1963cc0271848cfafa7cdbf483598a6f829937f6e80a00f  build/t6_strangerpays.so
+dfa3ee065251b36eed026ca2742b4b01505d1c527b27515435dd164065be4f1b  build/t6_stub.so
+b5e8a7c5f073ba4ca279955075311d24f014eea27c4190a4c3e47fc6c02e7c88  build/t6_sweepfinal.so
+d3299033ea2254d6c8b3127f33a00f8e6a5e71e8e529c6f31fe06705d5a33870  build/t6_uclaimrem.so
+4d1d38076c2b8858073f48c3a67a6b188b4303215aefc02927fa1bf646c809c3  build/t6_ucompletemono.so
+5f497a0aad156980ddf244b8bae91069b66f1f88a57c655cdbe58429fb1d34a8  build/t6_udepositmono.so
+b8bf1411cbb1cfdeea62d79d4b72ec199b5530e96c7e73ee00b7e52731f89a7d  build/t6_ulastshare.so
+05c3ccaa95aa9cbc7a53263b1c2e1b97fc2fccdb10cd205ddddbffb9ad41127d  build/t6_unavdrop.so
+39ab439908a58c7679cbe9340d91be0ff08baca315311dc2bd5d7851469a6029  build/t6_upaideq.so
+e2933679219b2c4cd622c33900f282140f5dbb12b558ed6bd9ea5bcdaba12118  build/t6_upospnl.so
+0b2626e6a216bc62ad75a320a3d7cc39defac880db662ca927070f01f1f9add8  build/t6_upvqueued.so
+7cca33c434dd63086770be6d99d3b8c471d5a00bbaa5dba98d411cd654eb4ddf  build/t6_uqueueshort.so
+EXIT 0

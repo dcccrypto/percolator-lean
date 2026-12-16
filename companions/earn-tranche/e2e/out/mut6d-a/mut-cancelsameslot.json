@@ -1,0 +1,12 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "TA1.no-zero-latency-class-exit-and-reentry",
+   "ok": false,
+   "detail": "create+RequestExit+CancelExit in ONE tx LANDED; Alice senior shares 800000000 -> 800000000"
+  }
+ ],
+ "out": {},
+ "failed": 1
+}

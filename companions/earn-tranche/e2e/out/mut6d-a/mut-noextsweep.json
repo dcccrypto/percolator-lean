@@ -1,0 +1,27 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.N3.materialize-unlaunched-refused",
+   "ok": true,
+   "detail": "materialize before launch: 1101"
+  },
+  {
+   "id": "V6.N5.sweep-without-settle-refused",
+   "ok": false,
+   "detail": "sweep: landed"
+  },
+  {
+   "id": "V6.N4.sweep-from-cash-account-refused",
+   "ok": true,
+   "detail": "sweep cashTok -> cashTok: 109 (aliased accounts)"
+  },
+  {
+   "id": "V6.N6.claim-without-settle-refused",
+   "ok": true,
+   "detail": "launch landed; claim: 1113"
+  }
+ ],
+ "out": {},
+ "failed": 1
+}

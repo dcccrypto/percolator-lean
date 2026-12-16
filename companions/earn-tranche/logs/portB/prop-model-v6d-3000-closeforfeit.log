@@ -1,0 +1,37 @@
+EarnTranche v6d property model  MUT=closeforfeit  seeds=3000  ops/seq=60  (15.3s)
+sequences run: 3000   ops executed (accepted): 95423
+executed by kind: {"dep":16460,"req":15574,"mkt":33279,"sync":6799,"launch":4960,"odep":7671,"complete":821,"close":4302,"cancel":2464,"mat":1794,"mktJ":1299}
+attempted by kind: {"dep":18719,"mat":9842,"req":31636,"mkt":33279,"cancel":12936,"sync":6799,"complete":17328,"launch":19702,"odep":9488,"close":18779,"mktJ":4269}
+coverage: {"cancel":2464,"close-on-expiry-with-tickets":3947,"close-with-queue":3947,"complete-by-stranger":391,"complete-dust-burn-for-0":78,"complete-full":679,"complete-partial":135,"complete-stranger-partial":19,"complete-with-forfeit":375,"complete-with-forfeit>=1USDC":92,"deposit-during-batch-with-anticipated-forfeit":173,"launch-junior-group":2663,"launch-junior-partial":571,"launch-junior-skipped-for-cover":204,"launch-senior-group":2194,"materialize-mints-back":508,"request-junior":7500,"request-senior":8074,"steps-impaired(nav<C)":7804,"steps-with-escrow-during-open-batch":9114,"toggles-compared":2358}
+max forfeit at one completion: 143678299 atoms
+refusals by kind:code: {"cancel:1108":3267,"cancel:NOTKT":7205,"close:1019":13761,"close:1104":716,"complete:1012":642,"complete:1016":23,"complete:1019":1770,"complete:1101":2697,"complete:1111":103,"complete:NOTKT":11061,"complete:SIG":211,"dep:1006":494,"dep:1007":488,"dep:1100":1277,"launch:1010":2750,"launch:1105":3570,"launch:1111":8422,"mat:1101":2292,"mat:NOTKT":5756,"mktJ:NOPAT":2970,"odep:NOPV":1817,"req:1005":14458,"req:1007":1604}
+max |value change| per op kind and role (uatoms; actor/other bound DUST = 3 atoms + one class share + one PV share): {"cancel:actor":"1","cancel:other":"0","close:from-outside-PV-holders":"105573062852045","complete:actor":"1868121","complete:other":"1814641","dep:actor":"8207937519402","dep:from-outside-PV-holders":"8504884165271","dep:other":"265321244355","launch:other":"3232759","mat:other":"2247479","req:actor":"1","req:other":"0","sync:other":"0","wait:other":"0"}
+toggle_noop: 2358 request..cancel pairs compared, 2358 exactly equal to the counterfactual (106 pairs not comparable: the toggler requested again inside the window, sized from its wallet, or a state-sized mktJ loss sits in the window); junior toggles whose escrow changed a launch's skip decision (out of toggle_noop_J's scope, by design): 0
+CloseBatch moved value to launched tickets 5870 times (any amount > 0), max 272218432948542 uatoms (v6c: must be <= DUST, check a:close-transfer-to-ticket)
+liveness (L): 13226 checks, 3219 with an open batch: closed at expiry 3219, closed after strangers paid / burned every ticket 0 (dust burns for 0: 0), STUCK 0
+violations: 1152 in 755 sequences
+violations by check: {"a:close-transfer-to-ticket":1152}
+--- first 15 violations (seed, step, op, check, holder, before -> after) ---
+seed=9 step=46 op=close() check=a:close-transfer-to-ticket holder=u3 before=492386999999 after=502777264645 CloseBatch handed 10390264646 uatoms to u3's launched tickets (DUST 5000000)
+seed=11 step=52 op=close() check=a:close-transfer-to-ticket holder=u0 before=23249572464040 after=29151299370073 CloseBatch handed 5901726906033 uatoms to u0's launched tickets (DUST 7000000)
+seed=11 step=52 op=close() check=a:close-transfer-to-ticket holder=u2 before=8667601535959 after=10867806175190 CloseBatch handed 2200204639231 uatoms to u2's launched tickets (DUST 7000000)
+seed=14 step=29 op=close() check=a:close-transfer-to-ticket holder=u2 before=1562262999999 after=1631480689542 CloseBatch handed 69217689543 uatoms to u2's launched tickets (DUST 7000000)
+seed=15 step=16 op=close() check=a:close-transfer-to-ticket holder=u0 before=3101000000 after=3240947793 CloseBatch handed 139947793 uatoms to u0's launched tickets (DUST 5000000)
+seed=17 step=22 op=close() check=a:close-transfer-to-ticket holder=u3 before=3658878000000 after=4264422907464 CloseBatch handed 605544907464 uatoms to u3's launched tickets (DUST 5000000)
+seed=19 step=15 op=close() check=a:close-transfer-to-ticket holder=u0 before=21005826000000 after=24272232477925 CloseBatch handed 3266406477925 uatoms to u0's launched tickets (DUST 7000000)
+seed=20 step=37 op=close() check=a:close-transfer-to-ticket holder=u0 before=178528561282528 after=187829899981938 CloseBatch handed 9301338699410 uatoms to u0's launched tickets (DUST 5000000)
+seed=20 step=37 op=close() check=a:close-transfer-to-ticket holder=u2 before=32369399717471 after=34055845561799 CloseBatch handed 1686445844328 uatoms to u2's launched tickets (DUST 5000000)
+seed=21 step=53 op=close() check=a:close-transfer-to-ticket holder=u3 before=702629000000 after=800945279099 CloseBatch handed 98316279099 uatoms to u3's launched tickets (DUST 5000000)
+seed=22 step=59 op=close() check=a:close-transfer-to-ticket holder=u0 before=7727000000 after=8677866134 CloseBatch handed 950866134 uatoms to u0's launched tickets (DUST 5000000)
+seed=23 step=16 op=close() check=a:close-transfer-to-ticket holder=u1 before=131159000000 after=136793680182 CloseBatch handed 5634680182 uatoms to u1's launched tickets (DUST 7000000)
+seed=24 step=53 op=close() check=a:close-transfer-to-ticket holder=u0 before=13061077161937 after=13379181828750 CloseBatch handed 318104666813 uatoms to u0's launched tickets (DUST 6000000)
+seed=24 step=53 op=close() check=a:close-transfer-to-ticket holder=u1 before=2149672838062 after=2202028471018 CloseBatch handed 52355632956 uatoms to u1's launched tickets (DUST 6000000)
+seed=31 step=51 op=close() check=a:close-transfer-to-ticket holder=u0 before=401763164501720 after=453550438072622 CloseBatch handed 51787273570902 uatoms to u0's launched tickets (DUST 7000000)
+--- minimal failing sequence for a:close-transfer-to-ticket (seed 9, 6 ops; cfg bps=0 minBps=2000 pvDelay=60 lockup=0 wd=65 window=41) ---
+  #0 deposit(u0,J,43059406) -> ok  nav=43058406 C=0 hw=43058406 R=43058406 tkt=0 P=0 E=0 cap=43059406 T=43059406
+  #3 deposit(u3,S,1835052) -> ok  nav=44893458 C=1835052 hw=44893458 R=44893458 tkt=0 P=0 E=0 cap=44894458 T=44894458
+  #20 request(u3,S,1979bps) -> ok  nav=44893458 C=1835052 hw=44893458 R=44893458 tkt=0 P=0 E=0 cap=44894458 T=44894458
+  #37 launch() -> ok  nav=44530500 C=1472094 hw=44530500 R=44893458 tkt=362958 P=362958 E=362958 cap=44894458 T=44894458
+  #44 market(211bps) -> ok  nav=45477751 C=1472094 hw=44530500 R=44893458 tkt=362958 P=362958 E=362958 cap=45841731 T=44894458
+  #46 close() -> ok VIOLATION a:close-transfer-to-ticket[u3 362958000000->370616413284]  nav=45470093 C=1472094 hw=44530500 R=44893458 tkt=362958 P=0 E=0 cap=45841731 T=44894458
+EXIT 1

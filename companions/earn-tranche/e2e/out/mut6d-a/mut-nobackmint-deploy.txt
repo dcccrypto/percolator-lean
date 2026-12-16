@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+author large control riot sorry indicate frame rebuild slice service slam web
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close 4DQNgRtqoBDpp6VdAeGxLSPsuHRVq2xBJRqjbTcNaG9D
+=============================================================================
+Program Id: 7UeCTXQCEh335Ya6Grstr61PmuUqqSL17HGTuycoA82Z
+
+Signature: 5Z1gE1ZNfSGjASseQdp4GkdX2BEYnbmkFtf75Z2b4dmEUbty64nVu9US2zVJ9zU9KTpZ3MSsNDxTmUqCFKa8s55o
+

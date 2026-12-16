@@ -1,0 +1,6 @@
+r5 rows ELF_V 6 tranche 6ZgGfdWqMGm4Xr4VFXeV9NJpmqpPzcqgupQpBKGMoCjU
+D3 control: Dan request ok launch ok Dan complete ok; dV Carol 39.999949 Bob 159.999434 Dan 0.000000 Eve 0.000000
+D3 attack: Dan request ok launch ok Eve deposits 300 junior mid-batch Dan complete ok; dV Carol 39.999949 Bob 159.999434 Dan 0.000000 Eve 0.000012
+ok   D3a.mid-batch-depositor-takes-none-of-the-forfeit: Carol control 39.999949 attack 39.999949 (diff 0.000000); Bob control 159.999434 attack 159.999434 (diff 0.000000) tol 0.000020
+
+ELF_V 6: 1 ok, 0 failed

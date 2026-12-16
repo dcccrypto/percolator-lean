@@ -1,0 +1,7 @@
+r5 rows ELF_V 6 tranche B2tvhfSVUYqYErh6B1XPq4Tx1cKns7uKTPHN5ksntXUe
+ok   V6.X4a.junior-request-breaking-cover-refused: request 3/4 of the junior class: 1007
+FAIL V6.X4b.junior-cancel-before-a-skip-refused: request landed; cancel landed
+FAIL V6.X4c.launch-skips-uncovered-juniors: launch 1105 pendJ 0 tktPv 0 jSkipSeq 0
+FAIL V6.X4d.skipped-junior-may-cancel-exactly: cancel Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: Provided ; Bob junior shares 399998000 (had 399998000); Carol 0.000000, Bob 0.000000
+
+ELF_V 6: 1 ok, 3 failed

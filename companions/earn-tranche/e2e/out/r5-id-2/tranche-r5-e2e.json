@@ -1,0 +1,27 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "ID1a.closed-ticket-replay-in-same-tx-refused",
+   "ok": true,
+   "detail": "launch landed; complete x2 in one tx: 100; Alice paid 0"
+  },
+  {
+   "id": "ID1b.close-and-recreate-in-same-tx-refused",
+   "ok": true,
+   "detail": "complete + re-create in one tx: 0"
+  },
+  {
+   "id": "ID1c.recreated-ticket-is-new-and-unlaunched",
+   "ok": true,
+   "detail": "exit landed paid 100000000 gone true; re-create landed ticketNo 1 -> 2 state 0 shares 50000000; complete 1101 materialize 1101"
+  },
+  {
+   "id": "ID1d.recreate-moves-no-value-and-cancels-exactly",
+   "ok": true,
+   "detail": "request: Carol 0.000000, Bob 0.000000, Alice -50.000000; request+cancel: Carol 0.000000, Bob 0.000000, Alice 0.000000; cancel landed returned 50000000; (exit vs w0: Carol 0.000000, Bob 0.000000, Alice 0.000000)"
+  }
+ ],
+ "out": {},
+ "failed": 0
+}

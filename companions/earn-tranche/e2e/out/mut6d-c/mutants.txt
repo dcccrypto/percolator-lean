@@ -1,0 +1,1 @@
+KILLED   claimprice sha256 dbb22dc3acb96205c4511f20b92ffe0d32cccd90d09957fb94485f421af06dbe by V6.X6a.impaired-senior-launch-moves-no-value: impaired: nav 1199999400 < claim 1600000000; launch landed; Carol -66.666683, Bob 0.000000, Alice 66.666766

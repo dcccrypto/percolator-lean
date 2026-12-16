@@ -1,0 +1,15 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "D3a.mid-batch-depositor-takes-none-of-the-forfeit",
+   "ok": false,
+   "detail": "Carol control 38.981768 attack 36.207362 (diff -2.774407); Bob control 161.017613 attack 138.242107 (diff -22.775507) tol 0.000020"
+  }
+ ],
+ "out": {
+  "D3.control": "Dan request ok launch ok Dan complete ok; dV Carol 38.981768 Bob 161.017613 Dan 0.000000 Eve 0.000000",
+  "D3.attack": "Dan request ok launch ok Eve deposits 300 junior mid-batch Dan complete ok; dV Carol 36.207362 Bob 138.242107 Dan 0.000000 Eve 25.549985"
+ },
+ "failed": 1
+}

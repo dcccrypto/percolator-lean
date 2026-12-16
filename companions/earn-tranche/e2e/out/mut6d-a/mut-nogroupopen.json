@@ -1,0 +1,32 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.X2a.launch-outside-window-refused",
+   "ok": true,
+   "detail": "1107"
+  },
+  {
+   "id": "V6.X2b.launch-without-spot-sync-refused",
+   "ok": true,
+   "detail": "1114"
+  },
+  {
+   "id": "V6.X2c.launch-with-unmaterialised-group-refused",
+   "ok": false,
+   "detail": "first landed second landed"
+  },
+  {
+   "id": "V6.X2d.materialize-is-permissionless-and-exact",
+   "ok": true,
+   "detail": "materialize landed state 1 x 5000000 v 5000000"
+  },
+  {
+   "id": "V6.X2e.materialize-twice-refused",
+   "ok": true,
+   "detail": "second materialize 1101"
+  }
+ ],
+ "out": {},
+ "failed": 1
+}

@@ -1,0 +1,42 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.OP9a.settle-by-others-reconciled",
+   "ok": true,
+   "detail": "launch landed sync landed; pend 800000000 exitCap 800000000 pay 800000000; ext 1 open 2 shares 800000000 cap 800000000"
+  },
+  {
+   "id": "V6.OP9b.complete-refused-while-settled",
+   "ok": true,
+   "detail": "1110"
+  },
+  {
+   "id": "V6.N7.launch-refused-while-settled",
+   "ok": false,
+   "detail": "Carol request landed; launch 1111"
+  },
+  {
+   "id": "V6.OP9c.claim-before-final-refused-then-sweep-finalises",
+   "ok": true,
+   "detail": "claim early 1112; sweep landed ext 2 cash 800000000 stray left 0"
+  },
+  {
+   "id": "V6.OP9d.tickets-paid-the-whole-settle-pro-rata",
+   "ok": true,
+   "detail": "paid Alice 600000000 Dan 200000000 sum 800000000 == settle 800000000; ext 0 cash left 0"
+  },
+  {
+   "id": "V6.OP9e.classes-unhurt-by-settle",
+   "ok": true,
+   "detail": "Carol 0.000000, Bob 0.000000, Alice 0.000000, Dan 0.000000"
+  },
+  {
+   "id": "V6.OP9f.launches-resume-after-claims",
+   "ok": true,
+   "detail": "next launch (no tickets, so nothing to launch) 1105"
+  }
+ ],
+ "out": {},
+ "failed": 1
+}

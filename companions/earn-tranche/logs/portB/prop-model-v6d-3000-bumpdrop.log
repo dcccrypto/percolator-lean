@@ -1,0 +1,35 @@
+EarnTranche v6d property model  MUT=bumpdrop  seeds=3000  ops/seq=60  (15.2s)
+sequences run: 3000   ops executed (accepted): 94405
+executed by kind: {"dep":16080,"req":15642,"mkt":33279,"sync":6799,"launch":4774,"odep":7671,"complete":1127,"close":3663,"cancel":2456,"mat":1767,"mktJ":1147}
+attempted by kind: {"dep":18719,"mat":9842,"req":31636,"mkt":33279,"cancel":12936,"sync":6799,"complete":17328,"launch":19702,"odep":9488,"close":18779,"mktJ":4269}
+coverage: {"cancel":2456,"close-on-expiry-with-tickets":3175,"close-with-queue":3175,"complete-by-stranger":585,"complete-dust-burn-for-0":100,"complete-full":939,"complete-partial":180,"complete-stranger-partial":32,"complete-with-forfeit":643,"complete-with-forfeit>=1USDC":168,"deposit-during-batch-with-anticipated-forfeit":174,"launch-junior-group":2642,"launch-junior-partial":556,"launch-junior-skipped-for-cover":212,"launch-senior-group":2168,"materialize-mints-back":493,"request-junior":7587,"request-senior":8055,"steps-impaired(nav<C)":7385,"steps-with-escrow-during-open-batch":14103,"toggles-compared":2350}
+max forfeit at one completion: 352257220 atoms
+refusals by kind:code: {"cancel:1108":3267,"cancel:NOTKT":7213,"close:1019":12251,"close:1104":690,"close:1115":2175,"complete:1012":624,"complete:1016":25,"complete:1019":1325,"complete:1101":2746,"complete:1111":100,"complete:NOTKT":11159,"complete:SIG":222,"dep:1006":444,"dep:1007":443,"dep:1100":1752,"launch:1010":4642,"launch:1105":3618,"launch:1111":6668,"mat:1101":2328,"mat:NOTKT":5747,"mktJ:NOPAT":3122,"odep:NOPV":1817,"req:1005":14524,"req:1007":1470}
+max |value change| per op kind and role (uatoms; actor/other bound DUST = 3 atoms + one class share + one PV share): {"cancel:actor":"1","cancel:other":"0","close:from-outside-PV-holders":"989028","complete:actor":"1868121","complete:other":"1771330","dep:actor":"60446803734792","dep:from-outside-PV-holders":"8550625235270","dep:other":"97790258393360","launch:other":"112915368772689","mat:other":"1562157","req:actor":"1","req:other":"0","sync:other":"146632729367119","wait:other":"0"}
+toggle_noop: 2350 request..cancel pairs compared, 2350 exactly equal to the counterfactual (106 pairs not comparable: the toggler requested again inside the window, sized from its wallet, or a state-sized mktJ loss sits in the window); junior toggles whose escrow changed a launch's skip decision (out of toggle_noop_J's scope, by design): 0
+CloseBatch moved value to launched tickets 2606 times (any amount > 0), max 999941 uatoms (v6c: must be <= DUST, check a:close-transfer-to-ticket)
+liveness (L): 13226 checks, 4584 with an open batch: closed at expiry 2704, closed after strangers paid / burned every ticket 1880 (dust burns for 0: 86), STUCK 0
+violations: 9196 in 1118 sequences
+violations by check: {"a:actor!=fair":529,"a:sum>outside-loss":792,"a:transfer":6178,"e:bump!=bump6Nat":1697}
+--- first 15 violations (seed, step, op, check, holder, before -> after) ---
+seed=5 step=48 op=sync() check=e:bump!=bump6Nat holder=cfg before=85080 after=0 
+seed=5 step=48 op=sync() check=a:transfer holder=u0 before=-1793477975320 after=-1791097984722 delta 2379990598 uatoms on u-1's sync, DUST 6000000, from outside PV holders 0
+seed=5 step=48 op=sync() check=a:transfer holder=u1 before=10936251464 after=0 delta -10936251464 uatoms on u-1's sync, DUST 6000000, from outside PV holders 0
+seed=5 step=48 op=sync() check=a:transfer holder=u2 before=-4676224749965 after=-4675442750004 delta 781999961 uatoms on u-1's sync, DUST 6000000, from outside PV holders 0
+seed=5 step=48 op=sync() check=a:transfer holder=u3 before=14505992730599 after=14513770458079 delta 7777727480 uatoms on u-1's sync, DUST 6000000, from outside PV holders 0
+seed=7 step=20 op=deposit(u0,J,25642) check=e:bump!=bump6Nat holder=cfg before=5613294 after=0 
+seed=7 step=20 op=deposit(u0,J,25642) check=a:actor!=fair holder=u0 before=4231239006019 after=7114493221259 delta 2883254215240 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=20 op=deposit(u0,J,25642) check=a:transfer holder=u1 before=4614282984570 after=-1000000000 delta -4615282984570 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=20 op=deposit(u0,J,25642) check=a:transfer holder=u2 before=4163664363940 after=6893641545341 delta 2729977181401 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=20 op=deposit(u0,J,25642) check=a:transfer holder=u3 before=997951258938 after=0 delta -997951258938 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=44 op=deposit(u0,J,87696984) check=e:bump!=bump6Nat holder=cfg before=4417884 after=0 
+seed=7 step=44 op=deposit(u0,J,87696984) check=a:actor!=fair holder=u0 before=10809012681222 after=13078779861156 delta 2269767179934 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=44 op=deposit(u0,J,87696984) check=a:transfer holder=u1 before=3631409927754 after=-1000000000 delta -3632409927754 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=44 op=deposit(u0,J,87696984) check=a:transfer holder=u2 before=10577991505380 after=12726059071315 delta 2148067565935 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+seed=7 step=44 op=deposit(u0,J,87696984) check=a:transfer holder=u3 before=785427041527 after=0 delta -785427041527 uatoms on u0's dep, DUST 7000000, from outside PV holders 0
+--- minimal failing sequence for e:bump!=bump6Nat (seed 5, 4 ops; cfg bps=2000 minBps=5000 pvDelay=10 lockup=0 wd=50 window=1) ---
+  #0 deposit(u0,J,12281416) -> ok  nav=12280416 C=0 hw=12280416 R=12280416 tkt=0 P=0 E=0 cap=12281416 T=12281416
+  #3 deposit(u3,S,20255666) -> ok  nav=32536082 C=20255666 hw=32536082 R=32536082 tkt=0 P=0 E=0 cap=32537082 T=32537082
+  #47 market(1025bps) -> ok  nav=35871029 C=20255666 hw=32536082 R=32536082 tkt=0 P=0 E=0 cap=35872132 T=32537082
+  #48 sync() -> ok VIOLATION e:bump!=bump6Nat[cfg 415240->0] a:transfer[u0 2917469246897->3332675433711] a:transfer[u3 414219500056->-1000000000]  nav=35871029 C=20255666 hw=35871029 R=32536082 tkt=0 P=0 E=0 cap=35872132 T=32537082
+EXIT 1

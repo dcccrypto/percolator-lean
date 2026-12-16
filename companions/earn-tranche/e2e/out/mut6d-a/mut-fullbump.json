@@ -1,0 +1,12 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.N8.bump-exact-with-a-small-live-senior",
+   "ok": false,
+   "detail": "ss 4000 sd 1000 C 4000 hw 100003000 -> 110002900; bump 2999970 want 119"
+  }
+ ],
+ "out": {},
+ "failed": 1
+}

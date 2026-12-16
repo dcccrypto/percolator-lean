@@ -58,7 +58,28 @@ say "[5] price driver (mock-oracle feeds -> adapter crank), own pid"
 cd $WT; $TSX scripts/_r9-liq9-drive.ts > $OUT/bed/driver-log.txt 2>&1 & DRV=$!
 sleep 6
 
+if [ -n "${MUT_LIST:-}" ]; then
+  # mutant mode (lane lean-earn-fix5): one bed, every mutant ELF of MUT_LIST (tsv: name, test file, ONLY block regex, row
+  # regex, expectation) deployed as its own program; each runs its named block(s); KILLED = its named row FAILs
+  R=$OUT/mutants.txt; : > $R
+  grep -v '^#' "$MUT_LIST" | while IFS=$'\t' read -r m f only row exp; do
+    [ -z "$m" ] && continue
+    so=$C/build/t6_$m.so; [ -f "$so" ] || { echo "MISSING  $m ($so)" | tee -a $R; continue; }
+    $AGAVE/solana-keygen new --no-bip39-passphrase -s -o $KEYS/mut-$m.json >/dev/null
+    id=$($AGAVE/solana-keygen pubkey $KEYS/mut-$m.json)
+    $SOLANA_CLI program deploy $so --program-id $KEYS/mut-$m.json -u $SOLANA_RPC_URL -k $HOME/.config/solana/id.json > $OUT/mut-$m-deploy.txt 2>&1 || { echo "DEPLOYFAIL $m" | tee -a $R; continue; }
+    sha=$(shasum -a 256 $so | cut -c1-64)
+    o=$OUT/mut-$m.txt
+    ( cd $C/e2e; TRANCHE_ID=$id ONLY="$only" ELF_V=6 OUT_JSON=$OUT/mut-$m.json BED="$TSX $WT/scripts/_r9-liq9-bed.ts" WTDIR=$WT $TSX $f > $o 2>&1 )
+    hit=$(grep '^FAIL' $o | sed 's/^FAIL *//' | grep -E "$row" | head -1 | cut -c1-160)
+    if [ -n "$hit" ]; then echo "KILLED   $m sha256 $sha by $hit" | tee -a $R
+    else echo "SURVIVED $m sha256 $sha row /$row/ ($(grep -c '^ok' $o) ok, $(grep -c '^FAIL' $o) FAIL, fatal $(grep -c FATAL $o)): $exp" | tee -a $R; fi
+  done
+  say "MUTANTS ($LABEL): $(grep -c '^KILLED' $R) killed, $(grep -c '^SURVIVED' $R) survived, $(grep -cE '^(MISSING|DEPLOYFAIL)' $R) not run; $R"
+  exit 0
+fi
 TEST=${TEST:-tranche-e2e.ts}; TN=$(basename $TEST .ts)
+say "    test files: $(cd $C && shasum -a 256 e2e/$TEST e2e/lib.ts e2e/flat.ts e2e/flat6.ts e2e/ops.ts client/tranche.ts client/tranche-v5.ts 2>/dev/null | awk '{printf "%s %s; ", $1, $2}')"
 say "[6] $TEST (tranche e2e: init, deposits, waterfall under a vault loss, exits, conservation, refusals)"
 cd $C/e2e; ABI=${ABI:-2} OUT_JSON=$OUT/$TN.json BED="$TSX $WT/scripts/_r9-liq9-bed.ts" WTDIR=$WT $TSX $TEST 2>&1 | tee $OUT/03-$TN.txt; rc=${PIPESTATUS[0]}
 say "TRANCHE E2E ($LABEL): $([ $rc = 0 ] && echo GREEN || echo RED) in $(( $(date +%s)-T0 ))s; evidence $OUT; log $LOG"

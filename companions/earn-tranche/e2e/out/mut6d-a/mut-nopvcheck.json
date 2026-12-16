@@ -1,0 +1,12 @@
+{
+ "elf": 6,
+ "rows": [
+  {
+   "id": "V6.X3.unknown-receipt-deviation-fails-closed",
+   "ok": false,
+   "detail": "sync after a foreign receipt change: landed"
+  }
+ ],
+ "out": {},
+ "failed": 1
+}

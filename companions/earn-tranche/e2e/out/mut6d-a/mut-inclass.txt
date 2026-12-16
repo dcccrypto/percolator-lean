@@ -1,0 +1,9 @@
+r5 rows ELF_V 6 tranche 5jUvM97757MQ6SHG17Fa3ZFdCcoJWx7yHefY7DyNMo5S
+ok   V6.X1a.launch-converts-both-groups-at-the-launch-price: launch landed; pendS 0 pendJ 0 tktPv 599999249 pvQueued 599999249 grpS 400000000/400000000/400000000 grpJ 99999500/199999249/199999249
+FAIL V6.X1b.launch-moves-no-value-between-holders: Carol 0.000000, Bob 0.000333, Alice 0.000000
+ok   V6.X1c.launched-ticket-cannot-cancel: cancel after launch: 1108
+FAIL V6.X1d.Alice-exit-lands: complete 1015 paid 0
+FAIL V6.X1d.Bob-exit-lands: complete 1015 paid 0
+FAIL V6.X1e.batch-closes-after-all-paid: close 1104 tktPv 599999249 launchedOpen 2
+
+ELF_V 6: 2 ok, 4 failed
