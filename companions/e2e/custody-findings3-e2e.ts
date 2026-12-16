@@ -3,15 +3,14 @@
  * reviewed ELF 6ed5f4dc with the reviewed client (CUSTODY_ABI=3: Op 7 [7] or the 18 B field guard, 10 accounts; `checkSaleTransfer`
  * reads only the Op 7 bytes), where the finding rows go RED, and against the v4 fix (CUSTODY_ABI=4: required [7, snapshot, deadline],
  * Op 7 last, 11 accounts; `checkSaleTransaction` reads the whole tx), where they go GREEN. Toly's Core is unmodified.
- * In each mode the buyer uses the STRONGEST protection that build offers: v3 the exact guard of the agreed state, v4 the snapshot.
  * Every row uses its own fresh position, so a sale that lands on the reviewed ELF does not hide a later row.
- *  V (veto, r3 #1, Attacker A4 / Risk R1): the seller strips the position the buyer agreed on (closes or reduces the leg, withdraws the
- *     freed margin) between the buyer's check and the landing. Want: the protected sale is refused (993) and the NFT does not move.
- *  T (r3 #3): the seller flips the leg's direction at equal IM (and tops capital back up) -> refused (993); the bare [7] -> 987.
+ *  V (veto, r3 #1, Attacker A4 / Risk R1): the seller closes or reduces the leg and withdraws the freed margin between the buyer's
+ *     check and the landing.
+ *  T (r3 #3): the seller flips the leg's direction at equal IM and tops capital back up; the bare [7].
  *  W (r3 #2): the seller appends a custody Withdraw (holder = the buyer, destTok = seller's) after Op 7 in the co-signed tx.
- *     Want: the client's sale check flags it (and a durable nonce / an extra buyer-signed transfer), and the program refuses it (995).
- *  E (v4 only, new checks; no reviewed-ELF counterpart): expired deadline 994, a fake Instructions sysvar 995, a keeper refresh after
- *     the snapshot 993 (the disclosed liveness cost) and a re-snapshot that lands; the buyer receives exactly the committed bytes.
+ *  E (v4 only; no reviewed-ELF counterpart): an expired deadline, a fake Instructions sysvar, a keeper refresh after the snapshot,
+ *     and a re-snapshot.
+ * Each row asserts its own outcome in its check(); the claims they back are in the spec (Priced sale, Sale commitment checks).
  * Env: as custody-e2e.ts + CUSTODY_ABI (3|5). v5 (lane lean-custody-fix4): the ABI-4 branch now uses the v5 client (Op 7 commits leg K/status).
  */
 import fs from "node:fs";
@@ -210,7 +209,7 @@ async function main() {
       const kr = await attempt([refreshLeg(P, { dex: DEX, market: MKT, portfolio: pos.pfl })], []);   // anyone (a keeper) refreshes the leg
       const e = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n }) })], [alice, bob]);
       const changed = !custody.portfolioSnapshot(pos.pfl, await acct(pos.pfl)).equals(sn.snapshot);
-      check("E4.refresh-after-snapshot-fails-safe", (changed ? customCode(e) === CERR.snapshotMismatch : e === null), `a keeper refresh (${why(kr)}) after the snapshot; bytes changed: ${changed}; sale: ${why(e)} (the sale reverted, the NFT did not move and the fee payer paid the base fee; re-sign)`);
+      check("E4.refresh-after-snapshot-sale-outcome", (changed ? customCode(e) === CERR.snapshotMismatch : e === null), `a keeper refresh (${why(kr)}) after the snapshot; bytes changed: ${changed}; sale: ${why(e)}; asserted: ${changed ? `refused ${CERR.snapshotMismatch}` : "the sale landed (bytes unchanged)"}; sent with preflight, so a refused sale was not submitted (no fee is asserted)`);
       const ok = await attempt([await custody.transferPinnedNow(conn, CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey })], [alice, bob]);
       check("E5.re-snapshot-lands", ok === null && (await tokBal(bobTok)) === 1n, `re-snapshot and re-sign: ${why(ok)}`);
     }

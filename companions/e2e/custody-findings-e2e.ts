@@ -2,11 +2,11 @@
  * Fail-first repro of council lean-custody-r1 findings 1-3 (PositionCustody), runnable against BOTH custody ABIs so the same
  * rows go RED on the reviewed ELF a9e12c23 (CUSTODY_ABI=1) and GREEN on the fix (CUSTODY_ABI=2). Toly's Core is unmodified.
  *  F1 (CRITICAL): the seller binds a matcher ctx she controls (Toly's test EvilMatcher, attackMode 6 = execPrice 2*mark), sells the NFT,
- *     then calls Core Op 23 directly with the buyer's custody portfolio as LP. Want: the sale is only possible through custody, the
- *     binding is gone after it, the drain is refused and the buyer's capital is intact.
+ *     then calls Core Op 23 directly with the buyer's custody portfolio as LP.
  *  F2 (MED): Open against a foreign Dex on the real Core, and against a fake Core (a second deployment of the same Core bytes)
- *     with its own Dex. Want: refused by the v2 pins; and the client-side verifyPosition flags anything not genuine.
- *  F3 (LOW): the holder burns the NFT outside Close (position stranded), and Close leaves the NFT token-account rent behind.
+ *     with its own Dex; the client-side verifyPosition on each.
+ *  F3 (LOW): the holder burns the NFT outside Close, and Close with the NFT token-account rent.
+ * Each row asserts its own outcome in its check(); the claims they back are in the spec (Sale binding, Open checks).
  * Env: as custody-e2e.ts + CUSTODY_ABI (1|2), EVIL_ID (EvilMatcher program), FAKECORE_ID (2nd Core deployment).
  */
 import fs from "node:fs";

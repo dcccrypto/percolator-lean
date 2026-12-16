@@ -175,10 +175,8 @@ theorem isGift_ok {ix : LeanSVM.ByteSlice} {s t : SvmState} {b : Bool} (h : isGi
 
 /-- **THEOREM (`checkSaleCommit_ok`, council lean-custody-r6 #4)**: on success, EITHER `giftMode ... = true` and `t = s`,
     OR `giftMode ... = false` and the snapshot check `checkSaleSnapshot` succeeded, followed by `checkSaleValue` from the
-    state it left (statement below). `checkSaleValue` is opaque here (council lean-custody-r7 #3). No theorem covers its loop
-    over the legs or the summed K-drop cost compared with `maxValueDrop`; rows do (the K-drop rows of CLAIMS, SALE VALUE CHECK,
-    in PositionCustody.lean: find4:M1, find4:M2, find4:M2b, find6:L1, find6:O1-O4, find8:RS1, find8:RS2, find8:RS3, find8:RS6,
-    find8:RS6d, find8:RS7, find9:W1-W3, find9:LG1, find9:LG5, find9:LG7, find9:GP1, find9:GP3). -/
+    state it left (statement below). `checkSaleValue` is opaque here (council lean-custody-r7 #3). What this theorem does not
+    cover, and the rows: spec: Sale value check. -/
 theorem checkSaleCommit_ok {pfl percProg ixSysvar : AccountView} {ix : LeanSVM.ByteSlice} {n : UInt64} {s t : SvmState}
     (h : checkSaleCommit pfl percProg ixSysvar ix n s = .ok () t) :
     (giftMode ix.len (s.readU64 (ix.ptr + 1)) (s.readU64 (ix.ptr + 9)) (s.readU64 (ix.ptr + 17)) (s.readU64 (ix.ptr + 25))

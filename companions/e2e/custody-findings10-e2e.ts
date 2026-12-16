@@ -1,16 +1,11 @@
 /**
- * Custody findings10 (lane lean-custody-fix11, council lean-custody-r11 veto): what Core pays for a PnL claim that
- * `snapshotPosition().unbackedClaims` counts, when the market resolves with R_m < P+_m. Row ids are unique across all custody suites;
- * cite them as find10:<id>. Core rules exercised (pin d8dee78): while ACTIVE a refresh pays a leg's whole posPnl only if
- * R_m >= P+_m (or R_m + the insurance Core may front covers P+_m), else leaves it pending (Kernels.lean:625-628, :654-687); a bankrupt loser's shortfall
- * that leaves the buffer at 0 flips an ACTIVE market to WINDDOWN (Kernels.lean:810-813); in WINDDOWN a refresh pays 0
- * (Kernels.lean:660-661); ResolveMarket sets resolvedNum = min(R_m, P+_m), resolvedDen = P+_m (SimpleOps.lean:299-303); ClaimResolved
- * pays floor(posPnl * resolvedNum / resolvedDen) and zeroes the rest (TradeAndLiqOps.lean:448-460).
+ * Custody findings10 (lane lean-custody-fix11, council lean-custody-r11 veto): a PnL claim that `snapshotPosition().unbackedClaims`
+ * counts, when the market resolves with R_m < P+_m. Row ids are unique across all custody suites; cite them as find10:<id>.
+ * What Core pays and the Core line cites: spec: Claim payout.
  *  RZ1  a custody SHORT X (20 @ $100) and its loser, a long with $210 capital. The price falls about 13% in 40 steps of 0.35%, so the
- *       long's loss exceeds its capital, but it is not settled. X refreshes first: its gain is pending (R_m 0 < P+_m, covered false)
- *       and unbackedClaims counts it at face, above the long's capital + locked margin. The sale to the buyer lands. Liquidate(long, mode 0)
- *       settles the long with a shortfall; the buffer is 0, so the market goes WINDDOWN (the row prints R_m and P+_m). ClearDeadLeg(X), ResolveMarket, ClaimResolved(X):
- *       the buyer's portfolio is paid floor(posPnl * resolvedNum / resolvedDen), below the face unbackedClaims showed.
+ *       long's loss exceeds its capital, but it is not settled. X refreshes first, then the sale to the buyer, then Liquidate(long,
+ *       mode 0) (the row prints the market status, R_m and P+_m), ClearDeadLeg(X), ResolveMarket, ClaimResolved(X). The row
+ *       compares the amount paid with the face `unbackedClaims` showed and with floor(posPnl * resolvedNum / resolvedDen).
  * Env: as custody-e2e.ts + CUSTODY_CLIENT (module path, default ../client/custody.js).
  */
 import fs from "node:fs";

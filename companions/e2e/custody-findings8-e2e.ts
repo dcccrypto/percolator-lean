@@ -1,30 +1,22 @@
 /**
- * Custody findings8 (lane lean-custody-fix8, council lean-custody-r8): the rows that the v7.2 claims cite, on the head ELF (071321fc,
- * unchanged since v7). A row is "ok" when the STATED behaviour holds exactly (griefing / pending rows are ok when the disclosed
- * residual happens exactly as stated). Row ids are unique across all custody suites; cite them as find8:<id>.
- *  RS1-RS6  (adopted verbatim from the r8 Risk seat, seats/risk-evidence/custody-risk8-e2e.ts): on a 2-leg position, rows for the per-leg
- *           checks and the SUMMED K-drop cost: maxValueDrop = the larger leg cost (neither leg alone over it) but the sum over -> 997 (RS1); sum - 1 ->
- *           997 (RS2); a K-drop on leg 2 only -> 997 (RS3); leg 2 committed mark = market mark + 1001 -> 997 (RS4); leg 2 status flipped -> 997 (RS5);
- *           control: maxValueDrop = sum and leg 2 committed mark = market mark + 1000 lands (RS6).
- *  RS4d     (new, the other mark direction of RS4: committed mark = market mark - 1001, i.e. the market mark 1001 above
- *           the committed one, the rising case like find6:Ku1; RS4 is the falling case like find6:Kd1) -> 997; RS6d control:
- *           leg 2 committed mark = market mark - 1000 with maxValueDrop = sum lands.
- *  RS7      (new) a K RISE on leg 2 does not offset leg 1's K-drop: maxValueDrop = leg 1 cost - 1 -> 997.
+ * Custody findings8 (lane lean-custody-fix8, council lean-custody-r8): rows on the head ELF (071321fc, unchanged since v7). A row is
+ * "ok" when its asserted outcome holds. Row ids are unique across all custody suites; cite them as find8:<id>.
+ *  RS1-RS6  (adopted verbatim from the r8 Risk seat, seats/risk-evidence/custody-risk8-e2e.ts): a 2-leg position, the per-leg
+ *           checks and the SUMMED K-drop cost. RS1: maxValueDrop = the larger leg cost; RS2: the sum - 1; RS3: a K-drop on leg 2
+ *           only; RS4: leg 2 committed mark = market mark + 1001; RS5: leg 2 status flipped; RS6: maxValueDrop = sum, leg 2
+ *           committed mark = market mark + 1000.
+ *  RS4d     committed mark = market mark - 1001 (the other direction of RS4); RS6d: committed mark = market mark - 1000 with
+ *           maxValueDrop = sum.
+ *  RS7      a K RISE on leg 2 with maxValueDrop = leg 1 cost - 1.
  *  ATK8a/b  (adopted verbatim from the r8 Attacker seat, seats/attacker-evidence/custody-attacker8-e2e.ts): the holder (fee payer)
- *           pays the fee of every griefed [Withdraw(seen), Close] (3 x 5000 lamports for +3 units); there is no withdraw-all amount
- *           (2^64-1 -> 108, 0 -> 103), so every retry needs an exact amount a griefer can front-run again.
- *  PT1a/b   pending-claim trigger "K rise on the bought leg" (fronting off): a claim Core would pay now (R_m = P+_m after this leg's
- *           refresh) is paid in full by the buyer's first refresh when nothing moves (PT1a); after a K rise on that leg between the
- *           snapshot and the buyer's first refresh, the sale still lands (maxValueDrop 0) and the claim stays pending (PT1b).
- *  PT2a/b   pending-claim trigger "WithdrawInsurance on a fronting-on market" (disclosed R-4): a fresh lazy gain covered only by
- *           insurance Core may front is paid by the buyer's first refresh when nothing moves (PT2a); after the insurance authority
- *           withdraws I_m the sale still lands and the claim stays pending (PT2b).
- *  PT3      pending-claim trigger "another winner's refresh with a fresh lazy gain" (fronting off): X's claim is covered at the
- *           snapshot (X's loser settled, R_m = X's gain); Y, another winner on the same market, refreshes first and is paid from R_m;
- *           the sale lands and the buyer's first refresh of X leaves X's claim pending. Control: PT1a.
- *  TR1-TR3  custody's trailing-account cap: Trade, TradeWithMatcher and Withdraw with 9 trailing accounts -> 987 (badParams);
- *           with 8 the custody cap passes (the result is Core's, not 987). TR1c Core-alone baseline: a plain Core Trade (Op 11) by
- *           an owner with the same 9 trailing accounts lands (Core has no such cap there).
+ *           sends each griefed [Withdraw(seen), Close] with skipPreflight, so the fee is charged; ATK8b: Withdraw(2^64-1) and
+ *           Withdraw(0) before Close.
+ *  PT1a/b   a claim Core would pay now, then a K rise on the bought leg between the snapshot and the buyer's first refresh (fronting off).
+ *  PT2a/b   a fresh lazy gain covered only by insurance Core may front, then WithdrawInsurance (fronting on).
+ *  PT3      another winner's refresh with a fresh lazy gain between the snapshot and the buyer's first refresh (fronting off).
+ *  TR1-TR3  Trade, TradeWithMatcher and Withdraw with 9 trailing accounts, and with 8; TR1c: a plain Core Trade (Op 11) by an owner
+ *           with the same 9 trailing accounts.
+ * The claims they back are in the spec (Sale value check, Close, Pending claims, Trailing accounts).
  * Env: as custody-e2e.ts + CUSTODY_CLIENT (module path, default ../client/custody.js).
  */
 import fs from "node:fs";
@@ -154,7 +146,7 @@ async function main() {
     check("RS6d.control-sum-equal-and-mark-minus-1000-lands", eC === null && (await tokBal(bobTok)) === 1n, `maxValueDrop = sum ${sum}, leg 2 committed mark = market mark - 1000: ${why(eC)}`);
   }
 
-  // ===== ATK8a / ATK8b (r8 Attacker seat, verbatim): the cost of the Close grief to the holder, and that it can repeat
+  // ===== ATK8a / ATK8b (r8 Attacker seat, verbatim): the holder's fee per griefed Close, and a retry after the next grief
   const lam = async (k: PublicKey) => BigInt(await conn.getBalance(k, "confirmed"));
   async function sendAsHolder(ixs: TransactionInstruction[]): Promise<{ err: any; fee: bigint }> {
     const tx = new Transaction().add(...ixs); tx.feePayer = alice.publicKey;
@@ -178,14 +170,14 @@ async function main() {
     const l1 = await lam(alice.publicKey), t1 = await tokBal(aliceTok), gt1 = await tokBal(griefTok);
     const holderLostOnFails = l0 - lMid;
     check("ATK8a.holder-pays-fee-per-griefed-close", allFailed && holderLostOnFails === fees && fees === BigInt(N) * H6.LAMPORTS_PER_SIGNATURE && t1 - t0 === 100_000_000n + BigInt(N) && !(await recOpen(pos)),
-      `${N} griefed [Withdraw(seen), Close] sent by the holder as fee payer (skipPreflight): ${res.join("; ")}; holder SOL spent on reverted txs ${holderLostOnFails} lamports; griefer spent ${gt0 - gt1} units (+ its own fees); final exact retry ${JSON.stringify(r2.err)} fee ${r2.fee}; holder lamports delta over all (incl. rent refunds) ${l1 - l0}; holder token delta ${t1 - t0} (own 100000000 + griefer's ${N})`);
+      `${N} griefed [Withdraw(seen), Close] sent by the holder as fee payer (skipPreflight): ${res.join("; ")}; holder SOL spent on reverted txs ${holderLostOnFails} lamports; griefer spent ${gt0 - gt1} units (+ its own fees); final exact retry ${JSON.stringify(r2.err)} fee ${r2.fee}; holder lamports delta over all (including the returned rent) ${l1 - l0}; holder token delta ${t1 - t0} (own 100000000 + griefer's ${N})`);
   }
   {
     const pos = await plainPos();
     const e = await attempt([wd(pos, 0xffffffffffffffffn), cl(pos)], [alice]);
     const e0 = await attempt([wd(pos, 0n), cl(pos)], [alice]);
     check("ATK8b.no-withdraw-all-amount", customCode(e) === 108 && customCode(e0) === 103 && (await recOpen(pos)),
-      `[Withdraw(2^64-1), Close]: ${why(e)}; [Withdraw(0), Close]: ${why(e0)}; record open ${await recOpen(pos)} (each retry needs an exact amount a griefer can front-run again)`);
+      `[Withdraw(2^64-1), Close]: ${why(e)}; [Withdraw(0), Close]: ${why(e0)}; record open ${await recOpen(pos)} (asserted: 108, 103, record still open)`);
   }
 
   // ===== PT1 (pending trigger: K rise on the bought leg; fronting off). A claim Core would pay now: X's loser settles first (R_m = X's

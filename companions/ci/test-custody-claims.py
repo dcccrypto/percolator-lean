@@ -9,7 +9,7 @@ OLD=<dir> also runs form a against another checker tree (e.g. the r9 one) and re
 import os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 L = "Companions/PositionCustody.lean"
-ANCHOR = "received the griefer's units (find7:AT1b, find8:ATK8a). A plain Core portfolio gave the same 119"
+ANCHOR = "The disclosed residuals are in the spec section Disclosed residuals."
 def copytree(src, dst):
     keep = ["Companions/PositionCustody.lean", "Companions/PositionCustodyVerify.lean", "client/custody.ts", "docs/nft-custody-spec.md",
             "tests/CustodyArithSim.lean", "logs/custody-coverage-diff-head.log", "logs/axioms-custody-v7-fix9.log"]

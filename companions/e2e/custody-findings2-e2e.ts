@@ -1,16 +1,15 @@
 /**
  * Fail-first repro of council lean-custody-r2 findings (PositionCustody ABI v3). The SAME rows run against the reviewed ELF bacb2828
  * (CUSTODY_ABI=2: Op 7 has 9 accounts and no guard, the cfg is any program-owned PCCF account) where they go RED, and against the v3 fix
- * (CUSTODY_ABI=3) where they go GREEN. Toly's Core is unmodified. v4 (lane lean-custody-fix3): run with CUSTODY_ABI=4; G rows now exercise the required sale commitment.
- *  G (LOW, Attacker A5): a P2P sale can be front-run: the seller withdraws after the buyer's check and Op 7 still lands.
- *     Want (v4, lane lean-custody-fix3; the v3 field guard is gone): Op 7's required commitment [7, snapshot, deadline] fails the sale
- *     with 993 when the portfolio bytes moved; other data lengths (incl. the bare [7]) 987.
- *  D (LOW, Risk R4 / Attacker A6): on the reviewed ELF, Op 7 to a destTok owned by the custody PDA or the program id (no key the buyer
- *     holds) left the collateral behind a holder no wallet signs for.
- *     Want: destOwner (the destTok token owner) must sign Op 7; a destTok with a delegate / close authority is still refused (986).
- *  C (LOW, Attacker A7): the cfg is not a singleton. Want: InitConfig only at the canonical PDA + canonical bump, and Open accepts only
- *     the canonical cfg address (a program-owned PCCF look-alike is refused); wrong magic / size / owner are refused (991).
- *  S (regression, Attacker A1-A3): SPL side doors on the frozen NFT account (re-own, delegate, close authority) are refused (17).
+ * (CUSTODY_ABI=3) where they go GREEN. Toly's Core is unmodified. v4 (lane lean-custody-fix3): run with CUSTODY_ABI=4.
+ *  G (LOW, Attacker A5): a write to the portfolio between the buyer's check and Op 7 (the seller withdraws), and other Op 7 data lengths.
+ *  D (LOW, Risk R4 / Attacker A6): Op 7 to a destTok owned by the custody PDA or the program id, with a delegate or close authority, and
+ *     with and without destOwner's signature.
+ *  C (LOW, Attacker A7): InitConfig and Open with a canonical and a non-canonical cfg address or bump, a program-owned PCCF
+ *     look-alike, and a cfg with a wrong magic, size or owner.
+ *  S (regression, Attacker A1-A3): SPL moves on the frozen NFT account (re-own, delegate, close authority).
+ * Each row asserts its own outcome in its check(); the claims they back are in the spec (Accounts, Frozen NFT, Op 7 destination
+ * and data, Priced sale).
  * Env: as custody-e2e.ts + CUSTODY_ABI (5; the client is v5 only since lane lean-custody-fix4: Op 7 commits leg K/status too).
  */
 import fs from "node:fs";

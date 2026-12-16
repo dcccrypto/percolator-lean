@@ -36,5 +36,6 @@ for d in $(grep -E '/custody-v7-g[0-9]+$' ci/custody-evidence.txt); do u=e2e/out
 done
 ./ci/check-custody-claims.sh   # advisory claim lint (lane lean-custody-fix10): it does not judge meaning
 ./ci/test-custody-claims.sh    # its negative tests (r9 probes P1-P7, r10 forms P8-P11)
+./ci/check-custody-single-source.sh   # lane lean-custody-fix12: one statement per claim (the spec); phrase grep outside it, pointer check, its negative tests
 lake env lean --run tests/CustodyArithSim.lean
-echo "custody ELF $H certified; client $CL; $n evidence runs on ELF + client + suite file; unit logs name the ELF; claim lint (advisory) ok + its negative tests refused; arithmetic sim 0 mismatches"
+echo "custody ELF $H certified; client $CL; $n evidence runs on ELF + client + suite file; unit logs name the ELF; claim lint (advisory) ok + its negative tests refused; single-source grep ok + its negative tests refused; arithmetic sim 0 mismatches"

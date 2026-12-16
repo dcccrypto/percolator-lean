@@ -18,8 +18,7 @@ export const CUSTODY_CFG_SIZE = 80;
 export const CFG_SEED = Buffer.from("pccf");
 export const BPF_LOADER_UPGRADEABLE = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
-/** custody refused 9 trailing accounts on Withdraw / Trade / TradeWithMatcher with 987 (find8:TR1, find8:TR2, find8:TR3), 16 with 987 (find9:TR4)
- *  and 17 with InvalidInstructionData (find9:TR5); these builders throw above MAX_TRAILING */
+/** custody's trailing-account limit on Withdraw / Trade / TradeWithMatcher (spec: Trailing accounts); these builders throw above MAX_TRAILING */
 export const MAX_TRAILING = 8;
 export const CERR = {
   progMismatch: 980, dexMismatch: 981, notHolder: 982, badMint: 983, badPda: 984, pflMismatch: 985, badTokenAcct: 986,
@@ -65,7 +64,7 @@ export function open(program: PublicKey, a: {
   nftMint: PublicKey; openerTok: PublicKey; tokenProgram: PublicKey; bump: number;
   /** v2: the config PDA (`deriveCfgPda`). Omitting it targets the v1 ELF (a9e12c23, 9 accounts), for RED runs. */
   cfg?: PublicKey;
-  /** test hooks: mark the opener as a non-signer / the custody PDA slot as a signer (refused in main:O0k and main:O0g) */
+  /** test hooks: mark the opener as a non-signer / the custody PDA slot as a signer */
   openerSigns?: boolean; custodyPdaSigns?: boolean;
 }) {
   return new TransactionInstruction({
@@ -75,7 +74,7 @@ export function open(program: PublicKey, a: {
   });
 }
 
-/** v2 Op 6 InitConfig: pins (Core, Dex). A signer that is not the custody upgrade authority was refused 992 (main:CF0a); a second InitConfig was refused (main:CF2). */
+/** v2 Op 6 InitConfig: pins (Core, Dex) (spec: Accounts). */
 export function initConfig(program: PublicKey, a: { authority: PublicKey; percolator: PublicKey; dex: PublicKey; cfg?: PublicKey; bump?: number; programData?: PublicKey }) {
   const [cfg, bump] = a.cfg && a.bump !== undefined ? [a.cfg, a.bump] : deriveCfgPda(program);
   return new TransactionInstruction({
@@ -86,33 +85,9 @@ export function initConfig(program: PublicKey, a: { authority: PublicKey; percol
 
 /** Op 7 sale commitment (v4 council lean-custody-r3, v5 r4, v6 r5). Op 7 data:
  *  `[7, snapshot:32, deadlineSlot:u64, maxValueDrop:u64, maxMarkMove:u64]` + one `(kSide:u64, status:u8, markPrice:u64)` per active
- *  leg in leg-slot order (57 + 17n B), and the accounts after the Instructions sysvar are those legs' Core markets. On-chain
- *  refusals in rows: Op 7 not last, or CPI'd by a wrapper, 995 (find3:W4, find4:W5, find4:W5b); past `deadlineSlot` 994
- *  (find3:E1); portfolio bytes changed since the snapshot 993 (find2:G1, find2:G2); a market that is not the leg's 996
- *  (find4:M3); a status change 997 (find4:M5); a mark 1001 from the committed one with maxMarkMove 1000, 997 (find6:Ku1,
- *  find6:Kd1, find8:RS4, find8:RS4d, find9:LG2, find9:LG4); a summed K-drop cost above `maxValueDrop` 997.
- *  No theorem covers the summed K-drop check (the loop over the legs and the comparison with maxValueDrop); rows do: one leg,
- *  find4:M1, find4:M2, find4:M2b, find6:L1, find6:O1, find6:O2, find9:W3; two legs, find8:RS1, find8:RS2, find8:RS3, find8:RS6,
- *  find8:RS6d, find8:RS7, find6:O3, find6:O4, find9:W1, find9:W2; eight legs, find9:LG1, find9:LG5, find9:LG7; a gap at slot 1,
- *  find9:GP1, find9:GP3. In find6:O1-O4, find8 and find9 the K-drop comes from a committed K set above the market's K (the
- *  market K does not move). In find4:M1 and find4:M2 a real oracle move drops K. In find4:M2b and find6:L1 a real oracle move
- *  raises it (cost 0). The theorems cover single steps (`markWithin_iff`,
- *  `checkMarkBound_ok`, `checkMarkBound_refuses`, `checkLegValue_checks`; see the CLAIMS block, SALE VALUE CHECK, of
- *  Companions/PositionCustody.lean). The buyer received the committed bytes, matcherCtx aside (find3:E3). A price step offset
- *  by funding (K unchanged, mark moved 5000) was refused with maxMarkMove 1000 (find5:K1a) and landed with maxMarkMove 5000
- *  (find5:K1b).
- *  NOT in the commitment (disclosed): `lastOracleSlot` by itself (it gates staleness, not PnL; code read), margin health beyond
- *  the mark, ADL (a bankrupt liquidation can shrink a leg's effective size without moving K), the realised-pool / insurance
- *  BACKING of posPnl (see `LegView.backing`), and K rises.
- *  GIFT (`giftCommit` / `transferNow`): a gift landed after an outsider's deposit and after an outsider's refresh (find6:G1,
- *  find6:G1b). PRICED SALE: it can be made to fail by a write to the portfolio before landing (993: find6:G2, find3:E4), a market
- *  status change (find4:M5), a mark move beyond `maxMarkMove` or a K-drop cost beyond `maxValueDrop` (997: find6:Ku1,
- *  find8:RS1). Refresh and Deposit take no owner signature in Core: an outsider's 1-unit Deposit (find6:G2) or a refresh
- *  (find3:E4) failed a sale. No row measures the griefer's cost (a fee, plus the deposited unit on the Deposit route).
- *  After a failed sale the seller still held the NFT (find2:G1b). Then re-snapshot and re-sign (find3:E5), or exit: a Withdraw
- *  landed after an outsider's deposit (find6:E1); a Close can be delayed by an outsider's 1-unit deposit (see `close`).
- *  One `maxMarkMove` (E6 price units) applies to each leg: size it for the most volatile leg.
- *  (A future Core pin with Toly's 6ad27d5, Op 13 on dust legs, would add one more write that takes no owner signature.) */
+ *  leg in leg-slot order (57 + 17n B), and the accounts after the Instructions sysvar are those legs' Core markets. What the
+ *  program refuses, what it does not commit to, and the rows: spec: Sale commitment checks, Sale value check, Priced sale,
+ *  Disclosed residuals. One `maxMarkMove` (E6 price units) applies to each leg: size it for the most volatile leg. */
 export interface LegCommit { market: PublicKey; k: bigint; status: number; mark: bigint }
 export interface SaleCommit { snapshot: Buffer; deadlineSlot: bigint; maxValueDrop: bigint; maxMarkMove: bigint; legs: LegCommit[] }
 export const TRANSFER_BASE_LEN = 57;
@@ -144,13 +119,12 @@ export function parseTransfer(data: Buffer, markets: PublicKey[] = []): SaleComm
   return { snapshot: Buffer.from(data.subarray(1, 33)), deadlineSlot: data.readBigUInt64LE(33), maxValueDrop: data.readBigUInt64LE(41), maxMarkMove: data.readBigUInt64LE(49), legs };
 }
 
-/** v2-v6 Op 7 Transfer: the custody op that moves the NFT (its token account is frozen; plain SPL moves were refused 17:
- *  main:X0a-X0d). Clears the portfolio's Core matcher binding, moves the NFT to `destTok` (a fresh token account of the NFT
- *  mint: amount 0, not frozen, delegate None, close authority None) and freezes it there. `destOwner` is `destTok`'s token owner
- *  and signs (v3; refused without its signature, find2:D2; refused 986 for another destOwner, find2:D3). `commit` is the sale commitment:
- *  `saleCommit(snapshotPosition(..), ..)` for the bytes and K the buyer priced, or `transferNow` for a gift / a move to one's own
- *  other key. Put Op 7 last in its transaction (the payment before it) and send it directly, not through another program
- *  (v5; refused 995 otherwise: find3:W4, find4:W5). */
+/** v2-v6 Op 7 Transfer: the custody op that moves the NFT (spec: Frozen NFT). Clears the portfolio's Core matcher binding, moves
+ *  the NFT to `destTok` (a fresh token account of the NFT mint: amount 0, not frozen, delegate None, close authority None) and
+ *  freezes it there. `destOwner` is `destTok`'s token owner and signs (v3; spec: Op 7 destination and data). `commit` is the sale
+ *  commitment: `saleCommit(snapshotPosition(..), ..)` for the bytes and K the buyer priced, or `transferNow` for a gift / a move
+ *  to one's own other key. Put Op 7 last in its transaction (the payment before it) and send it directly, not through another
+ *  program (v5; spec: Sale commitment checks). */
 export function transfer(program: PublicKey, h: Holder, a: { portfolio: PublicKey; nftMint: PublicKey; destTok: PublicKey; destOwner: PublicKey;
     commit: SaleCommit; destOwnerSigns?: boolean; tokenProgram?: PublicKey; ixSysvar?: PublicKey; markets?: PublicKey[] }) {
   return new TransactionInstruction({
@@ -166,17 +140,15 @@ export interface LegView { slot: number; market: PublicKey; side: number; rawBas
   /** lazy PnL since the leg's last settle: floor(rawBasis * (K - entryK) / 1e10) if K rose, -ceil(..) if it fell (Core settleAndRefreshLeg) */
   lazyPnl: bigint;
   /** what backs the market's PnL claims (council lean-custody-r5 finding 3; r6 #2: `marketBacking`, a line-by-line mirror of Core
-   *  `realizeWinnerPnl`). The insurance and buffer authorities can withdraw backing after the sale is agreed; the sale commitment
-   *  does not cover it (find8:PT2b). */
+   *  `realizeWinnerPnl`). The backing is not in the sale commitment (spec: Pending claims, R-4). */
   backing: MarketBacking & { claimAfterRefresh: bigint } }
 /** Core's realisation rule for one market's PnL claims (Percolator/Core/Kernels.lean `realizeWinnerPnl`, pin d8dee78), from the 464 B
  *  market account, as computed here: `covered` is true when the market is active and `R_m >= P+_m`, or `maxFrontBps > 0` and
  *  `R_m + availIns >= P+_m`, where `availIns = min(I_m, capIns - insFronted)` (0 if `capIns <= insFronted`) and
- *  `capIns = floor((I_m + insFronted, saturating at 2^64-1) * maxFrontBps / 10000)`. With `maxFrontBps = 0` (fronting off, as in the
- *  RC) insurance is not counted (unit6:C1). `covered` is about claims in P+_m now (true when `P+_m = 0`, unit6:C7); a leg's lazy
- *  gain / loss changes P+_m first, so for a leg use `LegView.backing.covered` (= `legRefreshOutcome`). A non-active market defers
- *  payouts to ResolveMarket / ClaimResolved (`deferred`, unit6:C8). Mirror check: `logs/custody-coverage-diff-head.log` (300,000
- *  states vs an independent Kernels.lean mirror, 0 disagreements); rows unit6:C1-C14. */
+ *  `capIns = floor((I_m + insFronted, saturating at 2^64-1) * maxFrontBps / 10000)`. `covered` is about claims in P+_m now (true
+ *  when `P+_m = 0`); a leg's lazy gain / loss changes P+_m first, so for a leg use `LegView.backing.covered` (= `legRefreshOutcome`).
+ *  A non-active market defers payouts to ResolveMarket / ClaimResolved (`deferred`). Rows and the mirror check:
+ *  spec: Client coverage mirror. */
 export interface MarketBacking { realizedPool: bigint; insurance: bigint; totalPosPnl: bigint; insFronted: bigint; maxFrontBps: bigint; availIns: bigint;
   covered: boolean; deferred: boolean; insuranceAuth: PublicKey; bufferAuth: PublicKey }
 export function marketBacking(m: Buffer): MarketBacking {
@@ -198,12 +170,8 @@ export function marketBacking(m: Buffer): MarketBacking {
  *  mirrored here: a lazy GAIN is credited first (`mulDiv64Sat`, capped by `satAddGain` at 2^64-1 for posPnl and P+; Core code read)
  *  to posPnl and to the market's P+; a lazy LOSS burns posPnl (and P+) first (capital / lockedMm debits come after posPnl reaches 0);
  *  then `realizeWinnerPnl` decides on the new posPnl and P+ (council lean-custody-r6 self-attack). `paidNow`: the refresh moves the
- *  leg's posPnl into capital (true when posPnl is 0 after the refresh), in the market state read now. Mirror check:
- *  `logs/custody-coverage-diff-head.log` (300,000 states vs an independent Kernels.lean mirror, 0 disagreements). `paidNow` can turn
- *  false before the buyer's first refresh while the sale lands (council lean-custody-r7 #2, r8 #4). Rows: another winner's refresh
- *  with a fresh lazy gain (find8:PT3), a K rise on this leg (find8:PT1b), and on a fronting-on market the insurance authority's
- *  WithdrawInsurance (find8:PT2b). We have not ruled out other causes. `verifyPosition` flagged a claim not yet in capital that Core
- *  would pay now (unit6:C11) and one it would not pay (unit6:C10). */
+ *  leg's posPnl into capital (true when posPnl is 0 after the refresh), in the market state read now. What can change it before
+ *  the buyer's first refresh: spec: Pending claims. */
 export function legRefreshOutcome(side: number, rawBasis: bigint, entryK: bigint, k: bigint, posPnl: bigint, m: Buffer): { claim: bigint; totalPosPnl: bigint; paidNow: boolean } {
   const bk = marketBacking(m);
   let pp = posPnl, P = bk.totalPosPnl;
@@ -248,9 +216,7 @@ export function legViews(d: Buffer, markets: Map<string, Buffer>): LegView[] {
 }
 /** Position value (council lean-custody-r4 finding 4): free capital + totalLockedMm + the legs' stored posPnl + the legs' LAZY
  *  K-delta PnL since their last settle (lastRefreshSlot), floored at 0. An estimate of what a refresh of the legs would settle the
- *  book to (rounding aside; find4:K1: |diff| 0 in one row). Caveats: posPnl is a claim on the market's realised pool R_m (+ insurance
- *  fronting up to the maxFrontBps cap), paid as R_m allows (unit6:C2-C5), and at resolution pro rata, possibly below face
- *  (find10:RZ1; see `unbackedClaims`). */
+ *  book to (rounding aside). A PnL claim is counted at face: how Core pays it is in spec: Claim payout (see `unbackedClaims`). */
 export function positionValue(d: Buffer, legs: LegView[]): bigint {
   const v = d.readBigUInt64LE(88) + d.readBigUInt64LE(16) + legs.reduce((a, l) => a + l.posPnl + l.lazyPnl, 0n);
   return v > 0n ? v : 0n;
@@ -258,15 +224,8 @@ export function positionValue(d: Buffer, legs: LegView[]): bigint {
 
 /** The part of `positionValue` that is a PnL claim Core would not pay on a refresh of the leg now: the leg's posPnl after Core credits
  *  its lazy gain / burns its lazy loss (`legRefreshOutcome`), on legs where `LegView.backing.covered` is false (maxFrontBps cap on
- *  insurance, R_m vs the new P+, market status; unit6:C9, unit6:C12-C14). The sum is at face; Core may pay less (pin d8dee78):
- *  - market ACTIVE: a later refresh pays the leg's whole posPnl when P+_m does not exceed R_m, or when R_m plus the insurance
- *    Core may front (maxFrontBps cap) covers P+_m, and otherwise leaves it pending (Core/Kernels.lean:625-628, :654-687); a
- *    later loss on the open leg burns its posPnl first (Core/Kernels.lean:760-764);
- *  - market WINDDOWN: a refresh pays 0 (Core/Kernels.lean:660-661). Then ResolveMarket sets
- *    resolvedNum = min(R_m, P+_m), resolvedDen = P+_m (Core/SimpleOps.lean:299-303), and ClaimResolved pays
- *    floor(posPnl * resolvedNum / resolvedDen) and zeroes the rest (Core/TradeAndLiqOps.lean:448-460): below face when R_m < P+_m
- *    (find10:RZ1: paid below the face this function returned), and 0 when R_m = 0 (Core theorem
- *    `uncovered_settlement_counterexample_proRata_bridge`, on Core's model of a resolved market). */
+ *  insurance, R_m vs the new P+, market status). The sum is at face. How Core pays such a claim (pin d8dee78), with the Core line
+ *  cites and the row: spec: Claim payout. */
 export function unbackedClaims(legs: LegView[]): bigint {
   return legs.reduce((a, l) => (l.backing.covered ? a : a + l.backing.claimAfterRefresh), 0n);
 }
@@ -296,27 +255,24 @@ export type PositionSnapshot = Awaited<ReturnType<typeof snapshotPosition>>;
 export const SALE_WINDOW_SLOTS = 150n;
 /** The buyer's commitment for a snapshot: its bytes, the legs' current K, status and mark price, a deadline (default snapshot slot +
  *  150), `maxValueDrop` and `maxMarkMove` (v6). `maxValueDrop` is the largest summed K-drop cost the buyer accepts, in quote units
- *  (per leg ceil(rawBasis * dK / 1e10); a K rise counts 0); with 0 a real oracle drop was refused 997 (find4:M1) and a K rise
- *  landed (find6:L1); a gift uses U64_MAX. `maxMarkMove` is the largest move of a leg market's mark price from the priced one,
- *  either direction, in price units (E6; with 1000, a move of 1001 was refused 997 and 1000 landed: find6:Ku1, find6:Ku2,
- *  find6:Kd1, find6:Kd2); a gift uses U64_MAX. Both are required arguments: neither has a default. */
+ *  (per leg ceil(rawBasis * dK / 1e10); a K rise counts 0); a gift uses U64_MAX. `maxMarkMove` is the largest move of a leg
+ *  market's mark price from the priced one, either direction, in price units (E6); a gift uses U64_MAX. Both are required
+ *  arguments: neither has a default. Rows: spec: Sale value check. */
 export function saleCommit(sn: { snapshot: Buffer; slot: bigint; legs: LegView[] }, o: { maxValueDrop: bigint; maxMarkMove: bigint; deadlineSlot?: bigint; window?: bigint }): SaleCommit {
   return { snapshot: sn.snapshot, deadlineSlot: o.deadlineSlot ?? sn.slot + (o.window ?? SALE_WINDOW_SLOTS), maxValueDrop: o.maxValueDrop, maxMarkMove: o.maxMarkMove,
     legs: sn.legs.map((l) => ({ market: l.market, k: l.k, status: l.status, mark: l.markPrice })) };
 }
 /** v7 (council lean-custody-r6 #4) GIFT MODE: 32 zero bytes as the snapshot, both bounds 2^64-1, zero leg commitments (57 B). For it
- *  the program skips the snapshot and value checks (`checkSaleCommit_ok`, gift case); a gift landed after an outsider's deposit
- *  and after an outsider's refresh between signing and landing (find6:G1, find6:G1b). The holder's and the receiver's signatures,
- *  Op 7 last (995, find6:G7) and the deadline (994, find6:G6) apply. The receiver takes the position as it is at
- *  landing. Do not use it for a priced sale (`checkSaleTransaction` flagged it against a buyer's real commitment: find6:G8). */
+ *  the program skips the snapshot and value checks (`checkSaleCommit_ok`, gift case). The receiver takes the position as it is at
+ *  landing. Do not use it for a priced sale (`checkSaleTransaction` flags it against a buyer's real commitment). Rows and which
+ *  checks still apply: spec: Gift. */
 export const GIFT_SNAPSHOT = Buffer.alloc(32);
 export function giftCommit(deadlineSlot: bigint): SaleCommit {
   return { snapshot: Buffer.from(GIFT_SNAPSHOT), deadlineSlot, maxValueDrop: U64_MAX, maxMarkMove: U64_MAX, legs: [] };
 }
 export const isGiftCommit = (c: SaleCommit) => c.snapshot.equals(GIFT_SNAPSHOT) && c.maxValueDrop === U64_MAX && c.maxMarkMove === U64_MAX && c.legs.length === 0;
-/** Op 7 committed to the portfolio bytes as they are now, with both bounds 2^64-1 (the v6 `transferNow`): the receiver got these
- *  bytes (find3:E3), and the transfer was refused 993 after a write to the portfolio (find6:G4). For a gift prefer `transferNow`
- *  (find6:G1, find6:G1b). */
+/** Op 7 committed to the portfolio bytes as they are now, with both bounds 2^64-1 (the v6 `transferNow`). For a gift prefer
+ *  `transferNow` (spec: Gift). */
 export async function transferPinnedNow(conn: Connection, program: PublicKey, h: Holder, a: { portfolio: PublicKey; nftMint: PublicKey; destTok: PublicKey; destOwner: PublicKey;
     destOwnerSigns?: boolean; tokenProgram?: PublicKey; window?: bigint }) {
   const snap = await snapshotPosition(conn, program, h.rec);
@@ -335,7 +291,7 @@ type SaleTx = Transaction | VersionedTransaction | VersionedMessage | Buffer | U
 /** The message the buyer will actually sign. A `Transaction` is compiled the way web3.js serialises it; bytes are a serialised
  *  message (legacy or v0). */
 function messageOf(tx: SaleTx): VersionedMessage {
-  if (tx instanceof Transaction) return tx.compileMessage();   // checkSaleTransaction flags a Transaction without fee payer / blockhash first (find5:F1e)
+  if (tx instanceof Transaction) return tx.compileMessage();   // checkSaleTransaction flags a Transaction without fee payer / blockhash first
   if (tx instanceof VersionedTransaction) return tx.message;
   if (tx instanceof Message || tx instanceof MessageV0) return tx;
   return VersionedMessage.deserialize(Uint8Array.from(tx as Uint8Array));
@@ -345,35 +301,25 @@ export const LAMPORTS_PER_SIGNATURE = 5000n;
 /** Buyer side (council lean-custody-r3 #2, r4 #3, r5 veto): what in this seller-built sale should the buyer not co-sign? Returns a
  *  list of problems; an empty list means these checks found no problem. It reads the COMPILED MESSAGE (what the buyer's signature
  *  covers): signers come from the message header, so an instruction that names the buyer without marking it a signer still counts
- *  (the runtime gives it the buyer's signature; find4:S1, find4:S2).
+ *  (the runtime gives it the buyer's signature).
  *  If the seller adds "create the buyer's own NFT ATA", the buyer pays that account's rent (~0.002 SOL; the account holds the NFT
  *  and its rent returns when the buyer closes it). It does NOT revoke delegations the buyer granted EARLIER on other token
  *  accounts (residual R5-3); check your approvals.
- *  It accepts a listed set of instruction kinds (the deny-lists of r3-r5 each missed a route) and flags, with rows:
- *  - a `Transaction` object without its fee payer and blockhash (find5:F1e), address lookup tables, a durable nonce (find3:W2);
- *  - a signer other than the holder (Op 7 account 1), the buyer and `extraSigners` (v7, r6 #1; find6:S1, unit6:S1-S5);
- *  - if the buyer is the fee payer: base fee + priority fee (ComputeBudget price x limit, or the 200k x instructions default
- *    when no limit is set, clamped to 1.4M CU) above `maxFeeLamports` (find5:F1a-F1g, unit5:U1-U8, unit5:U20, unit6:W7);
- *  - ComputeBudget instructions other than one each of RequestHeapFrame, SetComputeUnitLimit, SetComputeUnitPrice and
- *    SetLoadedAccountsDataSizeLimit with zero accounts (e.g. the deprecated RequestUnits; unit5:U7-U9, unit6:W1, unit6:W2a,
- *    unit6:W2b);
- *  - a custody instruction count other than 1, an Op 7 that is not last, for another `rec` or `destTok`, with destOwner other
- *    than the buyer, without the Instructions sysvar or the committed leg markets, or with data whose snapshot or leg K/status/mark
- *    differ from the buyer's `commit`, or whose deadline / maxValueDrop / maxMarkMove exceed the buyer's (find3:W1-W3, find2:G0,
- *    find5:K1c, unit5:U19);
- *  - a payment other than the agreed `payment` once (SPL Transfer / TransferChecked or a System transfer from the buyer);
- *  - an ATA instruction naming the buyer other than one idempotent create of the buyer's own NFT ATA (wallet = the buyer,
- *    mint = Op 7's NFT mint, the derived address, the System and classic SPL Token programs); one funded and owned by others is
- *    not flagged (find5:F2a-F2e, unit5:U10-U15, unit6:W3);
- *  - another instruction that references the buyer's key, the buyer's payment source token account (a delegate of it can spend
- *    without naming the buyer) or `destTok`, an unknown program, a second custody instruction (find5:F3a, unit5:U16, unit6:W4).
+ *  It accepts a listed set of instruction kinds (the deny-lists of r3-r5 each missed a route) and flags: a `Transaction` object
+ *  without its fee payer and blockhash, address lookup tables, a durable nonce; a signer other than the holder, the buyer and
+ *  `extraSigners`; a buyer fee above `maxFeeLamports`; ComputeBudget instructions other than the four known ones; a custody
+ *  instruction count other than 1, an Op 7 that is not last, for another `rec` or `destTok`, with destOwner other than the buyer,
+ *  without the Instructions sysvar or the committed leg markets, or with data that differs from the buyer's `commit`; a payment other
+ *  than the agreed `payment`; an ATA instruction naming the buyer other than the buyer's own NFT ATA create; another instruction
+ *  that references the buyer's key, the buyer's payment source token account or `destTok`, an unknown program. Rows by topic: spec:
+ *  Client sale check.
  *  (On chain: Op 7 last and top-level, else 995.) */
 export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; rec: PublicKey; buyer: PublicKey; destTok: PublicKey; commit: SaleCommit;
     payment?: { kind: "spl"; source: PublicKey; dest: PublicKey; amount: bigint } | { kind: "sol"; to: PublicKey; lamports: bigint };
     /** the largest fee the buyer accepts when they are the fee payer (default: LAMPORTS_PER_SIGNATURE x the EXPECTED signers in
-     *  the message, not the seller-chosen signature count: council lean-custody-r6 #1; find6:S1) */
+     *  the message, not the seller-chosen signature count: council lean-custody-r6 #1) */
     maxFeeLamports?: bigint;
-    /** signers the buyer agreed to besides the holder (Op 7 account 1) and the buyer (e.g. a fee-paying relayer). Other signers are flagged (unit6:S2). */
+    /** signers the buyer agreed to besides the holder (Op 7 account 1) and the buyer (e.g. a fee-paying relayer). Other signers are flagged. */
     extraSigners?: PublicKey[] }): string[] {
   const bad: string[] = [];
   if (tx instanceof Transaction && (!tx.feePayer || !(tx.recentBlockhash || tx.nonceInfo)))
@@ -425,7 +371,7 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
   const payer = keys[0];
   const buyerAccts = [expect.buyer, expect.destTok, ...(expect.payment?.kind === "spl" ? [expect.payment.source] : [])];
   const nftMintKey = op7 && op7.ix.acc.length > 6 ? key(op7.ix.acc[6]) : null;
-  // CreateIdempotent [funder, ata, wallet, mint, system, token]: the buyer's own ATA of the NFT mint (council r5 R4-7 / A1; find5:F2a-F2e)
+  // CreateIdempotent [funder, ata, wallet, mint, system, token]: the buyer's own ATA of the NFT mint (council r5 R4-7 / A1)
   const ownAtaIx = (ix: { acc: number[]; data: Buffer }) => { const a = ix.acc;
     return ix.data.length === 1 && ix.data[0] === 1 && a.length === 6 && nftMintKey !== null && key(a[2]).equals(expect.buyer) && key(a[3]).equals(nftMintKey) &&
       key(a[4]).equals(SystemProgram.programId) && key(a[5]).equals(TOKEN_PROGRAM) &&
@@ -454,7 +400,7 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     if (p.equals(ATA_PROGRAM)) {
       if (ownAtaIx(ix)) { if (++ataCreates > 1) bad.push(`instruction ${i} is a second ATA create`); return; }
       if (touchesBuyer) bad.push(`instruction ${i} is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not "create the buyer's own ATA of the NFT mint" (wallet, mint, derived address, System and SPL Token programs)`);
-      return;   // an ATA instruction funded and owned by others (find5:F2e)
+      return;   // an ATA instruction funded and owned by others
     }
     if (p.equals(expect.program)) { bad.push(`instruction ${i} is a second custody instruction (op ${ix.data[0]})`); return; }
     if (touchesBuyer) { bad.push(`instruction ${i} (${p.toBase58()}) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment`); return; }
@@ -472,7 +418,7 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
   // council lean-custody-r6 self-attack (runs 1 and 2): the program skips the snapshot and value checks for a gift-mode Op 7, so
   // the rest of the transaction (a payment by the buyer, a declared extra signer or a relayer; a Withdraw before the Op 7) is
   // outside its commitment. For a gift, instructions other than ComputeBudget, the receiver's own NFT ATA create and the Op 7 are
-  // flagged (unit6:N2-N4, find6:G9).
+  // flagged (spec: Client sale check).
   if (c && isGiftCommit(c)) {
     const others = ixs.map((ix, i) => ({ ix, i })).filter(({ ix, i }) => i !== op7.i && !ix.prog.equals(ComputeBudgetProgram.programId) && !(ix.prog.equals(ATA_PROGRAM) && ownAtaIx(ix))).map((x) => x.i);
     if (expect.payment || others.length) bad.push(`custody Transfer is a GIFT (no snapshot, no value check) but the transaction also ${expect.payment ? "pays" : `runs instruction(s) ${others.join(", ")}`}: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit`);
@@ -488,16 +434,14 @@ export async function readPositionState(conn: Connection, program: PublicKey, re
   return { capital: s.capital, totalLockedMm: s.totalLockedMm, totalIm: s.totalIm, legCount: s.activeLegs };
 }
 
-/** Buyer-side check before paying for a position NFT (council lean-custody-r1 finding 2). Returns the problems found (empty for
- *  a genuine record in find:F2d). It checks: record owned by this custody program; its Core program id and Dex equal the custody
- *  config pins and the caller's own expected values (find:F2c, find:F2e); the portfolio is that Core's, owned by the custody PDA,
- *  with a zero matcher binding; the NFT mint has supply 1, mint authority None, freeze authority = custody PDA; the seller's token
- *  account (if given) holds it frozen; and (v4) if `snapshot` is given, the portfolio bytes still hash to it (find2:G5c).
- *  v5: with `seller` / `trustedOracleAuths`, it flags leg markets whose oracle authority is the seller or an untrusted key (find4:M0).
- *  v6: the same for each market's insurance / buffer authority (find5:B1), and a leg PnL claim that is not in capital yet
- *  (unit6:C10, unit6:C11).
- *  The value of the position is `snapshotPosition(..).value` (incl. lazy K-delta PnL); at landing the program checks the committed
- *  bytes (993) and the committed K / status / mark (997): see the CLAIMS block of Companions/PositionCustody.lean. */
+/** Buyer-side check before paying for a position NFT (council lean-custody-r1 finding 2). Returns the problems found. It checks:
+ *  record owned by this custody program; its Core program id and Dex equal the custody config pins and the caller's own expected
+ *  values; the portfolio is that Core's, owned by the custody PDA, with a zero matcher binding; the NFT mint has supply 1, mint
+ *  authority None, freeze authority = custody PDA; the seller's token account (if given) holds it frozen; and (v4) if `snapshot`
+ *  is given, the portfolio bytes still hash to it. v5: with `seller` / `trustedOracleAuths`, it flags leg markets whose oracle
+ *  authority is the seller or an untrusted key. v6: the same for each market's insurance / buffer authority, and a leg PnL claim
+ *  that is not in capital yet. Rows: spec: Client sale check, Pending claims, Disclosed residuals. The value of the position is
+ *  `snapshotPosition(..).value` (incl. lazy K-delta PnL). */
 export async function verifyPosition(conn: Connection, program: PublicKey, rec: PublicKey,
     expect: { percolator: PublicKey; dex: PublicKey; sellerTok?: PublicKey; snapshot?: Buffer; seller?: PublicKey; trustedOracleAuths?: PublicKey[] }): Promise<string[]> {
   const bad: string[] = [];
@@ -519,33 +463,28 @@ export async function verifyPosition(conn: Connection, program: PublicKey, rec: 
     if (!d.subarray(112, 144).every((x) => x === 0)) bad.push("portfolio has a matcher binding (an LP matcher can trade it)");
     if (expect.snapshot && (d.length !== PORTFOLIO_BYTES || !portfolioSnapshot(cr.portfolio, d).equals(expect.snapshot))) bad.push("portfolio bytes changed since the snapshot");
     // v5 (council lean-custody-r4 finding 2): who can move each leg's price. During the sale window the commitment's mark and
-    // K-drop bounds apply (find4:M1); after the sale the same authority can still move the price, so a buyer should prefer legs on
-    // markets whose oracle authority they trust (not the seller).
+    // K-drop bounds apply; for what happens after the sale see spec: R-7.
     for (const { slot, o } of legsOf(d)) {
       const mk = new PublicKey(d.subarray(o + 16, o + 48)); const m = (await conn.getAccountInfo(mk, "confirmed"))?.data as Buffer | undefined;
       if (!m || m.length !== 464) { bad.push(`leg ${slot}: market ${mk.toBase58()} missing`); continue; }
       const auth = new PublicKey(m.subarray(48, 80));
-      if (expect.seller && auth.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s oracle authority (can move the price)`);
+      if (expect.seller && auth.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s oracle authority (spec: R-7)`);
       if (expect.trustedOracleAuths && !expect.trustedOracleAuths.some((t) => t.equals(auth))) bad.push(`leg ${slot}: market ${mk.toBase58()} oracle authority ${auth.toBase58()} is not trusted`);
       if (m[4] !== 0) bad.push(`leg ${slot}: market ${mk.toBase58()} is not active (status ${m[4]})`);
-      // council lean-custody-r5 finding 3: the insurance / buffer authorities can withdraw the backing of posPnl after the sale is
-      // agreed (the sale commitment does not cover R_m / insurance; find8:PT2b); a zero key is not flagged.
+      // council lean-custody-r5 finding 3: the insurance / buffer authorities (spec: R-4); a zero key is not flagged.
       const zero = (k: PublicKey) => k.equals(PublicKey.default);
       for (const [nm, off] of [["insurance", 368], ["buffer", 408]] as const) {
         const au = new PublicKey(m.subarray(off, off + 32)); if (zero(au)) continue;
-        if (expect.seller && au.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s ${nm} authority (can withdraw the backing of the position's PnL)`);
+        if (expect.seller && au.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s ${nm} authority (spec: R-4)`);
         else if (expect.trustedOracleAuths && !expect.trustedOracleAuths.some((t) => t.equals(au))) bad.push(`leg ${slot}: market ${mk.toBase58()} ${nm} authority ${au.toBase58()} is not trusted`);
       }
-      // council lean-custody-r6 #2: Core's own rule (marketBacking), not R_m + I_m: with maxFrontBps = 0 insurance is not counted (unit6:C1)
+      // council lean-custody-r6 #2: Core's own rule (marketBacking), not R_m + I_m: with maxFrontBps = 0 insurance is not counted
       const bk = marketBacking(m);
       const side = d[o + 1], kNow = m.readBigUInt64LE(side === 1 ? 256 : 264);
       const lo = legRefreshOutcome(side, d.readBigUInt64LE(o + 48), d.readBigUInt64LE(o + 56), kNow, d.readBigUInt64LE(o + 64), m);
-      if (!lo.paidNow && !bk.deferred) bad.push(`leg ${slot}: market ${mk.toBase58()} would not pay this leg's PnL claim ${lo.claim} now (R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} (maxFrontBps ${bk.maxFrontBps}) < claims ${lo.totalPosPnl} after this leg's refresh): it stays pending until R_m + frontable insurance covers the claims and the leg is refreshed; if the market leaves ACTIVE first, it is paid only at resolution, pro rata, possibly below face or 0 (see unbackedClaims)`);
-      // self-attack run 2 (BROKE-A; council lean-custody-r7 #2, r8 #4): "paid now" is about the market state read here. Before the
-      // buyer's first refresh the claim can be left pending while the sale lands (this portfolio's bytes did not change). Rows:
-      // another winner's refresh with a fresh lazy gain (find8:PT3), a K rise on this leg (find8:PT1b), WithdrawInsurance on a
-      // fronting-on market (find8:PT2b); we have not ruled out other causes. A seller refresh before the snapshot put it in capital (find6:R1).
-      else if (lo.paidNow && lo.claim > 0n && !bk.deferred) bad.push(`leg ${slot}: PnL claim ${lo.claim} is not in capital yet; Core would pay it on a refresh of this leg now, but before your first refresh it can be left pending while the sale still lands (for example another winner's refresh with a fresh lazy gain on market ${mk.toBase58()}, a K rise on this leg, or an insurance withdrawal on a fronting-on market). Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot: the payout is then in capital, which the commitment binds`);
+      if (!lo.paidNow && !bk.deferred) bad.push(`leg ${slot}: market ${mk.toBase58()} would not pay this leg's PnL claim ${lo.claim} now (R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} (maxFrontBps ${bk.maxFrontBps}) < claims ${lo.totalPosPnl} after this leg's refresh); how Core pays it from here: spec: Claim payout`);
+      // self-attack run 2 (BROKE-A; council lean-custody-r7 #2, r8 #4): "paid now" is about the market state read here (spec: Pending claims).
+      else if (lo.paidNow && lo.claim > 0n && !bk.deferred) bad.push(`leg ${slot}: PnL claim ${lo.claim} is not in capital yet; Core would pay it on a refresh of this leg now (spec: Pending claims). Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot`);
     } }
   const mi = await conn.getAccountInfo(cr.nftMint, "confirmed");
   if (!mi || !mi.owner.equals(TOKEN_PROGRAM) || mi.data.length !== 82) bad.push("NFT mint is not a classic SPL mint");
@@ -602,12 +541,8 @@ export function setMatcher(program: PublicKey, h: Holder, a: { portfolio: Public
 }
 
 /** Op 5 Close. Core CloseAccount needs capital == 0, and Core Deposit takes no owner signature, so an outsider's 1-unit deposit
- *  before the holder's [withdraw(capital), close] made Close fail 119 four times, and each transaction reverted (council
- *  lean-custody-r7 #1, row find7:AT1a). Three such griefed attempts cost the holder 15000 lamports in base fees (find8:ATK8a).
- *  Withdraw(2^64-1) was refused 108 and Withdraw(0) refused 103 (find8:ATK8b), so a retry needs the exact capital, and a griefer
- *  can front-run retries to delay Close and the rent refund. A retry with the re-read capital landed, and the holder received the
- *  griefer's units (find7:AT1b, find8:ATK8a). A Withdraw alone landed after such a deposit (find6:E1, find7:AT1d). A plain Core
- *  portfolio gave the same 119 (find7:AT1c). */
+ *  before the holder's [withdraw(capital), close] makes Close fail 119 (council lean-custody-r7 #1). What was measured, the cost
+ *  and the residual: spec: Close. */
 export function close(program: PublicKey, h: Holder, a: { portfolio: PublicKey; nftMint: PublicKey; tokenProgram: PublicKey }) {
   return new TransactionInstruction({
     programId: program, data: Buffer.from([5]),

@@ -3,16 +3,17 @@
  * reviewed ELF 4243e740 with the reviewed client (CUSTODY_ABI=5: `e2e/legacy/custody-v5.ts` = the client at companions 8ba97962; Op 7
  * `[7, snapshot, deadline, maxValueDrop, n x (kSide, status)]`) where the finding rows go RED, and against the v6 fix (CUSTODY_ABI=6:
  * Op 7 also commits each leg's mark price and a buyer bound maxMarkMove; checkSaleTransaction is a whitelist for fee / ComputeBudget /
- * ATA / payment-source routes). A row is "ok" when the SAFE behaviour holds; the reviewed build must FAIL the finding rows.
- *  F1 (r5 veto A2, Attacker): the buyer is the fee payer and the seller adds a huge ComputeUnitPrice. Want: the client flags it (the
- *      reviewed client says [] and the sale lands, the buyer loses SOL). F1b-F1d are honest sales that must stay unflagged; F1e: an
- *      in-memory Transaction without fee payer is refused; F1f: the deprecated RequestUnits fee instruction; F1g: a price without a limit.
- *  F2 (r5 veto A1 = R4-7, Attacker + Clerk): buyer-funded ATAs of seller keys. Want: flagged (reviewed: [] and lands, the seller reclaims
- *      the rent). F2b: the buyer's own ATA of the NFT mint is fine and the sale lands into it; F2c another mint flagged; F2e others' ATAs fine.
- *  F3 (same class): a delegate of the buyer's payment account spends it without naming the buyer. Want: flagged.
+ * ATA / payment-source routes). A row is "ok" when its asserted outcome holds; the reviewed build must FAIL the finding rows.
+ *  F1 (r5 veto A2, Attacker): the buyer is the fee payer and the seller adds a huge ComputeUnitPrice. F1b-F1d are honest sales; F1e: an
+ *      in-memory Transaction without fee payer; F1f: the deprecated RequestUnits fee instruction; F1g: a price without a limit.
+ *  F2 (r5 veto A1 = R4-7, Attacker + Clerk): buyer-funded ATAs of seller keys. F2b: the buyer's own ATA of the NFT mint; F2c: another
+ *      mint; F2e: others' ATAs.
+ *  F3 (same class): a delegate of the buyer's payment account spends it without naming the buyer.
  *  K (r5 #2, Risk + Upstream + Clerk): the seller is the oracle authority of a funding market and steps the mark with an exactly offsetting
- *      funding payment: K does not move, the mark does. Want: refused 997 when the move exceeds maxMarkMove; lands inside it.
- *  B (r5 #3, Risk): insurance / buffer authority = seller flagged by verifyPosition; the snapshot reports the backing.
+ *      funding payment: K does not move, the mark does.
+ *  B (r5 #3, Risk): insurance / buffer authority = seller, checked by verifyPosition; the snapshot's backing report.
+ * Each row asserts its own outcome in its check(); the claims they back are in the spec (Client sale check, Sale value check,
+ * Disclosed residuals).
  * Env: as custody-e2e.ts + CUSTODY_ABI (5|6).
  */
 import fs from "node:fs";

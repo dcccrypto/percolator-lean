@@ -1,24 +1,21 @@
 /**
- * Custody findings9 (lane lean-custody-fix9, council lean-custody-r9): rows the v7.3 claims cite, on the head ELF (071321fc,
- * unchanged since v7). Cite them as find9:<id>. A row is "ok" when the stated behaviour holds exactly.
+ * Custody findings9 (lane lean-custody-fix9, council lean-custody-r9): rows on the head ELF (071321fc, unchanged since v7). Cite them
+ * as find9:<id>. A row is "ok" when its asserted outcome holds.
  *  LG0-LG7  leg loop beyond slots 0-1 (adopted from the r9 Risk seat, seats/risk-evidence/custody-risk9-e2e.ts Q1-Q3, Q5-Q7, Q9),
- *           on a full 8-leg position (slots 0-7): LG0 setup (8 active legs in slots 0-7); a K-drop on slot 7 alone over the bound
- *           (LG1), slot 7 committed mark = market mark + 1001 (LG2), slot 7 status flipped (LG3), slot 1 committed mark = market
- *           mark - 1001 (LG4), the 8-leg sum - 1 (LG5) -> 997;
- *           7 commitments for 8 active legs -> 987 (LG6); control: bound = the 8-leg sum, slot 7 committed mark = market
- *           mark + 1000, slot 1 committed mark = market mark - 1000 lands (LG7). In LG2/LG4/LG7/GP2 the market marks do not move; the
- *           commitment is offset from them. So LG2 and GP2 (market mark 1001 below the committed one) are the falling case, like
- *           find6:Kd1, and LG4 (market mark 1001 above the committed one) is the rising case, like find6:Ku1.
+ *           on a full 8-leg position (slots 0-7): LG0 setup (8 active legs); LG1: a K-drop on slot 7 alone; LG2: slot 7 committed
+ *           mark = market mark + 1001; LG3: slot 7 status flipped; LG4: slot 1 committed mark = market mark - 1001; LG5: the
+ *           8-leg sum - 1; LG6: 7 commitments for 8 active legs; LG7: bound = the 8-leg sum, slot 7 committed mark = market mark +
+ *           1000, slot 1 committed mark = market mark - 1000. In LG2/LG4/LG7/GP2 the market marks do not move; the commitment is
+ *           offset from them.
  *  GP0-GP3  gap layout (Risk's Q0/Q4, with the CLOSE on the leg's own side): 3 legs, then the slot-1 leg is closed, so the active
- *           slots are 0 and 2 (GP0); a K-drop on the leg after the gap alone (GP1) and its committed mark = market mark + 1001 (GP2) -> 997; control:
- *           bound = sum lands (GP3).
- *  W1-W3    saturating vs wrapping K-drop arithmetic at the wrap boundary: 2 legs whose summed cost is > 2^64-1 and whose sum
- *           mod 2^64 is < 2^64-2. maxValueDrop 2^64-2 is refused 997 (W1; a wrapping add would land); maxValueDrop 2^64-1 lands
- *           (W2). One leg whose own cost is > 2^64-1 and whose cost mod 2^64 is < 2^64-2: maxValueDrop 2^64-2 -> 997 (W3).
- *  TR2c     Core-alone baseline for TradeWithMatcher: a plain Core Op 23 by an owner (no custody), against Toly's OracleAmm, with
- *           9 trailing accounts appended, lands (Core has no 8-trailing cap there).
- *  TR4/TR5  custody's trailing caps above 9: 16 trailing accounts on Trade, TradeWithMatcher and Withdraw -> 987 (TR4); 17 ->
- *           the account-count bound refuses first with the builtin InvalidInstructionData, not 987 (TR5).
+ *           slots are 0 and 2 (GP0); GP1: a K-drop on the leg after the gap alone; GP2: its committed mark = market mark + 1001;
+ *           GP3: bound = sum.
+ *  W1-W3    K-drop arithmetic at the wrap boundary. W1: 2 legs whose summed cost is > 2^64-1 and whose sum mod 2^64 is < 2^64-2,
+ *           maxValueDrop 2^64-2; W2: the same with 2^64-1. W3: one leg whose own cost is > 2^64-1 and whose cost mod 2^64 is < 2^64-2,
+ *           maxValueDrop 2^64-2.
+ *  TR2c     a plain Core Op 23 by an owner (no custody), against Toly's OracleAmm, with 9 trailing accounts appended.
+ *  TR4/TR5  16 and 17 trailing accounts on Trade, TradeWithMatcher and Withdraw.
+ * The claims they back are in the spec (Sale value check, Saturation, Trailing accounts).
  * Env: as custody-e2e.ts + CUSTODY_CLIENT (module path, default ../client/custody.js).
  */
 import fs from "node:fs";

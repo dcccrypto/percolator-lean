@@ -1,14 +1,13 @@
 /**
- * Custody findings7 (lane lean-custody-fix7, council lean-custody-r7 #1): what "exit" means for Close, as GREEN rows on the head ELF.
+ * Custody findings7 (lane lean-custody-fix7, council lean-custody-r7 #1): Close after an outsider's deposit, on the head ELF.
  * Adapted from the r7 attacker seat's rows AT1a/AT1b (seats/attacker-evidence/custody-attacker7-e2e.ts), plus the Core-alone
- * baseline AT1c and the standalone-Withdraw row AT1d. A row is "ok" when the STATED behaviour holds (the griefing rows are ok when
- * the grief works exactly as disclosed). These rows measure quote units only; the holder also pays the base fee of each griefed
- * attempt, which find8:ATK8a measures (3 griefed attempts, 15000 lamports):
- *  AT1a  an outsider's 1-unit Core Deposit before the holder's [Withdraw(capital), Close] makes Close fail 119 (nonzeroState), 4 of 4.
- *  AT1b  the retry with the exact capital lands; the holder receives its own capital plus the griefer's units (quote units;
- *        the SOL fees of the 4 failed attempts are not counted here).
- *  AT1c  Core alone: an owner's [Withdraw(capital), CloseAccount] on a plain Core portfolio fails 119 the same way; exact retry lands.
- *  AT1d  after an outsider's deposit, the holder's Withdraw on its own lands (exit is not blocked), then [Withdraw(rest), Close] lands.
+ * baseline AT1c and the standalone-Withdraw row AT1d. A row is "ok" when its asserted outcome holds. These rows count quote units
+ * only (find8:ATK8a measures the fees).
+ *  AT1a  an outsider's 1-unit Core Deposit before the holder's [Withdraw(capital), Close], 4 attempts.
+ *  AT1b  the retry with the exact capital: the holder's own capital plus the griefer's units.
+ *  AT1c  Core alone: an owner's [Withdraw(capital), CloseAccount] on a plain Core portfolio after the same deposit.
+ *  AT1d  after an outsider's deposit, the holder's Withdraw on its own, then [Withdraw(rest), Close].
+ * The claims they back are in the spec (Close, Withdraw, Outside calls).
  * Env: as custody-e2e.ts + CUSTODY_CLIENT (module path, default ../client/custody.js).
  */
 import fs from "node:fs";

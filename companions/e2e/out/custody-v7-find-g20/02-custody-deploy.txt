@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+over enough august olive robot dragon true minor license page harsh steak
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close 6vZbfFEhm5jm3ABBb54QCRkpV3u57Dh8hEijXE6vnnvL
+=========================================================================
+Program Id: Fo6eCAKAeYHTkoqB12gmQ4hbM83Y6P8TKtHNsfWfp3kG
+
+Signature: 5mFZf4xLQ5bfq8KuECyQqDbFp8rpktV8YtsVLCYvnZQBedvv6tZtH85fLL52wDWFdMzeQregD4WDkxKFu7niy6VC
+

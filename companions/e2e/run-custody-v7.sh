@@ -11,7 +11,7 @@
 #        ./run-custody-v7.sh f7 LABEL                 # findings7 only (lane lean-custody-fix7: Close grief AT1a-AT1d)
 #        ./run-custody-v7.sh f8 LABEL                 # findings8 only (lane lean-custody-fix8: RS/ATK8/PT/TR rows the v7.2 claims cite)
 #        ./run-custody-v7.sh f9 LABEL [SO]            # findings9 only (lane lean-custody-fix9: LG/GP/W/TR2c/TR4/TR5 rows the v7.3 claims cite)
-#        ./run-custody-v7.sh f10 LABEL [SO]           # findings10 only (lane lean-custody-fix11: RZ1, a claim resolved below face)
+#        ./run-custody-v7.sh f10 LABEL [SO]           # findings10 only (lane lean-custody-fix11: RZ1, resolution payout)
 PB=${PORTBASE:-19800}
 cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-d8dee78/build
 TSX=$(bash -c 'source $HOME/leanmig/e2e/env.sh > /dev/null 2>&1; echo $TSX')
@@ -38,7 +38,7 @@ suites() { # SO LABEL
   ( RPC_PORT=$((PB+80)) TEST=custody-findings7-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find7-$l > /dev/null 2>&1 ) &   # r7 #1: Close grief rows
   ( RPC_PORT=$((PB+90)) TEST=custody-findings8-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find8-$l > /dev/null 2>&1 ) &   # r8: rows the v7.2 claims cite
   ( RPC_PORT=$((PB+100)) TEST=custody-findings9-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find9-$l > /dev/null 2>&1 ) &   # r9: leg loop / wrap / trailing rows
-  ( RPC_PORT=$((PB+110)) TEST=custody-findings10-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find10-$l > /dev/null 2>&1 ) &   # r11: claim resolved below face
+  ( RPC_PORT=$((PB+110)) TEST=custody-findings10-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find10-$l > /dev/null 2>&1 ) &   # r11: resolution payout row
   wait
   line $l
 }

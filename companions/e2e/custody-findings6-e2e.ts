@@ -2,18 +2,19 @@
  * Fail-first repro of council lean-custody-r6 findings (PositionCustody v7, lane lean-custody-fix6). Op 7 wire format is unchanged (v6:
  * 57 + 17n B). The SAME rows run against the reviewed ELF dcf1f408 with the reviewed client (CUSTODY_CLIENT=./legacy/custody-v6.js = the
  * client at companions 204675e9), where the finding rows go RED, and against the v7 head (default client ../client/custody.js).
- * A row is "ok" when the SAFE / promised behaviour holds. Raw Op 7 instructions are built with the head encoder (same wire format).
- *  S  (r6 #1): the seller adds pad signers; the buyer is the fee payer -> the client flags the unexpected signers AND the fee above
- *      the expected-signer cap (reviewed: [] and the buyer pays 5000 lamports per pad).
+ * A row is "ok" when its asserted outcome holds. Raw Op 7 instructions are built with the head encoder (same wire format).
+ *  S  (r6 #1): the seller adds pad signers; the buyer is the fee payer.
  *  P  (r6 #2): backing vs REAL Core: a market with maxFrontBps 0 and 1000 USDC insurance; the position's gain is refreshed into posPnl
- *      while R_m = 0. Core pays 0 on the next refresh; the client must say "not covered" and count the claim as unbacked.
- *  G  (r6 #4): gift mode: a gift / move to one's own key landed after an outsider's deposit (G1) or refresh (G1b) (reviewed: 993);
- *      a priced sale still can (restated residual, 993 both); each gift-mode conjunct has its own row (G3a/G3b/G4/G5);
- *      deadline (994) and last-instruction (995) still apply to gifts (G6/G7); the buyer's client flagged a gift-mode Op 7 sent in place of the priced sale (G8).
- *  K  (r6 #3): the mark bound in BOTH directions at the boundary: +1001 / -1001 refused 997, +1000 / -1000 land (maxValueDrop huge).
- *  O  (r6 #5): a K-drop cost that does not fit in u64 is refused 997 (reviewed: a generic overflow error); with maxValueDrop = 2^64-1
- *      it lands (the buyer accepted any drop). L: a lazy GAIN (K rose) lands with maxValueDrop 0.
- *  E  exits: Withdraw by the holder lands after an outsider's deposit (no snapshot gate on exits).
+ *      while R_m = 0, then the next refresh and the client's backing report.
+ *  G  (r6 #4): gift mode (G1, G1b: after an outsider's deposit or refresh), a priced sale after an outsider's deposit (G2), each
+ *      gift-mode conjunct (G3a/G3b/G4/G5), deadline and last-instruction on gifts (G6/G7), the client check of a gift-mode Op 7 sent
+ *      in place of the priced sale (G8).
+ *  K  (r6 #3): the mark bound in both directions at the boundary (+1001 / -1001 and +1000 / -1000; maxValueDrop huge).
+ *  O  (r6 #5): a K-drop cost that does not fit in u64, with maxValueDrop below and equal to 2^64-1. L: a lazy GAIN (K rose) with
+ *      maxValueDrop 0.
+ *  E  exits: Withdraw by the holder after an outsider's deposit.
+ * Each row asserts its own outcome in its check(); the claims they back are in the spec (Gift, Priced sale, Saturation, Withdraw,
+ * Pending claims, Client sale check).
  * Env: as custody-e2e.ts + CUSTODY_CLIENT (module path, default ../client/custody.js).
  */
 import fs from "node:fs";
@@ -115,7 +116,7 @@ async function main() {
     const pos = await plainPos(); const bobTok = await nftDest(pos, bob.publicKey);
     const sn = await H6.snapshotPosition(conn, CP, pos.rec); const commit = H6.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n });
     await grief(pos); const e = await attempt([op7(pos, bobTok, commit)], [alice, bob]);
-    check("G2.priced-sale-after-outsider-deposit-refused-993", customCode(e) === CERR.snapshotMismatch && (await tokBal(bobTok)) === 0n, `priced sale (real snapshot, bounds 0), outsider deposits 1 unit first: ${why(e)} (want ${CERR.snapshotMismatch}: the restated residual; the sale reverted, the NFT did not move and the fee payer paid the base fee; re-sign)`);
+    check("G2.priced-sale-after-outsider-deposit-refused-993", customCode(e) === CERR.snapshotMismatch && (await tokBal(bobTok)) === 0n, `priced sale (real snapshot, bounds 0), outsider deposits 1 unit first: ${why(e)} (asserted: refused ${CERR.snapshotMismatch} and the buyer's token account still 0; sent with preflight, so no fee is asserted)`);
   }
   {
     const pos = await plainPos(); const bobTok = await nftDest(pos, bob.publicKey);

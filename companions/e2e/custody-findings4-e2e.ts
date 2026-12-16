@@ -5,14 +5,15 @@
  * top-level instruction itself, commits leg K/status + maxValueDrop, leg markets as accounts 11..; the client reads the compiled
  * message) where they go GREEN. Toly's Core is unmodified. Every row uses its own fresh position.
  *  W5 (r4 #1, Attacker): a seller "wrapper" program sent as the last top-level instruction CPIs Op 7 and then a custody Withdraw with
- *      the buyer's (now holder's) signature to the seller. Want: refused (995) and nothing moves. (The wrapper is `e2e/relay`, a
- *      test-only pinocchio CPI forwarder, deployed as RELAY_ID.)
- *  M (r4 #2, Risk R1): the seller is a leg market's oracle authority and moves the price against the leg between the buyer's check and
- *      the landing. Want: refused (997) with maxValueDrop 0; lands inside the bound / on a favourable move; a wrong leg-market
- *      account 996; a missing leg commitment 987; the client flags the seller as the leg market's oracle authority.
+ *      the buyer's (now holder's) signature to the seller. (The wrapper is `e2e/relay`, a test-only pinocchio CPI forwarder,
+ *      deployed as RELAY_ID.)
+ *  M (r4 #2, Risk R1): the seller is a leg market's oracle authority and moves the price against the leg between the buyer's check
+ *      and the landing; a wrong leg-market account; a missing leg commitment; the client check of the leg market's oracle authority.
  *  S (r4 #3, Attacker + Upstream): an in-memory sale tx carries a hidden buyer SPL transfer whose meta does not mark the buyer as a
- *      signer (the message header does, because of Op 7). Want: the client flags it (in memory and as wire bytes).
- *  K (r4 #4, Risk): the valuation helper includes the lazy K-delta PnL since the leg's last refresh: it matches the settled value.
+ *      signer (the message header does, because of Op 7); checked in memory and as wire bytes.
+ *  K (r4 #4, Risk): the valuation helper against the settled value, with the lazy K-delta PnL.
+ * Each row asserts its own outcome in its check(); the claims they back are in the spec (Sale commitment checks, Sale value check,
+ * Client sale check).
  * Env: as custody-e2e.ts + CUSTODY_ABI (4|5) + RELAY_ID.
  */
 import fs from "node:fs";
