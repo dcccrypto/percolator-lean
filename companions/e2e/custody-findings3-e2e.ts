@@ -156,7 +156,7 @@ async function main() {
   }
   {
     const pos = await openPos(alice); await fund(pos, 100_000_000n); const bobTok = await nftDest(pos, bob.publicKey);
-    const keys = ABI >= 4 ? (await custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey })).keys
+    const keys = ABI >= 4 ? (await custody.transferPinnedNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey })).keys
       : legacy.transfer(CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey }).keys;
     const eb = await attempt([new TransactionInstruction({ programId: CP, data: Buffer.from([7]), keys })], [alice, bob]);
     check("T2.bare-op7-refused", customCode(eb) === CERR.badParams, `Op 7 data [7] (no buyer protection at all): ${why(eb)} (want ${CERR.badParams})`);
@@ -211,7 +211,7 @@ async function main() {
       const e = await attempt([custody.transfer(CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, commit: custody.saleCommit(sn, { maxValueDrop: 0n, maxMarkMove: 0n }) })], [alice, bob]);
       const changed = !custody.portfolioSnapshot(pos.pfl, await acct(pos.pfl)).equals(sn.snapshot);
       check("E4.refresh-after-snapshot-fails-safe", (changed ? customCode(e) === CERR.snapshotMismatch : e === null), `a keeper refresh (${why(kr)}) after the snapshot; bytes changed: ${changed}; sale: ${why(e)} (fails safe: nobody loses, re-sign)`);
-      const ok = await attempt([await custody.transferNow(conn, CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey })], [alice, bob]);
+      const ok = await attempt([await custody.transferPinnedNow(conn, CP, h(pos), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey })], [alice, bob]);
       check("E5.re-snapshot-lands", ok === null && (await tokBal(bobTok)) === 1n, `re-snapshot and re-sign: ${why(ok)}`);
     }
   }

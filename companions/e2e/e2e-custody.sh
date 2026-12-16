@@ -30,6 +30,8 @@ mkdir -p $HOME/.config/solana; [ -f $HOME/.config/solana/id.json ] || $AGAVE/sol
 say "[1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE"
 node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
 say "    custody ELF: $(shasum -a 256 $CUSTODY_SO | cut -c1-64) $(wc -c < $CUSTODY_SO) B ($CUSTODY_SO)"
+shasum -a 256 $CUSTODY_SO | sed "s| .*| $(basename $CUSTODY_SO)|" > $OUT/custody-elf.sha256; shasum -a 256 $C/e2e/${TEST:-custody-e2e.ts} 2>/dev/null >> $OUT/custody-elf.sha256 || true
+say "    test file: $(shasum -a 256 $C/e2e/${TEST:-custody-e2e.ts} | cut -c1-64) ${TEST:-custody-e2e.ts}; client: $(shasum -a 256 $C/client/custody.ts | cut -c1-64) client/custody.ts ${CUSTODY_CLIENT:+(suite client override: $CUSTODY_CLIENT)}"
 
 say "[2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :$RPC_PORT"
 ( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio --tpu-quic-port 0 -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json -f 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC > $OUT/surfpool.log 2>&1 ) &

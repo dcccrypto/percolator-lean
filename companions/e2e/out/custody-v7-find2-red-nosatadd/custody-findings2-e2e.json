@@ -1,0 +1,173 @@
+{
+ "abi": 5,
+ "custody": "8Hkb1swvvrhjhQenjFj7XY15e7Jm43mtv6xrWkEgxmfr",
+ "rows": [
+  {
+   "id": "G0.client-flags-other-snapshot",
+   "ok": true,
+   "detail": "checkSaleTransaction: agreed snapshot -> []; a snapshot of the stripped state -> [custody Transfer commits to a different portfolio state than the one the buyer checked]"
+  },
+  {
+   "id": "G1.frontrun-sale-refused-by-snapshot",
+   "ok": true,
+   "detail": "committed Op 7 after the seller withdrew (capital 300000000 -> 1000000): refused 993 (want 993)"
+  },
+  {
+   "id": "G1b.nft-not-moved",
+   "ok": true,
+   "detail": "after the refused sale alice still holds the NFT (1)"
+  },
+  {
+   "id": "G2.snapshot-of-other-state-refused",
+   "ok": true,
+   "detail": "commitment to the same bytes with capital + 1: refused 993 (want 993)"
+  },
+  {
+   "id": "G2b.uncommitted-transfer-refused",
+   "ok": true,
+   "detail": "the bare [7] (no commitment): refused 987 (want 987; v4: the commitment is required, r3 finding 3)"
+  },
+  {
+   "id": "G3.exact-snapshot-lands",
+   "ok": true,
+   "detail": "commitment == the state (capital 300, no legs): landed, bob holds 1"
+  },
+  {
+   "id": "G4.bad-data-length-refused",
+   "ok": true,
+   "detail": "Op 7 data of 5 bytes: refused 987 (want 987)"
+  },
+  {
+   "id": "G5.position-has-a-leg",
+   "ok": true,
+   "detail": "setup: active legs 1, totalIm 20000000, capital 289800000, locked 10000000"
+  },
+  {
+   "id": "G5a.leg-added-after-check-refused",
+   "ok": true,
+   "detail": "buyer checked a flat position, seller opened a leg: refused 993 (want 993)"
+  },
+  {
+   "id": "G5b.leg-grown-after-check-refused",
+   "ok": true,
+   "detail": "seller grew the leg after the check (totalIm 20000020 -> 30000020): refused 993 (want 993)"
+  },
+  {
+   "id": "G5c.verifyPosition-snapshot",
+   "ok": true,
+   "detail": "verifyPosition(own snapshot) -> []; (another state's snapshot) -> [portfolio bytes changed since the snapshot]"
+  },
+  {
+   "id": "G5d.exact-snapshot-with-a-leg-lands",
+   "ok": true,
+   "detail": "commitment == state (capital 289799984, locked 10000015, totalIm 20000030, legs 1): landed"
+  },
+  {
+   "id": "D0.transfer-to-custody-pda-refused",
+   "ok": true,
+   "detail": "Op 7 into a destTok owned by the custody PDA: refused (109)"
+  },
+  {
+   "id": "D0b.collateral-still-withdrawable",
+   "ok": true,
+   "detail": "after the refused Op 7 alice still holds the NFT and withdraws 1 USDC"
+  },
+  {
+   "id": "D1.transfer-to-program-id-owner-refused",
+   "ok": true,
+   "detail": "destTok owned by the custody program id (destOwner cannot sign): refused (swvvrhjhQenjFj7XY15e7Jm43mtv6xrWkEgxmfr failed: missing required signature for instruction)"
+  },
+  {
+   "id": "D2.new-owner-must-sign",
+   "ok": true,
+   "detail": "bob does not sign: refused (swvvrhjhQenjFj7XY15e7Jm43mtv6xrWkEgxmfr failed: missing required signature for instruction)"
+  },
+  {
+   "id": "D3.destOwner-must-be-the-token-owner",
+   "ok": true,
+   "detail": "destOwner = carol (signs) but destTok is bob's: refused 986 (want 986)"
+  },
+  {
+   "id": "D6.open-with-delegate-refused",
+   "ok": true,
+   "detail": "Open with an openerTok that has a delegate: refused 986 (want 986)"
+  },
+  {
+   "id": "D4.dest-with-delegate-refused",
+   "ok": true,
+   "detail": "destTok with a delegate: refused 986 (want 986)"
+  },
+  {
+   "id": "D5.dest-with-close-authority-refused",
+   "ok": true,
+   "detail": "destTok with a close authority: refused 986 (want 986)"
+  },
+  {
+   "id": "D7.normal-sale-lands",
+   "ok": true,
+   "detail": "a clean destTok with its owner signing: landed, bob holds 1"
+  },
+  {
+   "id": "C0.second-cfg-noncanonical-bump-refused",
+   "ok": true,
+   "detail": "InitConfig at bump 254 (canonical 255) with the same pins: refused 991 (want 991)"
+  },
+  {
+   "id": "C1.open-via-lookalike-cfg-refused",
+   "ok": true,
+   "detail": "Open through a program-owned PCCF account that is not the canonical cfg PDA: refused 991 (want 991)"
+  },
+  {
+   "id": "C2.cfg-wrong-magic-refused",
+   "ok": true,
+   "detail": "cfg with a wrong magic: refused 991 (want 991)"
+  },
+  {
+   "id": "C3.cfg-wrong-size-refused",
+   "ok": true,
+   "detail": "cfg of 72 bytes: refused 991 (want 991)"
+  },
+  {
+   "id": "C4.cfg-wrong-owner-refused",
+   "ok": true,
+   "detail": "a system-owned PCCF-looking account as cfg: refused 991 (want 991)"
+  },
+  {
+   "id": "C6.canonical-cfg-wrong-magic-refused",
+   "ok": true,
+   "detail": "the canonical cfg address holding a wrong magic: refused 991 (want 991)"
+  },
+  {
+   "id": "C7.canonical-cfg-wrong-size-refused",
+   "ok": true,
+   "detail": "the canonical cfg address holding 72 bytes: refused 991 (want 991)"
+  },
+  {
+   "id": "C8.canonical-cfg-wrong-owner-refused",
+   "ok": true,
+   "detail": "the canonical cfg address owned by the System program: refused 991 (want 991)"
+  },
+  {
+   "id": "C5.canonical-cfg-opens",
+   "ok": true,
+   "detail": "Open through the canonical cfg BestQBn8…: landed"
+  },
+  {
+   "id": "S1.reown-frozen-account-refused",
+   "ok": true,
+   "detail": "SetAuthority(AccountOwner) on the frozen NFT account: refused (SPL 17) (want 17)"
+  },
+  {
+   "id": "S2.approve-frozen-account-refused",
+   "ok": true,
+   "detail": "Approve(delegate) on the frozen NFT account: refused (SPL 17) (want 17)"
+  },
+  {
+   "id": "S3.close-authority-frozen-account-refused",
+   "ok": true,
+   "detail": "SetAuthority(CloseAccount) on the frozen NFT account: refused (SPL 17) (want 17)"
+  }
+ ],
+ "passed": 33,
+ "failed": 0
+}

@@ -1,0 +1,16 @@
+============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+============================================================================
+fever hidden orphan charge forward earth hope iron unique float cabin scheme
+============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+============================================================================
+solana program close GZgmo9166dzHemdKuBPce9XdYHX3hLofbMD6JpeFvz5S
+============================================================================
+Program Id: EWXfxtQ97p4ZUK9XanV1RNqG6DwDbp7uogn7hueudk6P
+
+Signature: 37zeBwZSV8iizhYu9eRpNT3HgzuWWxoXqc3jKP3aeN7t76tpePvhjY8KSByntSUnq6Wo7cuZFhHNWmBPrfUbALz5
+

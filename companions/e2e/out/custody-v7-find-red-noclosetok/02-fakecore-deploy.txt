@@ -1,0 +1,16 @@
+===============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===============================================================================
+solution walnut ride tip female extra remember bulk miracle valley trash source
+===============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===============================================================================
+solana program close Z9jUXyQvPfbBLAZ58npGcPpv4Jg6K2sVY7YiTUeBgkp
+===============================================================================
+Program Id: 4WwUkeee47N7Vzg5Mgm6ZcFXRxZoqpEmw5CaRpBC7EXU
+
+Signature: r4jz45n6pw8SBrs1GVtUADN6fAMuVCphJwJV254VUHckuNgutjECPYNxWc5qMNSto3L7YHeaDoyVHj1xjte82ov
+

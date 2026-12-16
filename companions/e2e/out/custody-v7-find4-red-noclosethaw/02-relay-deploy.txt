@@ -1,0 +1,16 @@
+========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+========================================================================
+shoulder loan host kid perfect pass pride world seed monster rapid crazy
+========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+========================================================================
+solana program close 8ymreDSX5YH1z66CnNztuBQcPTrDU2LmNBPWV5JPm2SA
+========================================================================
+Program Id: 81o1fNr3Pabwf4UUQa8w4sXeVspeJmZoZnEeXSPDUtsM
+
+Signature: 63fwXHxVYRjfx6SzbAkSWCdfh19EzHR2KkQ6wFaq6JXRf7iz6RNm9zuGcZxbPJt9nhgfK11cg7hZWtmW23ecnvvt
+

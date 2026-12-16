@@ -1,0 +1,16 @@
+========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+========================================================================
+help hollow fatal slide enroll swarm minor turtle deal slab access piece
+========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+========================================================================
+solana program close GALbkDkzfkQqnnoyN1inWiPSnHRACXP1Y2roHoPSjyUq
+========================================================================
+Program Id: DABViUyr7UgpdSP5CBAdu4fAw3wNQ6HYoJtZ7i84mXe5
+
+Signature: 2XqhR2XGmq7mZrTxS9Z9yjNeJvmqnrW62wZmR9YszsAYgJrNF1faNDUJ7jfh2hAs8sM4cgmgNqbojjdXxkSfM1WT
+

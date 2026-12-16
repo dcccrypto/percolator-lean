@@ -1,0 +1,16 @@
+=================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=================================================================================
+clinic monster loop right cable ivory frequent rebel slender capital cattle theme
+=================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=================================================================================
+solana program close FbwoYwugoBWCZd39UsHjhd3h3m3ag2cvEkZBMJXy2a3z
+=================================================================================
+Program Id: 9ZjmaMqFfx7VerabvsdudHhHTYeKbrm3FyMCoGQx1jTY
+
+Signature: qLPyhz1JTE1ahgf3p5o9tSayR2NhwJC8v75XxqGZ3vAnMdgHtDc7vuHMWgy2kBsw7W3AXWSafXGQSzoeEVKHsEq
+

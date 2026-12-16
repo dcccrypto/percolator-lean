@@ -105,19 +105,126 @@ theorem requireMatcherCleared_zero {pfl : AccountView} {s t : SvmState} (h : req
   obtain ⟨⟨⟨h0, h8⟩, h16⟩, h24⟩ := hc
   exact ⟨h0, h8, h16, h24, rfl⟩
 
+/-- **THEOREM (`markWithin_iff`, council lean-custody-r6 #6)**: the v6/v7 mark bound is two-sided: `markWithin now committed bound`
+    holds exactly when the mark moved by at most `bound` UP (`now <= committed + bound`) AND at most `bound` DOWN
+    (`committed <= now + bound`), over `Nat` (no wrap-around). -/
+theorem markWithin_iff (n c b : UInt64) :
+    markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧ c.toNat ≤ n.toNat + b.toNat) := by
+  unfold markWithin
+  split
+  · rename_i hge
+    have hge' : c.toNat ≤ n.toNat := UInt64.le_iff_toNat_le.mp hge
+    simp only [decide_eq_true_eq, UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ hge]
+    omega
+  · rename_i hge
+    have hlt : n.toNat < c.toNat := Nat.lt_of_not_le (fun h' => hge (UInt64.le_iff_toNat_le.mpr h'))
+    have hle : n ≤ c := UInt64.le_iff_toNat_le.mpr (Nat.le_of_lt hlt)
+    simp only [decide_eq_true_eq, UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ hle]
+    omega
+
+/-- **THEOREM (`checkMarkBound_ok`)**: if the Op 7 per-leg mark check succeeds from `s`, then in `s` the market's markPrice is within
+    the `maxMarkMove` word at `acc + 16` of the committed mark at `c + 9` (both directions by `markWithin_iff`), and it wrote nothing. -/
+theorem checkMarkBound_ok {md c acc : Ptr} {s t : SvmState} (h : checkMarkBound md c acc s = .ok () t) :
+    markWithin (s.readU64 (md + Percolator.MktOff.markPrice)) (s.readU64 (c + 9)) (s.readU64 (acc + 16)) = true ∧ t = s := by
+  unfold checkMarkBound at h
+  obtain ⟨a, s1, ha, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp ha
+  obtain ⟨b, s2, hb, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp hb
+  obtain ⟨d, s3, hd, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp hd
+  exact (require_ok_iff ..).mp h
+
+/-- **THEOREM (`checkMarkBound_refuses`)**: a mark outside the bound (either direction) never passes. -/
+theorem checkMarkBound_refuses {md c acc : Ptr} {s : SvmState}
+    (h : markWithin (s.readU64 (md + Percolator.MktOff.markPrice)) (s.readU64 (c + 9)) (s.readU64 (acc + 16)) = false) :
+    ∀ t, checkMarkBound md c acc s ≠ .ok () t := by
+  intro t ht
+  have := (checkMarkBound_ok ht).1
+  rw [h] at this; exact Bool.false_ne_true this
+
+/-- **THEOREM (`checkLegValue_checks`, council lean-custody-r6 #6)**: every successful per-leg value check (`checkLegValue`, the
+    body `checkSaleValue` runs for each ACTIVE leg, using commitment `j = acc[0]`) ran from a state `s` in which: `j < n`, the market
+    account is the leg's own market (key = `leg.market`) and is owned by `percProg`, its status equals the committed status byte,
+    and its markPrice is within `maxMarkMove` (`acc + 16`) of the committed mark, in BOTH directions (`markWithin_iff`). -/
+theorem checkLegValue_checks {lp cbase acc : Ptr} {percProg mkt : AccountView} {n : UInt64} {s t : SvmState}
+    (h : checkLegValue lp percProg mkt cbase acc n s = .ok () t) :
+    s.readU64 (acc + 0) < n ∧
+    readPubkey s (AccountView.keyPtr mkt) = readPubkey s (lp + Percolator.LegOff.market) ∧
+    readPubkey s (AccountView.ownerPtr mkt) = readPubkey s (AccountView.keyPtr percProg) ∧
+    s.readU8 (AccountView.dataPtr mkt + Percolator.MktOff.status) = s.readU8 (cbase + s.readU64 (acc + 0) * XFER_LEG_LEN + 8) ∧
+    markWithin (s.readU64 (AccountView.dataPtr mkt + Percolator.MktOff.markPrice))
+      (s.readU64 (cbase + s.readU64 (acc + 0) * XFER_LEG_LEN + 9)) (s.readU64 (acc + 16)) = true := by
+  unfold checkLegValue at h
+  svm_peel_ext_all h
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> assumption
+
+/-- `isGift` reads the gift-mode fields of the Op 7 data and writes nothing. -/
+theorem isGift_ok {ix : LeanSVM.ByteSlice} {s t : SvmState} {b : Bool} (h : isGift ix s = .ok b t) :
+    b = giftMode ix.len (s.readU64 (ix.ptr + 1)) (s.readU64 (ix.ptr + 9)) (s.readU64 (ix.ptr + 17)) (s.readU64 (ix.ptr + 25))
+        (s.readU64 (ix.ptr + 41)) (s.readU64 (ix.ptr + 49)) ∧ t = s := by
+  unfold isGift at h
+  obtain ⟨a1, s1, h1, h⟩ := (bind_ok_iff ..).mp h; obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp h1
+  obtain ⟨a2, s2, h2, h⟩ := (bind_ok_iff ..).mp h; obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp h2
+  obtain ⟨a3, s3, h3, h⟩ := (bind_ok_iff ..).mp h; obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp h3
+  obtain ⟨a4, s4, h4, h⟩ := (bind_ok_iff ..).mp h; obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp h4
+  obtain ⟨a5, s5, h5, h⟩ := (bind_ok_iff ..).mp h; obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp h5
+  obtain ⟨a6, s6, h6, h⟩ := (bind_ok_iff ..).mp h; obtain ⟨rfl, rfl⟩ := (loadU64_ok_iff ..).mp h6
+  obtain ⟨hb, ht⟩ := (pure_ok_iff ..).mp h
+  exact ⟨hb, ht⟩
+
+/-- **THEOREM (`checkSaleCommit_ok`, council lean-custody-r6 #4)**: every successful sale-commitment check was EITHER a gift
+    (`giftMode`: 57 B data, zero snapshot, `maxValueDrop = maxMarkMove = 2^64-1`; nothing checked, nothing written) OR not a gift
+    and passed the byte-exact snapshot (`checkSaleSnapshot`) and then the per-leg value commitment (`checkSaleValue`, which runs
+    `checkMarkBound` on every active leg's market) from the state the snapshot check left. -/
+theorem checkSaleCommit_ok {pfl percProg ixSysvar : AccountView} {ix : LeanSVM.ByteSlice} {n : UInt64} {s t : SvmState}
+    (h : checkSaleCommit pfl percProg ixSysvar ix n s = .ok () t) :
+    (giftMode ix.len (s.readU64 (ix.ptr + 1)) (s.readU64 (ix.ptr + 9)) (s.readU64 (ix.ptr + 17)) (s.readU64 (ix.ptr + 25))
+        (s.readU64 (ix.ptr + 41)) (s.readU64 (ix.ptr + 49)) = true ∧ t = s) ∨
+    (giftMode ix.len (s.readU64 (ix.ptr + 1)) (s.readU64 (ix.ptr + 9)) (s.readU64 (ix.ptr + 17)) (s.readU64 (ix.ptr + 25))
+        (s.readU64 (ix.ptr + 41)) (s.readU64 (ix.ptr + 49)) = false ∧
+     ∃ (s3 : SvmState) (firstMkt : AccountView), checkSaleSnapshot pfl (ix.ptr + 1) s = .ok () s3 ∧
+      (n > 0 → AccountView.nextCursor ixSysvar s3 = .ok firstMkt s3) ∧
+      checkSaleValue pfl percProg firstMkt ix n s3 = .ok () t) := by
+  unfold checkSaleCommit at h
+  obtain ⟨g, s1, hg, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨hgv, hs1⟩ := isGift_ok hg
+  rw [hs1, hgv] at h
+  cases hgm : giftMode ix.len (s.readU64 (ix.ptr + 1)) (s.readU64 (ix.ptr + 9)) (s.readU64 (ix.ptr + 17)) (s.readU64 (ix.ptr + 25))
+        (s.readU64 (ix.ptr + 41)) (s.readU64 (ix.ptr + 49))
+  · rw [hgm] at h
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨_, s3, hsnap, h⟩ := (bind_ok_iff ..).mp h
+    split at h
+    · rename_i hpos
+      obtain ⟨fm, s3x, hn, h⟩ := (bind_ok_iff ..).mp h
+      have hs3x : s3x = s3 := ((nextCursor_ok_iff _ _ _ _).mp hn).1
+      rw [hs3x] at h hn
+      exact Or.inr ⟨rfl, s3, fm, hsnap, fun _ => hn, h⟩
+    · rename_i hneg
+      obtain ⟨fm, s3x, hpu, h⟩ := (bind_ok_iff ..).mp h
+      obtain ⟨hfm, hs3x⟩ := (pure_ok_iff _ _ _ _).mp hpu
+      rw [hfm, hs3x] at h
+      exact Or.inr ⟨rfl, s3, ixSysvar, hsnap, fun hp => absurd hp hneg, h⟩
+  · rw [hgm] at h
+    simp only [↓reduceIte] at h
+    obtain ⟨hu, ht⟩ := (pure_ok_iff ..).mp h
+    exact Or.inl ⟨rfl, ht⟩
+
 set_option maxHeartbeats 2000000 in
 /-- **THEOREM (`transfer_clears_binding`, council lean-custody-r1 finding 1; ordered for r2 finding 4; v4 for r3 findings 1, 2, 4;
-    v5 for r4 findings 1, 2; v6 for r5: the commitment also carries each leg's mark and `maxMarkMove`, inside `checkSaleValue`)**: every successful Transfer (Op 7) ran, in this order and each from the state the previous one left,
+    v5 for r4 findings 1, 2; v6 for r5: each leg's mark and `maxMarkMove`, inside `checkSaleValue`; v7 for r6: gift mode, `checkSaleCommit`)**: every successful Transfer (Op 7) ran, in this order and each from the state the previous one left,
     (1) the holder gate `checkHolder` on the record `crec` (so `percProg` is `crec.percProg` and `custPda` is
         `PDA["pcus", crec, crec.bump]`, both enforced inside `checkHolder`) and the checks that `pfl` is the record's portfolio,
         `nftMint` the record's mint, `destOwner` signed and is `destTok`'s token owner, the data length is a v5 commitment
         (`xferLenOk`: 57 + 17n, n <= 8), and Op 7 is the last top-level instruction (`requireLastInstruction` on account 10);
     (2) (v5) `requireTopLevelSelf`: the running top-level instruction is this program with exactly this instruction's data,
         i.e. Op 7 was not CPI'd by a wrapper;
-    (3) the deadline check and the byte-exact sale commitment (`checkSaleSnapshot`: sha256 of the portfolio key and its 976 bytes
-        equals the committed snapshot);
-    (4) (v5) the value commitment `checkSaleValue` over `n = (len - 57) / 17` leg commitments, starting at account `firstMkt`
-        (account 11, the one after the Instructions sysvar, whenever n > 0);
+    (3) the deadline check, then (4) the sale commitment `checkSaleCommit` over `n = (len - 57) / 17` leg commitments, which by
+        `checkSaleCommit_ok` is EITHER a gift (v7: zero snapshot and both bounds 2^64-1, the receiver accepts any state) OR the
+        byte-exact snapshot (`checkSaleSnapshot`: sha256 of the portfolio key and its 976 bytes equals the committed snapshot)
+        followed by the value commitment `checkSaleValue` from account 11 (the one after the Instructions sysvar, when n > 0),
+        whose per-leg mark check is two-sided (`checkMarkBound_ok`, `markWithin_iff`);
     (5) Core Op 22 CLEAR (`cpiClearMatcher`, no ctx account) on the record's own portfolio `pfl`, signed by `custPda` with the
         record's bump, and its EFFECT read back: in the state the CPI left, the portfolio's 32-byte `matcherCtx` is zero;
     (6) the thaw of the holder's NFT account; (7) the NFT move (`tokenTransferChecked`, holder signing) to `destTok`;
@@ -129,8 +236,8 @@ set_option maxHeartbeats 2000000 in
     sysvar contents (written by the runtime). -/
 theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTransfer input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧
-    ∃ (holder holderTok percProg custPda pfl nftMint destTok tokProg destOwner ixSysvar firstMkt : Ptr)
-      (s1 s1' s2 s3 s3' s4 s5 s6 s7 : SvmState),
+    ∃ (holder holderTok percProg custPda pfl nftMint destTok tokProg destOwner ixSysvar : Ptr)
+      (s1 s1' s2 s3' s4 s5 s6 s7 : SvmState),
       AccountView.nextCursor r.2.1 s = .ok holder s ∧ AccountView.nextCursor holder s = .ok holderTok s ∧
       AccountView.nextCursor holderTok s = .ok percProg s ∧ AccountView.nextCursor percProg s = .ok custPda s ∧
       AccountView.nextCursor custPda s = .ok pfl s ∧ AccountView.nextCursor pfl s = .ok nftMint s ∧
@@ -145,9 +252,7 @@ theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTran
       requireLastInstruction ixSysvar s1 = .ok () s1 ∧
       requireTopLevelSelf ixSysvar r.2.2.2 r.2.2.1 s1 = .ok () s1' ∧
       requireBeforeDeadline r.2.2.1 s1' = .ok () s2 ∧
-      checkSaleSnapshot pfl (r.2.2.1.ptr + 1) s2 = .ok () s3 ∧
-      ((r.2.2.1.len - XFER_BASE_LEN) / XFER_LEG_LEN > 0 → AccountView.nextCursor ixSysvar s3 = .ok firstMkt s3) ∧
-      checkSaleValue pfl percProg firstMkt r.2.2.1 ((r.2.2.1.len - XFER_BASE_LEN) / XFER_LEG_LEN) s3 = .ok () s3' ∧
+      checkSaleCommit pfl percProg ixSysvar r.2.2.1 ((r.2.2.1.len - XFER_BASE_LEN) / XFER_LEG_LEN) s2 = .ok () s3' ∧
       cpiClearMatcher percProg pfl custPda (AccountView.keyPtr r.2.1) (s3'.readU8 (AccountView.dataPtr r.2.1 + RecOff.bump)) s3' = .ok () s4 ∧
       s4.readU64 (AccountView.dataPtr pfl + Percolator.PflOff.matcherCtx) = 0 ∧
       s4.readU64 (AccountView.dataPtr pfl + (Percolator.PflOff.matcherCtx + 8)) = 0 ∧
@@ -166,41 +271,19 @@ theorem transfer_clears_binding : ∀ (input : Ptr) (s t : SvmState), handleTran
   rename_i n1 n2 n3 n4 n5 n6 kp km kt w1 hfresh hsig hown hlen w0 hlast
   obtain ⟨_, s1', htop, h⟩ := (bind_ok_iff ..).mp h
   obtain ⟨_, s2, hdl, h⟩ := (bind_ok_iff ..).mp h
-  obtain ⟨_, s3, hsnap, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨_, s3', hcom, h⟩ := (bind_ok_iff ..).mp h
   cases w0
-  split at h
-  · obtain ⟨fm, s3x, hn, h⟩ := (bind_ok_iff ..).mp h
-    have hs3x : s3x = s3 := ((nextCursor_ok_iff _ _ _ _).mp hn).1
-    rw [hs3x] at h hn
-    obtain ⟨_, s3', hval, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨bump, s3'', hb, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨hbv, hs3⟩ := (loadU8_ok_iff _ _ _ _ _).mp hb
-    rw [hs3, hbv] at h
-    obtain ⟨_, s4, hclr, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨_, s4', hmc, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨z0, z8, z16, z24, hs4⟩ := requireMatcherCleared_zero hmc
-    rw [hs4] at h
-    obtain ⟨_, s5, hthaw, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨_, s6, hxfer, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨_, s7, hfr, h⟩ := (bind_ok_iff ..).mp h
-    exact ⟨rr, hp, holder, c1, c2, c3, c4, c5, c6, c7, c8, c9, fm, s1, s1', s2, s3, s3', s4, s5, s6, s7, r0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9,
-      hch, kp, km, hsig, hown, hlen, hlast, htop, hdl, hsnap, (fun _ => hn), hval, hclr, z0, z8, z16, z24, hthaw, hxfer, hfr, h⟩
-  · rename_i hneg
-    obtain ⟨fm, s3x, hpu, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨hfm, hs3x⟩ := (pure_ok_iff _ _ _ _).mp hpu
-    rw [hfm, hs3x] at h
-    obtain ⟨_, s3', hval, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨bump, s3'', hb, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨hbv, hs3⟩ := (loadU8_ok_iff _ _ _ _ _).mp hb
-    rw [hs3, hbv] at h
-    obtain ⟨_, s4, hclr, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨_, s4', hmc, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨z0, z8, z16, z24, hs4⟩ := requireMatcherCleared_zero hmc
-    rw [hs4] at h
-    obtain ⟨_, s5, hthaw, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨_, s6, hxfer, h⟩ := (bind_ok_iff ..).mp h
-    obtain ⟨_, s7, hfr, h⟩ := (bind_ok_iff ..).mp h
-    exact ⟨rr, hp, holder, c1, c2, c3, c4, c5, c6, c7, c8, c9, c9, s1, s1', s2, s3, s3', s4, s5, s6, s7, r0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9,
-      hch, kp, km, hsig, hown, hlen, hlast, htop, hdl, hsnap, (fun hpos => absurd hpos hneg), hval, hclr, z0, z8, z16, z24, hthaw, hxfer, hfr, h⟩
+  obtain ⟨bump, s3'', hb, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨hbv, hs3⟩ := (loadU8_ok_iff _ _ _ _ _).mp hb
+  rw [hs3, hbv] at h
+  obtain ⟨_, s4, hclr, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨_, s4', hmc, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨z0, z8, z16, z24, hs4⟩ := requireMatcherCleared_zero hmc
+  rw [hs4] at h
+  obtain ⟨_, s5, hthaw, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨_, s6, hxfer, h⟩ := (bind_ok_iff ..).mp h
+  obtain ⟨_, s7, hfr, h⟩ := (bind_ok_iff ..).mp h
+  exact ⟨rr, hp, holder, c1, c2, c3, c4, c5, c6, c7, c8, c9, s1, s1', s2, s3', s4, s5, s6, s7, r0, hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8, hc9,
+    hch, kp, km, hsig, hown, hlen, hlast, htop, hdl, hcom, hclr, z0, z8, z16, z24, hthaw, hxfer, hfr, h⟩
 
 end Companions.PositionCustody.Verify

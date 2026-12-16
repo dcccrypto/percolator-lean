@@ -89,7 +89,7 @@ async function main() {
   /** the sale Op 7: committed to `commit` (the buyer's snapshot), or to the bytes as they are now */
   const sale = async (pos: Pos, buyer: Keypair, dest: PublicKey, commit?: custody.SaleCommit) => commit
     ? custody.transfer(CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: dest, destOwner: buyer.publicKey, commit })
-    : custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: dest, destOwner: buyer.publicKey });
+    : custody.transferPinnedNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: dest, destOwner: buyer.publicKey });
   const mk = async (capital: bigint) => { const p = await openPos(alice); if (p.err) throw new Error(`open failed: ${errText(p.err)}`); await fund(p, capital); return p; };
 
   // ================= G (A5): the OTC sale front-run (v4: byte-exact sale commitment)
@@ -162,7 +162,7 @@ async function main() {
   {
     const pos = await mk(50_000_000n);
     const lockTok = await destAcct(pos.nft, pos.pda);   // token account owned by the custody PDA itself
-    const e = await attempt([await custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: lockTok, destOwner: pos.pda, destOwnerSigns: false })], [alice]);
+    const e = await attempt([await custody.transferPinnedNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: lockTok, destOwner: pos.pda, destOwnerSigns: false })], [alice]);
     check("D0.transfer-to-custody-pda-refused", e !== null, e ? `Op 7 into a destTok owned by the custody PDA: refused (${customCode(e) ?? errText(e).slice(0, 90)})`
       : `LANDED: the NFT is held by an account custPda owns; ${(await state(pos.rec)).capital} USDC units are locked behind a holder nobody can sign for`);
     const holds = (await tokBal(pos.tok).catch(() => 0n)) === 1n;
@@ -171,17 +171,17 @@ async function main() {
   {   // (a fresh position per row: on the reviewed ELF a landed Op 7 above would otherwise hide the later rows)
     const pos = await mk(50_000_000n);
     const progTok = await destAcct(pos.nft, CP);
-    const e2 = await attempt([await custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: progTok, destOwner: CP, destOwnerSigns: false })], [alice]);
+    const e2 = await attempt([await custody.transferPinnedNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: progTok, destOwner: CP, destOwnerSigns: false })], [alice]);
     check("D1.transfer-to-program-id-owner-refused", e2 !== null && (ABI < 3 || errText(e2).includes(MISSING_SIG)), e2 ? `destTok owned by the custody program id (destOwner cannot sign): refused (${errText(e2).slice(-90)})` : "LANDED (a program id can never sign)");
   }
   {
     const pos = await mk(50_000_000n); const bobTok = await destAcct(pos.nft, bob.publicKey);
-    const e3 = await attempt([await custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, destOwnerSigns: false })], [alice]);
+    const e3 = await attempt([await custody.transferPinnedNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: bob.publicKey, destOwnerSigns: false })], [alice]);
     check("D2.new-owner-must-sign", e3 !== null && errText(e3).includes(MISSING_SIG), e3 ? `bob does not sign: refused (${errText(e3).slice(-90)})` : "LANDED without the new holder's signature (gift/lock to a key that may not exist)");
   }
   {
     const pos = await mk(50_000_000n); const bobTok = await destAcct(pos.nft, bob.publicKey);
-    const e4 = await attempt([await custody.transferNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: carol.publicKey })], [alice, carol]);
+    const e4 = await attempt([await custody.transferPinnedNow(conn, CP, H(pos, alice.publicKey, pos.tok), { portfolio: pos.pfl, nftMint: pos.nft, destTok: bobTok, destOwner: carol.publicKey })], [alice, carol]);
     check("D3.destOwner-must-be-the-token-owner", customCode(e4) === CERR.badTokenAcct, `destOwner = carol (signs) but destTok is bob's: ${e4 ? `refused ${customCode(e4)}` : "LANDED"} (want ${CERR.badTokenAcct})`);
   }
   {

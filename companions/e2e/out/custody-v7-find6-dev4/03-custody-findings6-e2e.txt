@@ -1,0 +1,43 @@
+custody findings6 e2e: core 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 custody 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL client ../client/custody.js
+ok   G1.gift-lands-after-outsider-deposit: transferNow (client gift = true), then an outsider deposits 1 unit (portfolio bytes changed true): LANDED
+ok   G1b.gift-of-leg-position-lands-after-outsider-refresh: transferNow on a 1-leg position, then an outsider refreshes the leg (bytes changed true): LANDED
+ok   G2.priced-sale-after-outsider-deposit-refused-993: priced sale (real snapshot, bounds 0), outsider deposits 1 unit first: refused 993 (want 993: the restated residual, nobody loses, re-sign)
+ok   G3a.zero-snapshot-maxMarkMove-0-is-not-a-gift: zero snapshot, maxValueDrop 2^64-1, maxMarkMove 0: refused 993 (want 993)
+ok   G3b.zero-snapshot-maxValueDrop-0-is-not-a-gift: zero snapshot, maxValueDrop 0, maxMarkMove 2^64-1: refused 993 (want 993)
+ok   G4.real-snapshot-with-unbounded-value-is-not-a-gift: real snapshot, both bounds 2^64-1, outsider deposit in between: refused 993 (want 993: only the zero snapshot waives the bytes)
+ok   G5.zero-snapshot-with-leg-commitments-is-not-a-gift: zero snapshot, both bounds 2^64-1, one leg commitment (74 B): refused 993 (want 993: a gift is exactly 57 B)
+ok   G6.gift-deadline-still-994: gift with deadline = slot - 1: refused 994 (want 994)
+ok   G7.gift-not-last-still-995: [gift Op 7, transfer]: refused 995 (want 995)
+ok   G8.client-flags-gift-passed-off-as-sale: buyer priced a real snapshot; seller sends a gift-mode Op 7: client -> [custody Transfer commits to a different portfolio state than the one the buyer checked; maxValueDrop 18446744073709551615 > agreed 0; maxMarkMove 18446744073709551615 > agreed 0]
+ok   Ku1.mark-up-1001-refused-997: seller moves the mark 100000000 -> 100001001 (+1001; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: refused 997 (want 997)
+ok   Ku2.mark-up-1000-lands: seller moves the mark 100000000 -> 100001000 (+1000; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: LANDED
+ok   Kd1.mark-down-1001-refused-997: seller moves the mark 100000000 -> 99998999 (-1001; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: refused 997 (want 997)
+ok   Kd2.mark-down-1000-lands: seller moves the mark 100000000 -> 99999000 (-1000; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: LANDED
+ok   L1.lazy-gain-lands-with-maxValueDrop-0: short leg, mark -1000 (step LANDED): leg K 4611686018427387904 -> 4611686018437387904 (rose = a gain); maxValueDrop 0: LANDED
+ok   O1.leg-cost-beyond-u64-refused-997: committed K = 2^64-1 on one leg (rawBasis 20000000000, K now 4611686018427387904): leg cost 27670116110564327422 > 2^64-1 true; maxValueDrop 0: refused 997 (want 997)
+ok   O2.leg-cost-beyond-u64-with-unbounded-maxValueDrop-lands: same commitment, maxValueDrop 2^64-1 (the buyer accepted any drop): LANDED
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x7a: 6 log messages:
+Program 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL invoke [1]
+Program 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 invoke [2]
+Program 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 consumed 4479 of 197572 compute units
+Program 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 failed: custom program error: 0x7a
+Program 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL consumed 6907 of 200000 compute units
+Program 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL failed: custom program error: 0x7a. 
+Logs: 
+[
+  "Program 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL invoke [1]",
+  "Program 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 invoke [2]",
+  "Program 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 consumed 4479 of 197572 compute units",
+  "Program 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 failed: custom program error: 0x7a",
+  "Program 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL consumed 6907 of 200000 compute units",
+  "Program 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL failed: custom program error: 0x7a"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL invoke [1]
+Program 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 invoke [2]
+Program 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 consumed 4479 of 197572 compute units
+Program 3uZxxPR857NTxS5E7qLM4bMx1AzVuSGk3ozmuzgigHv1 failed: custom program error: 0x7a
+Program 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL consumed 6907 of 200000 compute units
+Program 9NrfSx2TRHWuo4S3WcZMGwuJ4qYaT4QbXBSeSyShkYL failed: custom program error: 0x7a
+
+CUSTODY FINDINGS6 E2E: 17 ok / 1 failed (fatal)

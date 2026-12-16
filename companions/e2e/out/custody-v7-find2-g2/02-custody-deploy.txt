@@ -1,0 +1,16 @@
+============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+============================================================================
+license fossil method hire guide client license grant ugly worry cliff brass
+============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+============================================================================
+solana program close GanDj77C3bPJPHX7mKc9rP7GJ99ntPHdamFthsQSx14F
+============================================================================
+Program Id: 5Ag11NEajjD7Hayh3Mekhg2NrxNLSJKEnnomg8Q7B5Ug
+
+Signature: 2Jhub9i7czLn7u6Kc6rLzWSkCGjPNu59mDrHYAyn4MwyCYf9UUkpUFSFNqDJ3TC3jaNxQbfQZqbp5B6e92YV5hVP
+

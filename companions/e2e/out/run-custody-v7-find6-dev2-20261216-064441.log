@@ -1,0 +1,76 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[06:44:41 +0s] [0] clean state (/Users/khubair/leanmig/companions/e2e/out/custody-v7-find6-dev2, /Users/khubair/leanmig/keys/custody-local-v7-find6-dev2)
+[06:44:42 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[06:44:42 +1s]     custody ELF: 071321fc8aab253e87bd4e1823599f3534dccbcd34cd28cfcc5573460eb43fb2    52528 B (/Users/khubair/leanmig/companions/build/position_custody.so)
+[06:44:42 +1s]     test file: 8a4c6f9194c0cc44dfbd39eb0114b99c78a0f549f82f92005d4abea9b4c32b17 custody-findings6-e2e.ts; client: 3c75db723b724fd0a2d74d1ed5f1e5f19ff7261172078e1d6f65cef7958760ab client/custody.ts (suite client override: ../client/custody.js)
+[06:44:42 +1s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :19870
+[06:44:43 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[06:45:18 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/companions/e2e/out/custody-v7-find6-dev2/manifest.json
+[06:45:18 +37s] [3b] Toly's price driver (_r9-liq9-drive.ts, unmodified): keeps the mock Pyth feeds fresh so the OracleAmm quotes (own R9_SCRATCH, killed by pid only)
+[06:45:24 +43s] [4] deploy OUR PositionCustody companion next to it
+[06:45:26 +45s]     custody program 7H6WRe3dyiPgyKjQg9u6Tvogt9zKgAuGExREWkutLv4C: 
+[06:45:26 +45s] [5] custody-findings6-e2e.ts (custody e2e)
+custody findings6 e2e: core F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP custody 7H6WRe3dyiPgyKjQg9u6Tvogt9zKgAuGExREWkutLv4C client ../client/custody.js
+ok   G1.gift-lands-after-outsider-deposit: transferNow (client gift = true), then an outsider deposits 1 unit (portfolio bytes changed true): LANDED
+ok   G1b.gift-of-leg-position-lands-after-outsider-refresh: transferNow on a 1-leg position, then an outsider refreshes the leg (bytes changed true): LANDED
+ok   G2.priced-sale-after-outsider-deposit-refused-993: priced sale (real snapshot, bounds 0), outsider deposits 1 unit first: refused 993 (want 993: the restated residual, nobody loses, re-sign)
+ok   G3a.zero-snapshot-maxMarkMove-0-is-not-a-gift: zero snapshot, maxValueDrop 2^64-1, maxMarkMove 0: refused 993 (want 993)
+ok   G3b.zero-snapshot-maxValueDrop-0-is-not-a-gift: zero snapshot, maxValueDrop 0, maxMarkMove 2^64-1: refused 993 (want 993)
+ok   G4.real-snapshot-with-unbounded-value-is-not-a-gift: real snapshot, both bounds 2^64-1, outsider deposit in between: refused 993 (want 993: only the zero snapshot waives the bytes)
+ok   G5.zero-snapshot-with-leg-commitments-is-not-a-gift: zero snapshot, both bounds 2^64-1, one leg commitment (74 B): refused 993 (want 993: a gift is exactly 57 B)
+ok   G6.gift-deadline-still-994: gift with deadline = slot - 1: refused 994 (want 994)
+ok   G7.gift-not-last-still-995: [gift Op 7, transfer]: refused 995 (want 995)
+ok   G8.client-flags-gift-passed-off-as-sale: buyer priced a real snapshot; seller sends a gift-mode Op 7: client -> [custody Transfer commits to a different portfolio state than the one the buyer checked; maxValueDrop 18446744073709551615 > agreed 0; maxMarkMove 18446744073709551615 > agreed 0]
+ok   Ku1.mark-up-1001-refused-997: seller moves the mark 100000000 -> 100001001 (+1001; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: refused 997 (want 997)
+ok   Ku2.mark-up-1000-lands: seller moves the mark 100000000 -> 100001000 (+1000; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: LANDED
+ok   Kd1.mark-down-1001-refused-997: seller moves the mark 100000000 -> 99998999 (-1001; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: refused 997 (want 997)
+ok   Kd2.mark-down-1000-lands: seller moves the mark 100000000 -> 99999000 (-1000; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: LANDED
+FAIL L1.lazy-gain-lands-with-maxValueDrop-0: short leg, mark -1000 (step LANDED): kShort 4611686018427387904 -> 4611686018417387904 (a gain); maxValueDrop 0: LANDED
+FATAL Simulation failed. 
+Message: Transaction simulation failed: Error processing Instruction 2: custom program error: 0x1: 12 log messages:
+Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP invoke [1]
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP consumed 1090 of 402850 compute units
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP success
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP invoke [1]
+Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+Program log: Error: insufficient funds
+Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 193 of 400102 compute units
+Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: custom program error: 0x1
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP consumed 1851 of 401760 compute units
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP failed: custom program error: 0x1. 
+Logs: 
+[
+  "Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP invoke [1]",
+  "Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP consumed 1090 of 402850 compute units",
+  "Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP success",
+  "Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP invoke [1]",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]",
+  "Program log: Error: insufficient funds",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 193 of 400102 compute units",
+  "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: custom program error: 0x1",
+  "Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP consumed 1851 of 401760 compute units",
+  "Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP failed: custom program error: 0x1"
+]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details. Program 11111111111111111111111111111111 invoke [1]
+Program 11111111111111111111111111111111 success
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP invoke [1]
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP consumed 1090 of 402850 compute units
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP success
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP invoke [1]
+Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]
+Program log: Error: insufficient funds
+Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 193 of 400102 compute units
+Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: custom program error: 0x1
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP consumed 1851 of 401760 compute units
+Program F8DiESTbxXrDygJt95zUzZpZXmjxxQPGZmcNN3gLorDP failed: custom program error: 0x1
+
+CUSTODY FINDINGS6 E2E: 14 ok / 2 failed (fatal)
+[06:45:51 +70s] CUSTODY E2E (v7-find6-dev2): RED in 70s; evidence /Users/khubair/leanmig/companions/e2e/out/custody-v7-find6-dev2; log /Users/khubair/leanmig/companions/e2e/out/run-custody-v7-find6-dev2-20261216-064441.log

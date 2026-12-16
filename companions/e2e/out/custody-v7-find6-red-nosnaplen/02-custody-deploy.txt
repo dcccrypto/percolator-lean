@@ -1,0 +1,16 @@
+======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+======================================================================
+maple use error seat palm leopard delay echo reopen tiger happy family
+======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+======================================================================
+solana program close Eep4ZULi7YPgRPsnuqBhzD8dTuxo2NtVgBTi4pwar964
+======================================================================
+Program Id: 9om1yvzQM4bWd87aZhKJDu6xpumMgDECWJmDA5sPHRqa
+
+Signature: 5jGZkDwSiNdRTeLDRcyK1vjL9x8TzV3whbQ4ShRPJuxgHpP9Veg7NaywDYrD71rmWWrdWD1fbBmUFjCjyKyUynHa
+

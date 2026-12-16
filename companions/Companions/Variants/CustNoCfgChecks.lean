@@ -39,13 +39,22 @@
                `(kSide, status)` per active leg, the leg markets as trailing accounts, and a buyer-chosen `maxValueDrop`.
                v6 (council lean-custody-r5): the commitment also carries each leg's markPrice and a buyer-chosen `maxMarkMove`:
                a leg market whose mark is further than that from the committed one is refused (997) even when K did not move.
+               v7 (council lean-custody-r6; same wire format): GIFT MODE (`giftMode`: 57 B, zero snapshot, both bounds 2^64-1)
+               skips the snapshot and value checks, so a gift or a move to one's own key cannot be failed by anyone else's write;
+               an overflowing K-drop cost saturates and is refused 997 (not a generic error).
 
-  Liveness cost (disclosed, v4-v5): the commitment is exact, so ANY write to the portfolio between the snapshot and the landing
-  (a permissionless keeper refresh, a deposit by anyone, a liquidation, a funding/mark step that moves a leg's K by more than
-  `maxValueDrop`, a mark price further than `maxMarkMove` from the committed one, a market status change) makes the sale
-  fail (993 / 997). Nobody loses money: the NFT does not move, and the
-  parties re-snapshot and re-sign. On a busy market the buyer picks a `maxValueDrop` that covers normal K movement over the sale
-  window. A programmatic escrow cannot CPI Op 7 (v5): sales are one co-signed transaction (payment + Op 7 last).
+  What "always" means (v7, council lean-custody-r6 #4):
+  - EXIT always: Withdraw / Trade / Close need only the holder's signature (+ Core's own checks); no snapshot or status gate.
+  - A GIFT or a move to one's own other key always lands when the holder and the receiver both sign it before its deadline, as the
+    last top-level instruction: gift mode reads no portfolio byte and no market, so no third party can fail it.
+  - A PRICED SALE is NOT guaranteed to land (disclosed liveness cost): the commitment is exact, so ANY write to the portfolio between
+    the snapshot and the landing (a permissionless keeper refresh, a deposit by anyone, a liquidation), a K move costing more than
+    `maxValueDrop`, a mark further than `maxMarkMove` from the committed one, or a market status change fails it (993 / 997).
+    Core Refresh (Op 10) and Deposit (Op 6) are permissionless, so a griefer who watches the mempool can fail every attempt for
+    one transaction fee each (~5000 lamports per failed attempt; ~1.1 SOL/day to hit every slot). Nobody loses money: the NFT and the
+    payment do not move; the parties re-snapshot and re-sign, or the seller exits. Committing value instead of bytes for the
+    fields those ops touch was rejected: it re-opens the field-list bypasses v4 closed (council lean-custody-r3 veto class).
+  A programmatic escrow cannot CPI Op 7 (v5): sales are one co-signed transaction (payment + Op 7 last).
 
   v2 (council lean-custody-r1): the NFT token account is always FROZEN (freeze authority = custPda, only this program
   signs for it), so a plain SPL Transfer / Burn / Approve / SetAuthority on it is refused by the SPL Token program.
@@ -121,7 +130,8 @@ namespace CErr
                                     --       (v5) not invoked directly at the top level (a wrapper program CPIs it)
   def legMarketMismatch : UInt64 := 996 -- Op 7 (v5): a leg-market account is not the leg's Core market (key, owner, size, magic)
   def valueDrift    : UInt64 := 997 -- Op 7 (v5): a leg market's status changed, or the K-moves since the commitment cost the
-                                    --       position more than the committed `maxValueDrop`
+                                    --       position more than the committed `maxValueDrop` (v7: incl. a cost beyond u64, saturated);
+                                    --       (v6) a leg's mark moved more than `maxMarkMove` either way
 end CErr
 
 /-! ### `CustodyCfg` (80 B, v2): the singleton pin of Core and the Dex. -/
@@ -1039,11 +1049,45 @@ def loadU16b (d : Ptr) (k : UInt64) : SolanaM UInt64 := do
   SolanaM.require (rc2 == 0) Err.invalidAccountData
   SolanaM.require (← pubkeyEq buf (buf + 32)) CErr.notLastIx
 
+/-- v7 (council lean-custody-r6 #6): the mark bound as a pure predicate: `|markNow - markC| <= bound`, in EITHER direction
+    (`markWithin_iff` in PositionCustodyVerify states it over `Nat`). -/
+def markWithin (markNow markC bound : UInt64) : Bool :=
+  (if markNow >= markC then markNow - markC else markC - markNow) <= bound
+
+/-- v6/v7: refuse (997) unless the market's markPrice (`md + MktOff.markPrice`) is within the bound at `acc + 16` (the Op 7
+    `maxMarkMove`) of the committed mark at `c + 9`. Reads only; `checkMarkBound_ok` / `checkMarkBound_refuses` (Verify). -/
+@[noinline] def checkMarkBound (md c acc : Ptr) : SolanaM Unit := do
+  let markNow ← loadU64 md MktOff.markPrice
+  let markC ← loadU64 c 9
+  SolanaM.require (markWithin markNow markC (← loadU64 acc 16)) CErr.valueDrift
+
+/-- `2^64 - 1`: "unbounded" for `maxValueDrop` / `maxMarkMove`, and the saturation value of the K-drop sum (v7). -/
+def U64_MAX : UInt64 := 0xFFFFFFFFFFFFFFFF
+
+/-- v7 (council lean-custody-r6 #5): saturating add (`U64_MAX` instead of wrapping or failing). -/
+def satAdd64 (a b : UInt64) : UInt64 := if a > U64_MAX - b then U64_MAX else a + b
+
+/-- v7: high 64 bits of the 128-bit product `a * b` (the limb split of LeanSVM `mulDiv128Slow`). `mulDiv64Ceil a b d` cannot
+    overflow when `mulHi64 a b < d - 1` (then `a * b < (d - 1) * 2^64`, so the ceiling quotient is < 2^64 - 1). If this word were
+    ever wrong the check still fails closed: too small -> `mulDiv64Ceil` refuses with its overflow error, too large -> the loss
+    saturates to `U64_MAX` and the sale is refused 997 unless `maxValueDrop = U64_MAX`. -/
+def mulHi64 (a b : UInt64) : UInt64 :=
+  let m : UInt64 := 0xFFFFFFFF
+  let p0 := (a &&& m) * (b &&& m)
+  let p1 := (a &&& m) * (b >>> 32)
+  let p2 := (a >>> 32) * (b &&& m)
+  let p3 := (a >>> 32) * (b >>> 32)
+  let mid := (p0 >>> 32) + (p1 &&& m) + (p2 &&& m)
+  p3 + (p1 >>> 32) + (p2 >>> 32) + (mid >>> 32)
+
 /-- v5: one active leg's value check. `mkt` must be the leg's own Core market (key == `leg.market`, owned by `percProg`, 464 B,
     magic) (996); its status must equal the committed status byte, and if the leg-side K index fell below the committed one,
     the cost to the position `ceil(rawBasis * (kCommitted - kNow) / (POS_SCALE * K_SCALE))` (Core's own settle-loss formula,
     `Kernels.settleAndRefreshLeg`) is added to the running total at `acc + 8`. `acc + 0` counts the commitments used. v6: the
-    market's markPrice must also be within `maxMarkMove` (`acc + 16`) of the leg's committed mark (997), whichever way it moved. -/
+    market's markPrice must also be within `maxMarkMove` (`acc + 16`) of the leg's committed mark (997), whichever way it moved
+    (`checkMarkBound`). v7 (council lean-custody-r6 #5): a leg loss that does not fit in a u64 counts as `U64_MAX` and the running
+    total saturates at `U64_MAX` (`satAdd64`), so an overflowing K-drop sum is refused 997 like any other excess (it lands only when
+    the buyer set `maxValueDrop = U64_MAX`, i.e. accepted any drop), never with a generic arithmetic error. -/
 @[noinline] def checkLegValue (lp : Ptr) (percProg mkt : AccountView) (cbase acc : Ptr) (nLegs : UInt64) : SolanaM Unit := do
   let j ← loadU64 acc 0
   SolanaM.require (j < nLegs) CErr.badParams
@@ -1055,16 +1099,15 @@ def loadU16b (d : Ptr) (k : UInt64) : SolanaM UInt64 := do
   SolanaM.require ((← loadU32 md MktOff.magic) == MAGIC_MARKET) CErr.legMarketMismatch
   let c := cbase + j * XFER_LEG_LEN
   SolanaM.require ((← loadU8 md MktOff.status) == (← loadU8 c 8)) CErr.valueDrift
-  let markNow ← loadU64 md MktOff.markPrice
-  let markC ← loadU64 c 9
-  let markMove := if markNow >= markC then markNow - markC else markC - markNow
-  SolanaM.require (markMove <= (← loadU64 acc 16)) CErr.valueDrift
+  checkMarkBound md c acc
   let side ← loadU8 lp LegOff.side
   let kNow ← loadU64 md (if side == SIDE_LONG then MktOff.kLong else MktOff.kShort)
   let kc ← loadU64 c 0
   if kNow < kc then
-    let l ← mulDiv64Ceil (← loadU64 lp LegOff.rawBasis) (kc - kNow) (POS_SCALE * K_SCALE)
-    storeU64 acc 8 (← checkedAdd64 (← loadU64 acc 8) l)
+    let rb ← loadU64 lp LegOff.rawBasis
+    -- v7 (council lean-custody-r6 #5): saturate instead of failing with a generic overflow error
+    let l ← if mulHi64 rb (kc - kNow) < POS_SCALE * K_SCALE - 1 then mulDiv64Ceil rb (kc - kNow) (POS_SCALE * K_SCALE) else pure U64_MAX
+    storeU64 acc 8 (satAdd64 (← loadU64 acc 8) l)
   storeU64 acc 0 (j + 1)
 
 /-- v5: walk the 8 leg slots in order; each ACTIVE leg uses the next commitment and the next market account. -/
@@ -1108,6 +1151,30 @@ decreasing_by
   SolanaM.require ((← loadU64 acc 0) == nLegs) CErr.badParams
   SolanaM.require ((← loadU64 acc 8) <= (← loadU64 ix.ptr 41)) CErr.valueDrift
 
+/-- v7 (council lean-custody-r6 #4): GIFT MODE. Op 7 data of exactly 57 bytes (no leg commitments) whose snapshot is 32 zero
+    bytes and whose `maxValueDrop` and `maxMarkMove` are both `U64_MAX`: the receiver (destOwner, who signs) accepts the position
+    in whatever state it is. Used for a gift or a move to one's own other key. A real sha256 is never all-zero, so a priced sale
+    cannot be read as a gift. -/
+def giftMode (len s0 s1 s2 s3 maxDrop maxMark : UInt64) : Bool :=
+  len == XFER_BASE_LEN && s0 == 0 && s1 == 0 && s2 == 0 && s3 == 0 && maxDrop == U64_MAX && maxMark == U64_MAX
+
+/-- v7: read the gift-mode fields of the Op 7 data (byte loads at fixed offsets < 57; `xferLenOk` already holds). -/
+@[noinline] def isGift (ix : LeanSVM.ByteSlice) : SolanaM Bool := do
+  return giftMode ix.len (← loadU64 ix.ptr 1) (← loadU64 ix.ptr 9) (← loadU64 ix.ptr 17) (← loadU64 ix.ptr 25)
+    (← loadU64 ix.ptr 41) (← loadU64 ix.ptr 49)
+
+/-- v4-v7: the sale commitment. A gift (`giftMode`) checks nothing more: no portfolio byte or market can fail it, so a
+    permissionless Core write (refresh, deposit, StartWindDown, liquidation) between signing and landing cannot stop a gift or a
+    move to one's own key (council lean-custody-r6 #4). Anything else is a priced sale: the byte-exact snapshot (993,
+    `checkSaleSnapshot`) and the per-leg value commitment (987 / 996 / 997, `checkSaleValue`) over the markets that follow the
+    Instructions sysvar. -/
+def checkSaleCommit (pfl percProg ixSysvar : AccountView) (ix : LeanSVM.ByteSlice) (nLegs : UInt64) : SolanaM Unit := do
+  if (← isGift ix) then return
+  checkSaleSnapshot pfl (ix.ptr + 1)
+  -- v5: the leg markets follow the Instructions sysvar (none when the portfolio has no active leg)
+  let firstMkt ← if nLegs > 0 then AccountView.nextCursor ixSysvar else pure ixSysvar
+  checkSaleValue pfl percProg firstMkt ix nLegs
+
 /-- v4: the sale deadline. `Clock.slot <= deadlineSlot` (the u64 at data offset 33), else 994, so a co-signed sale cannot be held
     (e.g. on a durable nonce) and landed after the market moved. -/
 def requireBeforeDeadline (ix : LeanSVM.ByteSlice) : SolanaM Unit := do
@@ -1131,8 +1198,9 @@ def requireMatcherCleared (pfl : AccountView) : SolanaM Unit := do
     itself that top-level instruction, not a CPI (995), `Clock.slot <= deadlineSlot` (994), the portfolio is byte-exactly the
     committed snapshot (993, `checkSaleSnapshot`), and every leg market is the leg's own (996) with unchanged status and K-drops
     costing at most `maxValueDrop`, marks within `maxMarkMove` of the committed ones (997, `checkSaleValue`). A buyer co-signs
-    only a sale whose snapshot is the hash of the bytes they checked and whose K/status/mark are the ones they priced; a gift or
-    a move to one's own other key commits to the current bytes with `maxValueDrop = maxMarkMove = 2^64-1` (the client reads them). -/
+    only a sale whose snapshot is the hash of the bytes they checked and whose K/status/mark are the ones they priced. v7: a gift or a
+    move to one's own other key uses GIFT MODE (`checkSaleCommit`: zero snapshot, both bounds 2^64-1, 57 B), which checks no
+    portfolio byte and no market (the receiver accepts the position as it is); 995 and 994 still apply. -/
 def handleTransfer (input : Ptr) : SolanaM Unit := do
   let (n, crec, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 11 && ix.len >= 1) Err.invalidInstructionData
@@ -1167,10 +1235,7 @@ def handleTransfer (input : Ptr) : SolanaM Unit := do
   requireLastInstruction ixSysvar
   requireTopLevelSelf ixSysvar progId ix
   requireBeforeDeadline ix
-  checkSaleSnapshot pfl (ix.ptr + 1)
-  -- v5: the leg markets follow the Instructions sysvar (none when the portfolio has no active leg)
-  let firstMkt ← if nLegs > 0 then AccountView.nextCursor ixSysvar else pure ixSysvar
-  checkSaleValue pfl percProg firstMkt ix nLegs
+  checkSaleCommit pfl percProg ixSysvar ix nLegs
   let bump ← loadU8 rData RecOff.bump
   cpiClearMatcher percProg pfl custPda (AccountView.keyPtr crec) bump
   requireMatcherCleared pfl

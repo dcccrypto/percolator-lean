@@ -1,0 +1,16 @@
+===========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===========================================================================
+february market bench rent hidden skill ski path evidence place type recall
+===========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===========================================================================
+solana program close DuPoe8YWh4nmhfRyerggroG1bGftiG1TSvRjWGENHgR4
+===========================================================================
+Program Id: FTP6C1zqQZ87GzLDJ3rUb9RVnKVsPxUwKCmM1Hf6J9Yu
+
+Signature: 4rXarxBLjx3yAVXQgatVegcF6YVU3BzC7Ga2EiX1cGB8rNyAihCgoZAg82RQBqMsLbKnqdUkVqAkZvd6x6D79Hyq
+

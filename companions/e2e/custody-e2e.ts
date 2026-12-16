@@ -247,7 +247,7 @@ async function main() {
   await send([custody.setMatcher(CP, H1(alice.publicKey, ATOK), { portfolio: PFL, matcherCtx: ctxSeller })], [alice]);
   check("X0.seller-bound-a-matcher", parsePortfolio(await acct(PFL)).matcherCtx.equals(ctxSeller), `alice (holder) bound matcher ctx ${ctxSeller.toBase58().slice(0, 8)}… to the custody portfolio before selling`);
   // v4: Op 7 carries the required sale commitment (the portfolio bytes as they are now) and must be the last instruction
-  const xfer = (h: Holder, dest: PublicKey, destOwner: PublicKey) => custody.transferNow(conn, CP, h, { portfolio: PFL, nftMint: NFT, destTok: dest, destOwner });
+  const xfer = (h: Holder, dest: PublicKey, destOwner: PublicKey) => custody.transferPinnedNow(conn, CP, h, { portfolio: PFL, nftMint: NFT, destTok: dest, destOwner });
   await expectFail("X0.non-holder-transfer-refused", [await xfer(H1(eve.publicKey, ATOK), bobNft, bob.publicKey)], [eve, bob], CERR.notHolder, "eve moves alice's NFT through custody");
   { const usdcAcct = await tokFor(bob.publicKey);
     await expectFail("X0.dest-not-an-nft-account", [await xfer(H1(alice.publicKey, ATOK), usdcAcct, bob.publicKey)], [alice, bob], CERR.badTokenAcct, "destination is a USDC token account"); }

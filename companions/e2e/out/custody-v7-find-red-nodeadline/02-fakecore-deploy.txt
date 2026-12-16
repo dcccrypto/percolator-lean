@@ -1,0 +1,16 @@
+=========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=========================================================================
+chronic copy sword certain wall dutch theory report toy tail program rice
+=========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=========================================================================
+solana program close 3M8JPxdWqH1LuNYqE5x2HMwrp47fbzzGi2Ny3adWvRFC
+=========================================================================
+Program Id: Fohkr4EpsBqJWwfFR81CG2VUUK8MDe2J9KX6Ha3w797d
+
+Signature: 4X5Rnr8rfJzBjwcA97Yq72qHAovRYZFu2ZjESMQKU39Cr7xXQewnZaiEkJBS3vbrVmygGjxmXvvyhFBE6mCfG4xM
+

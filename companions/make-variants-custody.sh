@@ -31,6 +31,16 @@
 #  CustNoValueBound = checkSaleValue does not compare the K-drop cost with maxValueDrop      -> findings4 M1 RED
 #  v6 (council lean-custody-r5, lane lean-custody-fix5):
 #  CustNoMarkBound  = checkLegValue does not bound the mark move by maxMarkMove              -> findings5 K1a RED (a K-neutral mark step lands)
+#  v7 (council lean-custody-r6, lane lean-custody-fix6):
+#  CustMarkUpOnly   = only upward mark moves bounded                                        -> findings6 Kd1 RED (findings5 K1a too)
+#  CustMarkDownOnly = only downward mark moves bounded                                      -> findings6 Ku1 RED
+#  CustGiftNoVd     = gift mode without maxValueDrop = 2^64-1                               -> findings6 G3b RED
+#  CustGiftNoMm     = gift mode without maxMarkMove = 2^64-1                                -> findings6 G3a RED
+#  CustGiftNoZero   = gift mode without the zero snapshot                                   -> findings6 G4 RED
+#  CustGiftNoLen    = gift mode for any data length                                         -> findings6 G5 RED
+#  CustNoGift       = no gift mode (v6 behaviour)                                           -> findings6 G1/G1b RED
+#  CustNoSatMul     = a leg cost beyond u64 fails mulDiv64Ceil (generic overflow error)     -> findings6 O1/O2 RED
+#  CustNoSatAdd     = the K-drop sum uses checkedAdd64 (generic overflow error)             -> findings6 O3/O4 RED
 #  (the 989 matcher read-back still has no mutant of its own: the pinned real Core's Op 22 always clears, so removing only the
 #   read-back is behaviour-equivalent on chain; it is covered by `requireMatcherCleared_zero` / `transfer_clears_binding`.)
 # Usage: ./make-variants-custody.sh   (builds build/custody_<variant>.so, logs/elf-custody-variants.log)
@@ -73,9 +83,7 @@ variant('CustNoFreshCloseAuth', [("  SolanaM.require ((← loadU32 tData 72) == 
 variant('CustNoSnapshot', [("  checkSaleSnapshot pfl (ix.ptr + 1)\n","  -- (mutant: snapshot not compared)\n")])
 V5BLOCK = ("  SolanaM.require (xferLenOk ix.len) CErr.badParams\n  let nLegs := (ix.len - XFER_BASE_LEN) / XFER_LEG_LEN\n"
   "  SolanaM.require (n >= 11 + nLegs) Err.invalidInstructionData\n  requireLastInstruction ixSysvar\n  requireTopLevelSelf ixSysvar progId ix\n"
-  "  requireBeforeDeadline ix\n  checkSaleSnapshot pfl (ix.ptr + 1)\n"
-  "  -- v5: the leg markets follow the Instructions sysvar (none when the portfolio has no active leg)\n"
-  "  let firstMkt ← if nLegs > 0 then AccountView.nextCursor ixSysvar else pure ixSysvar\n  checkSaleValue pfl percProg firstMkt ix nLegs\n")
+  "  requireBeforeDeadline ix\n  checkSaleCommit pfl percProg ixSysvar ix nLegs\n")
 variant('CustNoSnapLen', [(V5BLOCK, "  if ix.len != 1 then  -- (mutant: the bare [7] skips the commitment)\n" + "".join("  " + l + "\n" for l in V5BLOCK.splitlines()))])
 variant('CustNoDeadline', [("  requireBeforeDeadline ix\n","  -- (mutant: deadline not checked)\n")])
 variant('CustNoLastIx', [("  requireLastInstruction ixSysvar\n","  -- (mutant: Op 7 need not be last)\n")])
@@ -84,12 +92,25 @@ variant('CustNoTopLevel', [("  requireTopLevelSelf ixSysvar progId ix\n","  -- (
 variant('CustNoLegMkt', [("  SolanaM.require (← pubkeyEq (AccountView.keyPtr mkt) (lp + LegOff.market)) CErr.legMarketMismatch\n","  -- (mutant: market account not tied to the leg)\n")])
 variant('CustNoStatus', [("  SolanaM.require ((← loadU8 md MktOff.status) == (← loadU8 c 8)) CErr.valueDrift\n","  -- (mutant: market status not compared)\n")])
 variant('CustNoValueBound', [("  SolanaM.require ((← loadU64 acc 8) <= (← loadU64 ix.ptr 41)) CErr.valueDrift\n","  -- (mutant: K-drop cost not bounded)\n")])
-variant('CustNoMarkBound', [("  SolanaM.require (markMove <= (← loadU64 acc 16)) CErr.valueDrift\n","  -- (mutant: mark move not bounded)\n")])
+variant('CustNoMarkBound', [("  checkMarkBound md c acc\n","  -- (mutant: mark move not bounded)\n")])
+# v7 mutants (council lean-custody-r6, lane lean-custody-fix6)
+MB = "  SolanaM.require (markWithin markNow markC (← loadU64 acc 16)) CErr.valueDrift\n"
+variant('CustMarkUpOnly', [(MB, "  SolanaM.require (markNow <= markC || markNow - markC <= (← loadU64 acc 16)) CErr.valueDrift -- (mutant: only upward moves bounded)\n")])
+variant('CustMarkDownOnly', [(MB, "  SolanaM.require (markC <= markNow || markC - markNow <= (← loadU64 acc 16)) CErr.valueDrift -- (mutant: only downward moves bounded)\n")])
+GM = "  len == XFER_BASE_LEN && s0 == 0 && s1 == 0 && s2 == 0 && s3 == 0 && maxDrop == U64_MAX && maxMark == U64_MAX\n"
+variant('CustGiftNoVd', [(GM, "  len == XFER_BASE_LEN && s0 == 0 && s1 == 0 && s2 == 0 && s3 == 0 && maxMark == U64_MAX -- (mutant: maxValueDrop not required unbounded)\n")])
+variant('CustGiftNoMm', [(GM, "  len == XFER_BASE_LEN && s0 == 0 && s1 == 0 && s2 == 0 && s3 == 0 && maxDrop == U64_MAX -- (mutant: maxMarkMove not required unbounded)\n")])
+variant('CustGiftNoZero', [(GM, "  len == XFER_BASE_LEN && maxDrop == U64_MAX && maxMark == U64_MAX -- (mutant: snapshot need not be zero)\n")])
+variant('CustGiftNoLen', [(GM, "  s0 == 0 && s1 == 0 && s2 == 0 && s3 == 0 && maxDrop == U64_MAX && maxMark == U64_MAX -- (mutant: any length)\n")])
+variant('CustNoGift', [("  if (← isGift ix) then return\n", "  -- (mutant: no gift mode)\n")])
+variant('CustNoSatMul', [("    let l ← if mulHi64 rb (kc - kNow) < POS_SCALE * K_SCALE - 1 then mulDiv64Ceil rb (kc - kNow) (POS_SCALE * K_SCALE) else pure U64_MAX\n",
+  "    let l ← mulDiv64Ceil rb (kc - kNow) (POS_SCALE * K_SCALE) -- (mutant: per-leg cost not saturated)\n")])
+variant('CustNoSatAdd', [("    storeU64 acc 8 (satAdd64 (← loadU64 acc 8) l)\n", "    storeU64 acc 8 (← checkedAdd64 (← loadU64 acc 8) l) -- (mutant: sum not saturated)\n")])
 variant('CustNoCloseTok', [("  cpiCloseTokAcct tokProg holderTok holder holder\n","  -- (mutant: NFT token account not closed)\n")])
 variant('CustNoCloseThaw', [("  cpiFreezeThaw tokProg holderTok nftMint custPda 11 (AccountView.keyPtr crec) bump\n  tokenBurn tokProg holderTok nftMint holder 1\n","  tokenBurn tokProg holderTok nftMint holder 1\n")])
 PY
 : > logs/elf-custody-variants.log
-for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound CustNoMarkBound; do
+for v in CustNoHolder CustNoLock CustNoPda CustNoPflBind CustNoXferClear CustNoFreeze CustNoPin CustNoUpgAuth CustNoDestSigner CustNoDestOwnerKey CustNoInitCanon CustNoOpenCanon CustNoCfgChecks CustNoFreshDelegate CustNoFreshCloseAuth CustNoCloseTok CustNoCloseThaw CustNoSnapshot CustNoSnapLen CustNoDeadline CustNoLastIx CustNoTopLevel CustNoLegMkt CustNoStatus CustNoValueBound CustNoMarkBound CustMarkUpOnly CustMarkDownOnly CustGiftNoVd CustGiftNoMm CustGiftNoZero CustGiftNoLen CustNoGift CustNoSatMul CustNoSatAdd; do
   n=custody_$(echo ${v#Cust} | tr A-Z a-z)
   ./build-custody.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-custody-variants.log
 done

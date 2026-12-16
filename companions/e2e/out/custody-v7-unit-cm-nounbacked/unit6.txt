@@ -1,0 +1,35 @@
+client: ../client/custody_mut_nounbacked.js sha256 df84a69a7115daa7869601767a03f27b0d3891c4070c91b3b99293f7f658db83; unit5 84d61edc4e84274d457f1c07476ed9b888869b0fa811fea55e230a196fa61184; unit6 614d0935a634d33a0c9d6a375b320b5f9ce09243a002013d526278083b8c2c62
+ok   S1.pad-signers-buyer-pays-flag-signer-and-fee: [signer 4iexYXddSakeq9wjGtofMFtnXgTL8TRgqTmb4cEYk1G3 is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer 9ZiaDSuP99hNzBns2jycd3UPz7i5KjeFTCJwVcnNsdps is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer DGSCBBbNWQ2HS2MgGS49mA7no1YRNWup6FvAeD9AVQDF is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); the buyer is the fee payer and the fee can reach 25000 lamports (5 signatures + priority 0 = compute unit price 0 micro-lamports x 1000000 CU), more than the 10000 accepted]
+ok   S2.undeclared-signer-seller-pays-flagged: [signer 9ZiaDSuP99hNzBns2jycd3UPz7i5KjeFTCJwVcnNsdps is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions)]
+ok   S3.declared-relayer-fee-payer-ok: []
+ok   S4.declared-extra-signer-buyer-pays-within-default-cap: []
+ok   S5.honest-two-signers-buyer-pays-ok: []
+ok   C1.fronting-off-insurance-backs-nothing: market {"bps":0,"R":"0","I":"1000","P":"100"}: covered false, Core pays now false
+ok   C2.full-fronting-insurance-backs: market {"bps":10000,"R":"0","I":"1000","P":"100"}: covered true, Core pays now true
+ok   C3.half-cap-not-enough: market {"bps":5000,"R":"0","I":"100","P":"100"}: covered false, Core pays now false
+ok   C4.half-cap-plus-R-enough: market {"bps":5000,"R":"60","I":"100","P":"100"}: covered true, Core pays now true
+ok   C5.already-fronted-reduces-cap: market {"bps":5000,"R":"0","I":"100","P":"30","F":"60"}: covered false, Core pays now false
+ok   C6.R-covers-alone: market {"bps":0,"R":"100","I":"0","P":"100"}: covered true, Core pays now true
+ok   C7.no-claims: market {"bps":0,"R":"0","I":"0","P":"0","pp":"0"}: covered true, Core pays now true
+ok   C8.non-active-market-defers: market {"status":1,"bps":10000,"R":"1000","I":"1000","P":"100"}: covered false, Core pays now false
+FAIL C9.unbackedClaims-counts-fronting-off-claim: posPnl 100 on a maxFrontBps-0 market with I_m 1000: unbackedClaims 0
+ok   C10.verifyPosition-flags-fronting-off-claims: [leg 0: market 7yxTMr8H6MoG2QfgGJ6dhL5SJtp27kPUvtVoUFNtiMKf would not pay this leg's PnL claim 100 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 100 after this leg's refresh): gains are paid only as losers settle (see snapshotPosition().unbackedClaims)]
+ok   C11.verifyPosition-covered-claim-not-in-capital-flagged-racy: [leg 0: PnL claim 100 is not in capital yet; Core would pay it on a refresh of this leg now, but another winner's refresh on market 7yxTMr8H6MoG2QfgGJ6dhL5SJtp27kPUvtVoUFNtiMKf can take R_m first and the sale still lands. Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot: the payout is then in capital, which the commitment binds]
+ok   C15.verifyPosition-quiet-when-nothing-outside-capital: []
+FAIL C12.fresh-lazy-gain-fronting-off-not-covered: posPnl 0, lazy gain 100, R_m 0, P+ 0, I_m 1000, maxFrontBps 0: covered false, unbacked 0 (Core: P+ becomes 100, R_m 0 < 100, no fronting -> pending)
+ok   C13.fresh-lazy-gain-full-fronting-covered: same, maxFrontBps 10000: covered true, unbacked 0 (Core fronts 100 from I_m)
+ok   C14.lazy-loss-burns-posPnl-first-then-covered: posPnl 100, lazy loss 50, R_m 50, P+ 100: covered true, unbacked 0 (Core: posPnl 50, P+ 50, R_m 50 >= 50 -> paid)
+ok   W1.computebudget-with-accounts-flagged: [instruction 0: a ComputeBudget instruction with accounts]
+ok   W2a.second-cu-limit-flagged: [instruction 1: a second SetComputeUnitLimit]
+ok   W2b.second-cu-price-flagged: [instruction 1: a second SetComputeUnitPrice]
+ok   W3.second-own-ata-flagged: [instruction 2 is a second ATA create]
+ok   W4.instruction-naming-destTok-flagged: [instruction 1 (TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment]
+ok   W5.backing-flag (= C10): verifyPosition coverage flag, see C10
+FAIL W6.unbackedClaims (= C9): see C9
+ok   W7.cu-limit-clamped-to-1.4M: limit 2,000,000 x 1 lamport/CU, cap 10000 + 1.4M: []
+ok   N1.gift-commit-is-57B-zero-snapshot-unbounded: 57 B
+ok   N2.gift-transfer-with-payment-flagged: [payment, gift Op 7], the buyer's expectation is itself giftCommit: [custody Transfer is a GIFT (no snapshot, no value check) but the transaction also pays: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit]
+ok   N3.gift-with-extra-signer-payment-flagged: [SystemProgram.transfer(extra signer -> seller, 1 SOL), gift Op 7], expectation giftCommit, extraSigners [relayer]: [custody Transfer is a GIFT (no snapshot, no value check) but the transaction also runs instruction(s) 0: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit]
+ok   N4.pure-gift-transaction-ok: [CU limit, CU price, own NFT ATA create, gift Op 7]: []
+
+CUSTODY CLIENT6 UNIT: 3 FAILED

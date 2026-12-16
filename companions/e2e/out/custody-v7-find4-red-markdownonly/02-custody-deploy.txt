@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+trust timber valid response junk cave supreme over maid swamp primary soft
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close 6abH9eWGpDUmNM1iSis7KJeXgpswCCLi7b1NjENWVz8x
+==========================================================================
+Program Id: HeJ28B1YGf1SesoBFWwXxiNMs9mbRXdpNkgEFKC1ZJae
+
+Signature: 3gaUKcuYHm2FbAvARdQhLaLdXZQvdyoEw6fXUNvWjWjvCDVH5ZtS2nWRb67hVC8UgRmPDcTsv4Qy5kAGWr8hv3DX
+

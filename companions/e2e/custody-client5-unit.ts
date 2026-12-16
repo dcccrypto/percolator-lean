@@ -40,7 +40,8 @@ r = chk(tx(seller.publicKey, [pay(), createAssociatedTokenAccountIdempotentInstr
 r = chk(tx(seller.publicKey, [pay(), createAssociatedTokenAccountIdempotentInstruction(seller.publicKey, getAssociatedTokenAddressSync(usdc, buyer.publicKey), buyer.publicKey, usdc), op7()])); row("U15.seller-funded-ata-of-buyer-other-mint-flagged", r.length === 1, seq(r));
 r = chk(tx(seller.publicKey, [pay(), createTransferInstruction(bobUsdc, aliceUsdc, seller.publicKey, 500n), op7()])); row("U16.delegate-spend-of-payment-source-flagged", r.length === 1, seq(r));
 r = chk(tx(seller.publicKey, [pay(), createTransferInstruction(k().publicKey, aliceUsdc, seller.publicKey, 500n), op7()])); row("U17.unrelated-seller-transfer-ok", r.length === 0, seq(r));
-r = chk(tx(seller.publicKey, [pay(), SystemProgram.transfer({ fromPubkey: third.publicKey, toPubkey: seller.publicKey, lamports: 1 }), op7()])); row("U18.third-party-system-transfer-ok", r.length === 0, seq(r));
+// r6 #1 (lane lean-custody-fix6): a third SIGNER must now be declared (extraSigners); the undeclared case is custody-client6-unit S2
+r = chk(tx(seller.publicKey, [pay(), SystemProgram.transfer({ fromPubkey: third.publicKey, toPubkey: seller.publicKey, lamports: 1 }), op7()]), { extraSigners: [third.publicKey] }); row("U18.third-party-system-transfer-ok", r.length === 0, seq(r));
 const bad7 = custody.transfer(CP, h, { portfolio: pfl, nftMint: nft, destTok, destOwner: buyer.publicKey, commit: { ...commit, maxMarkMove: 5n } });
 r = chk(tx(seller.publicKey, [pay(), bad7])); row("U19.bigger-maxMarkMove-flagged", r.length === 1 && r[0].includes("maxMarkMove"), seq(r));
 const wire = Buffer.from(tx(buyer.publicKey, [cu(1_400_000), price(70_000_000n), pay(), op7()]).serializeMessage());
