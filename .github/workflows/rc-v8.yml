@@ -1,0 +1,55 @@
+# RiskController v8 CI (dcccrypto/percolator-lean, branch feat/rc-v8; companions/ only, never main).
+# The RC alone, re-pinned to Toly's Core a653dcf (aeyakovenko/percolator-lean, read-only; round-15 mainnet bytes, includes the
+# #192 fix 6ad27d5). Other companions stay on d8dee78 on feat/companions-1216 and are not built here.
+# Checks: RC modules build with no sorry; every RC theorem (incl. ExitV8.solo_exit_v8) uses only standard axioms; the vendored
+# PureTradeCore (d8dee78) and the a653dcf Kernels.lean the ExitV8 transcription cites are byte-pinned; the council model grids;
+# the RC ELF rebuilt + certified (lean-svm --certify) == ci/risk-elf-hashes.txt == e2e/risk-elf.sha256 (the e2e evidence ELF).
+name: rc-v8
+on:
+  push:
+    branches: [feat/rc-v8]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rc-v8:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PIN_REV: a653dcf4a572b852e09926ff7799e66e598991e2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toly Core pin a653dcf (read-only clone)
+        run: |
+          git clone -q https://github.com/aeyakovenko/percolator-lean src/percolator-lean-a653dcf
+          git -C src/percolator-lean-a653dcf checkout -q "$PIN_REV"
+          git -C src/percolator-lean-a653dcf log --oneline -1
+      - name: Lean toolchain (elan, companions/lean-toolchain)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            src/percolator-lean-a653dcf/.lake
+          key: pin-${{ env.PIN_REV }}-${{ hashFiles('companions/lean-toolchain') }}-v1
+      - name: Build the pinned Toly modules + lean-svm compiler
+        working-directory: src/percolator-lean-a653dcf
+        run: |
+          lake build Percolator.Core.Dispatch Percolator.Layout
+          lake build lean-svm:lean-svm
+      - name: Build the RC modules (runtime, v8 exit proofs, refinement, link, cross-check), refuse sorry warnings
+        working-directory: companions
+        run: |
+          lake build Companions.RiskController Companions.RiskControllerExitV8 Companions.RiskControllerExitV8Refine Companions.RiskControllerV8Link Companions.RiskControllerExit 2>&1 | tee /tmp/build.log
+          if grep -n "declaration uses 'sorry'" /tmp/build.log; then echo "FAIL: sorry"; exit 1; fi
+      - name: RC theorems use standard axioms only
+        working-directory: companions
+        run: ./ci/axioms-risk.sh
+      - name: RC mutants are killed (v8 sites)
+        working-directory: companions
+        run: ./ci/check-risk-mutants.sh
+      - name: RiskController ELF certified + hash (vendor pins, grids, == e2e/risk-elf.sha256)
+        working-directory: companions
+        run: PIN_DIR=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf ./ci/check-risk-elf.sh

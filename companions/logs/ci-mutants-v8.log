@@ -1,0 +1,4 @@
+killed      Rc8CaseNo5  [unsolved goals]
+killed      Rc8SplitJ  [omega could not prove the goal:]
+killed      Rc8Flags4  [variant module: theorem flags_admitted fails]
+OK RC v8 proof-killed mutants

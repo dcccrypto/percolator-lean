@@ -6,7 +6,7 @@
 # Own port (default 19599), own output dir (out/risk-<label>) and own keys dir; never touches the M1 lane or other lanes' state.
 set -uo pipefail
 export REAL_HOME=$HOME
-C=${C:-$REAL_HOME/leanmig/companions}; LABEL=${1:-final}
+C=${C:-$(cd "$(dirname "$0")/.." && pwd)}; LABEL=${1:-final}
 export RPC_PORT=${RPC_PORT:-19599} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 source $REAL_HOME/leanmig/e2e/env.sh
@@ -29,8 +29,8 @@ say "[0] clean state ($OUT, $KEYS)"
 cleanup; rm -rf "$OUT" "$KEYS"; mkdir -p "$OUT/scratch" "$OUT/bed" "$OUT/journey" "$KEYS"; chmod 700 "$KEYS"
 mkdir -p $HOME/.config/solana; [ -f $HOME/.config/solana/id.json ] || $AGAVE/solana-keygen new --no-bip39-passphrase -s -o $HOME/.config/solana/id.json >/dev/null
 
-say "[1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE"
-node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
+say "[1] Core ELF gate: Toly's 6 ELFs ($BUILD_DIR) sha256 == ${PINS_ABI:-abi.ts} LEAN_CODE"
+node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" ${PINS_ABI:-$REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts} $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
 say "    risk ELF: $(shasum -a 256 $RISK_SO | cut -c1-64) $(wc -c < $RISK_SO) B ($RISK_SO)"
 
 say "[2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :$RPC_PORT"

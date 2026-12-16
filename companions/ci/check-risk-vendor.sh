@@ -11,7 +11,15 @@ got=$(shasum -a 256 Companions/Vendor/PureTradeCore.lean | cut -c1-64)
 [ "$got" = "$WANT" ] || { echo "FAIL: vendored PureTradeCore.lean sha256 $got != d8dee78 $WANT"; exit 1; }
 grep -q "^import" Companions/Vendor/PureTradeCore.lean && { echo "FAIL: vendored PureTradeCore.lean gained an import"; exit 1; }
 head -1 Companions/RiskControllerExit.lean | grep -qx "import Companions.Vendor.PureTradeCore" || { echo "FAIL: RiskControllerExit.lean must import the vendored copy"; exit 1; }
-D=${PIN_DIR:-}; [ -z "$D" ] && [ -d ../src/percolator-lean-d8dee78 ] && D=../src/percolator-lean-d8dee78
+# v8: the RC is built on Toly's a653dcf Core; ExitV8 (Companions/RiskControllerExitV8.lean) transcribes its Kernels.lean, and
+# ExitV8Refine checks that transcription against the compiled kernels. Pin the file the transcription cites (K: line numbers).
+KWANT=03e13507451527b435c01df09b046bd31846d49febc1d015518ac54e582b7e91
+D=${PIN_DIR:-}; [ -z "$D" ] && [ -d ../src/percolator-lean-a653dcf ] && D=../src/percolator-lean-a653dcf
+if [ -n "$D" ] && [ -f "$D/Percolator/Core/Kernels.lean" ]; then
+  k=$(shasum -a 256 "$D/Percolator/Core/Kernels.lean" | cut -c1-64)
+  [ "$k" = "$KWANT" ] || { echo "FAIL: $D/Percolator/Core/Kernels.lean sha256 $k != a653dcf $KWANT (ExitV8 transcription source)"; exit 1; }
+  echo "OK Core Kernels.lean == a653dcf ($KWANT)"
+fi
 if [ -n "$D" ] && [ -f "$D/Percolator/Verify/PureTradeCore.lean" ]; then
   up=$(shasum -a 256 "$D/Percolator/Verify/PureTradeCore.lean" | cut -c1-64)
   [ "$up" = "$WANT" ] && echo "info: pinned checkout's PureTradeCore.lean == vendored copy" || echo "info: pinned checkout's PureTradeCore.lean differs ($up): the RC proofs keep the d8dee78 model (Core re-pin delta: spec risk-v22.md §2.8)"

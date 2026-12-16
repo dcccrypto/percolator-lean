@@ -1,0 +1,14 @@
+[lean-svm] Compiled Companions.RiskController.entrypoint (sBPF v3)
+  instructions : 11184 (helpers: 92)
+  .text size   : 89472 bytes
+  .rodata size : 0 bytes
+  stack frame  : 2480 bytes (spills: 481)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 89808 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 505 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 89808 B, 0 unverified peephole rewrites)
+  output       : build/risk_controller.so
+rc=0 9s
