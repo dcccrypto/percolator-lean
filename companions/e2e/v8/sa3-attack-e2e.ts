@@ -1,6 +1,6 @@
 /**
  * Self-attack round 3 (r3) rows on the v8b RC ELF (defensive pre-council attack of our own code; local surfpool only).
- *   OSC    A1/A3/PROP: the LP lock's "20% adverse move" window under a two-leg path that stays within ±8% of the lock mark.
+ *   OSC    A1/A3/PROP: the LP lock (docs/risk-spec-2.11.md, "Why L*") under a two-leg path that stays within ±8% of the lock mark.
  *          alice short 5 (record), an outsider's naked LP short 95 (RC buy + P2P out + SyncRec), mallory short 200 (record):
  *          W = 105. LP withdraws to its stress lock at $100. Mark −8% ($92): mallory takes profit (covered exit, case 4).
  *          Mark +8% over the lock mark ($108): alice's covered exit (hand-off into the now-short LP) — does it land?
@@ -210,7 +210,7 @@ async function main() {
     const need = rc.marginReq(100n * U, m.markPrice, m.imBps) + rc.marginReq(5n * U, m.markPrice, m.tradeFeeBps), alIm = rc.marginReq(5n * U, m.markPrice, m.imBps);
     info("OSC.6.after-rise", `mark ${x.mark} (+8% of the lock mark; max displacement 8%, ${n2} updates); LP settled ${fx(x.lm.lp.eq)} vs alice's hand-off need ≈ ${fx(need)} (IM on LP short 100 + fee); alice's own IM ${fx(alIm)}; ${await B.lpStr()}`);
     const tb0 = await tokBal(al.tok);
-    const r = await runExit("OSC.7.alice-exit-at-plus8", B, al, "alice's one-tx client exit at +8% (inside a 20% adverse move)", { refusedWith: [107, 108] });
+    const r = await runExit("OSC.7.alice-exit-at-plus8", B, al, "alice's one-tx client exit at +8% of the lock mark", { refusedWith: [107, 108] });
     info("OSC.7b.alice", `alice tokens unchanged ${(await tokBal(al.tok)) === tb0}; client plan ${r ? r.r.desc.join(" + ") : "none"}`);
     await conservation("OSC.conservation"); });
 

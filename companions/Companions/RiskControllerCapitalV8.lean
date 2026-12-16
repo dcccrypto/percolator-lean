@@ -7,18 +7,14 @@ kernels it proves the RC route reaches flat, and every capital refusal (settle 1
 freshness (106) and the RC's own gates are outside it. This file is the capital layer, kept separate. It works on the Nat
 models of Core's margin kernels that `ExitV7b` already uses (`mReqN`, `dustN`, `imN`, `handReqN`):
 
-* `window_handoff`: an LP that met the v8b stress lock at its last gated action takes every same-side hand-off (exit
-  cases 0, 4's second fill, a Drain) with no deposit, while (i) its drain since then (mark-to-market + funding + settle
-  rounding) is ≤ the lock's loss term, (ii) the hand-off fees since then fit the lock's fee term, and (iii) the mark is ≤ the
-  stressed mark. `window_path` derives (i) from the two-sided K band `hb` (at σ = 2000: K within ±20% of its lock value after
-  every event, either direction, PROD-020) TOGETHER WITH its other hypotheses (hUa, hDa, hbook, hfees, hpost, no ADL), none
-  of which the runtime checks; (ii) is `hfees` itself, which fails when other hand-offs happen above the stressed mark (council
-  r12, rows HF1 / HFC). The user text promises only "inside the risk window" = all of them (PROD-022, spec §2.11 v8e/v8f).
+* `window_handoff`, `window_path`: a same-side hand-off into an LP that met the stress lock, under the hypotheses in the
+  signature of `window_path` (the signature is the formal statement). Which hypotheses the runtime ensures, what the user-facing
+  "risk window" is, and where it is anchored: docs/risk-spec-2.11.md only.
 * `lev_cap`: what the lock admits. LP notional·(σ·1e4 + (1e4 + σ)(im + fee)) ≤ 1e14·equity, i.e. ≤ 3.83× at
   σ 20%, im 5%, fee 0.1%.
 * `pool_dominates`: no reallocation of RC capital between Core portfolios (LP ↔ receiver ↔ any other rcPda portfolio, by any
-  keeper, under Core's withdraw rule) lands a hand-off that the pooled capital in one portfolio could not land. So past
-  the window, an RC-internal capital move gives no same-side exit; only fresh capital or Core's own liquidation machinery does.
+  keeper, under Core's withdraw rule) lands a hand-off that the pooled capital in one portfolio could not land
+  (what that means outside the risk window: docs/risk-spec-2.11.md, "Outside the risk window").
 * `split_topup_ok`: after the RC's on-chain Split top-up (`rxSplitNeed`), Core's buyer check on the receiver and the RC's
   post-Split `rxCovers` both hold.
 * `stressImFee_sound`: the runtime stress kernel is ≥ its Nat model whenever it returns `.ok` (soundness direction). -/
@@ -111,27 +107,19 @@ theorem stressReqN_mono_sigma (w l p im minMm fee : Nat) {σ σ' : Nat} (h : σ 
     have hs := pSigN_mono_sigma p h
     exact Nat.add_le_add (Nat.add_le_add (imMaxN_mono_p w im minMm hs) (mReqN_mono_p w fee hs)) (lossN_mono_sigma l p h)
 
-/-- **A lowered σ keeps the lock (SetDials, no accounts).** If the LP met the lock at σ at its last landed check, it meets it
-    at every σ' ≤ σ with the same W, L*, mark and equity: `hlock` of `window_path` at σ' holds with no new check. A RAISE
-    has no such lemma (attacker-r13-sigma: R9S at σ 2000 holds, at 3000 fails), so the runtime checks `lpCovers` at the new
-    σ before a raise lands (`handleSetDials`, 1035). -/
+/-- **A lowered σ keeps the lock.** If the LP met the lock at σ with equity `E0`, it meets it at every σ' ≤ σ with the same W, L*,
+    mark and equity. A RAISE has no such lemma (R9S at σ 2000 holds, at 3000 fails). What the runtime does with each:
+    docs/risk-spec-2.11.md, "The anchor" and the σ row. -/
 theorem lock_lowered (w l p0 σ σ' im minMm fee E0 : Nat) (hlock : stressReqN w l p0 σ im minMm fee ≤ E0) (h : σ' ≤ σ) :
     stressReqN w l p0 σ' im minMm fee ≤ E0 :=
   Nat.le_trans (stressReqN_mono_sigma w l p0 im minMm fee h) hlock
 
 /-! ## The window -/
 
-/-- **Window (same-side hand-off into the LP).** At the LP's last gated action its settled equity `E0` met the stress lock on
-    `w` (= W, the LP's worst exposure: its leg plus every covered record and receiver leg on the side; the LP's leg stays in
-    `[−wS, wL]` through ungated exits, so `post ≤ w` for the LP's leg after any covered hand-off). Afterwards its settled
-    equity is `E1 ≥ E0 − drain − feesPrev`, with:
-    * `drain`: mark-to-market + funding + settle rounding, ≤ the lock's loss term `⌈w·⌈p0·σ/1e4⌉/1e6⌉`;
-    * `feesPrev`: buyer fees of the earlier hand-offs. Together with this one's fee they fit in the lock's fee term
-      (hypothesis `hfees`; nothing here bounds how far Core's separately rounded, current-mark fees can exceed it);
-    * the mark `p1` ≤ the stressed mark.
-    Then Core's buyer requirement on the LP (IM on its whole new leg `post` at `p1`, any live `(oi, raw)`, + the fee on the
-    handed `q`, K:1102-1112) is met: the hand-off lands with no deposit. Settle refusals of the seller (her own bankruptcy) and
-    oracle freshness (106) are outside, as in `solo_exit_v8`. -/
+/-- **Hand-off lemma behind `window_path`.** Settled equity after the lock is `E1 ≥ E0 − drain − feesPrev`; `w` is the LP's
+    worst exposure W (its leg plus the covered records on the side), `post ≤ w` the LP's leg after the hand-off of `q`. The
+    conclusion is Core's buyer requirement on the LP (K:1102-1112). The statement is the signature. Status of the premises:
+    docs/risk-spec-2.11.md. -/
 theorem window_handoff (w l post q p0 p1 σ im minMm fee oi raw E0 E1 drain feesPrev : Nat)
     (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
     (hbook : E0 ≤ E1 + drain + feesPrev)
@@ -151,8 +139,7 @@ theorem window_handoff (w l post q p0 p1 σ im minMm fee oi raw E0 E1 drain fees
     simp only [hw, ite_false] at hlock
     omega
 
-/-- The window in the owner's terms: with `σ = 2000` the stressed mark is ≥ 1.2·p0, so every mark up to a 20% rise (and
-    every fall) is inside it. -/
+/-- Arithmetic: with `σ = 2000` the stressed mark is ≥ 1.2·p0, so every mark up to a 20% rise (and every fall) is ≤ it. -/
 theorem pSig_covers_20pct (p0 p1 : Nat) (h : 10 * p1 ≤ 12 * p0) : p1 ≤ pSigN p0 2000 := by
   unfold pSigN upN cdivN
   omega
@@ -290,8 +277,8 @@ theorem imN_add_le (x y oi raw p im minMm : Nat) :
 /-- **Pooling dominates.** Portfolio A (the LP, leg `a`) moves `d` of its equity `Ea` to portfolio B (a receiver or any other
     rcPda portfolio, leg `b`, equity `Eb`) under Core's withdraw rule (A keeps `imN a`, VaultOps:94-96), and B then takes a
     hand-off of `q` effective units (Core's buyer check, K:1102-1112). Then the pooled capital `Ea + Eb` in ONE portfolio
-    holding `a + b` would also take it. Contrapositive: past the window (pooled equity < the pooled requirement), no keeper
-    reallocation between RC portfolios lands a same-side exit; only fresh capital does. -/
+    holding `a + b` would also take it. Contrapositive: if the pooled capital cannot take the hand-off (pooled equity < the pooled
+    requirement), no keeper reallocation between RC portfolios lands it; only fresh capital does. -/
 theorem pool_dominates (a b q oi raw p im minMm fee Ea Eb d : Nat)
     (hw : imN a oi raw p im minMm + d ≤ Ea)
     (hb : handReqN (b + q) q oi raw p im minMm fee ≤ Eb + d) :
@@ -341,9 +328,7 @@ since the lock. A bound `move × W` on the LP's loss assumes a fixed leg, and it
 flipped the LP); a bound on the mark alone leaves out funding, and it broke (FUND). Summation by parts over K gives the right
 bound: with every `k` of the path in `[p0 − up, p0 + up]`, the loss is ≤ `up·(|s| + U + D)`, where U / D are the leg's
 total up / down moves. Exits consume records, so U ≤ aL and D ≤ aS, and `|s| + U + D ≤ L* = max(wL + aL, wS + aS)`.
-The band is needed on BOTH sides (PROD-020, council r11): a leg handed in while K is below `p0 − up` (funding paid to a short
-LP's side) and carried back to `p0 + up` moves by more than the 2·up per unit the lock covers, so an excursion past either
-edge ends the window even if K returns. -/
+The band is two-sided; why that matters: docs/risk-spec-2.11.md ("The risk window", hb). -/
 namespace Path
 
 /-- One event between two gated actions:
@@ -526,53 +511,18 @@ theorem tv_le_lstar (s0 U D aL aS wL wS : Int) (_hU : 0 ≤ U) (_hD : 0 ≤ D) (
 
 end Path
 
-/-- **PROD-018 / PROD-020 in the owner's terms (σ = 20%).** If the K move since the lock, `x = (mark − p0) + Σ funding paid
-    to longs` (`Path.k_sub_p`), is within 20% of the lock mark in EITHER direction (`−p0 ≤ 5x ≤ p0`), then K is inside the
-    lock's band `p0 ± ⌈p0·σ/1e4⌉`. Two-sided: a K move beyond −20% (e.g. funding paid TO a short LP's side) is outside too. -/
+/-- Arithmetic (σ = 20%): if the K move since the lock, `x = (mark − p0) + Σ funding paid to longs` (`Path.k_sub_p`), is within
+    20% of the lock mark in EITHER direction (`−p0 ≤ 5x ≤ p0`), then K is inside the band `p0 ± ⌈p0·σ/1e4⌉`. -/
 theorem band_20pct (p0 : Nat) (x : Int) (h1 : -(p0 : Int) ≤ 5 * x) (h2 : 5 * x ≤ (p0 : Int)) :
     (p0 : Int) - (upN p0 2000 : Int) ≤ p0 + x ∧ (p0 : Int) + x ≤ p0 + (upN p0 2000 : Int) := by
   unfold upN cdivN
   omega
 
-/-- **Window over a path in the band, funding included, under EVERY hypothesis below (closes self-attack r3 OSC; PROD-018 for r4 FUND; PROD-020: the
-    band is TWO-SIDED, council r11).** At the LP's last landed lock check (`lpCovers`: an open or uncovered fill, LpWithdraw
-    src 0, a Drain of case 0/4; a case-3 or qty-0 Drain and a receiver LpWithdraw do not check it, self-attack r5 A3-RANCH),
-    lock mark `p0` and K = `p0` (K in price units), the hand-off of `q` at mark `p1` lands (Core's buyer requirement ≤ E1) if
-    every hypothesis below holds. What each one is:
-    * `hlock` — the LP's settled equity `E0` met the stress lock on `w` (IM leg) and `l` (loss leg) at `σ`. Checked by the runtime
-      (`lpCovers`): its kernel is ≥ the model (`Refine.stressImFee_sound`); the wrapper (getters, `up`, loss term, L*) is
-      TESTED, not proved (rows R9*.3 / OSC*.3).
-    * `σ` (a parameter, not a hypothesis) — the cfg's `padBps`. The runtime keeps `hlock` true at it (v8f, council r13 #1): a
-      SetDials raise is a lock check at the new σ (1035; rows SD / SDC), a lowering keeps the lock (`lock_lowered`).
-    * `hb` — NOT checked by the runtime: after EVERY event of the path (a mark step, a funding step, one netted Core UpdateOracle `upd`, a covered
-      exit), K stays in `[p0 − up, p0 + up]`, `up = ⌈p0·σ/1e4⌉`: BOTH directions. An excursion below `p0 − up` (funding paid
-      to the LP's side, a favourable price move) leaves it even if K returns (rows FUND22 outside / FUND23 inside). This is
-      one condition of the risk window, not all of it.
-    * `hp` — NOT checked by the runtime: the mark at the hand-off is ≤ the stressed mark `p0 + up` (a falling mark only lowers IM).
-    * `hwL`, `hwS`, `hl` — the lock's W sides and L* = max(wL + aL, wS + aS) ≤ `l`. Computed by the runtime at the lock
-      (`lpCovers`); TESTED, not proved (row OSC*.2b).
-    * `hUa`, `hDa` — NOT checked by the runtime: the covered exits since the lock moved the LP leg by
-      U ≤ aL up and D ≤ aS down (the records bound the covered exits).
-    * `hbook` — NOT checked by the runtime: the LP's real equity fell by no more than the MODEL's exact settle loss on that
-      path (`Path.run … .loss`, Σ s·ΔK over price and funding, atoms × 1e6, unrounded) plus the earlier hand-off fees
-      `feesPrev`. Core ceils each LP loss-settle (K:806-809), so the real drop exceeds the model loss by < 1 atom per settle;
-      with `E0` = the settled equity at the lock, `hbook` fails by those atoms (the theorem still applies with `E0` lowered by
-      them if `hlock` holds there). Literally false while LP gains are pending; that the runtime is then no worse is argued
-      (FUND22 / FUND23 re-derive the drop to the atom), not proved.
-    * `hfees` — NOT checked by the runtime: `feesPrev` (the earlier hand-off fees, the fee part of `hbook`) plus this
-      hand-off's model fee fit ONE buyer fee on `w` at the stressed mark. False on a reachable path: other holders hand off
-      at a mark above `p0 + up` while funding holds K in band. Core charges each fee at the current mark from LP capital,
-      with no lock check (council r12 veto; rows HF1 refused / HFC lands). Core's two ceils per fee can also break it; no
-      bound on that is proved (`cdivN_add_ge` covers one ceil level only).
-    * `hpost` — NOT checked by the runtime: the LP's post leg ≤ `w`.
-    * (no binder) — NOT checked by the runtime: no liquidation or ADL on the market since the lock. `Path.Ev` has no ADL event, and
-      `k` is the drain per EFFECTIVE unit (mark + funding); on a side with oi < raw Core's kSide moves by oi/raw of that
-      (self-attack r6 A3/A9).
-    The RISK WINDOW of the user text (PROD-022, spec §2.11 v8f) is the conjunction of ALL the hypotheses above.
-    Core effects the model does not track: the per-settle rounding atom; on an ADL'd side, the per-update loser-K ceil and
-    winner-K floor (SO:145-167). Each lowers the real `E1` against the model `loss`, so where one matters, `hbook` fails (it
-    is stated on the real equity) and the hand-off is outside the risk window. No bound on how often that happens is
-    proved. -/
+/-- **`window_path`: the formal statement of the risk window.** The signature is the statement: each hypothesis is a binder,
+    and the conclusion is Core's buyer requirement on the LP for a same-side hand-off of `q` at mark `p1`. Which binders the
+    runtime ensures and which are path facts, what each costs, the one premise with no binder (no liquidation / ADL), the
+    anchor (`p0`, `E0`, `s0`) and the rows that measure it: docs/risk-spec-2.11.md ("The risk window", "The anchor") and
+    nowhere else. -/
 theorem window_path (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
     (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
     (hb : Path.inBand p0 (upN p0 σ) (Path.lock s0 p0) es)
@@ -612,7 +562,7 @@ theorem window_path (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Na
     = 1e8 atoms, im 5%, fee 0.1%, minMm 1 USDC, σ 20%): LP short 296 with short records 4 (s0 = −296e6, aS = 4e6, aL = 0,
     wS = 300e6, wL = 0, so W = 300e6 and L* = 304e6), at its lock 7,916.000150 USDC. The mark rises 10% and the LP pays 10%
     funding (K at +20%: the combined edge). The LP's settled equity is the lock minus Core's settle loss 296 × 20 = 5,920 USDC,
-    and alice's hand-off (LP leg 298 at mark 110, her 2 units) is covered by it: every hypothesis of `window_path` holds. -/
+    and alice's hand-off (LP leg 298 at mark 110, her 2 units) is covered by it: this instantiates each binder of `window_path`. -/
 theorem fund_edge_instance :
     handReqN 298000000 2000000 0 0 110000000 500 1000000 10 ≤ 1996000150 :=
   window_path 300000000 304000000 298000000 2000000 100000000 110000000 2000 500 1000000 10 0 0 7916000150 1996000150 0

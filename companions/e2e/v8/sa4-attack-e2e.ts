@@ -4,7 +4,7 @@
  *   FUND  A3/PROP: the stress lock has no funding term and InitRisk accepts a funding market (fundingCfg != 0). The R9S shape
  *         (LP short 296, short records 4: W 300, L* 304, LP at its stress lock), then a slow rise WITH funding charged to shorts
  *         (Core UpdateOracle: price step + fundE6 <= maxMove, the time between updates simulated by surfnet_timeTravel). The mark
- *         never leaves +20% of the lock mark; a same-side hand-off is then refused 107 (the r4-era "20% window" wording of PAD_MIN, since replaced by the spec §2.11 risk window).
+ *         never leaves +20% of the lock mark; a same-side hand-off is then refused 107 (r4 finding; what the lock buys is stated in docs/risk-spec-2.11.md only).
  */
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -225,7 +225,7 @@ async function main() {
     const riseBps = ((x.mark - p0) * 10_000n) / p0;
     check(`${tag}5.mark-inside-band`, x.mark < (p0 * 12_000n) / 10_000n, `after ${o.n} updates: mark ${x.mark} = +${Number(riseBps) / 100}% of the lock mark ${p0} (< +20%); price Σ ${fx(sSum)}, funding Σ ${fx(fSum)} per unit to shorts; LP settled ${fx(e0)} -> ${fx(x.lm.lp.eq)}`);
     const t0 = await tokBal(al.tok);
-    await runExit(`${tag}6.alice-exit`, B, al, `alice's one-tx client exit at +${Number(riseBps) / 100}% mark (inside the 20% band) after funding`, { refusedWith: [107, 108] });
+    await runExit(`${tag}6.alice-exit`, B, al, `alice's one-tx client exit at +${Number(riseBps) / 100}% mark (below +20% of the lock mark) after funding`, { refusedWith: [107, 108] });
     check(`${tag}6b.no-deposit-possible`, (await tokBal(al.tok)) === t0, "alice's tokens unchanged: the exit needs LP capital (no holder route)");
     await conservation(`${tag}.conservation`);
   };

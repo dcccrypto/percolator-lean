@@ -3,9 +3,8 @@
  * 9caf1d01 (no money-path change through v8e); SD / SDC (lane v8f) are the SetDials σ guard of the v8f ELF.
  * Helpers copied verbatim from e2e/v8/sa4-attack-e2e.ts (self-attack r4), except `send`, which retries ONLY the harness fault
  * "Blockhash not found" that follows a surfnet_timeTravel warp (r4 FUND.fatal); a program error is never retried.
- * What these rows measure (spec §2.11 v8f; no promise is restated here). The risk window is DEFINED in the spec as every
- * hypothesis of CapitalV8.window_path. Rows FUND20-23 test two of them, the K band `hb` (two-sided, PROD-020) and `hp`. A row
- * that lands is evidence that the ELF covered that path, not that every hypothesis held.
+ * What these rows measure, and what the risk window is: docs/risk-spec-2.11.md only (no promise is restated here). Rows FUND20-23
+ * exercise the K band `hb` and `hp`. A row that lands is evidence that the ELF covered that path, not that every binder held.
  *   FUND20: in the band; lands. FUND21: K past +20%; refused 107. FUND22: K below −20% at the trough; refused 107, not claimed.
  *   FUND23: K stays in the band, but `hbook` is literally FALSE there (an LP funding gain is pending), so FUND23 is NOT inside
  *   the risk window; it lands, which is evidence about the ELF only. HF1 / HFC: `hfees`. SD / SDC: σ (SetDials).
@@ -321,9 +320,8 @@ async function main() {
 
   // ============ HF1 / HFC (council lean-risk-r12 veto, Risk seat; lane v8e, owner decision PROD-022). Others' hand-offs at a mark
   // ABOVE the stressed mark p0 + 20% while funding paid by longs holds K inside the band: Core charges each hand-off fee at the current
-  // mark from LP capital and a covered hand-off runs no lock check, so window_path's hfees fails (by USDC, not atoms). hb (K within
-  // ±20% of p0 after EVERY update), hp (the mark at alice's exit <= +20%) and no ADL all hold. PROD-022: the user text promises only
-  // "inside its risk window" = ALL window_path hypotheses; hfees fails on HF1, so HF1 is NOT claimed (refused 107/108 recorded).
+  // mark from LP capital and a covered hand-off runs no lock check, so `hfees` fails (by USDC, not atoms). `hb`, `hp` and no ADL
+  // all hold (docs/risk-spec-2.11.md, binder table). HF1 is therefore NOT claimed (refused 107/108 recorded).
   //   HF1: mallory hands 1000 off at mark +40% (K at the band bottom), then K back to +20% and the mark to +20%: alice refused.
   //   HFC: the same with mallory's hand-off at +20% (hfees holds with equality: fees 120,000,000 + 12,000 atoms = one fee on W
   //   1000.1 at +20%): alice lands, no deposit.
@@ -378,11 +376,9 @@ async function main() {
   await section("HF1", () => hf("HF1.", { mh: 140_000_000n, want: "refuse" }));
   await section("HFC", () => hf("HFC.", { mh: 120_000_000n, want: "land" }));
 
-  // ============ SD (council lean-risk-r13 #1, Attacker; lane v8f): SetDials and σ. Spec §2.11: σ = padBps, and `hlock` must hold at
-  // that σ. On ELF 9caf1d01 SetDials rewrote padBps with no lock check, so a raise after a lock left every binder row reading true
-  // at the new σ while the lock held only at the old one (seats/attacker-evidence/attacker-r13-sigma.lean: R9S locked at σ 2000,
-  // raised to 3000, mark +25%: the hand-off needs 1,862.75 vs 516 USDC, refused 107). v8f: a raise is a lock check at the new σ
-  // (needs [lp, rxL, rxS], 1035); a lowering or the same σ needs no accounts (`CapitalV8.lock_lowered`).
+  // ============ SD (council lean-risk-r13 #1, Attacker; lane v8f): SetDials and σ (the σ row and "The anchor" of docs/risk-spec-2.11.md).
+  // On ELF 9caf1d01 SetDials rewrote padBps with no lock check (seats/attacker-evidence/attacker-r13-sigma.lean: R9S locked at
+  // σ 2000, raised to 3000, mark +25%: the hand-off needs 1,862.75 vs 516 USDC, refused 107). These rows test what dddc00ba does.
   //   SD (the attacker's book): SD.5 / SD.6 / SD.6b RED on 9caf1d01 (the raise lands, σ 3000), GREEN on v8f; SD.8 RED on 9caf1d01 (a
   //   refusal at a mark the stored σ's band covers: the r13 #1 gap on the ELF). SDC (controls): a covered raise lands (an anchor), a lowering lands, a raise without accounts never does.
   const sdIx = async (B: Book, pad: bigint, lock: boolean, swap = false) => { const c = parseRiskCfg(await acct(B.CFG));

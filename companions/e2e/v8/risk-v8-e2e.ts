@@ -399,7 +399,7 @@ async function main() {
   // ============ OSC (self-attack r3, ROOTCAUSE.md): a two-way path inside the band. The outsider leaves the LP a naked short 95,
   // mallory sells 200 (LP long 105, short records 205: W 105, L* 305), the LP withdraws to its lock; the mark falls `swing`,
   // mallory's covered exit flips the LP to short 95, the mark rises to +`swing` of the lock mark. Alice (short 5) must still exit
-  // with no deposit: v8b-1 (loss on W) refused her 107 at ±8%; the loss leg L* covers the whole ±σ band (`window_path`).
+  // with no deposit: v8b-1 (loss on W) refused her 107 at ±8%; the v8b lock takes the loss on L* (docs/risk-spec-2.11.md, "Why L*").
   const osc = async (tag: string, swing: bigint) => { const B = await mkBook({ lpCap: 60_000_000_000n, d: { lambdaBps: 100_000n } });
     const al = await mkTaker(2_000_000_000n), lg = await mkTaker(40_000_000_000n), zed = await mkTaker(40_000_000_000n), mal = await mkTaker(40_000_000_000n);
     await expectLand(`${tag}0.alice-short-5`, [B.tr(al, false, 5n * U)], [al.kp], "alice sells 5 through the RC (LP long 5, record 5)");

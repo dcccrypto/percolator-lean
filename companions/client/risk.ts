@@ -22,10 +22,9 @@ export const EVT_SPLIT = 166; // [166, j, q, c, raw burn]
 export const EVT_DRAIN = 167; // [167, landed 0/1, qty, exit case, side]
 export const EVT_TOPUP = 168; // [168, atoms deposited by the holder into the receiver, side (1 RX_L / 2 RX_S), rxHeld of that side after, 0]
 /** v8b: σ of the LP lock's stress requirement (bps of the lock mark, PAD_MIN ..= PAD_MAX; 0 at InitRisk = PAD_DEFAULT = 20%,
- *  PROD-016). σ sets the band of CapitalV8.window_path's hb / hp; the exit promise is the whole of window_path's hypotheses
- *  (spec §2.11 v8f, PROD-022), not the band alone. v8f: a SetDials raise of σ is a lock check at the new σ (1035, needs
- *  the LP and both receivers: `setDials` `lock`); a lowering needs none. At σ 20%, im 5%, fee 0.1% the lock caps the LP's own exposure at 3.83× its
- *  equity (CapitalV8.lev_cap; other im / fee give other caps). Receivers' gate covers leg + RX_ATOMS. */
+ *  PROD-016). What the lock buys, and what a SetDials raise of σ does (`setDials` `lock`): docs/risk-spec-2.11.md only. At σ 20%,
+ *  im 5%, fee 0.1% the lock caps the LP's own exposure at 3.83× its equity (CapitalV8.lev_cap; other im / fee give other caps).
+ *  Receivers' gate covers leg + RX_ATOMS. */
 export const PAD_MAX = 5000n, PAD_MIN = 2000n, PAD_DEFAULT = 2000n, RX_ATOMS = 4n;
 export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
@@ -207,9 +206,8 @@ export function report(program: PublicKey, a: { cfg: PublicKey; riskKey: PublicK
   return new TransactionInstruction({ programId: program, data: d, keys: [w(a.cfg), r(a.riskKey, true)] });
 }
 
-/** Op 4 SetDials `[cfg(W), riskAuth(S), market]` (+ `[lp, rxL, rxS]`, read-only, for a σ raise). v8f: a `padBps` above the stored
- *  one lands only if the LP lock (`lpCovers`) holds at the new σ (1035; without the three accounts also 1035); a lowering or
- *  the same σ needs no extra accounts. */
+/** Op 4 SetDials `[cfg(W), riskAuth(S), market]` (+ `[lp, rxL, rxS]`, read-only, for a σ raise: `lock`). Which calls need them and
+ *  why: docs/risk-spec-2.11.md ("The anchor"). */
 export function setDials(program: PublicKey, a: { cfg: PublicKey; riskAuth: PublicKey; market: PublicKey; lambdaBps: bigint; kinkBps: bigint; utilMaxBps: bigint;
   thr: [bigint, bigint, bigint]; lev: [bigint, bigint, bigint]; padBps?: bigint; lock?: { lpPortfolio: PublicKey; rxLong: PublicKey; rxShort: PublicKey } }) {
   const d = Buffer.alloc(a.padBps !== undefined ? 88 : 80); d.writeUInt8(4, 0); if (a.padBps !== undefined) u64(d, 80, a.padBps);

@@ -1,14 +1,14 @@
 /**
- * Self-attack r5 A3 (timing / re-anchor) on RiskController v8b, ELF 9caf1d01 (unchanged), Core a653dcf. Defensive, local simnet.
+ * Self-attack r5 A3 (timing / re-anchor) on RiskController v8b; written on ELF 9caf1d01, re-run on the current ELF (the log binds the
+ * ELF hash; Drain / LpWithdraw code is identical in both), Core a653dcf. Defensive, local simnet.
  * Helpers copied verbatim from e2e/v8/risk-fund-e2e.ts (incl. the blockhash-only send retry and surfnet_timeTravel warp).
- * Question: the promise text (client/risk-exit.ts EXIT_WINDOW_TEXT, goal PROD-018) anchors the window at "the last open through the
- * pool, LP withdrawal or drain". RiskController.lean handleDrain checks lpCovers only `if ec != 3` (and not at all for a no-op
- * Drain), and handleLpWithdraw src 1/2 (receiver withdrawals) checks rxWdOk only. Do these land without re-checking the lock, so the
- * window the text promises (anchored at them) is not backed?
+ * Question (r5 A3): do these calls land WITHOUT re-checking the lock: the no-op Drain, the case-3 Drain (handleDrain checks
+ * lpCovers only `if ec != 3`) and a receiver LpWithdraw (src 1/2: rxWdOk only)? If so they are not anchors. Which calls ARE anchors, and
+ * what an anchor means for the risk window, is stated in docs/risk-spec-2.11.md ("The anchor") only; this file restates neither.
  *   RANCH: FUND book (funding cap 10%/8h) shaped like R9S (LP short ~301, short holders alice 2 / bo 2) plus RX_L long 3 atoms
- *   (DRF recipe). LP withdrawn to its stress lock at p0. 90 max-funding updates (K ~+18%). At that anchor: a gated LP withdrawal of
+ *   (DRF recipe). LP withdrawn to its stress lock at p0. 90 max-funding updates (K ~+18%). At that point: a gated LP withdrawal of
  *   1 atom (control, must be refused), a no-op Drain, a receiver withdrawal (src 2) and a case-3 Drain (all expected to land).
- *   Then 14 more updates (mark ~+1.4%, K ~+2.8% since the anchor): alice's one-tx client exit.
+ *   Then 14 more updates (mark ~+1.4%, K ~+2.8% since then): alice's one-tx client exit.
  */
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -242,28 +242,28 @@ async function main() {
     let fSum = 0n, sSum = 0n;
     for (let i = 1; i <= n1; i++) { const r = await maxFundStep(B.MK); fSum += r.f; sSum += r.step; }
     await fresh(B.MK); x = await B.st(); const pd = x.mark, kd = sSum + fSum;
-    info("RANCH.3.anchor", `after ${n1} updates: mark ${pd} (+${Number(((pd - p0) * 10_000n) / p0) / 100}% of p0), K move +${Number((kd * 10_000n) / p0) / 100}% of p0; LP settled ${fx(x.lm.lp.eq)} vs lock-at-this-mark ${fx(x.lm.lp.reqS)}`);
-    // control: a gated action at the anchor must re-check the lock and is refused (the lock is not met at this mark)
-    await expectFail("RANCH.4.control-gated-wd", await B.lpw(1n, 0), [lpAuth], [RERR.oiLock, RERR.lpLock], "gated LP withdrawal of 1 atom (src 0) at the anchor");
+    info("RANCH.3.after-funding", `after ${n1} updates: mark ${pd} (+${Number(((pd - p0) * 10_000n) / p0) / 100}% of p0), K move +${Number((kd * 10_000n) / p0) / 100}% of p0; LP settled ${fx(x.lm.lp.eq)} vs lock-at-this-mark ${fx(x.lm.lp.reqS)}`);
+    // control: a gated action here must re-check the lock and is refused (the lock is not met at this mark)
+    await expectFail("RANCH.4.control-gated-wd", await B.lpw(1n, 0), [lpAuth], [RERR.oiLock, RERR.lpLock], "gated LP withdrawal of 1 atom (src 0) at this point");
     // the actions the text names that land WITHOUT the LP lock
     { const d = await attempt([B.drainIx(false)], []); const dl = d.landed ? await rcLogs(d.sig) : null;
       check("RANCH.5.noop-drain-lands", d.landed, `permissionless Drain RX_S (flat): ${d.landed ? `tx landed, event landed=${dl?.drain?.landed} ec ${dl?.drain?.ec}` : "refused " + d.code}`); }
     { x = await B.st(); const amt = x.lm.rxS.wdMax > 0n ? 1n : 0n;
-      if (amt) await expectLand("RANCH.6.rx-withdraw-lands", await B.lpw(1n, 2), [lpAuth], `LP withdrawal src 2 (RX_S, 1 atom; wdMax ${x.lm.rxS.wdMax}) at the anchor`);
+      if (amt) await expectLand("RANCH.6.rx-withdraw-lands", await B.lpw(1n, 2), [lpAuth], `LP withdrawal src 2 (RX_S, 1 atom; wdMax ${x.lm.rxS.wdMax}) at this point`);
       else info("RANCH.6.rx-withdraw", `RX_S wdMax 0 (eq ${x.lm.rxS.eq} req ${x.lm.rxS.req}): skipped`); }
     { const d = await attempt([B.drainIx(true)], []); const dl = d.landed ? await rcLogs(d.sig) : null;
       check("RANCH.7.case3-drain-lands", d.landed && dl?.drain?.landed === true && dl?.drain?.ec === 3, `permissionless Drain RX_L vs LP short: ${d.landed ? `landed=${dl?.drain?.landed} ec ${dl?.drain?.ec} qty ${dl?.drain?.qty}` : "refused " + d.code}; ${await B.lpStr()}`); }
     x = await B.st(); const pA = x.mark;
-    info("RANCH.7b.post-anchor", `LP settled ${fx(x.lm.lp.eq)} vs lock at the anchor mark ${fx(x.lm.lp.reqS)} (${x.lm.lp.ok ? "met" : "NOT met"})`);
+    info("RANCH.7b.post-drain", `LP settled ${fx(x.lm.lp.eq)} vs lock at the mark of these calls ${fx(x.lm.lp.reqS)} (${x.lm.lp.ok ? "met" : "NOT met"})`);
     let fS2 = 0n, sS2 = 0n;
     for (let i = 1; i <= n2; i++) { const r = await maxFundStep(B.MK); fS2 += r.f; sS2 += r.step; }
     await fresh(B.MK); x = await B.st();
     const kAll = sSum + fSum + sS2 + fS2;
-    info("RANCH.8.window", `since the anchor (drain/withdrawal at mark ${pA}): mark +${Number(((x.mark - pA) * 10_000n) / pA) / 100}%, price+funding (K) +${Number(((sS2 + fS2) * 10_000n) / pA) / 100}% (inside the text's 20%/20%); since the real lock p0 ${p0}: mark +${Number(((x.mark - p0) * 10_000n) / p0) / 100}%, K +${Number((kAll * 10_000n) / p0) / 100}%`);
+    info("RANCH.8.moves", `since the last call that landed without a lock check (drain/withdrawal at mark ${pA}): mark +${Number(((x.mark - pA) * 10_000n) / pA) / 100}%, price+funding (K) +${Number(((sS2 + fS2) * 10_000n) / pA) / 100}%; since the real lock p0 ${p0}: mark +${Number(((x.mark - p0) * 10_000n) / p0) / 100}%, K +${Number((kAll * 10_000n) / p0) / 100}%`);
     const ta = await tokBal(al.tok);
-    const r = await runExit("RANCH.9.alice-exit", B, al, "alice's one-tx client exit inside the band re-anchored (wrongly) at the last drain / LP withdrawal", { refusedWith: [107] });
+    const r = await runExit("RANCH.9.alice-exit", B, al, "alice's one-tx client exit after the no-op / case-3 Drain and the receiver withdrawal (none of them re-checks the lock)", { refusedWith: [107] });
     check("RANCH.9b.no-deposit", (await tokBal(al.tok)) === ta, "alice token balance unchanged");
-    info("RANCH.9c", `alice exit ${r?.a.landed ? "LANDED (text holds here)" : "refused " + r?.a.code + " (text's re-anchored window not backed)"}`);
+    info("RANCH.9c", `alice exit ${r?.a.landed ? "LANDED" : "refused " + r?.a.code}`);
     await conservation("RANCH.conservation");
   });
 

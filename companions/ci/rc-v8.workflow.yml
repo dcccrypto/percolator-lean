@@ -47,6 +47,9 @@ jobs:
       - name: RC theorems use standard axioms only
         working-directory: companions
         run: ./ci/axioms-risk.sh
+      - name: Risk-window text has one source (docs/risk-spec-2.11.md); no restatement elsewhere
+        working-directory: companions
+        run: ./ci/check-single-source.sh
       - name: RC mutants are killed (v8 sites)
         working-directory: companions
         run: ./ci/check-risk-mutants.sh
