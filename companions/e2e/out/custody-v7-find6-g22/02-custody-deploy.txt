@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+enter orchard crystal stage genius deny bread virus tackle render road day
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close 5BWWLrusY2eVy2fbXjdVeYuek9a2gY8fP2KxAwJfnxRY
+==========================================================================
+Program Id: PL2ubDwmiFxCzq49Bp6EbNtnrm78ycw7eZBYpRRshTP
+
+Signature: 4UjjivkjSe8fwctcJPVnok9HgGgaxvQqEeiFXHCTMaixrfGRLGRtT7qU76k8BCNrpfSDjaqAsgDS3tdH2JKnzobc
+

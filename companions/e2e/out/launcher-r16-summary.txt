@@ -37,3 +37,7 @@ lz16f-lr-green-2: exit 0 | LAUNCHER-RELAY E2E: 77 ok / 0 failed | elf 1bbfcddc58
 lz16f-l-green-2: exit 0 | LAUNCHER E2E: 113 ok / 0 failed | elf 1bbfcddc589917cc | rows failed: 
   lz16f-l-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component 1bbfcddc589917cc relay - | test launcher-e2e.ts 7c3015bebb6aac14
 batch final16.jobs done 2026-12-16T20:50:48Z
+m6-f12-green-1: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  m6-f12-green-1 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings12-e2e.ts ea21d3f067afbdec
+m6-f12-green-2: exit 0 | LAUNCHER FINDINGS12 E2E: 17 ok / 0 failed | elf f8089e568cbbdde6 | rows failed: 
+  m6-f12-green-2 bind: core 8187a20723694156 im 2281aecb52b3ed9a oa 842cdd3f4dfe9a68 | component f8089e568cbbdde6 relay - | test launcher-findings12-e2e.ts ea21d3f067afbdec

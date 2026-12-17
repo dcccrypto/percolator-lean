@@ -2,7 +2,7 @@
   Long-run funding AND tracking test for `Companions.FeedRelay.handleCrank` (councils lean-feedrelay-r5 to r12).
 
   Fix round 12 (single source): a theorem or a named-row fact is cited here by NAME only. Its statement and every premise are in the spec,
-  `~/orch-lab/kb/lean/specs/feed-relay.md`: §Theorems (kernel-checked theorems) and §Named-row facts (what named rows assert, with the row
+  `docs/feed-relay-spec.md`: §Theorems (kernel-checked theorems) and §Named-row facts (what named rows assert, with the row
   selection, and what is not claimed). Nothing below restates either.
 
   A keeper cranks EVERY slot (the every-slot keeper of spec §Theorems, scope) for thousands of slots. Per scenario the sim ASSERTS only

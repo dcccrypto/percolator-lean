@@ -89,3 +89,13 @@ KILLED  LtvRootLaneAny be44f177db71319a ltv-findings3-e2e.ts by K0b
 KILLED  LtvRootShortData 1e7bdf395cab85a7 ltv-findings3-e2e.ts by K0c
 KILLED  LtvNoSlot2 cbe5a84fbf26200b ltv-findings3-e2e.ts by K8a
 (LtvNoAgeStale first run: RPC 'fetch failed' before its rows, infra; re-run killed by K6)
+
+# M6 (lane lean-integration-owner2, 17 Dec 2026): LongTailVault repinned to core a653dcf + lean-svm 24dcb46
+# LTV ELF (CERTIFIED at the pin, ci/ltv-elf-hashes.txt): ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50,008 B); old c3709199 (59,400 B); source diff = evidence/m6b-ltv-source.diff (lane)
+# Runs on the NEW LTV ELF + NEW FeedRelay a9397645 (ci/feedrelay-elf-hashes.txt) + RC-LTV-1 fixture 8f5ef255 (lane 0), Core d8dee78 harness; logs e2e/out/run-ltv-m6-g{1,2}-{findings4,selfattack4}-e2e.* (scripts e2e/m6int in the lane tree)
+# test sha256 (16): findings4 97e95d75dfd2929d, selfattack4 866efe290288b7af (unchanged since v6)
+g1-f4: LTV FINDINGS4 E2E: 28 ok / 0 failed
+g2-f4: LTV FINDINGS4 E2E: 28 ok / 0 failed
+g1-sa4: LTV SELFATTACK4 E2E: 19 ok / 0 failed
+g2-sa4: LTV SELFATTACK4 E2E: 19 ok / 0 failed
+# older suites (ltv, ltv-findings, ltv-findings2, ltv-findings3) were not re-run for evidence: m6b ran them old-vs-new, identical row names and statuses on both ELFs (4 failures in ltv, 1 in findings, 2 in findings2 are pre-existing on the old ELF too); v6 mutants and v5 lane runs above are for the old ELFs and were not repeated

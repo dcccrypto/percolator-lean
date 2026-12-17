@@ -1,0 +1,148 @@
+{
+ "ltv": "43j5ZERfqRxHNqvxWwJwB2nNvAc3PjVHs2eHFS3JKSDM",
+ "risk": "E52mP6Wa2bCTs7vkMnv96j7eDJQCrj62VBsixmqDMT37",
+ "rows": [
+  {
+   "id": "C0.core-hash",
+   "ok": true,
+   "detail": "on-chain Core sha256 8187a20723694156… == certified 8187a20723694156… (d8dee78)"
+  },
+  {
+   "id": "C1.conservation-start",
+   "ok": true,
+   "detail": "SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000"
+  },
+  {
+   "id": "L1b.root-without-lane-lands",
+   "ok": true,
+   "detail": "root v3 exitLane=false, stock root exitLane=false"
+  },
+  {
+   "id": "L1.root-exit-lane-refused",
+   "ok": true,
+   "detail": "InitRoot exitLane = 1 pinning the RC-LTV-1 fixture (an RC that implements gate 1): the creator-only beta has no exit lane (PROD-017): refused with 1127 (want 1127)"
+  },
+  {
+   "id": "L1s.root-exit-lane-over-stock-rc-refused",
+   "ok": true,
+   "detail": "InitRoot exitLane = 1 pinning stock RC v3, which ignores the gate byte (r4 finding 4): refused with 1127 (want 1127)"
+  },
+  {
+   "id": "L1c.root-exit-lane-byte-2-refused",
+   "ok": true,
+   "detail": "InitRoot with exitLane byte 2 (K0b): refused with 1043 (want 1043)"
+  },
+  {
+   "id": "L1d.root-exit-lane-byte-255-refused",
+   "ok": true,
+   "detail": "InitRoot with exitLane byte 255: refused with 1043 (want 1043)"
+  },
+  {
+   "id": "L2.creator-only-vault-on-lane-root-refused",
+   "ok": true,
+   "detail": "creator-only InitVault on a root whose exitLane byte is 1 (the r4 veto configuration: cfg.exitLane would be 1): refused with 1127 (want 1127)"
+  },
+  {
+   "id": "L2b.outside-vault-on-lane-root-refused",
+   "ok": true,
+   "detail": "allowOutside InitVault on a root whose exitLane byte is 1: refused with 1127 (want 1127)"
+  },
+  {
+   "id": "L2c.vault-on-root-with-lane-byte-2-refused",
+   "ok": true,
+   "detail": "creator-only InitVault on a root whose exitLane byte is 2 (only 0 is accepted): refused with 1127 (want 1127)"
+  },
+  {
+   "id": "L3.creator-only-vault-books-no-lane",
+   "ok": true,
+   "detail": "cfg v3 allowOutside 0 exitLane 0"
+  },
+  {
+   "id": "L4b.outsider-senior-deposit-refused",
+   "ok": true,
+   "detail": "dave's $100 DepositSenior into a creator-only vault: refused with 1046 (want 1046)"
+  },
+  {
+   "id": "L4c.creator-senior-deposit-lands",
+   "ok": true,
+   "detail": "the creator's own $100 senior deposit: landed"
+  },
+  {
+   "id": "L4.outside-vault-refused",
+   "ok": true,
+   "detail": "allowOutside InitVault on a root without the exit lane (K4): refused with 1125 (want 1125)"
+  },
+  {
+   "id": "L5.creator-cannot-strip-lp-under-rc-holders",
+   "ok": true,
+   "detail": "[fixture RC] veto root (exitLane = 1): 1127; vault cfg.exitLane 0, allowOutside 0; alice / bob open 30000000 raw each through the RC (W = N/2, LP flat: true); creator WithdrawJunior of the whole LP 2009.00: 1029, took 0.00 (want 1029: the RC's records gate keeps the holders' cushion)"
+  },
+  {
+   "id": "L5b.rc-holders-covered-exits-land",
+   "ok": true,
+   "detail": "alice close: LANDED; bob close: LANDED (the r4 veto: 108 / 108 after a lane strip)"
+  },
+  {
+   "id": "L5c.creator-full-exit-after-holders-close",
+   "ok": true,
+   "detail": "creator WithdrawJunior of the whole LP 2006.00 once both holders closed: LANDED, got 2006.00, RC log \"0x9c, 0x77912180, 0x0, 0xb, 0x0\" (gate 0x0 = records)"
+  },
+  {
+   "id": "L5s.creator-cannot-strip-lp-under-rc-holders",
+   "ok": true,
+   "detail": "[stock RC] veto root (exitLane = 1): 1127; vault cfg.exitLane 0, allowOutside 0; alice / bob open 30000000 raw each through the RC (W = N/2, LP flat: true); creator WithdrawJunior of the whole LP 2009.00: 1029, took 0.00 (want 1029: the RC's records gate keeps the holders' cushion)"
+  },
+  {
+   "id": "L5sb.rc-holders-covered-exits-land",
+   "ok": true,
+   "detail": "alice close: LANDED; bob close: LANDED (the r4 veto: 108 / 108 after a lane strip)"
+  },
+  {
+   "id": "L5sc.creator-full-exit-after-holders-close",
+   "ok": true,
+   "detail": "creator WithdrawJunior of the whole LP 2006.00 once both holders closed: LANDED, got 2006.00, RC log \"0x9c, 0x77912180, 0x0, 0x0, 0x0\" (gate 0x0 = records)"
+  },
+  {
+   "id": "L6.creator-senior-exit-cannot-strip-lp-under-rc-holders",
+   "ok": true,
+   "detail": "veto root: 1127; cfg.exitLane 0; junior $500, the creator's own senior 1499.99 requested; alice / bob 30000000 raw each (W = N(V 2000.00)/2); creator ExecRedeem: 1029, paid 0.00 (want 1029)"
+  },
+  {
+   "id": "L6b.rc-holders-covered-exits-land",
+   "ok": true,
+   "detail": "alice close: LANDED; bob close: LANDED (v5 lane: Core 107, the LP kept only the junior)"
+  },
+  {
+   "id": "L6c.creator-senior-exits-after-holders-close",
+   "ok": true,
+   "detail": "creator ExecRedeem 1499.99 once both holders closed: LANDED, paid 1499.99, RC log \"0x9c, 0x59682b18, 0x0, 0xb, 0x0\" (want gate 0x0)"
+  },
+  {
+   "id": "L7.stale-exit-waits-when-the-junior-is-below-im",
+   "ok": true,
+   "detail": "creator-only, oracle age 154 > 40, LP open (IM 900.00, V 1618.00, C 1000.00): the creator's senior ExecRedeem 1126 (want 1126)"
+  },
+  {
+   "id": "L7b.records-still-count-after-the-lp-leg-is-cleared",
+   "ok": true,
+   "detail": "StartWindDown: LANDED; ClearDeadLeg on the LP: LANDED (LP flat); the taker's RC record rcL 30000000 rcS 0 still counts: the creator's senior ExecRedeem 1029 (want 1029)"
+  },
+  {
+   "id": "L7c.escape-winddown-cleardeadlegs-syncrec-then-exit",
+   "ok": true,
+   "detail": "ClearDeadLeg on the taker: LANDED; SyncRec (RC op 6) on the taker's record: LANDED; RC records rcL 0 rcS 0; the creator's senior ExecRedeem LANDED, RC log \"0x9c, 0x3b9ac618, 0x0, 0xb, 0x0\", paid 999.99 = request 999.99"
+  },
+  {
+   "id": "L8.legacy-cfg-without-lane-refuses-outside-deposits",
+   "ok": true,
+   "detail": "dave's $100 DepositSenior into a cfg injected with allowOutside 1, exitLane 0: refused with 1125 (want 1125)"
+  },
+  {
+   "id": "Z.conservation-end",
+   "ok": true,
+   "detail": "SPL 74873002000 == V 74873002000 == C+I+R+F+B 74873002000"
+  }
+ ],
+ "passed": 28,
+ "failed": 0
+}

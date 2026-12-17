@@ -6,7 +6,7 @@
 # Own port (default 19399), own output dir (out/custody-<label>) and own keys dir; does not use the M1 lane's or other lanes' ports, dirs or keys.
 set -uo pipefail
 export REAL_HOME=$HOME
-C=$REAL_HOME/leanmig/companions; LABEL=${1:-final}
+C=${C:-$(cd "$(dirname "$0")/.." && pwd)}; LABEL=${1:-final}   # M6int: tree-relative (was a fixed $HOME/leanmig/companions)
 export RPC_PORT=${RPC_PORT:-19399} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 source $REAL_HOME/leanmig/e2e/env.sh
@@ -33,7 +33,7 @@ say "    custody ELF: $(shasum -a 256 $CUSTODY_SO | cut -c1-64) $(wc -c < $CUSTO
 # council lean-custody-r7 #4: bind the client source the suite actually imports (CUSTODY_CLIENT, relative to e2e/, .js -> .ts)
 CLIENT_TS=$(cd $C/e2e && f=${CUSTODY_CLIENT:-../client/custody.js}; echo "$(cd "$(dirname "$f")" && pwd)/$(basename "${f%.js}").ts")
 shasum -a 256 $CUSTODY_SO | sed "s| .*| $(basename $CUSTODY_SO)|" > $OUT/custody-elf.sha256; shasum -a 256 $C/e2e/${TEST:-custody-e2e.ts} 2>/dev/null >> $OUT/custody-elf.sha256 || true
-shasum -a 256 "$CLIENT_TS" 2>/dev/null | sed "s|  .*/companions/|  client-used: |" >> $OUT/custody-elf.sha256 || true
+shasum -a 256 "$CLIENT_TS" 2>/dev/null | sed "s|  $C/|  client-used: |" >> $OUT/custody-elf.sha256 || true
 say "    test file: $(shasum -a 256 $C/e2e/${TEST:-custody-e2e.ts} | cut -c1-64) ${TEST:-custody-e2e.ts}; client: $(shasum -a 256 $C/client/custody.ts | cut -c1-64) client/custody.ts ${CUSTODY_CLIENT:+(suite client override: $CUSTODY_CLIENT)}"
 say "    client used: $(shasum -a 256 "$CLIENT_TS" 2>/dev/null | cut -c1-64) ${CLIENT_TS#$C/}"
 

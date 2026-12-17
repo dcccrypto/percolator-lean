@@ -53,6 +53,12 @@ jobs:
       - name: RC mutants are killed (v8 sites)
         working-directory: companions
         run: ./ci/check-risk-mutants.sh
+      - name: InitRisk authority (M4b): RC constants == Launcher record layout; handler executed natively; native mutants killed
+        working-directory: companions
+        run: |
+          ./ci/check-rc-launcher-layout.sh
+          lake env lean --run ci/check-rc-initauth-native.lean
+          ./ci/check-rc-initauth-mutants.sh
       - name: RiskController ELF certified + hash (vendor pins, grids, == e2e/risk-elf.sha256)
         working-directory: companions
         run: PIN_DIR=$GITHUB_WORKSPACE/src/percolator-lean-a653dcf ./ci/check-risk-elf.sh

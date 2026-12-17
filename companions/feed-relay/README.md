@@ -10,13 +10,13 @@ The FeedRelay companion follows the reference layout (one Lean file per program 
 | RED mutants | `make-variants-feedrelay.sh` -> `build/feedrelay_*.so` |
 | e2e harness (own port 19299) | `e2e/e2e-feedrelay.sh`, scenario `e2e/feedrelay-e2e.ts` |
 | logs / evidence | `logs/elf-feedrelay-*.log`, `logs/axioms-feedrelay.log`, `e2e/out/feedrelay-*/` |
-| spec (contract; the ONE statement of every guarantee: §Theorems, §Named-row facts) | ~/orch-lab/kb/lean/specs/feed-relay.md |
+| spec (contract; the ONE statement of every guarantee: §Theorems, §Named-row facts) | docs/feed-relay-spec.md |
 | result (latest round) | ~/leanmig/lanes/lean-feedrelay-fix12/RESULT.md (claims with evidence ids: CLAIMS.tsv in the same directory) |
 | proofs kept out of the ELF | `Companions/FeedRelayVerify.lean` (a theorem in FeedRelay.lean changes the ELF) |
 | long-run sim | `tests/FeedRelayFundingSim.lean` (`new`, `r9`, `both` = new + r9 + r10claim, `r10claim`) |
 
 ## What the relay claims now (fix round 12, no runtime change since round 10)
-Single source (fix round 12): every guarantee has exactly ONE statement, in the spec (`~/orch-lab/kb/lean/specs/feed-relay.md`): **§Theorems**
+Single source (fix round 12): every guarantee has exactly ONE statement, in the spec (`docs/feed-relay-spec.md`): **§Theorems**
 (each kernel-checked theorem, its Lean signature copied verbatim with every premise, and its scope) and **§Named-row facts** (what named sim / e2e rows
 assert, with the row selection, and what is not claimed). This README, FeedRelay.lean, the client, the e2e and the sim name a theorem and
 point there; none restates it. Anything not in those two sections is not claimed. There is no fitted or empirical bound (PROD-021). Round

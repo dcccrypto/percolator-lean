@@ -1,0 +1,10 @@
+== client-unit | BTRANCHE CLIENT UNIT: 12 ok / 0 failed
+== v6main (btranche-e2e) | BTRANCHE E2E: 113 ok / 0 failed | run m6a2-new-B_btranche-e2e (test btranche-e2e.ts 58d0bdf2edc6dd69)
+== f3-v6 (btranche-findings3-e2e) | BTRANCHE FINDINGS-3 E2E (ABI 6): 30 ok / 0 failed | run m6a2-new-B_btranche-findings3-e2e (test btranche-findings3-e2e.ts c4efac45ef856845)
+== f4-v6 (btranche-findings4-e2e) | BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed | run m6a2-new-B_btranche-findings4-e2e (test btranche-findings4-e2e.ts 0a0fd92999b6e1be)
+== f5-v6 (btranche-findings5-e2e) | BTRANCHE FINDINGS-5 E2E (ABI 6): 15 ok / 0 failed | run m6a2-new-B_btranche-findings5-e2e (test btranche-findings5-e2e.ts 81decc9f10fcc7ad)
+== f6-v6 (btranche-findings6-e2e) | BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed | run m6a2-new-B_btranche-findings6-e2e (test btranche-findings6-e2e.ts a8fd269fc15ec843)
+== f7-v6 (btranche-findings7-e2e) | BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed | run m6a2-new-B_btranche-findings7-e2e (test btranche-findings7-e2e.ts 983382a175a349da)
+== f8-v6 (btranche-findings8-e2e) | BTRANCHE FINDINGS-8 E2E (ABI 6): 22 ok / 0 failed | run m6a2-new-B_btranche-findings8-e2e (test btranche-findings8-e2e.ts 487e9e5ebac76d6c)
+# one source state: the suites ran in lane worktree companions-m6a (m6a/lean-1217 1ede4f97) on e2e/ and client/ files identical to this tree's (the merge changed no e2e/ or client/ file); run output dirs copied here as e2e/out/btranche-m6-*; runner evidence/m6a2/run-one.sh (lane lean-integration-owner2); client unit rerun in this tree
+ELFs: v6 120eca985249f563 launcher f8089e568cbbdde6 relay a9397645897d08c0

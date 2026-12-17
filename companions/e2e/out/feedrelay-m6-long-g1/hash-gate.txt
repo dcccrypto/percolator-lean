@@ -1,0 +1,15 @@
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+feed-relay a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462    52848 /Users/khubair/leanmig/lanes/lean-integration-owner2/evidence/m6a2/feedrelay-new.so
+test a531c0f9873d780994df037c47fe61fe0caac73329102b92425c1550312f9b5e feedrelay-longrun-e2e.ts
+test c68b3ea4f54bd9a7ced52c56fb752cccb76bee7a47be3fbfacb65c7c8dbe6122 ../../work/percolator-cli-local/scripts/_r9-liq9-mock.ts
+test f9dfd679b7f48aace3543aa5a9e702e056b574e1378d1012aa770c45d769b8a4 ../../work/percolator-cli-local/src/lean/abi.ts
+test 9b7b129524cca075f77214d88cc3232229e9dbe51a7ffc1ba97bf745cee87423 ../../work/percolator-cli-local/src/lean/constants.ts
+test fe2d3c01b9ca81e9d743dc4f32cd1ddd9863b41295c07d3e79ade6522deb32cc ../../work/percolator-cli-local/src/lean/instructions.ts
+test fddaa9af24710c952608bc25798282169450de1986f2da8e352b5c775373683b ../../work/percolator-cli-local/src/lean/parsers.ts
+test 6c272837e3af183fdfc706e0370a477505936997614e630f555d2c7d10e1ac8c ../../work/percolator-cli-local/src/lean/pyth.ts
+test 1884dedf8245757f683ae2741c8f2ade900f1f90f4c4c4162294002ad6f71a63 ../client/feedrelay.ts

@@ -944,7 +944,8 @@ def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
 /-- The gain branch of `settle` over `UInt64`, second half, used verbatim by `applySettle`: the new `(sv, claim, jv, jclaim)` given
     the senior part `sg` of the remainder (`applySettle` computes `sg = rem * seniorGainBps / 10000` with the exact `mulDiv64`).
     Theorem `BufferTrancheRefine.gainSplitU_refines`: equal to the Nat model `settle` whenever the restore targets do not wrap. -/
-def gainSplitU (hasSenior : Bool) (sv claim jv jclaim gain sg : UInt64) : UInt64 × UInt64 × UInt64 × UInt64 :=
+-- repin: @[inline] (attribute only) so lean-svm's strict replay joins its returns inside applySettle ("resume location")
+@[inline] def gainSplitU (hasSenior : Bool) (sv claim jv jclaim gain sg : UInt64) : UInt64 × UInt64 × UInt64 × UInt64 :=
   let jdef := if jclaim > jv then jclaim - jv else 0
   if hasSenior then
     let deficit := if claim > sv then claim - sv else 0
@@ -1001,10 +1002,14 @@ def gainSplitU (hasSenior : Bool) (sv claim jv jclaim gain sg : UInt64) : UInt64
 
 def GATE_OPEN  : UInt8 := 0  -- open positions, not resolved: a charge is possible
 def GATE_FLAT  : UInt8 := 1  -- live market with no open position
-def GATE_FINAL : UInt8 := 2  -- RESOLVED, or no longer the pool's live Core market
+-- repin: @[noinline] (attribute only, value 2 unchanged): otherwise LCNF shares the literal with `gateCode`'s `STATUS_RESOLVED` (2)
+-- compare and lean-svm stores that cross-block register as `marketGate`'s result, which drops the result's 8-bit fact
+@[noinline] def GATE_FINAL : UInt8 := 2  -- RESOLVED, or no longer the pool's live Core market
 
 /-- The gate decision as a pure function of the reads (used verbatim by `marketGate`; theorems `gate_*`). -/
-def gateCode (live : Bool) (status : UInt8) (oiL oiS rbL rbS act : UInt64) : UInt8 :=
+-- repin: @[inline] (attribute only): outlined, its UInt8 result had no 8-bit mask fact, so the gate compares downstream
+-- (`juniorGateChk`, `handleJuniorWithdraw`) were rejected by lean-svm's strict replay
+@[inline] def gateCode (live : Bool) (status : UInt8) (oiL oiS rbL rbS act : UInt64) : UInt8 :=
   if !live || status == STATUS_RESOLVED then GATE_FINAL
   else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT
   else GATE_OPEN
@@ -1120,16 +1125,49 @@ def key4Eq (p q : Ptr) : SolanaM Bool := do
   if (← loadU32 p 24) != (← loadU32 q 24) then return false
   return (← loadU32 p 28) == (← loadU32 q 28)
 
-/-- The 32 bytes at an UNALIGNED `p` equal the key at `q` (copied to an aligned stack slot first). -/
+/-- The 32 bytes at an UNALIGNED `p` equal the key at `q`. -/
+-- repin: lean-svm's strict replay rejects the memcpy-to-stack + pubkeyEq form; the same 32-byte comparison as byte loads
+-- (no alignment needed, no memory written; early exit as `key4Eq`). Same rewrite as PositionCustody's `keyAtEq` (M6b).
 @[noinline] def keyAtEq (p q : Ptr) : SolanaM Bool := do
-  let buf ← stackAlloc 32
-  memcpy buf p 32
-  pubkeyEq buf q
+  if (← loadU8 p 0) != (← loadU8 q 0) then return false
+  if (← loadU8 p 1) != (← loadU8 q 1) then return false
+  if (← loadU8 p 2) != (← loadU8 q 2) then return false
+  if (← loadU8 p 3) != (← loadU8 q 3) then return false
+  if (← loadU8 p 4) != (← loadU8 q 4) then return false
+  if (← loadU8 p 5) != (← loadU8 q 5) then return false
+  if (← loadU8 p 6) != (← loadU8 q 6) then return false
+  if (← loadU8 p 7) != (← loadU8 q 7) then return false
+  if (← loadU8 p 8) != (← loadU8 q 8) then return false
+  if (← loadU8 p 9) != (← loadU8 q 9) then return false
+  if (← loadU8 p 10) != (← loadU8 q 10) then return false
+  if (← loadU8 p 11) != (← loadU8 q 11) then return false
+  if (← loadU8 p 12) != (← loadU8 q 12) then return false
+  if (← loadU8 p 13) != (← loadU8 q 13) then return false
+  if (← loadU8 p 14) != (← loadU8 q 14) then return false
+  if (← loadU8 p 15) != (← loadU8 q 15) then return false
+  if (← loadU8 p 16) != (← loadU8 q 16) then return false
+  if (← loadU8 p 17) != (← loadU8 q 17) then return false
+  if (← loadU8 p 18) != (← loadU8 q 18) then return false
+  if (← loadU8 p 19) != (← loadU8 q 19) then return false
+  if (← loadU8 p 20) != (← loadU8 q 20) then return false
+  if (← loadU8 p 21) != (← loadU8 q 21) then return false
+  if (← loadU8 p 22) != (← loadU8 q 22) then return false
+  if (← loadU8 p 23) != (← loadU8 q 23) then return false
+  if (← loadU8 p 24) != (← loadU8 q 24) then return false
+  if (← loadU8 p 25) != (← loadU8 q 25) then return false
+  if (← loadU8 p 26) != (← loadU8 q 26) then return false
+  if (← loadU8 p 27) != (← loadU8 q 27) then return false
+  if (← loadU8 p 28) != (← loadU8 q 28) then return false
+  if (← loadU8 p 29) != (← loadU8 q 29) then return false
+  if (← loadU8 p 30) != (← loadU8 q 30) then return false
+  return (← loadU8 p 31) == (← loadU8 q 31)
 
 /-- v3 (council r2 #5): the pins account is the PDA of `["btpn"]` with the CANONICAL bump (the first valid bump from 255 down, the
     `sol_try_find_program_address` search; PositionCustody v3 `requireCanonicalCfg`), so there is exactly one pins address per
     tranche program and the upgrade authority cannot mint a second one over other ids. Returns that bump. -/
-@[noinline] def requireCanonicalPins (pins : AccountView) (progId : Ptr) : SolanaM UInt8 := do
+-- repin: returns the canonical bump widened to UInt64 (was `SolanaM UInt8`, same byte): a UInt8 leaving a fallible helper has no
+-- 8-bit mask fact, so lean-svm's strict replay rejected `bump == (← requireCanonicalPins ..)` in InitPins
+@[noinline] def requireCanonicalPins (pins : AccountView) (progId : Ptr) : SolanaM UInt64 := do
   let buf ← stackAlloc 72
   let seedsArr := buf + 8
   let addrOut  := buf + 24
@@ -1140,7 +1178,7 @@ def key4Eq (p q : Ptr) : SolanaM Bool := do
   let rc ← tryFindProgramAddress seedsArr 1 progId addrOut bumpOut
   SolanaM.require (rc == 0) BErr.badPins
   SolanaM.require (← pubkeyEq addrOut (AccountView.keyPtr pins)) BErr.badPins
-  loadU8 bumpOut 0
+  return (← loadU8 bumpOut 0).toUInt64 -- repin: was `loadU8 bumpOut 0`
 
 /-- v6 r12 (council lean-buffertranche-r6 #1, lane lean-launcher-fix12): `pool` must be the CANONICAL kind-1 buffer pool PDA of the
     market address, `find_program_address(["buf_pool", mkt, cooldown_le8 = 0], imProg)` (IM's seeds with cooldown 0 and delay 0,
@@ -1870,7 +1908,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     pool and market, and either the market gate is not OPEN, or no real staker holds shares (`seniorShares <= DEAD_SHARES`: the
     junior protects nobody); else 1088. Only reads: it runs before any write (`BufferTrancheVerify.junior_withdraw_gated`). Returns
     the gate. v6: every answer but FINAL then also needs a matured, unexpired notice covering the amount (`requireNotice`). -/
-@[noinline] def juniorGateChk (cfg pool mkt : AccountView) (progId : Ptr) : SolanaM UInt8 := do
+-- repin: @[inline] (was @[noinline]; attribute only, body and `juniorGateChk_spec` unchanged): a fallible helper's UInt8 result
+-- reaches its caller without an 8-bit mask fact, so the handler's gate compares were rejected by lean-svm's strict replay
+@[inline] def juniorGateChk (cfg pool mkt : AccountView) (progId : Ptr) : SolanaM UInt8 := do
   checkCfg cfg progId
   let cData := AccountView.dataPtr cfg
   pin pool cData CfgOff.pool BErr.pinMismatch
@@ -2066,7 +2106,8 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr pins) (AccountView.keyPtr sysProg)) Err.accountAlreadyInitialized
   let bump ← loadU8 ix.ptr 1
   -- v3 (council r2 #5): only the canonical bump, so the pins are a true singleton
-  SolanaM.require (bump == (← requireCanonicalPins pins progId)) BErr.badPins
+  -- repin: was `SolanaM.require (bump == (← requireCanonicalPins pins progId)) BErr.badPins`; same test on the bytes widened to UInt64
+  SolanaM.require (bump.toUInt64 == (← requireCanonicalPins pins progId)) BErr.badPins
   let curLam ← AccountView.lamports pins
   if curLam < PINS_RENT then
     systemTransfer sysProg authority pins (PINS_RENT - curLam)

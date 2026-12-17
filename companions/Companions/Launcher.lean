@@ -711,7 +711,7 @@ def tolyFreshU (curTs pubTime m : UInt64) : Bool :=
   (pubTime >>> 63) == 0 && (curTs >>> 63) == 0 &&
     ((curTs >= pubTime && (curTs - pubTime) <= m) || (pubTime > curTs && (pubTime - curTs) <= 30))
 def pastGraceU (curTs pubTime g : UInt64) : Bool := pubTime ≤ curTs && curTs - pubTime > g
-def pythScaleRawU (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UInt64 × UInt64 :=
+def pythScaleRawSpec (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UInt64 × UInt64 :=
   if !(rawPrice > 0 && (rawPrice >>> 63) == 0) then (false, 0, 0)
   else if (rawExpo &&& 0x80000000) != 0 then
     let negExp := (0 - rawExpo).toUInt64
@@ -733,9 +733,40 @@ def pythScaleRawU (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UInt6
       let pr := rawPrice * mult
       let cf := rawConf * mult
       (pr / mult == rawPrice && (rawConf == 0 || cf / mult == rawConf), pr, cf)
+def pythScaleRawU (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UInt64 × UInt64 :=
+  let valid := rawPrice > 0 && (rawPrice >>> 63) == 0
+  let neg := (rawExpo &&& 0x80000000) != 0
+  let negExp := (0 - rawExpo).toUInt64
+  let posExp := rawExpo.toUInt64
+  let mode : UInt64 :=
+    if !valid then 0
+    else if neg then (if negExp > 18 then 0 else if negExp == 6 then 1 else if negExp > 6 then 2 else 3)
+    else (if posExp > 6 then 0 else 4)
+  let k : UInt64 := if mode == 2 then negExp - 6 else if mode == 3 then 6 - negExp else if mode == 4 then posExp + 6 else 0
+  let m := OracleAdapter.pow10Loop 1 k
+  let pr : UInt64 := if mode == 0 then 0 else if mode == 2 then rawPrice / m else rawPrice * m
+  let cf : UInt64 := if mode == 0 then 0 else if mode == 2 then rawConf / m + (if rawConf % m != 0 then 1 else 0) else rawConf * m
+  let ok : Bool := mode != 0 && (mode <= 2 || (pr / m == rawPrice && ((mode == 3 && cf / m == rawConf) ||
+    (mode == 4 && (rawConf == 0 || cf / m == rawConf)))))
+  (ok, pr, cf)
 def pythScaleU (rawPrice rawConf : UInt64) (rawExpo : UInt32) : Bool × UInt64 × UInt64 :=
   let r := pythScaleRawU rawPrice rawConf rawExpo
   (r.1 && r.2.1 > 0 && r.2.1 ≤ MAX_PRICE, r.2.1, r.2.2)
+/-- Lemma `pow10Loop_one_zero`. -/
+theorem pow10Loop_one_zero : OracleAdapter.pow10Loop 1 0 = 1 := by
+  rw [OracleAdapter.pow10Loop]; simp
+/-- Lemma `pythScaleRawU_eq_spec`, MODEL-LEVEL: no handler reaches `pythScaleRawSpec`. -/
+theorem pythScaleRawU_eq_spec (a c : UInt64) (e : UInt32) : pythScaleRawU a c e = pythScaleRawSpec a c e := by
+  unfold pythScaleRawU pythScaleRawSpec
+  generalize (0 - e).toUInt64 = n
+  generalize e.toUInt64 = q
+  generalize (e &&& 0x80000000 != 0) = neg
+  generalize (a > 0 && (a >>> 63) == 0) = valid
+  cases valid
+  · simp
+  · cases neg
+    · by_cases h1 : q > 6 <;> simp [h1]
+    · by_cases h1 : n > 18 <;> by_cases h2 : n = 6 <;> by_cases h3 : n > 6 <;> simp [h1, h2, h3, pow10Loop_one_zero]
 def printClassU (old fresh good : Bool) : UInt8 :=
   if old then READ_UNREADABLE else if fresh && good then READ_OK else READ_GAP
 def holdHorizonU (cls : UInt8) (ms : UInt64) : UInt64 := if cls == 1 then FeedRelay.holdDtOf ms else 0
@@ -744,7 +775,7 @@ def unverifyAgeLimitU (cls : UInt8) (ms : UInt64) : UInt64 :=
   let g := if h ≤ 0xFFFFFFFFFFFFFFFF - CANON_GRACE_SLOTS then h + CANON_GRACE_SLOTS else 0xFFFFFFFFFFFFFFFF
   let m := markAgeLimitU cls ms
   if m ≤ g then g else m
-def worstU (a b : UInt8) : UInt8 := if a ≥ b then a else b
+@[inline] def worstU (a b : UInt8) : UInt8 := if a ≥ b then a else b
 def UM_KEEP       : UInt8 := 0
 def UM_STRIP_STATE : UInt8 := 1
 def UM_STRIP_UNREADABLE : UInt8 := 2
@@ -755,14 +786,14 @@ def unverifyDecideU (live : Bool) (k : UInt8) (p t : UInt64) : UInt8 :=
   else if k == READ_OK && !markBandU p t then UM_STRIP_BAND
   else UM_KEEP
 def verifiedRuleU (live : Bool) (k : UInt8) (p t : UInt64) : Bool := live && k == READ_OK && markBandU p t
-def identityU (ex dx mi oa : Bool) : Bool := ex && dx && mi && oa
+@[inline] def identityU (ex dx mi oa : Bool) : Bool := ex && dx && mi && oa
 def UM_STRIP_IDENTITY : UInt8 := 4
 def op9DecideU (ident live : Bool) (k : UInt8) (p t : UInt64) : UInt8 :=
   if !ident then UM_STRIP_IDENTITY else unverifyDecideU live k p t
 def op9ShortDecideU (ident live : Bool) : UInt8 :=
   if !ident then UM_STRIP_IDENTITY else if !live then UM_STRIP_STATE else UM_KEEP
 def verifiedNowRuleU (ident live : Bool) (k : UInt8) (p t : UInt64) : Bool := ident && verifiedRuleU live k p t
-def launchStaleOkU (cls : UInt8) (ms : UInt64) : Bool := cls != 0 || ms ≥ CANON_GRACE_SLOTS
+@[inline] def launchStaleOkU (cls : UInt8) (ms : UInt64) : Bool := cls != 0 || ms ≥ CANON_GRACE_SLOTS
 def ewmaTermsU (alpha maxDev mv : UInt64) : Bool :=
   alpha == 0 || (alpha >= CANON_MIN_ALPHA_BPS && alpha <= BPS_DEN &&
     (maxDev == 0 || (maxDev >= CANON_MIN_DEV_BPS && maxDev <= BPS_DEN && alpha * maxDev >= mv * BPS_DEN)))
@@ -1477,6 +1508,10 @@ def getSlot : SolanaM UInt64 := do
   SolanaM.require (rc == 0) Err.invalidAccountData
   loadU64 buf 0
 
+@[noinline] def clockInto (buf : Ptr) : SolanaM Unit := do
+  let rc ← sysGetClock buf
+  SolanaM.require (rc == 0) Err.invalidAccountData
+
 def writeSplitSeeds (sbuf : Ptr) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let seedsArr   := sbuf + 8
   let signersArr := sbuf + 56
@@ -1526,7 +1561,7 @@ def writeSplitSeeds (sbuf : Ptr) (recKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr 
   let outPtr := buf + 112
   let rc ← sysSha256 vec 5 outPtr
   if rc != 0 then return false
-  pubkeyEq outPtr expectPtr
+  return (if (← pubkeyEq outPtr expectPtr) then (1 : UInt64) else 0) == 1
 
 def verifySplitPda (mrec splitPda : AccountView) (bump : UInt8) (progId : Ptr) :
     SolanaM Unit := do
@@ -2130,7 +2165,7 @@ def handleDistribute (input : Ptr) : SolanaM Unit := do
   log64 EVT_DISTRIBUTE pAmt bAmt cAmt nd
   log64 EVT_LP_SHARE lAmt heldNew xAmt nd
 
-def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
+@[noinline] def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
   let ok0 ← allowEntry cData CfgOff.feedOwner0 keyPtr
   let ok1 ← allowEntry cData CfgOff.feedOwner1 keyPtr
   let ok2 ← allowEntry cData CfgOff.feedOwner2 keyPtr
@@ -2157,9 +2192,16 @@ def requireAllowedOwner (cData keyPtr : Ptr) : SolanaM Unit := do
   if ewma != 0 then
     SolanaM.require (ewma == rawBase) LErr.markOffFeed
 
+@[noinline] def parseFeedInto (out : Ptr) (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned allowStale : Bool)
+    (maxAge curSlot curTs : UInt64) : SolanaM Unit := do
+  let (p, c) ← OracleAdapter.parseOracleFeed feed keyPtr ownerPtr fidPtr ftype pinned allowStale maxAge curSlot curTs
+  storeU64 out 0 p; storeU64 out 8 c
+
 @[noinline] def legSpot (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned : Bool)
     (maxAge maxConfBps curSlot curTs : UInt64) : SolanaM (UInt64 × UInt64) := do
-  let (p, c) ← OracleAdapter.parseOracleFeed feed keyPtr ownerPtr fidPtr ftype pinned false maxAge curSlot curTs
+  let pc ← stackAlloc 16
+  parseFeedInto pc feed keyPtr ownerPtr fidPtr ftype pinned false maxAge curSlot curTs
+  let p ← loadU64 pc 0; let c ← loadU64 pc 8
   SolanaM.require (c <= (← mulDiv64 p maxConfBps BPS_DEN)) LErr.markOffFeed
   return (p, c)
 
@@ -2176,8 +2218,9 @@ def canonMaxAge (anyPyth : Bool) : UInt64 := if anyPyth then CANON_MAX_AGE_SECS 
 def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   SolanaM.require (mv <= CANON_MAX_MOVE_BPS && ewmaTermsU alpha maxDev mv) LErr.oracleTerms
 
-@[noinline] def adapterSpot (aData : Ptr) (bFeed qFeed : AccountView) : SolanaM (UInt64 × UInt64) := do
-  let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
+@[noinline] def adapterSpotInto (out : Ptr) (aData : Ptr) (bFeed qFeed : AccountView) : SolanaM Unit := do
+  let clk ← stackAlloc 40; clockInto clk
+  let curSlot ← loadU64 clk 0; let curTs ← loadU64 clk 32
   let flags ← loadU8 aData OracleAdapter.AdpOff.flags
   let hasQuote := (flags &&& OracleAdapter.FLAG_HAS_QUOTE) != 0
   let bType ← loadU8 aData OracleAdapter.AdpOff.feedType
@@ -2193,18 +2236,19 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
       SolanaM.require (r > 0 && r <= MAX_PRICE) LErr.markOffFeed
       pure r
     else pure baseP
-  pure (spot, baseP)
+  storeU64 out 0 spot; storeU64 out 8 baseP
 
 @[noinline] def relaySpot (rData : Ptr) (src : AccountView) : SolanaM UInt64 := do
-  let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
+  let clk ← stackAlloc 40; clockInto clk
+  let curSlot ← loadU64 clk 0; let curTs ← loadU64 clk 32
   let (spot, _) ← legSpot src (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner)
     (rData + FeedRelay.CfgOff.sourceFeedId) (← loadU8 rData FeedRelay.CfgOff.sourceType) true
     (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs
   pure spot
 
 /-! ## Oracle reading by class -/
-@[noinline] def legRead (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned : Bool)
-    (maxAge maxConfBps curSlot curTs : UInt64) : SolanaM (UInt8 × UInt64) := do
+@[noinline] def legReadInto (out : Ptr) (feed : AccountView) (keyPtr ownerPtr fidPtr : Ptr) (ftype : UInt8) (pinned : Bool)
+    (maxAge maxConfBps curSlot curTs : UInt64) : SolanaM Unit := do
   SolanaM.require (ftype == OracleAdapter.FEED_PYTH_V2) LErr.notPinnable
   SolanaM.require (← pubkeyEq (AccountView.keyPtr feed) keyPtr) OracleAdapter.OErr.feedMismatch
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) ownerPtr) Err.illegalOwner
@@ -2219,49 +2263,60 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
     (← loadU32 fData OracleAdapter.PythOff.expo)
   let good := sOk && cg <= (← mulDiv64 (if sOk then pg else 0) maxConfBps BPS_DEN)
   let fresh := tolyFreshU curTs pubTime maxAge && (← loadU64 fData OracleAdapter.PythOff.postedSlot) <= curSlot
-  return (printClassU (pastGraceU curTs pubTime (graceAgeU maxAge)) fresh good, if good then pg else 0)
+  storeU8 out 0 (printClassU (pastGraceU curTs pubTime (graceAgeU maxAge)) fresh good)
+  storeU64 out 8 (if good then pg else 0)
 
-@[noinline] def adapterRead (aData : Ptr) (bFeed qFeed : AccountView) : SolanaM (UInt8 × UInt64) := do
-  let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
+@[noinline] def adapterReadInto (out : Ptr) (aData : Ptr) (bFeed qFeed : AccountView) : SolanaM Unit := do
+  let clk ← stackAlloc 40; clockInto clk
+  let curSlot ← loadU64 clk 0; let curTs ← loadU64 clk 32
   let flags ← loadU8 aData OracleAdapter.AdpOff.flags
   let bType ← loadU8 aData OracleAdapter.AdpOff.feedType
   let qType ← loadU8 aData OracleAdapter.AdpOff.quoteFeedType
   let maxAge ← loadU64 aData OracleAdapter.AdpOff.maxFeedAge
   let maxConf ← loadU64 aData OracleAdapter.AdpOff.maxConfBps
-  let (kb, baseP) ← legRead bFeed (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
+  let lb ← stackAlloc 16
+  legReadInto lb bFeed (aData + OracleAdapter.AdpOff.feedAccount) (aData + OracleAdapter.AdpOff.feedOwner)
     (aData + OracleAdapter.AdpOff.feedId) bType ((flags &&& OracleAdapter.FLAG_PIN_FID) != 0) maxAge maxConf curSlot curTs
-  if (flags &&& OracleAdapter.FLAG_HAS_QUOTE) == 0 then return (kb, baseP)
-  let (kq, qP) ← legRead qFeed (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
+  let kb ← loadU8 lb 0; let baseP ← loadU64 lb 8
+  if (flags &&& OracleAdapter.FLAG_HAS_QUOTE) == 0 then
+    storeU8 out 0 kb; storeU64 out 8 baseP; return
+  let lq ← stackAlloc 16
+  legReadInto lq qFeed (aData + OracleAdapter.AdpOff.quoteFeed) (aData + OracleAdapter.AdpOff.quoteFeedOwner)
     (aData + OracleAdapter.AdpOff.quoteFeedId) qType ((flags &&& OracleAdapter.FLAG_PIN_QFID) != 0) maxAge maxConf curSlot curTs
+  let kq ← loadU8 lq 0; let qP ← loadU64 lq 8
   let k := worstU kb kq
-  if k != READ_OK then return (k, 0)
+  if k != READ_OK then
+    storeU8 out 0 k; storeU64 out 8 0; return
   let r ← mulDiv64 baseP POS_SCALE qP
-  if r == 0 || r > MAX_PRICE then return (READ_GAP, 0)
-  return (READ_OK, r)
+  if r == 0 || r > MAX_PRICE then
+    storeU8 out 0 READ_GAP; storeU64 out 8 0; return
+  storeU8 out 0 READ_OK; storeU64 out 8 r
 
-@[noinline] def relayRead (rData : Ptr) (src : AccountView) : SolanaM (UInt8 × UInt64) := do
-  if (← loadU8 rData FeedRelay.CfgOff.halt) != 0 then return (READ_UNREADABLE, 0)
-  let (curSlot, curTs) ← OracleAdapter.getClockSlotAndTs
-  legRead src (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner)
+@[noinline] def relayReadInto (out : Ptr) (rData : Ptr) (src : AccountView) : SolanaM Unit := do
+  if (← loadU8 rData FeedRelay.CfgOff.halt) != 0 then
+    storeU8 out 0 READ_UNREADABLE; storeU64 out 8 0; return
+  let clk ← stackAlloc 40; clockInto clk
+  let curSlot ← loadU64 clk 0; let curTs ← loadU64 clk 32
+  legReadInto out src (rData + FeedRelay.CfgOff.sourceAccount) (rData + FeedRelay.CfgOff.sourceOwner)
     (rData + FeedRelay.CfgOff.sourceFeedId) (← loadU8 rData FeedRelay.CfgOff.sourceType) true
     (← loadU64 rData FeedRelay.CfgOff.maxSourceAge) (← loadU64 rData FeedRelay.CfgOff.maxConfBps) curSlot curTs
 
-@[noinline] def adapterClassRead (cData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM (UInt8 × UInt64) := do
+@[noinline] def adapterClassReadInto (out : Ptr) (cData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr oc) (cData + CfgOff.oracleAdapterProg)) LErr.badAdapter
   SolanaM.require ((← AccountView.dataLen oc) >= OracleAdapter.AdpOff.size) LErr.badAdapter
   let ocData := AccountView.dataPtr oc
   SolanaM.require (hasF1 || ((← loadU8 ocData OracleAdapter.AdpOff.flags) &&& OracleAdapter.FLAG_HAS_QUOTE) == 0) Err.notEnoughAccountKeys
-  adapterRead ocData f0 f1
+  adapterReadInto out ocData f0 f1
 
-@[noinline] def relayClassRead (cData : Ptr) (oc f0 : AccountView) : SolanaM (UInt8 × UInt64) := do
+@[noinline] def relayClassReadInto (out : Ptr) (cData : Ptr) (oc f0 : AccountView) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr oc) (cData + CfgOff.feedRelayProg)) LErr.badRelay
   SolanaM.require ((← AccountView.dataLen oc) == FeedRelay.CfgOff.size) LErr.badRelay
-  relayRead (AccountView.dataPtr oc) f0
+  relayReadInto out (AccountView.dataPtr oc) f0
 
-@[noinline] def oracleReadNow (cData rData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM (UInt8 × UInt64) := do
+@[noinline] def oracleReadNowInto (out : Ptr) (cData rData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) : SolanaM Unit := do
   requireKeyEq (AccountView.keyPtr oc) (rData + RecOff.adapterCfg) LErr.badAdapter
-  if (← loadU8 rData RecOff.oracleClass) == 1 then relayClassRead cData oc f0
-  else adapterClassRead cData oc f0 f1 hasF1
+  if (← loadU8 rData RecOff.oracleClass) == 1 then relayClassReadInto out cData oc f0
+  else adapterClassReadInto out cData oc f0 f1 hasF1
 
 @[noinline] def oracleAuthBound (cData rData mData : Ptr) : SolanaM Bool := do
   let bump ← loadU8 rData RecOff.oracleBump
@@ -2271,7 +2326,7 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
     pda3Eq OracleAdapter.TAG_ORAC_AUTH (rData + RecOff.adapterCfg) bump (cData + CfgOff.oracleAdapterProg) (mData + MktOff.oracleAuth)
 
 @[noinline] def instanceBound (cData rData mData : Ptr) : SolanaM Bool := do
-  let dx ← pubkeyEq (mData + MktOff.dex) (cData + CfgOff.dex)
+  let dx := (if (← pubkeyEq (mData + MktOff.dex) (cData + CfgOff.dex)) then (1 : UInt64) else 0) == 1
   let mi := (← loadU64 mData MktOff.marketId) == (← loadU64 rData RecOff.marketId)
   let oa ← oracleAuthBound cData rData mData
   return identityU true dx mi oa
@@ -2281,7 +2336,7 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   if (← AccountView.dataLen mkt) != MktOff.size then return false
   let mData := AccountView.dataPtr mkt
   if (← loadU32 mData MktOff.magic) != MAGIC_MARKET then return false
-  instanceBound cData rData mData
+  return (if (← instanceBound cData rData mData) then (1 : UInt64) else 0) == 1
 
 @[noinline] def verifiedNow (lProg : Ptr) (lcfg : AccountView) (rData mData : Ptr) (oc f0 f1 : AccountView) (hasF1 : Bool) :
     SolanaM Bool := do
@@ -2293,7 +2348,8 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   let lim := markAgeLimitU (← loadU8 rData RecOff.oracleClass) (← loadU64 mData MktOff.maxStaleness)
   let live := markLiveU (← loadU8 mData MktOff.status) p (← loadU64 mData MktOff.maxMoveBps) age lim
   if !live then return false
-  let (k, spot) ← oracleReadNow (AccountView.dataPtr lcfg) rData oc f0 f1 hasF1
+  let ob ← stackAlloc 16; oracleReadNowInto ob (AccountView.dataPtr lcfg) rData oc f0 f1 hasF1
+  let k ← loadU8 ob 0; let spot ← loadU64 ob 8
   return verifiedRuleU live k p spot
 
 @[noinline] def checkAdapterOracle (cData g : Ptr) (adp mkt : AccountView) (mData : Ptr) (bIdx qIdx : UInt64)
@@ -2324,8 +2380,10 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   let alpha ← loadU64 aData OracleAdapter.AdpOff.ewmaAlphaBps
   requireEwmaTerms alpha (← loadU64 aData OracleAdapter.AdpOff.ewmaMaxDevBps) (← loadU64 mData MktOff.maxMoveBps)
   SolanaM.require ((← loadU64 aData OracleAdapter.AdpOff.fundingBpsPerStep) <= CANON_MAX_FUND_STEP_BPS) LErr.markTerms
-  let (curSlot, _) ← OracleAdapter.getClockSlotAndTs
-  let (spot, baseP) ← adapterSpot aData bFeed qFeed
+  let clk ← stackAlloc 40; clockInto clk
+  let curSlot ← loadU64 clk 0
+  let sb ← stackAlloc 16; adapterSpotInto sb aData bFeed qFeed
+  let spot ← loadU64 sb 0; let baseP ← loadU64 sb 8
   let ewma ← loadU64 aData OracleAdapter.AdpOff.ewmaPrice
   checkMarkSynced mData spot (if alpha > 0 then ewma else 0) baseP curSlot (markAgeLimitU 0 0)
 
@@ -2361,7 +2419,8 @@ def requireEwmaTerms (alpha maxDev mv : UInt64) : SolanaM Unit := do
   let fdt ← loadU64 rData FeedRelay.CfgOff.minFundDt
   SolanaM.require (fdt >= CANON_MIN_FUND_DT && fdt <= CANON_MAX_FUND_DT) LErr.oracleTerms
   SolanaM.require (fdt * 2 <= (← loadU64 mData MktOff.maxStaleness)) LErr.oracleTerms
-  let (curSlot, _) ← OracleAdapter.getClockSlotAndTs
+  let clk ← stackAlloc 40; clockInto clk
+  let curSlot ← loadU64 clk 0
   let spot ← relaySpot rData src
   checkMarkSynced mData spot 0 spot curSlot
     (markAgeLimitU 1 (← loadU64 mData MktOff.maxStaleness))
@@ -2635,7 +2694,8 @@ def handleUnverifyMark (input : Ptr) : SolanaM Unit := do
   let lim := unverifyAgeLimitU cls (← loadU64 mData MktOff.maxStaleness)
   let live := markLiveU st p mv age lim
   if live && n >= 5 then
-    let (k, spot) ← oracleReadNow cData rData oc f0 f1 (n >= 6)
+    let ob ← stackAlloc 16; oracleReadNowInto ob cData rData oc f0 f1 (n >= 6)
+    let k ← loadU8 ob 0; let spot ← loadU64 ob 8
     let d := unverifyDecideU live k p spot
     SolanaM.require (d != UM_KEEP) LErr.stillValid
     storeU8 rData RecOff.verified 0

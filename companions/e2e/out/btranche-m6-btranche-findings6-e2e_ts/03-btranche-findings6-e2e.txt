@@ -1,0 +1,6 @@
+btranche FINDINGS-6 e2e (ABI 6): RPC http://127.0.0.1:27121 tranche 47g8zUZ76VSdvWC9BHu61CG7RgNdeHscz4soT1jnNJZn
+ok   BT0.fresh-verified-market-takes-init: fresh verified market (record byte 1): InitTranche LANDED (want LANDED)
+ok   BT1.stale-mark-verified-byte-refused: record byte 1 (nobody sent Op 9), mark age 152 (limit 150n in this row): InitTranche refused 1066 (want refused 1066)
+ok   BT2.relabel-then-init-lands: stranger Op 9 LANDED -> byte 0; [crank, Activate] LANDED; InitTranche LANDED (want LANDED)
+
+BTRANCHE FINDINGS-6 E2E (ABI 6): 3 ok / 0 failed

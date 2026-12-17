@@ -1,0 +1,44 @@
+[2026-12-17--19-40-22 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
+[2026-12-17--19-40-22 INFO actix_server::builder] starting 5 workers
+[2026-12-17--19-40-22 INFO actix_server::server] Tokio runtime found; starting in existing Tokio runtime
+[2026-12-17--19-40-22 INFO actix_server::server] starting service: "actix-web-service-127.0.0.1:18488", workers: 5, listening on: 127.0.0.1:18488
+[2026-12-17--19-40-22 INFO parity_ws] Listening for new connections on 127.0.0.1:24421.
+[2026-12-17--19-40-22 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+[2026-12-17--19-40-22 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+[2026-12-17--19-40-22 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+[2026-12-17--19-40-36 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:50424.
+[2026-12-17--19-40-38 INFO surfpool::cli::simnet] Account 4TdDXzuRW21G5A1YtgiYScZvWUyxRoESKMNsbEn34P4M not found, creating a new account from default values
+[2026-12-17--19-40-38 INFO surfpool::cli::simnet] Account 4TdDXzuRW21G5A1YtgiYScZvWUyxRoESKMNsbEn34P4M updated.
+[2026-12-17--19-40-40 INFO surfpool::cli::simnet] Account 4TdDXzuRW21G5A1YtgiYScZvWUyxRoESKMNsbEn34P4M updated.
+[2026-12-17--19-40-41 INFO surfpool::cli::simnet] Account 7ucBgb5VWSpj4qRwEsYmNbD2NV1FhTYzTMpcP1ZJkUUK not found, creating a new account from default values
+[2026-12-17--19-40-41 INFO surfpool::cli::simnet] Account 7ucBgb5VWSpj4qRwEsYmNbD2NV1FhTYzTMpcP1ZJkUUK updated.
+[2026-12-17--19-40-43 INFO surfpool::cli::simnet] Account 7ucBgb5VWSpj4qRwEsYmNbD2NV1FhTYzTMpcP1ZJkUUK updated.
+[2026-12-17--19-40-46 INFO surfpool::cli::simnet] Account 4TdDXzuRW21G5A1YtgiYScZvWUyxRoESKMNsbEn34P4M updated.
+[2026-12-17--19-40-47 INFO surfpool::cli::simnet] Account 4TdDXzuRW21G5A1YtgiYScZvWUyxRoESKMNsbEn34P4M updated.
+[2026-12-17--19-40-48 INFO surfpool::cli::simnet] Account 4TdDXzuRW21G5A1YtgiYScZvWUyxRoESKMNsbEn34P4M updated.
+[2026-12-17--19-40-49 INFO surfpool::cli::simnet] Account 7ucBgb5VWSpj4qRwEsYmNbD2NV1FhTYzTMpcP1ZJkUUK updated.
+[2026-12-17--19-41-08 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:50802.
+[2026-12-17--19-41-15 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:50879.
+[2026-12-17--19-41-15 INFO surfpool::cli::simnet] Account 93GY781STywrpW4Ti5hLgg589t6YYpc35VZ5zTidnWVY not found, creating a new account from default values
+[2026-12-17--19-41-15 INFO surfpool::cli::simnet] Account 93GY781STywrpW4Ti5hLgg589t6YYpc35VZ5zTidnWVY updated.
+[2026-12-17--19-41-16 INFO surfpool::cli::simnet] Account BGLSZQzDzi9TpNNceynigLCLPFGwG1SYrHgTbiGXgi6L not found, creating a new account from default values
+[2026-12-17--19-41-16 INFO surfpool::cli::simnet] Account BGLSZQzDzi9TpNNceynigLCLPFGwG1SYrHgTbiGXgi6L updated.
+[2026-12-17--19-41-20 INFO surfpool::cli::simnet] Account 6G488jv3BR21MBgR7iWJPBZFw11GF1KTPJvtHWNjir7E not found, creating a new account from default values
+[2026-12-17--19-41-20 INFO surfpool::cli::simnet] Account 6G488jv3BR21MBgR7iWJPBZFw11GF1KTPJvtHWNjir7E updated.
+[2026-12-17--19-41-20 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:50942.
+[2026-12-17--19-41-21 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x467
+[2026-12-17--19-41-21 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x465
+[2026-12-17--19-41-24 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x405
+[2026-12-17--19-41-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x405
+[2026-12-17--19-41-59 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:51366.
+[2026-12-17--19-42-00 INFO surfpool::cli::simnet] Account Eudso56QUKuL3i7tTCBq4MBgfM6ARe6xSRpS2AHGEWV not found, creating a new account from default values
+[2026-12-17--19-42-00 INFO surfpool::cli::simnet] Account Eudso56QUKuL3i7tTCBq4MBgfM6ARe6xSRpS2AHGEWV updated.
+[2026-12-17--19-42-40 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:51798.
+[2026-12-17--19-43-19 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:52216.
+[2026-12-17--19-43-19 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x417
+[2026-12-17--19-43-20 INFO actix_server::worker] shutting down idle worker
+[2026-12-17--19-43-20 INFO actix_server::worker] shutting down idle worker
+[2026-12-17--19-43-20 INFO actix_server::worker] shutting down idle worker
+[2026-12-17--19-43-20 INFO actix_server::worker] shutting down idle worker
+[2026-12-17--19-43-20 INFO actix_server::worker] shutting down idle worker
+[2026-12-17--19-43-20 INFO actix_server::accept] accept thread stopped

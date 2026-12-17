@@ -6,6 +6,7 @@ set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
 ./ci/check-risk-vendor.sh
 ./ci/check-risk-grids.sh
+./ci/check-rc-launcher-layout.sh   # M4b: the RC's reads of the Launcher MarketRecord == the Launcher's layout
 if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then export PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd); fi
 ./build-risk.sh | tee /tmp/elf-risk.log
 grep -q "refinement   : CERTIFIED" /tmp/elf-risk.log || { echo "FAIL: RiskController ELF not CERTIFIED"; exit 1; }

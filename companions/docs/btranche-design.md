@@ -311,7 +311,7 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
   evidence risk-evidence/code-read-trace.txt R1, exit-state-enumeration.txt S2, attacker-evidence/code-read-trace.txt T1-T2).
   What cannot refuse it: no market gate, oracle state, open position or sweep (CompleteExit never reads `marketGate`; it reads only
   `liveNav`; v5 Init refuses `exitMode != 0`; row btranche-findings4 r4-1.exit-with-griefer-leg).
-  What can still refuse it (a complete list from the exit path `exitIm` and the token transfer; each is a refusal or revert, none moves value):
+  What can still refuse it (the refusals of the exit path `exitIm` and the token transfer that this record found; X1 and X3 are refusals or reverts that move no value, X2 and X4 are issuer powers that exist only when the dex was created with `allowFreeze == 1`):
   - X1 whole-share floor: a payout worth less than one IM pool share is refused `dustExit` 1077 (BufferTranche.lean:1409-1410, `exitIm`).
     The floor is `buffer / totalShares` and anyone can raise it with a donation (Core DepositBuffer has no bufferAuth check,
     `Core/VaultOps.lean:175-200`; row btranche-e2e Y0 is a stranger's donation). The refused payout is below one pool share. No row covers 1077.
@@ -327,8 +327,15 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
     cannot be redeemed (the donation itself is stuck: WithdrawBuffer needs the market's bufferAuth, the tranche's pool, to sign,
     `VaultOps.lean:221-222`, and IM pins the old dex, IM withdraw `dex == pool.dex`). With buffer 0 the payout is 0 and the completion lands.
     The state is a code read: it needs a full Core charge before the close, so no row drives a staker through it.
-  What is not lost in any of X1-X3: no staker value moves; the refusal leaves the books and the receipt as they were. This is a code read for
-  X1-X3 and is not a tested row (no row covers 1077 or a frozen account; ATK8 covers the identity side of X3).
+  X4 issuer powers on an `allowFreeze == 1` dex: Core's own comment (`Core/SimpleOps.lean:36-40`) says the opt-in admits Token-2022 quote mints
+    with `DefaultAccountState` and `PermanentDelegate`. For such a mint the issuer (or its permanent delegate) acts at the token program, outside
+    this program and outside the tranche's books: it can freeze (X2), start new token accounts frozen, and move or burn tokens in the dex vault or
+    in a staker's token account. A move or burn out of the dex vault is a loss of value, not a refusal. InitTranche does not check `allowFreeze`
+    (BufferTranche.lean:1497-1504); a staker or creator who needs these powers absent must check the dex's `allowFreeze` byte and the quote mint
+    themselves. Disclosed here; requiring `allowFreeze == 0` at InitTranche would change the ELF and is not part of this pin.
+    Token-program behaviour is ASSUMED; the allowFreeze facts are a code read. Not run on chain.
+  What is not lost in X1 and X3 (the refusal cases): no staker value moves; the refusal leaves the books and the receipt as they were. X2 and X4 carry no such statement. This is a code read for
+  X1-X4 and is not a tested row (no row covers 1077 or a frozen account; ATK8 covers the identity side of X3).
   Where this is pointed to from: BufferTranche.lean header and the CompleteExit docstring, client/btranche.ts (`completeExit` docstring and
   the staker text in `trancheDisclosure`), the requirement R4 in section 3, e2e/out/btranche-fix10-CLAIMS.tsv.
 - Cost: a market launched with a non-canonical buffer bump can never get a tranche (our SDK always derives the canonical bump).

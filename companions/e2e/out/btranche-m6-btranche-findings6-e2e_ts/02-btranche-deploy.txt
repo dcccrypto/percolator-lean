@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+survey solar royal menu clump spot charge order forum mean report crazy
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close 9f7tor45jjBXa1iSSvhpaMp91svFJw9xswyBuBXF8PED
+=======================================================================
+Program Id: 47g8zUZ76VSdvWC9BHu61CG7RgNdeHscz4soT1jnNJZn
+
+Signature: 3ZwByJG71YiaCe556Czb4iCrfZTFEAQ8hUrU9qRjqP7VNAmDfDQGTMChaS5YZEFosnZJxFLb4CwUVhjxLYa5fvVr
+

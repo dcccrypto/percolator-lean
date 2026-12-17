@@ -314,3 +314,45 @@ text `EXIT_WINDOW_TEXT` (client/risk-exit.ts), which must exist as text and is t
 | the formal statement (hypotheses, conclusion) | `CapitalV8.window_path` (the signature; the docstring says nothing more) |
 
 `ci/check-single-source.sh` greps companions/ for the guarantee's key words and fails on a hit outside the pointer allow-list.
+
+### 2.12 InitRisk authority (M4b, RiskController v8c; lane lean-integration-owner2)
+**Why.** Before v8c, InitRisk checked the Core accounts and never asked WHO called it, so any wallet could bind a second RC cfg (own
+`lpAuth`, `riskAuth`, dials, LP portfolio) to someone else's market and an app that listed "the" cfg of a market listed the stranger's.
+Funds at risk were a trader's own deposit against a counterparty book the attacker chose (user deception / listing integrity, not a
+drain of an honest LP). Core's Market has no admin field (Percolator/Layout.lean `Market`; birth-frozen keys: oracleAuth,
+rewardRecipient, insuranceAuth, bufferAuth), and every key of a Launcher market is a PDA, so the authority has to be derived.
+
+**Rule (the one statement; `initAuthOk` in RiskController.lean).** InitRisk (op 0) is accepted only if the payer (a signer) controls the
+market's immutable `rewardRecipient`:
+1. directly: `payer == market.rewardRecipient` (a wallet-fee market); or
+2. through an optional 8th account `mrec` (read only when 1 does not hold) that vouches for it. `mrec` is owned by the program P whose
+   PDA `["lspl", mrec, mrec.splitBump]` (under P = the account's owner) equals `market.rewardRecipient`; it has size 272 and magic
+   "PLMR", `mrec.market == market` and `mrec.creator == payer` (the Launcher's MarketRecord: `RecOff` size 272, splitBump @4, market @40,
+   creator @72; ci/check-rc-launcher-layout.sh keeps the RC constants equal to Launcher.lean and client/launcher.ts).
+Otherwise `RErr.notAuthority` 1039 (no cfg, no LP portfolio, nothing written). The RC pins no Launcher id: the PDA binding to the
+market's frozen recipient is the pin. A forged record needs a preimage of that PDA, so a program P' that mimics the record only
+gets authority over markets whose recipient is P''s own PDA, i.e. markets P' created. The record's creator is immutable in the
+Launcher (written once at LaunchMarket, never rewritten).
+
+**What a stranger can still do.** Create their own market and their own cfg (via the Launcher or Core directly); run InitRx
+(op 12, permissionless, once per side) on a cfg that exists (the receiver is a fresh Core portfolio owned by rcPda: no trust
+effect); call a RETIRED RC program id that predates v8c (those ids accept strangers, hence the client rule below). They cannot create
+or replace a cfg for a market whose recipient they do not control.
+
+**Not enforced on chain.** One cfg per market: the creator can InitRisk the same market again (cfg is a fresh keypair account, rcPda is
+seeded by the cfg key). Only the creator can, so the client rule is `pickCanonicalCfg` (client/risk.ts): the cfg must be owned by the
+PINNED v8c RC program id and bound to the pinned Core / dex / market, and more than one such cfg for a market means "ambiguous: do not
+trade". A creator who loses the key can never enable the RC; a market with a zero recipient, or a program-PDA recipient with no record,
+gets no RC (1039). On-chain uniqueness (a Launcher-recorded cfg key, or a per-market cfg address) is deferred to the next Launcher
+re-certification and is NOT claimed here.
+
+**Deployment.** v8c ships as a NEW RC program id; the old devnet id is abandoned (an in-place upgrade would leave old cfgs alive, and a
+cfg-version bump would strand honest LP funds because `checkCfg` requires version equality). No cfg layout change: parseRiskCfg and
+the LongTailVault (reads the cfg header only) are unchanged; LTV pins `rcProg` in its root, so a vault for a v8c market needs a root
+that pins the new id.
+
+**Evidence and tests.** e2e/v8/risk-init-auth-e2e.ts (rows W*, M*, Z*, CL*: wallet markets, record-vouched markets with a record owned by a
+stand-in program, forged / broken records), e2e/launcher-rc-init-e2e.ts (T1, T2, T4, T5, T7 with the genuine Launcher),
+e2e/risk-initauth-client-unit.ts (client), ci/check-rc-initauth-native.lean (the handler executed natively, forged record cases) and its
+mutants (RcAuthNoAuth, RcAuthNoMarketBind, RcAuthNoCreator, RcAuthNoPdaBind, RcAuthModeBSwapped). Not claimed: the Launcher's correctness
+(its own certification), creator honesty, one cfg per market.
