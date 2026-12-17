@@ -3,7 +3,7 @@
  * (default 2500) attempts over a range of prices, rates and source paths, on the relay ELF under test next to Toly's UNMODIFIED Core.
  * What each row CHECKS (fix round 11, PROD-021: every check is an exact rule / formula equality, an exact instance of a kernel-checked
  * theorem, or a named-row fact; there is no fitted bound and no slack; anything else is printed as a NOTE). Fix round 12 (single source):
- * a theorem is cited here by NAME only; its statement and every premise are in the spec, `docs/feed-relay-spec.md`
+ * a theorem is cited here by NAME only; its statement and every premise are in the spec, `~/orch-lab/kb/lean/specs/feed-relay.md`
  * §Theorems, and the named-row facts are in its §Named-row facts. Nothing below restates either.
  *   conservation(-signed)  instance of `fundRunB_conserve` (spec §Theorems R-CONS); signed on premium flips
  *   every-landing-exact    each landing's fundE6 / carry / direction == the TS formula (the round-6+ gate), and no landing is one it holds

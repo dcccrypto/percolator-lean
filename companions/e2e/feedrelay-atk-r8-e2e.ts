@@ -1,6 +1,6 @@
 /**
  * L2 e2e: our FeedRelay companion next to Toly's deployed Lean stack (UNMODIFIED Core d8dee78) on a local surfpool simnet.
- * Spec: docs/feed-relay-spec.md (test plan + premium funding table).
+ * Spec: ~/orch-lab/kb/lean/specs/feed-relay.md (test plan + premium funding table).
  * Uses Toly's percolator-cli builders/parsers for every Core / OracleAdapter instruction.
  *
  * Env: SOLANA_RPC_URL, V2_MANIFEST (Toly deploy manifest), FEED_RELAY_ID, HOME (isolated; funder = $HOME/.config/solana/id.json),

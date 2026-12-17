@@ -435,7 +435,7 @@ client/custody.ts	313	*  instruction count other than 1, an Op 7 that is not las
 client/custody.ts	314	*  without the Instructions sysvar or the committed leg markets, or with data that differs from the buyer's `commit`; a payment other
 client/custody.ts	315	*  than the agreed `payment`; an ATA instruction naming the buyer other than the buyer's own NFT ATA create; another instruction
 client/custody.ts	316	*  that references the buyer's key, the buyer's payment source token account or `destTok`, an unknown program. Rows by topic: spec:
-client/custody.ts	317	*  Client sale check. It reads no market, so it checks no oracle, insurance or buffer authority (run `verifyPosition`, spec: R-4, R-7).
+client/custody.ts	317	*  Client sale check.
 client/custody.ts	318	*  (On chain: Op 7 last and top-level, else 995.) */
 client/custody.ts	321	/** the largest fee the buyer accepts when they are the fee payer (default: LAMPORTS_PER_SIGNATURE x the EXPECTED signers in
 client/custody.ts	322	*  the message, not the seller-chosen signature count: council lean-custody-r6 #1) */

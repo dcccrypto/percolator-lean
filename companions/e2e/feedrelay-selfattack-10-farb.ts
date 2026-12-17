@@ -1,6 +1,6 @@
 // HISTORICAL (fix round 12): the fix round 10 self-attack harness, kept only as the record of that round's run. It is not run, not CI, and
 // not evidence for any claim. Every statement it makes or asserts (FARB `far-regime-bound`, the slack forms, the r9 / r10 comparisons) was
-// withdrawn or superseded: the current claims are ONLY in the spec (`docs/feed-relay-spec.md` §Theorems and §Named-row
+// withdrawn or superseded: the current claims are ONLY in the spec (`~/orch-lab/kb/lean/specs/feed-relay.md` §Theorems and §Named-row
 // facts), the current long-run checks are e2e/feedrelay-longrun-e2e.ts. Its comments and check labels below record what that round
 // tested; they are not restated claims. (Whether to delete this file is listed for Khubair in the fix12 RESULT.md.)
 import fs from "node:fs";

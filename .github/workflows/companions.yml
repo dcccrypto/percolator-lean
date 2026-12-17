@@ -5,8 +5,6 @@
 # Jobs are split so one runner never carries the whole build.
 name: companions
 on:
-  push:
-    branches: [audit-pin/1217]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -40,10 +38,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-pin
-      - name: Build companions (theorems), refuse sorry warnings
+      - name: Build every top-level companion module (ci/axioms.sh imports them all), refuse sorry warnings
         working-directory: companions
         run: |
-          lake build Companions 2>&1 | tee /tmp/build.log
+          lake build $(ls Companions/*.lean | sed 's#\.lean$##; s#/#.#g') 2>&1 | tee /tmp/build.log
           if grep -n "declaration uses 'sorry'" /tmp/build.log; then echo "FAIL: sorry"; exit 1; fi
       - name: Theorems use standard axioms only
         working-directory: companions
