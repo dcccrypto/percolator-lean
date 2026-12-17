@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH=$HOME/.elan/bin:$PATH
-D=$HOME/leanmig/src/percolator-lean-a653dcf
+D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}
 LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 OUTN=${1:-percolator_betagate}
 mkdir -p build logs
