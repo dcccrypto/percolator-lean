@@ -1,7 +1,7 @@
 #!/bin/bash
 # v3 (lane lean-buffertranche-fix2): main e2e on v3, the r2 findings e2e on the reviewed ELF e11fdc9b (want RED) and on v3 (want GREEN),
 # and the r1 findings e2e on v3 (regressions GREEN), each on its own simnet port. Usage: ./run-btranche-v3.sh <suffix> [v3.so]
-cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-d8dee78/build; SUF=${1:-a}; V3=${2:-$C/build/percolator_buffer_tranche_v3.so}
+cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-a653dcf/build; SUF=${1:-a}; V3=${2:-$C/build/percolator_buffer_tranche_v3.so}
 EXTRA="fakelauncher=$C/build/percolator_launcher.so fakeim=$B/insurance_module.so"
 ( RPC_PORT=19610 BTRANCHE_SO=$V3 ./e2e-btranche.sh v3main-$SUF > out/btranche-v3main-$SUF.stdout 2>&1 ) &
 ( RPC_PORT=19620 BT_ABI=3 TEST=btranche-findings2-e2e.ts BT_EXTRA="$EXTRA" BTRANCHE_SO=$V3 ./e2e-btranche.sh f2-v3-$SUF > out/btranche-f2-v3-$SUF.stdout 2>&1 ) &

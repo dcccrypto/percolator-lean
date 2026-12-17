@@ -1,7 +1,7 @@
 #!/bin/bash
 # RED runs of the v4 one-check mutants (make-variants-btranche-v4.sh), each on the test + row family that names it, 4 at a time on
 # ports 19750+. Usage: ./run-btranche-red-v4.sh <suffix>   Summary: out/btranche-red-v4-<suffix>.txt
-cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-d8dee78/build; SUF=$1
+cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-a653dcf/build; SUF=$1
 EXTRA="fakelauncher=$C/build/percolator_launcher.so fakeim=$B/insurance_module.so"
 # mutant:test:families
 SPECS="nolock:f3:r1-1,r2-1R2 nolegs:m:- wdfinal:f3:v4W nocushion:m:- nostrict:f3:r2-1A noexpiry:f3:r1-2 nodeficit:f3:r1-3 noprogpin:f3:r1-4 nocanon:f3:r1-4 noclaimcap:f3:r1-3"

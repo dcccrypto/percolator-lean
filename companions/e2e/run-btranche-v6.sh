@@ -3,7 +3,7 @@
 # findings5 on the r5-reviewed v5 ELF f1238019 (want RED on r5-1/r5-2/r5-3), each on its own simnet port, plus the offline client
 # unit test. Market setup = launcher v7 (head pin 25030cc4, build/percolator_launcher_v7.so) via btranche-world.ts.
 # Usage: [SET=all|v6|red] ./run-btranche-v6.sh <suffix> [v6.so]   Summary: out/btranche-v6-summary-<suffix>.txt
-cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-d8dee78/build; SUF=${1:-a}; V6=${2:-$C/build/percolator_buffer_tranche_v6.so}
+cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-a653dcf/build; SUF=${1:-a}; V6=${2:-$C/build/percolator_buffer_tranche_v6.so}
 LSO=$C/build/percolator_launcher_v7.so
 EXTRA="fakelauncher=$LSO fakeim=$B/insurance_module.so"
 V5=$C/build/percolator_buffer_tranche_v5.so

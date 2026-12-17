@@ -260,6 +260,8 @@ export function syncStaleRecords(riskProgram: PublicKey, a: { riskCfg: PublicKey
  * differs from the root's `dialAuth` (1123); this is the same check for an app that did not create the vault. Throws on mismatch.
  */
 export function assertDialAuthority(riskCfgBytes: Buffer, root: LtvRoot) {
-  const a = parseRiskCfg(riskCfgBytes).riskAuth;
+  // The frozen ./ltv-rc3.js parser enforces length === 464; RC v8 RiskCfg is 552 bytes (sizes seen: 464/504/536/552). riskAuth is @136 in all of them.
+  if (riskCfgBytes.length < 200 || riskCfgBytes.readUInt32LE(0) !== 0x43524c50) throw new Error("not a RiskCfg");
+  const a = new PublicKey(riskCfgBytes.subarray(136, 168));
   if (!a.equals(root.dialAuth)) throw new Error(`RiskController dial authority ${a.toBase58()} is not the protocol's (root dialAuth ${root.dialAuth.toBase58()}): it can raise lambda under the seniors`);
 }

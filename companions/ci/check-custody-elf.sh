@@ -5,7 +5,7 @@
 # 0 failed rows (evidence == head pin). The e2e itself needs a local simnet and is not re-run here.
 set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
-if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-d8dee78 ]; then export PIN_DIR=$(cd ../src/percolator-lean-d8dee78 && pwd); fi
+if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then export PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd); fi
 ./build-custody.sh | tee /tmp/elf-custody.log
 grep -q "refinement   : CERTIFIED" /tmp/elf-custody.log || { echo "FAIL: PositionCustody ELF not CERTIFIED"; exit 1; }
 shasum -a 256 -c ci/custody-elf-hashes.txt

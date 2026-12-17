@@ -6,7 +6,9 @@
  */
 import { Connection, PublicKey, TransactionInstruction, AccountMeta, SystemProgram, Transaction, SYSVAR_INSTRUCTIONS_PUBKEY, ComputeBudgetProgram,
   VersionedTransaction, VersionedMessage, Message, MessageV0, Keypair } from "@solana/web3.js";
-import { createHash } from "node:crypto";
+import { sha256 } from "@noble/hashes/sha256";
+/** browser-safe little-endian u64 read (no Buffer BigInt method; keeps the app's vendoring rewrite from mangling `ix.data.readBigUInt64LE`). */
+const u64le = (b: Uint8Array, o: number): bigint => new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(o, true);
 
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
@@ -100,7 +102,7 @@ const KDEN = POS_SCALE * K_SCALE;
 /** The commitment hash of a portfolio state: sha256(portfolio pubkey || its account data). Same bytes as the on-chain check. */
 export function portfolioSnapshot(portfolio: PublicKey, data: Buffer): Buffer {
   if (data.length !== PORTFOLIO_BYTES) throw new Error(`portfolio data must be ${PORTFOLIO_BYTES} bytes, got ${data.length}`); // (client check; code read)
-  return createHash("sha256").update(portfolio.toBuffer()).update(data).digest();
+  return Buffer.from(sha256(Buffer.concat([portfolio.toBuffer(), data])));
 }
 export function encodeTransfer(c: SaleCommit): Buffer {
   if (c.snapshot.length !== 32) throw new Error("snapshot must be 32 bytes"); // (client check; code read)
@@ -393,10 +395,10 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
       const op = ix.data[0];
       const [src, dst, auth]: number[] = op === 3 && a.length === 3 ? [a[0], a[1], a[2]] : op === 12 && a.length === 4 ? [a[0], a[2], a[3]] : [-1, -1, -1];
       if (src >= 0 && key(src).equals(pay.source) && key(dst).equals(pay.dest) && key(auth).equals(expect.buyer) &&
-          ix.data.length >= 9 && ix.data.readBigUInt64LE(1) === pay.amount && ix.data.length === (op === 3 ? 9 : 10)) { paid = true; return; }
+          ix.data.length >= 9 && u64le(ix.data, 1) === pay.amount && ix.data.length === (op === 3 ? 9 : 10)) { paid = true; return; }
     }
     if (pay?.kind === "sol" && p.equals(SystemProgram.programId) && !paid && ix.data.length === 12 && ix.data.readUInt32LE(0) === 2 && a.length === 2 &&
-        key(a[0]).equals(expect.buyer) && key(a[1]).equals(pay.to) && ix.data.readBigUInt64LE(4) === pay.lamports) { paid = true; return; }
+        key(a[0]).equals(expect.buyer) && key(a[1]).equals(pay.to) && u64le(ix.data, 4) === pay.lamports) { paid = true; return; }
     if (p.equals(ATA_PROGRAM)) {
       if (ownAtaIx(ix)) { if (++ataCreates > 1) bad.push(`instruction ${i} is a second ATA create`); return; }
       if (touchesBuyer) bad.push(`instruction ${i} is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not "create the buyer's own ATA of the NFT mint" (wallet, mint, derived address, System and SPL Token programs)`);

@@ -1,7 +1,7 @@
 #!/bin/bash
 # RED runs of the v3 one-check mutants (make-variants-btranche-v3.sh) on btranche-findings2-e2e.ts, 4 at a time on ports 19700+.
 # Usage: ./run-btranche-red-v3.sh <suffix> <variant...>   (variant = name after btranche3_, e.g. nonet)  Summary: out/btranche-red-v3-<suffix>.txt
-cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-d8dee78/build; SUF=$1; shift
+cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-a653dcf/build; SUF=$1; shift
 EXTRA="fakelauncher=$C/build/percolator_launcher.so fakeim=$B/insurance_module.so"; i=0
 for v in "$@"; do
   ( RPC_PORT=$((19700 + 10 * i)) BT_ABI=3 TEST=btranche-findings2-e2e.ts BT_EXTRA="$EXTRA" BTRANCHE_SO=$C/build/btranche3_$v.so ./e2e-btranche.sh red3-$v-$SUF > out/btranche-red3-$v-$SUF.stdout 2>&1 ) &

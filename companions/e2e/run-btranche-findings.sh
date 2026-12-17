@@ -2,7 +2,7 @@
 # Fail-first runs of the council lean-buffertranche-r1 findings e2e (btranche-findings-e2e.ts): the reviewed ELF 75ac5ed0 (ABI 1, want RED)
 # and the fix (ABI 2, want GREEN), each on its own simnet port. The fake launcher / fake IM are 2nd deployments of the same bytes.
 # Usage: ./run-btranche-findings.sh [label-suffix]   Summary: out/btranche-findings-summary-<suffix>.txt
-cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-d8dee78/build; SUF=${1:-r1}
+cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-a653dcf/build; SUF=${1:-r1}
 EXTRA="fakelauncher=$C/build/percolator_launcher.so fakeim=$B/insurance_module.so"
 ( RPC_PORT=19479 BT_ABI=1 TEST=btranche-findings-e2e.ts BT_EXTRA="$EXTRA" BTRANCHE_SO=$C/build/btranche_r1_reviewed.so ./e2e-btranche.sh find-v1-$SUF > out/btranche-find-v1-$SUF.stdout 2>&1 ) &
 ( RPC_PORT=19489 BT_ABI=2 TEST=btranche-findings-e2e.ts BT_EXTRA="$EXTRA" BTRANCHE_SO=$C/build/percolator_buffer_tranche.so ./e2e-btranche.sh find-v2-$SUF > out/btranche-find-v2-$SUF.stdout 2>&1 ) &

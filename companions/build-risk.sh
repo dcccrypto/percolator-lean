@@ -1,10 +1,10 @@
 #!/bin/bash
-# Build + certify the RiskController companion ELF at pin UP-011 (percolator-lean d8dee78 + lean-svm 4adb202); same recipe as build.sh.
+# Build + certify the RiskController companion ELF at the v8 pin (percolator-lean a653dcf + lean-svm 24dcb46); same recipe as build.sh.
 # Usage: ./build-custody.sh [Module] [out-name]   (default Companions.RiskController -> build/risk_controller.so)
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH=$HOME/.elan/bin:$PATH
-D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-d8dee78}
+D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}
 LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 MOD=${1:-Companions.RiskController}
 OUTN=${2:-risk_controller}

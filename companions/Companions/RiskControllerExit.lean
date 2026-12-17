@@ -2,23 +2,19 @@ import Companions.Vendor.PureTradeCore
 import Companions.RiskController
 
 /-!
-# RiskController v7: the solo-exit theorem (decision PROD-010, lane lean-risk-v7)
+# RiskController: full hand-off exits over Toly's pure trade model (kept as a cross-check in v8)
 
-Toly's Core is used read-only: `Percolator.Verify.PureTradeCore` is his record model of `tradeCore` / `tradeNettedCore`
-(Op 11 mode 4, which is what the RC's `cpiTrade` sends). The RC side is the handler's own route functions
-(`useOpp`, `bookIsLong`, `legMinOk`, `gated`, `flagsOk` in `Companions.RiskController`).
+Toly's Core is used read-only: `Percolator.Verify.PureTradeCore` (vendored d8dee78 copy; Toly's a653dcf trims the file, and the
+trade kernels it models are byte-identical at a653dcf: the #192 fix 6ad27d5 only changes `closeSingleLegSide`) is his record model
+of `tradeCore` / `tradeNettedCore` (Op 11 mode 4, what the RC's `cpiTrade` sends).
 
-Statement (`solo_exit_long`; the short holder is the mirror, `solo_exit_short`): an RC exit of a holder's WHOLE close cap
-into the book on the holder's own side (LP_L for a long: long or flat by v7 (1)) is, in Core, exactly ONE mode-2 hand-off,
-and the hand-off's every rounding / side / OI / maxOi / dust check passes: the only Core steps left on the path are the two
-settlements (holder and book), the holder's debit, the book's trade fee, the book's credit and the book's IM. On success the
-holder is flat. Nothing on the path depends on the opposite book, on other holders, on OI headroom (a hand-off does not
-change OI) or on the side's ADL ratio beyond `cap ≥ 1` (which `raw ≥ 1000` guarantees under Toly's ADL floor
-`raw ≤ 1000·oi`, `ExitV7.raw_min_cap_pos`).
+`netted_long_exit` / `netted_short_exit` / `long_exit_flat` / `short_exit_flat`: a mode-4 order of a holder's WHOLE close cap
+against a counterparty that is flat or on the holder's side is, in Core, exactly ONE mode-2/3 hand-off whose every rounding /
+side / OI / maxOi / dust check passes, and the holder ends flat. In v8 these are exit cases 2 (into the LP) and 3e (Split of the
+whole cap into the receiver), proved here a second time on Toly's own model; the v8 route as a whole (`ExitV8.solo_exit_v8`) is
+proved over the runtime kernels in Companions/RiskControllerExitV8.lean.
 
-Residuals (stated, not hidden): R1 the receiving book's fee / IM (Core 108 / 107) until anyone deposits into it (Core Op 6);
-R2 a holder who self-shaped a leg below 1000 raw through P2P (the RC refuses such legs on its own fills, 1034);
-and Core's settlement of the holder (a bankrupt holder exits by Liquidate, Core Op 12).
+v7's `solo_exit_long` / `solo_exit_short` (book routing `useOpp` / `bookIsLong`) were removed with the books in v8.
 -/
 
 namespace Companions.RiskControllerExit
@@ -813,15 +809,13 @@ theorem exact_close_pres (e : Env) (b : Bool) (s q px : Nat) (aw : Bool) (w w' :
 
 /-! ## The solo-exit theorem: the RC's route decision composed with Core (decision PROD-010)
 
-A holder's reduce-only close-all sends `qty = capT` (her close cap; the handler clamps a reduce-only order to `capT`). The
-handler's runtime decision `useOpp` picks the opposite book only when the exact simulation of THAT Core call landed
-(`simOk`); otherwise `bookIsLong` gives the book on her own side, and Core's Op 11 mode 4 on that input is exactly the
-hand-off pipeline (no side / OI / maxOi / rounding / dust check left), after which she is flat. `capT` is the handler's
-U64 close cap; `hT` states it equals Core's `legCloseCap` (the runtime kernel computes the same formula, K:246). -/
+A holder's reduce-only close-all against a flat / same-side counterparty sends `qty = capT` (her close cap), and Core's Op 11
+mode 4 on that input is exactly the hand-off pipeline (no side / OI / maxOi / rounding / dust check left), after which she is
+flat. -/
 
 /-- ADL floor ⇒ no dust for RC legs: a leg of at least `RAW_MIN` = 1000 raw on a side whose raw total is at most
-    1000·oi (Toly: `adl ≥ ADL_MIN` on ACTIVE, Verify/TypedAdlSafety.lean:49) has Core close cap ≥ 1. RC fills never leave a
-    leg in (0, 1000) raw (`ExitV7.legMin_iff`, error 1034). -/
+    1000·oi (Toly: `adl ≥ ADL_MIN` on ACTIVE, Verify/TypedAdlSafety.lean:49) has Core close cap ≥ 1 (v8 no longer needs it: a dust
+    leg is cleared by Core ClearDeadLeg after the #192 fix, `ExitV8.solo_exit_v8` case 0). -/
 theorem cap_pos_of_raw_min (m : PureMarket) (l : PureLeg) (tgt : Nat) (hside : l.side = tgt) (hmin : 1000 ≤ l.rawBasis)
     (hraw : 0 < (if tgt = 1 then m.rawBasisLong else m.rawBasisShort))
     (hfloor : (if tgt = 1 then m.rawBasisLong else m.rawBasisShort) ≤ 1000 * (if tgt = 1 then m.oiLong else m.oiShort)) :
@@ -867,49 +861,5 @@ theorem solo_exit_short_raw_min (e : Env) (w : World) (px : Nat) (aw : Bool) (hj
   netted_short_exit e w px aw hj hbook
     (cap_pos_of_raw_min _ _ 2 hside hmin (by simp only [show (2:Nat) ≠ 1 from by decide, ite_false]; omega)
       (by simpa using hfloor)) hle hst hpx
-
-open Companions.RiskController (useOpp bookIsLong)
-
-/-- Long holder (the taker sells; Core party `false` = holder, party `true` = the RC's buyer book). -/
-theorem solo_exit_long (e : Env) (w : World) (px : Nat) (aw : Bool) (hj : e.j < 8)
-    (hbook : (w.leg e true).side ≠ 2)
-    (hcap : 0 < legCloseCap (w.mkts e.j) (w.leg e false) 1)
-    (hle : (w.leg e false).rawBasis ≤ (w.mkts e.j).rawBasisLong)
-    (hst : ((w.mkts e.j).status = 0 ∧ oracleFresh (w.mkts e.j) e.cur) ∨ (w.mkts e.j).status = 1)
-    (hpx : px = (w.mkts e.j).markPrice)
-    (simOk : Bool) (capT capOpp : UInt64) (hT : capT.toNat = legCloseCap (w.mkts e.j) (w.leg e false) 1) :
-    (useOpp true simOk capT capT capOpp = true →
-        simOk = true ∧ capT.toNat ≤ capOpp.toNat ∧ bookIsLong false true = false) ∧
-    (useOpp true simOk capT capT capOpp = false →
-        bookIsLong false false = true ∧
-        pureTradeNettedCore e capT.toNat px aw w =
-          (handPipe e capT.toNat (w.leg e false).rawBasis 1 (swapW w)).map (fun w2 => (swapW w2, true, false)) ∧
-        ∀ w' b1 b2, pureTradeNettedCore e capT.toNat px aw w = some (w', b1, b2) → (w'.leg e false).rawBasis = 0) := by
-  refine ⟨fun h => ?_, fun _ => ⟨rfl, ?_, ?_⟩⟩
-  · have := Companions.RiskController.ExitV7.opp_only_sim true simOk capT capT capOpp h
-    exact ⟨this.2.2.2, this.2.2.1, rfl⟩
-  · rw [hT]; exact netted_long_exit e w px aw hj hbook hcap hle hst hpx
-  · intro w' b1 b2 h; rw [hT] at h; exact long_exit_flat e w w' px aw b1 b2 hj hbook hcap hle hst hpx h
-
-/-- Short holder (the taker buys; Core party `true` = holder, party `false` = the RC's seller book). -/
-theorem solo_exit_short (e : Env) (w : World) (px : Nat) (aw : Bool) (hj : e.j < 8)
-    (hbook : (w.leg e false).side ≠ 1)
-    (hcap : 0 < legCloseCap (w.mkts e.j) (w.leg e true) 2)
-    (hle : (w.leg e true).rawBasis ≤ (w.mkts e.j).rawBasisShort)
-    (hst : ((w.mkts e.j).status = 0 ∧ oracleFresh (w.mkts e.j) e.cur) ∨ (w.mkts e.j).status = 1)
-    (hpx : px = (w.mkts e.j).markPrice)
-    (simOk : Bool) (capT capOpp : UInt64) (hT : capT.toNat = legCloseCap (w.mkts e.j) (w.leg e true) 2) :
-    (useOpp true simOk capT capT capOpp = true →
-        simOk = true ∧ capT.toNat ≤ capOpp.toNat ∧ bookIsLong true true = true) ∧
-    (useOpp true simOk capT capT capOpp = false →
-        bookIsLong true false = false ∧
-        pureTradeNettedCore e capT.toNat px aw w =
-          (handPipe e capT.toNat (w.leg e true).rawBasis 2 w).map (fun w2 => (w2, false, true)) ∧
-        ∀ w' b1 b2, pureTradeNettedCore e capT.toNat px aw w = some (w', b1, b2) → (w'.leg e true).rawBasis = 0) := by
-  refine ⟨fun h => ?_, fun _ => ⟨rfl, ?_, ?_⟩⟩
-  · have := Companions.RiskController.ExitV7.opp_only_sim true simOk capT capT capOpp h
-    exact ⟨this.2.2.2, this.2.2.1, rfl⟩
-  · rw [hT]; exact netted_short_exit e w px aw hj hbook hcap hle hst hpx
-  · intro w' b1 b2 h; rw [hT] at h; exact short_exit_flat e w w' px aw b1 b2 hj hbook hcap hle hst hpx h
 
 end Companions.RiskControllerExit

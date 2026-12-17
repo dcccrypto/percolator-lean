@@ -1,7 +1,7 @@
 #!/bin/bash
 # RED (fail-first) runs for the v2 mutants: each mutant ELF through the main e2e (port 19399) and the findings e2e (port 19389).
 # Summary: e2e/out/custody-v2-red-summary.txt
-cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-d8dee78/build
+cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-a653dcf/build
 S=out/custody-v2-red-summary.txt; : > $S
 for v in noholder nolock nopda nopflbind noxferclear nofreeze nopin noupgauth; do
   so=$C/build/custody_$v.so

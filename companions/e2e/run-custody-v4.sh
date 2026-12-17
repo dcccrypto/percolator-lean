@@ -5,7 +5,7 @@
 #        ./run-custody-v4.sh reviewed LABEL     # findings3 on the reviewed ELF 6ed5f4dc with the reviewed v3 client (CUSTODY_ABI=3): RED
 #        ./run-custody-v4.sh one MUTANT         # one mutant ELF build/custody_MUTANT.so, 4 suites -> out/custody-v4-red-summary.txt
 #        ./run-custody-v4.sh mutants            # every mutant in MUTANTS below
-cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-d8dee78/build
+cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-a653dcf/build
 EXTRA="evil=$B/evil_matcher.so fakecore=$B/percolator.so"
 MUTANTS="noholder nolock nopda nopflbind noxferclear nofreeze nopin noupgauth nodestsigner nodestownerkey noinitcanon noopencanon nocfgchecks nofreshdelegate nofreshcloseauth noclosetok noclosethaw nosnapshot nosnaplen nodeadline nolastix"
 line() { # LABEL

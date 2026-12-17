@@ -6,7 +6,7 @@
 # "UNREACH" mutants remove a guard that honest PV / a kernel theorem makes unreachable; they are built and run anyway and
 # reported as surviving-by-construction with the reason (they are fail-closed assertions, not behaviour).
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
-D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
+D=$HOME/leanmig/src/percolator-lean-a653dcf; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
 rm -f Companions/Variants/*.lean
 python3 - <<'PY'

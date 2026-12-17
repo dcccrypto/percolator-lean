@@ -7,7 +7,7 @@
 #        ./run-custody-v5.sh one MUTANT         # one mutant ELF build/custody_MUTANT.so, 5 suites -> out/custody-v5-red-summary.txt
 #        ./run-custody-v5.sh mutants [LIST]     # every mutant in MUTANTS below (or LIST)
 PB=${PORTBASE:-19579}  # suites use PB, PB+10 .. PB+40
-cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-d8dee78/build
+cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-a653dcf/build
 EXTRA="evil=$B/evil_matcher.so fakecore=$B/percolator.so"; RELAY="relay=$C/build/cpi_relay.so"
 MUTANTS="noholder nolock nopda nopflbind noxferclear nofreeze nopin noupgauth nodestsigner nodestownerkey noinitcanon noopencanon nocfgchecks nofreshdelegate nofreshcloseauth noclosetok noclosethaw nosnapshot nosnaplen nodeadline nolastix notoplevel nolegmkt nostatus novaluebound"
 line() { # LABEL

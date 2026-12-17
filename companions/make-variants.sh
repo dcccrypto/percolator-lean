@@ -13,7 +13,7 @@
 #  nooraclepin = F5 oracleAuth pin at launch removed: L1.oracle-auth-* must go RED
 #  nogatepin   = BetaGate hook without the GateCfg pin: betagate H1.substituted-gate-cfg must go RED
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
-D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
+D=$HOME/leanmig/src/percolator-lean-a653dcf; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
 python3 - <<'PY'
 import re

@@ -2,7 +2,7 @@
 # RED runs of the v6 one-check mutants (make-variants-btranche-v6.sh), each on the test + row family that names it, 4 at a time on
 # ports 20030+ (launcher v7 head pin). A mutant counts as RED only if the named row FAILs.
 # Usage: ./run-btranche-red-v5.sh <suffix> [mutant...]   Summary: out/btranche-red-v6-<suffix>.txt
-cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-d8dee78/build; SUF=$1; shift
+cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-a653dcf/build; SUF=$1; shift
 LSO=$C/build/percolator_launcher_v7.so
 EXTRA="fakelauncher=$LSO fakeim=$B/insurance_module.so"
 # mutant:test:families:row-that-must-fail (m = btranche-e2e.ts, f3/f4/f5 = findings3/4/5)

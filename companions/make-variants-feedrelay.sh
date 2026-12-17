@@ -36,7 +36,7 @@
 #   gate / split / plan / hold / horizon, which a mutant changes on purpose). acceptall / acceptcustom also replace the proof of
 #   relayAcceptsType_iff. No other line differs from Companions/FeedRelay.lean; the sorry is in theorems only, so the ELF is not affected.
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
-D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
+D=$HOME/leanmig/src/percolator-lean-a653dcf; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
 python3 - <<'PY'
 s=open('Companions/FeedRelay.lean').read()

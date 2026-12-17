@@ -6,11 +6,11 @@ defaultTargets = ["Companions"]
 # (no Core / PercolatorVault change; Percolator.Layout + PercolatorVault pure helpers are imported).
 [[require]]
 name = "lean-svm"
-path = "../../src/percolator-lean-d8dee78/.lake/packages/lean-svm"
+path = "../../src/percolator-lean-a653dcf/.lake/packages/lean-svm"
 
 [[require]]
 name = "percolator-lean"
-path = "../../src/percolator-lean-d8dee78"
+path = "../../src/percolator-lean-a653dcf"
 
 [[lean_lib]]
 name = "Companions"

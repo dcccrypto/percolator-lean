@@ -7,7 +7,7 @@
 # e2e/ltv-findings4-e2e.ts + e2e/ltv-selfattack4-e2e.ts on the same pins; the dormant exit-lane code = variant LtvLaneOn, which rebuilds to the v5 ELF b1d0b280.
 set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
-if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-d8dee78 ]; then export PIN_DIR=$(cd ../src/percolator-lean-d8dee78 && pwd); fi
+if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then export PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd); fi
 ./build-ltv.sh | tee /tmp/elf-ltv.log
 grep -q "refinement   : CERTIFIED" /tmp/elf-ltv.log || { echo "FAIL: LongTailVault ELF not CERTIFIED"; exit 1; }
 shasum -a 256 -c ci/ltv-elf-hashes.txt

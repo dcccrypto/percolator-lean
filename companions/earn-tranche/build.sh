@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH=$HOME/.elan/bin:$PATH
-D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-d8dee78}
+D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}
 LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 OUTN=${1:-earn_tranche}
 MOD=${2:-Companions.EarnTranche}

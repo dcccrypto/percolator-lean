@@ -2,7 +2,7 @@
 # v4 (lane lean-buffertranche-design): main e2e on v4, and findings3 (every r1-r3 veto/HIGH) on the three reviewed ELFs
 # (75ac5ed0 r1, e11fdc9b r2, e7d25e30 r3: want RED on that round's rows) and on v4 (want GREEN), each on its own simnet port.
 # Usage: [SET=all|v4|red] ./run-btranche-v4.sh <suffix> [v4.so]   Summary: out/btranche-v4-summary-<suffix>.txt
-cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-d8dee78/build; SUF=${1:-a}; V4=${2:-$C/build/percolator_buffer_tranche_v4.so}
+cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-a653dcf/build; SUF=${1:-a}; V4=${2:-$C/build/percolator_buffer_tranche_v4.so}
 EXTRA="fakelauncher=$C/build/percolator_launcher_v7.so fakeim=$B/insurance_module.so"
 R1=$C/build/btranche_r1_reviewed.so R2=$C/build/btranche_r2_reviewed.so R3=$C/build/percolator_buffer_tranche_v3.so
 run() { ( RPC_PORT=$1 BT_ABI=$2 TEST=$3 BT_EXTRA="$EXTRA" BTRANCHE_SO=$4 ./e2e-btranche.sh $5-$SUF > out/btranche-$5-$SUF.stdout 2>&1 ) & }

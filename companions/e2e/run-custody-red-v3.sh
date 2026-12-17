@@ -4,7 +4,7 @@
 # Usage: ./run-custody-red-v3.sh green LABEL            # new ELF, 3 suites
 #        ./run-custody-red-v3.sh mutants                # all mutants
 #        ./run-custody-red-v3.sh reviewed               # findings2 on the reviewed ELF bacb2828 (ABI 2): RED
-cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-d8dee78/build
+cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-a653dcf/build
 EXTRA="evil=$B/evil_matcher.so fakecore=$B/percolator.so"
 suites() { # SO LABEL
   local so=$1 l=$2

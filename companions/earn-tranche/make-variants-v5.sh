@@ -22,7 +22,7 @@
 #  strangerlow  = a stranger may complete at a snapshot below the request value (v5a, r3 #2): r4 L4b RED
 #  nosynccancel = CancelExit without the Sync first (r4 #5): r4 Y3.cancel-after-unsynced-gain-no-transfer RED
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
-D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
+D=$HOME/leanmig/src/percolator-lean-a653dcf; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
 rm -f Companions/Variants/*.lean
 python3 - <<'PY'

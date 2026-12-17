@@ -3,7 +3,7 @@
 # v4 ELF b7757af4 (findings4 want RED on r4-1/r4-2/r4-5/r4-7; findings3 = the r1-r3 rows, GREEN on v4 as r4 accepted), each on its own
 # simnet port. Market setup = launcher v7 (head pin, build/percolator_launcher.so) via btranche-world.ts.
 # Usage: [SET=all|v5|red|f4] ./run-btranche-v5.sh <suffix> [v5.so]   Summary: out/btranche-v5-summary-<suffix>.txt
-cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-d8dee78/build; SUF=${1:-a}; V5=${2:-$C/build/percolator_buffer_tranche_v5.so}
+cd "$(dirname "$0")"; C=$(cd .. && pwd); B=$HOME/leanmig/src/percolator-lean-a653dcf/build; SUF=${1:-a}; V5=${2:-$C/build/percolator_buffer_tranche_v5.so}
 LSO=$C/build/percolator_launcher_v7.so   # launcher v7 head pin 25030cc4 (build/percolator_launcher.so is rebuilt by other lanes)
 EXTRA="fakelauncher=$LSO fakeim=$B/insurance_module.so"
 V4=$C/build/percolator_buffer_tranche_v4.so

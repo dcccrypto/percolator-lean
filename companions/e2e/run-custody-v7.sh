@@ -13,7 +13,7 @@
 #        ./run-custody-v7.sh f9 LABEL [SO]            # findings9 only (lane lean-custody-fix9: LG/GP/W/TR2c/TR4/TR5 rows the v7.3 claims cite)
 #        ./run-custody-v7.sh f10 LABEL [SO]           # findings10 only (lane lean-custody-fix11: RZ1, resolution payout)
 PB=${PORTBASE:-19800}
-cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-d8dee78/build
+cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-a653dcf/build
 TSX=$(bash -c 'source $HOME/leanmig/e2e/env.sh > /dev/null 2>&1; echo $TSX')
 EXTRA="evil=$B/evil_matcher.so fakecore=$B/percolator.so"; RELAY="relay=$C/build/cpi_relay.so"
 # client mutants: the r5 seven run on findings5 (e2e); the r6 ones on the offline unit suite (U) or findings6 (E)

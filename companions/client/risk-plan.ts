@@ -1,9 +1,8 @@
 /**
- * Route model for Companions.RiskController v7 (decision PROD-010, two books). A line-by-line port of the Lean
- * `simCap`, `simCapRed`, `simM1` (Core d8dee78 `legCloseCap` K:246, `sideCapAndRedU64` K:888, mode 1 `bilateralReduceCore`
- * K:900-934) and of handleTrade's route rule: a reducing order goes to the opposite book as ONE Core mode 1 only when the
- * exact simulation lands it whole and leaves the taker 0 or >= RAW_MIN raw; otherwise it goes to the book on the taker's own
- * side (Core mode 4 = a pure mode-2/3 hand-off for a reduction, a mode-0 open for an opening order).
+ * Exit-case model for Companions.RiskController v8 (one LP + two receivers, DESIGN.md §3). A line-by-line port of the Lean
+ * `simCap`, `simCapRed`, `simM1` (Toly's Core a653dcf `legCloseCap` K:246, `sideCapAndRedU64` K:889, mode 1
+ * `bilateralReduceCore` K:901) and of `exitCase` / `splitJ` / handleTrade's close-all sizing. The theorem behind it is
+ * `ExitV8.solo_exit_v8` (Companions/RiskControllerExitV8.lean): every case has a route that leaves the holder flat.
  * The on-chain program decides; this model is for clients and the e2e.
  */
 export type Side = 0 | 1 | 2; // Core: 0 flat, 1 long, 2 short
@@ -50,22 +49,21 @@ export function m1(s: SimState, pL: Party, pS: Party, qty: bigint): number | nul
   if (s[pS].raw - redS > 0n && legCloseCap(s[pS].raw - redS, oiS, rMS) === 0n) return 103;
   s.oiL = oiL; s.oiS = oiS; s.rawL = rML; s.rawS = rMS; debit(s, pL, redL); debit(s, pS, redS); return null;
 }
-/** Core mode 2/3 (K:1063-1121): `pSell` hands `qty` of its `side` leg to `pBuy`. */
-
-/** v7 min leg (RC 1034): a taker raw leg ends 0 or >= RAW_MIN. */
-export const RAW_MIN = 1000n;
-export const legMinOk = (raw: bigint) => raw === 0n || raw >= RAW_MIN;
-/** handleTrade's route: `s.t` = taker leg, `s.lp` = the OPPOSITE book's leg (LP_L when the taker buys, LP_S when it sells). */
-export function rcRoute(s: SimState, qty: bigint, tBuys: boolean, ro = false) {
-  const tLong = s.t.side === 1; const reducing = s.t.side !== 0 && tLong !== tBuys;
-  const capT = reducing ? simCap(s, "t", s.t.side) : 0n;
-  const q = ro && qty > capT ? capT : qty;
-  const capOpp = reducing ? simCap(s, "lp", tLong ? 2 : 1) : 0n;
-  let opp = false;
-  if (reducing && q <= capT && q <= capOpp) { const w = clone(s); const e = tLong ? m1(w, "t", "lp", q) : m1(w, "lp", "t", q); opp = e === null; } // v7b: no min-leg test on the route (the RC's post-fill 1034 decides on either route)
-  const bookLong = opp ? tBuys : !tBuys;
-  const burn = reducing && q <= capT ? simCapRed(tLong ? s.oiL : s.oiS, tLong ? s.rawL : s.rawS, s.t.raw, q) : 0n;
-  return { opp, bookLong, qty: q, capT, capOpp, burn };
+/** v8 exit case (Lean `exitCase`): 0 hand-off into a flat / same-side LP; 1 the LP's opposite leg is Core dust (ClearDeadLeg it
+ *  first); 3 mode 1 of q (c = q or c ≥ q + 2); 4 mode 4 of c + q2 (c ≤ q − 2); 5 |q − c| = 1 (Split first). */
+export const exitCase = (lpOpp: boolean, q: bigint, c: bigint) => (!lpOpp ? 0 : c === 0n ? 1 : c === q || c >= q + 2n ? 3 : c + 2n <= q ? 4 : 5);
+/** v8 Split size (Lean `splitJ`): q − c + 2 when c ≥ 4, else q. */
+export const splitJ = (q: bigint, c: bigint) => (c >= 4n ? q + 2n - c : q);
+/** handleTrade's close-all for the holder `s.t` against the LP `s.lp`: the exit case and the qty the RC sends (null = refused). */
+export function closeAllPlan(s: SimState) {
+  const side = s.t.side; if (side === 0) return { ec: 9, q: 0n, c: 0n, qty: null as bigint | null, j: 0n };
+  const q = simCap(s, "t", side); const lpOpp = s.lp.side !== 0 && s.lp.side !== side; const c = lpOpp ? simCap(s, "lp", side === 1 ? 2 : 1) : 0n;
+  const ec = q === 0n ? 9 : exitCase(lpOpp, q, c); let qty: bigint | null = null;
+  const pL: "t" | "lp" = side === 1 ? "t" : "lp", pS: "t" | "lp" = side === 1 ? "lp" : "t";
+  if (ec === 0 || ec === 3) qty = q;
+  else if (ec === 4) { const w = clone(s); if (m1(w, pL, pS, c) === null) qty = c + simCap(w, "t", side); }
+  else if (ec === 5) { const mm = min(c, q); const w = clone(s); if (m1(w, pL, pS, mm) === null && simCap(w, "t", side) === q - mm) qty = q; }
+  return { ec, q, c, qty, j: ec === 5 ? splitJ(q, c) : 0n };
 }
 /** Build the simulated state from parsed Core accounts. */
 export function simFrom(m: { oiLong: bigint; oiShort: bigint; rawBasisLong: bigint; rawBasisShort: bigint },

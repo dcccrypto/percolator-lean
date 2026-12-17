@@ -12,7 +12,7 @@
 #   BgNoRenounce Renounce does nothing (G3 after GA freeze)
 #   BgNoSig     RecordLaunch does not verify the launcher PDA signer (anyone could count / forge a launch)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
-D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
+D=$HOME/leanmig/src/percolator-lean-a653dcf; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs beta-gate
 python3 - <<'PY'
 import difflib

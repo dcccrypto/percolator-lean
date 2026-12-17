@@ -4,7 +4,7 @@
 #   noallow    = Activate skips the source-owner allowlist for the relay class: A2.source-owner-not-allowed must go RED
 # Third RED run = the v3 launcher ELF (build/percolator_launcher.so, no relay class): every relay row must go RED.
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
-D=$HOME/leanmig/src/percolator-lean-d8dee78; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
+D=$HOME/leanmig/src/percolator-lean-a653dcf; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
 mkdir -p Companions/Variants build logs
 python3 - <<'PY'
 s=open('Companions/Launcher.lean').read()

@@ -6,7 +6,7 @@
 # Own port (default 19599), own output dir (out/risk-<label>) and own keys dir; never touches the M1 lane or other lanes' state.
 set -uo pipefail
 export REAL_HOME=$HOME
-C=${C:-$REAL_HOME/leanmig/companions}; LABEL=${1:-final}
+C=${C:-$(cd "$(dirname "$0")/.." && pwd)}; LABEL=${1:-final}
 export RPC_PORT=${RPC_PORT:-19599} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 source $REAL_HOME/leanmig/e2e/env.sh
@@ -29,9 +29,11 @@ say "[0] clean state ($OUT, $KEYS)"
 cleanup; rm -rf "$OUT" "$KEYS"; mkdir -p "$OUT/scratch" "$OUT/bed" "$OUT/journey" "$KEYS"; chmod 700 "$KEYS"
 mkdir -p $HOME/.config/solana; [ -f $HOME/.config/solana/id.json ] || $AGAVE/solana-keygen new --no-bip39-passphrase -s -o $HOME/.config/solana/id.json >/dev/null
 
-say "[1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE"
-node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
+say "[1] Core ELF gate: Toly's 6 ELFs ($BUILD_DIR) sha256 == ${PINS_ABI:-abi.ts} LEAN_CODE"
+node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" ${PINS_ABI:-$REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts} $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
 say "    risk ELF: $(shasum -a 256 $RISK_SO | cut -c1-64) $(wc -c < $RISK_SO) B ($RISK_SO)"
+# evidence binding (G3): full sha256 of every ELF this run deploys (the 6 in $BUILD_DIR + the RC) and of the test + client files
+BINDER=$C/e2e/v8/elf-binding.sh; [ -x $BINDER ] && $BINDER "LOADED($LABEL)" "$RISK_SO" "${TEST:-risk-e2e.ts}" "$BUILD_DIR"
 
 say "[2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :$RPC_PORT"
 ( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio --tpu-quic-port 0 -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json -f 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC > $OUT/surfpool.log 2>&1 ) &
@@ -61,5 +63,6 @@ done
 TEST=${TEST:-risk-e2e.ts}; TN=$(basename $TEST .ts)
 say "[5] $TEST (risk e2e)"
 cd $C/e2e; OUT_JSON=$OUT/$TN.json $TSX $TEST 2>&1 | tee $OUT/03-$TN.txt; rc=${PIPESTATUS[0]}
+[ -x $BINDER ] && $BINDER "BOUND($LABEL)" "$RISK_SO" "$TEST" "$BUILD_DIR"
 say "RISK E2E ($LABEL): $([ $rc = 0 ] && echo GREEN || echo RED) in $(( $(date +%s)-T0 ))s; evidence $OUT; log $LOG"
 exit $rc

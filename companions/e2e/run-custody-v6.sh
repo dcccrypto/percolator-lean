@@ -8,7 +8,7 @@
 #        ./run-custody-v6.sh mutants [LIST]     # every mutant in MUTANTS below (or LIST)
 #        ./run-custody-v6.sh cmutants [LIST]    # CLIENT mutants (make-client-mutants-custody.sh): findings5 with one client rule removed, on the v6 ELF -> out/custody-v6-cm-summary.txt
 PB=${PORTBASE:-19579}  # suites use PB, PB+10 .. PB+40
-cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-d8dee78/build
+cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-a653dcf/build
 EXTRA="evil=$B/evil_matcher.so fakecore=$B/percolator.so"; RELAY="relay=$C/build/cpi_relay.so"
 CMUTANTS="nofeecap nopayerdecl cbany anyata nodelegate nomark nobacking"
 MUTANTS="nomarkbound noholder nolock nopda nopflbind noxferclear nofreeze nopin noupgauth nodestsigner nodestownerkey noinitcanon noopencanon nocfgchecks nofreshdelegate nofreshcloseauth noclosetok noclosethaw nosnapshot nosnaplen nodeadline nolastix notoplevel nolegmkt nostatus novaluebound"
