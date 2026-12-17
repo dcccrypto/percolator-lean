@@ -69,6 +69,9 @@ jobs:
       - name: FeedRelay ELF certified + hash
         working-directory: companions
         run: ./ci/check-feedrelay-elf.sh
+      - name: Build the modules the identity-rule and sim checks import
+        working-directory: companions
+        run: lake build Companions.Launcher Companions.FeedRelay Companions.FeedRelayVerify Companions.LongTailVault
       - name: Identity rule (kernel + live-call term check + native execution)
         working-directory: companions
         run: ./ci/check-identity-rule.sh
