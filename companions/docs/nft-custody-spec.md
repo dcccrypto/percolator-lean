@@ -10,13 +10,16 @@ sections of "Claims" and "Disclosed residuals". Each other copy (comments in `Po
 and `client/custody.ts`, client reason and advisory strings, e2e headers, row labels and printed details, `ci/custody-claims.tsv`,
 other docs) is a pointer of the form `spec: <Section>` or a theorem or row name, or it states just what one row measured. The
 Lean files keep theorem statements (the kernel checks them) and descriptions of the code. `ci/check-custody-single-source.sh`
-greps the custody text for the key phrases of each section outside this file.
+greps the custody text outside this file for the key phrases of six sections (Claim payout, Close, Exit limit, Priced sale,
+Reachability, Pending claims) and of the residual lists (R-4, R-7), checks the `spec:` pointers, and refuses
+two known overstatements (a sale-check authority claim, a failed-sale cite) and two stale Core cites. The other sections are kept single-source by
+review.
 `ci/check-custody-claims.sh` is an advisory lint: it pins each prose line and checks that the cited rows exist and are GREEN. It does
 not judge whether a sentence is true. A copy of this file is committed as `companions/docs/nft-custody-spec.md`.
 
 ## Purpose
-- Make a trading account transferable as an NFT. Core's portfolio `owner` is set at Op 5 InitPortfolio (SimpleOps.lean:261), the
-  one writer a grep for `set_owner` found. So custody sets the owner at creation (main:O1a: owner = custody PDA), and after a
+- Make a trading account transferable as an NFT. Core's portfolio `owner` is set at Op 5 InitPortfolio (Core/SimpleOps.lean:260-269; `PortfolioHeader.copy_owner`
+  at :269), the one writer in Core's handlers (a grep for `copy_owner`; `set_owner` has no hits). So custody sets the owner at creation (main:O1a: owner = custody PDA), and after a
   sale it was still the PDA (main:X0h).
 - The holder of the position NFT acts on the portfolio through this program.
 
@@ -81,12 +84,12 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   refused (find2:D4, find2:D5; Open's openerTok with a delegate: find2:D6). Data lengths refused 987: 5 B (find2:G4), 1 B (find2:G2b), the v4 41 B form (find4:M4b),
   the v5 58 B form (find5:K1d).
 - **Outside calls.** Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved claims (Op 17) take no owner signature
-  in Core (VaultOps.lean:36-57, TypedAccounts.lean:52-61), and custody does not proxy them. An outsider's Deposit landed on a
-  custody portfolio (find6:E1, find7:AT1a), and so did a keeper refresh (find3:E4).
+  in Core (Core/VaultOps.lean:36-57; Percolator/TypedAccounts.lean:70-82 Op 6, :120-127 Op 10, :143-164 Op 12/13, :178-185 Op 17), and custody does not proxy them. An outsider's Deposit landed on a
+  custody portfolio (find6:E1, find7:AT1a), and so did a keeper refresh (find6:G1b).
 - **Withdraw.** Trailing accounts: see Trailing accounts. A holder's Withdraw landed after an outsider's 1-unit deposit
   (find6:E1, find7:AT1d).
 - **Close.** An outsider's 1-unit Core Deposit before the holder's [Withdraw(capital), Close] made Close fail 119 four times, and
-  each transaction reverted (find7:AT1a). Three such griefed attempts cost the holder 15000 lamports in base fees (find8:ATK8a).
+  each transaction was refused at preflight and not submitted (find7:AT1a). Three such griefed attempts cost the holder 15000 lamports in base fees (find8:ATK8a).
   Withdraw(2^64-1) was refused 108 and Withdraw(0) refused 103 (find8:ATK8b). A retry with the re-read capital landed, and the holder
   received the griefer's units (find7:AT1b, find8:ATK8a). A plain Core portfolio gave the same 119 (find7:AT1c). A griefer who
   deposits 1 unit before each retry can delay Close and the rent refund for as long as they keep doing it (find7:AT1a: 4 in a
@@ -97,9 +100,9 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   as not a gift: a zero snapshot with maxMarkMove 0 (find6:G3a) or maxValueDrop 0 (find6:G3b), with a leg commitment (find6:G5), and a real
   snapshot with both bounds 2^64-1 (find6:G4).
 - **Priced sale (disclosed liveness cost R-1).** It can be made to fail. A write to the portfolio between the snapshot and the
-  landing gave 993 (find2:G1, find2:G5a, find2:G5b, find3:E4, find3:V1, find3:V2, find6:G2); a mark 1001 from the committed one
+  landing gave 993 (find2:G1, find2:G5a, find2:G5b, find3:V1, find3:V2, find6:G2); a mark 1001 from the committed one
   with maxMarkMove 1000 gave 997 (find6:Ku1, find6:Kd1); a status change 997 (find4:M5, find8:RS5). An outsider's
-  1-unit Deposit (find6:G2) or a keeper refresh (find3:E4) failed a sale (see Outside calls). Both rows send with preflight on,
+  1-unit Deposit (find6:G2) failed a sale (see Outside calls). A keeper refresh changed the bytes (find6:G1b); find3:E4 asserts 993 when it changed them and a landed sale when not, so it does not show a refresh failing a sale. Both rows send with preflight on,
   so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row that measures fees (it sends
   with skipPreflight). No row measures the griefer's cost on this route. After a failed sale the seller still held the NFT
   (find2:G1b). Committing value instead of bytes was rejected: it re-opens the field-list bypasses v4 closed (council

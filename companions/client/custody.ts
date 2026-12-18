@@ -89,7 +89,7 @@ export function initConfig(program: PublicKey, a: { authority: PublicKey; percol
  *  `[7, snapshot:32, deadlineSlot:u64, maxValueDrop:u64, maxMarkMove:u64]` + one `(kSide:u64, status:u8, markPrice:u64)` per active
  *  leg in leg-slot order (57 + 17n B), and the accounts after the Instructions sysvar are those legs' Core markets. What the
  *  program refuses, what it does not commit to, and the rows: spec: Sale commitment checks, Sale value check, Priced sale,
- *  Disclosed residuals. One `maxMarkMove` (E6 price units) applies to each leg: size it for the most volatile leg. */
+ *  How `maxMarkMove` (E6 price units) applies to the legs: spec: Disclosed residuals (R-3). */
 export interface LegCommit { market: PublicKey; k: bigint; status: number; mark: bigint }
 export interface SaleCommit { snapshot: Buffer; deadlineSlot: bigint; maxValueDrop: bigint; maxMarkMove: bigint; legs: LegCommit[] }
 export const TRANSFER_BASE_LEN = 57;
@@ -306,7 +306,8 @@ export const LAMPORTS_PER_SIGNATURE = 5000n;
  *  (the runtime gives it the buyer's signature).
  *  If the seller adds "create the buyer's own NFT ATA", the buyer pays that account's rent (~0.002 SOL; the account holds the NFT
  *  and its rent returns when the buyer closes it). It does NOT revoke delegations the buyer granted EARLIER on other token
- *  accounts (residual R5-3); check your approvals.
+ *  accounts (residual R5-3); check your approvals. It makes no chain reads, so it checks no oracle or other authority: run
+ *  `verifyPosition` with `seller` and `trustedOracleAuths` for that (spec: Disclosed residuals, R-4 and R-7).
  *  It accepts a listed set of instruction kinds (the deny-lists of r3-r5 each missed a route) and flags: a `Transaction` object
  *  without its fee payer and blockhash, address lookup tables, a durable nonce; a signer other than the holder, the buyer and
  *  `extraSigners`; a buyer fee above `maxFeeLamports`; ComputeBudget instructions other than the four known ones; a custody
@@ -430,7 +431,7 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
 
 /** active leg slots of a Core portfolio account (976 B: 144 B header + 8 x 104 B legs, `active` is the first byte of a leg) */
 export const activeLegs = (d: Buffer): number => { let n = 0; for (let i = 0; i < 8; i++) if (d.length >= 144 + 104 * (i + 1) && d[144 + 104 * i] !== 0) n++; return n; };
-/** Header totals of the position (informational; the sale itself is protected by the snapshot + value commitment, not by these fields). */
+/** Header totals of the position (informational; the sale checks are the snapshot + value commitment, not these fields, and the commitment has limits: spec: Disclosed residuals, Pending claims). */
 export async function readPositionState(conn: Connection, program: PublicKey, rec: PublicKey): Promise<{ capital: bigint; totalLockedMm: bigint; totalIm: bigint; legCount: number }> {
   const s = await snapshotPosition(conn, program, rec);
   return { capital: s.capital, totalLockedMm: s.totalLockedMm, totalIm: s.totalIm, legCount: s.activeLegs };
