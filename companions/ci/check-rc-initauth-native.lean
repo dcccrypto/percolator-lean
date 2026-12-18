@@ -2,7 +2,7 @@
    into a loader input as in ci/check-launcher-identity-native.lean, the handler runs on the interpreter (SHA-256 modelled natively), and
    the program's error code is read. The authority check sits after the Core dex / market checks and BEFORE the rcPda check, so
    with a junk rcPda: 1039 = refused by the authority rule, 1022 (`badPda`) = the rule PASSED and the handler went on to the next check.
-   Cases: wallet-fee market (payer == rewardRecipient) with and without an 8th account; a stranger; a record vouching for the payer
+   Cases (S*: the payer's key is right but it did not sign, `require isSigner payer` at the top of handleInit; RcAuthNoPayerSigner): wallet-fee market (payer == rewardRecipient) with and without an 8th account; a stranger; a record vouching for the payer
    (PDA ["lspl", record, bump] under the record's owner == the market's rewardRecipient, size 272, magic "PLMR", market, creator); every
    broken field; the FORGED record (right market and creator, recipient not its PDA: needs a program of the forger's own); a zero recipient.
    Run: `lake env lean --run ci/check-rc-initauth-native.lean` (exit 1 on any failure). Mutants: make-variants-rc-initauth.sh writes
@@ -91,9 +91,9 @@ def recAcc (b : Brk) : Acc :=
     patches := [(0, u32le (if b == .magic then 0x524D4C51 else 0x524D4C50)), (4, [if b == .bump then honestBump - 1 else honestBump]),
       (40, if b == .market then kOther else kMkt), (72, if b == .creator then kCreator else kPayer)] }
 
-def base (recipient : List UInt8) (rec : Option Acc) : List Acc :=
+def base (recipient : List UInt8) (rec : Option Acc) (payerSigns : Bool := true) : List Acc :=
   [{ key := kCfg, owner := kPROG, signer := true, writable := true, dlen := CfgOff.size.toNat },
-   { key := kPayer, owner := keyOf 0, signer := true },
+   { key := kPayer, owner := keyOf 0, signer := payerSigns },
    { key := kPerc, owner := keyOf 0, exec := true },
    { key := kDex, owner := kPerc, writable := true, dlen := Percolator.Dex.size.toNat, patches := [(0, u32le Percolator.MAGIC_DEX)] },
    mktAcc recipient,
@@ -127,6 +127,8 @@ def cases : List Case :=
     eq "A8 record owned by another program than the recipient's PDA was derived under: refused" (exec (base goodRecipient (some (recAcc .owner))) ix) REFUSED,
     eq "F1 FORGED record: right market, creator == payer, but the recipient is not its PDA (any owner): refused" (exec (base kOther (some (recAcc .none))) ix) REFUSED,
     eq "F2 the same forged record, recipient = the PDA of a different record key: refused" (exec (base (splitPda kOther honestBump kLau) (some (recAcc .none))) ix) REFUSED,
+    eq "S1 payer KEY == rewardRecipient but the payer did not sign: refused (missingRequiredSignature, not 1039)" (exec (base kPayer none false) ix) Err.missingRequiredSignature,
+    eq "S2 a record vouches for the payer's key but the payer did not sign: refused (missingRequiredSignature)" (exec (base goodRecipient (some (recAcc .none)) false) ix) Err.missingRequiredSignature,
     eq "Z1 zero recipient, no record: refused" (exec (base (List.replicate 32 0) none) ix) REFUSED,
     eq "Z2 zero recipient, honest-shaped record: refused (no PDA reproduces zero)" (exec (base (List.replicate 32 0) (some (recAcc .none))) ix) REFUSED ]
 

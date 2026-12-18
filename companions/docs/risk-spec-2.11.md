@@ -354,5 +354,12 @@ that pins the new id.
 **Evidence and tests.** e2e/v8/risk-init-auth-e2e.ts (rows W*, M*, Z*, CL*: wallet markets, record-vouched markets with a record owned by a
 stand-in program, forged / broken records), e2e/launcher-rc-init-e2e.ts (T1, T2, T4, T5, T7 with the genuine Launcher),
 e2e/risk-initauth-client-unit.ts (client), ci/check-rc-initauth-native.lean (the handler executed natively, forged record cases) and its
-mutants (RcAuthNoAuth, RcAuthNoMarketBind, RcAuthNoCreator, RcAuthNoPdaBind, RcAuthModeBSwapped). Not claimed: the Launcher's correctness
+mutants (RcAuthNoAuth, RcAuthNoMarketBind, RcAuthNoCreator, RcAuthNoPdaBind, RcAuthModeBSwapped, RcAuthNoPayerSigner). The payer must also SIGN
+(`require isSigner payer`, handleInit): the e2e rows W7 and M14 name the right key in the payer slot without its signature, and the native cases S1 / S2 do the
+same; RcAuthNoPayerSigner (that check dropped) fails all four and is the mutant that pins it. Not claimed: the Launcher's correctness
 (its own certification), creator honesty, one cfg per market.
+
+**Devnet (18 Dec 2026).** RC v8c, ELF 54f02ed6 (97,816 B), runs at program id `46pAXGyo8y5YwvREtgrdoE4bMBNfXxgu8t7cRUH8DFWn` (ProgramData
+sha256 == the ELF; upgrade authority = the devnet funder). The retired v8 id `9KMkLuwtreTzCWC7ZDD4VE6Xnwop1f9TcYou66nb1kWZ` (ELF dddc00ba) still
+accepts a stranger's InitRisk: clients must pin the new id and never read cfgs of the old one as canonical. The devnet LongTailVault root still pins
+the OLD RC id, so an LTV vault for a v8c market needs a new LTV root.

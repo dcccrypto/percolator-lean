@@ -47,6 +47,11 @@ async function expectLand(id: string, ixs: TransactionInstruction[], signers: Ke
   try { await send(ixs, signers); check(id, true, `${why}: landed`); return true; }
   catch (e: any) { check(id, false, `${why}: REFUSED ${errCode(e) ?? ""} ${errText(e).replace(/\s+/g, " ").slice(0, 200)}`); return false; }
 }
+/** refusal by the runtime/program signer check (no custom code): the log carries "missing required signature" */
+async function expectNoSig(id: string, ixs: TransactionInstruction[], signers: Keypair[], why: string) {
+  try { await send(ixs, signers); check(id, false, `${why}: LANDED, expected a missing-signature refusal`); }
+  catch (e: any) { const t = errText(e); check(id, /missing required signature/i.test(t), `${why}: refused with ${errCode(e) ?? "non-custom"} ${t.replace(/\s+/g, " ").slice(0, 140)} (want missing required signature)`); }
+}
 async function newAcct(owner: PublicKey, size: number) {
   const k = Keypair.generate();
   return { kp: k, ix: SystemProgram.createAccount({ fromPubkey: funder.publicKey, newAccountPubkey: k.publicKey, lamports: await conn.getMinimumBalanceForRentExemption(size), space: size, programId: owner }) };
@@ -84,6 +89,14 @@ async function main() {
     const ix = rc.initRisk(RP, { cfg: cfg.kp.publicKey, payer: payer.publicKey, percolator: P, dex: DEX, market, lpPortfolio: lp.kp.publicKey, rcPda: pda, bump, dials, launcherRecord: rec });
     return { cfg: cfg.kp.publicKey, ixs: [cfg.ix, lp.ix, ix], signers: [cfg.kp, lp.kp, payer] };
   };
+  /** v8c review note (RiskController.lean `require isSigner payer`): the attacker names the victim's key in the payer slot but does NOT have the victim sign.
+   *  Only the funder (tx fee payer), the cfg and the LP portfolio sign. Without the signer check the recipient rule alone would pass. */
+  const mkInitUnsigned = async (market: PublicKey, victim: PublicKey, rec?: PublicKey) => {
+    const cfg = await newAcct(RP, RC_CFG_SIZE), lp = await newAcct(P, PORTFOLIO_SIZE); const [pda, bump] = deriveRcPda(RP, cfg.kp.publicKey);
+    const ix = rc.initRisk(RP, { cfg: cfg.kp.publicKey, payer: victim, percolator: P, dex: DEX, market, lpPortfolio: lp.kp.publicKey, rcPda: pda, bump, dials, launcherRecord: rec });
+    ix.keys[1].isSigner = false; // payer slot (index 1): not a signer
+    return { cfg: cfg.kp.publicKey, ixs: [cfg.ix, lp.ix, ix], signers: [cfg.kp, lp.kp] };
+  };
   const made: { cfg: PublicKey; market: PublicKey }[] = [];
   const refuse = async (id: string, market: PublicKey, payer: Keypair, rec: PublicKey | undefined, why: string, code: number = RERR.notAuthority) => { const t = await mkInit(market, payer, rec); await expectFail(id, t.ixs, t.signers, code, why); };
   const land = async (id: string, market: PublicKey, payer: Keypair, rec: PublicKey | undefined, why: string) => { const t = await mkInit(market, payer, rec);
@@ -99,6 +112,7 @@ async function main() {
     if (cfg) { const c = parseRiskCfg(await acct(cfg)); check("W4b.cfg-bound", c.market.equals(MA) && c.percolator.equals(P) && c.dex.equals(DEX) && c.lpAuth.equals(lpAuth.publicKey), `cfg market ${c.market.toBase58().slice(0, 8)}… == MA, lpAuth as given`); } }
   await land("W5.funder-recipient-lands", MF, funder, undefined, "payer == rewardRecipient (the harness path of every other suite)");
   await land("W6.recipient-ignores-eighth", MA, creatorW, DEX, "recipient payer with a junk 8th account: the recipient rule decides, the 8th is not read (T7: a second cfg by the creator)");
+  { const t = await mkInitUnsigned(MA, creatorW.publicKey, undefined); await expectNoSig("W7.recipient-key-unsigned-refused", t.ixs, t.signers, "the recipient's key in the payer slot WITHOUT its signature (drop-isSigner-payer mutant lands this)"); }
   // ---------------- Z: no recipient
   const MZ = await mkMarket({ tradeFeeBps: 0n, rewardRecipient: PublicKey.default });
   await refuse("Z1.zero-recipient-stranger", MZ, stranger, undefined, "zero-fee market with a zero rewardRecipient: no authority exists");
@@ -134,6 +148,7 @@ async function main() {
   { const rec = Keypair.generate().publicKey, [split, bump] = PublicKey.findProgramAddressSync([MREC.splitSeed, rec.toBuffer()], FAKE_PROG);
     const mkt = await mkMarket({ rewardRecipient: split }); await setRawAccount(rec, FAKE_PROG, recBytes({ market: mkt, creator: creatorW.publicKey, bump: bump === 255 ? 254 : bump + 1 }));
     await refuse("M9.wrong-split-bump", mkt, creatorW, rec, "record.splitBump != the PDA's bump: the recipient is not reproduced"); }
+  { const t = await mkInitUnsigned(R1.mkt, creatorW.publicKey, R1.rec); await expectNoSig("M14.creator-key-unsigned-refused", t.ixs, t.signers, "the creator's key in the payer slot with the creator's genuine record, WITHOUT the creator's signature"); }
   await land("M10.creator-lands", R1.mkt, creatorW, R1.rec, "the record's creator InitRisks the record-vouched market (T4: the honest flow)");
   await land("M11.creator2-lands", R2.mkt, creator2, R2.rec, "a second creator on a second record-vouched market");
   await land("M12.creator-second-cfg", R1.mkt, creatorW, R1.rec, "the creator InitRisks again (T7: allowed, the RC does not enforce one cfg per market)");

@@ -8,7 +8,8 @@ ROWS="RcAuthNoAuth|rcauth_noauth|W1.stranger-refused
 RcAuthNoMarketBind|rcauth_nomarketbind|M13.record-of-twin-market
 RcAuthNoCreator|rcauth_nocreator|M1.stranger-with-creators-record
 RcAuthNoPdaBind|rcauth_nopdabind|M5.forged-record-wrong-pda
-RcAuthModeBSwapped|rcauth_modebswapped|W4.recipient-lands"
+RcAuthModeBSwapped|rcauth_modebswapped|W4.recipient-lands
+RcAuthNoPayerSigner|rcauth_nopayersigner|W7.recipient-key-unsigned-refused"
 SUM=$C/e2e/out/m4b/mutants-initauth.txt; mkdir -p $C/e2e/out/m4b; : > $SUM; fails=0
 while IFS='|' read -r name elf row; do
   [ $# -gt 0 ] && ! printf '%s\n' "$@" | grep -qx "$name" && continue
