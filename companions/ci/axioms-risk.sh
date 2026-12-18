@@ -16,7 +16,8 @@ for t in ExitV8.solo_exit_v8 ExitV8.route_rx_le4 ExitV8.witness_stuck_without_re
          Companions.RiskController.CapitalV8.split_topup_ok Companions.RiskController.CapitalV8.lock_numbers Companions.RiskController.CapitalV8.Refine.stressImFee_sound \
          Companions.RiskController.CapitalV8.window_path Companions.RiskController.CapitalV8.Path.path_drain Companions.RiskController.CapitalV8.Path.tv_le_lstar \
          Companions.RiskController.CapitalV8.Path.k_sub_p Companions.RiskController.CapitalV8.band_20pct Companions.RiskController.CapitalV8.fund_edge_instance Companions.RiskController.CapitalV8.upd_net_instance \
-         Companions.RiskController.CapitalV8.stressReqN_mono_sigma Companions.RiskController.CapitalV8.lock_lowered; do
+         Companions.RiskController.CapitalV8.stressReqN_mono_sigma Companions.RiskController.CapitalV8.lock_lowered \
+         Companions.RiskController.initAuthOk_recipient Companions.RiskController.initAuthOk_stranger Companions.RiskController.recAuthOk_iff Companions.RiskController.initAuthOk_refuses; do
   grep -q "^#print axioms $t\$" $F || { echo "FAIL: v8 theorem $t not found"; exit 1; }
 done
 n=$(grep -c '^#print' $F)

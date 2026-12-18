@@ -105,6 +105,7 @@ def prose_of(path, lines):
     return list(lines)
 def scrub(p):  # identifiers in prose that are code, not claims
     p = re.sub(r"\bsimp only\b|\bNone\b", "", p)   # a Lean tactic; Option.None (case-sensitive)
+    p = p.replace("browser-safe", "browser-compatible")   # M6int: the adjective in client/custody.ts:10 (w1 fix, a description of the code), not a safety claim
     return p.replace(".every(", ".x(")
 
 # ---------------------------------------------------------------- registries

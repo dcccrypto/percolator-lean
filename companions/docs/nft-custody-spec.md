@@ -164,10 +164,10 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 ## Disclosed residuals (v7.6)
 - R-1 priced-sale griefing: see Priced sale. R-3: one `maxMarkMove` applies to each leg; size it for the most volatile leg.
 - R-4: the realised-pool / insurance / buffer backing of posPnl is not in the commitment (see Pending claims; an insurance
-  authority withdrew its part after the buyer's check in find8:PT2b). `verifyPosition` flags a seller or untrusted authority (find5:B1).
+  authority withdrew its part after the buyer's check in find8:PT2b). `verifyPosition` flags a seller authority, and, when the caller passes `trustedOracleAuths`, an authority not in that list (find5:B1); `checkSaleTransaction` does not check authorities.
 - R-7: an oracle authority of a leg's market can move its price. During the sale window the commitment's mark and K-drop bounds
   apply (find4:M1); after the sale the same authority can still move the price, so a buyer should prefer legs on markets whose
-  oracle authority they trust. `verifyPosition` and `checkSaleTransaction` flag a seller or untrusted oracle authority (find4:M0).
+  oracle authority they trust. `verifyPosition` flags a leg market whose oracle authority is the seller or, when `trustedOracleAuths` is given, not in that list (find4:M0); `checkSaleTransaction` does not check oracle authorities. Run `verifyPosition` with both.
 - R-5: `checkSaleTransaction` reads one transaction, so it does not see a payment made outside it for a gift; a paid deal uses
   `saleCommit`.
 - R-6: payout of a PnL claim that is not in capital: see Claim payout (row find10:RZ1).

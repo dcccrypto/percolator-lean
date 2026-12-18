@@ -1,0 +1,107 @@
+[2026-12-17--18-40-02 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
+[2026-12-17--18-40-02 ERROR surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-17--18-40-02 INFO parity_ws] Listening for new connections on 127.0.0.1:23711.
+[2026-12-17--18-40-02 WARN surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-17--18-40-02 INFO surfpool::cli::simnet] Continuing with simnet startup...
+[2026-12-17--18-40-02 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+[2026-12-17--18-40-02 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+[2026-12-17--18-40-02 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+[2026-12-17--18-40-16 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:57152.
+[2026-12-17--18-40-18 INFO surfpool::cli::simnet] Account J8mYJicduxAcS1CXhm24BDMM6RfqBd9Gyf1iecEeLhP7 not found, creating a new account from default values
+[2026-12-17--18-40-18 INFO surfpool::cli::simnet] Account J8mYJicduxAcS1CXhm24BDMM6RfqBd9Gyf1iecEeLhP7 updated.
+[2026-12-17--18-40-20 INFO surfpool::cli::simnet] Account J8mYJicduxAcS1CXhm24BDMM6RfqBd9Gyf1iecEeLhP7 updated.
+[2026-12-17--18-40-21 INFO surfpool::cli::simnet] Account 7ZKQrk1FKNnKDEY2J1e47HtYQdooYwCi12WRX1METKZr not found, creating a new account from default values
+[2026-12-17--18-40-21 INFO surfpool::cli::simnet] Account 7ZKQrk1FKNnKDEY2J1e47HtYQdooYwCi12WRX1METKZr updated.
+[2026-12-17--18-40-23 INFO surfpool::cli::simnet] Account 7ZKQrk1FKNnKDEY2J1e47HtYQdooYwCi12WRX1METKZr updated.
+[2026-12-17--18-40-26 INFO surfpool::cli::simnet] Account J8mYJicduxAcS1CXhm24BDMM6RfqBd9Gyf1iecEeLhP7 updated.
+[2026-12-17--18-40-27 INFO surfpool::cli::simnet] Account J8mYJicduxAcS1CXhm24BDMM6RfqBd9Gyf1iecEeLhP7 updated.
+[2026-12-17--18-40-28 INFO surfpool::cli::simnet] Account J8mYJicduxAcS1CXhm24BDMM6RfqBd9Gyf1iecEeLhP7 updated.
+[2026-12-17--18-40-29 INFO surfpool::cli::simnet] Account 7ZKQrk1FKNnKDEY2J1e47HtYQdooYwCi12WRX1METKZr updated.
+[2026-12-17--18-40-40 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:57409.
+[2026-12-17--18-40-40 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE not found, creating a new account from default values
+[2026-12-17--18-40-40 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-40 INFO surfpool::cli::simnet] Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo not found, creating a new account from default values
+[2026-12-17--18-40-40 INFO surfpool::cli::simnet] Account 4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo updated.
+[2026-12-17--18-40-42 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-42 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 2: custom program error: 0x447
+[2026-12-17--18-40-42 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-43 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-43 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x449
+[2026-12-17--18-40-43 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x449
+[2026-12-17--18-40-43 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-44 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-44 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:42:03 successful (epoch 0 / slot 514)
+[2026-12-17--18-40-44 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-44 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x449
+[2026-12-17--18-40-44 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x69
+[2026-12-17--18-40-44 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:42:03 successful (epoch 0 / slot 515)
+[2026-12-17--18-40-44 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-44 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-45 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-45 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:43:23 successful (epoch 0 / slot 835)
+[2026-12-17--18-40-45 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-45 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-46 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-46 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:44:43 successful (epoch 0 / slot 1156)
+[2026-12-17--18-40-46 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-47 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-47 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-47 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:46:03 successful (epoch 0 / slot 1477)
+[2026-12-17--18-40-47 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-48 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-48 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-48 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-49 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-49 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:47:23 successful (epoch 0 / slot 1800)
+[2026-12-17--18-40-49 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-51 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-51 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-51 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-52 INFO surfpool::cli::simnet] Account A5mZ88Ph1st2gwY3XgFDyi5sm1Ceymzm3RmqRUWHzUiy updated.
+[2026-12-17--18-40-52 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-53 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:57572.
+[2026-12-17--18-40-53 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-53 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-54 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:48:46 successful (epoch 0 / slot 2134)
+[2026-12-17--18-40-54 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-55 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-55 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:57594.
+[2026-12-17--18-40-55 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-56 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-56 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:50:07 successful (epoch 0 / slot 2460)
+[2026-12-17--18-40-56 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-58 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-59 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-59 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x387
+[2026-12-17--18-40-59 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-40-59 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:57643.
+[2026-12-17--18-41-00 INFO surfpool::cli::simnet] Account CzBZJGZfYLa67NebqdJU9QDrtaVnrMksUYtLE5daqLA9 updated.
+[2026-12-17--18-41-00 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-00 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 1: custom program error: 0x447
+[2026-12-17--18-41-00 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-00 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-00 INFO surfpool::cli::simnet] Account 3SXdSMvFBL1UHx6qT3N2sbRMnnD8VwvW2fWMMUJXrvta updated.
+[2026-12-17--18-41-00 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-02 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-02 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:57663.
+[2026-12-17--18-41-02 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-02 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-02 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:51:32 successful (epoch 0 / slot 2801)
+[2026-12-17--18-41-02 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-03 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account
+[2026-12-17--18-41-03 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x64
+[2026-12-17--18-41-03 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-03 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-04 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:52:52 successful (epoch 0 / slot 3122)
+[2026-12-17--18-41-04 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-04 INFO surfpool::cli::simnet] Account 9AdCqWuL4YXEuFBCVoTRH4Z69cjy2BW3ZASbJoBcKzij not found, creating a new account from default values
+[2026-12-17--18-41-04 INFO surfpool::cli::simnet] Account 9AdCqWuL4YXEuFBCVoTRH4Z69cjy2BW3ZASbJoBcKzij updated.
+[2026-12-17--18-41-04 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-04 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: Provided owner is not allowed
+[2026-12-17--18-41-04 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-05 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-05 INFO surfpool::cli::simnet] Time travel to 2026-12-17 18:54:12 successful (epoch 0 / slot 3443)
+[2026-12-17--18-41-05 INFO surfpool::cli::simnet] Account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE updated.
+[2026-12-17--18-41-05 INFO surfpool::cli::simnet] Account BTdVN814xbhRwffJrJDstW3B4UaCmunpHvgMxg3qhZ5U not found, creating a new account from default values
+[2026-12-17--18-41-05 INFO surfpool::cli::simnet] Account BTdVN814xbhRwffJrJDstW3B4UaCmunpHvgMxg3qhZ5U updated.
+[2026-12-17--18-41-05 ERROR surfpool::cli::simnet] Transaction simulation failed: Error processing Instruction 0: custom program error: 0x449

@@ -1,0 +1,16 @@
+========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+========================================================================
+play suggest auto slide convince gas salon gallery zoo moral credit flag
+========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+========================================================================
+solana program close 9gxu5NiCF7F6LPyEZqSQNtdpyQLoN4UcLqjzcvKJ8ZxY
+========================================================================
+Program Id: DvyMxo1wJT8LbrjMzzxtyfemKXXqu1dXApNYtDYj7pEA
+
+Signature: 48YLwnzArtQTtfmhMBLMKbh7HTqeeVTfR74HVy22eofV1GAHnuYnbvwUsW3pd87S2rwXKcxWgvSJbTu5dhxAaFcD
+

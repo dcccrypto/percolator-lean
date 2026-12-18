@@ -1,30 +1,30 @@
 file	line	status	evidence	text
 Companions/PositionCustody.lean	90	kept	find2:G4 find4:M4b find5:K1d	/-- Is `len` a valid v6 Op 7 data length (`57 + 17 n`, `n <= 8`)? -/
-Companions/PositionCustody.lean	748	kept	find8:TR3 find9:TR4 find9:TR5	Accounts (11 + ≤8 markets): prefix(5), `5. dex (W)`, `6. pfl (W)`, `7. destTok (W)`, `8. mint`, `9. vaultPda (W)`,
-Companions/PositionCustody.lean	810	kept	find8:TR2 find9:TR4 find9:TR5	Accounts (10 + ≤8): prefix(5), `5. dex (W)`, `6. custPfl (W)`, `7. lpPfl (W)`, `8. matcherProg`, `9. matcherCtx (W)`,
-Companions/PositionCustody.lean	956	kept	find2:G1 find2:G2	posPnl and leg identity). `snapPtr` points at 32 bytes of instruction data: refuse (993) unless
-Companions/PositionCustody.lean	970	kept	find3:W4 find3:E2	/-- v4 (council lean-custody-r3 finding 2): refuse (995) unless Op 7 is the last top-level instruction of its transaction.
-Companions/PositionCustody.lean	991	kept	find4:W5 find4:W5b find3:W4	/-- v5 (council lean-custody-r4 finding 1): refuse (995) unless Op 7 runs directly at the top level, not inside a CPI from
-Companions/PositionCustody.lean	1028	kept	thm:markWithin_iff	`markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧ c.toNat ≤ n.toNat + b.toNat)`. -/
-Companions/PositionCustody.lean	1032	kept	thm:checkMarkBound_ok thm:checkMarkBound_refuses find6:Ku1 find6:Kd1	/-- v6/v7: refuse (997) unless the market's markPrice (`md + MktOff.markPrice`) is within the bound at `acc + 16` (the Op 7
-Companions/PositionCustody.lean	1115	disclosure	-	Not bounded (disclosed): margin health beyond the mark (cachedMm/Im), the ADL side scale (a bankrupt liquidation can
-Companions/PositionCustody.lean	1148	kept	find3:E1 find6:G6	/-- v4: the sale deadline. `Clock.slot <= deadlineSlot` (the u64 at data offset 33), else 994. (spec: Sale commitment checks, Gift). -/
+Companions/PositionCustody.lean	979	kept	find8:TR3 find9:TR4 find9:TR5	Accounts (11 + ≤8 markets): prefix(5), `5. dex (W)`, `6. pfl (W)`, `7. destTok (W)`, `8. mint`, `9. vaultPda (W)`,
+Companions/PositionCustody.lean	1044	kept	find8:TR2 find9:TR4 find9:TR5	Accounts (10 + ≤8): prefix(5), `5. dex (W)`, `6. custPfl (W)`, `7. lpPfl (W)`, `8. matcherProg`, `9. matcherCtx (W)`,
+Companions/PositionCustody.lean	1190	kept	find2:G1 find2:G2	posPnl and leg identity). `snapPtr` points at 32 bytes of instruction data: refuse (993) unless
+Companions/PositionCustody.lean	1204	kept	find3:W4 find3:E2	/-- v4 (council lean-custody-r3 finding 2): refuse (995) unless Op 7 is the last top-level instruction of its transaction.
+Companions/PositionCustody.lean	1225	kept	find4:W5 find4:W5b find3:W4	/-- v5 (council lean-custody-r4 finding 1): refuse (995) unless Op 7 runs directly at the top level, not inside a CPI from
+Companions/PositionCustody.lean	1262	kept	thm:markWithin_iff	`markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧ c.toNat ≤ n.toNat + b.toNat)`. -/
+Companions/PositionCustody.lean	1266	kept	thm:checkMarkBound_ok thm:checkMarkBound_refuses find6:Ku1 find6:Kd1	/-- v6/v7: refuse (997) unless the market's markPrice (`md + MktOff.markPrice`) is within the bound at `acc + 16` (the Op 7
+Companions/PositionCustody.lean	1366	disclosure	-	Not bounded (disclosed): margin health beyond the mark (cachedMm/Im), the ADL side scale (a bankrupt liquidation can
+Companions/PositionCustody.lean	1399	kept	find3:E1 find6:G6	/-- v4: the sale deadline. `Clock.slot <= deadlineSlot` (the u64 at data offset 33), else 994. (spec: Sale commitment checks, Gift). -/
 Companions/PositionCustodyVerify.lean	109	kept	thm:markWithin_iff	below: `n.toNat ≤ c.toNat + b.toNat ∧ c.toNat ≤ n.toNat + b.toNat`). -/
 Companions/PositionCustodyVerify.lean	220	kept	thm:transfer_clears_binding	`destOwner` signed and is `destTok`'s token owner, the data length passes `xferLenOk` (57 + 17n, n <= 8), and
 Companions/PositionCustodyVerify.lean	230	disclosure	-	before the NFT moved in (7). What this does not prove: Core's or SPL's internal behaviour (each CPI is the model's success
-client/custody.ts	102	code	-	if (data.length !== PORTFOLIO_BYTES) throw new Error(`portfolio data must be ${PORTFOLIO_BYTES} bytes, got ${data.length}`); // (client check; code read)
-client/custody.ts	106	code	-	if (c.snapshot.length !== 32) throw new Error("snapshot must be 32 bytes"); // (client check; code read)
-client/custody.ts	107	code	-	if (c.legs.length > 8) throw new Error("at most 8 legs"); // (client check; code read)
-client/custody.ts	115	code	-	if (data.length < TRANSFER_BASE_LEN || !Number.isInteger(n) || n > 8) throw new Error(`Transfer data is ${data.length} B, want 57 + 17n (n <= 8) (the program refuses it with 987)`);
-client/custody.ts	146	kept	unit6:C1-C14	*  market account, as computed here: `covered` is true when the market is active and `R_m >= P+_m`, or `maxFrontBps > 0` and
-client/custody.ts	147	kept	unit6:C1-C14	*  `R_m + availIns >= P+_m`, where `availIns = min(I_m, capIns - insFronted)` (0 if `capIns <= insFronted`) and
-client/custody.ts	164	kept	unit6:C1-C14	// Core: `R >= P && P > 0` pays 1:1; else `maxFrontBps > 0 && P > 0` and checkedAdd64(R, availIns) >= P (an overflowing add errors: not paid)
-client/custody.ts	340	code	-	if (op7.i !== ixs.length - 1) bad.push(`custody Transfer is instruction ${op7.i} of ${ixs.length}: it must be the last one`);
-client/custody.ts	415	code	-	if (fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${fee} lamports (${nSig} signatures + priority ${prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${limit} CU), more than the ${cap} accepted`);
-client/custody.ts	424	code	-	if (expect.payment || others.length) bad.push(`custody Transfer is a GIFT (no snapshot, no value check) but the transaction also ${expect.payment ? "pays" : `runs instruction(s) ${others.join(", ")}`}: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit`);
-client/custody.ts	504	code	-	if (m.length > MAX_TRAILING) throw new Error(`withdraw: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
-client/custody.ts	516	code	-	if (m.length > MAX_TRAILING) throw new Error(`trade: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
-client/custody.ts	529	code	-	if (rest.length > MAX_TRAILING) throw new Error(`twm: at most ${MAX_TRAILING} trailing accounts`); // (client check; code read)
+client/custody.ts	104	code	-	if (data.length !== PORTFOLIO_BYTES) throw new Error(`portfolio data must be ${PORTFOLIO_BYTES} bytes, got ${data.length}`); // (client check; code read)
+client/custody.ts	108	code	-	if (c.snapshot.length !== 32) throw new Error("snapshot must be 32 bytes"); // (client check; code read)
+client/custody.ts	109	code	-	if (c.legs.length > 8) throw new Error("at most 8 legs"); // (client check; code read)
+client/custody.ts	117	code	-	if (data.length < TRANSFER_BASE_LEN || !Number.isInteger(n) || n > 8) throw new Error(`Transfer data is ${data.length} B, want 57 + 17n (n <= 8) (the program refuses it with 987)`);
+client/custody.ts	148	kept	unit6:C1-C14	*  market account, as computed here: `covered` is true when the market is active and `R_m >= P+_m`, or `maxFrontBps > 0` and
+client/custody.ts	149	kept	unit6:C1-C14	*  `R_m + availIns >= P+_m`, where `availIns = min(I_m, capIns - insFronted)` (0 if `capIns <= insFronted`) and
+client/custody.ts	166	kept	unit6:C1-C14	// Core: `R >= P && P > 0` pays 1:1; else `maxFrontBps > 0 && P > 0` and checkedAdd64(R, availIns) >= P (an overflowing add errors: not paid)
+client/custody.ts	342	code	-	if (op7.i !== ixs.length - 1) bad.push(`custody Transfer is instruction ${op7.i} of ${ixs.length}: it must be the last one`);
+client/custody.ts	417	code	-	if (fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${fee} lamports (${nSig} signatures + priority ${prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${limit} CU), more than the ${cap} accepted`);
+client/custody.ts	426	code	-	if (expect.payment || others.length) bad.push(`custody Transfer is a GIFT (no snapshot, no value check) but the transaction also ${expect.payment ? "pays" : `runs instruction(s) ${others.join(", ")}`}: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit`);
+client/custody.ts	506	code	-	if (m.length > MAX_TRAILING) throw new Error(`withdraw: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
+client/custody.ts	518	code	-	if (m.length > MAX_TRAILING) throw new Error(`trade: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
+client/custody.ts	531	code	-	if (rest.length > MAX_TRAILING) throw new Error(`twm: at most ${MAX_TRAILING} trailing accounts`); // (client check; code read)
 docs/nft-custody-spec.md	56	kept	thm:n1_single_holder	- N2 (single holder). `n1_single_holder : (xs.map (fun t => t.amount.toNat)).sum ≤ 1 → (xs.filter TokView.passes).length ≤ 1`,
 docs/nft-custody-spec.md	93	kept	find8:ATK8b	row; find8:ATK8b: no withdraw-all amount). Each grief costs the griefer the deposited unit, which the holder receives at Close
 docs/nft-custody-spec.md	103	kept	find8:ATK8a	so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row that measures fees (it sends

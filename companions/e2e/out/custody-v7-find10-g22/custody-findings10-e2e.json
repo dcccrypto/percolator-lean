@@ -1,0 +1,13 @@
+{
+ "client": "../client/custody.js",
+ "custody": "TbuZiMPdagwLD99uMg5FqyPwnAwKp3ZWt3zRRAXjGFb",
+ "rows": [
+  {
+   "id": "RZ1.unbacked-claim-paid-below-face-at-resolution",
+   "ok": true,
+   "detail": "long's capital + locked margin 208000000; mark 86914460 after 40 steps (0 refused); X refresh LANDED: posPnl 261710800, covered false (R_m 0, P+ 261710800), unbackedClaims (face) 261710800; sale (maxValueDrop 0) LANDED, buyer holds 1; Liquidate(long, mode 0) LANDED: status 0 -> 1, buffer 0 -> 0, R_m 208000000, P+ 261710800; ClearDeadLeg(X) LANDED: capital + locked margin +0 (WINDDOWN: no PnL paid), posPnl 261710800; ResolveMarket LANDED: 208000000/261710800; ClaimResolved(X) LANDED: capital + locked margin +208000000 = floor(261710800 * 208000000 / 261710800) true; face 261710800 - paid = 53710800"
+  }
+ ],
+ "passed": 1,
+ "failed": 0
+}

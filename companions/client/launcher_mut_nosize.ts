@@ -7,6 +7,8 @@
  * History of the client (v5-v10): the git log of this file.
  */
 import { PublicKey, TransactionInstruction, AccountMeta } from "@solana/web3.js";
+/** browser-safe little-endian signed i64 read (no Buffer BigInt method; the app's Buffer polyfill lacks them). */
+const i64 = (b: Uint8Array, o: number): bigint => new DataView(b.buffer, b.byteOffset, b.byteLength).getBigInt64(o, true);
 
 const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: true });
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
@@ -212,7 +214,7 @@ export function oracleLegKeys(oracleClass: number, oracleCfgData: Buffer): Publi
 /** a Pyth PriceUpdateV2 price in E6 as Toly's `parseOracleFeed` scales it (floor; i64 price @73, i32 expo @89), or null if not a Full update. */
 export function pythPriceE6(b: Buffer): bigint | null {
   if (b.length < 133 || b[40] !== 1) return null;
-  const price = b.readBigInt64LE(73), expo = b.readInt32LE(89);
+  const price = i64(b, 73), expo = b.readInt32LE(89);
   if (price <= 0n) return null;
   return expo < 0 ? (price * 1_000_000n) / 10n ** BigInt(-expo) : price * 1_000_000n * 10n ** BigInt(expo);
 }
@@ -245,7 +247,7 @@ export function pythLegE6(f: FeedAccount, pin: { key: PublicKey; owner: PublicKe
   const b = f.data;
   if (b.length < 133 || b.readBigUInt64LE(0) !== DISC_PYTH_V2 || b[40] !== 1) return `leg ${f.key.toBase58()} fails the Full PriceUpdateV2 read (data under 133 bytes, discriminator, or verification level not Full)`;
   if (pin.feedId && !b.subarray(41, 73).equals(pin.feedId)) return `leg ${f.key.toBase58()} has another feed id`;
-  const price = b.readBigInt64LE(73), conf = b.readBigUInt64LE(81), expo = b.readInt32LE(89), pub = b.readBigInt64LE(93), posted = b.readBigUInt64LE(125);
+  const price = i64(b, 73), conf = b.readBigUInt64LE(81), expo = b.readInt32LE(89), pub = i64(b, 93), posted = b.readBigUInt64LE(125);
   if (price <= 0n) return `leg ${f.key.toBase58()} price <= 0`;
   const fresh = pub >= 0n && curTs >= 0n && ((curTs >= pub && curTs - pub <= maxAge) || (pub > curTs && pub - curTs <= 30n)) && posted <= curSlot;
   if (!fresh) return `leg ${f.key.toBase58()} fails the freshness clause (publishTime ${pub}, now ${curTs}, max age ${maxAge} s, postedSlot ${posted}, slot ${curSlot})`;

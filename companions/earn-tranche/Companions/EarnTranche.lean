@@ -1635,7 +1635,8 @@ theorem et_require_ok (c : Bool) (e : UInt64) (s s' : SvmState) (u : Unit)
 
 /-- PV's payout cap for the whole open queue now (`payNowNat`): the live value, capped at the snapshot when PV has a
     withdraw delay (PV:894-905). -/
-def payU (snap : Bool) (live E : UInt64) : UInt64 := if snap then (if live < E then live else E) else live
+-- repin: the pure Bool/UInt64 helpers payU, strangerMayPayU, completeGateU are @[inline] (attribute only) so lean-svm's strict replay certifies their call sites
+@[inline] def payU (snap : Bool) (live E : UInt64) : UInt64 := if snap then (if live < E then live else E) else live
 
 theorem payU_toNat (snap : Bool) (live E : UInt64) :
     (payU snap live E).toNat = if snap then min live.toNat E.toNat else live.toNat := by
@@ -1649,7 +1650,8 @@ theorem payU_toNat (snap : Bool) (live E : UInt64) :
       omega
 
 /-- `ancNavNat` on UInt64 (D3): the classes' NAV with the open queue settled at what PV will pay for it. -/
-def ancNavU (snap : Bool) (R B cap T pend E : UInt64) : SolanaM UInt64 := do
+-- repin: @[noinline] (attribute only): strict replay rejects ancNavU inlined at poolNav's two call sites
+@[noinline] def ancNavU (snap : Bool) (R B cap T pend E : UInt64) : SolanaM UInt64 := do
   SolanaM.require (B <= R) TErr.supplyMismatch
   if T == 0 then pure 0 else do
     SolanaM.require (pend < T) TErr.pvMismatch
@@ -1737,7 +1739,7 @@ theorem navU_spec (R B cap T n : UInt64) (st st' : SvmState) (hsp : 8 ≤ st.sta
     unfold navNat; rw [hq, hsub]
 
 /-- `strangerMayPay` on UInt64 (the CompleteExit signer rule). -/
-def strangerMayPayU (snap : Bool) (live capLim : UInt64) : Bool :=
+@[inline] def strangerMayPayU (snap : Bool) (live capLim : UInt64) : Bool :=
   snap && capLim <= live
 
 theorem strangerMayPayU_spec (snap : Bool) (live capLim : UInt64) :
@@ -1748,7 +1750,7 @@ theorem strangerMayPayU_spec (snap : Bool) (live capLim : UInt64) :
   simp only [h1]
 
 /-- `completeGate` on `UInt64` (the handler's gate, `completeGateU_spec`). -/
-def completeGateU (snap : Bool) (live capLim : UInt64) (full : Bool) : Bool :=
+@[inline] def completeGateU (snap : Bool) (live capLim : UInt64) (full : Bool) : Bool :=
   (if live < capLim then live else capLim) > 0 || (snap && capLim == 0 && full)
 
 theorem completeGateU_spec (snap : Bool) (live capLim : UInt64) (full : Bool) :
@@ -1954,10 +1956,41 @@ def key4Eq (p q : Ptr) : SolanaM Bool := do
   return (← loadU32 p 28) == (← loadU32 q 28)
 
 /-- The 32 bytes at an UNALIGNED `p` equal the key at `q` (copied to an aligned stack slot first). -/
+-- repin: lean-svm's strict replay rejects the memcpy-to-stack + pubkeyEq form; the same 32-byte comparison as byte loads
+-- (no alignment needed, no memory written; early exit as `key4Eq`).
 @[noinline] def keyAtEq (p q : Ptr) : SolanaM Bool := do
-  let buf ← stackAlloc 32
-  memcpy buf p 32
-  pubkeyEq buf q
+  if (← loadU8 p 0) != (← loadU8 q 0) then return false
+  if (← loadU8 p 1) != (← loadU8 q 1) then return false
+  if (← loadU8 p 2) != (← loadU8 q 2) then return false
+  if (← loadU8 p 3) != (← loadU8 q 3) then return false
+  if (← loadU8 p 4) != (← loadU8 q 4) then return false
+  if (← loadU8 p 5) != (← loadU8 q 5) then return false
+  if (← loadU8 p 6) != (← loadU8 q 6) then return false
+  if (← loadU8 p 7) != (← loadU8 q 7) then return false
+  if (← loadU8 p 8) != (← loadU8 q 8) then return false
+  if (← loadU8 p 9) != (← loadU8 q 9) then return false
+  if (← loadU8 p 10) != (← loadU8 q 10) then return false
+  if (← loadU8 p 11) != (← loadU8 q 11) then return false
+  if (← loadU8 p 12) != (← loadU8 q 12) then return false
+  if (← loadU8 p 13) != (← loadU8 q 13) then return false
+  if (← loadU8 p 14) != (← loadU8 q 14) then return false
+  if (← loadU8 p 15) != (← loadU8 q 15) then return false
+  if (← loadU8 p 16) != (← loadU8 q 16) then return false
+  if (← loadU8 p 17) != (← loadU8 q 17) then return false
+  if (← loadU8 p 18) != (← loadU8 q 18) then return false
+  if (← loadU8 p 19) != (← loadU8 q 19) then return false
+  if (← loadU8 p 20) != (← loadU8 q 20) then return false
+  if (← loadU8 p 21) != (← loadU8 q 21) then return false
+  if (← loadU8 p 22) != (← loadU8 q 22) then return false
+  if (← loadU8 p 23) != (← loadU8 q 23) then return false
+  if (← loadU8 p 24) != (← loadU8 q 24) then return false
+  if (← loadU8 p 25) != (← loadU8 q 25) then return false
+  if (← loadU8 p 26) != (← loadU8 q 26) then return false
+  if (← loadU8 p 27) != (← loadU8 q 27) then return false
+  if (← loadU8 p 28) != (← loadU8 q 28) then return false
+  if (← loadU8 p 29) != (← loadU8 q 29) then return false
+  if (← loadU8 p 30) != (← loadU8 q 30) then return false
+  return (← loadU8 p 31) == (← loadU8 q 31)
 
 /-- The initialised pins singleton (owned by this program, 72 B, magic "ETPN"; written by `InitPins`, which the
     upgrade authority signs: rows S0.pins, P2.re-pin-refused). `percProg` and `pvProg` must be the pinned ids (council r1 #6). -/

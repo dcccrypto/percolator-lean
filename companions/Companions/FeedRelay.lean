@@ -6,7 +6,7 @@
   pre-created program-owned accounts that must sign their own initialization, no CPI in the
   publisher class.
 
-  Spec: ~/orch-lab/kb/lean/specs/feed-relay.md. Pin UP-011: percolator-lean d8dee78 + lean-svm 4adb202.
+  Spec: docs/feed-relay-spec.md. Pin UP-011: percolator-lean d8dee78 + lean-svm 4adb202.
 
   Why a relay can pause a market on unmodified Core (all `d8dee78`, file:line relative to the repo):
   - The adapter reads a Custom `FEED` (`magic "FEED"@0, price@8, conf@16, publishSlot@24`) and requires
@@ -27,7 +27,7 @@
   3. `Crank` — permissionless, mode 1 only (see the section below).
 
   Crank (mode 1), what it does now (fix round 12: no runtime change since round 10). GUARANTEES: each one has exactly one statement, in
-  the spec (`~/orch-lab/kb/lean/specs/feed-relay.md`): §Theorems for the kernel-checked theorems (Lean signature copied verbatim, every
+  the spec (`docs/feed-relay-spec.md`): §Theorems for the kernel-checked theorems (Lean signature copied verbatim, every
   premise), §Named-row facts for what sim / e2e rows assert and what is not claimed. This file names a theorem and does not restate it.
   Evidence: the kernel (`lake build --wfail`; proofs kept out of the ELF are in `Companions/FeedRelayVerify.lean`), the sim
   (`tests/FeedRelayFundingSim.lean`) and the e2e (`e2e/feedrelay-e2e.ts`, `e2e/feedrelay-longrun-e2e.ts`). The claim list with evidence ids
@@ -762,10 +762,9 @@ theorem carry_exceeds_core_cap_by_one (owed a b : Nat) (ho : owed < FUND_DEN_NAT
 
 A landed crank sends `p = min(⌊o/DEN⌋, k)` whole units (`k` = Core's `fundCap` at that crank, `o = c + a` the owed numerator) and keeps the
 rest up to its bound `b` (`carryMaxW`, which moves with the price). Whatever the gate, exemptions, binding caps, cadence or price
-path, the total shortfall against the formula `⌊(c + Σ a)/DEN⌋` is counted PER LANDING by the whole units Core's cap did not cover:
-`growOf c a k = max(0, need − k)` with `need = ⌊(c+a)/DEN⌋ − ⌊c/DEN⌋`. `fundRunB_gap_le` is the stated residual (spec §Theorems R-GAP); `grow_le_one` and
-`reserved_landing_grow` bound each landing by 1 when the rate is within the market's own cap, and `holdover_count_le` bounds the number of
-landings that can be left unpaid by the hold window. -/
+path, the shortfall against the formula `⌊(c + Σ a)/DEN⌋` is counted PER LANDING by the whole units Core's cap did not cover:
+`growOf c a k = max(0, need − k)` with `need = ⌊(c+a)/DEN⌋ − ⌊c/DEN⌋`. Theorems on it: `fundRunB_gap_le`, `grow_le_one`, `reserved_landing_grow`,
+`holdover_count_le` (statements, premises and scope: spec §Theorems R-GAP, R-GROW; docs/feed-relay-spec.md; `reserved_landing_grow` is stated by its signature only). -/
 
 /-- Whole units this landing adds beyond what Core's cap `k` covers: `max(0, need − k)`, `need = ⌊(c+a)/DEN⌋ − ⌊c/DEN⌋`. -/
 def growOf (c a k : Nat) : Nat := (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT - k
@@ -1046,9 +1045,8 @@ theorem gate_zero_pay_held (dt minFundDt holdDt : Nat) (pu ha ow : Bool) (pCap r
   simp [gateRefuses, hd, hk, hc]
 
 /-- **G12 (`gate_land_before_hold`, fix round 7, council r7 #3)**: every crank that LANDS before `holdDt` pays at least one whole unit, or
-    owes no whole unit, or is tracking-limited (and then not halved), or is outside the hold (`!fits`, ≥ 256 units, `capHold = 0`). With
-    `held_landing_grow` (spec §Theorems R2), the lossy landings are the tracking ones (counted by `trk_count_bound`), the
-    heartbeat ones (`holdover_count_le`) and the exempt ones. -/
+    owes no whole unit, or is tracking-limited (and then not halved), or is outside the hold (`!fits`, ≥ 256 units, `capHold = 0`).
+    Related theorems: `held_landing_grow` (spec §Theorems R2), `trk_count_bound`, `holdover_count_le`; what they bound: spec §Theorems. -/
 theorem gate_land_before_hold (dt minFundDt holdDt : Nat) (pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : Nat)
     (hg : gateRefuses dt minFundDt holdDt pu ha tl ft ow owW pCap remBudget need capHold fe = false) (hd : dt < holdDt) :
     0 < fe ∨ owW = false ∨ (tl = true ∧ ha = false) ∨ ft = false ∨ HOLD_UNITS_NAT ≤ pCap ∨ capHold = 0 := by
@@ -1156,8 +1154,7 @@ theorem reserve_pays_exact (pCap maxAllowed oW oldP target : Nat) (h : pCap ≤ 
   omega
 
 
-/-- **V6 (`reserved_landing_grow`)**: a landing with the reserve (`pCap = ⌊b/DEN⌋`, `2·pCap ≤ maxAllowed`, rate within the market's own cap `a ≤ b`) leaves at most 1
-    whole unit unpaid, and none when Core's per-update cap covers the owed units. -/
+/-- **V6 (`reserved_landing_grow`)**: the statement is the signature below; the spec does not restate it. -/
 theorem reserved_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hP : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed) :
     growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1 := by
   have hr := reserveOf_eq (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed hP
@@ -1873,7 +1870,8 @@ def requireNonDup (acc : AccountView) : SolanaM Unit :=
 
 def getClock : SolanaM (UInt64 × UInt64) := OracleAdapter.getClockSlotAndTs
 
-def keyIsZero (p : Ptr) : SolanaM Bool := do
+-- repin: @[inline] (attribute only): inlined by lean-svm it left a dead error block that cleared strict-replay facts in handleCrank
+@[inline] def keyIsZero (p : Ptr) : SolanaM Bool := do
   let a ← loadU64 p 0; let b ← loadU64 p 8; let c ← loadU64 p 16; let d ← loadU64 p 24
   return (a ||| b ||| c ||| d) == 0
 
@@ -2418,7 +2416,8 @@ theorem holdHznOf_eq (ms : UInt64) : (holdHznOf ms).toNat = holdHznNat ms.toNat 
 
 /-- THE relay root: owned by this program, `RootOff.size` bytes, magic "FRRT". Only `InitRoot` writes that magic, and only into
     the canonical `["frrt"]` PDA it has just created (`rootCanonBump`), so these three facts identify the one root. -/
-def checkRoot (root : AccountView) (progId : Ptr) : SolanaM Ptr := do
+-- repin: @[noinline] (attribute only): inlined, its dead error block cleared the constant facts RetireSource's later compare needs
+@[noinline] def checkRoot (root : AccountView) (progId : Ptr) : SolanaM Ptr := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr root) progId) RErr.badRoot
   SolanaM.require ((← AccountView.dataLen root) == RootOff.size) RErr.badRoot
   let g := AccountView.dataPtr root
@@ -2517,7 +2516,9 @@ def requireUpgradeAuthority (progAcc programData authority : AccountView) (progI
   SolanaM.require (← pubkeyEq (pd + 13) (AccountView.keyPtr authority)) RErr.notUpgradeAuth
 
 /-- The canonical root PDA `["frrt"]` must equal `rootKey`; returns its bump. -/
-@[noinline] def rootCanonBump (progId rootKey : Ptr) : SolanaM UInt8 := do
+-- repin: returns the canonical bump widened to UInt64 (was `SolanaM UInt8`; the caller narrows it back with `.toUInt8`, same byte):
+-- lean-svm's strict replay has no 8-bit mask fact for a UInt8 that leaves a fallible helper, so `bump.toUInt64` in the caller was rejected
+@[noinline] def rootCanonBump (progId rootKey : Ptr) : SolanaM UInt64 := do
   let buf ← stackAlloc 72
   storeU32 buf 0 TAG_FRRT
   let seeds := buf + 8
@@ -2527,7 +2528,7 @@ def requireUpgradeAuthority (progAcc programData authority : AccountView) (progI
   let rc ← tryFindProgramAddress seeds 1 progId out bumpPtr
   SolanaM.require (rc == 0) RErr.badRoot
   SolanaM.require (← pubkeyEq out rootKey) RErr.badRoot
-  loadU8 bumpPtr 0
+  return (← loadU8 bumpPtr 0).toUInt64 -- repin: was `loadU8 bumpPtr 0`
 
 /-- One system CPI on the root PDA, signed with `["frrt", bump]`: `kind` 0 = CreateAccount(payer → root, ROOT_RENT, RootOff.size,
     owner = this program), 8 = Allocate(RootOff.size), 1 = Assign(this program) (RiskController `recSystemCpi` shape). -/
@@ -2826,7 +2827,8 @@ def avgPremU64 (p0 dt0 S : UInt64) : SolanaM UInt64 := do
 
 /-- Runtime `relayRate` (mirror of the `Nat` model): returns `(fundSign, rate)` with
     `fundSign = 0` ⇔ longs pay. `prem` is Core's biased `premiumEwma` (0 = legacy neutral). -/
-def relayRateU64 (prem fundingCfg multBps dt : UInt64) : SolanaM (UInt8 × UInt64) := do
+-- repin: @[inline] (attribute only) so the 0/1 direction stays a known constant for netCarry's UInt8 compare (strict replay)
+@[inline] def relayRateU64 (prem fundingCfg multBps dt : UInt64) : SolanaM (UInt8 × UInt64) := do
   let stored  := if prem == 0 then PREM_ZERO else prem
   let dead    := (fundingCfg >>> 16) &&& 0xFFFF
   let base    := fundingCfg &&& 0xFFFF
@@ -2849,7 +2851,8 @@ def relayRateU64 (prem fundingCfg multBps dt : UInt64) : SolanaM (UInt8 × UInt6
 /-- Net the carry `(cDir; cW·DEN + cF)` with this crank's accrual `(aDir; aW·DEN + aF)` (runtime `netOwed`, amounts kept as
     `(whole, frac)` pairs with `frac < DEN` so nothing overflows): returns `(dir, oW, oF)`. Same direction: add with one carry
     (`carry_split_eq`); opposite: subtract the smaller from the larger with one borrow (`pair_sub_eq`). -/
-def netCarry (cDir : UInt8) (cW cF : UInt64) (aDir : UInt8) (aW aF : UInt64) : SolanaM (UInt8 × UInt64 × UInt64) := do
+-- repin: @[inline] (attribute only): as a helper its UInt8 params carry no mask fact for the strict replay
+@[inline] def netCarry (cDir : UInt8) (cW cF : UInt64) (aDir : UInt8) (aW aF : UInt64) : SolanaM (UInt8 × UInt64 × UInt64) := do
   if cDir == aDir then
     let tot := cF + aF
     let bump : UInt64 := if tot >= FUND_DEN then 1 else 0
@@ -3040,7 +3043,8 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
   requireUpgradeAuthority progAcc pdata auth progId
   let payer := auth
   SolanaM.require (!(← keyIsZero (ix.ptr + RootIx.registrar))) RErr.badParams
-  let bump ← rootCanonBump progId (AccountView.keyPtr root)
+  let bumpW ← rootCanonBump progId (AccountView.keyPtr root) -- repin: UInt64 result (see rootCanonBump)
+  let bump := bumpW.toUInt8
   SolanaM.require (← AccountView.isWritable root) Err.invalidAccountData
   SolanaM.require (!(← pubkeyEq (AccountView.ownerPtr root) progId)) Err.accountAlreadyInitialized
   checkSystemProg sysProg
@@ -3049,14 +3053,14 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← AccountView.isSigner payer) Err.missingRequiredSignature
     rootSystemCpi sysProg payer root progId bump 0
     initRootData g ix.ptr bump
-    log64 EVT_ROOT bump.toUInt64 0 0 0
+    log64 EVT_ROOT bumpW 0 0 0 -- repin: was `bump.toUInt64` (same value)
   else if (← AccountView.dataLen root) == 0 then
     rootSystemCpi sysProg payer root progId bump 8
   else
     SolanaM.require ((← AccountView.dataLen root) == RootOff.size) RErr.badRoot
     rootSystemCpi sysProg payer root progId bump 1
     initRootData g ix.ptr bump
-    log64 EVT_ROOT bump.toUInt64 1 0 0
+    log64 EVT_ROOT bumpW 1 0 0 -- repin: was `bump.toUInt64` (same value)
 
 /-- Op 5 (`RegisterSource`): the root's `registrar` adds one exact source ACCOUNT (launcher v8 `RegisterFeed` rule: Pyth push feeds only, `notPinnable` otherwise). The account
     must be owned by the root's owner program FOR ITS TYPE, have that type's format, and not be listed yet:

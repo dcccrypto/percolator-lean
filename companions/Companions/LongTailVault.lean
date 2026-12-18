@@ -611,19 +611,20 @@ theorem stale_gate_exact (sh v c s im l : Nat) (hg : min v c ≤ staleValN v im)
 theorem stale_val_flat (v : Nat) : staleValN v 0 = v := by unfold staleValN; omega
 
 /-- The runtime junior-withdrawal decisions (`UInt64`, called verbatim by `handleWithdrawJunior`). -/
-def jrCoverOk (j a need : UInt64) : Bool := a <= j && need <= j - a
-def jrResidualOk (r mj : UInt64) : Bool := r == 0 || mj <= r
+-- repin: the pure Bool/UInt64 helpers below are @[inline] (attribute only) so lean-svm's strict replay certifies their call sites
+@[inline] def jrCoverOk (j a need : UInt64) : Bool := a <= j && need <= j - a
+@[inline] def jrResidualOk (r mj : UInt64) : Bool := r == 0 || mj <= r
 
-def minU64 (a b : UInt64) : UInt64 := if a < b then a else b
+@[inline] def minU64 (a b : UInt64) : UInt64 := if a < b then a else b
 
 /-! #### r2 #8: the senior deposit / redeem decisions as the runtime evaluates them, linked to the `Nat` state machine
   The three guards of `handleDepositSenior` (called verbatim there) and the payout / bookkeeping of `handleExecRedeem`.
   `mulDiv64` is the one primitive with no machine-checked spec in lean-svm at the pin (a 128-bit divide), so the theorems take
   its result as an explicit HYPOTHESIS about the returned value (`need.toNat = floorReq …`, `claimRed.toNat = claimOf …`); every
   other step (u64 compare, subtract, `min`) is proven equal to the model here, not tested. -/
-def depSolventU (v c : UInt64) : Bool := c <= v
-def depGenesisU (s amount : UInt64) : Bool := s != 0 || DEAD_SHARES < amount
-def depCoverU (v c need : UInt64) : Bool := need <= v - c
+@[inline] def depSolventU (v c : UInt64) : Bool := c <= v
+@[inline] def depGenesisU (s amount : UInt64) : Bool := s != 0 || DEAD_SHARES < amount
+@[inline] def depCoverU (v c need : UInt64) : Bool := need <= v - c
 
 /-- **THEOREM 12 (`dep_guards_toNat`)**: the runtime's three deposit guards accept exactly what `ltvStep (.depSenior x)` accepts,
     given the junior-cover amount `need` the runtime computed equals the model's `floorReq (liveClaimN (C+x) (S+tot)) fl`. -/
@@ -664,7 +665,7 @@ theorem minU64_toNat (a b : UInt64) : (minU64 a b).toNat = min a.toNat b.toNat :
     simp [h, Nat.min_eq_right h']
 
 /-- v5 (r3 R27): runtime of `staleValN` (called verbatim by `handleExecRedeem`). -/
-def staleValU (v im : UInt64) : UInt64 := v - minU64 v im
+@[inline] def staleValU (v im : UInt64) : UInt64 := v - minU64 v im
 
 theorem staleValU_toNat (v im : UInt64) : (staleValU v im).toNat = staleValN v.toNat im.toNat := by
   unfold staleValU staleValN
@@ -777,13 +778,15 @@ def lpValue (lpData : Ptr) : SolanaM UInt64 := do
   checkedAdd64 (← PortfolioHeader.get_capital lpData) (← PortfolioHeader.get_totalLockedMm lpData)
 
 /-- Some LP leg holds an open position (side ≠ flat). -/
-def anyOpenLegLoop (lpData idx : UInt64) : SolanaM Bool := do
+-- repin: strict replay rejects a Bool-returning loop with an early `return true`; the result is carried in a UInt64 `acc`
+-- (0 = no open leg yet, 1 = an open leg seen). The loads are pure, so scanning the remaining legs after a hit changes nothing.
+def anyOpenLegLoop (lpData idx acc : UInt64) : SolanaM UInt64 := do
   if h : idx >= MAX_LEGS then
-    return false
+    return acc
   else
     let lp := Core.Kernels.legPtrAt lpData idx
-    if (← Leg.get_active lp) != 0 && (← Leg.get_side lp) != SIDE_FLAT then return true
-    anyOpenLegLoop lpData (idx + 1)
+    let hit := (← Leg.get_active lp) != 0 && (← Leg.get_side lp) != SIDE_FLAT
+    anyOpenLegLoop lpData (idx + 1) (if hit then 1 else acc)
 termination_by (MAX_LEGS - idx).toNat
 decreasing_by
   have hlt : idx.toNat < MAX_LEGS.toNat := by
@@ -804,7 +807,7 @@ decreasing_by
     `needOracle` (deposits, junior withdrawals): with an open LP the market must be ACTIVE and its oracle not stale
     (Core's `checkOracleFresh`, error 106), so nobody prices a deposit or a junior exit on an old mark; a flat LP's V does not
     depend on the mark and passes. Returns whether the LP is open. -/
-def requirePriced (lpData : Ptr) (percProg mkt : AccountView) (now : UInt64) (needOracle : Bool) : SolanaM Bool := do
+def requirePriced (lpData : Ptr) (percProg mkt : AccountView) (now : UInt64) (needOracle : Bool) : SolanaM Unit := do -- repin: was `SolanaM Bool` returning isOpen (callers read it with `anyOpenLegLoop` instead)
   let ctx ← stackAlloc Core.Kernels.FreshCtx.size
   Core.Kernels.FreshCtx.set_progId ctx (AccountView.keyPtr percProg)
   Core.Kernels.FreshCtx.set_mktArr ctx 0
@@ -813,7 +816,7 @@ def requirePriced (lpData : Ptr) (percProg mkt : AccountView) (now : UInt64) (ne
   Core.Kernels.FreshCtx.set_trailStart ctx mkt
   Core.Kernels.FreshCtx.set_trailCnt ctx 1
   Core.Kernels.checkAllLegsFreshLoop lpData ctx now 0 true
-  let isOpen ← anyOpenLegLoop lpData 0
+  let isOpen := (← anyOpenLegLoop lpData 0 0) != 0
   if needOracle && isOpen then
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen mkt) == Market.size) Err.invalidAccountData
@@ -821,7 +824,6 @@ def requirePriced (lpData : Ptr) (percProg mkt : AccountView) (now : UInt64) (ne
     SolanaM.require ((← loadU32 mData 0) == MAGIC_MARKET) PErr.invalidMagic
     SolanaM.require ((← loadU8 mData Market.statusOff) == STATUS_ACTIVE) PErr.oracleStale
     Core.Kernels.checkOracleFresh mData now
-  return isOpen
 
 /-- v5 (r3 R27): Core's own oracle staleness as a value (`Core.Kernels.checkOracleFresh` refuses on exactly `age > maxStaleness`),
     or the market not ACTIVE. `mkt` is the cfg-bound Core market (key-checked by `checkOut`). -/
@@ -842,7 +844,7 @@ def getS (cData : Ptr) : SolanaM UInt64 := loadU64 cData CfgOff.shares
 def floorNeed (c fl : UInt64) : SolanaM UInt64 := mulDiv64Ceil c fl 10000
 
 /-- Junior value `V - min(V, C)`. -/
-def juniorValue (v c : UInt64) : UInt64 := v - minU64 v c
+@[inline] def juniorValue (v c : UInt64) : UInt64 := v - minU64 v c
 
 /-- v2 (veto B): claim of the live senior shares `C - min(C, ⌊1000·C/S⌋)` (runtime of `liveClaimN`). -/
 def liveClaim (c s : UInt64) : SolanaM UInt64 := do
@@ -1199,14 +1201,15 @@ def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   SolanaM.require (amount > 0) LErr.badParams
   let now ← getSlot
   let lpData := AccountView.dataPtr lpPfl
-  let _ ← requirePriced lpData percProg mkt now true
+  requirePriced lpData percProg mkt now true
   let v ← lpValue lpData
   let c ← getC cData
   let s ← getS cData
   SolanaM.require (depSolventU v c) LErr.impaired
   -- shares for the depositor / total
   let total ← if s == 0 then pure amount else mulDiv64 amount s c
-  let mine ← if s == 0 then pure (if amount > DEAD_SHARES then amount - DEAD_SHARES else 0) else pure total
+  -- repin: a pure `let` (was `← if .. then pure (..) else pure total`; same value, no monadic join)
+  let mine := if s == 0 then (if amount > DEAD_SHARES then amount - DEAD_SHARES else 0) else total
   SolanaM.require (depGenesisU s amount) LErr.genesis
   SolanaM.require (s == 0 || c != 0) LErr.bindMismatch
   SolanaM.require (mine > 0) LErr.zeroShares
@@ -1364,7 +1367,8 @@ def handleExecRedeem (input : Ptr) : SolanaM Unit := do
   let now ← getSlot
   SolanaM.require (now >= (← loadU64 hData ShOff.reqSlot) + (← loadU64 cData CfgOff.cooldown)) LErr.cooldown
   let lpData := AccountView.dataPtr lpPfl
-  let isOpen ← requirePriced lpData percProg mkt now false
+  requirePriced lpData percProg mkt now false
+  let isOpen := (← anyOpenLegLoop lpData 0 0) != 0 -- repin: was the Bool result of requirePriced (a pure re-read of the same legs)
   let v ← lpValue lpData
   -- v5 (r3 R27 + self-attack SA3): on a stale or non-ACTIVE mark with an open LP the exit lands only when the junior covers the
   -- LP's whole Core IM (`V - min(V, IM) ≥ min(V, C)`, theorem `stale_gate_exact`: the payout then equals the payout after any
@@ -1432,7 +1436,7 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
   SolanaM.require (a > 0) LErr.badParams
   let now ← getSlot
   let lpData := AccountView.dataPtr lpPfl
-  let _ ← requirePriced lpData percProg mkt now true
+  requirePriced lpData percProg mkt now true
   let v ← lpValue lpData
   let c ← getC cData
   let j := juniorValue v c

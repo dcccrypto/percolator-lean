@@ -1,5 +1,5 @@
 /-
-  Companions.RiskController (v8)
+  Companions.RiskController (v8c)
   The v2.2 growth controller (dynamic, capital-derived leverage and capacity) and the LevGuard
   tighten-only overlay, re-implemented as a companion over UNMODIFIED Toly Core (`percolator-lean`
   a653dcf, round-15 mainnet bytes, including the #192 fix 6ad27d5). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md §2.10.
@@ -75,8 +75,11 @@
     step), `ExitV7.*` below (retained decisions), RiskControllerExit.lean (cross-check against Toly's pure model).
 
   Instructions (1-byte opcode):
-  0 InitRisk  `[rcfg(W,S fresh 552 B), payer(S), percProg, dex(W), mkt, lpPfl(W fresh Core pfl), rcPda]`, data 232 B
+  0 InitRisk  `[rcfg(W,S fresh 552 B), payer(S), percProg, dex(W), mkt, lpPfl(W fresh Core pfl), rcPda, mrec?]`, data 232 B
               (`padBps` = the stress σ, u64 @224: 0 = PAD_DEFAULT 2000, else PAD_MIN 2000..PAD_MAX 5000)
+              v8c (M4b): the payer must control the market's immutable `rewardRecipient` (1039), else no cfg: spec
+              docs/risk-spec-2.11.md "InitRisk authority". `mrec` = the Launcher MarketRecord, read only when the payer is not the
+              recipient (`initAuthOk`, `recAuthority`).
   1 Trade     `[rcfg(W), percProg, dex(W), mkt(W), lp(W), rxL(W), rxS(W), rcPda, takerPfl(W), takerOwner(S,W), takerRec(W),
                systemProgram, +≤8 markets]`
               data `[1, takerBuys u8, recBump u8 (unused), flags u8, pad4, qty u64 @8, limitPx u64 @16]`; flags bit 0 =
@@ -168,6 +171,7 @@ namespace RErr
   def rxIm           : UInt64 := 1037 -- v8: a receiver cannot margin its leg + RX_ATOMS (gates opens and its own withdrawals)
   def splitFirst     : UInt64 := 1038 -- v8: a close-all on |q - c| = 1 that Core would refuse (send op 13 Split first), or a
                                       -- Split outside that case
+  def notAuthority   : UInt64 := 1039 -- v8c (M4b): InitRisk payer does not control the market's immutable rewardRecipient
 end RErr
 
 /-! ### Exact byte offsets: `RiskCfg` (504 B, v7). All u64 fields 8-aligned. -/
@@ -1218,13 +1222,71 @@ theorem dialsOk_tie (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 
   unfold dialsOk at h
   exact tieOk_nat lam im fee ((Bool.and_eq_true _ _).mp h).1
 
+/-! ### InitRisk authority (M4b, v8c)
+
+Who may bind an RC to a market: spec docs/risk-spec-2.11.md "InitRisk authority" (the one statement). The record constants below are
+the Launcher's MarketRecord layout (Companions/Launcher.lean `RecOff`, `MAGIC_LREC`, `TAG_SPLIT`); ci/check-rc-launcher-layout.sh
+keeps them equal. -/
+def MREC_SIZE    : UInt64 := 272
+def MREC_MAGIC   : UInt32 := 0x524D4C50 -- "PLMR"
+def MREC_BUMP    : UInt64 := 4          -- u8 splitBump
+def MREC_MARKET  : UInt64 := 40         -- Pubkey
+def MREC_CREATOR : UInt64 := 72         -- Pubkey
+def TAG_SPLIT    : UInt32 := 0x6C70736C -- "lspl"
+
+/-- The record conjuncts (the 8th account); `recAuthority` checks each as one revert. -/
+def recAuthOk (lenOk magicOk marketOk creatorOk pdaOk : Bool) : Bool :=
+  lenOk && magicOk && marketOk && creatorOk && pdaOk
+
+/-- THE InitRisk decision, as a model: the handler's `recAuthority` reverts `RErr.notAuthority` exactly when
+    `initAuthOk isRecip (recAuthOk ..)` is false (the payer is the market's rewardRecipient, or a record vouches for it). The link
+    is the native execution cases (ci/check-rc-initauth-native.lean) and the e2e rows, not a refinement theorem. -/
+def initAuthOk (isRecipient recOk : Bool) : Bool := isRecipient || recOk
+
+/-- A recipient wallet always passes (mode B). -/
+theorem initAuthOk_recipient (r : Bool) : initAuthOk true r = true := rfl
+
+/-- A payer that is not the recipient passes only through the record. -/
+theorem initAuthOk_stranger (r : Bool) (h : initAuthOk false r = true) : r = true := by
+  simpa [initAuthOk] using h
+
+/-- The record route needs every conjunct: size, magic, market, creator == payer, and the PDA binding to the recipient. -/
+theorem recAuthOk_iff (a b c d e : Bool) :
+    recAuthOk a b c d e = true ↔ a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true := by
+  simp [recAuthOk, Bool.and_assoc]
+
+/-- Not the recipient and any broken conjunct (here: the record does not name the payer, does not name the market, or its PDA is not
+    the recipient) is refused. -/
+theorem initAuthOk_refuses (a b c d e : Bool) (h : c = false ∨ d = false ∨ e = false) :
+    initAuthOk false (recAuthOk a b c d e) = false := by
+  rcases h with h | h | h <;> simp [initAuthOk, recAuthOk, h]
+
+/-- The record route of InitRisk, taken only when the payer is not the market's rewardRecipient (`initAuthOk` with `isRecipient =
+    false`): an 8th account `mrec` must follow `rcPda` and every conjunct of `recAuthOk` must hold, else `RErr.notAuthority`:
+    size 272, magic "PLMR", `market` == mkt, `creator` == payer, and the PDA ["lspl", mrec, splitBump] under the owner of `mrec`
+    == the market's rewardRecipient. Each conjunct is a revert (no Bool-valued helper: lean-svm 24dcb46 strict replay rejects an
+    inlined Bool-returning record helper here). Its own function (an inlined effectful `if` hit the same replay). -/
+@[noinline] def recAuthority (n : UInt64) (isRecip : Bool) (rcPda mkt payer : AccountView) : SolanaM Unit := do
+  if !isRecip then
+    SolanaM.require (n >= 8) RErr.notAuthority
+    let mrec ← AccountView.nextCursor rcPda
+    requireNonDup mrec
+    let rData := AccountView.dataPtr mrec
+    SolanaM.require ((← AccountView.dataLen mrec) == MREC_SIZE) RErr.notAuthority
+    SolanaM.require ((← loadU32 rData 0) == MREC_MAGIC) RErr.notAuthority
+    requireKeyEq (rData + MREC_MARKET) (AccountView.keyPtr mkt) RErr.notAuthority
+    requireKeyEq (rData + MREC_CREATOR) (AccountView.keyPtr payer) RErr.notAuthority
+    verifyPda3 TAG_SPLIT (AccountView.keyPtr mrec) (← loadU8 rData MREC_BUMP) (AccountView.ownerPtr mrec)
+      (AccountView.dataPtr mkt + Market.rewardRecipientOff) RErr.notAuthority
+
 /-! ### Handlers -/
 
 /-- Op 0 `InitRisk`. Ix data (≥ 168 B):
     `[0, bump, venueMode, attMaxTier, pad4, lambda@8, kink@16, utilMax@24, spread@32, lLaunch@40,
       thr0@48, thr1@56, thr2@64, lev1@72, lev2@80, lev3@88, epochSlots@96, minAgeSlots@104,
       reportTtl@112, nFloorAtoms@120, riskAuth@128(32), lpAuth@160(32), riskKey@192(32), padBps@224 (v7)]` = 232 B.
-    v7: `lpPfl` becomes LP_L (the long book); LP_S is created by op 12 InitBook. -/
+    v7: `lpPfl` becomes LP_L (the long book); LP_S is created by op 12 InitBook.
+    v8c (M4b): accounts gain an optional 8th `mrec`; the payer must control the market's rewardRecipient (`initAuthOk`, 1039). -/
 def handleInit (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 7 && ix.len >= 232) Err.invalidInstructionData
@@ -1255,6 +1317,10 @@ def handleInit (input : Ptr) : SolanaM Unit := do
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData 0) == MAGIC_MARKET) PErr.invalidMagic
   requireKeyEq (mData + Market.dexOff) (AccountView.keyPtr dex) RErr.bindMismatch
+  -- v8c (M4b): WHO may bind an RC to this market. The payer (a signer, above) must control the market's immutable
+  -- rewardRecipient: be it (wallet-fee market), or vouch through the optional 8th account (`recAuthority`). A stranger gets 1039.
+  let isRecip ← pubkeyEq (mData + Market.rewardRecipientOff) (AccountView.keyPtr payer)
+  recAuthority n isRecip rcPda mkt payer
   -- PDA
   let bump ← loadU8 ix.ptr 1
   SolanaM.require (!(← AccountView.isSigner rcPda)) RErr.badPda

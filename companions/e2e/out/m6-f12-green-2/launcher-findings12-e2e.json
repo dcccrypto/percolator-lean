@@ -1,0 +1,92 @@
+{
+ "launcher": "3C5mcgNi9T7ws8cHDbWtr8rKTcBd5nbxqX9VGrZTCUtx",
+ "rows": [
+  {
+   "id": "L1.adapter-ms315-launch-refused",
+   "ok": true,
+   "detail": "adapter-class LaunchMarket at maxStaleness 315: refused 1095 (want 1095: Op 9's 316-slot grace must fit inside Core's wind-down horizon)"
+  },
+  {
+   "id": "L2.adapter-ms316-launch-ok",
+   "ok": true,
+   "detail": "control: adapter-class LaunchMarket at maxStaleness 316: ok"
+  },
+  {
+   "id": "I0.activate-records-bump-honest-kept",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 4): record.oracleBump 255 (want the adapter PDA bump 255); stranger Op 9 short refused 1097, extended refused 1097 -> verified 1 (want 1097, 1097, 1); isOurMarket ours true "
+  },
+  {
+   "id": "W0.age316-op9-keeps-op14-refused",
+   "ok": true,
+   "detail": "control: verified ms-316 market (ok -> 1, marketId 5); mark age 316: stranger Op 9 short refused 1097 -> verified 1 (want 1097, 1); Op 14 refused 105 (want refused: age not > 316)"
+  },
+  {
+   "id": "W1.age317-op9-strips-when-op14-opens",
+   "ok": true,
+   "detail": "control: mark age 317 > ms 316 (Op 14 opens): stranger Op 9 short ok -> verified 0 (want ok, 0: the label is strippable at every age Op 14 can wind the market down)"
+  },
+  {
+   "id": "I1.gone-op9-short-strips",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 6); stranger [Op14, Op16, Op19] at age 317: ok, account deleted, verified 1; stranger Op 9 short ok -> verified 0 (want ok, 0, event 252: Program log: 0x62, 0x6, 0xfc, 0x0, 0x0); isOurMarket ours false (want false)"
+  },
+  {
+   "id": "I1b.gone-op9-extended-strips",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 7); stranger [Op14, Op16, Op19] at age 317: ok, account deleted, verified 1; stranger Op 9 extended ok -> verified 0 (want ok, 0, event 252: Program log: 0x62, 0x7, 0xfc, 0x0, 0x0); isOurMarket ours false (want false)"
+  },
+  {
+   "id": "I2.recreated-same-dex-our-pda-stripped",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 8); closed (ok); re-created ok: dex DBCoDnM2…, marketId 9, oracleAuth Bbz52e4d… (record marketId 8); adapter crank ok; isOurMarket ours false (want false) identity mismatch: the market marketId 9 differs from the recorded 8; stranger Op 9 extended ok -> verified 0 (want ok, 0, event 252: Program log: 0x62, 0x8, 0xfc, 0x0, 0x0)"
+  },
+  {
+   "id": "I3.recreated-fresh-dex-same-id-stripped",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 10); closed (ok); fresh dex ok + 9 filler markets ; re-created ok: dex 8D7rRCS1…, marketId 10, oracleAuth 3q3sf4Qu… (record marketId 10, launcher dex DBCoDnM2…); isOurMarket ours false (want false) identity mismatch: the market is on another dex; stranger Op 9 short ok -> verified 0 (want ok, 0, event 252: Program log: 0x62, 0xa, 0xfc, 0x0, 0x0)"
+  },
+  {
+   "id": "I4.oracleauth-moved-stripped",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 11); market oracleAuth rewritten to the creator's wallet (surfnet_setAccount ok; models a Core upgrade): dex DBCoDnM2…, marketId 11, oracleAuth 654y2eFL…; isOurMarket ours false (want false) identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, oracleBump 254] of the class program, or that PDA does not exist; stranger Op 9 extended ok -> verified 0 (want ok, 0, event 252: Program log: 0x62, 0xb, 0xfc, 0x0, 0x0); the wallet's UpdateOracle then ok"
+  },
+  {
+   "id": "I5.recreated-wallet-oracle-stripped",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 12); closed (ok); re-created ok: dex DBCoDnM2…, marketId 13, oracleAuth 654y2eFL…; wallet UpdateOracle ok; isOurMarket ours false (want false) identity mismatch: the market marketId 13 differs from the recorded 12; stranger Op 9 short ok -> verified 0 (want ok, 0, event 252)"
+  },
+  {
+   "id": "A0.reactivate-foreign-dex-refused",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 14); closed (ok); fresh dex ok + 13 filler ; re-created ok: dex 2BarXDxu…, marketId 14, oracleAuth Cc5SSiBJ…, bufferAuth = the old pool (exists); stranger Op 9 short ok -> 0 Program log: 0x62, 0xe, 0xfc, 0x0, 0x0; [crank, Activate] refused 903 -> verified 0 (want refused 903, 0); isOurMarket ours false"
+  },
+  {
+   "id": "A1.activate-adapter-ms315-refused",
+   "ok": true,
+   "detail": "unverified adapter market, Core maxStaleness rewritten 316 -> 315 (surfnet_setAccount ok; the state a pre-r12 LaunchMarket leaves); [crank, Activate] refused 1095 -> verified 0 (want refused 1095 markTerms, 0)"
+  },
+  {
+   "id": "X1.legacy-bump0-fails-closed-then-reactivates",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 16); record byte7 255 -> 0 (setAccount ok); isOurMarket ours false (want false) identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, oracleBump 0] of the class program, or that PDA does not exist; stranger Op 9 extended ok -> verified 0 Program log: 0x62, 0x10, 0xfc, 0x0, 0x0 (want ok, 0, 252); [crank, Activate] ok -> 1, bump 255 (want ok, 1, 255); ours true (want true)"
+  },
+  {
+   "id": "X3.zombie-core-owned-closed-strips",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 17); stranger [Op14, Op16, Op19, transfer 3007360] ok: account alive owner G3k3GvLq… size 464 magic 0x44454144; isOurMarket ours false market data is shorter than 168 bytes or lacks the MKTP magic; stranger Op 9 short ok -> 0 Program log: 0x62, 0x11, 0xfc, 0x0, 0x0 (want ok, 0, 252); Core CreateMarket over the zombie refused Simulation failed. \nMessage: Transaction simulation failed: Error processing Ins; Activate refused 100 -> 0 (want refused, 0)"
+  },
+  {
+   "id": "X5.lookalike-foreign-owner-strips",
+   "ok": true,
+   "detail": "verified ms-316 market (ok -> 1, marketId 18); closed (ok); original bytes re-injected under owner OracleAdapter (setAccount ok); isOurMarket ours false (want false) identity mismatch: the market account owner differs from cfg.percolator; stranger Op 9 short ok -> 0 Program log: 0x62, 0x12, 0xfc, 0x0, 0x0 (want ok, 0, 252); Activate refused Simulation failed. \nMessage: Transaction simulation failed: Error processing Ins -> 0 (want refused, 0)"
+  },
+  {
+   "id": "X6.control-core-owned-lookalike-kept",
+   "ok": true,
+   "detail": "control: verified ms-316 market (ok -> 1, marketId 19); closed; original bytes re-injected under Core (setAccount ok); stranger Op 9 short refused 1097 -> 1 (want 1097, 1)"
+  }
+ ],
+ "passed": 17,
+ "failed": 0
+}

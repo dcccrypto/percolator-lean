@@ -7,7 +7,7 @@
 # Usage: RISK_SO=<path> EXPECT_RISK_SHA=<sha> TEST=v8/risk-v8-e2e.ts ./e2e-risk-v8.sh [label]
 set -uo pipefail
 R=$HOME; C=${C:-$R/leanmig/companions-v8}; LABEL=${1:-v8}
-CORE_DIR=${CORE_DIR:-$R/leanmig/src/percolator-lean-a653dcf/build}; OLD_DIR=$R/leanmig/src/percolator-lean-a653dcf/build
+CORE_DIR=${CORE_DIR:-$R/leanmig/src/percolator-lean-a653dcf/build}; OLD_DIR=$R/leanmig/src/percolator-lean-d8dee78/build
 export CORE_SHA=${CORE_SHA:-a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26} CORE_LEN=${CORE_LEN:-113664} CORE_LABEL=${CORE_LABEL:-a653dcf}
 MIX=$C/e2e/out/build-$CORE_LABEL${MIX_TAG:-}; rm -rf $MIX; mkdir -p $MIX   # MIX_TAG: a private copy for runs in parallel
 for p in percolator oracle_adapter reward_module insurance_module oracle_amm_matcher percolator_vault; do cp $OLD_DIR/$p.so $MIX/; done

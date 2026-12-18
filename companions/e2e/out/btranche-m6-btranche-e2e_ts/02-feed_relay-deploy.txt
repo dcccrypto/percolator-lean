@@ -1,0 +1,16 @@
+========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+========================================================================
+tip object recall order bid toward glass cattle rebuild owner vivid rule
+========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+========================================================================
+solana program close 7ErBLYCGLwxRx9TayVXqc2NSSGi5TWMMBT2Vnxr1fvek
+========================================================================
+Program Id: 9XEGb4t6CL2xJvP5yn4bNA77VkVPfHa2uUcfPZpvDyzH
+
+Signature: 53czH3HzjLnWMWGSE9w3xzeLMWt2hHncAd4yGErBuQEdxP9jeus8T92TN9YAtF6e23cpN8efrhwovuKNaqsxaaqi
+

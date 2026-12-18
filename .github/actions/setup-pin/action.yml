@@ -1,0 +1,29 @@
+name: setup-pin
+description: Toly Core pin a653dcf + lean-svm 24dcb46 (read-only clone of aeyakovenko/percolator-lean), Lean toolchain, build cache, Core modules the companions import.
+runs:
+  using: composite
+  steps:
+    - name: Toly Core pin a653dcf (read-only clone)
+      shell: bash
+      run: |
+        git clone -q https://github.com/aeyakovenko/percolator-lean src/percolator-lean-a653dcf
+        git -C src/percolator-lean-a653dcf checkout -q a653dcf4a572b852e09926ff7799e66e598991e2
+        git -C src/percolator-lean-a653dcf log --oneline -1
+    - name: Lean toolchain (elan)
+      shell: bash
+      run: |
+        curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+    - name: Cache toolchain + pinned Core build
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.elan
+          src/percolator-lean-a653dcf/.lake
+        key: pin-a653dcf-${{ hashFiles('companions/lean-toolchain') }}-v1
+    - name: Build the pinned Toly modules + lean-svm compiler
+      shell: bash
+      working-directory: src/percolator-lean-a653dcf
+      run: |
+        lake build Percolator.Core.Dispatch Percolator.Layout Percolator.InsuranceModule Percolator.OracleAdapter Percolator.PercolatorVault
+        lake build lean-svm:lean-svm
