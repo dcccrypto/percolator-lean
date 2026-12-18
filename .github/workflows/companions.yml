@@ -18,13 +18,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Custody claim lint + negative tests, launcher claim lint, single-source checks (no Lean build)
+      - name: Custody claim lint + negative tests, BufferTranche claims check + negative tests, launcher single-source checks (no Lean build)
         working-directory: companions
         run: |
           python3 -I ci/custody_claims.py check
           ./ci/test-custody-claims.sh
           ./ci/check-custody-single-source.sh
           ./ci/check-single-source.sh
+          ./ci/check-btranche-claims.sh
+          ./ci/check-launcher-single-source.sh > /tmp/launcher-single-source.log || { cat /tmp/launcher-single-source.log; exit 1; }
+          ./ci/test-launcher-single-source.sh > /tmp/launcher-single-source-neg.log || { cat /tmp/launcher-single-source-neg.log; exit 1; }
   pin:
     runs-on: ubuntu-latest
     timeout-minutes: 120

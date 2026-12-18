@@ -25,8 +25,7 @@ local macro "pure_auto" : tactic => `(tactic| repeat (first
 instance (a : AccountView) : PureOp (Companions.BufferTranche.requireNonDup a) :=
   ⟨by unfold Companions.BufferTranche.requireNonDup; pure_auto⟩
 
-/-- The gate facts, read in state `s`: the market account is not the pool's live Core market (then IM pays 0 for the pool and Core
-    can never charge it), or it is RESOLVED, or it holds no open position (zero OI, raw basis and active legs). -/
+/-- The gate facts, read in state `s`: the market account is not the pool's live Core market (then IM pays 0 for the pool and Core cannot charge it), or it is RESOLVED, or it holds no open position (zero OI, raw basis and active legs) [CL-gate]. -/
 def NoChargePossible (s : SvmState) (pool mkt : AccountView) : Prop :=
   let m := AccountView.dataPtr mkt
   ¬ (readPubkey s (AccountView.ownerPtr mkt) = readPubkey s (AccountView.dataPtr pool + InsuranceModule.InsPoolOff.percolatorProg) ∧
@@ -80,11 +79,11 @@ theorem pin_ok {acc : AccountView} {cData off err : UInt64} {s t : SvmState} {u 
   obtain ⟨hc, e⟩ := (require_ok_iff _ _ _ _ _).mp h
   exact ⟨by simpa using hc, e⟩
 
-/-- No real staker holds tranche shares: only the dead shares (no holder) are left, so the junior protects nobody (v5). -/
+/-- No real staker holds tranche shares: the dead shares (no holder) are left, so the junior covers no real staker (v5). -/
 def NoRealStaker (s : SvmState) (cfg : AccountView) : Prop :=
   s.readU64 (AccountView.dataPtr cfg + CfgOff.seniorShares) ≤ DEAD_SHARES
 
-/-- **Gate lemma (junior)**: if `juniorGateChk` succeeds from `s`, then the state is unchanged, `cfg` passed `checkCfg`, `pool` and
+/-- **Gate lemma (`juniorGateChk_spec`, junior)**: if `juniorGateChk` succeeds from `s`, then the state is unchanged, `cfg` passed `checkCfg`, `pool` and
     `mkt` are the cfg's pinned pool and market, a non-OPEN answer means that IN `s` the market cannot be charged for any leg that
     exists (`NoChargePossible`), and an OPEN answer means no real staker holds shares (`NoRealStaker`). -/
 theorem juniorGateChk_spec {cfg pool mkt : AccountView} {progId : Ptr} {s t : SvmState} {g : UInt8}

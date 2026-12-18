@@ -1,6 +1,6 @@
 /-
   Companions.BufferTrancheRefine: UInt64 = Nat refinement of the GAIN branch of the BufferTranche ledger settle (v5, council
-  lean-buffertranche-r4 O8 / Risk: "lossSplitU_refines covers only the loss branch"). `applySettle` stores exactly
+  lean-buffertranche-r4 O8 / Risk: `lossSplitU_refines` stops at the loss branch). `applySettle` stores exactly
   `gainSplitU hs sv claim jv jclaim gain sg` with `sg = mulDiv64 (gainRemU ..) seniorGainBps 10000` (exact, LeanSVM
   `mulDiv64_ok_spec`), after checking that the restore targets did not wrap. This theorem says those bytes are the proven Nat
   model `settle` (theorems 1-6 of BufferTranche.lean), so conservation and the gain order hold of what the program writes.

@@ -5,35 +5,32 @@
   Design record: `docs/btranche-design.md` in this repo (v6; DESIGN.md below means that file).
 
   Facts it builds on (all read at the pin):
-  - Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`), and only by `Liquidate` mode 0 (ACTIVE)
+  - Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`) by `Liquidate` mode 0 (ACTIVE)
     or `ClearDeadLeg` (ACTIVE / WINDDOWN) (`Core/TradeAndLiqOps.lean:203,220,391-403`, `Core/Kernels.lean:697-707`); an empty
-    buffer winds the market down (`:810-813`). Core charges LATE: nothing bounds the time between "the loss exists" and the charge.
+    buffer winds the market down (`:810-813`). Core charges LATE: it gives no bound on the time between "the loss exists" and the charge.
   - `RESOLVED` needs zero OI, raw basis and active legs (`Core/SimpleOps.lean:294-297`), has no charge path, and is absorbing
     (Toly's `MktBufStepLaw` first conjunct, defined `Verify/TypedBufferNavAndBounty.lean:110-115` and proven for the compiled Core
     ops in `Verify/TypedCoreLiveOpsDischarge.lean`, `compiled_core_liveOps_discharge_ins_buf_laws` :2842).
   - `B_m` is owned by the market's immutable `bufferAuth`, which the launcher pins to Toly's IM kind-1 pool PDA (IM:444). That pool
-    is a plain pro-rata share pool, so the tranche sits ABOVE it as a DEPOSITOR: the tranche PDA `["btrn", cfg, bump]` is the only IM
-    depositor of this program (one IM receipt) and keeps a ledger of two classes over the NAV of that receipt:
-      senior = stakers (per-user `TrancheReceipt`, shares), junior = the market creator (no shares, a value).
+    is a plain pro-rata share pool, so the tranche sits ABOVE it as a DEPOSITOR: the tranche PDA `["btrn", cfg, bump]` is this program's single IM depositor (one IM receipt) and keeps a ledger of two classes over the NAV of that receipt:
+      senior = stakers (per-user `TrancheReceipt`, shares), junior = the market creator (no shares, one number).
   - NAV is never trusted from our own books: `V = floor(receiptShares * Market.buffer / pool.totalShares)` is read live from IM +
-    Core state, and the ledger is re-settled to it (`settle`) before and after every op, so `sv + jv = V` holds after every
-    instruction (theorem `settle_conserves`; the junior-first loss step is refined to the UInt64 runtime, `lossSplitU_refines`).
+    Core state, and the ledger is re-settled to it (`settle`) before and after every op, so `sv + jv = V` holds after every instruction (theorem `settle_conserves`; the junior-first loss step is refined to the UInt64 runtime, `lossSplitU_refines`) [CL-conserves].
 
   Waterfall (the creator's first loss):
-  - a loss (V below the books) hits JUNIOR first, down to 0, and only then SENIOR (`settle_junior_first`,
-    `settle_loss_within_junior`);
+  - a loss (V below the books) hits JUNIOR first, down to 0, and only then SENIOR (`settle_junior_first`, `settle_loss_within_junior`) [CL-junior-first];
   - a gain first restores the senior deficit (`claim - sv`), then the junior deficit (`jclaim - jv`), then `seniorGainBps` of the
     rest goes to senior (staker yield) and the remainder to junior (the creator's pay);
   - senior deposits need `jv * 10000 >= juniorMinBps * (sv + d)` (`ratio_iff`) and no open senior deficit (council r1 #3).
 
-  v4 (council lean-buffertranche-r3; r1-r3 all failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
+  v4 (council lean-buffertranche-r3; r1-r3 each failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
   v5 (council lean-buffertranche-r4): no strict mode; the junior release rule changed (docs/btranche-design.md section 6).
   v6 (council lean-buffertranche-r5): the junior release rule changed again (docs/btranche-design.md section 7.1, JUNIOR-RELEASE);
-  `minJunior` is mandatory on every senior deposit.
+  `minJunior` is mandatory on every senior deposit [CL-minjunior].
 
 
   THE CREATOR'S JUNIOR IS A BOND (op 7 `JuniorWithdraw`, error 1088). The release rule (which market states, which amounts, the notice,
-  the cushion, the FINAL case) and why a release cannot race a deposit are written in ONE place: docs/btranche-design.md section 7.1
+  the cushion, the FINAL case) and how a release is kept from racing a deposit are written in ONE place: docs/btranche-design.md section 7.1
   (JUNIOR-RELEASE). This header does not restate them.
   Proof index (names only; section 7.1 says what each covers): `gateCode` with `gate_open_iff`, `gate_nonzero_no_open_position`,
   `gate_final_only`, handler level `BufferTrancheVerify.junior_withdraw_gated`; `release_keeps_kept`; `notice_reaction_window`,
@@ -49,29 +46,26 @@
 
 
   HOW LONG THE BOND CAN BE HELD (stated plainly): with real stakers, ANY single open position (any size, anyone's, a dead leg
-  included) keeps the market OPEN. Core reaches `final` only through WINDDOWN, and WINDDOWN starts only when the oracle goes stale
-  (permissionless `StartWindDown`) or a charge empties the buffer (`Core/SimpleOps.lean:272-284`, `Core/Kernels.lean:810-813`). So
-  while the oracle authority keeps the price fresh and one leg stays open, the whole junior stays locked, possibly for the market's
-  whole life. That is the product trade-off: the creator's capital backs the stakers for as long as Core could still charge them.
-  STAKER EXITS: request, wait `exitDelay`, complete within `exitWindow` or expire (`ticket_no_standing_option`); paid `min(live share,
-  claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`). What can still refuse a completion is written in ONE place:
+  included) keeps the market OPEN [CL-open]. Core reaches `final` through WINDDOWN. Core starts WINDDOWN when the oracle goes stale (permissionless
+  `StartWindDown`, `Core/SimpleOps.lean:272-284`), when a charge empties the buffer (`Core/Kernels.lean:810-813`), and in a Liquidate whose wipeout would
+  leave the remaining OI below `ADL_MIN` (the ADL floor, `Core/TradeAndLiqOps.lean:351-362`); these are the start paths this record found. So
+  while the oracle authority keeps the price fresh and one leg stays open, the junior stays locked unless one of those paths fires, possibly for the
+  market's life. That is the product trade-off: the creator's capital backs the stakers for as long as Core could still charge them.
+  STAKER EXITS: request, wait `exitDelay`, complete within `exitWindow` or expire (`ticket_no_standing_option`) [CL-ticket-window]; paid `min(live share, claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`) [CL-exit-capped]. What can still refuse a completion is written in ONE place:
   docs/btranche-design.md section 8.1 (EXIT-LIVENESS). This header makes no liveness promise of its own.
   STAKER RESIDUAL beyond the junior (inherited from Toly's IM delayed exits, IM:615-645,777-779,786-833): a staker's shares stay
   exposed from request to completion (`exitDelay` .. `exitDelay + exitWindow` slots); a Core charge that lands after the completion is
-  not theirs. While the junior has value this costs the stayers nothing (`exit_before_charge_within_junior`). If a loss is LARGER than
+  not theirs. While the junior has value this costs the stayers nothing (`exit_before_charge_within_junior`) [CL-within-junior]. If a loss is LARGER than
   the whole junior and Core charges it only after a staker completed, its excess `e = c - jv` is shared by the stakers still present:
-  the leaver escaped at most `x * e / SS + 1` atoms (`exit_before_charge_bound`; the +1 atom is attained by rounding), and the
-  last stakers to stay can lose everything. Example (council r4 Risk R2): sv 100 (A 50, B 50),
-  jv 20, uncharged loss 60. B stays, A completes before the charge: A gets 50 (fair 30), B keeps 10 (fair 30); the junior loses all 20
-  either way. The client's staker deposit path prints this with the live numbers and binds the deposit to the junior it showed
+  the leaver escaped at most `x * e / SS + 1` atoms (`exit_before_charge_bound`; the +1 atom is attained by rounding), and the last stakers to stay can lose everything [CL-exit-bound]. Example (council r4 Risk R2): sv 100 (A 50, B 50),
+  jv 20, uncharged loss 60. B stays, A's exit lands before the charge: A gets 50 (fair 30), B keeps 10 (fair 30); the junior's 20 is gone either way. The client's staker deposit path prints this with the live numbers and binds the deposit to the junior it showed
   (`client/btranche.ts` `quoteStakerDeposit` -> `stakerDeposit`, which sets `minJunior`).
   Removed: the v3 sweep, net view, oracle gate, the v1-v3 junior ticket, the v4 strict staker mode (1089 retired).
   Kept from v2/v3: ticket expiry window + value cap (r1 #1/#2), Init floors, deficit-open refusal (r1 #3), pinned program ids with a
   canonical-bump pins singleton (r1 #4, r2 #5), junior deposit fills the open junior deficit (r2 #2), claim-share cap (r2 #6).
 
   Other limits (documented, not hidden): the IM pool must have cooldown 0 and withdraw delay 0 (the delay lives here), so direct IM
-  stakers on the same pool keep Toly's instant exits: they can leave ahead of a charge and raise the tranche's share of it by up to
-  their own share (never counted as protection, `foreign_stakers_never_hurt`); the flat test trusts Core's five counters, which Core
+  stakers on the same pool keep Toly's instant exits: they can leave ahead of a charge and raise the tranche's share of it by up to their own share (never counted as protection, `foreign_stakers_never_hurt`) [CL-foreign]; the flat test trusts Core's five counters, which Core
   itself trusts for ResolveMarket / CloseAccount; a flat WINDDOWN market is classed FLAT (run Core's permissionless ResolveMarket
   first to reach FINAL); one pending exit per receipt; cfg is immutable after init; the junior is exactly the launcher record's
   creator; the dead shares' value goes to the junior at FINAL once no real staker is left (so a gain that lands while the LAST
@@ -418,7 +412,7 @@ theorem senior_cap (jv sv minBps : Nat) (hm : 0 < minBps) (h : ratioOk jv sv min
 
 /-! #### v2 (council lean-buffertranche-r1): exit tickets that bind, capped exits, deposits with no open deficit -/
 
-/-- A ticket requested at a slot that gives `unlock` may complete only in `[unlock, unlock + window]` (findings #1, #2). -/
+/-- A ticket requested at a slot that gives `unlock` may complete only in `[unlock, unlock + window]` (findings #1, #2) [CL-ticket-window]. -/
 def ticketLive (unlock window slot : Nat) : Prop := unlock ≤ slot ∧ slot ≤ unlock + window
 
 /-- **THEOREM 13 (`ticket_no_standing_option`)**: a ticket requested at slot `r` with delay `D` and window `W` can only be
@@ -440,8 +434,7 @@ def paramsOk (minBps exitDelay window : Nat) : Prop :=
 theorem params_window_inside_delay (m e w : Nat) (h : paramsOk m e w) : 0 < m ∧ 0 < e ∧ 5 * w ≤ e + w := by
   unfold paramsOk at h; omega
 
-/-- Senior exit (v2): pay the smaller of the live value and the value snapshotted at request (`cap`); the claim is cut pro
-    rata and never left below the value that stays (a capped exit leaves its surplus to the stayers). -/
+/-- Senior exit (v2): pay the smaller of the live value and the value snapshotted at request (`cap`); the claim is cut pro rata and left at or above the value that stays (a capped exit leaves its surplus to the stayers). -/
 def seniorExit (x SS sv claim cap : Nat) : Nat × Nat × Nat :=
   let out := min (x * sv / SS) cap
   let sv' := sv - out
@@ -490,10 +483,8 @@ theorem foreign_stakers_never_hurt (t n f B Bf c : Nat) (hn : 0 < n) (hp : Bf * 
 
 /-! #### v4 (council lean-buffertranche-r3): no pricing of uncharged losses; the junior is locked while a charge is possible
 
-  v3 priced exits net of a "pending" loss that it estimated from a sweep of portfolios; r3 showed the estimate is wrong under
-  cross-market capital and cannot fit in one transaction (DESIGN.md §1). v4 prices nothing that Core has not charged. Instead the
-  junior release is gated (runtime gate `gateCode`, theorems `gate_*` below the constants; rule: docs/btranche-design.md section 7.1), so whatever
-  loss exists on chain meets the junior the rule keeps in place when Core charges it. The theorems here say what that buys the stakers, with the
+  v3 priced exits net of a "pending" loss that it estimated from a sweep of portfolios; r3 showed the estimate is wrong under cross-market capital and does not fit in one transaction (DESIGN.md §1). v4 prices no loss that Core has not charged. Instead the
+  junior release is gated (runtime gate `gateCode`, theorems `gate_*` below the constants; rule: docs/btranche-design.md section 7.1), so a loss that exists on chain meets the junior the rule keeps in place when Core charges it [CL-gate]. The theorems here say what that buys the stakers, with the
   charge `c` as the scenario (any later Core charge), not as a price input. Scope: these are Nat facts about the ledger, with
   `c` in tranche NAV atoms; the link from the gate to Core's charge paths is Core's own code (DESIGN.md §1) plus Toly's proof
   that every compiled Core op keeps RESOLVED absorbing (`MktBufStepLaw` first conjunct, discharged per op in
@@ -641,7 +632,7 @@ theorem junior_deposit_no_pump (L : Led) (credit : Nat) :
   constructor <;> first | omega | trivial
 
 /-- Senior exit cap (v3, council r2 #6): the cap is the claim share at request, so restoring a loss the leaver's shares carried is
-    paid to the leaver, while any gain above the claim at request stays with the stayers. -/
+    paid to the leaver, while a gain above the claim at request stays with the stayers [CL-claim-cap]. -/
 def claimCap (x SS claim : Nat) : Nat := x * claim / SS
 
 /-- **THEOREM 25 (`claim_cap_keeps_restoration`, r2 #6)**: with no open deficit the claim cap is the value at request (gains while
@@ -708,7 +699,7 @@ namespace BErr
   def belowMin       : UInt64 := 1074 -- amount < minDeposit, or credit 0
   def wipedOut       : UInt64 := 1075 -- senior class value is 0 while shares exist: no new senior deposits
   def insufficient   : UInt64 := 1076
-  def dustExit       : UInt64 := 1077 -- value too small to burn a whole IM share
+  def dustExit       : UInt64 := 1077 -- payout below one IM pool share
   def birthMismatch  : UInt64 := 1078 -- read-back after a CPI disagrees / ledger invariant broken
   def minSharesNotMet : UInt64 := 1079
   -- v2 (band extension 1080-1089, council lean-buffertranche-r1)
@@ -719,7 +710,7 @@ namespace BErr
   -- v3 (council lean-buffertranche-r2)
   def sweepIncomplete : UInt64 := 1084 -- the trailing portfolios do not hold ALL of the market's open legs (Market.activeLegs)
   def lossPending    : UInt64 := 1085 -- senior deposit while a pending (uncharged) loss reaches into the senior class
-  def staleOracle    : UInt64 := 1086 -- exit completion while the ACTIVE market's oracle is stale (anyone may wind it down)
+  def staleOracle    : UInt64 := 1086 -- exit completion while the ACTIVE market's oracle is stale (StartWindDown is permissionless)
   def badPortfolio   : UInt64 := 1087 -- a trailing account is not a Core portfolio of this dex (or is a duplicate)
   -- v4 (council lean-buffertranche-r3): 1084-1087 are retired (no sweep, no oracle gate); v5 reuses 1084 and 1085 (below)
   def juniorLocked   : UInt64 := 1088 -- junior withdrawal while Core can still charge the buffer (open positions, not resolved)
@@ -751,7 +742,7 @@ namespace CfgOff
   def seniorGainBps : UInt64 := 360
   def juniorMinBps  : UInt64 := 368
   def exitDelay     : UInt64 := 376
-  def exitMode      : UInt64 := 384 -- v4 (was juniorDelay); v5: always 0 (Init refuses anything else; strict mode removed)
+  def exitMode      : UInt64 := 384 -- v4 (was juniorDelay); v5: 0 (Init refuses another value; strict mode removed)
   def minDeposit    : UInt64 := 392
   def sv            : UInt64 := 400 -- senior class value (tokens)
   def claim         : UInt64 := 408 -- senior claim (restore target), sv <= claim
@@ -775,7 +766,7 @@ namespace RecOff
   def shares    : UInt64 := 72  -- senior tranche shares
   def pending   : UInt64 := 80  -- shares in the exit ticket (not burned: still exposed)
   def unlock    : UInt64 := 88  -- slot the ticket matures
-  def capVal    : UInt64 := 96  -- v2: value of the pending shares at request (the exit never pays more)
+  def capVal    : UInt64 := 96  -- v2: value of the pending shares at request (the exit pays at most that value) [CL-exit-capped]
 end RecOff
 
 namespace PinsOff
@@ -872,7 +863,7 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
 
 /-- Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
     0 if the receipt is not yet initialised, or the market account is not a live Core market of the pool's id
-    (the IM rule, IM:703-711: worthless shares can always be burnt). -/
+    (the IM rule, IM:703-711: worthless shares can be burnt). -/
 @[noinline] def liveNav (pool imRec mkt : AccountView) : SolanaM UInt64 := do
   let pData := AccountView.dataPtr pool
   let rData := AccountView.dataPtr imRec
@@ -930,7 +921,7 @@ theorem lossSplitU_refines (hs : Bool) (g : Nat) (sv jv v : UInt64) (claim jclai
     refine ⟨?_, ?_⟩ <;> omega
 
 /-- The gain branch of `settle` over `UInt64` (v5, council r4 O8), first half: the remainder left after the senior and junior
-    deficits are restored (0 when no real senior exists: then the whole gain goes to the junior). -/
+    deficits are restored (0 when no real senior exists: then the gain goes to the junior). -/
 def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
   if hasSenior then
     let jdef := if jclaim > jv then jclaim - jv else 0
@@ -944,7 +935,7 @@ def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
 /-- The gain branch of `settle` over `UInt64`, second half, used verbatim by `applySettle`: the new `(sv, claim, jv, jclaim)` given
     the senior part `sg` of the remainder (`applySettle` computes `sg = rem * seniorGainBps / 10000` with the exact `mulDiv64`).
     Theorem `BufferTrancheRefine.gainSplitU_refines`: equal to the Nat model `settle` whenever the restore targets do not wrap. -/
--- repin: @[inline] (attribute only) so lean-svm's strict replay joins its returns inside applySettle ("resume location")
+-- repin: @[inline] (attribute change) so lean-svm's strict replay joins its returns inside applySettle ("resume location")
 @[inline] def gainSplitU (hasSenior : Bool) (sv claim jv jclaim gain sg : UInt64) : UInt64 × UInt64 × UInt64 × UInt64 :=
   let jdef := if jclaim > jv then jclaim - jv else 0
   if hasSenior then
@@ -993,21 +984,21 @@ def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
 /-! #### v4: the market gate (council lean-buffertranche-r3; DESIGN.md §1)
 
   Core charges `Market.buffer` only in `Liquidate` mode 0 (ACTIVE, `Core/TradeAndLiqOps.lean:203,220`) and `ClearDeadLeg`
-  (ACTIVE or WINDDOWN, `:391-392,403`); `RESOLVED` needs `oiLong = oiShort = rawBasisLong = rawBasisShort = activeLegs = 0`
+  (ACTIVE or WINDDOWN, `:391-392,403`) [CL-gate]; `RESOLVED` needs `oiLong = oiShort = rawBasisLong = rawBasisShort = activeLegs = 0`
   (`Core/SimpleOps.lean:294-297`) and is absorbing (Toly's `MktBufStepLaw` first conjunct, proven per compiled op in
   `Verify/TypedCoreLiveOpsDischarge.lean`, e.g. `compiled_core_liveOps_discharge_ins_buf_laws` :2842).
   So with O(1) reads of the pinned market: `final` (RESOLVED, or not the pool's live Core market any more: IM then pays 0)
-  means the buffer can never be charged again; `flat` (the same five counters at zero) means nothing can be charged until a
-  new leg opens (at `entryK = kSide`, `Kernels.lean:866-871`). Otherwise a loss may exist on chain that Core has not charged. -/
+  means the buffer cannot be charged again [CL-gate]; `flat` (the same five counters at zero) means no charge is possible until a
+  new leg opens (at `entryK = kSide`, `Kernels.lean:866-871`) [CL-gate]. Otherwise a loss may exist on chain that Core has not charged. -/
 
 def GATE_OPEN  : UInt8 := 0  -- open positions, not resolved: a charge is possible
 def GATE_FLAT  : UInt8 := 1  -- live market with no open position
--- repin: @[noinline] (attribute only, value 2 unchanged): otherwise LCNF shares the literal with `gateCode`'s `STATUS_RESOLVED` (2)
+-- repin: @[noinline] (attribute change, the constant is still 2): otherwise LCNF shares the literal with `gateCode`'s `STATUS_RESOLVED` (2)
 -- compare and lean-svm stores that cross-block register as `marketGate`'s result, which drops the result's 8-bit fact
 @[noinline] def GATE_FINAL : UInt8 := 2  -- RESOLVED, or no longer the pool's live Core market
 
 /-- The gate decision as a pure function of the reads (used verbatim by `marketGate`; theorems `gate_*`). -/
--- repin: @[inline] (attribute only): outlined, its UInt8 result had no 8-bit mask fact, so the gate compares downstream
+-- repin: @[inline] (attribute change): outlined, its UInt8 result had no 8-bit mask fact, so the gate compares downstream
 -- (`juniorGateChk`, `handleJuniorWithdraw`) were rejected by lean-svm's strict replay
 @[inline] def gateCode (live : Bool) (status : UInt8) (oiL oiS rbL rbS act : UInt64) : UInt8 :=
   if !live || status == STATUS_RESOLVED then GATE_FINAL
@@ -1063,7 +1054,7 @@ theorem gate_final_only (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64
   else return gateCode false 0 0 0 0 0 0
 
 /-- Cushion rule at the runtime: `sv' <= floor(jv * 10000 / minBps)` (`ratio_iff`). v2: `minBps >= MIN_JUNIOR_BPS` at Init,
-    so the `minBps = 0` skip below is unreachable for any v2 cfg. -/
+    so the `minBps = 0` skip below is unreachable for a v2 cfg. -/
 @[noinline] def requireRatio (jv svAfter minBps : UInt64) : SolanaM Unit := do
   if minBps > 0 then
     SolanaM.require (svAfter <= (← mulDiv64 jv 10_000 minBps)) BErr.ratioBreached
@@ -1098,7 +1089,7 @@ theorem gate_final_only (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64
     let now ← getSlot
     SolanaM.require (!(now >= ju && now - ju <= d + w)) BErr.releaseWindow
 
-/-- A ticket that matured at `unlock` may complete only up to `unlock + exitWindow` (model `ticketLive`, council r1 #1/#2). -/
+/-- A ticket that matured at `unlock` may complete only up to `unlock + exitWindow` (model `ticketLive`, council r1 #1/#2) [CL-ticket-window]. -/
 @[noinline] def requireTicketLive (cData : Ptr) (unlock : UInt64) : SolanaM Unit := do
   let now ← getSlot
   SolanaM.require (now >= unlock) BErr.timerActive
@@ -1259,7 +1250,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 /-! Account array `accs` (8 B per slot, filled by the handler; Toly's `accs7Ptr` pattern, CPI.lean `cpiExecTransferChecked`):
     0 cfg, 1 staging, 2 tranchePda, 3 imRec, 4 pool, 5 dex, 6 mkt, 7 mint, 8 dexVault, 9 tokProg, 10 imProg, 11 percProg,
-    12 payTok (deposit: the payer's source token account; exit: the payee's destination), 13 owner (deposit only). -/
+    12 payTok (deposit: the payer's source token account; exit: the payee's destination), 13 owner (used by deposits). -/
 
 /-- Outlined 10-account PDA-signed CPI into Toly's InsuranceModule `Deposit` (op 1):
     `[pool(w), imRec(w,s?), tranchePda(s), dex(w), mkt(w), staging(w), mint, dexVault(w), tokProg, percProg]`. -/
@@ -1392,7 +1383,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← AccountView.isWritable staging) Err.invalidAccountData
 
 /-- Pull `amount` from the payer's token account into the staging account, deposit it into the IM pool as the tranche, and
-    return the MEASURED credit `V1 - V0` (what the tranche position is really worth more, never the nominal amount). -/
+    return the MEASURED credit `V1 - V0` (what the tranche position is really worth more, not the nominal amount). -/
 @[noinline] def depositIm (accs : Ptr) (amount : UInt64) : SolanaM UInt64 := do
   let cfg        ← loadU64 accs 0
   let staging    ← loadU64 accs 8
@@ -1460,8 +1451,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 /-! ### Instructions -/
 
-/-- Init parameter checks (v2 floors, model `paramsOk`; v5: `exitMode = 0` only, council r4 veto: the v4 strict mode let one
-    open position, anyone's, block every staker exit indefinitely). Reads only the instruction data. -/
+/-- Init parameter checks (v2 floors, model `paramsOk`; v5: `exitMode = 0` is required, council r4 veto: the v4 strict mode let an open position owned by someone else keep staker exits refused for as long as it stayed open). Reads only the instruction data. -/
 @[noinline] def checkInitParams (p : Ptr) : SolanaM Unit := do
   let gainBps  ← loadU64 p 8
   let minBps   ← loadU64 p 16
@@ -1637,11 +1627,11 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     Accounts (15): `0. cfg (W)`, `1. rec (W)` fresh-or-own 96 B receipt (fresh ones sign), `2. owner (S)`, `3. srcTok (W)`,
     `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`, `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`,
     `12. tokProg`, `13. imProg`, `14. percProg`. v4: fixed accounts (the v3 sweep is gone; a newcomer is priced at the settled
-    class value, like an IM deposit at `B`). Ix data (25 B, v6: all three words mandatory, shorter data is refused):
+    class value, like an IM deposit at `B`). Ix data (25 B, v6: three words, shorter data is refused):
     `[1, amount, minShares, minJunior]`; `minJunior` is the least junior protection (`juniorKept`) the depositor accepts, refused
     1085 below it (council r5 VETO: v5 made it optional and the default client omitted it, so a junior release front-ran a deposit).
     The cushion and `minJunior` use the junior that stays after an announced release, `jv - min(jPending, jv)` (`juniorKept`). What a release
-    can take, and why it cannot lower that amount: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). No deposit lands while an announced
+    can take, and why a release does not lower that amount: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). No deposit lands while an announced
     release is usable (1086, `requireNoLiveRelease`). -/
 @[noinline] def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
@@ -1773,8 +1763,8 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   finishJunior cData credit
 
 /-- Op 4 (`RequestExit`): open the exit ticket. Shares are NOT burned: they keep taking losses until completion. v2: the ledger is
-    settled first and the ticket records the pending shares' value (`capVal`); the exit never pays more than that (gains while
-    pending stay with the stayers), and the ticket can only be completed within `exitWindow` slots after it unlocks. An
+    settled first and the ticket records the pending shares' value (`capVal`); the exit pays at most that value (gains while
+    pending stay with the stayers) [CL-exit-capped], and the ticket can be completed within `exitWindow` slots after it unlocks [CL-ticket-window]. An
     expired ticket may be replaced by a new request (full delay again).
     v3: the ticket's cap is the shares' claim share (council r2 #6: a restoration of the leaver's own loss while pending reaches
     the leaver, gains above the claim stay with the stayers); CompleteExit pays `min(cap, live value)`.
@@ -1837,10 +1827,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     Accounts (15): `0. cfg (W)`, `1. rec (W)`, `2. owner (S)`, `3. destTok (W)`, `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`,
     `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`, `12. tokProg`, `13. imProg`, `14. percProg`.
     Pays `min(cap, x * sv / SS)` on the settled books (Toly's IM exit rule one level up, IM:615-631, theorem `senior_exit_capped`).
-    v4: fixed accounts, no sweep (council r3 #2). While the junior has value a charge never reaches the
-    seniors, so an exit before a charge within the junior costs the stayers nothing (`exit_before_charge_within_junior`); the
-    excess of a charge larger than the whole junior is shared by the stakers present when Core charges it
-    (`exit_before_charge_bound`, the disclosed residual). v5: no strict mode; CompleteExit reads `liveNav` only, never `marketGate`. What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
+    v4: fixed accounts, no sweep (council r3 #2). While the junior has value a charge does not reach the seniors, so an exit before a charge within the junior costs the stayers nothing (`exit_before_charge_within_junior`) [CL-within-junior]; the excess of a charge larger than the whole junior is shared by the stakers present when Core charges it (`exit_before_charge_bound`, the disclosed residual) [CL-exit-bound]. v5: no strict mode; CompleteExit reads `liveNav` and does not read `marketGate`. What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
     Ix data: `[5]`. -/
 @[noinline] def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -1906,9 +1893,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 /-- The junior gate (v4; v5 council r4 #2): `cfg` is a live tranche cfg of this program, `pool` and `mkt` are the cfg's own pinned
     pool and market, and either the market gate is not OPEN, or no real staker holds shares (`seniorShares <= DEAD_SHARES`: the
-    junior protects nobody); else 1088. Only reads: it runs before any write (`BufferTrancheVerify.junior_withdraw_gated`). Returns
-    the gate. v6: every answer but FINAL then also needs a matured, unexpired notice covering the amount (`requireNotice`). -/
--- repin: @[inline] (was @[noinline]; attribute only, body and `juniorGateChk_spec` unchanged): a fallible helper's UInt8 result
+    junior covers no real staker); else 1088. It reads and does not write: it runs before the first write (`BufferTrancheVerify.junior_withdraw_gated`). Returns
+    the gate. v6: the notice rule for the answers other than FINAL is JUNIOR-RELEASE (docs/btranche-design.md section 7.1; `requireNotice`). -/
+-- repin: @[inline] (was @[noinline]; attribute change, body and `juniorGateChk_spec` unchanged): a fallible helper's UInt8 result
 -- reaches its caller without an 8-bit mask fact, so the handler's gate compares were rejected by lean-svm's strict replay
 @[inline] def juniorGateChk (cfg pool mkt : AccountView) (progId : Ptr) : SolanaM UInt8 := do
   checkCfg cfg progId
@@ -1935,7 +1922,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 
     The gate is read before any write (`marketGate` is pure). The restore target is cut pro rata with the cut rounded UP (council r4
-    LOW: the junior deficit never grows relative to `jv`), never below `jv'`.
+    LOW: the junior deficit does not grow relative to `jv`), kept at or above `jv'`.
     Accounts (14): `0. cfg (W)`, `1. owner (S)`, `2. destTok (W)`, `3. staging (W)`, `4. tranchePda`, `5. imRec (W)`, `6. pool (W)`,
     `7. dex (W)`, `8. mkt (W)`, `9. mint`, `10. dexVault (W)`, `11. tokProg`, `12. imProg`, `13. percProg`.
     Ix data (9 B): `[7, amount]`. -/
@@ -1978,7 +1965,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let _ ← syncNow cData pool imRec mkt
   let real := (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES
   if gate == GATE_FINAL && !real then
-    -- the dead shares have no holder and the market can never be charged again: their value goes to the junior (sv + jv kept)
+    -- the dead shares have no holder and the market has final status, so no charge is possible: their value goes to the junior (sv + jv kept)
     let sv0 ← loadU64 cData CfgOff.sv
     storeU64 cData CfgOff.jv (← checkedAdd64 (← loadU64 cData CfgOff.jv) sv0)
     storeU64 cData CfgOff.jclaim (← checkedAdd64 (← loadU64 cData CfgOff.jclaim) sv0)
@@ -1997,7 +1984,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     storeU64 cData CfgOff.jUnlock 0
   else
     storeU64 cData CfgOff.jPending (jp - amount)
-  -- junior restore target cut pro rata, the cut rounded UP (council r4 LOW), never below jv'
+  -- junior restore target cut pro rata, the cut rounded UP (council r4 LOW), kept at or above jv'
   let jclaim ← loadU64 cData CfgOff.jclaim
   let jcOut ← mulDiv64Ceil amount jclaim jv
   let jcCut := if jcOut >= jclaim then 0 else jclaim - jcOut
