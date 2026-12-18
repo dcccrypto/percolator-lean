@@ -486,7 +486,7 @@ theorem run_two (s s1 s2 : St) (x y : Step) (h1 : step s x = some s1) (h2 : step
   simp [run, h1, h2]
 
 /-- **Solo exit (v8).** Under the Core invariants, the RC route takes any holder leg to flat through Toly's runtime
-    kernels (a653dcf): ClearDeadLeg (F1), mode 1 at mark, mode 2/3 hand-offs and mode 4 netting, never refused for
+    kernels (a653dcf): ClearDeadLeg (F1), mode 1 at mark, mode 2/3 hand-offs and mode 4 netting, with no refusal for
     rounding (103 / `invalidParams`) or side (121). Capital refusals (settle 107, buyer fee 108 / IM 107) and oracle
     freshness are outside this theorem (the RC's lock and receiver gates; DESIGN.md §5). -/
 theorem solo_exit_v8 (s : St) (hi : Inv s) (hh : 0 < s.h) :

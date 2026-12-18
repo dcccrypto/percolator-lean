@@ -1,5 +1,5 @@
 /**
- * L2 e2e (RiskController v2, council lean-risk-r2 findings): exits are never refused, the LP grows only through RC opens,
+ * L2 e2e (RiskController v2, council lean-risk-r2 findings): the rows check that the RC's own gates do not refuse covered exits, the LP grows only through RC opens,
  * no outsider can freeze LP withdrawals, and the r2 low-mark / overflow rows. Local surfpool simnet, Toly's UNMODIFIED Core
  * d8dee78, our RC ELF (pinned hash). EVERY scenario ("book") has its own market, RC cfg and LP portfolio and runs in its own
  * try/catch, so a row that behaves differently on a reviewed ELF cannot cascade into another book (council r2 #5).
@@ -647,7 +647,7 @@ async function main() {
     await runExit("LG5.close-all-min-leg", B, al, "alice's close-all of her 1000-raw leg");
     await runExit("LG6.close-all-t3", B, t3, "t3's close-all of 1000 atoms"); });
 
-  // ============ BI: v7 (6) per-book IM rule with a stress pad gates OPENS only (1035); exits are never gated by it
+  // ============ BI: v7 (6) per-book IM rule with a stress pad gates OPENS only (1035); the RC does not gate exits by it
   await section("BI", async () => { const B = await mkBook({ lpCap: 5_060_000_000n, capS: 60_000_000n }); const al = await mkTaker(2_000_000_000n), bo = await mkTaker(2_000_000_000n);
     await expectFail("BI1.open-over-book-im", [B.tr(al, true, 10n * U)], [al.kp], RERR.bookIm, "alice buys 10 ($1000): LP_S has 60 USDC < IM 5% + fee + pad 5% of the short side it could receive");
     await expectLand("BI2.open-within-book-im", [B.tr(al, true, 4n * U)], [al.kp], "alice buys 4 ($400): within LP_S's 60 USDC");
