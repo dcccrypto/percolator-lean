@@ -10,6 +10,7 @@
 set -uo pipefail
 export REAL_HOME=$HOME
 C=${C:-$REAL_HOME/leanmig/companions}; LABEL=${1:-final}
+SURF_FLAGS=${SURF_FLAGS:-$("$(cd "$(dirname "$0")" && pwd)/../tools/live-svm/features/surfpool-flags.sh" ${LIVE_NET:-mainnet})} || exit 2   # live cluster feature set (SIMD-0460, direct mapping, rent 2575, ...)
 export RPC_PORT=${RPC_PORT:-19699} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 source $REAL_HOME/leanmig/e2e/env.sh
@@ -43,8 +44,8 @@ say "    feed-relay ELF: $(shasum -a 256 $FEED_RELAY_SO | cut -c1-64) $(wc -c < 
 for x in ${EXTRA_PROGRAMS:-}; do say "    extra ELF ${x%%=*}: $(shasum -a 256 ${x#*=} | cut -c1-64) (${x#*=})"; done
 for f in $C/e2e/${TEST:-ltv-e2e.ts} $C/client/ltv.ts $C/client/ltv-rc3.ts $C/client/feedrelay.js $C/client/feedrelay.ts; do [ -f $f ] && say "    test file: $(shasum -a 256 $f | cut -c1-64) ($f)"; done
 
-say "[2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :$RPC_PORT"
-( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio --tpu-quic-port 0 -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json -f 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC > $OUT/surfpool.log 2>&1 ) &
+say "[2] local simnet (surfpool 1.10.0, live ${LIVE_NET:-mainnet} feature set, tools/live-svm/features) on :$RPC_PORT"
+( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio --tpu-quic-port 0 -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json $SURF_FLAGS > $OUT/surfpool.log 2>&1 ) &
 for i in $(seq 1 40); do curl -s -m 2 -X POST -H 'content-type: application/json' $SOLANA_RPC_URL -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok && break; sleep 1; done
 curl -s -m 2 -X POST -H 'content-type: application/json' $SOLANA_RPC_URL -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok || fail "simnet did not come up"
 
