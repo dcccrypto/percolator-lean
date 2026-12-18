@@ -332,7 +332,7 @@ keeps the cushion check (no other check there). JuniorNotice: `jUnlock = now + 2
     - X5 ticket window and class limits: CompleteExit refuses before `unlock` (`timerActive` 1071) and after `unlock + exitWindow` (`ticketExpired` 1080,
     `requireTicketLive`; a missed window is a new request and a full `exitDelay` again, section 8.3 R6-4), refuses pending shares above the receipt's
     (`insufficient`) or above the senior class's (`birthMismatch`); `exitIm` refuses `insufficient` when the IM shares to burn exceed the tranche's
-    IM receipt and `birthMismatch` when the staging balance does not rise (`exitIm`). Rows: btranche-e2e X4.complete-before-delay (1071) and X4.held-ticket-expired (1080); the class-limit refusals have no row.
+    IM receipt and `birthMismatch` when the staging balance falls (`exitIm`). Rows: btranche-e2e X4.complete-before-delay (1071) and X4.held-ticket-expired (1080); the class-limit refusals have no row.
   - X6 IM and Core withdraw refusals under `exitIm`: IM's Withdraw (`InsuranceModule.lean:683-720`) refuses zero shares, more shares than the receipt holds
     (`insufficientFunds`) and a pool whose totals are inconsistent (`nonzeroState`); it has a cooldown check (InitTranche requires cooldown 0) and
     a `minPayout` check (BufferTranche sends none). Core's WithdrawBuffer (`Core/VaultOps.lean:206-233`) refuses zero amount, an amount above the buffer,

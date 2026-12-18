@@ -1910,7 +1910,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 /-- Op 7 (`JuniorWithdraw`, v4, council lean-buffertranche-r3; v5 r4; v6 r5): the creator takes junior value out. Which market states and
     amounts it accepts (FINAL, notice, OPEN lock, cushion, no real staker), and what a depositor's `juniorKept` protects, are written
     in ONE place: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). Code order here: `juniorGateChk`, then `requireNotice` unless the gate
-    is FINAL, then (FLAT with real stakers) `requireRatio`. Errors: 1084 `noticeRequired`, 1088 `juniorLocked`, 1069 `ratioBreached`.
+    is FINAL, then (FLAT with real stakers) `requireRatio`. Errors from this handler: 1084 `noticeRequired`, 1088 `juniorLocked`, 1069 `ratioBreached`; the payout is made by `exitIm`, so the exit-path refusals and issuer powers of docs/btranche-design.md section 8.1 (EXIT-LIVENESS) also apply.
 
 
 

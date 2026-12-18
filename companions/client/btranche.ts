@@ -149,7 +149,8 @@ export function completeExit(e: TrEnv, a: { receipt: PublicKey; owner: PublicKey
 }
 /** Op 7 JuniorWithdraw: the creator takes `amount <= jv` out. Which markets and amounts it accepts, and the error codes:
  *  docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
- *  Errors: 1084 noticeRequired, 1088 juniorLocked, 1069 ratioBreached. */
+  *  Errors from this handler: 1084 noticeRequired, 1088 juniorLocked, 1069 ratioBreached; the payout is made by the exit path, so the refusals and
+ *  issuer powers of docs/btranche-design.md section 8.1 (EXIT-LIVENESS) also apply. */
 export function juniorWithdraw(e: TrEnv, a: { owner: PublicKey; destToken: PublicKey; amount: bigint }) {
   const [pda] = deriveTranchePda(e.prog, e.cfg);
   const d = Buffer.alloc(9); d.writeUInt8(BIX.JuniorWithdraw, 0); d.writeBigUInt64LE(a.amount, 1);
