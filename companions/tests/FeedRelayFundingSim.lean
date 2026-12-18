@@ -5,37 +5,12 @@
   `docs/feed-relay-spec.md`: §Theorems (kernel-checked theorems) and §Named-row facts (what named rows assert, with the row
   selection, and what is not claimed). Nothing below restates either.
 
-  A keeper cranks EVERY slot (the every-slot keeper of spec §Theorems, scope) for thousands of slots. Per scenario the sim ASSERTS only
-  (PROD-021: no fitted or empirical bound, no slack):
-  - funding: instances of `fundRunB_conserve` (signed on premium flips) and `fundRunB_gap_le`; the per-landing unpaid-units check LOSS>1
-    on landings that are not `cut` (motivated by `held_landing_grow`, `grow_le_one`; their own hypotheses are not tested per landing;
-    landings beyond the move budget are carried and counted apart as `cut`); no unit lost outside the stated landing kinds;
-  - the gate rules: no no-op landing (r6 #4), no zero-pay landing in the band (G12), no capHold = 0 no-op wait (G9c), no halved
-    tracking-limited landing, holds only inside the band, the hold-distance rule and the horizon rule (G10, G15, G16: spec §Theorems; G15
-    checked against the spec in `Nat`), the mark age within the launcher's relay limit ms − ms/16;
-  - T1R `trk_gate_run_bound`, T1S `trk_raw_bound` (α > 0), T1H `trk_hold_dist_bound`, T1H-C `relay_vs_core_alone` as EXACT instances on the
-    prefix of the run: the free constants are the running maximum of each slot's requirement (GSlot terms at the pre-crank mark), every
-    hypothesis of the signature is checked on every slot so far (against running minima: a sufficient form), and once one fails the oracle
-    is off for the rest of the row; the line prints `NAME[n/T] max(lag-bound)=m` (m ≤ 0) and `NAME-off@t=…(reason)`, or `NAME not active`;
-  - the named rows (spec §Named-row facts): the counter-example (`rev`) rows, the FALL rows, G8 and G8X.
-  Everything else on a line is INFO (printed, nothing asserted): lags vs the target and the raw source for the relay, Core alone (Toly's
-  adapter: the same EWMA and Core's clamp on EVERY slot, no hold, funding `min(owed, fundCap)` with a full carry) and a cadence-2 Core
-  keeper, and how often the relay is further from the target than Core alone.
-
-  What is real and what is a model:
-  - REAL: `holdDtOf`, `holdHznOf`, `gateRefusesU`, `crankHoldsU`, `nearU`, `farTrackU`, `fundSplitU`, `pricePlanU`, `reserveOfU` (the
-    functions `handleCrank` calls; L1-L10 prove them equal to the `Nat` model), Toly's `Percolator.OracleAdapter.ewmaBlendU64` and the outlier
-    clamp of `smoothSource` (copied), `netOwed` for the signed carry. The relay EWMA advances on every crank of the slot, held or landed.
-  - MODEL: the rest of `handleCrank`'s arithmetic (`mulDiv64` as exact `Nat` division, Core's clamp / `fundCap`), written from
-    `OracleAdapter.computeCrankStep` and `Core/SimpleOps.lean:211-229`; the funding rate is given per slot instead of being derived from
-    fills. The same scenarios run on the ELF in `e2e/feedrelay-longrun-e2e.ts` (every landing and hold checked equal to the formula there).
-  - `r9` mode runs the council r9 head (relay ELF 1269e52b @ c75fef0e): the gate without the hold-distance rule and the outer window
-    `holdDtOf`; it must show the named RED failures (TRACK-H = the exact T1H instance, HZN). Its lines start `RED ` (the expected failure
-    shows) or `r9  ` (a report), never `ok`: they may print a positive margin, which is the RED evidence.
-  - `r10claim`: the 61 named round-10 rows (spec §Named-row facts) must each break an r10 statement; `both` runs it too (so CI does).
-
-  Run: `lake env lean --run tests/FeedRelayFundingSim.lean [new|r9|both|r10claim] [quick] [only=PREFIX]` (exit 1 when an assertion of the
-  selected mode fails, a RED expectation is missing, or an r10claim row does not break its statement).
+  An every-slot keeper (spec §Theorems, scope) cranks for thousands of slots per scenario. What each oracle checks is the oracle table in
+  `feed-relay/README.md`; the named rows are in spec §Named-row facts. Everything else on a line is INFO (printed, nothing asserted).
+  Run: `lake env lean --run tests/FeedRelayFundingSim.lean both` (CI).
+  - `r9` mode runs the council r9 head (relay ELF 1269e52b @ c75fef0e) and must show the named RED failures (TRACK-H, HZN). Its lines start
+    `RED ` or `r9  `, never `ok`.
+  - `r10claim`: the named round-10 rows (spec §Named-row facts); `both` runs it too (so CI does).
 -/
 import Companions.FeedRelay
 
@@ -55,8 +30,8 @@ structure Scn where
   p0       : Nat
   maxMove  : Nat
   maxStal  : Nat
-  capField : Nat          -- fundingCfg cap field (maxFundE6 = capField * 100)
-  rate     : Nat → Int    -- signed funding rate (E6 / 8h) at slot t (> 0: longs pay), |rate| clamped at maxFundE6
+  capField : Nat
+  rate     : Nat → Int
   minFundDt : Nat
   alpha    : Nat          -- source EWMA alpha (bps); 0 = pass-through
   maxDev   : Nat := 0     -- EWMA outlier clamp (bps of the previous EWMA); 0 = off
@@ -88,7 +63,7 @@ structure St where
   landed : Nat
   held : Nat
   grow : Nat
-  maxGrow : Nat        -- max units unpaid at one landing WITHIN the move budget (≤ 1)
+  maxGrow : Nat
   lossTrk : Nat
   lossHb : Nat
   lossFit : Nat
@@ -96,24 +71,24 @@ structure St where
   lossCap0 : Nat
   lossBeyond : Nat     -- fix round 8: units carried at landings whose reserve the lag budget cut (the price has priority)
   beyondLand : Nat
-  lossOther : Nat      -- units lost on a landing of none of the stated kinds: must be 0
+  lossOther : Nat
   paidBig : Nat
-  noopLand : Nat       -- landings that moved nothing and paid nothing before holdDt while Core could pay within holdDt: must be 0 (r6 #4)
-  zeroPayLand : Nat    -- landings before holdDt that paid 0 while whole units were owed, not tracking-limited, inside the hold: must be 0 (G12)
-  noopWaitCap0 : Nat   -- price-unchanged cranks held past minFundDt while capHold = 0 (waiting buys nothing): must be 0 (G9c)
-  halvedTrkLand : Nat  -- dt = 1 landings that were a half room behind (G10): must be 0
-  badHold : Nat        -- holds of a price-moving, non-halved crank that was tracking-limited / did not fit / had pCap ≥ 256: must be 0
+  noopLand : Nat
+  zeroPayLand : Nat
+  noopWaitCap0 : Nat
+  halvedTrkLand : Nat
+  badHold : Nat
   lagMax : Nat         -- max |mark − target| after a slot (atoms)
   vT : Nat             -- running max of the target's per-slot move (from slot 2; the r10 statement's `v`, r10claim only)
   prevT : Nat
-  lagBpMax : Nat       -- max lag vs target in 0.01 bp
-  srcBpMax : Nat       -- max lag vs the RAW source in 0.01 bp
+  lagBpMax : Nat
+  srcBpMax : Nat
   srcBpSum : Nat
   maxGap : Nat
   ageOver : Nat        -- slots whose mark age exceeded the launcher's relay limit ms − ms/16: must be 0
   farHold : Nat        -- holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold: must be 0
   farTrk : Nat := 0    -- bounded far tracking holds that fired
-  hzOver : Nat         -- slots whose gap exceeded the hold horizon holdHznOf (a hold past it): must be 0 (G16)
+  hzOver : Nat
   -- fix round 11 (PROD-021): the theorem oracles are EXACT instances of T1R / T1S / T1H / T1H-C (spec §Theorems) on the prefix of the run
   -- so far: the free constants are the running maximum of the per-slot requirement, every hypothesis of the signature is checked on every
   -- slot of the prefix (sufficient form: against running minima), and there is no slack. Once a hypothesis fails the oracle is off for the rest
@@ -144,12 +119,9 @@ structure St where
   t1hcN : Nat := 0
   t1hcM : Int := -1000000000000000000000
   t1hcOff : String := ""
-  -- the counter-example quantity (relay lag − (Core-alone lag + H) at the current mark, no slack) for the `rev` rows (spec §Named-row facts);
-  -- on every other row it is not asserted and not printed as a margin (INFO: the two lags are printed)
   vcExcess : Int := -1000000000000000000000
   vcAt : Nat := 0
   vcBp : Nat := 0
-  -- INFO (fix round 11, the FALL rows): Core alone's largest lag vs the target, slots where the relay's lag exceeds Core alone's, the first one
   cLagMax : Nat := 0
   cLagSum : Nat := 0
   rLagSum : Nat := 0
@@ -158,7 +130,6 @@ structure St where
   -- the r10 far statement (H + fF + 2·vT at the current slot wherever 2·vT ≤ fF), computed for `r10claim` only (its rows must break it)
   farOld : Int := -1000000000000000000000
   farOldAt : Nat := 0
-  -- Core alone: Toly's adapter (same EWMA, Core's clamp on EVERY slot, no hold), funding min(owed, fundCap) with a full signed carry
   cE : Nat
   cP : Nat
   cDirC : Bool
@@ -166,7 +137,6 @@ structure St where
   cPaid : Nat
   cSrcBpMax : Nat
   cSrcBpSum : Nat
-  -- a cadence-2 Core keeper (council r8 Risk's reference): Toly's adapter landing every second slot (Core's full clamp)
   k2E : Nat
   k2P : Nat
   k2Dir : Bool
@@ -205,7 +175,6 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let rateS := s.rate t
   let rDir := rateS ≥ 0
   let rate := min rateS.natAbs maxFundE6
-  -- Core alone (every slot is a dt = 1 update after the first): Toly's adapter blends its EWMA on every landed crank
   let cTarget := smooth s.alpha s.maxDev st.cE raw
   let cHalved := s.maxMove > 1
   let cMax := st.cP * (if cHalved then s.maxMove / 2 else s.maxMove) / 10000
@@ -219,7 +188,6 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let cC' := cO - cPay * DEN
   let cRawLag := dist cNp raw
   let st := { st with cE := cTarget, cP := cNp, cDirC := cDir', cC := cC', cPaid := st.cPaid + cPay, cSrcBpMax := max st.cSrcBpMax (bp100 cRawLag raw), cSrcBpSum := st.cSrcBpSum + bp100 cRawLag raw }
-  -- a cadence-2 Core keeper: lands on even slots with Core's full clamp, its EWMA blended on its landings
   let st := if t % 2 == 0 then
       let k2T := smooth s.alpha s.maxDev st.k2E raw
       let mx := st.k2P * s.maxMove / 10000
@@ -261,7 +229,6 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let carryMaxW := min capHold 0x8000000
   -- `need` as the runtime computes it: new whole units of the netted owed amount over the carry's whole units (same direction)
   let need := if oW > cW then oW - cW else 0
-  -- fix round 8: a landing whose reserve the lag budget cut (or dropped beyond `maxAllowed + Λ`): the price had priority
   let beyond := rsvU.toNat < (reserveOfU (u pCap) (u oW) (u maxAllowed)).toNat
   let pNext := oldP * (maxFundE6 * min (dtCap + 1) 720000) / DEN
   let fits := pNext ≤ maxFull / 2
@@ -327,7 +294,6 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let oldPrem := s.maxMove > 1 && 2 * fH < maxFull && fH < hS && holdDt ≥ 2 && 2 * st.vT ≤ maxFull
   let vcOf (lg cl : Nat) : Int := (lg : Int) - (cl + hNow : Nat)
   let vtStep := if t == 1 then 0 else dist st.prevT target
-  -- one post-slot update for held and landed slots: `npost` is the mark after the slot
   let post (npost : Nat) (st : St) : St :=
     let lg := dist npost target
     let rl := dist npost raw
@@ -364,7 +330,6 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let kindBig := pCap ≥ 256
   let kindCap0 := capHold == 0
   let kindTrk := trackLim
-  -- fix round 9: a landing at the hold distance or beyond (`far`) is the price's priority, like a tracking landing
   let other := !(kindHb || kindFit || kindBig || kindCap0 || kindTrk || halved || far)
   return post np { st with
            oldP := np, last := t, cDir := oDir, c := carryStore.toNat, paid := st.paid + fE, paidS := st.paidS + sgn oDir fE,
@@ -490,12 +455,6 @@ structure Res where
   ok : Bool
   line : String
 
-/-- One scenario. `new` asserts: the instances of `fundRunB_conserve` (signed) and `fundRunB_gap_le`, the per-landing check LOSS>1 on landings
-    that are not `cut` (landings BEYOND the move budget are carried and counted apart), no unit lost outside the stated landing kinds, the gate rules listed in the file header,
-    the mark age within the launcher's relay limit, and the exact theorem instances T1R / T1S / T1H / T1H-C where their hypotheses have held
-    on every slot so far (no slack; the line prints each one's coverage and where it switched off). `rev` rows must show an excess
-    (spec §Named-row facts). Everything else on the line is INFO (no bound). `r7` (the r9 head): report; RED expectations are checked in
-    `main`. `r10c`: the row's ok is the r10 statements only, which every r10claim row must break. -/
 def check (s : Scn) (r7 : Bool) (r10c : Bool := false) : St × Res :=
   let st := run s r7
   let formula := st.accr / DEN
@@ -519,7 +478,6 @@ def check (s : Scn) (r7 : Bool) (r10c : Bool := false) : St × Res :=
   let ctr := !s.rev || st.vcExcess > 0
   let far := st.farHold == 0
   let hz := st.hzOver == 0
-  -- `grow_le_one`: a landing with ≥ 256 units of Core's cap pays them and leaves ≤ 1, so ≤ 1 lost per 256 paid
   let bigOk := st.lossBig * 256 ≤ st.paidBig + 256
   let r10 := st.vcExcess ≤ 0 && st.farOld ≤ 0
   let ok := if r10c then r10 else if s.farOff then cons && st.vcExcess > 0 else
@@ -549,9 +507,7 @@ def scenarios (quick : Bool) : List (Scn × String) :=
   let T := if quick then 7200 else 28800
   let atCap (cap : Nat) : Nat → Int := fun _ => (cap * 100 : Nat)
   let frac (cap n d : Nat) : Nat → Int := fun _ => (cap * 100 * n / d : Nat)
-  -- a moving premium: a triangle wave between 0 and the cap, period 6000 slots
   let tri (cap : Nat) : Nat → Int := fun t => let ph := t % 6000; (cap * 100 * (if ph < 3000 then ph else 6000 - ph) / 3000 : Nat)
-  -- premium sign flips: a square wave ±cap (period 3000) and a triangle through zero (−cap..+cap, period 6000)
   let sq (cap : Nat) : Nat → Int := fun t => if t % 3000 < 1500 then (cap * 100 : Nat) else -((cap * 100 : Nat) : Int)
   let triS (cap : Nat) : Nat → Int := fun t => let ph := t % 6000; ((cap * 100 * (if ph < 3000 then ph else 6000 - ph) / 1500 : Nat) : Int) - (cap * 100 : Nat)
   let toly := [(1000000, "$1"), (100000000, "$100"), (150000000, "$150"), (3000000000, "$3000"), (60000000000, "$60k")]
@@ -580,7 +536,6 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk "EW8 $3000 mm20 cap1% ms600 rate=cap alpha 7000 walk1bp" 3000000000 20 600 100 (atCap 100) 10 7000 T (walkPath 3000000000 1 88172645463325252 T), ""),
     (mk "EW9 $100 mm5 cap5bps ms300 rate=cap alpha 100 step -3% then -2%/h" 100000000 5 300 5 (atCap 5) 10 100 T
       ((stepPath 100000000 (-300) 100 (T / 2)) ++ trendPath 97000000 (-2222) (T - T / 2)), "")]
-  -- round 7 (council r7 #4): sources between Core's dt = 1 clamp (maxMove >>> 1) and half the full clamp, odd maxMove; rate 0 and rate = cap
   let fastRows := [
     (mk "V1 $100 mm5 cap5bps ms300 rate=0 -2.3bp/slot (odd maxMove)" 100000000 5 300 5 (fun _ => 0) 10 0 1500 (trendPath 100000000 (-230000) 1500), ""),
     (mk "V2 $100 mm3 cap1% ms1500 rate=cap -1.4bp/slot" 100000000 3 1500 100 (atCap 100) 10 0 1500 (trendPath 100000000 (-140000) 1500), ""),
@@ -590,7 +545,6 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk "H1 $100 mm5 cap1% ms300 rate=cap -9%/h (r5 headline)" 100000000 5 300 100 (atCap 100) 1 0 T (trendPath 100000000 (-10000) T), ""),
     (mk "H2 $100 mm5 cap1% ms300 rate=0.95cap -9%/h" 100000000 5 300 100 (frac 100 95 100) 1 0 T (trendPath 100000000 (-10000) T), ""),
     (mk "H5 $100 mm5 cap1% ms300 rate=cap walk1bp" 100000000 5 300 100 (atCap 100) 1 0 T (walkPath 100000000 1 88172645463325252 T), ""),
-    -- round 7 (council r7 #3, Risk): $1.37 mm4 ms1000 cap 25 bps rate = cap -9%/h; the zero-pay landings after each tracking landing
     (mk "R1 $1.37 mm4 cap25bps ms1000 rate=cap -9%/h (r7 Risk)" 1370000 4 1000 25 (atCap 25) 10 0 T (trendPath 1370000 (-10000) T), ""),
     (mk "R2 $1.37 mm19 cap5bps ms1500 rate=cap -9%/h (r7 Risk)" 1370000 19 1500 5 (atCap 5) 10 0 T (trendPath 1370000 (-10000) T), ""),
     (mk "F1 $0.13 mm5 cap1% ms300 rate=cap flat (r6 #4)" 130000 5 300 100 (atCap 100) 1 0 T (flatPath 130000 T), ""),
@@ -608,10 +562,7 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk "Z2 $0.13 mm5 cap1% ms300 rate=cap/2 walk1bp" 130000 5 300 100 (frac 100 1 2) 1 0 T (walkPath 130000 1 88172645463325252 T), ""),
     (mk "U3 $100 mm2 cap5bps ms300 rate=cap walk1bp (r7 Upstream)" 100000000 2 300 5 (atCap 5) 10 0 T (walkPath 100000000 1 88172645463325252 T), ""),
     (mk "B1 $0.05 mm5 cap1% ms300 flat (band edge)" 50000 5 300 100 (atCap 100) 1 0 T (flatPath 50000 T), ""),
-    -- round 7 (council r7 #5): capHold = 0 (G = 720 > holdDt): Core cannot pay a unit within holdDt, so a no-op lands at minFundDt
     (mk "B2 $0.01 mm5 cap1% ms300 flat (G=720 > maxStal: unfundable)" 10000 5 300 100 (atCap 100) 1 0 T (flatPath 10000 T), "")]
-  -- round 8 (council r8 #2, Risk): a source at Core's own speed limit (2v = the full clamp) and just inside it; the r8 head gave up the reserve
-  -- on every landing and drifted behind; round 8 drops the reserve beyond the move budget. #4: maxMove 100, the hold distance capped at 5 bp.
   -- #5: LTV alphas 10 and 50.
   let r8Rows := [
     (mk "RK-G4L $100 mm2 cap1% ms1500 rate=cap -1.0bp/slot 4500 slots (r8 Risk, -36%/30 min)" 100000000 2 1500 100 (atCap 100) 10 0 4500 (trendPath 100000000 (-100000) 4500), ""),
@@ -625,8 +576,6 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk "X100d $100 mm100 cap1% ms1500 rate=cap walk1bp alpha 5000 maxDev 200" 100000000 100 1500 100 (atCap 100) 10 5000 T (walkPath 100000000 1 88172645463325252 T) (maxDev := 200), ""),
     (mk "A10 $100 mm5 cap5bps ms300 rate=cap alpha 10 -2%/h" 100000000 5 300 5 (atCap 5) 10 10 T (trendPath 100000000 (-2222) T), ""),
     (mk "A50 $100 mm5 cap5bps ms300 rate=cap alpha 50 walk1bp" 100000000 5 300 5 (atCap 5) 10 50 T (walkPath 100000000 1 88172645463325252 T), "")]
-  -- round 9 (council r9 #1, #5): funding at the cap on fast trends at maxMove 100 / 20 (the dt = 1 halved hold kept the mark one slot's move
-  -- behind: 10-49 bp vs 0 for Core alone); rising speed-limit rows; the hold horizon (launcher hand-off); G8's run-length sweep (#2)
   let bpSlot (x : Int) : Int := x * 100000   -- x bp per slot in ppb
   let r9Rows := [
     (mk "FT10 $100 mm100 cap1% ms1500 rate=cap -10bp/slot 1500 slots (r9 Attacker)" 100000000 100 1500 100 (atCap 100) 10 0 1500 (trendPath 100000000 (bpSlot (-10)) 1500), "TRACK-H"),
@@ -639,8 +588,6 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk "RS2 $100 mm2 cap1% ms1500 rate=cap +1.0bp/slot 4500 slots (r9 Risk rising speed limit)" 100000000 2 1500 100 (atCap 100) 10 0 4500 (trendPath 100000000 (bpSlot 1) 4500), ""),
     (mk "RS4 $100 mm4 cap1% ms300 rate=cap +2.0bp/slot 4500 slots (rising)" 100000000 4 300 100 (atCap 100) 10 0 4500 (trendPath 100000000 (bpSlot 2) 4500), ""),
     (mk "HZ1 $0.13 mm5 cap1% ms300 rate=cap flat (hand-off: hold horizon)" 130000 5 300 100 (atCap 100) 10 0 T (flatPath 130000 T), "HZN"),
-    -- G between the new horizon and the old window: the r9 head holds past the horizon; the new code lands there (the capHold = 0 band
-    -- widens: the stated cost of the bad-source window)
     (mk "HZ2 $0.36 mm5 cap5bps ms600 rate=cap flat (G=400)" 360000 5 600 5 (atCap 5) 10 0 T (flatPath 360000 T), "HZN"),
     (mk "HZ3 $0.1152 mm5 cap5bps ms1500 rate=cap flat (G=1250)" 115200 5 1500 5 (atCap 5) 10 0 T (flatPath 115200 T), "HZN"),
     (mk "HZ4 $100 mm5 cap5bps ms600 rate=cap flat" 100000000 5 600 5 (atCap 5) 10 0 T (flatPath 100000000 T), "")]
@@ -695,11 +642,7 @@ def scenarios (quick : Bool) : List (Scn × String) :=
       (mk s!"SA-MS ms{ms} $100 mm{mm} cap{cap}{if rc then " rate=cap" else " rate0"} fall {mm * 10 / 2 - 1}/10 bp/slot" 100000000 mm ms cap (if rc then atCap cap else fun _ => 0) 1 0 600
         (trendPath 100000000 (-(((mm * 100000 / 2) - 10000 : Nat) : Int)) 600), "")))).flatten.flatten
   let saRows := saMs ++ saF1 ++ saF2 ++ saF3 ++ saF4
-  -- fix round 11 (council r11 #1, PROD-021): the seats' FARB counter-example source, kept as INFO rows (prefix "FALL"): each slot the
-  -- source falls ⌊fF(mark)/2⌋ at the relay's mark (adaptive), funding at the cap. Attacker: 3000 slots at mm5 / mm7 ($100) and mm9
-  -- ($123.456789); Risk (LEN): $100 mm5 / mm7 / mm9 falling 1000-8000 slots, then 200 flat. ALL 15 rows have an ODD maxMove (5 / 7 / 9);
-  -- there is no even-maxMove FALL row (spec §Named-row facts says what that means). No lag bound is asserted on them; every other
-  -- assertion of `new` applies, and `main` prints relay vs Core alone (the FALL summary).
+  -- the FALL rows (spec §Named-row facts)
   let fallA := [(100000000, 5), (100000000, 7), (123456789, 9)].map fun (p, mm) =>
     (mk s!"FALL atk p{p} mm{mm} cap100 rate=cap fall fF(mark)/2 T=3000" p mm 1500 100 (atCap 100) 10 0 3000 (Array.replicate 3000 p)
       (adapt := true) (adaptN := 3000), "")
@@ -740,7 +683,7 @@ def main (args : List String) : IO UInt32 := do
   let mut g8x : Array (String × Nat × Nat × Bool) := #[]
   let mut fall : Array String := #[]
   let mut fallPw := true      -- the per-slot comparison on every FALL row (INFO only, spec §Named-row facts)
-  let mut fallMax := true     -- the largest-lag comparison on every FALL row (spec §Named-row facts)
+  let mut fallMax := true
   -- per-oracle coverage over the `new` rows: rows where it was active, active slots, total slots
   let mut cov : Array (String × Nat × Nat) := #[("T1R", 0, 0), ("T1S", 0, 0), ("T1H", 0, 0), ("T1H-C", 0, 0)]
   let mut nRows := 0
@@ -780,8 +723,6 @@ def main (args : List String) : IO UInt32 := do
       let ln := if r.line.startsWith "ok  " then (if red != "" && shows then "RED " else "r9  ") ++ (r.line.drop 4).toString else r.line
       IO.println s!"{ln}{if red == "" then "" else if shows then s!" [RED as expected: {red}]" else s!" [RED MISSING: {red}]"}"
       if !shows then redMiss := redMiss + 1
-  -- fix round 9 (council r9 #2): G8 at Core's speed limit (named rows G8-T*): the relay's units paid are the same at every run length, and
-  -- never below Core alone's or cadence-2's (a row fact on these 4 rows)
   if g8.size > 0 then
     let p0 := g8[0]!.2.1
     let lump := g8.all (fun e => e.2.1 == p0)
@@ -790,7 +731,6 @@ def main (args : List String) : IO UInt32 := do
       s!"T={n}: relay {p}/{f} ({p * 1000 / max f 1 / 10}.{p * 1000 / max f 1 % 10}%) lag<= {lb / 100}.{lb % 100 / 10}bp, Core alone {c} (RAW<= {cb / 100}.{cb % 100 / 10}bp), cadence-2 {k}")
     IO.println s!"{if lump && ge then "ok  " else "FAIL"} G8 SWEEP (named rows; lump then 0 at Core's speed limit): {String.intercalate "; " rows}{if lump then "" else " NOT-A-LUMP"}{if ge then "" else " BELOW-CORE"}"
     if !(lump && ge) then bad := bad + 1
-  -- fix round 10 (council r10 #4): G8X (128 named rows): the relay pays at least Core alone on every row (a row fact, no bound)
   if g8x.size > 0 then
     let ge := g8x.all (fun e => e.2.1 ≥ e.2.2.1)
     IO.println s!"{if ge then "ok  " else "FAIL"} G8X SWEEP ({g8x.size} named rows: $100 / $1.37 x mm 2/4/20/100 x cap 1% / 5 bp x fall / rise at Core's dt = 1 half clamp x 4 run lengths): relay paid >= Core alone paid on every row{if ge then "" else " BELOW-CORE"}; rows ok {(g8x.filter (·.2.2.2)).size}/{g8x.size}"

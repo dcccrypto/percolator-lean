@@ -7,7 +7,7 @@ import Companions.FeedRelay
 
 namespace Companions.FeedRelay
 
-/-- Fix round 10: a landing's step budget never exceeds its move budget `f`. -/
+/-- `landX_le`: the statement is the signature below. -/
 theorem landX_le (f r l d : Nat) : landX f r l d ≤ f := by
   unfold landX; split <;> omega
 
