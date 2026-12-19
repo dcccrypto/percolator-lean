@@ -25,7 +25,7 @@ local macro "pure_auto" : tactic => `(tactic| repeat (first
 instance (a : AccountView) : PureOp (Companions.BufferTranche.requireNonDup a) :=
   ⟨by unfold Companions.BufferTranche.requireNonDup; pure_auto⟩
 
-/-- The gate facts, read in state `s`: the market account is not the pool's live Core market (then IM pays 0 for the pool and Core cannot charge it), or it is RESOLVED, or it holds no open position (zero OI, raw basis and active legs) [CL-gate]. -/
+/-- The gate facts, read in state `s`: the market account is not the pool's live Core market (then IM pays 0 for the pool and Core has no charge path to it), or it is RESOLVED, or it holds no open position (zero OI, raw basis and active legs). That Core then cannot charge the buffer is Core's code, not a theorem here. -/
 def NoChargePossible (s : SvmState) (pool mkt : AccountView) : Prop :=
   let m := AccountView.dataPtr mkt
   ¬ (readPubkey s (AccountView.ownerPtr mkt) = readPubkey s (AccountView.dataPtr pool + InsuranceModule.InsPoolOff.percolatorProg) ∧
@@ -83,9 +83,7 @@ theorem pin_ok {acc : AccountView} {cData off err : UInt64} {s t : SvmState} {u 
 def NoRealStaker (s : SvmState) (cfg : AccountView) : Prop :=
   s.readU64 (AccountView.dataPtr cfg + CfgOff.seniorShares) ≤ DEAD_SHARES
 
-/-- **Gate lemma (`juniorGateChk_spec`, junior)**: if `juniorGateChk` succeeds from `s`, then the state is unchanged, `cfg` passed `checkCfg`, `pool` and
-    `mkt` are the cfg's pinned pool and market, a non-OPEN answer means that IN `s` the market cannot be charged for any leg that
-    exists (`NoChargePossible`), and an OPEN answer means no real staker holds shares (`NoRealStaker`). -/
+/-- `juniorGateChk_spec`: the statement is the signature below. -/
 theorem juniorGateChk_spec {cfg pool mkt : AccountView} {progId : Ptr} {s t : SvmState} {g : UInt8}
     (h : juniorGateChk cfg pool mkt progId s = .ok g t) :
     t = s ∧ checkCfg cfg progId s = .ok () s ∧
@@ -125,14 +123,7 @@ theorem juniorGateChk_spec {cfg pool mkt : AccountView} {progId : Ptr} {s t : Sv
     cases h4
     exact ⟨rfl, hcc, k1, k2, fun _ => marketGate_spec hmg hne, fun he => absurd he hne⟩
 
-/-- **THEOREM (`junior_withdraw_gated`, handler level; v5)**: every successful `JuniorWithdraw` (op 7) ran, in the state `s` it
-    started from (before any write), on the accounts the instruction lists: `cfg` passed `checkCfg`, the pool (account 6) and the
-    market (account 8) are the cfg's pinned pool and market, and in `s` EITHER that market could not be charged for any leg that
-    existed (`NoChargePossible`: not the pool's live Core market, or RESOLVED, or zero OI, raw basis and active legs) OR no real
-    staker held tranche shares (`NoRealStaker`, v5: the junior protected nobody). So while real stakers are in, the creator never
-    takes junior value out while a loss Core has not charged may exist on chain. What this does NOT prove: Core's own behaviour
-    (that charges need ACTIVE/WINDDOWN and an open leg counted by these counters; DESIGN.md §1 cites the code, and Toly proves
-    RESOLVED absorbing per compiled op, `MktBufStepLaw`), and IM's payout (measured from the token transfer by `exitIm`). -/
+/-- `junior_withdraw_gated`: the statement is the signature below. -/
 theorem junior_withdraw_gated : ∀ (input : Ptr) (s t : SvmState), handleJuniorWithdraw input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧
     ∃ owner destTok staging tranchePda imRec pool dex mkt : AccountView,
@@ -157,7 +148,7 @@ theorem junior_withdraw_gated : ∀ (input : Ptr) (s t : SvmState), handleJunior
     · exact Or.inl (hn ho)
   exact ⟨r, hp, owner, destTok, staging, tranchePda, imRec, pool, dex, mkt, c1, c2, c3, c4, c5, c6, c7, c8, hcc, k1, k2, hor⟩
 
-/-- v6: the notice facts `requireNotice cData amount` checks, read in state `s`: the amount is covered by the announced release, a
+/-- v6: the notice facts `requireNotice cData amount` checks, read in state `s`: the amount is within the announced release, a
     notice exists, and the clock (the `sysGetClock` read that `getSlot` makes from `s`) is inside the notice's use window
     `[jUnlock, jUnlock + exitDelay + exitWindow]` (model `noticeUsable`). -/
 def NoticeOk (s : SvmState) (cData : Ptr) (amount : UInt64) : Prop :=
@@ -193,12 +184,7 @@ theorem requireNotice_spec {cData : Ptr} {amount : UInt64} {s t : SvmState} {u :
   subst v1 v2 v3 v4
   exact ⟨c5.1, by have := c5.2; exact this, now, s6, h6, c6.1, c6.2⟩
 
-/-- **THEOREM (`junior_withdraw_noticed`, handler level; v6, council lean-buffertranche-r5 VETO + #2)**: every successful
-    `JuniorWithdraw` (op 7) either ran on a market whose gate was FINAL in the state `s` it started from (then `NoChargePossible`), or,
-    in that same `s` before any write, the amount it was asked for (ix word 1) was covered by a notice that had matured and had not
-    expired (`NoticeOk`: `amount <= jPending`, `jUnlock <= clock <= jUnlock + exitDelay + exitWindow`). This holds with or without real
-    stakers (rule and consequences: docs/btranche-design.md section 7.1, JUNIOR-RELEASE; model `release_keeps_kept`).
-    With real stakers `junior_withdraw_gated` still adds `NoChargePossible`. -/
+/-- `junior_withdraw_noticed`: the statement is the signature below. -/
 theorem junior_withdraw_noticed : ∀ (input : Ptr) (s t : SvmState), handleJuniorWithdraw input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧
     ∃ owner destTok staging tranchePda imRec pool dex mkt : AccountView,
@@ -239,10 +225,7 @@ theorem junior_withdraw_noticed : ∀ (input : Ptr) (s t : SvmState), handleJuni
     rw [← va]
     exact requireNotice_spec hn3
 
-/-- **THEOREM (`deposit_min_junior_mandatory`, handler level; v6, council lean-buffertranche-r5 VETO)**: every successful
-    `DepositSenior` (op 1) carried at least 25 bytes of instruction data, i.e. the `minJunior` word: the 17 B v4/v5 form without it is
-    refused. (The runtime then requires `juniorKept >= minJunior`, else 1085; that check runs after the IM deposit CPI and is tested,
-    `e2e/btranche-findings5-e2e.ts` r5-1, with mutant `nominjunior`.) -/
+/-- `deposit_min_junior_mandatory`: the statement is the signature below. -/
 theorem deposit_min_junior_mandatory : ∀ (input : Ptr) (s t : SvmState), handleDepositSenior input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧ 25 ≤ r.2.2.1.len := by
   intro input s t h
@@ -251,16 +234,14 @@ theorem deposit_min_junior_mandatory : ∀ (input : Ptr) (s t : SvmState), handl
   rename_i r
   exact ⟨r, hp, hg.2⟩
 
-/-- `checkInitParams` succeeds only if the `exitMode` word of the instruction data is 0. -/
+/-- `checkInitParams_live`: the statement is the signature below. -/
 theorem checkInitParams_live {p : Ptr} {s t : SvmState} {u : Unit} (h : checkInitParams p s = .ok u t) :
     s.readU64 (p + 32) = 0 := by
   unfold checkInitParams at h
   svm_peel_ext_all h
   assumption
 
-/-- **THEOREM (`init_exit_mode_live`, handler level; v5, council r4 veto)**: every successful `InitTranche` (op 0) was given
-    `exitMode = 0` (the u64 at instruction-data offset 32). So no tranche cfg of this program is in the v4 strict mode that let one
-    open position, anyone's, block every staker exit indefinitely; and `CompleteExit` reads no market gate at all. -/
+/-- `init_exit_mode_live`: the statement is the signature below. -/
 theorem init_exit_mode_live : ∀ (input : Ptr) (s t : SvmState), handleInit input s = .ok () t →
     ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧
       s.readU64 (r.2.2.1.ptr + 32) = 0 := by

@@ -1,35 +1,49 @@
 #!/usr/bin/env python3
-"""BufferTranche claims check (lane beta/bt-text; the PROC-040 deny-by-default rule, as used for FeedRelay). Run by ci/check-btranche-claims.sh.
+"""BufferTranche PROSE LOCK (lane beta/bt-text, r12; modelled on ci/custody_claims.py PROSE LOCK). Run by ci/check-btranche-claims.sh.
 
-Why: council rounds r8-r10 kept failing BufferTranche on staker-facing sentences that promise exit liveness or leave out issuer
-powers; each round fixed the named sentences and a keyword grep then missed their siblings. The rule here is the other way round:
-a sentence that talks about exit / withdraw / payout / release / freeze / loss / value AND carries an absolute or a quantifier is
-REFUSED unless it names an allow-list id, and an id exists only as a row of the one allow-list table in docs/btranche-design.md
-(section 9), whose target (a theorem of Companions/BufferTranche*.lean, or a named test row in a committed e2e file) must exist.
+Why: councils r8-r11 kept failing BufferTranche on staker-facing sentences that promised more than the code (exit liveness, "takes every
+loss first", "no staker loses anything") plus a lexical check whose completeness reviewers broke (exempt theorem comments, canon blocks and
+fences; ids bound by existence only). This check does not try to be complete about meaning. It makes every prose line REGISTERED, so no
+line can appear, change or stay after a deletion without a diff in ci/btranche-prose.tsv that a reviewer reads.
 
-Scope (all lexical; the check does not judge meaning):
-  - Companions/BufferTranche.lean, BufferTrancheVerify.lean, BufferTrancheRefine.lean: every comment and docstring.
-  - client/btranche.ts: every comment, and every string literal of 3+ words (2+ on a throw / Error( / return line).
-  - docs/btranche-design.md: every line outside the three canonical blocks (<!-- canon:begin NAME --> ... <!-- canon:end NAME -->:
-    JUNIOR-RELEASE, EXIT-LIVENESS, FRESH-DEX-RECREATE) and outside the allow-list table itself.
-A sentence is a stretch of prose up to `. ` + capital, `;`, `?`, `!` or a bullet start. Backticked code spans and paths are dropped
-before matching (a backticked span of two plain words is kept). A sentence is FLAGGED when it matches TOPIC and ABSOLUTE.
-A flagged sentence passes only with a token [CL-<name>] that is a row of the allow-list table. Also refused: an id that is not in the
-table, a table id whose target does not exist, a table id that no sentence uses, a missing or duplicated canonical block.
-The canonical blocks are exempt because they ARE the statement; the check also requires them to exist. Variants/Bt*.lean (generated
-mutant sources with historical headers) are not scanned: they are rebuilt from the base file by make-variants-btranche-*.sh.
-LIMIT: lexical. A claim worded with none of the listed words passes. Controls besides this: ci/check-launcher-single-source.sh and review.
-Modes: check (default) | list (every flagged sentence, with and without id) | selftest <kind> <text> (exit 1 when flagged).
+What is locked (no exemption of any kind, no canon block, no fence, no theorem docstring):
+  - every comment line and docstring line of Companions/BufferTranche.lean, BufferTrancheVerify.lean, BufferTrancheRefine.lean;
+  - every comment line of client/btranche.ts and every string literal of it that contains a letter (so a split literal cannot hide).
+Each is a row of ci/btranche-prose.tsv: file, kind (doc | cmt | str), class, exact text (whitespace collapsed). Classes:
+  PLAIN    describes code or layout. May not carry a claim: the TOPIC+ABSOLUTE rule (below) must not flag its sentence.
+  POINTER  points at the canonical text (docs/btranche-design.md section 7.1 JUNIOR-RELEASE, section 8.1 EXIT-LIVENESS / STAKER-RISK).
+           Must contain one of those names.
+  CL-a,CL-b  a claim line backed by rows of the claims table in docs/btranche-design.md (section 9).
+An unregistered line, an edited line, a lock row with no line (stale) and a class that does not fit all fail.
+Rules on top of the lock:
+  1. TOPIC+ABSOLUTE: a sentence that is about exit/withdraw/payout/release/freeze/loss/value and carries an absolute or quantifier needs a
+     CL id of the table (a `[CL-x]` token in Lean text, the row's class in the client). A `[CL-x]` token needs the id in the row's class.
+  2. PROTECTION HEADLINES (r11 #1): a sentence that promises protection (takes every loss, no staker loses, protected, ...) must carry the scope
+     (a pointer to section 8.1 / STAKER-RISK / EXIT-LIVENESS in the same sentence).
+  3. THEOREM DOCSTRINGS: the comment directly above `theorem|lemma NAME` is exactly "`NAME`: the statement is the signature below." (no paraphrase,
+     so no dropped premise).
+  4. CLAIMS TABLE: each CL row names a theorem or a test row. For a theorem the table quotes the theorem's SIGNATURE (binders and conclusion,
+     comments stripped, whitespace collapsed) and the check compares it with the Lean source; for a row, the table quotes the assertion text and
+     the check finds it in the test file. Every row is used by a locked line; every id used exists.
+  5. REQUIRED: the staker disclosure substrings of ci/btranche-required.txt must occur in a client string literal (delete one and it fails).
+  6. The design doc is the canonical spec and is NOT locked; the check requires the claims table, the three canonical blocks and each of
+     X1-X8 in the EXIT-LIVENESS block to exist exactly once. Line cites into BufferTranche*.lean / client/btranche.ts are refused.
+LIMIT: the lock proves that text did not change unseen, not that it is true. Whether a registered line is true is review's job.
+Modes: check (default) | draft (print rows for lines not in the lock) | regen (rewrite the lock keeping classes of unchanged lines; new lines
+come out as PLAIN, then flagged lines still fail until classified by hand) | list (flagged sentences) | selftest <text> (exit 1 when flagged).
 """
-import re, os, sys
+import re, os, sys, collections
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.environ.get("BT_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 LEAN = ["Companions/BufferTranche.lean", "Companions/BufferTrancheVerify.lean", "Companions/BufferTrancheRefine.lean"]
 CLIENT = "client/btranche.ts"
-DOC = os.environ.get("BT_DOC", "docs/btranche-design.md")
+DOC = "docs/btranche-design.md"
+LOCK = "ci/btranche-prose.tsv"
+REQUIRED = "ci/btranche-required.txt"
 CANON = ["JUNIOR-RELEASE", "EXIT-LIVENESS", "FRESH-DEX-RECREATE"]
 TABLE_BEGIN, TABLE_END = "<!-- claims:begin -->", "<!-- claims:end -->"
+THM_DOC = "`%s`: the statement is the signature below."
 
 TOPIC = re.compile(r"\b(exits?|exiting|exited|withdraw\w*|payouts?|pay|pays|paid|payment|release[sd]?|releasing|freez\w*|frozen|loss(?:es)?|lose|loses|lost|"
                    r"liveness|redeem\w*|redemption|value|values|funds|stuck|burn\w*|refus\w*|complet\w*|leave|leaves|leaving|locked|amount|amounts|"
@@ -39,40 +53,39 @@ ABSOLUTE = re.compile(r"(?<![.\-/])\b(always|never|ever|forever|whatever|whoever
                       r"all|whole|entire|entirely|fully|guarantee[sd]?|assured?|cannot|can't|can’t|can ?not|unable|impossible|"
                       r"none|nobody|nothing|no one|no longer|unconditional\w*|invariabl\w*|without exception|in every case|in any case|"
                       r"under any|at any time|instant\w*|permanent\w*|unfailing|safe|safely|will land|will go through|goes? through)\b", re.I)
+PROT = re.compile(r"(takes? every loss|every loss|loses? anything|no staker lose|never lose|protect\w*|\bcovered\b|covers? every|"
+                  r"junior first|loss(?:es)? first|nothing is lost|no loss)", re.I)
+SCOPE = re.compile(r"(section 8\.1|STAKER-RISK|EXIT-LIVENESS|section 7\.1|JUNIOR-RELEASE)")
+POINTER = re.compile(r"(docs/btranche-design\.md|section 7\.1|section 8\.1|JUNIOR-RELEASE|EXIT-LIVENESS|STAKER-RISK|FRESH-DEX RE-CREATE|section 7\.2)")
 ID = re.compile(r"\[(CL-[A-Za-z0-9_.-]+)\]")
-LINEID = re.compile(r"\{\{(CL-[A-Za-z0-9_.-]+)\}\}")   # client/btranche.ts only: a trailing `// {{CL-x}}` on a source line backs the strings of that line (user text stays clean)
-CITE = re.compile(r"\b(BufferTranche(?:Verify|Refine)?\.lean|btranche\.ts|btranche-design\.md):(\d+)")   # lines move: a cite names a function or a theorem instead
+CITE = re.compile(r"\b(BufferTranche(?:Verify|Refine)?\.lean|btranche\.ts|btranche-design\.md):(\d+)")
 
 errs = []
 def err(m): errs.append(m)
+def norm(s): return re.sub(r"\s+", " ", s).strip()
 
 def scrub(p):
-    """drop backticked code spans (unless two plain words in a row) and file paths."""
     p = re.sub(r"`([^`]*)`", lambda m: m.group(0)[1:-1] if re.search(r"\b[A-Za-z]{2,}\s+[A-Za-z]{2,}\b", m.group(1)) else " ", p)
-    p = re.sub(r"\b[\w./-]+\.(?:lean|ts|md|sh|py|txt|tsv)\b", " ", p)
-    return p
+    return re.sub(r"\b[\w./-]+\.(?:lean|ts|md|sh|py|txt|tsv)\b", " ", p)
 
 def is_flagged(frag, ctx):
-    """ABSOLUTE in the fragment (a `;` clause), TOPIC anywhere in its sentence (a clause that restates a rule is still about the rule)."""
     return bool(TOPIC.search(scrub(ID.sub(" ", ctx))) and ABSOLUTE.search(scrub(ID.sub(" ", frag))))
 
 def sentences(text):
-    """[(fragment, whole sentence)]: sentence = up to `. ` + capital / `?` / `!`; fragment = a `;` clause outside parentheses."""
-    text = re.sub(r"\s+", " ", text).strip()
-    d = 0; t2 = []
+    text = norm(text); d = 0; t2 = []
     for ch in text:
         d += (ch == "(") - (ch == ")" and d > 0)
         t2.append("," if (ch == ";" and d > 0) else ch)
-    text = "".join(t2)
-    out = []
+    text = "".join(t2); out = []
     for whole in re.split(r"(?<=[.?!])\s+(?=[A-Z0-9(\"'`*-])", text):
         whole = whole.strip()
         for part in re.split(r"(?<=;)\s+", whole):
             if part.strip(): out.append((part.strip(), whole))
     return out
 
+# ---------------------------------------------------------------- extraction
 def lean_prose(lines):
-    """per line: comment prose of a Lean file (nested /- -/ blocks, `--` comments, string literals); None for code lines."""
+    """per line: comment text of a Lean file (nested /- -/, `--`); None for code lines. Lean string literals are not prose."""
     out = []; depth = 0
     for t in lines:
         prose = []; i = 0; n = len(t); instr = False; was = depth > 0
@@ -89,185 +102,276 @@ def lean_prose(lines):
             if t.startswith("/-", i):
                 depth += 1; i += 2
                 if i < n and t[i] in "-!": i += 1
-                was = True
-                continue
-            if t.startswith("--", i):
-                prose.append(("\x01" if t[:i].strip() else "") + t[i + 2:]); break
+                was = True; continue
+            if t.startswith("--", i): prose.append(("\x01" if t[:i].strip() else "") + t[i + 2:]); break
             i += 1
         out.append("".join(prose) if (prose or was) else None)
     return out
 
-REASON = re.compile(r"\bthrow\b|Error\(|\breturn [^;]*[\"'`]|\.push\(|return \[")
-def ts_prose(lines):
-    """per line: comment prose + string literals of 3+ words (2+ on a reason line); a template literal may span lines."""
-    out = []; blk = False; q = None; cur = []
+def ts_items(lines):
+    """[(line no, kind, text)]: comment text per line (kind cmt) and every string literal with a letter (kind str; template literals may span lines)."""
+    items = []; blk = False; q = None; cur = []; qline = 0
     for lineno, t in enumerate(lines, 1):
-        parts = []; i = 0; n = len(t); mw = 2 if REASON.search(t) else 3; was = blk
+        i = 0; n = len(t); cm = []
         while i < n:
             c = t[i]
             if blk:
                 if t.startswith("*/", i): blk = False; i += 2; continue
-                parts.append(c); i += 1; continue
+                cm.append(c); i += 1; continue
             if q:
                 if c == "\\": cur.append(t[i:i + 2]); i += 2; continue
                 if c == q:
-                    s = "".join(cur)
-                    if len(s.split()) >= mw: parts.append(" " + s + " ")
+                    s = norm("".join(cur))
+                    if re.search(r"[A-Za-z]", s): items.append((qline, "str", s))
                     q = None; cur = []; i += 1; continue
                 cur.append(c); i += 1; continue
-            if t.startswith("/*", i): blk = True; was = True; i += 2; continue
-            if t.startswith("//", i): parts.append(("\x01" if t[:i].strip() else "") + t[i + 2:]); break
-            if c in "\"'`": q = c; cur = []; i += 1; continue
+            if t.startswith("/*", i): blk = True; i += 2; continue
+            if t.startswith("//", i): cm.append(t[i + 2:]); break
+            if c in "\"'`": q = c; qline = lineno; cur = []; i += 1; continue
             if c == "/" and re.search(r"[=(,:!&|?]\s*$", t[:i]):
                 j = i + 1
                 while j < n and t[j] != "/": j += 2 if t[j] == "\\" else 1
                 i = j + 1; continue
             i += 1
-        if q == "`":
-            if len("".join(cur).split()) >= mw: parts.append(" " + "".join(cur) + " ")
-            cur.append(" ")
-        elif q:
-            q = None; cur = []
-        line_ids = LINEID.findall(t)
-        txt = "".join(parts) if (parts or was) else None
-        if txt is not None and line_ids and "\x01" in txt:
-            # `// {{CL-a}} {{CL-b}}`: the k-th id backs the k-th FLAGGED sentence of the strings on this line; the counts must match
-            head, _, tail = txt.partition("\x01"); pairs = sentences(head); frs = [x for x, _ in pairs]
-            flagged = [i for i, (x, w) in enumerate(pairs) if is_flagged(x, w)]
-            if len(flagged) != len(line_ids):
-                err(f"{CLIENT}:{lineno}: {len(flagged)} flagged sentence(s) on this line but {len(line_ids)} line id(s): {{{{CL-..}}}} ids are one per flagged sentence, in order")
-            else:
-                for k, i in enumerate(flagged): frs[i] = frs[i].rstrip(";") + " [%s]" % line_ids[k]
-            txt = "\x01" + "; ".join(x.rstrip(";") if not x.endswith("]") else x for x in frs)
-        out.append(txt)
-    return out
+        if q == "`": cur.append(" ")
+        elif q: q = None; cur = []
+        txt = norm(re.sub(r"^\s*\*+\s?", "", "".join(cm)) if blk or "".join(cm).lstrip().startswith("*") else "".join(cm))
+        if txt: items.append((lineno, "cmt", txt))
+    return items
 
-def paragraphs(per_line):
-    """group consecutive prose lines into (first line no, text, last line no, [(line no, offset in text)]); a bullet start begins a new item."""
-    res = []; cur = []; start = 0; last = 0; offs = []
-    def flush():
-        nonlocal cur, offs
-        if cur: res.append((start, " ".join(cur), last, offs))
-        cur = []; offs = []
-    for no, p in enumerate(per_line, 1):
-        if p is None or not p.strip(): flush(); continue
-        s = p.strip(); trail = s.startswith("\x01"); s = s.lstrip("\x01").strip()
-        if trail: flush()
-        if re.match(r"([-*]|\d+\.) ", s) or s.startswith("|") or s.startswith("#"): flush()
-        if not cur: start = no
-        offs.append((no, len(" ".join(cur)) + (1 if cur else 0)))
-        cur.append(s); last = no
-        if s.startswith("#") or trail: flush()
-    flush()
-    return res
+def lean_items(path):
+    L = open(path, encoding="utf-8").read().split("\n"); P = lean_prose(L)
+    return L, P, [(no, "doc", norm(p.replace("\x01", ""))) for no, p in enumerate(P, 1) if p is not None and norm(p.replace("\x01", ""))]
 
-def bind_theorems(paras, code_lines):
-    """a comment block directly above `theorem|lemma NAME` that names `NAME` in backticks is that theorem's statement, bound to it.
-    The theorem is kernel-checked (ci/axioms.sh); the docstring's reading of it is review's job, not this check's (LIMIT)."""
-    out = []
-    for p in paras:
-        start, text, last, offs = p; nm = None
-        for j in range(last, min(last + 4, len(code_lines))):    # next code lines (0-based index = line no)
-            m = re.match(r"\s*(?:@\[[^\]]*\]\s*)?(?:private\s+)?(?:theorem|lemma)\s+([\w.']+)", code_lines[j])
-            if m: nm = m.group(1).split(".")[-1]; break
-            if code_lines[j].strip() and not code_lines[j].lstrip().startswith(("@[", "--")): break
-        out.append((start, text, last, offs, nm if nm and ("`" + nm + "`") in text else None))
-    return out
+def code_of_lean(text):
+    """the Lean source with comments removed (strings kept), blank lines dropped."""
+    out = []; depth = 0; instr = False; i = 0; n = len(text)
+    while i < n:
+        c = text[i]
+        if depth > 0:
+            if text.startswith("/-", i): depth += 1; i += 2; continue
+            if text.startswith("-/", i): depth -= 1; i += 2; continue
+            if c == "\n": out.append("\n")
+            i += 1; continue
+        if instr:
+            out.append(c)
+            if c == "\\": out.append(text[i + 1]); i += 2; continue
+            if c == '"': instr = False
+            i += 1; continue
+        if c == '"': instr = True; out.append(c); i += 1; continue
+        if text.startswith("/-", i): depth += 1; i += 2; continue
+        if text.startswith("--", i):
+            while i < n and text[i] != "\n": i += 1
+            continue
+        out.append(c); i += 1
+    return "".join(out)
 
-def doc_paragraphs(lines):
-    """docs/btranche-design.md outside canonical blocks and the allow-list table: (line no, text)."""
-    per = []; inblk = None; seen = {}; intable = False; fence = False
-    for no, t in enumerate(lines, 1):
-        m = re.match(r"\s*<!-- canon:(begin|end) ([A-Z-]+) -->\s*$", t)
-        if m:
-            nm = m.group(2)
-            if m.group(1) == "begin":
-                if inblk: err(f"{DOC}:{no}: canon:begin {nm} inside {inblk}")
-                inblk = nm; seen[nm] = seen.get(nm, 0) + 1
-            else:
-                if inblk != nm: err(f"{DOC}:{no}: canon:end {nm} does not close {inblk}")
-                inblk = None
-            per.append(None); continue
-        if t.strip() == TABLE_BEGIN: intable = True; per.append(None); continue
-        if t.strip() == TABLE_END: intable = False; per.append(None); continue
-        if t.startswith("```"): fence = not fence; per.append(None); continue
-        per.append(None if (inblk or intable or fence) else t)
-    if inblk: err(f"{DOC}: canon:begin {inblk} not closed")
-    for nm in CANON:
-        if seen.get(nm, 0) != 1: err(f"{DOC}: canonical block {nm} appears {seen.get(nm, 0)} times (need exactly 1)")
-    return paragraphs(per)
+def signature(code, name):
+    """text after `theorem NAME` up to the `:=` at bracket depth 0, whitespace collapsed (binders, premises, conclusion)."""
+    m = re.search(r"(?:^|\n)\s*(?:@\[[^\]]*\]\s*)?(?:(?:private|protected)\s+)?(?:theorem|lemma)\s+(?:[\w.]*\.)?" + re.escape(name) + r"(?![\w'])", code)
+    if not m: return None
+    i = m.end(); d = 0; s = code[i:]
+    for k, ch in enumerate(s):
+        if ch in "([{⟨": d += 1
+        elif ch in ")]}⟩": d -= 1
+        elif ch == ":" and d == 0 and s[k:k + 2] == ":=": return norm(s[:k])
+    return None
+
+# ---------------------------------------------------------------- the lock
+def read_lock():
+    rows = []
+    if not os.path.exists(LOCK): err(f"{LOCK}: missing"); return rows
+    for k, line in enumerate(open(LOCK, encoding="utf-8"), 1):
+        if k == 1 or not line.strip(): continue
+        p = line.rstrip("\n").split("\t")
+        if len(p) != 4: err(f"{LOCK}:{k}: want 4 columns (file, kind, class, text), got {len(p)}"); continue
+        rows.append((k, *p))
+    return rows
+
+def classes_ok(cls):
+    return cls in ("PLAIN", "POINTER") or all(re.fullmatch(r"CL-[A-Za-z0-9_.-]+", x) for x in cls.split(",")) and cls.startswith("CL-")
 
 def load_table():
-    """allow-list rows: | CL-id | theorem `name` / row `file` `row id` | what it backs |"""
     rows = {}
-    L = open(DOC).read().split("\n")
-    try: a = L.index(TABLE_BEGIN); b = L.index(TABLE_END)
-    except ValueError: err(f"{DOC}: allow-list table markers missing"); return rows
-    leansrc = "\n".join(open(f).read() for f in LEAN if os.path.exists(f))
+    L = open(DOC, encoding="utf-8").read().split("\n")
+    if L.count(TABLE_BEGIN) != 1 or L.count(TABLE_END) != 1: err(f"{DOC}: claims table markers must each appear exactly once"); return rows
+    a, b = L.index(TABLE_BEGIN), L.index(TABLE_END)
+    code = "\n".join(code_of_lean(open(f, encoding="utf-8").read()) for f in LEAN if os.path.exists(f))
     for t in L[a + 1:b]:
         if not t.startswith("|") or re.match(r"\|\s*-", t) or re.match(r"\|\s*id\s*\|", t): continue
         c = [x.strip() for x in t.strip().strip("|").split("|")]
-        if len(c) < 3 or not re.fullmatch(r"CL-[A-Za-z0-9_.-]+", c[0]): err(f"{DOC}: bad allow-list row: {t[:80]}"); continue
-        if c[0] in rows: err(f"{DOC}: duplicate allow-list id {c[0]}"); continue
-        tgt = c[1]
-        m = re.fullmatch(r"theorem `([\w.']+)`", tgt)
+        if len(c) != 4 or not re.fullmatch(r"CL-[A-Za-z0-9_.-]+", c[0]): err(f"{DOC}: bad claims row (want | id | target | statement | what it backs |): {t[:90]}"); continue
+        if c[0] in rows: err(f"{DOC}: duplicate claims id {c[0]}"); continue
+        stmt = c[2]
+        if stmt.startswith("`") and stmt.endswith("`") and stmt.count("`") == 2: stmt = stmt[1:-1]
+        stmt = norm(stmt)
+        m = re.fullmatch(r"theorem `([\w.']+)`", c[1])
         if m:
-            nm = m.group(1).split(".")[-1]
-            if not re.search(r"^\s*(?:@\[[^\]]*\]\s*)?(?:private\s+)?(?:theorem|lemma)\s+(?:[\w.]*\.)?" + re.escape(nm) + r"(?![\w'])", leansrc, re.M):
-                err(f"{DOC}: {c[0]}: theorem {nm} not found in Companions/BufferTranche*.lean")
+            nm = m.group(1).split(".")[-1]; sig = signature(code, nm)
+            if sig is None: err(f"{DOC}: {c[0]}: theorem {nm} not found in Companions/BufferTranche*.lean")
+            elif sig != stmt: err(f"{DOC}: {c[0]}: the quoted statement is not the signature of {nm}.\n    quoted:    {stmt}\n    signature: {sig}")
         else:
-            m = re.fullmatch(r"row `([\w./-]+)` `([^`]+)`", tgt)
+            m = re.fullmatch(r"row `([\w./-]+)` `([^`]+)`", c[1])
             if not m: err(f"{DOC}: {c[0]}: target must be: theorem `name` | row `file` `row id`"); continue
-            if not os.path.isfile(m.group(1)): err(f"{DOC}: {c[0]}: file {m.group(1)} missing")
-            elif m.group(2) not in open(m.group(1)).read(): err(f"{DOC}: {c[0]}: row {m.group(2)} not in {m.group(1)}")
+            if not os.path.isfile(m.group(1)): err(f"{DOC}: {c[0]}: file {m.group(1)} missing"); continue
+            src = open(m.group(1), encoding="utf-8").read()
+            if m.group(2) not in src: err(f"{DOC}: {c[0]}: row {m.group(2)} not in {m.group(1)}")
+            elif not stmt or norm(stmt) not in norm(src): err(f"{DOC}: {c[0]}: the quoted assertion text is not in {m.group(1)}: {stmt[:100]}")
         rows[c[0]] = c
     return rows
 
-def scan(name, paras, rows, used, report):
-    for p in paras:
-        no, text, offs = p[0], p[1], p[3]; bound = p[4] if len(p) > 4 else None
-        pos = 0
-        for s, whole in sentences(text):
-            k = text.find(s, pos); pos = k + len(s) if k >= 0 else pos
-            ln = no
-            for (l, o) in offs:
-                if o <= max(k, 0): ln = l
-            ids = ID.findall(s)
-            body = scrub(ID.sub(" ", s))
-            used.update(ids)
-            if not is_flagged(s, whole): continue
-            if bound: report.append((name, ln, "THEOREM " + bound, s)); continue
-            bad = [i for i in ids if i not in rows]
-            for i in bad: err(f"{name}:{ln}: id {i} is not in the allow-list table: {s[:100]}")
-            if ids and not bad: report.append((name, ln, "ALLOWED " + ",".join(ids), s)); continue
-            report.append((name, ln, "FLAGGED", s))
-            if not bad:
-                err(f"{name}:{ln}: absolute/quantified claim about exit/withdraw/payout/release/freeze/loss with no allow-list id "
-                    f"('{ABSOLUTE.search(body).group(0)}' + '{(TOPIC.search(scrub(ID.sub(' ', whole))) or TOPIC.search(body)).group(0)}'): {s[:220]}")
+def doc_structure():
+    L = open(DOC, encoding="utf-8").read().split("\n"); seen = {}; inblk = None; xs = collections.Counter(); fence = False
+    for no, t in enumerate(L, 1):
+        m = re.match(r"\s*<!-- canon:(begin|end) ([A-Z-]+) -->\s*$", t)
+        if m:
+            if m.group(1) == "begin": seen[m.group(2)] = seen.get(m.group(2), 0) + 1; inblk = m.group(2)
+            else: inblk = None
+            continue
+        if inblk == "EXIT-LIVENESS":
+            m = re.match(r"\s*- (X\d+) ", t)
+            if m: xs[m.group(1)] += 1
+    for nm in CANON:
+        if seen.get(nm, 0) != 1: err(f"{DOC}: canonical block {nm} appears {seen.get(nm, 0)} times (need exactly 1)")
+    for i in range(1, 9):
+        if xs["X%d" % i] != 1: err(f"{DOC}: STAKER-RISK item X{i} appears {xs['X%d' % i]} times in the EXIT-LIVENESS block (need exactly 1, as '  - X{i} ')")
+    blk = re.search(r"<!-- canon:begin EXIT-LIVENESS -->(.*?)<!-- canon:end EXIT-LIVENESS -->", "\n".join(L), re.S)
+    if not blk or "STAKER-RISK" not in blk.group(1): err(f"{DOC}: the EXIT-LIVENESS block must name the STAKER-RISK list")
+    for no, t in enumerate(L, 1):
+        for m in CITE.finditer(t): err(f"{DOC}:{no}: line cite {m.group(0)} (lines move; name the function or theorem instead)")
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "check"
-    rows = load_table(); used = set(); report = []
     if mode == "selftest":
-        scan("selftest", [(1, sys.argv[3], 1, [(1, 0)])], rows, used, report)
-        sys.exit(1 if (errs or any(r[2] == "FLAGGED" for r in report)) else 0)
+        t = sys.argv[-1]; sys.exit(1 if is_flagged(t, t) or (PROT.search(t) and not SCOPE.search(t)) else 0)
+    lock = read_lock(); table = load_table(); doc_structure()
+    # ---- source items
+    src = collections.OrderedDict(); per = {}     # file -> [(line, kind, text)] ; per-line effective text for sentence scans
     for f in LEAN:
+        if not os.path.exists(f): err(f"{f}: missing"); continue
+        L, P, items = lean_items(f); src[f] = items; per[f] = (L, P)
+    cl = open(CLIENT, encoding="utf-8").read().split("\n"); src[CLIENT] = ts_items(cl)
+    # ---- match against the lock (multiset)
+    want = collections.defaultdict(list)   # (file, kind, text) -> [(lockline, class)]
+    for k, f, kind, cls, txt in lock:
+        if not classes_ok(cls): err(f"{LOCK}:{k}: bad class {cls!r} (PLAIN | POINTER | CL-id[,CL-id])"); continue
+        want[(f, kind, txt)].append((k, cls))
+    cls_of = {}   # (file, line) -> class of that item
+    used_lock = set()
+    for f, items in src.items():
+        cnt = collections.Counter()
+        for no, kind, txt in items:
+            key = (f, kind, txt); cnt[key] += 1
+            rows = want.get(key, [])
+            if cnt[key] > len(rows): err(f"{f}:{no}: {kind} not registered in {LOCK}: {txt[:130]}"); continue
+            k, cls = rows[cnt[key] - 1]; used_lock.add(k); cls_of[(f, no, kind, txt)] = cls
+            if any(c != cls for _, c in rows): err(f"{LOCK}:{k}: the same text is registered with different classes: {txt[:80]}")
+    for k, f, kind, cls, txt in lock:
+        if k not in used_lock: err(f"{LOCK}:{k}: stale row, no such {kind} in {f}: {txt[:100]}")
+    # ---- class rules
+    ids_used = set(); nflag = 0
+    for (f, no, kind, txt), cls in cls_of.items():
+        ids = cls.split(",") if cls.startswith("CL-") else []
+        for i in ids:
+            ids_used.add(i)
+            if i not in table: err(f"{f}:{no}: class id {i} is not in the claims table of {DOC}: {txt[:90]}")
+        toks = ID.findall(txt)
+        for t in toks:
+            if t not in ids: err(f"{f}:{no}: token [{t}] in the text but not in the row's class ({cls}): {txt[:90]}")
+        if cls == "POINTER" and not POINTER.search(txt): err(f"{f}:{no}: POINTER line names no canonical place (section 7.1 / 8.1, JUNIOR-RELEASE, EXIT-LIVENESS, STAKER-RISK): {txt[:100]}")
+    for i in table:
+        if i not in ids_used: err(f"{DOC}: claims id {i} is used by no locked line")
+    # ---- sentence rules (rule 1 and 2), per file, over consecutive prose lines
+    def scan_text(f, no, text, extra=()):
+        nonlocal nflag
+        for s, whole in sentences(text):
+            ids = ID.findall(s) + list(extra); ok_ids = [i for i in ids if i in table]
+            bad = [i for i in ids if i not in table]
+            for i in bad: err(f"{f}:{no}: id {i} is not in the claims table: {s[:100]}")
+            if is_flagged(s, whole):
+                nflag += 1
+                if not ok_ids and not bad:
+                    err(f"{f}:{no}: absolute/quantified claim about exit/withdraw/payout/release/freeze/loss with no claims-table id "
+                        f"('{ABSOLUTE.search(scrub(ID.sub(' ', s))).group(0)}'): {s[:200]}")
+            if PROT.search(s) and not SCOPE.search(whole):
+                err(f"{f}:{no}: protection statement without its scope in the same sentence (a pointer to section 8.1 STAKER-RISK / EXIT-LIVENESS or section 7.1; a claims-table id does not replace it): {s[:200]}")
+    def scan(f, lines):
+        """lines: [(line no, text, break)] in file order; consecutive prose lines form a paragraph (a trailing comment is its own)."""
+        paras = []; cur = []
+        for no, txt, brk in lines:
+            if not txt:
+                if cur: paras.append(cur); cur = []
+                continue
+            s = txt.strip()
+            if brk or re.match(r"([-*]|\d+\.) ", s) or s.startswith(("#", "|")):
+                if cur: paras.append(cur); cur = []
+            cur.append((no, s))
+            if brk or s.startswith("#"): paras.append(cur); cur = []
+        if cur: paras.append(cur)
+        for pa in paras: scan_text(f, pa[0][0], " ".join(s for _, s in pa))
+    for f in LEAN:
+        if f not in per: continue
+        L, P = per[f]; lines = []
+        for no, p in enumerate(P, 1):
+            t = norm(p.replace("\x01", "")) if p is not None else ""
+            if t: t += "".join(" [%s]" % i for i in cls_of.get((f, no, "doc", t), "").split(",") if i.startswith("CL-") and "[%s]" % i not in t)
+            lines.append((no, t, p is not None and p.startswith("\x01")))
+        scan(f, lines)
+        # theorem docstrings: exactly the label sentence
+        for i, t in enumerate(L):
+            m = re.match(r"\s*(?:@\[[^\]]*\]\s*)?(?:(?:private|protected)\s+)?(?:theorem|lemma)\s+([\w.']+)", t)
+            if not m: continue
+            nm = m.group(1).split(".")[-1]; j = i - 1
+            while j >= 0 and L[j].lstrip().startswith("@["): j -= 1
+            blk = []
+            while j >= 0 and P[j] is not None:
+                blk.insert(0, norm(P[j].replace("\x01", "")))
+                if L[j].lstrip().startswith("/-"): break
+                j -= 1
+            doc = norm(" ".join(x for x in blk if x))
+            if doc and doc != THM_DOC % nm: err(f"{f}:{i + 1}: the comment above theorem {nm} must be exactly: {THM_DOC % nm!r} (got {doc[:100]!r})")
+    # client: each string literal is its own paragraph and its class ids back its sentences; comments are scanned as lines
+    cm = []
+    for no, kind, txt in src[CLIENT]:
+        cls = cls_of.get((CLIENT, no, kind, txt), "PLAIN")
+        if kind == "str": scan_text(CLIENT, no, txt, [i for i in cls.split(",") if i.startswith("CL-")])
+        else: cm.append((no, txt, not cl[no - 1].lstrip().startswith(("//", "/*", "*"))))
+    cmap = {no: (txt, brk) for no, txt, brk in cm}
+    scan(CLIENT, [(no, cmap.get(no, ("", False))[0], cmap.get(no, ("", False))[1]) for no in range(1, len(cl) + 1)])
+    for f in LEAN + [CLIENT]:
         if os.path.exists(f):
-            L = open(f).read().split("\n"); scan(f, bind_theorems(paragraphs(lean_prose(L)), L), rows, used, report)
-    scan(CLIENT, paragraphs(ts_prose(open(CLIENT).read().split("\n"))), rows, used, report)
-    scan(DOC, doc_paragraphs(open(DOC).read().split("\n")), rows, used, report)
-    for f in LEAN + [CLIENT, DOC]:
-        if os.path.exists(f):
-            for no, t in enumerate(open(f).read().split("\n"), 1):
+            for no, t in enumerate(open(f, encoding="utf-8").read().split("\n"), 1):
                 for m in CITE.finditer(t): err(f"{f}:{no}: line cite {m.group(0)} (lines move; name the function or theorem instead)")
-    for i in rows:
-        if i not in used: err(f"{DOC}: allow-list id {i} is used by no sentence")
-    if mode == "list":
-        for r in report: print(f"{r[2]:14} {r[0]}:{r[1]}: {r[3]}")
-        print(f"{sum(1 for r in report if r[2] == 'FLAGGED')} flagged, {sum(1 for r in report if r[2] != 'FLAGGED')} allowed, {len(rows)} table ids")
+    # ---- REQUIRED client disclosures
+    strs = [t for _, k, t in src[CLIENT] if k == "str"]
+    if not os.path.exists(REQUIRED): err(f"{REQUIRED}: missing")
+    else:
+        nreq = 0
+        for k, line in enumerate(open(REQUIRED, encoding="utf-8"), 1):
+            if not line.strip() or line.startswith("#"): continue
+            nreq += 1; sub = line.rstrip("\n")
+            if sub.startswith("design: "):
+                if norm(open(DOC, encoding="utf-8").read()).count(norm(sub[8:])) < 1: err(f"{REQUIRED}:{k}: required design text missing from {DOC}: {sub[8:][:120]}")
+            elif not any(sub in s for s in strs): err(f"{REQUIRED}:{k}: required client disclosure missing from client/btranche.ts string literals: {sub[:120]}")
+        if nreq < 12: err(f"{REQUIRED}: only {nreq} required substrings (floor 12)")
+    if mode in ("draft", "regen"):
+        old = {(f, kind, txt): cls for _, f, kind, cls, txt in lock}; out = ["file\tkind\tclass\ttext"]
+        pos = collections.defaultdict(list)
+        for _, f, kind, cls, txt in lock: pos[(f, kind)].append(cls)   # a changed line keeps the class of the line at the same position (review the diff)
+        for f, items in src.items():
+            seen = collections.Counter()
+            for no, kind, txt in items:
+                assert "\t" not in txt
+                i = seen[(f, kind)]; seen[(f, kind)] += 1
+                cls = old.get((f, kind, txt)) or (pos[(f, kind)][i] if i < len(pos[(f, kind)]) else "PLAIN")
+                out.append(f"{f}\t{kind}\t{cls}\t{txt}")
+        if mode == "regen": open(LOCK, "w", encoding="utf-8").write("\n".join(out) + "\n"); print(f"wrote {len(out) - 1} rows")
+        else: print("\n".join(out[1:]))
         return
+    if mode == "list": print(f"{nflag} flagged sentences (each needs a table id)");
     if errs:
-        print("\n".join(errs[:400])); print(f"FAIL: {len(errs)} problem(s)"); sys.exit(1)
-    print(f"OK: BufferTranche claims check, {len(rows)} allow-list ids, {len(report)} allowed sentences, 0 flagged")
+        print("\n".join(errs[:300])); print(f"FAIL: {len(errs)} problem(s)"); sys.exit(1)
+    n = sum(len(v) for v in src.values())
+    print(f"OK: BufferTranche prose lock, {n} locked lines ({len(lock)} rows), {len(table)} claims-table ids, {nflag} claim sentences backed, REQUIRED disclosures present")
 
 main()

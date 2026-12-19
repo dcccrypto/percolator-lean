@@ -12,7 +12,7 @@
  * refuses the 17 B form). THE RULES (junior release, exit liveness) are written in ONE place, docs/btranche-design.md section 7.1
  * (JUNIOR-RELEASE) and section 8.1 (EXIT-LIVENESS); this file does not restate them. THE STAKER PATH is `quoteStakerDeposit` ->
  * `stakerDeposit`: the quote verifies the tranche, reads it, renders the disclosure with the live numbers, and the deposit it builds
- * carries `minJunior = the junior the quote showed`, so a deposit lands against at least the protection the staker was shown (else 1085).
+ * carries `minJunior = the junior the quote showed`, so a deposit lands against at least the junior the staker was shown (else 1085).
  *
  *
  *
@@ -118,7 +118,7 @@ export async function trancheVerifyAccounts(conn: Connection, record: PublicKey)
 }
 
 /** Raw DepositSenior builder. `receipt`: fresh 104 B program-owned account (signs) or the owner's own; `imReceiptSigner`: true only
- *  for the tranche's very first IM deposit. `minJunior` (v6: mandatory, fail closed): the least junior protection (`juniorKept`) the
+ *  for the tranche's very first IM deposit. `minJunior` (v6: mandatory, fail closed): the least junior (`juniorKept`) the
  *  depositor accepts, refused 1085 below it. Stakers use `stakerDeposit(quote)`, which sets it to the junior the quote showed; an
  *  explicit 0n sets no minimum (test setups). Always the 25 B form (v4/v5 ELFs ignore or honour the extra word). */
 export function depositSenior(e: TrEnv, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint; minShares?: bigint; imReceiptSigner?: boolean; minJunior: bigint }) {
@@ -265,7 +265,8 @@ export const liveNavOf = (recShares: bigint, buffer: bigint, totSh: bigint) => (
 export async function readTranche(conn: Connection, cfgKey: PublicKey) {
   const cfgI = await conn.getAccountInfo(cfgKey, "confirmed"); if (!cfgI) throw new Error("tranche cfg missing");
   const cfg = parseTrCfg(Buffer.from(cfgI.data));
-  const [pi, mi, ri] = await conn.getMultipleAccountsInfo([cfg.pool, cfg.market, cfg.imReceipt], "confirmed");
+  const [pi, mi, ri, di] = await conn.getMultipleAccountsInfo([cfg.pool, cfg.market, cfg.imReceipt, cfg.dex], "confirmed");
+  const allowFreeze: number | null = di && di.data.length > 7 ? di.data[7] : null;   // the dex's allowFreeze byte (DexOff.allowFreeze = 7)
   const pool = parseInsPool(Buffer.from(pi!.data));
   // the program's liveness test (`liveNav` / `marketGate`): owned by the pool's Core, a Market, the pool's marketId
   let mkt: ReturnType<typeof parseMarket> | null = null;
@@ -274,11 +275,11 @@ export async function readTranche(conn: Connection, cfgKey: PublicKey) {
   const rec = ri && Buffer.from(ri.data).readUInt32LE(0) !== 0 ? parseModuleInsReceipt(Buffer.from(ri.data)) : null;
   const V = rec && live ? liveNavOf(rec.shares, mkt!.buffer, pool.totalShares) : 0n;
   const gate = live ? gateOf(true, mkt!) : GATE.final;
-  // shares in the pool that are neither the tranche's nor IM's dead shares: direct IM stakers. They are NEVER part of the
-  // seniors' protection (only jv is; theorem foreign_stakers_never_hurt: they can only add buffer while they stay) [CL-foreign].
+  // shares in the pool that are neither the tranche's nor IM's dead shares: direct IM stakers. They are NEVER counted in the
+  // junior that stays (only jv is; theorem foreign_stakers_never_hurt: they can only add buffer while they stay) [CL-foreign].
   const foreignShares = sub0(pool.totalShares, (rec?.shares ?? 0n) + (pool.totalShares > 0n ? IM_DEAD_SHARES : 0n));
   const now = BigInt(await conn.getSlot("confirmed"));
-  return { cfg, pool, mkt, imReceipt: rec, V, inSync: cfg.sv + cfg.jv === V, foreignShares, gate, now,
+  return { cfg, pool, mkt, imReceipt: rec, V, inSync: cfg.sv + cfg.jv === V, foreignShares, gate, now, allowFreeze,
     juniorWithdrawable: juniorWithdrawable(gate, cfg.jv, cfg.sv, cfg.seniorShares, cfg.juniorMinBps,
       cfg.version >= 5 ? { version: cfg.version, jPending: cfg.jPending, jUnlock: cfg.jUnlock, now, exitDelay: cfg.exitDelay, exitWindow: cfg.exitWindow } : undefined),
     juniorKept: cfg.version >= 5 ? juniorKept(cfg.jv, cfg.jPending) : cfg.jv,
@@ -293,28 +294,33 @@ export function trancheDisclosure(t: Awaited<ReturnType<typeof readTranche>>): s
   const kept = c.version >= 5 ? juniorKept(c.jv, c.jPending) : c.jv;
   const v6 = c.version >= 6;
   const lines = [
-    `Creator first-loss junior: ${U(c.jv)} (stays after announced releases: ${U(kept)}); senior (stakers) value ${U(c.sv)}.`,
+    `Creator first-loss junior: ${U(c.jv)} (stays after announced releases: ${U(kept)}); senior (stakers) value ${U(c.sv)}. First loss means the ledger's order for a loss that Core charges to the buffer; it is not protection against the issuer powers of docs/btranche-design.md section 8.1 (STAKER-RISK).`,
     v6
       ? `Your deposit is refused (1085) if the junior that stays has fallen below ${U(kept)} (minJunior). What a junior release can take, and when: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
       : `A deposit may pass minJunior to refuse landing against less junior than it saw.`,
-    `While real stakers are in, the junior is locked on a market with any open position: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. It takes every loss first. Other cases: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`, // {{CL-locked}} {{CL-junior-first}}
+    `While real stakers are in, the junior is locked on a market with any open position: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. In the ledger, a loss that Core charges to the buffer is taken from the junior first; that is a statement about Core's accounting, not a promise that no staker loses anything: the issuer powers and the staging-account freeze of docs/btranche-design.md section 8.1 (STAKER-RISK) are outside it. Other cases: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`,
     c.version >= 5
-      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. A completion can be refused or reverted, and on a dex created with allowFreeze 1 the quote-token issuer can freeze or move the tokens, which can be a loss as well as a delay. What can refuse a completion, and the issuer powers: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).` // {{CL-ticket-window}}
+      ? `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots. A completion can be refused or reverted, and on a dex created with allowFreeze 1 the quote-token issuer can freeze or move the tokens, which can be a loss as well as a delay. A freeze of the tranche's staging account (the account the payouts of this tranche pass through) blocks its exits and its junior withdrawals. What can refuse a completion, and the issuer powers: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).`
       : c.exitMode !== 0n
         ? `WARNING v4 strict cfg: your exit waits for the market to be flat or resolved; an open position owned by someone else can keep it refused for as long as it stays open.`
-                : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots.`, // {{CL-ticket-window}}
-    `Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge after that is not yours. A loss LARGER than the whole junior (${U(c.jv)}) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything. Example: stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).`, // {{CL-exit-bound}}
-    `Direct InsuranceModule depositors on this pool (${t.foreignShares} shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never part of your protection.`, // {{CL-foreign}} {{CL-foreign}}
+                : `Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots.`,
+    `Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge after that is not yours. A loss LARGER than the whole junior (${U(c.jv)}) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything. Example: stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).`,
+    `Direct InsuranceModule depositors on this pool (${t.foreignShares} shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never counted in the junior.`,
   ];
   if (v6) {
     const D = c.exitDelay, W = c.exitWindow, exp = noticeExpiryOf(6, c.jUnlock, D, W);
     lines.push(c.jPending > 0n
-      ? `Announced junior release: ${U(c.jPending)}, usable only from slot ${c.jUnlock} to slot ${exp} (now ${t.now})${t.now > exp ? " - EXPIRED, it is not usable now" : ""}; it is not counted in your protection. No deposit lands while it is usable${releaseUsableAt(c, t.now) ? " - deposits are refused NOW, try after slot " + exp : ""}. Which markets and amounts it can be used on: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).` // {{CL-notice-use}}
-      : `No junior release announced. A notice, once posted, can be used only from ${2n * D + 2n * W} slots after the notice (so you can request your exit at any of the ${D + W} slots after it and still have your whole exit window first) and for ${D + W} slots after that; no deposit lands while it is usable.`); // {{CL-u5}}
+      ? `Announced junior release: ${U(c.jPending)}, usable only from slot ${c.jUnlock} to slot ${exp} (now ${t.now})${t.now > exp ? " - EXPIRED, it is not usable now" : ""}; it is not counted in the junior that stays. No deposit lands while it is usable${releaseUsableAt(c, t.now) ? " - deposits are refused NOW, try after slot " + exp : ""}. Which markets and amounts it can be used on: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
+      : `No junior release announced. A notice, once posted, can be used only from ${2n * D + 2n * W} slots after the notice (so you can request your exit at any of the ${D + W} slots after it and still have your whole exit window first) and for ${D + W} slots after that; no deposit lands while it is usable.`);
     lines.push(`If the last staker leaves while gains are landing, the gain above that staker's exit cap stays on the 1000 dead shares and goes to the creator once the market is final.`);
   } else if (c.version >= 5) lines.push(c.jPending > 0n
     ? `Announced junior release: ${U(c.jPending)}, usable from slot ${c.jUnlock} (now ${t.now}); which markets and amounts: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).`
     : `No junior release announced. The release rule: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE); this branch is for v5 cfgs, which verifyTranche refuses.`);
+  lines.push(t.allowFreeze === 1
+    ? `This tranche's dex was created with allowFreeze 1: the issuer powers above (freeze, move or burn, and a freeze of the staging account) apply to it.`
+    : t.allowFreeze === 0
+      ? `This tranche's dex was created with allowFreeze 0: Core admits a quote mint with no freeze authority for it, so the issuer powers above are not expected to apply; check the quote mint yourself.`
+      : `The dex's allowFreeze byte could not be read: assume the issuer powers above apply.`);
   return lines;
 }
 

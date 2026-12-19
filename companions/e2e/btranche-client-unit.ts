@@ -14,10 +14,10 @@ const k = () => Keypair.generate().publicKey;
 const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
-function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; seniorShares?: bigint; now?: bigint; gate?: number } = {}) {
+function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null } = {}) {
   const cfg = { version: o.version ?? 6, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
     exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n } as any;
-  return { cfg, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat } as any;
+  return { cfg, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze } as any;
 }
 const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
 
@@ -66,6 +66,13 @@ const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
   check("u12.release-window-blocks-deposit", qIn.depositsBlocked && thrown(() => stakerDeposit(env, qIn, a0)) && qIn.disclosure.some((l) => l.includes("deposits are refused NOW"))
     && !qBefore.depositsBlocked && !thrown(() => stakerDeposit(env, qBefore, a0)) && !qAfter.depositsBlocked,
     `in window: blocked ${qIn.depositsBlocked}; before maturity: ${qBefore.depositsBlocked}; after expiry (1000 + 50): ${qAfter.depositsBlocked}`); }
+
+// the staker text states whether the dex's issuer powers (allowFreeze byte) apply, and the staging-account freeze and junior-first scope are shown
+{ const t = (o: number | null | undefined) => stakerQuoteOf(cfgKey, view({ allowFreeze: o }), []).disclosure.join("\n");
+  const a1 = t(1), a0 = t(0), an = t(undefined);
+  check("u13.issuer-powers-by-allowFreeze", a1.includes("created with allowFreeze 1: the issuer powers above") && !a1.includes("created with allowFreeze 0") && a0.includes("created with allowFreeze 0") && !a0.includes("allowFreeze 1: the issuer powers above")
+    && an.includes("could not be read") && a1.includes("the tranche's staging account") && a1.includes("not a promise that no staker loses anything") && a1.includes("taken from the junior first"),
+    "allowFreeze 1 / 0 / unread each shown as applying / not expected / assume applying; staging freeze and the junior-first scope are in the text"); }
 
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);

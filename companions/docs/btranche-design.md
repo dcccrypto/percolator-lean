@@ -7,9 +7,9 @@ Sections 1-5 are the v4 record (lane lean-buffertranche-design), kept as written
 after council lean-buffertranche-r4 FAIL 5.8 with one veto). Where v5 changed a v4 statement, section 6 says so.
 
 SINGLE SOURCE (fix10, after council lean-buffertranche-r9). Two statements are written in one place each, and other files point here instead of restating them: JUNIOR-RELEASE (section 7.1)
-and EXIT-LIVENESS with FRESH-DEX RE-CREATE (section 8.1). A third control is mechanical: ci/check-btranche-claims.sh (section 9) refuses a
-sentence about exit, withdraw, payout, release, freeze, loss or value that carries an absolute word unless it names a row of the allow-list
-table in section 9. Sections 1-7 are the per-version
+and EXIT-LIVENESS with FRESH-DEX RE-CREATE (section 8.1). A third control is mechanical: ci/check-btranche-claims.sh (section 9) locks
+the prose of the BufferTranche Lean files and client (every line registered by exact text; section 9) and refuses an unbacked absolute claim about exit,
+withdraw, payout, release, freeze or loss. Sections 1-7 are the per-version
 decision record: what changed at that version and why. Where a sentence there differs from the canonical statements, the canonical statement
 wins. A new state found later is added to the canonical block, not to a copy.
 
@@ -57,15 +57,15 @@ most my share of the bad debt charged meanwhile" (`InsuranceModule.lean:647-760`
 
 ## 2. Requirements (PROD-005) and what each design can meet
 
-R1 creator first loss; R2 seniors (stakers) protected; R3 no exit ahead of a loss that exists on chain; R4 staker exits not
+R1 creator first loss; R2 the ledger takes a loss that Core charges to the buffer from the junior before the seniors (what takes or blocks staker value outside that rule: section 8.1, STAKER-RISK); R3 no exit ahead of a loss that exists on chain; R4 staker exits not
 blocked by market state (what can still refuse one: section 8.1); R5 conservation. By §1, R3-for-stakers and R4 conflict in an ACTIVE market with open positions. They do NOT
 conflict for the creator: the creator's capital is a bond, and it is reasonable for it to wait for finality.
 
 ## 3. Designs compared
 
 ### (a) Locked junior bond ("v4", chosen)
-- The creator's junior stays in the ledger over the tranche's one IM receipt (unchanged architecture, BT:1-30). Losses
-  settle junior first (proven `settle_junior_first`, `settle_loss_within_junior`, BT:162-190).
+- The creator's junior stays in the ledger over the tranche's one IM receipt (unchanged architecture, BT:1-30). In the ledger, a loss
+  that Core charges to the buffer settles junior first (proven `settle_junior_first`, `settle_loss_within_junior`; not a promise about issuer powers, section 8.1).
 - **The junior waits for a market state with no possible charge** (the v4 rule; v6 replaced its details, and the rule as shipped is
   JUNIOR-RELEASE, section 7.1). One
   instruction (`JuniorWithdraw`, op 7), no ticket, no sweep, no pending-loss estimate. Junior tickets (v1-v3 ops 7/8/9 with
@@ -76,14 +76,13 @@ conflict for the creator: the creator's capital is a bond, and it is reasonable 
 - **`exitMode`** (cfg, chosen by the creator at Init, visible to stakers): `0` live is the default. `1` strict was removed in section 6.1 (v5 Init refuses it).
   The refusals that remain on a staker exit in live mode: EXIT-LIVENESS, section 8.1.
 - Soundness:
-  - R1 + creator part of R3: a charge can only happen while the market is not final and not flat (§1) [CL-gate]; in exactly
-    those states the junior gate returns 0, so every loss that exists on chain (charged or not) is still covered by the whole junior when Core charges it [CL-gate]. This uses no pricing at all; it rests only on Core's status guards and its resolve
-    predicate. The r1 #1, r2 #1 (creator part) and r3 #1 (creator took 7.0) routes are closed by construction.
-  - R2: while the junior has value, no staker loses anything [CL-junior-first]. A staker exit can move a loss onto other stakers when that loss is larger than the junior's total [CL-exit-bound]; then the excess is shared pro rata among the stakers present when Core charges it (Toly's IM semantics, #167), and the leaver's exposure ends when their exit lands [CL-exit-bound]. With `exitMode = 1` (a v4 mode, removed in v5) stakers also waited for final or flat, so R3 held for them as for the creator.
+  - R1 + creator part of R3, with a real staker in: Core can charge a leg only while the market is not final and not flat (§1, Core code read); the junior gate answers OPEN exactly when the market is live, not RESOLVED, and an open-position counter is non-zero [CL-open], and `gate_nonzero_no_open_position` [CL-gate] states the other direction of that classification. With a real staker in and the gate OPEN, JuniorWithdraw is refused (1088) [CL-locked], so the creator cannot take the junior out ahead of a loss that Core then charges.
+    With NO real staker the gate answers OPEN and does not block (`BufferTrancheVerify.juniorGateChk_spec`: OPEN implies `NoRealStaker`). The sequence as it runs: the creator posts a notice; after `2*exitDelay + 2*exitWindow` slots it is usable; JuniorWithdraw takes the announced amount on an OPEN market even when Core has not yet charged a visible loss; using the whole notice clears `jPending`, so 1086 no longer blocks; a later depositor then meets the smaller junior, which its quote shows and its `minJunior` binds (1085). So a loss that exists before such a release is not covered by the junior that was there before it; the story of 7.1 runs as a sequence, not as a race. This uses no pricing at all; it rests on Core's status guards and its resolve predicate. The r1 #1, r2 #1 (creator part) and r3 #1 (creator took 7.0) routes are closed for states with a real staker only.
+  - R2: in the ledger, a loss that Core charges to the buffer is taken from the junior first, and the seniors lose only once the junior is 0 [CL-junior-first]. That is Core's settle accounting and nothing wider: it is not a promise that no staker loses anything. Value that leaves outside it (the issuer's move or burn on an `allowFreeze == 1` dex, X4) is a loss the junior never absorbs, and the freezes and refusals of section 8.1 block exits; STAKER-RISK is the list. A staker exit can move a loss onto other stakers when that loss is larger than the junior's total [CL-exit-bound]; then the excess is shared pro rata among the stakers present when Core charges it (Toly's IM semantics, #167), and the leaver's exposure ends when their exit lands [CL-exit-bound]. With `exitMode = 1` (a v4 mode, removed in v5) stakers also waited for final or flat, so R3 held for them as for the creator.
   - R4: staker exit liveness in live mode (what can still refuse a completion: section 8.1, EXIT-LIVENESS). The junior waits for final or
     flat; a stale oracle makes the market final permissionlessly (StartWindDown -> ClearDeadLeg -> ResolveMarket).
   - R5: unchanged (`settle_conserves`; payouts measured from IM's token transfer, BT `exitIm`).
-- Product impact: creator capital is a market-life bond (released as JUNIOR-RELEASE, section 7.1, says). Stakers: same UX as Toly's buffer pool, plus a first-loss cushion that the creator releases under the rules of section 7.1. Strict mode trades staker liquidity for R3.
+- Product impact: creator capital is a market-life bond (released as JUNIOR-RELEASE, section 7.1, says). Stakers: same UX as Toly's buffer pool, plus a junior that the ledger charges first (scope: R2 above and section 8.1) and that the creator releases under the rules of section 7.1. Strict mode trades staker liquidity for R3.
 - Residual: in live mode, a staker who exits after a loss larger than the junior's total becomes visible and before Core charges it escapes their share of the excess (documented, measured by a row). Direct IM stakers on the same pool keep Toly's
   rules (r1 #5 / r3 #4, bounded by `foreign_stakers_never_hurt`). The flat predicate trusts Core's five counters, which Core
   itself trusts for ResolveMarket/CloseAccount (TECH-025).
@@ -163,7 +162,7 @@ life [CL-open]. v5 states that in the header and in client output (`trancheDiscl
 - final market: the junior is released as JUNIOR-RELEASE (section 7.1) says.
 - flat market with real stakers: down to the cushion, and an amount announced with op 8 `JuniorNotice` at least
   `exitDelay + exitWindow` slots earlier (1084). A staker who requests when the notice appears is out before the cut
-  (theorem `notice_covers_staker_exit`). While announced, the amount still takes losses first, and new deposits are checked
+  (theorem `notice_reaction_window`). While announced, the amount still takes losses first, and new deposits are checked
   against the junior that stays (`juniorKept = jv - min(jPending, jv)`). This answers r4 #5 (instant 10x cut with no notice).
 - Rejected: releasing the excess above the cushion while the market is OPEN and stakers are in, even with notice. A loss bigger
   than the cushion that is visible but uncharged through the notice would then move from the creator to the stakers. That is
@@ -235,7 +234,7 @@ pause for at most `exitDelay + exitWindow` slots per notice. FINAL needs no noti
   - every other market: only `amount <= jPending` from a notice that has matured and not expired (`requireNotice`, 1084); with real stakers
     never while OPEN (1088), and on FLAT only down to the cushion `jv' * 10000 >= juniorMinBps * sv` (1069, `requireRatio`).
     - The payout of every release goes through the same exit path as a staker exit (`exitIm` and the token transfer), so the refusals and
-    issuer powers of EXIT-LIVENESS (section 8.1, X1-X7) apply to it as to a staker exit, FINAL included. 7.1 does not restate them.
+    issuer powers of EXIT-LIVENESS (section 8.1, X1-X8) apply to it as to a staker exit, FINAL included. 7.1 does not restate them.
   - A depositor's protection is `juniorKept = jv - jPending` and its mandatory `minJunior` (1085); no senior deposit lands while a notice
     is usable (1086). On a FINAL market nothing can be charged any more, so the amount a deposit counted on no longer protects anyone.
 <!-- canon:end JUNIOR-RELEASE -->
@@ -300,18 +299,18 @@ keeps the cushion check (no other check there). JuniorNotice: `jUnlock = now + 2
   The deposit side is that row; the withdraw side (WithdrawBuffer's dex check, VaultOps.lean:220) is a code read with no row (see EXIT-LIVENESS X3).
 <!-- canon:end FRESH-DEX-RECREATE -->
 <!-- canon:begin EXIT-LIVENESS -->
-- **EXIT-LIVENESS (canonical statement; the ONLY place this guarantee is written. Every other file points here and restates nothing).**
-    Scope: a staker's CompleteExit on the market the tranche is bound to (the creator's JuniorWithdraw pays through the same `exitIm`, so X1-X7 apply to it). Code read (council r8 note 1 and r9 findings 1-2; seat
+- **EXIT-LIVENESS and STAKER-RISK (canonical; the ONLY place the list of what can refuse a staker exit or take staker value outside the ledger's junior-first rule is written. This list is the STAKER-RISK list: every protection statement elsewhere is scoped by it or points here, and restates nothing).**
+    Scope: a staker's CompleteExit on the market the tranche is bound to (the creator's JuniorWithdraw pays through the same `exitIm`, so X1-X8 apply to it). Code read (council r8 note 1 and r9 findings 1-2; seat
   evidence risk-evidence/code-read-trace.txt R1, exit-state-enumeration.txt S2, attacker-evidence/code-read-trace.txt T1-T2).
   What cannot refuse it: no market gate, oracle state, open position or sweep (CompleteExit never reads `marketGate`; it reads only
   `liveNav`; v5 Init refuses `exitMode != 0`; row btranche-findings4 r4-1.exit-with-griefer-leg).
-  What can still refuse it (the refusals of the exit path `exitIm` and the token transfer that this record found; X1, X3, X5, X6 and X7 are refusals or reverts that move no value, X2 and X4 are issuer powers that exist only when the dex was created with `allowFreeze == 1`):
+  What can still refuse it (the refusals of the exit path `exitIm` and the token transfer that this record found; X1, X3, X5, X6 and X7 are refusals or reverts that move no value, X2, X4 and X8 are issuer powers that exist only when the dex was created with `allowFreeze == 1`):
   - X1 whole-share floor: a payout worth less than one IM pool share is refused `dustExit` 1077 (`exitIm`).
     The floor is `buffer / totalShares` and anyone can raise it with a donation (Core DepositBuffer has no bufferAuth check,
     `Core/VaultOps.lean:175-200`; row btranche-e2e Y0 is a stranger's donation). The refused payout is below one pool share. No row covers 1077.
   - X2 issuer freeze: a dex may allow freezable quote mints (`allowFreeze == 1`, `Core/SimpleOps.lean:32-41`). InitTranche does not require
     `allowFreeze == 0` (`handleInit` reads the dex magic and the quote mint only). If the issuer freezes the
-    dex vault or the staker's destination token account, the payout transfer reverts and so does every completion that pays more than 0.
+    dex vault, the staker's destination token account or the tranche's staging account (X8), the payout transfer reverts and so does every completion that pays more than 0.
     This is token-program behaviour (ASSUMED); the allowFreeze facts above are a code read. Not run on chain.
   - X3 a market closed and re-created on another dex: Core closes a market only with buffer 0 (`Core/SimpleOps.lean:338`), so the
     close leaves the stakers' value at 0. If the market keypair holder then re-creates the address on another dex numbered up to the
@@ -321,17 +320,17 @@ keeps the cushion check (no other check there). JuniorNotice: `jUnlock = now + 2
     cannot be redeemed (the donation itself is stuck: WithdrawBuffer needs the market's bufferAuth, the tranche's pool, to sign,
     `VaultOps.lean:221-222`, and IM pins the old dex, IM withdraw `dex == pool.dex`). With buffer 0 the payout is 0 and the completion lands.
     The state is a code read: it needs a full Core charge before the close, so no row drives a staker through it.
-  X4 issuer powers on an `allowFreeze == 1` dex: Core's own comment (`Core/SimpleOps.lean:36-40`) says the opt-in admits Token-2022 quote mints
+  - X4 issuer powers on an `allowFreeze == 1` dex: Core's own comment (`Core/SimpleOps.lean:36-40`) says the opt-in admits Token-2022 quote mints
     with `DefaultAccountState` and `PermanentDelegate`. For such a mint the issuer (or its permanent delegate) acts at the token program, outside
     this program and outside the tranche's books: it can freeze (X2), start new token accounts frozen, and move or burn tokens in the dex vault or
     in a staker's token account. A move or burn out of the dex vault is a loss of value, not a refusal. InitTranche does not check `allowFreeze`
     (`handleInit`); a staker or creator who needs these powers absent must check the dex's `allowFreeze` byte and the quote mint
     themselves. Disclosed here. Product decision for the beta: no ELF change. Core accepts `allowFreeze == 0` only for a mint with no freeze authority
-    (`Core/SimpleOps.lean:36-41`), so requiring it at InitTranche would bar every mint that has a freeze authority (USDC is one); such a dex is created with `allowFreeze == 1` and X2 and X4 are in scope for it.
+    (`Core/SimpleOps.lean:36-41`), so requiring it at InitTranche would bar every mint that has a freeze authority (USDC is one); such a dex is created with `allowFreeze == 1` and X2, X4 and X8 are in scope for it.
     Token-program behaviour is ASSUMED; the allowFreeze facts are a code read. Not run on chain.
-    - X5 ticket window and class limits: CompleteExit refuses before `unlock` (`timerActive` 1071) and after `unlock + exitWindow` (`ticketExpired` 1080,
+  - X5 ticket window and class limits: a staker's CompleteExit refuses before `unlock` (`timerActive` 1071) and after `unlock + exitWindow` (`ticketExpired` 1080,
     `requireTicketLive`; a missed window is a new request and a full `exitDelay` again, section 8.3 R6-4), refuses pending shares above the receipt's
-    (`insufficient`) or above the senior class's (`birthMismatch`); `exitIm` refuses `insufficient` when the IM shares to burn exceed the tranche's
+    (`insufficient`) or above the senior class's (`birthMismatch`). These four apply to CompleteExit only, not to JuniorWithdraw (the creator has no ticket; its limits are in 7.1). `exitIm`, on both paths, refuses `insufficient` when the IM shares to burn exceed the tranche's
     IM receipt and `birthMismatch` when the staging balance falls (`exitIm`). Rows: btranche-e2e X4.complete-before-delay (1071) and X4.held-ticket-expired (1080); the class-limit refusals have no row.
   - X6 IM and Core withdraw refusals under `exitIm`: IM's Withdraw (`InsuranceModule.lean:683-720`) refuses zero shares, more shares than the receipt holds
     (`insufficientFunds`) and a pool whose totals are inconsistent (`nonzeroState`); it has a cooldown check (InitTranche requires cooldown 0) and
@@ -339,8 +338,9 @@ keeps the cushion check (no other check there). JuniorNotice: `jUnlock = now + 2
     a wrong dex, bufferAuth, vault or mint, and an aliased destination. Each reverts and moves no value. Code read, no row.
   - X7 the token program on the payout: a transfer from the dex vault or to the staker's token account can be refused by the token program for reasons
     other than a freeze (a closed or wrong-mint destination account, the mint's own transfer rules). Token-program behaviour is ASSUMED; no row.
-  What is not lost in X1, X3, X5, X6 and X7 (the refusal cases): no staker value moves; the refusal leaves the books and the receipt as they were. X2 and X4 carry no such statement. This is a code read for
-  X1-X7 and is not a tested row (no row covers 1077 or a frozen account; ATK8 covers the identity side of X3).
+  - X8 the tranche's staging account freeze: every payout of this tranche passes its pinned staging token account (`exitIm`: IM pays into the staging account, then the program transfers from it to the destination), the staker's CompleteExit and the creator's JuniorWithdraw alike, and every deposit passes it too. If the issuer freezes that one account (possible only on a dex created with `allowFreeze == 1`, X2), every CompleteExit and JuniorWithdraw that pays more than 0 reverts, for this tranche alone and whatever the state of the stakers' own accounts. Nothing is moved by the revert, but nothing exits while the account stays frozen, and the issuer decides how long that is. Token-program behaviour is ASSUMED; that every payout passes the pinned staging account is a code read. No row.
+  What is not lost in X1, X3, X5, X6 and X7 (the refusal cases): no staker value moves; the refusal leaves the books and the receipt as they were. X2, X4 and X8 carry no such statement. This is a code read for
+  X1-X8 and is not a tested row (no row covers 1077 or a frozen account; ATK8 covers the identity side of X3).
   Where this is pointed to from: BufferTranche.lean header and the CompleteExit docstring, client/btranche.ts (`completeExit` docstring and
   the staker text in `trancheDisclosure`), the requirement R4 in section 3, e2e/out/btranche-fix10-CLAIMS.tsv.
 <!-- canon:end EXIT-LIVENESS -->
@@ -381,31 +381,40 @@ keeps the cushion check (no other check there). JuniorNotice: `jUnlock = now + 2
   suites were rerun fresh x2 on ELF 741c7310. The commits they ran at, the shas and the helper's last-change commit: see the summaries
   named in ci/btranche-evidence.txt (the `#` line).
 
-## 9. Claims allow-list (checked by ci/check-btranche-claims.sh)
+## 9. Prose lock and claims table (checked by ci/check-btranche-claims.sh)
 
-The check refuses a sentence, in BufferTranche*.lean comments, client/btranche.ts comments and user strings, and this file outside the three
-canonical blocks and this table, that is about exit, withdraw, payout, release, freeze, loss or value and carries an absolute or quantifier
-(the word lists are TOPIC and ABSOLUTE in ci/btranche_claims.py) unless it names an id of this table: `[CL-<name>]` in Lean and Markdown, `// {{CL-<name>}}` at the end of the source line in the
-client. An id exists only here, and its target must exist: a theorem of Companions/BufferTranche*.lean, or a named row of a committed test file.
-A comment block directly above `theorem NAME` that names `NAME` in backticks is bound to that theorem. A claim with no theorem or row is deleted
-or narrowed to what the canonical blocks state; it is not given an id. The check is lexical (a claim worded without a listed word passes) and
-line cites into BufferTranche*.lean and client/btranche.ts are refused (name the function or theorem). A new id needs a reviewer.
+PROSE LOCK (r12, after council lean-buffertranche-r11). Every comment and docstring line of Companions/BufferTranche.lean, BufferTrancheVerify.lean
+and BufferTrancheRefine.lean, every comment line of client/btranche.ts and every string literal of it that contains a letter is a row of
+ci/btranche-prose.tsv (file, kind, class, exact text). A line that is not registered, was edited, or whose row is stale fails; there is no
+exemption (no canonical block, no fence, no theorem docstring). Classes: PLAIN (describes code or layout; may not carry a claim), POINTER (points
+at section 7.1 JUNIOR-RELEASE or section 8.1 EXIT-LIVENESS / STAKER-RISK), CL-id (a claim line backed by a row of the table below). A theorem
+docstring is exactly "`NAME`: the statement is the signature below." so no premise can be dropped by a paraphrase. A sentence about exit, withdraw,
+payout, release, freeze or loss that carries an absolute or quantifier (TOPIC and ABSOLUTE in ci/btranche_claims.py) needs a CL id; a sentence that
+promises protection ("takes every loss first", "no staker loses") carries a pointer to section 8.1 or a CL id. The client's staker disclosures are
+REQUIRED substrings (ci/btranche-required.txt): deleting one fails. The check does not judge meaning: whether a registered line is true is review's
+job. This design record is not locked (it is the canonical spec); the check requires the table below, the three canonical blocks and each of X1-X8
+of section 8.1 to exist exactly once.
+
+The table: a CL row names a theorem of Companions/BufferTranche*.lean or a named row of a committed test file. For a theorem the table quotes its
+signature (binders and conclusion, comments stripped, whitespace collapsed) and the check compares it with the source; for a test row it quotes the
+assertion text and the check finds it in the file. A claim with no theorem or row is deleted or narrowed to what the canonical blocks state; it
+is not given an id. Line cites into BufferTranche*.lean and client/btranche.ts are refused (name the function or theorem). A new id needs a reviewer.
 
 <!-- claims:begin -->
-| id | target | what it backs |
-|---|---|---|
-| CL-conserves | theorem `settle_conserves` | sv + jv = V after every settle |
-| CL-junior-first | theorem `settle_junior_first` | a loss hits the junior first, down to 0 |
-| CL-ticket-window | theorem `ticket_no_standing_option` | a ticket completes only in [r + D, r + D + W] |
-| CL-exit-capped | theorem `senior_exit_capped` | a staker exit pays at most min(live value, value at request) |
-| CL-claim-cap | theorem `claim_cap_keeps_restoration` | the claim cap and gains while pending |
-| CL-within-junior | theorem `exit_before_charge_within_junior` | an exit before a charge within the junior costs the stayers nothing |
-| CL-exit-bound | theorem `exit_before_charge_bound` | the residual: what a leaver escapes when a charge exceeds the junior |
-| CL-foreign | theorem `foreign_stakers_never_hurt` | direct IM stakers never leave the tranche worse off than a tranche-only pool |
-| CL-open | theorem `gate_open_iff` | on a live market the gate is OPEN exactly when the market is not RESOLVED and an open-position counter is non-zero |
-| CL-minjunior | theorem `deposit_min_junior_mandatory` | a senior deposit carries minJunior (25 B data) and is refused below it |
-| CL-gate | theorem `gate_nonzero_no_open_position` | when the gate is not OPEN, Core cannot charge the buffer for an existing leg |
-| CL-locked | theorem `junior_withdraw_gated` | a successful JuniorWithdraw ran on a gated market (junior lock while OPEN with real stakers) |
-| CL-notice-use | theorem `notice_use_bounded` | a notice is usable only from jUnlock to jUnlock + D + W |
-| CL-u5 | row `e2e/btranche-client-unit.ts` `u5.no-notice-terms` | the client states the notice reaction and use windows with the live numbers |
+| id | target | statement (exact, compared with the source by ci/btranche_claims.py) | what it backs |
+|---|---|---|---|
+| CL-conserves | theorem `settle_conserves` | `(hs : Bool) (g : Nat) (L : Led) (V : Nat) (hg : g ≤ 10000) : (settle hs g L V).sv + (settle hs g L V).jv = V` | one settle: the two classes add up to the live NAV V (Nat model; the ops that settle are listed in the BufferTranche.lean header) |
+| CL-junior-first | theorem `settle_junior_first` | `(hs : Bool) (g : Nat) (L : Led) (V : Nat) (hlt : (settle hs g L V).sv < L.sv) : (settle hs g L V).jv = 0` | one settle: if the senior value after it is below the senior value before it, the junior value after it is 0. This is Core's accounting of a loss Core charged to the buffer, in the ledger; it says nothing about issuer move/burn or freezes (section 8.1) |
+| CL-ticket-window | theorem `ticket_no_standing_option` | `(r D W s : Nat) (h : ticketLive (r + D) W s) : r + D ≤ s ∧ s - r ≤ D + W` | Nat model: a live ticket requested at slot r is completed at a slot s with r + D <= s <= r + D + W |
+| CL-exit-capped | theorem `senior_exit_capped` | `(x SS sv claim cap : Nat) (hx : x ≤ SS) (hSS : 0 < SS) : (seniorExit x SS sv claim cap).1 ≤ cap ∧ (seniorExit x SS sv claim cap).1 ≤ seniorRedeem x SS sv ∧ (seniorExit x SS sv claim cap).1 + (seniorExit x SS sv claim cap).2.1 = sv ∧ (seniorExit x SS sv claim cap).2.1 ≤ (seniorExit x SS sv claim cap).2.2` | Nat model: a staker exit pays at most the cap (the value at request) and at most the live share; the books keep sv' <= claim' |
+| CL-claim-cap | theorem `claim_cap_keeps_restoration` | `(x SS sv claim : Nat) (h : sv ≤ claim) : seniorRedeem x SS sv ≤ claimCap x SS claim ∧ (sv = claim → claimCap x SS claim = seniorRedeem x SS sv)` | Nat model: the claim cap leaves the restoration of a loss the leaver's shares carried to the leaver (premise sv <= claim) |
+| CL-within-junior | theorem `exit_before_charge_within_junior` | `(hs : Bool) (g : Nat) (L : Led) (c out : Nat) (hc : c ≤ L.jv) (_hout : out ≤ L.sv) : (settle hs g L (L.sv + L.jv - c)).sv = L.sv ∧ (settle hs g ⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ (L.sv - out + L.jv - c)).sv = (settle hs g L (L.sv + L.jv - c)).sv - out ∧ (settle hs g ⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ (L.sv - out + L.jv - c)).jv = (settle hs g L (L.sv + L.jv - c)).jv` | Nat settle model: for a charge c <= jv, an earlier exit leaves the stayers' value per the no-exit run, minus the exit |
+| CL-exit-bound | theorem `exit_before_charge_bound` | `(hs : Bool) (g : Nat) (L : Led) (c x SS : Nat) (hSS : 0 < SS) (hx : x ≤ SS) (hj : L.jv < c) (hc : c ≤ L.sv + L.jv) : (settle hs g L (L.sv + L.jv - c)).sv = L.sv - (c - L.jv) ∧ (settle hs g ⟨L.sv - x * L.sv / SS, L.claim, L.jv, L.jclaim⟩ (L.sv - x * L.sv / SS + L.jv - c)).sv = L.sv - x * L.sv / SS - (c - L.jv) ∧ x * (L.sv - (c - L.jv)) / SS ≤ x * L.sv / SS ∧ x * L.sv / SS - x * (L.sv - (c - L.jv)) / SS ≤ x * (c - L.jv) / SS + 1` | Nat settle model: for a charge c above jv, the leaver escapes at most x * (c - jv) / SS + 1 of the excess |
+| CL-foreign | theorem `foreign_stakers_never_hurt` | `(t n f B Bf c : Nat) (hn : 0 < n) (hp : Bf * n = f * B) (hc : c ≤ B) : t * (B - c) / n ≤ t * (B + Bf - c) / (n + f)` | Nat model: while foreign stakers stay (priced at the same per-share value, Bf * n = f * B, c <= B), the tranche's payout after a charge c is at least its payout in a tranche-only pool. That they can leave first and raise the tranche's share of a charge is IM's instant exit (code read), not this theorem |
+| CL-open | theorem `gate_open_iff` | `(st : UInt8) (oiL oiS rbL rbS act : UInt64) : gateCode true st oiL oiS rbL rbS act = GATE_OPEN ↔ st ≠ STATUS_RESOLVED ∧ ¬(oiL = 0 ∧ oiS = 0 ∧ rbL = 0 ∧ rbS = 0 ∧ act = 0)` | gateCode answers OPEN on a live market exactly when the market is not RESOLVED and some open-position counter is non-zero |
+| CL-minjunior | theorem `deposit_min_junior_mandatory` | `: ∀ (input : Ptr) (s t : SvmState), handleDepositSenior input s = .ok () t → ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧ 25 ≤ r.2.2.1.len` | a successful DepositSenior read at least 25 bytes of instruction data (the minJunior word is present; that it is compared to juniorKept is the handler code, row f5 r5-3) |
+| CL-gate | theorem `gate_nonzero_no_open_position` | `(live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64) (h : gateCode live st oiL oiS rbL rbS act ≠ GATE_OPEN) : live = false ∨ st = STATUS_RESOLVED ∨ (oiL = 0 ∧ oiS = 0 ∧ rbL = 0 ∧ rbS = 0 ∧ act = 0)` | gateCode not OPEN means: not live, or RESOLVED, or all five counters are 0. A classification of the reads; that Core then cannot charge the buffer is Core's code (code read), not this theorem |
+| CL-locked | theorem `junior_withdraw_gated` | `: ∀ (input : Ptr) (s t : SvmState), handleJuniorWithdraw input s = .ok () t → ∃ r : UInt64 × AccountView × LeanSVM.ByteSlice × Ptr, parseIxOnly input s = .ok r s ∧ ∃ owner destTok staging tranchePda imRec pool dex mkt : AccountView, AccountView.nextCursor r.2.1 s = .ok owner s ∧ AccountView.nextCursor owner s = .ok destTok s ∧ AccountView.nextCursor destTok s = .ok staging s ∧ AccountView.nextCursor staging s = .ok tranchePda s ∧ AccountView.nextCursor tranchePda s = .ok imRec s ∧ AccountView.nextCursor imRec s = .ok pool s ∧ AccountView.nextCursor pool s = .ok dex s ∧ AccountView.nextCursor dex s = .ok mkt s ∧ checkCfg r.2.1 r.2.2.2 s = .ok () s ∧ readPubkey s (AccountView.keyPtr pool) = readPubkey s (AccountView.dataPtr r.2.1 + CfgOff.pool) ∧ readPubkey s (AccountView.keyPtr mkt) = readPubkey s (AccountView.dataPtr r.2.1 + CfgOff.mkt) ∧ (NoChargePossible s pool mkt ∨ NoRealStaker s r.2.1)` | a successful JuniorWithdraw ran with a gate answer that is not OPEN-with-charge-possible (NoChargePossible) or with no real staker (NoRealStaker). It does not prove what Core does, and with no real staker the gate OPEN does not block (design section 3 (a), Soundness) |
+| CL-notice-use | theorem `notice_use_bounded` | `(r D W s : Nat) (h : noticeUsable (noticeUnlock r D W) D W s) : r + 2 * D + 2 * W ≤ s ∧ s ≤ r + 3 * D + 3 * W` | Nat model: a notice posted at r is usable only at slots s with r + 2D + 2W <= s <= r + 3D + 3W |
+| CL-u5 | row `e2e/btranche-client-unit.ts` `u5.no-notice-terms` | q.disclosure.some((l) => l.includes(`from ${2n * D + 2n * W} slots after the notice`) && l.includes(`any of the ${D + W} slots after it`)) | with no notice, the client text states the reaction window and the use window with the live numbers (offline unit row, not run in CI) |
 <!-- claims:end -->

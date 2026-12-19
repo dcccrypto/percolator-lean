@@ -11,8 +11,7 @@ import Companions.BufferTranche
 namespace Companions.BufferTranche.Refine
 open Companions.BufferTranche
 
-/-- **THEOREM (`gainSplitU_refines`)**: on a gain (`sv + jv ≤ v`), with `g ≤ 10000`, `sg` the exact senior part of the remainder,
-    and restore targets that do not wrap, the runtime gain split equals the Nat model `settle` field by field. -/
+/-- `gainSplitU_refines`: the statement is the signature below. -/
 theorem gainSplitU_refines (hs : Bool) (sv claim jv jclaim v g sg : UInt64)
     (hg : g.toNat ≤ 10000)
     (hle : sv.toNat + jv.toNat ≤ v.toNat)
