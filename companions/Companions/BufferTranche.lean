@@ -22,7 +22,7 @@
   - when V is below the books, the loss is taken from JUNIOR first, down to 0, and only then from SENIOR (`settle_junior_first`; ledger rule, scope: docs/btranche-design.md section 8.1) [CL-junior-first];
   - a gain first restores the senior deficit (`claim - sv`), then the junior deficit (`jclaim - jv`), then `seniorGainBps` of the
     rest goes to senior (staker yield) and the remainder to junior (the creator's pay);
-  - senior deposits need `jv * 10000 >= juniorMinBps * (sv + d)` (`ratio_iff`) and no open senior deficit (council r1 #3).
+  - senior deposits need `jkeep * 10000 >= juniorMinBps * (sv + d)`, where `jkeep` is the junior that stays after an announced release (`juniorKept`; `ratio_iff`), and no open senior deficit (council r1 #3).
 
   v4 (council lean-buffertranche-r3; r1-r3 each failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
   v5 (council lean-buffertranche-r4): no strict mode; the junior release rule changed (docs/btranche-design.md section 6).
@@ -68,9 +68,9 @@
   Other limits (documented, not hidden): the IM pool must have cooldown 0 and withdraw delay 0 (the delay lives here), so direct IM
   stakers on the same pool keep Toly's instant exits: they can leave ahead of a charge and raise the tranche's share of it by up to their own share (never counted in the junior, `foreign_stakers_never_hurt`) [CL-foreign]; the flat test trusts Core's five counters, which Core
   itself trusts for ResolveMarket / CloseAccount; a flat WINDDOWN market is classed FLAT (run Core's permissionless ResolveMarket
-  first to reach FINAL); one pending exit per receipt; cfg is immutable after init; the junior is exactly the launcher record's
+  first to reach FINAL); one pending exit per receipt; the cfg parameters are immutable after init (the ledger fields change with each op); the junior is exactly the launcher record's
   creator; the dead shares' value goes to the junior at FINAL once no real staker is left (so a gain that lands while the LAST
-  staker's exit is pending, above that staker's cap, ends with the creator: bounded by the gains of one exitDelay + exitWindow).
+  staker's exit is pending, above that staker's cap, ends with the creator; the dead shares also keep their pro-rata gains over the market's life, and the first depositor pays 1000 atoms to them).
 
   Instructions (1-byte opcode):
    0 InitTranche   1 DepositSenior   2 DepositJunior   3 Sync (permissionless)
@@ -725,7 +725,7 @@ namespace RecOff
   def shares    : UInt64 := 72  -- senior tranche shares
   def pending   : UInt64 := 80  -- shares in the exit ticket (not burned: still exposed)
   def unlock    : UInt64 := 88  -- slot the ticket matures
-  def capVal    : UInt64 := 96  -- v2: value of the pending shares at request (the exit pays at most that value) [CL-exit-capped]
+  def capVal    : UInt64 := 96  -- v2: claim share of the pending shares at request (the exit pays at most that share) [CL-exit-capped]
 end RecOff
 
 namespace PinsOff
@@ -1715,7 +1715,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   finishJunior cData credit
 
 /-- Op 4 (`RequestExit`): open the exit ticket. Shares are NOT burned: they keep taking losses until completion. v2: the ledger is
-    settled first and the ticket records the pending shares' value (`capVal`); the exit pays at most that value (gains while
+    settled first and the ticket records the pending shares' claim share (`capVal`, `x*claim/ss`); the exit pays at most that share (gains while
     pending stay with the stayers) [CL-exit-capped], and the ticket can be completed within `exitWindow` slots after it unlocks [CL-ticket-window]. An
     expired ticket may be replaced by a new request (full delay again).
     v3: the ticket's cap is the shares' claim share (council r2 #6: a restoration of the leaver's own loss while pending reaches

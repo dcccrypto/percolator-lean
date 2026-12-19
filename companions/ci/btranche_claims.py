@@ -27,7 +27,7 @@ Rules on top of the lock:
      the check finds it in the test file. Every row is used by a locked line; every id used exists.
   5. REQUIRED: the staker disclosure substrings of ci/btranche-required.txt must occur in a client string literal (delete one and it fails).
   6. The design doc is the canonical spec and is NOT locked; the check requires the claims table, the three canonical blocks and each of
-     X1-X8 in the EXIT-LIVENESS block to exist exactly once. Line cites into BufferTranche*.lean / client/btranche.ts are refused.
+     X1-X9 in the EXIT-LIVENESS block to exist exactly once. Line cites into BufferTranche*.lean / client/btranche.ts are refused.
 LIMIT: the lock proves that text did not change unseen, not that it is true. Whether a registered line is true is review's job.
 Modes: check (default) | draft (print rows for lines not in the lock) | regen (rewrite the lock keeping classes of unchanged lines; new lines
 come out as PLAIN, then flagged lines still fail until classified by hand) | list (flagged sentences) | selftest <text> (exit 1 when flagged).
@@ -233,7 +233,7 @@ def doc_structure():
             if m: xs[m.group(1)] += 1
     for nm in CANON:
         if seen.get(nm, 0) != 1: err(f"{DOC}: canonical block {nm} appears {seen.get(nm, 0)} times (need exactly 1)")
-    for i in range(1, 9):
+    for i in range(1, 10):
         if xs["X%d" % i] != 1: err(f"{DOC}: STAKER-RISK item X{i} appears {xs['X%d' % i]} times in the EXIT-LIVENESS block (need exactly 1, as '  - X{i} ')")
     blk = re.search(r"<!-- canon:begin EXIT-LIVENESS -->(.*?)<!-- canon:end EXIT-LIVENESS -->", "\n".join(L), re.S)
     if not blk or "STAKER-RISK" not in blk.group(1): err(f"{DOC}: the EXIT-LIVENESS block must name the STAKER-RISK list")

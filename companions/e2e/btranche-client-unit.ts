@@ -14,12 +14,12 @@ const k = () => Keypair.generate().publicKey;
 const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
-function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null } = {}) {
+function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null; decimals?: number | null } = {}) {
   const cfg = { version: o.version ?? 6, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
-    exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n } as any;
-  return { cfg, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze } as any;
+    exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n, seniorGainBps: 8000n } as any;
+  return { cfg, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
 }
-const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
+const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);   // sample tranches use 6 decimals
 
 // quote -> deposit binding
 { const q = stakerQuoteOf(cfgKey, view({ jPending: 9_999_000n, jUnlock: 1_090n }), []);
@@ -73,6 +73,20 @@ const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
   check("u13.issuer-powers-by-allowFreeze", a1.includes("created with allowFreeze 1: the issuer powers above") && !a1.includes("created with allowFreeze 0") && a0.includes("created with allowFreeze 0") && !a0.includes("allowFreeze 1: the issuer powers above")
     && an.includes("could not be read") && a1.includes("the tranche's staging account") && a1.includes("not a promise that no staker loses anything") && a1.includes("taken from the junior first"),
     "allowFreeze 1 / 0 / unread each shown as applying / not expected / assume applying; staging freeze and the junior-first scope are in the text"); }
+
+// the amounts are scaled by the quote mint's own decimals (a 9-decimal mint printed 1000x too large when the client divided by 1e6)
+{ const t = (o: { decimals?: number | null; jv?: bigint; sv?: bigint }) => stakerQuoteOf(cfgKey, view({ allowFreeze: 1, ...o }), []).disclosure.join("\n");
+  const d9 = t({ decimals: 9, jv: 39_999_000_000n, sv: 100_000_000_000n }), d0 = t({ decimals: 0, jv: 39n, sv: 100n }), dn = t({ decimals: null }), d6 = t({});
+  check("u14.decimals-of-the-quote-mint", d9.includes("Creator first-loss junior: 39.999000000 ") && d9.includes("senior (stakers) value 100.000000000") && d9.includes("9 decimals") && !d9.includes("39999.0")
+    && d0.includes("Creator first-loss junior: 39 ") && d0.includes("0 decimals") && dn.includes("raw token atoms") && dn.includes("39999000 atoms") && d6.includes("Creator first-loss junior: 39.999000 ") && d6.includes("6 decimals"),
+    "9, 0, 6 decimals and unread decimals each print the junior in the mint's own units"); }
+
+// the staker text states the scope items a depositor needs: pricing rule, gains split, upgrade authorities, dead shares, final-market notice scope, who bears a vault burn
+{ const a = stakerQuoteOf(cfgKey, view({ allowFreeze: 1 }), []).disclosure.join("\n");
+  check("u15.scope-items-in-staker-text", a.includes("priced at the value Core has charged") && a.includes("shared by you too") && a.includes("seniorGainBps 8000") && a.includes("80%")
+    && a.includes("upgrade authority") && a.includes("X9") && a.includes("1000 atoms") && a.includes("On a market that is not final, a notice") && a.includes("On a final market the creator can take the junior in one step")
+    && a.includes("the last to withdraw from that vault") && a.includes("junior at the time of the charge") && !a.includes("the whole junior"),
+    "pricing rule, gain split, upgrade authority, dead shares, final-market scope, vault-burn bearer, junior at the time of the charge"); }
 
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);

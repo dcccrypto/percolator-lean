@@ -25,6 +25,12 @@ created with allowFreeze 0: Core admits a quote mint with no freeze authority
 design: A move or burn out of the dex vault is a loss of value, not a refusal.
 design: X8 the tranche's staging account freeze
 design: it is not a promise that no staker loses anything
-design: With NO real staker the gate answers OPEN and does not block
+design: When the gate answers OPEN and there is NO real staker, it does not block
 design: Product decision for the beta: no ELF change.
 design: STAKER-RISK list
+upgrade authority
+priced at the value Core has charged
+seniorGainBps
+the last to withdraw from that vault
+1000 atoms
+a market that is not final, a notice

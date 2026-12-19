@@ -134,10 +134,10 @@ for nm, sub in {"issuer powers": " A completion can be refused or reverted, and 
                 "refusals pointer": " What can refuse a completion, and the issuer powers: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).",
                 "junior-first scope": "In the ledger, a loss that Core charges to the buffer is taken from the junior first; that is a statement about Core's accounting, not a promise that no staker loses anything: the issuer powers and the staging-account freeze of docs/btranche-design.md section 8.1 (STAKER-RISK) are outside it. ",
                 "f4 r4-3 Residual": "Residual (inherited from Toly's InsuranceModule delayed exits): ", "f4 r4-3 example": " Example: stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).",
-                "f5 last stakers": ", and the last stakers to stay can lose everything", "f5 dead shares": "goes to the creator once the market is final", "allowFreeze line": "This tranche's dex was created with allowFreeze 1: the issuer powers above (freeze, move or burn, and a freeze of the staging account) apply to it."}.items():
+                "f5 last stakers": ", and the last stakers to stay can lose everything", "f5 dead shares": "goes to the creator once the market is final", "allowFreeze line": "This tranche's dex was created with allowFreeze 1: the issuer powers above (freeze, move or burn, and a freeze of the staging account) apply to it; a move or burn out of the dex vault does not pass the ledger and is borne by the last to withdraw from that vault."}.items():
     mutate(f"REQUIRED client text deleted [{nm}]", [(CLI, repl(sub, ""))], "required client disclosure missing", regen=True)
 mutate("REQUIRED design text deleted [X4 loss sentence]", [(DOC, repl("A move or burn out of the dex vault is a loss of value, not a refusal. ", ""))], "required design text missing")
-mutate("REQUIRED design text deleted [no-real-staker sequence]", [(DOC, repl("With NO real staker the gate answers OPEN and does not block", "With no real staker the gate answers OPEN"))], "required design text missing")
+mutate("REQUIRED design text deleted [no-real-staker sequence]", [(DOC, repl("When the gate answers OPEN and there is NO real staker, it does not block", "With no real staker the gate answers OPEN"))], "required design text missing")
 mutate("REQUIRED list emptied", [(REQ, lambda s: "\n".join(l for l in s.split("\n") if l.startswith("#")))], "floor 12")
 # -- table and structure
 mutate("table: premise dropped from a quoted statement", [(DOC, repl("(hx : x ≤ SS) (hSS : 0 < SS) : (seniorExit x SS sv claim cap).1 ≤ cap", "(hSS : 0 < SS) : (seniorExit x SS sv claim cap).1 ≤ cap"))], "not the signature of senior_exit_capped")
@@ -150,6 +150,7 @@ mutate("table: markers duplicated", [(DOC, lambda s: s + "\n<!-- claims:begin --
 mutate("canonical block missing", [(DOC, lambda s: s.replace("<!-- canon:begin EXIT-LIVENESS -->", "").replace("<!-- canon:end EXIT-LIVENESS -->", ""))], "appears 0 times")
 mutate("canonical block duplicated", [(DOC, lambda s: s + "\n<!-- canon:begin EXIT-LIVENESS -->\nx\n<!-- canon:end EXIT-LIVENESS -->\n")], "appears 2 times")
 mutate("X8 missing from the STAKER-RISK list", [(DOC, repl("  - X8 the tranche's staging account freeze:", "  - Y8 the tranche's staging account freeze:"))], "X8 appears 0 times")
+mutate("X9 missing from the STAKER-RISK list", [(DOC, repl("  - X9 program upgrade authorities:", "  - Y9 program upgrade authorities:"))], "X9 appears 0 times")
 mutate("X4 duplicated", [(DOC, repl("  - X5 ticket window", "  - X4 again\n  - X5 ticket window"))], "X4 appears 2 times")
 mutate("design line cite", [(DOC, repl("## 1. What keeps failing", "See BufferTranche.lean:1409.\n\n## 1. What keeps failing"))], "line cite")
 mutate("client line cite", [(CLI, repl("// the dex's allowFreeze byte (DexOff.allowFreeze = 7)", "// see btranche.ts:12 and the dex's allowFreeze byte (DexOff.allowFreeze = 7)"))], "line cite", regen=True)
