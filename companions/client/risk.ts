@@ -229,14 +229,15 @@ export function setDials(program: PublicKey, a: { cfg: PublicKey; riskAuth: Publ
     ...(a.lock ? [r(a.lock.lpPortfolio), r(a.lock.rxLong), r(a.lock.rxShort)] : [])] });
 }
 
-/** Op 5 LpWithdraw `[cfg, percolator, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vault(W), tokenProgram, market, rxL(W), rxS(W)]`,
+/** Op 5 LpWithdraw `[cfg(W), percolator, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vault(W), tokenProgram, market, rxL(W), rxS(W)]`,
  *  data `[5, src (0 LP / 1 RX_L / 2 RX_S), pad, amount @8]` (LP authority): Core Op 7 from the LP (then W ≤ N, and the lpCovers exit check, both
- *  RErr.oiLock = 1029: RiskController.lean ~2334/2336; the LP-lock 1035 `lpLock` is NOT returned by LpWithdraw) or from a receiver (then its gate, 1037). */
+ *  RErr.oiLock = 1029: RiskController.lean handleLpWithdraw; the LP-lock 1035 `lpLock` is NOT returned by LpWithdraw) or from a receiver (then its gate, 1037).
+ *  v8d (PROD-030): from the LP under open holder records the amount must also be < cfg.anchorCode (1029) and the cfg is written, so it is passed writable. */
 export function lpWithdraw(program: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; lpPortfolio: PublicKey; rxLong: PublicKey; rxShort: PublicKey; rcPda: PublicKey;
   lpAuth: PublicKey; destTok: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey; market: PublicKey; amount: bigint; src?: 0 | 1 | 2 }) {
   const d = Buffer.alloc(16); d.writeUInt8(5, 0); d.writeUInt8(a.src ?? 0, 1); u64(d, 8, a.amount);
   return new TransactionInstruction({ programId: program, data: d, keys: [
-    r(a.cfg), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.rcPda), r(a.lpAuth, true), w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
+    w(a.cfg), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.rcPda), r(a.lpAuth, true), w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
     w(a.rxLong), w(a.rxShort),
   ] });
 }
@@ -250,6 +251,9 @@ export interface RiskCfg {
   nFloorAtoms: bigint; rcLong: bigint; rcShort: bigint; lastTarget: bigint;
   /** v8: the receivers (zero key until op 12) and the LP lock's stress σ; v8b: holder top-ups held in each receiver (not lpAuth's) */
   rxLong: PublicKey; rxShort: PublicKey; padBps: bigint; rxHeldL: bigint; rxHeldS: bigint;
+  /** v8d (PROD-030): bits 16-63 of the word @496 (σ = bits 0-15). 0 = no anchor stored; else, while holder records are open on a market
+   *  that is not RESOLVED / TOMBSTONED, LpWithdraw from the LP may take at most anchorCode − 1 more atoms (RiskController.lean `wdOk`). */
+  anchorCode: bigint;
 }
 export function parseRiskCfg(b: Buffer): RiskCfg {
   // v8b cfg (552 B, version 6); a v8 cfg (536 B, version 5) has no held top-ups (rxHeld 0)
@@ -263,7 +267,7 @@ export function parseRiskCfg(b: Buffer): RiskCfg {
     thr: [q(288), q(296), q(304)], lev: [q(312), q(320), q(328)], epochSlots: q(336), minAgeSlots: q(344), t0Slot: q(352),
     ceilX100: q(360), ceilSlot: q(368), badDebtSeen: q(376), badDebtSlot: q(384), repLCap: q(392), repNMult: q(400), repDepth: q(408),
     repSlot: q(416), reportTtl: q(424), nFloorAtoms: q(432), rcLong: q(440), rcShort: q(448), lastTarget: q(456),
-    rxLong: pk(464), padBps: q(496), rxShort: pk(504), rxHeldL: v6 ? q(536) : 0n, rxHeldS: v6 ? q(544) : 0n,
+    rxLong: pk(464), padBps: q(496) & 0xffffn, anchorCode: q(496) >> 16n, rxShort: pk(504), rxHeldL: v6 ? q(536) : 0n, rxHeldS: v6 ? q(544) : 0n,
   };
 }
 

@@ -9,8 +9,8 @@ fails=0; T=$(mktemp -d)
 # evidence binding (G3): proof-killed mutants load no ELF; bind the sources the kernel checks (RC, Link file, each variant)
 echo "BIND rc-src  $(shasum -a 256 Companions/RiskController.lean | cut -c1-64) Companions/RiskController.lean"
 echo "BIND link    $(shasum -a 256 Companions/RiskControllerV8Link.lean | cut -c1-64) Companions/RiskControllerV8Link.lean"
-for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4 Rc8PadMin}; do echo "BIND variant $(shasum -a 256 Companions/Variants/$v.lean | cut -c1-64) Companions/Variants/$v.lean"; done
-for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4 Rc8PadMin}; do
+for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4 Rc8PadMin Rc8dRNoMin Rc8dRNoSpend Rc8dRNoCap}; do echo "BIND variant $(shasum -a 256 Companions/Variants/$v.lean | cut -c1-64) Companions/Variants/$v.lean"; done
+for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4 Rc8PadMin Rc8dRNoMin Rc8dRNoSpend Rc8dRNoCap}; do
   if ! lake build Companions.Variants.$v > $T/b 2>&1; then
     e=$(grep -m1 -E "error: .*Variants/$v.lean" $T/b); ln=$(echo "$e" | sed -E 's/.*\.lean:([0-9]+):.*/\1/')
     th=$(awk -v n="$ln" 'NR<=n && /^theorem /{t=$2} END{print t}' Companions/Variants/$v.lean)

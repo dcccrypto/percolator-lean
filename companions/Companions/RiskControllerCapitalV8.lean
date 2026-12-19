@@ -588,4 +588,83 @@ theorem lock_numbers :
     pSigN 100000000 2000 = 120000000 ∧ stressReqN 1000000000 1000000000 100000000 2000 500 1000000 10 = 26120000500 := by
   constructor <;> decide
 
+/-! ## v8d (PROD-030): LP withdrawals under open holder records spend a stored budget
+
+Model of the runtime anchor code (`RiskController.anchorNext`, `wdOk`, `wdNext`; spec: docs/risk-spec-2.11.md "The anchor"). The
+state is `(code, taken)`: `code − 1` atoms may still leave, `taken` have left since the code was stored. A withdrawal of `a` is
+admitted iff `a < code` and spends `a`; a refused one changes nothing; a lock check that is not a withdrawal, with headroom `h`,
+keeps `min code (h + 1)`. Not modelled here: the runtime also runs the live lock on every withdrawal (it can only refuse more),
+records at zero clear the code, and a v8c cfg with no code stores one at its first withdrawal under open records. -/
+namespace Budget
+
+inductive Ev where
+  | wd (a : Nat)
+  | anchor (h : Nat)
+
+def step : Nat × Nat → Ev → Nat × Nat
+  | (c, t), .wd a => if a < c then (c - a, t + a) else (c, t)
+  | (c, t), .anchor h => (min c (h + 1), t)
+
+def run (st : Nat × Nat) (es : List Ev) : Nat × Nat := es.foldl step st
+
+/-- The code stays ≥ 1, and what has left plus what may still leave never exceeds the start. -/
+theorem run_inv : ∀ (es : List Ev) (c t : Nat), 1 ≤ c →
+    1 ≤ (run (c, t) es).1 ∧ (run (c, t) es).2 + (run (c, t) es).1 ≤ t + c
+  | [], c, t, h => by simp [run]; omega
+  | e :: es, c, t, h => by
+    have hr : run (c, t) (e :: es) = run (step (c, t) e) es := rfl
+    rw [hr]
+    cases e with
+    | wd a =>
+      simp only [step]
+      split
+      · have := run_inv es (c - a) (t + a) (by omega); omega
+      · exact run_inv es c t h
+    | anchor h' =>
+      simp only [step]
+      have := run_inv es (min c (h' + 1)) t (by omega); omega
+
+/-- **Total withdrawn ≤ the budget stored at the anchor**, over ANY sequence of withdrawals (at any marks) and further lock checks. -/
+theorem taken_le_budget (es : List Ev) (B0 : Nat) : (run (B0 + 1, 0) es).2 ≤ B0 := by
+  have := run_inv es (B0 + 1) 0 (by omega); omega
+
+/-- With the budget stored as the headroom at the anchor (`req + B0 ≤ E0`), every sequence of withdrawals keeps the lock at the
+    anchor: the requirement at the stored anchor is ≤ the anchor equity minus everything withdrawn since. -/
+theorem lock_after_withdraws (w l p0 σ im minMm fee E0 B0 : Nat) (es : List Ev)
+    (hlock : stressReqN w l p0 σ im minMm fee + B0 ≤ E0) :
+    stressReqN w l p0 σ im minMm fee ≤ E0 - (run (B0 + 1, 0) es).2 := by
+  have := taken_le_budget es B0; omega
+
+end Budget
+
+/-- **`window_path` after budgeted withdrawals (v8d).** The anchor (`p0`, `E0`, `s0`) stays where the budget was stored; the LP
+    withdrew `taken` since (any sequence the budget admits, `Budget.taken_le_budget`). `hbook` counts the withdrawn money back
+    (`E1 + taken`): withdrawals are the only flows the model adds. Then the hand-off is covered exactly as at the anchor. -/
+theorem window_after_withdraws (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev B0 : Nat) (s0 aL aS wL wS : Int)
+    (es : List Path.Ev) (ws : List Budget.Ev)
+    (hlock : stressReqN w l p0 σ im minMm fee + B0 ≤ E0)
+    (hb : Path.inBand p0 (upN p0 σ) (Path.lock s0 p0) es)
+    (hUa : (Path.run (Path.lock s0 p0) es).U ≤ aL)
+    (hDa : (Path.run (Path.lock s0 p0) es).D ≤ aS)
+    (hwL : s0 + aL ≤ wL) (hwS : aS - s0 ≤ wS) (hl : max (wL + aL) (wS + aS) ≤ l)
+    (hbook : 1000000 * (E0 : Int) ≤
+      1000000 * (E1 + (Budget.run (B0 + 1, 0) ws).2 + feesPrev) + (Path.run (Path.lock s0 p0) es).loss)
+    (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
+    (hp : p1 ≤ pSigN p0 σ) (hpost : post ≤ w) :
+    handReqN post q oi raw p1 im minMm fee ≤ E1 := by
+  have ht := Budget.taken_le_budget ws B0
+  generalize Budget.run (B0 + 1, 0) ws = r at *
+  have hl0 : stressReqN w l p0 σ im minMm fee ≤ E0 - r.2 := by omega
+  refine window_path w l post q p0 p1 σ im minMm fee oi raw (E0 - r.2) E1 feesPrev s0 aL aS wL wS es hl0 hb hUa hDa hwL hwS hl
+    ?_ hfees hp hpost
+  have hsub : ((E0 - r.2 : Nat) : Int) = (E0 : Int) - (r.2 : Int) := by omega
+  rw [hsub]; push_cast at hbook ⊢; omega
+
+/-- Non-vacuity (kernel-evaluated): the council r6 walk (RW: withdraw to the bound at mark 100, then at 84 / 70.56 / 59.27 /
+    49.79 / 41.82, the amounts the v8c lock admitted there) under a budget of 483.599990 USDC, the headroom at the first anchor.
+    The first withdrawal lands and spends the budget; the five later ones are refused: 483,599,990 atoms in total, not 1,369,332,310. -/
+theorem walk_instance :
+    Budget.run (483599991, 0) [.wd 483599990, .wd 243584000, .wd 204610560, .wd 171878960, .wd 144323520, .wd 121335280] =
+      (1, 483599990) := by decide
+
 end Companions.RiskController.CapitalV8

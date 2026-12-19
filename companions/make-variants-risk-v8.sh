@@ -34,6 +34,19 @@
 #       Rc8dNoMid      = marketId not compared                                                  -> RR2 / RF.marketid
 #       Rc8dBindNoDex  = checkBoundMkt without the dex binding                                  -> RF.dex-crank-refused
 #       Rc8dNoHeld     = closed branch ignores rxHeld                                           -> RC3
+#  v8d (PROD-030, the LpWithdraw anchor budget; rows of e2e/v8/rc-ratchet-e2e.ts, docs/risk-spec-2.11.md "The anchor"):
+#       Rc8dRNoBudget   = LpWithdraw without the budget (v8c behaviour)                         -> PRW2.*, PRW2t, PRW3, PRKD2, PRKM2, PWT1, PDO2, PUP2, PRO1, PSD1
+#       Rc8dRNoMinE     = a lock check overwrites the code (anchorNext_le_code dropped)         -> PDO2 (Rc8dRNoMin: proof-killed, anchorNext_le_code)
+#       Rc8dRNoSpendE   = an admitted withdrawal does not spend the code (wdNext_spend weakened) -> PRW2.0 (Rc8dRNoSpend: proof-killed, wdNext_spend)
+#       Rc8dRNoCap      = no 48-bit cap on the stored code                                      -> proof-killed (capCode_le)
+#       Rc8dRNoClear    = records at zero keep the code                                         -> PRKM4a
+#       Rc8dRNoFinal    = the budget also applies on a RESOLVED / TOMBSTONED market             -> PRV1
+#       Rc8dRUpgFree    = a cfg with no code (v8c, upgraded in place) stays unbounded           -> PUP1 / PUP2
+#       Rc8dRUpgRefuse  = a cfg with no code refuses every LpWithdraw under open records        -> PUP1
+#       Rc8dRNoWritable = no explicit writable check (the runtime then refuses the write)       -> PRO1
+#       Rc8dRDialsNoTouch = a σ raise does not lower the code                                   -> PSD1
+#       Rc8dRFillNoTouch  = fills store no code (the first withdrawal anchors at its own check) -> PWT1
+#       Rc8dRPadNoMask  = σ read with the code bits                                             -> PRW1 and every later lock check
 # Usage: ./make-variants-risk-v8.sh [names...]   GEN_ONLY=1: write the .lean variants only. ELFs: build/risk_<v>.so (direct lean-svm build,
 # no --certify: test-only), log logs/elf-risk-v8-variants.log
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
@@ -46,8 +59,8 @@ def variant(name, pairs):
         assert s.count(old)>=1, (name, old[:70]); s=s.replace(old,new,1)
     open(f'Companions/Variants/{name}.lean','w').write(s)
 variant('Rc8NoRxGate', [("  SolanaM.require (← rxCovers mData rxLData mid true) RErr.rxIm\n  SolanaM.require (← rxCovers mData rxSData mid false) RErr.rxIm\n","  -- (mutant: no receivers' gate)\n")])
-variant('Rc8NoLpLock', [("  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock\n","  -- (mutant: no LP lock on fills)\n")])
-variant('Rc8NoLpwLock', [("    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock\n","    -- (mutant: no LP lock on LpWithdraw)\n")])
+variant('Rc8NoLpLock', [("  SolanaM.require (hc != 0) RErr.lpLock\n  -- v8d (PROD-030): the anchor code takes","  -- (mutant: no LP lock on fills)\n  -- v8d (PROD-030): the anchor code takes")])
+variant('Rc8NoLpwLock', [("    SolanaM.require (hc != 0) RErr.oiLock\n","    -- (mutant: no LP lock on LpWithdraw)\n")])
 variant('Rc8NoRxWdGate', [("    SolanaM.require (← rxWdOk mData (AccountView.dataPtr rxL) mid (← loadU64 cData CfgOff.rxHeldL) true) RErr.rxIm\n","    -- (mutant: no RX_L gate on withdraw)\n")])
 variant('Rc8SplitAnyCase', [("  SolanaM.require (exitCase lpOpp q c == 5) RErr.splitFirst\n","  -- (mutant: Split in any case)\n")])
 variant('Rc8SplitUnc', [("  SolanaM.require (burn != 0 && rM != 0 && rL == hL && burn <= rM) RErr.recMismatch","  SolanaM.require (burn != 0) RErr.recMismatch -- (mutant: uncovered Split)")])
@@ -55,8 +68,8 @@ variant('Rc8DrainCase5', [("  let qty ← if ec == 0 || ec == 3 then pure q","  
 variant('Rc8SplitNoRxGate', [("  SolanaM.require (← rxCovers mData (AccountView.dataPtr rxP) mid hL) RErr.rxIm\n","  -- (mutant: no post-Split receiver check)\n")])
 variant('Rc8NoRxSWdGate', [("    SolanaM.require (← rxWdOk mData (AccountView.dataPtr rxS) mid (← loadU64 cData CfgOff.rxHeldS) false) RErr.rxIm\n","    -- (mutant: no RX_S gate on withdraw)\n")])
 # v8b (lane lean-risk-v8b)
-variant('Rc8NoStress', [("  let req ← stressReq mData (if wL < wS then wS else wL) (if lL < lS then lS else lL) pad\n  return lpLockOk req req (← freshEquity mData lpData mid)",
-  "  return lpLockOk (← bookReq mData true wL pad) (← bookReq mData false wS pad) (← freshEquity mData lpData mid) -- (mutant: v8 pad lock)")])
+variant('Rc8NoStress', [("  let req ← stressReq mData (if wL < wS then wS else wL) (if lL < lS then lS else lL) pad\n",
+  "  let reqL ← bookReq mData true wL pad\n  let reqS ← bookReq mData false wS pad\n  let req := if reqL < reqS then reqS else reqL -- (mutant: v8 pad lock)\n")])
 variant('Rc8NoStressLoss', [("  return (if w == 0 then 0 else satAdd imf loss)","  return (if w == 0 then 0 else imf + 0 * loss) -- (mutant: no loss term)")])
 variant('Rc8LossW', [("(if lL < lS then lS else lL) pad","(if wL < wS then wS else wL) pad -- (mutant: v8b-1 loss on W)")])
 variant('Rc8NoHeld', [("  return satAdd req held <= (← freshEquity mData rxData mid)","  return req + 0 * held <= (← freshEquity mData rxData mid) -- (mutant: top-ups withdrawable)")])
@@ -70,8 +83,8 @@ variant('Rc8Flags4E', [("def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFE) 
   ("/-- v8 flags: only reduce-only (bit 0) is admitted. -/\ntheorem flags_admitted : flagsOk 0 = true ∧ flagsOk 1 = true ∧ flagsOk 2 = false ∧ flagsOk 4 = false ∧\n    flagsOk 5 = false := by decide","-- (mutant: flags_admitted dropped)")])
 # v8f (council r13 #1): the SetDials σ-raise lock check; rows of e2e/v8/risk-fund-e2e.ts section SD / SDC
 variant('Rc8DialsNoLock', [("    if oldPad < pad then\n      SolanaM.require (n >= 6) RErr.lpLock\n","    if false then -- (mutant: no lock check on a σ raise)\n      SolanaM.require (n >= 6) RErr.lpLock\n")])
-variant('Rc8DialsOldPad', [("    let oldPad ← loadU64 cData CfgOff.padBps\n    storeU64 cData CfgOff.padBps pad\n","    let oldPad ← loadU64 cData CfgOff.padBps\n"),
-  ("        rxLe rxSe) RErr.lpLock\n  log64 EVT_DIALS","        rxLe rxSe) RErr.lpLock\n    storeU64 cData CfgOff.padBps pad -- (mutant: the raise is checked at the OLD σ)\n  log64 EVT_DIALS")])
+variant('Rc8DialsOldPad', [("    storeU64 cData CfgOff.padBps (packWord (oldW >>> 16) pad)\n",""),
+  ("      anchorTouch cData hc\n  log64 EVT_DIALS","      anchorTouch cData hc\n    storeU64 cData CfgOff.padBps (packWord ((← loadU64 cData CfgOff.padBps) >>> 16) pad) -- (mutant: the raise is checked at the OLD σ)\n  log64 EVT_DIALS")])
 variant('Rc8DialsLe', [("    if oldPad < pad then\n","    if oldPad <= pad then -- (mutant: the same σ also needs the accounts)\n")])
 # v8d (LOW-1): the closed-market branch of LpWithdraw and the dex binding of checkBoundMkt; rows of e2e/v8/ltv-rcv8-close-e2e.ts
 variant('Rc8dNoClosed', [("  let closed ← boundMktClosed mkt cData\n","  let closed := false -- (mutant: no closed branch)\n")])
@@ -84,13 +97,32 @@ variant('Rc8dNoDex', [("  if !(← pubkeyEq (mData + Market.dexOff) (cData + Cfg
 variant('Rc8dNoMid', [("  return (← Market.get_marketId mData) != (← loadU64 cData CfgOff.marketId)\n","  return false -- (mutant: marketId not compared)\n")])
 variant('Rc8dBindNoDex', [("  requireKeyEq (AccountView.dataPtr mkt + Market.dexOff) (cData + CfgOff.dex) RErr.bindMismatch\n","  -- (mutant: checkBoundMkt without dex)\n")])
 variant('Rc8dNoHeld', [("  SolanaM.require (held <= (← lpEquity (AccountView.dataPtr pfl))) RErr.rxIm\n","  let _ := held -- (mutant: closed branch ignores rxHeld)\n")])
+# v8d (PROD-030): the LpWithdraw anchor budget; rows of e2e/v8/rc-ratchet-e2e.ts (docs/risk-spec-2.11.md "The anchor")
+ANC_THM_MIN=("/-- With records open and a code stored, a lock check never raises the code. -/\ntheorem anchorNext_le_code (opn code hc : UInt64) (hc0 : code ≠ 0) : anchorNext opn code hc ≤ code := by\n  unfold anchorNext; split\n  · exact UInt64.zero_le\n  · rename_i h0; simp only [beq_iff_eq, hc0, ↓reduceIte]; split\n    · rename_i h; exact UInt64.le_of_lt h\n    · exact UInt64.le_refl _\n","-- (mutant: anchorNext_le_code dropped)\n")
+ANC_MIN=("  if opn == 0 then 0 else if code == 0 then capCode hc else if capCode hc < code then capCode hc else code","  if opn == 0 then 0 else capCode hc + 0 * code -- (mutant: a lock check overwrites the code)")
+WD_THM=("/-- An admitted withdrawal under a stored code spends exactly its amount, without wrapping. -/\ntheorem wdNext_spend","/-- (mutant: wdNext_spend dropped) -/\ntheorem wdNext_spend_dropped")
+WD_SPEND=("def wdNext (code amount hc : UInt64) : UInt64 := if code == 0 then capCode hc else code - amount","def wdNext (code amount hc : UInt64) : UInt64 := if code == 0 then capCode hc else code + 0 * amount -- (mutant: no spend)")
+variant('Rc8dRNoBudget', [("    if (rcLraw ||| rcSraw) != 0 && st != STATUS_RESOLVED && st != STATUS_TOMBSTONED then\n","    if false && st == st then -- (mutant: no anchor budget on LpWithdraw)\n")])
+variant('Rc8dRNoMin', [ANC_MIN])
+variant('Rc8dRNoMinE', [ANC_MIN, ANC_THM_MIN])
+variant('Rc8dRNoSpend', [WD_SPEND])
+variant('Rc8dRNoSpendE', [WD_SPEND, ("    amount < code ∧ (wdNext code amount hc).toNat + amount.toNat = code.toNat := by\n  have hl : amount < code := by simpa [wdOk, hc0] using h\n  refine ⟨hl, ?_⟩\n  simp only [wdNext, beq_iff_eq, hc0, ↓reduceIte]\n  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt hl)]\n  have := UInt64.lt_iff_toNat_lt.mp hl; omega\n","    amount < code := by simpa [wdOk, hc0] using h -- (mutant: the spend half dropped)\n")])
+variant('Rc8dRNoCap', [("def capCode (hc : UInt64) : UInt64 := if hc > CODE_MAX then CODE_MAX else hc","def capCode (hc : UInt64) : UInt64 := hc -- (mutant: no 48-bit cap)")])
+variant('Rc8dRNoClear', [("  if (l2 ||| s2) == 0 then\n    storeU64 cData CfgOff.padBps ((← loadU64 cData CfgOff.padBps) &&& PAD_MASK)\n","  -- (mutant: records at zero keep the code)\n")])
+variant('Rc8dRNoFinal', [("    if (rcLraw ||| rcSraw) != 0 && st != STATUS_RESOLVED && st != STATUS_TOMBSTONED then\n","    if (rcLraw ||| rcSraw) != 0 && st == st then -- (mutant: no final-status exception)\n")])
+variant('Rc8dRUpgFree', [("def wdNext (code amount hc : UInt64) : UInt64 := if code == 0 then capCode hc else code - amount","def wdNext (code amount hc : UInt64) : UInt64 := if code == 0 then 0 * hc else code - amount -- (mutant: a cfg with no code stays unbounded)")])
+variant('Rc8dRUpgRefuse', [("def wdOk (code amount : UInt64) : Bool := code == 0 || amount < code","def wdOk (code amount : UInt64) : Bool := amount < code -- (mutant: a cfg with no code refuses)")])
+variant('Rc8dRNoWritable', [("      SolanaM.require (← AccountView.isWritable rcfg) RErr.oiLock\n","      -- (mutant: no writable check, the runtime refuses the write instead)\n")])
+variant('Rc8dRDialsNoTouch', [("      SolanaM.require (hc != 0) RErr.lpLock\n      anchorTouch cData hc\n","      SolanaM.require (hc != 0) RErr.lpLock\n      -- (mutant: a σ raise keeps the code)\n")])
+variant('Rc8dRFillNoTouch', [("  -- v8d (PROD-030): the anchor code takes this check's headroom (or keeps a smaller stored one)\n  anchorTouch cData hc\n","  -- (mutant: fills store no code)\n")])
+variant('Rc8dRPadNoMask', [("  let pad := (← loadU64 cData CfgOff.padBps) &&& PAD_MASK\n","  let pad ← loadU64 cData CfgOff.padBps -- (mutant: σ read with the code bits)\n")])
 variant('Rc8CaseNo5', [("  else if c + 2 <= q then 4\n  else 5","  else if c + 2 <= q then 4\n  else 3 -- (mutant: no case 5)")])
 variant('Rc8SplitJ', [("def splitJ (q c : UInt64) : UInt64 := if c >= 4 then q + 2 - c else q","def splitJ (q c : UInt64) : UInt64 := if c >= 4 then q + 1 - c else q -- (mutant)")])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0
 : > logs/elf-risk-v8-variants.log
 D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
-for v in ${@:-Rc8NoRxGate Rc8NoLpLock Rc8NoLpwLock Rc8NoRxWdGate Rc8SplitAnyCase Rc8SplitUnc Rc8DrainCase5 Rc8Flags4E Rc8NoRxSWdGate Rc8DrainNoLock Rc8SplitNoRxGate Rc8NoStress Rc8NoStressLoss Rc8LossW Rc8NoHeld Rc8NoTopUp Rc8NoDebt Rc8dNoClosed Rc8dKeyOnly Rc8dNoKey Rc8dNoOwner Rc8dNoSize Rc8dNoMagic Rc8dNoDex Rc8dNoMid Rc8dBindNoDex Rc8dNoHeld}; do
+for v in ${@:-Rc8NoRxGate Rc8NoLpLock Rc8NoLpwLock Rc8NoRxWdGate Rc8SplitAnyCase Rc8SplitUnc Rc8DrainCase5 Rc8Flags4E Rc8NoRxSWdGate Rc8DrainNoLock Rc8SplitNoRxGate Rc8NoStress Rc8NoStressLoss Rc8LossW Rc8NoHeld Rc8NoTopUp Rc8NoDebt Rc8dNoClosed Rc8dKeyOnly Rc8dNoKey Rc8dNoOwner Rc8dNoSize Rc8dNoMagic Rc8dNoDex Rc8dNoMid Rc8dBindNoDex Rc8dNoHeld Rc8dRNoBudget Rc8dRNoMinE Rc8dRNoSpendE Rc8dRNoClear Rc8dRNoFinal Rc8dRUpgFree Rc8dRUpgRefuse Rc8dRNoWritable Rc8dRDialsNoTouch Rc8dRFillNoTouch Rc8dRPadNoMask}; do
   n=risk_$(echo ${v#Rc} | tr A-Z a-z)
   { lake build Companions.Variants.$v 2>&1 | grep -E "error" || true; \
     LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/$n.so 2>&1 | tail -2; } >> logs/elf-risk-v8-variants.log

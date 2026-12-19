@@ -150,6 +150,8 @@ def PAD_MIN    : UInt64 := 2000
 def padOk (pad : UInt64) : Bool := PAD_MIN <= pad && pad <= PAD_MAX
 /-- v8b default stress σ = PAD_MIN (20%); InitRisk pad 0 = default. -/
 def PAD_DEFAULT : UInt64 := 2000
+/-- v8d (PROD-030): σ is bits 0-15 of the cfg word @496 (bits 16-63: the anchor code, `anchorNext`). -/
+def PAD_MASK : UInt64 := 0xFFFF
 /-- v8: the most a receiver absorbs per exit (route 3d hands 1 or 3 atoms, 3e at most 4: `ExitV8.route_rx_le4`). -/
 def RX_ATOMS : UInt64 := 4
 
@@ -223,7 +225,8 @@ namespace CfgOff
   def rcShort       : UInt64 := 448  -- v3: Σ short records, raw-basis units
   def lastTarget    : UInt64 := 456
   def rxLong        : UInt64 := 464  -- v8: RX_L, the long receiver (zero until op 12 InitReceiver side 1)
-  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000)
+  def padBps        : UInt64 := 496  -- v8b: the stress σ of the LP lock, bps of the mark (PAD_MIN 2000..PAD_MAX; default 2000), bits 0-15;
+                                     -- v8d (PROD-030): bits 16-63 = the LP-withdrawal anchor code (`anchorNext`, `wdNext`; 0 on a v8c cfg)
   def rxShort       : UInt64 := 504  -- v8: RX_S, the short receiver (zero until op 12 InitReceiver side 2)
   def rxHeldL       : UInt64 := 536  -- v8b: Σ holder top-ups into RX_L (Split, r10c #3/#4); LpWithdraw keeps them in RX_L
   def rxHeldS       : UInt64 := 544  -- v8b: the same for RX_S
@@ -1555,6 +1558,9 @@ def initRecData (rData : Ptr) (cfgKey pflKey : Ptr) (bump : UInt64) : SolanaM Un
   let s2 := satAdd s1 (if nL then 0 else nM)
   storeU64 cData CfgOff.rcLong l2
   storeU64 cData CfgOff.rcShort s2
+  -- v8d (PROD-030): records at zero clear the LP-withdrawal anchor code (bits 16-63 of the word @496; `anchorNext`)
+  if (l2 ||| s2) == 0 then
+    storeU64 cData CfgOff.padBps ((← loadU64 cData CfgOff.padBps) &&& PAD_MASK)
 
 /-- v7 per-book rule, the decision `bookCovers` returns: the book's requirement (Core's IM with the ADL dust margin and the
     minMm floor, plus Core's buyer fee, plus the stress pad, all on `w`) is within its IM equity `c`. -/
@@ -1629,10 +1635,11 @@ def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
 /-- v8b LP lock (one LP): `stressReq` on W = max(wL, wS) and L* = max(wL + aL, wS + aS), at σ = the cfg's `padBps`, is ≤ the
     LP's SETTLED equity (`freshEquity`). Here `wL = s + aL`, `wS = aS − s` (each floored at 0), `aL = rcL + rxL`, `aS = rcS + rxS`,
     `s` the signed LP leg and the records converted at the live `(oi, raw)`. Which calls run it, and what a landed call
-    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. -/
-@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
-    SolanaM Bool := do
-  let pad ← loadU64 cData CfgOff.padBps
+    anchors and buys: docs/risk-spec-2.11.md ("The anchor", "The risk window") only. v8d (PROD-030): returns the headroom code
+    `eq − req + 1` (saturating) when the lock holds, 0 when it fails; `lpCovers` is `lpHead ≠ 0`. -/
+@[noinline] def lpHead (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+    SolanaM UInt64 := do
+  let pad := (← loadU64 cData CfgOff.padBps) &&& PAD_MASK
   let rcL ← sideEff mData true rcLraw
   let rcS ← sideEff mData false rcSraw
   let aL := satAdd rcL rxLe
@@ -1645,7 +1652,76 @@ def lpLockOk (reqL reqS eq : UInt64) : Bool := reqL <= eq && reqS <= eq
   let lL := satAdd wL aL
   let lS := satAdd wS aS
   let req ← stressReq mData (if wL < wS then wS else wL) (if lL < lS then lS else lL) pad
-  return lpLockOk req req (← freshEquity mData lpData mid)
+  let eq ← freshEquity mData lpData mid
+  return (if lpLockOk req req eq then satAdd (eq - req) 1 else 0)
+
+/-- v8b LP lock decision (`lpHead` holds). -/
+@[noinline] def lpCovers (cData mData lpData : Ptr) (mid : UInt64) (lpLong : Bool) (m rcLraw rcSraw rxLe rxSe : UInt64) :
+    SolanaM Bool := do
+  return (← lpHead cData mData lpData mid lpLong m rcLraw rcSraw rxLe rxSe) != 0
+
+/-! ### v8d (PROD-030): the LP-withdrawal anchor code
+  The cfg word @496 holds σ in bits 0-15 (`padBps` ≤ PAD_MAX < 2^16) and the anchor code `a` in bits 16-63 (0 on every v8c cfg).
+  `a = 0`: no anchor stored; `a ≥ 1`: while holder records are open (`rcLong ||| rcShort ≠ 0`) and the market is not RESOLVED /
+  TOMBSTONED, LpWithdraw from the LP may take at most `a − 1` atoms in total, and each one lowers `a` by its amount. A landed lock
+  check that is not an LpWithdraw (an open / uncovered fill, a σ raise) sets `a` to its headroom code if none is stored, else to the
+  smaller of the two; any update that leaves the records at zero clears it. What this buys: docs/risk-spec-2.11.md "The anchor". -/
+/-- The largest anchor code (48 bits): a budget above 2^48 − 2 atoms is stored as 2^48 − 2 (the cap can only refuse). -/
+def CODE_MAX : UInt64 := 0xFFFFFFFFFFFF
+def capCode (hc : UInt64) : UInt64 := if hc > CODE_MAX then CODE_MAX else hc
+/-- The word @496 with anchor code `code` (≤ CODE_MAX) and σ `pad`. -/
+def packWord (code pad : UInt64) : UInt64 := (code <<< 16) ||| (pad &&& PAD_MASK)
+/-- The anchor code after a landed lock check that is not an LpWithdraw: `opn` = `rcLong ||| rcShort` after it, `code` the stored
+    code, `hc ≥ 1` its headroom code (`lpHead`). -/
+def anchorNext (opn code hc : UInt64) : UInt64 :=
+  if opn == 0 then 0 else if code == 0 then capCode hc else if capCode hc < code then capCode hc else code
+/-- LpWithdraw of `amount` from the LP under open records on a live market: admitted iff no code is stored (a v8c cfg: the
+    withdrawal anchors at this check, `wdNext`) or `amount ≤ code − 1`. -/
+def wdOk (code amount : UInt64) : Bool := code == 0 || amount < code
+/-- The code after an admitted LpWithdraw: `hc` is the headroom code AFTER the withdrawal. -/
+def wdNext (code amount hc : UInt64) : UInt64 := if code == 0 then capCode hc else code - amount
+
+theorem capCode_le (hc : UInt64) : capCode hc ≤ hc ∧ capCode hc ≤ CODE_MAX := by
+  unfold capCode; split
+  · rename_i h; exact ⟨UInt64.le_of_lt h, UInt64.le_refl _⟩
+  · rename_i h; exact ⟨UInt64.le_refl _, UInt64.not_lt.mp h⟩
+
+/-- With records open and a code stored, a lock check never raises the code. -/
+theorem anchorNext_le_code (opn code hc : UInt64) (hc0 : code ≠ 0) : anchorNext opn code hc ≤ code := by
+  unfold anchorNext; split
+  · exact UInt64.zero_le
+  · rename_i h0; simp only [beq_iff_eq, hc0, ↓reduceIte]; split
+    · rename_i h; exact UInt64.le_of_lt h
+    · exact UInt64.le_refl _
+
+/-- ... and never stores more than its own headroom code. -/
+theorem anchorNext_le_hc (opn code hc : UInt64) : anchorNext opn code hc ≤ hc := by
+  have hcap := (capCode_le hc).1
+  unfold anchorNext; split
+  · exact UInt64.zero_le
+  · split
+    · exact hcap
+    · split
+      · exact hcap
+      · rename_i h; exact UInt64.le_trans (UInt64.not_lt.mp h) hcap
+
+/-- Records at zero clear the code. -/
+theorem anchorNext_flat (code hc : UInt64) : anchorNext 0 code hc = 0 := by simp [anchorNext]
+
+/-- An admitted withdrawal under a stored code spends exactly its amount, without wrapping. -/
+theorem wdNext_spend (code amount hc : UInt64) (hc0 : code ≠ 0) (h : wdOk code amount = true) :
+    amount < code ∧ (wdNext code amount hc).toNat + amount.toNat = code.toNat := by
+  have hl : amount < code := by simpa [wdOk, hc0] using h
+  refine ⟨hl, ?_⟩
+  simp only [wdNext, beq_iff_eq, hc0, ↓reduceIte]
+  rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_of_lt hl)]
+  have := UInt64.lt_iff_toNat_lt.mp hl; omega
+
+/-- v8d: the anchor update after a landed lock check that is not an LpWithdraw (`anchorNext` on the word @496). -/
+@[noinline] def anchorTouch (cData : Ptr) (hc : UInt64) : SolanaM Unit := do
+  let opn := (← loadU64 cData CfgOff.rcLong) ||| (← loadU64 cData CfgOff.rcShort)
+  let w ← loadU64 cData CfgOff.padBps
+  storeU64 cData CfgOff.padBps (packWord (anchorNext opn (w >>> 16) hc) w)
 
 /-- v8 receiver gate (1037): a receiver's settled equity covers Core's buyer requirement (IM with the ADL dust margin and the
     minMm floor, plus the fee) on its leg plus `RX_ATOMS`, the most one exit hands it (`ExitV8.route_rx_le4`). -/
@@ -1851,7 +1927,10 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
   let wa ← wLive mData laL laM rcL' rcS' rxLe rxSe
   SolanaM.require (wGateOk wb wa n0 active (unc > 0)) RErr.lpCapacity
   -- v8: the LP can still take every covered exit on both sides with the stress pad (never on a pure covered exit)
-  SolanaM.require (← lpCovers cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock
+  let hc ← lpHead cData mData lpData mid laL laM rcL' rcS' rxLe rxSe
+  SolanaM.require (hc != 0) RErr.lpLock
+  -- v8d (PROD-030): the anchor code takes this check's headroom (or keeps a smaller stored one)
+  anchorTouch cData hc
   -- v8: each receiver can still take one more split (≤ RX_ATOMS), so every covered exit keeps its route (DESIGN §3 3d/3e)
   -- (mutant: no receivers' gate)
   log64 EVT_FILL wa n0 rcL' rcS'
@@ -2381,8 +2460,9 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
   if ix.len >= 88 then
     let pad ← loadU64 ix.ptr 80
     SolanaM.require (padOk pad) RErr.badParams
-    let oldPad ← loadU64 cData CfgOff.padBps
-    storeU64 cData CfgOff.padBps pad
+    let oldW ← loadU64 cData CfgOff.padBps
+    let oldPad := oldW &&& PAD_MASK
+    storeU64 cData CfgOff.padBps (packWord (oldW >>> 16) pad)
     -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
     -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
     if oldPad < pad then
@@ -2399,9 +2479,10 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
       let lM ← legPosMag lpData mData mid
       let rxLe ← rxSideEff mData (AccountView.dataPtr rxL) (AccountView.dataPtr rxS) mid true
       let rxSe ← rxSideEff mData (AccountView.dataPtr rxL) (AccountView.dataPtr rxS) mid false
-      SolanaM.require (← lpCovers cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort)
-        rxLe rxSe) RErr.lpLock
-  log64 EVT_DIALS lam kink util (← loadU64 cData CfgOff.padBps)
+      let hc ← lpHead cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort) rxLe rxSe
+      SolanaM.require (hc != 0) RErr.lpLock
+      anchorTouch cData hc
+  log64 EVT_DIALS lam kink util ((← loadU64 cData CfgOff.padBps) &&& PAD_MASK)
 
 /-- v8d (LOW-1): LpWithdraw on a CLOSED bound market (`boundMktClosed`). Reads no market: Core Op 7 from `pfl` with no trailing
     account (`cpiWithdrawFlat`; Core refuses unless every leg is flat), then for a receiver (src 1 / 2) its holder top-ups stay:
@@ -2487,7 +2568,16 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
     let nc ← nCap c (← loadU64 cData CfgOff.lambdaBps) (← Market.get_markPrice mData)
     SolanaM.require (w <= nc) RErr.oiLock
     -- v8: nor below what the LP needs to take every covered exit on both sides (`lpCovers`)
-    SolanaM.require (← lpCovers cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock
+    let hc ← lpHead cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe
+    SolanaM.require (hc != 0) RErr.oiLock
+    -- v8d (PROD-030): under open holder records on a market that is not RESOLVED / TOMBSTONED, the withdrawal is also bounded by
+    -- the stored anchor code and spends it (`wdOk`, `wdNext`); the cfg must be writable to record that (else 1029)
+    let st ← Market.get_status mData
+    if (rcLraw ||| rcSraw) != 0 && st != STATUS_RESOLVED && st != STATUS_TOMBSTONED then
+      SolanaM.require (← AccountView.isWritable rcfg) RErr.oiLock
+      let pw ← loadU64 cData CfgOff.padBps
+      SolanaM.require (wdOk (pw >>> 16) amount) RErr.oiLock
+      storeU64 cData CfgOff.padBps (packWord (wdNext (pw >>> 16) amount hc) pw)
     log64 EVT_LPWD amount c nc w
 
 /-- Op 6 `SyncRec` (permissionless): clamp a record to its portfolio's live RAW leg on the cfg's market
