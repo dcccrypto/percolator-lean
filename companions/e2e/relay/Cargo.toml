@@ -6,6 +6,7 @@ publish = false
 # TEST-ONLY program (lane lean-custody-fix4): the "seller wrapper" of council lean-custody-r4 finding 1. It forwards a list of CPIs,
 # passing each account's signer/writable flags through, so one top-level instruction can run custody Op 7 and then a custody
 # Withdraw with the buyer's signature. Local simnet only; never deployed elsewhere.
+# Build with ./build.sh (sBPF v3): the live feature set refuses v0-v2 deploys.
 
 [lib]
 crate-type = ["cdylib", "lib"]
