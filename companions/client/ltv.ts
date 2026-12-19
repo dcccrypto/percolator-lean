@@ -242,8 +242,9 @@ export const staleExitAllowed = (stale: boolean, v: bigint, im: bigint, c: bigin
 /**
  * Would the LTV refuse a creator withdrawal (WithdrawJunior, ExecRedeem) with 1128 right now? Reads rcfg `rcLong` @440 / `rcShort` @448 and the
  * Core market status byte @4: locked when either record sum is nonzero and the market is not RESOLVED / TOMBSTONED (WINDDOWN is not final).
- * Mirrors `requireRcRecordsClosed`: throws when the rcfg is shorter than RC_HDR_MIN (456 B) or its version byte @7 is not RC_VERSION (the
- * program refuses those with invalid account data / 1129). Pure; the chain decides.
+ * Mirrors `requireRcRecordsClosed` for a LIVE bound market only: throws when the rcfg is shorter than RC_HDR_MIN (456 B) or its version byte @7 is
+ * not RC_VERSION (the program refuses those with invalid account data / 1129). Not modelled: a CLOSED bound market (deleted, re-created or another
+ * account at the key), which the program reads as RESOLVED (docs/ltv-spec.md section 1, "Closed market"); this helper throws on an account with no status byte. Pure; the chain decides.
  */
 export function rcLockOpen(rcfgBytes: Uint8Array, mktBytes: Uint8Array): boolean {
   const rc = Buffer.from(rcfgBytes), mk = Buffer.from(mktBytes);

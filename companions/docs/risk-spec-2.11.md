@@ -264,6 +264,37 @@ The RC books the deposit in `rxHeld[side]` (cfg v6, 552 B, @536/@544) and logs e
 - Residual: `rxHeld` only grows. Any later receiver loss is borne by that held amount before lpAuth's own capital in the receiver,
   so lpAuth's receiver withdrawals are over-locked. This is LP-side liveness only.
 
+**Closed market (v8d).** (beta-accept LOW-1; not the text-only lane lean-risk-v8d below.) Core a653dcf CloseAccount
+(SimpleOps.lean:314-350) lets ANY signer tombstone a RESOLVED market whose insurance, insFronted, buffer, realizedPool,
+rewardAccrued, totalPosPnl, OI, raw basis and active legs are 0: the data is zeroed, the magic becomes MAGIC_CLOSED, the lamports
+go to the signer, and the account is deleted at the end of the transaction. On v8c (54f02ed6) LpWithdraw then failed
+`checkBoundMkt`, so the LP's and the receivers' capital could not leave (rows RC2, RS1 RED).
+- The rule (`boundMktClosed`; pure model `mktClosedB`). LpWithdraw (op 5, src 0 / 1 / 2) is CLOSED when the account passed as
+  `mkt` is at the cfg's market key and is not the bound market: owner != cfg.percProg, or dataLen != Market.size, or magic !=
+  MAGIC_MARKET, or market.dex != cfg.dex, or market.marketId != cfg.marketId. Market data is read only after owner and size.
+- CLOSED branch (`lpWithdrawClosed`): no market check, no `W <= N`, no `lpCovers` / `rxWdOk`. Core Op 7 WithdrawCollateral from the
+  source with NO trailing account (`cpiWithdrawFlat`); for a receiver, `rxHeld` of its side <= capital + totalLockedMm afterwards
+  (1037: holder top-ups stay); event 169 `[amount, src, 0, 0]`. Every other case (a live bound market, or any account at another
+  key) runs the v8c path unchanged, so a substitute is refused by `checkBoundMkt` (1020 / 1021).
+- Why it cannot fire on a live market (code reading of Core a653dcf; ASSUMED for any other Core build): a market's magic, marketId
+  and dex are written only by CreateMarket, on a fresh account; the magic is rewritten only by CloseAccount (RESOLVED and drained);
+  no Core op reassigns or resizes a market; marketId is the dex's `nextMarketId`, which only increases, and Core has no op that
+  closes or re-creates a dex. InitRisk checked the market's owner, size, magic and dex and copied its key and marketId. So while the
+  bound market exists all five facts hold. PROVEN of the model only: `mktClosed_never_bound`, `mktClosed_only_if`,
+  `mktClosed_needs_key` (RiskController.lean).
+- Core is the backstop: Op 7 with no trailing account refuses every active non-flat leg (`stalePortfolioLeg`, VaultOps.lean:79-89,
+  Kernels.lean:370-403) and still checks capital + totalLockedMm >= totalIm. ResolveMarket needs every leg flat
+  (SimpleOps.lean:294-297), so a closed market leaves none.
+- A market re-created at the same key (whoever holds the key can CreateMarket after the deletion) has a new marketId: CLOSED
+  (row RR2). Close and withdraw in one transaction: the tombstone fails the magic: CLOSED (RS1, RS2).
+- `checkBoundMkt` binds dex too (v8d), for every op that calls it: a market of another dex at the bound key is refused 1021
+  (row RF.dex-crank-refused).
+- Holders are not stranded by a close: a holder's Core portfolio is the holder's own (Split / exits sign with `holderOwner`), and
+  Core Op 7 of a flat portfolio needs no market (VaultOps.lean:59-90). Records (op 7) hold rent only and have no close op, before
+  or after a close (pre-existing). Holder top-ups (`rxHeld`) stay in the receiver as before ("Receiver top-up", Residual; row RC3).
+- Rows: e2e/v8/ltv-rcv8-close-e2e.ts RLC (live control), RSUB (substitute), RC, RS, RR, RF (RF is a `surfnet_setAccount` CHEAT).
+  Mutants Rc8d* (make-variants-risk-v8.sh), each killed by a named row: ci/ltv-evidence.txt (v8d block).
+
 **Per-case landing conditions (q = holder close cap, c = the LP's opposite cap; holder solvent; oracle fresh, ACTIVE).**
 | case | steps | lands iff (no other party's signature or capital) |
 |---|---|---|
@@ -297,6 +328,8 @@ returns `.ok r`, then r equals (or for the lock is ≥) the Nat model.
 - v8f (council r13): the first ELF change since v8b. A SetDials σ raise is a lock check (1035); `CapitalV8.lock_lowered` covers
   a lowering. Rows SD / SDC are RED on 9caf1d01 and GREEN on dddc00ba, and three guard mutants are killed by named rows. The window
   text is synced across companions/ (lane v8f logs/grep-window.txt). lane lean-risk-v8f RESULT.md.
+- v8d LOW-1 (beta-accept, "Closed market (v8d)"): ELF 02e3b533ce0362267a5a3b17487de7610007914f5ac320e983ecf2b08f4cd368 (101,104 B, CERTIFIED),
+  pinned in ci/risk-elf-hashes.txt and e2e/risk-elf.sha256; RED 54f02ed6 (v8c, section 2.12). Runs: ci/ltv-evidence.txt (v8d block).
 - v8g (council r14; lane lean-risk-v8g): text only, ELF dddc00ba unchanged. This file is the SINGLE SOURCE for the risk window and
   the anchor (see "Single source" below); the hbook row now says the runtime does not ensure `hlock` at the lowered E0.
 

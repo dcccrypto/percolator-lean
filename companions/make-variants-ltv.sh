@@ -67,6 +67,10 @@
 #  LtvNoRcVerInit   = InitVault does not check the RC version byte                                -> RL1.* (RED)
 #  LtvNoRcVerWd     = withdrawals do not check the RC version byte                                -> RL8 (RED)
 #  LtvOldHdrMin     = RC cfg length check back at 200 B                                           -> RL2 / RL2b (RED)
+# v7 LOW-1 (joint with RC v8d), run with TEST=v8/ltv-rcv8-close-e2e.ts on the v8d RC: the lock reads a closed bound market as RESOLVED
+#  LtvNoClosed      = the v7 r7 lock (owner / size required: a closed market refuses)             -> RX5b / RS2 / RF.owner / RF.size (RED)
+#  LtvClosedAlways  = every market read as closed (lock never applies)                           -> RF0 (RED)
+#  LtvCloseNoOwner / LtvCloseNoSize / LtvCloseNoMagic / LtvCloseNoDex / LtvCloseNoMid = one identity fact dropped -> RF.owner / .size / .magic / .dex / .marketid (RED)
 # Usage: ./make-variants-ltv.sh   (builds build/ltv_<variant>.so, logs/elf-ltv-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 mkdir -p Companions/Variants build logs
@@ -156,10 +160,19 @@ variant('LtvNoRcVerInit', [(VI,"  SolanaM.require ((← loadU32 rData 0) == MAGI
 VW="  let rData := AccountView.dataPtr rcfg\n  SolanaM.require ((← loadU8 rData RC_VERSION_OFF) == RC_VERSION) LErr.rcVersion\n  let l ←"
 variant('LtvNoRcVerWd', [(VW,"  let rData := AccountView.dataPtr rcfg\n  let l ←")])
 variant('LtvOldHdrMin', [("(← AccountView.dataLen rcfg) >= RC_HDR_MIN)","(← AccountView.dataLen rcfg) >= 200)")])
+# ---- v7 LOW-1 (joint with RC v8d)
+BS="  let st ← boundMktStatus percProg mkt rData\n"
+variant('LtvNoClosed', [(BS,"  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner\n  SolanaM.require ((← AccountView.dataLen mkt) == Market.size) Err.invalidAccountData\n  let st ← loadU8 (AccountView.dataPtr mkt) Market.statusOff -- (mutant: v7 r7 lock)\n")])
+variant('LtvClosedAlways', [(BS,"  let st := lockStatus false 0 -- (mutant: every market read as closed)\n")])
+variant('LtvCloseNoOwner', [("  if !(← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) then return lockStatus false 0\n","  -- (mutant: owner not checked)\n")])
+variant('LtvCloseNoSize', [("  if (← AccountView.dataLen mkt) != Market.size then return lockStatus false 0\n","  -- (mutant: size not checked)\n")])
+variant('LtvCloseNoMagic', [("  if (← loadU32 mData 0) != MAGIC_MARKET then return lockStatus false 0\n","  -- (mutant: magic not checked)\n")])
+variant('LtvCloseNoDex', [("  if !(← pubkeyEq (mData + Market.dexOff) (rData + RC_DEX_OFF)) then return lockStatus false 0\n","  -- (mutant: dex not checked)\n")])
+variant('LtvCloseNoMid', [("  if (← Market.get_marketId mData) != (← loadU64 rData RC_MARKETID_OFF) then return lockStatus false 0\n","  -- (mutant: marketId not compared)\n")])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0   # GEN_ONLY=1: write Companions/Variants/Ltv*.lean only (no ELF builds)
 if [ -z "${ONLY:-}" ]; then : > logs/elf-ltv-variants.log; fi
-for v in ${ONLY:-LtvSeniorFirst LtvNoCover LtvNoJrFloor LtvNoCooldown LtvNoFresh LtvNoOutside LtvNoOwner LtvNoImpaired LtvNoMinJunior LtvNoWorseOf LtvNoLpAuthPin LtvNoRootPin LtvNoUpgradeAuth LtvNoRelayPin LtvNoPostOracle LtvNoOracleAge LtvDeadFloor LtvNoImCushion LtvNoSrcOwner LtvNoGuardian LtvNoSrcAge LtvNoSrcConf LtvNoDialAuth LtvNoExitLane LtvCfgNoLane LtvOutsideAnyRc LtvJrExitLane LtvNoStaleGate LtvStaleAlwaysHold LtvDepNoLane LtvJrAlwaysRecords LtvNoStatusStale LtvNoAgeStale LtvRcfgExact LtvNoHdrMin LtvNoFwd LtvNoExtraCap LtvJrNoExtraCap LtvRootLaneAny LtvRootShortData LtvNoSlot2 LtvNoRcLock LtvLockJrOnly LtvLockSrOnly LtvLockNoFinal LtvLockWinddownOk LtvLockLongOnly LtvLockShortOnly LtvNoRcVerInit LtvNoRcVerWd LtvOldHdrMin}; do
+for v in ${ONLY:-LtvSeniorFirst LtvNoCover LtvNoJrFloor LtvNoCooldown LtvNoFresh LtvNoOutside LtvNoOwner LtvNoImpaired LtvNoMinJunior LtvNoWorseOf LtvNoLpAuthPin LtvNoRootPin LtvNoUpgradeAuth LtvNoRelayPin LtvNoPostOracle LtvNoOracleAge LtvDeadFloor LtvNoImCushion LtvNoSrcOwner LtvNoGuardian LtvNoSrcAge LtvNoSrcConf LtvNoDialAuth LtvNoExitLane LtvCfgNoLane LtvOutsideAnyRc LtvJrExitLane LtvNoStaleGate LtvStaleAlwaysHold LtvDepNoLane LtvJrAlwaysRecords LtvNoStatusStale LtvNoAgeStale LtvRcfgExact LtvNoHdrMin LtvNoFwd LtvNoExtraCap LtvJrNoExtraCap LtvRootLaneAny LtvRootShortData LtvNoSlot2 LtvNoRcLock LtvLockJrOnly LtvLockSrOnly LtvLockNoFinal LtvLockWinddownOk LtvLockLongOnly LtvLockShortOnly LtvNoRcVerInit LtvNoRcVerWd LtvOldHdrMin LtvNoClosed LtvClosedAlways LtvCloseNoOwner LtvCloseNoSize LtvCloseNoMagic LtvCloseNoDex LtvCloseNoMid}; do
   n=ltv_$(echo ${v#Ltv} | tr A-Z a-z)
   ./build-ltv.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-ltv-variants.log
 done

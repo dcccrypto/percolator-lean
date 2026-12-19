@@ -138,6 +138,9 @@ def RC_VERSION_OFF : UInt64 := 7
 /-- v7: RC cfg `rcLong` @440 / `rcShort` @448: the sums of the open holder records (raw-basis units, RC `CfgOff.rcLong` / `rcShort`). -/
 def RC_LONG_OFF  : UInt64 := 440
 def RC_SHORT_OFF : UInt64 := 448
+/-- v7 (LOW-1, joint with RC v8d): the RC cfg's dex @40 and marketId @232 (RC `CfgOff`), read to tell a live bound market from a closed one. -/
+def RC_DEX_OFF : UInt64 := 40
+def RC_MARKETID_OFF : UInt64 := 232
 /-- v5 (RC-LTV-1): LpWithdraw gate byte (data[2]): 0 = the RC's records gate, 1 = the exit lane (Core's own withdraw rule only). -/
 def GATE_RECORDS   : UInt8 := 0
 def GATE_EXIT_LANE : UInt8 := 1
@@ -1366,20 +1369,45 @@ theorem rcLockOk_allows_final_tombstoned (l s : UInt64) : rcLockOk l s STATUS_TO
 theorem rcLockOk_refuses_winddown (l : UInt64) (h : l ≠ 0) : rcLockOk l 0 STATUS_WINDDOWN = false :=
   rcLockOk_refuses l 0 _ (Or.inl h) (by decide) (by decide)
 
+/-- v7 (LOW-1, joint with RC v8d) pure model: the status the lock reads. A CLOSED bound market (`live = false`) is read as RESOLVED:
+    final, so the lock is released; a live one is read as it is. -/
+@[inline] def lockStatus (live : Bool) (st : UInt8) : UInt8 := if live then st else STATUS_RESOLVED
+
+theorem lock_closed_released (l s : UInt64) (st : UInt8) : rcLockOk l s (lockStatus false st) = true := by
+  simp [lockStatus, rcLockOk]
+theorem lock_live_unchanged (l s : UInt64) (st : UInt8) : rcLockOk l s (lockStatus true st) = rcLockOk l s st := by
+  simp [lockStatus]
+theorem lock_live_refuses (l s : UInt64) (st : UInt8) (h : l ≠ 0 ∨ s ≠ 0) (h2 : st ≠ STATUS_RESOLVED) (h3 : st ≠ STATUS_TOMBSTONED) :
+    rcLockOk l s (lockStatus true st) = false := by
+  rw [lock_live_unchanged]; exact rcLockOk_refuses l s st h h2 h3
+
+/-- v7 (LOW-1, joint with RC v8d): the status the lock reads (`lockStatus live st`). The account at the bound market key (`checkOut`
+    binds the key) is LIVE when it is still the market the RC cfg bound: owned by Core (`percProg`, bound by `checkOut`), Market.size
+    bytes, MAGIC_MARKET, market.dex == the RC cfg's dex and market.marketId == the RC cfg's marketId; then its status byte is
+    returned. Otherwise the market is CLOSED (deleted by Core CloseAccount, a tombstone in the same transaction, or a different
+    market re-created at the key) and RESOLVED is returned. Data is read only after owner and size passed; early returns as in the
+    RC (`boundMktClosed`, same predicate). Why it cannot be closed for a live market: docs/ltv-spec.md section 1 "Closed market". -/
+@[noinline] def boundMktStatus (percProg mkt : AccountView) (rData : Ptr) : SolanaM UInt8 := do
+  if !(← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) then return lockStatus false 0
+  if (← AccountView.dataLen mkt) != Market.size then return lockStatus false 0
+  let mData := AccountView.dataPtr mkt
+  if (← loadU32 mData 0) != MAGIC_MARKET then return lockStatus false 0
+  if !(← pubkeyEq (mData + Market.dexOff) (rData + RC_DEX_OFF)) then return lockStatus false 0
+  if (← Market.get_marketId mData) != (← loadU64 rData RC_MARKETID_OFF) then return lockStatus false 0
+  return lockStatus true (← loadU8 mData Market.statusOff)
+
 /-- v7 (PROD-027, council lean-ltv-r6 veto A2): the creator-side withdrawal lock. Called by both ops that send RC `LpWithdraw`
     (6 WithdrawJunior, 5 ExecRedeem: the only two `cpiRcWithdraw` callers; in a creator-only vault the senior shares are the creator's
     money too). The bound rcfg must be an RC v8 cfg (owner `rcProg`, at least 456 B, version byte 6: else 1129) and refuses with 1128
-    while `rcLong + rcShort > 0` unless the bound market is RESOLVED or TOMBSTONED. The market account is key-bound to the cfg by `checkOut`;
-    its owner and size are re-read here. -/
+    while `rcLong + rcShort > 0` unless the bound market is RESOLVED or TOMBSTONED, or (LOW-1) CLOSED (`boundMktStatus`: read as
+    RESOLVED, `lock_closed_released`). The market account is key-bound to the cfg by `checkOut`. -/
 def requireRcRecordsClosed (rcProg rcfg percProg mkt : AccountView) : SolanaM Unit := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr rcfg) (AccountView.keyPtr rcProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen rcfg) >= RC_HDR_MIN) Err.invalidAccountData
   let rData := AccountView.dataPtr rcfg
   let l ← loadU64 rData RC_LONG_OFF
   let s ← loadU64 rData RC_SHORT_OFF
-  SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
-  SolanaM.require ((← AccountView.dataLen mkt) == Market.size) Err.invalidAccountData
-  let st ← loadU8 (AccountView.dataPtr mkt) Market.statusOff
+  let st ← boundMktStatus percProg mkt rData
   SolanaM.require (rcLockOk l s st) LErr.rcRecordsOpen
 
 /-- Op 5 `ExecRedeem`: after the cooldown, pay `min(reqValue, ⌊sh·min(V',C)/S⌋)` from the LP through the RC, `V' = V` (fresh mark or

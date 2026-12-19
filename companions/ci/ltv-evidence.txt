@@ -1,3 +1,41 @@
+# ---- v8d / LOW-1 (beta-accept lane, 19 Dec 2026): closed bound market (RC LpWithdraw closed branch + LTV lock reads CLOSED as RESOLVED) ----
+# Spec: docs/risk-spec-2.11.md "Closed market (v8d)", docs/ltv-spec.md section 1 "Closed market" and R30k. Runners are PID-safe (stop only the surfpool PID they start):
+# e2e/v8/e2e-ltv-rcv8-close.sh (TEST= selects the LTV suite) and e2e/v8/e2e-risk-v8-pidsafe.sh (the RC suites; same steps as e2e-risk-v8.sh + e2e-risk.sh).
+LTV ELF (CERTIFIED, ci/ltv-elf-hashes.txt): 202cdb29323f8fa858c60405a0bebe15746f5128d75846cab4fb8c8bdd4ff3d5 (51,080 B); RED LTV 417a8ef0 (v7 r7)
+RC v8d ELF (CERTIFIED, ci/risk-elf-hashes.txt, e2e/risk-elf.sha256): 02e3b533ce0362267a5a3b17487de7610007914f5ac320e983ecf2b08f4cd368 (101,104 B); RED RC v8c 54f02ed6
+FeedRelay a9397645 and Core a653dcf (percolator.so a79323f1...) + d8dee78 modules unchanged
+test sha256 (16): ltv-rcv8-close-e2e.ts 6831afb9aa3a8b00 (v8d rows), ltv-rcv8-e2e.ts 889ff5b8483d42a8, ltv-rcv8-edge-e2e.ts ae0765bd40388d6c, risk-v8-e2e.ts 9f7cf7839295b228, risk-main-v8.ts 8dbcea4f5f11395a, sa3-attack-e2e.ts a90ba77891fd2000, sa5-attack-e2e.ts 5e430bce5b596ff4; client/ltv.ts 398bacd9cb5e79da (comment only: rcLockOpen does not model a closed market)
+GREEN close (new RC + new LTV):  g1-v8d-close: LTV-CLOSE E2E: 38 ok / 0 failed / 3 info   (log e2e/out/run-ltvrc-g1-v8d-close-20261219-050504.log)
+RED close (RC 54f02ed6 + LTV 417a8ef0, same test file and client): red-v8d-close: 24 ok / 14 failed / 3 info   (log e2e/out/run-ltvrc-red-v8d-close-20261219-050641.log)
+  failing: RX5b, RC2, RC3, RC4, RC5, RS1, RS2, RR2, RF.owner, RF.size, RF.magic, RF.dex, RF.marketid, RF.dex-crank-refused; controls RLC1-3, RSUB1-2, RF0, RF0c, RC1, RV1-3 ok on both
+  attribution (client 279e25d3, comment-only diff): old RC + new LTV 25 ok / 13 failed (run-ltvrc-v8d-red-oldrc-20261219-043423.log); new RC + old LTV 32 ok / 6 failed (RX5b + RF.*; RS2 / RR2 land: a tombstone or re-created market keeps a status byte; run-ltvrc-v8d-red-oldltv-20261219-043425.log)
+GREEN regression on the new ELFs (no row expectation changed):
+  v8d-ltvmain: LTV-ON-RC-V8 E2E: 155 ok / 0 failed / 19 info  (run-ltvrc-v8d-ltvmain-20261219-044150.log)
+  v8d-ltvedge: LTV-ON-RC-V8 E2E: 136 ok / 0 failed / 54 info  (run-ltvrc-v8d-ltvedge-20261219-044154.log)
+  v8d-exits:   RISK V8 E2E: 199 ok / 0 failed   (run-risk-v8d-exits-20261219-043848.log)
+  v8d-main:    RISK E2E: 74 ok / 0 failed       (run-risk-v8d-main-20261219-043849.log)
+  v8d-sa3:     RISK V8 E2E: 27 ok / 0 failed    (run-risk-v8d-sa3-20261219-043957.log)
+  v8d-sa5:     SA5 E2E: 23 ok / 0 failed        (run-risk-v8d-sa5-20261219-044009.log)
+Mutants (make-variants-risk-v8.sh Rc8d*, make-variants-ltv.sh v7 LOW-1 block; run on ltv-rcv8-close-e2e.ts, logs e2e/out/run-ltvrc-v8d-mut-<name>-*.log): 17 of 17 killed
+  KILLED Rc8dNoClosed     rc 43adc294846d397a ltv 202cdb29323f8fa8  25 ok / 13 failed / 3 info  by RF.owner-closed-withdraw-lands RF.size-closed-withdraw-lands RF.magic-closed-withdraw-lands RF.dex-closed-withdraw-lands RF.marketid-closed-withdraw-lands RX5b.creator-withdraws-all-after-close RC2.lp-withdraw-all-after-close RC3.rx-held-kept-after-close RC4.rx-long-withdraw-above-held RC5.rx-short-withdraw-all-after-close RS1.rc-close-then-withdraw-same-tx RS2.ltv-close-then-withdraw-same-tx RR2.withdraw-all-on-recreated-key
+  KILLED Rc8dNoDex        rc e27e64efb5845728 ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.dex-closed-withdraw-lands
+  KILLED LtvClosedAlways  rc 02e3b533ce036226 ltv 691ad0d34e518a59  37 ok / 1 failed / 3 info  by RF0.live-records-open-locked
+  KILLED Rc8dKeyOnly      rc c6790876ac974f18 ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RLC2.live-withdraw-unchanged-path
+  KILLED Rc8dNoMid        rc 7d779930f9ed5764 ltv 202cdb29323f8fa8  36 ok / 2 failed / 3 info  by RF.marketid-closed-withdraw-lands RR2.withdraw-all-on-recreated-key
+  KILLED LtvCloseNoOwner  rc 02e3b533ce036226 ltv ac23383a40d6a115  37 ok / 1 failed / 3 info  by RF.owner-closed-withdraw-lands
+  KILLED Rc8dNoKey        rc 9a8757b9fec57645 ltv 202cdb29323f8fa8  34 ok / 4 failed / 3 info  by RSUB1.no-account-at-another-key-refused RSUB2.other-live-market-refused RC1.substitute-after-close-refused RC2.lp-withdraw-all-after-close
+  KILLED Rc8dBindNoDex    rc 0cc63fee58fe207f ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.dex-crank-refused
+  KILLED LtvCloseNoSize   rc 02e3b533ce036226 ltv a5e6325865ccc7bc  37 ok / 1 failed / 3 info  by RF.size-closed-withdraw-lands
+  KILLED Rc8dNoOwner      rc dd4a6b4744883f41 ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.owner-closed-withdraw-lands
+  KILLED Rc8dNoHeld       rc 1528a084dc16cd99 ltv 202cdb29323f8fa8  36 ok / 2 failed / 3 info  by RC3.rx-held-kept-after-close RC4.rx-long-withdraw-above-held
+  KILLED LtvCloseNoMagic  rc 02e3b533ce036226 ltv 1c26039bc238110c  37 ok / 1 failed / 3 info  by RF.magic-closed-withdraw-lands
+  KILLED Rc8dNoSize       rc 762f03c62f5e42dc ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.size-closed-withdraw-lands
+  KILLED LtvNoClosed      rc 02e3b533ce036226 ltv 417a8ef0417a3d28  32 ok / 6 failed / 3 info  by RF.owner-closed-withdraw-lands RF.size-closed-withdraw-lands RF.magic-closed-withdraw-lands RF.dex-closed-withdraw-lands RF.marketid-closed-withdraw-lands RX5b.creator-withdraws-all-after-close
+  KILLED LtvCloseNoDex    rc 02e3b533ce036226 ltv feff42858dcea6dc  37 ok / 1 failed / 3 info  by RF.dex-closed-withdraw-lands
+  KILLED Rc8dNoMagic      rc cab5012a9c89e8a7 ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.magic-closed-withdraw-lands
+  KILLED LtvCloseNoMid    rc 02e3b533ce036226 ltv 5df4c0307e0561a6  37 ok / 1 failed / 3 info  by RF.marketid-closed-withdraw-lands
+  LtvNoClosed rebuilds to 417a8ef0 byte for byte (the v7 r7 lock). RF rows are a CHEAT (surfnet_setAccount on the market and rcLong); RX, RC0-2, RS, RR, RLC, RSUB are real ops; RC3-5 run after the rxHeldL CHEAT.
+Kernel: RiskController.lean mktClosed_never_bound, mktClosed_only_if, mktClosed_needs_key; LongTailVault.lean lock_closed_released, lock_live_unchanged, lock_live_refuses (models only); ci/axioms.sh 592 theorems standard axioms only
 # LongTailVault v7 evidence (lane ltv-rcv8, council lean-ltv-r6 veto A2, decision PROD-027), 19 Dec 2026.
 # v7 = creator lock (1128) while the bound rcfg has open holder records (rcLong @440 + rcShort @448 > 0) unless the market is RESOLVED / TOMBSTONED,
 # plus RC v8 cfg only (version byte @7 == 6, dataLen >= 456; 1129). Spec: docs/ltv-spec.md (R30h, R30i, R30j).
