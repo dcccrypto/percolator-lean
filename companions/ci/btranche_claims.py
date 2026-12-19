@@ -3,8 +3,13 @@
 
 Why: councils r8-r11 kept failing BufferTranche on staker-facing sentences that promised more than the code (exit liveness, "takes every
 loss first", "no staker loses anything") plus a lexical check whose completeness reviewers broke (exempt theorem comments, canon blocks and
-fences; ids bound by existence only). This check does not try to be complete about meaning. It makes every prose line REGISTERED, so no
-line can appear, change or stay after a deletion without a diff in ci/btranche-prose.tsv that a reviewer reads.
+fences; ids bound by existence only). This check does not try to be complete about meaning. It makes every comment line and every string /
+template / regex LITERAL of the sources REGISTERED, so no such literal can appear, change or stay after a deletion without a diff in
+ci/btranche-prose.tsv that a reviewer reads. It reads SOURCE, not output: text that the client builds without a letter-bearing literal
+(String.fromCharCode, a decoded blob), and a registered literal that the client never shows (dropped or overwritten before it is returned), are outside
+this lock. That gap is covered by e2e/btranche-render-unit.ts, run by ci/check-btranche-client-unit.sh: it runs the client's text-building exports over
+scenarios and checks that each client entry of ci/btranche-required.txt is rendered where it must be and that every rendered line is a registered
+literal filled with values; the script also applies the r13 attacker probe P1 to a temp copy of the client and requires the render test to fail on it.
 
 What is locked (no exemption of any kind, no canon block, no fence, no theorem docstring):
   - every comment line and docstring line of Companions/BufferTranche.lean, BufferTrancheVerify.lean, BufferTrancheRefine.lean;
@@ -28,7 +33,7 @@ Rules on top of the lock:
   5. REQUIRED: the staker disclosure substrings of ci/btranche-required.txt must occur in a client string literal (delete one and it fails).
   6. The design doc is the canonical spec and is NOT locked; the check requires the claims table, the three canonical blocks and each of
      X1-X11 and D1 in the EXIT-LIVENESS block to exist exactly once. Line cites into BufferTranche*.lean / client/btranche.ts are refused.
-LIMIT: the lock proves that text did not change unseen, not that it is true. Whether a registered line is true is review's job.
+LIMIT: the lock proves that literal text did not change unseen (not that it is shown, and not that it is true; rule 5 is presence in a literal only). Whether a registered line is true is review's job.
 Modes: check (default; includes `crosscheck`) | crosscheck (the lexer against the real TypeScript scanner, below) | draft (print rows for lines not in the lock) | regen (rewrite the lock keeping classes of unchanged lines; new and changed lines
 come out as PLAIN, then flagged lines still fail until classified by hand) | list (flagged sentences) | selftest <text> (exit 1 when flagged).
 """

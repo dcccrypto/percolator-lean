@@ -1,0 +1,19 @@
+# Which old ci/btranche_claims.py refuses the r12 probes (T1, T1b, T2, T2b) and which lets the nine regex positions through. Copied from the council r13 record (evidence/logs/old-checker-red.log, script scripts/old-checker-red.py: each tree is that commit's own checker on the same probe).
+# Result: the 888b40be checker REFUSES T1, T1b, T2, T2b; T1, T2 and T2b BYPASS the 4136cfa5 checker (T1b is refused by it); the nine regex positions BYPASS the 888b40be checker. At the r13 head all 13 probes are refused (the 23d59ea3 and later checkers).
+4136cfa5 T1 nested template: exit 0 (BYPASS) OK: BufferTranche prose l
+4136cfa5 T1b template in expr: exit 1 (REFUSED) FAIL: 4 problem(s)
+4136cfa5 T2 backslash-continued: exit 0 (BYPASS) OK: BufferTranche pro
+4136cfa5 T2b continuation alone: exit 0 (BYPASS) OK: BufferTranche pro
+888b40be T1 nested template: exit 1 (REFUSED) FAIL: 3 problem(s)
+888b40be T1b template in expr: exit 1 (REFUSED) FAIL: 3 problem(s)
+888b40be T2 backslash-continued: exit 1 (REFUSED) FAIL: 3 problem(s)
+888b40be T2b continuation alone: exit 1 (REFUSED) FAIL: 3 problem(s)
+888b40be rx after [: exit 0 (BYPASS) OK: BufferTranche prose lock, 679
+888b40be rx after [ (dq): exit 0 (BYPASS) OK: BufferTranche prose lock
+888b40be rx after return: exit 0 (BYPASS) OK: BufferTranche prose lock
+888b40be rx after ;: exit 0 (BYPASS) OK: BufferTranche prose lock, 679
+888b40be rx after {: exit 0 (BYPASS) OK: BufferTranche prose lock, 679
+888b40be rx after }: exit 0 (BYPASS) OK: BufferTranche prose lock, 679
+888b40be rx after =>: exit 0 (BYPASS) OK: BufferTranche prose lock, 67
+888b40be rx at line start: exit 0 (BYPASS) OK: BufferTranche prose loc
+888b40be rx after else: exit 0 (BYPASS) OK: BufferTranche prose lock, 
