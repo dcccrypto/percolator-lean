@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { ComputeBudgetProgram, Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { TOKEN_PROGRAM_ID, createAccount as createTokAccount, mintTo, getAccount } from "@solana/spl-token";
+import { TOKEN_PROGRAM_ID, createAccount as createTokAccount, createTransferInstruction, mintTo, getAccount } from "@solana/spl-token";
 import { deriveDexVault, createMarket, initPortfolio, depositCollateral, refreshLeg, trade as coreTrade, marketParamsProblem, updateOracle } from "../../../work/percolator-cli-local/src/lean/instructions.js";
 import { parseDex, parseMarket, parsePortfolio } from "../../../work/percolator-cli-local/src/lean/parsers.js";
 import { MARKET_SIZE, PORTFOLIO_SIZE, TRADE_MODE } from "../../../work/percolator-cli-local/src/lean/constants.js";
@@ -82,6 +82,7 @@ async function conservation(id: string) {
   const sum = d.totalCapital + d.totalInsurance + d.totalResidual + d.totalRewards + d.totalBuffer;
   check(id, spl === d.vaultBalance && sum === d.vaultBalance, `SPL ${spl} == V ${d.vaultBalance} == C+I+R+F+B ${sum}`);
 }
+const createTransferIx = (src: PublicKey, dst: PublicKey, authority: PublicKey, amount: bigint) => createTransferInstruction(src, dst, authority, amount, [], TOKEN_PROGRAM_ID);
 const U = 1_000_000n;
 const fx = (q: bigint) => `${q < 0n ? "-" : ""}${(q < 0n ? -q : q) / U}.${((q < 0n ? -q : q) % U).toString().padStart(6, "0")}`;
 type Taker = { kp: Keypair; pfl: PublicKey; tok: PublicKey };
@@ -111,8 +112,10 @@ async function main() {
     thr: [5_000_000_000n, 20_000_000_000n, 100_000_000_000n], lev: [500n, 1000n, 2000n], epochSlots: 12n, minAgeSlots: 0n,
     reportTtl: 216_000n, nFloorAtoms: 200_000_000n, venueMode: 0, attMaxTier: 1,
     riskAuth: riskAuth.publicKey, lpAuth: lpAuth.publicKey, riskKey: riskKey.publicKey, ...o });
-  const mkTaker = async (cap: bigint): Promise<Taker> => {
-    const k = Keypair.generate(); const tok = await tokFor(k.publicKey, cap); const p = await newAcct(P, PORTFOLIO_SIZE);
+  // `wallet` = tokens left in the holder's own token account AFTER the collateral deposit (r15 #4: with 0 the wallet is empty, so a
+  // top-up fails with SPL InsufficientFunds (1) whoever signs, and TSUB.2/TSUB.3 prove nothing about owner substitution)
+  const mkTaker = async (cap: bigint, wallet = 0n): Promise<Taker> => {
+    const k = Keypair.generate(); const tok = await tokFor(k.publicKey, cap + wallet); const p = await newAcct(P, PORTFOLIO_SIZE);
     await send([p.ix, initPortfolio(P, { dex: DEX, portfolio: p.kp.publicKey, owner: k.publicKey }), depositCollateral(P, V, { portfolio: p.kp.publicKey, depositor: k.publicKey, sourceToken: tok, amount: cap }),
       SystemProgram.transfer({ fromPubkey: funder.publicKey, toPubkey: k.publicKey, lamports: 10_000_000 })], [p.kp, k]);
     return { kp: k, pfl: p.kp.publicKey, tok };
@@ -210,13 +213,17 @@ async function main() {
     const need = rc.marginReq(100n * U, m.markPrice, m.imBps) + rc.marginReq(5n * U, m.markPrice, m.tradeFeeBps), alIm = rc.marginReq(5n * U, m.markPrice, m.imBps);
     info("OSC.6.after-rise", `mark ${x.mark} (+8% of the lock mark; max displacement 8%, ${n2} updates); LP settled ${fx(x.lm.lp.eq)} vs alice's hand-off need ≈ ${fx(need)} (IM on LP short 100 + fee); alice's own IM ${fx(alIm)}; ${await B.lpStr()}`);
     const tb0 = await tokBal(al.tok);
-    const r = await runExit("OSC.7.alice-exit-at-plus8", B, al, "alice's one-tx client exit at +8% of the lock mark", { refusedWith: [107, 108] });
+    // r15 #4: the old expectation (refused 107/108) was written for ELF 3674f773. On the v8 ELFs (dddc00ba, 54f02ed6) this +8% hand-off
+    // lands (LP settled 4374 vs need ≈ 540; σ 2000, see docs/risk-spec-2.11.md). The row now asserts it lands as hand-off case 0.
+    const r = await runExit("OSC.7.alice-exit-at-plus8", B, al, "alice's one-tx client exit at +8% of the lock mark (hand-off, lands)", { ec: 0 });
     info("OSC.7b.alice", `alice tokens unchanged ${(await tokBal(al.tok)) === tb0}; client plan ${r ? r.r.desc.join(" + ") : "none"}`);
     await conservation("OSC.conservation"); });
 
   // ============ TSUB (A4/G5): the Split top-up accounts substituted
   await section("TSUB", async () => { const B = await mkBook();
-    const al = await mkTaker(2_000_000_000n), mal = await mkTaker(2_000_000_000n), acc = await mkTaker(2_000_000_000n);
+    const WALLET = 100_000_000n; // 100 USDC left in alice's and mallory's own token accounts after their deposit
+    const al = await mkTaker(2_000_000_000n, WALLET), mal = await mkTaker(2_000_000_000n, WALLET), acc = await mkTaker(2_000_000_000n);
+    check("TSUB.0.wallets-funded", (await tokBal(al.tok)) === WALLET && (await tokBal(mal.tok)) === WALLET, `alice's token account ${await tokBal(al.tok)}, mallory's ${await tokBal(mal.tok)} (both > 0, so a substitution is refused for its owner, not for an empty wallet)`);
     await expectLand("TSUB.0a", [B.tr(al, true, 5n * U)], [al.kp], "alice buys 5 via the RC");
     await expectLand("TSUB.0b", [B.tr(mal, true, 5n * U)], [mal.kp], "mallory buys 5 via the RC");
     await expectLand("TSUB.0c", [B.tr(acc, false, 5n * U + 1n)], [acc.kp], "acc sells 5000001 via the RC (LP short 4999999: alice / mallory case 5)");
@@ -227,8 +234,15 @@ async function main() {
     const subs: [string, typeof good][] = [["holderTok=mallory's", { ...good, holderTok: mal.tok }], ["vault=alice's own token acct", { ...good, vault: acc.tok }],
       ["mint=random", { ...good, mint: Keypair.generate().publicKey }], ["tokProg=system", { ...good, tokenProgram: SystemProgram.programId }]];
     const mb0 = await tokBal(mal.tok);
-    for (const [k, t] of subs) { const r = await attempt([rc.split(RP, { ...base, topUp: t })], [al.kp]); check(`TSUB.2.${k}`, !r.landed, `alice's Split with ${k}: ${r.landed ? "LANDED" : "refused " + r.code}`); }
-    check("TSUB.2b.mallory-untouched", (await tokBal(mal.tok)) === mb0, "mallory's token balance unchanged");
+    // the RC has no owner check of its own on holderTok: it passes alice (signer) as the depositor of Core's deposit CPI, and the SPL
+    // transfer refuses a token account whose owner is not the authority. TSUB.2c proves that SPL refusal is the cause (SPL error 4
+    // OwnerMismatch, the same code the substituted Split returns); TSUB.3 is the honest control with the same funded wallet.
+    const OWNER_MISMATCH = 4;
+    for (const [k, t] of subs) { const r = await attempt([rc.split(RP, { ...base, topUp: t })], [al.kp]);
+      check(`TSUB.2.${k}`, !r.landed && (k !== "holderTok=mallory's" || r.code === OWNER_MISMATCH), `alice's Split with ${k}: ${r.landed ? "LANDED" : "refused " + r.code}${k === "holderTok=mallory's" ? ` (want SPL OwnerMismatch ${OWNER_MISMATCH}, mallory's account holds ${mb0})` : ""}`); }
+    check("TSUB.2b.mallory-untouched", (await tokBal(mal.tok)) === mb0 && mb0 === WALLET, `mallory's token balance unchanged (${mb0})`);
+    { const r = await attempt([createTransferIx(mal.tok, al.tok, al.kp.publicKey, 1n)], [al.kp]);
+      check("TSUB.2c.spl-alone-refuses", !r.landed && r.code === OWNER_MISMATCH && (await tokBal(mal.tok)) === mb0, `a bare SPL transfer of 1 atom from mallory's funded account with alice as authority (no RC, no Core): ${r.landed ? "LANDED" : "refused " + r.code} (want OwnerMismatch ${OWNER_MISMATCH}): SPL alone is why the substituted holderTok cannot move mallory's tokens`); }
     const ab0 = await tokBal(al.tok); const s = await attempt([rc.split(RP, { ...base, topUp: good })], [al.kp]); const lg = s.landed ? await rcLogs(s.sig) : null;
     const c1 = parseRiskCfg(await acct(B.CFG)); const spent = ab0 - (await tokBal(al.tok));
     check("TSUB.3.honest-topup", s.landed && !!lg?.topUp && lg.topUp.amount === spent && c1.rxHeldL === spent, `honest Split: ${s.landed ? "landed" : "refused " + s.code}; top-up ${lg?.topUp?.amount} == alice's token delta ${spent}; rxHeldL ${c1.rxHeldL}`);
