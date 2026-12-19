@@ -18,14 +18,14 @@ client/custody.ts	117	code	-	if (data.length < TRANSFER_BASE_LEN || !Number.isIn
 client/custody.ts	148	kept	unit6:C1-C14	*  market account, as computed here: `covered` is true when the market is active and `R_m >= P+_m`, or `maxFrontBps > 0` and
 client/custody.ts	149	kept	unit6:C1-C14	*  `R_m + availIns >= P+_m`, where `availIns = min(I_m, capIns - insFronted)` (0 if `capIns <= insFronted`) and
 client/custody.ts	166	kept	unit6:C1-C14	// Core: `R >= P && P > 0` pays 1:1; else `maxFrontBps > 0 && P > 0` and checkedAdd64(R, availIns) >= P (an overflowing add errors: not paid)
-client/custody.ts	343	code	-	if (op7.i !== ixs.length - 1) bad.push(`custody Transfer is instruction ${op7.i} of ${ixs.length}: it must be the last one`);
-client/custody.ts	418	code	-	if (fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${fee} lamports (${nSig} signatures + priority ${prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${limit} CU), more than the ${cap} accepted`);
-client/custody.ts	427	code	-	if (expect.payment || others.length) bad.push(`custody Transfer is a GIFT (no snapshot, no value check) but the transaction also ${expect.payment ? "pays" : `runs instruction(s) ${others.join(", ")}`}: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit`);
-client/custody.ts	507	code	-	if (m.length > MAX_TRAILING) throw new Error(`withdraw: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
-client/custody.ts	519	code	-	if (m.length > MAX_TRAILING) throw new Error(`trade: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
-client/custody.ts	532	code	-	if (rest.length > MAX_TRAILING) throw new Error(`twm: at most ${MAX_TRAILING} trailing accounts`); // (client check; code read)
+client/custody.ts	368	code	-	if (op7.i !== ixs.length - 1) bad.push(`custody Transfer is instruction ${op7.i} of ${ixs.length}: it must be the last one`);
+client/custody.ts	441	code	-	else if (af.fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${af.fee} lamports (${nSig} signatures + priority ${af.prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${af.limit} CU), more than the ${cap} accepted`);
+client/custody.ts	450	code	-	if (expect.payment || others.length) bad.push(`custody Transfer is a GIFT (no snapshot, no value check) but the transaction also ${expect.payment ? "pays" : `runs instruction(s) ${others.join(", ")}`}: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit`);
+client/custody.ts	530	code	-	if (m.length > MAX_TRAILING) throw new Error(`withdraw: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
+client/custody.ts	542	code	-	if (m.length > MAX_TRAILING) throw new Error(`trade: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
+client/custody.ts	555	code	-	if (rest.length > MAX_TRAILING) throw new Error(`twm: at most ${MAX_TRAILING} trailing accounts`); // (client check; code read)
 docs/nft-custody-spec.md	59	kept	thm:n1_single_holder	- N2 (single holder). `n1_single_holder : (xs.map (fun t => t.amount.toNat)).sum ≤ 1 → (xs.filter TokView.passes).length ≤ 1`,
 docs/nft-custody-spec.md	96	kept	find8:ATK8b	row; find8:ATK8b: no withdraw-all amount). Each grief costs the griefer the deposited unit, which the holder receives at Close
-docs/nft-custody-spec.md	106	kept	find8:ATK8a	so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row that measures fees (it sends
+docs/nft-custody-spec.md	106	kept	find8:ATK8a	so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row on this route that measures fees (it sends
 docs/nft-custody-spec.md	114	kept	thm:markWithin_iff	- **Sale value check.** Theorems cover single steps: `markWithin_iff : markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧
 docs/nft-custody-spec.md	115	kept	thm:markWithin_iff thm:checkMarkBound_ok thm:checkMarkBound_refuses thm:checkLegValue_checks	c.toNat ≤ n.toNat + b.toNat)`; `checkMarkBound_ok`, `checkMarkBound_refuses`; `checkLegValue_checks` (on success: j < n, the

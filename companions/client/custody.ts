@@ -300,6 +300,31 @@ function messageOf(tx: SaleTx): VersionedMessage {
 }
 /** Base fee per signature (lamports) used to bound what the buyer pays as fee payer. */
 export const LAMPORTS_PER_SIGNATURE = 5000n;
+/** Programs Agave counts as builtin for the default compute budget (agave v4.4.2, builtins-default-costs/src/lib.rs:108-121,
+ *  NON_MIGRATING_BUILTINS_COSTS): System, ComputeBudget, the three BPF loaders, Loader v4, secp256k1, ed25519. */
+const AGAVE_BUILTINS = ["11111111111111111111111111111111", "ComputeBudget111111111111111111111111111111", "BPFLoaderUpgradeab1e11111111111111111111111",
+  "BPFLoader1111111111111111111111111111111111", "BPFLoader2111111111111111111111111111111111", "LoaderV411111111111111111111111111111111111",
+  "KeccakSecp256k11111111111111111111111111111", "Ed25519SigVerify111111111111111111111111111"].map((x) => new PublicKey(x));
+/** the Vote program is a "migrating builtin" (builtins-default-costs/src/lib.rs:94-106): its default cost depends on a feature gate that the message does not show */
+const AGAVE_VOTE = new PublicKey("Vote111111111111111111111111111111111111111");
+/** The fee Agave charges a transaction (v4.4.2; same text in v4.3.2): base `LAMPORTS_PER_SIGNATURE x signatures` + priority fee
+ *  ceil(price x compute_unit_limit / 1e6) (compute-budget/src/compute_budget_limits.rs:56-69, saturating to u64::MAX). The limit
+ *  is the SetComputeUnitLimit value, else (compute_budget_instruction_details.rs:69-93, 196-218) 3000 CU per builtin instruction
+ *  (ComputeBudget instructions included) + 200000 CU per other instruction, both capped at 1_400_000 (:128; MAX_COMPUTE_UNIT_LIMIT,
+ *  program-runtime/src/execution_budget.rs:26, :31, :34). `progs` lists the program id of each instruction. Returns null (the caller flags
+ *  it) when the message does not fix the limit (a Vote-program instruction without SetComputeUnitLimit). */
+export function agaveFee(progs: PublicKey[], cbLimit: bigint | null, cbPrice: bigint | null, nSig: number): { limit: bigint; prio: bigint; fee: bigint } | null {
+  let limit: bigint;
+  if (cbLimit !== null) limit = cbLimit;
+  else {
+    if (progs.some((p) => p.equals(AGAVE_VOTE))) return null;
+    limit = BigInt(progs.reduce((a, p) => a + (AGAVE_BUILTINS.some((b) => b.equals(p)) ? 3_000 : 200_000), 0));
+  }
+  if (limit > 1_400_000n) limit = 1_400_000n;
+  let prio = cbPrice === null ? 0n : (cbPrice * limit + 999_999n) / 1_000_000n;
+  if (prio > 0xFFFF_FFFF_FFFF_FFFFn) prio = 0xFFFF_FFFF_FFFF_FFFFn;
+  return { limit, prio, fee: LAMPORTS_PER_SIGNATURE * BigInt(nSig) + prio };
+}
 /** Buyer side (council lean-custody-r3 #2, r4 #3, r5 veto): what in this seller-built sale should the buyer not co-sign? Returns a
  *  list of problems; an empty list means these checks found no problem. It reads the COMPILED MESSAGE (what the buyer's signature
  *  covers): signers come from the message header, so an instruction that names the buyer without marking it a signer still counts
@@ -310,7 +335,7 @@ export const LAMPORTS_PER_SIGNATURE = 5000n;
  *  `verifyPosition` with `seller` and `trustedOracleAuths` for that (spec: Disclosed residuals, R-4 and R-7).
  *  It accepts a listed set of instruction kinds (the deny-lists of r3-r5 each missed a route) and flags: a `Transaction` object
  *  without its fee payer and blockhash, address lookup tables, a durable nonce; a signer other than the holder, the buyer and
- *  `extraSigners`; a buyer fee above `maxFeeLamports`; ComputeBudget instructions other than the four known ones; a custody
+ *  `extraSigners`; a buyer fee above `maxFeeLamports` (base fee + priority fee as `agaveFee` computes it; a Vote-program instruction without a limit is flagged); ComputeBudget instructions other than the four known ones; a custody
  *  instruction count other than 1, an Op 7 that is not last, for another `rec` or `destTok`, with destOwner other than the buyer,
  *  without the Instructions sysvar or the committed leg markets, or with data that differs from the buyer's `commit`; a payment other
  *  than the agreed `payment`; an ATA instruction naming the buyer other than the buyer's own NFT ATA create; another instruction
@@ -370,7 +395,6 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     else bad.push(`signer ${keys[i].toBase58()} is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer ${LAMPORTS_PER_SIGNATURE} lamports and gets its own instructions)`);
   }
   let paid = false, ataCreates = 0, cbLimit: bigint | null = null, cbPrice: bigint | null = null;
-  const nonCb = ixs.filter((x) => !x.prog.equals(ComputeBudgetProgram.programId)).length;
   const payer = keys[0];
   const buyerAccts = [expect.buyer, expect.destTok, ...(expect.payment?.kind === "spl" ? [expect.payment.source] : [])];
   const nftMintKey = op7 && op7.ix.acc.length > 6 ? key(op7.ix.acc[6]) : null;
@@ -412,10 +436,9 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
   // fee (council lean-custody-r5 veto A2): if the buyer is the fee payer, base fee + priority fee is compared with what they accept
   if (payer.equals(expect.buyer)) {
     const cap = expect.maxFeeLamports ?? LAMPORTS_PER_SIGNATURE * BigInt(nExpected);
-    const limit = cbLimit !== null ? (cbLimit > 1_400_000n ? 1_400_000n : cbLimit) : (200_000n * BigInt(nonCb) > 1_400_000n ? 1_400_000n : 200_000n * BigInt(nonCb));
-    const prio = cbPrice === null ? 0n : (cbPrice * limit + 999_999n) / 1_000_000n;
-    const fee = LAMPORTS_PER_SIGNATURE * BigInt(nSig) + prio;
-    if (fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${fee} lamports (${nSig} signatures + priority ${prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${limit} CU), more than the ${cap} accepted`);
+    const af = agaveFee(ixs.map((x) => x.prog), cbLimit, cbPrice, nSig);
+    if (!af) bad.push("the buyer is the fee payer and the fee is not known from the message (a Vote-program instruction without SetComputeUnitLimit: its default compute cost depends on a feature gate)");
+    else if (af.fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${af.fee} lamports (${nSig} signatures + priority ${af.prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${af.limit} CU), more than the ${cap} accepted`);
   }
   if (expect.payment && !paid) bad.push("the agreed payment is not in the transaction");
   // council lean-custody-r6 self-attack (runs 1 and 2): the program skips the snapshot and value checks for a gift-mode Op 7, so
@@ -443,8 +466,8 @@ export async function readPositionState(conn: Connection, program: PublicKey, re
  *  authority None, freeze authority = custody PDA; the seller's token account (if given) holds it frozen; and (v4) if `snapshot`
  *  is given, the portfolio bytes still hash to it. v5: with `seller` / `trustedOracleAuths`, it flags leg markets whose oracle
  *  authority is the seller or an untrusted key. v6: the same for each market's insurance / buffer authority, and a leg PnL claim
- *  that is not in capital yet. Rows: spec: Client sale check, Pending claims, Disclosed residuals. The value of the position is
- *  `snapshotPosition(..).value` (incl. lazy K-delta PnL). */
+ *  that is not in capital yet. Rows: spec: Client sale check, Pending claims, Disclosed residuals. The face value of the position (what that means:
+ *  spec: Claim payout, R-6) is `snapshotPosition(..).value` (incl. lazy K-delta PnL). */
 export async function verifyPosition(conn: Connection, program: PublicKey, rec: PublicKey,
     expect: { percolator: PublicKey; dex: PublicKey; sellerTok?: PublicKey; snapshot?: Buffer; seller?: PublicKey; trustedOracleAuths?: PublicKey[] }): Promise<string[]> {
   const bad: string[] = [];

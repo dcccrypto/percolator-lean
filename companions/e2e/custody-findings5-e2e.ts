@@ -142,6 +142,27 @@ async function main() {
     check("F1g.price-without-limit-uses-default-limit", ag.clientSays(noLimit, payment).length > 0, `CU price 1e9 micro-lamports and no limit (default 200k CU per instruction): client -> [${ag.clientSays(noLimit, payment).join("; ")}]`);
   }
 
+  // ================= F1h-F1j (r14 #1): the client's fee number equals the fee the validator charges (Agave v4.4.2 default compute budget, builtin 3000 / other 200000 CU)
+  {
+    const heap = ComputeBudgetProgram.requestHeapFrame({ bytes: 65_536 });
+    const loaded = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([4, 0x00, 0x00, 0x10, 0x00]) });   // SetLoadedAccountsDataSizeLimit(1 MiB)
+    const pr = (m: bigint) => ComputeBudgetProgram.setComputeUnitPrice({ microLamports: m });
+    const mixes: [string, string, (ag: any) => TransactionInstruction[]][] = [
+      ["F1h.client-fee-equals-validator-fee-A-price-heap-loaded-pay-op7", "A [price 1e6, heap, loadedSize, SPL pay, Op 7] (no limit)", (ag) => [pr(1_000_000n), heap, loaded, pay10(), ag.op7()]],
+      ["F1i.client-fee-equals-validator-fee-B-price-7-rounds-up", "B [price 7, SPL pay, Op 7] (no limit; priority rounds up)", (ag) => [pr(7n), pay10(), ag.op7()]],
+      ["F1j.client-fee-equals-validator-fee-C-limit-300000", "C [limit 300000, price 1e6, heap, SPL pay, Op 7]", (ag) => [ComputeBudgetProgram.setComputeUnitLimit({ units: 300_000 }), pr(1_000_000n), heap, pay10(), ag.op7()]],
+    ];
+    for (const [rid, nm, mk] of mixes) {
+      const { ag } = await sale(); const t = await txFor(bob.publicKey, mk(ag));
+      const said = ag.clientSays(t, payment, { maxFeeLamports: 0n }).find((x) => x.includes("the fee can reach"));
+      const claimed = said ? BigInt(/can reach (\d+) lamports/.exec(said)![1]) : -1n;
+      let charged = -1n, note = "";
+      try { const sig = await sendAndConfirmTransaction(conn, t, [bob, alice], { commitment: "confirmed" }); const info = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }); charged = BigInt(info?.meta?.fee ?? -1); }
+      catch (e: any) { note = ` (send: ${errText(e).slice(0, 100)})`; }
+      check(rid, claimed > 0n && claimed === charged, `${nm}: client says the fee can reach ${claimed}; the validator charged ${charged}${note}`);
+    }
+  }
+
   // ================= F2 (r5 veto A1 = R4-7): buyer-funded ATAs of seller keys
   {
     const { pos, bobTok, ag } = await sale();

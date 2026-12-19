@@ -1,0 +1,41 @@
+Dec 19 02:01:14.173 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 19 02:01:14.179 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 19 02:01:14.278 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 19 02:01:14.278 [32mINFO[0m Continuing with simnet startup...
+Dec 19 02:01:14.278 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 19 02:01:14.278 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 19 02:01:14.278 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 19 02:01:31.488 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY not found, creating a new account from default values
+Dec 19 02:01:31.488 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:01:34.081 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:01:34.597 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww not found, creating a new account from default values
+Dec 19 02:01:34.597 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:01:37.230 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:01:39.925 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:01:40.981 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:01:42.040 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:01:43.095 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:01:52.249 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:01:52.251 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:01:55.248 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:01:55.250 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:01:58.259 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:01:58.260 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:02:01.275 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:02:01.277 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:02:04.284 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:02:04.287 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:02:07.286 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:02:07.294 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:02:10.276 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:02:10.277 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:02:13.282 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:02:13.283 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:02:16.284 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:02:16.286 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:02:19.302 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:02:19.306 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:02:22.301 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:02:22.303 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.
+Dec 19 02:02:25.301 [32mINFO[0m Account GtSJL4SPoaeLGWSpiAzy4D9UZRAXwdU2ofmXicjqHLUY updated.
+Dec 19 02:02:25.304 [32mINFO[0m Account 8evhz7N7sKHfUg3fvkehqtSYgKP8UoUBKdSR36MbY5Ww updated.

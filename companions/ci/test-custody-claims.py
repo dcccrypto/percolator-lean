@@ -100,6 +100,12 @@ def P11(t, b):   # the code status on a line that is not a client throw / bad.pu
     ln = set_line(t, "    + 1 unit per grief. Close always lands.")
     tsv_add(t, "ci/custody-claims.tsv", f"{L}\t{ln}\tcode\t-\t+ 1 unit per grief. Close always lands.")
     if b: unplain(t, ln)
+def append(tree, f, text):
+    ls = lines(tree, f); ls.append(text); write(tree, f, ls)
+def P12(t, b):   # r14 #7: a reworded authority claim (r14 probe Y2: no 'authority' word, no cite) inserted into the client: the prose lock refuses an unregistered line
+    append(t, "client/custody.ts", "/** checkSaleTransaction refuses a sale when the seller can still move the leg price after the snapshot. */")
+def P13(t, b):   # r14 #7: r14 probe Y1 (names the check, omits the word the single-source rule keys on) inserted into the spec
+    append(t, "docs/nft-custody-spec.md", "- The client sale check flags a leg market whose oracle authority is the seller, so a buyer who runs it is covered.")
 PROBES = [("P1 synonym 'loses no SOL' + 'all retries land', unregistered", P1, "prose changed since", "plain line uses 'loses'"),
           ("P2 def tag on 'loses nothing: every retry lands'", P2, "registered as a claim and in custody-prose.tsv", "evidence def is not accepted in v3"),
           ("P3 disclosure on 'Close always lands on the first retry'", P3, "registered as a claim and in custody-prose.tsv", "disclosure, but ['always'] in the line are not negated"),
@@ -111,7 +117,9 @@ PROBES = [("P1 synonym 'loses no SOL' + 'all retries land', unregistered", P1, "
           ("P8 bare row id W1 in a comment", P8, "prose changed since", "bare row id W1"),
           ("P9 in-text cite of a missing row find9:LG9", P9, "prose changed since", "in-text cite find9:LG9"),
           ("P10 log: tag on 'No user ever loses funds' (r10 Q1)", P10, "registered as a claim and in custody-prose.tsv", "evidence log:ci/custody_claims.py is not accepted in v3"),
-          ("P11 code status on a comment line", P11, "registered as a claim and in custody-prose.tsv", "'code' is for a client throw / bad.push message line")]
+          ("P11 code status on a comment line", P11, "registered as a claim and in custody-prose.tsv", "'code' is for a client throw / bad.push message line"),
+          ("P12 r14 reworded authority claim inserted into client/custody.ts (probe Y2), unregistered", P12, "prose line not registered", "form a only"),
+          ("P13 r14 reworded authority claim inserted into the spec (probe Y1), unregistered", P13, "prose line not registered", "form a only")]
 def main():
     ok = True
     with tempfile.TemporaryDirectory() as base:
@@ -119,7 +127,7 @@ def main():
         rc, out = run(t0, ["python3", "-I", "ci/custody_claims.py"]); print(f"baseline: rc {rc}: {out.strip().splitlines()[-1][:160]}"); ok &= rc == 0
         for name, fn, want_a, want_b in PROBES:
             for form, want in (("a", want_a), ("b", want_b)):
-                if fn is P7 and form == "b": continue
+                if fn in (P7, P12, P13) and form == "b": continue
                 t = os.path.join(base, f"{fn.__name__}{form}"); copytree(ROOT, t); fn(t, form == "b")
                 rc, out = run(t, ["python3", "-I", "ci/custody_claims.py"])
                 hit = rc != 0 and want in out; ok &= hit
@@ -128,7 +136,7 @@ def main():
         old = os.environ.get("OLD")
         if old:
             for name, fn, _, _ in PROBES:
-                if fn in (P6r, P8, P9, P10, P11): continue
+                if fn in (P6r, P8, P9, P10, P11, P12, P13): continue
                 t = os.path.join(base, f"old-{fn.__name__}"); shutil.copytree(old, t); fn(t, False)
                 rc, out = run(t, ["bash", "ci/check-custody-claims.sh"])
                 print(f"OLD checker {name}: rc {rc}: {out.strip().splitlines()[-1][:150] if out.strip() else ''}")

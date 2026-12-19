@@ -30,7 +30,7 @@ PROBES = [
   ("P7 exit limit restated in the Lean file", "Companions/PositionCustody.lean", "-- a portfolio with 8 legs whose matcher needs one extra account is refused", "Exit limit"),
 ]
 # lane beta/custody-text (council lean-custody-r13): a probe that REPLACES a head sentence with the text the review found
-R = "`verifyPosition` flags a leg market whose oracle authority is the seller or, when `trustedOracleAuths` is given, not in that list (find4:M0); `checkSaleTransaction` does not check oracle authorities."
+R = "`verifyPosition` flags a leg market whose oracle authority is the seller (find4:M0) or, when `trustedOracleAuths` is given, not in that list (unit6:T1); `checkSaleTransaction` does not check oracle authorities."
 OLD_R7 = "`verifyPosition` and `checkSaleTransaction` flag a seller or untrusted oracle authority (find4:M0)."   # spec:170 at eace2c91 (r13 #1)
 REPLACES = [
   ("P8 r13 #1: the eace2c91 spec:170 sentence (checkSaleTransaction flags an oracle authority) in the spec", "docs/nft-custody-spec.md", " ".join(R.split()), OLD_R7, "Authority check attributed to checkSaleTransaction"),

@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+strategy near flame milk render riot approve ribbon addict village cube magic
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close 7CXUqpWXyQSUUNJk5Q2ZibmbztWUryN7sJuxW5j5L7W
+=============================================================================
+Program Id: 9NH3GVyDKkM5KwEWzCBfGa7aNYfA1ueX9fvLS6kkEFkN
+
+Signature: 3nU8WuaU6LraLJTMjfoWfGJPvAt3tY9ebqD2ydKxYvGBQ3J4W9w1hgeFt4abvXjgyVzfzZ31v8mkANgmcBCK2uMC
+

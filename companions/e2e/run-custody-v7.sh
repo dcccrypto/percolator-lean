@@ -12,8 +12,16 @@
 #        ./run-custody-v7.sh f8 LABEL                 # findings8 only (lane lean-custody-fix8: RS/ATK8/PT/TR rows the v7.2 claims cite)
 #        ./run-custody-v7.sh f9 LABEL [SO]            # findings9 only (lane lean-custody-fix9: LG/GP/W/TR2c/TR4/TR5 rows the v7.3 claims cite)
 #        ./run-custody-v7.sh f10 LABEL [SO]           # findings10 only (lane lean-custody-fix11: RZ1, resolution payout)
+# Env overrides (r14 #4; defaults = the original values): C = the companions tree whose build/ holds the custody ELF and cpi_relay.so;
+# B = the Core build dir that supplies the test-only evil_matcher.so and the decoy percolator.so (the a653dcf build has no evil_matcher.so; the
+# d8dee78 build has it, and is also the Core the harness deploys: e2e/env.sh BUILD_DIR); PORTBASE = first port (suites use PORTBASE+0..+110);
+# MAXJ = at most that many suites at once (0 = all 11 in parallel, the default).
 PB=${PORTBASE:-19800}
-cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-a653dcf/build
+cd "$(dirname "$0")"; C=${C:-$HOME/leanmig/companions}; B=${B:-$HOME/leanmig/src/percolator-lean-a653dcf/build}
+# findings4 deploys build/cpi_relay.so, a test-only sBPF v0 program: the live feature set has disable_sbpf_v0_v1_v2_deployment (B8JJXCy5...) active, which refuses
+# that deploy ("sbpf_version required by the executable which are not enabled"), so its simnet takes the live set without that one gate (the custody ELF is sBPF v3 and unaffected).
+RELAY_SURF_FLAGS="$(../tools/live-svm/features/surfpool-flags.sh ${LIVE_NET:-mainnet} | sed 's/-f B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g //')"
+thr() { [ "${MAXJ:-0}" -gt 0 ] && while [ "$(jobs -rp | wc -l)" -ge "$MAXJ" ]; do sleep 2; done; true; }
 TSX=$(bash -c 'source $HOME/leanmig/e2e/env.sh > /dev/null 2>&1; echo $TSX')
 EXTRA="evil=$B/evil_matcher.so fakecore=$B/percolator.so"; RELAY="relay=$C/build/cpi_relay.so"
 # client mutants: the r5 seven run on findings5 (e2e); the r6 ones on the offline unit suite (U) or findings6 (E)
@@ -28,17 +36,17 @@ line() { # LABEL
 }
 suites() { # SO LABEL
   local so=$1 l=$2
-  ( RPC_PORT=$((PB+0)) CUSTODY_SO=$so ./e2e-custody.sh v7-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+10)) CUSTODY_ABI=2 TEST=custody-findings-e2e.ts EXTRA_PROGRAMS="$EXTRA" CUSTODY_SO=$so ./e2e-custody.sh v7-find-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+20)) CUSTODY_ABI=5 TEST=custody-findings2-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find2-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+30)) CUSTODY_ABI=5 TEST=custody-findings3-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find3-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+40)) CUSTODY_ABI=5 TEST=custody-findings4-e2e.ts EXTRA_PROGRAMS="$RELAY" CUSTODY_SO=$so ./e2e-custody.sh v7-find4-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+50)) CUSTODY_ABI=6 TEST=custody-findings5-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find5-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+60)) TEST=custody-findings6-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+80)) TEST=custody-findings7-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find7-$l > /dev/null 2>&1 ) &   # r7 #1: Close grief rows
-  ( RPC_PORT=$((PB+90)) TEST=custody-findings8-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find8-$l > /dev/null 2>&1 ) &   # r8: rows the v7.2 claims cite
-  ( RPC_PORT=$((PB+100)) TEST=custody-findings9-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find9-$l > /dev/null 2>&1 ) &   # r9: leg loop / wrap / trailing rows
-  ( RPC_PORT=$((PB+110)) TEST=custody-findings10-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find10-$l > /dev/null 2>&1 ) &   # r11: resolution payout row
+  thr; ( RPC_PORT=$((PB+0)) CUSTODY_SO=$so ./e2e-custody.sh v7-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+10)) CUSTODY_ABI=2 TEST=custody-findings-e2e.ts EXTRA_PROGRAMS="$EXTRA" CUSTODY_SO=$so ./e2e-custody.sh v7-find-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+20)) CUSTODY_ABI=5 TEST=custody-findings2-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find2-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+30)) CUSTODY_ABI=5 TEST=custody-findings3-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find3-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+40)) CUSTODY_ABI=5 TEST=custody-findings4-e2e.ts EXTRA_PROGRAMS="$RELAY" SURF_FLAGS="$RELAY_SURF_FLAGS" CUSTODY_SO=$so ./e2e-custody.sh v7-find4-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+50)) CUSTODY_ABI=6 TEST=custody-findings5-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find5-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+60)) TEST=custody-findings6-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+80)) TEST=custody-findings7-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find7-$l > /dev/null 2>&1 ) &   # r7 #1: Close grief rows
+  thr; ( RPC_PORT=$((PB+90)) TEST=custody-findings8-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find8-$l > /dev/null 2>&1 ) &   # r8: rows the v7.2 claims cite
+  thr; ( RPC_PORT=$((PB+100)) TEST=custody-findings9-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find9-$l > /dev/null 2>&1 ) &   # r9: leg loop / wrap / trailing rows
+  thr; ( RPC_PORT=$((PB+110)) TEST=custody-findings10-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find10-$l > /dev/null 2>&1 ) &   # r11: resolution payout row
   wait
   line $l
 }

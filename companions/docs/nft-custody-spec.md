@@ -1,4 +1,4 @@
-updated: 2026-12-16 (v7.6, lane lean-custody-fix12 after council lean-custody-r12 FAIL 8.0 on claim text; ELF 071321fc unchanged since v7)
+updated: 2026-12-19 (v7.7, after council lean-custody-r14; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
@@ -103,7 +103,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   landing gave 993 (find2:G1, find2:G5a, find2:G5b, find3:V1, find3:V2, find6:G2); a mark 1001 from the committed one
   with maxMarkMove 1000 gave 997 (find6:Ku1, find6:Kd1); a status change 997 (find4:M5, find8:RS5). An outsider's
   1-unit Deposit (find6:G2) failed a sale (see Outside calls). A keeper refresh changed the bytes (find6:G1b); find3:E4 asserts 993 when it changed them and a landed sale when not, so it does not show a refresh failing a sale. Both rows send with preflight on,
-  so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row that measures fees (it sends
+  so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row on this route that measures fees (it sends
   with skipPreflight). No row measures the griefer's cost on this route. After a failed sale the seller still held the NFT
   (find2:G1b). Committing value instead of bytes was rejected: it re-opens the field-list bypasses v4 closed (council
   lean-custody-r3 veto class).
@@ -141,7 +141,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   (find8:PT3), a K rise on the bought leg (find8:PT1b; control find8:PT1a), WithdrawInsurance on a fronting-on market (find8:PT2b;
   control find8:PT2a; residual R-4). We have not ruled out other causes. `verifyPosition` flagged a claim not in capital that Core
   would pay ("not in capital yet", unit6:C11) and one it would not pay ("would not pay", unit6:C10), and returned an empty list
-  when no claim was outside capital (unit6:C15). Remedy: the seller refreshes the leg before the snapshot (find6:R1).
+  when no claim was outside capital (unit6:C15). Remedy for the "not in capital yet" flag: the seller refreshes the leg before the snapshot (find6:R1). A refresh does not fix the "would not pay" flag (Core/Kernels.lean:654-687 at the Core pin).
 - **Claim payout (Core d8dee78, not custody).** `positionValue` counts a PnL claim at face, and `unbackedClaims` counts the ones
   that are not covered; Core may pay a claim below face. While the market is ACTIVE a refresh pays the leg's whole posPnl when
   P+_m does not exceed R_m, or when R_m plus the insurance Core may front (maxFrontBps cap) covers P+_m, and otherwise leaves it
@@ -158,7 +158,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 - **Client coverage mirror.** `marketBacking` / `legRefreshOutcome` were compared with an independent Kernels.lean mirror on 300,000
   states: 0 disagreements (`logs/custody-coverage-diff-head.log`). Rows: find6:P1, find6:P2, unit6:C1-C14.
 - **Client sale check.** `checkSaleTransaction` returns a list of problems. Rows by topic: signers (find6:S1, unit6:S1-S5), fee
-  payer and fee cap (find5:F1a-F1g, unit5:U1-U8, unit5:U20), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b), the custody
+  payer and fee cap (find5:F1a-F1j, unit5:U1-U8, unit5:U20, unit6:F1-F8), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b), the custody
   Op 7 and the buyer's commitment (find3:W1-W3, find2:G0, find5:K1c, unit5:U19), the buyer's own NFT ATA create (find5:F2a-F2e,
   unit5:U10-U15, unit6:W3), other instructions naming buyer accounts (find5:F3a, unit5:U16, unit6:W4), a gift-mode Op 7 with a
   payment or other instructions (unit6:N2-N4, find6:G9). It does not revoke delegations the buyer granted earlier on other
@@ -167,10 +167,10 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 ## Disclosed residuals (v7.6)
 - R-1 priced-sale griefing: see Priced sale. R-3: one `maxMarkMove` applies to each leg; size it for the most volatile leg.
 - R-4: the realised-pool / insurance / buffer backing of posPnl is not in the commitment (see Pending claims; an insurance
-  authority withdrew its part after the buyer's check in find8:PT2b). `verifyPosition` flags a seller authority, and, when the caller passes `trustedOracleAuths`, an authority not in that list (find5:B1); `checkSaleTransaction` does not check authorities.
+  authority withdrew its part after the buyer's check in find8:PT2b). `verifyPosition` flags a seller authority (find5:B1), and, when the caller passes `trustedOracleAuths`, an authority not in that list (unit6:T1); `checkSaleTransaction` does not check authorities.
 - R-7: an oracle authority of a leg's market can move its price. During the sale window the commitment's mark and K-drop bounds
   apply (find4:M1); after the sale the same authority can still move the price, so a buyer should prefer legs on markets whose
-  oracle authority they trust. `verifyPosition` flags a leg market whose oracle authority is the seller or, when `trustedOracleAuths` is given, not in that list (find4:M0); `checkSaleTransaction` does not check oracle authorities. Run `verifyPosition` with both.
+  oracle authority they trust. `verifyPosition` flags a leg market whose oracle authority is the seller (find4:M0) or, when `trustedOracleAuths` is given, not in that list (unit6:T1); `checkSaleTransaction` does not check oracle authorities. Run `verifyPosition` with both.
 - R-5: `checkSaleTransaction` reads one transaction, so it does not see a payment made outside it for a gift; a paid deal uses
   `saleCommit`.
 - R-6: payout of a PnL claim that is not in capital: see Claim payout (row find10:RZ1).
@@ -206,7 +206,12 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   Lean and spec; the claim lint is advisory; mark-direction wording of find8/find9 rows; unit logs name the ELF. No program or wire
   change.
 - v7.5 (fix11): Claim payout with Core's resolution rule; row find10:RZ1; exit-limit and Close-grief disclosures restored.
-- v7.6 (this, fix12): single source. Trailing accounts, Exit limit and Outside calls moved into Claims; R-1, R-4, R-6 and N4
+- v7.6 (fix12): single source. Trailing accounts, Exit limit and Outside calls moved into Claims; R-1, R-4, R-6 and N4
   point to their Claims; the Core theorem `uncovered_settlement_counterexample_proRata_bridge` is described as covering one
   hand-built witness state; Close-grief cost matches find8:ATK8a; the Priced-sale text says no fee is claimed for the preflight rows
   (find3:E4, find6:G2). No program or wire change.
+- v7.7 (r14): the buyer fee bound equals Agave's: with no SetComputeUnitLimit the limit counts 3000 CU per builtin instruction
+  (ComputeBudget included) and 200000 per other instruction (agave v4.4.2; rows unit6:F1-F8, find5:F1h-F1j); a Vote-program instruction
+  without a limit is flagged. Face-value qualifier on the `verifyPosition` docstring; the Remedy sentence scoped to the flag a
+  refresh fixes; the `trustedOracleAuths` cites point at unit6:T1; the header names the ELF df831cf6, which differs from
+  071321fc because the compiler pin moved to a653dcf (commit 934478cc, source unchanged). No program or wire change.

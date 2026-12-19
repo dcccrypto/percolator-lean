@@ -126,6 +126,52 @@ async function main() {
       { program: CP, rec, buyer: buyer.publicKey, destTok, commit: g, maxFeeLamports: 20_000n });
   } else r = ["no giftCommit"];
   row("N4.pure-gift-transaction-ok", r.length === 0, `[CU limit, CU price, own NFT ATA create, gift Op 7]: ${seq(r)}`);
+  // ---- T (r14 #2): verifyPosition with trustedOracleAuths (offline: synthetic market and portfolio, no claim pending: P 0)
+  const oa = k().publicKey, other = k().publicKey, ins = k().publicKey;
+  const mkt = (o: { oracle: PublicKey; ins?: PublicKey }) => { const m = market({ bps: 0, R: 0n, I: 1000n, P: 0n }); o.oracle.toBuffer().copy(m, 48); if (o.ins) o.ins.toBuffer().copy(m, 368); return m; };
+  const vpT = (m: Buffer, ex: any) => C.verifyPosition(stubConn(m, portfolio(0n)), CP, rec, { percolator: P, dex: DEX, ...ex }) as Promise<string[]>;
+  let rT = await vpT(mkt({ oracle: oa }), { trustedOracleAuths: [other] });
+  row("T1a.oracle-authority-not-in-trusted-list-flagged", has(rT, `oracle authority ${oa.toBase58()} is not trusted`), seq(rT));
+  rT = await vpT(mkt({ oracle: oa }), { trustedOracleAuths: [other, oa] });
+  row("T1b.oracle-authority-in-trusted-list-not-flagged", !has(rT, "is not trusted") && !has(rT, "oracle authority"), seq(rT));
+  rT = await vpT(mkt({ oracle: oa, ins }), { trustedOracleAuths: [oa] });
+  row("T1c.insurance-authority-not-in-trusted-list-flagged", has(rT, `insurance authority ${ins.toBase58()} is not trusted`), seq(rT));
+  rT = await vpT(mkt({ oracle: oa }), {});
+  row("T1d.no-trustedOracleAuths-no-seller-no-authority-flag", !has(rT, "authority"), seq(rT));
+  row("T1.trustedOracleAuths-flags-untrusted-and-passes-trusted", true, "see T1a-T1d");
+  // ---- F (r14 #1): the buyer's fee bound equals what Agave charges. Expected numbers are written out by hand from Agave v4.4.2
+  // (compute_budget_instruction_details.rs:69-93, 196-218): with no SetComputeUnitLimit the limit is 3000 CU per builtin instruction
+  // (System, ComputeBudget, ...) + 200000 per other instruction, capped at 1.4M; priority = ceil(price x limit / 1e6); base = 5000 x signatures.
+  const heap = ComputeBudgetProgram.requestHeapFrame({ bytes: 65_536 });
+  const loaded = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([4, 0x00, 0x00, 0x10, 0x00]) });   // SetLoadedAccountsDataSizeLimit(1 MiB)
+  const gOp7 = g ? H6.transfer(CP, h, { portfolio: pfl, nftMint: nft, destTok, destOwner: buyer.publicKey, commit: g }) : null;
+  const noPay = { payment: undefined as any };
+  // exact(): no problem at cap == Agave's fee, one problem naming that fee at cap - 1
+  const exact = (id: string, t: Transaction, agave: bigint, extra: any = {}) => {
+    const at = chk(t, { ...extra, maxFeeLamports: agave }), below = chk(t, { ...extra, maxFeeLamports: agave - 1n });
+    row(id, !has(at, "the fee can reach") && has(below, `the fee can reach ${agave} lamports`), `Agave charges ${agave}: cap ${agave} -> ${seq(at.filter((x) => x.includes("fee")))}; cap ${agave - 1n} -> ${seq(below.filter((x) => x.includes("fee")))}`);
+  };
+  // F1: the reviewer's case. [price 1e6, heap, loadedSize, gift Op 7]: 3 x 3000 + 200000 = 209000 CU -> 209000 + 2 signatures x 5000 = 219000 (the c3d5daeb client said 210000)
+  if (gOp7) exact("F1.gift-price-heap-loadedsize-op7-1e6-equals-agave-219000", tx(buyer.publicKey, [price(1_000_000n), heap, loaded, gOp7]), 219_000n, { commit: g, ...noPay });
+  else row("F1.gift-price-heap-loadedsize-op7-1e6-equals-agave-219000", false, "no giftCommit in this client");
+  // F2: [price, SPL pay, Op 7]: 3000 + 2 x 200000 = 403000 CU -> 413000 (client said 410000)
+  exact("F2.sale-price-splpay-op7-1e6-equals-agave-413000", tx(buyer.publicKey, [price(1_000_000n), pay(), op7()]), 413_000n);
+  // F3: [price, System transfer pay, Op 7]: 3000 + 3000 + 200000 = 206000 CU -> 216000 (the old client over-counted the System transfer as 200000: 410000)
+  const solPay = SystemProgram.transfer({ fromPubkey: buyer.publicKey, toPubkey: seller.publicKey, lamports: 5 });
+  exact("F3.sale-price-systempay-op7-1e6-equals-agave-216000", tx(buyer.publicKey, [price(1_000_000n), solPay, op7()]), 216_000n, { payment: { kind: "sol", to: seller.publicKey, lamports: 5n } });
+  // F4: with SetComputeUnitLimit the limit is the requested one whatever else is in the transaction: 100000 CU x 1e6 = 100000 + 10000
+  exact("F4.limit-set-then-limit-not-defaults-110000", tx(buyer.publicKey, [cu(100_000), price(1_000_000n), heap, loaded, pay(), op7()]), 110_000n);
+  // F5: price 3 uL/CU on [price, heap, Op 7] (no pay: payment flag aside): 2 x 3000 + 200000 = 206000 CU -> ceil(618000 / 1e6) = 1 lamport, + 10000
+  exact("F5.rounding-up-priority-3uL-206000CU-10001", tx(buyer.publicKey, [price(3n), heap, op7()]), 10_001n, noPay);
+  // F6: 8 further non-builtin instructions and no limit: 9 x 200000 + 3000 > 1.4M -> capped at 1.4M CU; 3 signatures? the holder + buyer = 2: 10000 + 1.4M
+  const ataOthers = Array.from({ length: 8 }, () => createAssociatedTokenAccountIdempotentInstruction(seller.publicKey, getAssociatedTokenAddressSync(nft, k().publicKey), k().publicKey, nft));
+  exact("F6.default-limit-capped-at-1.4M", tx(buyer.publicKey, [price(1_000_000n), ...ataOthers, op7()]), 1_410_000n, noPay);
+  // F7: a Vote-program instruction without SetComputeUnitLimit: its default cost depends on a feature gate -> flagged, not guessed
+  const vote = new TransactionInstruction({ programId: new PublicKey("Vote111111111111111111111111111111111111111"), keys: [], data: Buffer.alloc(4) });
+  r = chk(tx(buyer.publicKey, [vote, pay(), op7()]), { maxFeeLamports: 1_000_000_000n });
+  row("F7.vote-ix-without-limit-fee-not-known-flagged", has(r, "fee is not known from the message"), seq(r));
+  r = chk(tx(buyer.publicKey, [cu(200_000), vote, pay(), op7()]), { maxFeeLamports: 1_000_000_000n });
+  row("F8.vote-ix-with-limit-fee-known", !has(r, "fee is not known from the message"), seq(r));
   console.log(`\nCUSTODY CLIENT6 UNIT: ${bad === 0 ? "all ok" : bad + " FAILED"}`); process.exit(bad ? 1 : 0);
 }
 main().catch((e) => { console.error("FATAL", e?.message ?? e); console.log("\nCUSTODY CLIENT6 UNIT: FATAL"); process.exit(1); });
