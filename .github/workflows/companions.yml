@@ -25,6 +25,8 @@ jobs:
           ./ci/test-custody-claims.sh
           ./ci/check-custody-single-source.sh
           ./ci/check-single-source.sh
+          ./ci/test-ltv-claims.sh
+          ./ci/check-ltv-claims.sh
   pin:
     runs-on: ubuntu-latest
     timeout-minutes: 120

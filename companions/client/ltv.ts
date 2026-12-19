@@ -115,7 +115,7 @@ export function withdrawJunior(program: PublicKey, a: OutAccts & { juniorOwner: 
  */
 export function initRoot(program: PublicKey, a: { root: PublicKey; authority: PublicKey; programData: PublicKey; percolator: PublicKey; riskProgram: PublicKey; feedRelay: PublicKey;
   oracleGuardian: PublicKey; dialAuth: PublicKey; feedOwners: PublicKey[];
-  /** v5: the authority declares that `riskProgram` implements the RC-LTV-1 exit lane (spec §5.2.1). v6 (PROD-017): the program refuses 1 (1127); the beta is creator-only. Raw byte for tests: `exitLaneByte`. */
+  /** v5: the authority declares that `riskProgram` implements the RC-LTV-1 exit lane (docs/ltv-spec.md section 2). v6 (PROD-017): the program refuses 1 (1127); the beta is creator-only. Raw byte for tests: `exitLaneByte`. */
   exitLane?: boolean; exitLaneByte?: number }) {
   if (a.feedOwners.length < 1 || a.feedOwners.length > 3) throw new Error("InitRoot: 1..3 feed owners");
   const d = Buffer.alloc(176); d.writeUInt8(7, 0); a.oracleGuardian.toBuffer().copy(d, 8); a.dialAuth.toBuffer().copy(d, 40);
@@ -222,14 +222,14 @@ export function assertSeniorExitLane(c: LtvCfg) {
   if (c.allowOutside === 1 && c.exitLane !== 1) throw new Error("vault takes outside money without an RC exit lane (refused on chain since LTV v5)");
   if (c.exitLane !== 1) throw new Error("senior exits of this vault are gated by the RC's records (creator-only vault, no exit lane)");
 }
-/** v5: V - min(V, totalIm), the value the stale gate compares against min(V, C) (spec R27). */
+/** v5: V - min(V, totalIm), the value the stale gate compares against min(V, C) (docs/ltv-spec.md R27). */
 export const staleVal = (v: bigint, im: bigint) => v - (v < im ? v : im);
 /** v5 (self-attack SA3): on a stale / non-ACTIVE mark with an open LP, ExecRedeem lands only when `V - min(V, IM) >= min(V, C)`
  *  (the junior covers the LP's whole IM); otherwise it is refused 1126 and the request waits for a fresh mark or a flat LP
  *  (anyone may StartWindDown the stale market, then ClearDeadLeg the LP's leg). `stale` = oracle age > maxStaleness or status != 0. */
 export const staleExitAllowed = (stale: boolean, v: bigint, im: bigint, c: bigint) => !stale || staleVal(v, im) >= (v < c ? v : c);
 
-// ---- r2 #2 (named residual R26, closed by the v5 exit lane for seniors; still the junior's gate) / #4 -------------------------------
+// ---- r2 #2 (named residual R26, docs/ltv-spec.md; creator-only in v6) / #4 -------------------------------
 /**
  * Largest amount (atoms) a WithdrawJunior / ExecRedeem may take out of the LP while the RC's worst-case exposure is `w` (units): the RC
  * refuses an LpWithdraw (1029) when W > N(C_after), N(c) = c * lambda * 100 / price (client/risk.ts `nCap`, capped as on chain).
@@ -256,7 +256,7 @@ export function syncStaleRecords(riskProgram: PublicKey, a: { riskCfg: PublicKey
 
 /**
  * r2 #4 (RC riskAuthority): the RiskController's `riskAuth` can move λ, kink, utilMax and the leverage tiers with `SetDials` (RC op 4),
- * which changes the LP's worst-case exposure N = λ·V/P under the seniors (spec R28). v3 InitVault refuses an RC whose `riskAuth`
+ * which changes the LP's worst-case exposure N = λ·V/P under the seniors (docs/ltv-spec.md R28). v3 InitVault refuses an RC whose `riskAuth`
  * differs from the root's `dialAuth` (1123); this is the same check for an app that did not create the vault. Throws on mismatch.
  */
 export function assertDialAuthority(riskCfgBytes: Buffer, root: LtvRoot) {

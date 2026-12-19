@@ -6,7 +6,8 @@
   where the root declares an exit lane; v4 = FeedRelay fix round 6, ELF d59f029b: relay cfg version
   1124 + Pyth only 1120; v3 = council lean-ltv-r2 fixes, ELF 1961ea2c; v2 = fd21cd5, ELF e171a6e3; v1 = fdf188a, ELF ef20e485)
   The creator-junior / senior waterfall over the RiskController-owned long-tail LP portfolio, as a thin
-  companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78). Spec: ~/orch-lab/kb/lean/specs/risk-v22.md §5.2.
+  companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78). Spec: docs/ltv-spec.md (canonical statement of the interface,
+  what gate 0 does and does not promise, and the residuals; this header does not restate it).
 
   What it does (and what it does NOT do):
   - The LP capital is a Core portfolio owned by the RiskController PDA (RC v1.1, `Companions/RiskController.lean`).
@@ -33,19 +34,19 @@
     Senior value `min(V, C)`, junior value `V - min(V, C)` (v2.2 `vault_lp_v18.rs:80`): the creator junior absorbs
     every loss first, gains above `C` accrue to the junior.
   - v2 (r1 veto B): the junior floor is charged on the LIVE senior claim (C minus the 1,000 dead shares' claim), so once no
-    live senior share is left the junior can withdraw everything (spec "residual >= $500 or 0").
+    live senior share is left the junior can withdraw everything (docs/ltv-spec.md section 1: "residual >= minJunior or 0").
   - v2 (r1 #8): while the LP holds an open position the junior must also leave the LP's Core initial margin (`totalIm`) in
     the vault, so a loss the smoothed mark has not booked yet cannot be shifted to the seniors by a junior exit.
   - Shares are receipt accounts (`ShareAcct`, program-owned), not an SPL mint: nothing on the money path needs a token CPI.
-  - Not built (spec §5.2): rescue (impaired deposits at NAV) and capacity bonds; v2 refuses senior deposits while V < C.
-  - v5 (council lean-ltv-r3 veto 1): the LTV depends on the RC only through the narrow interface RC-LTV-1 (spec §5.2.1), never on RC
+  - Not built (docs/ltv-spec.md section 1): rescue (impaired deposits at NAV) and capacity bonds; v2 refuses senior deposits while V < C.
+  - v5 (council lean-ltv-r3 veto 1): the LTV depends on the RC only through the narrow interface RC-LTV-1 (docs/ltv-spec.md section 2), never on RC
     internals (no rcfg size equality, no record / W reads):
     * header: rcfg owned by the root-pinned rcProg, `dataLen >= 200`, magic "PLRC" @0, bump @4, percProg @8, dex @40, market @72,
       LP @104, riskAuth @136, lpAuth @168 (identical in RC v2 .. v8);
     * RC op 5 LpWithdraw: the 11 fixed accounts, then up to 2 RC-specific accounts the client passes after the LTV's own list, forwarded
       verbatim (never as signers); data `[5, src = 0 (the LP), gate, 0×5, amount @8]`;
     * `gate = 1` is the EXIT LANE: the RC applies NO record / W / covers gate to its lpAuth, only Core's own withdraw rule (Op 7:
-      `capital - amount + lockedMm >= totalIm`) holds; the RC still refuses W-growing opens while W > N (the RC refuses opens, not exits).
+      `capital - amount + lockedMm >= totalIm`) holds.
       `gate = 0` is the RC's normal records gate. An RC that ignores the gate byte would silently gate seniors on records, so the LTV
       sends gate 1 only when the upgrade-authority root declares (`exitLane = 1`) that its pinned rcProg implements it.
     * v6 (council lean-ltv-r4 veto A6, PROD-017): everything in this list that depends on `exitLane = 1` is UNREACHABLE. The r4 Attacker
@@ -58,7 +59,7 @@
       is frozen while any senior is blocked (theorems `junior_leaves_senior_capacity`, `junior_frozen_while_senior_blocked`).
     * InitVault refuses `allowOutside = 1` unless the root declares an exit lane (1125); with v6 no root can, so every vault is
       creator-only: only the junior owner may DepositSenior (a cfg with exitLane = 0 refuses other money, 1125). The r3 hedged-pair lock
-      therefore reaches only the creator's own capital, both her junior and her own senior shares (spec R30d / PROD-015).
+      therefore reaches only the creator's own capital, both her junior and her own senior shares (docs/ltv-spec.md R30d / PROD-015).
     * v6 residual R30f (stated, latent in creator-only): the junior has no cooldown and is priced on any Core-fresh mark, so a junior owner
       can withdraw ahead of a move larger than junior + IM and leave the loss on the seniors. In a creator-only vault every senior share
       is the creator's own, so this only moves her money between her own tranches; it must be closed before outside money is re-enabled.
@@ -67,9 +68,11 @@
     after any unbooked loss ≤ IM (`stale_gate_exact`), so no loss moves onto stayers and nothing moves to the junior. Otherwise it waits
     (1126) for a fresh mark or a flat LP: anyone may StartWindDown a stale market and ClearDeadLeg the LP's leg (Core ops 14 / 13).
   - v5 (r3 G1): the relay must be Pyth (v4, 1120); Switchboard is refused before any other relay check. allowlist slots 0..2 all count.
-  - Residual stated, not hidden (spec R30b): Core's margin on the LP's LIVE legs cannot leave while they are open (Core 107). v6: a
-    senior or junior withdrawal is also refused (RC records gate, e.g. 1029 on RC v3) while the RC's records need the capital for RC
-    holders' covered exits; that protects the holders and holds only the creator's own money (spec R30d).
+  - Residual stated, not hidden (docs/ltv-spec.md R30b): Core's margin on the LP's LIVE legs cannot leave while they are open (Core 107). v6: a
+    senior or junior withdrawal is also refused by the RC's records gate (gate 0, e.g. 1029) while the RC's records need the capital;
+    this only holds the creator's own money (R30d). Holders' closes are protected by gate 0 only as far as the RC's own gate reaches
+    (RC v8: inside its risk window; outside it Core can still refuse a close, R30h), and only on an RC v8 or later (R30i, deployment rule).
+    Details and tests: docs/ltv-spec.md sections 3-5.
 
   Instructions (1-byte opcode), error band 1040-1059 (+ v3 1120-1123, v4 1124, v5 1125-1126, v6 1127), events 161-169. v2 appends accounts at the END of v1 lists:
   0 InitVault      `[cfg(W,S fresh 320 B), payer(S), percProg, dex, mkt, lpPfl, rcProg, rcfg, ltvPda, root, relayCfg]`
@@ -136,7 +139,7 @@ def GATE_EXIT_LANE : UInt8 := 1
     gate 0 for every withdrawal and no outside deposits. The dormant v5 branches stay in the source for the joint LTV + RC v8 round. -/
 def EXIT_LANE_ON : Bool := false
 
--- Error band 1040-1059 (specs/README.md, risk-v22.md).
+-- Error band 1040-1059 (docs/ltv-spec.md).
 namespace LErr
   def progMismatch   : UInt64 := 1040 -- percProg / rcProg differ from the cfg
   def bindMismatch   : UInt64 := 1041 -- rcfg / lpPfl / dex / market do not match the cfg or each other
@@ -1468,7 +1471,7 @@ def handleWithdrawJunior (input : Ptr) : SolanaM Unit := do
     `4. percProg`, `5. rcProg`, `6. feedRelayProg` (all three executable, distinct, not this program).
     Ix data (176 B): `[7, 0×7, oracleGuardian:32, dialAuth:32, feedOwner0:32, feedOwner1:32, feedOwner2:32, exitLane:u8, 0×7]`; guardian
     and `feedOwner0` nonzero (`dialAuth` zero = every vault's RC must have frozen dials); v5 `exitLane` ∈ {0, 1}: 1 = the authority
-    declares that `rcProg` implements the RC-LTV-1 exit lane (spec §5.2.1); v6 (PROD-017): 1 is refused (1127), the creator-only beta
+    declares that `rcProg` implements the RC-LTV-1 exit lane (docs/ltv-spec.md section 2); v6 (PROD-017): 1 is refused (1127), the creator-only beta
     has no exit lane. -/
 def handleInitRoot (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
