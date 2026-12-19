@@ -2,38 +2,39 @@
   Companions.BufferTranche
   Creator first-loss tranche INSIDE a market's buffer (risk-v22.md §5.4; Khubair PROD-005).
   A companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78) and UNMODIFIED Toly InsuranceModule (IM).
-  Design record: `docs/btranche-design.md` in this repo (v6; DESIGN.md below means that file).
+  Design record: `docs/btranche-design.md` in this repo (v7; DESIGN.md below means that file).
 
   Facts it builds on (all read at the pin):
-  - Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`), and only by `Liquidate` mode 0 (ACTIVE)
+  - Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`) by `Liquidate` mode 0 (ACTIVE)
     or `ClearDeadLeg` (ACTIVE / WINDDOWN) (`Core/TradeAndLiqOps.lean:203,220,391-403`, `Core/Kernels.lean:697-707`); an empty
-    buffer winds the market down (`:810-813`). Core charges LATE: nothing bounds the time between "the loss exists" and the charge.
+    buffer winds the market down (`:810-813`). Core charges LATE: it gives no bound on the time between "the loss exists" and the charge.
   - `RESOLVED` needs zero OI, raw basis and active legs (`Core/SimpleOps.lean:294-297`), has no charge path, and is absorbing
     (Toly's `MktBufStepLaw` first conjunct, defined `Verify/TypedBufferNavAndBounty.lean:110-115` and proven for the compiled Core
     ops in `Verify/TypedCoreLiveOpsDischarge.lean`, `compiled_core_liveOps_discharge_ins_buf_laws` :2842).
   - `B_m` is owned by the market's immutable `bufferAuth`, which the launcher pins to Toly's IM kind-1 pool PDA (IM:444). That pool
-    is a plain pro-rata share pool, so the tranche sits ABOVE it as a DEPOSITOR: the tranche PDA `["btrn", cfg, bump]` is the only IM
-    depositor of this program (one IM receipt) and keeps a ledger of two classes over the NAV of that receipt:
-      senior = stakers (per-user `TrancheReceipt`, shares), junior = the market creator (no shares, a value).
+    is a plain pro-rata share pool, so the tranche sits ABOVE it as a DEPOSITOR: the tranche PDA `["btrn", cfg, bump]` is this program's single IM depositor (one IM receipt) and keeps a ledger of two classes over the NAV of that receipt:
+      senior = stakers (per-user `TrancheReceipt`, shares), junior = the market creator (no shares, one number).
   - NAV is never trusted from our own books: `V = floor(receiptShares * Market.buffer / pool.totalShares)` is read live from IM +
-    Core state, and the ledger is re-settled to it (`settle`) before and after every op, so `sv + jv = V` holds after every
-    instruction (theorem `settle_conserves`; the junior-first loss step is refined to the UInt64 runtime, `lossSplitU_refines`).
+    Core state, and the ledger is re-settled to it (`settle`) by the ops that touch the books (Sync, deposits, RequestExit, CompleteExit, JuniorWithdraw; not CancelExit, JuniorNotice or CloseReceipt), and `sv + jv = V` holds right after a settle (theorem `settle_conserves`; the junior-first loss step is refined to the UInt64 runtime, `lossSplitU_refines`) [CL-conserves].
 
-  Waterfall (the creator's first loss):
-  - a loss (V below the books) hits JUNIOR first, down to 0, and only then SENIOR (`settle_junior_first`,
-    `settle_loss_within_junior`);
+  Waterfall (the ledger's rule for a settle, i.e. for a loss that Core has charged to the buffer; the issuer powers and the staging-account freeze
+  of docs/btranche-design.md section 8.1 (STAKER-RISK) are outside it: they take value or block exits that the junior does not absorb):
+  - when V is below the books, the loss is taken from JUNIOR first, down to 0, and only then from SENIOR (`settle_junior_first`; ledger rule, scope: docs/btranche-design.md section 8.1) [CL-junior-first];
   - a gain first restores the senior deficit (`claim - sv`), then the junior deficit (`jclaim - jv`), then `seniorGainBps` of the
     rest goes to senior (staker yield) and the remainder to junior (the creator's pay);
-  - senior deposits need `jv * 10000 >= juniorMinBps * (sv + d)` (`ratio_iff`) and no open senior deficit (council r1 #3).
+  - senior deposits need `jkeep * 10000 >= juniorMinBps * (sv + d)`, where `jkeep` is the junior that stays after an announced release (`juniorKept`; `ratio_iff`), and no open senior deficit (council r1 #3).
 
-  v4 (council lean-buffertranche-r3; r1-r3 all failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
+  v4 (council lean-buffertranche-r3; r1-r3 each failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
   v5 (council lean-buffertranche-r4): no strict mode; the junior release rule changed (docs/btranche-design.md section 6).
+  v7 (council lean-buffertranche-r12 veto A5, decision PROD-028): a senior deposit after the first (the first after a wipe-out is a re-seed at
+  price 1 and is not guarded) is refused (error 1090) when the shares it mints are worth more than 1 bp less than the credit; the rule and what
+  it does not cover: docs/btranche-design.md section 8.1 (STAKER-RISK).
   v6 (council lean-buffertranche-r5): the junior release rule changed again (docs/btranche-design.md section 7.1, JUNIOR-RELEASE);
-  `minJunior` is mandatory on every senior deposit.
+  `minJunior` is mandatory on every senior deposit [CL-minjunior].
 
 
   THE CREATOR'S JUNIOR IS A BOND (op 7 `JuniorWithdraw`, error 1088). The release rule (which market states, which amounts, the notice,
-  the cushion, the FINAL case) and why a release cannot race a deposit are written in ONE place: docs/btranche-design.md section 7.1
+  the cushion, the FINAL case) and how a release is kept from racing a deposit are written in ONE place: docs/btranche-design.md section 7.1
   (JUNIOR-RELEASE). This header does not restate them.
   Proof index (names only; section 7.1 says what each covers): `gateCode` with `gate_open_iff`, `gate_nonzero_no_open_position`,
   `gate_final_only`, handler level `BufferTrancheVerify.junior_withdraw_gated`; `release_keeps_kept`; `notice_reaction_window`,
@@ -49,35 +50,32 @@
 
 
   HOW LONG THE BOND CAN BE HELD (stated plainly): with real stakers, ANY single open position (any size, anyone's, a dead leg
-  included) keeps the market OPEN. Core reaches `final` only through WINDDOWN, and WINDDOWN starts only when the oracle goes stale
-  (permissionless `StartWindDown`) or a charge empties the buffer (`Core/SimpleOps.lean:272-284`, `Core/Kernels.lean:810-813`). So
-  while the oracle authority keeps the price fresh and one leg stays open, the whole junior stays locked, possibly for the market's
-  whole life. That is the product trade-off: the creator's capital backs the stakers for as long as Core could still charge them.
-  STAKER EXITS: request, wait `exitDelay`, complete within `exitWindow` or expire (`ticket_no_standing_option`); paid `min(live share,
-  claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`). What can still refuse a completion is written in ONE place:
+  included) keeps the market OPEN [CL-open]. Core reaches `final` through WINDDOWN. Core starts WINDDOWN when the oracle goes stale (permissionless
+  `StartWindDown`, `Core/SimpleOps.lean:272-284`), when a charge empties the buffer (`Core/Kernels.lean:810-813`), and in a Liquidate whose wipeout would
+  leave the remaining OI below `ADL_MIN` (the ADL floor, `Core/TradeAndLiqOps.lean:351-362`); these are the start paths this record found. So
+  while the oracle authority keeps the price fresh and one leg stays open, the junior stays locked unless one of those paths fires, possibly for the
+  market's life. That is the product trade-off: the creator's capital stays in the ledger as the first loss for as long as Core could still charge (a rule of the ledger; its scope: docs/btranche-design.md section 8.1).
+  STAKER EXITS: request, wait `exitDelay`, complete within `exitWindow` or expire (`ticket_no_standing_option`) [CL-ticket-window]; paid `min(live share, claim share at request)` (`senior_exit_capped`, `claim_cap_keeps_restoration`) [CL-exit-capped]. What can still refuse a completion is written in ONE place:
   docs/btranche-design.md section 8.1 (EXIT-LIVENESS). This header makes no liveness promise of its own.
   STAKER RESIDUAL beyond the junior (inherited from Toly's IM delayed exits, IM:615-645,777-779,786-833): a staker's shares stay
   exposed from request to completion (`exitDelay` .. `exitDelay + exitWindow` slots); a Core charge that lands after the completion is
-  not theirs. While the junior has value this costs the stayers nothing (`exit_before_charge_within_junior`). If a loss is LARGER than
+  not theirs. For a charge no bigger than the junior, in the ledger model, an earlier completion costs the stayers nothing (`exit_before_charge_within_junior`) [CL-within-junior]. If a loss is LARGER than
   the whole junior and Core charges it only after a staker completed, its excess `e = c - jv` is shared by the stakers still present:
-  the leaver escaped at most `x * e / SS + 1` atoms (`exit_before_charge_bound`; the +1 atom is attained by rounding), and the
-  last stakers to stay can lose everything. Example (council r4 Risk R2): sv 100 (A 50, B 50),
-  jv 20, uncharged loss 60. B stays, A completes before the charge: A gets 50 (fair 30), B keeps 10 (fair 30); the junior loses all 20
-  either way. The client's staker deposit path prints this with the live numbers and binds the deposit to the junior it showed
+  the leaver escaped at most `x * e / SS + 1` atoms (`exit_before_charge_bound`; the +1 atom is attained by rounding), and the last stakers to stay can lose everything [CL-exit-bound]. Example (council r4 Risk R2): sv 100 (A 50, B 50),
+  jv 20, uncharged loss 60. B stays, A's exit lands before the charge: A gets 50 (fair 30), B keeps 10 (fair 30); the junior's 20 is gone either way. The client's staker deposit path prints this with the live numbers and binds the deposit to the junior it showed
   (`client/btranche.ts` `quoteStakerDeposit` -> `stakerDeposit`, which sets `minJunior`).
   Removed: the v3 sweep, net view, oracle gate, the v1-v3 junior ticket, the v4 strict staker mode (1089 retired).
   Kept from v2/v3: ticket expiry window + value cap (r1 #1/#2), Init floors, deficit-open refusal (r1 #3), pinned program ids with a
   canonical-bump pins singleton (r1 #4, r2 #5), junior deposit fills the open junior deficit (r2 #2), claim-share cap (r2 #6).
 
   Other limits (documented, not hidden): the IM pool must have cooldown 0 and withdraw delay 0 (the delay lives here), so direct IM
-  stakers on the same pool keep Toly's instant exits: they can leave ahead of a charge and raise the tranche's share of it by up to
-  their own share (never counted as protection, `foreign_stakers_never_hurt`); the flat test trusts Core's five counters, which Core
+  stakers on the same pool keep Toly's instant exits: they can leave ahead of a charge and raise the tranche's share of it by up to their own share (never counted in the junior, `foreign_stakers_never_hurt`) [CL-foreign]; the flat test trusts Core's five counters, which Core
   itself trusts for ResolveMarket / CloseAccount; a flat WINDDOWN market is classed FLAT (run Core's permissionless ResolveMarket
-  first to reach FINAL); one pending exit per receipt; cfg is immutable after init; the junior is exactly the launcher record's
+  first to reach FINAL); one pending exit per receipt; the cfg parameters are immutable after init (the ledger fields change with each op); the junior is exactly the launcher record's
   creator; the dead shares' value goes to the junior at FINAL once no real staker is left (so a gain that lands while the LAST
-  staker's exit is pending, above that staker's cap, ends with the creator: bounded by the gains of one exitDelay + exitWindow).
+  staker's exit is pending, above that staker's cap, ends with the creator; the dead shares take part in senior gains while a real staker holds shares (a gain that lands with just the dead shares goes to the junior), and the first depositor pays 1000 atoms to them).
 
-  SIMD-0460 (lane int-simd460): `liveNav` / `marketGate` read the market only after the owner and size test, so a closed (deleted)
+  SIMD-0460 (lane int-simd460): `liveNav` / `marketGate` test owner and size before they read the market, so a closed (deleted)
   market reads NAV 0 / FINAL instead of faulting (docs/btranche-design.md section 8.1, EXIT-LIVENESS).
 
   Instructions (1-byte opcode):
@@ -150,7 +148,7 @@ def settle (hasSenior : Bool) (g : Nat) (L : Led) (V : Nat) : Led :=
       let r2 := min gain (L.jclaim - L.jv)
       { sv := L.sv, claim := L.claim, jv := L.jv + gain, jclaim := L.jclaim + (gain - r2) }
 
-/-- **THEOREM 1 (`settle_conserves`)**: after settling, the two classes add up to exactly the live NAV. -/
+/-- `settle_conserves`: the statement is the signature below. -/
 theorem settle_conserves (hs : Bool) (g : Nat) (L : Led) (V : Nat) (hg : g ≤ 10000) :
     (settle hs g L V).sv + (settle hs g L V).jv = V := by
   unfold settle
@@ -165,7 +163,7 @@ theorem settle_conserves (hs : Bool) (g : Nat) (L : Led) (V : Nat) (hg : g ≤ 1
         min (V - (L.sv + L.jv) - min (V - (L.sv + L.jv)) (L.claim - L.sv)) (L.jclaim - L.jv)) g hg
       omega
 
-/-- **THEOREM 2 (`settle_sv_le_claim`)**: the senior value never exceeds the senior claim. -/
+/-- `settle_sv_le_claim`: the statement is the signature below. -/
 theorem settle_sv_le_claim (hs : Bool) (g : Nat) (L : Led) (V : Nat) (_hg : g ≤ 10000)
     (hinv : L.sv ≤ L.claim) :
     (settle hs g L V).sv ≤ (settle hs g L V).claim := by
@@ -179,7 +177,7 @@ theorem settle_sv_le_claim (hs : Bool) (g : Nat) (L : Led) (V : Nat) (_hg : g �
     · simp only [↓reduceIte]
       omega
 
-/-- **THEOREM 2b (`settle_jv_le_jclaim`)**: the junior value never exceeds its restore target. -/
+/-- `settle_jv_le_jclaim`: the statement is the signature below. -/
 theorem settle_jv_le_jclaim (hs : Bool) (g : Nat) (L : Led) (V : Nat) (hg : g ≤ 10000)
     (hinv : L.jv ≤ L.jclaim) :
     (settle hs g L V).jv ≤ (settle hs g L V).jclaim := by
@@ -195,8 +193,7 @@ theorem settle_jv_le_jclaim (hs : Bool) (g : Nat) (L : Led) (V : Nat) (hg : g �
         min (V - (L.sv + L.jv) - min (V - (L.sv + L.jv)) (L.claim - L.sv)) (L.jclaim - L.jv)) g hg
       omega
 
-/-- **THEOREM 3 (`settle_junior_first`)**: the creator's first loss. If the senior value goes down, the junior
-    value is already 0: seniors lose only after the junior is wiped out. -/
+/-- `settle_junior_first`: the statement is the signature below. -/
 theorem settle_junior_first (hs : Bool) (g : Nat) (L : Led) (V : Nat) (hlt : (settle hs g L V).sv < L.sv) :
     (settle hs g L V).jv = 0 := by
   unfold settle at *
@@ -209,8 +206,7 @@ theorem settle_junior_first (hs : Bool) (g : Nat) (L : Led) (V : Nat) (hlt : (se
     · simp only [↓reduceIte] at hlt
       omega
 
-/-- **THEOREM 4 (`settle_loss_within_junior`)**: a loss no bigger than the junior value leaves the senior
-    value and claim untouched. -/
+/-- `settle_loss_within_junior`: the statement is the signature below. -/
 theorem settle_loss_within_junior (hs : Bool) (g : Nat) (L : Led) (V : Nat)
     (hv : V ≤ L.sv + L.jv) (hl : L.sv + L.jv - V ≤ L.jv) :
     (settle hs g L V).sv = L.sv ∧ (settle hs g L V).claim = L.claim := by
@@ -225,7 +221,7 @@ theorem settle_loss_within_junior (hs : Bool) (g : Nat) (L : Led) (V : Nat)
     · simp only [↓reduceIte]
       simp [h0, sgOf]
 
-/-- **THEOREM 5 (`settle_gain_monotone`)**: a gain never lowers either class. -/
+/-- `settle_gain_monotone`: the statement is the signature below. -/
 theorem settle_gain_monotone (hs : Bool) (g : Nat) (L : Led) (V : Nat) (hg : g ≤ 10000)
     (hv : L.sv + L.jv ≤ V) :
     L.sv ≤ (settle hs g L V).sv ∧ L.jv ≤ (settle hs g L V).jv := by
@@ -240,7 +236,7 @@ theorem settle_gain_monotone (hs : Bool) (g : Nat) (L : Led) (V : Nat) (hg : g �
         min (V - (L.sv + L.jv) - min (V - (L.sv + L.jv)) (L.claim - L.sv)) (L.jclaim - L.jv)) g hg
       omega
 
-/-- **THEOREM 6 (`settle_idem`)**: settling to the books themselves changes nothing. -/
+/-- `settle_idem`: the statement is the signature below. -/
 theorem settle_idem (hs : Bool) (g : Nat) (L : Led) :
     settle hs g L (L.sv + L.jv) = L := by
   unfold settle
@@ -248,9 +244,7 @@ theorem settle_idem (hs : Bool) (g : Nat) (L : Led) :
   simp only [h0, ↓reduceIte, Nat.sub_self]
   cases hs <;> simp [sgOf]
 
-/-- **THEOREM 6b (`settle_round_trip_restores_junior`, council r1 #7 / Risk R3)**: with no senior deficit, a loss that stays
-    within the junior followed by an equal recovery gives the junior back exactly what it lost, and the seniors get
-    nothing of it (the junior is made whole before any split). -/
+/-- `settle_round_trip_restores_junior`: the statement is the signature below. -/
 theorem settle_round_trip_restores_junior (hs : Bool) (g : Nat) (L : Led) (d : Nat)
     (hc : L.sv = L.claim) (hj : L.jv = L.jclaim) (hd : d ≤ L.jv) :
     settle hs g (settle hs g L (L.sv + L.jv - d)) (L.sv + L.jv) = L := by
@@ -289,8 +283,7 @@ def settleSeq (hs : Bool) (g : Nat) : Led → List Nat → Led
   | L, [] => L
   | L, V :: Vs => settleSeq hs g (settle hs g L V) Vs
 
-/-- **THEOREM 6c (`settleSeq_invariants`)**: along any sequence of NAV observations the ledger keeps
-    `sv ≤ claim` and `jv ≤ jclaim`, and after a non-empty sequence `sv + jv` is the LAST observed NAV. -/
+/-- `settleSeq_invariants`: the statement is the signature below. -/
 theorem settleSeq_invariants (hs : Bool) (g : Nat) (hg : g ≤ 10000) :
     ∀ (Vs : List Nat) (L : Led), L.sv ≤ L.claim → L.jv ≤ L.jclaim →
       (settleSeq hs g L Vs).sv ≤ (settleSeq hs g L Vs).claim ∧
@@ -314,8 +307,7 @@ theorem settleSeq_invariants (hs : Bool) (g : Nat) (hg : g ≤ 10000) :
       apply i3
       simpa [List.getLast?_cons_cons] using hv
 
-/-- **THEOREM 6d (`settleSeq_losses_within_junior`)**: a run of losses (each NAV at most the previous books) whose total
-    stays within the junior never touches the senior value or claim: multi-step junior-first. -/
+/-- `settleSeq_losses_within_junior`: the statement is the signature below. -/
 theorem settleSeq_losses_within_junior (hs : Bool) (g : Nat) :
     ∀ (Vs : List Nat) (L : Led), (∀ v ∈ Vs, L.sv ≤ v) →
       (∀ (i : Nat) (h : i + 1 < Vs.length), Vs[i + 1] ≤ Vs[i]) →
@@ -360,20 +352,20 @@ def seniorRedeem (x SS sv : Nat) : Nat := x * sv / SS
 /-- Claim removed by burning `x` of `SS` shares. -/
 def claimOut (x SS claim : Nat) : Nat := x * claim / SS
 
-/-- **THEOREM 7 (`mint_no_dilution`)**: a deposit never takes value from existing seniors. -/
+/-- `mint_no_dilution`: the statement is the signature below. -/
 theorem mint_no_dilution (SS sv credit : Nat) :
     seniorMint SS sv credit * sv ≤ credit * SS := by
   unfold seniorMint
   exact Nat.div_mul_le_self (credit * SS) sv
 
-/-- **THEOREM 8 (`redeem_le_sv`)**: an exit never pays more than the class holds. -/
+/-- `redeem_le_sv`: the statement is the signature below. -/
 theorem redeem_le_sv (x SS sv : Nat) (hx : x ≤ SS) (hSS : 0 < SS) : seniorRedeem x SS sv ≤ sv := by
   unfold seniorRedeem
   have h : x * sv ≤ SS * sv := Nat.mul_le_mul_right sv hx
   have := Nat.div_le_div_right (c := SS) h
   rwa [Nat.mul_div_cancel_left sv hSS] at this
 
-/-- **THEOREM 9 (`exit_stayers_nondecreasing`)**: staying seniors' value per share never falls on an exit. -/
+/-- `exit_stayers_nondecreasing`: the statement is the signature below. -/
 theorem exit_stayers_nondecreasing (x SS sv : Nat) (hx : x ≤ SS) (hSS : 0 < SS) :
     (sv - seniorRedeem x SS sv) * SS ≥ sv * (SS - x) := by
   unfold seniorRedeem
@@ -389,7 +381,7 @@ theorem exit_stayers_nondecreasing (x SS sv : Nat) (hx : x ≤ SS) (hSS : 0 < SS
   have h3 : sv * x = x * sv := Nat.mul_comm sv x
   omega
 
-/-- **THEOREM 10 (`exit_keeps_sv_le_claim`)**: burning shares keeps `sv ≤ claim` (the claim is cut pro rata, rounded down). -/
+/-- `exit_keeps_sv_le_claim`: the statement is the signature below. -/
 theorem exit_keeps_sv_le_claim (x SS sv claim : Nat) (hx : x ≤ SS) (hSS : 0 < SS) (h : sv ≤ claim) :
     sv - seniorRedeem x SS sv ≤ claim - claimOut x SS claim := by
   unfold seniorRedeem claimOut
@@ -408,29 +400,26 @@ theorem exit_keeps_sv_le_claim (x SS sv claim : Nat) (hx : x ≤ SS) (hSS : 0 < 
 /-- The cushion rule: `jv` is at least `minBps` basis points of the senior value. -/
 def ratioOk (jv sv minBps : Nat) : Prop := sv * minBps ≤ jv * 10000
 
-/-- **THEOREM 11 (`ratio_iff`)**: the runtime test `sv ≤ floor(jv * 10000 / minBps)` is exactly the cushion rule,
-    so the senior side is capped at `jv * 10000 / minBps` (`minBps > 0`). -/
+/-- `ratio_iff`: the statement is the signature below. -/
 theorem ratio_iff (jv sv minBps : Nat) (hm : 0 < minBps) :
     ratioOk jv sv minBps ↔ sv ≤ jv * 10000 / minBps := by
   unfold ratioOk
   exact (Nat.le_div_iff_mul_le hm).symm
 
-/-- **THEOREM 12 (`senior_cap`)**: with a cushion `minBps > 0` the senior value never exceeds `jv * 10000 / minBps`. -/
+/-- `senior_cap`: the statement is the signature below. -/
 theorem senior_cap (jv sv minBps : Nat) (hm : 0 < minBps) (h : ratioOk jv sv minBps) :
     sv ≤ jv * 10000 / minBps := (ratio_iff jv sv minBps hm).mp h
 
 /-! #### v2 (council lean-buffertranche-r1): exit tickets that bind, capped exits, deposits with no open deficit -/
 
-/-- A ticket requested at a slot that gives `unlock` may complete only in `[unlock, unlock + window]` (findings #1, #2). -/
+/-- A ticket requested at a slot that gives `unlock` may complete only in `[unlock, unlock + window]` (findings #1, #2) [CL-ticket-window]. -/
 def ticketLive (unlock window slot : Nat) : Prop := unlock ≤ slot ∧ slot ≤ unlock + window
 
-/-- **THEOREM 13 (`ticket_no_standing_option`)**: a ticket requested at slot `r` with delay `D` and window `W` can only be
-    completed at a slot in `[r + D, r + D + W]`. The moment a leaver stops being exposed is fixed `D` slots ahead to within
-    `W` slots, so a matured ticket cannot be held as a standing option and fired when a loss becomes visible. -/
+/-- `ticket_no_standing_option`: the statement is the signature below. -/
 theorem ticket_no_standing_option (r D W s : Nat) (h : ticketLive (r + D) W s) : r + D ≤ s ∧ s - r ≤ D + W := by
   unfold ticketLive at h; omega
 
-/-- **THEOREM 14 (`ticket_expired`)**: after the window the ticket is dead; a new one needs the full delay again. -/
+/-- `ticket_expired`: the statement is the signature below. -/
 theorem ticket_expired (unlock W s : Nat) (h : unlock + W < s) : ¬ ticketLive unlock W s := by
   unfold ticketLive; omega
 
@@ -438,22 +427,18 @@ theorem ticket_expired (unlock W s : Nat) (h : unlock + W < s) : ¬ ticketLive u
 def paramsOk (minBps exitDelay window : Nat) : Prop :=
   1000 ≤ minBps ∧ minBps ≤ 10000 ∧ 20 ≤ exitDelay ∧ 1 ≤ window ∧ 4 * window ≤ exitDelay
 
-/-- **THEOREM 15 (`params_window_inside_delay`)**: under the Init floors a ticket's completion window is at most a quarter of its
-    delay, so a leaver is exposed for at least 80% of the time between request and the end of the window. -/
+/-- `params_window_inside_delay`: the statement is the signature below. -/
 theorem params_window_inside_delay (m e w : Nat) (h : paramsOk m e w) : 0 < m ∧ 0 < e ∧ 5 * w ≤ e + w := by
   unfold paramsOk at h; omega
 
-/-- Senior exit (v2): pay the smaller of the live value and the value snapshotted at request (`cap`); the claim is cut pro
-    rata and never left below the value that stays (a capped exit leaves its surplus to the stayers). -/
+/-- Senior exit (v2): pay the smaller of the live value and the value snapshotted at request (`cap`); the claim is cut pro rata and left at or above the value that stays (a capped exit leaves its surplus to the stayers). -/
 def seniorExit (x SS sv claim cap : Nat) : Nat × Nat × Nat :=
   let out := min (x * sv / SS) cap
   let sv' := sv - out
   let claim' := max (claim - x * claim / SS) sv'
   (out, sv', claim')
 
-/-- **THEOREM 16 (`senior_exit_capped`)**: a leaver never gets more than the value at request (gains while pending stay with
-    the stayers) nor more than the live value (losses while pending are fully taken); the class conserves value and keeps
-    `sv ≤ claim`. -/
+/-- `senior_exit_capped`: the statement is the signature below. -/
 theorem senior_exit_capped (x SS sv claim cap : Nat) (hx : x ≤ SS) (hSS : 0 < SS) :
     (seniorExit x SS sv claim cap).1 ≤ cap ∧ (seniorExit x SS sv claim cap).1 ≤ seniorRedeem x SS sv ∧
     (seniorExit x SS sv claim cap).1 + (seniorExit x SS sv claim cap).2.1 = sv ∧
@@ -466,15 +451,125 @@ theorem senior_exit_capped (x SS sv claim cap : Nat) (hx : x ≤ SS) (hSS : 0 < 
   have : min (x * sv / SS) cap ≤ sv := Nat.le_trans (Nat.min_le_left _ _) hr
   omega
 
-/-- **THEOREM 17 (`deposit_no_deficit`, finding #3)**: deposits are only taken while the senior class has no open deficit
-    (`claim ≤ sv`), and then they leave none: every later restoration repays a loss the depositor's shares carried. -/
+/-- `deposit_no_deficit`: the statement is the signature below. -/
 theorem deposit_no_deficit (sv claim credit : Nat) (hinv : sv ≤ claim) (hno : claim ≤ sv) :
     claim + credit - (sv + credit) = 0 := by omega
 
-/-- **THEOREM 19 (`foreign_stakers_never_hurt`, finding #5)**: direct IM stakers in the same pool never leave the tranche worse
-    off than a tranche-only pool. `n` shares (tranche + dead) back `B`; `f` foreign shares back `Bf` at the same price
-    (`Bf * n = f * B`); a charge `c ≤ B` lands. If the foreigners stayed, the tranche's `t` shares are worth at least what they
-    are worth in a pool without them (if they ran before the charge, the pool IS the tranche-only pool). -/
+/-- v7 deposit price guard (decision PROD-028, council r12 veto A5): the shares minted for `credit` are worth at least `credit * 9999 / 10000` at the pre-deposit price `sv / SS`. -/
+def mintGuardOk (credit SS sv m : Nat) : Prop := credit * SS * 9999 ≤ m * sv * 10000
+
+/-- Ceiling division, as `mulDiv64Ceil` computes it. -/
+def ceilDiv (x d : Nat) : Nat := (x + d - 1) / d
+
+/-- The two steps that `requirePriceGuard` evaluates, as a `Nat` statement: with `r = credit * SS % sv`, `qa = r / SS`, `ra = r % SS`. It says nothing about `UInt64`. -/
+def mintGuardSplit (credit SS sv : Nat) : Prop :=
+  (credit * SS % sv) / SS ≤ credit / 10000 ∧
+  ceilDiv ((credit * SS % sv) % SS * 10000) SS ≤ credit - (credit * SS % sv) / SS * 10000
+
+/-- `ceilDiv_le_iff`: the statement is the signature below. -/
+theorem ceilDiv_le_iff (x d k : Nat) (hd : 0 < d) : ceilDiv x d ≤ k ↔ x ≤ k * d := by
+  unfold ceilDiv
+  have h := Nat.div_lt_iff_lt_mul (x := x + d - 1) (y := k + 1) (k := d) hd
+  have e : (x + d - 1) / d ≤ k ↔ (x + d - 1) / d < k + 1 := by omega
+  rw [e, h, Nat.add_mul, Nat.one_mul]
+  omega
+
+/-- `mint_guard_residue`: the statement is the signature below. -/
+theorem mint_guard_residue (credit SS sv : Nat) :
+    mintGuardOk credit SS sv (seniorMint SS sv credit) ↔ (credit * SS % sv) * 10000 ≤ credit * SS := by
+  unfold mintGuardOk seniorMint
+  have h1 := Nat.div_add_mod (credit * SS) sv
+  have h2 : credit * SS / sv * sv = sv * (credit * SS / sv) := Nat.mul_comm _ _
+  generalize credit * SS / sv = m at *
+  generalize credit * SS % sv = r at *
+  generalize credit * SS = a at *
+  generalize m * sv = ms at *
+  omega
+
+/-- `split_aux`: the statement is the signature below. -/
+theorem split_aux (credit SS P X : Nat) (hSS : 0 < SS) :
+    P * SS + X ≤ credit * SS ↔ P ≤ credit ∧ X ≤ (credit - P) * SS := by
+  constructor
+  · intro h
+    have hP : P ≤ credit := by
+      refine Classical.byContradiction fun hc => ?_
+      have : (credit + 1) * SS ≤ P * SS := Nat.mul_le_mul_right SS (by omega)
+      rw [Nat.add_mul, Nat.one_mul] at this
+      omega
+    obtain ⟨k, hk⟩ : ∃ k, credit = P + k := ⟨credit - P, by omega⟩
+    subst hk
+    refine ⟨hP, ?_⟩
+    rw [Nat.add_mul] at h
+    have : P + k - P = k := by omega
+    rw [this]; omega
+  · intro hh
+    obtain ⟨hP, hX⟩ := hh
+    obtain ⟨k, hk⟩ : ∃ k, credit = P + k := ⟨credit - P, by omega⟩
+    subst hk
+    have : P + k - P = k := by omega
+    rw [this] at hX
+    rw [Nat.add_mul]; omega
+
+/-- `mint_guard_split_iff`: the statement is the signature below. -/
+theorem mint_guard_split_iff (credit SS sv : Nat) (hSS : 0 < SS) :
+    mintGuardOk credit SS sv (seniorMint SS sv credit) ↔ mintGuardSplit credit SS sv := by
+  rw [mint_guard_residue credit SS sv]
+  unfold mintGuardSplit
+  have hr := Nat.div_add_mod (credit * SS % sv) SS
+  have hra : (credit * SS % sv) % SS < SS := Nat.mod_lt _ hSS
+  generalize credit * SS % sv = r at *
+  generalize r / SS = qa at *
+  generalize r % SS = ra at *
+  rw [ceilDiv_le_iff _ _ _ hSS]
+  have e1 : qa ≤ credit / 10000 ↔ qa * 10000 ≤ credit := by
+    rw [Nat.le_div_iff_mul_le (by decide)]
+  rw [e1]
+  have e2 : r * 10000 = qa * 10000 * SS + ra * 10000 := by
+    rw [← hr, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm SS (qa * 10000)]
+  rw [e2]
+  exact split_aux credit SS (qa * 10000) (ra * 10000) hSS
+
+/-- `mint_guard_loss_bound`: the statement is the signature below. -/
+theorem mint_guard_loss_bound (credit SS sv : Nat)
+    (h : mintGuardOk credit SS sv (seniorMint SS sv credit)) :
+    (credit * SS - seniorMint SS sv credit * sv) * 10000 ≤ credit * SS := by
+  have hres := (mint_guard_residue credit SS sv).mp h
+  have h1 := Nat.div_add_mod (credit * SS) sv
+  unfold seniorMint
+  have h2 : credit * SS / sv * sv = sv * (credit * SS / sv) := Nat.mul_comm _ _
+  generalize credit * SS / sv = m at *
+  generalize credit * SS % sv = r at *
+  generalize credit * SS = a at *
+  generalize m * sv = ms at *
+  have : a - ms = r := by omega
+  rw [this]; exact hres
+
+/-- `mint_guard_value_loss`: the statement is the signature below. -/
+theorem mint_guard_value_loss (credit SS sv : Nat) (hSS : 0 < SS)
+    (h : mintGuardOk credit SS sv (seniorMint SS sv credit)) :
+    credit ≤ seniorRedeem (seniorMint SS sv credit) SS sv + (credit + 9999) / 10000 := by
+  have hb := mint_guard_loss_bound credit SS sv h
+  have hmle : seniorMint SS sv credit * sv ≤ credit * SS := Nat.div_mul_le_self (credit * SS) sv
+  unfold seniorRedeem
+  generalize seniorMint SS sv credit = m at *
+  have h1 : m * sv / SS * SS ≤ m * sv := Nat.div_mul_le_self _ _
+  have h2 : m * sv < (m * sv / SS + 1) * SS := (Nat.div_lt_iff_lt_mul hSS).mp (by omega)
+  rw [Nat.add_mul, Nat.one_mul] at h2
+  have hK : credit ≤ (credit + 9999) / 10000 * 10000 := by omega
+  generalize m * sv / SS = v at *
+  generalize (credit + 9999) / 10000 = K at *
+  refine Classical.byContradiction fun hc => ?_
+  have h3 : (v + K + 1) * SS ≤ credit * SS := Nat.mul_le_mul_right SS (by omega)
+  have h4 : credit * SS ≤ K * 10000 * SS := Nat.mul_le_mul_right SS hK
+  rw [Nat.add_mul, Nat.add_mul, Nat.one_mul] at h3
+  rw [Nat.mul_assoc, Nat.mul_comm 10000 SS, ← Nat.mul_assoc] at h4
+  generalize m * sv = ms at *
+  generalize credit * SS = a at *
+  generalize K * SS = ks at *
+  generalize v * SS = vs at *
+  omega
+
+/-- `foreign_stakers_never_hurt`: the statement is the signature below. -/
 theorem foreign_stakers_never_hurt (t n f B Bf c : Nat) (hn : 0 < n) (hp : Bf * n = f * B) (hc : c ≤ B) :
     t * (B - c) / n ≤ t * (B + Bf - c) / (n + f) := by
   apply (Nat.le_div_iff_mul_le (by omega)).mpr
@@ -493,16 +588,14 @@ theorem foreign_stakers_never_hurt (t n f B Bf c : Nat) (hn : 0 < n) (hp : Bf * 
 
 /-! #### v4 (council lean-buffertranche-r3): no pricing of uncharged losses; the junior is locked while a charge is possible
 
-  v3 priced exits net of a "pending" loss that it estimated from a sweep of portfolios; r3 showed the estimate is wrong under
-  cross-market capital and cannot fit in one transaction (DESIGN.md §1). v4 prices nothing that Core has not charged. Instead the
-  junior release is gated (runtime gate `gateCode`, theorems `gate_*` below the constants; rule: docs/btranche-design.md section 7.1), so whatever
-  loss exists on chain meets the junior the rule keeps in place when Core charges it. The theorems here say what that buys the stakers, with the
+  v3 priced exits net of a "pending" loss that it estimated from a sweep of portfolios; r3 showed the estimate is wrong under cross-market capital and does not fit in one transaction (DESIGN.md §1). v4 does not price a loss that Core has not charged. Instead the
+  junior release is gated (runtime gate `gateCode`, theorems `gate_*` below the constants; rule: docs/btranche-design.md section 7.1). What the gate keeps in place with a real staker in, and what it does not keep with no real staker in (the sequence is written out in the design record, section 3 (a), Soundness), is not restated here. The theorems here are facts about the ledger, with the
   charge `c` as the scenario (any later Core charge), not as a price input. Scope: these are Nat facts about the ledger, with
   `c` in tranche NAV atoms; the link from the gate to Core's charge paths is Core's own code (DESIGN.md §1) plus Toly's proof
   that every compiled Core op keeps RESOLVED absorbing (`MktBufStepLaw` first conjunct, discharged per op in
   `Verify/TypedCoreLiveOpsDischarge.lean`, `compiled_core_liveOps_discharge_ins_buf_laws` :2842 and `compiled_*_ins_buf_laws`). -/
 
-/-- Closed form of a settle on a loss `p` (`p = 0` included). -/
+/-- `settle_loss_eq`: the statement is the signature below. -/
 theorem settle_loss_eq (hs : Bool) (g : Nat) (L : Led) (p : Nat) (hp : p ≤ L.sv + L.jv) :
     settle hs g L (L.sv + L.jv - p) =
       { sv := L.sv - (p - min L.jv p), claim := L.claim, jv := L.jv - min L.jv p, jclaim := L.jclaim } := by
@@ -517,10 +610,7 @@ theorem settle_loss_eq (hs : Bool) (g : Nat) (L : Led) (p : Nat) (hp : p ≤ L.s
     have e1 : L.sv + L.jv - (L.sv + L.jv - p) = p := by omega
     simp only [e1]
 
-/-- **THEOREM 20 (`exit_before_charge_within_junior`)**: a staker who leaves BEFORE Core charges a loss `c` that fits in the junior
-    costs the stayers nothing and gets exactly what they would get after the charge. Exit first: the books drop `out` from `sv`, then
-    the charge settles. Charge first: the charge settles, the senior value is untouched (so the same `out = x * sv / SS` is paid),
-    then the books drop `out`. Both orders end with the same senior and junior values. -/
+/-- `exit_before_charge_within_junior`: the statement is the signature below. -/
 theorem exit_before_charge_within_junior (hs : Bool) (g : Nat) (L : Led) (c out : Nat) (hc : c ≤ L.jv) (_hout : out ≤ L.sv) :
     (settle hs g L (L.sv + L.jv - c)).sv = L.sv ∧
     (settle hs g ⟨L.sv - out, L.claim, L.jv, L.jclaim⟩ (L.sv - out + L.jv - c)).sv = (settle hs g L (L.sv + L.jv - c)).sv - out ∧
@@ -532,7 +622,7 @@ theorem exit_before_charge_within_junior (hs : Bool) (g : Nat) (L : Led) (c out 
   rw [h1, h2]
   exact ⟨by simp, by simp, rfl⟩
 
-/-- floor rounding: `a/n - b/n ≤ (a-b)/n + 1` written additively. -/
+/-- `div_split_le`: the statement is the signature below. -/
 theorem div_split_le (a b n : Nat) (hn : 0 < n) : (a + b) / n ≤ a / n + b / n + 1 := by
   have q1 := Nat.div_mul_le_self (a + b) n
   have q2 := Nat.lt_div_mul_add (a := a) hn
@@ -542,15 +632,7 @@ theorem div_split_le (a b n : Nat) (hn : 0 < n) : (a + b) / n ≤ a / n + b / n 
   have := Nat.lt_of_mul_lt_mul_right key
   omega
 
-/-- **THEOREM 21 (`exit_before_charge_bound`)**: the residual, stated exactly. If the charge `c` is larger than the whole junior,
-    the excess `e = c - jv` reaches the seniors. A staker who left before the charge was paid `out = x * sv / SS`; had they stayed
-    they would have been paid `x * (sv - e) / SS`. Charge first, the seniors hold `sv - e`; exit first, the stayers keep
-    `sv - out - e`. The leaver's escape `out - x * (sv - e) / SS` is at most their pro-rata share of the excess, `x * e / SS`,
-    plus one atom of rounding; with `c ≤ jv` it is 0 (theorem 20). This is Toly's IM kind-1 rule (#167) applied to the excess
-    over the creator's junior (v5: there is no strict mode; this residual is disclosed in the header and the client).
-    Scope (council r4 O8): a Nat model of the tranche ledger. `c` is the drop of the tranche's own NAV `V` that the charge causes,
-    in tranche atoms; a Core charge `C` of the buffer lowers `V = floor(recSh * B / totSh)` by about `C * recSh / totSh` (IM's
-    pro-rata pool rule, Toly's), and the leaver's IM burn changes `recSh / totSh` for the later charge. -/
+/-- `exit_before_charge_bound`: the statement is the signature below. -/
 theorem exit_before_charge_bound (hs : Bool) (g : Nat) (L : Led) (c x SS : Nat) (hSS : 0 < SS) (hx : x ≤ SS)
     (hj : L.jv < c) (hc : c ≤ L.sv + L.jv) :
     (settle hs g L (L.sv + L.jv - c)).sv = L.sv - (c - L.jv) ∧
@@ -593,16 +675,12 @@ def noticeUnlock (r D W : Nat) : Nat := r + 2 * D + 2 * W
 /-- v6: a matured notice is usable only for `exitDelay + exitWindow` slots (then it expires; a new notice waits again). -/
 def noticeUsable (unlock D W s : Nat) : Prop := unlock ≤ s ∧ s ≤ unlock + (D + W)
 
-/-- **THEOREM 30 (`notice_reaction_window`, v6, council r5 #2)**: a staker who requests an exit `k < exitDelay + exitWindow` slots
-    after a junior notice posted at `r` has a ticket that is live from `r + k + exitDelay` to `r + k + exitDelay + exitWindow`, and
-    EVERY slot of that window comes strictly before the notice can be used. (v5 gave only `exitWindow` slots: a request later than
-    that completed after the cut; `2D + W` would leave the last reactor one slot.) -/
+/-- `notice_reaction_window`: the statement is the signature below. -/
 theorem notice_reaction_window (r D W k : Nat) (hk : k < D + W) :
     ∀ s, ticketLive (r + k + D) W s → s < noticeUnlock r D W := by
   intro s hs; unfold ticketLive at hs; unfold noticeUnlock; omega
 
-/-- **THEOREM 31 (`notice_use_bounded`, v6, council r5 #2)**: a notice posted at `r` can be used only inside
-    `[r + 2*exitDelay + 2*exitWindow, r + 3*exitDelay + 3*exitWindow]`: it neither fires early nor stands open forever. -/
+/-- `notice_use_bounded`: the statement is the signature below. -/
 theorem notice_use_bounded (r D W s : Nat) (h : noticeUsable (noticeUnlock r D W) D W s) :
     r + 2 * D + 2 * W ≤ s ∧ s ≤ r + 3 * D + 3 * W := by
   unfold noticeUsable noticeUnlock at h; omega
@@ -610,12 +688,7 @@ theorem notice_use_bounded (r D W s : Nat) (h : noticeUsable (noticeUnlock r D W
 /-- The junior a staker deposit is checked against (v5/v6 `juniorKept`): `jv` minus the announced release. -/
 def keptOf (jv jp : Nat) : Nat := jv - jp
 
-/-- **THEOREM 32 (`release_keeps_kept`, v6, council r5 VETO)**: every junior release on a market that is not FINAL takes at most the
-    announced amount (`amount <= jPending`, refused 1084 otherwise), and it leaves the junior a depositor counts on (`juniorKept`)
-    unchanged. So a release can never land a deposit against less junior than the depositor saw: the only thing that lowers
-    `juniorKept` is a NEW notice, which a deposit's mandatory `minJunior` refuses (1085) and which matures only after every staker
-    could leave (`notice_reaction_window`). And while a notice is usable, no senior deposit lands at all (1086,
-    `noDepositWhileUsable`), so the announced part cannot be pulled ahead of a deposit either (attacker review of v6, F1). -/
+/-- `release_keeps_kept`: the statement is the signature below. -/
 theorem release_keeps_kept (jv jp a : Nat) (ha : a ≤ jp) :
     keptOf (jv - a) (jp - a) = keptOf jv jp := by
   unfold keptOf; omega
@@ -623,9 +696,7 @@ theorem release_keeps_kept (jv jp a : Nat) (ha : a ≤ jp) :
 /-- v6: the deposit rule (`requireNoLiveRelease`): a senior deposit at slot `s` needs no announced release usable at `s`. -/
 def depositAllowed (jp unlock D W s : Nat) : Prop := ¬ (0 < jp ∧ 0 < unlock ∧ noticeUsable unlock D W s)
 
-/-- **THEOREM 33 (`no_deposit_while_usable`, v6)**: a junior release (which needs `0 < amount <= jPending` and a usable notice at its
-    slot, `requireNotice`) and a senior deposit can never land at a slot where both are allowed for the same notice state: the
-    creator cannot pull announced junior between a staker reading it and the deposit landing in the release window. -/
+/-- `no_deposit_while_usable`: the statement is the signature below. -/
 theorem no_deposit_while_usable (jp unlock D W s a : Nat) (ha : 0 < a) (hjp : a ≤ jp) (hu : 0 < unlock)
     (hrel : noticeUsable unlock D W s) : ¬ depositAllowed jp unlock D W s := by
   unfold depositAllowed; intro h; exact h ⟨by omega, hu, hrel⟩
@@ -634,9 +705,7 @@ theorem no_deposit_while_usable (jp unlock D W s a : Nat) (ha : 0 < a) (hjp : a 
 def juniorDeposit (L : Led) (credit : Nat) : Led :=
   { L with jv := L.jv + credit, jclaim := max L.jclaim (L.jv + credit) }
 
-/-- **THEOREM 24 (`junior_deposit_no_pump`, r2 #2)**: a re-deposit can never grow the restoration the junior is owed: the deficit
-    after the deposit is the old deficit minus the credit (floored at 0). Self-dealt bad debt followed by a re-deposit therefore
-    buys no priority on later gains. -/
+/-- `junior_deposit_no_pump`: the statement is the signature below. -/
 theorem junior_deposit_no_pump (L : Led) (credit : Nat) :
     (juniorDeposit L credit).jclaim - (juniorDeposit L credit).jv = L.jclaim - L.jv - credit ∧
     (juniorDeposit L credit).jv ≤ (juniorDeposit L credit).jclaim := by
@@ -644,12 +713,10 @@ theorem junior_deposit_no_pump (L : Led) (credit : Nat) :
   constructor <;> first | omega | trivial
 
 /-- Senior exit cap (v3, council r2 #6): the cap is the claim share at request, so restoring a loss the leaver's shares carried is
-    paid to the leaver, while any gain above the claim at request stays with the stayers. -/
+    paid to the leaver, while a gain above the claim at request stays with the stayers [CL-claim-cap]. -/
 def claimCap (x SS claim : Nat) : Nat := x * claim / SS
 
-/-- **THEOREM 25 (`claim_cap_keeps_restoration`, r2 #6)**: with no open deficit the claim cap is the value at request (gains while
-    pending stay with the stayers); during a deficit it is at least the value at request, so a restoration while pending reaches the
-    leaver, and the payout never exceeds the live value (losses while pending are fully taken, `senior_exit_capped`). -/
+/-- `claim_cap_keeps_restoration`: the statement is the signature below. -/
 theorem claim_cap_keeps_restoration (x SS sv claim : Nat) (h : sv ≤ claim) :
     seniorRedeem x SS sv ≤ claimCap x SS claim ∧ (sv = claim → claimCap x SS claim = seniorRedeem x SS sv) := by
   unfold seniorRedeem claimCap
@@ -667,7 +734,7 @@ def MAGIC_BCFG : UInt32 := 0x46435442 -- "BTCF"
 def MAGIC_BREC : UInt32 := 0x52525442 -- "BTRR"
 def TAG_BTRN   : UInt32 := 0x6e727462 -- "btrn"
 def MAGIC_PLMR : UInt32 := 0x524D4C50 -- "PLMR": the launcher's MarketRecord (Launcher.lean RecOff.magic)
-def DEAD_SHARES : UInt64 := 1_000     -- first senior deposit locks these (anti-inflation, as IM:149)
+def DEAD_SHARES : UInt64 := 1_000     -- first senior deposit locks these (as IM:149); they bound the first-deposit inflation only, later deposits: `requirePriceGuard`
 def MAX_DELAY : UInt64 := 1_512_000
 -- v2 Init floors (council lean-buffertranche-r1 #1; model `paramsOk`)
 def MIN_JUNIOR_BPS : UInt64 := 1_000  -- the creator's cushion is at least 10% of the senior value
@@ -711,7 +778,7 @@ namespace BErr
   def belowMin       : UInt64 := 1074 -- amount < minDeposit, or credit 0
   def wipedOut       : UInt64 := 1075 -- senior class value is 0 while shares exist: no new senior deposits
   def insufficient   : UInt64 := 1076
-  def dustExit       : UInt64 := 1077 -- value too small to burn a whole IM share
+  def dustExit       : UInt64 := 1077 -- payout below one IM pool share
   def birthMismatch  : UInt64 := 1078 -- read-back after a CPI disagrees / ledger invariant broken
   def minSharesNotMet : UInt64 := 1079
   -- v2 (band extension 1080-1089, council lean-buffertranche-r1)
@@ -722,15 +789,17 @@ namespace BErr
   -- v3 (council lean-buffertranche-r2)
   def sweepIncomplete : UInt64 := 1084 -- the trailing portfolios do not hold ALL of the market's open legs (Market.activeLegs)
   def lossPending    : UInt64 := 1085 -- senior deposit while a pending (uncharged) loss reaches into the senior class
-  def staleOracle    : UInt64 := 1086 -- exit completion while the ACTIVE market's oracle is stale (anyone may wind it down)
+  def staleOracle    : UInt64 := 1086 -- exit completion while the ACTIVE market's oracle is stale (StartWindDown is permissionless)
   def badPortfolio   : UInt64 := 1087 -- a trailing account is not a Core portfolio of this dex (or is a duplicate)
   -- v4 (council lean-buffertranche-r3): 1084-1087 are retired (no sweep, no oracle gate); v5 reuses 1084 and 1085 (below)
   def juniorLocked   : UInt64 := 1088 -- junior withdrawal while Core can still charge the buffer (open positions, not resolved)
   def seniorLocked   : UInt64 := 1089 -- v4 strict mode only; v5: retired (no strict mode, no path raises it)
   -- v5 (council lean-buffertranche-r4), reusing two retired v3 codes
   def noticeRequired : UInt64 := 1084 -- junior release on a market that is not FINAL: no matured, unexpired JuniorNotice covers it
-  def juniorBelowMin : UInt64 := 1085 -- senior deposit: the junior protection left is below the depositor's `minJunior` (v6: mandatory)
+  def juniorBelowMin : UInt64 := 1085 -- senior deposit: the junior left is below the depositor's `minJunior` (v6: mandatory)
   def releaseWindow  : UInt64 := 1086 -- v6: senior deposit while an announced junior release is usable (retired v3 code reused)
+  -- v7 (council lean-buffertranche-r12 veto A5, decision PROD-028)
+  def priceGuard     : UInt64 := 1090 -- senior deposit: the minted shares are worth more than 1 bp less than the credit (share price too high for this amount)
 end BErr
 
 /-! ### Exact byte offsets: `TrancheCfg` (480 B), `TrancheReceipt` (104 B), `Pins` (104 B); v2 appended fields -/
@@ -739,7 +808,7 @@ namespace CfgOff
   def size          : UInt64 := 480
   def magic         : UInt64 := 0   -- u32 "BTCF"
   def bump          : UInt64 := 4   -- u8 (PDA bump)
-  def version       : UInt64 := 5   -- u8 (v6: 6)
+  def version       : UInt64 := 5   -- u8 (v6: 6, v7: 7)
   def percProg      : UInt64 := 8
   def imProg        : UInt64 := 40
   def pool          : UInt64 := 72
@@ -754,7 +823,7 @@ namespace CfgOff
   def seniorGainBps : UInt64 := 360
   def juniorMinBps  : UInt64 := 368
   def exitDelay     : UInt64 := 376
-  def exitMode      : UInt64 := 384 -- v4 (was juniorDelay); v5: always 0 (Init refuses anything else; strict mode removed)
+  def exitMode      : UInt64 := 384 -- v4 (was juniorDelay); v5: 0 (Init refuses another value; strict mode removed)
   def minDeposit    : UInt64 := 392
   def sv            : UInt64 := 400 -- senior class value (tokens)
   def claim         : UInt64 := 408 -- senior claim (restore target), sv <= claim
@@ -778,7 +847,7 @@ namespace RecOff
   def shares    : UInt64 := 72  -- senior tranche shares
   def pending   : UInt64 := 80  -- shares in the exit ticket (not burned: still exposed)
   def unlock    : UInt64 := 88  -- slot the ticket matures
-  def capVal    : UInt64 := 96  -- v2: value of the pending shares at request (the exit never pays more)
+  def capVal    : UInt64 := 96  -- v2: claim share of the pending shares at request (the exit pays at most that share) [CL-exit-capped]
 end RecOff
 
 namespace PinsOff
@@ -875,7 +944,7 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
 
 /-- Live NAV of the tranche's IM position: `floor(receiptShares * Market.buffer / pool.totalShares)`.
     0 if the receipt is not yet initialised, or the market account is not a live Core market of the pool's id
-    (the IM rule, IM:703-711: worthless shares can always be burnt). -/
+    (the IM rule, IM:703-711: worthless shares can be burnt). -/
 @[noinline] def liveNav (pool imRec mkt : AccountView) : SolanaM UInt64 := do
   let pData := AccountView.dataPtr pool
   let rData := AccountView.dataPtr imRec
@@ -885,7 +954,7 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
   if recSh == 0 || totSh == 0 then return 0
   let mData := AccountView.dataPtr mkt
   -- SIMD-0460 / direct mapping: a load past the market's data_len faults (no zero padding), and Lean runs every `(← …)` of a
-  -- condition before testing it. So owner and size are tested first, and the market is read only when it is full size.
+  -- condition before testing it. So owner and size are tested first, and the market is read when it is full size.
   -- A closed (deleted) market has data_len 0: it reads as not live (NAV 0), it does not abort the instruction.
   if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) &&
      (← AccountView.dataLen mkt) >= MktOff.size then
@@ -895,16 +964,13 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
     else return 0
   else return 0
 
-/-- The loss branch of `settle` over `UInt64`, used verbatim by `applySettle`: the loss comes out of the junior first. -/
+/-- The loss branch of `settle` over `UInt64`, used verbatim by `applySettle`: the loss part comes out of `jv` before `sv`. -/
 def lossSplitU (sv jv v : UInt64) : UInt64 × UInt64 :=
   let loss := sv + jv - v
   let dj := if jv <= loss then jv else loss
   (sv - (loss - dj), jv - dj)
 
-/-- **THEOREM 29 (`lossSplitU_refines`, council r1 #6 / r2 #3 / r3 #3: UInt64 = Nat for the junior-first step)**: when the books do
-    not overflow (`applySettle` checks `sv + jv` with `checkedAdd64`) and the live NAV is below them, the runtime loss split is
-    exactly the proven model's `settle` loss branch, so `settle_junior_first` / `settle_loss_within_junior` hold of the bytes the
-    program writes, not only of the Nat model. -/
+/-- `lossSplitU_refines`: the statement is the signature below. -/
 theorem lossSplitU_refines (hs : Bool) (g : Nat) (sv jv v : UInt64) (claim jclaim : Nat)
     (hno : sv.toNat + jv.toNat < 2 ^ 64) (hlt : v.toNat < sv.toNat + jv.toNat) :
     (lossSplitU sv jv v).1.toNat = (settle hs g ⟨sv.toNat, claim, jv.toNat, jclaim⟩ v.toNat).sv ∧
@@ -937,7 +1003,7 @@ theorem lossSplitU_refines (hs : Bool) (g : Nat) (sv jv v : UInt64) (claim jclai
     refine ⟨?_, ?_⟩ <;> omega
 
 /-- The gain branch of `settle` over `UInt64` (v5, council r4 O8), first half: the remainder left after the senior and junior
-    deficits are restored (0 when no real senior exists: then the whole gain goes to the junior). -/
+    deficits are restored (0 when no real senior exists: then the gain goes to the junior). -/
 def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
   if hasSenior then
     let jdef := if jclaim > jv then jclaim - jv else 0
@@ -951,7 +1017,7 @@ def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
 /-- The gain branch of `settle` over `UInt64`, second half, used verbatim by `applySettle`: the new `(sv, claim, jv, jclaim)` given
     the senior part `sg` of the remainder (`applySettle` computes `sg = rem * seniorGainBps / 10000` with the exact `mulDiv64`).
     Theorem `BufferTrancheRefine.gainSplitU_refines`: equal to the Nat model `settle` whenever the restore targets do not wrap. -/
--- repin: @[inline] (attribute only) so lean-svm's strict replay joins its returns inside applySettle ("resume location")
+-- repin: @[inline] (attribute change) so lean-svm's strict replay joins its returns inside applySettle ("resume location")
 @[inline] def gainSplitU (hasSenior : Bool) (sv claim jv jclaim gain sg : UInt64) : UInt64 × UInt64 × UInt64 × UInt64 :=
   let jdef := if jclaim > jv then jclaim - jv else 0
   if hasSenior then
@@ -999,30 +1065,29 @@ def gainRemU (hasSenior : Bool) (sv claim jv jclaim gain : UInt64) : UInt64 :=
 
 /-! #### v4: the market gate (council lean-buffertranche-r3; DESIGN.md §1)
 
-  Core charges `Market.buffer` only in `Liquidate` mode 0 (ACTIVE, `Core/TradeAndLiqOps.lean:203,220`) and `ClearDeadLeg`
-  (ACTIVE or WINDDOWN, `:391-392,403`); `RESOLVED` needs `oiLong = oiShort = rawBasisLong = rawBasisShort = activeLegs = 0`
+  Core charges `Market.buffer` in `Liquidate` mode 0 (ACTIVE, `Core/TradeAndLiqOps.lean:203,220`) and `ClearDeadLeg`
+  (ACTIVE or WINDDOWN, `:391-392,403`; Core code read); `RESOLVED` needs `oiLong = oiShort = rawBasisLong = rawBasisShort = activeLegs = 0`
   (`Core/SimpleOps.lean:294-297`) and is absorbing (Toly's `MktBufStepLaw` first conjunct, proven per compiled op in
   `Verify/TypedCoreLiveOpsDischarge.lean`, e.g. `compiled_core_liveOps_discharge_ins_buf_laws` :2842).
-  So with O(1) reads of the pinned market: `final` (RESOLVED, or not the pool's live Core market any more: IM then pays 0)
-  means the buffer can never be charged again; `flat` (the same five counters at zero) means nothing can be charged until a
-  new leg opens (at `entryK = kSide`, `Kernels.lean:866-871`). Otherwise a loss may exist on chain that Core has not charged. -/
+  So with O(1) reads of the pinned market: `final` (RESOLVED, or the market is not the pool's live Core market: IM then pays 0)
+  means Core has no path that charges the buffer again (Core code read); `flat` (the same five counters at zero) means no charge is possible until a
+  new leg opens (at `entryK = kSide`, `Kernels.lean:866-871`; Core code read). Otherwise a loss may exist on chain that Core has not charged. -/
 
 def GATE_OPEN  : UInt8 := 0  -- open positions, not resolved: a charge is possible
 def GATE_FLAT  : UInt8 := 1  -- live market with no open position
--- repin: @[noinline] (attribute only, value 2 unchanged): otherwise LCNF shares the literal with `gateCode`'s `STATUS_RESOLVED` (2)
+-- repin: @[noinline] (attribute change, the constant is still 2): otherwise LCNF shares the literal with `gateCode`'s `STATUS_RESOLVED` (2)
 -- compare and lean-svm stores that cross-block register as `marketGate`'s result, which drops the result's 8-bit fact
 @[noinline] def GATE_FINAL : UInt8 := 2  -- RESOLVED, or no longer the pool's live Core market
 
-/-- The gate decision as a pure function of the reads (used verbatim by `marketGate`; theorems `gate_*`). -/
--- repin: @[inline] (attribute only): outlined, its UInt8 result had no 8-bit mask fact, so the gate compares downstream
+/-- The gate decision as a pure function of the reads (used verbatim by `marketGate`; theorems `gate_*`; `gate_nonzero_no_open_position`: an answer other than OPEN means not live, RESOLVED, or all five counters 0) [CL-gate]. -/
+-- repin: @[inline] (attribute change): outlined, its UInt8 result had no 8-bit mask fact, so the gate compares downstream
 -- (`juniorGateChk`, `handleJuniorWithdraw`) were rejected by lean-svm's strict replay
 @[inline] def gateCode (live : Bool) (status : UInt8) (oiL oiS rbL rbS act : UInt64) : UInt8 :=
   if !live || status == STATUS_RESOLVED then GATE_FINAL
   else if oiL == 0 && oiS == 0 && rbL == 0 && rbS == 0 && act == 0 then GATE_FLAT
   else GATE_OPEN
 
-/-- **THEOREM 26 (`gate_open_iff`)**: on the pool's live market the gate is OPEN exactly when the market is not RESOLVED and some
-    open-position counter is non-zero, i.e. exactly when Core could still charge the buffer for a leg that exists now. -/
+/-- `gate_open_iff`: the statement is the signature below. -/
 theorem gate_open_iff (st : UInt8) (oiL oiS rbL rbS act : UInt64) :
     gateCode true st oiL oiS rbL rbS act = GATE_OPEN ↔
       st ≠ STATUS_RESOLVED ∧ ¬(oiL = 0 ∧ oiS = 0 ∧ rbL = 0 ∧ rbS = 0 ∧ act = 0) := by
@@ -1036,9 +1101,7 @@ theorem gate_open_iff (st : UInt8) (oiL oiS rbL rbS act : UInt64) :
           cases h5 : (act == 0) <;> simp_all
       simp [hs, hb, hz]
 
-/-- **THEOREM 27 (`gate_nonzero_no_open_position`)**: whenever the gate is not OPEN, Core cannot
-    charge the buffer for any leg that exists at that moment: the market is not the pool's live market any more, or it is RESOLVED
-    (absorbing, no charge path, DESIGN.md §1), or it holds no open position at all (zero OI, raw basis and active legs). -/
+/-- `gate_nonzero_no_open_position`: the statement is the signature below. -/
 theorem gate_nonzero_no_open_position (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64)
     (h : gateCode live st oiL oiS rbL rbS act ≠ GATE_OPEN) :
     live = false ∨ st = STATUS_RESOLVED ∨ (oiL = 0 ∧ oiS = 0 ∧ rbL = 0 ∧ rbS = 0 ∧ act = 0) := by
@@ -1049,8 +1112,7 @@ theorem gate_nonzero_no_open_position (live : Bool) (st : UInt8) (oiL oiS rbL rb
     · refine Or.inr (Or.inr ?_)
       exact Classical.byContradiction fun hz => h ((gate_open_iff st oiL oiS rbL rbS act).mpr ⟨hs, hz⟩)
 
-/-- **THEOREM 28 (`gate_final_only`)**: the FINAL answer (all of `jv`, no cushion) comes only from a market that can never be charged
-    again: not the pool's live market, or RESOLVED. A flat but live market answers FLAT, so the cushion is kept. -/
+/-- `gate_final_only`: the statement is the signature below. -/
 theorem gate_final_only (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64)
     (h : gateCode live st oiL oiS rbL rbS act = GATE_FINAL) : live = false ∨ st = STATUS_RESOLVED := by
   unfold gateCode GATE_OPEN GATE_FLAT GATE_FINAL at *
@@ -1061,7 +1123,7 @@ theorem gate_final_only (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64
 @[noinline] def marketGate (pool mkt : AccountView) : SolanaM UInt8 := do
   let pData := AccountView.dataPtr pool
   let mData := AccountView.dataPtr mkt
-  -- SIMD-0460: owner and size first, market loads only on a full-size account (see `liveNav`). A closed market answers FINAL.
+  -- SIMD-0460: owner and size first, market loads on a full-size account (see `liveNav`). A closed market answers FINAL.
   if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) &&
      (← AccountView.dataLen mkt) >= MktOff.size then
     if (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&
@@ -1072,7 +1134,7 @@ theorem gate_final_only (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64
   else return gateCode false 0 0 0 0 0 0
 
 /-- Cushion rule at the runtime: `sv' <= floor(jv * 10000 / minBps)` (`ratio_iff`). v2: `minBps >= MIN_JUNIOR_BPS` at Init,
-    so the `minBps = 0` skip below is unreachable for any v2 cfg. -/
+    so the `minBps = 0` skip below is unreachable for a v2 cfg. -/
 @[noinline] def requireRatio (jv svAfter minBps : UInt64) : SolanaM Unit := do
   if minBps > 0 then
     SolanaM.require (svAfter <= (← mulDiv64 jv 10_000 minBps)) BErr.ratioBreached
@@ -1107,7 +1169,7 @@ theorem gate_final_only (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64
     let now ← getSlot
     SolanaM.require (!(now >= ju && now - ju <= d + w)) BErr.releaseWindow
 
-/-- A ticket that matured at `unlock` may complete only up to `unlock + exitWindow` (model `ticketLive`, council r1 #1/#2). -/
+/-- A ticket that matured at `unlock` may complete only up to `unlock + exitWindow` (model `ticketLive`, council r1 #1/#2) [CL-ticket-window]. -/
 @[noinline] def requireTicketLive (cData : Ptr) (unlock : UInt64) : SolanaM Unit := do
   let now ← getSlot
   SolanaM.require (now >= unlock) BErr.timerActive
@@ -1268,7 +1330,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 /-! Account array `accs` (8 B per slot, filled by the handler; Toly's `accs7Ptr` pattern, CPI.lean `cpiExecTransferChecked`):
     0 cfg, 1 staging, 2 tranchePda, 3 imRec, 4 pool, 5 dex, 6 mkt, 7 mint, 8 dexVault, 9 tokProg, 10 imProg, 11 percProg,
-    12 payTok (deposit: the payer's source token account; exit: the payee's destination), 13 owner (deposit only). -/
+    12 payTok (deposit: the payer's source token account; exit: the payee's destination), 13 owner (used by deposits). -/
 
 /-- Outlined 10-account PDA-signed CPI into Toly's InsuranceModule `Deposit` (op 1):
     `[pool(w), imRec(w,s?), tranchePda(s), dex(w), mkt(w), staging(w), mint, dexVault(w), tokProg, percProg]`. -/
@@ -1401,7 +1463,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   SolanaM.require (← AccountView.isWritable staging) Err.invalidAccountData
 
 /-- Pull `amount` from the payer's token account into the staging account, deposit it into the IM pool as the tranche, and
-    return the MEASURED credit `V1 - V0` (what the tranche position is really worth more, never the nominal amount). -/
+    return the MEASURED credit `V1 - V0` (what the tranche position is really worth more, not the nominal amount). -/
 @[noinline] def depositIm (accs : Ptr) (amount : UInt64) : SolanaM UInt64 := do
   let cfg        ← loadU64 accs 0
   let staging    ← loadU64 accs 8
@@ -1434,7 +1496,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   return credit
 
 /-- Burn the IM shares worth `outVal` and pay what IM actually paid to the payee account. IM rounds the payout down, so the
-    user may get a few atoms less than `outVal` (they stay in the pool for the others). Returns the cash paid. -/
+    user may get less than `outVal`, by up to the value of one IM pool share, `buffer / totalShares` (the difference stays in the pool for the others). Returns the cash paid. -/
 @[noinline] def exitIm (accs : Ptr) (outVal : UInt64) : SolanaM UInt64 := do
   if outVal == 0 then return 0
   let cfg        ← loadU64 accs 0
@@ -1469,8 +1531,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 /-! ### Instructions -/
 
-/-- Init parameter checks (v2 floors, model `paramsOk`; v5: `exitMode = 0` only, council r4 veto: the v4 strict mode let one
-    open position, anyone's, block every staker exit indefinitely). Reads only the instruction data. -/
+/-- Init parameter checks (v2 floors, model `paramsOk`; v5: `exitMode = 0` is required, council r4 veto: the v4 strict mode let an open position owned by someone else keep staker exits refused for as long as it stayed open). Reads only the instruction data. -/
 @[noinline] def checkInitParams (p : Ptr) : SolanaM Unit := do
   let gainBps  ← loadU64 p 8
   let minBps   ← loadU64 p 16
@@ -1602,7 +1663,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_BCFG
   storeU8  cData CfgOff.bump bump
-  storeU8  cData CfgOff.version 6
+  storeU8  cData CfgOff.version 7
   pubkeyCopy (cData + CfgOff.percProg)     (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.imProg)       (AccountView.keyPtr imProg)
   pubkeyCopy (cData + CfgOff.pool)         (AccountView.keyPtr pool)
@@ -1623,7 +1684,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   storeU64 cData CfgOff.lastSync (← getSlot)
   log64 EVT_INIT (← loadU64 mData MktOff.marketId) gainBps minBps exitDly
 
-/-- Op 3 (`Sync`): permissionless. Re-settle the ledger to the live NAV (loss: junior first; gain: deficit, then split).
+/-- Op 3 (`Sync`): permissionless. Re-settle the ledger to the live NAV (loss: `jv` before `sv`; gain: deficit, then split).
     Accounts (4): `0. cfg (W)`, `1. imRec`, `2. pool`, `3. mkt`. Ix data: `[3]`. -/
 @[noinline] def handleSync (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -1641,16 +1702,32 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let v ← syncNow cData pool imRec mkt
   log64 EVT_SYNC v (← loadU64 cData CfgOff.sv) (← loadU64 cData CfgOff.jv) (← loadU64 cData CfgOff.claim)
 
+/-- v7 (council r12 veto A5, decision PROD-028): refuse a senior deposit whose minted shares are worth more than 1 bp less than the credit,
+    `m * sv * 10000 >= credit * ss * 9999` (model `mintGuardOk`). With `m = floor(credit * ss / sv)` the residue
+    `r = credit * ss - m * sv` is below `sv`, so the wrapping 64-bit subtraction is exact, and the guard is `r * 10000 <= credit * ss`
+    (theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`, a
+    `Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64Ceil` takes the 128-bit slow path when `r % ss` is above
+    2^32 - 1. That the `UInt64` code equals the model is TESTED, not proven (ci/check-btranche-guard-model.py, 100000 seeded random books plus boundary
+    neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (the one mutant that loosens it, Bt13Tol10, loosens the second too), and
+    D1.boundary-stage2-refused by the second alone (mutant Bt13NoStage2 lands it). A deposit that passes loses at most 1 bp of the credit plus one atom (`mint_guard_value_loss`) [CL-price-guard]. Not on the first-deposit path (`reseed`): there the price is 1 and the loss is the fixed dead shares. -/
+@[noinline] def requirePriceGuard (credit ss sv m : UInt64) : SolanaM Unit := do
+  let r := credit * ss - m * sv
+  let qa := r / ss
+  SolanaM.require (qa <= credit / 10000) BErr.priceGuard
+  let t ← mulDiv64Ceil (r % ss) 10000 ss
+  SolanaM.require (t <= credit - qa * 10000) BErr.priceGuard
+
 /-- Op 1 (`DepositSenior`): a staker joins the senior class. The ledger is settled first, the money goes into the IM pool,
     shares are minted at the pre-deposit class price, and the cushion `jv * 10000 >= juniorMinBps * (sv + credit)` is enforced.
     Accounts (15): `0. cfg (W)`, `1. rec (W)` fresh-or-own 96 B receipt (fresh ones sign), `2. owner (S)`, `3. srcTok (W)`,
     `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`, `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`,
     `12. tokProg`, `13. imProg`, `14. percProg`. v4: fixed accounts (the v3 sweep is gone; a newcomer is priced at the settled
-    class value, like an IM deposit at `B`). Ix data (25 B, v6: all three words mandatory, shorter data is refused):
-    `[1, amount, minShares, minJunior]`; `minJunior` is the least junior protection (`juniorKept`) the depositor accepts, refused
+    class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (the first, or the first after a wipe-out) is refused
+    1090 when its shares are worth more than 1 bp less than the credit (`requirePriceGuard`; theorems `mint_guard_split_iff`, `mint_guard_loss_bound`). Ix data (25 B, v6: three words, shorter data is refused):
+    `[1, amount, minShares, minJunior]`; `minJunior` is the least junior (`juniorKept`) the depositor accepts, refused
     1085 below it (council r5 VETO: v5 made it optional and the default client omitted it, so a junior release front-ran a deposit).
     The cushion and `minJunior` use the junior that stays after an announced release, `jv - min(jPending, jv)` (`juniorKept`). What a release
-    can take, and why it cannot lower that amount: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). No deposit lands while an announced
+    can take, and why a release does not lower that amount: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). No deposit lands while an announced
     release is usable (1086, `requireNoLiveRelease`). -/
 @[noinline] def handleDepositSenior (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
@@ -1715,6 +1792,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
       SolanaM.require (claim <= sv) BErr.deficitOpen
       let m ← mulDiv64 credit ss sv
       SolanaM.require (m > 0) BErr.belowMin
+      requirePriceGuard credit ss sv m
       storeU64 cData CfgOff.seniorShares (← checkedAdd64 ss m)
       pure m
   SolanaM.require (minted >= minShares) BErr.minSharesNotMet
@@ -1782,8 +1860,8 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   finishJunior cData credit
 
 /-- Op 4 (`RequestExit`): open the exit ticket. Shares are NOT burned: they keep taking losses until completion. v2: the ledger is
-    settled first and the ticket records the pending shares' value (`capVal`); the exit never pays more than that (gains while
-    pending stay with the stayers), and the ticket can only be completed within `exitWindow` slots after it unlocks. An
+    settled first and the ticket records the pending shares' claim share (`capVal`, `x*claim/ss`); the exit pays at most that share (gains while
+    pending stay with the stayers) [CL-exit-capped], and the ticket can be completed within `exitWindow` slots after it unlocks [CL-ticket-window]. An
     expired ticket may be replaced by a new request (full delay again).
     v3: the ticket's cap is the shares' claim share (council r2 #6: a restoration of the leaver's own loss while pending reaches
     the leaver, gains above the claim stay with the stayers); CompleteExit pays `min(cap, live value)`.
@@ -1846,10 +1924,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     Accounts (15): `0. cfg (W)`, `1. rec (W)`, `2. owner (S)`, `3. destTok (W)`, `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`,
     `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`, `12. tokProg`, `13. imProg`, `14. percProg`.
     Pays `min(cap, x * sv / SS)` on the settled books (Toly's IM exit rule one level up, IM:615-631, theorem `senior_exit_capped`).
-    v4: fixed accounts, no sweep (council r3 #2). While the junior has value a charge never reaches the
-    seniors, so an exit before a charge within the junior costs the stayers nothing (`exit_before_charge_within_junior`); the
-    excess of a charge larger than the whole junior is shared by the stakers present when Core charges it
-    (`exit_before_charge_bound`, the disclosed residual). v5: no strict mode; CompleteExit reads `liveNav` only, never `marketGate`. What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
+    v4: fixed accounts, no sweep (council r3 #2). In the ledger model, an exit before a charge no bigger than the junior costs the stayers nothing (`exit_before_charge_within_junior`) [CL-within-junior]; the excess of a charge larger than the whole junior is shared by the stakers present when Core charges it (`exit_before_charge_bound`, the disclosed residual) [CL-exit-bound]. v5: no strict mode; CompleteExit reads `liveNav` and does not read `marketGate`. What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
     Ix data: `[5]`. -/
 @[noinline] def handleCompleteExit (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
@@ -1915,9 +1990,9 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 /-- The junior gate (v4; v5 council r4 #2): `cfg` is a live tranche cfg of this program, `pool` and `mkt` are the cfg's own pinned
     pool and market, and either the market gate is not OPEN, or no real staker holds shares (`seniorShares <= DEAD_SHARES`: the
-    junior protects nobody); else 1088. Only reads: it runs before any write (`BufferTrancheVerify.junior_withdraw_gated`). Returns
-    the gate. v6: every answer but FINAL then also needs a matured, unexpired notice covering the amount (`requireNotice`). -/
--- repin: @[inline] (was @[noinline]; attribute only, body and `juniorGateChk_spec` unchanged): a fallible helper's UInt8 result
+    junior covers no real staker); else 1088. It reads and does not write: it runs before the first write (`BufferTrancheVerify.junior_withdraw_gated`). Returns
+    the gate. v6: the notice rule for the answers other than FINAL is JUNIOR-RELEASE (docs/btranche-design.md section 7.1; `requireNotice`). -/
+-- repin: @[inline] (was @[noinline]; attribute change, body and `juniorGateChk_spec` unchanged): a fallible helper's UInt8 result
 -- reaches its caller without an 8-bit mask fact, so the handler's gate compares were rejected by lean-svm's strict replay
 @[inline] def juniorGateChk (cfg pool mkt : AccountView) (progId : Ptr) : SolanaM UInt8 := do
   checkCfg cfg progId
@@ -1932,7 +2007,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 /-- Op 7 (`JuniorWithdraw`, v4, council lean-buffertranche-r3; v5 r4; v6 r5): the creator takes junior value out. Which market states and
     amounts it accepts (FINAL, notice, OPEN lock, cushion, no real staker), and what a depositor's `juniorKept` protects, are written
     in ONE place: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). Code order here: `juniorGateChk`, then `requireNotice` unless the gate
-    is FINAL, then (FLAT with real stakers) `requireRatio`. Errors: 1084 `noticeRequired`, 1088 `juniorLocked`, 1069 `ratioBreached`.
+    is FINAL, then (FLAT with real stakers) `requireRatio`. Errors from this handler: 1084 `noticeRequired`, 1088 `juniorLocked`, 1069 `ratioBreached`; the payout is made by `exitIm`, so the exit-path refusals and issuer powers of docs/btranche-design.md section 8.1 (EXIT-LIVENESS) also apply.
 
 
 
@@ -1944,7 +2019,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
 
 
     The gate is read before any write (`marketGate` is pure). The restore target is cut pro rata with the cut rounded UP (council r4
-    LOW: the junior deficit never grows relative to `jv`), never below `jv'`.
+    LOW: the junior deficit does not grow relative to `jv`), kept at or above `jv'`.
     Accounts (14): `0. cfg (W)`, `1. owner (S)`, `2. destTok (W)`, `3. staging (W)`, `4. tranchePda`, `5. imRec (W)`, `6. pool (W)`,
     `7. dex (W)`, `8. mkt (W)`, `9. mint`, `10. dexVault (W)`, `11. tokProg`, `12. imProg`, `13. percProg`.
     Ix data (9 B): `[7, amount]`. -/
@@ -1987,7 +2062,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let _ ← syncNow cData pool imRec mkt
   let real := (← loadU64 cData CfgOff.seniorShares) > DEAD_SHARES
   if gate == GATE_FINAL && !real then
-    -- the dead shares have no holder and the market can never be charged again: their value goes to the junior (sv + jv kept)
+    -- the dead shares have no holder and the market has final status, so no charge is possible: their value goes to the junior (sv + jv kept)
     let sv0 ← loadU64 cData CfgOff.sv
     storeU64 cData CfgOff.jv (← checkedAdd64 (← loadU64 cData CfgOff.jv) sv0)
     storeU64 cData CfgOff.jclaim (← checkedAdd64 (← loadU64 cData CfgOff.jclaim) sv0)
@@ -2006,7 +2081,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     storeU64 cData CfgOff.jUnlock 0
   else
     storeU64 cData CfgOff.jPending (jp - amount)
-  -- junior restore target cut pro rata, the cut rounded UP (council r4 LOW), never below jv'
+  -- junior restore target cut pro rata, the cut rounded UP (council r4 LOW), kept at or above jv'
   let jclaim ← loadU64 cData CfgOff.jclaim
   let jcOut ← mulDiv64Ceil amount jclaim jv
   let jcCut := if jcOut >= jclaim then 0 else jclaim - jcOut

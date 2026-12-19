@@ -5,7 +5,7 @@
  * docs/btranche-design.md section 7.1 (JUNIOR-RELEASE). Run: $TSX e2e/btranche-client-unit.ts   (exit 0 = all rows ok)
  */
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, type TrEnv } from "../client/btranche.js";
+import { stakerQuoteOf, stakerDeposit, depositSenior, juniorWithdrawable, noticeUnlockOf, noticeExpiryOf, GATE, juniorKept, mintQuote, mintLines, mintGuardOk, seniorMint, BERR, BT_VERSION, type TrEnv } from "../client/btranche.js";
 
 const rows: { id: string; ok: boolean; detail: string }[] = [];
 const check = (id: string, ok: boolean, detail: string) => { rows.push({ id, ok, detail }); console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
@@ -14,12 +14,13 @@ const k = () => Keypair.generate().publicKey;
 const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
-function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; seniorShares?: bigint; now?: bigint; gate?: number } = {}) {
-  const cfg = { version: o.version ?? 6, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
-    exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n } as any;
-  return { cfg, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat } as any;
+function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null; decimals?: number | null; V?: bigint } = {}) {
+  const cfg = { version: o.version ?? 7, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
+    exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n, seniorGainBps: 8000n } as any;
+  cfg.claim = o.claim ?? cfg.sv; cfg.jclaim = cfg.jv;
+  return { cfg, V: o.V ?? cfg.sv + cfg.jv, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
 }
-const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
+const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);   // sample tranches use 6 decimals
 
 // quote -> deposit binding
 { const q = stakerQuoteOf(cfgKey, view({ jPending: 9_999_000n, jUnlock: 1_090n }), []);
@@ -30,7 +31,7 @@ const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
   check("u2.disclosure-live-numbers", all.includes(`stays after announced releases: ${U(30_000_000n)}`) && all.includes("usable only from slot 1090 to slot 1140") && all.includes("plus 1 atom")
     && all.includes("last stakers to stay can lose everything") && all.includes("whole life"),
     `announced-release line: ${q.disclosure.find((l) => l.startsWith("Announced")) ?? "missing"}`);
-  check("u3.disclosure-returned-with-ix", sd.disclosure === q.disclosure && sd.minJunior === q.minJunior, "stakerDeposit returns the lines it was bound to"); }
+  check("u3.disclosure-returned-with-ix", sd.disclosure === q.disclosure && sd.mintLines.length === 2 && sd.minJunior === q.minJunior, "stakerDeposit returns the lines it was bound to, and in mintLines the share price and minted value lines"); }
 { const q = stakerQuoteOf(cfgKey, view({ jPending: 1n, jUnlock: 1_090n, now: 1_141n }), []);
   check("u4.expired-notice-shown", q.disclosure.some((l) => l.includes("EXPIRED")), "a notice past jUnlock + exitDelay + exitWindow is shown as expired"); }
 { const q = stakerQuoteOf(cfgKey, view(), []);
@@ -66,6 +67,93 @@ const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);
   check("u12.release-window-blocks-deposit", qIn.depositsBlocked && thrown(() => stakerDeposit(env, qIn, a0)) && qIn.disclosure.some((l) => l.includes("deposits are refused NOW"))
     && !qBefore.depositsBlocked && !thrown(() => stakerDeposit(env, qBefore, a0)) && !qAfter.depositsBlocked,
     `in window: blocked ${qIn.depositsBlocked}; before maturity: ${qBefore.depositsBlocked}; after expiry (1000 + 50): ${qAfter.depositsBlocked}`); }
+
+// the staker text states whether the dex's issuer powers (allowFreeze byte) apply, and the staging-account freeze and junior-first scope are shown
+{ const t = (o: number | null | undefined) => stakerQuoteOf(cfgKey, view({ allowFreeze: o }), []).disclosure.join("\n");
+  const a1 = t(1), a0 = t(0), an = t(undefined);
+  check("u13.issuer-powers-by-allowFreeze", a1.includes("created with allowFreeze 1: the issuer powers above") && !a1.includes("created with allowFreeze 0") && a0.includes("created with allowFreeze 0") && !a0.includes("allowFreeze 1: the issuer powers above")
+    && an.includes("could not be read") && a1.includes("the tranche's staging account") && a1.includes("not a promise that no staker loses anything") && a1.includes("taken from the junior first"),
+    "allowFreeze 1 / 0 / unread each shown as applying / not expected / assume applying; staging freeze and the junior-first scope are in the text"); }
+
+// the amounts are scaled by the quote mint's own decimals (a 9-decimal mint printed 1000x too large when the client divided by 1e6)
+{ const t = (o: { decimals?: number | null; jv?: bigint; sv?: bigint }) => stakerQuoteOf(cfgKey, view({ allowFreeze: 1, ...o }), []).disclosure.join("\n");
+  const d9 = t({ decimals: 9, jv: 39_999_000_000n, sv: 100_000_000_000n }), d0 = t({ decimals: 0, jv: 39n, sv: 100n }), dn = t({ decimals: null }), d6 = t({});
+  check("u14.decimals-of-the-quote-mint", d9.includes("Creator first-loss junior: 39.999000000 ") && d9.includes("senior (stakers) value 100.000000000") && d9.includes("9 decimals") && !d9.includes("39999.0")
+    && d0.includes("Creator first-loss junior: 39 ") && d0.includes("0 decimals") && dn.includes("raw token atoms") && dn.includes("39999000 atoms") && d6.includes("Creator first-loss junior: 39.999000 ") && d6.includes("6 decimals"),
+    "9, 0, 6 decimals and unread decimals each print the junior in the mint's own units"); }
+
+// the staker text states the scope items a depositor needs: pricing rule, gains split, upgrade authorities, dead shares, final-market notice scope, who bears a vault burn
+{ const a = stakerQuoteOf(cfgKey, view({ allowFreeze: 1 }), []).disclosure.join("\n");
+  check("u15.scope-items-in-staker-text", a.includes("priced at the value Core has charged") && a.includes("not in the price: when Core charges it, the ledger takes it from the junior first") && a.includes("spreads the part the junior does not cover over the senior shares, yours included") && a.includes("seniorGainBps 8000") && a.includes("80%")
+    && a.includes("upgrade authority") && a.includes("X9") && a.includes("1000 atoms") && a.includes("On a market that is not final, a notice") && a.includes("On a final market the creator can take the junior in one step")
+    && a.includes("the last to withdraw from that vault") && a.includes("junior at the time of the charge") && !a.includes("the whole junior"),
+    "pricing rule, gain split, upgrade authority, dead shares, final-market scope, vault-burn bearer, junior at the time of the charge"); }
+
+// v7 (decision PROD-028): the deposit price guard and the live minShares
+const SS0 = 100_000_000n, SV0 = 100_000_000n;
+{ const q = stakerQuoteOf(cfgKey, view(), []);
+  const sd = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n });
+  const ms = sd.ix.data.readBigUInt64LE(9);
+  check("u16.minShares-from-live-quote", BT_VERSION === 7 && ms === (60_000_000n * 9950n) / 10_000n && ms > 0n && sd.minShares === ms && sd.mint.shares === 60_000_000n,
+    `price 1.0, deposit 60: minShares word ${ms} (= 60 less 0.5%), quoted shares ${sd.mint.shares}`);
+  const sd2 = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n, slippageBps: 100n });
+  const sd3 = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n, minShares: 7n });
+  check("u17.slippage-and-minShares-overridable", sd2.ix.data.readBigUInt64LE(9) === 59_400_000n && sd3.ix.data.readBigUInt64LE(9) === 7n && thrown(() => stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 1n, slippageBps: 10_000n })),
+    "slippage 100 bps -> 59.4; explicit minShares 7 passes through; slippage 10000 is refused"); }
+{ const q = stakerQuoteOf(cfgKey, view(), []);
+  const sd = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n });
+  const all = [...sd.disclosure, ...sd.mintLines].join("\n");
+  check("u18.price-and-minted-value-shown", all.includes("Share price: 1.000000 atoms per share") && all.includes("Your 60.000000 mints about 60000000 shares, worth 60.000000 at that price") && all.includes("asks for at least 59700000 shares (50 bps slippage)")
+    && all.includes("refused (1090) when the shares it mints would be worth more than 1 bp (0.01%) less than the amount credited"),
+    "the staker path prints the share price, the shares, their value, minShares, and the 1 bp rule"); }
+{ // the r12 veto A5 case: 1 real share (1001 incl. dead), a donation lifts the senior value, a 1990 deposit would mint 1 share
+  const qInfl = stakerQuoteOf(cfgKey, view({ seniorShares: 1_001n, sv: 1_000_000_000_000n, jv: 400_000_000_000n, V: 1_400_000_000_000n }), []);
+  const m = mintQuote(qInfl.books, 1_990_000_000n);
+  check("u19.inflated-price-refused-before-sending", m.refusal === "price-guard" && m.shares === 1n && m.value === 999_000_999n && thrown(() => stakerDeposit(env, qInfl, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 1_990_000_000n })),
+    `ss 1001, sv 1000, deposit 1990: ${m.shares} shares worth ${m.value} atoms (loss ${m.lossAtoms}): ${m.refusal}; stakerDeposit throws`); }
+{ // the client guard equals the Nat spec `mintGuardOk` on the mint, and flips exactly at 1 bp
+  let bad = 0, flips = 0;
+  for (const [ss, sv] of [[1_001n, 1_000_000n], [7n, 5n], [1_000_001n, 1_000_000n], [3n, 10_000_000_007n], [123_456_789n, 123_456_790n]] as [bigint, bigint][])
+    for (let c = 1n; c < 40_000n; c += 37n) {
+      const m = seniorMint(ss, sv, c); if (m === 0n) continue;
+      const exact = c * ss * 9999n <= m * sv * 10000n, loss = c * ss - m * sv;                       // value lost, scaled by ss
+      if (mintGuardOk(c, ss, sv, m) !== exact || exact !== (loss * 10000n <= c * ss)) bad++;
+      flips += exact ? 0 : 1;
+    }
+  const b = (credit: bigint, ss: bigint, sv: bigint) => mintQuote({ L: { sv, claim: sv, jv: 0n, jclaim: 0n }, seniorShares: ss, decimals: 6 }, credit).refusal;
+  // price 10 atoms/share (ss 1000.., sv = 10 ss): credit 99_999 -> 9_999 shares (rounding loss 9 atoms); at 1 bp of 99_999 = 9.99 atoms the loss 9 passes; credit 99_990 -> loss 0
+  check("u20.client-guard-equals-spec", bad === 0 && flips > 0 && b(100_000n, 100_000n, 1_000_000n) === null && b(99_999n, 100_000n, 1_000_000n) === null && b(9_999n, 100_000n, 1_000_009n) === "price-guard" && b(10_009n, 100_000n, 1_000_009n) === "price-guard" && b(10_001n, 100_000n, 1_000_009n) === null && BERR.priceGuard === 1090,
+    `${flips} refusing and ${bad} mismatching cases over the grid; error code ${BERR.priceGuard}`); }
+{ const q6 = stakerQuoteOf(cfgKey, view({ version: 6 }), ["cfg version 6 != 7"]);   // r14 (pre-review v7 LOW-3): the program does not read the version byte
+  check("u21.v6-cfg-text-exact", q6.disclosure.some((l) => l.includes("cfg is version 6, not 7: verifyTranche refuses it and the staker path does not run on it") && l.includes("The program does not read the version byte")) && !q6.disclosure.some((l) => l.includes("the program has no deposit price guard")) && thrown(() => stakerDeposit(env, q6, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 1_000_000n })),
+    "a v6 cfg says that the program does not read the version byte (no claim about the program's guard) and fails closed on the verification problem"); }
+{ // r14 (pre-review v7 LOW-1): the staker path never builds a deposit with minShares 0 on its own, also not against an open deficit
+  const a = { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 50_000_000n };
+  const qd = stakerQuoteOf(cfgKey, view({ sv: 900_000_000n, claim: 1_000_000_000n, seniorShares: 1_000_000_000n }), []);
+  const mq = mintQuote(qd.books, a.amount); const withMs = stakerDeposit(env, qd, { ...a, minShares: 5n });
+  let built = 0, zero = 0;
+  for (const [sv, claim, ss] of [[900_000_000n, 1_000_000_000n, 1_000_000_000n], [1_000_000_000n, 1_000_000_000n, 1_000_000_000n], [1_000_000_000n, 1_000_000_000n, 1_001n], [5n, 5n, 1_001n], [0n, 0n, 1_000n], [0n, 0n, 1_001n], [2_000_000_000n, 2_500_000_000n, 1_000_000_000n]] as bigint[][])
+    for (const amount of [1n, 999n, 1_000n, 1_001n, 50_000_000n]) {
+      try { const sd = stakerDeposit(env, stakerQuoteOf(cfgKey, view({ sv, claim, seniorShares: ss }), []), { ...a, amount }); built++; if (sd.ix.data.readBigUInt64LE(9) === 0n) zero++; } catch { /* refused by the client */ }
+    }
+  check("u22.no-zero-minShares-unless-passed", mq.refusal === "deficit-open" && mq.shares === 0n && thrown(() => stakerDeposit(env, qd, a)) && withMs.ix.data.readBigUInt64LE(9) === 5n && built > 0 && zero === 0,
+    `open deficit (sv 900 < claim 1000): refusal ${mq.refusal}, stakerDeposit without minShares throws, with minShares 5 the word is ${withMs.ix.data.readBigUInt64LE(9)}; ${built} deposits built over the grid, ${zero} with a zero minShares word`); }
+{ // r14 (pre-review v7 LOW-2, LOW-4): the exact refusal condition, the threshold of 10000 times the share price, and the liveness disclosure
+  const all = stakerQuoteOf(cfgKey, view(), []).disclosure.join("\n");
+  let atOrAbove = 0, badAbove = 0, passBelow = 0, refusedBelow = 0;
+  for (const [ss, sv] of [[100_000n, 1_000_009n], [1_001n, 1_000_000n], [7n, 5n], [123_456_789n, 123_456_790n], [3n, 10_000_000_007n]] as [bigint, bigint][]) {
+    for (let c = 1n; c < 60_000n; c += 7n) { const m = seniorMint(ss, sv, c); if (m === 0n) continue; const ok = mintGuardOk(c, ss, sv, m);
+      if (c * ss >= 10_000n * sv) { atOrAbove++; if (!ok) badAbove++; } else if (ok) passBelow++; else refusedBelow++; }
+    for (const c of [10_000n * sv / ss + 1n, 10_000n * sv / ss + 11n, 20_000n * sv / ss]) { const m = seniorMint(ss, sv, c); if (m > 0n && c * ss >= 10_000n * sv) { atOrAbove++; if (!mintGuardOk(c, ss, sv, m)) badAbove++; } }
+  }
+  check("u23.threshold-and-liveness-text", all.includes("A deposit of at least 10000 times the share price passes this rule; a smaller one passes or is refused, depending on how its share count rounds") && !all.includes("less than about 10000 times the share price is refused")
+    && all.includes("from a third party or the creator") && all.includes("on a quote mint with few decimals 10000 atoms can be a large amount of tokens") && all.includes("a refusal moves no value") && all.includes("give or take 1 atom")
+    && atOrAbove > 0 && badAbove === 0 && passBelow > 0 && refusedBelow > 0,
+    `credit * ss >= 10000 * sv: ${atOrAbove} cases, ${badAbove} refused; below it ${passBelow} pass and ${refusedBelow} are refused (so the old sentence was false); liveness and rounding disclosed`); }
+{ // r14 (pre-review v7 NOTE-2): a wiped-out class has no share price; the line does not call it the first deposit
+  const qw = stakerQuoteOf(cfgKey, view({ sv: 0n, claim: 0n, jv: 39_999_000n, seniorShares: 5_000n }), []); const mw = mintQuote(qw.books, 1_000_000n);
+  const line = mintLines(mw, 1_000_000n).join(" ");
+  check("u24.wiped-out-price-line", mw.refusal === "wiped-out" && line.includes("Share price: n/a (no senior value is left)") && line.includes("would be refused now (wiped-out)") && !line.includes("first deposit"), line); }
 
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);

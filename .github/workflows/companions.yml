@@ -18,13 +18,22 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Custody claim lint + negative tests, launcher claim lint, single-source checks (no Lean build)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the pinned node packages from package-lock.json (typescript for the BufferTranche lexer cross-check; custody fuzz and mutant gate deps)
+        working-directory: companions
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Custody claim lint + negative tests, BufferTranche claims check (includes the lexer cross-check against the real TypeScript scanner) + negative tests, launcher single-source checks (no Lean build)
         working-directory: companions
         run: |
           python3 -I ci/custody_claims.py check
           ./ci/test-custody-claims.sh
           ./ci/check-custody-single-source.sh
           ./ci/check-single-source.sh
+          ./ci/check-btranche-claims.sh
+          ./ci/check-launcher-single-source.sh > /tmp/launcher-single-source.log || { cat /tmp/launcher-single-source.log; exit 1; }
+          ./ci/test-launcher-single-source.sh > /tmp/launcher-single-source-neg.log || { cat /tmp/launcher-single-source-neg.log; exit 1; }
           ./ci/check-exit-absolutes.sh
           ./ci/test-exit-absolutes.sh
       - name: FeedRelay prose lock (every comment line and 3+ word string registered by exact text) + negative tests (no Lean build)
@@ -34,9 +43,6 @@ jobs:
           python3 -I -B ci/check-funding-claims.py counts
           python3 -I -B ci/check-funding-claims.py strip-check
           python3 -I -B ci/test-funding-claims.py
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - name: Custody node dependencies (pinned web3.js / spl-token / tsx)
         working-directory: companions
         run: ./ci/node-deps.sh
@@ -49,6 +55,17 @@ jobs:
       - name: Spec list of unit6 rows that fail on the 44c061c8 client equals the red log and a fresh run
         working-directory: companions
         run: ./ci/check-custody-red-list.sh
+  btranche-client-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u24 v7 deposit guard, minShares and the liveness text; r0-r6 render check of every rendered line and REQUIRED entry, with the P1 mutants on a temp copy)
+        working-directory: companions
+        run: ./ci/check-btranche-client-unit.sh
   pin:
     runs-on: ubuntu-latest
     timeout-minutes: 120

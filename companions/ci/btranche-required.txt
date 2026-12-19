@@ -1,0 +1,41 @@
+# REQUIRED client disclosures (ci/btranche_claims.py rule 5): each line below must occur, as written, inside one string literal of client/btranche.ts.
+# Deleting or rewording one fails CI. Edit this list only with a reviewer.
+on a dex created with allowFreeze 1
+the quote-token issuer can freeze or move the tokens
+which can be a loss as well as a delay
+the tranche's staging account
+docs/btranche-design.md section 8.1 (EXIT-LIVENESS)
+docs/btranche-design.md section 7.1 (JUNIOR-RELEASE)
+Core charges to the buffer is taken from the junior first
+not a promise that no staker loses anything
+ANY single open position
+whole life
+plus 1 atom
+last stakers to stay can lose everything
+A gets 50 (fair 30)
+B keeps 10 (fair 30)
+Direct InsuranceModule
+goes to the creator once the market is final
+stays after announced releases:
+usable only from slot
+Residual (inherited from Toly's InsuranceModule delayed exits)
+created with allowFreeze 1: the issuer powers above
+created with allowFreeze 0: Core admits a quote mint with no freeze authority
+a deposit after the first is refused (1090) when the shares it mints would be worth more than 1 bp
+sets minShares from a live quote
+# the design record is not locked; these texts of the STAKER-RISK list and the no-real-staker sequence must still be present in it
+design: A move or burn out of the dex vault is a loss of value, not a refusal.
+design: X8 the tranche's staging account freeze
+design: it is not a promise that no staker loses anything
+design: When the gate answers OPEN and there is NO real staker, it does not block
+design: Product decision for the beta: no ELF change.
+design: STAKER-RISK list
+upgrade authority
+priced at the value Core has charged
+seniorGainBps
+the last to withdraw from that vault
+1000 atoms
+a market that is not final, a notice
+design: D1 Deposit price guard
+design: X10 settle wrap
+design: X11 payout rounding
