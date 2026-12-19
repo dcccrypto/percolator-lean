@@ -56,6 +56,17 @@
 #  LtvDepLaneOn   = DepositSenior reads cfg.exitLane without EXIT_LANE_ON (outside money)           -> L9c (RED)
 #  LtvLaneOn      = TEST-ONLY dormant-path build: both v6 refusals, the 1127 constant and EXIT_LANE_ON removed; its ELF is b1d0b280 byte for byte
 #                   (the r4-reviewed v5 ELF), so the v5 lane evidence (lane lean-ltv-fix3) covers the dormant exit-lane code verbatim
+# v7 (lane ltv-rcv8, council lean-ltv-r6 veto A2, PROD-027), run with TEST=v8/ltv-rcv8-e2e.ts (RC v8c 54f02ed6), SCEN=S12,RW,RL,RS,DUST:
+#  LtvNoRcLock      = both creator-side withdrawal paths skip the records lock                    -> RW1 / RW2.* / RW3 / RT* / S121 / RL5-7 / DUST2 (RED)
+#  LtvLockJrOnly    = only WithdrawJunior is locked (ExecRedeem is not)                           -> RL5 / RL7 (RED)
+#  LtvLockSrOnly    = only ExecRedeem is locked (WithdrawJunior is not)                           -> RW1 / RL6 / S121 (RED)
+#  LtvLockNoFinal   = no RESOLVED / TOMBSTONED exception                                          -> RL10.resolved / RL10.tombstoned (RED)
+#  LtvLockWinddownOk = WINDDOWN counts as final                                                   -> RL9 (RED)
+#  LtvLockLongOnly  = only rcLong is read (rcShort ignored)                                       -> RSS1 (RED)
+#  LtvLockShortOnly = only rcShort is read (rcLong ignored)                                       -> RSL1 (RED)
+#  LtvNoRcVerInit   = InitVault does not check the RC version byte                                -> RL1.* (RED)
+#  LtvNoRcVerWd     = withdrawals do not check the RC version byte                                -> RL8 (RED)
+#  LtvOldHdrMin     = RC cfg length check back at 200 B                                           -> RL2 / RL2b (RED)
 # Usage: ./make-variants-ltv.sh   (builds build/ltv_<variant>.so, logs/elf-ltv-variants.log)
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 mkdir -p Companions/Variants build logs
@@ -74,7 +85,7 @@ variant('LtvNoJrFloor', [("  SolanaM.require (jrCoverOk j a need) LErr.juniorCov
 variant('LtvNoCooldown', [("  SolanaM.require (now >= (← loadU64 hData ShOff.reqSlot) + (← loadU64 cData CfgOff.cooldown)) LErr.cooldown\n","  -- (mutant: no cooldown)\n")])
 variant('LtvNoFresh', [("  Core.Kernels.checkAllLegsFreshLoop lpData ctx now 0 true\n","  pure ()\n")])
 variant('LtvNoOutside', [("  SolanaM.require (allow == 1 || isJr) LErr.outsideClosed\n","  -- (mutant: closed-vault rule removed)\n")])
-variant('LtvNoOwner', [("  requireKeyEq (AccountView.keyPtr jr) (cData + CfgOff.juniorOwner) LErr.unauthorized\n  let a ← loadU64 ix.ptr 8\n","  let a ← loadU64 ix.ptr 8\n")])
+variant('LtvNoOwner', [("  requireKeyEq (AccountView.keyPtr jr) (cData + CfgOff.juniorOwner) LErr.unauthorized\n  requireRcRecordsClosed rcProg rcfg percProg mkt -- v7 (PROD-027)\n  let a ← loadU64 ix.ptr 8\n","  requireRcRecordsClosed rcProg rcfg percProg mkt -- v7 (PROD-027)\n  let a ← loadU64 ix.ptr 8\n")])
 variant('LtvNoImpaired', [("  SolanaM.require (depSolventU v c) LErr.impaired\n","  -- (mutant: impaired deposits allowed)\n")])
 variant('LtvNoMinJunior', [("  SolanaM.require (jrResidualOk j2 (← loadU64 cData CfgOff.minJunior)) LErr.minJunior\n","  -- (mutant: no junior residual minimum)\n")])
 variant('LtvNoWorseOf', [("  let pay := minU64 reqVal nowVal\n","  let pay := nowVal\n  let _ := reqVal\n")])
@@ -130,10 +141,25 @@ variant('LtvLaneConstOn', [("def EXIT_LANE_ON : Bool := false\n","def EXIT_LANE_
 variant('LtvSrLaneOn', [("  let gate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS\n","  let gate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 then GATE_EXIT_LANE else GATE_RECORDS\n")])
 variant('LtvJrLaneOn', [("  let jGate : UInt8 := if EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n","  let jGate : UInt8 := if (← loadU8 cData CfgOff.exitLane) == 1 && live == 0 then GATE_EXIT_LANE else GATE_RECORDS\n")])
 variant('LtvDepLaneOn', [("  SolanaM.require (isJr || (EXIT_LANE_ON && (← loadU8 cData CfgOff.exitLane) == 1)) LErr.noExitLane\n","  SolanaM.require (isJr || (← loadU8 cData CfgOff.exitLane) == 1) LErr.noExitLane\n")])
+# ---- v7 (PROD-027)
+LK="  requireRcRecordsClosed rcProg rcfg percProg mkt -- v7 (PROD-027)\n"
+variant('LtvNoRcLock', [(LK,"  -- (mutant: no creator lock)\n")])
+variant('LtvLockJrOnly', [("  checkHolder holder cfg owner progId\n"+LK,"  checkHolder holder cfg owner progId\n")])
+variant('LtvLockSrOnly', [("  requireKeyEq (AccountView.keyPtr jr) (cData + CfgOff.juniorOwner) LErr.unauthorized\n"+LK,"  requireKeyEq (AccountView.keyPtr jr) (cData + CfgOff.juniorOwner) LErr.unauthorized\n")])
+LR="  SolanaM.require (rcLockOk l s st) LErr.rcRecordsOpen\n"
+variant('LtvLockNoFinal', [(LR,"  SolanaM.require (l == 0 && s == 0) LErr.rcRecordsOpen -- (mutant: no final-market exception)\n  let _ := st\n")])
+variant('LtvLockWinddownOk', [(LR,"  SolanaM.require (rcLockOk l s st || st == STATUS_WINDDOWN) LErr.rcRecordsOpen -- (mutant: WINDDOWN is final)\n")])
+variant('LtvLockLongOnly', [(LR,"  SolanaM.require (rcLockOk l 0 st) LErr.rcRecordsOpen -- (mutant: rcShort ignored)\n  let _ := s\n")])
+variant('LtvLockShortOnly', [(LR,"  SolanaM.require (rcLockOk 0 s st) LErr.rcRecordsOpen -- (mutant: rcLong ignored)\n  let _ := l\n")])
+VI="  SolanaM.require ((← loadU32 rData 0) == MAGIC_RCFG) PErr.invalidMagic\n  SolanaM.require ((← loadU8 rData RC_VERSION_OFF) == RC_VERSION) LErr.rcVersion\n"
+variant('LtvNoRcVerInit', [(VI,"  SolanaM.require ((← loadU32 rData 0) == MAGIC_RCFG) PErr.invalidMagic\n")])
+VW="  let rData := AccountView.dataPtr rcfg\n  SolanaM.require ((← loadU8 rData RC_VERSION_OFF) == RC_VERSION) LErr.rcVersion\n  let l ←"
+variant('LtvNoRcVerWd', [(VW,"  let rData := AccountView.dataPtr rcfg\n  let l ←")])
+variant('LtvOldHdrMin', [("(← AccountView.dataLen rcfg) >= RC_HDR_MIN)","(← AccountView.dataLen rcfg) >= 200)")])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0   # GEN_ONLY=1: write Companions/Variants/Ltv*.lean only (no ELF builds)
 if [ -z "${ONLY:-}" ]; then : > logs/elf-ltv-variants.log; fi
-for v in ${ONLY:-LtvSeniorFirst LtvNoCover LtvNoJrFloor LtvNoCooldown LtvNoFresh LtvNoOutside LtvNoOwner LtvNoImpaired LtvNoMinJunior LtvNoWorseOf LtvNoLpAuthPin LtvNoRootPin LtvNoUpgradeAuth LtvNoRelayPin LtvNoPostOracle LtvNoOracleAge LtvDeadFloor LtvNoImCushion LtvNoSrcOwner LtvNoGuardian LtvNoSrcAge LtvNoSrcConf LtvNoDialAuth LtvNoExitLane LtvCfgNoLane LtvOutsideAnyRc LtvJrExitLane LtvNoStaleGate LtvStaleAlwaysHold LtvDepNoLane LtvJrAlwaysRecords LtvNoStatusStale LtvNoAgeStale LtvRcfgExact LtvNoHdrMin LtvNoFwd LtvNoExtraCap LtvJrNoExtraCap LtvRootLaneAny LtvRootShortData LtvNoSlot2}; do
+for v in ${ONLY:-LtvSeniorFirst LtvNoCover LtvNoJrFloor LtvNoCooldown LtvNoFresh LtvNoOutside LtvNoOwner LtvNoImpaired LtvNoMinJunior LtvNoWorseOf LtvNoLpAuthPin LtvNoRootPin LtvNoUpgradeAuth LtvNoRelayPin LtvNoPostOracle LtvNoOracleAge LtvDeadFloor LtvNoImCushion LtvNoSrcOwner LtvNoGuardian LtvNoSrcAge LtvNoSrcConf LtvNoDialAuth LtvNoExitLane LtvCfgNoLane LtvOutsideAnyRc LtvJrExitLane LtvNoStaleGate LtvStaleAlwaysHold LtvDepNoLane LtvJrAlwaysRecords LtvNoStatusStale LtvNoAgeStale LtvRcfgExact LtvNoHdrMin LtvNoFwd LtvNoExtraCap LtvJrNoExtraCap LtvRootLaneAny LtvRootShortData LtvNoSlot2 LtvNoRcLock LtvLockJrOnly LtvLockSrOnly LtvLockNoFinal LtvLockWinddownOk LtvLockLongOnly LtvLockShortOnly LtvNoRcVerInit LtvNoRcVerWd LtvOldHdrMin}; do
   n=ltv_$(echo ${v#Ltv} | tr A-Z a-z)
   ./build-ltv.sh Companions.Variants.$v $n 2>&1 | grep -v "^info\|Replayed\|^ℹ\|^trace" >> logs/elf-ltv-variants.log
 done

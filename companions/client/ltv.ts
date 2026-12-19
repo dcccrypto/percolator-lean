@@ -17,7 +17,9 @@ export const CFG_VERSION = 3; // v5: cfg.exitLane @7
 /** v5 (RC-LTV-1): LpWithdraw gate byte. */
 export const GATE_RECORDS = 0, GATE_EXIT_LANE = 1;
 /** v5 (RC-LTV-1 header): the rcfg fields the LTV reads end at byte 200. */
-export const RC_HDR_MIN = 200;
+/** v7 (PROD-027): the LTV reads the RC cfg up to rcShort @448 (+ 8) and requires version byte @7 == RC_VERSION (RC v8). */
+export const RC_HDR_MIN = 456;
+export const RC_VERSION = 6;
 export const MAX_RELAY_ALPHA = 5000n;
 export const SHARE_SIZE = 128;
 export const LTV_SEED = Buffer.from("pltv");
@@ -34,6 +36,10 @@ export const LERR = {
   staleHold: 1126,
   /** v6 (council lean-ltv-r4 veto A6, PROD-017): the exit lane is off for the creator-only beta (InitRoot exitLane = 1; InitVault on a root carrying it). */
   laneOff: 1127,
+  /** v7 (council lean-ltv-r6 veto A2, PROD-027): creator-side withdrawal (WithdrawJunior, ExecRedeem) while the RC cfg has open holder records (rcLong + rcShort > 0) and the market is not RESOLVED / TOMBSTONED. */
+  rcRecordsOpen: 1128,
+  /** v7 (PROD-027): the bound RC cfg is not an RC v8 cfg (version byte @7 != 6). */
+  rcVersion: 1129,
 } as const;
 export const CANON_MAX_AGE_SECS = 60n, CANON_MAX_AGE_SLOTS = 150n, CANON_MAX_CONF_BPS = 200n;
 
