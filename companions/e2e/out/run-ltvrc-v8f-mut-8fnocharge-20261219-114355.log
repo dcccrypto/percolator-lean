@@ -1,0 +1,44 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[11:43:55 +0s] [0] clean state
+[11:43:55 +0s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[11:43:55 +0s]     RISK_SO: f396a068fca79a99f5ed66bbcdda268f974dd1e4bff4da29c3bc53f1171f73a4 104600 B (/tmp/v8f/mut/risk_8fnocharge.so)
+[11:43:55 +0s]     LTV_SO: ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 50008 B (/tmp/v8f/elfs/ltv-ad3be625.so)
+[11:43:55 +0s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/tmp/v8f/elfs/feedrelay-a9397645.so)
+[11:43:55 +0s]     file: 189502109b04eeee70a3aab40f4f37c368e3859f0142dd0e30ccab2f73602ed2 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/v8/rc-ratchet-e2e.ts)
+[11:43:55 +0s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/ltv.ts)
+[11:43:55 +0s]     file: 5a84c34b7d0eab76d5a1d0cf597b6736a58197191b46fac9050d1a458d5feb28 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/risk.ts)
+[11:43:55 +0s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/risk-exit.ts)
+[11:43:55 +0s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/risk-plan.ts)
+[11:43:55 +0s]     file: c6e5ca7c6d238fb7fba81e83146d76a1f6985977e81e6f3f1b918aad828d5842 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/feedrelay.ts)
+[11:43:55 +0s] [2] local simnet on :19901
+[11:43:56 +1s] [3] Toly deploy runbook
+[11:44:31 +36s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/out/ltvrc-v8f-mut-8fnocharge/manifest.json
+[11:44:31 +36s] [4] deploy RC, LTV, FeedRelay
+[11:44:34 +39s]     risk program J3JAbg37FP2dQSqYVHiBzGGidAKmHKv2SVbiYLACraFH (f396a068fca79a99...)
+[11:44:36 +41s]     ltv program 7nDdFntReXThAPgib5AbJmhX7G1Hu3SCsTM5cwQRBXZd (ad3be625f013891b...)
+[11:44:38 +43s]     feedrelay program 3vGXZYn7Goi6wY35iSrRFjF98X53PK7Ebt6rdeUW3L25 (a9397645897d08c0...)
+[11:44:38 +43s] [5] v8/rc-ratchet-e2e.ts
+rc-ratchet e2e: RPC http://127.0.0.1:19901 core HXJecwi4BSDjtjGPufxnEhkPjU4Ft2a1CtgfA47Lw694 risk J3JAbg37FP2dQSqYVHiBzGGidAKmHKv2SVbiYLACraFH ltv 7nDdFntReXThAPgib5AbJmhX7G1Hu3SCsTM5cwQRBXZd relay 3vGXZYn7Goi6wY35iSrRFjF98X53PK7Ebt6rdeUW3L25
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 f396a068fca79a99f5ed66bbcdda268f974dd1e4bff4da29c3bc53f1171f73a4 (104600 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50008 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+info MIR1.path: alice 20 u long LANDED; first withdrawal at 100 879.59 (mark 100000000 range [100000000, 100000000] V 1122.40 | live req 1122.40 eq 1122.40 | at lo req 1122.40 eq 1122.40 | at hi req 1122.40 eq 1122.40 | W 20000000 L* 20000000 aL 20000000 aS 0 LP short 20000000); mark 60: P2P s1 long / s3 short 20 u LANDED; s1 sells 20 u into the RC (uncovered hand-off) LANDED: mark 60000000 range [100000000, 100000000] V 1924.80 | live req 913.44 eq 1924.80 | at lo req 1522.40 eq 1924.80 | at hi req 1522.40 eq 1924.80 | W 20000000 L* 40000000 aL 20000000 aS 0 LP flat; LP withdraws 402.40 (LANDED): mark 60000000 range [100000000, 100000000] V 1522.40 | live req 913.44 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 0 LP flat; s2 re-opens 20 u long via the RC: 1035
+ok   MIR4.re-open-keeps-the-range-lock: after the re-open (1035): mark 60000000 range [100000000, 100000000] V 1522.40 | live req 913.44 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 0 LP flat (v8e 8697c226: the re-open lands, live lock only, and the lock at p0 breaks)
+ok   MIR5.holders-close-at-100: alice LANDED (flat), s2 n/a
+ok   MIR9.conservation: SPL 122413000010 == V 122413000010 == C+I+R+F+B 122413000010
+info HTD1.opens-and-withdrawal: alice/bob at 100 LANDED/LANDED; carol/dave at 60 LANDED/LANDED; mark 60000000 range [60000000, 100000000] V 6009.60 | live req 1826.88 eq 6009.60 | at lo req 3746.88 eq 6009.60 | at hi req 4324.80 eq 6009.60 | W 40000000 L* 80000000 aL 40000000 aS 40000000 LP flat; LP withdraws 2964.79 (LANDED, 1 more 1029); mark 60000000 range [60000000, 100000000] V 3044.80 | live req 1826.88 eq 3044.80 | at lo req 3746.88 eq 3044.80 | at hi req 4324.80 eq 3044.80 | W 40000000 L* 80000000 aL 40000000 aS 40000000 LP flat
+FAIL HTD4.lock-at-the-range-kept-after-one-side-exits: bob's covered close at 60 LANDED (flat): the LP turns short 20000000; mark 60000000 range [60000000, 100000000] V 3043.60 | live req 1586.88 eq 3043.60 | at lo req 3506.88 eq 3043.60 | at hi req 3284.80 eq 2243.60 | W 40000000 L* 60000000 aL 40000000 aS 20000000 LP short 20000000 (v8e 8697c226: the lock at p0 = 100 breaks by about 400)
+ok   HTD5.holders-close-at-100: alice/carol/dave at 100: LANDED,LANDED,LANDED
+ok   HTD9.conservation: SPL 245458200030 == V 245458200030 == C+I+R+F+B 245458200030
+ok   Z.conservation-end: SPL 245458200030 == V 245458200030 == C+I+R+F+B 245458200030
+
+RC-RATCHET E2E: 11 ok / 1 failed / 2 info
+[11:46:08 +133s] LTV-RCV8 E2E (v8f-mut-8fnocharge): RED in 133s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/out/ltvrc-v8f-mut-8fnocharge; log /Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/out/run-ltvrc-v8f-mut-8fnocharge-20261219-114355.log

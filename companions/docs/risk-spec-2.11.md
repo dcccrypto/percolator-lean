@@ -13,7 +13,7 @@ loss leg L* = max(wL + aL, wS + aS), where aL = rcL + rxL and aS = rcS + rxS:
 `computeMarginWithAdlFloor` with the worst-case ADL dust margin `⌊(W−1)/2e6⌋+1` and the minMm floor. Every term rounds up and
 saturates, so a wrapped term can only refuse. The gated actions are unchanged:
 - opens and uncovered fills: 1035;
-- LpWithdraw: 1029 (v8e: also the lock at the anchor mark p0 while holder records are open, "The anchor");
+- LpWithdraw: 1029 (v8e: also the lock at the anchor mark p0 while holder records are open; v8f: at both ends of the anchor range, "The anchor");
 - Drain hand-offs: 1035;
 - (v8f) a SetDials raise of σ: 1035, with the LP and both receivers passed (without them also 1035).
 
@@ -107,9 +107,8 @@ The runtime kernel `stressImFee` is sound for that requirement: `CapitalV8.Refin
 
 **The anchor (self-attack r5 A3-RANCH; v8f SetDials; v8e anchor p0, PROD-031, replacing v8d PROD-030).** "The lock" is the LP's state at the
 last LANDED `lpCovers` check: an open or uncovered fill (1035), a Drain of case 0 / 4 (1035), (v8f) a SetDials that RAISES σ (1035;
-rows SD.5 / SDC.7), and an LpWithdraw src 0 (1029). A Drain of case 0 / 4 checks the live lock at its own mark and does nothing else:
-it neither sets nor reads p0 (below), and the p0 rule does not model it (`Anchor.WEv` has no Drain event; ASSUMED that the next
-LpWithdraw's check at p0 on the then exposure is enough, see "What holds"). A SetDials that lowers or keeps σ (rows SD.4 / SDC.8)
+rows SD.5 / SDC.7), and an LpWithdraw src 0 (1029). A Drain of case 0 / 4 checks the live lock at its own mark and does nothing
+else: it neither moves nor checks the range (v8f below: it moves a receiver leg into the LP at the live mark, as a covered exit does). A SetDials that lowers or keeps σ (rows SD.4 / SDC.8)
 checks nothing and does not move the anchor; the lock at the anchor still holds at the new σ (`CapitalV8.lock_lowered`). A case-3
 Drain, a qty-0 Drain (both permissionless) and a receiver LpWithdraw (src 1/2, `rxWdOk` only) do not check the lock and do not restart
 the window (r5 rows RANCH.5-9: after a no-op Drain at K +18.8%, a hand-off at K +2.8% past that Drain, +21.9% past the real lock, is
@@ -135,7 +134,8 @@ budget that only shrank, which kept the walk closed but locked the LP once holde
   charged, the entry and the fees stay as `freshEquity` counts them. Approximations (ASSUMED, each only refuses more): the rounding
   versus the exact s·(p0 − pm); Core's K rounding dust; a gain the LP has pending at pm is not in `freshEquity` but the re-mark
   still removes it, so after a move in the LP's favour the lock at p0 reads low by that gain (row PRKM2: LP short, mark 100 → 85,
-  equity at p0 342.40 against a requirement of 642.40, withdrawal 0 until the gain is realized or holders close).
+  equity at p0 342.40 against a requirement of 642.40, withdrawal 0 until the gain is realized; the LP or anyone realizes it by
+  RefreshLeg on the losing holder, then on the LP, see LOW-1 under v8f below).
 - Upgrade in place: a word without the tag (v8c: bits 16-63 zero; v8d: its budget code) reads as "no p0" (`anchorP0_untagged`). The
   first landed lock check with records open (an open or uncovered fill, a σ raise, or an LpWithdraw src 0, which then checks the live
   lock only) stores its mark, and the v8d code is dropped. That is one anchor move more than v8c already allowed at that moment and
@@ -158,11 +158,110 @@ below, TESTED):
   `window_path_legs` (the K band needed only at exit events and at the hand-off, `Path.legBand`, `inv_run_legs`, `path_drain_legs`)
   then covers every later path whose K is inside the band around p0 at each exit and at the hand-off, however far the live mark
   was from p0 at the withdrawal. Each other row of the risk-window table keeps its status.
-- Not covered (UNRESOLVED): a holder who opens while the mark is far from p0 is covered by the band around p0 and by the band of the
-  latest lock check, not by a band around its own opening mark; the LP can still move the latter by withdrawing down to the lock at
+- Not covered on v8e (UNRESOLVED there; v8f below covers it with the range): a holder who opens while the mark is far from p0 is
+  covered by the band around p0 and by the band of the latest lock check, not by a band around its own opening mark; the LP can still move the latter by withdrawing down to the lock at
   p0 (bounded by the slack of that lock, e.g. PMF2: 2,100.01 at mark 80 against 2,832.61 live). A deposit into the LP while records
   are open raises the headroom at p0 one for one; funding is charged to the settled equity and so moves the equity at p0 by the same
   amount (the model `noFund` excludes it; `wrun_conserve` keeps the books).
+
+**v8f: the anchor RANGE (BRIEF-v8f; pre-review PREREVIEW-v8e HIGH-1, HIGH-2, the mirror route, hedged to directional, MED-1).**
+v8e checked one mark, p0. That left open the holders who open far from p0. The pre-review showed four ways to use that:
+- HIGH-1: a 1-atom record at 40, then holders at 100; the LP walks at 100.
+- HIGH-2: a sybil opens far from p0, the LP withdraws, then the sybil exits there.
+- The mirror route.
+- Hedged to directional: one side of a hedged book exits, and the LP turns directional against a book it withdrew on as hedged.
+
+v8f keeps a range instead of a mark.
+
+The range:
+- `[lo, hi]` = the lowest and highest marks of every landed gated fill (open or uncovered fill) with an opening part since records
+  were last at zero (`rangeTouch`, `loNext`, `hiNext`; `range_fresh`, `range_extends`: exact, no rounding).
+- Hand-offs without an opening part, covered exits, Drains, SyncRec, mark moves and SetDials never move it.
+- Records at zero clear it (`range_flat`).
+- There is no size floor: every opening extends the range, however small. A floor would leave a sub-floor record outside the
+  range, and its exit outside the band would lower the lock (a sub-floor HIGH-2, up to ~238 USDC per fill at a 200 USDC floor).
+
+Storage:
+- `lo` is v8e's p0 field (word @496 bits 16-55, tag 0xE8).
+- `hi` is the same 40-bit field of the word @264, tagged 0xE8; bits 0-15 of @264 stay the spread, and every reader masks them
+  (`quotePx`, SetDials; `hiNext_pad`, `loNext_pad`).
+- An untagged @264 reads `hi = lo` (`rangeHi_untagged`), so every v8c / v8e cfg, upgraded in place, starts with `[p0, p0]`, the
+  v8e lock.
+- An extending fill stores `hi` TAGGED. The first v8f build (b68089a7) did not do this, and the kernel proof of `range_extends`
+  failed on it: its `hi` was stored only when the mark rose above it. An untagged `hi` then read as the NEW `lo` after a lower fill,
+  so the range collapsed. Row PMF2 measured the result: 2,832.61 taken against 2,052.01. That build is now mutant Rc8fHiUntag.
+- Cfg size (552 B) and version byte (6) are unchanged.
+
+The range lock (`rangeOk`; 1035 on gated fills and σ raises; 1029 on LpWithdraw src 0 under open records):
+- The lock at `lo` AND at `hi`. Each is v8e's lock at a mark y (`lpHeadP … y`: the requirement at y on the CURRENT W and L*, and the
+  settled equity re-marked to y) plus an exit charge `⌈aL·(qhi − y − ⌊yσ⌋)⁺/1e6⌉ + ⌈aS·(y − ⌊yσ⌋ − qlo)⁺/1e6⌉`, where
+  `qhi = hi + ⌈hiσ⌉` and `qlo = lo − ⌈loσ⌉` (`rangeCharge`).
+- `Q = [qlo, qhi]` is the union of the open records' bands. A long record exiting at q ≤ qhi or a short one at q ≥ qlo costs the
+  LP at y at most what the loss term and the charge reserve.
+- On a gated fill the check runs after the range update, so the fill's own mark is an end.
+
+What holds for the range (models PROVEN in `CapitalV8.Range`, kernel-checked, standard axioms; exact arithmetic scaled ×1e14):
+- Two ends suffice (`range_lock`): the requirement and the charge are convex in the mark and the re-marked equity is affine, so
+  the lock at lo and hi gives the lock at every mark between them (`Conv`, `endpoints`).
+- Covered exits inside Q keep the lock at EVERY mark (`exit_long`, `exit_short`): an exit of u at q adds
+  `u·(max(x + up(x), qhi) − q) ≥ 0` (long) to the slack at x. This uses `L*' ≤ L* − u`, W not rising (`reqX_shift`, from the v8e
+  `exit_long_noninc`).
+- Mark moves (`eqX_px`) and SyncRec (`sync_keeps`) keep it.
+- Over ANY run of LpWithdraws, mark moves, SyncRecs, gated fills / σ raises (each checked at both ends of its range) and covered
+  exits and Drains inside the band of the range current at the exit, the lock holds at the end at every mark of the final range for
+  the final exposure, and the range only grows (`run_inv`).
+- What the LP took is bounded at every such mark x (`walk_bound_range`):
+  `1e14·taken ≤ equity at x at the start + the LP's non-withdrawal flows at x (exit trades, fills) − (requirement + charge) at x`.
+- Rounding (`req_sound`, `charge_sound`, `check_sound`): the runtime's `stressReqN` and `chargeN` are each at least the exact
+  model, so a passing runtime check at an end is the exact lock there.
+  - Premises: σ ≤ 100%; `lo > 0`; `eqAt` rounds against the LP (as `window_rewind`).
+  - The other direction, at an interior mark: the runtime requirement exceeds the exact one by less than
+    `W·(im + fee)/1e10 + (im + fee)/1e4 + L*/1e6 + 3` atoms (each ceiling adds < 1 of its unit). That is about 184 atoms
+    (0.000184 USDC) at W = L* = 180 u. This is code arithmetic, not a kernel lemma.
+- That the handlers call these as described: code reading plus the rows below (TESTED). The UInt64 → Nat refinement of
+  `rangeCharge` (no overflow below 2^64; `satAdd` saturates upward, so overflow can only refuse) is ASSUMED, as for `stressReq`.
+
+What does not hold (disclosed):
+- **The literal I-A2 is not achievable with exits at arbitrary marks.** A covered exit is ungated and lands at the live mark. A long
+  holder's exit at q costs the LP `u·(q − x)` at x, which no withdrawal rule can bound for every q; any design that lets the LP
+  withdraw has this. Example: in the hedged-to-directional path, bob exits far above the range and even PRW1's accepted 483.60
+  would be uncovered.
+  - v8f covers exits inside Q, the band of every open record.
+  - An exit outside Q needs a mark move of more than σ past every opening mark. That is the event `window_path` excludes too.
+- **Drains** (any case; permissionless) are not checked against the range. A Drain moves a receiver leg (a few atoms; the
+  receivers count in aL / aS) into the LP at the live mark, or (case 3) nets it against an opposite LP. That is a covered exit for
+  the model, so inside Q it keeps the lock (`exit_long` / `exit_short`), and outside Q its cost is that of an exit of a few atoms.
+  A first v8f build also checked the range on Drain case 0 / 4. It was dropped for two reasons: no row could separate it (the
+  receiver legs are too small), and it could refuse a Drain an exit route needs once an out-of-band move had broken the range lock.
+- **σ lowering (LOW-2).** A SetDials that lowers σ runs no check (`lock_lowered` covers the lock at the new σ, not the old band).
+  If riskAuth is the LP's own key, the LP can lower σ and then withdraw to the lower band's lock against holders who opened under
+  the higher σ. The holders rely on riskAuth: a trust assumption, not enforced on chain. The cfg shows riskAuth and lpAuth, so an
+  app can warn when they are the same key.
+- **Funding** is charged to the settled equity and moves the equity at every mark of the range by the same amount. The model
+  excludes it (no funding event in `REv`), as v8e's `noFund`.
+- **The outsider pin (MED-1 class; rows PIN).**
+  - Who: anyone. Cost: one atom of opening notional plus the record's rent, plus the margin of any exposure they add later.
+  - Effect: one atom at mark p extends the range to p, and from then on every gated fill and every LpWithdraw must hold the lock
+    at p on the then exposure.
+  - Amplification (PIN1, market S, LP 2,000): eve's atom at 100, then a fall to 40. A sybil opens the largest long that the
+    range lock still admits at 40 (17.22 u; a hedging short gets 0). The LP's withdrawable is then 0.00 against a live headroom of
+    1,613.88, for 207.74 of the sybil's IM: 7.76×. The extra requirement is about (hi/x − 1) × the live requirement plus the
+    charge on the sybil's units. On v8e the same pin held the LP at 0.00 with a hedged 30 u / 30 u book (pre-review MED-1). On v8f
+    the range lock refuses opens past that point instead.
+  - No time decay (PIN2).
+  - Escapes: the lock relaxes as exposure leaves (PIN3: when the sybils close, the LP withdraws to the lock on what remains), and
+    the pinner's own close at any mark clears the range when records reach zero (PIN4). The LP cannot clear another holder's atom
+    on chain.
+  - Honest flow produces the same lock with no attacker: an old record plus new open interest after a large move.
+- **The pending gain (LOW-1, v8e PRKM2).** After a move in the LP's favour, the lock at p0 reads low by the LP's unrealized gain.
+  The LP, or anyone, realizes it permissionlessly: RefreshLeg on the losing holder first, then RefreshLeg on the LP. After that
+  the equity at the range ends counts the gain. The LP does not have to wait for the holders to close.
+
+Rows (TESTED, e2e/v8/rc-ratchet-e2e.ts sha 18950210, market S; each a single path): LATE (HIGH-1), EXIT20 / EXIT40 (HIGH-2),
+MIR (the mirror route), HTD (hedged to directional), SYN (lo binds), RHI (hi word and spread), PIN (MED-1, asserted). All are RED
+on v8e 8697c226 (LATE4, EXIT204-205, EXIT404, MIR4, HTD4, SYN1, RHI1, PIN1) and GREEN on v8f f1b26dba; all 83 v8e rows still
+pass (PMF1 and PDO2 re-expressed, PMF2 re-measured 2,052.01 vs 2,100.01). XGR2 / XGR5 / PKO2 / PRG2 are equal to v8e
+(9,976.84 / 10,088.18 / 9,940.08 / 1,322.40). Numbers and runs: ci/ltv-evidence.txt (v8f block).
 
 **The down-walk (council lean-ltv-r6 A2) on v8e.** On RC 54f02ed6 every landed LpWithdraw src 0 was an anchor. Withdrawals at marks
 100, 84, 70.56, 59.27, 49.79 and 41.82 took 1,369.33 of 2,006 (r6 attacker log; this file's rows PRW / LRW reproduce it), and then
@@ -418,6 +517,9 @@ returns `.ok r`, then r equals (or for the lock is ≥) the Nat model.
 - v8e PROD-031 (beta-accept, "The anchor": the stored mark p0 replaces the v8d budget; same RC version): ELF
   8697c226bf09d8c1457aa6c9c55e3e1dace2e6ea2061d594c8cdbdbbb49d7035 (103,976 B, CERTIFIED), pinned in ci/risk-elf-hashes.txt and
   e2e/risk-elf.sha256 (it replaces f61ecde4). Runs: ci/ltv-evidence.txt (v8e block).
+- v8f range (beta-accept, BRIEF-v8f, "v8f: the anchor RANGE"; same RC version, cfg 552 B, version byte 6): ELF
+  f1b26dba8ff485be0a8c76b728c32c4232d1d80de54aa95a6aaf2f682a83ab2a (107,240 B, CERTIFIED), pinned in ci/risk-elf-hashes.txt and
+  e2e/risk-elf.sha256 (it replaces 8697c226). Runs: ci/ltv-evidence.txt (v8f block).
 - v8g (council r14; lane lean-risk-v8g): text only, ELF dddc00ba unchanged. This file is the SINGLE SOURCE for the risk window and
   the anchor (see "Single source" below); the hbook row now says the runtime does not ensure `hlock` at the lowered E0.
 

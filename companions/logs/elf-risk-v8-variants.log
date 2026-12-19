@@ -1,44 +1,78 @@
-  ELF .so size : 102576 bytes
-  output       : build/risk_8enop0wd.so
-  ELF .so size : 102616 bytes
-  output       : build/risk_8ereqlive.so
-  ELF .so size : 102616 bytes
-  output       : build/risk_8eremarknoloss.so
-  ELF .so size : 102600 bytes
-  output       : build/risk_8eremarknogain.so
-  ELF .so size : 102736 bytes
-  output       : build/risk_8efillmoves.so
+  ELF .so size : 105480 bytes
+  output       : build/risk_8norxgate.so
+  ELF .so size : 105720 bytes
+  output       : build/risk_8nolplock.so
+  ELF .so size : 105776 bytes
+  output       : build/risk_8nolpwlock.so
+  ELF .so size : 105648 bytes
+  output       : build/risk_8norxwdgate.so
+  ELF .so size : 105624 bytes
+  output       : build/risk_8splitanycase.so
+  ELF .so size : 105720 bytes
+  output       : build/risk_8splitunc.so
+  ELF .so size : 105848 bytes
+  output       : build/risk_8draincase5.so
+  ELF .so size : 105816 bytes
+  output       : build/risk_8flags4e.so
+  ELF .so size : 105608 bytes
+  output       : build/risk_8norxswdgate.so
+  ELF .so size : 105224 bytes
+  output       : build/risk_8drainnolock.so
+  ELF .so size : 105752 bytes
+  output       : build/risk_8splitnorxgate.so
+  ELF .so size : 104864 bytes
+  output       : build/risk_8nostress.so
+  ELF .so size : 105768 bytes
+  output       : build/risk_8nostressloss.so
+  ELF .so size : 105736 bytes
+  output       : build/risk_8lossw.so
+  ELF .so size : 105736 bytes
+  output       : build/risk_8noheld.so
+  ELF .so size : 104336 bytes
+  output       : build/risk_8notopup.so
+  ELF .so size : 105784 bytes
+  output       : build/risk_8nodebt.so
   ELF .so size : 102560 bytes
-  output       : build/risk_8enoclear.so
-  ELF .so size : 102608 bytes
-  output       : build/risk_8enofinal.so
-  ELF .so size : 102528 bytes
-  output       : build/risk_8eupgfree.so
-  ELF .so size : 102512 bytes
-  output       : build/risk_8eupgrefuse.so
-  ELF .so size : 102568 bytes
-  output       : build/risk_8enowritable.so
-  ELF .so size : 102576 bytes
-  output       : build/risk_8edialsnop0.so
-  ELF .so size : 102576 bytes
-  output       : build/risk_8drpadnomask.so
-  ELF .so size : 99360 bytes
   output       : build/risk_8dnoclosed.so
-  ELF .so size : 102296 bytes
+  ELF .so size : 105480 bytes
   output       : build/risk_8dkeyonly.so
-  ELF .so size : 102544 bytes
+  ELF .so size : 105744 bytes
   output       : build/risk_8dnokey.so
-  ELF .so size : 102544 bytes
+  ELF .so size : 105744 bytes
   output       : build/risk_8dnoowner.so
-  ELF .so size : 102584 bytes
+  ELF .so size : 105768 bytes
   output       : build/risk_8dnosize.so
-  ELF .so size : 102584 bytes
+  ELF .so size : 105784 bytes
   output       : build/risk_8dnomagic.so
-  ELF .so size : 102592 bytes
+  ELF .so size : 105776 bytes
   output       : build/risk_8dnodex.so
-  ELF .so size : 102592 bytes
+  ELF .so size : 105776 bytes
   output       : build/risk_8dnomid.so
-  ELF .so size : 102536 bytes
+  ELF .so size : 105736 bytes
   output       : build/risk_8dbindnodex.so
-  ELF .so size : 102160 bytes
+  ELF .so size : 105360 bytes
   output       : build/risk_8dnoheld.so
+  ELF .so size : 105576 bytes
+  output       : build/risk_8enop0wd.so
+  ELF .so size : 105816 bytes
+  output       : build/risk_8ereqlive.so
+  ELF .so size : 105816 bytes
+  output       : build/risk_8eremarknoloss.so
+  ELF .so size : 105800 bytes
+  output       : build/risk_8eremarknogain.so
+  ELF .so size : 105160 bytes
+  output       : build/risk_8efillmoves.so
+  ELF .so size : 105760 bytes
+  output       : build/risk_8enoclear.so
+  ELF .so size : 105808 bytes
+  output       : build/risk_8enofinal.so
+  ELF .so size : 105728 bytes
+  output       : build/risk_8eupgfree.so
+  ELF .so size : 105688 bytes
+  output       : build/risk_8eupgrefuse.so
+  ELF .so size : 105768 bytes
+  output       : build/risk_8enowritable.so
+  ELF .so size : 105560 bytes
+  output       : build/risk_8edialsnop0.so
+  ELF .so size : 105776 bytes
+  output       : build/risk_8drpadnomask.so

@@ -50,6 +50,16 @@
 #       Rc8dRPadNoMask  = σ read with the p0 bits                                                 -> [PRW] PRW1, PRW2.*, PRW3
 #  proof-killed (ci/check-risk-mutants.sh): Rc8eMask32 (40-bit p0 cut to 32: anchorP0_pack), Rc8ePackPad (packP0 drops σ: packP0_toNat),
 #       Rc8eKeep (a fill overwrites a stored p0: anchorNext_keeps), Rc8eFlatKeep (records at zero keep p0 in anchorNext: anchorNext_flat)
+#  v8f range (BRIEF-v8f; rows of e2e/v8/rc-ratchet-e2e.ts, docs/risk-spec-2.11.md "The anchor"; SCEN subset in brackets, ci/ltv-evidence.txt v8f block):
+#       Rc8fNoFillRange  = gated fills skip the range lock                                       -> [MIR,LATE,HTD] MIR4
+#       Rc8fNoCharge     = the range lock without the exit charge                                -> [HTD,MIR] HTD4
+#       Rc8fLoOnly       = hi never checked                                                      -> [LATE,PMF] LATE4, PMF2
+#       Rc8fHiOnly       = lo never checked                                                      -> [SYN] SYN1
+#       Rc8fNoSpreadMask = the quote reads the spread with the hi bits                           -> [RHI] RHI1
+#       Rc8fFillNoExtend = fills never extend the range                                          -> [RHI,PMF] RHI1, PMF1, PMF2
+#       Rc8fHiUntag      = hi stored only above the old hi (the v8f-b ELF b68089a7; also proof-killed: range_extends) -> [PMF] PMF1, PMF2
+#  proof-killed v8f: Rc8fNoLower (range_extends), Rc8fHiPadDrop (hiNext_pad), Rc8fUntagZero (rangeHi_untagged); CapitalV8.Range model
+#       mutants are in ci/check-risk-mutants.sh
 # Usage: ./make-variants-risk-v8.sh [names...]   GEN_ONLY=1: write the .lean variants only. ELFs: build/risk_<v>.so (direct lean-svm build,
 # no --certify: test-only), log logs/elf-risk-v8-variants.log
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
@@ -62,7 +72,7 @@ def variant(name, pairs):
         assert s.count(old)>=1, (name, old[:70]); s=s.replace(old,new,1)
     open(f'Companions/Variants/{name}.lean','w').write(s)
 variant('Rc8NoRxGate', [("  SolanaM.require (← rxCovers mData rxLData mid true) RErr.rxIm\n  SolanaM.require (← rxCovers mData rxSData mid false) RErr.rxIm\n","  -- (mutant: no receivers' gate)\n")])
-variant('Rc8NoLpLock', [("  SolanaM.require (hc != 0) RErr.lpLock\n  -- v8e: records open and no p0","  -- (mutant: no LP lock on fills)\n  -- v8e: records open and no p0")])
+variant('Rc8NoLpLock', [("  SolanaM.require (hc != 0) RErr.lpLock\n  -- v8f: an opening part","  -- (mutant: no LP lock on fills)\n  -- v8f: an opening part")])
 variant('Rc8NoLpwLock', [("    SolanaM.require (hc != 0) RErr.oiLock\n","    -- (mutant: no LP lock on LpWithdraw)\n")])
 variant('Rc8NoRxWdGate', [("    SolanaM.require (← rxWdOk mData (AccountView.dataPtr rxL) mid (← loadU64 cData CfgOff.rxHeldL) true) RErr.rxIm\n","    -- (mutant: no RX_L gate on withdraw)\n")])
 variant('Rc8SplitAnyCase', [("  SolanaM.require (exitCase lpOpp q c == 5) RErr.splitFirst\n","  -- (mutant: Split in any case)\n")])
@@ -71,8 +81,8 @@ variant('Rc8DrainCase5', [("  let qty ← if ec == 0 || ec == 3 then pure q","  
 variant('Rc8SplitNoRxGate', [("  SolanaM.require (← rxCovers mData (AccountView.dataPtr rxP) mid hL) RErr.rxIm\n","  -- (mutant: no post-Split receiver check)\n")])
 variant('Rc8NoRxSWdGate', [("    SolanaM.require (← rxWdOk mData (AccountView.dataPtr rxS) mid (← loadU64 cData CfgOff.rxHeldS) false) RErr.rxIm\n","    -- (mutant: no RX_S gate on withdraw)\n")])
 # v8b (lane lean-risk-v8b)
-variant('Rc8NoStress', [("  let req ← stressReqAt mData px (if wL < wS then wS else wL) (if lL < lS then lS else lL) pad\n",
-  "  let reqL ← bookReq mData true wL pad\n  let reqS ← bookReq mData false wS pad\n  let req := if reqL < reqS then reqS else reqL -- (mutant: v8 pad lock)\n")])
+variant('Rc8NoStress', [("  let req0 ← stressReqAt mData px (if wL < wS then wS else wL) (if lL < lS then lS else lL) pad\n",
+  "  let reqL ← bookReq mData true wL pad\n  let reqS ← bookReq mData false wS pad\n  let req0 := if reqL < reqS then reqS else reqL -- (mutant: v8 pad lock)\n")])
 variant('Rc8NoStressLoss', [("  return (if w == 0 then 0 else satAdd imf loss)","  return (if w == 0 then 0 else imf + 0 * loss) -- (mutant: no loss term)")])
 variant('Rc8LossW', [("(if lL < lS then lS else lL) pad","(if wL < wS then wS else wL) pad -- (mutant: v8b-1 loss on W)")])
 variant('Rc8NoHeld', [("  return satAdd req held <= (← freshEquity mData rxData mid)","  return req + 0 * held <= (← freshEquity mData rxData mid) -- (mutant: top-ups withdrawable)")])
@@ -101,19 +111,30 @@ variant('Rc8dNoMid', [("  return (← Market.get_marketId mData) != (← loadU64
 variant('Rc8dBindNoDex', [("  requireKeyEq (AccountView.dataPtr mkt + Market.dexOff) (cData + CfgOff.dex) RErr.bindMismatch\n","  -- (mutant: checkBoundMkt without dex)\n")])
 variant('Rc8dNoHeld', [("  SolanaM.require (held <= (← lpEquity (AccountView.dataPtr pfl))) RErr.rxIm\n","  let _ := held -- (mutant: closed branch ignores rxHeld)\n")])
 # v8e: the LpWithdraw anchor mark p0; rows of e2e/v8/rc-ratchet-e2e.ts (docs/risk-spec-2.11.md "The anchor")
-variant('Rc8eNoP0Wd', [("        SolanaM.require (h0 != 0) RErr.oiLock\n","        let _ := h0 -- (mutant: no lock at p0 on LpWithdraw)\n")])
-variant('Rc8eReqLive', [("  let req ← stressReqAt mData px (if wL < wS","  let req ← stressReqAt mData pm (if wL < wS")])
+variant('Rc8eNoP0Wd', [("        SolanaM.require (← rangeOk cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock\n","        pure () -- (mutant: no range lock on LpWithdraw)\n")])
+variant('Rc8eReqLive', [("  let req0 ← stressReqAt mData px (if wL < wS","  let req0 ← stressReqAt mData pm (if wL < wS")])
 variant('Rc8eRemarkNoLoss', [("    let l ← mulDiv64Ceil m d POS_SCALE\n","    let l ← mulDiv64Ceil 0 d POS_SCALE -- (mutant: a loss of the leg is not re-marked)\n")])
 variant('Rc8eRemarkNoGain', [("    let g ← mulDiv64 (m - 1) d POS_SCALE\n","    let g ← mulDiv64 0 d POS_SCALE -- (mutant: a gain of the leg is not credited)\n")])
-variant('Rc8eFillMoves', [("  -- v8e: records open and no p0 stored (this fill opened them): p0 := this fill's mark; a stored p0 never moves\n  anchorTouch cData (← Market.get_markPrice mData)\n",
-  "  -- (mutant: every gated fill stores its mark)\n  storeU64 cData CfgOff.padBps (anchorNext ((← loadU64 cData CfgOff.rcLong) ||| (← loadU64 cData CfgOff.rcShort)) ((← loadU64 cData CfgOff.padBps) &&& PAD_MASK) (← Market.get_markPrice mData))\n")])
+variant('Rc8eFillMoves', [("  rangeTouch cData mData sim\n",
+  "  -- (mutant: every gated fill re-anchors the range at its mark)\n  storeU64 cData CfgOff.padBps (anchorNext ((← loadU64 cData CfgOff.rcLong) ||| (← loadU64 cData CfgOff.rcShort)) ((← loadU64 cData CfgOff.padBps) &&& PAD_MASK) (← Market.get_markPrice mData))\n  storeU64 cData CfgOff.spreadBps ((← loadU64 cData CfgOff.spreadBps) &&& PAD_MASK)\n")])
 variant('Rc8eNoClear', [("  if (l2 ||| s2) == 0 then\n    storeU64 cData CfgOff.padBps ((← loadU64 cData CfgOff.padBps) &&& PAD_MASK)\n","  -- (mutant: records at zero keep p0)\n")])
 variant('Rc8eNoFinal', [("    if (rcLraw ||| rcSraw) != 0 && st != STATUS_RESOLVED && st != STATUS_TOMBSTONED then\n","    if (rcLraw ||| rcSraw) != 0 && st == st then -- (mutant: no final-status exception)\n")])
 variant('Rc8eUpgFree', [("        storeU64 cData CfgOff.padBps (packP0 (← Market.get_markPrice mData) pw)\n","        storeU64 cData CfgOff.padBps pw -- (mutant: a cfg with no p0 never stores one)\n")])
 variant('Rc8eUpgRefuse', [("        storeU64 cData CfgOff.padBps (packP0 (← Market.get_markPrice mData) pw)\n","        SolanaM.require false RErr.oiLock -- (mutant: a cfg with no p0 refuses)\n")])
 variant('Rc8eNoWritable', [("      SolanaM.require (← AccountView.isWritable rcfg) RErr.oiLock\n","      -- (mutant: no writable check)\n")])
-variant('Rc8eDialsNoP0', [("        SolanaM.require (h0 != 0) RErr.lpLock\n","        let _ := h0 -- (mutant: a σ raise does not check the lock at p0)\n")])
+variant('Rc8eDialsNoP0', [("      SolanaM.require (← rangeOk cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort) rxLe rxSe)\n        RErr.lpLock\n","      -- (mutant: a σ raise does not check the range lock)\n")])
 variant('Rc8dRPadNoMask', [("  let pad := (← loadU64 cData CfgOff.padBps) &&& PAD_MASK\n","  let pad ← loadU64 cData CfgOff.padBps -- (mutant: σ read with the p0 bits)\n")])
+# v8f: the anchor RANGE [lo, hi] (rows of e2e/v8/rc-ratchet-e2e.ts LATE / EXIT / MIR / HTD / SYN / RHI / PIN; docs/risk-spec-2.11.md "The anchor")
+variant('Rc8fNoFillRange', [("  SolanaM.require (← rangeOk cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock\n","  -- (mutant: gated fills skip the range lock)\n")])
+variant('Rc8fNoCharge', [("  let ch ← if p0 == 0 then pure 0 else rangeCharge cData px aL aS pad\n","  let ch : UInt64 := 0 -- (mutant: no exit charge)\n")])
+variant('Rc8fLoOnly', [("  let hh ← lpHeadP cData mData lpData mid lpLong m rcLraw rcSraw rxLe rxSe hi\n","  let hh ← lpHeadP cData mData lpData mid lpLong m rcLraw rcSraw rxLe rxSe lo -- (mutant: hi never checked)\n")])
+variant('Rc8fHiOnly', [("  let hl ← lpHeadP cData mData lpData mid lpLong m rcLraw rcSraw rxLe rxSe lo\n","  let hl ← lpHeadP cData mData lpData mid lpLong m rcLraw rcSraw rxLe rxSe hi -- (mutant: lo never checked)\n")])
+variant('Rc8fNoSpreadMask', [("  let feeBps := ((← loadU64 cData CfgOff.spreadBps) &&& PAD_MASK) + ufFill\n","  let feeBps := (← loadU64 cData CfgOff.spreadBps) + ufFill -- (mutant: spread read with the hi bits)\n")])
+variant('Rc8fFillNoExtend', [("  let ext := extOk (← loadU64 sim 256)\n","  let ext : UInt64 := if (← loadU64 sim 256) == 0 then 0 else 0 -- (mutant: fills never extend)\n")])
+variant('Rc8fHiUntag', [("  else packP0 (if mark > rangeHi wlo whi then mark else rangeHi wlo whi) whi\n","  else if mark > rangeHi wlo whi then packP0 mark whi else whi -- (mutant: the v8f-b ELF b68089a7)\n")])
+variant('Rc8fNoLower', [("  else if mark < anchorP0 wlo then packP0 mark wlo else wlo\n","  else wlo -- (mutant: lo never lowered)\n")])
+variant('Rc8fHiPadDrop', [("  if opn == 0 then whi &&& PAD_MASK\n  else if ext == 0 then whi\n","  if opn == 0 then 0 -- (mutant: the spread is lost at flat)\n  else if ext == 0 then whi\n")])
+variant('Rc8fUntagZero', [("  if anchorP0 wlo == 0 then 0 else if anchorP0 whi == 0 then anchorP0 wlo else anchorP0 whi\n","  if anchorP0 wlo == 0 then 0 else anchorP0 whi -- (mutant: an untagged hi reads 0)\n")])
 # proof-killed (ci/check-risk-mutants.sh)
 variant('Rc8eMask32', [("def P0_MASK : UInt64 := 0xFFFFFFFFFF","def P0_MASK : UInt64 := 0xFFFFFFFF -- (mutant: 32-bit p0)")])
 variant('Rc8ePackPad', [("+ (p0 % 0x10000000000) * 0x10000 + (w &&& PAD_MASK)","+ (p0 % 0x10000000000) * 0x10000 + 0 * (w &&& PAD_MASK) -- (mutant: σ dropped)")])

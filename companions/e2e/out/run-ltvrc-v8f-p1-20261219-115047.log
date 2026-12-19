@@ -1,0 +1,157 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[11:50:47 +0s] [0] clean state
+[11:50:47 +0s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[11:50:47 +0s]     RISK_SO: f1b26dba8ff485be0a8c76b728c32c4232d1d80de54aa95a6aaf2f682a83ab2a 107240 B (/tmp/v8f/elfs/rc-f1b26dba.so)
+[11:50:47 +0s]     LTV_SO: ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 50008 B (/tmp/v8f/elfs/ltv-ad3be625.so)
+[11:50:47 +0s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/tmp/v8f/elfs/feedrelay-a9397645.so)
+[11:50:48 +1s]     file: 189502109b04eeee70a3aab40f4f37c368e3859f0142dd0e30ccab2f73602ed2 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/v8/rc-ratchet-e2e.ts)
+[11:50:48 +1s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/ltv.ts)
+[11:50:48 +1s]     file: 5a84c34b7d0eab76d5a1d0cf597b6736a58197191b46fac9050d1a458d5feb28 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/risk.ts)
+[11:50:48 +1s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/risk-exit.ts)
+[11:50:48 +1s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/risk-plan.ts)
+[11:50:48 +1s]     file: c6e5ca7c6d238fb7fba81e83146d76a1f6985977e81e6f3f1b918aad828d5842 (/Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/client/feedrelay.ts)
+[11:50:48 +1s] [2] local simnet on :19881
+[11:50:49 +2s] [3] Toly deploy runbook
+[11:51:25 +38s]     deploy exit 0 in 36s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/out/ltvrc-v8f-p1/manifest.json
+[11:51:25 +38s] [4] deploy RC, LTV, FeedRelay
+[11:51:27 +40s]     risk program 97M6KAobFccy2RPbV2MSSqeGtPgwTGwK2kFeiW8jn6Aq (f1b26dba8ff485be...)
+[11:51:29 +42s]     ltv program BqVN1FMnf4jU34DTEzR7bDY8wg7EhzVsMBBb3w8DM8j3 (ad3be625f013891b...)
+[11:51:32 +45s]     feedrelay program 6yRKQ3FQqj2QNC872mRXBTzVFXyuEuCyqh9ZizyQU5J8 (a9397645897d08c0...)
+[11:51:32 +45s] [5] v8/rc-ratchet-e2e.ts
+rc-ratchet e2e: RPC http://127.0.0.1:19881 core 8y4Qkf7EETvH62GFpRD4LLJNaSzP1nLBQeML5369mEyv risk 97M6KAobFccy2RPbV2MSSqeGtPgwTGwK2kFeiW8jn6Aq ltv BqVN1FMnf4jU34DTEzR7bDY8wg7EhzVsMBBb3w8DM8j3 relay 6yRKQ3FQqj2QNC872mRXBTzVFXyuEuCyqh9ZizyQU5J8
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 f1b26dba8ff485be0a8c76b728c32c4232d1d80de54aa95a6aaf2f682a83ab2a (107240 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50008 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+ok   PRW1.first-withdrawal-to-the-bound: opens LANDED/LANDED; V 2006.00, p0 100000000 (mark 100000000), model headroom 483.59; withdraw aMax 483599990 (483.59): LANDED, took 483599990; 1 more atom: 1029
+ok   PRW2.0.withdrawal-after-down-move-admits-0: mark 84000000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 1522.40 live req 1278816010 eq 1522400010; p0 100000000: req 1522400010 eq 1522400010
+ok   PRW2.1.withdrawal-after-down-move-admits-0: mark 70560000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 1522.40 live req 1074205450 eq 1522400010; p0 100000000: req 1522400010 eq 1522400010
+ok   PRW2.2.withdrawal-after-down-move-admits-0: mark 59270000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 1522.40 live req 902326490 eq 1522400010; p0 100000000: req 1522400010 eq 1522400010
+ok   PRW2.3.withdrawal-after-down-move-admits-0: mark 49790000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 1522.40 live req 758002970 eq 1522400010; p0 100000000: req 1522400010 eq 1522400010
+ok   PRW2.4.withdrawal-after-down-move-admits-0: mark 41820000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 1522.40 live req 636667690 eq 1522400010; p0 100000000: req 1522400010 eq 1522400010
+ok   PRW2t.later-take-is-zero: taken after the first: 0 + 0 + 0 + 0 + 0 = 0 (0.00); first 483.59; total 483.59 (RC 54f02ed6 + LTV v6: 1,369.33 of 2,006)
+ok   PRW3.holders-full-closes-at-119: mark -> 119000000 in 71 cranks (+19% vs the anchor 100); V 1522.40; alice LANDED (flat), bob LANDED (flat)
+ok   PRW4.lp-full-exit-when-flat: rcLong 0 rcShort 0; LP flat; withdraw all 1520020010 (1520.02): LANDED, took 1520020010
+ok   PRW5.conservation: SPL 61691380000 == V 61691380000 == C+I+R+F+B 61691380000
+info LRW1.first-withdrawal: opens LANDED/LANDED; V 2006.00; WithdrawJunior aMax 0: NOTHING-ADMITTED(1 atom: 1029), took 0 (1 atom: 1029; the LTV passes the RC cfg read-only, so under open records the RC refuses 1029)
+ok   LRW2.0.withdrawal-after-down-move-admits-0: mark 84000000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 2006.00 live req 1278816010 eq 2006000000; p0 100000000: req 1522400010 eq 2006000000
+ok   LRW2.1.withdrawal-after-down-move-admits-0: mark 70560000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 2006.00 live req 1074205450 eq 2006000000; p0 100000000: req 1522400010 eq 2006000000
+ok   LRW2.2.withdrawal-after-down-move-admits-0: mark 59270000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 2006.00 live req 902326490 eq 2006000000; p0 100000000: req 1522400010 eq 2006000000
+ok   LRW2.3.withdrawal-after-down-move-admits-0: mark 49790000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 2006.00 live req 758002970 eq 2006000000; p0 100000000: req 1522400010 eq 2006000000
+ok   LRW2.4.withdrawal-after-down-move-admits-0: mark 41820000: aMax 0 (1 atom: 1029) NOTHING-ADMITTED(1 atom: 1029), took 0; V 2006.00 live req 636667690 eq 2006000000; p0 100000000: req 1522400010 eq 2006000000
+ok   LRW2t.later-take-is-zero: taken after the first: 0 + 0 + 0 + 0 + 0 = 0 (0.00); first 0.00; total 0.00 (RC 54f02ed6 + LTV v6: 1,369.33 of 2,006)
+ok   LRW3.holders-full-closes-at-119: mark -> 119000000 in 71 cranks (+19% vs the anchor 100); V 2006.00; alice LANDED (flat), bob LANDED (flat)
+ok   LRW4.lp-full-exit-when-flat: rcLong 0 rcShort 0; LP flat; withdraw all 2003620000 (2003.62): LANDED, took 2003620000
+ok   LRW5.conservation: SPL 121697760000 == V 121697760000 == C+I+R+F+B 121697760000
+info PRKD1.first-withdrawal: standard; opens LANDED/LANDED; withdraw aMax 483599990 (483.59) at mark 100000000: LANDED, took 483599990 (1 atom more: 1029); p0 100000000
+ok   PRKD2.second-withdrawal-admits-0: mark -> 81000000 in 14: aMax 0 (0.00), 1 atom: 1029, NOTHING-ADMITTED(1 atom: 1029), took 0 (RC 54f02ed6: RKD 289.25, RKM 96.36); live req 1233144010 eq 1522400010; p0 100000000: req 1522400010 eq 1522400010
+ok   PRKD3.holders-full-closes: mark 81000000 -> 119000000 in 37; alice LANDED (flat), bob LANDED (flat); creator took 483.59
+ok   PRKD4.lp-full-exit-when-flat: rcLong 0 rcShort 0; LP flat; withdraw all 1520020010 (1520.02): LANDED, took 1520020010
+ok   PRKD5.conservation: SPL 181704140000 == V 181704140000 == C+I+R+F+B 181704140000
+info LRKD1.first-withdrawal: standard; opens LANDED/LANDED; withdraw aMax 0 (0.00) at mark 100000000: NOTHING-ADMITTED(1 atom: 1029), took 0 (1 atom more: 1029); p0 100000000
+ok   LRKD2.second-withdrawal-admits-0: mark -> 81000000 in 14: aMax 0 (0.00), 1 atom: 1029, NOTHING-ADMITTED(1 atom: 1029), took 0 (RC 54f02ed6: RKD 289.25, RKM 96.36); live req 1233144010 eq 2006000000; p0 100000000: req 1522400010 eq 2006000000
+ok   LRKD3.holders-full-closes: mark 81000000 -> 119000000 in 37; alice LANDED (flat), bob LANDED (flat); creator took 0.00
+ok   LRKD4.lp-full-exit-when-flat: rcLong 0 rcShort 0; LP flat; withdraw all 2003620000 (2003.62): LANDED, took 2003620000
+ok   LRKD5.conservation: SPL 241710520000 == V 241710520000 == C+I+R+F+B 241710520000
+info PRKM1.first-withdrawal: max-leverage; opens LANDED/n/a; withdraw aMax 1359599990 (1359.59) at mark 100000000: LANDED, took 1359599990 (1 atom more: 1029); p0 100000000
+ok   PRKM2.second-withdrawal-admits-0: mark -> 85000000 in 17: aMax 0 (0.00), 1 atom: 1029, NOTHING-ADMITTED(1 atom: 1029), took 0 (RC 54f02ed6: RKD 289.25, RKM 96.36); live req 546040010 eq 642400010; p0 100000000: req 642400010 eq 342400010
+ok   PRKM3.holders-full-closes: mark 85000000 -> 115000000 in 33; alice LANDED (flat), bob n/a (flat); creator took 1359.59
+ok   PRKM4a.records-flat-clear-p0: rcLong 0 rcShort 0; p0 0 (want 0)
+ok   PRKM4b.flat-withdrawal-unbounded-by-the-old-budget: records flat, LP flat: withdraw a tenth 34.24: LANDED, took 34240001
+ok   PRKM6.new-holder-new-p0: carol opens 2 u at 115000000: LANDED; p0 115000000; model headroom 234.51; LP withdraws aMax 234514008 (234.51): LANDED, took 234514008, 1 atom more: 1029; p0 after 115000000
+info PRKM6c.carol-close: LANDED (flat)
+ok   PRKM5.conservation: SPL 332092166001 == V 332092166001 == C+I+R+F+B 332092166001
+info LRKM1.first-withdrawal: max-leverage; opens LANDED/n/a; withdraw aMax 0 (0.00) at mark 100000000: NOTHING-ADMITTED(1 atom: 1029), took 0 (1 atom more: 1029); p0 100000000
+ok   LRKM2.second-withdrawal-admits-0: mark -> 85000000 in 17: aMax 0 (0.00), 1 atom: 1029, NOTHING-ADMITTED(1 atom: 1029), took 0 (RC 54f02ed6: RKD 289.25, RKM 96.36); live req 546040010 eq 2002000000; p0 100000000: req 642400010 eq 1702000000
+ok   LRKM3.holders-full-closes: mark 85000000 -> 115000000 in 33; alice LANDED (flat), bob n/a (flat); creator took 0.00
+ok   LRKM4.lp-full-exit-when-flat: rcLong 0 rcShort 0; LP flat; withdraw all 1702000000 (1702.00): LANDED, took 1702000000
+ok   LRKM5.conservation: SPL 392400166001 == V 392400166001 == C+I+R+F+B 392400166001
+ok   PWT1.first-withdrawal-after-fall-bounded-by-the-headroom-at-p0: p0 100000000 stored at the opens (headroom there 483.59); mark -> 84000000: live headroom (client model) 727.18, at p0 483.59; withdraw aMax 483599990: LANDED, took 483599990, 1 atom more: 1029
+ok   PWT3.holders-full-closes-at-119: alice LANDED (flat), bob LANDED (flat)
+ok   PWT5.conservation: SPL 453926566011 == V 453926566011 == C+I+R+F+B 453926566011
+ok   PDO2.dust-open-does-not-move-p0: first withdrawal 483.59 at 100; mark 84; eve opens 1 atom: 1035; p0 100000000; live headroom (model) 243.58, at p0 0.00; withdraw aMax 0, took 0, 1 atom: 1029
+ok   PDO5.conservation: SPL 516452966021 == V 516452966021 == C+I+R+F+B 516452966021
+ok   PSD1.sigma-raise-held-at-p0: p0 100000000, headroom 2483.59 at σ 2000; SetDials σ 3000 with the lock accounts: LANDED; σ 3000, p0 100000000, headroom 2023.39; mark -> 84000000: withdraw aMax 2023399990 (2023.39): LANDED, took 2023399990, 1 atom more: 1029
+ok   PSD5.conservation: SPL 578439566031 == V 578439566031 == C+I+R+F+B 578439566031
+ok   PSD2.sigma-raise-refused-at-p0: alice 20 u long at 100 (p0 100000000); mark 84: LP withdrew 559.59 to its bound; σ 3000 would need live 1161.38 of 1442.40, at p0 1382.60 of 1122.40; SetDials σ 3000: 1035 (want 1035); σ now 2000
+ok   PSD6.conservation: SPL 609889966041 == V 609889966041 == C+I+R+F+B 609889966041
+ok   PUL1.remark-credits-the-loss-since-p0: bob 20 u short at 100; mark 90000000, LP long 20000000; live headroom 791.83, at p0 879.59 (without the credit 679.59); LP withdraws aMax 791.83: LANDED, took 791.83; 1 atom more: 1029
+ok   PUL2.bob-closes-at-81: bob LANDED (flat)
+ok   PUL5.conservation: SPL 641108126051 == V 641108126051 == C+I+R+F+B 641108126051
+ok   PUP1.first-withdrawal-anchors-at-its-check: word @496 16717368370399283152 -> 2000 (a v8c word: p0 0, σ 2000); withdraw aMax 483599990 (483.59): LANDED, took 483599990; p0 after 100000000
+ok   PUP2.later-withdrawal-admits-0: mark 84: aMax 0, took 0, 1 atom: 1029
+ok   PUP3.holders-full-closes-at-119: alice LANDED, bob LANDED
+ok   PUP4.v8d-word-anchors-once: v8d word (code 1, σ 2000): p0 0; first withdrawal at 100000000: aMax 3.62 LANDED; p0 after 100000000; at 84: aMax 0, 1 atom: 1029
+ok   PUP5.holders-full-closes-at-119: carol LANDED, dave LANDED
+ok   PUP5.conservation: SPL 762630906061 == V 762630906061 == C+I+R+F+B 762630906061
+ok   PRO1.records-open-readonly-cfg-refused: alice open; LP withdraw 1 USDC with the cfg read-only: 1029 (want 1029)
+ok   PRO2.records-open-writable-cfg-lands: the same with the cfg writable: LANDED
+ok   PRO3.flat-readonly-cfg-lands: alice closes: LANDED; LP withdraw 1 USDC, cfg read-only: LANDED
+ok   PRO5.conservation: SPL 794638906061 == V 794638906061 == C+I+R+F+B 794638906061
+ok   PRV0.active-anchor-rule-applies: ACTIVE, rcLong 1: withdraw 1 atom with the cfg read-only: 1029 (want 1029)
+ok   PRV1.resolved-anchor-rule-does-not-apply: status RESOLVED, rcLong 1, cfg read-only: withdraw 1000.00: LANDED, took 1000000000
+info PRV2.tombstoned: status TOMBSTONED (Core a653dcf never writes it), rcLong 1, cfg read-only: withdraw 1 USDC: LANDED
+ok   PRV5.conservation: SPL 795647906061 == V 795647906061 == C+I+R+F+B 795647906061
+info XGR0.honest-state: alice opens 2 u long: LANDED; V 10000.20; p0 100000000; model headroom 9887.95; LP aMax now 9887.95 (1 more: 1029)
+info XGR1.eve-max-open: eve opens 177776336 qty (177.77 u) long: LANDED; p0 100000000; records L 179776336 S 0; model headroom 0.04; refused above: 107
+ok   XGR2.after-eve-closes-lp-withdraws-to-the-current-requirement: eve covered close: LANDED (flat); records L 2000000 S 0; p0 100000000; live headroom (model) 9976.84, model headroom 9976.84; LP aMax 9976.84 (v8d f61ecde4: 0.04; 1 more: 1029); eve cost 124.44
+info XGR3.carol-open-eve-dust: carol opens 1 u: LANDED; eve opens 1 atom: LANDED (long 1)
+ok   XGR5.eve-dust-hold-lp-withdraws-to-the-requirement: alice LANDED, carol LANDED; records L 1 S 0 (eve's atom); V 10089.18; live headroom 10088.18, model headroom 10088.18; LP withdraws aMax 10088.18: LANDED, took 10088.18 (v8d f61ecde4: 0.04), 1 atom more: 1029; after: V 1.00, live req 1.00, req at p0 1.00
+ok   XGR7.eve-dust-close-lands: eve closes dust: LANDED; records L 0 S 0; p0 0
+ok   XGR8.lp-full-exit-when-flat: rcLong 0 rcShort 0; LP flat; withdraw all 1000021 (1.00): LANDED, took 1000021
+ok   XGR9.conservation: SPL 915568717893 == V 915568717893 == C+I+R+F+B 915568717893
+info PKO1.peak: alice 2 u: LANDED; bob 88.88 u: LANDED; carol 88.23 u: LANDED; records L 179121160; p0 100000000; model headroom 0.04; LP aMax at the peak 0.04
+ok   PKO2.after-peak-closes-lp-withdraws-to-the-current-requirement: bob LANDED, carol LANDED close; records L 2000000 (alice); live headroom 9940.08, model headroom 9940.08; LP withdraws aMax 9940.08: LANDED, took 9940.08 (peak aMax 0.04); 1 atom more: 1029
+ok   PKO3.alice-closes-at-119: alice LANDED (flat)
+ok   PKO5.conservation: SPL 1065638634911 == V 1065638634911 == C+I+R+F+B 1065638634911
+info PRG1.withdraw-to-the-bound-at-p0: alice 20 u LANDED, bob 1 u LANDED long at 100000000; p0 100000000; LP withdraws 823.57 (LANDED); V 1178.52
+ok   PRG2.realized-gains-withdrawable: mark 90: alice closes in full LANDED; LP realized 210.00 (V 1178.52 -> 1388.52); bob 1 u still open, p0 100000000; live headroom 1338.01, at p0 1322.40; LP withdraws 1322.40 (LANDED; v8d: 0, budget spent), 1 atom more: 1029
+ok   PRG3.bob-closes-at-119: bob LANDED (flat)
+ok   PRG5.conservation: SPL 1125502654912 == V 1125502654912 == C+I+R+F+B 1125502654912
+ok   PMF1.fills-never-move-p0: fills LANDED,LANDED,LANDED,LANDED,LANDED,LANDED at 100/95/90/85/85/80, alice partial close LANDED; lo after each: 100000000,95000000,90000000,85000000,85000000,80000000,80000000; hi: 100000000,100000000,100000000,100000000,100000000,100000000,100000000
+ok   PMF2.withdrawal-held-to-the-lock-at-p0: mark 80000000, LP short 22000000; live headroom 2832.61 (v8c would take this), at p0 2232.61; LP withdraws aMax 2052.01: LANDED, took 2052.01; 1 atom more: 1029
+ok   PMF3.every-holder-closes-at-119: closes at 119: LANDED,LANDED,LANDED,LANDED,LANDED
+ok   PMF5.conservation: SPL 1277460634925 == V 1277460634925 == C+I+R+F+B 1277460634925
+info LATE1.dust-at-40-then-holders-at-100: sybil 1 atom long at 40: LANDED (mark 40000000 range [40000000, 40000000] V 2000.00 | live req 1.00 eq 2000.00 | at lo req 1.00 eq 2000.00 | at hi req 1.00 eq 2000.00 | W 1 L* 1 aL 1 aS 0 LP short 1); alice long / bob short 20 u at 100: LANDED/1035; mark 100000000 range [40000000, 100000000] V 2001.99 | live req 1122.40 eq 2001.99 | at lo req 1888.96 eq 3201.99 | at hi req 1122.40 eq 2001.99 | W 20000001 L* 20000001 aL 20000001 aS 0 LP short 20000001; first withdrawal 879.59 (LANDED, 1 more 1029); after mark 100000000 range [40000000, 100000000] V 1122.40 | live req 1122.40 eq 1122.40 | at lo req 1888.96 eq 2322.40 | at hi req 1122.40 eq 1122.40 | W 20000001 L* 20000001 aL 20000001 aS 0 LP short 20000001
+ok   LATE4.low-record-does-not-reopen-the-walk: later takes 0.00 + 0.00 + 0.00 + 0.00 + 0.00 = 0.00 (v8c 54f02ed6 and v8e 8697c226: 885.73 more; closes 107/107); mark 119: mark 119000000 range [40000000, 100000000] V 1122.40 | live req 1335.65 eq 742.40 | at lo req 1888.96 eq 2322.40 | at hi req 1122.40 eq 1122.40 | W 20000001 L* 20000001 aL 20000001 aS 0 LP short 20000001; alice LANDED, bob n/a
+ok   LATE9.conservation: SPL 1339591035053 == V 1339591035053 == C+I+R+F+B 1339591035053
+info LATECTL1.dust-at-40-then-holders-at-100: sybil 1 atom long at 40: LANDED (mark 40000000 range [40000000, 40000000] V 2000.00 | live req 1.00 eq 2000.00 | at lo req 1.00 eq 2000.00 | at hi req 1.00 eq 2000.00 | W 1 L* 1 aL 1 aS 0 LP short 1); alice long / bob short 20 u at 100: LANDED/1035; mark 100000000 range [40000000, 100000000] V 2001.99 | live req 1122.40 eq 2001.99 | at lo req 1888.96 eq 3201.99 | at hi req 1122.40 eq 2001.99 | W 20000001 L* 20000001 aL 20000001 aS 0 LP short 20000001; first withdrawal 879.59 (LANDED, 1 more 1029); after mark 100000000 range [40000000, 100000000] V 1122.40 | live req 1122.40 eq 1122.40 | at lo req 1888.96 eq 2322.40 | at hi req 1122.40 eq 1122.40 | W 20000001 L* 20000001 aL 20000001 aS 0 LP short 20000001
+ok   LATECTL4.no-walk-closes-land: later takes none = 0.00 (v8c 54f02ed6 and v8e 8697c226: 885.73 more; closes 107/107); mark 119: mark 119000000 range [40000000, 100000000] V 1122.40 | live req 1335.65 eq 742.40 | at lo req 1888.96 eq 2322.40 | at hi req 1122.40 eq 1122.40 | W 20000001 L* 20000001 aL 20000001 aS 0 LP short 20000001; alice LANDED, bob n/a
+ok   LATECTL9.conservation: SPL 1401721435181 == V 1401721435181 == C+I+R+F+B 1401721435181
+info EXIT203.sybil-sells-then-lp-withdraws: opens LANDED/LANDED; first 483.59 at 100; mark 20000000: sybil short 34.50 u: 1035; largest admitted 0.00 u: none; mark 20000000 range [100000000, 100000000] V 1522.40 | live req 304.48 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 20000000 LP flat; LP withdraws 0.00 (NOTHING-ADMITTED(1 atom: 1029), 1 more 1029); mark 20000000 range [100000000, 100000000] V 1522.40 | live req 304.48 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 20000000 LP flat
+ok   EXIT204.lock-at-the-range-kept-after-the-sybil-exit: sybil covered close NOLEG (flat); mark 20000000 range [100000000, 100000000] V 1522.40 | live req 304.48 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 20000000 LP flat; LP took 0.00 after the first (v8e 8697c226: EXIT20 824.54, EXIT40 133.27, then the lock at p0 broken)
+ok   EXIT205.holders-close-at-119: mark 119: mark 119000000 range [100000000, 100000000] V 1522.40 | live req 1811.65 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 20000000 LP flat; alice LANDED (flat), bob LANDED (flat) (v8e: EXIT20 107/107)
+ok   EXIT209.conservation: SPL 1493247835191 == V 1493247835191 == C+I+R+F+B 1493247835191
+info EXIT403.sybil-sells-then-lp-withdraws: opens LANDED/LANDED; first 483.59 at 100; mark 40000000: sybil short 34.00 u: 1035; largest admitted 0.00 u: none; mark 40000000 range [100000000, 100000000] V 1522.40 | live req 608.96 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 20000000 LP flat; LP withdraws 0.00 (NOTHING-ADMITTED(1 atom: 1029), 1 more 1029); mark 40000000 range [100000000, 100000000] V 1522.40 | live req 608.96 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 20000000 LP flat
+ok   EXIT404.lock-at-the-range-kept-after-the-sybil-exit: sybil covered close NOLEG (flat); mark 40000000 range [100000000, 100000000] V 1522.40 | live req 608.96 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 20000000 LP flat; LP took 0.00 after the first (v8e 8697c226: EXIT20 824.54, EXIT40 133.27, then the lock at p0 broken)
+ok   EXIT405.holders-close-at-119: mark 119: mark 119000000 range [100000000, 100000000] V 1522.40 | live req 1811.65 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 20000000 LP flat; alice LANDED (flat), bob LANDED (flat) (v8e: EXIT20 107/107)
+ok   EXIT409.conservation: SPL 1584774235201 == V 1584774235201 == C+I+R+F+B 1584774235201
+info MIR1.path: alice 20 u long LANDED; first withdrawal at 100 879.59 (mark 100000000 range [100000000, 100000000] V 1122.40 | live req 1122.40 eq 1122.40 | at lo req 1122.40 eq 1122.40 | at hi req 1122.40 eq 1122.40 | W 20000000 L* 20000000 aL 20000000 aS 0 LP short 20000000); mark 60: P2P s1 long / s3 short 20 u LANDED; s1 sells 20 u into the RC (uncovered hand-off) LANDED: mark 60000000 range [100000000, 100000000] V 1924.80 | live req 913.44 eq 1924.80 | at lo req 1522.40 eq 1924.80 | at hi req 1522.40 eq 1924.80 | W 20000000 L* 40000000 aL 20000000 aS 0 LP flat; LP withdraws 402.40 (LANDED): mark 60000000 range [100000000, 100000000] V 1522.40 | live req 913.44 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 0 LP flat; s2 re-opens 20 u long via the RC: 1035
+ok   MIR4.re-open-keeps-the-range-lock: after the re-open (1035): mark 60000000 range [100000000, 100000000] V 1522.40 | live req 913.44 eq 1522.40 | at lo req 1522.40 eq 1522.40 | at hi req 1522.40 eq 1522.40 | W 20000000 L* 40000000 aL 20000000 aS 0 LP flat (v8e 8697c226: the re-open lands, live lock only, and the lock at p0 breaks)
+ok   MIR5.holders-close-at-100: alice LANDED (flat), s2 n/a
+ok   MIR9.conservation: SPL 1705502235211 == V 1705502235211 == C+I+R+F+B 1705502235211
+info HTD1.opens-and-withdrawal: alice/bob at 100 LANDED/LANDED; carol/dave at 60 LANDED/LANDED; mark 60000000 range [60000000, 100000000] V 6009.60 | live req 1826.88 eq 6009.60 | at lo req 3746.88 eq 6009.60 | at hi req 4324.80 eq 6009.60 | W 40000000 L* 80000000 aL 40000000 aS 40000000 LP flat; LP withdraws 1684.79 (LANDED, 1 more 1029); mark 60000000 range [60000000, 100000000] V 4324.80 | live req 1826.88 eq 4324.80 | at lo req 3746.88 eq 4324.80 | at hi req 4324.80 eq 4324.80 | W 40000000 L* 80000000 aL 40000000 aS 40000000 LP flat
+ok   HTD4.lock-at-the-range-kept-after-one-side-exits: bob's covered close at 60 LANDED (flat): the LP turns short 20000000; mark 60000000 range [60000000, 100000000] V 4323.60 | live req 1586.88 eq 4323.60 | at lo req 3506.88 eq 4323.60 | at hi req 3284.80 eq 3523.60 | W 40000000 L* 60000000 aL 40000000 aS 20000000 LP short 20000000 (v8e 8697c226: the lock at p0 = 100 breaks by about 400)
+ok   HTD5.holders-close-at-100: alice/carol/dave at 100: LANDED,LANDED,LANDED
+ok   HTD9.conservation: SPL 1829827435231 == V 1829827435231 == C+I+R+F+B 1829827435231
+ok   SYN1.synced-record-lo-binds: bob short 20 u at 100 LANDED, carol short 1 u at 80 LANDED; bob buys back P2P from zed LANDED; SyncRec(bob) LANDED; mark 100000000 range [80000000, 100000000] V 2602.08 | live req 1178.52 eq 2602.08 | at lo req 942.81 eq 2182.08 | at hi req 1194.52 eq 2602.08 | W 21000000 L* 21000000 aL 0 aS 1000000 LP long 21000000; heads: live 1423.55, at lo 1239.26, at hi 1407.55; LP withdraws 1239.26 (LANDED, 1 more 1029)
+ok   SYN2.carol-closes: carol LANDED
+ok   SYN9.conservation: SPL 1921598171242 == V 1921598171242 == C+I+R+F+B 1921598171242
+ok   RHI1.opening-above-raises-hi-spread-masked: alice 2 u at 100 LANDED; bob 2 u at 105 LANDED: range [100000000, 105000000]; word @264 = 0xe80006422c400014 (spread 20); carol 1 u at 105 LANDED (capital 30000.00 -> 29983.93); mark 105000000 range [100000000, 105000000] V 3990.51 | live req 294.63 eq 3990.51 | at lo req 310.60 eq 4015.51 | at hi req 294.63 eq 3990.51 | W 5000000 L* 5000000 aL 5000000 aS 0 LP short 5000000
+ok   RHI9.conservation: SPL 2015608171242 == V 2015608171242 == C+I+R+F+B 2015608171242
+ok   PIN1.outsider-pin-measured: eve 1 atom long at 100 LANDED (range [100000000, 100000000], LP aMax then 1998.99); mark 40: e1 long 1035; largest 17.22 u: LANDED; e2 short 1035; largest 0.00 u: LANDED; mark 40000000 range [40000000, 100000000] V 2000.68 | live req 386.80 eq 2000.68 | at lo req 1627.29 eq 2000.68 | at hi req 967.28 eq 967.28 | W 17229079 L* 17234800 aL 17229079 aS 5721 LP short 17223358; LP aMax 0.00 (1 more 1029) vs live headroom 1613.88: held back 1613.88; eve side: IM held 207.74, capital spent 106.44; amplification held-back / IM 7.76x
+ok   PIN2.no-decay: 50 slots later: LP aMax 0.00 (was 0.00)
+ok   PIN3.relaxes-as-exposure-leaves: e1/e2 close LANDED/LANDED; eve's atom keeps the range 40000000..100000000; mark 40000000 range [40000000, 100000000] V 2000.68 | live req 1.00 eq 2000.68 | at lo req 1.00 eq 2000.68 | at hi req 1.00 eq 2000.68 | W 1 L* 1 aL 1 aS 0 LP short 1; LP aMax 1999.68 vs live 1999.68
+ok   PIN4.eve-close-clears-the-range: eve LANDED; range [0, 0]
+ok   PIN9.conservation: SPL 2078618171242 == V 2078618171242 == C+I+R+F+B 2078618171242
+ok   Z.conservation-end: SPL 2078618171242 == V 2078618171242 == C+I+R+F+B 2078618171242
+
+RC-RATCHET E2E: 109 ok / 0 failed / 18 info
+[12:10:39 +1192s] LTV-RCV8 E2E (v8f-p1): GREEN in 1192s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/out/ltvrc-v8f-p1; log /Users/khubair/leanmig/lanes/beta-accept/wt-rc-v8f/companions/e2e/out/run-ltvrc-v8f-p1-20261219-115047.log

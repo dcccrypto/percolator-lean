@@ -1,0 +1,53 @@
+BIND rc-src  0910abc42aef72d9adbc9e7fc23f4bfb6110d4aab0a13a64368ad837b9ebf9d1 Companions/RiskController.lean
+BIND link    ff71812d0951abcb908272f7a052c9d6b4aa7a929bd275c3ef0f541191caf54d Companions/RiskControllerV8Link.lean
+BIND variant 35f815a3f0d910c23d2e52deaa76d6c9c7f667fad4519ac4fa058f6e777eb2bc Companions/Variants/Rc8CaseNo5.lean
+BIND variant eb385719ef465e69db0810e2bbc4ebe6a5cb9a57958b6d18b10bdf8aeaf2b20b Companions/Variants/Rc8SplitJ.lean
+BIND variant deaf951875c44511ec179af602673d74a15c3fcde982a9a86c178bc85366e0ac Companions/Variants/Rc8Flags4.lean
+BIND variant 03967d3b84f925f0ce081d8c5ca1df2780c0841406213bb4743f94f1c5e04b6a Companions/Variants/Rc8PadMin.lean
+BIND variant 52f87cc1de83a2fce816564052465fdabcb2a4abd96dbe5e23f20b21f8ef1083 Companions/Variants/Rc8eMask32.lean
+BIND variant 02c7d5790d528f1aae04b2a31e63a9ab6bc914e35d9ceafce954ae5ce30eb99d Companions/Variants/Rc8ePackPad.lean
+BIND variant 47e766513f9aaeef53fbc90bc4dcf5ec2d9052af6f1538d315855574b4ec92ec Companions/Variants/Rc8eKeep.lean
+BIND variant 273564d31d048f723228f5b5a4e64bcc39690e5dea7a953ad43e406b9ef72868 Companions/Variants/Rc8eFlatKeep.lean
+BIND variant 79ff7b3b0be4a741b3d15f736e191fb8c93b339c06e6299f9372b6268674e6c6 Companions/Variants/Rc8fHiUntag.lean
+BIND variant 67e4e230f051e5fbe7c7d5ab3b8d1634df631949d77cffec60ff559280e45c86 Companions/Variants/Rc8fNoLower.lean
+BIND variant ad3f498e372b0b4ead56f058e720aa1ac31f67d4e45faa5e2c3bc5d0ac502a38 Companions/Variants/Rc8fHiPadDrop.lean
+BIND variant 3e3cbf0a3845ab0dd6bed8ddd250e09c59ecf02dff820cce737a26854628971b Companions/Variants/Rc8fUntagZero.lean
+killed      Rc8CaseNo5  [unsolved goals]
+killed      Rc8SplitJ  [omega could not prove the goal:]
+killed      Rc8Flags4  [variant module: theorem flags_admitted fails; all: flags_admitted ]
+killed      Rc8PadMin  [variant module: theorem padOk_bounds fails; all: padOk_bounds ]
+killed      Rc8eMask32  [variant module: theorem anchorP0_pack fails; all: anchorP0_le anchorP0_pack maxPrice_fits ]
+killed      Rc8ePackPad  [variant module: theorem packP0_toNat fails; all: packP0_toNat ]
+killed      Rc8eKeep  [variant module: theorem anchorNext_keeps fails; all: anchorNext_keeps ]
+killed      Rc8eFlatKeep  [variant module: theorem anchorNext_flat fails; all: anchorNext_flat ]
+killed      Rc8fHiUntag  [variant module: theorem range_extends fails; all: range_extends range_fresh ]
+killed      Rc8fNoLower  [variant module: theorem range_extends fails; all: range_extends ]
+killed      Rc8fHiPadDrop  [variant module: theorem hiNext_pad fails; all: hiNext_pad ]
+killed      Rc8fUntagZero  [variant module: theorem rangeHi_untagged fails; all: rangeHi_untagged range_extends ]
+BIND capv8   3600634486e9c55477a48af67a8e11294ee9798d3fb51c1a53b7da723f9495b0 Companions/RiskControllerCapitalV8.lean
+killed      RgBandWide  [CapitalV8 model: target exit_long fails; all: exit_long inv_step ]
+killed      RgBandWideS  [CapitalV8 model: target exit_short fails; all: exit_short inv_step ]
+killed      RgNoChargeL  [CapitalV8 model: target exit_long fails; all: chX_conv exit_long ]
+killed      RgConvMin  [CapitalV8 model: target conv_max fails; all: chX_conv conv_max reqX_conv ]
+killed      RgOneEnd  [CapitalV8 model: target range_lock fails; all: inv_step range_lock ]
+killed      RgWdLoOnly  [CapitalV8 model: target inv_step fails; all: inv_step ]
+killed      RgFillNoCont  [CapitalV8 model: target inv_step fails; all: inv_step ]
+killed      RgNoFlows  [CapitalV8 model: target run_conserve fails; all: run_conserve ]
+killed      RgPxScale  [CapitalV8 model: target inv_step fails; all: inv_step run_conserve ]
+killed      RgSyncGrow  [CapitalV8 model: target inv_step fails; all: inv_step ]
+killed      RgLossW  [CapitalV8 model: target exit_long fails; all: check_sound exit_long exit_short range_lock sync_keeps walk_bound_range ]
+killed      RgChargeFloor  [CapitalV8 model: target charge_sound fails; all: charge_sound ]
+killed      RgLossFloor  [CapitalV8 model: target loss_ge fails; all: loss_ge req_sound ]
+killed      RgNoLoPos  [CapitalV8 model: target check_sound fails; all: check_sound ]
+killed      RgPxEq  [CapitalV8 model: target eqX_px fails; all: eqX_px inv_step ]
+killed      RgSyncWide  [CapitalV8 model: target sync_keeps fails; all: inv_step sync_keeps ]
+killed      RgWalkNoFlow  [CapitalV8 model: target walk_bound_range fails; all: walk_bound_range ]
+killed      RgEndSlack  [CapitalV8 model: target endpoints fails; all: endpoints range_lock ]
+killed      RgShiftNoU  [CapitalV8 model: target reqX_shift fails; all: exit_long exit_short reqX_shift sync_keeps ]
+killed      RgReqSound  [CapitalV8 model: target req_sound fails; all: req_sound ]
+killed      RgUpLe  [CapitalV8 model: target upN_le fails; all: charge_sound upN_le ]
+killed      RgDustCast  [CapitalV8 model: target dustI_cast fails; all: dustI_cast ]
+killed      RgChargeNum  [CapitalV8 model: target charge_numbers fails; all: charge_numbers ]
+killed      RgRunInvNoQ  [CapitalV8 model: target run_inv fails; all: run_inv walk_bound_range ]
+OK RC v8 proof-killed mutants
+EXIT 0

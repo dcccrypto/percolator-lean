@@ -180,7 +180,15 @@ export function eqAt(eq: bigint, m: bigint, long: boolean, pm: bigint, p0: bigin
   if ((p0 > pm) === long) return eq + ((m - 1n) * d) / 1_000_000n;
   const l = cdivN(m * d, 1_000_000n); return l >= eq ? 0n : eq - l;
 }
-export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps: bigint; rxHeldL?: bigint; rxHeldS?: bigint; anchorP0?: bigint }, lp: PflLike, rxL: PflLike, rxS: PflLike, market: PublicKey) {
+/** v8f: Lean `rangeCharge`: the exit charge of the range lock at the endpoint `x` of `[lo, hi]` on the long / short sides `aL`, `aS`
+ *  (effective units): `⌈aL·(qhi − x − ⌊x·σ/1e4⌋)⁺/1e6⌉ + ⌈aS·(x − ⌊x·σ/1e4⌋ − qlo)⁺/1e6⌉` with `qhi = hi + ⌈hi·σ/1e4⌉`, `qlo = lo − ⌈lo·σ/1e4⌉`;
+ *  0 with no range (`lo = 0`). */
+export function rangeCharge(lo: bigint, hi: bigint, x: bigint, aL: bigint, aS: bigint, sigma: bigint) {
+  if (lo === 0n) return 0n;
+  const upF = (x * sigma) / 10_000n, qhi = hi + cdivN(hi * sigma, 10_000n), qlo = lo - cdivN(lo * sigma, 10_000n), xh = x + upF, xl = x - upF;
+  return cdivN(aL * (qhi > xh ? qhi - xh : 0n), 1_000_000n) + cdivN(aS * (xl > qlo ? xl - qlo : 0n), 1_000_000n);
+}
+export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps: bigint; rxHeldL?: bigint; rxHeldS?: bigint; anchorP0?: bigint; anchorHi?: bigint }, lp: PflLike, rxL: PflLike, rxS: PflLike, market: PublicKey) {
   const s = effLeg(m, lp, market), a = effLeg(m, rxL, market), b = effLeg(m, rxS, market);
   const rxLe = (a.long ? a.eff : 0n) + (b.long ? b.eff : 0n), rxSe = (a.long ? 0n : a.eff) + (b.long ? 0n : b.eff);
   const aL = effCeil(c.rcLong, m.oiLong, m.rawBasisLong) + rxLe, aS = effCeil(c.rcShort, m.oiShort, m.rawBasisShort) + rxSe;
@@ -188,13 +196,17 @@ export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps
   // v8b: IM + fee on W = max(wL, wS), loss on L* = max(wL + aL, wS + aS) (Lean `lpCovers` → `stressReq`; ROOTCAUSE.md)
   const f = freshState(m, lp, market); const W = wL > wS ? wL : wS; const lL = wL + aL, lS = wS + aS, L = lL > lS ? lL : lS;
   const reqL = stressReq(m, W, c.padBps, L), reqS = reqL;
-  // v8e: the same lock at the anchor mark p0 (Lean `lpHeadP … p0`): requirement at p0 on the current W and L*, equity re-marked to p0
-  const p0 = c.anchorP0 ?? 0n, req0 = p0 ? stressReq({ ...m, markPrice: p0 }, W, c.padBps, L) : reqL, eq0 = p0 ? eqAt(f.eq, s.eff, s.long, m.markPrice, p0) : f.eq;
-  const hLive = f.eq >= reqL ? f.eq - reqL : -1n, h0 = eq0 >= req0 ? eq0 - req0 : -1n;
+  // v8e: the same lock at the anchor mark p0 (Lean `lpHeadP … p0`): requirement at p0 on the current W and L*, equity re-marked to p0.
+  // v8f: the range [lo = p0, hi] (Lean `rangeOk`): that lock plus the exit charge (`rangeCharge`) at BOTH ends; hi = lo when untagged.
+  const p0 = c.anchorP0 ?? 0n, hi = p0 ? (c.anchorHi ? c.anchorHi : p0) : 0n;
+  const at = (x: bigint) => ({ req: stressReq({ ...m, markPrice: x }, W, c.padBps, L) + rangeCharge(p0, hi, x, aL, aS, c.padBps), eq: eqAt(f.eq, s.eff, s.long, m.markPrice, x) });
+  const A = p0 ? at(p0) : { req: reqL, eq: f.eq }, B = p0 ? at(hi) : A;
+  const req0 = A.req, eq0 = A.eq, reqHi = B.req, eqHi = B.eq;
+  const hLive = f.eq >= reqL ? f.eq - reqL : -1n, hLo = eq0 >= req0 ? eq0 - req0 : -1n, hHi = eqHi >= reqHi ? eqHi - reqHi : -1n, h0 = hLo < hHi ? hLo : hHi;
   const rx = (f2: PflLike, long: boolean, held: bigint) => { const e = effLeg(m, f2, market); const req = bookReq(m, long, e.eff + RX_ATOMS, 0n); const eq = freshEq(m, f2, market);
     return { eq, req, ok: req <= eq, held, wdMax: eq > req + held ? eq - req - held : 0n }; };
   return { lp: { long: s.long, eff: s.eff, wL, wS, W, L, eq: f.eq, debt: f.debt, reqL, reqS, req0L: bookReq(m, true, wL, 0n), req0S: bookReq(m, false, wS, 0n), ok: reqL <= f.eq && reqS <= f.eq, free: lp.capital,
-      p0, req0, eq0, ok0: req0 <= eq0, head: hLive < h0 ? hLive : h0 },
+      p0, hi, req0, eq0, reqHi, eqHi, aL, aS, ok0: req0 <= eq0 && reqHi <= eqHi, head: hLive < h0 ? hLive : h0 },
     rxL: rx(rxL, true, c.rxHeldL ?? 0n), rxS: rx(rxS, false, c.rxHeldS ?? 0n) };
 }
 
@@ -266,6 +278,9 @@ export interface RiskCfg {
    *  records are open on a market that is not RESOLVED / TOMBSTONED, LpWithdraw from the LP must leave the lock holding at p0 as well as
    *  live (RiskController.lean `lpHeadP`; `lpModel(...).lp.head`). */
   anchorP0: bigint;
+  /** v8f: the high end of the anchor range, bits 16-55 of the word @264 when bits 56-63 are 0xE8 (spread = bits 0-15); untagged: = anchorP0;
+   *  0 = no range (anchorP0 0). The range lock holds at both ends (RiskController.lean `rangeOk`; `lpModel(...).lp.head`). */
+  anchorHi: bigint;
 }
 export function parseRiskCfg(b: Buffer): RiskCfg {
   // v8b cfg (552 B, version 6); a v8 cfg (536 B, version 5) has no held top-ups (rxHeld 0)
@@ -275,11 +290,12 @@ export function parseRiskCfg(b: Buffer): RiskCfg {
   return {
     bump: b.readUInt8(4), venueMode: b.readUInt8(5), attMaxTier: b.readUInt8(6), version: b.readUInt8(7),
     percolator: pk(8), dex: pk(40), market: pk(72), lpPortfolio: pk(104), riskAuth: pk(136), lpAuth: pk(168), riskKey: pk(200),
-    marketId: q(232), lambdaBps: q(240), kinkBps: q(248), utilMaxBps: q(256), spreadBps: q(264), lLaunch: q(272), lTier: q(280),
+    marketId: q(232), lambdaBps: q(240), kinkBps: q(248), utilMaxBps: q(256), spreadBps: q(264) & 0xffffn, lLaunch: q(272), lTier: q(280),
     thr: [q(288), q(296), q(304)], lev: [q(312), q(320), q(328)], epochSlots: q(336), minAgeSlots: q(344), t0Slot: q(352),
     ceilX100: q(360), ceilSlot: q(368), badDebtSeen: q(376), badDebtSlot: q(384), repLCap: q(392), repNMult: q(400), repDepth: q(408),
     repSlot: q(416), reportTtl: q(424), nFloorAtoms: q(432), rcLong: q(440), rcShort: q(448), lastTarget: q(456),
-    rxLong: pk(464), padBps: q(496) & 0xffffn, anchorP0: q(496) >> 56n === 0xe8n ? (q(496) >> 16n) & 0xff_ffff_ffffn : 0n, rxShort: pk(504), rxHeldL: v6 ? q(536) : 0n, rxHeldS: v6 ? q(544) : 0n,
+    rxLong: pk(464), padBps: q(496) & 0xffffn, anchorP0: q(496) >> 56n === 0xe8n ? (q(496) >> 16n) & 0xff_ffff_ffffn : 0n,
+    anchorHi: q(496) >> 56n !== 0xe8n ? 0n : q(264) >> 56n === 0xe8n ? (q(264) >> 16n) & 0xff_ffff_ffffn : (q(496) >> 16n) & 0xff_ffff_ffffn, rxShort: pk(504), rxHeldL: v6 ? q(536) : 0n, rxHeldS: v6 ? q(544) : 0n,
   };
 }
 

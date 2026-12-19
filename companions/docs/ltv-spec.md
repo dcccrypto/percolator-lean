@@ -92,7 +92,7 @@ The LTV reads the RC cfg header and, since v7, three more fields: the version by
 
 ## 4. Tests of the joint configuration (LTV + RC v8c 54f02ed6 + FeedRelay a9397645, Core a653dcf; lane ltv-rcv8)
 v7 (LTV 417a8ef0) results first; the v6 results (LTV ad3be625) after them are the fail-before and the numbers the lock was designed from. Run logs for v7: `e2e/out/run-ltvrc-*` named in `ci/ltv-evidence.txt`.
-LOW-1 (LTV 202cdb29 + RC v8d 02e3b533): the main, edge and close suites were re-run on the new pair; counts, logs, RED runs and mutants: `ci/ltv-evidence.txt` (v8d block). RC v8d with the anchor budget (PROD-030, RC f61ecde4, the same LTV 202cdb29): the three suites were re-run; `ci/ltv-evidence.txt` (v8d PROD-030 block). RC v8e with the anchor mark p0 (RC 8697c226, the same LTV 202cdb29): the three suites were re-run; `ci/ltv-evidence.txt` (v8e block).
+LOW-1 (LTV 202cdb29 + RC v8d 02e3b533): the main, edge and close suites were re-run on the new pair; counts, logs, RED runs and mutants: `ci/ltv-evidence.txt` (v8d block). RC v8d with the anchor budget (PROD-030, RC f61ecde4, the same LTV 202cdb29): the three suites were re-run; `ci/ltv-evidence.txt` (v8d PROD-030 block). RC v8e with the anchor mark p0 (RC 8697c226, the same LTV 202cdb29): the three suites were re-run; `ci/ltv-evidence.txt` (v8e block). RC v8f with the anchor range (RC f1b26dba, the same LTV 202cdb29): the three suites were re-run; `ci/ltv-evidence.txt` (v8f block).
 
 **v7 (417a8ef0), `e2e/v8/ltv-rcv8-e2e.ts`:**
 | claim | result (TESTED) | rows |

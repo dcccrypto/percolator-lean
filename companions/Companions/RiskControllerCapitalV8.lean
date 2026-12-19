@@ -972,4 +972,525 @@ theorem xgr_numbers :
 
 end Anchor
 
+/-! ## v8f: the anchor RANGE (BRIEF-v8f, PREREVIEW-v8e HIGH-1 / HIGH-2 / mirror route / hedged-to-directional)
+
+The runtime (`RiskController.rangeTouch`, `rangeOk`) keeps `[lo, hi]` = the lowest and highest marks of the gated fills with an
+opening part since records were last flat (`range_extends`), and asks the lock PLUS an exit charge at both ends. This section proves,
+in an exact model scaled ×1e14 (`reqX`, `chX`, `eqX`): the two ends suffice (`range_lock`: requirement and charge convex in the mark,
+equity affine); covered exits inside the band `Q = [lo(1 − σ), hi(1 + σ)]` (`exit_long`, `exit_short`), mark moves (`eqX_px`) and
+SyncRec (`sync_keeps`) keep the lock at every mark; over a run of all of these plus gated withdrawals / fills the lock holds at every
+mark of the final range (`run_inv`), and what the LP takes is bounded at every such mark (`walk_bound_range`). The runtime's rounding
+is on the safe side (`req_sound`, `charge_sound`, `check_sound`). Out of scope (stated in docs/risk-spec-2.11.md "What holds"):
+funding, exits outside `Q`, a σ lowering by riskAuth, Drain case 3. -/
+
+namespace Range
+
+/-- Scaled convexity of `f` on `[lo, hi]`: `(hi − lo)·f(x) ≤ (hi − x)·f(lo) + (x − lo)·f(hi)`. -/
+def Conv (f : Int → Int) (lo hi : Int) : Prop :=
+  ∀ x, lo ≤ x → x ≤ hi → (hi - lo) * f x ≤ (hi - x) * f lo + (x - lo) * f hi
+
+theorem conv_affine (a b lo hi : Int) : Conv (fun x => a * x + b) lo hi := by
+  intro x _ _
+  simp only
+  have : (hi - lo) * (a * x + b) = (hi - x) * (a * lo + b) + (x - lo) * (a * hi + b) := by grind
+  omega
+
+theorem conv_add {f g : Int → Int} {lo hi : Int} (hf : Conv f lo hi) (hg : Conv g lo hi) :
+    Conv (fun x => f x + g x) lo hi := by
+  intro x h1 h2
+  have a := hf x h1 h2; have b := hg x h1 h2
+  simp only [Int.mul_add]; omega
+
+theorem conv_smul {f : Int → Int} {lo hi : Int} (c : Int) (hc : 0 ≤ c) (hf : Conv f lo hi) :
+    Conv (fun x => c * f x) lo hi := by
+  intro x h1 h2
+  simp only
+  have a := Int.mul_le_mul_of_nonneg_left (hf x h1 h2) hc
+  have e1 : c * ((hi - lo) * f x) = (hi - lo) * (c * f x) := by grind
+  have e2 : c * ((hi - x) * f lo + (x - lo) * f hi) = (hi - x) * (c * f lo) + (x - lo) * (c * f hi) := by grind
+  omega
+
+theorem conv_max {f g : Int → Int} {lo hi : Int} (hf : Conv f lo hi) (hg : Conv g lo hi) :
+    Conv (fun x => max (f x) (g x)) lo hi := by
+  intro x h1 h2
+  have a := hf x h1 h2; have b := hg x h1 h2
+  have c1 := Int.mul_le_mul_of_nonneg_left (Int.le_max_left (f lo) (g lo)) (show 0 ≤ hi - x by omega)
+  have c2 := Int.mul_le_mul_of_nonneg_left (Int.le_max_right (f lo) (g lo)) (show 0 ≤ hi - x by omega)
+  have c3 := Int.mul_le_mul_of_nonneg_left (Int.le_max_left (f hi) (g hi)) (show 0 ≤ x - lo by omega)
+  have c4 := Int.mul_le_mul_of_nonneg_left (Int.le_max_right (f hi) (g hi)) (show 0 ≤ x - lo by omega)
+  simp only
+  rcases Int.le_total (g x) (f x) with h | h
+  · rw [Int.max_eq_left h]; omega
+  · rw [Int.max_eq_right h]; omega
+
+/-- **Endpoints suffice.** A convex requirement below an affine equity at both ends of `[lo, hi]` is below it on the whole range. -/
+theorem endpoints {r : Int → Int} {lo hi : Int} (a b : Int) (hr : Conv r lo hi) (hlo : r lo ≤ a * lo + b) (hhi : r hi ≤ a * hi + b) :
+    ∀ x, lo ≤ x → x ≤ hi → r x ≤ a * x + b := by
+  intro x h1 h2
+  by_cases he : lo = hi
+  · subst he; have : x = lo := by omega
+    subst this; exact hlo
+  have c := hr x h1 h2
+  have d1 := Int.mul_le_mul_of_nonneg_left hlo (show 0 ≤ hi - x by omega)
+  have d2 := Int.mul_le_mul_of_nonneg_left hhi (show 0 ≤ x - lo by omega)
+  have e : (hi - x) * (a * lo + b) + (x - lo) * (a * hi + b) = (hi - lo) * (a * x + b) := by grind
+  have : (hi - lo) * r x ≤ (hi - lo) * (a * x + b) := by omega
+  exact Int.le_of_mul_le_mul_left this (by omega)
+
+
+theorem conv_congr {f g : Int → Int} {lo hi : Int} (h : ∀ x, f x = g x) (hg : Conv g lo hi) : Conv f lo hi := by
+  intro x h1 h2; rw [h x, h lo, h hi]; exact hg x h1 h2
+
+/-! ### The exact model (scale 1e14 per atom; σ, im, fee in bps; sizes in 1e6 units; prices in atoms) -/
+
+/-- Worst-case dust margin (`dustMaxN`). -/
+def dustI (W : Int) : Int := if W ≤ 0 then 0 else (W - 1) / 2000000 + 1
+
+/-- The exact requirement at mark `x` (×1e14): IM (worst-case dust, minMm floor) + buyer fee at `x(1 + σ)` on `W`, plus the loss
+    `L*·x·σ` over the band. `stressReqN` rounds each piece up (`req_sound`). -/
+def reqX (σ im fee mm W L x : Int) : Int :=
+  if W ≤ 0 then 0 else max (W * im * (10000 + σ) * x + 100000000000000 * dustI W) (100000000000000 * mm) +
+    W * fee * (10000 + σ) * x + L * σ * 10000 * x
+
+/-- The exact exit charge at `x` (×1e14): a long record can exit up to `hi(1 + σ)`, a short one down to `lo(1 − σ)`; the charge is
+    what that costs the LP beyond the stressed move from `x` (`rangeCharge` rounds it up, `charge_sound`). -/
+def chX (σ lo hi aL aS x : Int) : Int :=
+  aL * 10000 * max 0 ((hi - x) * (10000 + σ)) + aS * 10000 * max 0 ((x - lo) * (10000 - σ))
+
+/-- The LP's equity re-marked to `x` (×1e14): settled `E` at mark `p` plus the leg `s` moved to `x` (`eqAt`, exact). -/
+def eqX (E s p x : Int) : Int := E + s * (x - p) * 100000000
+
+/-- The lock at `x` for exposure (`s`, `aL`, `aS`) and range `[lo, hi]`. -/
+def lockX (σ im fee mm lo hi E s p aL aS x : Int) : Prop :=
+  reqX σ im fee mm (Anchor.wI s aL aS) (Anchor.lstarI s aL aS) x + chX σ lo hi aL aS x ≤ eqX E s p x
+
+instance (σ im fee mm lo hi E s p aL aS x : Int) : Decidable (lockX σ im fee mm lo hi E s p aL aS x) :=
+  inferInstanceAs (Decidable (_ ≤ _))
+
+theorem reqX_conv (σ im fee mm W L lo hi : Int) : Conv (reqX σ im fee mm W L) lo hi := by
+  by_cases hW : W ≤ 0
+  · exact conv_congr (fun x => by simp [reqX, hW]) (conv_affine 0 0 lo hi)
+  · refine conv_congr (g := fun x => max ((W * im * (10000 + σ)) * x + 100000000000000 * dustI W) (0 * x + 100000000000000 * mm) +
+        ((W * fee * (10000 + σ) + L * σ * 10000) * x + 0)) (fun x => ?_) (conv_add (conv_max (conv_affine _ _ _ _) (conv_affine _ _ _ _)) (conv_affine _ _ _ _))
+    simp only [reqX, hW, ite_false]
+    have : W * fee * (10000 + σ) * x + L * σ * 10000 * x = (W * fee * (10000 + σ) + L * σ * 10000) * x + 0 := by grind
+    rw [Int.zero_mul, Int.zero_add]; omega
+
+theorem chX_conv (σ lo hi aL aS a b : Int) (haL : 0 ≤ aL) (haS : 0 ≤ aS) : Conv (chX σ lo hi aL aS) a b := by
+  refine conv_congr (g := fun x => aL * 10000 * max (0 * x + 0) ((-(10000 + σ)) * x + hi * (10000 + σ)) +
+      aS * 10000 * max (0 * x + 0) ((10000 - σ) * x + (-(lo * (10000 - σ))))) (fun x => ?_)
+    (conv_add (conv_smul _ (by omega) (conv_max (conv_affine _ _ _ _) (conv_affine _ _ _ _)))
+      (conv_smul _ (by omega) (conv_max (conv_affine _ _ _ _) (conv_affine _ _ _ _))))
+  simp only [chX, Int.zero_mul, Int.zero_add]
+  have e1 : (hi - x) * (10000 + σ) = (-(10000 + σ)) * x + hi * (10000 + σ) := by grind
+  have e2 : (x - lo) * (10000 - σ) = (10000 - σ) * x + (-(lo * (10000 - σ))) := by grind
+  rw [e1, e2]
+
+/-- **The range lock: the two ends suffice.** If the lock holds at `lo` and at `hi`, it holds at every mark in `[lo, hi]` (the
+    requirement and the charge are convex in the mark, the re-marked equity is affine). -/
+theorem range_lock (σ im fee mm lo hi E s p aL aS : Int) (haL : 0 ≤ aL) (haS : 0 ≤ aS)
+    (hlo : lockX σ im fee mm lo hi E s p aL aS lo) (hhi : lockX σ im fee mm lo hi E s p aL aS hi) :
+    ∀ x, lo ≤ x → x ≤ hi → lockX σ im fee mm lo hi E s p aL aS x := by
+  have hc := conv_add (reqX_conv σ im fee mm (Anchor.wI s aL aS) (Anchor.lstarI s aL aS) lo hi) (chX_conv σ lo hi aL aS lo hi haL haS)
+  have he : ∀ y, eqX E s p y = (s * 100000000) * y + (E - s * p * 100000000) := fun y => by unfold eqX; grind
+  intro x h1 h2
+  unfold lockX at hlo hhi ⊢
+  rw [he] at hlo hhi ⊢
+  exact endpoints (r := fun y => reqX σ im fee mm (Anchor.wI s aL aS) (Anchor.lstarI s aL aS) y + chX σ lo hi aL aS y) _ _ hc hlo hhi x h1 h2
+
+/-! ### What the unchecked operations do to the lock at a fixed mark `x` -/
+
+theorem dustI_mono {W W' : Int} (h : W' ≤ W) : dustI W' ≤ dustI W := by
+  unfold dustI; split <;> split <;> omega
+
+/-- The requirement at `x` falls by at least `u·x·σ` when W does not rise and L* falls by `u`. -/
+theorem reqX_shift (σ im fee mm W W' L L' u x : Int) (hσ : 0 ≤ σ) (him : 0 ≤ im) (hfee : 0 ≤ fee) (hmm : 0 ≤ mm) (hx : 0 ≤ x)
+    (hu : 0 ≤ u) (hWW : W' ≤ W) (hL' : 0 ≤ L') (hLL : L' + u ≤ L) (hz : W ≤ 0 → u = 0) :
+    reqX σ im fee mm W' L' x + u * σ * 10000 * x ≤ reqX σ im fee mm W L x := by
+  have hP : 0 ≤ (10000 + σ) * x := Int.mul_nonneg (by omega) hx
+  have hQ : 0 ≤ σ * 10000 * x := Int.mul_nonneg (Int.mul_nonneg hσ (by omega)) hx
+  have e1 : ∀ V k : Int, V * k * (10000 + σ) * x = V * (k * ((10000 + σ) * x)) := fun V k => by grind
+  have e2 : ∀ V : Int, V * σ * 10000 * x = V * (σ * 10000 * x) := fun V => by grind
+  have m1 := Int.mul_le_mul_of_nonneg_right hWW (Int.mul_nonneg him hP)
+  have m2 := Int.mul_le_mul_of_nonneg_right hWW (Int.mul_nonneg hfee hP)
+  have m3 := Int.mul_le_mul_of_nonneg_right hLL hQ
+  have m4 : 0 ≤ L' * (σ * 10000 * x) := Int.mul_nonneg hL' hQ
+  have hd := dustI_mono hWW
+  unfold reqX
+  rw [e1 W' im, e1 W im, e1 W' fee, e1 W fee, e2 L', e2 L, e2 u]
+  generalize (10000 + σ) * x = P at *
+  generalize σ * 10000 * x = Q at *
+  have m3' : L' * Q + u * Q ≤ L * Q := by rw [← Int.add_mul]; exact m3
+  by_cases h : W ≤ 0
+  · have := hz h; subst this
+    simp only [show W' ≤ 0 by omega, h, ite_true, Int.zero_mul, Int.add_zero]; exact Int.le_refl _
+  · simp only [h, ite_false]
+    by_cases h' : W' ≤ 0
+    · simp only [h', ite_true]
+      have n1 : 0 ≤ W * (fee * P) := Int.mul_nonneg (by omega) (Int.mul_nonneg hfee hP)
+      have : 0 ≤ dustI W := by unfold dustI; split <;> omega
+      omega
+    · simp only [h', ite_false]; omega
+
+/-- **A long holder's exit inside the band keeps the lock at every mark.** The LP buys `u` back at `q` (mark `p`):
+    `s + u`, records `aL − u`, settled equity `E + u·(p − q)`. If `q ≤ hi(1 + σ)` the lock at any `x ≥ 0` survives: the trade
+    costs at most what the charge and the released loss had reserved. -/
+theorem exit_long (σ im fee mm lo hi E s p aL aS u q x : Int) (hσ : 0 ≤ σ) (him : 0 ≤ im) (hfee : 0 ≤ fee) (hmm : 0 ≤ mm)
+    (hx : 0 ≤ x) (hu : 0 ≤ u) (huL : u ≤ aL) (haS : 0 ≤ aS) (hq : q * 10000 ≤ hi * (10000 + σ))
+    (h : lockX σ im fee mm lo hi E s p aL aS x) :
+    lockX σ im fee mm lo hi (E + u * (p - q) * 100000000) (s + u) p (aL - u) aS x := by
+  have ⟨hw, _⟩ := Anchor.exit_long_noninc s aL aS u hu huL haS
+  have hl : Anchor.lstarI (s + u) (aL - u) aS + u ≤ Anchor.lstarI s aL aS := by
+    unfold Anchor.lstarI Anchor.wLI Anchor.wSI; omega
+  have hl0 : 0 ≤ Anchor.lstarI (s + u) (aL - u) aS := by unfold Anchor.lstarI Anchor.wLI Anchor.wSI; omega
+  have hz : Anchor.wI s aL aS ≤ 0 → u = 0 := by unfold Anchor.wI Anchor.wLI Anchor.wSI; omega
+  have hr := reqX_shift σ im fee mm _ _ _ _ u x hσ him hfee hmm hx hu hw hl0 hl hz
+  unfold lockX at h ⊢
+  have hm : (hi - x) * (10000 + σ) ≤ max 0 ((hi - x) * (10000 + σ)) := Int.le_max_right _ _
+  have ex : (hi - x) * (10000 + σ) = hi * (10000 + σ) - x * 10000 - σ * x := by grind
+  have hin : 0 ≤ (x - q) * 10000 + σ * x + max 0 ((hi - x) * (10000 + σ)) := by omega
+  have key := Int.mul_nonneg hu hin
+  have e3 : u * ((x - q) * 10000 + σ * x + max 0 ((hi - x) * (10000 + σ))) * 10000 =
+      u * σ * 10000 * x + u * 10000 * max 0 ((hi - x) * (10000 + σ)) + u * (x - q) * 100000000 := by grind
+  have e4 : chX σ lo hi (aL - u) aS x + u * 10000 * max 0 ((hi - x) * (10000 + σ)) = chX σ lo hi aL aS x := by unfold chX; grind
+  have e5 : eqX (E + u * (p - q) * 100000000) (s + u) p x = eqX E s p x + u * (x - q) * 100000000 := by unfold eqX; grind
+  rw [e5]
+  have : 0 ≤ u * ((x - q) * 10000 + σ * x + max 0 ((hi - x) * (10000 + σ))) * 10000 := Int.mul_nonneg key (by omega)
+  omega
+
+/-- **... and a short holder's** (the LP sells `v` at `q`: `s − v`, `aS − v`, `E + v·(q − p)`; band `q ≥ lo(1 − σ)`). -/
+theorem exit_short (σ im fee mm lo hi E s p aL aS v q x : Int) (hσ : 0 ≤ σ) (him : 0 ≤ im) (hfee : 0 ≤ fee) (hmm : 0 ≤ mm)
+    (hx : 0 ≤ x) (hv : 0 ≤ v) (hvS : v ≤ aS) (haL : 0 ≤ aL) (hq : lo * (10000 - σ) ≤ q * 10000)
+    (h : lockX σ im fee mm lo hi E s p aL aS x) :
+    lockX σ im fee mm lo hi (E + v * (q - p) * 100000000) (s - v) p aL (aS - v) x := by
+  have ⟨hw, _⟩ := Anchor.exit_short_noninc s aL aS v hv hvS haL
+  have hl : Anchor.lstarI (s - v) aL (aS - v) + v ≤ Anchor.lstarI s aL aS := by
+    unfold Anchor.lstarI Anchor.wLI Anchor.wSI; omega
+  have hl0 : 0 ≤ Anchor.lstarI (s - v) aL (aS - v) := by unfold Anchor.lstarI Anchor.wLI Anchor.wSI; omega
+  have hz : Anchor.wI s aL aS ≤ 0 → v = 0 := by unfold Anchor.wI Anchor.wLI Anchor.wSI; omega
+  have hr := reqX_shift σ im fee mm _ _ _ _ v x hσ him hfee hmm hx hv hw hl0 hl hz
+  unfold lockX at h ⊢
+  have hm : (x - lo) * (10000 - σ) ≤ max 0 ((x - lo) * (10000 - σ)) := Int.le_max_right _ _
+  have ex : (x - lo) * (10000 - σ) = x * 10000 - σ * x - lo * (10000 - σ) := by grind
+  have hin : 0 ≤ (q - x) * 10000 + σ * x + max 0 ((x - lo) * (10000 - σ)) := by omega
+  have key := Int.mul_nonneg hv hin
+  have e3 : v * ((q - x) * 10000 + σ * x + max 0 ((x - lo) * (10000 - σ))) * 10000 =
+      v * σ * 10000 * x + v * 10000 * max 0 ((x - lo) * (10000 - σ)) + v * (q - x) * 100000000 := by grind
+  have e4 : chX σ lo hi aL (aS - v) x + v * 10000 * max 0 ((x - lo) * (10000 - σ)) = chX σ lo hi aL aS x := by unfold chX; grind
+  have e5 : eqX (E + v * (q - p) * 100000000) (s - v) p x = eqX E s p x + v * (q - x) * 100000000 := by unfold eqX; grind
+  rw [e5]
+  have : 0 ≤ v * ((q - x) * 10000 + σ * x + max 0 ((x - lo) * (10000 - σ))) * 10000 := Int.mul_nonneg key (by omega)
+  omega
+
+/-- **A mark move does not change the equity at `x`** (the leg settles `s·(p' − p)`). -/
+theorem eqX_px (E s p p' x : Int) : eqX (E + s * (p' - p) * 100000000) s p' x = eqX E s p x := by unfold eqX; grind
+
+/-- **SyncRec (records closed elsewhere: `aL`, `aS` fall, leg and equity unchanged) keeps the lock at every mark.** -/
+theorem sync_keeps (σ im fee mm lo hi E s p aL aS aL' aS' x : Int) (hσ : 0 ≤ σ) (him : 0 ≤ im) (hfee : 0 ≤ fee)
+    (hmm : 0 ≤ mm) (hx : 0 ≤ x) (h1 : 0 ≤ aL') (h2 : aL' ≤ aL) (h3 : 0 ≤ aS') (h4 : aS' ≤ aS)
+    (h : lockX σ im fee mm lo hi E s p aL aS x) : lockX σ im fee mm lo hi E s p aL' aS' x := by
+  have hw : Anchor.wI s aL' aS' ≤ Anchor.wI s aL aS := by unfold Anchor.wI Anchor.wLI Anchor.wSI; omega
+  have hl : Anchor.lstarI s aL' aS' + 0 ≤ Anchor.lstarI s aL aS := by unfold Anchor.lstarI Anchor.wLI Anchor.wSI; omega
+  have hl0 : 0 ≤ Anchor.lstarI s aL' aS' := by unfold Anchor.lstarI Anchor.wLI Anchor.wSI; omega
+  have hr := reqX_shift σ im fee mm _ _ _ _ 0 x hσ him hfee hmm hx (Int.le_refl 0) hw hl0 hl (fun _ => rfl)
+  unfold lockX at h ⊢
+  have c1 := Int.mul_le_mul_of_nonneg_right (Int.mul_le_mul_of_nonneg_right h2 (show (0:Int) ≤ 10000 by omega))
+    (Int.le_max_left 0 ((hi - x) * (10000 + σ)))
+  have c2 := Int.mul_le_mul_of_nonneg_right (Int.mul_le_mul_of_nonneg_right h4 (show (0:Int) ≤ 10000 by omega))
+    (Int.le_max_left 0 ((x - lo) * (10000 - σ)))
+  simp only [Int.zero_mul, Int.zero_mul, Int.add_zero] at hr
+  unfold chX at h ⊢; omega
+
+/-! ### A run: withdrawals, mark moves, exits, SyncRec and gated fills -/
+
+/-- RC/LP state between events: LP settled equity ×1e14 `E`, leg `s`, mark `p`, record aggregates `aL`, `aS`, the range `[lo, hi]`,
+    withdrawn `taken` (atoms), and the LP's non-withdrawal flows re-marked to `x`, accumulated as the affine `fa·x + fb`. -/
+structure RS where
+  E : Int
+  s : Int
+  p : Int
+  aL : Int
+  aS : Int
+  lo : Int
+  hi : Int
+  taken : Int
+  fa : Int
+  fb : Int
+
+/-- `wd a`: LpWithdraw (lands iff the lock after it holds at `lo` and at `hi`: `rangeOk`). `px p`: mark move. `exL u q` / `exS v q`:
+    a covered exit at `q` (ungated). `sync aL aS`: SyncRec. `fill E s p aL aS lo hi`: a gated fill, Drain case 0/4 or σ raise in
+    abstract: ANY new equity, leg, exposure and range, landing iff the new range contains the old one and the lock holds at both of
+    its ends (`pfgLpGate` / `rangeOk`). -/
+inductive REv where
+  | wd (a : Int)
+  | px (p : Int)
+  | exL (u q : Int)
+  | exS (v q : Int)
+  | sync (aL aS : Int)
+  | fill (E s p aL aS lo hi : Int)
+
+def lk (σ im fee mm : Int) (st : RS) (x : Int) : Prop := lockX σ im fee mm st.lo st.hi st.E st.s st.p st.aL st.aS x
+
+instance (σ im fee mm : Int) (st : RS) (x : Int) : Decidable (lk σ im fee mm st x) :=
+  inferInstanceAs (Decidable (lockX _ _ _ _ _ _ _ _ _ _ _ _))
+
+def rstep (σ im fee mm : Int) (st : RS) : REv → RS
+  | .wd a => if 0 ≤ a ∧ lk σ im fee mm { st with E := st.E - a * 100000000000000 } st.lo ∧
+        lk σ im fee mm { st with E := st.E - a * 100000000000000 } st.hi then
+      { st with E := st.E - a * 100000000000000, taken := st.taken + a } else st
+  | .px p' => { st with E := st.E + st.s * (p' - st.p) * 100000000, p := p' }
+  | .exL u q => if 0 ≤ u ∧ u ≤ st.aL then
+      { st with E := st.E + u * (st.p - q) * 100000000, s := st.s + u, aL := st.aL - u, fa := st.fa + u * 100000000, fb := st.fb - u * q * 100000000 } else st
+  | .exS v q => if 0 ≤ v ∧ v ≤ st.aS then
+      { st with E := st.E + v * (q - st.p) * 100000000, s := st.s - v, aS := st.aS - v, fa := st.fa - v * 100000000, fb := st.fb + v * q * 100000000 } else st
+  | .sync aL' aS' => if 0 ≤ aL' ∧ aL' ≤ st.aL ∧ 0 ≤ aS' ∧ aS' ≤ st.aS then { st with aL := aL', aS := aS' } else st
+  | .fill E' s' p' aL' aS' lo' hi' =>
+    let n : RS := { st with E := E', s := s', p := p', aL := aL', aS := aS', lo := lo', hi := hi', fa := st.fa + (s' - st.s) * 100000000, fb := st.fb + (E' - s' * p' * 100000000) - (st.E - st.s * st.p * 100000000) }
+    if 0 ≤ aL' ∧ 0 ≤ aS' ∧ 0 ≤ lo' ∧ lo' ≤ st.lo ∧ st.hi ≤ hi' ∧ lk σ im fee mm n lo' ∧ lk σ im fee mm n hi' then n else st
+
+def rrun (σ im fee mm : Int) (st : RS) (es : List REv) : RS := es.foldl (rstep σ im fee mm) st
+
+/-- Every exit in the run is inside the band `Q = [lo(1 − σ), hi(1 + σ)]` of the range current at the exit. -/
+def inQ (σ im fee mm : Int) : RS → List REv → Prop
+  | _, [] => True
+  | st, e :: es => (match e with
+      | .exL _ q => q * 10000 ≤ st.hi * (10000 + σ)
+      | .exS _ q => st.lo * (10000 - σ) ≤ q * 10000
+      | _ => True) ∧ inQ σ im fee mm (rstep σ im fee mm st e) es
+
+/-- The invariant: nonnegative aggregates, `0 ≤ lo ≤ hi`, and the lock at every mark of the range. -/
+def Inv (σ im fee mm : Int) (st : RS) : Prop :=
+  0 ≤ st.aL ∧ 0 ≤ st.aS ∧ 0 ≤ st.lo ∧ st.lo ≤ st.hi ∧ ∀ x, st.lo ≤ x → x ≤ st.hi → lk σ im fee mm st x
+
+theorem inv_step (σ im fee mm : Int) (hσ : 0 ≤ σ) (him : 0 ≤ im) (hfee : 0 ≤ fee) (hmm : 0 ≤ mm) (st : RS) (e : REv)
+    (hq : match e with
+      | .exL _ q => q * 10000 ≤ st.hi * (10000 + σ)
+      | .exS _ q => st.lo * (10000 - σ) ≤ q * 10000
+      | _ => True)
+    (h : Inv σ im fee mm st) : Inv σ im fee mm (rstep σ im fee mm st e) ∧
+      (rstep σ im fee mm st e).lo ≤ st.lo ∧ st.hi ≤ (rstep σ im fee mm st e).hi := by
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  cases e with
+  | wd a =>
+    simp only [rstep]; split
+    · rename_i hc; obtain ⟨_, hl, hh⟩ := hc
+      exact ⟨⟨h1, h2, h3, h4, fun x a b => range_lock σ im fee mm _ _ _ _ _ _ _ h1 h2 hl hh x a b⟩, Int.le_refl _, Int.le_refl _⟩
+    · exact ⟨⟨h1, h2, h3, h4, h5⟩, Int.le_refl _, Int.le_refl _⟩
+  | px p' =>
+    refine ⟨⟨h1, h2, h3, h4, fun x a b => ?_⟩, Int.le_refl _, Int.le_refl _⟩
+    have := h5 x a b; simp only [lk, lockX, rstep] at this ⊢; rw [eqX_px]; exact this
+  | exL u q =>
+    simp only [rstep]; split
+    · rename_i hc
+      refine ⟨⟨by simp only; omega, h2, h3, h4, fun x a b => ?_⟩, Int.le_refl _, Int.le_refl _⟩
+      exact exit_long σ im fee mm _ _ _ _ _ _ _ u q x hσ him hfee hmm (by have := a; simp only at this; omega) hc.1 hc.2 h2 hq (h5 x a b)
+    · exact ⟨⟨h1, h2, h3, h4, h5⟩, Int.le_refl _, Int.le_refl _⟩
+  | exS v q =>
+    simp only [rstep]; split
+    · rename_i hc
+      refine ⟨⟨h1, by simp only; omega, h3, h4, fun x a b => ?_⟩, Int.le_refl _, Int.le_refl _⟩
+      exact exit_short σ im fee mm _ _ _ _ _ _ _ v q x hσ him hfee hmm (by have := a; simp only at this; omega) hc.1 hc.2 h1 hq (h5 x a b)
+    · exact ⟨⟨h1, h2, h3, h4, h5⟩, Int.le_refl _, Int.le_refl _⟩
+  | sync aL' aS' =>
+    simp only [rstep]; split
+    · rename_i hc
+      refine ⟨⟨hc.1, hc.2.2.1, h3, h4, fun x a b => ?_⟩, Int.le_refl _, Int.le_refl _⟩
+      exact sync_keeps σ im fee mm _ _ _ _ _ _ _ aL' aS' x hσ him hfee hmm (by have := a; simp only at this; omega) hc.1 hc.2.1 hc.2.2.1 hc.2.2.2 (h5 x a b)
+    · exact ⟨⟨h1, h2, h3, h4, h5⟩, Int.le_refl _, Int.le_refl _⟩
+  | fill E' s' p' aL' aS' lo' hi' =>
+    simp only [rstep]; split
+    · rename_i hc; obtain ⟨c1, c2, c0, c3, c4, c5, c6⟩ := hc
+      exact ⟨⟨c1, c2, by simp only; omega, by simp only; omega,
+        fun x a b => range_lock σ im fee mm _ _ _ _ _ _ _ c1 c2 c5 c6 x a b⟩, c3, c4⟩
+    · exact ⟨⟨h1, h2, h3, h4, h5⟩, Int.le_refl _, Int.le_refl _⟩
+
+/-- **I-A2 over a run (kernel-checked).** From a state where the range lock holds, over ANY sequence of LpWithdraws, mark moves (any
+    marks), SyncRecs, gated fills / Drains / σ raises, and covered exits inside the band of the range current at the exit: the lock
+    holds at the end at every mark of the final range, for the final exposure; and the range only grows (so every mark it held
+    stays covered). No step checks an exit. Funding is out of scope (as `Anchor.walk_bound`). -/
+theorem run_inv (σ im fee mm : Int) (hσ : 0 ≤ σ) (him : 0 ≤ im) (hfee : 0 ≤ fee) (hmm : 0 ≤ mm) :
+    ∀ (es : List REv) (st : RS), Inv σ im fee mm st → inQ σ im fee mm st es →
+      Inv σ im fee mm (rrun σ im fee mm st es) ∧ (rrun σ im fee mm st es).lo ≤ st.lo ∧ st.hi ≤ (rrun σ im fee mm st es).hi
+  | [], st, h, _ => ⟨h, Int.le_refl _, Int.le_refl _⟩
+  | e :: es, st, h, hq => by
+    have hr : rrun σ im fee mm st (e :: es) = rrun σ im fee mm (rstep σ im fee mm st e) es := rfl
+    rw [hr]
+    obtain ⟨h1, l1, u1⟩ := inv_step σ im fee mm hσ him hfee hmm st e hq.1 h
+    obtain ⟨h2, l2, u2⟩ := run_inv σ im fee mm hσ him hfee hmm es _ h1 hq.2
+    exact ⟨h2, by omega, by omega⟩
+
+/-- **Conservation at a mark `x`.** The LP's equity at `x` + everything withdrawn = the start + its non-withdrawal flows at `x`
+    (exit trades `u·(x − q)`, fills' equity changes), over any run. -/
+theorem run_conserve (σ im fee mm x : Int) : ∀ (es : List REv) (st : RS),
+    eqX (rrun σ im fee mm st es).E (rrun σ im fee mm st es).s (rrun σ im fee mm st es).p x
+      + (rrun σ im fee mm st es).taken * 100000000000000 - ((rrun σ im fee mm st es).fa * x + (rrun σ im fee mm st es).fb) =
+    eqX st.E st.s st.p x + st.taken * 100000000000000 - (st.fa * x + st.fb)
+  | [], _ => rfl
+  | e :: es, st => by
+    have hr : rrun σ im fee mm st (e :: es) = rrun σ im fee mm (rstep σ im fee mm st e) es := rfl
+    rw [hr, run_conserve σ im fee mm x es]
+    cases e with
+    | wd a => simp only [rstep]; split <;> simp only [eqX] <;> grind
+    | px p' => simp only [rstep, eqX]; grind
+    | exL u q => simp only [rstep]; split <;> simp only [eqX] <;> grind
+    | exS v q => simp only [rstep]; split <;> simp only [eqX] <;> grind
+    | sync _ _ => simp only [rstep]; split <;> rfl
+    | fill E' s' p' aL' aS' lo' hi' => simp only [rstep]; split <;> simp only [eqX] <;> grind
+
+/-- **The walk bound over a run with exits and gated fills.** Started from `taken = 0`, no flows, and the lock, for every mark `x`
+    of the FINAL range: `1e14·taken ≤ equity at x at the start + the flows at x − (requirement + charge) at x on the final exposure`.
+    The LP can take only what leaves the lock at every mark of the range for the exposure that is still open. -/
+theorem walk_bound_range (σ im fee mm : Int) (hσ : 0 ≤ σ) (him : 0 ≤ im) (hfee : 0 ≤ fee) (hmm : 0 ≤ mm)
+    (es : List REv) (st : RS) (h : Inv σ im fee mm st) (hq : inQ σ im fee mm st es) (ht : st.taken = 0) (hfa : st.fa = 0)
+    (hfb : st.fb = 0) (x : Int) (h1 : (rrun σ im fee mm st es).lo ≤ x) (h2 : x ≤ (rrun σ im fee mm st es).hi) :
+    let f := rrun σ im fee mm st es
+    f.taken * 100000000000000 ≤ eqX st.E st.s st.p x + (f.fa * x + f.fb) -
+      (reqX σ im fee mm (Anchor.wI f.s f.aL f.aS) (Anchor.lstarI f.s f.aL f.aS) x + chX σ f.lo f.hi f.aL f.aS x) := by
+  intro f
+  have hc := run_conserve σ im fee mm x es st
+  have hi := (run_inv σ im fee mm hσ him hfee hmm es st h hq).1.2.2.2.2 x h1 h2
+  simp only [lk, lockX] at hi
+  rw [ht, hfa, hfb] at hc
+  simp only [f]; omega
+
+/-! ### Rounding: the runtime's checks are at least the exact model (`req_sound`, `charge_sound`), with an explicit slack the other way -/
+
+theorem mReq_ge (w p bps : Nat) : w * p * bps ≤ 10000000000 * mReqN w p bps := by
+  unfold mReqN
+  split
+  · rename_i h; subst h; simp
+  · have h1 := le_mul_cdivN (w * p) 1000000 (by decide)
+    have h2 := le_mul_cdivN (cdivN (w * p) 1000000 * bps) 10000 (by decide)
+    have a := Nat.mul_le_mul_right bps h1
+    have b := Nat.mul_le_mul_left 1000000 h2
+    have e1 : 1000000 * cdivN (w * p) 1000000 * bps = 1000000 * (cdivN (w * p) 1000000 * bps) := by grind
+    have e2 : 1000000 * (10000 * cdivN (cdivN (w * p) 1000000 * bps) 10000) =
+      10000000000 * cdivN (cdivN (w * p) 1000000 * bps) 10000 := by grind
+    omega
+
+theorem pSig_ge (x σ : Nat) : x * (10000 + σ) ≤ 10000 * pSigN x σ := by
+  unfold pSigN upN
+  have := le_mul_cdivN (x * σ) 10000 (by decide)
+  have e : x * (10000 + σ) = 10000 * x + x * σ := by grind
+  omega
+
+theorem mReq_ge_x (w x σ bps : Nat) : w * bps * (10000 + σ) * x ≤ 100000000000000 * mReqN w (pSigN x σ) bps := by
+  have a := mReq_ge w (pSigN x σ) bps
+  have b := Nat.mul_le_mul_left (w * bps) (pSig_ge x σ)
+  have e1 : w * bps * (10000 + σ) * x = w * bps * (x * (10000 + σ)) := by grind
+  have e2 : w * bps * (10000 * pSigN x σ) = 10000 * (w * pSigN x σ * bps) := by grind
+  rw [e1]; omega
+
+theorem loss_ge (l x σ : Nat) : l * σ * 10000 * x ≤ 100000000000000 * lossN l x σ := by
+  unfold lossN
+  split
+  · rename_i h; subst h; simp
+  · have a := le_mul_cdivN (l * upN x σ) 1000000 (by decide)
+    have b := le_mul_cdivN (x * σ) 10000 (by decide)
+    have c := Nat.mul_le_mul_left (l * 10000) b
+    have e1 : l * σ * 10000 * x = l * 10000 * (x * σ) := by grind
+    have e2 : l * 10000 * (10000 * cdivN (x * σ) 10000) = 100000000 * (l * upN x σ) := by unfold upN; grind
+    have e3 : 100000000 * (1000000 * cdivN (l * upN x σ) 1000000) = 100000000000000 * cdivN (l * upN x σ) 1000000 := by
+      rw [← Nat.mul_assoc]
+    rw [e1, ← e3]
+    exact Nat.le_trans c (e2 ▸ Nat.mul_le_mul_left _ a)
+
+theorem dustI_cast (w : Nat) : dustI (w : Int) = (dustMaxN w : Int) := by
+  unfold dustI dustMaxN
+  by_cases h : w = 0
+  · subst h; simp
+  · simp only [h, ite_false, show ¬ ((w : Int) ≤ 0) by omega]; omega
+
+/-- **The runtime requirement is at least the exact one** (`stressReqN` rounds every piece up). -/
+theorem req_sound (w l x σ im fee mm : Nat) :
+    reqX σ im fee mm w l x ≤ 100000000000000 * (stressReqN w l x σ im mm fee : Int) := by
+  unfold reqX stressReqN
+  by_cases h : w = 0
+  · subst h; simp
+  · simp only [h, ite_false, show ¬ ((w : Int) ≤ 0) by omega, dustI_cast]
+    unfold imMaxN; simp only [h, ite_false]
+    have ca : (w : Int) * im * (10000 + σ) * x ≤ 100000000000000 * (mReqN w (pSigN x σ) im : Int) :=
+      Int.ofNat_le.mpr (mReq_ge_x w x σ im)
+    have cb : (w : Int) * fee * (10000 + σ) * x ≤ 100000000000000 * (mReqN w (pSigN x σ) fee : Int) :=
+      Int.ofNat_le.mpr (mReq_ge_x w x σ fee)
+    have cc : (l : Int) * σ * 10000 * x ≤ 100000000000000 * (lossN l x σ : Int) := Int.ofNat_le.mpr (loss_ge l x σ)
+    have e : ((max (mReqN w (pSigN x σ) im + dustMaxN w) mm + mReqN w (pSigN x σ) fee + lossN l x σ : Nat) : Int) =
+        max ((mReqN w (pSigN x σ) im : Int) + dustMaxN w) mm + mReqN w (pSigN x σ) fee + lossN l x σ := by omega
+    rw [e]; omega
+
+/-- The runtime exit charge (`rangeCharge`, Nat model: `mulDiv64` floors `x·σ`, `mulDiv64Ceil` rounds the rest up, the guarded
+    subtractions are Nat truncation). -/
+def chargeN (σ lo hi aL aS x : Nat) : Nat :=
+  if lo = 0 then 0 else
+    cdivN (aL * ((hi + upN hi σ) - (x + x * σ / 10000))) 1000000 + cdivN (aS * ((x - x * σ / 10000) - (lo - upN lo σ))) 1000000
+
+theorem upN_le (p σ : Nat) (hσ : σ ≤ 10000) : upN p σ ≤ p := by
+  unfold upN cdivN
+  have : p * σ ≤ p * 10000 := Nat.mul_le_mul_left p hσ
+  have := Nat.div_le_div_right (c := 10000) (show p * σ + 10000 - 1 ≤ p * 10000 + 9999 by omega)
+  have e : (p * 10000 + 9999) / 10000 = p := by omega
+  omega
+
+/-- **The runtime charge is at least the exact one** (for `lo > 0`, `σ ≤ 100%`). -/
+theorem charge_sound (σ lo hi aL aS x : Nat) (hσ : σ ≤ 10000) (hlo : 0 < lo) :
+    chX σ lo hi aL aS x ≤ 100000000000000 * (chargeN σ lo hi aL aS x : Int) := by
+  unfold chargeN; simp only [show lo ≠ 0 by omega, ite_false]
+  have u1 : (hi : Int) * σ ≤ 10000 * (upN hi σ : Int) := Int.ofNat_le.mpr (le_mul_cdivN (hi * σ) 10000 (by decide))
+  have u2 : (lo : Int) * σ ≤ 10000 * (upN lo σ : Int) := Int.ofNat_le.mpr (le_mul_cdivN (lo * σ) 10000 (by decide))
+  have f1 : ((x * σ / 10000 : Nat) : Int) * 10000 ≤ (x : Int) * σ := Int.ofNat_le.mpr (Nat.div_mul_le_self (x * σ) 10000)
+  have ul := upN_le lo σ hσ
+  have xs : x * σ / 10000 ≤ x := by
+    have : x * σ ≤ x * 10000 := Nat.mul_le_mul_left x hσ
+    have := Nat.div_le_div_right (c := 10000) this
+    rw [Nat.mul_div_cancel _ (by decide)] at this; exact this
+  generalize hq : x * σ / 10000 = fl at f1 xs
+  generalize hdL : (hi + upN hi σ) - (x + fl) = dL
+  generalize hdS : (x - fl) - (lo - upN lo σ) = dS
+  have kL : max 0 (((hi : Int) - x) * (10000 + σ)) ≤ 10000 * (dL : Int) := by
+    have e : ((hi : Int) - x) * (10000 + σ) = 10000 * hi + hi * σ - (10000 * x + x * σ) := by grind
+    have : (dL : Int) ≥ (hi : Int) + upN hi σ - (x + fl) := by omega
+    omega
+  have kS : max 0 (((x : Int) - lo) * (10000 - σ)) ≤ 10000 * (dS : Int) := by
+    have e : ((x : Int) - lo) * (10000 - σ) = 10000 * x - x * σ - (10000 * lo - lo * σ) := by grind
+    have : (dS : Int) ≥ (x : Int) - fl - (lo - upN lo σ) := by omega
+    omega
+  have cL : (aL : Int) * dL ≤ 1000000 * (cdivN (aL * dL) 1000000 : Int) := Int.ofNat_le.mpr (le_mul_cdivN (aL * dL) 1000000 (by decide))
+  have cS : (aS : Int) * dS ≤ 1000000 * (cdivN (aS * dS) 1000000 : Int) := Int.ofNat_le.mpr (le_mul_cdivN (aS * dS) 1000000 (by decide))
+  have mL := Int.mul_le_mul_of_nonneg_left kL (show (0 : Int) ≤ aL * 10000 by omega)
+  have mS := Int.mul_le_mul_of_nonneg_left kS (show (0 : Int) ≤ aS * 10000 by omega)
+  unfold chX
+  have e1 : (aL : Int) * 10000 * (10000 * (dL : Int)) = 100000000 * ((aL : Int) * dL) := by grind
+  have e2 : (aS : Int) * 10000 * (10000 * (dS : Int)) = 100000000 * ((aS : Int) * dS) := by grind
+  have e3 : ((cdivN (aL * dL) 1000000 + cdivN (aS * dS) 1000000 : Nat) : Int) =
+    (cdivN (aL * dL) 1000000 : Int) + (cdivN (aS * dS) 1000000 : Int) := by omega
+  rw [e3]
+  have e4 : (aL : Int) * 10000 * max 0 (((hi : Int) - x) * (10000 + σ)) = (aL : Int) * 10000 * max 0 (((hi : Int) - x) * (10000 + (σ : Int))) := rfl
+  omega
+
+/-- **Endpoint transfer.** If the runtime's check at a range end `y` passes (`stressReqN + chargeN ≤ eqAt`) and `eqAt` rounds against
+    the LP (`1e14·eqAt ≤ eqX`, the premise `window_rewind` also uses), the exact lock holds at `y`. -/
+theorem check_sound (σ im fee mm lo hi y eqAt : Nat) (E s p aL aS : Int) (hσ : σ ≤ 10000) (hlo : 0 < lo)
+    (haL : 0 ≤ aL) (haS : 0 ≤ aS)
+    (hchk : stressReqN (Anchor.wI s aL aS).toNat (Anchor.lstarI s aL aS).toNat y σ im mm fee + chargeN σ lo hi aL.toNat aS.toNat y ≤ eqAt)
+    (heq : 100000000000000 * (eqAt : Int) ≤ eqX E s p y) :
+    lockX σ im fee mm lo hi E s p aL aS y := by
+  have hw : (0 : Int) ≤ Anchor.wI s aL aS := by unfold Anchor.wI Anchor.wLI; omega
+  have hl : (0 : Int) ≤ Anchor.lstarI s aL aS := by unfold Anchor.lstarI Anchor.wLI; omega
+  have r := req_sound (Anchor.wI s aL aS).toNat (Anchor.lstarI s aL aS).toNat y σ im fee mm
+  have c := charge_sound σ lo hi aL.toNat aS.toNat y hσ hlo
+  rw [Int.toNat_of_nonneg hw, Int.toNat_of_nonneg hl] at r
+  rw [Int.toNat_of_nonneg haL, Int.toNat_of_nonneg haS] at c
+  have : (stressReqN (Anchor.wI s aL aS).toNat (Anchor.lstarI s aL aS).toNat y σ im mm fee : Int) +
+      (chargeN σ lo hi aL.toNat aS.toNat y : Int) ≤ eqAt := Int.ofNat_le.mpr hchk
+  unfold lockX; omega
+
+/-- Numbers (kernel-evaluated; client unit C3 / C4): on `[80, 100]` at σ 20%, 1 u long and 1 u short, the charge at 80 is 24 USDC (long
+    exits up to 120 against the stressed 96) and at 100 it is 16 USDC (short exits down to 64 against the stressed 80). -/
+theorem charge_numbers :
+    chargeN 2000 80000000 100000000 1000000 1000000 80000000 = 24000000 ∧
+    chargeN 2000 80000000 100000000 1000000 1000000 100000000 = 16000000 := by
+  constructor <;> decide
+
+end Range
+
 end Companions.RiskController.CapitalV8
