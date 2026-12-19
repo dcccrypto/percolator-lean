@@ -172,6 +172,41 @@ async function main() {
   row("F7.vote-ix-without-limit-fee-not-known-flagged", has(r, "fee is not known from the message"), seq(r));
   r = chk(tx(buyer.publicKey, [cu(200_000), vote, pay(), op7()]), { maxFeeLamports: 1_000_000_000n });
   row("F8.vote-ix-with-limit-fee-known", !has(r, "fee is not known from the message"), seq(r));
+  // ---- G (r15 #1): precompile signatures are in Agave's signature fee (fee/src/lib.rs:42-54; count = data[0] of each ed25519 /
+  // secp256k1 / secp256r1 instruction, signature_details.rs:30-52, :71-74; counted whether or not the feature is active). By hand from the source.
+  const pre = (id: string, n: number | null) => new TransactionInstruction({ programId: new PublicKey(id), keys: [], data: n === null ? Buffer.alloc(0) : Buffer.from([n, 0, 0, 0]) });
+  const ED = "Ed25519SigVerify111111111111111111111111111", K1 = "KeccakSecp256k11111111111111111111111111111", R1 = "Secp256r1SigVerify1111111111111111111111111";
+  const fz = { payment: undefined as any, maxFeeLamports: 1_000_000_000_000n };
+  const feeOf = (ixs: TransactionInstruction[], lim: bigint | null, pr: bigint | null) => { const m = tx(buyer.publicKey, ixs).compileMessage(); return C.agaveFee(m.compiledInstructions.map((c: any) => m.accountKeys[c.programIdIndex]), lim, pr, m.header.numRequiredSignatures, m.compiledInstructions.map((c: any) => c.data)); };
+  // G1: the attacker's case: [ed25519 data[0]=255, Op 7] no limit: 3000 + 3000? ed25519 is a builtin (3000), Op 7 other (200000) = 203000 CU, no price; 2 tx sigs + 255 = 257 x 5000 = 1285000
+  exact("G1.ed25519-255-sigs-op7-equals-agave-1285000", tx(buyer.publicKey, [pre(ED, 255), gOp7 ?? op7()]), 1_285_000n, { ...noPay, commit: g ?? commit });
+  // G2-G4 (r15 R16-R18 shapes): 3 ed25519 / 2 secp256r1 / 5 secp256k1 signatures, [precompile, Op 7]
+  exact("G2.ed25519-3-sigs-op7-equals-agave-25000", tx(buyer.publicKey, [pre(ED, 3), op7()]), 25_000n, noPay);
+  exact("G3.secp256r1-2-sigs-op7-equals-agave-20000", tx(buyer.publicKey, [pre(R1, 2), op7()]), 20_000n, noPay);
+  exact("G4.secp256k1-5-sigs-op7-equals-agave-35000", tx(buyer.publicKey, [pre(K1, 5), op7()]), 35_000n, noPay);
+  // G5: price: [price 1e6, ed25519 2 sigs, Op 7]: 3000 + 3000 + 200000 = 206000 CU -> 206000 + (2 + 2) x 5000 = 226000
+  exact("G5.price-ed25519-2-sigs-op7-226000", tx(buyer.publicKey, [price(1_000_000n), pre(ED, 2), op7()]), 226_000n, noPay);
+  // G6: empty precompile data counts 0 (get_num_signatures_in_instruction: first() or 0); two precompiles add
+  exact("G6.empty-ed25519-data-counts-zero-10000", tx(buyer.publicKey, [pre(ED, null), op7()]), 10_000n, noPay);
+  exact("G7.two-precompiles-add-ed2-r1-3-sigs-35000", tx(buyer.publicKey, [pre(ED, 2), pre(R1, 3), op7()]), 35_000n, noPay);
+  // G8: fail closed: precompile present but no instruction data supplied -> null ("unsure")
+  { const m = tx(buyer.publicKey, [pre(ED, 1), op7()]).compileMessage(); const nul = C.agaveFee(m.compiledInstructions.map((c: any) => m.accountKeys[c.programIdIndex]), null, null, 2);
+    row("G8.precompile-without-data-argument-returns-null", nul === null, String(nul)); }
+  // G9: total saturates at u64 (price u64::MAX with the default limit)
+  { const f = feeOf([cu(1_400_000), price(0xFFFF_FFFF_FFFF_FFFFn), op7()], 1_400_000n, 0xFFFF_FFFF_FFFF_FFFFn); row("G9.total-saturates-at-u64", !!f && f.fee === 0xFFFF_FFFF_FFFF_FFFFn, String(f?.fee)); }
+  // ---- H (r15 #2): Token-2022 (accepted payment program) is NOT an Agave builtin: 200000 CU; kills "Token-2022 as builtin" (mR1b)
+  const T22 = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+  const pay22 = new TransactionInstruction({ programId: T22, keys: [], data: Buffer.from([0]) });
+  { const f = feeOf([price(1_000_000n), pay22, op7()], null, 1_000_000n); row("H1.token2022-counts-200000-cu-limit-403000", !!f && f.limit === 403_000n, String(f?.limit)); }
+  { const f = feeOf([pay22, op7()], null, null); row("H2.token2022-plus-op7-default-limit-400000", !!f && f.limit === 400_000n, String(f?.limit)); }
+  // real T22 payment through the checker: [price 1e6, T22 TransferChecked-shaped pay, Op 7] = 3000 + 200000 + 200000 CU -> 403000 + 10000 = 413000
+  { const t22pay = new TransactionInstruction({ programId: T22, keys: [{ pubkey: bobUsdc, isSigner: false, isWritable: true }, { pubkey: bobUsdc, isSigner: false, isWritable: false }, { pubkey: aliceUsdc, isSigner: false, isWritable: true }, { pubkey: buyer.publicKey, isSigner: true, isWritable: false }], data: Buffer.concat([Buffer.from([12]), Buffer.from(new BigUint64Array([10n]).buffer), Buffer.from([6])]) });
+    exact("H3.checked-token2022-pay-counts-200000-413000", tx(buyer.publicKey, [price(1_000_000n), t22pay, op7()]), 413_000n); }
+  // ---- J (r15 #2): the round-up also holds on the explicit-limit path (mR3: round-down there survives without this): limit 1 x price 1 = 0.000001 lamport -> 1
+  exact("J1.explicit-limit-ceil-limit1-price1-10001", tx(buyer.publicKey, [cu(1), price(1n), op7()]), 10_001n, noPay);
+  exact("J2.explicit-limit-ceil-limit999999-price1-10001", tx(buyer.publicKey, [cu(999_999), price(1n), op7()]), 10_001n, noPay);
+  exact("J3.explicit-limit-exact-limit1000000-price1-10001", tx(buyer.publicKey, [cu(1_000_000), price(1n), op7()]), 10_001n, noPay);
+  exact("J4.explicit-limit-limit1000001-price1-10002", tx(buyer.publicKey, [cu(1_000_001), price(1n), op7()]), 10_002n, noPay);
   console.log(`\nCUSTODY CLIENT6 UNIT: ${bad === 0 ? "all ok" : bad + " FAILED"}`); process.exit(bad ? 1 : 0);
 }
 main().catch((e) => { console.error("FATAL", e?.message ?? e); console.log("\nCUSTODY CLIENT6 UNIT: FATAL"); process.exit(1); });

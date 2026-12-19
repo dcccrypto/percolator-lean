@@ -1,4 +1,4 @@
-updated: 2026-12-19 (v7.7, after council lean-custody-r14; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
+updated: 2026-12-19 (v7.8, after council lean-custody-r15; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
@@ -14,6 +14,11 @@ greps the custody text outside this file for the key phrases of six sections (Cl
 Reachability, Pending claims) and of the residual lists (R-4, R-7), checks the `spec:` pointers, and refuses
 two known overstatements (a sale-check authority claim, a failed-sale cite) and two stale Core cites. The other sections are kept single-source by
 review.
+
+Pins (v7.8). Two pins appear and each fact names which one it is checked against. Behaviour of Core that the e2e rows and the committed
+evidence measure is Core d8dee78 as built into the evidence runs (the Core ELF the simnet runs). The Core line cites in this text are
+checked against the Core sources, and `ci/custody_single_source.py` checks the cites it lists against a653dcf (the compiler pin; its Core
+sources equal d8dee78's in the files those cites name; the `Core/Kernels.lean` cites in this text are d8dee78 line numbers and are not in the CI list).
 `ci/check-custody-claims.sh` is an advisory lint: it pins each prose line and checks that the cited rows exist and are GREEN. It does
 not judge whether a sentence is true. A copy of this file is committed as `companions/docs/nft-custody-spec.md`.
 
@@ -141,7 +146,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   (find8:PT3), a K rise on the bought leg (find8:PT1b; control find8:PT1a), WithdrawInsurance on a fronting-on market (find8:PT2b;
   control find8:PT2a; residual R-4). We have not ruled out other causes. `verifyPosition` flagged a claim not in capital that Core
   would pay ("not in capital yet", unit6:C11) and one it would not pay ("would not pay", unit6:C10), and returned an empty list
-  when no claim was outside capital (unit6:C15). Remedy for the "not in capital yet" flag: the seller refreshes the leg before the snapshot (find6:R1). A refresh does not fix the "would not pay" flag (Core/Kernels.lean:654-687 at the Core pin).
+  when no claim was outside capital (unit6:C15). Remedy for the "not in capital yet" flag: the seller refreshes the leg before the snapshot (find6:R1). A refresh does not fix the "would not pay" flag (Core/Kernels.lean:654-687 at Core d8dee78).
 - **Claim payout (Core d8dee78, not custody).** `positionValue` counts a PnL claim at face, and `unbackedClaims` counts the ones
   that are not covered; Core may pay a claim below face. While the market is ACTIVE a refresh pays the leg's whole posPnl when
   P+_m does not exceed R_m, or when R_m plus the insurance Core may front (maxFrontBps cap) covers P+_m, and otherwise leaves it
@@ -215,3 +220,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   without a limit is flagged. Face-value qualifier on the `verifyPosition` docstring; the Remedy sentence scoped to the flag a
   refresh fixes; the `trustedOracleAuths` cites point at unit6:T1; the header names the ELF df831cf6, which differs from
   071321fc because the compiler pin moved to a653dcf (commit 934478cc, source unchanged). No program or wire change.
+- v7.8 (r15): `agaveFee` adds the precompile signatures (ed25519, secp256k1, secp256r1: data[0] of each such instruction, as Agave
+  counts them; fee/src/lib.rs:42-54) to the signature fee, and returns null (flagged) for such an instruction when the data is not
+  supplied; the total saturates at u64. Rows unit6:G1-G9 (precompile fee, saturation), unit6:H1-H3 (Token-2022 counts as a non-builtin, 200000 CU),
+  unit6:J1-J4 (round-up with an explicit limit). The pins paragraph above names d8dee78 (evidence) and a653dcf (cite checks). No program or wire change.

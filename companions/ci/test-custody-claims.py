@@ -106,6 +106,17 @@ def P12(t, b):   # r14 #7: a reworded authority claim (r14 probe Y2: no 'authori
     append(t, "client/custody.ts", "/** checkSaleTransaction refuses a sale when the seller can still move the leg price after the snapshot. */")
 def P13(t, b):   # r14 #7: r14 probe Y1 (names the check, omits the word the single-source rule keys on) inserted into the spec
     append(t, "docs/nft-custody-spec.md", "- The client sale check flags a leg market whose oracle authority is the seller, so a buyer who runs it is covered.")
+# r15 #4: the other six of the eight r14 reworded probes (r14 Y3, Y5 and the convener texts X1-X4), each appended unregistered to a tracked file
+R14 = [("Y3 untrusted-authority with an 'unless' (r14 Y3)", "client/custody.ts", "/** checkSaleTransaction flags an untrusted oracle authority (it does not check delegations, which are R5-3). */"),
+       ("Y5 zero-width space inside the function name (r14 Y5)", "client/custody.ts", "/** checkSale\u200bTransaction flags a seller oracle authority. */"),
+       ("X1 'protected by the snapshot + value commitment' (r13 #6)", "client/custody.ts", "// the sale itself is protected by the snapshot + value commitment, not by these fields"),
+       ("X2 authority synonym 'price feed is controlled by a trusted key'", "client/custody.ts", "// checkSaleTransaction also confirms each leg's price feed is controlled by a trusted key."),
+       ("X3 'checks the oracle authority ... but does not check the buffer'", "docs/nft-custody-spec.md", "`checkSaleTransaction` checks the oracle authority of each leg but does not check the buffer."),
+       ("X4 unqualified 'readPositionState returns everything a buyer needs'", "client/custody.ts", "// readPositionState returns everything a buyer needs to value the position safely.")]
+def mk(i, f, text):
+    def q(t, b): append(t, f, text)
+    q.__name__ = f"Q{i + 1}"; return q
+QS = [(f"Q{i + 1} r14 reworded probe inserted unregistered: {n}", mk(i, f, x), "not registered", "form a only") for i, (n, f, x) in enumerate(R14)]
 PROBES = [("P1 synonym 'loses no SOL' + 'all retries land', unregistered", P1, "prose changed since", "plain line uses 'loses'"),
           ("P2 def tag on 'loses nothing: every retry lands'", P2, "registered as a claim and in custody-prose.tsv", "evidence def is not accepted in v3"),
           ("P3 disclosure on 'Close always lands on the first retry'", P3, "registered as a claim and in custody-prose.tsv", "disclosure, but ['always'] in the line are not negated"),
@@ -119,7 +130,8 @@ PROBES = [("P1 synonym 'loses no SOL' + 'all retries land', unregistered", P1, "
           ("P10 log: tag on 'No user ever loses funds' (r10 Q1)", P10, "registered as a claim and in custody-prose.tsv", "evidence log:ci/custody_claims.py is not accepted in v3"),
           ("P11 code status on a comment line", P11, "registered as a claim and in custody-prose.tsv", "'code' is for a client throw / bad.push message line"),
           ("P12 r14 reworded authority claim inserted into client/custody.ts (probe Y2), unregistered", P12, "prose line not registered", "form a only"),
-          ("P13 r14 reworded authority claim inserted into the spec (probe Y1), unregistered", P13, "prose line not registered", "form a only")]
+          ("P13 r14 reworded authority claim inserted into the spec (probe Y1), unregistered", P13, "prose line not registered", "form a only")] + QS
+QFNS = tuple(x[1] for x in QS)
 def main():
     ok = True
     with tempfile.TemporaryDirectory() as base:
@@ -127,7 +139,7 @@ def main():
         rc, out = run(t0, ["python3", "-I", "ci/custody_claims.py"]); print(f"baseline: rc {rc}: {out.strip().splitlines()[-1][:160]}"); ok &= rc == 0
         for name, fn, want_a, want_b in PROBES:
             for form, want in (("a", want_a), ("b", want_b)):
-                if fn in (P7, P12, P13) and form == "b": continue
+                if (fn in (P7, P12, P13) or fn in QFNS) and form == "b": continue
                 t = os.path.join(base, f"{fn.__name__}{form}"); copytree(ROOT, t); fn(t, form == "b")
                 rc, out = run(t, ["python3", "-I", "ci/custody_claims.py"])
                 hit = rc != 0 and want in out; ok &= hit
@@ -136,7 +148,7 @@ def main():
         old = os.environ.get("OLD")
         if old:
             for name, fn, _, _ in PROBES:
-                if fn in (P6r, P8, P9, P10, P11, P12, P13): continue
+                if fn in (P6r, P8, P9, P10, P11, P12, P13) or fn in QFNS: continue
                 t = os.path.join(base, f"old-{fn.__name__}"); shutil.copytree(old, t); fn(t, False)
                 rc, out = run(t, ["bash", "ci/check-custody-claims.sh"])
                 print(f"OLD checker {name}: rc {rc}: {out.strip().splitlines()[-1][:150] if out.strip() else ''}")

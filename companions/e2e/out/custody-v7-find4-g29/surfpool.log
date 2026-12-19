@@ -1,0 +1,44 @@
+Dec 19 02:57:41.376 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 19 02:57:41.382 [31mERROR[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 19 02:57:41.456 [33mWARN[0m Failed to start subgraph and explorer server: Address already in use (os error 48)
+Dec 19 02:57:41.457 [32mINFO[0m Continuing with simnet startup...
+Dec 19 02:57:41.457 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 19 02:57:41.457 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 19 02:57:41.457 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 19 02:57:58.908 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi not found, creating a new account from default values
+Dec 19 02:57:58.908 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:01.465 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:01.974 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG not found, creating a new account from default values
+Dec 19 02:58:01.974 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:04.533 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:07.086 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:08.103 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:09.120 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:10.136 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:18.788 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:18.790 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:21.782 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:21.783 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:24.790 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:24.791 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:27.794 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:27.795 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:30.798 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:30.799 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:32.653 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x3e3
+Dec 19 02:58:32.661 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3e3
+Dec 19 02:58:33.801 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:33.802 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:36.805 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:36.806 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:38.649 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e5
+Dec 19 02:58:39.808 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:39.809 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:42.812 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:42.813 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.
+Dec 19 02:58:44.394 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e4
+Dec 19 02:58:44.399 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3db
+Dec 19 02:58:44.405 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3db
+Dec 19 02:58:44.411 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e5
+Dec 19 02:58:45.815 [32mINFO[0m Account 5GpS6BMLD3Li5jvMNuzU6VkFs89sUfTbgXNZ5NiTaubi updated.
+Dec 19 02:58:45.816 [32mINFO[0m Account CZFkJqDXQFjeT5XoZ7FH4p5L8sSRFoF8diRvh27TCQyG updated.

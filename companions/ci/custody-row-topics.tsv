@@ -18,7 +18,7 @@ find	F1\.?0?|F1[a-f]	sale,matcher,twm,withdraw
 find	F2[a-e]	open,config
 find	F3[a-c]	close,sale
 unit5	U\d+[a-z]?	sale
-unit6	[SCWNFT]\d+[a-z]?	sale
+unit6	[SCWNFTGHJ]\d+[a-z]?	sale
 find2	[GD]\d+[a-z]?	sale
 find2	C\d+	config,open
 find2	S\d+	sale
