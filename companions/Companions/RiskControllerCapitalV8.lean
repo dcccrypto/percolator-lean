@@ -582,7 +582,7 @@ theorem upd_net_instance :
 
 /-! ## Numbers (kernel-evaluated): the test market (mark 100 USDC = 1e8 atoms, im 500, fee 10, minMm 1 USDC) -/
 
-/-- At σ = 2000 the lock on W = 1000 units (1e9 effective atoms; notional 100,000 USDC) is 26,120.501 USDC, i.e. 26.12%
+/-- At σ = 2000 the lock on W = 1000 units (1e9 effective atoms; notional 100,000 USDC) is 26,120.0005 USDC (26120000500 atoms), i.e. 26.12%
     of notional (3.83×), and the stressed mark is 120 USDC. -/
 theorem lock_numbers :
     pSigN 100000000 2000 = 120000000 ∧ stressReqN 1000000000 1000000000 100000000 2000 500 1000000 10 = 26120000500 := by
