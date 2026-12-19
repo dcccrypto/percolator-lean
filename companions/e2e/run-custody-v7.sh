@@ -26,7 +26,7 @@ TSX=$(bash -c 'source $HOME/leanmig/e2e/env.sh > /dev/null 2>&1; echo $TSX')
 EXTRA="evil=$B/evil_matcher.so fakecore=$B/percolator.so"; RELAY="relay=$C/build/cpi_relay.so"
 # client mutants: the r5 seven run on findings5 (e2e); the r6 ones on the offline unit suite (U) or findings6 (E)
 CM_F5="nofeecap nopayerdecl cbany anyata nodelegate nomark nobacking"
-CM_U6="cbaccts cbtwice ata2 nodesttok nobackflag nounbacked noclamp nosignerflag nsigcap noavailcap nogiftpay nolazyclaim nogiftother noracyflag"
+CM_U6="cbaccts cbtwice ata2 nodesttok nobackflag nounbacked noclamp nosignerflag nsigcap noavailcap nogiftpay nolazyclaim nogiftother noracyflag mP2 mP5 kK1 kLD kPSAT nobufauth noprecflag"
 CM_F6="nogift"
 MUTANTS="nomarkbound markuponly markdownonly giftnovd giftnomm giftnozero giftnolen nogift nosatmul nosatadd noholder nolock nopda nopflbind noxferclear nofreeze nopin noupgauth nodestsigner nodestownerkey noinitcanon noopencanon nocfgchecks nofreshdelegate nofreshcloseauth noclosetok noclosethaw nosnapshot nosnaplen nodeadline nolastix notoplevel nolegmkt nostatus novaluebound firstlegonly perlegmax wrapadd loop7 cursorall"
 last() { grep -h "$2" "$1" 2>/dev/null | tail -1; }

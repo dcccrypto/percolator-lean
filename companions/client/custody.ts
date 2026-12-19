@@ -298,7 +298,8 @@ function messageOf(tx: SaleTx): VersionedMessage {
   if (tx instanceof Message || tx instanceof MessageV0) return tx;
   return VersionedMessage.deserialize(Uint8Array.from(tx as Uint8Array));
 }
-/** Base fee per signature (lamports) used to bound what the buyer pays as fee payer. */
+/** Base fee per signature (lamports) used to bound what the buyer pays as fee payer. It assumes the cluster's lamports_per_signature is 5000 (the value
+ *  of Agave v4.4.2 and of the simnet the fee rows ran on); on a cluster with another value the signature-fee part of `agaveFee` and the default fee cap are off. */
 export const LAMPORTS_PER_SIGNATURE = 5000n;
 /** Programs Agave counts as builtin for the default compute budget (agave v4.4.2, builtins-default-costs/src/lib.rs:108-121,
  *  NON_MIGRATING_BUILTINS_COSTS): System, ComputeBudget, the three BPF loaders, Loader v4, secp256k1, ed25519. */
@@ -313,7 +314,9 @@ const AGAVE_VOTE = new PublicKey("Vote111111111111111111111111111111111111111");
  *  :30-52 process_instruction, :71-74 get_num_signatures_in_instruction = data.first() or 0 if the data is empty, :112-122 check_program_id).
  *  It is counted whether or not the precompile feature is active (secp256r1 included) and whether or not the instruction would verify. */
 const AGAVE_PRECOMPILES = ["Ed25519SigVerify111111111111111111111111111", "KeccakSecp256k11111111111111111111111111111", "Secp256r1SigVerify1111111111111111111111111"].map((x) => new PublicKey(x));
-/** The fee Agave charges a transaction (v4.4.2; same text in v4.3.2). It covers two parts: (a) signature fee = LAMPORTS_PER_SIGNATURE x
+/** The fee Agave charges a transaction (v4.4.2; same text in v4.3.2). It holds for legacy and v0 messages: a v1 message takes its priority
+ *  fee from the message config (transaction_meta.rs:158-173), which this function does not read; `checkSaleTransaction` refuses v1 message bytes
+ *  (unit6:V1). It covers two parts: (a) signature fee = LAMPORTS_PER_SIGNATURE x
  *  (`nSig` transaction signatures + the precompile signatures: data[0] of each ed25519 / secp256k1 / secp256r1 instruction, 0 if empty;
  *  fee/src/lib.rs:42-54, signature_details.rs as above), and (b) priority fee ceil(price x compute_unit_limit / 1e6)
  *  (compute-budget/src/compute_budget_limits.rs:56-69, saturating to u64::MAX), the total saturating at u64::MAX. The limit is the
@@ -324,7 +327,7 @@ const AGAVE_PRECOMPILES = ["Ed25519SigVerify111111111111111111111111111", "Kecca
  *  instruction; `datas` (parallel to `progs`) the instruction data. Returns null (the caller flags it: "unsure") when the fee is not
  *  fixed by the message: a Vote-program instruction without SetComputeUnitLimit, or an ed25519 / secp256k1 / secp256r1 instruction while
  *  `datas` is not given or has another length than `progs` (the count is read from the data, not guessed). */
-export function agaveFee(progs: PublicKey[], cbLimit: bigint | null, cbPrice: bigint | null, nSig: number, datas?: ArrayLike<number>[]): { limit: bigint; prio: bigint; fee: bigint } | null {
+export function agaveFee(progs: PublicKey[], cbLimit: bigint | null, cbPrice: bigint | null, nSig: number, datas?: ArrayLike<number>[]): { limit: bigint; prio: bigint; fee: bigint; preSigs: bigint } | null {
   let pre = 0n;
   for (let i = 0; i < progs.length; i++) {
     if (!AGAVE_PRECOMPILES.some((b) => b.equals(progs[i]))) continue;
@@ -342,7 +345,7 @@ export function agaveFee(progs: PublicKey[], cbLimit: bigint | null, cbPrice: bi
   if (prio > U64_MAX) prio = U64_MAX;
   let fee = LAMPORTS_PER_SIGNATURE * (BigInt(nSig) + pre) + prio;
   if (fee > U64_MAX) fee = U64_MAX;
-  return { limit, prio, fee };
+  return { limit, prio, fee, preSigs: pre };
 }
 /** Buyer side (council lean-custody-r3 #2, r4 #3, r5 veto): what in this seller-built sale should the buyer not co-sign? Returns a
  *  list of problems; an empty list means these checks found no problem. It reads the COMPILED MESSAGE (what the buyer's signature
@@ -457,7 +460,7 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     const cap = expect.maxFeeLamports ?? LAMPORTS_PER_SIGNATURE * BigInt(nExpected);
     const af = agaveFee(ixs.map((x) => x.prog), cbLimit, cbPrice, nSig, ixs.map((x) => x.data));
     if (!af) bad.push("the buyer is the fee payer and the fee is not known from the message (a Vote-program instruction without SetComputeUnitLimit: its default compute cost depends on a feature gate; or an unreadable precompile signature count)");
-    else if (af.fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${af.fee} lamports (${nSig} signatures + priority ${af.prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${af.limit} CU), more than the ${cap} accepted`);
+    else if (af.fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${af.fee} lamports (${nSig} transaction signatures + ${af.preSigs} precompile signatures + priority ${af.prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${af.limit} CU), more than the ${cap} accepted`);
   }
   if (expect.payment && !paid) bad.push("the agreed payment is not in the transaction");
   // council lean-custody-r6 self-attack (runs 1 and 2): the program skips the snapshot and value checks for a gift-mode Op 7, so
