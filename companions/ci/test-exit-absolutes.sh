@@ -32,5 +32,7 @@ expect "single-source: restatement in client/risk.ts"    1 $S client/risk.ts '//
 # v8d (PROD-030): v8c anchor sentences are refused in RC text
 expect "v8d: anchor not stored on chain"                 1 $A docs/risk-spec-2.11.md 'The anchor is not stored on chain; emitting it is queued.\n'
 expect "v8d: every LpWithdraw is an anchor"              1 $A docs/risk-spec-2.11.md 'Every LpWithdraw src 0 that lands is an\nanchor.\n'
-expect "v8d: budget wording passes"                      0 $A docs/risk-spec-2.11.md 'An LpWithdraw src 0 under open records spends the stored budget.\n'
+expect "v8e: v8d budget wording refused"               1 $A docs/risk-spec-2.11.md 'An LpWithdraw src 0 under open records spends the stored budget.\n'
+expect "v8e: v8d code sentence refused"                1 $A docs/risk-spec-2.11.md 'The stored code is the only anchor state on chain.\n'
+expect "v8e: p0 wording passes"                        0 $A docs/risk-spec-2.11.md 'An LpWithdraw src 0 under open records keeps the lock at the stored mark p0.\n'
 echo "$n cases, $fails failed"; [ $fails = 0 ]

@@ -59,6 +59,31 @@ fi
 if grep -n -i -E "RC still moves its lock at every admitted LpWithdraw|the down-walk applies to it|non-moving anchor \(needs RC v8d\)|the anchor is not stored on chain" "$SPEC"; then
   echo "FAIL: $SPEC carries an RC v8c anchor sentence that RC v8d made false (PROD-030)"; rc=1
 fi
+# RC v8e (anchor p0): the RC no longer bounds LP withdrawals by a stored budget; the v8d sentence must not come back (R30h)
+if grep -n -i -E "withdrawals under open records by a budget|partial lock that relies on the RC v8d anchor budget" "$SPEC"; then
+  echo "FAIL: $SPEC carries an RC v8d budget sentence that RC v8e made false (R30h)"; rc=1
+fi
+# r8 LOW-5 (Clerk): the deny lists above are exact phrases, so a reworded false sentence passed. Two sentence-level rules on the spec
+# (sentences split at . ; | ): (A) the v6 cost "spread / utilisation fee INTO the vault" restated without a v5 / v6 label; (B) a top-up or a
+# falling mark named as an escape / release of the creator lock (a line that names 1128, R30d or the creator) with no negation, no v5 / v6
+# label and no holder subject (R30h lists holders' own escapes, which include a top-up).
+LTV_SPEC_FILE="$SPEC" python3 -I -c '
+import os, re, sys
+t = open(os.environ["LTV_SPEC_FILE"], encoding="utf-8", errors="replace").read().split("\n")
+NEG = re.compile(r"\b(not|NOT|no|never|cannot|n.t|nor)\b|\bv[56]\b", re.I)
+A = re.compile(r"(spread|utili[sz]ation fee)[^.;|]{0,80}into the vault", re.I)
+B = re.compile(r"(escape|release|frees?\b|unlock|lift)", re.I)
+BT = re.compile(r"top-?up|falling mark|mark (falls|falling|drop)|price (falls|drop)", re.I)
+CTX = re.compile(r"1128|R30d|creator", re.I)
+n = 0
+for i, line in enumerate(t):
+    for sen in re.split(r"(?<=[.;|])\s+|\|", line):
+        a = A.search(sen) and not NEG.search(sen)
+        b = B.search(sen) and BT.search(sen) and CTX.search(line) and not NEG.search(sen) and not re.search(r"holder", sen, re.I)
+        if a or b:
+            n += 1; print(os.environ["LTV_SPEC_FILE"] + ":" + str(i + 1) + ": " + ("A" if a else "B") + ": " + sen.strip()[:200])
+sys.exit(1 if n else 0)
+' || { echo "FAIL: $SPEC restates a v6 cost or a top-up / falling-mark escape of the creator lock (r8 LOW-5 sentence rules)"; rc=1; }
 # the same for the code comments and the client: no "$1 frees $1" advice (a top-up does not release 1128), no 200-byte read claim, no live exit-lane claim (the lane is off since v6).
 CODE=${LTV_CLAIMS_FILES:-"Companions/LongTailVault.lean client/ltv.ts"}
 if grep -n -i -E 'each [$]1 added frees|frees [$]1 per|fields the LTV reads end at byte 200|Seniors exit on the RC.s exit lane when the vault.s cfg says|What a senior exit on the RC.s EXIT LANE can take right now|RC v2/v3: none|only .requireRcRecordsClosed. \(v7\) has run' $CODE; then

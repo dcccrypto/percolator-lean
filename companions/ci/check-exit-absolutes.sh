@@ -44,4 +44,10 @@ for f in $FILES; do
     echo "FAIL: $f carries a v8c anchor sentence that RC v8d made false (PROD-030)"; rc=1
   fi
 done
+# v8e (anchor p0): the v8d budget sentences are false once LpWithdraw under open records checks the lock at the stored mark p0
+for f in $FILES; do
+  if grep -n -i -E "spends (a|the) (stored )?budget|budget stored in the cfg|stores (a|the) (anchor )?code|the stored code is the only anchor state" "$f" | sed "s#^#$f:#"; then
+    echo "FAIL: $f carries a v8d anchor-budget sentence that RC v8e made false (docs/risk-spec-2.11.md \"The anchor\")"; rc=1
+  fi
+done
 exit $rc

@@ -36,6 +36,17 @@ jobs:
           python3 -I -B ci/check-funding-claims.py counts
           python3 -I -B ci/check-funding-claims.py strip-check
           python3 -I -B ci/test-funding-claims.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: RC / LTV client unit tests (no chain)
+        working-directory: companions
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts @solana/web3.js@1.98.4 @noble/hashes@1.8.0 tsx@4.21.0
+          cd e2e
+          for t in risk-anchor-client-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit client-browser-safe-unit; do
+            npx tsx $t.ts || { echo "FAIL: $t"; exit 1; }
+          done
   pin:
     runs-on: ubuntu-latest
     timeout-minutes: 120

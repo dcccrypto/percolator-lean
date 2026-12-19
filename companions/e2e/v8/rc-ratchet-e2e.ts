@@ -1,19 +1,26 @@
 /**
- * RC v8d (PROD-030): the LpWithdraw anchor. While the RC cfg has open holder records (rcLong + rcShort > 0) on a market that is not
- * RESOLVED / TOMBSTONED, an LpWithdraw from the LP is bounded by the budget stored at the anchor (the cfg word @496, bits 16-63,
- * `RiskController.lean` `anchorNext` / `wdOk` / `wdNext`) and spends it; it no longer moves the window. Spec: docs/risk-spec-2.11.md "The anchor".
- * Ports the council lean-ltv-r6 repros (seats/attacker-evidence ltv-rcv8-atk.ts RW, seats/risk-evidence risk-seat-ratchet-e2e.ts RKD / RKM)
- * as rows that must be RED on RC 54f02ed6 and GREEN on v8d, once for a plain RC LP (lpAuth = a key: P*) and once under an LTV with no
- * creator lock of its own (LTV v6 ad3be625: L*; the LTV v7 lock 1128 would hide the RC). Defensive, local surfpool only.
+ * RC v8e: the LpWithdraw anchor mark p0. While the RC cfg has open holder records (rcLong + rcShort > 0) on a market that is not
+ * RESOLVED / TOMBSTONED, an LpWithdraw from the LP must leave the LP lock holding at the anchor mark p0 (the mark of the fill that opened
+ * the records, stored in the cfg word @496 bits 16-55, `RiskController.lean` `anchorP0` / `lpHeadP`) as well as at the live mark: the
+ * requirement at p0 on the CURRENT exposure, within the settled equity re-marked to p0. Fills never move p0; records at zero clear it.
+ * Spec: docs/risk-spec-2.11.md "The anchor". Two-sided (ROOTCAUSE-v8d-anchor.md): ratchet rows (council lean-ltv-r6) must stay closed and
+ * liveness rows (council lean-ltv-r8 XGR, peak OI, realized gains, many fills) must open. P* = plain RC LP (lpAuth = a key);
+ * L* = under an LTV with no creator lock of its own (LTV v6 ad3be625; the LTV v7 lock 1128 would hide the RC). Defensive, local surfpool only.
  *   PRW / LRW: hedged pair alice long / bob short 20 u at mark 100; the LP withdraws to the bound (bisected by simulation), then at 84 / 70.56 /
  *     59.27 / 49.79 / 41.82, then the mark returns to 119 and both holders close in full.   RKD: same book, second withdrawal at 81, closes at 119.
  *     RKM: max-leverage market, alice long only, second withdrawal at 85, close at 115.
- *   PWT: no withdrawal at the anchor; the first withdrawal after the mark falls to 84 is still bounded by the budget stored at the opens.
- *   PDO: a dust open at 84 by a third party does not raise the budget.   PSD: a σ raise (SetDials) lowers the budget to its own headroom.
- *   PUP (CHEAT): a v8c cfg upgraded in place (no code stored): the first withdrawal under open records anchors at its own check.
+ *   PWT: no withdrawal at the anchor; the first withdrawal after the mark falls to 84 is bounded by the headroom at p0.
+ *   PDO: a dust open at 84 by a third party does not move p0.   PSD: a σ raise (SetDials) checks the lock at p0 at the new σ (PSD2: refused
+ *     when only the lock at p0 fails).   PUL: a leg that lost since p0 is credited back by the re-mark (only the live lock binds).
+ *   PUP (CHEAT): a v8c / v8d cfg upgraded in place (no p0 stored): the first withdrawal under open records stores p0 at its own check.
  *   PRO: under open records the cfg must be passed writable (1029); flat, a read-only cfg still works (the LTV passes it read-only).
- *   PRV (CHEAT): records open on a RESOLVED market: the budget does not apply.   PRKM4a / PRKM6: records at zero clear the code; a new holder starts a new budget.
- * Env: SCEN=comma list (PRW,PRKD,PRKM,PWT,PDO,PSD,PUP,PRO,PRV,LRW,LRKD,LRKM; default all). LTV_ID = an LTV v6 (ad3be625) program.
+ *   PRV (CHEAT): records open on a RESOLVED market: the anchor rule does not apply.   PRKM4a / PRKM6: records at zero clear p0; a new holder
+ *     stores a new p0.
+ *   XGR (council r8 attacker): eve's transient max open, a covered close and a 1-atom hold no longer lock the LP: it withdraws to the
+ *     requirement for the CURRENT exposure.   PKO: the same with ordinary peak OI and no attacker.   PRG: gains the LP realized from a
+ *     holder's losing close are withdrawable while another holder stays open.   PMF: many fills across a drifted mark keep p0; the LP is
+ *     held to the lock at p0 on the whole exposure; every holder closes at 119.
+ * Env: SCEN=comma list (PRW,PRKD,PRKM,PWT,PDO,PSD,PUP,PRO,PRV,LRW,LRKD,LRKM,XGR,PKO,PRG,PMF,PUL; default all). LTV_ID = an LTV v6 (ad3be625) program.
  */
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -95,6 +102,7 @@ const VARS: Record<string, Variant> = {
   M: { name: "max-leverage", im: 1000n, mm: 600n, maxMove: 100n, lam: 99_000n, lLaunch: 300n, lev: [300n, 320n, 333n] },
 };
 const OILOCK = String(RERR.oiLock);
+const TOL = 1_000_000n; // 1 USDC: model (client lpModel) vs the chain's bisected bound
 
 async function main() {
   console.log(`rc-ratchet e2e: RPC ${RPC} core ${P.toBase58()} risk ${RP.toBase58()} ltv ${LP_ID.toBase58()} relay ${FR.toBase58()}`);
@@ -197,7 +205,9 @@ async function main() {
   const stOf = async (b: BK) => { const f = await lpOf(b); const m = parseMarket(await acct(b.M.market)); const c = parseRiskCfg(await acct(b.rc.cfg));
     const lm = rc.lpModel(m, c, f, parsePortfolio(await acct(b.rc.rxL)), parsePortfolio(await acct(b.rc.rxS)), b.M.market);
     const l = f.legs.find((x: any) => x.market.equals(b.M.market) && x.sideName !== "flat");
-    return { f, m, c, lm, V: f.capital + f.totalLockedMm, mark: m.markPrice, code: c.anchorCode, lpLeg: l ? `${l.sideName} ${l.rawBasis}` : "flat" }; };
+    return { f, m, c, lm, V: f.capital + f.totalLockedMm, mark: m.markPrice, p0: c.anchorP0, head: lm.lp.head, lpLeg: l ? `${l.sideName} ${l.rawBasis}` : "flat" }; };
+  /** |a − b| ≤ TOL (model vs chain; the detail prints both) */
+  const near = (a: bigint, b: bigint) => (a > b ? a - b : b - a) <= TOL;
   /** largest amount the RC admits now (simulation bisection), then the first refused amount's code */
   const bisect = async (b: BK) => {
     const s = await stOf(b); let lo = 0n, hi = s.V;
@@ -232,6 +242,10 @@ async function main() {
   const fullExit = async (b: BK, tag: string) => { const s = await stOf(b); const t0 = await tokBal(destOf(b)); const r = await code(await wdIxs(b, s.V), [signerOf(b)]); const tk = (await tokBal(destOf(b))) - t0;
     check(`${tag}.lp-full-exit-when-flat`, s.c.rcLong === 0n && s.c.rcShort === 0n && s.lpLeg === "flat" && r === "LANDED" && tk === s.V, `rcLong ${s.c.rcLong} rcShort ${s.c.rcShort}; LP ${s.lpLeg}; withdraw all ${s.V} (${usd(s.V)}): ${r}, took ${tk}`); };
 
+  /** bisect the largest open of `t` the RC admits now (qty step 1000) */
+  const maxOpen = async (b: BK, t: TK, buys: boolean) => { let lo = 0n, hi = 1_000_000_000n;
+    while (hi - lo > 1000n) { const mid = (lo + hi) / 2n; if ((await sim([open(b, t, buys, mid)], [t.kp])) === "LANDED") lo = mid; else hi = mid; } return lo; };
+  const refresh = (b: BK, ...pfls: PublicKey[]) => send(pfls.map((k) => refreshLeg(P, { dex: DEX, market: b.M.market, portfolio: k })), []);
   // ---- RW (council lean-ltv-r6 attacker): the walk down, for a plain RC LP (PRW) and under an LTV v6 (LRW) ----
   for (const [id, kind] of [["PRW", "rc"], ["LRW", "ltv"]] as const) if (want(id)) {
     try {
@@ -240,14 +254,14 @@ async function main() {
       const oa = await code([open(b, alice, true, X)], [alice.kp]); const ob = await code([open(b, bob, false, X)], [bob.kp]);
       const s0 = await stOf(b);
       const w1 = await wdMax(b);
-      if (kind === "rc") check(`${id}1.first-withdrawal-to-the-budget`, oa === "LANDED" && ob === "LANDED" && w1.code === "LANDED" && w1.took === w1.aMax && w1.aMax > 0n,
-        `opens ${oa}/${ob}; V ${usd(s0.V)}, anchor code ${s0.code}; withdraw aMax ${w1.aMax} (${usd(w1.aMax)}): ${w1.code}, took ${w1.took}; 1 more atom: ${w1.over}`);
-      else info(`${id}1.first-withdrawal`, `opens ${oa}/${ob}; V ${usd(s0.V)}; WithdrawJunior aMax ${w1.aMax}: ${w1.code}, took ${w1.took} (1 atom: ${w1.over}; v8d: the LTV passes the RC cfg read-only, so under open records the RC refuses ${OILOCK})`);
+      if (kind === "rc") check(`${id}1.first-withdrawal-to-the-bound`, oa === "LANDED" && ob === "LANDED" && w1.code === "LANDED" && w1.took === w1.aMax && w1.aMax > 0n,
+        `opens ${oa}/${ob}; V ${usd(s0.V)}, p0 ${s0.p0} (mark ${s0.mark}), model headroom ${usd(s0.head)}; withdraw aMax ${w1.aMax} (${usd(w1.aMax)}): ${w1.code}, took ${w1.took}; 1 more atom: ${w1.over}`);
+      else info(`${id}1.first-withdrawal`, `opens ${oa}/${ob}; V ${usd(s0.V)}; WithdrawJunior aMax ${w1.aMax}: ${w1.code}, took ${w1.took} (1 atom: ${w1.over}; the LTV passes the RC cfg read-only, so under open records the RC refuses ${OILOCK})`);
       const steps = [84_000_000n, 70_560_000n, 59_270_000n, 49_790_000n, 41_820_000n]; const took: bigint[] = [];
       for (let k = 0; k < steps.length; k++) {
         await moveTo(b.M, steps[k]); const w = await wdMax(b); took.push(w.took); const s = await stOf(b);
         check(`${id}2.${k}.withdrawal-after-down-move-admits-0`, w.took === 0n && w.aMax === 0n && w.over === OILOCK,
-          `mark ${s.mark}: aMax ${w.aMax} (1 atom: ${w.over}) ${w.code}, took ${w.took}; V ${usd(s.V)} live req ${s.lm.lp.reqS} eq ${s.lm.lp.eq}; code ${s.code}`);
+          `mark ${s.mark}: aMax ${w.aMax} (1 atom: ${w.over}) ${w.code}, took ${w.took}; V ${usd(s.V)} live req ${s.lm.lp.reqS} eq ${s.lm.lp.eq}; p0 ${s.p0}: req ${s.lm.lp.req0} eq ${s.lm.lp.eq0}`);
       }
       const later = took.reduce((x, y) => x + y, 0n);
       check(`${id}2t.later-take-is-zero`, later === 0n, `taken after the first: ${took.join(" + ")} = ${later} (${usd(later)}); first ${usd(w1.took)}; total ${usd(w1.took + later)} (RC 54f02ed6 + LTV v6: 1,369.33 of 2,006)`);
@@ -267,23 +281,23 @@ async function main() {
       const alice = await mkTaker(30_000n * U), bob = await mkTaker(30_000n * U); const X = 20_000_000n;
       const oa = await code([open(b, alice, true, X)], [alice.kp]); const ob = oneSided ? "n/a" : await code([open(b, bob, false, X)], [bob.kp]);
       const w1 = await wdMax(b); const s1 = await stOf(b);
-      info(`${id}1.first-withdrawal`, `${b.vr.name}; opens ${oa}/${ob}; withdraw aMax ${w1.aMax} (${usd(w1.aMax)}) at mark ${s1.mark}: ${w1.code}, took ${w1.took} (1 atom more: ${w1.over}); code after ${s1.code}`);
+      info(`${id}1.first-withdrawal`, `${b.vr.name}; opens ${oa}/${ob}; withdraw aMax ${w1.aMax} (${usd(w1.aMax)}) at mark ${s1.mark}: ${w1.code}, took ${w1.took} (1 atom more: ${w1.over}); p0 ${s1.p0}`);
       const n1 = await moveTo(b.M, down); const w2 = await wdMax(b); const s2 = await stOf(b);
-      check(`${id}2.second-withdrawal-admits-0`, w2.took === 0n && w2.over === OILOCK, `mark -> ${down} in ${n1}: aMax ${w2.aMax} (${usd(w2.aMax)}), 1 atom: ${w2.over}, ${w2.code}, took ${w2.took} (RC 54f02ed6: RKD 289.25, RKM 96.36); live req ${s2.lm.lp.reqS} eq ${s2.lm.lp.eq}`);
+      check(`${id}2.second-withdrawal-admits-0`, w2.took === 0n && w2.over === OILOCK, `mark -> ${down} in ${n1}: aMax ${w2.aMax} (${usd(w2.aMax)}), 1 atom: ${w2.over}, ${w2.code}, took ${w2.took} (RC 54f02ed6: RKD 289.25, RKM 96.36); live req ${s2.lm.lp.reqS} eq ${s2.lm.lp.eq}; p0 ${s2.p0}: req ${s2.lm.lp.req0} eq ${s2.lm.lp.eq0}`);
       const n2 = await moveTo(b.M, back);
       const ca = await exitCode(b, alice); const aA = await takerLeg(b, alice);
       const cb = oneSided ? "n/a" : await exitCode(b, bob); const bA = oneSided ? "flat" : await takerLeg(b, bob);
       check(`${id}3.holders-full-closes`, ca === "LANDED" && (oneSided || cb === "LANDED") && aA === "flat" && bA === "flat", `mark ${down} -> ${back} in ${n2}; alice ${ca} (${aA}), bob ${cb} (${bA}); creator took ${usd(w1.took + w2.took)}`);
       if (id === "PRKM" && aA === "flat" && bA === "flat") {
-        // records at zero clear the code; a new holder starts a new budget at its own open
+        // records at zero clear p0; a new holder stores a new p0 at its own open
         const sf = await stOf(b);
-        check("PRKM4a.records-flat-clear-the-code", sf.c.rcLong === 0n && sf.c.rcShort === 0n && sf.code === 0n, `rcLong ${sf.c.rcLong} rcShort ${sf.c.rcShort}; anchor code ${sf.code} (want 0)`);
+        check("PRKM4a.records-flat-clear-p0", sf.c.rcLong === 0n && sf.c.rcShort === 0n && sf.p0 === 0n, `rcLong ${sf.c.rcLong} rcShort ${sf.c.rcShort}; p0 ${sf.p0} (want 0)`);
         const part = sf.V / 10n; const t0 = await tokBal(lpTok); const h1 = await code(await wdIxs(b, part), [lpk]); const th = (await tokBal(lpTok)) - t0;
-        check("PRKM4b.flat-withdrawal-unbounded-by-the-old-budget", h1 === "LANDED" && th === part, `records flat, LP ${sf.lpLeg}: withdraw a tenth ${usd(part)} (the old budget is spent): ${h1}, took ${th}`);
+        check("PRKM4b.flat-withdrawal-unbounded-by-the-old-budget", h1 === "LANDED" && th === part, `records flat, LP ${sf.lpLeg}: withdraw a tenth ${usd(part)}: ${h1}, took ${th}`);
         const carol = await mkTaker(30_000n * U); const oc = await code([open(b, carol, true, 2_000_000n)], [carol.kp]); const sc = await stOf(b);
         const w3 = await wdMax(b); const s3 = await stOf(b);
-        check("PRKM6.new-holder-new-budget", oc === "LANDED" && sc.code > 1n && w3.code === "LANDED" && w3.took === sc.code - 1n && s3.code === 1n,
-          `carol opens 2 u at ${sc.mark}: ${oc}; code ${sc.code}; LP withdraws aMax ${w3.aMax} (${usd(w3.aMax)}) = code - 1: ${w3.code}, took ${w3.took}; code after ${s3.code}`);
+        check("PRKM6.new-holder-new-p0", oc === "LANDED" && sc.p0 === sc.mark && w3.code === "LANDED" && w3.took === w3.aMax && near(w3.took, sc.head) && w3.over === OILOCK && s3.p0 === sc.p0,
+          `carol opens 2 u at ${sc.mark}: ${oc}; p0 ${sc.p0}; model headroom ${usd(sc.head)}; LP withdraws aMax ${w3.aMax} (${usd(w3.aMax)}): ${w3.code}, took ${w3.took}, 1 atom more: ${w3.over}; p0 after ${s3.p0}`);
         const cc = await exitCode(b, carol); info("PRKM6c.carol-close", `${cc} (${await takerLeg(b, carol)})`);
       } else if (aA === "flat" && bA === "flat") await fullExit(b, `${id}4`);
     } catch (e: any) { crash(id, e); }
@@ -295,11 +309,11 @@ async function main() {
       const b = await mkBook("rc", VARS.S, 2000n * U);
       const alice = await mkTaker(30_000n * U), bob = await mkTaker(30_000n * U); const X = 20_000_000n;
       await code([open(b, alice, true, X)], [alice.kp]); await code([open(b, bob, false, X)], [bob.kp]);
-      const s0 = await stOf(b); const budget = s0.code > 0n ? s0.code - 1n : -1n;
+      const s0 = await stOf(b); const budget = s0.head;
       await moveTo(b.M, 84_000_000n); const s1 = await stOf(b); const live = s1.lm.lp.eq - s1.lm.lp.reqS;
       const w = await wdMax(b);
-      check("PWT1.first-withdrawal-after-fall-bounded-by-the-opens-budget", w.code === "LANDED" && w.took === budget && w.over === OILOCK && w.took < live,
-        `code at the opens ${s0.code} (budget ${usd(budget)} at mark ${s0.mark}); mark -> ${s1.mark}: live headroom (client model) ${usd(live)}; withdraw aMax ${w.aMax}: ${w.code}, took ${w.took}, 1 atom more: ${w.over}`);
+      check("PWT1.first-withdrawal-after-fall-bounded-by-the-headroom-at-p0", s0.p0 === s0.mark && s1.p0 === s0.p0 && w.code === "LANDED" && near(w.took, budget) && w.over === OILOCK && w.took + TOL < live,
+        `p0 ${s0.p0} stored at the opens (headroom there ${usd(budget)}); mark -> ${s1.mark}: live headroom (client model) ${usd(live)}, at p0 ${usd(s1.lm.lp.eq0 - s1.lm.lp.req0)}; withdraw aMax ${w.aMax}: ${w.code}, took ${w.took}, 1 atom more: ${w.over}`);
       await moveTo(b.M, 119_000_000n);
       const ca = await exitCode(b, alice), cb = await exitCode(b, bob);
       check("PWT3.holders-full-closes-at-119", ca === "LANDED" && cb === "LANDED", `alice ${ca} (${await takerLeg(b, alice)}), bob ${cb} (${await takerLeg(b, bob)})`);
@@ -315,8 +329,8 @@ async function main() {
       const w1 = await wdMax(b); await moveTo(b.M, 84_000_000n);
       const oe = await code([open(b, eve, true, 1n)], [eve.kp]); const s = await stOf(b);
       const w2 = await wdMax(b);
-      check("PDO2.dust-open-does-not-raise-the-budget", oe === "LANDED" && w2.took === 0n && w2.over === OILOCK,
-        `first withdrawal ${usd(w1.took)} at 100; mark 84; eve opens 1 atom: ${oe}; code ${s.code}; live headroom (model) ${usd(s.lm.lp.eq - s.lm.lp.reqS)}; withdraw aMax ${w2.aMax}, took ${w2.took}, 1 atom: ${w2.over}`);
+      check("PDO2.dust-open-does-not-move-p0", oe === "LANDED" && s.p0 === 100_000_000n && w2.took === 0n && w2.over === OILOCK,
+        `first withdrawal ${usd(w1.took)} at 100; mark 84; eve opens 1 atom: ${oe}; p0 ${s.p0}; live headroom (model) ${usd(s.lm.lp.eq - s.lm.lp.reqS)}, at p0 ${usd(s.lm.lp.eq0 - s.lm.lp.req0)}; withdraw aMax ${w2.aMax}, took ${w2.took}, 1 atom: ${w2.over}`);
     } catch (e: any) { crash("PDO", e); }
     await conservation("PDO5.conservation");
   }
@@ -329,12 +343,43 @@ async function main() {
       const s0 = await stOf(b);
       const sd = await code([rc.setDials(RP, { cfg: b.rc.cfg, riskAuth: riskAuth.publicKey, market: b.M.market, lambdaBps: s0.c.lambdaBps, kinkBps: s0.c.kinkBps, utilMaxBps: s0.c.utilMaxBps,
         thr: s0.c.thr as [bigint, bigint, bigint], lev: s0.c.lev as [bigint, bigint, bigint], padBps: 3000n, lock: { lpPortfolio: b.rc.lp, rxLong: b.rc.rxL, rxShort: b.rc.rxS } })], [riskAuth]);
-      const s1 = await stOf(b); const budget = s1.code - 1n;
+      const s1 = await stOf(b); const budget = s1.head;
       await moveTo(b.M, 84_000_000n); const w = await wdMax(b); const s2 = await stOf(b);
-      check("PSD1.sigma-raise-lowers-the-budget", sd === "LANDED" && s1.c.padBps === 3000n && s1.code < s0.code && w.code === "LANDED" && w.took === budget && w.over === OILOCK,
-        `code at the opens ${s0.code} (σ ${s0.c.padBps}); SetDials σ 3000 with the lock accounts: ${sd}; σ ${s1.c.padBps}, code ${s1.code}; mark -> ${s2.mark}: withdraw aMax ${w.aMax} (${usd(w.aMax)}): ${w.code}, took ${w.took}, 1 atom more: ${w.over}`);
+      check("PSD1.sigma-raise-held-at-p0", sd === "LANDED" && s1.c.padBps === 3000n && s1.p0 === s0.p0 && s0.p0 === s0.mark && budget + TOL < s0.head && w.code === "LANDED" && near(w.took, budget) && w.over === OILOCK,
+        `p0 ${s0.p0}, headroom ${usd(s0.head)} at σ ${s0.c.padBps}; SetDials σ 3000 with the lock accounts: ${sd}; σ ${s1.c.padBps}, p0 ${s1.p0}, headroom ${usd(budget)}; mark -> ${s2.mark}: withdraw aMax ${w.aMax} (${usd(w.aMax)}): ${w.code}, took ${w.took}, 1 atom more: ${w.over}`);
     } catch (e: any) { crash("PSD", e); }
     await conservation("PSD5.conservation");
+  }
+  // ---- PSD2: after the mark moved in the LP's favour and it withdrew to the lock at p0, a σ raise that the live lock admits but the lock at
+  //      p0 does not is refused (1035) ----
+  if (want("PSD")) {
+    try {
+      const b = await mkBook("rc", VARS.S, 2000n * U);
+      const alice = await mkTaker(30_000n * U); const oa = await code([open(b, alice, true, 20_000_000n)], [alice.kp]);
+      await moveTo(b.M, 84_000_000n); const w = await wdMax(b); const s0 = await stOf(b);
+      const live3 = rc.stressReq(s0.m, s0.lm.lp.W, 3000n, s0.lm.lp.L), at03 = rc.stressReq({ ...s0.m, markPrice: s0.p0 }, s0.lm.lp.W, 3000n, s0.lm.lp.L);
+      const sd = await code([rc.setDials(RP, { cfg: b.rc.cfg, riskAuth: riskAuth.publicKey, market: b.M.market, lambdaBps: s0.c.lambdaBps, kinkBps: s0.c.kinkBps, utilMaxBps: s0.c.utilMaxBps,
+        thr: s0.c.thr as [bigint, bigint, bigint], lev: s0.c.lev as [bigint, bigint, bigint], padBps: 3000n, lock: { lpPortfolio: b.rc.lp, rxLong: b.rc.rxL, rxShort: b.rc.rxS } })], [riskAuth]);
+      const s1 = await stOf(b);
+      check("PSD2.sigma-raise-refused-at-p0", oa === "LANDED" && w.code === "LANDED" && live3 <= s0.lm.lp.eq && at03 > s0.lm.lp.eq0 && sd === String(RERR.lpLock) && s1.c.padBps === 2000n,
+        `alice 20 u long at 100 (p0 ${s0.p0}); mark 84: LP withdrew ${usd(w.took)} to its bound; σ 3000 would need live ${usd(live3)} of ${usd(s0.lm.lp.eq)}, at p0 ${usd(at03)} of ${usd(s0.lm.lp.eq0)}; SetDials σ 3000: ${sd} (want ${RERR.lpLock}); σ now ${s1.c.padBps}`);
+    } catch (e: any) { crash("PSD2", e); }
+    await conservation("PSD6.conservation");
+  }
+  // ---- PUL: the LP is long against a short holder and the mark fell (the leg lost since p0): the re-mark to p0 credits the loss back, so only
+  //      the live lock binds ----
+  if (want("PUL")) {
+    try {
+      const b = await mkBook("rc", VARS.S, 2000n * U);
+      const bob = await mkTaker(30_000n * U); const ob = await code([open(b, bob, false, 20_000_000n)], [bob.kp]);
+      await moveTo(b.M, 90_000_000n); await refresh(b, b.rc.lp); const s = await stOf(b); const live = s.lm.lp.eq - s.lm.lp.reqS, at0 = s.lm.lp.eq0 - s.lm.lp.req0;
+      const noCredit = s.lm.lp.eq - s.lm.lp.req0; const w = await wdMax(b);
+      check("PUL1.remark-credits-the-loss-since-p0", ob === "LANDED" && at0 > live && noCredit + TOL < live && w.code === "LANDED" && near(w.took, live) && w.over === OILOCK,
+        `bob 20 u short at 100; mark ${s.mark}, LP ${s.lpLeg}; live headroom ${usd(live)}, at p0 ${usd(at0)} (without the credit ${usd(noCredit)}); LP withdraws aMax ${usd(w.aMax)}: ${w.code}, took ${usd(w.took)}; 1 atom more: ${w.over}`);
+      await moveTo(b.M, 81_000_000n); const cb = await exitCode(b, bob);
+      check("PUL2.bob-closes-at-81", cb === "LANDED", `bob ${cb} (${await takerLeg(b, bob)})`);
+    } catch (e: any) { crash("PUL", e); }
+    await conservation("PUL5.conservation");
   }
   // ---- PUP (CHEAT, surfnet_setAccount): a v8c cfg upgraded in place has code 0; the first withdrawal under open records anchors at its own check ----
   if (want("PUP")) {
@@ -345,12 +390,21 @@ async function main() {
       const d = Buffer.from(await acct(b.rc.cfg)); const word = d.readBigUInt64LE(496); d.writeBigUInt64LE(word & 0xffffn, 496); await setAcct(b.rc.cfg, d);
       const s0 = await stOf(b);
       const w1 = await wdMax(b); const s1 = await stOf(b);
-      check("PUP1.first-withdrawal-anchors-at-its-check", s0.code === 0n && w1.code === "LANDED" && w1.took > 0n && s1.code >= 1n && w1.over === OILOCK,
-        `word @496 ${word} -> ${word & 0xffffn} (code ${s0.code}, σ ${s0.c.padBps}); withdraw aMax ${w1.aMax} (${usd(w1.aMax)}): ${w1.code}, took ${w1.took}; code after ${s1.code}`);
+      check("PUP1.first-withdrawal-anchors-at-its-check", word >> 56n === 0xe8n && s0.p0 === 0n && w1.code === "LANDED" && w1.took > 0n && s1.p0 === s0.mark && w1.over === OILOCK,
+        `word @496 ${word} -> ${word & 0xffffn} (a v8c word: p0 ${s0.p0}, σ ${s0.c.padBps}); withdraw aMax ${w1.aMax} (${usd(w1.aMax)}): ${w1.code}, took ${w1.took}; p0 after ${s1.p0}`);
       await moveTo(b.M, 84_000_000n); const w2 = await wdMax(b);
       check("PUP2.later-withdrawal-admits-0", w2.took === 0n && w2.over === OILOCK, `mark 84: aMax ${w2.aMax}, took ${w2.took}, 1 atom: ${w2.over}`);
       await moveTo(b.M, 119_000_000n); const ca = await exitCode(b, alice), cb = await exitCode(b, bob);
       check("PUP3.holders-full-closes-at-119", ca === "LANDED" && cb === "LANDED", `alice ${ca}, bob ${cb}`);
+      // a v8d word (bits 16-63 = an old budget code, here a spent one: 1) reads as no p0: the first lock check under open records anchors
+      const carol = await mkTaker(30_000n * U), dave = await mkTaker(30_000n * U);
+      await moveTo(b.M, 100_000_000n); await code([open(b, carol, true, X)], [carol.kp]); await code([open(b, dave, false, X)], [dave.kp]);
+      const d4 = Buffer.from(await acct(b.rc.cfg)); const w4 = d4.readBigUInt64LE(496); d4.writeBigUInt64LE((1n << 16n) | (w4 & 0xffffn), 496); await setAcct(b.rc.cfg, d4);
+      const s4 = await stOf(b); const w5 = await wdMax(b); const s5 = await stOf(b); await moveTo(b.M, 84_000_000n); const w6 = await wdMax(b);
+      check("PUP4.v8d-word-anchors-once", s4.p0 === 0n && w5.code === "LANDED" && s5.p0 === s4.mark && w6.took === 0n && w6.over === OILOCK,
+        `v8d word (code 1, σ ${s4.c.padBps}): p0 ${s4.p0}; first withdrawal at ${s4.mark}: aMax ${usd(w5.aMax)} ${w5.code}; p0 after ${s5.p0}; at 84: aMax ${w6.aMax}, 1 atom: ${w6.over}`);
+      await moveTo(b.M, 119_000_000n); const cc = await exitCode(b, carol), cd = await exitCode(b, dave);
+      check("PUP5.holders-full-closes-at-119", cc === "LANDED" && cd === "LANDED", `carol ${cc}, dave ${cd}`);
     } catch (e: any) { crash("PUP", e); }
     await conservation("PUP5.conservation");
   }
@@ -372,17 +426,100 @@ async function main() {
   if (want("PRV")) {
     try {
       const b = await mkBook("rc", VARS.S, 2000n * U);
-      const d = Buffer.from(await acct(b.rc.cfg)); d.writeBigUInt64LE(1n, 440); d.writeBigUInt64LE((1n << 16n) | (d.readBigUInt64LE(496) & 0xffffn), 496); await setAcct(b.rc.cfg, d);
-      const r0 = await code(await wdIxs(b, 1n), [lpk]);
-      check("PRV0.active-spent-budget-refused", r0 === OILOCK, `ACTIVE, rcLong 1, code 1 (budget 0): withdraw 1 atom: ${r0} (want ${OILOCK})`);
+      const d = Buffer.from(await acct(b.rc.cfg)); d.writeBigUInt64LE(1n, 440); await setAcct(b.rc.cfg, d);
+      const r0 = await code(await wdIxs(b, 1n, false), [lpk]);
+      check("PRV0.active-anchor-rule-applies", r0 === OILOCK, `ACTIVE, rcLong 1: withdraw 1 atom with the cfg read-only: ${r0} (want ${OILOCK})`);
       const mk = Buffer.from(await acct(b.M.market)); const st = async (x: number) => { const m2 = Buffer.from(mk); m2[4] = x; await setAcct(b.M.market, m2); };
-      await st(2); const s = await stOf(b); const half = s.V / 2n; const t0 = await tokBal(lpTok); const r1 = await code(await wdIxs(b, half), [lpk]); const tk = (await tokBal(lpTok)) - t0;
-      check("PRV1.resolved-budget-does-not-apply", r1 === "LANDED" && tk === half, `status RESOLVED, rcLong 1, code 1: withdraw ${usd(half)}: ${r1}, took ${tk}`);
-      await st(3); const r2 = await code(await wdIxs(b, 1n * U), [lpk]);
-      info("PRV2.tombstoned", `status TOMBSTONED (Core a653dcf never writes it), rcLong 1, code 1: withdraw 1 USDC: ${r2}`);
+      await st(2); const s = await stOf(b); const half = s.V / 2n; const t0 = await tokBal(lpTok); const r1 = await code(await wdIxs(b, half, false), [lpk]); const tk = (await tokBal(lpTok)) - t0;
+      check("PRV1.resolved-anchor-rule-does-not-apply", r1 === "LANDED" && tk === half, `status RESOLVED, rcLong 1, cfg read-only: withdraw ${usd(half)}: ${r1}, took ${tk}`);
+      await st(3); const r2 = await code(await wdIxs(b, 1n * U, false), [lpk]);
+      info("PRV2.tombstoned", `status TOMBSTONED (Core a653dcf never writes it), rcLong 1, cfg read-only: withdraw 1 USDC: ${r2}`);
       await st(0);
     } catch (e: any) { crash("PRV", e); }
     await conservation("PRV5.conservation");
+  }
+
+  // ---- XGR (council lean-ltv-r8 attacker, atk-r8-grief.ts): a third party's transient max open, a covered close and a 1-atom hold ----
+  if (want("XGR")) {
+    try {
+      const b = await mkBook("rc", VARS.S, 10_000n * U);
+      const alice = await mkTaker(30_000n * U), eve = await mkTaker(60_000n * U), carol = await mkTaker(30_000n * U);
+      const oa = await code([open(b, alice, true, 2_000_000n)], [alice.kp]);
+      const s0 = await stOf(b); const bs0 = await bisect(b);
+      info("XGR0.honest-state", `alice opens 2 u long: ${oa}; V ${usd(s0.V)}; p0 ${s0.p0}; model headroom ${usd(s0.head)}; LP aMax now ${usd(bs0.aMax)} (1 more: ${bs0.overCode})`);
+      const q = await maxOpen(b, eve, true); const eCap0 = parsePortfolio(await acct(eve.pfl)).capital;
+      const oe = await code([open(b, eve, true, q)], [eve.kp]); const s1 = await stOf(b);
+      info("XGR1.eve-max-open", `eve opens ${q} qty (${usd(q)} u) long: ${oe}; p0 ${s1.p0}; records L ${s1.c.rcLong} S ${s1.c.rcShort}; model headroom ${usd(s1.head)}; refused above: ${await sim([open(b, eve, true, q + 1000n)], [eve.kp])}`);
+      const ce = await exitCode(b, eve); const eL = await takerLeg(b, eve); const s2 = await stOf(b); const eCap1 = parsePortfolio(await acct(eve.pfl)).capital;
+      const live2 = s2.lm.lp.eq - s2.lm.lp.reqS; const bs2 = await bisect(b);
+      check("XGR2.after-eve-closes-lp-withdraws-to-the-current-requirement", ce === "LANDED" && eL === "flat" && s2.p0 === s0.p0 && near(bs2.aMax, s2.head) && bs2.aMax * 100n >= live2 * 99n && bs2.overCode === OILOCK,
+        `eve covered close: ${ce} (${eL}); records L ${s2.c.rcLong} S ${s2.c.rcShort}; p0 ${s2.p0}; live headroom (model) ${usd(live2)}, model headroom ${usd(s2.head)}; LP aMax ${usd(bs2.aMax)} (v8d f61ecde4: 0.04; 1 more: ${bs2.overCode}); eve cost ${usd(eCap0 - eCap1)}`);
+      const oc = await code([open(b, carol, true, 1_000_000n)], [carol.kp]); const od = await code([open(b, eve, true, 1n)], [eve.kp]);
+      info("XGR3.carol-open-eve-dust", `carol opens 1 u: ${oc}; eve opens 1 atom: ${od} (${await takerLeg(b, eve)})`);
+      const ca = await exitCode(b, alice); const cc = await exitCode(b, carol); const s4 = await stOf(b); const live4 = s4.lm.lp.eq - s4.lm.lp.reqS;
+      const w4 = await wdMax(b); const s5 = await stOf(b);
+      check("XGR5.eve-dust-hold-lp-withdraws-to-the-requirement", ca === "LANDED" && cc === "LANDED" && s4.c.rcLong > 0n && w4.code === "LANDED" && w4.took === w4.aMax && near(w4.took, s4.head) && w4.took * 100n >= live4 * 99n && w4.over === OILOCK && s5.lm.lp.ok && s5.lm.lp.ok0,
+        `alice ${ca}, carol ${cc}; records L ${s4.c.rcLong} S ${s4.c.rcShort} (eve's atom); V ${usd(s4.V)}; live headroom ${usd(live4)}, model headroom ${usd(s4.head)}; LP withdraws aMax ${usd(w4.aMax)}: ${w4.code}, took ${usd(w4.took)} (v8d f61ecde4: 0.04), 1 atom more: ${w4.over}; after: V ${usd(s5.V)}, live req ${usd(s5.lm.lp.reqS)}, req at p0 ${usd(s5.lm.lp.req0)}`);
+      const ed = await exitCode(b, eve); const s6 = await stOf(b);
+      check("XGR7.eve-dust-close-lands", ed === "LANDED" && s6.c.rcLong === 0n && s6.p0 === 0n, `eve closes dust: ${ed}; records L ${s6.c.rcLong} S ${s6.c.rcShort}; p0 ${s6.p0}`);
+      if (s6.c.rcLong === 0n && s6.c.rcShort === 0n) await fullExit(b, "XGR8");
+    } catch (e: any) { crash("XGR", e); }
+    await conservation("XGR9.conservation");
+  }
+  // ---- PKO: ordinary peak OI (no attacker): two honest holders fill the lock, then close; the LP's withdrawable follows exposure down ----
+  if (want("PKO")) {
+    try {
+      const b = await mkBook("rc", VARS.S, 10_000n * U);
+      const alice = await mkTaker(30_000n * U), bob = await mkTaker(60_000n * U), carol = await mkTaker(60_000n * U);
+      const oa = await code([open(b, alice, true, 2_000_000n)], [alice.kp]); const s0 = await stOf(b);
+      const qb = (await maxOpen(b, bob, true)) / 2n; const ob = await code([open(b, bob, true, qb)], [bob.kp]);
+      const qc = await maxOpen(b, carol, true); const oc = await code([open(b, carol, true, qc)], [carol.kp]); const s1 = await stOf(b); const bs1 = await bisect(b);
+      info("PKO1.peak", `alice 2 u: ${oa}; bob ${usd(qb)} u: ${ob}; carol ${usd(qc)} u: ${oc}; records L ${s1.c.rcLong}; p0 ${s1.p0}; model headroom ${usd(s1.head)}; LP aMax at the peak ${usd(bs1.aMax)}`);
+      const cb = await exitCode(b, bob); const cc = await exitCode(b, carol); const s2 = await stOf(b); const live2 = s2.lm.lp.eq - s2.lm.lp.reqS;
+      const w2 = await wdMax(b);
+      check("PKO2.after-peak-closes-lp-withdraws-to-the-current-requirement", cb === "LANDED" && cc === "LANDED" && s2.p0 === s0.p0 && w2.code === "LANDED" && near(w2.took, s2.head) && w2.took * 100n >= live2 * 99n && w2.over === OILOCK,
+        `bob ${cb}, carol ${cc} close; records L ${s2.c.rcLong} (alice); live headroom ${usd(live2)}, model headroom ${usd(s2.head)}; LP withdraws aMax ${usd(w2.aMax)}: ${w2.code}, took ${usd(w2.took)} (peak aMax ${usd(bs1.aMax)}); 1 atom more: ${w2.over}`);
+      await moveTo(b.M, 119_000_000n); const ca = await exitCode(b, alice);
+      check("PKO3.alice-closes-at-119", ca === "LANDED", `alice ${ca} (${await takerLeg(b, alice)})`);
+    } catch (e: any) { crash("PKO", e); }
+    await conservation("PKO5.conservation");
+  }
+  // ---- PRG: gains the LP realized from a holder's losing close are withdrawable while another holder stays open ----
+  if (want("PRG")) {
+    try {
+      const b = await mkBook("rc", VARS.S, 2000n * U);
+      const alice = await mkTaker(30_000n * U), bob = await mkTaker(30_000n * U);
+      const oa = await code([open(b, alice, true, 20_000_000n)], [alice.kp]); const ob = await code([open(b, bob, true, 1_000_000n)], [bob.kp]);
+      const w1 = await wdMax(b); const s1 = await stOf(b);
+      info("PRG1.withdraw-to-the-bound-at-p0", `alice 20 u ${oa}, bob 1 u ${ob} long at ${s1.mark}; p0 ${s1.p0}; LP withdraws ${usd(w1.took)} (${w1.code}); V ${usd(s1.V)}`);
+      await moveTo(b.M, 90_000_000n); const ca = await exitCode(b, alice);
+      await refresh(b, bob.pfl, b.rc.lp); const s2 = await stOf(b); const gain = s2.V - s1.V;
+      const w2 = await wdMax(b); const s3 = await stOf(b);
+      check("PRG2.realized-gains-withdrawable", ca === "LANDED" && gain > 0n && s2.p0 === s1.p0 && w2.code === "LANDED" && w2.took >= gain && near(w2.took, s2.head) && w2.over === OILOCK && s3.lm.lp.ok0,
+        `mark 90: alice closes in full ${ca}; LP realized ${usd(gain)} (V ${usd(s1.V)} -> ${usd(s2.V)}); bob 1 u still open, p0 ${s2.p0}; live headroom ${usd(s2.lm.lp.eq - s2.lm.lp.reqS)}, at p0 ${usd(s2.lm.lp.eq0 - s2.lm.lp.req0)}; LP withdraws ${usd(w2.took)} (${w2.code}; v8d: 0, budget spent), 1 atom more: ${w2.over}`);
+      await moveTo(b.M, 119_000_000n); const cb = await exitCode(b, bob);
+      check("PRG3.bob-closes-at-119", cb === "LANDED", `bob ${cb} (${await takerLeg(b, bob)})`);
+    } catch (e: any) { crash("PRG", e); }
+    await conservation("PRG5.conservation");
+  }
+  // ---- PMF: many fills across a drifted mark; p0 stays; the LP is held to the lock at p0 on the whole exposure; closes at 119 ----
+  if (want("PMF")) {
+    try {
+      const b = await mkBook("rc", VARS.S, 4000n * U);
+      const T = await Promise.all(Array.from({ length: 5 }, () => mkTaker(30_000n * U)));
+      const plan: [number, bigint, boolean, bigint][] = [[0, 100_000_000n, true, 10_000_000n], [1, 95_000_000n, true, 5_000_000n], [2, 90_000_000n, true, 5_000_000n],
+        [3, 85_000_000n, true, 5_000_000n], [4, 85_000_000n, false, 3_000_000n], [1, 80_000_000n, true, 2_000_000n]];
+      const p0s: bigint[] = []; const codes: string[] = [];
+      for (const [i, px, buys, q] of plan) { await moveTo(b.M, px); codes.push(await code([open(b, T[i], buys, q)], [T[i].kp])); p0s.push((await stOf(b)).p0); }
+      const pc = await exitCode(b, T[0], 2_000_000n); p0s.push((await stOf(b)).p0);
+      check("PMF1.fills-never-move-p0", codes.every((c) => c === "LANDED") && pc === "LANDED" && p0s.every((x) => x === 100_000_000n), `fills ${codes.join(",")} at 100/95/90/85/85/80, alice partial close ${pc}; p0 after each: ${p0s.join(",")}`);
+      const s = await stOf(b); const live = s.lm.lp.eq - s.lm.lp.reqS, at0 = s.lm.lp.eq0 - s.lm.lp.req0; const w = await wdMax(b);
+      check("PMF2.withdrawal-held-to-the-lock-at-p0", at0 < live && w.code === "LANDED" && near(w.took, s.head) && w.over === OILOCK,
+        `mark ${s.mark}, LP ${s.lpLeg}; live headroom ${usd(live)} (v8c would take this), at p0 ${usd(at0)}; LP withdraws aMax ${usd(w.aMax)}: ${w.code}, took ${usd(w.took)}; 1 atom more: ${w.over}`);
+      await moveTo(b.M, 119_000_000n); const cs: string[] = []; for (const t of T) cs.push(await exitCode(b, t));
+      check("PMF3.every-holder-closes-at-119", cs.every((c) => c === "LANDED"), `closes at 119: ${cs.join(",")}`);
+    } catch (e: any) { crash("PMF", e); }
+    await conservation("PMF5.conservation");
   }
 
   await conservation("Z.conservation-end");
