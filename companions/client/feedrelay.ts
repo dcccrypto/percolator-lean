@@ -30,7 +30,7 @@ export const holdSlots = (maxStaleness: bigint): bigint => {
   const w8 = maxStaleness / 8n < 1n ? 1n : maxStaleness / 8n, h = maxStaleness / 2n, t = h < HOLD_TOL_SLOTS ? h : HOLD_TOL_SLOTS, w = w8 < t ? t : w8;
   return maxStaleness > w ? maxStaleness - w : 0n;
 };
-/** Mirror of Lean `pCapNat`: Core's per-update funding cap in whole units over `dt` slots. */
+/** Mirror of Lean `pCapNat` (the time term `maxFundDelta`, whole units over `dt` slots). Core's per-update cap: spec §Price-move budget interaction. */
 export const coreFundCapUnits = (oldP: bigint, maxFundE6: bigint, dt: bigint): bigint => (oldP * maxFundE6 * (dt < 720_000n ? dt : 720_000n)) / (1_000_000n * 72_000n);
 /** `G` is `ceil(FUND_CARRY_DEN / (oldP * maxFundE6))`, and 0 when `oldP * maxFundE6` is 0. Theorems: `pCap_zero_below_G`, `pCap_unfundable` (see `fundingRegime`). */
 export const fundingGapSlots = (oldP: bigint, maxFundE6: bigint): bigint => {
@@ -67,7 +67,8 @@ export function pricePlan(oldP: bigint, dist: bigint, maxAllowed: bigint, pCap: 
  *  Allow-listed facts: spec §Funding-claim allow-list.
  *  [FC-1] `pCap_zero_below_G`: if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`.
  *  [FC-2] `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0`.
- *  Unpaid units of a landing: `held_landing_grow` (spec §Theorems R2).
+ *  The label "pays" is the branch `G = 1`; it is a label of the branch, not a statement of what a market is paid.
+ *  Unpaid units of a landing on the full reserve: `held_landing_grow` (spec §Theorems R2).
  *  Funding of named rows: spec §Named-row facts. A launcher / UI should show the regime, and for "held" `fundingTrendLimitBps`. */
 export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: bigint): "pays" | "held" | "residual" | "unfundable" {
   const g = fundingGapSlots(oldP, maxFundE6);
@@ -75,7 +76,7 @@ export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: big
   if (coreFundCapUnits(oldP, maxFundE6, holdSlots(maxStaleness)) > 0n) return "held";
   return coreFundCapUnits(oldP, maxFundE6, maxStaleness) > 0n ? "residual" : "unfundable";
 }
-/** `maxMoveBps / G` in bps per slot, with `G` from `fundingGapSlots`. */
+/** `maxMoveBps / G` in bps per slot, with `G` from `fundingGapSlots`; 0 when `G` is 0. */
 export const fundingTrendLimitBps = (maxMoveBps: bigint, g: bigint): number => (g === 0n ? 0 : Number(maxMoveBps) / Number(g));
 /** The price-priority flag for the "held" band of `fundingRegime` (fix round 6). */
 export const fundingTrackingPriority = (oldP: bigint, maxFundE6: bigint, maxMoveBps: bigint): boolean => {

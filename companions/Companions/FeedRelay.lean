@@ -1,7 +1,7 @@
 /-
   Companions.FeedRelay
-    Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over unmodified Toly Core (`percolator-lean` d8dee78).
-    Spec: docs/feed-relay-spec.md. Pin UP-011: percolator-lean d8dee78 + lean-svm 4adb202.
+    Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over unmodified Toly Core (`percolator-lean` d8dee78 audit pin, built at a653dcf).
+    Spec: docs/feed-relay-spec.md. Pin UP-011: percolator-lean d8dee78 + lean-svm 4adb202 (built at a653dcf + lean-svm 24dcb46).
     Instructions (1-byte opcode): 0 `InitRelay`, 1 `Push`, 2 `SetHalt`, 3 `Crank`, 4 `InitRoot`, 5 `RegisterSource`, 6 `RetireSource`; accounts and data at each handler.
     Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's `parseOracleFeed`. Mode 1: this program is the market's `oracleAuth` (`Crank`).
     Theorems: spec §Theorems; named rows: spec §Named-row facts.

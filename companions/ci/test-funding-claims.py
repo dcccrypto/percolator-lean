@@ -7,7 +7,7 @@ Under a prose lock a sentence is refused because it is NOT REGISTERED, whatever 
   R13                             the council r13 findings #1-#4 strings and the sentences the old grep missed;
   GAP                             the r14 lexer gaps (Lean '"' char literal, TS regex after `return`, fenced / markdown blocks, template
                                   literals, string literals of 3+ words) and further forms that must not hide a comment;
-  LOCK                            an edited registered line, a stale lock row, a DRAFT row, a PLAIN row changed to a claim, a duplicate row;
+  LOCK                            an edited registered line, a stale lock row, a DRAFT row, a changed occurrence count, a PLAIN row changed to a claim, a duplicate row;
   CLASS                           POINTER / FC-n rows that are not what their class says;
   ALLOW                           the allow-list rows of the spec (premises, conclusion, references, stale rows).
 A PLAIN line changed to a claim in the source AND in the lock at the same time is caught only by the screen (LOCK-plain-claim-*): the screen
@@ -25,6 +25,7 @@ FR = "Companions/FeedRelay.lean"; VER = "Companions/FeedRelayVerify.lean"; SIM =
 SPEC = chk.SPEC
 orig = {f: open(os.path.join(ROOT, f), encoding="utf-8").read() for f in chk.SCOPE}
 lock_rows, _ = chk.read_lock(ROOT)
+ORIGCOUNT = chk.check(ROOT)[5]   # (file, text) -> occurrences in the tree
 
 bad = []; n = 0
 def run(texts=None, lock=None, tmp_edit=None):
@@ -39,7 +40,7 @@ def run(texts=None, lock=None, tmp_edit=None):
             for f in glob.glob(os.path.join(ROOT, pat)): shutil.copy(f, os.path.join(t, os.path.relpath(f, ROOT)))
         if lock is not None:
             with open(os.path.join(t, chk.LOCK), "w", encoding="utf-8") as fh:
-                fh.write("file\tclass\ttext\n" + "\n".join(f"{f}\t{c}\t{x}" for f, c, x in lock) + "\n")
+                fh.write("file\tclass\tcount\ttext\n" + "\n".join(f"{r[0]}\t{r[1]}\t{r[3] if len(r) > 3 else ORIGCOUNT.get((r[0], r[2]), 1)}\t{r[2]}" for r in lock) + "\n")
         if tmp_edit: tmp_edit(t)
         return chk.check(t, texts=texts)[0]
     finally: shutil.rmtree(t)
@@ -55,7 +56,7 @@ def must_pass(name, errs):
 def ins(name, f, text, marker):
     """append `text` to scoped file f: the check must fail with the line carrying `marker` named as not registered"""
     must_fail(name, run(texts={f: orig[f] + text}), marker)
-LOCKROWS = [(f, c, t) for _, f, c, t in lock_rows]
+LOCKROWS = [(f, c, t) for _, f, c, t, _n in lock_rows]
 
 # ---- baseline
 must_pass("BASE the tree passes", run())
@@ -184,7 +185,12 @@ def must_entries(name, rel, src, want):
     if got != want: bad.append(f"{name}: entries {got} != {want}")
 must_entries("LEX lean char quote then comment", "x.lean", "def c : Char := '\"'\n-- hello there world\n", ["hello there world"])
 must_entries("LEX lean prime ident", "x.lean", "def x' := 1 -- a b c\n", ["a b c"])
-must_entries("LEX lean string dashes", "x.lean", "def s := \"a -- b\" -- c d e\n", ["c d e"])
+must_entries("LEX lean string dashes", "x.lean", "def s := \"a -- b\" -- c d e\n", ["STR a -- b", "c d e"])
+must_entries("LEX lean raw string", "x.lean", "def s := r#\"x\"y\"# -- c d e\n", ["c d e"])
+must_entries("LEX lean raw string 3 words", "x.lean", "def s := r#\"x \"y z\"# -- c d e\n", ["STR x \"y z", "c d e"])
+must_entries("LEX lean interpolation with nested string", "x.lean", "def s := s!\"a {if q then \"b c d\" else \"e\"} f -- g\" -- c d e\n", ["STR a {if q then \"b c d\" else \"e\"} f -- g", "STR b c d", "c d e"])
+must_entries("LEX lean escaped quote in string", "x.lean", "def s := \"a \\\" b -- c\" -- c d e\n", ["STR a \\\" b -- c", "c d e"])
+must_entries("LEX lean 2-word string is not prose", "x.lean", "def s := \"a b\"\n", [])
 must_entries("LEX lean nested", "x.lean", "/- a /- b -/ c -/\ndef z := 1\n", ["a /- b -/ c"])
 must_entries("LEX ts regex quote", "x.ts", "const r = /\"/; // a b c\n", ["REGEX /\"/", "a b c"])
 must_entries("LEX ts division", "x.ts", "const r = 6n / 3n; // a b c\n", ["a b c"])
@@ -225,15 +231,16 @@ ptr_ok = "Theorems: `fundRunB_gap_le`, `grow_le_one` (spec §Theorems R-GAP, R-G
 must_pass("CLASS pure pointer", with_row(FR, "POINTER", ptr_ok))
 must_pass("CLASS theorem label pointer", with_row(FR, "POINTER", "**K1b (`fundStep_le_cap`)**: the statement is the signature below."))
 for nm, t, frag in [
- ("pointer + paraphrase", "`held_landing_grow` bounds each landing by 1 (spec §Theorems R2).", "not a pure pointer"),
+ ("pointer + paraphrase", "`held_landing_grow` covers each landing (spec §Theorems R2).", "not a pure pointer"),
+ ("pointer + paraphrase with a bound word", "`held_landing_grow` bounds each landing by 1 (spec §Theorems R2).", "pointer holds names"),
  ("pointer, wrong id", "`held_landing_grow` (spec §Theorems R-GROW).", "R2"),
  ("pointer, id missing", "Each landing is covered by `held_landing_grow`.", "spec id"),
  ("pointer, id missing 2", "`held_landing_grow`.", "has a spec id"),
  ("pointer, id not in spec", "`held_landing_grow` (spec §Theorems R99).", "R99"),
  ("pointer, unknown name", "`grow_always_le_one` (spec §Theorems R-GROW).", "no declaration"),
- ("pointer, false bound by name", "`relayFund` is above `pCapNat`.", "not a pure pointer"),
+ ("pointer, false bound by name", "`relayFund` is above `pCapNat`.", "pointer holds names"),
  ("pointer, 'says'", "spec §Theorems R3 `pCap_zero_below_G` says `relayFund` is above `pCapNat`.", "R3"),
- ("pointer, number", "`relayFund` is 0 below `FUND_DEN_NAT`.", "not a pure pointer"),
+ ("pointer, number", "`relayFund` is 0 below `FUND_DEN_NAT`.", "pointer holds names"),
  ("pointer, no name", "See the spec.", "no name or spec cite"),
 ]:
     must_fail("CLASS " + nm, with_row(FR, "POINTER", t), frag)
@@ -255,17 +262,111 @@ must_fail("ALLOW spec row text edited (lock + client stale)", run(tmp_edit=spec_
 must_fail("ALLOW conclusion differs from the signature", run(tmp_edit=spec_edit(lambda s: s.replace("| `pCapNat oldP mf dt = 0` |", "| `pCapNat oldP mf dt ≤ 0` |"))), "conclusion")
 must_fail("ALLOW conclusion cell missing", run(tmp_edit=spec_edit(lambda s: s.replace("| `pCapNat oldP mf dt = 0` |", "|  |"))), "conclusion cell")
 must_fail("ALLOW conclusion weaker (FC-2 drops the quantifier)", run(tmp_edit=spec_edit(lambda s: s.replace("| `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0` |", "| `pCapNat oldP mf dt = 0` |"))), "conclusion")
-must_fail("ALLOW sentence lacks the conclusion", run(tmp_edit=spec_edit(lambda s: s.replace("then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G", "then Core pays nothing. | thm:pCap_zero_below_G"))), "does not contain the theorem's conclusion")
+must_fail("ALLOW sentence lacks the conclusion", run(tmp_edit=spec_edit(lambda s: s.replace("then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G", "then Core pays nothing. | thm:pCap_zero_below_G"))), "not the template")
 must_fail("ALLOW sentence lacks the premise", run(tmp_edit=spec_edit(lambda s: s.replace("if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`. | thm:", "if dt is small, then `pCapNat oldP mf dt = 0`. | thm:"))), "does not contain the premise")
 must_fail("ALLOW premises not verbatim", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`", "`(h : dt < FUND_DEN_NAT)`"))), "not verbatim in the signature")
 must_fail("ALLOW premises not quoted", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; `oldP mf dt` are any naturals;", "all inputs;"))), "must quote")
 must_fail("ALLOW row names a missing theorem", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_zero_below_G |", "| thm:pCap_zero_nowhere |"))), "does not exist")
 must_fail("ALLOW row with a free-text reference", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_unfundable |", "| trust me |"))), "neither thm")
-must_fail("ALLOW row names a missing sim row", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_unfundable |", "| row:ZZNOSUCHROW |"))), "is not in the sim/e2e")
+must_fail("ALLOW row names a missing sim row", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_unfundable |", "| row:ZZNOSUCHROW |"))), "is not on one sim/e2e")
 must_fail("ALLOW row with 4 cells (no conclusion)", run(tmp_edit=spec_edit(lambda s: s.replace("| `pCapNat oldP mf dt = 0` |\n", "\n", 1))), "5 cells")
 must_fail("ALLOW stale row (used by no source line)", run(tmp_edit=spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n| FC-9 | `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0`. | thm:pCap_unfundable | `(h : maxStal * (oldP * mf) < FUND_DEN_NAT)` | `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0` |\n\n### Conflict with Toly's AMM", 1))), "not used by any source line")
 must_fail("ALLOW a new spec line in the section is unregistered", run(tmp_edit=spec_edit(lambda s: s.replace("A row is true as stated or it is deleted.", "The relay collects at least what Core alone collects.\nA row is true as stated or it is deleted.", 1))), "not registered")
 must_fail("ALLOW FC-3 row re-added (dominance wording)", run(tmp_edit=spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n| FC-3 | Sim G8X: the relay collects at least what Core alone collects on every one of those rows. | row:G8X | the 128 rows | the relay pays at least Core alone |\n\n### Conflict with Toly's AMM", 1))), "FC-3")
+
+
+# ======================================================================================================== r15b: pre-review mutants (PREREVIEW-feedrelay.md)
+# MED-3 (a): a POINTER holds no relation or operator between names (symbols and words), also when the lock row says POINTER
+for nm, t in [("m1 >=", "`fundSplitU` ≥ `pCapNat`"), ("m1 >", "`coreFundCapUnits` > `fundSplitU` for one step"), ("<", "`pCapNat` < `fundSplitU`"),
+              ("=", "`pCapNat` = `fundSplitU`"), ("<=", "`pCapNat` ≤ `fundSplitU`"), ("neq", "`pCapNat` ≠ `fundSplitU`"),
+              ("plus", "`pCapNat` + `fundSplitU`"), ("exceeds", "`fundSplitU` exceeds `pCapNat`"), ("below", "`fundSplitU` below `pCapNat`"),
+              ("more than", "`fundSplitU` more than `pCapNat`"), ("at least", "`fundSplitU` at least `pCapNat`"), ("equals", "`fundSplitU` equals `pCapNat`"),
+              ("ascii >=", "`fundSplitU` >= `pCapNat`"), ("glued", "`fundSplitU`≥`pCapNat`"), ("never", "`fundSplitU` never `pCapNat`")]:
+    must_fail("R15b-M3a POINTER " + nm, with_row(TS, "POINTER", t), "pointer holds names")
+    must_fail("R15b-M3a POINTER (Lean) " + nm, with_row(FR, "POINTER", t), "pointer holds names")
+must_pass("R15b-M3a control: two names, a spec cite", with_row(TS, "POINTER", "`fundRunB_gap_le`, `grow_le_one` (spec §Theorems R-GAP, R-GROW)"))
+# MED-3 (b): `regen` never assigns a class; a new line is UNCLASSIFIED and the check fails until a person classes it
+def regen_check(f, text):
+    errs, ncls, present, reg, ctx, count = chk.check(ROOT, texts={f: orig[f] + text})
+    rows, nd = chk.regen_rows(present, count, reg)
+    lk = []
+    for i, r in enumerate(rows[1:]):
+        c = r.split("\t"); lk.append((i + 2, c[0], c[1], c[3], int(c[2])))
+    return chk.check(ROOT, texts={f: orig[f] + text}, lock_override=(lk, []))[0], rows, nd
+for nm, f, ln in [("m1b pointer-shaped", TS, "\n// `coreFundCapUnits` > `fundSplitU` for one step\n"), ("pure pointer", TS, "\n// Theorems: `fundRunB_gap_le` (spec §Theorems R-GAP).\n"),
+                  ("FC-shaped", TS, "\n// [FC-1] `pCap_zero_below_G`: if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0` always.\n"),
+                  ("plain-shaped", FR, "\n-- The relay settles more for holders than Core alone does.\n"), ("lean string", SIM, "\ndef zzS : String := \"relay pays more than Core\"\n")]:
+    e, rows, nd = regen_check(f, ln)
+    must_fail("R15b-M3b regen " + nm + ": UNCLASSIFIED fails", e, "UNCLASSIFIED")
+    n += 1
+    if nd < 1 or not any(r.split("\t")[1] == "UNCLASSIFIED" for r in rows): bad.append(f"R15b-M3b regen {nm}: no UNCLASSIFIED row written")
+must_fail("R15b-M3b a DRAFT row still fails", run(lock=[(f, ("DRAFT" if (f, t) == (f0, t0) else c), t) for f, c, t in LOCKROWS]), "DRAFT")
+# MED-5 (e): a registered line copied to a new place changes its occurrence count; the lock must say so
+pl = [(f, t) for f, c, t in LOCKROWS if c == "PLAIN" and f == TS and t.startswith("Mirror of Lean `pCapNat`")][0]
+must_fail("R15b-M5 m2 PLAIN line copied above another declaration", run(texts={TS: orig[TS].replace("export const fundingGapSlots", "// " + pl[1] + "\nexport const fundingGapSlots", 1)}), "occurs 2 times")
+must_fail("R15b-M5 FC-1 line copied", run(texts={TS: orig[TS] + "\n// " + FC1 + "\n"}), "occurs 2 times")
+FC3STR = [t for f, c, t in LOCKROWS if c == "FC-3" and f == SIM][0][4:]
+must_fail("R15b-M5 Lean string copied", run(texts={SIM: orig[SIM] + "\ndef zzS (ge : Bool) : String := s!\"" + FC3STR + "\"\n"}), "occurs 2 times")
+cp = [(f, t) for (f, t), v in ORIGCOUNT.items() if v >= 2 and f == FR][0]
+must_fail("R15b-M5 lock says 1, the file has 2", run(lock=[(f, c, t, 1) for f, c, t in LOCKROWS]), "occurs 2 times")
+must_fail("R15b-M5 lock says 2, the file has 1 (a deleted copy)", run(lock=[(f, c, t, 2) for f, c, t in LOCKROWS if (f, t) == (f0, t0)] + [r for r in LOCKROWS if (r[0], r[2]) != (f0, t0)]), "the lock says 2")
+cpy = TS + "\n// " + pl[1] + "\n"
+rows_after_copy = regen_check(TS, "\n// " + pl[1] + "\n")
+n += 1
+if not any(r.split("\t")[2] == "2" and pl[1] in r for r in rows_after_copy[1]): bad.append("R15b-M5 regen after a copy does not write the count 2 (the lock diff must show it)")
+e, rows, nd = regen_check(TS, "")
+n += 1
+if e: bad.append(f"R15b-M5 regen on the unchanged tree fails: {e[:2]}")
+# MED-4 (c)/(d): allow-list rows
+def add_row(row):
+    return spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n" + row + "\n\n### Conflict with Toly's AMM", 1))
+HGC = "growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1"
+HG = "| FC-4 | %s | thm:held_landing_grow | %s | `" + HGC + "` |"
+HA, HF = "(hab : a ≤ b)", "(hf : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed)"
+SA, SF = "a ≤ b", "2 * (b / FUND_DEN_NAT) ≤ maxAllowed"
+must_fail("R15b-M4d m6 theorem row quotes only (hab) and adds a claim", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "`, then `" + HGC + "`, so every landing leaves at most 1 unit unpaid.", "`" + HA + "`; spec §Theorems R2"))), "every hypothesis")
+must_fail("R15b-M4d m6 sentence adds words around the conclusion", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "` and `" + SF + "`, then `" + HGC + "`, so every landing leaves at most 1 unit unpaid.", "`" + HA + "`; `" + HF + "`; spec §Theorems R2"))), "not the template")
+must_fail("R15b-M4d premises quote one of two hypotheses, sentence matches the partial set", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "`, then `" + HGC + "`.", "`" + HA + "`; spec §Theorems R2"))), "every hypothesis")
+must_fail("R15b-M4d sentence drops a hypothesis though the premises quote both", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "`, then `" + HGC + "`.", "`" + HA + "`; `" + HF + "`; spec §Theorems R2"))), "not the template")
+ok4 = run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "` and `" + SF + "`, then `" + HGC + "`.", "`" + HA + "`; `" + HF + "`; spec §Theorems R2")))
+must_pass("R15b-M4d control: the full template for held_landing_grow has no row error", [e for e in ok4 if e.startswith("FC-4:") and "not used" not in e])
+must_fail("R15b-M4d FC-1 premises drop the hypothesis binder", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; `oldP mf dt` are any naturals;", "`oldP mf dt` are any naturals;"))), "every hypothesis")
+must_fail("R15b-M4d FC-1 premises quote a binder that is not one", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`;", "`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; `(oldP mf dt : Nat)`;", 1))), "not a hypothesis binder")
+must_fail("R15b-M4d FC-1 sentence with extra words", run(tmp_edit=spec_edit(lambda s: s.replace("then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G", "then `pCapNat oldP mf dt = 0`, on every market. | thm:pCap_zero_below_G"))), "not the template")
+# MED-4 (c): a row: row quotes the exact assertion from the sim; the sentence is `<id>: <assertion>`
+A3 = "relay paid >= Core alone paid on every row"
+spec_fc3 = [l for l in open(os.path.join(ROOT, SPEC), encoding="utf-8").read().split("\n") if l.startswith("| FC-3 |")][0]
+def fc3(sent, ass=A3, ref="row:G8X"):
+    new = f"| FC-3 | {sent} | {ref} | the 128 rows only | `{ass}` |"
+    return spec_edit(lambda s: s.replace(spec_fc3, new, 1))
+must_fail("R15b-M4c m5 FC-3 sentence claims dominance on every market", run(tmp_edit=fc3("The relay always collects at least what Core alone collects, on every market.")), "not the template")
+must_fail("R15b-M4c FC-3 sentence adds scope words", run(tmp_edit=fc3("G8X: " + A3 + ", on any market")), "not the template")
+must_fail("R15b-M4c FC-3 assertion not in the sim", run(tmp_edit=fc3("G8X: relay paid >= Core alone paid on every market", "relay paid >= Core alone paid on every market")), "not on one sim/e2e")
+must_fail("R15b-M4c FC-3 row id with the assertion of another row", run(tmp_edit=fc3("FAR-EDGE: " + A3, ref="row:FAR-EDGE")), "not on one sim/e2e")
+must_fail("R15b-M4c FC-3 two references", run(tmp_edit=fc3("G8X: " + A3, ref="row:G8X, thm:pCap_zero_below_G")), "exactly one reference")
+must_fail("R15b-M4c FC-3 sim string without the assertion", run(texts={SIM: orig[SIM].replace(A3, "relay paid vs Core alone paid on every row", 1)}), "not registered")
+must_fail("R15b-M4c FC-3 sim string class without the assertion", run(texts={SIM: orig[SIM].replace(A3, "relay paid vs Core alone paid on every row", 1)},
+          lock=[(f, c, (t.replace(A3, "relay paid vs Core alone paid on every row") if c == "FC-3" and f == SIM else t)) for f, c, t in LOCKROWS]), "quoted assertion")
+must_pass("R15b-M4c control: the FC-3 row as committed", run())
+# Lean string literals (r15b): registered by text; a raw string does not hide a trailing comment
+ins("R15b-LS new Lean string of 3+ words", SIM, "\ndef zzS : String := \"The relay pays more than Core.\"\n", "STR The relay pays more than Core.")
+ins("R15b-LS new interpolated string", SIM, "\ndef zzS (q : Bool) : String := s!\"relay {if q then \"always pays\" else \"x\"} at least Core\"\n", "always pays")
+ins("R15b-LS m3 sim output string rewritten", SIM, "\ndef zzS : String := \"the relay always pays at least what Core would pay, on every market\"\n", "the relay always pays at least what Core would pay")
+must_fail("R15b-LS m3 sim assertion string edited in place", run(texts={SIM: orig[SIM].replace(A3, "the relay always pays at least what Core would pay, on every market", 1)}), "not registered")
+ins("R15b-LS m8 raw string hides nothing", FR, "\ndef zzR : String := r#\"x\"y\"# -- The relay never leaves funding unpaid.\n", "The relay never leaves funding unpaid")
+ins("R15b-LS m8 raw string, comment on the next line", FR, "\ndef zzR : String := r\"x\\\"\n-- The relay never leaves funding unpaid.\n", "The relay never leaves funding unpaid")
+must_fail("R15b-LS a string registered PLAIN", run(texts={SIM: orig[SIM] + "\ndef zzS : String := \"a b c\"\n"}, lock=LOCKROWS + [(SIM, "PLAIN", "STR a b c")]), "class OUTPUT")
+must_fail("R15b-LS a comment registered OUTPUT", run(texts={TS: orig[TS] + "\n// a b c\n"}, lock=LOCKROWS + [(TS, "OUTPUT", "a b c")]), "class OUTPUT is for Lean string")
+must_fail("R15b-LS OUTPUT string sets relay against Core", run(texts={SIM: orig[SIM] + "\ndef zzS : String := \"relay paid more than Core alone\"\n"}, lock=LOCKROWS + [(SIM, "OUTPUT", "STR relay paid more than Core alone")]), "against Core")
+must_fail("R15b-LS OUTPUT with the FC-3 assertion outside the row", run(texts={SIM: orig[SIM] + "\ndef zzS : String := \"relay paid >= Core alone paid on every market\"\n"}, lock=LOCKROWS + [(SIM, "OUTPUT", "STR relay paid >= Core alone paid on every market")]), "against Core")
+must_pass("R15b-LS an output label registered OUTPUT", run(texts={SIM: orig[SIM] + "\ndef zzS : String := \"scenario label with three words\"\n"}, lock=LOCKROWS + [(SIM, "OUTPUT", "STR scenario label with three words")]))
+# disclosed limits (the lock does not see these; a person reads the PLAIN list and the spec diff)
+must_pass("LIMIT 1-word TS string (m3)", run(texts={TS: orig[TS] + "\nexport const zzLabel = \"always-pays-in-full\";\n"}))
+must_pass("LIMIT 2-word TS string (m3)", run(texts={TS: orig[TS] + "\nexport const zzLabel2 = \"never underpays\";\n"}))
+must_pass("LIMIT spec text outside the allow-list section (m7)", run(tmp_edit=spec_edit(lambda s: s.replace("No per-maxMove lag figure is claimed.", "No per-maxMove lag figure is claimed. The relay always pays at least what Core pays, on any market.", 1))))
+must_pass("LIMIT PLAIN claim with no funding word, registered by a person (m9)", run(texts={TS: orig[TS] + "\n// The relay settles more for holders than Core alone does, on every market.\n"},
+          lock=LOCKROWS + [(TS, "PLAIN", "The relay settles more for holders than Core alone does, on every market.")]))
+
 
 for b in bad: print("TEST FAIL:", b)
 print(f"funding-claims tests: {n - len(bad)} / {n} ok" + ("" if not bad else f" ({len(bad)} FAIL)"))

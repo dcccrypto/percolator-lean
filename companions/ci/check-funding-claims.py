@@ -1,28 +1,35 @@
 #!/usr/bin/env python3
-"""PROSE LOCK for FeedRelay text (PROC-040 v2, 19 Dec 2026; lane beta/fr-claims, r15). Replaces the lexical funding-claim check.
+"""PROSE LOCK for FeedRelay text (PROC-040 v2, 19 Dec 2026; lane beta/fr-claims, r15b). Replaces the lexical funding-claim check.
 
-Rule (deny by default over PROSE, not over words): every comment / docstring line and every string literal of 3+ words in the scope
-below is registered by its exact text in ci/feedrelay-prose.tsv (file TAB class TAB text), with one class:
+Rule (deny by default over PROSE, not over words): every comment / docstring line, every TS string literal of 3+ words and every Lean string
+literal of 3+ words (`STR <text>`, interpolation holes kept) in the scope below is registered by its exact text AND occurrence count in
+ci/feedrelay-prose.tsv (file TAB class TAB count TAB text), with one class:
   POINTER  only names that exist (Lean / TS declarations, repo paths), `spec §Theorems <id>` cites with the id that belongs to the name,
-           `spec §<section>` cites of a section the spec has, labels (L1, G15, r9, #4 ...), and the words of POINTER_VOCAB. Checked.
-  FC-n     the exact sentence of row FC-n of the allow-list in docs/feed-relay-spec.md (the line is `[FC-n] <sentence>`). Checked.
+           `spec §<section>` cites of a section the spec has, labels (L1, G15, r9, #4 ...), and the words of POINTER_VOCAB. A pointer has NO
+           relation or operator between names: any of the symbols in RELATION (<, >, =, <=, >=, +, ...) or comparison words (exceeds, below,
+           more than, ...) refuses the line. Never assigned by `regen`.
+  FC-n     the exact sentence of row FC-n of the allow-list in docs/feed-relay-spec.md (the line is `[FC-n] <exact sentence>`); for a `row:` row
+           the sim string that carries the row id and the quoted assertion.
   PLAIN    the line describes code, layout, accounts, opcodes or errors and states NO bound, rate, amount, payment, comparison, ordering
-           of payments or guarantee about funding. NOT checkable by a program: it is a human classification (reviewers read the PLAIN
-           list, ci log `plain lines`). A screen (FUND_WORDS x BOUND_WORDS) refuses a PLAIN line that looks like a funding claim; the
-           screen is not the guarantee, the lock is.
-An unregistered line, an edited line, a lock row whose line is gone (stale lock) and a lock row of class DRAFT all FAIL.
-Registration is by text; line numbers may move. `regen` only DRAFTS: it keeps rows whose text is still present, adds new lines as
-DRAFT (or POINTER when the line is mechanically a pure pointer), and NEVER assigns FC-n or PLAIN. A person then classes each DRAFT.
+           of payments or guarantee about funding. NOT checkable by a program: a human classification (reviewers read `plain`). A screen
+           (FUND_WORDS x BOUND_WORDS) refuses an obvious funding claim; the screen is not the guarantee, the lock is.
+  OUTPUT   a Lean string literal (scenario label, result template printed by the sim): human class; refused when it sets the relay against Core
+           with an ordering / quantifier word (output_claim).
+An unregistered / edited line, a changed occurrence count (a registered line copied to a new place, or one copy deleted), a stale lock row and a lock
+row of class DRAFT / UNCLASSIFIED all FAIL. Line numbers may move. `regen` keeps the class of rows still present (counts refreshed) and adds every
+new line as UNCLASSIFIED; it NEVER assigns POINTER, FC-n, PLAIN or OUTPUT. A person classes each UNCLASSIFIED row.
 
 SCOPE: Companions/FeedRelay.lean, Companions/FeedRelayVerify.lean, tests/FeedRelayFundingSim.lean, tests/FeedRelaySA11.lean,
 client/feedrelay.ts (comments + string literals of 3+ words; a TS regex literal is registered as `REGEX <text>`), and the lines of the
-section "Funding-claim allow-list" of docs/feed-relay-spec.md (the table rows are the FC-n lines; the other lines PLAIN / POINTER).
-Lean string literals are code (sim output) and are not prose here; code is not edited by this lane (comment-stripped sources compare
-equal to the audit pin: `check-funding-claims.py strip FILE`).
+section "Funding-claim allow-list" of docs/feed-relay-spec.md. NOT in scope (disclosed): TS / Lean strings of 1-2 words (a 2-word string
+cannot carry a sentence the PLAIN rule is about, but a label can), spec text outside that section (Crank, Theorems readings, Named-row facts),
+e2e/*.ts and README. Code is not edited by this lane (comment-stripped sources compare equal to the audit pin: `check-funding-claims.py strip FILE`).
 
-Allow-list (spec): row = | FC-n | sentence | thm:<name> and/or row:<id> | premises | conclusion |. For thm: the premises cell quotes in
-backticks fragments verbatim from the Lean signature, cites `spec §Theorems <id>` when the theorem has one, and the conclusion cell
-(one backticked text) equals the signature text after the binder colon, whitespace-normalised. A row is used by >= 1 source line.
+Allow-list (spec): row = | FC-n | sentence | thm:<name> or row:<id> | premises | conclusion |. The sentence is a TEMPLATE, nothing else passes:
+  thm:<name>  `<name>`: if `P1` and `P2`, then `C`.   P = the type of EVERY hypothesis binder of the Lean signature (the premises cell quotes all of
+              them, `(h : P)` verbatim, and no other binder), C = the whole signature text after the binder colon (the conclusion cell).
+  row:<id>    <id>: <assertion>   the conclusion cell is the assertion text, which must stand on one line of the sim / e2e sources with the row id.
+A row is used by >= 1 source line.
 
 Usage: check-funding-claims.py [check] | regen | plain | strip FILE | counts   (exit 1 on any failure)
 """
@@ -37,16 +44,41 @@ ROW_FILES = ["tests/FeedRelayFundingSim.lean", "e2e/feedrelay-e2e.ts", "e2e/feed
 
 # ---------------------------------------------------------------------------------------------------------- lexers
 def lean_tokens(src):
-    """-> [(kind, start, end)] kind 'bc' (block comment incl. delimiters) | 'lc' (line comment, to eol). Strings / char literals skipped."""
-    n = len(src); i = 0; out = []; instr = False
+    """-> [(kind, start, end)] kind 'bc' (block comment incl. delimiters) | 'lc' (line comment, to eol) | 'str' (string literal incl. quotes and
+    prefix `s!` / `r#`; raw strings `r"..."` / `r#"..."#` and interpolation holes `s!"..{e}.."` are lexed, nested strings are tokens of their own)."""
+    n = len(src); out = []
     CH = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'")
+    def string(i):
+        """i at the opening quote; -> index after the closing quote. Appends the string token (and the nested ones)."""
+        st = i; k = i
+        if k > 0 and src[k - 1] == "#":
+            h = k
+            while h > 0 and src[h - 1] == "#": h -= 1
+            if h > 0 and src[h - 1] == "r" and (h < 2 or not (src[h - 2].isalnum() or src[h - 2] in "_'.")):
+                hashes = k - h; close = '"' + "#" * hashes; j = src.find(close, i + 1); j = n if j < 0 else j + len(close)
+                out.append(("str", h - 1, j)); return j
+        if k > 0 and src[k - 1] == "r" and (k < 2 or not (src[k - 2].isalnum() or src[k - 2] in "_'.")):
+            j = src.find('"', i + 1); j = n if j < 0 else j + 1
+            out.append(("str", k - 1, j)); return j
+        interp = k > 0 and src[k - 1] == "!" and k > 1 and src[k - 2].isalpha()
+        i += 1; nested = []
+        while i < n:
+            c = src[i]
+            if c == "\\": i += 2; continue
+            if c == '"': i += 1; break
+            if interp and c == "{":
+                d = 1; i += 1
+                while i < n and d:
+                    cc = src[i]
+                    if cc == '"': i = string(i); continue
+                    d += (cc == "{") - (cc == "}"); i += 1
+                continue
+            i += 1
+        out.append(("str", st - (2 if interp else 0), i)); return i
+    i = 0
     while i < n:
         c = src[i]
-        if instr:
-            if c == "\\": i += 2; continue
-            if c == '"': instr = False
-            i += 1; continue
-        if c == '"': instr = True; i += 1; continue
+        if c == '"': i = string(i); continue
         if c == "'" and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] in "_'.")):
             m = CH.match(src, i)
             if m: i = m.end(); continue
@@ -61,6 +93,7 @@ def lean_tokens(src):
             j = src.find("\n", i); j = n if j < 0 else j
             out.append(("lc", i, j)); i = j; continue
         i += 1
+    out.sort(key=lambda t: t[1])
     return out
 
 def ts_tokens(src):
@@ -122,6 +155,10 @@ def entries(rel, src):
         for kind, s, e in lean_tokens(src):
             if kind == "lc":
                 out.append((ln(s), norm(src[s + 2:e])))
+            elif kind == "str":
+                body = src[src.index('"', s) + 1:src.rindex('"', s, e)] if '"' in src[s:e] else ""
+                if len(body.split()) >= 3:
+                    for k, t in enumerate(body.split("\n")): out.append((ln(s) + k, "STR " + norm(t)))
             else:
                 body = src[s + 2:e - 2] if src[e - 2:e] == "-/" else src[s + 2:e]
                 if body[:1] in "-!": body = body[1:]
@@ -161,7 +198,9 @@ def lean_files(root):
     return glob.glob(os.path.join(root, "Companions", "*.lean")) + glob.glob(os.path.join(root, "tests", "FeedRelay*.lean"))
 def ntext(s): return norm(s)
 def lean_sigs(root):
-    """theorem name -> (binder+hypothesis text, conclusion text after the binder colon): signature text up to `:=`, comments removed"""
+    """theorem name -> (binder+hypothesis text, conclusion text after the binder colon, [hypothesis binders (name text, type text)]):
+    signature text up to `:=`, comments removed. A hypothesis binder is a ( ) / { } group whose type holds a relation or logic symbol, or whose
+    name starts with `h` / is `_` and whose type is not a plain type."""
     out = {}
     for f in glob.glob(os.path.join(root, "Companions", "*.lean")):
         src = code_of(f, open(f, encoding="utf-8").read())
@@ -171,7 +210,23 @@ def lean_sigs(root):
                 if ch in "([{⟨": d += 1
                 elif ch in ")]}⟩": d -= 1
                 elif ch == ":" and d == 0 and body[k:k + 2] != ":=": cut = k; break
-            out[m.group(1).split(".")[-1]] = (ntext(m.group(1) + body), ntext(body[cut + 1:]) if cut is not None else "")
+            hyps = []
+            if cut is not None:
+                bt_, d, st_ = body[:cut], 0, None
+                for k, ch in enumerate(bt_):
+                    if ch in "({": 
+                        if d == 0: st_ = k
+                        d += 1
+                    elif ch in ")}":
+                        d -= 1
+                        if d == 0 and st_ is not None:
+                            g = ntext(bt_[st_:k + 1]); mm = re.fullmatch(r"[({](.+?) : (.+)[)}]", g)
+                            if mm:
+                                names, typ = mm.group(1).split(), mm.group(2)
+                                if re.search(r"[≤≥<>=≠∀∃∧∨→↔¬∣∈∉⊆]", typ) or (any(x.startswith("h") or x == "_" for x in names) and not re.fullmatch(r"[A-Z][\w.]*(?: [\w.]+)*", typ)):
+                                    hyps.append((g, ntext(typ), names))
+                            st_ = None
+            out[m.group(1).split(".")[-1]] = (ntext(m.group(1) + body), ntext(body[cut + 1:]) if cut is not None else "", hyps)
     return out
 def lean_decls(root):
     th, al = set(), set()
@@ -227,6 +282,9 @@ CITE = re.compile(r"spec\s+§Theorems\b", re.I)
 SECCITE = re.compile(r"spec\s+§([A-Z][A-Za-z -]*?)(?=[\s,;:.)\]]|$)")
 LABELISH = re.compile(r"^(?:[A-Z]{1,2}\d+[A-Z0-9]*|[A-Z]+(?:-[A-Z0-9]+)+|[A-Z]\d+[a-z]?)$")
 LABEL = re.compile(r"^(?:[A-Z]{1,4}\d+[A-Za-z0-9']*(?:-[A-Z0-9]+)?|[A-Z]-[A-Z]+|R-[A-Z]+|PH\d+|T\d[A-Z0-9-]*|r\d+[a-z]*|#\d+|[A-Z][A-Za-z0-9]*-[A-Z0-9]+)$")
+# a POINTER is names + cites + labels + fixed words; no relation, comparison or operator between names (symbols or words)
+RELATION = re.compile(r"[≤≥<>=≠≈≡∀∃∧∨¬→←↔⇒⇔∈∉⊆⊂∣+*×÷%^~&]|\bexceed|\bbelow\b|\babove\b|\bbeyond\b|\bmore than\b|\bless than\b|\bat (?:least|most)\b|\bgreater|\bsmaller|\blarger|\bfewer|\bequals?\b|\bthan\b|\bsame\b|\bnever\b|\balways\b|\bevery\b|\bbetter\b|\bworse\b|\bhigher\b|\blower\b|\bbounds?\b|\bminus\b|\bplus\b|\bwithin\b", re.I)
+PUNCT_OK = set(list(",;:.!?()[]{}/|·–—§…"))
 TOK = re.compile(r"[^\s,;:()\[\]{}/|·–—+*=]+|\S")
 TAG = re.compile(r"\[(FC-\d+)\]")
 BT = re.compile(r"`([^`]+)`")
@@ -278,6 +336,8 @@ def clean_md(s):
 def classify_pointer(ctx, s):
     """-> (ok, reason): s is a pure pointer."""
     s = clean_md(s)
+    rel = RELATION.search(PHRASES.sub(" ", s))
+    if rel: return False, f"a pointer holds names, cites and labels only, not the relation or operator `{rel.group(0)}`"
     for name in BT.findall(s):
         if identish(name) and name not in ctx.lean_all and name not in ctx.ts_all:
             return False, f"names `{name}`, which is no declaration in the Lean/TS source"
@@ -301,7 +361,7 @@ def classify_pointer(ctx, s):
     for tok in TOK.findall(r):
         t = tok.strip(".!?;:").strip()
         if not t: continue
-        if t.lower() in POINTER_VOCAB or LABEL.match(t) or t in ctx.ids or re.fullmatch(r"[\W_]+", t) or t == "docs/feed-relay-spec.md": continue
+        if t.lower() in POINTER_VOCAB or LABEL.match(t) or t in ctx.ids or t in PUNCT_OK or t == "docs/feed-relay-spec.md": continue
         left.append(tok)
     if left: return False, "not a pure pointer; words left: " + " ".join(left[:8])
     if not (names or cited or "spec §" in s): return False, "no name or spec cite"
@@ -333,43 +393,61 @@ def read_lock(root):
         line = line.rstrip("\n")
         if k == 1 or not line.strip(): continue
         c = line.split("\t")
-        if len(c) != 3: errs.append(f"{LOCK}:{k}: want 3 columns (file, class, text), got {len(c)}"); continue
-        rows.append((k, c[0], c[1], c[2]))
+        if len(c) != 4 or not c[2].isdigit() or int(c[2]) < 1: errs.append(f"{LOCK}:{k}: want 4 columns (file, class, count >= 1, text), got {len(c)}"); continue
+        rows.append((k, c[0], c[1], c[3], int(c[2])))
     return rows, errs
+
+def row_lines(root):
+    """the sim / e2e source lines (whitespace-normalised) an allow-list `row:` row may quote"""
+    out = []
+    for f in ROW_FILES:
+        p = os.path.join(root, f)
+        if os.path.exists(p): out += [ntext(l) for l in open(p, encoding="utf-8").read().split("\n")]
+    return out
+
+def fc_template(ctx, r):
+    """-> (template sentence or None, errors): the ONLY sentence an allow-list row may carry.
+    thm:<name>: `<name>`: if `P1` and `P2`, then `C`.   (P = the type of EVERY hypothesis binder of the signature, C = the whole conclusion)
+    row:<id>:   <id>: <assertion>                         (assertion = the quoted condition, found in one sim/e2e line with the row id)"""
+    errs = []
+    refs = [x.strip() for x in re.split(r"[;,]", r["ref"]) if x.strip()]
+    if len(refs) != 1: return None, ["exactly one reference (thm:<name> or row:<id>) is allowed"]
+    m = re.fullmatch(r"(thm|row):(.+)", refs[0])
+    if not m: return None, [f"reference '{refs[0]}' is neither thm:<name> nor row:<id>"]
+    cc = BT.findall(r["concl"])
+    if m.group(1) == "thm":
+        nm = m.group(2)
+        if nm not in ctx.thms: return None, [f"theorem {nm} does not exist"]
+        for i in ctx.name2id.get(nm, ()):
+            if i not in r["prem"]: errs.append(f"premises must cite spec §Theorems {i} for {nm}")
+        sig, concl, hyps = ctx.sigs.get(nm, ("", "", []))
+        frags = [ntext(x) for x in BT.findall(r["prem"])]
+        if not frags: errs.append("premises must quote (in backticks) the theorem's hypotheses verbatim")
+        for fr in frags:
+            if fr not in sig: errs.append(f"premises fragment `{fr}` is not verbatim in the signature of {nm}")
+        quoted = {fr for fr in frags if re.fullmatch(r"[({].+ : .+[)}]", fr)}
+        want = {g for g, _, _ in hyps}
+        for g in sorted(want - quoted): errs.append(f"premises must quote every hypothesis of {nm}: `{g}` is missing")
+        for g in sorted(quoted - want): errs.append(f"premises quote `{g}`, which is not a hypothesis binder of {nm}")
+        if len(cc) != 1: errs.append("the conclusion cell must be one backticked text (the signature text after the binder colon)"); return None, errs
+        if ntext(cc[0]) != concl: errs.append(f"conclusion `{ntext(cc[0])}` differs from the signature's `{concl}` of {nm}"); return None, errs
+        body = f"`{concl}`." if not hyps else "if " + " and ".join(f"`{t}`" for _, t, _ in hyps) + f", then `{concl}`."
+        return f"`{nm}`: {body}", errs
+    rid = m.group(2)
+    if len(cc) != 1: return None, ["the conclusion cell must be one backticked text (the quoted assertion of the row)"]
+    a = ntext(cc[0])
+    if not any(rid in l and a in l for l in row_lines(ctx.root)): errs.append(f"the assertion `{a}` is not on one sim/e2e source line with the row id {rid}")
+    return f"{rid}: {a}", errs
 
 def validate_allow(ctx):
     errs = list(ctx.errs)
-    rowsrc = ""
-    for f in ROW_FILES:
-        p = os.path.join(ctx.root, f)
-        if os.path.exists(p): rowsrc += open(p, encoding="utf-8").read()
     for k, r in ctx.allow.items():
-        refs = [x.strip() for x in re.split(r"[;,]", r["ref"]) if x.strip()]
-        if not refs: errs.append(f"{k}: no theorem or row")
         if not r["prem"] or r["prem"] in ("-", "n/a"): errs.append(f"{k}: premises cell empty")
-        if not r["text"]: errs.append(f"{k}: empty sentence")
-        for x in refs:
-            m = re.fullmatch(r"(thm|row):(.+)", x)
-            if not m: errs.append(f"{k}: reference '{x}' is neither thm:<name> nor row:<id>"); continue
-            if m.group(1) == "thm":
-                nm = m.group(2)
-                if nm not in ctx.thms: errs.append(f"{k}: theorem {nm} does not exist"); continue
-                for i in ctx.name2id.get(nm, ()):
-                    if i not in r["prem"]: errs.append(f"{k}: premises must cite spec §Theorems {i} for {nm}")
-                sig, concl = ctx.sigs.get(nm, ("", ""))
-                frags = [ntext(x) for x in BT.findall(r["prem"])]
-                if not frags: errs.append(f"{k}: premises must quote (in backticks) the theorem's hypotheses verbatim")
-                for fr in frags:
-                    if fr not in sig: errs.append(f"{k}: premises fragment `{fr}` is not verbatim in the signature of {nm}")
-                    hm = re.fullmatch(r"\(h\w* : (.+)\)", fr)
-                    if hm and hm.group(1) not in r["text"].replace("`", ""): errs.append(f"{k}: the sentence does not contain the premise `{hm.group(1)}` of {nm}")
-                cc = BT.findall(r["concl"])
-                if len(cc) != 1: errs.append(f"{k}: the conclusion cell must be one backticked text (the signature text after the binder colon)")
-                elif ntext(cc[0]) != concl: errs.append(f"{k}: conclusion `{ntext(cc[0])}` differs from the signature's `{concl}` of {nm}")
-                elif ntext(cc[0]) not in r["text"].replace("`", "") and ntext(cc[0]) not in r["text"]:
-                    errs.append(f"{k}: the sentence does not contain the theorem's conclusion `{ntext(cc[0])}`")
-            else:
-                if m.group(2) not in rowsrc: errs.append(f"{k}: row id {m.group(2)} is not in the sim/e2e sources")
+        if not r["text"]: errs.append(f"{k}: empty sentence"); continue
+        tpl, e = fc_template(ctx, r)
+        errs += [f"{k}: {x}" for x in e]
+        if tpl is not None and ntext(r["text"]) != ntext(tpl):
+            errs.append(f"{k}: the sentence is not the template of its reference (the sentence does not contain the premises and the conclusion exactly, nothing more): want `{tpl}`")
     return errs
 
 def scan_all(root, texts=None):
@@ -384,6 +462,13 @@ def scan_all(root, texts=None):
         out[rel] = entries(rel, src)
     return out
 
+# OUTPUT (Lean string literals of 3+ words: scenario labels and result templates the sim prints): a human class like PLAIN; the screen refuses a
+# string that sets the relay against Core with an ordering / quantifier word, unless it is the FC-n string of an allow-list row
+OUTPUT_SCREEN = re.compile(r">=|≥|\bat least\b|\bnever\b|\balways\b|\bmore than\b|\bless than\b|\bbetter\b|\bworse\b|\bat most\b|\bguarantee", re.I)
+def output_claim(t):
+    t = re.sub(r"\{[^{}]*\}", " ", t)
+    return bool(re.search(r"\brelay\b", t, re.I) and re.search(r"\bCore\b", t) and OUTPUT_SCREEN.search(t))
+
 def check(root, texts=None, spec_override=None, lock_override=None):
     ctx = Ctx(root)
     errs = []
@@ -392,37 +477,52 @@ def check(root, texts=None, spec_override=None, lock_override=None):
     lock, lerr = read_lock(root) if lock_override is None else lock_override
     errs += lerr
     reg = {}
-    for k, f, c, t in lock:
+    for k, f, c, t, cnt in lock:
         if (f, t) in reg: errs.append(f"{LOCK}:{k}: {f}: text registered twice: {t[:80]}")
-        reg[(f, t)] = (c, k)
-    present = {}
+        reg[(f, t)] = (c, k, cnt)
+    present = {}; count = {}
     for rel in SCOPE:
         if scanned[rel] is None: errs.append(f"{rel}: scoped file missing"); continue
-        for ln, t in scanned[rel]: present.setdefault((rel, t), ln)
-    for t in seclines: present.setdefault((SPEC, t), 0)
+        for ln, t in scanned[rel]:
+            present.setdefault((rel, t), ln); count[(rel, t)] = count.get((rel, t), 0) + 1
+    for t in seclines: present.setdefault((SPEC, t), 0); count[(SPEC, t)] = count.get((SPEC, t), 0) + 1
     ncls = {}
     for (f, t), ln in sorted(present.items(), key=lambda x: (x[0][0], x[1])):
         r = reg.get((f, t))
         if r is None:
             errs.append(f"{f}:{ln}: prose line not registered in {LOCK} (new or edited): {t[:150]}"); continue
-        c, k = r; ncls[c] = ncls.get(c, 0) + 1
+        c, k, cnt = r; ncls[c] = ncls.get(c, 0) + 1
+        if count[(f, t)] != cnt:
+            errs.append(f"{f}:{ln}: registered line occurs {count[(f, t)]} times but the lock says {cnt} (a copy of a registered line, or a deleted copy; update the lock row): {t[:100]}")
         ce = cite_check(ctx, t)
         if ce: errs.append(f"{f}:{ln}: {ce}")
-        if c == "DRAFT": errs.append(f"{LOCK}:{k}: class DRAFT is not accepted (class it POINTER / FC-n / PLAIN): {t[:100]}")
+        isstr = t.startswith("STR ")
+        if c in ("DRAFT", "UNCLASSIFIED"): errs.append(f"{LOCK}:{k}: class {c} is not accepted (a person classes it POINTER / FC-n / PLAIN / OUTPUT): {t[:100]}")
         elif c == "POINTER":
             ok, why = classify_pointer(ctx, t)
+            if isstr: ok, why = False, "a string literal is code output, not a pointer"
             if not ok: errs.append(f"{f}:{ln}: class POINTER but {why}: {t[:120]}")
         elif c == "PLAIN":
+            if isstr: errs.append(f"{f}:{ln}: a Lean string literal is class OUTPUT, not PLAIN: {t[:100]}")
             if TAG.search(t): errs.append(f"{f}:{ln}: PLAIN line carries an [FC-n] tag: {t[:100]}")
             if looks_like_claim(t): errs.append(f"{f}:{ln}: PLAIN line reads as a funding claim (reword, or point to the spec): {t[:140]}")
             for name in BT.findall(t):
                 if identish(name) and name not in ctx.lean_all and name not in ctx.ts_all and CITE.search(t):
                     errs.append(f"{f}:{ln}: names `{name}`, which is no declaration in the Lean/TS source")
+        elif c == "OUTPUT":
+            if not isstr: errs.append(f"{f}:{ln}: class OUTPUT is for Lean string literals (STR ...), not comments: {t[:100]}")
+            elif output_claim(t): errs.append(f"{f}:{ln}: OUTPUT string sets the relay against Core with an ordering or quantifier word (class it FC-n through an allow-list row, or drop it): {t[:140]}")
         elif re.fullmatch(r"FC-\d+", c):
             row = ctx.allow.get(c)
             if row is None: errs.append(f"{f}:{ln}: {c} is not in the spec allow-list"); continue
+            tpl, _ = fc_template(ctx, row)
             if f == SPEC:
                 if t != row["line"] or not t.startswith(f"| {c} |"): errs.append(f"{f}: lock row {c} text is not the allow-list row {c}")
+            elif isstr:
+                m = re.fullmatch(r"row:(.+)", row["ref"].strip())
+                cc = BT.findall(row["concl"])
+                if not (m and len(cc) == 1 and ntext(cc[0]) in t and m.group(1) in t): errs.append(f"{f}:{ln}: {c} string must contain the row id and the quoted assertion of a row: allow-list row: {t[:100]}")
+                else: ctx.used.add(c)
             else:
                 tags = TAG.findall(t)
                 body = re.sub(r"\s+([.;!?])$", r"\1", ntext(TAG.sub("", t)))
@@ -430,18 +530,30 @@ def check(root, texts=None, spec_override=None, lock_override=None):
                 elif body != row["text"]: errs.append(f"{f}:{ln}: text differs from allow-list row {c}: {t[:100]}")
                 else: ctx.used.add(c)
         else: errs.append(f"{LOCK}:{k}: unknown class {c}")
-    for (f, t), (c, k) in reg.items():
+    for (f, t), (c, k, cnt) in reg.items():
         if (f, t) not in present: errs.append(f"{LOCK}:{k}: stale lock row (the line is no longer in {f}): {t[:100]}")
     errs += validate_allow(ctx)
     for t in sorted(set(ctx.allow) - ctx.used): errs.append(f"{t}: allow-list row is not used by any source line (stale)")
-    return errs, ncls, present, reg, ctx
+    return errs, ncls, present, reg, ctx, count
+
+def regen_rows(present, count, reg):
+    """lock rows after `regen`: rows whose text is still present keep their class (count refreshed); every NEW line is UNCLASSIFIED (never POINTER,
+    FC-n, PLAIN or OUTPUT: a person sets the class, and until then the check fails)."""
+    old = {k: v[0] for k, v in reg.items()}
+    rows = ["file\tclass\tcount\ttext"]; nd = 0
+    for f in SCOPE + [SPEC]:
+        for (ff, t), ln in sorted(((k, v) for k, v in present.items() if k[0] == f), key=lambda x: x[1]):
+            c = old.get((f, t))
+            if c is None: c = "UNCLASSIFIED"; nd += 1
+            rows.append(f"{f}\t{c}\t{count[(f, t)]}\t{t}")
+    return rows, nd
 
 def main(argv):
     root = os.environ.get("FR_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     mode = argv[0] if argv else "check"
     if mode == "strip":
         rel = argv[1]; sys.stdout.write(strip_comments(rel, open(os.path.join(root, rel), encoding="utf-8").read()) + "\n"); return 0
-    errs, ncls, present, reg, ctx = check(root)
+    errs, ncls, present, reg, ctx, count = check(root)
     if mode == "counts":
         for f in SCOPE + [SPEC]:
             n = [(t, reg.get((f, t), ("?", 0))[0]) for (ff, t) in present if ff == f]
@@ -453,17 +565,9 @@ def main(argv):
             if reg.get((f, t), ("",))[0] == "PLAIN": print(f"{f}\t{t}")
         return 0
     if mode == "regen":
-        old = {(f, t): c for (f, t), (c, _) in reg.items()}
-        rows = ["file\tclass\ttext"]; nd = 0
-        for f in SCOPE + [SPEC]:
-            for (ff, t), ln in sorted(((k, v) for k, v in present.items() if k[0] == f), key=lambda x: x[1]):
-                c = old.get((f, t))
-                if c is None:
-                    ok, _ = classify_pointer(ctx, t) if not TAG.search(t) else (False, "")
-                    c = "POINTER" if ok else "DRAFT"; nd += 1
-                rows.append(f"{f}\t{c}\t{t}")
+        rows, nd = regen_rows(present, count, reg)
         open(os.path.join(root, LOCK), "w", encoding="utf-8").write("\n".join(rows) + "\n")
-        print(f"wrote {len(rows) - 1} rows ({nd} new: POINTER if mechanically a pure pointer, else DRAFT; FC-n and PLAIN are never assigned here)")
+        print(f"wrote {len(rows) - 1} rows ({nd} new, all UNCLASSIFIED: a person sets the class; regen never assigns POINTER, FC-n, PLAIN or OUTPUT)")
         return 0
     for e in errs: print("FAIL:", e)
     tot = sum(ncls.values())

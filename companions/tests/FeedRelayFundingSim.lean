@@ -59,7 +59,7 @@ structure St where
   lossFit : Nat
   lossBig : Nat
   lossCap0 : Nat
-  lossBeyond : Nat     -- units carried at landings whose reserve the lag budget cut
+  lossBeyond : Nat     -- unpaid units (carried or dropped) at landings whose reserve the lag budget cut
   beyondLand : Nat
   lossOther : Nat
   paidBig : Nat
