@@ -1,0 +1,16 @@
+=================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=================================================================================
+mimic machine dove tell craft column attract intact palace festival entire reward
+=================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=================================================================================
+solana program close tpQLPwdxcwLWh1ds4oaN4wqZUY8Xa63DyeLqQPySbdu
+=================================================================================
+Program Id: G44Tq1tkrnXKEBPkAWkHeFzq9CN9Eqxd6GanPZwZ2iM9
+
+Signature: 9k8J4x6mxWM9MT92HRobnJBYKMMst4vqZ4F5fxrtm3uQB6NkSoXu4bJnttXxB7wEF73DgYUwNGhd2B5s7ZLnqRY
+

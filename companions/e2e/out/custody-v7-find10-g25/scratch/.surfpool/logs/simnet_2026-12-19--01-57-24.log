@@ -1,0 +1,44 @@
+[2026-12-19--01-57-24 INFO surfpool::http] Binding studio server to 127.0.0.1:18488
+[2026-12-19--01-57-24 ERROR surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-19--01-57-24 INFO parity_ws] Listening for new connections on 127.0.0.1:27411.
+[2026-12-19--01-57-24 WARN surfpool::cli::simnet] Failed to start subgraph and explorer server: Address already in use (os error 48)
+[2026-12-19--01-57-24 INFO surfpool::cli::simnet] Continuing with simnet startup...
+[2026-12-19--01-57-24 INFO surfpool::cli::simnet] Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+[2026-12-19--01-57-24 INFO surfpool::cli::simnet] Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+[2026-12-19--01-57-24 INFO surfpool::cli::simnet] Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+[2026-12-19--01-57-38 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:54053.
+[2026-12-19--01-57-39 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw not found, creating a new account from default values
+[2026-12-19--01-57-39 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-57-42 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-57-42 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt not found, creating a new account from default values
+[2026-12-19--01-57-42 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-57-45 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-57-48 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-57-49 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-57-50 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-57-51 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-01 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-01 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-04 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-04 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-07 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-07 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-09 INFO parity_ws::io] Accepted a new tcp connection from 127.0.0.1:54385.
+[2026-12-19--01-58-10 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-10 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-13 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-13 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-16 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-16 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-19 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-19 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-22 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-22 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-25 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-25 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-28 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-28 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-31 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-31 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.
+[2026-12-19--01-58-34 INFO surfpool::cli::simnet] Account HxTg9a3GBEfKTxcrsvR9dvTWTM7vaHyFSrgfVhoze6Mw updated.
+[2026-12-19--01-58-34 INFO surfpool::cli::simnet] Account 4agjdWJhyzvGJbzb2g2asnUaz2niYDQnayZGJJmAuWHt updated.

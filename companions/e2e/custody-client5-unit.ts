@@ -1,13 +1,15 @@
 /** Offline unit rows for checkSaleTransaction v6 (council lean-custody-r5, lane lean-custody-fix5): no chain. A position with no active leg
- *  (Op 7 = 11 accounts) is enough for the fee / ComputeBudget / ATA / delegate rules. Run: tsx custody-client5-unit.ts */
+ *  (Op 7 = 11 accounts) is enough for the fee / ComputeBudget / ATA / delegate rules. Run: tsx custody-client5-unit.ts (CUSTODY_CLIENT = module path, default ../client/custody.js) */
 import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
 import { createTransferInstruction, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
-import * as custody from "../client/custody.js";
+import type * as CustodyT from "../client/custody.js";
+// r18: CUSTODY_CLIENT selects the module under test (a client mutant, ci/check-custody-mutants.sh); the r17 mutant runs passed it to this file, which ignored it
+const custody: typeof CustodyT = require(process.env.CUSTODY_CLIENT || "../client/custody.js");
 const k = () => Keypair.generate();
 const seller = k(), buyer = k(), mint = k().publicKey, usdc = k().publicKey, rec = k().publicKey, pfl = k().publicKey, nft = k().publicKey, third = k();
 const CP = k().publicKey, P = k().publicKey, PDA = k().publicKey;
 const bobUsdc = k().publicKey, aliceUsdc = k().publicKey, destTok = getAssociatedTokenAddressSync(nft, buyer.publicKey);
-const commit: custody.SaleCommit = { snapshot: Buffer.alloc(32, 7), deadlineSlot: 1000n, maxValueDrop: 0n, maxMarkMove: 0n, legs: [] };
+const commit: CustodyT.SaleCommit = { snapshot: Buffer.alloc(32, 7), deadlineSlot: 1000n, maxValueDrop: 0n, maxMarkMove: 0n, legs: [] };
 const h = { rec, holder: seller.publicKey, holderTok: k().publicKey, percolator: P, custodyPda: PDA };
 const op7 = () => custody.transfer(CP, h, { portfolio: pfl, nftMint: nft, destTok, destOwner: buyer.publicKey, commit });
 const pay = () => createTransferInstruction(bobUsdc, aliceUsdc, buyer.publicKey, 10n);

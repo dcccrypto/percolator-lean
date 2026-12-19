@@ -1,0 +1,16 @@
+======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+======================================================================
+toe reward divert budget zoo enrich above maple essence seed clay wait
+======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+======================================================================
+solana program close 6bKkx4YqmwtwrnTxyYozXPZVeJtr55Khpb2KMtRkdtEk
+======================================================================
+Program Id: oiAgx4i95uKvXdpBuAzh7BDMqfjPW7PJyP1KvFuSr8s
+
+Signature: 3sUQJ42M8tmhSrY7meyvJq4HwTYPekfv1QUhquTJRzgW6fLgUDNjswFvF3anf67sJZ3FhPD7QWnf9bQP72B4jmjQ
+

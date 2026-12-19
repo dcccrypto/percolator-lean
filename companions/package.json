@@ -1,0 +1,15 @@
+{
+  "name": "percolator-companions-ci",
+  "private": true,
+  "description": "Node dependencies of the custody client unit suites, the Agave fee differential fuzz and the client mutation gate (ci/node-deps.sh). Not published.",
+  "dependencies": {
+    "@noble/hashes": "1.8.0",
+    "@solana/spl-token": "0.3.11",
+    "@solana/web3.js": "1.98.4"
+  },
+  "devDependencies": {
+    "tsx": "4.21.0",
+    "@types/node": "20.19.27",
+    "typescript": "5.9.3"
+  }
+}
