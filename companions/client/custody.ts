@@ -416,7 +416,8 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     if (expected.some((e) => e.equals(keys[i]))) nExpected++;
     else bad.push(`signer ${keys[i].toBase58()} is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer ${LAMPORTS_PER_SIGNATURE} lamports and gets its own instructions)`);
   }
-  let paid = false, ataCreates = 0, cbLimit: bigint | null = null, cbPrice: bigint | null = null;
+  let paid = false, ataCreates = 0, cbLimit: bigint | null = null, cbPrice: bigint | null = null, cbFlagged = false;
+  const cbBad = (m: string) => { cbFlagged = true; bad.push(m); };   // a flagged ComputeBudget instruction is not counted in the fee figure below
   const payer = keys[0];
   const buyerAccts = [expect.buyer, expect.destTok, ...(expect.payment?.kind === "spl" ? [expect.payment.source] : [])];
   const nftMintKey = op7 && op7.ix.acc.length > 6 ? key(op7.ix.acc[6]) : null;
@@ -431,11 +432,13 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     const touchesBuyer = a.some((j) => buyerAccts.some((b) => key(j).equals(b)));
     if (p.equals(ComputeBudgetProgram.programId)) {
       const d = ix.data, disc = d[0];
-      if (a.length !== 0) { bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`); return; }
-      if (disc === 2 && d.length === 5) { if (cbLimit !== null) bad.push(`instruction ${i}: a second SetComputeUnitLimit`); cbLimit = BigInt(d.readUInt32LE(1)); return; }
-      if (disc === 3 && d.length === 9) { if (cbPrice !== null) bad.push(`instruction ${i}: a second SetComputeUnitPrice`); cbPrice = d.readBigUInt64LE(1); return; }
-      if ((disc === 1 || disc === 4) && d.length === 5) return;   // RequestHeapFrame / SetLoadedAccountsDataSizeLimit: no lamport cost
-      bad.push(`instruction ${i}: ComputeBudget instruction ${disc} (${d.length} B) is not one of the four known ones`); return;
+      if (a.length !== 0) { cbBad(`instruction ${i}: a ComputeBudget instruction with accounts`); return; }
+      if (disc === 2 && d.length === 5) { if (cbLimit !== null) cbBad(`instruction ${i}: a second SetComputeUnitLimit`); cbLimit = BigInt(d.readUInt32LE(1)); return; }
+      if (disc === 3 && d.length === 9) { if (cbPrice !== null) cbBad(`instruction ${i}: a second SetComputeUnitPrice`); cbPrice = d.readBigUInt64LE(1); return; }
+      // RequestHeapFrame / SetLoadedAccountsDataSizeLimit: no lamport cost. A heap size outside 32 KiB..256 KiB or not a multiple of 1024, or a loaded-accounts
+      // limit of 0, is accepted here: Agave rejects such a transaction before it charges a fee (compute_budget_instruction_details.rs:105-145), so the buyer pays no fee for it.
+      if ((disc === 1 || disc === 4) && d.length === 5) return;
+      cbBad(`instruction ${i}: ComputeBudget instruction ${disc} (${d.length} B) is not one of the four known ones`); return;
     }
     const pay = expect.payment;
     if (pay?.kind === "spl" && (p.equals(TOKEN_PROGRAM) || p.equals(TOKEN_2022)) && !paid) {
@@ -460,7 +463,7 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     const cap = expect.maxFeeLamports ?? LAMPORTS_PER_SIGNATURE * BigInt(nExpected);
     const af = agaveFee(ixs.map((x) => x.prog), cbLimit, cbPrice, nSig, ixs.map((x) => x.data));
     if (!af) bad.push("the buyer is the fee payer and the fee is not known from the message (a Vote-program instruction without SetComputeUnitLimit: its default compute cost depends on a feature gate; or an unreadable precompile signature count)");
-    else if (af.fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${af.fee} lamports (${nSig} transaction signatures + ${af.preSigs} precompile signatures + priority ${af.prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${af.limit} CU), more than the ${cap} accepted`);
+    else if (af.fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${af.fee} lamports (${nSig} transaction signatures + ${af.preSigs} precompile signatures + priority ${af.prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${af.limit} CU), more than the ${cap} accepted${cbFlagged ? "; a flagged ComputeBudget instruction is not counted in this figure, so Agave's fee may differ" : ""}`);
   }
   if (expect.payment && !paid) bad.push("the agreed payment is not in the transaction");
   // council lean-custody-r6 self-attack (runs 1 and 2): the program skips the snapshot and value checks for a gift-mode Op 7, so

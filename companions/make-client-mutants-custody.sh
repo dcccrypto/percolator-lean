@@ -18,11 +18,12 @@ set -euo pipefail; cd "$(dirname "$0")"
 python3 - <<'PY'
 import re
 src=open('client/custody.ts').read()
-def mut(name, pairs):
+def mut(name, pairs, suite=True):
     s=src
     for old,new in pairs:
         assert s.count(old)==1,(name,old[:60],s.count(old)); s=s.replace(old,new)
     open(f'client/custody_mut_{name}.ts','w').write(s)
+    if not suite: return   # r18 mutants: killed offline by unit5 + unit6 + custody-fee-fuzz.ts (ci/check-custody-mutants.sh); no findings5 copy
     t=open('e2e/custody-findings5-e2e.ts').read().replace('"../client/custody.js"',f'"../client/custody_mut_{name}.js"')
     open(f'e2e/custody-findings5-cm-{name}-e2e.ts','w').write(t)
 mut('nofeecap',[("    else if (af.fee > cap) bad.push(","    else if (false as boolean && af.fee > cap) bad.push(")])   # anchor updated r17 (agaveFee refactor, r14/r15)
@@ -33,8 +34,8 @@ mut('anyata',[("      if (ownAtaIx(ix)) { if (++ataCreates > 1)","      if (true
 mut('nodelegate',[("const buyerAccts = [expect.buyer, expect.destTok, ...(expect.payment?.kind === \"spl\" ? [expect.payment.source] : [])];","const buyerAccts = [expect.buyer];")])
 mut('nomark',[("      if (l.mark !== w0.mark) bad.push(","      if (false as boolean && l.mark !== w0.mark) bad.push("),("    if (c.maxMarkMove > want.maxMarkMove) bad.push(","    if (false as boolean && c.maxMarkMove > want.maxMarkMove) bad.push(")])
 # r6 (council lean-custody-r6 #1-#4, lane lean-custody-fix6): killed by NAMED rows of e2e/custody-client6-unit.ts (U) or findings6 (E)
-mut('cbaccts',[("      if (a.length !== 0) { bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`); return; }\n","")])          # U W1
-mut('cbtwice',[("if (cbLimit !== null) bad.push(","if (false as boolean) bad.push("),("if (cbPrice !== null) bad.push(","if (false as boolean) bad.push(")])  # U W2a W2b
+mut('cbaccts',[("      if (a.length !== 0) { cbBad(`instruction ${i}: a ComputeBudget instruction with accounts`); return; }\n","")])          # U W1
+mut('cbtwice',[("if (cbLimit !== null) cbBad(","if (false as boolean) cbBad("),("if (cbPrice !== null) cbBad(","if (false as boolean) cbBad(")])  # U W2a W2b
 mut('ata2',[("if (++ataCreates > 1)","if (++ataCreates > 99)")])                                                                          # U W3
 mut('nodesttok',[("const buyerAccts = [expect.buyer, expect.destTok, ","const buyerAccts = [expect.buyer, ")])                            # U W4
 mut('nobackflag',[("      if (!lo.paidNow && !bk.deferred) bad.push(","      if (false as boolean) bad.push(")])                                   # U C10 W5
@@ -58,6 +59,53 @@ mut('kPSAT',[("  if (prio > U64_MAX) prio = U64_MAX;\n","")])   # U G18
 mut('nobufauth',[('for (const [nm, off] of [["insurance", 368], ["buffer", 408]] as const) {','for (const [nm, off] of [["insurance", 368]] as const) {')])   # U T1e T1f? T1e T1g
 mut('noprecflag',[("(${nSig} transaction signatures + ${af.preSigs} precompile signatures + priority","(${nSig} signatures + priority")])   # U G19
 mut('nobacking',[("      for (const [nm, off] of [[\"insurance\", 368], [\"buffer\", 408]] as const) {","      for (const [nm, off] of [] as unknown as readonly [string, number][]) {")])
+
+# r18 (council lean-custody-r17 #1, O13, O19; lane beta-accept custody-text): every mutant below and above must be KILLED by unit5 + unit6 + custody-fee-fuzz.ts
+# (ci/check-custody-mutants.sh, CI job lint). Names: the council's (mR*, mP*, kK1, kLD, kPSAT, M12r, x*) and the lane's (c*).
+PRE3 = '"Ed25519SigVerify111111111111111111111111111", "KeccakSecp256k11111111111111111111111111111", "Secp256r1SigVerify1111111111111111111111111"].map'
+CNT = "pre += BigInt(datas[i].length > 0 ? datas[i][0] : 0);"
+PRIO = "let prio = cbPrice === null ? 0n : (cbPrice * limit + 999_999n) / 1_000_000n;"
+mut('mR1b',[(R1L,R1L.replace('"Ed25519SigVerify111111111111111111111111111"]','"Ed25519SigVerify111111111111111111111111111", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]'))],False)   # U H1
+mut('mR1',[(R1L,R1L.replace('"Ed25519SigVerify111111111111111111111111111"]','"Ed25519SigVerify111111111111111111111111111", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"]'))],False)
+mut('mR2',[(PRIO,"let prio = cbPrice === null ? 0n : (cbPrice * (limit > 1_400_000n ? 1_400_000n : limit) + 999_999n) / 1_000_000n; if (cbLimit !== null) prio = (cbPrice ?? 0n) * cbLimit / 1_000_000n;")],False)
+mut('mR3',[(PRIO,"let prio = cbPrice === null ? 0n : (cbPrice * limit + (cbLimit !== null ? 0n : 999_999n)) / 1_000_000n;")],False)   # U J1
+mut('mP1',[(', "Secp256r1SigVerify1111111111111111111111111"].map','].map')],False)
+mut('mP3',[("if (!datas || datas.length !== progs.length) return null;","if (!datas || datas.length !== progs.length) continue;")],False)
+mut('mP4',[(CNT,"pre += 1n;")],False)
+mut('mP6',[("  if (fee > U64_MAX) fee = U64_MAX;\n","")],False)   # U G9
+mut('mP7',[("let fee = LAMPORTS_PER_SIGNATURE * (BigInt(nSig) + pre) + prio;","let fee = LAMPORTS_PER_SIGNATURE * (BigInt(nSig) + (cbPrice === null ? 0n : pre)) + prio;")],False)
+mut('mP8',[("datas[i].length > 0 ? datas[i][0] : 0","datas[i].length > 0 ? datas[i][0] : 1")],False)
+mut('mP9',[("agaveFee(ixs.map((x) => x.prog), cbLimit, cbPrice, nSig, ixs.map((x) => x.data))","agaveFee(ixs.map((x) => x.prog), cbLimit, cbPrice, nSig)")],False)
+mut('mP10',[(CNT,"pre += BigInt(datas[i].length > 0 ? Math.min(datas[i][0], 8) : 0);")],False)
+mut('M12r',[("let fee = LAMPORTS_PER_SIGNATURE * (BigInt(nSig) + pre) + prio;","let fee = LAMPORTS_PER_SIGNATURE * (pre) + prio;")],False)   # nSig dropped from the fee
+mut('xSIGNLIM',[("cbLimit = BigInt(d.readUInt32LE(1));","cbLimit = BigInt(d.readInt32LE(1));")],False)   # U K1
+mut('xSIGNPRICE',[("cbPrice = d.readBigUInt64LE(1);","cbPrice = d.readBigInt64LE(1);")],False)   # U K2
+mut('xCAPSLACK',[("LAMPORTS_PER_SIGNATURE * BigInt(nExpected);","LAMPORTS_PER_SIGNATURE * BigInt(nExpected + 1);")],False)   # U K3
+mut('xFIRSTBYTE',[("AGAVE_BUILTINS.some((b) => b.equals(p)) ? 3_000","AGAVE_BUILTINS.some((b) => b.toBuffer()[0] === p.toBuffer()[0]) ? 3_000")],False)   # U K4
+mut('xLIM0',[("  if (cbLimit !== null) limit = cbLimit;","  if (cbLimit) limit = cbLimit;")],False)   # U K5
+mut('xPRE7BIT',[(CNT,"pre += BigInt(datas[i].length > 0 ? datas[i][0] & 0x7f : 0);")],False)   # U G1 K6
+# risk seat r17 set (risk17-mutants.py)
+mut('xR1',[(PRE3,'"Ed25519SigVerify111111111111111111111111111", "KeccakSecp256k11111111111111111111111111111"].map')],False)
+mut('xK1',[(PRE3,'"Ed25519SigVerify111111111111111111111111111", "Secp256r1SigVerify1111111111111111111111111"].map')],False)
+mut('xED',[(PRE3,'"KeccakSecp256k11111111111111111111111111111", "Secp256r1SigVerify1111111111111111111111111"].map')],False)
+mut('x1B',[(CNT,"pre += BigInt(datas[i].length > 1 ? datas[i][0] : 0);")],False)
+mut('xPC',[(CNT,"pre += BigInt(datas[i].length > 0 ? Math.min(1, datas[i][0]) : 0);")],False)
+mut('xFLR',[("(cbPrice * limit + 999_999n) / 1_000_000n","(cbPrice * limit) / 1_000_000n")],False)
+mut('xCAP',[("  if (limit > 1_400_000n) limit = 1_400_000n;\n","  if (limit > 1_400_001n) limit = 1_400_001n;\n")],False)
+mut('xPAY',[("if (payer.equals(expect.buyer)) {","if (!payer.equals(expect.buyer)) {")],False)
+mut('xGT',[("else if (af.fee > cap)","else if (af.fee > cap + LAMPORTS_PER_SIGNATURE)")],False)
+mut('xGE',[("else if (af.fee > cap)","else if (af.fee >= cap)")],False)
+mut('xLPS',[("export const LAMPORTS_PER_SIGNATURE = 5000n;","export const LAMPORTS_PER_SIGNATURE = 4999n;")],False)
+mut('xBUILTIN3',[("AGAVE_BUILTINS.some((b) => b.equals(p)) ? 3_000 : 200_000","AGAVE_BUILTINS.some((b) => b.equals(p)) ? 3_000 : 150_000")],False)   # r15 M9
+mut('xBUILTIN0',[("AGAVE_BUILTINS.some((b) => b.equals(p)) ? 3_000 : 200_000","AGAVE_BUILTINS.some((b) => b.equals(p)) ? 0 : 200_000")],False)   # r15 M10
+mut('xNOCB',[('"ComputeBudget111111111111111111111111111111", "BPFLoaderUpgradeab1e','"BPFLoaderUpgradeab1e')],False)   # r15 M2
+mut('xNOSYS',[('["11111111111111111111111111111111", "ComputeBudget','["ComputeBudget')],False)   # r15 M3
+mut('xLIMIGN',[("  if (cbLimit !== null) limit = cbLimit;\n  else {","  if (false) limit = cbLimit!;\n  else {")],False)   # r15 M6
+mut('xVOTE',[("    if (progs.some((p) => p.equals(AGAVE_VOTE))) return null;\n","")],False)   # r15 M7
+# r18 note 4 text: the fee figure says when a flagged ComputeBudget instruction is left out
+mut('xCBNONOTE',[("${cbFlagged ? \"; a flagged ComputeBudget instruction is not counted in this figure, so Agave's fee may differ\" : \"\"}","")],False)   # U Q1b
+mut('xCBALLNOTE',[("${cbFlagged ? \"; a flagged","${true ? \"; a flagged")],False)   # U Q2
+mut('xCBNOSET',[("const cbBad = (m: string) => { cbFlagged = true; bad.push(m); };","const cbBad = (m: string) => { bad.push(m); };")],False)   # U Q1b
 PY
 ls client/custody_mut_*.ts e2e/custody-findings5-cm-*.ts | wc -l
 for f in client/custody_mut_*.ts; do node_modules/.bin/tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck $f 2>&1 | head -3; done

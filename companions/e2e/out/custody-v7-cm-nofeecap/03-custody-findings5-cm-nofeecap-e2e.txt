@@ -1,4 +1,4 @@
-custody findings5 e2e (ABI v6): core 9H2SDfaewBfTooCKrw2XC9ggNki1SzWr7BM6yfQxgC8W custody CEhNbCTAXp7FJP8rUmXmU7pcnGKh275km1DV8d6hsxp6
+custody findings5 e2e (ABI v6): core 2fPsbXmhxYvNp3QWPS4Zf1EzpLSUkoZ4eK4e83CKsmVU custody DV3Av3Bn4ytekGmFayY8V8uGxWao7ZJwUBUQcSSYBFAM
 FAIL F1a.buyer-fee-payer-huge-priority-flagged: fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU: client -> [], wire bytes -> 0 problem(s); co-signed and sent: LANDED, buyer SOL 500000000 -> 399990000 (-100010000 lamports, agreed 10 USDC + base fee)
 ok   F1b.seller-fee-payer-priority-ok: fee payer = seller, same CU price: client -> [] (the buyer pays no fee)
 ok   F1c.buyer-base-fee-only-ok: fee payer = buyer, no ComputeBudget: client -> []
@@ -6,6 +6,9 @@ FAIL F1d.buyer-priority-within-agreed-cap: buyer fee payer, 200k CU x 10000 micr
 ok   F1e.transaction-without-fee-payer-refused: an in-memory Transaction with no feePayer / blockhash (the seller sets the fee payer to the buyer after the check): client -> [the transaction has no fee payer / recent blockhash set: who pays the fee, and how much, is unknown (set both to what you will sign)]
 ok   F1f.deprecated-request-units-fee-flagged: ComputeBudget RequestUnitsDeprecated (additional fee 100,000,000 lamports): client -> [instruction 0: ComputeBudget instruction 0 (9 B) is not one of the four known ones]
 FAIL F1g.price-without-limit-uses-default-limit: CU price 1e9 micro-lamports and no limit (default 200k CU per instruction): client -> []
+FAIL F1h.client-fee-equals-validator-fee-A-price-heap-loaded-pay-op7: A [price 1e6, heap, loadedSize, SPL pay, Op 7] (no limit): client says the fee can reach -1; the validator charged 419000
+FAIL F1i.client-fee-equals-validator-fee-B-price-7-rounds-up: B [price 7, SPL pay, Op 7] (no limit; priority rounds up): client says the fee can reach -1; the validator charged 10003
+FAIL F1j.client-fee-equals-validator-fee-C-limit-300000: C [limit 300000, price 1e6, heap, SPL pay, Op 7]: client says the fee can reach -1; the validator charged 310000
 ok   F2a.buyer-funded-seller-atas-flagged: 3 CreateIdempotent ATAs (funder = buyer, wallet = seller-owned keys): client -> [instruction 2 is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not "create the buyer's own ATA of the NFT mint" (wallet, mint, derived address, System and SPL Token programs); instruction 3 is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not "create the buyer's own ATA of the NFT mint" (wallet, mint, derived address, System and SPL Token programs); instruction 4 is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not "create the buyer's own ATA of the NFT mint" (wallet, mint, derived address, System and SPL Token programs)]
 ok   F2b.buyer-own-nft-ata-sale-lands: [payment, ATA create (funder = wallet = buyer, mint = NFT), Op 7 -> that ATA]: client -> []; LANDED
 ok   F2c.buyer-ata-of-another-mint-flagged: ATA create for wallet = buyer but mint = USDC (not the NFT mint): client -> [instruction 1 is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not "create the buyer's own ATA of the NFT mint" (wallet, mint, derived address, System and SPL Token programs)]
@@ -16,7 +19,7 @@ ok   K1b.k-neutral-mark-step-inside-bound-lands: seller steps mark 100000000 -> 
 ok   K1c.client-flags-mark-and-bound-mismatch: honest -> []; wrong committed mark -> [leg 0: committed mark 100000001 != the buyer's 100000000]; bigger maxMarkMove -> [maxMarkMove 1 > agreed 0]
 ok   K1d.v5-data-form-refused: the v5 data (49 + 9n = 58 B): refused 987 (want 987)
 ok   K1e.honest-leg-sale-lands: [payment, Op 7] with maxMarkMove 0 and an unmoved mark: LANDED
-ok   B1.insurance-authority-seller-flagged: market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 8K2c1okCYvBZHSNiUEhZv5WA4xNC6t6umaBcxMhmKuFL's insurance authority (can withdraw the backing of the position's PnL)]
+ok   B1.insurance-authority-seller-flagged: market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market BCeS1DJJfafQYx1pQeqR5T9uZzzX14UraAyRghijqYgy's insurance authority (spec: R-4)]
 ok   B2.snapshot-reports-backing: legs[0].backing R_m 0 I_m 0 P+ 0 covered true insuranceAuth = seller true; unbackedClaims 0
 
-CUSTODY FINDINGS5 E2E (ABI v6): 16 ok / 3 failed
+CUSTODY FINDINGS5 E2E (ABI v6): 16 ok / 6 failed
