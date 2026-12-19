@@ -13,7 +13,7 @@ loss leg L* = max(wL + aL, wS + aS), where aL = rcL + rxL and aS = rcS + rxS:
 `computeMarginWithAdlFloor` with the worst-case ADL dust margin `⌊(W−1)/2e6⌋+1` and the minMm floor. Every term rounds up and
 saturates, so a wrapped term can only refuse. The gated actions are unchanged:
 - opens and uncovered fills: 1035;
-- LpWithdraw: 1029;
+- LpWithdraw: 1029 (v8d: also the anchor budget while holder records are open, "The anchor");
 - Drain hand-offs: 1035;
 - (v8f) a SetDials raise of σ: 1035, with the LP and both receivers passed (without them also 1035).
 
@@ -105,23 +105,67 @@ restating it). The band rows `hb` / `hp` are what σ buys. The rows below measur
 The runtime kernel `stressImFee` is sound for that requirement: `CapitalV8.Refine.stressImFee_sound` gives
 `min(imMax + fee, 2^64−1) ≤ r` on every `.ok` run.
 
-**The anchor (self-attack r5 A3-RANCH; v8f SetDials).** "The lock" is the LP's state at the last LANDED `lpCovers` check: an open or
-uncovered fill (1035), LpWithdraw src 0 (1029), a Drain of case 0 / 4 (1035), or (v8f) a SetDials that RAISES σ (1035; rows
-SD.5 / SDC.7). A SetDials that lowers or keeps σ (rows SD.4 / SDC.8) checks nothing and does not move the anchor; the lock at
-the anchor still holds at the new σ (`CapitalV8.lock_lowered`). A case-3 Drain, a qty-0 Drain (both
-permissionless) and a receiver LpWithdraw (src 1/2, `rxWdOk` only) do not check the lock and do not restart the window
-(r5 rows RANCH.5-9: after a no-op Drain at K +18.8%, a hand-off at K +2.8% past that Drain, +21.9% past the real lock, is refused
-107, as `window_path` says). The anchor is not stored on chain; emitting the lock mark, K and slot at each passing `lpCovers` is
-queued for the next ELF change.
+**The anchor (self-attack r5 A3-RANCH; v8f SetDials; v8d PROD-030).** "The lock" is the LP's state at the last LANDED `lpCovers`
+check that the rules below count: an open or uncovered fill (1035), a Drain of case 0 / 4 (1035), (v8f) a SetDials that RAISES σ
+(1035; rows SD.5 / SDC.7), and an LpWithdraw src 0 (1029) only while no holder record is open (rcLong + rcShort = 0) or the market
+is RESOLVED / TOMBSTONED. A SetDials that lowers or keeps σ (rows SD.4 / SDC.8) checks nothing and does not move the anchor; the
+lock at the anchor still holds at the new σ (`CapitalV8.lock_lowered`). A case-3 Drain, a qty-0 Drain (both permissionless) and a
+receiver LpWithdraw (src 1/2, `rxWdOk` only) do not check the lock and do not restart the window (r5 rows RANCH.5-9: after a no-op
+Drain at K +18.8%, a hand-off at K +2.8% past that Drain, +21.9% past the real lock, is refused 107, as `window_path` says).
 
-**An LP can walk the anchor down (council lean-ltv-r6 A2, measured on RC 54f02ed6).** Every LpWithdraw src 0 that lands is an
-anchor, and nothing in the RC stops an LP withdrawing while holder records are open. An LP that withdraws to the bound, waits
-for the mark to move its way and withdraws again re-anchors the window each time. Measured: withdrawals at marks 100, 84, 70.56,
-59.27, 49.79 and 41.82 took 1,369.33 of 2,006 out of the LP, after which a holder close at mark 119 was refused 107
-(lean-ltv-r6 seats/attacker-evidence/rw-ratchet-down-console.log). A refused close is not a loss, but the holder cannot exit
-until the LP is topped up, the mark returns, or the market winds down. An LP bound to LongTailVault v7 cannot do this (code 1128
-while records are open, docs/ltv-spec.md R30h). Any other RC LP can. Holders of such an LP depend on the LP authority not
-withdrawing. Keeping the earlier anchor while records are open is a planned RC change, not in this ELF.
+v8d (PROD-030, council lean-ltv-r6 A2), for every LP (a plain `lpAuth` key or a vault). While holder records are open on a market
+that is not RESOLVED / TOMBSTONED, an LpWithdraw src 0 does not move the anchor; it spends a budget stored in the cfg:
+- Storage: the cfg word @496 keeps σ in bits 0-15 and the anchor code `a` in bits 16-63 (`a = 0`: none; else the budget is `a − 1`
+  atoms). Cfg size (552 B) and version byte (6) are unchanged.
+- An open or uncovered fill and a σ raise that land store `a` = their own headroom + 1 (settled equity − `stressReq`, +1) if no
+  code is stored, else the smaller of the two codes (`anchorNext`). A Drain, a covered exit and a SyncRec leave it. Any update that
+  leaves rcLong and rcShort at 0 clears it.
+- An LpWithdraw src 0 under open records needs `amount ≤ a − 1` and lowers `a` by the amount (`wdOk`, `wdNext`; 1029 otherwise). It
+  still runs `W ≤ N` and the live lock. The cfg must be passed writable (1029 otherwise).
+- Flat records, RESOLVED, TOMBSTONED, or a closed bound market ("Closed market (v8d)"): no budget; the LP withdraws as before.
+
+What holds (models PROVEN, kernel-checked; that the handlers apply them as described is code reading plus the rows below, TESTED):
+from the check that last stored the code, the LP's withdrawals over any sequence of marks total at most that check's headroom
+(`CapitalV8.Budget.taken_le_budget`; the code never rises while records stay open, `anchorNext_le_code`, and never exceeds the
+check's own headroom code, `anchorNext_le_hc`; a withdrawal spends exactly its amount, `wdNext_spend`). So the lock at that anchor
+still holds with E0 lowered by everything withdrawn (`Budget.lock_after_withdraws`), and `CapitalV8.window_after_withdraws` is
+`window_path` at that anchor with the withdrawn amount counted back into `hbook`. The window is still per exit and every other row
+of the table keeps its status. Limits:
+- The budget is capped at 2^48 − 2 atoms (a larger headroom is stored as the cap, which can only refuse; `capCode_le`).
+- Upgrade in place: a v8c cfg has no code. Its first LpWithdraw src 0 under open records anchors at that check (it is bounded by the
+  live lock only, and stores what is left as the code); later ones are bounded. So an in-place upgrade allows one more move of the
+  anchor than v8c already allowed at that moment, and none after. The next open or uncovered fill stores a code too.
+- A deposit into the LP while records are open does not raise the budget; it can leave once holders are flat or the market is final
+  or closed (LP-side liveness only).
+- A SyncRec or covered exit that lowers the records does not raise the budget, so the budget can bind above the live lock
+  (`e2e/v8/sa5-attack-e2e.ts` row RANCH.2: the LP stops 199.91 above it with the budget spent; the row accepts the live lock or a
+  spent budget, and settled ≥ the stress lock either way).
+- The stored code is the only anchor state on chain; the anchor's mark, K and slot are not stored.
+- LongTailVault passes the cfg read-only. v7 never sends LpWithdraw while records are open (1128, docs/ltv-spec.md R30h), and an LTV
+  without that lock (v6 ad3be625) is refused 1029 there by this rule.
+
+**The down-walk (council lean-ltv-r6 A2) on v8d.** On RC 54f02ed6 every landed LpWithdraw src 0 was an anchor. Withdrawals at marks
+100, 84, 70.56, 59.27, 49.79 and 41.82 took 1,369.33 of 2,006 (r6 attacker log; this file's rows PRW / LRW reproduce it), and then
+a holder close at mark 119 was refused 107. On v8d the same walk is refused after the first withdrawal.
+
+Rows (TESTED; `e2e/v8/rc-ratchet-e2e.ts`, runner `e2e/v8/e2e-ltv-rcv8-close.sh`; each a single path; P = a plain `lpAuth` key,
+L = LongTailVault v6 ad3be625, which has no creator lock of its own; counts and logs: `ci/ltv-evidence.txt`, v8d PROD-030 block):
+
+| row | path | RC 54f02ed6 (RED) | v8d |
+|---|---|---|---|
+| PRW / LRW | hedged pair 20 u at 100; LP withdraws to the bound at 100, then at 84 / 70.56 / 59.27 / 49.79 / 41.82; mark 119; both close | 483.60 + 885.73 = 1,369.33 taken; both closes 107 | P: 483.60 at 100, then 0 at every step (1 atom: 1029); L: 0 (1029, read-only cfg); both closes land; the LP then withdraws in full |
+| PRKD / LRKD | the same book; second withdrawal at 81; closes at 119 | 289.25 more | 0 more; closes land |
+| PRKM / LRKM | max-leverage market, alice long 20 u; second withdrawal at 85; close at 115 | 96.36 more | 0 more; close lands |
+| PWT | no withdrawal at 100; the mark falls to 84 | 727.18 (the live bound at 84) | 483.60 (the budget stored at the opens) |
+| PDO | after the first withdrawal and a fall to 84, a third party opens 1 atom | 243.58 | 0 |
+| PSD | σ raised 2000 → 3000 at 100 (LP 4,000); the mark falls to 84 | 2,340.62 | 2,023.40 (the σ 3000 headroom at 100) |
+| PUP (CHEAT) | code bits zeroed (a v8c cfg) under open records | 483.60, then 243.58 at 84 | 483.60, then 0 at 84 |
+| PRO | open records: LP withdraws with the cfg read-only | lands | 1029; writable lands; read-only lands once flat |
+| PRV (CHEAT) | rcLong forced to 1, code 1 (budget 0) | ACTIVE: lands | ACTIVE: 1029; RESOLVED: 1,000 lands |
+| PRKM4a / PRKM6 | records reach 0; a new holder opens 2 u at 115 | - | code 0 when flat; the new open stores 234.51 and the LP withdraws exactly that |
+
+The suite is 61 ok / 0 failed on v8d and 33 ok / 26 failed on 54f02ed6 (the failures are the rows above). Each new check has a
+mutant killed by a named row; three are killed by the kernel instead (`make-variants-risk-v8.sh` header, `ci/check-risk-mutants.sh`).
 
 **Measured rows (TESTED, each a single path).** FUND / HF / R9* / OSC rows were measured on ELF 9caf1d01, and the v8f final
 pass re-runs them on the v8f ELF (lane v8f RESULT.md). The band is two-sided (PROD-020). On a fundingCfg = 0 market K is the
@@ -207,7 +251,7 @@ A same-side hand-off may then need LP capital the LP does not have.
   - mode 0 runs ADL against the OPPOSITE side and leaves the LP flat with ≈ 0 equity, so a later hand-off into it still needs IM.
 
 What a same-side holder can do past the window, with no gift: **wait / P2P / wind-down**:
-- wait for a lock check that passes (an open or uncovered fill, an LpWithdraw src 0, a Drain of case 0 / 4, a SetDials σ raise), which re-arms the
+- wait for a lock check that passes (an open or uncovered fill, a Drain of case 0 / 4, a SetDials σ raise; v8d: not an LpWithdraw while records are open), which re-arms the
   band at the then-current mark and K (it lands only if the LP then covers its lock); a reversal of price or funding may let a
   hand-off land again, but after an excursion that is not promised;
 - trade P2P with any willing Core counterparty;
@@ -338,7 +382,10 @@ returns `.ok r`, then r equals (or for the lock is ≥) the Nat model.
   a lowering. Rows SD / SDC are RED on 9caf1d01 and GREEN on dddc00ba, and three guard mutants are killed by named rows. The window
   text is synced across companions/ (lane v8f logs/grep-window.txt). lane lean-risk-v8f RESULT.md.
 - v8d LOW-1 (beta-accept, "Closed market (v8d)"): ELF 02e3b533ce0362267a5a3b17487de7610007914f5ac320e983ecf2b08f4cd368 (101,104 B, CERTIFIED),
-  pinned in ci/risk-elf-hashes.txt and e2e/risk-elf.sha256; RED 54f02ed6 (v8c, section 2.12). Runs: ci/ltv-evidence.txt (v8d block).
+  RED 54f02ed6 (v8c, section 2.12). Runs: ci/ltv-evidence.txt (v8d block).
+- v8d PROD-030 (beta-accept, "The anchor"; same RC version as LOW-1): ELF f61ecde4d26b57600f05a9066151d2f1d65d6a54601adb4f666f4c3dd7bb9861
+  (102,296 B, CERTIFIED), pinned in ci/risk-elf-hashes.txt and e2e/risk-elf.sha256 (it replaces 02e3b533). Runs: ci/ltv-evidence.txt
+  (v8d PROD-030 block).
 - v8g (council r14; lane lean-risk-v8g): text only, ELF dddc00ba unchanged. This file is the SINGLE SOURCE for the risk window and
   the anchor (see "Single source" below); the hbook row now says the runtime does not ensure `hlock` at the lowered E0.
 

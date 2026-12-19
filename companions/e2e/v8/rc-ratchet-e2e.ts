@@ -278,12 +278,12 @@ async function main() {
         // records at zero clear the code; a new holder starts a new budget at its own open
         const sf = await stOf(b);
         check("PRKM4a.records-flat-clear-the-code", sf.c.rcLong === 0n && sf.c.rcShort === 0n && sf.code === 0n, `rcLong ${sf.c.rcLong} rcShort ${sf.c.rcShort}; anchor code ${sf.code} (want 0)`);
-        const half = sf.V / 2n; const t0 = await tokBal(lpTok); const h1 = await code(await wdIxs(b, half), [lpk]); const th = (await tokBal(lpTok)) - t0;
-        check("PRKM4b.flat-withdrawal-unbounded-by-the-old-budget", h1 === "LANDED" && th === half, `records flat, LP ${sf.lpLeg}: withdraw half ${usd(half)}: ${h1}, took ${th}`);
-        const carol = await mkTaker(30_000n * U); const oc = await code([open(b, carol, true, 5_000_000n)], [carol.kp]); const sc = await stOf(b);
+        const part = sf.V / 10n; const t0 = await tokBal(lpTok); const h1 = await code(await wdIxs(b, part), [lpk]); const th = (await tokBal(lpTok)) - t0;
+        check("PRKM4b.flat-withdrawal-unbounded-by-the-old-budget", h1 === "LANDED" && th === part, `records flat, LP ${sf.lpLeg}: withdraw a tenth ${usd(part)} (the old budget is spent): ${h1}, took ${th}`);
+        const carol = await mkTaker(30_000n * U); const oc = await code([open(b, carol, true, 2_000_000n)], [carol.kp]); const sc = await stOf(b);
         const w3 = await wdMax(b); const s3 = await stOf(b);
         check("PRKM6.new-holder-new-budget", oc === "LANDED" && sc.code > 1n && w3.code === "LANDED" && w3.took === sc.code - 1n && s3.code === 1n,
-          `carol opens 5 u at ${sc.mark}: ${oc}; code ${sc.code}; LP withdraws aMax ${w3.aMax} (${usd(w3.aMax)}) = code - 1: ${w3.code}, took ${w3.took}; code after ${s3.code}`);
+          `carol opens 2 u at ${sc.mark}: ${oc}; code ${sc.code}; LP withdraws aMax ${w3.aMax} (${usd(w3.aMax)}) = code - 1: ${w3.code}, took ${w3.took}; code after ${s3.code}`);
         const cc = await exitCode(b, carol); info("PRKM6c.carol-close", `${cc} (${await takerLeg(b, carol)})`);
       } else if (aA === "flat" && bA === "flat") await fullExit(b, `${id}4`);
     } catch (e: any) { crash(id, e); }

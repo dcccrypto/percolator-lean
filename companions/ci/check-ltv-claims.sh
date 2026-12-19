@@ -55,6 +55,10 @@ fi
 if grep -n -i -E "creator should withdraw before the market is closed|afterwards the RC and the LTV cannot withdraw|RC / Core level item, not an LTV change|an RC LP not behind this LTV is affected the same way" "$SPEC"; then
   echo "FAIL: $SPEC carries a closed-market sentence that v8d made false (LOW-1, R30k)"; rc=1
 fi
+# RC v8d (PROD-030): the RC no longer moves its lock at every admitted LpWithdraw under open records; the v8c sentences must not come back (R30h, section 1)
+if grep -n -i -E "RC still moves its lock at every admitted LpWithdraw|the down-walk applies to it|non-moving anchor \(needs RC v8d\)|the anchor is not stored on chain" "$SPEC"; then
+  echo "FAIL: $SPEC carries an RC v8c anchor sentence that RC v8d made false (PROD-030)"; rc=1
+fi
 # the same for the code comments and the client: no "$1 frees $1" advice (a top-up does not release 1128), no 200-byte read claim, no live exit-lane claim (the lane is off since v6).
 CODE=${LTV_CLAIMS_FILES:-"Companions/LongTailVault.lean client/ltv.ts"}
 if grep -n -i -E 'each [$]1 added frees|frees [$]1 per|fields the LTV reads end at byte 200|Seniors exit on the RC.s exit lane when the vault.s cfg says|What a senior exit on the RC.s EXIT LANE can take right now|RC v2/v3: none|only .requireRcRecordsClosed. \(v7\) has run' $CODE; then

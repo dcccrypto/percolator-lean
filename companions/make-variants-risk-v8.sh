@@ -36,7 +36,7 @@
 #       Rc8dNoHeld     = closed branch ignores rxHeld                                           -> RC3
 #  v8d (PROD-030, the LpWithdraw anchor budget; rows of e2e/v8/rc-ratchet-e2e.ts, docs/risk-spec-2.11.md "The anchor"):
 #       Rc8dRNoBudget   = LpWithdraw without the budget (v8c behaviour)                         -> PRW2.*, PRW2t, PRW3, PRKD2, PRKM2, PWT1, PDO2, PUP2, PRO1, PSD1
-#       Rc8dRNoMinE     = a lock check overwrites the code (anchorNext_le_code dropped)         -> PDO2 (Rc8dRNoMin: proof-killed, anchorNext_le_code)
+#       Rc8dRNoMinE     = a lock check overwrites the code (both anchorNext theorems dropped)   -> PDO2 (Rc8dRNoMin: proof-killed, anchorNext_le_code)
 #       Rc8dRNoSpendE   = an admitted withdrawal does not spend the code (wdNext_spend weakened) -> PRW2.0 (Rc8dRNoSpend: proof-killed, wdNext_spend)
 #       Rc8dRNoCap      = no 48-bit cap on the stored code                                      -> proof-killed (capCode_le)
 #       Rc8dRNoClear    = records at zero keep the code                                         -> PRKM4a
@@ -98,7 +98,7 @@ variant('Rc8dNoMid', [("  return (← Market.get_marketId mData) != (← loadU64
 variant('Rc8dBindNoDex', [("  requireKeyEq (AccountView.dataPtr mkt + Market.dexOff) (cData + CfgOff.dex) RErr.bindMismatch\n","  -- (mutant: checkBoundMkt without dex)\n")])
 variant('Rc8dNoHeld', [("  SolanaM.require (held <= (← lpEquity (AccountView.dataPtr pfl))) RErr.rxIm\n","  let _ := held -- (mutant: closed branch ignores rxHeld)\n")])
 # v8d (PROD-030): the LpWithdraw anchor budget; rows of e2e/v8/rc-ratchet-e2e.ts (docs/risk-spec-2.11.md "The anchor")
-ANC_THM_MIN=("/-- With records open and a code stored, a lock check never raises the code. -/\ntheorem anchorNext_le_code (opn code hc : UInt64) (hc0 : code ≠ 0) : anchorNext opn code hc ≤ code := by\n  unfold anchorNext; split\n  · exact UInt64.zero_le\n  · rename_i h0; simp only [beq_iff_eq, hc0, ↓reduceIte]; split\n    · rename_i h; exact UInt64.le_of_lt h\n    · exact UInt64.le_refl _\n","-- (mutant: anchorNext_le_code dropped)\n")
+ANC_THM_MIN=("/-- With records open and a code stored, a lock check never raises the code. -/\ntheorem anchorNext_le_code (opn code hc : UInt64) (hc0 : code ≠ 0) : anchorNext opn code hc ≤ code := by\n  unfold anchorNext; split\n  · exact UInt64.zero_le\n  · rename_i h0; simp only [beq_iff_eq, hc0, ↓reduceIte]; split\n    · rename_i h; exact UInt64.le_of_lt h\n    · exact UInt64.le_refl _\n\n/-- ... and never stores more than its own headroom code. -/\ntheorem anchorNext_le_hc (opn code hc : UInt64) : anchorNext opn code hc ≤ hc := by\n  have hcap := (capCode_le hc).1\n  unfold anchorNext; split\n  · exact UInt64.zero_le\n  · split\n    · exact hcap\n    · split\n      · exact hcap\n      · rename_i h; exact UInt64.le_trans (UInt64.not_lt.mp h) hcap\n\n","-- (mutant: anchorNext_le_code / anchorNext_le_hc dropped)\n")
 ANC_MIN=("  if opn == 0 then 0 else if code == 0 then capCode hc else if capCode hc < code then capCode hc else code","  if opn == 0 then 0 else capCode hc + 0 * code -- (mutant: a lock check overwrites the code)")
 WD_THM=("/-- An admitted withdrawal under a stored code spends exactly its amount, without wrapping. -/\ntheorem wdNext_spend","/-- (mutant: wdNext_spend dropped) -/\ntheorem wdNext_spend_dropped")
 WD_SPEND=("def wdNext (code amount hc : UInt64) : UInt64 := if code == 0 then capCode hc else code - amount","def wdNext (code amount hc : UInt64) : UInt64 := if code == 0 then capCode hc else code + 0 * amount -- (mutant: no spend)")

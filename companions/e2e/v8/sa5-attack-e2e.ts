@@ -238,7 +238,11 @@ async function main() {
     while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
     const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
     x = await B.st(); const p0 = x.mark;
-    check("RANCH.2.lock", a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)} to its lock: settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)}, σ ${x.c.padBps}, lock mark p0 ${p0}`);
+    // v8d (PROD-030): under open records the withdrawal is also bounded by the anchor budget (code − 1, set at the last fill,
+    // RANCH.1c, and not raised by SyncRec). The LP stops at whichever binds first: the live lock (within 1 USDC) or a spent
+    // budget (code − 1 < 1 USDC). Settled >= the stress lock is required either way.
+    const atLock = x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, budgetSpent = x.c.anchorCode !== 0n && x.c.anchorCode <= 1_000_000n;
+    check("RANCH.2.lock", a.landed && x.lm.lp.eq >= x.lm.lp.reqS && (atLock || budgetSpent), `LP withdraws ${fx(lo)} to its lock: settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)}, σ ${x.c.padBps}, anchor code ${x.c.anchorCode} (${atLock ? "at the live lock" : budgetSpent ? "v8d budget spent first" : "neither"}), lock mark p0 ${p0}`);
     let fSum = 0n, sSum = 0n;
     for (let i = 1; i <= n1; i++) { const r = await maxFundStep(B.MK); fSum += r.f; sSum += r.step; }
     await fresh(B.MK); x = await B.st(); const pd = x.mark, kd = sSum + fSum;

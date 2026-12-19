@@ -92,9 +92,11 @@
   4 SetDials  `[rcfg(W), riskAuth(S), mkt]` (+ `[lp, rxL, rxS]` for a σ raise) data `[4, pad7, lambda @8, kink @16, utilMax @24,
               thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
               (1035; docs/risk-spec-2.11.md "The anchor")
-  5 LpWithdraw `[rcfg, percProg, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt, rxL(W), rxS(W)]`
+  5 LpWithdraw `[rcfg(W), percProg, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt, rxL(W), rxS(W)]`
               data `[5, src u8 (0 LP / 1 RX_L / 2 RX_S), pad6, amount @8]`; Core Op 7 from the source, then for the LP
               `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
+              v8d (PROD-030): from the LP under open holder records, also the anchor budget (`wdOk`, 1029; rcfg writable, else
+              1029); docs/risk-spec-2.11.md "The anchor".
               v8d: a CLOSED bound market (`boundMktClosed`) takes the flat-portfolio branch instead (docs/risk-spec-2.11.md
               "Closed market (v8d)").
   6 SyncRec   `[rcfg(W), takerRec(W), takerPfl, mkt]` (permissionless): clamps a record to the portfolio's live position.
@@ -2497,14 +2499,16 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
   SolanaM.require (held <= (← lpEquity (AccountView.dataPtr pfl))) RErr.rxIm
   log64 EVT_LPWD_CLOSED amount src.toUInt64 0 0
 
-/-- Op 5 `LpWithdraw` `[rcfg, percProg, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt, rxL(W),
+/-- Op 5 `LpWithdraw` `[rcfg(W), percProg, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt, rxL(W),
     rxS(W)]`, data `[5, src u8 @1 (0 LP / 1 RX_L / 2 RX_S), pad6, amount @8]` (lp authority): Core Op 7 from the source. From the
     LP: then the lock `W ≤ N(C)` with `W = max(s + rcL + rxL, rcS + rxS − s)` (effective units at the live `(oi, raw)`): v2.2's
     `max(uL, uS) ≤ N` (W:42398) restricted to RC-routed OI plus the LP's own position, and (v8) the LP lock `lpCovers` (1029).
     From a receiver: then the receiver gate `rxCovers` (1037). P2P OI never enters W (council lean-risk-r1 #2), and a hand-off
     only enters it through the gated RC fill that made it (council lean-risk-r2 #3). A stale record is cleared by anyone with
     `SyncRec`. v8d (LOW-1): when `mkt` is at the cfg's market key but is no longer the bound market (`boundMktClosed`), the
-    market checks are skipped and `lpWithdrawClosed` runs; every other case is unchanged. -/
+    market checks are skipped and `lpWithdrawClosed` runs; every other case is unchanged. v8d (PROD-030): from the LP under open holder
+    records on a market that is not RESOLVED / TOMBSTONED, the amount must also be within the stored anchor budget, which it spends
+    (`wdOk`, `wdNext`; 1029), and `rcfg` must be writable (1029); docs/risk-spec-2.11.md "The anchor". -/
 def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
   let (n, rcfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 13 && ix.len >= 16) Err.invalidInstructionData
