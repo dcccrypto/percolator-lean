@@ -40,3 +40,10 @@ if n:
     print(f"FAIL: {n} absolute exit phrase(s) or off-repo spec cite(s) (scope to docs/ltv-spec.md section 3, cite docs/ltv-spec.md)"); sys.exit(1)
 print("OK ltv-claims: 0 absolute exit phrases, 0 off-repo spec cites")
 '
+rc=$?
+# v7 (council lean-ltv-r6 veto A2): the spec must not carry the refuted v6 sentence "a second withdrawal cannot re-anchor: it admits 0" (false on RC v8c: the down-walk, row RW)
+SPEC=${LTV_SPEC_FILE:-docs/ltv-spec.md}
+if grep -n -i -E "second withdrawal (cannot|can not|can't) re-?anchor|second withdrawal[^.|]{0,30}admits 0" "$SPEC"; then
+  echo "FAIL: $SPEC carries the refuted ratchet sentence (v7: creator withdrawals are refused while records are open, R30h)"; rc=1
+fi
+exit $rc

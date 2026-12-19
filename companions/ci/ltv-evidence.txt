@@ -1,3 +1,24 @@
+# LongTailVault v7 evidence (lane ltv-rcv8, council lean-ltv-r6 veto A2, decision PROD-027), 19 Dec 2026.
+# v7 = creator lock (1128) while the bound rcfg has open holder records (rcLong @440 + rcShort @448 > 0) unless the market is RESOLVED / TOMBSTONED,
+# plus RC v8 cfg only (version byte @7 == 6, dataLen >= 456; 1129). Spec: docs/ltv-spec.md (R30h, R30i, R30j).
+LTV ELF (CERTIFIED, ci/ltv-elf-hashes.txt): 417a8ef0417a3d2821fe6b28b310274f960bc1e0935d9cc4dc45b6177756217f (50,768 B); v6 ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50,008 B)
+RC v8c 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f (97,816 B); FeedRelay a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462; Core a653dcf (percolator.so a79323f1...) + d8dee78 modules; runner e2e/v8/e2e-ltv-rcv8.sh
+test sha256 (16): ltv-rcv8-e2e.ts 889ff5b8483d42a8, ltv-rcv8-edge-e2e.ts ae0765bd40388d6c, client/ltv.ts 9ccd326a2cfc49b0
+# Logs: e2e/out/run-ltvrc-<label>-*.log (each prints the sha256 of every ELF and test file); evidence dirs e2e/out/ltvrc-<label>/
+GREEN v7 (LTV 417a8ef0), main suite:  g1-main: LTV-ON-RC-V8 E2E: 155 ok / 0 failed / 19 info   (RT1-5, RD1-5, RW*, RL*, RS*, S12*/S20*/S25*/S30*/S160*, T*, M*, DUST*, OUT*, Z.conservation-end: no FAIL rows)
+GREEN v7 (LTV 417a8ef0), edge suite:  g1-edge: LTV-ON-RC-V8 E2E: 136 ok / 0 failed / 54 info   (ML*, OL*, OS*, TL*, Z.conservation-end ok)
+RED on the v6 ELF ad3be625 (same test files, same RC / FeedRelay):  red-main: 91 ok / 64 failed / 22 info  (failing groups: RW 9 incl. RW3 / RW3p (alice 107, bob 107 at 119), RT 2, RD 2, RL 12, RSL / RSS / DUST 1 each, S 17, T 11, M 8; Z.conservation-end ok);  red-old-a (SCEN=RW,RL,RS,RT,DUST on ad3be625): 31 ok / 28 failed
+Ratchet-down (RW, the r6 attacker): v6 takes 1,369.33 of 2,006 over six withdrawals and both full closes at 119 are refused 107; v7 refuses every creator withdrawal (1128, took 0), both holders' full closes land and are flat (RW3, RW3p per-party conservation), after the holders close the creator withdraws in full (RW4)
+Mutants (v7 source variants, make-variants-ltv.sh, run on e2e/v8/ltv-rcv8-e2e.ts SCEN=S12,RW,RL,RS,DUST; a mutant is KILLED if a row that is ok on 417a8ef0 fails): 10 of 10 killed
+  LtvNoRcLock (no lock, both paths)        RED 21 rows (RW1, RW2.*, RW3, RL5-RL9, RL13, RSL1, RSS1, S121-S123p)       LtvLockSrOnly (only ExecRedeem locked)  RED 19 rows (RW1, RW2.*, ...)
+  LtvLockJrOnly (only WithdrawJunior)      RED 4 rows (RL5, RL7)                LtvLockNoFinal (no final exception)      RED 2 rows (RL10 resolved / tombstoned)
+  LtvLockWinddownOk (WINDDOWN as final)    RED 1 row (RL9)                      LtvLockLongOnly (rcShort ignored)        RED 1 row (RSS1)
+  LtvLockShortOnly (rcLong ignored)        RED 2 rows (RSL1, DUST2)             LtvNoRcVerInit (no version check, init)  RED 4 rows (RL1.*)
+  LtvNoRcVerWd (no version check, withdraw) RED 1 row (RL8)                     LtvOldHdrMin (length check back at 200)  RED 2 rows (RL2, RL2b)
+Kernel: Companions/LongTailVault.lean rcLockOk_refuses (rcLong or rcShort nonzero, status neither RESOLVED nor TOMBSTONED => guard false), rcLockOk_allows_{flat,final_resolved,final_tombstoned}, rcLockOk_refuses_winddown; ci/axioms.sh standard axioms only (logs/axioms-ltv-v7.log)
+Unit (no chain): e2e/risk-exit-fallback-unit.ts U10 (a landed full close that leaves a rest continues): ok on the head client, FAILS on the previous client/risk-exit-fallback.ts (r6 LOW #4)
+Not re-run on v7 (they run on an RC v3 cfg, which v7 refuses at InitVault with 1129 by design; evidence for v6 and earlier only): e2e/ltv-{,findings,findings2,findings3,findings4}-e2e.ts, ltv-selfattack{,2,4,5,6}-e2e.ts. The v6 evidence below stays valid for ELF ad3be625 only.
+# ---- v6 evidence (ELF ad3be625; superseded by the v7 block above) ----
 # LongTailVault v6 evidence (lane lean-ltv-fix4, council lean-ltv-r4 veto A6, owner decision PROD-017 creator-only beta), 16 Dec 2026.
 # Logs: e2e/out/run-ltv-fin-*.log (final), run-ltv-red1961-*.log, run-ltv-mut-*.log. Each prints the sha256 of every ELF and test file.
 LTV ELF (CERTIFIED, ci/ltv-elf-hashes.txt): c3709199468cfdb326891124d4558a4ac801828d1b8ebab1caf17bbe9f4dc080 (59,400 B)

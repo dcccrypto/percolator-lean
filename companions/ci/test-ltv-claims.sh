@@ -22,4 +22,13 @@ t fail cite-spec-R       "-- residual stated (spec R30d)"
 t pass scoped            "-- gate 0 keeps covered closes landing only inside the RC risk window (docs/ltv-spec.md R30h)"
 t pass cite-in-repo      "-- docs/ltv-spec.md section 2 and R30d"
 t pass plain-always      "-- the program always sits on the genuine Core + RC"
+ts() { # ts <expect: fail|pass> <name> <spec text>: the spec-side deny list
+  printf '%s\n' "$3" > "$T/spec.md"
+  LTV_SPEC_FILE="$T/spec.md" LTV_CLAIMS_FILES="$T/x.lean" ./ci/check-ltv-claims.sh >"$T/out" 2>&1; rc=$?
+  if { [ "$1" = fail ] && [ $rc -ne 0 ]; } || { [ "$1" = pass ] && [ $rc -eq 0 ]; }; then echo "ok   $2"; else echo "FAIL $2 (expected $1, rc=$rc)"; cat "$T/out"; bad=1; fi
+}
+printf '%s\n' "-- ok" > "$T/x.lean"
+ts fail spec-v6-ratchet   "A second withdrawal cannot re-anchor: it admits 0 (rcv8c-D2.out)"
+ts fail spec-v6-admits0   "the RC says a second withdrawal after the move admits 0 more"
+ts pass spec-v7-rewritten "v7: the creator cannot withdraw while any holder record is open (1128), so no creator withdrawal can move the RC's lock under open holders"
 exit $bad
