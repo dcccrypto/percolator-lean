@@ -174,7 +174,13 @@ export function stressReq(m: MktLike, w: bigint, sigma: bigint, l: bigint = w) {
   return imW + cdivN(notional * m.tradeFeeBps, 10_000n) + cdivN(l * up, 1_000_000n);
 }
 /** v8b LP lock and receiver gate as the RC computes them (Lean `lpCovers`/`stressReq`, `rxCovers`, `rxWdOk`): records at the live (oi, raw), settled equity. */
-export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps: bigint; rxHeldL?: bigint; rxHeldS?: bigint }, lp: PflLike, rxL: PflLike, rxS: PflLike, market: PublicKey) {
+/** v8e: Lean `eqAt`: settled equity `eq` with the effective leg `(long, m)` re-marked from the live mark `pm` to `p0` (price only). */
+export function eqAt(eq: bigint, m: bigint, long: boolean, pm: bigint, p0: bigint) {
+  if (m === 0n || p0 === pm) return eq; const d = p0 > pm ? p0 - pm : pm - p0;
+  if ((p0 > pm) === long) return eq + ((m - 1n) * d) / 1_000_000n;
+  const l = cdivN(m * d, 1_000_000n); return l >= eq ? 0n : eq - l;
+}
+export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps: bigint; rxHeldL?: bigint; rxHeldS?: bigint; anchorP0?: bigint }, lp: PflLike, rxL: PflLike, rxS: PflLike, market: PublicKey) {
   const s = effLeg(m, lp, market), a = effLeg(m, rxL, market), b = effLeg(m, rxS, market);
   const rxLe = (a.long ? a.eff : 0n) + (b.long ? b.eff : 0n), rxSe = (a.long ? 0n : a.eff) + (b.long ? 0n : b.eff);
   const aL = effCeil(c.rcLong, m.oiLong, m.rawBasisLong) + rxLe, aS = effCeil(c.rcShort, m.oiShort, m.rawBasisShort) + rxSe;
@@ -182,9 +188,13 @@ export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps
   // v8b: IM + fee on W = max(wL, wS), loss on L* = max(wL + aL, wS + aS) (Lean `lpCovers` → `stressReq`; ROOTCAUSE.md)
   const f = freshState(m, lp, market); const W = wL > wS ? wL : wS; const lL = wL + aL, lS = wS + aS, L = lL > lS ? lL : lS;
   const reqL = stressReq(m, W, c.padBps, L), reqS = reqL;
+  // v8e: the same lock at the anchor mark p0 (Lean `lpHeadP … p0`): requirement at p0 on the current W and L*, equity re-marked to p0
+  const p0 = c.anchorP0 ?? 0n, req0 = p0 ? stressReq({ ...m, markPrice: p0 }, W, c.padBps, L) : reqL, eq0 = p0 ? eqAt(f.eq, s.eff, s.long, m.markPrice, p0) : f.eq;
+  const hLive = f.eq >= reqL ? f.eq - reqL : -1n, h0 = eq0 >= req0 ? eq0 - req0 : -1n;
   const rx = (f2: PflLike, long: boolean, held: bigint) => { const e = effLeg(m, f2, market); const req = bookReq(m, long, e.eff + RX_ATOMS, 0n); const eq = freshEq(m, f2, market);
     return { eq, req, ok: req <= eq, held, wdMax: eq > req + held ? eq - req - held : 0n }; };
-  return { lp: { long: s.long, eff: s.eff, wL, wS, W, L, eq: f.eq, debt: f.debt, reqL, reqS, req0L: bookReq(m, true, wL, 0n), req0S: bookReq(m, false, wS, 0n), ok: reqL <= f.eq && reqS <= f.eq, free: lp.capital },
+  return { lp: { long: s.long, eff: s.eff, wL, wS, W, L, eq: f.eq, debt: f.debt, reqL, reqS, req0L: bookReq(m, true, wL, 0n), req0S: bookReq(m, false, wS, 0n), ok: reqL <= f.eq && reqS <= f.eq, free: lp.capital,
+      p0, req0, eq0, ok0: req0 <= eq0, head: hLive < h0 ? hLive : h0 },
     rxL: rx(rxL, true, c.rxHeldL ?? 0n), rxS: rx(rxS, false, c.rxHeldS ?? 0n) };
 }
 
@@ -229,14 +239,16 @@ export function setDials(program: PublicKey, a: { cfg: PublicKey; riskAuth: Publ
     ...(a.lock ? [r(a.lock.lpPortfolio), r(a.lock.rxLong), r(a.lock.rxShort)] : [])] });
 }
 
-/** Op 5 LpWithdraw `[cfg, percolator, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vault(W), tokenProgram, market, rxL(W), rxS(W)]`,
+/** Op 5 LpWithdraw `[cfg(W), percolator, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vault(W), tokenProgram, market, rxL(W), rxS(W)]`,
  *  data `[5, src (0 LP / 1 RX_L / 2 RX_S), pad, amount @8]` (LP authority): Core Op 7 from the LP (then W ≤ N, and the lpCovers exit check, both
- *  RErr.oiLock = 1029: RiskController.lean ~2334/2336; the LP-lock 1035 `lpLock` is NOT returned by LpWithdraw) or from a receiver (then its gate, 1037). */
+ *  RErr.oiLock = 1029: RiskController.lean handleLpWithdraw; the LP-lock 1035 `lpLock` is NOT returned by LpWithdraw) or from a receiver (then its gate, 1037).
+ *  v8e: from the LP under open holder records the lock must also hold at cfg.anchorP0 (1029; `lpModel(...).lp.head`) and the cfg may be written
+ *  (p0 stored), so it is passed writable (a read-only cfg under open records: 1029). */
 export function lpWithdraw(program: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; lpPortfolio: PublicKey; rxLong: PublicKey; rxShort: PublicKey; rcPda: PublicKey;
   lpAuth: PublicKey; destTok: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey; market: PublicKey; amount: bigint; src?: 0 | 1 | 2 }) {
   const d = Buffer.alloc(16); d.writeUInt8(5, 0); d.writeUInt8(a.src ?? 0, 1); u64(d, 8, a.amount);
   return new TransactionInstruction({ programId: program, data: d, keys: [
-    r(a.cfg), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.rcPda), r(a.lpAuth, true), w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
+    w(a.cfg), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.rcPda), r(a.lpAuth, true), w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
     w(a.rxLong), w(a.rxShort),
   ] });
 }
@@ -250,6 +262,10 @@ export interface RiskCfg {
   nFloorAtoms: bigint; rcLong: bigint; rcShort: bigint; lastTarget: bigint;
   /** v8: the receivers (zero key until op 12) and the LP lock's stress σ; v8b: holder top-ups held in each receiver (not lpAuth's) */
   rxLong: PublicKey; rxShort: PublicKey; padBps: bigint; rxHeldL: bigint; rxHeldS: bigint;
+  /** v8e: the anchor mark p0, bits 16-55 of the word @496 when bits 56-63 are 0xE8 (σ = bits 0-15); 0 = none stored. While holder
+   *  records are open on a market that is not RESOLVED / TOMBSTONED, LpWithdraw from the LP must leave the lock holding at p0 as well as
+   *  live (RiskController.lean `lpHeadP`; `lpModel(...).lp.head`). */
+  anchorP0: bigint;
 }
 export function parseRiskCfg(b: Buffer): RiskCfg {
   // v8b cfg (552 B, version 6); a v8 cfg (536 B, version 5) has no held top-ups (rxHeld 0)
@@ -263,7 +279,7 @@ export function parseRiskCfg(b: Buffer): RiskCfg {
     thr: [q(288), q(296), q(304)], lev: [q(312), q(320), q(328)], epochSlots: q(336), minAgeSlots: q(344), t0Slot: q(352),
     ceilX100: q(360), ceilSlot: q(368), badDebtSeen: q(376), badDebtSlot: q(384), repLCap: q(392), repNMult: q(400), repDepth: q(408),
     repSlot: q(416), reportTtl: q(424), nFloorAtoms: q(432), rcLong: q(440), rcShort: q(448), lastTarget: q(456),
-    rxLong: pk(464), padBps: q(496), rxShort: pk(504), rxHeldL: v6 ? q(536) : 0n, rxHeldS: v6 ? q(544) : 0n,
+    rxLong: pk(464), padBps: q(496) & 0xffffn, anchorP0: q(496) >> 56n === 0xe8n ? (q(496) >> 16n) & 0xff_ffff_ffffn : 0n, rxShort: pk(504), rxHeldL: v6 ? q(536) : 0n, rxHeldS: v6 ? q(544) : 0n,
   };
 }
 

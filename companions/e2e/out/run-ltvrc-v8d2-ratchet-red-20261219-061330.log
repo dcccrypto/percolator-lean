@@ -1,0 +1,47 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[06:13:30 +0s] [0] clean state
+[06:13:30 +0s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[06:13:30 +0s]     RISK_SO: 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f 97816 B (/Users/khubair/percolator-ops/ledger/council/2026-12-19-lean-ltv-r6/evidence/elfs/rc-54f02ed6.so)
+[06:13:30 +0s]     LTV_SO: ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 50008 B (/Users/khubair/percolator-ops/ledger/council/2026-12-19-lean-ltv-r6/evidence/elfs/ltv-ad3be625.so)
+[06:13:30 +0s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/Users/khubair/percolator-ops/ledger/council/2026-12-19-lean-ltv-r6/evidence/elfs/feedrelay-a9397645.so)
+[06:13:30 +0s]     file: 9f8a03aa60fa9a368f1c80b9498c867a3dea9ba3f4b2348e2cd9f0f30762f1ea (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/v8/rc-ratchet-e2e.ts)
+[06:13:30 +0s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/ltv.ts)
+[06:13:30 +0s]     file: 90b952a315555770c083f2c7111436d3dd14dfaf1cad56982aa2db2d04077265 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk.ts)
+[06:13:30 +0s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-exit.ts)
+[06:13:30 +0s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-plan.ts)
+[06:13:30 +0s]     file: 46e97a1596c48fcfa6df54c4a4f31ea1c8147e9982cce882f7a2ab261c0768a7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/feedrelay.ts)
+[06:13:30 +0s] [2] local simnet on :29921
+[06:13:31 +1s] [3] Toly deploy runbook
+[06:14:05 +35s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-v8d2-ratchet-red/manifest.json
+[06:14:05 +35s] [4] deploy RC, LTV, FeedRelay
+[06:14:08 +38s]     risk program GvRbV9FXczhMsfuFJgooDZVfdgw7jTx55Me61AqZzJrR (54f02ed6ec83bae1...)
+[06:14:10 +40s]     ltv program 7C1ghXUgu5qRoEjB2tijMijRnF5KFD4wDkmPCU79w4UX (ad3be625f013891b...)
+[06:14:12 +42s]     feedrelay program F29bBrhb2j5h8j9Pr8U9xbCvJpK8NNxjAsrHJr7Mmdy1 (a9397645897d08c0...)
+[06:14:12 +42s] [5] v8/rc-ratchet-e2e.ts
+
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+Error: Transform failed with 1 error:
+/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/v8/rc-ratchet-e2e.ts:8:13: ERROR: Expected ";" but found ":"
+    at failureErrorWithLog (/Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/esbuild@0.27.2/node_modules/esbuild/lib/main.js:1467:15)
+    at /Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/esbuild@0.27.2/node_modules/esbuild/lib/main.js:736:50
+    at responseCallbacks.<computed> (/Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/esbuild@0.27.2/node_modules/esbuild/lib/main.js:603:9)
+    at handleIncomingPacket (/Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/esbuild@0.27.2/node_modules/esbuild/lib/main.js:658:12)
+    at Socket.readFromStdout (/Users/khubair/leanmig/src/percolator-cli/node_modules/.pnpm/esbuild@0.27.2/node_modules/esbuild/lib/main.js:581:7)
+    at Socket.emit (node:events:508:20)
+    at addChunk (node:internal/streams/readable:564:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:515:3)
+    at Readable.push (node:internal/streams/readable:395:5)
+    at Pipe.onStreamRead (node:internal/stream_base_commons:189:23) {
+  name: 'TransformError'
+}
+
+Node.js v25.6.1
+[06:14:12 +42s] LTV-RCV8 E2E (v8d2-ratchet-red): RED in 42s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-v8d2-ratchet-red; log /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/run-ltvrc-v8d2-ratchet-red-20261219-061330.log

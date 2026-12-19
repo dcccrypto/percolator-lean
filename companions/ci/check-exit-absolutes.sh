@@ -37,3 +37,17 @@ if n:
     print(f"FAIL: {n} absolute exit phrase(s) (PROD-022: scope to the risk window or point to docs/risk-spec-2.11.md)"); sys.exit(1)
 print("OK exit-absolutes: 0 absolute exit phrases in RC text")
 '
+rc=$?
+# v8d (PROD-030): the v8c anchor sentences are false once LpWithdraw under open records spends a stored budget (docs/risk-spec-2.11.md "The anchor")
+for f in $FILES; do
+  if grep -n -i -E "anchor is not stored on chain|every LpWithdraw src 0 that lands is an|planned RC change, not in this ELF|(moves|move) (its|the) lock at every admitted LpWithdraw|an LpWithdraw src 0, a Drain of case 0 / 4, a SetDials σ raise\), which re-arms" "$f" | sed "s#^#$f:#"; then
+    echo "FAIL: $f carries a v8c anchor sentence that RC v8d made false (PROD-030)"; rc=1
+  fi
+done
+# v8e (anchor p0): the v8d budget sentences are false once LpWithdraw under open records checks the lock at the stored mark p0
+for f in $FILES; do
+  if grep -n -i -E "spends (a|the) (stored )?budget|budget stored in the cfg|stores (a|the) (anchor )?code|the stored code is the only anchor state" "$f" | sed "s#^#$f:#"; then
+    echo "FAIL: $f carries a v8d anchor-budget sentence that RC v8e made false (docs/risk-spec-2.11.md \"The anchor\")"; rc=1
+  fi
+done
+exit $rc

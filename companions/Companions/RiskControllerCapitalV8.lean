@@ -588,4 +588,388 @@ theorem lock_numbers :
     pSigN 100000000 2000 = 120000000 ∧ stressReqN 1000000000 1000000000 100000000 2000 500 1000000 10 = 26120000500 := by
   constructor <;> decide
 
+/-! ## v8e: the anchor mark p0 (replaces the v8d PROD-030 scalar budget)
+
+The runtime (`RiskController.anchorP0`, `lpHeadP`, `eqAt`; spec docs/risk-spec-2.11.md "The anchor") stores the mark p0 of the fill
+that opened the holder records. While records are open, an LpWithdraw from the LP must leave the lock holding live AND at p0: the
+requirement at p0 (`stressReqN W L* p0 σ`) on the CURRENT W and L*, within the LP's settled equity re-marked to p0 (`eqAt`: the current
+leg `s` moved from the live mark `p` to p0, price only). This section proves what that buys:
+* `Path.window_path_legs`: `window_path` needs the K band only where the LP leg moves (an exit) and at the hand-off; mark and funding
+  steps in between may leave it.
+* `Anchor.window_rewind`: a check that held at p0 with the re-marked equity covers every hand-off whose K (measured as the mark plus
+  the funding since the check) is back inside the band around p0, however far the mark was at the check.
+* `Anchor.walk_bound`: over ANY sequence of LP withdrawals and mark moves (the r6 walk) the LP takes at most the headroom at p0 it had
+  at the start; `Anchor.at0_px`: a mark move does not change the equity at p0.
+* `Anchor.req_mono`, `Anchor.exit_long_noninc` / `exit_short_noninc`, `Anchor.req_after_exit`: the requirement at p0 falls as holders
+  close (liveness: the r8 XGR lock is gone).
+Not modelled: the runtime's rounding of the re-mark (`eqAt` rounds against the LP: `⌈m·d/1e6⌉` for a loss, `⌊(m − 1)·d/1e6⌋` for a
+gain; ASSUMED to dominate the exact `s·(p0 − p)` used here, with `m` Core's ceiling of the effective leg), Core's K rounding dust, and
+the handler-to-model refinement (code reading plus the rc-ratchet rows). -/
+
+namespace Path
+
+/-- The K band is required only where the LP leg moves (a covered exit, `leg`); mark, funding and oracle steps are free. -/
+def legBand (p0 up : Int) : PS → List Ev → Prop
+  | _, [] => True
+  | st, .px p :: es => legBand p0 up (step st (.px p)) es
+  | st, .fund f :: es => legBand p0 up (step st (.fund f)) es
+  | st, .upd p f :: es => legBand p0 up (step st (.upd p f)) es
+  | st, .leg s' :: es => p0 - up ≤ st.k ∧ st.k ≤ p0 + up ∧ legBand p0 up (step st (.leg s')) es
+
+/-- `inv_run` with the band only at leg steps: `loss + s·(k − p0) = X`, `|X| ≤ up·(U + D)`. -/
+theorem inv_run_legs (p0 up s0 : Int) (hup : 0 ≤ up) : ∀ (es : List Ev) (st : PS),
+    legBand p0 up st es → 0 ≤ st.U → 0 ≤ st.D → st.s = s0 + st.U - st.D →
+    -(up * (st.U + st.D)) ≤ st.loss + st.s * (st.k - p0) → st.loss + st.s * (st.k - p0) ≤ up * (st.U + st.D) →
+    let r := run st es
+    0 ≤ r.U ∧ 0 ≤ r.D ∧ r.s = s0 + r.U - r.D ∧
+    -(up * (r.U + r.D)) ≤ r.loss + r.s * (r.k - p0) ∧ r.loss + r.s * (r.k - p0) ≤ up * (r.U + r.D)
+  | [], st, _, h3, h4, h5, h6, h7 => ⟨h3, h4, h5, h6, h7⟩
+  | .px p :: es, st, hb, h3, h4, h5, h6, h7 => by
+    have e : (st.loss + st.s * (st.p - p)) + st.s * (st.k + (p - st.p) - p0) = st.loss + st.s * (st.k - p0) := by
+      rw [Int.add_assoc, ← Int.mul_add]; congr 2; omega
+    have hr : run st (Ev.px p :: es) = run (step st (.px p)) es := rfl
+    simp only []; rw [hr]
+    exact inv_run_legs p0 up s0 hup es (step st (.px p)) hb h3 h4 h5
+      (by simp only [step]; rw [e]; exact h6) (by simp only [step]; rw [e]; exact h7)
+  | .fund f :: es, st, hb, h3, h4, h5, h6, h7 => by
+    have m : st.s * (st.k + f - p0) = st.s * (st.k - p0) + st.s * f := by
+      rw [← Int.mul_add]; congr 1; omega
+    have e : (st.loss - st.s * f) + st.s * (st.k + f - p0) = st.loss + st.s * (st.k - p0) := by
+      rw [m]; omega
+    have hr : run st (Ev.fund f :: es) = run (step st (.fund f)) es := rfl
+    simp only []; rw [hr]
+    exact inv_run_legs p0 up s0 hup es (step st (.fund f)) hb h3 h4 h5
+      (by simp only [step]; rw [e]; exact h6) (by simp only [step]; rw [e]; exact h7)
+  | .upd p f :: es, st, hb, h3, h4, h5, h6, h7 => by
+    have m : st.s * (st.k + (p - st.p) + f - p0) = st.s * (st.k - p0) + st.s * (p - st.p) + st.s * f := by
+      rw [← Int.mul_add, ← Int.mul_add]; congr 1; omega
+    have m2 : st.s * (st.p - p) = -(st.s * (p - st.p)) := by
+      rw [← Int.mul_neg]; congr 1; omega
+    have e : (st.loss + st.s * (st.p - p) - st.s * f) + st.s * (st.k + (p - st.p) + f - p0) = st.loss + st.s * (st.k - p0) := by
+      rw [m, m2]; omega
+    have hr : run st (Ev.upd p f :: es) = run (step st (.upd p f)) es := rfl
+    simp only []; rw [hr]
+    exact inv_run_legs p0 up s0 hup es (step st (.upd p f)) hb h3 h4 h5
+      (by simp only [step]; rw [e]; exact h6) (by simp only [step]; rw [e]; exact h7)
+  | .leg s' :: es, st, hb, h3, h4, h5, h6, h7 => by
+    obtain ⟨h1, h2, hb'⟩ := hb
+    have hd1 : -up ≤ st.k - p0 := by omega
+    have hd2 : st.k - p0 ≤ up := by omega
+    have key : st.loss + s' * (st.k - p0) = (st.loss + st.s * (st.k - p0)) + (s' - st.s) * (st.k - p0) := by
+      rw [Int.add_assoc, ← Int.add_mul]; congr 2; omega
+    have hr : run st (Ev.leg s' :: es) = run (step st (.leg s')) es := rfl
+    by_cases hs : st.s ≤ s'
+    · have hst : step st (.leg s') = { st with s := s', U := st.U + (s' - st.s) } := by simp [step, hs]
+      simp only [] ; rw [hr, hst]; rw [hst] at hb'
+      have ⟨m1, m2⟩ := abs_mul_le (s' - st.s) (st.k - p0) up hd1 hd2 (by omega)
+      have u1 : up * (st.U + (s' - st.s) + st.D) = up * (st.U + st.D) + (s' - st.s) * up := by
+        rw [Int.mul_comm (s' - st.s) up, ← Int.mul_add]; congr 1; omega
+      exact inv_run_legs p0 up s0 hup es { st with s := s', U := st.U + (s' - st.s) } hb' (by simp only []; omega) h4
+        (by simp only []; omega) (by simp only []; rw [key, u1]; omega) (by simp only []; rw [key, u1]; omega)
+    · have hst : step st (.leg s') = { st with s := s', D := st.D + (st.s - s') } := by simp [step, hs]
+      simp only [] ; rw [hr, hst]; rw [hst] at hb'
+      have ⟨m1, m2⟩ := abs_mul_le (st.s - s') (st.k - p0) up hd1 hd2 (by omega)
+      have neg : (s' - st.s) * (st.k - p0) = -((st.s - s') * (st.k - p0)) := by
+        rw [← Int.neg_mul]; congr 1; omega
+      have u1 : up * (st.U + (st.D + (st.s - s'))) = up * (st.U + st.D) + (st.s - s') * up := by
+        rw [Int.mul_comm (st.s - s') up, ← Int.mul_add]; congr 1; omega
+      exact inv_run_legs p0 up s0 hup es { st with s := s', D := st.D + (st.s - s') } hb' h3 (by simp only []; omega)
+        (by simp only []; omega) (by simp only []; rw [key, neg, u1]; omega) (by simp only []; rw [key, neg, u1]; omega)
+
+/-- `path_drain` with the band only at leg steps and at the end. -/
+theorem path_drain_legs (p0 up s0 : Int) (hup : 0 ≤ up) (es : List Ev) (hb : legBand p0 up (lock s0 p0) es)
+    (hk1 : p0 - up ≤ (run (lock s0 p0) es).k) (hk2 : (run (lock s0 p0) es).k ≤ p0 + up) :
+    let r := run (lock s0 p0) es
+    r.loss ≤ up * (r.U + r.D + (r.s.natAbs : Int)) ∧ r.s = s0 + r.U - r.D ∧ 0 ≤ r.U ∧ 0 ≤ r.D := by
+  have h := inv_run_legs p0 up s0 hup es (lock s0 p0) hb
+    (by simp [lock]) (by simp [lock]) (by simp [lock]) (by simp [lock]) (by simp [lock])
+  simp only [] at h ⊢
+  obtain ⟨hU, hD, hs, _, h7⟩ := h
+  refine ⟨?_, hs, hU, hD⟩
+  generalize run (lock s0 p0) es = r at *
+  have hd1 : -up ≤ r.k - p0 := by omega
+  have hd2 : r.k - p0 ≤ up := by omega
+  rcases Int.natAbs_eq r.s with e | e
+  · have hs0 : 0 ≤ r.s := by omega
+    have ⟨m1, _⟩ := abs_mul_le r.s (r.k - p0) up hd1 hd2 hs0
+    have : up * (r.U + r.D + (r.s.natAbs : Int)) = up * (r.U + r.D) + r.s * up := by
+      rw [← e, Int.mul_comm r.s up, ← Int.mul_add]
+    rw [this]; omega
+  · have hs0 : 0 ≤ -r.s := by omega
+    have ⟨_, m2⟩ := abs_mul_le (-r.s) (r.k - p0) up hd1 hd2 hs0
+    have : up * (r.U + r.D + (r.s.natAbs : Int)) = up * (r.U + r.D) + (-r.s) * up := by
+      rw [← Int.neg_eq_of_add_eq_zero (by omega : r.s + (r.s.natAbs : Int) = 0), Int.mul_comm (-r.s) up, ← Int.mul_add]
+    rw [this]
+    have : r.s * (r.k - p0) = -((-r.s) * (r.k - p0)) := by rw [Int.neg_mul, Int.neg_neg]
+    omega
+
+end Path
+
+/-- **`window_path` with the band only at exits and at the hand-off.** Same conclusion and binders as `window_path`, except that
+    `hb` (every step in the band) is replaced by `Path.legBand` (the band where the LP leg moves) and the band at the end. -/
+theorem window_path_legs (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
+    (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
+    (hb : Path.legBand p0 (upN p0 σ) (Path.lock s0 p0) es)
+    (hk1 : (p0 : Int) - upN p0 σ ≤ (Path.run (Path.lock s0 p0) es).k) (hk2 : (Path.run (Path.lock s0 p0) es).k ≤ p0 + upN p0 σ)
+    (hUa : (Path.run (Path.lock s0 p0) es).U ≤ aL)
+    (hDa : (Path.run (Path.lock s0 p0) es).D ≤ aS)
+    (hwL : s0 + aL ≤ wL) (hwS : aS - s0 ≤ wS) (hl : max (wL + aL) (wS + aS) ≤ l)
+    (hbook : 1000000 * (E0 : Int) ≤ 1000000 * (E1 + feesPrev) + (Path.run (Path.lock s0 p0) es).loss)
+    (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
+    (hp : p1 ≤ pSigN p0 σ) (hpost : post ≤ w) :
+    handReqN post q oi raw p1 im minMm fee ≤ E1 := by
+  have hd := Path.path_drain_legs p0 (upN p0 σ) s0 (by omega) es hb hk1 hk2
+  simp only [] at hd
+  obtain ⟨hloss, hs, hU, hD⟩ := hd
+  generalize hr : Path.run (Path.lock s0 p0) es = r at *
+  have ht := Path.tv_le_lstar s0 r.U r.D aL aS wL wS hU hD hUa hDa hwL hwS
+  rw [← hs] at ht
+  have hl0 : r.loss ≤ (upN p0 σ : Int) * l := by
+    have : (upN p0 σ : Int) * (r.U + r.D + (r.s.natAbs : Int)) ≤ (upN p0 σ : Int) * l :=
+      Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
+    omega
+  have hcd : l * upN p0 σ ≤ 1000000 * lossN l p0 σ := by
+    unfold lossN
+    by_cases h0 : l = 0
+    · simp [h0]
+    · simp only [h0, ite_false]; exact le_mul_cdivN _ _ (by decide)
+  have hA : ((l * upN p0 σ : Nat) : Int) = (l : Int) * (upN p0 σ : Int) := Int.natCast_mul _ _
+  have hcd' : ((l * upN p0 σ : Nat) : Int) ≤ 1000000 * (lossN l p0 σ : Int) := by omega
+  have hdrain : E0 ≤ E1 + lossN l p0 σ + feesPrev := by
+    have : (upN p0 σ : Int) * l = (l : Int) * (upN p0 σ : Int) := Int.mul_comm _ _
+    have h6 : 1000000 * (E0 : Int) ≤ 1000000 * ((E1 + lossN l p0 σ + feesPrev : Nat) : Int) := by omega
+    have := Int.le_of_mul_le_mul_left h6 (by decide)
+    exact Int.ofNat_le.mp this
+  exact window_handoff w l post q p0 p1 σ im minMm fee oi raw E0 E1 (lossN l p0 σ) feesPrev hlock hdrain (Nat.le_refl _) hfees hp hpost
+
+namespace Anchor
+
+/-- **The check at p0 buys the window around p0 (`window_rewind`).** At an LpWithdraw the LP had leg `s0`, mark `p`, settled equity
+    `Enow`; the runtime checked the lock at p0 on its exposure with the re-marked equity `E0` (`hrew`: `E0 ≤ Enow + s0·(p0 − p)/1e6`,
+    `eqAt` rounds against the LP). Model the check as a lock at p0 followed by one mark step p0 → p (its loss is `s0·(p0 − p)`). Then
+    every later path whose K (the mark plus the funding since the check) is inside the band around p0 at each exit and at the
+    hand-off is covered, however far `p` was from p0 (the first step is a mark step, so it needs no band). `hbook` is the existing
+    path fact, counted from the check: settled equity at the hand-off + fees ≥ `Enow` − the settle loss since the check. -/
+theorem window_rewind (w l post q p0 p p1 σ im minMm fee oi raw E0 Enow E1 feesPrev : Nat) (s0 aL aS wL wS : Int)
+    (es : List Path.Ev)
+    (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
+    (hrew : 1000000 * (E0 : Int) ≤ 1000000 * Enow + s0 * (p0 - p))
+    (hb : Path.legBand p0 (upN p0 σ) (Path.step (Path.lock s0 p0) (.px p)) es)
+    (hk1 : (p0 : Int) - upN p0 σ ≤ (Path.run (Path.lock s0 p0) (.px p :: es)).k)
+    (hk2 : (Path.run (Path.lock s0 p0) (.px p :: es)).k ≤ p0 + upN p0 σ)
+    (hUa : (Path.run (Path.lock s0 p0) (.px p :: es)).U ≤ aL)
+    (hDa : (Path.run (Path.lock s0 p0) (.px p :: es)).D ≤ aS)
+    (hwL : s0 + aL ≤ wL) (hwS : aS - s0 ≤ wS) (hl : max (wL + aL) (wS + aS) ≤ l)
+    (hbook : 1000000 * (Enow : Int) ≤
+      1000000 * (E1 + feesPrev) + ((Path.run (Path.lock s0 p0) (.px p :: es)).loss - s0 * (p0 - p)))
+    (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
+    (hp : p1 ≤ pSigN p0 σ) (hpost : post ≤ w) :
+    handReqN post q oi raw p1 im minMm fee ≤ E1 := by
+  refine window_path_legs w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev s0 aL aS wL wS (.px p :: es) hlock hb hk1 hk2
+    hUa hDa hwL hwS hl ?_ hfees hp hpost
+  generalize s0 * ((p0 : Int) - p) = t at *
+  omega
+
+/-! ### LP withdrawals and mark moves: the walk is bounded by the headroom at p0 -/
+
+/-- LP state between gated actions (exposure fixed): settled equity ×1e6 `E6`, leg `s`, mark `p`, withdrawn so far `taken`. -/
+structure WS where
+  E6 : Int
+  s : Int
+  p : Int
+  taken : Nat
+
+/-- `wd a live`: an LpWithdraw of `a` atoms; `live` is the runtime's live-lock verdict (it can only refuse more). `px p`: the mark
+    moves (the leg settles `s·(p' − p)`). `fund f`: Core charges funding `f` per unit (longs pay for `f > 0`). -/
+inductive WEv where
+  | wd (a : Nat) (live : Bool)
+  | px (p : Int)
+  | fund (f : Int)
+
+/-- Settled equity ×1e6 re-marked to `p0` (the runtime's `eqAt`, exact). -/
+def at0 (p0 : Int) (st : WS) : Int := st.E6 + st.s * (p0 - st.p)
+
+/-- One event; `R` is the requirement at p0 on the current exposure (`stressReqN W L* p0 σ …`). A withdrawal lands iff the live lock
+    holds and the lock at p0 holds AFTER it. -/
+def wstep (p0 : Int) (R : Nat) (st : WS) : WEv → WS
+  | .wd a live => if live = true ∧ 1000000 * (R : Int) ≤ at0 p0 st - 1000000 * a then
+      { st with E6 := st.E6 - 1000000 * a, taken := st.taken + a } else st
+  | .px p' => { st with E6 := st.E6 + st.s * (p' - st.p), p := p' }
+  | .fund f => { st with E6 := st.E6 - st.s * f }
+
+def wrun (p0 : Int) (R : Nat) (st : WS) (es : List WEv) : WS := es.foldl (wstep p0 R) st
+
+/-- Funding charged to the leg along a list. -/
+def fsum (s : Int) : List WEv → Int
+  | [] => 0
+  | .fund f :: es => s * f + fsum s es
+  | _ :: es => fsum s es
+
+/-- **A mark move does not change the equity at p0.** -/
+theorem at0_px (p0 : Int) (R : Nat) (st : WS) (p' : Int) : at0 p0 (wstep p0 R st (.px p')) = at0 p0 st := by
+  simp only [at0, wstep]
+  have : st.s * (p' - st.p) + st.s * (p0 - p') = st.s * (p0 - st.p) := by rw [← Int.mul_add]; congr 1; omega
+  omega
+
+/-- The leg is fixed between gated actions (exits are `req_after_exit`). -/
+theorem wrun_s : ∀ (es : List WEv) (p0 : Int) (R : Nat) (st : WS), (wrun p0 R st es).s = st.s
+  | [], _, _, _ => rfl
+  | e :: es, p0, R, st => by
+    have hr : wrun p0 R st (e :: es) = wrun p0 R (wstep p0 R st e) es := rfl
+    rw [hr, wrun_s es]
+    cases e with
+    | wd a live => simp only [wstep]; split <;> rfl
+    | px _ => rfl
+    | fund _ => rfl
+
+/-- **Conservation.** Equity at p0 + everything withdrawn + funding paid = the start: only withdrawals and funding move it. -/
+theorem wrun_conserve : ∀ (es : List WEv) (p0 : Int) (R : Nat) (st : WS),
+    at0 p0 (wrun p0 R st es) + 1000000 * ((wrun p0 R st es).taken : Int) + fsum st.s es = at0 p0 st + 1000000 * (st.taken : Int)
+  | [], _, _, _ => by simp [wrun, fsum]
+  | e :: es, p0, R, st => by
+    have hr : wrun p0 R st (e :: es) = wrun p0 R (wstep p0 R st e) es := rfl
+    rw [hr]
+    have ih := wrun_conserve es p0 R (wstep p0 R st e)
+    cases e with
+    | wd a live =>
+      have hf : fsum st.s (WEv.wd a live :: es) = fsum st.s es := rfl
+      rw [hf]
+      by_cases hc : live = true ∧ 1000000 * (R : Int) ≤ at0 p0 st - 1000000 * a
+      · have e : wstep p0 R st (.wd a live) = { st with E6 := st.E6 - 1000000 * a, taken := st.taken + a } := by
+          simp only [wstep]; rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
+        rw [e] at ih ⊢; simp only [at0] at ih ⊢; push_cast at ih; omega
+      · have e : wstep p0 R st (.wd a live) = st := by simp only [wstep]; rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+        rw [e] at ih ⊢; exact ih
+    | px p' =>
+      have hf : fsum st.s (WEv.px p' :: es) = fsum st.s es := rfl
+      rw [hf]; have h0 := at0_px p0 R st p'
+      have hs : (wstep p0 R st (.px p')).s = st.s := rfl
+      have ht : (wstep p0 R st (.px p')).taken = st.taken := rfl
+      rw [hs, ht, h0] at ih; exact ih
+    | fund f =>
+      have hf : fsum st.s (WEv.fund f :: es) = st.s * f + fsum st.s es := rfl
+      rw [hf]
+      have hs : (wstep p0 R st (.fund f)).s = st.s := rfl
+      have ht : (wstep p0 R st (.fund f)).taken = st.taken := rfl
+      rw [hs, ht] at ih
+      simp only [at0, wstep] at ih ⊢; omega
+
+/-- No funding in the list. -/
+def noFund : List WEv → Prop
+  | [] => True
+  | .fund _ :: _ => False
+  | _ :: es => noFund es
+
+/-- **Withdrawals cannot take the equity at p0 below the requirement at p0.** Over withdrawals and mark moves: once the lock at p0
+    holds (or once any withdrawal lands), it holds at the end. -/
+theorem lock_kept : ∀ (es : List WEv) (p0 : Int) (R : Nat) (st : WS), noFund es →
+    (1000000 * (R : Int) ≤ at0 p0 st ∨ st.taken < (wrun p0 R st es).taken) →
+    1000000 * (R : Int) ≤ at0 p0 (wrun p0 R st es)
+  | [], _, _, st, _, h => by
+    rcases h with h | h
+    · exact h
+    · simp [wrun] at h
+  | e :: es, p0, R, st, hn, h => by
+    have hr : wrun p0 R st (e :: es) = wrun p0 R (wstep p0 R st e) es := rfl
+    rw [hr] at h ⊢
+    cases e with
+    | fund f => exact absurd hn (by simp [noFund])
+    | px p' =>
+      apply lock_kept es p0 R _ hn
+      rcases h with h | h
+      · left; rw [at0_px]; exact h
+      · right; exact h
+    | wd a live =>
+      apply lock_kept es p0 R _ hn
+      simp only [wstep]
+      split
+      · rename_i hc; left; simp only [at0] at hc ⊢; push_cast at hc; omega
+      · simp only [wstep] at h; rename_i hc; simp only [hc, ↓reduceIte] at h; exact h
+
+/-- **The walk bound (r6 ratchet, kernel-checked).** Over ANY sequence of LpWithdraws and mark moves (any marks, any order, any
+    live-lock verdicts), the LP takes in total at most its headroom at p0 at the start: `1e6·taken ≤ at0 − 1e6·R`. A mark in the
+    LP's favour does not enlarge it (`at0_px`). -/
+theorem walk_bound (es : List WEv) (p0 : Int) (R : Nat) (st : WS) (hn : noFund es) (ht : st.taken = 0) :
+    1000000 * ((wrun p0 R st es).taken : Int) ≤ max 0 (at0 p0 st - 1000000 * R) := by
+  have hc := wrun_conserve es p0 R st
+  have hf : fsum st.s es = 0 := by
+    clear hc ht
+    induction es with
+    | nil => rfl
+    | cons e es ih =>
+      cases e with
+      | fund f => exact absurd hn (by simp [noFund])
+      | wd a l => exact ih hn
+      | px p => exact ih hn
+  rw [hf, ht] at hc
+  by_cases h0 : st.taken < (wrun p0 R st es).taken
+  · have := lock_kept es p0 R st hn (Or.inr h0); omega
+  · have : (wrun p0 R st es).taken = 0 := by omega
+    rw [this]; omega
+
+/-- Non-vacuity (kernel-evaluated): the council r6 walk (rc-ratchet PRW: hedged LP, s = 0; headroom at p0 = 100 of 483.599990 USDC on a
+    requirement of 1,520.02) with the v8c amounts at 84 / 70.56 / 59.27 / 49.79 / 41.82: the first lands, the five later ones are
+    refused: 483,599,990 atoms in total, not 1,369,332,310. -/
+theorem walk_instance :
+    (wrun 100000000 1520020000 ⟨1000000 * 2003619990, 0, 100000000, 0⟩
+      [.wd 483599990 true, .px 84000000, .wd 243584000 true, .px 70560000, .wd 204610560 true, .px 59270000, .wd 171878960 true,
+       .px 49790000, .wd 144323520 true, .px 41820000, .wd 121335280 true]).taken = 483599990 := by decide
+
+/-! ### The requirement at p0 falls as holders close -/
+
+theorem imMaxN_mono {w w' : Nat} (p im minMm : Nat) (h : w ≤ w') : imMaxN w p im minMm ≤ imMaxN w' p im minMm := by
+  unfold imMaxN
+  by_cases hw : w = 0
+  · simp [hw]
+  · simp only [hw, show w' ≠ 0 by omega, ite_false]
+    have := ExitV7b.mReqN_mono p im h
+    have := dustMaxN_mono h
+    omega
+
+/-- **The requirement at p0 is monotone in the exposure (W, L*).** -/
+theorem req_mono {w w' l l' : Nat} (p0 σ im minMm fee : Nat) (hw : w ≤ w') (hl : l ≤ l') :
+    stressReqN w l p0 σ im minMm fee ≤ stressReqN w' l' p0 σ im minMm fee := by
+  unfold stressReqN
+  by_cases h0 : w = 0
+  · simp [h0]
+  · simp only [h0, show w' ≠ 0 by omega, ite_false]
+    exact Nat.add_le_add (Nat.add_le_add (imMaxN_mono _ im minMm hw) (ExitV7b.mReqN_mono _ fee hw)) (lossN_mono p0 σ hl)
+
+/-- The RC's exposure sides from the signed LP leg `s` and the record + receiver aggregates `aL`, `aS` (`lpHead`). -/
+def wLI (s aL : Int) : Int := max 0 (s + aL)
+def wSI (s aS : Int) : Int := max 0 (aS - s)
+def wI (s aL aS : Int) : Int := max (wLI s aL) (wSI s aS)
+def lstarI (s aL aS : Int) : Int := max (wLI s aL + aL) (wSI s aS + aS)
+
+/-- **A long holder's covered exit of `x` never raises W or L*** (the LP buys `x` back: `s + x`, records `aL − x`). -/
+theorem exit_long_noninc (s aL aS x : Int) (hx0 : 0 ≤ x) (hx : x ≤ aL) (haS : 0 ≤ aS) :
+    wI (s + x) (aL - x) aS ≤ wI s aL aS ∧ lstarI (s + x) (aL - x) aS ≤ lstarI s aL aS := by
+  unfold wI lstarI wLI wSI
+  constructor <;> omega
+
+/-- ... nor a short holder's (`s − x`, `aS − x`). -/
+theorem exit_short_noninc (s aL aS x : Int) (hx0 : 0 ≤ x) (hx : x ≤ aS) (haL : 0 ≤ aL) :
+    wI (s - x) aL (aS - x) ≤ wI s aL aS ∧ lstarI (s - x) aL (aS - x) ≤ lstarI s aL aS := by
+  unfold wI lstarI wLI wSI
+  constructor <;> omega
+
+/-- **The requirement at p0 after a covered exit is at most the one before** (liveness: what the r8 XGR hold locked is released as
+    exposure leaves). -/
+theorem req_after_exit (s aL aS x : Int) (p0 σ im minMm fee : Nat) (hx0 : 0 ≤ x) (hx : x ≤ aL) (haS : 0 ≤ aS) :
+    stressReqN (wI (s + x) (aL - x) aS).toNat (lstarI (s + x) (aL - x) aS).toNat p0 σ im minMm fee ≤
+      stressReqN (wI s aL aS).toNat (lstarI s aL aS).toNat p0 σ im minMm fee := by
+  have ⟨h1, h2⟩ := exit_long_noninc s aL aS x hx0 hx haS
+  exact req_mono p0 σ im minMm fee (by omega) (by omega)
+
+/-- Numbers (kernel-evaluated) on the rc-ratchet market S (im 30%, fee 0.1%, minMm 1 USDC, σ 20%, p0 = 100 USDC): the requirement at p0
+    for the r8 XGR state after eve's close and her 1-atom hold (alice 2 u + 1 atom long against the LP: W = L* = 2,000,001) is
+    112.240059 USDC; at the peak of that row (eve's 177.776336 u + alice's 2 u: W = L* = 179,776,336) it was 10,089.048067 USDC. v8d kept
+    the peak's headroom as the budget (0.04 USDC); v8e asks for the first number once eve has closed. -/
+theorem xgr_numbers :
+    stressReqN 2000001 2000001 100000000 2000 3000 1000000 10 = 112240059 ∧
+    stressReqN 179776336 179776336 100000000 2000 3000 1000000 10 = 10089048067 := by
+  constructor <;> decide
+
+end Anchor
+
 end Companions.RiskController.CapitalV8

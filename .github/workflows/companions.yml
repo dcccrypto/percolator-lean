@@ -31,6 +31,8 @@ jobs:
           ./ci/test-custody-claims.sh
           ./ci/check-custody-single-source.sh
           ./ci/check-single-source.sh
+          ./ci/test-ltv-claims.sh
+          ./ci/check-ltv-claims.sh
           ./ci/check-btranche-claims.sh
           ./ci/check-launcher-single-source.sh > /tmp/launcher-single-source.log || { cat /tmp/launcher-single-source.log; exit 1; }
           ./ci/test-launcher-single-source.sh > /tmp/launcher-single-source-neg.log || { cat /tmp/launcher-single-source-neg.log; exit 1; }
@@ -55,6 +57,12 @@ jobs:
       - name: Spec list of unit6 rows that fail on the 44c061c8 client equals the red log and a fresh run
         working-directory: companions
         run: ./ci/check-custody-red-list.sh
+      - name: RC / LTV client unit tests (no chain; deps from package-lock.json)
+        working-directory: companions/e2e
+        run: |
+          for t in risk-anchor-client-unit ltv-client-unit risk-exit-fallback-unit risk-initauth-client-unit client-browser-safe-unit; do
+            npx tsx $t.ts || { echo "FAIL: $t"; exit 1; }
+          done
   btranche-client-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -5,6 +5,8 @@
 # ci/feedrelay-elf-hashes.txt), the RC v3 exit-lane TEST fixture (make-rc-exitlane-fixture.sh, 8f5ef255) and stock RC v3 (8feb7658);
 # the e2e prints the sha256 of every ELF it deploys and of the test file it runs. v6 (lane lean-ltv-fix4, PROD-017): ELF c3709199, evidence
 # e2e/ltv-findings4-e2e.ts + e2e/ltv-selfattack4-e2e.ts on the same pins; the dormant exit-lane code = variant LtvLaneOn, which rebuilds to the v5 ELF b1d0b280.
+# v7 (lane ltv-rcv8, council lean-ltv-r6 veto A2, PROD-027): ELF 417a8ef0 (creator lock 1128, RC v8 cfg only 1129); evidence = e2e/v8/ltv-rcv8-e2e.ts and ltv-rcv8-edge-e2e.ts on RC v8c 54f02ed6 (ci/ltv-evidence.txt).
+# v7 LOW-1 (beta-accept, joint with RC v8d 02e3b533; re-run on RC v8d PROD-030 f61ecde4, ci/ltv-evidence.txt v8d PROD-030 block): ELF 202cdb29 (a closed bound market is read as RESOLVED); evidence = e2e/v8/ltv-rcv8-close-e2e.ts + the main and edge suites (ci/ltv-evidence.txt, v8d block).
 set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
 if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then export PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd); fi

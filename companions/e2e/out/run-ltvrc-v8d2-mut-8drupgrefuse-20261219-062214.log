@@ -1,0 +1,40 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[06:22:14 +0s] [0] clean state
+[06:22:14 +0s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[06:22:14 +0s]     RISK_SO: fe55ea94a4fc5d5ec7408f2abcbcb05534dc74e44a7e43651ec045a6a5f9cf8b 100912 B (/tmp/beta-v8d2/mut/risk_8drupgrefuse.so)
+[06:22:14 +0s]     LTV_SO: ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 50008 B (/Users/khubair/percolator-ops/ledger/council/2026-12-19-lean-ltv-r6/evidence/elfs/ltv-ad3be625.so)
+[06:22:14 +0s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/Users/khubair/percolator-ops/ledger/council/2026-12-19-lean-ltv-r6/evidence/elfs/feedrelay-a9397645.so)
+[06:22:14 +0s]     file: 63287ce06f8dfe75add53037cdb6c425fe1be207dffb1143f56f4efbde8dd9d5 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/v8/rc-ratchet-e2e.ts)
+[06:22:14 +0s]     file: 398bacd9cb5e79dae24fe2125072c1d9d406fcf11e5fd63126b70dfcf4548753 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/ltv.ts)
+[06:22:14 +0s]     file: 90b952a315555770c083f2c7111436d3dd14dfaf1cad56982aa2db2d04077265 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk.ts)
+[06:22:14 +0s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-exit.ts)
+[06:22:14 +0s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-plan.ts)
+[06:22:15 +1s]     file: bd30b4fab61bb958cae0f1491d91416ead63d61c3908827e438a9ebae944123d (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/feedrelay.ts)
+[06:22:15 +1s] [2] local simnet on :29941
+[06:22:16 +2s] [3] Toly deploy runbook
+[06:22:50 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-v8d2-mut-8drupgrefuse/manifest.json
+[06:22:50 +36s] [4] deploy RC, LTV, FeedRelay
+[06:22:52 +38s]     risk program ANH3sGVoCCMBPhvVBkJenR7MrQbP9YaaznfDx2jb6mmp (fe55ea94a4fc5d5e...)
+[06:22:54 +40s]     ltv program FPyvLmVKnUuJbWtdQn2rxVP5gxLNhmtMvNLohtKqQAWU (ad3be625f013891b...)
+[06:22:56 +42s]     feedrelay program 2U5bBYzT1YK6DC4YfufiHsH5Auk7yHpkNEyTgBy8KwPj (a9397645897d08c0...)
+[06:22:56 +42s] [5] v8/rc-ratchet-e2e.ts
+rc-ratchet e2e: RPC http://127.0.0.1:29941 core CJbjzW4m9LRC62ibva92rMdnJv7XDMqnVRris3o2hrzH risk ANH3sGVoCCMBPhvVBkJenR7MrQbP9YaaznfDx2jb6mmp ltv FPyvLmVKnUuJbWtdQn2rxVP5gxLNhmtMvNLohtKqQAWU relay 2U5bBYzT1YK6DC4YfufiHsH5Auk7yHpkNEyTgBy8KwPj
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 fe55ea94a4fc5d5ec7408f2abcbcb05534dc74e44a7e43651ec045a6a5f9cf8b (100912 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50008 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+FAIL PUP1.first-withdrawal-anchors-at-its-check: word @496 31693209012176 -> 2000 (code 0, σ 2000); withdraw aMax 0 (0.00): NOTHING-ADMITTED(1 atom: 1029), took 0; code after 0
+ok   PUP2.later-withdrawal-admits-0: mark 84: aMax 0, took 0, 1 atom: 1029
+ok   PUP3.holders-full-closes-at-119: alice LANDED, bob LANDED
+ok   PUP5.conservation: SPL 63695000000 == V 63695000000 == C+I+R+F+B 63695000000
+ok   Z.conservation-end: SPL 63695000000 == V 63695000000 == C+I+R+F+B 63695000000
+
+RC-RATCHET E2E: 9 ok / 1 failed / 0 info
+[06:23:27 +73s] LTV-RCV8 E2E (v8d2-mut-8drupgrefuse): RED in 73s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-v8d2-mut-8drupgrefuse; log /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/run-ltvrc-v8d2-mut-8drupgrefuse-20261219-062214.log
