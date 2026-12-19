@@ -27,9 +27,9 @@ Rules on top of the lock:
      the check finds it in the test file. Every row is used by a locked line; every id used exists.
   5. REQUIRED: the staker disclosure substrings of ci/btranche-required.txt must occur in a client string literal (delete one and it fails).
   6. The design doc is the canonical spec and is NOT locked; the check requires the claims table, the three canonical blocks and each of
-     X1-X9 in the EXIT-LIVENESS block to exist exactly once. Line cites into BufferTranche*.lean / client/btranche.ts are refused.
+     X1-X11 and D1 in the EXIT-LIVENESS block to exist exactly once. Line cites into BufferTranche*.lean / client/btranche.ts are refused.
 LIMIT: the lock proves that text did not change unseen, not that it is true. Whether a registered line is true is review's job.
-Modes: check (default) | draft (print rows for lines not in the lock) | regen (rewrite the lock keeping classes of unchanged lines; new lines
+Modes: check (default) | draft (print rows for lines not in the lock) | regen (rewrite the lock keeping classes of unchanged lines; new and changed lines
 come out as PLAIN, then flagged lines still fail until classified by hand) | list (flagged sentences) | selftest <text> (exit 1 when flagged).
 """
 import re, os, sys, collections
@@ -109,34 +109,84 @@ def lean_prose(lines):
     return out
 
 def ts_items(lines):
-    """[(line no, kind, text)]: comment text per line (kind cmt) and every string literal with a letter (kind str; template literals may span lines)."""
-    items = []; blk = False; q = None; cur = []; qline = 0
-    for lineno, t in enumerate(lines, 1):
-        i = 0; n = len(t); cm = []
+    """[(line no, kind, text)]: comment text per line (kind cmt) and every string literal with a letter (kind str).
+    A char-level lexer over the whole file (r13, council r12 #2): template literals span lines and nest (`${ ... `inner` ... }`; the item is the outer
+    literal's raw text, inner literals included), and a backslash at the end of a line continues a '...' or "..." literal onto the next line (the
+    continued literal is one item, without the line break)."""
+    src = "\n".join(lines); n = len(src)
+    items = []; cm = []; st = {"line": 1, "blk": False}
+    def flush():   # end of a source line: its comment text becomes an item (as the per-line lexer did)
+        raw = "".join(cm); cm.clear()
+        txt = norm(re.sub(r"^\s*\*+\s?", "", raw) if st["blk"] or raw.lstrip().startswith("*") else raw)
+        if txt: items.append((st["line"], "cmt", txt))
+        st["line"] += 1
+    def skip_str(i, qc):
+        """i just after the opening quote of a ' or " literal; returns (index after the literal, raw content or None when unterminated)."""
+        cur = []
         while i < n:
-            c = t[i]
-            if blk:
-                if t.startswith("*/", i): blk = False; i += 2; continue
-                cm.append(c); i += 1; continue
-            if q:
-                if c == "\\": cur.append(t[i:i + 2]); i += 2; continue
-                if c == q:
-                    s = norm("".join(cur))
-                    if re.search(r"[A-Za-z]", s): items.append((qline, "str", s))
-                    q = None; cur = []; i += 1; continue
-                cur.append(c); i += 1; continue
-            if t.startswith("/*", i): blk = True; i += 2; continue
-            if t.startswith("//", i): cm.append(t[i + 2:]); break
-            if c in "\"'`": q = c; qline = lineno; cur = []; i += 1; continue
-            if c == "/" and re.search(r"[=(,:!&|?]\s*$", t[:i]):
-                j = i + 1
-                while j < n and t[j] != "/": j += 2 if t[j] == "\\" else 1
-                i = j + 1; continue
-            i += 1
-        if q == "`": cur.append(" ")
-        elif q: q = None; cur = []
-        txt = norm(re.sub(r"^\s*\*+\s?", "", "".join(cm)) if blk or "".join(cm).lstrip().startswith("*") else "".join(cm))
-        if txt: items.append((lineno, "cmt", txt))
+            c = src[i]
+            if c == "\\":
+                if i + 1 < n and src[i + 1] == "\n": st["line"] += 1; i += 2; continue
+                cur.append(src[i:i + 2]); i += 2; continue
+            if c == qc: return i + 1, "".join(cur)
+            if c == "\n": return i, None
+            cur.append(c); i += 1
+        return i, None
+    def scan_tmpl(i):
+        """i just after an opening backtick; returns (index after the closing backtick, raw content with `${...}` kept verbatim)."""
+        cur = []
+        while i < n:
+            c = src[i]
+            if c == "\\":
+                if i + 1 < n and src[i + 1] == "\n": st["line"] += 1; i += 2; continue
+                cur.append(src[i:i + 2]); i += 2; continue
+            if c == "`": return i + 1, "".join(cur)
+            if c == "\n": cur.append(" "); st["line"] += 1; i += 1; continue
+            if src.startswith("${", i):
+                cur.append("${"); i += 2; d = 0
+                while i < n:
+                    c = src[i]
+                    if c == "{": d += 1
+                    elif c == "}":
+                        if d == 0: cur.append("}"); i += 1; break
+                        d -= 1
+                    elif c in "\"'":
+                        j, raw = skip_str(i + 1, c); cur.append(src[i:j]); i = j; continue
+                    elif c == "`":
+                        j, raw = scan_tmpl(i + 1); cur.append("`" + (raw or "") + "`"); i = j; continue
+                    elif c == "\n": st["line"] += 1
+                    cur.append(c); i += 1
+                continue
+            cur.append(c); i += 1
+        return i, "".join(cur)
+    i = 0; ls = 0   # ls: start index of the current line (for the regex-literal test)
+    while i < n:
+        c = src[i]
+        if st["blk"]:
+            if src.startswith("*/", i): st["blk"] = False; i += 2; continue
+            if c == "\n": flush(); i += 1; ls = i; continue
+            cm.append(c); i += 1; continue
+        if c == "\n": flush(); i += 1; ls = i; continue
+        if src.startswith("/*", i): st["blk"] = True; i += 2; continue
+        if src.startswith("//", i):
+            j = src.find("\n", i); j = n if j < 0 else j
+            cm.append(src[i + 2:j]); i = j; continue
+        if c in "\"'":
+            q0 = st["line"]; j, raw = skip_str(i + 1, c)
+            if raw is not None:
+                s_ = norm(raw)
+                if re.search(r"[A-Za-z]", s_): items.append((q0, "str", s_))
+            i = j; continue
+        if c == "`":
+            q0 = st["line"]; j, raw = scan_tmpl(i + 1); s_ = norm(raw)
+            if re.search(r"[A-Za-z]", s_): items.append((q0, "str", s_))
+            i = j; continue
+        if c == "/" and re.search(r"[=(,:!&|?]\s*$", src[ls:i]):
+            j = i + 1
+            while j < n and src[j] != "/" and src[j] != "\n": j += 2 if src[j] == "\\" else 1
+            i = j + 1; continue
+        i += 1
+    flush()
     return items
 
 def lean_items(path):
@@ -229,12 +279,13 @@ def doc_structure():
             else: inblk = None
             continue
         if inblk == "EXIT-LIVENESS":
-            m = re.match(r"\s*- (X\d+) ", t)
+            m = re.match(r"\s*(?:- )?(X\d+|D\d+) ", t)
             if m: xs[m.group(1)] += 1
     for nm in CANON:
         if seen.get(nm, 0) != 1: err(f"{DOC}: canonical block {nm} appears {seen.get(nm, 0)} times (need exactly 1)")
-    for i in range(1, 10):
+    for i in range(1, 12):
         if xs["X%d" % i] != 1: err(f"{DOC}: STAKER-RISK item X{i} appears {xs['X%d' % i]} times in the EXIT-LIVENESS block (need exactly 1, as '  - X{i} ')")
+    if xs["D1"] != 1: err(f"{DOC}: deposit item D1 appears {xs['D1']} times in the EXIT-LIVENESS block (need exactly 1, as '  D1 ')")
     blk = re.search(r"<!-- canon:begin EXIT-LIVENESS -->(.*?)<!-- canon:end EXIT-LIVENESS -->", "\n".join(L), re.S)
     if not blk or "STAKER-RISK" not in blk.group(1): err(f"{DOC}: the EXIT-LIVENESS block must name the STAKER-RISK list")
     for no, t in enumerate(L, 1):
@@ -356,14 +407,12 @@ def main():
         if nreq < 12: err(f"{REQUIRED}: only {nreq} required substrings (floor 12)")
     if mode in ("draft", "regen"):
         old = {(f, kind, txt): cls for _, f, kind, cls, txt in lock}; out = ["file\tkind\tclass\ttext"]
-        pos = collections.defaultdict(list)
-        for _, f, kind, cls, txt in lock: pos[(f, kind)].append(cls)   # a changed line keeps the class of the line at the same position (review the diff)
         for f, items in src.items():
             seen = collections.Counter()
             for no, kind, txt in items:
                 assert "\t" not in txt
                 i = seen[(f, kind)]; seen[(f, kind)] += 1
-                cls = old.get((f, kind, txt)) or (pos[(f, kind)][i] if i < len(pos[(f, kind)]) else "PLAIN")
+                cls = old.get((f, kind, txt)) or "PLAIN"   # r13 (council r12 M3): a new or changed line is PLAIN, it never takes a neighbour's class; classify it by hand
                 out.append(f"{f}\t{kind}\t{cls}\t{txt}")
         if mode == "regen": open(LOCK, "w", encoding="utf-8").write("\n".join(out) + "\n"); print(f"wrote {len(out) - 1} rows")
         else: print("\n".join(out[1:]))

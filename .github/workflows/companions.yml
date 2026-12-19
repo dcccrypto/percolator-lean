@@ -30,6 +30,17 @@ jobs:
           ./ci/test-launcher-single-source.sh > /tmp/launcher-single-source-neg.log || { cat /tmp/launcher-single-source-neg.log; exit 1; }
           ./ci/check-exit-absolutes.sh
           ./ci/test-exit-absolutes.sh
+  btranche-client-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u21 v7 deposit guard and minShares)
+        working-directory: companions
+        run: ./ci/check-btranche-client-unit.sh
   pin:
     runs-on: ubuntu-latest
     timeout-minutes: 120

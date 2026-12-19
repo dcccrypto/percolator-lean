@@ -21,6 +21,8 @@ usable only from slot
 Residual (inherited from Toly's InsuranceModule delayed exits)
 created with allowFreeze 1: the issuer powers above
 created with allowFreeze 0: Core admits a quote mint with no freeze authority
+a deposit after the first is refused (1090) when the shares it mints would be worth more than 1 bp
+sets minShares from a live quote
 # the design record is not locked; these texts of the STAKER-RISK list and the no-real-staker sequence must still be present in it
 design: A move or burn out of the dex vault is a loss of value, not a refusal.
 design: X8 the tranche's staging account freeze
@@ -34,3 +36,6 @@ seniorGainBps
 the last to withdraw from that vault
 1000 atoms
 a market that is not final, a notice
+design: D1 Deposit price guard
+design: X10 settle wrap
+design: X11 payout rounding

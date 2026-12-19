@@ -49,7 +49,7 @@ const TOLY_BTC_ADP = new PublicKey(mani.markets.BTC.adapterCfg);
 const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const [VAULT] = deriveDexVault(P, DEX);
 const V = { dex: DEX, mint: MINT, vault: VAULT };
-const ABI = Number(process.env.BT_ABI ?? 6), V5 = ABI >= 5, V6 = ABI >= 6;   // v6: release rule in docs/btranche-design.md section 7.1; minJunior mandatory
+const ABI = Number(process.env.BT_ABI ?? 6), V5 = ABI >= 5, V6 = ABI >= 6, V7 = ABI >= 7;   // v7: deposit price guard (1090), cfg version 7; v6: release rule in docs/btranche-design.md section 7.1; minJunior mandatory
 // v5: strict exitMode gone; JuniorNotice added (design section 7.1)
 const funder = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(`${process.env.HOME}/.config/solana/id.json`, "utf8"))));
 const FEED_ID = Buffer.from(PYTH_FEED_IDS.BTC, "hex");
@@ -222,7 +222,7 @@ async function main() {
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: POOL, dex: DEX, market: MKT, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   let c = parseTrCfg(await acct(env.cfg));
   check("B1.init", c.market.equals(MKT) && c.pool.equals(POOL) && c.juniorOwner.equals(creator.publicKey) && c.record.equals(L.rec) && c.launcherProg.equals(LP) && c.staging.equals(staging) && c.imReceipt.equals(imRec.kp.publicKey)
-    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 40n && c.exitMode === 0n && c.exitWindow === 10n && c.version === (V6 ? 6 : V5 ? 5 : 4) && c.sv === 0n && c.jv === 0n && c.claim === 0n && c.jclaim === 0n && c.seniorShares === 0n,
+    && c.seniorGainBps === 8000n && c.juniorMinBps === 2000n && c.exitDelay === 40n && c.exitMode === 0n && c.exitWindow === 10n && c.version === (V7 ? 7 : V6 ? 6 : V5 ? 5 : 4) && c.sv === 0n && c.jv === 0n && c.claim === 0n && c.jclaim === 0n && c.seniorShares === 0n,
     `tranche ${env.cfg.toBase58().slice(0, 8)}… v${c.version} pinned: market, IM pool, creator ${c.juniorOwner.toBase58().slice(0, 8)}… (= launcher record creator), staging, IM receipt; gain 80%, cushion 20%, exit delay 40, exitMode 0 (live), window 10; ledger empty`);
   { const probs = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: IM, launcherProg: LP }), bad = await verifyTranche(conn, BT, env.cfg, { percProg: P, imProg: OA, launcherProg: LP });
     check("B1.client-verify", probs.length === 0 && bad.length > 0, `client verifyTranche: genuine -> [${probs.join("; ")}]; against a wrong expected IM -> [${bad.join("; ")}]`); }

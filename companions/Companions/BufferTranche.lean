@@ -2,7 +2,7 @@
   Companions.BufferTranche
   Creator first-loss tranche INSIDE a market's buffer (risk-v22.md §5.4; Khubair PROD-005).
   A companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78) and UNMODIFIED Toly InsuranceModule (IM).
-  Design record: `docs/btranche-design.md` in this repo (v6; DESIGN.md below means that file).
+  Design record: `docs/btranche-design.md` in this repo (v7; DESIGN.md below means that file).
 
   Facts it builds on (all read at the pin):
   - Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`) by `Liquidate` mode 0 (ACTIVE)
@@ -26,6 +26,8 @@
 
   v4 (council lean-buffertranche-r3; r1-r3 each failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
   v5 (council lean-buffertranche-r4): no strict mode; the junior release rule changed (docs/btranche-design.md section 6).
+  v7 (council lean-buffertranche-r12 veto A5, decision PROD-028): a senior deposit after the first is refused (error 1090) when the shares it
+  mints are worth more than 1 bp less than the credit; the rule and what it does not cover: docs/btranche-design.md section 8.1 (STAKER-RISK).
   v6 (council lean-buffertranche-r5): the junior release rule changed again (docs/btranche-design.md section 7.1, JUNIOR-RELEASE);
   `minJunior` is mandatory on every senior deposit [CL-minjunior].
 
@@ -70,7 +72,7 @@
   itself trusts for ResolveMarket / CloseAccount; a flat WINDDOWN market is classed FLAT (run Core's permissionless ResolveMarket
   first to reach FINAL); one pending exit per receipt; the cfg parameters are immutable after init (the ledger fields change with each op); the junior is exactly the launcher record's
   creator; the dead shares' value goes to the junior at FINAL once no real staker is left (so a gain that lands while the LAST
-  staker's exit is pending, above that staker's cap, ends with the creator; the dead shares also keep their pro-rata gains over the market's life, and the first depositor pays 1000 atoms to them).
+  staker's exit is pending, above that staker's cap, ends with the creator; the dead shares take part in senior gains while a real staker holds shares (a gain that lands with just the dead shares goes to the junior), and the first depositor pays 1000 atoms to them).
 
   SIMD-0460 (lane int-simd460): `liveNav` / `marketGate` test owner and size before they read the market, so a closed (deleted)
   market reads NAV 0 / FINAL instead of faulting (docs/btranche-design.md section 8.1, EXIT-LIVENESS).
@@ -452,6 +454,120 @@ theorem senior_exit_capped (x SS sv claim cap : Nat) (hx : x ≤ SS) (hSS : 0 < 
 theorem deposit_no_deficit (sv claim credit : Nat) (hinv : sv ≤ claim) (hno : claim ≤ sv) :
     claim + credit - (sv + credit) = 0 := by omega
 
+/-- v7 deposit price guard (decision PROD-028, council r12 veto A5): the shares minted for `credit` are worth at least `credit * 9999 / 10000` at the pre-deposit price `sv / SS`. -/
+def mintGuardOk (credit SS sv m : Nat) : Prop := credit * SS * 9999 ≤ m * sv * 10000
+
+/-- Ceiling division, as `mulDiv64Ceil` computes it. -/
+def ceilDiv (x d : Nat) : Nat := (x + d - 1) / d
+
+/-- The runtime shape of the guard (`requirePriceGuard`): with `r = credit * SS % sv`, `qa = r / SS`, `ra = r % SS`, only 64-bit steps are needed. -/
+def mintGuardSplit (credit SS sv : Nat) : Prop :=
+  (credit * SS % sv) / SS ≤ credit / 10000 ∧
+  ceilDiv ((credit * SS % sv) % SS * 10000) SS ≤ credit - (credit * SS % sv) / SS * 10000
+
+/-- `ceilDiv_le_iff`: the statement is the signature below. -/
+theorem ceilDiv_le_iff (x d k : Nat) (hd : 0 < d) : ceilDiv x d ≤ k ↔ x ≤ k * d := by
+  unfold ceilDiv
+  have h := Nat.div_lt_iff_lt_mul (x := x + d - 1) (y := k + 1) (k := d) hd
+  have e : (x + d - 1) / d ≤ k ↔ (x + d - 1) / d < k + 1 := by omega
+  rw [e, h, Nat.add_mul, Nat.one_mul]
+  omega
+
+/-- `mint_guard_residue`: the statement is the signature below. -/
+theorem mint_guard_residue (credit SS sv : Nat) :
+    mintGuardOk credit SS sv (seniorMint SS sv credit) ↔ (credit * SS % sv) * 10000 ≤ credit * SS := by
+  unfold mintGuardOk seniorMint
+  have h1 := Nat.div_add_mod (credit * SS) sv
+  have h2 : credit * SS / sv * sv = sv * (credit * SS / sv) := Nat.mul_comm _ _
+  generalize credit * SS / sv = m at *
+  generalize credit * SS % sv = r at *
+  generalize credit * SS = a at *
+  generalize m * sv = ms at *
+  omega
+
+/-- `split_aux`: the statement is the signature below. -/
+theorem split_aux (credit SS P X : Nat) (hSS : 0 < SS) :
+    P * SS + X ≤ credit * SS ↔ P ≤ credit ∧ X ≤ (credit - P) * SS := by
+  constructor
+  · intro h
+    have hP : P ≤ credit := by
+      refine Classical.byContradiction fun hc => ?_
+      have : (credit + 1) * SS ≤ P * SS := Nat.mul_le_mul_right SS (by omega)
+      rw [Nat.add_mul, Nat.one_mul] at this
+      omega
+    obtain ⟨k, hk⟩ : ∃ k, credit = P + k := ⟨credit - P, by omega⟩
+    subst hk
+    refine ⟨hP, ?_⟩
+    rw [Nat.add_mul] at h
+    have : P + k - P = k := by omega
+    rw [this]; omega
+  · intro hh
+    obtain ⟨hP, hX⟩ := hh
+    obtain ⟨k, hk⟩ : ∃ k, credit = P + k := ⟨credit - P, by omega⟩
+    subst hk
+    have : P + k - P = k := by omega
+    rw [this] at hX
+    rw [Nat.add_mul]; omega
+
+/-- `mint_guard_split_iff`: the statement is the signature below. -/
+theorem mint_guard_split_iff (credit SS sv : Nat) (hSS : 0 < SS) :
+    mintGuardOk credit SS sv (seniorMint SS sv credit) ↔ mintGuardSplit credit SS sv := by
+  rw [mint_guard_residue credit SS sv]
+  unfold mintGuardSplit
+  have hr := Nat.div_add_mod (credit * SS % sv) SS
+  have hra : (credit * SS % sv) % SS < SS := Nat.mod_lt _ hSS
+  generalize credit * SS % sv = r at *
+  generalize r / SS = qa at *
+  generalize r % SS = ra at *
+  rw [ceilDiv_le_iff _ _ _ hSS]
+  have e1 : qa ≤ credit / 10000 ↔ qa * 10000 ≤ credit := by
+    rw [Nat.le_div_iff_mul_le (by decide)]
+  rw [e1]
+  have e2 : r * 10000 = qa * 10000 * SS + ra * 10000 := by
+    rw [← hr, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm SS (qa * 10000)]
+  rw [e2]
+  exact split_aux credit SS (qa * 10000) (ra * 10000) hSS
+
+/-- `mint_guard_loss_bound`: the statement is the signature below. -/
+theorem mint_guard_loss_bound (credit SS sv : Nat)
+    (h : mintGuardOk credit SS sv (seniorMint SS sv credit)) :
+    (credit * SS - seniorMint SS sv credit * sv) * 10000 ≤ credit * SS := by
+  have hres := (mint_guard_residue credit SS sv).mp h
+  have h1 := Nat.div_add_mod (credit * SS) sv
+  unfold seniorMint
+  have h2 : credit * SS / sv * sv = sv * (credit * SS / sv) := Nat.mul_comm _ _
+  generalize credit * SS / sv = m at *
+  generalize credit * SS % sv = r at *
+  generalize credit * SS = a at *
+  generalize m * sv = ms at *
+  have : a - ms = r := by omega
+  rw [this]; exact hres
+
+/-- `mint_guard_value_loss`: the statement is the signature below. -/
+theorem mint_guard_value_loss (credit SS sv : Nat) (hSS : 0 < SS)
+    (h : mintGuardOk credit SS sv (seniorMint SS sv credit)) :
+    credit ≤ seniorRedeem (seniorMint SS sv credit) SS sv + (credit + 9999) / 10000 := by
+  have hb := mint_guard_loss_bound credit SS sv h
+  have hmle : seniorMint SS sv credit * sv ≤ credit * SS := Nat.div_mul_le_self (credit * SS) sv
+  unfold seniorRedeem
+  generalize seniorMint SS sv credit = m at *
+  have h1 : m * sv / SS * SS ≤ m * sv := Nat.div_mul_le_self _ _
+  have h2 : m * sv < (m * sv / SS + 1) * SS := (Nat.div_lt_iff_lt_mul hSS).mp (by omega)
+  rw [Nat.add_mul, Nat.one_mul] at h2
+  have hK : credit ≤ (credit + 9999) / 10000 * 10000 := by omega
+  generalize m * sv / SS = v at *
+  generalize (credit + 9999) / 10000 = K at *
+  refine Classical.byContradiction fun hc => ?_
+  have h3 : (v + K + 1) * SS ≤ credit * SS := Nat.mul_le_mul_right SS (by omega)
+  have h4 : credit * SS ≤ K * 10000 * SS := Nat.mul_le_mul_right SS hK
+  rw [Nat.add_mul, Nat.add_mul, Nat.one_mul] at h3
+  rw [Nat.mul_assoc, Nat.mul_comm 10000 SS, ← Nat.mul_assoc] at h4
+  generalize m * sv = ms at *
+  generalize credit * SS = a at *
+  generalize K * SS = ks at *
+  generalize v * SS = vs at *
+  omega
+
 /-- `foreign_stakers_never_hurt`: the statement is the signature below. -/
 theorem foreign_stakers_never_hurt (t n f B Bf c : Nat) (hn : 0 < n) (hp : Bf * n = f * B) (hc : c ≤ B) :
     t * (B - c) / n ≤ t * (B + Bf - c) / (n + f) := by
@@ -617,7 +733,7 @@ def MAGIC_BCFG : UInt32 := 0x46435442 -- "BTCF"
 def MAGIC_BREC : UInt32 := 0x52525442 -- "BTRR"
 def TAG_BTRN   : UInt32 := 0x6e727462 -- "btrn"
 def MAGIC_PLMR : UInt32 := 0x524D4C50 -- "PLMR": the launcher's MarketRecord (Launcher.lean RecOff.magic)
-def DEAD_SHARES : UInt64 := 1_000     -- first senior deposit locks these (anti-inflation, as IM:149)
+def DEAD_SHARES : UInt64 := 1_000     -- first senior deposit locks these (as IM:149); they bound the first-deposit inflation only, later deposits: `requirePriceGuard`
 def MAX_DELAY : UInt64 := 1_512_000
 -- v2 Init floors (council lean-buffertranche-r1 #1; model `paramsOk`)
 def MIN_JUNIOR_BPS : UInt64 := 1_000  -- the creator's cushion is at least 10% of the senior value
@@ -681,6 +797,8 @@ namespace BErr
   def noticeRequired : UInt64 := 1084 -- junior release on a market that is not FINAL: no matured, unexpired JuniorNotice covers it
   def juniorBelowMin : UInt64 := 1085 -- senior deposit: the junior left is below the depositor's `minJunior` (v6: mandatory)
   def releaseWindow  : UInt64 := 1086 -- v6: senior deposit while an announced junior release is usable (retired v3 code reused)
+  -- v7 (council lean-buffertranche-r12 veto A5, decision PROD-028)
+  def priceGuard     : UInt64 := 1090 -- senior deposit: the minted shares are worth more than 1 bp less than the credit (share price too high for this amount)
 end BErr
 
 /-! ### Exact byte offsets: `TrancheCfg` (480 B), `TrancheReceipt` (104 B), `Pins` (104 B); v2 appended fields -/
@@ -689,7 +807,7 @@ namespace CfgOff
   def size          : UInt64 := 480
   def magic         : UInt64 := 0   -- u32 "BTCF"
   def bump          : UInt64 := 4   -- u8 (PDA bump)
-  def version       : UInt64 := 5   -- u8 (v6: 6)
+  def version       : UInt64 := 5   -- u8 (v6: 6, v7: 7)
   def percProg      : UInt64 := 8
   def imProg        : UInt64 := 40
   def pool          : UInt64 := 72
@@ -1544,7 +1662,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   zeroWords cData 0 (CfgOff.size >>> 3)
   storeU32 cData CfgOff.magic MAGIC_BCFG
   storeU8  cData CfgOff.bump bump
-  storeU8  cData CfgOff.version 6
+  storeU8  cData CfgOff.version 7
   pubkeyCopy (cData + CfgOff.percProg)     (AccountView.keyPtr percProg)
   pubkeyCopy (cData + CfgOff.imProg)       (AccountView.keyPtr imProg)
   pubkeyCopy (cData + CfgOff.pool)         (AccountView.keyPtr pool)
@@ -1583,12 +1701,25 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   let v ← syncNow cData pool imRec mkt
   log64 EVT_SYNC v (← loadU64 cData CfgOff.sv) (← loadU64 cData CfgOff.jv) (← loadU64 cData CfgOff.claim)
 
+/-- v7 (council r12 veto A5, decision PROD-028): refuse a senior deposit whose minted shares are worth more than 1 bp less than the credit,
+    `m * sv * 10000 >= credit * ss * 9999` (model `mintGuardOk`), without 128-bit arithmetic. With `m = floor(credit * ss / sv)` the residue
+    `r = credit * ss - m * sv` is below `sv`, so the wrapping 64-bit subtraction is exact, and the guard is `r * 10000 <= credit * ss`
+    (theorem `mint_guard_residue`); that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`), which
+    every step below evaluates in 64 bits. A deposit that passes loses at most 1 bp of the credit plus one atom (`mint_guard_value_loss`) [CL-price-guard]. Not on the first-deposit path (`reseed`): there the price is 1 and the loss is the fixed dead shares. -/
+@[noinline] def requirePriceGuard (credit ss sv m : UInt64) : SolanaM Unit := do
+  let r := credit * ss - m * sv
+  let qa := r / ss
+  SolanaM.require (qa <= credit / 10000) BErr.priceGuard
+  let t ← mulDiv64Ceil (r % ss) 10000 ss
+  SolanaM.require (t <= credit - qa * 10000) BErr.priceGuard
+
 /-- Op 1 (`DepositSenior`): a staker joins the senior class. The ledger is settled first, the money goes into the IM pool,
     shares are minted at the pre-deposit class price, and the cushion `jv * 10000 >= juniorMinBps * (sv + credit)` is enforced.
     Accounts (15): `0. cfg (W)`, `1. rec (W)` fresh-or-own 96 B receipt (fresh ones sign), `2. owner (S)`, `3. srcTok (W)`,
     `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`, `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`,
     `12. tokProg`, `13. imProg`, `14. percProg`. v4: fixed accounts (the v3 sweep is gone; a newcomer is priced at the settled
-    class value, like an IM deposit at `B`). Ix data (25 B, v6: three words, shorter data is refused):
+    class value, like an IM deposit at `B`). v7: after the first deposit a deposit whose shares are worth more than 1 bp less than the credit is refused
+    1090 (`requirePriceGuard`; theorems `mint_guard_split_iff`, `mint_guard_loss_bound`). Ix data (25 B, v6: three words, shorter data is refused):
     `[1, amount, minShares, minJunior]`; `minJunior` is the least junior (`juniorKept`) the depositor accepts, refused
     1085 below it (council r5 VETO: v5 made it optional and the default client omitted it, so a junior release front-ran a deposit).
     The cushion and `minJunior` use the junior that stays after an announced release, `jv - min(jPending, jv)` (`juniorKept`). What a release
@@ -1657,6 +1788,7 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
       SolanaM.require (claim <= sv) BErr.deficitOpen
       let m ← mulDiv64 credit ss sv
       SolanaM.require (m > 0) BErr.belowMin
+      requirePriceGuard credit ss sv m
       storeU64 cData CfgOff.seniorShares (← checkedAdd64 ss m)
       pure m
   SolanaM.require (minted >= minShares) BErr.minSharesNotMet
