@@ -8,6 +8,8 @@
     "@solana/web3.js": "1.98.4"
   },
   "devDependencies": {
-    "tsx": "4.21.0"
+    "tsx": "4.21.0",
+    "@types/node": "20.19.27",
+    "typescript": "5.9.3"
   }
 }
