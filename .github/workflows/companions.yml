@@ -99,6 +99,9 @@ jobs:
       - name: PositionCustody ELF certified + hash + arithmetic sim
         working-directory: companions
         run: ./ci/check-custody-elf.sh
+      - name: Live cluster feature set (LiteSVM with the pinned mainnet/devnet gates) + BufferTranche closed-market regression
+        working-directory: companions/tools/live-svm
+        run: BT_SO=../../build/percolator_buffer_tranche_v6.so cargo test --release --locked
   risk:
     needs: pin
     runs-on: ubuntu-latest

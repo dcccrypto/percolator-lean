@@ -1,0 +1,36 @@
+Dec 18 23:46:24.255 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 18 23:46:24.321 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 18 23:46:24.321 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 18 23:46:24.321 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 18 23:46:40.026 [32mINFO[0m Account D4bk2Y6JT4xuCCKD7yCh8nkh9gkRaAAdHvV9CThkbNsB not found, creating a new account from default values
+Dec 18 23:46:40.026 [32mINFO[0m Account D4bk2Y6JT4xuCCKD7yCh8nkh9gkRaAAdHvV9CThkbNsB updated.
+Dec 18 23:46:42.589 [32mINFO[0m Account D4bk2Y6JT4xuCCKD7yCh8nkh9gkRaAAdHvV9CThkbNsB updated.
+Dec 18 23:46:43.100 [32mINFO[0m Account G3ChJpHYyZcVWn6Mb9rLgKtM4FKrUM3LKtX6cTBjaP4t not found, creating a new account from default values
+Dec 18 23:46:43.100 [32mINFO[0m Account G3ChJpHYyZcVWn6Mb9rLgKtM4FKrUM3LKtX6cTBjaP4t updated.
+Dec 18 23:46:45.660 [32mINFO[0m Account G3ChJpHYyZcVWn6Mb9rLgKtM4FKrUM3LKtX6cTBjaP4t updated.
+Dec 18 23:46:48.217 [32mINFO[0m Account D4bk2Y6JT4xuCCKD7yCh8nkh9gkRaAAdHvV9CThkbNsB updated.
+Dec 18 23:46:49.235 [32mINFO[0m Account D4bk2Y6JT4xuCCKD7yCh8nkh9gkRaAAdHvV9CThkbNsB updated.
+Dec 18 23:46:50.258 [32mINFO[0m Account D4bk2Y6JT4xuCCKD7yCh8nkh9gkRaAAdHvV9CThkbNsB updated.
+Dec 18 23:46:51.276 [32mINFO[0m Account G3ChJpHYyZcVWn6Mb9rLgKtM4FKrUM3LKtX6cTBjaP4t updated.
+Dec 18 23:47:11.267 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC not found, creating a new account from default values
+Dec 18 23:47:11.267 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:12.008 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:18.018 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:20.012 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:22.510 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:25.010 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:27.259 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:29.515 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:31.027 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x43c
+Dec 18 23:47:32.014 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:37.767 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:47:39.023 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x43d
+Dec 18 23:48:04.047 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x43e
+Dec 18 23:48:04.522 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x440
+Dec 18 23:48:04.758 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:48:10.264 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: invalid instruction data
+Dec 18 23:48:10.758 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:48:29.526 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x43c
+Dec 18 23:48:55.169 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x43c
+Dec 18 23:48:55.265 [32mINFO[0m Account AjzQwNzwSU3RcraJPqwDpMB293UqLpghbBiCQBGrbceC updated.
+Dec 18 23:49:01.273 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x43d
