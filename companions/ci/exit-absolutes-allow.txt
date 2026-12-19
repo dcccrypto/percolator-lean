@@ -1,3 +1,1 @@
 # file<TAB>exact substring of an allowed line; one reason per entry on the line above. Nothing else is allowed.
-# spec:5 is about the v8b stress-pad cost only ("moves the cost to the LP, on OPENS only. Exits are never gated" by it); not an exit promise. Narrower wording is in RESULT patch for PR #7 owner.
-docs/risk-spec-2.11.md	are never gated. PROD-016 is the goal.
