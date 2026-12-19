@@ -29,6 +29,13 @@ jobs:
           ./ci/check-ltv-claims.sh
           ./ci/check-exit-absolutes.sh
           ./ci/test-exit-absolutes.sh
+      - name: FeedRelay prose lock (every comment line and 3+ word string registered by exact text) + negative tests (no Lean build)
+        working-directory: companions
+        run: |
+          python3 -I -B ci/check-funding-claims.py
+          python3 -I -B ci/check-funding-claims.py counts
+          python3 -I -B ci/check-funding-claims.py strip-check
+          python3 -I -B ci/test-funding-claims.py
   pin:
     runs-on: ubuntu-latest
     timeout-minutes: 120

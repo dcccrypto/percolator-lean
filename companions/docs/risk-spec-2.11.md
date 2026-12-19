@@ -1,8 +1,8 @@
 ### 2.11 RiskController v8b: the stress-padded LP lock (PROD-016, PROD-018, PROD-020, PROD-022; lanes lean-risk-v8b / v8c / v8d / v8e / v8f, branch feat/rc-v8)
 **Why.** Owner decision PROD-016: no RC holder may ever need to deposit more than their own position's IM to exit. Under v8,
 the 9.51% window (pad 1000) left the last same-side holder needing a deposit sized by the LP's leg once the window passed. Council
-lean-risk-r10c #2 measured it: 5,635 USDC to exit a 115 USDC notional at +15%. v8b moves the cost to the LP, on OPENS only. Exits
-are never gated. PROD-016 is the goal. Where it is met is stated exactly below: the risk window, for hand-offs. It is not
+lean-risk-r10c #2 measured it: 5,635 USDC to exit a 115 USDC notional at +15%. v8b moves the cost to the LP, on OPENS only. The stress
+pad does not gate exits. PROD-016 is the goal. Where it is met is stated exactly below: the risk window, for hand-offs. It is not
 proved for case 5: see the dust residual under "Receiver top-up".
 
 **Lock (`stressReq`, RiskController.lean).** σ = `padBps` ∈ [PAD_MIN 2000, PAD_MAX 5000], with default PAD_DEFAULT 2000 (InitRisk
@@ -113,6 +113,15 @@ permissionless) and a receiver LpWithdraw (src 1/2, `rxWdOk` only) do not check 
 (r5 rows RANCH.5-9: after a no-op Drain at K +18.8%, a hand-off at K +2.8% past that Drain, +21.9% past the real lock, is refused
 107, as `window_path` says). The anchor is not stored on chain; emitting the lock mark, K and slot at each passing `lpCovers` is
 queued for the next ELF change.
+
+**An LP can walk the anchor down (council lean-ltv-r6 A2, measured on RC 54f02ed6).** Every LpWithdraw src 0 that lands is an
+anchor, and nothing in the RC stops an LP withdrawing while holder records are open. An LP that withdraws to the bound, waits
+for the mark to move its way and withdraws again re-anchors the window each time. Measured: withdrawals at marks 100, 84, 70.56,
+59.27, 49.79 and 41.82 took 1,369.33 of 2,006 out of the LP, after which a holder close at mark 119 was refused 107
+(lean-ltv-r6 seats/attacker-evidence/rw-ratchet-down-console.log). A refused close is not a loss, but the holder cannot exit
+until the LP is topped up, the mark returns, or the market winds down. An LP bound to LongTailVault v7 cannot do this (code 1128
+while records are open, docs/ltv-spec.md R30h). Any other RC LP can. Holders of such an LP depend on the LP authority not
+withdrawing. Keeping the earlier anchor while records are open is a planned RC change, not in this ELF.
 
 **Measured rows (TESTED, each a single path).** FUND / HF / R9* / OSC rows were measured on ELF 9caf1d01, and the v8f final
 pass re-runs them on the v8f ELF (lane v8f RESULT.md). The band is two-sided (PROD-020). On a fundingCfg = 0 market K is the
