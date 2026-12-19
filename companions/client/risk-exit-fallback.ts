@@ -1,0 +1,68 @@
+/**
+ * Split-close fallback for the RC v8 holder exit (PROD-019 option 3; spec risk-spec-2.11.md "Outside the risk window").
+ * A full covered close (client/risk-exit.ts `buildExit`, qty = whole leg) is a Core hand-off into the LP: the LP becomes the
+ * counterparty and must pass Core's initial-margin check at the NEW mark. Past the RC's risk window Core refuses it with 107
+ * (LP capital below the leg's IM) or 108 (below the fee). A SMALLER hand-off needs less LP capital, and a close against an LP leg
+ * that already points the other way (the opposite holder's hand-off) needs none (Core mode 1), so a holder can still leave
+ * in pieces. This helper does exactly that and nothing else: it never touches a refusal that is not 107 / 108, and it never
+ * sends anything but the client's own reduce-only exits, so it cannot take a position or move money the plain exit would not.
+ *
+ * Pure orchestration: the caller supplies `build(qty)` (client/risk-exit.ts `buildExit`, qty = MAXQ for the whole leg),
+ * `send(ixs)` and `legQty()` (the holder's raw leg size now, 0 when flat). The chain decides every step.
+ */
+import type { TransactionInstruction } from "@solana/web3.js";
+
+export const CORE_IM_REFUSED = 107, CORE_FEE_REFUSED = 108;
+/** Fractions (bps of the leg still open) tried after a refused full close, largest first. */
+export const SPLIT_LADDER_BPS = [9000n, 5000n, 2500n, 1000n] as const;
+export const MAX_ROUNDS = 4;
+const MAXQ = (1n << 64n) - 1n;
+
+export type SendResult = { landed: boolean; code: number | null };
+export interface ExitDeps {
+  build(qty: bigint): Promise<{ ixs: TransactionInstruction[] }>;
+  send(ixs: TransactionInstruction[]): Promise<SendResult>;
+  legQty(): Promise<bigint>;
+}
+export interface ExitStepLog { qty: "full" | bigint; landed: boolean; code: number | null }
+export interface ExitOutcome {
+  /** the holder's leg is gone */ flat: boolean;
+  /** the leg left (0 when flat) */ remaining: bigint;
+  /** why it stopped when not flat: "refused" (a 107 / 108 ladder ran out: wait for the opposite side, a mark move or a top-up) or "other" (a refusal this helper does not handle) */
+  stop: "flat" | "refused" | "other" | "nothing-to-exit";
+  steps: ExitStepLog[];
+}
+export const isHandOffRefusal = (code: number | null) => code === CORE_IM_REFUSED || code === CORE_FEE_REFUSED;
+
+/** The qty ladder for a leg of `leg` raw units: each rung at least 1 and strictly below the leg, no duplicates. */
+export function splitLadder(leg: bigint): bigint[] {
+  const out: bigint[] = [];
+  for (const b of SPLIT_LADDER_BPS) { const q = (leg * b) / 10_000n; if (q >= 1n && q < leg && !out.includes(q)) out.push(q); }
+  return out;
+}
+
+/** Full close; on Core 107 / 108 only, split closes down the ladder, each followed by a fresh full-close attempt of what is left. */
+export async function exitWithSplitFallback(d: ExitDeps): Promise<ExitOutcome> {
+  const steps: ExitStepLog[] = [];
+  const attempt = async (qty: bigint | "full") => {
+    const b = await d.build(qty === "full" ? MAXQ : qty);
+    if (!b.ixs.length) return null; // nothing to exit
+    const r = await d.send(b.ixs); steps.push({ qty, landed: r.landed, code: r.code }); return r;
+  };
+  const done = async (stop: ExitOutcome["stop"]): Promise<ExitOutcome> => { const rem = await d.legQty(); return { flat: rem === 0n, remaining: rem, stop: rem === 0n ? "flat" : stop, steps }; };
+  for (let round = 0; round <= MAX_ROUNDS; round++) {
+    const leg = await d.legQty(); if (leg === 0n) return done("flat");
+    const full = await attempt("full");
+    if (full === null) return done("nothing-to-exit");
+    if (full.landed) return done("flat");
+    if (!isHandOffRefusal(full.code)) return done("other");
+    let progressed = false;
+    for (const q of splitLadder(leg)) {
+      const r = await attempt(q); if (r === null) return done("nothing-to-exit");
+      if (r.landed) { progressed = true; break; }
+      if (!isHandOffRefusal(r.code)) return done("other");
+    }
+    if (!progressed) return done("refused");
+  }
+  return done("refused");
+}
