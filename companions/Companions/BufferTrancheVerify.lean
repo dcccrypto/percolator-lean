@@ -42,6 +42,14 @@ theorem marketGate_spec {pool mkt : AccountView} {s t : SvmState} {g : UInt8}
   unfold marketGate at h
   svm_peel_ext_all h
   split at h
+  case isFalse hc =>
+    refine Or.inl ?_
+    intro ⟨h1, h2, _, _⟩
+    apply hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨h1, h2⟩
+  svm_peel_ext_all h
+  split at h
   · rename_i hc
     svm_peel_ext_all h
     have hgv : gateCode true (s.readU8 (mkt.dataPtr + MktOff.status)) (s.readU64 (mkt.dataPtr + MktOff.oiLong))
@@ -55,10 +63,10 @@ theorem marketGate_spec {pool mkt : AccountView} {s t : SvmState} {g : UInt8}
     · exact Or.inr (Or.inr hz)
   · rename_i hc
     refine Or.inl ?_
-    intro ⟨h1, h2, h3, h4⟩
+    intro ⟨_, _, h3, h4⟩
     apply hc
-    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-    exact ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
+    simp only [Bool.and_eq_true, beq_iff_eq]
+    exact ⟨h3, h4⟩
 
 
 theorem marketGate_pure {pool mkt : AccountView} {s t : SvmState} {g : UInt8}
@@ -67,7 +75,10 @@ theorem marketGate_pure {pool mkt : AccountView} {s t : SvmState} {g : UInt8}
   svm_peel_ext_all h
   split at h
   · svm_peel_ext_all h
-    cases h; rfl
+    split at h
+    · svm_peel_ext_all h
+      cases h; rfl
+    · cases h; rfl
   · cases h; rfl
 
 instance (c : AccountView) (p : Ptr) : SvmPeel.PureOp (checkCfg c p) := ⟨by unfold checkCfg; pure_auto⟩

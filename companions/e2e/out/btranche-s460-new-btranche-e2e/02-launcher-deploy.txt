@@ -1,0 +1,16 @@
+=============================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=============================================================================
+wash entire razor car master elevator tower cover limit ritual trophy kingdom
+=============================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=============================================================================
+solana program close 29t5HTbQ6AKnpHL7Az5ns46HcCr8xF4XgA4Heo2Wisyx
+=============================================================================
+Program Id: AJtCYQb71LMcohBJDZfBwKXi7ovBrBBKB6gNUcw3LW6
+
+Signature: 5UFRk1g5MRC371c9VgNoKsssWXod1GVP9DVggi1Zc25XgqM3v3yuJ6MzYGowZmckenSQHAGk74iaoz8c1WseJzW1
+

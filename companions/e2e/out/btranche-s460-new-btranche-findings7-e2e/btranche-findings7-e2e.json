@@ -1,0 +1,28 @@
+{
+ "abi": 6,
+ "tranche": "7KF5FUt5zNrQgzWteDjEsV9tm2GTnqKjYb8b5vUaEaRa",
+ "rows": [
+  {
+   "id": "BT3.verified-byte-mark-far-from-feed-refused",
+   "ok": true,
+   "detail": "verified market (byte 1), maxMoveBps 50, OI (LANDED); feed 100000000 -> 93000000: cranks LANDED,LANDED; mark 99002500 = 645 bps off the feed, age 0 (markLive true: still moving): InitTranche refused 1066 (want refused 1066: more than 2% from the source)"
+  },
+  {
+   "id": "BT4.mark-inside-band-init-lands",
+   "ok": true,
+   "detail": "control: verified market (byte 1), maxMoveBps 50, OI (LANDED); feed 100000000 -> 99600000: cranks LANDED; mark 99600000 = 0 bps off the feed, age 0: InitTranche LANDED (want LANDED)"
+  },
+  {
+   "id": "BT5.forged-leg-refused",
+   "ok": true,
+   "detail": "fresh verified market, the leg account replaced by a forged account holding the same Pyth bytes: InitTranche refused 302 (want refused)"
+  },
+  {
+   "id": "BT6.other-launcher-cfg-refused",
+   "ok": true,
+   "detail": "fresh verified market, another genuine launcher cfg passed as the record's cfg: InitTranche refused 904 (want refused)"
+  }
+ ],
+ "passed": 4,
+ "failed": 0
+}
