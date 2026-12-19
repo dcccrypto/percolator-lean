@@ -66,7 +66,7 @@ def mk(name, subs):
     open('Companions/Variants/FR%s.lean'%name,'w').write(t)
 mk('Stub',[("  else if op == 3 then handleCrank input\n","  -- (stub: Crank not implemented)\n",1)])
 mk('NoHaltPush',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted\n  requireKeyEq (AccountView.keyPtr feed)","  requireKeyEq (AccountView.keyPtr feed)",1)])
-mk('NoHaltCrank',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- R1 for the oracleAuth class\n","",1)])
+mk('NoHaltCrank',[("  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- PH1 for the oracleAuth class\n","",1)])
 mk('FlipSign',[("    return (0, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (0, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (1, if r < cap then r else cap)","    return (1, if r < cap then r else cap)\n  else if base >= mag then\n    let r := base - mag\n    return (1, if r < cap then r else cap)\n  else\n    let r := mag - base\n    return (0, if r < cap then r else cap)",1)])
 mk('NoCap',[("  let fundE6 := if oW < fundCap then oW else fundCap\n  let restW","  let fundE6 := oW\n  let restW",1)])
 mk('EmptyFund',[("  let (fundE6, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n","  let (fundE6a, _, carryStore) := fundSplitU oW oF fundCap carryMaxW\n  let fundE6 := if isEmpty then 1 else fundE6a\n",1)])

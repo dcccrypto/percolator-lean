@@ -1,0 +1,565 @@
+file	class	count	text
+Companions/FeedRelay.lean	PLAIN	1	Companions.FeedRelay
+Companions/FeedRelay.lean	PLAIN	1	Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over unmodified Toly Core (`percolator-lean` d8dee78 audit pin, built at a653dcf).
+Companions/FeedRelay.lean	PLAIN	1	Spec: docs/feed-relay-spec.md. Pin UP-011: percolator-lean d8dee78 + lean-svm 4adb202 (built at a653dcf + lean-svm 24dcb46).
+Companions/FeedRelay.lean	PLAIN	1	Instructions (1-byte opcode): 0 `InitRelay`, 1 `Push`, 2 `SetHalt`, 3 `Crank`, 4 `InitRoot`, 5 `RegisterSource`, 6 `RetireSource`; accounts and data at each handler.
+Companions/FeedRelay.lean	PLAIN	1	Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's `parseOracleFeed`. Mode 1: this program is the market's `oracleAuth` (`Crank`).
+Companions/FeedRelay.lean	POINTER	1	Theorems: spec §Theorems; named rows: spec §Named-row facts.
+Companions/FeedRelay.lean	PLAIN	1	fix round 3: source identity (relay root)
+Companions/FeedRelay.lean	PLAIN	1	RegisterSource / RetireSource not signed by the root's registrar
+Companions/FeedRelay.lean	PLAIN	1	not THE relay root / root full / duplicate source / bad index / bad source format
+Companions/FeedRelay.lean	PLAIN	1	the cfg's root entry is not this source (account, owner, type, Pyth feed id)
+Companions/FeedRelay.lean	PLAIN	1	the source's root entry was retired
+Companions/FeedRelay.lean	PLAIN	1	the source's controller changed since registration (owner, format, Pyth feed id,
+Companions/FeedRelay.lean	PLAIN	1	Chainlink owner/writer, Switchboard authority/feed_hash)
+Companions/FeedRelay.lean	PLAIN	1	RegisterSource: a Pyth account that is not the push-oracle PDA of its feed id
+Companions/FeedRelay.lean	PLAIN	1	InitRoot not signed by this program's upgrade authority
+Companions/FeedRelay.lean	PLAIN	1	fix round 4: a Chainlink / Switchboard source (launcher v8: only a Pyth push feed can be pinned)
+Companions/FeedRelay.lean	PLAIN	1	cfg version (2 = identity-pinned source, fix round 3; 3 = Pyth-only, fix round 5: r3-era cfgs are refused)
+Companions/FeedRelay.lean	PLAIN	1	Relay root (`["frrt"]` PDA, one per program): a 192 B header and `ROOT_MAX` entries of 176 B.
+Companions/FeedRelay.lean	PLAIN	1	192 + 56 * 176 (≤ 10 KiB: one system CPI may create it)
+Companions/FeedRelay.lean	PLAIN	1	u32 "FRRT"
+Companions/FeedRelay.lean	PLAIN	1	u8 (1)
+Companions/FeedRelay.lean	PLAIN	1	u8 (canonical bump of ["frrt"])
+Companions/FeedRelay.lean	PLAIN	1	u64 (entries in use)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (registrar: registers / retires sources; production: protocol Squads vault)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (Pyth push-oracle program; zero = no Pyth source can be registered)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (owner program of a Pyth source: the Pyth receiver; zero = Pyth off)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (Chainlink store program; zero = Chainlink off)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (Switchboard on-demand program; zero = Switchboard off)
+Companions/FeedRelay.lean	PLAIN	1	Rent-exempt minimum of the root: `(128 + size) · 3480 · 2` lamports (Rent::default).
+Companions/FeedRelay.lean	PLAIN	1	One registered source (same layout and meaning as `Launcher.EntOff`, launcher v8; checked by ci/check-identity-rule).
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (the exact source account)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (its owner program at registration = the root's owner for its type)
+Companions/FeedRelay.lean	PLAIN	1	[u8;32] (Pyth feed id; zero otherwise)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (Chainlink owner / Switchboard authority; zero for Pyth)
+Companions/FeedRelay.lean	PLAIN	1	[u8;32] (Chainlink writer / Switchboard feed_hash; zero for Pyth)
+Companions/FeedRelay.lean	PLAIN	1	u8 (OracleAdapter enum: 1 Pyth V2, 2 Chainlink, 3 Switchboard)
+Companions/FeedRelay.lean	PLAIN	1	u8 (1 = live, 2 = retired; retired is final)
+Companions/FeedRelay.lean	PLAIN	1	u16 (Pyth push-oracle shard)
+Companions/FeedRelay.lean	PLAIN	5	u64
+Companions/FeedRelay.lean	PLAIN	1	### Exact byte offsets: `RelayCfg` (352 B) and the `InitRelay` instruction data
+Companions/FeedRelay.lean	PLAIN	1	u32 "FRLY"
+Companions/FeedRelay.lean	PLAIN	1	u8 (`RELAY_VERSION`)
+Companions/FeedRelay.lean	PLAIN	1	u8 (OracleAdapter feed type: 1 Pyth V2, 2 Chainlink, 3 Switchboard)
+Companions/FeedRelay.lean	PLAIN	1	u8 (0 = FEED publisher, 1 = oracleAuth/Crank)
+Companions/FeedRelay.lean	PLAIN	1	u8 (written by SetHalt)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (info; mode 1: checked on every Crank)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (mode 0: the FEED this program owns and writes)
+Companions/FeedRelay.lean	PLAIN	1	[u8;32] (Pyth feed id; all-zero = not pinned)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (Squads vault PDA in production)
+Companions/FeedRelay.lean	PLAIN	1	u64 (Pyth: seconds; Switchboard: slots)
+Companions/FeedRelay.lean	PLAIN	1	Pubkey (mode 1)
+Companions/FeedRelay.lean	PLAIN	1	u64 (mode 1: binds this Core market instance)
+Companions/FeedRelay.lean	PLAIN	1	u8 (mode 1: bump of PDA ["frly", cfg])
+Companions/FeedRelay.lean	PLAIN	1	u64 (mode 1: Toly's `ewmaBlendU64` weight; 0 = pass-through)
+Companions/FeedRelay.lean	PLAIN	1	u64 (mode 1)
+Companions/FeedRelay.lean	PLAIN	1	u64 (mode 1: current smoothed source price)
+Companions/FeedRelay.lean	PLAIN	1	u64 (mode 1: min slots between price-unchanged cranks)
+Companions/FeedRelay.lean	PLAIN	1	u8 (v2: index of the source's entry in the relay root)
+Companions/FeedRelay.lean	PLAIN	1	u32 (low 32 bits of `slot + 1` of the slot whose crank last blended the EWMA; 0 = none)
+Companions/FeedRelay.lean	PLAIN	1	`InitRelay` instruction data (96 B; v2 adds `rootIdx`).
+Companions/FeedRelay.lean	PLAIN	1	32 B
+Companions/FeedRelay.lean	PLAIN	1	u8 (v2)
+Companions/FeedRelay.lean	PLAIN	1	### Pure model of the halt gate
+Companions/FeedRelay.lean	POINTER	1	**PH1 (`push_halted_noop`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**PH2 (`push_writes_source`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**PH3/PH4 (`setHalt_preserves_feed`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	`pushes_halted_noop`: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	**PROV (`price_provenance`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	### Pure funding model (mode 1)
+Companions/FeedRelay.lean	POINTER	1	**F4 (`relay_rate_bounded`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**F1 (`relay_fund_le_cap`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**F3 (`relay_fund_zero_when_empty`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**F2a (`relay_sign_pos`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**F2b (`relay_sign_neg`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**F5a (`relay_rate_mono`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**F5b (`relay_fund_mono`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**F1' (`relay_fund_core_cap_not_binding`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	### Funding carry, crank gate and premium average
+Companions/FeedRelay.lean	POINTER	1	**N1 (`netOwed_exact`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K1 (`fundStep_le_cap`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K2 (`fundStep_carry_lt`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K3 (`fundStep_exact_residual`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K4 (`fundStep_binding_cap_carries`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K5 (`fundStep_cap_slack`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K6 (`fundStep_whole_nonincreasing`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K7 (`fundRun_total`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K8 (`fundRun_frequency_independent`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K3' (`fundStep_conserve`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K2' (`fundStep_carry_whole_le`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K6' (`fundStep_gated`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K14 (`drop_needs_exempt`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K14' (`drop_needs_exempt_or_shrunk`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K9a (`gatedRun_conserve`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K9b (`gatedRun_gated_no_drop`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K9c (`gatedRun_gated_pays`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K9 (`gatedRun_total`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K9d (`gatedRun_drop_bound`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K10 (`cappedRun_conserve`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K11 (`carry_split_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K12 (`pair_sub_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**K13 (`carry_exceeds_core_cap_by_one`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	**R-CONS (`fundRunB_conserve`)**: statement and premises: spec §Theorems R-CONS.
+Companions/FeedRelay.lean	PLAIN	1	**R-GAP (`fundRunB_gap_le`)**: statement and premises: spec §Theorems R-GAP.
+Companions/FeedRelay.lean	PLAIN	1	**R-NEED (`need_le_accr_add_one`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	**R-GROW (`grow_le_one`)**: statement and premises: spec §Theorems R-GROW.
+Companions/FeedRelay.lean	PLAIN	1	**R-COUNT (`holdover_count_le`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G0 (`minFundDtOk_eq_launcher`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	The hold window `holdDtNat`.
+Companions/FeedRelay.lean	POINTER	1	**G1 (`gate_open_after_hold`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G2 (`relay_heartbeat_window`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G2b (`relay_window_before_launcher_limit`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	#### Hold horizon
+Companions/FeedRelay.lean	POINTER	1	**G16 (`hold_tolerance`)**: statement and premises: spec §Theorems G16.
+Companions/FeedRelay.lean	POINTER	1	**G2h (`relay_heartbeat_window_hzn`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G3 (`gate_landed_pays_need`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G5 (`gate_land_cases`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G4 (`gate_hold_price_lag`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G6 (`halfClamp_gated`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G7 (`gate_tracking_lands`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G8 (`gate_hold_fits`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G9 (`gate_noop_refused`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G9b (`gate_noop_owes_nothing`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G9c (`gate_noop_unpayable_lands`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G10 (`gate_halved_tracking_held`)**: statement and premises: spec §Theorems G10.
+Companions/FeedRelay.lean	POINTER	1	**G11 (`gate_zero_pay_held`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G12 (`gate_land_before_hold`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**B1 (`band_now_held`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**B2 (`capHold_zero_no_pay`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	### The funding reserve inside the price step
+Companions/FeedRelay.lean	POINTER	1	**V1 (`reserve_room`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**V2 (`reserve_lag_le`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**V3 (`reserve_zero`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**V3b (`reserveOf_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**V3c (`reserve_progress`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**V4 (`reserve_pays`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**V5 (`reserve_pays_exact`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**V6 (`reserved_landing_grow`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	### Gate lemmas (`trackLim`, `fits`, `HOLD_UNITS_NAT`, the no-op refusal)
+Companions/FeedRelay.lean	POINTER	1	**R1 (`fits_next_reserve`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**R2 (`held_landing_grow`)**: statement and premises: spec §Theorems R2.
+Companions/FeedRelay.lean	POINTER	1	**R3 (`pCap_zero_below_G`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**R4 (`pCap_unfundable`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	#### Run-level model of the mark (T1)
+Companions/FeedRelay.lean	POINTER	1	**T1 (`trk_run_bound`)**: statement and premises: spec §Theorems T1.
+Companions/FeedRelay.lean	PLAIN	1	### Run model over the runtime gate (`GSlot`)
+Companions/FeedRelay.lean	POINTER	1	`landX_post`: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	G15 `gHeld_near` (run model): the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	G7 `gHeld_full_track` (run model): the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	`gStep_inv2`: internal step of `trk_gate_run_bound2` (spec §Theorems T1R).
+Companions/FeedRelay.lean	POINTER	1	`gStep_inv`: helper for T1S `trk_raw_bound` (spec §Theorems T1S).
+Companions/FeedRelay.lean	POINTER	1	**T1R2 (`trk_gate_run_bound2`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**T1R (`trk_gate_run_bound`)**: statement and premises: spec §Theorems T1R.
+Companions/FeedRelay.lean	PLAIN	1	**T1R-C (`trk_gate_run_bound_C`)**: statement and premises: spec §Theorems T1R-C.
+Companions/FeedRelay.lean	PLAIN	1	#### T1H (`trk_hold_dist_bound`) and T1H-C (`relay_vs_core_alone`): spec §Theorems T1H, T1H-C
+Companions/FeedRelay.lean	POINTER	1	`gStep_holdDist`: internal step of `trk_hold_dist_bound` (spec §Theorems T1H); see `tests/FeedRelaySA11.lean`.
+Companions/FeedRelay.lean	POINTER	1	**T1H (`trk_hold_dist_bound`)**: statement and premises: spec §Theorems T1H.
+Companions/FeedRelay.lean	PLAIN	1	**T1H-C (`relay_vs_core_alone`)**: statement and premises: spec §Theorems T1H-C.
+Companions/FeedRelay.lean	POINTER	1	**T2 (`trk_count_bound`)**: statement and premises: spec §Theorems T2.
+Companions/FeedRelay.lean	PLAIN	1	#### The relay EWMA: `ewma_step` (spec §Theorems E1) and `trk_raw_bound` (spec §Theorems T1S)
+Companions/FeedRelay.lean	PLAIN	1	Toly's `ewmaBlendU64` (OracleAdapter.lean:386-399, d8dee78) on `Nat`.
+Companions/FeedRelay.lean	POINTER	1	**T1S (`trk_raw_bound`)**: statement and premises: spec §Theorems T1S.
+Companions/FeedRelay.lean	POINTER	1	**T1S0 (`trk_raw_bound_alpha0`)**: statement and premises: spec §Theorems T1S0.
+Companions/FeedRelay.lean	POINTER	1	**A1 (`avgPrem_le`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**A2 (`avgPrem_no_decay`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**A3 (`avgPrem_mono`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	### Relay root model: `root_unsigned_noop`, `root_entry_stable`, `root_retired_final`
+Companions/FeedRelay.lean	POINTER	1	**I1 (`root_unsigned_noop`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**I2 (`root_entry_stable`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**I3 (`root_retired_final`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	### Runtime helpers (same shapes as `Companions.Launcher`)
+Companions/FeedRelay.lean	PLAIN	1	repin: @[inline] (attribute only): inlined by lean-svm it left a dead error block that cleared strict-replay facts in handleCrank
+Companions/FeedRelay.lean	PLAIN	1	### The runtime gate and funding split as pure functions
+Companions/FeedRelay.lean	PLAIN	1	The crank gate over `UInt64` (`handleCrank` refuses with `tooSoon` when this is true).
+Companions/FeedRelay.lean	POINTER	1	**L1 (`gateRefusesU_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	The funding split of one crank.
+Companions/FeedRelay.lean	POINTER	1	**L2 (`fundSplitU_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	The price target of one crank with the funding reserve.
+Companions/FeedRelay.lean	POINTER	1	**L3 (`reserveTargetU_dist`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**L4 (`reserveOfU_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	### The price plan and the dt = 0 hold: `pricePlanU`, `crankHoldsU`, `crank_same_slot_held`
+Companions/FeedRelay.lean	POINTER	1	`HOLD_DIST_BPS`: G15 `crankHolds_near` (spec §Theorems G15); `nearU_eq`, `farTrackU_eq`.
+Companions/FeedRelay.lean	PLAIN	1	The price side of one crank: returns `(reserve, target', trackLim)`; its `Nat` reading is `pricePlan` (L5 `pricePlanU_eq`).
+Companions/FeedRelay.lean	POINTER	1	**P1 (`plan_post_le`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**P2 (`plan_reserve_le`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**P2b (`plan_full_reserve`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**P3 (`plan_track_moves`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**L7 (`plan_room_eq_landF`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**L7b (`plan_room_eq_landH`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**L5 (`pricePlanU_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**L8 (`nearU_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**L10 (`farTrackU_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**L6 (`crankHoldsU_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G13 (`crank_same_slot_held`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G14 (`crankHolds_pos`)**: the statement is the signature below.
+Companions/FeedRelay.lean	POINTER	1	**G15 (`crankHolds_near`)**: statement and premises: spec §Theorems G15.
+Companions/FeedRelay.lean	POINTER	1	**G15b (`crankHolds_far_lands`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	a cfg whose version byte is not `RELAY_VERSION` is refused (`cfgMismatch` 968, e2e VER1)
+Companions/FeedRelay.lean	PLAIN	1	The source types this relay registers and serves: Pyth only (`notPinnable`); `ci/check-identity-rule.sh` compares the launcher's accepted set.
+Companions/FeedRelay.lean	PLAIN	1	A source reading as Toly's own parser sees it (`OracleAdapter.parseOracleFeed`, unmodified).
+Companions/FeedRelay.lean	PLAIN	6	Pyth only (`notPinnable`)
+Companions/FeedRelay.lean	PLAIN	1	`SHA-256(tag4 ‖ key ‖ bump ‖ prog ‖ "ProgramDerivedAddress") == *expectPtr`: the 3-seed `[tag, key, bump]` PDA check
+Companions/FeedRelay.lean	PLAIN	1	(Toly's `RewardModule.verifyRewAuthPda` / `EwmaOracle.verifyEwoPda`). A digest comparison; the off-curve test is not done.
+Companions/FeedRelay.lean	PLAIN	2	"ProgramD"
+Companions/FeedRelay.lean	PLAIN	2	"erivedAd"
+Companions/FeedRelay.lean	PLAIN	2	"dres"
+Companions/FeedRelay.lean	PLAIN	2	"s"
+Companions/FeedRelay.lean	POINTER	1	**L9 (`holdHznOf_eq`)**: the statement is the signature below.
+Companions/FeedRelay.lean	PLAIN	1	THE relay root: owned by this program, `RootOff.size` bytes, magic "FRRT".
+Companions/FeedRelay.lean	PLAIN	1	repin: @[noinline] (attribute only): inlined, its dead error block cleared the constant facts RetireSource's later compare needs
+Companions/FeedRelay.lean	PLAIN	1	Source identity state: 0 while the live source matches the identity its root entry `e` recorded, 1 otherwise (Launcher v8 `ctlState`).
+Companions/FeedRelay.lean	PLAIN	1	For Pyth it compares the owner, the discriminator / size and the feed id.
+Companions/FeedRelay.lean	PLAIN	1	The cfg's source is root entry `cfg.rootIdx` (`notRegistered` 976); the entry is live (`sourceRetired` 977); the source's controller
+Companions/FeedRelay.lean	PLAIN	1	matches the registration (`sourceDrift` 978). `InitRelay`, `Push` and `Crank` call it.
+Companions/FeedRelay.lean	PLAIN	1	`*expectPtr` is the Pyth push-oracle price-feed PDA `[shard u16 LE, feedId, bump]` under `progPtr` (copy of Launcher v8
+Companions/FeedRelay.lean	PLAIN	1	`verifyPushPda`; Toly, percolator-cli src/lean/pyth.ts:62-66). A keypair `PriceUpdateV2` is refused (`notPushFeed` 979,
+Companions/FeedRelay.lean	PLAIN	1	e2e ID2.pyth-keypair-not-registrable). A digest comparison, like `verifyPda3`.
+Companions/FeedRelay.lean	PLAIN	1	`p` holds the BPF upgradeable loader id (copy of Launcher v5).
+Companions/FeedRelay.lean	PLAIN	1	`authority` signs and is the upgrade authority of THIS program (copy of Launcher v5 `requireUpgradeAuthority`).
+Companions/FeedRelay.lean	PLAIN	1	The canonical root PDA `["frrt"]` must equal `rootKey`; returns its bump.
+Companions/FeedRelay.lean	PLAIN	1	repin: returns the canonical bump widened to UInt64 (was `SolanaM UInt8`; the caller narrows it back with `.toUInt8`, same byte):
+Companions/FeedRelay.lean	PLAIN	1	lean-svm's strict replay has no 8-bit mask fact for a UInt8 that leaves a fallible helper, so `bump.toUInt64` in the caller was rejected
+Companions/FeedRelay.lean	PLAIN	1	One system CPI on the root PDA, signed with `["frrt", bump]`: `kind` 0 = CreateAccount(payer → root, ROOT_RENT, RootOff.size,
+Companions/FeedRelay.lean	PLAIN	1	owner = this program), 8 = Allocate(RootOff.size), 1 = Assign(this program) (RiskController `recSystemCpi` shape).
+Companions/FeedRelay.lean	PLAIN	1	No entry `i ∈ [i0, count)` of the root at `g` lists the source account `keyPtr`.
+Companions/FeedRelay.lean	PLAIN	1	### Instructions
+Companions/FeedRelay.lean	PLAIN	1	Op 0 (`InitRelay`). Accounts (6):
+Companions/FeedRelay.lean	PLAIN	1	`0. cfg (W, S)` fresh 352 B owned by this program, `1. percProg`, `2. source` (the pinned source
+Companions/FeedRelay.lean	PLAIN	1	feed account), `3. guardian`,
+Companions/FeedRelay.lean	PLAIN	1	`4.` mode 0: `feed (W, S)` fresh 32 B owned by this program (Toly's Custom FEED);
+Companions/FeedRelay.lean	PLAIN	1	mode 1: `market` (a Core market whose `oracleAuth` is already `PDA["frly", cfg, pdaBump]`),
+Companions/FeedRelay.lean	PLAIN	1	`5. root` (v2: THE relay root; the source must be its live entry `rootIdx`, `checkSourceIdentity`).
+Companions/FeedRelay.lean	PLAIN	1	Ix data (96 B, `InitIx`).
+Companions/FeedRelay.lean	PLAIN	1	Source types: 1 = Pyth V2, 2 = Chainlink, 3 = Switchboard.
+Companions/FeedRelay.lean	PLAIN	1	Parse the source (key and owner come from the account itself); staleness is allowed here.
+Companions/FeedRelay.lean	PLAIN	1	v2: the source is a live, unchanged entry of THE relay root (`checkSourceIdentity`)
+Companions/FeedRelay.lean	PLAIN	1	Op 1 (`Push`): permissionless; mode 0 only; refused while halted.
+Companions/FeedRelay.lean	PLAIN	1	Accounts (4): `0. cfg (W)`, `1. feed (W)`, `2. source`, `3. root` (v2). Ix data: `[1]`.
+Companions/FeedRelay.lean	PLAIN	1	PH1: the halt gate runs before any read of the source and any write.
+Companions/FeedRelay.lean	PLAIN	1	PH2: price/conf are Toly's parser output for the pinned source.
+Companions/FeedRelay.lean	PLAIN	2	v2: still a live, unchanged root entry
+Companions/FeedRelay.lean	PLAIN	1	Op 2 (`SetHalt`): guardian only. Accounts (2): `0. cfg (W)`, `1. guardian (S)`.
+Companions/FeedRelay.lean	PLAIN	1	Ix data (2 B): `[2, halt]`, `halt ∈ {0,1}`. Writes ONLY `cfg.halt` (PH3).
+Companions/FeedRelay.lean	PLAIN	1	Seeds `["frly", cfgKey, bump]` in `sbuf` (72 B): returns the 1-entry signer array
+Companions/FeedRelay.lean	PLAIN	1	(same shape as `OracleAdapter.writeOracPdaSeeds`).
+Companions/FeedRelay.lean	PLAIN	1	PH1 for the oracleAuth class
+Companions/FeedRelay.lean	PLAIN	1	a market that is not ACTIVE (Core Op 14 WINDDOWN, ...): the crank is a hold (success, no CPI, nothing written, EVT_HOLD with target 0
+Companions/FeedRelay.lean	PLAIN	1	and the status; e2e FR-NA1)
+Companions/FeedRelay.lean	PLAIN	1	funding inputs: Core's premium EWMA (read before the CPI), the relay's rate, amount, direction
+Companions/FeedRelay.lean	PLAIN	1	gate: `gateRefusesU` (L1 `gateRefusesU_eq`). A refused crank is a hold (no Core call; e2e `*.holds-write-only-ewma`).
+Companions/FeedRelay.lean	PLAIN	1	dt = 0: `crank_same_slot_held`. dt ≥ 1: `crankHoldsU` (L6 `crankHoldsU_eq`; G15 `crankHolds_near`, spec §Theorems G15);
+Companions/FeedRelay.lean	PLAIN	1	`near` is `nearU` (L8) or `farTrackU` (L10; spec §Theorems far_hold_cost).
+Companions/FeedRelay.lean	PLAIN	1	### Relay root (fix round 3)
+Companions/FeedRelay.lean	PLAIN	1	Write the root header (after the account became ours). Entries are already zero (fresh allocation).
+Companions/FeedRelay.lean	PLAIN	1	Op 4 (`InitRoot`): create THE relay root, the canonical PDA `["frrt"]` of this program, signed by this program's upgrade authority.
+Companions/FeedRelay.lean	PLAIN	1	Accounts (5): `0. root (W)`, `1. upgrade authority (S, W; pays rent)`, `2. systemProgram`, `3. this program`, `4. its programData`.
+Companions/FeedRelay.lean	PLAIN	1	Ix data (168 B): `[4, pad×7, registrar, pythPushProg, ownerPyth, ownerChainlink, ownerSwitchboard]` (a zero owner disables that
+Companions/FeedRelay.lean	PLAIN	1	source type; zero `pythPushProg` disables Pyth). One system CPI per call (RiskController `InitRec`): a fresh address is created in one
+Companions/FeedRelay.lean	PLAIN	1	call; a pre-funded address is Allocated in a first call and Assigned + written in a second.
+Companions/FeedRelay.lean	PLAIN	1	Op 5 (`RegisterSource`): the root's `registrar` adds one source account (launcher v8 `RegisterFeed` rule: Pyth push feeds only,
+Companions/FeedRelay.lean	PLAIN	1	`notPinnable` otherwise). The account is owned by the root's owner program for its type, has that type's format, and is not listed yet:
+Companions/FeedRelay.lean	PLAIN	1	- Pyth V2: a Full-verification `PriceUpdateV2` that is the push-oracle PDA `[shard, its feed_id]` under `root.pythPushProg`
+Companions/FeedRelay.lean	PLAIN	1	(`verifyPushPda`); the entry keeps the feed id and shard.
+Companions/FeedRelay.lean	PLAIN	1	Chainlink and Switchboard are refused (`notPinnable` 981, fix round 4); the format branches below are unreachable.
+Companions/FeedRelay.lean	PLAIN	1	Accounts (3): `0. root (W)`, `1. registrar (S)`, `2. source`. Ix data (5 B): `[5, sourceType:u8, shard:u16 LE, pdaBump:u8]` (shard and bump only for Pyth).
+Companions/FeedRelay.lean	PLAIN	1	Op 6 (`RetireSource`): the registrar retires root entry `idx` (`rootDupLoop` rejects registering it again).
+Companions/FeedRelay.lean	PLAIN	1	A relay on it refuses (`sourceRetired` 977) at its next Push, or Crank on an ACTIVE market.
+Companions/FeedRelay.lean	PLAIN	1	Accounts (2): `0. root (W)`, `1. registrar (S)`. Ix data (2 B): `[6, idx:u8]`.
+Companions/FeedRelayVerify.lean	PLAIN	1	Companions.FeedRelayVerify: theorems about `Companions.FeedRelay`, kept out of the program module (fix round 10): adding a theorem to
+Companions/FeedRelayVerify.lean	PLAIN	1	FeedRelay.lean changes the relay ELF.
+Companions/FeedRelayVerify.lean	POINTER	1	`landX_le`: the statement is the signature below.
+Companions/FeedRelayVerify.lean	POINTER	1	**far_hold_cost (`far_hold_cost`)**: statement and premises: spec §Theorems far_hold_cost.
+Companions/FeedRelayVerify.lean	PLAIN	1	`nodistcap_equiv`: the statement is the signature below (mutant `nodistcap`).
+tests/FeedRelayFundingSim.lean	PLAIN	1	Long-run funding AND tracking test for `Companions.FeedRelay.handleCrank`.
+tests/FeedRelayFundingSim.lean	PLAIN	1	Theorems and named-row facts are cited by name; their statements are in the spec: spec §Theorems, spec §Named-row facts.
+tests/FeedRelayFundingSim.lean	PLAIN	1	The oracle table: `feed-relay/README.md`. An every-slot keeper cranks for thousands of slots per scenario; a line without an assertion is INFO.
+tests/FeedRelayFundingSim.lean	PLAIN	1	Run: `lake env lean --run tests/FeedRelayFundingSim.lean both` (CI).
+tests/FeedRelayFundingSim.lean	PLAIN	1	- `r9` mode runs the council r9 head (relay ELF 1269e52b @ c75fef0e); its lines start `RED ` or `r9 `.
+tests/FeedRelayFundingSim.lean	PLAIN	1	- `r10claim`: the named round-10 rows (spec §Named-row facts); `both` runs it too.
+tests/FeedRelayFundingSim.lean	PLAIN	1	The council r9 head's hold decision at dt ≥ 1 (FeedRelay.lean @ c75fef0e, ELF 1269e52b), for the RED mode.
+tests/FeedRelayFundingSim.lean	PLAIN	1	source EWMA alpha (bps); 0 = pass-through
+tests/FeedRelayFundingSim.lean	PLAIN	1	EWMA outlier clamp (bps of the previous EWMA); 0 = off
+tests/FeedRelayFundingSim.lean	PLAIN	1	raw source price at slot t = path[t-1]
+tests/FeedRelayFundingSim.lean	PLAIN	1	a stated counter-example row (reversing source; spec §Named-row facts)
+tests/FeedRelayFundingSim.lean	PLAIN	1	a control row: the far tracking hold is switched off in the sim only (not the runtime)
+tests/FeedRelayFundingSim.lean	PLAIN	1	an adaptive source: each slot the raw source falls ⌊fF(mark)/2⌋ for `adaptN` slots, then stays flat; `path` is a buffer of length `slots`
+tests/FeedRelayFundingSim.lean	PLAIN	1	the relay's stored EWMA (cfg.ewmaPrice)
+tests/FeedRelayFundingSim.lean	PLAIN	1	carry direction (true: longs pay)
+tests/FeedRelayFundingSim.lean	PLAIN	1	carry numerator
+tests/FeedRelayFundingSim.lean	PLAIN	1	signed paid (+ when longs pay)
+tests/FeedRelayFundingSim.lean	PLAIN	1	unpaid units (carried or dropped) at landings whose reserve the lag budget cut
+tests/FeedRelayFundingSim.lean	PLAIN	1	max |mark − target| after a slot (atoms)
+tests/FeedRelayFundingSim.lean	PLAIN	1	running max of the target's per-slot move (from slot 2)
+tests/FeedRelayFundingSim.lean	PLAIN	1	slots whose mark age exceeded the launcher's relay limit ms − ms/16
+tests/FeedRelayFundingSim.lean	PLAIN	1	holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold
+tests/FeedRelayFundingSim.lean	PLAIN	1	bounded far tracking holds that fired
+tests/FeedRelayFundingSim.lean	PLAIN	1	theorem oracles: instances of T1R / T1S / T1H / T1H-C (spec §Theorems) on the prefix of the run so far; each prints where its hypotheses stop holding
+tests/FeedRelayFundingSim.lean	PLAIN	1	running max |x_t − x_{t−1}|, x_0 = p0 (the theorems' `v`; gChain from xPrev = p0)
+tests/FeedRelayFundingSim.lean	PLAIN	1	running max |raw_t − raw_{t−1}|, raw_0 = p0 (T1S's `v`)
+tests/FeedRelayFundingSim.lean	PLAIN	1	max over the prefix of rmF = min(fF, H) (the full-clamp hold threshold)
+tests/FeedRelayFundingSim.lean	PLAIN	1	max of lr = min(H, fF/2) (≥ lrH = min(H, fH/2))
+tests/FeedRelayFundingSim.lean	PLAIN	1	max of hd = H = ⌈oldP·5/10⁴⌉
+tests/FeedRelayFundingSim.lean	PLAIN	1	min of hd + fF − fH (a T1H hypothesis term, spec §Theorems T1H)
+tests/FeedRelayFundingSim.lean	PLAIN	1	min of Core alone's dt = 1 half clamp at its own mark (T1H-C: v ≤ h)
+tests/FeedRelayFundingSim.lean	PLAIN	1	the r10 far statement, computed for `r10claim` only
+tests/FeedRelayFundingSim.lean	PLAIN	1	0.01 bp
+tests/FeedRelayFundingSim.lean	PLAIN	1	`smoothSource` (FeedRelay.lean): outlier clamp around the previous EWMA, then Toly's `ewmaBlendU64`.
+tests/FeedRelayFundingSim.lean	PLAIN	1	T1S's `L = ⌈(10⁴ − α)·v/α⌉` (0 at α = 0 or α ≥ 10⁴).
+tests/FeedRelayFundingSim.lean	PLAIN	1	the relay: the slot's EWMA from the stored value
+tests/FeedRelayFundingSim.lean	PLAIN	1	the price plan: `pricePlanU` (round 8) or the r8 head's verbatim
+tests/FeedRelayFundingSim.lean	PLAIN	1	the hold horizon (r9 head: the outer window `holdDtOf`)
+tests/FeedRelayFundingSim.lean	PLAIN	1	`need` as the runtime computes it
+tests/FeedRelayFundingSim.lean	PLAIN	1	plus the bounded far tracking hold (`farTrackU`)
+tests/FeedRelayFundingSim.lean	PLAIN	1	FAR-HOLD's oracle is written in Nat, independent of `nearU` / `farTrackU` / `holdCapP`
+tests/FeedRelayFundingSim.lean	PLAIN	1	per-slot GSlot terms at this slot's pre-crank mark: fF = maxFull, fH = Core's dt = 1 half clamp, hd = H, rmF = min(fF, H), lr = min(H, fF/2)
+tests/FeedRelayFundingSim.lean	PLAIN	1	prevT = x_{t−1} (x_0 = p0)
+tests/FeedRelayFundingSim.lean	PLAIN	1	Core alone's dt = 1 (half) clamp at its PRE-slot mark (`cMax` above)
+tests/FeedRelayFundingSim.lean	PLAIN	1	T1R (`trk_gate_run_bound`, spec §Theorems T1R) on the prefix: B = max(max rmF, max lr + v)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR T1R-off@t={t}({if holdDt < 2 then s!"holdDt {holdDt} < 2" else if 2 * vX > mnFF then s!"2v {2 * vX} > min fF {mnFF}" else s!"v {vX} > min fH {mnFH} and B {bR} >= min H {mnHd}"})
+tests/FeedRelayFundingSim.lean	OUTPUT	2	STR holdDt {holdDt} < 2
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR 2v {2 * vX} > min fF {mnFF}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR v {vX} > min fH {mnFH} and B {bR} >= min H {mnHd}
+tests/FeedRelayFundingSim.lean	PLAIN	1	T1S (`trk_raw_bound`, spec §Theorems T1S) on the prefix: v = the raw source's largest move, L = ⌈(10⁴ − α)·v/α⌉, vₑ = ⌈(L + v)·α/10⁴⌉, C = max(max rmF, max lr + vₑ)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR T1S-off@t={t}({if s.alpha == 0 then "alpha 0: T1S0 is T1R" else if holdDt < 2 then s!"holdDt {holdDt} < 2" else if mdB then "maxDev clamp binds" else if 2 * vE > mnFF then s!"2ve {2 * vE} > min fF {mnFF}" else s!"ve {vE} > min fH {mnFH} and C {cS} >= min H {mnHd}"})
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR alpha 0: T1S0 is T1R
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR maxDev clamp binds
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR 2ve {2 * vE} > min fF {mnFF}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR ve {vE} > min fH {mnFH} and C {cS} >= min H {mnHd}
+tests/FeedRelayFundingSim.lean	PLAIN	1	T1H (`trk_hold_dist_bound`, spec §Theorems T1H) on the prefix: H = max hd; start: mark = x_0
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR T1H-off@t={t}({if vX > mnFH then s!"v {vX} > min fH {mnFH}" else s!"H {mxHd} > min(hd + fF - fH) {mnHC}"})
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR v {vX} > min fH {mnFH}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR H {mxHd} > min(hd + fF - fH) {mnHC}
+tests/FeedRelayFundingSim.lean	PLAIN	1	T1H-C (`relay_vs_core_alone`, spec §Theorems T1H-C): the same target (one EWMA)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR T1H-C-off@t={t}({if !pH then "T1H premise" else if target != cTarget then "targets differ" else s!"v {vX} > min Core-alone half clamp {mnCH}"})
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR v {vX} > min Core-alone half clamp {mnCH}
+tests/FeedRelayFundingSim.lean	PLAIN	1	the r9 statement's H (current mark), for the `rev` rows only
+tests/FeedRelayFundingSim.lean	PLAIN	1	an adaptive row: raw_t = raw_{t−1} − ⌊fF(mark)/2⌋ for `adaptN` slots (floor 1), flat after
+tests/FeedRelayFundingSim.lean	PLAIN	1	geometric drift of `ppb` parts per billion per slot, floor 1
+tests/FeedRelayFundingSim.lean	PLAIN	1	±`bp` basis points per slot, xorshift sign, fixed seed
+tests/FeedRelayFundingSim.lean	PLAIN	1	a crash: flat, then `bp` basis points down in one slot every `every` slots
+tests/FeedRelayFundingSim.lean	PLAIN	1	one step of `bp` basis points (signed) at slot `at`, flat otherwise
+tests/FeedRelayFundingSim.lean	PLAIN	1	mean-reverting jumps: each slot, with probability (100 − zeroPct)%, a move of up to ±maxJ tenths of a bp (LCG, fixed seed)
+tests/FeedRelayFundingSim.lean	PLAIN	1	a zigzag of `d` atoms per slot for `half` slots, then `−d`, repeating (floor 1)
+tests/FeedRelayFundingSim.lean	PLAIN	1	`d` atoms per slot (floor 1)
+tests/FeedRelayFundingSim.lean	PLAIN	1	a trend of `ppb` per slot for `n` slots, then one jump back by `back` per mille of the distance travelled, flat after
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {x / 10}.{x % 10}%
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {x / 100}.{x % 100 / 10}bp
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {nm} not active{off}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR COUNTER-EXAMPLE ROW (spec §Named-row facts; asserted > 0 in new mode only): relay lag - (Core-alone lag + H) up to {st.vcExcess} atoms at t={st.vcAt} ({st.vcBp / 100}.{st.vcBp % 100 / 10}bp){if s.farOff then " [CTRL farOff]" else ""}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR | INFO lag vs target: relay<= {st.lagMax} atoms ({bpS st.lagBpMax}) avg {bpS (st.rLagSum / T)}, Core alone<= {st.cLagMax} atoms avg {bpS (st.cLagSum / T)}, relay further than Core alone on {st.gtCore}/{T} slots{if st.gtCore > 0 then s!" (first t={st.gtCoreAt})" else ""}; RAW relay<= {bpS st.srcBpMax} avg {bpS (st.srcBpSum / T)}, Core alone<= {bpS st.cSrcBpMax} avg {bpS (st.cSrcBpSum / T)}, cadence-2<= {bpS st.k2SrcBpMax} avg {bpS (st.k2SrcBpSum / T)}; paid core-alone {pct cpm} cadence-2 {pct (if formula == 0 then 1000 else st.k2Paid * 1000 / formula)}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if ok then "ok " else "FAIL"} {s.name} [{if r7 then "r9" else "new"}] G={G s.p0 s.capField} holdDt={holdDt} landed={st.landed} held={st.held} paid={st.paid}/{formula} ({pct pm}){if signed then s!" signed net {st.paidS}/{st.accrS / DEN}" else ""} gap={gap} drop={st.dropped} loss[trk={st.lossTrk} cut={st.lossBeyond}/{st.beyondLand}L hb={st.lossHb} fit={st.lossFit} big={st.lossBig} cap0={st.lossCap0} other={st.lossOther}] maxLoss/landing={st.maxGrow} noop={st.noopLand} zeroPay={st.zeroPayLand} cap0wait={st.noopWaitCap0} halvedTrk={st.halvedTrkLand} badHold={st.badHold} farHold={st.farHold} farTrk={st.farTrk} hzOver={st.hzOver} maxGap={st.maxGap} |{orc "T1R" st.t1rN st.t1rM st.t1rOff}{orc "T1S" st.t1sN st.t1sM st.t1sOff}{orc "T1H" st.t1hN st.t1hM st.t1hOff}{orc "T1H-C" st.t1hcN st.t1hcM st.t1hcOff}{ctrTxt}{if r10c then s!" r10: vsCore={st.vcExcess} r10far={st.farOld}@{st.farOldAt}" else ""}{info}{fl cons "CONSERVATION"}{fl exact "EXACT-BOUND"}{if r7 || r10c then "" else fl perLanding "LOSS>1" ++ fl kinds "LOSS-OTHER" ++ fl noop "NOOP" ++ fl zp "ZEROPAY" ++ fl nw "CAP0WAIT" ++ fl ht "HALVEDTRK" ++ fl holds "BAD-HOLD" ++ fl age "AGE" ++ fl tR "T1R" ++ fl tS "T1S" ++ fl tH "T1H" ++ fl tHC "T1H-C" ++ fl ctr "NO-COUNTER" ++ fl bigOk "BIG" ++ fl far "FAR-HOLD" ++ fl hz "HZN"}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR signed net {st.paidS}/{st.accrS / DEN}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR r10: vsCore={st.vcExcess} r10far={st.farOld}@{st.farOldAt}
+tests/FeedRelayFundingSim.lean	PLAIN	1	(scenario, RED expectation on r8: "" = none, else the failure the r8 head a46d0c9f must show)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR TOLY {pn} mm5 cap5bps ms300 rate=cap -9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR TOLY {pn} mm5 cap5bps ms300 rate=cap -36%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR TOLY {pn} mm5 cap5bps ms300 rate=cap +9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR TOLY {pn} mm5 cap5bps ms300 rate=cap walk1bp
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR LAUNCH $100 mm{mm} ms{ms} cap{cap} rate=cap -9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR LAUNCH $100 mm{mm} ms{ms} cap{cap} rate=cap -36%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR LAUNCH $1 mm{mm} ms{ms} cap{cap} rate=cap walk1bp
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR LAUNCH $1.37 mm{mm} ms{ms} cap{cap} rate=cap flat
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR LAUNCH $1.37 mm{mm} ms{ms} cap{cap} rate=cap drift -1bp/h
+tests/FeedRelayFundingSim.lean	PLAIN	1	EWMA rows: launcher alphas (5000, 10000) and LTV alphas (100, 1000); one -3% step and trends
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR EW1 $100 mm5 cap5bps ms300 rate=cap alpha 100 step -3%
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR EW2 $100 mm5 cap5bps ms1500 rate=cap alpha 100 step +3%
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR EW3 $100 mm5 cap5bps ms300 rate=cap alpha 100 -2%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR EW4 $100 mm5 cap5bps ms300 rate=cap alpha 1000 -9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR EW5 $100 mm5 cap5bps ms300 rate=cap alpha 5000 maxDev 10 -9%/h (launcher min)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR EW6 $1.37 mm100 cap1% ms1500 rate=cap alpha 5000 -9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR EW7 $100 mm5 cap5bps ms300 rate=cap alpha 10000 -9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR EW8 $3000 mm20 cap1% ms600 rate=cap alpha 7000 walk1bp
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR EW9 $100 mm5 cap5bps ms300 rate=cap alpha 100 step -3% then -2%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR V1 $100 mm5 cap5bps ms300 rate=0 -2.3bp/slot (odd maxMove)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR V2 $100 mm3 cap1% ms1500 rate=cap -1.4bp/slot
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR V3 $100 mm5 cap5bps ms300 rate=cap -2.3bp/slot
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR V4 $100 mm4 cap5bps ms300 rate=0 -1.9bp/slot (even maxMove)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR H1 $100 mm5 cap1% ms300 rate=cap -9%/h (r5 headline)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR H2 $100 mm5 cap1% ms300 rate=0.95cap -9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR H5 $100 mm5 cap1% ms300 rate=cap walk1bp
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR R1 $1.37 mm4 cap25bps ms1000 rate=cap -9%/h (r7 Risk)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR R2 $1.37 mm19 cap5bps ms1500 rate=cap -9%/h (r7 Risk)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR F1 $0.13 mm5 cap1% ms300 rate=cap flat (r6 #4)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR F2 $0.13 mm5 cap1% ms300 rate=0.999cap flat
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR F3 $1 mm5 cap1% ms40 rate=0.999cap flat (r6 #4)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR F4 $100 mm5 cap1% ms300 rate=cap/2 flat
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR M1 $100 mm5 cap1% ms300 moving premium (0..cap) walk1bp
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR M2 $5 mm5 cap1% ms1500 moving premium -9%/h
+tests/FeedRelayFundingSim.lean	PLAIN	1	premium sign flips
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR S1 $100 mm5 cap1% ms300 premium square ±cap walk1bp
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR S2 $1.37 mm4 cap25bps ms1000 premium triangle -cap..+cap -9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR S3 $100 mm5 cap5bps ms300 premium square ±cap alpha 5000 -9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR J1 $100 mm5 cap1% ms300 rate=cap crash -30bp every 500 slots
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR Z1 $1 mm5 cap5bps ms300 rate=cap walk1bp (G=144: tracking-priority zero)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR Z2 $0.13 mm5 cap1% ms300 rate=cap/2 walk1bp
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR U3 $100 mm2 cap5bps ms300 rate=cap walk1bp (r7 Upstream)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR B1 $0.05 mm5 cap1% ms300 flat (band edge)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR B2 $0.01 mm5 cap1% ms300 flat (G=720 > maxStal: unfundable)
+tests/FeedRelayFundingSim.lean	PLAIN	1	#5: LTV alphas 10 and 50.
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR RK-G4L $100 mm2 cap1% ms1500 rate=cap -1.0bp/slot 4500 slots (r8 Risk, -36%/30 min)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR RK-G4L $100 mm4 cap1% ms300 rate=cap -2.0bp/slot 4500 slots
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR RK-G4L $100 mm2 cap5bps ms300 rate=cap -1.0bp/slot 4500 slots
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR G4a $100 mm2 cap1% ms1500 rate=cap -0.9bp/slot 4500 slots (inside the limit)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR G4b $100 mm5 cap1% ms300 rate=cap -2.4bp/slot 4500 slots (odd maxMove)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR X100a $100 mm100 cap5bps ms300 rate=cap -9%/h (r8 Risk)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR X100b $1.37 mm100 cap1% ms1500 rate=cap alpha 5000 -9%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR X100c $100 mm100 cap1% ms1500 rate=cap -36%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR X100d $100 mm100 cap1% ms1500 rate=cap walk1bp alpha 5000 maxDev 200
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR A10 $100 mm5 cap5bps ms300 rate=cap alpha 10 -2%/h
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR A50 $100 mm5 cap5bps ms300 rate=cap alpha 50 walk1bp
+tests/FeedRelayFundingSim.lean	PLAIN	1	x bp per slot in ppb
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FT10 $100 mm100 cap1% ms1500 rate=cap -10bp/slot 1500 slots (r9 Attacker)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FT20 $100 mm100 cap1% ms1500 rate=cap -20bp/slot 1000 slots
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FT45 $100 mm100 cap1% ms1500 rate=cap -45bp/slot 600 slots
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FT49 $100 mm100 cap1% ms1500 rate=cap -49bp/slot 600 slots
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FT9 $100 mm20 cap1% ms300 rate=cap -9bp/slot 1500 slots (r9 Risk)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FR45 $100 mm100 cap1% ms1500 rate=cap +45bp/slot 600 slots (rising)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FR10 $100 mm100 cap1% ms1500 rate=cap +10bp/slot 1500 slots (rising)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR RS2 $100 mm2 cap1% ms1500 rate=cap +1.0bp/slot 4500 slots (r9 Risk rising speed limit)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR RS4 $100 mm4 cap1% ms300 rate=cap +2.0bp/slot 4500 slots (rising)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR HZ1 $0.13 mm5 cap1% ms300 rate=cap flat (hand-off: hold horizon)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR HZ2 $0.36 mm5 cap5bps ms600 rate=cap flat (G=400)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR HZ3 $0.1152 mm5 cap5bps ms1500 rate=cap flat (G=1250)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR HZ4 $100 mm5 cap5bps ms600 rate=cap flat
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR G8-T{n} $100 mm2 cap1% ms1500 rate=cap -1.0bp/slot (Core's speed limit)
+tests/FeedRelayFundingSim.lean	PLAIN	1	named rows (spec §Named-row facts): ATK, CTRL, ZZ, TINY, LIN, REV-L, FAR-EDGE, G8X
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR ATK mm{mm} p{p} cap{cap} seed{sd} jumps<=25bp
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR CTRL farOff ATK mm{mm} p100000000 cap{cap} seed1
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR ZZ p{p} mm11 v{d} half{h}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR TINY ZIG p{p} mm{mm} v{d} half37
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR LIN p100000000 mm10 v-50000 cap1% (monotone, funding: counter-example)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR LIN p60000000000 mm10 v-30000000 cap1% (monotone, funding: counter-example)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FAR-EDGE LIN p137000 mm2 v14 cap1% (r10 Risk 14 atoms: the r10 far bound breaks)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FAR-EDGE LIN p137000 mm2 v-14 cap1% (falling)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR REV-L{n} back{back} $100 mm5 rate0 -2.3bp/slot for {n} slots then +{back / 10}% of the fall
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR G8X {pn} mm{mm} cap{cap} {if sg < 0 then "fall" else "rise"} {mm / 2}bp/slot T={if mm ≥ 20 then n0 / 10 else n0}
+tests/FeedRelayFundingSim.lean	PLAIN	1	SELF-ATTACK r10 rows (prefix "SA")
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR SA-F1 lin p{p} mm{mm} cap{cap}{if rc then " rate=cap" else " rate0"} {if sg < 0 then "fall" else "rise"} fF/2
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR SA-F2 walk p{p} mm{mm} cap100 rate=cap seed{sd} |v|<=fF/2
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR SA-F3 zig p{p} mm{mm} cap100 rate=cap half{h} v=fF/2
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR SA-F4 walk70 p{p} mm{mm} cap100 rate=cap ms300 seed{sd} |v|<=fF/2 30% still
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR SA-MS ms{ms} $100 mm{mm} cap{cap}{if rc then " rate=cap" else " rate0"} fall {mm * 10 / 2 - 1}/10 bp/slot
+tests/FeedRelayFundingSim.lean	PLAIN	1	the FALL rows (spec §Named-row facts)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FALL atk p{p} mm{mm} cap100 rate=cap fall fF(mark)/2 T=3000
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FALL len p100000000 mm{mm} cap100 rate=cap fall fF(mark)/2 n={n} then 200 flat
+tests/FeedRelayFundingSim.lean	PLAIN	1	the r10claim rows (named; spec §Named-row facts): ATK, CTRL, ZZ, TINY, LIN, REV-L, FAR-EDGE
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FAR-EDGE LIN p137000 mm2 v14
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if r.ok then "FAIL" else "ok "} R10CLAIM {r.line.drop 5}{if r.ok then " [R10 STATEMENT NOT BROKEN]" else " [r10 statement breaks, as named]"}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR [R10 STATEMENT NOT BROKEN]
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR [r10 statement breaks, as named]
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if miss == 0 then "ok " else "FAIL"} FUNDING SIM (r10 statements on the round-10 rows): {n - miss} of {n} rows break them{if miss == 0 then "" else s!", {miss} do not"}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR , {miss} do not
+tests/FeedRelayFundingSim.lean	PLAIN	1	`r10claim`: only the r10claim rows (fix round 11: `both` runs them too, so CI does)
+tests/FeedRelayFundingSim.lean	PLAIN	1	the per-slot comparison on every FALL row (INFO only, spec §Named-row facts)
+tests/FeedRelayFundingSim.lean	PLAIN	1	per-oracle coverage over the `new` rows: rows where it was active, active slots, total slots
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {s.name}: relay {st.paid}/{st.accr / FundingSim.DEN} Core alone {st.cPaid} dropped {st.dropped} carryW {st.c / FundingSim.DEN}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {s.name}: relay lag<= {st.lagMax} atoms ({st.lagBpMax / 100}.{st.lagBpMax % 100 / 10}bp) avg {st.rLagSum / T / 100}.{st.rLagSum / T % 100 / 10}bp; Core alone lag<= {st.cLagMax} atoms avg {st.cLagSum / T / 100}.{st.cLagSum / T % 100 / 10}bp; relay further than Core alone on {st.gtCore}/{T} slots{if st.gtCore > 0 then s!" (first t={st.gtCoreAt})" else ""}
+tests/FeedRelayFundingSim.lean	PLAIN	1	RED expectation: the r9 head (1269e52b) shows the named failure
+tests/FeedRelayFundingSim.lean	PLAIN	1	an r9 line never reads `ok`: `RED ` when the expected failure shows, `r9 ` otherwise (a report), `FAIL` if the conservation or exact-bound assertions fail
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {ln}{if red == "" then "" else if shows then s!" [RED as expected: {red}]" else s!" [RED MISSING: {red}]"}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR [RED as expected: {red}]
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR [RED MISSING: {red}]
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR T={n}: relay {p}/{f} ({p * 1000 / max f 1 / 10}.{p * 1000 / max f 1 % 10}%) lag<= {lb / 100}.{lb % 100 / 10}bp, Core alone {c} (RAW<= {cb / 100}.{cb % 100 / 10}bp), cadence-2 {k}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if lump && ge then "ok " else "FAIL"} G8 SWEEP (named rows; lump then 0 at Core's speed limit): {String.intercalate "; " rows}{if lump then "" else " NOT-A-LUMP"}{if ge then "" else " BELOW-CORE"}
+tests/FeedRelayFundingSim.lean	FC-3	1	STR {if ge then "ok " else "FAIL"} G8X SWEEP ({g8x.size} named rows: $100 / $1.37 x mm 2/4/20/100 x cap 1% / 5 bp x fall / rise at Core's dt = 1 half clamp x 4 run lengths): relay paid >= Core alone paid on every row{if ge then "" else " BELOW-CORE"}; rows ok {(g8x.filter (·.2.2.2)).size}/{g8x.size}
+tests/FeedRelayFundingSim.lean	PLAIN	1	the FALL rows: INFO: relay vs Core-alone lag per row (spec §Named-row facts); the count and first slot of the per-slot excess are printed
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if fallMax then "ok " else "FAIL"} FALL ({fall.size} named rows, ODD maxMove 5 / 7 / 9 only, source falls fF(mark)/2 a slot): the largest-lag fact of spec §Named-row facts on every row{if fallMax then "" else " NOT-ON-EVERY-ROW"}; INFO (not asserted): the per-slot form: {if fallPw then "holds on every row" else "false on some slots (see the rows)"}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR holds on every row
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR false on some slots (see the rows)
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR ORACLE COVERAGE ({nRows} rows, {nSlots} slots; an oracle is checked only on slots where its theorem's hypotheses have held on every slot so far):
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {nm}: active on {rr}/{nRows} rows, {sl}/{nSlots} slots
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if bad == 0 then "FUNDING SIM (new): all assertions hold" else s!"FUNDING SIM (new): {bad} scenario(s) failed"}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FUNDING SIM (new): all assertions hold
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FUNDING SIM (new): {bad} scenario(s) failed
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR FUNDING SIM (r9 RED): {if redMiss == 0 then "every RED expectation met" else s!"{redMiss} RED expectation(s) missing"}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR every RED expectation met
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {redMiss} RED expectation(s) missing
+tests/FeedRelaySA11.lean	PLAIN	1	Example for T1H (`trk_hold_dist_bound`, spec §Theorems T1H): a slot that meets every hypothesis except `hfar`. Run: lake env lean tests/FeedRelaySA11.lean
+tests/FeedRelaySA11.lean	PLAIN	1	slot `sl0`: `farTrackU`'s own guards hold (2·fH < fF, fH < hd); H = 10, v = 2, hd = 5, fH = 2, fF = 5, lr = lrH = 0
+tests/FeedRelaySA11.lean	PLAIN	1	start: mark 1000, previous target 1010 (distance 10 = H), k = 0 (halved slot)
+client/feedrelay.ts	PLAIN	1	Client for Companions.FeedRelay (percolator_feed_relay.so): instruction builders + account parsers.
+client/feedrelay.ts	PLAIN	1	Account orders and data layouts mirror Companions/FeedRelay.lean (CfgOff, InitIx).
+client/feedrelay.ts	PLAIN	1	cfg version written by InitRelay (2 = identity-pinned source, fix round 3; 3 = Pyth-only, fix round 5); Push / SetHalt / Crank refuse any other
+client/feedrelay.ts	PLAIN	1	version. Consumers (LTV, launcher) require 3.
+client/feedrelay.ts	PLAIN	1	`InitRelay` (mode 1) refuses a market whose Core `maxMoveBps` is below this (fix round 5; the launcher's `CANON_MIN_MOVE_BPS`).
+client/feedrelay.ts	PLAIN	1	Client default for `minFundDt` (slots between price-unchanged cranks). The accepted range is `minFundDtOk` (Lean `minFundDtOk_eq_launcher`).
+client/feedrelay.ts	PLAIN	1	Largest `minFundDt` that `minFundDtOk` accepts for this `maxStaleness`.
+client/feedrelay.ts	PLAIN	1	Mirror of the Lean `minFundDtOk` (the range InitRelay mode 1 accepts).
+client/feedrelay.ts	PLAIN	1	Hold rule and price plan: see `pricePlan` below. Theorems `trk_gate_run_bound` (spec §Theorems T1R) and `gate_halved_tracking_held` (spec §Theorems G10).
+client/feedrelay.ts	PLAIN	1	The outer hold window (Lean `holdDtOf` / `holdDtNat`): `maxStaleness - max(1, maxStaleness / 8)`. The launcher's relay class reads
+client/feedrelay.ts	PLAIN	1	this (`holdHorizonU`); the relay's own hold horizon is `holdSlots`.
+client/feedrelay.ts	PLAIN	1	Bad-source tolerance (Lean `HOLD_TOL_SLOTS`): 300 slots.
+client/feedrelay.ts	PLAIN	1	Crank hold horizon (Lean `holdHznOf`, L9 `holdHznOf_eq`; G2h `relay_heartbeat_window_hzn`). Its tolerance theorem is `hold_tolerance` (spec §Theorems G16).
+client/feedrelay.ts	PLAIN	1	Mirror of Lean `pCapNat` (the time term `maxFundDelta`, whole units over `dt` slots). Core's per-update cap: spec §Price-move budget interaction.
+client/feedrelay.ts	PLAIN	1	`G` is `ceil(FUND_CARRY_DEN / (oldP * maxFundE6))`, and 0 when `oldP * maxFundE6` is 0. Theorems: `pCap_zero_below_G`, `pCap_unfundable` (see `fundingRegime`).
+client/feedrelay.ts	PLAIN	1	Mirror of Lean `HOLD_UNITS_NAT` (gate exemption, `gateExempt`). The hold rule is `crankHoldsU` (L6), with `holdAllowed`, `farTrack` and `gateRefusesU` (L1).
+client/feedrelay.ts	PLAIN	1	The hold distance in bp of the mark (Lean `HOLD_DIST_BPS`); `holdDistAtoms(oldP)` is the distance the hold-distance rule uses
+client/feedrelay.ts	PLAIN	1	(`farTrack`; Lean G15 `crankHolds_near`, spec §Theorems G15).
+client/feedrelay.ts	PLAIN	1	The hold distance in atoms at mark `oldP`: ceil(oldP * 5 / 1e4) (Lean `mulDiv64Ceil oldP HOLD_DIST_BPS BPS_DEN`).
+client/feedrelay.ts	PLAIN	1	Lean `nearU`: the target is less than the hold distance from the mark.
+client/feedrelay.ts	PLAIN	1	Mirror of Lean `farTrackU` (L10 `farTrackU_eq`). The cost of a held slot: `far_hold_cost` (spec §Theorems far_hold_cost). Named rows: spec §Named-row facts.
+client/feedrelay.ts	PLAIN	1	Mirror of Lean `reserveOfU`.
+client/feedrelay.ts	PLAIN	1	Mirror of Lean `pricePlanU` (non-empty market): one crank's price plan (reserve, room, lag budget, hold threshold, step).
+client/feedrelay.ts	PLAIN	1	Gate rules: G7 `gate_tracking_lands`; G15 `crankHolds_near` (spec §Theorems G15).
+client/feedrelay.ts	PLAIN	1	Run-model theorems: `trk_hold_dist_bound` (spec §Theorems T1H); `relay_vs_core_alone` (spec §Theorems T1H-C); `trk_gate_run_bound` (spec §Theorems T1R).
+client/feedrelay.ts	POINTER	1	Named rows: spec §Named-row facts.
+client/feedrelay.ts	PLAIN	1	fix round 9b: `near` includes the bounded far tracking hold (`farTrack`) when the caller passes Core's full clamp `maxFull`
+client/feedrelay.ts	PLAIN	1	Funding regimes: the branches of this function, by `G = fundingGapSlots`, `holdSlots` and `maxStaleness`.
+client/feedrelay.ts	PLAIN	1	Allow-listed facts: spec §Funding-claim allow-list.
+client/feedrelay.ts	FC-1	1	[FC-1] `pCap_zero_below_G`: if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`.
+client/feedrelay.ts	FC-2	1	[FC-2] `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0`.
+client/feedrelay.ts	PLAIN	1	The label "pays" is the branch `G = 1`; it is a label of the branch, not a statement of what a market is paid.
+client/feedrelay.ts	PLAIN	1	Unpaid units of a landing on the full reserve: `held_landing_grow` (spec §Theorems R2).
+client/feedrelay.ts	PLAIN	1	Funding of named rows: spec §Named-row facts. A launcher / UI should show the regime, and for "held" `fundingTrendLimitBps`.
+client/feedrelay.ts	PLAIN	1	`maxMoveBps / G` in bps per slot, with `G` from `fundingGapSlots`; 0 when `G` is 0.
+client/feedrelay.ts	PLAIN	1	The price-priority flag for the "held" band of `fundingRegime` (fix round 6).
+client/feedrelay.ts	PLAIN	1	`floor(slots / holdSlots)`, 0 when `holdSlots` is 0. Related theorem: `holdover_count_le` (R-COUNT).
+client/feedrelay.ts	PLAIN	1	Funding carry denominator: `POS_SCALE * SLOTS_PER_8H` (Core units); `fundCarry / FUND_CARRY_DEN` is the whole-unit part, `fundCarry % FUND_CARRY_DEN` the fraction.
+client/feedrelay.ts	PLAIN	1	Chainlink / Switchboard: refused by RegisterSource and InitRelay (notPinnable 981) since fix round 4, like launcher v8. Kept only so tests can name them.
+client/feedrelay.ts	PLAIN	1	The source type the relay (and launcher v8) accepts.
+client/feedrelay.ts	PLAIN	1	Relay root (fix round 3): canonical PDA ["frrt"] of the relay program, 10,048 B, up to 56 source entries of 176 B.
+client/feedrelay.ts	PLAIN	1	Pyth push-oracle price-feed PDA [shard u16 LE, feed_id] (Toly percolator-cli src/lean/pyth.ts:62-66; same as client/launcher.ts).
+client/feedrelay.ts	PLAIN	1	fix round 3 (source identity)
+client/feedrelay.ts	PLAIN	1	fix round 4 (Chainlink / Switchboard cannot be pinned: Pyth push feeds only, like launcher v8)
+client/feedrelay.ts	PLAIN	1	Toly's OracleAdapter error codes the relay surfaces through `parseOracleFeed` (OracleAdapter.lean:65-70).
+client/feedrelay.ts	PLAIN	1	PDA `["frly", cfg]` of the relay program (mode 1: the market's oracleAuth).
+client/feedrelay.ts	PLAIN	1	v2: index of the source's entry in the relay root (RegisterSource order).
+client/feedrelay.ts	PLAIN	1	Op 0. mode 0: `feedOrMarket` is the fresh 32 B FEED (signs); mode 1: the Core market whose oracleAuth is the relay PDA.
+client/feedrelay.ts	PLAIN	1	v2: account 5 is the relay root (derived from the program id unless given); `params.rootIdx` is the source's root entry.
+client/feedrelay.ts	PLAIN	1	feedId must be 32 bytes
+client/feedrelay.ts	PLAIN	1	Op 1 (mode 0, permissionless). v2: account 3 is the relay root.
+client/feedrelay.ts	PLAIN	1	Op 2 (guardian only).
+client/feedrelay.ts	PLAIN	1	Op 3 (mode 1, permissionless): price + premium funding CPI into Core UpdateOracle. v2: account 5 is the relay root.
+client/feedrelay.ts	PLAIN	1	A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold: success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market
+client/feedrelay.ts	PLAIN	1	status, see `holdNotActive`). A crank the gate refuses is a hold: no Core call, only the EWMA is written (once per slot, `ewmaTag`); `crankCount` and
+client/feedrelay.ts	PLAIN	1	Core's `lastOracleSlot` are left as they are (see `crankLanded`). A crank in a slot where Core already took an update (dt = 0) is a hold.
+client/feedrelay.ts	PLAIN	1	Failures: halted 961, stale source (Toly feedStale 300), wide confidence 965, sourceRetired 977 / sourceDrift 978, and any refusal by Core's UpdateOracle.
+client/feedrelay.ts	PLAIN	1	Op 4 (InitRoot, fix round 3): creates THE relay root PDA ["frrt"]; `authority` must be the relay program's upgrade authority and sign.
+client/feedrelay.ts	PLAIN	1	A zero owner disables that source type; a zero `pythPushProg` disables Pyth.
+client/feedrelay.ts	PLAIN	1	Op 5 (RegisterSource): the registrar adds one exact source account. Pyth: `shard` + `bump` of its push-oracle PDA.
+client/feedrelay.ts	PLAIN	1	Op 6 (RetireSource): the registrar retires root entry `idx` for good.
+client/feedrelay.ts	PLAIN	1	Relay root (RootOff / EntOff in FeedRelay.lean).
+client/feedrelay.ts	PLAIN	1	not a relay root
+client/feedrelay.ts	PLAIN	1	Crank event ids in the program log (`log64`): a crank that calls Core logs `EVT_CRANK` (123), a held one `EVT_HOLD` (127, fix round 7).
+client/feedrelay.ts	PLAIN	1	Fix round 9: an `EVT_HOLD` log with target 0 is the not-ACTIVE hold (a live hold has target > 0 since the source price must be positive).
+client/feedrelay.ts	PLAIN	1	Whether a crank executed: the cfg's `crankCount` grew (a hold leaves it unchanged).
+client/feedrelay.ts	PLAIN	1	Toly's `ewmaBlendU64` (OracleAdapter.lean:386-399 @ d8dee78): move `prev` toward `spot` by `ceil(|spot - prev| * alpha / 1e4)`, never past it.
+client/feedrelay.ts	PLAIN	1	The relay's `smoothSource` (FeedRelay.lean): outlier clamp by `maxDevBps` around the previous EWMA (ceil), then `ewmaBlend`; alpha 0 = the raw source.
+client/feedrelay.ts	PLAIN	1	Mirror of the EWMA lag term of Lean `ewma_step`, `trk_raw_bound` (spec §Theorems E1, T1S).
+client/feedrelay.ts	PLAIN	1	not a RelayCfg
+client/feedrelay.ts	PLAIN	1	mode 1: the carry numerator over `FUND_CARRY_DEN` (fix round 2) and its direction (`carrySign`).
+client/feedrelay.ts	PLAIN	1	v2: the source's relay-root entry
+client/feedrelay.ts	PLAIN	1	fix round 7: low 32 bits of (slot + 1) of the slot whose crank last blended the EWMA (0 = none)
+client/feedrelay.ts	PLAIN	1	Toly's Custom FEED (OracleAdapter.lean FeedOff): magic "FEED"@0, price@8, conf@16, publishSlot@24.
+client/feedrelay.ts	PLAIN	1	not a FEED
+docs/feed-relay-spec.md	PLAIN	1	### Funding-claim allow-list (PROC-040 v2, 19 Dec 2026; checked by `ci/check-funding-claims.py`)
+docs/feed-relay-spec.md	PLAIN	1	Rule: each comment line, each TS string literal and each Lean string literal of 3+ words in the scoped FeedRelay sources (the checker header lists them), and each line of this section (its heading and sub-headings included), is registered by its exact text and occurrence count in `ci/feedrelay-prose.tsv` with a class: POINTER, PLAIN, OUTPUT (Lean strings) or FC-n. The lock lists the lines of a file in the order of their first occurrence: a registered line moved to another place fails until the lock is regenerated.
+docs/feed-relay-spec.md	PLAIN	1	A comment line of class FC-n is `[FC-n]` and the sentence of row FC-n of the table, word for word; a Lean string of class FC-n holds the row id and the quoted assertion, and no other text that the screen reads as a claim. Each row names exactly one theorem (`thm:<name>`) or sim row (`row:<id>`).
+docs/feed-relay-spec.md	PLAIN	1	For a theorem the premises cell quotes, verbatim, every premise binder of the Lean signature (any binder that does not bind data: hypotheses, capitalised Prop binders, instance binders) and no other, plus `spec §Theorems <id>` when the theorem has one or the phrase `no §Theorems id, stated by its own Lean signature`; the conclusion cell is the Lean text after the binder colon, and the sentence is exactly `<name>`: if `P1` and `P2`, then `C`. For a row the premises cell is exactly `the <N> named rows of "<label>" only`, with `<label>` a bold item label of this spec; the conclusion cell is the assertion text found on one sim / e2e line with the row id, and the sentence is exactly `<id>: <assertion>`.
+docs/feed-relay-spec.md	PLAIN	1	A row is true as stated or it is deleted. `e2e/feedrelay-*.ts` are not in this scope (hash-bound to committed evidence).
+docs/feed-relay-spec.md	PLAIN	1	| id | sentence (exact) | theorem / row | premises | conclusion |
+docs/feed-relay-spec.md	PLAIN	1	|---|---|---|---|---|
+docs/feed-relay-spec.md	FC-1	1	| FC-1 | `pCap_zero_below_G`: if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G | `(h : dt * (oldP * mf) < FUND_DEN_NAT)`; no §Theorems id, stated by its own Lean signature | `pCapNat oldP mf dt = 0` |
+docs/feed-relay-spec.md	FC-2	1	| FC-2 | `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0`. | thm:pCap_unfundable | `(h : maxStal * (oldP * mf) < FUND_DEN_NAT)`; no §Theorems id, stated by its own Lean signature | `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0` |
+docs/feed-relay-spec.md	FC-3	1	| FC-3 | G8X: relay paid >= Core alone paid on every row | row:G8X | the 128 named rows of "Funding at Core's speed limit (G8X, sim)" only | `relay paid >= Core alone paid on every row` |

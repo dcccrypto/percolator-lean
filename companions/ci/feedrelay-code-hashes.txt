@@ -1,0 +1,6 @@
+# sha256 of `check-funding-claims.py strip FILE` (comments removed, blank lines dropped) of each scoped file at the base pin 8e5c4965 (int/lean-1217 audit pin; equal to the hashes of this branch's files). CI: `check-funding-claims.py strip-check`. Regenerate ONLY when code is changed on purpose: `check-funding-claims.py strip-hashes`.
+9b8ba9afaec52932ca666d6f2ce5daa611f3bfd6b28c50ee019ae1ac7c5cf1ef  Companions/FeedRelay.lean
+c86eb1081d3365963dc3fa6455a930c9249fc2a3035a08779386ba6e57bdbad9  Companions/FeedRelayVerify.lean
+206e5a2a05f51c2c2d0a7a85980f1dd2aea3847bb0817d19def00629ed48f54a  tests/FeedRelayFundingSim.lean
+2ac3477da449f03f666ac0aa5ca84776d803c0ce72ddc6ae677d21b68178a5ed  tests/FeedRelaySA11.lean
+6e2bc869d30b7b707f7aa9ced08d8517c3b3dbda7af83b2444cb2054aae084c5  client/feedrelay.ts
