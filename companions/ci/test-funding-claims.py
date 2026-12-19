@@ -424,6 +424,66 @@ must_fail("R16-7 FC-3 Lean string with extra claim text", run(texts={SIM: orig[S
 must_fail("R16-7 free prose in the premises cell of a theorem row", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`;", "`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; Core-inherent (no relay choice);", 1))), "prose outside")
 must_fail("R16-7 free prose in the premises cell of a row", run(tmp_edit=spec_edit(lambda s: s.replace("(G8X, sim)\" only |", "(G8X, sim)\" only; Core alone pays 0 on all of them, so this cannot fail there |", 1))), "premises cell of a row")
 must_fail("R16-7 row premises cell names no item of the spec", run(tmp_edit=spec_edit(lambda s: s.replace("the 128 named rows of \"Funding at Core's speed limit (G8X, sim)\" only", "the 128 named rows of \"All markets\" only", 1))), "no bold item label")
+# ---- council lean-feedrelay-r16 #2: a heading is a CommonMark ATX heading (`#` + space / tab / end of line; U+00A0 is not one)
+atxf = getattr(chk, "atx", None)
+def unit(name, ok, what=""):
+    global n; n += 1
+    if not ok: bad.append(f"{name}: {what}")
+unit("R16b-2 atx exists", atxf is not None, "atx() does not exist")
+if atxf:
+    unit("R16b-2 atx: `# x` is a heading", atxf("# x") == (1, "x"))
+    unit("R16b-2 atx: `#` + tab is a heading", atxf("##\tx") == (2, "x"))
+    unit("R16b-2 atx: `#` + U+00A0 is NOT a heading", atxf("#\u00a0x") is None)
+    unit("R16b-2 atx: `#` + U+2003 is NOT a heading", atxf("#\u2003x") is None)
+    unit("R16b-2 atx: 7 `#` is NOT a heading", atxf("####### x") is None)
+    unit("R16b-2 atx: an indented code line is NOT a heading", atxf("    # x") is None)
+    unit("R16b-2 atx: `#x` is NOT a heading", atxf("#x") is None)
+FC3L = spec_fc3
+NBF = "#\u00a0FC-3b | G8X: the relay never leaves funding unpaid on any market | row:G8X | all markets | `relay paid >= Core alone paid on every row` |"
+NBR = "| FC-4 | The relay always pays at least what Core alone pays, on every market. | thm:pCap_unfundable | none | `true` |"
+must_fail("R16b-2 NBSP pseudo-heading then an FC row (P1): the rows stay in the section and are not registered", run(tmp_edit=spec_edit(lambda s_: s_.replace(FC3L + "\n", FC3L + "\n" + NBF + "\n" + NBR + "\n", 1))), "not registered")
+must_fail("R16b-2 NBSP pseudo-heading alone is a section line, not a heading", run(tmp_edit=spec_edit(lambda s_: s_.replace(FC3L + "\n", FC3L + "\n" + NBF + "\n", 1))), "not registered")
+# ---- #3: a `structure ... : Prop` is a premise, not data; an ambiguous short name fails
+must_fail("R16b-3 FC-4 drip_le without (hd : DripOk num den) (P2)", run(tmp_edit=add_row("| FC-4 | `drip_le`: `(dripShare x num den).toNat ≤ x.toNat ∧ (x - dripShare x num den).toNat = x.toNat - (dripShare x num den).toNat`. | thm:drip_le | " + NOID + " | `(dripShare x num den).toNat ≤ x.toNat ∧ (x - dripShare x num den).toNat = x.toNat - (dripShare x num den).toNat` |")), "every hypothesis of drip_le")
+DC = "(dripShare x num den).toNat ≤ x.toNat ∧ (x - dripShare x num den).toNat = x.toNat - (dripShare x num den).toNat"
+okd = run(tmp_edit=add_row("| FC-4 | `drip_le`: if `DripOk num den`, then `" + DC + "`. | thm:drip_le | `(hd : DripOk num den)`; " + NOID + " | `" + DC + "` |"))
+must_pass("R16b-3 control: the full template for drip_le has no FC-4 row error", [e for e in okd if e.startswith("FC-4:") and "not used" not in e])
+dh = getattr(chk, "data_heads", None)
+unit("R16b-3 data_heads: a Prop structure (DripOk) is not data", dh is not None and "DripOk" not in dh(ROOT) and "PlanOk" not in dh(ROOT) and "Inv" not in dh(ROOT), "DripOk / PlanOk / Inv counted as data")
+def add_decl(code):
+    def e(t):
+        pf = os.path.join(t, FR); s0 = open(pf, encoding="utf-8").read(); open(pf, "w", encoding="utf-8").write(s0 + "\n" + code)
+    return e
+PROPS = "structure zzPOk (n : Nat) : Prop where\n  le : n ≤ 5\ninductive zzPInd (n : Nat) : Prop where\n  | mk : n ≤ 5 → zzPInd n\nclass zzPCls (n : Nat) : Prop where\n  le : n ≤ 5\ntheorem zzPT (n : Nat) (hp : zzPOk n) (hi : zzPInd n) (hc : zzPCls n) : n ≤ 5 := hp.le\n"
+def add_decl_row(code, row):
+    def e(t): add_decl(code)(t); add_row(row)(t)
+    return e
+must_fail("R16b-3 structure : Prop premise dropped from an FC-4 row", run(tmp_edit=add_decl_row(PROPS, "| FC-4 | `zzPT`: `n ≤ 5`. | thm:zzPT | " + NOID + " | `n ≤ 5` |")), "every hypothesis of zzPT")
+must_fail("R16b-3 inductive : Prop premise dropped (only the structure quoted)", run(tmp_edit=add_decl_row(PROPS, "| FC-4 | `zzPT`: if `zzPOk n`, then `n ≤ 5`. | thm:zzPT | `(hp : zzPOk n)`; " + NOID + " | `n ≤ 5` |")), "every hypothesis of zzPT")
+okp = run(tmp_edit=add_decl_row(PROPS, "| FC-4 | `zzPT`: if `zzPOk n` and `zzPInd n` and `zzPCls n`, then `n ≤ 5`. | thm:zzPT | `(hp : zzPOk n)`; `(hi : zzPInd n)`; `(hc : zzPCls n)`; " + NOID + " | `n ≤ 5` |"))
+must_pass("R16b-3 control: all three Prop premises quoted", [e for e in okp if e.startswith("FC-4:") and "not used" not in e])
+DATAS = "structure zzDat (n : Nat) where\n  v : Nat\ntheorem zzDT (d : zzDat 1) (h : d.v < 5) : d.v ≤ 5 := Nat.le_of_lt h\n"
+okq = run(tmp_edit=add_decl_row(DATAS, "| FC-4 | `zzDT`: if `d.v < 5`, then `d.v ≤ 5`. | thm:zzDT | `(h : d.v < 5)`; " + NOID + " | `d.v ≤ 5` |"))
+must_pass("R16b-3 control: a data structure binder is not a premise", [e for e in okq if e.startswith("FC-4:") and "not used" not in e])
+must_fail("R16b-3 thm: short name split_conserves is ambiguous (Launcher / LongTailVault)", run(tmp_edit=add_row("| FC-4 | `split_conserves`: if `bps ≤ 10_000`, then `protocolShareNat avail bps ≤ avail ∧ protocolShareNat avail bps + creatorShareNat avail bps = avail`. | thm:split_conserves | `(hbps : bps ≤ 10_000)`; " + NOID + " | `protocolShareNat avail bps ≤ avail ∧ protocolShareNat avail bps + creatorShareNat avail bps = avail` |")), "ambiguous")
+def add_dup(t):
+    for rel in (FR, VER):
+        pf = os.path.join(t, rel); s0 = open(pf, encoding="utf-8").read(); open(pf, "w", encoding="utf-8").write(s0 + "\ntheorem zzDup (n : Nat) (h : n < 5) : n ≤ 5 := Nat.le_of_lt h\n")
+def add_dup_row(t): add_dup(t); add_row("| FC-4 | `zzDup`: if `n < 5`, then `n ≤ 5`. | thm:zzDup | `(h : n < 5)`; " + NOID + " | `n ≤ 5` |")(t)
+must_fail("R16b-3 thm: a short name declared in two files is ambiguous", run(tmp_edit=add_dup_row), "ambiguous")
+def add_one_row(t): add_decl(code="theorem zzDup (n : Nat) (h : n < 5) : n ≤ 5 := Nat.le_of_lt h\n")(t); add_row("| FC-4 | `zzDup`: if `n < 5`, then `n ≤ 5`. | thm:zzDup | `(h : n < 5)`; " + NOID + " | `n ≤ 5` |")(t)
+okr = run(tmp_edit=add_one_row)
+must_pass("R16b-3 control: one declaration of the name resolves", [e for e in okr if e.startswith("FC-4:") and "not used" not in e])
+# ---- #6: output_claim reads `BELOW-CORE` (case-insensitive Core, no `relay` word needed, nested literals of a hole kept)
+oc = chk.output_claim
+G8T = "G8 SWEEP (named rows; lump then 0 at Core's speed limit): {String.intercalate \"; \" rows}{if ge then \"\" else \" BELOW-CORE\"}"
+unit("R16b-6 output_claim: the G8 SWEEP template is caught", oc(G8T), "not caught")
+unit("R16b-6 output_claim: `below core alone` without the word relay", oc("paid below core alone on 3 rows"), "not caught")
+unit("R16b-6 output_claim: BELOW-CORE in a hole alone", oc("rows ok {if ge then \"\" else \" BELOW-CORE\"}"), "not caught")
+unit("R16b-6 control: a label without an ordering word", not oc("scenario label with three words about Core alone"), "caught")
+unit("R16b-6 control: hole code is not text", not oc("rows {if core > below then 1 else 2} ok"), "caught")
+unit("R16b-6 control: an ordering word without Core", not oc("rows below the band edge"), "caught")
+must_fail("R16b-6 the G8 SWEEP sim string registered OUTPUT is refused", run(lock=[(f, ("OUTPUT" if (c == "FC-5" and f == SIM) else c), t) for f, c, t in LOCKROWS]), "against Core")
 # #8: strip equality (comment-stripped sources == the base pin) is a check of its own
 sc = getattr(chk, "strip_check", None)
 def strip_t(name, fn, want_fail, frag=None):

@@ -461,7 +461,7 @@ tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {ln}{if red == "" then "" else if sh
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR [RED as expected: {red}]
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR [RED MISSING: {red}]
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR T={n}: relay {p}/{f} ({p * 1000 / max f 1 / 10}.{p * 1000 / max f 1 % 10}%) lag<= {lb / 100}.{lb % 100 / 10}bp, Core alone {c} (RAW<= {cb / 100}.{cb % 100 / 10}bp), cadence-2 {k}
-tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if lump && ge then "ok " else "FAIL"} G8 SWEEP (named rows; lump then 0 at Core's speed limit): {String.intercalate "; " rows}{if lump then "" else " NOT-A-LUMP"}{if ge then "" else " BELOW-CORE"}
+tests/FeedRelayFundingSim.lean	FC-5	1	STR {if lump && ge then "ok " else "FAIL"} G8 SWEEP (named rows; lump then 0 at Core's speed limit): {String.intercalate "; " rows}{if lump then "" else " NOT-A-LUMP"}{if ge then "" else " BELOW-CORE"}
 tests/FeedRelayFundingSim.lean	FC-3	1	STR {if ge then "ok " else "FAIL"} G8X SWEEP ({g8x.size} named rows: $100 / $1.37 x mm 2/4/20/100 x cap 1% / 5 bp x fall / rise at Core's dt = 1 half clamp x 4 run lengths): relay paid >= Core alone paid on every row{if ge then "" else " BELOW-CORE"}; rows ok {(g8x.filter (·.2.2.2)).size}/{g8x.size}
 tests/FeedRelayFundingSim.lean	PLAIN	1	the FALL rows: INFO: relay vs Core-alone lag per row (spec §Named-row facts); the count and first slot of the per-slot excess are printed
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {if fallMax then "ok " else "FAIL"} FALL ({fall.size} named rows, ODD maxMove 5 / 7 / 9 only, source falls fF(mark)/2 a slot): the largest-lag fact of spec §Named-row facts on every row{if fallMax then "" else " NOT-ON-EVERY-ROW"}; INFO (not asserted): the per-slot form: {if fallPw then "holds on every row" else "false on some slots (see the rows)"}
@@ -531,8 +531,9 @@ client/feedrelay.ts	PLAIN	1	feedId must be 32 bytes
 client/feedrelay.ts	PLAIN	1	Op 1 (mode 0, permissionless). v2: account 3 is the relay root.
 client/feedrelay.ts	PLAIN	1	Op 2 (guardian only).
 client/feedrelay.ts	PLAIN	1	Op 3 (mode 1, permissionless): price + premium funding CPI into Core UpdateOracle. v2: account 5 is the relay root.
-client/feedrelay.ts	PLAIN	1	A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold: success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market
-client/feedrelay.ts	PLAIN	1	status, see `holdNotActive`). A crank the gate refuses is a hold: no Core call, only the EWMA is written (once per slot, `ewmaTag`); `crankCount` and
+client/feedrelay.ts	PLAIN	1	A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold only after the earlier checks pass: halted 961, mode, market and PDA checks fail
+client/feedrelay.ts	PLAIN	1	the crank first (FR:2509-2522), then the status hold (FR:2525): success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market status, see
+client/feedrelay.ts	PLAIN	1	`holdNotActive`). So a bundled [crank, close] after halt-then-WINDDOWN fails, and a close alone works. A crank the gate refuses is a hold: no Core call, only the EWMA is written (once per slot, `ewmaTag`); `crankCount` and
 client/feedrelay.ts	PLAIN	1	Core's `lastOracleSlot` are left as they are (see `crankLanded`). A crank in a slot where Core already took an update (dt = 0) is a hold.
 client/feedrelay.ts	PLAIN	1	Failures: halted 961, stale source (Toly feedStale 300), wide confidence 965, sourceRetired 977 / sourceDrift 978, and any refusal by Core's UpdateOracle.
 client/feedrelay.ts	PLAIN	1	Op 4 (InitRoot, fix round 3): creates THE relay root PDA ["frrt"]; `authority` must be the relay program's upgrade authority and sign.
@@ -563,3 +564,4 @@ docs/feed-relay-spec.md	PLAIN	1	|---|---|---|---|---|
 docs/feed-relay-spec.md	FC-1	1	| FC-1 | `pCap_zero_below_G`: if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G | `(h : dt * (oldP * mf) < FUND_DEN_NAT)`; no §Theorems id, stated by its own Lean signature | `pCapNat oldP mf dt = 0` |
 docs/feed-relay-spec.md	FC-2	1	| FC-2 | `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0`. | thm:pCap_unfundable | `(h : maxStal * (oldP * mf) < FUND_DEN_NAT)`; no §Theorems id, stated by its own Lean signature | `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0` |
 docs/feed-relay-spec.md	FC-3	1	| FC-3 | G8X: relay paid >= Core alone paid on every row | row:G8X | the 128 named rows of "Funding at Core's speed limit (G8X, sim)" only | `relay paid >= Core alone paid on every row` |
+docs/feed-relay-spec.md	FC-5	1	| FC-5 | G8 SWEEP: lump then 0 at Core's speed limit | row:G8 SWEEP | the 4 named rows of "G8 sweep (G8-T, sim)" only | `lump then 0 at Core's speed limit` |
