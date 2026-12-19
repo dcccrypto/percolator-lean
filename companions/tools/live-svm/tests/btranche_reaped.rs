@@ -30,6 +30,7 @@ const POOL_SIZE: usize = 168;
 const MKT_SIZE: usize = 464;
 const DEAD_SHARES: u64 = 1_000;
 const BERR_INSUFFICIENT: u32 = 1076;
+const BERR_NOTICE_REQUIRED: u32 = 1084;
 const TOKEN_PROGRAM: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
 fn put32(d: &mut [u8], o: usize, v: u32) { d[o..o + 4].copy_from_slice(&v.to_le_bytes()); }
@@ -170,8 +171,9 @@ fn live_market_still_reads_live() {
     let mut w = world(live_svm(Net::Mainnet), Mkt::Live);
     sync(&mut w).expect("Sync on a live market");
     assert_eq!((cfg64(&w, 400), cfg64(&w, 416)), (100, 40));
-    let e = junior_withdraw(&mut w, 1).expect_err("a live market with open-able positions and a real staker locks the junior");
-    assert!(!e.contains("AccountDataTooSmall"), "{e}");
+    // the world's market is flat (no open legs) and not FINAL, and the junior holds no matured notice: noticeRequired 1084
+    let e = junior_withdraw(&mut w, 1).expect_err("a live, not-final market needs a matured JuniorNotice");
+    assert!(e.contains(&format!("Custom({BERR_NOTICE_REQUIRED})")), "junior refused 1084 (noticeRequired), not a fault: {e}");
 }
 
 /// The harness gap: without SIMD-0460 + direct mapping (what LiteSVM::new() gives) the closed-market Sync lands on any ELF,
