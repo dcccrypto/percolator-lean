@@ -4,13 +4,15 @@
 set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
 # a `sorry` anywhere in a theorem shows up as `sorryAx` below; a `sorry` in a def is refused by the build warning check in CI
+# AXIOMS_FILES (optional, space-separated Companions/*.lean paths): check only those files (default: all of Companions/*.lean, as CI does)
+FILES=${AXIOMS_FILES:-Companions/*.lean}
 F=$(mktemp -t axioms.XXXX).lean
-for f in Companions/*.lean; do
+for f in $FILES; do
   m=$(basename $f .lean)
   echo "import Companions.$m" >> $F
 done
 # full name = enclosing namespaces (tracked through nested namespace/end lines) + theorem name
-for f in Companions/*.lean; do
+for f in $FILES; do
   awk '/^namespace /{st[++d]=$2; next}
        /^end /{ if (d>0 && $2==st[d]) d--; next }
        /^(@\[[^]]*\] )?theorem [A-Za-z0-9_]+/{ t=($1=="theorem")?$2:$3; ns=""; for(i=1;i<=d;i++) ns=ns st[i] "."; print "#print axioms " ns t }' $f >> $F
