@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+web stock burst habit entry inhale group bone cheese film blossom dwarf
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close AcBi9dUGG8Lr6DH26NYgK8Ms2cayXb2wVKvNkcit4owK
+=======================================================================
+Program Id: 9gzhvkp65bVUqEY9YNq9fouUxYf9hgjxibvyFXWKE3vL
+
+Signature: 5nKWMKcwWsVHWQASGMJGNtscnUxJetbrAxJG7SqHNba2TCg5VnXAXLsp6vXVEpHFP77DehAEZNQ6m6tFrFYGQVrQ
+

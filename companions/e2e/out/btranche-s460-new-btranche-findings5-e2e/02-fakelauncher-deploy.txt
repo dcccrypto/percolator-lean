@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+invite cost monitor assume stone divide frame bonus coin fit ill office
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close Eaqif5u3Mj3z38eSidQ4cgKuKb5P6YQfecSHEqZgVXV6
+=======================================================================
+Program Id: EFsYQEScbrRfNaQzUgLBkXsGs3PvaaEhnMLTe73oCM77
+
+Signature: CYhZq7B5CvxpLcAvo9PJSA8sdgyZvVawZXkJBCGRYt52XXNE1BfoTwzZzyWhdQ1w3Eb7YjccD4ayyofHVTYKdE4
+
