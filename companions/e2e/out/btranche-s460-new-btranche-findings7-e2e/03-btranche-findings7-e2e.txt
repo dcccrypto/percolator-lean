@@ -1,0 +1,7 @@
+btranche FINDINGS-7 e2e (ABI 6): RPC http://127.0.0.1:24660 tranche 7KF5FUt5zNrQgzWteDjEsV9tm2GTnqKjYb8b5vUaEaRa
+ok   BT3.verified-byte-mark-far-from-feed-refused: verified market (byte 1), maxMoveBps 50, OI (LANDED); feed 100000000 -> 93000000: cranks LANDED,LANDED; mark 99002500 = 645 bps off the feed, age 0 (markLive true: still moving): InitTranche refused 1066 (want refused 1066: more than 2% from the source)
+ok   BT4.mark-inside-band-init-lands: control: verified market (byte 1), maxMoveBps 50, OI (LANDED); feed 100000000 -> 99600000: cranks LANDED; mark 99600000 = 0 bps off the feed, age 0: InitTranche LANDED (want LANDED)
+ok   BT5.forged-leg-refused: fresh verified market, the leg account replaced by a forged account holding the same Pyth bytes: InitTranche refused 302 (want refused)
+ok   BT6.other-launcher-cfg-refused: fresh verified market, another genuine launcher cfg passed as the record's cfg: InitTranche refused 904 (want refused)
+
+BTRANCHE FINDINGS-7 E2E (ABI 6): 4 ok / 0 failed

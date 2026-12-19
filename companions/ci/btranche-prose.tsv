@@ -615,3 +615,9 @@ client/btranche.ts	str	PLAIN	the pool is not the market's canonical buffer pool
 client/btranche.ts	str	PLAIN	buffer pool missing
 client/btranche.ts	str	PLAIN	pool marketId ${pool.marketId} != market ${m.marketId}
 client/btranche.ts	str	PLAIN	pool / market unreadable
+Companions/BufferTranche.lean	doc	PLAIN	SIMD-0460 (lane int-simd460): `liveNav` / `marketGate` test owner and size before they read the market, so a closed (deleted)
+Companions/BufferTranche.lean	doc	PLAIN	market reads NAV 0 / FINAL instead of faulting (docs/btranche-design.md section 8.1, EXIT-LIVENESS).
+Companions/BufferTranche.lean	doc	PLAIN	SIMD-0460 / direct mapping: a load past the market's data_len faults (no zero padding), and Lean runs every `(← …)` of a
+Companions/BufferTranche.lean	doc	PLAIN	condition before testing it. So owner and size are tested first, and the market is read when it is full size.
+Companions/BufferTranche.lean	doc	PLAIN	A closed (deleted) market has data_len 0: it reads as not live (NAV 0), it does not abort the instruction.
+Companions/BufferTranche.lean	doc	PLAIN	SIMD-0460: owner and size first, market loads on a full-size account (see `liveNav`). A closed market answers FINAL.

@@ -72,6 +72,9 @@
   creator; the dead shares' value goes to the junior at FINAL once no real staker is left (so a gain that lands while the LAST
   staker's exit is pending, above that staker's cap, ends with the creator; the dead shares also keep their pro-rata gains over the market's life, and the first depositor pays 1000 atoms to them).
 
+  SIMD-0460 (lane int-simd460): `liveNav` / `marketGate` test owner and size before they read the market, so a closed (deleted)
+  market reads NAV 0 / FINAL instead of faulting (docs/btranche-design.md section 8.1, EXIT-LIVENESS).
+
   Instructions (1-byte opcode):
    0 InitTranche   1 DepositSenior   2 DepositJunior   3 Sync (permissionless)
    4 RequestExit   5 CompleteExit    6 CancelExit
@@ -831,11 +834,15 @@ def writeTrSeeds (sbuf : Ptr) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Ptr := 
   let totSh ← loadU64 pData InsuranceModule.InsPoolOff.totalShares
   if recSh == 0 || totSh == 0 then return 0
   let mData := AccountView.dataPtr mkt
+  -- SIMD-0460 / direct mapping: a load past the market's data_len faults (no zero padding), and Lean runs every `(← …)` of a
+  -- condition before testing it. So owner and size are tested first, and the market is read when it is full size.
+  -- A closed (deleted) market has data_len 0: it reads as not live (NAV 0), it does not abort the instruction.
   if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) &&
-     (← AccountView.dataLen mkt) >= MktOff.size &&
-     (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&
-     (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
-    mulDiv64 recSh (← loadU64 mData MktOff.buffer) totSh
+     (← AccountView.dataLen mkt) >= MktOff.size then
+    if (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&
+       (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
+      mulDiv64 recSh (← loadU64 mData MktOff.buffer) totSh
+    else return 0
   else return 0
 
 /-- The loss branch of `settle` over `UInt64`, used verbatim by `applySettle`: the loss part comes out of `jv` before `sv`. -/
@@ -997,12 +1004,14 @@ theorem gate_final_only (live : Bool) (st : UInt8) (oiL oiS rbL rbS act : UInt64
 @[noinline] def marketGate (pool mkt : AccountView) : SolanaM UInt8 := do
   let pData := AccountView.dataPtr pool
   let mData := AccountView.dataPtr mkt
+  -- SIMD-0460: owner and size first, market loads on a full-size account (see `liveNav`). A closed market answers FINAL.
   if (← pubkeyEq (AccountView.ownerPtr mkt) (pData + InsuranceModule.InsPoolOff.percolatorProg)) &&
-     (← AccountView.dataLen mkt) >= MktOff.size &&
-     (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&
-     (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
-    return gateCode true (← loadU8 mData MktOff.status) (← loadU64 mData MktOff.oiLong) (← loadU64 mData MktOff.oiShort)
-      (← loadU64 mData MktOff.rawBasisLong) (← loadU64 mData MktOff.rawBasisShort) (← loadU64 mData MktOff.activeLegs)
+     (← AccountView.dataLen mkt) >= MktOff.size then
+    if (← loadU32 mData MktOff.magic) == MAGIC_MARKET &&
+       (← loadU64 mData MktOff.marketId) == (← loadU64 pData InsuranceModule.InsPoolOff.marketId) then
+      return gateCode true (← loadU8 mData MktOff.status) (← loadU64 mData MktOff.oiLong) (← loadU64 mData MktOff.oiShort)
+        (← loadU64 mData MktOff.rawBasisLong) (← loadU64 mData MktOff.rawBasisShort) (← loadU64 mData MktOff.activeLegs)
+    else return gateCode false 0 0 0 0 0 0
   else return gateCode false 0 0 0 0 0 0
 
 /-- Cushion rule at the runtime: `sv' <= floor(jv * 10000 / minBps)` (`ratio_iff`). v2: `minBps >= MIN_JUNIOR_BPS` at Init,

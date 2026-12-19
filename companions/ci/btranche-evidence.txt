@@ -1,1 +1,1 @@
-e2e/out/btranche-m6-summary-a.txt
+e2e/out/btranche-s460-summary.txt
