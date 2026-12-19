@@ -1,0 +1,14 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[23:54:49 +0s] [0] clean state (/Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/e2e/out/custody-v7-find4-g23, /Users/khubair/leanmig/keys/custody-local-v7-find4-g23)
+[23:54:50 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[23:54:50 +1s]     custody ELF: df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01    56952 B (/Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/build/position_custody.so)
+[23:54:51 +2s]     test file: a30030a8c874a42c4074e227cd95675ce8dfdb194c682c1f750b8e84cc4c00b5 custody-findings4-e2e.ts; client: 9c7c3c4b3e9522c143e4f1a6180eb41b118930a5bef0da246afa56717976e277 client/custody.ts 
+[23:54:51 +2s]     client used: 9c7c3c4b3e9522c143e4f1a6180eb41b118930a5bef0da246afa56717976e277 client/custody.ts
+[23:54:51 +2s] [2] local simnet (surfpool 1.10.0, sBPF v3 feature 5cC3foj7...) on :27340
+[23:54:52 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault

@@ -1,0 +1,16 @@
+==========================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+==========================================================================
+detect captain swim jelly section left ranch staff must outer anxiety cube
+==========================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+==========================================================================
+solana program close 9DDTFNr1Yfzmrr3D69kdmBkb2zGTig7NLu4vDw3Hof1d
+==========================================================================
+Program Id: 87XjWjMNQkWhcyL3h9hr79ez1gnNkqLBX4cK4eCbn57z
+
+Signature: 35f1Zq9WFXkK13LBmYt4FNNTMuBXtMnHzWo1eG66k9HSTvaD9diJT6wC5LjPjkuS1EYNLc1KXnMekr15rYLm7PYU
+
