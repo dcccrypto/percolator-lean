@@ -3,7 +3,7 @@
 # FAIL on every Companions.Variants.RcAuth* module (make-variants-rc-initauth.sh GEN_ONLY=1 writes them). Usage: ci/check-rc-initauth-mutants.sh [VARIANT...]
 set -uo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
-V=${*:-RcAuthNoAuth RcAuthNoMarketBind RcAuthNoCreator RcAuthNoPdaBind RcAuthModeBSwapped}
+V=${*:-RcAuthNoAuth RcAuthNoMarketBind RcAuthNoCreator RcAuthNoPdaBind RcAuthModeBSwapped RcAuthNoPayerSigner}
 GEN_ONLY=1 ./make-variants-rc-initauth.sh > /dev/null
 MODS=""; for v in $V; do MODS="$MODS Companions.Variants.$v"; done
 lake build $MODS > /dev/null 2>&1 || { echo "ERROR: mutant modules do not build"; lake build $MODS 2>&1 | grep -E "error" | head -5; exit 1; }

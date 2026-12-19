@@ -50,6 +50,9 @@ jobs:
       - name: Risk-window text has one source (docs/risk-spec-2.11.md); no restatement elsewhere
         working-directory: companions
         run: ./ci/check-single-source.sh
+      - name: No absolute exit promise in RC text (PROD-022) + negative tests
+        working-directory: companions
+        run: ./ci/check-exit-absolutes.sh && ./ci/test-exit-absolutes.sh
       - name: RC mutants are killed (v8 sites)
         working-directory: companions
         run: ./ci/check-risk-mutants.sh
