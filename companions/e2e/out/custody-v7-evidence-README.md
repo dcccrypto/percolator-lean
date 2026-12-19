@@ -30,6 +30,10 @@ names the Core pin for the cites; the ELF gate is the harness's).
 
 ## Notes on this run
 
-- findings4 deploys the test-only `cpi_relay.so` (sBPF v0). The live feature set has `disable_sbpf_v0_v1_v2_deployment` (B8JJXCy5...)
-  active, which refuses that deploy, so the runner gives that one suite the live set without that gate (`RELAY_SURF_FLAGS`).
+- findings4 deploys the test-only `cpi_relay.so`, built as sBPF v3 by `e2e/relay/build.sh --arch v3` (sha256 ddf0b29b..., e_flags 3 checked
+  by the script). Every suite, findings4 included, runs on the full live feature set (`disable_sbpf_v0_v1_v2_deployment` active); the runner
+  subtracts nothing. The g25/g26 findings4 dirs (`custody-v7-find4-g25`, `-g26`) were run with the v0 relay and that one gate removed; they
+  stay in the tree, unlisted, and are replaced in `ci/custody-evidence.txt` by `custody-v7-find4-g27` and `-g28` (`./run-custody-v7.sh f4 g27`,
+  `f4 g28`, 15 ok / 0 failed each, same ELF df831cf6, client 74fcbf37, suite file as head). The other 20 g25/g26 runs are unchanged: they never
+  loaded the relay, and their feature set was already the full live set. A complete green g-run on the v3 relay was not repeated.
 - find5:F1h-F1j compare the client's fee number with `meta.fee` of the transaction the simnet landed (3 mixes, equal).

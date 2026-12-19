@@ -7,6 +7,7 @@
 #        ./run-custody-v7.sh one MUTANT         # one mutant ELF build/custody_MUTANT.so, 7 suites -> out/custody-v7-red-summary.txt
 #        ./run-custody-v7.sh mutants [LIST]     # every mutant in MUTANTS (or LIST)
 #        ./run-custody-v7.sh cmutants [LIST]    # CLIENT mutants (make-client-mutants-custody.sh) on the head ELF -> out/custody-v7-cm-summary.txt
+#        ./run-custody-v7.sh f4 LABEL [SO]            # findings4 only (the suite that deploys the sBPF v3 relay)
 #        ./run-custody-v7.sh f6 LABEL [SO] [CLIENT]   # findings6 only (dev loop)
 #        ./run-custody-v7.sh f7 LABEL                 # findings7 only (lane lean-custody-fix7: Close grief AT1a-AT1d)
 #        ./run-custody-v7.sh f8 LABEL                 # findings8 only (lane lean-custody-fix8: RS/ATK8/PT/TR rows the v7.2 claims cite)
@@ -18,9 +19,8 @@
 # MAXJ = at most that many suites at once (0 = all 11 in parallel, the default).
 PB=${PORTBASE:-19800}
 cd "$(dirname "$0")"; C=${C:-$HOME/leanmig/companions}; B=${B:-$HOME/leanmig/src/percolator-lean-a653dcf/build}
-# findings4 deploys build/cpi_relay.so, a test-only sBPF v0 program: the live feature set has disable_sbpf_v0_v1_v2_deployment (B8JJXCy5...) active, which refuses
-# that deploy ("sbpf_version required by the executable which are not enabled"), so its simnet takes the live set without that one gate (the custody ELF is sBPF v3 and unaffected).
-RELAY_SURF_FLAGS="$(../tools/live-svm/features/surfpool-flags.sh ${LIVE_NET:-mainnet} | sed 's/-f B8JJXCy5amZyWG9r7EnUYLwzXSXTxG7GZ1qZ1qggo83g //')"
+# findings4 deploys build/cpi_relay.so, a test-only program built as sBPF v3 (relay/build.sh); every suite runs on the full live feature set.
+RELAY_SURF_FLAGS="$(../tools/live-svm/features/surfpool-flags.sh ${LIVE_NET:-mainnet})"
 thr() { [ "${MAXJ:-0}" -gt 0 ] && while [ "$(jobs -rp | wc -l)" -ge "$MAXJ" ]; do sleep 2; done; true; }
 TSX=$(bash -c 'source $HOME/leanmig/e2e/env.sh > /dev/null 2>&1; echo $TSX')
 EXTRA="evil=$B/evil_matcher.so fakecore=$B/percolator.so"; RELAY="relay=$C/build/cpi_relay.so"
@@ -66,6 +66,8 @@ case "$1" in
     ( RPC_PORT=$((PB+60)) TEST=custody-findings6-e2e.ts CUSTODY_CLIENT=./legacy/custody-v6.js CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$2 > /dev/null 2>&1 )
     echo "$2 $(shasum -a 256 $so | cut -c1-16) | findings6 (reviewed client): $(last out/custody-v7-find6-$2/03-custody-findings6-e2e.txt 'FINDINGS6 E2E') | $(unit $2 ./legacy/custody-v6.js)" | tee -a out/custody-v7-reviewed-summary.txt
     grep -h "^FAIL\|^ok" out/custody-v7-find6-$2/03-custody-findings6-e2e.txt out/custody-v7-unit-$2/unit6.txt | cut -c1-300 ;;
+  f4) ( RPC_PORT=${F4PORT:-$((PB+40))} CUSTODY_ABI=5 TEST=custody-findings4-e2e.ts EXTRA_PROGRAMS="$RELAY" SURF_FLAGS="$RELAY_SURF_FLAGS" CUSTODY_SO=${3:-$C/build/position_custody.so} ./e2e-custody.sh v7-find4-$2 > /dev/null 2>&1 )
+    grep -h "^FAIL\|FINDINGS4\|FATAL" out/custody-v7-find4-$2/03-custody-findings4-e2e.txt | cut -c1-400 ;;
   f6) so=${3:-$C/build/position_custody.so}
     ( RPC_PORT=${F6PORT:-$((PB+70))} TEST=custody-findings6-e2e.ts CUSTODY_CLIENT=${4:-../client/custody.js} CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$2 > /dev/null 2>&1 )
     grep -h "^FAIL\|^ok\|FINDINGS6\|FATAL" out/custody-v7-find6-$2/03-custody-findings6-e2e.txt | cut -c1-400 ;;
