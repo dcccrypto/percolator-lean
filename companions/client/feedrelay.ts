@@ -9,7 +9,7 @@ const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSig
 
 export const RELAY_CFG_SIZE = 352;
 /** cfg version written by InitRelay (2 = identity-pinned source, fix round 3; 3 = Pyth-only, fix round 5); Push / SetHalt / Crank refuse any other
- *  version, so a cfg an earlier build created (which may name Chainlink / Switchboard) is never served. Consumers (LTV, launcher) must require 3. */
+ *  version. Consumers (LTV, launcher) require 3. */
 export const RELAY_VERSION = 3;
 /** `InitRelay` (mode 1) refuses a market whose Core `maxMoveBps` is below this (fix round 5; the launcher's `CANON_MIN_MOVE_BPS`). */
 export const MIN_MOVE_BPS = 2n;
@@ -20,10 +20,10 @@ export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;
 /** Mirror of the Lean `minFundDtOk` (the range InitRelay mode 1 accepts). */
 export const minFundDtOk = (minFundDt: bigint, maxStaleness: bigint): boolean => minFundDt >= 1n && minFundDt <= maxStaleness / 2n;
 /** Hold rule and price plan: see `pricePlan` below. Theorems `trk_gate_run_bound` (spec §Theorems T1R) and `gate_halved_tracking_held` (spec §Theorems G10). */
-/** The OUTER hold window (fix round 3, Lean `holdDtOf` / `holdDtNat`): `maxStaleness - max(1, maxStaleness / 8)`. The launcher's relay class reads
- *  this (`holdHorizonU`); since fix round 9 the relay stops holding earlier (`holdSlots`), so it is an upper bound. */
+/** The outer hold window (Lean `holdDtOf` / `holdDtNat`): `maxStaleness - max(1, maxStaleness / 8)`. The launcher's relay class reads
+ *  this (`holdHorizonU`); the relay's own hold horizon is `holdSlots`. */
 export const holdWindowSlots = (maxStaleness: bigint): bigint => { const w = maxStaleness / 8n < 1n ? 1n : maxStaleness / 8n; return maxStaleness > w ? maxStaleness - w : 0n; };
-/** Bad-source tolerance the hold leaves (fix round 9, Lean `HOLD_TOL_SLOTS`): 300 slots = 120 s at 0.4 s slots, the launcher's relay grace. */
+/** Bad-source tolerance (Lean `HOLD_TOL_SLOTS`): 300 slots. */
 export const HOLD_TOL_SLOTS = 300n;
 /** Crank hold horizon (Lean `holdHznOf`, L9 `holdHznOf_eq`; G2h `relay_heartbeat_window_hzn`). Its tolerance theorem is `hold_tolerance` (spec §Theorems G16). */
 export const holdSlots = (maxStaleness: bigint): bigint => {
@@ -32,30 +32,29 @@ export const holdSlots = (maxStaleness: bigint): bigint => {
 };
 /** Mirror of Lean `pCapNat`: Core's per-update funding cap in whole units over `dt` slots. */
 export const coreFundCapUnits = (oldP: bigint, maxFundE6: bigint, dt: bigint): bigint => (oldP * maxFundE6 * (dt < 720_000n ? dt : 720_000n)) / (1_000_000n * 72_000n);
-/** `G`: the slots Core needs to pay one whole funding unit (Lean `pCap_zero_below_G`, `pCap_unfundable`; see `fundingRegime`). */
+/** `G` is `ceil(FUND_CARRY_DEN / (oldP * maxFundE6))`, and 0 when `oldP * maxFundE6` is 0. Theorems: `pCap_zero_below_G`, `pCap_unfundable` (see `fundingRegime`). */
 export const fundingGapSlots = (oldP: bigint, maxFundE6: bigint): bigint => {
   const d = oldP * maxFundE6; return d === 0n ? 0n : (FUND_CARRY_DEN + d - 1n) / d;
 };
-/** Mirror of Lean `HOLD_UNITS_NAT` (gate exemption, `gateExempt`). The whole hold rule is `crankHoldsU` (L6): dt = 0, or the target near the mark
- *  (`holdAllowed`) or the far tracking hold (`farTrack`), and the gate refuses (`gateRefusesU`, L1). */
+/** Mirror of Lean `HOLD_UNITS_NAT` (gate exemption, `gateExempt`). The hold rule is `crankHoldsU` (L6), with `holdAllowed`, `farTrack` and `gateRefusesU` (L1). */
 export const HOLD_UNITS = 256n;
-/** The hold distance in bp of the mark (Lean `HOLD_DIST_BPS`): `holdDistAtoms(oldP)` (ceil 5 bp; 10 bp at 1000 atoms) is the distance the hold-distance
- *  rule uses (`farTrack`; Lean G15 `crankHolds_near`, spec §Theorems G15). */
+/** The hold distance in bp of the mark (Lean `HOLD_DIST_BPS`); `holdDistAtoms(oldP)` is the distance the hold-distance rule uses
+ *  (`farTrack`; Lean G15 `crankHolds_near`, spec §Theorems G15). */
 export const HOLD_DIST_BPS = 5n;
 /** The hold distance in atoms at mark `oldP`: ceil(oldP * 5 / 1e4) (Lean `mulDiv64Ceil oldP HOLD_DIST_BPS BPS_DEN`). */
 export const holdDistAtoms = (oldP: bigint): bigint => (oldP * HOLD_DIST_BPS + 9_999n) / 10_000n;
-/** Lean `nearU`: the target is less than the hold distance from the mark (with `farTrack`, the `near` condition of a hold at dt >= 1). */
+/** Lean `nearU`: the target is less than the hold distance from the mark. */
 export const holdAllowed = (oldP: bigint, dist: bigint): boolean => dist < holdDistAtoms(oldP);
-/** Mirror of Lean `farTrackU` (L10 `farTrackU_eq`). What a held slot costs: `far_hold_cost` (spec §Theorems far_hold_cost). Not claimed: spec §Named-row facts. */
+/** Mirror of Lean `farTrackU` (L10 `farTrackU_eq`). The cost of a held slot: `far_hold_cost` (spec §Theorems far_hold_cost). Named rows: spec §Named-row facts. */
 export const farTrack = (oldP: bigint, dist: bigint, maxAllowed: bigint, maxFull: bigint, halved: boolean, trackLim: boolean): boolean => {
   const h = holdDistAtoms(oldP); return halved && trackLim && 2n * maxAllowed < maxFull && maxAllowed < h && h + maxFull < dist;
 };
 /** Mirror of Lean `reserveOfU`. */
 export const reserveOf = (pCap: bigint, owedWhole: bigint, maxAllowed: bigint): bigint => { const r = pCap < owedWhole ? pCap : owedWhole, h = maxAllowed / 2n; return r < h ? r : h; };
-/** Mirror of Lean `pricePlanU` (non-empty market): one crank's price plan (reserve, room, lag budget, hold threshold, step). Gate rules G7
- *  `gate_tracking_lands` and G15 `crankHolds_near` (spec §Theorems G15). Theorems about the plan in the run model: T1H `trk_hold_dist_bound`,
- *  T1H-C `relay_vs_core_alone`, T1R `trk_gate_run_bound` (spec §Theorems T1H, T1H-C, T1R); their statements, premises and scope are in the spec and nowhere
- *  else. Named rows and what is not claimed: spec §Named-row facts. */
+/** Mirror of Lean `pricePlanU` (non-empty market): one crank's price plan (reserve, room, lag budget, hold threshold, step).
+ *  Gate rules: G7 `gate_tracking_lands`; G15 `crankHolds_near` (spec §Theorems G15).
+ *  Run-model theorems: `trk_hold_dist_bound` (spec §Theorems T1H); `relay_vs_core_alone` (spec §Theorems T1H-C); `trk_gate_run_bound` (spec §Theorems T1R).
+ *  Named rows: spec §Named-row facts. */
 export function pricePlan(oldP: bigint, dist: bigint, maxAllowed: bigint, pCap: bigint, owedWhole: bigint, halved: boolean, maxFull?: bigint) {
   const holdCap = (oldP * HOLD_DIST_BPS + 9_999n) / 10_000n, half = maxAllowed / 2n, lc = holdCap < half ? holdCap : half;
   const r0 = reserveOf(pCap, owedWhole, maxAllowed), reserve = dist > maxAllowed + lc ? 0n : (r0 < maxAllowed + lc - dist ? r0 : maxAllowed + lc - dist);
@@ -65,27 +64,26 @@ export function pricePlan(oldP: bigint, dist: bigint, maxAllowed: bigint, pCap: 
   return { reserve, room, lagBudget: lc, holdThreshold: thr, trackLim: dist >= thr, step: dist < room ? dist : room, near: dist < holdCap || far };
 }
 /** Funding regimes: the branches of this function, by `G = fundingGapSlots`, `holdSlots` and `maxStaleness`.
- *  Allow-listed facts (spec, Funding-claim allow-list).
+ *  Allow-listed facts: spec §Funding-claim allow-list.
  *  [FC-1] `pCap_zero_below_G`: if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`.
- *  [FC-2] `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0` for every `dt ≤ maxStal`.
- *  Unpaid units of a landing: `held_landing_grow` (premises and scope: spec §Theorems R2).
- *  [FC-3] Sim G8X (128 named rows: $100 / $1.37 x maxMove 2/4/20/100 x cap 1% / 5 bp per 8h x fall / rise at Core's dt = 1 half clamp x 4 run lengths): the relay collects at least what Core alone collects on every one of those rows; no per-maxMove figure is claimed.
- *  Other collected-funding facts: spec §Named-row facts. A launcher / UI should show the regime, and for "held" `fundingTrendLimitBps`. */
+ *  [FC-2] `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0`.
+ *  Unpaid units of a landing: `held_landing_grow` (spec §Theorems R2).
+ *  Funding of named rows: spec §Named-row facts. A launcher / UI should show the regime, and for "held" `fundingTrendLimitBps`. */
 export function fundingRegime(oldP: bigint, maxFundE6: bigint, maxStaleness: bigint): "pays" | "held" | "residual" | "unfundable" {
   const g = fundingGapSlots(oldP, maxFundE6);
   if (g === 1n) return "pays";
   if (coreFundCapUnits(oldP, maxFundE6, holdSlots(maxStaleness)) > 0n) return "held";
   return coreFundCapUnits(oldP, maxFundE6, maxStaleness) > 0n ? "residual" : "unfundable";
 }
-/** `maxMoveBps / G` in bps per slot (G = `fundingGapSlots`). */
+/** `maxMoveBps / G` in bps per slot, with `G` from `fundingGapSlots`. */
 export const fundingTrendLimitBps = (maxMoveBps: bigint, g: bigint): number => (g === 0n ? 0 : Number(maxMoveBps) / Number(g));
-/** Fix round 6 (council r6 #3): the price-priority flag for the "held" band of `fundingRegime`. */
+/** The price-priority flag for the "held" band of `fundingRegime` (fix round 6). */
 export const fundingTrackingPriority = (oldP: bigint, maxFundE6: bigint, maxMoveBps: bigint): boolean => {
   const g = fundingGapSlots(oldP, maxFundE6); return g > 1n && fundingTrendLimitBps(maxMoveBps, g) < 1;
 };
-/** Heartbeat landings over `slots` slots: `floor(slots / holdSlots)` (theorem `holdover_count_le`; premises and scope: spec §Theorems). */
+/** `floor(slots / holdSlots)`, 0 when `holdSlots` is 0. Related theorem: `holdover_count_le` (R-COUNT). */
 export const fundingHeartbeatLandings = (slots: bigint, maxStaleness: bigint): bigint => { const h = holdSlots(maxStaleness); return h === 0n ? 0n : slots / h; };
-/** Funding carry denominator: `POS_SCALE * SLOTS_PER_8H` (Core units); `fundCarry / FUND_CARRY_DEN` = carried whole units, `fundCarry % FUND_CARRY_DEN` = the fraction. */
+/** Funding carry denominator: `POS_SCALE * SLOTS_PER_8H` (Core units); `fundCarry / FUND_CARRY_DEN` is the whole-unit part, `fundCarry % FUND_CARRY_DEN` the fraction. */
 export const FUND_CARRY_DEN = 1_000_000n * 72_000n;
 export const FEED_SIZE = 32;
 export const RELAY_SEED = Buffer.from("frly");
@@ -93,7 +91,7 @@ export const SOURCE_PYTH_V2 = 1;
 /** Chainlink / Switchboard: refused by RegisterSource and InitRelay (notPinnable 981) since fix round 4, like launcher v8. Kept only so tests can name them. */
 export const SOURCE_CHAINLINK = 2;
 export const SOURCE_SWITCHBOARD = 3;
-/** The only source type the relay (and launcher v8) accepts. */
+/** The source type the relay (and launcher v8) accepts. */
 export const relayAcceptsType = (t: number): boolean => t === SOURCE_PYTH_V2;
 /** Relay root (fix round 3): canonical PDA ["frrt"] of the relay program, 10,048 B, up to 56 source entries of 176 B. */
 export const ROOT_SEED = Buffer.from("frrt");
@@ -164,22 +162,10 @@ export function setHalt(rp: PublicKey, a: { cfg: PublicKey; guardian: PublicKey;
 }
 
 /** Op 3 (mode 1, permissionless): price + premium funding CPI into Core UpdateOracle. v2: account 5 is the relay root.
- *  Fix round 9 (council r9 #4): a crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, or any other non-ACTIVE status) is a hold: it
- *  succeeds without calling Core and writes nothing (`EVT_HOLD` with target 0 and the market status, see `holdNotActive`), after every account
- *  check, before the source is read. So a bundled [crank, close] after a wind-down no longer fails with notActive 972. Still FAILING (send the
- *  user transaction again without the crank): a halted relay (halted 961), a stale source (Toly feedStale 300), a wide
- *  confidence (wideConf 965), a source that left the root or changed (sourceRetired 977 / sourceDrift 978), and any refusal of the update by
- *  Core's UpdateOracle itself (fix round 10, council r10 #6), e.g. oiLimitExceeded 114 (open interest x the new price above Core's $100B
- *  per-market notional cap MAX_MKT_NOTIONAL, Toly SimpleOps.lean:232-234) or invalidParams 103 (a price above Core's MAX_PRICE $1,000,000,
- *  SimpleOps.lean:197); Core alone refuses those updates too. The transaction fails as a whole, so Core takes no oracle update and the mark
- *  ages as if the crank had not been sent.
- *  Fix round 7 (council r7 veto): a crank the gate refuses is a HOLD, not a failure. It succeeds without calling Core and
- *  writes only the EWMA (once per slot, `ewmaTag`). A held crank leaves
- *  `crankCount` and Core's `lastOracleSlot` unchanged (use `crankLanded`). A crank still FAILS on a real error (stale or wide source, halt,
- *  identity). Fix round 8 (council r8 #1): a crank in a slot where Core already took an update (dt = 0, e.g. a keeper or another user cranked
- *  first) is a hold too, so it never reaches Core's same-slot refusal (126). Bundling a crank into a user's transaction is therefore safe
- *  against holds and same-slot cranks: only a real error above fails it (r6/r7: a hold failed it with tooSoon 971; r8: a second crank in a
- *  slot failed it with Core 126). */
+ *  A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold: success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market
+ *  status, see `holdNotActive`). A crank the gate refuses is a hold: no Core call, only the EWMA is written (once per slot, `ewmaTag`); `crankCount` and
+ *  Core's `lastOracleSlot` are left as they are (see `crankLanded`). A crank in a slot where Core already took an update (dt = 0) is a hold.
+ *  Failures: halted 961, stale source (Toly feedStale 300), wide confidence 965, sourceRetired 977 / sourceDrift 978, and any refusal by Core's UpdateOracle. */
 export function crank(rp: PublicKey, a: { cfg: PublicKey; market: PublicKey; source: PublicKey; relayPda: PublicKey; percolator: PublicKey; root?: PublicKey }) {
   return new TransactionInstruction({ programId: rp,
     keys: [w(a.cfg), w(a.market), r(a.source), r(a.relayPda), r(a.percolator), r(a.root ?? deriveRelayRoot(rp)[0])], data: Buffer.from([3]) });

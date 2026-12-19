@@ -1,16 +1,10 @@
 /-
-  Long-run funding AND tracking test for `Companions.FeedRelay.handleCrank` (councils lean-feedrelay-r5 to r12).
-
-  Fix round 12 (single source): a theorem or a named-row fact is cited here by NAME only. Its statement and every premise are in the spec,
-  `docs/feed-relay-spec.md`: §Theorems (kernel-checked theorems) and §Named-row facts (what named rows assert, with the row
-  selection, and what is not claimed). Nothing below restates either.
-
-  An every-slot keeper (spec §Theorems, scope) cranks for thousands of slots per scenario. What each oracle checks is the oracle table in
-  `feed-relay/README.md`; the named rows are in spec §Named-row facts. Everything else on a line is INFO (printed, nothing asserted).
-  Run: `lake env lean --run tests/FeedRelayFundingSim.lean both` (CI).
-  - `r9` mode runs the council r9 head (relay ELF 1269e52b @ c75fef0e) and must show the named RED failures (TRACK-H, HZN). Its lines start
-    `RED ` or `r9  `, never `ok`.
-  - `r10claim`: the named round-10 rows (spec §Named-row facts); `both` runs it too (so CI does).
+  Long-run funding AND tracking test for `Companions.FeedRelay.handleCrank`.
+    Theorems and named-row facts are cited by name; their statements are in the spec: spec §Theorems, spec §Named-row facts.
+    The oracle table: `feed-relay/README.md`. An every-slot keeper cranks for thousands of slots per scenario; a line without an assertion is INFO.
+    Run: `lake env lean --run tests/FeedRelayFundingSim.lean both` (CI).
+    - `r9` mode runs the council r9 head (relay ELF 1269e52b @ c75fef0e); its lines start `RED ` or `r9  `.
+    - `r10claim`: the named round-10 rows (spec §Named-row facts); `both` runs it too.
 -/
 import Companions.FeedRelay
 
@@ -20,8 +14,7 @@ namespace FundingSim
 
 def DEN : Nat := 72000000000
 
-/-- The council r9 head's hold decision at dt ≥ 1 (FeedRelay.lean @ c75fef0e, ELF 1269e52b), for the RED mode: the gate alone, no
-    hold-distance rule. (`pricePlanU` is unchanged in round 9; the r9 head's window was `holdDtOf`.) -/
+/-- The council r9 head's hold decision at dt ≥ 1 (FeedRelay.lean @ c75fef0e, ELF 1269e52b), for the RED mode. -/
 def holdsR9 (dt minFundDt holdDt : UInt64) (pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : UInt64) : Bool :=
   dt == 0 || gateRefusesU dt minFundDt holdDt pu ha tl ft ow owW pCap remBudget need capHold fe
 
@@ -37,14 +30,11 @@ structure Scn where
   maxDev   : Nat := 0     -- EWMA outlier clamp (bps of the previous EWMA); 0 = off
   slots    : Nat
   path     : Array Nat    -- raw source price at slot t = path[t-1]
-  /-- fix round 10 (council r10 #1): a STATED COUNTER-EXAMPLE row (reversing source; spec §Named-row facts): VS-CORE must show an excess
-      (> 0); every other assertion still holds -/
+  /-- a stated counter-example row (reversing source; spec §Named-row facts) -/
   rev      : Bool := false
-  /-- fix round 10: a CONTROL row: the far tracking hold switched off in the SIM ONLY (not the runtime), to show the reversal excess does
-      not come from it; only conservation and the reversal excess are asserted -/
+  /-- a control row: the far tracking hold is switched off in the sim only (not the runtime) -/
   farOff   : Bool := false
-  /-- fix round 11 (council r11 #1, the seats' FARB repro): an ADAPTIVE source: each slot the raw source falls ⌊fF(mark)/2⌋ (fF at the relay's
-      mark before the slot) for `adaptN` slots, then stays flat; `path` is only a buffer of length `slots` -/
+  /-- an adaptive source: each slot the raw source falls ⌊fF(mark)/2⌋ for `adaptN` slots, then stays flat; `path` is a buffer of length `slots` -/
   adapt    : Bool := false
   adaptN   : Nat := 0
 
@@ -52,10 +42,10 @@ structure St where
   oldP : Nat
   last : Nat
   ewma : Nat            -- the relay's stored EWMA (cfg.ewmaPrice)
-  cDir : Bool           -- carry direction (true = longs pay)
+  cDir : Bool           -- carry direction (true: longs pay)
   c : Nat               -- carry numerator
   paid : Nat
-  paidS : Int           -- signed paid (longs pay = +)
+  paidS : Int           -- signed paid (+ when longs pay)
   dropped : Nat
   droppedS : Int
   accr : Nat
@@ -69,7 +59,7 @@ structure St where
   lossFit : Nat
   lossBig : Nat
   lossCap0 : Nat
-  lossBeyond : Nat     -- fix round 8: units carried at landings whose reserve the lag budget cut (the price has priority)
+  lossBeyond : Nat     -- units carried at landings whose reserve the lag budget cut
   beyondLand : Nat
   lossOther : Nat
   paidBig : Nat
@@ -79,20 +69,17 @@ structure St where
   halvedTrkLand : Nat
   badHold : Nat
   lagMax : Nat         -- max |mark − target| after a slot (atoms)
-  vT : Nat             -- running max of the target's per-slot move (from slot 2; the r10 statement's `v`, r10claim only)
+  vT : Nat             -- running max of the target's per-slot move (from slot 2)
   prevT : Nat
   lagBpMax : Nat
   srcBpMax : Nat
   srcBpSum : Nat
   maxGap : Nat
-  ageOver : Nat        -- slots whose mark age exceeded the launcher's relay limit ms − ms/16: must be 0
-  farHold : Nat        -- holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold: must be 0
+  ageOver : Nat        -- slots whose mark age exceeded the launcher's relay limit ms − ms/16
+  farHold : Nat        -- holds at dt ≥ 1 whose target was H or more from the mark (G15), other than the bounded far tracking hold
   farTrk : Nat := 0    -- bounded far tracking holds that fired
   hzOver : Nat
-  -- fix round 11 (PROD-021): the theorem oracles are EXACT instances of T1R / T1S / T1H / T1H-C (spec §Theorems) on the prefix of the run
-  -- so far: the free constants are the running maximum of the per-slot requirement, every hypothesis of the signature is checked on every
-  -- slot of the prefix (sufficient form: against running minima), and there is no slack. Once a hypothesis fails the oracle is off for the rest
-  -- of the row (all its inputs are monotone), and the row prints where and why.
+  -- theorem oracles: instances of T1R / T1S / T1H / T1H-C (spec §Theorems) on the prefix of the run so far; each prints where its hypotheses stop holding
   vX : Nat := 0        -- running max |x_t − x_{t−1}|, x_0 = p0 (the theorems' `v`; gChain from xPrev = p0)
   vRw : Nat := 0       -- running max |raw_t − raw_{t−1}|, raw_0 = p0 (T1S's `v`)
   mxRmF : Nat := 0     -- max over the prefix of rmF = min(fF, H) (the full-clamp hold threshold)
@@ -127,7 +114,7 @@ structure St where
   rLagSum : Nat := 0
   gtCore : Nat := 0
   gtCoreAt : Nat := 0
-  -- the r10 far statement (H + fF + 2·vT at the current slot wherever 2·vT ≤ fF), computed for `r10claim` only (its rows must break it)
+  -- the r10 far statement, computed for `r10claim` only
   farOld : Int := -1000000000000000000000
   farOldAt : Nat := 0
   cE : Nat
@@ -201,7 +188,7 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
     else st
   let k2Lag := dist st.k2P raw
   let st := { st with k2SrcBpMax := max st.k2SrcBpMax (bp100 k2Lag raw), k2SrcBpSum := st.k2SrcBpSum + bp100 k2Lag raw }
-  -- the relay: the slot's EWMA from the STORED value (every crank, once per slot)
+  -- the relay: the slot's EWMA from the stored value
   let target := smooth s.alpha s.maxDev st.ewma raw
   let dt := t - st.last
   let oldP := st.oldP
@@ -216,38 +203,35 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let oW := o / DEN
   let oF := o % DEN
   let cW := st.c / DEN
-  -- the price plan: round 8 `pricePlanU` (the function handleCrank calls) or the r8 head's verbatim
+  -- the price plan: `pricePlanU` (round 8) or the r8 head's verbatim
   let holdCapP := (oldP * 5 + 9999) / 10000
   let (rsvU, tgtU, trackLim) := pricePlanU (u oldP) (u target) (u maxAllowed) (u pCap) (u oW) (u holdCapP) halved false
   let np := clampStep oldP tgtU.toNat maxAllowed
   let stp := dist np oldP
   let remBudget := maxAllowed - stp
   let fundCap := min (if remBudget == 0 then 0 else pCap) remBudget
-  -- fix round 9: the hold horizon (r9 head: the outer window `holdDtOf`)
+  -- the hold horizon (r9 head: the outer window `holdDtOf`)
   let holdDt := (if r8 then holdDtOf (u s.maxStal) else holdHznOf (u s.maxStal)).toNat
   let capHold := oldP * (maxFundE6 * min holdDt 720000) / DEN
   let carryMaxW := min capHold 0x8000000
-  -- `need` as the runtime computes it: new whole units of the netted owed amount over the carry's whole units (same direction)
+  -- `need` as the runtime computes it
   let need := if oW > cW then oW - cW else 0
   let beyond := rsvU.toNat < (reserveOfU (u pCap) (u oW) (u maxAllowed)).toNat
   let pNext := oldP * (maxFundE6 * min (dtCap + 1) 720000) / DEN
   let fits := pNext ≤ maxFull / 2
   let (fE0, _, _) := fundSplitU (u oW) (u oF) (u fundCap) (u carryMaxW)
   let owes := oW != 0 || oF != 0
-  -- fix round 9b: plus the one bounded exception, the cadence-2 tracking hold beyond H + one full clamp where 2·half < full and half < H (`farTrackU`)
+  -- plus the bounded far tracking hold (`farTrackU`)
   let farT := farTrackU halved trackLim (u oldP) (u target) (u maxAllowed) (u maxFull) (u holdCapP)
   let near := nearU (u oldP) (u target) (u holdCapP) || (farT && !s.farOff)
-  -- FAR-HOLD's oracle is the spec in Nat, independent of `nearU` / `farTrackU` / `holdCapP` (self-attack SA-3): a hold at dt ≥ 1 is allowed
-  -- only with the target under H = ⌈5 bp⌉ of the mark, or as the bounded far tracking hold (dt = 1, tracking-limited, 2·half < full,
-  -- half < H, target beyond H + full)
+  -- FAR-HOLD's oracle is written in Nat, independent of `nearU` / `farTrackU` / `holdCapP`
   let distS := if target ≥ oldP then target - oldP else oldP - target
   let hS := (oldP * 5 + 9999) / 10000
   let farSpec := halved && trackLim && decide (2 * maxAllowed < maxFull) && decide (maxAllowed < hS) && decide (hS + maxFull < distS)
   let far := !(decide (distS < hS) || farSpec)
   let refused := if r8 then holdsR9 (u dt) (u s.minFundDt) (u holdDt) (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
     else crankHoldsU (u dt) (u s.minFundDt) (u holdDt) near (np == oldP) halved trackLim fits owes (oW != 0) (u pCap) (u remBudget) (u need) (u capHold) fE0
-  -- fix round 11 (PROD-021): the theorem oracles, exact. Per-slot GSlot terms at this slot's PRE-crank mark (the model's slot inputs):
-  --   fF = maxFull, fH = Core's dt = 1 half clamp, hd = H = ⌈oldP·5/10⁴⌉, rmF = min(fF, H), lr = min(H, fF/2) (≥ lrH = min(H, fH/2)).
+  -- per-slot GSlot terms at this slot's pre-crank mark: fF = maxFull, fH = Core's dt = 1 half clamp, hd = H, rmF = min(fF, H), lr = min(H, fF/2)
   let fH := oldP * (s.maxMove / 2) / 10000
   let rmF := min maxFull hS
   let lr := min hS (maxFull / 2)
@@ -263,15 +247,12 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let mnHC := min st.mnHC (hS + maxFull - fH)
   let cH := cMax   -- Core alone's dt = 1 (half) clamp at its PRE-slot mark (`cMax` above)
   let mnCH := min st.mnCH cH
-  -- T1R (`trk_gate_run_bound`, spec §Theorems T1R) on the prefix: B = max(max rmF, max lr + v); the hypotheses of the signature on every
-  -- slot so far (those not implied by the choice of B are tested in `pR`); the start state is mark = x_0
+  -- T1R (`trk_gate_run_bound`, spec §Theorems T1R) on the prefix: B = max(max rmF, max lr + v)
   let bR := max mxRmF (mxLr + vX)
   let pR := holdDt ≥ 2 && 2 * vX ≤ mnFF && (vX ≤ mnFH || bR < mnHd)
   let t1rOn := st.t1rOn && pR
   let t1rOff := if st.t1rOn && !t1rOn then s!" T1R-off@t={t}({if holdDt < 2 then s!"holdDt {holdDt} < 2" else if 2 * vX > mnFF then s!"2v {2 * vX} > min fF {mnFF}" else s!"v {vX} > min fH {mnFH} and B {bR} >= min H {mnHd}"})" else st.t1rOff
-  -- T1S (`trk_raw_bound`, α > 0; spec §Theorems T1S) on the prefix: v = the raw source's largest move, L = ⌈(10⁴ − α)·v/α⌉,
-  -- vₑ = ⌈(L + v)·α/10⁴⌉, C = max(max rmF, max lr + vₑ); the hypotheses of the signature (tested in `pS`), the target is the plain blend
-  -- (`rChain`: the outlier clamp did not bind on any slot so far)
+  -- T1S (`trk_raw_bound`, spec §Theorems T1S) on the prefix: v = the raw source's largest move, L = ⌈(10⁴ − α)·v/α⌉, vₑ = ⌈(L + v)·α/10⁴⌉, C = max(max rmF, max lr + vₑ)
   let lS := lagL s.alpha vRw
   let vE := ((lS + vRw) * s.alpha + 9999) / 10000
   let cS := max mxRmF (mxLr + vE)
@@ -279,16 +260,15 @@ def step (s : Scn) (r8 : Bool) (st : St) (t : Nat) : St := Id.run do
   let pS := s.alpha > 0 && holdDt ≥ 2 && raw > 0 && !mdB && 2 * vE ≤ mnFF && (vE ≤ mnFH || cS < mnHd)
   let t1sOn := st.t1sOn && pS
   let t1sOff := if st.t1sOn && !t1sOn then s!" T1S-off@t={t}({if s.alpha == 0 then "alpha 0: T1S0 is T1R" else if holdDt < 2 then s!"holdDt {holdDt} < 2" else if mdB then "maxDev clamp binds" else if 2 * vE > mnFF then s!"2ve {2 * vE} > min fF {mnFF}" else s!"ve {vE} > min fH {mnFH} and C {cS} >= min H {mnHd}"})" else st.t1sOff
-  -- T1H (`trk_hold_dist_bound`, spec §Theorems T1H) on the prefix: H = max hd; the hypotheses of the signature on every slot so far
-  -- (tested in `pH`; the rest follow from the choice of H); start: mark = x_0
+  -- T1H (`trk_hold_dist_bound`, spec §Theorems T1H) on the prefix: H = max hd; start: mark = x_0
   let pH := vX ≤ mnFH && mxHd ≤ mnHC
   let t1hOn := st.t1hOn && pH
   let t1hOff := if st.t1hOn && !t1hOn then s!" T1H-off@t={t}({if vX > mnFH then s!"v {vX} > min fH {mnFH}" else s!"H {mxHd} > min(hd + fF - fH) {mnHC}"})" else st.t1hOff
-  -- T1H-C (`relay_vs_core_alone`, spec §Theorems T1H-C): the hypotheses of the signature (tested in `pHC`), the same target (one EWMA)
+  -- T1H-C (`relay_vs_core_alone`, spec §Theorems T1H-C): the same target (one EWMA)
   let pHC := pH && vX ≤ mnCH && target == cTarget
   let t1hcOn := st.t1hcOn && pHC
   let t1hcOff := if st.t1hcOn && !t1hcOn then s!" T1H-C-off@t={t}({if !pH then "T1H premise" else if target != cTarget then "targets differ" else s!"v {vX} > min Core-alone half clamp {mnCH}"})" else st.t1hcOff
-  let hNow := holdCapP   -- the withdrawn r9 statement's H (current mark), for the `rev` counter-example rows only
+  let hNow := holdCapP   -- the r9 statement's H (current mark), for the `rev` rows only
   let cLag := dist cNp target
   let hzo := if dt > (holdHznOf (u s.maxStal)).toNat then 1 else 0
   let oldPrem := s.maxMove > 1 && 2 * fH < maxFull && fH < hS && holdDt ≥ 2 && 2 * st.vT ≤ maxFull
@@ -359,8 +339,7 @@ def run (s : Scn) (r8 : Bool) : St := Id.run do
     vT := 0, prevT := s.p0, lagBpMax := 0, srcBpMax := 0, srcBpSum := 0, maxGap := 0, ageOver := 0, farHold := 0, hzOver := 0,
     cE := s.p0, cP := s.p0, cDirC := true, cC := 0, cPaid := 0, cSrcBpMax := 0, cSrcBpSum := 0,
     k2E := s.p0, k2P := s.p0, k2Dir := true, k2C := 0, k2Paid := 0, k2SrcBpMax := 0, k2SrcBpSum := 0 }
-  -- fix round 11: an ADAPTIVE row (council r11 FARB repro) sets each slot's raw source from the relay's mark before the slot:
-  -- raw_t = raw_{t−1} − ⌊fF(mark)/2⌋ for `adaptN` slots (floor 1), flat after; the path array holds what was used (for T1S's `v`)
+  -- an adaptive row: raw_t = raw_{t−1} − ⌊fF(mark)/2⌋ for `adaptN` slots (floor 1), flat after
   let mut s := s
   for t in [1:s.slots+1] do
     if s.adapt then
@@ -370,9 +349,8 @@ def run (s : Scn) (r8 : Bool) : St := Id.run do
     st := step s r8 st t
   return st
 
--- source paths -------------------------------------------------------------------------------------------------------------------
 def flatPath (p T : Nat) : Array Nat := Array.replicate T p
-/-- geometric drift of `ppb` parts per billion per slot (−10000 = −9%/h at 0.4 s slots; compounding), floor 1 -/
+/-- geometric drift of `ppb` parts per billion per slot, floor 1 -/
 def trendPath (p0 : Nat) (ppb : Int) (T : Nat) : Array Nat := Id.run do
   let mut a := Array.mkEmpty T
   let mut p : Int := p0
@@ -381,7 +359,7 @@ def trendPath (p0 : Nat) (ppb : Int) (T : Nat) : Array Nat := Id.run do
     if p < 1 then p := 1
     a := a.push p.toNat
   return a
-/-- ±`bp` basis points per slot, xorshift sign, fixed seed (the councils' walk; about crypto daily volatility at 1 bp) -/
+/-- ±`bp` basis points per slot, xorshift sign, fixed seed -/
 def walkPath (p0 bp seed T : Nat) : Array Nat := Id.run do
   let mut a := Array.mkEmpty T
   let mut x := seed
@@ -392,7 +370,7 @@ def walkPath (p0 bp seed T : Nat) : Array Nat := Id.run do
     p := if x % 2 == 0 then p + d else (if p > d + 1 then p - d else 1)
     a := a.push p
   return a
-/-- a crash: flat, then `bp` basis points down in one slot every `every` slots (jumps beyond a clamp step: tracking bound not asserted) -/
+/-- a crash: flat, then `bp` basis points down in one slot every `every` slots -/
 def jumpPath (p0 bp every T : Nat) : Array Nat := Id.run do
   let mut a := Array.mkEmpty T
   let mut p := p0
@@ -400,7 +378,7 @@ def jumpPath (p0 bp every T : Nat) : Array Nat := Id.run do
     if t % every == 0 then p := p - p * bp / 10000
     a := a.push p
   return a
-/-- one step of `bp` basis points (signed) at slot `at`, flat otherwise (the council r7 EWMA freeze case) -/
+/-- one step of `bp` basis points (signed) at slot `at`, flat otherwise -/
 def stepPath (p0 : Nat) (bp : Int) (at0 T : Nat) : Array Nat := Id.run do
   let mut a := Array.mkEmpty T
   let p1 : Nat := (((p0 : Int) + (p0 : Int) * bp / 10000)).toNat
@@ -408,8 +386,7 @@ def stepPath (p0 : Nat) (bp : Int) (at0 T : Nat) : Array Nat := Id.run do
     a := a.push (if t < at0 then p0 else p1)
   return a
 
-/-- fix round 10 (council r10 Attacker): mean-reverting jumps: each slot, with probability (100 − zeroPct)%, a move of up to ±maxJ tenths of
-    a bp (LCG, fixed seed); the seat's `jp` generator verbatim -/
+/-- mean-reverting jumps: each slot, with probability (100 − zeroPct)%, a move of up to ±maxJ tenths of a bp (LCG, fixed seed) -/
 def jpPath (p0 maxJ zeroPct seed T : Nat) : Array Nat := Id.run do
   let mut a : Array Nat := #[]
   let mut p := p0
@@ -422,7 +399,7 @@ def jpPath (p0 maxJ zeroPct seed T : Nat) : Array Nat := Id.run do
       let j := (r / 100) % (2 * maxJ + 1)
       p := if j ≥ maxJ then p + p * (j - maxJ) / 100000 else p - p * (maxJ - j) / 100000
   return a
-/-- fix round 10 (council r10 Risk): a zigzag of `d` atoms per slot for `half` slots, then `−d`, repeating (floor 1); the seat's `zigPath` -/
+/-- a zigzag of `d` atoms per slot for `half` slots, then `−d`, repeating (floor 1) -/
 def zigPath (p0 : Nat) (d : Int) (half T : Nat) : Array Nat := Id.run do
   let mut a := Array.mkEmpty T
   let mut p : Int := p0
@@ -431,7 +408,7 @@ def zigPath (p0 : Nat) (d : Int) (half T : Nat) : Array Nat := Id.run do
     if p < 1 then p := 1
     a := a.push p.toNat
   return a
-/-- fix round 10 (council r10 Risk): `d` atoms per slot (floor 1); the seat's `linPath` -/
+/-- `d` atoms per slot (floor 1) -/
 def linPath (p0 : Nat) (d : Int) (T : Nat) : Array Nat := Id.run do
   let mut a := Array.mkEmpty T
   let mut p : Int := p0
@@ -440,7 +417,7 @@ def linPath (p0 : Nat) (d : Int) (T : Nat) : Array Nat := Id.run do
     if p < 1 then p := 1
     a := a.push p.toNat
   return a
-/-- fix round 10: a trend of `ppb` per slot for `n` slots, then one jump back by `back` per mille of the distance travelled, flat after -/
+/-- a trend of `ppb` per slot for `n` slots, then one jump back by `back` per mille of the distance travelled, flat after -/
 def revertPath (p0 : Nat) (ppb : Int) (n back T : Nat) : Array Nat := Id.run do
   let tr := trendPath p0 ppb n
   let pn := tr[n-1]!
@@ -523,8 +500,7 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk s!"LAUNCH $1 mm{mm} ms{ms} cap{cap} rate=cap walk1bp" 1000000 mm ms cap (atCap cap) 10 0 T (walkPath 1000000 1 88172645463325252 T), ""),
     (mk s!"LAUNCH $1.37 mm{mm} ms{ms} cap{cap} rate=cap flat" 1370000 mm ms cap (atCap cap) 10 0 T (flatPath 1370000 T), ""),
     (mk s!"LAUNCH $1.37 mm{mm} ms{ms} cap{cap} rate=cap drift -1bp/h" 1370000 mm ms cap (atCap cap) 600 0 T (trendPath 1370000 (-111) T), "")]) []
-  -- round 7 (council r7 veto, #2): the EWMA in the hold regime, measured against the RAW source; launcher alphas (5000, 10000 with the
-  -- launcher's maxDev rule) and LTV alphas (100, 1000); one -3% step (the r7 freeze case) and trends (T1S instances)
+  -- EWMA rows: launcher alphas (5000, 10000) and LTV alphas (100, 1000); one -3% step and trends
   let ewmaRows := [
     (mk "EW1 $100 mm5 cap5bps ms300 rate=cap alpha 100 step -3%" 100000000 5 300 5 (atCap 5) 10 100 T (stepPath 100000000 (-300) 100 T), ""),
     (mk "EW2 $100 mm5 cap5bps ms1500 rate=cap alpha 100 step +3%" 100000000 5 1500 5 (atCap 5) 10 100 T (stepPath 100000000 300 100 T), ""),
@@ -553,7 +529,7 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk "F4 $100 mm5 cap1% ms300 rate=cap/2 flat" 100000000 5 300 100 (frac 100 1 2) 10 0 T (flatPath 100000000 T), ""),
     (mk "M1 $100 mm5 cap1% ms300 moving premium (0..cap) walk1bp" 100000000 5 300 100 (tri 100) 10 0 T (walkPath 100000000 1 88172645463325252 T), ""),
     (mk "M2 $5 mm5 cap1% ms1500 moving premium -9%/h" 5000000 5 1500 100 (tri 100) 10 0 T (trendPath 5000000 (-10000) T), ""),
-    -- round 7 (council r7 LOW): premium sign flips (the signed carry nets across them: conservation on signed values)
+    -- premium sign flips
     (mk "S1 $100 mm5 cap1% ms300 premium square ±cap walk1bp" 100000000 5 300 100 (sq 100) 10 0 T (walkPath 100000000 1 88172645463325252 T), ""),
     (mk "S2 $1.37 mm4 cap25bps ms1000 premium triangle -cap..+cap -9%/h" 1370000 4 1000 25 (triS 25) 10 0 T (trendPath 1370000 (-10000) T), ""),
     (mk "S3 $100 mm5 cap5bps ms300 premium square ±cap alpha 5000 -9%/h" 100000000 5 300 5 (sq 5) 10 5000 T (trendPath 100000000 (-10000) T), ""),
@@ -593,12 +569,7 @@ def scenarios (quick : Bool) : List (Scn × String) :=
     (mk "HZ4 $100 mm5 cap5bps ms600 rate=cap flat" 100000000 5 600 5 (atCap 5) 10 0 T (flatPath 100000000 T), "")]
   let sweep := [2500, 4500, 9000, 18000].map fun n =>
     (mk s!"G8-T{n} $100 mm2 cap1% ms1500 rate=cap -1.0bp/slot (Core's speed limit)" 100000000 2 1500 100 (atCap 100) 10 0 n (trendPath 100000000 (bpSlot (-1)) n), "")
-  -- fix round 10 (council r10 #1, #2, #4): the seats' rows, named. ATK = the Attacker's mean-reverting jumps (`jpPath`, every row of
-  -- seats/attacker-evidence/out2.txt; `rev` where the seat measured VS-CORE false: maxMove 3-11; maxMove 100 held); CTRL = the same jumps
-  -- with the far hold switched off IN THE SIM (the excess stays: it is not caused by the far hold); ZZ / TINY / LIN = the Risk seat's rows
-  -- (zz.txt, far.txt); REV-L = a trend faster than Core's dt = 1 half clamp, then one jump back to about Core alone's mark; FAR-EDGE = the
-  -- 14-atom r10 far-bound case (r10claim; no far bound is stated any more); G8X = the Risk seat's G8 sweep. What each named row asserts:
-  -- spec §Named-row facts.
+  -- named rows (spec §Named-row facts): ATK, CTRL, ZZ, TINY, LIN, REV-L, FAR-EDGE, G8X
   let atk := ((([3, 4, 5, 10, 11, 100].map fun mm => ([100000000, 123456789].map fun p =>
       ([100, 0].map fun cap => ([1, 2].map fun sd =>
         (mk s!"ATK mm{mm} p{p} cap{cap} seed{sd} jumps<=25bp" p mm 1500 cap (atCap cap) 10 0 3000 (jpPath p 250 50 sd 3000)
@@ -626,7 +597,7 @@ def scenarios (quick : Bool) : List (Scn × String) :=
         (mk s!"G8X {pn} mm{mm} cap{cap} {if sg < 0 then "fall" else "rise"} {mm / 2}bp/slot T={if mm ≥ 20 then n0 / 10 else n0}" p mm 1500 cap (atCap cap) 10 0
           (if mm ≥ 20 then n0 / 10 else n0) (trendPath p (sg * ((mm / 2 : Nat) : Int) * 100000) (if mm ≥ 20 then n0 / 10 else n0)), ""))))))))
   let g8x := g8xa.flatten.flatten.flatten.flatten
-  -- SELF-ATTACK r10 rows (prefix "SA"): sources moving at most fF/2 per slot in the far scope (the r10 FARB premise; FARB is deleted, the rows stay)
+  -- SELF-ATTACK r10 rows (prefix "SA")
   let saPrices := [100000000, 123456789, 1370000, 13700]
   let saMm := [3, 5, 7, 9]
   let saF1 := (saPrices.map fun p => (saMm.map fun mm => ([(100, true), (5, false)].map fun (cap, rc) => ([(-1 : Int), 1].map fun sg =>
@@ -652,8 +623,7 @@ def scenarios (quick : Bool) : List (Scn × String) :=
   tolyRows ++ cornerRows ++ ewmaRows ++ fastRows ++ fundRows ++ r8Rows ++ r9Rows ++ sweep ++ atkRows ++ ctrlRows ++ zzRows ++ tinyRows ++
     linRows ++ revRows ++ g8x ++ saRows ++ fallA ++ fallR
 
-/-- fix round 10 / 11 / 12: the r10claim rows (named): ATK (the 40 rows with maxMove 3-11; the 8 maxMove 100 rows are not named), CTRL 4,
-    ZZ 6, TINY 4, LIN 2, REV-L 4 = 60 rows, plus FAR-EDGE v14 1 = 61 rows (spec §Named-row facts). Each must break an r10 statement. -/
+/-- the r10claim rows (named; spec §Named-row facts): ATK, CTRL, ZZ, TINY, LIN, REV-L, FAR-EDGE -/
 def r10named (s : FundingSim.Scn) : Bool :=
   ["ATK ", "CTRL ", "ZZ ", "TINY ", "LIN ", "REV-L", "FAR-EDGE LIN p137000 mm2 v14 "].any (fun pre => s.name.startsWith pre) && !s.name.startsWith "ATK mm100"
 
@@ -707,7 +677,7 @@ def main (args : List String) : IO UInt32 := do
         if st.gtCore > 0 then fallPw := false
         if st.lagMax > st.cLagMax then fallMax := false
     if which == "r9" || which == "both" then
-      -- RED expectation: the r9 head (1269e52b) shows the named failure (the same assertion the new code passes)
+      -- RED expectation: the r9 head (1269e52b) shows the named failure
       let (st, r) := FundingSim.check s true
       let shows := match red with
         | "TRACK-H" => st.t1hM > 0
@@ -718,8 +688,7 @@ def main (args : List String) : IO UInt32 := do
         | "CAP0WAIT" => st.noopWaitCap0 > 0
         | "LOSS>1" => st.maxGrow > 1
         | _ => true
-      -- fix round 11 (council r11 #2): an r9 line never reads `ok` (it may print a positive T1H margin): `RED ` when the expected failure
-      -- shows, `r9  ` otherwise (a report: only conservation / the exact bound are asserted on the r9 head), `FAIL` if those fail
+      -- an r9 line never reads `ok`: `RED ` when the expected failure shows, `r9  ` otherwise (a report), `FAIL` if the conservation or exact-bound assertions fail
       let ln := if r.line.startsWith "ok  " then (if red != "" && shows then "RED " else "r9  ") ++ (r.line.drop 4).toString else r.line
       IO.println s!"{ln}{if red == "" then "" else if shows then s!" [RED as expected: {red}]" else s!" [RED MISSING: {red}]"}"
       if !shows then redMiss := redMiss + 1
@@ -736,8 +705,7 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"{if ge then "ok  " else "FAIL"} G8X SWEEP ({g8x.size} named rows: $100 / $1.37 x mm 2/4/20/100 x cap 1% / 5 bp x fall / rise at Core's dt = 1 half clamp x 4 run lengths): relay paid >= Core alone paid on every row{if ge then "" else " BELOW-CORE"}; rows ok {(g8x.filter (·.2.2.2)).size}/{g8x.size}"
     for e in g8x do IO.println s!"  {e.1}"
     if !ge then bad := bad + 1
-  -- fix round 11 (council r11 #1): the FALL rows. INFO: relay vs Core-alone lag per row. ASSERTED and NOT asserted: spec §Named-row facts
-  -- (the count and first slot of the per-slot excess are printed).
+  -- the FALL rows: INFO: relay vs Core-alone lag per row (spec §Named-row facts); the count and first slot of the per-slot excess are printed
   if fall.size > 0 then
     IO.println s!"{if fallMax then "ok  " else "FAIL"} FALL ({fall.size} named rows, ODD maxMove 5 / 7 / 9 only, source falls fF(mark)/2 a slot): the largest-lag fact of spec §Named-row facts on every row{if fallMax then "" else " NOT-ON-EVERY-ROW"}; INFO (not asserted): the per-slot form: {if fallPw then "holds on every row" else "false on some slots (see the rows)"}"
     for e in fall do IO.println s!"  {e}"

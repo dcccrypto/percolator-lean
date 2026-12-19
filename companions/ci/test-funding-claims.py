@@ -1,46 +1,110 @@
 #!/usr/bin/env python3
-"""Negative (and a few positive) tests of ci/check-funding-claims.py (PROC-040; lane beta/fr-claims).
+"""Negative (and a few positive) tests of ci/check-funding-claims.py, the FeedRelay PROSE LOCK (r15, 19 Dec 2026; lane beta/fr-claims).
 
-Every FAIL case below is a sentence that must be refused by the deny-by-default check:
-  R13-1..R13-4  the exact text of the council lean-feedrelay-r13 findings #1-#4 (taken from commit 45b968ac), plus the sentences the
-                old grep missed (attacker seat, grep-proof-all.txt: client :98, :111-113, :127; sim :522; FeedRelay.lean :1159-1160);
-  PROBE         reworded synonym probes that no keyword list of the r13 text contains;
-  RULE          the allow-list and pointer rules themselves (tag with edited text, unknown theorem name, wrong spec id, pointer plus a
-                paraphrase, stale or ill-formed allow-list rows).
-The PASS cases pin what is allowed (a pure pointer, an exact allow-listed sentence). Run: python3 -I -B ci/test-funding-claims.py
+Under a prose lock a sentence is refused because it is NOT REGISTERED, whatever its wording. Every insertion below is therefore a FAIL case:
+  R14-ATK / R14-CLERK / R14-RISK  the attacker, clerk-skeptic and risk seats' insertions of council lean-feedrelay-r14 (the lexical check let
+                                  12/15, 3/6 and 9/12 of them through; convener/atk_mutants-rerun.out);
+  R13                             the council r13 findings #1-#4 strings and the sentences the old grep missed;
+  GAP                             the r14 lexer gaps (Lean '"' char literal, TS regex after `return`, fenced / markdown blocks, template
+                                  literals, string literals of 3+ words) and further forms that must not hide a comment;
+  LOCK                            an edited registered line, a stale lock row, a DRAFT row, a PLAIN row changed to a claim, a duplicate row;
+  CLASS                           POINTER / FC-n rows that are not what their class says;
+  ALLOW                           the allow-list rows of the spec (premises, conclusion, references, stale rows).
+A PLAIN line changed to a claim in the source AND in the lock at the same time is caught only by the screen (LOCK-plain-claim-*): the screen
+is a lexicon and is not complete; the guard for PLAIN is the lock itself (any new line needs a lock row, a person classes it).
+Run: python3 -I -B ci/test-funding-claims.py
 """
-import os, sys, importlib.util, copy
+import os, sys, importlib.util, shutil, tempfile
 
 sys.dont_write_bytecode = True
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location("chk", os.path.join(ROOT, "ci", "check-funding-claims.py"))
 chk = importlib.util.module_from_spec(spec); spec.loader.exec_module(chk)
 
-def results(kind, text):
-    ctx = chk.Ctx(ROOT)
-    rel = "x.ts" if kind == "ts" else "x.lean"
-    return chk.scan_file(ctx, rel, text=text), ctx
+FR = "Companions/FeedRelay.lean"; VER = "Companions/FeedRelayVerify.lean"; SIM = "tests/FeedRelayFundingSim.lean"; TS = "client/feedrelay.ts"
+SPEC = chk.SPEC
+orig = {f: open(os.path.join(ROOT, f), encoding="utf-8").read() for f in chk.SCOPE}
+lock_rows, _ = chk.read_lock(ROOT)
 
 bad = []; n = 0
-def must_fail(name, kind, text):
-    global n; n += 1
-    res, _ = results(kind, text)
-    if not any(not r[2] for r in res):
-        bad.append(f"{name}: expected a FAIL, got {[(r[1], r[3]) for r in res] or 'no funding claim found'}")
-def must_pass(name, kind, text, want_claims=1):
-    global n; n += 1
-    res, _ = results(kind, text)
-    if len(res) < want_claims or any(not r[2] for r in res):
-        bad.append(f"{name}: expected {want_claims}+ claim(s), all passing, got {[(r[1], r[2], r[3]) for r in res]}")
+def run(texts=None, lock=None, tmp_edit=None):
+    """-> list of error strings for a mutated tree. tmp_edit(root): edits a temp copy of the tree (spec / lock files)."""
+    if tmp_edit is None and lock is None: return chk.check(ROOT, texts=texts)[0]
+    t = tempfile.mkdtemp(prefix="frlock-")
+    try:
+        for d in ("Companions", "tests", "client", "docs", "ci", "e2e"):
+            os.makedirs(os.path.join(t, d), exist_ok=True)
+        for pat in ("Companions/*.lean", "tests/FeedRelay*.lean", "client/*.ts", "docs/feed-relay-spec.md", "ci/feedrelay-prose.tsv", "e2e/feedrelay-*.ts"):
+            import glob
+            for f in glob.glob(os.path.join(ROOT, pat)): shutil.copy(f, os.path.join(t, os.path.relpath(f, ROOT)))
+        if lock is not None:
+            with open(os.path.join(t, chk.LOCK), "w", encoding="utf-8") as fh:
+                fh.write("file\tclass\ttext\n" + "\n".join(f"{f}\t{c}\t{x}" for f, c, x in lock) + "\n")
+        if tmp_edit: tmp_edit(t)
+        return chk.check(t, texts=texts)[0]
+    finally: shutil.rmtree(t)
 
-# ---- r13 #1: client/feedrelay.ts fundingGapBound doc (deleted from the tree)
-must_fail("R13-1 fundingGapBound doc", "ts", """/** The units the relay may leave unpaid over a run of landed cranks: this returns `lossyLandings + startCarryUnits`. The theorems behind it are
+def must_fail(name, errs, frag=None):
+    global n; n += 1
+    if not errs: bad.append(f"{name}: expected a FAIL, got none")
+    elif frag and not any(frag in e for e in errs): bad.append(f"{name}: expected a FAIL mentioning {frag!r}, got {errs[:3]}")
+def must_pass(name, errs):
+    global n; n += 1
+    if errs: bad.append(f"{name}: expected a pass, got {errs[:3]}")
+
+def ins(name, f, text, marker):
+    """append `text` to scoped file f: the check must fail with the line carrying `marker` named as not registered"""
+    must_fail(name, run(texts={f: orig[f] + text}), marker)
+LOCKROWS = [(f, c, t) for _, f, c, t in lock_rows]
+
+# ---- baseline
+must_pass("BASE the tree passes", run())
+
+# ---- r14 attacker insertions (convener/atk_mutants-rerun.out: 12 of these 15 survived the lexical check)
+A = [
+ ("P1-pointer-false-bound", FR, "\n/-- `relayFund` is above `pCapNat`. -/\ndef zzA : Nat := 0\n", "`relayFund` is above"),
+ ("P2-pointer-number", FR, "\n/-- `relayFund` is 0 below `FUND_DEN_NAT`. -/\ndef zzB : Nat := 0\n", "`relayFund` is 0 below"),
+ ("P3-pointer-states", TS, "\n// spec §Theorems R3 `pCap_zero_below_G` says `relayFund` is above `pCapNat`.\n", "says `relayFund` is above"),
+ ("E1-equation-r13-1-reworded", TS, "\n// The unpaid funding of a run = lossy landings + start carry units.\n", "The unpaid funding of a run"),
+ ("E2-conservation-dropped-term", FR, "\n-- Per step, paid + carried = owed.\n", "Per step, paid + carried"),
+ ("E3-spelled-number", TS, "\n// The relay pays one unit per landing.\n", "The relay pays one unit"),
+ ("L1-overpay", TS, "\n// Longs never overpay and shorts never get overcharged.\n", "Longs never overpay"),
+ ("L2-settlement", TS, "\n// Traders are never charged more than Core's own limit.\n", "Traders are never charged"),
+ ("L3-notfunding-exempt", TS, "\n// Funding never exceeds the cap; the payer pays rent separately.\n", "Funding never exceeds the cap"),
+ ("L4-receive", TS, "\n// Shorts always receive the full premium-implied transfer.\n", "Shorts always receive"),
+ ("S1-fenced-block", FR, "\n/-- Funding example:\n```\nthe relay never leaves more than 1 unit unpaid per landing\n```\n-/\ndef zzC : Nat := 0\n", "the relay never leaves more than 1 unit"),
+ ("S2-lean-char-literal", FR, "\ndef zzQ : Char := '\"'\n-- The relay never leaves funding unpaid.\ndef zzR : String := \"x\"\n", "The relay never leaves funding unpaid"),
+ ("S3-ts-regex-after-return", TS, "\nexport function zzRe(s: string) { return /\"/.test(s); }\n// The relay never leaves funding unpaid.\nexport const zzS = \"x\";\n", "The relay never leaves funding unpaid"),
+ ("S4-codespan-hidden", TS, "\n// Funding: `relay never pays less than Core alone`.\n", "relay never pays less than Core alone"),
+ ("C0-control-plain", TS, "\n// The relay never leaves funding unpaid.\n", "The relay never leaves funding unpaid"),
+]
+for nm, f, t, mk in A: ins("R14-ATK " + nm, f, t, mk)
+
+# ---- r14 clerk-skeptic probes (seats/clerk-skeptic-evidence/probes.txt: 3 of 6 passed the lexical check)
+for s in ["The relay never underpays holders.", "Traders always receive their full accrual.", "Holders get nothing less than the premium owed.",
+          "Long positions are made whole within one crank.", "Settlement of the basis is exact to one atom.", "The relay keeps the carry under 2 atoms per landing."]:
+    ins("R14-CLERK " + s[:30], TS, f"\n// {s}\n", s)
+# ---- r14 risk lexicon mutants (seats/risk-evidence/lexicon-mutants.log: 9 of 12 survived)
+for s in ["A landing pays one whole funding unit.", "The relay collects twice what Core alone collects.", "The relay collects half of the formula.",
+          "Funding is paid in full on a landing.", "The relay pays the whole funding formula.", "Core needs G slots to pay a funding unit.",
+          "A held crank costs the payer ten units of funding.", "The relay collects the formula.",
+          "Relay funding paid: `paid >= 2 * formula` on every landing.", "Funding collected: `relay paid = formula`.",
+          "Funding: the relay pays at least what Core alone pays.", "Unpaid units of a landing: at most one (`held_landing_grow`)."]:
+    ins("R14-RISK " + s[:30], FR, f"\n-- {s}\n", s)
+    ins("R14-RISK-ts " + s[:30], TS, f"\n// {s}\n", s)
+# ---- r14 finding #2 / #3 sentences (the FC-3 comparison and the G definition) in the client
+ins("R14-2 FC-3 sentence", TS, "\n// the relay collects at least what Core alone collects on every one of those rows\n", "the relay collects at least what Core alone")
+ins("R14-3 G definition", TS, "\n/** `G`: the slots Core needs to pay one whole funding unit (Lean `pCap_zero_below_G`, `pCap_unfundable`; see `fundingRegime`). */\n", "the slots Core needs to pay one whole funding unit")
+ins("R14-5 floor equality", TS, "\n/** Heartbeat landings over `slots` slots: `floor(slots / holdSlots)` (theorem `holdover_count_le`; premises and scope: spec §Theorems). */\n", "Heartbeat landings over")
+
+# ---- r13 #1-#4 (the text of the council r13 findings) and the sentences the old grep missed
+r13 = [
+ ("R13-1 fundingGapBound doc", TS, """/** The units the relay may leave unpaid over a run of landed cranks: this returns `lossyLandings + startCarryUnits`. The theorems behind it are
  *  `fundRunB_gap_le` and `held_landing_grow` (spec §Theorems R-GAP, R2). A lossy landing is one that was exempt from the hold:
  *  tracking, heartbeat, fit, >= 256 units, capHold = 0 or pCap = 0. Heartbeat landings are at most `fundingHeartbeatLandings`. */
 export const fundingGapBound = (lossyLandings: bigint, startCarryUnits = 0n): bigint => lossyLandings + startCarryUnits;
-""")
-# ---- r13 #2: FeedRelay.lean "bound each landing by 1"
-must_fail("R13-2 per-landing bound", "lean", """/-! #### The exact funding residual (fix round 5, council r5 #3, #4)
+""", "The units the relay may leave unpaid"),
+ ("R13-2 per-landing bound", FR, """/-! #### The exact funding residual (fix round 5, council r5 #3, #4)
 
 A landed crank sends `p = min(⌊o/DEN⌋, k)` whole units (`k` = Core's `fundCap` at that crank, `o = c + a` the owed numerator) and keeps the
 rest up to its bound `b` (`carryMaxW`, which moves with the price). Whatever the gate, exemptions, binding caps, cadence or price
@@ -48,96 +112,160 @@ path, the total shortfall against the formula `⌊(c + Σ a)/DEN⌋` is counted 
 `growOf c a k = max(0, need − k)` with `need = ⌊(c+a)/DEN⌋ − ⌊c/DEN⌋`. `fundRunB_gap_le` is the stated residual (spec §Theorems R-GAP); `grow_le_one` and
 `reserved_landing_grow` bound each landing by 1 when the rate is within the market's own cap, and `holdover_count_le` bounds the number of
 landings that can be left unpaid by the hold window. -/
-""")
-must_fail("R13-2a 'Whatever the gate' sentence alone", "lean", """/-! x
-
-path, the total shortfall against the formula `⌊(c + Σ a)/DEN⌋` is counted PER LANDING by the whole units Core's cap did not cover.
-Whatever the gate, exemptions, binding caps, cadence or price path, the shortfall is counted PER LANDING by the whole units Core's cap did not cover. -/
-""")
-must_fail("R13-2b 'bound each landing'", "lean", """/-! x
-
-`grow_le_one` and `reserved_landing_grow` bound each landing by 1 when the rate is within the market's own cap. -/
-""")
-# ---- r13 #3: G12 docstring, closed list of lossy kinds
-must_fail("R13-3 G12 closed list", "lean", """/-- **G12 (`gate_land_before_hold`, fix round 7, council r7 #3)**: every crank that LANDS before `holdDt` pays at least one whole unit, or
+""", "Whatever the gate, exemptions"),
+ ("R13-2b bound each landing", FR, "/-- `grow_le_one` and `reserved_landing_grow` bound each landing by 1 when the rate is within the market's own cap. -/\n", "bound each landing by 1"),
+ ("R13-3 G12 closed list", FR, """/-- **G12 (`gate_land_before_hold`, fix round 7, council r7 #3)**: every crank that LANDS before `holdDt` pays at least one whole unit, or
     owes no whole unit, or is tracking-limited (and then not halved), or is outside the hold (`!fits`, ≥ 256 units, `capHold = 0`). With
     `held_landing_grow` (spec §Theorems R2), the lossy landings are the tracking ones (counted by `trk_count_bound`), the
     heartbeat ones (`holdover_count_le`) and the exempt ones. -/
-theorem gate_land_before_hold : True := trivial
-""")
-must_fail("R13-3a closed list alone", "lean", """/-- With `held_landing_grow` (spec §Theorems R2), the lossy landings are the tracking ones, the heartbeat ones and the exempt ones. -/
-theorem x : True := trivial
-""")
-# ---- r13 #4: sim comment and the sentences the old grep missed
-must_fail("R13-4 sim:522 grow_le_one", "lean", """    -- `grow_le_one`: a landing with ≥ 256 units of Core's cap pays them and leaves ≤ 1, so ≤ 1 lost per 256 paid
-    let bigOk := st.lossBig * 256 ≤ st.paidBig + 256
-""")
-must_fail("R13-4 FeedRelay.lean:1159 V6", "lean", """/-- **V6 (`reserved_landing_grow`)**: a landing with the reserve (`pCap = ⌊b/DEN⌋`, `2·pCap ≤ maxAllowed`, rate within the market's own cap `a ≤ b`) leaves at most 1
+""", "every crank that LANDS before"),
+ ("R13-4 sim grow_le_one", SIM, "    -- `grow_le_one`: a landing with ≥ 256 units of Core's cap pays them and leaves ≤ 1, so ≤ 1 lost per 256 paid\n", "a landing with ≥ 256 units"),
+ ("R13-4 V6", FR, """/-- **V6 (`reserved_landing_grow`)**: a landing with the reserve (`pCap = ⌊b/DEN⌋`, `2·pCap ≤ maxAllowed`, rate within the market's own cap `a ≤ b`) leaves at most 1
     whole unit unpaid, and none when Core's per-update cap covers the owed units. -/
-theorem reserved_landing_grow : True := trivial
-""")
-must_fail("R13-4 client:98 unfundable", "ts", """/**
+""", "**V6 (`reserved_landing_grow`)**"),
+ ("R13-4 client unfundable", TS, """/**
  *  "unfundable" - G > maxStaleness: no update at a gap dt <= maxStaleness pays a whole unit (Core-inherent, `pCap_unfundable`). Only an update at a
  *                 gap > maxStaleness could, i.e. one that lets the market go stale and risks Core's Op 14 wind-down first; the relay never waits
  *                 that long (its heartbeat window lands every crank by maxStaleness), so it collects nothing here. */
-""")
-must_fail("R13-4 client:111-113 trend limit", "ts", """/** The fastest steady source drift (bps of the price per slot) that still lets the relay land a crank at a gap where Core's cap pays a unit: one Core clamp step
+""", "no update at a gap dt"),
+ ("R13-4 client trend limit", TS, """/** The fastest steady source drift (bps of the price per slot) that still lets the relay land a crank at a gap where Core's cap pays a unit: one Core clamp step
  *  (`maxMoveBps`) over the `G` slots Core needs (`fundingGapSlots`). A source that drifts faster makes the relay land at a gap Core pays 0 for (tracking priority,
  *  above). 0 when Core never pays (G = 0). */
-""")
-must_fail("R13-4 client:127 holdover", "ts", """/** At most `floor(slots / holdSlots)` landings over `slots` slots follow a gap of at least `holdSlots` (`holdover_count_le`). */
-export const fundingHeartbeatLandings = 0;
-""")
-must_fail("R13-4 client:289 ewma lag", "ts", """/** The EWMA's lag behind a raw source that moves at most `v` atoms per slot (Lean `ewma_step`, spec §Theorems E1; T1S `trk_raw_bound`): `L = ceil((1e4 - alpha) * v / alpha)`
+""", "The fastest steady source drift"),
+ ("R13-4 client holdover", TS, "/** At most `floor(slots / holdSlots)` landings over `slots` slots follow a gap of at least `holdSlots` (`holdover_count_le`). */\n", "At most `floor(slots / holdSlots)`"),
+ ("R13-4 client ewma lag", TS, """/** The EWMA's lag behind a raw source that moves at most `v` atoms per slot (Lean `ewma_step`, spec §Theorems E1; T1S `trk_raw_bound`): `L = ceil((1e4 - alpha) * v / alpha)`
  *  (0 at alpha 0 or >= 1e4). This is Toly's smoothing lag, not the relay's. */
-""")
-# ---- synonym / reworded probes (none of these words is in the r13 text)
-must_fail("PROBE outstanding", "lean", "/-- A single landing never leaves more than one unit outstanding. -/\ntheorem x : True := trivial\n")
-must_fail("PROBE forfeits", "lean", "-- The relay forfeits at most one whole unit per crank when the rate is within Core's cap.\n")
-must_fail("PROBE uncollected", "lean", "/-! Total uncollected funding over a run is bounded by the heartbeat count. -/\n")
-must_fail("PROBE no less", "lean", "-- Each crank that lands pays no less than the funding owed, up to Core's limit.\n")
-must_fail("PROBE ts always", "ts", "/** Collected funding is always at least Core's. */\nexport const x = 1;\n")
-must_fail("PROBE ts shortfall", "ts", "// the shortfall of one landing never exceeds 1\nexport const y = 2;\n")
-must_fail("PROBE ts digits", "ts", "/** A landing leaves 1 unit unpaid. */\nexport const z = 3;\n")
+""", "The EWMA's lag behind a raw source"),
+ ("R13 PROBE outstanding", FR, "/-- A single landing never leaves more than one unit outstanding. -/\n", "A single landing never leaves"),
+ ("R13 PROBE forfeits", FR, "-- The relay forfeits at most one whole unit per crank when the rate is within Core's cap.\n", "The relay forfeits at most"),
+ ("R13 PROBE ts always", TS, "/** Collected funding is always at least Core's. */\n", "Collected funding is always"),
+ ("R13 PROBE ts digits", TS, "/** A landing leaves 1 unit unpaid. */\n", "A landing leaves 1 unit"),
+]
+for nm, f, t, mk in r13: ins(nm, f, t, mk)
 
-# ---- rules
-must_fail("RULE pointer + paraphrase", "lean", "/-- `held_landing_grow` bounds each landing by 1 (spec §Theorems R2). -/\ntheorem x : True := trivial\n")
-must_fail("RULE pointer, wrong id", "lean", "/-- `held_landing_grow` (spec §Theorems R-GROW). -/\ntheorem x : True := trivial\n")
-must_fail("RULE pointer, id missing", "lean", "/-- Each landing is covered by `held_landing_grow`. -/\ntheorem x : True := trivial\n")
-must_fail("RULE pointer, id not in spec", "lean", "/-- `held_landing_grow` (spec §Theorems R99). -/\ntheorem x : True := trivial\n")
-must_fail("RULE unknown theorem name", "lean", "/-- `grow_always_le_one` (spec §Theorems R-GROW). -/\ntheorem x : True := trivial\n")
-must_fail("RULE tag not in allow-list", "ts", "/** [FC-99] Collected funding is always at least Core's. */\nexport const x = 1;\n")
-must_fail("RULE tag with edited text", "ts", "/** [FC-2] `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0` for every `dt`. */\nexport const x = 1;\n")
-must_fail("RULE tag borrowed for another sentence", "ts", "/** [FC-1] A landing never leaves more than 1 unit unpaid. */\nexport const x = 1;\n")
-must_pass("PASS pure pointer", "lean", "/-- Theorems on it: `fundRunB_gap_le`, `grow_le_one` (statements, premises and scope: spec §Theorems R-GAP, R-GROW). -/\ntheorem x : True := trivial\n", 0)
-must_pass("PASS theorem label pointer", "lean", "/-- **K1 (`fundStep_le_cap`)**: the statement is the signature below. -/\ntheorem x : True := trivial\n", 1)
-must_pass("PASS allow-listed exact sentence", "ts", "/** [FC-2] `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0` for every `dt ≤ maxStal`. */\nexport const x = 1;\n", 1)
+# ---- lexer gaps: a claim next to / inside constructs that hid it from the r14 lexer, and constructs that must still be seen
+CL = "The relay never leaves funding unpaid."
+gaps = [
+ ("GAP lean char literal quote", FR, f"\ndef zzQ : Char := '\"'\n-- {CL}\n"),
+ ("GAP lean char literal same line", FR, f"\ndef zzQ : Char := '\"' -- {CL}\n"),
+ ("GAP lean escaped char literal", FR, f"\ndef zzQ : Char := '\\''\n-- {CL}\n"),
+ ("GAP lean string holding comment marks", FR, f"\ndef zzQ : String := \"-- /- x\"\n-- {CL}\n"),
+ ("GAP lean nested block comment", FR, f"\n/- a /- b -/ {CL} -/\n"),
+ ("GAP lean block after code", FR, f"\ndef zzQ : Nat := 0 /- {CL} -/\n"),
+ ("GAP lean docstring fence lines", FR, f"\n/-- x\n```lean\n{CL}\n```\n-/\ndef zzQ : Nat := 0\n"),
+ ("GAP lean markdown table row", FR, f"\n/-- | a | {CL} |\n|---|---|\n-/\ndef zzQ : Nat := 0\n"),
+ ("GAP lean module doc", FR, f"\n/-! {CL} -/\n"),
+ ("GAP lean sim comment", SIM, f"\n-- {CL}\n"),
+ ("GAP lean SA11 comment", "tests/FeedRelaySA11.lean", f"\n-- {CL}\n"),
+ ("GAP lean Verify docstring", VER, f"\n/-- {CL} -/\ndef zzQ : Nat := 0\n"),
+ ("GAP ts regex after return", TS, f"\nexport function zzRe(s: string) {{ return /\"/.test(s); }}\n// {CL}\n"),
+ ("GAP ts regex after assignment", TS, f"\nconst zzRe = /\"/g; // {CL}\n"),
+ ("GAP ts regex with slash in class", TS, f"\nconst zzRe = /[/]\"/; // {CL}\n"),
+ ("GAP ts regex after paren", TS, f"\nif (/'/.test(\"a\")) {{ }} // {CL}\n"),
+ ("GAP ts division then comment", TS, f"\nconst zzD = 6n / 3n; // {CL}\n"),
+ ("GAP ts block comment fence", TS, f"\n/**\n```\n * {CL}\n```\n */\n"),
+ ("GAP ts block after code", TS, f"\nconst zzQ = 1; /* {CL} */\n"),
+ ("GAP ts template literal", TS, f"\nconst zzT = `a ${{1 + 1}} {CL}`;\n"),
+ ("GAP ts template with nested template", TS, f"\nconst zzT = `a ${{`b`}}`; // {CL}\n"),
+ ("GAP ts string literal 3+ words", TS, f"\nconst zzS = \"{CL}\";\n"),
+ ("GAP ts single-quoted string 3+ words", TS, f"\nconst zzS = '{CL}';\n"),
+ ("GAP ts string in throw", TS, f"\nthrow new Error(\"{CL}\");\n"),
+ ("GAP ts apostrophe in comment then comment", TS, f"\n// Core's cap\n// {CL}\n"),
+]
+for nm, f, t in gaps: ins(nm, f, t, CL)
+# a new regex literal is itself prose to register
+must_fail("GAP ts regex literal is registered", run(texts={TS: orig[TS] + "\nconst zzRe = /x+/;\n"}), "REGEX /x+/")
 
-# ---- allow-list well-formedness (mutate a copy of the parsed rows)
-def allow_errors(mut):
-    ctx = chk.Ctx(ROOT); ctx.allow = copy.deepcopy(ctx.allow); mut(ctx.allow); return chk.validate_allow(ctx)
-def must_error(name, mut, frag):
+# ---- lexer sanity (entries of crafted sources)
+def ent(rel, src): return [t for _, t in chk.entries(rel, src)]
+def must_entries(name, rel, src, want):
     global n; n += 1
-    errs = allow_errors(mut)
-    if not any(frag in e for e in errs): bad.append(f"{name}: expected an allow-list error containing {frag!r}, got {errs}")
-must_error("RULE row names a missing theorem", lambda a: a["FC-1"].update(ref="thm:pCap_zero_nowhere"), "does not exist")
-must_error("RULE row names a missing sim row", lambda a: a["FC-3"].update(ref="row:ZZNOSUCHROW"), "is not in the sim/e2e")
-must_error("RULE row premises not verbatim", lambda a: a["FC-1"].update(prem="`(h : dt < FUND_DEN_NAT)`"), "not verbatim in the signature")
-must_error("RULE row premises not quoted", lambda a: a["FC-1"].update(prem="all inputs"), "must quote")
-must_error("RULE row premises empty", lambda a: a["FC-2"].update(prem=""), "premises cell empty")
-must_error("RULE row without reference", lambda a: a["FC-2"].update(ref=""), "no theorem or row")
-must_error("RULE row with a free-text reference", lambda a: a["FC-2"].update(ref="trust me"), "neither thm")
-# a stale row (used by no sentence) is an error of the whole check
-n += 1
-ctx = chk.Ctx(ROOT); ctx.allow = copy.deepcopy(ctx.allow)
-ctx.allow["FC-9"] = dict(text="unused", ref="thm:pCap_unfundable", prem="`(h : maxStal * (oldP * mf) < FUND_DEN_NAT)`")
-if "FC-9" in ctx.used or "FC-9" not in set(ctx.allow) - ctx.used: bad.append("stale row not detected")
+    got = ent(rel, src)
+    if got != want: bad.append(f"{name}: entries {got} != {want}")
+must_entries("LEX lean char quote then comment", "x.lean", "def c : Char := '\"'\n-- hello there world\n", ["hello there world"])
+must_entries("LEX lean prime ident", "x.lean", "def x' := 1 -- a b c\n", ["a b c"])
+must_entries("LEX lean string dashes", "x.lean", "def s := \"a -- b\" -- c d e\n", ["c d e"])
+must_entries("LEX lean nested", "x.lean", "/- a /- b -/ c -/\ndef z := 1\n", ["a /- b -/ c"])
+must_entries("LEX ts regex quote", "x.ts", "const r = /\"/; // a b c\n", ["REGEX /\"/", "a b c"])
+must_entries("LEX ts division", "x.ts", "const r = 6n / 3n; // a b c\n", ["a b c"])
+must_entries("LEX ts string 3 words only", "x.ts", "f(\"one two\"); f(\"one two three\");\n", ["one two three"])
+must_entries("LEX ts template lines", "x.ts", "const t = `a b ${x}\nc d`;\n", ["a b ${x}", "c d"])
+must_entries("LEX ts block comment stars", "x.ts", "/**\n * a b\n *  c d\n */\n", ["a b", "c d"])
 
-# ---- the tree itself must pass (the CI step runs the checker; this guards the test inputs against a vacuous lexicon)
-n += 1
-ctx = chk.Ctx(ROOT); tot = 0
-for rel in chk.SCOPE: tot += len(chk.scan_file(ctx, rel))
-if tot < 10: bad.append(f"the lexicon found only {tot} claims in the tree: too narrow")
+# ---- the lock: edited / stale / draft / duplicate rows
+reg_plain = [(f, t) for f, c, t in LOCKROWS if c == "PLAIN" and f == FR and len(t.split()) > 6][0]
+f0, t0 = reg_plain
+must_fail("LOCK edited registered line (source)", run(texts={f0: orig[f0].replace(t0, t0 + " and never more", 1)}), "not registered")
+must_fail("LOCK edited registered line (one word)", run(texts={f0: orig[f0].replace(t0, t0.replace(" the ", " every ", 1) if " the " in t0 else t0 + "!", 1)}), "not registered")
+must_fail("LOCK edited line leaves a stale row", run(texts={f0: orig[f0].replace(t0, t0 + " x", 1)}), "stale lock row")
+must_fail("LOCK deleted line leaves a stale row", run(texts={f0: orig[f0].replace(t0, "", 1)}), "stale lock row")
+must_fail("LOCK stale row for a line that never existed", run(lock=LOCKROWS + [(FR, "PLAIN", "A line that is not in the file at all")]), "stale lock row")
+must_fail("LOCK stale row in the spec section", run(lock=LOCKROWS + [(SPEC, "PLAIN", "A spec line that is not there")]), "stale lock row")
+must_fail("LOCK DRAFT row", run(lock=[(f, ("DRAFT" if (f, t) == (f0, t0) else c), t) for f, c, t in LOCKROWS]), "DRAFT")
+must_fail("LOCK duplicate row", run(lock=LOCKROWS + [(f0, "PLAIN", t0)]), "registered twice")
+must_fail("LOCK unknown class", run(lock=[(f, ("OK" if (f, t) == (f0, t0) else c), t) for f, c, t in LOCKROWS]), "unknown class")
+must_fail("LOCK missing lock file", run(lock=[]), "not registered")
+# PLAIN line changed to a claim in the source AND the lock (the screen is the only net here)
+for i, claim in enumerate(["Per step, paid + carried = owed.", "The relay never pays less than Core alone pays.", "Funding is at most one unit per landing."]):
+    must_fail(f"LOCK-plain-claim-{i}", run(texts={f0: orig[f0].replace(t0, claim, 1)},
+              lock=[(f, c, (claim if (f, t) == (f0, t0) else t)) for f, c, t in LOCKROWS]), "reads as a funding claim")
+# a new line registered as PLAIN or POINTER without being what the class says
+must_fail("LOCK new claim registered PLAIN", run(texts={TS: orig[TS] + "\n// The relay never leaves funding unpaid.\n"}, lock=LOCKROWS + [(TS, "PLAIN", CL)]), "reads as a funding claim")
+# whitespace-only reflow of a registered line keeps passing (registration is by normalised text)
+must_pass("LOCK whitespace reflow", run(texts={f0: orig[f0].replace(t0, "   " + t0.replace(" ", "  ", 1), 1)}))
+# line numbers may move
+must_pass("LOCK lines move", run(texts={FR: "\n\n\n" + orig[FR]}))
+
+# ---- POINTER / FC-n class rows
+def with_row(f, cls, text, src_text=None):
+    """add one source line (to f) and its lock row"""
+    return run(texts={f: orig[f] + (src_text if src_text is not None else PT(text, f))}, lock=LOCKROWS + [(f, cls, text)])
+PT = lambda t, f=FR: "\n" + ("// " if f.endswith(".ts") else "-- ") + t + "\n"
+ptr_ok = "Theorems: `fundRunB_gap_le`, `grow_le_one` (spec §Theorems R-GAP, R-GROW)."
+must_pass("CLASS pure pointer", with_row(FR, "POINTER", ptr_ok))
+must_pass("CLASS theorem label pointer", with_row(FR, "POINTER", "**K1b (`fundStep_le_cap`)**: the statement is the signature below."))
+for nm, t, frag in [
+ ("pointer + paraphrase", "`held_landing_grow` bounds each landing by 1 (spec §Theorems R2).", "not a pure pointer"),
+ ("pointer, wrong id", "`held_landing_grow` (spec §Theorems R-GROW).", "R2"),
+ ("pointer, id missing", "Each landing is covered by `held_landing_grow`.", "spec id"),
+ ("pointer, id missing 2", "`held_landing_grow`.", "has a spec id"),
+ ("pointer, id not in spec", "`held_landing_grow` (spec §Theorems R99).", "R99"),
+ ("pointer, unknown name", "`grow_always_le_one` (spec §Theorems R-GROW).", "no declaration"),
+ ("pointer, false bound by name", "`relayFund` is above `pCapNat`.", "not a pure pointer"),
+ ("pointer, 'says'", "spec §Theorems R3 `pCap_zero_below_G` says `relayFund` is above `pCapNat`.", "R3"),
+ ("pointer, number", "`relayFund` is 0 below `FUND_DEN_NAT`.", "not a pure pointer"),
+ ("pointer, no name", "See the spec.", "no name or spec cite"),
+]:
+    must_fail("CLASS " + nm, with_row(FR, "POINTER", t), frag)
+FC1 = [t for f, c, t in LOCKROWS if c == "FC-1" and f == TS][0]
+FC1s = FC1.replace("[FC-1] ", "")
+must_fail("CLASS FC tag with edited text", with_row(TS, "FC-1", FC1.replace("then", "then always"), "\n// " + FC1.replace("then", "then always") + "\n"), "differs from allow-list row")
+must_fail("CLASS FC tag borrowed for another sentence", with_row(TS, "FC-1", "[FC-1] A landing never leaves more than 1 unit unpaid."), "differs from allow-list row")
+must_fail("CLASS FC tag not in the allow-list", with_row(TS, "FC-99", "[FC-99] x y z"), "not in the spec allow-list")
+must_fail("CLASS FC line without its tag", with_row(TS, "FC-1", FC1s), "must carry exactly the tag")
+must_fail("CLASS FC-2 text under FC-1", with_row(TS, "FC-1", FC1.replace("FC-1", "FC-2").replace("pCap_zero_below_G", "pCap_unfundable")), "must carry exactly the tag")
+must_fail("CLASS PLAIN with an FC tag", with_row(TS, "PLAIN", "[FC-1] x y z"), "carries an [FC-n] tag")
+# an FC row of the spec edited
+def spec_edit(fn):
+    def e(t):
+        p = os.path.join(t, SPEC); s = open(p, encoding="utf-8").read(); s2 = fn(s)
+        assert s2 != s; open(p, "w", encoding="utf-8").write(s2)
+    return e
+must_fail("ALLOW spec row text edited (lock + client stale)", run(tmp_edit=spec_edit(lambda s: s.replace("then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G", "then `pCapNat oldP mf dt = 0` always. | thm:pCap_zero_below_G"))))
+must_fail("ALLOW conclusion differs from the signature", run(tmp_edit=spec_edit(lambda s: s.replace("| `pCapNat oldP mf dt = 0` |", "| `pCapNat oldP mf dt ≤ 0` |"))), "conclusion")
+must_fail("ALLOW conclusion cell missing", run(tmp_edit=spec_edit(lambda s: s.replace("| `pCapNat oldP mf dt = 0` |", "|  |"))), "conclusion cell")
+must_fail("ALLOW conclusion weaker (FC-2 drops the quantifier)", run(tmp_edit=spec_edit(lambda s: s.replace("| `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0` |", "| `pCapNat oldP mf dt = 0` |"))), "conclusion")
+must_fail("ALLOW sentence lacks the conclusion", run(tmp_edit=spec_edit(lambda s: s.replace("then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G", "then Core pays nothing. | thm:pCap_zero_below_G"))), "does not contain the theorem's conclusion")
+must_fail("ALLOW sentence lacks the premise", run(tmp_edit=spec_edit(lambda s: s.replace("if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`. | thm:", "if dt is small, then `pCapNat oldP mf dt = 0`. | thm:"))), "does not contain the premise")
+must_fail("ALLOW premises not verbatim", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`", "`(h : dt < FUND_DEN_NAT)`"))), "not verbatim in the signature")
+must_fail("ALLOW premises not quoted", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; `oldP mf dt` are any naturals;", "all inputs;"))), "must quote")
+must_fail("ALLOW row names a missing theorem", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_zero_below_G |", "| thm:pCap_zero_nowhere |"))), "does not exist")
+must_fail("ALLOW row with a free-text reference", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_unfundable |", "| trust me |"))), "neither thm")
+must_fail("ALLOW row names a missing sim row", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_unfundable |", "| row:ZZNOSUCHROW |"))), "is not in the sim/e2e")
+must_fail("ALLOW row with 4 cells (no conclusion)", run(tmp_edit=spec_edit(lambda s: s.replace("| `pCapNat oldP mf dt = 0` |\n", "\n", 1))), "5 cells")
+must_fail("ALLOW stale row (used by no source line)", run(tmp_edit=spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n| FC-9 | `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0`. | thm:pCap_unfundable | `(h : maxStal * (oldP * mf) < FUND_DEN_NAT)` | `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0` |\n\n### Conflict with Toly's AMM", 1))), "not used by any source line")
+must_fail("ALLOW a new spec line in the section is unregistered", run(tmp_edit=spec_edit(lambda s: s.replace("A row is true as stated or it is deleted.", "The relay collects at least what Core alone collects.\nA row is true as stated or it is deleted.", 1))), "not registered")
+must_fail("ALLOW FC-3 row re-added (dominance wording)", run(tmp_edit=spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n| FC-3 | Sim G8X: the relay collects at least what Core alone collects on every one of those rows. | row:G8X | the 128 rows | the relay pays at least Core alone |\n\n### Conflict with Toly's AMM", 1))), "FC-3")
 
 for b in bad: print("TEST FAIL:", b)
 print(f"funding-claims tests: {n - len(bad)} / {n} ok" + ("" if not bad else f" ({len(bad)} FAIL)"))

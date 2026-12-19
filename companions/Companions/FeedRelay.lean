@@ -1,43 +1,10 @@
 /-
   Companions.FeedRelay
-  Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified), a companion over
-  UNMODIFIED Toly Core (`percolator-lean` d8dee78), written in the style of his companions
-  (`OracleAdapter`, `EwmaOracle`): zero admin after init (except the one `halt` bit), client
-  pre-created program-owned accounts that must sign their own initialization, no CPI in the
-  publisher class.
-
-  Spec: docs/feed-relay-spec.md. Pin UP-011: percolator-lean d8dee78 + lean-svm 4adb202.
-
-  Why a relay can pause a market on unmodified Core (all `d8dee78`, file:line relative to the repo):
-  - The adapter reads a Custom `FEED` (`magic "FEED"@0, price@8, conf@16, publishSlot@24`) and requires
-    `curSlot - publishSlot <= maxFeedAge`, else `OErr.feedStale 300` (`OracleAdapter.lean:263-271`
-    `parseOracleFeed` Custom branch); the adapter pins `feedAccount` AND `feedOwner` at init (`:588-589`).
-  - A feed that is owned by THIS program is therefore written only by this program (Solana owner rule),
-    so "stop publishing" == "stop the oracle": the adapter crank fails stale, Core's mark ages
-    (`Core/SimpleOps.lean:179-258`: price moves only through `UpdateOracle`), opens/liquidations are
-    refused on a stale oracle, mode-1 reduce still works, and after `maxStaleness` anyone may wind
-    the market down (`SimpleOps.lean:272-284`).
-
-  Instructions (1-byte opcode):
-  0. `InitRelay` — one-shot; immutable except `halt`. Mode 0 = FEED publisher for the adapter.
-  1. `Push` — permissionless, mode 0, `halt == 0` only: re-publish the validated source price
-     into the FEED (price := Toly's `parseOracleFeed` result, no transform).
-  2. `SetHalt` — guardian only: flips the halt bit, touches nothing else.
-  3. `Crank` — permissionless, mode 1 only (see the section below).
-
-  Crank (mode 1), what it does now (fix round 12: no runtime change since round 10). GUARANTEES: each one has exactly one statement, in
-  the spec (`docs/feed-relay-spec.md`): §Theorems for the kernel-checked theorems (Lean signature copied verbatim, every
-  premise), §Named-row facts for what sim / e2e rows assert and what is not claimed. This file names a theorem and does not restate it.
-  - Funding: the split is `fundSplitU` (L2 `fundSplitU_eq`; `relay_fund_le_cap`), the carry is `cfg.fundCarry`. Theorems:
-    `fundRunB_conserve`, `fundRunB_gap_le`, `held_landing_grow` (spec §Theorems R-CONS, R-GAP, R2).
-   A hold writes only the EWMA and its slot tag (e2e `*.holds-write-only-ewma`).
-  - Tracking: T1H `trk_hold_dist_bound`, T1H-C `relay_vs_core_alone`, T1R `trk_gate_run_bound`, T1S `trk_raw_bound` and `far_hold_cost`
-    (FeedRelayVerify.lean) are theorems about the run model `gStep`: spec §Theorems (it states their scope and every premise). The runtime
-    pieces equal the model (L1, L5 `pricePlanU_eq`, L8, L9, L10), but no single lemma says `handleCrank`'s state step is `gStep`.
-  - The far tracking hold is `farTrackU`; its cost: `far_hold_cost` (spec §Theorems far_hold_cost).
-  - Named rows (counter-examples, FALL rows, FARB deleted) and what is NOT claimed: spec §Named-row facts.
-  - Hold horizon: the runtime uses `holdHznOf ms = ms − max(max(1, ms/8), min(ms/2, 300))` (L9 `holdHznOf_eq`); its theorem is G16
-    `hold_tolerance` (spec §Theorems G16); e2e `*.within-horizon`.
+    Halt lever + long-tail spot source for Toly's `OracleAdapter` (unmodified): a companion over unmodified Toly Core (`percolator-lean` d8dee78).
+    Spec: docs/feed-relay-spec.md. Pin UP-011: percolator-lean d8dee78 + lean-svm 4adb202.
+    Instructions (1-byte opcode): 0 `InitRelay`, 1 `Push`, 2 `SetHalt`, 3 `Crank`, 4 `InitRoot`, 5 `RegisterSource`, 6 `RetireSource`; accounts and data at each handler.
+    Mode 0: `Push` writes a Custom `FEED` owned by this program, read by Toly's `parseOracleFeed`. Mode 1: this program is the market's `oracleAuth` (`Crank`).
+    Theorems: spec §Theorems; named rows: spec §Named-row facts.
 -/
 import LeanSVM
 import Percolator.Layout
@@ -51,12 +18,12 @@ open LeanSVM.Math
 open LeanSVM.CPI
 open Percolator
 
-def MAGIC_FRLY : UInt32 := 0x594C5246 -- "FRLY"
-def TAG_FRLY   : UInt32 := 0x796C7266 -- "frly"
+def MAGIC_FRLY : UInt32 := 0x594C5246
+def TAG_FRLY   : UInt32 := 0x796C7266
 def EVT_PUSH     : UInt64 := 121
 def EVT_HALT     : UInt64 := 122
 def EVT_CRANK    : UInt64 := 123
-def EVT_HOLD     : UInt64 := 127   -- fix round 7: a held crank (no Core update; the EWMA advanced)
+def EVT_HOLD     : UInt64 := 127
 
 namespace RErr
   def progMismatch   : UInt64 := 960
@@ -85,8 +52,8 @@ namespace RErr
   def notPinnable    : UInt64 := 981 -- fix round 4: a Chainlink / Switchboard source (launcher v8: only a Pyth push feed can be pinned)
 end RErr
 
-def MAGIC_FRRT : UInt32 := 0x54525246 -- "FRRT" (relay root)
-def TAG_FRRT   : UInt32 := 0x74727266 -- "frrt" (root PDA seed)
+def MAGIC_FRRT : UInt32 := 0x54525246
+def TAG_FRRT   : UInt32 := 0x74727266
 def RELAY_VERSION : UInt8 := 3        -- cfg version (2 = identity-pinned source, fix round 3; 3 = Pyth-only, fix round 5: r3-era cfgs are refused)
 def EVT_ROOT     : UInt64 := 124
 def EVT_REGISTER : UInt64 := 125
@@ -99,9 +66,9 @@ namespace RootOff
   def version     : UInt64 := 4   -- u8 (1)
   def bump        : UInt64 := 5   -- u8 (canonical bump of ["frrt"])
   def count       : UInt64 := 8   -- u64 (entries in use)
-  def registrar   : UInt64 := 16  -- Pubkey (the only key that registers / retires sources; production: protocol Squads vault)
+  def registrar   : UInt64 := 16  -- Pubkey (registrar: registers / retires sources; production: protocol Squads vault)
   def pythPushProg : UInt64 := 48 -- Pubkey (Pyth push-oracle program; zero = no Pyth source can be registered)
-  def ownerPyth   : UInt64 := 80  -- Pubkey (the one owner a Pyth source may have: the Pyth receiver; zero = Pyth off)
+  def ownerPyth   : UInt64 := 80  -- Pubkey (owner program of a Pyth source: the Pyth receiver; zero = Pyth off)
   def ownerChainlink : UInt64 := 112 -- Pubkey (Chainlink store program; zero = Chainlink off)
   def ownerSwitchboard : UInt64 := 144 -- Pubkey (Switchboard on-demand program; zero = Switchboard off)
   def entries     : UInt64 := 192
@@ -124,7 +91,6 @@ namespace EntOff
   def regSlot     : UInt64 := 168 -- u64
 end EntOff
 
-/-- Controller fields read for the identity snapshot (Launcher `CL_OWNER`/`CL_WRITER`/`SB_AUTHORITY`/`SB_FEEDHASH`; unreachable since round 4: only Pyth is registered). -/
 def CL_OWNER     : UInt64 := 10
 def CL_WRITER    : UInt64 := 74
 def SB_AUTHORITY : UInt64 := 2056
@@ -135,14 +101,14 @@ def SB_FEEDHASH  : UInt64 := 2120
 namespace CfgOff
   def size          : UInt64 := 352
   def magic         : UInt64 := 0   -- u32 "FRLY"
-  def version       : UInt64 := 4   -- u8 (`RELAY_VERSION` = 2; version-1 cfgs are refused)
+  def version       : UInt64 := 4   -- u8 (`RELAY_VERSION`)
   def sourceType    : UInt64 := 5   -- u8 (OracleAdapter feed type: 1 Pyth V2, 2 Chainlink, 3 Switchboard)
   def mode          : UInt64 := 6   -- u8 (0 = FEED publisher, 1 = oracleAuth/Crank)
   def halt          : UInt64 := 7   -- u8 (written by SetHalt)
   def percProg      : UInt64 := 8   -- Pubkey (info; mode 1: checked on every Crank)
   def feed          : UInt64 := 40  -- Pubkey (mode 0: the FEED this program owns and writes)
-  def sourceAccount : UInt64 := 72  -- Pubkey (pinned source feed account)
-  def sourceOwner   : UInt64 := 104 -- Pubkey (pinned owner of the source account)
+  def sourceAccount : UInt64 := 72
+  def sourceOwner   : UInt64 := 104
   def sourceFeedId  : UInt64 := 136 -- [u8;32] (Pyth feed id; all-zero = not pinned)
   def guardian      : UInt64 := 168 -- Pubkey (Squads vault PDA in production)
   def maxSourceAge  : UInt64 := 200 -- u64 (Pyth: seconds; Switchboard: slots)
@@ -162,8 +128,7 @@ namespace CfgOff
   def fundCarry     : UInt64 := 336
   def carrySign     : UInt64 := 344
   def rootIdx       : UInt64 := 346 -- u8 (v2: index of the source's entry in the relay root)
-  def ewmaTag       : UInt64 := 348 -- u32 (fix round 7: low 32 bits of `slot + 1` of the slot whose crank last blended the EWMA; 0 = none.
-                                    --  Was zero padding, so a cfg created by an earlier v3 build starts untagged; no version change)
+  def ewmaTag       : UInt64 := 348 -- u32 (low 32 bits of `slot + 1` of the slot whose crank last blended the EWMA; 0 = none)
 end CfgOff
 
 -- `InitRelay` instruction data (96 B; v2 adds `rootIdx`).
@@ -195,10 +160,7 @@ theorem relay_layout_sizes_valid :
     InitIx.feedId + 32 ≤ InitIx.ewmaAlphaBps := by
   decide
 
-/-! ### Pure model of the halt gate and its proofs (0 `sorry`, 0 custom axioms)
-
-`Push` is the only instruction that writes the FEED. The model keeps exactly what it can write
-(`price, conf, slot`) plus the halt bit.  -/
+/-! ### Pure model of the halt gate -/
 
 structure RelayModel where
   halt  : Bool
@@ -216,25 +178,24 @@ def step (m : RelayModel) : RelayOp → RelayModel
 
 def run (m : RelayModel) (ops : List RelayOp) : RelayModel := ops.foldl step m
 
-/-- **R1 (`push_halted_noop`)**: while halted, a Push writes nothing. -/
+/-- **PH1 (`push_halted_noop`)**: the statement is the signature below. -/
 theorem push_halted_noop (m : RelayModel) (p c s : Nat) (h : m.halt = true) :
     step m (.push p c s) = m := by
   simp [step, h]
 
-/-- **R2 (`push_writes_source`)**: an unhalted Push stores the parsed source reading verbatim. -/
+/-- **PH2 (`push_writes_source`)**: the statement is the signature below. -/
 theorem push_writes_source (m : RelayModel) (p c s : Nat) (h : m.halt = false) :
     (step m (.push p c s)).price = p ∧ (step m (.push p c s)).conf = c ∧
     (step m (.push p c s)).slot = s := by
   simp [step, h]
 
-/-- **R3/R4 (`setHalt_preserves_feed`)**: SetHalt cannot change `price/conf/publishSlot`, so the
-    guardian can never publish (or alter) a price: its only effect is the halt bit. -/
+/-- **PH3/PH4 (`setHalt_preserves_feed`)**: the statement is the signature below. -/
 theorem setHalt_preserves_feed (m : RelayModel) (b : Bool) :
     (step m (.setHalt b)).price = m.price ∧ (step m (.setHalt b)).conf = m.conf ∧
     (step m (.setHalt b)).slot = m.slot ∧ (step m (.setHalt b)).halt = b := by
   simp [step]
 
-/-- Any run of Pushes on a halted relay leaves the whole state unchanged. -/
+/-- `pushes_halted_noop`: the statement is the signature below. -/
 theorem pushes_halted_noop (m : RelayModel) (ops : List RelayOp)
     (hp : ∀ o ∈ ops, ∃ p c s, o = RelayOp.push p c s) (h : m.halt = true) :
     run m ops = m := by
@@ -247,9 +208,7 @@ theorem pushes_halted_noop (m : RelayModel) (ops : List RelayOp)
     simp only [List.foldl_cons, h1]
     exact ih m (fun o' ho' => hp o' (List.mem_cons_of_mem _ ho')) h
 
-/-- **Provenance (`price_provenance`)**: after any sequence of operations the FEED price is either
-    the initial one or the price of some Push in the sequence, i.e. a source reading. No instruction
-    can create a price from nothing (there is no price field in `SetHalt`). -/
+/-- **PROV (`price_provenance`)**: the statement is the signature below. -/
 theorem price_provenance (m : RelayModel) (ops : List RelayOp) :
     (run m ops).price = m.price ∨ ∃ p c s, RelayOp.push p c s ∈ ops ∧ (run m ops).price = p := by
   induction ops generalizing m with
@@ -271,9 +230,7 @@ theorem price_provenance (m : RelayModel) (ops : List RelayOp) :
     · right; exact ⟨p, c, s, List.mem_cons_of_mem _ hm, hp⟩
 
 
-/-! ### Pure funding model (mode 1)
-
-Mirrors the runtime `relayRateU64` / fund sizing in `handleCrank`. -/
+/-! ### Pure funding model (mode 1) -/
 
 def SLOTS_8H_NAT : Nat := 72_000
 def POS_SCALE_NAT : Nat := 1_000_000
@@ -341,7 +298,7 @@ theorem relay_sign_neg (premAbs dead mult base cap : Nat)
   have : ¬ (base ≥ (premAbs - dead) * mult / 10_000) := by omega
   simp [this]
 
-/-- **F5a (`relay_rate_mono`)**: for a positive premium the rate is non-decreasing in `|premium|`. -/
+/-- **F5a (`relay_rate_mono`)**: the statement is the signature below. -/
 theorem relay_rate_mono (a1 a2 dead mult base cap : Nat) (h : a1 ≤ a2) :
     (relayRate true a1 dead mult base cap).2 ≤ (relayRate true a2 dead mult base cap).2 := by
   simp only [relayRate, ↓reduceIte]
@@ -349,7 +306,7 @@ theorem relay_rate_mono (a1 a2 dead mult base cap : Nat) (h : a1 ≤ a2) :
     Nat.div_le_div_right (Nat.mul_le_mul_right mult (Nat.sub_le_sub_right h dead))
   omega
 
-/-- **F5b (`relay_fund_mono`)**: for fixed `(oldP, dt, cap)` the funding amount is non-decreasing in the rate. -/
+/-- **F5b (`relay_fund_mono`)**: the statement is the signature below. -/
 theorem relay_fund_mono (empty off : Bool) (oldP r1 r2 dt capCore : Nat) (h : r1 ≤ r2) :
     relayFund empty off oldP r1 dt capCore ≤ relayFund empty off oldP r2 dt capCore := by
   unfold relayFund
@@ -387,10 +344,7 @@ theorem relay_fund_core_cap_not_binding (oldP maxFundE6 rate dt remBudget : Nat)
       Nat.div_le_div_right (Nat.mul_le_mul_left oldP (Nat.mul_le_mul_right _ hr))
     omega
 
-/-! ### Funding carry, crank gate and premium average (fix round for council `lean-feedrelay-r1`)
-
-`Nat` models of what `handleCrank` does with the unpaid funding (full carry, fix round 2), the crank gate and the decayed
-premium.  -/
+/-! ### Funding carry, crank gate and premium average -/
 
 def FUND_DEN_NAT : Nat := POS_SCALE_NAT * SLOTS_8H_NAT
 
@@ -480,7 +434,7 @@ theorem fundRun_frequency_independent (l : List Nat) (c : Nat) (hc : c < FUND_DE
 
 def dropOf (o capCore bound : Nat) : Nat := (o - (fundStep o capCore bound).1 * FUND_DEN_NAT) / FUND_DEN_NAT - bound
 
-/-- **K3' (`fundStep_conserve`)**: per step, paid + carried + dropped = owed (K3 with `dropOf`). -/
+/-- **K3' (`fundStep_conserve`)**: the statement is the signature below. -/
 theorem fundStep_conserve (o k bound : Nat) :
     (fundStep o k bound).1 * FUND_DEN_NAT + (fundStep o k bound).2 + dropOf o k bound * FUND_DEN_NAT = o :=
   fundStep_exact_residual o k bound
@@ -614,7 +568,6 @@ theorem gatedRun_drop_bound (bound : Nat) (l : List (Nat × Nat × Bool)) (c P r
     cases l with
     | nil => simp only [gatedRun, Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨_, rfl, _⟩ := h; exact hb
     | cons x tl =>
-      -- the final carry is some step's output carry
       have key : ∀ (l : List (Nat × Nat × Bool)) (c P r D : Nat), l ≠ [] → gatedRun bound c l = some (P, r, D) →
           r / FUND_DEN_NAT ≤ bound := by
         intro l
@@ -669,8 +622,7 @@ theorem carry_split_eq (a c : Nat) (hc : c < FUND_DEN_NAT) :
       = (c + a) % FUND_DEN_NAT := by
   rw [fund_den_eq] at *; split <;> constructor <;> omega
 
-/-- **K12 (`pair_sub_eq`)**: the runtime subtracts two amounts kept as `(whole, frac)` pairs (`frac < DEN`) with one borrow.
-    The result is the pair of the exact difference (used for the opposite-direction netting). -/
+/-- **K12 (`pair_sub_eq`)**: the statement is the signature below. -/
 theorem pair_sub_eq (hW hF lW lF : Nat) (hh : hF < FUND_DEN_NAT) (hl : lF < FUND_DEN_NAT)
     (hge : lW * FUND_DEN_NAT + lF ≤ hW * FUND_DEN_NAT + hF) :
     (if lF ≤ hF then (hW - lW) * FUND_DEN_NAT + (hF - lF) else (hW - lW - 1) * FUND_DEN_NAT + (hF + FUND_DEN_NAT - lF))
@@ -716,7 +668,7 @@ theorem fundRunB_conserve (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
     simp only [fundRunB, List.map_cons, List.sum_cons, Nat.add_mul] at h1 h2 ⊢
     omega
 
-/-- **R-GAP (`fundRunB_gap_le`, council r5 #3, #4)**: statement and premises: spec §Theorems R-GAP. -/
+/-- **R-GAP (`fundRunB_gap_le`)**: statement and premises: spec §Theorems R-GAP. -/
 theorem fundRunB_gap_le (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
     (c + (l.map Prod.fst).sum) / FUND_DEN_NAT ≤ (fundRunB c l).1 + c / FUND_DEN_NAT + (fundRunB c l).2.2.2 := by
   induction l with
@@ -770,7 +722,7 @@ def minFundDtOkNat (minFundDt maxStal : Nat) : Bool := decide (1 ≤ minFundDt �
 theorem minFundDtOk_eq_launcher (m s : Nat) : minFundDtOkNat m s = decide (1 ≤ m ∧ m * 2 ≤ s) := by
   simp only [minFundDtOkNat, decide_eq_decide]; omega
 
-/-- The hold window (fix round 3, council r3 #1): `maxStaleness − max(1, maxStaleness/8)` slots (fix round 2: `maxStaleness / 2`). -/
+/-- The hold window `holdDtNat`. -/
 def holdDtNat (maxStal : Nat) : Nat := maxStal - max 1 (maxStal / 8)
 
 /-- **G1 (`gate_open_after_hold`)**: the statement is the signature below. -/
@@ -803,15 +755,14 @@ theorem relay_window_before_launcher_limit (ms : Nat) :
     have : max 1 (ms / 8) = ms / 8 := Nat.max_eq_right h1
     rw [this]; omega
 
-/-! #### Hold horizon: `holdHznNat ms = ms − max(max(1, ms/8), min(ms/2, 300))`.  -/
 
-/-- The bad-source tolerance the hold must leave (fix round 9): 300 slots = 120 s at 0.4 s slots, the launcher's relay grace. -/
+/-! #### Hold horizon -/
+
 def HOLD_TOL_NAT : Nat := 300
 
-/-- The hold horizon the runtime uses (fix round 9): `ms − max(max(1, ms/8), min(ms/2, 300))`. -/
 def holdHznNat (maxStal : Nat) : Nat := maxStal - max (max 1 (maxStal / 8)) (min (maxStal / 2) HOLD_TOL_NAT)
 
-/-- **G16 (`hold_tolerance`, fix round 9)**: statement and premises: spec §Theorems G16. -/
+/-- **G16 (`hold_tolerance`)**: statement and premises: spec §Theorems G16. -/
 theorem hold_tolerance (ms : Nat) :
     holdHznNat ms ≤ holdDtNat ms ∧ min (ms / 2) HOLD_TOL_NAT ≤ ms - holdHznNat ms ∧ (1 ≤ ms → max 1 (ms / 8) ≤ ms - holdHznNat ms) ∧
     holdHznNat 300 = 150 ∧ holdHznNat 600 = 300 ∧ holdHznNat 1500 = 1200 := by
@@ -907,7 +858,7 @@ theorem gate_noop_unpayable_lands (dt minFundDt holdDt : Nat) (ha ft ow owW : Bo
     gateRefuses dt minFundDt holdDt true ha false ft ow owW pCap remBudget need 0 fe = false := by
   unfold gateRefuses; cases ha <;> simp at hn ⊢ <;> omega
 
-/-- **G10 (`gate_halved_tracking_held`, fix round 7, council r7 #4)**: statement and premises: spec §Theorems G10. -/
+/-- **G10 (`gate_halved_tracking_held`)**: statement and premises: spec §Theorems G10. -/
 theorem gate_halved_tracking_held (dt minFundDt holdDt : Nat) (pu ft ow owW : Bool) (pCap remBudget need capHold fe : Nat)
     (hd : dt < holdDt) :
     gateRefuses dt minFundDt holdDt pu true true ft ow owW pCap remBudget need capHold fe = true := by
@@ -950,13 +901,10 @@ theorem capHold_zero_iff (oldP mf holdDt : Nat) (hh : holdDt ≤ SLOTS_8H_NAT * 
     pCapNat oldP mf holdDt = 0 ↔ oldP * (mf * holdDt) < FUND_DEN_NAT := by
   unfold pCapNat; rw [Nat.min_eq_left hh, Nat.div_eq_zero_iff]; rw [fund_den_eq]; omega
 
-/-! ### The funding reserve inside the price step
-
-V1-V5 below: `reserve_room`, `reserve_lag_le`, `reserve_pays`, `reserve_pays_exact`. -/
+/-! ### The funding reserve inside the price step -/
 
 def distNat (a b : Nat) : Nat := if a ≤ b then b - a else a - b
 
-/-- Distance the mark moves on a crank: the source distance, limited to the move budget minus the reserve. -/
 def stepNat (oldP target maxAllowed reserve : Nat) : Nat :=
   min (distNat oldP target) (maxAllowed - min reserve maxAllowed)
 
@@ -964,12 +912,12 @@ def fundCapNat (pCap maxAllowed step : Nat) : Nat :=
   let rem := maxAllowed - step
   min (if rem = 0 then 0 else pCap) rem
 
-/-- **V1 (`reserve_room`)**: after the reserved step Core's budget `maxAllowed − step` still holds the reserve. -/
+/-- **V1 (`reserve_room`)**: the statement is the signature below. -/
 theorem reserve_room (oldP target maxAllowed reserve : Nat) :
     min reserve maxAllowed ≤ maxAllowed - stepNat oldP target maxAllowed reserve := by
   unfold stepNat; omega
 
-/-- **V2 (`reserve_lag_le`)**: the reserve moves the mark at most `min reserve maxAllowed` atoms less than Core's own clamp (and never more). -/
+/-- **V2 (`reserve_lag_le`)**: the statement is the signature below. -/
 theorem reserve_lag_le (oldP target maxAllowed reserve : Nat) :
     min (distNat oldP target) maxAllowed - stepNat oldP target maxAllowed reserve ≤ min reserve maxAllowed ∧
     stepNat oldP target maxAllowed reserve ≤ min (distNat oldP target) maxAllowed := by
@@ -1007,7 +955,7 @@ theorem reserve_pays_exact (pCap maxAllowed oW oldP target : Nat) (h : pCap ≤ 
   omega
 
 
-/-- **V6 (`reserved_landing_grow`)**: the statement is the signature below; the spec does not restate it. -/
+/-- **V6 (`reserved_landing_grow`)**: the statement is the signature below. -/
 theorem reserved_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hP : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed) :
     growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1 := by
   have hr := reserveOf_eq (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed hP
@@ -1021,15 +969,14 @@ theorem reserved_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ 
   rw [fund_den_eq] at *
   omega
 
-/-! ### Gate lemmas R1-R2, G7-G9 (`trackLim`, `fits`, `HOLD_UNITS_NAT`, the no-op refusal). Each statement is the theorem below; the
-running hold rule is `crankHoldsU` (L6), which adds the hold distance (G15) on top of this gate. -/
+/-! ### Gate lemmas (`trackLim`, `fits`, `HOLD_UNITS_NAT`, the no-op refusal) -/
 
 /-- **R1 (`fits_next_reserve`)**: the statement is the signature below. -/
 theorem fits_next_reserve (oldP mf dt oW maxAllowed : Nat) (hf : 2 * pCapNat oldP mf (dt + 1) ≤ maxAllowed) :
     reserveOf (pCapNat oldP mf (dt + 1)) oW maxAllowed = min (pCapNat oldP mf (dt + 1)) oW :=
   reserveOf_eq _ _ _ hf
 
-/-- **R2 (`held_landing_grow`)**: statement and premises: spec §Theorems R2 -/
+/-- **R2 (`held_landing_grow`)**: statement and premises: spec §Theorems R2. -/
 theorem held_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hf : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed) :
     growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed
       (stepNat oldP target maxAllowed (reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed))) ≤ 1 :=
@@ -1049,11 +996,8 @@ theorem pCap_unfundable (oldP mf maxStal : Nat) (h : maxStal * (oldP * mf) < FUN
     ∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0 := fun dt hd =>
   pCap_zero_below_G oldP mf dt (Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ hd) h)
 
-/-! #### A run-level model of the mark under an every-slot keeper (T1)
+/-! #### Run-level model of the mark (T1) -/
 
-The statements are the theorems below. -/
-
-/-- Move `m` toward `x` by at most `r` (Toly's clamp toward the reserved target; never past it). -/
 def moveToward (m x r : Nat) : Nat := if m ≤ x then m + min (x - m) r else m - min (m - x) r
 
 theorem dist_moveToward (m x r : Nat) : distNat (moveToward m x r) x = distNat m x - min (distNat m x) r := by
@@ -1093,18 +1037,15 @@ theorem trk_step_inv (C v xPrev : Nat) (s : Nat × Bool) (sl : TrkSlot) (hi : tr
   · simp [dist_moveToward] at hi ⊢; omega
   · simp at hi ⊢; omega
 
-/-- The source moves at most `v` per slot. -/
 def trkChain (v : Nat) : Nat → List TrkSlot → Prop
   | _, [] => True
   | xp, sl :: tl => distNat xp sl.x ≤ v ∧ trkChain v sl.x tl
 
-/-- After every slot the mark is within `C + v` of that slot's source. -/
 def trkOk (C v : Nat) : Nat × Bool → List TrkSlot → Prop
   | _, [] => True
   | s, sl :: tl => distNat (trkStep s sl).1 sl.x ≤ C + v ∧ trkOk C v (trkStep s sl) tl
 
-/-- **T1 (`trk_run_bound`, council r6 veto)**: the round-6 model's run bound; superseded by T1R `trk_gate_run_bound` (round 7).
-    statement and premises: spec §Theorems T1. -/
+/-- **T1 (`trk_run_bound`)**: statement and premises: spec §Theorems T1. -/
 theorem trk_run_bound (C v : Nat) : ∀ (l : List TrkSlot) (xPrev : Nat) (s : Nat × Bool), trkInv C v xPrev s →
     trkChain v xPrev l → (∀ sl ∈ l, v ≤ sl.rmH ∧ 2 * v ≤ sl.rmF ∧ sl.rmF ≤ C) → trkOk C v s l := by
   intro l
@@ -1118,12 +1059,7 @@ theorem trk_run_bound (C v : Nat) : ∀ (l : List TrkSlot) (xPrev : Nat) (s : Na
     unfold trkInv at hn; split at hn <;> omega
 
 
-/-! ### Fix round 7 (council r7 veto, #2, #3, #4): the run bound over the RUNTIME gate, against the raw source
-
-`trk_run_bound` (T1) took the hold as an abstract `wantHold` and the target as an outside sequence. At r7 the target was the relay EWMA, which
-a refused crank (a failed transaction) did not advance, so the target depended on the landings (council r7 veto). Round 7 makes every
-crank that passes the source checks store the EWMA, once per slot, and turns a refusal into a successful no-CPI hold (`handleCrank`).
-With an every-slot keeper the target sequence is then the EWMA of the raw source alone.  -/
+/-! ### Run model over the runtime gate (`GSlot`) -/
 
 structure GSlot where
   x : Nat
@@ -1134,10 +1070,7 @@ structure GSlot where
   fF : Nat := rmF
   rsv : Nat := 0
   lr : Nat := 0
-  /-- the hold distance `hd = ⌈oldP·HOLD_DIST_BPS/10⁴⌉` at this slot (`nearU`); a held slot is within it or far-held (`gHeld_near`) -/
   hd : Nat
-  /-- fix round 9b: the bounded far tracking hold may apply at this slot (runtime `farTrackU` without its distance term: halved, tracking
-      limited, a cadence-2 gain `2·fH < fF` and a one-slot cost `fH < hd`); arbitrary in every theorem -/
   farOk : Bool := false
   minFundDt : Nat
   holdDt : Nat
@@ -1152,10 +1085,8 @@ structure GSlot where
 
 def landX (f r l d : Nat) : Nat := if f + l < d then f else f - min (min r (f + l - d)) f
 
-/-- The full-clamp step budget (`k > 0`). -/
 def landF (sl : GSlot) (d : Nat) : Nat := landX sl.fF sl.rsv sl.lr d
 
-/-- Fix round 9: the halved step budget (`k = 0`, Core's dt = 1 half clamp): the same plan at the half budget. -/
 def landH (sl : GSlot) (d : Nat) : Nat := landX sl.fH sl.rsvH sl.lrH d
 
 /-- `landX_post`: the statement is the signature below. -/
@@ -1163,7 +1094,6 @@ theorem landX_post (f r l d : Nat) : d - min d (landX f r l d) ≤ (if f + l < d
   unfold landX; split <;> omega
 
 
-/-- The step budget of this slot's crank from state `(mark, k)`: the halved plan on Core's dt = 1 half clamp, the full plan otherwise. -/
 def gRoom (s : Nat × Nat) (sl : GSlot) : Nat :=
   if s.2 = 0 then landH sl (distNat s.1 sl.x) else landF sl (distNat s.1 sl.x)
 
@@ -1187,8 +1117,7 @@ theorem gInv_to_gInv2 (B v xPrev : Nat) (s : Nat × Nat) (hi : gInv B v xPrev s)
 theorem moveToward_ne (m x r : Nat) (hr : 0 < r) (hd : r ≤ distNat m x) : moveToward m x r ≠ m := by
   unfold moveToward distNat at *; split <;> split at hd <;> omega
 
-/-- G15 in the run model: a held crank is within the hold distance of its target, or (fix round 9b) it is a halved slot whose target is
-    beyond the hold distance plus one full clamp step (the bounded far tracking hold). -/
+/-- G15 `gHeld_near` (run model): the statement is the signature below. -/
 theorem gHeld_near (s : Nat × Nat) (sl : GSlot) (h : gHeld s sl = true) :
     distNat s.1 sl.x < sl.hd ∨ (s.2 = 0 ∧ sl.hd + sl.fF < distNat s.1 sl.x) := by
   unfold gHeld at h; simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
@@ -1204,7 +1133,7 @@ theorem gHeld_halved_track (m : Nat) (sl : GSlot) (hd : landH sl (distNat m sl.x
   have e3 : decide (distNat m sl.x < sl.hd) = true := by simpa using hn
   simp only [gHeld, ite_true, e2, e3, Bool.true_and, Bool.true_or]; simpa using this
 
-/-- G7 in the run model: a full-clamp crank at least the hold threshold from the target that would move the mark is never held. -/
+/-- G7 `gHeld_full_track` (run model): the statement is the signature below. -/
 theorem gHeld_full_track (m k : Nat) (sl : GSlot) (hk : k ≠ 0) (hne : moveToward m sl.x (gRoom (m, k) sl) ≠ m)
     (hd : sl.rmF ≤ distNat m sl.x) : gHeld (m, k) sl = false := by
   have := gate_tracking_lands (k + 1) sl.minFundDt sl.holdDt sl.fits sl.owes sl.owesW sl.pCap sl.remBudget sl.need sl.capHold sl.fundE6
@@ -1215,8 +1144,7 @@ theorem gHeld_full_track (m k : Nat) (sl : GSlot) (hk : k ≠ 0) (hne : moveTowa
 theorem moveToward_eq_self (m x r : Nat) (h : moveToward m x r = m) : distNat m x = 0 ∨ r = 0 := by
   unfold moveToward distNat at *; split at h <;> split <;> omega
 
-/-- One slot of T1R (fix rounds 8-9), two-level form: an internal step of `trk_gate_run_bound2`; its hypotheses are the arguments below
-    (T1R, statement and premises: spec §Theorems T1R). -/
+/-- `gStep_inv2`: internal step of `trk_gate_run_bound2` (spec §Theorems T1R). -/
 theorem gStep_inv2 (A B v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : gInv2 A B xPrev s)
     (hv : distNat xPrev sl.x ≤ v) (hAB : A + v ≤ B) (hF : B + v ≤ sl.fF + A) (hT : sl.rmF ≤ B) (hR : sl.lr ≤ A) (hRH : sl.lrH ≤ A)
     (hHD : v ≤ sl.fH ∨ A + v < sl.hd) (hh : 2 ≤ sl.holdDt) :
@@ -1250,7 +1178,7 @@ theorem gStep_inv2 (A B v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : gInv2
     ·
       simp only [gStep, gInv2, hg, Bool.false_eq_true, ite_false, ite_true]
       rw [hmF, hroom]; unfold landF landX; split <;> omega
-    · -- a held full-clamp crank is within the hold threshold (G7), or would not move the mark
+    ·
       have hnt : distNat m sl.x ≤ B := by
         rcases Nat.lt_or_ge (distNat m sl.x) sl.rmF with h | h
         · omega
@@ -1264,7 +1192,7 @@ theorem gStep_inv2 (A B v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : gInv2
 theorem gInv2_to_gInv (B v xPrev : Nat) (s : Nat × Nat) (hi : gInv2 (B - v) B xPrev s) (hvB : v ≤ B) : gInv B v xPrev s := by
   unfold gInv gInv2 at *; split at hi <;> simp_all <;> omega
 
-/-- One slot of T1R in the one-level form (`A = B − v`), for T1S. -/
+/-- `gStep_inv`: helper for T1S `trk_raw_bound` (spec §Theorems T1S). -/
 theorem gStep_inv (B v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : gInv B v xPrev s)
     (hv : distNat xPrev sl.x ≤ v) (hF : 2 * v ≤ sl.fF) (hT : sl.rmF ≤ B) (hR : sl.lr + v ≤ B) (hRH : sl.lrH + v ≤ B)
     (hHD : v ≤ sl.fH ∨ B < sl.hd) (hh : 2 ≤ sl.holdDt) :
@@ -1274,17 +1202,15 @@ theorem gStep_inv (B v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : gInv B v
     (by rcases hHD with h1 | h1; exact Or.inl h1; exact Or.inr (by omega)) hh
   exact ⟨gInv2_to_gInv B v sl.x _ this.1 hvB, this.2⟩
 
-/-- The target moves at most `v` per slot. -/
 def gChain (v : Nat) : Nat → List GSlot → Prop
   | _, [] => True
   | xp, sl :: tl => distNat xp sl.x ≤ v ∧ gChain v sl.x tl
 
-/-- After every slot the mark is within `C` of that slot's target. -/
 def gOk (C : Nat) : Nat × Nat → List GSlot → Prop
   | _, [] => True
   | s, sl :: tl => distNat (gStep s sl).1 sl.x ≤ C ∧ gOk C (gStep s sl) tl
 
-/-- **T1R2 (`trk_gate_run_bound2`, fix round 9)**: the internal form T1R is derived from. statement and premises: spec §Theorems T1R. -/
+/-- **T1R2 (`trk_gate_run_bound2`)**: the statement is the signature below. -/
 theorem trk_gate_run_bound2 (A B v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat), gInv2 A B xPrev s →
     gChain v xPrev l → (∀ sl ∈ l, A + v ≤ B ∧ B + v ≤ sl.fF + A ∧ sl.rmF ≤ B ∧ sl.lr ≤ A ∧ sl.lrH ≤ A ∧ (v ≤ sl.fH ∨ A + v < sl.hd) ∧
       2 ≤ sl.holdDt) → gOk B s l := by
@@ -1297,7 +1223,7 @@ theorem trk_gate_run_bound2 (A B v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (
     have hn := gStep_inv2 A B v xPrev s sl hi hch.1 h1.1 h1.2.1 h1.2.2.1 h1.2.2.2.1 h1.2.2.2.2.1 h1.2.2.2.2.2.1 h1.2.2.2.2.2.2
     exact ⟨hn.2, ih sl.x (gStep s sl) hn.1 hch.2 (fun y hy => hr y (List.mem_cons_of_mem _ hy))⟩
 
-/-- **T1R (`trk_gate_run_bound`, fix rounds 8-9)**: statement and premises: spec §Theorems T1R. -/
+/-- **T1R (`trk_gate_run_bound`)**: statement and premises: spec §Theorems T1R. -/
 theorem trk_gate_run_bound (B v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat × Nat) (hi : gInv B v xPrev s) (hch : gChain v xPrev l)
     (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.rmF ≤ B ∧ sl.lr + v ≤ B ∧ sl.lrH + v ≤ B ∧ (v ≤ sl.fH ∨ B < sl.hd) ∧ 2 ≤ sl.holdDt) :
     gOk B s l := by
@@ -1310,7 +1236,7 @@ theorem trk_gate_run_bound (B v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat �
       refine ⟨by omega, by omega, this.2.1, by omega, by omega, by rcases this.2.2.2.2.1 with h1 | h1; exact Or.inl h1; exact Or.inr (by omega),
         this.2.2.2.2.2⟩)
 
-/-- **T1R-C (`trk_gate_run_bound_C`, fix rounds 8-9)**: statement and premises: spec §Theorems T1R-C. -/
+/-- **T1R-C (`trk_gate_run_bound_C`)**: statement and premises: spec §Theorems T1R-C. -/
 theorem trk_gate_run_bound_C (C v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat × Nat) (hi : gInv C v xPrev s) (hch : gChain v xPrev l)
     (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.fF ≤ C ∧ sl.rmF ≤ sl.fF ∧ sl.lr ≤ sl.fF / 2 ∧ sl.lrH ≤ sl.fF / 2 ∧ (v ≤ sl.fH ∨ C < sl.hd) ∧
       2 ≤ sl.holdDt) : gOk C s l :=
@@ -1318,12 +1244,9 @@ theorem trk_gate_run_bound_C (C v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat
     have := hr sl h
     refine ⟨this.1, by omega, by omega, by omega, this.2.2.2.2.2.1, this.2.2.2.2.2.2⟩)
 
-/-! #### T1H: the hold-distance rule against Core alone
+/-! #### T1H (`trk_hold_dist_bound`) and T1H-C (`relay_vs_core_alone`): spec §Theorems T1H, T1H-C -/
 
-Theorems of this part: `trk_hold_dist_bound` (T1H) and `relay_vs_core_alone` (T1H-C). Statements: spec §Theorems T1H, T1H-C. -/
-
-/-- One slot of T1H: an internal step of `trk_hold_dist_bound`; its hypotheses are the arguments below (T1H, statement and premises: spec §Theorems T1H). The case
-    that needs the last hypothesis: `tests/FeedRelaySA11.lean`. -/
+/-- `gStep_holdDist`: internal step of `trk_hold_dist_bound` (spec §Theorems T1H); see `tests/FeedRelaySA11.lean`. -/
 theorem gStep_holdDist (H v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : distNat s.1 xPrev ≤ H) (hv : distNat xPrev sl.x ≤ v)
     (hvH : v ≤ sl.fH) (hvF : v ≤ sl.fF) (hl : sl.lr ≤ H) (hlH : sl.lrH ≤ H) (hdH : sl.hd ≤ H) (hfar : H + sl.fH ≤ sl.hd + sl.fF) :
     distNat (gStep s sl).1 sl.x ≤ H := by
@@ -1342,7 +1265,7 @@ theorem gStep_holdDist (H v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : dis
     · have hroom : gRoom (m, k) sl = landX sl.fF sl.rsv sl.lr (distNat m sl.x) := by simp [gRoom, landF, hk]
       have hp := landX_post sl.fF sl.rsv sl.lr (distNat m sl.x)
       rw [hroom]; split at hp <;> omega
-  · -- held: within the hold distance; the far tracking hold needs the target beyond `hd + fF ≥ H + v`, which one slot cannot reach
+  ·
     have h0 : distNat m sl.x < sl.hd := by
       rcases gHeld_near (m, k) sl hg with h0 | ⟨_, h0⟩
       · exact h0
@@ -1350,8 +1273,7 @@ theorem gStep_holdDist (H v xPrev : Nat) (s : Nat × Nat) (sl : GSlot) (hi : dis
         omega
     simp only [gStep, hg, ite_true]; omega
 
-/-- **T1H (`trk_hold_dist_bound`, fix round 9, council r9 #1; premise list completed in fix round 9b)**: statement and premises: spec §Theorems T1H, which also states
-    the scope (run model `gStep`, an every-slot keeper; the runtime pieces equal the model, no single lemma says `handleCrank`'s state step is `gStep`). -/
+/-- **T1H (`trk_hold_dist_bound`)**: statement and premises: spec §Theorems T1H. -/
 theorem trk_hold_dist_bound (H v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat), distNat s.1 xPrev ≤ H →
     gChain v xPrev l → (∀ sl ∈ l, v ≤ sl.fH ∧ v ≤ sl.fF ∧ sl.lr ≤ H ∧ sl.lrH ≤ H ∧ sl.hd ≤ H ∧ H + sl.fH ≤ sl.hd + sl.fF) → gOk H s l := by
   intro l
@@ -1366,17 +1288,15 @@ theorem trk_hold_dist_bound (H v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s 
 theorem moveToward_reach (m x r : Nat) (h : distNat m x ≤ r) : moveToward m x r = x := by
   unfold moveToward distNat at *; split <;> split at h <;> omega
 
-/-- A joint run: each slot's relay inputs and Core alone's dt = 1 half clamp `h` at Core alone's own mark. -/
 def jChain (v : Nat) : Nat → List (GSlot × Nat) → Prop
   | _, [] => True
   | xp, p :: tl => distNat xp p.1.x ≤ v ∧ jChain v p.1.x tl
 
-/-- After every slot the relay's mark is within `D` of Core alone's (Toly's clamp toward the same target on every slot, no hold). -/
 def jOk (D : Nat) : Nat × Nat → Nat → List (GSlot × Nat) → Prop
   | _, _, [] => True
   | s, c, p :: tl => distNat (gStep s p.1).1 (moveToward c p.1.x p.2) ≤ D ∧ jOk D (gStep s p.1) (moveToward c p.1.x p.2) tl
 
-/-- **T1H-C (`relay_vs_core_alone`, fix round 9, council r9 #1 "stated against Core alone")**: statement and premises: spec §Theorems T1H-C. Rows outside its premises: spec §Named-row facts. -/
+/-- **T1H-C (`relay_vs_core_alone`)**: statement and premises: spec §Theorems T1H-C. -/
 theorem relay_vs_core_alone (H v : Nat) : ∀ (l : List (GSlot × Nat)) (xPrev : Nat) (s : Nat × Nat), distNat s.1 xPrev ≤ H →
     jChain v xPrev l → (∀ p ∈ l, v ≤ p.2 ∧ v ≤ p.1.fH ∧ v ≤ p.1.fF ∧ p.1.lr ≤ H ∧ p.1.lrH ≤ H ∧ p.1.hd ≤ H ∧ H + p.1.fH ≤ p.1.hd + p.1.fF) →
     jOk H s xPrev l := by
@@ -1395,12 +1315,11 @@ def gTrkCount : Nat × Nat → List GSlot → Nat
   | _, [] => 0
   | s, sl :: tl => (if s.2 ≠ 0 ∧ sl.rmF ≤ distNat s.1 sl.x ∧ gHeld s sl = false then 1 else 0) + gTrkCount (gStep s sl) tl
 
-/-- Total variation of the target over a run. -/
 def gTV : Nat → List GSlot → Nat
   | _, [] => 0
   | xp, sl :: tl => distNat xp sl.x + gTV sl.x tl
 
-/-- **T2 (`trk_count_bound`, fix rounds 7-8, council r7 #3)**: statement and premises: spec §Theorems T2. -/
+/-- **T2 (`trk_count_bound`)**: statement and premises: spec §Theorems T2. -/
 theorem trk_count_bound (rmin : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat),
     (∀ sl ∈ l, rmin ≤ sl.rmF ∧ sl.rmF ≤ sl.fF - min sl.rsv sl.fF) →
     gTrkCount s l * rmin ≤ distNat s.1 xPrev + gTV xPrev l := by
@@ -1430,11 +1349,9 @@ theorem trk_count_bound (rmin : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : N
     · simp [hg] at ih' ⊢; omega
 
 
-/-! #### The relay EWMA against the raw source (fix round 7, council r7 #2)
+/-! #### The relay EWMA: `ewma_step` (spec §Theorems E1) and `trk_raw_bound` (spec §Theorems T1S) -/
 
-The EWMA's lag lemma is `ewma_step`, used by `trk_raw_bound` (spec §Theorems E1, T1S). -/
-
-/-- Toly's `ewmaBlendU64` (OracleAdapter.lean:386-399, d8dee78) on `Nat`: move `prev` toward `spot` by `⌈|spot − prev|·α/10⁴⌉`, never past it. -/
+/-- Toly's `ewmaBlendU64` (OracleAdapter.lean:386-399, d8dee78) on `Nat`. -/
 def ewmaBlendNat (prev spot a : Nat) : Nat :=
   if prev = 0 ∨ a = 0 ∨ 10000 ≤ a then spot else moveToward prev spot ((distNat prev spot * a + 9999) / 10000)
 
@@ -1537,7 +1454,6 @@ theorem ewma_step (e r' a L v : Nat) (he : 0 < e) (hD : distNat e r' ≤ L + v) 
     · rw [hmv]; omega
     · rw [hsym]; omega
 
-/-- `ewmaBlendNat` keeps a positive price positive. -/
 theorem ewma_pos (e r a : Nat) (he : 0 < e) (hr : 0 < r) : 0 < ewmaBlendNat e r a := by
   unfold ewmaBlendNat; split
   · exact hr
@@ -1548,12 +1464,11 @@ def rChain (a v : Nat) : Nat → Nat → List (GSlot × Nat) → Prop
   | _, _, [] => True
   | e, rp, p :: tl => 0 < p.2 ∧ distNat rp p.2 ≤ v ∧ p.1.x = ewmaBlendNat e p.2 a ∧ rChain a v p.1.x p.2 tl
 
-/-- After every slot the mark is within `D` of that slot's RAW source. -/
 def rOk (D : Nat) : Nat × Nat → List (GSlot × Nat) → Prop
   | _, [] => True
   | s, p :: tl => distNat (gStep s p.1).1 p.2 ≤ D ∧ rOk D (gStep s p.1) tl
 
-/-- **T1S (`trk_raw_bound`, fix round 7, council r7 veto / G1 against the RAW source)**: statement and premises: spec §Theorems T1S. -/
+/-- **T1S (`trk_raw_bound`)**: statement and premises: spec §Theorems T1S. -/
 theorem trk_raw_bound (C L v a : Nat) (ha : 0 < a) (hk : (10000 - a) * v ≤ a * L) :
     ∀ (l : List (GSlot × Nat)) (e r : Nat) (s : Nat × Nat), 0 < e → distNat e r ≤ L →
       gInv C (((L + v) * a + 9999) / 10000) e s → rChain a v e r l →
@@ -1575,7 +1490,7 @@ theorem trk_raw_bound (C L v a : Nat) (ha : 0 < a) (hk : (10000 - a) * v ≤ a *
     refine ⟨by omega, ih p.1.x p.2 (gStep s p.1) (by rw [hx]; exact ewma_pos e p.2 a he hp) hst.1 hn.1 hch'
       (fun y hy => hr y (List.mem_cons_of_mem _ hy))⟩
 
-/-- **T1S0 (`trk_raw_bound_alpha0`)**: statement and premises: spec §Theorems T1S / T1S0. -/
+/-- **T1S0 (`trk_raw_bound_alpha0`)**: statement and premises: spec §Theorems T1S0. -/
 theorem trk_raw_bound_alpha0 (C v : Nat) (l : List GSlot) (r0 : Nat) (s : Nat × Nat) (hi : gInv C v r0 s) (hch : gChain v r0 l)
     (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.rmF ≤ C ∧ sl.lr + v ≤ C ∧ sl.lrH + v ≤ C ∧ (v ≤ sl.fH ∨ C < sl.hd) ∧ 2 ≤ sl.holdDt) : gOk C s l :=
   trk_gate_run_bound C v l r0 s hi hch hr
@@ -1600,11 +1515,11 @@ theorem avgPrem_le (p0 dt S : Nat) : avgPremAbs p0 dt S ≤ p0 := by
       calc p0 * S ≤ p0 * (2 * dt) := Nat.mul_le_mul_left _ this
         _ = 2 * dt * p0 := Nat.mul_comm _ _
 
-/-- **A2 (`avgPrem_no_decay`)**: with no decay configured (`decaySlots = 0`) the charge is unchanged. -/
+/-- **A2 (`avgPrem_no_decay`)**: the statement is the signature below. -/
 theorem avgPrem_no_decay (p0 dt : Nat) : avgPremAbs p0 dt 0 = p0 := by
   simp [avgPremAbs]
 
-/-- **A3 (`avgPrem_mono`)**: the average is non-decreasing in the premium, so F5 (monotone funding) still holds. -/
+/-- **A3 (`avgPrem_mono`)**: the statement is the signature below. -/
 theorem avgPrem_mono (p1 p2 dt S : Nat) (h : p1 ≤ p2) : avgPremAbs p1 dt S ≤ avgPremAbs p2 dt S := by
   unfold avgPremAbs
   split
@@ -1613,12 +1528,7 @@ theorem avgPrem_mono (p1 p2 dt S : Nat) (h : p1 ≤ p2) : avgPremAbs p1 dt S ≤
     · exact Nat.div_le_div_right (Nat.mul_le_mul_right _ h)
     · exact Nat.div_le_div_right (Nat.mul_le_mul_right _ h)
 
-/-! ### Relay root model: an unsigned call leaves the root unchanged (`root_unsigned_noop`), a registered entry's identity is unchanged by
-register / retire (`root_entry_stable`), retirement is final (`root_retired_final`)
-
-`count` entries; entry `i` has an identity `key i` (account, owner, type, feed id, controller snapshot, abstracted to one `Nat`) and a
-`live` bit.  A relay accepts its source only while
-`sourceOk` holds (`checkSourceIdentity`). -/
+/-! ### Relay root model: `root_unsigned_noop`, `root_entry_stable`, `root_retired_final` -/
 
 structure RootM where
   count : Nat
@@ -1637,16 +1547,14 @@ def rootStep (m : RootM) : RootOp → RootM
 
 def rootRun (m : RootM) (ops : List RootOp) : RootM := ops.foldl rootStep m
 
-/-- The relay accepts source identity `k` at entry `i` (`checkSourceIdentity`: index in range, same identity, live). -/
 def sourceOk (m : RootM) (i k : Nat) : Bool := decide (i < m.count) && decide (m.key i = k) && m.live i
 
-/-- **I1 (`root_unsigned_noop`)**: an operation the registrar did not sign changes nothing. -/
+/-- **I1 (`root_unsigned_noop`)**: the statement is the signature below. -/
 theorem root_unsigned_noop (m : RootM) (f : Bool) (k i : Nat) :
     rootStep m (.register false f k) = m ∧ rootStep m (.retire false i) = m := by
   simp [rootStep]
 
-/-- **I2 (`root_entry_stable`)**: an existing entry keeps its identity through any operation sequence (a registered source can never be
-    re-pointed at another account or controller). -/
+/-- **I2 (`root_entry_stable`)**: the statement is the signature below. -/
 theorem root_entry_stable (m : RootM) (ops : List RootOp) (i : Nat) (hi : i < m.count) :
     i < (rootRun m ops).count ∧ (rootRun m ops).key i = m.key i := by
   induction ops generalizing m with
@@ -1662,8 +1570,7 @@ theorem root_entry_stable (m : RootM) (ops : List RootOp) (i : Nat) (hi : i < m.
     have := ih (rootStep m o) hs.1
     exact ⟨this.1, this.2.trans hs.2⟩
 
-/-- **I3 (`root_retired_final`)**: a retired entry stays retired whatever happens next, so a relay whose source was retired can never be
-    accepted again (`sourceOk` false from then on). -/
+/-- **I3 (`root_retired_final`)**: the statement is the signature below. -/
 theorem root_retired_final (m : RootM) (ops : List RootOp) (i : Nat) (hi : i < m.count) (hr : m.live i = false) :
     (rootRun m ops).live i = false ∧ sourceOk (rootRun m ops) i ((rootRun m ops).key i) = false := by
   have key : ∀ (ops : List RootOp) (m : RootM), i < m.count → m.live i = false → (rootRun m ops).live i = false := by
@@ -1702,7 +1609,7 @@ def CARRY_MAX_UNITS : UInt64 := 0x8000000
 
 def FUND_DEN : UInt64 := POS_SCALE * SLOTS_PER_8H
 
-/-! ### The runtime gate and funding split as pure functions (fix round 4, council r4 #5) -/
+/-! ### The runtime gate and funding split as pure functions -/
 
 /-- The crank gate over `UInt64` (`handleCrank` refuses with `tooSoon` when this is true). -/
 def HOLD_UNITS : UInt64 := 256
@@ -1714,7 +1621,7 @@ def gateRefusesU (dt minFundDt holdDt : UInt64) (priceUnchanged halved trackLim 
     ((remBudget > 0 && pCap <= remBudget && pCap < need) || (fundE6 == 0 && owesW))) ||
   (halved && dt < holdDt && ((if pCap < remBudget then pCap else remBudget) < need || trackLim))
 
-/-- **L1 (`gateRefusesU_eq`)**: the runtime gate is `gateRefuses` on the numbers. -/
+/-- **L1 (`gateRefusesU_eq`)**: the statement is the signature below. -/
 theorem gateRefusesU_eq (dt minFundDt holdDt : UInt64) (pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : UInt64) :
     gateRefusesU dt minFundDt holdDt pu ha tl ft ow owW pCap remBudget need capHold fe =
     gateRefuses dt.toNat minFundDt.toNat holdDt.toNat pu ha tl ft ow owW pCap.toNat remBudget.toNat need.toNat capHold.toNat fe.toNat := by
@@ -1784,8 +1691,7 @@ theorem ite_lt_toNat (a b : UInt64) : (if a < b then a else b).toNat = min a.toN
   · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
   · rename_i h; rw [UInt64.lt_iff_toNat_lt] at h; omega
 
-/-- **L3 (`reserveTargetU_dist`)**: the runtime reserved target moves the mark exactly `stepNat` (Core's clamp limited to `maxAllowed − reserve`),
-    when the budget fits the price (`maxAllowed < oldP`, no overflow: Core's `maxMoveBps ≤ 1500`). -/
+/-- **L3 (`reserveTargetU_dist`)**: the statement is the signature below. -/
 theorem reserveTargetU_dist (oldP target maxAllowed reserve : UInt64)
     (h1 : maxAllowed.toNat < oldP.toNat) (h2 : oldP.toNat + maxAllowed.toNat < 18446744073709551616) :
     distNat oldP.toNat (reserveTargetU oldP target maxAllowed reserve).toNat =
@@ -1831,7 +1737,7 @@ def reserveOfU (pCap oW maxAllowed : UInt64) : UInt64 :=
   let h := maxAllowed >>> 1
   if r < h then r else h
 
-/-- **L4 (`reserveOfU_eq`)**: the runtime reserve is `reserveOf` on the numbers. -/
+/-- **L4 (`reserveOfU_eq`)**: the statement is the signature below. -/
 theorem reserveOfU_eq (pCap oW maxAllowed : UInt64) :
     (reserveOfU pCap oW maxAllowed).toNat = reserveOf pCap.toNat oW.toNat maxAllowed.toNat := by
   have hs : (maxAllowed >>> 1).toNat = maxAllowed.toNat / 2 := by
@@ -1843,20 +1749,12 @@ theorem reserveOfU_eq (pCap oW maxAllowed : UInt64) :
   have h2 := ite_lt_toNat r (maxAllowed >>> 1)
   rw [h2, hs, h1]
 
-/-! ### The price plan and the dt = 0 hold
+/-! ### The price plan and the dt = 0 hold: `pricePlanU`, `crankHoldsU`, `crank_same_slot_held` -/
 
-The price side of one crank is the pure `pricePlanU` (`handleCrank` calls it; `pricePlanU_eq` is its `Nat` reading).  A crank at `dt = 0` is a hold (`crankHoldsU`, `crank_same_slot_held`): Core refuses a
-same-slot update (`oracleSameSlot` 126, SimpleOps.lean:191-193), so a bundled crank does not fail its transaction with 126 (e2e FR-SS1/2). -/
-
-/-- The hold distance in bp (`hd = ⌈oldP·5/10⁴⌉` atoms). The hold-distance rule: G15 `crankHolds_near` (spec §Theorems G15; runtime
-    pieces `nearU_eq`, `farTrackU_eq`). -/
+/-- `HOLD_DIST_BPS`: G15 `crankHolds_near` (spec §Theorems G15); `nearU_eq`, `farTrackU_eq`. -/
 def HOLD_DIST_BPS : UInt64 := 5
 
-/-- The price side of one crank (fix round 8): returns `(reserve, target', trackLim)`. `reserve` = `reserveOfU` cut so that the reserved
-    step leaves the mark at most `lagCap = min(holdCap, maxAllowed/2)` from the target (`maxAllowed + lagCap − dist`), 0 beyond
-    `maxAllowed + lagCap`; `target'` = the target pulled back by the reserve (`reserveTargetU`; unchanged for an empty market or a zero
-    reserve); `trackLim` = the source is at least the hold threshold from the mark (`halved`: the reserved room; else
-    `min(reserved room, holdCap)`, `holdCap` = `⌈oldP·HOLD_DIST_BPS/10⁴⌉`). -/
+/-- The price side of one crank: returns `(reserve, target', trackLim)`; its `Nat` reading is `pricePlan` (L5 `pricePlanU_eq`). -/
 def pricePlanU (oldP target maxAllowed pCap oW holdCap : UInt64) (halved isEmpty : Bool) : UInt64 × UInt64 × Bool :=
   let dist := if target >= oldP then target - oldP else oldP - target
   let half := maxAllowed >>> 1
@@ -1868,7 +1766,6 @@ def pricePlanU (oldP target maxAllowed pCap oW holdCap : UInt64) (halved isEmpty
   let target' := if isEmpty || reserve == 0 then target else reserveTargetU oldP target maxAllowed reserve
   (reserve, target', dist >= thr)
 
-/-- The `Nat` reading of `pricePlanU`: `(reserve, the mark's step toward the target, trackLim)`. -/
 def pricePlan (oldP target maxAllowed pCap oW holdCap : Nat) (halved : Bool) : Nat × Nat × Bool :=
   let d := distNat oldP target
   let lc := min holdCap (maxAllowed / 2)
@@ -1896,8 +1793,7 @@ theorem plan_full_reserve (oldP target maxAllowed pCap oW holdCap : Nat) (ha : B
     (pricePlan oldP target maxAllowed pCap oW holdCap ha).1 = reserveOf pCap oW maxAllowed := by
   unfold pricePlan; dsimp only; split <;> omega
 
-/-- **P3 (`plan_track_moves`)**: a tracking-limited crank moves the mark at least its hold threshold toward the target (at least
-    `min(holdCap, reserved room)` on the full clamp), so T2's count bound applies with that threshold. -/
+/-- **P3 (`plan_track_moves`)**: the statement is the signature below. -/
 theorem plan_track_moves (oldP target maxAllowed pCap oW holdCap : Nat)
     (ht : (pricePlan oldP target maxAllowed pCap oW holdCap false).2.2 = true) :
     min holdCap (maxAllowed - min (pricePlan oldP target maxAllowed pCap oW holdCap false).1 maxAllowed) ≤
@@ -1922,10 +1818,7 @@ theorem plan_room_eq_landH (oldP target maxAllowed pCap oW holdCap : Nat) (sl : 
   simp only [hf, hl, hr]
   split <;> simp
 
-/-- **L5 (`pricePlanU_eq`, fix round 8, O11 for the price side)**: the runtime plan is `pricePlan` on the numbers: the same reserve, the
-    clamp toward the planned target (`min(dist, maxAllowed)`, Toly's `computeCrankStep` on a non-empty market) moves the mark exactly the
-    model's step (`reserveTargetU_dist`), and the same `trackLim`, when the budget fits the
-    price (`maxAllowed < oldP`, no overflow) and the market is not empty. -/
+/-- **L5 (`pricePlanU_eq`)**: the statement is the signature below. -/
 theorem pricePlanU_eq (oldP target maxAllowed pCap oW holdCap : UInt64) (ha : Bool)
     (h1 : maxAllowed.toNat < oldP.toNat) (h2 : oldP.toNat + maxAllowed.toNat < 18446744073709551616) :
     (pricePlanU oldP target maxAllowed pCap oW holdCap ha false).1.toNat
@@ -2001,11 +1894,10 @@ theorem pricePlanU_eq (oldP target maxAllowed pCap oW holdCap : UInt64) (ha : Bo
     · simp only [ite_true]
       rw [← hroom]; simp only [ge_iff_le, UInt64.le_iff_toNat_le]
 
-/-- Fix round 9 (council r9 #1): the hold-distance rule's input: the target is less than `holdCap` (`⌈oldP·HOLD_DIST_BPS/10⁴⌉`) from the mark. -/
 def nearU (oldP target holdCap : UInt64) : Bool :=
   (if target >= oldP then target - oldP else oldP - target) < holdCap
 
-/-- **L8 (`nearU_eq`)**: `nearU` is `dist < holdCap` on the numbers. -/
+/-- **L8 (`nearU_eq`)**: the statement is the signature below. -/
 theorem nearU_eq (oldP target holdCap : UInt64) :
     nearU oldP target holdCap = decide (distNat oldP.toNat target.toNat < holdCap.toNat) := by
   unfold nearU distNat
@@ -2023,7 +1915,7 @@ def farTrackU (halved trackLim : Bool) (oldP target maxAllowed maxFull holdCap :
   halved && trackLim && maxAllowed <= maxFull && maxAllowed < maxFull - maxAllowed && maxAllowed < holdCap &&
     holdCap < dist && maxFull < dist - holdCap
 
-/-- **L10 (`farTrackU_eq`)**: `farTrackU` on the numbers. -/
+/-- **L10 (`farTrackU_eq`)**: the statement is the signature below. -/
 theorem farTrackU_eq (halved trackLim : Bool) (oldP target a f h : UInt64) :
     farTrackU halved trackLim oldP target a f h = (halved && trackLim && decide (2 * a.toNat < f.toNat) && decide (a.toNat < h.toNat) &&
       decide (h.toNat + f.toNat < distNat oldP.toNat target.toNat)) := by
@@ -2064,7 +1956,7 @@ def crankHoldsU (dt minFundDt holdDt : UInt64) (near priceUnchanged halved track
 def crankHolds (dt minFundDt holdDt : Nat) (near priceUnchanged halved trackLim fits owes owesW : Bool) (pCap remBudget need capHold fundE6 : Nat) : Bool :=
   decide (dt = 0) || (near && gateRefuses dt minFundDt holdDt priceUnchanged halved trackLim fits owes owesW pCap remBudget need capHold fundE6)
 
-/-- **L6 (`crankHoldsU_eq`)**: the runtime hold decision is `crankHolds` on the numbers. -/
+/-- **L6 (`crankHoldsU_eq`)**: the statement is the signature below. -/
 theorem crankHoldsU_eq (dt minFundDt holdDt : UInt64) (nr pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : UInt64) :
     crankHoldsU dt minFundDt holdDt nr pu ha tl ft ow owW pCap remBudget need capHold fe =
     crankHolds dt.toNat minFundDt.toNat holdDt.toNat nr pu ha tl ft ow owW pCap.toNat remBudget.toNat need.toNat capHold.toNat fe.toNat := by
@@ -2089,7 +1981,7 @@ theorem crankHolds_pos (dt minFundDt holdDt : Nat) (nr pu ha tl ft ow owW : Bool
   have : decide (dt = 0) = false := by simp; omega
   simp [crankHolds, this]
 
-/-- **G15 (`crankHolds_near`, fix round 9, council r9 #1)**: statement and premises: spec §Theorems G15 (runtime: `nearU_eq`, `farTrackU`, L10). -/
+/-- **G15 (`crankHolds_near`)**: statement and premises: spec §Theorems G15. -/
 theorem crankHolds_near (dt minFundDt holdDt : Nat) (nr pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : Nat) (h : 0 < dt)
     (hh : crankHolds dt minFundDt holdDt nr pu ha tl ft ow owW pCap remBudget need capHold fe = true) : nr = true := by
   rw [crankHolds_pos dt minFundDt holdDt nr pu ha tl ft ow owW pCap remBudget need capHold fe h] at hh
@@ -2107,31 +1999,25 @@ def checkCfg (cfg : AccountView) (progId : Ptr) : SolanaM Unit := do
   -- a cfg whose version byte is not `RELAY_VERSION` is refused (`cfgMismatch` 968, e2e VER1)
   SolanaM.require ((← loadU8 (AccountView.dataPtr cfg) CfgOff.version) == RELAY_VERSION) RErr.cfgMismatch
 
-/-- Fix round 4 (council r4 #3): the source types this relay registers and serves. Launcher v8 refuses Chainlink and Switchboard
-    (`notPinnable`: who controls their price cannot be pinned by account bytes), so the relay refuses them too; one policy for the
-    relay, the launcher and every consumer that reads a relay. `ci/check-identity-rule.sh` fails when the launcher's accepted set
-    differs. The `ctlState` branches for the other types are unreachable (kept so `ctlState` stays equal to the launcher's). -/
+/-- The source types this relay registers and serves: Pyth only (`notPinnable`); `ci/check-identity-rule.sh` compares the launcher's accepted set. -/
 def relayAcceptsType (t : UInt8) : Bool := t == OracleAdapter.FEED_PYTH_V2
 
 theorem relayAcceptsType_iff (t : UInt8) : relayAcceptsType t = true ↔ t = OracleAdapter.FEED_PYTH_V2 := by
   simp [relayAcceptsType]
 
-/-- A source reading as Toly's own parser sees it: key + owner pinned, discriminator, format,
-    freshness and (Pyth) feed id enforced by `OracleAdapter.parseOracleFeed` (unmodified). -/
+/-- A source reading as Toly's own parser sees it (`OracleAdapter.parseOracleFeed`, unmodified). -/
 def readSource (cData : Ptr) (source : AccountView) (allowStale : Bool) (curSlot curTs : UInt64) :
     SolanaM (UInt64 × UInt64) := do
   let st ← loadU8 cData CfgOff.sourceType
-  -- fix round 5 (council r5 #6): Pyth only before ANY parse, on every path (InitRelay, Push, Crank), not only at creation
+  -- Pyth only (`notPinnable`)
   SolanaM.require (relayAcceptsType st) RErr.notPinnable
   let pin := !(← keyIsZero (cData + CfgOff.sourceFeedId))
   OracleAdapter.parseOracleFeed source
     (cData + CfgOff.sourceAccount) (cData + CfgOff.sourceOwner) (cData + CfgOff.sourceFeedId)
     st pin allowStale (← loadU64 cData CfgOff.maxSourceAge) curSlot curTs
 
-/-- `SHA-256(tag4 ‖ key ‖ bump ‖ prog ‖ "ProgramDerivedAddress") == *expectPtr`: the 3-seed
-    `[tag, key, bump]` PDA check of Toly's `RewardModule.verifyRewAuthPda` / `EwmaOracle.verifyEwoPda`.
-    Like those, it does not prove the digest is off-curve; a non-canonical bump whose digest is
-    on-curve would only produce a market nobody can crank (the SDK derives the canonical bump). -/
+/-- `SHA-256(tag4 ‖ key ‖ bump ‖ prog ‖ "ProgramDerivedAddress") == *expectPtr`: the 3-seed `[tag, key, bump]` PDA check
+    (Toly's `RewardModule.verifyRewAuthPda` / `EwmaOracle.verifyEwoPda`). A digest comparison; the off-curve test is not done. -/
 @[noinline] def verifyPda3 (tag : UInt32) (keyPtr : Ptr) (bump : UInt8) (progPtr expectPtr : Ptr)
     (err : UInt64) : SolanaM Unit := do
   let buf ← stackAlloc 144
@@ -2152,7 +2038,6 @@ def readSource (cData : Ptr) (source : AccountView) (allowStale : Bool) (curSlot
   SolanaM.require (rc == 0) Err.invalidAccountData
   SolanaM.require (← pubkeyEq outPtr expectPtr) err
 
-/-- Hold window (fix round 3; runtime mirror of `holdDtNat`): `maxStaleness − max(1, maxStaleness/8)`. -/
 def holdDtOf (maxStal : UInt64) : UInt64 :=
   let w := maxStal >>> 3
   let w := if w < 1 then 1 else w
@@ -2160,7 +2045,6 @@ def holdDtOf (maxStal : UInt64) : UInt64 :=
 
 def HOLD_TOL_SLOTS : UInt64 := 300
 
-/-- Fix round 9: the hold horizon `handleCrank` uses (runtime mirror of `holdHznNat`): `ms − max(max(1, ms/8), min(ms/2, 300))`. -/
 def holdHznOf (maxStal : UInt64) : UInt64 :=
   let w := maxStal >>> 3
   let w := if w < 1 then 1 else w
@@ -2169,11 +2053,10 @@ def holdHznOf (maxStal : UInt64) : UInt64 :=
   let w := if w < t then t else w
   if maxStal > w then maxStal - w else 0
 
-/-- Helper for L9: the UInt64 `max` written as an `if` is `max` on the numbers. -/
 theorem ite_lt_toNat_max (a b : UInt64) : (if a < b then b else a).toNat = max a.toNat b.toNat := by
   split <;> rename_i h <;> rw [UInt64.lt_iff_toNat_lt] at h <;> omega
 
-/-- **L9 (`holdHznOf_eq`)**: the runtime horizon is `holdHznNat` on the numbers. -/
+/-- **L9 (`holdHznOf_eq`)**: the statement is the signature below. -/
 theorem holdHznOf_eq (ms : UInt64) : (holdHznOf ms).toNat = holdHznNat ms.toNat := by
   have h3 : (ms >>> 3).toNat = ms.toNat / 8 := by rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
   have h1 : (ms >>> 1).toNat = ms.toNat / 2 := by rw [UInt64.toNat_shiftRight]; simp [Nat.shiftRight_eq_div_pow]
@@ -2194,8 +2077,7 @@ theorem holdHznOf_eq (ms : UInt64) : (holdHznOf ms).toNat = holdHznNat ms.toNat 
   · rename_i h; have h' : ¬ w2.toNat < ms.toNat := fun h2 => h (UInt64.lt_iff_toNat_lt.mpr h2)
     simp; omega
 
-/-- THE relay root: owned by this program, `RootOff.size` bytes, magic "FRRT". Only `InitRoot` writes that magic, and only into
-    the canonical `["frrt"]` PDA it has just created (`rootCanonBump`), so these three facts identify the one root. -/
+/-- THE relay root: owned by this program, `RootOff.size` bytes, magic "FRRT". -/
 -- repin: @[noinline] (attribute only): inlined, its dead error block cleared the constant facts RetireSource's later compare needs
 @[noinline] def checkRoot (root : AccountView) (progId : Ptr) : SolanaM Ptr := do
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr root) progId) RErr.badRoot
@@ -2204,10 +2086,8 @@ theorem holdHznOf_eq (ms : UInt64) : (holdHznOf ms).toNat = holdHznNat ms.toNat 
   SolanaM.require ((← loadU32 g RootOff.magic) == MAGIC_FRRT) RErr.badRoot
   return g
 
-/-- 0 while the live source still has the identity its root entry `e` recorded; 1 once it is re-owned, re-formatted, its Pyth feed
-    id differs (the same test as Launcher v8 `ctlState`). For the only type registered today (Pyth) it checks the owner, the
-    discriminator / size and the feed id; the Chainlink / Switchboard branches are unreachable since round 4. It does NOT detect a change of who can
-    post prices to a Pyth push feed: that is the push program's own rule, pinned by the PDA at registration. -/
+/-- Source identity state: 0 while the live source matches the identity its root entry `e` recorded, 1 otherwise (Launcher v8 `ctlState`).
+    For Pyth it compares the owner, the discriminator / size and the feed id. -/
 @[noinline] def ctlState (src : AccountView) (ftype : UInt8) (e : Ptr) : SolanaM UInt64 := do
   if !(← pubkeyEq (AccountView.ownerPtr src) (e + EntOff.feedOwner)) then return 1
   let dLen ← AccountView.dataLen src
@@ -2230,9 +2110,8 @@ theorem holdHznOf_eq (ms : UInt64) : (holdHznOf ms).toNat = holdHznNat ms.toNat 
     if !(← pubkeyEq (fData + SB_FEEDHASH) (e + EntOff.ctl2)) then return 1
     return 0
 
-/-- Fix round 3 (LTV r3 veto #2): the cfg's source is root entry `cfg.rootIdx` (same account, owner, type and Pyth feed id: else
-    `notRegistered` 976), the entry is live (`sourceRetired` 977) and the source's controller is unchanged since registration
-    (`sourceDrift` 978). `InitRelay`, `Push` and `Crank` all call it, so a retired or drifted source can never publish. -/
+/-- The cfg's source is root entry `cfg.rootIdx` (`notRegistered` 976); the entry is live (`sourceRetired` 977); the source's controller
+    matches the registration (`sourceDrift` 978). `InitRelay`, `Push` and `Crank` call it. -/
 @[noinline] def checkSourceIdentity (cData : Ptr) (source root : AccountView) (progId : Ptr) : SolanaM Unit := do
   let g ← checkRoot root progId
   let idx := (← loadU8 cData CfgOff.rootIdx).toUInt64
@@ -2242,7 +2121,7 @@ theorem holdHznOf_eq (ms : UInt64) : (holdHznOf ms).toNat = holdHznNat ms.toNat 
   requireKeyEq (e + EntOff.feedAccount) (cData + CfgOff.sourceAccount) RErr.notRegistered
   requireKeyEq (e + EntOff.feedOwner) (cData + CfgOff.sourceOwner) RErr.notRegistered
   let st ← loadU8 cData CfgOff.sourceType
-  -- fix round 5 (council r5 #6): Pyth only on EVERY call, not just at creation (a cfg from an earlier build that names Chainlink / Switchboard stops)
+  -- Pyth only (`notPinnable`)
   SolanaM.require (relayAcceptsType st) RErr.notPinnable
   SolanaM.require ((← loadU8 e EntOff.feedType) == st) RErr.notRegistered
   if st == OracleAdapter.FEED_PYTH_V2 then
@@ -2251,9 +2130,8 @@ theorem holdHznOf_eq (ms : UInt64) : (holdHznOf ms).toNat = holdHznNat ms.toNat 
   SolanaM.require ((← ctlState source st e) == 0) RErr.sourceDrift
 
 /-- `*expectPtr` is the Pyth push-oracle price-feed PDA `[shard u16 LE, feedId, bump]` under `progPtr` (copy of Launcher v8
-    `verifyPushPda`; Toly, percolator-cli src/lean/pyth.ts:62-66). Only the push program signs for that address, so only it can create
-    or write the account (it takes newer verified updates for that feed id, from anyone); a keypair `PriceUpdateV2` a creator posts and
-    alone refreshes is refused (`notPushFeed` 979, e2e ID2.pyth-keypair-not-registrable). Digest comparison, like `verifyPda3`. -/
+    `verifyPushPda`; Toly, percolator-cli src/lean/pyth.ts:62-66). A keypair `PriceUpdateV2` is refused (`notPushFeed` 979,
+    e2e ID2.pyth-keypair-not-registrable). A digest comparison, like `verifyPda3`. -/
 @[noinline] def verifyPushPda (shard : UInt16) (fidPtr : Ptr) (bump : UInt8) (progPtr expectPtr : Ptr) : SolanaM Unit := do
   let buf ← stackAlloc 160
   storeU16 buf 0  shard
@@ -2308,7 +2186,7 @@ def requireUpgradeAuthority (progAcc programData authority : AccountView) (progI
   let rc ← tryFindProgramAddress seeds 1 progId out bumpPtr
   SolanaM.require (rc == 0) RErr.badRoot
   SolanaM.require (← pubkeyEq out rootKey) RErr.badRoot
-  return (← loadU8 bumpPtr 0).toUInt64 -- repin: was `loadU8 bumpPtr 0`
+  return (← loadU8 bumpPtr 0).toUInt64
 
 /-- One system CPI on the root PDA, signed with `["frrt", bump]`: `kind` 0 = CreateAccount(payer → root, ROOT_RENT, RootOff.size,
     owner = this program), 8 = Allocate(RootOff.size), 1 = Assign(this program) (RiskController `recSystemCpi` shape). -/
@@ -2344,8 +2222,7 @@ def requireUpgradeAuthority (progAcc programData authority : AccountView) (progI
     let rc ← sysInvokeSignedC buf infos 1 signersArr 1
     SolanaM.require (rc == 0) rc
 
-/-- No entry `i ∈ [i0, count)` of the root at `g` lists the source account `keyPtr` (each source is registered once, so its entry, and
-    its retirement, are unique; a retired source can never come back). -/
+/-- No entry `i ∈ [i0, count)` of the root at `g` lists the source account `keyPtr`. -/
 def rootDupLoop (g keyPtr : Ptr) (count i : UInt64) : SolanaM Unit := do
   if h : i >= count then
     return ()
@@ -2400,17 +2277,16 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   let maxDevBps     ← loadU64 ix.ptr InitIx.ewmaMaxDevBps
   let multBps       ← loadU64 ix.ptr InitIx.multBps
   let minFundDt     ← loadU64 ix.ptr InitIx.minFundDt
-  -- Source types: 1 = Pyth V2, 2 = Chainlink (v2), 3 = Switchboard; every one must be a live root entry (`checkSourceIdentity`).
+  -- Source types: 1 = Pyth V2, 2 = Chainlink, 3 = Switchboard.
   SolanaM.require (sourceType == OracleAdapter.FEED_PYTH_V2 || sourceType == OracleAdapter.FEED_CHAINLINK ||
                    sourceType == OracleAdapter.FEED_SWITCHBOARD) RErr.badParams
-  -- fix round 4 (council r4 #3): Pyth push feeds only, like launcher v8 (`notPinnable`)
+  -- Pyth only (`notPinnable`)
   SolanaM.require (relayAcceptsType sourceType) RErr.notPinnable
   SolanaM.require (mode <= 1) RErr.badParams
   SolanaM.require (maxSourceAge >= 1 && maxSourceAge <= OracleAdapter.MAX_ORACLE_STALENESS &&
                    maxConfBps <= BPS_DEN) RErr.badParams
   SolanaM.require (alphaBps <= BPS_DEN && maxDevBps <= BPS_DEN) RErr.badParams
   SolanaM.require (multBps <= 100 * BPS_DEN && minFundDt <= 7200) RErr.badParams
-  -- A Pyth source must pin its feed id (a relay that accepts any Pyth account would be a spoofable source).
   let fidSet := !(← keyIsZero (ix.ptr + InitIx.feedId))
   SolanaM.require (sourceType != OracleAdapter.FEED_PYTH_V2 || fidSet) RErr.badParams
   SolanaM.require (sourceType == OracleAdapter.FEED_PYTH_V2 || !fidSet) RErr.badParams
@@ -2422,11 +2298,10 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   if fidSet then pubkeyCopy (cData + CfgOff.sourceFeedId) (ix.ptr + InitIx.feedId)
   storeU8 cData CfgOff.sourceType sourceType
   storeU64 cData CfgOff.maxSourceAge maxSourceAge
-  -- The source must already be a well-formed feed of its type (key/owner pinned from the account
-  -- itself, so this checks format + feed id); staleness is allowed here and re-checked on every use.
+  -- Parse the source (key and owner come from the account itself); staleness is allowed here.
   let (curSlot, curTs) ← getClock
   let _ ← readSource cData source true curSlot curTs
-  -- v2 (fix round 3): the source is a live, unchanged entry of THE relay root (identity, not just owner program)
+  -- v2: the source is a live, unchanged entry of THE relay root (`checkSourceIdentity`)
   storeU8 cData CfgOff.rootIdx (← loadU8 ix.ptr InitIx.rootIdx)
   checkSourceIdentity cData source root progId
   storeU8  cData CfgOff.version RELAY_VERSION
@@ -2436,7 +2311,6 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
   pubkeyCopy (cData + CfgOff.guardian) (AccountView.keyPtr guardian)
   storeU64 cData CfgOff.maxConfBps maxConfBps
   if mode == 0 then
-    -- Toly's Custom FEED: client pre-created, owned by us, 32 B, must sign (blocks a 2-tx hijack).
     let feed := slot4
     SolanaM.require (← AccountView.isSigner feed) Err.missingRequiredSignature
     SolanaM.require (← AccountView.isWritable feed) Err.invalidAccountData
@@ -2449,14 +2323,12 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     storeU32 fData OracleAdapter.FeedOff.magic OracleAdapter.MAGIC_FEED
     pubkeyCopy (cData + CfgOff.feed) (AccountView.keyPtr feed)
   else
-    -- mode 1: this program is the market's `oracleAuth`.
     let mkt := slot4
     SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
     SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
     let mData := AccountView.dataPtr mkt
     SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
     SolanaM.require ((← loadU8 mData MktOff.status) == STATUS_ACTIVE) RErr.notActive
-    -- The market's birth-frozen oracleAuth must be exactly this relay's PDA.
     verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) pdaBump progId (mData + MktOff.oracleAuth) RErr.badPda
     SolanaM.require (minFundDtOk minFundDt (← loadU64 mData MktOff.maxStaleness)) RErr.badParams
     SolanaM.require ((← loadU64 mData MktOff.maxMoveBps) >= 2) RErr.badParams
@@ -2467,7 +2339,7 @@ def handleInitRelay (input : Ptr) : SolanaM Unit := do
     storeU64 cData CfgOff.ewmaMaxDevBps maxDevBps
     storeU64 cData CfgOff.multBps multBps
     storeU64 cData CfgOff.minFundDt minFundDt
-  storeU32 cData CfgOff.magic MAGIC_FRLY -- last: a failed init leaves the cfg uninitialised
+  storeU32 cData CfgOff.magic MAGIC_FRLY
   log64 EVT_HALT 0 mode.toUInt64 0 0
 
 /-- Op 1 (`Push`): permissionless; mode 0 only; refused while halted.
@@ -2483,10 +2355,10 @@ def handlePush (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable feed) Err.invalidAccountData
   checkCfg cfg progId
   let cData := AccountView.dataPtr cfg
-  -- fix round 5 (council r5 #6): a cfg that names a type other than Pyth stops here (no parse, no write)
+  -- Pyth only (`notPinnable`)
   SolanaM.require (relayAcceptsType (← loadU8 cData CfgOff.sourceType)) RErr.notPinnable
   SolanaM.require ((← loadU8 cData CfgOff.mode) == 0) RErr.wrongMode
-  -- R1: the halt gate comes before any read of the source and before any write.
+  -- PH1: the halt gate runs before any read of the source and any write.
   SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted
   requireKeyEq (AccountView.keyPtr feed) (cData + CfgOff.feed) RErr.feedMismatch
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) progId) Err.illegalOwner
@@ -2494,7 +2366,7 @@ def handlePush (input : Ptr) : SolanaM Unit := do
   let fData := AccountView.dataPtr feed
   SolanaM.require ((← loadU32 fData OracleAdapter.FeedOff.magic) == OracleAdapter.MAGIC_FEED) PErr.invalidMagic
   let (curSlot, curTs) ← getClock
-  -- R2: price/conf are exactly Toly's parser output for the pinned source (no transform).
+  -- PH2: price/conf are Toly's parser output for the pinned source.
   let (p, c) ← readSource cData source false curSlot curTs
   checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry
   SolanaM.require (p > 0) RErr.badSource
@@ -2509,7 +2381,7 @@ def handlePush (input : Ptr) : SolanaM Unit := do
   log64 EVT_PUSH p c curSlot cnt
 
 /-- Op 2 (`SetHalt`): guardian only. Accounts (2): `0. cfg (W)`, `1. guardian (S)`.
-    Ix data (2 B): `[2, halt]`, `halt ∈ {0,1}`. Writes ONLY `cfg.halt` (R3). -/
+    Ix data (2 B): `[2, halt]`, `halt ∈ {0,1}`. Writes ONLY `cfg.halt` (PH3). -/
 def handleSetHalt (input : Ptr) : SolanaM Unit := do
   let (n, cfg, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 2 && ix.len >= 2) Err.invalidInstructionData
@@ -2633,32 +2505,29 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   SolanaM.require (← AccountView.isWritable mkt) Err.invalidAccountData
   checkCfg cfg progId
   let cData := AccountView.dataPtr cfg
-  -- fix round 5 (council r5 #6): a cfg that names a type other than Pyth stops here (no parse, no CPI)
+  -- Pyth only (`notPinnable`)
   SolanaM.require (relayAcceptsType (← loadU8 cData CfgOff.sourceType)) RErr.notPinnable
   SolanaM.require ((← loadU8 cData CfgOff.mode) == 1) RErr.wrongMode
-  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- R1 for the oracleAuth class
+  SolanaM.require ((← loadU8 cData CfgOff.halt) == 0) RErr.halted   -- PH1 for the oracleAuth class
   requireKeyEq (AccountView.keyPtr percProg) (cData + CfgOff.percProg) RErr.progMismatch
   requireKeyEq (AccountView.keyPtr mkt) (cData + CfgOff.market) RErr.marketMismatch
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr mkt) (AccountView.keyPtr percProg)) Err.illegalOwner
   SolanaM.require ((← AccountView.dataLen mkt) == MktOff.size) Err.invalidAccountData
   let mData := AccountView.dataPtr mkt
   SolanaM.require ((← loadU32 mData MktOff.magic) == MAGIC_MARKET) PErr.invalidMagic
-  -- same Core market instance as at init, and its birth-frozen oracleAuth is our PDA
   SolanaM.require ((← loadU64 mData MktOff.marketId) == (← loadU64 cData CfgOff.marketId)) RErr.marketMismatch
   SolanaM.require (!(← AccountView.isSigner relayPda)) RErr.badPda
   verifyPda3 TAG_FRLY (AccountView.keyPtr cfg) (← loadU8 cData CfgOff.pdaBump) progId
     (AccountView.keyPtr relayPda) RErr.badPda
   requireKeyEq (mData + MktOff.oracleAuth) (AccountView.keyPtr relayPda) RErr.badPda
-  -- fix round 9 (council r9 #4): a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) takes no oracle update; the crank is a hold
-  -- (success, no CPI, nothing written, EVT_HOLD with target 0 and the status), so the crank in a [crank, close] bundle after a
-  -- wind-down does not fail with 972 (e2e FR-NA1). Every account check above still applies.
+  -- a market that is not ACTIVE (Core Op 14 WINDDOWN, ...): the crank is a hold (success, no CPI, nothing written, EVT_HOLD with target 0
+  -- and the status; e2e FR-NA1)
   let status ← loadU8 mData MktOff.status
   if status != STATUS_ACTIVE then
     log64 EVT_HOLD 0 0 0 status.toUInt64
     return
 
   let (curSlot, curTs) ← getClock
-  -- price: Toly's parser (stale => fails here, so no CPI and Core ages) + confidence gate + Toly's EWMA
   let (rawP, c) ← readSource cData source false curSlot curTs
   checkSourceIdentity cData source root progId   -- v2: still a live, unchanged root entry
   SolanaM.require (rawP > 0) RErr.badSource
@@ -2688,7 +2557,7 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let capHold ← if holdCap == 0 then pure 0 else mulDiv64 oldP (maxFundE6 * holdCap) FUND_DEN
   let carryMaxW := if capHold < CARRY_MAX_UNITS then capHold else CARRY_MAX_UNITS
 
-  -- funding rate from Core's premium EWMA (read BEFORE the CPI; charged at its decay-average over `dt`), amount, direction
+  -- funding inputs: Core's premium EWMA (read before the CPI), the relay's rate, amount, direction
   let prem ← loadU64 mData MktOff.premiumEwma
   let (rSign, rate) ← relayRateU64 prem fundingCfg (← loadU64 cData CfgOff.multBps) dt
   let active := !(isEmpty || fundingCfg == 0)
@@ -2701,8 +2570,6 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let cW := carryIn / FUND_DEN
   let (oDir, oW, oF) ← netCarry (← loadU8 cData CfgOff.carrySign) cW (carryIn % FUND_DEN) rSign aW aF
 
-  --  `trackLim` = the source is at least the hold
-  -- threshold from the mark; the gate does not refuse such a crank (G7 `gate_tracking_lands`), but the far tracking hold below may hold it.
   let holdCapP ← mulDiv64Ceil oldP HOLD_DIST_BPS BPS_DEN
   let (_, target', trackLim) := pricePlanU oldP target maxAllowed pCap oW holdCapP (halved && !isEmpty) isEmpty
   let maxFull ← mulDiv64 oldP rawMaxMove BPS_DEN
@@ -2718,11 +2585,9 @@ def handleCrank (input : Ptr) : SolanaM Unit := do
   let carryOut := if active then carryStore else 0
   let fundSign : UInt8 := if fundE6 == 0 then 0 else oDir
 
-  -- the gate is the pure `gateRefusesU` (L1 `gateRefusesU_eq`: = `gateRefuses`; its branches are G7-G10, H2 and the no-op rule).
-  --  A refused crank is a HOLD: it succeeds without calling Core; the EWMA `smoothSource` stored
-  -- above (once per slot) stays, nothing else is written (e2e `*.holds-write-only-ewma`). At dt = 0 the crank holds
-  -- (`crank_same_slot_held`; Core would refuse it with 126). At dt ≥ 1 the decision is `crankHoldsU` (L6 `crankHoldsU_eq`; G15
-  -- `crankHolds_near`, spec §Theorems G15); `near` is `nearU` (L8) or the far tracking hold `farTrackU` (L10; cost: `far_hold_cost`, spec §Theorems far_hold_cost).
+  -- gate: `gateRefusesU` (L1 `gateRefusesU_eq`). A refused crank is a hold (no Core call; e2e `*.holds-write-only-ewma`).
+  -- dt = 0: `crank_same_slot_held`. dt ≥ 1: `crankHoldsU` (L6 `crankHoldsU_eq`; G15 `crankHolds_near`, spec §Theorems G15);
+  -- `near` is `nearU` (L8) or `farTrackU` (L10; spec §Theorems far_hold_cost).
   let minDt ← loadU64 cData CfgOff.minFundDt
   let need := if oW > cW then oW - cW else 0
   let owes := oW != 0 || oF != 0
@@ -2762,15 +2627,13 @@ def initRootData (g ix : Ptr) (bump : UInt8) : SolanaM Unit := do
   pubkeyCopy (g + RootOff.ownerPyth) (ix + RootIx.ownerPyth)
   pubkeyCopy (g + RootOff.ownerChainlink) (ix + RootIx.ownerChainlink)
   pubkeyCopy (g + RootOff.ownerSwitchboard) (ix + RootIx.ownerSwitchboard)
-  storeU32 g RootOff.magic MAGIC_FRRT -- last
+  storeU32 g RootOff.magic MAGIC_FRRT
 
-/-- Op 4 (`InitRoot`): create THE relay root, the canonical PDA `["frrt"]` of this program, signed by this program's UPGRADE
-    AUTHORITY (no one can front-run it with their own registrar). Accounts (5): `0. root (W)`, `1. upgrade authority (S, W; pays
-    rent)`, `2. systemProgram`, `3. this program`, `4. its programData`. Ix data (168 B): `[4, pad×7, registrar, pythPushProg,
-    ownerPyth, ownerChainlink, ownerSwitchboard]` (a zero owner disables that source type; zero `pythPushProg` disables Pyth).
-    One system CPI per call (RiskController `InitRec`): a fresh address is created in one call; an address someone pre-funded is
-    Allocated in a first call (the caller tops it up to rent in the same tx) and Assigned + written in a second. An initialized root
-    is final. -/
+/-- Op 4 (`InitRoot`): create THE relay root, the canonical PDA `["frrt"]` of this program, signed by this program's upgrade authority.
+    Accounts (5): `0. root (W)`, `1. upgrade authority (S, W; pays rent)`, `2. systemProgram`, `3. this program`, `4. its programData`.
+    Ix data (168 B): `[4, pad×7, registrar, pythPushProg, ownerPyth, ownerChainlink, ownerSwitchboard]` (a zero owner disables that
+    source type; zero `pythPushProg` disables Pyth). One system CPI per call (RiskController `InitRec`): a fresh address is created in one
+    call; a pre-funded address is Allocated in a first call and Assigned + written in a second. -/
 def handleInitRoot (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 5 && ix.len >= RootIx.size) Err.invalidInstructionData
@@ -2782,7 +2645,7 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
   requireUpgradeAuthority progAcc pdata auth progId
   let payer := auth
   SolanaM.require (!(← keyIsZero (ix.ptr + RootIx.registrar))) RErr.badParams
-  let bumpW ← rootCanonBump progId (AccountView.keyPtr root) -- repin: UInt64 result (see rootCanonBump)
+  let bumpW ← rootCanonBump progId (AccountView.keyPtr root)
   let bump := bumpW.toUInt8
   SolanaM.require (← AccountView.isWritable root) Err.invalidAccountData
   SolanaM.require (!(← pubkeyEq (AccountView.ownerPtr root) progId)) Err.accountAlreadyInitialized
@@ -2792,22 +2655,21 @@ def handleInitRoot (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← AccountView.isSigner payer) Err.missingRequiredSignature
     rootSystemCpi sysProg payer root progId bump 0
     initRootData g ix.ptr bump
-    log64 EVT_ROOT bumpW 0 0 0 -- repin: was `bump.toUInt64` (same value)
+    log64 EVT_ROOT bumpW 0 0 0
   else if (← AccountView.dataLen root) == 0 then
     rootSystemCpi sysProg payer root progId bump 8
   else
     SolanaM.require ((← AccountView.dataLen root) == RootOff.size) RErr.badRoot
     rootSystemCpi sysProg payer root progId bump 1
     initRootData g ix.ptr bump
-    log64 EVT_ROOT bumpW 1 0 0 -- repin: was `bump.toUInt64` (same value)
+    log64 EVT_ROOT bumpW 1 0 0
 
-/-- Op 5 (`RegisterSource`): the root's `registrar` adds one exact source ACCOUNT (launcher v8 `RegisterFeed` rule: Pyth push feeds only, `notPinnable` otherwise). The account
-    must be owned by the root's owner program FOR ITS TYPE, have that type's format, and not be listed yet:
+/-- Op 5 (`RegisterSource`): the root's `registrar` adds one source account (launcher v8 `RegisterFeed` rule: Pyth push feeds only,
+    `notPinnable` otherwise). The account is owned by the root's owner program for its type, has that type's format, and is not listed yet:
     - Pyth V2: a Full-verification `PriceUpdateV2` that is the push-oracle PDA `[shard, its feed_id]` under `root.pythPushProg`
-      (`verifyPushPda`); the entry keeps the feed id and shard;
-    Chainlink and Switchboard are refused (`notPinnable` 981, fix round 4: like launcher v8, their price controller cannot be pinned by
-    account bytes; the format branches below are unreachable). Accounts (3): `0. root (W)`, `1. registrar (S)`, `2. source`.
-    Ix data (5 B): `[5, sourceType:u8, shard:u16 LE, pdaBump:u8]` (shard and bump only for Pyth). -/
+    (`verifyPushPda`); the entry keeps the feed id and shard.
+    Chainlink and Switchboard are refused (`notPinnable` 981, fix round 4); the format branches below are unreachable.
+    Accounts (3): `0. root (W)`, `1. registrar (S)`, `2. source`. Ix data (5 B): `[5, sourceType:u8, shard:u16 LE, pdaBump:u8]` (shard and bump only for Pyth). -/
 def handleRegisterSource (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
   SolanaM.require (n >= 3 && ix.len >= 5) Err.invalidInstructionData
@@ -2828,7 +2690,7 @@ def handleRegisterSource (input : Ptr) : SolanaM Unit := do
     else if ftype == OracleAdapter.FEED_SWITCHBOARD then RootOff.ownerSwitchboard
     else 0
   SolanaM.require (ownerOff != 0) RErr.badParams
-  -- fix round 4 (council r4 #3): Pyth push feeds only, like launcher v8 `RegisterFeed` (`notPinnable`)
+  -- Pyth only (`notPinnable`)
   SolanaM.require (relayAcceptsType ftype) RErr.notPinnable
   SolanaM.require (!(← keyIsZero (g + ownerOff))) RErr.badRoot
   SolanaM.require (← pubkeyEq (AccountView.ownerPtr feed) (g + ownerOff)) RErr.badRoot
@@ -2866,8 +2728,8 @@ def handleRegisterSource (input : Ptr) : SolanaM Unit := do
   storeU64 g RootOff.count (count + 1)
   log64 EVT_REGISTER count ftype.toUInt64 0 0
 
-/-- Op 6 (`RetireSource`): the registrar retires root entry `idx` for good (`rootDupLoop` keeps it from ever being registered again).
-    Every relay on it stops at its next Push / Crank (`sourceRetired` 977): its market goes stale exactly as under a guardian halt.
+/-- Op 6 (`RetireSource`): the registrar retires root entry `idx` (`rootDupLoop` rejects registering it again).
+    A relay on it refuses at its next Push / Crank (`sourceRetired` 977).
     Accounts (2): `0. root (W)`, `1. registrar (S)`. Ix data (2 B): `[6, idx:u8]`. -/
 def handleRetireSource (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input

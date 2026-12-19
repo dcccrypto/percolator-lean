@@ -56,10 +56,10 @@ Smoothing is **Toly's**: the OracleAdapter's own EWMA (`AdpOff.ewmaAlphaBps@288`
 - None. The market's oracleAuth is Toly's OracleAdapter PDA. Its permissionless Crank (OA:752) reads our FEED and CPIs Core Op 4 (OA:728-746).
 
 ## Invariants
-- R1: while `halt == 1`, `Push` never writes FEED.
-- R2: the price `Push` writes equals the source price returned by Toly's parser (no transform).
-- R3: `SetHalt` cannot change `price/conf/publishSlot`.
-- R4: the guardian cannot publish a price at all.
+- PH1: while `halt == 1`, `Push` never writes FEED.
+- PH2: the price `Push` writes equals the source price returned by Toly's parser (no transform).
+- PH3: `SetHalt` cannot change `price/conf/publishSlot`.
+- PH4: the guardian cannot publish a price at all.
 - Core/OA guarantee the rest: the clamp per update, EWMA bounds, staleness → reduce-only → wind-down.
 
 ## Test plan (fail-first)
@@ -71,7 +71,7 @@ Smoothing is **Toly's**: the OracleAdapter's own EWMA (`AdpOff.ewmaAlphaBps@288`
   - a non-guardian SetHalt → refused;
   - Push with a wrong source account → refused;
   - a Push that tries to write while halted → refused.
-- Theorems: a small pure model `pushResult halt src old = if halt then old else src` with R1/R2 as lemmas (cheap).
+- Theorems: a small pure model `pushResult halt src old = if halt then old else src` with PH1/PH2 as lemmas (cheap).
 
 ## Dependencies
 - Toly's OracleAdapter (unmodified). Its parser offsets and discriminators are used by `ctlState`; the controller offsets are CL owner@10 / writer@74 and SB authority@2056 / feed_hash@2120.
@@ -141,7 +141,7 @@ FeedRelay gains a second market class, **relay-as-oracleAuth** (`RelayCfg.mode =
      - So Core can never reject a relay update for funding.
   4. CPI Core Op 4, PDA-signed (same builder as EO `cpiUpdateOracle` EO:213-230, but with fund bytes 9-17 filled).
 - **Skew term: OFF at beta** (reserved `skewSlopeE6 = 0`). Reasons: Lean Core OI is bilateral, so there is no aggregate trader net. Our Rust skew read the *vault LP's* net position, and the Lean equivalent would have to parse a designated LP portfolio's legs (more custom money logic outside Toly's proofs). Revisit when a long-tail vault/matcher exists (RUST-ADDITIONS 5.2).
-- `halt` (R1) applies to both classes: while halted, Crank never CPIs.
+- `halt` (PH1) applies to both classes: while halted, Crank never CPIs.
 
 ### Price-move budget interaction [V from SO:221-229, OA:669-677]
 - Funding shares the per-update budget `maxAllowed` with the price step: Core's `fundCap = min(maxFundDelta, remBudget)` with `remBudget = maxAllowed - |step|` and `maxFundDelta = 0` once the step used the whole budget (SimpleOps:226-228). Toly's adapter has the same property (`remBudget` OA:669-677).
@@ -179,27 +179,27 @@ kernel-checked (`lake build --wfail`, axioms in `logs/axioms-feedrelay.log`) for
 
 Model definitions shared by the blocks (verbatim):
 
-`Companions/FeedRelay.lean:957`
+`Companions/FeedRelay.lean:906`
 ```lean
 def distNat (a b : Nat) : Nat := if a ≤ b then b - a else a - b
 ```
 
-`Companions/FeedRelay.lean:1153`
+`Companions/FeedRelay.lean:1086`
 ```lean
 def landX (f r l d : Nat) : Nat := if f + l < d then f else f - min (min r (f + l - d)) f
 ```
 
-`Companions/FeedRelay.lean:1156`
+`Companions/FeedRelay.lean:1088`
 ```lean
 def landF (sl : GSlot) (d : Nat) : Nat := landX sl.fF sl.rsv sl.lr d
 ```
 
-`Companions/FeedRelay.lean:1159`
+`Companions/FeedRelay.lean:1090`
 ```lean
 def landH (sl : GSlot) (d : Nat) : Nat := landX sl.fH sl.rsvH sl.lrH d
 ```
 
-`Companions/FeedRelay.lean:1128`
+`Companions/FeedRelay.lean:1064`
 ```lean
 structure GSlot where
   x : Nat
@@ -210,10 +210,7 @@ structure GSlot where
   fF : Nat := rmF
   rsv : Nat := 0
   lr : Nat := 0
-  /-- the hold distance `hd = ⌈oldP·HOLD_DIST_BPS/10⁴⌉` at this slot (`nearU`); a held slot is within it or far-held (`gHeld_near`) -/
   hd : Nat
-  /-- fix round 9b: the bounded far tracking hold may apply at this slot (runtime `farTrackU` without its distance term: halved, tracking
-      limited, a cadence-2 gain `2·fH < fF` and a one-slot cost `fH < hd`); arbitrary in every theorem -/
   farOk : Bool := false
   minFundDt : Nat
   holdDt : Nat
@@ -227,13 +224,15 @@ structure GSlot where
   fundE6 : Nat
 ```
 
-`Companions/FeedRelay.lean:1167`
+Reading (moved from the Lean field docstrings; the signature governs): `hd` is the hold distance `⌈oldP·HOLD_DIST_BPS/10⁴⌉` at this slot (`nearU`), and a held slot is within it or far-held (`gHeld_near`). `farOk`: the bounded far tracking hold may apply at this slot (runtime `farTrackU` without its distance term: halved, tracking limited, a cadence-2 gain `2·fH < fF` and a one-slot cost `fH < hd`); arbitrary in every theorem.
+
+`Companions/FeedRelay.lean:1097`
 ```lean
 def gRoom (s : Nat × Nat) (sl : GSlot) : Nat :=
   if s.2 = 0 then landH sl (distNat s.1 sl.x) else landF sl (distNat s.1 sl.x)
 ```
 
-`Companions/FeedRelay.lean:1170`
+`Companions/FeedRelay.lean:1100`
 ```lean
 def gHeld (s : Nat × Nat) (sl : GSlot) : Bool :=
   let thr := if s.2 = 0 then landH sl (distNat s.1 sl.x) else sl.rmF
@@ -242,65 +241,65 @@ def gHeld (s : Nat × Nat) (sl : GSlot) : Bool :=
     (decide (thr ≤ distNat s.1 sl.x)) sl.fits sl.owes sl.owesW sl.pCap sl.remBudget sl.need sl.capHold sl.fundE6
 ```
 
-`Companions/FeedRelay.lean:1176`
+`Companions/FeedRelay.lean:1106`
 ```lean
 def gStep (s : Nat × Nat) (sl : GSlot) : Nat × Nat :=
   if gHeld s sl then (s.1, s.2 + 1) else (moveToward s.1 sl.x (gRoom s sl), 0)
 ```
 
-`Companions/FeedRelay.lean:1180`
+`Companions/FeedRelay.lean:1110`
 ```lean
 def gInv (C v xPrev : Nat) (s : Nat × Nat) : Prop := if s.2 = 0 then distNat s.1 xPrev + v ≤ C else distNat s.1 xPrev ≤ C
 ```
 
-`Companions/FeedRelay.lean:1182`
+`Companions/FeedRelay.lean:1112`
 ```lean
 def gInv2 (A B xPrev : Nat) (s : Nat × Nat) : Prop := if s.2 = 0 then distNat s.1 xPrev ≤ A else distNat s.1 xPrev ≤ B
 ```
 
-`Companions/FeedRelay.lean:1278`
+`Companions/FeedRelay.lean:1205`
 ```lean
 def gChain (v : Nat) : Nat → List GSlot → Prop
   | _, [] => True
   | xp, sl :: tl => distNat xp sl.x ≤ v ∧ gChain v sl.x tl
 ```
 
-`Companions/FeedRelay.lean:1283`
+`Companions/FeedRelay.lean:1209`
 ```lean
 def gOk (C : Nat) : Nat × Nat → List GSlot → Prop
   | _, [] => True
   | s, sl :: tl => distNat (gStep s sl).1 sl.x ≤ C ∧ gOk C (gStep s sl) tl
 ```
 
-`Companions/FeedRelay.lean:1370`
+`Companions/FeedRelay.lean:1291`
 ```lean
 def jChain (v : Nat) : Nat → List (GSlot × Nat) → Prop
   | _, [] => True
   | xp, p :: tl => distNat xp p.1.x ≤ v ∧ jChain v p.1.x tl
 ```
 
-`Companions/FeedRelay.lean:1375`
+`Companions/FeedRelay.lean:1295`
 ```lean
 def jOk (D : Nat) : Nat × Nat → Nat → List (GSlot × Nat) → Prop
   | _, _, [] => True
   | s, c, p :: tl => distNat (gStep s p.1).1 (moveToward c p.1.x p.2) ≤ D ∧ jOk D (gStep s p.1) (moveToward c p.1.x p.2) tl
 ```
 
-`Companions/FeedRelay.lean:1547`
+`Companions/FeedRelay.lean:1463`
 ```lean
 def rChain (a v : Nat) : Nat → Nat → List (GSlot × Nat) → Prop
   | _, _, [] => True
   | e, rp, p :: tl => 0 < p.2 ∧ distNat rp p.2 ≤ v ∧ p.1.x = ewmaBlendNat e p.2 a ∧ rChain a v p.1.x p.2 tl
 ```
 
-`Companions/FeedRelay.lean:1552`
+`Companions/FeedRelay.lean:1467`
 ```lean
 def rOk (D : Nat) : Nat × Nat → List (GSlot × Nat) → Prop
   | _, [] => True
   | s, p :: tl => distNat (gStep s p.1).1 p.2 ≤ D ∧ rOk D (gStep s p.1) tl
 ```
 
-`Companions/FeedRelay.lean:1065`
+`Companions/FeedRelay.lean:1009`
 ```lean
 structure TrkSlot where
   x : Nat
@@ -309,52 +308,52 @@ structure TrkSlot where
   wantHold : Bool
 ```
 
-`Companions/FeedRelay.lean:1071`
+`Companions/FeedRelay.lean:1015`
 ```lean
 def trkStep (s : Nat × Bool) (sl : TrkSlot) : Nat × Bool :=
   if sl.wantHold && (s.2 || decide (distNat s.1 sl.x < sl.rmF)) then (s.1, false)
   else (moveToward s.1 sl.x (if s.2 then sl.rmH else sl.rmF), true)
 ```
 
-`Companions/FeedRelay.lean:1075`
+`Companions/FeedRelay.lean:1019`
 ```lean
 def trkInv (C v xPrev : Nat) (s : Nat × Bool) : Prop := if s.2 then distNat s.1 xPrev ≤ C else distNat s.1 xPrev ≤ C + v
 ```
 
-`Companions/FeedRelay.lean:1097`
+`Companions/FeedRelay.lean:1040`
 ```lean
 def trkChain (v : Nat) : Nat → List TrkSlot → Prop
   | _, [] => True
   | xp, sl :: tl => distNat xp sl.x ≤ v ∧ trkChain v sl.x tl
 ```
 
-`Companions/FeedRelay.lean:1102`
+`Companions/FeedRelay.lean:1044`
 ```lean
 def trkOk (C v : Nat) : Nat × Bool → List TrkSlot → Prop
   | _, [] => True
   | s, sl :: tl => distNat (trkStep s sl).1 sl.x ≤ C + v ∧ trkOk C v (trkStep s sl) tl
 ```
 
-`Companions/FeedRelay.lean:1394`
+`Companions/FeedRelay.lean:1314`
 ```lean
 def gTrkCount : Nat × Nat → List GSlot → Nat
   | _, [] => 0
   | s, sl :: tl => (if s.2 ≠ 0 ∧ sl.rmF ≤ distNat s.1 sl.x ∧ gHeld s sl = false then 1 else 0) + gTrkCount (gStep s sl) tl
 ```
 
-`Companions/FeedRelay.lean:1399`
+`Companions/FeedRelay.lean:1318`
 ```lean
 def gTV : Nat → List GSlot → Nat
   | _, [] => 0
   | xp, sl :: tl => distNat xp sl.x + gTV sl.x tl
 ```
 
-`Companions/FeedRelay.lean:688`
+`Companions/FeedRelay.lean:640`
 ```lean
 def growOf (c a k : Nat) : Nat := (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT - k
 ```
 
-`Companions/FeedRelay.lean:700`
+`Companions/FeedRelay.lean:652`
 ```lean
 def fundRunB (c : Nat) : List (Nat × Nat × Nat) → Nat × Nat × Nat × Nat
   | [] => (0, c, 0, 0)
@@ -367,7 +366,7 @@ def fundRunB (c : Nat) : List (Nat × Nat × Nat) → Nat × Nat × Nat × Nat
 
 Reading: the hypotheses are exactly those of the signature, including `H + sl.fH ≤ sl.hd + sl.fF` on every slot (a kernel-checked example where that one alone fails and the conclusion fails: `tests/FeedRelaySA11.lean`). In the runtime, `hd` is a slot's hold distance `⌈oldP·5/10⁴⌉`, `fH` is Core's dt = 1 half clamp at the mark and `fF` its full clamp at the mark; `H` is one constant for the run.
 
-`Companions/FeedRelay.lean:1355`
+`Companions/FeedRelay.lean:1277`
 ```lean
 theorem trk_hold_dist_bound (H v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat), distNat s.1 xPrev ≤ H →
     gChain v xPrev l → (∀ sl ∈ l, v ≤ sl.fH ∧ v ≤ sl.fF ∧ sl.lr ≤ H ∧ sl.lrH ≤ H ∧ sl.hd ≤ H ∧ H + sl.fH ≤ sl.hd + sl.fF) → gOk H s l
@@ -377,7 +376,7 @@ theorem trk_hold_dist_bound (H v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s 
 
 Reading: the hypotheses and the conclusion `jOk H s xPrev l` are exactly those of the signature and of `jOk` above: Core alone's mark starts at `xPrev` and moves `moveToward c p.1.x p.2` each slot, `p.2` being a per-slot room that the signature leaves free subject to `v ≤ p.2` (the oracles take it as Core alone's dt = 1 half clamp at its own mark).
 
-`Companions/FeedRelay.lean:1380`
+`Companions/FeedRelay.lean:1300`
 ```lean
 theorem relay_vs_core_alone (H v : Nat) : ∀ (l : List (GSlot × Nat)) (xPrev : Nat) (s : Nat × Nat), distNat s.1 xPrev ≤ H →
     jChain v xPrev l → (∀ p ∈ l, v ≤ p.2 ∧ v ≤ p.1.fH ∧ v ≤ p.1.fF ∧ p.1.lr ≤ H ∧ p.1.lrH ≤ H ∧ p.1.hd ≤ H ∧ H + p.1.fH ≤ p.1.hd + p.1.fF) →
@@ -388,14 +387,14 @@ theorem relay_vs_core_alone (H v : Nat) : ∀ (l : List (GSlot × Nat)) (xPrev :
 
 Reading: the hypotheses are exactly those of the signature, including `v ≤ sl.fH ∨ B < sl.hd` and `2 ≤ sl.holdDt` on every slot.
 
-`Companions/FeedRelay.lean:1301`
+`Companions/FeedRelay.lean:1227`
 ```lean
 theorem trk_gate_run_bound (B v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat × Nat) (hi : gInv B v xPrev s) (hch : gChain v xPrev l)
     (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.rmF ≤ B ∧ sl.lr + v ≤ B ∧ sl.lrH + v ≤ B ∧ (v ≤ sl.fH ∨ B < sl.hd) ∧ 2 ≤ sl.holdDt) :
     gOk B s l
 ```
 
-`Companions/FeedRelay.lean:1288`
+`Companions/FeedRelay.lean:1214`
 ```lean
 theorem trk_gate_run_bound2 (A B v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat), gInv2 A B xPrev s →
     gChain v xPrev l → (∀ sl ∈ l, A + v ≤ B ∧ B + v ≤ sl.fF + A ∧ sl.rmF ≤ B ∧ sl.lr ≤ A ∧ sl.lrH ≤ A ∧ (v ≤ sl.fH ∨ A + v < sl.hd) ∧
@@ -406,7 +405,7 @@ theorem trk_gate_run_bound2 (A B v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (
 
 
 
-`Companions/FeedRelay.lean:1314`
+`Companions/FeedRelay.lean:1240`
 ```lean
 theorem trk_gate_run_bound_C (C v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat × Nat) (hi : gInv C v xPrev s) (hch : gChain v xPrev l)
     (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.fF ≤ C ∧ sl.rmF ≤ sl.fF ∧ sl.lr ≤ sl.fF / 2 ∧ sl.lrH ≤ sl.fF / 2 ∧ (v ≤ sl.fH ∨ C < sl.hd) ∧
@@ -417,7 +416,7 @@ theorem trk_gate_run_bound_C (C v : Nat) (l : List GSlot) (xPrev : Nat) (s : Nat
 
 Reading: the hypotheses are exactly those of the signature (the first block is T1S, the second T1S0, which is T1R with `B = C` on the raw source). `e` is the EWMA and `r` the raw source.
 
-`Companions/FeedRelay.lean:1557`
+`Companions/FeedRelay.lean:1472`
 ```lean
 theorem trk_raw_bound (C L v a : Nat) (ha : 0 < a) (hk : (10000 - a) * v ≤ a * L) :
     ∀ (l : List (GSlot × Nat)) (e r : Nat) (s : Nat × Nat), 0 < e → distNat e r ≤ L →
@@ -427,7 +426,7 @@ theorem trk_raw_bound (C L v a : Nat) (ha : 0 < a) (hk : (10000 - a) * v ≤ a *
         2 ≤ p.1.holdDt) → rOk (C + L) s l
 ```
 
-`Companions/FeedRelay.lean:1579`
+`Companions/FeedRelay.lean:1494`
 ```lean
 theorem trk_raw_bound_alpha0 (C v : Nat) (l : List GSlot) (r0 : Nat) (s : Nat × Nat) (hi : gInv C v r0 s) (hch : gChain v r0 l)
     (hr : ∀ sl ∈ l, 2 * v ≤ sl.fF ∧ sl.rmF ≤ C ∧ sl.lr + v ≤ C ∧ sl.lrH + v ≤ C ∧ (v ≤ sl.fH ∨ C < sl.hd) ∧ 2 ≤ sl.holdDt) : gOk C s l
@@ -437,7 +436,7 @@ theorem trk_raw_bound_alpha0 (C v : Nat) (l : List GSlot) (r0 : Nat) (s : Nat ×
 
 
 
-`Companions/FeedRelay.lean:1108`
+`Companions/FeedRelay.lean:1049`
 ```lean
 theorem trk_run_bound (C v : Nat) : ∀ (l : List TrkSlot) (xPrev : Nat) (s : Nat × Bool), trkInv C v xPrev s →
     trkChain v xPrev l → (∀ sl ∈ l, v ≤ sl.rmH ∧ 2 * v ≤ sl.rmF ∧ sl.rmF ≤ C) → trkOk C v s l
@@ -447,7 +446,7 @@ theorem trk_run_bound (C v : Nat) : ∀ (l : List TrkSlot) (xPrev : Nat) (s : Na
 
 
 
-`Companions/FeedRelay.lean:1404`
+`Companions/FeedRelay.lean:1323`
 ```lean
 theorem trk_count_bound (rmin : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : Nat × Nat),
     (∀ sl ∈ l, rmin ≤ sl.rmF ∧ sl.rmF ≤ sl.fF - min sl.rsv sl.fF) →
@@ -458,7 +457,7 @@ theorem trk_count_bound (rmin : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s : N
 
 
 
-`Companions/FeedRelay.lean:911`
+`Companions/FeedRelay.lean:862`
 ```lean
 theorem gate_halved_tracking_held (dt minFundDt holdDt : Nat) (pu ft ow owW : Bool) (pCap remBudget need capHold fe : Nat)
     (hd : dt < holdDt) :
@@ -469,7 +468,7 @@ theorem gate_halved_tracking_held (dt minFundDt holdDt : Nat) (pu ft ow owW : Bo
 
 
 
-`Companions/FeedRelay.lean:2091`
+`Companions/FeedRelay.lean:1985`
 ```lean
 theorem crankHolds_near (dt minFundDt holdDt : Nat) (nr pu ha tl ft ow owW : Bool) (pCap remBudget need capHold fe : Nat) (h : 0 < dt)
     (hh : crankHolds dt minFundDt holdDt nr pu ha tl ft ow owW pCap remBudget need capHold fe = true) : nr = true
@@ -479,7 +478,7 @@ theorem crankHolds_near (dt minFundDt holdDt : Nat) (nr pu ha tl ft ow owW : Boo
 
 
 
-`Companions/FeedRelay.lean:815`
+`Companions/FeedRelay.lean:766`
 ```lean
 theorem hold_tolerance (ms : Nat) :
     holdHznNat ms ≤ holdDtNat ms ∧ min (ms / 2) HOLD_TOL_NAT ≤ ms - holdHznNat ms ∧ (1 ≤ ms → max 1 (ms / 8) ≤ ms - holdHznNat ms) ∧
@@ -490,7 +489,7 @@ theorem hold_tolerance (ms : Nat) :
 
 Reading: the conclusion compares the held mark with `moveToward s.1 sl.x (gRoom s sl)`, the mark the relay's own landing at the same slot would leave; Core alone does not appear.
 
-`Companions/FeedRelayVerify.lean:16`
+`Companions/FeedRelayVerify.lean:14`
 ```lean
 theorem far_hold_cost (s : Nat × Nat) (sl : GSlot) (h0 : s.2 = 0) :
     distNat s.1 sl.x ≤ distNat (moveToward s.1 sl.x (gRoom s sl)) sl.x + sl.fH
@@ -500,7 +499,7 @@ theorem far_hold_cost (s : Nat × Nat) (sl : GSlot) (h0 : s.2 = 0) :
 
 Reading: the hypotheses are exactly those of the signature; T1S uses it for the EWMA's lag term `L`.
 
-`Companions/FeedRelay.lean:1506`
+`Companions/FeedRelay.lean:1423`
 ```lean
 theorem ewma_step (e r' a L v : Nat) (he : 0 < e) (hD : distNat e r' ≤ L + v) (hk : (10000 - a) * v ≤ a * L) (ha0 : 0 < a) :
     distNat (ewmaBlendNat e r' a) r' ≤ L ∧ distNat e (ewmaBlendNat e r' a) ≤ ((L + v) * a + 9999) / 10000
@@ -510,7 +509,7 @@ theorem ewma_step (e r' a L v : Nat) (he : 0 < e) (hD : distNat e r' ≤ L + v) 
 
 Reading: the hypotheses are `hab : a ≤ b` and `hf : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed`; the conclusion bounds `growOf c a K` by 1 for the cap term `K` written in the signature (it contains `reserveOf (b / FUND_DEN_NAT) ((c + a) / FUND_DEN_NAT) maxAllowed`). The signature says nothing about a landing outside that term; the sim and e2e count landings beyond the move budget apart as `cut` and do not apply the per-landing check to them (spec §Named-row facts, Cut landings).
 
-`Companions/FeedRelay.lean:1033`
+`Companions/FeedRelay.lean:980`
 ```lean
 theorem held_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (hf : 2 * (b / FUND_DEN_NAT) ≤ maxAllowed) :
     growOf c a (fundCapNat (b / FUND_DEN_NAT) maxAllowed
@@ -521,7 +520,7 @@ theorem held_landing_grow (c a b maxAllowed oldP target : Nat) (hab : a ≤ b) (
 
 
 
-`Companions/FeedRelay.lean:745`
+`Companions/FeedRelay.lean:697`
 ```lean
 theorem grow_le_one (c a b k : Nat) (hab : a ≤ b) (hk : b / FUND_DEN_NAT ≤ k) :
     (c + a) / FUND_DEN_NAT - c / FUND_DEN_NAT - k ≤ 1
@@ -531,7 +530,7 @@ theorem grow_le_one (c a b k : Nat) (hab : a ≤ b) (hk : b / FUND_DEN_NAT ≤ k
 
 
 
-`Companions/FeedRelay.lean:707`
+`Companions/FeedRelay.lean:659`
 ```lean
 theorem fundRunB_conserve (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
     (fundRunB c l).1 * FUND_DEN_NAT + (fundRunB c l).2.1 + (fundRunB c l).2.2.1 * FUND_DEN_NAT = c + (l.map Prod.fst).sum
@@ -541,7 +540,7 @@ theorem fundRunB_conserve (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
 
 
 
-`Companions/FeedRelay.lean:720`
+`Companions/FeedRelay.lean:672`
 ```lean
 theorem fundRunB_gap_le (l : List (Nat × Nat × Nat)) : ∀ c : Nat,
     (c + (l.map Prod.fst).sum) / FUND_DEN_NAT ≤ (fundRunB c l).1 + c / FUND_DEN_NAT + (fundRunB c l).2.2.2
@@ -553,19 +552,19 @@ These are runtime functions and constants; each is defined once in the source, a
 
 | name | defined at |
 |---|---|
-| `FUND_DEN_NAT` | `Companions/FeedRelay.lean:395` |
-| `fundStep` | `Companions/FeedRelay.lean:410` |
-| `dropOf` | `Companions/FeedRelay.lean:481` |
-| `gateRefuses` | `Companions/FeedRelay.lean:760` |
-| `holdDtNat` | `Companions/FeedRelay.lean:774` |
-| `HOLD_TOL_NAT` | `Companions/FeedRelay.lean:809` |
-| `holdHznNat` | `Companions/FeedRelay.lean:812` |
-| `stepNat` | `Companions/FeedRelay.lean:960` |
-| `fundCapNat` | `Companions/FeedRelay.lean:963` |
-| `reserveOf` | `Companions/FeedRelay.lean:983` |
-| `moveToward` | `Companions/FeedRelay.lean:1057` |
-| `ewmaBlendNat` | `Companions/FeedRelay.lean:1438` |
-| `crankHolds` | `Companions/FeedRelay.lean:2062` |
+| `FUND_DEN_NAT` | `Companions/FeedRelay.lean:349` |
+| `fundStep` | `Companions/FeedRelay.lean:364` |
+| `dropOf` | `Companions/FeedRelay.lean:435` |
+| `gateRefuses` | `Companions/FeedRelay.lean:712` |
+| `holdDtNat` | `Companions/FeedRelay.lean:726` |
+| `HOLD_TOL_NAT` | `Companions/FeedRelay.lean:761` |
+| `holdHznNat` | `Companions/FeedRelay.lean:763` |
+| `stepNat` | `Companions/FeedRelay.lean:908` |
+| `fundCapNat` | `Companions/FeedRelay.lean:911` |
+| `reserveOf` | `Companions/FeedRelay.lean:931` |
+| `moveToward` | `Companions/FeedRelay.lean:1001` |
+| `ewmaBlendNat` | `Companions/FeedRelay.lean:1355` |
+| `crankHolds` | `Companions/FeedRelay.lean:1956` |
 
 ### Named-row facts and what is not claimed (canonical, fix round 12)
 
@@ -574,18 +573,20 @@ Each item is a fact about NAMED sim / e2e rows, with the row selection stated. N
 - **Counter-example rows** (assert that "relay lag ≤ Core-alone lag + H" is FALSE on the row). Sim: ATK (48 rows from the council r10 traces: the 40 at maxMove 3-11 are counter-examples; the 8 at maxMove 100 are not and are not named), CTRL (4, far hold off in the sim), ZZ (6), TINY (4, 150-1000 atoms), LIN (2), REV-L (4 rows, mm5, −2.3 bp/slot: three fall 500 / 1000 / 2000 slots and then go back 13% of the fall, with excess 145.9 / 291.9 / 572.4 bp; the fourth, REV-L1000 `back1000`, goes back 100% of a 1000-slot fall; on the 1000-slot row that goes back 13% the relay's largest lag, 2671393 atoms = 325.2 bp, is above Core alone's, 2421060 atoms, and its average is lower, 14.2 vs 94.9 bp). That is 60 rows. Sim `r10claim` (also run inside `both`, so in CI) has 61 rows: these 60 plus FAR-EDGE (1 row, LIN p137000 mm2 v14, 14 atoms), which breaks only the round-10 far bound, not "lag ≤ Core-alone lag + H". The e2e prints the same quantity as a NOTE (`*.vs-core-alone-h-counter` on REV5, REV3, ZZ11, TINY, REVL) and does not assert it: its keeper misses executed slots under load (52 markets at once), and with missed slots Core alone is slowed too and the excess can vanish.
 - **FALL rows** (council r11 #1: the source falls `⌊fF(mark)/2⌋` every slot, funding at the cap). Row selection: ONLY odd maxMove. Sim: 3 Attacker rows (3000 slots at mm5 / mm7 $100, mm9 $123.456789) and 12 Risk rows ($100 mm5 / mm7 / mm9, falling 1000-8000 slots, then 200 flat) = 15 rows; e2e FALL5, FALL7, FALL9 (adaptive to the live mark, per attempt) = 3 rows. Asserted on these 18 rows only: the relay's largest lag ≤ Core alone's largest lag (sim mm9 8000 slots: relay 302.7 bp, Core alone 4.39M atoms, average 80.9 vs 2457.1 bp). Not asserted: relay lag ≤ Core-alone lag at every slot (it fails on 3-5 early slots of every FALL row, first at slot 1, where the relay holds and Core alone moves). NOT claimed at even maxMove: council r12b reported the largest-lag comparison reversing there (Risk: 16 of 40 even-maxMove rows, e.g. $100 mm2 18,614 vs 1,630 atoms; Attacker: 10 of 10), from its own runs of the same source; no even-maxMove row is in the sim or the e2e.
 - **FARB deleted** (fix round 11, PROD-021). The round-10 far-regime bound (`H + fF` + a rounding term `(H + fF)/100 + 2`) was fitted to the sim and is false on the FALL source (council r11 #1: +54234 atoms at mm9). No far-regime bound replaces it. What is known in the far regime is `far_hold_cost` (one held slot) and the named rows' printed lags.
-- **Funding at Core's speed limit (G8X, sim).** 128 rows ($100 / $1.37 × maxMove 2/4/20/100 × cap 1% / 5 bp per 8h × fall / rise at the dt = 1 half clamp × 4 run lengths): the relay collects at least what Core alone collects on every row; the share of the formula collected ranges from 0% to 99.9% by row (table: sim `G8X SWEEP`). No per-maxMove lag figure is claimed.
+- **Funding at Core's speed limit (G8X, sim).** 128 rows ($100 / $1.37 × maxMove 2/4/20/100 × cap 1% / 5 bp per 8h × fall / rise at the dt = 1 half clamp × 4 run lengths). Core alone pays 0 units on all 128 rows: in the sim its cap is 0 whenever no move budget remains, which is the case at its speed limit (sim `cFundCap`; the line prints `Core alone 0`). The relay pays more than 0 units on 65 of the 128 rows and 0 on 63 (CI log of `FeedRelayFundingSim.lean both`, `ci-feedrelay.log` lines 3718-3846 of the r14 evidence); the share of the formula the relay collects ranges from 0% to 99.9959% by row (table: sim `G8X SWEEP`). The sim asserts `relay paid ≥ Core alone paid` on each row, which cannot fail while Core alone is 0. No per-maxMove lag figure is claimed.
 - **Cut landings.** The sim and the e2e classify a landing whose price step took Core's move budget below the reserve (units beyond the budget are carried, never dropped) as `cut`, count its unpaid units apart (sim `cut=`, e2e `*.loss-per-landing` line) and leave it out of the per-landing check. `held_landing_grow` (§Theorems R2) is stated for the landing on the full reserve; no per-landing bound is claimed for a cut landing (a sim row prints `cut=106339/8642L`, council r12b sim-both.log:232).
 
-### Funding-claim allow-list (PROC-040, 17 Dec 2026; checked by `ci/check-funding-claims.py`)
+### Funding-claim allow-list (PROC-040 v2, 19 Dec 2026; checked by `ci/check-funding-claims.py`)
 
-Deny by default. A bound, quantifier or number about funding in a Lean docstring or comment (`Companions/FeedRelay.lean`, `FeedRelayVerify.lean`, `tests/FeedRelayFundingSim.lean`, `tests/FeedRelaySA11.lean`) or a comment of `client/feedrelay.ts` fails CI unless it (a) carries a tag `[FC-n]` and equals, word for word, the sentence of row FC-n below, or (b) is a pure pointer (theorem names that exist, `spec §Theorems <id>` cites with the id that belongs to the name, labels, no other words). Each row names the theorem (`thm:<name>`, a `theorem` in `Companions/*.lean`) or the sim / e2e row (`row:<id>`) that backs it. For a theorem the premises cell quotes, in backticks and verbatim, the hypotheses of the Lean signature (the check compares them with the source) and cites `spec §Theorems <id>` when the theorem has one. A row is true as stated or it is deleted: no fitted or empirical bound (PROD-021). `e2e/feedrelay-*.ts` are not scanned (they are hash-bound to committed evidence; `check-funding-claims.py --advisory` lists what they would flag).
+Rule: each comment line and each string literal of 3+ words in the scoped FeedRelay sources (the checker header lists them), and each line of this section, is registered by its exact text in `ci/feedrelay-prose.tsv` with a class: POINTER, PLAIN or FC-n.
+A line of class FC-n is `[FC-n]` and the sentence of row FC-n below, word for word. Each row names the theorem (`thm:<name>`) or the row (`row:<id>`) behind it.
+For a theorem the premises cell quotes the Lean hypotheses verbatim and cites `spec §Theorems <id>` when the theorem has one, and the conclusion cell is the Lean text after the binder colon; the sentence contains both.
+A row is true as stated or it is deleted. `e2e/feedrelay-*.ts` are not in this scope (hash-bound to committed evidence).
 
-| id | sentence (exact) | theorem / row | premises |
-|---|---|---|---|
-| FC-1 | `pCap_zero_below_G`: if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G | `(h : dt * (oldP * mf) < FUND_DEN_NAT)`; `oldP mf dt` are any naturals; Core-inherent (no relay choice); no §Theorems id, stated by its own Lean signature |
-| FC-2 | `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0` for every `dt ≤ maxStal`. | thm:pCap_unfundable | `(h : maxStal * (oldP * mf) < FUND_DEN_NAT)`; `oldP mf maxStal` are any naturals; no §Theorems id, stated by its own Lean signature |
-| FC-3 | Sim G8X (128 named rows: $100 / $1.37 x maxMove 2/4/20/100 x cap 1% / 5 bp per 8h x fall / rise at Core's dt = 1 half clamp x 4 run lengths): the relay collects at least what Core alone collects on every one of those rows; no per-maxMove figure is claimed. | row:G8X | exactly the 128 rows of the sim `G8X SWEEP` (run in CI by `FeedRelayFundingSim.lean both`); asserted per row: relay paid >= Core alone paid; spec §Named-row facts "Funding at Core's speed limit" |
+| id | sentence (exact) | theorem / row | premises | conclusion |
+|---|---|---|---|---|
+| FC-1 | `pCap_zero_below_G`: if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G | `(h : dt * (oldP * mf) < FUND_DEN_NAT)`; `oldP mf dt` are any naturals; Core-inherent (no relay choice); no §Theorems id, stated by its own Lean signature | `pCapNat oldP mf dt = 0` |
+| FC-2 | `pCap_unfundable`: if `maxStal * (oldP * mf) < FUND_DEN_NAT`, then `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0`. | thm:pCap_unfundable | `(h : maxStal * (oldP * mf) < FUND_DEN_NAT)`; `oldP mf maxStal` are any naturals; no §Theorems id, stated by its own Lean signature | `∀ dt, dt ≤ maxStal → pCapNat oldP mf dt = 0` |
 
 ### Conflict with Toly's AMM liquidity [V]
 - `OracleAmmMatcher` pins `mkt.oracleAuth` to the OracleAdapter PDA by sha256 (OAM:540-566, :719-724). `PercolatorVault` builds on OAM slots and rejects Custom feeds (PV:530, 583, 820).
