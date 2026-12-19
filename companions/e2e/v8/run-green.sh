@@ -3,6 +3,7 @@
 # e2e/v8/risk-main-v8.ts (the v2.2 gates / overlay / dials / OI lock / X attacker rows, ported). Usage: ./run-green.sh LABEL [port]
 set -uo pipefail
 C=$(cd "$(dirname "$0")/../.." && pwd); L=${1:-green}; PORT=${2:-19981}
+export C   # e2e-risk-v8.sh defaults C to ~/leanmig/companions-v8: without this the suites ran that tree, not this one
 export RISK_SO=${RISK_SO:-$C/build/risk_controller.so} EXPECT_RISK_SHA=${EXPECT_RISK_SHA:-$(cut -c1-64 $C/e2e/risk-elf.sha256)}
 [ "$(shasum -a 256 $RISK_SO | cut -c1-64)" = "$EXPECT_RISK_SHA" ] || { echo "RISK_SO != pinned $EXPECT_RISK_SHA"; exit 1; }
 rc=0
