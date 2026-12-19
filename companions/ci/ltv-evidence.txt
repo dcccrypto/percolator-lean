@@ -8,7 +8,7 @@ test sha256 (16): ltv-rcv8-close-e2e.ts 6831afb9aa3a8b00 (v8d rows), ltv-rcv8-e2
 GREEN close (new RC + new LTV):  g1-v8d-close: LTV-CLOSE E2E: 38 ok / 0 failed / 3 info   (log e2e/out/run-ltvrc-g1-v8d-close-20261219-050504.log)
 RED close (RC 54f02ed6 + LTV 417a8ef0, same test file and client): red-v8d-close: 24 ok / 14 failed / 3 info   (log e2e/out/run-ltvrc-red-v8d-close-20261219-050641.log)
   failing: RX5b, RC2, RC3, RC4, RC5, RS1, RS2, RR2, RF.owner, RF.size, RF.magic, RF.dex, RF.marketid, RF.dex-crank-refused; controls RLC1-3, RSUB1-2, RF0, RF0c, RC1, RV1-3 ok on both
-  attribution (client 279e25d3, comment-only diff): old RC + new LTV 25 ok / 13 failed (run-ltvrc-v8d-red-oldrc-20261219-043423.log); new RC + old LTV 32 ok / 6 failed (RX5b + RF.*; RS2 / RR2 land: a tombstone or re-created market keeps a status byte; run-ltvrc-v8d-red-oldltv-20261219-043425.log)
+  attribution (client 279e25d3, comment-only diff): old RC + new LTV 25 ok / 13 failed (run-ltvrc-v8d-red-oldrc-20261219-043423.log); new RC + old LTV 32 ok / 6 failed (RX5b + RF.*; RS2 / RR2 land: a tombstone or a new market at the same key keeps a status byte; run-ltvrc-v8d-red-oldltv-20261219-043425.log)
 GREEN regression on the new ELFs (no row expectation changed):
   v8d-ltvmain: LTV-ON-RC-V8 E2E: 155 ok / 0 failed / 19 info  (run-ltvrc-v8d-ltvmain-20261219-044150.log)
   v8d-ltvedge: LTV-ON-RC-V8 E2E: 136 ok / 0 failed / 54 info  (run-ltvrc-v8d-ltvedge-20261219-044154.log)
