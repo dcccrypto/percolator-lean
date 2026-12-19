@@ -1,6 +1,6 @@
-# red run: client ad1d464a5aaeab2dfd9c675aba510adbb48b7fa49a915f65695325020244c9dc e2e/legacy/custody-44c061c8.ts; unit6 2b8bcc9931a8321293fb32f74268aa2ac37798c6ebdb29cea52c5781fd149fe4 e2e/custody-client6-unit.ts; 2026-12-19T05:28:47Z
-ok   S1.pad-signers-buyer-pays-flag-signer-and-fee: [signer 29PcSCcy2PqGpEBPPy9maGK9X7xqjAGBB8Gj7UAb9Bu9 is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer 2Ni1H9P9pMJZe8bUoMNfd8Uhn9ZwPMDZfoaMtskeCAHD is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer J6SV6zf2ehTkT8saysQJtoWca3c5jri2cKnLuDZdTWDd is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); the buyer is the fee payer and the fee can reach 25000 lamports (5 signatures + priority 0 = compute unit price 0 micro-lamports x 409000 CU), more than the 10000 accepted]
-ok   S2.undeclared-signer-seller-pays-flagged: [signer 2Ni1H9P9pMJZe8bUoMNfd8Uhn9ZwPMDZfoaMtskeCAHD is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions)]
+# red run: client ad1d464a5aaeab2dfd9c675aba510adbb48b7fa49a915f65695325020244c9dc e2e/legacy/custody-44c061c8.ts; unit6 60352b5c65cd4d9493ace3f65dfa4d40d6f15fab4c9d919de31fd1ad8c7820f8 e2e/custody-client6-unit.ts; 2026-12-19T05:59:09Z
+ok   S1.pad-signers-buyer-pays-flag-signer-and-fee: [signer 3iKeD8zMr6USNXAtmQkgiy3i8cCs7A6djodjzBUgVJKv is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer AevDLoYqyjWfxcahN7b3TTemBNNu9wYxUdc4Uu5UDPpC is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer CzqpevSuJ1vwmUU8H8c2p1CE92m7u9J9qx5h6KiaJy3N is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); the buyer is the fee payer and the fee can reach 25000 lamports (5 signatures + priority 0 = compute unit price 0 micro-lamports x 409000 CU), more than the 10000 accepted]
+ok   S2.undeclared-signer-seller-pays-flagged: [signer AevDLoYqyjWfxcahN7b3TTemBNNu9wYxUdc4Uu5UDPpC is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions)]
 ok   S3.declared-relayer-fee-payer-ok: []
 ok   S4.declared-extra-signer-buyer-pays-within-default-cap: []
 ok   S5.honest-two-signers-buyer-pays-ok: []
@@ -13,7 +13,7 @@ ok   C6.R-covers-alone: market {"bps":0,"R":"100","I":"0","P":"100"}: covered tr
 ok   C7.no-claims: market {"bps":0,"R":"0","I":"0","P":"0","pp":"0"}: covered true, Core pays now true
 ok   C8.non-active-market-defers: market {"status":1,"bps":10000,"R":"1000","I":"1000","P":"100"}: covered false, Core pays now false
 ok   C9.unbackedClaims-counts-fronting-off-claim: posPnl 100 on a maxFrontBps-0 market with I_m 1000: unbackedClaims 100
-ok   C10.verifyPosition-flags-fronting-off-claims: [leg 0: market 4Cc7a1Uz2LkbEZtJiUGMPXaiangYJ9WsyFPhyqd6qM4z would not pay this leg's PnL claim 100 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 100 after this leg's refresh); how Core pays it from here: spec: Claim payout]
+ok   C10.verifyPosition-flags-fronting-off-claims: [leg 0: market 9cQVdwTgTYEzLNvtcy9Qz6CnNhBU8BrkBFG57cDsCZaw would not pay this leg's PnL claim 100 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 100 after this leg's refresh); how Core pays it from here: spec: Claim payout]
 ok   C11.verifyPosition-covered-claim-not-in-capital-flagged-racy: [leg 0: PnL claim 100 is not in capital yet; Core would pay it on a refresh of this leg now (spec: Pending claims). Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot]
 ok   C15.verifyPosition-quiet-when-nothing-outside-capital: []
 ok   C12.fresh-lazy-gain-fronting-off-not-covered: posPnl 0, lazy gain 100, R_m 0, P+ 0, I_m 1000, maxFrontBps 0: covered false, unbacked 100 (Core: P+ becomes 100, R_m 0 < 100, no fronting -> pending)
@@ -31,13 +31,13 @@ ok   N1.gift-commit-is-57B-zero-snapshot-unbounded: 57 B
 ok   N2.gift-transfer-with-payment-flagged: [payment, gift Op 7], the buyer's expectation is itself giftCommit: [custody Transfer is a GIFT (no snapshot, no value check) but the transaction also pays: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit]
 ok   N3.gift-with-extra-signer-payment-flagged: [SystemProgram.transfer(extra signer -> seller, 1 SOL), gift Op 7], expectation giftCommit, extraSigners [relayer]: [custody Transfer is a GIFT (no snapshot, no value check) but the transaction also runs instruction(s) 0: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit]
 ok   N4.pure-gift-transaction-ok: [CU limit, CU price, own NFT ATA create, gift Op 7]: []
-ok   T1a.oracle-authority-not-in-trusted-list-flagged: [leg 0: market 4Cc7a1Uz2LkbEZtJiUGMPXaiangYJ9WsyFPhyqd6qM4z oracle authority 5hEANPD4uAaQtnhmUh3Li6pfrMJL5vMHLUTahkBYyezu is not trusted]
+ok   T1a.oracle-authority-not-in-trusted-list-flagged: [leg 0: market 9cQVdwTgTYEzLNvtcy9Qz6CnNhBU8BrkBFG57cDsCZaw oracle authority HeXHEscFFzWU8KvpntJ8w33Zzew47txFXHbGRV1pDsU8 is not trusted]
 ok   T1b.oracle-authority-in-trusted-list-not-flagged: []
-ok   T1c.insurance-authority-not-in-trusted-list-flagged: [leg 0: market 4Cc7a1Uz2LkbEZtJiUGMPXaiangYJ9WsyFPhyqd6qM4z insurance authority 9g3oe8F8Hs2BoZurmwLKB1kPqxNbDGg1Q1PJ5djobrXJ is not trusted]
+ok   T1c.insurance-authority-not-in-trusted-list-flagged: [leg 0: market 9cQVdwTgTYEzLNvtcy9Qz6CnNhBU8BrkBFG57cDsCZaw insurance authority 6UoQVfosCDSm3AVCafA4nxMrYkvUcwJpHXLtFApv2KN3 is not trusted]
 ok   T1d.no-trustedOracleAuths-no-seller-no-authority-flag: []
-ok   T1e.buffer-authority-not-in-trusted-list-flagged: [leg 0: market 4Cc7a1Uz2LkbEZtJiUGMPXaiangYJ9WsyFPhyqd6qM4z buffer authority 8wPEt8AH3RypBzdqoFpdbHF214E4pVWxqYyx3dT7Brd is not trusted]
+ok   T1e.buffer-authority-not-in-trusted-list-flagged: [leg 0: market 9cQVdwTgTYEzLNvtcy9Qz6CnNhBU8BrkBFG57cDsCZaw buffer authority 27Us612RcVHrCtrXw83TDdcY79yR4u3Js8RUsMxRR6kS is not trusted]
 ok   T1f.buffer-authority-in-trusted-list-not-flagged: []
-ok   T1g.buffer-authority-is-seller-flagged: [leg 0: the seller is market 4Cc7a1Uz2LkbEZtJiUGMPXaiangYJ9WsyFPhyqd6qM4z's buffer authority (spec: R-4)]
+ok   T1g.buffer-authority-is-seller-flagged: [leg 0: the seller is market 9cQVdwTgTYEzLNvtcy9Qz6CnNhBU8BrkBFG57cDsCZaw's buffer authority (spec: R-4)]
 ok   T1.trustedOracleAuths-flags-untrusted-and-passes-trusted: T1a-T1g all ok (oracle, insurance and buffer halves): true,true,true,true,true,true,true
 ok   F1.gift-price-heap-loadedsize-op7-1e6-equals-agave-219000: Agave charges 219000: cap 219000 -> []; cap 218999 -> [the buyer is the fee payer and the fee can reach 219000 lamports (2 signatures + priority 209000 = compute unit price 1000000 micro-lamports x 209000 CU), more than the 218999 accepted]
 ok   F2.sale-price-splpay-op7-1e6-equals-agave-413000: Agave charges 413000: cap 413000 -> []; cap 412999 -> [the buyer is the fee payer and the fee can reach 413000 lamports (2 signatures + priority 403000 = compute unit price 1000000 micro-lamports x 403000 CU), more than the 412999 accepted]
@@ -85,8 +85,8 @@ FAIL K6.ed25519-128-sigs-counts-all-eight-bits-650000: Agave charges 650000: cap
 FAIL K7.ed25519-one-byte-data-counts-3-sigs-25000: Agave charges 25000: cap 25000 -> []; cap 24999 -> []
 ok   K8.transferNow-builds-gift-op7-57B-zero-snapshot-deadline-slot-plus-window: len 57 deadline 1050
 ok   Q1.flagged-cb-ix-listed-and-no-fee-flag-at-cap-10000: [instruction 0: ComputeBudget instruction 3 (10 B) is not one of the four known ones]
-FAIL Q1b.fee-flag-names-the-uncounted-instruction: [instruction 0: ComputeBudget instruction 3 (10 B) is not one of the four known ones; the buyer is the fee payer and the fee can reach 10000 lamports (2 signatures + priority 0 = compute unit price 0 micro-lamports x 403000 CU), more than the 9999 accepted]
-ok   Q2.no-flagged-cb-ix-fee-figure-has-no-caveat: [the buyer is the fee payer and the fee can reach 10001 lamports (2 signatures + priority 1 = compute unit price 1 micro-lamports x 403000 CU), more than the 10000 accepted]
+ok   Q1b.flagged-cb-ix-fee-figure-omits-it-and-list-has-both-flags: [instruction 0: ComputeBudget instruction 3 (10 B) is not one of the four known ones; the buyer is the fee payer and the fee can reach 10000 lamports (2 signatures + priority 0 = compute unit price 0 micro-lamports x 403000 CU), more than the 9999 accepted]
+ok   Q2.no-flagged-cb-ix-fee-figure-counts-the-price: [the buyer is the fee payer and the fee can reach 10001 lamports (2 signatures + priority 1 = compute unit price 1 micro-lamports x 403000 CU), more than the 10000 accepted]
 ok   Q3.heap-1000-and-loaded-0-not-flagged-agave-rejects-them-before-any-fee: []
 
-CUSTODY CLIENT6 UNIT: 17 FAILED
+CUSTODY CLIENT6 UNIT: 16 FAILED

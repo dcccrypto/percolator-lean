@@ -137,9 +137,8 @@ async function main() {
     cov("B.prio-saturated", ref.prio === U64); cov("B.total-saturated", ref.fee === U64);
     const g = refGuard(ref, effCap);
     if (cbFlagged) {
-      // a flagged ComputeBudget instruction already makes the list non-empty; the fee figure then leaves it out and says so
+      // a flagged ComputeBudget instruction already makes the list non-empty; the fee figure then leaves it out (spec v7.10)
       if (r.length === 0) fail("B.cb-flagged-but-empty", "");
-      if (feeFlag && !/flagged ComputeBudget instruction/.test(feeFlag)) fail("B.cb-flagged-fee-text-not-exact", feeFlag.slice(0, 160));
       inc("B.cb-flagged"); continue;
     }
     // no ComputeBudget instruction is flagged: the guard decision and the flagged number are Agave's, exactly

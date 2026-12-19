@@ -275,14 +275,14 @@ async function main() {
   { let ix: any = null, err = ""; try { ix = await C.transferNow({ getSlot: async () => 1000 } as any, CP, h, { portfolio: pfl, nftMint: nft, destTok, destOwner: buyer.publicKey, window: 50n }); } catch (e: any) { err = String(e?.message ?? e); }
     const dl = ix ? ix.data.readBigUInt64LE(33) : -1n;
     row("K8.transferNow-builds-gift-op7-57B-zero-snapshot-deadline-slot-plus-window", !!ix && ix.data.length === 57 && ix.data.subarray(1, 33).every((b: number) => b === 0) && dl === 1050n, ix ? `len ${ix.data.length} deadline ${dl}` : err); }
-  // ---- Q (r17 notes 4 and 5): the fee figure of a flag says when a flagged ComputeBudget instruction is left out of it; heap / loaded-size values Agave rejects are not flagged
+  // ---- Q (r17 notes 4 and 5): a flagged ComputeBudget instruction is left out of the fee figure (the list is then non-empty: no buyer path); heap / loaded-size values Agave rejects are not flagged
   { const cb10 = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([3, 1, 0, 0, 0, 0, 0, 0, 0, 0]) });   // 10-byte SetComputeUnitPrice: Agave parses the first 9 bytes (price 1); the client flags it and leaves it out
     const rb = chk(tx(buyer.publicKey, [cb10, pay(), op7()]), { maxFeeLamports: 10_000n });
     row("Q1.flagged-cb-ix-listed-and-no-fee-flag-at-cap-10000", has(rb, "is not one of the four known ones") && !has(rb, "the fee can reach"), seq(rb));
     const rc = chk(tx(buyer.publicKey, [cb10, pay(), op7()]), { maxFeeLamports: 9_999n });
-    row("Q1b.fee-flag-names-the-uncounted-instruction", has(rc, "the fee can reach 10000 lamports") && has(rc, "a flagged ComputeBudget instruction is not counted in this figure"), seq(rc));
+    row("Q1b.flagged-cb-ix-fee-figure-omits-it-and-list-has-both-flags", has(rc, "the fee can reach 10000 lamports") && has(rc, "is not one of the four known ones"), seq(rc));
     const rd = chk(tx(buyer.publicKey, [price(1n), pay(), op7()]), { maxFeeLamports: 10_000n });
-    row("Q2.no-flagged-cb-ix-fee-figure-has-no-caveat", has(rd, "the fee can reach 10001 lamports") && !has(rd, "is not counted in this figure"), seq(rd));
+    row("Q2.no-flagged-cb-ix-fee-figure-counts-the-price", has(rd, "the fee can reach 10001 lamports"), seq(rd));
     const badHeap = ComputeBudgetProgram.requestHeapFrame({ bytes: 1000 }), zeroLoaded = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([4, 0, 0, 0, 0]) });
     const re = chk(tx(buyer.publicKey, [badHeap, zeroLoaded, pay(), op7()]), { maxFeeLamports: 10_000n });
     row("Q3.heap-1000-and-loaded-0-not-flagged-agave-rejects-them-before-any-fee", re.length === 0, seq(re)); }

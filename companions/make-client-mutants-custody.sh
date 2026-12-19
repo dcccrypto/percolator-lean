@@ -34,8 +34,8 @@ mut('anyata',[("      if (ownAtaIx(ix)) { if (++ataCreates > 1)","      if (true
 mut('nodelegate',[("const buyerAccts = [expect.buyer, expect.destTok, ...(expect.payment?.kind === \"spl\" ? [expect.payment.source] : [])];","const buyerAccts = [expect.buyer];")])
 mut('nomark',[("      if (l.mark !== w0.mark) bad.push(","      if (false as boolean && l.mark !== w0.mark) bad.push("),("    if (c.maxMarkMove > want.maxMarkMove) bad.push(","    if (false as boolean && c.maxMarkMove > want.maxMarkMove) bad.push(")])
 # r6 (council lean-custody-r6 #1-#4, lane lean-custody-fix6): killed by NAMED rows of e2e/custody-client6-unit.ts (U) or findings6 (E)
-mut('cbaccts',[("      if (a.length !== 0) { cbBad(`instruction ${i}: a ComputeBudget instruction with accounts`); return; }\n","")])          # U W1
-mut('cbtwice',[("if (cbLimit !== null) cbBad(","if (false as boolean) cbBad("),("if (cbPrice !== null) cbBad(","if (false as boolean) cbBad(")])  # U W2a W2b
+mut('cbaccts',[("      if (a.length !== 0) { bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`); return; }\n","")])          # U W1
+mut('cbtwice',[("if (cbLimit !== null) bad.push(","if (false as boolean) bad.push("),("if (cbPrice !== null) bad.push(","if (false as boolean) bad.push(")])  # U W2a W2b
 mut('ata2',[("if (++ataCreates > 1)","if (++ataCreates > 99)")])                                                                          # U W3
 mut('nodesttok',[("const buyerAccts = [expect.buyer, expect.destTok, ","const buyerAccts = [expect.buyer, ")])                            # U W4
 mut('nobackflag',[("      if (!lo.paidNow && !bk.deferred) bad.push(","      if (false as boolean) bad.push(")])                                   # U C10 W5
@@ -102,10 +102,6 @@ mut('xNOCB',[('"ComputeBudget111111111111111111111111111111", "BPFLoaderUpgradea
 mut('xNOSYS',[('["11111111111111111111111111111111", "ComputeBudget','["ComputeBudget')],False)   # r15 M3
 mut('xLIMIGN',[("  if (cbLimit !== null) limit = cbLimit;\n  else {","  if (false) limit = cbLimit!;\n  else {")],False)   # r15 M6
 mut('xVOTE',[("    if (progs.some((p) => p.equals(AGAVE_VOTE))) return null;\n","")],False)   # r15 M7
-# r18 note 4 text: the fee figure says when a flagged ComputeBudget instruction is left out
-mut('xCBNONOTE',[("${cbFlagged ? \"; a flagged ComputeBudget instruction is not counted in this figure, so Agave's fee may differ\" : \"\"}","")],False)   # U Q1b
-mut('xCBALLNOTE',[("${cbFlagged ? \"; a flagged","${true ? \"; a flagged")],False)   # U Q2
-mut('xCBNOSET',[("const cbBad = (m: string) => { cbFlagged = true; bad.push(m); };","const cbBad = (m: string) => { bad.push(m); };")],False)   # U Q1b
 PY
 ls client/custody_mut_*.ts e2e/custody-findings5-cm-*.ts | wc -l
 for f in client/custody_mut_*.ts; do node_modules/.bin/tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck $f 2>&1 | head -3; done
