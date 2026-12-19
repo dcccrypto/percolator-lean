@@ -54,7 +54,7 @@ export async function exitWithSplitFallback(d: ExitDeps): Promise<ExitOutcome> {
     const leg = await d.legQty(); if (leg === 0n) return done("flat");
     const full = await attempt("full");
     if (full === null) return done("nothing-to-exit");
-    if (full.landed) return done("flat");
+    if (full.landed) { if ((await d.legQty()) === 0n) return done("flat"); continue; } // r6 #4: a landed close that left a rest goes round again (not "flat")
     if (!isHandOffRefusal(full.code)) return done("other");
     let progressed = false;
     for (const q of splitLadder(leg)) {

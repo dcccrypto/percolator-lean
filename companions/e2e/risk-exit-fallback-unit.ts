@@ -10,7 +10,7 @@ let failed = 0;
 const check = (id: string, ok: boolean, detail: string) => { if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${detail}`); };
 const MAXQ = (1n << 64n) - 1n;
 const ix = (tag: bigint) => new TransactionInstruction({ programId: Keypair.generate().publicKey, keys: [], data: Buffer.from(tag.toString(16)) });
-function fake(leg0: bigint, o: { cap: bigint; opp?: bigint; otherCode?: number }) {
+function fake(leg0: bigint, o: { cap: bigint; opp?: bigint; otherCode?: number; landMax?: bigint }) {
   let leg = leg0; let opp = o.opp ?? 0n; let lpTaken = 0n; const sent: bigint[] = [];
   const qtyOf = new Map<TransactionInstruction, bigint>();
   const deps: ExitDeps = {
@@ -20,6 +20,7 @@ function fake(leg0: bigint, o: { cap: bigint; opp?: bigint; otherCode?: number }
       const q = qtyOf.get(ixs[0])!; sent.push(q); if (o.otherCode !== undefined) return { landed: false, code: o.otherCode };
       const net = q < opp ? q : opp, rest = q - net;           // netted against the opposite LP leg: free
       if (lpTaken + rest > o.cap) return { landed: false, code: 107 };
+      if (o.landMax !== undefined && q > o.landMax) { leg -= o.landMax; return { landed: true, code: null }; } // lands but only part of the leg goes
       opp -= net; lpTaken += rest; leg -= q; return { landed: true, code: null };
     },
   };
@@ -38,6 +39,8 @@ function fake(leg0: bigint, o: { cap: bigint; opp?: bigint; otherCode?: number }
     check("U5.flat-is-noop", r.flat && f.sent.length === 0, "a flat holder sends nothing"); }
   { const f = fake(20n, { cap: 0n }); const r = await exitWithSplitFallback(f.deps);
     check("U6.bounded-attempts", !r.flat && f.sent.length <= 1 + 5 * 5, `a hopeless LP stops after ${f.sent.length} sends`); }
+  { const f = fake(20n, { cap: 100n, landMax: 12n }); const r = await exitWithSplitFallback(f.deps);
+    check("U10.landed-close-with-rest-continues", r.flat && r.stop === "flat" && f.left() === 0n && f.sent.length === 2, `a landed full close that leaves a rest is repeated until flat (sent ${f.sent}, left ${f.left()}, stop ${r.stop}, flat ${r.flat})`); }
   check("U7.ladder", splitLadder(20n).join() === "18,10,5,2", `ladder(20) = ${splitLadder(20n)}`);
   check("U8.ladder-small", splitLadder(1n).length === 0 && splitLadder(2n).join() === "1", `ladder(1) = [${splitLadder(1n)}], ladder(2) = [${splitLadder(2n)}]`);
   check("U9.codes", isHandOffRefusal(107) && isHandOffRefusal(108) && !isHandOffRefusal(1029) && !isHandOffRefusal(null), "only 107 / 108 are handled");

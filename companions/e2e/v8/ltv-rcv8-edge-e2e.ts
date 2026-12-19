@@ -214,6 +214,22 @@ async function main() {
     return { aMax: lo, overCode: await sim(await jrWd(v, lo + 1n), [creator]) };
   };
 
+  /** v7 creator lock probe (PROD-027, council lean-ltv-r6 veto A2). One-atom simulation first: refused with LERR.rcRecordsOpen (1128) = the lock. If the LTV admits
+   *  it (an LTV before v7) the attacker's step follows: the largest amount the RC admits (bisection) is withdrawn. Returns what the creator actually took. */
+  const LOCK = String(ltv.LERR.rcRecordsOpen);
+  const creatorTry = async (v: VT) => {
+    const probe = await sim(await jrWd(v, 1n), [creator]); let amount = 1n;
+    if (probe === "LANDED") amount = (await bisect(v)).aMax;
+    const t0 = await tokBal(creatorTok);
+    const c = amount > 0n ? await code(await jrWd(v, amount), [creator]) : `NOTHING-ADMITTED(probe ${probe})`;
+    return { probe, amount, code: c, took: (await tokBal(creatorTok)) - t0 };
+  };
+  /** capital of the five parties of a scenario (alice, bob, LP, both receivers) plus the dex's non-capital buckets: per-party conservation (r6 LOW #3) */
+  const partySum = async (v: VT, a: TK, b: TK) => {
+    let cap = 0n; const each: bigint[] = [];
+    for (const k of [a.pfl, b.pfl, v.rc.lp, v.rc.rxL, v.rc.rxS]) { const c = parsePortfolio(await acct(k)).capital; each.push(c); cap += c; }
+    const d = parseDex(await acct(DEX)); return { cap, other: d.totalInsurance + d.totalResidual + d.totalRewards + d.totalBuffer, each };
+  };
   const scen = async (sc: Sc) => {
     const vr = VARS[sc.v]; const id = sc.id; const X = 20_000_000n; const target = 100_000_000n + (100_000_000n * sc.pct) / 100n;
     const inWindow = (sc.pct < 0n ? -sc.pct : sc.pct) <= 20n; // σ of the RC lock is 20%
@@ -222,24 +238,24 @@ async function main() {
       const M = await mkRelayMarket(vr); const v = await mkVault(M, vr);
       await send([jrDep(v, 2000n * U)], [creator]);
       const alice = await mkTaker(30_000n * U), bob = await mkTaker(30_000n * U);
+      const ps0 = await partySum(v, alice, bob); const cw0 = await tokBal(creatorTok);
       const oa = await code([open(v, alice, sc.dir === "L", X)], [alice.kp]); const ob = "LANDED"; // one-sided: bob stays out
       const s0 = await stOf(v);
       console.log(`     [${id}] ${vr.name} ${vr.desc}: opens ${oa}/${ob}; V ${s0.V} (${usd(s0.V)}) N(V) ${s0.N} W(model) ${s0.lm.lp.W} stress req ${s0.lm.lp.reqS} eq ${s0.lm.lp.eq} LP ${s0.lpLeg}`);
-      let took = 0n, wd = "none (control)", aMax = 0n;
+      let took = 0n, wd = "none (control)";
       if (!sc.control) {
-        const b = await bisect(v); aMax = b.aMax;
-        const t0 = await tokBal(creatorTok); const over = await code(await jrWd(v, aMax + 1n), [creator]); const tk0 = (await tokBal(creatorTok)) - t0;
-        check(`${id}1.junior-plus-1-atom-refused`, over === String(RERR.oiLock) && tk0 === 0n, `V ${s0.V}: WithdrawJunior aMax+1 = ${aMax + 1n}: ${over} (sim code ${b.overCode}), took ${tk0} (want 1029, 0)`);
-        const t1 = await tokBal(creatorTok); const ok = await code(await jrWd(v, aMax), [creator]); took = (await tokBal(creatorTok)) - t1; wd = ok;
-        const s1 = await stOf(v);
-        check(`${id}2.junior-exact-bound-lands`, ok === "LANDED" && took === aMax, `WithdrawJunior aMax = ${aMax} (${usd(aMax)} of V ${s0.V} = ${(aMax * 100n) / s0.V}%): ${ok}, took ${took}; V after ${s1.V} (${usd(s1.V)}), N(V) ${s1.N}, stress req ${s1.lm.lp.reqS} vs eq ${s1.lm.lp.eq}`);
+        // v7 (PROD-027): the creator cannot withdraw while the RC cfg has open holder records (1128); before v7 the RC admitted the bound (aMax) and moved its lock forward
+        const t = await creatorTry(v); took = t.took; wd = t.code; const s1 = await stOf(v);
+        check(`${id}1.creator-withdrawal-refused-records-open`, t.probe === LOCK && t.code === LOCK && t.took === 0n, `V ${s0.V}: WithdrawJunior 1 atom: sim ${t.probe}, sent ${t.amount}: ${t.code}, took ${t.took} (want ${LOCK}, 0)`);
+        check(`${id}2.vault-untouched-by-refused-withdrawal`, took === 0n && s1.V === s0.V && (await tokBal(creatorTok)) === cw0, `V before ${s0.V} after ${s1.V}; creator wallet delta ${(await tokBal(creatorTok)) - cw0}`);
       }
       const sw = await stOf(v); const mk0 = sw.mark;
       let moved = "no move"; if (sc.pct !== 0n) { const n = await moveTo(M, target); moved = `mark ${mk0} -> ${parseMarket(await acct(M.market)).markPrice} (+${sc.pct}%) in ${n} relay cranks`; }
       const ca = await exitCode(v, alice); const aAfter = await takerLeg(v, alice); const sA = await stOf(v);
       const cb = "LANDED"; const bAfter = "n/a"; const sB = sA;
       const landed = ca === "LANDED" && cb === "LANDED";
-      rec(`${id}3.holders-full-covered-closes-land`, oa === "LANDED" && ob === "LANDED" && landed,
+      rec(`${id}3.holders-full-covered-closes-land`, oa === "LANDED" && ob === "LANDED" && landed && aAfter === "flat",
+        
         `${vr.name}; creator withdrawal ${sc.control ? wd : `${wd} ${took}`}; LP V ${sw.V} for W ${sw.lm.lp.W}; ${moved}; alice full close: ${ca} (alice ${aAfter}, LP ${sA.lpLeg}); (one-sided: no bob)`);
       if (!landed) {
         // PROD-019 option 3: each holder runs the client split-close fallback (client/risk-exit-fallback.ts) after the plain full close was refused;
@@ -254,6 +270,14 @@ async function main() {
         if (false) parts.push(`bob again ${fmt(await helper(bob))}`);
         const flat = (await takerLeg(v, alice)) === "flat";
         info(`${id}3f.split-close-fallback`, `${parts.join("; ")}; alice ${await takerLeg(v, alice)}, escape ${flat ? "WORKS" : "FAILED"}`);
+      }
+      {
+        // r6 LOW #3: per-party conservation. The five parties' capital plus the dex's non-capital buckets are unchanged by the scenario (nothing else moved), the creator took nothing out
+        const ps1 = await partySum(v, alice, bob); const allFlat = (await takerLeg(v, alice)) === "flat" && (await stOf(v)).lpLeg === "flat";
+        const rp = (rid: string, ok: boolean, detail: string) => (inWindow || rid.endsWith("5")) ? check(rid, ok, detail) : info(rid, `${ok ? "(beyond the window, holds) " : "(beyond the window, DOES NOT HOLD) "}${detail}`);
+        if (allFlat) rp(`${id}3p.party-conservation`, ps1.cap + ps1.other === ps0.cap + ps0.other && (sc.control || (await tokBal(creatorTok)) === cw0),
+          `parties' capital ${ps0.each.join("/")} -> ${ps1.each.join("/")} (alice/bob/LP/rxL/rxS), sum ${ps0.cap} -> ${ps1.cap}, dex other buckets ${ps0.other} -> ${ps1.other}; creator wallet delta ${(await tokBal(creatorTok)) - cw0}`);
+        else info(`${id}3p.party-conservation`, `not asserted: a party is still open (alice ${await takerLeg(v, alice)})`);
       }
       const sf = await stOf(v);
       if (sf.lpLeg === "flat" && sf.V > 0n) {
