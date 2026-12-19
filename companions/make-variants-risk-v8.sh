@@ -34,19 +34,20 @@
 #       Rc8dNoMid      = marketId not compared                                                  -> RR2 / RF.marketid
 #       Rc8dBindNoDex  = checkBoundMkt without the dex binding                                  -> RF.dex-crank-refused
 #       Rc8dNoHeld     = closed branch ignores rxHeld                                           -> RC3
-#  v8e (the LpWithdraw anchor mark p0; rows of e2e/v8/rc-ratchet-e2e.ts, docs/risk-spec-2.11.md "The anchor"):
-#       Rc8eNoP0Wd      = LpWithdraw without the lock at p0 (v8c behaviour + p0 stored)           -> PRW2.*, PRW2t, PRW3, PRKD2, PRKM2, PWT1, PDO2, PMF2, PMF3
-#       Rc8eReqLive     = the requirement of the p0 lock taken at the live mark                   -> PRW2.*, PRW3, PWT1
-#       Rc8eRemarkNoLoss = the re-mark to p0 ignores a loss of the leg                             -> PRKM2, PMF2
-#       Rc8eRemarkNoGain = the re-mark to p0 ignores a gain of the leg                             -> PUL1
-#       Rc8eFillMoves   = every gated fill stores its mark as p0                                  -> PDO2, PMF1
-#       Rc8eNoClear     = records at zero keep p0                                                 -> PRKM4a, PRKM6
-#       Rc8eNoFinal     = the anchor rule also applies on a RESOLVED / TOMBSTONED market          -> PRV1
-#       Rc8eUpgFree     = a cfg with no p0 (v8c / v8d, upgraded in place) never stores one        -> PUP1, PUP2, PUP4
-#       Rc8eUpgRefuse   = a cfg with no p0 refuses every LpWithdraw under open records            -> PUP1, PUP4
-#       Rc8eNoWritable  = no writable check (a read-only cfg with p0 stored is never written)     -> PRO1
-#       Rc8eDialsNoP0   = a σ raise does not check the lock at p0                                 -> PSD2
-#       Rc8dRPadNoMask  = σ read with the p0 bits                                                 -> PRW1 and every later lock check
+#  v8e (the LpWithdraw anchor mark p0; rows of e2e/v8/rc-ratchet-e2e.ts, docs/risk-spec-2.11.md "The anchor"; killers measured with the
+#  SCEN subset in brackets, ci/ltv-evidence.txt v8e block):
+#       Rc8eNoP0Wd      = LpWithdraw without the lock at p0 (v8c behaviour + p0 stored)           -> [PRW,PWT,PDO,PMF] PRW2.*, PRW2t, PRW3, PWT1, PDO2, PMF2
+#       Rc8eReqLive     = the requirement of the p0 lock taken at the live mark                   -> [PRW,PWT] PRW2.*, PRW2t, PRW3, PWT1
+#       Rc8eRemarkNoLoss = the re-mark to p0 ignores a loss of the leg                             -> [PRKM,PMF] PMF2
+#       Rc8eRemarkNoGain = the re-mark to p0 ignores a gain of the leg                             -> [PUL] PUL1
+#       Rc8eFillMoves   = every gated fill stores its mark as p0                                  -> [PDO,PMF] PDO2, PMF1, PMF2
+#       Rc8eNoClear     = records at zero keep p0                                                 -> [PRKM] PRKM4a, PRKM6
+#       Rc8eNoFinal     = the anchor rule also applies on a RESOLVED / TOMBSTONED market          -> [PRV] PRV1
+#       Rc8eUpgFree     = a cfg with no p0 (v8c / v8d, upgraded in place) never stores one        -> [PUP] PUP1, PUP2, PUP4, PUP5
+#       Rc8eUpgRefuse   = a cfg with no p0 refuses every LpWithdraw under open records            -> [PUP] PUP1, PUP4
+#       Rc8eNoWritable  = no writable check (a read-only cfg with p0 stored is never written)     -> [PRO] PRO1
+#       Rc8eDialsNoP0   = a σ raise does not check the lock at p0                                 -> [PSD] PSD2
+#       Rc8dRPadNoMask  = σ read with the p0 bits                                                 -> [PRW] PRW1, PRW2.*, PRW3
 #  proof-killed (ci/check-risk-mutants.sh): Rc8eMask32 (40-bit p0 cut to 32: anchorP0_pack), Rc8ePackPad (packP0 drops σ: packP0_toNat),
 #       Rc8eKeep (a fill overwrites a stored p0: anchorNext_keeps), Rc8eFlatKeep (records at zero keep p0 in anchorNext: anchorNext_flat)
 # Usage: ./make-variants-risk-v8.sh [names...]   GEN_ONLY=1: write the .lean variants only. ELFs: build/risk_<v>.so (direct lean-svm build,

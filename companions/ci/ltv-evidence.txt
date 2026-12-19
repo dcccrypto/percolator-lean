@@ -1,3 +1,78 @@
+# ---- v8e PROD-031 (beta-accept lane, 19 Dec 2026): LpWithdraw anchor mark p0 replaces the v8d budget (council lean-ltv-r8 VETO A6, r6 A2) ----
+# Spec: docs/risk-spec-2.11.md "The anchor" (v8e) and "The down-walk ... on v8e"; docs/ltv-spec.md R30h. Same RC version (cfg 552 B, version byte 6, σ bits 0-15 @496).
+RC v8e ELF (CERTIFIED, 4 stages, 0 unverified peephole rewrites; ci/risk-elf-hashes.txt, e2e/risk-elf.sha256): 8697c226bf09d8c1457aa6c9c55e3e1dace2e6ea2061d594c8cdbdbbb49d7035 (103,976 B); replaces f61ecde4
+LTV unchanged: 202cdb29 (no LTV source edit). Ratchet L rows use LTV v6 ad3be625. FeedRelay a9397645, Core a653dcf unchanged
+test sha256 (16): rc-ratchet-e2e.ts 0c37e59254480fb6 (new rows PSD2 PUL XGR PKO PRG PMF PUP4-5), sa5-attack-e2e.ts 1a9b9f8f31ede22e (RANCH.2: live lock or lock at p0),
+  ltv-rcv8-close-e2e.ts 6831afb9aa3a8b00, ltv-rcv8-e2e.ts 889ff5b8483d42a8, ltv-rcv8-edge-e2e.ts ae0765bd40388d6c, risk-v8-e2e.ts 9f7cf7839295b228, risk-main-v8.ts 8dbcea4f5f11395a,
+  sa3-attack-e2e.ts a90ba77891fd2000; client/risk.ts 8525401a5c684859; e2e/risk-anchor-client-unit.ts c5c2275f94b235cd (14 ok; throws on the e97b736d client: no eqAt)
+GREEN ratchet (RC 8697c226 + LTV ad3be625): v8e-ratchet-g2b: RC-RATCHET E2E: 83 ok / 0 failed / 12 info   (log e2e/out/run-ltvrc-v8e-ratchet-g2b-20261219-083610.log)
+RED ratchet (RC 54f02ed6, same test file and client): v8e-ratchet-r54b: 49 ok / 32 failed / 12 info   (log e2e/out/run-ltvrc-v8e-ratchet-r54b-20261219-083616.log)
+  failing: PRW2.0-2.4, PRW2t, PRW3, LRW2.0-2.4, LRW2t, LRW3, PRKD2, LRKD2, PRKM2, LRKM2, PRKM6, PWT1, PDO2, PSD1, PSD2, PUL1, PUP1, PUP2, PUP4, PUP5, PRO1, PRV0, PMF1, PMF2
+  (every ratchet row of the r8 must-stay-GREEN list is RED here; XGR / PKO / PRG pass on v8c, which has no walk protection)
+RED liveness (RC f61ecde4 = v8d / r8, SCEN XGR,PKO,PRG,PMF,PUL,PSD): v8e-ratchet-rf61: 19 ok / 9 failed / 5 info   (log e2e/out/run-ltvrc-v8e-ratchet-rf61-20261219-081433.log)
+  failing: XGR2, XGR5, PKO2, PRG2 (r8 VETO A6: LP withdrawable 0.04 / 0.04 / 0.04 / 0.00 against 9,976.84 / 10,088.18 / 9,940.08 / 1,322.40 on v8e); PSD1, PSD2, PUL1, PMF1, PMF2 read p0
+GREEN takes (v8e): PRW 483.60 then 0 (1029), closes at 119 land, full exit when flat; LRW 0 (read-only cfg); PRKD / PRKM 0 more; PWT 483.60; PDO 0 (p0 stays 100); PSD 2,023.40;
+  PSD2 σ raise refused 1035 by the p0 check alone; PUL 791.83 (credit at p0 879.59 vs 679.59 without); PUP 483.60 then 0, PUP4 v8d word anchors once (3.62) then 0;
+  PRO read-only 1029 / writable lands / flat read-only lands; PRV RESOLVED 1,000 lands; PRKM6 new p0 115, 234.51; XGR2 9,976.84, XGR5 10,088.18, XGR7 eve's close clears p0;
+  PKO2 9,940.08; PRG2 1,322.40; PMF p0 100 through six fills, 2,100.01 at 80 (live 2,832.61), every close at 119 lands
+GREEN regression on RC 8697c226 (LTV rows on 202cdb29; counts equal to the v8d block):
+  v8e-exits:    RISK V8 E2E: 199 ok / 0 failed          (run-risk-v8e-exits-20261219-082254.log)
+  v8e-main:     RISK E2E: 74 ok / 0 failed              (run-risk-v8e-main-20261219-082439.log)
+  v8e-sa3:      RISK V8 E2E: 27 ok / 0 failed           (run-risk-v8e-sa3-20261219-082606.log)
+  v8e-sa5:      SA5 E2E: 23 ok / 0 failed               (run-risk-v8e-sa5-20261219-082801.log; RANCH.2 "at the live lock": settled 8046.76 vs stress lock 8046.60)
+  v8e-ltvmain:  LTV-ON-RC-V8 E2E: 155 ok / 0 failed / 19 info   (run-ltvrc-v8e-ltvmain-20261219-082947.log)
+  v8e-ltvedge:  LTV-ON-RC-V8 E2E: 136 ok / 0 failed / 54 info   (run-ltvrc-v8e-ltvedge-20261219-082435.log)
+  v8e-ltvclose: LTV-CLOSE E2E: 38 ok / 0 failed / 3 info        (run-ltvrc-v8e-ltvclose-20261219-083438.log)
+  Correction to the v8d PROD-030 block below: RANCH.2 there stopped 200.06 above the live lock (settled 8246.66 vs 8046.60, run-risk-v8d2-sa5-20261219-064508.log), not 199.91.
+Mutants, v8e (make-variants-risk-v8.sh Rc8e* + Rc8dRPadNoMask, run on rc-ratchet-e2e.ts 0c37e592 with SCEN subsets; logs e2e/out/run-ltvrc-v8e-mutb-<name>-*.log): 12 of 12 killed
+  KILLED Rc8eNoP0Wd        rc 286822fe331fbd70  14 ok / 10 failed / 0 info  by PRW2.0 PRW2.1 PRW2.2 PRW2.3 PRW2.4 PRW2t PRW3 PWT1 PDO2 PMF2 
+  KILLED Rc8eReqLive       rc f23497600d508648  10 ok / 8 failed / 0 info  by PRW2.0 PRW2.1 PRW2.2 PRW2.3 PRW2.4 PRW2t PRW3 PWT1 
+  KILLED Rc8eRemarkNoLoss  rc 6a987726f18b3e7a  15 ok / 1 failed / 2 info  by PMF2 
+  KILLED Rc8eRemarkNoGain  rc 56382951d4eb1b1f  8 ok / 1 failed / 0 info  by PUL1 
+  KILLED Rc8eFillMoves     rc 89aeaa1708c7c362  9 ok / 3 failed / 0 info  by PDO2 PMF1 PMF2 
+  KILLED Rc8eNoClear       rc e6950f83d165fd89  10 ok / 2 failed / 2 info  by PRKM4a PRKM6 
+  KILLED Rc8eNoFinal       rc 07833f2cedf33188  8 ok / 1 failed / 1 info  by PRV1 
+  KILLED Rc8eUpgFree       rc 49f1720b811655b2  8 ok / 4 failed / 0 info  by PUP1 PUP2 PUP4 PUP5 
+  KILLED Rc8eUpgRefuse     rc fdd860a7939642e7  10 ok / 2 failed / 0 info  by PUP1 PUP4 
+  KILLED Rc8eNoWritable    rc ba98b6050d0d8372  9 ok / 1 failed / 0 info  by PRO1 
+  KILLED Rc8eDialsNoP0     rc 2f91de2d4119b1a9  9 ok / 1 failed / 0 info  by PSD2 
+  KILLED Rc8dRPadNoMask    rc 8ae6889cdf1fffff  8 ok / 7 failed / 0 info  by PRW1 PRW2.0 PRW2.1 PRW2.2 PRW2.3 PRW2.4 PRW3 
+  Proof mutants (ci/check-risk-mutants.sh default list): Rc8eMask32 (anchorP0_pack fails), Rc8ePackPad (packP0_toNat), Rc8eKeep (anchorNext_keeps), Rc8eFlatKeep (anchorNext_flat): killed; Rc8CaseNo5 Rc8SplitJ Rc8Flags4 Rc8PadMin still killed
+Mutants re-run on the current sources (r8 LOW 5; closed-market RC Rc8d* rebuilt from this RiskController.lean with LTV 202cdb29, LTV close / v7 lock mutants rebuilt from the
+  current LongTailVault.lean with RC 8697c226; close suite ltv-rcv8-close-e2e.ts, lock suite ltv-rcv8-e2e.ts SCEN=S12,RW,RL,RS,DUST; logs e2e/out/run-ltvrc-v8e-l5-<name>-*.log): 27 of 27 killed
+  KILLED rc8dbindnodex     rc 4c0e45f865635a25 ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.dex 
+  KILLED rc8dkeyonly       rc 04049d9ab5935bac ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RLC2.live 
+  KILLED rc8dnoclosed      rc 662ab0d604ec2434 ltv 202cdb29323f8fa8  25 ok / 13 failed / 3 info  by RC2.lp RC3.rx RC4.rx RC5.rx RF.dex RF.magic RF.marketid RF.owner RF.size RR2.withdraw RS1.rc RS2.ltv RX5b.creator 
+  KILLED rc8dnodex         rc 865a4920c8d81b56 ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.dex 
+  KILLED rc8dnoheld        rc a0d7a67ba3f1a56b ltv 202cdb29323f8fa8  36 ok / 2 failed / 3 info  by RC3.rx RC4.rx 
+  KILLED rc8dnokey         rc 50d5674f1504916a ltv 202cdb29323f8fa8  34 ok / 4 failed / 3 info  by RC1.substitute RC2.lp RSUB1.no RSUB2.other 
+  KILLED rc8dnomagic       rc 303b93831a9adbd5 ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.magic 
+  KILLED rc8dnomid         rc d5411e73a019822b ltv 202cdb29323f8fa8  36 ok / 2 failed / 3 info  by RF.marketid RR2.withdraw 
+  KILLED rc8dnoowner       rc c864b9705e129997 ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.owner 
+  KILLED rc8dnosize        rc d5cf41db6214528e ltv 202cdb29323f8fa8  37 ok / 1 failed / 3 info  by RF.size 
+  KILLED ltvclosedalways   rc 8697c226bf09d8c1 ltv 691ad0d34e518a59  37 ok / 1 failed / 3 info  by RF0.live 
+  KILLED ltvclosenodex     rc 8697c226bf09d8c1 ltv feff42858dcea6dc  37 ok / 1 failed / 3 info  by RF.dex 
+  KILLED ltvclosenomagic   rc 8697c226bf09d8c1 ltv 1c26039bc238110c  37 ok / 1 failed / 3 info  by RF.magic 
+  KILLED ltvclosenomid     rc 8697c226bf09d8c1 ltv 5df4c0307e0561a6  37 ok / 1 failed / 3 info  by RF.marketid 
+  KILLED ltvclosenoowner   rc 8697c226bf09d8c1 ltv ac23383a40d6a115  37 ok / 1 failed / 3 info  by RF.owner 
+  KILLED ltvclosenosize    rc 8697c226bf09d8c1 ltv a5e6325865ccc7bc  37 ok / 1 failed / 3 info  by RF.size 
+  KILLED ltvlockjronly     rc 8697c226bf09d8c1 ltv 7e771f1d2e2ba013  49 ok / 4 failed / 3 info  by RL5.exec RL7.exec RL8.withdrawals RL9.winddown 
+  KILLED ltvlocklongonly   rc 8697c226bf09d8c1 ltv 5f626bf592fb71a6  52 ok / 1 failed / 3 info  by RSS1.one 
+  KILLED ltvlocknofinal    rc 8697c226bf09d8c1 ltv c4fb7a4133dfb11b  51 ok / 2 failed / 3 info  by RL10.resolved RL10.tombstoned 
+  KILLED ltvlockshortonly  rc 8697c226bf09d8c1 ltv ce6cf1a7758060d6  51 ok / 2 failed / 3 info  by DUST2.creator RSL1.one 
+  KILLED ltvlocksronly     rc 8697c226bf09d8c1 ltv 858e2ec4a16d5015  40 ok / 13 failed / 3 info  by DUST2.creator RL6.withdraw RL8.withdrawals RL9.winddown RSL1.one RSS1.one RW1.first RW2.0.second RW2.1.withdrawal RW2.2.withdrawal RW2.3.withdrawal RW2.4.withdrawal S121.creator 
+  KILLED ltvlockwinddownok rc 8697c226bf09d8c1 ltv 9184fd67f5392fef  52 ok / 1 failed / 3 info  by RL9.winddown 
+  KILLED ltvnoclosed       rc 8697c226bf09d8c1 ltv 417a8ef0417a3d28  32 ok / 6 failed / 3 info  by RF.dex RF.magic RF.marketid RF.owner RF.size RX5b.creator 
+  KILLED ltvnorclock       rc 8697c226bf09d8c1 ltv 8b5c016a1ebc5730  38 ok / 15 failed / 3 info  by DUST2.creator RL5.exec RL6.withdraw RL7.exec RL8.withdrawals RL9.winddown RSL1.one RSS1.one RW1.first RW2.0.second RW2.1.withdrawal RW2.2.withdrawal RW2.3.withdrawal RW2.4.withdrawal S121.creator 
+  KILLED ltvnorcverwd      rc 8697c226bf09d8c1 ltv 460ecb28007b9769  52 ok / 1 failed / 3 info  by RL8.withdrawals 
+  KILLED ltvoldhdrmin      rc 8697c226bf09d8c1 ltv cac8c36cfb1a0193  51 ok / 2 failed / 3 info  by RL2.initvault RL2b.initvault 
+  KILLED ltvnorcverinit    rc 8697c226bf09d8c1 ltv a522a03ce66a6438  49 ok / 4 failed / 3 info  by RL1.initvault 
+  The LTV mutant ELFs rebuild byte for byte to the r8 ones (LTV source unchanged since 202cdb29); LtvNoClosed is 417a8ef0 again. ltvnorcverinit's first run did not start (simnet did not come up,
+  run-ltvrc-v8e-l5-ltvnorcverinit-20261219-090652.log); the re-run is run-ltvrc-v8e-l5-ltvnorcverinit2-20261219-091227.log.
+Kernel: RiskController.lean packP0_toNat, packP0_pad, anchorP0_pack, maxPrice_fits, anchorP0_untagged, anchorP0_setPad, anchorNext_keeps, anchorNext_sets, anchorNext_flat;
+  RiskControllerCapitalV8.lean Path.legBand / inv_run_legs / path_drain_legs, window_path_legs, Anchor.window_rewind, Anchor.at0_px, wrun_conserve, lock_kept, walk_bound, walk_instance (decide:
+  the r6 walk takes 483,599,990 atoms), req_mono, imMaxN_mono, exit_long_noninc, exit_short_noninc, req_after_exit, xgr_numbers; ci/axioms-risk.sh 256 RC theorems, ci/axioms.sh 618, standard axioms only
+Client unit tests now in CI (lint job): risk-anchor-client-unit, ltv-client-unit (23 ok), risk-exit-fallback-unit (10), risk-initauth-client-unit (11), client-browser-safe-unit (11)
 # ---- v8d PROD-030 (beta-accept lane, 19 Dec 2026): LpWithdraw anchor budget under open holder records, every LP (council lean-ltv-r6 A2 down-walk) ----
 # Spec: docs/risk-spec-2.11.md "The anchor" (v8d PROD-030) and "The down-walk ... on v8d"; docs/ltv-spec.md R30h. Same RC version (cfg 552 B, version byte 6).
 RC v8d ELF (CERTIFIED, ci/risk-elf-hashes.txt, e2e/risk-elf.sha256): f61ecde4d26b57600f05a9066151d2f1d65d6a54601adb4f666f4c3dd7bb9861 (102,296 B); replaces 02e3b533; RED RC v8c 54f02ed6
