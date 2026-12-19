@@ -1,11 +1,14 @@
 {
-  "name": "percolator-companions-unit",
+  "name": "percolator-companions-ci",
   "private": true,
-  "description": "Offline TypeScript unit tests of the companion clients (ci/check-btranche-client-unit.sh). No chain, no percolator-cli.",
+  "description": "Node dependencies of the companion client unit suites, the BufferTranche lexer cross-check, the custody Agave fee differential fuzz and the custody client mutation gate (ci/node-deps.sh, ci/check-btranche-client-unit.sh). Not published.",
   "dependencies": {
+    "@noble/hashes": "1.8.0",
+    "@solana/spl-token": "0.3.11",
     "@solana/web3.js": "1.98.4"
   },
   "devDependencies": {
+    "@types/node": "20.19.27",
     "tsx": "4.21.0",
     "typescript": "5.9.3"
   }

@@ -7,7 +7,6 @@ Companions/PositionCustody.lean	1204	kept	find3:W4 find3:E2	/-- v4 (council lean
 Companions/PositionCustody.lean	1225	kept	find4:W5 find4:W5b find3:W4	/-- v5 (council lean-custody-r4 finding 1): refuse (995) unless Op 7 runs directly at the top level, not inside a CPI from
 Companions/PositionCustody.lean	1262	kept	thm:markWithin_iff	`markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧ c.toNat ≤ n.toNat + b.toNat)`. -/
 Companions/PositionCustody.lean	1266	kept	thm:checkMarkBound_ok thm:checkMarkBound_refuses find6:Ku1 find6:Kd1	/-- v6/v7: refuse (997) unless the market's markPrice (`md + MktOff.markPrice`) is within the bound at `acc + 16` (the Op 7
-Companions/PositionCustody.lean	1366	disclosure	-	Not bounded (disclosed): margin health beyond the mark (cachedMm/Im), the ADL side scale (a bankrupt liquidation can
 Companions/PositionCustody.lean	1399	kept	find3:E1 find6:G6	/-- v4: the sale deadline. `Clock.slot <= deadlineSlot` (the u64 at data offset 33), else 994. (spec: Sale commitment checks, Gift). -/
 Companions/PositionCustodyVerify.lean	109	kept	thm:markWithin_iff	below: `n.toNat ≤ c.toNat + b.toNat ∧ c.toNat ≤ n.toNat + b.toNat`). -/
 Companions/PositionCustodyVerify.lean	220	kept	thm:transfer_clears_binding	`destOwner` signed and is `destTok`'s token owner, the data length passes `xferLenOk` (57 + 17n, n <= 8), and
@@ -19,14 +18,14 @@ client/custody.ts	117	code	-	if (data.length < TRANSFER_BASE_LEN || !Number.isIn
 client/custody.ts	148	kept	unit6:C1-C14	*  market account, as computed here: `covered` is true when the market is active and `R_m >= P+_m`, or `maxFrontBps > 0` and
 client/custody.ts	149	kept	unit6:C1-C14	*  `R_m + availIns >= P+_m`, where `availIns = min(I_m, capIns - insFronted)` (0 if `capIns <= insFronted`) and
 client/custody.ts	166	kept	unit6:C1-C14	// Core: `R >= P && P > 0` pays 1:1; else `maxFrontBps > 0 && P > 0` and checkedAdd64(R, availIns) >= P (an overflowing add errors: not paid)
-client/custody.ts	342	code	-	if (op7.i !== ixs.length - 1) bad.push(`custody Transfer is instruction ${op7.i} of ${ixs.length}: it must be the last one`);
-client/custody.ts	417	code	-	if (fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${fee} lamports (${nSig} signatures + priority ${prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${limit} CU), more than the ${cap} accepted`);
-client/custody.ts	426	code	-	if (expect.payment || others.length) bad.push(`custody Transfer is a GIFT (no snapshot, no value check) but the transaction also ${expect.payment ? "pays" : `runs instruction(s) ${others.join(", ")}`}: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit`);
-client/custody.ts	506	code	-	if (m.length > MAX_TRAILING) throw new Error(`withdraw: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
-client/custody.ts	518	code	-	if (m.length > MAX_TRAILING) throw new Error(`trade: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
-client/custody.ts	531	code	-	if (rest.length > MAX_TRAILING) throw new Error(`twm: at most ${MAX_TRAILING} trailing accounts`); // (client check; code read)
-docs/nft-custody-spec.md	56	kept	thm:n1_single_holder	- N2 (single holder). `n1_single_holder : (xs.map (fun t => t.amount.toNat)).sum ≤ 1 → (xs.filter TokView.passes).length ≤ 1`,
-docs/nft-custody-spec.md	93	kept	find8:ATK8b	row; find8:ATK8b: no withdraw-all amount). Each grief costs the griefer the deposited unit, which the holder receives at Close
-docs/nft-custody-spec.md	103	kept	find8:ATK8a	so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row that measures fees (it sends
-docs/nft-custody-spec.md	111	kept	thm:markWithin_iff	- **Sale value check.** Theorems cover single steps: `markWithin_iff : markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧
-docs/nft-custody-spec.md	112	kept	thm:markWithin_iff thm:checkMarkBound_ok thm:checkMarkBound_refuses thm:checkLegValue_checks	c.toNat ≤ n.toNat + b.toNat)`; `checkMarkBound_ok`, `checkMarkBound_refuses`; `checkLegValue_checks` (on success: j < n, the
+client/custody.ts	390	code	-	if (op7.i !== ixs.length - 1) bad.push(`custody Transfer is instruction ${op7.i} of ${ixs.length}: it must be the last one`);
+client/custody.ts	463	code	-	else if (af.fee > cap) bad.push(`the buyer is the fee payer and the fee can reach ${af.fee} lamports (${nSig} transaction signatures + ${af.preSigs} precompile signatures + priority ${af.prio} = compute unit price ${cbPrice ?? 0n} micro-lamports x ${af.limit} CU), more than the ${cap} accepted`);
+client/custody.ts	472	code	-	if (expect.payment || others.length) bad.push(`custody Transfer is a GIFT (no snapshot, no value check) but the transaction also ${expect.payment ? "pays" : `runs instruction(s) ${others.join(", ")}`}: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit`);
+client/custody.ts	552	code	-	if (m.length > MAX_TRAILING) throw new Error(`withdraw: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
+client/custody.ts	564	code	-	if (m.length > MAX_TRAILING) throw new Error(`trade: at most ${MAX_TRAILING} trailing markets`); // (client check; code read)
+client/custody.ts	577	code	-	if (rest.length > MAX_TRAILING) throw new Error(`twm: at most ${MAX_TRAILING} trailing accounts`); // (client check; code read)
+docs/nft-custody-spec.md	64	kept	thm:n1_single_holder	- N2 (single holder). `n1_single_holder : (xs.map (fun t => t.amount.toNat)).sum ≤ 1 → (xs.filter TokView.passes).length ≤ 1`,
+docs/nft-custody-spec.md	101	kept	find8:ATK8b	row; find8:ATK8b: no withdraw-all amount). Each grief costs the griefer the deposited unit, which the holder receives at Close
+docs/nft-custody-spec.md	111	kept	find8:ATK8a	so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row on this route that measures fees (it sends
+docs/nft-custody-spec.md	119	kept	thm:markWithin_iff	- **Sale value check.** Theorems cover single steps: `markWithin_iff : markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧
+docs/nft-custody-spec.md	120	kept	thm:markWithin_iff thm:checkMarkBound_ok thm:checkMarkBound_refuses thm:checkLegValue_checks	c.toNat ≤ n.toNat + b.toNat)`; `checkMarkBound_ok`, `checkMarkBound_refuses`; `checkLegValue_checks` (on success: j < n, the

@@ -1,4 +1,4 @@
-updated: 2026-12-16 (v7.6, lane lean-custody-fix12 after council lean-custody-r12 FAIL 8.0 on claim text; ELF 071321fc unchanged since v7)
+updated: 2026-12-19 (v7.9, after council lean-custody-r16; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
@@ -10,13 +10,21 @@ sections of "Claims" and "Disclosed residuals". Each other copy (comments in `Po
 and `client/custody.ts`, client reason and advisory strings, e2e headers, row labels and printed details, `ci/custody-claims.tsv`,
 other docs) is a pointer of the form `spec: <Section>` or a theorem or row name, or it states just what one row measured. The
 Lean files keep theorem statements (the kernel checks them) and descriptions of the code. `ci/check-custody-single-source.sh`
-greps the custody text for the key phrases of each section outside this file.
+greps the custody text outside this file for the key phrases of six sections (Claim payout, Close, Exit limit, Priced sale,
+Reachability, Pending claims) and of the residual lists (R-4, R-7), checks the `spec:` pointers, and refuses
+two known overstatements (a sale-check authority claim, a failed-sale cite) and two stale Core cites. The other sections are kept single-source by
+review.
+
+Pins (v7.8). Two pins appear and each fact names which one it is checked against. Behaviour of Core that the e2e rows and the committed
+evidence measure is Core d8dee78 as built into the evidence runs (the Core ELF the simnet runs). The Core line cites in this text are
+checked against the Core sources, and `ci/custody_single_source.py` checks the cites it lists against a653dcf (the compiler pin; its Core
+sources equal d8dee78's in the files those cites name; the `Core/Kernels.lean` cites in this text are d8dee78 line numbers and are not in the CI list).
 `ci/check-custody-claims.sh` is an advisory lint: it pins each prose line and checks that the cited rows exist and are GREEN. It does
 not judge whether a sentence is true. A copy of this file is committed as `companions/docs/nft-custody-spec.md`.
 
 ## Purpose
-- Make a trading account transferable as an NFT. Core's portfolio `owner` is set at Op 5 InitPortfolio (SimpleOps.lean:261), the
-  one writer a grep for `set_owner` found. So custody sets the owner at creation (main:O1a: owner = custody PDA), and after a
+- Make a trading account transferable as an NFT. Core's portfolio `owner` is set at Op 5 InitPortfolio (Core/SimpleOps.lean:260-269; `PortfolioHeader.copy_owner`
+  at :269), the one writer in Core's handlers (a grep for `copy_owner`; `set_owner` has no hits). So custody sets the owner at creation (main:O1a: owner = custody PDA), and after a
   sale it was still the PDA (main:X0h).
 - The holder of the position NFT acts on the portfolio through this program.
 
@@ -81,12 +89,12 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   refused (find2:D4, find2:D5; Open's openerTok with a delegate: find2:D6). Data lengths refused 987: 5 B (find2:G4), 1 B (find2:G2b), the v4 41 B form (find4:M4b),
   the v5 58 B form (find5:K1d).
 - **Outside calls.** Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved claims (Op 17) take no owner signature
-  in Core (VaultOps.lean:36-57, TypedAccounts.lean:52-61), and custody does not proxy them. An outsider's Deposit landed on a
-  custody portfolio (find6:E1, find7:AT1a), and so did a keeper refresh (find3:E4).
+  in Core (Core/VaultOps.lean:36-57; Percolator/TypedAccounts.lean:70-82 Op 6, :120-127 Op 10, :143-164 Op 12/13, :178-185 Op 17), and custody does not proxy them. An outsider's Deposit landed on a
+  custody portfolio (find6:E1, find7:AT1a), and so did a keeper refresh (find6:G1b).
 - **Withdraw.** Trailing accounts: see Trailing accounts. A holder's Withdraw landed after an outsider's 1-unit deposit
   (find6:E1, find7:AT1d).
 - **Close.** An outsider's 1-unit Core Deposit before the holder's [Withdraw(capital), Close] made Close fail 119 four times, and
-  each transaction reverted (find7:AT1a). Three such griefed attempts cost the holder 15000 lamports in base fees (find8:ATK8a).
+  each transaction was refused at preflight and not submitted (find7:AT1a). Three such griefed attempts cost the holder 15000 lamports in base fees (find8:ATK8a).
   Withdraw(2^64-1) was refused 108 and Withdraw(0) refused 103 (find8:ATK8b). A retry with the re-read capital landed, and the holder
   received the griefer's units (find7:AT1b, find8:ATK8a). A plain Core portfolio gave the same 119 (find7:AT1c). A griefer who
   deposits 1 unit before each retry can delay Close and the rent refund for as long as they keep doing it (find7:AT1a: 4 in a
@@ -97,10 +105,10 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   as not a gift: a zero snapshot with maxMarkMove 0 (find6:G3a) or maxValueDrop 0 (find6:G3b), with a leg commitment (find6:G5), and a real
   snapshot with both bounds 2^64-1 (find6:G4).
 - **Priced sale (disclosed liveness cost R-1).** It can be made to fail. A write to the portfolio between the snapshot and the
-  landing gave 993 (find2:G1, find2:G5a, find2:G5b, find3:E4, find3:V1, find3:V2, find6:G2); a mark 1001 from the committed one
+  landing gave 993 (find2:G1, find2:G5a, find2:G5b, find3:V1, find3:V2, find6:G2); a mark 1001 from the committed one
   with maxMarkMove 1000 gave 997 (find6:Ku1, find6:Kd1); a status change 997 (find4:M5, find8:RS5). An outsider's
-  1-unit Deposit (find6:G2) or a keeper refresh (find3:E4) failed a sale (see Outside calls). Both rows send with preflight on,
-  so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row that measures fees (it sends
+  1-unit Deposit (find6:G2) failed a sale (see Outside calls). A keeper refresh changed the bytes (find6:G1b); find3:E4 asserts 993 when it changed them and a landed sale when not, so it does not show a refresh failing a sale. Both rows send with preflight on,
+  so the refused transaction was not submitted and no fee is claimed; find8:ATK8a is the only row on this route that measures fees (it sends
   with skipPreflight). No row measures the griefer's cost on this route. After a failed sale the seller still held the NFT
   (find2:G1b). Committing value instead of bytes was rejected: it re-opens the field-list bypasses v4 closed (council
   lean-custody-r3 veto class).
@@ -138,7 +146,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   (find8:PT3), a K rise on the bought leg (find8:PT1b; control find8:PT1a), WithdrawInsurance on a fronting-on market (find8:PT2b;
   control find8:PT2a; residual R-4). We have not ruled out other causes. `verifyPosition` flagged a claim not in capital that Core
   would pay ("not in capital yet", unit6:C11) and one it would not pay ("would not pay", unit6:C10), and returned an empty list
-  when no claim was outside capital (unit6:C15). Remedy: the seller refreshes the leg before the snapshot (find6:R1).
+  when no claim was outside capital (unit6:C15). Remedy for the "not in capital yet" flag: the seller refreshes the leg before the snapshot (find6:R1). A refresh does not fix the "would not pay" flag (Core/Kernels.lean:654-687 at Core d8dee78).
 - **Claim payout (Core d8dee78, not custody).** `positionValue` counts a PnL claim at face, and `unbackedClaims` counts the ones
   that are not covered; Core may pay a claim below face. While the market is ACTIVE a refresh pays the leg's whole posPnl when
   P+_m does not exceed R_m, or when R_m plus the insurance Core may front (maxFrontBps cap) covers P+_m, and otherwise leaves it
@@ -155,7 +163,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 - **Client coverage mirror.** `marketBacking` / `legRefreshOutcome` were compared with an independent Kernels.lean mirror on 300,000
   states: 0 disagreements (`logs/custody-coverage-diff-head.log`). Rows: find6:P1, find6:P2, unit6:C1-C14.
 - **Client sale check.** `checkSaleTransaction` returns a list of problems. Rows by topic: signers (find6:S1, unit6:S1-S5), fee
-  payer and fee cap (find5:F1a-F1g, unit5:U1-U8, unit5:U20), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b), the custody
+  payer and fee cap (find5:F1a-F1j, unit5:U1-U8, unit5:U20, unit6:F1-F8), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b), the custody
   Op 7 and the buyer's commitment (find3:W1-W3, find2:G0, find5:K1c, unit5:U19), the buyer's own NFT ATA create (find5:F2a-F2e,
   unit5:U10-U15, unit6:W3), other instructions naming buyer accounts (find5:F3a, unit5:U16, unit6:W4), a gift-mode Op 7 with a
   payment or other instructions (unit6:N2-N4, find6:G9). It does not revoke delegations the buyer granted earlier on other
@@ -164,10 +172,10 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 ## Disclosed residuals (v7.6)
 - R-1 priced-sale griefing: see Priced sale. R-3: one `maxMarkMove` applies to each leg; size it for the most volatile leg.
 - R-4: the realised-pool / insurance / buffer backing of posPnl is not in the commitment (see Pending claims; an insurance
-  authority withdrew its part after the buyer's check in find8:PT2b). `verifyPosition` flags a seller authority, and, when the caller passes `trustedOracleAuths`, an authority not in that list (find5:B1); `checkSaleTransaction` does not check authorities.
+  authority withdrew its part after the buyer's check in find8:PT2b). `verifyPosition` flags a seller authority (find5:B1), and, when the caller passes `trustedOracleAuths`, an authority not in that list (unit6:T1); `checkSaleTransaction` does not check authorities.
 - R-7: an oracle authority of a leg's market can move its price. During the sale window the commitment's mark and K-drop bounds
   apply (find4:M1); after the sale the same authority can still move the price, so a buyer should prefer legs on markets whose
-  oracle authority they trust. `verifyPosition` flags a leg market whose oracle authority is the seller or, when `trustedOracleAuths` is given, not in that list (find4:M0); `checkSaleTransaction` does not check oracle authorities. Run `verifyPosition` with both.
+  oracle authority they trust. `verifyPosition` flags a leg market whose oracle authority is the seller (find4:M0) or, when `trustedOracleAuths` is given, not in that list (unit6:T1); `checkSaleTransaction` does not check oracle authorities. Run `verifyPosition` with both.
 - R-5: `checkSaleTransaction` reads one transaction, so it does not see a payment made outside it for a gift; a paid deal uses
   `saleCommit`.
 - R-6: payout of a PnL claim that is not in capital: see Claim payout (row find10:RZ1).
@@ -203,7 +211,31 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   Lean and spec; the claim lint is advisory; mark-direction wording of find8/find9 rows; unit logs name the ELF. No program or wire
   change.
 - v7.5 (fix11): Claim payout with Core's resolution rule; row find10:RZ1; exit-limit and Close-grief disclosures restored.
-- v7.6 (this, fix12): single source. Trailing accounts, Exit limit and Outside calls moved into Claims; R-1, R-4, R-6 and N4
+- v7.6 (fix12): single source. Trailing accounts, Exit limit and Outside calls moved into Claims; R-1, R-4, R-6 and N4
   point to their Claims; the Core theorem `uncovered_settlement_counterexample_proRata_bridge` is described as covering one
   hand-built witness state; Close-grief cost matches find8:ATK8a; the Priced-sale text says no fee is claimed for the preflight rows
   (find3:E4, find6:G2). No program or wire change.
+- v7.7 (r14): the buyer fee bound equals Agave's: with no SetComputeUnitLimit the limit counts 3000 CU per builtin instruction
+  (ComputeBudget included) and 200000 per other instruction (agave v4.4.2; rows unit6:F1-F8, find5:F1h-F1j); a Vote-program instruction
+  without a limit is flagged. Face-value qualifier on the `verifyPosition` docstring; the Remedy sentence scoped to the flag a
+  refresh fixes; the `trustedOracleAuths` cites point at unit6:T1; the header names the ELF df831cf6, which differs from
+  071321fc because the compiler pin moved to a653dcf (commit 934478cc, source unchanged). No program or wire change.
+- v7.8 (r15): `agaveFee` adds the precompile signatures (ed25519, secp256k1, secp256r1: data[0] of each such instruction, as Agave
+  counts them; fee/src/lib.rs:42-54) to the signature fee, and returns null (flagged) for such an instruction when the data is not
+  supplied; the total saturates at u64. Rows unit6:G1-G9 (precompile fee, saturation), unit6:H1-H3 (Token-2022 counts as a non-builtin, 200000 CU),
+  unit6:J1-J4 (round-up with an explicit limit). The pins paragraph above names d8dee78 (evidence) and a653dcf (cite checks). No program or wire change.
+  Rows that fail on the 44c061c8 client (the client before v7.8; the head unit6, measured by ci/check-custody-red-list.sh against e2e/legacy/custody-44c061c8.ts and the committed log ci/custody-red-44c061c8-unit6.log):
+  unit6:G1 unit6:G2 unit6:G3 unit6:G4 unit6:G5 unit6:G7 unit6:G8 unit6:G9 unit6:G10 unit6:G11 unit6:G12 unit6:G17 unit6:G17b unit6:G19 unit6:K6 unit6:K7.
+  The other unit6 rows pass on it: they pin behaviour that was already right there and kill the client mutants named in each row's comment.
+- v7.9 (r16): the rows unit6:G10-G19 pin the builtin set (secp256r1 is not a builtin; secp256k1, ed25519 and the loaders are), the one-byte precompile
+  count and the u64 saturation of the priority part; unit6:T1e-T1g cover the buffer-authority half of the `trustedOracleAuths` check (unit6:T1a-T1d cover the oracle and
+  insurance halves); unit6:V1 shows that a v1 message is refused. The fee flag names the transaction signatures and the precompile signatures separately. `agaveFee`
+  holds for legacy and v0 messages (a v1 message takes its priority fee from the message config; `checkSaleTransaction` refuses v1 bytes) and takes lamports_per_signature
+  as 5000 (Agave v4.4.2). Seven client mutants are added to make-client-mutants-custody.sh and each fails a named unit6 row. No program or wire change.
+- v7.10 (r18): the fee code is held by a differential fuzz against an independent Agave v4.4.2 reference (e2e/custody-fee-fuzz.ts, e2e/custody-agave-ref.ts;
+  ci/check-custody-fee-fuzz.sh: 100000 mixes per level on a fixed seed and on a printed random seed) and the client mutants of make-client-mutants-custody.sh run against unit5, unit6 and the fuzz
+  (ci/check-custody-mutants.sh): a mutant that survives them fails CI. Rows unit6:K1-K8 name the r17 mutants xSIGNLIM, xSIGNPRICE, xCAPSLACK, xFIRSTBYTE and xLIM0 (and xPRE7BIT, x1B, nogift) and
+  unit6:Q1-Q3 the client behaviour stated here; unit5 now reads CUSTODY_CLIENT (before, a mutant run of unit5 tested the head client). When a ComputeBudget instruction is itself flagged
+  (for example a 10-byte SetComputeUnitPrice), the fee figure of the fee flag omits it; the flag list is then non-empty, so there is no buyer path. A heap size outside 32 KiB..256 KiB or not a multiple of 1024,
+  and a SetLoadedAccountsDataSizeLimit of 0, are not flagged: Agave rejects such a transaction before it charges a fee
+  (compute_budget_instruction_details.rs:105-145). The list of rows that fail on 44c061c8 is measured (ci/check-custody-red-list.sh). No program or wire change.

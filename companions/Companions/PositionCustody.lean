@@ -8,13 +8,13 @@
   would restate a claim they point to the spec section by name. The theorems are stated at their declarations (the kernel checks them).
 
   Core facts this design uses (d8dee78, code read):
-  - `PortfolioHeader.owner` is written by Op 5 `InitPortfolio` (`Core/SimpleOps.lean:261-268`), the one writer a grep for
-    `set_owner` found (spec: Purpose).
+  - `PortfolioHeader.owner` is written by Op 5 `InitPortfolio` (`Core/SimpleOps.lean:260-269`, `PortfolioHeader.copy_owner`
+    at :269), the one writer in Core's handlers (spec: Purpose).
   - The owner-gated Core ops compare the signer key with `portfolio.owner`: Op 7 `VaultOps.lean:71`, Op 11
     `TradeAndLiqOps.lean:145-146`, Op 19 `SimpleOps.lean:327`, Op 22 `SimpleOps.lean:358`, Op 23 `TradeAndLiqOps.lean:687`.
     Custody signs for the PDA with `invoke_signed`.
   - Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) take no owner signature in Core
-    (`VaultOps.lean:36-57`, `TypedAccounts.lean:52-61`), and custody does not proxy them (spec: Outside calls).
+    (`Core/VaultOps.lean:36-57`, `TypedAccounts.lean:70-82`, `:120-127`, `:143-164`, `:178-185`), and custody does not proxy them (spec: Outside calls).
 
   Instructions (1-byte opcode). Theorems for the holder check on ops 1-5 and 7 (PositionCustodyVerify):
   `withdraw_requires_holder : N1 handleWithdraw`, `trade_requires_holder : N1 handleTrade`,
@@ -1363,8 +1363,8 @@ decreasing_by
     data offset 41); rows: spec: Sale commitment checks, Sale value check. Why the mark as well as K: a step whose funding
     offsets the price move leaves K unchanged while the mark moves (spec: Sale value check). `lastOracleSlot` is not committed: it gates
     staleness, not PnL (code read), and committing it would fail a sale that a no-op oracle ping touched.
-    Not bounded (disclosed): margin health beyond the mark (cachedMm/Im), the ADL side scale (a bankrupt liquidation can
-    shrink a leg's effective size without moving K), the realised-pool / insurance backing of posPnl, and K rises.
+    The limits of the commitment (what it leaves open) are listed once, in
+    spec: Disclosed residuals.
     What no theorem covers, and the rows: spec: Sale value check. -/
 @[noinline] def checkSaleValue (pfl percProg firstMkt : AccountView) (ix : LeanSVM.ByteSlice) (nLegs : UInt64) : SolanaM Unit := do
   let acc ← stackAlloc 24

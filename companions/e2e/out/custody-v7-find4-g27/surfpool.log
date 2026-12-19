@@ -1,0 +1,41 @@
+Dec 19 02:10:04.738 [32mINFO[0m Binding studio server to 127.0.0.1:18488
+Dec 19 02:10:04.819 [32mINFO[0m Datasource connection successful. Epoch 0 / Slot index 31 / Slot 31.
+Dec 19 02:10:04.819 [32mINFO[0m Account 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn updated.
+Dec 19 02:10:04.819 [32mINFO[0m Genesis airdrop successful 6rhc37iVjMnDTkb2nxo7iJTS8CEVav6NPM4Xz8hEwEFn: 10000000000000
+Dec 19 02:10:21.076 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p not found, creating a new account from default values
+Dec 19 02:10:21.076 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:23.701 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:24.243 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf not found, creating a new account from default values
+Dec 19 02:10:24.243 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:10:26.880 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:10:29.480 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:30.506 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:31.579 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:32.654 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:10:42.553 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:42.558 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:10:45.551 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:45.553 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:10:48.559 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:48.562 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:10:51.557 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:51.559 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:10:54.562 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:54.564 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:10:56.753 [31mERROR[0m Transaction simulation failed: Error processing Instruction 2: custom program error: 0x3e3
+Dec 19 02:10:56.761 [31mERROR[0m Transaction simulation failed: Error processing Instruction 1: custom program error: 0x3e3
+Dec 19 02:10:57.565 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:10:57.566 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:11:00.573 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:11:00.576 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:11:02.754 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e5
+Dec 19 02:11:03.577 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:11:03.578 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:11:06.581 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:11:06.582 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.
+Dec 19 02:11:08.508 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e4
+Dec 19 02:11:08.514 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3db
+Dec 19 02:11:08.520 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3db
+Dec 19 02:11:08.527 [31mERROR[0m Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3e5
+Dec 19 02:11:09.586 [32mINFO[0m Account CpYr71LVjfqgBBWXuzeMk7KppPENKBegXKUVLtGKtL8p updated.
+Dec 19 02:11:09.587 [32mINFO[0m Account wnmTEMzCAaXR2TiK8N6CAT2ysF1N7BkXRWB49Najjhf updated.

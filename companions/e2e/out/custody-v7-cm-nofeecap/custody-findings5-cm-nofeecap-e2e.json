@@ -1,6 +1,6 @@
 {
  "abi": 6,
- "custody": "CEhNbCTAXp7FJP8rUmXmU7pcnGKh275km1DV8d6hsxp6",
+ "custody": "DV3Av3Bn4ytekGmFayY8V8uGxWao7ZJwUBUQcSSYBFAM",
  "rows": [
   {
    "id": "F1a.buyer-fee-payer-huge-priority-flagged",
@@ -36,6 +36,21 @@
    "id": "F1g.price-without-limit-uses-default-limit",
    "ok": false,
    "detail": "CU price 1e9 micro-lamports and no limit (default 200k CU per instruction): client -> []"
+  },
+  {
+   "id": "F1h.client-fee-equals-validator-fee-A-price-heap-loaded-pay-op7",
+   "ok": false,
+   "detail": "A [price 1e6, heap, loadedSize, SPL pay, Op 7] (no limit): client says the fee can reach -1; the validator charged 419000"
+  },
+  {
+   "id": "F1i.client-fee-equals-validator-fee-B-price-7-rounds-up",
+   "ok": false,
+   "detail": "B [price 7, SPL pay, Op 7] (no limit; priority rounds up): client says the fee can reach -1; the validator charged 10003"
+  },
+  {
+   "id": "F1j.client-fee-equals-validator-fee-C-limit-300000",
+   "ok": false,
+   "detail": "C [limit 300000, price 1e6, heap, SPL pay, Op 7]: client says the fee can reach -1; the validator charged 310000"
   },
   {
    "id": "F2a.buyer-funded-seller-atas-flagged",
@@ -90,7 +105,7 @@
   {
    "id": "B1.insurance-authority-seller-flagged",
    "ok": true,
-   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 8K2c1okCYvBZHSNiUEhZv5WA4xNC6t6umaBcxMhmKuFL's insurance authority (can withdraw the backing of the position's PnL)]"
+   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market BCeS1DJJfafQYx1pQeqR5T9uZzzX14UraAyRghijqYgy's insurance authority (spec: R-4)]"
   },
   {
    "id": "B2.snapshot-reports-backing",
@@ -99,5 +114,5 @@
   }
  ],
  "passed": 16,
- "failed": 3
+ "failed": 6
 }

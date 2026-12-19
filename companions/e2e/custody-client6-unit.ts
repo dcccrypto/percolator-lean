@@ -21,7 +21,7 @@ const payment = { kind: "spl" as const, source: bobUsdc, dest: aliceUsdc, amount
 const tx = (payer: PublicKey, ixs: TransactionInstruction[]) => { const t = new Transaction().add(...ixs); t.feePayer = payer; t.recentBlockhash = PublicKey.default.toBase58(); return t; };
 const cu = (units: number) => ComputeBudgetProgram.setComputeUnitLimit({ units }), price = (m: bigint) => ComputeBudgetProgram.setComputeUnitPrice({ microLamports: m });
 const padIx = (p: Keypair) => SystemProgram.transfer({ fromPubkey: p.publicKey, toPubkey: seller.publicKey, lamports: 0 });
-let bad = 0; const row = (id: string, ok: boolean, d: string) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${d}`); };
+let bad = 0; const row = (id: string, ok: boolean, d: string) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${d}`); return ok; };
 const seq = (x: string[]) => `[${x.join("; ")}]`;
 const has = (r: string[], s: string) => r.some((x) => x.includes(s));
 
@@ -126,6 +126,166 @@ async function main() {
       { program: CP, rec, buyer: buyer.publicKey, destTok, commit: g, maxFeeLamports: 20_000n });
   } else r = ["no giftCommit"];
   row("N4.pure-gift-transaction-ok", r.length === 0, `[CU limit, CU price, own NFT ATA create, gift Op 7]: ${seq(r)}`);
+  // ---- T (r14 #2): verifyPosition with trustedOracleAuths (offline: synthetic market and portfolio, no claim pending: P 0)
+  const oa = k().publicKey, other = k().publicKey, ins = k().publicKey;
+  const buf = k().publicKey;
+  const mkt = (o: { oracle: PublicKey; ins?: PublicKey; buf?: PublicKey }) => { const m = market({ bps: 0, R: 0n, I: 1000n, P: 0n }); o.oracle.toBuffer().copy(m, 48); if (o.ins) o.ins.toBuffer().copy(m, 368); if (o.buf) o.buf.toBuffer().copy(m, 408); return m; };
+  const vpT = (m: Buffer, ex: any) => C.verifyPosition(stubConn(m, portfolio(0n)), CP, rec, { percolator: P, dex: DEX, ...ex }) as Promise<string[]>;
+  let rT = await vpT(mkt({ oracle: oa }), { trustedOracleAuths: [other] }); const t1: boolean[] = [];
+  t1.push(row("T1a.oracle-authority-not-in-trusted-list-flagged", has(rT, `oracle authority ${oa.toBase58()} is not trusted`), seq(rT)));
+  rT = await vpT(mkt({ oracle: oa }), { trustedOracleAuths: [other, oa] });
+  t1.push(row("T1b.oracle-authority-in-trusted-list-not-flagged", !has(rT, "is not trusted") && !has(rT, "oracle authority"), seq(rT)));
+  rT = await vpT(mkt({ oracle: oa, ins }), { trustedOracleAuths: [oa] });
+  t1.push(row("T1c.insurance-authority-not-in-trusted-list-flagged", has(rT, `insurance authority ${ins.toBase58()} is not trusted`), seq(rT)));
+  rT = await vpT(mkt({ oracle: oa }), {});
+  t1.push(row("T1d.no-trustedOracleAuths-no-seller-no-authority-flag", !has(rT, "authority"), seq(rT)));
+  // T1e-T1g: the buffer-authority half of the same check (client/custody.ts, the insurance / buffer loop): the buffer key at market offset 408
+  rT = await vpT(mkt({ oracle: oa, buf }), { trustedOracleAuths: [oa] });
+  t1.push(row("T1e.buffer-authority-not-in-trusted-list-flagged", has(rT, `buffer authority ${buf.toBase58()} is not trusted`) && !has(rT, "insurance authority"), seq(rT)));
+  rT = await vpT(mkt({ oracle: oa, buf }), { trustedOracleAuths: [oa, buf] });
+  t1.push(row("T1f.buffer-authority-in-trusted-list-not-flagged", !has(rT, "is not trusted") && !has(rT, "buffer authority"), seq(rT)));
+  rT = await vpT(mkt({ oracle: oa, buf }), { seller: buf });
+  t1.push(row("T1g.buffer-authority-is-seller-flagged", has(rT, `the seller is market ${MKT.toBase58()}'s buffer authority`), seq(rT)));
+  row("T1.trustedOracleAuths-flags-untrusted-and-passes-trusted", t1.every((x) => x), `T1a-T1g all ok (oracle, insurance and buffer halves): ${t1.join(",")}`);
+  // ---- F (r14 #1): the buyer's fee bound equals what Agave charges. Expected numbers are written out by hand from Agave v4.4.2
+  // (compute_budget_instruction_details.rs:69-93, 196-218): with no SetComputeUnitLimit the limit is 3000 CU per builtin instruction
+  // (System, ComputeBudget, ...) + 200000 per other instruction, capped at 1.4M; priority = ceil(price x limit / 1e6); base = 5000 x signatures.
+  const heap = ComputeBudgetProgram.requestHeapFrame({ bytes: 65_536 });
+  const loaded = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([4, 0x00, 0x00, 0x10, 0x00]) });   // SetLoadedAccountsDataSizeLimit(1 MiB)
+  const gOp7 = g ? H6.transfer(CP, h, { portfolio: pfl, nftMint: nft, destTok, destOwner: buyer.publicKey, commit: g }) : null;
+  const noPay = { payment: undefined as any };
+  // exact(): no problem at cap == Agave's fee, one problem naming that fee at cap - 1
+  const exact = (id: string, t: Transaction, agave: bigint, extra: any = {}) => {
+    const at = chk(t, { ...extra, maxFeeLamports: agave }), below = chk(t, { ...extra, maxFeeLamports: agave - 1n });
+    row(id, !has(at, "the fee can reach") && has(below, `the fee can reach ${agave} lamports`), `Agave charges ${agave}: cap ${agave} -> ${seq(at.filter((x) => x.includes("fee")))}; cap ${agave - 1n} -> ${seq(below.filter((x) => x.includes("fee")))}`);
+  };
+  // F1: the reviewer's case. [price 1e6, heap, loadedSize, gift Op 7]: 3 x 3000 + 200000 = 209000 CU -> 209000 + 2 signatures x 5000 = 219000 (the c3d5daeb client said 210000)
+  if (gOp7) exact("F1.gift-price-heap-loadedsize-op7-1e6-equals-agave-219000", tx(buyer.publicKey, [price(1_000_000n), heap, loaded, gOp7]), 219_000n, { commit: g, ...noPay });
+  else row("F1.gift-price-heap-loadedsize-op7-1e6-equals-agave-219000", false, "no giftCommit in this client");
+  // F2: [price, SPL pay, Op 7]: 3000 + 2 x 200000 = 403000 CU -> 413000 (client said 410000)
+  exact("F2.sale-price-splpay-op7-1e6-equals-agave-413000", tx(buyer.publicKey, [price(1_000_000n), pay(), op7()]), 413_000n);
+  // F3: [price, System transfer pay, Op 7]: 3000 + 3000 + 200000 = 206000 CU -> 216000 (the old client over-counted the System transfer as 200000: 410000)
+  const solPay = SystemProgram.transfer({ fromPubkey: buyer.publicKey, toPubkey: seller.publicKey, lamports: 5 });
+  exact("F3.sale-price-systempay-op7-1e6-equals-agave-216000", tx(buyer.publicKey, [price(1_000_000n), solPay, op7()]), 216_000n, { payment: { kind: "sol", to: seller.publicKey, lamports: 5n } });
+  // F4: with SetComputeUnitLimit the limit is the requested one whatever else is in the transaction: 100000 CU x 1e6 = 100000 + 10000
+  exact("F4.limit-set-then-limit-not-defaults-110000", tx(buyer.publicKey, [cu(100_000), price(1_000_000n), heap, loaded, pay(), op7()]), 110_000n);
+  // F5: price 3 uL/CU on [price, heap, Op 7] (no pay: payment flag aside): 2 x 3000 + 200000 = 206000 CU -> ceil(618000 / 1e6) = 1 lamport, + 10000
+  exact("F5.rounding-up-priority-3uL-206000CU-10001", tx(buyer.publicKey, [price(3n), heap, op7()]), 10_001n, noPay);
+  // F6: 8 further non-builtin instructions and no limit: 9 x 200000 + 3000 > 1.4M -> capped at 1.4M CU; 3 signatures? the holder + buyer = 2: 10000 + 1.4M
+  const ataOthers = Array.from({ length: 8 }, () => createAssociatedTokenAccountIdempotentInstruction(seller.publicKey, getAssociatedTokenAddressSync(nft, k().publicKey), k().publicKey, nft));
+  exact("F6.default-limit-capped-at-1.4M", tx(buyer.publicKey, [price(1_000_000n), ...ataOthers, op7()]), 1_410_000n, noPay);
+  // F7: a Vote-program instruction without SetComputeUnitLimit: its default cost depends on a feature gate -> flagged, not guessed
+  const vote = new TransactionInstruction({ programId: new PublicKey("Vote111111111111111111111111111111111111111"), keys: [], data: Buffer.alloc(4) });
+  r = chk(tx(buyer.publicKey, [vote, pay(), op7()]), { maxFeeLamports: 1_000_000_000n });
+  row("F7.vote-ix-without-limit-fee-not-known-flagged", has(r, "fee is not known from the message"), seq(r));
+  r = chk(tx(buyer.publicKey, [cu(200_000), vote, pay(), op7()]), { maxFeeLamports: 1_000_000_000n });
+  row("F8.vote-ix-with-limit-fee-known", !has(r, "fee is not known from the message"), seq(r));
+  // ---- G (r15 #1): precompile signatures are in Agave's signature fee (fee/src/lib.rs:42-54; count = data[0] of each ed25519 /
+  // secp256k1 / secp256r1 instruction, signature_details.rs:30-52, :71-74; counted whether or not the feature is active). By hand from the source.
+  const pre = (id: string, n: number | null) => new TransactionInstruction({ programId: new PublicKey(id), keys: [], data: n === null ? Buffer.alloc(0) : Buffer.from([n, 0, 0, 0]) });
+  const ED = "Ed25519SigVerify111111111111111111111111111", K1 = "KeccakSecp256k11111111111111111111111111111", R1 = "Secp256r1SigVerify1111111111111111111111111";
+  const fz = { payment: undefined as any, maxFeeLamports: 1_000_000_000_000n };
+  const feeOf = (ixs: TransactionInstruction[], lim: bigint | null, pr: bigint | null) => { const m = tx(buyer.publicKey, ixs).compileMessage(); return C.agaveFee(m.compiledInstructions.map((c: any) => m.accountKeys[c.programIdIndex]), lim, pr, m.header.numRequiredSignatures, m.compiledInstructions.map((c: any) => c.data)); };
+  // G1: the attacker's case: [ed25519 data[0]=255, Op 7] no limit: 3000 + 3000? ed25519 is a builtin (3000), Op 7 other (200000) = 203000 CU, no price; 2 tx sigs + 255 = 257 x 5000 = 1285000
+  exact("G1.ed25519-255-sigs-op7-equals-agave-1285000", tx(buyer.publicKey, [pre(ED, 255), gOp7 ?? op7()]), 1_285_000n, { ...noPay, commit: g ?? commit });
+  // G2-G4 (r15 R16-R18 shapes): 3 ed25519 / 2 secp256r1 / 5 secp256k1 signatures, [precompile, Op 7]
+  exact("G2.ed25519-3-sigs-op7-equals-agave-25000", tx(buyer.publicKey, [pre(ED, 3), op7()]), 25_000n, noPay);
+  exact("G3.secp256r1-2-sigs-op7-equals-agave-20000", tx(buyer.publicKey, [pre(R1, 2), op7()]), 20_000n, noPay);
+  exact("G4.secp256k1-5-sigs-op7-equals-agave-35000", tx(buyer.publicKey, [pre(K1, 5), op7()]), 35_000n, noPay);
+  // G5: price: [price 1e6, ed25519 2 sigs, Op 7]: 3000 + 3000 + 200000 = 206000 CU -> 206000 + (2 + 2) x 5000 = 226000
+  exact("G5.price-ed25519-2-sigs-op7-226000", tx(buyer.publicKey, [price(1_000_000n), pre(ED, 2), op7()]), 226_000n, noPay);
+  // G6: empty precompile data counts 0 (get_num_signatures_in_instruction: first() or 0); two precompiles add
+  exact("G6.empty-ed25519-data-counts-zero-10000", tx(buyer.publicKey, [pre(ED, null), op7()]), 10_000n, noPay);
+  exact("G7.two-precompiles-add-ed2-r1-3-sigs-35000", tx(buyer.publicKey, [pre(ED, 2), pre(R1, 3), op7()]), 35_000n, noPay);
+  // G8: fail closed: precompile present but no instruction data supplied -> null ("unsure")
+  { const m = tx(buyer.publicKey, [pre(ED, 1), op7()]).compileMessage(); const nul = C.agaveFee(m.compiledInstructions.map((c: any) => m.accountKeys[c.programIdIndex]), null, null, 2);
+    row("G8.precompile-without-data-argument-returns-null", nul === null, String(nul)); }
+  // G9: total saturates at u64 (price u64::MAX with an explicit 1_400_000 limit, not the default limit)
+  { const f = feeOf([cu(1_400_000), price(0xFFFF_FFFF_FFFF_FFFFn), op7()], 1_400_000n, 0xFFFF_FFFF_FFFF_FFFFn); row("G9.total-saturates-at-u64", !!f && f.fee === 0xFFFF_FFFF_FFFF_FFFFn, String(f?.fee)); }
+  // ---- G10-G18 (r16 #1): the builtin set, the count width and the priority saturation, each pinned by hand-computed Agave numbers.
+  // Kills the survivors mP2 (secp256r1 counted as a builtin), mP5 / kP5 (count read as u16), kK1 (secp256k1 not a builtin), kLD (loaders not builtins),
+  // kPSAT (priority not saturated). pre2(): precompile instruction with explicit data bytes.
+  const pre2 = (id: string, d: number[]) => new TransactionInstruction({ programId: new PublicKey(id), keys: [], data: Buffer.from(d) });
+  // G10: [price 1e6, secp256r1 1 sig, Op 7]: secp256r1 is NOT a builtin: 3000 + 200000 + 200000 = 403000 CU; (2 + 1) x 5000 -> 418000 (mP2 says 221000)
+  exact("G10.price-secp256r1-1-sig-op7-default-limit-418000", tx(buyer.publicKey, [price(1_000_000n), pre(R1, 1), op7()]), 418_000n, noPay);
+  // G11: [price 1e6, secp256k1 1 sig, Op 7]: secp256k1 IS a builtin: 3000 + 3000 + 200000 = 206000 CU; 206000 + 15000 = 221000 (kK1 says 418000)
+  exact("G11.price-secp256k1-1-sig-op7-default-limit-221000", tx(buyer.publicKey, [price(1_000_000n), pre(K1, 1), op7()]), 221_000n, noPay);
+  // G12: [price 1e6, ed25519 1 sig, Op 7]: ed25519 IS a builtin: 221000 (kED says 418000)
+  exact("G12.price-ed25519-1-sig-op7-default-limit-221000", tx(buyer.publicKey, [price(1_000_000n), pre(ED, 1), op7()]), 221_000n, noPay);
+  // G13-G16: each BPF loader and Loader v4 is a builtin: [price 1e6, loader instruction, Op 7] = 206000 CU -> 206000 + 10000 = 216000 (kLD says 413000)
+  const loaderRow = (id: string, prog: string, _nm: string) => exact(id, tx(buyer.publicKey, [price(1_000_000n), pre2(prog, [0]), op7()]), 216_000n, noPay);
+  loaderRow("G13.loader-upgradeable-is-builtin-206000-cu-216000", "BPFLoaderUpgradeab1e11111111111111111111111", "upgradeable");
+  loaderRow("G14.loader-v1-is-builtin-206000-cu-216000", "BPFLoader1111111111111111111111111111111111", "v1");
+  loaderRow("G15.loader-v2-is-builtin-206000-cu-216000", "BPFLoader2111111111111111111111111111111111", "v2");
+  loaderRow("G16.loader-v4-is-builtin-206000-cu-216000", "LoaderV411111111111111111111111111111111111", "v4");
+  // G17: the count is ONE byte: data[1] is not part of it. ed25519 data [1, 1] -> 1 signature: [ed25519, Op 7] = 203000 CU unpriced; (2 + 1) x 5000 = 15000 (mP5 / kP5 say 1295000)
+  exact("G17.ed25519-count-is-one-byte-data1-ignored-15000", tx(buyer.publicKey, [pre2(ED, [1, 1]), op7()]), 15_000n, noPay);
+  // G17b: secp256k1 with its real layout: data[0] = count 1, data[1..2] = a signature offset (12) -> 1 signature, not 1 + 256 x 12 (kP5, kP5b)
+  exact("G17b.secp256k1-real-layout-count1-offset12-15000", tx(buyer.publicKey, [pre2(K1, [1, 12, 0, 0]), op7()]), 15_000n, noPay);
+  // G18: the priority part saturates on its own: price u64::MAX x limit 1.4M / 1e6 > u64::MAX -> prio = u64::MAX (kPSAT leaves it larger; the total still saturates)
+  { const f = feeOf([cu(1_400_000), price(0xFFFF_FFFF_FFFF_FFFFn), op7()], 1_400_000n, 0xFFFF_FFFF_FFFF_FFFFn);
+    row("G18.priority-saturates-at-u64-by-itself", !!f && f.prio === 0xFFFF_FFFF_FFFF_FFFFn && f.limit === 1_400_000n, `prio ${f?.prio}`); }
+  // G19: the fee flag counts the precompile signatures: [ed25519 3 sigs, Op 7] with a 10000 cap: "2 transaction signatures + 3 precompile signatures"
+  { const r19 = chk(tx(buyer.publicKey, [pre(ED, 3), op7()]), { ...noPay, maxFeeLamports: 10_000n });
+    row("G19.fee-flag-names-transaction-and-precompile-signatures", has(r19, "2 transaction signatures + 3 precompile signatures"), seq(r19.filter((x) => x.includes("fee")))); }
+  // V1 (r16 #4): agaveFee's docstring holds for legacy / v0 messages; checkSaleTransaction refuses a v1 message (version byte 0x81) instead of judging it
+  { const r1 = C.checkSaleTransaction(Buffer.from([0x81, 1, 0, 0, 0, 0]), { program: CP, rec, buyer: buyer.publicKey, destTok, commit });
+    row("V1.v1-message-bytes-refused-not-judged", r1.length === 1 && has(r1, "the message did not compile"), seq(r1)); }
+  // ---- H (r15 #2): Token-2022 (accepted payment program) is NOT an Agave builtin: 200000 CU; kills "Token-2022 as builtin" (mR1b)
+  const T22 = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+  const pay22 = new TransactionInstruction({ programId: T22, keys: [], data: Buffer.from([0]) });
+  { const f = feeOf([price(1_000_000n), pay22, op7()], null, 1_000_000n); row("H1.token2022-counts-200000-cu-limit-403000", !!f && f.limit === 403_000n, String(f?.limit)); }
+  { const f = feeOf([pay22, op7()], null, null); row("H2.token2022-plus-op7-default-limit-400000", !!f && f.limit === 400_000n, String(f?.limit)); }
+  // real T22 payment through the checker: [price 1e6, T22 TransferChecked-shaped pay, Op 7] = 3000 + 200000 + 200000 CU -> 403000 + 10000 = 413000
+  { const t22pay = new TransactionInstruction({ programId: T22, keys: [{ pubkey: bobUsdc, isSigner: false, isWritable: true }, { pubkey: bobUsdc, isSigner: false, isWritable: false }, { pubkey: aliceUsdc, isSigner: false, isWritable: true }, { pubkey: buyer.publicKey, isSigner: true, isWritable: false }], data: Buffer.concat([Buffer.from([12]), Buffer.from(new BigUint64Array([10n]).buffer), Buffer.from([6])]) });
+    exact("H3.checked-token2022-pay-counts-200000-413000", tx(buyer.publicKey, [price(1_000_000n), t22pay, op7()]), 413_000n); }
+  // ---- J (r15 #2): the round-up also holds on the explicit-limit path (mR3: round-down there survives without this): limit 1 x price 1 = 0.000001 lamport -> 1
+  exact("J1.explicit-limit-ceil-limit1-price1-10001", tx(buyer.publicKey, [cu(1), price(1n), op7()]), 10_001n, noPay);
+  exact("J2.explicit-limit-ceil-limit999999-price1-10001", tx(buyer.publicKey, [cu(999_999), price(1n), op7()]), 10_001n, noPay);
+  exact("J3.explicit-limit-exact-limit1000000-price1-10001", tx(buyer.publicKey, [cu(1_000_000), price(1n), op7()]), 10_001n, noPay);
+  exact("J4.explicit-limit-limit1000001-price1-10002", tx(buyer.publicKey, [cu(1_000_001), price(1n), op7()]), 10_002n, noPay);
+  // ---- K (r17 #1, r18): the five r17 attacker mutants of the fee code that the rows above let through (each returned [] for a buyer-paid sale above the cap).
+  // Numbers by hand from Agave v4.4.2 (compute_budget_limits.rs:56-69: priority = ceil(price x limit / 1e6) saturating; limit = min(requested, 1.4M)). The
+  // differential fuzz (custody-fee-fuzz.ts) kills the same five without these rows; the rows name them.
+  // K1 (xSIGNLIM: the limit read as i32): limit 0xFFFFFFFF -> min(2^32-1, 1.4M) = 1.4M CU x price 1e9 uL = 1.4e9 lamports + 2 signatures
+  exact("K1.limit-u32max-reads-unsigned-1.4M-cu-1400010000", tx(buyer.publicKey, [cu(0xFFFF_FFFF), price(1_000_000_000n), pay(), op7()]), 1_400_010_000n);
+  // K2 (xSIGNPRICE: the price read as i64): price 2^63 x limit 1 CU / 1e6 = 9223372036854.775808 -> ceil 9223372036855, + 10000
+  exact("K2.price-2pow63-reads-unsigned-9223372046855", tx(buyer.publicKey, [cu(1), price(1n << 63n), pay(), op7()]), 9_223_372_046_855n);
+  // K3 (xCAPSLACK: default cap one signature too wide): no maxFeeLamports -> cap = 2 expected signers x 5000 = 10000; [limit 200000, price 25000 uL] = 5000 + 10000 = 15000
+  r = chk(tx(buyer.publicKey, [cu(200_000), price(25_000n), pay(), op7()]));
+  row("K3.default-cap-is-exactly-signers-x-5000-flags-15000", has(r, "the fee can reach 15000 lamports") && has(r, "more than the 10000 accepted"), seq(r));
+  r = chk(tx(buyer.publicKey, [cu(200_000), price(20_000n), pay(), op7()]));
+  row("K3b.default-cap-10000-flags-fee-14000", has(r, "the fee can reach 14000 lamports"), seq(r));
+  // K4 (xFIRSTBYTE: a builtin matched by its first key byte): a custody program id whose first byte equals a builtin's is NOT a builtin: [price 1e6, SPL pay, Op 7]
+  // = 3000 (ComputeBudget) + 200000 (Token) + 200000 (custody) = 403000 CU -> 413000
+  { const bFirst = new Set(["11111111111111111111111111111111", "ComputeBudget111111111111111111111111111111", "BPFLoaderUpgradeab1e11111111111111111111111", "BPFLoader1111111111111111111111111111111111",
+      "BPFLoader2111111111111111111111111111111111", "LoaderV411111111111111111111111111111111111", "KeccakSecp256k11111111111111111111111111111", "Ed25519SigVerify111111111111111111111111111"].map((x) => new PublicKey(x).toBuffer()[0]));
+    let CP2 = k().publicKey; while (!bFirst.has(CP2.toBuffer()[0])) CP2 = k().publicKey;
+    const op7b = H6.transfer(CP2, { ...h, custodyPda: H6.deriveCustodyPda(CP2, rec)[0] }, { portfolio: pfl, nftMint: nft, destTok, destOwner: buyer.publicKey, commit });
+    const t4 = tx(buyer.publicKey, [price(1_000_000n), pay(), op7b]); const ex4 = { program: CP2, rec, buyer: buyer.publicKey, destTok, commit, payment };
+    const at = C.checkSaleTransaction(t4, { ...ex4, maxFeeLamports: 413_000n }) as string[], below = C.checkSaleTransaction(t4, { ...ex4, maxFeeLamports: 412_999n }) as string[];
+    row("K4.program-with-builtin-first-byte-is-not-builtin-413000", !has(at, "the fee can reach") && has(below, "the fee can reach 413000 lamports"), `${seq(at.filter((x) => x.includes("fee")))}; ${seq(below.filter((x) => x.includes("fee")))}`); }
+  // K5 (xLIM0: SetComputeUnitLimit(0) read as "no limit"): an explicit limit 0 is a limit: priority 0, fee = 2 signatures = 10000 at cap 10000 (the mutant falls back to the default 403000 CU)
+  exact("K5.explicit-limit-zero-is-a-limit-10000", tx(buyer.publicKey, [cu(0), price(1_000_000n), pay(), op7()]), 10_000n);
+  // K6 (xPRE7BIT: count masked to 7 bits): ed25519 data[0] = 128 -> 128 signatures: (2 + 128) x 5000 + 203000 CU unpriced = 650000
+  exact("K6.ed25519-128-sigs-counts-all-eight-bits-650000", tx(buyer.publicKey, [pre(ED, 128), op7()]), 650_000n, noPay);
+  // K7 (x1B: a one-byte precompile instruction counts 0): ed25519 data [3] is "3 signatures" (data.first(), signature_details.rs:71-74): (2 + 3) x 5000 = 25000 + 203000 CU unpriced
+  exact("K7.ed25519-one-byte-data-counts-3-sigs-25000", tx(buyer.publicKey, [pre2(ED, [3]), op7()]), 25_000n, noPay);
+  // K8 (nogift): transferNow builds the GIFT Op 7 (57 B, zero snapshot, both bounds u64::MAX, deadline = slot + window), not a commit to the portfolio bytes
+  { let ix: any = null, err = ""; try { ix = await C.transferNow({ getSlot: async () => 1000 } as any, CP, h, { portfolio: pfl, nftMint: nft, destTok, destOwner: buyer.publicKey, window: 50n }); } catch (e: any) { err = String(e?.message ?? e); }
+    const dl = ix ? ix.data.readBigUInt64LE(33) : -1n;
+    row("K8.transferNow-builds-gift-op7-57B-zero-snapshot-deadline-slot-plus-window", !!ix && ix.data.length === 57 && ix.data.subarray(1, 33).every((b: number) => b === 0) && dl === 1050n, ix ? `len ${ix.data.length} deadline ${dl}` : err); }
+  // ---- Q (r17 notes 4 and 5): a flagged ComputeBudget instruction is left out of the fee figure (the list is then non-empty: no buyer path); heap / loaded-size values Agave rejects are not flagged
+  { const cb10 = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([3, 1, 0, 0, 0, 0, 0, 0, 0, 0]) });   // 10-byte SetComputeUnitPrice: Agave parses the first 9 bytes (price 1); the client flags it and leaves it out
+    const rb = chk(tx(buyer.publicKey, [cb10, pay(), op7()]), { maxFeeLamports: 10_000n });
+    row("Q1.flagged-cb-ix-listed-and-no-fee-flag-at-cap-10000", has(rb, "is not one of the four known ones") && !has(rb, "the fee can reach"), seq(rb));
+    const rc = chk(tx(buyer.publicKey, [cb10, pay(), op7()]), { maxFeeLamports: 9_999n });
+    row("Q1b.flagged-cb-ix-fee-figure-omits-it-and-list-has-both-flags", has(rc, "the fee can reach 10000 lamports") && has(rc, "is not one of the four known ones"), seq(rc));
+    const rd = chk(tx(buyer.publicKey, [price(1n), pay(), op7()]), { maxFeeLamports: 10_000n });
+    row("Q2.no-flagged-cb-ix-fee-figure-counts-the-price", has(rd, "the fee can reach 10001 lamports"), seq(rd));
+    const badHeap = ComputeBudgetProgram.requestHeapFrame({ bytes: 1000 }), zeroLoaded = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([4, 0, 0, 0, 0]) });
+    const re = chk(tx(buyer.publicKey, [badHeap, zeroLoaded, pay(), op7()]), { maxFeeLamports: 10_000n });
+    row("Q3.heap-1000-and-loaded-0-not-flagged-agave-rejects-them-before-any-fee", re.length === 0, seq(re)); }
   console.log(`\nCUSTODY CLIENT6 UNIT: ${bad === 0 ? "all ok" : bad + " FAILED"}`); process.exit(bad ? 1 : 0);
 }
 main().catch((e) => { console.error("FATAL", e?.message ?? e); console.log("\nCUSTODY CLIENT6 UNIT: FATAL"); process.exit(1); });

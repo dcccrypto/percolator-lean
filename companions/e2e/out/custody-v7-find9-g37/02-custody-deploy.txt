@@ -1,0 +1,16 @@
+=======================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+=======================================================================
+juice notice define carpet shift kit theme skirt peace action gaze main
+=======================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+=======================================================================
+solana program close GSFHV2Su13jjAVy5y23qA6eg6b3h5tgsG6Qgm9s4UTmB
+=======================================================================
+Program Id: 7uGXV1HBiLn4JPzpLeEkh5p2CLBdZYPxFeTygLkoEQ2k
+
+Signature: 4XRhGct4SDmrkh9RCzcTm5fYJuNi9xi4e6iBnRi3vjUKfk67TfjyZXe4eQU4GTX8agvVLJWBXQV38LCLb4Jsr5FZ
+

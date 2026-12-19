@@ -7,18 +7,26 @@
 #        ./run-custody-v7.sh one MUTANT         # one mutant ELF build/custody_MUTANT.so, 7 suites -> out/custody-v7-red-summary.txt
 #        ./run-custody-v7.sh mutants [LIST]     # every mutant in MUTANTS (or LIST)
 #        ./run-custody-v7.sh cmutants [LIST]    # CLIENT mutants (make-client-mutants-custody.sh) on the head ELF -> out/custody-v7-cm-summary.txt
+#        ./run-custody-v7.sh f4 LABEL [SO]            # findings4 only (the suite that deploys the sBPF v3 relay)
 #        ./run-custody-v7.sh f6 LABEL [SO] [CLIENT]   # findings6 only (dev loop)
 #        ./run-custody-v7.sh f7 LABEL                 # findings7 only (lane lean-custody-fix7: Close grief AT1a-AT1d)
 #        ./run-custody-v7.sh f8 LABEL                 # findings8 only (lane lean-custody-fix8: RS/ATK8/PT/TR rows the v7.2 claims cite)
 #        ./run-custody-v7.sh f9 LABEL [SO]            # findings9 only (lane lean-custody-fix9: LG/GP/W/TR2c/TR4/TR5 rows the v7.3 claims cite)
 #        ./run-custody-v7.sh f10 LABEL [SO]           # findings10 only (lane lean-custody-fix11: RZ1, resolution payout)
+# Env overrides (r14 #4; defaults = the original values): C = the companions tree whose build/ holds the custody ELF and cpi_relay.so;
+# B = the Core build dir that supplies the test-only evil_matcher.so and the decoy percolator.so (the a653dcf build has no evil_matcher.so; the
+# d8dee78 build has it, and is also the Core the harness deploys: e2e/env.sh BUILD_DIR); PORTBASE = first port (suites use PORTBASE+0..+110);
+# MAXJ = at most that many suites at once (0 = all 11 in parallel, the default).
 PB=${PORTBASE:-19800}
-cd "$(dirname "$0")"; C=$HOME/leanmig/companions; B=$HOME/leanmig/src/percolator-lean-a653dcf/build
+cd "$(dirname "$0")"; C=${C:-$HOME/leanmig/companions}; B=${B:-$HOME/leanmig/src/percolator-lean-a653dcf/build}
+# findings4 deploys build/cpi_relay.so, a test-only program built as sBPF v3 (relay/build.sh); every suite runs on the full live feature set.
+RELAY_SURF_FLAGS="$(../tools/live-svm/features/surfpool-flags.sh ${LIVE_NET:-mainnet})"
+thr() { [ "${MAXJ:-0}" -gt 0 ] && while [ "$(jobs -rp | wc -l)" -ge "$MAXJ" ]; do sleep 2; done; true; }
 TSX=$(bash -c 'source $HOME/leanmig/e2e/env.sh > /dev/null 2>&1; echo $TSX')
 EXTRA="evil=$B/evil_matcher.so fakecore=$B/percolator.so"; RELAY="relay=$C/build/cpi_relay.so"
 # client mutants: the r5 seven run on findings5 (e2e); the r6 ones on the offline unit suite (U) or findings6 (E)
 CM_F5="nofeecap nopayerdecl cbany anyata nodelegate nomark nobacking"
-CM_U6="cbaccts cbtwice ata2 nodesttok nobackflag nounbacked noclamp nosignerflag nsigcap noavailcap nogiftpay nolazyclaim nogiftother noracyflag"
+CM_U6="cbaccts cbtwice ata2 nodesttok nobackflag nounbacked noclamp nosignerflag nsigcap noavailcap nogiftpay nolazyclaim nogiftother noracyflag mP2 mP5 kK1 kLD kPSAT nobufauth noprecflag mR1b mR3 mP6 M12r xSIGNLIM xSIGNPRICE xCAPSLACK xFIRSTBYTE xLIM0 xPRE7BIT"   # r18: the council r17 mutants (mutants.tsv + attacker x*); the rest of the generator runs offline in ci/check-custody-mutants.sh (unit5 + unit6 + fuzz)
 CM_F6="nogift"
 MUTANTS="nomarkbound markuponly markdownonly giftnovd giftnomm giftnozero giftnolen nogift nosatmul nosatadd noholder nolock nopda nopflbind noxferclear nofreeze nopin noupgauth nodestsigner nodestownerkey noinitcanon noopencanon nocfgchecks nofreshdelegate nofreshcloseauth noclosetok noclosethaw nosnapshot nosnaplen nodeadline nolastix notoplevel nolegmkt nostatus novaluebound firstlegonly perlegmax wrapadd loop7 cursorall"
 last() { grep -h "$2" "$1" 2>/dev/null | tail -1; }
@@ -28,17 +36,17 @@ line() { # LABEL
 }
 suites() { # SO LABEL
   local so=$1 l=$2
-  ( RPC_PORT=$((PB+0)) CUSTODY_SO=$so ./e2e-custody.sh v7-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+10)) CUSTODY_ABI=2 TEST=custody-findings-e2e.ts EXTRA_PROGRAMS="$EXTRA" CUSTODY_SO=$so ./e2e-custody.sh v7-find-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+20)) CUSTODY_ABI=5 TEST=custody-findings2-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find2-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+30)) CUSTODY_ABI=5 TEST=custody-findings3-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find3-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+40)) CUSTODY_ABI=5 TEST=custody-findings4-e2e.ts EXTRA_PROGRAMS="$RELAY" CUSTODY_SO=$so ./e2e-custody.sh v7-find4-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+50)) CUSTODY_ABI=6 TEST=custody-findings5-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find5-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+60)) TEST=custody-findings6-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$l > /dev/null 2>&1 ) &
-  ( RPC_PORT=$((PB+80)) TEST=custody-findings7-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find7-$l > /dev/null 2>&1 ) &   # r7 #1: Close grief rows
-  ( RPC_PORT=$((PB+90)) TEST=custody-findings8-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find8-$l > /dev/null 2>&1 ) &   # r8: rows the v7.2 claims cite
-  ( RPC_PORT=$((PB+100)) TEST=custody-findings9-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find9-$l > /dev/null 2>&1 ) &   # r9: leg loop / wrap / trailing rows
-  ( RPC_PORT=$((PB+110)) TEST=custody-findings10-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find10-$l > /dev/null 2>&1 ) &   # r11: resolution payout row
+  thr; ( RPC_PORT=$((PB+0)) CUSTODY_SO=$so ./e2e-custody.sh v7-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+10)) CUSTODY_ABI=2 TEST=custody-findings-e2e.ts EXTRA_PROGRAMS="$EXTRA" CUSTODY_SO=$so ./e2e-custody.sh v7-find-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+20)) CUSTODY_ABI=5 TEST=custody-findings2-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find2-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+30)) CUSTODY_ABI=5 TEST=custody-findings3-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find3-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+40)) CUSTODY_ABI=5 TEST=custody-findings4-e2e.ts EXTRA_PROGRAMS="$RELAY" SURF_FLAGS="$RELAY_SURF_FLAGS" CUSTODY_SO=$so ./e2e-custody.sh v7-find4-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+50)) CUSTODY_ABI=6 TEST=custody-findings5-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find5-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+60)) TEST=custody-findings6-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$l > /dev/null 2>&1 ) &
+  thr; ( RPC_PORT=$((PB+80)) TEST=custody-findings7-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find7-$l > /dev/null 2>&1 ) &   # r7 #1: Close grief rows
+  thr; ( RPC_PORT=$((PB+90)) TEST=custody-findings8-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find8-$l > /dev/null 2>&1 ) &   # r8: rows the v7.2 claims cite
+  thr; ( RPC_PORT=$((PB+100)) TEST=custody-findings9-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find9-$l > /dev/null 2>&1 ) &   # r9: leg loop / wrap / trailing rows
+  thr; ( RPC_PORT=$((PB+110)) TEST=custody-findings10-e2e.ts CUSTODY_SO=$so ./e2e-custody.sh v7-find10-$l > /dev/null 2>&1 ) &   # r11: resolution payout row
   wait
   line $l
 }
@@ -58,6 +66,8 @@ case "$1" in
     ( RPC_PORT=$((PB+60)) TEST=custody-findings6-e2e.ts CUSTODY_CLIENT=./legacy/custody-v6.js CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$2 > /dev/null 2>&1 )
     echo "$2 $(shasum -a 256 $so | cut -c1-16) | findings6 (reviewed client): $(last out/custody-v7-find6-$2/03-custody-findings6-e2e.txt 'FINDINGS6 E2E') | $(unit $2 ./legacy/custody-v6.js)" | tee -a out/custody-v7-reviewed-summary.txt
     grep -h "^FAIL\|^ok" out/custody-v7-find6-$2/03-custody-findings6-e2e.txt out/custody-v7-unit-$2/unit6.txt | cut -c1-300 ;;
+  f4) ( RPC_PORT=${F4PORT:-$((PB+40))} CUSTODY_ABI=5 TEST=custody-findings4-e2e.ts EXTRA_PROGRAMS="$RELAY" SURF_FLAGS="$RELAY_SURF_FLAGS" CUSTODY_SO=${3:-$C/build/position_custody.so} ./e2e-custody.sh v7-find4-$2 > /dev/null 2>&1 )
+    grep -h "^FAIL\|FINDINGS4\|FATAL" out/custody-v7-find4-$2/03-custody-findings4-e2e.txt | cut -c1-400 ;;
   f6) so=${3:-$C/build/position_custody.so}
     ( RPC_PORT=${F6PORT:-$((PB+70))} TEST=custody-findings6-e2e.ts CUSTODY_CLIENT=${4:-../client/custody.js} CUSTODY_SO=$so ./e2e-custody.sh v7-find6-$2 > /dev/null 2>&1 )
     grep -h "^FAIL\|^ok\|FINDINGS6\|FATAL" out/custody-v7-find6-$2/03-custody-findings6-e2e.txt | cut -c1-400 ;;

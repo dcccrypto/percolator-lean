@@ -1,0 +1,56 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[02:59:18 +0s] [0] clean state (/Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/e2e/out/custody-v7-find2-g30, /Users/khubair/leanmig/keys/custody-local-v7-find2-g30)
+[02:59:19 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[02:59:19 +1s]     custody ELF: df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01    56952 B (/Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/build/position_custody.so)
+[02:59:19 +1s]     test file: 437eb1fc98ba30e814adf51d1c5eb3ef4726764ac2668167357775f3c1c3b0f8 custody-findings2-e2e.ts; client: d210e4f2b2b4d322789c6287841d2754e002547ceb41b562e0898fa9c22ba528 client/custody.ts 
+[02:59:19 +1s]     client used: d210e4f2b2b4d322789c6287841d2754e002547ceb41b562e0898fa9c22ba528 client/custody.ts
+[02:59:19 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :19820
+[02:59:20 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[02:59:56 +38s]     deploy exit 0 in 36s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/e2e/out/custody-v7-find2-g30/manifest.json
+[02:59:56 +38s] [3b] Toly's price driver (_r9-liq9-drive.ts, unmodified): keeps the mock Pyth feeds fresh so the OracleAmm quotes (own R9_SCRATCH, killed by pid only)
+[03:00:02 +44s] [4] deploy OUR PositionCustody companion next to it
+[03:00:04 +46s]     custody program BC4UwmQHD8SixncLz3PCimEenBWmca6M48V15fsoDyxo: 
+[03:00:04 +46s] [5] custody-findings2-e2e.ts (custody e2e)
+custody findings2 e2e (ABI v5): core 6bnWV69KxPYewi8gDubPPkHgtjxEcqRemu1W9RJmPD79 custody BC4UwmQHD8SixncLz3PCimEenBWmca6M48V15fsoDyxo
+ok   G0.client-flags-other-snapshot: checkSaleTransaction: agreed snapshot -> []; a snapshot of the stripped state -> [custody Transfer commits to a different portfolio state than the one the buyer checked]
+ok   G1.frontrun-sale-refused-by-snapshot: committed Op 7 after the seller withdrew (capital 300000000 -> 1000000): refused 993 (want 993)
+ok   G1b.nft-not-moved: after the refused sale alice still holds the NFT (1)
+ok   G2.snapshot-of-other-state-refused: commitment to the same bytes with capital + 1: refused 993 (want 993)
+ok   G2b.uncommitted-transfer-refused: the bare [7] (no commitment): refused 987 (want 987; v4: the commitment is required, r3 finding 3)
+ok   G3.exact-snapshot-lands: commitment == the state (capital 300, no legs): landed, bob holds 1
+ok   G4.bad-data-length-refused: Op 7 data of 5 bytes: refused 987 (want 987)
+ok   G5.position-has-a-leg: setup: active legs 1, totalIm 20000000, capital 289800000, locked 10000000
+ok   G5a.leg-added-after-check-refused: buyer checked a flat position, seller opened a leg: refused 993 (want 993)
+ok   G5b.leg-grown-after-check-refused: seller grew the leg after the check (totalIm 20000020 -> 30000020): refused 993 (want 993)
+ok   G5c.verifyPosition-snapshot: verifyPosition(own snapshot) -> []; (another state's snapshot) -> [portfolio bytes changed since the snapshot]
+ok   G5d.exact-snapshot-with-a-leg-lands: commitment == state (capital 289799984, locked 10000015, totalIm 20000030, legs 1): landed
+ok   D0.transfer-to-custody-pda-refused: Op 7 into a destTok owned by the custody PDA: refused (109)
+ok   D0b.collateral-still-withdrawable: after the refused Op 7 alice still holds the NFT and withdraws 1 USDC
+ok   D1.transfer-to-program-id-owner-refused: destTok owned by the custody program id (destOwner does not sign): refused (mQHD8SixncLz3PCimEenBWmca6M48V15fsoDyxo failed: missing required signature for instruction)
+ok   D2.new-owner-must-sign: bob does not sign: refused (mQHD8SixncLz3PCimEenBWmca6M48V15fsoDyxo failed: missing required signature for instruction)
+ok   D3.destOwner-must-be-the-token-owner: destOwner = carol (signs) but destTok is bob's: refused 986 (want 986)
+ok   D6.open-with-delegate-refused: Open with an openerTok that has a delegate: refused 986 (want 986)
+ok   D4.dest-with-delegate-refused: destTok with a delegate: refused 986 (want 986)
+ok   D5.dest-with-close-authority-refused: destTok with a close authority: refused 986 (want 986)
+ok   D7.normal-sale-lands: a clean destTok with its owner signing: landed, bob holds 1
+ok   C0.second-cfg-noncanonical-bump-refused: InitConfig at bump 252 (canonical 254) with the same pins: refused 991 (want 991)
+ok   C1.open-via-lookalike-cfg-refused: Open through a program-owned PCCF account that is not the canonical cfg PDA: refused 991 (want 991)
+ok   C2.cfg-wrong-magic-refused: cfg with a wrong magic: refused 991 (want 991)
+ok   C3.cfg-wrong-size-refused: cfg of 72 bytes: refused 991 (want 991)
+ok   C4.cfg-wrong-owner-refused: a system-owned PCCF-looking account as cfg: refused 991 (want 991)
+ok   C6.canonical-cfg-wrong-magic-refused: the canonical cfg address holding a wrong magic: refused 991 (want 991)
+ok   C7.canonical-cfg-wrong-size-refused: the canonical cfg address holding 72 bytes: refused 991 (want 991)
+ok   C8.canonical-cfg-wrong-owner-refused: the canonical cfg address owned by the System program: refused 991 (want 991)
+ok   C5.canonical-cfg-opens: Open through the canonical cfg 21xVyPLP…: landed
+ok   S1.reown-frozen-account-refused: SetAuthority(AccountOwner) on the frozen NFT account: refused (SPL 17) (want 17)
+ok   S2.approve-frozen-account-refused: Approve(delegate) on the frozen NFT account: refused (SPL 17) (want 17)
+ok   S3.close-authority-frozen-account-refused: SetAuthority(CloseAccount) on the frozen NFT account: refused (SPL 17) (want 17)
+
+CUSTODY FINDINGS2 E2E (ABI v5): 33 ok / 0 failed
+[03:00:27 +69s] CUSTODY E2E (v7-find2-g30): GREEN in 69s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/e2e/out/custody-v7-find2-g30; log /Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/e2e/out/run-custody-v7-find2-g30-20261219-025918.log

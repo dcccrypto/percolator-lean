@@ -1,0 +1,48 @@
+client: ../client/custody.js sha256 74fcbf37fc530e188329b05e9bef380351e12ad1c2ae62500ead02d1da35993c; unit5 84d61edc4e84274d457f1c07476ed9b888869b0fa811fea55e230a196fa61184; unit6 c6930f0c6700f6d01f7d221ce5165c7154eaafbb3fd2794d50b5eb6a6176a32f; elf df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01
+ok   S1.pad-signers-buyer-pays-flag-signer-and-fee: [signer AzGH4uDHpBn7z6x2sTD85BLmusJHQNM9pa6PL4bQ5tgz is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer BgwYaHyni6meJsdkqzGSg8mJhFCmnwc5No2MV7sKzJzn is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer E67aXX2a1hsj3TnUAQ1p9aZDFdfvyuNFW15u4NKgjLTH is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); the buyer is the fee payer and the fee can reach 25000 lamports (5 signatures + priority 0 = compute unit price 0 micro-lamports x 409000 CU), more than the 10000 accepted]
+ok   S2.undeclared-signer-seller-pays-flagged: [signer E67aXX2a1hsj3TnUAQ1p9aZDFdfvyuNFW15u4NKgjLTH is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions)]
+ok   S3.declared-relayer-fee-payer-ok: []
+ok   S4.declared-extra-signer-buyer-pays-within-default-cap: []
+ok   S5.honest-two-signers-buyer-pays-ok: []
+ok   C1.fronting-off-insurance-backs-nothing: market {"bps":0,"R":"0","I":"1000","P":"100"}: covered false, Core pays now false
+ok   C2.full-fronting-insurance-backs: market {"bps":10000,"R":"0","I":"1000","P":"100"}: covered true, Core pays now true
+ok   C3.half-cap-not-enough: market {"bps":5000,"R":"0","I":"100","P":"100"}: covered false, Core pays now false
+ok   C4.half-cap-plus-R-enough: market {"bps":5000,"R":"60","I":"100","P":"100"}: covered true, Core pays now true
+ok   C5.already-fronted-reduces-cap: market {"bps":5000,"R":"0","I":"100","P":"30","F":"60"}: covered false, Core pays now false
+ok   C6.R-covers-alone: market {"bps":0,"R":"100","I":"0","P":"100"}: covered true, Core pays now true
+ok   C7.no-claims: market {"bps":0,"R":"0","I":"0","P":"0","pp":"0"}: covered true, Core pays now true
+ok   C8.non-active-market-defers: market {"status":1,"bps":10000,"R":"1000","I":"1000","P":"100"}: covered false, Core pays now false
+ok   C9.unbackedClaims-counts-fronting-off-claim: posPnl 100 on a maxFrontBps-0 market with I_m 1000: unbackedClaims 100
+ok   C10.verifyPosition-flags-fronting-off-claims: [leg 0: market 9WuVzag4TSi3Jv6Hr6HH2sW3gPAX1j6rWBcmf45RssuR would not pay this leg's PnL claim 100 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 100 after this leg's refresh); how Core pays it from here: spec: Claim payout]
+ok   C11.verifyPosition-covered-claim-not-in-capital-flagged-racy: [leg 0: PnL claim 100 is not in capital yet; Core would pay it on a refresh of this leg now (spec: Pending claims). Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot]
+ok   C15.verifyPosition-quiet-when-nothing-outside-capital: []
+ok   C12.fresh-lazy-gain-fronting-off-not-covered: posPnl 0, lazy gain 100, R_m 0, P+ 0, I_m 1000, maxFrontBps 0: covered false, unbacked 100 (Core: P+ becomes 100, R_m 0 < 100, no fronting -> pending)
+ok   C13.fresh-lazy-gain-full-fronting-covered: same, maxFrontBps 10000: covered true, unbacked 0 (Core fronts 100 from I_m)
+ok   C14.lazy-loss-burns-posPnl-first-then-covered: posPnl 100, lazy loss 50, R_m 50, P+ 100: covered true, unbacked 0 (Core: posPnl 50, P+ 50, R_m 50 >= 50 -> paid)
+ok   W1.computebudget-with-accounts-flagged: [instruction 0: a ComputeBudget instruction with accounts]
+ok   W2a.second-cu-limit-flagged: [instruction 1: a second SetComputeUnitLimit]
+ok   W2b.second-cu-price-flagged: [instruction 1: a second SetComputeUnitPrice]
+ok   W3.second-own-ata-flagged: [instruction 2 is a second ATA create]
+ok   W4.instruction-naming-destTok-flagged: [instruction 1 (TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment]
+ok   W5.backing-flag (= C10): verifyPosition coverage flag, see C10
+ok   W6.unbackedClaims (= C9): see C9
+ok   W7.cu-limit-clamped-to-1.4M: limit 2,000,000 x 1 lamport/CU, cap 10000 + 1.4M: []
+ok   N1.gift-commit-is-57B-zero-snapshot-unbounded: 57 B
+ok   N2.gift-transfer-with-payment-flagged: [payment, gift Op 7], the buyer's expectation is itself giftCommit: [custody Transfer is a GIFT (no snapshot, no value check) but the transaction also pays: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit]
+ok   N3.gift-with-extra-signer-payment-flagged: [SystemProgram.transfer(extra signer -> seller, 1 SOL), gift Op 7], expectation giftCommit, extraSigners [relayer]: [custody Transfer is a GIFT (no snapshot, no value check) but the transaction also runs instruction(s) 0: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit]
+ok   N4.pure-gift-transaction-ok: [CU limit, CU price, own NFT ATA create, gift Op 7]: []
+ok   T1a.oracle-authority-not-in-trusted-list-flagged: [leg 0: market 9WuVzag4TSi3Jv6Hr6HH2sW3gPAX1j6rWBcmf45RssuR oracle authority 6NsV5YQNVWPFziXJpkXG6EXXZGQ28EFmAydMbKfqgPP4 is not trusted]
+ok   T1b.oracle-authority-in-trusted-list-not-flagged: []
+ok   T1c.insurance-authority-not-in-trusted-list-flagged: [leg 0: market 9WuVzag4TSi3Jv6Hr6HH2sW3gPAX1j6rWBcmf45RssuR insurance authority 51DLnYsFih725cvBBSt9RYTSBMqcq6W9KLFnuQ2szMKE is not trusted]
+ok   T1d.no-trustedOracleAuths-no-seller-no-authority-flag: []
+ok   T1.trustedOracleAuths-flags-untrusted-and-passes-trusted: see T1a-T1d
+ok   F1.gift-price-heap-loadedsize-op7-1e6-equals-agave-219000: Agave charges 219000: cap 219000 -> []; cap 218999 -> [the buyer is the fee payer and the fee can reach 219000 lamports (2 signatures + priority 209000 = compute unit price 1000000 micro-lamports x 209000 CU), more than the 218999 accepted]
+ok   F2.sale-price-splpay-op7-1e6-equals-agave-413000: Agave charges 413000: cap 413000 -> []; cap 412999 -> [the buyer is the fee payer and the fee can reach 413000 lamports (2 signatures + priority 403000 = compute unit price 1000000 micro-lamports x 403000 CU), more than the 412999 accepted]
+ok   F3.sale-price-systempay-op7-1e6-equals-agave-216000: Agave charges 216000: cap 216000 -> []; cap 215999 -> [the buyer is the fee payer and the fee can reach 216000 lamports (2 signatures + priority 206000 = compute unit price 1000000 micro-lamports x 206000 CU), more than the 215999 accepted]
+ok   F4.limit-set-then-limit-not-defaults-110000: Agave charges 110000: cap 110000 -> []; cap 109999 -> [the buyer is the fee payer and the fee can reach 110000 lamports (2 signatures + priority 100000 = compute unit price 1000000 micro-lamports x 100000 CU), more than the 109999 accepted]
+ok   F5.rounding-up-priority-3uL-206000CU-10001: Agave charges 10001: cap 10001 -> []; cap 10000 -> [the buyer is the fee payer and the fee can reach 10001 lamports (2 signatures + priority 1 = compute unit price 3 micro-lamports x 206000 CU), more than the 10000 accepted]
+ok   F6.default-limit-capped-at-1.4M: Agave charges 1410000: cap 1410000 -> []; cap 1409999 -> [the buyer is the fee payer and the fee can reach 1410000 lamports (2 signatures + priority 1400000 = compute unit price 1000000 micro-lamports x 1400000 CU), more than the 1409999 accepted]
+ok   F7.vote-ix-without-limit-fee-not-known-flagged: [instruction 0 calls an unknown program Vote111111111111111111111111111111111111111; the buyer is the fee payer and the fee is not known from the message (a Vote-program instruction without SetComputeUnitLimit: its default compute cost depends on a feature gate)]
+ok   F8.vote-ix-with-limit-fee-known: [instruction 1 calls an unknown program Vote111111111111111111111111111111111111111]
+
+CUSTODY CLIENT6 UNIT: all ok
