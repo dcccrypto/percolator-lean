@@ -31,7 +31,7 @@ Allow-list (spec): row = | FC-n | sentence | thm:<name> or row:<id> | premises |
   row:<id>    <id>: <assertion>   the conclusion cell is the assertion text, which must stand on one line of the sim / e2e sources with the row id.
 A row is used by >= 1 source line.
 
-Usage: check-funding-claims.py [check] | regen | plain | strip FILE | counts   (exit 1 on any failure)
+Usage: check-funding-claims.py [check] | regen | plain | strip FILE | strip-check | strip-hashes | counts   (exit 1 on any failure)
 """
 import os, re, sys, glob, bisect
 
@@ -97,9 +97,13 @@ def lean_tokens(src):
     return out
 
 def ts_tokens(src):
-    """-> [(kind, start, end)] kind 'bc' | 'lc' | 'str' (string / template literal incl. quotes) | 're' (regex literal)."""
-    n = len(src); i = 0; out = []; prev = ""; lastword = ""
-    KW = {"return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "instanceof"}
+    """-> [(kind, start, end)] kind 'bc' | 'lc' | 'str' (string / template literal incl. quotes) | 're' (regex literal).
+    A `/` is a division when the previous token ends an operand (identifier, number, string, `)` that closes a non-control paren, `]`, a postfix
+    `x!` (non-null assertion), a postfix `x++` / `x--`), and the start of a regex literal otherwise (after an operator, `(`, `,`, `{`, `}`, `;`, a
+    keyword such as `return`, or the `)` that closes `if (...)` / `while (...)` / `for (...)` / `with (...)`). Comments do not change that state."""
+    n = len(src); i = 0; out = []; operand = False; lastword = ""; parens = []
+    KW = {"return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "instanceof", "yield", "await"}
+    CTRL = {"if", "while", "for", "with"}
     def skip_str(q, i):
         while i < n and src[i] != q:
             if src[i] == "\\": i += 2; continue
@@ -119,10 +123,10 @@ def ts_tokens(src):
             out.append(("lc", i, j)); i = j; continue
         if src.startswith("/*", i):
             j = src.find("*/", i + 2); j = n if j < 0 else j + 2
-            out.append(("bc", i, j)); i = j; prev = ")"; continue
+            out.append(("bc", i, j)); i = j; continue
         if c in "\"'`":
-            j = skip_str(c, i + 1); out.append(("str", i, j)); i = j; prev = c; lastword = ""; continue
-        if c == "/" and (prev == "" or prev in "(,=:[!&|?{};+-*%<>~^" or lastword in KW):
+            j = skip_str(c, i + 1); out.append(("str", i, j)); i = j; operand = True; lastword = ""; continue
+        if c == "/" and not operand:
             j = i + 1; incls = False
             while j < n and src[j] != "\n":
                 if src[j] == "\\": j += 2; continue
@@ -132,14 +136,22 @@ def ts_tokens(src):
                 j += 1
             j += 1
             while j < n and src[j].isalpha(): j += 1
-            out.append(("re", i, j)); i = j; prev = ")"; lastword = ""; continue
-        if not c.isspace():
-            if c.isalnum() or c in "_$":
-                j = i
-                while j < n and (src[j].isalnum() or src[j] in "_$"): j += 1
-                lastword = src[i:j]; i = j; prev = "a"; continue
-            prev = c; lastword = ""
-        i += 1
+            out.append(("re", i, j)); i = j; operand = True; lastword = ""; continue
+        if c.isspace(): i += 1; continue
+        if c.isalnum() or c in "_$":
+            j = i
+            while j < n and (src[j].isalnum() or src[j] in "_$"): j += 1
+            lastword = src[i:j]; i = j; operand = lastword not in KW; continue
+        if c in "+-" and src.startswith(c * 2, i):      # `x++` / `x--` (postfix after an operand) or `++x` / `--x` (prefix)
+            i += 2; lastword = ""; continue            # operand keeps its value: postfix leaves an operand, prefix leaves an operator
+        if c == "!" and operand and not src.startswith("!=", i):   # `x!` non-null assertion
+            i += 1; lastword = ""; continue
+        if c == "(":
+            parens.append(lastword in CTRL); operand = False; lastword = ""; i += 1; continue
+        if c == ")":
+            ctrl = parens.pop() if parens else False
+            operand = not ctrl; lastword = ""; i += 1; continue
+        operand = c == "]"; lastword = ""; i += 1
     return out
 
 def line_index(src):
@@ -197,11 +209,44 @@ def code_of(rel, src):
 def lean_files(root):
     return glob.glob(os.path.join(root, "Companions", "*.lean")) + glob.glob(os.path.join(root, "tests", "FeedRelay*.lean"))
 def ntext(s): return norm(s)
+DATA_HEADS = {"Nat", "Int", "Bool", "UInt8", "UInt16", "UInt32", "UInt64", "USize", "Fin", "String", "List", "Array", "Option", "Prod", "Char",
+              "Unit", "Type", "Sort", "Prop", "Ptr", "ByteArray", "Float", "Sum"}
+def data_heads(root):
+    """names whose binders are data, not premises: builtin types, Greek type variables, and the structures / inductives / `: Type` defs of the Lean sources.
+    An `abbrev` / `def` of a Prop is NOT data (a capitalised Prop binder `(H : Valid x)` is a premise)."""
+    out = set(DATA_HEADS)
+    for f in lean_files(root):
+        src = code_of(f, open(f, encoding="utf-8").read())
+        out |= set(re.findall(r"^\s*(?:@\[[^\]]*\]\s*)*(?:private\s+|protected\s+)?(?:structure|inductive|class)\s+([A-Za-z_][\w.']*)", src, re.M))
+        out |= set(re.findall(r"^\s*(?:abbrev|def)\s+([A-Za-z_][\w.']*)\s*:\s*Type\b", src, re.M))
+    return out
+def top_binders(bt):
+    """the top-level binder groups of a signature's binder text: ( ) { } [ ] ⦃ ⦄"""
+    groups, d, st = [], 0, None
+    for k, ch in enumerate(bt):
+        if ch in "({[⦃":
+            if d == 0: st = k
+            d += 1
+        elif ch in ")}]⦄":
+            d -= 1
+            if d == 0 and st is not None: groups.append(ntext(bt[st:k + 1])); st = None
+    return groups
+def is_premise(g, heads):
+    """a binder is a premise (hypothesis) unless it binds data: instance binders `[..]` are always premises; `(x y : T)` is data when the head of T is a
+    data type (builtin, Greek variable, declared structure / inductive) and T holds no relation or logic symbol."""
+    if g[0] == "[": return True
+    mm = re.fullmatch(r"[({⦃](.+?) : (.+)[)}⦄]", g)
+    if not mm: return False
+    typ = mm.group(2)
+    if re.search(r"[≤≥<>=≠∀∃∧∨↔¬∣∈∉⊆]", typ): return True
+    head = re.match(r"[^\s(]+", typ)
+    head = head.group(0) if head else ""
+    return not (head in heads or re.fullmatch(r"[α-ωΑ-Ω]", head) is not None)
 def lean_sigs(root):
-    """theorem name -> (binder+hypothesis text, conclusion text after the binder colon, [hypothesis binders (name text, type text)]):
-    signature text up to `:=`, comments removed. A hypothesis binder is a ( ) / { } group whose type holds a relation or logic symbol, or whose
-    name starts with `h` / is `_` and whose type is not a plain type."""
-    out = {}
+    """theorem name -> (binder+hypothesis text, conclusion text after the binder colon, [premise binders (binder text, type text, names)]):
+    signature text up to `:=`, comments removed. A premise is any binder that is not data (see is_premise): a ( ) / { } binder whose type is not a data
+    type, or an instance binder [..]."""
+    out = {}; heads = data_heads(root)
     for f in glob.glob(os.path.join(root, "Companions", "*.lean")):
         src = code_of(f, open(f, encoding="utf-8").read())
         for m in re.finditer(r"^\s*(?:@\[[^\]]*\]\s*)*(?:private\s+|protected\s+)?(?:theorem|lemma)\s+([\w.']+)(.*?):=", src, re.M | re.S):
@@ -212,20 +257,10 @@ def lean_sigs(root):
                 elif ch == ":" and d == 0 and body[k:k + 2] != ":=": cut = k; break
             hyps = []
             if cut is not None:
-                bt_, d, st_ = body[:cut], 0, None
-                for k, ch in enumerate(bt_):
-                    if ch in "({": 
-                        if d == 0: st_ = k
-                        d += 1
-                    elif ch in ")}":
-                        d -= 1
-                        if d == 0 and st_ is not None:
-                            g = ntext(bt_[st_:k + 1]); mm = re.fullmatch(r"[({](.+?) : (.+)[)}]", g)
-                            if mm:
-                                names, typ = mm.group(1).split(), mm.group(2)
-                                if re.search(r"[≤≥<>=≠∀∃∧∨→↔¬∣∈∉⊆]", typ) or (any(x.startswith("h") or x == "_" for x in names) and not re.fullmatch(r"[A-Z][\w.]*(?: [\w.]+)*", typ)):
-                                    hyps.append((g, ntext(typ), names))
-                            st_ = None
+                for g in top_binders(body[:cut]):
+                    if is_premise(g, heads):
+                        mm = re.fullmatch(r"[({⦃](.+?) : (.+)[)}⦄]", g)
+                        hyps.append((g, ntext(mm.group(2)) if mm else g, mm.group(1).split() if mm else []))
             out[m.group(1).split(".")[-1]] = (ntext(m.group(1) + body), ntext(body[cut + 1:]) if cut is not None else "", hyps)
     return out
 def lean_decls(root):
@@ -256,10 +291,14 @@ def load_spec(root):
             for nm in names: name2id.setdefault(nm, set()).add(i)
     for l in sp.split("\n"):
         if re.match(r"#+\s", l): heads.append(norm(re.sub(r"^#+\s*", "", l)))
-    allow = {}; errs = []; seclines = []; in_sec = False
+    allow = {}; errs = []; seclines = []; in_sec = False; sec_lvl = 0
     for l in sp.split("\n"):
-        if l.startswith("#"):
-            in_sec = bool(re.match(r"#+\s+" + re.escape(SEC), l)); continue
+        hm = re.match(r"(#+)\s", l)
+        if hm:
+            lvl = len(hm.group(1))
+            if re.match(r"#+\s+" + re.escape(SEC), l) and not in_sec: in_sec = True; sec_lvl = lvl; seclines.append(norm(l)); continue
+            if in_sec and lvl > sec_lvl: seclines.append(norm(l)); continue   # a sub-heading of the section is prose of the section
+            in_sec = False; continue
         if in_sec and l.strip():
             seclines.append(norm(l))
             if l.startswith("|"):
@@ -296,6 +335,7 @@ class Ctx:
         self.sigs = lean_sigs(root)
         self.ts_all = ts_decls(root)
         self.ids, self.name2id, self.allow, self.errs, self.seclines, self.heads = load_spec(root)
+        self.spec_text = open(os.path.join(root, SPEC), encoding="utf-8").read()
         self.used = set()
 
 def parse_cites(known, s):
@@ -405,6 +445,14 @@ def row_lines(root):
         if os.path.exists(p): out += [ntext(l) for l in open(p, encoding="utf-8").read().split("\n")]
     return out
 
+NO_ID_PHRASE = "no §Theorems id, stated by its own Lean signature"
+def premises_free_text(cell):
+    """what is left of a thm: premises cell after the backticked binders, `spec §Theorems <ids>` cites, the fixed phrase and separators"""
+    s = BT.sub(" ", cell).replace(NO_ID_PHRASE, " ")
+    s = re.sub(r"spec\s+§Theorems(?:\s*[,/]?\s*(?:and\s+)?[A-Za-z0-9][\w-]*)*", " ", s)
+    s = re.sub(r"\band\b|[;,.\s]", " ", s)
+    return norm(s)
+ROW_PREM = re.compile(r'the \d+ named rows of "([^"]+)" only')
 def fc_template(ctx, r):
     """-> (template sentence or None, errors): the ONLY sentence an allow-list row may carry.
     thm:<name>: `<name>`: if `P1` and `P2`, then `C`.   (P = the type of EVERY hypothesis binder of the signature, C = the whole conclusion)
@@ -422,10 +470,12 @@ def fc_template(ctx, r):
             if i not in r["prem"]: errs.append(f"premises must cite spec §Theorems {i} for {nm}")
         sig, concl, hyps = ctx.sigs.get(nm, ("", "", []))
         frags = [ntext(x) for x in BT.findall(r["prem"])]
-        if not frags: errs.append("premises must quote (in backticks) the theorem's hypotheses verbatim")
+        if not frags and hyps: errs.append("premises must quote (in backticks) the theorem's hypotheses verbatim")
+        free = premises_free_text(r["prem"])
+        if free: errs.append(f"premises cell holds prose outside the quoted binders and the fixed phrases (`{free[:80]}`): it may hold only backticked binders, `spec §Theorems <id>` and `{NO_ID_PHRASE}`")
         for fr in frags:
             if fr not in sig: errs.append(f"premises fragment `{fr}` is not verbatim in the signature of {nm}")
-        quoted = {fr for fr in frags if re.fullmatch(r"[({].+ : .+[)}]", fr)}
+        quoted = {fr for fr in frags if re.fullmatch(r"[({\[⦃].+[)}\]⦄]", fr)}
         want = {g for g, _, _ in hyps}
         for g in sorted(want - quoted): errs.append(f"premises must quote every hypothesis of {nm}: `{g}` is missing")
         for g in sorted(quoted - want): errs.append(f"premises quote `{g}`, which is not a hypothesis binder of {nm}")
@@ -434,6 +484,9 @@ def fc_template(ctx, r):
         body = f"`{concl}`." if not hyps else "if " + " and ".join(f"`{t}`" for _, t, _ in hyps) + f", then `{concl}`."
         return f"`{nm}`: {body}", errs
     rid = m.group(2)
+    pm = ROW_PREM.fullmatch(r["prem"].strip())
+    if not pm: errs.append('premises cell of a row: reference must be exactly `the <N> named rows of "<label>" only` (no other prose)')
+    elif f"**{pm.group(1)}.**" not in ctx.spec_text: errs.append(f'premises cell names the row set "{pm.group(1)}", which is no bold item label of the spec')
     if len(cc) != 1: return None, ["the conclusion cell must be one backticked text (the quoted assertion of the row)"]
     a = ntext(cc[0])
     if not any(rid in l and a in l for l in row_lines(ctx.root)): errs.append(f"the assertion `{a}` is not on one sim/e2e source line with the row id {rid}")
@@ -468,6 +521,19 @@ OUTPUT_SCREEN = re.compile(r">=|≥|\bat least\b|\bnever\b|\balways\b|\bmore tha
 def output_claim(t):
     t = re.sub(r"\{[^{}]*\}", " ", t)
     return bool(re.search(r"\brelay\b", t, re.I) and re.search(r"\bCore\b", t) and OUTPUT_SCREEN.search(t))
+
+def fc_string_extra(t, rid, assertion):
+    """-> the text of an FC-n Lean string left after the row id, the quoted assertion and the interpolation holes, when that rest sets something against
+    something with an ordering / quantifier word or reads as a funding claim (the screen of OUTPUT strings and of PLAIN lines); '' when it does not"""
+    s = t[4:] if t.startswith("STR ") else t
+    d = 0; keep = []
+    for ch in s:
+        if ch == "{": d += 1
+        elif ch == "}": d = max(0, d - 1)
+        elif d == 0: keep.append(ch)
+    s = "".join(keep).replace(assertion, " ").replace(rid, " ")
+    s = norm(s)
+    return s if (OUTPUT_SCREEN.search(s) or looks_like_claim(s)) else ""
 
 def check(root, texts=None, spec_override=None, lock_override=None):
     ctx = Ctx(root)
@@ -522,7 +588,10 @@ def check(root, texts=None, spec_override=None, lock_override=None):
                 m = re.fullmatch(r"row:(.+)", row["ref"].strip())
                 cc = BT.findall(row["concl"])
                 if not (m and len(cc) == 1 and ntext(cc[0]) in t and m.group(1) in t): errs.append(f"{f}:{ln}: {c} string must contain the row id and the quoted assertion of a row: allow-list row: {t[:100]}")
-                else: ctx.used.add(c)
+                else:
+                    extra = fc_string_extra(t, m.group(1), ntext(cc[0]))
+                    if extra: errs.append(f"{f}:{ln}: {c} string carries text beyond the row id, the quoted assertion and the label that reads as a claim (`{extra[:100]}`): {t[:100]}")
+                    ctx.used.add(c)
             else:
                 tags = TAG.findall(t)
                 body = re.sub(r"\s+([.;!?])$", r"\1", ntext(TAG.sub("", t)))
@@ -532,9 +601,47 @@ def check(root, texts=None, spec_override=None, lock_override=None):
         else: errs.append(f"{LOCK}:{k}: unknown class {c}")
     for (f, t), (c, k, cnt) in reg.items():
         if (f, t) not in present: errs.append(f"{LOCK}:{k}: stale lock row (the line is no longer in {f}): {t[:100]}")
+    # position order: the lock lists the lines of a file in the order of their first occurrence in the file; a swap of two comments / docstrings
+    # (same lines, other places) changes the order and fails until the lock rows are moved (`regen` writes the order of the file)
+    lockseq = {}
+    for k, f, c, t, cnt in lock: lockseq.setdefault(f, []).append(t)
+    for f in SCOPE + [SPEC]:
+        seen = []; sset = set()
+        srcseq = ([t for _, t in scanned[f]] if f != SPEC and scanned.get(f) else list(seclines) if f == SPEC else [])
+        for t in srcseq:
+            if t not in sset: sset.add(t); seen.append(t)
+        common = set(seen) & set(lockseq.get(f, []))
+        a = [t for t in seen if t in common]; b = list(dict.fromkeys(t for t in lockseq.get(f, []) if t in common))
+        if a != b:
+            kk = next(i for i, (x, y) in enumerate(zip(a, b)) if x != y)
+            errs.append(f"{f}: the order of the prose lines differs from the order of the lock rows (a swapped or moved comment / docstring?); first difference: file has `{a[kk][:70]}` where the lock has `{b[kk][:70]}`")
     errs += validate_allow(ctx)
     for t in sorted(set(ctx.allow) - ctx.used): errs.append(f"{t}: allow-list row is not used by any source line (stale)")
     return errs, ncls, present, reg, ctx, count
+
+CODEHASH = "ci/feedrelay-code-hashes.txt"
+def strip_hashes(root, texts=None):
+    import hashlib
+    out = {}
+    for rel in SCOPE:
+        src = (texts or {}).get(rel)
+        if src is None: src = open(os.path.join(root, rel), encoding="utf-8").read()
+        out[rel] = hashlib.sha256((strip_comments(rel, src) + "\n").encode("utf-8")).hexdigest()
+    return out
+def strip_check(root, texts=None):
+    """the comment-stripped sources of the scoped files == the base pin: ci/feedrelay-code-hashes.txt lists sha256 of `strip FILE` output at the base"""
+    errs = []; p = os.path.join(root, CODEHASH)
+    if not os.path.exists(p): return [f"{CODEHASH}: missing"]
+    want = {}
+    for line in open(p, encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            h, rel = line.split(None, 1); want[rel.strip()] = h
+    got = strip_hashes(root, texts)
+    for rel in SCOPE:
+        if rel not in want: errs.append(f"{CODEHASH}: no hash for {rel}")
+        elif want[rel] != got[rel]: errs.append(f"{rel}: the comment-stripped source differs from the base pin (code changed, not only comments): sha256 {got[rel][:12]} != {want[rel][:12]}")
+    return errs
 
 def regen_rows(present, count, reg):
     """lock rows after `regen`: rows whose text is still present keep their class (count refreshed); every NEW line is UNCLASSIFIED (never POINTER,
@@ -551,6 +658,13 @@ def regen_rows(present, count, reg):
 def main(argv):
     root = os.environ.get("FR_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     mode = argv[0] if argv else "check"
+    if mode == "strip-check":
+        errs = strip_check(root)
+        for e in errs: print("FAIL:", e)
+        print(f"feedrelay code identity: {len(SCOPE)} scoped files, comment-stripped == base pin; {len(errs)} failures"); return 1 if errs else 0
+    if mode == "strip-hashes":
+        for rel, h in strip_hashes(root).items(): print(f"{h}  {rel}")
+        return 0
     if mode == "strip":
         rel = argv[1]; sys.stdout.write(strip_comments(rel, open(os.path.join(root, rel), encoding="utf-8").read()) + "\n"); return 0
     errs, ncls, present, reg, ctx, count = check(root)

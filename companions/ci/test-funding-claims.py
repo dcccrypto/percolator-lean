@@ -14,11 +14,11 @@ A PLAIN line changed to a claim in the source AND in the lock at the same time i
 is a lexicon and is not complete; the guard for PLAIN is the lock itself (any new line needs a lock row, a person classes it).
 Run: python3 -I -B ci/test-funding-claims.py
 """
-import os, sys, importlib.util, shutil, tempfile
+import os, re, sys, importlib.util, shutil, tempfile
 
 sys.dont_write_bytecode = True
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location("chk", os.path.join(ROOT, "ci", "check-funding-claims.py"))
+spec = importlib.util.spec_from_file_location("chk", os.environ.get("FR_CHECKER") or os.path.join(ROOT, "ci", "check-funding-claims.py"))   # FR_CHECKER: run the tests against another checker (fail-before evidence)
 chk = importlib.util.module_from_spec(spec); spec.loader.exec_module(chk)
 
 FR = "Companions/FeedRelay.lean"; VER = "Companions/FeedRelayVerify.lean"; SIM = "tests/FeedRelayFundingSim.lean"; TS = "client/feedrelay.ts"
@@ -265,7 +265,7 @@ must_fail("ALLOW conclusion weaker (FC-2 drops the quantifier)", run(tmp_edit=sp
 must_fail("ALLOW sentence lacks the conclusion", run(tmp_edit=spec_edit(lambda s: s.replace("then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G", "then Core pays nothing. | thm:pCap_zero_below_G"))), "not the template")
 must_fail("ALLOW sentence lacks the premise", run(tmp_edit=spec_edit(lambda s: s.replace("if `dt * (oldP * mf) < FUND_DEN_NAT`, then `pCapNat oldP mf dt = 0`. | thm:", "if dt is small, then `pCapNat oldP mf dt = 0`. | thm:"))), "does not contain the premise")
 must_fail("ALLOW premises not verbatim", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`", "`(h : dt < FUND_DEN_NAT)`"))), "not verbatim in the signature")
-must_fail("ALLOW premises not quoted", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; `oldP mf dt` are any naturals;", "all inputs;"))), "must quote")
+must_fail("ALLOW premises not quoted", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`;", "all inputs;"))), "must quote")
 must_fail("ALLOW row names a missing theorem", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_zero_below_G |", "| thm:pCap_zero_nowhere |"))), "does not exist")
 must_fail("ALLOW row with a free-text reference", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_unfundable |", "| trust me |"))), "neither thm")
 must_fail("ALLOW row names a missing sim row", run(tmp_edit=spec_edit(lambda s: s.replace("| thm:pCap_unfundable |", "| row:ZZNOSUCHROW |"))), "is not on one sim/e2e")
@@ -330,7 +330,7 @@ must_fail("R15b-M4d premises quote one of two hypotheses, sentence matches the p
 must_fail("R15b-M4d sentence drops a hypothesis though the premises quote both", run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "`, then `" + HGC + "`.", "`" + HA + "`; `" + HF + "`; spec §Theorems R2"))), "not the template")
 ok4 = run(tmp_edit=add_row(HG % ("`held_landing_grow`: if `" + SA + "` and `" + SF + "`, then `" + HGC + "`.", "`" + HA + "`; `" + HF + "`; spec §Theorems R2")))
 must_pass("R15b-M4d control: the full template for held_landing_grow has no row error", [e for e in ok4 if e.startswith("FC-4:") and "not used" not in e])
-must_fail("R15b-M4d FC-1 premises drop the hypothesis binder", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; `oldP mf dt` are any naturals;", "`oldP mf dt` are any naturals;"))), "every hypothesis")
+must_fail("R15b-M4d FC-1 premises drop the hypothesis binder", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`;", ""))), "every hypothesis")
 must_fail("R15b-M4d FC-1 premises quote a binder that is not one", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`;", "`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; `(oldP mf dt : Nat)`;", 1))), "not a hypothesis binder")
 must_fail("R15b-M4d FC-1 sentence with extra words", run(tmp_edit=spec_edit(lambda s: s.replace("then `pCapNat oldP mf dt = 0`. | thm:pCap_zero_below_G", "then `pCapNat oldP mf dt = 0`, on every market. | thm:pCap_zero_below_G"))), "not the template")
 # MED-4 (c): a row: row quotes the exact assertion from the sim; the sentence is `<id>: <assertion>`
@@ -366,6 +366,76 @@ must_pass("LIMIT 2-word TS string (m3)", run(texts={TS: orig[TS] + "\nexport con
 must_pass("LIMIT spec text outside the allow-list section (m7)", run(tmp_edit=spec_edit(lambda s: s.replace("No per-maxMove lag figure is claimed.", "No per-maxMove lag figure is claimed. The relay always pays at least what Core pays, on any market.", 1))))
 must_pass("LIMIT PLAIN claim with no funding word, registered by a person (m9)", run(texts={TS: orig[TS] + "\n// The relay settles more for holders than Core alone does, on every market.\n"},
           lock=LOCKROWS + [(TS, "PLAIN", "The relay settles more for holders than Core alone does, on every market.")]))
+
+# ======================================================================================================== r16 (spec audit r15 findings #2, #5, #6, #7, #8)
+CL2 = "The relay never leaves funding unpaid."
+# #2: a `/` after `x!`, `x++`, `x--` is a division, not a regex that closes in a trailing `//` comment; the `)` of `if (...)` is followed by a regex
+for nm, src in [("non-null assertion x! / 2", "const zzN = (zzx as number)! / 2; // CL"), ("postfix ++", "let zzI = 1; zzI++ / 2; // CL"),
+                ("postfix --", "let zzI = 1; zzI-- / 2; // CL"), ("x! / y! on one line", "const zzN = zza! / zzb!; // CL"),
+                ("control: division after a call", "const zzC = f(1) / 3; // CL"), ("control: division after a parenthesis", "const zzP = (1 + 2) / 3; // CL"),
+                ("regex after if (...)", "if (zzc) /\"/.test(zzs); // CL"), ("regex after while (...)", "while (zzc) /\"/.test(zzs); // CL"),
+                ("regex after for (...)", "for (;;) /\"/.test(zzs); // CL"), ("regex after a comment", "const zzR = /* c */ /\"/; // CL")]:
+    ins("R16-2 ts " + nm, TS, "\n" + src.replace("CL", CL2) + "\n", CL2)
+must_entries("R16-2 LEX ts x! division then comment", "x.ts", "const r = x! / 2; // a b c\n", ["a b c"])
+must_entries("R16-2 LEX ts x++ division then comment", "x.ts", "let r = 1; r++ / 2; // a b c\n", ["a b c"])
+must_entries("R16-2 LEX ts x-- division then comment", "x.ts", "let r = 1; r-- / 2; // a b c\n", ["a b c"])
+must_entries("R16-2 LEX ts x!/y! division", "x.ts", "const r = x! / y!; // a b c\n", ["a b c"])
+must_entries("R16-2 LEX ts regex after if paren", "x.ts", "if (c) /\"/.test(s); // a b c\n", ["REGEX /\"/", "a b c"])
+must_entries("R16-2 LEX ts regex after prefix !", "x.ts", "const r = !/x/.test(s); // a b c\n", ["REGEX /x/", "a b c"])
+must_entries("R16-2 LEX ts regex after prefix ++ operand", "x.ts", "let r = ++n / 2; // a b c\n", ["a b c"])
+must_entries("R16-2 LEX ts division after ) of a call", "x.ts", "const r = f(a) / 2; // a b c\n", ["a b c"])
+must_entries("R16-2 LEX ts regex after return", "x.ts", "function f() { return /\"/.test(s); } // a b c\n", ["REGEX /\"/", "a b c"])
+# #5: the heading of the allow-list section and every sub-heading in it are prose of the section
+must_fail("R16-5 sub-heading in the allow-list section hides a claim", run(tmp_edit=spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n\n#### Notes\n" + CL2 + "\n\n### Conflict with Toly's AMM", 1))), "not registered")
+must_fail("R16-5 a sub-heading is itself registered", run(tmp_edit=spec_edit(lambda s: s.replace("\n\n### Conflict with Toly's AMM", "\n\n#### The relay pays at least Core\n\n### Conflict with Toly's AMM", 1))), "The relay pays at least Core")
+must_fail("R16-5 the section heading edited", run(tmp_edit=spec_edit(lambda s: s.replace("### Funding-claim allow-list (PROC-040 v2,", "### Funding-claim allow-list: the relay never leaves funding unpaid (PROC-040 v2,", 1))), "not registered")
+# #6: the lock keys include the position order of a file: two registered lines swapped fail
+def swap_lines(src, rx, gap=30):
+    sl = src.split("\n"); cand = [i for i, l in enumerate(sl) if re.fullmatch(rx, l.strip())]
+    i = cand[0]; j = next(k for k in cand if k >= i + gap and sl[k].strip() != sl[i].strip())
+    sl[i], sl[j] = sl[j], sl[i]; return "\n".join(sl)
+SW_TS = swap_lines(orig[TS], r"/\*\* [^*]+ \*/")
+must_fail("R16-6 two TS docstrings swapped", run(texts={TS: SW_TS}), "order of the prose lines")
+SW_FR = swap_lines(orig[FR], r"/-- [^\n]+ -/", 200)
+must_fail("R16-6 two Lean docstrings swapped", run(texts={FR: SW_FR}), "order of the prose lines")
+SW_LN = swap_lines(orig[SIM], r"-- [^\n]+", 50)
+must_fail("R16-6 two Lean line comments swapped", run(texts={SIM: SW_LN}), "order of the prose lines")
+must_fail("R16-6 a lock row moved", run(lock=[r for r in LOCKROWS[1:] if r[0] == FR][:1] + LOCKROWS[:1] + [r for r in LOCKROWS if r not in LOCKROWS[:1] + [r for r in LOCKROWS[1:] if r[0] == FR][:1]]), "order of the prose lines")
+must_pass("R16-6 control: the unchanged files in lock order", run())
+# #7: FC rows
+HEAD3 = "theorem zzCapPos (oldP : Nat) (Hv : Valid oldP) (h : oldP < 5) : oldP ≤ 5 := by\n  sorry\n"
+HEAD4 = "theorem zzCapInst (p : Nat) [Fact (0 < p)] (h : p < 5) : p ≤ 5 := by\n  sorry\n"
+def add_thm(code, row):
+    def e(t):
+        pf = os.path.join(t, FR); s0 = open(pf, encoding="utf-8").read()
+        open(pf, "w", encoding="utf-8").write(s0 + "\ndef Valid (x : Nat) : Prop := True\n" + code)
+        add_row(row)(t)
+    return e
+NOID = "no §Theorems id, stated by its own Lean signature"
+must_fail("R16-7 capitalised Prop binder (Hv : Valid oldP) not quoted", run(tmp_edit=add_thm(HEAD3, "| FC-4 | `zzCapPos`: if `oldP < 5`, then `oldP ≤ 5`. | thm:zzCapPos | `(h : oldP < 5)`; " + NOID + " | `oldP ≤ 5` |")), "every hypothesis of zzCapPos")
+must_fail("R16-7 instance binder [Fact (0 < p)] not quoted", run(tmp_edit=add_thm(HEAD4, "| FC-4 | `zzCapInst`: if `p < 5`, then `p ≤ 5`. | thm:zzCapInst | `(h : p < 5)`; " + NOID + " | `p ≤ 5` |")), "every hypothesis of zzCapInst")
+ok7 = run(tmp_edit=add_thm(HEAD3 + HEAD4, "| FC-4 | `zzCapPos`: if `Valid oldP` and `oldP < 5`, then `oldP ≤ 5`. | thm:zzCapPos | `(Hv : Valid oldP)`; `(h : oldP < 5)`; " + NOID + " | `oldP ≤ 5` |"))
+must_pass("R16-7 control: the full template for a capitalised Prop binder has no FC-4 row error", [e for e in ok7 if e.startswith("FC-4:") and "not used" not in e])
+ok7b = run(tmp_edit=add_thm(HEAD4, "| FC-4 | `zzCapInst`: if `[Fact (0 < p)]` and `p < 5`, then `p ≤ 5`. | thm:zzCapInst | `[Fact (0 < p)]`; `(h : p < 5)`; " + NOID + " | `p ≤ 5` |"))
+must_pass("R16-7 control: the full template for an instance binder has no FC-4 row error", [e for e in ok7b if e.startswith("FC-4:") and "not used" not in e])
+SIMX = "; rows ok {"
+must_fail("R16-7 FC-3 Lean string with extra claim text", run(texts={SIM: orig[SIM].replace(SIMX, "; the relay never underpays holders" + SIMX, 1)},
+          lock=[(f, c, (t.replace(SIMX, "; the relay never underpays holders" + SIMX) if c == "FC-3" and f == SIM else t)) for f, c, t in LOCKROWS]), "beyond the row id")
+must_fail("R16-7 free prose in the premises cell of a theorem row", run(tmp_edit=spec_edit(lambda s: s.replace("`(h : dt * (oldP * mf) < FUND_DEN_NAT)`;", "`(h : dt * (oldP * mf) < FUND_DEN_NAT)`; Core-inherent (no relay choice);", 1))), "prose outside")
+must_fail("R16-7 free prose in the premises cell of a row", run(tmp_edit=spec_edit(lambda s: s.replace("(G8X, sim)\" only |", "(G8X, sim)\" only; Core alone pays 0 on all of them, so this cannot fail there |", 1))), "premises cell of a row")
+must_fail("R16-7 row premises cell names no item of the spec", run(tmp_edit=spec_edit(lambda s: s.replace("the 128 named rows of \"Funding at Core's speed limit (G8X, sim)\" only", "the 128 named rows of \"All markets\" only", 1))), "no bold item label")
+# #8: strip equality (comment-stripped sources == the base pin) is a check of its own
+sc = getattr(chk, "strip_check", None)
+def strip_t(name, fn, want_fail, frag=None):
+    global n
+    if sc is None: n += 1; bad.append(f"{name}: strip_check does not exist"); return
+    (must_fail if want_fail else must_pass)(name, fn(), *([frag] if want_fail else []))
+strip_t("R16-8 strip-check on the tree", lambda: sc(ROOT), False)
+strip_t("R16-8 strip-check: a comment-only change passes", lambda: sc(ROOT, texts={TS: orig[TS] + "\n// a comment\n", FR: orig[FR] + "\n-- a comment\n"}), False)
+strip_t("R16-8 strip-check: a Lean code change", lambda: sc(ROOT, texts={FR: orig[FR].replace("def CARRY_MAX_UNITS : UInt64 := 0x8000000", "def CARRY_MAX_UNITS : UInt64 := 0x8000001", 1)}), True, "code changed")
+strip_t("R16-8 strip-check: a TS code change", lambda: sc(ROOT, texts={TS: orig[TS].replace("MIN_MOVE_BPS = 2n", "MIN_MOVE_BPS = 3n", 1)}), True, "code changed")
+strip_t("R16-8 strip-check: a sim string change", lambda: sc(ROOT, texts={SIM: orig[SIM].replace("G8X SWEEP", "G8X SWEEP2", 1)}), True, "code changed")
+strip_t("R16-8 strip-check: code hidden behind a TS x!/ regex misread", lambda: sc(ROOT, texts={TS: orig[TS] + "\nconst zzH = zzx! / 2; zzEvil(); // c\n"}), True, "code changed")
 
 
 for b in bad: print("TEST FAIL:", b)

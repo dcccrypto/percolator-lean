@@ -32,6 +32,7 @@ jobs:
         run: |
           python3 -I -B ci/check-funding-claims.py
           python3 -I -B ci/check-funding-claims.py counts
+          python3 -I -B ci/check-funding-claims.py strip-check
           python3 -I -B ci/test-funding-claims.py
   pin:
     runs-on: ubuntu-latest

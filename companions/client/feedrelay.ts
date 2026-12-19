@@ -13,7 +13,7 @@ export const RELAY_CFG_SIZE = 352;
 export const RELAY_VERSION = 3;
 /** `InitRelay` (mode 1) refuses a market whose Core `maxMoveBps` is below this (fix round 5; the launcher's `CANON_MIN_MOVE_BPS`). */
 export const MIN_MOVE_BPS = 2n;
-/** Spec default for `minFundDt` (slots between price-unchanged cranks). The accepted range is `minFundDtOk` (Lean `minFundDtOk_eq_launcher`). */
+/** Client default for `minFundDt` (slots between price-unchanged cranks). The accepted range is `minFundDtOk` (Lean `minFundDtOk_eq_launcher`). */
 export const DEFAULT_MIN_FUND_DT = 10n;
 /** Largest `minFundDt` that `minFundDtOk` accepts for this `maxStaleness`. */
 export const maxMinFundDt = (maxStaleness: bigint): bigint => maxStaleness / 2n;

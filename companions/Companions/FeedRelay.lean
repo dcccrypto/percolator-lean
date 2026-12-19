@@ -2729,7 +2729,7 @@ def handleRegisterSource (input : Ptr) : SolanaM Unit := do
   log64 EVT_REGISTER count ftype.toUInt64 0 0
 
 /-- Op 6 (`RetireSource`): the registrar retires root entry `idx` (`rootDupLoop` rejects registering it again).
-    A relay on it refuses at its next Push / Crank (`sourceRetired` 977).
+    A relay on it refuses (`sourceRetired` 977) at its next Push, or Crank on an ACTIVE market.
     Accounts (2): `0. root (W)`, `1. registrar (S)`. Ix data (2 B): `[6, idx:u8]`. -/
 def handleRetireSource (input : Ptr) : SolanaM Unit := do
   let (n, root, ix, progId) ← parseIxOnly input
