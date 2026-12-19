@@ -5,7 +5,8 @@ import Companions.RiskControllerExitV8
 
 `exitCase` and `splitJ` (Companions/RiskController.lean, called verbatim by Trade / Split / Drain) compute, on the U64 caps the
 handlers read (`legCloseCapU64` = `ExitV8.ccap` = `ExitV8.lcc` under the Core invariants, `ExitV8.ccap_eq`), the first step of
-`ExitV8.route`, the route `ExitV8.solo_exit_v8` proves lands. -/
+`ExitV8.route`. `ExitV8.solo_exit_v8` proves only that, under the Core invariants, that route's Core kernel calls take the holder's leg to
+flat; it has no capital hypotheses (settle / fee / IM refusals 107 / 108 and oracle freshness are outside it). -/
 
 namespace ExitV8.Link
 open Companions.RiskController

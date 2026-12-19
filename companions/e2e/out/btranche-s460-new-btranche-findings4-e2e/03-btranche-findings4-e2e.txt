@@ -1,0 +1,36 @@
+btranche FINDINGS-4 e2e (ABI 6): RPC http://127.0.0.1:24630 tranche AXmnqpNqMizmjQUn9cHouR21S94KV3tB1cnPQDPYV42J
+ok   r4-1.strict-init-refused: InitTranche with exitMode 1 (strict): refused 1068 (want 1068: v5 has no strict mode)
+ok   r4-1.exit-with-griefer-leg: dust leg parked (oi 10000/10000, activeLegs 2, gate 0, oracle fresh): every accepted cfg must let alice out. live cfg: request LANDED, complete LANDED, paid 99.999000 vs value 99.999000
+ok   r4-1.cons: sv 0.001000 + jv 39.999000 = 40.000000 vs live NAV 40.000000
+ok   r4-2.free-without-staker: OPEN market (dust leg), no staker (seniorShares 0): the creator takes all of jv 39.999000 after a matured notice (v6): LANDED, paid 39.999000
+ok   r4-2.locked-with-staker: alice deposits 100 (LANDED); OPEN market: JuniorWithdraw 5: refused 1088 (want 1088)
+ok   r4-2.free-after-last-staker: alice leaves with the leg still open (LANDED, paid 99.999000); seniorShares 1000 (dead only): the creator takes jv 30.000000: LANDED
+ok   r4-2.cons: sv 0.001000 + jv 0.000000 = 0.001000 vs live NAV 0.001000
+ok   r4-5.instant-cut-refused: flat market, stakers in: JuniorWithdraw 10 with no notice: refused 1084 (want 1084), took 0.000000
+ok   r4-5.notice-recorded: JuniorNotice 10: LANDED; jPending 10.000000, usable from slot 706 (notice at ~606 + 2*exitDelay 40 + exitWindow 10)
+ok   r4-5.notice-not-matured: JuniorWithdraw 10 before slot 706: refused 1084 (want 1084)
+ok   r4-5.deposit-vs-kept: carol deposits 60 during the notice: kept junior 29.999000 vs 20% of 160.000000: refused 1069 (want 1069; the announced 10 does not count)
+ok   r4-5.min-junior: carol deposits 5 asking minJunior 29.999001: refused 1085 (want 1085); asking 29.999000: LANDED
+ok   r4-5.staker-out-before-cut: alice requested at the notice (LANDED), completed LANDED at slot 648 <= notice usable slot 706
+ok   r4-5.amount-above-notice: matured notice of 10; JuniorWithdraw 15: refused 1084 (want 1084)
+ok   r4-5.noticed-cut-lands: JuniorWithdraw 10 after the notice: LANDED, paid 10.000000; jPending 0.000000; jv 29.999000 >= 20% of senior 95.000100
+ok   r4-5.cut-keeps-cushion: matured notice 11.998980 (1.0 past the cushion of jv 29.999000 vs senior 95.000100): refused 1069 (want 1069)
+ok   r4-5.cons: sv 95.000100 + jv 29.999000 = 124.999100 vs live NAV 124.999100
+ok   r4-3.client-discloses: trancheDisclosure (client/btranche.ts) prints 8 lines: Creator first-loss junior: 39.999000 (stays after announced releases:  | Your deposit lands only if at least the junior that stays, 39.999000,  | While real stakers are in, the junior is locked on a market with any o | Your exit: request, wait 40 slots, complete within 10 slots. This text | Residual (inherited from Toly's InsuranceModule delayed exits): your s | Direct InsuranceModule depositors on this pool (0 shares, instant exit | No junior release announced. A notice, once posted, can be used only f | If the last staker leaves while gains are landing, the gain above that
+    | Creator first-loss junior: 39.999000 (stays after announced releases: 39.999000); senior (stakers) value 160.000000.
+    | Your deposit lands only if at least the junior that stays, 39.999000, is still there (minJunior). What a junior release can take, and when: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
+    | While real stakers are in, the junior is locked on a market with any open position: ANY single open position (anyone's, any size) plus a fresh oracle keeps it locked, possibly for the market's whole life. It takes every loss first. Other cases: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
+    | Your exit: request, wait 40 slots, complete within 10 slots. This text does not promise that a completion cannot fail; what can make it fail is written in docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
+    | Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed until your exit completes; a charge after that is not yours. A loss LARGER than the whole junior (39.999000) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything. Example: stakers A 50 + B 50, junior 20, loss 60: if A completes before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).
+    | Direct InsuranceModule depositors on this pool (0 shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never part of your protection.
+    | No junior release announced. A notice, once posted, can be used only from 100 slots after the notice (so you can request your exit at any of the 50 slots after it and still have your whole exit window first) and for 50 slots after that; no deposit lands while it is usable.
+    | If the last staker leaves while gains are landing, the gain above that staker's exit cap stays on the 1000 dead shares and goes to the creator once the market is final.
+ok   r4-7.jclaim-ceil: charge 29.000000 left jv 10999725 < jclaim 39999000; flat (ClearDeadLeg LANDED); JuniorWithdraw 3666576: LANDED; jclaim 26665996 (want ceil cut 26665996; the v4 floor cut gives 26665997)
+ok   r4-7.dead-shares-to-junior: alice left (LANDED); StartWindDown LANDED, ResolveMarket LANDED, gate 2; dead shares hold 1000 atoms, jv 39999000; JuniorWithdraw jv + dead: LANDED, paid 40000000; sv after 0
+ok   O13.churn: flat 1; notice LANDED; dust leg -> gate 0: withdraw refused 1088, after the notice matured refused 1088; close -> oi 0/0 raw 0/0 legs 0, gate 1: withdraw LANDED
+ok   O13.reopen-locks: a new dust leg: gate OPEN, withdraw refused 1088 (want 1088)
+ok   O13.cons: sv 160.000000 + jv 34.999000 = 194.999000 vs live NAV 194.999000
+
+families: r4-1: 3/3 green; r4-2: 4/4 green; r4-5: 10/10 green; r4-3: 1/1 green; r4-7: 2/2 green; O13: 3/3 green
+
+BTRANCHE FINDINGS-4 E2E (ABI 6): 23 ok / 0 failed

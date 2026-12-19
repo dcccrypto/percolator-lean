@@ -20,7 +20,8 @@
     so a portfolio that traded only through the RC has record == leg raw exactly (`rec_tracks_leg`) and its closes are
     pure covered exits with no tolerance. Each fill splits (measured pre/post RAW legs) into a covered reduction
     (≤ record), an uncovered reduction (a hand-off of a non-RC position to the LP) and an opening part:
-      * a pure covered reduction is NEVER gated (v2.2 Kani t3: an RC-opened position can always be closed), and a
+      * a pure covered reduction is NEVER gated by the RC's own gates (v2.2 Kani t3; Core can still refuse it, see v4 below, and what
+        a holder can count on is stated only in docs/risk-spec-2.11.md), and a
         reducing order of a covered leg is quoted at exactly mark, so Core's spread-payer IM check (K:1055-1059) never
         runs on it (r3 #3); a reducing order never flips by Core's ADL'd-side netting rounding (qty pre-capped);
       * every other fill must not grow `W = max(s + rcL, rcS − s)` (s = signed LP, rcL/rcS = Σ records per
@@ -28,7 +29,7 @@
         market. W is the LP's worst |exposure| after any set of covered exits; covered exits never grow W
         (`covered_long_close_W_noninc`), `|LP| ≤ W` (`w_ge_abs`), and with no hand-offs `W = max(rcL, rcS)` =
         v2.2's `max(uL, uS)` (`w_no_handoff`). So the LP grows only through RC opens (v2.2 exclusivity for LP
-        growth), and exits are never refused.
+        growth), and the RC's own gates do not refuse a covered exit.
   - v4 (council lean-risk-r4): Core itself refuses some single mode-4 exits (103 when a mode-1/2/3 step would leave the
     taker's or the LP's remaining leg with floor close cap 0, K:921-926 / K:1092; 121 when the hand-off must enter an LP
     holding a close-cap-0 dust leg on the other side, K:1082). A reducing order is therefore planned by an exact
@@ -485,7 +486,7 @@ theorem utilFee_le_max (users n kink maxFee : Nat) : utilFeeN users n kink maxFe
   · exact Nat.zero_le _
   · exact Nat.min_le_right _ _
 
-/-! ### LP-side bound with exits never refused (council lean-risk-r1 #1, lean-risk-r2 #1)
+/-! ### LP-side bound, covered exits not gated (council lean-risk-r1 #1, lean-risk-r2 #1)
   `s` = signed LP position (long > 0), `rcL`/`rcS` = Σ RC coverage records per side.
   `W = max(s + rcL, rcS − s)` is the LP's |exposure| in the worst case where every RC-covered long (or every
   covered short) exits: a covered long close of `x` moves `s → s + x`, `rcL → rcL − x`. -/
@@ -1543,8 +1544,8 @@ def bookOk (imW fee padR c : UInt64) : Bool := satAdd (satAdd imW fee) padR <= c
 
 /-- v8b stress requirement of the LP lock (owner decision PROD-016): with `up = ⌈mark·σ/1e4⌉` and `pS = mark + up`,
     `stressImFee w pS` + `⌈l·up/1e6⌉` on the loss leg `l` (= L*, see `lpCovers`); saturating (a wrapped term can only refuse a
-    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is `CapitalV8.window_path` under ALL its
-    hypotheses; docs/risk-spec-2.11.md ("The risk window") is the only statement of it, and nothing here restates it. -/
+    gated action). Nat model: `CapitalV8.stressReqN`. What a lock that holds buys is stated only in
+    docs/risk-spec-2.11.md ("The risk window"); `CapitalV8.window_path` is the theorem. Nothing here restates it. -/
 @[noinline] def stressReq (mData : Ptr) (w l sigma : UInt64) : SolanaM UInt64 := do
   let mark ← Market.get_markPrice mData
   let up ← mulDiv64Ceil mark sigma BPS_DEN
@@ -1788,8 +1789,8 @@ def gated (opening unc : UInt64) : Bool := opening != 0 || unc != 0
 
 /-- Post-fill gate + record update (council lean-risk-r2 #1, r3 #1/#4; v8 one LP + receivers). The fill is split from the measured
     taker RAW legs (model `redN` / `openN` / `covN`, raw-basis units): covered reduction (≤ record), uncovered reduction (hand-off
-    of a non-RC position to the LP), opening. A PURE COVERED EXIT (no opening, no uncovered part) is never gated (an RC-opened
-    position can always be closed; v2.2 Kani t3). Every other fill: on an opening part the LevGuard age gate and the v2.2 taker
+    of a non-RC position to the LP), opening. A PURE COVERED EXIT (no opening, no uncovered part) is never gated by the RC (v2.2 Kani t3;
+    Core's own refusals and the risk window are in docs/risk-spec-2.11.md). Every other fill: on an opening part the LevGuard age gate and the v2.2 taker
     gate (G:455-491, G:361); then the LP side `wGateOk` over the LP leg `s` and `N = λ·C/P`; then the LP lock `lpCovers` (1035)
     and both receivers' gate `rxCovers` (1037).
     Reads the pre-fill state from `sim` (`pre` @80: `[tbL u8 @0, tbR @8 (raw), tbM @16 (eff), lbL u8 @24, lbM @32 (eff), wb @40,

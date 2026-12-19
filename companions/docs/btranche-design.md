@@ -338,6 +338,11 @@ keeps only the cushion check. JuniorNotice: `jUnlock = now + 2*exitDelay + 2*exi
   X1-X4 and is not a tested row (no row covers 1077 or a frozen account; ATK8 covers the identity side of X3).
   Where this is pointed to from: BufferTranche.lean header and the CompleteExit docstring, client/btranche.ts (`completeExit` docstring and
   the staker text in `trancheDisclosure`), the requirement R4 in section 3, e2e/out/btranche-fix10-CLAIMS.tsv.
+  Not a refusal case any more: a closed market, not re-created (SIMD-0460 fix, lane int-simd460): Core CloseAccount deletes the market account (data_len 0).
+  `liveNav` and `marketGate` test owner and size first and read the market only when it is full size, so a deleted market reads
+  NAV 0 / FINAL: Sync, CompleteExit (payout 0, no CPI), CloseReceipt and JuniorWithdraw (clean 1076 with nothing left) run. Before
+  the fix the magic and marketId loads ran first (Lean hoists every `(← …)` of a condition) and faulted on mainnet and devnet
+  (AccountDataTooSmall), so receipts on a closed market could not be emptied or closed. Rows: tools/live-svm/tests/btranche_reaped.rs.
 - Cost: a market launched with a non-canonical buffer bump can never get a tranche (our SDK always derives the canonical bump).
 
 ### 8.2 Other r6 findings

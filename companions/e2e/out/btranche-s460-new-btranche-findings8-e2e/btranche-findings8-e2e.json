@@ -1,0 +1,118 @@
+{
+ "abi": 6,
+ "tranche": "5DSKagiPbzYugSQvwAe9ppo7P26t2AyU9XZYAsYf3S7T",
+ "rows": [
+  {
+   "id": "BT7.ratio-market-19-accounts-init-lands",
+   "ok": true,
+   "detail": "verified ratio market (legs 2: base, quote): InitTranche with 19 accounts LANDED (want LANDED)"
+  },
+  {
+   "id": "BT8.ratio-market-18-accounts-not-enough-keys",
+   "ok": true,
+   "detail": "the same market, quote leg omitted (18 accounts): InitTranche refused insufficient account keys (want NotEnoughAccountKeys)"
+  },
+  {
+   "id": "BT10.duplicated-verify-account-aliased",
+   "ok": true,
+   "detail": "leg 1 = leg 0: InitTranche refused 109; oracle cfg = launcher cfg: refused 109 (want 109 aliasedAccounts both, as Launcher Op 9)"
+  },
+  {
+   "id": "BT10a.lcfg-aliased-record",
+   "ok": true,
+   "detail": "account 15 (launcher cfg) = the record account: InitTranche refused 109 (want 109: requireNonDup lcfg)"
+  },
+  {
+   "id": "BT10b.oc-aliased-lcfg",
+   "ok": true,
+   "detail": "account 16 (oracle cfg) = account 15 (launcher cfg): InitTranche refused 109 (want 109: requireNonDup oc)"
+  },
+  {
+   "id": "BT10c.f0-aliased-oc",
+   "ok": true,
+   "detail": "account 17 (leg 0) = account 16 (oracle cfg): InitTranche refused 109 (want 109: requireNonDup f0)"
+  },
+  {
+   "id": "BT10d.f1-aliased-f0",
+   "ok": true,
+   "detail": "account 18 (leg 1) = account 17 (leg 0): InitTranche refused 109 (want 109: requireNonDup f1, n >= 19)"
+  },
+  {
+   "id": "BT16.unscalable-leg-init-refused-bad-record",
+   "ok": true,
+   "detail": "verified market, the leg's fresh print has raw price 0: InitTranche refused 1066 (want refused 1066: verifiedNow false, not a revert)"
+  },
+  {
+   "id": "BT15.verified-now-band-exact-edges",
+   "ok": true,
+   "detail": "verified market, mark 100000000 held: feed 102040816: LANDED; feed 98039216: LANDED; feed 102040817: refused 1066; feed 98039215: refused 1066 (want LANDED, LANDED, refused, refused)"
+  },
+  {
+   "id": "BT9.17-accounts-invalid-instruction-data",
+   "ok": true,
+   "detail": "verified market, InitTranche with 17 accounts (no leg): refused invalid instruction data (want InvalidInstructionData)"
+  },
+  {
+   "id": "BT11.gap-66s-leg-init-refused",
+   "ok": true,
+   "detail": "verified market (mark age 3), the leg's publishTime 66 s old (Op 9 keeps the label; verifiedNow needs maxFeedAge 60 s): InitTranche refused 1066 (want refused)"
+  },
+  {
+   "id": "BT12.stale-mark-fresh-feed-in-band-refused",
+   "ok": true,
+   "detail": "verified market, nobody cranks: mark 100000000 (== the feed, in band) age 159 (limit 150n in this row), feed fresh: InitTranche refused 1066 (want 1066: not live)"
+  },
+  {
+   "id": "BT17.verified-now-identity-oracleauth-refused",
+   "ok": true,
+   "detail": "verified market (record.verified 1); market oracleAuth E5sbjqGj… -> the creator's wallet (surfnet_setAccount ok), mark in band: InitTranche refused 1066 (want refused 1066)"
+  },
+  {
+   "id": "BT19.noncanonical-buffer-pool-refused",
+   "ok": true,
+   "detail": "honest launch with bufferAuth = buf_pool at bump 254 (canonical 255): LaunchMarket + IM InitPool + Activate landed (record.verified 1); InitTranche refused 1065 (want refused 1065: requireCanonicalBufPool)"
+  },
+  {
+   "id": "BT18.recreated-wallet-oracle-market-refused",
+   "ok": true,
+   "detail": "verified ms-316 market (marketId 11) wound down + closed in one tx (ok, deleted true); re-created at the same address (ok): marketId 16, oracleAuth = creator wallet true, IM pool at bump 253 (ok), wallet UpdateOracle ok; record.verified 1; InitTranche with the old record refused 1066 (want refused 1066: verifiedNow identity)"
+  },
+  {
+   "id": "BT18b.recreated-canonical-pool-own-oracle-refused",
+   "ok": true,
+   "detail": "M1 (marketId 12, non-canonical pool bump 253, canonical 254) closed (ok); M2 at the same address on the same dex (ok): marketId 17, oracleAuth = the record's PDA true, bufferAuth = the canonical pool (init ok, pool.marketId 17); InitTranche with M1's record refused 1066 (want refused 1066: only verifiedNow's marketId conjunct differs)"
+  },
+  {
+   "id": "BT18c.recreated-fresh-dex-same-id-refused",
+   "ok": true,
+   "detail": "M1 (marketId 13, non-canonical pool bump 253) closed (ok); fresh dex ok + 12 filler markets ; M2 at the same address on the fresh dex (ok): marketId 13 (want 13), oracleAuth = the record's PDA true, canonical pool on that dex (init ok, pool.marketId 13); InitTranche with M1's record and the fresh dex refused 1066 (want refused 1066: only verifiedNow's dex conjunct differs)"
+  },
+  {
+   "id": "ATK8.fresh-dex-recreate-after-init-deposits-refused",
+   "ok": true,
+   "detail": "M2 reads live to the tranche (gate 1); deposits refused (code 127 / code 1061); creator tokens intact 100000000; client flags dex: true"
+  },
+  {
+   "id": "BT20.client-verify-flags-recreated-market",
+   "ok": true,
+   "detail": "tranche on the genuine market (InitTranche ok): verifyTranche [] (want []); market closed (ok) and re-created with the creator's wallet as oracle (ok): verifyTranche [\"market identity: identity mismatch: the market marketId 18 differs from the recorded 14\",\"pool marketId 14 != market 18\"] (want an identity problem)"
+  },
+  {
+   "id": "BT14.older-version-launcher-cfg-refused",
+   "ok": true,
+   "detail": "verified market; its launcher cfg's version byte 10 -> 9 (as an older cfg after an upgrade; surfnet_setAccount ok): InitTranche refused 1092 (want refused)"
+  },
+  {
+   "id": "BT13c.relay-market-unhalted-init-lands",
+   "ok": true,
+   "detail": "verified relay market (byte 2), source fresh and in band, relay not halted: InitTranche LANDED (want LANDED)"
+  },
+  {
+   "id": "BT13.halted-relay-init-refused",
+   "ok": true,
+   "detail": "verified relay market (byte 2, mark age 5), source fresh and in band, relay HALTED by the guardian: InitTranche refused 1066 (want refused: a halted relay is unreadable)"
+  }
+ ],
+ "passed": 22,
+ "failed": 0
+}
