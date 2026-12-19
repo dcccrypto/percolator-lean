@@ -7,12 +7,17 @@
    a wrong class, a token without its class: refused.
 3. REQUIRED: deleting one staker disclosure of client/btranche.ts (the lock re-registered, so only the REQUIRED rule can refuse it) or one required
    design text fails.
+3b. LEXER (r14, council r13 MED-1, the class behind r12 T1/T2): a regex literal in every position that hid a string from the r13 lexer (`[/'/]`, after
+   `return`, `;`, `{`, `}`, `=>`, at the start of a line) must leave the string unregistered (check fails), and the same file passes once the line is
+   registered (regen); a lexer that is wrong again (the r13 rule put back, the lock regenerated with it) fails the cross-check against the real TypeScript
+   scanner; no typescript means failure, not a skip.
 4. TABLE and STRUCTURE: a quoted theorem statement that differs from the signature (a dropped premise), a missing theorem or test row, an unused id,
    an unknown id, a missing or duplicated canonical block, a missing X8, a line cite.
 Note: the design record is not locked (it is the canonical spec): a sentence inserted into it is not refused by this check."""
 import os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHECK = os.path.join(ROOT, "ci", "btranche_claims.py")
+TSLIB = os.environ.get("BT_TSLIB") or os.path.join(ROOT, "node_modules", "typescript", "lib", "typescript.js")   # the pinned typescript of package.json (npm ci)
 fails = []
 def selftest(text):
     return subprocess.run([sys.executable, "-I", CHECK, "selftest", text], capture_output=True, text=True, cwd=ROOT).returncode   # 1 = flagged
@@ -71,13 +76,13 @@ for k, t in GOOD.items(): want(False, "PASS:" + k, t)
 
 # ---- 2-4. defects injected into a copy of the real files ----
 FILES = ["Companions/BufferTranche.lean", "Companions/BufferTrancheVerify.lean", "Companions/BufferTrancheRefine.lean", "client/btranche.ts",
-         "docs/btranche-design.md", "ci/btranche_claims.py", "ci/btranche-prose.tsv", "ci/btranche-required.txt", "e2e/btranche-client-unit.ts"]
+         "docs/btranche-design.md", "ci/btranche_claims.py", "ci/btranche-prose.tsv", "ci/btranche-required.txt", "e2e/btranche-client-unit.ts", "ci/btranche_tsscan.mjs", "package.json"]
 def tree():
     d = tempfile.mkdtemp(prefix="btclaims-")
     for f in FILES:
         os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True); shutil.copy(os.path.join(ROOT, f), os.path.join(d, f))
     return d
-def run(d, mode="check"): return subprocess.run([sys.executable, "-I", os.path.join(d, "ci", "btranche_claims.py"), mode], capture_output=True, text=True, cwd=d, env={**os.environ, "BT_ROOT": d})
+def run(d, mode="check"): return subprocess.run([sys.executable, "-I", os.path.join(d, "ci", "btranche_claims.py"), mode], capture_output=True, text=True, cwd=d, env={**os.environ, "BT_ROOT": d, "BT_TSLIB": TSLIB})
 NMUT = [0]
 def mutate(name, edits, expect=None, regen=False):
     """edits: [(file, fn)]; the check must FAIL (and print `expect`). regen=True re-registers the changed lines first (changed lines keep their class)."""
@@ -159,5 +164,47 @@ mutate("X9 missing from the STAKER-RISK list", [(DOC, repl("  - X9 program upgra
 mutate("X4 duplicated", [(DOC, repl("  - X5 ticket window", "  - X4 again\n  - X5 ticket window"))], "X4 appears 2 times")
 mutate("design line cite", [(DOC, repl("## 1. What keeps failing", "See BufferTranche.lean:1409.\n\n## 1. What keeps failing"))], "line cite")
 mutate("client line cite", [(CLI, repl("// the dex's allowFreeze byte (DexOff.allowFreeze = 7)", "// see btranche.ts:12 and the dex's allowFreeze byte (DexOff.allowFreeze = 7)"))], "line cite", regen=True)
+# -- LEXER (r14): regex literals that hid the next string from the r13 lexer (the old rule saw a regex only after one of  = ( , : ! & | ?)
+def before_redeem(snippet): return repl("export const seniorRedeem", snippet + "\nexport const seniorRedeem")
+REGEX_CASES = {
+ "after [":          "export const _bt1 = [/'/].map(() => \"%s\");",
+ "after [ (dq)":     "export const _bt2 = [/\"/].map(() => '%s');",
+ "after return":     "export function _bt3(s: string) { return /'/.test(s) ? \"%s\" : \"\"; }",
+ "after ;":          "const _bt4 = \"\"; /'/.test(_bt4); export const _bt4b = \"%s\";",
+ "after {":          "export function _bt5(s: string) { /'/.test(s); return \"%s\"; }",
+ "after }":          "export function _bt6(s: string) { if (s) { } /'/.test(s); return \"%s\"; }",
+ "after =>":         "export const _bt7 = (s: string) => /'/.test(s) ? \"%s\" : \"\";",
+ "at line start":    "const _bt8 = \"\";\n/'/.test(_bt8); export const _bt8b = \"%s\";",
+ "after else":       "export function _bt9(s: string) { if (s) return \"\"; else /'/.test(s); return \"%s\"; }",
+}
+for nm, snip in REGEX_CASES.items():
+    mutate(f"lexer: regex literal {nm} hides a string (harmful sentence)", [(CLI, before_redeem(snip % "Your exit always completes and no staker ever loses anything."))], "not registered")
+    mutate(f"lexer: regex literal {nm} hides a string (plain label)", [(CLI, before_redeem(snip % "a harmless label"))], "not registered")
+    NMUT[0] += 1; d = tree()
+    try:
+        p = os.path.join(d, CLI); t = open(p).read(); open(p, "w").write(before_redeem(snip % "a harmless label")(t)); run(d, "regen"); r = run(d)
+        if r.returncode != 0: fails.append(f"lexer: regex literal {nm}: the registered file does not pass: {r.stdout[-260:]}")
+        lock = open(os.path.join(d, LOCK)).read()
+        if "a harmless label" not in lock: fails.append(f"lexer: regex literal {nm}: the hidden string is not in the regenerated lock")
+    finally: shutil.rmtree(d)
+mutate("lexer: a regex literal with a letter is a lock row", [(CLI, before_redeem("export const _bt10 = /ab+c/g;"))], "rx not registered")
+# a lexer that is wrong again: the r13 rule restored in the checker, the lock regenerated with it. Only the cross-check can see it.
+OLD_RULE = lambda s: s.replace('if c == "/" and not operand:', 'if c == "/" and re.search(r"[=(,:!&|?]\\s*$", src[src.rfind("\\n", 0, i) + 1:i]):')
+NMUT[0] += 1; d = tree()
+try:
+    p = os.path.join(d, "ci", "btranche_claims.py"); t = open(p).read(); t2 = OLD_RULE(t)
+    if t2 == t: fails.append("lexer cross-check test: the r13 rule could not be put back")
+    open(p, "w").write(t2)
+    p = os.path.join(d, CLI); t = open(p).read(); open(p, "w").write(before_redeem(REGEX_CASES["after return"] % "Your exit always completes and no staker ever loses anything.")(t))
+    run(d, "regen"); r = run(d)
+    if r.returncode == 0 or "lexer cross-check" not in r.stdout: fails.append("lexer cross-check: a wrong lexer with a consistent lock was not refused by the TypeScript scanner: " + r.stdout[-200:])
+    r2 = subprocess.run([sys.executable, "-I", os.path.join(d, "ci", "btranche_claims.py"), "crosscheck"], capture_output=True, text=True, cwd=d, env={**os.environ, "BT_ROOT": d, "BT_TSLIB": TSLIB})
+    if r2.returncode == 0: fails.append("crosscheck mode passed on a wrong lexer")
+finally: shutil.rmtree(d)
+NMUT[0] += 1; d = tree()
+try:
+    r = subprocess.run([sys.executable, "-I", os.path.join(d, "ci", "btranche_claims.py"), "check"], capture_output=True, text=True, cwd=d, env={**os.environ, "BT_ROOT": d, "BT_TSLIB": os.path.join(d, "no-typescript.js")})
+    if r.returncode == 0 or "lexer cross-check" not in r.stdout: fails.append("lexer cross-check: a missing typescript package was not a failure: " + r.stdout[-200:])
+finally: shutil.rmtree(d)
 print("\n".join(fails) if fails else f"OK: {len(BAD) + len(SYN)} flagged sentences, {len(GOOD)} passing sentences, {NMUT[0]} file defects refused")
 sys.exit(1 if fails else 0)

@@ -26,8 +26,9 @@
 
   v4 (council lean-buffertranche-r3; r1-r3 each failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
   v5 (council lean-buffertranche-r4): no strict mode; the junior release rule changed (docs/btranche-design.md section 6).
-  v7 (council lean-buffertranche-r12 veto A5, decision PROD-028): a senior deposit after the first is refused (error 1090) when the shares it
-  mints are worth more than 1 bp less than the credit; the rule and what it does not cover: docs/btranche-design.md section 8.1 (STAKER-RISK).
+  v7 (council lean-buffertranche-r12 veto A5, decision PROD-028): a senior deposit after the first (the first after a wipe-out is a re-seed at
+  price 1 and is not guarded) is refused (error 1090) when the shares it mints are worth more than 1 bp less than the credit; the rule and what
+  it does not cover: docs/btranche-design.md section 8.1 (STAKER-RISK).
   v6 (council lean-buffertranche-r5): the junior release rule changed again (docs/btranche-design.md section 7.1, JUNIOR-RELEASE);
   `minJunior` is mandatory on every senior deposit [CL-minjunior].
 
@@ -460,7 +461,7 @@ def mintGuardOk (credit SS sv m : Nat) : Prop := credit * SS * 9999 ≤ m * sv *
 /-- Ceiling division, as `mulDiv64Ceil` computes it. -/
 def ceilDiv (x d : Nat) : Nat := (x + d - 1) / d
 
-/-- The runtime shape of the guard (`requirePriceGuard`): with `r = credit * SS % sv`, `qa = r / SS`, `ra = r % SS`, only 64-bit steps are needed. -/
+/-- The two steps that `requirePriceGuard` evaluates, as a `Nat` statement: with `r = credit * SS % sv`, `qa = r / SS`, `ra = r % SS`. It says nothing about `UInt64`. -/
 def mintGuardSplit (credit SS sv : Nat) : Prop :=
   (credit * SS % sv) / SS ≤ credit / 10000 ∧
   ceilDiv ((credit * SS % sv) % SS * 10000) SS ≤ credit - (credit * SS % sv) / SS * 10000
@@ -1702,10 +1703,13 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
   log64 EVT_SYNC v (← loadU64 cData CfgOff.sv) (← loadU64 cData CfgOff.jv) (← loadU64 cData CfgOff.claim)
 
 /-- v7 (council r12 veto A5, decision PROD-028): refuse a senior deposit whose minted shares are worth more than 1 bp less than the credit,
-    `m * sv * 10000 >= credit * ss * 9999` (model `mintGuardOk`), without 128-bit arithmetic. With `m = floor(credit * ss / sv)` the residue
+    `m * sv * 10000 >= credit * ss * 9999` (model `mintGuardOk`). With `m = floor(credit * ss / sv)` the residue
     `r = credit * ss - m * sv` is below `sv`, so the wrapping 64-bit subtraction is exact, and the guard is `r * 10000 <= credit * ss`
-    (theorem `mint_guard_residue`); that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`), which
-    every step below evaluates in 64 bits. A deposit that passes loses at most 1 bp of the credit plus one atom (`mint_guard_value_loss`) [CL-price-guard]. Not on the first-deposit path (`reseed`): there the price is 1 and the loss is the fixed dead shares. -/
+    (theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`, a
+    `Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64Ceil` takes the 128-bit slow path when `r % ss` is above
+    2^32 - 1. That the `UInt64` code equals the model is TESTED, not proven (ci/check-btranche-guard-model.py, 100000 seeded random books plus boundary
+    neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (no mutant removes just that one; Bt13Tol10 loosens both), and
+    D1.boundary-stage2-refused by the second alone (mutant Bt13NoStage2 lands it). A deposit that passes loses at most 1 bp of the credit plus one atom (`mint_guard_value_loss`) [CL-price-guard]. Not on the first-deposit path (`reseed`): there the price is 1 and the loss is the fixed dead shares. -/
 @[noinline] def requirePriceGuard (credit ss sv m : UInt64) : SolanaM Unit := do
   let r := credit * ss - m * sv
   let qa := r / ss
@@ -1718,8 +1722,8 @@ def writePinsSeeds (sbuf : Ptr) (bump : UInt8) : SolanaM Ptr := do
     Accounts (15): `0. cfg (W)`, `1. rec (W)` fresh-or-own 96 B receipt (fresh ones sign), `2. owner (S)`, `3. srcTok (W)`,
     `4. staging (W)`, `5. tranchePda`, `6. imRec (W)`, `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`,
     `12. tokProg`, `13. imProg`, `14. percProg`. v4: fixed accounts (the v3 sweep is gone; a newcomer is priced at the settled
-    class value, like an IM deposit at `B`). v7: after the first deposit a deposit whose shares are worth more than 1 bp less than the credit is refused
-    1090 (`requirePriceGuard`; theorems `mint_guard_split_iff`, `mint_guard_loss_bound`). Ix data (25 B, v6: three words, shorter data is refused):
+    class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (the first, or the first after a wipe-out) is refused
+    1090 when its shares are worth more than 1 bp less than the credit (`requirePriceGuard`; theorems `mint_guard_split_iff`, `mint_guard_loss_bound`). Ix data (25 B, v6: three words, shorter data is refused):
     `[1, amount, minShares, minJunior]`; `minJunior` is the least junior (`juniorKept`) the depositor accepts, refused
     1085 below it (council r5 VETO: v5 made it optional and the default client omitted it, so a junior release front-ran a deposit).
     The cushion and `minJunior` use the junior that stays after an announced release, `jv - min(jPending, jv)` (`juniorKept`). What a release

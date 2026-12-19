@@ -29,7 +29,7 @@ Rules on top of the lock:
   6. The design doc is the canonical spec and is NOT locked; the check requires the claims table, the three canonical blocks and each of
      X1-X11 and D1 in the EXIT-LIVENESS block to exist exactly once. Line cites into BufferTranche*.lean / client/btranche.ts are refused.
 LIMIT: the lock proves that text did not change unseen, not that it is true. Whether a registered line is true is review's job.
-Modes: check (default) | draft (print rows for lines not in the lock) | regen (rewrite the lock keeping classes of unchanged lines; new and changed lines
+Modes: check (default; includes `crosscheck`) | crosscheck (the lexer against the real TypeScript scanner, below) | draft (print rows for lines not in the lock) | regen (rewrite the lock keeping classes of unchanged lines; new and changed lines
 come out as PLAIN, then flagged lines still fail until classified by hand) | list (flagged sentences) | selftest <text> (exit 1 when flagged).
 """
 import re, os, sys, collections
@@ -108,11 +108,16 @@ def lean_prose(lines):
         out.append("".join(prose) if (prose or was) else None)
     return out
 
-def ts_items(lines):
-    """[(line no, kind, text)]: comment text per line (kind cmt) and every string literal with a letter (kind str).
+def ts_scan(lines):
+    """[(line no, kind, text)]: comment text per line (kind cmt), every string / template literal (kind str) and every regex literal (kind rx), WITHOUT the
+    letter filter (ts_items applies it; the cross-check against the TypeScript scanner compares the unfiltered lists).
     A char-level lexer over the whole file (r13, council r12 #2): template literals span lines and nest (`${ ... `inner` ... }`; the item is the outer
     literal's raw text, inner literals included), and a backslash at the end of a line continues a '...' or "..." literal onto the next line (the
-    continued literal is one item, without the line break)."""
+    continued literal is one item, without the line break).
+    r14 (council r13 MED-1, third lexer bypass): a `/` starts a regex literal unless the previous token ends an operand (identifier, number, string,
+    template, regex, `)` that does not close if/while/for/with, `]`, postfix `x!` / `x++` / `x--`); so `[/'/]`, and a regex after `return`, `;`, `{`, `}`, `=>`
+    or at the start of a line, are read as regexes, and a regex literal is an item (kind rx). That is a heuristic: `ci/btranche_tsscan.mjs` +
+    `crosscheck` compare the result with the real TypeScript scanner on every run, so a case the heuristic gets wrong fails there."""
     src = "\n".join(lines); n = len(src)
     items = []; cm = []; st = {"line": 1, "blk": False}
     def flush():   # end of a source line: its comment text becomes an item (as the per-line lexer did)
@@ -159,35 +164,97 @@ def ts_items(lines):
                 continue
             cur.append(c); i += 1
         return i, "".join(cur)
-    i = 0; ls = 0   # ls: start index of the current line (for the regex-literal test)
+    i = 0
+    operand = False; lastword = ""; parens = []   # regex-vs-division state: the previous token ends an operand; the last identifier; `(` stack (True: closes a control paren)
+    KW = {"return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "instanceof", "yield", "await"}
+    CTRL = {"if", "while", "for", "with"}
     while i < n:
         c = src[i]
         if st["blk"]:
             if src.startswith("*/", i): st["blk"] = False; i += 2; continue
-            if c == "\n": flush(); i += 1; ls = i; continue
+            if c == "\n": flush(); i += 1; continue
             cm.append(c); i += 1; continue
-        if c == "\n": flush(); i += 1; ls = i; continue
+        if c == "\n": flush(); i += 1; continue
         if src.startswith("/*", i): st["blk"] = True; i += 2; continue
         if src.startswith("//", i):
             j = src.find("\n", i); j = n if j < 0 else j
             cm.append(src[i + 2:j]); i = j; continue
         if c in "\"'":
             q0 = st["line"]; j, raw = skip_str(i + 1, c)
-            if raw is not None:
-                s_ = norm(raw)
-                if re.search(r"[A-Za-z]", s_): items.append((q0, "str", s_))
-            i = j; continue
+            if raw is not None: items.append((q0, "str", norm(raw)))
+            i = j; operand = True; lastword = ""; continue
         if c == "`":
-            q0 = st["line"]; j, raw = scan_tmpl(i + 1); s_ = norm(raw)
-            if re.search(r"[A-Za-z]", s_): items.append((q0, "str", s_))
-            i = j; continue
-        if c == "/" and re.search(r"[=(,:!&|?]\s*$", src[ls:i]):
-            j = i + 1
-            while j < n and src[j] != "/" and src[j] != "\n": j += 2 if src[j] == "\\" else 1
-            i = j + 1; continue
-        i += 1
+            q0 = st["line"]; j, raw = scan_tmpl(i + 1); items.append((q0, "str", norm(raw)))
+            i = j; operand = True; lastword = ""; continue
+        if c == "/" and not operand:
+            j = i + 1; incls = False
+            while j < n and src[j] != "\n":
+                if src[j] == "\\": j += 2; continue
+                if src[j] == "[": incls = True
+                elif src[j] == "]": incls = False
+                elif src[j] == "/" and not incls: break
+                j += 1
+            if j < n and src[j] == "/":
+                j += 1
+                while j < n and (src[j].isalnum() or src[j] in "_$"): j += 1
+                items.append((st["line"], "rx", norm(src[i:j]))); i = j; operand = True; lastword = ""; continue
+        if c.isspace(): i += 1; continue
+        if c.isalnum() or c in "_$":
+            j = i
+            while j < n and (src[j].isalnum() or src[j] in "_$"): j += 1
+            lastword = src[i:j]; i = j; operand = lastword not in KW; continue
+        if c in "+-" and src.startswith(c * 2, i): i += 2; lastword = ""; continue   # `x++` leaves an operand, `++x` an operator: operand keeps its value
+        if c == "!" and operand and not src.startswith("!=", i): i += 1; lastword = ""; continue   # `x!` (non-null assertion)
+        if c == "(": parens.append(lastword in CTRL); operand = False; lastword = ""; i += 1; continue
+        if c == ")":
+            ctrl = parens.pop() if parens else False
+            operand = not ctrl; lastword = ""; i += 1; continue
+        operand = c == "]"; lastword = ""; i += 1
     flush()
     return items
+
+def ts_items(lines):
+    """the locked items of the client: every comment line, every string / template literal with a letter, every regex literal with a letter."""
+    return [(no, k, t) for no, k, t in ts_scan(lines) if k == "cmt" or re.search(r"[A-Za-z]", t)]
+
+# ---------------------------------------------------------------- ground truth: the real TypeScript scanner
+TSSCAN = "ci/btranche_tsscan.mjs"
+def ts_ground_truth(path):
+    """the unfiltered item list the real TypeScript scanner / parser (the pinned `typescript` npm package) yields for `path`, in the form of ts_scan,
+    or (None, message) when it cannot be obtained (no node, no typescript: that is a failure, never a skip)."""
+    import json, subprocess, shutil
+    lib = os.environ.get("BT_TSLIB") or os.path.join(ROOT, "node_modules", "typescript", "lib", "typescript.js")
+    node = shutil.which("node")
+    if not node: return None, "node is not installed (CI: actions/setup-node)"
+    if not os.path.isfile(lib): return None, f"{lib} missing: run `npm ci --ignore-scripts` in companions (typescript is pinned in package.json)"
+    scan = os.path.join(os.path.dirname(os.path.abspath(__file__)), "btranche_tsscan.mjs")
+    r = subprocess.run([node, scan, lib, path], capture_output=True, text=True)
+    if r.returncode != 0: return None, f"{TSSCAN} failed: {r.stderr[-300:]}"
+    d = json.loads(r.stdout)
+    if d["parseErrors"]: return None, f"typescript reports parse errors in {path}: {d['parseErrors'][:2]}"
+    out = []; cm = collections.OrderedDict()
+    for it in d["items"]:
+        if it["k"] == "str": out.append((it["line"], "str", norm(re.sub(r"\\\n", "", it["text"]))))
+        elif it["k"] == "rx": out.append((it["line"], "rx", norm(it["text"])))
+        else:
+            ent = cm.setdefault(it["line"], ["", False]); ent[0] += it["text"]; ent[1] = ent[1] or bool(it.get("open"))
+    for line, (raw, blk) in cm.items():
+        txt = norm(re.sub(r"^\s*\*+\s?", "", raw) if blk or raw.lstrip().startswith("*") else raw)
+        if txt: out.append((line, "cmt", txt))
+    try: pin = json.load(open(os.path.join(ROOT, "package.json")))["devDependencies"]["typescript"]
+    except Exception as e: return None, f"package.json does not pin typescript in devDependencies ({e})"
+    if d["ts"] != pin: return None, f"typescript {d['ts']} is installed, package.json pins {pin} (npm ci)"
+    return out, d["ts"]
+
+def crosscheck(path):
+    """council r13 MED-1: every string literal, template literal, regex literal and comment line the real TypeScript scanner yields must be exactly the
+    set the Python lexer extracts (line, kind, text); any difference is an error."""
+    truth, ver = ts_ground_truth(path)
+    if truth is None: err(f"lexer cross-check: {ver}"); return 0
+    mine = collections.Counter(ts_scan(open(path, encoding="utf-8").read().split("\n"))); want = collections.Counter(truth)
+    for (no, k, t), c in sorted((want - mine).items()): err(f"lexer cross-check {path}:{no}: TypeScript {ver} sees a {k} that the Python lexer does not extract: {t[:110]}")
+    for (no, k, t), c in sorted((mine - want).items()): err(f"lexer cross-check {path}:{no}: the Python lexer extracts a {k} that TypeScript {ver} does not see: {t[:110]}")
+    return len(truth)
 
 def lean_items(path):
     L = open(path, encoding="utf-8").read().split("\n"); P = lean_prose(L)
@@ -295,7 +362,11 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "check"
     if mode == "selftest":
         t = sys.argv[-1]; sys.exit(1 if is_flagged(t, t) or (PROT.search(t) and not SCOPE.search(t)) else 0)
-    lock = read_lock(); table = load_table(); doc_structure()
+    if mode == "crosscheck":
+        n = crosscheck(CLIENT)
+        if errs: print("\n".join(errs[:60])); print(f"FAIL: lexer cross-check, {len(errs)} difference(s)"); sys.exit(1)
+        print(f"OK: lexer cross-check, {n} string / template / regex / comment items of {CLIENT} equal the TypeScript scanner's"); return
+    lock = read_lock(); table = load_table(); doc_structure(); crosscheck(CLIENT)
     # ---- source items
     src = collections.OrderedDict(); per = {}     # file -> [(line, kind, text)] ; per-line effective text for sentence scans
     for f in LEAN:

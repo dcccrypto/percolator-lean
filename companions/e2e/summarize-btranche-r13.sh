@@ -18,7 +18,7 @@ u=$(mktemp); $TSX btranche-client-unit.ts > "$u" 2>&1 || { cat "$u"; echo "clien
     line=$(grep -aE "E2E[^:]*: [0-9]+ ok / 0 failed" "$R/$PFX-$s.stdout" | tail -1)
     echo "== $lab ($t) | $line | run btranche-$PFX-$s (test $t.ts $(shasum -a 256 $t.ts | cut -c1-16))"
   done
-  echo "# lane beta/bt-text r13 (19 Dec 2026): BufferTranche v7 (deposit price guard 1090, cfg version 7). Every suite ran on surfpool 1.10.0 with the LIVE mainnet feature set (tools/live-svm/features/surfpool-flags.sh mainnet), ABI 7, Core d8dee78 build, runner e2e/run-btranche-r13.sh. f9 = the guard rows: GREEN here, RED on the r12 ELF 220b441f (e2e/out/btranche-r13-f9-red-r12elf.txt)."
+  echo "# lane beta/bt-text r14 (19 Dec 2026, re-run after the r13 pre-review fixes): BufferTranche v7 (deposit price guard 1090, cfg version 7). Every suite ran on surfpool 1.10.0 with the LIVE mainnet feature set (tools/live-svm/features/surfpool-flags.sh mainnet), ABI 7, Core d8dee78 build, runner e2e/run-btranche-r13.sh. f9 = the guard rows: GREEN here; RED on the r12 ELF 220b441f for the r13 f9 file 1a48b865 (e2e/out/btranche-r13-f9-red-r12elf.txt), not re-run on the r14 f9 file."
   echo "client: client/btranche.ts $(shasum -a 256 ../client/btranche.ts | cut -c1-16)"
   echo "ELFs: v7 $(shasum -a 256 "$SO" | cut -c1-16) launcher $(shasum -a 256 $CI/percolator_launcher.so | cut -c1-16) relay $(shasum -a 256 $CI/percolator_feed_relay.so | cut -c1-16)"
 } > "$OUT"

@@ -24,5 +24,5 @@ fi
 out=$(node_modules/.bin/tsx e2e/btranche-client-unit.ts 2>&1) || { echo "$out"; echo "FAIL: btranche client unit test"; exit 1; }
 echo "$out" | tail -4
 echo "$out" | grep -qE "^BTRANCHE CLIENT UNIT: [0-9]+ ok / 0 failed" || { echo "FAIL: no GREEN summary line"; exit 1; }
-for r in u13 u15 u16 u19; do echo "$out" | grep -q "^ok   $r\." || { echo "FAIL: row $r did not run green"; exit 1; }; done
+for r in u13 u15 u16 u19 u21 u22 u23 u24; do echo "$out" | grep -q "^ok   $r\." || { echo "FAIL: row $r did not run green"; exit 1; }; done
 echo "OK: BufferTranche client unit test GREEN (stubbed percolator-cli decoders: $made)"

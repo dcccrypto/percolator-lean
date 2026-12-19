@@ -18,7 +18,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Custody claim lint + negative tests, BufferTranche claims check + negative tests, launcher single-source checks (no Lean build)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install the pinned typescript (package-lock.json) for the BufferTranche lexer cross-check
+        working-directory: companions
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Custody claim lint + negative tests, BufferTranche claims check (includes the lexer cross-check against the real TypeScript scanner) + negative tests, launcher single-source checks (no Lean build)
         working-directory: companions
         run: |
           python3 -I ci/custody_claims.py check
@@ -38,7 +44,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u21 v7 deposit guard and minShares)
+      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u24 v7 deposit guard, minShares and the liveness text)
         working-directory: companions
         run: ./ci/check-btranche-client-unit.sh
   pin:

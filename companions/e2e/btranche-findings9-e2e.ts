@@ -12,6 +12,7 @@
  *  D1.first-deposit    the first deposit (price 1, dead shares 1000) is not guarded and lands.
  *  D1.fair-*           a deposit at a fair price lands (staker path, minShares from the live quote); minShares exact lands, one more is refused 1079.
  *  D1.boundary-*       a price of about 1000 atoms per share: a deposit whose rounding loss is just under 1 bp lands, just over is refused 1090.
+ *  D1.stage2-*         a price of about 1.1 atoms per share: a deposit that only the second `require` of requirePriceGuard refuses (mutant Bt13NoStage2 lands it).
  *  D1.client-*         the staker path quotes the share price and refuses the inflated deposit before sending it.
  * Env: as btranche-findings5-e2e.ts (BT_ABI=7); F9_ONLY (comma list of families: mutant runs).
  */
@@ -291,7 +292,7 @@ async function main() {
       `quote: ${mq.shares} share(s) worth ${U(mq.value)} for 1990 (loss ${U(mq.lossAtoms)}): ${mq.refusal}; stakerDeposit throws: ${thrown}`);
     check("D1.client-shows-price", mintLines(mq, 1_990n * USDC).join(" ").includes("would be refused now (price-guard)") && mq.priceE6 !== null && mq.priceE6 > 1_000_000_000_000_000n,
       `price line: ${mintLines(mq, 1_990n * USDC)[0]}`);
-    check("D1.cfg-version", (await cfgV5(w)).version === 7, `cfg.version ${(await cfgV5(w)).version} (want 7: the version byte a client reads to know the program has the deposit guard)`);
+    check("D1.cfg-version", (await cfgV5(w)).version === 7, `cfg.version ${(await cfgV5(w)).version} (want 7: the byte verifyTranche requires; the program does not read it, so it does not show which program runs)`);
     cons("D1.cons", await w.snap());
   });
 
@@ -338,6 +339,29 @@ async function main() {
     check("D1.boundary-under-lands", bobU.code === null && bobU.shares === (bobU.credit * ss) / sv && bobU.credit >= under - 3n && bobU.credit <= under,
       `deposit ${under} atoms (rounding loss ${bp(under).toFixed(3)} bp < 1 bp): ${show(bobU.code)}; credit ${bobU.credit}, minted ${bobU.shares} (= floor(credit * ss / sv) ${(bobU.credit * ss) / sv})`);
     cons("D1.boundary-cons", await w.snap());
+  });
+
+  // ================= the second `require` of requirePriceGuard (t <= credit - qa * 10000), isolated (r14, pre-review v7 MED-2)
+  // At a price of about 1.1 atoms per share and a credit of a few thousand atoms the residue r = credit * ss - m * sv is below ss, so the first require
+  // (r / ss <= credit / 10000) passes, and the guard is decided by the second one alone: it refuses when r * 10000 > credit * ss. Mutant Bt13NoStage2 lands it.
+  await guard("D1", async () => {
+    const w = await world("d1e", lcfg, { noAlice: true, junior: 5_000n * USDC, minDeposit: 1_000n, mint: { creator: 4_000n * USDC } });
+    const recA = await newProgAcct(BT, REC_SIZE);
+    await send([recA.ix, depositSenior(w.env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: w.alice.publicKey, sourceToken: w.tok.alice, amount: 1_000_000n })], [recA.kp, w.alice]);
+    const s0 = await w.snap(); await donate(w, 100_000n);
+    const s1 = await w.snap(); const gain = s1.cfg.sv - s0.cfg.sv;
+    const need = (s1.cfg.seniorShares * 1_100n) / 1_000n - s1.cfg.sv;
+    if (gain > 0n && need > 0n) await donate(w, (need * 100_000n) / gain + 1n);
+    const s2 = await w.snap(); const ss = s2.cfg.seniorShares, sv = s2.cfg.sv;
+    const only2 = (x: bigint) => { const m = (x * ss) / sv; return m > 0n && (x * ss - m * sv) / ss <= x / 10_000n && !mintGuardOk(x, ss, sv, m); };   // first require passes, guard fails
+    let c2 = 0n;
+    for (let c = 2_000n; c < 9_000n && c2 === 0n; c++) if ([0n, 1n, 2n, 3n, 4n].every((d) => only2(c - d))) c2 = c;
+    const m2 = (c2 * ss) / sv, r2 = c2 * ss - m2 * sv;
+    check("D1.stage2-found", c2 > 0n && sv > ss && sv * 10n < ss * 15n, `price ${(Number(sv) / Number(ss)).toFixed(4)} atoms per share (sv ${sv}, ss ${ss}); amount ${c2}: residue ${r2} < ss, r / ss = ${r2 / ss} <= credit / 10000 = ${c2 / 10_000n} (first require passes), r * 10000 > credit * ss (guard fails): the second require alone refuses (also for amounts down to ${c2 - 4n}, the IM leg rounding)`);
+    const bobS = await victim(w, "bob", c2, 0n);
+    check("D1.boundary-stage2-refused", bobS.code === BERR.priceGuard && bobS.paid === 0n,
+      `deposit ${c2} atoms (loss ${Number(r2) / Number(ss)} atoms > 1 bp of the credit = ${Number(c2) / 10_000} atoms, first require passes): ${show(bobS.code)} (want ${BERR.priceGuard}); paid ${bobS.paid}${bobS.code === null ? `; minted ${bobS.shares} shares (the second require is missing)` : ""}`);
+    cons("D1.stage2-cons", await w.snap());
   });
 
   const failed = rows.filter((x) => !x.ok).length;

@@ -3,5 +3,8 @@
 # No Lean build: it reads Companions/BufferTranche*.lean, client/btranche.ts and docs/btranche-design.md as text.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# r14 (council r13 MED-1): `check` also compares the Python lexer with the real TypeScript scanner (ci/btranche_tsscan.mjs, typescript pinned in package.json); needs node
+[ -f node_modules/typescript/lib/typescript.js ] || npm ci --ignore-scripts --no-audit --no-fund
 python3 -I ci/btranche_claims.py check
 python3 -I ci/test-btranche-claims.py
+python3 -I ci/check-btranche-guard-model.py   # TESTED, not PROVEN: the UInt64 steps of requirePriceGuard against the exact model (r14, pre-review v7 MED-2)

@@ -2,6 +2,11 @@
   "name": "percolator-companions-unit",
   "private": true,
   "description": "Offline TypeScript unit tests of the companion clients (ci/check-btranche-client-unit.sh). No chain, no percolator-cli.",
-  "dependencies": { "@solana/web3.js": "1.98.4" },
-  "devDependencies": { "tsx": "4.21.0" }
+  "dependencies": {
+    "@solana/web3.js": "1.98.4"
+  },
+  "devDependencies": {
+    "tsx": "4.21.0",
+    "typescript": "5.9.3"
+  }
 }

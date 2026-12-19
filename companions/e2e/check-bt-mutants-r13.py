@@ -5,12 +5,14 @@
 #  - be a different ELF from the head,
 #  - fail ALL its named f9 rows as assertions (a "D1.fatal" row alone, or before the named rows, does not count),
 #  - and no other row than the named ones and the cascade (D1.fatal, D1.cons, D1.boundary-cons) may fail.
+# r14 (pre-review v7 MED-2): + Bt13NoStage2 (the second require removed), killed on D1.boundary-stage2-refused; NoGuard and Tol10 land that deposit too.
 # Usage: check-bt-mutants-r13.py <summary>
 import re, sys
 EXP = {
-  'noguard': {'D1.inflation-refused', 'D1.victim-funds-intact', 'D1.boundary-over-refused'},   # the guard removed: the inflated deposit lands
-  'tol10':   {'D1.boundary-over-refused'},                                                       # 10 bp tolerance: a loss of 1.011 bp lands
+  'noguard': {'D1.inflation-refused', 'D1.victim-funds-intact', 'D1.boundary-over-refused', 'D1.boundary-stage2-refused'},   # the guard removed: the inflated deposit lands
+  'tol10':   {'D1.boundary-over-refused', 'D1.boundary-stage2-refused'},                                                       # 10 bp tolerance: a loss of 1.011 bp lands
   'tol0':    {'D1.boundary-under-lands'},                                                        # zero tolerance: a loss of 0.934 bp is refused
+  'nostage2': {'D1.boundary-stage2-refused'},                                                    # the second require removed: a deposit that only it refuses lands (r14)
 }
 runs, head = {}, None
 for l in open(sys.argv[1]):
@@ -28,7 +30,7 @@ for k, want in EXP.items():
     if elf == head: bad.append(f'{k}: the mutant ELF is the head ELF {elf}')
     if rc == 0: bad.append(f'{k}: exit 0 (not killed)')
     if not want <= failed: bad.append(f'{k}: named rows did not all fail: want {sorted(want)}, failed {sorted(failed)}')
-    extra = failed - want - {'D1.fatal', 'D1.cons', 'D1.boundary-cons'}
+    extra = failed - want - {'D1.fatal', 'D1.cons', 'D1.boundary-cons', 'D1.stage2-cons'}
     if extra: bad.append(f'{k}: unexpected failing rows {sorted(extra)}')
 for k in runs:
     if k not in EXP: bad.append(f'{k}: not an expected mutant')
