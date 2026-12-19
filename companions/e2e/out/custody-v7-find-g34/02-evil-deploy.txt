@@ -1,0 +1,16 @@
+===================================================================================
+Recover the intermediate account's ephemeral keypair file with
+`solana-keygen recover` and the following 12-word seed phrase:
+===================================================================================
+royal inspire dragon manual draft dirt release shrug relief outdoor scatter raccoon
+===================================================================================
+To resume a deploy, pass the recovered keypair as the
+[BUFFER_SIGNER] to `solana program deploy` or `solana program write-buffer'.
+Or to recover the account's lamports, use:
+===================================================================================
+solana program close DyUwi96LEPUzzsa2pTzC2GFCYYMbysNqQFDrno7orcqK
+===================================================================================
+Program Id: 8LvPJT8uwvmqvia7Hmt1mW6oSeGqq3kbnuMBkQG4f3L7
+
+Signature: 3A4CZW96vqcz6s4CWHcBYrPpF7SYY9DwJqBqEAhcSMnc6oGgSenz6rkzhjixtBQ3jcYK74S6Kp8NPJYK1UPuGrA4
+

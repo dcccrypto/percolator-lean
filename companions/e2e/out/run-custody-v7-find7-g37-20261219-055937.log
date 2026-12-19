@@ -1,0 +1,27 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[05:59:37 +0s] [0] clean state (/Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/e2e/out/custody-v7-find7-g37, /Users/khubair/leanmig/keys/custody-local-v7-find7-g37)
+[05:59:38 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[05:59:39 +2s]     custody ELF: df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01    56952 B (/Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/build/position_custody.so)
+[05:59:39 +2s]     test file: 33389916425e332550e60702a07ac70384233feb7855b133023735a6b202de49 custody-findings7-e2e.ts; client: f54b6114aeccce4718a9b5c8f0b1d60abe12267a5d1bba7d460de187f86f096c client/custody.ts 
+[05:59:39 +2s]     client used: f54b6114aeccce4718a9b5c8f0b1d60abe12267a5d1bba7d460de187f86f096c client/custody.ts
+[05:59:39 +2s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :19880
+[05:59:40 +3s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[06:00:15 +38s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/e2e/out/custody-v7-find7-g37/manifest.json
+[06:00:15 +38s] [3b] Toly's price driver (_r9-liq9-drive.ts, unmodified): keeps the mock Pyth feeds fresh so the OracleAmm quotes (own R9_SCRATCH, killed by pid only)
+[06:00:22 +45s] [4] deploy OUR PositionCustody companion next to it
+[06:00:24 +47s]     custody program 4LpX6WRqZWCZKiTVRy617V1tae46XeLYWgoZdePT1Ykv: 
+[06:00:24 +47s] [5] custody-findings7-e2e.ts (custody e2e)
+custody findings7 e2e: core FkBDLpRWtnRZDfa6cmJxbCc3buPAhG2kYAiG8K2JGkxg custody 4LpX6WRqZWCZKiTVRy617V1tae46XeLYWgoZdePT1Ykv client ../client/custody.js
+ok   AT1a.close-griefed-by-outsider-1-unit-deposit: outsider deposits 1 unit before each of the holder's [Withdraw(capital seen), Close]: codes [119, 119, 119, 119] (want 119 x4; -1 = landed); record still open true
+ok   AT1b.close-lands-with-exact-capital-holder-gets-all-units: holder re-reads capital 100000004 and retries [Withdraw(100000004), Close]: LANDED; record closed true; holder received 100000004 (own 100000000 + griefer's 4)
+ok   AT1c.core-alone-same-grief-same-code: plain Core portfolio: outsider deposits 1; owner [Withdraw 100 USDC, CloseAccount]: refused 119 (account still open true); exact retry [Withdraw(100000001), CloseAccount]: LANDED; owner received 100000001
+ok   AT1d.withdraw-alone-lands-after-outsider-deposit: outsider deposits 1; holder Withdraw(100 USDC) alone: LANDED; capital left 1; [Withdraw(1), Close]: LANDED; holder received 100000001
+
+CUSTODY FINDINGS7 E2E: 4 ok / 0 failed
+[06:00:30 +53s] CUSTODY E2E (v7-find7-g37): GREEN in 53s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/e2e/out/custody-v7-find7-g37; log /Users/khubair/leanmig/lanes/beta-accept/wt-custody-text/companions/e2e/out/run-custody-v7-find7-g37-20261219-055937.log

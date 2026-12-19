@@ -163,8 +163,9 @@ export function setHalt(rp: PublicKey, a: { cfg: PublicKey; guardian: PublicKey;
 }
 
 /** Op 3 (mode 1, permissionless): price + premium funding CPI into Core UpdateOracle. v2: account 5 is the relay root.
- *  A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold: success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market
- *  status, see `holdNotActive`). A crank the gate refuses is a hold: no Core call, only the EWMA is written (once per slot, `ewmaTag`); `crankCount` and
+ *  A crank on a market that is not ACTIVE (Core Op 14 WINDDOWN, ...) is a hold only after the earlier checks pass: halted 961, mode, market and PDA checks fail
+ *  the crank first (FR:2509-2522), then the status hold (FR:2525): success, no CPI, nothing written (`EVT_HOLD` with target 0 and the market status, see
+ *  `holdNotActive`). So a bundled [crank, close] after halt-then-WINDDOWN fails, and a close alone works. A crank the gate refuses is a hold: no Core call, only the EWMA is written (once per slot, `ewmaTag`); `crankCount` and
  *  Core's `lastOracleSlot` are left as they are (see `crankLanded`). A crank in a slot where Core already took an update (dt = 0) is a hold.
  *  Failures: halted 961, stale source (Toly feedStale 300), wide confidence 965, sourceRetired 977 / sourceDrift 978, and any refusal by Core's UpdateOracle. */
 export function crank(rp: PublicKey, a: { cfg: PublicKey; market: PublicKey; source: PublicKey; relayPda: PublicKey; percolator: PublicKey; root?: PublicKey }) {

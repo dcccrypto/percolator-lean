@@ -1,0 +1,17 @@
+custody findings3 e2e (ABI v5): core 6VKzL8y92W8mXFsomiJMonwdvYYcdxPaJNV9u7C8Qde3 custody HBGvmqo5U7RWLA93FbbTHfvPKC8AywqDAHX6oZxVoEG9
+ok   V0.setup: agreed state: free capital 198000000, totalLockedMm 100000000, book equity 298000000, legs short:20000000
+ok   V1.strip-close-withdraw-refused: client before co-signing: []; seller CLOSE LANDED, withdraw LANDED -> capital 198000000, locked 0, legs 0; protected sale: refused 993; NFT stays with the seller
+ok   V2.strip-partial-reduce-refused: agreed short:20000000 equity 298000000; seller reduce LANDED, withdraw LANDED -> short:10000000 capital 198000000 locked 50000000; protected sale: refused 993
+ok   T1.flip-at-equal-im-refused: agreed short:20000000 (totalIm 200000000); seller flips LANDED -> long:20000000 totalIm 200000000 capital 198000000; protected sale: refused 993
+ok   T2.bare-op7-refused: Op 7 data [7] (no buyer protection at all): refused 987 (want 987)
+ok   W1.client-flags-appended-withdraw: sale tx [payment, Op 7, Withdraw(holder = buyer, dest = seller)]: client -> [expected 1 custody instruction, found 2; custody Transfer is instruction 1 of 3: it must be the last one; instruction 2 is a second custody instruction (op 1)]
+ok   W2.client-flags-nonce-and-extra-buyer-transfer: durable-nonce sale -> [transaction starts with AdvanceNonceAccount (durable nonce): the seller could hold it and land it much later]; an extra buyer-signed transfer -> [instruction 1 (TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment]
+ok   W3.client-accepts-honest-sale: [payment, Op 7]: client -> []
+ok   W4.appended-withdraw-refused-on-chain: co-signed [payment, Op 7, Withdraw(holder = buyer)]: refused 995
+ok   E1.expired-deadline-refused: deadline = snapshot slot - 1: refused 994 (want 994)
+ok   E2.fake-instructions-sysvar-refused: account 10 is not the Instructions sysvar: refused 995 (want 995)
+ok   E3.buyer-receives-the-committed-bytes: committed sale: LANDED; portfolio bytes after == the snapshot except matcherCtx (now 0): true
+ok   E4.refresh-after-snapshot-sale-outcome: a keeper refresh (LANDED) after the snapshot; bytes changed: true; sale: refused 993; asserted: refused 993; sent with preflight, so a refused sale was not submitted (no fee is asserted)
+ok   E5.re-snapshot-lands: re-snapshot and re-sign: LANDED
+
+CUSTODY FINDINGS3 E2E (ABI v5): 14 ok / 0 failed

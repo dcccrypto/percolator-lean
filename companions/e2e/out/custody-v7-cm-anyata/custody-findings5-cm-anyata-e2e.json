@@ -1,11 +1,11 @@
 {
  "abi": 6,
- "custody": "sAFsvpC6MbPNAxQFKpvFfBTW3DKakDkJfJ42AXhYhuY",
+ "custody": "7bvP9VkcUHwvmjXCg15od8zT2yCf1bdaPa2WLUgnhWLb",
  "rows": [
   {
    "id": "F1a.buyer-fee-payer-huge-priority-flagged",
    "ok": true,
-   "detail": "fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU: client -> [the buyer is the fee payer and the fee can reach 100010000 lamports (2 signatures + priority 100000000 = compute unit price 71428571 micro-lamports x 1400000 CU), more than the 10000 accepted], wire bytes -> 1 problem(s)"
+   "detail": "fee payer = buyer, CU price 71428571 micro-lamports x 1.4M CU: client -> [the buyer is the fee payer and the fee can reach 100010000 lamports (2 transaction signatures + 0 precompile signatures + priority 100000000 = compute unit price 71428571 micro-lamports x 1400000 CU), more than the 10000 accepted], wire bytes -> 1 problem(s)"
   },
   {
    "id": "F1b.seller-fee-payer-priority-ok",
@@ -20,7 +20,7 @@
   {
    "id": "F1d.buyer-priority-within-agreed-cap",
    "ok": true,
-   "detail": "buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): default cap -> [the buyer is the fee payer and the fee can reach 12000 lamports (2 signatures + priority 2000 = compute unit price 10000 micro-lamports x 200000 CU), more than the 10000 accepted]; maxFeeLamports 12000 -> []"
+   "detail": "buyer fee payer, 200k CU x 10000 micro-lamports (2000 lamports): default cap -> [the buyer is the fee payer and the fee can reach 12000 lamports (2 transaction signatures + 0 precompile signatures + priority 2000 = compute unit price 10000 micro-lamports x 200000 CU), more than the 10000 accepted]; maxFeeLamports 12000 -> []"
   },
   {
    "id": "F1e.transaction-without-fee-payer-refused",
@@ -35,12 +35,27 @@
   {
    "id": "F1g.price-without-limit-uses-default-limit",
    "ok": true,
-   "detail": "CU price 1e9 micro-lamports and no limit (default 200k CU per instruction): client -> [the buyer is the fee payer and the fee can reach 400010000 lamports (2 signatures + priority 400000000 = compute unit price 1000000000 micro-lamports x 400000 CU), more than the 10000 accepted]"
+   "detail": "CU price 1e9 micro-lamports and no limit (default 200k CU per instruction): client -> [the buyer is the fee payer and the fee can reach 403010000 lamports (2 transaction signatures + 0 precompile signatures + priority 403000000 = compute unit price 1000000000 micro-lamports x 403000 CU), more than the 10000 accepted]"
+  },
+  {
+   "id": "F1h.client-fee-equals-validator-fee-A-price-heap-loaded-pay-op7",
+   "ok": true,
+   "detail": "A [price 1e6, heap, loadedSize, SPL pay, Op 7] (no limit): client says the fee can reach 419000; the validator charged 419000"
+  },
+  {
+   "id": "F1i.client-fee-equals-validator-fee-B-price-7-rounds-up",
+   "ok": true,
+   "detail": "B [price 7, SPL pay, Op 7] (no limit; priority rounds up): client says the fee can reach 10003; the validator charged 10003"
+  },
+  {
+   "id": "F1j.client-fee-equals-validator-fee-C-limit-300000",
+   "ok": true,
+   "detail": "C [limit 300000, price 1e6, heap, SPL pay, Op 7]: client says the fee can reach 310000; the validator charged 310000"
   },
   {
    "id": "F2a.buyer-funded-seller-atas-flagged",
    "ok": false,
-   "detail": "3 CreateIdempotent ATAs (funder = buyer, wallet = seller-owned keys): client -> []; co-signed and sent: LANDED, buyer SOL -4465320 lamports (buyer is not the fee payer), seller reclaimed 4455320 by closing the ATAs"
+   "detail": "3 CreateIdempotent ATAs (funder = buyer, wallet = seller-owned keys): client -> []; co-signed and sent: LANDED, buyer SOL -2263425 lamports (buyer is not the fee payer), seller reclaimed 2253425 by closing the ATAs"
   },
   {
    "id": "F2b.buyer-own-nft-ata-sale-lands",
@@ -90,7 +105,7 @@
   {
    "id": "B1.insurance-authority-seller-flagged",
    "ok": true,
-   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 3nf4VuLcJ7XyyEux1UUzy85A6rGLXmuUgzdXJtawGfh6's insurance authority (can withdraw the backing of the position's PnL)]"
+   "detail": "market with insuranceAuth = the seller: verifyPosition -> [leg 0: the seller is market 8vHTYiH7Uis9ep4sZP8cfRUrYonhwimUe9DpsSaSzuz9's insurance authority (spec: R-4)]"
   },
   {
    "id": "B2.snapshot-reports-backing",
@@ -98,6 +113,6 @@
    "detail": "legs[0].backing R_m 0 I_m 0 P+ 0 covered true insuranceAuth = seller true; unbackedClaims 0"
   }
  ],
- "passed": 17,
+ "passed": 20,
  "failed": 2
 }

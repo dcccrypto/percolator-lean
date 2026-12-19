@@ -7,6 +7,12 @@ cd "$(dirname "$0")/.."
 # AXIOMS_FILES (optional, space-separated Companions/*.lean paths): check only those files (default: all of Companions/*.lean, as CI does)
 FILES=${AXIOMS_FILES:-Companions/*.lean}
 F=$(mktemp -t axioms.XXXX).lean
+SEL=""; for f in $FILES; do   # AXIOMS_ONLY="A B": a local subset of modules (CI runs all)
+  m=$(basename $f .lean)
+  if [ -n "${AXIOMS_ONLY:-}" ] && [[ " $AXIOMS_ONLY " != *" $m "* ]]; then continue; fi
+  SEL="$SEL $f"
+done
+FILES=$SEL
 for f in $FILES; do
   m=$(basename $f .lean)
   echo "import Companions.$m" >> $F

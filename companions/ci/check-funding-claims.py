@@ -217,7 +217,10 @@ def data_heads(root):
     out = set(DATA_HEADS)
     for f in lean_files(root):
         src = code_of(f, open(f, encoding="utf-8").read())
-        out |= set(re.findall(r"^\s*(?:@\[[^\]]*\]\s*)*(?:private\s+|protected\s+)?(?:structure|inductive|class)\s+([A-Za-z_][\w.']*)", src, re.M))
+        for m in re.finditer(r"^\s*(?:@\[[^\]]*\]\s*)*(?:private\s+|protected\s+)?(?:structure|inductive|class)\s+([A-Za-z_][\w.']*)([^\n]*)", src, re.M):
+            # r16 #3: `structure DripOk (..) : Prop where` (also inductive / class into Prop) is a premise, not data
+            if re.search(r":\s*Prop\b", m.group(2)): continue
+            out.add(m.group(1))
         out |= set(re.findall(r"^\s*(?:abbrev|def)\s+([A-Za-z_][\w.']*)\s*:\s*Type\b", src, re.M))
     return out
 def top_binders(bt):
@@ -263,6 +266,15 @@ def lean_sigs(root):
                         hyps.append((g, ntext(mm.group(2)) if mm else g, mm.group(1).split() if mm else []))
             out[m.group(1).split(".")[-1]] = (ntext(m.group(1) + body), ntext(body[cut + 1:]) if cut is not None else "", hyps)
     return out
+def thm_counts(root):
+    """short theorem / lemma name -> number of declarations in the Lean sources (Companions/*.lean, tests/FeedRelay*.lean); r16 #3: > 1 is ambiguous"""
+    cnt = {}
+    for f in lean_files(root):
+        src = code_of(f, open(f, encoding="utf-8").read())
+        for m in DECL.finditer(src):
+            if m.group(1) in ("theorem", "lemma"):
+                k = m.group(2).split(".")[-1]; cnt[k] = cnt.get(k, 0) + 1
+    return cnt
 def lean_decls(root):
     th, al = set(), set()
     for f in lean_files(root):
@@ -279,6 +291,12 @@ def ts_decls(root):
         al |= set(re.findall(r"^\s+([A-Za-z_]\w*)\s*[?]?:", src, re.M))
     return al
 
+ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+def atx(l):
+    """CommonMark ATX heading: up to 3 spaces, 1-6 `#`, then a space / tab or the end of the line (U+00A0 and other Unicode spaces do not count);
+    -> (level, text) or None. r16 #2: `\\s` accepted `#` + U+00A0, which renders as a paragraph, not a heading."""
+    m = ATX.match(l)
+    return (len(m.group(1)), m.group(2) or "") if m else None
 def load_spec(root):
     sp = open(os.path.join(root, SPEC), encoding="utf-8").read()
     ids = {}; name2id = {}; heads = []
@@ -290,13 +308,14 @@ def load_spec(root):
             ids[i] = names[0] if names else ""
             for nm in names: name2id.setdefault(nm, set()).add(i)
     for l in sp.split("\n"):
-        if re.match(r"#+\s", l): heads.append(norm(re.sub(r"^#+\s*", "", l)))
+        a = atx(l)
+        if a: heads.append(norm(a[1]))
     allow = {}; errs = []; seclines = []; in_sec = False; sec_lvl = 0
     for l in sp.split("\n"):
-        hm = re.match(r"(#+)\s", l)
+        hm = atx(l)
         if hm:
-            lvl = len(hm.group(1))
-            if re.match(r"#+\s+" + re.escape(SEC), l) and not in_sec: in_sec = True; sec_lvl = lvl; seclines.append(norm(l)); continue
+            lvl = hm[0]
+            if re.match(re.escape(SEC), hm[1]) and not in_sec: in_sec = True; sec_lvl = lvl; seclines.append(norm(l)); continue
             if in_sec and lvl > sec_lvl: seclines.append(norm(l)); continue   # a sub-heading of the section is prose of the section
             in_sec = False; continue
         if in_sec and l.strip():
@@ -333,6 +352,7 @@ class Ctx:
         self.root = root
         self.thms, self.lean_all = lean_decls(root)
         self.sigs = lean_sigs(root)
+        self.thm_n = thm_counts(root)
         self.ts_all = ts_decls(root)
         self.ids, self.name2id, self.allow, self.errs, self.seclines, self.heads = load_spec(root)
         self.spec_text = open(os.path.join(root, SPEC), encoding="utf-8").read()
@@ -466,6 +486,7 @@ def fc_template(ctx, r):
     if m.group(1) == "thm":
         nm = m.group(2)
         if nm not in ctx.thms: return None, [f"theorem {nm} does not exist"]
+        if ctx.thm_n.get(nm, 0) > 1: return None, [f"theorem name {nm} is ambiguous: {ctx.thm_n[nm]} declarations share the short name (a thm: reference must resolve to one signature)"]
         for i in ctx.name2id.get(nm, ()):
             if i not in r["prem"]: errs.append(f"premises must cite spec §Theorems {i} for {nm}")
         sig, concl, hyps = ctx.sigs.get(nm, ("", "", []))
@@ -517,10 +538,12 @@ def scan_all(root, texts=None):
 
 # OUTPUT (Lean string literals of 3+ words: scenario labels and result templates the sim prints): a human class like PLAIN; the screen refuses a
 # string that sets the relay against Core with an ordering / quantifier word, unless it is the FC-n string of an allow-list row
-OUTPUT_SCREEN = re.compile(r">=|≥|\bat least\b|\bnever\b|\balways\b|\bmore than\b|\bless than\b|\bbetter\b|\bworse\b|\bat most\b|\bguarantee", re.I)
+OUTPUT_SCREEN = re.compile(r">=|≥|\bat least\b|\bnever\b|\balways\b|\bmore than\b|\bless than\b|\bbetter\b|\bworse\b|\bat most\b|\bguarantee|\bbelow\b|\babove\b|\bexceeds?\b", re.I)
 def output_claim(t):
-    t = re.sub(r"\{[^{}]*\}", " ", t)
-    return bool(re.search(r"\brelay\b", t, re.I) and re.search(r"\bCore\b", t) and OUTPUT_SCREEN.search(t))
+    """r16 #6: the string sets something against Core with an ordering word. Case-insensitive (`BELOW-CORE`), no `relay` word needed (the G8 SWEEP template
+    names no relay), and the string literals nested in an interpolation hole (`{if ge then "" else " BELOW-CORE"}`) are text of the output; other hole code is not."""
+    t = re.sub(r"\{[^{}]*\}", lambda m: " ".join(re.findall(r'"([^"]*)"', m.group(0))) + " ", t)
+    return bool(re.search(r"\bcore\b", t, re.I) and OUTPUT_SCREEN.search(t))
 
 def fc_string_extra(t, rid, assertion):
     """-> the text of an FC-n Lean string left after the row id, the quoted assertion and the interpolation holes, when that rest sets something against
