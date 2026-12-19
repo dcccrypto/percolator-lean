@@ -1,5 +1,5 @@
 /-
-  Companions.LongTailVault (LTV) v6 (council lean-ltv-r4, owner decision PROD-017, lane lean-ltv-fix4: CREATOR-ONLY beta. InitRoot and
+  Companions.LongTailVault (LTV) v7 (PROD-027: creator lock 1128 and RC v8 cfg only 1129, docs/ltv-spec.md section 1). v6 notes (council lean-ltv-r4, owner decision PROD-017, lane lean-ltv-fix4: CREATOR-ONLY beta. InitRoot and
   InitVault refuse the exit lane (1127), so no new cfg can book exitLane = 1, and `EXIT_LANE_ON = false` makes every withdrawal take the
   RC's records gate (gate 0) and refuses outside money (1125) also on a cfg an older ELF wrote with exitLane = 1. The v5 exit-lane code below is kept for the joint LTV + RC v8 round but is UNREACHABLE: see "v6" notes.
   v5 = council lean-ltv-r3 fixes, ELF b1d0b280: seniors exit through the RC's EXIT LANE, the junior keeps the records gate, outside money only
@@ -40,11 +40,10 @@
   - Shares are receipt accounts (`ShareAcct`, program-owned), not an SPL mint: nothing on the money path needs a token CPI.
   - Not built (docs/ltv-spec.md section 1): rescue (impaired deposits at NAV) and capacity bonds; v2 refuses senior deposits while V < C.
   - v5 (council lean-ltv-r3 veto 1): the LTV depends on the RC only through the narrow interface RC-LTV-1 (docs/ltv-spec.md section 2), never on RC
-    internals (no rcfg size equality, no W reads). v7 (PROD-027) reads exactly three more rcfg fields: the version byte and the two record sums:
+    internals beyond the fields below (no rcfg size equality, no W reads). v7 (PROD-027) reads exactly three more rcfg fields: the version byte and the two record sums:
     * header: rcfg owned by the root-pinned rcProg, `dataLen >= 456` (v7), magic "PLRC" @0, bump @4, version byte @7 == 6 (v7: RC v8 only,
       refused with 1129 otherwise), percProg @8, dex @40, market @72, LP @104, riskAuth @136, lpAuth @168 (identical in RC v2 .. v8);
-    * v7 creator lock: WithdrawJunior and ExecRedeem (the only callers of `cpiRcWithdraw`) refuse with 1128 while `rcLong @440 + rcShort @448 > 0`
-      unless the bound market is RESOLVED or TOMBSTONED (`requireRcRecordsClosed`, docs/ltv-spec.md R30h);
+    * v7 creator lock: `requireRcRecordsClosed` on the two `cpiRcWithdraw` callers, rules in docs/ltv-spec.md section 1 and R30d / R30h;
     * RC op 5 LpWithdraw: the 11 fixed accounts, then up to 2 RC-specific accounts the client passes after the LTV's own list, forwarded
       verbatim (never as signers); data `[5, src = 0 (the LP), gate, 0×5, amount @8]`;
     * `gate = 1` is the EXIT LANE: the RC applies NO record / W / covers gate to its lpAuth, only Core's own withdraw rule (Op 7:
@@ -70,10 +69,8 @@
     after any unbooked loss ≤ IM (`stale_gate_exact`), so no loss moves onto stayers and nothing moves to the junior. Otherwise it waits
     (1126) for a fresh mark or a flat LP: anyone may StartWindDown a stale market and ClearDeadLeg the LP's leg (Core ops 14 / 13).
   - v5 (r3 G1): the relay must be Pyth (v4, 1120); Switchboard is refused before any other relay check. allowlist slots 0..2 all count.
-  - Residual stated, not hidden (docs/ltv-spec.md R30b): Core's margin on the LP's LIVE legs cannot leave while they are open (Core 107). v7: a
-    senior or junior withdrawal is also refused by the LTV itself (1128) while any RC holder record is open, unless the market is RESOLVED /
-    TOMBSTONED; this only holds the creator's own money (R30d). A holder's close can still be refused by Core outside the RC's own risk window
-    (R30h), and only an RC v8 cfg binds (version byte 6, R30i, 1129).
+  - Residual stated, not hidden (docs/ltv-spec.md R30b): Core's margin on the LP's LIVE legs cannot leave while they are open (Core 107).
+    The v7 creator lock (R30d), the holders' residual (R30h) and the RC version rule (R30i) are in docs/ltv-spec.md only.
     Details and tests: docs/ltv-spec.md sections 3-5.
 
   Instructions (1-byte opcode), error band 1040-1059 (+ v3 1120-1123, v4 1124, v5 1125-1126, v6 1127), events 161-169. v2 appends accounts at the END of v1 lists:
@@ -996,7 +993,8 @@ def checkDestTok (tok tokProg mint : AccountView) (ownerKeyPtr : Ptr) : SolanaM 
 /-- RiskController op 5 `LpWithdraw`: the 11 fixed accounts `[rcfg, percProg, dex(W), lpPfl(W), rcPda, lpAuth = ltvPda (S), destTok(W), mint,
     vaultPda(W), tokProg, mkt]`, then up to 2 RC-specific extras (RC v8: the two receivers) forwarded verbatim, never as signers; data
     `[5, src = 0, gate, 0×5, amount @8]` (16 B). The LTV PDA signs as the RC's `lpAuth`. The RC PDA is not derived here: we pass the account
-    the client supplied as `rcPda` and the RC checks it against `rcfg`. Only `requireRcRecordsClosed` (v7) has run before this call. -/
+    the client supplied as `rcPda` and the RC checks it against `rcfg`. The only RC-state check the LTV itself makes before this call is
+    `requireRcRecordsClosed` (v7); `checkOut`, the pricing and the waterfall checks also run first. -/
 @[noinline] def cpiRcWithdraw (rcProg rcfg percProg dex lpPfl rcPda ltvPda destTok mint vaultPda tokProg mkt x1 x2 : AccountView)
     (nx amount : UInt64) (gate : UInt8) (cfgKeyPtr : Ptr) (bump : UInt8) : SolanaM Unit := do
   -- v5 (RC-LTV-1): 11 fixed accounts + `nx ≤ 2` RC-specific extras forwarded verbatim (never as signers); data
@@ -1343,7 +1341,8 @@ def checkOut (cfg ltvPda rcProg rcfg percProg dex lpPfl destTok mint tokProg mkt
   checkDestTok destTok tokProg mint (AccountView.keyPtr payee)
 
 /-- v7 (PROD-027) pure guard: a creator-side withdrawal may go to the RC only when the RC cfg holds no open holder record
-    (`rcLong = 0 ∧ rcShort = 0`) or the market is final (RESOLVED or TOMBSTONED). WINDDOWN is not final. -/
+    (`rcLong = 0 ∧ rcShort = 0`) or the market is final (RESOLVED or TOMBSTONED). WINDDOWN is not final. Core a653dcf never writes status 3; the TOMBSTONED
+    case is kept as a defensive branch, not a reachable release state (docs/ltv-spec.md section 1). -/
 @[inline] def rcLockOk (rcLong rcShort : UInt64) (status : UInt8) : Bool :=
   (rcLong == 0 && rcShort == 0) || status == STATUS_RESOLVED || status == STATUS_TOMBSTONED
 

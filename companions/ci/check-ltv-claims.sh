@@ -46,4 +46,14 @@ SPEC=${LTV_SPEC_FILE:-docs/ltv-spec.md}
 if grep -n -i -E "second withdrawal (cannot|can not|can't) re-?anchor|second withdrawal[^.|]{0,30}admits 0" "$SPEC"; then
   echo "FAIL: $SPEC carries the refuted ratchet sentence (v7: creator withdrawals are refused while records are open, R30h)"; rc=1
 fi
+# v7 pre-review (PREREVIEW-ltv, PROD-029): sentences that were false for v7 must not come back in the spec (a lock "no LTV-only design removes", escapes "top-up, a falling mark" for 1128, the lock "before every
+# other check", holders' outside-window refusals "applies to the RC's own LPs only", a "resolution price" / holders bearing a stale mark at RESOLVED, "does not read RC internals", "past byte 200").
+if grep -n -i -E "no LTV-only design removes|escapes: top-up, a falling mark|before every other check|applies to the RC's own LPs only|settle at the resolution price|holders of a resolved market bear|does not read RC internals|does not read past byte 200|stock rebuild reproduces|attacker pays RC spread [+] utilisation fee INTO the vault|RESOLVED and TOMBSTONED: the LTV lock is released" "$SPEC"; then
+  echo "FAIL: $SPEC carries a sentence the v7 pre-review found false"; rc=1
+fi
+# the same for the code comments and the client: no "$1 frees $1" advice (a top-up does not release 1128), no 200-byte read claim, no live exit-lane claim (the lane is off since v6).
+CODE=${LTV_CLAIMS_FILES:-"Companions/LongTailVault.lean client/ltv.ts"}
+if grep -n -i -E 'each [$]1 added frees|frees [$]1 per|fields the LTV reads end at byte 200|Seniors exit on the RC.s exit lane when the vault.s cfg says|What a senior exit on the RC.s EXIT LANE can take right now|RC v2/v3: none|only .requireRcRecordsClosed. \(v7\) has run' $CODE; then
+  echo "FAIL: code / client text carries a sentence the v7 pre-review found false"; rc=1
+fi
 exit $rc
