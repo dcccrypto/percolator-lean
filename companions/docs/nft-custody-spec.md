@@ -1,4 +1,4 @@
-updated: 2026-12-19 (v7.9, after council lean-custody-r16; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
+updated: 2026-12-20 (v7.11, after council lean-custody-r17; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
@@ -163,7 +163,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 - **Client coverage mirror.** `marketBacking` / `legRefreshOutcome` were compared with an independent Kernels.lean mirror on 300,000
   states: 0 disagreements (`logs/custody-coverage-diff-head.log`). Rows: find6:P1, find6:P2, unit6:C1-C14.
 - **Client sale check.** `checkSaleTransaction` returns a list of problems. Rows by topic: signers (find6:S1, unit6:S1-S5), fee
-  payer and fee cap (find5:F1a-F1j, unit5:U1-U8, unit5:U20, unit6:F1-F8), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b), the custody
+  payer and fee cap (find5:F1a-F1m, unit5:U1-U8, unit5:U20, unit6:F1-F8), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b, unit6:Q1-Q4b, find5:F1n), the custody
   Op 7 and the buyer's commitment (find3:W1-W3, find2:G0, find5:K1c, unit5:U19), the buyer's own NFT ATA create (find5:F2a-F2e,
   unit5:U10-U15, unit6:W3), other instructions naming buyer accounts (find5:F3a, unit5:U16, unit6:W4), a gift-mode Op 7 with a
   payment or other instructions (unit6:N2-N4, find6:G9). It does not revoke delegations the buyer granted earlier on other
@@ -225,7 +225,8 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   supplied; the total saturates at u64. Rows unit6:G1-G9 (precompile fee, saturation), unit6:H1-H3 (Token-2022 counts as a non-builtin, 200000 CU),
   unit6:J1-J4 (round-up with an explicit limit). The pins paragraph above names d8dee78 (evidence) and a653dcf (cite checks). No program or wire change.
   Rows that fail on the 44c061c8 client (the client before v7.8; the head unit6, measured by ci/check-custody-red-list.sh against e2e/legacy/custody-44c061c8.ts and the committed log ci/custody-red-44c061c8-unit6.log):
-  unit6:G1 unit6:G2 unit6:G3 unit6:G4 unit6:G5 unit6:G7 unit6:G8 unit6:G9 unit6:G10 unit6:G11 unit6:G12 unit6:G17 unit6:G17b unit6:G19 unit6:K6 unit6:K7.
+  unit6:G1 unit6:G2 unit6:G3 unit6:G4 unit6:G5 unit6:G7 unit6:G8 unit6:G9 unit6:G10 unit6:G11 unit6:G12 unit6:G17 unit6:G17b unit6:G19 unit6:K6 unit6:K7
+  unit6:Q1 unit6:Q1b unit6:Q1c unit6:Q1d unit6:Q3 unit6:Q3b unit6:Q3c unit6:Q3d unit6:Q3e unit6:Q3f unit6:Q3g unit6:Q3h unit6:Q3i unit6:Q3j unit6:Q3k (the Q rows since v7.11).
   The other unit6 rows pass on it: they pin behaviour that was already right there and kill the client mutants named in each row's comment.
 - v7.9 (r16): the rows unit6:G10-G19 pin the builtin set (secp256r1 is not a builtin; secp256k1, ed25519 and the loaders are), the one-byte precompile
   count and the u64 saturation of the priority part; unit6:T1e-T1g cover the buffer-authority half of the `trustedOracleAuths` check (unit6:T1a-T1d cover the oracle and
@@ -235,7 +236,15 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
 - v7.10 (r18): the fee code is held by a differential fuzz against an independent Agave v4.4.2 reference (e2e/custody-fee-fuzz.ts, e2e/custody-agave-ref.ts;
   ci/check-custody-fee-fuzz.sh: 100000 mixes per level on a fixed seed and on a printed random seed) and the client mutants of make-client-mutants-custody.sh run against unit5, unit6 and the fuzz
   (ci/check-custody-mutants.sh): a mutant that survives them fails CI. Rows unit6:K1-K8 name the r17 mutants xSIGNLIM, xSIGNPRICE, xCAPSLACK, xFIRSTBYTE and xLIM0 (and xPRE7BIT, x1B, nogift) and
-  unit6:Q1-Q3 the client behaviour stated here; unit5 now reads CUSTODY_CLIENT (before, a mutant run of unit5 tested the head client). When a ComputeBudget instruction is itself flagged
-  (for example a 10-byte SetComputeUnitPrice), the fee figure of the fee flag omits it; the flag list is then non-empty, so there is no buyer path. A heap size outside 32 KiB..256 KiB or not a multiple of 1024,
-  and a SetLoadedAccountsDataSizeLimit of 0, are not flagged: Agave rejects such a transaction before it charges a fee
-  (compute_budget_instruction_details.rs:105-145). The list of rows that fail on 44c061c8 is measured (ci/check-custody-red-list.sh). No program or wire change.
+  unit6:Q1-Q3 pinned the ComputeBudget behaviour of that client (replaced in v7.11); unit5 now reads CUSTODY_CLIENT (before, a mutant run of unit5 tested the head client).
+  The list of rows that fail on 44c061c8 is measured (ci/check-custody-red-list.sh). No program or wire change.
+- v7.11 (lane addon-custody-pass; council r17 notes 4-6): `checkSaleTransaction` reads ComputeBudget values as Agave reads them (borsh, trailing bytes allowed;
+  compute_budget_instruction_details.rs:60-98). A form it flags (with accounts, or longer than its fixed size) still counts, and the fee figure of the fee flag counts
+  it as Agave does (unit6:Q1-Q1d; find5:F1m on the simnet; the fuzz compares the figure with the reference in such mixes). Until v7.11 such a flagged instruction was left out of the figure. ComputeBudget data that
+  Agave rejects before it charges a fee (an unknown, empty, short or duplicate instruction; a heap size outside 32 KiB..256 KiB or not a multiple of 1024; a
+  SetLoadedAccountsDataSizeLimit of 0: compute_budget_instruction_details.rs:105-145) is flagged as a transaction Agave does not land, with no fee figure (unit6:Q3-Q3k;
+  unit6:Q4 and unit6:Q4b: the accepted edges are not flagged; find5:F1n: the simnet does not land it and the buyer's SOL balance does not change). The fuzz now checks the figure in mixes
+  with a flagged form and requires that flag in each mix the reference rejects. unit6:V1 refuses a well-formed v0 message whose version byte is set to 1, and unit6:V1b judges the
+  same bytes as v0. find5:F1k and find5:F1l compare the client's figure with the fee the simnet charged for ed25519 and secp256k1 precompile instructions (two signatures
+  in one ed25519 instruction in find5:F1l); secp256r1 is not active on the mainnet feature set, so its count rests on the Agave source (signature_details.rs:112-122) and
+  the fuzz. No program or wire change.

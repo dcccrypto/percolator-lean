@@ -2,7 +2,9 @@
  *  council r17 attacker and risk fuzzers). Two levels, N mixes each:
  *   A  `agaveFee(progs, limit, price, nSig, datas)` against the reference (limit, priority, fee, precompile signatures, null for an unreadable fee)
  *   B  `checkSaleTransaction` on seller-built sales where the BUYER pays the fee: the guard decision (fee flag / "fee not known" / nothing at the
- *      cap) and the flagged number against the reference, over legacy and v0 messages (Transaction, VersionedTransaction, serialized bytes).
+ *      cap) and the flagged number against the reference, over legacy and v0 messages (Transaction, VersionedTransaction, serialized bytes),
+ *      also when a ComputeBudget form is flagged (its value still counts); a mix Agave rejects before charging a fee must be flagged as such,
+ *      with no fee figure (lane addon-custody-pass).
  *  Any mismatch exits 1. Coverage counters must all be non-zero (a generator that stops producing a class fails the run).
  *  Usage: CUSTODY_CLIENT=../client/custody.js tsx custody-fee-fuzz.ts [N=100000] [seed|random=17]   (the seed is printed; same seed = same mixes) */
 import { Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
@@ -76,7 +78,7 @@ async function main() {
   const pay = () => createTransferInstruction(bobUsdc, aliceUsdc, buyer.publicKey, 10n);
   const payment = { kind: "spl" as const, source: bobUsdc, dest: aliceUsdc, amount: 10n };
   const cbIx = (d: number[], keys: any[] = []) => new TransactionInstruction({ programId: P(CB), keys, data: Buffer.from(d) });
-  const CBFLAG = /ComputeBudget instruction|second SetCompute/;
+  const CBFLAG = /ComputeBudget instruction with accounts|-byte form/, REJ = "Agave rejects this transaction before it charges a fee";
   for (let t = 0; t < N; t++) {
     const ixs: TransactionInstruction[] = []; const nPre = ri(7); const clean = ri(2) === 0;
     const usedCb = new Set<number>();
@@ -85,7 +87,7 @@ async function main() {
       if (r < 6) {
         const v = pick([2, 3, 1, 4, 2, 3]); if (usedCb.has(v) && ri(8) !== 0) continue; usedCb.add(v);
         const lim = limPool() ?? 200_000n, pr = pricePool() ?? 1n;
-        const heap = clean ? pick([32768n, 65536n, 262144n]) : pick([32768n, 65536n, 262144n, 1000n, 300000n, 0n]);
+        const heap = clean ? pick([32768n, 65536n, 262144n]) : pick([32768n, 65536n, 262144n, 1000n, 300000n, 0n, 263168n, 31744n, 33792n, 33000n]);
         const ld = clean ? pick([1n, 65536n, 1n << 26n]) : pick([0n, 1n, 65536n, 1n << 26n]);
         const d = v === 2 ? [2, ...le(lim > U32 ? U32 : lim, 4)] : v === 3 ? [3, ...le(pr, 8)] : v === 1 ? [1, ...le(heap, 4)] : [4, ...le(ld, 4)];
         const m = clean ? 99 : ri(25);
@@ -132,16 +134,20 @@ async function main() {
     cov("B.cb-heap", rixs.some((x) => x.prog === CB && x.data[0] === 1)); cov("B.cb-loaded", rixs.some((x) => x.prog === CB && x.data[0] === 4));
     if (r.length === 0) inc("B.empty-result");
     const feeFlag = r.find((x) => x.includes("the fee can reach")), unk = r.some((x) => x.includes("fee is not known"));
-    const cbFlagged = r.some((x) => x !== feeFlag && CBFLAG.test(x));
-    if ("rej" in ref) { inc("B.ref-rejected"); inc("B.ref-rejected." + ref.rej); continue; }   // Agave drops these before charging a fee: no fund path whatever the client says
+    const cbFlagged = r.some((x) => x !== feeFlag && CBFLAG.test(x)), rejFlag = r.some((x) => x.includes(REJ));
+    if ("rej" in ref) {
+      // Agave rejects the transaction before it charges a fee: the client must say so (the sale cannot land) and give no fee figure
+      inc("B.ref-rejected"); inc("B.ref-rejected." + ref.rej);
+      if (!rejFlag) fail("B.agave-rejects-not-flagged", `${ref.rej} :: ${r.join(" | ").slice(0, 160)}`);
+      else if (feeFlag || unk) fail("B.fee-figure-for-rejected-tx", `${ref.rej} :: ${(feeFlag ?? "fee not known").slice(0, 160)}`);
+      else inc("B.rejected-flagged");
+      continue;
+    }
+    if (rejFlag) { fail("B.REJ-flag-but-agave-accepts", r.join(" | ").slice(0, 160)); continue; }
     cov("B.prio-saturated", ref.prio === U64); cov("B.total-saturated", ref.fee === U64);
     const g = refGuard(ref, effCap);
-    if (cbFlagged) {
-      // a flagged ComputeBudget instruction already makes the list non-empty; the fee figure then leaves it out (spec v7.10)
-      if (r.length === 0) fail("B.cb-flagged-but-empty", "");
-      inc("B.cb-flagged"); continue;
-    }
-    // no ComputeBudget instruction is flagged: the guard decision and the flagged number are Agave's, exactly
+    if (cbFlagged) inc("B.cb-flagged");   // a ComputeBudget form the client flags (accounts, extra bytes): its value still counts, so the checks below apply
+    // the guard decision and the flagged number are Agave's, exactly, whatever else is flagged
     if (g === "unknown") { if (!unk) fail("B.vote-not-flagged-unknown", r.join(" | ").slice(0, 160)); else inc("B.unknown-flagged"); continue; }
     if (unk) { fail("B.unknown-but-ref-fixed", r.join(" | ").slice(0, 160)); continue; }
     if (g === "flag") {
@@ -156,8 +162,8 @@ async function main() {
   }
   for (const id of ["A.builtin", "A.precompile", "A.secp256r1", "A.token2022", "A.loader", "A.vote", "A.explicit-limit", "A.price", "A.prio-saturated", "A.total-saturated",
     "B.builtin", "B.precompile", "B.secp256r1", "B.token2022", "B.loader", "B.vote", "B.cb-limit", "B.cb-price", "B.cb-heap", "B.cb-loaded", "B.prio-saturated", "B.total-saturated",
-    "B.over-cap-flagged", "B.within-cap", "B.exactly-at-cap", "B.unknown-flagged", "B.cb-flagged", "B.form.legacy-tx", "B.form.legacy-bytes", "B.form.v0-tx", "B.form.v0-bytes"]) {
-    const k = id.startsWith("B.form") || id.startsWith("B.over") || id.startsWith("B.within") || id.startsWith("B.exactly") || id.startsWith("B.unknown") || id === "B.cb-flagged" ? id : "cov." + id;
+    "B.over-cap-flagged", "B.within-cap", "B.exactly-at-cap", "B.unknown-flagged", "B.cb-flagged", "B.rejected-flagged", "B.form.legacy-tx", "B.form.legacy-bytes", "B.form.v0-tx", "B.form.v0-bytes"]) {
+    const k = id.startsWith("B.form") || id.startsWith("B.over") || id.startsWith("B.within") || id.startsWith("B.exactly") || id.startsWith("B.unknown") || id === "B.cb-flagged" || id === "B.rejected-flagged" ? id : "cov." + id;
     if (N >= 20000 && !stats[k]) fail("coverage", `class '${id}' never produced`);
   }
   console.log(JSON.stringify({ client: CLIENT, N, seed: SEED, stats: Object.fromEntries(Object.entries(stats).sort()) }, null, 1));

@@ -357,7 +357,7 @@ export function agaveFee(progs: PublicKey[], cbLimit: bigint | null, cbPrice: bi
  *  `verifyPosition` with `seller` and `trustedOracleAuths` for that (spec: Disclosed residuals, R-4 and R-7).
  *  It accepts a listed set of instruction kinds (the deny-lists of r3-r5 each missed a route) and flags: a `Transaction` object
  *  without its fee payer and blockhash, address lookup tables, a durable nonce; a signer other than the holder, the buyer and
- *  `extraSigners`; a buyer fee above `maxFeeLamports` (base fee incl. precompile signatures + priority fee as `agaveFee` computes it; a Vote-program instruction without a limit is flagged); ComputeBudget instructions other than the four known ones; a custody
+ *  `extraSigners`; a buyer fee above `maxFeeLamports` (base fee incl. precompile signatures + priority fee as `agaveFee` computes it; a Vote-program instruction without a limit is flagged; the ComputeBudget values are read as Agave reads them, flagged forms included); a ComputeBudget instruction with accounts or with more bytes than its form; ComputeBudget data that Agave rejects before charging a fee (unknown, empty, short or duplicate instruction, heap size outside 32-256 KiB or not a multiple of 1 KiB, loaded-accounts limit 0: Agave does not land such a sale); a custody
  *  instruction count other than 1, an Op 7 that is not last, for another `rec` or `destTok`, with destOwner other than the buyer,
  *  without the Instructions sysvar or the committed leg markets, or with data that differs from the buyer's `commit`; a payment other
  *  than the agreed `payment`; an ATA instruction naming the buyer other than the buyer's own NFT ATA create; another instruction
@@ -416,7 +416,8 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     if (expected.some((e) => e.equals(keys[i]))) nExpected++;
     else bad.push(`signer ${keys[i].toBase58()} is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer ${LAMPORTS_PER_SIGNATURE} lamports and gets its own instructions)`);
   }
-  let paid = false, ataCreates = 0, cbLimit: bigint | null = null, cbPrice: bigint | null = null;
+  let paid = false, ataCreates = 0, cbLimit: bigint | null = null, cbPrice: bigint | null = null, cbHeap: bigint | null = null, cbLoaded: bigint | null = null;
+  const cbRej: string[] = [];   // ComputeBudget data Agave rejects before charging a fee
   const payer = keys[0];
   const buyerAccts = [expect.buyer, expect.destTok, ...(expect.payment?.kind === "spl" ? [expect.payment.source] : [])];
   const nftMintKey = op7 && op7.ix.acc.length > 6 ? key(op7.ix.acc[6]) : null;
@@ -430,12 +431,19 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     const p = ix.prog, a = ix.acc;
     const touchesBuyer = a.some((j) => buyerAccts.some((b) => key(j).equals(b)));
     if (p.equals(ComputeBudgetProgram.programId)) {
-      const d = ix.data, disc = d[0];
-      if (a.length !== 0) { bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`); return; }
-      if (disc === 2 && d.length === 5) { if (cbLimit !== null) bad.push(`instruction ${i}: a second SetComputeUnitLimit`); cbLimit = BigInt(d.readUInt32LE(1)); return; }
-      if (disc === 3 && d.length === 9) { if (cbPrice !== null) bad.push(`instruction ${i}: a second SetComputeUnitPrice`); cbPrice = d.readBigUInt64LE(1); return; }
-      if ((disc === 1 || disc === 4) && d.length === 5) return;   // RequestHeapFrame / SetLoadedAccountsDataSizeLimit: no lamport cost
-      bad.push(`instruction ${i}: ComputeBudget instruction ${disc} (${d.length} B) is not one of the four known ones`); return;
+      // Values are read the way Agave reads them (compute_budget_instruction_details.rs:60-98: borsh, trailing bytes allowed; empty, unknown,
+      // short or duplicate data makes Agave reject the transaction before it charges a fee), so the fee figure below is Agave's, also for a form that is flagged.
+      const d = ix.data, disc = d[0], need = disc === 3 ? 9 : 5;
+      if (a.length !== 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);
+      if (d.length === 0 || disc === 0 || disc > 4) { cbRej.push(`instruction ${i}: ComputeBudget ${d.length ? `instruction ${disc} is not one of the four known ones` : "instruction with no data"}`); return; }
+      if (d.length < need) { cbRej.push(`instruction ${i}: ComputeBudget instruction ${disc} has ${d.length} B, it needs ${need}`); return; }
+      if (d.length > need) bad.push(`instruction ${i}: ComputeBudget instruction ${disc} (${d.length} B) is not in its ${need}-byte form (Agave reads the first ${need} bytes)`);
+      const v = disc === 3 ? d.readBigUInt64LE(1) : BigInt(d.readUInt32LE(1));
+      const name = ["", "RequestHeapFrame", "SetComputeUnitLimit", "SetComputeUnitPrice", "SetLoadedAccountsDataSizeLimit"][disc];
+      const seen = disc === 1 ? cbHeap : disc === 2 ? cbLimit : disc === 3 ? cbPrice : cbLoaded;
+      if (seen !== null) { cbRej.push(`instruction ${i}: a second ${name}`); return; }
+      if (disc === 1) cbHeap = v; else if (disc === 2) cbLimit = v; else if (disc === 3) cbPrice = v; else cbLoaded = v;
+      return;
     }
     const pay = expect.payment;
     if (pay?.kind === "spl" && (p.equals(TOKEN_PROGRAM) || p.equals(TOKEN_2022)) && !paid) {
@@ -455,8 +463,13 @@ export function checkSaleTransaction(tx: SaleTx, expect: { program: PublicKey; r
     if (touchesBuyer) { bad.push(`instruction ${i} (${p.toBase58()}) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment`); return; }
     if (!p.equals(SystemProgram.programId) && !p.equals(TOKEN_PROGRAM) && !p.equals(TOKEN_2022)) bad.push(`instruction ${i} calls an unknown program ${p.toBase58()}`);
   });
+  // heap size and loaded-accounts limit Agave rejects (compute_budget_instruction_details.rs:105-145)
+  if (cbHeap !== null && !(cbHeap >= 32_768n && cbHeap <= 262_144n && cbHeap % 1024n === 0n)) cbRej.push(`RequestHeapFrame ${cbHeap} B (Agave takes 32 KiB to 256 KiB in steps of 1 KiB)`);
+  if (cbLoaded === 0n) cbRej.push("SetLoadedAccountsDataSizeLimit 0");
+  if (cbRej.length) bad.push(`Agave rejects this transaction before it charges a fee, so the sale cannot land: ${cbRej.join("; ")}`);
   // fee (council lean-custody-r5 veto A2): if the buyer is the fee payer, base fee + priority fee is compared with what they accept
-  if (payer.equals(expect.buyer)) {
+  // (not when Agave rejects the transaction: then no fee is charged)
+  if (payer.equals(expect.buyer) && !cbRej.length) {
     const cap = expect.maxFeeLamports ?? LAMPORTS_PER_SIGNATURE * BigInt(nExpected);
     const af = agaveFee(ixs.map((x) => x.prog), cbLimit, cbPrice, nSig, ixs.map((x) => x.data));
     if (!af) bad.push("the buyer is the fee payer and the fee is not known from the message (a Vote-program instruction without SetComputeUnitLimit: its default compute cost depends on a feature gate; or an unreadable precompile signature count)");

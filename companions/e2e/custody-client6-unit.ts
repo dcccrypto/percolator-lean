@@ -3,7 +3,7 @@
  *  client mutant that drops one rule turns its named row RED.
  *  S  signers (r6 #1)   C  backing = Core realizeWinnerPnl (r6 #2)   W  the seven r6-named client sites (r6 #3)   N  gift commit (r6 #4)
  *  Run: tsx custody-client6-unit.ts */
-import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, TransactionMessage } from "@solana/web3.js";
 import { createTransferInstruction, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import * as H6 from "../client/custody.js";
 
@@ -229,8 +229,14 @@ async function main() {
   { const r19 = chk(tx(buyer.publicKey, [pre(ED, 3), op7()]), { ...noPay, maxFeeLamports: 10_000n });
     row("G19.fee-flag-names-transaction-and-precompile-signatures", has(r19, "2 transaction signatures + 3 precompile signatures"), seq(r19.filter((x) => x.includes("fee")))); }
   // V1 (r16 #4): agaveFee's docstring holds for legacy / v0 messages; checkSaleTransaction refuses a v1 message (version byte 0x81) instead of judging it
-  { const r1 = C.checkSaleTransaction(Buffer.from([0x81, 1, 0, 0, 0, 0]), { program: CP, rec, buyer: buyer.publicKey, destTok, commit });
-    row("V1.v1-message-bytes-refused-not-judged", r1.length === 1 && has(r1, "the message did not compile"), seq(r1)); }
+  // (lane addon-custody-pass) the input is a well-formed v0 message of this sale with only the version byte set to 1 (0x81), so the refusal is for
+  // the version; V1b: the same bytes with the version byte 0x80 (v0) are judged
+  { const m0 = new TransactionMessage({ payerKey: buyer.publicKey, recentBlockhash: PublicKey.default.toBase58(), instructions: [pay(), op7()] }).compileToV0Message();
+    const b0 = Buffer.from(m0.serialize()), b1 = Buffer.from(b0); b1[0] = 0x81;
+    const r1 = C.checkSaleTransaction(b1, { program: CP, rec, buyer: buyer.publicKey, destTok, commit, payment });
+    row("V1.v1-message-bytes-refused-not-judged", b0[0] === 0x80 && r1.length === 1 && has(r1, "the message did not compile") && has(r1, "version 1"), seq(r1));
+    const r0 = C.checkSaleTransaction(b0, { program: CP, rec, buyer: buyer.publicKey, destTok, commit, payment });
+    row("V1b.same-bytes-as-v0-are-judged", r0.length === 0, seq(r0)); }
   // ---- H (r15 #2): Token-2022 (accepted payment program) is NOT an Agave builtin: 200000 CU; kills "Token-2022 as builtin" (mR1b)
   const T22 = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
   const pay22 = new TransactionInstruction({ programId: T22, keys: [], data: Buffer.from([0]) });
@@ -275,17 +281,39 @@ async function main() {
   { let ix: any = null, err = ""; try { ix = await C.transferNow({ getSlot: async () => 1000 } as any, CP, h, { portfolio: pfl, nftMint: nft, destTok, destOwner: buyer.publicKey, window: 50n }); } catch (e: any) { err = String(e?.message ?? e); }
     const dl = ix ? ix.data.readBigUInt64LE(33) : -1n;
     row("K8.transferNow-builds-gift-op7-57B-zero-snapshot-deadline-slot-plus-window", !!ix && ix.data.length === 57 && ix.data.subarray(1, 33).every((b: number) => b === 0) && dl === 1050n, ix ? `len ${ix.data.length} deadline ${dl}` : err); }
-  // ---- Q (r17 notes 4 and 5): a flagged ComputeBudget instruction is left out of the fee figure (the list is then non-empty: no buyer path); heap / loaded-size values Agave rejects are not flagged
-  { const cb10 = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([3, 1, 0, 0, 0, 0, 0, 0, 0, 0]) });   // 10-byte SetComputeUnitPrice: Agave parses the first 9 bytes (price 1); the client flags it and leaves it out
+  // ---- Q (r17 notes 4 and 5, lane addon-custody-pass): ComputeBudget values are read as Agave reads them (compute_budget_instruction_details.rs:60-98, borsh:
+  // trailing bytes allowed), so the fee figure is Agave's even when the instruction itself is flagged; data Agave rejects before charging a fee is flagged
+  // ("the sale cannot land") and no fee figure is given for it. Numbers by hand: [price ix, SPL pay, Op 7] = 3000 + 200000 + 200000 CU = 403000 CU.
+  const cbRaw = (d: number[], keys: any[] = []) => new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys, data: Buffer.from(d) });
+  const REJ = "Agave rejects this transaction before it charges a fee";
+  { const cb10 = cbRaw([3, 1, 0, 0, 0, 0, 0, 0, 0, 0]);   // 10-byte SetComputeUnitPrice: Agave reads price 1 from the first 9 bytes -> priority ceil(403000 / 1e6) = 1
     const rb = chk(tx(buyer.publicKey, [cb10, pay(), op7()]), { maxFeeLamports: 10_000n });
-    row("Q1.flagged-cb-ix-listed-and-no-fee-flag-at-cap-10000", has(rb, "is not one of the four known ones") && !has(rb, "the fee can reach"), seq(rb));
-    const rc = chk(tx(buyer.publicKey, [cb10, pay(), op7()]), { maxFeeLamports: 9_999n });
-    row("Q1b.flagged-cb-ix-fee-figure-omits-it-and-list-has-both-flags", has(rc, "the fee can reach 10000 lamports") && has(rc, "is not one of the four known ones"), seq(rc));
-    const rd = chk(tx(buyer.publicKey, [price(1n), pay(), op7()]), { maxFeeLamports: 10_000n });
-    row("Q2.no-flagged-cb-ix-fee-figure-counts-the-price", has(rd, "the fee can reach 10001 lamports"), seq(rd));
-    const badHeap = ComputeBudgetProgram.requestHeapFrame({ bytes: 1000 }), zeroLoaded = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([4, 0, 0, 0, 0]) });
-    const re = chk(tx(buyer.publicKey, [badHeap, zeroLoaded, pay(), op7()]), { maxFeeLamports: 10_000n });
-    row("Q3.heap-1000-and-loaded-0-not-flagged-agave-rejects-them-before-any-fee", re.length === 0, seq(re)); }
+    row("Q1.ten-byte-cu-price-flagged-and-counted-fee-10001-above-cap-10000", has(rb, "is not in its 9-byte form") && has(rb, "the fee can reach 10001 lamports") && !has(rb, REJ), seq(rb));
+    const rc = chk(tx(buyer.publicKey, [cb10, pay(), op7()]), { maxFeeLamports: 10_001n });
+    row("Q1b.ten-byte-cu-price-at-cap-10001-no-fee-flag-form-flag-only", rc.length === 1 && has(rc, "is not in its 9-byte form"), seq(rc));
+    const rx = chk(tx(buyer.publicKey, [cbRaw([3, 1, 0, 0, 0, 0, 0, 0, 0], [{ pubkey: seller.publicKey, isSigner: false, isWritable: false }]), pay(), op7()]), { maxFeeLamports: 10_000n });
+    row("Q1c.cu-price-with-an-account-flagged-and-counted-fee-10001", has(rx, "ComputeBudget instruction with accounts") && has(rx, "the fee can reach 10001 lamports"), seq(rx));
+    const rl = chk(tx(buyer.publicKey, [cbRaw([2, 0x40, 0x42, 0x0f, 0x00, 9]), price(1_000_000n), pay(), op7()]), { maxFeeLamports: 10_000n });   // 6-byte SetComputeUnitLimit(1000000)
+    row("Q1d.six-byte-cu-limit-1000000-counted-fee-1010000", has(rl, "is not in its 5-byte form") && has(rl, "the fee can reach 1010000 lamports"), seq(rl)); }
+  { const rd = chk(tx(buyer.publicKey, [price(1n), pay(), op7()]), { maxFeeLamports: 10_000n });
+    row("Q2.no-flagged-cb-ix-fee-figure-counts-the-price", has(rd, "the fee can reach 10001 lamports"), seq(rd)); }
+  const rejRow = (id: string, ixs: TransactionInstruction[], why: string) => { const r0 = chk(tx(buyer.publicKey, [...ixs, pay(), op7()]), { maxFeeLamports: 10_000_000_000n });
+    row(id, has(r0, REJ) && has(r0, why) && !has(r0, "the fee can reach"), seq(r0)); };
+  rejRow("Q3.heap-1000-rejected-by-agave-flagged", [ComputeBudgetProgram.requestHeapFrame({ bytes: 1000 })], "RequestHeapFrame 1000 B");
+  rejRow("Q3b.heap-263168-257-kib-above-256-kib-flagged", [ComputeBudgetProgram.requestHeapFrame({ bytes: 263_168 })], "RequestHeapFrame 263168 B");   // a multiple of 1024, above the range
+  rejRow("Q3c.heap-33000-not-a-multiple-of-1024-flagged", [ComputeBudgetProgram.requestHeapFrame({ bytes: 33_000 })], "RequestHeapFrame 33000 B");
+  rejRow("Q3d.loaded-accounts-limit-0-flagged", [cbRaw([4, 0, 0, 0, 0])], "SetLoadedAccountsDataSizeLimit 0");
+  rejRow("Q3e.second-heap-frame-flagged", [ComputeBudgetProgram.requestHeapFrame({ bytes: 32_768 }), ComputeBudgetProgram.requestHeapFrame({ bytes: 65_536 })], "a second RequestHeapFrame");
+  rejRow("Q3f.second-loaded-accounts-limit-flagged", [cbRaw([4, 1, 0, 0, 0]), cbRaw([4, 2, 0, 0, 0])], "a second SetLoadedAccountsDataSizeLimit");
+  rejRow("Q3g.second-cu-price-flagged-as-rejected", [price(1n), price(2n)], "a second SetComputeUnitPrice");
+  rejRow("Q3h.short-cu-price-5-bytes-flagged", [cbRaw([3, 1, 0, 0, 0])], "instruction 3 has 5 B, it needs 9");
+  rejRow("Q3i.unknown-discriminator-5-flagged", [cbRaw([5, 0, 0, 0, 0])], "instruction 5 is not one of the four known ones");
+  rejRow("Q3j.discriminator-0-flagged", [cbRaw([0, 0, 0, 0, 0])], "instruction 0 is not one of the four known ones");
+  rejRow("Q3k.empty-computebudget-data-flagged", [cbRaw([])], "instruction with no data");
+  // Q4 (control): the edges Agave accepts are not flagged: heap 32 KiB and 256 KiB, loaded-accounts limit 1, no price -> fee 10000 = the default cap -> empty list
+  for (const [id, hb] of [["Q4.heap-32768-loaded-1-accepted-empty-list", 32_768], ["Q4b.heap-262144-accepted-empty-list", 262_144]] as [string, number][]) {
+    const r4 = chk(tx(buyer.publicKey, [ComputeBudgetProgram.requestHeapFrame({ bytes: hb }), cbRaw([4, 1, 0, 0, 0]), pay(), op7()]));
+    row(id, r4.length === 0, seq(r4)); }
   console.log(`\nCUSTODY CLIENT6 UNIT: ${bad === 0 ? "all ok" : bad + " FAILED"}`); process.exit(bad ? 1 : 0);
 }
 main().catch((e) => { console.error("FATAL", e?.message ?? e); console.log("\nCUSTODY CLIENT6 UNIT: FATAL"); process.exit(1); });

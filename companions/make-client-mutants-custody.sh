@@ -29,13 +29,13 @@ def mut(name, pairs, suite=True):
 mut('nofeecap',[("    else if (af.fee > cap) bad.push(","    else if (false as boolean && af.fee > cap) bad.push(")])   # anchor updated r17 (agaveFee refactor, r14/r15)
 mut('nopayerdecl',[("  if (tx instanceof Transaction && (!tx.feePayer || !(tx.recentBlockhash || tx.nonceInfo)))\n    return","  if (false as boolean && tx instanceof Transaction && (!tx.feePayer || !(tx.recentBlockhash || tx.nonceInfo)))\n    return"),
   ("  if (tx instanceof Transaction) return tx.compileMessage();","  if (tx instanceof Transaction) { const c = new Transaction({ feePayer: tx.feePayer ?? tx.instructions[tx.instructions.length - 1]?.keys[1]?.pubkey ?? Keypair.generate().publicKey, recentBlockhash: tx.recentBlockhash ?? PublicKey.default.toBase58() }); c.add(...tx.instructions); return c.compileMessage(); }")])
-mut('cbany',[("    if (p.equals(ComputeBudgetProgram.programId)) {\n      const d = ix.data, disc = d[0];","    if (p.equals(ComputeBudgetProgram.programId)) {\n      if (ix.data[0] !== 2 && ix.data[0] !== 3) return;\n      const d = ix.data, disc = d[0];")])
+mut('cbany',[("      const d = ix.data, disc = d[0], need = disc === 3 ? 9 : 5;\n","      if (ix.data[0] !== 2 && ix.data[0] !== 3) return;\n      const d = ix.data, disc = d[0], need = disc === 3 ? 9 : 5;\n")])   # anchor updated (addon-custody-pass: Agave-exact ComputeBudget parse)
 mut('anyata',[("      if (ownAtaIx(ix)) { if (++ataCreates > 1)","      if (true as boolean) return;\n      if (ownAtaIx(ix)) { if (++ataCreates > 1)")])
 mut('nodelegate',[("const buyerAccts = [expect.buyer, expect.destTok, ...(expect.payment?.kind === \"spl\" ? [expect.payment.source] : [])];","const buyerAccts = [expect.buyer];")])
 mut('nomark',[("      if (l.mark !== w0.mark) bad.push(","      if (false as boolean && l.mark !== w0.mark) bad.push("),("    if (c.maxMarkMove > want.maxMarkMove) bad.push(","    if (false as boolean && c.maxMarkMove > want.maxMarkMove) bad.push(")])
 # r6 (council lean-custody-r6 #1-#4, lane lean-custody-fix6): killed by NAMED rows of e2e/custody-client6-unit.ts (U) or findings6 (E)
-mut('cbaccts',[("      if (a.length !== 0) { bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`); return; }\n","")])          # U W1
-mut('cbtwice',[("if (cbLimit !== null) bad.push(","if (false as boolean) bad.push("),("if (cbPrice !== null) bad.push(","if (false as boolean) bad.push(")])  # U W2a W2b
+mut('cbaccts',[("      if (a.length !== 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);\n","")])          # U W1
+mut('cbtwice',[("      if (seen !== null) { cbRej.push(","      if (false as boolean) { cbRej.push(")])  # U W2a W2b
 mut('ata2',[("if (++ataCreates > 1)","if (++ataCreates > 99)")])                                                                          # U W3
 mut('nodesttok',[("const buyerAccts = [expect.buyer, expect.destTok, ","const buyerAccts = [expect.buyer, ")])                            # U W4
 mut('nobackflag',[("      if (!lo.paidNow && !bk.deferred) bad.push(","      if (false as boolean) bad.push(")])                                   # U C10 W5
@@ -78,8 +78,8 @@ mut('mP8',[("datas[i].length > 0 ? datas[i][0] : 0","datas[i].length > 0 ? datas
 mut('mP9',[("agaveFee(ixs.map((x) => x.prog), cbLimit, cbPrice, nSig, ixs.map((x) => x.data))","agaveFee(ixs.map((x) => x.prog), cbLimit, cbPrice, nSig)")],False)
 mut('mP10',[(CNT,"pre += BigInt(datas[i].length > 0 ? Math.min(datas[i][0], 8) : 0);")],False)
 mut('M12r',[("let fee = LAMPORTS_PER_SIGNATURE * (BigInt(nSig) + pre) + prio;","let fee = LAMPORTS_PER_SIGNATURE * (pre) + prio;")],False)   # nSig dropped from the fee
-mut('xSIGNLIM',[("cbLimit = BigInt(d.readUInt32LE(1));","cbLimit = BigInt(d.readInt32LE(1));")],False)   # U K1
-mut('xSIGNPRICE',[("cbPrice = d.readBigUInt64LE(1);","cbPrice = d.readBigInt64LE(1);")],False)   # U K2
+mut('xSIGNLIM',[("BigInt(d.readUInt32LE(1));","BigInt(d.readInt32LE(1));")],False)   # U K1
+mut('xSIGNPRICE',[("disc === 3 ? d.readBigUInt64LE(1) :","disc === 3 ? d.readBigInt64LE(1) :")],False)   # U K2
 mut('xCAPSLACK',[("LAMPORTS_PER_SIGNATURE * BigInt(nExpected);","LAMPORTS_PER_SIGNATURE * BigInt(nExpected + 1);")],False)   # U K3
 mut('xFIRSTBYTE',[("AGAVE_BUILTINS.some((b) => b.equals(p)) ? 3_000","AGAVE_BUILTINS.some((b) => b.toBuffer()[0] === p.toBuffer()[0]) ? 3_000")],False)   # U K4
 mut('xLIM0',[("  if (cbLimit !== null) limit = cbLimit;","  if (cbLimit) limit = cbLimit;")],False)   # U K5
@@ -92,7 +92,7 @@ mut('x1B',[(CNT,"pre += BigInt(datas[i].length > 1 ? datas[i][0] : 0);")],False)
 mut('xPC',[(CNT,"pre += BigInt(datas[i].length > 0 ? Math.min(1, datas[i][0]) : 0);")],False)
 mut('xFLR',[("(cbPrice * limit + 999_999n) / 1_000_000n","(cbPrice * limit) / 1_000_000n")],False)
 mut('xCAP',[("  if (limit > 1_400_000n) limit = 1_400_000n;\n","  if (limit > 1_400_001n) limit = 1_400_001n;\n")],False)
-mut('xPAY',[("if (payer.equals(expect.buyer)) {","if (!payer.equals(expect.buyer)) {")],False)
+mut('xPAY',[("if (payer.equals(expect.buyer) && !cbRej.length) {","if (!payer.equals(expect.buyer) && !cbRej.length) {")],False)
 mut('xGT',[("else if (af.fee > cap)","else if (af.fee > cap + LAMPORTS_PER_SIGNATURE)")],False)
 mut('xGE',[("else if (af.fee > cap)","else if (af.fee >= cap)")],False)
 mut('xLPS',[("export const LAMPORTS_PER_SIGNATURE = 5000n;","export const LAMPORTS_PER_SIGNATURE = 4999n;")],False)
@@ -102,6 +102,21 @@ mut('xNOCB',[('"ComputeBudget111111111111111111111111111111", "BPFLoaderUpgradea
 mut('xNOSYS',[('["11111111111111111111111111111111", "ComputeBudget','["ComputeBudget')],False)   # r15 M3
 mut('xLIMIGN',[("  if (cbLimit !== null) limit = cbLimit;\n  else {","  if (false) limit = cbLimit!;\n  else {")],False)   # r15 M6
 mut('xVOTE',[("    if (progs.some((p) => p.equals(AGAVE_VOTE))) return null;\n","")],False)   # r15 M7
+# lane addon-custody-pass (council r17 notes 4 and 5): ComputeBudget values read as Agave reads them; data Agave rejects is flagged. Rows U Q1-Q4.
+mut('qTRAIL',[("      if (d.length > need) bad.push(","      if (d.length > need) return void bad.push(")],False)   # U Q1 Q1d: a flagged long form is not counted (the r17 behaviour)
+mut('qACCSKIP',[("      if (a.length !== 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);","      if (a.length !== 0) return void bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);")],False)   # U Q1c
+mut('qSHORTOK',[("      if (d.length < need) { cbRej.push(","      if (d.length < need) { return; cbRej.push(")],False)   # U Q3h
+mut('qUNKNOWNOK',[("      if (d.length === 0 || disc === 0 || disc > 4) { cbRej.push(","      if (d.length === 0 || disc === 0 || disc > 4) { if (d.length) return; cbRej.push(")],False)   # U Q3i Q3j
+mut('qEMPTYOK',[("      if (d.length === 0 || disc === 0 || disc > 4) { cbRej.push(","      if (d.length === 0 || disc === 0 || disc > 4) { if (!d.length) return; cbRej.push(")],False)   # U Q3k
+mut('qDUPLP',[("      if (seen !== null) { cbRej.push(","      if (seen !== null && (disc === 2 || disc === 3)) { cbRej.push(")],False)   # U Q3e Q3f (the r17 duplicate rule)
+mut('qHEAPLO',[("cbHeap >= 32_768n && cbHeap <= 262_144n","cbHeap > 32_768n && cbHeap <= 262_144n")],False)   # U Q4
+mut('qHEAPHI',[("cbHeap >= 32_768n && cbHeap <= 262_144n","cbHeap >= 32_768n && cbHeap < 262_144n")],False)   # U Q4b
+mut('qHEAPMAX',[("cbHeap >= 32_768n && cbHeap <= 262_144n","cbHeap >= 32_768n && cbHeap <= 300_000n")],False)   # U Q3b
+mut('qHEAPMOD',[(" && cbHeap % 1024n === 0n)"," && cbHeap % 8n === 0n)")],False)   # U Q3c
+mut('qLOADED0',[('  if (cbLoaded === 0n) cbRej.push("SetLoadedAccountsDataSizeLimit 0");\n',"")],False)   # U Q3d
+mut('qREJNOFLAG',[("  if (cbRej.length) bad.push(`Agave rejects","  if (false as boolean) bad.push(`Agave rejects")],False)   # U Q3*
+mut('qFEEONREJ',[("if (payer.equals(expect.buyer) && !cbRej.length) {","if (payer.equals(expect.buyer)) {")],False)   # fuzz B.fee-figure-for-rejected-tx
+mut('qSLOTMIX',[("if (disc === 1) cbHeap = v; else if (disc === 2) cbLimit = v;","if (disc === 1) cbLimit = cbLimit ?? v; else if (disc === 2) cbLimit = v;")],False)   # U Q4 (heap read as a limit)
 PY
 ls client/custody_mut_*.ts e2e/custody-findings5-cm-*.ts | wc -l
 for f in client/custody_mut_*.ts; do node_modules/.bin/tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck $f 2>&1 | head -3; done

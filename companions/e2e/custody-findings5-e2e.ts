@@ -6,6 +6,9 @@
  * ATA / payment-source routes). A row is "ok" when its asserted outcome holds; the reviewed build must FAIL the finding rows.
  *  F1 (r5 veto A2, Attacker): the buyer is the fee payer and the seller adds a huge ComputeUnitPrice. F1b-F1d are honest sales; F1e: an
  *      in-memory Transaction without fee payer; F1f: the deprecated RequestUnits fee instruction; F1g: a price without a limit.
+ *      F1h-F1j (r14): the client's fee number equals the fee the simnet charged; F1k-F1m (lane addon-custody-pass): the same with ed25519 and
+ *      secp256k1 precompile instructions, two signatures in one ed25519 instruction, a 10-byte SetComputeUnitPrice; F1n: an invalid heap size is
+ *      flagged as a transaction Agave rejects, and the simnet does not land it.
  *  F2 (r5 veto A1 = R4-7, Attacker + Clerk): buyer-funded ATAs of seller keys. F2b: the buyer's own ATA of the NFT mint; F2c: another
  *      mint; F2e: others' ATAs.
  *  F3 (same class): a delegate of the buyer's payment account spends it without naming the buyer.
@@ -17,7 +20,7 @@
  * Env: as custody-e2e.ts + CUSTODY_ABI (5|6).
  */
 import fs from "node:fs";
-import { AccountMeta, ComputeBudgetProgram, Connection, Keypair, Message, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { AccountMeta, ComputeBudgetProgram, Connection, Ed25519Program, Keypair, Message, PublicKey, Secp256k1Program, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, MINT_SIZE, ACCOUNT_SIZE, createAccount as createTokAccount, mintTo, getAccount, createTransferInstruction,
   createInitializeMint2Instruction, createInitializeAccount3Instruction, getAssociatedTokenAddressSync, createAssociatedTokenAccountIdempotentInstruction, createApproveInstruction, createCloseAccountInstruction } from "@solana/spl-token";
 import { deriveDexVault, createMarket, initPortfolio, depositCollateral, refreshLeg, updateOracle } from "../../work/percolator-cli-local/src/lean/instructions.js";
@@ -161,6 +164,48 @@ async function main() {
       catch (e: any) { note = ` (send: ${errText(e).slice(0, 100)})`; }
       check(rid, claimed > 0n && claimed === charged, `${nm}: client says the fee can reach ${claimed}; the validator charged ${charged}${note}`);
     }
+  }
+
+  // ================= F1k-F1n (lane addon-custody-pass; council r16/r17 stated limit "surfpool's fee for precompile mixes ASSUMED", r17 notes 4 and 5): measured on the
+  // simnet (live mainnet feature set). The buyer pays the fee; the client's number is read from its fee flag (cap 0) and compared with meta.fee of the landed
+  // transaction. Precompile instructions carry valid signatures, so the sale itself lands.
+  {
+    const msgB = (t: string) => Buffer.from(`custody fee row ${t}`);
+    const ed1 = (t: string) => Ed25519Program.createInstructionWithPrivateKey({ privateKey: Keypair.generate().secretKey, message: msgB(t) });
+    const k1 = (t: string) => Secp256k1Program.createInstructionWithPrivateKey({ privateKey: Uint8Array.from(Keypair.generate().secretKey.subarray(0, 32)), message: msgB(t) });
+    /** one ed25519 instruction with TWO signatures (data[0] = 2), built from two one-signature instructions (layout: count, pad, 14-byte offsets per signature,
+     *  then public key 32 B, signature 64 B, message; instruction index 0xffff = this instruction) */
+    const ed2 = () => { const a = ed1("a").data, b = ed1("bb").data; const parts = [a, b].map((d) => ({ pk: d.subarray(16, 48), sig: d.subarray(48, 112), m: d.subarray(112) }));
+      const head = Buffer.alloc(2 + 14 * 2); head[0] = 2; let off = head.length; const body: Buffer[] = [];
+      parts.forEach((q, i) => { const o = 2 + 14 * i, pk = off, sg = pk + 32, ms = sg + 64;
+        head.writeUInt16LE(sg, o); head.writeUInt16LE(0xffff, o + 2); head.writeUInt16LE(pk, o + 4); head.writeUInt16LE(0xffff, o + 6); head.writeUInt16LE(ms, o + 8); head.writeUInt16LE(q.m.length, o + 10); head.writeUInt16LE(0xffff, o + 12);
+        body.push(Buffer.from(q.pk), Buffer.from(q.sig), Buffer.from(q.m)); off = ms + q.m.length; });
+      return new TransactionInstruction({ programId: Ed25519Program.programId, keys: [], data: Buffer.concat([head, ...body]) }); };
+    const pr = (m: bigint) => ComputeBudgetProgram.setComputeUnitPrice({ microLamports: m });
+    const pr10 = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.concat([pr(1_000_000n).data, Buffer.from([7])]) });   // 10-byte SetComputeUnitPrice(1e6)
+    /** sign with buyer + seller, send without preflight, then read meta.fee / meta.err and the buyer's SOL change */
+    const sendRaw = async (t: Transaction) => { t.sign(bob, alice); const b0 = await bal(bob.publicKey);
+      try { const sig = await conn.sendRawTransaction(t.serialize(), { skipPreflight: true }); await conn.confirmTransaction(sig, "confirmed").catch(() => null);
+        const info = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+        return { fee: info ? BigInt(info.meta?.fee ?? -1) : null, err: info ? JSON.stringify(info.meta?.err ?? null) : "not found", spent: BigInt(b0 - (await bal(bob.publicKey))) }; }
+      catch (e: any) { return { fee: null, err: `send refused: ${errText(e).slice(0, 100)}`, spent: BigInt(b0 - (await bal(bob.publicKey))) }; } };
+    const mixes: [string, string, (ag: any) => TransactionInstruction[]][] = [
+      ["F1k.client-fee-equals-validator-fee-D-ed25519-secp256k1-precompiles", "D [price 1e6, ed25519 1 sig, secp256k1 1 sig, SPL pay, Op 7] (no limit)", (ag) => [pr(1_000_000n), ed1("d"), k1("d"), pay10(), ag.op7()]],
+      ["F1l.client-fee-equals-validator-fee-E-ed25519-two-signatures-in-one-instruction", "E [price 1e6, ed25519 data[0] = 2, SPL pay, Op 7] (no limit)", (ag) => [pr(1_000_000n), ed2(), pay10(), ag.op7()]],
+      ["F1m.client-fee-equals-validator-fee-F-ten-byte-cu-price-counted", "F [10-byte SetComputeUnitPrice 1e6, SPL pay, Op 7] (no limit; the client flags the form and counts its price)", (ag) => [pr10, pay10(), ag.op7()]],
+    ];
+    for (const [rid, nm, mk] of mixes) {
+      const { ag } = await sale(); const t = await txFor(bob.publicKey, mk(ag));
+      const said = ag.clientSays(t, payment, { maxFeeLamports: 0n }).find((x) => x.includes("the fee can reach"));
+      const claimed = said ? BigInt(/can reach (\d+) lamports/.exec(said)![1]) : -1n;
+      const r = await sendRaw(t);
+      check(rid, claimed > 0n && r.fee === claimed && r.err === "null", `${nm}: client says the fee can reach ${claimed}; the validator charged ${r.fee} (meta.err ${r.err}; buyer SOL -${r.spent})`);
+    }
+    // F1n: a RequestHeapFrame of 1000 B (Agave: 32 KiB..256 KiB, multiple of 1 KiB) -> the client says the sale cannot land, gives no fee figure; the simnet does not land it and the buyer pays nothing
+    { const { ag } = await sale(); const t = await txFor(bob.publicKey, [ComputeBudgetProgram.requestHeapFrame({ bytes: 1000 }), pr(1_000_000n), pay10(), ag.op7()]);
+      const said = ag.clientSays(t, payment, { maxFeeLamports: 0n }); const r = await sendRaw(t);
+      check("F1n.invalid-heap-flagged-not-landed-buyer-pays-nothing", said.some((x) => x.includes("Agave rejects this transaction before it charges a fee")) && !said.some((x) => x.includes("the fee can reach")) && r.fee === null && r.spent === 0n,
+        `[heap 1000, price 1e6, SPL pay, Op 7]: client -> [${said.join("; ")}]; simnet: fee ${r.fee} (${r.err}), buyer SOL -${r.spent}`); }
   }
 
   // ================= F2 (r5 veto A1 = R4-7): buyer-funded ATAs of seller keys
