@@ -36,12 +36,13 @@ jobs:
           ./ci/test-launcher-single-source.sh > /tmp/launcher-single-source-neg.log || { cat /tmp/launcher-single-source-neg.log; exit 1; }
           ./ci/check-exit-absolutes.sh
           ./ci/test-exit-absolutes.sh
-      - name: FeedRelay prose lock (every comment line and 3+ word string registered by exact text) + negative tests (no Lean build)
+      - name: FeedRelay prose lock (every comment line and string literal registered by exact text; invisible characters refused; TS lexer == TypeScript scanner) + negative tests (no Lean build)
         working-directory: companions
         run: |
           python3 -I -B ci/check-funding-claims.py
           python3 -I -B ci/check-funding-claims.py counts
           python3 -I -B ci/check-funding-claims.py strip-check
+          python3 -I -B ci/check-funding-claims.py crosscheck
           python3 -I -B ci/test-funding-claims.py
       - name: Custody node dependencies (pinned web3.js / spl-token / tsx)
         working-directory: companions
@@ -125,6 +126,9 @@ jobs:
       - name: FeedRelay long-run funding sim
         working-directory: companions
         run: lake env lean --run tests/FeedRelayFundingSim.lean both
+      - name: FeedRelay T1H counter-example (tests/FeedRelaySA11.lean, kernel-checked by elaboration)
+        working-directory: companions
+        run: lake env lean tests/FeedRelaySA11.lean
   btranche-custody:
     needs: pin
     runs-on: ubuntu-latest

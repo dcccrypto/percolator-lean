@@ -186,15 +186,15 @@ def must_entries(name, rel, src, want):
 must_entries("LEX lean char quote then comment", "x.lean", "def c : Char := '\"'\n-- hello there world\n", ["hello there world"])
 must_entries("LEX lean prime ident", "x.lean", "def x' := 1 -- a b c\n", ["a b c"])
 must_entries("LEX lean string dashes", "x.lean", "def s := \"a -- b\" -- c d e\n", ["STR a -- b", "c d e"])
-must_entries("LEX lean raw string", "x.lean", "def s := r#\"x\"y\"# -- c d e\n", ["c d e"])
+must_entries("LEX lean raw string (r17: registered, any length)", "x.lean", "def s := r#\"x\"y\"# -- c d e\n", ["STR x\"y", "c d e"])
 must_entries("LEX lean raw string 3 words", "x.lean", "def s := r#\"x \"y z\"# -- c d e\n", ["STR x \"y z", "c d e"])
-must_entries("LEX lean interpolation with nested string", "x.lean", "def s := s!\"a {if q then \"b c d\" else \"e\"} f -- g\" -- c d e\n", ["STR a {if q then \"b c d\" else \"e\"} f -- g", "STR b c d", "c d e"])
+must_entries("LEX lean interpolation with nested string", "x.lean", "def s := s!\"a {if q then \"b c d\" else \"e\"} f -- g\" -- c d e\n", ["STR a {if q then \"b c d\" else \"e\"} f -- g", "STR b c d", "STR e", "c d e"])
 must_entries("LEX lean escaped quote in string", "x.lean", "def s := \"a \\\" b -- c\" -- c d e\n", ["STR a \\\" b -- c", "c d e"])
-must_entries("LEX lean 2-word string is not prose", "x.lean", "def s := \"a b\"\n", [])
+must_entries("LEX lean 2-word string is registered (r17; was: not prose)", "x.lean", "def s := \"a b\"\n", ["STR a b"])
 must_entries("LEX lean nested", "x.lean", "/- a /- b -/ c -/\ndef z := 1\n", ["a /- b -/ c"])
 must_entries("LEX ts regex quote", "x.ts", "const r = /\"/; // a b c\n", ["REGEX /\"/", "a b c"])
 must_entries("LEX ts division", "x.ts", "const r = 6n / 3n; // a b c\n", ["a b c"])
-must_entries("LEX ts string 3 words only", "x.ts", "f(\"one two\"); f(\"one two three\");\n", ["one two three"])
+must_entries("LEX ts strings of any length (r17; was: 3 words only)", "x.ts", "f(\"one two\"); f(\"one two three\");\n", ["one two", "one two three"])
 must_entries("LEX ts template lines", "x.ts", "const t = `a b ${x}\nc d`;\n", ["a b ${x}", "c d"])
 must_entries("LEX ts block comment stars", "x.ts", "/**\n * a b\n *  c d\n */\n", ["a b", "c d"])
 
@@ -361,8 +361,8 @@ must_fail("R15b-LS OUTPUT string sets relay against Core", run(texts={SIM: orig[
 must_fail("R15b-LS OUTPUT with the FC-3 assertion outside the row", run(texts={SIM: orig[SIM] + "\ndef zzS : String := \"relay paid >= Core alone paid on every market\"\n"}, lock=LOCKROWS + [(SIM, "OUTPUT", "STR relay paid >= Core alone paid on every market")]), "against Core")
 must_pass("R15b-LS an output label registered OUTPUT", run(texts={SIM: orig[SIM] + "\ndef zzS : String := \"scenario label with three words\"\n"}, lock=LOCKROWS + [(SIM, "OUTPUT", "STR scenario label with three words")]))
 # disclosed limits (the lock does not see these; a person reads the PLAIN list and the spec diff)
-must_pass("LIMIT 1-word TS string (m3)", run(texts={TS: orig[TS] + "\nexport const zzLabel = \"always-pays-in-full\";\n"}))
-must_pass("LIMIT 2-word TS string (m3)", run(texts={TS: orig[TS] + "\nexport const zzLabel2 = \"never underpays\";\n"}))
+must_fail("R17-2 1-word TS string (was LIMIT m3: passed before r17)", run(texts={TS: orig[TS] + "\nexport const zzLabel = \"always-pays-in-full\";\n"}), "not registered")
+must_fail("R17-2 2-word TS string (was LIMIT m3: passed before r17)", run(texts={TS: orig[TS] + "\nexport const zzLabel2 = \"never underpays\";\n"}), "not registered")
 must_pass("LIMIT spec text outside the allow-list section (m7)", run(tmp_edit=spec_edit(lambda s: s.replace("No per-maxMove lag figure is claimed.", "No per-maxMove lag figure is claimed. The relay always pays at least what Core pays, on any market.", 1))))
 must_pass("LIMIT PLAIN claim with no funding word, registered by a person (m9)", run(texts={TS: orig[TS] + "\n// The relay settles more for holders than Core alone does, on every market.\n"},
           lock=LOCKROWS + [(TS, "PLAIN", "The relay settles more for holders than Core alone does, on every market.")]))
@@ -496,6 +496,41 @@ strip_t("R16-8 strip-check: a Lean code change", lambda: sc(ROOT, texts={FR: ori
 strip_t("R16-8 strip-check: a TS code change", lambda: sc(ROOT, texts={TS: orig[TS].replace("MIN_MOVE_BPS = 2n", "MIN_MOVE_BPS = 3n", 1)}), True, "code changed")
 strip_t("R16-8 strip-check: a sim string change", lambda: sc(ROOT, texts={SIM: orig[SIM].replace("G8X SWEEP", "G8X SWEEP2", 1)}), True, "code changed")
 strip_t("R16-8 strip-check: code hidden behind a TS x!/ regex misread", lambda: sc(ROOT, texts={TS: orig[TS] + "\nconst zzH = zzx! / 2; zzEvil(); // c\n"}), True, "code changed")
+
+# ---- r17 (council r16 #2 / #7, r15-9b): invisible / separator characters, strings of any length, TS lexer == the TypeScript scanner
+must_fail("R17-1 U+200B joins two words in a TS comment", run(texts={TS: orig[TS] + "\n// relay\u200bpays\n"}), "U+200B")
+must_fail("R17-1 U+2028 inside a TS // comment (TS ends the line there)", run(texts={TS: orig[TS] + "\n// note\u2028zzEvil();\n"}), "U+2028")
+must_fail("R17-1 U+2800 between words in a Lean comment", run(texts={FR: orig[FR] + "\n-- relay\u2800pays more\n"}), "U+2800")
+must_fail("R17-1 U+00A0 in a Lean string", run(texts={SIM: orig[SIM] + "\ndef zzNb := \"a\u00a0b\"\n"}), "U+00A0")
+must_fail("R17-1 U+00A0 after # in the spec (the r16 P1 pseudo-heading) is refused as a character", run(tmp_edit=spec_edit(lambda s_: s_ + "\n#\u00a0x\n")), "U+00A0")
+must_fail("R17-1 U+FEFF anywhere in the spec", run(tmp_edit=spec_edit(lambda s_: s_.replace("## Purpose", "## Pur\ufeffpose", 1))), "U+FEFF")
+must_fail("R17-2 a 1-word Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS1 := \"overpays\"\n"}), "not registered")
+must_fail("R17-2 a 2-word Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS2 := \"relay overpays\"\n"}), "not registered")
+must_fail("R17-2 a symbol-only Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS3 := \" >= \"\n"}), "not registered")
+must_fail("R17-2 a 2-word TS string is registered", run(texts={TS: orig[TS] + "\nexport const zzT = \"always pays\";\n"}), "not registered")
+must_fail("R17-2 a 1-word TS template literal is registered", run(texts={TS: orig[TS] + "\nexport const zzU = `overpays`;\n"}), "not registered")
+xc = getattr(chk, "crosscheck", None)
+def xc_t(name, src, want_fail):
+    global n
+    if xc is None: n += 1; bad.append(f"{name}: crosscheck does not exist"); return
+    (must_fail if want_fail else must_pass)(name, xc(ROOT, texts={TS: src}), *(["lexer cross-check"] if want_fail else []))
+xc_t("R17-3 cross-check on the tree", orig[TS], False)
+xc_t("R17-3 `a.of / 2` then a // comment: the Python lexer reads a regex, TypeScript a division", orig[TS] + "\nexport const zzA = (a: { of: number }) => a.of / 2; // fund above cap\n", True)
+xc_t("R17-3 `1./2` then a // comment", orig[TS] + "\nexport const zzB = 1./2; // fund above cap\n", True)
+xc_t("R17-3 a plain division and comment (control)", orig[TS] + "\nexport const zzC = (q: number) => q / 2; // half\n", False)
+
+# ---- r17 (r16 #3 class): a Prop structure whose `: Prop` is on the next line, and a Greek variable bound as a Prop, are premises
+PROPML = "structure zzMl (n : Nat)\n    : Prop where\n  le : n ≤ 5\ntheorem zzMT (n : Nat) (hm : zzMl n) : n ≤ 5 := hm.le\n"
+must_fail("R17-4 multi-line `structure .. \\n : Prop` premise dropped from an FC-4 row", run(tmp_edit=add_decl_row(PROPML, "| FC-4 | `zzMT`: `n ≤ 5`. | thm:zzMT | " + NOID + " | `n ≤ 5` |")), "every hypothesis of zzMT")
+okm = run(tmp_edit=add_decl_row(PROPML, "| FC-4 | `zzMT`: if `zzMl n`, then `n ≤ 5`. | thm:zzMT | `(hm : zzMl n)`; " + NOID + " | `n ≤ 5` |"))
+must_pass("R17-4 control: the multi-line Prop premise quoted", [e for e in okm if e.startswith("FC-4:") and "not used" not in e])
+GREEK = "theorem zzGT {α : Prop} (n : Nat) (ha : α) (h : n < 5) : n ≤ 5 := Nat.le_of_lt h\n"
+must_fail("R17-4 Greek Prop variable premise `(ha : α)` dropped", run(tmp_edit=add_decl_row(GREEK, "| FC-4 | `zzGT`: if `n < 5`, then `n ≤ 5`. | thm:zzGT | `(h : n < 5)`; " + NOID + " | `n ≤ 5` |")), "every hypothesis of zzGT")
+
+# ---- r17: labelled ```lean blocks of the spec are verbatim copies of the source (CI `blocks`, inside `check`)
+must_fail("R17-5 an edited hypothesis inside a verbatim spec block", run(tmp_edit=spec_edit(lambda s_: s_.replace("(h : base < (premAbs - dead) * mult / 10_000)", "(h : base ≤ (premAbs - dead) * mult / 10_000)", 1))), "not the source text")
+must_fail("R17-5 a stale block label (line moved)", run(tmp_edit=spec_edit(lambda s_: s_.replace("`Companions/FeedRelay.lean:906`", "`Companions/FeedRelay.lean:907`", 1))), "not the source text")
+must_fail("R17-5 an unlabelled ```lean block", run(tmp_edit=spec_edit(lambda s_: s_ + "\n```lean\ntheorem zz : True := trivial\n```\n")), "without a `file:line` label")
 
 
 for b in bad: print("TEST FAIL:", b)

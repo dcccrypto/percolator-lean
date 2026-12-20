@@ -268,7 +268,7 @@ async function main() {
     { id: "L7", name: "$1 rate=cap flat price", p0: 1_000_000n, base: 10_000n, capField: 100n, maxStal: 300n, maxMove: 5n, path: flat(1_000_000n) },
     { id: "L8", name: "$100 rate=cap flat price", p0: P100, base: 10_000n, capField: 100n, maxStal: 300n, maxMove: 5n, path: flat(P100) },
     { id: "L9", name: "$1 rate=cap +-1bp/slot walk", p0: 1_000_000n, base: 10_000n, capField: 100n, maxStal: 300n, maxMove: 5n, path: walk(1_000_000n, 1n) },
-    { id: "Z1", name: "$1 rate=cap 5 bps cap (G = 144), +-1bp/slot walk: the tracking-priority zero", p0: 1_000_000n, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: walk(1_000_000n, 1n), zero: true },
+    { id: "Z1", name: "$1 rate=cap 5 bps cap (G = 144), +-1bp/slot walk", p0: 1_000_000n, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: walk(1_000_000n, 1n), zero: true },
     // fix round 6 (council r6): Toly's terms (maxMove 5, cap 5 bps/8h, maxStaleness 300) at rate == cap on a trend and a walk (veto: the r6
     // mark fell 263-452 bp behind on -9%/h); a $60k market (Core's cap >= 256 units a slot: never held); the launcher's extreme accepted
     // terms maxMove 2 / maxStaleness 1500 / cap 1%/8h (r6 #2: 15 units lost on one landing)

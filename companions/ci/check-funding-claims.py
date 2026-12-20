@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """PROSE LOCK for FeedRelay text (PROC-040 v2, 19 Dec 2026; lane beta/fr-claims, r15b). Replaces the lexical funding-claim check.
 
-Rule (deny by default over PROSE, not over words): every comment / docstring line, every TS string literal of 3+ words and every Lean string
-literal of 3+ words (`STR <text>`, interpolation holes kept) in the scope below is registered by its exact text AND occurrence count in
+Rule (deny by default over PROSE, not over words): every comment / docstring line, every TS string / template literal and every Lean string
+literal with a visible character (r17; was 3+ words) (`STR <text>`, interpolation holes kept) in the scope below is registered by its exact text AND occurrence count in
 ci/feedrelay-prose.tsv (file TAB class TAB count TAB text), with one class:
   POINTER  only names that exist (Lean / TS declarations, repo paths), `spec §Theorems <id>` cites with the id that belongs to the name,
            `spec §<section>` cites of a section the spec has, labels (L1, G15, r9, #4 ...), and the words of POINTER_VOCAB. A pointer has NO
@@ -20,10 +20,11 @@ row of class DRAFT / UNCLASSIFIED all FAIL. Line numbers may move. `regen` keeps
 new line as UNCLASSIFIED; it NEVER assigns POINTER, FC-n, PLAIN or OUTPUT. A person classes each UNCLASSIFIED row.
 
 SCOPE: Companions/FeedRelay.lean, Companions/FeedRelayVerify.lean, tests/FeedRelayFundingSim.lean, tests/FeedRelaySA11.lean,
-client/feedrelay.ts (comments + string literals of 3+ words; a TS regex literal is registered as `REGEX <text>`), and the lines of the
-section "Funding-claim allow-list" of docs/feed-relay-spec.md. NOT in scope (disclosed): TS / Lean strings of 1-2 words (a 2-word string
-cannot carry a sentence the PLAIN rule is about, but a label can), spec text outside that section (Crank, Theorems readings, Named-row facts),
-e2e/*.ts and README. Code is not edited by this lane (comment-stripped sources compare equal to the audit pin: `check-funding-claims.py strip FILE`).
+client/feedrelay.ts (comments + string literals; a TS regex literal is registered as `REGEX <text>`), and the lines of the
+section "Funding-claim allow-list" of docs/feed-relay-spec.md. r17: invisible / separator characters are refused in the scope and the whole
+spec (`invisible_chars`); `crosscheck` compares the TS lexer with the TypeScript scanner. NOT in scope (disclosed): text a program builds at
+run time from several literals (`++`, `s!` holes, `String.intercalate`; each literal is registered, the joining code is pinned by `strip-check`),
+spec text outside that section (Crank, Theorems readings, Named-row facts), e2e/*.ts and README. Code is not edited by this lane (comment-stripped sources compare equal to the audit pin: `check-funding-claims.py strip FILE`).
 
 Allow-list (spec): row = | FC-n | sentence | thm:<name> or row:<id> | premises | conclusion |. The sentence is a TEMPLATE, nothing else passes:
   thm:<name>  `<name>`: if `P1` and `P2`, then `C`.   P = the type of EVERY hypothesis binder of the Lean signature (the premises cell quotes all of
@@ -31,7 +32,8 @@ Allow-list (spec): row = | FC-n | sentence | thm:<name> or row:<id> | premises |
   row:<id>    <id>: <assertion>   the conclusion cell is the assertion text, which must stand on one line of the sim / e2e sources with the row id.
 A row is used by >= 1 source line.
 
-Usage: check-funding-claims.py [check] | regen | plain | strip FILE | strip-check | strip-hashes | counts   (exit 1 on any failure)
+Usage: check-funding-claims.py [check] | regen | plain | strip FILE | strip-check | strip-hashes | counts | crosscheck | blocks   (exit 1 on any failure;
+`check` includes `blocks`: every labelled ```lean block of the spec equals the source)
 """
 import os, re, sys, glob, bisect
 
@@ -161,7 +163,7 @@ def line_index(src):
 def norm(s): return " ".join(s.replace(" ", " ").split())
 
 def entries(rel, src):
-    """-> list of (lineno, text): the prose entries of one scoped source file (comment lines, 3+ word strings, regex literals)."""
+    """-> list of (lineno, text): the prose entries of one scoped source file (comment lines, string literals with a visible character, regex literals)."""
     ln = line_index(src); out = []
     if rel.endswith(".lean"):
         for kind, s, e in lean_tokens(src):
@@ -169,7 +171,7 @@ def entries(rel, src):
                 out.append((ln(s), norm(src[s + 2:e])))
             elif kind == "str":
                 body = src[src.index('"', s) + 1:src.rindex('"', s, e)] if '"' in src[s:e] else ""
-                if len(body.split()) >= 3:
+                if body.strip():   # r17: every string literal with a visible character (was: 3+ words)
                     for k, t in enumerate(body.split("\n")): out.append((ln(s) + k, "STR " + norm(t)))
             else:
                 body = src[s + 2:e - 2] if src[e - 2:e] == "-/" else src[s + 2:e]
@@ -184,7 +186,7 @@ def entries(rel, src):
             elif kind == "re": out.append((ln(s), "REGEX " + src[s:e]))
             else:
                 body = src[s + 1:e - 1]
-                if len(body.split()) >= 3:
+                if body.strip():   # r17: every string / template literal with a visible character (was: 3+ words)
                     for k, t in enumerate(body.split("\n")): out.append((ln(s) + k, norm(t)))
     return [(l, t) for l, t in out if t]
 
@@ -218,8 +220,11 @@ def data_heads(root):
     for f in lean_files(root):
         src = code_of(f, open(f, encoding="utf-8").read())
         for m in re.finditer(r"^\s*(?:@\[[^\]]*\]\s*)*(?:private\s+|protected\s+)?(?:structure|inductive|class)\s+([A-Za-z_][\w.']*)([^\n]*)", src, re.M):
-            # r16 #3: `structure DripOk (..) : Prop where` (also inductive / class into Prop) is a premise, not data
-            if re.search(r":\s*Prop\b", m.group(2)): continue
+            # r16 #3: `structure DripOk (..) : Prop where` (also inductive / class into Prop) is a premise, not data. r17: the header may span lines
+            # (`structure X (a : Nat)\n    : Prop where`): read up to `where` / `:=` / `|` / a blank line; any `: Prop` in it makes the name a premise
+            # (a `(p : Prop)` field binder then also counts: the error is on the safe side, the row must quote the binder).
+            hdr = re.match(r"(?s)(.*?)(?:\bwhere\b|:=|\n\s*\||\n\s*\n|\Z)", src[m.start(2):m.start(2) + 600]).group(1)
+            if re.search(r":\s*Prop\b", hdr) or re.search(r":\s*Prop\b", m.group(2)): continue
             out.add(m.group(1))
         out |= set(re.findall(r"^\s*(?:abbrev|def)\s+([A-Za-z_][\w.']*)\s*:\s*Type\b", src, re.M))
     return out
@@ -244,7 +249,8 @@ def is_premise(g, heads):
     if re.search(r"[≤≥<>=≠∀∃∧∨↔¬∣∈∉⊆]", typ): return True
     head = re.match(r"[^\s(]+", typ)
     head = head.group(0) if head else ""
-    return not (head in heads or re.fullmatch(r"[α-ωΑ-Ω]", head) is not None)
+    return not (head in heads or (re.fullmatch(r"[α-ωΑ-Ω]", head) is not None and head not in PROP_VARS.get("", set())))
+PROP_VARS = {"": set()}   # r17: Greek variables bound as `{α : Prop}` / `(α : Prop)` in the signature being read: a binder `(h : α)` is then a premise
 def lean_sigs(root):
     """theorem name -> (binder+hypothesis text, conclusion text after the binder colon, [premise binders (binder text, type text, names)]):
     signature text up to `:=`, comments removed. A premise is any binder that is not data (see is_premise): a ( ) / { } binder whose type is not a data
@@ -260,6 +266,7 @@ def lean_sigs(root):
                 elif ch == ":" and d == 0 and body[k:k + 2] != ":=": cut = k; break
             hyps = []
             if cut is not None:
+                PROP_VARS[""] = set(v for g in top_binders(body[:cut]) for mm in [re.fullmatch(r"[({⦃](.+?) : Prop[)}⦄]", g)] if mm for v in mm.group(1).split())
                 for g in top_binders(body[:cut]):
                     if is_premise(g, heads):
                         mm = re.fullmatch(r"[({⦃](.+?) : (.+)[)}⦄]", g)
@@ -536,7 +543,7 @@ def scan_all(root, texts=None):
         out[rel] = entries(rel, src)
     return out
 
-# OUTPUT (Lean string literals of 3+ words: scenario labels and result templates the sim prints): a human class like PLAIN; the screen refuses a
+# OUTPUT (Lean string literals: scenario labels and result templates the sim prints): a human class like PLAIN; the screen refuses a
 # string that sets the relay against Core with an ordering / quantifier word, unless it is the FC-n string of an allow-list row
 OUTPUT_SCREEN = re.compile(r">=|≥|\bat least\b|\bnever\b|\balways\b|\bmore than\b|\bless than\b|\bbetter\b|\bworse\b|\bat most\b|\bguarantee|\bbelow\b|\babove\b|\bexceeds?\b", re.I)
 def output_claim(t):
@@ -639,8 +646,105 @@ def check(root, texts=None, spec_override=None, lock_override=None):
             kk = next(i for i, (x, y) in enumerate(zip(a, b)) if x != y)
             errs.append(f"{f}: the order of the prose lines differs from the order of the lock rows (a swapped or moved comment / docstring?); first difference: file has `{a[kk][:70]}` where the lock has `{b[kk][:70]}`")
     errs += validate_allow(ctx)
+    errs += invisible_chars(root, texts)
+    errs += spec_blocks(root)[0]
     for t in sorted(set(ctx.allow) - ctx.used): errs.append(f"{t}: allow-list row is not used by any source line (stale)")
     return errs, ncls, present, reg, ctx, count
+
+# r17 (council r16 #2 / #7, r15-9b): characters a reader cannot see, or that some tools read as a line break or a word join, are refused in every scoped file
+# and in the whole spec: any space separator other than U+0020 (NBSP, U+2003 ...), the line / paragraph separators U+2028 / U+2029, format characters
+# (U+200B..U+200F, U+2060, U+FEFF, bidi controls ...), control characters other than TAB and LF, private-use / unassigned / surrogate code points,
+# and the blank letters U+2800, U+3164, U+115F, U+1160, U+FFA0, U+180E. So a heading cannot hide behind `#`+NBSP, a TS `//` comment cannot end early at
+# U+2028, and two words cannot be joined by an invisible character.
+INVIS_EXTRA = set("\u2800\u3164\u115f\u1160\uffa0\u180e")
+def invisible_chars(root, texts=None):
+    import unicodedata
+    errs = []
+    for rel in SCOPE + [SPEC]:
+        src = (texts or {}).get(rel)
+        if src is None:
+            p = os.path.join(root, rel)
+            if not os.path.exists(p): continue
+            src = open(p, encoding="utf-8").read()
+        for no, line in enumerate(src.split("\n"), 1):
+            for col, ch in enumerate(line, 1):
+                cat = unicodedata.category(ch)
+                if ch in INVIS_EXTRA or (cat in ("Zs", "Zl", "Zp", "Cf", "Co", "Cn", "Cs") and ch != " ") or (cat == "Cc" and ch != "\t"):
+                    errs.append(f"{rel}:{no}:{col}: invisible / separator character U+{ord(ch):04X} ({cat}) is refused in the FeedRelay prose scope")
+    return errs
+
+# r17 (council r16 #7, r15-9b TS residuals `a.of / 2`, `1./2`): the TS lexer above is a heuristic; `crosscheck` compares what it extracts from
+# client/feedrelay.ts (every comment line, string / template literal and regex literal, by line, kind and exact text) with what the real TypeScript
+# scanner and parser see (ci/feedrelay_tsscan.mjs; typescript pinned in package.json). Any difference fails, so the prose lock and the strip
+# check read the client exactly as TypeScript does.
+TSSCAN = "ci/feedrelay_tsscan.mjs"
+TS_SCOPE = [r for r in SCOPE if r.endswith(".ts")]
+def ts_items(src):
+    import collections
+    ln = line_index(src); out = []
+    for kind, s, e in ts_tokens(src):
+        if kind == "lc": out.append((ln(s), "lc", src[s + 2:e]))
+        elif kind == "bc":
+            body = src[s + 2:e - 2] if src[e - 2:e] == "*/" else src[s + 2:e]
+            for k, piece in enumerate(body.split("\n")): out.append((ln(s) + k, "bc", piece))
+        elif kind == "str": out.append((ln(s), "str", src[s + 1:e - 1]))
+        else: out.append((ln(s), "rx", src[s:e]))
+    return collections.Counter(out)
+def ts_truth(root, rel, src=None):
+    import json, subprocess, shutil, collections, tempfile
+    lib = os.environ.get("FR_TSLIB") or os.path.join(root, "node_modules", "typescript", "lib", "typescript.js")
+    if not os.path.isfile(lib): lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "node_modules", "typescript", "lib", "typescript.js")
+    node = shutil.which("node")
+    if not node: return None, "node is not installed (CI: actions/setup-node)"
+    if not os.path.isfile(lib): return None, f"{lib} missing: run `npm ci --ignore-scripts` in companions (typescript is pinned in package.json)"
+    path = os.path.join(root, rel); tmp = None
+    if src is not None:
+        tmp = tempfile.NamedTemporaryFile("w", suffix=".ts", delete=False, encoding="utf-8"); tmp.write(src); tmp.close(); path = tmp.name
+    try:
+        r = subprocess.run([node, os.path.join(os.path.dirname(os.path.abspath(__file__)), "feedrelay_tsscan.mjs"), lib, path], capture_output=True, text=True)
+    finally:
+        if tmp: os.unlink(tmp.name)
+    if r.returncode != 0: return None, f"{TSSCAN} failed: {r.stderr[-300:]}"
+    d = json.loads(r.stdout)
+    if d["parseErrors"]: return None, f"typescript reports parse errors in {rel}: {d['parseErrors'][:2]}"
+    try: pin = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "package.json")))["devDependencies"]["typescript"]
+    except Exception as e: return None, f"package.json does not pin typescript in devDependencies ({e})"
+    if d["ts"] != pin: return None, f"typescript {d['ts']} is installed, package.json pins {pin} (npm ci)"
+    k2 = {"str": "str", "rx": "rx", "lc": "lc", "bc": "bc"}
+    return collections.Counter((it["line"], k2[it["k"]], it["text"]) for it in d["items"]), d["ts"]
+def crosscheck(root, texts=None):
+    errs = []
+    for rel in TS_SCOPE:
+        src = (texts or {}).get(rel)
+        truth, ver = ts_truth(root, rel, src)
+        if truth is None: errs.append(f"lexer cross-check {rel}: {ver}"); continue
+        mine = ts_items(src if src is not None else open(os.path.join(root, rel), encoding="utf-8").read())
+        for (no, k, t), c in sorted((truth - mine).items()): errs.append(f"lexer cross-check {rel}:{no}: TypeScript {ver} sees a {k} the Python lexer does not extract: {t[:110]}")
+        for (no, k, t), c in sorted((mine - truth).items()): errs.append(f"lexer cross-check {rel}:{no}: the Python lexer extracts a {k} TypeScript {ver} does not see: {t[:110]}")
+    return errs
+
+# r17: the ```lean blocks of the spec that carry a `Companions/...lean:N` / `tests/...lean:N` label must be VERBATIM: the block equals the source lines
+# from line N on (right-trimmed), its last line up to the `:=` that follows it in the source. A stale label or an edited copy fails.
+BLOCK_LABEL = re.compile(r"`((?:Companions|tests)/[\w/]+\.lean):(\d+)`\s*$")
+def spec_blocks(root):
+    errs = []; n = 0
+    sp = open(os.path.join(root, SPEC), encoding="utf-8").read().split("\n"); i = 0
+    while i < len(sp):
+        m = BLOCK_LABEL.search(sp[i])
+        if m and i + 1 < len(sp) and sp[i + 1].strip() == "```lean":
+            j = i + 2; body = []
+            while j < len(sp) and sp[j].strip() != "```": body.append(sp[j].rstrip()); j += 1
+            n += 1; path = os.path.join(root, m.group(1)); L = int(m.group(2))
+            if not os.path.exists(path): errs.append(f"{SPEC}:{i + 1}: block label names a missing file {m.group(1)}"); i = j + 1; continue
+            src = [x.rstrip() for x in open(path, encoding="utf-8").read().split("\n")]
+            got = src[L - 1:L - 1 + len(body)]
+            ok = bool(body) and len(got) == len(body) and got[:-1] == body[:-1] and (got[-1] == body[-1] or (got[-1].startswith(body[-1]) and re.fullmatch(r"\s*:=.*", got[-1][len(body[-1]):]) is not None))
+            if not ok: errs.append(f"{SPEC}:{i + 1}: the ```lean block labelled {m.group(1)}:{L} is not the source text from that line (stale label or edited copy)")
+            i = j
+        elif re.match(r"\s*```lean\s*$", sp[i]) and not (i > 0 and BLOCK_LABEL.search(sp[i - 1])):
+            errs.append(f"{SPEC}:{i + 1}: a ```lean block without a `file:line` label (every Lean block in the spec is a labelled verbatim copy)")
+        i += 1
+    return errs, n
 
 CODEHASH = "ci/feedrelay-code-hashes.txt"
 def strip_hashes(root, texts=None):
@@ -685,6 +789,14 @@ def main(argv):
         errs = strip_check(root)
         for e in errs: print("FAIL:", e)
         print(f"feedrelay code identity: {len(SCOPE)} scoped files, comment-stripped == base pin; {len(errs)} failures"); return 1 if errs else 0
+    if mode == "blocks":
+        errs, nb = spec_blocks(root)
+        for e in errs: print("FAIL:", e)
+        print(f"feedrelay spec: {nb} labelled ```lean blocks compared with the source; {len(errs)} failures"); return 1 if errs else 0
+    if mode == "crosscheck":
+        errs = crosscheck(root)
+        for e in errs: print("FAIL:", e)
+        print(f"feedrelay TS lexer cross-check against the TypeScript scanner: {', '.join(TS_SCOPE)}; {len(errs)} failures"); return 1 if errs else 0
     if mode == "strip-hashes":
         for rel, h in strip_hashes(root).items(): print(f"{h}  {rel}")
         return 0

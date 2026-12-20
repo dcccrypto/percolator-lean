@@ -887,7 +887,7 @@ async function main() {
     const pl = planOf(pm.markPrice, dist, maxA, pCap, oW, dt === 1n && pm.maxMoveBps > 1n), reserve = pl.reserve, wantStep = pl.step, sent = cA.cumFundE6 - cB.cumFundE6;
     const remB = maxA - wantStep, fundCapW = remB === 0n ? 0n : (pCap < remB ? pCap : remB), wantSent = oW < fundCapW ? oW : fundCapW;
     check(`${id}.price-leaves-room`, landed && (id !== "RSV2" || dt === 1n) && post.markPrice - pm.markPrice === wantStep && sent === wantSent && sent > 0n && post.markPrice - pm.markPrice < maxA,
-      `${landed ? "landed" : "NOT landed"} at dt ${dt} (${tries} tries, ${dt === 1n ? "half clamp" : "full clamp"} ${maxA}): mark ${pm.markPrice} -> ${post.markPrice}, step ${post.markPrice - pm.markPrice} == maxAllowed ${maxA} - reserve ${reserve} (min(Core cap ${pCap}, owed ${oW}, maxAllowed/2)) = ${wantStep}; fundE6 sent ${sent} == ${wantSent} (r4 ELF: step ${maxA}, sent 0)`);
+      `${landed ? "landed" : "NOT landed"} at dt ${dt} (${tries} tries, ${dt === 1n ? "half clamp" : "full clamp"} ${maxA}): mark ${pm.markPrice} -> ${post.markPrice}, step ${post.markPrice - pm.markPrice} == min(distance ${dist}, maxAllowed ${maxA} - reserve ${reserve}) = ${wantStep} (reserve = min(Core cap ${pCap}, owed ${oW}, maxAllowed/2), cut to the lag budget); fundE6 sent ${sent} == ${wantSent} (r4 ELF: step ${maxA}, sent 0)`);
     await conservation(`${id}.conservation`);
   };
   {
@@ -1055,10 +1055,10 @@ async function main() {
   // fix round 9: was maxStaleness 20, whose r9 hold window ms - ms/8 = 18 is the new horizon of ms 36), source 3 bps away.
   {
     const r = await cadence("FR-HC1", { initPrice: 5_000_000n, fundingCfg: packFund(0n, 10_000n, 100n), minFundDt: 1n, every: 1n, attempts: 150, move: true, moveAtoms: 1_500n, maxStaleness: 36n, allowCarry: true, note: "r4 #2 payer every slot, remBudget = 0 at dt 1 ($5, rate == cap 1%/8h, source +-3 bps, maxStal 36)" });
-    check("FR-HC1.halved-cranks-held", r.refused > 0 && r.paid + r.carryUnits === r.ideal, `${r.refused} halved cranks held; collected ${r.paid} + ${r.carryUnits} carried of formula ${r.ideal} (reviewed ELF: exempt, funding dropped)`);
+    check("FR-HC1.cranks-held", r.refused > 0 && r.paid + r.carryUnits === r.ideal, `${r.refused} cranks held; collected ${r.paid} + ${r.carryUnits} carried of formula ${r.ideal} (reviewed ELF: exempt, funding dropped)`);
     // sibling: remBudget < pCap at dt 1 ($100: Core's 1-slot cap is 13 units, the halved step leaves 5 atoms of budget)
     const r2 = await cadence("FR-HC2", { initPrice: 100_000_000n, fundingCfg: packFund(0n, 10_000n, 100n), minFundDt: 1n, every: 1n, attempts: 100, move: true, moveAtoms: 19_995n, maxStaleness: 36n, allowCarry: true, note: "r4 #2 sibling remBudget < pCap at dt 1 ($100, rate == cap, source +-1.9995 bps, maxStal 36)" });
-    check("FR-HC2.halved-cranks-held", r2.refused > 0 && r2.paid + r2.carryUnits === r2.ideal, `${r2.refused} halved cranks held; collected ${r2.paid} + ${r2.carryUnits} carried of formula ${r2.ideal}`);
+    check("FR-HC2.cranks-held", r2.refused > 0 && r2.paid + r2.carryUnits === r2.ideal, `${r2.refused} cranks held; collected ${r2.paid} + ${r2.carryUnits} carried of formula ${r2.ideal}`);
   }
   // FR-CAP (council r4 #4, #7): rate == cap. The hold is the steady state: a payer cranking every slot is held on most attempts and lands about
   // once per `need <= pCap` slots; every landed gap stays below maxStaleness (the keeper window is never closed) and the funding is the formula.

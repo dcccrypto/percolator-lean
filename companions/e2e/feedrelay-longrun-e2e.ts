@@ -290,13 +290,13 @@ async function main() {
     { id: "L7", name: "$1 rate=cap flat price", p0: 1_000_000n, base: 10_000n, capField: 100n, maxStal: 300n, maxMove: 5n, path: flat(1_000_000n) },
     { id: "L8", name: "$100 rate=cap flat price", p0: P100, base: 10_000n, capField: 100n, maxStal: 300n, maxMove: 5n, path: flat(P100) },
     { id: "L9", name: "$1 rate=cap +-1bp/slot walk", p0: 1_000_000n, base: 10_000n, capField: 100n, maxStal: 300n, maxMove: 5n, path: walk(1_000_000n, 1n) },
-    { id: "Z1", name: "$1 rate=cap 5 bps cap (G = 144), +-1bp/slot walk: the tracking-priority zero", p0: 1_000_000n, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: walk(1_000_000n, 1n), zero: true },
+    { id: "Z1", name: "$1 rate=cap 5 bps cap (G = 144), +-1bp/slot walk", p0: 1_000_000n, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: walk(1_000_000n, 1n), zero: true },
     // fix round 6 (council r6): Toly's terms (maxMove 5, cap 5 bps/8h, maxStaleness 300) at rate == cap on a trend and a walk (veto: the r6
-    // mark fell 263-452 bp behind on -9%/h); a $60k market (Core's cap >= 256 units a slot: never held); the launcher's extreme accepted
+    // mark fell 263-452 bp behind on -9%/h); a $60k market (Core's cap >= 256 units a slot); the launcher's extreme accepted
     // terms maxMove 2 / maxStaleness 1500 / cap 1%/8h (r6 #2: 15 units lost on one landing)
     { id: "T1", name: "Toly terms $100 5 bps cap rate=cap source -9%/h (r6 veto)", p0: P100, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: trend(P100, -10_000n) },
     { id: "T2", name: "Toly terms $100 5 bps cap rate=cap +-1bp/slot walk", p0: P100, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: walk(P100, 1n) },
-    { id: "K1", name: "Toly terms $60k 5 bps cap rate=cap +-1bp/slot walk (Core cap >= 256 units: never held)", p0: 60_000_000_000n, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: walk(60_000_000_000n, 1n), qty: 10_000n },
+    { id: "K1", name: "Toly terms $60k 5 bps cap rate=cap +-1bp/slot walk (Core cap >= 256 units)", p0: 60_000_000_000n, base: 500n, capField: 5n, maxStal: 300n, maxMove: 5n, path: walk(60_000_000_000n, 1n), qty: 10_000n },
     { id: "FT1", name: "launcher corner maxMove 2 maxStaleness 1500 cap 1%/8h $100 rate=cap -9%/h (r6 #2)", p0: P100, base: 10_000n, capField: 100n, maxStal: 1500n, maxMove: 2n, path: trend(P100, -10_000n) },
     // FT2: the same corner at $1.37, where a clamp step (274 atoms) is under 2 x 256 units, so `fits` (2 pCap(dt+1) <= maxAllowed) ends the hold
     // near dt 720, before HOLD_UNITS or holdDt 1313; a -5 bp/h drift keeps the source inside the band (no tracking exemption) but moves the mark
@@ -556,7 +556,7 @@ async function main() {
       const halvedL = dt === 1n && pm.maxMoveBps > 1n;
       const kind = cutL ? "cut" : dt >= holdDtF ? "hb" : trackLim ? "trk" : !fits ? "fit" : pCapF >= 256n ? "big" : capHoldF === 0n ? "cap0" : pCapF === 0n ? "zero" : halvedL ? "halved" : "gated";
       // fix round 8: a "cut" landing (the reserve cut below min(pCap, owed, clamp/2) so the price takes Core's budget) carries the units it
-      // cannot pay (never drops them: dropped is checked by conservation); it is excluded from the `held_landing_grow` instance (spec §Theorems R2) and counted alone
+      // cannot pay up to `carryMaxW` and `fundSplitU` drops the rest, as at any landing (spec §Named-row facts, Cut landings); it is excluded from the `held_landing_grow` instance (spec §Theorems R2) and counted alone
       loss[kind as keyof typeof loss] += g; if (g > maxG && kind !== "cut") maxG = g; if (g > 0n && kind !== "gated" && kind !== "cut") lossyLandings++;
       if (post.markPrice === pm.markPrice && sent === 0n && dt < holdDtF && owes && capHoldF > 0n) noopLand++;   // round 7: the no-op hold needs capHold > 0
       thm(i, `landed dt ${dt}`, pm.markPrice, post.markPrice, target, raw, vStep, vRs, eB.ewmaPrice, post.lastOracleSlot, pm.lastOracleSlot);
