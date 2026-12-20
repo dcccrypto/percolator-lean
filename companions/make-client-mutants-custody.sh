@@ -57,7 +57,7 @@ mut('kK1',[('"KeccakSecp256k11111111111111111111111111111", "Ed25519SigVerify111
 mut('kLD',[('"BPFLoaderUpgradeab1e11111111111111111111111",\n  "BPFLoader1111111111111111111111111111111111", "BPFLoader2111111111111111111111111111111111", "LoaderV411111111111111111111111111111111111",','\n')])   # U G13-G16
 mut('kPSAT',[("  if (prio > U64_MAX) prio = U64_MAX;\n","")])   # U G18
 mut('nobufauth',[('for (const [nm, off] of [["insurance", 368], ["buffer", 408]] as const) {','for (const [nm, off] of [["insurance", 368]] as const) {')])   # U T1e T1f? T1e T1g
-mut('noprecflag',[("(${nSig} transaction signatures + ${af.preSigs} precompile signatures + priority","(${nSig} signatures + priority")])   # U G19
+mut('noprecflag',[("x (${nSig} transaction signatures + ${af.preSigs} precompile signatures) + priority","x (${nSig} signatures) + priority")])   # anchor updated (addon-custody-pass: fee flag arithmetic)   # U G19
 mut('nobacking',[("      for (const [nm, off] of [[\"insurance\", 368], [\"buffer\", 408]] as const) {","      for (const [nm, off] of [] as unknown as readonly [string, number][]) {")])
 
 # r18 (council lean-custody-r17 #1, O13, O19; lane beta-accept custody-text): every mutant below and above must be KILLED by unit5 + unit6 + custody-fee-fuzz.ts

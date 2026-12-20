@@ -172,7 +172,8 @@ async function main() {
   {
     const msgB = (t: string) => Buffer.from(`custody fee row ${t}`);
     const ed1 = (t: string) => Ed25519Program.createInstructionWithPrivateKey({ privateKey: Keypair.generate().secretKey, message: msgB(t) });
-    const k1 = (t: string) => Secp256k1Program.createInstructionWithPrivateKey({ privateKey: Uint8Array.from(Keypair.generate().secretKey.subarray(0, 32)), message: msgB(t) });
+    /** secp256k1's offsets name the instruction that holds the data: `at` = this instruction's index in the transaction */
+    const k1 = (t: string, at: number) => Secp256k1Program.createInstructionWithPrivateKey({ privateKey: Uint8Array.from(Keypair.generate().secretKey.subarray(0, 32)), message: msgB(t), instructionIndex: at });
     /** one ed25519 instruction with TWO signatures (data[0] = 2), built from two one-signature instructions (layout: count, pad, 14-byte offsets per signature,
      *  then public key 32 B, signature 64 B, message; instruction index 0xffff = this instruction) */
     const ed2 = () => { const a = ed1("a").data, b = ed1("bb").data; const parts = [a, b].map((d) => ({ pk: d.subarray(16, 48), sig: d.subarray(48, 112), m: d.subarray(112) }));
@@ -190,7 +191,7 @@ async function main() {
         return { fee: info ? BigInt(info.meta?.fee ?? -1) : null, err: info ? JSON.stringify(info.meta?.err ?? null) : "not found", spent: BigInt(b0 - (await bal(bob.publicKey))) }; }
       catch (e: any) { return { fee: null, err: `send refused: ${errText(e).slice(0, 100)}`, spent: BigInt(b0 - (await bal(bob.publicKey))) }; } };
     const mixes: [string, string, (ag: any) => TransactionInstruction[]][] = [
-      ["F1k.client-fee-equals-validator-fee-D-ed25519-secp256k1-precompiles", "D [price 1e6, ed25519 1 sig, secp256k1 1 sig, SPL pay, Op 7] (no limit)", (ag) => [pr(1_000_000n), ed1("d"), k1("d"), pay10(), ag.op7()]],
+      ["F1k.client-fee-equals-validator-fee-D-ed25519-secp256k1-precompiles", "D [price 1e6, ed25519 1 sig, secp256k1 1 sig, SPL pay, Op 7] (no limit)", (ag) => [pr(1_000_000n), ed1("d"), k1("d", 2), pay10(), ag.op7()]],
       ["F1l.client-fee-equals-validator-fee-E-ed25519-two-signatures-in-one-instruction", "E [price 1e6, ed25519 data[0] = 2, SPL pay, Op 7] (no limit)", (ag) => [pr(1_000_000n), ed2(), pay10(), ag.op7()]],
       ["F1m.client-fee-equals-validator-fee-F-ten-byte-cu-price-counted", "F [10-byte SetComputeUnitPrice 1e6, SPL pay, Op 7] (no limit; the client flags the form and counts its price)", (ag) => [pr10, pay10(), ag.op7()]],
     ];
