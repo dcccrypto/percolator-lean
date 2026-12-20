@@ -21,8 +21,8 @@ new line as UNCLASSIFIED; it NEVER assigns POINTER, FC-n, PLAIN or OUTPUT. A per
 
 SCOPE: Companions/FeedRelay.lean, Companions/FeedRelayVerify.lean, tests/FeedRelayFundingSim.lean, tests/FeedRelaySA11.lean,
 client/feedrelay.ts (comments + string literals; a TS regex literal is registered as `REGEX <text>`), and the lines of the
-section "Funding-claim allow-list" of docs/feed-relay-spec.md. r17: invisible / separator characters are refused in the scope and the whole
-spec (`invisible_chars`); `crosscheck` compares the TS lexer with the TypeScript scanner. NOT in scope (disclosed): text a program builds at
+section "Funding-claim allow-list" of docs/feed-relay-spec.md. r17: invisible / separator characters, and every non-ASCII character not on
+NONASCII_OK, are refused in the scope and the whole spec (`invisible_chars`); `crosscheck` compares the TS lexer with the TypeScript scanner. NOT in scope (disclosed): text a program builds at
 run time from several literals (`++`, `s!` holes, `String.intercalate`; each literal is registered, the joining code is pinned by `strip-check`),
 spec text outside that section (Crank, Theorems readings, Named-row facts), e2e/*.ts and README. Code is not edited by this lane (comment-stripped sources compare equal to the audit pin: `check-funding-claims.py strip FILE`).
 
@@ -657,6 +657,12 @@ def check(root, texts=None, spec_override=None, lock_override=None):
 # and the blank letters U+2800, U+3164, U+115F, U+1160, U+FFA0, U+180E. So a heading cannot hide behind `#`+NBSP, a TS `//` comment cannot end early at
 # U+2028, and two words cannot be joined by an invisible character.
 INVIS_EXTRA = set("\u2800\u3164\u115f\u1160\uffa0\u180e")
+# r17 self-attack: deny by default. A non-ASCII character is accepted only if it is on this list (the math / punctuation the scope uses);
+# anything else (combining marks such as U+034F / U+FE0F, Cyrillic or other look-alike letters) is refused, so a claim word cannot be
+# disguised. Greek alpha (a look-alike of `a`) is accepted only as a standalone token (no ASCII letter, digit or `_` on either side).
+NONASCII_OK = set("\u03b1\u2091\u2074\u27e9\u230b\u2309\u00a7\u00b7\u2016\u27e8\u230a\u2308\u2264\u2227\u2192\u2200\u2208\u2203\u22a2"
+                  "\u2228\u00d7\u2265\u00ac\u2193\u2260\u2194\u2190\u2212\u00b1\u21d2")
+def _word(c): return c.isascii() and (c.isalnum() or c == "_")
 def invisible_chars(root, texts=None):
     import unicodedata
     errs = []
@@ -671,6 +677,8 @@ def invisible_chars(root, texts=None):
                 cat = unicodedata.category(ch)
                 if ch in INVIS_EXTRA or (cat in ("Zs", "Zl", "Zp", "Cf", "Co", "Cn", "Cs") and ch != " ") or (cat == "Cc" and ch != "\t"):
                     errs.append(f"{rel}:{no}:{col}: invisible / separator character U+{ord(ch):04X} ({cat}) is refused in the FeedRelay prose scope")
+                elif ord(ch) > 127 and (ch not in NONASCII_OK or (ch == "\u03b1" and (_word(line[col - 2] if col > 1 else " ") or _word(line[col] if col < len(line) else " ")))):
+                    errs.append(f"{rel}:{no}:{col}: non-ASCII character U+{ord(ch):04X} ({cat}) is not on the FeedRelay allow-list (NONASCII_OK; Greek alpha only as a standalone token)")
     return errs
 
 # r17 (council r16 #7, r15-9b TS residuals `a.of / 2`, `1./2`): the TS lexer above is a heuristic; `crosscheck` compares what it extracts from
