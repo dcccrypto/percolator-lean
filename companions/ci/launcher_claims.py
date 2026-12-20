@@ -38,7 +38,7 @@ os.chdir(ROOT)
 LEAN = "Companions/Launcher.lean"
 CLIENT = "client/launcher.ts"
 TSV = "ci/launcher-claims.tsv"
-SUMMARY = "e2e/out/launcher-r16-summary.txt"
+SUMMARY = "e2e/out/launcher-r17-summary.txt"
 SUITES = {"f12": "e2e/launcher-findings12-e2e.ts"}
 OTHER = ["Companions/BufferTranche.lean", "Companions/BetaGate.lean", "Companions/FeedRelay.lean", "Companions/PositionCustody.lean",
          "Companions/LongTailVault.lean"]

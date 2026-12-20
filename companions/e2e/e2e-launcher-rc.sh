@@ -7,7 +7,7 @@
 # (scripts/_ub-deploy.ts via the M1 harness env), then OUR Launcher + FeeSplitter companion deployed next to it and
 # exercised by launcher-e2e.ts (create market through launcher, trade, distribute, conservation, refusals).
 # Usage: LAUNCHER_SO=<path> ./e2e-launcher.sh [label]   (default ELF: ../build/percolator_launcher.so)
-# Generic use by other companion implementers (specs/README.md):
+# Generic use by other companion implementers:
 #   RPC_PORT=19xxx EXTRA_PROGRAMS="feed_relay=/path/feed_relay.so other=/path/x.so" TEST=my-e2e.ts ./e2e-launcher.sh <label>
 #   each extra program is deployed with a fresh id exported as <NAME>_ID (upper-case, e.g. FEED_RELAY_ID); TEST runs from this dir.
 # Exit != 0 on any failed step or assertion. Own port (default 18999) and output dir; never touches the M1 lane's state.
