@@ -22,7 +22,7 @@ new line as UNCLASSIFIED; it NEVER assigns POINTER, FC-n, PLAIN or OUTPUT. A per
 SCOPE: Companions/FeedRelay.lean, Companions/FeedRelayVerify.lean, tests/FeedRelayFundingSim.lean, tests/FeedRelaySA11.lean,
 client/feedrelay.ts (comments + string literals; a TS regex literal is registered as `REGEX <text>`), and the lines of the
 section "Funding-claim allow-list" of docs/feed-relay-spec.md. r17: invisible / separator characters, and every non-ASCII character not on
-NONASCII_OK, are refused in the scope and the whole spec (`invisible_chars`); `crosscheck` compares the TS lexer with the TypeScript scanner. NOT in scope (disclosed): text a program builds at
+NONASCII_OK, are refused in the scope and the whole spec, and \\u / \\x escapes in the scope (`invisible_chars`); `crosscheck` compares the TS lexer with the TypeScript scanner. NOT in scope (disclosed): text a program builds at
 run time from several literals (`++`, `s!` holes, `String.intercalate`; each literal is registered, the joining code is pinned by `strip-check`),
 spec text outside that section (Crank, Theorems readings, Named-row facts), e2e/*.ts and README. Code is not edited by this lane (comment-stripped sources compare equal to the audit pin: `check-funding-claims.py strip FILE`).
 
@@ -673,6 +673,9 @@ def invisible_chars(root, texts=None):
             if not os.path.exists(p): continue
             src = open(p, encoding="utf-8").read()
         for no, line in enumerate(src.split("\n"), 1):
+            if rel != SPEC:
+                for m in re.finditer(r"\\[ux]", line):   # r17 self-attack: a \u / \x escape could spell a claim word the checker never reads
+                    errs.append(f"{rel}:{no}:{m.start() + 1}: escape `{m.group(0)}` is refused in the FeedRelay prose scope (write the character, or ASCII)")
             for col, ch in enumerate(line, 1):
                 cat = unicodedata.category(ch)
                 if ch in INVIS_EXTRA or (cat in ("Zs", "Zl", "Zp", "Cf", "Co", "Cn", "Cs") and ch != " ") or (cat == "Cc" and ch != "\t"):

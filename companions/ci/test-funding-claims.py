@@ -509,6 +509,8 @@ must_fail("R17-6 U+FE0F (variation selector, Mn) inside a Lean comment word", ru
 must_fail("R17-6 Cyrillic look-alike letter in a Lean string", run(texts={SIM: orig[SIM] + "\ndef zzCy := \"relay p\u0430ys more\"\n"}), "U+0430")
 must_fail("R17-6 Greek alpha inside a word in the spec", run(tmp_edit=spec_edit(lambda s_: s_.replace("## Purpose", "## Purp\u03b1se", 1))), "U+03B1")
 unit("R17-6 control: standalone alpha and the scope's math symbols pass the character rule", not getattr(chk, "invisible_chars", lambda *a_, **k_: ["no invisible_chars in this checker"])(ROOT, texts={FR: orig[FR] + "\n-- at \u03b1 = 0, \u2308(10\u2074 \u2212 \u03b1)\u00b7v/\u03b1\u2309 \u2264 x\n"}), "refused")
+must_fail("R17-7 a Lean \\u{..} escape in a string", run(texts={SIM: orig[SIM] + '\ndef zzEsc := "relay o\\u{76}erpays"\n'}), "escape")
+must_fail("R17-7 a TS \\x escape in a string", run(texts={TS: orig[TS] + '\nexport const zzEsc = "relay o\\x76erpays";\n'}), "escape")
 must_fail("R17-2 a 1-word Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS1 := \"overpays\"\n"}), "not registered")
 must_fail("R17-2 a 2-word Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS2 := \"relay overpays\"\n"}), "not registered")
 must_fail("R17-2 a symbol-only Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS3 := \" >= \"\n"}), "not registered")
