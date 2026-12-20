@@ -160,6 +160,68 @@ async function main() {
     }
     if (r.length === 0 && ref.fee > effCap) fail("B.BROKE-empty-and-buyer-overpays", `ref ${ref.fee} cap ${effCap}`);
   }
+  // ---- level C (council lean-custody-r18 #1): a fixed sweep, the same at any N and seed, of the ComputeBudget part of checkSaleTransaction
+  //  against the reference. Levels A and B draw values from pools, so a mutant whose boundary falls between pool values survived them
+  //  (r15-r18). Here the inputs are enumerated: every discriminant 0-255 at lengths 0-12 (value 65536, and 0 at lengths 5 and 9); each known instruction at every length 0 to its
+  //  size + 16; every heap value within 2 KiB of 32 KiB and of 256 KiB, every multiple of 256 up to 512 KiB, and the u32 edges; loaded
+  //  limits 0-3 and each power of two (and +-1) up to 2^32-1; limit and price edges; each ordered pair of known instructions (duplicates);
+  //  each known instruction with an account. Per input: Agave rejects <=> the "Agave rejects" flag; if it lands, the fee flag carries
+  //  the reference figure (cap 0, so the figure is always shown), "-byte form" <=> data longer than the instruction's size, the
+  //  accounts flag <=> accounts, and no other flag (the rest of the sale is honest).
+  {
+    const NEED = [0, 5, 5, 9, 5];
+    const ok32 = [32768n, 200_000n, 0n, 65536n];   // a value Agave accepts, per instruction 1-4 (price below)
+    const dataOf = (disc: number, v: bigint, len: number) => {
+      const full = disc >= 1 && disc <= 4 ? [disc, ...le(v, NEED[disc] - 1)] : [disc, ...le(v, 8)];
+      return Array.from({ length: len }, (_, i) => (i < full.length ? full[i] : (i * 37) & 255));
+    };
+    const val = (disc: number) => (disc === 3 ? 7n : ok32[disc - 1]);
+    const sweep = (cls: string, cbs: { d: number[]; acc?: boolean }[]) => {
+      const ixs = [...cbs.map((c) => cbIx(c.d, c.acc ? [{ pubkey: seller.publicKey, isSigner: false, isWritable: false }] : [])), pay(), op7()];
+      const tx = new Transaction().add(...ixs); tx.feePayer = buyer.publicKey; tx.recentBlockhash = PublicKey.default.toBase58();
+      const msg: any = tx.compileMessage(); const keys: PublicKey[] = msg.accountKeys, nSig = msg.header.numRequiredSignatures;
+      const ref = agaveRef(nSig, msg.compiledInstructions.map((c: any) => ({ prog: keys[c.programIdIndex].toBase58(), data: Uint8Array.from(c.data) })));
+      let r: string[]; try { r = C.checkSaleTransaction(tx, { program: CP, rec, buyer: buyer.publicKey, destTok, commit, payment, maxFeeLamports: 0n }); }
+      catch (e: any) { fail("C.threw", `${cls}: ${String(e?.message ?? e).slice(0, 100)}`); return; }
+      inc("C.inputs"); inc("C.inputs." + cls);
+      const what = `${cls} ${JSON.stringify(cbs.map((c) => (c.acc ? "acc:" : "") + Buffer.from(c.d).toString("hex")))}`.slice(0, 140);
+      const rejFlag = r.some((x) => x.includes(REJ)), feeFlag = r.find((x) => x.includes("the fee can reach")), unk = r.some((x) => x.includes("fee is not known"));
+      if ("rej" in ref) {
+        inc("C.ref-rejected");
+        if (!rejFlag) fail("C.agave-rejects-not-flagged", `${ref.rej} ${what} :: ${r.join(" | ").slice(0, 100)}`);
+        else if (feeFlag || unk) fail("C.fee-figure-for-rejected-tx", what);
+        else if (r.some((x) => !x.includes(REJ) && !/-byte form/.test(x) && !x.includes("ComputeBudget instruction with accounts"))) fail("C.other-flag", `${what} :: ${r.join(" | ").slice(0, 100)}`);
+        return;
+      }
+      inc("C.ref-lands");
+      if (rejFlag) { fail("C.REJ-flag-but-agave-accepts", `${what} :: ${r.join(" | ").slice(0, 100)}`); return; }
+      if (!feeFlag || !feeFlag.includes(`reach ${ref.fee} lamports`)) fail("C.fee-figure", `ref ${ref.fee} ${what} :: ${(feeFlag ?? "no fee flag").slice(0, 100)}`);
+      const long = cbs.some((c) => c.d.length > NEED[c.d[0]]), withAcc = cbs.some((c) => c.acc);
+      if (long !== r.some((x) => /-byte form/.test(x))) fail("C.form-flag", `${what} :: ${r.join(" | ").slice(0, 100)}`);
+      if (withAcc !== r.some((x) => x.includes("ComputeBudget instruction with accounts"))) fail("C.accounts-flag", `${what} :: ${r.join(" | ").slice(0, 100)}`);
+      // and nothing else: the sale is honest apart from its ComputeBudget instructions
+      const other = r.filter((x) => x !== feeFlag && !/-byte form/.test(x) && !x.includes("ComputeBudget instruction with accounts"));
+      if (other.length) fail("C.other-flag", `${what} :: ${other.join(" | ").slice(0, 100)}`);
+    };
+    // an unknown discriminant with an accepted value after it (65536: a client that read it as a known instruction would let it land) and with 0
+    for (let disc = 0; disc < 256; disc++) for (let len = 0; len <= 12; len++) if (disc === 0 || disc > 4 || len === 0) {
+      sweep("disc", [{ d: dataOf(disc, 65536n, len) }]); if (len === 5 || len === 9) sweep("disc", [{ d: dataOf(disc, 0n, len) }]); }
+    for (let disc = 1; disc <= 4; disc++) for (let len = 1; len <= NEED[disc] + 16; len++) sweep("length", [{ d: dataOf(disc, val(disc), len) }]);
+    const heaps = new Set<bigint>();
+    for (let x = 32768 - 2048; x <= 32768 + 2048; x++) heaps.add(BigInt(x));
+    for (let x = 262144 - 2048; x <= 262144 + 2048; x++) heaps.add(BigInt(x));
+    for (let x = 0; x <= 1 << 19; x += 256) heaps.add(BigInt(x));
+    for (const x of [U32, U32 - 1n, U32 - 1023n, 1n << 31n, (1n << 31n) + 1024n, 1n]) heaps.add(x);
+    for (const h of heaps) sweep("heap", [{ d: dataOf(1, h, 5) }]);
+    const loads = new Set<bigint>([0n, 1n, 2n, 3n, U32]);
+    for (let k = 1; k < 32; k++) for (const x of [(1n << BigInt(k)) - 1n, 1n << BigInt(k), (1n << BigInt(k)) + 1n]) loads.add(x);
+    for (const l of loads) sweep("loaded", [{ d: dataOf(4, l, 5) }]);
+    for (const l of [0n, 1n, 1_399_999n, 1_400_000n, 1_400_001n, 2n ** 31n, U32]) sweep("limit", [{ d: dataOf(2, l, 5) }, { d: dataOf(3, 1_000_000n, 9) }]);
+    for (const p of [0n, 1n, 999_999n, 1_000_000n, U64 / 1_400_000n, U64 / 1_400_000n + 1n, 1n << 63n, U64]) sweep("price", [{ d: dataOf(3, p, 9) }]);
+    for (let a = 1; a <= 4; a++) for (let b = 1; b <= 4; b++) sweep("pair", [{ d: dataOf(a, val(a), NEED[a]) }, { d: dataOf(b, val(b), NEED[b]) }]);
+    for (let a = 1; a <= 4; a++) sweep("accounts", [{ d: dataOf(a, val(a), NEED[a]), acc: true }]);
+    for (const k of ["C.ref-rejected", "C.ref-lands"]) if (!stats[k]) fail("coverage", `level C produced no ${k}`);
+  }
   for (const id of ["A.builtin", "A.precompile", "A.secp256r1", "A.token2022", "A.loader", "A.vote", "A.explicit-limit", "A.price", "A.prio-saturated", "A.total-saturated",
     "B.builtin", "B.precompile", "B.secp256r1", "B.token2022", "B.loader", "B.vote", "B.cb-limit", "B.cb-price", "B.cb-heap", "B.cb-loaded", "B.prio-saturated", "B.total-saturated",
     "B.over-cap-flagged", "B.within-cap", "B.exactly-at-cap", "B.unknown-flagged", "B.cb-flagged", "B.rejected-flagged", "B.form.legacy-tx", "B.form.legacy-bytes", "B.form.v0-tx", "B.form.v0-bytes"]) {
@@ -169,7 +231,7 @@ async function main() {
   console.log(JSON.stringify({ client: CLIENT, N, seed: SEED, stats: Object.fromEntries(Object.entries(stats).sort()) }, null, 1));
   for (const e of ex) console.log("EX " + e);
   const nBad = Object.keys(stats).filter((s) => s.startsWith("MISMATCH.")).reduce((a, s) => a + stats[s], 0);
-  console.log(`CUSTODY FEE FUZZ: ${nBad ? nBad + " MISMATCHES" : "0 mismatches"} (A ${stats["A.mixes"] ?? 0} mixes, B ${stats["B.mixes"] ?? 0} mixes, seed ${SEED})`);
+  console.log(`CUSTODY FEE FUZZ: ${nBad ? nBad + " MISMATCHES" : "0 mismatches"} (A ${stats["A.mixes"] ?? 0} mixes, B ${stats["B.mixes"] ?? 0} mixes, seed ${SEED}; C ${stats["C.inputs"] ?? 0} enumerated inputs)`);
   process.exit(nBad ? 1 : 0);
 }
 main().catch((e) => { console.error("FATAL", e?.stack ?? e); console.log("CUSTODY FEE FUZZ: FATAL"); process.exit(1); });

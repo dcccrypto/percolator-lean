@@ -14,6 +14,7 @@
 #  cm_cbaccts U W1 | cm_cbtwice U W2a W2b | cm_ata2 U W3 | cm_nodesttok U W4 | cm_nobackflag U C10 | cm_nounbacked U C9 | cm_noclamp U W7
 #  cm_nosignerflag U S1 S2 | cm_nsigcap U S1 | cm_noavailcap U C1 C3 C5 C9 C10 (+E P1) | cm_nogift E G1 G1b
 #  self-attack: cm_nogiftpay U N2 N3 (+E G9) | cm_nolazyclaim U C12 C14 (+E P2) | cm_nogiftother U N3 | cm_noracyflag U C11 (+E R1)
+#  r18 council + cause fix: aDISC6 aLOADMAX aTRAIL2REJ aHEAP0 rMOD512 rMOD2048 and the generated operator family cbop00.. (ComputeBudget code): offline gate
 set -euo pipefail; cd "$(dirname "$0")"
 python3 - <<'PY'
 import re
@@ -118,6 +119,59 @@ mut('qREJNOFLAG',[("  if (cbRej.length) bad.push(`Agave rejects","  if (false as
 mut('qFEEONREJ',[("if (payer.equals(expect.buyer) && !cbRej.length) {","if (payer.equals(expect.buyer)) {")],False)   # fuzz B.fee-figure-for-rejected-tx
 mut('qSLOTMIX',[("if (disc === 1) cbHeap = v; else if (disc === 2) cbLimit = v;","if (disc === 1) cbLimit = cbLimit ?? v; else if (disc === 2) cbLimit = v;")],False)   # U Q4 (heap read as a limit)
 mut('qOVFTEXT',[("${bk.realizedPool + bk.availIns > U64_MAX ? `R_m","${false as boolean ? `R_m")],False)   # U C16 (the overflowing front sum named as such)
+# council lean-custody-r18 #1 (aDISC6 aLOADMAX aTRAIL2REJ aHEAP0: attacker; rMOD512: risk): killed by fuzz level C (enumerated sweep)
+mut('aDISC6',[("if (d.length === 0 || disc === 0 || disc > 4) { cbRej.push(","if (d.length === 0 || disc === 0 || disc === 5) { cbRej.push(")],False)
+mut('aLOADMAX',[('  if (cbLoaded === 0n) cbRej.push("SetLoadedAccountsDataSizeLimit 0");','  if (cbLoaded === 0n || (cbLoaded !== null && cbLoaded > 67_108_864n)) cbRej.push(`SetLoadedAccountsDataSizeLimit ${cbLoaded}`);')],False)
+mut('aTRAIL2REJ',[("      if (d.length > need) bad.push(","      if (d.length > need + 1) { cbRej.push(`instruction ${i}: ComputeBudget instruction ${disc} has ${d.length} B`); return; }\n      if (d.length > need) bad.push(")],False)
+mut('aHEAP0',[("if (cbHeap !== null && !(cbHeap >= 32_768n","if (cbHeap && !(cbHeap >= 32_768n")],False)
+mut('rMOD512',[("cbHeap % 1024n === 0n","cbHeap % 512n === 0n")],False)
+mut('rMOD2048',[("cbHeap % 1024n === 0n","cbHeap % 2048n === 0n")],False)
+# r18 cause fix: OPERATOR mutants of the whole ComputeBudget code of checkSaleTransaction (generated, not chosen): each relational, logical,
+# numeric-constant (+-1; 1024 also /2 and x2) and `return;`-deletion edit of the code (string literals and comments masked) is one mutant cbopNN.
+# Excluded as EQUIVALENT (same lands/rejected, figure and flags on every input; the reason is checked by fuzz level C passing on them):
+#   `return;` after "a second <name>": the duplicate is rejected either way;  32_768n -> 32767n and 262_144n -> 262145n: the 1 KiB modulus rejects
+#   the added value either way.
+def _cbops():
+    def region(a, b):
+        assert src.count(a) == 1, a; i = src.index(a); return i, src.index(b, i) + len(b)
+    R = [region("    if (p.equals(ComputeBudgetProgram.programId)) {", "      return;\n    }\n"),
+         region("  // heap size and loaded-accounts limit Agave rejects", "  if (cbRej.length) bad.push(")]
+    out = []
+    for (i, j) in R:
+        code = [False] * (j - i); mode = ["code"]; depth = [0]; k = i
+        while k < j:
+            c = src[k]
+            if mode[-1] == "code":
+                if c in "\"'`": mode.append(c); depth.append(0)
+                elif c == "/" and src[k + 1] == "/":
+                    while src[k] != "\n": k += 1
+                    continue
+                elif c == "}" and len(mode) > 1 and depth[-1] == 0: mode.pop(); depth.pop()
+                else:
+                    if c == "{": depth[-1] += 1
+                    elif c == "}": depth[-1] -= 1
+                    code[k - i] = True
+            else:
+                if c == "\\": k += 2; continue
+                if c == mode[-1]: mode.pop(); depth.pop()
+                elif mode[-1] == "`" and c == "$" and src[k + 1] == "{": mode.append("code"); depth.append(0); k += 2; continue
+            k += 1
+        for mt in re.finditer(r">=|<=|===|!==|\|\||&&|(?<![=!<>])>(?!=)|(?<![=<])<(?!=)|\b\d[\d_]*n?\b|\breturn;", src[i:j]):
+            a, b = i + mt.start(), i + mt.end()
+            if not all(code[a - i:b - i]): continue
+            t = mt.group(); line = src[src.rfind("\n", 0, a) + 1:src.find("\n", a)]
+            rep = {">=": [">"], "<=": ["<"], ">": [">="], "<": ["<="], "===": ["!=="], "!==": ["==="], "||": ["&&"], "&&": ["||"], "return;": [";"]}.get(t)
+            if rep is None:
+                big = t.endswith("n"); v = int(t.rstrip("n").replace("_", "")); x = "n" if big else ""
+                rep = [f"{v+1}{x}"] + ([f"{v-1}{x}"] if v > 0 else []) + ([f"{v//2}{x}", f"{v*2}{x}"] if v == 1024 else [])
+            for r in rep:
+                if (t == "return;" and "a second ${name}" in line) or (t, r) in (("32_768n", "32767n"), ("262_144n", "262145n")): continue
+                out.append((a, b, r))
+    return out
+for n, (a, b, r) in enumerate(_cbops()):
+    open(f'client/custody_mut_cbop{n:02d}.ts', 'w').write(src[:a] + r + src[b:])
 PY
 ls client/custody_mut_*.ts e2e/custody-findings5-cm-*.ts | wc -l
-for f in client/custody_mut_*.ts; do node_modules/.bin/tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck $f 2>&1 | head -3; done
+# the generated cbop mutants are not type-checked: an operator flip can make TypeScript narrowing complain (cbop13: disc !== 0) while the JS
+# runs; the gate (FATAL = the fuzz could not load or run the client) catches a mutant that does not run
+for f in client/custody_mut_*.ts; do case $f in *_cbop*) continue;; esac; node_modules/.bin/tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck $f 2>&1 | head -3; done

@@ -26,6 +26,6 @@ client/custody.ts	581	code	-	if (m.length > MAX_TRAILING) throw new Error(`trade
 client/custody.ts	594	code	-	if (rest.length > MAX_TRAILING) throw new Error(`twm: at most ${MAX_TRAILING} trailing accounts`); // (client check; code read)
 docs/nft-custody-spec.md	64	kept	thm:n1_single_holder	- N2 (single holder). `n1_single_holder : (xs.map (fun t => t.amount.toNat)).sum ≤ 1 → (xs.filter TokView.passes).length ≤ 1`,
 docs/nft-custody-spec.md	101	kept	find8:ATK8b	row; find8:ATK8b: no withdraw-all amount). Each grief costs the griefer the deposited unit, which the holder receives at Close
-docs/nft-custody-spec.md	121	kept	thm:markWithin_iff	- **Sale value check.** Theorems cover single steps: `markWithin_iff : markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧
-docs/nft-custody-spec.md	122	kept	thm:markWithin_iff thm:checkMarkBound_ok thm:checkMarkBound_refuses thm:checkLegValue_checks	c.toNat ≤ n.toNat + b.toNat)`; `checkMarkBound_ok`, `checkMarkBound_refuses`; `checkLegValue_checks` (on success: j < n, the
+docs/nft-custody-spec.md	123	kept	thm:markWithin_iff	- **Sale value check.** Theorems cover single steps: `markWithin_iff : markWithin n c b = true ↔ (n.toNat ≤ c.toNat + b.toNat ∧
+docs/nft-custody-spec.md	124	kept	thm:markWithin_iff thm:checkMarkBound_ok thm:checkMarkBound_refuses thm:checkLegValue_checks	c.toNat ≤ n.toNat + b.toNat)`; `checkMarkBound_ok`, `checkMarkBound_refuses`; `checkLegValue_checks` (on success: j < n, the
 client/custody.ts	473	code	-	if (cbRej.length) bad.push(`Agave rejects this transaction before it charges a fee, so the sale cannot land: ${cbRej.join("; ")}`);

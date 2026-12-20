@@ -21,8 +21,9 @@ run1() { m=$1; c=../client/custody_mut_$m.js; d=$(mktemp -d)
   k=""; [ $r5 -ne 0 ] && k="$k unit5"; [ $r6 -ne 0 ] && k="$k unit6"; [ $rf -ne 0 ] && k="$k fuzz"
   rows=$(grep -E "^FAIL" $d/u6 | sed 's/^FAIL \([^:]*\):.*/\1/' | head -4 | tr '\n' ' ')
   fz=$(grep -E "^EX " $d/fz | head -1 | cut -c1-60)
-  # exit 0 with a fatal import error is not a kill: a mutant that does not even load must be a generator bug
-  grep -q "FATAL" $d/u6 $d/fz 2>/dev/null && k="$k FATAL"
+  # a mutant the fuzz cannot load or run is not a kill: it must be a generator bug (r18: a unit6 FATAL from a mutant that throws while the fuzz,
+  # which catches each call, reports mismatches, is a kill by the fuzz)
+  grep -q "CUSTODY FEE FUZZ: FATAL" $d/fz 2>/dev/null && k="$k FATAL"
   printf "%s\t%s\t%s\t%s\t%s\n" "$m" "$([ -n "$k" ] && ! echo "$k" | grep -q FATAL && echo KILLED || echo SURVIVED)" "$(echo $k)" "$rows" "$fz"; rm -rf $d; }
 export -f run1; export TSX N
 ls ../client/custody_mut_*.ts | sed 's#.*/custody_mut_##; s#\.ts$##' | sort | xargs -P "$J" -I{} bash -c 'run1 {}' | sort > "$OUT"
@@ -31,6 +32,7 @@ n=$(wc -l < "$OUT"); s=$(grep -c "SURVIVED" "$OUT" || true)
 cat "$OUT" | cut -c1-200
 echo "custody client mutants: $n generated, $((n - s)) KILLED, $s SURVIVED (unit5 + unit6 + fuzz N=$N seed 17)"
 [ "$n" -gt 40 ] || { echo "FAIL: only $n mutants generated"; exit 1; }
-for m in xSIGNLIM xSIGNPRICE xCAPSLACK xFIRSTBYTE xLIM0 xPRE7BIT; do grep -q "^$m	KILLED	.*fuzz" "$OUT" || { echo "FAIL: the fuzz does not kill $m"; exit 1; }; done
+c=$(grep -c "^cbop" "$OUT" || true); [ "$c" -ge 60 ] || { echo "FAIL: only $c ComputeBudget operator mutants (cbop) generated"; exit 1; }
+for m in xSIGNLIM xSIGNPRICE xCAPSLACK xFIRSTBYTE xLIM0 xPRE7BIT aDISC6 aLOADMAX aTRAIL2REJ rMOD512 rMOD2048; do grep -q "^$m	KILLED	.*fuzz" "$OUT" || { echo "FAIL: the fuzz does not kill $m"; exit 1; }; done
 [ "$s" -eq 0 ] || { echo "FAIL: surviving mutants"; grep SURVIVED "$OUT"; exit 1; }
 rm -f client/custody_mut_*.ts e2e/custody-findings5-cm-*-e2e.ts
