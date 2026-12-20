@@ -503,6 +503,7 @@ must_fail("R17-1 U+2028 inside a TS // comment (TS ends the line there)", run(te
 must_fail("R17-1 U+2800 between words in a Lean comment", run(texts={FR: orig[FR] + "\n-- relay\u2800pays more\n"}), "U+2800")
 must_fail("R17-1 U+00A0 in a Lean string", run(texts={SIM: orig[SIM] + "\ndef zzNb := \"a\u00a0b\"\n"}), "U+00A0")
 must_fail("R17-1 U+00A0 after # in the spec (the r16 P1 pseudo-heading) is refused as a character", run(tmp_edit=spec_edit(lambda s_: s_ + "\n#\u00a0x\n")), "U+00A0")
+must_fail("R17-1 U+000C (form feed, ASCII control) inside a TS comment", run(texts={TS: orig[TS] + "\n// relay\x0cpays\n"}), "U+000C")
 must_fail("R17-1 U+FEFF anywhere in the spec", run(tmp_edit=spec_edit(lambda s_: s_.replace("## Purpose", "## Pur\ufeffpose", 1))), "U+FEFF")
 must_fail("R17-6 U+034F (combining grapheme joiner, Mn) inside a TS comment word", run(texts={TS: orig[TS] + "\n// relay o\u034fverpays\n"}), "U+034F")
 must_fail("R17-6 U+FE0F (variation selector, Mn) inside a Lean comment word", run(texts={FR: orig[FR] + "\n-- fund\ufe0fing is paid\n"}), "U+FE0F")
