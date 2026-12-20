@@ -3,7 +3,7 @@
 # simnet (surfpool 1.10.0, live mainnet feature set) through `heavy`, one run per suite, PAR at a time.
 # Usage: run-btranche-r13.sh <out-dir> <label-prefix> <bt.so> <abi> <suite...>      suite = main | f3 .. f9 (btranche-e2e.ts, btranche-findingsN-e2e.ts)
 #   env: BASE_PORT (default 24600), PAR (default 3), LAUNCHER_SO/RELAY_SO/IM_SO (default: the CI-certified launcher, relay and Toly's d8dee78 InsuranceModule)
-# Result per suite: <out-dir>/<label>-<suite>.result  ("<name>: exit N | <summary line> | rows failed: ...")
+# Result per suite: <out-dir>/<label>-<suite>.result  ("<name>: exit N | <summary line> | elf <full sha256> | rows failed: ...")   (r16b: full sha256, council r14 #2)
 set -uo pipefail
 OUT=$1; PFX=$2; BTSO=$3; ABI=$4; shift 4
 C=$(cd "$(dirname "$0")/.." && pwd); mkdir -p "$OUT"
@@ -19,7 +19,7 @@ for S in "$@"; do
   ( ~/orch-lab/bin/heavy run --name beta-$nm --mem 6 -- env RPC_PORT=$port BT_ABI=$ABI TEST=$T.ts LAUNCHER_SO=$LSO BT_EXTRA="fakelauncher=$LSO fakeim=$IMSO feed_relay=$FR" BTRANCHE_SO=$BTSO ./e2e-btranche.sh $nm > "$OUT/$nm.stdout" 2>&1; rc=$?
     r=$(grep -ahE 'E2E[^:]*: [0-9]+ ok|: [0-9]+ ok / [0-9]+ failed|fatal' "$OUT/$nm.stdout" | tail -1 | cut -c1-200)
     f=$(grep -aE '^FAIL' "$OUT/$nm.stdout" | sed -E 's/^FAIL ([^:]*):.*/\1/' | tr '\n' ' ')
-    echo "$nm: exit $rc | $r | elf $(shasum -a 256 "$BTSO" | cut -c1-16) | rows failed: $f" | tee "$OUT/$nm.result" ) &
+    echo "$nm: exit $rc | $r | elf $(shasum -a 256 "$BTSO" | cut -d" " -f1) | rows failed: $f" | tee "$OUT/$nm.result" ) &
   sleep 3
 done
 wait

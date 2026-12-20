@@ -30,7 +30,7 @@ fi
 out=$(node_modules/.bin/tsx e2e/btranche-client-unit.ts 2>&1) || { echo "$out"; echo "FAIL: btranche client unit test"; exit 1; }
 echo "$out" | tail -4
 grep -qE "^BTRANCHE CLIENT UNIT: [0-9]+ ok / 0 failed" <<< "$out" || { echo "FAIL: no GREEN summary line"; exit 1; }
-for r in u13 u15 u16 u19 u21 u22 u23 u24 u25; do grep -q "^ok   $r\." <<< "$out" || { echo "FAIL: row $r did not run green"; exit 1; }; done
+for r in u13 u15 u16 u19 u21 u22 u23 u24 u25 u26; do grep -q "^ok   $r\." <<< "$out" || { echo "FAIL: row $r did not run green"; exit 1; }; done
 rout=$(node_modules/.bin/tsx e2e/btranche-render-unit.ts 2>&1) || { echo "$rout"; echo "FAIL: btranche render unit test"; exit 1; }
 echo "$rout" | tail -9 | cut -c1-260
 grep -qE "^BTRANCHE RENDER UNIT: 8 ok / 0 failed" <<< "$rout" || { echo "FAIL: no GREEN render summary line (want 8 rows)"; exit 1; }

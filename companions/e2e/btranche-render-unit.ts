@@ -183,7 +183,7 @@ const ALL_V7 = new Set(["on a dex created with allowFreeze 1", "the quote-token 
   "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)", "Direct InsuranceModule",
   "goes to the creator once the market is final", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)",
   "a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp", "sets minShares from a live quote",
-  "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms"]);
+  "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms", "until a later gain to the buffer"]);
 // entries that hold for every version of the cfg, so for the v4 - v6 scenarios as well
 const ALL_VERSIONS = new Set(["Direct InsuranceModule", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)", "Core charges to the buffer is taken from the junior first",
   "not a promise that no staker loses anything", "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)",
@@ -221,30 +221,40 @@ check("r6.every-disclosure-literal-rendered", never.length === 0, `${lits.filter
 // 50 bps (at least 1), where the quoted shares are: re-seed (senior value 0 and at most the 1000 dead shares) credit - 1000; else floor(credit * ss / sv)
 // with the 1 bp guard; a deposit the model says the program refuses must throw. In these views V = sv + jv, so the program's settle changes nothing.
 const AMOUNTS = [60_000_000n, 1_990_000_000n, 1_000n];
-let nInv = 0, nLand = 0, nRef = 0; const badInv: string[] = [];
-for (const [n, s] of Object.entries(sc)) {
-  if (!n.startsWith("v7-")) continue;
-  const v = view(s.o), q = stakerQuoteOf(cfgKey, v, []);
-  if (q.depositsBlocked) continue;
+// r16b (council r14 finding 5): the books also take every branch of the rule, not only the priced one: re-seed (ss 0 / 1000, a stale claim is reset),
+// below the dead shares, wiped-out (ss > 1000, sv 0), open deficit (ss > 1000, claim > sv), and the forgiven deficit (ss <= 1000, claim > sv: priced)
+const BOOKS: [string, { sv: bigint; seniorShares: bigint; claim: bigint }][] = [
+  ["reseed-empty", { sv: 0n, seniorShares: 0n, claim: 0n }], ["reseed-dead", { sv: 0n, seniorShares: 1_000n, claim: 0n }], ["reseed-dead-claim", { sv: 0n, seniorShares: 1_000n, claim: 5n }],
+  ["wiped", { sv: 0n, seniorShares: 2_000n, claim: 1_000_000n }], ["deficit", { sv: 900_000_000n, seniorShares: 1_000_000_000n, claim: 1_000_000_000n }],
+  ["forgiven", { sv: 5_000_000n, seniorShares: 1_000n, claim: 10_000_000n }]];
+let nInv = 0, nLand = 0, nRef = 0; const badInv: string[] = []; const br: Record<string, number> = {};
+const r7 = (n: string, o: VO) => {
+  const v = view(o), q = stakerQuoteOf(cfgKey, v, []);
+  if (q.depositsBlocked) return;
   const c = v.cfg, ss: bigint = c.seniorShares, sv: bigint = c.sv, kept: bigint = c.jv - (c.jPending < c.jv ? c.jPending : c.jv);
   for (const amt of AMOUNTS) {
-    let shares = 0n, refused = false;
-    if (ss <= 1000n && sv === 0n) { if (amt > 1000n) shares = amt - 1000n; else refused = true; }
-    else if (sv === 0n || (ss > 1000n && c.claim > sv)) refused = true;
-    else { shares = (amt * ss) / sv; refused = shares === 0n || !(amt * ss * 9999n <= shares * sv * 10000n); }
+    let shares = 0n, refused = false, b: string;
+    if (ss <= 1000n && sv === 0n) { b = "reseed"; if (amt > 1000n) shares = amt - 1000n; else { refused = true; b = "below-dead"; } }
+    else if (sv === 0n) { b = "wiped"; refused = true; }
+    else if (ss > 1000n && c.claim > sv) { b = "deficit"; refused = true; }
+    else { b = ss <= 1000n && c.claim > sv ? "forgiven" : "priced"; shares = (amt * ss) / sv; refused = shares === 0n || !(amt * ss * 9999n <= shares * sv * 10000n); if (refused) b += "-refused"; }
+    br[b] = (br[b] ?? 0) + 1;
     const floor = (shares * 9950n) / 10000n, wantMin = shares > 0n && floor === 0n ? 1n : floor;
     let ix: { data: Buffer } | null = null, thrownMsg = "";
     try { ix = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: amt }).ix; } catch (e) { thrownMsg = String((e as Error).message); }
     nInv++; if (refused) nRef++; else nLand++;
-    if (refused) { if (ix) badInv.push(`${n} amt ${amt}: model refuses, client built a deposit`); continue; }
-    if (!ix) { badInv.push(`${n} amt ${amt}: model lands ${shares} shares, client threw: ${thrownMsg.slice(0, 80)}`); continue; }
+    if (refused) { if (ix) badInv.push(`${n} amt ${amt}: model refuses (${b}), client built a deposit`); continue; }
+    if (!ix) { badInv.push(`${n} amt ${amt}: model lands ${shares} shares (${b}), client threw: ${thrownMsg.slice(0, 80)}`); continue; }
     const w1 = ix.data.readBigUInt64LE(1), w9 = ix.data.readBigUInt64LE(9), w17 = ix.data.readBigUInt64LE(17);
     if (ix.data.length !== 25 || ix.data[0] !== 1 || w1 !== amt || w9 !== wantMin || w17 !== kept)
-      badInv.push(`${n} amt ${amt}: words [${ix.data[0]}, ${w1}, ${w9}, ${w17}], want [1, ${amt}, ${wantMin}, ${kept}]`);
+      badInv.push(`${n} amt ${amt} (${b}): words [${ix.data[0]}, ${w1}, ${w9}, ${w17}], want [1, ${amt}, ${wantMin}, ${kept}]`);
   }
-}
-check("r7.deposit-words-match-model", nInv > 5000 && nLand > 1000 && nRef > 1000 && badInv.length === 0,
-  `${nInv} staker-path deposits over the v7 grid (${nLand} built, ${nRef} refused by the model); ${badInv.length} differ from the model${badInv.length ? ": " + badInv.slice(0, 4).join(" | ") : ""}`);
+};
+for (const [n, s] of Object.entries(sc)) if (n.startsWith("v7-")) r7(n, s.o);
+for (const [n, s] of Object.entries(sc)) if (n.startsWith("v7-") && n.includes("|f7|s8000|ss-")) for (const [bn, bo] of BOOKS) r7(`${n}|${bn}`, { ...s.o, ...bo });
+const BRANCHES = ["priced", "priced-refused", "reseed", "below-dead", "wiped", "deficit", "forgiven"];
+check("r7.deposit-words-match-model", nInv > 5000 && nLand > 1000 && nRef > 1000 && BRANCHES.every((b) => (br[b] ?? 0) > 0) && badInv.length === 0,
+  `${nInv} staker-path deposits over the v7 grid and ${BOOKS.length} branch books (${nLand} built, ${nRef} refused by the model; branches ${BRANCHES.map((b) => `${b} ${br[b] ?? 0}`).join(", ")}); ${badInv.length} differ from the model${badInv.length ? ": " + badInv.slice(0, 4).join(" | ") : ""}`);
 
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE RENDER UNIT: ${rows.length - failed} ok / ${failed} failed`);

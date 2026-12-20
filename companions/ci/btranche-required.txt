@@ -39,3 +39,4 @@ a market that is not final, a notice
 design: D1 Deposit price guard
 design: X10 settle wrap
 design: X11 payout rounding
+until a later gain to the buffer

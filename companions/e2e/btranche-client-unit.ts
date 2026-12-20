@@ -161,6 +161,16 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   const ix0 = depositSenior(env, { ...a1, minShares: 0n }), ix7 = depositSenior(env, { ...a1, minShares: 7n });
   check("u25.raw-needs-minShares", msg.includes("minShares is required") && ix0.data.readBigUInt64LE(9) === 0n && ix7.data.readBigUInt64LE(9) === 7n,
     `depositSenior without minShares: ${msg || "NO THROW"}; explicit 0n -> word 9 = ${ix0.data.readBigUInt64LE(9)}, 7n -> ${ix7.data.readBigUInt64LE(9)}`); }
+{ // r16b (council r14 finding 1): a wiped-out class with real stakers' shares left re-opens to deposits once a later gain restores the senior deficit;
+  // the disclosure says so (refused 1075, then 1081, until the senior value is back at the stakers' claim, or until the last of them has exited)
+  const base = { seniorShares: 2_000n, sv: 0n, claim: 1_000_000n, jv: 39_999_000n };
+  const at = (gain: bigint) => { const q = stakerQuoteOf(cfgKey, view({ ...base, V: 39_999_000n + gain }), []); return { q, m: mintQuote(q.books, 5_000_000n) }; };
+  const g0 = at(0n), g4 = at(400_000n), g10 = at(1_000_000n);
+  const all = g0.q.disclosure.join(" ");
+  check("u26.wiped-class-reopens-after-gain", g0.m.refusal === "wiped-out" && g4.m.refusal === "deficit-open" && g10.m.refusal === null && g10.m.shares > 0n
+    && all.includes("until a later gain to the buffer") && all.includes("brought the senior value back to the stakers' claim") && all.includes("1081"),
+    `ss 2000, sv 0, claim 1.0: gain 0 -> ${g0.m.refusal}, gain 0.4 -> ${g4.m.refusal}, gain 1.0 -> ${g10.m.refusal ?? "lands"} (${g10.m.shares} shares); the disclosure states the re-opening`); }
+
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
 process.exit(failed ? 1 : 0);

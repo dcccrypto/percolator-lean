@@ -6,6 +6,7 @@
 #  Bt13NoStage2  the second `require` (t <= credit - qa * 10000) removed -> D1.boundary-stage2-refused (a deposit that only the second require refuses lands; r14, pre-review v7 MED-2)
 #  Bt13NoStage1  the first `require` (qa <= credit / 10000) removed     -> D1.inflation-refused, D1.boundary-over-refused (r16, council r13 stated limit: with it gone,
 #                `credit - qa * 10000` wraps in UInt64 when qa > credit / 10000, so the second require passes and the deposit lands)
+#                NoStage1 vs Tol10 (both fail D1.boundary-over-refused): NoStage1 also fails D1.inflation-refused / victim-funds-intact and keeps D1.boundary-stage2-refused green
 # Usage: ./make-variants-btranche-r13.sh   (build/btranche13_<name>.so); GEN_ONLY=1 writes the Companions/Variants/Bt13*.lean sources only.
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
 mkdir -p Companions/Variants build logs

@@ -40,6 +40,9 @@ Rules on top of the lock:
 CODE rows (r16, pre-review F1): every top-level statement of client/btranche.ts is also a row of kind `code`, "NAME sha256:HEX", the sha256 of its tokens as
 the TypeScript parser reads them (comments and whitespace dropped). So no code edit of the client, with or without a literal (a line dropped by a
 condition on the slot or the gate, a minShares or minJunior word changed), passes without a diff in ci/btranche-prose.tsv that names the statement.
+SCOPE of the code rows: client/btranche.ts only. Its imports are outside this lock: `marketIdentity` / `parseMarketRecord` of client/launcher.ts
+(verifyTranche's market-identity problems; the Launcher add-on's own checks cover that file) and the four percolator-cli-local decoders
+(parseInsPool, parseModuleInsReceipt, deriveInsPool, parseMarket; not in this repo, stubbed by ci/check-btranche-client-unit.sh).
 LIMIT: the lock proves that literal text and client code did not change unseen. It does not prove that a line is shown, that changed code is right, or
 that a line is true (rule 5 is presence in a literal only): a regenerated lock passes whatever the code does. What is shown, and the deposit words, are
 checked by e2e/btranche-render-unit.ts for the scenario inputs it lists (a grid of versions, slots, gates, ...), not for every input; review does the rest.
