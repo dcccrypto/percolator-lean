@@ -1,0 +1,49 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[22:05:14 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/e2e/out/custody-v7-find6-g40, /Users/khubair/leanmig/keys/custody-local-v7-find6-g40)
+[22:05:15 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[22:05:15 +1s]     custody ELF: df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01    56952 B (/Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/build/position_custody.so)
+[22:05:15 +1s]     test file: 84ed7b6617d7fa9741751939812852b570059a4e071a42e79011594f58e02435 custody-findings6-e2e.ts; client: 1f4f903905cc080122409fc7dd57eaebf5ea91262296b12fed2419f6c290945d client/custody.ts 
+[22:05:15 +1s]     client used: 1f4f903905cc080122409fc7dd57eaebf5ea91262296b12fed2419f6c290945d client/custody.ts
+[22:05:15 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :27460
+[22:05:16 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[22:05:50 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/e2e/out/custody-v7-find6-g40/manifest.json
+[22:05:50 +36s] [3b] Toly's price driver (_r9-liq9-drive.ts, unmodified): keeps the mock Pyth feeds fresh so the OracleAmm quotes (own R9_SCRATCH, killed by pid only)
+[22:05:56 +42s] [4] deploy OUR PositionCustody companion next to it
+[22:05:58 +44s]     custody program FU2HVXbwi4HsH9NuUAuCXFNvUPVcfHGSEmgKUP6P9LHp: 
+[22:05:58 +44s] [5] custody-findings6-e2e.ts (custody e2e)
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+custody findings6 e2e: core CwnPpnUpVGLSuQ2gjaS2R7MPeu35ydcVteY6gHakRZeh custody FU2HVXbwi4HsH9NuUAuCXFNvUPVcfHGSEmgKUP6P9LHp client ../client/custody.js
+ok   G1.gift-lands-after-outsider-deposit: transferNow (client gift = true), then an outsider deposits 1 unit (portfolio bytes changed true): LANDED
+ok   G1b.gift-of-leg-position-lands-after-outsider-refresh: transferNow on a 1-leg position, then an outsider refreshes the leg (bytes changed true): LANDED
+ok   G2.priced-sale-after-outsider-deposit-refused-993: priced sale (real snapshot, bounds 0), outsider deposits 1 unit first: refused 993 (asserted: refused 993 and the buyer's token account still 0; sent with preflight, so no fee is asserted)
+ok   G3a.zero-snapshot-maxMarkMove-0-is-not-a-gift: zero snapshot, maxValueDrop 2^64-1, maxMarkMove 0: refused 993 (want 993)
+ok   G3b.zero-snapshot-maxValueDrop-0-is-not-a-gift: zero snapshot, maxValueDrop 0, maxMarkMove 2^64-1: refused 993 (want 993)
+ok   G4.real-snapshot-with-unbounded-value-is-not-a-gift: real snapshot, both bounds 2^64-1, outsider deposit in between: refused 993 (want 993: only the zero snapshot waives the bytes)
+ok   G5.zero-snapshot-with-leg-commitments-is-not-a-gift: zero snapshot, both bounds 2^64-1, one leg commitment (74 B): refused 993 (want 993: a gift is exactly 57 B)
+ok   G6.gift-deadline-still-994: gift with deadline = slot - 1: refused 994 (want 994)
+ok   G7.gift-not-last-still-995: [gift Op 7, transfer]: refused 995 (want 995)
+ok   G8.client-flags-gift-passed-off-as-sale: buyer priced a real snapshot; seller sends a gift-mode Op 7: client -> [custody Transfer commits to a different portfolio state than the one the buyer checked; maxValueDrop 18446744073709551615 > agreed 0; maxMarkMove 18446744073709551615 > agreed 0; custody Transfer is a GIFT (no snapshot, no value check) but the transaction also pays: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit]
+ok   Ku1.mark-up-1001-refused-997: seller moves the mark 100000000 -> 100001001 (+1001; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: refused 997 (want 997)
+ok   Ku2.mark-up-1000-lands: seller moves the mark 100000000 -> 100001000 (+1000; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: LANDED
+ok   Kd1.mark-down-1001-refused-997: seller moves the mark 100000000 -> 99998999 (-1001; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: refused 997 (want 997)
+ok   Kd2.mark-down-1000-lands: seller moves the mark 100000000 -> 99999000 (-1000; step LANDED); maxMarkMove 1000, maxValueDrop 2^62: LANDED
+ok   L1.lazy-gain-lands-with-maxValueDrop-0: short leg, mark -1000 (step LANDED): leg K 4611686018427387904 -> 4611686018437387904 (rose = a gain); maxValueDrop 0: LANDED
+ok   O1.leg-cost-beyond-u64-refused-997: committed K = 2^64-1 on one leg (rawBasis 20000000000, K now 4611686018427387904): leg cost 27670116110564327422 > 2^64-1 true; maxValueDrop 0: refused 997 (want 997)
+ok   O2.leg-cost-beyond-u64-with-unbounded-maxValueDrop-lands: same commitment, maxValueDrop 2^64-1 (the buyer accepted any drop): LANDED
+ok   O3.summed-cost-beyond-u64-refused-997: committed K = 2^64-1 on 2 legs: leg costs 13835058055282163711, 13835058055282163711 (each <= 2^64-1), sum 27670116110564327422 > 2^64-1; maxValueDrop 0: refused 997 (want 997)
+ok   O4.summed-cost-beyond-u64-with-unbounded-maxValueDrop-lands: same 2-leg commitment, maxValueDrop 2^64-1: LANDED
+ok   P1.covered-matches-core-with-fronting-off: step LANDED; after refresh: posPnl 10000000, R_m 0, I_m 1000000000, P+ 10000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core on the next refresh paid 0 (posPnl 10000000); verifyPosition -> [leg 0: market E33UZRgDJ86mnhCsHF1KfnzurDusKDV11twQPjkE4Htw would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh); how Core pays it from here: spec: Claim payout]
+ok   P2.fresh-gain-covered-matches-core: step LANDED; before any refresh: lazy gain 10000000, posPnl 0, R_m 0, P+ 0, I_m 1000000000, maxFrontBps 0; client covered false, unbackedClaims 10000000; Core refresh realized 0 of the claim 10000000 (posPnl now 10000000; capital+lockedMm moved 0 by the margin sync); verifyPosition -> [leg 0: market s6nva1XQABSKBuwZEuUzsBgca3RF342n3Z6XXv1ncrX would not pay this leg's PnL claim 10000000 now (R_m 0 + insurance Core may front 0 (maxFrontBps 0) < claims 10000000 after this leg's refresh); how Core pays it from here: spec: Claim payout]
+ok   G9.paid-gift-transfer-flagged: [seller withdraws 100 USDC, buyer pays 10 USDC, gift Op 7] with the buyer's expectation = giftCommit: client -> [expected 1 custody instruction, found 2; instruction 0 is a second custody instruction (op 1); custody Transfer is a GIFT (no snapshot, no value check) but the transaction also pays: a gift transaction may hold only ComputeBudget, the receiver's own NFT ATA create and the Op 7; a paid sale must commit to the position's bytes (saleCommit), not giftCommit]
+ok   R1.racy-claim-flagged-and-refresh-first-binds-it: step LANDED, X's loser refresh LANDED: X lazy gain 10000000, covered true; verifyPosition -> [leg 0: PnL claim 10000000 is not in capital yet; Core would pay it on a refresh of this leg now (spec: Pending claims). Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot]; seller refreshes X first (LANDED): X capital +10500000, verifyPosition -> []; seller's Y refresh (LANDED); sale LANDED; X capital at landing 208500000 (committed 208500000)
+ok   S1.pad-signers-flagged-signer-and-fee: buyer = fee payer, seller adds 3 pad signers: client -> [signer 7eSqT7SPRN4YXLdK4RznbCwB1Yc7R3ZfgHXuCVDvbksA is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer DNEuQqifGc1a1Eu6UkhxKdTeri99nV3QcvtACTpCtrxv is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); signer EHgUqvL6GzgLT9vWzEJdpAvCbnUMmvTLCm7Aobr4i8ks is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer 5000 lamports and gets its own instructions); the buyer is the fee payer and the fee can reach 25000 lamports (5000 lamports x (5 transaction signatures + 0 precompile signatures) + priority 0, priority = ceil(0 micro-lamports x 409000 CU / 1e6); Agave caps each part and the total at 2^64-1), more than the 10000 accepted]
+ok   E1.holder-withdraw-lands-after-outsider-deposit: outsider deposits 1 unit, holder withdraws 50 USDC: LANDED
+
+CUSTODY FINDINGS6 E2E: 25 ok / 0 failed
+[22:06:42 +88s] CUSTODY E2E (v7-find6-g40): GREEN in 88s; evidence /Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/e2e/out/custody-v7-find6-g40; log /Users/khubair/leanmig/lanes/addon-custody-pass/wt/companions/e2e/out/run-custody-v7-find6-g40-20261220-220514.log
