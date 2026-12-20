@@ -9,6 +9,8 @@
 # ci/btranche-required.txt is shown where it must be, and every rendered line is a registered literal (a str row of ci/btranche-prose.tsv) filled with values.
 # Below, the P1 mutants of the r13 attacker (text dropped or added without a letter-bearing literal, which the prose lock cannot see) are applied to a TEMP COPY of
 # the client and the render test must fail on each one. The real client is never edited.
+# r16 (pre-review F1): + probes P2, P3, P5, P6 (ci/btranche_probes.py: the same class, acting only on a real-cluster slot or gate OPEN), caught by the
+# render test's input grid and its row r7 (the staker path's minShares / minJunior words against an independent model).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 L=../work/percolator-cli-local/src/lean
@@ -27,12 +29,12 @@ fi
 [ -d node_modules/@solana/web3.js ] || npm ci --ignore-scripts --no-audit --no-fund
 out=$(node_modules/.bin/tsx e2e/btranche-client-unit.ts 2>&1) || { echo "$out"; echo "FAIL: btranche client unit test"; exit 1; }
 echo "$out" | tail -4
-echo "$out" | grep -qE "^BTRANCHE CLIENT UNIT: [0-9]+ ok / 0 failed" || { echo "FAIL: no GREEN summary line"; exit 1; }
-for r in u13 u15 u16 u19 u21 u22 u23 u24; do echo "$out" | grep -q "^ok   $r\." || { echo "FAIL: row $r did not run green"; exit 1; }; done
+grep -qE "^BTRANCHE CLIENT UNIT: [0-9]+ ok / 0 failed" <<< "$out" || { echo "FAIL: no GREEN summary line"; exit 1; }
+for r in u13 u15 u16 u19 u21 u22 u23 u24 u25; do grep -q "^ok   $r\." <<< "$out" || { echo "FAIL: row $r did not run green"; exit 1; }; done
 rout=$(node_modules/.bin/tsx e2e/btranche-render-unit.ts 2>&1) || { echo "$rout"; echo "FAIL: btranche render unit test"; exit 1; }
 echo "$rout" | tail -9 | cut -c1-260
-echo "$rout" | grep -qE "^BTRANCHE RENDER UNIT: 7 ok / 0 failed" || { echo "FAIL: no GREEN render summary line (want 7 rows)"; exit 1; }
-for r in r0 r3 r4 r5 r6; do echo "$rout" | grep -q "^ok   $r\." || { echo "FAIL: render row $r did not run green"; exit 1; }; done
+grep -qE "^BTRANCHE RENDER UNIT: 8 ok / 0 failed" <<< "$rout" || { echo "FAIL: no GREEN render summary line (want 8 rows)"; exit 1; }
+for r in r0 r3 r4 r5 r6 r7; do grep -q "^ok   $r\." <<< "$rout" || { echo "FAIL: render row $r did not run green"; exit 1; }; done
 # P1 negative tests: patch a temp copy, run the render test there, require the named rows to fail
 T=$(mktemp -d); trap 'rm -rf "$T"; if [ "$made" = 1 ]; then rm -rf ../work; fi' EXIT
 mkdir -p "$T/companions/client" "$T/companions/e2e" "$T/companions/ci" "$T/companions/docs" "$T/work/percolator-cli-local/src/lean"
@@ -41,7 +43,7 @@ const no = (n: string) => (..._a: unknown[]): never => { throw new Error(`stub $
 export const parseInsPool = no("parseInsPool"), parseModuleInsReceipt = no("parseModuleInsReceipt"), deriveInsPool = no("deriveInsPool");
 EOS
 echo 'export const parseMarket = (..._a: unknown[]): never => { throw new Error("stub parseMarket"); };' > "$T/work/percolator-cli-local/src/lean/parsers.ts"
-cp client/*.ts "$T/companions/client/"; cp e2e/btranche-render-unit.ts "$T/companions/e2e/"; cp ci/btranche-prose.tsv ci/btranche-required.txt "$T/companions/ci/"; cp docs/btranche-design.md "$T/companions/docs/"
+cp client/*.ts "$T/companions/client/"; cp e2e/btranche-render-unit.ts "$T/companions/e2e/"; cp ci/btranche-prose.tsv ci/btranche-required.txt ci/btranche_probes.py "$T/companions/ci/"; cp docs/btranche-design.md "$T/companions/docs/"
 cp package.json "$T/companions/"; ln -s "$PWD/node_modules" "$T/companions/node_modules"
 mutate() {  # $1 name, $2 the JS lines inserted before `return lines;` of trancheDisclosure, $3 rows that must fail
   cp client/btranche.ts "$T/companions/client/btranche.ts"
@@ -52,7 +54,7 @@ i = s.index("export function trancheDisclosure"); j = s.index("  return lines;\n
 open(p, "w", encoding="utf-8").write(s[:j] + os.environ["MUT"] + "\n" + s[j:])
 EOP
   local o; o=$(cd "$T/companions" && node_modules/.bin/tsx e2e/btranche-render-unit.ts 2>&1) && { echo "$o" | tail -12; echo "FAIL: mutant $1 was NOT caught by the render test"; exit 1; }
-  for r in $3; do echo "$o" | grep -q "^FAIL $r\." || { echo "$o" | tail -12; echo "FAIL: mutant $1: row $r did not fail"; exit 1; }; done
+  for r in $3; do grep -q "^FAIL $r\." <<< "$o" || { echo "$o" | tail -12; echo "FAIL: mutant $1: row $r did not fail"; exit 1; }; done
   echo "killed: $1 (failed rows: $(echo "$o" | grep -o '^FAIL r[0-9]' | cut -c6- | tr '\n' ' '))"
 }
 DROP='  for (let i = lines.length - 1; i >= 0; i--) if (lines[i].startsWith(String.fromCharCode(68,105,114,101,99,116,32,73))) lines.splice(i, 1);'
@@ -62,4 +64,15 @@ $HEAD" "r3 r4 r6"
 mutate "P1-drop (drop the Direct InsuranceModule line only)" "$DROP" "r4 r6"
 mutate "P1-push (push the O6 headline only)" "$HEAD" "r3"
 mutate "P1-splice (drop a line by index, no literal at all)" "  lines.splice(lines.findIndex((l) => l.charCodeAt(0) === 68 && l.charCodeAt(1) === 105), 1);" "r4 r6"
+# r16 (pre-review F1): the same class gated on an input the r15 scenarios never used; the grid and r7 must see each (ci/btranche_probes.py)
+probe() {  # $1 probe name, $2 rows that must fail
+  cp client/btranche.ts "$T/companions/client/btranche.ts"; python3 -I ci/btranche_probes.py apply "$1" "$T/companions/client/btranche.ts"
+  local o; o=$(cd "$T/companions" && node_modules/.bin/tsx e2e/btranche-render-unit.ts 2>&1) && { echo "$o" | tail -12; echo "FAIL: probe $1 was NOT caught by the render test"; exit 1; }
+  for r in $2; do grep -q "^FAIL $r\." <<< "$o" || { echo "$o" | tail -12; echo "FAIL: probe $1: row $r did not fail"; exit 1; }; done
+  echo "killed: $1 (failed rows: $(echo "$o" | grep -o '^FAIL r[0-9]' | cut -c6- | tr '\n' ' '))"
+}
+probe P2 "r3 r4"   # Direct InsuranceModule line dropped and the r11 headline pushed, on slots above 10^8
+probe P3 "r4"      # allowFreeze issuer-powers line dropped when the gate is OPEN
+probe P5 "r7"      # minShares 0 on slots above 10^8
+probe P6 "r7"      # minJunior 0 on slots above 10^8
 echo "OK: BufferTranche client unit test GREEN (stubbed percolator-cli decoders: $made)"

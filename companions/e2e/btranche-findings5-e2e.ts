@@ -133,8 +133,8 @@ async function world(tag: string, lcfg: LCfg, o: { bob?: boolean; maxStaleness?:
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: L.pool, dex: DEX, market: L.mkt, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   await send([depositJunior(env, { owner: creator.publicKey, sourceToken: tok.creator, amount: 40_000_000n, imReceiptSigner: true })], [creator, imRec.kp]);
   const recA = await newProgAcct(BT, REC_SIZE), recB = await newProgAcct(BT, REC_SIZE);
-  if (!o.noAlice) await send([recA.ix, depositSenior(env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
-  if (o.bob) await send([recB.ix, depositSenior(env, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
+  if (!o.noAlice) await send([recA.ix, depositSenior(env, { minShares: 0n, minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
+  if (o.bob) await send([recB.ix, depositSenior(env, { minShares: 0n, minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
   const snap = async () => {
     const cfg = cfgOf(await acct(env.cfg)); const pool = parseInsPool(await acct(L.pool)); const mkt = parseMarket(await acct(L.mkt));
     const r = parseModuleInsReceipt(await acct(imRec.kp.publicKey));
@@ -231,7 +231,7 @@ const EXPECT = { percProg: P, imProg: IM, launcherProg: LP };
 /** a staker deposit through the client staker path; on a cfg the client flags (v5) it falls back to the raw 25 B form with the same
  *  minJunior, so the chain behaviour is compared like for like */
 function stakerIx(env: TrEnv, q: Awaited<ReturnType<typeof quoteStakerDeposit>>, a: { receipt: PublicKey; freshReceipt: boolean; owner: PublicKey; sourceToken: PublicKey; amount: bigint }) {
-  return q.problems.length || q.depositsBlocked ? depositSenior(env, { ...a, minJunior: q.minJunior }) : stakerDeposit(env, q, a).ix;
+  return q.problems.length || q.depositsBlocked ? depositSenior(env, { ...a, minShares: a.minShares ?? 0n, minJunior: q.minJunior }) : stakerDeposit(env, q, a).ix;
 }
 const ix17 = (ix: TransactionInstruction) => new TransactionInstruction({ programId: ix.programId, keys: ix.keys, data: ix.data.subarray(0, 17) });
 
@@ -294,7 +294,7 @@ async function main() {
   await guard("r5-1", async () => {
     // the 17 B form (no minJunior, the v5 client default) is refused; the same deposit with minJunior lands
     const w = await world("r5-1l", lcfg); const recE = await newProgAcct(BT, REC_SIZE);
-    const raw = depositSenior(w.env, { receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: 2_000_000n, minJunior: 0n });
+    const raw = depositSenior(w.env, { minShares: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: 2_000_000n, minJunior: 0n });
     const d17 = await attempt([recE.ix, ix17(raw)], [recE.kp, w.erin]);
     const d25 = await attempt([recE.ix, raw], [recE.kp, w.erin]);
     check("r5-1.legacy-17b-refused", d17 !== null && d25 === null, `DepositSenior without the minJunior word (17 B): ${show(d17)} (want refused); with it (25 B): ${show(d25)}`);

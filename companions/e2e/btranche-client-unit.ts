@@ -39,7 +39,7 @@ const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);   // sample tranches use 
 // fail closed
 { const a0 = { receipt: k(), freshReceipt: false, owner: k(), sourceToken: k(), amount: 1n };
   const q = stakerQuoteOf(cfgKey, view(), []);
-  check("u6.raw-needs-minJunior", thrown(() => depositSenior(env, a0 as any)) && !thrown(() => depositSenior(env, { ...a0, minJunior: 0n })), "depositSenior without minJunior throws; explicit 0n is allowed (test setups)");
+  check("u6.raw-needs-minJunior", thrown(() => depositSenior(env, a0 as any)) && !thrown(() => depositSenior(env, { minShares: 0n, ...a0, minJunior: 0n })), "depositSenior without minJunior throws; explicit 0n is allowed (test setups)");
   check("u7.problems-refused", thrown(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view(), ["pins.imProg != expected"]), a0)), "a quote with verification problems cannot build a deposit");
   check("u8.other-cfg-refused", thrown(() => stakerDeposit({ ...env, cfg: k() }, q, a0)), "a quote for another tranche cannot build a deposit");
   check("u9.empty-disclosure-refused", thrown(() => stakerDeposit(env, { ...q, disclosure: [] }, a0)), "a quote without a disclosure cannot build a deposit"); }
@@ -155,6 +155,12 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   const line = mintLines(mw, 1_000_000n).join(" ");
   check("u24.wiped-out-price-line", mw.refusal === "wiped-out" && line.includes("Share price: n/a (no senior value is left)") && line.includes("would be refused now (wiped-out)") && !line.includes("first deposit"), line); }
 
+{ // r16 (council r13 #5): the raw builder fails closed on minShares too; an explicit 0n is sent as given (test setups), the on-chain guard 1090 still applies
+  const a1 = { receipt: k(), freshReceipt: false, owner: k(), sourceToken: k(), amount: 1n, minJunior: 0n };
+  let msg = ""; try { depositSenior(env, a1 as any); } catch (e) { msg = String((e as Error).message); }
+  const ix0 = depositSenior(env, { ...a1, minShares: 0n }), ix7 = depositSenior(env, { ...a1, minShares: 7n });
+  check("u25.raw-needs-minShares", msg.includes("minShares is required") && ix0.data.readBigUInt64LE(9) === 0n && ix7.data.readBigUInt64LE(9) === 7n,
+    `depositSenior without minShares: ${msg || "NO THROW"}; explicit 0n -> word 9 = ${ix0.data.readBigUInt64LE(9)}, 7n -> ${ix7.data.readBigUInt64LE(9)}`); }
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);
 process.exit(failed ? 1 : 0);

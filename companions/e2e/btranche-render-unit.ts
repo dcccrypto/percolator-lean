@@ -10,7 +10,10 @@
  *       mintLines, depositSenior, stakerDeposit) filled with values, and that literal's text is a registered `str` row of ci/btranche-prose.tsv.
  *       No unregistered text may be rendered. The values that fill a `${...}` hole are restricted: numbers, the refusal names of `mintQuote`, the
  *       nested literals of the hole's own expression, and (for the `problems.join` of stakerDeposit) the caller's own problem strings.
- *   (c) the top-level literals of trancheDisclosure and mintLines are each rendered by at least one scenario (a literal that no scenario reaches is listed).
+ *   (c) the top-level literals of trancheDisclosure and mintLines are each rendered by at least one scenario (a literal that no scenario reaches is listed);
+ *   (d) r16: the staker path's deposit words (minJunior, minShares) equal an independent model of the program's rule on every v7 scenario.
+ * r16 (pre-review F1): each scenario is rendered over a grid of slot / gate / pool / gain-split / share-count inputs (see GRID). Only those inputs are
+ * checked: text or words that depend on an input outside the grid are not (the CODE rows of the prose lock make any client code edit a lock diff).
  * Paths are relative to this file, so ci/check-btranche-client-unit.sh can run it on a patched temp copy (the P1 negative tests).
  * Run: $TSX e2e/btranche-render-unit.ts   (exit 0 = all rows ok)
  */
@@ -85,17 +88,31 @@ const k = () => Keypair.generate().publicKey;
 const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
-type VO = { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; allowFreeze?: number | null; decimals?: number | null; exitMode?: bigint };
+type VO = { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; allowFreeze?: number | null; decimals?: number | null; exitMode?: bigint;
+  gate?: number; foreignShares?: bigint; seniorGainBps?: bigint };
 function view(o: VO = {}) {
   const cfg = { version: o.version ?? 7, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
-    exitDelay: D, exitWindow: W, exitMode: o.exitMode ?? 0n, juniorMinBps: 2000n, seniorGainBps: 8000n } as any;
+    exitDelay: D, exitWindow: W, exitMode: o.exitMode ?? 0n, juniorMinBps: 2000n, seniorGainBps: o.seniorGainBps ?? 8000n } as any;
   cfg.claim = o.claim ?? cfg.sv; cfg.jclaim = cfg.jv;
-  return { cfg, V: cfg.sv + cfg.jv, foreignShares: 7n, now: o.now ?? 1_000n, gate: GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
+  return { cfg, V: cfg.sv + cfg.jv, foreignShares: o.foreignShares ?? 7n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
 }
 const quote = (o: VO) => stakerQuoteOf(cfgKey, view(o), []);
 const NOTICE = { jPending: 9_999_000n, jUnlock: 1_090n };
-const sc: Record<string, { lines: string[]; version: number; af: number | null | undefined; notice: boolean }> = {};
-const add = (name: string, o: VO) => { const q = quote(o); sc[name] = { lines: q.disclosure, version: q.version, af: o.allowFreeze, notice: (o.jPending ?? 0n) > 0n }; };
+// r16 (pre-review F1): every base scenario is rendered over a GRID of the inputs the text does not otherwise depend on, so a line dropped or added only
+// on another slot, gate, pool size, gain split or share count is seen: gate flat / open / final; the slot (and the notice's jUnlock with it, so a
+// notice stays usable / expired) shifted by 0, 380 000 000 (a real cluster slot) and 2^62; direct IM shares 0 / 7 / 10^12; seniorGainBps 0 / 8000 /
+// 10000; senior shares as given / 1000 (dead shares only) / 1001. 243 variants per base scenario. Inputs outside the grid are not checked.
+const GRID = { gate: [GATE.flat, GATE.open, GATE.final], off: [0n, 380_000_000n, 2n ** 62n], fs: [0n, 7n, 10n ** 12n], sgb: [0n, 8000n, 10000n], ss: [undefined, 1000n, 1001n] };
+interface Sc { lines: string[]; version: number; af: number | null | undefined; notice: boolean; base: string; o: VO }
+const sc: Record<string, Sc> = {};
+const variants = (o: VO): [string, VO][] => {
+  const out: [string, VO][] = [];
+  for (const gate of GRID.gate) for (const off of GRID.off) for (const fs of GRID.fs) for (const sgb of GRID.sgb) for (const ss of GRID.ss)
+    out.push([`|g${gate}|o${off}|f${fs}|s${sgb}|ss${ss ?? "-"}`, { ...o, gate, foreignShares: fs, seniorGainBps: sgb, seniorShares: ss ?? o.seniorShares, now: (o.now ?? 1_000n) + off,
+      jUnlock: o.jUnlock === undefined ? undefined : o.jUnlock + off }]);
+  return out;
+};
+const add = (name: string, o: VO) => { for (const [suf, ov] of variants(o)) { const q = quote(ov); sc[name + suf] = { lines: q.disclosure, version: q.version, af: o.allowFreeze, notice: (o.jPending ?? 0n) > 0n, base: name, o: ov }; } };
 add("v7-af1", { allowFreeze: 1 });
 add("v7-af0", { allowFreeze: 0 });
 add("v7-af-unread", { allowFreeze: undefined });
@@ -145,7 +162,8 @@ msg(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view({ seniorShares: 1_001n, 
 msg(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view({ sv: 0n, claim: 0n, seniorShares: 5_000n }), []), a0));
 msg(() => stakerDeposit(env, stakerQuoteOf(cfgKey, view({ sv: 900_000_000n, claim: 1_000_000_000n, seniorShares: 1_000_000_000n }), []), a0));
 msg(() => depositSenior(env, a0 as any));
-check("r2.error-texts-reached", errs.length === 9 && !errs.includes("NO THROW"), `${errs.length} thrown texts of stakerDeposit / depositSenior`);
+msg(() => depositSenior(env, { ...a0, minJunior: 0n } as any));
+check("r2.error-texts-reached", errs.length === 10 && !errs.includes("NO THROW"), `${errs.length} thrown texts of stakerDeposit / depositSenior`);
 
 // ---------------------------------------------------------------- (b) every rendered line is a registered literal filled with values
 const rendered: { where: string; line: string }[] = [];
@@ -155,7 +173,7 @@ for (const e of errs) rendered.push({ where: "error", line: e });
 const hit = new Set<Lit>();
 const unmatched = rendered.filter(({ line }) => { const m = lits.filter((l) => l.re.test(coll(line))); m.forEach((x) => hit.add(x)); return m.length === 0; });
 check("r3.every-rendered-line-is-registered", rendered.length > 100 && unmatched.length === 0,
-  `${rendered.length} rendered lines (${Object.keys(sc).length} disclosure scenarios, ${mlCases.length} mintLines cases, ${errs.length} errors); ${unmatched.length} match no registered literal${unmatched.length ? ": " + unmatched.map((u) => `[${u.where}] ${u.line.slice(0, 90)}`).join(" | ") : ""}`);
+  `${rendered.length} rendered lines (${Object.keys(sc).length} disclosure scenarios = ${new Set(Object.values(sc).map((x) => x.base)).size} base x ${variants({}).length} grid, ${mlCases.length} mintLines cases, ${errs.length} errors); ${unmatched.length} match no registered literal${unmatched.length ? ": " + unmatched.map((u) => `[${u.where}] ${u.line.slice(0, 90)}`).join(" | ") : ""}`);
 
 // (a) REQUIRED entries are shown where they must be
 const req = fs.readFileSync(REQUIRED, "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
@@ -164,7 +182,7 @@ const ALL_V7 = new Set(["on a dex created with allowFreeze 1", "the quote-token 
   "docs/btranche-design.md section 8.1 (EXIT-LIVENESS)", "docs/btranche-design.md section 7.1 (JUNIOR-RELEASE)", "Core charges to the buffer is taken from the junior first", "not a promise that no staker loses anything",
   "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)", "Direct InsuranceModule",
   "goes to the creator once the market is final", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)",
-  "a deposit after the first is refused (1090) when the shares it mints would be worth more than 1 bp", "sets minShares from a live quote",
+  "a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp", "sets minShares from a live quote",
   "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms"]);
 // entries that hold for every version of the cfg, so for the v4 - v6 scenarios as well
 const ALL_VERSIONS = new Set(["Direct InsuranceModule", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)", "Core charges to the buffer is taken from the junior first",
@@ -175,7 +193,7 @@ const SPECIAL: Record<string, { in: string[]; notIn: string[] }> = {
   "created with allowFreeze 0: Core admits a quote mint with no freeze authority": { in: v7.filter((s) => sc[s].af === 0), notIn: v7.filter((s) => sc[s].af !== 0) },
   "the last to withdraw from that vault": { in: v7.filter((s) => sc[s].af === 1), notIn: [] },
   "a market that is not final, a notice": { in: Object.keys(sc).filter((s) => !s.startsWith("v5") && !s.startsWith("v4") && !sc[s].notice), notIn: Object.keys(sc).filter((s) => sc[s].notice) },
-  "usable only from slot": { in: ["v7-af1-notice", "v7-af0-notice-usable", "v7-af1-notice-expired", "v6-af0-notice"], notIn: v7.filter((s) => !sc[s].notice) },
+  "usable only from slot": { in: Object.keys(sc).filter((s) => ["v7-af1-notice", "v7-af0-notice-usable", "v7-af1-notice-expired", "v6-af0-notice"].includes(sc[s].base)), notIn: v7.filter((s) => !sc[s].notice) },
 };
 const unmapped: string[] = [], missing: string[] = [], wrongWay: string[] = [];
 const text = (s: string) => coll(sc[s].lines.join(" "));
@@ -197,6 +215,36 @@ check("r5.design-entries-listed", designMissing.length === 0, `${designReq.lengt
 // (c) coverage: every top-level literal of trancheDisclosure / mintLines is rendered by some scenario
 const never = lits.filter((l) => COVERED_FUNCS.includes(l.fn) && l.top && !hit.has(l));
 check("r6.every-disclosure-literal-rendered", never.length === 0, `${lits.filter((l) => COVERED_FUNCS.includes(l.fn) && l.top).length} literals of ${COVERED_FUNCS.join(", ")}; never rendered by any scenario: ${never.length ? never.map((l) => `:${l.line} ${l.raw.slice(0, 60)}`).join(" | ") : "none"}`);
+
+// (d) r16 (pre-review F1, P5 / P6): the staker path's deposit words equal an INDEPENDENT model of the program's rule on every v7 grid scenario that
+// is not inside a usable release window. word 17 (minJunior) = jv - min(jPending, jv); word 9 (minShares, caller passes none) = the quoted shares less
+// 50 bps (at least 1), where the quoted shares are: re-seed (senior value 0 and at most the 1000 dead shares) credit - 1000; else floor(credit * ss / sv)
+// with the 1 bp guard; a deposit the model says the program refuses must throw. In these views V = sv + jv, so the program's settle changes nothing.
+const AMOUNTS = [60_000_000n, 1_990_000_000n, 1_000n];
+let nInv = 0, nLand = 0, nRef = 0; const badInv: string[] = [];
+for (const [n, s] of Object.entries(sc)) {
+  if (!n.startsWith("v7-")) continue;
+  const v = view(s.o), q = stakerQuoteOf(cfgKey, v, []);
+  if (q.depositsBlocked) continue;
+  const c = v.cfg, ss: bigint = c.seniorShares, sv: bigint = c.sv, kept: bigint = c.jv - (c.jPending < c.jv ? c.jPending : c.jv);
+  for (const amt of AMOUNTS) {
+    let shares = 0n, refused = false;
+    if (ss <= 1000n && sv === 0n) { if (amt > 1000n) shares = amt - 1000n; else refused = true; }
+    else if (sv === 0n || (ss > 1000n && c.claim > sv)) refused = true;
+    else { shares = (amt * ss) / sv; refused = shares === 0n || !(amt * ss * 9999n <= shares * sv * 10000n); }
+    const floor = (shares * 9950n) / 10000n, wantMin = shares > 0n && floor === 0n ? 1n : floor;
+    let ix: { data: Buffer } | null = null, thrownMsg = "";
+    try { ix = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: amt }).ix; } catch (e) { thrownMsg = String((e as Error).message); }
+    nInv++; if (refused) nRef++; else nLand++;
+    if (refused) { if (ix) badInv.push(`${n} amt ${amt}: model refuses, client built a deposit`); continue; }
+    if (!ix) { badInv.push(`${n} amt ${amt}: model lands ${shares} shares, client threw: ${thrownMsg.slice(0, 80)}`); continue; }
+    const w1 = ix.data.readBigUInt64LE(1), w9 = ix.data.readBigUInt64LE(9), w17 = ix.data.readBigUInt64LE(17);
+    if (ix.data.length !== 25 || ix.data[0] !== 1 || w1 !== amt || w9 !== wantMin || w17 !== kept)
+      badInv.push(`${n} amt ${amt}: words [${ix.data[0]}, ${w1}, ${w9}, ${w17}], want [1, ${amt}, ${wantMin}, ${kept}]`);
+  }
+}
+check("r7.deposit-words-match-model", nInv > 5000 && nLand > 1000 && nRef > 1000 && badInv.length === 0,
+  `${nInv} staker-path deposits over the v7 grid (${nLand} built, ${nRef} refused by the model); ${badInv.length} differ from the model${badInv.length ? ": " + badInv.slice(0, 4).join(" | ") : ""}`);
 
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE RENDER UNIT: ${rows.length - failed} ok / ${failed} failed`);

@@ -6,6 +6,7 @@
 //   "lc"   a `//` comment (text after the slashes), "bc" a block comment: one entry per physical line, text = that line's piece, open = the block is
 //          still open at the end of that line
 // Strings, regexes and comments INSIDE a top-level template are part of that template's raw text (the Python lexer does the same) and are not listed.
+// "decls" (r16): one {name, line, sha, n} per top-level statement, the sha256 of its comment-free token text (the CODE rows of the lock).
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -46,5 +47,30 @@ function visit(n) {
   else for (const c of kids) visit(c);
 }
 visit(sf);
+// r16 (pre-review F1, the r13 MED-1 class gated on an input): CODE rows. One entry per top-level statement of the file: its name and the sha256 of its
+// tokens (comments and whitespace dropped, tokens joined by one space), so ANY code edit, with or without a new literal, changes a row.
+import { createHash } from "node:crypto";
+const declName = (st) => {
+  const nm = (n) => (n && n.name && ts.isIdentifier(n.name) ? n.name.text : "?");
+  if (ts.isFunctionDeclaration(st)) return `function ${nm(st)}`;
+  if (ts.isClassDeclaration(st)) return `class ${nm(st)}`;
+  if (ts.isInterfaceDeclaration(st)) return `interface ${nm(st)}`;
+  if (ts.isTypeAliasDeclaration(st)) return `type ${nm(st)}`;
+  if (ts.isEnumDeclaration(st)) return `enum ${nm(st)}`;
+  if (ts.isVariableStatement(st)) return `const ${st.declarationList.declarations.map((d) => (ts.isIdentifier(d.name) ? d.name.text : d.name.getText(sf))).join(",")}`;
+  if (ts.isImportDeclaration(st)) return `import ${st.moduleSpecifier.getText(sf)}`;
+  return `stmt ${S[st.kind]}`;
+};
+const leaves = (n, out) => {   // the parser's own tokens (template heads/middles/tails and regexes as the parser read them); JSDoc is trivia
+  if (n.kind >= S.FirstJSDocNode && n.kind <= S.LastJSDocNode) return out;
+  const kids = n.getChildren(sf);
+  if (kids.length === 0) { if (n.kind !== S.EndOfFileToken) out.push(text.slice(n.getStart(sf), n.end)); }
+  else for (const c of kids) leaves(c, out);
+  return out;
+};
+const decls = sf.statements.map((st) => {
+  const toks = leaves(st, []);
+  return { name: declName(st), line: lineOf(st.getStart(sf)), sha: createHash("sha256").update(toks.join(" ")).digest("hex"), n: toks.length };
+});
 const diag = sf.parseDiagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
-process.stdout.write(JSON.stringify({ ts: ts.version, parseErrors: diag, items }));
+process.stdout.write(JSON.stringify({ ts: ts.version, parseErrors: diag, items, decls }));

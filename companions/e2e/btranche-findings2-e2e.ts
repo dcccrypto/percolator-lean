@@ -141,8 +141,8 @@ async function world(tag: string, lcfg: PublicKey, o: { bob?: boolean; maxStalen
   const env: TrEnv = { prog: BT, cfg: trCfg.kp.publicKey, staging, imReceipt: imRec.kp.publicKey, pool: L.pool, dex: DEX, market: L.mkt, mint: MINT, dexVault: VAULT, tokenProgram: TOKEN_PROGRAM, imProg: IM, percProg: P };
   await send([depositJunior(env, { owner: creator.publicKey, sourceToken: tok.creator, amount: 40_000_000n, imReceiptSigner: true })], [creator, imRec.kp]);
   const recA = await newProgAcct(BT, REC_SIZE), recB = await newProgAcct(BT, REC_SIZE);
-  await send([recA.ix, depositSenior(env, { minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
-  if (o.bob) await send([recB.ix, depositSenior(env, { minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
+  await send([recA.ix, depositSenior(env, { minShares: 0n, minJunior: 0n, receipt: recA.kp.publicKey, freshReceipt: true, owner: alice.publicKey, sourceToken: tok.alice, amount: 100_000_000n })], [recA.kp, alice]);
+  if (o.bob) await send([recB.ix, depositSenior(env, { minShares: 0n, minJunior: 0n, receipt: recB.kp.publicKey, freshReceipt: true, owner: bob.publicKey, sourceToken: tok.bob, amount: 60_000_000n })], [recB.kp, bob]);
   const snap = async () => {
     const cfg = cfgOf(await acct(env.cfg)); const pool = parseInsPool(await acct(L.pool)); const mkt = parseMarket(await acct(L.mkt));
     const r = parseModuleInsReceipt(await acct(imRec.kp.publicKey));
@@ -295,7 +295,7 @@ async function main() {
     await send([depositJunior(w.env, { owner: w.creator.publicKey, sourceToken: w.tok.creator, amount: 100_000_000n })], [w.creator]);
     const s1 = await w.snap(); const recE = await newProgAcct(BT, REC_SIZE);
     const cushionOk = (s1.cfg.sv + 10_000_000n) * PARAMS.juniorMinBps <= s1.cfg.jv * 10_000n;
-    const code = await attempt([recE.ix, depositSenior(w.env, { minJunior: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: 10_000_000n })], [recE.kp, w.erin]);
+    const code = await attempt([recE.ix, depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: 10_000_000n })], [recE.kp, w.erin]);
     check("D.deposit-refused-by-deficit-rule-exactly", s1.cfg.claim > s1.cfg.sv && cushionOk && code === BERR.deficitOpen,
       `senior deficit ${U(s1.cfg.claim - s1.cfg.sv)} open, cushion ok (${cushionOk}: jv ${U(s1.cfg.jv)} vs sv+10 ${U(s1.cfg.sv + 10_000_000n)}); erin's deposit ${code === null ? "LANDED" : "refused " + code} (want exactly ${BERR.deficitOpen})`);
     const ra = recOf(await acct(w.recA.kp.publicKey)); const c0 = s1.cfg; const valAtReq = valOf(ra.shares, c0); const deficit = c0.claim - c0.sv;
@@ -313,7 +313,7 @@ async function main() {
   await guard("block7", async () => { const w = await world("S", lcfg); await w.openShort(); await w.pushPrice(118_000_000n);
     const sw = await marketSweep(conn, P, DEX, w.L.mkt);
     const recE = await newProgAcct(BT, REC_SIZE);
-    const c3 = await attempt([recE.ix, depositSenior(w.env, { minJunior: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: 10_000_000n })], [recE.kp, w.erin]);
+    const c3 = await attempt([recE.ix, depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: 10_000_000n })], [recE.kp, w.erin]);
     check("S3.deposit-under-pending-senior-loss-refused", c3 === BERR.lossPending, `pending ${U(sw.pending)} > junior; erin deposits 10: ${c3 === null ? "LANDED" : "refused " + c3} (want ${BERR.lossPending})`);
     const ra = recOf(await acct(w.recA.kp.publicKey));
     await send([reqIx(w.env, { receipt: w.recA.kp.publicKey, owner: w.alice.publicKey, shares: ra.shares / 2n })], [w.alice]);

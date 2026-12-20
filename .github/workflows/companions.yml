@@ -63,7 +63,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u24 v7 deposit guard, minShares and the liveness text; r0-r6 render check of every rendered line and REQUIRED entry, with the P1 mutants on a temp copy)
+      - name: BufferTranche client unit test (offline; u13 / u15 REQUIRED disclosures shown, u16-u24 v7 deposit guard, minShares and the liveness text; u25 raw minShares; r0-r7 render check of every rendered line, REQUIRED entry and the staker deposit words over a scenario grid, with the P1 mutants and the r16 probes P2/P3/P5/P6 on a temp copy)
         working-directory: companions
         run: ./ci/check-btranche-client-unit.sh
   pin:

@@ -1,7 +1,9 @@
 file	kind	class	text
 Companions/BufferTranche.lean	doc	PLAIN	Companions.BufferTranche
 Companions/BufferTranche.lean	doc	PLAIN	Creator first-loss tranche INSIDE a market's buffer (risk-v22.md §5.4; Khubair PROD-005).
-Companions/BufferTranche.lean	doc	PLAIN	A companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78) and UNMODIFIED Toly InsuranceModule (IM).
+Companions/BufferTranche.lean	doc	PLAIN	A companion over UNMODIFIED Toly Core (`percolator-lean` d8dee78) and UNMODIFIED Toly InsuranceModule (IM). Core and IM lines are cited at d8dee78;
+Companions/BufferTranche.lean	doc	PLAIN	CI builds this ELF against Toly's a653dcf, whose Layout and InsuranceModule (the only Core modules this file imports) equal d8dee78's, and the e2e
+Companions/BufferTranche.lean	doc	PLAIN	runs deploy Toly's d8dee78 Core and IM ELFs.
 Companions/BufferTranche.lean	doc	POINTER	Design record: `docs/btranche-design.md` in this repo (v7; DESIGN.md below means that file).
 Companions/BufferTranche.lean	doc	PLAIN	Facts it builds on (all read at the pin):
 Companions/BufferTranche.lean	doc	PLAIN	- Bad debt beyond a liquidated trader's capital is charged to `Market.buffer` (`B_m`) by `Liquidate` mode 0 (ACTIVE)
@@ -23,8 +25,8 @@ Companions/BufferTranche.lean	doc	PLAIN	rest goes to senior (staker yield) and t
 Companions/BufferTranche.lean	doc	PLAIN	- senior deposits need `jkeep * 10000 >= juniorMinBps * (sv + d)`, where `jkeep` is the junior that stays after an announced release (`juniorKept`; `ratio_iff`), and no open senior deficit (council r1 #3).
 Companions/BufferTranche.lean	doc	PLAIN	v4 (council lean-buffertranche-r3; r1-r3 each failed by pricing losses Core had not charged yet): NO pricing of uncharged losses.
 Companions/BufferTranche.lean	doc	POINTER	v5 (council lean-buffertranche-r4): no strict mode; the junior release rule changed (docs/btranche-design.md section 6).
-Companions/BufferTranche.lean	doc	PLAIN	v7 (council lean-buffertranche-r12 veto A5, decision PROD-028): a senior deposit after the first (the first after a wipe-out is a re-seed at
-Companions/BufferTranche.lean	doc	PLAIN	price 1 and is not guarded) is refused (error 1090) when the shares it mints are worth more than 1 bp less than the credit; the rule and what
+Companions/BufferTranche.lean	doc	PLAIN	v7 (council lean-buffertranche-r12 veto A5, decision PROD-028): a senior deposit that is not a re-seed (a re-seed: senior value 0 and at most the
+Companions/BufferTranche.lean	doc	PLAIN	1000 dead shares, so the first deposit or one after the last real staker of a wiped-out class has left; priced at 1, not guarded) is refused (error 1090) when the shares it mints are worth more than 1 bp less than the credit; the rule and what
 Companions/BufferTranche.lean	doc	PLAIN	it does not cover: docs/btranche-design.md section 8.1 (STAKER-RISK).
 Companions/BufferTranche.lean	doc	POINTER	v6 (council lean-buffertranche-r5): the junior release rule changed again (docs/btranche-design.md section 7.1, JUNIOR-RELEASE);
 Companions/BufferTranche.lean	doc	CL-minjunior	`minJunior` is mandatory on every senior deposit [CL-minjunior].
@@ -338,7 +340,7 @@ Companions/BufferTranche.lean	doc	PLAIN	user may get less than `outVal`, by up t
 Companions/BufferTranche.lean	doc	PLAIN	### Instructions
 Companions/BufferTranche.lean	doc	PLAIN	Init parameter checks (v2 floors, model `paramsOk`; v5: `exitMode = 0` is required, council r4 veto: the v4 strict mode let an open position owned by someone else keep staker exits refused for as long as it stayed open). Reads only the instruction data.
 Companions/BufferTranche.lean	doc	PLAIN	Op 0 (`InitTranche`): bind a tranche to ONE launcher market, its IM kind-1 buffer pool, and its creator.
-Companions/BufferTranche.lean	doc	PLAIN	Accounts (14): `0. cfg (W,S)` fresh 456 B owned by this program, `1. percProg`, `2. imProg`, `3. pool` (IM kind-1 pool,
+Companions/BufferTranche.lean	doc	PLAIN	Accounts (14): `0. cfg (W,S)` fresh 480 B owned by this program, `1. percProg`, `2. imProg`, `3. pool` (IM kind-1 pool,
 Companions/BufferTranche.lean	doc	PLAIN	cooldown 0, delay 0, the market's bufferAuth), `4. mkt`, `5. dex`, `6. mint`, `7. launcherProg`,
 Companions/BufferTranche.lean	doc	PLAIN	`8. mrec` (the launcher MarketRecord: verified, this market), `9. juniorOwner (S)` (== record.creator),
 Companions/BufferTranche.lean	doc	PLAIN	`10. staging (W)` token account of the mint owned by tranchePda, `11. imReceipt (W,S)` fresh 136 B owned by imProg,
@@ -373,14 +375,14 @@ Companions/BufferTranche.lean	doc	PLAIN	`r = credit * ss - m * sv` is below `sv`
 Companions/BufferTranche.lean	doc	PLAIN	(theorem `mint_guard_residue`); in the model that is `r / ss * 10000 + ceil((r % ss) * 10000 / ss) <= credit` (theorem `mint_guard_split_iff`, a
 Companions/BufferTranche.lean	doc	PLAIN	`Nat` equivalence). The code evaluates the two steps of that split in `UInt64`, and `mulDiv64Ceil` takes the 128-bit slow path when `r % ss` is above
 Companions/BufferTranche.lean	doc	PLAIN	2^32 - 1. That the `UInt64` code equals the model is TESTED, not proven (ci/check-btranche-guard-model.py, 100000 seeded random books plus boundary
-Companions/BufferTranche.lean	doc	PLAIN	neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (the one mutant that loosens it, Bt13Tol10, loosens the second too), and
+Companions/BufferTranche.lean	doc	PLAIN	neighbours, and the rows btranche-findings9 D1.*; no Lean theorem is about the `UInt64` code). D1.boundary-over-refused is refused by the first `require` (mutant Bt13NoStage1 removes just that one and lands it: without it `credit - qa * 10000` wraps in `UInt64` when `qa > credit / 10000`), and
 Companions/BufferTranche.lean	doc	CL-price-guard	D1.boundary-stage2-refused by the second alone (mutant Bt13NoStage2 lands it). A deposit that passes loses at most 1 bp of the credit plus one atom (`mint_guard_value_loss`) [CL-price-guard]. Not on the first-deposit path (`reseed`): there the price is 1 and the loss is the fixed dead shares.
 Companions/BufferTranche.lean	doc	PLAIN	Op 1 (`DepositSenior`): a staker joins the senior class. The ledger is settled first, the money goes into the IM pool,
 Companions/BufferTranche.lean	doc	PLAIN	shares are minted at the pre-deposit class price, and the cushion `jv * 10000 >= juniorMinBps * (sv + credit)` is enforced.
-Companions/BufferTranche.lean	doc	PLAIN	Accounts (15): `0. cfg (W)`, `1. rec (W)` fresh-or-own 96 B receipt (fresh ones sign), `2. owner (S)`, `3. srcTok (W)`,
+Companions/BufferTranche.lean	doc	PLAIN	Accounts (15): `0. cfg (W)`, `1. rec (W)` fresh-or-own 104 B receipt (fresh ones sign), `2. owner (S)`, `3. srcTok (W)`,
 Companions/BufferTranche.lean	doc	PLAIN	`4. staging (W)`, `5. tranchePda`, `6. imRec (W)`, `7. pool (W)`, `8. dex (W)`, `9. mkt (W)`, `10. mint`, `11. dexVault (W)`,
 Companions/BufferTranche.lean	doc	PLAIN	`12. tokProg`, `13. imProg`, `14. percProg`. v4: fixed accounts (the v3 sweep is gone; a newcomer is priced at the settled
-Companions/BufferTranche.lean	doc	PLAIN	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (the first, or the first after a wipe-out) is refused
+Companions/BufferTranche.lean	doc	PLAIN	class value, like an IM deposit at `B`). v7: a deposit that is not a re-seed (`ss <= 1000 && sv == 0`: the first deposit, or one after the last real staker of a wiped-out class has left; senior value 0 with real stakers' shares left is refused 1075) is refused
 Companions/BufferTranche.lean	doc	PLAIN	1090 when its shares are worth more than 1 bp less than the credit (`requirePriceGuard`; theorems `mint_guard_split_iff`, `mint_guard_loss_bound`). Ix data (25 B, v6: three words, shorter data is refused):
 Companions/BufferTranche.lean	doc	PLAIN	`[1, amount, minShares, minJunior]`; `minJunior` is the least junior (`juniorKept`) the depositor accepts, refused
 Companions/BufferTranche.lean	doc	PLAIN	1085 below it (council r5 VETO: v5 made it optional and the default client omitted it, so a junior release front-ran a deposit).
@@ -481,7 +483,8 @@ Companions/BufferTrancheRefine.lean	doc	PLAIN	Companions.BufferTrancheRefine: UI
 Companions/BufferTrancheRefine.lean	doc	PLAIN	lean-buffertranche-r4 O8 / Risk: `lossSplitU_refines` stops at the loss branch). `applySettle` stores exactly
 Companions/BufferTrancheRefine.lean	doc	PLAIN	`gainSplitU hs sv claim jv jclaim gain sg` with `sg = mulDiv64 (gainRemU ..) seniorGainBps 10000` (exact, LeanSVM
 Companions/BufferTrancheRefine.lean	doc	PLAIN	`mulDiv64_ok_spec`), after checking that the restore targets did not wrap. This theorem says those bytes are the proven Nat
-Companions/BufferTrancheRefine.lean	doc	PLAIN	model `settle` (theorems 1-6 of BufferTranche.lean), so conservation and the gain order hold of what the program writes.
+Companions/BufferTrancheRefine.lean	doc	PLAIN	model `settle` (theorems 1-6 of BufferTranche.lean), so conservation and the gain order hold of what the program writes, for gains with
+Companions/BufferTrancheRefine.lean	doc	PLAIN	`claim + v` and `jclaim + v` below 2^64 (the theorem's premises; the runtime accepts a slightly wider set, docs/btranche-design.md section 8.3 R5-5d).
 Companions/BufferTrancheRefine.lean	doc	PLAIN	Not part of the ELF.
 Companions/BufferTrancheRefine.lean	doc	PLAIN	`gainSplitU_refines`: the statement is the signature below.
 client/btranche.ts	cmt	PLAIN	Client for Companions.BufferTranche (percolator_buffer_tranche.so): instruction builders, account parsers and a
@@ -499,7 +502,8 @@ client/btranche.ts	cmt	POINTER	(JUNIOR-RELEASE) and section 8.1 (EXIT-LIVENESS);
 client/btranche.ts	cmt	PLAIN	`stakerDeposit`: the quote verifies the tranche, reads it, renders the disclosure with the live numbers, and the deposit it builds
 client/btranche.ts	cmt	PLAIN	carries `minJunior = the junior the quote showed`, so a deposit lands against at least the junior the staker was shown (else 1085).
 client/btranche.ts	cmt	PLAIN	v7 (decision PROD-028, council lean-buffertranche-r12 veto A5): the program refuses a senior deposit (1090) whose minted shares are worth
-client/btranche.ts	cmt	PLAIN	more than 1 bp less than the credit (not the first deposit, nor the first after a wipe-out: those re-seed at price 1); the staker path also prints the share price
+client/btranche.ts	cmt	PLAIN	more than 1 bp less than the credit (not on a re-seed, the first deposit or a deposit when the senior value is 0 and no real staker holds shares:
+client/btranche.ts	cmt	PLAIN	that re-seeds at price 1; with real stakers' shares left and the senior value 0 it refuses 1075); the staker path also prints the share price
 client/btranche.ts	cmt	PLAIN	and the minted value and sets `minShares` from the live quote.
 client/btranche.ts	str	PLAIN	@solana/web3.js
 client/btranche.ts	str	PLAIN	../../work/percolator-cli-local/src/lean/insurance-module.js
@@ -534,10 +538,13 @@ client/btranche.ts	str	PLAIN	confirmed
 client/btranche.ts	str	PLAIN	confirmed
 client/btranche.ts	cmt	PLAIN	Raw DepositSenior builder. `receipt`: fresh 104 B program-owned account (signs) or the owner's own; `imReceiptSigner`: true only
 client/btranche.ts	cmt	PLAIN	for the tranche's very first IM deposit. `minJunior` (v6: mandatory, fail closed): the least junior (`juniorKept`) the
-client/btranche.ts	cmt	PLAIN	depositor accepts, refused 1085 below it. Stakers use `stakerDeposit(quote)`, which sets it to the junior the quote showed; an
-client/btranche.ts	cmt	PLAIN	explicit 0n sets no minimum (test setups). Always the 25 B form (v4/v5 ELFs ignore or honour the extra word).
+client/btranche.ts	cmt	PLAIN	depositor accepts, refused 1085 below it. `minShares` (mandatory too, fail closed): the least shares the deposit may mint, refused
+client/btranche.ts	cmt	PLAIN	1079 below it. Stakers use `stakerDeposit(quote)`, which sets `minJunior` to the junior the quote showed and `minShares` from the
+client/btranche.ts	cmt	PLAIN	live quote; an explicit 0n sets no minimum (test setups). Always the 25 B form (v4/v5 ELFs ignore or honour the extra word).
 client/btranche.ts	str	PLAIN	bigint
 client/btranche.ts	str	PLAIN	depositSenior: minJunior is required (use quoteStakerDeposit -> stakerDeposit)
+client/btranche.ts	str	PLAIN	bigint
+client/btranche.ts	str	PLAIN	depositSenior: minShares is required (use quoteStakerDeposit -> stakerDeposit)
 client/btranche.ts	cmt	PLAIN	v2: the request settles the ledger and snapshots the ticket's value, so it takes the IM receipt, pool and market.
 client/btranche.ts	cmt	POINTER	v5: CompleteExit reads no market gate (v4 strict cfgs refused it with 1089 while the market was OPEN). What can still refuse a completion: docs/btranche-design.md section 8.1 (EXIT-LIVENESS).
 client/btranche.ts	cmt	PLAIN	Op 7 JuniorWithdraw: the creator takes `amount <= jv` out. Which markets and amounts it accepts, and the error codes:
@@ -564,8 +571,9 @@ client/btranche.ts	str	PLAIN	price-guard
 client/btranche.ts	str	PLAIN	below-dead-shares
 client/btranche.ts	cmt	PLAIN	What the program would mint for `credit` (taken as the deposited amount; the credit the program measures can differ by the InsuranceModule leg's rounding,
 client/btranche.ts	cmt	PLAIN	up to one InsuranceModule share's value, docs/btranche-design.md X11) and what a
-client/btranche.ts	cmt	PLAIN	deposit would ask for: `minShares` = shares less `slippageBps`. Mirrors `handleDepositSenior`: the first deposit (and the first after a wipe-out)
-client/btranche.ts	cmt	PLAIN	mints `credit - 1000` at price 1; later deposits mint `seniorMint` and must pass `mintGuardOk`.
+client/btranche.ts	cmt	PLAIN	deposit would ask for: `minShares` = shares less `slippageBps`. Mirrors `handleDepositSenior`: a re-seed (the senior value is 0 and at most the 1000
+client/btranche.ts	cmt	PLAIN	dead shares exist: the first deposit, or after the last real staker of a wiped-out class has left) mints `credit - 1000` at price 1; senior value 0 with
+client/btranche.ts	cmt	PLAIN	real stakers' shares left is refused (`wiped-out`, 1075); later deposits mint `seniorMint` and must pass `mintGuardOk`.
 client/btranche.ts	str	PLAIN	below-dead-shares
 client/btranche.ts	str	PLAIN	wiped-out
 client/btranche.ts	str	PLAIN	deficit-open
@@ -611,14 +619,14 @@ client/btranche.ts	str	PLAIN	WARNING v4 strict cfg: your exit waits for the mark
 client/btranche.ts	str	CL-ticket-window	Your exit: request, wait ${c.exitDelay} slots, complete within ${c.exitWindow} slots.
 client/btranche.ts	str	CL-exit-bound	Residual (inherited from Toly's InsuranceModule delayed exits): your shares stay exposed from your request until your exit lands; a charge after that is not yours. A loss LARGER than the junior at the time of the charge (${U(kept)} if the announced releases are used) that Core charges only after another staker completed is shared by the stakers still in: the leaver escapes at most their pro-rata share of the excess plus 1 atom, and the last stakers to stay can lose everything. Example: stakers A 50 + B 50, junior 20, loss 60: if A's exit lands before the charge, A gets 50 (fair 30) and B keeps 10 (fair 30).
 client/btranche.ts	str	PLAIN	A deposit is priced at the value Core has charged. A loss already visible on chain that Core has not yet charged is not in the price: when Core charges it, the ledger takes it from the junior first (scope: docs/btranche-design.md section 8.1, STAKER-RISK) and spreads the part the junior does not cover over the senior shares, yours included.
-client/btranche.ts	str	PLAIN	Deposit price rule (version 7): a deposit after the first is refused (1090) when the shares it mints would be worth more than 1 bp (0.01%) less than the amount credited, and when it mints 0 shares (1074). A deposit of at least 10000 times the share price passes this rule; a smaller one passes or is refused, depending on how its share count rounds. A donation to the market's buffer, from a third party or the creator, raises the share price, and on a quote mint with few decimals 10000 atoms can be a large amount of tokens, so small deposits can be refused for as long as the price stays high; a refusal moves no value. The InsuranceModule leg rounds down too: up to one InsuranceModule share's value of the amount, give or take 1 atom, can stay in the pool, and the 1 bp rule is measured after that. The staker path sets minShares from a live quote (0.5% slippage by default) and prints the share price.
+client/btranche.ts	str	PLAIN	Deposit price rule (version 7): a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp (0.01%) less than the amount credited, and when it mints 0 shares (1074). A re-seed is the first deposit, or a deposit when the senior value is 0 and no real staker holds shares; it is priced at 1 atom per share and costs the 1000 atoms of the dead shares. While stakers of a class whose senior value fell to 0 still hold shares, a deposit is refused (1075) until the last of them has exited. Up to that 1 bp of the credit (plus 1 atom) stays in the senior value and goes to the holders of senior shares before your deposit (the dead shares, whose value goes to the creator at FINAL once no real staker is left, and earlier stakers). A deposit of at least 10000 times the share price passes this rule; a smaller one passes or is refused, depending on how its share count rounds. A donation to the market's buffer, from a third party or the creator, raises the share price, and on a quote mint with few decimals 10000 atoms can be a large amount of tokens, so small deposits can be refused for as long as the price stays high; a refusal moves no value. The InsuranceModule leg rounds down too: up to one InsuranceModule share's value of the amount, give or take 1 atom, can stay in the pool, and the 1 bp rule is measured after that. The staker path sets minShares from a live quote (0.5% slippage by default) and prints the share price.
 client/btranche.ts	str	PLAIN	This tranche's cfg is version ${c.version}, not 7: verifyTranche refuses it and the staker path does not run on it. The program does not read the version byte, so the byte says which program created the tranche, not which program runs now.
-client/btranche.ts	str	PLAIN	Gains: stakers get ${Number(c.seniorGainBps) / 100}% (seniorGainBps ${c.seniorGainBps}) of a gain above the deficits; the creator gets the rest. The first depositor, and the first after a wipe-out, pays 1000 atoms to 1000 dead shares: they share in senior gains like other shares while a real staker holds shares, a gain that lands with just the dead shares goes to the creator, and the creator gets their value when the market is final and no real staker is left.
+client/btranche.ts	str	PLAIN	Gains: stakers get ${Number(c.seniorGainBps) / 100}% (seniorGainBps ${c.seniorGainBps}) of a gain above the deficits; the creator gets the rest. The depositor of a re-seed (the first deposit, or one when the senior value is 0 and no real staker holds shares) pays 1000 atoms to 1000 dead shares: they share in senior gains like other shares while a real staker holds shares, a gain that lands with just the dead shares goes to the creator, and the creator gets their value when the market is final and no real staker is left.
 client/btranche.ts	str	POINTER	Program upgrade authority: BufferTranche is upgradeable and the tranche PDA owns the tranche's single InsuranceModule receipt, so its upgrade authority can take the stakers' value and the junior together; the InsuranceModule and Core upgrade authorities are a trust dependency if upgradeable. verifyTranche does not check them. docs/btranche-design.md section 8.1 (STAKER-RISK, X9).
 client/btranche.ts	str	CL-foreign	Direct InsuranceModule depositors on this pool (${t.foreignShares} shares, instant exits) can leave ahead of a charge and raise the tranche's share of it; they are never counted in the junior.
 client/btranche.ts	str	CL-notice-use	Announced junior release: ${U(c.jPending)}, usable only from slot ${c.jUnlock} to slot ${exp} (now ${t.now})${t.now > exp ? " - EXPIRED, it is not usable now" : ""}; it is not counted in the junior that stays. No deposit lands while it is usable${releaseUsableAt(c, t.now) ? " - deposits are refused NOW, try after slot " + exp : ""}. Which markets and amounts it can be used on: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
 client/btranche.ts	str	CL-u5	No junior release announced. On a market that is not final, a notice, once posted, can be used only from ${2n * D + 2n * W} slots after the notice (so you can request your exit at any of the ${D + W} slots after it and still have your whole exit window first) and for ${D + W} slots after that; no deposit lands while it is usable. On a final market the creator can take the junior in one step, with no notice.
-client/btranche.ts	str	PLAIN	If the last staker leaves while gains are landing, the gain above that staker's exit cap stays on the 1000 dead shares and goes to the creator once the market is final.
+client/btranche.ts	str	PLAIN	If the last staker leaves while gains are landing, the gain above that staker's exit cap stays on the 1000 dead shares and goes to the creator once the market is final and no real staker is left.
 client/btranche.ts	str	POINTER	Announced junior release: ${U(c.jPending)}, usable from slot ${c.jUnlock} (now ${t.now}); which markets and amounts: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE).
 client/btranche.ts	str	POINTER	No junior release announced. The release rule: docs/btranche-design.md section 7.1 (JUNIOR-RELEASE); this branch is for v5 cfgs, which verifyTranche refuses.
 client/btranche.ts	str	PLAIN	This tranche's dex was created with allowFreeze 1: the issuer powers above (freeze, move or burn, and a freeze of the staging account) apply to it; a move or burn out of the dex vault does not pass the ledger and is borne by the last to withdraw from that vault.
@@ -634,11 +642,11 @@ client/btranche.ts	cmt	PLAIN	The lines a staker sees for one deposit amount (v7)
 client/btranche.ts	cmt	PLAIN	and the `minShares` the deposit will carry. `atoms` = the amount in quote-token atoms.
 client/btranche.ts	str	PLAIN	wiped-out
 client/btranche.ts	str	PLAIN	n/a (no senior value is left)
-client/btranche.ts	str	PLAIN	1 atom per share (first deposit)
+client/btranche.ts	str	PLAIN	1 atom per share (first deposit or re-seed)
 client/btranche.ts	str	PLAIN	${fmtUnits(m.priceE6, 6)} atoms per share (senior value ${U(m.books.L.sv)} over ${m.books.seniorShares} shares)
 client/btranche.ts	str	PLAIN	Share price: ${price}. A deposit of ${U(atoms)} would be refused now (${m.refusal}).
 client/btranche.ts	str	PLAIN	Share price: ${price}.
-client/btranche.ts	str	PLAIN	Your ${U(atoms)} mints about ${m.shares} shares, worth ${U(m.value)} at that price (${m.lossAtoms} atoms of rounding${m.reseed ? ", the 1000 dead shares of the first deposit" : ""}); the deposit asks for at least ${m.minShares} shares (${m.slippageBps} bps slippage).
+client/btranche.ts	str	PLAIN	Your ${U(atoms)} mints about ${m.shares} shares, worth ${U(m.value)} at that price (${m.lossAtoms} atoms of rounding${m.reseed ? ", the 1000 dead shares of a re-seed" : ""}); the deposit asks for at least ${m.minShares} shares (${m.slippageBps} bps slippage).
 client/btranche.ts	cmt	PLAIN	THE STAKER PATH, step 2: the deposit, bound to the quote. Refuses a quote with problems or for another cfg; the instruction
 client/btranche.ts	cmt	PLAIN	carries `minJunior = quote.minJunior`, so it lands against at least the junior the disclosure stated (else 1085), and (v7)
 client/btranche.ts	cmt	PLAIN	`minShares` from the live quote: the shares the quote shows less `slippageBps` (default 50 = 0.5%), not 0 unless the caller passes
@@ -689,3 +697,83 @@ client/btranche.ts	str	PLAIN	the pool is not the market's canonical buffer pool
 client/btranche.ts	str	PLAIN	buffer pool missing
 client/btranche.ts	str	PLAIN	pool marketId ${pool.marketId} != market ${m.marketId}
 client/btranche.ts	str	PLAIN	pool / market unreadable
+client/btranche.ts	code	PLAIN	import "@solana/web3.js" sha256:55f17dde88731f9f76c8a741a339ba41998dc0c0c5aed8e71cbbaa600625131a
+client/btranche.ts	code	PLAIN	import "../../work/percolator-cli-local/src/lean/insurance-module.js" sha256:a84f803d64aecc76c377706be21f30e62a3b3e03e2b7c13aa5855075b8319107
+client/btranche.ts	code	PLAIN	import "./launcher.js" sha256:abf99dff97e05449215f47a8f1874116b1dab41abd94407b4023364b47b12d1a
+client/btranche.ts	code	PLAIN	import "../../work/percolator-cli-local/src/lean/parsers.js" sha256:068fbc60a97aaabb225c274262f5403140dac1cf42887499e06f80f9668b0216
+client/btranche.ts	code	PLAIN	const w sha256:209bbb4a89a073bb05e98f4723a20d5c5a4fa5ae7141a8211a4bfd3ba7dd808d
+client/btranche.ts	code	PLAIN	const r sha256:5c09ff306b06c9b83d92bcbe00771d5e056a9d2fb232f34ffd60d71b9edfcbcd
+client/btranche.ts	code	PLAIN	const BT_CFG_SIZE sha256:3a026e14b5fbbe373091eb55c959aa38258b116c6f40d171fd5a2572e5ce195e
+client/btranche.ts	code	PLAIN	const BT_REC_SIZE sha256:fc682539229c03b286e00adf075af9faddab33a52cc42d2e3b703671a1e84937
+client/btranche.ts	code	PLAIN	const BT_PINS_SIZE sha256:fa70d10bebe5ece464f7d81c3a86dcda525fe62764e302bc4e94220a196d83ca
+client/btranche.ts	code	PLAIN	const BT_PINS_TAG sha256:5764cf03605391e6869c9912615b2a9b74278cf38a4b93739b82200a66583d43
+client/btranche.ts	code	PLAIN	const IM_DEAD_SHARES sha256:50812beebef98483e3e4837878c76de960a4d167d41e8571acb7101c7ccfd22e
+client/btranche.ts	code	PLAIN	const BT_MIN_JUNIOR_BPS,BT_MIN_EXIT_DELAY sha256:13f2ccc9aaa479ce46bf8db379a0373966e3dd3d5c9ea39c816bc976977258f1
+client/btranche.ts	code	PLAIN	const BT_DEAD_SHARES sha256:01c90c1c52e9918d0a01177e303e50991220e923ff40cdfbc53b3909ebeb3534
+client/btranche.ts	code	PLAIN	const BT_TAG sha256:2926955e7dc76167201f15f5a5d902cdf8ae6a41b1aefa11cf18e91c25eb2510
+client/btranche.ts	code	PLAIN	const BERR sha256:678944c9e233fa24b5166bdb8306a8e19ebe65bba3e02178163fa3030cb1fd99
+client/btranche.ts	code	PLAIN	const BIX sha256:f929c5d0c2977fd026e96475c1b4c18351a6a51d277fd3e8f77d5e4ec4dd2e38
+client/btranche.ts	code	PLAIN	const BT_VERSION sha256:763e5564417cf3b3863c739169e751c201e641fe7e45c89c97acbb25230f9c6c
+client/btranche.ts	code	PLAIN	const EXIT_MODE sha256:12778d5e77ba91e89a38668699f54a48bea01da8d5a3ce51061ccbf07fd2b52a
+client/btranche.ts	code	PLAIN	const BPF_UPGRADEABLE sha256:9b9708bb04fe10abdb15ccd7cb315fa58863cff3efa41686b4e15f3f5e1e561e
+client/btranche.ts	code	PLAIN	const SYSTEM sha256:076f5dd9332a12f62555e71e230b7dc3ca60fc9397fd20a1ca91eb654c0f4cc4
+client/btranche.ts	code	PLAIN	function deriveTranchePda sha256:b8be8536a0274e0d43f363fa8962f23bb53f230e6735febdc13827e0f3e467b8
+client/btranche.ts	code	PLAIN	function derivePinsPda sha256:d92742bfd6a5ab138f4260d98001c8a58e13a18765492b1f0af38550dea66316
+client/btranche.ts	code	PLAIN	const programDataOf sha256:8d8d4c97fd802fbca9d7d54b6717ea4c654a4da850b5083ae09d9b12d7206bba
+client/btranche.ts	code	PLAIN	function initPins sha256:db5da5a94e0d675c5bd4afa61c3debb206fea2fcf605054785d5ee86dafc6765
+client/btranche.ts	code	PLAIN	interface TrParams sha256:e2ee2656de228322c684d08d8442c09b7d4cf3fa362af5baea8ca3dceb1897da
+client/btranche.ts	code	PLAIN	interface TrEnv sha256:4154a6061fe4e25c59318aa0a25a11476d7b7e376d8d545e1d3985d97f23a472
+client/btranche.ts	code	PLAIN	const trailer sha256:a449a1f612489a1a54c80166a982c5cc6ff15916595842150334e7e6c9bc60c7
+client/btranche.ts	code	PLAIN	function initTranche sha256:e8e737578db9d1c9b0abed62f0f2100f5ba6ebf9e97bdbc9564620b4d8872824
+client/btranche.ts	code	PLAIN	const TR_VERIFY_PLACEHOLDERS sha256:c05bd1873b4c0965c7023fdee47bcee4adb7facd62a0cedc11a8775ae6beb461
+client/btranche.ts	code	PLAIN	function trancheVerifyAccounts sha256:f56b8556532bdcd964d9f08b559855a886bc45cd8884a47bbc007e7d478498eb
+client/btranche.ts	code	PLAIN	function depositSenior sha256:2e4362fe2386259793854f0a34e5689d42f6d9c8dfa732864956aaadd77ea51f
+client/btranche.ts	code	PLAIN	function depositJunior sha256:91cb9f9b7c05e466633aa7dc3ec9015340acf99b5295515a9341b508bbd3c38e
+client/btranche.ts	code	PLAIN	const sync sha256:42d98369334005039511a470b405a937409bdc9bd1c64cdf0b6850a17ccf2125
+client/btranche.ts	code	PLAIN	function requestExit sha256:2667a944301dc45738af664a87dd90938b56516ac93199328837dd6add07e436
+client/btranche.ts	code	PLAIN	const cancelExit sha256:ccc97212e620d2c11df5b56f07465c4eb293d46394a770983ee0346ed0d67262
+client/btranche.ts	code	PLAIN	function completeExit sha256:e2c4b39fa632b4c9cd365a8a6485f23f3a543d0851ea9d35ea1f9c81b76e98a4
+client/btranche.ts	code	PLAIN	function juniorWithdraw sha256:52aa892203e7448b248fbe580ffc06fb3553ebb724a2eaa03628dac1f25955e3
+client/btranche.ts	code	PLAIN	function juniorNotice sha256:39c21c504ed6055c84cab3329d69af4bc804e49b842591bba201b5548c534904
+client/btranche.ts	code	PLAIN	const closeReceipt sha256:b38a067e70e5fc54c6f6eecd3e8291d795e0f703e4209f1d500e5b91c31113db
+client/btranche.ts	code	PLAIN	const u64 sha256:88318167a3555941d172a4e2cf2462ddaf94f86c30086b6533c983895e40a8ee
+client/btranche.ts	code	PLAIN	const pk sha256:2974d7b7105af9b2e2face6188b40c6a0eea29d570b7896ef984aad5baa266c4
+client/btranche.ts	code	PLAIN	function parseTrCfg sha256:18b81f8b0dbaea4332d4e0d9cebf15b2f40b10cc3dcc6864ddec07db788a519e
+client/btranche.ts	code	PLAIN	function parsePins sha256:61686bf946d6122f3ba2d5ee15342e0f0323c09dcc46f34c00f081050aed7e9d
+client/btranche.ts	code	PLAIN	type TrCfg sha256:67c5ffda62bf615daa28480677ac3fbaac79c487bad9d18255ad241363b33e3e
+client/btranche.ts	code	PLAIN	function parseTrReceipt sha256:b09196f2b8a0bca178b2aecb29f647603b3721116e24663fec469f701c2a75f7
+client/btranche.ts	code	PLAIN	interface Led sha256:63b05e260d7ae217e40f4d141707283f2ee94e4a0306571863ca214f56ff66f0
+client/btranche.ts	code	PLAIN	const min sha256:09a7edb0a8d24af24da55013324fe8c06c38da0b2f25d3dcf9c7a0dabbb70eac
+client/btranche.ts	code	PLAIN	const max sha256:78518f75a878705718326ea3670b02b19402bf1c4c3404b5f7a16c2b11ba6eab
+client/btranche.ts	code	PLAIN	const sub0 sha256:c6a48fff4c6fc2dfdc86fff4ddb6295f316d4daa42827d8d92edbac2ca1d0713
+client/btranche.ts	code	PLAIN	const hasRealSenior sha256:ff83426a83a212982966e32c9e5f641626addf150cd9234431cec8c2086b9081
+client/btranche.ts	code	PLAIN	function settle sha256:b56839051e5636fd610d46655d9466cb621df4d2d9706f4a002b58ce652ee0fc
+client/btranche.ts	code	PLAIN	const seniorMint sha256:470c42b03810348d8ebe42f74b7720f5a2efd033edec05578be0de4344c0ba62
+client/btranche.ts	code	PLAIN	const mintGuardOk sha256:19f4b4675a9f1d049d6bd541e5926e30f54d68d972839e8e0acbe5d3864482c3
+client/btranche.ts	code	PLAIN	const MINT_SLIPPAGE_BPS sha256:e7eb14dbc68aa35abfb4285fc9d6d6e7b4ad5768534479ba07148b2e1c477f9b
+client/btranche.ts	code	PLAIN	interface MintBooks sha256:07bff097d986e367bf14f4dce8a5ed49b2688feb330ffe4b6d2b4c95bd056990
+client/btranche.ts	code	PLAIN	type MintRefusal sha256:4570d194c52fe9ec8c4210510087849b200d0b0b87161638b6adfc6cea92f182
+client/btranche.ts	code	PLAIN	function mintQuote sha256:1dfafac009c3b8ae35c4157e5799ebd126e63d513652765332183036519ee641
+client/btranche.ts	code	PLAIN	const seniorRedeem sha256:8b0ae18e1b619842cd560d0320b2fdac31dd8657ca9585a259ab763ddb31a6ab
+client/btranche.ts	code	PLAIN	const claimOut sha256:1f579cf8e584bf6bf6f3d25749c8887fda7f46db59a864308a5bf6b3ee6a3212
+client/btranche.ts	code	PLAIN	function seniorExit sha256:ae0b1e4472aa5974eb638ed1df9df8db47dc86cb48a5fb3c30e64c5d9faa5f6e
+client/btranche.ts	code	PLAIN	function juniorExit sha256:b62207ce2dd51ac12d71af8968e00e346c0c42a1c590a9ea80702199a36afadf
+client/btranche.ts	code	PLAIN	const juniorKept sha256:61410dc62c8d64dcdeab6b3b2022f709885f027baa8e946a70e315d9f811a02c
+client/btranche.ts	code	PLAIN	const noticeUnlockOf sha256:fe9f2ee5a43391f942bf7385c2ff18e118360fd3578ec71eef3a10b3a97a3131
+client/btranche.ts	code	PLAIN	const releaseUsableAt sha256:f0529c941ec19c08109dfa642bda824c879c90fe10eba3e215f1ca6796d35938
+client/btranche.ts	code	PLAIN	const noticeExpiryOf sha256:f2881b0f5f6fd1ac1057a6384ed9e3f14c43c998d91d6f6d95f775c381ef26da
+client/btranche.ts	code	PLAIN	const GATE sha256:307fa9c74201afad0e987dd19cd1b3acfe017238d9f0e91887fca7b42b0163e1
+client/btranche.ts	code	PLAIN	const STATUS_RESOLVED sha256:4e50059fadce3ba963d63840310e232fdf579b5df870eabf69e4362becf488fa
+client/btranche.ts	code	PLAIN	function gateOf sha256:de07196d5053038f9a7c12a05f4f949dcf4aa3ccb3eddb91f4e4d0805d05d447
+client/btranche.ts	code	PLAIN	function juniorWithdrawable sha256:4320926fc15171df79b9a8968a81f88856a7b0969eba95b39ca8a0252f70a810
+client/btranche.ts	code	PLAIN	const liveNavOf sha256:da5420a00a10cb01225d44735f37602773c4b0e664dedb8ee92653d962350601
+client/btranche.ts	code	PLAIN	function readTranche sha256:7bc04b3f87b002348b2cfd5b2e25d88b9ba11b72366d7cfd5566d8980d9fc61a
+client/btranche.ts	code	PLAIN	function fmtUnits sha256:31e78635f77a21ff2a73defdbf79f9f8d40fd2f7058cd99befde1d1d5f957c63
+client/btranche.ts	code	PLAIN	function trancheDisclosure sha256:15f94746a4eee48a936bf7cc04949b8ba62ddf3e9f17918f20dd90ff74381a16
+client/btranche.ts	code	PLAIN	interface StakerQuote sha256:1bfdbc4594dc8e088a3e59a15d6881e5e706ab75ea8832dfc6423cf46f2eaaf1
+client/btranche.ts	code	PLAIN	function stakerQuoteOf sha256:02a401f2785c67bfc96493179be048e4c62b1d3521b7fb8aeef3af26ef3738a0
+client/btranche.ts	code	PLAIN	function quoteStakerDeposit sha256:f9635d3c33e0b087aa4524543fde973ccc7cdfbf6d0a4ae59b6aafbb0c45b8f9
+client/btranche.ts	code	PLAIN	function mintLines sha256:8a58b2f66ad58748fe77ba9319dffe8063b0f33024f405529f9ac9979e576bcd
+client/btranche.ts	code	PLAIN	function stakerDeposit sha256:6fcc9247cb0c6d01af2355a8e901974d5cbdd86ac0da8158649e3e6784093fd4
+client/btranche.ts	code	PLAIN	function verifyTranche sha256:23734e2355a0951d21cb14a62adefa9bb76a3d1d6453ae0f6fa5189e636e696f
+client/btranche.ts	code	PLAIN	function trancheIdentityProblems sha256:475bb694385177becbd14aeb3d1c19a8f1671c9545d278e3acf5ccf20edfbba2

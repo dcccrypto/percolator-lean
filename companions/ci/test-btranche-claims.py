@@ -13,6 +13,8 @@
    scanner; no typescript means failure, not a skip.
 4. TABLE and STRUCTURE: a quoted theorem statement that differs from the signature (a dropped premise), a missing theorem or test row, an unused id,
    an unknown id, a missing or duplicated canonical block, a missing X8, a line cite.
+5. CODE rows (r16, pre-review F1): each probe of ci/btranche_probes.py (P2, P3, P5, P6: code edits with no new literal, acting on a real-cluster slot or
+   gate OPEN), a flipped operator, a deleted code row and a code row with a CL class are refused.
 Note: the design record is not locked (it is the canonical spec): a sentence inserted into it is not refused by this check."""
 import os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -206,5 +208,21 @@ try:
     r = subprocess.run([sys.executable, "-I", os.path.join(d, "ci", "btranche_claims.py"), "check"], capture_output=True, text=True, cwd=d, env={**os.environ, "BT_ROOT": d, "BT_TSLIB": os.path.join(d, "no-typescript.js")})
     if r.returncode == 0 or "lexer cross-check" not in r.stdout: fails.append("lexer cross-check: a missing typescript package was not a failure: " + r.stdout[-200:])
 finally: shutil.rmtree(d)
+# r16 (pre-review F1): CODE rows. The attacker probes of ci/btranche_probes.py add no letter-bearing literal, so only a code row can refuse them; a code
+# row must be PLAIN and belong to the client.
+import importlib.util
+sys.dont_write_bytecode = True   # no __pycache__ in ci/
+_sp = importlib.util.spec_from_file_location("btranche_probes", os.path.join(ROOT, "ci", "btranche_probes.py")); PRB = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(PRB)
+def probe_fn(name):
+    def f(s):
+        for old, new in PRB.PROBES[name]:
+            if s.count(old) != 1: raise SystemExit(f"probe {name}: anchor missing")
+            s = s.replace(old, new)
+        return s
+    return f
+for nm in PRB.PROBES: mutate(f"code lock: probe {nm} (no new literal)", [(CLI, probe_fn(nm))], "code not registered")
+mutate("code lock: an operator flipped (>= to >) in mintQuote", [(CLI, repl("const reseed = ss <= BT_DEAD_SHARES && L.sv === 0n;", "const reseed = ss < BT_DEAD_SHARES && L.sv === 0n;"))], "code not registered")
+mutate("code lock: a code row with class CL-price-guard", [(LOCK, lambda s: re.sub(r"(client/btranche\.ts\tcode\t)PLAIN", r"\1CL-price-guard", s, count=1))], "a code row is for")
+mutate("code lock: a code row deleted", [(LOCK, lambda s: re.sub(r"client/btranche\.ts\tcode\tPLAIN\tfunction stakerDeposit [^\n]*\n", "", s, count=1))], "code not registered")
 print("\n".join(fails) if fails else f"OK: {len(BAD) + len(SYN)} flagged sentences, {len(GOOD)} passing sentences, {NMUT[0]} file defects refused")
 sys.exit(1 if fails else 0)
