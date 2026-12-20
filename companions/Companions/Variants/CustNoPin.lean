@@ -13,7 +13,7 @@
   - The owner-gated Core ops compare the signer key with `portfolio.owner`: Op 7 `VaultOps.lean:71`, Op 11
     `TradeAndLiqOps.lean:145-146`, Op 19 `SimpleOps.lean:327`, Op 22 `SimpleOps.lean:358`, Op 23 `TradeAndLiqOps.lean:687`.
     Custody signs for the PDA with `invoke_signed`.
-  - Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) take no owner signature in Core
+  - Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) take no portfolio-owner signature in Core
     (`Core/VaultOps.lean:36-57`, `TypedAccounts.lean:70-82`, `:120-127`, `:143-164`, `:178-185`), and custody does not proxy them (spec: Outside calls).
 
   Instructions (1-byte opcode). Theorems for the holder check on ops 1-5 and 7 (PositionCustodyVerify):

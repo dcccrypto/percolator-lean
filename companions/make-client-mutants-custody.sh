@@ -117,6 +117,7 @@ mut('qLOADED0',[('  if (cbLoaded === 0n) cbRej.push("SetLoadedAccountsDataSizeLi
 mut('qREJNOFLAG',[("  if (cbRej.length) bad.push(`Agave rejects","  if (false as boolean) bad.push(`Agave rejects")],False)   # U Q3*
 mut('qFEEONREJ',[("if (payer.equals(expect.buyer) && !cbRej.length) {","if (payer.equals(expect.buyer)) {")],False)   # fuzz B.fee-figure-for-rejected-tx
 mut('qSLOTMIX',[("if (disc === 1) cbHeap = v; else if (disc === 2) cbLimit = v;","if (disc === 1) cbLimit = cbLimit ?? v; else if (disc === 2) cbLimit = v;")],False)   # U Q4 (heap read as a limit)
+mut('qOVFTEXT',[("${bk.realizedPool + bk.availIns > U64_MAX ? `R_m","${false as boolean ? `R_m")],False)   # U C16 (the overflowing front sum named as such)
 PY
 ls client/custody_mut_*.ts e2e/custody-findings5-cm-*.ts | wc -l
 for f in client/custody_mut_*.ts; do node_modules/.bin/tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck $f 2>&1 | head -3; done

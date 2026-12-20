@@ -11,7 +11,7 @@ Companions/PositionCustody.lean	12	at :269), the one writer in Core's handlers (
 Companions/PositionCustody.lean	13	- The owner-gated Core ops compare the signer key with `portfolio.owner`: Op 7 `VaultOps.lean:71`, Op 11
 Companions/PositionCustody.lean	14	`TradeAndLiqOps.lean:145-146`, Op 19 `SimpleOps.lean:327`, Op 22 `SimpleOps.lean:358`, Op 23 `TradeAndLiqOps.lean:687`.
 Companions/PositionCustody.lean	15	Custody signs for the PDA with `invoke_signed`.
-Companions/PositionCustody.lean	16	- Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) take no owner signature in Core
+Companions/PositionCustody.lean	16	- Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved-claim (Op 17) take no portfolio-owner signature in Core
 Companions/PositionCustody.lean	17	(`Core/VaultOps.lean:36-57`, `TypedAccounts.lean:70-82`, `:120-127`, `:143-164`, `:178-185`), and custody does not proxy them (spec: Outside calls).
 Companions/PositionCustody.lean	19	Instructions (1-byte opcode). Theorems for the holder check on ops 1-5 and 7 (PositionCustodyVerify):
 Companions/PositionCustody.lean	20	`withdraw_requires_holder : N1 handleWithdraw`, `trade_requires_holder : N1 handleTrade`,
@@ -373,190 +373,194 @@ client/custody.ts	128	*  to one's own other key. Put Op 7 last in its transactio
 client/custody.ts	129	*  program (v5; spec: Sale commitment checks). */
 client/custody.ts	139	/** One active leg as a buyer prices it (Core layouts: leg = 104 B at 144 + 104 i; market 464 B). */
 client/custody.ts	142	/** lazy PnL since the leg's last settle: floor(rawBasis * (K - entryK) / 1e10) if K rose, -ceil(..) if it fell (Core settleAndRefreshLeg) */
-client/custody.ts	144	/** what backs the market's PnL claims (council lean-custody-r5 finding 3; r6 #2: `marketBacking`, a line-by-line mirror of Core
-client/custody.ts	145	*  `realizeWinnerPnl`). The backing is not in the sale commitment (spec: Pending claims, R-4). */
-client/custody.ts	147	/** Core's realisation rule for one market's PnL claims (Percolator/Core/Kernels.lean `realizeWinnerPnl`, pin d8dee78), from the 464 B
-client/custody.ts	150	*  `capIns = floor((I_m + insFronted, saturating at 2^64-1) * maxFrontBps / 10000)`. `covered` is about claims in P+_m now (true
-client/custody.ts	151	*  when `P+_m = 0`); a leg's lazy gain / loss changes P+_m first, so for a leg use `LegView.backing.covered` (= `legRefreshOutcome`).
-client/custody.ts	152	*  A non-active market defers payouts to ResolveMarket / ClaimResolved (`deferred`). Rows and the mirror check:
-client/custody.ts	153	*  spec: Client coverage mirror. */
-client/custody.ts	157	if (m.length !== 464) throw new Error("not a Core market (464 B)");
-client/custody.ts	171	/** What one refresh of this leg does in Core (Kernels.lean `settleAndRefreshLeg`, pin d8dee78), from the current bytes, as
-client/custody.ts	172	*  mirrored here: a lazy GAIN is credited first (`mulDiv64Sat`, capped by `satAddGain` at 2^64-1 for posPnl and P+; Core code read)
-client/custody.ts	173	*  to posPnl and to the market's P+; a lazy LOSS burns posPnl (and P+) first (capital / lockedMm debits come after posPnl reaches 0);
-client/custody.ts	174	*  then `realizeWinnerPnl` decides on the new posPnl and P+ (council lean-custody-r6 self-attack). `paidNow`: the refresh moves the
-client/custody.ts	175	*  leg's posPnl into capital (true when posPnl is 0 after the refresh), in the market state read now. What can change it before
-client/custody.ts	176	*  the buyer's first refresh: spec: Pending claims. */
-client/custody.ts	189	/** Core `realizeWinnerPnl`'s decision for a winner with `posPnl` when the market's P+ is `P` (the other inputs from `bk`). */
-client/custody.ts	198	/** Lazy K-delta PnL of one leg as Core settles it (gain floored, loss ceiled; mirror check logs/custody-coverage-diff-head.log). */
-client/custody.ts	205	/** Decode the active legs of portfolio bytes `d` against their market accounts (`markets` keyed by base58). */
-client/custody.ts	209	if (!m || m.length !== 464) throw new Error(`leg ${slot}: market ${market.toBase58()} not supplied`);
-client/custody.ts	219	/** Position value (council lean-custody-r4 finding 4): free capital + totalLockedMm + the legs' stored posPnl + the legs' LAZY
-client/custody.ts	220	*  K-delta PnL since their last settle (lastRefreshSlot), floored at 0. An estimate of what a refresh of the legs would settle the
-client/custody.ts	221	*  book to (rounding aside). A PnL claim is counted at face: how Core pays it is in spec: Claim payout (see `unbackedClaims`). */
-client/custody.ts	227	/** The part of `positionValue` that is a PnL claim Core would not pay on a refresh of the leg now: the leg's posPnl after Core credits
-client/custody.ts	228	*  its lazy gain / burns its lazy loss (`legRefreshOutcome`), on legs where `LegView.backing.covered` is false (maxFrontBps cap on
-client/custody.ts	229	*  insurance, R_m vs the new P+, market status). The sum is at face. How Core pays such a claim (pin d8dee78), with the Core line
-client/custody.ts	230	*  cites and the row: spec: Claim payout. */
-client/custody.ts	235	/** The position state right now, at `confirmed`, read in ONE RPC call (the portfolio and its leg markets, same slot): the raw 976
-client/custody.ts	236	*  portfolio bytes (decode them with Toly's `parsePortfolio`), their commitment hash, the context slot, the legs with their market
-client/custody.ts	237	*  K / status / mark / oracle authority, and `value` (`positionValue`, including the lazy K-delta PnL). */
-client/custody.ts	240	if (!ri || !ri.owner.equals(program)) throw new Error("record is not owned by the custody program");
-client/custody.ts	243	if (!p0 || p0.data.length !== PORTFOLIO_BYTES) throw new Error("portfolio account missing");
-client/custody.ts	246	const pi = all.value[0]; if (!pi || pi.data.length !== PORTFOLIO_BYTES) throw new Error("portfolio account missing");
-client/custody.ts	249	const legs = legViews(data, mm);   // throws if the legs changed between the two reads (re-run)
-client/custody.ts	256	/** Default sale window: ~60 s of slots, to co-sign and land while keeping the seller's free option short. */
-client/custody.ts	258	/** The buyer's commitment for a snapshot: its bytes, the legs' current K, status and mark price, a deadline (default snapshot slot +
-client/custody.ts	259	*  150), `maxValueDrop` and `maxMarkMove` (v6). `maxValueDrop` is the largest summed K-drop cost the buyer accepts, in quote units
-client/custody.ts	260	*  (per leg ceil(rawBasis * dK / 1e10); a K rise counts 0); a gift uses U64_MAX. `maxMarkMove` is the largest move of a leg
-client/custody.ts	261	*  market's mark price from the priced one, either direction, in price units (E6); a gift uses U64_MAX. Both are required
-client/custody.ts	262	*  arguments: neither has a default. Rows: spec: Sale value check. */
-client/custody.ts	267	/** v7 (council lean-custody-r6 #4) GIFT MODE: 32 zero bytes as the snapshot, both bounds 2^64-1, zero leg commitments (57 B). For it
-client/custody.ts	268	*  the program skips the snapshot and value checks (`checkSaleCommit_ok`, gift case). The receiver takes the position as it is at
-client/custody.ts	269	*  landing. Do not use it for a priced sale (`checkSaleTransaction` flags it against a buyer's real commitment). Rows and which
-client/custody.ts	270	*  checks still apply: spec: Gift. */
-client/custody.ts	276	/** Op 7 committed to the portfolio bytes as they are now, with both bounds 2^64-1 (the v6 `transferNow`). For a gift prefer
-client/custody.ts	277	*  `transferNow` (spec: Gift). */
-client/custody.ts	283	/** Op 7 as a GIFT (v7): a gift or a move to one's own other key; deadline = current slot + `window` (default SALE_WINDOW_SLOTS). */
-client/custody.ts	293	/** The message the buyer will actually sign. A `Transaction` is compiled the way web3.js serialises it; bytes are a serialised
-client/custody.ts	294	*  message (legacy or v0). */
-client/custody.ts	296	if (tx instanceof Transaction) return tx.compileMessage();   // checkSaleTransaction flags a Transaction without fee payer / blockhash first
-client/custody.ts	301	/** Base fee per signature (lamports) used to bound what the buyer pays as fee payer. It assumes the cluster's lamports_per_signature is 5000 (the value
-client/custody.ts	302	*  of Agave v4.4.2 and of the simnet the fee rows ran on); on a cluster with another value the signature-fee part of `agaveFee` and the default fee cap are off. */
-client/custody.ts	304	/** Programs Agave counts as builtin for the default compute budget (agave v4.4.2, builtins-default-costs/src/lib.rs:108-121,
-client/custody.ts	305	*  NON_MIGRATING_BUILTINS_COSTS): System, ComputeBudget, the three BPF loaders, Loader v4, secp256k1, ed25519. */
-client/custody.ts	309	/** the Vote program is a "migrating builtin" (builtins-default-costs/src/lib.rs:94-106): its default cost depends on a feature gate that the message does not show */
-client/custody.ts	311	/** Precompile programs whose signatures Agave adds to the signature fee (agave v4.4.2, fee/src/lib.rs:42-54 calculate_signature_fee:
-client/custody.ts	312	*  transaction signatures + ed25519 + secp256k1 + secp256r1 instruction signatures, each x lamports_per_signature, saturating).
-client/custody.ts	313	*  The count is the FIRST DATA BYTE of each instruction whose program id is one of these three (runtime-transaction/src/signature_details.rs:
-client/custody.ts	314	*  :30-52 process_instruction, :71-74 get_num_signatures_in_instruction = data.first() or 0 if the data is empty, :112-122 check_program_id).
-client/custody.ts	315	*  It is counted whether or not the precompile feature is active (secp256r1 included) and whether or not the instruction would verify. */
-client/custody.ts	317	/** The fee Agave charges a transaction (v4.4.2; same text in v4.3.2). It holds for legacy and v0 messages: a v1 message takes its priority
-client/custody.ts	318	*  fee from the message config (transaction_meta.rs:158-173), which this function does not read; `checkSaleTransaction` refuses v1 message bytes
-client/custody.ts	319	*  (unit6:V1). It covers two parts: (a) signature fee = LAMPORTS_PER_SIGNATURE x
-client/custody.ts	320	*  (`nSig` transaction signatures + the precompile signatures: data[0] of each ed25519 / secp256k1 / secp256r1 instruction, 0 if empty;
-client/custody.ts	321	*  fee/src/lib.rs:42-54, signature_details.rs as above), and (b) priority fee ceil(price x compute_unit_limit / 1e6)
-client/custody.ts	322	*  (compute-budget/src/compute_budget_limits.rs:56-69, saturating to u64::MAX), the total saturating at u64::MAX. The limit is the
-client/custody.ts	323	*  SetComputeUnitLimit value, else (compute_budget_instruction_details.rs:69-93, 196-218) 3000 CU per builtin instruction
-client/custody.ts	324	*  (ComputeBudget instructions included) + 200000 CU per other instruction (Token-2022 and secp256r1 are NOT builtins), both capped at
-client/custody.ts	325	*  1_400_000 (:128; MAX_COMPUTE_UNIT_LIMIT, program-runtime/src/execution_budget.rs:26, :31, :34). It does not cover rent or loaded-accounts
-client/custody.ts	326	*  data fees, which are not part of the fee payer's fee. `progs` lists the program id of each
-client/custody.ts	327	*  instruction; `datas` (parallel to `progs`) the instruction data. Returns null (the caller flags it: "unsure") when the fee is not
-client/custody.ts	328	*  fixed by the message: a Vote-program instruction without SetComputeUnitLimit, or an ed25519 / secp256k1 / secp256r1 instruction while
-client/custody.ts	329	*  `datas` is not given or has another length than `progs` (the count is read from the data, not guessed). */
-client/custody.ts	350	/** Buyer side (council lean-custody-r3 #2, r4 #3, r5 veto): what in this seller-built sale should the buyer not co-sign? Returns a
-client/custody.ts	351	*  list of problems; an empty list means these checks found no problem. It reads the COMPILED MESSAGE (what the buyer's signature
-client/custody.ts	352	*  covers): signers come from the message header, so an instruction that names the buyer without marking it a signer still counts
-client/custody.ts	353	*  (the runtime gives it the buyer's signature).
-client/custody.ts	354	*  If the seller adds "create the buyer's own NFT ATA", the buyer pays that account's rent (~0.002 SOL; the account holds the NFT
-client/custody.ts	355	*  and its rent returns when the buyer closes it). It does NOT revoke delegations the buyer granted EARLIER on other token
-client/custody.ts	356	*  accounts (residual R5-3); check your approvals. It makes no chain reads, so it checks no oracle or other authority: run
-client/custody.ts	357	*  `verifyPosition` with `seller` and `trustedOracleAuths` for that (spec: Disclosed residuals, R-4 and R-7).
-client/custody.ts	358	*  It accepts a listed set of instruction kinds (the deny-lists of r3-r5 each missed a route) and flags: a `Transaction` object
-client/custody.ts	359	*  without its fee payer and blockhash, address lookup tables, a durable nonce; a signer other than the holder, the buyer and
-client/custody.ts	360	*  `extraSigners`; a buyer fee above `maxFeeLamports` (base fee incl. precompile signatures + priority fee as `agaveFee` computes it; a Vote-program instruction without a limit is flagged; the ComputeBudget values are read as Agave reads them, flagged forms included); a ComputeBudget instruction with accounts or with more bytes than its form; ComputeBudget data that Agave rejects before charging a fee (unknown, empty, short or duplicate instruction, heap size outside 32-256 KiB or not a multiple of 1 KiB, loaded-accounts limit 0: Agave does not land such a sale); a custody
-client/custody.ts	361	*  instruction count other than 1, an Op 7 that is not last, for another `rec` or `destTok`, with destOwner other than the buyer,
-client/custody.ts	362	*  without the Instructions sysvar or the committed leg markets, or with data that differs from the buyer's `commit`; a payment other
-client/custody.ts	363	*  than the agreed `payment`; an ATA instruction naming the buyer other than the buyer's own NFT ATA create; another instruction
-client/custody.ts	364	*  that references the buyer's key, the buyer's payment source token account or `destTok`, an unknown program. Rows by topic: spec:
-client/custody.ts	365	*  Client sale check.
-client/custody.ts	366	*  (On chain: Op 7 last and top-level, else 995.) */
-client/custody.ts	369	/** the largest fee the buyer accepts when they are the fee payer (default: LAMPORTS_PER_SIGNATURE x the EXPECTED signers in
-client/custody.ts	370	*  the message, not the seller-chosen signature count: council lean-custody-r6 #1) */
-client/custody.ts	372	/** signers the buyer agreed to besides the holder (Op 7 account 1) and the buyer (e.g. a fee-paying relayer). Other signers are flagged. */
-client/custody.ts	376	return ["the transaction has no fee payer / recent blockhash set: who pays the fee, and how much, is unknown (set both to what you will sign)"];
-client/custody.ts	377	let msg: VersionedMessage; try { msg = messageOf(tx); } catch (e: any) { return [`the message did not compile: ${e?.message ?? e}`]; }
-client/custody.ts	378	if (msg.version !== "legacy" && (msg as MessageV0).addressTableLookups.length) return ["message uses address lookup tables: this check does not resolve them, so the accounts it touches are not checked"];
-client/custody.ts	383	if (bi < 0 || !signer(bi)) bad.push("the buyer is not a signer of this message");
-client/custody.ts	385	bad.push("transaction starts with AdvanceNonceAccount (durable nonce): the seller could hold it and land it much later");
-client/custody.ts	387	if (cust.length !== 1) bad.push(`expected 1 custody instruction, found ${cust.length}`);
-client/custody.ts	389	if (!op7) { bad.push("no custody Transfer (Op 7) in the transaction"); return bad; }
-client/custody.ts	393	if (k.length !== 11 + want.legs.length) bad.push(`custody Transfer has ${k.length} accounts, want ${11 + want.legs.length} (11 + one per committed leg)`);
-client/custody.ts	395	if (!key(k[0]).equals(expect.rec)) bad.push("custody Transfer is for another position record");
-client/custody.ts	396	if (!key(k[7]).equals(expect.destTok)) bad.push("custody Transfer sends the NFT to another token account");
-client/custody.ts	397	if (!key(k[9]).equals(expect.buyer) || !signer(k[9])) bad.push("custody Transfer destOwner is not the buyer (signing)");
-client/custody.ts	398	if (!key(k[10]).equals(SYSVAR_INSTRUCTIONS_PUBKEY)) bad.push("custody Transfer account 10 is not the Instructions sysvar");
-client/custody.ts	401	if (!c.snapshot.equals(want.snapshot)) bad.push("custody Transfer commits to a different portfolio state than the one the buyer checked");
-client/custody.ts	402	if (c.deadlineSlot > want.deadlineSlot) bad.push(`deadline slot ${c.deadlineSlot} > agreed ${want.deadlineSlot}`);
-client/custody.ts	403	if (c.maxValueDrop > want.maxValueDrop) bad.push(`maxValueDrop ${c.maxValueDrop} > agreed ${want.maxValueDrop}`);
-client/custody.ts	404	if (c.maxMarkMove > want.maxMarkMove) bad.push(`maxMarkMove ${c.maxMarkMove} > agreed ${want.maxMarkMove}`);
-client/custody.ts	405	if (c.legs.length !== want.legs.length) bad.push(`custody Transfer commits ${c.legs.length} legs, the buyer priced ${want.legs.length}`);
-client/custody.ts	407	if (l.k !== w0.k || l.status !== w0.status) bad.push(`leg ${i}: committed K/status ${l.k}/${l.status} != the buyer's ${w0.k}/${w0.status}`);
-client/custody.ts	408	if (l.mark !== w0.mark) bad.push(`leg ${i}: committed mark ${l.mark} != the buyer's ${w0.mark}`);
-client/custody.ts	409	if (!l.market.equals(w0.market)) bad.push(`leg ${i}: market account ${l.market.toBase58()} != ${w0.market.toBase58()}`); });
-client/custody.ts	411	// council lean-custody-r6 #1: signers are checked against a list too. Each signature costs the fee payer LAMPORTS_PER_SIGNATURE,
-client/custody.ts	412	// and the seller chooses the header, so the expected set is the holder (Op 7 account 1), the buyer and the declared extras.
-client/custody.ts	417	else bad.push(`signer ${keys[i].toBase58()} is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer ${LAMPORTS_PER_SIGNATURE} lamports and gets its own instructions)`);
-client/custody.ts	420	const cbRej: string[] = [];   // ComputeBudget data Agave rejects before charging a fee
-client/custody.ts	424	// CreateIdempotent [funder, ata, wallet, mint, system, token]: the buyer's own ATA of the NFT mint (council r5 R4-7 / A1)
-client/custody.ts	434	// Values are read the way Agave reads them (compute_budget_instruction_details.rs:60-98: borsh, trailing bytes allowed; empty, unknown,
-client/custody.ts	435	// short or duplicate data makes Agave reject the transaction before it charges a fee), so the fee figure below is Agave's, also for a form that is flagged.
-client/custody.ts	437	if (a.length !== 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);
-client/custody.ts	438	if (d.length === 0 || disc === 0 || disc > 4) { cbRej.push(`instruction ${i}: ComputeBudget ${d.length ? `instruction ${disc} is not one of the four known ones` : "instruction with no data"}`); return; }
-client/custody.ts	439	if (d.length < need) { cbRej.push(`instruction ${i}: ComputeBudget instruction ${disc} has ${d.length} B, it needs ${need}`); return; }
-client/custody.ts	440	if (d.length > need) bad.push(`instruction ${i}: ComputeBudget instruction ${disc} (${d.length} B) is not in its ${need}-byte form (Agave reads the first ${need} bytes)`);
-client/custody.ts	444	if (seen !== null) { cbRej.push(`instruction ${i}: a second ${name}`); return; }
-client/custody.ts	458	if (ownAtaIx(ix)) { if (++ataCreates > 1) bad.push(`instruction ${i} is a second ATA create`); return; }
-client/custody.ts	459	if (touchesBuyer) bad.push(`instruction ${i} is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not "create the buyer's own ATA of the NFT mint" (wallet, mint, derived address, System and SPL Token programs)`);
-client/custody.ts	460	return;   // an ATA instruction funded and owned by others
-client/custody.ts	462	if (p.equals(expect.program)) { bad.push(`instruction ${i} is a second custody instruction (op ${ix.data[0]})`); return; }
-client/custody.ts	463	if (touchesBuyer) { bad.push(`instruction ${i} (${p.toBase58()}) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment`); return; }
-client/custody.ts	464	if (!p.equals(SystemProgram.programId) && !p.equals(TOKEN_PROGRAM) && !p.equals(TOKEN_2022)) bad.push(`instruction ${i} calls an unknown program ${p.toBase58()}`);
-client/custody.ts	466	// heap size and loaded-accounts limit Agave rejects (compute_budget_instruction_details.rs:105-145)
-client/custody.ts	467	if (cbHeap !== null && !(cbHeap >= 32_768n && cbHeap <= 262_144n && cbHeap % 1024n === 0n)) cbRej.push(`RequestHeapFrame ${cbHeap} B (Agave takes 32 KiB to 256 KiB in steps of 1 KiB)`);
-client/custody.ts	470	// fee (council lean-custody-r5 veto A2): if the buyer is the fee payer, base fee + priority fee is compared with what they accept
-client/custody.ts	471	// (not when Agave rejects the transaction: then no fee is charged)
-client/custody.ts	475	if (!af) bad.push("the buyer is the fee payer and the fee is not known from the message (a Vote-program instruction without SetComputeUnitLimit: its default compute cost depends on a feature gate; or an unreadable precompile signature count)");
-client/custody.ts	478	if (expect.payment && !paid) bad.push("the agreed payment is not in the transaction");
-client/custody.ts	479	// council lean-custody-r6 self-attack (runs 1 and 2): the program skips the snapshot and value checks for a gift-mode Op 7, so
-client/custody.ts	480	// the rest of the transaction (a payment by the buyer, a declared extra signer or a relayer; a Withdraw before the Op 7) is
-client/custody.ts	481	// outside its commitment. For a gift, instructions other than ComputeBudget, the receiver's own NFT ATA create and the Op 7 are
-client/custody.ts	482	// flagged (spec: Client sale check).
-client/custody.ts	490	/** active leg slots of a Core portfolio account (976 B: 144 B header + 8 x 104 B legs, `active` is the first byte of a leg) */
-client/custody.ts	492	/** Header totals of the position (informational; the sale checks are the snapshot + value commitment, not these fields, and the commitment has limits: spec: Disclosed residuals, Pending claims). */
-client/custody.ts	498	/** Buyer-side check before paying for a position NFT (council lean-custody-r1 finding 2). Returns the problems found. It checks:
-client/custody.ts	499	*  record owned by this custody program; its Core program id and Dex equal the custody config pins and the caller's own expected
-client/custody.ts	500	*  values; the portfolio is that Core's, owned by the custody PDA, with a zero matcher binding; the NFT mint has supply 1, mint
-client/custody.ts	501	*  authority None, freeze authority = custody PDA; the seller's token account (if given) holds it frozen; and (v4) if `snapshot`
-client/custody.ts	502	*  is given, the portfolio bytes still hash to it. v5: with `seller` / `trustedOracleAuths`, it flags leg markets whose oracle
-client/custody.ts	503	*  authority is the seller or an untrusted key. v6: the same for each market's insurance / buffer authority, and a leg PnL claim
-client/custody.ts	504	*  that is not in capital yet. Rows: spec: Client sale check, Pending claims, Disclosed residuals. The face value of the position (what that means:
-client/custody.ts	505	*  spec: Claim payout, R-6) is `snapshotPosition(..).value` (incl. lazy K-delta PnL). */
-client/custody.ts	510	if (!ri || !ri.owner.equals(program)) return ["record is not owned by the custody program"];
-client/custody.ts	511	let cr: CustodyRec; try { cr = parseCustodyRec(ri.data as Buffer); } catch { return ["not a live custody record"]; }
-client/custody.ts	513	if (!ci || !ci.owner.equals(program)) bad.push("custody config is not initialised");
-client/custody.ts	515	if (!cfg.percolator.equals(cr.percolator) || !cfg.dex.equals(cr.dex)) bad.push("record Core/Dex differ from the custody config pins"); }
-client/custody.ts	516	if (!cr.percolator.equals(expect.percolator)) bad.push(`record Core ${cr.percolator.toBase58()} is not the expected Core`);
-client/custody.ts	517	if (!cr.dex.equals(expect.dex)) bad.push(`record Dex ${cr.dex.toBase58()} is not the expected Dex`);
-client/custody.ts	520	if (!pi || !pi.owner.equals(cr.percolator)) bad.push("portfolio is not owned by the record's Core");
-client/custody.ts	522	if (!new PublicKey(d.subarray(24, 56)).equals(cr.dex)) bad.push("portfolio Dex differs");
-client/custody.ts	523	if (!new PublicKey(d.subarray(56, 88)).equals(pda)) bad.push("portfolio owner is not the custody PDA");
-client/custody.ts	524	if (!d.subarray(112, 144).every((x) => x === 0)) bad.push("portfolio has a matcher binding (an LP matcher can trade it)");
-client/custody.ts	525	if (expect.snapshot && (d.length !== PORTFOLIO_BYTES || !portfolioSnapshot(cr.portfolio, d).equals(expect.snapshot))) bad.push("portfolio bytes changed since the snapshot");
-client/custody.ts	526	// v5 (council lean-custody-r4 finding 2): who can move each leg's price. During the sale window the commitment's mark and
-client/custody.ts	527	// K-drop bounds apply; for what happens after the sale see spec: R-7.
-client/custody.ts	530	if (!m || m.length !== 464) { bad.push(`leg ${slot}: market ${mk.toBase58()} missing`); continue; }
-client/custody.ts	532	if (expect.seller && auth.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s oracle authority (spec: R-7)`);
-client/custody.ts	533	if (expect.trustedOracleAuths && !expect.trustedOracleAuths.some((t) => t.equals(auth))) bad.push(`leg ${slot}: market ${mk.toBase58()} oracle authority ${auth.toBase58()} is not trusted`);
-client/custody.ts	534	if (m[4] !== 0) bad.push(`leg ${slot}: market ${mk.toBase58()} is not active (status ${m[4]})`);
-client/custody.ts	535	// council lean-custody-r5 finding 3: the insurance / buffer authorities (spec: R-4); a zero key is not flagged.
-client/custody.ts	539	if (expect.seller && au.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s ${nm} authority (spec: R-4)`);
-client/custody.ts	540	else if (expect.trustedOracleAuths && !expect.trustedOracleAuths.some((t) => t.equals(au))) bad.push(`leg ${slot}: market ${mk.toBase58()} ${nm} authority ${au.toBase58()} is not trusted`);
-client/custody.ts	542	// council lean-custody-r6 #2: Core's own rule (marketBacking), not R_m + I_m: with maxFrontBps = 0 insurance is not counted
-client/custody.ts	546	if (!lo.paidNow && !bk.deferred) bad.push(`leg ${slot}: market ${mk.toBase58()} would not pay this leg's PnL claim ${lo.claim} now (R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} (maxFrontBps ${bk.maxFrontBps}) < claims ${lo.totalPosPnl} after this leg's refresh); how Core pays it from here: spec: Claim payout`);
-client/custody.ts	547	// self-attack run 2 (BROKE-A; council lean-custody-r7 #2, r8 #4): "paid now" is about the market state read here (spec: Pending claims).
-client/custody.ts	548	else if (lo.paidNow && lo.claim > 0n && !bk.deferred) bad.push(`leg ${slot}: PnL claim ${lo.claim} is not in capital yet; Core would pay it on a refresh of this leg now (spec: Pending claims). Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot`);
-client/custody.ts	551	if (!mi || !mi.owner.equals(TOKEN_PROGRAM) || mi.data.length !== 82) bad.push("NFT mint is not a classic SPL mint");
-client/custody.ts	553	if (m.readUInt32LE(0) !== 0) bad.push("NFT mint still has a mint authority");
-client/custody.ts	554	if (m.readBigUInt64LE(36) !== 1n) bad.push(`NFT supply ${m.readBigUInt64LE(36)} != 1`);
-client/custody.ts	555	if (m.readUInt32LE(46) !== 1 || !new PublicKey(m.subarray(50, 82)).equals(pda)) bad.push("NFT freeze authority is not the custody PDA"); }
-client/custody.ts	557	if (!t || t.length !== 165 || !new PublicKey(t.subarray(0, 32)).equals(cr.nftMint) || t.readBigUInt64LE(64) !== 1n || t[108] !== 2) bad.push("seller's token account does not hold the NFT frozen"); }
-client/custody.ts	584	/** Wrap a Core `TradeWithMatcher` instruction (built by Toly's `tradeWithMatcher`) so that the custody portfolio is the taker:
-client/custody.ts	585	*  Core keys `[dex, takerPfl, taker(S), lpPfl, matcherProg, matcherCtx, ...rest]` -> `[prefix, dex, takerPfl, lpPfl, matcherProg, matcherCtx, ...rest]`. */
-client/custody.ts	588	if (core.data[0] !== 23 || k.length < 6) throw new Error("twm: expected a Core TradeWithMatcher instruction");
-client/custody.ts	604	/** Op 5 Close. Core CloseAccount needs capital == 0, and Core Deposit takes no owner signature, so an outsider's 1-unit deposit
-client/custody.ts	605	*  before the holder's [withdraw(capital), close] makes Close fail 119 (council lean-custody-r7 #1). What was measured, the cost
-client/custody.ts	606	*  and the residual: spec: Close. */
+client/custody.ts	144	/** what backs the market's PnL claims (council lean-custody-r5 finding 3; r6 #2: `marketBacking` reads the market inputs of Core
+client/custody.ts	145	*  `realizeWinnerPnl`; Core's decision for this leg is mirrored by `legRefreshOutcome` / `corePaysNow`, which set `covered` here).
+client/custody.ts	146	*  The backing is not in the sale commitment (spec: Pending claims, R-4). */
+client/custody.ts	148	/** Core's realisation rule for one market's PnL claims (Percolator/Core/Kernels.lean `realizeWinnerPnl`, pin d8dee78), from the 464 B
+client/custody.ts	151	*  `capIns = floor((I_m + insFronted, saturating at 2^64-1) * maxFrontBps / 10000)`. `covered` is about claims in P+_m now (true
+client/custody.ts	152	*  when `P+_m = 0`); a leg's lazy gain / loss changes P+_m first, so for a leg use `LegView.backing.covered` (= `legRefreshOutcome`).
+client/custody.ts	153	*  A non-active market defers payouts to ResolveMarket / ClaimResolved (`deferred`). Rows and the mirror check:
+client/custody.ts	154	*  spec: Client coverage mirror. */
+client/custody.ts	158	if (m.length !== 464) throw new Error("not a Core market (464 B)");
+client/custody.ts	172	/** What one refresh of this leg does in Core (Kernels.lean `settleAndRefreshLeg`, pin d8dee78), from the current bytes, as
+client/custody.ts	173	*  mirrored here: a lazy GAIN is credited first (`mulDiv64Sat`, capped by `satAddGain` at 2^64-1 for posPnl and P+; Core code read)
+client/custody.ts	174	*  to posPnl and to the market's P+; a lazy LOSS burns posPnl (and P+) first (capital / lockedMm debits come after posPnl reaches 0);
+client/custody.ts	175	*  then `realizeWinnerPnl` decides on the new posPnl and P+ (council lean-custody-r6 self-attack). `paidNow`: the refresh moves the
+client/custody.ts	176	*  leg's posPnl into capital (true when posPnl is 0 after the refresh), in the market state read now. What can change it before
+client/custody.ts	177	*  the buyer's first refresh: spec: Pending claims. */
+client/custody.ts	190	/** Core `realizeWinnerPnl`'s decision for a winner with `posPnl` when the market's P+ is `P` (the other inputs from `bk`). */
+client/custody.ts	199	/** Lazy K-delta PnL of one leg as Core settles it (gain floored, loss ceiled; mirror check logs/custody-coverage-diff-head.log). */
+client/custody.ts	206	/** Decode the active legs of portfolio bytes `d` against their market accounts (`markets` keyed by base58). */
+client/custody.ts	210	if (!m || m.length !== 464) throw new Error(`leg ${slot}: market ${market.toBase58()} not supplied`);
+client/custody.ts	220	/** Position value (council lean-custody-r4 finding 4): free capital + totalLockedMm + the legs' stored posPnl + the legs' LAZY
+client/custody.ts	221	*  K-delta PnL since their last settle (lastRefreshSlot), floored at 0. An estimate of what a refresh of the legs would settle the
+client/custody.ts	222	*  book to; it ignores rounding, gain saturation and Core's per-leg loss rule (a leg's loss reaches capital and that leg's lockedMm,
+client/custody.ts	223	*  not another leg's lockedMm: Core/Kernels.lean:755-781 at d8dee78), so with a leg in shortfall it is below Core's figure. A PnL claim is counted at face: how Core pays it is in spec: Claim payout (see `unbackedClaims`). */
+client/custody.ts	229	/** The part of `positionValue` that is a PnL claim Core would not pay on a refresh of the leg now: the leg's posPnl after Core credits
+client/custody.ts	230	*  its lazy gain / burns its lazy loss (`legRefreshOutcome`), on legs where `LegView.backing.covered` is false (maxFrontBps cap on
+client/custody.ts	231	*  insurance, R_m vs the new P+, market status). The sum is at face. How Core pays such a claim (pin d8dee78), with the Core line
+client/custody.ts	232	*  cites and the row: spec: Claim payout. */
+client/custody.ts	237	/** The position state right now, at `confirmed` (after reading the record and the portfolio, the portfolio and its leg markets are read again in one
+client/custody.ts	238	*  RPC call, same slot; the values come from that call): the raw 976
+client/custody.ts	239	*  portfolio bytes (decode them with Toly's `parsePortfolio`), their commitment hash, the context slot, the legs with their market
+client/custody.ts	240	*  K / status / mark / oracle authority, and `value` (`positionValue`, including the lazy K-delta PnL). */
+client/custody.ts	243	if (!ri || !ri.owner.equals(program)) throw new Error("record is not owned by the custody program");
+client/custody.ts	246	if (!p0 || p0.data.length !== PORTFOLIO_BYTES) throw new Error("portfolio account missing");
+client/custody.ts	249	const pi = all.value[0]; if (!pi || pi.data.length !== PORTFOLIO_BYTES) throw new Error("portfolio account missing");
+client/custody.ts	252	const legs = legViews(data, mm);   // throws if a leg's market was not in the second read (the legs changed between the reads: re-run)
+client/custody.ts	259	/** Default sale window: ~60 s of slots, to co-sign and land while keeping the seller's free option short. */
+client/custody.ts	261	/** The buyer's commitment for a snapshot: its bytes, the legs' current K, status and mark price, a deadline (default snapshot slot +
+client/custody.ts	262	*  150), `maxValueDrop` and `maxMarkMove` (v6). `maxValueDrop` is the largest summed K-drop cost the buyer accepts, in quote units
+client/custody.ts	263	*  (per leg ceil(rawBasis * dK / 1e10); a K rise counts 0); a gift uses U64_MAX. `maxMarkMove` is the largest move of a leg
+client/custody.ts	264	*  market's mark price from the priced one, either direction, in price units (E6); a gift uses U64_MAX. Both are required
+client/custody.ts	265	*  arguments: neither has a default. Rows: spec: Sale value check. */
+client/custody.ts	270	/** v7 (council lean-custody-r6 #4) GIFT MODE: 32 zero bytes as the snapshot, both bounds 2^64-1, zero leg commitments (57 B). For it
+client/custody.ts	271	*  the program skips the snapshot and value checks (`checkSaleCommit_ok`, gift case). The receiver takes the position as it is at
+client/custody.ts	272	*  landing. Do not use it for a priced sale (`checkSaleTransaction` flags it against a buyer's real commitment). Rows and which
+client/custody.ts	273	*  checks still apply: spec: Gift. */
+client/custody.ts	279	/** Op 7 committed to the portfolio bytes as they are now, with both bounds 2^64-1 (the v6 `transferNow`). For a gift prefer
+client/custody.ts	280	*  `transferNow` (spec: Gift). */
+client/custody.ts	286	/** Op 7 as a GIFT (v7): a gift or a move to one's own other key; deadline = current slot + `window` (default SALE_WINDOW_SLOTS). */
+client/custody.ts	296	/** The message the buyer will actually sign. A `Transaction` is compiled the way web3.js serialises it; bytes are a serialised
+client/custody.ts	297	*  message (legacy or v0). */
+client/custody.ts	299	if (tx instanceof Transaction) return tx.compileMessage();   // checkSaleTransaction flags a Transaction without fee payer / blockhash first
+client/custody.ts	304	/** Base fee per signature (lamports) used to bound what the buyer pays as fee payer. It assumes the cluster's lamports_per_signature is 5000 (the value
+client/custody.ts	305	*  of Agave v4.4.2 and of the simnet the fee rows ran on); on a cluster with another value the signature-fee part of `agaveFee` and the default fee cap are off. */
+client/custody.ts	307	/** Programs Agave counts as builtin for the default compute budget (agave v4.4.2, builtins-default-costs/src/lib.rs:108-121,
+client/custody.ts	308	*  NON_MIGRATING_BUILTINS_COSTS): System, ComputeBudget, the three BPF loaders, Loader v4, secp256k1, ed25519. */
+client/custody.ts	312	/** the Vote program is a "migrating builtin" (builtins-default-costs/src/lib.rs:94-106): its default cost depends on a feature gate that the message does not show */
+client/custody.ts	314	/** Precompile programs whose signatures Agave adds to the signature fee (agave v4.4.2, fee/src/lib.rs:42-54 calculate_signature_fee:
+client/custody.ts	315	*  transaction signatures + ed25519 + secp256k1 + secp256r1 instruction signatures, each x lamports_per_signature, saturating).
+client/custody.ts	316	*  The count is the FIRST DATA BYTE of each instruction whose program id is one of these three (runtime-transaction/src/signature_details.rs:
+client/custody.ts	317	*  :30-52 process_instruction, :71-74 get_num_signatures_in_instruction = data.first() or 0 if the data is empty, :112-122 check_program_id).
+client/custody.ts	318	*  It is counted whether or not the precompile feature is active (secp256r1 included) and whether or not the instruction would verify. */
+client/custody.ts	320	/** The fee Agave charges a transaction (v4.4.2; same text in v4.3.2). It holds for legacy and v0 messages: a v1 message takes its priority
+client/custody.ts	321	*  fee from the message config (transaction_meta.rs:158-173), which this function does not read; `checkSaleTransaction` refuses v1 message bytes
+client/custody.ts	322	*  (unit6:V1). It covers two parts: (a) signature fee = LAMPORTS_PER_SIGNATURE x
+client/custody.ts	323	*  (`nSig` transaction signatures + the precompile signatures: data[0] of each ed25519 / secp256k1 / secp256r1 instruction, 0 if empty;
+client/custody.ts	324	*  fee/src/lib.rs:42-54, signature_details.rs as above), and (b) priority fee ceil(price x compute_unit_limit / 1e6)
+client/custody.ts	325	*  (compute-budget/src/compute_budget_limits.rs:56-69, saturating to u64::MAX), the total saturating at u64::MAX. The limit is the
+client/custody.ts	326	*  SetComputeUnitLimit value, else (compute_budget_instruction_details.rs:69-93, 196-218) 3000 CU per builtin instruction
+client/custody.ts	327	*  (ComputeBudget instructions included) + 200000 CU per other instruction (Token-2022 and secp256r1 are NOT builtins), both capped at
+client/custody.ts	328	*  1_400_000 (:128; MAX_COMPUTE_UNIT_LIMIT, program-runtime/src/execution_budget.rs:26, :31, :34). It does not cover rent or loaded-accounts
+client/custody.ts	329	*  data fees, which are not part of the fee payer's fee. `progs` lists the program id of each
+client/custody.ts	330	*  instruction; `datas` (parallel to `progs`) the instruction data. Returns null (the caller flags it: "unsure") when the fee is not
+client/custody.ts	331	*  fixed by the message: a Vote-program instruction without SetComputeUnitLimit, or an ed25519 / secp256k1 / secp256r1 instruction while
+client/custody.ts	332	*  `datas` is not given or has another length than `progs` (the count is read from the data, not guessed). */
+client/custody.ts	353	/** Buyer side (council lean-custody-r3 #2, r4 #3, r5 veto): what in this seller-built sale should the buyer not co-sign? Returns a
+client/custody.ts	354	*  list of problems; an empty list means these checks found no problem. It reads the COMPILED MESSAGE (what the buyer's signature
+client/custody.ts	355	*  covers): signers come from the message header, so an instruction that names the buyer without marking it a signer still counts
+client/custody.ts	356	*  (the runtime gives it the buyer's signature).
+client/custody.ts	357	*  If the transaction creates the buyer's own NFT ATA, the funder of that instruction (its account 0, a signer; not checked here) pays
+client/custody.ts	358	*  that account's rent (~0.002 SOL; the account holds the NFT and its rent returns when the buyer closes it). It does NOT revoke delegations the buyer granted EARLIER on other token
+client/custody.ts	359	*  accounts (residual R5-3); check your approvals. It makes no chain reads, so it checks no oracle or other authority: run
+client/custody.ts	360	*  `verifyPosition` with `seller` and `trustedOracleAuths` for that (spec: Disclosed residuals, R-4 and R-7).
+client/custody.ts	361	*  It accepts a listed set of instruction kinds (the deny-lists of r3-r5 each missed a route) and flags: a `Transaction` object
+client/custody.ts	362	*  without its fee payer and blockhash, address lookup tables, a durable nonce; a signer other than the holder, the buyer and
+client/custody.ts	363	*  `extraSigners`; a buyer fee above `maxFeeLamports` (base fee incl. precompile signatures + priority fee as `agaveFee` computes it; a Vote-program instruction without a limit is flagged; the ComputeBudget values are read as Agave reads them, flagged forms included); a ComputeBudget instruction with accounts or with more bytes than its form; ComputeBudget data that Agave rejects before charging a fee (unknown, empty, short or duplicate instruction, heap size outside 32-256 KiB or not a multiple of 1 KiB, loaded-accounts limit 0: Agave does not land such a sale); a custody
+client/custody.ts	364	*  instruction count other than 1, an Op 7 that is not last, for another `rec` or `destTok`, with destOwner other than the buyer,
+client/custody.ts	365	*  without the Instructions sysvar or the committed leg markets, or whose snapshot or legs (count, K, status, mark, market) differ from the buyer's `commit`, or whose deadline, maxValueDrop or
+client/custody.ts	366	*  maxMarkMove is above it (a lower one is not flagged); a payment other
+client/custody.ts	367	*  than the agreed `payment`; an ATA instruction naming the buyer other than the buyer's own NFT ATA create; another instruction
+client/custody.ts	368	*  that references the buyer's key, the buyer's payment source token account or `destTok`, an unknown program. Rows by topic: spec:
+client/custody.ts	369	*  Client sale check.
+client/custody.ts	370	*  (On chain: Op 7 last and top-level, else 995.) */
+client/custody.ts	373	/** the largest fee the buyer accepts when they are the fee payer (default: LAMPORTS_PER_SIGNATURE x the EXPECTED signers in
+client/custody.ts	374	*  the message, not the seller-chosen signature count: council lean-custody-r6 #1) */
+client/custody.ts	376	/** signers the buyer agreed to besides the holder (Op 7 account 1) and the buyer (e.g. a fee-paying relayer). Other signers are flagged. */
+client/custody.ts	380	return ["the transaction has no fee payer / recent blockhash set: who pays the fee, and how much, is unknown (set both to what you will sign)"];
+client/custody.ts	381	let msg: VersionedMessage; try { msg = messageOf(tx); } catch (e: any) { return [`the message did not compile: ${e?.message ?? e}`]; }
+client/custody.ts	382	if (msg.version !== "legacy" && (msg as MessageV0).addressTableLookups.length) return ["message uses address lookup tables: this check does not resolve them, so the accounts it touches are not checked"];
+client/custody.ts	387	if (bi < 0 || !signer(bi)) bad.push("the buyer is not a signer of this message");
+client/custody.ts	389	bad.push("transaction starts with AdvanceNonceAccount (durable nonce): the seller could hold it and land it much later");
+client/custody.ts	391	if (cust.length !== 1) bad.push(`expected 1 custody instruction, found ${cust.length}`);
+client/custody.ts	393	if (!op7) { bad.push("no custody Transfer (Op 7) in the transaction"); return bad; }
+client/custody.ts	397	if (k.length !== 11 + want.legs.length) bad.push(`custody Transfer has ${k.length} accounts, want ${11 + want.legs.length} (11 + one per committed leg)`);
+client/custody.ts	399	if (!key(k[0]).equals(expect.rec)) bad.push("custody Transfer is for another position record");
+client/custody.ts	400	if (!key(k[7]).equals(expect.destTok)) bad.push("custody Transfer sends the NFT to another token account");
+client/custody.ts	401	if (!key(k[9]).equals(expect.buyer) || !signer(k[9])) bad.push("custody Transfer destOwner is not the buyer (signing)");
+client/custody.ts	402	if (!key(k[10]).equals(SYSVAR_INSTRUCTIONS_PUBKEY)) bad.push("custody Transfer account 10 is not the Instructions sysvar");
+client/custody.ts	405	if (!c.snapshot.equals(want.snapshot)) bad.push("custody Transfer commits to a different portfolio state than the one the buyer checked");
+client/custody.ts	406	if (c.deadlineSlot > want.deadlineSlot) bad.push(`deadline slot ${c.deadlineSlot} > agreed ${want.deadlineSlot}`);
+client/custody.ts	407	if (c.maxValueDrop > want.maxValueDrop) bad.push(`maxValueDrop ${c.maxValueDrop} > agreed ${want.maxValueDrop}`);
+client/custody.ts	408	if (c.maxMarkMove > want.maxMarkMove) bad.push(`maxMarkMove ${c.maxMarkMove} > agreed ${want.maxMarkMove}`);
+client/custody.ts	409	if (c.legs.length !== want.legs.length) bad.push(`custody Transfer commits ${c.legs.length} legs, the buyer priced ${want.legs.length}`);
+client/custody.ts	411	if (l.k !== w0.k || l.status !== w0.status) bad.push(`leg ${i}: committed K/status ${l.k}/${l.status} != the buyer's ${w0.k}/${w0.status}`);
+client/custody.ts	412	if (l.mark !== w0.mark) bad.push(`leg ${i}: committed mark ${l.mark} != the buyer's ${w0.mark}`);
+client/custody.ts	413	if (!l.market.equals(w0.market)) bad.push(`leg ${i}: market account ${l.market.toBase58()} != ${w0.market.toBase58()}`); });
+client/custody.ts	415	// council lean-custody-r6 #1: signers are checked against a list too. Each signature costs the fee payer LAMPORTS_PER_SIGNATURE,
+client/custody.ts	416	// and the seller chooses the header, so the expected set is the holder (Op 7 account 1), the buyer and the declared extras.
+client/custody.ts	421	else bad.push(`signer ${keys[i].toBase58()} is not the holder, the buyer or a declared extra signer (an unexpected signature costs the fee payer ${LAMPORTS_PER_SIGNATURE} lamports and gets its own instructions)`);
+client/custody.ts	424	const cbRej: string[] = [];   // ComputeBudget data Agave rejects before charging a fee
+client/custody.ts	428	// CreateIdempotent [funder, ata, wallet, mint, system, token]: the buyer's own ATA of the NFT mint (council r5 R4-7 / A1)
+client/custody.ts	438	// Values are read the way Agave reads them (compute_budget_instruction_details.rs:60-98: borsh, trailing bytes allowed; empty, unknown,
+client/custody.ts	439	// short or duplicate data makes Agave reject the transaction before it charges a fee), so the fee figure below is Agave's, also for a form that is flagged.
+client/custody.ts	441	if (a.length !== 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);
+client/custody.ts	442	if (d.length === 0 || disc === 0 || disc > 4) { cbRej.push(`instruction ${i}: ComputeBudget ${d.length ? `instruction ${disc} is not one of the four known ones` : "instruction with no data"}`); return; }
+client/custody.ts	443	if (d.length < need) { cbRej.push(`instruction ${i}: ComputeBudget instruction ${disc} has ${d.length} B, it needs ${need}`); return; }
+client/custody.ts	444	if (d.length > need) bad.push(`instruction ${i}: ComputeBudget instruction ${disc} (${d.length} B) is not in its ${need}-byte form (Agave reads the first ${need} bytes)`);
+client/custody.ts	448	if (seen !== null) { cbRej.push(`instruction ${i}: a second ${name}`); return; }
+client/custody.ts	462	if (ownAtaIx(ix)) { if (++ataCreates > 1) bad.push(`instruction ${i} is a second ATA create`); return; }
+client/custody.ts	463	if (touchesBuyer) bad.push(`instruction ${i} is an associated-token-account instruction that names the buyer (as funder, wallet or account) and is not "create the buyer's own ATA of the NFT mint" (wallet, mint, derived address, System and SPL Token programs)`);
+client/custody.ts	464	return;   // an ATA instruction funded and owned by others
+client/custody.ts	466	if (p.equals(expect.program)) { bad.push(`instruction ${i} is a second custody instruction (op ${ix.data[0]})`); return; }
+client/custody.ts	467	if (touchesBuyer) { bad.push(`instruction ${i} (${p.toBase58()}) references the buyer's key or token accounts (the buyer signs the message, so it gets the buyer's signature; a delegate can spend without naming the buyer) and is not the agreed payment`); return; }
+client/custody.ts	468	if (!p.equals(SystemProgram.programId) && !p.equals(TOKEN_PROGRAM) && !p.equals(TOKEN_2022)) bad.push(`instruction ${i} calls an unknown program ${p.toBase58()}`);
+client/custody.ts	470	// heap size and loaded-accounts limit Agave rejects (compute_budget_instruction_details.rs:105-145)
+client/custody.ts	471	if (cbHeap !== null && !(cbHeap >= 32_768n && cbHeap <= 262_144n && cbHeap % 1024n === 0n)) cbRej.push(`RequestHeapFrame ${cbHeap} B (Agave takes 32 KiB to 256 KiB in steps of 1 KiB)`);
+client/custody.ts	474	// fee (council lean-custody-r5 veto A2): if the buyer is the fee payer, base fee + priority fee is compared with what they accept
+client/custody.ts	475	// (not when Agave rejects the transaction: then no fee is charged)
+client/custody.ts	479	if (!af) bad.push("the buyer is the fee payer and the fee is not known from the message (a Vote-program instruction without SetComputeUnitLimit: its default compute cost depends on a feature gate; or an unreadable precompile signature count)");
+client/custody.ts	482	if (expect.payment && !paid) bad.push("the agreed payment is not in the transaction");
+client/custody.ts	483	// council lean-custody-r6 self-attack (runs 1 and 2): the program skips the snapshot and value checks for a gift-mode Op 7, so
+client/custody.ts	484	// the rest of the transaction (a payment by the buyer, a declared extra signer or a relayer; a Withdraw before the Op 7) is
+client/custody.ts	485	// outside its commitment. For a gift, instructions other than ComputeBudget, the receiver's own NFT ATA create and the Op 7 are
+client/custody.ts	486	// flagged (spec: Client sale check).
+client/custody.ts	494	/** active leg slots of a Core portfolio account (976 B: 144 B header + 8 x 104 B legs, `active` is the first byte of a leg) */
+client/custody.ts	496	/** Header totals of the position (informational; the sale checks are the snapshot + value commitment, not these fields, and the commitment has limits: spec: Disclosed residuals, Pending claims). */
+client/custody.ts	502	/** Buyer-side check before paying for a position NFT (council lean-custody-r1 finding 2). Returns the problems found. It checks:
+client/custody.ts	503	*  record owned by this custody program; its Core program id and Dex equal the custody config pins and the caller's own expected
+client/custody.ts	504	*  values; the portfolio is that Core's, owned by the custody PDA, with a zero matcher binding; the NFT mint has supply 1, mint
+client/custody.ts	505	*  authority None, freeze authority = custody PDA; `sellerTok` (if given) has 165 B of data naming the NFT mint, amount 1 and state Frozen (its program owner and token owner are not checked); and (v4) if `snapshot`
+client/custody.ts	506	*  is given, the portfolio bytes still hash to it. v5: with `seller` / `trustedOracleAuths`, it flags leg markets whose oracle
+client/custody.ts	507	*  authority is the seller or an untrusted key. v6: the same for each market's insurance / buffer authority, and a leg PnL claim
+client/custody.ts	508	*  that is not in capital yet. Rows: spec: Client sale check, Pending claims, Disclosed residuals. The face value of the position (what that means:
+client/custody.ts	509	*  spec: Claim payout, R-6) is `snapshotPosition(..).value` (incl. lazy K-delta PnL). */
+client/custody.ts	514	if (!ri || !ri.owner.equals(program)) return ["record is not owned by the custody program"];
+client/custody.ts	515	let cr: CustodyRec; try { cr = parseCustodyRec(ri.data as Buffer); } catch { return ["not a live custody record"]; }
+client/custody.ts	517	if (!ci || !ci.owner.equals(program)) bad.push("custody config is not initialised");
+client/custody.ts	519	if (!cfg.percolator.equals(cr.percolator) || !cfg.dex.equals(cr.dex)) bad.push("record Core/Dex differ from the custody config pins"); }
+client/custody.ts	520	if (!cr.percolator.equals(expect.percolator)) bad.push(`record Core ${cr.percolator.toBase58()} is not the expected Core`);
+client/custody.ts	521	if (!cr.dex.equals(expect.dex)) bad.push(`record Dex ${cr.dex.toBase58()} is not the expected Dex`);
+client/custody.ts	524	if (!pi || !pi.owner.equals(cr.percolator)) bad.push("portfolio is not owned by the record's Core");
+client/custody.ts	526	if (!new PublicKey(d.subarray(24, 56)).equals(cr.dex)) bad.push("portfolio Dex differs");
+client/custody.ts	527	if (!new PublicKey(d.subarray(56, 88)).equals(pda)) bad.push("portfolio owner is not the custody PDA");
+client/custody.ts	528	if (!d.subarray(112, 144).every((x) => x === 0)) bad.push("portfolio has a matcher binding (an LP matcher can trade it)");
+client/custody.ts	529	if (expect.snapshot && (d.length !== PORTFOLIO_BYTES || !portfolioSnapshot(cr.portfolio, d).equals(expect.snapshot))) bad.push("portfolio bytes changed since the snapshot");
+client/custody.ts	530	// v5 (council lean-custody-r4 finding 2): who can move each leg's price. During the sale window the commitment's mark and
+client/custody.ts	531	// K-drop bounds apply; for what happens after the sale see spec: R-7.
+client/custody.ts	534	if (!m || m.length !== 464) { bad.push(`leg ${slot}: market ${mk.toBase58()} missing`); continue; }
+client/custody.ts	536	if (expect.seller && auth.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s oracle authority (spec: R-7)`);
+client/custody.ts	537	if (expect.trustedOracleAuths && !expect.trustedOracleAuths.some((t) => t.equals(auth))) bad.push(`leg ${slot}: market ${mk.toBase58()} oracle authority ${auth.toBase58()} is not trusted`);
+client/custody.ts	538	if (m[4] !== 0) bad.push(`leg ${slot}: market ${mk.toBase58()} is not active (status ${m[4]})`);
+client/custody.ts	539	// council lean-custody-r5 finding 3: the insurance / buffer authorities (spec: R-4); a zero key is not flagged.
+client/custody.ts	543	if (expect.seller && au.equals(expect.seller)) bad.push(`leg ${slot}: the seller is market ${mk.toBase58()}'s ${nm} authority (spec: R-4)`);
+client/custody.ts	544	else if (expect.trustedOracleAuths && !expect.trustedOracleAuths.some((t) => t.equals(au))) bad.push(`leg ${slot}: market ${mk.toBase58()} ${nm} authority ${au.toBase58()} is not trusted`);
+client/custody.ts	546	// council lean-custody-r6 #2: Core's own rule (marketBacking), not R_m + I_m: with maxFrontBps = 0 insurance is not counted
+client/custody.ts	550	if (!lo.paidNow && !bk.deferred) bad.push(`leg ${slot}: market ${mk.toBase58()} would not pay this leg's PnL claim ${lo.claim} now (${bk.realizedPool + bk.availIns > U64_MAX ? `R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} passes 2^64-1, and Core's checkedAdd64 of the two makes this leg's refresh fail` : `R_m ${bk.realizedPool} + insurance Core may front ${bk.availIns} (maxFrontBps ${bk.maxFrontBps}) < claims ${lo.totalPosPnl} after this leg's refresh`}); how Core pays it from here: spec: Claim payout`);
+client/custody.ts	551	// self-attack run 2 (BROKE-A; council lean-custody-r7 #2, r8 #4): "paid now" is about the market state read here (spec: Pending claims).
+client/custody.ts	552	else if (lo.paidNow && lo.claim > 0n && !bk.deferred) bad.push(`leg ${slot}: PnL claim ${lo.claim} is not in capital yet; Core would pay it on a refresh of this leg now (spec: Pending claims). Ask the seller to refresh this leg (Core RefreshLeg) BEFORE you take the snapshot`);
+client/custody.ts	555	if (!mi || !mi.owner.equals(TOKEN_PROGRAM) || mi.data.length !== 82) bad.push("NFT mint is not a classic SPL mint");
+client/custody.ts	557	if (m.readUInt32LE(0) !== 0) bad.push("NFT mint still has a mint authority");
+client/custody.ts	558	if (m.readBigUInt64LE(36) !== 1n) bad.push(`NFT supply ${m.readBigUInt64LE(36)} != 1`);
+client/custody.ts	559	if (m.readUInt32LE(46) !== 1 || !new PublicKey(m.subarray(50, 82)).equals(pda)) bad.push("NFT freeze authority is not the custody PDA"); }
+client/custody.ts	561	if (!t || t.length !== 165 || !new PublicKey(t.subarray(0, 32)).equals(cr.nftMint) || t.readBigUInt64LE(64) !== 1n || t[108] !== 2) bad.push("seller's token account does not hold the NFT frozen"); }
+client/custody.ts	588	/** Wrap a Core `TradeWithMatcher` instruction (built by Toly's `tradeWithMatcher`) so that the custody portfolio is the taker:
+client/custody.ts	589	*  Core keys `[dex, takerPfl, taker(S), lpPfl, matcherProg, matcherCtx, ...rest]` -> `[prefix, dex, takerPfl, lpPfl, matcherProg, matcherCtx, ...rest]`. */
+client/custody.ts	592	if (core.data[0] !== 23 || k.length < 6) throw new Error("twm: expected a Core TradeWithMatcher instruction");
+client/custody.ts	608	/** Op 5 Close. Core CloseAccount needs capital == 0, and Core Deposit takes no portfolio-owner signature, so an outsider's 1-unit deposit
+client/custody.ts	609	*  before the holder's [withdraw(capital), close] makes Close fail 119 (council lean-custody-r7 #1). What was measured, the cost
+client/custody.ts	610	*  and the residual: spec: Close. */
 docs/nft-custody-spec.md	1	updated: 2026-12-20 (v7.11, after council lean-custody-r17; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 docs/nft-custody-spec.md	2	# Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 docs/nft-custody-spec.md	4	This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
@@ -567,8 +571,8 @@ docs/nft-custody-spec.md	9	sections of "Claims" and "Disclosed residuals". Each 
 docs/nft-custody-spec.md	10	and `client/custody.ts`, client reason and advisory strings, e2e headers, row labels and printed details, `ci/custody-claims.tsv`,
 docs/nft-custody-spec.md	11	other docs) is a pointer of the form `spec: <Section>` or a theorem or row name, or it states just what one row measured. The
 docs/nft-custody-spec.md	12	Lean files keep theorem statements (the kernel checks them) and descriptions of the code. `ci/check-custody-single-source.sh`
-docs/nft-custody-spec.md	13	greps the custody text outside this file for the key phrases of six sections (Claim payout, Close, Exit limit, Priced sale,
-docs/nft-custody-spec.md	14	Reachability, Pending claims) and of the residual lists (R-4, R-7), checks the `spec:` pointers, and refuses
+docs/nft-custody-spec.md	13	greps the custody text outside this file for the key phrases of five sections (Claim payout, Close, Exit limit, Priced sale,
+docs/nft-custody-spec.md	14	Pending claims), of the phrase class Reachability (reachable, hand-built) and of the residual lists (R-4, R-7), checks the `spec:` pointers, and refuses
 docs/nft-custody-spec.md	15	two known overstatements (a sale-check authority claim, a failed-sale cite) and two stale Core cites. The other sections are kept single-source by
 docs/nft-custody-spec.md	16	review.
 docs/nft-custody-spec.md	18	Pins (v7.8). Two pins appear and each fact names which one it is checked against. Behaviour of Core that the e2e rows and the committed
@@ -638,13 +642,13 @@ docs/nft-custody-spec.md	87	- **Op 7 destination and data.** `destOwner` signed 
 docs/nft-custody-spec.md	88	PDA or by a program id was refused (find2:D0, find2:D1); a `destTok` with a delegate or a close authority was
 docs/nft-custody-spec.md	89	refused (find2:D4, find2:D5; Open's openerTok with a delegate: find2:D6). Data lengths refused 987: 5 B (find2:G4), 1 B (find2:G2b), the v4 41 B form (find4:M4b),
 docs/nft-custody-spec.md	90	the v5 58 B form (find5:K1d).
-docs/nft-custody-spec.md	91	- **Outside calls.** Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved claims (Op 17) take no owner signature
-docs/nft-custody-spec.md	92	in Core (Core/VaultOps.lean:36-57; Percolator/TypedAccounts.lean:70-82 Op 6, :120-127 Op 10, :143-164 Op 12/13, :178-185 Op 17), and custody does not proxy them. An outsider's Deposit landed on a
+docs/nft-custody-spec.md	91	- **Outside calls.** Deposit (Op 6), refresh (Op 10), liquidation (Op 12/13) and resolved claims (Op 17) take no signature of the
+docs/nft-custody-spec.md	92	portfolio owner in Core (a Deposit is signed by the depositor's token authority) (Core/VaultOps.lean:36-57; Percolator/TypedAccounts.lean:70-82 Op 6, :120-127 Op 10, :143-164 Op 12/13, :178-185 Op 17), and custody does not proxy them. An outsider's Deposit landed on a
 docs/nft-custody-spec.md	93	custody portfolio (find6:E1, find7:AT1a), and so did a keeper refresh (find6:G1b).
 docs/nft-custody-spec.md	94	- **Withdraw.** Trailing accounts: see Trailing accounts. A holder's Withdraw landed after an outsider's 1-unit deposit
 docs/nft-custody-spec.md	95	(find6:E1, find7:AT1d).
 docs/nft-custody-spec.md	96	- **Close.** An outsider's 1-unit Core Deposit before the holder's [Withdraw(capital), Close] made Close fail 119 four times, and
-docs/nft-custody-spec.md	97	each transaction was refused at preflight and not submitted (find7:AT1a). Three such griefed attempts cost the holder 15000 lamports in base fees (find8:ATK8a).
+docs/nft-custody-spec.md	97	each transaction was refused at preflight and not submitted (find7:AT1a). Three griefed attempts sent with skipPreflight (one signature, no priority fee) cost the holder 15000 lamports in base fees (find8:ATK8a).
 docs/nft-custody-spec.md	98	Withdraw(2^64-1) was refused 108 and Withdraw(0) refused 103 (find8:ATK8b). A retry with the re-read capital landed, and the holder
 docs/nft-custody-spec.md	99	received the griefer's units (find7:AT1b, find8:ATK8a). A plain Core portfolio gave the same 119 (find7:AT1c). A griefer who
 docs/nft-custody-spec.md	100	deposits 1 unit before each retry can delay Close and the rent refund for as long as they keep doing it (find7:AT1a: 4 in a
@@ -652,141 +656,151 @@ docs/nft-custody-spec.md	102	(find7:AT1b, find8:ATK8a: 3 griefs, 3 units); the g
 docs/nft-custody-spec.md	103	- **Gift.** Op 7 in gift mode (57 B, zero snapshot, both bounds 2^64-1) landed after an outsider's deposit (find6:G1) and after an
 docs/nft-custody-spec.md	104	outsider's refresh of a leg (find6:G1b). The deadline 994 (find6:G6) and last-instruction 995 (find6:G7) checks applied. Refused 993
 docs/nft-custody-spec.md	105	as not a gift: a zero snapshot with maxMarkMove 0 (find6:G3a) or maxValueDrop 0 (find6:G3b), with a leg commitment (find6:G5), and a real
-docs/nft-custody-spec.md	106	snapshot with both bounds 2^64-1 (find6:G4).
+docs/nft-custody-spec.md	106	snapshot with both bounds 2^64-1 after an outsider's deposit changed the bytes (find6:G4).
 docs/nft-custody-spec.md	107	- **Priced sale (disclosed liveness cost R-1).** It can be made to fail. A write to the portfolio between the snapshot and the
 docs/nft-custody-spec.md	108	landing gave 993 (find2:G1, find2:G5a, find2:G5b, find3:V1, find3:V2, find6:G2); a mark 1001 from the committed one
 docs/nft-custody-spec.md	109	with maxMarkMove 1000 gave 997 (find6:Ku1, find6:Kd1); a status change 997 (find4:M5, find8:RS5). An outsider's
 docs/nft-custody-spec.md	110	1-unit Deposit (find6:G2) failed a sale (see Outside calls). A keeper refresh changed the bytes (find6:G1b); find3:E4 asserts 993 when it changed them and a landed sale when not, so it does not show a refresh failing a sale. Both rows send with preflight on,
-docs/nft-custody-spec.md	112	with skipPreflight). No row measures the griefer's cost on this route. After a failed sale the seller still held the NFT
-docs/nft-custody-spec.md	113	(find2:G1b). Committing value instead of bytes was rejected: it re-opens the field-list bypasses v4 closed (council
-docs/nft-custody-spec.md	114	lean-custody-r3 veto class).
-docs/nft-custody-spec.md	115	- **Sale commitment checks.** Refused 995: an instruction after Op 7 (find3:W4), a wrapper that CPIs Op 7 (find4:W5, find4:W5b), a
-docs/nft-custody-spec.md	116	fake Instructions sysvar (find3:E2). Refused 994: past the deadline (find3:E1). Refused 993: bytes changed (above). Refused 987:
-docs/nft-custody-spec.md	117	fewer commitments than active legs (find4:M4, find9:LG6). Refused 996: a market that is not the leg's (find4:M3). The
-docs/nft-custody-spec.md	118	buyer received the committed bytes, matcherCtx aside (find3:E3).
-docs/nft-custody-spec.md	121	market key is the leg's market, its owner is percProg, its status equals the committed one, and `markWithin` holds; it has no
-docs/nft-custody-spec.md	122	K-drop conjunct). No theorem covers the loop over the legs or the summed K-drop cost compared with maxValueDrop. K-drop rows
-docs/nft-custody-spec.md	123	cover it. In find6:O1-O4, find8 and find9 the K-drop comes from a committed K set above the market's K (the market K does
-docs/nft-custody-spec.md	124	not move). In find4:M1 and find4:M2 a real oracle move drops K. In find4:M2b and find6:L1 a real oracle move raises it (cost 0):
-docs/nft-custody-spec.md	125	- one leg: find4:M1 (refused 997), find4:M2 (inside the bound, landed), find4:M2b (a favourable price step with maxValueDrop 0,
-docs/nft-custody-spec.md	126	landed),
-docs/nft-custody-spec.md	127	find6:L1, find6:O1, find6:O2, find9:W3;
-docs/nft-custody-spec.md	128	- two legs: find8:RS1, find8:RS2, find8:RS3, find8:RS6, find8:RS6d, find8:RS7, find6:O3, find6:O4, find9:W1, find9:W2.
-docs/nft-custody-spec.md	129	find8:RS1: maxValueDrop = the larger leg cost, so neither leg alone is over it; the sum is over it; refused 997. find8:RS7: a
-docs/nft-custody-spec.md	130	K rise on one leg did not offset a drop on the other;
-docs/nft-custody-spec.md	131	- eight legs: find9:LG1, find9:LG5, find9:LG7. find9:LG5: maxValueDrop = the 8-leg sum - 1, refused 997;
-docs/nft-custody-spec.md	132	- a gap at slot 1: find9:GP1, find9:GP3.
-docs/nft-custody-spec.md	133	- Mark-bound rows (maxValueDrop 2^62 in find6): find6:Ku1, find6:Ku2, find6:Kd1, find6:Kd2. In find8:RS4, find9:LG2 and
-docs/nft-custody-spec.md	134	find9:GP2 the committed mark is the market mark + 1001; in find8:RS4d and find9:LG4 it is the market mark - 1001; each was
-docs/nft-custody-spec.md	135	refused 997 with maxMarkMove 1000, and the market mark does not move in these rows. Status rows: find8:RS5, find9:LG3. Count
-docs/nft-custody-spec.md	136	row: find9:LG6 (7 commitments for 8 legs, refused 987).
-docs/nft-custody-spec.md	137	- A K-neutral oracle step (mark moved 5000, K unchanged) was refused with maxMarkMove 1000 (find5:K1a) and landed with
-docs/nft-custody-spec.md	138	maxMarkMove 5000 (find5:K1b).
-docs/nft-custody-spec.md	139	- **Saturation.** In find9:W1 (two legs) and find9:W3 (one leg) the cost is above 2^64-1 and its value mod 2^64 is below 2^64-2;
-docs/nft-custody-spec.md	140	with maxValueDrop = 2^64-2 the sale was refused 997. With maxValueDrop = 2^64-1 it landed (find9:W2, find6:O2, find6:O4); with 0 it
-docs/nft-custody-spec.md	141	was refused 997 (find6:O1, find6:O3). The mutant CustWrapAdd (wrapping add) landed find9:W1
-docs/nft-custody-spec.md	142	(`e2e/out/custody-v7-find9-red-wrapadd`). `tests/CustodyArithSim.lean`
-docs/nft-custody-spec.md	143	compares the arithmetic with exact Nat math (CI).
-docs/nft-custody-spec.md	144	- **Pending claims.** The commitment does not cover a leg's PnL claim that is not yet in capital. Rows where a claim covered at the
-docs/nft-custody-spec.md	145	snapshot was left pending after the buyer's first refresh while the sale landed: another winner's refresh with a fresh lazy gain
-docs/nft-custody-spec.md	146	(find8:PT3), a K rise on the bought leg (find8:PT1b; control find8:PT1a), WithdrawInsurance on a fronting-on market (find8:PT2b;
-docs/nft-custody-spec.md	147	control find8:PT2a; residual R-4). We have not ruled out other causes. `verifyPosition` flagged a claim not in capital that Core
-docs/nft-custody-spec.md	148	would pay ("not in capital yet", unit6:C11) and one it would not pay ("would not pay", unit6:C10), and returned an empty list
-docs/nft-custody-spec.md	149	when no claim was outside capital (unit6:C15). Remedy for the "not in capital yet" flag: the seller refreshes the leg before the snapshot (find6:R1). A refresh does not fix the "would not pay" flag (Core/Kernels.lean:654-687 at Core d8dee78).
-docs/nft-custody-spec.md	150	- **Claim payout (Core d8dee78, not custody).** `positionValue` counts a PnL claim at face, and `unbackedClaims` counts the ones
-docs/nft-custody-spec.md	151	that are not covered; Core may pay a claim below face. While the market is ACTIVE a refresh pays the leg's whole posPnl when
-docs/nft-custody-spec.md	152	P+_m does not exceed R_m, or when R_m plus the insurance Core may front (maxFrontBps cap) covers P+_m, and otherwise leaves it
-docs/nft-custody-spec.md	153	pending (Core/Kernels.lean:625-628, :654-687); a later loss on the open leg burns its posPnl first (Core/Kernels.lean:760-764).
-docs/nft-custody-spec.md	154	In WINDDOWN a refresh pays 0 (Core/Kernels.lean:660-661). ResolveMarket sets resolvedNum = min(R_m, P+_m) and
-docs/nft-custody-spec.md	155	resolvedDen = P+_m (Core/SimpleOps.lean:299-303); ClaimResolved pays floor(posPnl * resolvedNum / resolvedDen) and zeroes
-docs/nft-custody-spec.md	156	the rest (Core/TradeAndLiqOps.lean:448-460). Row: find10:RZ1, a claim that unbackedClaims counted at face was paid below that
-docs/nft-custody-spec.md	157	face at resolution. With R_m = 0 the formula pays 0 (floor(posPnl * 0 / P+_m) when P+_m is not 0); that follows from the two Core lines just
-docs/nft-custody-spec.md	158	cited, and no row runs it. Core's theorem `uncovered_settlement_counterexample_proRata_bridge`
-docs/nft-custody-spec.md	159	(Percolator/Verify/TypedPnlSolvent.lean:664) covers one hand-built witness state, `witnessPre` (TypedPnlSolvent.lean:362-378; it
-docs/nft-custody-spec.md	160	leaves kShort at 0 where InitMarket sets 2^62, SimpleOps.lean:134, Layout.lean:25): after `settleAndRefreshLeg` on it the market is WINDDOWN with
-docs/nft-custody-spec.md	161	R_m = 0 and P+_m = 1, and Core's resolved-market payout model, applied to that market with its open interest set to 0, pays each
-docs/nft-custody-spec.md	162	claim 0. It does not say that such a state can be reached on a deployed market, and custody does not rely on it.
-docs/nft-custody-spec.md	163	- **Client coverage mirror.** `marketBacking` / `legRefreshOutcome` were compared with an independent Kernels.lean mirror on 300,000
-docs/nft-custody-spec.md	164	states: 0 disagreements (`logs/custody-coverage-diff-head.log`). Rows: find6:P1, find6:P2, unit6:C1-C14.
-docs/nft-custody-spec.md	165	- **Client sale check.** `checkSaleTransaction` returns a list of problems. Rows by topic: signers (find6:S1, unit6:S1-S5), fee
-docs/nft-custody-spec.md	166	payer and fee cap (find5:F1a-F1m, unit5:U1-U8, unit5:U20, unit6:F1-F8), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b, unit6:Q1-Q4b, find5:F1n), the custody
-docs/nft-custody-spec.md	167	Op 7 and the buyer's commitment (find3:W1-W3, find2:G0, find5:K1c, unit5:U19), the buyer's own NFT ATA create (find5:F2a-F2e,
-docs/nft-custody-spec.md	168	unit5:U10-U15, unit6:W3), other instructions naming buyer accounts (find5:F3a, unit5:U16, unit6:W4), a gift-mode Op 7 with a
-docs/nft-custody-spec.md	169	payment or other instructions (unit6:N2-N4, find6:G9). It does not revoke delegations the buyer granted earlier on other
-docs/nft-custody-spec.md	170	accounts (residual R5-3).
-docs/nft-custody-spec.md	172	## Disclosed residuals (v7.6)
-docs/nft-custody-spec.md	173	- R-1 priced-sale griefing: see Priced sale. R-3: one `maxMarkMove` applies to each leg; size it for the most volatile leg.
-docs/nft-custody-spec.md	174	- R-4: the realised-pool / insurance / buffer backing of posPnl is not in the commitment (see Pending claims; an insurance
-docs/nft-custody-spec.md	175	authority withdrew its part after the buyer's check in find8:PT2b). `verifyPosition` flags a seller authority (find5:B1), and, when the caller passes `trustedOracleAuths`, an authority not in that list (unit6:T1); `checkSaleTransaction` does not check authorities.
-docs/nft-custody-spec.md	176	- R-7: an oracle authority of a leg's market can move its price. During the sale window the commitment's mark and K-drop bounds
-docs/nft-custody-spec.md	177	apply (find4:M1); after the sale the same authority can still move the price, so a buyer should prefer legs on markets whose
-docs/nft-custody-spec.md	178	oracle authority they trust. `verifyPosition` flags a leg market whose oracle authority is the seller (find4:M0) or, when `trustedOracleAuths` is given, not in that list (unit6:T1); `checkSaleTransaction` does not check oracle authorities. Run `verifyPosition` with both.
-docs/nft-custody-spec.md	179	- R-5: `checkSaleTransaction` reads one transaction, so it does not see a payment made outside it for a gift; a paid deal uses
-docs/nft-custody-spec.md	180	`saleCommit`.
-docs/nft-custody-spec.md	181	- R-6: payout of a PnL claim that is not in capital: see Claim payout (row find10:RZ1).
-docs/nft-custody-spec.md	182	- R5-3: earlier delegations on the buyer's other token accounts. R6-N1: upstream #192 (affects the pin; unchanged).
-docs/nft-custody-spec.md	183	- Not in the commitment: margin health beyond the mark, the ADL side scale, `lastOracleSlot`, the backing above, and events after
-docs/nft-custody-spec.md	184	the sale. The NFT mint's rent (~0.00146 SOL) stays in the mint (classic SPL mints have no close instruction).
-docs/nft-custody-spec.md	185	- Accepted exception R4-6: the 989 matcher read-back has no mutant of its own; `requireMatcherCleared_zero` states it.
-docs/nft-custody-spec.md	187	## Evidence ids
-docs/nft-custody-spec.md	188	- `suite:ID` is one row of a suite, GREEN in each committed run listed in `companions/ci/custody-evidence.txt` (two runs per suite:
-docs/nft-custody-spec.md	189	g15 and g16 in v7.4): main = `e2e/custody-e2e.ts`, find = `custody-findings-e2e.ts`, find2..find9 = `custody-findingsN-e2e.ts`,
-docs/nft-custody-spec.md	190	unit5 / unit6 = `custody-client5-unit.ts` / `custody-client6-unit.ts`. Ids are unique within a suite; the same id can name
-docs/nft-custody-spec.md	191	different rows in two suites, so the suite prefix is part of the cite. `suite:A-B` cites the rows A to B of the suite's
-docs/nft-custody-spec.md	192	catalogue (the rows its source file defines).
-docs/nft-custody-spec.md	193	- Each run's `custody-elf.sha256` names the ELF, the suite file and the client source, and each unit log names the client, the
-docs/nft-custody-spec.md	194	unit suites and the ELF of its GREEN run; `ci/check-custody-elf.sh` compares them with the head files.
-docs/nft-custody-spec.md	196	## K-dependencies
-docs/nft-custody-spec.md	197	- K4: custody companions are upgradeable under a Squads timelock in beta (reversible). PRODUCT §2 recommends freezing custody
-docs/nft-custody-spec.md	198	programs; Khubair decides. Exit: see Withdraw and Close in Claims.
-docs/nft-custody-spec.md	200	## Changelog
-docs/nft-custody-spec.md	201	- v1 (14 Dec): Open / Withdraw / Trade / TWM / SetMatcher / Close behind the holder gate. Council r1 FAIL: a seller's matcher binding
-docs/nft-custody-spec.md	202	stayed bound after a plain SPL transfer.
-docs/nft-custody-spec.md	203	- v2: frozen NFT account, Op 7 Transfer clears the binding, InitConfig pin. v3: destOwner signs (find2:D2); canonical cfg.
-docs/nft-custody-spec.md	204	- v4: required byte-exact snapshot, deadline, Op 7 last (replaced the v3 guard). v5: Op 7 top-level itself; value commitment (K,
-docs/nft-custody-spec.md	205	status, maxValueDrop). v6: mark commitment and maxMarkMove; client fee / signer / ATA whitelist.
-docs/nft-custody-spec.md	206	- v7: gift mode; saturating K-drop cost; mark-bound theorems; client coverage mirror. v7.1: exit, pending-claim and mark-bound text
-docs/nft-custody-spec.md	207	restated; evidence names the client hash.
-docs/nft-custody-spec.md	208	- v7.2: claim rule; rows find8; claim registry and CI claim lint; row ids suite-qualified. No program or wire change.
-docs/nft-custody-spec.md	209	- v7.3: claim lint v2; rows find9:LG0-LG7, find9:GP0-GP3, find9:W1-W3, find9:TR2c, find9:TR4, find9:TR5; main row ids made unique. No program or wire change.
-docs/nft-custody-spec.md	210	- v7.4: claims cut to theorems with statements and suite-qualified rows; the sale value check text agrees on the client,
-docs/nft-custody-spec.md	211	Lean and spec; the claim lint is advisory; mark-direction wording of find8/find9 rows; unit logs name the ELF. No program or wire
-docs/nft-custody-spec.md	212	change.
-docs/nft-custody-spec.md	213	- v7.5 (fix11): Claim payout with Core's resolution rule; row find10:RZ1; exit-limit and Close-grief disclosures restored.
-docs/nft-custody-spec.md	214	- v7.6 (fix12): single source. Trailing accounts, Exit limit and Outside calls moved into Claims; R-1, R-4, R-6 and N4
-docs/nft-custody-spec.md	215	point to their Claims; the Core theorem `uncovered_settlement_counterexample_proRata_bridge` is described as covering one
-docs/nft-custody-spec.md	216	hand-built witness state; Close-grief cost matches find8:ATK8a; the Priced-sale text says no fee is claimed for the preflight rows
-docs/nft-custody-spec.md	217	(find3:E4, find6:G2). No program or wire change.
-docs/nft-custody-spec.md	218	- v7.7 (r14): the buyer fee bound equals Agave's: with no SetComputeUnitLimit the limit counts 3000 CU per builtin instruction
-docs/nft-custody-spec.md	219	(ComputeBudget included) and 200000 per other instruction (agave v4.4.2; rows unit6:F1-F8, find5:F1h-F1j); a Vote-program instruction
-docs/nft-custody-spec.md	220	without a limit is flagged. Face-value qualifier on the `verifyPosition` docstring; the Remedy sentence scoped to the flag a
-docs/nft-custody-spec.md	221	refresh fixes; the `trustedOracleAuths` cites point at unit6:T1; the header names the ELF df831cf6, which differs from
-docs/nft-custody-spec.md	222	071321fc because the compiler pin moved to a653dcf (commit 934478cc, source unchanged). No program or wire change.
-docs/nft-custody-spec.md	223	- v7.8 (r15): `agaveFee` adds the precompile signatures (ed25519, secp256k1, secp256r1: data[0] of each such instruction, as Agave
-docs/nft-custody-spec.md	224	counts them; fee/src/lib.rs:42-54) to the signature fee, and returns null (flagged) for such an instruction when the data is not
-docs/nft-custody-spec.md	225	supplied; the total saturates at u64. Rows unit6:G1-G9 (precompile fee, saturation), unit6:H1-H3 (Token-2022 counts as a non-builtin, 200000 CU),
-docs/nft-custody-spec.md	226	unit6:J1-J4 (round-up with an explicit limit). The pins paragraph above names d8dee78 (evidence) and a653dcf (cite checks). No program or wire change.
-docs/nft-custody-spec.md	227	Rows that fail on the 44c061c8 client (the client before v7.8; the head unit6, measured by ci/check-custody-red-list.sh against e2e/legacy/custody-44c061c8.ts and the committed log ci/custody-red-44c061c8-unit6.log):
-docs/nft-custody-spec.md	228	unit6:G1 unit6:G2 unit6:G3 unit6:G4 unit6:G5 unit6:G7 unit6:G8 unit6:G9 unit6:G10 unit6:G11 unit6:G12 unit6:G17 unit6:G17b unit6:G19 unit6:K6 unit6:K7
-docs/nft-custody-spec.md	229	unit6:Q1 unit6:Q1b unit6:Q1c unit6:Q1d unit6:Q3 unit6:Q3b unit6:Q3c unit6:Q3d unit6:Q3e unit6:Q3f unit6:Q3g unit6:Q3h unit6:Q3i unit6:Q3j unit6:Q3k (the Q rows since v7.11).
-docs/nft-custody-spec.md	230	The other unit6 rows pass on it: they pin behaviour that was already right there and kill the client mutants named in each row's comment.
-docs/nft-custody-spec.md	231	- v7.9 (r16): the rows unit6:G10-G19 pin the builtin set (secp256r1 is not a builtin; secp256k1, ed25519 and the loaders are), the one-byte precompile
-docs/nft-custody-spec.md	232	count and the u64 saturation of the priority part; unit6:T1e-T1g cover the buffer-authority half of the `trustedOracleAuths` check (unit6:T1a-T1d cover the oracle and
-docs/nft-custody-spec.md	233	insurance halves); unit6:V1 shows that a v1 message is refused. The fee flag names the transaction signatures and the precompile signatures separately. `agaveFee`
-docs/nft-custody-spec.md	234	holds for legacy and v0 messages (a v1 message takes its priority fee from the message config; `checkSaleTransaction` refuses v1 bytes) and takes lamports_per_signature
-docs/nft-custody-spec.md	235	as 5000 (Agave v4.4.2). Seven client mutants are added to make-client-mutants-custody.sh and each fails a named unit6 row. No program or wire change.
-docs/nft-custody-spec.md	236	- v7.10 (r18): the fee code is held by a differential fuzz against an independent Agave v4.4.2 reference (e2e/custody-fee-fuzz.ts, e2e/custody-agave-ref.ts;
-docs/nft-custody-spec.md	237	ci/check-custody-fee-fuzz.sh: 100000 mixes per level on a fixed seed and on a printed random seed) and the client mutants of make-client-mutants-custody.sh run against unit5, unit6 and the fuzz
-docs/nft-custody-spec.md	238	(ci/check-custody-mutants.sh): a mutant that survives them fails CI. Rows unit6:K1-K8 name the r17 mutants xSIGNLIM, xSIGNPRICE, xCAPSLACK, xFIRSTBYTE and xLIM0 (and xPRE7BIT, x1B, nogift) and
-docs/nft-custody-spec.md	239	unit6:Q1-Q3 pinned the ComputeBudget behaviour of that client (replaced in v7.11); unit5 now reads CUSTODY_CLIENT (before, a mutant run of unit5 tested the head client).
-docs/nft-custody-spec.md	240	The list of rows that fail on 44c061c8 is measured (ci/check-custody-red-list.sh). No program or wire change.
-docs/nft-custody-spec.md	241	- v7.11 (lane addon-custody-pass; council r17 notes 4-6): `checkSaleTransaction` reads ComputeBudget values as Agave reads them (borsh, trailing bytes allowed;
-docs/nft-custody-spec.md	242	compute_budget_instruction_details.rs:60-98). A form it flags (with accounts, or longer than its fixed size) still counts, and the fee figure of the fee flag counts
-docs/nft-custody-spec.md	243	it as Agave does (unit6:Q1-Q1d; find5:F1m on the simnet; the fuzz compares the figure with the reference in such mixes). Until v7.11 such a flagged instruction was left out of the figure. ComputeBudget data that
-docs/nft-custody-spec.md	244	Agave rejects before it charges a fee (an unknown, empty, short or duplicate instruction; a heap size outside 32 KiB..256 KiB or not a multiple of 1024; a
-docs/nft-custody-spec.md	245	SetLoadedAccountsDataSizeLimit of 0: compute_budget_instruction_details.rs:105-145) is flagged as a transaction Agave does not land, with no fee figure (unit6:Q3-Q3k;
-docs/nft-custody-spec.md	246	unit6:Q4 and unit6:Q4b: the accepted edges are not flagged; find5:F1n: the simnet does not land it and the buyer's SOL balance does not change). The fuzz now checks the figure in mixes
-docs/nft-custody-spec.md	247	with a flagged form and requires that flag in each mix the reference rejects. unit6:V1 refuses a well-formed v0 message whose version byte is set to 1, and unit6:V1b judges the
-docs/nft-custody-spec.md	248	same bytes as v0. find5:F1k and find5:F1l compare the client's figure with the fee the simnet charged for ed25519 and secp256k1 precompile instructions (two signatures
-docs/nft-custody-spec.md	249	in one ed25519 instruction in find5:F1l); secp256r1 is not active on the mainnet feature set, so its count rests on the Agave source (signature_details.rs:112-122) and
-docs/nft-custody-spec.md	250	the fuzz. No program or wire change.
+docs/nft-custody-spec.md	111	so the refused transaction was not submitted and no fee is claimed. No row on this route measures the fee of a failed sale (find8:ATK8a
+docs/nft-custody-spec.md	112	measures the holder's fee on the Close route, sent with skipPreflight). If the buyer is the fee payer and the seller sends the co-signed sale
+docs/nft-custody-spec.md	113	with skipPreflight after the bytes changed, the failed transaction still charges the buyer its fee, which the fee flag holds to `maxFeeLamports`
+docs/nft-custody-spec.md	114	(default: 5000 lamports per expected signer; spec: Client sale check). No row measures the griefer's cost on this route. After a failed sale the seller still held the NFT
+docs/nft-custody-spec.md	115	(find2:G1b). Committing value instead of bytes was rejected: it re-opens the field-list bypasses v4 closed (council
+docs/nft-custody-spec.md	116	lean-custody-r3 veto class).
+docs/nft-custody-spec.md	117	- **Sale commitment checks.** Refused 995: an instruction after Op 7 (find3:W4), a wrapper that CPIs Op 7 (find4:W5, find4:W5b), a
+docs/nft-custody-spec.md	118	fake Instructions sysvar (find3:E2). Refused 994: past the deadline (find3:E1). Refused 993: bytes changed (above). Refused 987:
+docs/nft-custody-spec.md	119	fewer commitments than active legs (find4:M4, find9:LG6). Refused 996: a market that is not the leg's (find4:M3). The
+docs/nft-custody-spec.md	120	buyer received the committed bytes, matcherCtx aside (find3:E3).
+docs/nft-custody-spec.md	123	market key is the leg's market, its owner is percProg, its status equals the committed one, and `markWithin` holds; it has no
+docs/nft-custody-spec.md	124	K-drop conjunct). No theorem covers the loop over the legs or the summed K-drop cost compared with maxValueDrop. K-drop rows
+docs/nft-custody-spec.md	125	cover it. In find6:O1-O4, find8 and find9 the K-drop comes from a committed K set above the market's K (the market K does
+docs/nft-custody-spec.md	126	not move). In find4:M1 and find4:M2 a real oracle move drops K. In find4:M2b and find6:L1 a real oracle move raises it (cost 0):
+docs/nft-custody-spec.md	127	- one leg: find4:M1 (refused 997), find4:M2 (inside the bound, landed), find4:M2b (a favourable price step with maxValueDrop 0,
+docs/nft-custody-spec.md	128	landed),
+docs/nft-custody-spec.md	129	find6:L1, find6:O1, find6:O2, find9:W3;
+docs/nft-custody-spec.md	130	- two legs: find8:RS1, find8:RS2, find8:RS3, find8:RS6, find8:RS6d, find8:RS7, find6:O3, find6:O4, find9:W1, find9:W2.
+docs/nft-custody-spec.md	131	find8:RS1: maxValueDrop = the larger leg cost, so neither leg alone is over it; the sum is over it; refused 997. find8:RS7: a
+docs/nft-custody-spec.md	132	K rise on one leg did not offset a drop on the other;
+docs/nft-custody-spec.md	133	- eight legs: find9:LG1, find9:LG5, find9:LG7. find9:LG5: maxValueDrop = the 8-leg sum - 1, refused 997;
+docs/nft-custody-spec.md	134	- a gap at slot 1: find9:GP1, find9:GP3.
+docs/nft-custody-spec.md	135	- Mark-bound rows (maxValueDrop 2^62 in find6): find6:Ku1, find6:Ku2, find6:Kd1, find6:Kd2. In find8:RS4, find9:LG2 and
+docs/nft-custody-spec.md	136	find9:GP2 the committed mark is the market mark + 1001; in find8:RS4d and find9:LG4 it is the market mark - 1001; each was
+docs/nft-custody-spec.md	137	refused 997 with maxMarkMove 1000, and the market mark does not move in these rows. Status rows: find8:RS5, find9:LG3. Count
+docs/nft-custody-spec.md	138	row: find9:LG6 (7 commitments for 8 legs, refused 987).
+docs/nft-custody-spec.md	139	- A K-neutral oracle step (mark moved 5000, K unchanged) was refused with maxMarkMove 1000 (find5:K1a) and landed with
+docs/nft-custody-spec.md	140	maxMarkMove 5000 (find5:K1b).
+docs/nft-custody-spec.md	141	- **Saturation.** In find9:W1 (two legs) and find9:W3 (one leg) the cost is above 2^64-1 and its value mod 2^64 is below 2^64-2;
+docs/nft-custody-spec.md	142	with maxValueDrop = 2^64-2 the sale was refused 997. With maxValueDrop = 2^64-1 it landed (find9:W2, find6:O2, find6:O4); with 0 it
+docs/nft-custody-spec.md	143	was refused 997 (find6:O1, find6:O3). The mutant CustWrapAdd (wrapping add) landed find9:W1
+docs/nft-custody-spec.md	144	(`e2e/out/custody-v7-find9-red-wrapadd`). `tests/CustodyArithSim.lean`
+docs/nft-custody-spec.md	145	compares the arithmetic with exact Nat math (CI).
+docs/nft-custody-spec.md	146	- **Pending claims.** The commitment does not cover a leg's PnL claim that is not yet in capital. Rows where a claim covered at the
+docs/nft-custody-spec.md	147	snapshot was left pending after the buyer's first refresh while the sale landed: another winner's refresh with a fresh lazy gain
+docs/nft-custody-spec.md	148	(find8:PT3), a K rise on the bought leg (find8:PT1b; control find8:PT1a), WithdrawInsurance on a fronting-on market (find8:PT2b;
+docs/nft-custody-spec.md	149	control find8:PT2a; residual R-4). We have not ruled out other causes. `verifyPosition` flagged a claim not in capital that Core
+docs/nft-custody-spec.md	150	would pay ("not in capital yet", unit6:C11) and one it would not pay ("would not pay", unit6:C10), and returned an empty list
+docs/nft-custody-spec.md	151	when no claim was outside capital (unit6:C15). Remedy for the "not in capital yet" flag: the seller refreshes the leg before the snapshot (find6:R1). A refresh does not fix the "would not pay" flag (Core/Kernels.lean:654-687 at Core d8dee78).
+docs/nft-custody-spec.md	152	- **Claim payout (Core d8dee78, not custody).** `positionValue` counts a PnL claim at face, and `unbackedClaims` counts the ones
+docs/nft-custody-spec.md	153	that are not covered; Core may pay a claim below face. While the market is ACTIVE a refresh pays the leg's whole posPnl when
+docs/nft-custody-spec.md	154	P+_m does not exceed R_m, or when R_m plus the insurance Core may front (maxFrontBps cap) covers P+_m, and otherwise leaves it
+docs/nft-custody-spec.md	155	pending (Core/Kernels.lean:625-628, :654-687); if R_m plus that insurance passes 2^64-1, Core's checkedAdd64 (Core/Kernels.lean:627) makes the
+docs/nft-custody-spec.md	156	refresh fail (`verifyPosition` names this case, unit6:C16); a later loss on the open leg burns its posPnl first (Core/Kernels.lean:760-764).
+docs/nft-custody-spec.md	157	In WINDDOWN a refresh pays 0 (Core/Kernels.lean:660-661). ResolveMarket sets resolvedNum = min(R_m, P+_m) and
+docs/nft-custody-spec.md	158	resolvedDen = P+_m (Core/SimpleOps.lean:299-303); ClaimResolved pays floor(posPnl * resolvedNum / resolvedDen) and zeroes
+docs/nft-custody-spec.md	159	the rest (Core/TradeAndLiqOps.lean:448-460). Row: find10:RZ1, a claim that unbackedClaims counted at face was paid below that
+docs/nft-custody-spec.md	160	face at resolution. With R_m = 0 the formula pays 0 (floor(posPnl * 0 / P+_m) when P+_m is not 0); that follows from the two Core lines just
+docs/nft-custody-spec.md	161	cited, and no row runs it. Core's theorem `uncovered_settlement_counterexample_proRata_bridge`
+docs/nft-custody-spec.md	162	(Percolator/Verify/TypedPnlSolvent.lean:664) covers one hand-built witness state, `witnessPre` (TypedPnlSolvent.lean:362-378; it
+docs/nft-custody-spec.md	163	leaves kShort at 0 where InitMarket sets 2^62, SimpleOps.lean:134, Layout.lean:25): after `settleAndRefreshLeg` on it the market is WINDDOWN with
+docs/nft-custody-spec.md	164	R_m = 0 and P+_m = 1, and Core's resolved-market payout model, applied to that market with its open interest set to 0, pays each
+docs/nft-custody-spec.md	165	claim 0. It does not say that such a state can be reached on a deployed market, and custody does not rely on it.
+docs/nft-custody-spec.md	166	- **Client coverage mirror.** `marketBacking` / `legRefreshOutcome` were compared with an independent Kernels.lean mirror on 300,000
+docs/nft-custody-spec.md	167	states: 0 disagreements (`logs/custody-coverage-diff-head.log`). Rows: find6:P1, find6:P2, unit6:C1-C14.
+docs/nft-custody-spec.md	168	- **Client sale check.** `checkSaleTransaction` returns a list of problems. Rows by topic: signers (find6:S1, unit6:S1-S5), fee
+docs/nft-custody-spec.md	169	payer and fee cap (find5:F1a-F1m, unit5:U1-U6, unit5:U20, unit6:F1-F8), ComputeBudget (unit5:U7-U9, unit6:W1, unit6:W2a, unit6:W2b, unit6:Q1-Q4b, find5:F1n), the custody
+docs/nft-custody-spec.md	170	Op 7 and the buyer's commitment (find3:W1-W3, find2:G0, find5:K1c, unit5:U19), the buyer's own NFT ATA create (find5:F2a-F2e,
+docs/nft-custody-spec.md	171	unit5:U10-U15, unit6:W3), other instructions naming buyer accounts (find5:F3a, unit5:U16, unit6:W4), a gift-mode Op 7 with a
+docs/nft-custody-spec.md	172	payment or other instructions (unit6:N2-N4, find6:G9). An ed25519, secp256k1, secp256r1, BPF-loader or Vote instruction is flagged as an
+docs/nft-custody-spec.md	173	unknown program, so for such a transaction the fee work sets the number in a list that is already not empty. It does not revoke delegations the buyer granted earlier on other
+docs/nft-custody-spec.md	174	accounts (residual R5-3).
+docs/nft-custody-spec.md	176	## Disclosed residuals (v7.6)
+docs/nft-custody-spec.md	177	- R-1 priced-sale griefing: see Priced sale. R-3: one `maxMarkMove` applies to each leg; size it for the most volatile leg.
+docs/nft-custody-spec.md	178	- R-4: the realised-pool / insurance / buffer backing of posPnl is not in the commitment (see Pending claims; an insurance
+docs/nft-custody-spec.md	179	authority withdrew its part after the buyer's check in find8:PT2b). `verifyPosition` flags a seller authority (find5:B1), and, when the caller passes `trustedOracleAuths`, an authority not in that list (unit6:T1); `checkSaleTransaction` does not check authorities.
+docs/nft-custody-spec.md	180	- R-7: an oracle authority of a leg's market can move its price. During the sale window the commitment's mark and K-drop bounds
+docs/nft-custody-spec.md	181	apply (find4:M1); after the sale the same authority can still move the price, so a buyer should prefer legs on markets whose
+docs/nft-custody-spec.md	182	oracle authority they trust. `verifyPosition` flags a leg market whose oracle authority is the seller (find4:M0) or, when `trustedOracleAuths` is given, not in that list (unit6:T1); `checkSaleTransaction` does not check oracle authorities. Run `verifyPosition` with both.
+docs/nft-custody-spec.md	183	- R-5: `checkSaleTransaction` reads one transaction, so it does not see a payment made outside it for a gift; a paid deal uses
+docs/nft-custody-spec.md	184	`saleCommit`.
+docs/nft-custody-spec.md	185	- R-6: payout of a PnL claim that is not in capital: see Claim payout (row find10:RZ1).
+docs/nft-custody-spec.md	186	- R5-3: earlier delegations on the buyer's other token accounts. R6-N1: upstream #192 (affects the pin; unchanged).
+docs/nft-custody-spec.md	187	- Not in the commitment: margin health beyond the mark, the ADL side scale, `lastOracleSlot`, the backing above, and events after
+docs/nft-custody-spec.md	188	the sale. The NFT mint's rent (~0.00146 SOL) stays in the mint (classic SPL mints have no close instruction).
+docs/nft-custody-spec.md	189	- Accepted exception R4-6: the 989 matcher read-back has no mutant of its own; `requireMatcherCleared_zero` states it.
+docs/nft-custody-spec.md	191	## Evidence ids
+docs/nft-custody-spec.md	192	- `suite:ID` is one row of a suite, GREEN in each committed run listed in `companions/ci/custody-evidence.txt` (two runs per suite:
+docs/nft-custody-spec.md	193	g15 and g16 in v7.4): main = `e2e/custody-e2e.ts`, find = `custody-findings-e2e.ts`, find2..find9 = `custody-findingsN-e2e.ts`,
+docs/nft-custody-spec.md	194	unit5 / unit6 = `custody-client5-unit.ts` / `custody-client6-unit.ts`. Ids are unique within a suite; the same id can name
+docs/nft-custody-spec.md	195	different rows in two suites, so the suite prefix is part of the cite. `suite:A-B` cites the rows A to B of the suite's
+docs/nft-custody-spec.md	196	catalogue (the rows its source file defines).
+docs/nft-custody-spec.md	197	- Each run's `custody-elf.sha256` names the ELF, the suite file and the client source, and each unit log names the client, the
+docs/nft-custody-spec.md	198	unit suites and the ELF of its GREEN run; `ci/check-custody-elf.sh` compares them with the head files.
+docs/nft-custody-spec.md	200	## K-dependencies
+docs/nft-custody-spec.md	201	- K4: custody companions are upgradeable under a Squads timelock in beta (reversible). PRODUCT §2 recommends freezing custody
+docs/nft-custody-spec.md	202	programs; Khubair decides. Exit: see Withdraw and Close in Claims.
+docs/nft-custody-spec.md	204	## Changelog
+docs/nft-custody-spec.md	205	- v1 (14 Dec): Open / Withdraw / Trade / TWM / SetMatcher / Close behind the holder gate. Council r1 FAIL: a seller's matcher binding
+docs/nft-custody-spec.md	206	stayed bound after a plain SPL transfer.
+docs/nft-custody-spec.md	207	- v2: frozen NFT account, Op 7 Transfer clears the binding, InitConfig pin. v3: destOwner signs (find2:D2); canonical cfg.
+docs/nft-custody-spec.md	208	- v4: required byte-exact snapshot, deadline, Op 7 last (replaced the v3 guard). v5: Op 7 top-level itself; value commitment (K,
+docs/nft-custody-spec.md	209	status, maxValueDrop). v6: mark commitment and maxMarkMove; client fee / signer / ATA whitelist.
+docs/nft-custody-spec.md	210	- v7: gift mode; saturating K-drop cost; mark-bound theorems; client coverage mirror. v7.1: exit, pending-claim and mark-bound text
+docs/nft-custody-spec.md	211	restated; evidence names the client hash.
+docs/nft-custody-spec.md	212	- v7.2: claim rule; rows find8; claim registry and CI claim lint; row ids suite-qualified. No program or wire change.
+docs/nft-custody-spec.md	213	- v7.3: claim lint v2; rows find9:LG0-LG7, find9:GP0-GP3, find9:W1-W3, find9:TR2c, find9:TR4, find9:TR5; main row ids made unique. No program or wire change.
+docs/nft-custody-spec.md	214	- v7.4: claims cut to theorems with statements and suite-qualified rows; the sale value check text agrees on the client,
+docs/nft-custody-spec.md	215	Lean and spec; the claim lint is advisory; mark-direction wording of find8/find9 rows; unit logs name the ELF. No program or wire
+docs/nft-custody-spec.md	216	change.
+docs/nft-custody-spec.md	217	- v7.5 (fix11): Claim payout with Core's resolution rule; row find10:RZ1; exit-limit and Close-grief disclosures restored.
+docs/nft-custody-spec.md	218	- v7.6 (fix12): single source. Trailing accounts, Exit limit and Outside calls moved into Claims; R-1, R-4, R-6 and N4
+docs/nft-custody-spec.md	219	point to their Claims; the Core theorem `uncovered_settlement_counterexample_proRata_bridge` is described as covering one
+docs/nft-custody-spec.md	220	hand-built witness state; Close-grief cost matches find8:ATK8a; the Priced-sale text says no fee is claimed for the preflight rows
+docs/nft-custody-spec.md	221	(find3:E4, find6:G2). No program or wire change.
+docs/nft-custody-spec.md	222	- v7.7 (r14): the default compute-unit limit of the buyer fee bound follows Agave's: with no SetComputeUnitLimit the limit counts 3000 CU per builtin instruction
+docs/nft-custody-spec.md	223	(ComputeBudget included) and 200000 per other instruction (agave v4.4.2; rows unit6:F1-F8, find5:F1h-F1j); a Vote-program instruction
+docs/nft-custody-spec.md	224	without a limit is flagged. Face-value qualifier on the `verifyPosition` docstring; the Remedy sentence scoped to the flag a
+docs/nft-custody-spec.md	225	refresh fixes; the `trustedOracleAuths` cites point at unit6:T1; the header names the ELF df831cf6, which differs from
+docs/nft-custody-spec.md	226	071321fc because the compiler pin moved to a653dcf (commit 934478cc, source unchanged). No program or wire change.
+docs/nft-custody-spec.md	227	- v7.8 (r15): `agaveFee` adds the precompile signatures (ed25519, secp256k1, secp256r1: data[0] of each such instruction, as Agave
+docs/nft-custody-spec.md	228	counts them; fee/src/lib.rs:42-54) to the signature fee, and returns null (flagged) for such an instruction when the data is not
+docs/nft-custody-spec.md	229	supplied; the total saturates at u64. Rows unit6:G1-G9 (precompile fee, saturation), unit6:H1-H3 (Token-2022 counts as a non-builtin, 200000 CU),
+docs/nft-custody-spec.md	230	unit6:J1-J4 (round-up with an explicit limit). The pins paragraph above names d8dee78 (evidence) and a653dcf (cite checks). No program or wire change.
+docs/nft-custody-spec.md	231	Rows that fail on the 44c061c8 client (the client before v7.8; the head unit6, measured by ci/check-custody-red-list.sh against e2e/legacy/custody-44c061c8.ts and the committed log ci/custody-red-44c061c8-unit6.log):
+docs/nft-custody-spec.md	232	unit6:G1 unit6:G2 unit6:G3 unit6:G4 unit6:G5 unit6:G7 unit6:G8 unit6:G9 unit6:G10 unit6:G11 unit6:G12 unit6:G17 unit6:G17b unit6:G19 unit6:K6 unit6:K7
+docs/nft-custody-spec.md	233	unit6:Q1 unit6:Q1b unit6:Q1c unit6:Q1d unit6:Q3 unit6:Q3b unit6:Q3c unit6:Q3d unit6:Q3e unit6:Q3f unit6:Q3g unit6:Q3h unit6:Q3i unit6:Q3j unit6:Q3k unit6:C16 (the Q rows and unit6:C16 since v7.11).
+docs/nft-custody-spec.md	234	The other unit6 rows pass on it.
+docs/nft-custody-spec.md	235	- v7.9 (r16): the rows unit6:G10-G19 pin the builtin set (secp256r1 is not a builtin; secp256k1, ed25519 and the loaders are), the one-byte precompile
+docs/nft-custody-spec.md	236	count and the u64 saturation of the priority part; unit6:T1e-T1g cover the buffer-authority half of the `trustedOracleAuths` check (unit6:T1a-T1d cover the oracle and
+docs/nft-custody-spec.md	237	insurance halves); unit6:V1 shows that a v1 message is refused. The fee flag names the transaction signatures and the precompile signatures separately. `agaveFee`
+docs/nft-custody-spec.md	238	holds for legacy and v0 messages (a v1 message takes its priority fee from the message config; `checkSaleTransaction` refuses v1 bytes) and takes lamports_per_signature
+docs/nft-custody-spec.md	239	as 5000 (Agave v4.4.2). Seven client mutants are added to make-client-mutants-custody.sh and each fails a named unit6 row. No program or wire change.
+docs/nft-custody-spec.md	240	- v7.10 (r18): the fee code is held by a differential fuzz against an independent Agave v4.4.2 reference (e2e/custody-fee-fuzz.ts, e2e/custody-agave-ref.ts;
+docs/nft-custody-spec.md	241	ci/check-custody-fee-fuzz.sh: 100000 mixes per level on a fixed seed and on a printed random seed) and the client mutants of make-client-mutants-custody.sh run against unit5, unit6 and the fuzz
+docs/nft-custody-spec.md	242	(ci/check-custody-mutants.sh): a mutant that survives them fails CI. Rows unit6:K1-K8 name the r17 mutants xSIGNLIM, xSIGNPRICE, xCAPSLACK, xFIRSTBYTE and xLIM0 (and xPRE7BIT, x1B, nogift) and
+docs/nft-custody-spec.md	243	unit6:Q1-Q3 pinned the ComputeBudget behaviour of that client (replaced in v7.11); unit5 now reads CUSTODY_CLIENT (before, a mutant run of unit5 tested the head client).
+docs/nft-custody-spec.md	244	The list of rows that fail on 44c061c8 is measured (ci/check-custody-red-list.sh). No program or wire change.
+docs/nft-custody-spec.md	245	- v7.11 (lane addon-custody-pass; council r17 notes 4-6): `checkSaleTransaction` reads ComputeBudget values as Agave reads them (borsh, trailing bytes allowed;
+docs/nft-custody-spec.md	246	compute_budget_instruction_details.rs:60-98). A form it flags (with accounts, or longer than its fixed size) still counts, and the fee figure of the fee flag counts
+docs/nft-custody-spec.md	247	it as Agave does (unit6:Q1-Q1d; find5:F1m on the simnet; the fuzz compares the figure with the reference in such mixes). Until v7.11 such a flagged instruction was left out of the figure. ComputeBudget data that
+docs/nft-custody-spec.md	248	Agave rejects before it charges a fee (an unknown, empty, short or duplicate instruction; a heap size outside 32 KiB..256 KiB or not a multiple of 1024; a
+docs/nft-custody-spec.md	249	SetLoadedAccountsDataSizeLimit of 0: compute_budget_instruction_details.rs:105-145) is flagged as a transaction Agave does not land, with no fee figure (unit6:Q3-Q3k;
+docs/nft-custody-spec.md	250	unit6:Q4 and unit6:Q4b: the accepted edges are not flagged; find5:F1n: the simnet does not land it and the buyer's SOL balance does not change). The fuzz now checks the figure in mixes
+docs/nft-custody-spec.md	251	with a flagged form and requires that flag in each mix the reference rejects. unit6:V1 refuses a well-formed v0 message whose version byte is set to 1, and unit6:V1b judges the
+docs/nft-custody-spec.md	252	same bytes as v0. find5:F1k and find5:F1l compare the client's figure with the fee the simnet charged for ed25519 and secp256k1 precompile instructions (two signatures
+docs/nft-custody-spec.md	253	in one ed25519 instruction in find5:F1l); secp256r1 is not active on the mainnet feature set, so its count rests on the Agave source (signature_details.rs:112-122) and
+docs/nft-custody-spec.md	254	the fuzz. `verifyPosition`'s "would not pay" flag names the case where R_m plus the insurance Core may front passes 2^64-1 (Core's refresh then
+docs/nft-custody-spec.md	255	fails; unit6:C16). Wording made exact (independent wording audit): the fee flag shows its arithmetic (lamports per signature x signatures +
+docs/nft-custody-spec.md	256	priority, priority = ceil(price x limit / 1e6)); the rent of the buyer's NFT ATA is paid by that instruction's funder; the commitment fields
+docs/nft-custody-spec.md	257	flagged; what `verifyPosition` checks of `sellerTok`; the `positionValue` estimate; the Close-grief fee figure; the failed-sale fee for a buyer
+docs/nft-custody-spec.md	258	fee payer (Priced sale); the cites of find6:G4, unit5 and the coverage-mirror log (re-run on the head client). The Lean edits are comments.
+docs/nft-custody-spec.md	259	No program or wire change.

@@ -1,6 +1,6 @@
 /** Offline unit rows for the v7 client (council lean-custody-r6, lane lean-custody-fix6): no chain. CUSTODY_CLIENT = module path (default
- *  ../client/custody.js; RED: ./legacy/custody-v6.js = the reviewed client). Each row asserts the exact problem text it expects, so a
- *  client mutant that drops one rule turns its named row RED.
+ *  ../client/custody.js; RED: ./legacy/custody-v6.js = the reviewed client). Each row asserts a result (an empty list, a problem substring
+ *  or a number), so a client mutant that drops one rule turns its named row RED.
  *  S  signers (r6 #1)   C  backing = Core realizeWinnerPnl (r6 #2)   W  the seven r6-named client sites (r6 #3)   N  gift commit (r6 #4)
  *  Run: tsx custody-client6-unit.ts */
 import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, TransactionMessage } from "@solana/web3.js";
@@ -84,6 +84,10 @@ async function main() {
   row("C11.verifyPosition-covered-claim-not-in-capital-flagged-racy", has(vp2, "not in capital yet") && !has(vp2, "would not pay"), seq(vp2));
   const vp3: string[] = await C.verifyPosition(stubConn(market({ bps: 0, R: 0n, I: 1000n, P: 0n }), portfolio(0n)), CP, rec, { percolator: P, dex: DEX });
   row("C15.verifyPosition-quiet-when-nothing-outside-capital", vp3.length === 0, seq(vp3));
+  // C16 (lane addon-custody-pass): R_m + the insurance Core may front passes 2^64-1 -> Core's checkedAdd64 (Kernels.lean:627 at d8dee78) fails the refresh; the
+  // flag says so instead of "R_m + insurance < claims" (here R_m 2^64-10, insurance 100 all frontable at maxFrontBps 10000, P+ 2^64-1, leg posPnl 100)
+  const vp4: string[] = await C.verifyPosition(stubConn(market({ bps: 10000, R: (1n << 64n) - 10n, I: 100n, P: (1n << 64n) - 1n }), portfolio(100n)), CP, rec, { percolator: P, dex: DEX });
+  row("C16.verifyPosition-overflowing-front-sum-says-refresh-fails", has(vp4, "would not pay") && has(vp4, "passes 2^64-1") && !has(vp4, "< claims"), seq(vp4));
   // self-attack (r6 lane): Core credits the leg's lazy gain to posPnl AND P+ before deciding (settleAndRefreshLeg), burns a lazy loss first
   const covL = (pp: bigint, eK: bigint, o: any) => { const l = C.legViews(portfolio(pp, eK), new Map([[MKT.toBase58(), market(o)]])); return { cov: l[0].backing.covered as boolean, ub: C.unbackedClaims(l) as bigint }; };
   let q = covL(0n, 10n ** 12n - 50_000n, { bps: 0, R: 0n, I: 1000n, P: 0n });
@@ -154,7 +158,7 @@ async function main() {
   const loaded = new TransactionInstruction({ programId: ComputeBudgetProgram.programId, keys: [], data: Buffer.from([4, 0x00, 0x00, 0x10, 0x00]) });   // SetLoadedAccountsDataSizeLimit(1 MiB)
   const gOp7 = g ? H6.transfer(CP, h, { portfolio: pfl, nftMint: nft, destTok, destOwner: buyer.publicKey, commit: g }) : null;
   const noPay = { payment: undefined as any };
-  // exact(): no problem at cap == Agave's fee, one problem naming that fee at cap - 1
+  // exact(): no fee flag at cap == Agave's fee, and a fee flag naming that fee at cap - 1 (other problems in the list are not asserted)
   const exact = (id: string, t: Transaction, agave: bigint, extra: any = {}) => {
     const at = chk(t, { ...extra, maxFeeLamports: agave }), below = chk(t, { ...extra, maxFeeLamports: agave - 1n });
     row(id, !has(at, "the fee can reach") && has(below, `the fee can reach ${agave} lamports`), `Agave charges ${agave}: cap ${agave} -> ${seq(at.filter((x) => x.includes("fee")))}; cap ${agave - 1n} -> ${seq(below.filter((x) => x.includes("fee")))}`);

@@ -5,7 +5,7 @@
  *      cap) and the flagged number against the reference, over legacy and v0 messages (Transaction, VersionedTransaction, serialized bytes),
  *      also when a ComputeBudget form is flagged (its value still counts); a mix Agave rejects before charging a fee must be flagged as such,
  *      with no fee figure (lane addon-custody-pass).
- *  Any mismatch exits 1. Coverage counters must all be non-zero (a generator that stops producing a class fails the run).
+ *  Any mismatch exits 1. With N >= 20000, coverage counters must all be non-zero (a generator that stops producing a class fails the run).
  *  Usage: CUSTODY_CLIENT=../client/custody.js tsx custody-fee-fuzz.ts [N=100000] [seed|random=17]   (the seed is printed; same seed = same mixes) */
 import { Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { createTransferInstruction, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
