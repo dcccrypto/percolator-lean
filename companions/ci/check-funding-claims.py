@@ -22,7 +22,8 @@ new line as UNCLASSIFIED; it NEVER assigns POINTER, FC-n, PLAIN or OUTPUT. A per
 SCOPE: Companions/FeedRelay.lean, Companions/FeedRelayVerify.lean, tests/FeedRelayFundingSim.lean, tests/FeedRelaySA11.lean,
 client/feedrelay.ts (comments + string literals; a TS regex literal is registered as `REGEX <text>`), and the lines of the
 section "Funding-claim allow-list" of docs/feed-relay-spec.md. r17: invisible / separator characters, and every non-ASCII character not on
-NONASCII_OK, are refused in the scope and the whole spec, and \\u / \\x escapes in the scope (`invisible_chars`); `crosscheck` compares the TS lexer with the TypeScript scanner. NOT in scope (disclosed): text a program builds at
+NONASCII_OK, are refused in the scope and the whole spec, and \\u / \\x escapes in the scope (`invisible_chars`); `crosscheck` compares the TS lexer with the TypeScript scanner. r18: the spec's
+Markdown is limited to forms the checker reads as a reader does (`spec_structure`), and `strip` blanks comments (line breaks and columns kept). NOT in scope (disclosed): text a program builds at
 run time from several literals (`++`, `s!` holes, `String.intercalate`; each literal is registered, the joining code is pinned by `strip-check`),
 spec text outside that section (Crank, Theorems readings, Named-row facts), e2e/*.ts and README. Code is not edited by this lane (comment-stripped sources compare equal to the audit pin: `check-funding-claims.py strip FILE`).
 
@@ -191,11 +192,13 @@ def entries(rel, src):
     return [(l, t) for l, t in out if t]
 
 def strip_comments(rel, src):
-    """source with comments removed, lines right-stripped, blank lines dropped (to compare code across commits)."""
+    """source with every comment character blanked to a space (line breaks kept), lines right-stripped, blank lines dropped (to compare code
+    across commits). r18 (council r17 #7): blanking, not deleting, keeps every line break and every column, so a comment cannot join two
+    tokens (`return/*<LF>*/ x`: TS ASI) or move code to another column (Lean layout) without changing the stripped text."""
     toks = lean_tokens(src) if rel.endswith(".lean") else ts_tokens(src)
     out = []; pos = 0
     for kind, s, e in toks:
-        if kind in ("lc", "bc"): out.append(src[pos:s]); pos = e
+        if kind in ("lc", "bc"): out.append(src[pos:s]); out.append(re.sub(r"[^\n]", " ", src[s:e])); pos = e
     out.append(src[pos:])
     return "\n".join(l.rstrip() for l in "".join(out).split("\n") if l.strip())
 
@@ -304,6 +307,42 @@ def atx(l):
     -> (level, text) or None. r16 #2: `\\s` accepted `#` + U+00A0, which renders as a paragraph, not a heading."""
     m = ATX.match(l)
     return (len(m.group(1)), m.group(2) or "") if m else None
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+def spec_fenced(sp):
+    """0-based indexes of the spec lines inside a fenced code block (fence lines included)."""
+    out = set(); inf = None
+    for k, l in enumerate(sp.split("\n")):
+        m = FENCE.match(l)
+        if inf is None:
+            if m: inf = m.group(1); out.add(k)
+        else:
+            out.add(k)
+            if m and m.group(1)[0] == inf[0] and len(m.group(1)) >= len(inf) and not m.group(2).strip(): inf = None
+    return out
+SPEC_LIST = re.compile(r"^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)")
+def spec_structure(root, src=None):
+    """r18 (council r17 #1, #2): the spec's Markdown is limited to forms whose rendering the checker reads the same way (deny by default).
+    A code fence opens only as exactly ```lean (no ~~~, no other info string, no indent) and closes as exactly ```; no HTML (tags or
+    comments) and no character entity references outside code spans; no setext underline or thematic break; no indented code block
+    (a line indented 4+ columns after a blank line that is not a list item). So no heading can be hidden from the reader or shown only to
+    the checker, and every code block is a labelled, source-compared ```lean block."""
+    sp = src if src is not None else open(os.path.join(root, SPEC), encoding="utf-8").read()
+    errs = []; inf = False; prev = ""
+    for no, l in enumerate(sp.split("\n"), 1):
+        m = FENCE.match(l)
+        if m:
+            if not inf and l != "```lean": errs.append(f"{SPEC}:{no}: code fence {l.strip()[:20]!r} refused: a block opens as exactly ```lean")
+            elif inf and l != "```": errs.append(f"{SPEC}:{no}: code fence {l.strip()[:20]!r} refused inside a ```lean block: a block closes as exactly ```")
+            inf = not inf; prev = l; continue
+        if inf: prev = l; continue
+        code_free = re.sub(r"(`+)(?:(?!\1).)+?\1", "", l)
+        if re.search(r"<[A-Za-z!/?]", code_free): errs.append(f"{SPEC}:{no}: HTML (tag or comment) refused outside code spans")
+        if re.search(r"&(?:#\d+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);", code_free): errs.append(f"{SPEC}:{no}: HTML character entity refused outside code spans")
+        if re.fullmatch(r" {0,3}(?:=+|-+|(?:\*\s*){3,}|(?:_\s*){3,})\s*", l) and l.strip(): errs.append(f"{SPEC}:{no}: setext underline / thematic break refused")
+        if re.match(r"^(?: {4,}|\t)", l) and not prev.strip() and not SPEC_LIST.match(l): errs.append(f"{SPEC}:{no}: indented code block refused (use a labelled ```lean block)")
+        prev = l
+    if inf: errs.append(f"{SPEC}: a ```lean block is not closed")
+    return errs
 def load_spec(root):
     sp = open(os.path.join(root, SPEC), encoding="utf-8").read()
     ids = {}; name2id = {}; heads = []
@@ -314,12 +353,13 @@ def load_spec(root):
             names = [hnm[k]] if len(hid) == len(hnm) else hnm[:1]
             ids[i] = names[0] if names else ""
             for nm in names: name2id.setdefault(nm, set()).add(i)
-    for l in sp.split("\n"):
-        a = atx(l)
+    fenced = spec_fenced(sp)   # r18 (council r17 #1): a `#` line inside a code fence is code, not a heading
+    for k, l in enumerate(sp.split("\n")):
+        a = None if k in fenced else atx(l)
         if a: heads.append(norm(a[1]))
     allow = {}; errs = []; seclines = []; in_sec = False; sec_lvl = 0
-    for l in sp.split("\n"):
-        hm = atx(l)
+    for k, l in enumerate(sp.split("\n")):
+        hm = None if k in fenced else atx(l)
         if hm:
             lvl = hm[0]
             if re.match(re.escape(SEC), hm[1]) and not in_sec: in_sec = True; sec_lvl = lvl; seclines.append(norm(l)); continue
@@ -648,6 +688,7 @@ def check(root, texts=None, spec_override=None, lock_override=None):
     errs += validate_allow(ctx)
     errs += invisible_chars(root, texts)
     errs += spec_blocks(root)[0]
+    errs += spec_structure(root)
     for t in sorted(set(ctx.allow) - ctx.used): errs.append(f"{t}: allow-list row is not used by any source line (stale)")
     return errs, ncls, present, reg, ctx, count
 
@@ -767,7 +808,7 @@ def strip_hashes(root, texts=None):
         out[rel] = hashlib.sha256((strip_comments(rel, src) + "\n").encode("utf-8")).hexdigest()
     return out
 def strip_check(root, texts=None):
-    """the comment-stripped sources of the scoped files == the base pin: ci/feedrelay-code-hashes.txt lists sha256 of `strip FILE` output at the base"""
+    """the comment-blanked sources of the scoped files == the base pin: ci/feedrelay-code-hashes.txt lists sha256 of `strip FILE` output at the base"""
     errs = []; p = os.path.join(root, CODEHASH)
     if not os.path.exists(p): return [f"{CODEHASH}: missing"]
     want = {}

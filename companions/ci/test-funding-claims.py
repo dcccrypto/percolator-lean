@@ -24,6 +24,7 @@ chk = importlib.util.module_from_spec(spec); spec.loader.exec_module(chk)
 FR = "Companions/FeedRelay.lean"; VER = "Companions/FeedRelayVerify.lean"; SIM = "tests/FeedRelayFundingSim.lean"; TS = "client/feedrelay.ts"
 SPEC = chk.SPEC
 orig = {f: open(os.path.join(ROOT, f), encoding="utf-8").read() for f in chk.SCOPE}
+orig_spec = open(os.path.join(ROOT, chk.SPEC), encoding="utf-8").read()
 lock_rows, _ = chk.read_lock(ROOT)
 ORIGCOUNT = chk.check(ROOT)[5]   # (file, text) -> occurrences in the tree
 
@@ -512,6 +513,17 @@ must_fail("R17-6 Greek alpha inside a word in the spec", run(tmp_edit=spec_edit(
 unit("R17-6 control: standalone alpha and the scope's math symbols pass the character rule", not getattr(chk, "invisible_chars", lambda *a_, **k_: ["no invisible_chars in this checker"])(ROOT, texts={FR: orig[FR] + "\n-- at \u03b1 = 0, \u2308(10\u2074 \u2212 \u03b1)\u00b7v/\u03b1\u2309 \u2264 x\n"}), "refused")
 must_fail("R17-7 a Lean \\u{..} escape in a string", run(texts={SIM: orig[SIM] + '\ndef zzEsc := "relay o\\u{76}erpays"\n'}), "escape")
 must_fail("R17-7 a TS \\x escape in a string", run(texts={TS: orig[TS] + '\nexport const zzEsc = "relay o\\x76erpays";\n'}), "escape")
+# r18 (council r17 #8): the character rules on a REGISTERED line (file and lock edited together), so the old checker accepts the input and
+# only the character rule refuses it
+def reg_edit(f, old, new):
+    assert orig[f].count(old) == 1, old
+    rows = [(rf, c, t.replace(old, new) if rf == f and old in t else t) for rf, c, t in LOCKROWS]
+    assert rows != LOCKROWS, old
+    return run(texts={f: orig[f].replace(old, new)}, lock=rows)
+must_fail("R18-8 U+200B inside a registered TS comment line (lock row edited too)", reg_edit(TS, "the range InitRelay mode 1 accepts", "the ra\u200bnge InitRelay mode 1 accepts"), "U+200B")
+must_fail("R18-8 U+034F inside a registered Lean comment line (lock row edited too)", reg_edit(FR, "Rent-exempt minimum of the root", "Rent-exempt mi\u034fnimum of the root"), "U+034F")
+must_fail("R18-8 Cyrillic letter in a registered Lean comment line (lock row edited too)", reg_edit(FR, "Rent-exempt minimum of the root", "Rent-exempt minimum of the r\u043eot"), "U+043E")
+must_pass("R18-8 control: a registered line edited in file and lock together, ASCII only", reg_edit(TS, "the range InitRelay mode 1 accepts", "the range that InitRelay mode 1 accepts"))
 must_fail("R17-2 a 1-word Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS1 := \"overpays\"\n"}), "not registered")
 must_fail("R17-2 a 2-word Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS2 := \"relay overpays\"\n"}), "not registered")
 must_fail("R17-2 a symbol-only Lean string is registered", run(texts={SIM: orig[SIM] + "\ndef zzS3 := \" >= \"\n"}), "not registered")
@@ -542,5 +554,38 @@ must_fail("R17-5 an unlabelled ```lean block", run(tmp_edit=spec_edit(lambda s_:
 
 
 for b in bad: print("TEST FAIL:", b)
+# ---- r18 (council r17 #1, #2, #7): spec Markdown forms the checker reads differently from the reader; strip keeps line breaks and columns
+def spec_regen(fn):
+    """spec edited in a temp tree, the lock regenerated from it with every new row PLAIN (a builder who registers the lines), then checked"""
+    t = tempfile.mkdtemp(prefix="frspec-")
+    try:
+        import glob
+        for d in ("Companions", "tests", "client", "docs", "ci", "e2e"): os.makedirs(os.path.join(t, d), exist_ok=True)
+        for pat in ("Companions/*.lean", "tests/FeedRelay*.lean", "client/*.ts", "docs/feed-relay-spec.md", "ci/feedrelay-prose.tsv", "e2e/feedrelay-*.ts", "ci/feedrelay-code-hashes.txt"):
+            for f in glob.glob(os.path.join(ROOT, pat)): shutil.copy(f, os.path.join(t, os.path.relpath(f, ROOT)))
+        spec_edit(fn)(t)
+        errs, ncls, present, reg, ctx, count = chk.check(t)
+        rows, nd = chk.regen_rows(present, count, reg)
+        lk = []
+        for i, r in enumerate(rows[1:]):
+            c = r.split("\t"); lk.append((i + 2, c[0], "PLAIN" if c[1] == "UNCLASSIFIED" else c[1], c[3], int(c[2])))
+        return chk.check(t, lock_override=(lk, []))[0]
+    finally: shutil.rmtree(t)
+FC5 = next(l for l in orig_spec.split("\n") if l.startswith("| FC-5 |"))
+FAKE = "| FC-6 | the relay never overpays funding | row:ZZ | none | never overpays |"
+must_fail("R18-1 an HTML comment hides a heading inside the allow-list section (lock regenerated)", spec_regen(lambda s_: s_.replace(FC5, FC5 + "\n\n<!--\n## x\n-->\n\n" + FAKE, 1)), "HTML")
+must_fail("R18-2 a plain ``` fence holds a heading inside the allow-list section (lock regenerated)", spec_regen(lambda s_: s_.replace(FC5, FC5 + "\n\n```\n## x\n```\n\n" + FAKE, 1)), "code fence")
+F2B = "```lean\ntheorem relay_sign_neg (premAbs dead mult base cap : Nat)\n    (h : base < (premAbs - dead) * mult / 10_000) :\n"
+F2BX = "theorem relay_sign_neg (premAbs dead mult base cap : Nat) :\n"
+for nm, fence, close in [("~~~lean", "~~~lean", "~~~"), ("```lean4", "```lean4", "```"), ("``` lean", "``` lean", "```")]:
+    must_fail(f"R18-3 a {nm} block with the F2b hypothesis deleted", spec_regen(lambda s_, fence=fence, close=close: s_.replace(F2B + "    (relayRate false premAbs dead mult base cap).1 = false\n```", fence + "\n" + F2BX + "    (relayRate false premAbs dead mult base cap).1 = false\n" + close, 1)), "code fence")
+must_fail("R18-4 an HTML character entity (zero-width space) in the spec", spec_regen(lambda s_: s_.replace("## Purpose", "## Pur&#x200B;pose", 1)), "entity")
+must_fail("R18-4 a setext underline turns a paragraph into a heading", spec_regen(lambda s_: s_.replace(FC5, FC5 + "\n\nzz\n---\n\n" + FAKE, 1)), "setext")
+must_fail("R18-4 an indented code block with a theorem", spec_regen(lambda s_: s_.replace("## Purpose", "## Purpose\n\n    theorem zz (h : False) : 1 = 2 := h.elim\n", 1)), "indented code block")
+must_pass("R18-4 control: a nested list item indented 5 columns after a blank line", spec_regen(lambda s_: s_.replace("## Purpose", "## Purpose\n\n1. zz item\n\n     - zz nested item\n", 1)))
+strip_t("R18-7 strip-check: a TS line break hidden in a block comment (`return/*LF*/ x`, ASI)", lambda: sc(ROOT, texts={TS: orig[TS].replace("\n  return maxStaleness > w", "\n  return/*\n*/ maxStaleness > w", 1)}), True, "code changed")
+strip_t("R18-7 strip-check: a Lean line moved to another column behind a block comment", lambda: sc(ROOT, texts={FR: orig[FR].replace("\n  simp only [minFundDtOkNat, decide_eq_decide]; omega", "\n/-\n-/  simp only [minFundDtOkNat, decide_eq_decide]; omega", 1)}), True, "code changed")
+strip_t("R18-7 control: a same-width comment added at the end of a code line passes", lambda: sc(ROOT, texts={TS: orig[TS].replace("\n  return maxStaleness > w ? maxStaleness - w : 0n;", "\n  return maxStaleness > w ? maxStaleness - w : 0n; /* c */", 1)}), False)
+
 print(f"funding-claims tests: {n - len(bad)} / {n} ok" + ("" if not bad else f" ({len(bad)} FAIL)"))
 sys.exit(1 if bad else 0)

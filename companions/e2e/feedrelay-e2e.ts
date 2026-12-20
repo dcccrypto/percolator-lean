@@ -1055,7 +1055,7 @@ async function main() {
   // fix round 9: was maxStaleness 20, whose r9 hold window ms - ms/8 = 18 is the new horizon of ms 36), source 3 bps away.
   {
     const r = await cadence("FR-HC1", { initPrice: 5_000_000n, fundingCfg: packFund(0n, 10_000n, 100n), minFundDt: 1n, every: 1n, attempts: 150, move: true, moveAtoms: 1_500n, maxStaleness: 36n, allowCarry: true, note: "r4 #2 payer every slot, remBudget = 0 at dt 1 ($5, rate == cap 1%/8h, source +-3 bps, maxStal 36)" });
-    check("FR-HC1.cranks-held", r.refused > 0 && r.paid + r.carryUnits === r.ideal, `${r.refused} cranks held; collected ${r.paid} + ${r.carryUnits} carried of formula ${r.ideal} (reviewed ELF: exempt, funding dropped)`);
+    check("FR-HC1.cranks-held", r.refused > 0 && r.paid + r.carryUnits === r.ideal, `${r.refused} cranks held; collected ${r.paid} + ${r.carryUnits} carried of formula ${r.ideal}`);
     // sibling: remBudget < pCap at dt 1 ($100: Core's 1-slot cap is 13 units, the halved step leaves 5 atoms of budget)
     const r2 = await cadence("FR-HC2", { initPrice: 100_000_000n, fundingCfg: packFund(0n, 10_000n, 100n), minFundDt: 1n, every: 1n, attempts: 100, move: true, moveAtoms: 19_995n, maxStaleness: 36n, allowCarry: true, note: "r4 #2 sibling remBudget < pCap at dt 1 ($100, rate == cap, source +-1.9995 bps, maxStal 36)" });
     check("FR-HC2.cranks-held", r2.refused > 0 && r2.paid + r2.carryUnits === r2.ideal, `${r2.refused} cranks held; collected ${r2.paid} + ${r2.carryUnits} carried of formula ${r2.ideal}`);

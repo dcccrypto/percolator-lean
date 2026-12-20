@@ -350,7 +350,7 @@ tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {x / 100}.{x % 100 / 10}bp
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {n}
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {nm} not active{off}
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR {nm}[{n}/{T}] max(lag-bound)={m}{off}
-tests/FeedRelayFundingSim.lean	OUTPUT	1	STR COUNTER-EXAMPLE ROW (spec §Named-row facts; asserted > 0: CTRL farOff rows in both modes, REV rows in new mode only): relay lag - (Core-alone lag + H) up to {st.vcExcess} atoms at t={st.vcAt} ({st.vcBp / 100}.{st.vcBp % 100 / 10}bp){if s.farOff then " [CTRL farOff]" else ""}
+tests/FeedRelayFundingSim.lean	OUTPUT	1	STR COUNTER-EXAMPLE ROW (spec §Named-row facts; asserted > 0 in new mode; in r9 mode a CTRL farOff row prints FAIL when it is 0, not counted in the exit code): relay lag - (Core-alone lag + H) up to {st.vcExcess} atoms at t={st.vcAt} ({st.vcBp / 100}.{st.vcBp % 100 / 10}bp){if s.farOff then " [CTRL farOff]" else ""}
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR [CTRL farOff]
 tests/FeedRelayFundingSim.lean	OUTPUT	1	STR | INFO lag vs target: relay<= {st.lagMax} atoms ({bpS st.lagBpMax}) avg {bpS (st.rLagSum / T)}, Core alone<= {st.cLagMax} atoms avg {bpS (st.cLagSum / T)}, relay further than Core alone on {st.gtCore}/{T} slots{if st.gtCore > 0 then s!" (first t={st.gtCoreAt})" else ""}; RAW relay<= {bpS st.srcBpMax} avg {bpS (st.srcBpSum / T)}, Core alone<= {bpS st.cSrcBpMax} avg {bpS (st.cSrcBpSum / T)}, cadence-2<= {bpS st.k2SrcBpMax} avg {bpS (st.k2SrcBpSum / T)}; paid core-alone {pct cpm} cadence-2 {pct (if formula == 0 then 1000 else st.k2Paid * 1000 / formula)}
 tests/FeedRelayFundingSim.lean	OUTPUT	2	STR (first t={st.gtCoreAt})

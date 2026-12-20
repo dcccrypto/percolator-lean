@@ -19,6 +19,13 @@ while read -r d; do [ -z "$d" ] && continue
   # fix round 9 (pre-council #10): the run is bound to the committed test file (sha256 recorded by e2e-feedrelay.sh in test-files.sha256)
   [ -f "$d/test-files.sha256" ] || { echo "FAIL: $d has no test-files.sha256"; exit 1; }
   read -r _ ts tf < "$d/test-files.sha256"; [ "$(shasum -a 256 "e2e/$tf" | cut -c1-64)" = "$ts" ] || { echo "FAIL: $d ran e2e/$tf $ts, not the committed file"; exit 1; }
+  # r18 (council r17 #6): every recorded file inside this repo (the client mirror too) must equal the committed file; files outside the repo
+  # (the CLI helpers under ../../work) cannot be checked here and are listed as such. The run log must show the live mainnet feature set.
+  while read -r _ hs hf; do
+    case "$hf" in ../../*) echo "not checked (outside the repo): $hf $hs";;
+      *) [ -f "e2e/$hf" ] && [ "$(shasum -a 256 "e2e/$hf" | cut -c1-64)" = "$hs" ] || { echo "FAIL: $d ran e2e/$hf $hs, not the committed file"; exit 1; };; esac
+  done < "$d/test-files.sha256"
+  [ -f "$d/run.log" ] && grep -q "live mainnet feature set" "$d/run.log" || { echo "FAIL: $d/run.log missing or not run under the live mainnet feature set"; exit 1; }
   echo "evidence ok: $d ($(basename $t): $(tail -1 $t))"
 done < ci/feedrelay-evidence.txt
 # fix round 10 (council r10 #3; list regenerated 17 Dec for the a653dcf repin + audit-pin text fixes: source hashes only, the mutant ELFs are not rebuilt at the new pin): the committed mutant list e2e/out/feedrelay-variant-hashes-1217.txt (name, source sha256, ELF sha256)
