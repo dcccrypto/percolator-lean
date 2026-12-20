@@ -39,5 +39,6 @@ run missing-path    "cited path logs/build-r99.log is not in the tree" "L=L.repl
 run bad-row         "f12:Z9: no row Z9" "C=C.replace('f12:X5.', 'f12:X5 f12:Z9.',1)"
 run section-word    "section title uses always" "L=L.replace('/-! ## Instructions -/', '/-! ## Instructions always -/',1)"
 run section-prose   "free prose outside the header" "L=L.replace('/-! ## Instructions -/', '/-! ## Instructions: each handler refuses -/',1)"
+run launcher-name   "Launcher name .relayRead. is not declared" "C=C.replace('// v10 r9: Launcher.lean \`relayReadInto\`', '// v10 r9: Launcher \`relayRead\`',1)"
 run stale-tsv       "launcher-claims.tsv differs" "L=L.replace('Market launcher and trade-fee splitter: a companion program', 'Market launcher and trade-fee splitter program: a companion program',1)"
 echo "launcher claim check negative tests: $fails failures"; [ $fails = 0 ]

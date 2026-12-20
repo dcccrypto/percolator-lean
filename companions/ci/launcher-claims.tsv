@@ -10,12 +10,12 @@ Companions/Launcher.lean	1312	section	-	-	/-! ## Market identity -/
 Companions/Launcher.lean	1893	section	-	-	/-! ## Instructions -/
 Companions/Launcher.lean	2249	section	-	-	/-! ## Oracle reading by class -/
 Companions/Launcher.lean	2	header	-	-	Companions.Launcher
-Companions/Launcher.lean	3	header	-	-	Market launcher and trade-fee splitter: a companion program over unmodified Toly Core (`percolator-lean` d8dee78), in the style
+Companions/Launcher.lean	3	header	-	-	Market launcher and trade-fee splitter: a companion program over unmodified Toly Core (pin `percolator-lean` a653dcf), in the style
 Companions/Launcher.lean	4	header	-	-	of his companions (`RewardModule`, `InsuranceModule`, `EwmaOracle`).
 Companions/Launcher.lean	6	header	-	-	Instructions (1-byte opcode, `dispatch` at the end of this file): 0 `InitLauncher`, 1 `LaunchMarket`, 2 `Distribute`,
 Companions/Launcher.lean	7	header	-	-	3 `Activate`, 4 `BindVault`, 5 `RegisterFeed`, 6 `RetireFeed`, 7 `Unverify`, 8 `RefreshFeed`, 9 `UnverifyMark`. Each is a
 Companions/Launcher.lean	8	header	client/launcher.ts	-	`handle*` function below. Account lists and instruction data: the builders in client/launcher.ts.
-Companions/Launcher.lean	10	header	-	-	Core facts the design uses (d8dee78, code read): Op 2 `CreateMarket` stores `rewardRecipient` (Core/SimpleOps.lean:137);
+Companions/Launcher.lean	10	header	-	-	Core facts the design uses (a653dcf, code read): Op 2 `CreateMarket` stores `rewardRecipient` (Core/SimpleOps.lean:137);
 Companions/Launcher.lean	11	header	-	-	trade fees are credited to `Market.rewardAccrued` (Core/Kernels.lean:857-860); Op 21 `ClaimReward` is signed by
 Companions/Launcher.lean	12	header	-	-	`rewardRecipient` (Core/VaultOps.lean:243-272). `LaunchMarket` sets `rewardRecipient` to the PDA `["lspl", record, bump]` of
 Companions/Launcher.lean	13	header	-	-	this program, and `Distribute` splits `rewardAccrued` with the `plan*` functions.
@@ -29,7 +29,7 @@ Companions/Launcher.lean	21	header	ci/launcher_claims.py	-	list OTHER in ci/laun
 Companions/Launcher.lean	22	header	-	-	theorems include some that name Nat / Int / Prop definitions or structures that no handler reaches; the tag does not mark those.
 Companions/Launcher.lean	23	header	-	-	- The other comments in this file are layout tags (`-- u64`, `-- Pubkey`), magic-string decodes, one `Op N` line per
 Companions/Launcher.lean	24	header	-	-	handler and ten section titles (`! ## Title `). A section title is a Lean command: deleting one changed the ELF hash
-Companions/Launcher.lean	25	header	ci/launcher_claims.py e2e/out/launcher-r14-moddoc-elf.txt	-	in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI and writes
+Companions/Launcher.lean	25	header	ci/launcher_claims.py e2e/out/launcher-r14-moddoc-elf.txt	-	in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI; its `gen` mode writes
 Companions/Launcher.lean	26	header	ci/launcher-claims.tsv	-	ci/launcher-claims.tsv: this header, the theorems with their statements, the section titles and the client lines it lists.
 Companions/Launcher.lean	27	header	e2e/launcher-*-e2e.ts e2e/launcher-e2e.ts	-	- Tests: the e2e suites are e2e/launcher-e2e.ts and e2e/launcher-*-e2e.ts (the relay suite run is launcher-relay-e2e.fr6.ts). Their
 Companions/Launcher.lean	28	header	ci/elf-hashes.txt e2e/out/launcher-r*-summary.txt	-	run results are the lines of e2e/out/launcher-r*-summary.txt; the pinned ELF is ci/elf-hashes.txt; each line names its own ELF
@@ -40,60 +40,60 @@ Companions/Launcher.lean	32	header	e2e/out/launcher-r16-summary.txt	-	e2e/out/la
 Companions/Launcher.lean	33	header	-	-	native cases and no e2e row; the chain's size and magic conjuncts have native cases and no mutant, and
 Companions/Launcher.lean	34	header	-	-	the client has mutants cl_nosize and cl_nomagic (make-client-mutants-launcher.sh).
 Companions/Launcher.lean	35	header	-	-	- The design history (v2-v10, council rounds r1-r16): the git log of this file.
-client/launcher.ts	108	reason	-	-	initLauncher: feedOwners length above 3
-client/launcher.ts	167	reason	-	-	activate v7: 1 or 2 legs
-client/launcher.ts	245	reason	-	-	leg ${f.key.toBase58()} is not the pinned feed ${pin.key.toBase58()}
-client/launcher.ts	246	reason	-	-	leg ${f.key.toBase58()} owner ${f.owner.toBase58()} is not the pinned owner
-client/launcher.ts	248	reason	-	-	leg ${f.key.toBase58()} fails the Full PriceUpdateV2 read (data under 133 bytes, discriminator, or verification level not Full)
-client/launcher.ts	249	reason	-	-	leg ${f.key.toBase58()} has another feed id
-client/launcher.ts	251	reason	-	-	leg ${f.key.toBase58()} price <= 0
-client/launcher.ts	253	reason	-	-	leg ${f.key.toBase58()} fails the freshness clause (publishTime ${pub}, now ${curTs}, max age ${maxAge} s, postedSlot ${posted}, slot ${curSlot})
-client/launcher.ts	255	reason	-	-	bad exponent
-client/launcher.ts	258	reason	-	-	bad exponent
-client/launcher.ts	259	reason	-	-	leg ${f.key.toBase58()} price ${pE6} outside (0, MAX_PRICE]
-client/launcher.ts	260	reason	-	-	leg ${f.key.toBase58()} confidence ${cE6} wider than ${maxConfBps} bps of ${pE6}
-client/launcher.ts	268	reason	-	-	relay cfg is under 216 bytes or its source type is not Pyth
-client/launcher.ts	269	reason	-	-	relay halt byte is nonzero (FeedRelay CfgOff.halt @7)
-client/launcher.ts	270	reason	-	-	relay source account not supplied
-client/launcher.ts	275	reason	-	-	adapter cfg is under 312 bytes
-client/launcher.ts	277	reason	-	-	adapter base leg is not Pyth
-client/launcher.ts	278	reason	-	-	adapter base feed account not supplied
-client/launcher.ts	281	reason	-	-	adapter quote leg is not Pyth
-client/launcher.ts	282	reason	-	-	adapter quote feed account not supplied
-client/launcher.ts	286	reason	-	-	ratio ${r} outside (0, MAX_PRICE]
-client/launcher.ts	308	reason	-	-	Core market status ${status} is not ACTIVE
-client/launcher.ts	309	reason	-	-	mark age ${age} slots exceeds the markAgeLimit ${lim}
-client/launcher.ts	310	reason	-	-	mark ${mark} above CANON_LIVE.maxMark ${CANON_LIVE.maxMark}
-client/launcher.ts	311	reason	-	-	maxMoveBps ${maxMoveBps} above canonical
-client/launcher.ts	312	reason	-	-	clamp-resolution headroom: Core's halved step is below 2
-client/launcher.ts	320	reason	-	-	not a FeedRegistry
-client/launcher.ts	333	reason	-	-	not a LauncherCfg
-client/launcher.ts	342	reason	-	-	not a MarketRecord
-client/launcher.ts	353	rows	f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5	-	* e2e f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5.
-client/launcher.ts	370	reason	-	-	record not owned by our launcher program
-client/launcher.ts	371	reason	-	-	not a v6+ record
-client/launcher.ts	372	reason	-	-	not a MarketRecord
-client/launcher.ts	373	reason	-	-	cfg is not a canonical launcher cfg
-client/launcher.ts	374	reason	-	-	record is for another market
-client/launcher.ts	376	reason	-	-	record.verified is not 1 or 2
-client/launcher.ts	377	reason	-	-	registry or oracle cfg not supplied: leg liveness not checked
-client/launcher.ts	378	reason	-	-	not a FeedRegistry
-client/launcher.ts	379	reason	-	-	registry belongs to another cfg
-client/launcher.ts	385	reason	-	-	leg ${leg.toBase58()} is not a live Pyth entry of the registry
-client/launcher.ts	387	reason	-	-	market data not supplied: mark state not checked
-client/launcher.ts	389	reason	-	-	market data is shorter than 168 bytes or lacks the MKTP magic
-client/launcher.ts	392	reason	-	-	current slot not supplied: mark age not checked
-client/launcher.ts	396	reason	-	-	live feed accounts (key, owner, data) or curTs not supplied: distance to the source not checked
-client/launcher.ts	398	reason	-	-	oracle price not obtained (${spot}): distance to the source not checked
-client/launcher.ts	400	reason	-	-	mark ${mark} and source price ${spot} fail markBandOk
-client/launcher.ts	411	rows	f12:X1	-	* passing, returns the oracleAuth message for the market the record was written for (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
-client/launcher.ts	414	reason	-	-	identity not checked: market owner or launcher cfg not supplied
-client/launcher.ts	415	reason	-	-	identity not checked: the supplied launcher cfg does not parse
-client/launcher.ts	416	reason	-	-	identity mismatch: the market account owner differs from cfg.percolator
-client/launcher.ts	417	reason	-	-	identity mismatch: the market account size or magic differs from a Core market
-client/launcher.ts	418	reason	-	-	identity mismatch: the market is on another dex
-client/launcher.ts	419	reason	-	-	identity mismatch: the market marketId ${u64(m, 8)} differs from the recorded ${rec.marketId}
-client/launcher.ts	424	reason	-	-	identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, oracleBump ${rec.oracleBump}] of the class program, or that PDA does not exist
+client/launcher.ts	109	reason	-	-	initLauncher: feedOwners length above 3
+client/launcher.ts	168	reason	-	-	activate v7: 1 or 2 legs
+client/launcher.ts	247	reason	-	-	leg ${f.key.toBase58()} is not the pinned feed ${pin.key.toBase58()}
+client/launcher.ts	248	reason	-	-	leg ${f.key.toBase58()} owner ${f.owner.toBase58()} is not the pinned owner
+client/launcher.ts	250	reason	-	-	leg ${f.key.toBase58()} fails the Full PriceUpdateV2 read (data under 133 bytes, discriminator, or verification level not Full)
+client/launcher.ts	251	reason	-	-	leg ${f.key.toBase58()} has another feed id
+client/launcher.ts	253	reason	-	-	leg ${f.key.toBase58()} price <= 0
+client/launcher.ts	255	reason	-	-	leg ${f.key.toBase58()} fails the freshness clause (publishTime ${pub}, now ${curTs}, max age ${maxAge} s, postedSlot ${posted}, slot ${curSlot})
+client/launcher.ts	257	reason	-	-	bad exponent
+client/launcher.ts	260	reason	-	-	bad exponent
+client/launcher.ts	261	reason	-	-	leg ${f.key.toBase58()} price ${pE6} outside (0, MAX_PRICE]
+client/launcher.ts	262	reason	-	-	leg ${f.key.toBase58()} confidence ${cE6} wider than ${maxConfBps} bps of ${pE6}
+client/launcher.ts	272	reason	-	-	relay cfg is under 216 bytes or its source type is not Pyth
+client/launcher.ts	273	reason	-	-	relay halt byte is nonzero (FeedRelay CfgOff.halt @7)
+client/launcher.ts	274	reason	-	-	relay source account not supplied
+client/launcher.ts	279	reason	-	-	adapter cfg is under 312 bytes
+client/launcher.ts	281	reason	-	-	adapter base leg is not Pyth
+client/launcher.ts	282	reason	-	-	adapter base feed account not supplied
+client/launcher.ts	285	reason	-	-	adapter quote leg is not Pyth
+client/launcher.ts	286	reason	-	-	adapter quote feed account not supplied
+client/launcher.ts	290	reason	-	-	ratio ${r} outside (0, MAX_PRICE]
+client/launcher.ts	313	reason	-	-	Core market status ${status} is not ACTIVE
+client/launcher.ts	314	reason	-	-	mark age ${age} slots exceeds the markAgeLimit ${lim}
+client/launcher.ts	315	reason	-	-	mark ${mark} above CANON_LIVE.maxMark ${CANON_LIVE.maxMark}
+client/launcher.ts	316	reason	-	-	maxMoveBps ${maxMoveBps} above canonical
+client/launcher.ts	317	reason	-	-	clamp-resolution headroom: Core's halved step is below 2
+client/launcher.ts	325	reason	-	-	not a FeedRegistry
+client/launcher.ts	338	reason	-	-	not a LauncherCfg
+client/launcher.ts	347	reason	-	-	not a MarketRecord
+client/launcher.ts	358	rows	f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5	-	* e2e f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5.
+client/launcher.ts	375	reason	-	-	record not owned by our launcher program
+client/launcher.ts	376	reason	-	-	not a v6+ record
+client/launcher.ts	377	reason	-	-	not a MarketRecord
+client/launcher.ts	378	reason	-	-	cfg is not a canonical launcher cfg
+client/launcher.ts	379	reason	-	-	record is for another market
+client/launcher.ts	381	reason	-	-	record.verified is not 1 or 2
+client/launcher.ts	382	reason	-	-	registry or oracle cfg not supplied: leg liveness not checked
+client/launcher.ts	383	reason	-	-	not a FeedRegistry
+client/launcher.ts	384	reason	-	-	registry belongs to another cfg
+client/launcher.ts	390	reason	-	-	leg ${leg.toBase58()} is not a live Pyth entry of the registry
+client/launcher.ts	392	reason	-	-	market data not supplied: mark state not checked
+client/launcher.ts	394	reason	-	-	market data is shorter than 168 bytes or lacks the MKTP magic
+client/launcher.ts	397	reason	-	-	current slot not supplied: mark age not checked
+client/launcher.ts	401	reason	-	-	live feed accounts (key, owner, data) or curTs not supplied: distance to the source not checked
+client/launcher.ts	403	reason	-	-	oracle price not obtained (${spot}): distance to the source not checked
+client/launcher.ts	405	reason	-	-	mark ${mark} and source price ${spot} fail markBandOk
+client/launcher.ts	416	rows	f12:X1	-	* passing and the oracle PDA's bump not 0, returns the oracleAuth message for the market the record was written for (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
+client/launcher.ts	419	reason	-	-	identity not checked: market owner or launcher cfg not supplied
+client/launcher.ts	420	reason	-	-	identity not checked: the supplied launcher cfg does not parse
+client/launcher.ts	421	reason	-	-	identity mismatch: the market account owner differs from cfg.percolator
+client/launcher.ts	422	reason	-	-	identity mismatch: the market account size or magic differs from a Core market
+client/launcher.ts	423	reason	-	-	identity mismatch: the market is on another dex
+client/launcher.ts	424	reason	-	-	identity mismatch: the market marketId ${u64(m, 8)} differs from the recorded ${rec.marketId}
+client/launcher.ts	429	reason	-	-	identity mismatch: the market oracleAuth is not PDA[tag, record.adapterCfg, oracleBump ${rec.oracleBump}] of the class program, or that PDA does not exist
 Companions/Launcher.lean	241	theorem	thm:launcher_layout_sizes_valid	lemma	theorem launcher_layout_sizes_valid : CfgOff.lpDripSlots + 8 ≤ CfgOff.feedRegistry ∧ CfgOff.pythPushProg + 32 ≤ CfgOff.size ∧ CfgOff.size % 8 == 0 ∧ RegOff.entries + REG_MAX * EntOff.size = RegOff.size ∧ EntOff.regSlot + 8 = EntOff.size ∧ EntOff.size % 8 == 0 ∧ RecOff.lastLpSlot + 8 = RecOff.size ∧ RecOff.size % 8 == 0 ∧ LaunchIx.oracleCfg + 32 = LaunchIx.size
 Companions/Launcher.lean	254	theorem-MODEL-LEVEL:names-no-reached-function	thm:split_conserves	THEOREM 1	theorem split_conserves (avail bps : Nat) (hbps : bps ≤ 10_000) : protocolShareNat avail bps ≤ avail ∧ protocolShareNat avail bps + creatorShareNat avail bps = avail
 Companions/Launcher.lean	265	theorem-MODEL-LEVEL:names-no-reached-function	thm:protocol_share_exact	THEOREM 2	theorem protocol_share_exact (avail bps : Nat) : protocolShareNat avail bps * 10_000 ≤ avail * bps ∧ avail * bps < (protocolShareNat avail bps + 1) * 10_000

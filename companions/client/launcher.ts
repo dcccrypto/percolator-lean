@@ -2,7 +2,8 @@
  * Client for Companions.Launcher v10 (percolator_launcher.so): instruction builders and account parsers. Account orders and data
  * layouts mirror Companions/Launcher.lean (`CfgOff`, `RecOff`, `LaunchIx`).
  * `isOurMarket` is the client's listing rule; it reads the record, the market, the launcher cfg, the registry, the oracle cfg and
- * the leg feed accounts. Its unit rows are e2e/launcher-client12-unit.ts; its e2e rows are e2e/launcher-findings12-e2e.ts.
+ * the leg feed accounts. Its unit rows are e2e/launcher-client12-unit.ts (identity) and e2e/launcher-client16-unit.ts (reason strings);
+ * its e2e rows are e2e/launcher-findings12-e2e.ts.
  * Claims: see the header of Companions/Launcher.lean; ci/launcher_claims.py checks the prose of this file.
  * History of the client (v5-v10): the git log of this file.
  */
@@ -90,7 +91,7 @@ export function initLauncher(lp: PublicKey, a: {
   minLpLockup?: bigint;
   /** v6: LP bucket drip window in slots; v7: in [8 * minLpLockup, 216000]; default 9000. */
   lpDripSlots?: bigint;
-  /** v7: the cfg's fresh FeedRegistry account (owned by the launcher, FEED_REGISTRY_SIZE, signs). Omit for the v6 ABI. */
+  /** v7: the cfg's fresh FeedRegistry account (owned by the launcher, FEED_REGISTRY_SIZE, signs). Omitting it builds the v6 form, for a v6 ELF. */
   registry?: PublicKey;
   /** v7: the Pyth push-oracle program stored in the cfg (`CfgOff.pythPushProg`; zero disables Pyth registration). */
   pythPushProg?: PublicKey;
@@ -159,7 +160,7 @@ export function distribute(lp: PublicKey, a: {
 }
 
 /** v7: pass `registry` + `legs` (the adapter base feed [and quote feed], or the relay source, each with its registry entry index).
- *  Without `registry` this is the v6 5-account form. */
+ *  Without `registry` this is the v6 5-account form, for a v6 ELF. */
 export function activate(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey; adapterCfg: PublicKey; bufPool: PublicKey;
   registry?: PublicKey; legs?: { feed: PublicKey; idx: number }[] }) {
   if (!a.registry) return new TransactionInstruction({ programId: lp,
@@ -170,8 +171,9 @@ export function activate(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; 
     data: Buffer.from([3, legs[0].idx, legs[1]?.idx ?? 0]) });
 }
 
-/** v5: signer `protocolOwner` (cfg.protocolOwner); `vault`: a public PercolatorVault (depositCap 0) with lockupSlots >= cfg.minLpLockup.
- *  v7: `seedReceipt` = the VaultReceipt `BindVault` compares with the vault's dead shares (`DEAD_PV_SHARES`; omit for the v6 ABI). */
+/** v5: signer `protocolOwner` (cfg.protocolOwner); `vault`: the PercolatorVault to bind (the checks are those of Launcher.lean `handleBindVault`).
+ *  v7: `seedReceipt` = a VaultReceipt of `vault` (`handleBindVault` compares its shares plus `DEAD_PV_SHARES` with the vault's
+ *  totalShares). Omitting it builds the v6 form, for a v6 ELF. */
 export function bindVault(lp: PublicKey, a: { cfg: PublicKey; record: PublicKey; market: PublicKey; vault: PublicKey; vaultPortfolio: PublicKey; protocolOwner: PublicKey; seedReceipt?: PublicKey }) {
   return new TransactionInstruction({ programId: lp,
     keys: [r(a.cfg), w(a.record), r(a.market), r(a.vault), r(a.vaultPortfolio), r(a.protocolOwner, true), ...(a.seedReceipt ? [r(a.seedReceipt)] : [])], data: Buffer.from([4]) });
@@ -211,15 +213,16 @@ export function oracleLegKeys(oracleClass: number, oracleCfgData: Buffer): Publi
   if (oracleClass !== 1 && (oracleCfgData[7] & 1) !== 0) legs.push(pk(oracleCfgData, 192));
   return legs;
 }
-/** a Pyth PriceUpdateV2 price in E6 as Toly's `parseOracleFeed` scales it (floor; i64 price @73, i32 expo @89), or null if not a Full update. */
+/** a display read of a Pyth PriceUpdateV2 account: the floor price in E6 from i64 price @73 and i32 expo @89; null when the data is under
+ *  133 bytes, byte 40 (verification level) is not 1, or the price is <= 0. The discriminator, the exponent range and MAX_PRICE are not checked here. */
 export function pythPriceE6(b: Buffer): bigint | null {
   if (b.length < 133 || b[40] !== 1) return null;
   const price = i64(b, 73), expo = b.readInt32LE(89);
   if (price <= 0n) return null;
   return expo < 0 ? (price * 1_000_000n) / 10n ** BigInt(-expo) : price * 1_000_000n * 10n ** BigInt(expo);
 }
-/** v10 r7: the price from the leg data, with no key / owner / feed-id / freshness / confidence checks (for display; `isOurMarket` uses
- *  `oracleSpotChecked`), or null if not a Full Pyth update. */
+/** v10 r7: the price from the leg data by `pythPriceE6`, with no key / owner / feed-id / freshness / confidence checks (for display;
+ *  `isOurMarket` uses `oracleSpotChecked`); null when a needed leg is missing or its `pythPriceE6` is null or 0. */
 export function oracleSpotE6(oracleClass: number, oracleCfgData: Buffer, feedData: Buffer[]): bigint | null {
   const base = feedData[0] && pythPriceE6(feedData[0]);
   if (!base) return null;
@@ -238,9 +241,8 @@ export function trackingOk(mark: bigint, spot: bigint, _maxMoveBps?: bigint): bo
 /** a live feed account as the chain sees it (getAccountInfo: key, owner, data) */
 export type FeedAccount = { key: PublicKey; owner: PublicKey; data: Buffer };
 const DISC_PYTH_V2 = 0xcdf47e9d6323f122n;
-/** v10 r8 (council r8 LOW #5): one Pyth PriceUpdateV2 leg, the client copy of Toly's `parseOracleFeed` (Pyth V2) + Launcher `legSpot`:
- *  the clauses are those of Launcher.lean `legSpot` (the rule is stated there, not here). Returns the E6 price, or a string naming the clause
- *  that failed. */
+/** v10 r8 (council r8 LOW #5): one Pyth PriceUpdateV2 leg, the client copy of Launcher.lean `legReadInto` (the read `verifiedNow` uses; the
+ *  rule is stated there, not here). Returns the E6 price, or a string naming the clause that failed. */
 export function pythLegE6(f: FeedAccount, pin: { key: PublicKey; owner: PublicKey; feedId: Buffer | null }, maxAge: bigint, maxConfBps: bigint, curTs: bigint, curSlot: bigint): bigint | string {
   if (!f.key.equals(pin.key)) return `leg ${f.key.toBase58()} is not the pinned feed ${pin.key.toBase58()}`;
   if (!f.owner.equals(pin.owner)) return `leg ${f.key.toBase58()} owner ${f.owner.toBase58()} is not the pinned owner`;
@@ -260,13 +262,15 @@ export function pythLegE6(f: FeedAccount, pin: { key: PublicKey; owner: PublicKe
   if (cE6 > (pE6 * maxConfBps) / 10_000n) return `leg ${f.key.toBase58()} confidence ${cE6} wider than ${maxConfBps} bps of ${pE6}`;
   return pE6;
 }
-/** v10 r8: the price the pinned oracle cfg targets now from its live leg accounts, read as the chain reads it (Launcher `adapterSpot` /
- *  `relaySpot`): adapter base [/ quote] with the cfg's age / confidence terms and pins; relay: its Pyth source with the relay's terms.
+/** v10 r8: the price the pinned oracle cfg targets now from its live leg accounts, the client copy of Launcher.lean `adapterReadInto` /
+ *  `relayReadInto` (the reads `verifiedNow` uses). The chain also checks the oracle cfg's key, owner and size; this function does not
+ *  (the caller supplies `cfgData`; it reads a minimum length):
+ *  adapter base [/ quote] with the cfg's age / confidence terms and pins; relay: its Pyth source with the relay's terms.
  *  Returns the E6 spot or a string naming the clause that failed or the input not supplied. `feeds` in `oracleLegKeys` order. */
 export function oracleSpotChecked(oracleClass: number, cfgData: Buffer, feeds: FeedAccount[], curTs: bigint, curSlot: bigint): bigint | string {
   if (oracleClass === 1) {   // FeedRelay CfgOff: sourceType @5, sourceAccount @72, sourceOwner @104, sourceFeedId @136, maxSourceAge @200, maxConfBps @208
     if (cfgData.length < 216 || cfgData[5] !== FEED_TYPE.pyth) return "relay cfg is under 216 bytes or its source type is not Pyth";
-    if (cfgData[7] !== 0) return "relay halt byte is nonzero (FeedRelay CfgOff.halt @7)";   // v10 r9: Launcher `relayRead`
+    if (cfgData[7] !== 0) return "relay halt byte is nonzero (FeedRelay CfgOff.halt @7)";   // v10 r9: Launcher.lean `relayReadInto`
     if (!feeds[0]) return "relay source account not supplied";
     return pythLegE6(feeds[0], { key: pk(cfgData, 72), owner: pk(cfgData, 104), feedId: Buffer.from(cfgData.subarray(136, 168)) }, u64(cfgData, 200), u64(cfgData, 208), curTs, curSlot);
   }
@@ -295,8 +299,9 @@ export function markAgeLimit(oracleClass: number, maxStaleness: bigint): bigint 
 }
 /** v10 r11: FeedRelay `holdDtOf`: maxStaleness - max(1, maxStaleness/8). */
 export function relayHoldDt(maxStaleness: bigint): bigint { const w = (maxStaleness >> 3n) < 1n ? 1n : maxStaleness >> 3n; return maxStaleness > w ? maxStaleness - w : 0n; }
-/** v10 r11: client copy of Launcher.lean `unverifyAgeLimitU` (Op 9's limit, not a client rule; the rule is stated there). */
+/** Launcher.lean `CANON_GRACE_SLOTS`. */
 export const CANON_GRACE_SLOTS = 316n;
+/** v10 r11: client copy of Launcher.lean `unverifyAgeLimitU` (Op 9's limit, not a client rule; the rule is stated there). */
 export function unverifyAgeLimit(oracleClass: number, maxStaleness: bigint): bigint {
   const g = (oracleClass === 1 ? relayHoldDt(maxStaleness) : 0n) + CANON_GRACE_SLOTS, m = markAgeLimit(oracleClass, maxStaleness);
   return m <= g ? g : m;
@@ -349,7 +354,7 @@ export function parseMarketRecord(b: Buffer) {
  * Is this market OURS (`ours`: the flag an indexer / app uses to list, label or route it)? The checks run in the order of the code below;
  * `why` is the first clause that failed, or the input that was not supplied. Related definitions in Launcher.lean: `markLiveU` (this
  * function uses `markAgeLimit`; Op 9 uses `unverifyAgeLimitU`), `markBandU`, `marketBound`. The other clauses have no theorem named here.
- * Rows: client units launcher-client12 U1.* (e2e/launcher-client12-unit.ts), client mutants make-client-mutants-launcher.sh,
+ * Rows: client units launcher-client12 U1.* (e2e/launcher-client12-unit.ts) and e2e/launcher-client16-unit.ts, client mutants make-client-mutants-launcher.sh,
  * e2e f12:I1 f12:I2 f12:I3 f12:I4 f12:I5 f12:X1 f12:X3 f12:X5.
  * Fetching: take `marketData` and `marketOwner` from one getAccountInfo(record.market) response, and `cfgData` from
  * getAccountInfo(record.cfg). This function does not check that they come from one instance.
@@ -359,7 +364,7 @@ export function isOurMarket(a: {
   /** the cfg's FeedRegistry account data (cfg.feedRegistry) */ registryData?: Buffer;
   /** record.adapterCfg account data: an OracleAdapter cfg (class 0) or a FeedRelay cfg (class 1) */ oracleCfgData?: Buffer;
   /** v9: the Core market account data (record.market): status and mark resolution */ marketData?: Buffer;
-  /** v10: the current cluster slot (getSlot), for the mark's age */ curSlot?: bigint;
+  /** v10: the current cluster slot (getSlot), for the mark's age and the legs' postedSlot clause */ curSlot?: bigint;
   /** v10 r7: the live leg account data in `oracleLegKeys` order (r8: superseded by `feedAccounts`; data alone is not enough) */ feedData?: Buffer[];
   /** v10 r8: the live leg accounts {key, owner, data} in `oracleLegKeys` order (adapter base [, quote]; relay source) */ feedAccounts?: FeedAccount[];
   /** v10 r8: the cluster unix time (Clock sysvar unixTimestamp), for the legs' freshness as the chain checks it */ curTs?: bigint;
@@ -408,7 +413,7 @@ const MKT_SIZE = 464;
  * size and magic with MKT_SIZE and MKT_MAGIC; dex with cfg.dex; marketId with the record's; oracleAuth with the PDA for the record's stored
  * oracleBump byte. Returns null when each passes, else the message of the first that fails ("identity mismatch: ..."), or "identity not
  * checked: ..." when owner or cfg is not supplied or the cfg does not parse. A record whose stored byte is 0, with the earlier comparisons
- * passing, returns the oracleAuth message for the market the record was written for (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
+ * passing and the oracle PDA's bump not 0, returns the oracleAuth message for the market the record was written for (row f12:X1). `rec` = parseMarketRecord(record), `m` the market data.
  */
 export function marketIdentity(rec: ReturnType<typeof parseMarketRecord>, m: Buffer, marketOwner?: PublicKey, cfgData?: Buffer): string | null {
   if (!marketOwner || !cfgData) return "identity not checked: market owner or launcher cfg not supplied";

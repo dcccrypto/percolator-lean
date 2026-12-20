@@ -1,13 +1,13 @@
 /-
   Companions.Launcher
-  Market launcher and trade-fee splitter: a companion program over unmodified Toly Core (`percolator-lean` d8dee78), in the style
+  Market launcher and trade-fee splitter: a companion program over unmodified Toly Core (pin `percolator-lean` a653dcf), in the style
   of his companions (`RewardModule`, `InsuranceModule`, `EwmaOracle`).
 
   Instructions (1-byte opcode, `dispatch` at the end of this file): 0 `InitLauncher`, 1 `LaunchMarket`, 2 `Distribute`,
   3 `Activate`, 4 `BindVault`, 5 `RegisterFeed`, 6 `RetireFeed`, 7 `Unverify`, 8 `RefreshFeed`, 9 `UnverifyMark`. Each is a
   `handle*` function below. Account lists and instruction data: the builders in client/launcher.ts.
 
-  Core facts the design uses (d8dee78, code read): Op 2 `CreateMarket` stores `rewardRecipient` (Core/SimpleOps.lean:137);
+  Core facts the design uses (a653dcf, code read): Op 2 `CreateMarket` stores `rewardRecipient` (Core/SimpleOps.lean:137);
   trade fees are credited to `Market.rewardAccrued` (Core/Kernels.lean:857-860); Op 21 `ClaimReward` is signed by
   `rewardRecipient` (Core/VaultOps.lean:243-272). `LaunchMarket` sets `rewardRecipient` to the PDA `["lspl", record, bump]` of
   this program, and `Distribute` splits `rewardAccrued` with the `plan*` functions.
@@ -22,7 +22,7 @@
     theorems include some that name Nat / Int / Prop definitions or structures that no handler reaches; the tag does not mark those.
   - The other comments in this file are layout tags (`-- u64`, `-- Pubkey`), magic-string decodes, one `Op N` line per
     handler and ten section titles (`/-! ## Title -/`). A section title is a Lean command: deleting one changed the ELF hash
-    in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI and writes
+    in lane lean-launcher-fix14 (e2e/out/launcher-r14-moddoc-elf.txt). ci/launcher_claims.py checks this in CI; its `gen` mode writes
     ci/launcher-claims.tsv: this header, the theorems with their statements, the section titles and the client lines it lists.
   - Tests: the e2e suites are e2e/launcher-e2e.ts and e2e/launcher-*-e2e.ts (the relay suite run is launcher-relay-e2e.fr6.ts). Their
     run results are the lines of e2e/out/launcher-r*-summary.txt; the pinned ELF is ci/elf-hashes.txt; each line names its own ELF

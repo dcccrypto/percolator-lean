@@ -5,7 +5,7 @@ Rule: the claims of Companions/Launcher.lean are its theorem statements. Prose i
 place to live. The check is lexical and runs at HEAD. It does not judge meaning; what it does check:
  1. PROSE LOCK (Companions/Launcher.lean). Outside the module header, a comment is one of: a theorem docstring that equals its
     computed label ("THEOREM <id> (`name`)" or "Lemma `name`", plus the MODEL-LEVEL tag of 2, then "."); a handler docstring
-    "Op N (`Name`)." with N from `dispatch`; a trailing layout tag (-- u8 / u16 / u32 / u64 / i64 / Pubkey / [u8;32]); a trailing
+    "Op N (`Name`)." with N from `dispatch`; a section title (`/-! ## Title -/`, a Lean command; no WORDS); a trailing layout tag (-- u8 / u16 / u32 / u64 / i64 / Pubkey / [u8;32]); a trailing
     magic-string decode (-- "PLCF"). Every theorem has its label docstring, and each THEOREM id labels one theorem. The two
     regions ci/check-identity-rule.sh compares with FeedRelay hold magic-string decodes only.
  2. MODEL-LEVEL. Handlers: `entrypoint` and the launcher functions other companion programs call (`Launcher.<name>`, or any
@@ -19,14 +19,15 @@ place to live. The check is lexical and runs at HEAD. It does not judge meaning;
     Backticked spans are code and are skipped unless they hold two plain words in a row.
     LIMIT: the check is lexical. A sentence with no listed word passes, and so does a synonym of a listed word (gen and check both
     pass it). The other controls are ci/check-launcher-single-source.sh (the same guarantees must not be restated outside the spec) and
-    council review of the strings. The TSV lists the client/launcher.ts strings of a throw / Error( / no( / return line. client/btranche.ts
+    council review of the strings. The TSV lists the client/launcher.ts strings of 2+ words on a throw / Error( / no( / return line. client/btranche.ts
     is not scanned here.
  4. CITES. A line cite into this repo is refused (lines move). `<File>.lean:N[-M]` and a following `:N` resolve to lines of that
     file in the Toly pin (PIN_DIR) when the pin is present; a bare alias cite (OA:12) is refused. A repo path written in prose
     exists in the tree. A row cite suite:ID names a catalogue row of a suite with two GREEN runs on the pinned ELF and the
     current test file (SUMMARY); the check does not judge whether the row is about the line. "THEOREM" appears in client prose
-    nowhere, and a client line naming a MODEL-LEVEL theorem says MODEL-LEVEL.
- 5. TSV. ci/launcher-claims.tsv = the header lines, the theorems (status, label, exact statement) and the client lines with row
+    nowhere, and a client line naming a MODEL-LEVEL theorem says MODEL-LEVEL. A backticked name cited as Launcher's
+    ("Launcher `x`", "Launcher.lean `x` / `y`") is declared in Companions/Launcher.lean (def, theorem, structure; last component).
+ 5. TSV. ci/launcher-claims.tsv = the header lines, the section titles, the theorems (status, label, exact statement) and the client lines with row
     cites or reason strings, as generated here. `gen` writes it; `check` refuses any difference.
 Modes: check (default) | gen | list (the lines that fail 1 or 3).
 """
@@ -130,6 +131,7 @@ HEADER_END = next(k for k, l in enumerate(LL) if l.startswith("-/")) + 1
 DECL = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:private |protected |noncomputable |partial |unsafe )*(def|abbrev|theorem|lemma|instance|structure|inductive)\s+([A-Za-z_][A-Za-z0-9_'.]*)")
 TOP = re.compile(r"^(?:@\[|/--|/-!|/-|--|def |abbrev |theorem |lemma |private |protected |noncomputable |partial |instance |structure |inductive |namespace |end |section |open |set_option |#|macro |syntax |variable )")
 decls = []
+LDECL = {m.group(2).split(".")[-1] for l in LL for m in [DECL.match(l.strip())] if m}
 for k in range(len(LL)):
     m = DECL.match(LL[k])
     if m: decls.append([m.group(1), m.group(2), k + 1, None])
@@ -233,6 +235,7 @@ else:
 def pin_len(b): return max(len(open(x, errors="replace").read().split("\n")) for x in pin_index[b])
 CITE = re.compile(r"(?:(?<![\w/.-])([A-Za-z][\w/.-]*\.(?:lean|ts|md|sh|py|json)))?:(\d+)(?:-(\d+))?\b")
 PATHTOK = re.compile(r"(?<![\w/.-])((?:logs|e2e|ci|client|docs|Companions|tests)/[\w./*<>-]*[\w*>])")
+LNAME = re.compile(r"\bLauncher(?:\.lean)?\s+((?:`[^`]+`(?:\s*(?:/|,|and|or)\s*)?)+)")
 def check_cites(f, ln, p):
     q = re.sub(r"`[^`]*`", " ", p); cur = None
     for m in re.finditer(r"\b([A-Z]{2,3}):\d+", q): err(f"{f}:{ln}: alias cite {m.group(0)} (write the file name)")
@@ -250,6 +253,9 @@ def check_cites(f, ln, p):
     for m in PATHTOK.finditer(p):
         pth = m.group(1).rstrip(".")
         if "<" not in pth and not glob.glob(pth): err(f"{f}:{ln}: cited path {pth} is not in the tree")
+    for m in LNAME.finditer(p):   # a name cited as Launcher's ("Launcher `x`", "Launcher.lean `x` / `y`") is declared in Launcher.lean
+        for n in re.findall(r"`([^`]*)`", m.group(1)):
+            if re.fullmatch(r"[A-Za-z_][\w'.]*", n) and n.split(".")[-1] not in LDECL: err(f"{f}:{ln}: Launcher name `{n}` is not declared in {LEAN}")
 
 # ------------------------------------------------------------- 1. prose lock + theorem labels
 rows = []; listing = []

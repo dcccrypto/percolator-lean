@@ -1,10 +1,10 @@
 #!/bin/bash
 # Launcher single-source check (lane lean-launcher-fix16, council lean-launcher-r16 G7). One canonical statement per guarantee:
-# the spec (Companions/Launcher.lean theorem statements and header). Every other copy is a pointer or deleted. This script greps the whole
-# tracked tree (not only the files a council quoted) for the words each guarantee is stated with, prints every hit, and fails on a hit in a
+# the spec (Companions/Launcher.lean theorem statements and header). Every other copy is a pointer or deleted. This script greps the files of
+# SCOPE below in the working tree (git grep --no-index; not only the files a council quoted) for the words each guarantee is stated with, prints every hit, and fails on a hit in a
 # file that is not on that guarantee's allowed list (a file whose line is the DEFINITION or a TEST of the rule, not a restatement).
 # Scope: the Launcher component and every file that restates or consumes its guarantees (the Launcher and BufferTranche / BetaGate Lean
-# files, the launcher / btranche / betagate clients, the launcher-*, btranche-* and betagate e2e suites and their checkers, docs, READMEs, ci).
+# files, the launcher / btranche / betagate clients, the launcher-*, btranche-* and betagate e2e suites and their checkers, docs/btranche-design.md, beta-gate/README.md, ci).
 # FeedRelay, LTV, Risk, Custody and EarnTranche have their own single-source gates and are not searched here.
 # Excluded from the search: generated copies (Companions/Variants, client/launcher_mut_*, e2e/*-cm-*), frozen reviewed clients
 # (e2e/legacy, beta-gate/base), run output (e2e/out, logs), and ci/*.tsv (generated from the source by ci/launcher_claims.py; its `check` refuses a difference).
