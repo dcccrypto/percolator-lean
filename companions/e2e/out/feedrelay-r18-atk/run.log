@@ -1,10 +1,27 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[00:26:21 +0s] [0] clean state (/Users/khubair/leanmig/lanes/addon-feedrelay-pass/wt/companions/e2e/out/feedrelay-r18-atk, /Users/khubair/leanmig/keys/feedrelay-local-r18-atk)
+[00:26:22 +1s] [1] Core ELF gate: Toly's 6 ELFs (d8dee78 + lean-svm 4adb202) sha256 == abi.ts LEAN_CODE
+  OK   percolator          113544 B sha256 8187a20723694156… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[00:26:22 +1s]     feed-relay ELF: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462    52848 B (/Users/khubair/leanmig/lanes/addon-feedrelay-pass/wt/companions/build/percolator_feed_relay.so)
+[00:26:22 +1s]     test file + imports: b0b88fe7f3c0062488d8216e69e629db7d6fc56920d84e58756042a0636b8120 feedrelay-atk-r8-e2e.ts (+7 modules, /Users/khubair/leanmig/lanes/addon-feedrelay-pass/wt/companions/e2e/out/feedrelay-r18-atk/test-files.sha256)
+[00:26:22 +1s] [2] local simnet (surfpool 1.10.0, live mainnet feature set, tools/live-svm/features) on :19451
+[00:26:23 +2s] [3] Toly's deploy runbook (_ub-deploy.ts): 6 programs, Dex, test USDC, BTC/ETH markets, pools, reward cfgs, AMM + vault
+[00:26:58 +37s]     deploy exit 0 in 35s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/addon-feedrelay-pass/wt/companions/e2e/out/feedrelay-r18-atk/manifest.json
+[00:26:58 +37s] [4] deploy OUR feed-relay companion next to it
+[00:27:00 +39s]     feed-relay program GcxafAQUmHGntZCyx179HM6A4rwyLZt17pRwk7Urs9ZB: 
+[00:27:00 +39s] [5] feedrelay-atk-r8-e2e.ts
 bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
-feedrelay e2e: RPC http://127.0.0.1:19451 core 6eJXS78Abo1LJVsSTZJUjQj1rtXLNhA4Awze2fGAVU7P dex A3scbX4jDBsVVG7dzDAbgnG5kxKuCDjyaLrZPc65VKoW adapter GgoYeHPLocngSPpjyvu3NmJ835W2C8iXKMnBLwxGD8sD relay 3pJ2Q6CmXczDBTVyq8yHxG7qpMUpayMyx6GWwGynXFC3
+feedrelay e2e: RPC http://127.0.0.1:19451 core H8EeZdSJctuvE2X7RtosFnsJDD6ToBv6TcqurM6EvtZn dex 4KkijM9er5CMFBKJeLQr31DT516Y28Dnc36i2gtAwR1A adapter A4qWNWv5RmAgSKVTRQdPoM8L94XzF1A6qeJFzN8cw2Ee relay GcxafAQUmHGntZCyx179HM6A4rwyLZt17pRwk7Urs9ZB
 ok   C0.core-hash: on-chain Core programdata sha256(113544 B) 8187a20723694156… == certified 8187a20723694156… (abi.ts LEAN_CODE, rev d8dee78); tail zero true
 ok   C0.relay-elf-hash: relay ELF under test sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B, /Users/khubair/leanmig/lanes/addon-feedrelay-pass/wt/companions/build/percolator_feed_relay.so); on-chain programdata ==
 ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
 ok   ID0.init-root-not-upgrade-authority: a stranger signs InitRoot as 'authority' (would make the stranger the registrar of every source): refused with 980 (want 980)
-ok   ID0.init-root: InitRoot by the upgrade authority landed: root CwUuyRjiLfty6P9CeqqCZTjZQNBWuYfvAxwJzy6TVFQj owner 3pJ2Q6Cm…, registrar / push program / per-type owners pinned, 0 entries
+ok   ID0.init-root: InitRoot by the upgrade authority landed: root 3dBw1eamSFAUYWXh125CAXn439xcgh6u4dhPqYxpVKcm owner GcxafAQU…, registrar / push program / per-type owners pinned, 0 entries
 ok   ID0.init-root-twice: a second InitRoot (root is final): refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 0: instruction requires an uninitialized account: 3 (want any)
 ok   F1.bad-source-type: sourceType 4 is not an oracle type (1 Pyth, 2 Chainlink, 3 Switchboard): refused with 963 (want 963)
@@ -13,7 +30,7 @@ ok   F1.zero-guardian: zero guardian: refused with 963 (want 963)
 ok   F1.feed-not-ours: FEED owned by the System program: relay could never write it: refused with non-custom error: Simulation failed. 
 Message: Transaction simulation failed: Error processing Instruction 2: Provided owner is not allowed: 7 log messages:
 P (want any)
-ok   F2.init: cfg 94J9q1aL8JZsPM1S4R15EuHTzCZXerAZX2JNKsm6QaBK feed Cm1qZtnx4etZjfoahDaeF5S8i8o5aZN9AQJQFxTbC9xt: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0
+ok   F2.init: cfg Cp83vW1nfYu3CWsMQUqyf6GYJvdmAi5ko1tNkx5f83gN feed A7E1umRtbUeDFE3yBHDgPVsECUAKzbb6XpbjfSowUpQu: mode 0, halt 0, source pinned (key+owner+feedId), guardian pinned; FEED magic ok, price 0
 ok   F2.reinit-refused: second InitRelay refused; cfg unchanged
 ok   ID1.register-not-registrar: a stranger registers a fresh, valid push-oracle source: refused with 974 (want 974)
 ok   ID2.pyth-keypair-not-registrable: RegisterSource of a Pyth account that is not the push-oracle PDA of its feed id: refused with 979 (want 979)
@@ -34,10 +51,10 @@ ok   ID5.retire: registrar retired entry 1 (Pyth): landed
 ok   ID5.push-after-retire: Push on a retired source: refused with 977 (want 977)
 ok   ID5.re-register-refused: registering the retired account again (retirement is final): refused with 975 (want 975)
 ok   ID6.fake-root-refused: Push with a client-made program-owned account as the root: refused with 975 (want 975)
-ok   F3.adapter-pins-our-feed: adapter 5mdwgVZAEeuLdmnmUgHfjomAazRhit7C99bqJ3hNbgqv: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)
+ok   F3.adapter-pins-our-feed: adapter 2T3VoVjsqc4ZxxhG7YvncaqM1GSDZpJR2wboZAUY3bpR: feedAccount = our FEED, feedOwner = relay program, feedType Custom(0), ewmaAlphaBps 5000 (Toly's smoothing ON)
 ok   F3.crank-before-push: adapter crank on a FEED nobody has pushed yet: refused with 300 (want any)
-ok   P1.push-writes-source-exactly: FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 194; pushCount 1
-ok   P2.adapter-crank-reads-our-feed: Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 195
+ok   P1.push-writes-source-exactly: FEED price 100040000 (source 100040000), conf 40016 (source 40016), publishSlot 196; pushCount 1
+ok   P2.adapter-crank-reads-our-feed: Core mark 100040000 == FEED price (first EWMA sample = spot; empty market snaps); lastOracleSlot 197
 ok   P3.wrong-source-account: Push with a different Pyth account (price 150): Toly's parseOracleFeed pins the account key: refused with 302 (want 302)
 ok   P3.wrong-feed-account: Push writing another relay's FEED through this cfg: refused with 966 (want 966)
 ok   P3.init-wrong-feed-id: InitRelay pinning the BTC feed id on an account that carries the ETH feed id: refused with 305 (want 305)
@@ -65,7 +82,8 @@ ok   U2.unhalt-resumes-oracle: unhalt after 27 stale slots (< maxStaleness 300):
 ok   U3.open-after-unhalt: open trade after unhalt landed: OI 11000000
 ok   U4.conservation-end: SPL 3685000000 == V 3685000000 == C+I+R+F+B 3685000000
 ok   ATK-SS1.same-slot-crank-not-held: [crank, crank] in one tx on a +3% step: succeeded; crankCount 1 -> 2 (want: second crank HELD, tx succeeds)
-ATK-SS2 detail: #0: keeper ok@333, user ok, OI 10000000->11000000 | #1: keeper ok@337, user ok, OI 11000000->12000000 | #2: keeper ok@341, user ok, OI 12000000->13000000 | #3: keeper ok@345, user ok, OI 13000000->14000000 | #4: keeper ok@349, user ok, OI 14000000->15000000 | #5: keeper ok@353, user ok, OI 15000000->16000000 | #6: keeper ok@357, user ok, OI 16000000->17000000 | #7: keeper ok@361, user ok, OI 17000000->18000000 | #8: keeper ok@365, user ok, OI 18000000->19000000 | #9: keeper ok@369, user ok, OI 19000000->20000000 | #10: keeper ok@373, user ok, OI 20000000->21000000 | #11: keeper ok@377, user ok, OI 21000000->22000000
+ATK-SS2 detail: #0: keeper ok@335, user ok, OI 10000000->11000000 | #1: keeper ok@339, user ok, OI 11000000->12000000 | #2: keeper ok@343, user ok, OI 12000000->13000000 | #3: keeper ok@347, user ok, OI 13000000->14000000 | #4: keeper ok@351, user ok, OI 14000000->15000000 | #5: keeper ok@355, user ok, OI 15000000->16000000 | #6: keeper ok@359, user ok, OI 16000000->17000000 | #7: keeper ok@363, user ok, OI 17000000->18000000 | #8: keeper ok@367, user ok, OI 18000000->19000000 | #9: keeper ok@371, user ok, OI 19000000->20000000 | #10: keeper ok@375, user ok, OI 20000000->21000000 | #11: keeper ok@379, user ok, OI 21000000->22000000
 ok   ATK-SS2.bundled-user-tx-survives: 12 rounds keeper [crank] || user [crank, open]: user failed with Core 126 (same slot) 0x, user ok 12x, other 0x (want: 0 failures)
 
 ATTACKER E2E: 62 ok / 0 failed
+[00:27:50 +89s] FEEDRELAY E2E (r18-atk): GREEN on relay ELF a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 in 89s; evidence /Users/khubair/leanmig/lanes/addon-feedrelay-pass/wt/companions/e2e/out/feedrelay-r18-atk; log /Users/khubair/leanmig/lanes/addon-feedrelay-pass/wt/companions/e2e/out/run-feedrelay-r18-atk-20261221-002621.log
