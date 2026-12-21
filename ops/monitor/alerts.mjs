@@ -86,12 +86,17 @@ export class AlertRouter {
   }
 
   /** results: output of runChecks. Returns the list of notifications emitted (for tests and logs). */
-  async process(results, nowMs = Date.now()) {
+  async process(results, nowMs = Date.now(), { ran = null } = {}) {
+    // ran: names of the checks that COMPLETED this pass (runChecks().ran). An alert is only cleared by a pass in which its own check ran; null = all (legacy).
+    // A notification that NO sink accepted is not "sent": the record stays unsent and the next pass retries; this.lastFailed counts them (the monitor then reports a failed pass).
+    this.lastFailed = 0;
     const c = this.cfg, notes = [], seen = new Set();
     const note = async (kind, rec, r, escalate = false) => {
       const m = { kind, severity: r.severity, key: rec.key, title: `${r.code} ${r.subject}`, text: kind === "RESOLVED" ? `${rec.lastReason} -- cleared` : r.reason, code: r.code, subject: r.subject, check: r.check, firstSeen: new Date(rec.firstSeen).toISOString(), runbook: this.runbookFor(r) };
-      const sent = await this.emit(m, escalate);
-      notes.push({ kind, key: rec.key, severity: r.severity, sent });
+      const sent = await this.emit(m, escalate), delivered = sent.some((x) => x.ok);
+      if (!delivered) this.lastFailed++;
+      notes.push({ kind, key: rec.key, severity: r.severity, sent, delivered });
+      return delivered;
     };
     for (const r of results) {
       if (r.severity === "OK") continue;
@@ -104,28 +109,29 @@ export class AlertRouter {
       const need = c.confirm[r.severity] ?? 1;
       const upgraded = rec.sentSev === "WARN" && r.severity === "CRIT";
       if (rec.flapping) {
-        if (rec.fires.length === 0 || nowMs - rec.fires[rec.fires.length - 1] >= c.flapWindowMin * MIN) { rec.flapping = false; await note("FIRING", rec, r); rec.sentSev = r.severity; rec.sentAt = nowMs; rec.fires.push(nowMs); }
+        if (rec.fires.length === 0 || nowMs - rec.fires[rec.fires.length - 1] >= c.flapWindowMin * MIN) { if (await note("FIRING", rec, r)) { rec.flapping = false; rec.sentSev = r.severity; rec.sentAt = nowMs; rec.fires.push(nowMs); } }
         continue;
       }
       if (rec.sentSev === undefined && rec.consecutive >= need) {
-        if (rec.fires.length >= c.flapMax) { rec.flapping = true; rec.sentSev = r.severity; rec.sentAt = nowMs; await note("FLAPPING", rec, { ...r, reason: `${rec.fires.length} firings in ${c.flapWindowMin} min: further notifications for this alert are suppressed until it is stable for ${c.flapWindowMin} min. Last: ${r.reason}` }); continue; }
-        await note("FIRING", rec, r); rec.sentSev = r.severity; rec.sentAt = nowMs; rec.fires.push(nowMs);
+        if (rec.fires.length >= c.flapMax) { if (await note("FLAPPING", rec, { ...r, reason: `${rec.fires.length} firings in ${c.flapWindowMin} min: further notifications for this alert are suppressed until it is stable for ${c.flapWindowMin} min. Last: ${r.reason}` })) { rec.flapping = true; rec.sentSev = r.severity; rec.sentAt = nowMs; } continue; }
+        if (await note("FIRING", rec, r)) { rec.sentSev = r.severity; rec.sentAt = nowMs; rec.fires.push(nowMs); }
       } else if (upgraded) {
-        await note("FIRING", rec, r); rec.sentSev = "CRIT"; rec.sentAt = nowMs;
+        if (await note("FIRING", rec, r)) { rec.sentSev = "CRIT"; rec.sentAt = nowMs; }
       } else if (rec.sentSev !== undefined) {
         const rep = (c.repeatMin[rec.sentSev] ?? 240) * MIN;
-        if (!rec.escalatedAt && nowMs - rec.firstSeen >= c.escalateAfterMin * (r.severity === "CRIT" ? 1 : 8) * MIN) { rec.escalatedAt = nowMs; rec.sentAt = nowMs; await note("ESCALATED", rec, { ...r, reason: `unresolved for ${Math.round((nowMs - rec.firstSeen) / MIN)} min. ${r.reason}` }, true); }
-        else if (nowMs - rec.sentAt >= rep) { rec.sentAt = nowMs; await note("REMINDER", rec, { ...r, reason: `still firing since ${new Date(rec.firstSeen).toISOString()}. ${r.reason}` }); }
+        if (!rec.escalatedAt && nowMs - rec.firstSeen >= c.escalateAfterMin * (r.severity === "CRIT" ? 1 : 8) * MIN) { if (await note("ESCALATED", rec, { ...r, reason: `unresolved for ${Math.round((nowMs - rec.firstSeen) / MIN)} min. ${r.reason}` }, true)) { rec.escalatedAt = nowMs; rec.sentAt = nowMs; } }
+        else if (nowMs - rec.sentAt >= rep) { if (await note("REMINDER", rec, { ...r, reason: `still firing since ${new Date(rec.firstSeen).toISOString()}. ${r.reason}` })) rec.sentAt = nowMs; }
       }
       void prevSev;
     }
     for (const [key, rec] of Object.entries(this.recs)) {
       if (seen.has(key) || !rec.active) continue;
+      if (ran && !ran.includes(key.split("|")[0])) continue; // its check did not complete this pass: unknown, NOT clear
       rec.clear++;
       if (rec.sentSev === undefined) rec.consecutive = 0; // a blip before the first notification resets the confirmation count
       if (rec.clear >= c.resolveConfirm) {
+        if (rec.sentSev !== undefined && !rec.flapping && !(await note("RESOLVED", rec, { severity: "OK", code: key.split("|")[1], subject: key.split("|")[2], check: key.split("|")[0], reason: "" }))) continue; // RESOLVED not delivered: stay active, retry next pass
         rec.active = false; rec.consecutive = 0;
-        if (rec.sentSev !== undefined && !rec.flapping) await note("RESOLVED", rec, { severity: "OK", code: key.split("|")[1], subject: key.split("|")[2], check: key.split("|")[0], reason: "" });
         rec.sentSev = undefined; rec.escalatedAt = undefined;
       }
     }
@@ -171,13 +177,13 @@ export async function testAlert(sinks, env = process.env) {
 
 /** Standalone watcher for the heartbeat FILE (run it from a different host/cron than the monitor): alert when it is older than maxAgeSec. */
 export async function watchHeartbeat({ file, maxAgeSec, sinks, nowMs = Date.now() }) {
-  let age = Infinity;
-  try { age = Math.round((nowMs - Date.parse(JSON.parse(fs.readFileSync(file, "utf8")).at)) / 1000); } catch { /* unreadable => treated as dead */ }
-  if (age <= maxAgeSec) return { alive: true, ageSec: age };
-  const m = { kind: "FIRING", severity: "CRIT", key: "monitor-dead", title: "MONITOR_SILENT monitor", text: `the monitor heartbeat file ${file} is ${Number.isFinite(age) ? `${age}s old` : "missing/unreadable"} (limit ${maxAgeSec}s): the monitor is down, hung or cannot write: nobody is watching the protocol`, runbook: "runbooks/RB-1-keeper-down.md (monitor section)" };
+  let age = Infinity, passOk = true;
+  try { const j = JSON.parse(fs.readFileSync(file, "utf8")); age = Math.round((nowMs - Date.parse(j.at)) / 1000); passOk = j.ok !== false; } catch { /* unreadable => treated as dead */ }
+  if (age <= maxAgeSec && passOk) return { alive: true, ageSec: age };
+  const m = { kind: "FIRING", severity: "CRIT", key: "monitor-dead", title: "MONITOR_SILENT monitor", text: age <= maxAgeSec ? `the monitor heartbeat file ${file} is fresh (${age}s) but its last pass FAILED (ok:false: alert delivery or the pass itself failed): the monitor cannot be trusted to alert` : `the monitor heartbeat file ${file} is ${Number.isFinite(age) ? `${age}s old` : "missing/unreadable"} (limit ${maxAgeSec}s): the monitor is down, hung or cannot write: nobody is watching the protocol`, runbook: "runbooks/RB-1-keeper-down.md (monitor section)" };
   const sent = [];
   for (const s of sinks) { try { await s.send(m); sent.push({ sink: s.name, ok: true }); } catch (e) { sent.push({ sink: s.name, ok: false, error: e.message }); } }
-  return { alive: false, ageSec: age, sent };
+  return { alive: false, ageSec: age, passOk, sent, delivered: sent.some((x) => x.ok) };
 }
 
 if (isMain(import.meta.url)) {
@@ -189,6 +195,8 @@ if (isMain(import.meta.url)) {
     process.exit(r.sent?.some((x) => !x.ok) ? 2 : 0);
   } else if (args.includes("--watch-heartbeat")) {
     const file = args[args.indexOf("--watch-heartbeat") + 1], max = Number(args[args.indexOf("--max-age-sec") + 1] || 300);
+    // a watcher with no sink would "fire" to nobody: refuse to run (crontab.example sources monitor.env on this line)
+    if (!sinks.length) { console.error("no alert sink is configured in the environment (ALERT_TELEGRAM_*, ALERT_SLACK_WEBHOOK, ALERT_DISCORD_WEBHOOK, ALERT_WEBHOOK_URL or ALERT_STDOUT=1): the watcher would alert nobody. Source monitor.env first."); process.exit(64); }
     const r = await watchHeartbeat({ file, maxAgeSec: max, sinks });
     console.log(JSON.stringify(r));
     process.exit(r.alive ? 0 : 2);

@@ -1,6 +1,7 @@
 // Check (a): money conservation per Dex.
 //
-// The invariant (INVARIANTS.md row 1, the "5-bucket custody" theorem; Percolator/Layout.lean Dex doc):
+// The invariant (INVARIANTS.md row 1 at the PINNED Core rev, percolator-lean a653dcf: the "5-bucket custody" theorem; the INVARIANTS.md on
+// the int/lean-1217 base is the older 4-bucket text; Percolator/Layout.lean Dex doc):
 //     C + I + R + F + B == V   and   V <= SPL vault balance      ("V <= T, not =: unsolicited transfers only add")
 // with C = Dex.totalCapital, I = totalInsurance, R = totalResidual, F = totalRewards, B = totalBuffer, V = Dex.vaultBalance.
 // ALL markets of a Dex share ONE vault, so the invariant is per Dex; "per market" results carry that market's share of the
@@ -14,7 +15,9 @@
 // 464 B each). Deep tier adds 1 getProgramAccounts(portfolios, 976 B each: O(users) bytes, the expensive call; run it every
 // `deepEvery` passes). A cross-account sum mismatch is re-read up to 2 more times before it is reported (accounts are read at
 // different slots; the Dex-internal checks come from ONE account pair read atomically and are never retried).
-import { parseDex, parseTokenAccount, wrapAdd64, STATUS, ADL_ONE } from "../../lib/layout.mjs";
+import { parseDex, parseTokenAccount, wrapAdd64, STATUS, ADL_ONE, TOKEN_PROGRAM, SEED_DEX_VAULT } from "../../lib/layout.mjs";
+import { findProgramAddress } from "../../lib/pda.mjs";
+import { b58decode } from "../../lib/base58.mjs";
 import { ok, crit, warn } from "../result.mjs";
 
 const C = "conservation";
@@ -25,13 +28,22 @@ export async function checkConservation(ctx) {
   state(ctx).passes = (state(ctx).passes ?? 0) + 1;
   for (const { label, dex } of ctx.cfg.dexes) {
     try { out.push(...(await oneDex(ctx, label, dex))); }
-    catch (e) { out.push(crit(C, "CONS_READ_ERROR", `${label}:${dex.slice(0, 8)}`, `could not complete the conservation check: ${e.message}`, { dex })); }
+    catch (e) { out.push(crit(C, "CONS_READ_ERROR", `${label}:${dex.slice(0, 8)}`, `could not complete the conservation check: ${e.message}`, { dex, incomplete: true })); }
   }
   if (!ctx.cfg.dexes.length) out.push(warn(C, "CONS_NO_DEX", "manifest", "manifest names no Dex: conservation was not checked"));
   return out;
 }
 
 const state = (ctx) => (ctx.state.conservation ??= {});
+
+const vaultCache = new Map();
+/** PDA(["dvlt", dex], Core): where Core's vault token account must live (vendored constants.ts DEX_VAULT). null when the Core id is unknown. */
+function expectedVault(ctx, dex) {
+  if (!ctx.cfg.corePid) return null;
+  const k = `${dex}|${ctx.cfg.corePid}`;
+  if (!vaultCache.has(k)) vaultCache.set(k, findProgramAddress([Buffer.from(SEED_DEX_VAULT), b58decode(dex)], ctx.cfg.corePid)[0]);
+  return vaultCache.get(k);
+}
 
 async function snapshot(ctx, dex, vaultKey, withPortfolios, fresh) {
   const { rpc } = ctx;
@@ -42,7 +54,7 @@ async function snapshot(ctx, dex, vaultKey, withPortfolios, fresh) {
   const d = parseDex(dexAcc.data), t = parseTokenAccount(vaultAcc.data);
   const mk = await ctx.markets(dex, fresh);
   const pf = withPortfolios ? await ctx.portfolios(dex, fresh) : null;
-  return { slot: pair.slot, d, t, markets: mk.markets, marketsSlot: mk.slot, portfolios: pf?.portfolios ?? null, portfoliosSlot: pf?.slot ?? null, dexOwner: dexAcc.owner };
+  return { slot: pair.slot, vaultKey, expectedVault: expectedVault(ctx, dex), manifestVault: ctx.cfg.dexVaults?.get(dex) ?? null, d, t, markets: mk.markets, marketsSlot: mk.slot, portfolios: pf?.portfolios ?? null, portfoliosSlot: pf?.slot ?? null, dexOwner: dexAcc.owner, vaultOwner: vaultAcc.owner };
 }
 
 function crossProblems(s) {
@@ -65,6 +77,12 @@ function localProblems(s) {
   const sum = d.totalCapital + d.totalInsurance + d.totalResidual + d.totalRewards + d.totalBuffer;
   if (sum !== d.vaultBalance) p.push({ code: "CONS_SUM", delta: sum - d.vaultBalance, reason: `C + I + R + F + B = ${sum} but V = ${d.vaultBalance} (delta ${sum - d.vaultBalance}): C ${d.totalCapital} I ${d.totalInsurance} R ${d.totalResidual} F ${d.totalRewards} B ${d.totalBuffer}` });
   if (t.amount < d.vaultBalance) p.push({ code: "CONS_VAULT_SHORT", delta: t.amount - d.vaultBalance, reason: `SPL vault holds ${t.amount} but V = ${d.vaultBalance}: the vault is SHORT by ${d.vaultBalance - t.amount}` });
+  // the vault account must BE the Core vault: owned by the SPL Token program, at PDA(["dvlt", dex], Core), and the one the manifest names
+  const idp = [];
+  if (s.vaultOwner !== TOKEN_PROGRAM) idp.push(`is owned by ${s.vaultOwner}, not the SPL Token program ${TOKEN_PROGRAM}`);
+  if (s.expectedVault && s.expectedVault !== s.vaultKey) idp.push(`is ${s.vaultKey} but PDA(["dvlt", dex], Core) is ${s.expectedVault}`);
+  if (s.manifestVault && s.manifestVault !== s.vaultKey) idp.push(`is ${s.vaultKey} but the manifest's dexVault is ${s.manifestVault}`);
+  if (idp.length) p.push({ code: "CONS_VAULT_IDENTITY", reason: `the account the Dex names as its vault ${idp.join("; ")}: the balance read from it proves nothing about custody` });
   if (t.mint !== d.quoteMint) p.push({ code: "CONS_VAULT_MINT", reason: `vault token account mint ${t.mint} != Dex.quoteMint ${d.quoteMint}` });
   if (t.state !== 1) p.push({ code: "CONS_VAULT_STATE", reason: `vault token account state ${t.state} (1 = initialized; 2 = FROZEN: withdrawals impossible)` });
   for (const m of markets) {
@@ -84,20 +102,20 @@ function localProblems(s) {
 async function oneDex(ctx, label, dex) {
   const subject = `${label}:${dex.slice(0, 8)}`, out = [];
   const { account: da } = await ctx.account(dex);
-  if (!da) return [crit(C, "CONS_DEX_MISSING", subject, `Dex account ${dex} does not exist`, { dex })];
-  if (da.owner !== ctx.cfg.corePid) return [crit(C, "CONS_DEX_OWNER", subject, `Dex ${dex} is owned by ${da.owner}, not the Core program ${ctx.cfg.corePid}`, { dex })];
+  if (!da) return [crit(C, "CONS_DEX_MISSING", subject, `Dex account ${dex} does not exist`, { dex, incomplete: true })];
+  if (da.owner !== ctx.cfg.corePid) return [crit(C, "CONS_DEX_OWNER", subject, `Dex ${dex} is owned by ${da.owner}, not the Core program ${ctx.cfg.corePid}`, { dex, incomplete: true })];
   let d0;
-  try { d0 = parseDex(da.data); } catch (e) { return [crit(C, "CONS_DEX_PARSE", subject, e.message, { dex })]; }
+  try { d0 = parseDex(da.data); } catch (e) { return [crit(C, "CONS_DEX_PARSE", subject, e.message, { dex, incomplete: true })]; }
   const st = (state(ctx)[dex] ??= {});
   const deep = ctx.opts.deepEvery ? (state(ctx).passes - 1) % ctx.opts.deepEvery === 0 : true;
   const sleepMs = ctx.opts.retrySleepMs ?? 1500;
   let s = await snapshot(ctx, dex, d0.vault, deep, false);
-  if (s.missingVault) return [crit(C, "CONS_VAULT_MISSING", subject, `vault token account ${d0.vault} does not exist`, { dex, vault: d0.vault })];
+  if (s.missingVault) return [crit(C, "CONS_VAULT_MISSING", subject, `vault token account ${d0.vault} does not exist`, { dex, vault: d0.vault, incomplete: true })];
   let cross = crossProblems(s);
   for (let attempt = 0; cross.length && attempt < 2; attempt++) {
     await sleep(sleepMs);
     s = await snapshot(ctx, dex, d0.vault, deep, true);
-    if (s.missingVault) return [crit(C, "CONS_VAULT_MISSING", subject, `vault token account ${d0.vault} does not exist`, { dex, vault: d0.vault })];
+    if (s.missingVault) return [crit(C, "CONS_VAULT_MISSING", subject, `vault token account ${d0.vault} does not exist`, { dex, vault: d0.vault, incomplete: true })];
     cross = crossProblems(s);
   }
   const probs = [...localProblems(s), ...cross];

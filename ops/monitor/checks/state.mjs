@@ -14,6 +14,7 @@ export async function checkState(ctx) {
   const out = [];
   const clock = await ctx.clock(), relays = await ctx.relayCfgs();
   const acked = new Set([...(ctx.opts.ackHalted ?? []), ...(ctx.cfg.expectedHalted ?? [])]);
+  for (const a of relays.ambiguous ?? []) out.push(crit(C, "RELAY_AMBIGUOUS", `market-${a.market.slice(0, 8)}`, `${a.n} FeedRelay cfgs name market ${a.market} (${a.cfgs.join(", ")}): only one can be the market's oracleAuth PDA; the halt state of the others is not what drives the market (the halt tool refuses to choose between them)`, { market: a.market, cfgs: a.cfgs }));
   for (const { label, dex } of ctx.cfg.dexes) {
     const { markets } = await ctx.markets(dex);
     let resolved = 0, tomb = 0, active = 0;

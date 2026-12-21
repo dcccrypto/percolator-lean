@@ -36,5 +36,6 @@ Times are UTC. A slot is ~0.4 s.
 ## Where the lever and its limits are (read once)
 - `halt = 1` on a market's FeedRelay stops pushes and cranks. The Core mark then ages. While `age <= maxStaleness` the market is reduce-only
   (closes work, opens / liquidations / hand-offs are refused). Past `maxStaleness`, anyone may run Core Op 14 and the market winds down at the last mark.
+- A halt freezes the mark, so liquidations act at the frozen mark until `maxStaleness` and are refused after it: halting trades price-correct liquidation for stopping new risk.
 - `SetHalt(0)` before `maxStaleness` resumes trading. After wind-down starts there is no way back for that market.
 - Markets that read a Pyth feed directly (no relay) have NO halt lever: only the stale-oracle path applies (RB-2).

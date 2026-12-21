@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkConservation } from "../monitor/checks/conservation.mjs";
 import { makeCtx } from "../monitor/ctx.mjs";
-import { healthyStack, manifestFor, dexBytes, tokenBytes, marketBytes, portfolioBytes, key, CORE, DEX, VAULT, MINT } from "./helpers.mjs";
+import { healthyStack, manifestFor, dexBytes, tokenBytes, marketBytes, portfolioBytes, key, CORE, DEX, VAULT, MINT, TOKEN_PROGRAM } from "./helpers.mjs";
 
 const run = async (rpc, state = {}, opts = {}) => {
   const cfg = manifestFor(); const ctx = makeCtx({ rpc, cfg, state, opts: { retrySleepMs: 0, deepEvery: 1, ...opts } });
@@ -20,7 +20,7 @@ test("healthy: C+I+R+F+B == V == SPL and all sums match -> CONS_OK", async () =>
 test("CRIT CONS_SUM when C+I+R+F+B != V (dex-internal, no retry needed)", async () => {
   const { rpc, ids } = healthyStack();
   rpc.set(DEX, dexBytes({ C: ids.C, I: ids.I, R: ids.R, F: ids.F, B: ids.B, V: ids.V + 1n }), CORE);
-  rpc.set(VAULT, tokenBytes({ amount: ids.V + 1n }), "Tokenkeg");
+  rpc.set(VAULT, tokenBytes({ amount: ids.V + 1n }), TOKEN_PROGRAM);
   const rs = await run(rpc);
   const r = rs.find((x) => x.code === "CONS_SUM");
   assert.ok(r, codes(rs).join()); assert.equal(r.severity, "CRIT"); assert.equal(r.data.delta, -1n); assert.match(r.reason, /slot 2000/);
@@ -28,7 +28,7 @@ test("CRIT CONS_SUM when C+I+R+F+B != V (dex-internal, no retry needed)", async 
 
 test("CRIT CONS_VAULT_SHORT when SPL < V (insolvent vault)", async () => {
   const { rpc, ids } = healthyStack();
-  rpc.set(VAULT, tokenBytes({ amount: ids.V - 10n }), "Tokenkeg");
+  rpc.set(VAULT, tokenBytes({ amount: ids.V - 10n }), TOKEN_PROGRAM);
   const rs = await run(rpc);
   const r = rs.find((x) => x.code === "CONS_VAULT_SHORT");
   assert.ok(r); assert.equal(r.severity, "CRIT"); assert.equal(r.data.delta, -10n);
@@ -38,10 +38,10 @@ test("SPL > V is a donation, not a violation: OK at first, WARN when the surplus
   const { rpc, ids } = healthyStack({ surplus: 5n });
   const state = {};
   assert.deepEqual(codes(await run(rpc, state)), ["OK:CONS_OK"]);
-  rpc.set(VAULT, tokenBytes({ amount: ids.V + 9n }), "Tokenkeg");
+  rpc.set(VAULT, tokenBytes({ amount: ids.V + 9n }), TOKEN_PROGRAM);
   const g = await run(rpc, state);
   assert.ok(codes(g).includes("WARN:CONS_SURPLUS_GREW"), codes(g).join());
-  rpc.set(VAULT, tokenBytes({ amount: ids.V + 2n }), "Tokenkeg");
+  rpc.set(VAULT, tokenBytes({ amount: ids.V + 2n }), TOKEN_PROGRAM);
   const d = await run(rpc, state);
   assert.ok(codes(d).includes("CRIT:CONS_SURPLUS_DECREASED"), codes(d).join());
 });
@@ -96,9 +96,9 @@ test("WindDown market may have one-sided OI", async () => {
 test("CRIT on missing vault, wrong mint, frozen vault, wrong owner, missing dex", async () => {
   let s = healthyStack(); s.rpc.del(VAULT);
   assert.ok(codes(await run(s.rpc)).includes("CRIT:CONS_VAULT_MISSING"));
-  s = healthyStack(); s.rpc.set(VAULT, tokenBytes({ amount: s.ids.V, mint: key("other") }), "Tokenkeg");
+  s = healthyStack(); s.rpc.set(VAULT, tokenBytes({ amount: s.ids.V, mint: key("other") }), TOKEN_PROGRAM);
   assert.ok(codes(await run(s.rpc)).includes("CRIT:CONS_VAULT_MINT"));
-  s = healthyStack(); s.rpc.set(VAULT, tokenBytes({ amount: s.ids.V, state: 2 }), "Tokenkeg");
+  s = healthyStack(); s.rpc.set(VAULT, tokenBytes({ amount: s.ids.V, state: 2 }), TOKEN_PROGRAM);
   assert.ok(codes(await run(s.rpc)).includes("CRIT:CONS_VAULT_STATE"));
   s = healthyStack(); s.rpc.set(DEX, dexBytes({ C: s.ids.C, I: s.ids.I, R: s.ids.R, F: s.ids.F, B: s.ids.B }), key("not-core"));
   assert.ok(codes(await run(s.rpc)).includes("CRIT:CONS_DEX_OWNER"));

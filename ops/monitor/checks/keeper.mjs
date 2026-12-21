@@ -25,9 +25,9 @@ function keeperFile(ctx, file) {
   const th = ctx.th, now = ctx.opts.nowMs ?? Date.now(), name = `keeper:${file.split("/").pop()}`, out = [];
   let raw, mtimeMs;
   try { raw = fs.readFileSync(file, "utf8"); mtimeMs = fs.statSync(file).mtimeMs; }
-  catch (e) { return [crit(C, "KEEPER_FILE_MISSING", name, `keeper health file unreadable: ${e.code ?? e.message} (keeper not running or wrong path)`, { file })]; }
+  catch (e) { return [crit(C, "KEEPER_FILE_MISSING", name, `keeper health file unreadable: ${e.code ?? e.message} (keeper not running or wrong path)`, { file, incomplete: true })]; }
   let j;
-  try { j = JSON.parse(raw); } catch { return [crit(C, "KEEPER_FILE_CORRUPT", name, "keeper health file is not valid JSON", { file })]; }
+  try { j = JSON.parse(raw); } catch { return [crit(C, "KEEPER_FILE_CORRUPT", name, "keeper health file is not valid JSON", { file, incomplete: true })]; }
   const h = j.health ?? j;
   const writtenMs = j.writtenAt && !Number.isNaN(Date.parse(j.writtenAt)) ? Date.parse(j.writtenAt) : mtimeMs;
   const fileAge = Math.max(0, Math.round((now - writtenMs) / 1000));
@@ -70,7 +70,7 @@ async function indexer(ctx) {
   try {
     const res = await f(`${base}/health`, { signal: AbortSignal.timeout(10_000) });
     status = res.status; j = await res.json();
-  } catch (e) { return [crit(C, "INDEXER_UNREACHABLE", subject, `GET /health failed: ${e.message}`, {})]; }
+  } catch (e) { return [crit(C, "INDEXER_UNREACHABLE", subject, `GET /health failed: ${e.message}`, { incomplete: true })]; }
   const out = [], data = { httpStatus: status, status: j.status, behind: j.behind, lastPassAgeSec: j.lastPassAgeSec, newestSlot: j.newestSlot };
   if (j.ok === false || status >= 500) out.push(crit(C, "INDEXER_NOT_OK", subject, `indexer reports ok=false (status ${j.status}, HTTP ${status}): no pass completed recently (RB-7)`, data));
   else if (j.status === "degraded") out.push(warn(C, "INDEXER_DEGRADED", subject, `indexer degraded: ${j.skippedSignatures ?? "?"} transactions given up on; lastError "${String(j.lastError ?? "").slice(0, 120)}"`, data));

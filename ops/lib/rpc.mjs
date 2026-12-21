@@ -21,6 +21,37 @@ export class RpcClient {
     this.stats = { calls: 0, failovers: 0 };
     this.active = 0;
     this.id = 0;
+    // expectGenesis: every endpoint is asked for its genesis hash BEFORE its first use (and again after it failed), and an endpoint
+    // on another cluster is never read from or written to. Failover can otherwise land on a different cluster mid-run.
+    this.expectGenesis = opts.expectGenesis ?? null;
+    this.verified = new Set();
+    this.wrongCluster = new Map(); // url index -> { host, genesis, until }
+    this.wrongClusterRecheckMs = opts.wrongClusterRecheckMs ?? 300_000;
+    this.now = opts.now ?? (() => Date.now());
+  }
+  /** Endpoints currently known to serve another cluster than expectGenesis: [{ host, genesis }]. */
+  wrongClusterEndpoints() { return [...this.wrongCluster.values()].map(({ host, genesis }) => ({ host, genesis })); }
+  async _post(url, method, params) {
+    const res = await this.fetch(url, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++this.id, method, params }), signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const j = await res.json();
+    if (j.error) { const e = new Error(`RPC error ${j.error.code}: ${String(j.error.message).slice(0, 200)}`); e.rpcError = true; throw e; }
+    return j.result;
+  }
+  async _checkCluster(idx) {
+    if (!this.expectGenesis || this.verified.has(idx)) return;
+    const bad = this.wrongCluster.get(idx);
+    if (bad && bad.until > this.now()) { const e = new Error(`endpoint is on another cluster (genesis ${bad.genesis}, expected ${this.expectGenesis})`); e.wrongCluster = true; throw e; }
+    this.stats.calls++;
+    const g = await this._post(this.urls[idx], "getGenesisHash", []);
+    if (g !== this.expectGenesis) {
+      this.wrongCluster.set(idx, { host: redactUrl(this.urls[idx]), genesis: g, until: this.now() + this.wrongClusterRecheckMs });
+      const e = new Error(`endpoint is on another cluster (genesis ${g}, expected ${this.expectGenesis})`); e.wrongCluster = true; throw e;
+    }
+    this.wrongCluster.delete(idx); this.verified.add(idx);
   }
   get activeHost() { return redactUrl(this.urls[this.active]); }
 
@@ -31,18 +62,15 @@ export class RpcClient {
       for (let k = 0; k < this.urls.length; k++) {
         const idx = (this.active + k) % this.urls.length, url = this.urls[idx];
         try {
+          await this._checkCluster(idx);
           this.stats.calls++;
-          const res = await this.fetch(url, {
-            method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ jsonrpc: "2.0", id: ++this.id, method, params }), signal: AbortSignal.timeout(this.timeoutMs),
-          });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const j = await res.json();
-          if (j.error) { const e = new Error(`RPC error ${j.error.code}: ${String(j.error.message).slice(0, 200)}`); e.rpcError = true; throw e; }
+          const result = await this._post(url, method, params);
           if (idx !== this.active) { this.active = idx; this.stats.failovers++; }
-          return j.result;
+          return result;
         } catch (e) {
           lastErr = new Error(`${method} @ ${redactUrl(url)}: ${e.message}`);
+          if (e.wrongCluster) continue; // never fall back onto, retry or back off against an endpoint of another cluster
+          if (!e.rpcError) this.verified.delete(idx); // transport failure: re-check the cluster when it comes back
           if (/HTTP 429|HTTP 5\d\d|timeout/i.test(e.message) && this.backoffMs) await new Promise((r) => setTimeout(r, this.backoffMs * (round + 1)));
           if (e.rpcError && !/timeout|unavailable|rate|too many|429|node is behind|-32005/i.test(e.message)) throw lastErr; // a real answer; do not fail over on a deterministic error
         }

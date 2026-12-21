@@ -9,7 +9,7 @@ const spawnAsync = (cmd, args) => new Promise((res) => execFile(cmd, args, { enc
 import { runChecks, formatText } from "../monitor/check.mjs";
 import { RpcClient, redactUrl } from "../lib/rpc.mjs";
 import { b58encode, b58decode } from "../lib/base58.mjs";
-import { healthyStack, manifestFor, dexBytes, DEX, CORE, VAULT, tokenBytes, key } from "./helpers.mjs";
+import { healthyStack, manifestFor, dexBytes, DEX, CORE, VAULT, tokenBytes, key, TOKEN_PROGRAM } from "./helpers.mjs";
 
 const codes = (rep) => rep.results.map((r) => `${r.severity}:${r.code}`);
 const names = ["conservation", "freshness", "state"];
@@ -80,7 +80,7 @@ test("CLI: exit 0 healthy / 2 on a conservation break; json output; state file; 
   const run = (extra = []) => spawnAsync(process.execPath, [new URL("../monitor/check.mjs", import.meta.url).pathname, "--manifest", mf, "--rpc-file", rf, "--once", "--format", "json", "--checks", "conservation,freshness,state", "--state-file", st, ...extra]);
   let r = await run(); assert.equal(r.status, 0, r.stdout + r.stderr); assert.equal(JSON.parse(r.stdout).worst, "OK"); assert.ok(!r.stdout.includes("SUPERSECRETKEY") && !r.stderr.includes("SUPERSECRETKEY"));
   assert.ok(fs.existsSync(st));
-  fake.set(DEX, dexBytes({ C: ids.C, I: ids.I, R: ids.R, F: ids.F, B: ids.B, V: ids.V + 3n }), CORE); fake.set(VAULT, tokenBytes({ amount: ids.V + 3n }), "Tokenkeg");
+  fake.set(DEX, dexBytes({ C: ids.C, I: ids.I, R: ids.R, F: ids.F, B: ids.B, V: ids.V + 3n }), CORE); fake.set(VAULT, tokenBytes({ amount: ids.V + 3n }), TOKEN_PROGRAM);
   r = await run(); assert.equal(r.status, 2); const rep = JSON.parse(r.stdout); assert.ok(rep.results.some((x) => x.code === "CONS_SUM" && x.severity === "CRIT"));
   r = await spawnAsync(process.execPath, [new URL("../monitor/check.mjs", import.meta.url).pathname, "--once"]); assert.equal(r.status, 64);
 });

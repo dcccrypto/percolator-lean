@@ -2,7 +2,8 @@
 //   market oracle age  = clock.slot - Market.lastOracleSlot, compared with Market.maxStaleness (slots)
 //   relay source age   = clock.unixTimestamp - Pyth publishTime, compared with RelayCfg.maxSourceAge (seconds)
 //   manifest Pyth feed = clock.unixTimestamp - publishTime, absolute thresholds (pythWarnSec / pythCritSec)
-// Core refuses opens once age > maxStaleness (oracleStale 106) and Op 14 StartWindDown becomes permissionless; the relay
+// Core refuses opens once age > maxStaleness (oracleStale 106; at age == maxStaleness an open still lands) and Op 14 StartWindDown becomes permissionless
+// only then too (105 oracleNotStale until age > maxStaleness: Kernels.lean checkOracleFresh `age <= maxStale`, SimpleOps.lean Op 14 `age > maxStale`); the relay
 // stops landing cranks when its source is older than maxSourceAge.
 //
 // FeedRelay markets heartbeat: a crank that finds the price unchanged HOLDS (no Core update) until the hold horizon
@@ -39,7 +40,7 @@ export async function checkFreshness(ctx) {
       const pct = Number((age * 1000n) / ms) / 10;
       let warnSlots = BigInt(Math.floor(Number(ms) * th.priceWarnFrac));
       if (relay) { const hb = holdSlots(ms) + ms / 20n; if (hb > warnSlots) warnSlots = hb; }
-      if (age >= ms) out.push(crit(C, "PRICE_STALE_PAST_MAX", subject, `oracle age ${age} slots >= maxStaleness ${ms} (${pct}%): opens refused, Op 14 StartWindDown is permissionless now`, data));
+      if (age > ms) out.push(crit(C, "PRICE_STALE_PAST_MAX", subject, `oracle age ${age} slots > maxStaleness ${ms} (${pct}%): opens refused, Op 14 StartWindDown is permissionless now`, data));
       else if (frac(age, ms, th.priceCritFrac)) out.push(crit(C, "PRICE_AGE_CRIT", subject, `oracle age ${age} slots is ${pct}% of maxStaleness ${ms}`, data));
       else if (age >= warnSlots) out.push(warn(C, "PRICE_AGE_WARN", subject, `oracle age ${age} slots is ${pct}% of maxStaleness ${ms} (warn from ${warnSlots}${relay ? ", relay heartbeat horizon included" : ""})`, data));
       else fresh++;

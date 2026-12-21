@@ -13,6 +13,7 @@ export const DEFAULTS = {
   keeperErrWarn: 3, keeperErrCrit: 10,
   solFloorWarn: 0.2, solFloorCrit: 0.05, solCeiling: null,
   indexerPassWarnSec: 120, indexerPassCritSec: 300, indexerLagWarnSlots: 300, indexerLagCritSlots: 1500,
+  clockLagSec: 120,                              // |wall clock - cluster Clock sysvar| above this = a stuck/lagging RPC node (RPC_CLOCK_LAG)
   deepEvery: 1,                                  // run the O(portfolios) conservation sum every Nth pass
   integrityRefetchSec: 3600,                     // re-hash the ELF at least this often even if ProgramData did not change
 };
@@ -35,18 +36,30 @@ export function normalizeManifest(m) {
       upgradeAuthority: p.upgradeAuthority === undefined ? undefined : (p.upgradeAuthority === null || ["burned", "none"].includes(p.upgradeAuthority) ? null : p.upgradeAuthority),
     };
   }
-  const dexes = new Map();
-  const addDex = (label, k) => { if (isPubkey(k) && ![...dexes.values()].includes(k)) dexes.set(label, k); };
-  addDex("dex", m.dex); addDex("dex", m.singletons?.dex);
-  if (m.singletons?.launcherGated?.dex) addDex("dex-gated", m.singletons.launcherGated.dex);
-  for (const d of m.monitor?.dexes ?? []) addDex(`dex-${String(d).slice(0, 6)}`, d);
+  // Dexes are keyed by PUBKEY (two entries can never overwrite each other), labels are made unique, and an entry that is present but
+  // not a valid pubkey is a CONFIG error (CRIT CONFIG_BAD_DEX at run time), never silently dropped.
+  const dexes = new Map(), configErrors = [];
+  const addDex = (label, k, src) => {
+    if (k === undefined || k === null) return;
+    if (!isPubkey(k)) { configErrors.push({ code: "CONFIG_BAD_DEX", subject: src, reason: `manifest ${src} is not a valid Dex public key: ${JSON.stringify(String(k)).slice(0, 80)}` }); return; }
+    if (dexes.has(k)) return;
+    let l = label, n = 2; const taken = () => [...dexes.values()].includes(l);
+    while (taken()) l = `${label}-${n++}`;
+    dexes.set(k, l);
+  };
+  addDex("dex", m.dex, "dex"); addDex("dex-singleton", m.singletons?.dex, "singletons.dex");
+  addDex("dex-gated", m.singletons?.launcherGated?.dex, "singletons.launcherGated.dex");
+  if (m.monitor?.dexes !== undefined && !Array.isArray(m.monitor.dexes)) configErrors.push({ code: "CONFIG_BAD_DEX", subject: "monitor.dexes", reason: "manifest monitor.dexes is not a list" });
+  for (const d of Array.isArray(m.monitor?.dexes) ? m.monitor.dexes : []) addDex(`dex-${String(d).slice(0, 6)}`, d, `monitor.dexes[${JSON.stringify(String(d)).slice(0, 40)}]`);
+  const dexVaults = new Map();
+  for (const [dk, vk] of [[m.singletons?.dex ?? m.dex, m.singletons?.dexVault], [m.singletons?.launcherGated?.dex, m.singletons?.launcherGated?.dexVault]]) if (isPubkey(dk) && isPubkey(vk) && !dexVaults.has(dk)) dexVaults.set(dk, vk);
   const feeds = Object.entries(m.pythFeeds ?? {}).map(([name, f]) => ({ name, pda: f.pda, owner: f.owner, feedId: f.feedId })).filter((f) => isPubkey(f.pda));
   return {
     network: m.network ?? null, genesisHash: m.genesisHash ?? null, coreRev: m.coreRev ?? null,
     corePid: programs.percolator?.id ?? m.legacy?.percolator ?? null,
     relayPid: programs.feed_relay?.id ?? null,
     guardian: m.protocolOwner ?? null,
-    programs, dexes: [...dexes].map(([label, dex]) => ({ label, dex })), pythFeeds: feeds,
+    programs, dexes: [...dexes].map(([dex, label]) => ({ label, dex })), dexVaults, configErrors, pythFeeds: feeds,
     thresholds: { ...DEFAULTS, ...(m.monitor?.thresholds ?? {}) },
     expectedHalted: m.monitor?.expectedHalted ?? [],
   };

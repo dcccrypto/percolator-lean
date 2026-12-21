@@ -11,6 +11,9 @@ export const MAGIC = { DEX: 0x58454450, MARKET: 0x50544b4d, PORTFOLIO: 0x4f4c465
 export const DEX_SIZE = 136, MARKET_SIZE = 464, PORTFOLIO_SIZE = 976, RELAY_CFG_SIZE = 352;
 export const STATUS = { ACTIVE: 0, WINDDOWN: 1, RESOLVED: 2, TOMBSTONED: 3 };
 export const STATUS_NAMES = ["Active", "WindDown", "Resolved", "Tombstoned"];
+/** Core pins the classic SPL Token program for its vault (Percolator/Layout.lean, 'Pinned Canonical SPL Token Program ID'). */
+export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+export const SEED_DEX_VAULT = "dvlt", SEED_RELAY_PDA = "frly";
 export const ADL_ONE = 1_000_000_000n;
 export const MAX_LEGS = 8;
 export const DexOff = { magic: 0, quoteMint: 8, vaultPda: 40, nextMarketId: 72, vaultBalance: 88, totalCapital: 96, totalInsurance: 104, totalResidual: 112, totalRewards: 120, totalBuffer: 128 };
@@ -24,7 +27,7 @@ export const LegOff = { active: 0, side: 1, cachedMm: 72, cachedIm: 80, lockedMm
 // FeedRelay cfg (352 B)
 export const RelayOff = {
   magic: 0, version: 4, sourceType: 5, mode: 6, halt: 7, percolator: 8, feed: 40, sourceAccount: 72, sourceOwner: 104, sourceFeedId: 136, guardian: 168,
-  maxSourceAge: 200, maxConfBps: 208, lastPushSlot: 216, pushCount: 224, market: 232, marketId: 264, crankCount: 320,
+  maxSourceAge: 200, maxConfBps: 208, lastPushSlot: 216, pushCount: 224, market: 232, marketId: 264, pdaBump: 272, crankCount: 320,
 };
 // Pyth PriceUpdateV2 (as the on-chain feed parser reads it)
 export const PythOff = { minSize: 133, verLevel: 40, feedId: 41, price: 73, conf: 81, expo: 89, publishTime: 93, postedSlot: 125 };
@@ -86,7 +89,7 @@ export function parseRelayCfg(b) {
   return {
     version: u8(b, O.version), sourceType: u8(b, O.sourceType), mode: u8(b, O.mode), halt: u8(b, O.halt), percolator: pk(b, O.percolator),
     sourceAccount: pk(b, O.sourceAccount), guardian: pk(b, O.guardian), maxSourceAge: u64(b, O.maxSourceAge), maxConfBps: u64(b, O.maxConfBps),
-    lastPushSlot: u64(b, O.lastPushSlot), market: pk(b, O.market), marketId: u64(b, O.marketId), crankCount: u64(b, O.crankCount),
+    lastPushSlot: u64(b, O.lastPushSlot), market: pk(b, O.market), marketId: u64(b, O.marketId), pdaBump: u8(b, O.pdaBump), crankCount: u64(b, O.crankCount),
   };
 }
 

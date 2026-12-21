@@ -24,7 +24,7 @@ test("non-relay market: WARN at 50%, CRIT at 90%, CRIT past maxStaleness", async
   setAge(rpc, ids, "M2", 299); assert.ok(!codes(await checkFreshness(mkctx(rpc))).some((c) => c.includes("M2") || c.includes("market-2")));
   setAge(rpc, ids, "M2", 300); assert.ok(codes(await checkFreshness(mkctx(rpc))).includes("WARN:PRICE_AGE_WARN:dex/market-2"));
   setAge(rpc, ids, "M2", 540); assert.ok(codes(await checkFreshness(mkctx(rpc))).includes("CRIT:PRICE_AGE_CRIT:dex/market-2"));
-  setAge(rpc, ids, "M2", 600); assert.ok(codes(await checkFreshness(mkctx(rpc))).includes("CRIT:PRICE_STALE_PAST_MAX:dex/market-2"));
+  setAge(rpc, ids, "M2", 601); assert.ok(codes(await checkFreshness(mkctx(rpc))).includes("CRIT:PRICE_STALE_PAST_MAX:dex/market-2"));
 });
 
 test("relay market: a healthy heartbeat age (50% at maxStaleness 600) does NOT warn; beyond horizon it does", async () => {

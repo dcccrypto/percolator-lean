@@ -26,11 +26,15 @@ export function makeCtx({ rpc, cfg, opts = {}, state = {}, log = () => {} }) {
     }); },
     /** all FeedRelay cfgs (352 B) of the relay program: 1 getProgramAccounts, keyed by market */
     relayCfgs: () => once("relays", async () => {
-      if (!cfg.relayPid) return { byMarket: new Map(), all: [] };
+      if (!cfg.relayPid) return { byMarket: new Map(), all: [], ambiguous: [] };
       const r = await rpc.getProgramAccounts(cfg.relayPid, { dataSize: RELAY_CFG_SIZE });
       const all = [];
       for (const a of r.accounts) { try { all.push({ pubkey: a.pubkey, ...parseRelayCfg(a.data) }); } catch { /* the relay root and other accounts of other sizes are filtered by dataSize; a bad magic is skipped */ } }
-      return { byMarket: new Map(all.map((c) => [c.market, c])), all };
+      // Two cfgs naming one market cannot exist today (Core sets oracleAuth once; InitRelay verifies the PDA), but if they ever do the monitor must not
+      // silently look at the last one: byMarket keeps the FIRST, and `ambiguous` lists the markets (state check: CRIT RELAY_AMBIGUOUS).
+      const byMarket = new Map(), cnt = new Map();
+      for (const c of all) { if (c.mode === 1) cnt.set(c.market, (cnt.get(c.market) ?? 0) + 1); if (!byMarket.has(c.market)) byMarket.set(c.market, c); }
+      return { byMarket, all, ambiguous: [...cnt].filter(([, n]) => n > 1).map(([market, n]) => ({ market, n, cfgs: all.filter((c) => c.market === market).map((c) => c.pubkey) })) };
     }),
     account: (key, o) => once(`a:${key}:${JSON.stringify(o ?? {})}`, () => rpc.getAccount(key, o)),
   };
