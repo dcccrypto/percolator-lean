@@ -37,7 +37,7 @@ done
 # council lean-custody-r18 #3: the coverage-mirror log the spec cites must be a passing run of the head client and the head grid
 cv=logs/custody-coverage-diff-head.log
 grep -q "^client $CL ../client/custody.ts test $(shasum -a 256 e2e/custody-coverage-diff.ts | cut -c1-64) " $cv || { echo "FAIL: $cv was not produced with the head client $CL and e2e/custody-coverage-diff.ts"; exit 1; }
-grep -q "^COVERAGE DIFF: .*: 0 disagreements$" $cv && tail -1 $cv | grep -qx "exit 0" || { echo "FAIL: $cv is not a passing run"; exit 1; }
+grep -q "^COVERAGE DIFF: 300000 states .*: 0 disagreements$" $cv && tail -1 $cv | grep -qx "exit 0" || { echo "FAIL: $cv is not a passing run"; exit 1; }
 ./ci/check-custody-claims.sh   # advisory claim lint (lane lean-custody-fix10): it does not judge meaning
 ./ci/test-custody-claims.sh    # its negative tests (r9 probes P1-P7, r10 forms P8-P11)
 ./ci/check-custody-single-source.sh   # lane lean-custody-fix12: one statement per claim (the spec); phrase grep outside it, pointer check, its negative tests

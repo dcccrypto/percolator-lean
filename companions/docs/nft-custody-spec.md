@@ -1,4 +1,4 @@
-updated: 2026-12-20 (v7.12, after council lean-custody-r18; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
+updated: 2026-12-21 (v7.12, after council lean-custody-r19; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
@@ -113,7 +113,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   with skipPreflight after the bytes changed, the failed transaction still charges the buyer its fee, which the fee flag holds to `maxFeeLamports`
   (default: 5000 lamports per expected signer; spec: Client sale check). No row measures the griefer's cost on this route. The seller can also build a
   sale the client returns [] for that fails at landing with the bytes unchanged: a SetComputeUnitLimit of 0, or a loaded-accounts limit of 1 byte (unit6:Q4
-  passes such a limit). Agave can still charge the fee for it, and the same bound holds: the fee flag holds it to `maxFeeLamports`. No simnet row sends it. After a failed sale the seller still held the NFT
+  passes such a loaded-accounts limit, unit6:K5 a limit of 0). Agave can still charge the fee for it, and the same bound holds: the fee flag holds it to `maxFeeLamports`. No simnet row sends it. After a failed sale the seller still held the NFT
   (find2:G1b). Committing value instead of bytes was rejected: it re-opens the field-list bypasses v4 closed (council
   lean-custody-r3 veto class).
 - **Sale commitment checks.** Refused 995: an instruction after Op 7 (find3:W4), a wrapper that CPIs Op 7 (find4:W5, find4:W5b), a
@@ -259,9 +259,13 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   flagged; what `verifyPosition` checks of `sellerTok`; the `positionValue` estimate; the Close-grief fee figure; the failed-sale fee for a buyer
   fee payer (Priced sale); the cites of find6:G4, unit5 and the coverage-mirror log (re-run on the head client). The Lean edits are comments.
   No program or wire change.
-- v7.12 (lane addon-custody-pass; council r18): the fuzz gains level C, a fixed enumeration of ComputeBudget inputs (each discriminant 0-255 at
-  lengths 0-12; each known instruction at each length to its size + 16; each heap value within 2 KiB of 32 KiB and of 256 KiB and each
-  multiple of 256 to 512 KiB; loaded limits at each power of two +-1; limit, price and duplicate edges; accounts), each compared with the
-  reference (lands or not, fee figure, flags). The mutation gate adds the r18 council mutants and generated operator mutants of the
-  ComputeBudget code (cbop*; three equivalent edits are listed in make-client-mutants-custody.sh). The coverage-mirror log is checked in CI
-  against the head client. Priced sale names the seller-built sale that fails at landing. No client, program or wire change.
+- v7.12 (lane addon-custody-pass; councils r18, r19): the fuzz gains level C, a fixed enumeration of ComputeBudget inputs compared with the
+  reference: each data length of each known instruction from 1 B to the longest that fits the 1232-byte transaction (LMAX, printed by the run),
+  each length to LMAX for the unknown discriminants 0, 5 and 255 and each discriminant 0-255 at chosen lengths; each heap value within
+  1100 B of 32 KiB and of 256 KiB and each multiple of 256 to 512 KiB; loaded limits at each power of two +-1; limit, price and duplicate
+  edges; each rejected form next to a long form and an account. Per input, landed or not, it checks the rejected flag, the fee figure and
+  that the flag set is exact. Limit: level C covers the ComputeBudget rule; the signer, payment and ATA rules are outside it and rest on unit rows and the
+  pool-based fuzz levels A and B. The mutation gate adds the r18 and r19 council mutants and generated operator mutants of the
+  ComputeBudget code (cbop*; three equivalent edits are listed in make-client-mutants-custody.sh), and requires the fuzz itself to kill the
+  council mutants and cbop19. The coverage-mirror log is checked in CI against the head client. Priced sale names the seller-built sale that
+  fails at landing. No client, program or wire change.

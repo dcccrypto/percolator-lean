@@ -561,7 +561,7 @@ client/custody.ts	592	if (core.data[0] !== 23 || k.length < 6) throw new Error("
 client/custody.ts	608	/** Op 5 Close. Core CloseAccount needs capital == 0, and Core Deposit takes no portfolio-owner signature, so an outsider's 1-unit deposit
 client/custody.ts	609	*  before the holder's [withdraw(capital), close] makes Close fail 119 (council lean-custody-r7 #1). What was measured, the cost
 client/custody.ts	610	*  and the residual: spec: Close. */
-docs/nft-custody-spec.md	1	updated: 2026-12-20 (v7.12, after council lean-custody-r18; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
+docs/nft-custody-spec.md	1	updated: 2026-12-21 (v7.12, after council lean-custody-r19; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 docs/nft-custody-spec.md	2	# Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 docs/nft-custody-spec.md	4	This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
 docs/nft-custody-spec.md	5	council RESULT files. Claim rule (v7.4): a sentence about a limit or a bound names a theorem with its statement, or GREEN rows as
@@ -666,7 +666,7 @@ docs/nft-custody-spec.md	112	measures the holder's fee on the Close route, sent 
 docs/nft-custody-spec.md	113	with skipPreflight after the bytes changed, the failed transaction still charges the buyer its fee, which the fee flag holds to `maxFeeLamports`
 docs/nft-custody-spec.md	114	(default: 5000 lamports per expected signer; spec: Client sale check). No row measures the griefer's cost on this route. The seller can also build a
 docs/nft-custody-spec.md	115	sale the client returns [] for that fails at landing with the bytes unchanged: a SetComputeUnitLimit of 0, or a loaded-accounts limit of 1 byte (unit6:Q4
-docs/nft-custody-spec.md	116	passes such a limit). Agave can still charge the fee for it, and the same bound holds: the fee flag holds it to `maxFeeLamports`. No simnet row sends it. After a failed sale the seller still held the NFT
+docs/nft-custody-spec.md	116	passes such a loaded-accounts limit, unit6:K5 a limit of 0). Agave can still charge the fee for it, and the same bound holds: the fee flag holds it to `maxFeeLamports`. No simnet row sends it. After a failed sale the seller still held the NFT
 docs/nft-custody-spec.md	117	(find2:G1b). Committing value instead of bytes was rejected: it re-opens the field-list bypasses v4 closed (council
 docs/nft-custody-spec.md	118	lean-custody-r3 veto class).
 docs/nft-custody-spec.md	119	- **Sale commitment checks.** Refused 995: an instruction after Op 7 (find3:W4), a wrapper that CPIs Op 7 (find4:W5, find4:W5b), a
@@ -806,9 +806,13 @@ docs/nft-custody-spec.md	258	priority, priority = ceil(price x limit / 1e6)); th
 docs/nft-custody-spec.md	259	flagged; what `verifyPosition` checks of `sellerTok`; the `positionValue` estimate; the Close-grief fee figure; the failed-sale fee for a buyer
 docs/nft-custody-spec.md	260	fee payer (Priced sale); the cites of find6:G4, unit5 and the coverage-mirror log (re-run on the head client). The Lean edits are comments.
 docs/nft-custody-spec.md	261	No program or wire change.
-docs/nft-custody-spec.md	262	- v7.12 (lane addon-custody-pass; council r18): the fuzz gains level C, a fixed enumeration of ComputeBudget inputs (each discriminant 0-255 at
-docs/nft-custody-spec.md	263	lengths 0-12; each known instruction at each length to its size + 16; each heap value within 2 KiB of 32 KiB and of 256 KiB and each
-docs/nft-custody-spec.md	264	multiple of 256 to 512 KiB; loaded limits at each power of two +-1; limit, price and duplicate edges; accounts), each compared with the
-docs/nft-custody-spec.md	265	reference (lands or not, fee figure, flags). The mutation gate adds the r18 council mutants and generated operator mutants of the
-docs/nft-custody-spec.md	266	ComputeBudget code (cbop*; three equivalent edits are listed in make-client-mutants-custody.sh). The coverage-mirror log is checked in CI
-docs/nft-custody-spec.md	267	against the head client. Priced sale names the seller-built sale that fails at landing. No client, program or wire change.
+docs/nft-custody-spec.md	262	- v7.12 (lane addon-custody-pass; councils r18, r19): the fuzz gains level C, a fixed enumeration of ComputeBudget inputs compared with the
+docs/nft-custody-spec.md	263	reference: each data length of each known instruction from 1 B to the longest that fits the 1232-byte transaction (LMAX, printed by the run),
+docs/nft-custody-spec.md	264	each length to LMAX for the unknown discriminants 0, 5 and 255 and each discriminant 0-255 at chosen lengths; each heap value within
+docs/nft-custody-spec.md	265	1100 B of 32 KiB and of 256 KiB and each multiple of 256 to 512 KiB; loaded limits at each power of two +-1; limit, price and duplicate
+docs/nft-custody-spec.md	266	edges; each rejected form next to a long form and an account. Per input, landed or not, it checks the rejected flag, the fee figure and
+docs/nft-custody-spec.md	267	that the flag set is exact. Limit: level C covers the ComputeBudget rule; the signer, payment and ATA rules are outside it and rest on unit rows and the
+docs/nft-custody-spec.md	268	pool-based fuzz levels A and B. The mutation gate adds the r18 and r19 council mutants and generated operator mutants of the
+docs/nft-custody-spec.md	269	ComputeBudget code (cbop*; three equivalent edits are listed in make-client-mutants-custody.sh), and requires the fuzz itself to kill the
+docs/nft-custody-spec.md	270	council mutants and cbop19. The coverage-mirror log is checked in CI against the head client. Priced sale names the seller-built sale that
+docs/nft-custody-spec.md	271	fails at landing. No client, program or wire change.

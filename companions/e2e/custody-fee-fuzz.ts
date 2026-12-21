@@ -1,5 +1,5 @@
 /** Differential fuzz of the custody client's fee code against the independent Agave v4.4.2 reference (custody-agave-ref.ts; adapted from the
- *  council r17 attacker and risk fuzzers). Two levels, N mixes each:
+ *  council r17 attacker and risk fuzzers). Three levels: A and B with N mixes each, C a fixed enumeration (see level C below):
  *   A  `agaveFee(progs, limit, price, nSig, datas)` against the reference (limit, priority, fee, precompile signatures, null for an unreadable fee)
  *   B  `checkSaleTransaction` on seller-built sales where the BUYER pays the fee: the guard decision (fee flag / "fee not known" / nothing at the
  *      cap) and the flagged number against the reference, over legacy and v0 messages (Transaction, VersionedTransaction, serialized bytes),
@@ -160,14 +160,22 @@ async function main() {
     }
     if (r.length === 0 && ref.fee > effCap) fail("B.BROKE-empty-and-buyer-overpays", `ref ${ref.fee} cap ${effCap}`);
   }
-  // ---- level C (council lean-custody-r18 #1): a fixed sweep, the same at any N and seed, of the ComputeBudget part of checkSaleTransaction
-  //  against the reference. Levels A and B draw values from pools, so a mutant whose boundary falls between pool values survived them
-  //  (r15-r18). Here the inputs are enumerated: every discriminant 0-255 at lengths 0-12 (value 65536, and 0 at lengths 5 and 9); each known instruction at every length 0 to its
-  //  size + 16; every heap value within 2 KiB of 32 KiB and of 256 KiB, every multiple of 256 up to 512 KiB, and the u32 edges; loaded
-  //  limits 0-3 and each power of two (and +-1) up to 2^32-1; limit and price edges; each ordered pair of known instructions (duplicates);
-  //  each known instruction with an account. Per input: Agave rejects <=> the "Agave rejects" flag; if it lands, the fee flag carries
-  //  the reference figure (cap 0, so the figure is always shown), "-byte form" <=> data longer than the instruction's size, the
-  //  accounts flag <=> accounts, and no other flag (the rest of the sale is honest).
+  // ---- level C (councils lean-custody-r18 #1, r19 #1-#2): a fixed sweep, the same at any N and seed, of the ComputeBudget part of
+  //  checkSaleTransaction against the reference. Levels A and B draw values from pools, so a mutant whose boundary falls between pool values
+  //  survived them (r15-r18); r19 showed the same for a length bound picked by hand. Here every dimension is enumerated up to the bound the
+  //  protocol sets, not one we chose:
+  //   lengths   every data length 1..LMAX of each known instruction (LMAX = the longest that still fits the 1232-byte transaction with the
+  //             agreed payment and Op 7; computed and printed, and LMAX+1 must not fit), with the limit also under a price so that its
+  //             value moves the fee; every length 0..LMAX of the unknown discriminants 0, 5 and 255; every discriminant 0-255 at lengths
+  //             0-12 and at 13, 32, 128, 129, 255, 256, 257, LMAX
+  //   values    every heap value within 1100 B of 32 KiB and of 256 KiB, every multiple of 256 to 512 KiB, u32 edges; loaded limits 0-3 and
+  //             each power of two +-1 to 2^32-1; limit and price edges (with 1.4M CU, so the priority saturates)
+  //   sets      each ordered pair of known instructions (duplicates), the first with an accepted value or 0; each rejected form (unknown,
+  //             empty, short, duplicate, bad heap, loaded 0) before and after a long form and an instruction with an account
+  //  Per input, whether Agave rejects it or not: Agave rejects <=> the "Agave rejects" flag; if it lands, the fee flag carries the reference
+  //  figure (cap 0, so it is always shown) and if not there is no fee figure; "-byte form" <=> a known instruction longer than its size;
+  //  the accounts flag <=> an instruction with accounts; and no other flag (the rest of the sale is honest).
+  //  Limit (stated in the spec): level C covers the ComputeBudget rule only; the signer, payment and ATA rules rest on unit rows and levels A/B.
   {
     const NEED = [0, 5, 5, 9, 5];
     const ok32 = [32768n, 200_000n, 0n, 65536n];   // a value Agave accepts, per instruction 1-4 (price below)
@@ -176,52 +184,91 @@ async function main() {
       return Array.from({ length: len }, (_, i) => (i < full.length ? full[i] : (i * 37) & 255));
     };
     const val = (disc: number) => (disc === 3 ? 7n : ok32[disc - 1]);
+    // Message bytes are built from one compiled template: [header, keys, blockhash] + ComputeBudget instructions + [payment, Op 7]. The
+    // ComputeBudget program and the seller (the account used below) are keys of the template, so the key list does not change. Every 50th
+    // input is checked byte for byte against web3.js compileMessage.
+    const cu16 = (n: number) => (n < 128 ? [n] : n < 16384 ? [(n & 127) | 128, n >> 7] : [(n & 127) | 128, ((n >> 7) & 127) | 128, n >> 14]);
+    const tplTx = new Transaction().add(cbIx([1], [{ pubkey: seller.publicKey, isSigner: false, isWritable: false }]), pay(), op7());
+    tplTx.feePayer = buyer.publicKey; tplTx.recentBlockhash = PublicKey.default.toBase58();
+    const tpl: any = tplTx.compileMessage(), tKeys: PublicKey[] = tpl.accountKeys, NSIG = tpl.header.numRequiredSignatures;
+    const cbI = tKeys.findIndex((k) => k.equals(P(CB))), selI = tKeys.findIndex((k) => k.equals(seller.publicKey));
+    const tBytes = Buffer.from(tpl.serialize());
+    const head = tBytes.subarray(0, 3 + cu16(tKeys.length).length + 32 * tKeys.length + 32);
+    const tail = (() => { const out: number[] = []; for (const c of tpl.compiledInstructions.slice(1))
+      out.push(c.programIdIndex, ...cu16(c.accountKeyIndexes.length), ...c.accountKeyIndexes, ...cu16(c.data.length), ...c.data); return out; })();
+    const bytesOf = (cbs: { d: number[]; acc?: boolean }[]) => Buffer.concat([head, Buffer.from([...cu16(cbs.length + 2),
+      ...cbs.flatMap((c) => [cbI, ...(c.acc ? [1, selI] : [0]), ...cu16(c.d.length), ...c.d]), ...tail])]);
+    const txSize = (b: Buffer) => cu16(NSIG).length + 64 * NSIG + b.length;
+    let LMAX = 0; while (txSize(bytesOf([{ d: dataOf(3, 7n, LMAX + 1) }])) <= 1232) LMAX++;
+    if (txSize(bytesOf([{ d: dataOf(3, 7n, LMAX + 1) }])) <= 1232 || LMAX < 300) fail("coverage", `level C LMAX ${LMAX}`);
+    let nIn = 0;
     const sweep = (cls: string, cbs: { d: number[]; acc?: boolean }[]) => {
-      const ixs = [...cbs.map((c) => cbIx(c.d, c.acc ? [{ pubkey: seller.publicKey, isSigner: false, isWritable: false }] : [])), pay(), op7()];
-      // compiled once here and given to the client as serialized legacy message bytes (the same parse after the message; half the run time)
-      const tx = new Transaction().add(...ixs); tx.feePayer = buyer.publicKey; tx.recentBlockhash = PublicKey.default.toBase58();
-      const msg: any = tx.compileMessage(); const keys: PublicKey[] = msg.accountKeys, nSig = msg.header.numRequiredSignatures;
-      const ref = agaveRef(nSig, msg.compiledInstructions.map((c: any) => ({ prog: keys[c.programIdIndex].toBase58(), data: Uint8Array.from(c.data) })));
-      let r: string[]; try { r = C.checkSaleTransaction(Buffer.from(msg.serialize()), { program: CP, rec, buyer: buyer.publicKey, destTok, commit, payment, maxFeeLamports: 0n }); }
+      const bytes = bytesOf(cbs);
+      if (txSize(bytes) > 1232) { fail("C.input-too-big", cls); return; }
+      if (nIn++ % 50 === 0) {
+        const tx = new Transaction().add(...cbs.map((c) => cbIx(c.d, c.acc ? [{ pubkey: seller.publicKey, isSigner: false, isWritable: false }] : [])), pay(), op7());
+        tx.feePayer = buyer.publicKey; tx.recentBlockhash = PublicKey.default.toBase58();
+        if (!Buffer.from(tx.compileMessage().serialize()).equals(bytes)) { fail("C.bytes-builder", cls); return; }
+        inc("C.bytes-checked");
+      }
+      const ref = agaveRef(NSIG, [...cbs.map((c) => ({ prog: CB, data: Uint8Array.from(c.d) })),
+        ...tpl.compiledInstructions.slice(1).map((c: any) => ({ prog: tKeys[c.programIdIndex].toBase58(), data: Uint8Array.from(c.data) }))]);
+      let r: string[]; try { r = C.checkSaleTransaction(bytes, { program: CP, rec, buyer: buyer.publicKey, destTok, commit, payment, maxFeeLamports: 0n }); }
       catch (e: any) { fail("C.threw", `${cls}: ${String(e?.message ?? e).slice(0, 100)}`); return; }
       inc("C.inputs"); inc("C.inputs." + cls);
-      const what = `${cls} ${JSON.stringify(cbs.map((c) => (c.acc ? "acc:" : "") + Buffer.from(c.d).toString("hex")))}`.slice(0, 140);
+      const what = `${cls} ${JSON.stringify(cbs.map((c) => (c.acc ? "acc:" : "") + (c.d.length > 24 ? `${c.d[0]}x${c.d.length}B` : Buffer.from(c.d).toString("hex"))))}`.slice(0, 140);
       const rejFlag = r.some((x) => x.includes(REJ)), feeFlag = r.find((x) => x.includes("the fee can reach")), unk = r.some((x) => x.includes("fee is not known"));
+      const isForm = (x: string) => /-byte form/.test(x), isAcc = (x: string) => x.includes("ComputeBudget instruction with accounts");
+      const long = cbs.some((c) => c.d.length > 0 && c.d[0] >= 1 && c.d[0] <= 4 && c.d.length > NEED[c.d[0]]), withAcc = cbs.some((c) => c.acc);
+      const show = r.join(" | ").slice(0, 100);
+      if (long !== r.some(isForm)) fail("C.form-flag", `${what} :: ${show}`);
+      if (withAcc !== r.some(isAcc)) fail("C.accounts-flag", `${what} :: ${show}`);
       if ("rej" in ref) {
-        inc("C.ref-rejected");
-        if (!rejFlag) fail("C.agave-rejects-not-flagged", `${ref.rej} ${what} :: ${r.join(" | ").slice(0, 100)}`);
+        inc("C.ref-rejected"); if (long) inc("C.ref-rejected-with-form"); if (withAcc) inc("C.ref-rejected-with-accounts");
+        if (!rejFlag) fail("C.agave-rejects-not-flagged", `${ref.rej} ${what} :: ${show}`);
         else if (feeFlag || unk) fail("C.fee-figure-for-rejected-tx", what);
-        else if (r.some((x) => !x.includes(REJ) && !/-byte form/.test(x) && !x.includes("ComputeBudget instruction with accounts"))) fail("C.other-flag", `${what} :: ${r.join(" | ").slice(0, 100)}`);
+        if (r.some((x) => !x.includes(REJ) && !isForm(x) && !isAcc(x))) fail("C.other-flag", `${what} :: ${show}`);
         return;
       }
-      inc("C.ref-lands");
-      if (rejFlag) { fail("C.REJ-flag-but-agave-accepts", `${what} :: ${r.join(" | ").slice(0, 100)}`); return; }
+      inc("C.ref-lands"); if (ref.prio === U64) inc("C.prio-saturated");
+      if (rejFlag) { fail("C.REJ-flag-but-agave-accepts", `${what} :: ${show}`); return; }
       if (!feeFlag || !feeFlag.includes(`reach ${ref.fee} lamports`)) fail("C.fee-figure", `ref ${ref.fee} ${what} :: ${(feeFlag ?? "no fee flag").slice(0, 100)}`);
-      const long = cbs.some((c) => c.d.length > NEED[c.d[0]]), withAcc = cbs.some((c) => c.acc);
-      if (long !== r.some((x) => /-byte form/.test(x))) fail("C.form-flag", `${what} :: ${r.join(" | ").slice(0, 100)}`);
-      if (withAcc !== r.some((x) => x.includes("ComputeBudget instruction with accounts"))) fail("C.accounts-flag", `${what} :: ${r.join(" | ").slice(0, 100)}`);
-      // and nothing else: the sale is honest apart from its ComputeBudget instructions
-      const other = r.filter((x) => x !== feeFlag && !/-byte form/.test(x) && !x.includes("ComputeBudget instruction with accounts"));
-      if (other.length) fail("C.other-flag", `${what} :: ${other.join(" | ").slice(0, 100)}`);
+      if (r.some((x) => x !== feeFlag && !isForm(x) && !isAcc(x))) fail("C.other-flag", `${what} :: ${show}`);
     };
-    // an unknown discriminant with an accepted value after it (65536: a client that read it as a known instruction would let it land) and with 0
-    for (let disc = 0; disc < 256; disc++) for (let len = 0; len <= 12; len++) if (disc === 0 || disc > 4 || len === 0) {
-      sweep("disc", [{ d: dataOf(disc, 65536n, len) }]); if (len === 5 || len === 9) sweep("disc", [{ d: dataOf(disc, 0n, len) }]); }
-    for (let disc = 1; disc <= 4; disc++) for (let len = 1; len <= NEED[disc] + 16; len++) sweep("length", [{ d: dataOf(disc, val(disc), len) }]);
+    const price = { d: dataOf(3, 1_000_000n, 9) };
+    // lengths: every length of each known instruction up to the transaction limit (the limit also under a price)
+    for (let disc = 1; disc <= 4; disc++) for (let len = 1; len <= LMAX; len++) sweep("length", [{ d: dataOf(disc, val(disc), len) }]);
+    for (let len = 1; len <= LMAX - 16; len++) sweep("length-priced", [{ d: dataOf(2, 300_000n, len) }, price]);
+    // discriminants: 0-255 at short and long lengths (value 65536: a client that read it as a known instruction would let it land; and 0)
+    for (let disc = 0; disc < 256; disc++) {
+      if (disc >= 1 && disc <= 4) { sweep("disc", [{ d: [] }]); continue; }
+      for (const len of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 32, 128, 129, 255, 256, 257, LMAX]) sweep("disc", [{ d: dataOf(disc, 65536n, len) }]);
+      for (const len of [5, 9]) sweep("disc", [{ d: dataOf(disc, 0n, len) }]);
+    }
+    for (const disc of [0, 5, 255]) for (let len = 14; len <= LMAX; len++) if (![32, 128, 129, 255, 256, 257, LMAX].includes(len)) sweep("disc-length", [{ d: dataOf(disc, 65536n, len) }]);
     const heaps = new Set<bigint>();
-    for (let x = 32768 - 2048; x <= 32768 + 2048; x++) heaps.add(BigInt(x));
-    for (let x = 262144 - 2048; x <= 262144 + 2048; x++) heaps.add(BigInt(x));
+    for (let x = 32768 - 1100; x <= 32768 + 1100; x++) heaps.add(BigInt(x));
+    for (let x = 262144 - 1100; x <= 262144 + 1100; x++) heaps.add(BigInt(x));
     for (let x = 0; x <= 1 << 19; x += 256) heaps.add(BigInt(x));
     for (const x of [U32, U32 - 1n, U32 - 1023n, 1n << 31n, (1n << 31n) + 1024n, 1n]) heaps.add(x);
     for (const h of heaps) sweep("heap", [{ d: dataOf(1, h, 5) }]);
     const loads = new Set<bigint>([0n, 1n, 2n, 3n, U32]);
     for (let k = 1; k < 32; k++) for (const x of [(1n << BigInt(k)) - 1n, 1n << BigInt(k), (1n << BigInt(k)) + 1n]) loads.add(x);
     for (const l of loads) sweep("loaded", [{ d: dataOf(4, l, 5) }]);
-    for (const l of [0n, 1n, 1_399_999n, 1_400_000n, 1_400_001n, 2n ** 31n, U32]) sweep("limit", [{ d: dataOf(2, l, 5) }, { d: dataOf(3, 1_000_000n, 9) }]);
-    for (const p of [0n, 1n, 999_999n, 1_000_000n, U64 / 1_400_000n, U64 / 1_400_000n + 1n, 1n << 63n, U64]) sweep("price", [{ d: dataOf(3, p, 9) }]);
-    for (let a = 1; a <= 4; a++) for (let b = 1; b <= 4; b++) sweep("pair", [{ d: dataOf(a, val(a), NEED[a]) }, { d: dataOf(b, val(b), NEED[b]) }]);
+    for (const l of [0n, 1n, 1_399_999n, 1_400_000n, 1_400_001n, 2n ** 31n, U32]) sweep("limit", [{ d: dataOf(2, l, 5) }, price]);
+    for (const p of [0n, 1n, 999_999n, 1_000_000n, U64 / 1_400_000n, U64 / 1_400_000n + 1n, 1n << 63n, U64])
+      for (const lim of [null, 1_400_000n]) sweep("price", [{ d: dataOf(3, p, 9) }, ...(lim === null ? [] : [{ d: dataOf(2, lim, 5) }])]);
+    // sets: duplicates (the first with an accepted value or 0), and each rejected form next to a long form and an account
+    for (let a = 1; a <= 4; a++) for (let b = 1; b <= 4; b++) for (const v0 of [val(a), 0n])
+      sweep("pair", [{ d: dataOf(a, v0, NEED[a]) }, { d: dataOf(b, val(b) + 1n, NEED[b]) }]);
     for (let a = 1; a <= 4; a++) sweep("accounts", [{ d: dataOf(a, val(a), NEED[a]), acc: true }]);
-    for (const k of ["C.ref-rejected", "C.ref-lands"]) if (!stats[k]) fail("coverage", `level C produced no ${k}`);
+    const rejForms: { d: number[] }[][] = [[{ d: dataOf(9, 65536n, 5) }], [{ d: [] }], [{ d: dataOf(3, 7n, 5) }], [{ d: dataOf(1, 1000n, 5) }],
+      [{ d: dataOf(4, 0n, 5) }], [{ d: dataOf(2, 1n, 5) }, { d: dataOf(2, 2n, 5) }]];
+    const others: { d: number[]; acc?: boolean }[][] = [[{ d: dataOf(3, 7n, 40) }], [{ d: dataOf(2, 300_000n, 5), acc: true }], [{ d: dataOf(4, 65536n, 300), acc: true }]];
+    for (const rj of rejForms) for (const o of others) { sweep("mixed", [...rj, ...o]); sweep("mixed", [...o, ...rj]); }
+    console.log(`custody-fee-fuzz level C: LMAX ${LMAX} B (longest ComputeBudget data that fits the 1232-byte transaction here)`);
+    for (const k of ["C.ref-rejected", "C.ref-lands", "C.ref-rejected-with-form", "C.ref-rejected-with-accounts", "C.prio-saturated", "C.bytes-checked"])
+      if (!stats[k]) fail("coverage", `level C produced no ${k}`);
   }
   for (const id of ["A.builtin", "A.precompile", "A.secp256r1", "A.token2022", "A.loader", "A.vote", "A.explicit-limit", "A.price", "A.prio-saturated", "A.total-saturated",
     "B.builtin", "B.precompile", "B.secp256r1", "B.token2022", "B.loader", "B.vote", "B.cb-limit", "B.cb-price", "B.cb-heap", "B.cb-loaded", "B.prio-saturated", "B.total-saturated",

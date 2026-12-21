@@ -33,6 +33,7 @@ cat "$OUT" | cut -c1-200
 echo "custody client mutants: $n generated, $((n - s)) KILLED, $s SURVIVED (unit5 + unit6 + fuzz N=$N seed 17)"
 [ "$n" -gt 40 ] || { echo "FAIL: only $n mutants generated"; exit 1; }
 c=$(grep -c "^cbop" "$OUT" || true); [ "$c" -ge 60 ] || { echo "FAIL: only $c ComputeBudget operator mutants (cbop) generated"; exit 1; }
-for m in xSIGNLIM xSIGNPRICE xCAPSLACK xFIRSTBYTE xLIM0 xPRE7BIT aDISC6 aLOADMAX aTRAIL2REJ rMOD512 rMOD2048; do grep -q "^$m	KILLED	.*fuzz" "$OUT" || { echo "FAIL: the fuzz does not kill $m"; exit 1; }; done
+# the fuzz itself (not only a unit row) must kill these: the council mutants of r17-r19 and cbop19 (council r19 #2: a false form flag)
+for m in xSIGNLIM xSIGNPRICE xCAPSLACK xFIRSTBYTE xLIM0 xPRE7BIT aDISC6 aLOADMAX aTRAIL2REJ aHEAP0 rMOD512 rMOD2048 aLONGIGN aLONGVAL0 aLONG32 aDISCLONG aDISCLONGIGN aDUPZERO zacc zform cbop19; do grep -q "^$m	KILLED	.*fuzz" "$OUT" || { echo "FAIL: the fuzz does not kill $m"; exit 1; }; done
 [ "$s" -eq 0 ] || { echo "FAIL: surviving mutants"; grep SURVIVED "$OUT"; exit 1; }
 rm -f client/custody_mut_*.ts e2e/custody-findings5-cm-*-e2e.ts

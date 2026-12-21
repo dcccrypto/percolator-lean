@@ -15,6 +15,7 @@
 #  cm_nosignerflag U S1 S2 | cm_nsigcap U S1 | cm_noavailcap U C1 C3 C5 C9 C10 (+E P1) | cm_nogift E G1 G1b
 #  self-attack: cm_nogiftpay U N2 N3 (+E G9) | cm_nolazyclaim U C12 C14 (+E P2) | cm_nogiftother U N3 | cm_noracyflag U C11 (+E R1)
 #  r18 council + cause fix: aDISC6 aLOADMAX aTRAIL2REJ aHEAP0 rMOD512 rMOD2048 and the generated operator family cbop00.. (ComputeBudget code): offline gate
+#  r19 council: aLONGIGN aLONGVAL0 aLONG32 aDISCLONG aDISCLONGIGN aDUP* aACCDUP aHEAPIFLIM aLOAD0IFPRICE aCB* aPRICE3CB aLIMAFTERLOAD aNUMPRICE zacc zform: offline gate
 set -euo pipefail; cd "$(dirname "$0")"
 python3 - <<'PY'
 import re
@@ -126,6 +127,32 @@ mut('aTRAIL2REJ',[("      if (d.length > need) bad.push(","      if (d.length > 
 mut('aHEAP0',[("if (cbHeap !== null && !(cbHeap >= 32_768n","if (cbHeap && !(cbHeap >= 32_768n")],False)
 mut('rMOD512',[("cbHeap % 1024n === 0n","cbHeap % 512n === 0n")],False)
 mut('rMOD2048',[("cbHeap % 1024n === 0n","cbHeap % 2048n === 0n")],False)
+# council lean-custody-r19 (#1 attacker atk19-mutants.py; #2 clerk-skeptic zacc/zform): killed by fuzz level C (lengths to the transaction limit,
+# exact flag set also on rejected inputs). eqHEAPAND / eqNOEMPTY (the attacker's equivalent controls) are not mutants and are left out.
+_SEEN = "      const seen = disc === 1 ? cbHeap : disc === 2 ? cbLimit : disc === 3 ? cbPrice : cbLoaded;"
+_SET = "      if (disc === 1) cbHeap = v; else if (disc === 2) cbLimit = v; else if (disc === 3) cbPrice = v; else cbLoaded = v;"
+_CBSTART = "      const d = ix.data, disc = d[0], need = disc === 3 ? 9 : 5;\n"
+_UNK = "if (d.length === 0 || disc === 0 || disc > 4) { cbRej.push("
+_LONG = "      if (d.length > need) bad.push("
+mut('aLONGIGN',[(_LONG,"      if (d.length >= 32) return;\n"+_LONG)],False)
+mut('aLONGVAL0',[("      const v = disc === 3 ? d.readBigUInt64LE(1) : BigInt(d.readUInt32LE(1));","      const v = d.length >= 32 ? 0n : disc === 3 ? d.readBigUInt64LE(1) : BigInt(d.readUInt32LE(1));")],False)
+mut('aLONG32',[(_LONG,"      if (d.length > need && d.length < 32) bad.push(")],False)
+mut('aDISCLONG',[(_UNK,"if (d.length === 0 || disc === 0 || (disc > 4 && d.length <= 12)) { cbRej.push(")],False)
+mut('aDISCLONGIGN',[(_UNK,"if (d.length === 0 || disc === 0 || disc > 4) { if (d.length > 12) return; cbRej.push(")],False)
+mut('aDUPZERO',[("      if (seen !== null) { cbRej.push(","      if (seen) { cbRej.push(")],False)
+mut('aDUPSAME',[("      if (seen !== null) { cbRej.push(","      if (seen !== null && seen === v) { cbRej.push(")],False)
+mut('aDUPADJ',[(_SEEN,"      const seen = i > 0 && ixs[i - 1].prog.equals(ComputeBudgetProgram.programId) && ixs[i - 1].data[0] === disc ? 0n : null;")],False)
+mut('aACCDUP',[("      if (seen !== null) { cbRej.push(","      if (seen !== null && a.length === 0) { cbRej.push(")],False)
+mut('aHEAPIFLIM',[("if (cbHeap !== null && !(cbHeap >= 32_768n","if (cbHeap !== null && cbLimit === null && !(cbHeap >= 32_768n")],False)
+mut('aLOAD0IFPRICE',[("  if (cbLoaded === 0n) cbRej.push(","  if (cbLoaded === 0n && cbPrice === null) cbRej.push(")],False)
+mut('aCB2ONLY',[("  let paid = false, ataCreates = 0,","  let paid = false, nCb = 0, ataCreates = 0,"),(_CBSTART,"      if (++nCb > 2) return;\n"+_CBSTART)],False)
+mut('aCBPOS4',[(_CBSTART,"      if (i >= 4) return;\n"+_CBSTART)],False)
+mut('aCBAFTERPAY',[(_CBSTART,"      if (paid) return;\n"+_CBSTART)],False)
+mut('aPRICE3CB',[(_SET,_SET.replace("cbPrice = v;","cbPrice = cbHeap !== null && cbLimit !== null ? 0n : v;"))],False)
+mut('aLIMAFTERLOAD',[(_SET,_SET.replace("else if (disc === 2) cbLimit = v;","else if (disc === 2) cbLimit = cbLoaded !== null && cbHeap !== null ? 0n : v;"))],False)
+mut('aNUMPRICE',[("disc === 3 ? d.readBigUInt64LE(1) :","disc === 3 ? BigInt(Number(d.readBigUInt64LE(1))) :")],False)
+mut('zacc',[("      if (a.length !== 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);","      if (a.length !== 0 && cbRej.length === 0) bad.push(`instruction ${i}: a ComputeBudget instruction with accounts`);")],False)
+mut('zform',[(_LONG,"      if (d.length > need && cbRej.length === 0) bad.push(")],False)
 # r18 cause fix: OPERATOR mutants of the whole ComputeBudget code of checkSaleTransaction (generated, not chosen): each relational, logical,
 # numeric-constant (+-1; 1024 also /2 and x2) and `return;`-deletion edit of the code (string literals and comments masked) is one mutant cbopNN.
 # Excluded as EQUIVALENT (same lands/rejected, figure and flags on every input; the reason is checked by fuzz level C passing on them):
