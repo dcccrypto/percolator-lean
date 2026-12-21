@@ -584,6 +584,12 @@ must_fail("R18-4 an indented code block with a theorem", spec_regen(lambda s_: s
 must_pass("R18-4 control: a nested list item indented 5 columns after a blank line", spec_regen(lambda s_: s_.replace("## Purpose", "## Purpose\n\n1. zz item\n\n     - zz nested item\n", 1)))
 strip_t("R18-7 strip-check: a TS line break hidden in a block comment (`return/*LF*/ x`, ASI)", lambda: sc(ROOT, texts={TS: orig[TS].replace("\n  return maxStaleness > w", "\n  return/*\n*/ maxStaleness > w", 1)}), True, "code changed")
 strip_t("R18-7 strip-check: a Lean line moved to another column behind a block comment", lambda: sc(ROOT, texts={FR: orig[FR].replace("\n  simp only [minFundDtOkNat, decide_eq_decide]; omega", "\n/-\n-/  simp only [minFundDtOkNat, decide_eq_decide]; omega", 1)}), True, "code changed")
+STRIPF = getattr(chk, "strip_comments", None)
+RET = "\n  return maxStaleness > w"
+unit("R18-7 strip unit: `return/*LF*/ x` differs from `return x`", STRIPF is not None and STRIPF(TS, orig[TS]) != STRIPF(TS, orig[TS].replace(RET, "\n  return/*\n*/ maxStaleness > w", 1)), "equal")
+unit("R18-7 strip unit: `return/*LF*/x` (no space) differs from `return x`", STRIPF is not None and STRIPF(TS, orig[TS]) != STRIPF(TS, orig[TS].replace(RET, "\n  return/*\n*/maxStaleness > w", 1)), "equal")
+unit("R18-7 strip unit: a Lean line moved to another column behind a block comment", STRIPF is not None and STRIPF(FR, orig[FR]) != STRIPF(FR, orig[FR].replace("\n  simp only [minFundDtOkNat, decide_eq_decide]; omega", "\n/-\n-/  simp only [minFundDtOkNat, decide_eq_decide]; omega", 1)), "equal")
+unit("R18-7 strip unit control: a comment-only change keeps the stripped text", STRIPF is not None and STRIPF(TS, orig[TS]) == STRIPF(TS, orig[TS].replace(RET, "\n  /* c */ return maxStaleness > w", 1).replace("\n  /* c */ return", "\n  return", 1) + "\n// c\n"), "differs")
 strip_t("R18-7 control: a same-width comment added at the end of a code line passes", lambda: sc(ROOT, texts={TS: orig[TS].replace("\n  return maxStaleness > w ? maxStaleness - w : 0n;", "\n  return maxStaleness > w ? maxStaleness - w : 0n; /* c */", 1)}), False)
 
 for b in bad: print("TEST FAIL:", b)
