@@ -181,13 +181,14 @@ export function isLoopbackUrl(u) {
 }
 
 // ---------- JSON-RPC (read-only) ----------
-export function makeRpc(url, { fetchImpl = globalThis.fetch, retries = 6, backoffMs = 1000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export const DEFAULT_RPC_TIMEOUT_MS = 15000; // per HTTP call; a node that stops answering must not hang a release step
+export function makeRpc(url, { fetchImpl = globalThis.fetch, retries = 6, backoffMs = 1000, timeoutMs = DEFAULT_RPC_TIMEOUT_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   let id = 0;
   async function call(method, params = []) {
     let lastErr;
     for (let a = 0; a <= retries; a++) {
       try {
-        const res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
+        const res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }), signal: AbortSignal.timeout(timeoutMs) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const j = await res.json();
         if (j.error) throw new Error(`${method}: ${j.error.message ?? JSON.stringify(j.error)}`);
@@ -200,6 +201,8 @@ export function makeRpc(url, { fetchImpl = globalThis.fetch, retries = 6, backof
     call,
     async getAccount(addr, commitment = 'finalized') {
       const r = await call('getAccountInfo', [addr, { encoding: 'base64', commitment }]);
+      // a read without an integer context slot cannot be placed in time, so no slot rule can judge it: an RPC error, never a fail-open read
+      if (!Number.isInteger(r?.context?.slot)) throw new Error('getAccountInfo: result has no integer context.slot (non-conforming RPC)');
       if (!r.value) return { slot: r.context.slot, account: null };
       const v = r.value;
       return { slot: r.context.slot, account: { owner: v.owner, executable: v.executable, lamports: BigInt(v.lamports), data: Buffer.from(v.data[0], 'base64') } };

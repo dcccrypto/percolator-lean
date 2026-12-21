@@ -44,7 +44,8 @@ import { join } from 'node:path';
  * Mock JSON-RPC over HTTP on 127.0.0.1. store: addr -> account. Answers getAccountInfo (records the commitment of every call in
  * `seen`) and getGenesisHash. Close it in a finally block: an open server keeps the test process alive.
  */
-export async function mockServer(store, { genesis = '7'.repeat(43), slot = 1234 } = {}) {
+export async function mockServer(store, { genesis = '7'.repeat(43), slot = 1234, noSlot = false, failAfter = Infinity, hangAfter = Infinity } = {}) {
+  // noSlot: answers without context.slot; after `failAfter` getAccountInfo calls: HTTP 500; after `hangAfter`: never answers
   const seen = [];
   const srv = createServer((req, res) => {
     let body = ''; req.on('data', (c) => (body += c)).on('end', () => {
@@ -53,7 +54,9 @@ export async function mockServer(store, { genesis = '7'.repeat(43), slot = 1234 
       if (j.method === 'getGenesisHash') return res.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, result: genesis }));
       const a = store.get(j.params[0]);
       seen.push(j.params[1]?.commitment);
-      res.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, result: { context: { slot }, value: a ? { owner: a.owner, executable: a.executable, lamports: Number(a.lamports), data: [a.data.toString('base64'), 'base64'] } : null } }));
+      if (seen.length > hangAfter) return;
+      if (seen.length > failAfter) { res.statusCode = 500; return res.end('{}'); }
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: j.id, result: { context: noSlot ? {} : { slot }, value: a ? { owner: a.owner, executable: a.executable, lamports: Number(a.lamports), data: [a.data.toString('base64'), 'base64'] } : null } }));
     });
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));

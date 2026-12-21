@@ -4,7 +4,7 @@
 //        (--program-id-map ids.json | --devnet-ids)
 //        (--expect-authority-from plan.json | --expect-authority <pubkey|none> | --no-authority-check) [--only a,b]
 //        [--allow-zero-tail] [--cluster mainnet-beta|devnet|localnet] [--json OUT] [--commitment finalized|confirmed] [--retry-secs N]
-//        [--max-slot-skew N] [--prior-authority KEY]
+//        [--max-slot-skew N] [--prior-authority KEY] [--rpc-timeout-ms N] [--rpc-retries N]
 // --cluster is REQUIRED unless every RPC is on loopback; an unknown name is refused; the RPC genesis hash is always printed.
 // An authority flag is REQUIRED: --no-authority-check is the explicit opt-out and prints AUTHORITY NOT CHECKED next to the PASS.
 // --retry-secs N: re-run the whole check every 3 s, but ONLY while the state is "not visible yet": an account is still MISSING (a
@@ -16,10 +16,12 @@
 //   strictly newer than every failing read of that RPC; a pass from an older (lagging) node does not count, it is "not yet".
 //   1 RPC can still lie on a single read; --rpc2 (an independent provider on a different host) is the cover.
 // --prior-authority KEY: the authority that is being replaced (the deployer, in the plan's step n.6). Only this value is retried.
+// --rpc-timeout-ms N: per-call HTTP timeout (default 15000). --rpc-retries N: retries of a failed call (default 6, 1-6 s backoff).
+// On exit 2 (RPC error, timeout, genesis mismatch) --json is still written: the reads so far plus an `error` field.
 // Exit 0 = every checked program matches (and at least one was checked), 1 = any difference or 0 programs checked, 2 = usage / RPC error.
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { LOADER_V3, PROGRAMDATA_HEADER, PROGRAM_ACCT_LEN, GENESIS_HASH as GENESIS, CLUSTER_NAMES, isLoopbackUrl, sha256hex, programDataAddress, parseProgramAccount, parseProgramData, loadJson, makeRpc, releaseSet, isPubkey, isMain } from './lib/common.mjs';
+import { LOADER_V3, PROGRAMDATA_HEADER, PROGRAM_ACCT_LEN, GENESIS_HASH as GENESIS, CLUSTER_NAMES, isLoopbackUrl, sha256hex, programDataAddress, parseProgramAccount, parseProgramData, loadJson, makeRpc, DEFAULT_RPC_TIMEOUT_MS, releaseSet, isPubkey, isMain } from './lib/common.mjs';
 
 export const COMMITMENTS = ['finalized', 'confirmed']; // `processed` is not a state a release record may rest on
 export const DEFAULT_MAX_SLOT_SKEW = 300; // slots (~2 min): two RPCs read one after the other may differ by this much, no more
@@ -234,7 +236,7 @@ export function renderResults(results) {
 }
 
 async function main(argv) {
-  const o = { rpcs: [], release: null, idmap: null, devnetIds: false, planPath: null, expect: undefined, noAuth: false, prior: null, only: null, zero: false, cluster: null, json: null, commitment: 'finalized', retry: 0, skew: DEFAULT_MAX_SLOT_SKEW };
+  const o = { rpcs: [], release: null, idmap: null, devnetIds: false, planPath: null, expect: undefined, noAuth: false, prior: null, only: null, zero: false, cluster: null, json: null, commitment: 'finalized', retry: 0, skew: DEFAULT_MAX_SLOT_SKEW, timeoutMs: DEFAULT_RPC_TIMEOUT_MS, rpcRetries: 6 };
   const usage = (m) => { console.error(m); process.exit(2); };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -256,6 +258,8 @@ async function main(argv) {
       case '--commitment': o.commitment = v(); break;
       case '--retry-secs': o.retry = Number(v()); break;
       case '--max-slot-skew': o.skew = Number(v()); break;
+      case '--rpc-timeout-ms': o.timeoutMs = Number(v()); break;
+      case '--rpc-retries': o.rpcRetries = Number(v()); break;
       default: usage(`unknown argument ${a}`);
     }
   }
@@ -271,6 +275,8 @@ async function main(argv) {
   if (!COMMITMENTS.includes(o.commitment)) usage(`--commitment must be ${COMMITMENTS.join('|')} (got ${JSON.stringify(o.commitment)})`);
   if (!Number.isFinite(o.retry) || o.retry < 0) usage('--retry-secs must be a number >= 0');
   if (!Number.isFinite(o.skew) || o.skew < 0) usage('--max-slot-skew must be a number >= 0');
+  if (!Number.isFinite(o.timeoutMs) || o.timeoutMs <= 0) usage('--rpc-timeout-ms must be a number > 0');
+  if (!Number.isInteger(o.rpcRetries) || o.rpcRetries < 0) usage('--rpc-retries must be an integer >= 0');
   const policyErr = endpointPolicy({ cluster: o.cluster, urls: o.rpcs });
   if (policyErr) usage(`verify-onchain: ${policyErr}`);
   let release, ids, plan = null;
@@ -279,21 +285,30 @@ async function main(argv) {
     ids = o.idmap ? loadJson(o.idmap) : Object.fromEntries(release.programs.filter((p) => p.devnetId).map((p) => [p.name, p.devnetId]));
     if (o.planPath) plan = loadJson(o.planPath);
   } catch (e) { console.error(e.message); process.exit(2); }
-  const rpcs = o.rpcs.map((u) => makeRpc(u));
+  const rpcs = o.rpcs.map((u) => makeRpc(u, { timeoutMs: o.timeoutMs, retries: o.rpcRetries }));
+  // what was asked for (the release record shows what was checked, not only what was seen)
+  const header = { schema: 'percolator-lean-verify/1', rpcCount: rpcs.length, cluster: o.cluster, commitment: o.commitment, authorityChecked: !o.noAuth, expectAuthority: o.noAuth ? 'unchecked' : o.planPath ? `plan:${o.planPath}` : o.expect === null ? 'none' : o.expect, only: o.only, allowZeroTail: o.zero, maxSlotSkew: o.skew, retrySecs: o.retry, rpcTimeoutMs: o.timeoutMs, priorAuthority: o.prior };
+  let genesisLines = [], lastResults = [];
   try {
     const gate = await genesisGate(rpcs, o.cluster);
+    genesisLines = gate.lines;
     for (const l of gate.lines) console.log(l);
-    if (gate.error) { console.error(`verify-onchain: ${gate.error}`); process.exit(2); }
+    if (gate.error) throw new Error(gate.error);
     console.log(`commitment ${o.commitment}${o.cluster ? `, cluster ${o.cluster}` : ''}`);
-    const results = await verifyWithRetry({ rpcs, release, ids, plan, expectAuthority: o.expect, priorAuthority: o.prior, noAuthorityCheck: o.noAuth, only: o.only, allowZeroTail: o.zero, commitment: o.commitment, maxSlotSkew: o.skew }, { retrySecs: o.retry });
+    const results = await verifyWithRetry({ rpcs, release, ids, plan, expectAuthority: o.expect, priorAuthority: o.prior, noAuthorityCheck: o.noAuth, only: o.only, allowZeroTail: o.zero, commitment: o.commitment, maxSlotSkew: o.skew }, { retrySecs: o.retry, onRead: (res) => { lastResults = res; } });
     console.log(renderResults(results));
     const readLog = renderReads(results);
     if (readLog) console.log(`\n${readLog}`);
-    if (o.json) writeFileSync(o.json, JSON.stringify({ schema: 'percolator-lean-verify/1', rpcCount: rpcs.length, cluster: o.cluster, genesis: gate.lines, commitment: o.commitment, authorityChecked: !o.noAuth, retrySecs: o.retry, priorAuthority: o.prior, results }, null, 1) + '\n');
+    if (o.json) writeFileSync(o.json, JSON.stringify({ ...header, genesis: genesisLines, results }, null, 1) + '\n');
     if (results.length === 0) { console.log('\nverify-onchain: FAIL: 0 programs were checked (empty release set)'); process.exit(1); }
     const bad = results.filter((r) => !r.ok).length;
     console.log(`\nverify-onchain: ${results.length - bad}/${results.length} PASS${rpcs.length > 1 ? (bad ? ' (2 RPCs)' : ' (2 RPCs agree)') : ' (1 RPC: use --rpc2 for the release record)'}${o.noAuth ? ' -- AUTHORITY NOT CHECKED' : ''}`);
     process.exit(bad ? 1 : 0);
-  } catch (e) { console.error(`verify-onchain: ${e.message}`); process.exit(2); }
+  } catch (e) {
+    console.error(`verify-onchain: ${e.message}`);
+    // exit 2 keeps the evidence: every read made before the error, and the error itself
+    if (o.json) { try { writeFileSync(o.json, JSON.stringify({ ...header, genesis: genesisLines, results: lastResults, error: e.message }, null, 1) + '\n'); } catch (w) { console.error(`verify-onchain: cannot write ${o.json}: ${w.message}`); } }
+    process.exit(2);
+  }
 }
 if (isMain(import.meta.url)) main(process.argv.slice(2));

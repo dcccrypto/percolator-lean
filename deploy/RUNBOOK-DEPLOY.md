@@ -54,7 +54,7 @@ The canary is a full dress rehearsal of the procedure on a real program. If anyt
 
 ## 5. Abort conditions (stop, do not "fix forward")
 
-* any `verify-*` exit != 0, any hash or authority difference, any 2-RPC disagreement (wait for finalization and re-run once with `--retry-secs`; if it persists, stop);
+* any `verify-*` exit != 0, any hash or authority difference, any 2-RPC disagreement (wait for finalization and re-run once with `--retry-secs`; for step n.6 a FAIL at the deadline behind a load-balanced RPC may be known limit L4: re-run once after finalization; if it persists, stop);
 * a step that "may or may not have landed": read the chain (`solana program show`, `verify-onchain`) before repeating it;
 * genesis hash, SBPFv3 feature, or CLI version check failing;
 * deployer balance below what the remaining programs need;
@@ -69,7 +69,7 @@ Recovery per step is printed under each command in PLAN.md ("Abort / rollback").
 |---|---|
 | buffer authority theft window (someone with the buffer authority rewrites the buffer between check and deploy) | buffer authority is the deployer key only; `verify-buffer` runs seconds before `deploy`; `verify-bytes` runs after |
 | program stays under a hot key | one program at a time; authority step directly after the byte check |
-| stale or lying RPC | commitment `finalized`, two independent RPCs (different hosts) must agree, genesis check. `--retry-secs` is NOT a cover for a lying or lagging RPC: it only waits for a not-yet-finalized change, and a lagging replica can never turn an earlier failing read into a PASS (older context slots do not count). One RPC can still be wrong on a single read |
+| stale or lying RPC | commitment `finalized`, two independent RPCs (different hosts) must agree, genesis check. `--retry-secs` is NOT a cover for a lying or lagging RPC: it only waits for a not-yet-finalized change, and a lagging replica can never turn an earlier failing read into a PASS (older context slots do not count). One RPC can still be wrong on a single read, and a node that serves old data under a high context slot can hide an earlier "account missing" read (known limit L2: the second independent RPC is the cover). A read without a context slot is an RPC error (exit 2). Behind a round-robin load balancer the n.6 verify can false-FAIL at the deadline (known limit L4): re-run it once when the change is finalized everywhere before escalating |
 | burn of the wrong bytes | burn only after `verify-bytes` passed on both RPCs |
 | Squads address typo / multisig-vs-vault confusion | reviewer matches the vault address in Squads; `verify-authority` compares to the plan; the first Squads upgrade (a no-op) should be rehearsed on devnet before relying on it |
 | programdata too small for a later upgrade | `maxLen` = `len` by default; `solana program extend` exists but must be in the Squads path too |

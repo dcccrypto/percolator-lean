@@ -81,6 +81,20 @@ KILLED   D1j verify: the READS log is never printed
 KILLED   D1k plan: step n.6 without --prior-authority
 KILLED   D1l verify: two RPCs on one remote host accepted
 KILLED   D1m common: testnet genesis unknown (localnet accepts a testnet RPC)
+KILLED   MM1 retry: slot rule uses the NEWER of the 2 calls of a read (split read from a load-balanced node counts)
+KILLED   MM2 retry: failing mark raised with the OLDER slot of a split failing read
+KILLED   MM3 retry: a failing read does not reset the pass streak
+KILLED   L1a rpc: a getAccountInfo result without context.slot accepted
+KILLED   L1b rpc: a non-integer context.slot accepted (typeof check only)
+KILLED   L3a rpc: no per-call timeout
+KILLED   L3b verify: --rpc-timeout-ms ignored
+KILLED   L3c verify: no --json on exit 2
+KILLED   L3d verify: exit-2 --json drops the reads so far
+KILLED   L3e verify: onRead does not record the reads
+KILLED   L3f verify: JSON header lacks expectAuthority
+KILLED   L3g verify: JSON header lacks only
+KILLED   L3h verify: JSON header lacks allowZeroTail
+KILLED   L3i verify: JSON header lacks maxSlotSkew
 KILLED   N1a common: isMain compares unresolved paths
 KILLED   N1b common: isMain resolves only argv[1]
 KILLED   N1c verify-onchain: main guard by hand (no realpath)
@@ -90,4 +104,5 @@ KILLED   N1f check-cluster: main guard by hand (no realpath)
 KILLED   N1g plan: main guard by hand (no realpath)
 KILLED   N1h verify-onchain: CLI never runs (exit 0, no output)
 
-mutants: 91 killed, 0 survived, 0 pattern errors (of 91)
+mutants: 105 killed, 0 survived, 0 pattern errors (of 105)
+EXIT 0

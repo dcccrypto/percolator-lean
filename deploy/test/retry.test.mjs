@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyWithRetry, annotateReads, renderReads, endpointPolicy, genesisGate } from '../verify-onchain.mjs';
-import { programDataAddress } from '../lib/common.mjs';
+import { programDataAddress, makeRpc } from '../lib/common.mjs';
 import { ID_A, ID_B, AUTH, VAULT, OTHER, fakeElf, deploy, fixtureRelease, mockRpc, ticker, mockServer, runAsync } from './helpers.mjs';
 
 const D = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -196,5 +196,101 @@ test('verify CLI: --prior-authority must be a key and needs an authority expecta
     const same = await V(['--rpc', 'https://rpc.example/one', '--rpc2', 'https://rpc.example/two', '--cluster', 'mainnet-beta', '--release', base[3], '--program-id-map', base[5], '--expect-authority', VAULT]);
     assert.equal(same.status, 2, same.out); assert.match(same.out, /same host/); assert.ok(!same.out.includes('/one'));
     assert.equal(m.seen.length, 0);
+  });
+});
+
+// ---- review round 3: MM1 / MM2 / MM3 pinned (each read = 2 getAccount calls; seqCalls serves ONE call per entry, the last repeats) ----
+function seqCalls(seq) { let i = 0; return { async getAccount(a) { const n = seq[Math.min(i++, seq.length - 1)]; return mockRpc(n.store, n.slot).getAccount(a); } }; }
+const F = (slot) => node({ authority: AUTH }, slot); // failing read, but retryable (the prior holder)
+const P = (slot) => node({ authority: VAULT }, slot);
+test('MM1 / E4: a read whose program call is at 2010 and programdata call at 1990 (load-balanced split) after a failing read at 2000 does not count', async () => {
+  const x = await go([seqCalls([F(2000), F(2000), P(2010), P(1990), P(2020), P(2020), P(2030), P(2030)])], VAULT, { prior: AUTH });
+  assert.equal(x.r.reads[1].ok, false); assert.match(x.r.reads[1].diffs.join(), /context slot 1990 is OLDER/);
+  assert.equal(x.ok, true); assert.equal(x.r.reads.length, 4, 'reads 3 and 4 are the two counting passes');
+});
+test('MM2: a failing read split prog@1990/pd@2000, then a pass at exactly 2000: the pass is not newer than the failing read, it does not count', async () => {
+  const x = await go([seqCalls([F(1990), F(2000), P(2000), P(2000), P(2010), P(2010), P(2020), P(2020)])], VAULT, { prior: AUTH });
+  assert.match(x.r.reads[1].diffs.join(), /not newer than the failing read at slot 2000/);
+  assert.equal(x.ok, true); assert.equal(x.r.reads.length, 4);
+});
+test('MM3: F@2000, P@2010, F(prior)@2020, P@2030 is not a PASS on that read: the failing read resets the streak, a confirming read is needed', async () => {
+  const x = await go([pool([F(2000), P(2010), F(2020), P(2030), P(2040)])], VAULT, { prior: AUTH });
+  assert.equal(x.ok, true); assert.equal(x.r.reads.length, 5); assert.equal(x.r.reads[3].ok, true);
+  const y = await go([pool([F(2000), P(2010), F(2020), P(2030), F(2040)])], VAULT, { prior: AUTH, secs: 12 });
+  assert.equal(y.ok, false, 'a single pass between failures is never enough');
+});
+
+// ---- review round 3 L1: no context slot = RPC error (exit 2), never a read the slot rule skips ----
+const fetchJson = (result) => async () => ({ ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id: 1, result }) });
+const acctResult = (ctx) => ({ ...ctx, value: { owner: 'x', executable: false, lamports: 1, data: ['', 'base64'] } });
+test('L1 makeRpc.getAccount: a result without an integer context.slot is an error (found account, missing account, string/float/null slot, null result)', async () => {
+  for (const r of [acctResult({}), acctResult({ context: {} }), acctResult({ context: { slot: '2000' } }), acctResult({ context: { slot: 2000.5 } }), acctResult({ context: { slot: null } }), { context: {}, value: null }, null]) {
+    await assert.rejects(makeRpc('http://x', { fetchImpl: fetchJson(r), retries: 0 }).getAccount(ID_A), /context\.slot/, JSON.stringify(r));
+  }
+  const ok = await makeRpc('http://x', { fetchImpl: fetchJson(acctResult({ context: { slot: 2000 } })), retries: 0 }).getAccount(ID_A);
+  assert.equal(ok.slot, 2000);
+  assert.equal((await makeRpc('http://x', { fetchImpl: fetchJson({ context: { slot: 7 }, value: null }), retries: 0 }).getAccount(ID_A)).slot, 7);
+});
+test('L1 CLI: a node that drops context.slot gives exit 2 (not a PASS, not a FAIL)', async () => {
+  const s = new Map(); deploy(s, pA, ID_A, elfA, { authority: VAULT });
+  const m = await mockServer(s, { noSlot: true }); const t = mkdtempSync(join(tmpdir(), 'retrytest-'));
+  try {
+    writeFileSync(join(t, 'rel.json'), JSON.stringify(rel)); writeFileSync(join(t, 'ids.json'), JSON.stringify({ alpha: ID_A }));
+    const r = await runAsync(D, 'verify-onchain.mjs', ['--rpc', m.url, '--release', join(t, 'rel.json'), '--program-id-map', join(t, 'ids.json'), '--expect-authority', VAULT, '--rpc-retries', '0']);
+    assert.equal(r.status, 2, r.out); assert.match(r.out, /context\.slot/);
+  } finally { await m.close(); rmSync(t, { recursive: true }); }
+});
+
+// ---- review round 3 L3: per-call timeout, --json on exit 2, the expectations in the JSON header ----
+test('L3 makeRpc: every call carries an AbortSignal; a node that never answers is an error after timeoutMs (no retry hang)', async () => {
+  let sig = null;
+  const hang = (url, init) => { sig = init.signal; return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason))); };
+  const t0 = Date.now();
+  await assert.rejects(makeRpc('http://x', { fetchImpl: hang, retries: 0, timeoutMs: 80 }).call('getGenesisHash'));
+  assert.ok(sig instanceof AbortSignal); assert.ok(Date.now() - t0 < 3000);
+  let n = 0;
+  await assert.rejects(makeRpc('http://x', { fetchImpl: (u, i) => { n++; return hang(u, i); }, retries: 2, timeoutMs: 30, backoffMs: 1 }).call('getGenesisHash'));
+  assert.equal(n, 3);
+});
+test('L3 CLI: an RPC that stops answering after one read gives exit 2 within the timeout, and --json holds that read plus an error field', async () => {
+  const s = new Map(); deploy(s, pA, ID_A, elfA, { authority: AUTH });
+  const m = await mockServer(s, { hangAfter: 2 }); const t = mkdtempSync(join(tmpdir(), 'retrytest-'));
+  try {
+    writeFileSync(join(t, 'rel.json'), JSON.stringify(rel)); writeFileSync(join(t, 'ids.json'), JSON.stringify({ alpha: ID_A }));
+    const t0 = Date.now();
+    const r = await runAsync(D, 'verify-onchain.mjs', ['--rpc', m.url, '--release', join(t, 'rel.json'), '--program-id-map', join(t, 'ids.json'), '--only', 'alpha', '--expect-authority', VAULT, '--prior-authority', AUTH, '--retry-secs', '60', '--rpc-timeout-ms', '300', '--rpc-retries', '0', '--json', join(t, 'o.json')]);
+    assert.equal(r.status, 2, r.out); assert.ok(Date.now() - t0 < 8000, 'ended by the 300 ms timeout, not the 15 s default or the 60 s deadline');
+    const j = JSON.parse(readFileSync(join(t, 'o.json'), 'utf8'));
+    assert.equal(typeof j.error, 'string'); assert.ok(j.error.length > 0);
+    assert.equal(j.results[0].reads.length, 1); assert.equal(j.results[0].reads[0].ok, false); assert.equal(j.results[0].reads[0].rpcs[0].authority, AUTH);
+    assert.equal(j.rpcTimeoutMs, 300);
+  } finally { await m.close(); rmSync(t, { recursive: true }); }
+});
+test('L3 CLI: an RPC error after a failing read gives exit 2 and --json has the failing read and the error; a bad --rpc-timeout-ms / --rpc-retries is a usage error', async () => {
+  const s = new Map(); deploy(s, pA, ID_A, elfA, { authority: AUTH });
+  const m = await mockServer(s, { failAfter: 2 }); const t = mkdtempSync(join(tmpdir(), 'retrytest-'));
+  try {
+    writeFileSync(join(t, 'rel.json'), JSON.stringify(rel)); writeFileSync(join(t, 'ids.json'), JSON.stringify({ alpha: ID_A }));
+    const base = ['--rpc', m.url, '--release', join(t, 'rel.json'), '--program-id-map', join(t, 'ids.json'), '--only', 'alpha', '--expect-authority', VAULT];
+    const r = await runAsync(D, 'verify-onchain.mjs', [...base, '--prior-authority', AUTH, '--retry-secs', '60', '--rpc-retries', '0', '--json', join(t, 'o.json')]);
+    assert.equal(r.status, 2, r.out); assert.match(r.out, /HTTP 500/);
+    const j = JSON.parse(readFileSync(join(t, 'o.json'), 'utf8'));
+    assert.match(j.error, /HTTP 500/); assert.equal(j.results[0].reads.length, 1); assert.equal(j.results[0].reads[0].rpcs[0].authority, AUTH);
+    assert.equal((await runAsync(D, 'verify-onchain.mjs', [...base, '--rpc-timeout-ms', '0'])).status, 2);
+    assert.equal((await runAsync(D, 'verify-onchain.mjs', [...base, '--rpc-retries', '1.5'])).status, 2);
+  } finally { await m.close(); rmSync(t, { recursive: true }); }
+});
+test('L3 CLI: the --json header records what was asked for (expectAuthority, only, allowZeroTail, maxSlotSkew)', async () => {
+  await withServer(VAULT, async ({ t, base, V }) => {
+    const r = await V([...base, '--expect-authority', VAULT, '--allow-zero-tail', '--max-slot-skew', '77', '--json', join(t, 'o.json')]);
+    assert.equal(r.status, 0, r.out);
+    const j = JSON.parse(readFileSync(join(t, 'o.json'), 'utf8'));
+    assert.equal(j.expectAuthority, VAULT); assert.deepEqual(j.only, ['alpha']); assert.equal(j.allowZeroTail, true); assert.equal(j.maxSlotSkew, 77);
+    const b = await V([...base, '--expect-authority', 'none', '--json', join(t, 'b.json')]);
+    assert.equal(b.status, 1, b.out);
+    const jb = JSON.parse(readFileSync(join(t, 'b.json'), 'utf8'));
+    assert.equal(jb.expectAuthority, 'none'); assert.equal(jb.allowZeroTail, false); assert.equal(jb.maxSlotSkew, 300);
+    const n = await V([...base, '--no-authority-check', '--json', join(t, 'n.json')]);
+    assert.equal(JSON.parse(readFileSync(join(t, 'n.json'), 'utf8')).expectAuthority, 'unchecked'); assert.equal(n.status, 0);
   });
 });
