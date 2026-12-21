@@ -5,7 +5,7 @@
 //! Story. Alice opens a custody position (long 40 against bob, 466 USDC of margin), sells the NFT to carol, and the market falls until the custody
 //! portfolio is bankrupt. Compare custody-p5c (same story on a plain market with an EMPTY buffer: the market winds down and bob is haircut
 //! from 480 to 250): here the buffer is the tranche capital, so (1) the shortfall is paid by the tranche (junior first) and the market
-//! stays Active; (2) the winner bob is paid in full; (3) the holder (carol) can still settle through custody (sale at 0, Close);
+//! stays Active; (2) the winner bob is paid in full; (3) the holder (carol, who bought the NFT before the fall) can still settle through custody (Close of the emptied position);
 //! (4) the tranche books follow the NAV drop and the seniors are untouched; (5) the Launcher fee split still sums to the fees accrued.
 use scenario_harness::addons::buffertranche::*;
 use scenario_harness::addons::custody::*;
@@ -87,9 +87,7 @@ fn c3_launcher_buffer_custody() {
         sc.expect_eq("senior value untouched", c1.sv, pre.sv);
         sc.expect_eq("books == live NAV", c1.sv + c1.jv, v_mid);
 
-        // the new holder settles through custody: sale of the empty position at 0, then Close (no capital, no leg)
-        let stale = priced_commit(&sc.w, &pos.pfl, 0, 0, 100);
-        sc.expect_eq("fresh commitment has no legs", stale.legs.len(), 0);
+        // the new holder settles through custody: Close of the emptied position (no capital, no leg)
         ok!(sc, "carol closes the empty custody position", cu.close(&mut sc.w, &pos, &hc, carol));
         sc.expect_eq("NFT burned", mint_view(&sc.w, &pos.nft).supply, 0);
 

@@ -6,9 +6,10 @@
 //! Story. (1) A stranger cannot bind an RC to the creator's launched market (InitRisk 1039, with the creator's record or without),
 //! the creator can (record route). (2) Takers trade through the RC, ordinary users trade peer to peer, fees accrue. (3) A bankruptcy
 //! on the plain pair: the buffer (tranche capital) pays the shortfall first, the tranche books drop junior-first, and the takers'
-//! effective sizes follow Core's ADL index while the RC record keeps the raw basis. (4) The takers exit through the RC lane at the
-//! effective size; the Launcher fee split is distributed (buffer share feeds the tranche); the senior LP of the tranche exits
-//! at the model value; the RC LP leaves. Nothing is left stuck.
+//! effective sizes follow Core's ADL index (the long taker's does; the short taker's is untouched) while the RC records keep the raw
+//! basis. (4) The takers exit through the RC lane; the Launcher fee split is distributed (buffer share feeds the tranche); a senior LP
+//! of the tranche exits at the model value; the RC LP is left with a residual leg by the ADL step, so a full withdrawal is refused
+//! (insufficient margin 107) and a partial one lands. The plain pair (carol / frank) is not unwound here.
 use scenario_harness::addons::buffertranche::*;
 use scenario_harness::addons::compose::*;
 use scenario_harness::addons::launcher::ix_distribute;
@@ -99,14 +100,13 @@ fn composition(sc: &mut Scenario, elf: &str) {
     sc.expect_eq("books == live NAV", c1.sv + c1.jv, v_mid);
 
     // takers: raw basis vs effective size after the ADL index step
-    let mid = sc.w.markets[m.0].id;
     let (tom_leg, tina_leg) = (sc.w.leg(tom, m), sc.w.leg(tina, m));
     sc.note(format!("tom leg {tom_leg:?} tina leg {tina_leg:?}"));
     let cfg = rc.cfg(&sc.w);
     sc.expect_eq("RC records still equal the takers' raw basis (they do not follow ADL)", (cfg.rc_long, cfg.rc_short), (x, x));
     let tom_eff = tom_leg.map(|l| l.effective).unwrap_or(0);
     sc.expect("tom (long) has been ADL-reduced: effective < raw (the long side lost the removed OI)", tom_eff < x && tom_eff > 0, format!("effective {tom_eff} raw {x}"));
-    let _ = mid;
+    sc.expect_eq("tina (short) is untouched by the long-side ADL step: effective == raw", tina_leg.map(|l| l.effective), Some(x));
 
     // ---- (4) exits and distribution
     // Launcher fee split: the buffer share is paid into the IM pool, so the tranche NAV rises
@@ -127,7 +127,7 @@ fn composition(sc: &mut Scenario, elf: &str) {
     ok!(sc, "tranche Sync after the fee deposit", st.sync(&mut sc.w));
     let c2 = st.cfg(&sc.w);
     sc.expect_eq("books == live NAV after the fee deposit", c2.sv + c2.jv, st.live_nav(&sc.w));
-    sc.expect("nothing was credited to the seniors by a junior-side gain beyond their claim", c2.sv >= c1.sv, format!("{} -> {}", c1.sv, c2.sv));
+    sc.expect_eq("ledger == model settle after the fee deposit (the NAV rise is booked by the tranche rules)", c2.led(), settle(true, 8000, c1.led(), st.live_nav(&sc.w)));
 
     // takers leave through the RC exit lane
     for (n, u) in [("tom", tom), ("tina", tina)] {
@@ -150,7 +150,8 @@ fn composition(sc: &mut Scenario, elf: &str) {
     ok!(sc, "alice completes", st.complete_exit(&mut sc.w, alice, &rec_a.pubkey()));
     let paid = sc.w.wallet_usdc(alice) - w0;
     sc.expect_eq("alice's senior exit pays the model value", paid, mdl.im_pay);
-    sc.expect("alice (senior) loses nothing to the bankruptcy: the junior covered it (paid >= her value right after the deposit, which is 100 minus the IM dead-share dilution)", paid + 1 >= alice_value0 && alice_value0 + 10_000 >= 100 * USDC, format!("paid {paid} value at deposit {alice_value0}"));
+    sc.expect("alice (senior) loses nothing to the bankruptcy: the junior covered it (paid >= her value right after the deposit, +-1 atom)", paid + 1 >= alice_value0, format!("paid {paid} value at deposit {alice_value0}"));
+    sc.expect("her value right after the deposit is 100 minus the IM dead-share dilution (< 0.01%)", alice_value0 <= 100 * USDC && alice_value0 + 10_000 >= 100 * USDC, format!("{alice_value0}"));
     // the RC LP leaves once the records are gone (option B lock lifts when no record is open)
     let lpv = rc.lp_value(&sc.w);
     let lp_leg = rc.lp_leg(&sc.w);
@@ -164,9 +165,8 @@ fn composition(sc: &mut Scenario, elf: &str) {
     let r = rc.lp_withdraw(&mut sc.w, 1_000 * USDC, 0);
     sc.expect_ok("the RC LP withdraws 1000 USDC after the takers left (records == 0)", r);
     sc.expect_eq("exactly 1000 USDC reached the LP destination", rc.lp_dest_balance(&sc.w) - d0, 1_000 * USDC);
-    // the plain pair unwinds: carol (long, ADL-reduced) closes against frank and the LP's short is closed by frank's leftover
     let (cl, fl) = (sc.w.leg(carol, m), sc.w.leg(frank, m));
-    sc.note(format!("carol {cl:?} frank {fl:?}"));
+    sc.note(format!("plain pair left open: carol {cl:?} frank {fl:?}"));
     let inv = sc.w.invariant_violations();
     sc.expect("Core invariants clean at the end", inv.is_empty(), format!("{inv:?}"));
 }

@@ -150,7 +150,7 @@ fn addon_buffertranche_b2_rounding() {
         sc.expect_eq("rest == model", paid_rest, m.im_pay);
         let bob_loss = bob_start as i128 - sc.w.wallet_usdc(bob) as i128;
         sc.expect(
-            "victim's total loss <= 1 bp of the credit + a few atoms of IM rounding",
+            "victim's total loss is a bound by design: 0 <= loss <= 1 bp of the credit + 4 atoms of IM rounding (the program's own guard is 1 bp)",
             bob_loss >= 0 && bob_loss as u128 <= (credit / 10_000) as u128 + 4,
             format!("loss {bob_loss} atoms on {first_pass} (1bp = {}); 1-share part {one}", credit / 10_000),
         );

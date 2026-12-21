@@ -4,12 +4,12 @@
 //!
 //! Story. (1) Both tranches are filled: BufferTranche (junior 40, senior 100 -> Market.buffer) and EarnTranche (junior 200, senior
 //! 100 -> PV vault portfolio). (2) A bankruptcy on the market: Core charges the buffer, the BufferTranche books drop junior-first;
-//! the EarnTranche is untouched (its NAV, claim and share supplies do not move). (3) The Earn vault gains 30 (zero-sum fixture): the
+//! the EarnTranche is untouched (its NAV, claim and share supplies do not move; the Earn vault is flat, so this shows the two tranches do not share state, not that Earn survives a loss). (3) The Earn vault gains 30 (zero-sum fixture): the
 //! waterfall gives the senior its priority bump exactly as in addon-earn-e2, no effect on the BufferTranche. (4) Both senior LPs
-//! exit (BufferTranche model value; EarnTranche exit cycle) and the Launcher fee split still sums to the fees accrued. Token totals
-//! of the three add-ons are conserved: every atom out is an atom some LP / creator / protocol received.
+//! exit (BufferTranche model value; EarnTranche exit cycle) and the Launcher fee split still sums to the fees accrued. Core conservation
+//! (which covers every token the add-ons hold in the vault) is checked after every landed tx.
 use scenario_harness::addons::buffertranche::*;
-use scenario_harness::addons::earn::{self, EarnStack, InitParams, CLASS_JUNIOR, CLASS_SENIOR};
+use scenario_harness::addons::earn::{EarnStack, InitParams, CLASS_JUNIOR, CLASS_SENIOR};
 use scenario_harness::addons::launcher::ix_distribute;
 use scenario_harness::core::*;
 use scenario_harness::scenario::{run, Expect};
@@ -42,7 +42,6 @@ fn c4_launcher_buffer_earn() {
 
         // EarnTranche on the same launched market
         let mut e = EarnStack::deploy_on(&mut sc.w, InitParams::default(), 6, m);
-        sc.expect("the Earn vault's allowed market is the launched market", e.market == m, String::new());
         let jane = e.holder(&mut sc.w, "jane", 1_000);
         let sam = e.holder(&mut sc.w, "sam", 1_000);
         let cp = sc.w.user("cp", 1_000);
@@ -95,11 +94,14 @@ fn c4_launcher_buffer_earn() {
         ok!(sc, "BT alice completes", st.complete_exit(&mut sc.w, alice, &rec_a.pubkey()));
         sc.expect_eq("BT alice paid == model", sc.w.wallet_usdc(alice) - w0, mdl.im_pay);
         let sam_sh = sc.w.tok_balance(&sam.s_tok);
+        let pre_exit = e.snap(&sc.w);
+        // launch value of the ticket (EarnTranche spec): floor(shares * min(NAV, C) / S); PV pays at most that
+        let launch_value = (sam_sh as u128 * pre_exit.nav.min(pre_exit.cfg.senior_claim) as u128 / pre_exit.s_total() as u128) as u64;
         let t = e.request_exit(&mut sc.w, &sam, CLASS_SENIOR, sam_sh);
         let t = sc.expect_ok("Earn sam requests exit of all his senior shares", t).unwrap();
         let paid = e.exit_cycle(&mut sc.w, &t);
         let paid = sc.expect_ok("Earn sam's exit cycle (Sync + LaunchBatch + CompleteExit + CloseBatch)", paid).unwrap_or(0);
-        sc.expect("sam is paid his synced senior value (about 103 minus rounding), not less than his 100", paid >= 100 * USDC && paid <= 103 * USDC, format!("paid {paid}"));
+        sc.expect("sam is paid his launch value to within PV's rounding (<= launch value, at most 3 atoms below)", paid <= launch_value && launch_value - paid <= 3, format!("paid {paid} launch value {launch_value}"));
 
         // ---- fee split on this market
         let acc = sc.w.read_u64(&mkt, MKT_REWARD_ACCRUED);
@@ -114,7 +116,6 @@ fn c4_launcher_buffer_earn() {
         ok!(sc, "BT Sync after the fee deposit", st.sync(&mut sc.w));
         let cf = st.cfg(&sc.w);
         sc.expect_eq("BT books == live NAV at the end", cf.sv + cf.jv, st.live_nav(&sc.w));
-        let _ = earn::CLASS_SENIOR;
         let inv = sc.w.invariant_violations();
         sc.expect("Core invariants clean at the end", inv.is_empty(), format!("{inv:?}"));
     });

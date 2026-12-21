@@ -6,8 +6,10 @@
 //! like the matcher's ctx (owner = the matcher program, 1856 B, magic MRET) is passed where PV's spot rule wants it (an open vault
 //! passes `[market, ammCtx, feed]` after the fixed accounts: PV wants k >= 1 markets for an open vault, so the Core market is put into
 //! WIND-DOWN (oracle stale, `start_wind_down`), where PV's withdraw rule skips its feed and only checks the market's shape). That makes the portfolio's cached margin sums disagree with its legs, which the
-//! World's invariant would flag on every step: for the window of the fixture the per-step check is replaced by one that demands the
-//! violation list to be EXACTLY that one known line (every other conservation invariant must hold), and restored after.
+//! World's invariant would flag after every landed tx: for the window of the fixture the automatic check is switched off and replaced by an explicit one
+//! that demands the violation list to be EXACTLY that one known line (every other conservation invariant must hold). It runs when the fixture is set and
+//! after each tx that lands inside the window (the Sync+LaunchBatch tx and the owner's partial CompleteExit; refused txs change nothing), and the automatic
+//! check is restored afterwards.
 use scenario_harness::addons::earn::*;
 use scenario_harness::core::*;
 use scenario_harness::scenario::{run, Expect};
