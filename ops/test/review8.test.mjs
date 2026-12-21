@@ -118,3 +118,22 @@ test("N7-2 (C2): an honest transient race on pass 1 with retries 3 slots behind:
     st = JSON.parse(toJson(st));
   }
 });
+
+test("N8-1: the confirmation poll of chunk 0 throws: chunks 1 and 2 are still sent, verify runs, exit 2, send-failed names chunk 0's cfgs", async () => {
+  const m = many(25); const c = m.w.rpc.call; let thrown = false;
+  m.w.rpc.call = async (meth, p) => { if (meth === "getSignatureStatuses" && !thrown) { thrown = true; throw new Error("socket hang up"); } return c(meth, p); };
+  const r = await run(m.args(SEND), {}, { rpc: m.w.rpc, pollMs: 0 });
+  assert.equal(r.code, 2); assert.equal(m.sentCfgs.length, 3, "all three chunks were sent");
+  const sf = r.out.filter((o) => o.event === "send-failed"); assert.equal(sf.length, 1); assert.deepEqual(sf[0].cfgs, m.cfgs.slice(0, 10)); assert.equal(sf[0].tx, 0); assert.match(sf[0].error, /confirmation poll failed/);
+  const done = r.out.find((o) => o.event === "done"); assert.ok(done && done.ok === false, "verify ran and done was emitted");
+  assert.ok(r.out.some((o) => o.event === "verified"), "verify ran");
+});
+test("R8-M3: after a thrown send (send-failed, status null) the tool does not confirm an undefined signature: no confirming event and no getSignatureStatuses for that chunk", async () => {
+  const m = many(25, { sendHook: (n) => { if (n === 1) throw new Error("Blockhash not found"); } });
+  const c = m.w.rpc.call; const polled = [];
+  m.w.rpc.call = async (meth, p) => { if (meth === "getSignatureStatuses") polled.push(p[0][0]); return c(meth, p); };
+  const r = await run(m.args(SEND), {}, { rpc: m.w.rpc, pollMs: 0 });
+  assert.equal(r.code, 2);
+  assert.equal(r.out.filter((o) => o.event === "confirming").length, 2, "only the two sent chunks are confirmed");
+  assert.ok(polled.length >= 2 && polled.every((s) => typeof s === "string" && s.startsWith("SIG")), `polled: ${JSON.stringify(polled)}`);
+});

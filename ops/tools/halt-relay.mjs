@@ -28,7 +28,7 @@
 //                      relay, whatever halt bit one read showed (a lagging node can show an old bit). Dry run and --emit-unsigned simulate/write all of them too. With --send every selected
 //                      relay is then verified by a fresh read (confirmed commitment, cfg read within 30 slots of the Clock, Clock within 120 s of this host; a few retries): exit 0 and
 //                      `done ok: true` only when ALL of them show the requested halt bit; otherwise exit 2 with `notVerified` listing the cfgs (check them on a second endpoint; if --all failed part-way, re-run with --cfg for the cfgs in notVerified, max 10 per run).
-//                      Each chunk (10 relays) gets a fresh blockhash and its own send-failed record (with its cfgs); the verify always runs.
+//                      Each chunk (10 relays) gets a fresh blockhash and its own send-failed record (with its cfgs); a throwing send or confirmation poll is recorded per chunk and the loop goes on, so the verify always runs (a refused genesis re-check or an error outside the chunk loop stops the run before it).
 // Exit codes: 0 ok, 2 simulation/send/RPC failed (or a malformed simulate answer, or a relay not verified in the requested state after the send), 3 refused (guard), 64 usage.
 import fs from "node:fs";
 import { isMain } from "../lib/ismain.mjs";
@@ -215,7 +215,9 @@ export async function run(argv, env = process.env, deps = {}) {
       say({ event: "sent", tx: n, cfgs: cfgsOf, signature: sig });
       say({ event: "confirming", tx: n, signature: sig, note: "waiting up to 60 s for confirmation; the transaction is already sent, Ctrl-C does not cancel it" });
       let st = null;
+      try {
       for (let i = 0; i < 60 && !st; i++) { const r = await rpc.read("getSignatureStatuses", [[sig]]); const v = r.value[0]; if (v && (v.confirmationStatus === "confirmed" || v.confirmationStatus === "finalized")) st = v; else await new Promise((r2) => setTimeout(r2, deps.pollMs ?? 1000)); }
+      } catch (e) { say({ event: "send-failed", tx: n, cfgs: cfgsOf, signature: sig, error: `confirmation poll failed: ${String(e.message).slice(0, 300)}`, status: null }); failed = true; continue; }
       if (!st || st.err) { say({ event: "send-failed", tx: n, cfgs: cfgsOf, signature: sig, status: st }); failed = true; continue; }
     }
     // ---- verify EVERY selected relay with a fresh read (not only the ones whose transaction was sent in this loop)
