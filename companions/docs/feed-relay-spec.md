@@ -3,8 +3,8 @@ updated: 2026-12-20 (r17: two independent statement audits of this file at 6d01b
 
 Sources cited (all line numbers at these pins):
 - FR = `Companions/FeedRelay.lean` of this repository.
-- Toly's Lean stack is aeyakovenko/percolator-lean at d8dee78 (the e2e loads its ELFs, hash-gated) and a653dcf (the CI build pin, `.github/actions/setup-pin`); the two give the same text at every SO / TL / Ly / OA / EO / OAM / PV line cited here, and K line numbers are those of d8dee78 (from about K:500 on, a653dcf's `Kernels.lean` is one line lower). SO = `Percolator/Core/SimpleOps.lean`, K = `Percolator/Core/Kernels.lean`, TL = `Percolator/Core/TradeAndLiqOps.lean`, Ly = `Percolator/Layout.lean`, OA = `Percolator/OracleAdapter.lean`, EO = `Percolator/EwmaOracle.lean`, OAM = `Percolator/OracleAmmMatcher.lean`, PV = `Percolator/PercolatorVault.lean` of that repository.
-- The `Percolator/` tree at the root of this repository is a different, older Core (its Op 4 refuses `fundE6 ≠ 0`); nothing in this spec refers to it, and mode 1 does not work against it.
+- Toly's Lean stack is aeyakovenko/percolator-lean at d8dee78 (the e2e loads its ELFs, hash-gated) and a653dcf (the CI build pin, `.github/actions/setup-pin`); the two give the same text at every SO / TL / Ly / OA / EO / OAM / PV line cited here, and K line numbers are those of d8dee78 (from about K:500 on, a653dcf's `Kernels.lean` is one line higher: its line N+1 is d8dee78's line N; the two files also differ around K:490-500 (the ADL close rule), which no line cited here covers). SO = `Percolator/Core/SimpleOps.lean`, K = `Percolator/Core/Kernels.lean`, TL = `Percolator/Core/TradeAndLiqOps.lean`, Ly = `Percolator/Layout.lean`, OA = `Percolator/OracleAdapter.lean`, EO = `Percolator/EwmaOracle.lean`, OAM = `Percolator/OracleAmmMatcher.lean`, PV = `Percolator/PercolatorVault.lean` of that repository.
+- The `Percolator/` tree at the root of this repository is a different, older Core (its Op 4 refuses `fundE6 ≠ 0` in every branch, `Percolator/Program.lean:1001, 1029, 1040`, so a mode-1 crank that sends nonzero funding fails against it); nothing in this spec refers to it.
 
 Copy patterns from:
 - OracleAdapter (OA): Custom feed format, `parseOracleFeed`, crank.
@@ -13,7 +13,7 @@ Mode 0 smoothing is **Toly's**: the OracleAdapter's own EWMA (`AdpOff.ewmaAlphaB
 
 ## Purpose
 1. **Pause / reduce-only / forced retire** for launcher markets (PRODUCT §3).
-   - The guardian sets `halt = 1`. Mode 0: Push writes nothing and the adapter crank fails stale (OA:421-424). Mode 1 (the launcher relay class): Crank fails `halted` 961 (FR:2511). In both modes the Core mark ages.
+   - The guardian sets `halt = 1`. Mode 0: Push writes nothing; once the FEED is older than the adapter's `maxFeedAge`, a non-hybrid adapter's crank fails stale (OA:421-424; a hybrid after-hours adapter instead carries its EWMA mark for up to the market's `maxStaleness`, OA:698-719, 812-818). Mode 1 (the launcher relay class): Crank fails `halted` 961 (FR:2511). In both modes no Op 4 lands, so the Core mark ages (only Op 4 writes `lastOracleSlot`, SO:258).
    - With a stale oracle, opens (K:952-955), liquidations (TL:203-205) and hand-offs (K:1066-1067) are refused, but mode-1 reduce still works (K:1018-1022): reduce-only.
    - After `maxStaleness` anyone may wind the market down (Op 14, SO:272-284).
 2. **Long-tail price source**: re-publish the price of a registered Pyth push feed into a Custom FEED that Toly's adapter consumes (mode 0), or use it as the market's oracle authority with premium funding (mode 1, below). Pyth push feeds are the only source type the relay accepts (Chainlink and Switchboard are refused with `notPinnable` 981).
@@ -44,13 +44,13 @@ Mode 0 smoothing is **Toly's**: the OracleAdapter's own EWMA (`AdpOff.ewmaAlphaB
 | 6 | RetireSource | root(W), registrar(S) | `[6, idx u8]` | registrar only; final; a relay on the entry refuses (`sourceRetired` 977) at its next Push, or Crank on an ACTIVE market, that passes the earlier checks (cfg, not halted, ...) and Toly's parser |
 
 ## Source identity [V: FeedRelay.lean]
-- **What is pinned.** The cfg pins its source by root entry `rootIdx`: the exact account key, owner program, source type and Pyth feed id (`checkSourceIdentity`). Toly's `parseOracleFeed` (OA:410-411, 428-512) checks key, owner, format and freshness (for Pyth also the feed id); it does not check who controls the price. Who can write a registered account is not examined in this repository.
+- **What is pinned.** The cfg pins its source by root entry `rootIdx`: the exact account key, owner program, source type and Pyth feed id (`checkSourceIdentity`). Toly's `parseOracleFeed` (OA:410-411, 428-512) checks key, owner, format and freshness (for Pyth also the feed id, when the caller passes `pinFid`, which FR does when the cfg's feed id is nonzero; Pyth freshness is in seconds, the other types in slots); it does not check who controls the price. Who can write a registered account is not examined in this repository.
 - **Rule (the launcher's `RegisterFeed` rule; entry layout identical, Launcher.lean:179-190).** Pyth push feeds only. The root's registrar registers exact accounts:
   - Pyth V2: a Full-verification `PriceUpdateV2` that is the push-oracle PDA `[shard u16 LE, feed_id]` under `root.pythPushProg` (`verifyPushPda`). The entry keeps the feed id and shard; the relay cfg pins the same feed id.
   - The account's owner must be the root's `ownerPyth` (the launcher uses an allowlist; the relay pins one owner per type in the root).
   - Chainlink and Switchboard are refused at `RegisterSource` and at `InitRelay` (`notPinnable` 981), and at every Push / Crank (`relayAcceptsType`).
 - **One rule, checked.** The CI job `feedrelay` runs `ci/check-identity-rule.sh` (step "Identity rule (kernel + live-call term check + native execution)") and `ci/check-identity-mutants.sh` (step "Identity-rule mutants are killed"). What they check is in `ci/check-identity-rule.lean` and `ci/check-identity-native.lean`.
-- **Enforced on every use.** `InitRelay`, `Push` and `Crank` require the cfg's entry to list this exact account, owner, type and Pyth feed id (`notRegistered` 976), to be live (`sourceRetired` 977), and the account to keep the owner, the discriminator and the feed id it was registered with and a size of at least `PythOff.minSize` (`sourceDrift` 978). In `Push` and `Crank` Toly's parser reads the source first (`readSource`) and refuses with its own error (for example a stale source, 300) before this check; for a Pyth source it pins the same owner, key and feed id, so `ctlState` is defence in depth. A `Crank` reaches the source read only on an ACTIVE market (Instructions, op 3). A failure refuses the whole instruction; no write persists.
+- **Enforced on every use.** `InitRelay`, `Push` and `Crank` require the cfg's entry to list this exact account, owner, type and Pyth feed id (`notRegistered` 976), to be live (`sourceRetired` 977), and the account to keep the owner, the discriminator and the feed id it was registered with and a size of at least `PythOff.minSize` (`sourceDrift` 978). In `Push` and `Crank` Toly's parser reads the source first (`readSource`) and refuses with its own error (for example a stale source, 300) before this check; for a Pyth source with a nonzero cfg feed id it pins the same owner, key and feed id, so `ctlState` is defence in depth. A `Crank` reaches the source read only on an ACTIVE market (Instructions, op 3). A failure refuses the whole instruction; no write persists.
 - **Root trust.** The root is the canonical `["frrt"]` PDA, created by the program, and `InitRoot` requires the upgrade authority's signature. `checkRoot` accepts an account only if it is owned by the program, is root-sized and has magic "FRRT". `handleRegisterSource` and `handleRetireSource` require the registrar's signature; `handleRegisterSource` writes an entry only at index `count`; `handleRetireSource` changes an entry's status only from 1 (live) to 2 (retired). `root_retired_final`, `root_entry_stable` and `root_unsigned_noop` are theorems about the model `RootM`; no lemma links `RootM` to the handlers. e2e `ID6.fake-root-refused` passes a program-owned, root-sized, never-initialised account as the root to `Push` and expects `badRoot` 975.
 - **Consumers.** `Launcher.checkRelayOracle` requires the relay cfg version `RELAY_VERSION` (Launcher.lean:2396, `badRelay`) and `LongTailVault` requires it (LongTailVault.lean:911, `badRelayVer` 1124). The relay re-checks the type on every Push / Crank (`notPinnable` 981 before any parse) and refuses a cfg whose version is not `RELAY_VERSION` (3) with `cfgMismatch` 968.
 - **Not covered.** A registrar that registers a hostile feed (the registrar is whatever `InitRoot` wrote into the root).
@@ -107,9 +107,9 @@ Premium-based funding instead of the OracleAdapter's flat `fundingBpsPerStep`. T
   - **`baseIntE6` and `deadbandE6` are stored but never read by Core** [V: grep at d8dee78 finds no reader outside Ly:37/289]. So they are free birth parameters for the oracleAuth program, bounded by convention (`deadbandE6 <= MAX_FUND_DEADBAND_E6 = 50,000`, Ly:37).
 - `premiumEwma` (Ly:290, biased by `PREM_ZERO = 2^62`, E6, 100 = 1 bps):
   - updated by `updatePremiumEwma` (K:735-753): sample `(exec - mark)/mark` clamped to `maxMoveBps·100`, weight `min(qty/oiRef, 25%)`;
-  - decayed toward neutral on every oracle update when `decaySlots > 0`: an update `dt` slots after the previous one scales the distance from neutral by `(decaySlots - dt) / decaySlots` (floored) and sets it to neutral when `dt >= decaySlots` (SO:170-176, applied at SO:254-256). The factor is linear in `dt` for one update but compounds over successive updates: with an update every slot the premium shrinks geometrically and is not neutral after `decaySlots` slots. With `decaySlots = 0` it is not decayed (SO:173), and neither Core nor the launcher refuses 0;
+  - decayed toward neutral on every oracle update when `decaySlots > 0`: an update `dt` slots after the previous one scales the distance from neutral by `(decaySlots - dt) / decaySlots` (floored) and sets it to neutral when `dt >= decaySlots` (SO:170-176, applied at SO:254-256). The factor is linear in `dt` for one update; successive updates multiply their factors and each update floors (SO:175-176), and this spec makes no claim about how many slots a premium takes to reach neutral. With `decaySlots = 0` it is not decayed (SO:173), and neither Core nor the launcher refuses 0;
   - reset to neutral by an oracle update on an empty market (SO:172).
-  - It is Core's own perp-vs-index premium, computed inside Toly's proofs. The relay only reads it.
+  - It is Core's own fill-price-versus-mark premium (K:735-753; decay SO:170-176). The relay only reads it.
 
 ### Lean design (thin; reuses Core's premium and Core's own cap formula)
 FeedRelay gains a second market class, **relay-as-oracleAuth** (`RelayCfg.mode = 1`):
@@ -128,7 +128,7 @@ FeedRelay gains a second market class, **relay-as-oracleAuth** (`RelayCfg.mode =
      - `fundSplitU`: `fundE6 = min(oW, fundCap)` (L2 `fundSplitU_eq`; `fundStep_le_cap` is the model's statement), the rest is carried (see Carry); `handleCrank` sets `fundSign = 0` if `fundE6 = 0`, else `oDir` (FR:2586);
      - a stored carry counts at a landing even when `rate = 0`, and is paid up to that landing's `fundCap`. An empty market or `fundingCfg = 0` accrues nothing, reads the carry as 0 and sends `(0, 0)`, and the landing then stores carry 0 (the stores follow the CPI, FR:2600-2603): the stored carry is forfeited. A held crank (gate hold, `dt = 0`), a crank on a market that is not ACTIVE, and no crank at all leave `cfg.fundCarry` / `cfg.carrySign` unchanged. Only a later landing on an ACTIVE, non-empty market with `fundingCfg ≠ 0` pays it, at most `fundCap` per landing. A market that has left ACTIVE never pays it: Core has no path back to ACTIVE (SO:117 is the only write of ACTIVE) and Op 4 requires ACTIVE (SO:186).
   4. CPI Core Op 4, PDA-signed (same builder as EO `cpiUpdateOracle` EO:213-230, but with fund bytes 9-17 filled).
-- **Skew term: none.** The relay has no skew input (no cfg field, no code). Core's OI is bilateral, so there is no aggregate trader net to read; a skew term would have to parse a designated LP portfolio's legs, which is not implemented.
+- **Skew term: none.** The relay has no skew input (no cfg field, no code); a skew term would have to parse a designated LP portfolio's legs, which is not implemented.
 - `halt` applies to both classes: while halted, Push writes nothing (code, and PH1 in the model) and Crank fails with `halted` 961 before any CPI (FR:2511).
 
 ### Price-move budget interaction [V from SO:221-229, OA:669-677]
@@ -352,7 +352,7 @@ def fundRunB (c : Nat) : List (Nat × Nat × Nat) → Nat × Nat × Nat × Nat
 
 #### T1H  (`trk_hold_dist_bound`)
 
-Reading: the hypotheses are exactly those of the signature, including `H + sl.fH ≤ sl.hd + sl.fF` on every slot (an example where that one alone fails and the conclusion fails: `tests/FeedRelaySA11.lean`, elaborated by the CI job `feedrelay`). In the runtime, `hd` is a slot's hold distance `⌈oldP·5/10⁴⌉`, `fH` is Core's dt = 1 half clamp at the mark and `fF` its full clamp at the mark; `H` is one constant for the run.
+Reading: the hypotheses are exactly those of the signature, including `H + sl.fH ≤ sl.hd + sl.fF` on every slot (an example where that one alone fails and the conclusion fails: `tests/FeedRelaySA11.lean`, elaborated by the CI job `feedrelay`). In the runtime, `hd` is a slot's hold distance `⌈oldP·5/10⁴⌉`, `fH` is Core's dt = 1 half clamp at the mark (half only when `maxMoveBps > 1`; otherwise equal to the full clamp) and `fF` its full clamp at the mark; `H` is one constant for the run.
 
 `Companions/FeedRelay.lean:1277`
 ```lean
@@ -362,7 +362,7 @@ theorem trk_hold_dist_bound (H v : Nat) : ∀ (l : List GSlot) (xPrev : Nat) (s 
 
 #### T1H-C  (`relay_vs_core_alone`)
 
-Reading: the hypotheses and the conclusion `jOk H s xPrev l` are exactly those of the signature and of `jOk` above: Core alone's mark starts at `xPrev` and moves `moveToward c p.1.x p.2` each slot, `p.2` being a per-slot room that the signature leaves free subject to `v ≤ p.2` (the oracles take it as Core alone's dt = 1 half clamp at its own mark).
+Reading: the hypotheses and the conclusion `jOk H s xPrev l` are exactly those of the signature and of `jOk` above: Core alone's mark starts at `xPrev` and moves `moveToward c p.1.x p.2` each slot, `p.2` being a per-slot room that the signature leaves free subject to `v ≤ p.2` (the oracles take it as Core alone's dt = 1 half clamp at its own mark; half only when `maxMoveBps > 1`).
 
 `Companions/FeedRelay.lean:1300`
 ```lean
@@ -586,7 +586,7 @@ A row is true as stated or it is deleted. `e2e/feedrelay-*.ts` are not in this s
 - `OracleAmmMatcher` pins `mkt.oracleAuth` to the OracleAdapter PDA by sha256 (OAM:540-566, :719-724). `PercolatorVault` builds on OAM slots and rejects Custom feeds (PV:530, 583, 820).
 - So a **relay-as-oracleAuth market can never use Toly's AMM/Earn vault**. On launcher markets, premium funding and Toly's AMM liquidity are mutually exclusive per market.
 - **Reversible default (keeps current product behaviour where it exists):**
-  - majors with Toly AMM/Earn use the OracleAdapter class (flat `fundingBpsPerStep`; funding sign follows the mark-vs-spot gap, so it already acts as a crude premium);
+  - majors with Toly AMM/Earn use the OracleAdapter class (flat `fundingBpsPerStep`, clamped by `fundCap` and 0 when the mark equals the spot; funding sign follows the mark-vs-spot gap, so it already acts as a crude premium);
   - long-tail / own-maker launcher markets use the relay class with premium funding.
 - **dep K5 (new sub-item K5b)**: whether majors should give up Toly AMM for premium funding.
 - An upstream OracleAdapter premium mode would allow both. That is Toly's repo: draft only, Needs Khubair.
@@ -664,4 +664,4 @@ See §Tests above: each row's assertion is its own source line, and this spec do
 
 ### Launcher interaction
 - `LongTailVault.checkRelayOracle` requires the relay cfg version `RELAY_VERSION` (`badRelayVer` 1124, LongTailVault.lean:911) and the relay's own accepted type set, Pyth only (1120), before the PDA chain (CI: `ci/check-ltv-relay-native.lean`, 7 cases, run by `ci/check-identity-rule.sh`).
-- `Launcher.checkRelayOracle` (Launcher.lean:2390-2426) requires the cfg version `RELAY_VERSION` (`badRelay`) and, for the relay class: Pyth push sources only (otherwise `feedNotAllowed` 914 for an owner outside the allowlist or the Chainlink type, `notPinnable` 1131 for Switchboard); the relay cfg owned by `cfg.feedRelayProg`, mode 1, bound to the market, guardian = `protocolOwner`, canonical age / conf / EWMA terms, `multBps` within `CANON_MIN_MULT_BPS`..`CANON_MAX_MULT_BPS`, `minFundDt` within `CANON_MIN_FUND_DT`..`CANON_MAX_FUND_DT` and `2·minFundDt ≤ maxStaleness`, and the relay's source a live entry of the launcher's own FeedRegistry (same identity rule as the relay root).
+- `Launcher.checkRelayOracle` (Launcher.lean:2390-2426) requires the cfg version `RELAY_VERSION` (`badRelay`) and, for the relay class: Pyth push sources only (otherwise `feedNotAllowed` 914 for an owner outside the allowlist or the Chainlink type, `notPinnable` 1131 for a Switchboard source whose owner passes the allowlist); the relay cfg owned by `cfg.feedRelayProg`, mode 1, bound to the market, guardian = `protocolOwner`, canonical age / conf / EWMA terms, `multBps` within `CANON_MIN_MULT_BPS`..`CANON_MAX_MULT_BPS`, `minFundDt` within `CANON_MIN_FUND_DT`..`CANON_MAX_FUND_DT` and `2·minFundDt ≤ maxStaleness`, and the relay's source a live entry of the launcher's own FeedRegistry (same identity rule as the relay root).

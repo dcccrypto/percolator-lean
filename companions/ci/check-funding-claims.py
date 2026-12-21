@@ -36,7 +36,29 @@ A row is used by >= 1 source line.
 Usage: check-funding-claims.py [check] | regen | plain | strip FILE | strip-check | strip-hashes | counts | crosscheck | blocks   (exit 1 on any failure;
 `check` includes `blocks`: every labelled ```lean block of the spec equals the source)
 """
-import os, re, sys, glob, bisect
+import os, re, sys, glob, bisect, json, hashlib, functools, shutil, subprocess
+
+class InputRefused(Exception):
+    """a file the checker will not read: not UTF-8, or it holds a carriage return / NUL (r19)"""
+
+def check_bytes_text(rel, src):
+    """r19 (council r18 #1): every file the checker reads is refused if it holds a CR (U+000D, also a lone CR) or a NUL. Lean ends a `--` comment only
+    at LF, Markdown and Python treat a lone CR as a line end: a file with a CR is read differently by the checker and by its reader. LF only."""
+    for ch, nm in (("\r", "carriage return U+000D"), ("\x00", "NUL U+0000")):
+        k = src.find(ch)
+        if k >= 0: raise InputRefused(f"{rel}:{src.count(chr(10), 0, k) + 1}: {nm} refused: FeedRelay files use LF line ends only (a lone CR is a line end for Markdown and Python, not for Lean)")
+    return src
+
+def read_path(path, rel=None):
+    with open(path, "rb") as fh: raw = fh.read()
+    try: src = raw.decode("utf-8")
+    except UnicodeDecodeError as e: raise InputRefused(f"{rel or path}: not valid UTF-8 ({e})")
+    return check_bytes_text(rel or path, src)
+
+def read_text(root, rel, texts=None):
+    """the text of `rel` read as BYTES (strict UTF-8, no CR, no NUL); `texts` overrides a file with a given string (tests)"""
+    if texts and texts.get(rel) is not None: return check_bytes_text(rel, texts[rel])
+    return read_path(os.path.join(root, rel), rel)
 
 SCOPE = ["Companions/FeedRelay.lean", "Companions/FeedRelayVerify.lean", "tests/FeedRelayFundingSim.lean",
          "tests/FeedRelaySA11.lean", "client/feedrelay.ts"]
@@ -46,9 +68,12 @@ SEC = "Funding-claim allow-list"
 ROW_FILES = ["tests/FeedRelayFundingSim.lean", "e2e/feedrelay-e2e.ts", "e2e/feedrelay-longrun-e2e.ts", "e2e/feedrelay-atk-r8-e2e.ts"]
 
 # ---------------------------------------------------------------------------------------------------------- lexers
-def lean_tokens(src):
+def lean_tokens(src, holes=None):
     """-> [(kind, start, end)] kind 'bc' (block comment incl. delimiters) | 'lc' (line comment, to eol) | 'str' (string literal incl. quotes and
-    prefix `s!` / `r#`; raw strings `r"..."` / `r#"..."#` and interpolation holes `s!"..{e}.."` are lexed, nested strings are tokens of their own)."""
+    prefix `s!` / `r#`; raw strings `r"..."` / `r#"..."#` are lexed, nested strings are tokens of their own).
+    r19: the text of an interpolation hole `s!"..{e}.."` is CODE: it is lexed like code (comments and strings in it are tokens of their own) and its
+    range is appended to `holes` (when given) as (start, end) of the text between `{` and `}`. The reader is differential-tested against Lean's own
+    parser (`leancross`, ci/feedrelay_leanscan.lean) on the five scoped files in CI and on a generated corpus (ci/test-lean-corpus.py)."""
     n = len(src); out = []
     CH = re.compile(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'")
     def string(i):
@@ -64,40 +89,65 @@ def lean_tokens(src):
             j = src.find('"', i + 1); j = n if j < 0 else j + 1
             out.append(("str", k - 1, j)); return j
         interp = k > 0 and src[k - 1] == "!" and k > 1 and src[k - 2].isalpha()
-        i += 1; nested = []
+        i += 1
         while i < n:
             c = src[i]
             if c == "\\": i += 2; continue
             if c == '"': i += 1; break
             if interp and c == "{":
-                d = 1; i += 1
-                while i < n and d:
-                    cc = src[i]
-                    if cc == '"': i = string(i); continue
-                    d += (cc == "{") - (cc == "}"); i += 1
-                continue
+                hs = i + 1; i = lex(hs, True)
+                if holes is not None: holes.append((hs, i))
+                i += 1; continue
             i += 1
         out.append(("str", st - (2 if interp else 0), i)); return i
-    i = 0
-    while i < n:
-        c = src[i]
-        if c == '"': i = string(i); continue
-        if c == "'" and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] in "_'.")):
-            m = CH.match(src, i)
-            if m: i = m.end(); continue
-        if src.startswith("/-", i):
-            s = i; d = 1; i += 2
-            while i < n and d:
-                if src.startswith("/-", i): d += 1; i += 2; continue
-                if src.startswith("-/", i): d -= 1; i += 2; continue
-                i += 1
-            out.append(("bc", s, i)); continue
-        if src.startswith("--", i):
-            j = src.find("\n", i); j = n if j < 0 else j
-            out.append(("lc", i, j)); i = j; continue
-        i += 1
+    def lex(i, in_hole):
+        """code from i; in a hole: stops at (returns the index of) the `}` that closes the hole"""
+        depth = 0
+        while i < n:
+            c = src[i]
+            if c == '"': i = string(i); continue
+            if c == "\u00ab":      # `«name»`: an escaped identifier part, any character up to `»` (not a comment or string start)
+                j = src.find("\u00bb", i + 1); i = n if j < 0 else j + 1; continue
+            if c == "'" and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] in "_'.")):
+                m = CH.match(src, i)
+                if m: i = m.end(); continue
+            if src.startswith("/-", i):
+                s = i; d = 1; i += 2
+                while i < n and d:
+                    if src.startswith("/-", i): d += 1; i += 2; continue
+                    if src.startswith("-/", i): d -= 1; i += 2; continue
+                    i += 1
+                out.append(("bc", s, i)); continue
+            if src.startswith("--", i):
+                j = src.find("\n", i); j = n if j < 0 else j
+                out.append(("lc", i, j)); i = j; continue
+            if in_hole:
+                if c == "{": depth += 1
+                elif c == "}":
+                    if depth == 0: return i
+                    depth -= 1
+            i += 1
+        return i
+    lex(0, False)
     out.sort(key=lambda t: t[1])
     return out
+
+def lean_classes(src):
+    """r19: one class per character, the same alphabet as ci/feedrelay_leanscan.lean prints for Lean's own reading:
+    `S` string literal (not the text of an interpolation hole, not a `s!` prefix), `C` comment, `T` other token, ` ` white space outside a string"""
+    holes = []; toks = lean_tokens(src, holes)
+    cl = ["T" if ch not in " \n" else " " for ch in src]
+    for kind, s, e in toks:
+        if kind == "str":
+            if src[s] != "r" or src[s + 1:s + 2] not in ('"', "#"):      # `s!"` prefix (not a raw string): the quote starts the literal
+                s = src.index('"', s)
+            for k in range(s, min(e, len(src))): cl[k] = "S"
+            for hs, he in holes:
+                if s < hs <= e and he < e + 1 and hs <= he:
+                    for k in range(hs, he): cl[k] = "T" if src[k] not in " \n" else " "
+        else:
+            for k in range(s, min(e, len(src))): cl[k] = "C" if src[k] not in " \n" else " "
+    return "".join(cl)
 
 def ts_tokens(src):
     """-> [(kind, start, end)] kind 'bc' | 'lc' | 'str' (string / template literal incl. quotes) | 're' (regex literal).
@@ -221,7 +271,7 @@ def data_heads(root):
     An `abbrev` / `def` of a Prop is NOT data (a capitalised Prop binder `(H : Valid x)` is a premise)."""
     out = set(DATA_HEADS)
     for f in lean_files(root):
-        src = code_of(f, open(f, encoding="utf-8").read())
+        src = code_of(f, read_path(f))
         for m in re.finditer(r"^\s*(?:@\[[^\]]*\]\s*)*(?:private\s+|protected\s+)?(?:structure|inductive|class)\s+([A-Za-z_][\w.']*)([^\n]*)", src, re.M):
             # r16 #3: `structure DripOk (..) : Prop where` (also inductive / class into Prop) is a premise, not data. r17: the header may span lines
             # (`structure X (a : Nat)\n    : Prop where`): read up to `where` / `:=` / `|` / a blank line; any `: Prop` in it makes the name a premise
@@ -260,7 +310,7 @@ def lean_sigs(root):
     type, or an instance binder [..]."""
     out = {}; heads = data_heads(root)
     for f in glob.glob(os.path.join(root, "Companions", "*.lean")):
-        src = code_of(f, open(f, encoding="utf-8").read())
+        src = code_of(f, read_path(f))
         for m in re.finditer(r"^\s*(?:@\[[^\]]*\]\s*)*(?:private\s+|protected\s+)?(?:theorem|lemma)\s+([\w.']+)(.*?):=", src, re.M | re.S):
             body = m.group(2); d = 0; cut = None
             for k, ch in enumerate(body):
@@ -280,7 +330,7 @@ def thm_counts(root):
     """short theorem / lemma name -> number of declarations in the Lean sources (Companions/*.lean, tests/FeedRelay*.lean); r16 #3: > 1 is ambiguous"""
     cnt = {}
     for f in lean_files(root):
-        src = code_of(f, open(f, encoding="utf-8").read())
+        src = code_of(f, read_path(f))
         for m in DECL.finditer(src):
             if m.group(1) in ("theorem", "lemma"):
                 k = m.group(2).split(".")[-1]; cnt[k] = cnt.get(k, 0) + 1
@@ -288,7 +338,7 @@ def thm_counts(root):
 def lean_decls(root):
     th, al = set(), set()
     for f in lean_files(root):
-        src = code_of(f, open(f, encoding="utf-8").read())
+        src = code_of(f, read_path(f))
         for m in DECL.finditer(src):
             al.add(m.group(2).split(".")[-1])
             if m.group(1) in ("theorem", "lemma"): th.add(m.group(2).split(".")[-1])
@@ -296,84 +346,158 @@ def lean_decls(root):
 def ts_decls(root):
     al = set()
     for f in glob.glob(os.path.join(root, "client", "*.ts")):
-        src = code_of(f, open(f, encoding="utf-8").read())
+        src = code_of(f, read_path(f))
         al |= set(re.findall(r"\b(?:const|function|let|class|type|interface)\s+([A-Za-z_]\w*)", src))
         al |= set(re.findall(r"^\s+([A-Za-z_]\w*)\s*[?]?:", src, re.M))
     return al
 
-ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
-def atx(l):
-    """CommonMark ATX heading: up to 3 spaces, 1-6 `#`, then a space / tab or the end of the line (U+00A0 and other Unicode spaces do not count);
-    -> (level, text) or None. r16 #2: `\\s` accepted `#` + U+00A0, which renders as a paragraph, not a heading."""
-    m = ATX.match(l)
-    return (len(m.group(1)), m.group(2) or "") if m else None
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-def spec_fenced(sp):
-    """0-based indexes of the spec lines inside a fenced code block (fence lines included)."""
-    out = set(); inf = None
-    for k, l in enumerate(sp.split("\n")):
-        m = FENCE.match(l)
-        if inf is None:
-            if m: inf = m.group(1); out.add(k)
-        else:
-            out.add(k)
-            if m and m.group(1)[0] == inf[0] and len(m.group(1)) >= len(inf) and not m.group(2).strip(): inf = None
-    return out
-SPEC_LIST = re.compile(r"^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)")
-def spec_structure(root, src=None):
-    """r18 (council r17 #1, #2): the spec's Markdown is limited to forms whose rendering the checker reads the same way (deny by default).
-    A code fence opens only as exactly ```lean (no ~~~, no other info string, no indent) and closes as exactly ```; no HTML (tags or
-    comments) and no character entity references outside code spans; no setext underline or thematic break; no indented code block
-    (a line indented 4+ columns after a blank line that is not a list item). So no heading can be hidden from the reader or shown only to
-    the checker, and every code block is a labelled, source-compared ```lean block."""
-    sp = src if src is not None else open(os.path.join(root, SPEC), encoding="utf-8").read()
-    errs = []; inf = False; prev = ""
-    for no, l in enumerate(sp.split("\n"), 1):
-        m = FENCE.match(l)
-        if m:
-            if not inf and l != "```lean": errs.append(f"{SPEC}:{no}: code fence {l.strip()[:20]!r} refused: a block opens as exactly ```lean")
-            elif inf and l != "```": errs.append(f"{SPEC}:{no}: code fence {l.strip()[:20]!r} refused inside a ```lean block: a block closes as exactly ```")
-            inf = not inf; prev = l; continue
-        if inf: prev = l; continue
-        code_free = re.sub(r"(`+)(?:(?!\1).)+?\1", "", l)
-        if re.search(r"<[A-Za-z!/?]", code_free): errs.append(f"{SPEC}:{no}: HTML (tag or comment) refused outside code spans")
-        if re.search(r"&(?:#\d+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);", code_free): errs.append(f"{SPEC}:{no}: HTML character entity refused outside code spans")
-        if re.fullmatch(r" {0,3}(?:=+|-+|(?:\*\s*){3,}|(?:_\s*){3,})\s*", l) and l.strip(): errs.append(f"{SPEC}:{no}: setext underline / thematic break refused")
-        if re.match(r"^(?: {4,}|\t)", l) and not prev.strip() and not SPEC_LIST.match(l): errs.append(f"{SPEC}:{no}: indented code block refused (use a labelled ```lean block)")
-        prev = l
-    if inf: errs.append(f"{SPEC}: a ```lean block is not closed")
-    return errs
-def load_spec(root):
-    sp = open(os.path.join(root, SPEC), encoding="utf-8").read()
-    ids = {}; name2id = {}; heads = []
-    for m in re.finditer(r"^#### (.+?)\s+\((`.*)$", sp, re.M):
-        hid = [x.strip() for x in m.group(1).split("/") if x.strip()]
-        hnm = [x for x in re.findall(r"`([^`]+)`", m.group(2)) if re.fullmatch(r"[\w']+", x)]
-        for k, i in enumerate(hid):
-            names = [hnm[k]] if len(hid) == len(hnm) else hnm[:1]
-            ids[i] = names[0] if names else ""
-            for nm in names: name2id.setdefault(nm, set()).add(i)
-    fenced = spec_fenced(sp)   # r18 (council r17 #1): a `#` line inside a code fence is code, not a heading
-    for k, l in enumerate(sp.split("\n")):
-        a = None if k in fenced else atx(l)
-        if a: heads.append(norm(a[1]))
-    allow = {}; errs = []; seclines = []; in_sec = False; sec_lvl = 0
-    for k, l in enumerate(sp.split("\n")):
-        hm = None if k in fenced else atx(l)
-        if hm:
-            lvl = hm[0]
-            if re.match(re.escape(SEC), hm[1]) and not in_sec: in_sec = True; sec_lvl = lvl; seclines.append(norm(l)); continue
-            if in_sec and lvl > sec_lvl: seclines.append(norm(l)); continue   # a sub-heading of the section is prose of the section
+# ---------------------------------------------------------------------------------------------------------- spec: read by markdown-it
+# r19 (council r17 #1/#2, r18 #2/#3): the spec's Markdown is read by a real parser, not by regexes. ci/feedrelay_mdscan.mjs prints the token stream of
+# markdown-it (pinned EXACTLY in package.json / package-lock.json; CommonMark 0.31.2 + GFM tables / strikethrough / links). This file then
+#   1. refuses every node type that is not on a short allow-list (no HTML, block quote, thematic break, indented code, link, image, escape / entity,
+#      hard break, strikethrough, task list, link reference definition; a heading or table only at the top level; a code fence only with info `lean`),
+#   2. takes the headings, the allow-list section (top-level blocks between its heading and the next heading of its level or higher), the table rows
+#      and every code fence (at any nesting: list item, block quote) from the token stream,
+#   3. refuses a non-blank line that no top-level block covers.
+# So a heading hidden in a comment / fence / list item cannot end the section early, and a code block in a list item or block quote is compared with the
+# source like any other (a block quote is refused as well). The independent differential oracle is GitHub's own cmark-gfm (ci/test-md-oracle.py).
+MD_BLOCK_OK = {"heading_open", "heading_close", "paragraph_open", "paragraph_close", "bullet_list_open", "bullet_list_close",
+               "ordered_list_open", "ordered_list_close", "list_item_open", "list_item_close", "table_open", "table_close", "thead_open",
+               "thead_close", "tbody_open", "tbody_close", "tr_open", "tr_close", "th_open", "th_close", "td_open", "td_close", "fence", "inline"}
+MD_INLINE_OK = {"text", "code_inline", "softbreak", "strong_open", "strong_close", "em_open", "em_close"}
+MD_TOP_ONLY = {"heading_open", "table_open"}
+TASK = re.compile(r"^\[[ xX]\](?:\s|$)")
+def md_dirs():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return here
+@functools.lru_cache(maxsize=None)
+def md_scan(root, src):
+    """-> (token stream dict of markdown-it, None) or (None, error text)"""
+    node = shutil.which("node")
+    if not node: return None, "node is not installed (CI: actions/setup-node)"
+    here = md_dirs()
+    lib = os.environ.get("FR_MDLIB") or os.path.join(root, "node_modules", "markdown-it")
+    if not os.path.isfile(os.path.join(lib, "index.mjs")): lib = os.path.join(here, "node_modules", "markdown-it")
+    if not os.path.isfile(os.path.join(lib, "index.mjs")): return None, f"{lib} missing: run `npm ci --ignore-scripts` in companions (markdown-it is pinned in package.json)"
+    r = subprocess.run([node, os.path.join(here, "ci", "feedrelay_mdscan.mjs"), lib, "-"], input=src.encode("utf-8"), capture_output=True)
+    if r.returncode != 0: return None, "feedrelay_mdscan.mjs failed: " + r.stderr.decode("utf-8", "replace")[-300:]
+    d = json.loads(r.stdout.decode("utf-8"))
+    try: pin = json.load(open(os.path.join(here, "package.json")))["devDependencies"]["markdown-it"]
+    except Exception as e: return None, f"package.json does not pin markdown-it in devDependencies ({e})"
+    if d["version"] != pin or not re.fullmatch(r"\d+\.\d+\.\d+", pin): return None, f"markdown-it {d['version']} is installed, package.json pins {pin} (exact version; npm ci)"
+    return d, None
+
+class SpecModel:
+    """everything the checker takes from the spec, from markdown-it's token stream"""
+    pass
+
+@functools.lru_cache(maxsize=None)
+def spec_model(root, src):
+    m = SpecModel(); m.errs = []; m.struct = []; m.heads = []; m.ids = {}; m.name2id = {}; m.allow = {}; m.seclines = []; m.bold = set(); m.fences = []
+    d, err = md_scan(root, src)
+    if d is None: m.struct.append(f"{SPEC}: Markdown reader: {err}"); return m
+    toks = d["tokens"]; lines = src.split("\n"); m.ntokens = len(toks)
+    if d["references"]: m.struct.append(f"{SPEC}: link reference definition(s) {d['references'][:3]} refused (a definition is not rendered and is read by no line check)")
+    cur = [0]   # the line of the enclosing block (inline tokens have no map)
+    for i, t in enumerate(toks):
+        if t["map"]: cur[0] = t["map"][0] + 1
+        ln = cur[0]; ty = t["type"]
+        if ty not in MD_BLOCK_OK: m.struct.append(f"{SPEC}:{ln}: Markdown node `{ty}` is not on the spec allow-list (allowed: heading, paragraph, list, table, ```lean code block, text, inline code, strong, emphasis, soft line break)")
+        if ty in MD_TOP_ONLY and t["level"] != 0: m.struct.append(f"{SPEC}:{ln}: a {ty.split('_')[0]} inside another block (list item / block quote) is refused: a heading or table is a top-level block")
+        if ty == "fence":
+            if (t["info"].split() or [""])[0] != "lean": m.struct.append(f"{SPEC}:{ln}: code fence with info {t['info']!r} refused: a code block is a `lean` block (the language is the first word of the info string, as on GitHub)")
+        if ty == "inline":
+            kids = t["children"] or []; skip = set()
+            for j, c in enumerate(kids):
+                if c["type"] == "link_open":
+                    # a link is accepted only when what a reader SEES is its target (a GFM autolink, `<http://x>`, `[u](u)`): no title, no hidden target
+                    k = j + 1
+                    while k < len(kids) and kids[k]["type"] != "link_close": k += 1
+                    inner = kids[j + 1:k]; at = dict(c["attrs"] or [])
+                    vis = "".join(x["content"] for x in inner if x["type"] == "text")
+                    href = at.get("href", "")
+                    if k >= len(kids) or any(x["type"] != "text" for x in inner) or set(at) != {"href"} or href not in (vis, "mailto:" + vis, "http://" + vis):
+                        m.struct.append(f"{SPEC}:{ln}: link {vis[:30]!r} -> {href[:40]!r} refused: only a link whose visible text is its target is accepted")
+                    skip.update(range(j, min(k, len(kids) - 1) + 1))
+            for j, c in enumerate(kids):
+                if j in skip: continue
+                if c["type"] not in MD_INLINE_OK: m.struct.append(f"{SPEC}:{ln}: Markdown inline node `{c['type']}` ({c['content'][:30]!r}{c['markup'][:10]!r}) is not on the spec allow-list")
+            for j in range(len(kids) - 2):
+                if kids[j]["type"] == "strong_open" and kids[j + 1]["type"] == "text" and kids[j + 2]["type"] == "strong_close": m.bold.add(kids[j + 1]["content"])
+            if i > 0 and toks[i - 1]["type"] == "paragraph_open" and i > 1 and toks[i - 2]["type"] == "list_item_open" and TASK.match(t["content"]):
+                m.struct.append(f"{SPEC}:{ln}: task list item refused (GitHub renders a checkbox)")
+    # top-level blocks and the non-blank lines they cover
+    top = [(i, t) for i, t in enumerate(toks) if t["level"] == 0 and t["map"] and t["type"] != "inline"]
+    covered = set()
+    for _, t in top: covered.update(range(t["map"][0], t["map"][1]))
+    for k, l in enumerate(lines):
+        if l.strip() and k not in covered: m.struct.append(f"{SPEC}:{k + 1}: line is part of no parsed Markdown block (refused)")
+    # headings (top level only), #### ids
+    for i, t in top:
+        if t["type"] == "heading_open":
+            txt = toks[i + 1]["content"]; m.heads.append(norm(txt))
+            if t["tag"] == "h4":
+                mm = re.match(r"^(.+?)\s+\((`.*)$", txt)
+                if mm:
+                    hid = [x.strip() for x in mm.group(1).split("/") if x.strip()]
+                    hnm = [x for x in re.findall(r"`([^`]+)`", mm.group(2)) if re.fullmatch(r"[\w']+", x)]
+                    for k, hi in enumerate(hid):
+                        names = [hnm[k]] if len(hid) == len(hnm) else hnm[:1]
+                        m.ids[hi] = names[0] if names else ""
+                        for nm in names: m.name2id.setdefault(nm, set()).add(hi)
+    # the allow-list section: top-level blocks from its heading to the next heading of its level or higher
+    in_sec = False; sec_lvl = 0
+    for i, t in top:
+        if t["type"] == "heading_open":
+            lvl = int(t["tag"][1]); txt = toks[i + 1]["content"]
+            if re.match(re.escape(SEC), norm(txt)) and not in_sec:
+                in_sec = True; sec_lvl = lvl
+                m.seclines += [norm(x) for x in lines[t["map"][0]:t["map"][1]] if x.strip()]; continue
+            if in_sec and lvl > sec_lvl:
+                m.seclines += [norm(x) for x in lines[t["map"][0]:t["map"][1]] if x.strip()]; continue
             in_sec = False; continue
-        if in_sec and l.strip():
-            seclines.append(norm(l))
-            if l.startswith("|"):
-                cells = [c.strip() for c in re.split(r"(?<!\\)\|", l.strip().strip("|"))]
-                if len(cells) >= 5 and re.fullmatch(r"FC-\d+", cells[0]):
-                    if cells[0] in allow: errs.append(f"{SPEC}: duplicate allow-list id {cells[0]}")
-                    allow[cells[0]] = dict(text=ntext(cells[1].replace("\\|", "|")), ref=cells[2], prem=cells[3], concl=cells[4], line=norm(l))
-                elif len(cells) >= 2 and re.match(r"FC-", cells[0]): errs.append(f"{SPEC}: allow-list row {cells[0]} must have 5 cells (id, sentence, ref, premises, conclusion)")
-    return ids, name2id, allow, errs, seclines, heads
+        if not in_sec: continue
+        m.seclines += [norm(x) for x in lines[t["map"][0]:t["map"][1]] if x.strip()]
+        if t["type"] == "table_open":
+            j = i + 1; depth = 1; cells = []; row = None
+            while j < len(toks) and not (toks[j]["type"] == "table_close" and toks[j]["level"] == 0):
+                tj = toks[j]
+                if tj["type"] == "tr_open": row = (tj["map"][0], [])
+                elif tj["type"] in ("th_open", "td_open"): row[1].append(toks[j + 1]["content"])
+                elif tj["type"] == "tr_close": cells.append(row)
+                j += 1
+            for ln0, cs in cells:
+                raw = lines[ln0]
+                rawcells = [c.strip() for c in re.split(r"(?<!\\)\|", raw.strip().strip("|"))]
+                rawcells = [c.replace("\\|", "|") for c in rawcells]
+                if rawcells != [c.strip() for c in cs]: m.struct.append(f"{SPEC}:{ln0 + 1}: table row cells differ between the line text and markdown-it (extra / missing cell?): {len(rawcells)} vs {len(cs)}"); continue
+                if re.fullmatch(r"FC-\d+", cs[0].strip()):
+                    if len(cs) < 5: m.errs.append(f"{SPEC}: allow-list row {cs[0].strip()} must have 5 cells (id, sentence, ref, premises, conclusion)"); continue
+                    fid = cs[0].strip()
+                    if fid in m.allow: m.errs.append(f"{SPEC}: duplicate allow-list id {fid}")
+                    m.allow[fid] = dict(text=ntext(cs[1]), ref=cs[2].strip(), prem=cs[3].strip(), concl=cs[4].strip(), line=norm(raw))
+                elif re.match(r"FC-", cs[0].strip()): m.errs.append(f"{SPEC}: allow-list row {cs[0].strip()} must have 5 cells (id, sentence, ref, premises, conclusion)")
+    # every ```lean fence at any nesting: label = the inline code that ends the paragraph right before it
+    for i, t in enumerate(toks):
+        if t["type"] != "fence": continue
+        body = t["content"].split("\n")
+        if body and body[-1] == "": body = body[:-1]
+        label = None
+        if i >= 3 and toks[i - 1]["type"] == "paragraph_close" and toks[i - 3]["type"] == "paragraph_open" and toks[i - 2]["type"] == "inline" and toks[i - 3]["level"] == t["level"]:
+            kids = toks[i - 2]["children"] or []
+            if kids and kids[-1]["type"] == "code_inline":
+                mm = re.fullmatch(r"((?:Companions|tests)/[\w/]+\.lean):(\d+)", kids[-1]["content"])
+                if mm: label = (mm.group(1), int(mm.group(2)))
+        m.fences.append(dict(line=t["map"][0] + 1, body=[x.rstrip() for x in body], label=label, level=t["level"]))
+    return m
+
+def spec_src(root, texts=None): return read_text(root, SPEC, texts)
+def spec_structure(root, src=None, texts=None):
+    """the spec's Markdown nodes that are not on the allow-list (markdown-it's reading; see the block comment above)"""
+    return list(spec_model(root, src if src is not None else spec_src(root, texts)).struct)
+def load_spec(root, texts=None):
+    m = spec_model(root, spec_src(root, texts))
+    return m.ids, m.name2id, m.allow, m.errs, m.seclines, m.heads
 
 # ---------------------------------------------------------------------------------------------------------- classification
 POINTER_VOCAB = set("""a and or of for to see cf the theorem theorems spec statement statements premise premises scope signature
@@ -395,14 +519,14 @@ TAG = re.compile(r"\[(FC-\d+)\]")
 BT = re.compile(r"`([^`]+)`")
 
 class Ctx:
-    def __init__(self, root):
+    def __init__(self, root, texts=None):
         self.root = root
         self.thms, self.lean_all = lean_decls(root)
         self.sigs = lean_sigs(root)
         self.thm_n = thm_counts(root)
         self.ts_all = ts_decls(root)
-        self.ids, self.name2id, self.allow, self.errs, self.seclines, self.heads = load_spec(root)
-        self.spec_text = open(os.path.join(root, SPEC), encoding="utf-8").read()
+        self.ids, self.name2id, self.allow, self.errs, self.seclines, self.heads = load_spec(root, texts)
+        self.spec_bold = spec_model(root, spec_src(root, texts)).bold
         self.used = set()
 
 def parse_cites(known, s):
@@ -496,8 +620,7 @@ def read_lock(root):
     rows = []; errs = []
     p = os.path.join(root, LOCK)
     if not os.path.exists(p): return rows, [f"{LOCK}: missing"]
-    for k, line in enumerate(open(p, encoding="utf-8"), 1):
-        line = line.rstrip("\n")
+    for k, line in enumerate(read_path(p, LOCK).split("\n"), 1):
         if k == 1 or not line.strip(): continue
         c = line.split("\t")
         if len(c) != 4 or not c[2].isdigit() or int(c[2]) < 1: errs.append(f"{LOCK}:{k}: want 4 columns (file, class, count >= 1, text), got {len(c)}"); continue
@@ -509,7 +632,7 @@ def row_lines(root):
     out = []
     for f in ROW_FILES:
         p = os.path.join(root, f)
-        if os.path.exists(p): out += [ntext(l) for l in open(p, encoding="utf-8").read().split("\n")]
+        if os.path.exists(p): out += [ntext(l) for l in read_path(p, f).split("\n")]
     return out
 
 NO_ID_PHRASE = "no §Theorems id, stated by its own Lean signature"
@@ -554,7 +677,7 @@ def fc_template(ctx, r):
     rid = m.group(2)
     pm = ROW_PREM.fullmatch(r["prem"].strip())
     if not pm: errs.append('premises cell of a row: reference must be exactly `the <N> named rows of "<label>" only` (no other prose)')
-    elif f"**{pm.group(1)}.**" not in ctx.spec_text: errs.append(f'premises cell names the row set "{pm.group(1)}", which is no bold item label of the spec')
+    elif f"{pm.group(1)}." not in ctx.spec_bold: errs.append(f'premises cell names the row set "{pm.group(1)}", which is no bold item label of the spec')
     if len(cc) != 1: return None, ["the conclusion cell must be one backticked text (the quoted assertion of the row)"]
     a = ntext(cc[0])
     if not any(rid in l and a in l for l in row_lines(ctx.root)): errs.append(f"the assertion `{a}` is not on one sim/e2e source line with the row id {rid}")
@@ -579,7 +702,8 @@ def scan_all(root, texts=None):
         src = (texts or {}).get(rel)
         if src is None:
             if not os.path.exists(p): out[rel] = None; continue
-            src = open(p, encoding="utf-8").read()
+            src = read_path(p, rel)
+        else: src = check_bytes_text(rel, src)
         out[rel] = entries(rel, src)
     return out
 
@@ -606,7 +730,11 @@ def fc_string_extra(t, rid, assertion):
     return s if (OUTPUT_SCREEN.search(s) or looks_like_claim(s)) else ""
 
 def check(root, texts=None, spec_override=None, lock_override=None):
-    ctx = Ctx(root)
+    try: return _check(root, texts, spec_override, lock_override)
+    except InputRefused as e: return [f"FAIL input refused: {e}"], {}, {}, {}, None, {}
+
+def _check(root, texts=None, spec_override=None, lock_override=None):
+    ctx = Ctx(root, texts)
     errs = []
     scanned = scan_all(root, texts)
     seclines = ctx.seclines
@@ -687,8 +815,8 @@ def check(root, texts=None, spec_override=None, lock_override=None):
             errs.append(f"{f}: the order of the prose lines differs from the order of the lock rows (a swapped or moved comment / docstring?); first difference: file has `{a[kk][:70]}` where the lock has `{b[kk][:70]}`")
     errs += validate_allow(ctx)
     errs += invisible_chars(root, texts)
-    errs += spec_blocks(root)[0]
-    errs += spec_structure(root)
+    errs += spec_blocks(root, texts)[0]
+    errs += spec_structure(root, texts=texts)
     for t in sorted(set(ctx.allow) - ctx.used): errs.append(f"{t}: allow-list row is not used by any source line (stale)")
     return errs, ncls, present, reg, ctx, count
 
@@ -712,7 +840,8 @@ def invisible_chars(root, texts=None):
         if src is None:
             p = os.path.join(root, rel)
             if not os.path.exists(p): continue
-            src = open(p, encoding="utf-8").read()
+            src = read_path(p, rel)
+        else: src = check_bytes_text(rel, src)
         for no, line in enumerate(src.split("\n"), 1):
             if rel != SPEC:
                 for m in re.finditer(r"\\[ux]", line):   # r17 self-attack: a \u / \x escape could spell a claim word the checker never reads
@@ -767,35 +896,71 @@ def ts_truth(root, rel, src=None):
 def crosscheck(root, texts=None):
     errs = []
     for rel in TS_SCOPE:
-        src = (texts or {}).get(rel)
+        src = read_text(root, rel, texts)
         truth, ver = ts_truth(root, rel, src)
         if truth is None: errs.append(f"lexer cross-check {rel}: {ver}"); continue
-        mine = ts_items(src if src is not None else open(os.path.join(root, rel), encoding="utf-8").read())
+        mine = ts_items(src)
         for (no, k, t), c in sorted((truth - mine).items()): errs.append(f"lexer cross-check {rel}:{no}: TypeScript {ver} sees a {k} the Python lexer does not extract: {t[:110]}")
         for (no, k, t), c in sorted((mine - truth).items()): errs.append(f"lexer cross-check {rel}:{no}: the Python lexer extracts a {k} TypeScript {ver} does not see: {t[:110]}")
     return errs
 
+# r19 (council r18 #1): `leancross` compares the checker's reading of every scoped Lean file (comment / string / token class of each character,
+# `lean_classes`) with Lean's OWN parser's (ci/feedrelay_leanscan.lean: header processed, every command parsed by `Lean.Parser.parseCommand`). Any
+# difference, any parse error, any CR / NUL byte fails. Runs in the CI job `feedrelay` (Lean and the pins built); the lint job has no Lean.
+LEANSCAN = "ci/feedrelay_leanscan.lean"
+LEAN_SCOPE = [r for r in SCOPE if r.endswith(".lean")]
+def lean_truth(root, rel, src=None):
+    """-> (class string from Lean, None) or (None, error text)"""
+    import tempfile
+    here = md_dirs(); cmd = os.environ.get("FR_LEANSCAN")
+    cmd = cmd.split() if cmd else ["lake", "env", "lean", "--run", os.path.join(here, LEANSCAN)]
+    if not shutil.which(cmd[0]): return None, f"`{cmd[0]}` is not installed (CI job feedrelay has Lean)"
+    path = os.path.join(root, rel); tmp = None
+    if src is not None:
+        os.makedirs(os.path.join(root, "tests"), exist_ok=True)
+        tmp = tempfile.NamedTemporaryFile("w", suffix=".lean", delete=False, encoding="utf-8", newline="\n", dir=tempfile.gettempdir()); tmp.write(src); tmp.close(); path = tmp.name
+    try:
+        r = subprocess.run(cmd + [path], capture_output=True, text=True, cwd=here)
+    finally:
+        if tmp: os.unlink(tmp.name)
+    if r.returncode != 0: return None, f"Lean's parser refuses the file (rc {r.returncode}): " + (r.stderr or r.stdout).strip()[-400:]
+    out = r.stdout.split("\n")
+    if len(out) < 2 or not out[0].startswith("LEANSCAN "): return None, "unexpected leanscan output: " + r.stdout[:200]
+    return out[1], out[0]
+def leancross(root, texts=None, rels=None):
+    errs = []
+    for rel in (rels or LEAN_SCOPE):
+        src = read_text(root, rel, texts)
+        truth, info = lean_truth(root, rel, src if texts and texts.get(rel) is not None else None)
+        if truth is None: errs.append(f"Lean cross-check {rel}: {info}"); continue
+        mine = lean_classes(src)
+        if len(truth) != len(mine): errs.append(f"Lean cross-check {rel}: Lean reads {len(truth)} characters, the checker {len(mine)}"); continue
+        if truth == mine: continue
+        names = {"S": "string literal", "C": "comment", "T": "code", " ": "white space"}
+        bad = [i for i in range(len(mine)) if truth[i] != mine[i]]
+        starts = [i for k, i in enumerate(bad) if k == 0 or bad[k - 1] != i - 1][:6]
+        for i in starts:
+            ln = src.count("\n", 0, i) + 1; col = i - (src.rfind("\n", 0, i) + 1) + 1
+            errs.append(f"Lean cross-check {rel}:{ln}:{col}: Lean {info.split()[1]} reads a {names[truth[i]]}, the checker reads {names[mine[i]]} ({len(bad)} characters differ): {src[i:i + 40]!r}")
+    return errs
+
 # r17: the ```lean blocks of the spec that carry a `Companions/...lean:N` / `tests/...lean:N` label must be VERBATIM: the block equals the source lines
 # from line N on (right-trimmed), its last line up to the `:=` that follows it in the source. A stale label or an edited copy fails.
-BLOCK_LABEL = re.compile(r"`((?:Companions|tests)/[\w/]+\.lean):(\d+)`\s*$")
-def spec_blocks(root):
+def spec_blocks(root, texts=None):
+    """r19: every ```lean code block of the spec, at ANY nesting (top level, list item, block quote: markdown-it's own reading), must carry a
+    `Companions/...lean:N` / `tests/...lean:N` label (the inline code that ends the paragraph right before it) and be VERBATIM: the block equals the source
+    lines from line N on (right-trimmed), its last line up to the `:=` that follows it in the source. A stale label, an edited copy, an unlabelled block
+    (or a block markdown-it reads as code where the old line scan saw none) fails."""
     errs = []; n = 0
-    sp = open(os.path.join(root, SPEC), encoding="utf-8").read().split("\n"); i = 0
-    while i < len(sp):
-        m = BLOCK_LABEL.search(sp[i])
-        if m and i + 1 < len(sp) and sp[i + 1].strip() == "```lean":
-            j = i + 2; body = []
-            while j < len(sp) and sp[j].strip() != "```": body.append(sp[j].rstrip()); j += 1
-            n += 1; path = os.path.join(root, m.group(1)); L = int(m.group(2))
-            if not os.path.exists(path): errs.append(f"{SPEC}:{i + 1}: block label names a missing file {m.group(1)}"); i = j + 1; continue
-            src = [x.rstrip() for x in open(path, encoding="utf-8").read().split("\n")]
-            got = src[L - 1:L - 1 + len(body)]
-            ok = bool(body) and len(got) == len(body) and got[:-1] == body[:-1] and (got[-1] == body[-1] or (got[-1].startswith(body[-1]) and re.fullmatch(r"\s*:=.*", got[-1][len(body[-1]):]) is not None))
-            if not ok: errs.append(f"{SPEC}:{i + 1}: the ```lean block labelled {m.group(1)}:{L} is not the source text from that line (stale label or edited copy)")
-            i = j
-        elif re.match(r"\s*```lean\s*$", sp[i]) and not (i > 0 and BLOCK_LABEL.search(sp[i - 1])):
-            errs.append(f"{SPEC}:{i + 1}: a ```lean block without a `file:line` label (every Lean block in the spec is a labelled verbatim copy)")
-        i += 1
+    for fe in spec_model(root, spec_src(root, texts)).fences:
+        i = fe["line"]; body = fe["body"]; lab = fe["label"]
+        if lab is None: errs.append(f"{SPEC}:{i}: a ```lean block without a `file:line` label (every code block in the spec is a labelled verbatim copy)"); continue
+        n += 1; path = os.path.join(root, lab[0]); L = lab[1]
+        if not os.path.exists(path): errs.append(f"{SPEC}:{i}: block label names a missing file {lab[0]}"); continue
+        src = [x.rstrip() for x in read_path(path, lab[0]).split("\n")]
+        got = src[L - 1:L - 1 + len(body)]
+        ok = bool(body) and len(got) == len(body) and got[:-1] == body[:-1] and (got[-1] == body[-1] or (got[-1].startswith(body[-1]) and re.fullmatch(r"\s*:=.*", got[-1][len(body[-1]):]) is not None))
+        if not ok: errs.append(f"{SPEC}:{i}: the ```lean block labelled {lab[0]}:{L} is not the source text from that line (stale label or edited copy)")
     return errs, n
 
 CODEHASH = "ci/feedrelay-code-hashes.txt"
@@ -803,8 +968,7 @@ def strip_hashes(root, texts=None):
     import hashlib
     out = {}
     for rel in SCOPE:
-        src = (texts or {}).get(rel)
-        if src is None: src = open(os.path.join(root, rel), encoding="utf-8").read()
+        src = read_text(root, rel, texts)
         out[rel] = hashlib.sha256((strip_comments(rel, src) + "\n").encode("utf-8")).hexdigest()
     return out
 def strip_check(root, texts=None):
@@ -812,7 +976,7 @@ def strip_check(root, texts=None):
     errs = []; p = os.path.join(root, CODEHASH)
     if not os.path.exists(p): return [f"{CODEHASH}: missing"]
     want = {}
-    for line in open(p, encoding="utf-8"):
+    for line in read_path(p, CODEHASH).split("\n"):
         line = line.strip()
         if line and not line.startswith("#"):
             h, rel = line.split(None, 1); want[rel.strip()] = h
@@ -835,6 +999,10 @@ def regen_rows(present, count, reg):
     return rows, nd
 
 def main(argv):
+    try: return _main(argv)
+    except InputRefused as e: print("FAIL: input refused:", e); return 1
+
+def _main(argv):
     root = os.environ.get("FR_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     mode = argv[0] if argv else "check"
     if mode == "strip-check":
@@ -845,6 +1013,10 @@ def main(argv):
         errs, nb = spec_blocks(root)
         for e in errs: print("FAIL:", e)
         print(f"feedrelay spec: {nb} labelled ```lean blocks compared with the source; {len(errs)} failures"); return 1 if errs else 0
+    if mode == "leancross":
+        errs = leancross(root)
+        for e in errs: print("FAIL:", e)
+        print(f"feedrelay Lean cross-check against Lean's own parser: {', '.join(LEAN_SCOPE)}; {len(errs)} failures"); return 1 if errs else 0
     if mode == "crosscheck":
         errs = crosscheck(root)
         for e in errs: print("FAIL:", e)
@@ -853,7 +1025,7 @@ def main(argv):
         for rel, h in strip_hashes(root).items(): print(f"{h}  {rel}")
         return 0
     if mode == "strip":
-        rel = argv[1]; sys.stdout.write(strip_comments(rel, open(os.path.join(root, rel), encoding="utf-8").read()) + "\n"); return 0
+        rel = argv[1]; sys.stdout.write(strip_comments(rel, read_text(root, rel)) + "\n"); return 0
     errs, ncls, present, reg, ctx, count = check(root)
     if mode == "counts":
         for f in SCOPE + [SPEC]:
