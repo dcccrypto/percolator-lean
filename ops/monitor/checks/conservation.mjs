@@ -21,6 +21,8 @@ import { b58decode } from "../../lib/base58.mjs";
 import { ok, crit, warn } from "../result.mjs";
 
 const C = "conservation";
+/** codes that depend on the Dex/vault pair only (not on markets or portfolios) */
+const PAIR_CODES = new Set(["CONS_SUM", "CONS_VAULT_SHORT", "CONS_VAULT_IDENTITY", "CONS_VAULT_MINT", "CONS_VAULT_STATE"]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function checkConservation(ctx) {
@@ -130,10 +132,24 @@ async function oneDex(ctx, label, dex) {
   if (behindSeen || behindClock) {
     return [warn(C, "CONS_STALE_SNAPSHOT", subject, `the Dex and vault were read at slot ${s.slot}, ${behindSeen ? `older than slot ${lastSlot} already seen for this Dex` : `${clock.slot - s.slot} slots behind the Clock slot ${clock.slot} (limit ${limit})`}: a lagging node answered (load-balanced url, or a failover in the middle of the pass). Conservation was NOT evaluated and clears nothing (RB-6)`, { dex, slot: s.slot, lastSlot, clockSlot: clock.slot, incomplete: true })];
   }
-  if (lastSlot === null || s.slot > lastSlot) st.lastSlot = s.slot.toString();
+  // The same rule for the getProgramAccounts reads (markets, portfolios): they are often served by other backends than getMultipleAccounts, and a node that lags
+  // there shows the markets and portfolios from BEFORE the loss next to a current Dex (CONS_CAPITAL_SUM, CONS_MARKET_SUM, CONS_OI_* would resolve from it).
+  // A read with no context slot cannot be shown to be fresh and counts as stale. Only the checks of the Dex/vault pair (read atomically, fresh) still fire.
+  const gpaStale = (sl) => sl === null || sl === undefined || (lastSlot !== null && sl < lastSlot) || clock.slot - sl > limit;
+  const gpaBad = [["markets", s.marketsSlot], ...(s.portfolios ? [["portfolios", s.portfoliosSlot]] : [])].filter(([, sl]) => gpaStale(sl));
+  if (gpaBad.length) {
+    const pairOnly = localProblems(s).filter((p) => PAIR_CODES.has(p.code)).map(({ reason, code, ...rest }) => crit(C, code, subject, `${reason} [slot ${s.slot}]`, { dex, slot: s.slot, ...rest }));
+    return [...pairOnly, warn(C, "CONS_STALE_SNAPSHOT", subject, `${gpaBad.map(([w, sl]) => `${w} were read at ${sl === null || sl === undefined ? "no known slot (the answer has no context)" : `slot ${sl}, ${lastSlot !== null && sl < lastSlot ? `older than slot ${lastSlot} already seen for this Dex` : `${clock.slot - sl} slots behind the Clock slot ${clock.slot} (limit ${limit})`}`}`).join("; ")}: a lagging node answered getProgramAccounts (load-balanced url, or a failover in the middle of the pass). The market and portfolio sums were NOT evaluated and clear nothing (RB-6)`, { dex, slot: s.slot, lastSlot, clockSlot: clock.slot, marketsSlot: s.marketsSlot, portfoliosSlot: s.portfoliosSlot, incomplete: true })];
+  }
+  // the highest data slot seen for this Dex: the max of the three reads (a later read of the same pass is newer data)
+  const top = [s.slot, s.marketsSlot, s.portfoliosSlot].filter((x) => x !== null && x !== undefined).reduce((m, x) => (x > m ? x : m));
+  if (!ctx.unreliable && (lastSlot === null || top > lastSlot)) st.lastSlot = top.toString(); // (an untrustworthy node's slot must not become the "highest seen")
   const probs = [...localProblems(s), ...cross];
   // (CONS_READ_ERROR too: on a deep pass the portfolio read is what failed; a skip pass does not read portfolios, so it has not shown the read to work again)
   const notEvaluated = s.portfolios ? [] : ["CONS_CAPITAL_SUM", "CONS_PORTFOLIO_LEGS", "CONS_READ_ERROR"].map((code) => ({ code, subject }));
+  // No highest slot is recorded for this Dex but alerts of it are open (a state file from before the highest slot was kept, or edited by hand): this pass
+  // cannot be told from a lagging node, so it clears nothing; it only records the slot, and the NEXT pass is judged against it.
+  if (lastSlot === null) for (const k of Object.keys(ctx.state.alerts ?? {})) { const [kc, kcode, ksub] = k.split("|"); if (kc === C && ctx.state.alerts[k].active && (ksub === subject || ksub?.startsWith(`${subject}/`))) notEvaluated.push({ code: kcode, subject: ksub }); }
   const slot = s.slot, { d, t } = s;
   for (const p of probs) {
     const { reason, code, ...rest } = p;

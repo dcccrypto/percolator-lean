@@ -8,6 +8,8 @@
 //   per-endpoint cluster check is off, so the monitor refuses to start (exit 64) rather than let a failover read another cluster.
 // --ack-surplus DEX:SURPLUS: acknowledge ONE vault surplus decrease (CONS_SURPLUS_DECREASED): lowers that Dex's baseline to SURPLUS (token base units, the
 //   value the alert reports). One-shot: needs --state-file, is refused with --interval, covers exactly that Dex and that value (a later decrease alerts again).
+//   It is refused with --alerts (a cron line that carries it would acknowledge the same value again after every later loss): run it by hand; the run itself
+//   delivers the audit notice (CONS_SURPLUS_ACKED) to the configured sinks.
 // --alerts: needs a REAL sink (Telegram, Slack, Discord, webhook; stdout is only a log) and a sound sink configuration, else exit 64 (and a /fail heartbeat).
 // Exit code: 0 all OK, 1 worst is WARN, 2 worst is CRIT (also: monitor error), 64 usage.
 // Secrets: the RPC url may carry an API key. Prefer MONITOR_RPC_URL (comma separated, primary first) or --rpc-file PATH over --rpc,
@@ -27,7 +29,7 @@ import { checkFreshness } from "./checks/freshness.mjs";
 import { checkKeeper } from "./checks/keeper.mjs";
 import { checkIntegrity } from "./checks/integrity.mjs";
 import { checkState } from "./checks/state.mjs";
-import { AlertRouter, sinksFromEnv, sendHeartbeat, testAlert, configFromEnv, sinkConfigProblems, hasRealSink } from "./alerts.mjs";
+import { AlertRouter, auditAck, sinksFromEnv, sendHeartbeat, testAlert, configFromEnv, sinkConfigProblems, hasRealSink } from "./alerts.mjs";
 
 export const CHECKS = { conservation: checkConservation, freshness: checkFreshness, state: checkState, integrity: checkIntegrity, keeper: checkKeeper };
 
@@ -48,14 +50,27 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
   try {
     clock = await ctx.clock();
     for (const w of rpc.wrongClusterEndpoints?.() ?? []) results.push(crit("rpc", "RPC_WRONG_CLUSTER", w.host, `RPC endpoint ${w.host} serves genesis ${w.genesis}, not the expected ${rpc.expected}: it was NOT used; remove it from the rpc list (a mixed list is a misconfiguration)`));
-    if (cfg.genesisHash) {
+    // The cluster is re-asked on EVERY pass: the manifest / --cluster genesis, or (loopback urls, no genesis known) the one the first endpoint pinned. A local proxy
+    // that is re-pointed at another cluster between two passes answers every request, so the per-endpoint check (made once per endpoint) would never see it.
+    const wantGenesis = cfg.genesisHash ?? rpc.expected ?? null;
+    if (wantGenesis) {
       const g = await rpc.call("getGenesisHash");
-      if (g !== cfg.genesisHash) { unreliable = true; results.push(crit("rpc", "RPC_WRONG_CLUSTER", rpc.activeHost, `RPC genesis ${g} != manifest genesis ${cfg.genesisHash}: pointed at the wrong cluster, all other results are meaningless`)); }
+      if (g !== wantGenesis) { unreliable = true; results.push(crit("rpc", "RPC_WRONG_CLUSTER", rpc.activeHost, `RPC genesis ${g} != expected genesis ${wantGenesis}: pointed at the wrong cluster, all other results are meaningless`)); }
     }
     // A stuck or lagging node answers every read with an old but self-consistent snapshot, and every age below is computed against ITS clock.
     const lag = Number(BigInt(Math.floor((opts.nowMs ?? Date.now()) / 1000)) - clock.unixTimestamp), limit = cfg.thresholds.clockLagSec;
     if (Math.abs(lag) > limit) unreliable = true;
     if (Math.abs(lag) > limit) results.push(crit("rpc", "RPC_CLOCK_LAG", rpc.activeHost, `cluster clock (Clock sysvar, slot ${clock.slot}) is ${lag > 0 ? `${lag}s BEHIND` : `${-lag}s AHEAD of`} this host's wall clock (limit ${limit}s): the RPC node is stuck/lagging (or this host's clock is wrong). Every age and balance below comes from that snapshot and cannot be trusted (RB-6)`, { lagSec: lag, limitSec: limit, slot: clock.slot }));
+    // The Clock never goes back in time. A pass whose Clock slot is LOWER than the highest one this monitor has seen (kept in the state, per cluster) was served
+    // by a node that is behind it: sticky lagging backend, a failover onto a lagging fallback, a proxy pointed at an old replica. Its accounts and its Clock
+    // agree with each other, so no other check can tell; every read of it is an old snapshot (RB-6). The highest slot is only raised by a pass that is trusted.
+    const rpcSt = (state.rpc ??= {}), gk = String(wantGenesis ?? "");
+    if (rpcSt.genesis !== gk) { rpcSt.genesis = gk; delete rpcSt.maxClockSlot; } // another cluster (a reset local validator): its slots are not comparable
+    const maxSeen = rpcSt.maxClockSlot === undefined ? null : BigInt(rpcSt.maxClockSlot);
+    if (maxSeen !== null && clock.slot < maxSeen) {
+      unreliable = true;
+      results.push(warn("rpc", "RPC_STALE_READ", "clock", `the cluster Clock is at slot ${clock.slot}, behind slot ${maxSeen} this monitor already saw (${maxSeen - clock.slot} slots): a lagging node answered this pass (sticky load-balanced backend, or a failover onto a lagging fallback). Its accounts agree with its Clock, so nothing it says is evaluated and nothing is cleared (RB-6)`, { clockSlot: clock.slot, maxClockSlot: maxSeen, incomplete: true }));
+    } else if (!unreliable && (maxSeen === null || clock.slot > maxSeen)) rpcSt.maxClockSlot = clock.slot.toString();
     if (opts.stateStatus && opts.stateStatus !== "ok" && opts.requireState) results.push(warn("monitor", "MONITOR_NO_STATE", "state-file", `${opts.stateStatus === "none" ? "no --state-file is configured" : opts.stateStatus === "missing" ? "the state file did not exist (first pass, or it was deleted)" : "the state file is corrupt or unreadable and was ignored"}: the surplus-shrink check (CONS_SURPLUS_DECREASED) and the integrity cache need the previous pass. Set MONITOR_STATE_FILE to a persistent path`));
     ran.push("rpc");
   } catch (e) {
@@ -64,6 +79,7 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
     results.push(crit("rpc", "RPC_UNREACHABLE", rpc.activeHost, `no usable RPC endpoint answered: ${e.message} (RB-6). Chain checks skipped.`));
     return finish(results, null, ctx, ran);
   }
+  ctx.unreliable = unreliable; // a check must not raise a highest-slot mark from a pass whose RPC is wrong-cluster / clock-skewed / behind (it would poison the state file)
   for (const n of names) {
     const f = CHECKS[n];
     if (!f) { results.push(crit("monitor", "MONITOR_UNKNOWN_CHECK", n, `unknown check ${n}`)); continue; }
@@ -72,12 +88,18 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
       const rs = await f(ctx); results.push(...rs);
       // Accounts this check used that were read at a slot far behind the Clock slot (a lagging node behind a load-balanced url, or a failover in the
       // middle of the pass onto a lagging fallback): a self-consistent OLD snapshot, which shows the state from before a loss. Not evaluated, never clear.
-      // (conservation does the same per Dex itself, CONS_STALE_SNAPSHOT, and also keeps the highest slot it has seen.)
-      const lagging = n === "conservation" ? [] : [...ctx.touched].filter((k) => ctx.slots.has(k) && clock.slot - ctx.slots.get(k) > BigInt(cfg.thresholds.snapshotLagSlots));
+      // (conservation does the same per Dex itself, CONS_STALE_SNAPSHOT, and also keeps the highest slot it has seen; the generic rule applies to it too, as a second line.)
+      // A read that carries NO slot at all (a getProgramAccounts answer without `context`) cannot be shown to be fresh: it counts as unverifiable (RB-6).
+      const lagging = [...ctx.touched].filter((k) => ctx.slots.has(k) && clock.slot - ctx.slots.get(k) > BigInt(cfg.thresholds.snapshotLagSlots));
+      const blind = [...ctx.touched].filter((k) => ctx.noSlot.has(k));
       let stale = false;
+      if (blind.length) {
+        stale = true;
+        results.push(warn("rpc", "RPC_STALE_READ", n, `check ${n} read ${blind.length} account set(s) whose answer carries no context slot (a proxy that drops withContext?): their age cannot be checked against the Clock slot ${clock.slot}. The check was NOT evaluated and clears nothing (RB-6)`, { check: n, noSlot: blind.length, clockSlot: clock.slot, incomplete: true }));
+      }
       if (lagging.length) {
         stale = true; const worstLag = lagging.reduce((m, k) => { const d = clock.slot - ctx.slots.get(k); return d > m ? d : m; }, 0n);
-        results.push(warn("rpc", "RPC_STALE_READ", n, `check ${n} read ${lagging.length} account set(s) up to ${worstLag} slots behind the Clock slot ${clock.slot} (limit ${cfg.thresholds.snapshotLagSlots}): a lagging node answered (load-balanced url, or a failover in the middle of the pass). The check was NOT evaluated and clears nothing (RB-6)`, { check: n, lagSlots: worstLag, clockSlot: clock.slot, incomplete: true }));
+        if (!rs.some((r) => r.code === "CONS_STALE_SNAPSHOT")) results.push(warn("rpc", "RPC_STALE_READ", n, `check ${n} read ${lagging.length} account set(s) up to ${worstLag} slots behind the Clock slot ${clock.slot} (limit ${cfg.thresholds.snapshotLagSlots}): a lagging node answered (load-balanced url, or a failover in the middle of the pass). The check was NOT evaluated and clears nothing (RB-6)`, { check: n, lagSlots: worstLag, clockSlot: clock.slot, incomplete: true }));
       }
       // a check that reported "could not read" did not re-evaluate its subjects; on an untrustworthy RPC nothing was evaluated at all
       if (!unreliable && !stale && !rs.some((r) => r.data?.incomplete)) { ran.push(n); for (const x of rs.notEvaluated ?? []) notEvaluated.push({ check: n, ...x }); }
@@ -154,6 +176,7 @@ async function main() {
     if (extra.length || !isPubkey(d) || !/^\d+$/.test(v ?? "")) { console.error(`--ack-surplus takes DEX:SURPLUS (the Dex public key and the surplus, in token base units, that you accept as the new baseline: the value CONS_SURPLUS_DECREASED reports), not ${JSON.stringify(x).slice(0, 100)}. "all" and a bare Dex are no longer accepted: an acknowledgement covers one Dex and one value.`); process.exit(64); }
   }
   if (ackSurplus.length && a.interval) { console.error("--ack-surplus is one-shot: run it once (--once), not with --interval and not in a service file. It lowers a baseline in the state file and must not outlive the decision."); process.exit(64); }
+  if (ackSurplus.length && a.alerts) { console.error("--ack-surplus is refused with --alerts: the service line (cron, systemd, launchd) runs every pass, so an acknowledgement left in it would acknowledge the same surplus value again after every later loss of that size. Run the acknowledgement by hand, once, without --alerts (it sends its own notice to the configured sinks)."); process.exit(64); }
   if (ackSurplus.length && !stateFile) { console.error("--ack-surplus needs --state-file (the same file the service uses): the acknowledgement lowers the surplus baseline kept there; without it the ack does nothing."); process.exit(64); }
   for (const x of ackSurplus) if (!cfg.dexes.some((d) => d.dex === x.split(":")[0])) { console.error(`--ack-surplus ${x.split(":")[0]} is not one of the manifest's Dexes (--dex adds one)`); process.exit(64); }
   const loaded = stateFile ? loadState(stateFile) : { state: {}, status: "none" };
@@ -193,6 +216,7 @@ async function main() {
         if (router.lastDegraded > 0) { console.error(`alert delivery DEGRADED for ${router.lastDegraded} notification(s): delivered, but at least one real sink refused them (a dead primary or escalation sink; fix it before the next incident)`); okRun = false; }
       } catch (e) { console.error(`alert routing failed: ${e.message}`); okRun = false; }
     }
+    if (ackSurplus.length) await auditAck(rep, sinksFromEnv(process.env), (m) => console.error(m)); // a hand-run acknowledgement is an operator decision: page it (the router is not running)
     if (stateFile) { saveState(stateFile, state); opts.stateStatus = "ok"; }
     console.log(a.format === "json" ? toJson(rep, a.once ? 2 : undefined) : formatText(rep, { showOk: a["show-ok"] }));
     await sendHeartbeat({ env, file: a["heartbeat-file"], okRun });

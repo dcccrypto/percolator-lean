@@ -1,5 +1,5 @@
-worst=OK OK 8 WARN 0 CRIT 0 slot 213 exit 0
-OK   CONS_OK                  dex:9vYL5YDF  C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 212]
-OK   PRICE_OK                 dex  1/1 active markets inside the price age thresholds (slot 213)
-OK   STATE_SUMMARY            dex  1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 213)
+worst=OK OK 8 WARN 0 CRIT 0 slot 181 exit 0
+OK   CONS_OK                  dex:2Zvdtrtc  C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 180]
+OK   PRICE_OK                 dex  1/1 active markets inside the price age thresholds (slot 181)
+OK   STATE_SUMMARY            dex  1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 181)
 OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

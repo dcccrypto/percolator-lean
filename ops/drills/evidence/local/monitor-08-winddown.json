@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-21T09:56:29.049Z",
-  "slot": "509",
-  "unixTimestamp": "1797846988",
+  "at": "2026-12-21T10:53:51.812Z",
+  "slot": "476",
+  "unixTimestamp": "1797850431",
   "rpcHost": "http://127.0.0.1:28899",
   "rpcCalls": 22,
   "worst": "WARN",
@@ -25,11 +25,11 @@
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:9vYL5YDF",
-      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 508]",
+      "subject": "dex:2Zvdtrtc",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 475]",
       "data": {
-        "dex": "9vYL5YDFjgqQjuLwRzP6a1eFyApT34gnCxVT8MAowYwd",
-        "slot": "508",
+        "dex": "2ZvdtrtcLtpVJXuYPxp71PXTfKXRG7b17KkTLfNFXDrT",
+        "slot": "475",
         "V": "4000000000",
         "SPL": "4000000000",
         "C": "3996250000",
@@ -48,12 +48,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-SOL",
-      "reason": "SOL publishTime 5s old",
+      "reason": "SOL publishTime 4s old",
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
-        "ageSec": "5",
-        "publishTime": "1797846983",
-        "clockTs": "1797846988"
+        "ageSec": "4",
+        "publishTime": "1797850427",
+        "clockTs": "1797850431"
       }
     },
     {
@@ -61,12 +61,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-BTC",
-      "reason": "BTC publishTime 5s old",
+      "reason": "BTC publishTime 4s old",
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
-        "ageSec": "5",
-        "publishTime": "1797846983",
-        "clockTs": "1797846988"
+        "ageSec": "4",
+        "publishTime": "1797850427",
+        "clockTs": "1797850431"
       }
     },
     {
@@ -74,12 +74,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-ETH",
-      "reason": "ETH publishTime 5s old",
+      "reason": "ETH publishTime 4s old",
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
-        "ageSec": "5",
-        "publishTime": "1797846983",
-        "clockTs": "1797846988"
+        "ageSec": "4",
+        "publishTime": "1797850427",
+        "clockTs": "1797850431"
       }
     },
     {
@@ -87,13 +87,13 @@
       "code": "RELAY_HALTED_ACKED",
       "severity": "WARN",
       "subject": "dex/market-1",
-      "reason": "FeedRelay F3jJQf4VE4SZ1zYJ96NV3dyPHyitNwFGBWgDUbZFTN3M is HALTED (halt=1, guardian 6ePMqNh6Ktc6kycXkYqEpNYeDrtKCfTvsT568bAtBeS9): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
+      "reason": "FeedRelay JCqYM7FiW3ymm7oXENwD48kNnqBz9B3dEL1Ub98rb9EH is HALTED (halt=1, guardian AJPsqNjVkfWB1Fr6s2VPCHnvnWbSnn77BdpwSYhjWVYB): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]",
       "data": {
-        "market": "8pUV5yTMoheoBoC6MKvPfv9PaW2wzeSUgkLnQvm8GeQ8",
+        "market": "Cto37cqDxq742YXpYhVjuqGL1bSPzME5zTeBSAUPHgRq",
         "marketId": "1",
         "status": "WindDown",
-        "relay": "F3jJQf4VE4SZ1zYJ96NV3dyPHyitNwFGBWgDUbZFTN3M",
-        "guardian": "6ePMqNh6Ktc6kycXkYqEpNYeDrtKCfTvsT568bAtBeS9"
+        "relay": "JCqYM7FiW3ymm7oXENwD48kNnqBz9B3dEL1Ub98rb9EH",
+        "guardian": "AJPsqNjVkfWB1Fr6s2VPCHnvnWbSnn77BdpwSYhjWVYB"
       }
     },
     {
@@ -103,7 +103,7 @@
       "subject": "dex/market-1",
       "reason": "market 1 is in WIND-DOWN: positions can only be closed; opens are refused (RB-5)",
       "data": {
-        "market": "8pUV5yTMoheoBoC6MKvPfv9PaW2wzeSUgkLnQvm8GeQ8",
+        "market": "Cto37cqDxq742YXpYhVjuqGL1bSPzME5zTeBSAUPHgRq",
         "marketId": "1",
         "status": "WindDown"
       }
@@ -113,12 +113,12 @@
       "code": "STATE_OI",
       "severity": "OK",
       "subject": "dex",
-      "reason": "open interest per market (slot 509): 1: long 7500000 / short 7500000",
+      "reason": "open interest per market (slot 476): 1: long 7500000 / short 7500000",
       "data": {
-        "slot": "509",
+        "slot": "476",
         "markets": [
           {
-            "market": "8pUV5yTMoheoBoC6MKvPfv9PaW2wzeSUgkLnQvm8GeQ8",
+            "market": "Cto37cqDxq742YXpYhVjuqGL1bSPzME5zTeBSAUPHgRq",
             "marketId": "1",
             "status": "WindDown",
             "oiLong": "7500000",
@@ -133,7 +133,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 0 active, 0 resolved, 0 tombstoned, 1 other (slot 509)",
+      "reason": "1 markets: 0 active, 0 resolved, 0 tombstoned, 1 other (slot 476)",
       "data": {
         "active": 0,
         "resolved": 0,

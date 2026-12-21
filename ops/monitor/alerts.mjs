@@ -202,6 +202,19 @@ export async function sendHeartbeat({ env = process.env, fetch: fetchFn = global
   } catch { return { sent: false, reason: "network error" }; }
 }
 
+/** A hand-run `--ack-surplus` pass has no router: send the CONS_SURPLUS_ACKED results to every real sink as one-shot audit notices. Returns the number delivered; logs (never throws) when nothing could be sent. */
+export async function auditAck(rep, sinks, log = () => {}) {
+  const acked = (rep.results ?? []).filter((r) => r.code === "CONS_SURPLUS_ACKED"); let n = 0;
+  const real = sinks.filter((s) => !s.logOnly && s.role === "primary");
+  for (const r of acked) {
+    const m = { kind: "FIRING", severity: "WARN", key: `${r.check}|${r.code}|${r.subject}`, title: `${r.code} ${r.subject}`, text: r.reason, code: r.code, subject: r.subject, check: r.check, firstSeen: new Date().toISOString(), runbook: "runbooks/RB-3-conservation-violation.md" };
+    let ok = false;
+    for (const s of real) { try { await s.send(m); ok = true; } catch (e) { log(e.message); } }
+    if (ok) n++; else log(`the acknowledgement of ${r.subject} was applied but NO real sink accepted the audit notice: tell the Decider yourself`);
+  }
+  return n;
+}
+
 /** `--test-alert`: send one test message to every CONFIGURED sink; sends nothing (and says so) when none is configured. */
 export async function testAlert(sinks, env = process.env) {
   if (!sinks.length) return { sent: [], delivered: false, note: "no alert sink is configured (set ALERT_TELEGRAM_*, ALERT_SLACK_WEBHOOK, ALERT_DISCORD_WEBHOOK or ALERT_WEBHOOK_URL): nothing was sent" };

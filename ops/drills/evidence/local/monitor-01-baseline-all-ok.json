@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-21T09:55:15.005Z",
-  "slot": "213",
-  "unixTimestamp": "1797846914",
+  "at": "2026-12-21T10:52:38.154Z",
+  "slot": "181",
+  "unixTimestamp": "1797850357",
   "rpcHost": "http://127.0.0.1:28899",
   "rpcCalls": 22,
   "worst": "OK",
@@ -25,11 +25,11 @@
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:9vYL5YDF",
-      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 212]",
+      "subject": "dex:2Zvdtrtc",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 180]",
       "data": {
-        "dex": "9vYL5YDFjgqQjuLwRzP6a1eFyApT34gnCxVT8MAowYwd",
-        "slot": "212",
+        "dex": "2ZvdtrtcLtpVJXuYPxp71PXTfKXRG7b17KkTLfNFXDrT",
+        "slot": "180",
         "V": "4000000000",
         "SPL": "4000000000",
         "C": "3997000000",
@@ -48,11 +48,11 @@
       "code": "PRICE_OK",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1/1 active markets inside the price age thresholds (slot 213)",
+      "reason": "1/1 active markets inside the price age thresholds (slot 181)",
       "data": {
         "fresh": 1,
         "considered": 1,
-        "slot": "213"
+        "slot": "181"
       }
     },
     {
@@ -64,8 +64,8 @@
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
         "ageSec": "3",
-        "publishTime": "1797846911",
-        "clockTs": "1797846914"
+        "publishTime": "1797850354",
+        "clockTs": "1797850357"
       }
     },
     {
@@ -77,8 +77,8 @@
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
         "ageSec": "3",
-        "publishTime": "1797846911",
-        "clockTs": "1797846914"
+        "publishTime": "1797850354",
+        "clockTs": "1797850357"
       }
     },
     {
@@ -90,8 +90,8 @@
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
         "ageSec": "3",
-        "publishTime": "1797846911",
-        "clockTs": "1797846914"
+        "publishTime": "1797850354",
+        "clockTs": "1797850357"
       }
     },
     {
@@ -99,12 +99,12 @@
       "code": "STATE_OI",
       "severity": "OK",
       "subject": "dex",
-      "reason": "open interest per market (slot 213): 1: long 10000000 / short 10000000",
+      "reason": "open interest per market (slot 181): 1: long 10000000 / short 10000000",
       "data": {
-        "slot": "213",
+        "slot": "181",
         "markets": [
           {
-            "market": "8pUV5yTMoheoBoC6MKvPfv9PaW2wzeSUgkLnQvm8GeQ8",
+            "market": "Cto37cqDxq742YXpYhVjuqGL1bSPzME5zTeBSAUPHgRq",
             "marketId": "1",
             "status": "Active",
             "oiLong": "10000000",
@@ -119,7 +119,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 213)",
+      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 181)",
       "data": {
         "active": 1,
         "resolved": 0,

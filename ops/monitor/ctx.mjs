@@ -7,14 +7,16 @@ export function makeCtx({ rpc, cfg, opts = {}, state = {}, log = () => {} }) {
   // Every chain read records the slot of the node's answer (its `context.slot`) under its memo key. `touched` is the set of keys the CURRENT check used
   // (a memoised read used by two checks counts for both). runChecks compares them with the Clock slot after each check: a read that is far behind the
   // Clock came from a lagging node (load-balanced pool, failover onto a fallback) and cannot be used to clear anything.
-  const slots = new Map(), touched = new Set();
-  const once = (k, f) => { touched.add(k); if (!memo.has(k)) memo.set(k, f().then((r) => { if (k !== "clock" && r && typeof r === "object" && r.slot !== undefined && r.slot !== null) slots.set(k, BigInt(r.slot)); return r; })); return memo.get(k); };
+  // `noSlot`: keys whose answer carried NO context slot (a getProgramAccounts answer from a proxy that drops `withContext` is a bare array): its age cannot be
+  // checked, so it counts as unverifiable, never as fresh (runChecks treats a touched key in `noSlot` like a stale read).
+  const slots = new Map(), touched = new Set(), noSlot = new Set();
+  const once = (k, f) => { touched.add(k); if (!memo.has(k)) memo.set(k, f().then((r) => { if (k !== "clock" && r && typeof r === "object") { if (r.slot === null) noSlot.add(k); else if (r.slot !== undefined) { slots.set(k, BigInt(r.slot)); noSlot.delete(k); } } return r; })); return memo.get(k); };
   const skipped = [];
   const ctx = {
     rpc, cfg, opts, state, log, skipped, th: cfg.thresholds,
-    slots, touched,
+    slots, touched, noSlot,
     /** record a read the check made itself (not through a memoised getter) */
-    observe: (k, slot) => { touched.add(k); if (slot !== undefined && slot !== null) slots.set(k, BigInt(slot)); },
+    observe: (k, slot) => { touched.add(k); if (slot !== undefined && slot !== null) slots.set(k, BigInt(slot)); }, // (null = nothing was read, e.g. no ProgramData to fetch)
     clock: () => once("clock", () => rpc.getClock()),
     /** all Market accounts of one Dex: 1 getProgramAccounts (dataSize 464 + memcmp dex@16) */
     markets: (dex, fresh = false) => { if (fresh) memo.delete(`m:${dex}`); return once(`m:${dex}`, async () => {
