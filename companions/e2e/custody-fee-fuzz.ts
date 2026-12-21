@@ -178,10 +178,11 @@ async function main() {
     const val = (disc: number) => (disc === 3 ? 7n : ok32[disc - 1]);
     const sweep = (cls: string, cbs: { d: number[]; acc?: boolean }[]) => {
       const ixs = [...cbs.map((c) => cbIx(c.d, c.acc ? [{ pubkey: seller.publicKey, isSigner: false, isWritable: false }] : [])), pay(), op7()];
+      // compiled once here and given to the client as serialized legacy message bytes (the same parse after the message; half the run time)
       const tx = new Transaction().add(...ixs); tx.feePayer = buyer.publicKey; tx.recentBlockhash = PublicKey.default.toBase58();
       const msg: any = tx.compileMessage(); const keys: PublicKey[] = msg.accountKeys, nSig = msg.header.numRequiredSignatures;
       const ref = agaveRef(nSig, msg.compiledInstructions.map((c: any) => ({ prog: keys[c.programIdIndex].toBase58(), data: Uint8Array.from(c.data) })));
-      let r: string[]; try { r = C.checkSaleTransaction(tx, { program: CP, rec, buyer: buyer.publicKey, destTok, commit, payment, maxFeeLamports: 0n }); }
+      let r: string[]; try { r = C.checkSaleTransaction(Buffer.from(msg.serialize()), { program: CP, rec, buyer: buyer.publicKey, destTok, commit, payment, maxFeeLamports: 0n }); }
       catch (e: any) { fail("C.threw", `${cls}: ${String(e?.message ?? e).slice(0, 100)}`); return; }
       inc("C.inputs"); inc("C.inputs." + cls);
       const what = `${cls} ${JSON.stringify(cbs.map((c) => (c.acc ? "acc:" : "") + Buffer.from(c.d).toString("hex")))}`.slice(0, 140);
