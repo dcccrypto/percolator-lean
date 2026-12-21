@@ -10,7 +10,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   LAMPORTS_PER_SOL, SIG_FEE_LAMPORTS, RENT_HISTORIC, RENT_DEVNET_21DEC2026, rentExempt, bufferAccountLen, programDataAccountLen,
-  PROGRAM_ACCT_LEN, writeChunkSize, writeTxCount, loadJson, parseAuthority, releaseSet, makeRpc,
+  PROGRAM_ACCT_LEN, writeChunkSize, writeTxCount, loadJson, parseAuthority, releaseSet, makeRpc, isMain,
 } from './lib/common.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -126,7 +126,7 @@ export function programSteps(p, eff, costs, params) {
         ? `Irreversible once confirmed: do NOT run this step unless step ${n}.4 passed (it reads BOTH RPCs: rpc1 and rpc2 must be independent providers). If the tx errored, re-run it; if unsure whether it landed, read the authority with verify-onchain (--cluster ${params.cluster} --expect-authority none) first.`
         : `If the tx errored, re-run it (still under the deployer). If it landed with a WRONG address the program is stranded under that address: check the vault address with the Squads UI before this step, and use verify (step 6) right after.` },
     { id: `${n}.6`, phase: 'verify-authority', program: n, chain: false, readOnly: true,
-      cmd: `node deploy/verify-onchain.mjs --rpc ${PH.rpc} --cluster ${params.cluster} --release ${PH.release} --program-id-map ${PH.ids} --only ${n} --expect-authority ${finalAuthExpect}${zt} --retry-secs 90`,
+      cmd: `node deploy/verify-onchain.mjs --rpc ${PH.rpc} --cluster ${params.cluster} --release ${PH.release} --program-id-map ${PH.ids} --only ${n} --expect-authority ${finalAuthExpect} --prior-authority ${PH.deployerPub}${zt} --retry-secs 90`,
       note: `authority is now ${finalAuthExpect === 'none' ? 'None (burned)' : finalAuthExpect}`,
       abort: 'Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.' },
   ];
@@ -370,4 +370,4 @@ async function main(argv) {
   const t = plan.totals;
   console.log(`plan: ${plan.programs.length} programs, net ${sol(t.net)} SOL${usd(t.net, plan.params.solUsd)}, deployer needs ${sol(plan.requirement.requiredLamports)} SOL; ${plan.final ? 'FINAL' : 'DRAFT'} -> ${resolve(o.out)}/{plan.json,PLAN.md}`);
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch((e) => { console.error(e.stack ?? e.message); process.exit(2); });
+if (isMain(import.meta.url)) main(process.argv.slice(2)).catch((e) => { console.error(e.stack ?? e.message); process.exit(2); });

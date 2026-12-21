@@ -10,7 +10,7 @@
 # a653dcf sources do. --use-built proves only that the files in DIR ARE the certified bytes. Both print a WEAKER GUARANTEE note.
 # Reuses the pinned tree (PIN_DIR, default ~/leanmig/src/percolator-lean-a653dcf) READ-ONLY; wall time: see deploy/README.md.
 set -euo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd -P); ROOT=$(cd "$HERE/.." && pwd -P) # physical paths: the node CLIs also resolve symlinks
 REL=${RELEASE_JSON:-$HERE/release.json}
 NAME=all; USE_BUILT=""; OUT=""; STAGE=0; CORE_REEMIT=0
 PIN_DIR=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}

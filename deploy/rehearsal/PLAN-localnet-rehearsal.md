@@ -95,11 +95,11 @@ Abort / rollback: Irreversible once confirmed: do NOT run this step unless step 
 
 **betagate.6 verify-authority**: authority is now None (burned)
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
-## oracle_adapter (core) -- 2b4c1e5a6cffe486, 25152 B, authority: `squads:Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP` timelock 72h [planned]
+## oracle_adapter (core) -- 2b4c1e5a6cffe486, 25152 B, authority: `squads:7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV` timelock 72h [planned]
 
 **oracle_adapter.1 write-buffer**: 27 write txs of 960 B; buffer rent 0.176206 SOL is refunded at deploy
 ```sh
@@ -125,21 +125,21 @@ node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:oracle_adapter> --buffer <new buffer> ...), or stop the whole procedure.
 
-**oracle_adapter.5 authority**: hand the upgrade authority to the Squads vault Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
+**oracle_adapter.5 authority**: hand the upgrade authority to the Squads vault 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
 ```sh
-solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --skip-new-upgrade-authority-signer-check
+solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV --skip-new-upgrade-authority-signer-check
 ```
 Abort / rollback: If the tx errored, re-run it (still under the deployer). If it landed with a WRONG address the program is stranded under that address: check the vault address with the Squads UI before this step, and use verify (step 6) right after.
 
-**oracle_adapter.6 verify-authority**: authority is now Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
+**oracle_adapter.6 verify-authority**: authority is now 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --allow-zero-tail --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV --prior-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
 Squads side (prose, not a command): after oracle_adapter.5 the vault is the upgrade authority. A future upgrade is: write the new ELF to a buffer, `solana program set-buffer-authority <BUFFER> --new-buffer-authority <SQUADS_VAULT>`, create a "program upgrade" proposal in Squads naming <PROGRAM_ID:oracle_adapter>, buffer and spill address, members approve to threshold, wait the timelock (72h), execute.
 
-## launcher (addon) -- f8089e568cbbdde6, 75888 B, authority: `squads:Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP` timelock 72h [planned]
+## launcher (addon) -- f8089e568cbbdde6, 75888 B, authority: `squads:7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV` timelock 72h [planned]
 
 **launcher.1 write-buffer**: 80 write txs of 960 B; buffer rent 0.529329 SOL is refunded at deploy
 ```sh
@@ -165,15 +165,15 @@ node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster
 ```
 Abort / rollback: Mismatch: do NOT burn or hand over. The deployer still holds the authority: upgrade the program from a fresh buffer of the certified ELF (solana program deploy --program-id <PROGRAM_KEYPAIR:launcher> --buffer <new buffer> ...), or stop the whole procedure.
 
-**launcher.5 authority**: hand the upgrade authority to the Squads vault Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
+**launcher.5 authority**: hand the upgrade authority to the Squads vault 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
 ```sh
-solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --skip-new-upgrade-authority-signer-check
+solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV --skip-new-upgrade-authority-signer-check
 ```
 Abort / rollback: If the tx errored, re-run it (still under the deployer). If it landed with a WRONG address the program is stranded under that address: check the vault address with the Squads UI before this step, and use verify (step 6) right after.
 
-**launcher.6 verify-authority**: authority is now Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP
+**launcher.6 verify-authority**: authority is now 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -209,8 +209,8 @@ Recommendation:
 | program | role | recommended | planned | notes / pending |
 |---|---|---|---|---|
 | betagate | addon | squads:UNSET, timelock 72h | burn |  |
-| oracle_adapter | core | squads:UNSET, timelock 72h | squads:Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP |  |
-| launcher | addon | squads:UNSET, timelock 72h | squads:Ew8678XX3AoZGmbucVgavNe7KXzhGgZKowixUcyrAwEP |  |
+| oracle_adapter | core | squads:UNSET, timelock 72h | squads:7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV |  |
+| launcher | addon | squads:UNSET, timelock 72h | squads:7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV |  |
 
 Open decisions:
 - Timelock: 24h vs >= 72h (one number per multisig).

@@ -12,7 +12,7 @@ Node >= 20 (ESM `.mjs`), bash, zero npm dependencies. The human procedure is in 
 | `build-certified.sh [name\|all]` | rebuild with the repo recipe (`--certify`), compare sha256 + length; refuses a PIN_DIR that is not a clean checkout of `coreRev`; an unknown name is exit 2. `--use-built DIR` only compares (WEAKER guarantee, labelled in the output); a Core re-emission is labelled weaker too; `--stage-hints` copies matching ELFs from known local paths |
 | `compare-built.mjs` | the hash/length comparison used by the above |
 | `plan.mjs` | DRY-RUN planner: sizes, rent, tx counts, fees, deployer balance requirement, ordered commands with placeholders, rollback per step, authority PROPOSAL. Writes `plan.json` + `PLAN.md` |
-| `verify-onchain.mjs` | read-only after-deploy verification (bytes, loader, executable, authority), optional second RPC (context slots compared). Requires `--cluster` unless every RPC is loopback, an authority flag (or `--no-authority-check`, printed as AUTHORITY NOT CHECKED), and at least one program; prints every RPC genesis hash; `--retry-secs` only retries "not finalized yet" states (a missing account, or an authority-only difference right after set-upgrade-authority) and re-reads once more to confirm a pass that followed failures; any other difference is final |
+| `verify-onchain.mjs` | read-only after-deploy verification (bytes, loader, executable, authority), optional second RPC (an independent provider: the same remote host twice is refused; context slots of the two RPCs are compared within one read). Requires `--cluster` unless every RPC is loopback, an authority flag (or `--no-authority-check`, printed as AUTHORITY NOT CHECKED), and at least one program; prints every RPC genesis hash. `--retry-secs` retries only "not visible yet" states: a missing account, or an authority-only difference whose observed authority is exactly `--prior-authority KEY` (the holder being replaced; the plan's step n.6 passes the deployer; without the flag every authority difference is final at once, and so is any third key). Every read is recorded (printed when there is more than one, and written to `--json` under `results[].reads`). After a failing read a PASS needs two consecutive passing reads whose context slots never go backwards per RPC and are newer than every failing read of that RPC: a lagging replica cannot turn a failure into a PASS (it only stretches the wait until the deadline). One RPC can still be wrong on a single read: `--rpc2` is the cover. Any other difference is final |
 | `check-cluster.mjs` | read-only pre-flight: genesis hash, loader, SBPFv3 feature active, Rent parameters |
 | `make-ids.mjs` | writes `ids.json` (name -> program id) from program keypair files (public keys only) |
 | `exec-plan.mjs` | rehearsal executor: runs the plan's exact commands against a LOCAL validator (refuses mainnet/devnet) |
@@ -47,7 +47,7 @@ The program list, hashes and authority policy are read from this file only; no s
 ## Commands
 
 ```sh
-node --test deploy/test/*.test.mjs                 # all unit + mock-RPC tests
+node --test deploy/test/*.test.mjs                 # all unit + mock-RPC tests; keep the glob: `node --test deploy/test` (a directory) fails on Node 25 with MODULE_NOT_FOUND
 node deploy/check-release.mjs [--stack-manifest M] [--pin-dir PIN]
 deploy/test/mutants.sh                             # hand mutants of verify / plan / check-release / compare-built / build-certified / common, all must be killed
 deploy/build-certified.sh --use-built DIR [--stage-hints]
@@ -55,7 +55,7 @@ deploy/build-certified.sh betagate                 # live rebuild (Lean + lean-s
 node deploy/plan.mjs --cluster mainnet-beta --rent-source offline|rpc [--rpc URL] --sol-usd 150 --priority-fee-microlamports 5000 [--final-plan] [--out DIR]
 node deploy/verify-onchain.mjs --rpc URL [--rpc2 URL2] --release deploy/release.json (--program-id-map ids.json | --devnet-ids) \
      (--expect-authority-from plan.json | --expect-authority <pubkey|none> | --no-authority-check) [--only a,b] [--allow-zero-tail] \
-     --cluster mainnet-beta|devnet|localnet [--commitment finalized|confirmed] [--max-slot-skew N] [--retry-secs N] [--json out.json]
+     [--cluster mainnet-beta|devnet|localnet (required unless every RPC is loopback)] [--commitment finalized|confirmed] [--max-slot-skew N] [--retry-secs N [--prior-authority KEY]] [--json out.json]
 node deploy/check-cluster.mjs --rpc URL --cluster mainnet-beta --elf-dir DIR
 deploy/rehearsal/run-rehearsal.sh                  # local validator rehearsal (port 18899), ~5 min
 deploy/rehearsal/devnet-readonly.sh                # read-only devnet checks
@@ -87,4 +87,4 @@ BPF upgradeable loader **v3**. v4 (`solana program-v4`) saves the programdata ac
 * Program ids on mainnet are generated offline by the deployer; the tooling never assumes the devnet ids.
 * solana CLI is agave >= 4.x. CLI 3.1.15 rejects the certified SBPFv3 ELFs client-side (it does not know the v3 feature id): `rehearsal/cli-3.1.15-rejects-sbpfv3.log`.
 * The SBPFv3 feature is active on the target cluster. Verified on devnet and the local validator. **Not verified on mainnet (this lane may not query it)**: `check-cluster.mjs` is the pre-flight that decides it.
-* The rehearsal used a local test validator (agave 4.4.2); mainnet adds real fee markets, leader skips and RPC lag. The tooling covers lag (`--retry-secs`, `finalized`, 2-RPC agreement), not congestion.
+* The rehearsal used a local test validator (agave 4.4.2); mainnet adds real fee markets, leader skips and RPC lag. The tooling covers lag (`--retry-secs` with `--prior-authority` for the authority hand-over, `finalized`, two independent RPCs), not congestion. A retry never improves the evidence: it can only wait for a node that is as new as the failing read.

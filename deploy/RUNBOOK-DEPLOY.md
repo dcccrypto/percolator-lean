@@ -44,9 +44,9 @@ Order: smallest program as canary, then the rest one at a time (the plan fixes i
 1. `write-buffer`: uploads the ELF to a buffer you hold the key of.
 2. `verify-buffer`: dumps the buffer and checks its sha256 equals the certified hash. **Gate: mismatch = stop.**
 3. `deploy`: creates the program and programdata from the buffer.
-4. `verify-bytes`: on-chain ELF == certified ELF on BOTH RPCs (`--rpc2` is in the command), loader v3, executable, authority still the deployer, `--cluster` set to the plan's cluster. **Gate before any burn or hand-over.** A difference in the bytes, length, loader, owner, executable flag or PDA is final (the verifier only retries a missing account, or an authority-only difference right after an authority change, and confirms a pass that followed failures with one more read).
+4. `verify-bytes`: on-chain ELF == certified ELF on BOTH RPCs (`--rpc2` is in the command), loader v3, executable, authority still the deployer, `--cluster` set to the plan's cluster. **Gate before any burn or hand-over.** A difference in the bytes, length, loader, owner, executable flag or PDA is final, and so is any authority difference here (this step passes no `--prior-authority`: only a missing account is retried, i.e. a deploy that is not `finalized` yet).
 5. `authority`: burn (`--final`) or hand over to the Squads vault. Reviewer confirms out loud: program name, burn or vault address.
-6. `verify-authority`: authority is exactly the plan's value (None for burn).
+6. `verify-authority`: authority is exactly the plan's value (None for burn). The command carries `--prior-authority <DEPLOYER_PUBKEY>`: right after the hand-over the `finalized` view lags by about 13 s and still shows the deployer, so a read that shows the deployer is waited out (up to 90 s). A read that shows any other key, or different bytes, is final at once. The reads are printed; a PASS needs two consecutive passing reads at slots newer than every failing read. Keep the printed reads (or `--json`) with the release record.
 
 The next program starts only after step 6 passed. After all programs: `post.1` (2-RPC verify of everything with `--expect-authority-from plan.json`), `post.2` (`solana program show` for each id), archive `plan.json`, the verify output, `ids.json`.
 
@@ -54,7 +54,7 @@ The canary is a full dress rehearsal of the procedure on a real program. If anyt
 
 ## 5. Abort conditions (stop, do not "fix forward")
 
-* any `verify-*` exit != 0, any hash or authority difference, any 2-RPC disagreement (wait for finalization and retry once; if it persists, stop);
+* any `verify-*` exit != 0, any hash or authority difference, any 2-RPC disagreement (wait for finalization and re-run once with `--retry-secs`; if it persists, stop);
 * a step that "may or may not have landed": read the chain (`solana program show`, `verify-onchain`) before repeating it;
 * genesis hash, SBPFv3 feature, or CLI version check failing;
 * deployer balance below what the remaining programs need;
@@ -69,7 +69,7 @@ Recovery per step is printed under each command in PLAN.md ("Abort / rollback").
 |---|---|
 | buffer authority theft window (someone with the buffer authority rewrites the buffer between check and deploy) | buffer authority is the deployer key only; `verify-buffer` runs seconds before `deploy`; `verify-bytes` runs after |
 | program stays under a hot key | one program at a time; authority step directly after the byte check |
-| stale or lying RPC | commitment `finalized`, `--retry-secs`, two independent RPCs must agree, genesis check |
+| stale or lying RPC | commitment `finalized`, two independent RPCs (different hosts) must agree, genesis check. `--retry-secs` is NOT a cover for a lying or lagging RPC: it only waits for a not-yet-finalized change, and a lagging replica can never turn an earlier failing read into a PASS (older context slots do not count). One RPC can still be wrong on a single read |
 | burn of the wrong bytes | burn only after `verify-bytes` passed on both RPCs |
 | Squads address typo / multisig-vs-vault confusion | reviewer matches the vault address in Squads; `verify-authority` compares to the plan; the first Squads upgrade (a no-op) should be rehearsed on devnet before relying on it |
 | programdata too small for a later upgrade | `maxLen` = `len` by default; `solana program extend` exists but must be in the Squads path too |

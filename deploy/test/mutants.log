@@ -58,5 +58,36 @@ KILLED   M49 compare-built: 0 rows exits 0
 KILLED   M50 compare-built: --use-built label dropped
 KILLED   M51 build-certified: pin check skipped before a rebuild
 KILLED   M53 compare-built: emit-build-spec accepts programs outside the release set
+KILLED   MY1 retry: stop only when EVERY failing program is final (one final FAIL + one missing keeps retrying)
+KILLED   MY2 retry 2-RPC: retryable even if another RPC has a final difference
+KILLED   MY3 cluster: only rpc1 decides whether --cluster is required (remote rpc2 ignored)
+KILLED   MY4 cluster: --cluster devnet no longer compares the genesis
+KILLED   MY5 slot compare: last-deploy slot dropped from the 2-RPC agreement key
+KILLED   MY6 slot compare: skew computed over rpc1 reads only
+KILLED   MY7 selection: unknown --only names silently dropped (launcher,betagat checks 1)
+KILLED   MY8 authority-required: exclusive authority flags no longer enforced
+KILLED   MY9 pin: coreRev of 1 hex char accepted as a prefix
+KILLED   MY10 retry: programdata-missing retryable even with other diffs on the program account (wrong owner + missing pd)
+KILLED   D1a retry: reads older than an earlier read of the same RPC count
+KILLED   D1b retry: a pass at a slot not newer than a failing read counts
+KILLED   D1c retry: failing reads do not raise the failing mark
+KILLED   D1d retry: the high-water slot is never raised
+KILLED   D1e retry: any authority is retried, not only the prior holder
+KILLED   D1f retry: only the last read is kept in the record
+KILLED   D1g retry: a stale pass is a final failure instead of "not yet"
+KILLED   D1h verify: --prior-authority accepted with --no-authority-check
+KILLED   D1i verify: --prior-authority not validated as a key
+KILLED   D1j verify: the READS log is never printed
+KILLED   D1k plan: step n.6 without --prior-authority
+KILLED   D1l verify: two RPCs on one remote host accepted
+KILLED   D1m common: testnet genesis unknown (localnet accepts a testnet RPC)
+KILLED   N1a common: isMain compares unresolved paths
+KILLED   N1b common: isMain resolves only argv[1]
+KILLED   N1c verify-onchain: main guard by hand (no realpath)
+KILLED   N1d compare-built: main guard by hand (no realpath)
+KILLED   N1e check-release: main guard by hand (no realpath)
+KILLED   N1f check-cluster: main guard by hand (no realpath)
+KILLED   N1g plan: main guard by hand (no realpath)
+KILLED   N1h verify-onchain: CLI never runs (exit 0, no output)
 
-mutants: 60 killed, 0 survived, 0 pattern errors (of 60)
+mutants: 91 killed, 0 survived, 0 pattern errors (of 91)

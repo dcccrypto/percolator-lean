@@ -1,7 +1,8 @@
 #!/bin/bash
 # CI: rebuild + certify the launcher ELF with Toly's recipe (build.sh, lean-svm --certify) and compare its sha256 with
-# ci/elf-hashes.txt (the ELF the e2e evidence was produced with). Optional: CORE=1 also rebuilds Toly's Core ELF at the
-# pin and checks it against his certified hash (abi.ts LEAN_CODE.percolator, 113,544 B).
+# ci/elf-hashes.txt (the ELF the e2e evidence was produced with). Optional: CORE=1 also re-emits the Core ELF from the
+# pin (a653dcf) and checks it against the hash certified in TypedCertifiedIndex.lean at that pin (a79323f1..., 113,664 B), the same value as
+# deploy/release.json. Toly's abi.ts LEAN_CODE.percolator (113,544 B) is a different Core build and is NOT what this checks (which Core ships is open).
 set -euo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
 if [ -z "${PIN_DIR:-}" ] && [ -d ../src/percolator-lean-a653dcf ]; then export PIN_DIR=$(cd ../src/percolator-lean-a653dcf && pwd); fi

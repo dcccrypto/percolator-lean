@@ -13,6 +13,9 @@ cleanup() { [ -n "$VPID" ] && kill "$VPID" 2>/dev/null; sleep 1; rm -rf "$W"; ec
 trap cleanup EXIT
 export PATH=$AGAVE:$PATH
 SOL=$AGAVE/solana
+# wait until the FINALIZED slot is newer than the confirmed slot seen now (so a just-landed upgrade is in the finalized view that verify reads).
+# A fixed sleep is not enough on a loaded machine: the finalized view lagged more than 20 s in the 21 Dec re-run. verify treats a bytes difference as final.
+WAIT_FINAL() { local s f i; s=$($SOL slot -u $U --commitment confirmed); echo "(waiting for the finalized slot to pass confirmed slot $s: verify reads finalized state, which lags a just-landed change by about 13 s)"; for i in $(seq 1 120); do f=$($SOL slot -u $U --commitment finalized); [ "$f" -gt "$s" ] && { echo "(finalized slot $f)"; return 0; }; sleep 1; done; echo "WARNING: finalized slot did not pass $s in 120 s"; return 1; }
 RUN() { echo; echo "\$ $*"; "$@"; local c=$?; echo "[exit $c]"; return $c; }
 exec > >(sed -E -e 's/^([a-z]+( [a-z]+){11})$/[seed phrase line scrubbed]/' -e "s|$HOME|~|g" | tee "$LOGDIR/rehearsal-localnet.log") 2>&1
 {
@@ -57,11 +60,11 @@ b[at]=b[at]===0x61?0x62:0x61;fs.writeFileSync(process.argv[2],b);console.log("fl
 LID=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).launcher)' "$W/ids.json")
 solana-keygen new --no-bip39-passphrase --silent --outfile "$W/tb1.json"; solana-keygen new --no-bip39-passphrase --silent --outfile "$W/tb2.json"; solana-keygen new --no-bip39-passphrase --silent --outfile "$W/tb3.json"; solana-keygen new --no-bip39-passphrase --silent --outfile "$W/tb4.json"
 RUN $SOL program deploy "$W/launcher-tampered.so" --buffer "$W/tb1.json" --program-id "$LID" --upgrade-authority "$W/vault.json" --keypair "$W/deployer.json" -u $U
-echo "(waiting 20 s for the upgrade to be finalized: verify reads finalized state, which lags a just-landed change by about 13 s)"; sleep 20
+WAIT_FINAL
 RUN node deploy/verify-onchain.mjs --rpc $U --release "$W/release.json" --program-id-map "$W/ids.json" --expect-authority-from "$W/plan/plan.json" --allow-zero-tail --retry-secs 60 --only launcher
 echo; echo "== 5b. TAMPER 2: replace the Launcher with a different certified program (oracle_adapter ELF), verify must FAIL"
 RUN $SOL program deploy "$W/elfs/oracle_adapter.so" --buffer "$W/tb2.json" --program-id "$LID" --upgrade-authority "$W/vault.json" --keypair "$W/deployer.json" -u $U
-echo "(waiting 20 s for the upgrade to be finalized: verify reads finalized state, which lags a just-landed change by about 13 s)"; sleep 20
+WAIT_FINAL
 RUN node deploy/verify-onchain.mjs --rpc $U --release "$W/release.json" --program-id-map "$W/ids.json" --expect-authority-from "$W/plan/plan.json" --allow-zero-tail --retry-secs 60 --only launcher
 echo; echo "== 5c. burned BetaGate cannot be upgraded by anyone (even with a funded key)"
 BID=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).betagate)' "$W/ids.json")
@@ -70,7 +73,7 @@ echo; echo "== 5d. verify with the wrong expected authority must FAIL (BetaGate 
 RUN node deploy/verify-onchain.mjs --rpc $U --release "$W/release.json" --program-id-map "$W/ids.json" --expect-authority "$DEPLOYER" --only betagate
 echo; echo "== 6. recovery: re-upgrade the Launcher from the certified ELF (vault key), verify PASS again"
 RUN $SOL program deploy "$W/elfs/percolator_launcher.so" --buffer "$W/tb4.json" --program-id "$LID" --upgrade-authority "$W/vault.json" --keypair "$W/deployer.json" -u $U
-echo "(waiting 20 s for the upgrade to be finalized: verify reads finalized state, which lags a just-landed change by about 13 s)"; sleep 20
+WAIT_FINAL
 RUN node deploy/verify-onchain.mjs --rpc $U --rpc2 $U --release "$W/release.json" --program-id-map "$W/ids.json" --expect-authority-from "$W/plan/plan.json" --allow-zero-tail --retry-secs 60
 echo; echo "== 7. ABORT DRILL (no priority fee): write the BetaGate buffer again from a no-priority plan, check chunk size / tx count, then roll it back with the plan's own rollback command"
 RUN node deploy/plan.mjs --cluster localnet --release "$W/release.json" --final-plan --priority-fee-microlamports 0 --out "$W/plan0"

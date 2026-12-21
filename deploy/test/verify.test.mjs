@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { verifyProgram, verifyAll, verifyWithRetry, expectedFromPlan, endpointPolicy, genesisGate, renderResults, COMMITMENTS, DEFAULT_MAX_SLOT_SKEW } from '../verify-onchain.mjs';
 import { LOADER_V3 } from '../lib/common.mjs';
-import { ID_A, ID_B, AUTH, VAULT, OTHER, fakeElf, mockRpc, deploy, fixtureRelease, programAccountData, programDataData } from './helpers.mjs';
+import { ID_A, ID_B, AUTH, VAULT, OTHER, fakeElf, mockRpc, ticker, deploy, fixtureRelease, programAccountData, programDataData } from './helpers.mjs';
 import { programDataAddress } from '../lib/common.mjs';
 
 const elfA = fakeElf(3000, 1), elfB = fakeElf(1500, 2);
@@ -110,14 +110,14 @@ test('expectedFromPlan: burn -> null; UNSET refuses; unknown program throws', ()
 test('verifyWithRetry: passes once the deployment becomes visible; gives up at the deadline', async () => {
   const { verifyWithRetry } = await import('../verify-onchain.mjs');
   const s = new Map(); let t = 0, calls = 0;
-  const args = { rpcs: [mockRpc(s)], release: rel, ids: { alpha: ID_A, beta: ID_B }, only: ['alpha'], expectAuthority: AUTH };
+  const args = { rpcs: [mockRpc(s, ticker())], release: rel, ids: { alpha: ID_A, beta: ID_B }, only: ['alpha'], expectAuthority: AUTH };
   const sleep = async (ms) => { t += ms; calls++; if (calls === 2) deploy(s, rel.programs[0], ID_A, elfA); };
   const ok = await verifyWithRetry(args, { retrySecs: 30, intervalMs: 3000, now: () => t, sleep });
   assert.equal(ok[0].ok, true); assert.equal(calls, 3); // 2 sleeps until visible + 1 before the confirming read
   const s2 = new Map(); t = 0; calls = 0;
-  const no = await verifyWithRetry({ ...args, rpcs: [mockRpc(s2)] }, { retrySecs: 9, intervalMs: 3000, now: () => t, sleep: async (ms) => { t += ms; calls++; } });
+  const no = await verifyWithRetry({ ...args, rpcs: [mockRpc(s2, ticker())] }, { retrySecs: 9, intervalMs: 3000, now: () => t, sleep: async (ms) => { t += ms; calls++; } });
   assert.equal(no[0].ok, false); assert.equal(calls, 3);
-  const once = await verifyWithRetry({ ...args, rpcs: [mockRpc(s2)] }, { retrySecs: 0, now: () => t, sleep: async () => { throw new Error('must not sleep'); } });
+  const once = await verifyWithRetry({ ...args, rpcs: [mockRpc(s2, ticker())] }, { retrySecs: 0, now: () => t, sleep: async () => { throw new Error('must not sleep'); } });
   assert.equal(once[0].ok, false);
 });
 
@@ -152,24 +152,24 @@ test('genesisGate: compares the genesis hash per RPC and always reports it', asy
 test('verifyAll: an empty --only and a missing authority expectation are refused; --no-authority-check is explicit and marked', async () => {
   const s = new Map(); deploy(s, rel.programs[0], ID_A, elfA); deploy(s, rel.programs[1], ID_B, elfB);
   const ids = { alpha: ID_A, beta: ID_B };
-  await assert.rejects(verifyAll({ rpcs: [mockRpc(s)], release: rel, ids, expectAuthority: AUTH, only: [] }), /--only is empty/);
-  await assert.rejects(verifyAll({ rpcs: [mockRpc(s)], release: rel, ids }), /no authority expectation/);
+  await assert.rejects(verifyAll({ rpcs: [mockRpc(s, ticker())], release: rel, ids, expectAuthority: AUTH, only: [] }), /--only is empty/);
+  await assert.rejects(verifyAll({ rpcs: [mockRpc(s, ticker())], release: rel, ids }), /no authority expectation/);
   await assert.rejects(verifyAll({ rpcs: [], release: rel, ids, expectAuthority: AUTH }), /no RPC/);
-  const r = await verifyAll({ rpcs: [mockRpc(s)], release: rel, ids, noAuthorityCheck: true });
+  const r = await verifyAll({ rpcs: [mockRpc(s, ticker())], release: rel, ids, noAuthorityCheck: true });
   assert.ok(r.every((x) => x.ok && x.authorityChecked === false));
   assert.match(renderResults(r), /PASS \(AUTHORITY NOT CHECKED\)/);
   // not checking really does not check: a foreign authority passes, but never as a plain PASS
   const s2 = new Map(); deploy(s2, rel.programs[0], ID_A, elfA, { authority: OTHER }); deploy(s2, rel.programs[1], ID_B, elfB, { authority: null });
-  const r2 = await verifyAll({ rpcs: [mockRpc(s2)], release: rel, ids, noAuthorityCheck: true });
+  const r2 = await verifyAll({ rpcs: [mockRpc(s2, ticker())], release: rel, ids, noAuthorityCheck: true });
   assert.ok(r2.every((x) => x.ok)); assert.doesNotMatch(renderResults(r2).replace(/AUTHORITY NOT CHECKED/g, ''), /PASS\b(?!\s*\()/ );
-  const checked = await verifyAll({ rpcs: [mockRpc(s)], release: rel, ids, expectAuthority: AUTH });
+  const checked = await verifyAll({ rpcs: [mockRpc(s, ticker())], release: rel, ids, expectAuthority: AUTH });
   assert.doesNotMatch(renderResults(checked), /AUTHORITY NOT CHECKED/);
   // an empty release set checks nothing and says so with zero rows (the CLI turns that into exit 1)
-  assert.deepEqual(await verifyAll({ rpcs: [mockRpc(s)], release: { programs: [] }, ids, expectAuthority: AUTH }), []);
+  assert.deepEqual(await verifyAll({ rpcs: [mockRpc(s, ticker())], release: { programs: [] }, ids, expectAuthority: AUTH }), []);
 });
 test('verifyAll passes the commitment to every account read', async () => {
   const s = new Map(); deploy(s, rel.programs[0], ID_A, elfA);
-  const seen = []; const rpc = { async getAccount(a, c) { seen.push(c); return mockRpc(s).getAccount(a); } };
+  const seen = []; const rpc = { async getAccount(a, c) { seen.push(c); return mockRpc(s, ticker()).getAccount(a); } };
   await verifyAll({ rpcs: [rpc], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: AUTH, commitment: 'confirmed' });
   assert.deepEqual(seen, ['confirmed', 'confirmed']);
   seen.length = 0; await verifyAll({ rpcs: [rpc], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: AUTH });
@@ -177,7 +177,7 @@ test('verifyAll passes the commitment to every account read', async () => {
   assert.deepEqual(COMMITMENTS, ['finalized', 'confirmed']);
 });
 test('retry: only while an account is missing; a FAIL on present bytes is final; one passing program does not stop the retry', async () => {
-  const args = (s, extra = {}) => ({ rpcs: [mockRpc(s)], release: rel, ids: { alpha: ID_A, beta: ID_B }, expectAuthority: AUTH, ...extra });
+  const args = (s, extra = {}) => ({ rpcs: [mockRpc(s, ticker())], release: rel, ids: { alpha: ID_A, beta: ID_B }, expectAuthority: AUTH, ...extra });
   const clock = () => { let t = 0, calls = 0; return { now: () => t, sleep: async (ms) => { t += ms; calls++; }, calls: () => calls }; };
   // (a) wrong bytes present from the start: returned after ONE read, no sleep
   { const s = new Map(); const bad = Buffer.from(elfB); bad[5] ^= 1; deploy(s, rel.programs[0], ID_A, elfA); deploy(s, rel.programs[1], ID_B, bad);
@@ -192,7 +192,7 @@ test('retry: only while an account is missing; a FAIL on present bytes is final;
     const r = await verifyWithRetry(args(s), { retrySecs: 60, now: c.now, sleep }); assert.equal(c.calls(), 1); assert.equal(r[1].ok, false); assert.match(r[1].diffs.join(), /sha256/); }
   // (d) flapping backend: tampered first, certified later: the tampered read is final
   { const s = new Map(), good = new Map(); const bad = Buffer.from(elfA); bad[3] ^= 1; deploy(s, rel.programs[0], ID_A, bad); deploy(good, rel.programs[0], ID_A, elfA);
-    let n = 0; const flaky = { async getAccount(a) { return (n++ < 2 ? mockRpc(s) : mockRpc(good)).getAccount(a); } };
+    let n = 0; const flaky = { async getAccount(a) { return (n++ < 2 ? mockRpc(s, ticker()) : mockRpc(good)).getAccount(a); } };
     const c = clock(); const r = await verifyWithRetry({ rpcs: [flaky], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: AUTH }, { retrySecs: 60, ...c });
     assert.equal(r[0].ok, false); assert.equal(c.calls(), 0); }
   // (e) a program account with a wrong owner AND a missing programdata is not "just not visible yet": final
@@ -201,29 +201,29 @@ test('retry: only while an account is missing; a FAIL on present bytes is final;
   // (f) 2 RPCs: one lags (account missing), the other has it: retried, then agrees
   { const a = new Map(), b = new Map(); deploy(a, rel.programs[0], ID_A, elfA); const c = clock();
     const sleep = async (ms) => { await c.sleep(ms); deploy(b, rel.programs[0], ID_A, elfA); };
-    const r = await verifyWithRetry({ rpcs: [mockRpc(a), mockRpc(b)], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: AUTH }, { retrySecs: 60, now: c.now, sleep });
+    const r = await verifyWithRetry({ rpcs: [mockRpc(a, ticker()), mockRpc(b, ticker())], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: AUTH }, { retrySecs: 60, now: c.now, sleep });
     assert.equal(r[0].ok, true); assert.equal(c.calls(), 2); }
   // (g) just after set-upgrade-authority the finalized view still shows the old authority: an authority-ONLY difference is retried, then confirmed
   { const s = new Map(); deploy(s, rel.programs[0], ID_A, elfA, { authority: AUTH }); const c = clock();
     const sleep = async (ms) => { await c.sleep(ms); if (c.calls() === 2) deploy(s, rel.programs[0], ID_A, elfA, { authority: VAULT }); };
-    const r = await verifyWithRetry({ rpcs: [mockRpc(s)], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: VAULT }, { retrySecs: 60, now: c.now, sleep });
+    const r = await verifyWithRetry({ rpcs: [mockRpc(s, ticker())], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: VAULT, priorAuthority: AUTH }, { retrySecs: 60, now: c.now, sleep });
     assert.equal(r[0].ok, true); assert.equal(c.calls(), 3); }
   // (h) an authority that never arrives is a FAIL at the deadline
   { const s = new Map(); deploy(s, rel.programs[0], ID_A, elfA, { authority: AUTH }); const c = clock();
-    const r = await verifyWithRetry({ rpcs: [mockRpc(s)], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: VAULT }, { retrySecs: 9, now: c.now, sleep: c.sleep });
+    const r = await verifyWithRetry({ rpcs: [mockRpc(s, ticker())], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: VAULT, priorAuthority: AUTH }, { retrySecs: 9, now: c.now, sleep: c.sleep });
     assert.equal(r[0].ok, false); assert.match(r[0].diffs.join(), /upgrade authority is/); assert.equal(c.calls(), 3); }
   // (i) wrong authority AND wrong bytes: not "authority only": final at once
   { const s = new Map(); const bad = Buffer.from(elfA); bad[2] ^= 1; deploy(s, rel.programs[0], ID_A, bad, { authority: AUTH }); const c = clock();
-    const r = await verifyWithRetry({ rpcs: [mockRpc(s)], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: VAULT }, { retrySecs: 60, now: c.now, sleep: c.sleep });
+    const r = await verifyWithRetry({ rpcs: [mockRpc(s, ticker())], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: VAULT, priorAuthority: AUTH }, { retrySecs: 60, now: c.now, sleep: c.sleep });
     assert.equal(r[0].ok, false); assert.equal(c.calls(), 0); }
   // (j) flapping authority: a pass that follows failures must be reproduced; the confirming read decides
   { const s = new Map(); deploy(s, rel.programs[0], ID_A, elfA, { authority: AUTH }); const c = clock();
     const sleep = async (ms) => { await c.sleep(ms); deploy(s, rel.programs[0], ID_A, elfA, { authority: c.calls() === 1 ? VAULT : OTHER }); }; // good for one read, then not
-    const r = await verifyWithRetry({ rpcs: [mockRpc(s)], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: VAULT }, { retrySecs: 60, now: c.now, sleep });
+    const r = await verifyWithRetry({ rpcs: [mockRpc(s, ticker())], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: VAULT, priorAuthority: AUTH }, { retrySecs: 60, now: c.now, sleep });
     assert.equal(r[0].ok, false); assert.equal(c.calls(), 2); }
   // (k) no failure before the pass: no extra read
   { const s = new Map(); deploy(s, rel.programs[0], ID_A, elfA); const c = clock();
-    const r = await verifyWithRetry({ rpcs: [mockRpc(s)], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: AUTH }, { retrySecs: 60, now: c.now, sleep: c.sleep }); assert.equal(r[0].ok, true); assert.equal(c.calls(), 0); }
+    const r = await verifyWithRetry({ rpcs: [mockRpc(s, ticker())], release: rel, ids: { alpha: ID_A }, only: ['alpha'], expectAuthority: AUTH }, { retrySecs: 60, now: c.now, sleep: c.sleep }); assert.equal(r[0].ok, true); assert.equal(c.calls(), 0); }
 });
 test('slots: a context slot before the last-deploy slot is a stale / lying RPC (FAIL), in one-RPC mode too', async () => {
   const s = new Map(); deploy(s, rel.programs[0], ID_A, elfA); // deployed at slot 100

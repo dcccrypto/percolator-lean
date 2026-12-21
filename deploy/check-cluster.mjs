@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOADER_V3, makeRpc, loadJson, releaseSet, rentExempt } from './lib/common.mjs';
+import { GENESIS_HASH, isMain, LOADER_V3, makeRpc, loadJson, releaseSet, rentExempt } from './lib/common.mjs';
 
 export const GENESIS = { 'mainnet-beta': '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', devnet: 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG' };
 // SIMD-0178/0179/0189 "enable deployment and execution of SBPFv3 programs" (id as used by the Lean e2e: surfpool -f <id>; active on devnet from slot 461M, on the local agave 4.4.2 validator from slot 0)
@@ -20,7 +20,7 @@ export async function checkCluster(rpc, { cluster, elfs = [] }) {
   out.facts.genesis = g;
   if (GENESIS[cluster] && g !== GENESIS[cluster]) E(`genesis ${g} is not ${cluster} (${GENESIS[cluster]})`);
   if (!GENESIS[cluster] && cluster !== 'localnet') E(`unknown cluster ${cluster}`);
-  if (cluster === 'localnet' && Object.values(GENESIS).includes(g)) E('cluster says localnet but the RPC is a public cluster');
+  if (cluster === 'localnet' && Object.values(GENESIS_HASH).includes(g)) E('cluster says localnet but the RPC is a public cluster');
   try { out.facts.version = (await rpc.call('getVersion', []))['solana-core']; } catch (e) { E(`getVersion: ${e.message}`); }
   const loader = await rpc.getAccount(LOADER_V3);
   if (!loader.account || !loader.account.executable) E('upgradeable loader v3 account missing or not executable');
@@ -54,4 +54,4 @@ async function main(argv) {
     console.log(`check-cluster: OK (${o.cluster}, SBPFv3 ${r.facts.sbpfV3Active ? 'active' : 'inactive'})`);
   } catch (e) { console.error(`check-cluster: ${e.message}`); process.exit(2); }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (isMain(import.meta.url)) main(process.argv.slice(2));

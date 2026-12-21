@@ -164,6 +164,16 @@ test('pre-burn verify (step 4) reads BOTH RPCs, checks the deployer authority, a
   // the post-burn / post-handover check is a single-RPC read (post.1 does the 2-RPC record)
   assert.ok(!plan.programs[0].steps.find((s) => s.phase === 'verify-authority').cmd.includes('--rpc2'));
 });
+test('authority verify (step 6) names the deployer as the prior holder (the only authority it may retry); steps 4 and post.1 never do', () => {
+  const r = rel(); r.programs[0].authority = { policy: 'burn', timelockHours: null }; r.programs[1].authority = { policy: `squads:${VAULT}`, timelockHours: 72 };
+  const plan = planOf(r, { final: true });
+  for (const q of plan.programs) {
+    const s6 = q.steps.find((s) => s.phase === 'verify-authority');
+    assert.match(s6.cmd, /--expect-authority \S+ --prior-authority <DEPLOYER_PUBKEY>(?: --allow-zero-tail)? --retry-secs 90$/, s6.cmd);
+    for (const s of q.steps.filter((x) => x.phase !== 'verify-authority')) assert.ok(!s.cmd.includes('--prior-authority'), s.cmd);
+  }
+  assert.ok(!plan.postflight.some((s) => s.cmd.includes('--prior-authority') || s.cmd.includes('--retry-secs')));
+});
 test('--allow-zero-tail appears only where maxLen > len (post.1 and that program\'s verify steps), never otherwise', () => {
   const none = planOf(rel());
   for (const { id, cmd } of verifyCmds(none)) assert.ok(!cmd.includes('--allow-zero-tail'), id);

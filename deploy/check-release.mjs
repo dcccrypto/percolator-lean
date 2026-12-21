@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isHex64, isPubkey, loadJson, AUTHORITY_RE, ELF_NAME_RE, parseAuthority, b58decode, isOnCurve } from './lib/common.mjs';
+import { isMain, isHex64, isPubkey, loadJson, AUTHORITY_RE, ELF_NAME_RE, parseAuthority, b58decode, isOnCurve } from './lib/common.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -175,4 +175,4 @@ function main(argv) {
   const n = rel.programs.length, r = rel.programs.filter((p) => p.inReleaseSet).length;
   console.log(`check-release: OK (${n} programs, ${r} in release set; hash files${stack ? ', devnet manifest' : ''}${pinText ? `, pin index, pin HEAD ${pinGit.head.slice(0, 12)} clean = coreRev ${rel.coreRev}` : ''} agree)`);
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (isMain(import.meta.url)) main(process.argv.slice(2));

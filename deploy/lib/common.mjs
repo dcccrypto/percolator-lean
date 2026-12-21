@@ -1,6 +1,7 @@
 // Shared helpers for deploy/*.mjs. Node >= 20, zero npm dependencies.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export const LOADER_V3 = 'BPFLoaderUpgradeab1e11111111111111111111111';
 export const PROGRAMDATA_HEADER = 45; // u32 tag(3) + u64 slot + Option<Pubkey> (1 + 32)
@@ -121,6 +122,17 @@ export const writeTxCount = (len, chunk) => {
   return Math.ceil(len / chunk);
 };
 
+// ---------- CLI entry guard ----------
+/**
+ * True when the module whose `import.meta.url` is passed is the script node was started with. Both sides are resolved with
+ * realpath: `import.meta.url` is always the real path, `process.argv[1]` is the path as typed, so a symlinked checkout (macOS
+ * /tmp -> /private/tmp) made a plain comparison false and the CLI silently did nothing and exited 0. Never write that comparison by hand.
+ */
+export function isMain(importMetaUrl, argv1 = process.argv[1]) {
+  if (!argv1) return false;
+  try { return realpathSync(argv1) === realpathSync(fileURLToPath(importMetaUrl)); } catch { return false; }
+}
+
 // ---------- loader state parsing ----------
 export function parseProgramAccount(data) {
   if (data.length < PROGRAM_ACCT_LEN) return { ok: false, why: `program account data ${data.length} B < 36` };
@@ -158,7 +170,7 @@ export const releaseSet = (release) => release.programs.filter((p) => p.inReleas
 export const ELF_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.so$/;
 
 // ---------- clusters / endpoints ----------
-export const GENESIS_HASH = { 'mainnet-beta': '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', devnet: 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG' };
+export const GENESIS_HASH = { 'mainnet-beta': '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', devnet: 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG', testnet: '4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY' }; // testnet is only here so `--cluster localnet` refuses it
 export const CLUSTER_NAMES = ['mainnet-beta', 'devnet', 'localnet'];
 /** True only for a loopback RPC host (127.0.0.0/8, ::1, localhost). Anything unparsable is NOT loopback. */
 export function isLoopbackUrl(u) {

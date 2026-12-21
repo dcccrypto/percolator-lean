@@ -1,7 +1,7 @@
 // Hand mutants of verify-onchain.mjs, plan.mjs, check-release.mjs, compare-built.mjs and lib/common.mjs. Each must be killed (the node:test suite must FAIL on it).
 // usage: node deploy/test/mutants.mjs   (exit 0 only if every mutant is killed and every pattern matched exactly once)
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +47,7 @@ export const MUTANTS = [
   ['M29 verify: authority flag not required', 'verify-onchain.mjs', "if (nAuth === 0) usage(", "if (false) usage("],
   ['M30 verify: --no-authority-check does not print AUTHORITY NOT CHECKED beside the PASS', 'verify-onchain.mjs', "r.authorityChecked === false ? 'PASS (AUTHORITY NOT CHECKED)' : 'PASS'", "'PASS'"],
   ['M31 verify: retry also on present-bytes failures', 'verify-onchain.mjs', "if (bad.some((r) => !r.retryable) || now() >= deadline) return results;", "if (now() >= deadline) return results;"],
-  ['M54 verify: a pass after failed reads is not re-confirmed', 'verify-onchain.mjs', "if (!retried) return results;", "if (true) return results;"],
+  ['M54 verify: a pass after failed reads is not re-confirmed', 'verify-onchain.mjs', "if (!failed || ++streak >= 2) return results;", "if (true) return results;"],
   ['M55 verify: authority-only differences are never retried (a just-landed set-upgrade-authority is not finalized yet)', 'verify-onchain.mjs', "retryable: diffs.length > 0 && authDiffs === diffs.length", "retryable: false"],
   ['M56 verify: every difference is retried when authority is involved', 'verify-onchain.mjs', "retryable: diffs.length > 0 && authDiffs === diffs.length", "retryable: diffs.length > 0 && authDiffs > 0"],
   ['M32 verify: programdata-missing is always retryable', 'verify-onchain.mjs', "retryable: diffs.length === 1, diffs, facts }", "retryable: true, diffs, facts }"],
@@ -71,6 +71,40 @@ export const MUTANTS = [
   ['M50 compare-built: --use-built label dropped', 'compare-built.mjs', "if (o.mode === 'use-built') console.log(", "if (false) console.log("],
   ['M51 build-certified: pin check skipped before a rebuild', 'build-certified.sh', "--pin-git-only --pin-dir \"$PIN_DIR\" ||", "--pin-git-only --pin-dir \"$PIN_DIR\" || true ||"],
   ['M53 compare-built: emit-build-spec accepts programs outside the release set', 'compare-built.mjs', "const p = releaseSet(rel).find((x) => x.name === o.spec);", "const p = rel.programs.find((x) => x.name === o.spec);"],
+  // review round 2: the reviewer's 10 mutants (MY1-MY10; MY1/MY2 survived round 1) ...
+  ['MY1 retry: stop only when EVERY failing program is final (one final FAIL + one missing keeps retrying)', 'verify-onchain.mjs', "if (bad.some((r) => !r.retryable) || now() >= deadline)", "if (bad.every((r) => !r.retryable) || now() >= deadline)"],
+  ['MY2 retry 2-RPC: retryable even if another RPC has a final difference', 'verify-onchain.mjs', "perRpc.some((r) => r.retryable) && perRpc.every((r) => r.ok || r.retryable)", "perRpc.some((r) => r.retryable) && true"],
+  ['MY3 cluster: only rpc1 decides whether --cluster is required (remote rpc2 ignored)', 'verify-onchain.mjs', "const remote = urls.filter((u) => !isLoopbackUrl(u));", "const remote = urls.slice(0, 1).filter((u) => !isLoopbackUrl(u));"],
+  ['MY4 cluster: --cluster devnet no longer compares the genesis', 'verify-onchain.mjs', "if (cluster === 'mainnet-beta' || cluster === 'devnet') {", "if (cluster === 'mainnet-beta') {"],
+  ['MY5 slot compare: last-deploy slot dropped from the 2-RPC agreement key', 'verify-onchain.mjs', "r.facts.programData ?? null, r.facts.lastDeploySlot ?? null]", "r.facts.programData ?? null]"],
+  ['MY6 slot compare: skew computed over rpc1 reads only', 'verify-onchain.mjs', "const slots = perRpc.flatMap(", "const slots = perRpc.slice(0, 1).flatMap("],
+  ['MY7 selection: unknown --only names silently dropped (launcher,betagat checks 1)', 'verify-onchain.mjs', "if (missing.length) throw new Error(", "if (false) throw new Error("],
+  ['MY8 authority-required: exclusive authority flags no longer enforced', 'verify-onchain.mjs', "if (nAuth > 1) usage(", "if (false) usage("],
+  ['MY9 pin: coreRev of 1 hex char accepted as a prefix', 'check-release.mjs', "!/^[0-9a-f]{7,40}$/.test(rel.coreRev)", "!/^[0-9a-f]{1,40}$/.test(rel.coreRev)"],
+  ['MY10 retry: programdata-missing retryable even with other diffs on the program account (wrong owner + missing pd)', 'verify-onchain.mjs', "retryable: diffs.length === 1, diffs, facts }", "retryable: diffs.some((d) => /does not exist/.test(d)), diffs, facts }"],
+  // ... D1 (lucky read): every part of the retry rule
+  ['D1a retry: reads older than an earlier read of the same RPC count', 'verify-onchain.mjs', "if (st.hw[i] != null && lo < st.hw[i]) notes.push(", "if (false) notes.push("],
+  ['D1b retry: a pass at a slot not newer than a failing read counts', 'verify-onchain.mjs', "else if (st.failMax[i] != null && lo <= st.failMax[i]) notes.push(", "else if (false) notes.push("],
+  ['D1c retry: failing reads do not raise the failing mark', 'verify-onchain.mjs', "if (f.ok === false) st.failMax[i] =", "if (false) st.failMax[i] ="],
+  ['D1d retry: the high-water slot is never raised', 'verify-onchain.mjs', "st.hw[i] = Math.max(st.hw[i] ?? -Infinity, hi);", "st.hw[i] = st.hw[i];"],
+  ['D1e retry: any authority is retried, not only the prior holder', 'verify-onchain.mjs', "&& priorAuthority != null && st.authority === priorAuthority, diffs, facts }", "&& true, diffs, facts }"],
+  ['D1f retry: only the last read is kept in the record', 'verify-onchain.mjs', "r.reads = st.reads;", "r.reads = st.reads.slice(-1);"],
+  ['D1g retry: a stale pass is a final failure instead of "not yet"', 'verify-onchain.mjs', "if (notes.length) { if (r.ok) r.retryable = true;", "if (notes.length) { if (r.ok) r.retryable = false;"],
+  ['D1h verify: --prior-authority accepted with --no-authority-check', 'verify-onchain.mjs', "if (o.prior != null && o.noAuth) usage(", "if (false) usage("],
+  ['D1i verify: --prior-authority not validated as a key', 'verify-onchain.mjs', "if (o.prior != null && !isPubkey(o.prior)) usage(", "if (false) usage("],
+  ['D1j verify: the READS log is never printed', 'verify-onchain.mjs', "if (readLog) console.log(", "if (false) console.log("],
+  ['D1k plan: step n.6 without --prior-authority', 'plan.mjs', " --prior-authority ${PH.deployerPub}${zt} --retry-secs 90`", "${zt} --retry-secs 90`"],
+  ['D1l verify: two RPCs on one remote host accepted', 'verify-onchain.mjs', "if (hosts.length > 1 && new Set(hosts).size < hosts.length) return", "if (false) return"],
+  ['D1m common: testnet genesis unknown (localnet accepts a testnet RPC)', 'lib/common.mjs', ", testnet: '4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY' }", " }"],
+  // ... N1 (symlinked CLI paths): the guard in each CLI and in the shared helper
+  ['N1a common: isMain compares unresolved paths', 'lib/common.mjs', "return realpathSync(argv1) === realpathSync(fileURLToPath(importMetaUrl));", "return argv1 === fileURLToPath(importMetaUrl);"],
+  ['N1b common: isMain resolves only argv[1]', 'lib/common.mjs', "realpathSync(argv1) === realpathSync(fileURLToPath(importMetaUrl))", "realpathSync(argv1) === fileURLToPath(importMetaUrl)"],
+  ['N1c verify-onchain: main guard by hand (no realpath)', 'verify-onchain.mjs', "if (isMain(import.meta.url)) main(", "if (process.argv[1] === import.meta.url.slice(7)) main("],
+  ['N1d compare-built: main guard by hand (no realpath)', 'compare-built.mjs', "if (isMain(import.meta.url)) main(", "if (process.argv[1] === import.meta.url.slice(7)) main("],
+  ['N1e check-release: main guard by hand (no realpath)', 'check-release.mjs', "if (isMain(import.meta.url)) main(", "if (process.argv[1] === import.meta.url.slice(7)) main("],
+  ['N1f check-cluster: main guard by hand (no realpath)', 'check-cluster.mjs', "if (isMain(import.meta.url)) main(", "if (process.argv[1] === import.meta.url.slice(7)) main("],
+  ['N1g plan: main guard by hand (no realpath)', 'plan.mjs', "if (isMain(import.meta.url)) main(", "if (process.argv[1] === import.meta.url.slice(7)) main("],
+  ['N1h verify-onchain: CLI never runs (exit 0, no output)', 'verify-onchain.mjs', "if (isMain(import.meta.url)) main(", "if (false) main("],
 ];
 
 function stage() {
@@ -84,7 +118,8 @@ function stage() {
   }
   return T;
 }
-const runTests = (T) => spawnSync('node', ['--test', ...['verify', 'plan', 'common', 'release', 'cli', 'cluster', 'guards'].map((n) => join(T, 'deploy/test', `${n}.test.mjs`))], { encoding: 'utf8', timeout: 180000 });
+// every *.test.mjs in the staged tree: a new test file is part of the kill check without editing this list
+const runTests = (T) => spawnSync('node', ['--test', ...readdirSync(join(T, 'deploy/test')).filter((n) => n.endsWith('.test.mjs')).sort().map((n) => join(T, 'deploy/test', n))], { encoding: 'utf8', timeout: 240000 });
 
 const base = stage();
 const b = runTests(base);

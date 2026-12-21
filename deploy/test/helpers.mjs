@@ -20,9 +20,11 @@ export function programDataData({ slot = 100n, authority = AUTH, elf, tail = 0, 
   if (authority) { h[12] = 1; Buffer.from(b58decode(authority)).copy(h, 13); }
   return Buffer.concat([h, elf, Buffer.alloc(tail, tailByte)]);
 }
-/** In-memory "RPC": addr -> account; getAccount mirrors makeRpc().getAccount. */
+/** A context-slot source that moves forward on every call (an honest node polled every few seconds). */
+export const ticker = (start = 1000, step = 10) => { let s = start - step; return () => (s += step); };
+/** In-memory "RPC": addr -> account; getAccount mirrors makeRpc().getAccount. slot: a number, or a function called once per getAccount. */
 export function mockRpc(store, slot = 1234) {
-  return { async getAccount(addr) { const a = store.get(addr); return { slot, account: a ?? null }; } };
+  return { async getAccount(addr) { const a = store.get(addr); return { slot: typeof slot === 'function' ? slot() : slot, account: a ?? null }; } };
 }
 /** Install a healthy deployment of release program p at programId. opts mutate it. */
 export function deploy(store, p, programId, elf, o = {}) {

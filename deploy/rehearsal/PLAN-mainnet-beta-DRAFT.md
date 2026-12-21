@@ -130,7 +130,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **betagate.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -170,7 +170,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **percolator.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -210,7 +210,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **oracle_adapter.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -250,7 +250,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **reward_module.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only reward_module --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only reward_module --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -290,7 +290,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **insurance_module.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only insurance_module --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only insurance_module --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -330,7 +330,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **oracle_amm_matcher.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_amm_matcher --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_amm_matcher --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -370,7 +370,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **percolator_vault.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator_vault --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only percolator_vault --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -410,7 +410,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **launcher.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -450,7 +450,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **feed_relay.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only feed_relay --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only feed_relay --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -490,7 +490,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **buffer_tranche.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only buffer_tranche --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only buffer_tranche --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -530,7 +530,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **position_custody.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only position_custody --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only position_custody --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -570,7 +570,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **long_tail_vault.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only long_tail_vault --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only long_tail_vault --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -610,7 +610,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **earn_tranche.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only earn_tranche --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only earn_tranche --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 
@@ -650,7 +650,7 @@ Abort / rollback: If the tx errored, re-run it (still under the deployer). If it
 
 **risk_controller.6 verify-authority**: authority is now <SQUADS_VAULT>
 ```sh
-node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only risk_controller --expect-authority <SQUADS_VAULT> --retry-secs 90
+node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster mainnet-beta --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only risk_controller --expect-authority <SQUADS_VAULT> --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
 ```
 Abort / rollback: Authority differs from the plan: STOP the procedure; do not start the next program. Record the on-chain value and escalate to the signers.
 

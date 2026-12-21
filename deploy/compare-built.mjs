@@ -10,7 +10,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadJson, releaseSet, sha256hex } from './lib/common.mjs';
+import { isMain, loadJson, releaseSet, sha256hex } from './lib/common.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const expand = (p) => (p.startsWith('~/') ? join(homedir(), p.slice(2)) : p);
@@ -83,4 +83,4 @@ function main(argv) {
   if (o.mode === 'rebuilt') console.log('Rebuilt from the pinned tree just now (see build-certified.sh for what a Core re-emission does and does not prove).');
   process.exit(bad ? 1 : 0);
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (isMain(import.meta.url)) main(process.argv.slice(2));

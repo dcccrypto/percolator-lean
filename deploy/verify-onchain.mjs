@@ -4,19 +4,22 @@
 //        (--program-id-map ids.json | --devnet-ids)
 //        (--expect-authority-from plan.json | --expect-authority <pubkey|none> | --no-authority-check) [--only a,b]
 //        [--allow-zero-tail] [--cluster mainnet-beta|devnet|localnet] [--json OUT] [--commitment finalized|confirmed] [--retry-secs N]
-//        [--max-slot-skew N]
+//        [--max-slot-skew N] [--prior-authority KEY]
 // --cluster is REQUIRED unless every RPC is on loopback; an unknown name is refused; the RPC genesis hash is always printed.
 // An authority flag is REQUIRED: --no-authority-check is the explicit opt-out and prints AUTHORITY NOT CHECKED next to the PASS.
 // --retry-secs N: re-run the whole check every 3 s, but ONLY while the state is "not visible yet": an account is still MISSING (a
-//   just-landed deploy is not `finalized` yet) or the ONLY difference is the upgrade authority (a just-landed set-upgrade-authority
-//   is not `finalized` yet). A difference in bytes, length, loader, owner, executable flag or PDA is final: never retried.
-//   A pass that follows failed reads must be reproduced by one more read (3 s later), whose result stands.
-//   1 RPC can still lie; --rpc2 (an independent provider) is the cover.
+//   just-landed deploy is not `finalized` yet) or the ONLY difference is the upgrade authority AND the observed authority is the
+//   one given with --prior-authority (a just-landed set-upgrade-authority is not `finalized` yet, so the node still shows the old
+//   holder). A difference in bytes, length, loader, owner, executable flag or PDA, or an authority that is not --prior-authority, is
+//   final at once: never retried. Every read is recorded (printed when there was more than one, and written to --json).
+//   A pass that follows a failing read needs two passing reads in a row, with context slots that never go backwards per RPC and are
+//   strictly newer than every failing read of that RPC; a pass from an older (lagging) node does not count, it is "not yet".
+//   1 RPC can still lie on a single read; --rpc2 (an independent provider on a different host) is the cover.
+// --prior-authority KEY: the authority that is being replaced (the deployer, in the plan's step n.6). Only this value is retried.
 // Exit 0 = every checked program matches (and at least one was checked), 1 = any difference or 0 programs checked, 2 = usage / RPC error.
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { LOADER_V3, PROGRAMDATA_HEADER, PROGRAM_ACCT_LEN, GENESIS_HASH as GENESIS, CLUSTER_NAMES, isLoopbackUrl, sha256hex, programDataAddress, parseProgramAccount, parseProgramData, loadJson, makeRpc, releaseSet, isPubkey } from './lib/common.mjs';
+import { LOADER_V3, PROGRAMDATA_HEADER, PROGRAM_ACCT_LEN, GENESIS_HASH as GENESIS, CLUSTER_NAMES, isLoopbackUrl, sha256hex, programDataAddress, parseProgramAccount, parseProgramData, loadJson, makeRpc, releaseSet, isPubkey, isMain } from './lib/common.mjs';
 
 export const COMMITMENTS = ['finalized', 'confirmed']; // `processed` is not a state a release record may rest on
 export const DEFAULT_MAX_SLOT_SKEW = 300; // slots (~2 min): two RPCs read one after the other may differ by this much, no more
@@ -27,6 +30,9 @@ export function endpointPolicy({ cluster, urls }) {
   const remote = urls.filter((u) => !isLoopbackUrl(u));
   if (cluster == null && remote.length) return `--cluster is required: the RPC host of ${remote.length > 1 ? 'some RPCs are' : 'the RPC is'} not loopback, so the genesis hash must be checked (--cluster ${CLUSTER_NAMES.filter((c) => c !== 'localnet').join('|')})`;
   if (cluster === 'localnet' && remote.length) return '--cluster localnet needs every RPC on loopback (127.0.0.1 / localhost / ::1)';
+  // two RPC flags on one remote host are one provider: "2 RPCs agree" would then be a single provider agreeing with itself (loopback twice is the rehearsal)
+  const hosts = remote.map((u) => { try { return new URL(u).hostname.toLowerCase(); } catch { return null; } }).filter(Boolean);
+  if (hosts.length > 1 && new Set(hosts).size < hosts.length) return '--rpc and --rpc2 are on the same host: the second RPC must be an independent provider (a different host)';
   return null;
 }
 
@@ -50,12 +56,13 @@ export async function genesisGate(rpcs, cluster) {
 /**
  * Verify one program on one RPC. Returns { ok, diffs[], facts }.
  * expectAuthority: undefined = do not check, null = must be burned (None), string = must equal.
+ * priorAuthority: the holder being replaced; an authority-only difference whose observed authority is exactly this key is retryable (not finalized yet), any other is final.
  */
-export async function verifyProgram(rpc, p, programId, { expectAuthority, allowZeroTail = false, commitment = 'finalized' }) {
+export async function verifyProgram(rpc, p, programId, { expectAuthority, priorAuthority = null, allowZeroTail = false, commitment = 'finalized' }) {
   const diffs = [];
   const facts = { name: p.name, programId };
   const D = (m) => diffs.push(m);
-  let authDiffs = 0; // authority-only differences are the one non-missing state that can be "not finalized yet"
+  let authDiffs = 0; // authority-only differences (and only while the holder is still priorAuthority) are the one non-missing state that can be "not finalized yet"
   const A = (m) => { authDiffs++; diffs.push(m); };
   const { slot, account: acct } = await rpc.getAccount(programId, commitment);
   facts.slot = slot;
@@ -98,7 +105,7 @@ export async function verifyProgram(rpc, p, programId, { expectAuthority, allowZ
     if (expectAuthority === null && st.authority !== null) A(`upgrade authority is ${st.authority}, want None (burned)`);
     else if (expectAuthority !== null && st.authority !== expectAuthority) A(`upgrade authority is ${st.authority === null ? 'None (burned)' : st.authority}, want ${expectAuthority}`);
   }
-  return { ok: diffs.length === 0, retryable: diffs.length > 0 && authDiffs === diffs.length, diffs, facts };
+  return { ok: diffs.length === 0, retryable: diffs.length > 0 && authDiffs === diffs.length && priorAuthority != null && st.authority === priorAuthority, diffs, facts };
 }
 
 /** Resolve the expected authority of one program from plan.json (final authority of the plan). */
@@ -116,7 +123,7 @@ export function expectedFromPlan(plan, name) {
  * and their context slots must be within maxSlotSkew of each other.
  * An authority expectation is mandatory: pass plan, expectAuthority (null = burned), or noAuthorityCheck: true explicitly.
  */
-export async function verifyAll({ rpcs, release, ids, plan = null, expectAuthority, noAuthorityCheck = false, only = null, allowZeroTail = false, commitment = 'finalized', maxSlotSkew = DEFAULT_MAX_SLOT_SKEW }) {
+export async function verifyAll({ rpcs, release, ids, plan = null, expectAuthority, priorAuthority = null, noAuthorityCheck = false, only = null, allowZeroTail = false, commitment = 'finalized', maxSlotSkew = DEFAULT_MAX_SLOT_SKEW }) {
   const results = [];
   let programs = releaseSet(release);
   if (only) {
@@ -133,7 +140,7 @@ export async function verifyAll({ rpcs, release, ids, plan = null, expectAuthori
     let exp = expectAuthority;
     if (plan) exp = expectedFromPlan(plan, p.name);
     const perRpc = [];
-    for (const rpc of rpcs) perRpc.push(await verifyProgram(rpc, p, programId, { expectAuthority: noAuthorityCheck ? undefined : exp, allowZeroTail, commitment }));
+    for (const rpc of rpcs) perRpc.push(await verifyProgram(rpc, p, programId, { expectAuthority: noAuthorityCheck ? undefined : exp, priorAuthority, allowZeroTail, commitment }));
     const diffs = [];
     perRpc.forEach((r, i) => r.diffs.forEach((d) => diffs.push(`rpc${i + 1}: ${d}`)));
     if (perRpc.length > 1) {
@@ -143,33 +150,76 @@ export async function verifyAll({ rpcs, release, ids, plan = null, expectAuthori
       const slots = perRpc.flatMap((r) => [r.facts.slot, r.facts.pdSlot]).filter((x) => x != null);
       if (slots.length && Math.max(...slots) - Math.min(...slots) > maxSlotSkew) diffs.push(`RPC SLOT SKEW: context slots ${perRpc.map((r, i) => `rpc${i + 1}=${r.facts.pdSlot ?? r.facts.slot}`).join(' ')} differ by more than ${maxSlotSkew} (one RPC is stale)`);
     }
-    // retryable = missing account and/or authority-only differences on some RPC, nothing else wrong; any other failure is final
+    // retryable = missing account and/or prior-holder authority-only differences on some RPC, nothing else wrong; any other failure is final
     const retryable = perRpc.some((r) => r.retryable) && perRpc.every((r) => r.ok || r.retryable);
-    results.push({ name: p.name, programId, ok: diffs.length === 0, retryable: diffs.length > 0 && retryable, authorityChecked: !noAuthorityCheck, diffs, perRpc: perRpc.map((r) => r.facts) });
+    results.push({ name: p.name, programId, ok: diffs.length === 0, retryable: diffs.length > 0 && retryable, authorityChecked: !noAuthorityCheck, diffs, perRpc: perRpc.map((r) => ({ ...r.facts, ok: r.ok, retryable: !!r.retryable, diffs: r.diffs })) });
   }
   return results;
 }
 
 /**
- * Re-run verifyAll while the ONLY failures are "not visible yet" (missing account, or authority-only difference), until the deadline.
- * Any other failure is final: no retry (a flapping RPC must not be able to "win" a pass). A pass that follows failed reads is
- * confirmed by one more read whose result stands. now/sleep are injectable for tests.
+ * Record one read of every program and judge it against the reads before it (state is per run, per program, per RPC).
+ * A read whose context slot is OLDER than any earlier read of that RPC (lagging or load-balanced node), or not newer than an
+ * earlier FAILING read of that RPC, cannot make a program pass: it is turned into a retryable "not yet". A failing read raises the
+ * failing mark, a later pass must be strictly newer. Mutates and returns results; adds results[].reads (every read so far).
  */
-export async function verifyWithRetry(args, { retrySecs = 0, intervalMs = 3000, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-  const deadline = now() + retrySecs * 1000;
-  let retried = false;
+export function annotateReads(results, state, { round, tMs }) {
+  for (const r of results) {
+    const st = (state[r.name] ??= { hw: [], failMax: [], reads: [] });
+    const notes = [];
+    r.perRpc.forEach((f, i) => {
+      if (f.slot == null) return;
+      const lo = Math.min(f.slot, f.pdSlot ?? f.slot), hi = Math.max(f.slot, f.pdSlot ?? f.slot);
+      if (st.hw[i] != null && lo < st.hw[i]) notes.push(`rpc${i + 1}: context slot ${lo} is OLDER than an earlier read of this run (slot ${st.hw[i]}): a lagging or load-balanced node, this read does not count`);
+      else if (st.failMax[i] != null && lo <= st.failMax[i]) notes.push(`rpc${i + 1}: context slot ${lo} is not newer than the failing read at slot ${st.failMax[i]}: contradicting reads, this read does not count`);
+      st.hw[i] = Math.max(st.hw[i] ?? -Infinity, hi);
+      if (f.ok === false) st.failMax[i] = Math.max(st.failMax[i] ?? -Infinity, hi);
+    });
+    if (notes.length) { if (r.ok) r.retryable = true; r.ok = false; r.diffs.push(...notes); }
+    st.reads.push({ round, tMs, ok: r.ok, retryable: !!r.retryable, diffs: [...r.diffs], rpcs: r.perRpc.map((f) => ({ slot: f.slot, pdSlot: f.pdSlot, authority: f.authority, sha256: f.sha256, elfLen: f.elfLen, ok: f.ok, diffs: f.diffs })) });
+    r.reads = st.reads;
+  }
+  return results;
+}
+
+/**
+ * Re-run verifyAll while the ONLY failures are "not visible yet" (missing account; or authority-only difference where the observed
+ * authority is args.priorAuthority; or a read that does not count because its context slot is older than an earlier read), until
+ * the deadline. Any other failure is final: no retry (a flapping RPC must not be able to "win" a pass). After any failing read a
+ * PASS needs two consecutive passing reads (annotateReads has judged slots), and no earlier failing read may be as new as them.
+ * Every read is kept in results[].reads. now/sleep/onRead are injectable.
+ */
+export async function verifyWithRetry(args, { retrySecs = 0, intervalMs = 3000, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), onRead = null } = {}) {
+  const start = now(), deadline = start + retrySecs * 1000;
+  const state = {};
+  let round = 0, failed = false, streak = 0;
   for (;;) {
-    const results = await verifyAll(args);
+    round++;
+    const results = annotateReads(await verifyAll(args), state, { round, tMs: now() - start });
+    if (onRead) onRead(results, round);
     const bad = results.filter((r) => !r.ok);
     if (bad.length === 0) {
-      if (!retried) return results;
-      await sleep(intervalMs); // a pass after failures: one more read must agree, and ITS result stands
-      return verifyAll(args);
+      if (!failed || ++streak >= 2) return results; // first-read pass, or a pass reproduced by the next read
+      await sleep(intervalMs);
+      continue;
     }
+    failed = true; streak = 0;
     if (bad.some((r) => !r.retryable) || now() >= deadline) return results;
-    retried = true;
     await sleep(intervalMs);
   }
+}
+
+/** Every read of a retried run, one line per program per read (the failing ones are the evidence a later pass must not erase). */
+export function renderReads(results) {
+  const L = [];
+  for (const r of results) {
+    if (!r.reads || r.reads.length < 2) continue;
+    for (const x of r.reads) {
+      const rp = x.rpcs.map((f, i) => `rpc${i + 1}@${f.pdSlot ?? f.slot ?? '-'} auth=${f.authority === null ? 'None' : f.authority ?? '-'}`).join(' ');
+      L.push(`  read ${x.round} +${(x.tMs / 1000).toFixed(0)}s ${r.name} ${x.ok ? 'pass' : 'FAIL'} ${rp}${x.diffs.length ? ` :: ${x.diffs.join(' | ')}` : ''}`);
+    }
+  }
+  return L.length ? ['READS (every read of this run; a PASS needs two passing reads in a row at non-decreasing slots, newer than every failing read):', ...L].join('\n') : '';
 }
 
 export function renderResults(results) {
@@ -184,7 +234,7 @@ export function renderResults(results) {
 }
 
 async function main(argv) {
-  const o = { rpcs: [], release: null, idmap: null, devnetIds: false, planPath: null, expect: undefined, noAuth: false, only: null, zero: false, cluster: null, json: null, commitment: 'finalized', retry: 0, skew: DEFAULT_MAX_SLOT_SKEW };
+  const o = { rpcs: [], release: null, idmap: null, devnetIds: false, planPath: null, expect: undefined, noAuth: false, prior: null, only: null, zero: false, cluster: null, json: null, commitment: 'finalized', retry: 0, skew: DEFAULT_MAX_SLOT_SKEW };
   const usage = (m) => { console.error(m); process.exit(2); };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -198,6 +248,7 @@ async function main(argv) {
       case '--expect-authority-from': o.planPath = resolve(v()); break;
       case '--expect-authority': { const x = v(); o.expect = x === 'none' ? null : x; break; }
       case '--no-authority-check': o.noAuth = true; break;
+      case '--prior-authority': o.prior = v(); break;
       case '--only': { o.only = v().split(',').map((x) => x.trim()).filter(Boolean); if (o.only.length === 0) usage('--only is empty: name at least one program'); break; }
       case '--allow-zero-tail': o.zero = true; break;
       case '--cluster': o.cluster = v(); break;
@@ -215,6 +266,8 @@ async function main(argv) {
   if (nAuth === 0) usage('an authority flag is required: --expect-authority-from plan.json | --expect-authority <pubkey|none> | --no-authority-check (prints AUTHORITY NOT CHECKED)');
   if (nAuth > 1) usage('--expect-authority-from, --expect-authority and --no-authority-check are exclusive');
   if (o.expect != null && !isPubkey(o.expect)) usage('--expect-authority must be a base58 key or "none"');
+  if (o.prior != null && !isPubkey(o.prior)) usage('--prior-authority must be a base58 key');
+  if (o.prior != null && o.noAuth) usage('--prior-authority needs an authority expectation (not --no-authority-check)');
   if (!COMMITMENTS.includes(o.commitment)) usage(`--commitment must be ${COMMITMENTS.join('|')} (got ${JSON.stringify(o.commitment)})`);
   if (!Number.isFinite(o.retry) || o.retry < 0) usage('--retry-secs must be a number >= 0');
   if (!Number.isFinite(o.skew) || o.skew < 0) usage('--max-slot-skew must be a number >= 0');
@@ -232,13 +285,15 @@ async function main(argv) {
     for (const l of gate.lines) console.log(l);
     if (gate.error) { console.error(`verify-onchain: ${gate.error}`); process.exit(2); }
     console.log(`commitment ${o.commitment}${o.cluster ? `, cluster ${o.cluster}` : ''}`);
-    const results = await verifyWithRetry({ rpcs, release, ids, plan, expectAuthority: o.expect, noAuthorityCheck: o.noAuth, only: o.only, allowZeroTail: o.zero, commitment: o.commitment, maxSlotSkew: o.skew }, { retrySecs: o.retry });
+    const results = await verifyWithRetry({ rpcs, release, ids, plan, expectAuthority: o.expect, priorAuthority: o.prior, noAuthorityCheck: o.noAuth, only: o.only, allowZeroTail: o.zero, commitment: o.commitment, maxSlotSkew: o.skew }, { retrySecs: o.retry });
     console.log(renderResults(results));
-    if (o.json) writeFileSync(o.json, JSON.stringify({ schema: 'percolator-lean-verify/1', rpcCount: rpcs.length, cluster: o.cluster, genesis: gate.lines, commitment: o.commitment, authorityChecked: !o.noAuth, results }, null, 1) + '\n');
+    const readLog = renderReads(results);
+    if (readLog) console.log(`\n${readLog}`);
+    if (o.json) writeFileSync(o.json, JSON.stringify({ schema: 'percolator-lean-verify/1', rpcCount: rpcs.length, cluster: o.cluster, genesis: gate.lines, commitment: o.commitment, authorityChecked: !o.noAuth, retrySecs: o.retry, priorAuthority: o.prior, results }, null, 1) + '\n');
     if (results.length === 0) { console.log('\nverify-onchain: FAIL: 0 programs were checked (empty release set)'); process.exit(1); }
     const bad = results.filter((r) => !r.ok).length;
     console.log(`\nverify-onchain: ${results.length - bad}/${results.length} PASS${rpcs.length > 1 ? (bad ? ' (2 RPCs)' : ' (2 RPCs agree)') : ' (1 RPC: use --rpc2 for the release record)'}${o.noAuth ? ' -- AUTHORITY NOT CHECKED' : ''}`);
     process.exit(bad ? 1 : 0);
   } catch (e) { console.error(`verify-onchain: ${e.message}`); process.exit(2); }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (isMain(import.meta.url)) main(process.argv.slice(2));
