@@ -141,11 +141,12 @@ v8h takes the simplest rule that cannot strand a holder: **no LP principal leave
   with that anchor's (p0, E0, s0), because nothing left the LP in between: the walk-down has no step to take. What is not proved: that the
   handler calls the guard on every path (TESTED: rows OB*, mutants OBNo*), that `rcLong` / `rcShort` equal the sum of the open records (an RC
   invariant from v3; stale records wait for SyncRec), and the ledger-to-chain step (the rounding atoms of `hbook`). Inside the risk window only:
-  outside it (K left the band) a close can still be refused 107, as before (row OBHC1: the r9 HTD4C shape without a withdrawal).
+  outside it (K left the band) a close can still be refused 107, as before; that is not claimed. Row OBHC1 runs the r9 HTD4C shape without a withdrawal (info row): the closes landed there.
 - THE COST (A6, measured; rows OBA2, OBE): while ANY record is open, 100% of the LP's principal is locked, with no time limit, whatever the
-  size of the record. One atom is enough (OBE1). On the standard hedged book (alice long / bob short 20 u, LP 20,000 USDC) the v8c live lock
-  held about 1,583 USDC and let the rest out; B holds all 20,000 until the pair closes (row OBA2 prints the exact figures). The attacker's price
-  is one open and close of 1 atom (a fee below one atom of USDC at the test market) plus the 80 B record account's rent, 1,447,680
+  size of the record. One atom is enough (OBE1: LP 2,000 USDC, eve holds 1 atom long; v8c would admit 1,998.99 = 99.94%, B admits 0). On the
+  standard hedged book (alice long / bob short 20 u, LP 20,006 USDC) the v8c live lock held 1,522.40 (7.6%) and let 18,483.59 (92.39%) out; B
+  holds all 20,006 until the pair closes (OBA2: extra locked by B 18,483.59). The attacker's price is one open and close of 1 atom
+  (2 USDC atoms spent, OBE2) plus the 80 B record account's rent, 1,447,680
   lamports, which no instruction reclaims (OBE2); the lock lasts as long as she holds the atom. A plain RC LP's own escapes are: close
   or wait for the holders, SyncRec a stale record (anyone), or wind the whole market down (stale oracle, StartWindDown). Liveness the earlier
   designs tried to give (peak OI, realized gains, drift, a free 1-atom open and close) is given up by design (the PRG / PKO / XGR rows of v8d are

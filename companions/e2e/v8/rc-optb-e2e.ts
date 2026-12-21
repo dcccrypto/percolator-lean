@@ -346,7 +346,7 @@ async function main() {
       await moveTo(b.M, 40_000_000n); const cb = await exitCode(b, bob); const s1 = await stOf(b);
       await moveTo(b.M, 120_000_000n); const s2 = await stOf(b);
       const c1 = await exitSim(b, alice, 1_000_000n); const c1r = c1 === "LANDED" ? await exitCode(b, alice, 1_000_000n) : "(not sent)"; const cAll = await exitSim(b, alice);
-      info("OBHC1.r9-htd4c-without-a-withdrawal", `LP deposit 1,700 USDC; opens ${oa}/${ob}: ${hd(s0)}; mark 40 (outside the 20% band of 100): bob closes ${cb}: ${hd(s1)}; mark 120: ${hd(s2)}; alice's in-band 1 u close ${c1}${c1 === "LANDED" ? ` (sent ${c1r})` : ""}; rest ${cAll} (107 = outside the risk window: K left the band at 40, docs/risk-spec-2.11.md "The risk window", hb)`);
+      info("OBHC1.r9-htd4c-without-a-withdrawal", `LP deposit 1,700 USDC; opens ${oa}/${ob}: ${hd(s0)}; mark 40 (outside the 20% band of 100): bob closes ${cb}: ${hd(s1)}; mark 120: ${hd(s2)}; alice's in-band 1 u close ${c1}${c1 === "LANDED" ? ` (sent ${c1r})` : ""}; rest ${cAll}${cAll === "LANDED" ? " (no refusal: the r9 HTD4C close is not refused here)" : ` (${cAll} = outside the risk window: K left the band at 40, docs/risk-spec-2.11.md "The risk window", hb)`}`);
       check("OBHC2.no-withdrawal-in-the-path", oa === "LANDED" && ob === "LANDED", `the path has no LpWithdraw: B cannot have caused the result above (it is the same on the v8c ELF: the shape needs no withdrawal when the LP deposit is at the bound)`);
     } catch (e: any) { crash("OBHC", e); }
     await conservation("OBHC9.conservation");

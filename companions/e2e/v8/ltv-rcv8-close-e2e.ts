@@ -241,7 +241,7 @@ async function main() {
       const c0 = await capOf(xL.lp); const t0 = await tokBal(lpaTok);
       const w1 = await code([refreshLeg(P, { dex: DEX, market: ML.market, portfolio: xL.lp }), rcWd(xL, ML.market, 1n * U)], [lpa]);
       const c1 = await capOf(xL.lp); const got = (await tokBal(lpaTok)) - t0;
-      check("RLC2.live-withdraw-unchanged-path", w1 === "LANDED" && c0 - c1 === 1n * U && got === 1n * U && !!(await legIn(xL.lp, ML.market)), `live market, LP open, records open: LpWithdraw 1 USDC ${w1} (Core with the market in the trail; a closed-branch call has no trail and Core refuses an open leg), capital ${c0} -> ${c1}`);
+      check("RLC2.live-withdraw-refused-while-records-open", w1 === "1036" && c0 === c1 && got === 0n && !!(await legIn(xL.lp, ML.market)), `live market, LP open, records open: LpWithdraw 1 USDC ${w1} (v8h option B: recordsOpen 1036 before Core; v8c/#13: landed), capital ${c0} -> ${c1}, taken ${got}`);
       const w2 = await code([refreshLeg(P, { dex: DEX, market: ML.market, portfolio: xL.lp }), rcWd(xL, ML.market, c1 - 1n)], [lpa]);
       check("RLC3.live-withdraw-all-refused", w2 !== "LANDED", `live market, LP open: LpWithdraw of all but 1 atom: ${w2} (want refused by Core IM or the RC lock)`);
     }
