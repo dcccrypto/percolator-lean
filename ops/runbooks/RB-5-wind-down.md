@@ -10,7 +10,7 @@
 - **Drill result (local validator, 2 traders, 10 units open, 2.5 closed while reduce-only):** conservation OK in all 10 phases; both users withdrew exactly their capital (deposit minus trade fees); evidence `ops/drills/evidence/local/`.
 
 ## Who does what: the keeper does NOT finish wind-downs
-`keeper-lean/src/lean/liquidation.ts:341` skips every market whose status is not ACTIVE ("the keeper does not complete wind-downs"). So after Op 14 **nothing automatic clears legs, resolves or claims**. A human (or a script you run) must do steps 4 to 6. Users can always do their own part (close in reduce-only, withdraw) without anyone.
+The keeper's liquidation loop (`keeper-lean/src/lean/liquidation.ts`, the status check at the top of the per-market loop; line 353 at keeper 9f0929e) skips every market whose status is not ACTIVE ("the keeper does not complete wind-downs"). So after Op 14 **nothing automatic clears legs, resolves or claims**. A human (or a script you run) must do steps 4 to 6. Users can always do their own part (close in reduce-only, withdraw) without anyone.
 The reference implementation of steps 3 to 6 is `ops/drills/drill.ts` (phase 8 and 9): `startWindDown`, `clearDeadLeg`, `resolveMarket`, `claimResolved` from `@percolator/lean`, one transaction each. There is no CLI for them yet (recommended follow-up: `ops/tools/winddown.mjs`).
 
 ## One market

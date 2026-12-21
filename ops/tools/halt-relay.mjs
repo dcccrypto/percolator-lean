@@ -24,7 +24,9 @@
 //                      data) as JSON for a multisig proposal; sends nothing.
 //   relay selection    every selected cfg must be the ONLY cfg of its market, carry the market's marketId and (mode 1) be the market's oracleAuth PDA
 //                      ["frly", cfg, pdaBump]; zero or several cfgs for one market are refused.
-// Exit codes: 0 ok, 2 simulation/send/RPC failed, 3 refused (guard), 64 usage.
+//   already in state  every selected relay already has the requested halt bit: confirmed by a second read (cfgs within 30 slots of the Clock, Clock within 120 s of
+//                      this host) before exit 0; if that cannot be confirmed the tool exits 2 (event noop-unconfirmed) and sends nothing.
+// Exit codes: 0 ok, 2 simulation/send/RPC failed (or a malformed simulate answer, or an unconfirmed "already in state"), 3 refused (guard), 64 usage.
 import fs from "node:fs";
 import { isMain } from "../lib/ismain.mjs";
 import { parseArgs } from "node:util";
@@ -39,6 +41,7 @@ import { GENESIS, isLoopback } from "../lib/genesis.mjs";
 export { GENESIS };
 export const MAINNET_ENV = "PERCOLATOR_MAINNET_HALT_APPROVED";
 const MAX_PER_TX = 10;
+const CONFIRM_LAG_SLOTS = 30n, CONFIRM_CLOCK_SEC = 120n; // the confirming read of an "already in state" answer (see the noop branch)
 
 /** SetHalt (FeedRelay op 2): accounts cfg(W), guardian(S); data [2, halt u8]. Mirrors companions/client/feedrelay.ts setHalt. */
 export function setHaltIx(relayProgram, cfg, guardian, halt) {
@@ -162,7 +165,22 @@ export async function run(argv, env = process.env, deps = {}) {
     const todo = [...wanted].filter(([, c]) => c.halt !== (halt ? 1 : 0));
     const skipped = [...wanted].filter(([, c]) => c.halt === (halt ? 1 : 0)).map(([k]) => k);
     say({ event: "plan", cluster: derived, action: halt ? "HALT" : "UNHALT", mode: send ? "SEND" : args["emit-unsigned"] ? "EMIT-UNSIGNED (simulated first)" : "DRY-RUN (simulate only, unsigned)", rpcHost: redactUrl(pinned), guardian, relays: todo.map(([k, c]) => ({ cfg: k, market: c.market, marketId: String(c.marketId), haltNow: c.halt })), alreadyInState: skipped, ...(args.all ? { notCovered: mineActive.filter((mk) => !allCfgs.some((a) => a.data.subarray(RelayOff.market, RelayOff.market + 32).equals(b58decode(mk)))), notCoveredNote: "ACTIVE markets of the manifest's Dexes with no FeedRelay cfg of this relay program: a halt cannot freeze them (RB-4, RB-5)" } : {}) });
-    if (!todo.length) { say({ event: "noop", reason: `every selected relay already has halt=${halt ? 1 : 0}` }); return { code: 0, out }; }
+    if (!todo.length) {
+      // "already in that state" came from ONE read of a pinned node, and a lagging node can still show the OLD halt bit after a recent change: exiting 0 on it would tell an operator
+      // in an incident that the relay is halted (or running) when it is not. So it is confirmed by a second, fresh read of every selected cfg plus the node's Clock: the cfgs must
+      // still show that state, be read within CONFIRM_LAG_SLOTS of the Clock slot, and the Clock must be within CONFIRM_CLOCK_SEC of this host's wall clock. If any of that fails
+      // the answer is "not confirmed" (exit 2, nothing sent): check the cfgs on a second endpoint, then run again.
+      const want = halt ? 1 : 0, nowS = BigInt(Math.floor((deps.nowMs ?? Date.now()) / 1000));
+      const clk = await rpc.getClock(), why = [];
+      for (const [k] of wanted) {
+        const r = await rpc.getAccount(k, { commitment: "confirmed" }), now = r.account ? parseRelayCfg(r.account.data) : null;
+        if (!now || now.halt !== want) why.push(`cfg ${k} is ${now ? `halt=${now.halt} on the confirming read` : "missing on the confirming read"}`);
+        if (r.slot === null || r.slot === undefined || clk.slot - r.slot > CONFIRM_LAG_SLOTS) why.push(`cfg ${k} was read at slot ${r.slot ?? "unknown"}, behind the Clock slot ${clk.slot}`);
+      }
+      const skew = nowS - clk.unixTimestamp; if (skew > CONFIRM_CLOCK_SEC || skew < -CONFIRM_CLOCK_SEC) why.push(`the node's Clock (slot ${clk.slot}) is ${skew}s from this host's wall clock: the node is lagging (or this host's clock is wrong)`);
+      if (why.length) { say({ event: "noop-unconfirmed", reason: `the relays looked already in halt=${want} but that could not be confirmed: ${why.join("; ")}. Nothing was sent; check the cfgs on a second endpoint and run again` }); return { code: 2, out, failed: "already-in-state is NOT confirmed (see noop-unconfirmed)" }; }
+      say({ event: "noop", reason: `every selected relay already has halt=${want} (confirmed by a second read at Clock slot ${clk.slot})` }); return { code: 0, out };
+    }
 
     // ---- build transactions
     const bh = (await rpc.read("getLatestBlockhash", [{ commitment: "confirmed" }])).value;
@@ -178,8 +196,10 @@ export async function run(argv, env = process.env, deps = {}) {
     for (const [n, t] of txs.entries()) {
       const raw = serializeTx(t.message, t.signers, {});
       const sim = await rpc.read("simulateTransaction", [raw.toString("base64"), { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" }]);
-      const ok = !sim.value.err;
-      say({ event: "simulate", tx: n, relays: t.ch.length, ok, err: sim.value.err ?? null, unitsConsumed: sim.value.unitsConsumed ?? null, logsTail: (sim.value.logs ?? []).slice(-4) });
+      // an answer with no `value` object carrying `err` (a node or proxy that dropped the context wrapper, or answered `{}`) says nothing about the simulation: failure, never success
+      const v = sim.value, wellFormed = v !== null && typeof v === "object" && !Array.isArray(v) && "err" in v && sim.slot !== null && sim.slot !== undefined;
+      const ok = wellFormed && !v.err;
+      say({ event: "simulate", tx: n, relays: t.ch.length, ok, err: wellFormed ? v.err ?? null : "malformed simulateTransaction answer (no context.slot or no value.err)", unitsConsumed: wellFormed ? v.unitsConsumed ?? null : null, logsTail: wellFormed ? (v.logs ?? []).slice(-4) : [] });
       if (!ok) failed = true;
     }
     if (failed) { say({ event: "done", ok: false, sent: false, note: "simulation failed: nothing was sent or written" }); return { code: 2, out }; }

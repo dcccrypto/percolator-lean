@@ -14,8 +14,10 @@ const OPS = new URL("..", import.meta.url).pathname;
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".mjs") ? [path.join(d, e.name)] : []));
 const files = ["lib", "monitor", "tools"].flatMap((d) => walk(path.join(OPS, d))).map((f) => path.relative(OPS, f)).sort();
 // source without comments (a comment may mention a call; only code sends requests)
-const src = (f) => fs.readFileSync(path.join(OPS, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|\s)\/\/.*$/, "$1")).join("\n");
-const SITE = /([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\.(getAccount|getMultiple|getProgramAccounts|getClock|read|call|_call)\(\s*("[A-Za-z]+")?/g;
+// ...and with the spellings that hide a call normalised: `a?.b(` and `a["b"](` / `a['b'](` / a[`b`](` are `a.b(`; the quote of a method literal is always "
+export const normalise = (t) => t.replace(/\?\./g, ".").replace(/\[\s*["'`]([A-Za-z_$][\w$]*)["'`]\s*\]/g, ".$1").replace(/['`]([A-Za-z]+)['`]/g, '"$1"');
+const src = (f) => normalise(fs.readFileSync(path.join(OPS, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|\s)\/\/.*$/, "$1")).join("\n"));
+const SITE = /([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\.(getAccount|getMultiple|getProgramAccounts|getClock|read|call|_call|_post)\(\s*("[A-Za-z]+")?/g;
 
 /** route: how the read reaches the stale-read rule.
  *   recorded       through ctx.rpc (monitor/ctx.mjs view): the slot, endpoint and "no slot" state are recorded for the current check, runChecks judges them
@@ -29,6 +31,7 @@ const SITE = /([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\.(getAccount|getMultiple
  */
 const REVIEWED = [
   { site: 'lib/rpc.mjs :: this._call(', n: 2, route: "client", reason: "call() and read() are the only two users of the transport method; call() refuses CONTEXT_METHODS, so the raw route cannot read chain state" },
+  { site: 'lib/rpc.mjs :: this._post(', n: 2, route: "client", reason: "_call() sends every request through it and _checkCluster() asks the genesis hash: the transport itself, the only place that sends a request" },
   { site: 'lib/rpc.mjs :: this.getAccount(', n: 1, route: "client", reason: "getClock() is built on getAccount(), which is built on read(): the Clock is the reference read" },
   { site: 'lib/rpc.mjs :: this.read("getAccountInfo"', n: 1, route: "client", reason: "getAccount() is a thin wrapper over read(): slot and endpoint are returned with the account" },
   { site: 'lib/rpc.mjs :: this.read("getMultipleAccounts"', n: 1, route: "client", reason: "getMultiple() pages 100 keys per call over read() and reports the OLDEST page slot" },
@@ -51,7 +54,8 @@ const REVIEWED = [
   { site: 'tools/halt-relay.mjs :: rpc.read("getLatestBlockhash"', n: 1, route: "tool-read", reason: "blockhash for the transaction: a stale one makes the simulation or the send fail (fails closed)" },
   { site: 'tools/halt-relay.mjs :: rpc.read("getSignatureStatuses"', n: 1, route: "tool-read", reason: "confirmation poll: a lagging node answers null and the tool keeps polling, then reports send-failed (fails closed)" },
   { site: 'tools/halt-relay.mjs :: rpc.read("simulateTransaction"', n: 1, route: "tool-read", reason: "unsigned dry run: a failed simulation stops the run; a lagging node can only make it fail" },
-  { site: 'tools/halt-relay.mjs :: rpc.getAccount(', n: 2, route: "tool-read", reason: "relay cfg resolution and the post-send verify: operator tool with one pinned endpoint; every selected cfg is checked against its market and PDA, and the verify reads the cfg back (a lagging read says halt unchanged: reported as not verified)" },
+  { site: 'tools/halt-relay.mjs :: rpc.getClock(', n: 1, route: "tool-read", reason: "the confirming read of an 'already in state' answer: the node's Clock must be near this host's wall clock and the cfg reads within 30 slots of it, else exit 2 (not confirmed)" },
+  { site: 'tools/halt-relay.mjs :: rpc.getAccount(', n: 3, route: "tool-read", reason: "relay cfg resolution, the confirming read of an 'already in state' answer and the post-send verify: operator tool with one pinned endpoint; every selected cfg is checked against its market and PDA, and the verify reads the cfg back (a lagging read says halt unchanged: reported as not verified)" },
   { site: 'tools/halt-relay.mjs :: rpc.getMultiple(', n: 1, route: "tool-read", reason: "the markets of the selected cfgs: owner, marketId and oracleAuth PDA are all re-checked against the cfg" },
   { site: 'tools/halt-relay.mjs :: rpc.getProgramAccounts(', n: 2, route: "tool-read", reason: "all relay cfgs / the Dex's markets, to refuse a cfg that is not the only one of its market" },
 ];
@@ -113,4 +117,31 @@ test("STRUCTURE: an RPC method name appears as a string literal only at the call
 });
 test("STRUCTURE: every context-bearing method is handled by RpcClient.read, and every allowed method is either context-bearing or has an opt-out reason", () => {
   for (const m of READ_ONLY_METHODS) assert.ok(CONTEXT_METHODS.has(m) || Object.hasOwn(SLOTLESS_OPT_OUT, m), `${m} is allowed but neither slot-checked nor opted out with a reason`);
+});
+
+// ---- the structural guard (recheck 5): tokens, not spellings. The raw transport names exist in lib/rpc.mjs and nowhere else; the client has a fixed set of methods;
+// nothing outside lib/rpc.mjs may reach a client through a computed or destructured property. (The runtime half: the ctx.rpc view throws for every other property.)
+const RAW = ["_call", "_post", "_checkCluster"];
+test("STRUCTURE: the raw transport names (_call, _post, _checkCluster) appear in no file but lib/rpc.mjs, however they are spelled (token scan)", () => {
+  for (const f of files.filter((x) => x !== "lib/rpc.mjs")) {
+    const raw = fs.readFileSync(path.join(OPS, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/(^|\s)\/\/.*$/, "$1")).join("\n");
+    for (const t of RAW) assert.doesNotMatch(raw, new RegExp(`(?<![\\w$])${t}(?![\\w$])`), `${f} names ${t}: only lib/rpc.mjs may (it is the unrecorded transport)`);
+    assert.doesNotMatch(raw, /["'`]_?(?:_|c|p)[\w]*["'`]\s*\+|\+\s*["'`]_|String\.fromCharCode/, `${f}: building a property name from pieces`);
+  }
+});
+test("STRUCTURE: lib/rpc.mjs: the transport names are used exactly where reviewed, and RpcClient has exactly the reviewed methods (a new raw method fails here)", () => {
+  const t = src("lib/rpc.mjs"), cnt = (n) => [...t.matchAll(new RegExp(`(?<![\\w$])${n}(?![\\w$])`, "g"))].length;
+  assert.deepEqual([cnt("_post"), cnt("_call"), cnt("_checkCluster")], [3, 3, 2], "a new use of the raw transport in lib/rpc.mjs: review it, then change these counts");
+  const body = t.slice(t.indexOf("export class RpcClient"), t.indexOf("function decodeAcct"));
+  const methods = [...body.matchAll(/^  (?:async )?(?:get )?([A-Za-z_$][\w$]*)\(/gm)].map((m) => m[1]).filter((n) => n !== "constructor").sort();
+  assert.deepEqual(methods, ["_call", "_checkCluster", "_post", "activeHost", "call", "expected", "getAccount", "getClock", "getMultiple", "getProgramAccounts", "read", "wrongClusterEndpoints"].sort(), "RpcClient gained or lost a method: review whether it reads chain state around read()");
+  assert.equal([...t.matchAll(/RpcClient\.prototype|Object\.assign\(\s*RpcClient/g)].length, 0, "no methods added to RpcClient from outside its class body");
+});
+test("STRUCTURE: no computed property access and no destructuring on a client or on ctx.rpc in monitor/ and tools/ (the receiver of a read is always a plain `.name`)", () => {
+  for (const f of files.filter((x) => x.startsWith("monitor/") || x.startsWith("tools/"))) {
+    const t = src(f);
+    assert.doesNotMatch(t, /\b(?:rpc|client|view|c)\s*\[/, `${f}: computed access on a client`);
+    assert.doesNotMatch(t, /\}\s*=\s*(?:ctx\.)?(?:rpc|client|view)\b(?!\s*[.(])/, `${f}: destructuring a client or ctx.rpc`);
+    assert.doesNotMatch(t, /\b(?:const|let|var)\s+\w+\s*=\s*(?:ctx\.)?rpc\.(?:getAccount|getMultiple|getProgramAccounts|read|call)\b(?!\()/, `${f}: a method taken off the client without calling it`);
+  }
 });

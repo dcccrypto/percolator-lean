@@ -25,7 +25,7 @@ function world({ guardian = G.pub, halt = 0, genesis = GENESIS.devnet } = {}) {
   const call = rpc.call.bind(rpc);
   rpc.call = async (method, params) => {
     if (method === "getLatestBlockhash") return { value: { blockhash: b58encode(crypto.randomBytes(32)), lastValidBlockHeight: 1 } };
-    if (method === "simulateTransaction") { rpc.sims.push(params); return { value: { err: rpc.simErr ?? null, logs: ["Program log: ok"], unitsConsumed: 1234 } }; }
+    if (method === "simulateTransaction") { rpc.sims.push(params); return { context: { slot: Number(rpc.slot) }, value: { err: rpc.simErr ?? null, logs: ["Program log: ok"], unitsConsumed: 1234 } }; }
     if (method === "sendTransaction") {
       rpc.sent.push(params); const tx = Buffer.from(params[0], "base64"), ix = tx.indexOf(Buffer.from([2, 1])), un = tx.indexOf(Buffer.from([2, 0]));
       void ix; void un; rpc.accts.get(ids.RELAY).data[7] = rpc.setTo ?? (rpc.wantHalt ? 1 : 0); return "SIG" + rpc.sent.length;

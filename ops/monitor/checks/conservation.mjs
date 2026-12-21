@@ -52,7 +52,7 @@ function expectedVault(ctx, dex) {
 
 async function snapshot(ctx, dex, vaultKey, withPortfolios, fresh) {
   const { rpc } = ctx;
-  const pair = await rpc.getMultiple([dex, vaultKey]);
+  const pair = await rpc.getMultiple([dex, vaultKey], fresh ? { supersede: true } : undefined); // (the confirming re-read replaces the first one: conservation judges the pair it uses, and keeps its own highest-slot mark)
   const [dexAcc, vaultAcc] = pair.accounts;
   if (!dexAcc) throw new Error("Dex account vanished");
   if (!vaultAcc) return { missingVault: true, slot: pair.slot };

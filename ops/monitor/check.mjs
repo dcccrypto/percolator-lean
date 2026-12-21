@@ -14,6 +14,7 @@
 // Exit code: 0 all OK, 1 worst is WARN, 2 worst is CRIT (also: monitor error), 64 usage.
 // Secrets: the RPC url may carry an API key. Prefer MONITOR_RPC_URL (comma separated, primary first) or --rpc-file PATH over --rpc,
 // so the key is not in `ps`. Urls are never printed (host only).
+import crypto from "node:crypto";
 import fs from "node:fs";
 import { isMain } from "../lib/ismain.mjs";
 import path from "node:path";
@@ -65,7 +66,7 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
     // by a node that is behind it: sticky lagging backend, a failover onto a lagging fallback, a proxy pointed at an old replica. Its accounts and its Clock
     // agree with each other, so no other check can tell; every read of it is an old snapshot (RB-6). The highest slot is only raised by a pass that is trusted.
     const rpcSt = (state.rpc ??= {}), gk = String(wantGenesis ?? "");
-    if (rpcSt.genesis !== gk) { rpcSt.genesis = gk; delete rpcSt.maxClockSlot; } // another cluster (a reset local validator): its slots are not comparable
+    if (rpcSt.genesis !== gk) { rpcSt.genesis = gk; delete rpcSt.maxClockSlot; delete rpcSt.readSlot; } // another cluster (a reset local validator): its slots are not comparable
     const maxSeen = rpcSt.maxClockSlot === undefined ? null : BigInt(rpcSt.maxClockSlot);
     if (maxSeen !== null && clock.slot < maxSeen) {
       unreliable = true;
@@ -92,7 +93,15 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
       // A read that carries NO slot at all (a getProgramAccounts answer without `context`) cannot be shown to be fresh: it counts as unverifiable (RB-6).
       const lagging = [...ctx.touched].filter((k) => ctx.slots.has(k) && clock.slot - ctx.slots.get(k) > BigInt(cfg.thresholds.snapshotLagSlots));
       const blind = [...ctx.touched].filter((k) => ctx.noSlot.has(k));
+      // The same rule per read: a key (one read of one thing) never goes back in time. Its highest slot seen on a trusted pass is kept in the state (hashed key), and a read
+      // below it came from a node behind the one that answered before. The 30-slot bound alone lets two lagging passes inside the bound clear an alert at a short cadence.
+      const hw = ((ctx.state.rpc ??= {}).readSlot ??= {}), hk = (k) => crypto.createHash("sha1").update(k).digest("hex").slice(0, 16);
+      const regressed = [...ctx.touched].filter((k) => ctx.slots.has(k) && hw[hk(k)] !== undefined && ctx.slots.get(k) < BigInt(hw[hk(k)]));
       let stale = false;
+      if (regressed.length) {
+        stale = true;
+        if (!lagging.length && !blind.length && !rs.some((r) => r.code === "CONS_STALE_SNAPSHOT")) results.push(warn("rpc", "RPC_STALE_READ", n, `check ${n} read ${regressed.length} account set(s) at a slot lower than the same read had on an earlier pass (up to ${regressed.reduce((m, k) => { const d = BigInt(hw[hk(k)]) - ctx.slots.get(k); return d > m ? d : m; }, 0n)} slots lower): a lagging node answered. The check was NOT evaluated and clears nothing (RB-6)`, { check: n, regressed: regressed.length, clockSlot: clock.slot, incomplete: true }));
+      }
       if (blind.length) {
         stale = true;
         results.push(warn("rpc", "RPC_STALE_READ", n, `check ${n} read ${blind.length} account set(s) whose answer carries no context slot (a proxy that drops withContext?): their age cannot be checked against the Clock slot ${clock.slot}. The check was NOT evaluated and clears nothing (RB-6)`, { check: n, noSlot: blind.length, clockSlot: clock.slot, incomplete: true }));
@@ -102,6 +111,7 @@ export async function runChecks({ rpc, cfg, opts = {}, state = {}, names = Objec
         if (!rs.some((r) => r.code === "CONS_STALE_SNAPSHOT")) results.push(warn("rpc", "RPC_STALE_READ", n, `check ${n} read ${lagging.length} account set(s) up to ${worstLag} slots behind the Clock slot ${clock.slot} (limit ${cfg.thresholds.snapshotLagSlots}): a lagging node answered (load-balanced url, or a failover in the middle of the pass${lagEps.length ? `; served by ${lagEps.join(", ")}` : ""}). The check was NOT evaluated and clears nothing (RB-6)`, { check: n, lagSlots: worstLag, clockSlot: clock.slot, endpoints: lagEps, incomplete: true }));
       }
       // a check that reported "could not read" did not re-evaluate its subjects; on an untrustworthy RPC nothing was evaluated at all
+      if (!unreliable && !stale) for (const k of ctx.touched) if (ctx.slots.has(k) && k !== "clock" && (hw[hk(k)] === undefined || ctx.slots.get(k) > BigInt(hw[hk(k)]))) hw[hk(k)] = ctx.slots.get(k).toString();
       if (!unreliable && !stale && !rs.some((r) => r.data?.incomplete)) { ran.push(n); for (const x of rs.notEvaluated ?? []) notEvaluated.push({ check: n, ...x }); }
     }
     catch (e) { results.push(crit(n, "MONITOR_CHECK_ERROR", n, `check ${n} threw: ${String(e.message).slice(0, 300)}`)); }
