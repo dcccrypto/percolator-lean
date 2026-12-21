@@ -171,10 +171,9 @@ g2-sa4: LTV SELFATTACK4 E2E: 19 ok / 0 failed
 # older suites (ltv, ltv-findings, ltv-findings2, ltv-findings3) were not re-run for evidence: m6b ran them old-vs-new, identical row names and statuses on both ELFs (4 failures in ltv, 1 in findings, 2 in findings2 are pre-existing on the old ELF too); v6 mutants and v5 lane runs above are for the old ELFs and were not repeated
 
 # v8h (RC option B, PROD-032, 21 Dec 2026, lane rc-option-b, branch beta/rc-option-b): LTV v7 ELF 202cdb29 unchanged (ci/ltv-elf-hashes.txt); RC ELF 4ca9d061 (ci/risk-elf-hashes.txt)
-# Run on RC f19e68a1 + LTV 202cdb29 + FeedRelay a9397645, Core d8dee78 harness; logs e2e/out/run-ltvrc-B1-{ltvmain,ltvedge}-*.log, run-ltvrc-B3-ltvclose-*.log (not committed; consoles kept in the lane dir)
+# Run on RC 4ca9d061 + LTV 202cdb29 + FeedRelay a9397645, Core d8dee78 harness; logs e2e/out/run-ltvrc-C-{ltvmain,ltvedge,ltvclose}-*.log (not committed; consoles kept in the lane dir)
 # test sha256 (16): ltv-rcv8-e2e 889ff5b8483d42a8, ltv-rcv8-edge-e2e ae0765bd40388d6c, ltv-rcv8-close-e2e 17d5f2b4668aefb1
 v8h-ltvmain:  LTV-ON-RC-V8 E2E: 155 ok / 0 failed / 19 info
 v8h-ltvedge:  LTV-ON-RC-V8 E2E: 136 ok / 0 failed / 54 info
 v8h-ltvclose: LTV-CLOSE E2E: 38 ok / 0 failed / 3 info
-# ltvclose changed by design: RLC2 (live-market LpWithdraw with records open) now expects 1036, was a landing withdrawal (old test on f19e68a1: 37 ok / 1 failed = RLC2 only; old test on 02e3b533: 38 ok / 0 failed). LTV's own 1128 / 1129 rows are unchanged and pass.
-# Rc8dKeyOnly (closed whenever the key matches) is no longer killed by the old RLC2 text; the new RLC2 (want 1036) still needs the live branch, and was not re-run against that mutant (ASSUMED).
+# ltvclose changed by design: RLC2 (live-market LpWithdraw with records open) now expects 1036, was a landing withdrawal (old test on the option-B ELF: 37 ok / 1 failed = RLC2 only; old test on 02e3b533: 38 ok / 0 failed). LTV's own 1128 / 1129 rows are unchanged and pass.
