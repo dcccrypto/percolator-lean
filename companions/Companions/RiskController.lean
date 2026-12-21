@@ -91,12 +91,16 @@
   3 Report    `[rcfg(W), riskKey(S)]` data `[3, pad7, lCapX100 @8, nMultBps @16, attestedDepth @24]`
   4 SetDials  `[rcfg(W), riskAuth(S), mkt]` (+ `[lp, rxL, rxS]` for a σ raise) data `[4, pad7, lambda @8, kink @16, utilMax @24,
               thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
-              (1035; docs/risk-spec-2.11.md "The anchor")
+              (1035; docs/risk-spec-2.11.md "The anchor"); v8h: a σ LOWERING is refused with 1036 while records are open on an
+              ACTIVE market (`lpWdUnlocked`)
   5 LpWithdraw `[rcfg, percProg, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt, rxL(W), rxS(W)]`
               data `[5, src u8 (0 LP / 1 RX_L / 2 RX_S), pad6, amount @8]`; Core Op 7 from the source, then for the LP
               `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
               v8d: a CLOSED bound market (`boundMktClosed`) takes the flat-portfolio branch instead (docs/risk-spec-2.11.md
               "Closed market (v8d)").
+              v8h (option B, PROD-032): from the LP (src 0) first `lpWdUnlocked`: refused with 1036 (`recordsOpen`) while the cfg has an
+              open holder record (rcLong + rcShort > 0) on an ACTIVE market; WINDDOWN / RESOLVED / TOMBSTONED, flat records and a closed
+              market release it (docs/risk-spec-2.11.md "The LP lock while records are open"). Receivers (src 1 / 2) are unchanged.
   6 SyncRec   `[rcfg(W), takerRec(W), takerPfl, mkt]` (permissionless): clamps a record to the portfolio's live position.
   7 InitRec   `[rcfg, payer(S,W), takerPfl, takerRec(W), systemProgram]`: creates a record ahead of the first fill.
   8-11        removed (v7): invalid instruction.

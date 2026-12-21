@@ -106,7 +106,7 @@ The runtime kernel `stressImFee` is sound for that requirement: `CapitalV8.Refin
 `min(imMax + fee, 2^64−1) ≤ r` on every `.ok` run.
 
 **The anchor (self-attack r5 A3-RANCH; v8f SetDials).** "The lock" is the LP's state at the last LANDED `lpCovers` check: an open or
-uncovered fill (1035), LpWithdraw src 0 (1029), a Drain of case 0 / 4 (1035), or (v8f) a SetDials that RAISES σ (1035; rows
+uncovered fill (1035), LpWithdraw src 0 (1029; v8h: only while no record is open or the market is not ACTIVE, see "The LP lock while records are open"), a Drain of case 0 / 4 (1035), or (v8f) a SetDials that RAISES σ (1035; rows
 SD.5 / SDC.7). A SetDials that lowers or keeps σ (rows SD.4 / SDC.8) checks nothing and does not move the anchor; the lock at
 the anchor still holds at the new σ (`CapitalV8.lock_lowered`). A case-3 Drain, a qty-0 Drain (both
 permissionless) and a receiver LpWithdraw (src 1/2, `rxWdOk` only) do not check the lock and do not restart the window
@@ -114,14 +114,45 @@ permissionless) and a receiver LpWithdraw (src 1/2, `rxWdOk` only) do not check 
 107, as `window_path` says). The anchor is not stored on chain; emitting the lock mark, K and slot at each passing `lpCovers` is
 queued for the next ELF change.
 
-**An LP can walk the anchor down (council lean-ltv-r6 A2, measured on RC 54f02ed6).** Every LpWithdraw src 0 that lands is an
-anchor, and nothing in the RC stops an LP withdrawing while holder records are open. An LP that withdraws to the bound, waits
-for the mark to move its way and withdraws again re-anchors the window each time. Measured: withdrawals at marks 100, 84, 70.56,
-59.27, 49.79 and 41.82 took 1,369.33 of 2,006 out of the LP, after which a holder close at mark 119 was refused 107
-(lean-ltv-r6 seats/attacker-evidence/rw-ratchet-down-console.log). A refused close is not a loss, but the holder cannot exit
-until the LP is topped up, the mark returns, or the market winds down. An LP bound to LongTailVault v7 cannot do this (code 1128
-while records are open, docs/ltv-spec.md R30h). Any other RC LP can. Holders of such an LP depend on the LP authority not
-withdrawing. Keeping the earlier anchor while records are open is a planned RC change, not in this ELF.
+**The LP lock while records are open (v8h, option B, PROD-032; replaces "An LP can walk the anchor down").** Council lean-ltv-r6 (A2)
+measured the walk on RC 54f02ed6: every LpWithdraw src 0 that lands is an anchor, and nothing stopped an LP from withdrawing while
+holder records were open. Withdrawals at marks 100, 84, 70.56, 59.27, 49.79 and 41.82 took 1,369.33 of 2,006 out of the LP, and a holder
+close at mark 119 was then refused 107. Four designs that kept a mark or a range of marks in the cfg (v8d budget, v8e p0, v8f range,
+option A cohorts) each failed on one side: they either let a holder be stranded (A2) or locked far more than the book needs (A6).
+v8h takes the simplest rule that cannot strand a holder: **no LP principal leaves while a holder record is open.**
+- Rule (`lpWdUnlocked`, a pure `Bool` of `(rcLong, rcShort, status)`): LpWithdraw src 0 and a SetDials σ lowering are refused with
+  `RErr.recordsOpen` = 1036 while `rcLong ≠ 0 ∨ rcShort ≠ 0` and the market status byte is ACTIVE. It runs before Core Op 7, so a refusal
+  moves nothing.
+- Escapes (exactly these): (1) every record closes (a holder close, or SyncRec of a record whose position was moved away or
+  liquidated; both are permissionless for the stale case); (2) the market is WINDDOWN, RESOLVED or TOMBSTONED (`status ≠ ACTIVE`); the
+  old checks (`W ≤ N`, `lpCovers`, Core's own margin) still apply in WINDDOWN, so B adds nothing to what v8c let out; (3) the bound
+  market is CLOSED (`boundMktClosed`, the v8d flat-portfolio branch, which never reaches the guard). LongTailVault v7 keeps its own
+  1128 in WINDDOWN (`rcLockOk`: WINDDOWN is not final for it), so an LTV-bound LP is not released by B's WINDDOWN escape.
+- Not covered by the rule, on purpose: receiver withdrawals (src 1 / 2). They are not LP principal: `lpCovers` counts only the LP's own
+  equity, and a receiver withdrawal keeps its holder top-ups (`rxHeld`) and the receiver gate (`rxWdOk`, 1037) as before; they never
+  moved the anchor (rows RANCH.5-9, OBS1).
+- σ lowering (v8e pre-review HIGH-2): a lowering narrows the band the open holders were given (the band is σ-wide, `hb`), so it waits for
+  the records to close. A raise needs no guard (it is itself a lock check at the new σ, 1035). The same σ is unchanged. Row OBD.
+- Exit fee (v8f MED-1): not relevant to B. The stress requirement already carries the buyer fee on W at the stressed mark
+  (`stressReq`: IM + fee + loss); B has no per-range charge to add it to. The `hfees` binder gap of `window_path` is unchanged and stays
+  disclosed above.
+- What this gives (PROVEN, `CapitalV8.window_path_B`, with `LpLock.run_ge`): the guard discharges the "the LP withdrew nothing" part of
+  `hbook`. For the lock of EVERY anchor taken while the records stayed open (an open, a Drain, a σ raise) the risk window theorem applies
+  with that anchor's (p0, E0, s0), because nothing left the LP in between: the walk-down has no step to take. What is not proved: that the
+  handler calls the guard on every path (TESTED: rows OB*, mutants OBNo*), that `rcLong` / `rcShort` equal the sum of the open records (an RC
+  invariant from v3; stale records wait for SyncRec), and the ledger-to-chain step (the rounding atoms of `hbook`). Inside the risk window only:
+  outside it (K left the band) a close can still be refused 107, as before (row OBHC1: the r9 HTD4C shape without a withdrawal).
+- THE COST (A6, measured; rows OBA2, OBE): while ANY record is open, 100% of the LP's principal is locked, with no time limit, whatever the
+  size of the record. One atom is enough (OBE1). On the standard hedged book (alice long / bob short 20 u, LP 20,000 USDC) the v8c live lock
+  held about 1,583 USDC and let the rest out; B holds all 20,000 until the pair closes (row OBA2 prints the exact figures). The attacker's price
+  is one open and close of 1 atom (a fee below one atom of USDC at the test market) plus the 80 B record account's rent, 1,447,680
+  lamports, which no instruction reclaims (OBE2); the lock lasts as long as she holds the atom. A plain RC LP's own escapes are: close
+  or wait for the holders, SyncRec a stale record (anyone), or wind the whole market down (stale oracle, StartWindDown). Liveness the earlier
+  designs tried to give (peak OI, realized gains, drift, a free 1-atom open and close) is given up by design (the PRG / PKO / XGR rows of v8d are
+  not claimed). Every RC LP is affected, not only the LTV creator.
+- Trade-off recorded: this is the A2-first choice. It moves the risk from holders (A2) to LPs (A6) and states the price plainly. A holder's
+  1-atom record in a live market is an LP lock; LP depositors (LTV seniors) are not locked by B itself (their redemption is the LTV's: it
+  already refuses 1128 while records are open).
 
 **Measured rows (TESTED, each a single path).** FUND / HF / R9* / OSC rows were measured on ELF 9caf1d01, and the v8f final
 pass re-runs them on the v8f ELF (lane v8f RESULT.md). The band is two-sided (PROD-020). On a fundingCfg = 0 market K is the

@@ -91,12 +91,16 @@
   3 Report    `[rcfg(W), riskKey(S)]` data `[3, pad7, lCapX100 @8, nMultBps @16, attestedDepth @24]`
   4 SetDials  `[rcfg(W), riskAuth(S), mkt]` (+ `[lp, rxL, rxS]` for a σ raise) data `[4, pad7, lambda @8, kink @16, utilMax @24,
               thr0..2 @32.., lev1..3 @56.., padBps @80 (optional)]`; a σ raise reads the three accounts and runs `lpCovers`
-              (1035; docs/risk-spec-2.11.md "The anchor")
+              (1035; docs/risk-spec-2.11.md "The anchor"); v8h: a σ LOWERING is refused with 1036 while records are open on an
+              ACTIVE market (`lpWdUnlocked`)
   5 LpWithdraw `[rcfg, percProg, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vaultPda(W), tokProg, mkt, rxL(W), rxS(W)]`
               data `[5, src u8 (0 LP / 1 RX_L / 2 RX_S), pad6, amount @8]`; Core Op 7 from the source, then for the LP
               `W ≤ N(C)` and `lpCovers` (1029), for a receiver `rxCovers` (1037).
               v8d: a CLOSED bound market (`boundMktClosed`) takes the flat-portfolio branch instead (docs/risk-spec-2.11.md
               "Closed market (v8d)").
+              v8h (option B, PROD-032): from the LP (src 0) first `lpWdUnlocked`: refused with 1036 (`recordsOpen`) while the cfg has an
+              open holder record (rcLong + rcShort > 0) on an ACTIVE market; WINDDOWN / RESOLVED / TOMBSTONED, flat records and a closed
+              market release it (docs/risk-spec-2.11.md "The LP lock while records are open"). Receivers (src 1 / 2) are unchanged.
   6 SyncRec   `[rcfg(W), takerRec(W), takerPfl, mkt]` (permissionless): clamps a record to the portfolio's live position.
   7 InitRec   `[rcfg, payer(S,W), takerPfl, takerRec(W), systemProgram]`: creates a record ahead of the first fill.
   8-11        removed (v7): invalid instruction.
@@ -171,7 +175,8 @@ namespace RErr
   def rxMismatch     : UInt64 := 1033 -- v8: a receiver already set / not a fresh rcPda-owned Core portfolio / the LP's key
   -- 1034 (v7 legMin) is retired in v8: a leg of any size has a route (`ExitV8.solo_exit_v8`)
   def lpLock         : UInt64 := 1035 -- v8: an open / uncovered fill / Drain hand-off / (v8f) SetDials σ raise the LP cannot margin on both worst-case sides
-  -- 1036 (v7b Rebalance) is retired in v8 (one LP, nothing to rebalance)
+  def recordsOpen    : UInt64 := 1036 -- v8h (option B, PROD-032): LpWithdraw src 0 or a SetDials σ lowering while the cfg has open holder records (rcLong + rcShort > 0) on an ACTIVE market
+                                      -- (1036 was v7b Rebalance, retired in v8; nothing in v8 raised it)
   def rxIm           : UInt64 := 1037 -- v8: a receiver cannot margin its leg + RX_ATOMS (gates opens and its own withdrawals)
   def splitFirst     : UInt64 := 1038 -- v8: a close-all on |q - c| = 1 that Core would refuse (send op 13 Split first), or a
                                       -- Split outside that case
@@ -1551,6 +1556,30 @@ def initRecData (rData : Ptr) (cfgKey pflKey : Ptr) (bump : UInt64) : SolanaM Un
   storeU64 cData CfgOff.rcLong l2
   storeU64 cData CfgOff.rcShort s2
 
+/-- v8h (option B, PROD-032) pure guard of the LP lock: the LP's principal and a σ lowering are refused (`RErr.recordsOpen`) exactly while the
+    cfg has an open holder record (`rcLong ≠ 0 ∨ rcShort ≠ 0`) AND the bound market is ACTIVE. Flat cfg, WINDDOWN, RESOLVED and TOMBSTONED
+    release it; a CLOSED bound market never reaches it (`lpWithdrawClosed`, flat-portfolio branch). Why it exists:
+    docs/risk-spec-2.11.md "The LP lock while records are open (v8h)". Pure `Bool` of `(rcLong, rcShort, status)`, same shape as
+    LongTailVault `rcLockOk`; handleLpWithdraw and handleSetDials call it verbatim. -/
+@[inline] def lpWdUnlocked (rcLong rcShort : UInt64) (status : UInt8) : Bool :=
+  (rcLong == 0 && rcShort == 0) || status != STATUS_ACTIVE
+
+theorem lpWdUnlocked_refuses (l s : UInt64) (st : UInt8) (h : l ≠ 0 ∨ s ≠ 0) (hst : st = STATUS_ACTIVE) :
+    lpWdUnlocked l s st = false := by
+  unfold lpWdUnlocked
+  have e : (l == 0 && s == 0) = false := by
+    rcases h with h | h <;> simp [h]
+  simp [e, hst]
+
+theorem lpWdUnlocked_flat (st : UInt8) : lpWdUnlocked 0 0 st = true := by simp [lpWdUnlocked]
+
+theorem lpWdUnlocked_released (l s : UInt64) (st : UInt8) (h : st ≠ STATUS_ACTIVE) : lpWdUnlocked l s st = true := by
+  simp [lpWdUnlocked, h]
+
+theorem lpWdUnlocked_iff (l s : UInt64) (st : UInt8) :
+    lpWdUnlocked l s st = true ↔ ((l = 0 ∧ s = 0) ∨ st ≠ STATUS_ACTIVE) := by
+  simp [lpWdUnlocked]
+
 /-- v7 per-book rule, the decision `bookCovers` returns: the book's requirement (Core's IM with the ADL dust margin and the
     minMm floor, plus Core's buyer fee, plus the stress pad, all on `w`) is within its IM equity `c`. -/
 def bookOk (imW fee padR c : UInt64) : Bool := satAdd (satAdd imW fee) padR <= c
@@ -2378,6 +2407,11 @@ def handleSetDials (input : Ptr) : SolanaM Unit := do
     let pad ← loadU64 ix.ptr 80
     SolanaM.require (padOk pad) RErr.badParams
     let oldPad ← loadU64 cData CfgOff.padBps
+    -- v8h (option B, v8e pre-review HIGH-2): a σ lowering narrows the band the open holders were given, so it waits for the records
+    -- to close (or a non-ACTIVE market). A refusal reverts the whole instruction.
+    if pad < oldPad then
+      SolanaM.require (lpWdUnlocked (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort) (← Market.get_status mData))
+        RErr.recordsOpen
     storeU64 cData CfgOff.padBps pad
     -- A raise of σ runs `lpCovers` at the new σ (1035); a lowering or the same σ runs no check and takes no accounts.
     -- Why: docs/risk-spec-2.11.md "The anchor" (σ row).
@@ -2469,6 +2503,10 @@ def handleLpWithdraw (input : Ptr) : SolanaM Unit := do
     SolanaM.require (← rxWdOk mData (AccountView.dataPtr rxS) mid (← loadU64 cData CfgOff.rxHeldS) false) RErr.rxIm
     log64 EVT_LPWD amount 2 0 0
   else
+    -- v8h (option B): no LP principal leaves while a holder record is open on an ACTIVE market (docs/risk-spec-2.11.md "The LP lock
+    -- while records are open"); before Core Op 7, so a refusal moves nothing and the anchor cannot be walked down by withdrawals
+    SolanaM.require (lpWdUnlocked (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort) (← Market.get_status mData))
+      RErr.recordsOpen
     cpiWithdraw percProg dex lp rcPda destTok mint vaultPda tokProg mkt amount (AccountView.keyPtr rcfg) bump
     -- OI lock on the post-withdraw state
     let lpData := AccountView.dataPtr lp
