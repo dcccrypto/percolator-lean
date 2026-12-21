@@ -1,0 +1,78 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[23:42:01 +0s] [0] clean state
+[23:42:02 +1s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[23:42:02 +1s]     RISK_SO: 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f 97816 B (/Users/khubair/leanmig/lanes/beta-accept/evidence/ltv/elfs/rc-54f02ed6.so)
+[23:42:02 +1s]     LTV_SO: ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 50008 B (/Users/khubair/leanmig/lanes/beta-accept/evidence/ltv/elfs/ltv-ad3be625.so)
+[23:42:02 +1s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/Users/khubair/leanmig/lanes/beta-accept/evidence/ltv/elfs/feedrelay-a9397645.so)
+[23:42:02 +1s]     file: 72036b7f39298d064c1a234710b9fc0d669e3339f4d0a0aa7b80bb8f4e9b3328 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/v8/ltv-rcv8-e2e.ts)
+[23:42:02 +1s]     file: 43239e23a0d41886322ae975d62e164bfcc0819ad4d60468bdafb57f87fa9528 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/ltv.ts)
+[23:42:02 +1s]     file: ec761c928d9aa9e6c8bf6aff88a2281d0ea504b4e7f38de8297acf0fceb98bc7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk.ts)
+[23:42:02 +1s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-exit.ts)
+[23:42:02 +1s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-plan.ts)
+[23:42:02 +1s]     file: 46e97a1596c48fcfa6df54c4a4f31ea1c8147e9982cce882f7a2ab261c0768a7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/feedrelay.ts)
+[23:42:02 +1s] [2] local simnet on :29811
+[23:42:03 +2s] [3] Toly deploy runbook
+[23:42:37 +36s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-rcv8c-A/manifest.json
+[23:42:37 +36s] [4] deploy RC, LTV, FeedRelay
+[23:42:40 +39s]     risk program Cfbs3EWsFyTv1gL2A16vvNceTnYxvNHQW7VQKGaegHEe (54f02ed6ec83bae1...)
+[23:42:42 +41s]     ltv program ConohmQGQohKzwZsGYF4z2ueq25zxzqGZMqM8eDpbeUE (ad3be625f013891b...)
+[23:42:44 +43s]     feedrelay program fu2rBrm6EMhZTzS5n9ECeNDePwXE62NzkqeG9UPuBJY (a9397645897d08c0...)
+[23:42:44 +43s] [5] v8/ltv-rcv8-e2e.ts
+ltv-on-rc-v8 e2e: RPC http://127.0.0.1:29811 core 5VNhDrBNnvweHJbCqcrdoz6c8FagsATaZfRyEHGhu6ir risk Cfbs3EWsFyTv1gL2A16vvNceTnYxvNHQW7VQKGaegHEe ltv ConohmQGQohKzwZsGYF4z2ueq25zxzqGZMqM8eDpbeUE relay fu2rBrm6EMhZTzS5n9ECeNDePwXE62NzkqeG9UPuBJY
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f (97816 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790 (50008 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+     [S0] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+ok   S01.junior-plus-1-atom-refused: V 2006000000: WithdrawJunior aMax+1 = 483599991: 1029 (sim code 1029), took 0 (want 1029, 0)
+ok   S02.junior-exact-bound-lands: WithdrawJunior aMax = 483599990 (483.59 of V 2006000000 = 24%): LANDED, took 483599990; V after 1522400010 (1522.40), N(V) 45672000, stress req 1522400010 vs eq 1522400010
+ok   S03.holders-full-covered-closes-land: standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; no move; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S04.creator-full-exit: WithdrawJunior all 1520400010 (LP flat): LANDED, took 1520400010
+ok   S05.conservation: SPL 61691000000 == V 61691000000 == C+I+R+F+B 61691000000
+     [S12] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+ok   S121.junior-plus-1-atom-refused: V 2006000000: WithdrawJunior aMax+1 = 483599991: 1029 (sim code 1029), took 0 (want 1029, 0)
+ok   S122.junior-exact-bound-lands: WithdrawJunior aMax = 483599990 (483.59 of V 2006000000 = 24%): LANDED, took 483599990; V after 1522400010 (1522.40), N(V) 45672000, stress req 1522400010 vs eq 1522400010
+ok   S123.holders-full-covered-closes-land: standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 112000000 (+12%) in 8 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S124.creator-full-exit: WithdrawJunior all 1520160010 (LP flat): LANDED, took 1520160010
+ok   S125.conservation: SPL 121697240000 == V 121697240000 == C+I+R+F+B 121697240000
+     [S12C] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+ok   S12C3.holders-full-covered-closes-land: standard; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 112000000 (+12%) in 8 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S12C4.creator-full-exit: WithdrawJunior all 2003760000 (LP flat): LANDED, took 2003760000
+ok   S12C5.conservation: SPL 181703480000 == V 181703480000 == C+I+R+F+B 181703480000
+     [S20] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+ok   S201.junior-plus-1-atom-refused: V 2006000000: WithdrawJunior aMax+1 = 483599991: 1029 (sim code 1029), took 0 (want 1029, 0)
+ok   S202.junior-exact-bound-lands: WithdrawJunior aMax = 483599990 (483.59 of V 2006000000 = 24%): LANDED, took 483599990; V after 1522400010 (1522.40), N(V) 45672000, stress req 1522400010 vs eq 1522400010
+ok   S203.holders-full-covered-closes-land: standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 120000000 (+20%) in 13 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S204.creator-full-exit: WithdrawJunior all 1520000010 (LP flat): LANDED, took 1520000010
+ok   S205.conservation: SPL 241709880000 == V 241709880000 == C+I+R+F+B 241709880000
+     [S20C] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+ok   S20C3.holders-full-covered-closes-land: standard; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 120000000 (+20%) in 13 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S20C4.creator-full-exit: WithdrawJunior all 2003600000 (LP flat): LANDED, took 2003600000
+ok   S20C5.conservation: SPL 301716280000 == V 301716280000 == C+I+R+F+B 301716280000
+     [S25] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+ok   S251.junior-plus-1-atom-refused: V 2006000000: WithdrawJunior aMax+1 = 483599991: 1029 (sim code 1029), took 0 (want 1029, 0)
+ok   S252.junior-exact-bound-lands: WithdrawJunior aMax = 483599990 (483.59 of V 2006000000 = 24%): LANDED, took 483599990; V after 1522400010 (1522.40), N(V) 45672000, stress req 1522400010 vs eq 1522400010
+info S253.holders-full-covered-closes-land: (as expected in-window) standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 125000000 (+25%) in 15 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S254.creator-full-exit: WithdrawJunior all 1519900010 (LP flat): LANDED, took 1519900010
+ok   S255.conservation: SPL 361722780000 == V 361722780000 == C+I+R+F+B 361722780000
+     [S25C] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+info S25C3.holders-full-covered-closes-land: (as expected in-window) standard; creator withdrawal none (control); LP V 2006000000 for W 20000000; mark 100000000 -> 125000000 (+25%) in 15 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S25C4.creator-full-exit: WithdrawJunior all 2003500000 (LP flat): LANDED, took 2003500000
+ok   S25C5.conservation: SPL 421729280000 == V 421729280000 == C+I+R+F+B 421729280000
+     [S30] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+ok   S301.junior-plus-1-atom-refused: V 2006000000: WithdrawJunior aMax+1 = 483599991: 1029 (sim code 1029), took 0 (want 1029, 0)
+ok   S302.junior-exact-bound-lands: WithdrawJunior aMax = 483599990 (483.59 of V 2006000000 = 24%): LANDED, took 483599990; V after 1522400010 (1522.40), N(V) 45672000, stress req 1522400010 vs eq 1522400010
+info S303.holders-full-covered-closes-land: (as expected in-window) standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 130000000 (+30%) in 18 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+ok   S304.creator-full-exit: WithdrawJunior all 1519800010 (LP flat): LANDED, took 1519800010
+ok   S305.conservation: SPL 481735880000 == V 481735880000 == C+I+R+F+B 481735880000
+ok   Z.conservation-end: SPL 481735880000 == V 481735880000 == C+I+R+F+B 481735880000
+
+LTV-ON-RC-V8 E2E: 37 ok / 0 failed / 3 info
+[23:44:13 +132s] LTV-RCV8 E2E (rcv8c-A): GREEN in 132s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-rcv8c-A; log /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/run-ltvrc-rcv8c-A-20261218-234201.log

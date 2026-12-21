@@ -580,6 +580,151 @@ theorem upd_net_instance :
     (by decide) (by simp only [Path.inBand]; decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide)
 
+
+/-! ## Option B (PROD-044, v8h): the LP's principal does not leave while holder records are open
+
+`window_path` takes `hbook` (the LP's settled equity fell by no more than the model's settle loss plus the buyer fees since the lock) as
+a hypothesis. Before v8h the runtime did not ensure the part of `hbook` that says "the LP withdrew nothing": every landed LpWithdraw
+was itself a new lock, so a chain of withdrawals walked the anchor down and the window moved with it (council lean-ltv-r6 A2). In
+v8h `lpWdUnlocked` (RiskController.lean) refuses an LP withdrawal while `rcLong + rcShort > 0` on an ACTIVE market. `LpLock` models the
+LP's settled equity as a ledger of events between two points in time and `window_path_B` discharges that part of `hbook` by the
+guard, for the lock of an anchor A1 at which `es` (the events since it) contains no open, uncovered fill or Drain hand-off that landed after A1: a later
+one of those is a new lock the theorem does not cover (pre-review F2). The ledger is about WITHDRAWALS; the other outflows are the settle loss and the
+buyer fees (`hdrift`, `hfee`), and `dialsOk_spread_fee` (spread >= 2 * tradeFeeBps) is the dial rule that keeps those fees from exceeding what the exec
+spread pays the LP back (pre-review F1; TESTED, rows OBF).
+
+What is proved: the guard's three lemmas (RiskController.lean `lpWdUnlocked_*`), `LpLock.run_ge` (a ledger in which every withdrawal
+sits in a locked state loses at most its drift and fees) and `window_path_B` (their composition with `window_path`). What is NOT proved:
+that `handleLpWithdraw` / `handleSetDials` call the guard at the src 0 withdrawal site and the σ-lowering site (TESTED: rows OB*; mutants Rc8hNoLock, Rc8hNoSigma, Rc8hRxLocked killed by OBA1 / OBD1 / OBS1, the guard-definition mutants Rc8hAnyStatus / Rc8hLongOnly / Rc8hShortOnly / Rc8hAnd killed in the kernel), that the
+cfg aggregates `rcLong` / `rcShort` equal the sum of the open records (an RC invariant from v3 on; stale records wait for SyncRec),
+and the ledger-to-chain step `hE` (the real settled equity is at least the ledger; false by the rounding atoms of `window_path`'s own
+`hbook` note). -/
+namespace LpLock
+
+/-- One event on the LP's settled equity. Amounts of `drift` and `gain` are in atoms × 1e6 (as `Path.PS.loss`), `fee` and `a` in atoms. -/
+inductive Ev where
+  | drift (d : Nat)
+  | fee (f : Nat)
+  | gain (g : Nat)
+  | wd (a : Nat) (rcLong rcShort : UInt64) (st : UInt8)
+
+/-- Equity (atoms × 1e6) after an event. A withdrawal lands only where the runtime guard `lpWdUnlocked` admits it. -/
+def step (E : Int) : Ev → Int
+  | .drift d => E - d
+  | .fee f => E - 1000000 * f
+  | .gain g => E + g
+  | .wd a l s st => if lpWdUnlocked l s st then E - 1000000 * a else E
+
+def run (E : Int) (es : List Ev) : Int := es.foldl step E
+
+def driftSum : List Ev → Nat
+  | [] => 0
+  | .drift d :: es => d + driftSum es
+  | _ :: es => driftSum es
+
+def feeSum : List Ev → Nat
+  | [] => 0
+  | .fee f :: es => f + feeSum es
+  | _ :: es => feeSum es
+
+/-- Every withdrawal of the list is attempted with records open on an ACTIVE market (the guard refuses it). -/
+def lockedWd : List Ev → Prop
+  | [] => True
+  | .wd _ l s st :: es => lpWdUnlocked l s st = false ∧ lockedWd es
+  | _ :: es => lockedWd es
+
+/-- A refused withdrawal moves nothing. -/
+theorem step_wd_refused (E : Int) (a : Nat) (l s : UInt64) (st : UInt8) (h : lpWdUnlocked l s st = false) :
+    step E (.wd a l s st) = E := by
+  simp [step, h]
+
+theorem run_ge : ∀ (es : List Ev) (E : Int), lockedWd es → E - driftSum es - 1000000 * feeSum es ≤ run E es
+  | [], E, _ => by simp [run, driftSum, feeSum]
+  | e :: es, E, h => by
+    have ih := run_ge es (step E e)
+    cases e with
+    | drift d =>
+      have := ih (by simpa [lockedWd] using h)
+      simp only [run, List.foldl_cons, step, driftSum, feeSum] at this ⊢
+      omega
+    | fee f =>
+      have := ih (by simpa [lockedWd] using h)
+      simp only [run, List.foldl_cons, step, driftSum, feeSum] at this ⊢
+      omega
+    | gain g =>
+      have := ih (by simpa [lockedWd] using h)
+      simp only [run, List.foldl_cons, step, driftSum, feeSum] at this ⊢
+      omega
+    | wd a l s st =>
+      have hl : lpWdUnlocked l s st = false := by simpa [lockedWd] using h.1
+      have := ih (by simpa [lockedWd] using h.2)
+      rw [step_wd_refused E a l s st hl] at this
+      simp only [run, List.foldl_cons, driftSum, feeSum] at this ⊢
+      rw [step_wd_refused E a l s st hl]
+      omega
+
+/-- A run of locked withdrawals alone leaves the equity untouched: the anchor cannot be walked down by withdrawing. -/
+theorem no_walk (E : Int) (es : List Ev) (h : lockedWd es) (hw : ∀ e ∈ es, ∃ a l s st, e = .wd a l s st) : E ≤ run E es := by
+  have := run_ge es E h
+  have hd : driftSum es = 0 := by
+    clear this h
+    induction es with
+    | nil => rfl
+    | cons e es ih =>
+      obtain ⟨a, l, s, st, rfl⟩ := hw e (by simp)
+      simpa [driftSum] using ih (fun e he => hw e (by simp [he]))
+  have hf : feeSum es = 0 := by
+    clear this h hd
+    induction es with
+    | nil => rfl
+    | cons e es ih =>
+      obtain ⟨a, l, s, st, rfl⟩ := hw e (by simp)
+      simpa [feeSum] using ih (fun e he => hw e (by simp [he]))
+  rw [hd, hf] at this
+  simpa using this
+
+end LpLock
+
+/-- **`window_path_B`: A2 (holder safety, inside the risk window) under option B.** `window_path` with `hbook` replaced by its
+    accounting: `les` is the ledger of the LP's equity since the lock (settle drift, fees, gains, attempted withdrawals), `hdrift` /
+    `hfee` tie its drift and fees to the path's loss and `feesPrev`, and `hE` says the real settled equity is at least the ledger.
+    `hlocked` is the guard: every withdrawal attempted since the lock was made with records open on an ACTIVE market, so none landed
+    (`LpLock.run_ge`). The lock (p0, E0, s0) is an anchor taken while the records were open, with no open, uncovered fill
+    or Drain hand-off landed after it (those are later anchors; `es` has no event for them, so the hypotheses at A1 are the caller's to show). Nothing
+    left the LP BY WITHDRAWAL in between. Docs: docs/risk-spec-2.11.md "The LP lock while records are open (v8h)". -/
+theorem window_path_B (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
+    (les : List LpLock.Ev)
+    (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)
+    (hb : Path.inBand p0 (upN p0 σ) (Path.lock s0 p0) es)
+    (hUa : (Path.run (Path.lock s0 p0) es).U ≤ aL)
+    (hDa : (Path.run (Path.lock s0 p0) es).D ≤ aS)
+    (hwL : s0 + aL ≤ wL) (hwS : aS - s0 ≤ wS) (hl : max (wL + aL) (wS + aS) ≤ l)
+    (hlocked : LpLock.lockedWd les)
+    (hdrift : (LpLock.driftSum les : Int) ≤ (Path.run (Path.lock s0 p0) es).loss)
+    (hfee : LpLock.feeSum les ≤ feesPrev)
+    (hE : LpLock.run (1000000 * (E0 : Int)) les ≤ 1000000 * (E1 : Int))
+    (hfees : feesPrev + mReqN q p1 fee ≤ mReqN w (pSigN p0 σ) fee)
+    (hp : p1 ≤ pSigN p0 σ) (hpost : post ≤ w) :
+    handReqN post q oi raw p1 im minMm fee ≤ E1 := by
+  have hge := LpLock.run_ge les (1000000 * (E0 : Int)) hlocked
+  have hf : (1000000 : Int) * (LpLock.feeSum les : Int) ≤ 1000000 * (feesPrev : Int) := by
+    have : (LpLock.feeSum les : Int) ≤ (feesPrev : Int) := Int.ofNat_le.mpr hfee
+    omega
+  exact window_path w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev s0 aL aS wL wS es hlock hb hUa hDa hwL hwS hl
+    (by omega) hfees hp hpost
+
+
+/-- **Non-vacuity of `window_path_B` at the FUND edge.** The same book and path as `fund_edge_instance`; the LP attempts a withdrawal of
+    1,000 USDC with holder records open (4 u short) on an ACTIVE market (status 0): the guard refuses it, the ledger is the 5,920
+    USDC settle loss alone, and alice's hand-off at mark 110 is covered. -/
+theorem fund_edge_instance_B :
+    handReqN 298000000 2000000 0 0 110000000 500 1000000 10 ≤ 1996000150 :=
+  window_path_B 300000000 304000000 298000000 2000000 100000000 110000000 2000 500 1000000 10 0 0 7916000150 1996000150 0
+    (-296000000) 0 4000000 0 300000000 [.px 110000000, .fund 10000000]
+    [.wd 1000000000 0 4000000 0, .drift 5920000000000000]
+    (by decide) (by simp only [Path.inBand]; decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by simp only [LpLock.lockedWd]; decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+
 /-! ## Numbers (kernel-evaluated): the test market (mark 100 USDC = 1e8 atoms, im 500, fee 10, minMm 1 USDC) -/
 
 /-- At σ = 2000 the lock on W = 1000 units (1e9 effective atoms; notional 100,000 USDC) is 26,120.0005 USDC (26120000500 atoms), i.e. 26.12%

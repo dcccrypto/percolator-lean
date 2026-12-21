@@ -251,13 +251,15 @@ async function main() {
   const lpw = (key: Keypair, amount: bigint) => lpwBooks(CFG, LP, PDA, MKT, key, amount);
   await expectFail("W0.withdraw-needs-lp-authority", await lpw(eve, 1_000_000n), [eve], RERR.unauthorized, "eve withdraws LP capital");
   s = await state(); { // v8: the LP's whole Core-free capital (Core's own withdraw check passes): the LP lock keeps IM + fee + pad
-    // on both worst-case sides (its leg + every RC record + receivers), so the RC refuses (1029)
+    // on both worst-case sides (its leg + every RC record + receivers), so the RC refuses (1029). v8h (option B): while records are open
+    // on an ACTIVE market the LP guard answers first: 1036 (the 1029 check still runs when the guard is released: rc-optb-e2e.ts OBW)
     const fL = parsePortfolio(await acct(LP)); let big = fL.capital + fL.totalLockedMm - fL.totalIm - 10n * U; if (big > fL.capital) big = fL.capital;
     const ix = [refreshLeg(P, { dex: DEX, market: MKT, portfolio: LP }),
       rc.lpWithdraw(RP, { cfg: CFG, percolator: P, dex: DEX, lpPortfolio: LP, rxLong: rxOf(CFG).l, rxShort: rxOf(CFG).s, rcPda: PDA, lpAuth: lpAuth.publicKey, destTok: lpAuthTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: MKT, amount: big })];
-    await expectFail("W1.oi-lock", ix, [lpAuth], RERR.oiLock, `the LP withdraws ${big / U} USDC (all its Core-free capital): its IM + fee + pad for the long side it may receive (records long ${s.c.rcLong / U}) would not be covered (users long ${s.uL / U}, short ${s.uS / U})`); }
-  await expectLand("W2.small-withdraw", await lpw(lpAuth, 100_000_000n), [lpAuth], "LP authority withdraws 100 USDC within the lock");
-  check("W2.withdraw-arrived", (await tokBal(lpAuthTok)) === 100_000_000n, `LP authority token account ${await tokBal(lpAuthTok)}`);
+    await expectFail("W1.oi-lock", ix, [lpAuth], RERR.recordsOpen, `the LP withdraws ${big / U} USDC (all its Core-free capital): its IM + fee + pad for the long side it may receive (records long ${s.c.rcLong / U}) would not be covered (users long ${s.uL / U}, short ${s.uS / U})`); }
+  // v8h (option B): a withdrawal within the v8c lock is refused too while records are open (was: lands, 100 USDC arrived)
+  await expectFail("W2.small-withdraw", await lpw(lpAuth, 100_000_000n), [lpAuth], RERR.recordsOpen, "LP authority withdraws 100 USDC within the v8c lock (records open: refused 1036)");
+  check("W2.withdraw-arrived", (await tokBal(lpAuthTok)) === 0n, `LP authority token account ${await tokBal(lpAuthTok)} (nothing left the LP)`);
 
   // ---------------- S: no side door to the LP; Y: LevGuard age gate on a second market
   { const eveT = await mkTaker(1_000_000_000n);

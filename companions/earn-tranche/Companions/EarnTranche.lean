@@ -2681,7 +2681,7 @@ def handleMaterialize (input : Ptr) : SolanaM Unit := do
     settled batch may be open (1110). Records PV's queue as the expected receipt state.
     Accounts (>= 9): `0. cfg (W)`, `1. seniorMint`, `2. juniorMint`, `3. pvProg`, then the PV request list (Toly's
     `pvRequestWithdraw`): `vault (W), receipt (W), tranchePda (owner), vaultPfl, percProg, open legs' markets`.
-    Requires a spot-aligned `Sync` in the same slot (1114). Ix data: `[6]`. -/
+    Requires a spot-aligned `Sync` in the same slot and PV's symmetric NAV (no unrealised posPnl) at this instruction too (1114). Ix data: `[6]`. -/
 def handleLaunchBatch (input : Ptr) : SolanaM Unit := do
   let (n, cfg, _, progId) ← parseIxOnly input
   SolanaM.require (n >= 9) Err.notEnoughAccountKeys

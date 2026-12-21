@@ -30,6 +30,8 @@ export const RERR = {
   progMismatch: 1020, bindMismatch: 1021, badPda: 1022, badParams: 1023, capacityFull: 1024, leverage: 1025,
   tooYoung: 1026, limitPrice: 1027, unauthorized: 1028, oiLock: 1029, birthMismatch: 1030, lpCapacity: 1031, recMismatch: 1032,
   rxMismatch: 1033, lpLock: 1035, rxIm: 1037, splitFirst: 1038,
+  /** v8h (option B): LpWithdraw src 0 or a SetDials σ lowering while holder records are open (rcLong + rcShort > 0) on an ACTIVE market. docs/risk-spec-2.11.md "The LP lock while records are open" */
+  recordsOpen: 1036,
   /** InitRisk (op 0) payer does not control the market's immutable rewardRecipient (directly, or through a Launcher MarketRecord that names it creator) */
   notAuthority: 1039,
 } as const;
@@ -231,7 +233,8 @@ export function setDials(program: PublicKey, a: { cfg: PublicKey; riskAuth: Publ
 
 /** Op 5 LpWithdraw `[cfg, percolator, dex(W), lp(W), rcPda, lpAuth(S), destTok(W), mint, vault(W), tokenProgram, market, rxL(W), rxS(W)]`,
  *  data `[5, src (0 LP / 1 RX_L / 2 RX_S), pad, amount @8]` (LP authority): Core Op 7 from the LP (then W ≤ N, and the lpCovers exit check, both
- *  RErr.oiLock = 1029: RiskController.lean ~2334/2336; the LP-lock 1035 `lpLock` is NOT returned by LpWithdraw) or from a receiver (then its gate, 1037). */
+ *  RErr.oiLock = 1029: RiskController.lean ~2334/2336; the LP-lock 1035 `lpLock` is NOT returned by LpWithdraw) or from a receiver (then its gate, 1037).
+ *  v8h (option B): a withdrawal from the LP (src 0) is refused first with RErr.recordsOpen = 1036 while `lpWithdrawLocked(cfg, market)`; src 1 / 2 and a closed bound market are unchanged. */
 export function lpWithdraw(program: PublicKey, a: { cfg: PublicKey; percolator: PublicKey; dex: PublicKey; lpPortfolio: PublicKey; rxLong: PublicKey; rxShort: PublicKey; rcPda: PublicKey;
   lpAuth: PublicKey; destTok: PublicKey; mint: PublicKey; vault: PublicKey; tokenProgram: PublicKey; market: PublicKey; amount: bigint; src?: 0 | 1 | 2 }) {
   const d = Buffer.alloc(16); d.writeUInt8(5, 0); d.writeUInt8(a.src ?? 0, 1); u64(d, 8, a.amount);
@@ -239,6 +242,16 @@ export function lpWithdraw(program: PublicKey, a: { cfg: PublicKey; percolator: 
     r(a.cfg), r(a.percolator), w(a.dex), w(a.lpPortfolio), r(a.rcPda), r(a.lpAuth, true), w(a.destTok), r(a.mint), w(a.vault), r(a.tokenProgram), r(a.market),
     w(a.rxLong), w(a.rxShort),
   ] });
+}
+
+/** v8h (option B, `lpWdUnlocked`): true while LpWithdraw src 0 and a SetDials σ lowering are refused (RErr.recordsOpen 1036): the cfg has an open holder
+ *  record (`rcLong` + `rcShort` > 0; u64 @440 / @448) and the market status byte (`status` @ the Core market account, 0 ACTIVE) is ACTIVE. WINDDOWN (1),
+ *  RESOLVED (2) and TOMBSTONED (3) release it; a CLOSED bound market takes the flat-portfolio branch and never reaches it. `mktStatus` = the market's status byte.
+ *  THE COST, which a caller showing this to an LP must not hide: while true, the LP's whole principal is locked, whatever the size of the record (one atom is enough) and with no time limit of its own (a stale oracle lets anyone StartWindDown, which releases it);
+ *  whoever opened a record keeps the lock up until that record closes. Escapes: the holders close, anyone SyncRecs a record whose leg was moved away or liquidated, the market status is not ACTIVE (the older withdrawal checks still apply there),
+ *  or the bound market is CLOSED. Every RC LP is affected while records are open and the market is ACTIVE (LpWithdraw src 0), not only an LTV creator. What the lock costs an attacker, and the premises, are in docs/risk-spec-2.11.md "The LP lock while records are open". */
+export function lpWithdrawLocked(rcfg: Buffer, mktStatus: number): boolean {
+  return (rcfg.readBigUInt64LE(440) !== 0n || rcfg.readBigUInt64LE(448) !== 0n) && mktStatus === 0;
 }
 
 export interface RiskCfg {
