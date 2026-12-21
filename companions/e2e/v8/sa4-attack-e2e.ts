@@ -18,6 +18,7 @@ import { RERR, RC_CFG_SIZE, deriveRcPda, parseRiskCfg, Dials } from "../../clien
 // RED runs on a v8 (536 B cfg) ELF set RC_CFG_ALLOC=536
 const RC_CFG_ALLOC = Number(process.env.RC_CFG_ALLOC ?? RC_CFG_SIZE);
 import * as rp from "../../client/risk-plan.js";
+import { burnLpCapital } from "./lp-burn.js";
 import * as rx from "../../client/risk-exit.js";
 import * as kp from "../../client/risk-keeper.js";
 
@@ -84,6 +85,7 @@ const U = 1_000_000n;
 const fx = (q: bigint) => `${q < 0n ? "-" : ""}${(q < 0n ? -q : q) / U}.${((q < 0n ? -q : q) % U).toString().padStart(6, "0")}`;
 type Taker = { kp: Keypair; pfl: PublicKey; tok: PublicKey };
 
+let lpbN = 0;
 async function main() {
   console.log(`risk v8 e2e: RPC ${RPC} core ${P.toBase58()} dex ${DEX.toBase58()} risk ${RP.toBase58()}`);
   {
@@ -211,8 +213,12 @@ async function main() {
     let x = await B.st();
     check(`${tag}2d.state`, x.lm.lp.W === 300n * U && x.lm.lp.L === 304n * U, `W ${fx(x.lm.lp.W)} L* ${fx(x.lm.lp.L)} (want 300 / 304); ${await B.lpStr()}`);
     let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
-    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
-    const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    // v8h (option B): the real withdrawal is refused while records are open (1036); the state "LP at its stress lock" that this row needs is made
+    // by an off-protocol capital burn that keeps V == SPL == ΣC (CHEAT, lp-burn.ts; reachable on B by deposit sizing or LP losses)
+    { const w1 = await attempt(await B.lpw(1n), [lpAuth]); check(`LPB${++lpbN}.real-lp-withdrawal-refused-1036`, !w1.landed && w1.code === RERR.recordsOpen, `LpWithdraw of 1 atom with the book's records open: ${w1.landed ? "LANDED" : "refused " + w1.code} (want 1036)`); }
+    { const xh = await B.st(); const head = xh.lm.lp.eq > xh.lm.lp.reqS ? xh.lm.lp.eq - xh.lm.lp.reqS : 0n; lo = head > 100_000n ? head - 100_000n : 0n;
+      if (lo > 0n) await burnLpCapital(conn, RPC, { portfolio: B.LP, dex: DEX, vault: VAULT }, lo); }
+    const a = { landed: lo > 0n, code: "burn" } as any;
     x = await B.st(); const p0 = x.mark, e0 = x.lm.lp.eq;
     check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)}: LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)}, σ ${x.c.padBps}, mark ${p0}`);
     let fSum = 0n, sSum = 0n;

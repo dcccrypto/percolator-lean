@@ -1,0 +1,282 @@
+[keys] generated 6 throwaway keypairs in the work dir; wrote /tmp/rehearsal-wCN7ce/ids.json (3 ids)
+
+### betagate.1 write-buffer  (betagate)
+PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_betagate.so --buffer <BUFFER_KEYPAIR:betagate> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
+EXIT 0 in 2.8s
+--- stdout
+Buffer: GoXA6tuwF6LA69YRNLY743Vz8u4MnisCfjPWuef7UbpS
+
+### betagate.2 verify-buffer  (betagate)
+PLAN CMD : solana program dump <BUFFER:betagate> <ELF_DIR>/dump-percolator_betagate.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-percolator_betagate.so | cut -d' ' -f1)" = "5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2"
+EXIT 0 in 0.3s
+--- stdout
+Wrote program to /tmp/rehearsal-wCN7ce/elfs/dump-percolator_betagate.so
+
+### betagate.3 deploy  (betagate)
+PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:betagate> --program-id <PROGRAM_KEYPAIR:betagate> --max-len 15664 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
+EXIT 0 in 1.3s
+--- stdout
+Program Id: 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw
+
+Signature: 3mnxfFs2oPkSfJPNDYS9sbFCscyQZ7Ng9CPGV87MfXJNL6AXV3VJkYxzLs2Vm2ojNtvoUNfhgvmkf8aweJBQaWs9
+
+### betagate.4 verify-bytes  (betagate)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 24.2s
+--- stdout
+rpc1 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+rpc2 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
+program              id                                           sha256(8)  len      authority                                    result
+betagate             6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw 5ea86b11   15664    FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w PASS
+
+READS (every read of this run; a PASS needs two passing reads in a row at non-decreasing slots, newer than every failing read):
+  read 1 +0s betagate FAIL rpc1@0 auth=- rpc2@0 auth=- :: rpc1: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc2: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist
+  read 2 +3s betagate FAIL rpc1@0 auth=- rpc2@0 auth=- :: rpc1: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc2: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc1: context slot 0 is not newer than the failing read at slot 0: contradicting reads, this read does not count | rpc2: context slot 0 is not newer than the failing read at slot 0: contradicting reads, this read does not count
+  read 3 +6s betagate FAIL rpc1@0 auth=- rpc2@0 auth=- :: rpc1: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc2: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc1: context slot 0 is not newer than the failing read at slot 0: contradicting reads, this read does not count | rpc2: context slot 0 is not newer than the failing read at slot 0: contradicting reads, this read does not count
+  read 4 +9s betagate FAIL rpc1@0 auth=- rpc2@0 auth=- :: rpc1: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc2: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc1: context slot 0 is not newer than the failing read at slot 0: contradicting reads, this read does not count | rpc2: context slot 0 is not newer than the failing read at slot 0: contradicting reads, this read does not count
+  read 5 +12s betagate FAIL rpc1@0 auth=- rpc2@0 auth=- :: rpc1: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc2: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc1: context slot 0 is not newer than the failing read at slot 0: contradicting reads, this read does not count | rpc2: context slot 0 is not newer than the failing read at slot 0: contradicting reads, this read does not count
+  read 6 +15s betagate FAIL rpc1@3 auth=- rpc2@3 auth=- :: rpc1: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc2: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist
+  read 7 +18s betagate FAIL rpc1@7 auth=- rpc2@7 auth=- :: rpc1: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist | rpc2: program account 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw does not exist
+  read 8 +21s betagate pass rpc1@12 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w rpc2@12 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w
+  read 9 +24s betagate pass rpc1@16 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w rpc2@16 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w
+
+verify-onchain: 1/1 PASS (2 RPCs agree)
+
+### betagate.5 authority  (betagate)
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:betagate> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --final
+EXIT 0 in 0.7s
+--- stdout
+Account Type: Program
+Authority: none
+
+### betagate.6 verify-authority  (betagate)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only betagate --expect-authority none --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 24.1s
+--- stdout
+rpc1 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
+program              id                                           sha256(8)  len      authority                                    result
+betagate             6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw 5ea86b11   15664    None(burned)                                 PASS
+
+READS (every read of this run; a PASS needs two passing reads in a row at non-decreasing slots, newer than every failing read):
+  read 1 +0s betagate FAIL rpc1@17 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want None (burned)
+  read 2 +3s betagate FAIL rpc1@21 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want None (burned)
+  read 3 +6s betagate FAIL rpc1@25 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want None (burned)
+  read 4 +9s betagate FAIL rpc1@29 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want None (burned)
+  read 5 +12s betagate FAIL rpc1@34 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want None (burned)
+  read 6 +15s betagate FAIL rpc1@40 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want None (burned)
+  read 7 +18s betagate FAIL rpc1@45 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want None (burned)
+  read 8 +21s betagate pass rpc1@51 auth=None
+  read 9 +24s betagate pass rpc1@57 auth=None
+
+verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+
+### oracle_adapter.1 write-buffer  (oracle_adapter)
+PLAN CMD : solana program write-buffer <ELF_DIR>/oracle_adapter.so --buffer <BUFFER_KEYPAIR:oracle_adapter> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
+EXIT 0 in 1.7s
+--- stdout
+Buffer: 4YacrzrL432JyjnSA68zxBF6kW1BVeKheBpDbD3DjiS6
+
+### oracle_adapter.2 verify-buffer  (oracle_adapter)
+PLAN CMD : solana program dump <BUFFER:oracle_adapter> <ELF_DIR>/dump-oracle_adapter.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-oracle_adapter.so | cut -d' ' -f1)" = "2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182"
+EXIT 0 in 0.2s
+--- stdout
+Wrote program to /tmp/rehearsal-wCN7ce/elfs/dump-oracle_adapter.so
+
+### oracle_adapter.3 deploy  (oracle_adapter)
+PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:oracle_adapter> --program-id <PROGRAM_KEYPAIR:oracle_adapter> --max-len 31440 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
+EXIT 0 in 0.7s
+--- stdout
+Program Id: FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd
+
+Signature: 5y8Y9bsV4TAnp4YG6bRr9kLHVTB5XRaJRH5LvRyg3qvDh13WYv1kzB9iHS5hWFFsSyJNPjHFy6ho3QmkXPzD4c8k
+
+### oracle_adapter.4 verify-bytes  (oracle_adapter)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
+EXIT 0 in 42.2s
+--- stdout
+rpc1 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+rpc2 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
+program              id                                           sha256(8)  len      authority                                    result
+oracle_adapter       FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd 2b4c1e5a   31440    FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w PASS
+
+READS (every read of this run; a PASS needs two passing reads in a row at non-decreasing slots, newer than every failing read):
+  read 1 +0s oracle_adapter FAIL rpc1@61 auth=- rpc2@61 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 2 +3s oracle_adapter FAIL rpc1@64 auth=- rpc2@64 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 3 +6s oracle_adapter FAIL rpc1@66 auth=- rpc2@66 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 4 +9s oracle_adapter FAIL rpc1@68 auth=- rpc2@68 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 5 +12s oracle_adapter FAIL rpc1@69 auth=- rpc2@69 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 6 +15s oracle_adapter FAIL rpc1@71 auth=- rpc2@71 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 7 +18s oracle_adapter FAIL rpc1@74 auth=- rpc2@74 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 8 +21s oracle_adapter FAIL rpc1@77 auth=- rpc2@77 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 9 +24s oracle_adapter FAIL rpc1@80 auth=- rpc2@80 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 10 +27s oracle_adapter FAIL rpc1@83 auth=- rpc2@83 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 11 +30s oracle_adapter FAIL rpc1@86 auth=- rpc2@86 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 12 +33s oracle_adapter FAIL rpc1@87 auth=- rpc2@87 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 13 +36s oracle_adapter FAIL rpc1@91 auth=- rpc2@91 auth=- :: rpc1: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist | rpc2: program account FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd does not exist
+  read 14 +39s oracle_adapter pass rpc1@94 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w rpc2@94 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w
+  read 15 +42s oracle_adapter pass rpc1@97 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w rpc2@97 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w
+
+verify-onchain: 1/1 PASS (2 RPCs agree)
+
+### oracle_adapter.5 authority  (oracle_adapter)
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:oracle_adapter> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV --skip-new-upgrade-authority-signer-check
+EXIT 0 in 2.0s
+--- stdout
+Account Type: Program
+Authority: 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+
+### oracle_adapter.6 verify-authority  (oracle_adapter)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only oracle_adapter --expect-authority 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV --prior-authority <DEPLOYER_PUBKEY> --allow-zero-tail --retry-secs 90
+EXIT 0 in 39.3s
+--- stdout
+rpc1 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
+program              id                                           sha256(8)  len      authority                                    result
+oracle_adapter       FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd 2b4c1e5a   31440    7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV PASS
+
+READS (every read of this run; a PASS needs two passing reads in a row at non-decreasing slots, newer than every failing read):
+  read 1 +0s oracle_adapter FAIL rpc1@98 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 2 +3s oracle_adapter FAIL rpc1@101 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 3 +6s oracle_adapter FAIL rpc1@104 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 4 +9s oracle_adapter FAIL rpc1@106 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 5 +12s oracle_adapter FAIL rpc1@109 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 6 +15s oracle_adapter FAIL rpc1@111 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 7 +18s oracle_adapter FAIL rpc1@113 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 8 +21s oracle_adapter FAIL rpc1@116 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 9 +24s oracle_adapter FAIL rpc1@118 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 10 +27s oracle_adapter FAIL rpc1@121 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 11 +30s oracle_adapter FAIL rpc1@123 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 12 +33s oracle_adapter FAIL rpc1@126 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 13 +36s oracle_adapter pass rpc1@129 auth=7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 14 +39s oracle_adapter pass rpc1@132 auth=7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+
+verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+
+### launcher.1 write-buffer  (launcher)
+PLAN CMD : solana program write-buffer <ELF_DIR>/percolator_launcher.so --buffer <BUFFER_KEYPAIR:launcher> --buffer-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000 --use-rpc
+EXIT 0 in 3.6s
+--- stdout
+Buffer: 8au5Fu34yK4HSsVQMdLQLZZtw8UXAMcuPzsJZuA9vhqn
+
+### launcher.2 verify-buffer  (launcher)
+PLAN CMD : solana program dump <BUFFER:launcher> <ELF_DIR>/dump-percolator_launcher.so -u <RPC_URL> && test "$(shasum -a 256 <ELF_DIR>/dump-percolator_launcher.so | cut -d' ' -f1)" = "f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3"
+EXIT 0 in 0.6s
+--- stdout
+Wrote program to /tmp/rehearsal-wCN7ce/elfs/dump-percolator_launcher.so
+
+### launcher.3 deploy  (launcher)
+PLAN CMD : solana program deploy --buffer <BUFFER_KEYPAIR:launcher> --program-id <PROGRAM_KEYPAIR:launcher> --max-len 75888 --upgrade-authority <DEPLOYER_KEYPAIR> -u <RPC_URL> --keypair <DEPLOYER_KEYPAIR> --with-compute-unit-price 1000000
+EXIT 0 in 1.6s
+--- stdout
+Program Id: 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ
+
+Signature: 4qUsw24CDriFNKU83DdKs1RjdGUruYi1wEQei8jQbM67Jqq4sfqyDj1CT8e89adNJS9Y9Sw6icYsvKLWK5RT3scf
+
+### launcher.4 verify-bytes  (launcher)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 39.3s
+--- stdout
+rpc1 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+rpc2 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
+program              id                                           sha256(8)  len      authority                                    result
+launcher             3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ f8089e56   75888    FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w PASS
+
+READS (every read of this run; a PASS needs two passing reads in a row at non-decreasing slots, newer than every failing read):
+  read 1 +0s launcher FAIL rpc1@139 auth=- rpc2@139 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 2 +3s launcher FAIL rpc1@142 auth=- rpc2@142 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 3 +6s launcher FAIL rpc1@144 auth=- rpc2@144 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 4 +9s launcher FAIL rpc1@147 auth=- rpc2@147 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 5 +12s launcher FAIL rpc1@149 auth=- rpc2@149 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 6 +15s launcher FAIL rpc1@153 auth=- rpc2@153 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 7 +18s launcher FAIL rpc1@156 auth=- rpc2@156 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 8 +21s launcher FAIL rpc1@159 auth=- rpc2@159 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 9 +24s launcher FAIL rpc1@162 auth=- rpc2@162 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 10 +27s launcher FAIL rpc1@164 auth=- rpc2@164 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 11 +30s launcher FAIL rpc1@167 auth=- rpc2@167 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 12 +33s launcher FAIL rpc1@169 auth=- rpc2@169 auth=- :: rpc1: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist | rpc2: program account 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ does not exist
+  read 13 +36s launcher pass rpc1@174 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w rpc2@174 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w
+  read 14 +39s launcher pass rpc1@176 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w rpc2@176 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w
+
+verify-onchain: 1/1 PASS (2 RPCs agree)
+
+### launcher.5 authority  (launcher)
+PLAN CMD : solana program set-upgrade-authority <PROGRAM_ID:launcher> --upgrade-authority <DEPLOYER_KEYPAIR> --keypair <DEPLOYER_KEYPAIR> -u <RPC_URL> --new-upgrade-authority 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV --skip-new-upgrade-authority-signer-check
+EXIT 0 in 0.7s
+--- stdout
+Account Type: Program
+Authority: 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+
+### launcher.6 verify-authority  (launcher)
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --cluster localnet --release <RELEASE_JSON> --program-id-map <IDS_JSON> --only launcher --expect-authority 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV --prior-authority <DEPLOYER_PUBKEY> --retry-secs 90
+EXIT 0 in 33.3s
+--- stdout
+rpc1 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
+program              id                                           sha256(8)  len      authority                                    result
+launcher             3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ f8089e56   75888    7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV PASS
+
+READS (every read of this run; a PASS needs two passing reads in a row at non-decreasing slots, newer than every failing read):
+  read 1 +0s launcher FAIL rpc1@177 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 2 +3s launcher FAIL rpc1@180 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 3 +6s launcher FAIL rpc1@183 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 4 +9s launcher FAIL rpc1@187 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 5 +12s launcher FAIL rpc1@189 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 6 +15s launcher FAIL rpc1@191 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 7 +18s launcher FAIL rpc1@194 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 8 +21s launcher FAIL rpc1@198 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 9 +24s launcher FAIL rpc1@203 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 10 +27s launcher FAIL rpc1@207 auth=FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w :: rpc1: upgrade authority is FKrzdLLJ5PzQh5bTeZxThf193rcXpCdyHiwKaNjf1F9w, want 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 11 +30s launcher pass rpc1@213 auth=7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+  read 12 +33s launcher pass rpc1@218 auth=7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+
+verify-onchain: 1/1 PASS (1 RPC: use --rpc2 for the release record)
+
+### post.1 post-flight
+PLAN CMD : node deploy/verify-onchain.mjs --rpc <RPC_URL> --rpc2 <SECOND_RPC_URL> --release <RELEASE_JSON> --program-id-map <IDS_JSON> --expect-authority-from <PLAN_JSON> --cluster localnet --allow-zero-tail
+EXIT 0
+--- stdout
+rpc1 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+rpc2 genesis DL7TN7HQiotAsJcxpdEPrzCkr2upTbHHBctcVZBeb3ho (localnet: OK (not a public cluster))
+commitment finalized, cluster localnet
+program              id                                           sha256(8)  len      authority                                    result
+oracle_adapter       FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd 2b4c1e5a   31440    7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV PASS
+launcher             3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ f8089e56   75888    7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV PASS
+betagate             6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw 5ea86b11   15664    None(burned)                                 PASS
+
+verify-onchain: 3/3 PASS (2 RPCs agree)
+
+### post.2 post-flight
+PLAN CMD : solana program show <PROGRAM_ID:betagate> -u <RPC_URL> && solana program show <PROGRAM_ID:oracle_adapter> -u <RPC_URL> && solana program show <PROGRAM_ID:launcher> -u <RPC_URL>
+EXIT 0
+--- stdout
+Program Id: 6ijmi6YrXWfeghvEyGmNsvPdCGP6JPskkXJ4PddDL4xw
+Owner: BPFLoaderUpgradeab1e11111111111111111111111
+ProgramData Address: DE9sbsUmbsebqGDGxqxrgWvVDsYkwCLyQPeSZgPcHUZ3
+Authority: none
+Last Deployed In Slot: 10
+Data Length: 15664 (0x3d30) bytes
+Balance: 0.11022552 SOL
+
+
+Program Id: FfN4ZYtW8KseKTLZp5RYbnvCwSiTemyZvudqMkkeTtLd
+Owner: BPFLoaderUpgradeab1e11111111111111111111111
+ProgramData Address: 7Y3ht1JryS8NoDkyRdVEwHZo2bEXifG8qffqrHNYabM2
+Authority: 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+Last Deployed In Slot: 92
+Data Length: 31440 (0x7ad0) bytes
+Balance: 0.22002648 SOL
+
+
+Program Id: 3GYdgaRSTBRtvvCwR3QsYxggpN7brMpTBmLsdoobFHEQ
+Owner: BPFLoaderUpgradeab1e11111111111111111111111
+ProgramData Address: 89WrgfXu872pHXQc192E7ouEF4YRRoKEAe2osV1vexxD
+Authority: 7yzBxVPMVvQKdQnYB2tT428zRa8qNnuh6tbH4eytxpeV
+Last Deployed In Slot: 170
+Data Length: 75888 (0x12870) bytes
+Balance: 0.52938456 SOL
+
+exec-plan: all selected steps completed

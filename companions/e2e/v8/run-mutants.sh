@@ -5,9 +5,9 @@
 set -uo pipefail
 C=$(cd "$(dirname "$0")/../.." && pwd); PORT=${1:-19983}; shift || true
 # mutant | ELF | sections | target row id
+# v8h: Rc8NoLpwLock (LpWithdraw without lpCovers) is no longer killed by LOCK3 (the records-open guard answers 1036 first). It is killed by OBW3 (the WINDDOWN edge, where the guard is released) in e2e/v8/rc-optb-e2e.ts: see lanes/rc-option-b/run-mutants-optb.sh, ci/ltv-evidence.txt.
 ROWS="Rc8NoRxGate|risk_8norxgate|BASE|BASE3.unfunded-receiver-refuses-open
 Rc8NoLpLock|risk_8nolplock|LOCK|LOCK1.open-past-lock-below-N
-Rc8NoLpwLock|risk_8nolpwlock|LOCK|LOCK3.lpw-past-lock-inside-N
 Rc8NoRxWdGate|risk_8norxwdgate|LPW|LPW.3.rx-all-refused
 Rc8SplitAnyCase|risk_8splitanycase|SPLIT|SPLIT.3.split-outside-case5
 Rc8SplitUnc|risk_8splitunc|SPLITUNC|SPLITUNC.1.split-past-record
@@ -18,7 +18,7 @@ Rc8SplitNoRxGate|risk_8splitnorxgate|RXG|RXG.2.outsider-split-refused
 Rc8DrainNoLock|risk_8drainnolock|DRLOCK|DRLOCK.5.drain-past-lock-refused
 Rc8NoStress|risk_8nostress|LOCK|LOCK2c.open-past-stress-lock
 Rc8NoStressLoss|risk_8nostressloss|LOCK|LOCK2c.open-past-stress-lock
-Rc8LossW|risk_8lossw|OSC|OSC8.7.alice-exit
+Rc8LossW|risk_8lossw|OSC|OSC8.3b.chain-lock-refuses-an-open
 Rc8NoHeld|risk_8noheld|TOPD|TOPD.5.lpauth-cannot-take-topup
 Rc8NoTopUp|risk_8notopup|TOPD|TOPD.3.case5-exit-debt
 Rc8NoDebt|risk_8nodebt|TOPD|TOPD.3.case5-exit-debt"
