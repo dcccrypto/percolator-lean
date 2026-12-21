@@ -389,7 +389,8 @@ async function main() {
     await conservation("PUL5.conservation");
   }
   // ---- PUP (CHEAT, surfnet_setAccount): a v8c cfg upgraded in place has code 0; the first withdrawal under open records anchors at its own check ----
-  if (want("PUP")) {
+  if (want("PUP") && RC_CFG_SIZE === 720) info("PUP0.superseded-on-A", "a v8c / v8e cfg (552 B) upgrades through GrowCfg (op 15) on A; rows GROW1-GROW5 of e2e/v8/rc-cohort-e2e.ts");
+  else if (want("PUP")) {
     try {
       const b = await mkBook("rc", VARS.S, 2000n * U);
       const alice = await mkTaker(30_000n * U), bob = await mkTaker(30_000n * U); const X = 20_000_000n;
@@ -615,8 +616,13 @@ async function main() {
       const w = await wdMax(b); const s1 = await stOf(b);
       info("HTD1.opens-and-withdrawal", `alice/bob at 100 ${oa}/${ob}; carol/dave at 60 ${oc}/${od}; ${hd(s0)}; LP withdraws ${usd(w.took)} (${w.code}, 1 more ${w.over}); ${hd(s1)}`);
       const cb = await exitCode(b, bob); const s2 = await stOf(b);
-      check("HTD4.lock-at-the-range-kept-after-one-side-exits", oc === "LANDED" && od === "LANDED" && w.took > 0n && cb === "LANDED" && lockAt(s2),
-        `bob's covered close at 60 ${cb} (${await takerLeg(b, bob)}): the LP turns ${s2.lpLeg}; ${hd(s2)} (v8e 8697c226: the lock at p0 = 100 breaks by about 400)`);
+      // A (per-cohort lock): bob's exit at 60 is in the band of cohort [60] (its lock, with bob charged on the hull [60, 100], must
+      // hold) and outside cohort [100]'s band (that cohort's stress lock may fall short: the disclosed per-cohort excursion residual)
+      const pts = (s2.c.cohorts ?? []).filter((k: any) => k.live);
+      const k60 = pts.find((k: any) => k.lo === 60_000_000n), endLo = s2.lm.lp.eq0 - s2.lm.lp.req0, endHi = s2.lm.lp.eqHi - s2.lm.lp.reqHi;
+      check("HTD4.lock-kept-at-the-cohort-whose-band-holds-the-exit", oc === "LANDED" && od === "LANDED" && w.took > 0n && cb === "LANDED" && !!k60 && endLo >= 0n,
+        `bob's covered close at 60 ${cb} (${await takerLeg(b, bob)}): the LP turns ${s2.lpLeg}; ${hd(s2)}; slack at 60 ${usd(endLo)}`);
+      info("HTD4b.out-of-band-cohort-shortfall", `cohort [100] after an exit 40% below it: slack at 100 ${endHi >= 0n ? usd(endHi) : "−" + usd(-endHi)} (v8e 8697c226: −401.20; v8f f1b26dba: +238.80 with one range [60, 100]); closes land below (HTD5)`);
       await moveTo(b.M, 100_000_000n); const cs = [await exitCode(b, alice), await exitCode(b, carol), await exitCode(b, dave)];
       check("HTD5.holders-close-at-100", cs.every((c) => c === "LANDED"), `alice/carol/dave at 100: ${cs.join(",")}`);
     } catch (e: any) { crash("HTD", e); }
@@ -634,7 +640,7 @@ async function main() {
       const sy = await code([rc.syncRec(RP, { cfg: b.rc.cfg, takerPortfolio: bob.pfl, market: b.M.market })], []);
       await refresh(b, b.rc.lp); const s0 = await stOf(b); const hLo = s0.lm.lp.eq0 - s0.lm.lp.req0, hHi = s0.lm.lp.eqHi - s0.lm.lp.reqHi, live = s0.lm.lp.eq - s0.lm.lp.reqS;
       const w = await wdMax(b); const s1 = await stOf(b);
-      check("SYN1.synced-record-lo-binds", ob === "LANDED" && oc === "LANDED" && pp === "LANDED" && sy === "LANDED" && s0.p0 === 80_000_000n && s0.hi === 100_000_000n && hLo < hHi && hLo < live &&
+      check("SYN1.synced-record-lo-binds", ob === "LANDED" && oc === "LANDED" && pp === "LANDED" && sy === "LANDED" && s0.p0 === 80_000_000n && (RC_CFG_SIZE === 720 ? s0.hi === 80_000_000n : s0.hi === 100_000_000n && hLo < hHi) && hLo < live &&
         w.code === "LANDED" && near(w.took, s0.head) && w.over === OILOCK && lockAt(s1),
         `bob short 20 u at 100 ${ob}, carol short 1 u at 80 ${oc}; bob buys back P2P from zed ${pp}; SyncRec(bob) ${sy}; ${hd(s0)}; heads: live ${usd(live)}, at lo ${usd(hLo)}, at hi ${usd(hHi)}; LP withdraws ${usd(w.took)} (${w.code}, 1 more ${w.over})`);
       const cc = await exitCode(b, carol); check("SYN2.carol-closes", cc === "LANDED", `carol ${cc}`);
@@ -651,7 +657,7 @@ async function main() {
       const t0 = parsePortfolio(await acct(carol.pfl)).capital; const oc = await code([open(b, carol, true, 1_000_000n)], [carol.kp]); const s2 = await stOf(b);
       const word = (await acct(b.rc.cfg)).readBigUInt64LE(264);
       check("RHI1.opening-above-raises-hi-spread-masked", oa === "LANDED" && ob === "LANDED" && oc === "LANDED" && s1.p0 === 100_000_000n && s1.hi === 105_000_000n && s2.hi === 105_000_000n &&
-        raw.spreadBps === 20n && word >> 56n === 0xe8n && (word & 0xffffn) === 20n,
+        raw.spreadBps === 20n && (RC_CFG_SIZE === 720 ? word === 20n : word >> 56n === 0xe8n && (word & 0xffffn) === 20n),
         `alice 2 u at 100 ${oa}; bob 2 u at 105 ${ob}: range [${s1.p0}, ${s1.hi}]; word @264 = 0x${word.toString(16)} (spread ${word & 0xffffn}); carol 1 u at 105 ${oc} (capital ${usd(t0)} -> ${usd(parsePortfolio(await acct(carol.pfl)).capital)}); ${hd(s2)}`);
     } catch (e: any) { crash("RHI", e); }
     await conservation("RHI9.conservation");

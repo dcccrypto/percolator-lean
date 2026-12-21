@@ -40,11 +40,7 @@
 #       Rc8eReqLive     = the requirement of the p0 lock taken at the live mark                   -> [PRW,PWT] PRW2.*, PRW2t, PRW3, PWT1
 #       Rc8eRemarkNoLoss = the re-mark to p0 ignores a loss of the leg                             -> [PRKM,PMF] PMF2
 #       Rc8eRemarkNoGain = the re-mark to p0 ignores a gain of the leg                             -> [PUL] PUL1
-#       Rc8eFillMoves   = every gated fill stores its mark as p0                                  -> [PDO,PMF] PDO2, PMF1, PMF2
-#       Rc8eNoClear     = records at zero keep p0                                                 -> [PRKM] PRKM4a, PRKM6
 #       Rc8eNoFinal     = the anchor rule also applies on a RESOLVED / TOMBSTONED market          -> [PRV] PRV1
-#       Rc8eUpgFree     = a cfg with no p0 (v8c / v8d, upgraded in place) never stores one        -> [PUP] PUP1, PUP2, PUP4, PUP5
-#       Rc8eUpgRefuse   = a cfg with no p0 refuses every LpWithdraw under open records            -> [PUP] PUP1, PUP4
 #       Rc8eNoWritable  = no writable check (a read-only cfg with p0 stored is never written)     -> [PRO] PRO1
 #       Rc8eDialsNoP0   = a σ raise does not check the lock at p0                                 -> [PSD] PSD2
 #       Rc8dRPadNoMask  = σ read with the p0 bits                                                 -> [PRW] PRW1, PRW2.*, PRW3
@@ -58,6 +54,21 @@
 #       Rc8fNoSpreadMask = the quote reads the spread with the hi bits                           -> [RHI] RHI1
 #       Rc8fFillNoExtend = fills never extend the range                                          -> [RHI,PMF] RHI1, PMF1, PMF2
 #       Rc8fHiUntag      = hi stored only above the old hi (the v8f-b ELF b68089a7; also proof-killed: range_extends) -> [PMF] PMF1, PMF2
+#  A (cohort ranges, BRIEF rc-cohort-a): Rc8eNoP0Wd / Rc8eDialsNoP0 / Rc8fNoFillRange now drop `coOk` (LpWithdraw / σ raise / fills);
+#       Rc8fNoCharge drops `coCharge`; Rc8fLoOnly / Rc8fHiOnly check one end of each cohort; Rc8fFillNoExtend: a cohort's hi never rises.
+#       Removed with the single range (no code left to mutate): Rc8eFillMoves, Rc8eNoClear, Rc8eUpgFree, Rc8eUpgRefuse (v8c/v8e cfgs now
+#       upgrade through GrowCfg, op 15). New (rows of e2e/v8/rc-cohort-e2e.ts):
+#       RcANoCoRec    = fills never update the cohort table                                     -> DR3/PINF/COH*
+#       RcANoFee      = the charge without the exit fee (PREREVIEW-v8f MED-1)                   -> unit CO1/CO2 (client), FEE rows
+#       RcASigLower   = σ lowering lands under open records (PREREVIEW-v8f HIGH-2)              -> SIG2
+#       RcAJoinAny    = a fresh open always joins the newest cohort (one cohort forever)         -> COH2, PINH6
+#       RcAOneCohort  = only slot 0's ends are checked                                          -> COH3/COH4
+#       RcANoMerge    = overflow reuses a slot without merging its sums                         -> COH5/COH6
+#       RcAOwnBand    = each cohort charged on its own band only (PREREVIEW-A MED-1 reverted)   -> XCO1/XCO2
+#       RcAMergeFirst = overflow merges the first adjacent pair in slot order (HIGH-1 reverted)  -> DRM1/DRM5, COH5
+#       RcAJoinNewest = a fresh open may join only the newest cohort                            -> COH5b
+#       RcAEpochKeep  = a v3 record keeps its old epoch after a new-cohort open                 -> COH2/COH7
+#       RcAGrowNoSlot = GrowCfg leaves open records with no cohort                              -> GROW2
 #  proof-killed v8f: Rc8fNoLower (range_extends), Rc8fHiPadDrop (hiNext_pad), Rc8fUntagZero (rangeHi_untagged); CapitalV8.Range model
 #       mutants are in ci/check-risk-mutants.sh
 # Usage: ./make-variants-risk-v8.sh [names...]   GEN_ONLY=1: write the .lean variants only. ELFs: build/risk_<v>.so (direct lean-svm build,
@@ -72,7 +83,7 @@ def variant(name, pairs):
         assert s.count(old)>=1, (name, old[:70]); s=s.replace(old,new,1)
     open(f'Companions/Variants/{name}.lean','w').write(s)
 variant('Rc8NoRxGate', [("  SolanaM.require (← rxCovers mData rxLData mid true) RErr.rxIm\n  SolanaM.require (← rxCovers mData rxSData mid false) RErr.rxIm\n","  -- (mutant: no receivers' gate)\n")])
-variant('Rc8NoLpLock', [("  SolanaM.require (hc != 0) RErr.lpLock\n  -- v8f: an opening part","  -- (mutant: no LP lock on fills)\n  -- v8f: an opening part")])
+variant('Rc8NoLpLock', [("  SolanaM.require (hc != 0) RErr.lpLock\n  -- A: the cohort lock","  -- (mutant: no LP lock on fills)\n  -- A: the cohort lock")])
 variant('Rc8NoLpwLock', [("    SolanaM.require (hc != 0) RErr.oiLock\n","    -- (mutant: no LP lock on LpWithdraw)\n")])
 variant('Rc8NoRxWdGate', [("    SolanaM.require (← rxWdOk mData (AccountView.dataPtr rxL) mid (← loadU64 cData CfgOff.rxHeldL) true) RErr.rxIm\n","    -- (mutant: no RX_L gate on withdraw)\n")])
 variant('Rc8SplitAnyCase', [("  SolanaM.require (exitCase lpOpp q c == 5) RErr.splitFirst\n","  -- (mutant: Split in any case)\n")])
@@ -97,7 +108,7 @@ variant('Rc8Flags4E', [("def flagsOk (flags : UInt8) : Bool := (flags &&& 0xFE) 
 # v8f (council r13 #1): the SetDials σ-raise lock check; rows of e2e/v8/risk-fund-e2e.ts section SD / SDC
 variant('Rc8DialsNoLock', [("    if oldPad < pad then\n      SolanaM.require (n >= 6) RErr.lpLock\n","    if false then -- (mutant: no lock check on a σ raise)\n      SolanaM.require (n >= 6) RErr.lpLock\n")])
 variant('Rc8DialsOldPad', [("    storeU64 cData CfgOff.padBps (setPad oldW pad)\n",""),
-  ("      anchorTouch cData (← Market.get_markPrice mData)\n  log64 EVT_DIALS","      anchorTouch cData (← Market.get_markPrice mData)\n    storeU64 cData CfgOff.padBps (setPad (← loadU64 cData CfgOff.padBps) pad) -- (mutant: the raise is checked at the OLD σ)\n  log64 EVT_DIALS")])
+  ("        RErr.lpLock\n  log64 EVT_DIALS","        RErr.lpLock\n    storeU64 cData CfgOff.padBps (setPad (← loadU64 cData CfgOff.padBps) pad) -- (mutant: the raise is checked at the OLD σ)\n  log64 EVT_DIALS")])
 variant('Rc8DialsLe', [("    if oldPad < pad then\n","    if oldPad <= pad then -- (mutant: the same σ also needs the accounts)\n")])
 # v8d (LOW-1): the closed-market branch of LpWithdraw and the dex binding of checkBoundMkt; rows of e2e/v8/ltv-rcv8-close-e2e.ts
 variant('Rc8dNoClosed', [("  let closed ← boundMktClosed mkt cData\n","  let closed := false -- (mutant: no closed branch)\n")])
@@ -111,26 +122,35 @@ variant('Rc8dNoMid', [("  return (← Market.get_marketId mData) != (← loadU64
 variant('Rc8dBindNoDex', [("  requireKeyEq (AccountView.dataPtr mkt + Market.dexOff) (cData + CfgOff.dex) RErr.bindMismatch\n","  -- (mutant: checkBoundMkt without dex)\n")])
 variant('Rc8dNoHeld', [("  SolanaM.require (held <= (← lpEquity (AccountView.dataPtr pfl))) RErr.rxIm\n","  let _ := held -- (mutant: closed branch ignores rxHeld)\n")])
 # v8e: the LpWithdraw anchor mark p0; rows of e2e/v8/rc-ratchet-e2e.ts (docs/risk-spec-2.11.md "The anchor")
-variant('Rc8eNoP0Wd', [("        SolanaM.require (← rangeOk cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock\n","        pure () -- (mutant: no range lock on LpWithdraw)\n")])
+variant('Rc8eNoP0Wd', [("      SolanaM.require (← coOk cData mData lpData mid lL lM rcLraw rcSraw rxLe rxSe) RErr.oiLock\n","      pure () -- (mutant: no cohort lock on LpWithdraw)\n")])
 variant('Rc8eReqLive', [("  let req0 ← stressReqAt mData px (if wL < wS","  let req0 ← stressReqAt mData pm (if wL < wS")])
 variant('Rc8eRemarkNoLoss', [("    let l ← mulDiv64Ceil m d POS_SCALE\n","    let l ← mulDiv64Ceil 0 d POS_SCALE -- (mutant: a loss of the leg is not re-marked)\n")])
 variant('Rc8eRemarkNoGain', [("    let g ← mulDiv64 (m - 1) d POS_SCALE\n","    let g ← mulDiv64 0 d POS_SCALE -- (mutant: a gain of the leg is not credited)\n")])
-variant('Rc8eFillMoves', [("  rangeTouch cData mData sim\n",
-  "  -- (mutant: every gated fill re-anchors the range at its mark)\n  storeU64 cData CfgOff.padBps (anchorNext ((← loadU64 cData CfgOff.rcLong) ||| (← loadU64 cData CfgOff.rcShort)) ((← loadU64 cData CfgOff.padBps) &&& PAD_MASK) (← Market.get_markPrice mData))\n  storeU64 cData CfgOff.spreadBps ((← loadU64 cData CfgOff.spreadBps) &&& PAD_MASK)\n")])
-variant('Rc8eNoClear', [("  if (l2 ||| s2) == 0 then\n    storeU64 cData CfgOff.padBps ((← loadU64 cData CfgOff.padBps) &&& PAD_MASK)\n","  -- (mutant: records at zero keep p0)\n")])
 variant('Rc8eNoFinal', [("    if (rcLraw ||| rcSraw) != 0 && st != STATUS_RESOLVED && st != STATUS_TOMBSTONED then\n","    if (rcLraw ||| rcSraw) != 0 && st == st then -- (mutant: no final-status exception)\n")])
-variant('Rc8eUpgFree', [("        storeU64 cData CfgOff.padBps (packP0 (← Market.get_markPrice mData) pw)\n","        storeU64 cData CfgOff.padBps pw -- (mutant: a cfg with no p0 never stores one)\n")])
-variant('Rc8eUpgRefuse', [("        storeU64 cData CfgOff.padBps (packP0 (← Market.get_markPrice mData) pw)\n","        SolanaM.require false RErr.oiLock -- (mutant: a cfg with no p0 refuses)\n")])
 variant('Rc8eNoWritable', [("      SolanaM.require (← AccountView.isWritable rcfg) RErr.oiLock\n","      -- (mutant: no writable check)\n")])
-variant('Rc8eDialsNoP0', [("      SolanaM.require (← rangeOk cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort) rxLe rxSe)\n        RErr.lpLock\n","      -- (mutant: a σ raise does not check the range lock)\n")])
+variant('Rc8eDialsNoP0', [("      SolanaM.require (← coOk cData mData lpData mid lL lM (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort) rxLe rxSe)\n        RErr.lpLock\n","      pure () -- (mutant: a σ raise does not check the cohort lock)\n")])
 variant('Rc8dRPadNoMask', [("  let pad := (← loadU64 cData CfgOff.padBps) &&& PAD_MASK\n","  let pad ← loadU64 cData CfgOff.padBps -- (mutant: σ read with the p0 bits)\n")])
 # v8f: the anchor RANGE [lo, hi] (rows of e2e/v8/rc-ratchet-e2e.ts LATE / EXIT / MIR / HTD / SYN / RHI / PIN; docs/risk-spec-2.11.md "The anchor")
-variant('Rc8fNoFillRange', [("  SolanaM.require (← rangeOk cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock\n","  -- (mutant: gated fills skip the range lock)\n")])
-variant('Rc8fNoCharge', [("  let ch ← if p0 == 0 then pure 0 else rangeCharge cData px aL aS pad\n","  let ch : UInt64 := 0 -- (mutant: no exit charge)\n")])
-variant('Rc8fLoOnly', [("  let hh ← lpHeadP cData mData lpData mid lpLong m rcLraw rcSraw rxLe rxSe hi\n","  let hh ← lpHeadP cData mData lpData mid lpLong m rcLraw rcSraw rxLe rxSe lo -- (mutant: hi never checked)\n")])
-variant('Rc8fHiOnly', [("  let hl ← lpHeadP cData mData lpData mid lpLong m rcLraw rcSraw rxLe rxSe lo\n","  let hl ← lpHeadP cData mData lpData mid lpLong m rcLraw rcSraw rxLe rxSe hi -- (mutant: lo never checked)\n")])
+variant('Rc8fNoFillRange', [("  SolanaM.require (← coOk cData mData lpData mid laL laM rcL' rcS' rxLe rxSe) RErr.lpLock\n","  -- (mutant: gated fills skip the cohort lock)\n")])
+variant('Rc8fNoCharge', [("  return (if h - 1 >= ch then 1 else 0)\n","  return (if h - 1 >= 0 * ch then 1 else 0) -- (mutant: no exit charge)\n")])
+variant('Rc8fLoOnly', [("  if hi == lo then return 1\n  coEndOk cData mData lpData a hi lo hi","  if hi == lo then return 1\n  coEndOk cData mData lpData a lo lo hi -- (mutant: a cohort's hi never checked)")])
+variant('Rc8fHiOnly', [("  if (← coEndOk cData mData lpData a lo lo hi) == 0 then return 0\n","  if (← coEndOk cData mData lpData a hi lo hi) == 0 then return 0 -- (mutant: a cohort's lo never checked)\n")])
 variant('Rc8fNoSpreadMask', [("  let feeBps := ((← loadU64 cData CfgOff.spreadBps) &&& PAD_MASK) + ufFill\n","  let feeBps := (← loadU64 cData CfgOff.spreadBps) + ufFill -- (mutant: spread read with the hi bits)\n")])
-variant('Rc8fFillNoExtend', [("  let ext := extOk (← loadU64 sim 256)\n","  let ext : UInt64 := if (← loadU64 sim 256) == 0 then 0 else 0 -- (mutant: fills never extend)\n")])
+variant('Rc8fFillNoExtend', [("  storeU64 (← coSlot cData i) CoOff.hi (if mark > hi then mark else hi)\n","  storeU64 (← coSlot cData i) CoOff.hi (if mark > hi && hi == 0 then mark else hi) -- (mutant: a cohort's hi never rises)\n")])
+# A (cohort ranges; rows of e2e/v8/rc-cohort-e2e.ts)
+variant('RcANoCoRec', [("  -- A: the record leaves its cohort and enters one (every fill)\n  coRec cData mData sim\n","  -- (mutant: cohorts never updated on fills)\n  storeU64 sim 392 (← loadU64 sim 384)\n")])
+variant('RcANoFee', [("  return satAdd (satAdd chL chS) (satAdd fL fS)\n","  return satAdd (satAdd chL chS) (0 * satAdd fL fS) -- (mutant: no exit fee in the charge)\n")])
+variant('RcASigLower', [("    SolanaM.require (pad >= oldPad || ((← loadU64 cData CfgOff.rcLong) ||| (← loadU64 cData CfgOff.rcShort)) == 0) RErr.lpLock\n","    -- (mutant: σ lowering under open records)\n")])
+variant('RcAJoinAny', [("def coWide (lo hi pad : UInt64) : Bool := hi * 10000 > lo * (10000 + pad)","def coWide (lo hi pad : UInt64) : Bool := hi * 10000 > lo * (10000 + pad) && false -- (mutant: one cohort forever)")])
+variant('RcAOneCohort', [("  let k1 ← coOkStep cData mData lpData a 1\n  let k2 ← coOkStep cData mData lpData a 2\n  let k3 ← coOkStep cData mData lpData a 3\n","  let k1 : UInt64 := 1 -- (mutant: only slot 0 checked)\n  let k2 : UInt64 := 1\n  let k3 : UInt64 := 1\n")])
+variant('RcANoMerge', [("      coMerge cData a b\n      pure b\n","      let _ := a -- (mutant: overflow overwrites a slot, no merge)\n      pure b\n")])
+variant('RcAOwnBand', [("  let t ← coChargeOne (if kLo < lo then kLo else lo) (if kHi > hi then kHi else hi) x aL aS pad (← Market.get_tradeFeeBps mData)\n",
+  "  let t ← coChargeOne (if kLo < lo then lo else lo) (if kHi > hi then hi else hi) x aL aS pad (← Market.get_tradeFeeBps mData) -- (mutant: own band only)\n")])
+variant('RcAMergeFirst', [("  if (← loadU64 s 0) == CO_K || w < (← loadU64 s 16) then\n","  if (← loadU64 s 0) == CO_K then -- (mutant: the first adjacent pair (slot order) merges, not the narrowest)\n")])
+variant('RcAJoinNewest', [("  let n0 ← coFitStep cData CO_K 0 mark pad\n  let n1 ← coFitStep cData n0 1 mark pad\n  let n2 ← coFitStep cData n1 2 mark pad\n  let n ← coFitStep cData n2 3 mark pad\n",
+  "  let nn ← coFind cData 0xFFFFFFFFFFFFFFFF -- (mutant: only the newest cohort may be joined)\n  let n ← if nn == CO_K then pure CO_K else coFitStep cData CO_K nn mark pad\n")])
+variant('RcAEpochKeep', [("  if newBump != 256 || recV3 then\n    storeU64 rData RecOff.epoch eNew\n","  if newBump != 256 || recV3 then\n    storeU64 rData RecOff.epoch eOld -- (mutant: the record keeps its old epoch)\n")])
+variant('RcAGrowNoSlot', [("    storeU64 (← coSlot cData 0) CoOff.aL rcL\n    storeU64 (← coSlot cData 0) CoOff.aS rcS\n","    -- (mutant: GrowCfg leaves the open records with no cohort)\n")])
 variant('Rc8fHiUntag', [("  else packP0 (if mark > rangeHi wlo whi then mark else rangeHi wlo whi) whi\n","  else if mark > rangeHi wlo whi then packP0 mark whi else whi -- (mutant: the v8f-b ELF b68089a7)\n")])
 variant('Rc8fNoLower', [("  else if mark < anchorP0 wlo then packP0 mark wlo else wlo\n","  else wlo -- (mutant: lo never lowered)\n")])
 variant('Rc8fHiPadDrop', [("  if opn == 0 then whi &&& PAD_MASK\n  else if ext == 0 then whi\n","  if opn == 0 then 0 -- (mutant: the spread is lost at flat)\n  else if ext == 0 then whi\n")])
@@ -146,10 +166,10 @@ PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0
 : > logs/elf-risk-v8-variants.log
 D=${PIN_DIR:-$HOME/leanmig/src/percolator-lean-a653dcf}; LSB=$D/.lake/packages/lean-svm/.lake/build/bin/lean-svm
-for v in ${@:-Rc8NoRxGate Rc8NoLpLock Rc8NoLpwLock Rc8NoRxWdGate Rc8SplitAnyCase Rc8SplitUnc Rc8DrainCase5 Rc8Flags4E Rc8NoRxSWdGate Rc8DrainNoLock Rc8SplitNoRxGate Rc8NoStress Rc8NoStressLoss Rc8LossW Rc8NoHeld Rc8NoTopUp Rc8NoDebt Rc8dNoClosed Rc8dKeyOnly Rc8dNoKey Rc8dNoOwner Rc8dNoSize Rc8dNoMagic Rc8dNoDex Rc8dNoMid Rc8dBindNoDex Rc8dNoHeld Rc8eNoP0Wd Rc8eReqLive Rc8eRemarkNoLoss Rc8eRemarkNoGain Rc8eFillMoves Rc8eNoClear Rc8eNoFinal Rc8eUpgFree Rc8eUpgRefuse Rc8eNoWritable Rc8eDialsNoP0 Rc8dRPadNoMask}; do
+for v in ${@:-Rc8NoRxGate Rc8NoLpLock Rc8NoLpwLock Rc8NoRxWdGate Rc8SplitAnyCase Rc8SplitUnc Rc8DrainCase5 Rc8Flags4E Rc8NoRxSWdGate Rc8DrainNoLock Rc8SplitNoRxGate Rc8NoStress Rc8NoStressLoss Rc8LossW Rc8NoHeld Rc8NoTopUp Rc8NoDebt Rc8dNoClosed Rc8dKeyOnly Rc8dNoKey Rc8dNoOwner Rc8dNoSize Rc8dNoMagic Rc8dNoDex Rc8dNoMid Rc8dBindNoDex Rc8dNoHeld Rc8eNoP0Wd Rc8eReqLive Rc8eRemarkNoLoss Rc8eRemarkNoGain Rc8eNoFinal Rc8eNoWritable Rc8eDialsNoP0 Rc8dRPadNoMask Rc8fNoFillRange Rc8fNoCharge Rc8fLoOnly Rc8fHiOnly Rc8fNoSpreadMask Rc8fFillNoExtend RcANoCoRec RcANoFee RcASigLower RcAJoinAny RcAOneCohort RcANoMerge RcAEpochKeep RcAGrowNoSlot RcAOwnBand RcAMergeFirst RcAJoinNewest}; do
   n=risk_$(echo ${v#Rc} | tr A-Z a-z)
   { lake build Companions.Variants.$v 2>&1 | grep -E "error" || true; \
     LEAN_PATH="$D/.lake/packages/lean-svm/.lake/build/lib/lean:$D/.lake/build/lib/lean:.lake/build/lib/lean" "$LSB" build Companions.Variants.$v Companions.Variants.$v.entrypoint -o build/$n.so 2>&1 | tail -2; } >> logs/elf-risk-v8-variants.log
 done
 grep -E "error" logs/elf-risk-v8-variants.log || true
-shasum -a 256 build/risk_8*.so
+shasum -a 256 build/risk_8*.so build/risk_a*.so

@@ -73,6 +73,35 @@ PY
       else echo "WRONG KILL  $v  [target $tg not among failures: $ths]"; fails=$((fails+1)); fi; fi
   done
 fi
+# A cohort model mutants: each weakens one definition or hypothesis of CapitalV8.Cohort; the named theorem must then fail
+if [ -z "${1:-}" ]; then
+  echo "BIND cohort   $(shasum -a 256 Companions/RiskControllerCohort.lean | cut -c1-64) Companions/RiskControllerCohort.lean"
+  python3 - "$T" <<'PY'
+import sys
+T=sys.argv[1]; src=open('Companions/RiskControllerCohort.lean').read()
+FX='def feeX (σ fee : Int) (c : Co) (x : Int) : Int := c.aL * fee * (c.hi * (10000 + σ)) + c.aS * fee * 10000 * x'
+M={
+ 'CoNoFeeL':   (FX, FX.replace(':= c.aL', ':= 0 * c.aL')),
+ 'CoNoFeeS':   (FX, FX.replace('+ c.aS', '+ 0 * c.aS')),
+ 'CoOneEnd':   ('lockC σ im fee mm cs E s p aL aS c.lo ∧ lockC σ im fee mm cs E s p aL aS c.hi) :', 'lockC σ im fee mm cs E s p aL aS c.lo ∧ lockC σ im fee mm cs E s p aL aS c.lo) :'),
+ 'CoBandWide': ("(hq : q * 10000 ≤ (cs[j]'hj).hi * (10000 + σ))", "(hq : q * 10000 ≤ (cs[j]'hj).hi * (10000 + σ) + 1)"),
+ 'CoNoHull':   ('def hullK (k c : Co) : Co := { c with lo := min c.lo k.lo, hi := max c.hi k.hi }', 'def hullK (k c : Co) : Co := { c with lo := c.lo, hi := c.hi }'),
+}
+TG={'CoNoHull': 'exit_long_k', 'CoNoFeeL': 'exit_long_c', 'CoNoFeeS': 'exit_short_c', 'CoOneEnd': 'cohort_lock', 'CoBandWide': 'exit_long_c'}
+for n,(a,b) in M.items():
+    assert src.count(a)==1, (n,a[:60]); open(f'{T}/{n}.lean','w').write(src.replace(a,b,1))
+open(f'{T}/co.lst','w').write(' '.join(M)); open(f'{T}/cotg.lst','w').write('\n'.join(f'{k} {v}' for k,v in TG.items()))
+PY
+  for v in $(cat $T/co.lst); do
+    if lake env lean $T/$v.lean > $T/out 2>&1; then echo "NOT KILLED  $v (Cohort model)"; fails=$((fails+1))
+    else tg=$(awk -v v=$v '$1==v{print $2}' $T/cotg.lst)
+      ths=$(grep -E "^[^ ]*\.lean:[0-9]+:[0-9]+: error" $T/out | sed -E 's/^[^:]*:([0-9]+):.*/\1/' | sort -un | while read ln; do
+        awk -v n="$ln" 'NR<=n && /^(private )?(theorem|def|instance) /{t=($1=="private")?$3:$2} END{print t}' $T/$v.lean; done | sort -u | tr '\n' ' ')
+      if echo " $ths" | grep -q " $tg "; then echo "killed      $v  [Cohort model: target $tg fails; all: $ths]"
+      else echo "WRONG KILL  $v  [target $tg not among failures: $ths]"; fails=$((fails+1)); fi; fi
+  done
+  lake env lean Companions/RiskControllerCohort.lean > /dev/null 2>&1 || { echo "ERROR: control Cohort file fails"; fails=$((fails+1)); }
+fi
 # control: the unmutated link file compiles
 lake env lean Companions/RiskControllerV8Link.lean > /dev/null 2>&1 || { echo "ERROR: control link file fails"; fails=$((fails+1)); }
 [ $fails = 0 ] && echo "OK RC v8 proof-killed mutants" || { echo "FAIL: $fails"; exit 1; }

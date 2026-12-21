@@ -203,7 +203,7 @@ async function main() {
     while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
     const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
     x = await B.st(); const p0 = x.mark;
-    check("OSC.3.lp-withdraws-to-lock", a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.eq - x.lm.lp.reqL <= 1_000_000n, `LP withdraws ${fx(lo)}: ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)}, W ${fx(x.lm.lp.W)}, σ ${x.c.padBps}, mark ${p0}`);
+    check("OSC.3.lp-withdraws-to-lock", a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.ok0 && x.lm.lp.head >= 0n && x.lm.lp.head <= 1_000_000n, `LP withdraws ${fx(lo)} (headroom left ${fx(x.lm.lp.head)}): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)}, W ${fx(x.lm.lp.W)}, σ ${x.c.padBps}, mark ${p0}`);
     let n1 = await pushDir(B.MK, (p0 * 9_200n) / 10_000n); await fresh(B.MK);
     x = await B.st(); info("OSC.4.after-fall", `mark ${x.mark} (−8% of the lock mark, ${n1} updates); LP settled ${fx(x.lm.lp.eq)}; ${await B.lpStr()}`);
     await runExit("OSC.5.mallory-takes-profit", B, mal, "mallory's one-tx client exit of her short 200 at −8% (covered; LP long 105 -> short 95)");

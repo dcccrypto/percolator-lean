@@ -1,3 +1,20 @@
+# ---- A: cohort ranges (rc-cohort-a lane, 21 Dec 2026; DECISION-rc-anchor-1219 option A; PREREVIEW-v8f HIGH-1/HIGH-2/MED-1, PREREVIEW-A HIGH-1/MED-1) ----
+# Spec: docs/risk-spec-2.11.md "A: cohort ranges". Cfg 552 -> 720 B (version byte 6; LTV reads < 456), 4 cohort slots @560, coEpoch @552; record v3 88 B (epoch @80).
+RC A ELF (CERTIFIED, 0 unverified peephole rewrites; ci/risk-elf-hashes.txt, e2e/risk-elf.sha256): 73a1df264e5cd711fda226ddf7e7174099fdc67be9ca310d60049ed4856647c8 (119,608 B); replaces f1b26dba
+  ci/check-risk-elf.sh reproduces it (logs/rcA-elfchk.log). LTV unchanged 202cdb29 (no LTV source edit); ratchet L rows LTV ad3be625; FeedRelay a9397645; Core a653dcf.
+test sha256: rc-cohort-e2e.ts c54fd141d0da04eb (new), rc-ratchet-e2e.ts 8fd2051db2653d22, risk-v8-e2e.ts 2b4f19abd6fe1ba7, sa3-attack-e2e.ts 70f5d2d75f46895f,
+  client/risk.ts 20f6020f0cb7e441, e2e/risk-anchor-client-unit.ts 7925932bee9771ab (CO1-CO7 new); live mainnet feature set (surfpool-flags.sh mainnet, 516 words) in every runner
+GREEN cohort suite (RC 73a1df26): RC-COHORT E2E: 53 ok / 0 failed / 35 info (run-ltvrc-rcA-coh3-20261221-005600.log)
+RED cohort suite, same file: v8f f1b26dba RC_LEGACY=1 15 ok / 8 failed (DR35 DR36 DR105 DR106 PINF5 PINF6 SIG2 SIG3); v8e 8697c226 21 ok / 2 failed (SIG2 SIG3)
+GREEN ratchet (RC 73a1df26 + LTV ad3be625): 103 ok / 0 failed / 20 info (run-ltvrc-ratchet2-20261221-004307.log); PUP superseded by GROW1-5; SYN1 / RHI1 read the cohort table;
+  HTD4 = the lock at the cohort whose band holds the exit, HTD4b info = cohort [100] slack -399.20 (v8e -401.20, v8f +238.80): disclosed per-cohort excursion
+GREEN regression on RC 73a1df26 (LTV rows on 202cdb29): exits 199/0 (run-risk-reg-exits2-20261221-004032.log), main 74/0, sa3 27/0 (run-risk-reg-sa3b-20261221-004114.log),
+  sa5 23/0, ltvmain 155/0/19, ltvedge 136/0/54, ltvclose 38/0/3; '.lp-withdraws-to-lock' rows bound by the model's binding end incl. the exit fee
+Mutants A (make-variants-risk-v8.sh; e2e/out/run-ltvrc-*m-*.log): 15 of 16 killed: RcAOwnBand XCO1 XCO2; RcAMergeFirst DRM1 DRM5 DRM6 COH5..; RcAJoinNewest COH5b COH8 COH8b;
+  RcANoFee FEE1 (m2-anofee: chain 18,630.59 vs model 18,627.69); RcASigLower SIG2 SIG3; RcANoCoRec COH1..; RcANoMerge COH5 COH7 COH9; RcAEpochKeep COH3..; RcAJoinAny COH3..;
+  RcAGrowNoSlot GROW2 GROW3; RcAOneCohort XCO1 XCO2; Rc8fNoCharge XCO1 XCO2; Rc8fLoOnly PMF2; Rc8fNoFillRange MIR4; Rc8eNoP0Wd PRW2.* PRW2t PRW3 PWT1 PDO2 PMF2.
+  SURVIVES: Rc8fHiOnly (no market-S path makes a cohort's lo end bind strictly; kernel model mutant CoOneEnd kills the one-end lock)
+Proofs: Companions/RiskControllerCohort.lean 0 sorry; ci/axioms-risk.sh 384 RC theorems standard axioms; ci/check-risk-mutants.sh OK incl. CoNoFeeL CoNoFeeS CoOneEnd CoBandWide CoNoHull
 # ---- v8f range (beta-accept lane, BRIEF-v8f, 19 Dec 2026): the LP anchor RANGE [lo, hi] replaces the v8e single mark p0 (pre-review PREREVIEW-v8e HIGH-1, HIGH-2, mirror, hedged to directional, MED-1) ----
 # Spec: docs/risk-spec-2.11.md "v8f: the anchor RANGE". Same RC version (cfg 552 B, version byte 6); lo = the v8e p0 slot (@496 bits 16-55), hi = @264 bits 16-55 (tag 0xE8), spread bits 0-15 masked by every reader.
 RC v8f ELF (CERTIFIED, 0 unverified peephole rewrites; ci/risk-elf-hashes.txt, e2e/risk-elf.sha256): f1b26dba8ff485be0a8c76b728c32c4232d1d80de54aa95a6aaf2f682a83ab2a (107,240 B); replaces 8697c226

@@ -263,6 +263,80 @@ on v8e 8697c226 (LATE4, EXIT204-205, EXIT404, MIR4, HTD4, SYN1, RHI1, PIN1) and 
 pass (PMF1 and PDO2 re-expressed, PMF2 re-measured 2,052.01 vs 2,100.01). XGR2 / XGR5 / PKO2 / PRG2 are equal to v8e
 (9,976.84 / 10,088.18 / 9,940.08 / 1,322.40). Numbers and runs: ci/ltv-evidence.txt (v8f block).
 
+**A: cohort ranges (BRIEF rc-cohort-a; PREREVIEW-v8f HIGH-1, HIGH-2, MED-1; DECISION-rc-anchor-1219 option A).** v8f's one range
+never narrows while any record is open: a 1-atom holder, or an honest holder left open after a drift, pins every lock to the widest
+range ever seen (HIGH-1). A splits the range into at most 4 cohorts, each with its own `[lo, hi]` and its own record sums.
+
+Storage (cfg 552 → 720 B, version byte still 6; the LTV reads only bytes < 456, so its v7 binding is unchanged):
+- @552 `coEpoch` (u64, the newest epoch ever opened); @560 + 40·i, i < 4: `{fe, aL, aS, lo, hi}` (first epoch, raw record sums,
+  range). A slot is live iff `aL | aS ≠ 0`; a slot whose sums reach zero drops out with its range.
+- Record v3 = 88 B (version 3), its cohort epoch u64 @80. A v2 record (80 B) reads epoch 0. A record belongs to the live slot with
+  the largest `fe ≤ epoch` (`coFind`, model `coFindN`).
+- Op 15 GrowCfg `[rcfg(W), mkt]` grows a 552 B cfg in place (the caller pre-funds the rent). Open records become the legacy cohort
+  (slot 0, `fe = 0`, sums `rcLong` / `rcShort`, range = the v8f range, or the live mark with none stored). InitRec (op 7) on a v2
+  record upgrades it to v3 (epoch 0). An open on a v2 record that needs a new epoch is refused (1032).
+
+Membership (`coRec`, every fill; SyncRec / Split: `coMove`):
+- The record's old `(side, mag)` leaves its cohort and the new one enters one, so the sums stay exact.
+- No opening part (covered exit, hand-off): same cohort, range unchanged.
+- A fresh or flipped open joins a live cohort if the hull with its mark stays within the width (`hi·1e4 ≤ lo·(1e4 + σ)`). Any
+  live cohort qualifies, not only the newest; among those that fit, the newest wins. Joining an older one stops a mark round trip
+  from burning a slot. Otherwise the open starts a new cohort `[m, m]`.
+- A continuing record (same side, part still held) extends its own cohort if that stays within the width or if it is the sole
+  member. Otherwise it moves alone to a new cohort `hull(own, m)`.
+- With 4 live cohorts, a new one first merges the epoch-ADJACENT live pair with the narrowest hull (`⌊hi·1e6/lo⌋`; on a tie the
+  first in slot order). Sums are added, the range becomes the hull, and the older `fe` is kept. Adjacent epochs keep the mapping:
+  every record of either cohort maps to the merged slot.
+  - PREREVIEW-A HIGH-1: merging the two OLDEST folded a long-lived cohort into a far one. The merged range never narrows while a
+    member is open, so four temporary 1-atom cohorts on a 3x drift and back left a hedged 20/20 book at 7,780 against 1,527
+    (row DRM).
+
+The lock (`coOk`; 1035 on gated fills and σ raises, 1029 on LpWithdraw src 0 under open records):
+- `lpHeadP` at `lo` and at `hi` of EVERY live cohort.
+- The charge at an end x of cohort k (`coCharge … lo_k hi_k`, `coEndOk`) is the sum of three terms:
+  - each live cohort j's v8f charge on the HULL of its range and k's (`qhi = max(qhi_j, qhi_k)`, `qlo = min(qlo_j, qlo_k)`). This is
+    PREREVIEW-A MED-1: an older cohort's record may exit anywhere in k's band while the mark is there. For a point cohort it is j's
+    own band; otherwise it is at most k's own width;
+  - the receivers' few atoms on the hull band;
+  - the exit fee Core takes from the LP on each hand-off (MED-1): `⌈⌈aL_j·qhi_j/1e6⌉·fee/1e4⌉ + ⌈⌈aS_j·x/1e6⌉·fee/1e4⌉`.
+- σ lowering is refused while records are open (HIGH-2, 1035); flat, it lands. A raise checks the lock at the new σ.
+
+What holds (models PROVEN in `CapitalV8.Cohort`, kernel-checked):
+- The lock at both ends of every cohort gives the lock at every mark of every cohort range (`cohort_lock`).
+- A covered exit inside its own cohort's band keeps it, fee included (`exit_long_c`, `exit_short_c`).
+- Any record's covered exit at a mark inside cohort k's band keeps k's lock, fee included: the A2 property for k's holders
+  (`exit_long_k`, `exit_short_k`, `exit_in_band_k`, `run_inv_k`).
+- Table coverage: after any membership step, every open record's opening marks lie in its cohort's range
+  (`cov_join`, `cov_create`, `cov_own_*`, `create_join_ok`).
+- Per-holder safety (`holder_safe`). Rounding: `fee_sound`, `chC_sound`.
+- The UInt64 → Nat refinement of `coCharge` / `coRec` is ASSUMED, as for `stressReq`.
+
+What does not hold (disclosed):
+- **A held record pins its own cohort.** The record's cohort keeps its range until the record closes. A 1-atom holder still costs
+  the LP the lock at its cohort's ends, but only its own cohort's. Once the record closes the cohort drops out, and the drift and
+  free pins return to the v8c/v8e numbers (rows DR3 / DR10 / PINF / PINH, e2e/v8/rc-cohort-e2e.ts).
+- **Per-cohort excursion (row HTD4b).** Cohort k's lock reserves every record's exit at a mark inside k's band (`exit_in_band_k`).
+  An exit at a mark OUTSIDE k's band, but inside another live cohort's band, can leave k's stress lock short until it is restored.
+  - HTD: alice / bob hedged at 100, carol / dave at 60; the LP withdraws at 60, then bob exits at 60. Cohort [100]'s slack at
+    100 falls short by about the v8e amount (v8e: −401.20; v8f, whose one range [60, 100] reserved it: +238.80).
+  - The holders' closes land (HTD5), and no refused exit is known.
+  - The next gated fill or LpWithdraw must restore every cohort's lock.
+  - Closing this fully means charging every record on the union of all live bands at every end. That is v8f's charge, which is
+    paid while far cohorts are live.
+- **Merges.** When a 5th cohort is needed, the narrowest adjacent pair merges, and that pair's range never narrows while any member
+  is open. An outsider who holds atoms in 3 cohorts at σ-separated marks can choose which pair is narrowest. That pin is bounded by
+  the narrowest gap, about one extra σ width; a far end is never folded into a long-lived cohort unless it is the nearest one.
+- **The free in-width pin (PREREVIEW-A LOW-1).** A 1-atom open and close within one σ width of a live cohort widens that cohort
+  until it empties. Example: a hedged 20/20 book in `[100,100]`, eve's atom at 120 → `[100,120]`, which costs 2,152.16 against
+  1,526.80 (625.36 USDC of LP withdrawable). It is bounded to one σ width per cohort and cannot be ratcheted, unlike v8f's PINF.
+- **Legacy aggregates (INFO).** GrowCfg trusts `rcLong` / `rcShort` as the legacy cohort's sums. If they are already below the sum
+  of the v2 records (inexact v8f state), the legacy cohort can empty early and those records can then only exit in full. Run
+  SyncRec on the v2 records, and GrowCfg in the program-upgrade transaction (between the two, every op on the 552 B cfg is
+  refused).
+- Core rounds the per-exit fee to ≤ 2 atoms more than the model.
+- The charge does not subtract the one fee the requirement already reserves. This is conservative, about 2–4 USDC less
+  withdrawable on a hedged book than v8e.
+
 **The down-walk (council lean-ltv-r6 A2) on v8e.** On RC 54f02ed6 every landed LpWithdraw src 0 was an anchor. Withdrawals at marks
 100, 84, 70.56, 59.27, 49.79 and 41.82 took 1,369.33 of 2,006 (r6 attacker log; this file's rows PRW / LRW reproduce it), and then
 a holder close at mark 119 was refused 107. On v8e the same walk takes the headroom at p0 (483.60) and nothing after.

@@ -25,6 +25,7 @@ export V2_BUILD_DIR=$BUILD_DIR
 : ${RISK_SO:?} ${LTV_SO:?} ${FEED_RELAY_SO:?}
 export RISK_SO LTV_SO FEED_RELAY_SO EXPECT_RISK_SHA=$(shasum -a 256 $RISK_SO | cut -c1-64)
 AGAVE=$R/leanmig/tools/agave-4.4.2-dl/solana-release/bin; SURF=$R/leanmig/tools/surfpool-1.10.0/surfpool
+SURF_FLAGS=${SURF_FLAGS:-$("$C/tools/live-svm/features/surfpool-flags.sh" ${LIVE_NET:-mainnet})} || exit 2   # live cluster feature set (SIMD-0460, direct mapping, rent 2575, ...)
 mkdir -p $C/e2e/out; LOG=$C/e2e/out/run-ltvrc-$LABEL-$(date +%Y%m%d-%H%M%S).log; exec > >(tee -a $LOG) 2>&1
 T0=$(date +%s); say() { echo "[$(date -u +%T) +$(( $(date +%s)-T0 ))s] $*"; }
 SURF_PID=""
@@ -40,8 +41,8 @@ node $R/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $PINS_ABI $UB_PINS | tee $OUT/has
 for x in RISK_SO LTV_SO FEED_RELAY_SO; do f=${!x}; say "    $x: $(shasum -a 256 $f | cut -c1-64) $(wc -c < $f | tr -d ' ') B ($f)"; done
 TEST=${TEST:-v8/ltv-rcv8-close-e2e.ts}
 for f in $C/e2e/$TEST $C/client/ltv.ts $C/client/risk.ts $C/client/risk-exit.ts $C/client/risk-plan.ts $C/client/feedrelay.ts; do [ -f $f ] && say "    file: $(shasum -a 256 $f | cut -c1-64) ($f)"; done
-say "[2] local simnet on :$RPC_PORT"
-( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio --tpu-quic-port 0 -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json -f 5cC3foj77CWun58pC51ebHFUWavHWKarWyR5UUik7dnC > $OUT/surfpool.log 2>&1 ) &
+say "[2] local simnet on :$RPC_PORT (live ${LIVE_NET:-mainnet} feature set: $(echo $SURF_FLAGS | wc -w | tr -d " ") flag words)"
+( cd $OUT/scratch && exec $SURF start --no-tui --no-deploy --offline --no-studio --tpu-quic-port 0 -p $RPC_PORT -w $((RPC_PORT+1)) -k $HOME/.config/solana/id.json $SURF_FLAGS > $OUT/surfpool.log 2>&1 ) &
 SURF_PID=$!
 for i in $(seq 1 40); do curl -s -m 2 -X POST -H 'content-type: application/json' $SOLANA_RPC_URL -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok && break; sleep 1; done
 curl -s -m 2 -X POST -H 'content-type: application/json' $SOLANA_RPC_URL -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok || fail "simnet did not come up"

@@ -9,17 +9,23 @@ const w = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSig
 const r = (pubkey: PublicKey, isSigner = false): AccountMeta => ({ pubkey, isSigner, isWritable: false });
 const u64 = (b: Buffer, o: number, v: bigint) => b.writeBigUInt64LE(v, o);
 
-export const RC_CFG_SIZE = 552; // v8b (one LP + two receivers + held holder top-ups, cfg version 6)
+export const RC_CFG_SIZE = 720; // A (cohort ranges): the v8b cfg (552 B) grown by op 15 GrowCfg; cfg version stays 6
+/** v8b..v8f cfg size; the A program refuses it everywhere except op 15 GrowCfg (552 -> 720 in place). */
+export const RC_CFG_SIZE_V8 = 552;
+/** A: cohort table (RiskController.lean `CfgOff.coEpoch` / `coTab`, `CO_K`, `CO_STRIDE`). */
+export const CO_EPOCH_OFF = 552, CO_TAB_OFF = 560, CO_K = 4, CO_STRIDE = 40;
 export const RC_CFG_VERSION = 6;
 export const RC_SEED = Buffer.from("plrc");
 export const REC_SEED = Buffer.from("plrt");
-export const REC_SIZE = 80;
+export const REC_SIZE = 88; // A: record v3 (version 3, cohort epoch u64 @80); v2 records are 80 B (epoch 0)
+export const REC_SIZE_V2 = 80;
 /** v8 events (log64 `[tag, a, b, c, d]`) */
 export const EVT_FILL = 152; // [152, qty, px, utilFee, buys] (and [152, wa, n0, rcL', rcS'] / [152, 0, cov, rcL', rcS'] from the gate)
 export const EVT_ROUTE = 161; // [161, exit case (0/1/3/4/5, 9 = not a close-all), qty sent, LP opposite cap c, taker raw burn]
 export const EVT_RXINIT = 165; // [165, side, 0, 0, 0]
 export const EVT_SPLIT = 166; // [166, j, q, c, raw burn]
 export const EVT_DRAIN = 167; // [167, landed 0/1, qty, exit case, side]
+export const EVT_GROW = 170; // A [170, legacy rcLong, rcShort, lo, hi] (op 15 GrowCfg)
 export const EVT_TOPUP = 168; // [168, atoms deposited by the holder into the receiver, side (1 RX_L / 2 RX_S), rxHeld of that side after, 0]
 /** v8b: σ of the LP lock's stress requirement (bps of the lock mark, PAD_MIN ..= PAD_MAX; 0 at InitRisk = PAD_DEFAULT = 20%,
  *  PROD-016). What the lock buys, and what a SetDials raise of σ does (`setDials` `lock`): docs/risk-spec-2.11.md only. At σ 20%,
@@ -188,7 +194,25 @@ export function rangeCharge(lo: bigint, hi: bigint, x: bigint, aL: bigint, aS: b
   const upF = (x * sigma) / 10_000n, qhi = hi + cdivN(hi * sigma, 10_000n), qlo = lo - cdivN(lo * sigma, 10_000n), xh = x + upF, xl = x - upF;
   return cdivN(aL * (qhi > xh ? qhi - xh : 0n), 1_000_000n) + cdivN(aS * (xl > qlo ? xl - qlo : 0n), 1_000_000n);
 }
-export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps: bigint; rxHeldL?: bigint; rxHeldS?: bigint; anchorP0?: bigint; anchorHi?: bigint }, lp: PflLike, rxL: PflLike, rxS: PflLike, market: PublicKey) {
+/** A cohort slot (RiskController.lean `CoOff`): first epoch, raw-basis record sums per side, range `[lo, hi]`; live iff aL | aS ≠ 0. */
+export interface Cohort { slot: number; fe: bigint; aL: bigint; aS: bigint; lo: bigint; hi: bigint; live: boolean }
+/** A: Lean `coChargeOne`: v8f's charge on the cohort's own band plus the exit fee bound (PREREVIEW-v8f MED-1). */
+export function coChargeOne(lo: bigint, hi: bigint, x: bigint, aL: bigint, aS: bigint, sigma: bigint, fee: bigint) {
+  const upF = (x * sigma) / 10_000n, qhi = hi + cdivN(hi * sigma, 10_000n), qlo = lo - cdivN(lo * sigma, 10_000n), xh = x + upF, xl = x - upF;
+  return cdivN(aL * (qhi > xh ? qhi - xh : 0n), 1_000_000n) + cdivN(aS * (xl > qlo ? xl - qlo : 0n), 1_000_000n)
+    + cdivN(cdivN(aL * qhi, 1_000_000n) * fee, 10_000n) + cdivN(cdivN(aS * x, 1_000_000n) * fee, 10_000n);
+}
+/** A: Lean `coCharge` at an end of the evaluated cohort `ev` ([lo, hi]; omitted: each cohort on its own range): every live cohort's
+ *  term on the hull of its range and `ev`'s (PREREVIEW-A MED-1), effective sums at the live (oi, raw), + the receivers on the hull of all. */
+export function coCharge(m: MktLike, cos: Cohort[], x: bigint, rxLe: bigint, rxSe: bigint, sigma: bigint, ev?: { lo: bigint; hi: bigint }) {
+  let t = 0n, lo = 0n, hi = 0n;
+  for (const k of cos) { if (!k.live) continue;
+    const kl = ev && ev.lo < k.lo ? ev.lo : k.lo, kh = ev && ev.hi > k.hi ? ev.hi : k.hi;
+    t += coChargeOne(kl, kh, x, effCeil(k.aL, m.oiLong, m.rawBasisLong), effCeil(k.aS, m.oiShort, m.rawBasisShort), sigma, m.tradeFeeBps);
+    if (lo === 0n || k.lo < lo) lo = k.lo; if (k.hi > hi) hi = k.hi; }
+  return lo === 0n ? t : t + coChargeOne(lo, hi, x, rxLe, rxSe, sigma, m.tradeFeeBps);
+}
+export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps: bigint; rxHeldL?: bigint; rxHeldS?: bigint; anchorP0?: bigint; anchorHi?: bigint; cohorts?: Cohort[] }, lp: PflLike, rxL: PflLike, rxS: PflLike, market: PublicKey) {
   const s = effLeg(m, lp, market), a = effLeg(m, rxL, market), b = effLeg(m, rxS, market);
   const rxLe = (a.long ? a.eff : 0n) + (b.long ? b.eff : 0n), rxSe = (a.long ? 0n : a.eff) + (b.long ? 0n : b.eff);
   const aL = effCeil(c.rcLong, m.oiLong, m.rawBasisLong) + rxLe, aS = effCeil(c.rcShort, m.oiShort, m.rawBasisShort) + rxSe;
@@ -198,15 +222,20 @@ export function lpModel(m: MktLike, c: { rcLong: bigint; rcShort: bigint; padBps
   const reqL = stressReq(m, W, c.padBps, L), reqS = reqL;
   // v8e: the same lock at the anchor mark p0 (Lean `lpHeadP … p0`): requirement at p0 on the current W and L*, equity re-marked to p0.
   // v8f: the range [lo = p0, hi] (Lean `rangeOk`): that lock plus the exit charge (`rangeCharge`) at BOTH ends; hi = lo when untagged.
+  // A (Lean `coOk`): with a cohort table, the lock plus `coCharge` at both ends of every live cohort; `req0`/`eq0` = the binding end.
+  const cos = (c.cohorts ?? []).filter((k) => k.live);
   const p0 = c.anchorP0 ?? 0n, hi = p0 ? (c.anchorHi ? c.anchorHi : p0) : 0n;
-  const at = (x: bigint) => ({ req: stressReq({ ...m, markPrice: x }, W, c.padBps, L) + rangeCharge(p0, hi, x, aL, aS, c.padBps), eq: eqAt(f.eq, s.eff, s.long, m.markPrice, x) });
-  const A = p0 ? at(p0) : { req: reqL, eq: f.eq }, B = p0 ? at(hi) : A;
-  const req0 = A.req, eq0 = A.eq, reqHi = B.req, eqHi = B.eq;
-  const hLive = f.eq >= reqL ? f.eq - reqL : -1n, hLo = eq0 >= req0 ? eq0 - req0 : -1n, hHi = eqHi >= reqHi ? eqHi - reqHi : -1n, h0 = hLo < hHi ? hLo : hHi;
+  const at = (x: bigint, ev?: Cohort) => ({ x, req: stressReq({ ...m, markPrice: x }, W, c.padBps, L) + (c.cohorts ? coCharge(m, cos, x, rxLe, rxSe, c.padBps, ev) : rangeCharge(p0, hi, x, aL, aS, c.padBps)), eq: eqAt(f.eq, s.eff, s.long, m.markPrice, x) });
+  const ends = c.cohorts ? cos.flatMap((k) => (k.lo === k.hi ? [k.lo] : [k.lo, k.hi])) : (p0 ? [p0, hi] : []);
+  const pts = c.cohorts ? cos.flatMap((k) => (k.lo === k.hi ? [at(k.lo, k)] : [at(k.lo, k), at(k.hi, k)])) : ends.map((x) => at(x)); const hd = (p: { req: bigint; eq: bigint }) => (p.eq >= p.req ? p.eq - p.req : -1n);
+  const bind = pts.length ? pts.reduce((a, b) => (hd(b) < hd(a) ? b : a)) : { x: 0n, req: reqL, eq: f.eq };
+  const lowP = pts.length ? pts.reduce((a, b) => (b.x < a.x ? b : a)) : bind, highP = pts.length ? pts.reduce((a, b) => (b.x > a.x ? b : a)) : bind;
+  const req0 = lowP.req, eq0 = lowP.eq, reqHi = highP.req, eqHi = highP.eq;
+  const hLive = f.eq >= reqL ? f.eq - reqL : -1n, h0 = pts.length ? hd(bind) : hLive;
   const rx = (f2: PflLike, long: boolean, held: bigint) => { const e = effLeg(m, f2, market); const req = bookReq(m, long, e.eff + RX_ATOMS, 0n); const eq = freshEq(m, f2, market);
     return { eq, req, ok: req <= eq, held, wdMax: eq > req + held ? eq - req - held : 0n }; };
   return { lp: { long: s.long, eff: s.eff, wL, wS, W, L, eq: f.eq, debt: f.debt, reqL, reqS, req0L: bookReq(m, true, wL, 0n), req0S: bookReq(m, false, wS, 0n), ok: reqL <= f.eq && reqS <= f.eq, free: lp.capital,
-      p0, hi, req0, eq0, reqHi, eqHi, aL, aS, ok0: req0 <= eq0 && reqHi <= eqHi, head: hLive < h0 ? hLive : h0 },
+      p0, hi, req0, eq0, reqHi, eqHi, aL, aS, ok0: pts.every((p) => p.req <= p.eq), head: hLive < h0 ? hLive : h0, ends, bindAt: bind.x },
     rxL: rx(rxL, true, c.rxHeldL ?? 0n), rxS: rx(rxS, false, c.rxHeldS ?? 0n) };
 }
 
@@ -222,13 +251,22 @@ export function initRec(program: PublicKey, a: { cfg: PublicKey; payer: PublicKe
   const rec = a.takerRec ?? deriveTakerRec(program, a.cfg, a.takerPortfolio)[0];
   return new TransactionInstruction({ programId: program, data: Buffer.from([7]), keys: [r(a.cfg), w(a.payer, true), r(a.takerPortfolio), w(rec), r(SystemProgram.programId)] });
 }
-export const REC_RENT = 1_447_680n;
+export const REC_RENT = 1_503_360n; // A: 88 B at the default rent (the RC's CreateAccount uses this; live rent 2575/byte needs less)
+
+/** A: op 15 GrowCfg `[cfg(W), market]` (permissionless): a 552 B cfg grows to 720 B in place; prepend `growCfgTopUp` (the cfg must
+ *  stay rent-exempt at 720 B). Every record open then joins the legacy cohort (slot 0, first epoch 0) with the v8f range. */
+export function growCfg(program: PublicKey, a: { cfg: PublicKey; market: PublicKey }) {
+  return new TransactionInstruction({ programId: program, data: Buffer.from([15]), keys: [w(a.cfg), r(a.market)] });
+}
+/** Lamports to add so `cur` lamports cover the rent minimum of `size` bytes at `rentFor(size)`. */
+export const topUpFor = (cur: number, need: number) => (need > cur ? need - cur : 0);
 
 /** `mag` is in Core raw-basis units on v3 records (`version` 2; Leg.rawBasis), effective units on v2 records (`version` 1). */
-export interface TakerRec { bump: number; isLong: boolean; version: number; mag: bigint; cfg: PublicKey; portfolio: PublicKey }
+export interface TakerRec { bump: number; isLong: boolean; version: number; mag: bigint; cfg: PublicKey; portfolio: PublicKey; epoch: bigint }
 export function parseTakerRec(b: Buffer): TakerRec {
-  if (b.length !== REC_SIZE || b.readUInt32LE(0) !== 0x54524c50) throw new Error("not a TakerRec");
-  return { bump: b.readUInt8(4), isLong: b.readUInt8(5) === 1, version: b.readUInt8(6), mag: b.readBigUInt64LE(8), cfg: new PublicKey(b.subarray(16, 48)), portfolio: new PublicKey(b.subarray(48, 80)) };
+  if ((b.length !== REC_SIZE && b.length !== REC_SIZE_V2) || b.readUInt32LE(0) !== 0x54524c50) throw new Error("not a TakerRec");
+  return { bump: b.readUInt8(4), isLong: b.readUInt8(5) === 1, version: b.readUInt8(6), mag: b.readBigUInt64LE(8), cfg: new PublicKey(b.subarray(16, 48)), portfolio: new PublicKey(b.subarray(48, 80)),
+    epoch: b.length === REC_SIZE ? b.readBigUInt64LE(80) : 0n };
 }
 
 export function crank(program: PublicKey, a: { cfg: PublicKey; market: PublicKey; lpPortfolio: PublicKey }) {
@@ -281,11 +319,14 @@ export interface RiskCfg {
   /** v8f: the high end of the anchor range, bits 16-55 of the word @264 when bits 56-63 are 0xE8 (spread = bits 0-15); untagged: = anchorP0;
    *  0 = no range (anchorP0 0). The range lock holds at both ends (RiskController.lean `rangeOk`; `lpModel(...).lp.head`). */
   anchorHi: bigint;
+  /** A (720 B cfg): the epoch of the newest cohort and the cohort slots; `anchorP0` / `anchorHi` then read the hull of the live
+   *  cohorts (0 = none live). The lock holds at both ends of every live cohort (RiskController.lean `coOk`; `lpModel(...).lp.head`). */
+  coEpoch: bigint; cohorts?: Cohort[];
 }
 export function parseRiskCfg(b: Buffer): RiskCfg {
-  // v8b cfg (552 B, version 6); a v8 cfg (536 B, version 5) has no held top-ups (rxHeld 0)
-  if ((b.length !== RC_CFG_SIZE && b.length !== 536) || b.readUInt32LE(0) !== 0x43524c50) throw new Error("not a RiskCfg");
-  const v6 = b.length === RC_CFG_SIZE;
+  // A cfg (720 B), v8b cfg (552 B, version 6); a v8 cfg (536 B, version 5) has no held top-ups (rxHeld 0)
+  if ((b.length !== RC_CFG_SIZE && b.length !== RC_CFG_SIZE_V8 && b.length !== 536) || b.readUInt32LE(0) !== 0x43524c50) throw new Error("not a RiskCfg");
+  const v6 = b.length >= RC_CFG_SIZE_V8; const isA = b.length === RC_CFG_SIZE;
   const pk = (o: number) => new PublicKey(b.subarray(o, o + 32)); const q = (o: number) => b.readBigUInt64LE(o);
   return {
     bump: b.readUInt8(4), venueMode: b.readUInt8(5), attMaxTier: b.readUInt8(6), version: b.readUInt8(7),
@@ -296,7 +337,15 @@ export function parseRiskCfg(b: Buffer): RiskCfg {
     repSlot: q(416), reportTtl: q(424), nFloorAtoms: q(432), rcLong: q(440), rcShort: q(448), lastTarget: q(456),
     rxLong: pk(464), padBps: q(496) & 0xffffn, anchorP0: q(496) >> 56n === 0xe8n ? (q(496) >> 16n) & 0xff_ffff_ffffn : 0n,
     anchorHi: q(496) >> 56n !== 0xe8n ? 0n : q(264) >> 56n === 0xe8n ? (q(264) >> 16n) & 0xff_ffff_ffffn : (q(496) >> 16n) & 0xff_ffff_ffffn, rxShort: pk(504), rxHeldL: v6 ? q(536) : 0n, rxHeldS: v6 ? q(544) : 0n,
+    coEpoch: isA ? q(CO_EPOCH_OFF) : 0n,
+    ...(isA ? coHull(Array.from({ length: CO_K }, (_, i) => { const o = CO_TAB_OFF + i * CO_STRIDE; const aL = q(o + 8), aS = q(o + 16);
+      return { slot: i, fe: q(o), aL, aS, lo: q(o + 24), hi: q(o + 32), live: (aL | aS) !== 0n }; })) : {}),
   };
+}
+/** A: the cohorts plus their hull as `anchorP0` / `anchorHi` (0 / 0 with none live). */
+function coHull(cohorts: Cohort[]) {
+  let lo = 0n, hi = 0n; for (const k of cohorts) if (k.live) { if (lo === 0n || k.lo < lo) lo = k.lo; if (k.hi > hi) hi = k.hi; }
+  return { cohorts, anchorP0: lo, anchorHi: hi };
 }
 
 // ---------------- pure model (mirrors the Lean runtime; used to PREDICT, the chain decides) ----------------
