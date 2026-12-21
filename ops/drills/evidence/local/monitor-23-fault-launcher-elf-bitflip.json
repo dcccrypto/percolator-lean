@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-21T09:19:34.440Z",
-  "slot": "524",
-  "unixTimestamp": "1797844774",
+  "at": "2026-12-21T09:56:46.522Z",
+  "slot": "579",
+  "unixTimestamp": "1797847006",
   "rpcHost": "http://127.0.0.1:28899",
   "rpcCalls": 18,
   "worst": "CRIT",
@@ -23,11 +23,11 @@
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:EHUoPAm4",
-      "reason": "C+I+R+F+B = V = 4750000 <= SPL 4750000 (surplus 0); 1 markets, 3 portfolios [slot 523]",
+      "subject": "dex:9vYL5YDF",
+      "reason": "C+I+R+F+B = V = 4750000 <= SPL 4750000 (surplus 0); 1 markets, 3 portfolios [slot 578]",
       "data": {
-        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
-        "slot": "523",
+        "dex": "9vYL5YDFjgqQjuLwRzP6a1eFyApT34gnCxVT8MAowYwd",
+        "slot": "578",
         "V": "4750000",
         "SPL": "4750000",
         "C": "1000000",
@@ -46,10 +46,10 @@
       "code": "INTEG_HASH_MISMATCH",
       "severity": "CRIT",
       "subject": "launcher",
-      "reason": "launcher: on-chain bytes are NOT the certified build: sha256 75444cc5db8c56ac... != certified f8089e568cbbdde6... (deploy slot 95)",
+      "reason": "launcher: on-chain bytes are NOT the certified build: sha256 75444cc5db8c56ac... != certified f8089e568cbbdde6... (deploy slot 106)",
       "data": {
-        "program": "9i4iZmMN3X8pmp41wtV1MoUiMRs7wRnmaTcfkZPwCQvo",
-        "programData": "9hNcHL4vP963jwKji4RzNLSJDWQRPJaHRJT7the3Zstb",
+        "program": "CMrjg2raa56EhNjir64BQP9FuJLyMrh1tbdKcpBE1Spp",
+        "programData": "bdXiANKyF13G4ip8k7N215Ehy1FWAtvZfobvAY3FR3Z",
         "onchain": "75444cc5db8c56acebe2f1f6fc90a0a0aaf36a00e9d5ed2819c13231398bf3b8",
         "certified": "f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3"
       }

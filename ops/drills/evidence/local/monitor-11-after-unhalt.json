@@ -1,12 +1,12 @@
 {
-  "at": "2026-12-21T09:19:22.997Z",
-  "slot": "479",
-  "unixTimestamp": "1797844762",
+  "at": "2026-12-21T09:56:32.874Z",
+  "slot": "525",
+  "unixTimestamp": "1797846992",
   "rpcHost": "http://127.0.0.1:28899",
   "rpcCalls": 22,
   "worst": "OK",
   "counts": {
-    "OK": 6,
+    "OK": 7,
     "WARN": 0,
     "CRIT": 0
   },
@@ -25,11 +25,11 @@
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:EHUoPAm4",
-      "reason": "C+I+R+F+B = V = 3750000 <= SPL 3750000 (surplus 0); 1 markets, 2 portfolios [slot 478]",
+      "subject": "dex:9vYL5YDF",
+      "reason": "C+I+R+F+B = V = 3750000 <= SPL 3750000 (surplus 0); 1 markets, 2 portfolios [slot 524]",
       "data": {
-        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
-        "slot": "478",
+        "dex": "9vYL5YDFjgqQjuLwRzP6a1eFyApT34gnCxVT8MAowYwd",
+        "slot": "524",
         "V": "3750000",
         "SPL": "3750000",
         "C": "0",
@@ -48,12 +48,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-SOL",
-      "reason": "SOL publishTime 6s old",
+      "reason": "SOL publishTime 9s old",
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
-        "ageSec": "6",
-        "publishTime": "1797844756",
-        "clockTs": "1797844762"
+        "ageSec": "9",
+        "publishTime": "1797846983",
+        "clockTs": "1797846992"
       }
     },
     {
@@ -61,12 +61,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-BTC",
-      "reason": "BTC publishTime 6s old",
+      "reason": "BTC publishTime 9s old",
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
-        "ageSec": "6",
-        "publishTime": "1797844756",
-        "clockTs": "1797844762"
+        "ageSec": "9",
+        "publishTime": "1797846983",
+        "clockTs": "1797846992"
       }
     },
     {
@@ -74,12 +74,32 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-ETH",
-      "reason": "ETH publishTime 6s old",
+      "reason": "ETH publishTime 9s old",
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
-        "ageSec": "6",
-        "publishTime": "1797844756",
-        "clockTs": "1797844762"
+        "ageSec": "9",
+        "publishTime": "1797846983",
+        "clockTs": "1797846992"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_OI",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "open interest per market (slot 525): 1: long 0 / short 0",
+      "data": {
+        "slot": "525",
+        "markets": [
+          {
+            "market": "8pUV5yTMoheoBoC6MKvPfv9PaW2wzeSUgkLnQvm8GeQ8",
+            "marketId": "1",
+            "status": "Resolved",
+            "oiLong": "0",
+            "oiShort": "0",
+            "maxOi": "10000000000"
+          }
+        ]
       }
     },
     {
@@ -87,7 +107,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 0 active, 1 resolved, 0 tombstoned, 0 other (slot 479)",
+      "reason": "1 markets: 0 active, 1 resolved, 0 tombstoned, 0 other (slot 525)",
       "data": {
         "active": 0,
         "resolved": 1,

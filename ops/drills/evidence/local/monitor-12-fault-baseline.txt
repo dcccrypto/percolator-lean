@@ -1,3 +1,3 @@
-worst=OK OK 2 WARN 0 CRIT 0 slot 483 exit 0
-OK   CONS_OK                  dex:EHUoPAm4  C+I+R+F+B = V = 4750000 <= SPL 4750000 (surplus 0); 1 markets, 3 portfolios [slot 482]
+worst=OK OK 2 WARN 0 CRIT 0 slot 529 exit 0
+OK   CONS_OK                  dex:9vYL5YDF  C+I+R+F+B = V = 4750000 <= SPL 4750000 (surplus 0); 1 markets, 3 portfolios [slot 528]
 OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

@@ -1,8 +1,8 @@
-worst=CRIT OK 7 WARN 2 CRIT 1 slot 468 exit 2
-OK   CONS_OK                  dex:EHUoPAm4  C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 467]
-CRIT PRICE_STALE_PAST_MAX     dex/market-1  oracle age 308 slots > maxStaleness 300 (102.6%): opens refused, Op 14 StartWindDown is permissionless now
-OK   PRICE_OK                 dex  0/1 active markets inside the price age thresholds (slot 468)
-WARN RELAY_HALTED_ACKED       dex/market-1  FeedRelay Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u is HALTED (halt=1, guardian AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]
-WARN STATE_REDUCE_ONLY        dex/market-1  ACTIVE market with oracle age 308 > maxStaleness 300: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
-OK   STATE_SUMMARY            dex  1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 468)
+worst=CRIT OK 8 WARN 2 CRIT 1 slot 507 exit 2
+OK   CONS_OK                  dex:9vYL5YDF  C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 506]
+CRIT PRICE_STALE_PAST_MAX     dex/market-1  oracle age 306 slots > maxStaleness 300 (102%): opens refused, Op 14 StartWindDown is permissionless now
+OK   PRICE_OK                 dex  0/1 active markets inside the price age thresholds (slot 507)
+WARN RELAY_HALTED_ACKED       dex/market-1  FeedRelay F3jJQf4VE4SZ1zYJ96NV3dyPHyitNwFGBWgDUbZFTN3M is HALTED (halt=1, guardian 6ePMqNh6Ktc6kycXkYqEpNYeDrtKCfTvsT568bAtBeS9): no pushes or cranks land, the Core mark ages to maxStaleness [acknowledged]
+WARN STATE_REDUCE_ONLY        dex/market-1  ACTIVE market with oracle age 306 > maxStaleness 300: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless
+OK   STATE_SUMMARY            dex  1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 507)
 OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

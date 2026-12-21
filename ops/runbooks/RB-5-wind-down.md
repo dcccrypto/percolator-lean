@@ -15,7 +15,7 @@ The reference implementation of steps 3 to 6 is `ops/drills/drill.ts` (phase 8 a
 
 ## One market
 1. Decider records the decision and the scope (which market, why, time) in the incident channel. If the cause is an oracle outage that may heal, prefer RB-2 and wait: a landed price brings the market back; wind-down is one way.
-2. Make sure the relay cannot resume by accident when the cause is the relay itself: halt it (RB-4) and acknowledge the alert (`--ack-halted`), or the feed stays down and `RELAY_HALTED` pages as unexplained.
+2. Make sure the relay cannot resume by accident when the cause is the relay itself: halt it (RB-4) and record it under `monitor.expectedHalted` in the manifest (`--ack-halted` silences one run only), or the feed stays down and `RELAY_HALTED` pages as unexplained.
 3. Wait for `PRICE_STALE_PAST_MAX` (the monitor says when: age > `maxStaleness`, strictly: at age == `maxStaleness` an open still lands and Op 14 fails 105; `PRICE_AGE_CRIT` from 90% is the warning). Then Op 14 from any funded key:
    `startWindDown(percolator, { market })`. Verify: `mon --checks state` shows `STATE_WINDDOWN` (WARN), `PRICE_STALE_PAST_MAX` disappears (it only judges ACTIVE markets). 105 means it is too early: re-check the oracle age (the mark may have been refreshed).
 4. List the portfolios with an open leg on the market: scan Portfolio accounts of the Dex (976 B, `dex` at offset 24) for an active non-flat leg whose `market` is this market (`parsePortfolio(...).legs`). Users who close or withdraw themselves drop out of the list.
@@ -26,8 +26,8 @@ The reference implementation of steps 3 to 6 is `ops/drills/drill.ts` (phase 8 a
 
 ## All markets (protocol-wide)
 Use only on the Decider's explicit order (key compromise RB-8, certified-bytes mismatch RB-9, unrecoverable conservation failure RB-3 option b).
-1. Halt every relay: RB-4 with `--all` (the tool needs one guardian for the whole set and refuses a mixed set; halt the rest in separate runs). Markets **without** a relay (direct Pyth feed) cannot be halted: they keep trading until their feed fails; list them from `mon` (markets with no `RELAY_*` result) and tell the Decider.
-2. Acknowledge the expected halts (`--ack-halted` list, or `monitor.expectedHalted` in the manifest).
+1. Halt every relay: RB-4 with `--all` (the tool needs one guardian for the whole set and refuses a mixed set; halt the rest in separate runs). Markets **without** a relay (direct Pyth feed) cannot be halted: they keep trading until their feed fails. The halt tool lists them: the dry-run `plan` event has `notCovered` (ACTIVE markets of the manifest's Dexes with no FeedRelay cfg of this relay program); tell the Decider.
+2. Record the expected halts in `monitor.expectedHalted` in the manifest (`--ack-halted` is per process: it silences one run, not the service).
 3. As each market passes `maxStaleness` (markets differ; the smallest first), run steps 3 to 6 for it. Process them in `maxStaleness` order, not Dex order. One script loop over `mon --format json` results with code `PRICE_STALE_PAST_MAX` gives the list.
 4. Rate: one Op 13 per leg (one transaction each). Run the loop through a keyed RPC, not the public one (RB-6).
 5. One status note for the whole protocol and a per-market line in the status page. Same rules: facts, times in UTC, next update time.

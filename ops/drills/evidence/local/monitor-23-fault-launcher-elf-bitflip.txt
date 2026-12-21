@@ -1,4 +1,4 @@
-worst=CRIT OK 2 WARN 0 CRIT 1 slot 524 exit 2
-OK   CONS_OK                  dex:EHUoPAm4  C+I+R+F+B = V = 4750000 <= SPL 4750000 (surplus 0); 1 markets, 3 portfolios [slot 523]
-CRIT INTEG_HASH_MISMATCH      launcher  launcher: on-chain bytes are NOT the certified build: sha256 75444cc5db8c56ac... != certified f8089e568cbbdde6... (deploy slot 95)
+worst=CRIT OK 2 WARN 0 CRIT 1 slot 579 exit 2
+OK   CONS_OK                  dex:9vYL5YDF  C+I+R+F+B = V = 4750000 <= SPL 4750000 (surplus 0); 1 markets, 3 portfolios [slot 578]
+CRIT INTEG_HASH_MISMATCH      launcher  launcher: on-chain bytes are NOT the certified build: sha256 75444cc5db8c56ac... != certified f8089e568cbbdde6... (deploy slot 106)
 OK   INTEG_SUMMARY            programs  8/9 programs match the manifest (hash and upgrade authority)

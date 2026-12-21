@@ -35,6 +35,8 @@ export async function checkState(ctx) {
         if (m.maxStaleness > 0n && age > m.maxStaleness) out.push(warn(C, "STATE_REDUCE_ONLY", subject, `ACTIVE market with oracle age ${age} > maxStaleness ${m.maxStaleness}: reduce-only until the oracle lands again; Op 14 StartWindDown is permissionless`, { ...data, ageSlots: age }));
       }
     }
+    // per-market open interest: what RB-4 4b / RB-8 tell on call to watch while a mark is frozen (new risk is OI growing at the frozen price)
+    out.push(ok(C, "STATE_OI", label, `open interest per market (slot ${clock.slot}): ${markets.map((m) => `${m.marketId}: long ${m.oiLong} / short ${m.oiShort}`).join("; ") || "no markets"}`, { slot: clock.slot, markets: markets.map((m) => ({ market: m.pubkey, marketId: m.marketId, status: m.statusName, oiLong: m.oiLong, oiShort: m.oiShort, maxOi: m.maxOi })) }));
     out.push(ok(C, "STATE_SUMMARY", label, `${markets.length} markets: ${active} active, ${resolved} resolved, ${tomb} tombstoned, ${markets.length - active - resolved - tomb} other (slot ${clock.slot})`, { active, resolved, tombstoned: tomb }));
   }
   return out;

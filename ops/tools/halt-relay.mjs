@@ -30,7 +30,7 @@ import { isMain } from "../lib/ismain.mjs";
 import { parseArgs } from "node:util";
 import { RpcClient, READ_ONLY_METHODS, redactUrl } from "../lib/rpc.mjs";
 import { loadManifest } from "../monitor/config.mjs";
-import { parseRelayCfg, RelayOff, RELAY_CFG_SIZE, MktOff, MARKET_SIZE, parseMarket, SEED_RELAY_PDA } from "../lib/layout.mjs";
+import { parseRelayCfg, RelayOff, RELAY_CFG_SIZE, MktOff, MARKET_SIZE, parseMarket, SEED_RELAY_PDA, STATUS } from "../lib/layout.mjs";
 import { loadKeypair, compileMessage, serializeTx } from "../lib/tx.mjs";
 import { b58decode, isPubkey, pubkeyBytes } from "../lib/base58.mjs";
 import { createProgramAddress } from "../lib/pda.mjs";
@@ -121,7 +121,7 @@ export async function run(argv, env = process.env, deps = {}) {
       if (owner !== cfg.relayPid) throw guard(`${pubkey} is owned by ${owner}, not the FeedRelay program ${cfg.relayPid}`);
       wanted.set(pubkey, parsed(parseRelayCfg, data));
     };
-    let allCfgs;
+    let allCfgs; const mineActive = []; // --all: the ACTIVE markets of the manifest's Dexes (to name the ones no relay covers)
     try {
       for (const k of args.cfg ?? []) { const { account } = await rpc.getAccount(k); if (!account) throw guard(`relay cfg ${k} does not exist`); addCfg(k, account.data, account.owner); }
       allCfgs = (await rpc.getProgramAccounts(cfg.relayPid, { dataSize: RELAY_CFG_SIZE })).accounts;
@@ -132,7 +132,7 @@ export async function run(argv, env = process.env, deps = {}) {
       }
       if (args.all) {
         const mine = new Set();
-        for (const { dex } of cfg.dexes) for (const m of (await rpc.getProgramAccounts(cfg.corePid, { dataSize: MARKET_SIZE, memcmp: [{ offset: MktOff.dex, bytes: dex }] })).accounts) { parsed(parseMarket, m.data); mine.add(m.pubkey); }
+        for (const { dex } of cfg.dexes) for (const m of (await rpc.getProgramAccounts(cfg.corePid, { dataSize: MARKET_SIZE, memcmp: [{ offset: MktOff.dex, bytes: dex }] })).accounts) { const pm = parsed(parseMarket, m.data); mine.add(m.pubkey); if (pm.status === STATUS.ACTIVE) mineActive.push(m.pubkey); }
         for (const a of allCfgs) { const c = parsed(parseRelayCfg, a.data); if (mine.has(c.market)) addCfg(a.pubkey, a.data, a.owner); }
       }
       // every selected cfg: the only cfg of its market, same marketId, and the market's oracleAuth is PDA(["frly", cfg, pdaBump]) of the relay program
@@ -161,7 +161,7 @@ export async function run(argv, env = process.env, deps = {}) {
     if (args.guardian && args.guardian !== guardian) return refuse(`--guardian ${args.guardian} but the relays' guardian is ${guardian}: SetHalt would fail 962 notGuardian`);
     const todo = [...wanted].filter(([, c]) => c.halt !== (halt ? 1 : 0));
     const skipped = [...wanted].filter(([, c]) => c.halt === (halt ? 1 : 0)).map(([k]) => k);
-    say({ event: "plan", cluster: derived, action: halt ? "HALT" : "UNHALT", mode: send ? "SEND" : args["emit-unsigned"] ? "EMIT-UNSIGNED (simulated first)" : "DRY-RUN (simulate only, unsigned)", rpcHost: redactUrl(pinned), guardian, relays: todo.map(([k, c]) => ({ cfg: k, market: c.market, marketId: String(c.marketId), haltNow: c.halt })), alreadyInState: skipped });
+    say({ event: "plan", cluster: derived, action: halt ? "HALT" : "UNHALT", mode: send ? "SEND" : args["emit-unsigned"] ? "EMIT-UNSIGNED (simulated first)" : "DRY-RUN (simulate only, unsigned)", rpcHost: redactUrl(pinned), guardian, relays: todo.map(([k, c]) => ({ cfg: k, market: c.market, marketId: String(c.marketId), haltNow: c.halt })), alreadyInState: skipped, ...(args.all ? { notCovered: mineActive.filter((mk) => !allCfgs.some((a) => a.data.subarray(RelayOff.market, RelayOff.market + 32).equals(b58decode(mk)))), notCoveredNote: "ACTIVE markets of the manifest's Dexes with no FeedRelay cfg of this relay program: a halt cannot freeze them (RB-4, RB-5)" } : {}) });
     if (!todo.length) { say({ event: "noop", reason: `every selected relay already has halt=${halt ? 1 : 0}` }); return { code: 0, out }; }
 
     // ---- build transactions

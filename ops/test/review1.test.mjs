@@ -229,9 +229,9 @@ test("F6: CLI with a dead sink: the pass is reported failed (heartbeat ok:false,
   fs.writeFileSync(mf, JSON.stringify({ schema: "percolator-lean-stack/1", genesisHash: "GENESIS", dex: DEX, programs: { percolator: { id: CORE } } }));
   const args = [path.join(OPS, "monitor/check.mjs"), "--manifest", mf, "--rpc", chain.url, "--once", "--format", "json", "--checks", "conservation", "--alerts", "--state-file", st, "--heartbeat-file", hb];
   const env = { PATH: process.env.PATH, ALERT_WEBHOOK_URL: `http://127.0.0.1:${sink.address().port}/hook` };
-  const r = await spawnAsync(process.execPath, args, env); assert.equal(r.status, 2, r.stdout + r.stderr); assert.equal(hits, 1);
+  const r = await spawnAsync(process.execPath, args, env); assert.equal(r.status, 2, r.stdout + r.stderr); assert.equal(hits, 2, "the CRIT and MONITOR_NO_STATE (no state file yet) are both tried");
   assert.match(r.stderr, /alert delivery FAILED/); assert.equal(JSON.parse(fs.readFileSync(hb, "utf8")).ok, false);
-  const r2 = await spawnAsync(process.execPath, args, env); assert.equal(hits, 2, "retried on the next pass"); void r2;
+  const r2 = await spawnAsync(process.execPath, args, env); assert.ok(hits >= 3, "the CRIT is retried on the next pass"); void r2;
 });
 
 // ---------------------------------------------------------------- F7

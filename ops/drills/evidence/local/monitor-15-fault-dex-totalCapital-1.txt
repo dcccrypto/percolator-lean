@@ -1,4 +1,4 @@
-worst=CRIT OK 1 WARN 0 CRIT 2 slot 484 exit 2
-CRIT CONS_SUM                 dex:EHUoPAm4  C + I + R + F + B = 4749999 but V = 4750000 (delta -1): C 999999 I 0 R 0 F 3750000 B 0 [slot 495]
-CRIT CONS_CAPITAL_SUM         dex:EHUoPAm4  sum over 3 portfolios of capital + lockedMm = 1000000 but Dex.totalCapital (C) = 999999 (delta 1) [slot 495]
+worst=CRIT OK 1 WARN 0 CRIT 2 slot 533 exit 2
+CRIT CONS_SUM                 dex:9vYL5YDF  C + I + R + F + B = 4749999 but V = 4750000 (delta -1): C 999999 I 0 R 0 F 3750000 B 0 [slot 544]
+CRIT CONS_CAPITAL_SUM         dex:9vYL5YDF  sum over 3 portfolios of capital + lockedMm = 1000000 but Dex.totalCapital (C) = 999999 (delta 1) [slot 544]
 OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

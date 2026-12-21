@@ -22,7 +22,7 @@ export async function checkIntegrity(ctx) {
   if (!progs.length) return [warn(C, "INTEG_NO_PROGRAMS", "manifest", "manifest lists no programs: integrity was not checked")];
   const st = (ctx.state.integrity ??= {});
   const now = ctx.opts.nowMs ?? Date.now();
-  const { accounts: pAccs } = await ctx.rpc.getMultiple(progs.map((p) => p.id));
+  const pRead = await ctx.rpc.getMultiple(progs.map((p) => p.id)), pAccs = pRead.accounts; ctx.observe("integ:programs", pRead.slot);
   const heads = [];
   for (let i = 0; i < progs.length; i++) {
     const p = progs[i], a = pAccs[i];
@@ -32,7 +32,7 @@ export async function checkIntegrity(ctx) {
     heads.push(pa.programData);
   }
   const idx = heads.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
-  const { accounts: hAccs } = idx.length ? await ctx.rpc.getMultiple(idx.map((i) => heads[i]), { dataSlice: { offset: 0, length: PROGRAMDATA_HEADER } }) : { accounts: [] };
+  const hRead = idx.length ? await ctx.rpc.getMultiple(idx.map((i) => heads[i]), { dataSlice: { offset: 0, length: PROGRAMDATA_HEADER } }) : { accounts: [], slot: null }, hAccs = hRead.accounts; ctx.observe("integ:heads", hRead.slot);
   let okCount = 0;
   for (let k = 0; k < idx.length; k++) {
     const p = progs[idx[k]], pdKey = heads[idx[k]], ha = hAccs[k], data = { program: p.id, programData: pdKey };

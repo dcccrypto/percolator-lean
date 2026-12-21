@@ -13,6 +13,7 @@ export const DEFAULTS = {
   keeperErrWarn: 3, keeperErrCrit: 10,
   solFloorWarn: 0.2, solFloorCrit: 0.05, solCeiling: null,
   indexerPassWarnSec: 120, indexerPassCritSec: 300, indexerLagWarnSlots: 300, indexerLagCritSlots: 1500,
+  snapshotLagSlots: 30,                          // accounts read more than this many slots behind the Clock slot = a lagging node (RPC_STALE_READ, CONS_STALE_SNAPSHOT)
   clockLagSec: 120,                              // |wall clock - cluster Clock sysvar| above this = a stuck/lagging RPC node (RPC_CLOCK_LAG)
   deepEvery: 1,                                  // run the O(portfolios) conservation sum every Nth pass
   integrityRefetchSec: 3600,                     // re-hash the ELF at least this often even if ProgramData did not change

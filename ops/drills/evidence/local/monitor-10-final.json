@@ -1,12 +1,12 @@
 {
-  "at": "2026-12-21T09:19:21.776Z",
-  "slot": "474",
-  "unixTimestamp": "1797844761",
+  "at": "2026-12-21T09:56:30.821Z",
+  "slot": "516",
+  "unixTimestamp": "1797846990",
   "rpcHost": "http://127.0.0.1:28899",
   "rpcCalls": 22,
   "worst": "CRIT",
   "counts": {
-    "OK": 6,
+    "OK": 7,
     "WARN": 0,
     "CRIT": 1
   },
@@ -25,11 +25,11 @@
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:EHUoPAm4",
-      "reason": "C+I+R+F+B = V = 3750000 <= SPL 3750000 (surplus 0); 1 markets, 2 portfolios [slot 473]",
+      "subject": "dex:9vYL5YDF",
+      "reason": "C+I+R+F+B = V = 3750000 <= SPL 3750000 (surplus 0); 1 markets, 2 portfolios [slot 515]",
       "data": {
-        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
-        "slot": "473",
+        "dex": "9vYL5YDFjgqQjuLwRzP6a1eFyApT34gnCxVT8MAowYwd",
+        "slot": "515",
         "V": "3750000",
         "SPL": "3750000",
         "C": "0",
@@ -48,12 +48,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-SOL",
-      "reason": "SOL publishTime 5s old",
+      "reason": "SOL publishTime 7s old",
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
-        "ageSec": "5",
-        "publishTime": "1797844756",
-        "clockTs": "1797844761"
+        "ageSec": "7",
+        "publishTime": "1797846983",
+        "clockTs": "1797846990"
       }
     },
     {
@@ -61,12 +61,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-BTC",
-      "reason": "BTC publishTime 5s old",
+      "reason": "BTC publishTime 7s old",
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
-        "ageSec": "5",
-        "publishTime": "1797844756",
-        "clockTs": "1797844761"
+        "ageSec": "7",
+        "publishTime": "1797846983",
+        "clockTs": "1797846990"
       }
     },
     {
@@ -74,12 +74,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-ETH",
-      "reason": "ETH publishTime 5s old",
+      "reason": "ETH publishTime 7s old",
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
-        "ageSec": "5",
-        "publishTime": "1797844756",
-        "clockTs": "1797844761"
+        "ageSec": "7",
+        "publishTime": "1797846983",
+        "clockTs": "1797846990"
       }
     },
     {
@@ -87,13 +87,33 @@
       "code": "RELAY_HALTED",
       "severity": "CRIT",
       "subject": "dex/market-1",
-      "reason": "FeedRelay Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u is HALTED (halt=1, guardian AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU): no pushes or cranks land, the Core mark ages to maxStaleness [not acknowledged]",
+      "reason": "FeedRelay F3jJQf4VE4SZ1zYJ96NV3dyPHyitNwFGBWgDUbZFTN3M is HALTED (halt=1, guardian 6ePMqNh6Ktc6kycXkYqEpNYeDrtKCfTvsT568bAtBeS9): no pushes or cranks land, the Core mark ages to maxStaleness [not acknowledged]",
       "data": {
-        "market": "CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM",
+        "market": "8pUV5yTMoheoBoC6MKvPfv9PaW2wzeSUgkLnQvm8GeQ8",
         "marketId": "1",
         "status": "Resolved",
-        "relay": "Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u",
-        "guardian": "AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU"
+        "relay": "F3jJQf4VE4SZ1zYJ96NV3dyPHyitNwFGBWgDUbZFTN3M",
+        "guardian": "6ePMqNh6Ktc6kycXkYqEpNYeDrtKCfTvsT568bAtBeS9"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_OI",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "open interest per market (slot 516): 1: long 0 / short 0",
+      "data": {
+        "slot": "516",
+        "markets": [
+          {
+            "market": "8pUV5yTMoheoBoC6MKvPfv9PaW2wzeSUgkLnQvm8GeQ8",
+            "marketId": "1",
+            "status": "Resolved",
+            "oiLong": "0",
+            "oiShort": "0",
+            "maxOi": "10000000000"
+          }
+        ]
       }
     },
     {
@@ -101,7 +121,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 0 active, 1 resolved, 0 tombstoned, 0 other (slot 474)",
+      "reason": "1 markets: 0 active, 1 resolved, 0 tombstoned, 0 other (slot 516)",
       "data": {
         "active": 0,
         "resolved": 1,

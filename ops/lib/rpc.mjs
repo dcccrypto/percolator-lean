@@ -24,6 +24,9 @@ export class RpcClient {
     // expectGenesis: every endpoint is asked for its genesis hash BEFORE its first use (and again after it failed), and an endpoint
     // on another cluster is never read from or written to. Failover can otherwise land on a different cluster mid-run.
     this.expectGenesis = opts.expectGenesis ?? null;
+    // pinFirst (loopback urls, no genesis known): the FIRST endpoint's genesis becomes the pin; every other endpoint must match it, and a
+    // genesis that is a well-known public cluster (opts.refuseGenesis: { hash: name }) is refused (a tunnel to mainnet is not a local validator).
+    this.pinFirst = !!opts.pinFirst && !this.expectGenesis; this.refuseGenesis = opts.refuseGenesis ?? {}; this.pinned = null;
     this.verified = new Set();
     this.wrongCluster = new Map(); // url index -> { host, genesis, until }
     this.wrongClusterRecheckMs = opts.wrongClusterRecheckMs ?? 300_000;
@@ -44,15 +47,26 @@ export class RpcClient {
     if (j.error) { const e = new Error(`RPC error ${j.error.code}: ${String(j.error.message).slice(0, 200)}`); e.rpcError = true; throw e; }
     return j.result;
   }
+  /** the genesis every endpoint must serve: the manifest / --cluster one, or (pinFirst) the first endpoint's */
+  get expected() { return this.expectGenesis ?? this.pinned; }
   async _checkCluster(idx) {
-    if (!this.expectGenesis || this.verified.has(idx)) return;
+    if ((!this.expectGenesis && !this.pinFirst) || this.verified.has(idx)) return;
     const bad = this.wrongCluster.get(idx);
-    if (bad && bad.until > this.now()) { const e = new Error(`endpoint is on another cluster (genesis ${bad.genesis}, expected ${this.expectGenesis})`); e.wrongCluster = true; throw e; }
+    const wrong = (g, why) => { const e = new Error(why ?? `endpoint is on another cluster (genesis ${g}, expected ${this.expected})`); e.wrongCluster = true; return e; };
+    if (bad && bad.until > this.now()) throw wrong(bad.genesis, bad.why);
+    if (this.pinFirst && this.pinned === null && idx !== 0) { // the pin comes from the first endpoint only; without it nothing else can be told from another cluster
+      throw wrong(null, "cannot verify this endpoint's cluster: the first endpoint's genesis hash is not known (it is down or refused), so a fallback could be any cluster");
+    }
     this.stats.calls++;
     const g = await this._post(this.urls[idx], "getGenesisHash", []);
-    if (g !== this.expectGenesis) {
+    if (this.pinFirst && this.pinned === null) {
+      const pub = this.refuseGenesis[g];
+      if (pub) { const why = `endpoint serves the ${pub} genesis hash but neither the manifest nor --cluster names it: refusing to read ${pub} through an unpinned loopback url (pass --cluster ${pub} if that is intended)`; this.wrongCluster.set(idx, { host: redactUrl(this.urls[idx]), genesis: g, why, until: this.now() + this.wrongClusterRecheckMs }); throw wrong(g, why); }
+      this.pinned = g;
+    }
+    if (g !== this.expected) {
       this.wrongCluster.set(idx, { host: redactUrl(this.urls[idx]), genesis: g, until: this.now() + this.wrongClusterRecheckMs });
-      const e = new Error(`endpoint is on another cluster (genesis ${g}, expected ${this.expectGenesis})`); e.wrongCluster = true; throw e;
+      throw wrong(g);
     }
     this.wrongCluster.delete(idx); this.verified.add(idx);
   }

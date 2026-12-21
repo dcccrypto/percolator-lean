@@ -1,12 +1,12 @@
 {
-  "at": "2026-12-21T09:18:06.277Z",
-  "slot": "172",
-  "unixTimestamp": "1797844686",
+  "at": "2026-12-21T09:55:15.005Z",
+  "slot": "213",
+  "unixTimestamp": "1797846914",
   "rpcHost": "http://127.0.0.1:28899",
   "rpcCalls": 22,
   "worst": "OK",
   "counts": {
-    "OK": 7,
+    "OK": 8,
     "WARN": 0,
     "CRIT": 0
   },
@@ -25,11 +25,11 @@
       "check": "conservation",
       "code": "CONS_OK",
       "severity": "OK",
-      "subject": "dex:EHUoPAm4",
-      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 171]",
+      "subject": "dex:9vYL5YDF",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 212]",
       "data": {
-        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
-        "slot": "171",
+        "dex": "9vYL5YDFjgqQjuLwRzP6a1eFyApT34gnCxVT8MAowYwd",
+        "slot": "212",
         "V": "4000000000",
         "SPL": "4000000000",
         "C": "3997000000",
@@ -48,11 +48,11 @@
       "code": "PRICE_OK",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1/1 active markets inside the price age thresholds (slot 172)",
+      "reason": "1/1 active markets inside the price age thresholds (slot 213)",
       "data": {
         "fresh": 1,
         "considered": 1,
-        "slot": "172"
+        "slot": "213"
       }
     },
     {
@@ -60,12 +60,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-SOL",
-      "reason": "SOL publishTime 4s old",
+      "reason": "SOL publishTime 3s old",
       "data": {
         "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
-        "ageSec": "4",
-        "publishTime": "1797844682",
-        "clockTs": "1797844686"
+        "ageSec": "3",
+        "publishTime": "1797846911",
+        "clockTs": "1797846914"
       }
     },
     {
@@ -73,12 +73,12 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-BTC",
-      "reason": "BTC publishTime 4s old",
+      "reason": "BTC publishTime 3s old",
       "data": {
         "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
-        "ageSec": "4",
-        "publishTime": "1797844682",
-        "clockTs": "1797844686"
+        "ageSec": "3",
+        "publishTime": "1797846911",
+        "clockTs": "1797846914"
       }
     },
     {
@@ -86,12 +86,32 @@
       "code": "PYTH_OK",
       "severity": "OK",
       "subject": "pyth-ETH",
-      "reason": "ETH publishTime 4s old",
+      "reason": "ETH publishTime 3s old",
       "data": {
         "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
-        "ageSec": "4",
-        "publishTime": "1797844682",
-        "clockTs": "1797844686"
+        "ageSec": "3",
+        "publishTime": "1797846911",
+        "clockTs": "1797846914"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_OI",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "open interest per market (slot 213): 1: long 10000000 / short 10000000",
+      "data": {
+        "slot": "213",
+        "markets": [
+          {
+            "market": "8pUV5yTMoheoBoC6MKvPfv9PaW2wzeSUgkLnQvm8GeQ8",
+            "marketId": "1",
+            "status": "Active",
+            "oiLong": "10000000",
+            "oiShort": "10000000",
+            "maxOi": "10000000000"
+          }
+        ]
       }
     },
     {
@@ -99,7 +119,7 @@
       "code": "STATE_SUMMARY",
       "severity": "OK",
       "subject": "dex",
-      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 172)",
+      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 213)",
       "data": {
         "active": 1,
         "resolved": 0,

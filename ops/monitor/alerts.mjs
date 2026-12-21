@@ -40,7 +40,7 @@ const SECRET_NAMES = ["ALERT_TELEGRAM_TOKEN", "ALERT_SLACK_WEBHOOK", "ALERT_DISC
 export function sinkConfigProblems(env = process.env) {
   const p = [];
   for (const name of SECRET_NAMES) {
-    if (env[name]) continue;
+    if (env[name]) { if (!String(env[name]).trim()) p.push(`${name} is set but empty (only whitespace): that sink would be silently dropped`); continue; }
     const f = env[`${name}_FILE`];
     if (!f) continue;
     let v;
@@ -48,12 +48,14 @@ export function sinkConfigProblems(env = process.env) {
     if (!v) p.push(`${name}_FILE is set but the file is empty`);
   }
   const tokenSet = !!(env.ALERT_TELEGRAM_TOKEN || env.ALERT_TELEGRAM_TOKEN_FILE);
-  if (tokenSet && !env.ALERT_TELEGRAM_CHAT_ID) p.push("ALERT_TELEGRAM_TOKEN(_FILE) is set but ALERT_TELEGRAM_CHAT_ID is empty: no Telegram sink would be built");
-  if (!tokenSet && (env.ALERT_TELEGRAM_CHAT_ID || env.ALERT_TELEGRAM_ESCALATION_CHAT_ID)) p.push("a Telegram chat id is set but there is no ALERT_TELEGRAM_TOKEN(_FILE): no Telegram sink would be built");
+  const chat = String(env.ALERT_TELEGRAM_CHAT_ID ?? "").trim();
+  if (tokenSet && !chat) p.push("ALERT_TELEGRAM_TOKEN(_FILE) is set but ALERT_TELEGRAM_CHAT_ID is empty (no Telegram chat id): no Telegram sink would be built");
+  if (!tokenSet && (chat || String(env.ALERT_TELEGRAM_ESCALATION_CHAT_ID ?? "").trim())) p.push("a Telegram chat id is set but there is no ALERT_TELEGRAM_TOKEN(_FILE): no Telegram sink would be built");
   return p;
 }
-/** At least one sink that can actually reach a human (everything except the stdout log copy). */
-export const hasRealSink = (sinks) => sinks.some((s) => !s.logOnly);
+/** At least one PRIMARY sink that can actually reach a human (not the stdout log copy, not an escalation-only sink: FIRING goes to primaries first,
+ *  and an escalation sink alone would never be told about anything but a CRIT that a primary already delivered). */
+export const hasRealSink = (sinks) => sinks.some((s) => !s.logOnly && s.role === "primary");
 
 export const ICON = { CRIT: "[CRIT]", WARN: "[WARN]", OK: "[OK]" };
 export function format(m) {
@@ -67,8 +69,8 @@ export function sinksFromEnv(env = process.env, deps = {}) {
   const tg = readSecret(env, "ALERT_TELEGRAM_TOKEN");
   if (tg) {
     const mkTg = (chat, role) => ({ name: role === "escalation" ? "telegram-escalation" : "telegram", role, send: (m) => post(fetchFn, `https://api.telegram.org/bot${tg}/sendMessage`, { chat_id: chat, text: format(m), disable_web_page_preview: true }, "telegram") });
-    if (env.ALERT_TELEGRAM_CHAT_ID) sinks.push(mkTg(env.ALERT_TELEGRAM_CHAT_ID, "primary"));
-    if (env.ALERT_TELEGRAM_ESCALATION_CHAT_ID) sinks.push(mkTg(env.ALERT_TELEGRAM_ESCALATION_CHAT_ID, "escalation"));
+    if (String(env.ALERT_TELEGRAM_CHAT_ID ?? "").trim()) sinks.push(mkTg(String(env.ALERT_TELEGRAM_CHAT_ID).trim(), "primary"));
+    if (String(env.ALERT_TELEGRAM_ESCALATION_CHAT_ID ?? "").trim()) sinks.push(mkTg(String(env.ALERT_TELEGRAM_ESCALATION_CHAT_ID).trim(), "escalation"));
   }
   const sl = readSecret(env, "ALERT_SLACK_WEBHOOK");
   if (sl) sinks.push({ name: "slack", role: "primary", send: (m) => post(fetchFn, sl, { text: format(m) }, "slack") });
@@ -91,6 +93,9 @@ export function configFromEnv(env = process.env) {
   };
 }
 
+// WARNs that must page on their first pass: an operator's acknowledgement of lost surplus (an audit record, never a flap) and a lost state file
+// (the alert records and the surplus latch are gone: waiting a second pass would let the loss pass unnoticed)
+const ONE_PASS = new Set(["CONS_SURPLUS_ACKED", "MONITOR_NO_STATE"]);
 const keyOf = (r) => `${r.check}|${r.code}|${r.subject}`;
 const MIN = 60_000;
 
@@ -103,8 +108,9 @@ export class AlertRouter {
   runbookFor(r) { for (const [re, rb] of this.runbooks) if (re.test(r.code)) return rb; return null; }
 
   async emit(m, escalate = false) {
-    const targets = this.sinks.filter((s) => escalate || s.role === "primary");
-    const list = escalate ? this.sinks : targets;
+    return this.emitTo(escalate ? this.sinks : this.sinks.filter((s) => s.role === "primary"), m);
+  }
+  async emitTo(list, m) {
     const res = [];
     for (const s of list) { try { await s.send(m); res.push({ sink: s.name, ok: true, logOnly: !!s.logOnly }); } catch (e) { res.push({ sink: s.name, ok: false, logOnly: !!s.logOnly, error: e.message }); this.log(e.message); } }
     return res;
@@ -115,12 +121,16 @@ export class AlertRouter {
     // ran: names of the checks that COMPLETED this pass (runChecks().ran). An alert is only cleared by a pass in which its own check ran; null = all (legacy).
     // notEvaluated: [{check, code, subject}] results a check that DID run could not evaluate this pass (portfolio sum on a --deep-every skip pass ...); code "*" = any code.
     // A notification that NO sink accepted is not "sent": the record stays unsent and the next pass retries; this.lastFailed counts them (the monitor then reports a failed pass).
-    this.lastFailed = 0;
+    this.lastFailed = 0; this.lastDegraded = 0; // lastDegraded: delivered, but a real sink refused it (a dead pager: the pass is reported failed)
     const c = this.cfg, notes = [], seen = new Set();
     const note = async (kind, rec, r, escalate = false) => {
       const m = { kind, severity: r.severity, key: rec.key, title: `${r.code} ${r.subject}`, text: kind === "RESOLVED" ? `${rec.lastReason} -- cleared` : r.reason, code: r.code, subject: r.subject, check: r.check, firstSeen: new Date(rec.firstSeen).toISOString(), runbook: this.runbookFor(r) };
-      const sent = await this.emit(m, escalate), delivered = sent.some((x) => x.ok && !x.logOnly); // the stdout log never counts as delivered
+      let sent = await this.emit(m, escalate), delivered = sent.some((x) => x.ok && !x.logOnly); // the stdout log never counts as delivered
+      // A CRIT that no primary sink accepted must not wait for a primary that is dead: tell the escalation sinks now (they would otherwise only hear about it
+      // as ESCALATED, which needs a delivered FIRING first: with a dead primary that never came).
+      if (!delivered && !escalate && r.severity === "CRIT") { sent = sent.concat(await this.emitTo(this.sinks.filter((s) => s.role !== "primary"), m)); delivered = sent.some((x) => x.ok && !x.logOnly); }
       if (!delivered) this.lastFailed++;
+      else if (sent.some((x) => !x.ok && !x.logOnly)) this.lastDegraded++;
       notes.push({ kind, key: rec.key, severity: r.severity, sent, delivered });
       return delivered;
     };
@@ -132,7 +142,7 @@ export class AlertRouter {
       rec.consecutive++; rec.clear = 0; rec.lastSeen = nowMs; rec.lastReason = r.reason;
       const prevSev = rec.sev; rec.sev = r.severity;
       rec.fires = rec.fires.filter((t) => nowMs - t < c.flapWindowMin * MIN);
-      const need = c.confirm[r.severity] ?? 1;
+      const need = ONE_PASS.has(r.code) ? 1 : c.confirm[r.severity] ?? 1;
       const upgraded = rec.sentSev === "WARN" && r.severity === "CRIT";
       if (rec.flapping) {
         if (rec.fires.length === 0 || nowMs - rec.fires[rec.fires.length - 1] >= c.flapWindowMin * MIN) { if (await note("FIRING", rec, r)) { rec.flapping = false; rec.sentSev = r.severity; rec.sentAt = nowMs; rec.fires.push(nowMs); } }
@@ -226,7 +236,7 @@ if (isMain(import.meta.url)) {
     // a watcher with no sink would "fire" to nobody: refuse to run (crontab.example sources monitor.env on this line)
     const problems = sinkConfigProblems(process.env);
     if (problems.length) { console.error(`alert sink configuration is broken: ${problems.join("; ")}`); process.exit(64); }
-    if (!hasRealSink(sinks)) { console.error("no real alert sink is configured in the environment (ALERT_TELEGRAM_*, ALERT_SLACK_WEBHOOK, ALERT_DISCORD_WEBHOOK or ALERT_WEBHOOK_URL; stdout is only a log): the watcher would alert nobody. Source monitor.env first."); process.exit(64); }
+    if (!hasRealSink(sinks)) { console.error("no real alert sink is configured in the environment (a primary sink is needed: ALERT_TELEGRAM_*, ALERT_SLACK_WEBHOOK, ALERT_DISCORD_WEBHOOK or ALERT_WEBHOOK_URL; stdout is only a log and an escalation sink alone is not enough): the watcher would alert nobody. Source monitor.env first."); process.exit(64); }
     const r = await watchHeartbeat({ file, maxAgeSec: max, sinks });
     console.log(JSON.stringify(r));
     process.exit(r.alive ? 0 : 2);

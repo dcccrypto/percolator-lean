@@ -1,4 +1,4 @@
-worst=CRIT OK 1 WARN 0 CRIT 2 slot 483 exit 2
-CRIT CONS_SUM                 dex:EHUoPAm4  C + I + R + F + B = 4750000 but V = 4750007 (delta -7): C 1000000 I 0 R 0 F 3750000 B 0 [slot 482]
-CRIT CONS_VAULT_SHORT         dex:EHUoPAm4  SPL vault holds 4750000 but V = 4750007: the vault is SHORT by 7 [slot 482]
+worst=CRIT OK 1 WARN 0 CRIT 2 slot 530 exit 2
+CRIT CONS_SUM                 dex:9vYL5YDF  C + I + R + F + B = 4750000 but V = 4750007 (delta -7): C 1000000 I 0 R 0 F 3750000 B 0 [slot 530]
+CRIT CONS_VAULT_SHORT         dex:9vYL5YDF  SPL vault holds 4750000 but V = 4750007: the vault is SHORT by 7 [slot 530]
 OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

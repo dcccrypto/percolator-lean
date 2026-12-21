@@ -1,8 +1,8 @@
 exit 0
-{"event":"plan","cluster":"localnet","action":"HALT","mode":"SEND","rpcHost":"http://127.0.0.1:28899","guardian":"AAZVHdfupeoUChJFzPQ5dKPMv9z5J68c6nt9BSrvfwEU","relays":[{"cfg":"Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u","market":"CPC6odbuNUCnXBVEahKiTbN5ePsjdXTmJrgSVG1dz4rM","marketId":"1","haltNow":0}],"alreadyInState":[]}
-{"event":"simulate","tx":0,"relays":1,"ok":true,"err":null,"unitsConsumed":327,"logsTail":["Program F39PvimRdo4aodZjhJmG8kJ2PVihFVGUVGEJJMYoBM14 invoke [1]","Program log: 0x7a, 0x1, 0x0, 0x0, 0x0","Program F39PvimRdo4aodZjhJmG8kJ2PVihFVGUVGEJJMYoBM14 consumed 327 of 200000 compute units","Program F39PvimRdo4aodZjhJmG8kJ2PVihFVGUVGEJJMYoBM14 success"]}
+{"event":"plan","cluster":"localnet","action":"HALT","mode":"SEND","rpcHost":"http://127.0.0.1:28899","guardian":"6ePMqNh6Ktc6kycXkYqEpNYeDrtKCfTvsT568bAtBeS9","relays":[{"cfg":"F3jJQf4VE4SZ1zYJ96NV3dyPHyitNwFGBWgDUbZFTN3M","market":"8pUV5yTMoheoBoC6MKvPfv9PaW2wzeSUgkLnQvm8GeQ8","marketId":"1","haltNow":0}],"alreadyInState":[]}
+{"event":"simulate","tx":0,"relays":1,"ok":true,"err":null,"unitsConsumed":327,"logsTail":["Program 4aJ7a8R6qgdbB2yaQgRmMMcUJkenUVsPKQ7tZEAbjYEW invoke [1]","Program log: 0x7a, 0x1, 0x0, 0x0, 0x0","Program 4aJ7a8R6qgdbB2yaQgRmMMcUJkenUVsPKQ7tZEAbjYEW consumed 327 of 200000 compute units","Program 4aJ7a8R6qgdbB2yaQgRmMMcUJkenUVsPKQ7tZEAbjYEW success"]}
 {"event":"sending","tx":0,"relays":1,"note":"signed SetHalt is being sent now; if this process is interrupted after this line, check the relay cfgs before doing anything else"}
-{"event":"sent","tx":0,"signature":"2aLyVZxBphiimTDRWg1vsFEzGsWc7RT7xXrnW1p3XHmJy2A6Hr2WrScQajr5WraSiVPqBZ7r55zr1jL7pDGAMuU6"}
-{"event":"confirming","tx":0,"signature":"2aLyVZxBphiimTDRWg1vsFEzGsWc7RT7xXrnW1p3XHmJy2A6Hr2WrScQajr5WraSiVPqBZ7r55zr1jL7pDGAMuU6","note":"waiting up to 60 s for confirmation; the transaction is already sent, Ctrl-C does not cancel it"}
-{"event":"verified","cfg":"Cm53PraDTK12puUHUVgxpxvCuXX6osFhJ49D81X1Wt5u","halt":1,"ok":true}
+{"event":"sent","tx":0,"signature":"3rNXWd86suoEm5ZnLTCvG72fb5Kp6EkgHXKiLKjKMokFvwpacEZ87z84Q61Kc8ky3qbsDVqgDH4FeBDwqUYsuSTz"}
+{"event":"confirming","tx":0,"signature":"3rNXWd86suoEm5ZnLTCvG72fb5Kp6EkgHXKiLKjKMokFvwpacEZ87z84Q61Kc8ky3qbsDVqgDH4FeBDwqUYsuSTz","note":"waiting up to 60 s for confirmation; the transaction is already sent, Ctrl-C does not cancel it"}
+{"event":"verified","cfg":"F3jJQf4VE4SZ1zYJ96NV3dyPHyitNwFGBWgDUbZFTN3M","halt":1,"ok":true}
 {"event":"done","ok":true,"sent":true}

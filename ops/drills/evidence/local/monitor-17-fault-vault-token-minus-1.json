@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-21T09:19:27.621Z",
-  "slot": "497",
-  "unixTimestamp": "1797844767",
+  "at": "2026-12-21T09:56:38.670Z",
+  "slot": "548",
+  "unixTimestamp": "1797846998",
   "rpcHost": "http://127.0.0.1:28899",
   "rpcCalls": 18,
   "worst": "CRIT",
@@ -23,11 +23,11 @@
       "check": "conservation",
       "code": "CONS_VAULT_SHORT",
       "severity": "CRIT",
-      "subject": "dex:EHUoPAm4",
-      "reason": "SPL vault holds 4749999 but V = 4750000: the vault is SHORT by 1 [slot 496]",
+      "subject": "dex:9vYL5YDF",
+      "reason": "SPL vault holds 4749999 but V = 4750000: the vault is SHORT by 1 [slot 547]",
       "data": {
-        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
-        "slot": "496",
+        "dex": "9vYL5YDFjgqQjuLwRzP6a1eFyApT34gnCxVT8MAowYwd",
+        "slot": "547",
         "delta": "-1"
       }
     },

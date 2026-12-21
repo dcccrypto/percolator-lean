@@ -29,7 +29,7 @@ export async function checkFreshness(ctx) {
   // A market that was ACTIVE on the previous pass and is now missing from getProgramAccounts (filtered out, dropped by the node, closed) was not
   // evaluated: its price alerts must stay as they are, not RESOLVE. Needs the state file; a WARN PRICE_MARKET_VANISHED says what happened.
   out.notEvaluated = [];
-  const seenState = ((ctx.state.freshness ??= {}).seen ??= {});
+  const seenState = ((ctx.state.freshness ??= {}).seen ??= {}), srcState = (ctx.state.freshness.src ??= {}); // srcState: market -> the source subject its relay reads
   for (const { label, dex } of ctx.cfg.dexes) {
     const { markets } = await ctx.markets(dex);
     let fresh = 0, considered = 0;
@@ -41,6 +41,7 @@ export async function checkFreshness(ctx) {
       nowSeen[m.pubkey] = subject;
       const ms = m.maxStaleness, age = clock.slot > m.lastOracleSlot ? clock.slot - m.lastOracleSlot : 0n;
       const relay = relays.byMarket.get(m.pubkey) ?? null;
+      if (relay) srcState[m.pubkey] = sourceSubject(relay.sourceAccount); else delete srcState[m.pubkey];
       const data = { market: m.pubkey, marketId: m.marketId, ageSlots: age, maxStaleness: ms, slot: clock.slot, relay: relay?.pubkey ?? null };
       if (ms === 0n) { out.push(warn(C, "PRICE_NO_MAXSTALENESS", subject, "market has maxStaleness 0: freshness cannot be judged", data)); continue; }
       const pct = Number((age * 1000n) / ms) / 10;
@@ -56,6 +57,7 @@ export async function checkFreshness(ctx) {
       if (pk in nowSeen || markets.some((m) => m.pubkey === pk)) continue; // still there (maybe no longer ACTIVE: that is a state change the state check reports)
       out.push(warn(C, "PRICE_MARKET_VANISHED", subject, `market ${pk} was ACTIVE on the previous pass but is not in the getProgramAccounts answer for Dex ${dex.slice(0, 8)}: its freshness was not evaluated and its price alerts are left as they are (RPC filtering a result out, or the account is gone)`, { market: pk, dex }));
       out.notEvaluated.push({ code: "*", subject }, { code: "*", subject: `${subject}/relay` });
+      if (srcState[pk]) out.notEvaluated.push({ code: "*", subject: srcState[pk] }); // its relay's source alert is keyed by the source: left as it is too
       nowSeen[pk] = subject; // stays "unknown" until it is back (or an operator clears the state file)
     }
     seenState[dex] = nowSeen;
@@ -66,16 +68,19 @@ export async function checkFreshness(ctx) {
   return out;
 }
 
-/** One push feed usually serves dozens of relays: report a bad source ONCE (subject = the source account) with the list of markets it starves. */
+/** One push feed usually serves dozens of relays: report a bad source ONCE, keyed by the SOURCE account (subject = source-XXXXXXXX) whatever the number of
+ *  relays that read it. Keying it by market when there is one relay and by source when there are two made the alert change its identity whenever a market
+ *  entered or left the answer (the old alert RESOLVED while the source was still stale). */
 function mergeBySource(rs) {
   const g = new Map();
   for (const r of rs) { const k = `${r.code}|${r.data.source}`; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
   return [...g.values()].map((list) => {
     const f = list[0], worstAge = list.reduce((m, r) => (r.data.age > m ? r.data.age : m), 0n);
-    if (list.length === 1) return f;
-    return { ...f, subject: `source-${f.data.source.slice(0, 8)}`, reason: `${f.reason} [${list.length} relays share this source; e.g. ${list.slice(0, 3).map((r) => r.subject.replace("/relay", "")).join(", ")}]`, data: { ...f.data, age: worstAge, relays: list.map((r) => r.data.relay), subjects: list.map((r) => r.subject) } };
+    const subject = sourceSubject(f.data.source), many = list.length > 1;
+    return { ...f, subject, reason: many ? `${f.reason} [${list.length} relays share this source; e.g. ${list.slice(0, 3).map((r) => r.subject.replace("/relay", "")).join(", ")}]` : f.reason, data: { ...f.data, age: worstAge, relays: list.map((r) => r.data.relay), subjects: list.map((r) => r.subject) } };
   });
 }
+const sourceSubject = (source) => `source-${source.slice(0, 8)}`;
 
 async function relaySource(ctx, relay, subject, clock) {
   const th = ctx.th, id = `${subject}/relay`;

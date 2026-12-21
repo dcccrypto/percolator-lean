@@ -90,5 +90,5 @@ test("wind-down and reduce-only visibility; resolved is only counted", async () 
   assert.ok(rs.some((r) => r.code === "STATE_REDUCE_ONLY" && r.severity === "WARN"));
   setAge(rpc, ids, "M1", 100, { status: 2 }); setAge(rpc, ids, "M2", 10);
   const r2 = await checkState(mkctx(rpc));
-  assert.deepEqual(r2.map((r) => r.code), ["STATE_SUMMARY"]); assert.equal(r2[0].data.resolved, 1);
+  assert.deepEqual(r2.map((r) => r.code), ["STATE_OI", "STATE_SUMMARY"]); assert.equal(r2[1].data.resolved, 1);
 });

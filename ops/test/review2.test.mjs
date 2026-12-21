@@ -155,7 +155,7 @@ test("N2 (direct): the check says which results a skip pass did not evaluate", a
   const { rpc } = await deepStack(); const ctx = (o) => makeCtx({ rpc, cfg: manifestFor(), state: {}, opts: { retrySleepMs: 0, ...o } });
   const skip = await checkConservation(ctx({ deepEvery: 2 })); assert.deepEqual(skip.notEvaluated, []); // first pass is deep
   const c = ctx({ deepEvery: 2 }); await checkConservation(c); const second = await checkConservation(c);
-  assert.deepEqual(second.notEvaluated.map((n) => n.code).sort(), ["CONS_CAPITAL_SUM", "CONS_PORTFOLIO_LEGS"]);
+  assert.deepEqual(second.notEvaluated.map((n) => n.code).sort(), ["CONS_CAPITAL_SUM", "CONS_PORTFOLIO_LEGS", "CONS_READ_ERROR"]);
 });
 
 // ================================================================ N3: stuck node / wrong cluster
@@ -184,8 +184,8 @@ test("N4: CONS_SURPLUS_DECREASED stays CRIT every pass and is never RESOLVED by 
   for (let i = 1; i <= 8; i++) { const rep = await pass(i); assert.ok(rep.results.some((r) => r.code === "CONS_SURPLUS_DECREASED" && r.severity === "CRIT"), `pass ${i}`); }
   assert.deepEqual(sent, ["FIRING:CONS_SURPLUS_DECREASED"], sent.join());
   // an operator acknowledges it: baseline lowered once, the alert resolves
-  const ack = await pass(9, { ackSurplus: [DEX] }); assert.ok(ack.results.some((r) => r.code === "CONS_SURPLUS_ACKED")); assert.ok(!ack.results.some((r) => r.code === "CONS_SURPLUS_DECREASED"));
-  await pass(10); await pass(11); assert.deepEqual(sent, ["FIRING:CONS_SURPLUS_DECREASED", "RESOLVED:CONS_SURPLUS_DECREASED"], sent.join());
+  const ack = await pass(9, { ackSurplus: [`${DEX}:7`] }); assert.ok(ack.results.some((r) => r.code === "CONS_SURPLUS_ACKED")); assert.ok(!ack.results.some((r) => r.code === "CONS_SURPLUS_DECREASED"));
+  await pass(10); await pass(11); await pass(12); assert.deepEqual(sent, ["FIRING:CONS_SURPLUS_DECREASED", "FIRING:CONS_SURPLUS_ACKED", "RESOLVED:CONS_SURPLUS_DECREASED", "RESOLVED:CONS_SURPLUS_ACKED"], sent.join()); // the acknowledgement itself is paged on its first pass (an audit record)
 });
 test("N4: the alert also clears when the cause is gone (surplus back at the old baseline), seen by a re-check", async () => {
   const { rpc, ids } = healthyStack({ surplus: 10n }); const cfg = manifestFor(), state = {}, { sent, router } = recorder();

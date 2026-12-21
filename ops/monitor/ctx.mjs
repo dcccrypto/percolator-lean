@@ -4,10 +4,17 @@ import { MARKET_SIZE, PORTFOLIO_SIZE, RELAY_CFG_SIZE, MktOff, PflOff, parseMarke
 
 export function makeCtx({ rpc, cfg, opts = {}, state = {}, log = () => {} }) {
   const memo = new Map();
-  const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
+  // Every chain read records the slot of the node's answer (its `context.slot`) under its memo key. `touched` is the set of keys the CURRENT check used
+  // (a memoised read used by two checks counts for both). runChecks compares them with the Clock slot after each check: a read that is far behind the
+  // Clock came from a lagging node (load-balanced pool, failover onto a fallback) and cannot be used to clear anything.
+  const slots = new Map(), touched = new Set();
+  const once = (k, f) => { touched.add(k); if (!memo.has(k)) memo.set(k, f().then((r) => { if (k !== "clock" && r && typeof r === "object" && r.slot !== undefined && r.slot !== null) slots.set(k, BigInt(r.slot)); return r; })); return memo.get(k); };
   const skipped = [];
   const ctx = {
     rpc, cfg, opts, state, log, skipped, th: cfg.thresholds,
+    slots, touched,
+    /** record a read the check made itself (not through a memoised getter) */
+    observe: (k, slot) => { touched.add(k); if (slot !== undefined && slot !== null) slots.set(k, BigInt(slot)); },
     clock: () => once("clock", () => rpc.getClock()),
     /** all Market accounts of one Dex: 1 getProgramAccounts (dataSize 464 + memcmp dex@16) */
     markets: (dex, fresh = false) => { if (fresh) memo.delete(`m:${dex}`); return once(`m:${dex}`, async () => {
@@ -34,7 +41,7 @@ export function makeCtx({ rpc, cfg, opts = {}, state = {}, log = () => {} }) {
       // silently look at the last one: byMarket keeps the FIRST, and `ambiguous` lists the markets (state check: CRIT RELAY_AMBIGUOUS).
       const byMarket = new Map(), cnt = new Map();
       for (const c of all) { if (c.mode === 1) cnt.set(c.market, (cnt.get(c.market) ?? 0) + 1); if (!byMarket.has(c.market)) byMarket.set(c.market, c); }
-      return { byMarket, all, ambiguous: [...cnt].filter(([, n]) => n > 1).map(([market, n]) => ({ market, n, cfgs: all.filter((c) => c.market === market).map((c) => c.pubkey) })) };
+      return { slot: r.slot, byMarket, all, ambiguous: [...cnt].filter(([, n]) => n > 1).map(([market, n]) => ({ market, n, cfgs: all.filter((c) => c.market === market).map((c) => c.pubkey) })) };
     }),
     account: (key, o) => once(`a:${key}:${JSON.stringify(o ?? {})}`, () => rpc.getAccount(key, o)),
   };

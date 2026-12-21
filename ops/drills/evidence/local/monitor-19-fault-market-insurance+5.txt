@@ -1,3 +1,3 @@
-worst=CRIT OK 1 WARN 0 CRIT 1 slot 498 exit 2
-CRIT CONS_MARKET_SUM          dex:EHUoPAm4  sum over 1 markets of insurance = 5 but Dex.totalInsurance (I) = 0 (delta 5) [slot 509]
+worst=CRIT OK 1 WARN 0 CRIT 1 slot 550 exit 2
+CRIT CONS_MARKET_SUM          dex:9vYL5YDF  sum over 1 markets of insurance = 5 but Dex.totalInsurance (I) = 0 (delta 5) [slot 562]
 OK   INTEG_SUMMARY            programs  9/9 programs match the manifest (hash and upgrade authority)

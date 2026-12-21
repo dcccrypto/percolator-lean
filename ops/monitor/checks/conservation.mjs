@@ -51,6 +51,7 @@ function expectedVault(ctx, dex) {
 async function snapshot(ctx, dex, vaultKey, withPortfolios, fresh) {
   const { rpc } = ctx;
   const pair = await rpc.getMultiple([dex, vaultKey]);
+  ctx.observe(`pair:${dex}`, pair.slot);
   const [dexAcc, vaultAcc] = pair.accounts;
   if (!dexAcc) throw new Error("Dex account vanished");
   if (!vaultAcc) return { missingVault: true, slot: pair.slot };
@@ -121,25 +122,37 @@ async function oneDex(ctx, label, dex) {
     if (s.missingVault) return [crit(C, "CONS_VAULT_MISSING", subject, `vault token account ${d0.vault} does not exist`, { dex, vault: d0.vault, incomplete: true })];
     cross = crossProblems(s);
   }
+  // Data never goes back in time. A snapshot at a slot older than the highest slot already seen for this Dex, or more than snapshotLagSlots behind the
+  // Clock slot, came from a lagging node (a load-balanced url, a failover in the middle of the pass): it shows the state from BEFORE any loss and would
+  // clear a CONS_VAULT_SHORT. It is not evaluated (incomplete: nothing clears), and the highest slot is NOT lowered.
+  const clock = await ctx.clock(), lastSlot = st.lastSlot === undefined ? null : BigInt(st.lastSlot), limit = BigInt(ctx.th.snapshotLagSlots);
+  const behindSeen = lastSlot !== null && s.slot < lastSlot, behindClock = clock.slot - s.slot > limit;
+  if (behindSeen || behindClock) {
+    return [warn(C, "CONS_STALE_SNAPSHOT", subject, `the Dex and vault were read at slot ${s.slot}, ${behindSeen ? `older than slot ${lastSlot} already seen for this Dex` : `${clock.slot - s.slot} slots behind the Clock slot ${clock.slot} (limit ${limit})`}: a lagging node answered (load-balanced url, or a failover in the middle of the pass). Conservation was NOT evaluated and clears nothing (RB-6)`, { dex, slot: s.slot, lastSlot, clockSlot: clock.slot, incomplete: true })];
+  }
+  if (lastSlot === null || s.slot > lastSlot) st.lastSlot = s.slot.toString();
   const probs = [...localProblems(s), ...cross];
-  const notEvaluated = s.portfolios ? [] : ["CONS_CAPITAL_SUM", "CONS_PORTFOLIO_LEGS"].map((code) => ({ code, subject }));
+  // (CONS_READ_ERROR too: on a deep pass the portfolio read is what failed; a skip pass does not read portfolios, so it has not shown the read to work again)
+  const notEvaluated = s.portfolios ? [] : ["CONS_CAPITAL_SUM", "CONS_PORTFOLIO_LEGS", "CONS_READ_ERROR"].map((code) => ({ code, subject }));
   const slot = s.slot, { d, t } = s;
   for (const p of probs) {
     const { reason, code, ...rest } = p;
     out.push(crit(C, code, p.marketId !== undefined ? `${subject}/market-${p.marketId}` : subject, `${reason} [slot ${slot}]`, { dex, slot, ...rest }));
   }
   // surplus tracking: V <= SPL; surplus = SPL - V must never shrink; growth is an unsolicited inflow worth one look
+  // (a vault that is SHORT counts as surplus 0: the decrease stays latched while CONS_VAULT_SHORT fires, so the surplus alert is never RESOLVED
+  // while the shortfall that replaced it is still open)
   const surplus = t.amount >= d.vaultBalance ? t.amount - d.vaultBalance : 0n;
   // A decrease is LATCHED: the baseline is not lowered, so the alert fires on every pass until the surplus is back at the old baseline (the cause is
-  // gone, seen by a re-check) or an operator acknowledges the loss (`--ack-surplus DEX|all`, which lowers the baseline once). Edge-triggered, it
-  // used to resolve itself two passes after tokens had left the vault.
-  const acked = (ctx.opts.ackSurplus ?? []).some((x) => x === "all" || x === dex);
+  // gone, seen by a re-check) or an operator acknowledges the loss. The acknowledgement names the Dex AND the surplus it accepts as the new baseline
+  // (`--ack-surplus DEX:SURPLUS`, one-shot, needs the state file): it covers exactly that value, never a later decrease, never another Dex.
+  const acked = (ctx.opts.ackSurplus ?? []).some((x) => x === `${dex}:${surplus}`);
   let decreased = false;
   if (st.surplus !== undefined) {
     const prev = BigInt(st.surplus);
-    if (surplus < prev && t.amount >= d.vaultBalance) {
-      if (acked) { st.surplus = surplus.toString(); out.push(warn(C, "CONS_SURPLUS_ACKED", subject, `an operator acknowledged the vault surplus decrease: baseline lowered from ${prev} to ${surplus} [slot ${slot}]`, { dex, slot, prev, surplus })); }
-      else { decreased = true; out.push(crit(C, "CONS_SURPLUS_DECREASED", subject, `vault surplus (SPL - V) fell from ${prev} to ${surplus} [slot ${slot}]: the surplus can only grow (INVARIANTS.md row 1). Latched: this stays CRIT until the surplus is back at ${prev} or an operator acknowledges it (--ack-surplus ${dex})`, { dex, slot, prev, surplus })); }
+    if (surplus < prev) {
+      if (acked && t.amount >= d.vaultBalance) { st.surplus = surplus.toString(); out.push(warn(C, "CONS_SURPLUS_ACKED", subject, `an operator acknowledged the vault surplus decrease: baseline lowered from ${prev} to ${surplus} [slot ${slot}]`, { dex, slot, prev, surplus })); }
+      else { decreased = true; out.push(crit(C, "CONS_SURPLUS_DECREASED", subject, `vault surplus (SPL - V) fell from ${prev} to ${surplus} [slot ${slot}]: the surplus can only grow (INVARIANTS.md row 1). Latched: this stays CRIT until the surplus is back at ${prev} or an operator acknowledges it (--ack-surplus ${dex}:${surplus}, one-shot, with the state file)`, { dex, slot, prev, surplus })); }
     }
     else if (surplus > prev) out.push(warn(C, "CONS_SURPLUS_GREW", subject, `vault surplus (SPL - V) grew from ${prev} to ${surplus}: tokens were sent to the vault outside the program (harmless donation, confirm the source)`, { dex, slot, prev, surplus }));
   }

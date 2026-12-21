@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-21T09:19:24.158Z",
-  "slot": "483",
-  "unixTimestamp": "1797844763",
+  "at": "2026-12-21T09:56:34.362Z",
+  "slot": "530",
+  "unixTimestamp": "1797846993",
   "rpcHost": "http://127.0.0.1:28899",
   "rpcCalls": 18,
   "worst": "CRIT",
@@ -23,11 +23,11 @@
       "check": "conservation",
       "code": "CONS_SUM",
       "severity": "CRIT",
-      "subject": "dex:EHUoPAm4",
-      "reason": "C + I + R + F + B = 4750000 but V = 4750007 (delta -7): C 1000000 I 0 R 0 F 3750000 B 0 [slot 482]",
+      "subject": "dex:9vYL5YDF",
+      "reason": "C + I + R + F + B = 4750000 but V = 4750007 (delta -7): C 1000000 I 0 R 0 F 3750000 B 0 [slot 530]",
       "data": {
-        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
-        "slot": "482",
+        "dex": "9vYL5YDFjgqQjuLwRzP6a1eFyApT34gnCxVT8MAowYwd",
+        "slot": "530",
         "delta": "-7"
       }
     },
@@ -35,11 +35,11 @@
       "check": "conservation",
       "code": "CONS_VAULT_SHORT",
       "severity": "CRIT",
-      "subject": "dex:EHUoPAm4",
-      "reason": "SPL vault holds 4750000 but V = 4750007: the vault is SHORT by 7 [slot 482]",
+      "subject": "dex:9vYL5YDF",
+      "reason": "SPL vault holds 4750000 but V = 4750007: the vault is SHORT by 7 [slot 530]",
       "data": {
-        "dex": "EHUoPAm4QQYkwMVwmZUCDAzkKd3tR58o4UQM6jpY7JBN",
-        "slot": "482",
+        "dex": "9vYL5YDFjgqQjuLwRzP6a1eFyApT34gnCxVT8MAowYwd",
+        "slot": "530",
         "delta": "-7"
       }
     },
