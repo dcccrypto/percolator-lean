@@ -1,0 +1,155 @@
+{
+  "at": "2026-12-21T10:52:40.478Z",
+  "slot": "190",
+  "unixTimestamp": "1797850360",
+  "rpcHost": "http://127.0.0.1:28899",
+  "rpcCalls": 22,
+  "worst": "CRIT",
+  "counts": {
+    "OK": 8,
+    "WARN": 0,
+    "CRIT": 1
+  },
+  "ran": [
+    "rpc",
+    "conservation",
+    "freshness",
+    "state",
+    "integrity",
+    "monitor",
+    "config"
+  ],
+  "notEvaluated": [],
+  "results": [
+    {
+      "check": "conservation",
+      "code": "CONS_OK",
+      "severity": "OK",
+      "subject": "dex:2Zvdtrtc",
+      "reason": "C+I+R+F+B = V = 4000000000 <= SPL 4000000000 (surplus 0); 1 markets, 2 portfolios [slot 189]",
+      "data": {
+        "dex": "2ZvdtrtcLtpVJXuYPxp71PXTfKXRG7b17KkTLfNFXDrT",
+        "slot": "189",
+        "V": "4000000000",
+        "SPL": "4000000000",
+        "C": "3997000000",
+        "I": "0",
+        "R": "0",
+        "F": "3000000",
+        "B": "0",
+        "surplus": "0",
+        "markets": 1,
+        "portfolios": 2,
+        "deep": true
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PRICE_OK",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "1/1 active markets inside the price age thresholds (slot 190)",
+      "data": {
+        "fresh": 1,
+        "considered": 1,
+        "slot": "190"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-SOL",
+      "reason": "SOL publishTime 1s old",
+      "data": {
+        "feed": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+        "ageSec": "1",
+        "publishTime": "1797850359",
+        "clockTs": "1797850360"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-BTC",
+      "reason": "BTC publishTime 1s old",
+      "data": {
+        "feed": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+        "ageSec": "1",
+        "publishTime": "1797850359",
+        "clockTs": "1797850360"
+      }
+    },
+    {
+      "check": "freshness",
+      "code": "PYTH_OK",
+      "severity": "OK",
+      "subject": "pyth-ETH",
+      "reason": "ETH publishTime 1s old",
+      "data": {
+        "feed": "42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC",
+        "ageSec": "1",
+        "publishTime": "1797850359",
+        "clockTs": "1797850360"
+      }
+    },
+    {
+      "check": "state",
+      "code": "RELAY_HALTED",
+      "severity": "CRIT",
+      "subject": "dex/market-1",
+      "reason": "FeedRelay JCqYM7FiW3ymm7oXENwD48kNnqBz9B3dEL1Ub98rb9EH is HALTED (halt=1, guardian AJPsqNjVkfWB1Fr6s2VPCHnvnWbSnn77BdpwSYhjWVYB): no pushes or cranks land, the Core mark ages to maxStaleness [not acknowledged]",
+      "data": {
+        "market": "Cto37cqDxq742YXpYhVjuqGL1bSPzME5zTeBSAUPHgRq",
+        "marketId": "1",
+        "status": "Active",
+        "relay": "JCqYM7FiW3ymm7oXENwD48kNnqBz9B3dEL1Ub98rb9EH",
+        "guardian": "AJPsqNjVkfWB1Fr6s2VPCHnvnWbSnn77BdpwSYhjWVYB"
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_OI",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "open interest per market (slot 190): 1: long 10000000 / short 10000000",
+      "data": {
+        "slot": "190",
+        "markets": [
+          {
+            "market": "Cto37cqDxq742YXpYhVjuqGL1bSPzME5zTeBSAUPHgRq",
+            "marketId": "1",
+            "status": "Active",
+            "oiLong": "10000000",
+            "oiShort": "10000000",
+            "maxOi": "10000000000"
+          }
+        ]
+      }
+    },
+    {
+      "check": "state",
+      "code": "STATE_SUMMARY",
+      "severity": "OK",
+      "subject": "dex",
+      "reason": "1 markets: 1 active, 0 resolved, 0 tombstoned, 0 other (slot 190)",
+      "data": {
+        "active": 1,
+        "resolved": 0,
+        "tombstoned": 0
+      }
+    },
+    {
+      "check": "integrity",
+      "code": "INTEG_SUMMARY",
+      "severity": "OK",
+      "subject": "programs",
+      "reason": "9/9 programs match the manifest (hash and upgrade authority)",
+      "data": {
+        "ok": 9,
+        "total": 9
+      }
+    }
+  ]
+}

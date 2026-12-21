@@ -678,3 +678,2061 @@ Build completed successfully (275 jobs).
   output       : build/ltv_rootlaneany.so
 be44f177db71319a5ad7590b37be153799da22e161308fcccdb2e7eee8681f1c  build/ltv_rootlaneany.so
    53000
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvNoRcLock (3.7s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoRcLock.entrypoint (sBPF v3)
+  instructions : 6214 (helpers: 43)
+  .text size   : 49712 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50048 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 227 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50048 B, 0 unverified peephole rewrites)
+  output       : build/ltv_norclock.so
+8b5c016a1ebc5730a4ddfd3636a12ad16b0f9bf1acfa103d61b4e6e1a87f225a  build/ltv_norclock.so
+   50048
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvLockJrOnly (3.9s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvLockJrOnly.entrypoint (sBPF v3)
+  instructions : 6291 (helpers: 44)
+  .text size   : 50328 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50664 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50664 B, 0 unverified peephole rewrites)
+  output       : build/ltv_lockjronly.so
+0bf24beff084235accf4767a7baa26a3a3c5589effeddc6f49d220ca1f1f3964  build/ltv_lockjronly.so
+   50664
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvLockSrOnly (4.5s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvLockSrOnly.entrypoint (sBPF v3)
+  instructions : 6291 (helpers: 44)
+  .text size   : 50328 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 221)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50664 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50664 B, 0 unverified peephole rewrites)
+  output       : build/ltv_locksronly.so
+401cfa1b5fc9b6b4fc165482aab21b906da4d140900ce746b453ae40607430ae  build/ltv_locksronly.so
+   50664
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvLockNoFinal (3.5s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvLockNoFinal.entrypoint (sBPF v3)
+  instructions : 6302 (helpers: 44)
+  .text size   : 50416 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50752 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50752 B, 0 unverified peephole rewrites)
+  output       : build/ltv_locknofinal.so
+bcaee39785e1c68c3dc630ae875172818d5627d86c125bfcf8280b42202140b4  build/ltv_locknofinal.so
+   50752
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvLockWinddownOk (2.8s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvLockWinddownOk.entrypoint (sBPF v3)
+  instructions : 6305 (helpers: 44)
+  .text size   : 50440 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50776 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50776 B, 0 unverified peephole rewrites)
+  output       : build/ltv_lockwinddownok.so
+63bc6b1f3ea20f572b5ad33c3c8bb6fc306819a2fa7670679f207da76f08b575  build/ltv_lockwinddownok.so
+   50776
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvLockLongOnly (3.5s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvLockLongOnly.entrypoint (sBPF v3)
+  instructions : 6303 (helpers: 44)
+  .text size   : 50424 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50760 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50760 B, 0 unverified peephole rewrites)
+  output       : build/ltv_locklongonly.so
+3b5e52a4223857b9e42e920dd35f3c3d7b84eb8f27c14f35b4fd3c0587db333d  build/ltv_locklongonly.so
+   50760
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvLockShortOnly (3.1s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvLockShortOnly.entrypoint (sBPF v3)
+  instructions : 6301 (helpers: 44)
+  .text size   : 50408 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 219)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50744 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50744 B, 0 unverified peephole rewrites)
+  output       : build/ltv_lockshortonly.so
+d76459afac8f45e84c9688e8a83a4c067da9ed02e3ea5ba02e42958c20a423e2  build/ltv_lockshortonly.so
+   50744
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvNoRcVerInit (3.1s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoRcVerInit.entrypoint (sBPF v3)
+  instructions : 6299 (helpers: 44)
+  .text size   : 50392 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50728 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50728 B, 0 unverified peephole rewrites)
+  output       : build/ltv_norcverinit.so
+bc36fa2e1402c0bef6c374a3b1d156b0b58a98b5f2bdbb760d5f950efea11e47  build/ltv_norcverinit.so
+   50728
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvNoRcVerWd (2.9s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoRcVerWd.entrypoint (sBPF v3)
+  instructions : 6299 (helpers: 44)
+  .text size   : 50392 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50728 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50728 B, 0 unverified peephole rewrites)
+  output       : build/ltv_norcverwd.so
+3eb936a32ef30087eaa6a1752cbf7cff67eb0dcf3568dc1cb3ced8c6b07c8f8a  build/ltv_norcverwd.so
+   50728
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvOldHdrMin (3.2s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvOldHdrMin.entrypoint (sBPF v3)
+  instructions : 6304 (helpers: 44)
+  .text size   : 50432 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50768 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50768 B, 0 unverified peephole rewrites)
+  output       : build/ltv_oldhdrmin.so
+a7bfaa29178e2ff8f30dc83e5e5cf043bb5164a63b9763b744a370bf56d715d4  build/ltv_oldhdrmin.so
+   50768
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvNoClosed (2.8s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvNoClosed.entrypoint (sBPF v3)
+  instructions : 6304 (helpers: 44)
+  .text size   : 50432 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50768 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 230 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50768 B, 0 unverified peephole rewrites)
+  output       : build/ltv_noclosed.so
+417a8ef0417a3d2821fe6b28b310274f960bc1e0935d9cc4dc45b6177756217f  build/ltv_noclosed.so
+   50768
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+⚠ [500/501] Built Companions.Variants.LtvClosedAlways (2.8s)
+warning: Companions/Variants/LtvClosedAlways.lean:1404:40: Variable name `percProg` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _percProg
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: Companions/Variants/LtvClosedAlways.lean:1404:49: Variable name `mkt` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _mkt
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvClosedAlways.entrypoint (sBPF v3)
+  instructions : 6269 (helpers: 44)
+  .text size   : 50152 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50488 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 229 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50488 B, 0 unverified peephole rewrites)
+  output       : build/ltv_closedalways.so
+691ad0d34e518a59584b0a0edb2dcf9b87c15b47905b2e52389be981f463ca4d  build/ltv_closedalways.so
+   50488
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+⚠ [500/501] Built Companions.Variants.LtvCloseNoOwner (2.7s)
+warning: Companions/Variants/LtvCloseNoOwner.lean:1390:32: Variable name `percProg` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _percProg
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvCloseNoOwner.entrypoint (sBPF v3)
+  instructions : 6325 (helpers: 45)
+  .text size   : 50600 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 219)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 50936 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 232 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 50936 B, 0 unverified peephole rewrites)
+  output       : build/ltv_closenoowner.so
+ac23383a40d6a1159eb250c17d7d9c16a81ab1c71cb33539f26d577613b003ff  build/ltv_closenoowner.so
+   50936
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvCloseNoSize (2.7s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvCloseNoSize.entrypoint (sBPF v3)
+  instructions : 6338 (helpers: 45)
+  .text size   : 50704 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 51040 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 232 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51040 B, 0 unverified peephole rewrites)
+  output       : build/ltv_closenosize.so
+a5e6325865ccc7bcacd75af82effeb64edf1d5e4a70215d776f01510d4814fb7  build/ltv_closenosize.so
+   51040
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvCloseNoMagic (2.5s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvCloseNoMagic.entrypoint (sBPF v3)
+  instructions : 6338 (helpers: 45)
+  .text size   : 50704 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 51040 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 232 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51040 B, 0 unverified peephole rewrites)
+  output       : build/ltv_closenomagic.so
+1c26039bc238110c04a5f09b0e2828738a4c507557a3dd7122c21b46f848800a  build/ltv_closenomagic.so
+   51040
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvCloseNoDex (2.6s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvCloseNoDex.entrypoint (sBPF v3)
+  instructions : 6333 (helpers: 45)
+  .text size   : 50664 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 51000 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 232 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51000 B, 0 unverified peephole rewrites)
+  output       : build/ltv_closenodex.so
+feff42858dcea6dc3017193fa3cd6629f55d575940b2c607ba215be37d20e8b6  build/ltv_closenodex.so
+   51000
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 1 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.first`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 2 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Clean.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+[Hygiene & Axiom Audit PASSED] 0 theorems under `LeanSVM.Verify.Hygiene.BatchTest.Empty.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+ Classical.choice,
+ Quot.sound]
+[Hygiene & Axiom Audit PASSED] 42 theorems under `LeanSVM.Verify.CheckedProgramAuto.`: 0 unconstrained existentials, strictly [propext, Classical.choice, Quot.sound].
+✔ [500/501] Built Companions.Variants.LtvCloseNoMid (2.5s)
+Build completed successfully (501 jobs).
+[lean-svm] Compiled Companions.Variants.LtvCloseNoMid.entrypoint (sBPF v3)
+  instructions : 6337 (helpers: 45)
+  .text size   : 50696 bytes
+  .rodata size : 0 bytes
+  stack frame  : 1336 bytes (spills: 220)
+  heap alloc   : 0 bytes (zero-allocation)
+  ELF .so size : 51032 bytes
+  ELF verify   : PASSED (sBPF v3 headers, load segments, and .text roundtrip)
+  translation  : CERTIFIED (validateLowerProgramABICursorScratch = true)
+  lower cert   : CERTIFIED (certifyLoweredProg = true)
+  opt cert     : CERTIFIED (validateOptProgram = true, 232 verified pass steps)
+  refinement   : CERTIFIED (validateProgramRefinement = true, shipped ELF = certified pre-peephole ELF = 51032 B, 0 unverified peephole rewrites)
+  output       : build/ltv_closenomid.so
+5df4c0307e0561a6603bc4d72b5da239823e5830a37ca1ebf6342b0f4df456bd  build/ltv_closenomid.so
+   51032

@@ -1,0 +1,2 @@
+exit 3
+REFUSED: --keypair is D7nJbvUtW5hpWkUHY2qf4Xb69WLG72bUkoNjparfeYMm but the relays' guardian is Dz4QBmPYAJ3bzF6cXoDrYWobGU8Bp8cbUKTkTbuZcJFL: SetHalt would fail 962 notGuardian

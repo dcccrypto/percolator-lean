@@ -1,0 +1,6 @@
+exit 0
+{"event":"plan","cluster":"devnet","action":"UNHALT","mode":"SEND","guardian":"Dz4QBmPYAJ3bzF6cXoDrYWobGU8Bp8cbUKTkTbuZcJFL","relays":[{"cfg":"3rT3gbHVgywowjUvUkg1hxLJj6TdM9Tuoax7s8uv9bkH","market":"HKCh9oaB3DJhaPxybMJVUEWEcG3hiX2TsbzfhCdRUY2","marketId":"60","haltNow":1}],"alreadyInState":[]}
+{"event":"simulate","tx":0,"relays":1,"ok":true,"err":null,"unitsConsumed":327,"logsTail":["Program 4DYXnrWiFhCf6Xj85yf94HHXZMc5TxEFbdvGJLLnrtfH invoke [1]","Program log: 0x7a, 0x0, 0x0, 0x0, 0x0","Program 4DYXnrWiFhCf6Xj85yf94HHXZMc5TxEFbdvGJLLnrtfH consumed 327 of 200000 compute units","Program 4DYXnrWiFhCf6Xj85yf94HHXZMc5TxEFbdvGJLLnrtfH success"]}
+{"event":"sent","tx":0,"signature":"5oyb2iq6ZEF3X7eZEgwqMgCGN5FymaTxks2egZS5p751h8Uqtn54QCFuALASJeLhpn4W8p61SAsHg1MhJnKrDNAa"}
+{"event":"verified","cfg":"3rT3gbHVgywowjUvUkg1hxLJj6TdM9Tuoax7s8uv9bkH","halt":0,"ok":true}
+{"event":"done","ok":true,"sent":true}

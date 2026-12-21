@@ -1,0 +1,108 @@
+KILLED   M01 verify: skip loader-owner check
+KILLED   M02 verify: skip executable check
+KILLED   M03 verify: skip sha256 comparison
+KILLED   M04 verify: accept a non-zero tail
+KILLED   M05 verify: ignore exact length unless flag (always allow tail)
+KILLED   M06 verify: skip authority equality
+KILLED   M07 verify: burned check removed
+KILLED   M08 verify: skip derived programdata PDA check
+KILLED   M09 verify: 2-RPC disagreement ignored
+KILLED   M10 verify: short ELF accepted with the flag
+KILLED   M11 verify: missing id map entry passes
+KILLED   M12 plan: buffer rent not refunded
+KILLED   M13 plan: one extra write tx
+KILLED   M14 plan: UNSET authority allowed in final plan
+KILLED   M15 plan: peak balance never tracked
+KILLED   M16 plan: burn without --final
+KILLED   M17 plan: canary is the largest program
+KILLED   M18 plan: margin 20% -> 2%
+KILLED   M19 plan: pending decision does not refuse
+KILLED   M20 plan: squads vault signer check flag dropped
+KILLED   M21 plan: no buffer hash check step before deploy
+KILLED   M22 plan: priority fee ignored
+KILLED   R1 verify: --cluster genesis check removed
+KILLED   R2 plan: pre-burn verify step no longer checks the authority
+KILLED   R3 rpc: commitment ignored (always processed)
+KILLED   R4 verify: retry stops when ANY program passes
+KILLED   R5 plan: post-flight always passes --allow-zero-tail
+KILLED   M23 verify: unknown --cluster accepted
+KILLED   M24 verify: remote RPC without --cluster accepted
+KILLED   M25 verify: localnet accepted on a remote host
+KILLED   M26 verify: localnet cluster claiming a public genesis accepted
+KILLED   M27 verify: 0 programs checked exits 0
+KILLED   M28 verify: empty --only accepted by verifyAll
+KILLED   M29 verify: authority flag not required
+KILLED   M30 verify: --no-authority-check does not print AUTHORITY NOT CHECKED beside the PASS
+KILLED   M31 verify: retry also on present-bytes failures
+KILLED   M54 verify: a pass after failed reads is not re-confirmed
+KILLED   M55 verify: authority-only differences are never retried (a just-landed set-upgrade-authority is not finalized yet)
+KILLED   M56 verify: every difference is retried when authority is involved
+KILLED   M32 verify: programdata-missing is always retryable
+KILLED   M33 verify: context slot before the deploy slot accepted
+KILLED   M34 verify: 2-RPC slot skew ignored
+KILLED   M35 verify: unchecked --commitment value
+KILLED   M36 verify: NaN --retry-secs accepted
+KILLED   M37 verify: authority expectation not required in verifyAll
+KILLED   M38 plan: --rpc2 dropped from the pre-burn verify
+KILLED   M39 plan: verify-authority step without --cluster
+KILLED   M40 plan: post-flight verify with a placeholder cluster
+KILLED   M41 plan: keep: authority change unchecked (skip flag back)
+KILLED   M42 plan: keep: keypair pubkey not tested
+KILLED   M43 check-release: on-curve squads target accepted
+KILLED   M44 check-release: non-plain elf name accepted
+KILLED   M45 check-release: dirty pin accepted
+KILLED   M46 check-release: pin HEAD not compared with coreRev
+KILLED   M47 check-release: pin git state not required with a pin index
+KILLED   M48 compare-built: unknown names accepted
+KILLED   M49 compare-built: 0 rows exits 0
+KILLED   M50 compare-built: --use-built label dropped
+KILLED   M51 build-certified: pin check skipped before a rebuild
+KILLED   M53 compare-built: emit-build-spec accepts programs outside the release set
+KILLED   MY1 retry: stop only when EVERY failing program is final (one final FAIL + one missing keeps retrying)
+KILLED   MY2 retry 2-RPC: retryable even if another RPC has a final difference
+KILLED   MY3 cluster: only rpc1 decides whether --cluster is required (remote rpc2 ignored)
+KILLED   MY4 cluster: --cluster devnet no longer compares the genesis
+KILLED   MY5 slot compare: last-deploy slot dropped from the 2-RPC agreement key
+KILLED   MY6 slot compare: skew computed over rpc1 reads only
+KILLED   MY7 selection: unknown --only names silently dropped (launcher,betagat checks 1)
+KILLED   MY8 authority-required: exclusive authority flags no longer enforced
+KILLED   MY9 pin: coreRev of 1 hex char accepted as a prefix
+KILLED   MY10 retry: programdata-missing retryable even with other diffs on the program account (wrong owner + missing pd)
+KILLED   D1a retry: reads older than an earlier read of the same RPC count
+KILLED   D1b retry: a pass at a slot not newer than a failing read counts
+KILLED   D1c retry: failing reads do not raise the failing mark
+KILLED   D1d retry: the high-water slot is never raised
+KILLED   D1e retry: any authority is retried, not only the prior holder
+KILLED   D1f retry: only the last read is kept in the record
+KILLED   D1g retry: a stale pass is a final failure instead of "not yet"
+KILLED   D1h verify: --prior-authority accepted with --no-authority-check
+KILLED   D1i verify: --prior-authority not validated as a key
+KILLED   D1j verify: the READS log is never printed
+KILLED   D1k plan: step n.6 without --prior-authority
+KILLED   D1l verify: two RPCs on one remote host accepted
+KILLED   D1m common: testnet genesis unknown (localnet accepts a testnet RPC)
+KILLED   MM1 retry: slot rule uses the NEWER of the 2 calls of a read (split read from a load-balanced node counts)
+KILLED   MM2 retry: failing mark raised with the OLDER slot of a split failing read
+KILLED   MM3 retry: a failing read does not reset the pass streak
+KILLED   L1a rpc: a getAccountInfo result without context.slot accepted
+KILLED   L1b rpc: a non-integer context.slot accepted (typeof check only)
+KILLED   L3a rpc: no per-call timeout
+KILLED   L3b verify: --rpc-timeout-ms ignored
+KILLED   L3c verify: no --json on exit 2
+KILLED   L3d verify: exit-2 --json drops the reads so far
+KILLED   L3e verify: onRead does not record the reads
+KILLED   L3f verify: JSON header lacks expectAuthority
+KILLED   L3g verify: JSON header lacks only
+KILLED   L3h verify: JSON header lacks allowZeroTail
+KILLED   L3i verify: JSON header lacks maxSlotSkew
+KILLED   N1a common: isMain compares unresolved paths
+KILLED   N1b common: isMain resolves only argv[1]
+KILLED   N1c verify-onchain: main guard by hand (no realpath)
+KILLED   N1d compare-built: main guard by hand (no realpath)
+KILLED   N1e check-release: main guard by hand (no realpath)
+KILLED   N1f check-cluster: main guard by hand (no realpath)
+KILLED   N1g plan: main guard by hand (no realpath)
+KILLED   N1h verify-onchain: CLI never runs (exit 0, no output)
+
+mutants: 105 killed, 0 survived, 0 pattern errors (of 105)
+EXIT 0
