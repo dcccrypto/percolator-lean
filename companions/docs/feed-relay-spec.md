@@ -4,7 +4,7 @@ updated: 2026-12-21 (r19: parser-based prose lock; Core-behaviour sentences re-a
 Sources cited (all line numbers at these pins):
 - FR = `Companions/FeedRelay.lean` of this repository.
 - Toly's Lean stack is aeyakovenko/percolator-lean at d8dee78 (the e2e loads its ELFs, hash-gated) and a653dcf (the CI build pin, `.github/actions/setup-pin`); the two give the same text at every SO / TL / Ly / OA / EO / OAM / PV line cited here, and K line numbers are those of d8dee78 (from about K:500 on, a653dcf's `Kernels.lean` is one line higher: its line N+1 is d8dee78's line N; the two files also differ around K:490-500 (the ADL close rule), which no line cited here covers). SO = `Percolator/Core/SimpleOps.lean`, K = `Percolator/Core/Kernels.lean`, TL = `Percolator/Core/TradeAndLiqOps.lean`, Ly = `Percolator/Layout.lean`, OA = `Percolator/OracleAdapter.lean`, EO = `Percolator/EwmaOracle.lean`, OAM = `Percolator/OracleAmmMatcher.lean`, PV = `Percolator/PercolatorVault.lean` of that repository.
-- The `Percolator/` tree at the root of this repository is a different, older Core (its Op 4 refuses `fundE6 ≠ 0` in every branch, `Percolator/Program.lean:1001, 1029, 1040`, so a mode-1 crank that sends nonzero funding fails against it); nothing in this spec refers to it.
+- The `Percolator/` tree at the root of this repository is a different, older Core (its Op 4 refuses `fundE6 ≠ 0` in every branch, `Percolator/Program.lean:1009, 1028, 1043`, so a mode-1 crank that sends nonzero funding fails against it); nothing in this spec refers to it.
 
 Copy patterns from:
 - OracleAdapter (OA): Custom feed format, `parseOracleFeed`, crank.
@@ -13,10 +13,21 @@ Mode 0 smoothing is **Toly's**: the OracleAdapter's own EWMA (`AdpOff.ewmaAlphaB
 
 ## Purpose
 1. **Pause / reduce-only / forced retire** for launcher markets (PRODUCT §3).
-   - The guardian sets `halt = 1`. Mode 0: Push writes nothing; once the FEED is older than the adapter's `maxFeedAge`, a non-hybrid adapter's crank fails stale (OA:421-424; a hybrid after-hours adapter instead carries its EWMA mark for up to the market's `maxStaleness`, OA:698-719, 812-818). Mode 1 (the launcher relay class): Crank fails `halted` 961 (FR:2511). In both modes no Op 4 lands, so the Core mark ages (only Op 4 writes `lastOracleSlot`, SO:258).
+   - The guardian sets `halt = 1`. Mode 0: Push writes nothing; once the FEED is older than the adapter's `maxFeedAge`, a non-hybrid adapter's crank fails stale (OA:421-424; a hybrid after-hours adapter instead carries its EWMA mark for up to the market's `maxStaleness`, OA:698-719, 812-818). Mode 1 (the launcher relay class): Crank fails `halted` 961 (FR:2511). In mode 1, and in mode 0 with a non-hybrid adapter, no Op 4 lands, so the Core mark ages (only Op 4 writes `lastOracleSlot`, SO:258). A hybrid after-hours adapter still lands Op 4 with its carried EWMA mark (OA:812-818, 858) within the same `maxStaleness` horizon, so halting does not stop its Core mark from being refreshed there; launcher markets refuse hybrid adapters (`Launcher.lean:2379`).
    - With a stale oracle, opens (K:952-955), liquidations (TL:203-205) and hand-offs (K:1066-1067) are refused, but mode-1 reduce still works (K:1018-1022): reduce-only.
    - After `maxStaleness` anyone may wind the market down (Op 14, SO:272-284).
 2. **Long-tail price source**: re-publish the price of a registered Pyth push feed into a Custom FEED that Toly's adapter consumes (mode 0), or use it as the market's oracle authority with premium funding (mode 1, below). Pyth push feeds are the only source type the relay accepts (Chainlink and Switchboard are refused with `notPinnable` 981).
+
+## Known limits (for users)
+Each line restates a fact from the section it names; nothing here is a new claim.
+- **Sources.** Only Pyth push feeds are accepted; Chainlink and Switchboard are refused (`notPinnable` 981) and DEX spot sources are not implemented (§Purpose, §Not implemented).
+- **Liquidity.** A market whose oracle authority is the relay (mode 1) can never use Toly's AMM or Earn vault (§Known conflict, §Conflict with Toly's AMM liquidity).
+- **Upgrade trust.** An upgrade of FeedRelay can change what it writes, so the program must be frozen or timelocked before it serves a market that holds real funds (§Custom money logic not covered by Toly's proofs, K4).
+- **Halt.** Halting stops the relay's own price updates; the Core mark then ages. A hybrid after-hours adapter can still refresh its mark from its carried EWMA while halted (§Purpose).
+- **Price lag.** The market price follows the source only through Core's per-update move clamp, so a fast source move reaches the mark over several slots. Outside the premises of the listed theorems no bound on that lag is claimed (§Named-row facts and what is not claimed).
+- **Funding.** Each crank sends at most Core's per-update funding cap; the relay carries the rest up to a limit and drops what is beyond it. Dropped units are not counted on chain (§Crank: funding carry, hold gate and price lag).
+- **Core.** What Core does with an accepted funding amount is Core's code and is not examined here (§Custom money logic not covered by Toly's proofs (funding)).
+- **Evidence.** The end-to-end runs use a local simnet with the live mainnet feature set; they are not runs on mainnet.
 
 ## Accounts / PDAs
 - `RelayCfg` (client pre-created, signs init, magic "FRLY"):
@@ -106,10 +117,10 @@ Premium-based funding instead of the OracleAdapter's flat `fundingBpsPerStep`. T
   - Core uses `fundingCfg ≠ 0` as the funding on/off switch (SO:218, K:748), and of its fields only `maxFund8hBps` (the cap) and `decaySlots` (premium decay, SO:170-176).
   - **`baseIntE6` and `deadbandE6` are stored but never read by Core** [V: grep at d8dee78 finds no reader outside Ly:37/289]. So they are free birth parameters for the oracleAuth program, bounded by convention (`deadbandE6 <= MAX_FUND_DEADBAND_E6 = 50,000`, Ly:37).
 - `premiumEwma` (Ly:290, biased by `PREM_ZERO = 2^62`, E6, 100 = 1 bps):
-  - updated by `updatePremiumEwma` (K:735-753): sample `(exec - mark)/mark` clamped to `maxMoveBps·100`, weight `min(qty/oiRef, 25%)`;
+  - updated by `updatePremiumEwma` (K:735-753), only by a fill that charges a fee above 0 (K:996-1003, 1104-1109) and only when the market's `fundingCfg`, the fill price, the mark and the open interest are all nonzero (K:746-748): sample `(exec - mark)/mark` clamped to `maxMoveBps·100`, weight `min(qty/oiRef, 25%)`;
   - decayed toward neutral on every oracle update when `decaySlots > 0`: an update `dt` slots after the previous one scales the distance from neutral by `(decaySlots - dt) / decaySlots` (floored) and sets it to neutral when `dt >= decaySlots` (SO:170-176, applied at SO:254-256). The factor is linear in `dt` for one update; successive updates multiply their factors and each update floors (SO:175-176), and this spec makes no claim about how many slots a premium takes to reach neutral. With `decaySlots = 0` it is not decayed (SO:173), and neither Core nor the launcher refuses 0;
   - reset to neutral by an oracle update on an empty market (SO:172).
-  - It is Core's own fill-price-versus-mark premium (K:735-753; decay SO:170-176). The relay only reads it.
+  - It is Core's own fill-price-versus-mark premium, moved only by fills that charge a fee (K:735-753, 996-1003, 1104-1109; decay SO:170-176). The relay only reads it.
 
 ### Lean design (thin; reuses Core's premium and Core's own cap formula)
 FeedRelay gains a second market class, **relay-as-oracleAuth** (`RelayCfg.mode = 1`):
@@ -586,7 +597,7 @@ A row is true as stated or it is deleted. `e2e/feedrelay-*.ts` are not in this s
 - `OracleAmmMatcher` pins `mkt.oracleAuth` to the OracleAdapter PDA by sha256 (OAM:540-566, :719-724). `PercolatorVault` builds on OAM slots and rejects Custom feeds (PV:530, 583, 820).
 - So a **relay-as-oracleAuth market can never use Toly's AMM/Earn vault**. On launcher markets, premium funding and Toly's AMM liquidity are mutually exclusive per market.
 - **Reversible default (keeps current product behaviour where it exists):**
-  - majors with Toly AMM/Earn use the OracleAdapter class (flat `fundingBpsPerStep`, clamped by `fundCap` and 0 when the mark equals the spot; funding sign follows the mark-vs-spot gap, so it already acts as a crude premium);
+  - majors with Toly AMM/Earn use the OracleAdapter class (flat `fundingBpsPerStep`, clamped by `fundCap` and 0 when the mark equals the adapter's feed price (OA:669); funding sign follows the mark-vs-spot gap, so it already acts as a crude premium);
   - long-tail / own-maker launcher markets use the relay class with premium funding.
 - **dep K5 (new sub-item K5b)**: whether majors should give up Toly AMM for premium funding.
 - An upstream OracleAdapter premium mode would allow both. That is Toly's repo: draft only, Needs Khubair.
