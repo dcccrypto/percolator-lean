@@ -25,6 +25,7 @@ import { RERR, RC_CFG_SIZE, deriveRcPda, parseRiskCfg, Dials } from "../../clien
 // RED runs on a v8 (536 B cfg) ELF set RC_CFG_ALLOC=536
 const RC_CFG_ALLOC = Number(process.env.RC_CFG_ALLOC ?? RC_CFG_SIZE);
 import * as rp from "../../client/risk-plan.js";
+import { burnLpCapital } from "./lp-burn.js";
 import * as rx from "../../client/risk-exit.js";
 import * as kp from "../../client/risk-keeper.js";
 
@@ -91,6 +92,7 @@ const U = 1_000_000n;
 const fx = (q: bigint) => `${q < 0n ? "-" : ""}${(q < 0n ? -q : q) / U}.${((q < 0n ? -q : q) % U).toString().padStart(6, "0")}`;
 type Taker = { kp: Keypair; pfl: PublicKey; tok: PublicKey };
 
+let lpbN = 0;
 async function main() {
   console.log(`risk v8 e2e: RPC ${RPC} core ${P.toBase58()} dex ${DEX.toBase58()} risk ${RP.toBase58()}`);
   {
@@ -289,8 +291,9 @@ async function main() {
   await section("LPW", async () => { const B = await mkBook(); const al = await mkTaker(2_000_000_000n);
     await expectLand("LPW.0", [B.tr(al, true, 2n * U)], [al.kp], "alice buys 2 (LP short 2)");
     const capL = parsePortfolio(await acct(B.LP)).capital;
-    await expectFail("LPW.1.lp-past-lock-refused", await B.lpw(capL - 100_000_000n), [lpAuth], RERR.oiLock, "the LP withdraws all but 100 USDC with W = 2 (W <= N needs C >= 200; Core's own IM needs 10)");
-    await expectLand("LPW.2.lp-some", await B.lpw(1_000_000_000n), [lpAuth], "the LP withdraws 1,000 USDC (lock holds)");
+    // v8h (option B): with alice's record open the LP guard answers first (1036); was 1029 (W <= N). The W <= N / lpCovers checks still run once the guard is released (rc-optb-e2e.ts OBW)
+    await expectFail("LPW.1.lp-past-lock-refused", await B.lpw(capL - 100_000_000n), [lpAuth], RERR.recordsOpen, "the LP withdraws all but 100 USDC with W = 2 (records open: refused 1036; was 1029: W <= N needs C >= 200)");
+    await expectFail("LPW.2.lp-some", await B.lpw(1_000_000_000n), [lpAuth], RERR.recordsOpen, "the LP withdraws 1,000 USDC (the v8c lock would hold; records open: refused 1036, was: lands)");
     await expectFail("LPW.3.rx-all-refused", await B.lpw(5_000_000n, 1), [lpAuth], RERR.rxIm, "RX_L withdraws all 5 USDC (gate needs IM(4) + fee, minMm floor 1 USDC)");
     await expectLand("LPW.4.rx-some", await B.lpw(3_000_000n, 2), [lpAuth], "RX_S withdraws 3 of 5 USDC (gate holds)");
     await expectFail("LPW.5.rxs-all-refused", await B.lpw(2_000_000n, 2), [lpAuth], RERR.rxIm, "RX_S withdraws its last 2 USDC (flat: gate needs IM(4) + fee, minMm floor 1 USDC)");
@@ -306,8 +309,8 @@ async function main() {
     x = await B.st(); const want30 = 26_120_000n * 30n + 15n; // + the worst-case ADL dust margin ⌊(W − 1)/2e6⌋ + 1 = 15 atoms
     check("LOCK2b.model", x.lm.lp.W === 30n * U && x.lm.lp.reqS === want30 && x.lm.lp.reqL === want30, `W ${fx(x.lm.lp.W)} N ${fx(x.N)} stress lock ${x.lm.lp.reqS} (want ${want30}) eq ${fx(x.lm.lp.eq)}`);
     await expectFail("LOCK2c.open-past-stress-lock", [B.tr(big, true, 9n * U)], [big.kp], RERR.lpLock, "a taker buys 9 more (W 39: stress lock $1,018.7 > C 1000; the v8 15.1% pad lock was $589)");
-    await expectFail("LOCK3.lpw-past-lock-inside-N", await B.lpw(300_000_000n), [lpAuth], RERR.oiLock, "the LP withdraws 300 (C 700: W 30 <= N 70, stress lock 783.6 > 700)");
-    await expectLand("LOCK4.lpw-to-stress-lock", await B.lpw(200_000_000n), [lpAuth], "the LP withdraws 200 (C 800 >= stress lock 783.6)");
+    await expectFail("LOCK3.lpw-past-lock-inside-N", await B.lpw(300_000_000n), [lpAuth], RERR.recordsOpen, "the LP withdraws 300 (C 700: W 30 <= N 70, stress lock 783.6 > 700; v8h: records open: 1036, was 1029)");
+    await expectFail("LOCK4.lpw-to-stress-lock", await B.lpw(200_000_000n), [lpAuth], RERR.recordsOpen, "the LP withdraws 200 (C 800 >= stress lock 783.6; v8h: records open: refused 1036, was: lands)");
     await conservation("LOCK.conservation"); });
   await section("SPLITUNC", async () => { const B = await mkBook(); const al = await mkTaker(2_000_000_000n), bo = await mkTaker(2_000_000_000n), mal = await mkTaker(2_000_000_000n);
     await expectLand("SPLITUNC.0", [B.tr(al, true, 2n)], [al.kp], "alice buys 2 atoms via the RC (record 2)");
@@ -327,8 +330,12 @@ async function main() {
     await expectLand(`${tag}2b.sync-sh`, [B.sync(sh)], [], "SyncRec(sh): record -> 0 (permissionless)");
     let x = await B.st(); info(`${tag}2c.state`, `rcLong ${fx(x.c.rcLong)} rcShort ${fx(x.c.rcShort)}; W ${fx(x.lm.lp.W)}; ${await B.lpStr()}`);
     let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
-    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
-    const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    // v8h (option B): the real withdrawal is refused while records are open (1036); the state "LP at its stress lock" that this row needs is made
+    // by an off-protocol capital burn that keeps V == SPL == ΣC (CHEAT, lp-burn.ts; reachable on B by deposit sizing or LP losses)
+    { const w1 = await attempt(await B.lpw(1n), [lpAuth]); check(`LPB${++lpbN}.real-lp-withdrawal-refused-1036`, !w1.landed && w1.code === RERR.recordsOpen, `LpWithdraw of 1 atom with the book's records open: ${w1.landed ? "LANDED" : "refused " + w1.code} (want 1036)`); }
+    { const xh = await B.st(); const head = xh.lm.lp.eq > xh.lm.lp.reqS ? xh.lm.lp.eq - xh.lm.lp.reqS : 0n; lo = head > 100_000n ? head - 100_000n : 0n;
+      if (lo > 0n) await burnLpCapital(conn, RPC, { portfolio: B.LP, dex: DEX, vault: VAULT }, lo); }
+    const a = { landed: lo > 0n, code: "burn" } as any;
     x = await B.st();
     check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.eq - x.lm.lp.reqL <= 1_000_000n, `LP withdraws ${fx(lo)} (to its lock): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)} / ${fx(x.lm.lp.reqS)} (no pad ${fx(x.lm.lp.req0L)}), W ${fx(x.lm.lp.W)} N ${fx(x.N)}, σ ${x.c.padBps}`);
     const pushes = await pushDir(B.MK, (100_000_000n * (10_000n - o.drop)) / 10_000n); await fresh(B.MK);
@@ -348,8 +355,11 @@ async function main() {
     await expectLand("DRLOCK.1.split", [B.splitIx(al)], [al.kp], "alice Splits: 3 atoms into RX_L (RX_L long 3)");
     await expectLand("DRLOCK.2.lp-long", [B.tr(big, false, 300n * U)], [big.kp], "big sells 300 through the RC (LP long ~295: same side as RX_L)");
     let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
-    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
-    const w = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    // v8h (option B): the real withdrawal is refused while records are open (1036); "LP at its lock" is made by a capital burn (CHEAT, lp-burn.ts)
+    { const w1 = await attempt(await B.lpw(1n), [lpAuth]); check(`LPB${++lpbN}.real-lp-withdrawal-refused-1036`, !w1.landed && w1.code === RERR.recordsOpen, `LpWithdraw of 1 atom with the book's records open: ${w1.landed ? "LANDED" : "refused " + w1.code} (want 1036)`); }
+    { const xh = await B.st(); const head = xh.lm.lp.eq > xh.lm.lp.reqS ? xh.lm.lp.eq - xh.lm.lp.reqS : 0n; lo = head > 100_000n ? head - 100_000n : 0n;
+      if (lo > 0n) await burnLpCapital(conn, RPC, { portfolio: B.LP, dex: DEX, vault: VAULT }, lo); }
+    const w = { landed: lo > 0n, code: "burn" } as any;
     let x = await B.st(); info("DRLOCK.3.lp-to-lock", `LP withdraws ${fx(lo)} (to its lock): ${w.landed ? "landed" : "refused " + w.code}; LP settled ${fx(x.lm.lp.eq)}, lock ${fx(x.lm.lp.reqL)} / ${fx(x.lm.lp.reqS)}; ${await B.lpStr()}`);
     const pushes = await pushDir(B.MK, 94_000_000n); await fresh(B.MK); x = await B.st();
     info("DRLOCK.4.after-drop", `mark ${x.mark} (−6%, ${pushes} updates); LP settled ${fx(x.lm.lp.eq)} vs lock ${fx(x.lm.lp.reqL)}; ${await B.lpStr()}`);
@@ -379,8 +389,12 @@ async function main() {
     await expectLand(`${tag}2b.sync-lg`, [B.sync(lg)], [], "SyncRec(lg): record -> 0 (permissionless)");
     let x = await B.st(); info(`${tag}2c.state`, `rcLong ${fx(x.c.rcLong)} rcShort ${fx(x.c.rcShort)}; W ${fx(x.lm.lp.W)}; ${await B.lpStr()}`);
     let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
-    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
-    const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    // v8h (option B): the real withdrawal is refused while records are open (1036); the state "LP at its stress lock" that this row needs is made
+    // by an off-protocol capital burn that keeps V == SPL == ΣC (CHEAT, lp-burn.ts; reachable on B by deposit sizing or LP losses)
+    { const w1 = await attempt(await B.lpw(1n), [lpAuth]); check(`LPB${++lpbN}.real-lp-withdrawal-refused-1036`, !w1.landed && w1.code === RERR.recordsOpen, `LpWithdraw of 1 atom with the book's records open: ${w1.landed ? "LANDED" : "refused " + w1.code} (want 1036)`); }
+    { const xh = await B.st(); const head = xh.lm.lp.eq > xh.lm.lp.reqS ? xh.lm.lp.eq - xh.lm.lp.reqS : 0n; lo = head > 100_000n ? head - 100_000n : 0n;
+      if (lo > 0n) await burnLpCapital(conn, RPC, { portfolio: B.LP, dex: DEX, vault: VAULT }, lo); }
+    const a = { landed: lo > 0n, code: "burn" } as any;
     x = await B.st();
     check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqS && x.lm.lp.eq - x.lm.lp.reqS <= 1_000_000n, `LP withdraws ${fx(lo)} (to its lock): ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqS)} (no pad ${fx(x.lm.lp.req0S)}), W ${fx(x.lm.lp.W)} N ${fx(x.N)}, σ ${x.c.padBps}`);
     const pushes = await pushDir(B.MK, (100_000_000n * (10_000n + o.rise)) / 10_000n); await fresh(B.MK);
@@ -410,8 +424,12 @@ async function main() {
     let x = await B.st();
     check(`${tag}2b.state`, x.lm.lp.W === 105n * U && x.lm.lp.L === 305n * U, `rcShort ${fx(x.c.rcShort)}; wL ${fx(x.lm.lp.wL)} wS ${fx(x.lm.lp.wS)} W ${fx(x.lm.lp.W)} L* ${fx(x.lm.lp.L)} (want 105 / 305)`);
     let lo = 0n, hi = parsePortfolio(await acct(B.LP)).capital;
-    while (hi - lo > 1_000_000n) { const mid = (lo + hi) / 2n; if (await simOk(await B.lpw(mid), [lpAuth])) lo = mid; else hi = mid; }
-    const a = lo > 0n ? await attempt(await B.lpw(lo), [lpAuth]) : { landed: false, code: -1 } as any;
+    // v8h (option B): the real withdrawal is refused while records are open (1036); the state "LP at its stress lock" that this row needs is made
+    // by an off-protocol capital burn that keeps V == SPL == ΣC (CHEAT, lp-burn.ts; reachable on B by deposit sizing or LP losses)
+    { const w1 = await attempt(await B.lpw(1n), [lpAuth]); check(`LPB${++lpbN}.real-lp-withdrawal-refused-1036`, !w1.landed && w1.code === RERR.recordsOpen, `LpWithdraw of 1 atom with the book's records open: ${w1.landed ? "LANDED" : "refused " + w1.code} (want 1036)`); }
+    { const xh = await B.st(); const head = xh.lm.lp.eq > xh.lm.lp.reqS ? xh.lm.lp.eq - xh.lm.lp.reqS : 0n; lo = head > 100_000n ? head - 100_000n : 0n;
+      if (lo > 0n) await burnLpCapital(conn, RPC, { portfolio: B.LP, dex: DEX, vault: VAULT }, lo); }
+    const a = { landed: lo > 0n, code: "burn" } as any;
     x = await B.st(); const p0 = x.mark;
     check(`${tag}3.lp-withdraws-to-lock`, a.landed && x.lm.lp.eq >= x.lm.lp.reqL && x.lm.lp.eq - x.lm.lp.reqL <= 1_000_000n, `LP withdraws ${fx(lo)}: ${a.landed ? "landed" : "refused " + a.code}; LP settled ${fx(x.lm.lp.eq)}, stress lock ${fx(x.lm.lp.reqL)}, σ ${x.c.padBps}`);
     const n1 = await pushDir(B.MK, (p0 * (10_000n - swing)) / 10_000n); await fresh(B.MK);
