@@ -434,7 +434,7 @@
       "len": 101368,
       "hashFile": "companions/ci/risk-elf-hashes.txt",
       "hashFileEntry": "build/risk_controller.so",
-      "devnetId": null,
+      "devnetId": "EMEGnvmgdGtX4hLdcrnNdGd7VaPBi9r7u567iwpz4gYq",
       "authority": {
         "policy": "UNSET",
         "timelockHours": null
