@@ -49,12 +49,29 @@ jobs:
       - name: Custody fee code against the independent Agave v4.4.2 reference (unit5, unit6, differential fuzz on a fixed and a printed random seed)
         working-directory: companions
         run: ./ci/check-custody-fee-fuzz.sh
-      - name: Custody client mutants are killed (every make-client-mutants-custody.sh mutant vs unit5 + unit6 + fuzz)
+      - name: Custody client mutants are killed (the hand-named and cbop mutants of make-client-mutants-custody.sh vs unit5 + unit6 + unit7 + fuzz)
         working-directory: companions
-        run: ./ci/check-custody-mutants.sh
+        run: FAMILY=named MUTANT_JOBS=4 ./ci/check-custody-mutants.sh
       - name: Spec list of unit6 rows that fail on the 44c061c8 client equals the red log and a fresh run
         working-directory: companions
         run: ./ci/check-custody-red-list.sh
+  custody-opmutants:
+    # Checklist item 4 (add-on product-safety checklist, 21 Dec 2026): the mutant set of the custody client is generated from the source
+    # (ci/gen-custody-opmutants.mjs: every branch condition, operator, literal and `!` of the money-path functions); each must be killed by
+    # unit5, unit6, unit7 or the coverage mirror, or be listed in ci/opmut-equiv-*.tsv with a reason.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned node packages
+        working-directory: companions
+        run: ./ci/node-deps.sh
+      - name: Generated client mutants (op family) are killed or listed as equivalent
+        working-directory: companions
+        run: FAMILY=op MUTANT_JOBS=4 ./ci/check-custody-mutants.sh
   btranche-client-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15

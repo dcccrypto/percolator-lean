@@ -1,4 +1,4 @@
-updated: 2026-12-21 (v7.12, after council lean-custody-r19; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
+updated: 2026-12-21 (v7.13, checklist lane; v7.12 was after council lean-custody-r19; ELF df831cf6 = the pin in ci/custody-elf-hashes.txt, built at the compiler pin a653dcf)
 # Spec: PositionCustody (`Companions/PositionCustody.lean`): position NFTs over Core portfolios
 
 This is the current spec. Notes for v1-v7.1 are in `~/leanmig/lanes/lean-custody-fix8/spec-nft-custody-before-fix8.md` and in the
@@ -260,7 +260,7 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   fee payer (Priced sale); the cites of find6:G4, unit5 and the coverage-mirror log (re-run on the head client). The Lean edits are comments.
   No program or wire change.
 - v7.12 (lane addon-custody-pass; councils r18, r19): the fuzz gains level C, a fixed enumeration of ComputeBudget inputs compared with the
-  reference: each data length of each known instruction from 1 B to the longest that fits the 1232-byte transaction (LMAX, printed by the run),
+  reference: each data length of each known instruction from 1 B to LMAX (v7.13: 1232 B for the sale shapes),
   each length to LMAX for the unknown discriminants 0, 5 and 255 and each discriminant 0-255 at chosen lengths; each heap value within
   1100 B of 32 KiB and of 256 KiB and each multiple of 256 to 512 KiB; loaded limits at each power of two +-1; limit, price and duplicate
   edges; each rejected form next to a long form and an account. Per input, landed or not, it checks the rejected flag, the fee figure and
@@ -269,3 +269,10 @@ Ops 1-5 and 7 share the prefix `[crec, holder(S), holderTok, percProg, custPda]`
   ComputeBudget code (cbop*; three equivalent edits are listed in make-client-mutants-custody.sh), and requires the fuzz itself to kill the
   council mutants and cbop19. The coverage-mirror log is checked in CI against the head client. Priced sale names the seller-built sale that
   fails at landing. No client, program or wire change.
+- v7.13 (lane checklist-custody; add-on checklist of 21 Dec 2026, items 4 and 6): fuzz level C sweeps the ComputeBudget data lengths 1 to
+  LMAX = 1232 B, the packet limit, a constant of the protocol and not a number derived from a sale shape (v7.12 took 496 B from one shape; the
+  shapes with a SOL payment, no payment or a non-signing holder fit 526, 575 and 639 B). The priced sweep and the unknown discriminants use the same
+  bound, and a rejected ComputeBudget instruction that carries an account is in the sets. The client mutants are generated from the source:
+  `ci/gen-custody-opmutants.mjs` (the branch conditions, relational, logical and arithmetic operators, literals and `!` of the client's
+  money-path functions) next to the cbop family, and `ci/gen-custody-guard-mutants.py` (the guards of the program). Plain-words known limits for users:
+  `docs/custody-known-limits.md`. No client, program or wire change.

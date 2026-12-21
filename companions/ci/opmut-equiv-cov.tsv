@@ -1,0 +1,32 @@
+op0125	marketBacking	161	if->true	maxFrontBps > 0n => true	bps=0 (the only input that skips the block): nav*0/10000=0 (L163), so capIns=0, `0 > F` is false for every F>=0 (L164) and availIns=0n, the initial value (L160).
+op0127	marketBacking	161	rel >->>=	> => >=	`bps >= 0` is true only extra for bps=0, and then the block yields availIns=0n as shown for op0125 (L163-164): same as the skipped block.
+op0132	marketBacking	162	rel >->>=	> => >=	`I > U64_MAX-F` vs `>=`: at I = U64_MAX-F both branches give nav = U64_MAX (I+F = U64_MAX, L162); u64 inputs so I+F cannot differ otherwise.
+op0135	marketBacking	163	?:->false	maxFrontBps === 10_000n => false	`bps===10000 ? nav : nav*bps/10000` : for bps=10000 the else arm is nav*10000n/10000n = nav exactly (bigint, no rounding), so forcing the else arm never changes capIns (L163).
+op0148	marketBacking	164	rel >->>=	> => >=	`capIns > F ? X : 0n` with `>=`: at capIns=F the true arm gives (capIns-F < I ? 0 : I) = 0 when I>0 and I (=0) when I=0, so always 0n = the else arm (L164).
+op0152	marketBacking	164	rel <-><=	< => <=	`capIns-F < I ? capIns-F : I` with `<=`: at capIns-F = I both arms are the same value (L164).
+op0163	marketBacking	168	drop-left ||	P === 0n || R >= P => (R >= P)	`P===0n || R>=P || X` -> `R>=P || X`: P=0 implies R>=0 (R is a u64 read, L159/168), so the dropped left disjunct is subsumed by R>=P.
+op0172	marketBacking	168	drop-left &&	maxFrontBps > 0n && R + availIns <= U64_MAX => (R + availIns <= U64_MAX)	drops `bps>0` from the third disjunct: for bps=0 availIns=0n (L160-161 skipped), so `R+0<=U64_MAX && R+0>=P` equals `R>=P`, which the second disjunct (L168) already tests; for bps>0 unchanged.
+op0177	marketBacking	168	rel >->>=	> => >=	`bps >= 0` differs only at bps=0, where availIns=0 so the clause reduces to R>=P (R+0<=U64_MAX always), already the second disjunct (L168).
+op0196	legRefreshOutcome	181	drop-right &&	side !== 0 && rawBasis > 0n => (side !== 0)	drops `rawBasis > 0n` (L181, side!==0 stays): at rawBasis=0 gain raw=0*(dk)/KDEN=0 (L182) and loss=(0+KDEN-1)/KDEN=0 (L184); gain=min(0,room)=0, burned=0, so pp and P are unchanged.
+op0203	legRefreshOutcome	181	rel >->>=	> => >=	`rawBasis >= 0n`: differs only at rawBasis=0, where gain/loss are 0 as shown for op0196, so no change (L181-185).
+op0208	legRefreshOutcome	182	rel >->>=	> => >=	`k > entryK` with `>=`: at k=entryK raw=0 (L182), gain=0, pp and P unchanged; the original falls to the else-if where entryK>k is false: also no change.
+op0213	legRefreshOutcome	182	if->false	raw > U64_MAX => false	`raw > U64_MAX` clamp skipped: gain = min(raw, room) (L183) and room <= U64_MAX (roomPos, roomTot are U64_MAX minus a u64), so the clamp to U64_MAX never changes min(raw, room).
+op0216	legRefreshOutcome	182	rel >->>=	> => >=	`raw >= U64_MAX` clamp: at raw=U64_MAX the clamp assigns the same value (L182).
+op0221	legRefreshOutcome	183	rel <-><=	< => <=	`roomPos <= roomTot ? roomPos : roomTot` : at equality both arms are the same value (L183).
+op0225	legRefreshOutcome	183	rel <-><=	< => <=	`raw <= room ? raw : room` : at equality both arms are the same value (L183).
+op0228	legRefreshOutcome	184	if->true	entryK > k => true	`else if (true)`: reached only when k<=entryK (the `k > entryK` branch is L182); at k=entryK loss=(rawBasis*0+KDEN-1)/KDEN=0 (L184), burned=0, no change, same as skipping the branch.
+op0230	legRefreshOutcome	184	rel >->>=	> => >=	`entryK >= k`: differs only at entryK=k where loss=(0+KDEN-1)/KDEN=0 (L184): no change.
+op0239	legRefreshOutcome	184	if->false	loss > U64_MAX => false	loss clamp skipped: burned = min(loss, pp) (L185) and pp <= U64_MAX (u64 input, only reduced or raised by <= room), so min(loss, pp) is the same with or without the clamp to U64_MAX.
+op0242	legRefreshOutcome	184	rel >->>=	> => >=	`loss >= U64_MAX` clamp: at equality it assigns the same value (L184).
+op0245	legRefreshOutcome	185	rel <-><=	< => <=	`loss <= pp ? loss : pp`: at equality both arms are the same value (L185).
+op0267	corePaysNow	194	drop-left &&	bk.maxFrontBps > 0n && P > 0n => (P > 0n)	corePaysNow is not exported; called only from L188 after L187 `pp===0n` returned, so posPnl>0. Dropping `bps>0` (L194): bps=0 gives availIns=0 (L160), tot=R; L193 already returned true when R>=P && P>0, so reaching L194 with P>0 means R<P, tot>=P is false; with P=0 `posPnl<=P` is false for posPnl>0. Result false either way.
+op0268	corePaysNow	194	drop-right &&	bk.maxFrontBps > 0n && P > 0n => (bk.maxFrontBps > 0n)	corePaysNow (not exported, L188 after the L187 guard, posPnl>0). Dropping `P>0` (L194): at P=0, `posPnl <= P` = `posPnl <= 0` is false for posPnl>0, so the result is false = the fall-through return at L195.
+op0270	corePaysNow	194	if->true	bk.maxFrontBps > 0n && P > 0n => true	corePaysNow (L187 guard, posPnl>0): forcing the L194 block for bps=0 or P=0: bps=0 -> tot=R<P (else L193 returned) so false; P=0 -> posPnl<=0 false. Both equal the L195 `return false`.
+op0272	corePaysNow	194	rel >->>=	> => >=	corePaysNow: `bps >= 0` only adds bps=0; there tot=R+0 < P after the L193 miss (or P=0 -> posPnl<=P false), so false, as at L195.
+op0274	corePaysNow	194	log &&->||	&& => ||	corePaysNow: `bps>0 || P>0` adds the cases bps=0,P>0 (tot=R<P after L193 miss: false) and bps>0,P=0 (posPnl<=0 false since posPnl>0 by the L187 guard): both false as at L195.
+op0276	corePaysNow	194	rel >->>=	> => >=	corePaysNow: `P >= 0` adds P=0, where `posPnl <= P` is false for posPnl>0 (L187 guard): false as at L195.
+op0316	lazyLegPnl	201	if->false	rawBasis === 0n => false	`if (false)`: at rawBasis=0 the code continues: gain = (0*(k-entryK))/KDEN = 0n (L202), loss = -((0+KDEN-1n)/KDEN) = -0n = 0n (L203; bigint has no negative zero), else 0n (L204): always 0n.
+op0324	lazyLegPnl	202	rel >->>=	> => >=	`k >= entryK`: differs only at k=entryK where (rawBasis*0)/KDEN = 0n = the final `return 0n` (L202,L204).
+op0330	lazyLegPnl	203	if->true	entryK > k => true	`if (true)` for the second branch: reached only when k<=entryK (L202 returned for k>entryK); at k=entryK it returns -((0+KDEN-1)/KDEN) = 0n = L204's 0n.
+op0332	lazyLegPnl	203	rel >->>=	> => >=	`entryK >= k`: differs only at entryK=k, returning -((0+KDEN-1)/KDEN) = 0n = L204's 0n.
+op0414	positionValue	226	rel >->>=	> => >=	`v >= 0n ? v : 0n`: at v=0 returns v=0n, the same as the else arm 0n (L226).

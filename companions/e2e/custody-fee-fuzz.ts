@@ -164,8 +164,10 @@ async function main() {
   //  checkSaleTransaction against the reference. Levels A and B draw values from pools, so a mutant whose boundary falls between pool values
   //  survived them (r15-r18); r19 showed the same for a length bound picked by hand. Here every dimension is enumerated up to the bound the
   //  protocol sets, not one we chose:
-  //   lengths   every data length 1..LMAX of each known instruction (LMAX = the longest that still fits the 1232-byte transaction with the
-  //             agreed payment and Op 7; computed and printed, and LMAX+1 must not fit), with the limit also under a price so that its
+  //   lengths   every data length 1..LMAX of each known instruction, with LMAX = 1232 = the packet limit, a constant of the protocol and not
+  //             a number derived from any sale shape (r19 recheck: 496 B derived from one shape left 497-639 B open for the shapes that fit more).
+  //             No instruction's data can be longer than the transaction that carries it, and neither the client nor the reference looks at
+  //             the packet size, so the swept domain is every length a transaction can hold; the limit is also under a price so that its
   //             value moves the fee; every length 0..LMAX of the unknown discriminants 0, 5 and 255; every discriminant 0-255 at lengths
   //             0-12 and at 13, 32, 128, 129, 255, 256, 257, LMAX
   //   values    every heap value within 1100 B of 32 KiB and of 256 KiB, every multiple of 256 to 512 KiB, u32 edges; loaded limits 0-3 and
@@ -199,13 +201,12 @@ async function main() {
     const bytesOf = (cbs: { d: number[]; acc?: boolean }[]) => Buffer.concat([head, Buffer.from([...cu16(cbs.length + 2),
       ...cbs.flatMap((c) => [cbI, ...(c.acc ? [1, selI] : [0]), ...cu16(c.d.length), ...c.d]), ...tail])]);
     const txSize = (b: Buffer) => cu16(NSIG).length + 64 * NSIG + b.length;
-    let LMAX = 0; while (txSize(bytesOf([{ d: dataOf(3, 7n, LMAX + 1) }])) <= 1232) LMAX++;
-    if (txSize(bytesOf([{ d: dataOf(3, 7n, LMAX + 1) }])) <= 1232 || LMAX < 300) fail("coverage", `level C LMAX ${LMAX}`);
+    const LMAX = 1232;   // the packet limit (PACKET_DATA_SIZE), absolute: not derived from a sale shape
     let nIn = 0;
     const sweep = (cls: string, cbs: { d: number[]; acc?: boolean }[]) => {
       const bytes = bytesOf(cbs);
-      if (txSize(bytes) > 1232) { fail("C.input-too-big", cls); return; }
-      if (nIn++ % 50 === 0) {
+      // web3.js refuses to serialize a message over the packet limit; the byte-for-byte builder check runs on the inputs that fit (the sweep itself does not need them to)
+      if (nIn++ % 50 === 0 && txSize(bytes) <= 1232) {
         const tx = new Transaction().add(...cbs.map((c) => cbIx(c.d, c.acc ? [{ pubkey: seller.publicKey, isSigner: false, isWritable: false }] : [])), pay(), op7());
         tx.feePayer = buyer.publicKey; tx.recentBlockhash = PublicKey.default.toBase58();
         if (!Buffer.from(tx.compileMessage().serialize()).equals(bytes)) { fail("C.bytes-builder", cls); return; }
@@ -238,7 +239,7 @@ async function main() {
     const price = { d: dataOf(3, 1_000_000n, 9) };
     // lengths: every length of each known instruction up to the transaction limit (the limit also under a price)
     for (let disc = 1; disc <= 4; disc++) for (let len = 1; len <= LMAX; len++) sweep("length", [{ d: dataOf(disc, val(disc), len) }]);
-    for (let len = 1; len <= LMAX - 16; len++) sweep("length-priced", [{ d: dataOf(2, 300_000n, len) }, price]);
+    for (let len = 1; len <= LMAX; len++) sweep("length-priced", [{ d: dataOf(2, 300_000n, len) }, price]);
     // discriminants: 0-255 at short and long lengths (value 65536: a client that read it as a known instruction would let it land; and 0)
     for (let disc = 0; disc < 256; disc++) {
       if (disc >= 1 && disc <= 4) { sweep("disc", [{ d: [] }]); continue; }
@@ -262,11 +263,13 @@ async function main() {
     for (let a = 1; a <= 4; a++) for (let b = 1; b <= 4; b++) for (const v0 of [val(a), 0n])
       sweep("pair", [{ d: dataOf(a, v0, NEED[a]) }, { d: dataOf(b, val(b) + 1n, NEED[b]) }]);
     for (let a = 1; a <= 4; a++) sweep("accounts", [{ d: dataOf(a, val(a), NEED[a]), acc: true }]);
-    const rejForms: { d: number[] }[][] = [[{ d: dataOf(9, 65536n, 5) }], [{ d: [] }], [{ d: dataOf(3, 7n, 5) }], [{ d: dataOf(1, 1000n, 5) }],
-      [{ d: dataOf(4, 0n, 5) }], [{ d: dataOf(2, 1n, 5) }, { d: dataOf(2, 2n, 5) }]];
+    const rejForms: { d: number[]; acc?: boolean }[][] = [[{ d: dataOf(9, 65536n, 5) }], [{ d: [] }], [{ d: dataOf(3, 7n, 5) }], [{ d: dataOf(1, 1000n, 5) }],
+      [{ d: dataOf(4, 0n, 5) }], [{ d: dataOf(2, 1n, 5) }, { d: dataOf(2, 2n, 5) }],
+      // the rejected instruction itself carries an account (r19 recheck note FACCAFTERREJ / FACCONCE / FFORMONCE)
+      [{ d: dataOf(9, 65536n, 5), acc: true }], [{ d: [], acc: true }], [{ d: dataOf(1, 1000n, 5), acc: true }], [{ d: dataOf(3, 7n, 40), acc: true }]];
     const others: { d: number[]; acc?: boolean }[][] = [[{ d: dataOf(3, 7n, 40) }], [{ d: dataOf(2, 300_000n, 5), acc: true }], [{ d: dataOf(4, 65536n, 300), acc: true }]];
     for (const rj of rejForms) for (const o of others) { sweep("mixed", [...rj, ...o]); sweep("mixed", [...o, ...rj]); }
-    console.log(`custody-fee-fuzz level C: LMAX ${LMAX} B (longest ComputeBudget data that fits the 1232-byte transaction here)`);
+    console.log(`custody-fee-fuzz level C: LMAX ${LMAX} B (the 1232-byte packet limit, absolute; every ComputeBudget data length 1..${LMAX} swept)`);
     for (const k of ["C.ref-rejected", "C.ref-lands", "C.ref-rejected-with-form", "C.ref-rejected-with-accounts", "C.prio-saturated", "C.bytes-checked"])
       if (!stats[k]) fail("coverage", `level C produced no ${k}`);
   }

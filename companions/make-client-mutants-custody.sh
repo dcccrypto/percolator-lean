@@ -198,7 +198,9 @@ def _cbops():
 for n, (a, b, r) in enumerate(_cbops()):
     open(f'client/custody_mut_cbop{n:02d}.ts', 'w').write(src[:a] + r + src[b:])
 PY
+# checklist item 4 (21 Dec): the generated op* family, every money-path branch of the client (ci/gen-custody-opmutants.mjs); manifest in $OPMUT_MANIFEST
+node ci/gen-custody-opmutants.mjs client "${OPMUT_MANIFEST:-/tmp/custody-opmutants.tsv}"
 ls client/custody_mut_*.ts e2e/custody-findings5-cm-*.ts | wc -l
 # the generated cbop mutants are not type-checked: an operator flip can make TypeScript narrowing complain (cbop13: disc !== 0) while the JS
 # runs; the gate (FATAL = the fuzz could not load or run the client) catches a mutant that does not run
-for f in client/custody_mut_*.ts; do case $f in *_cbop*) continue;; esac; node_modules/.bin/tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck $f 2>&1 | head -3; done
+for f in client/custody_mut_*.ts; do case $f in *_cbop*|*_op[0-9]*) continue;; esac; node_modules/.bin/tsc --noEmit --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck $f 2>&1 | head -3; done
