@@ -244,7 +244,8 @@ test('L1 CLI: a node that drops context.slot gives exit 2 (not a PASS, not a FAI
 // ---- review round 3 L3: per-call timeout, --json on exit 2, the expectations in the JSON header ----
 test('L3 makeRpc: every call carries an AbortSignal; a node that never answers is an error after timeoutMs (no retry hang)', async () => {
   let sig = null;
-  const hang = (url, init) => { sig = init.signal; return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason))); };
+  // AbortSignal.timeout timers are unref'd (a real socket keeps the loop alive); a ref'd timer stands in for the socket here
+  const hang = (url, init) => { sig = init.signal; return new Promise((_, rej) => { const keep = setInterval(() => {}, 1000); init.signal.addEventListener('abort', () => { clearInterval(keep); rej(init.signal.reason); }); }); };
   const t0 = Date.now();
   await assert.rejects(makeRpc('http://x', { fetchImpl: hang, retries: 0, timeoutMs: 80 }).call('getGenesisHash'));
   assert.ok(sig instanceof AbortSignal); assert.ok(Date.now() - t0 < 3000);
