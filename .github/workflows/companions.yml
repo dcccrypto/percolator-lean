@@ -121,7 +121,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Pinned node packages (typescript: the evidence check reads each e2e test's imports with the real TypeScript pre-processor)
+      - name: Pinned node packages (typescript, which the evidence check uses to read each e2e test's imports with the real TypeScript pre-processor)
         working-directory: companions
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: FeedRelay ELF certified + hash
