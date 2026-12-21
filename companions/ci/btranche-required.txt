@@ -39,4 +39,7 @@ a market that is not final, a notice
 design: D1 Deposit price guard
 design: X10 settle wrap
 design: X11 payout rounding
-until a later gain to the buffer
+is also refused (1069) when the junior that stays would be less than
+the 1081 refusal ends once the senior value is back at the claim, and the 1069 refusal once the junior that stays is at least
+Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final
+the next deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares

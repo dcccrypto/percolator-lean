@@ -48,7 +48,10 @@ function visit(n) {
 }
 visit(sf);
 // r16 (pre-review F1, the r13 MED-1 class gated on an input): CODE rows. One entry per top-level statement of the file: its name and the sha256 of its
-// tokens (comments and whitespace dropped, tokens joined by one space), so ANY code edit, with or without a new literal, changes a row.
+// tokens (comments and whitespace dropped, tokens joined by one space), so a code edit, with or without a new literal, changes a row.
+// r16c (council r15 #2): a token that has a line break before it (in the whitespace or comments since the previous token) is hashed with a "\n" prefix,
+// so a line break that changes automatic semicolon insertion (`return out;` -> `return` + newline + `out;`) changes the row; so does any other change of
+// line breaks between tokens (a reformat needs a regen). Line breaks inside a token (a template's raw text) are part of that token's text.
 import { createHash } from "node:crypto";
 const declName = (st) => {
   const nm = (n) => (n && n.name && ts.isIdentifier(n.name) ? n.name.text : "?");
@@ -61,14 +64,18 @@ const declName = (st) => {
   if (ts.isImportDeclaration(st)) return `import ${st.moduleSpecifier.getText(sf)}`;
   return `stmt ${S[st.kind]}`;
 };
+let prevEnd = -1;
 const leaves = (n, out) => {   // the parser's own tokens (template heads/middles/tails and regexes as the parser read them); JSDoc is trivia
   if (n.kind >= S.FirstJSDocNode && n.kind <= S.LastJSDocNode) return out;
   const kids = n.getChildren(sf);
-  if (kids.length === 0) { if (n.kind !== S.EndOfFileToken) out.push(text.slice(n.getStart(sf), n.end)); }
+  if (kids.length === 0) { if (n.kind !== S.EndOfFileToken) { const a = n.getStart(sf);
+    const lb = prevEnd >= 0 && /[\n\r\u2028\u2029]/.test(text.slice(prevEnd, a));
+    out.push((lb ? "\n" : "") + text.slice(a, n.end)); prevEnd = n.end; } }
   else for (const c of kids) leaves(c, out);
   return out;
 };
 const decls = sf.statements.map((st) => {
+  prevEnd = -1;   // a statement's first token: the line break before it is not part of the statement
   const toks = leaves(st, []);
   return { name: declName(st), line: lineOf(st.getStart(sf)), sha: createHash("sha256").update(toks.join(" ")).digest("hex"), n: toks.length };
 });

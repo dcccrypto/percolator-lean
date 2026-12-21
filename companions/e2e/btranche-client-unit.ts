@@ -14,19 +14,20 @@ const k = () => Keypair.generate().publicKey;
 const D = 40n, W = 10n;
 const cfgKey = k();
 const env: TrEnv = { prog: k(), cfg: cfgKey, staging: k(), imReceipt: k(), pool: k(), dex: k(), market: k(), mint: k(), dexVault: k(), tokenProgram: k(), imProg: k(), percProg: k() };
-function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null; decimals?: number | null; V?: bigint } = {}) {
+function view(o: { version?: number; jv?: bigint; jPending?: bigint; jUnlock?: bigint; sv?: bigint; claim?: bigint; seniorShares?: bigint; now?: bigint; gate?: number; allowFreeze?: number | null; decimals?: number | null; V?: bigint; jclaim?: bigint } = {}) {
   const cfg = { version: o.version ?? 7, jv: o.jv ?? 39_999_000n, jPending: o.jPending ?? 0n, jUnlock: o.jUnlock ?? 0n, sv: o.sv ?? 100_000_000n, seniorShares: o.seniorShares ?? 100_000_000n,
     exitDelay: D, exitWindow: W, exitMode: 0n, juniorMinBps: 2000n, seniorGainBps: 8000n } as any;
-  cfg.claim = o.claim ?? cfg.sv; cfg.jclaim = cfg.jv;
+  cfg.claim = o.claim ?? cfg.sv; cfg.jclaim = o.jclaim ?? cfg.jv;
   return { cfg, V: o.V ?? cfg.sv + cfg.jv, foreignShares: 0n, now: o.now ?? 1_000n, gate: o.gate ?? GATE.flat, allowFreeze: o.allowFreeze, decimals: o.decimals === undefined ? 6 : o.decimals } as any;
 }
 const U = (n: bigint) => (Number(n) / 1e6).toFixed(6);   // sample tranches use 6 decimals
 
 // quote -> deposit binding
 { const q = stakerQuoteOf(cfgKey, view({ jPending: 9_999_000n, jUnlock: 1_090n }), []);
-  const sd = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 60_000_000n });
+  // r16c: 40 (not 60): with 30 of junior kept and juniorMinBps 2000 the program takes at most 150 of senior value (1069), so 100 + 60 is refused there and now in the quote
+  const sd = stakerDeposit(env, q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 40_000_000n });
   const all = q.disclosure.join("\n");
-  check("u1.quote-binds-minJunior", q.minJunior === 30_000_000n && sd.ix.data.length === 25 && sd.ix.data.readBigUInt64LE(17) === 30_000_000n && sd.ix.data.readBigUInt64LE(1) === 60_000_000n,
+  check("u1.quote-binds-minJunior", q.minJunior === 30_000_000n && sd.ix.data.length === 25 && sd.ix.data.readBigUInt64LE(17) === 30_000_000n && sd.ix.data.readBigUInt64LE(1) === 40_000_000n,
     `jv 39.999 - announced 9.999 -> minJunior ${U(q.minJunior)}; ix ${sd.ix.data.length} B, word 17 = ${U(sd.ix.data.readBigUInt64LE(17))}`);
   check("u2.disclosure-live-numbers", all.includes(`stays after announced releases: ${U(30_000_000n)}`) && all.includes("usable only from slot 1090 to slot 1140") && all.includes("plus 1 atom")
     && all.includes("last stakers to stay can lose everything") && all.includes("whole life"),
@@ -161,15 +162,28 @@ const SS0 = 100_000_000n, SV0 = 100_000_000n;
   const ix0 = depositSenior(env, { ...a1, minShares: 0n }), ix7 = depositSenior(env, { ...a1, minShares: 7n });
   check("u25.raw-needs-minShares", msg.includes("minShares is required") && ix0.data.readBigUInt64LE(9) === 0n && ix7.data.readBigUInt64LE(9) === 7n,
     `depositSenior without minShares: ${msg || "NO THROW"}; explicit 0n -> word 9 = ${ix0.data.readBigUInt64LE(9)}, 7n -> ${ix7.data.readBigUInt64LE(9)}`); }
-{ // r16b (council r14 finding 1): a wiped-out class with real stakers' shares left re-opens to deposits once a later gain restores the senior deficit;
-  // the disclosure says so (refused 1075, then 1081, until the senior value is back at the stakers' claim, or until the last of them has exited)
-  const base = { seniorShares: 2_000n, sv: 0n, claim: 1_000_000n, jv: 39_999_000n };
-  const at = (gain: bigint) => { const q = stakerQuoteOf(cfgKey, view({ ...base, V: 39_999_000n + gain }), []); return { q, m: mintQuote(q.books, 5_000_000n) }; };
-  const g0 = at(0n), g4 = at(400_000n), g10 = at(1_000_000n);
+{ // r16c (council r15 finding 1): the reachable books after a loss beyond the junior (jv 0: the junior takes a loss first). A gain restores the senior
+  // claim first (1081 ends) and the junior after it; the cushion (1069, every branch) refuses until the junior that stays covers juniorMinBps of sv + credit
+  const base = { seniorShares: 1_000_000n, sv: 400_000n, claim: 1_000_000n, jv: 0n, jclaim: 300_000n };
+  const at = (gain: bigint, b: object = base) => { const q = stakerQuoteOf(cfgKey, view({ ...base, ...b, V: 400_000n + gain }), []); return { q, m: mintQuote(q.books, 100_000n) }; };
+  const w0 = (() => { const q = stakerQuoteOf(cfgKey, view({ ...base, sv: 0n, V: 0n }), []); return mintQuote(q.books, 100_000n); })();
+  const g0 = at(0n), g6 = at(600_000n), g9 = at(900_000n);
   const all = g0.q.disclosure.join(" ");
-  check("u26.wiped-class-reopens-after-gain", g0.m.refusal === "wiped-out" && g4.m.refusal === "deficit-open" && g10.m.refusal === null && g10.m.shares > 0n
-    && all.includes("until a later gain to the buffer") && all.includes("brought the senior value back to the stakers' claim") && all.includes("1081"),
-    `ss 2000, sv 0, claim 1.0: gain 0 -> ${g0.m.refusal}, gain 0.4 -> ${g4.m.refusal}, gain 1.0 -> ${g10.m.refusal ?? "lands"} (${g10.m.shares} shares); the disclosure states the re-opening`); }
+  let thrown = ""; try { stakerDeposit(env, g6.q, { receipt: k(), freshReceipt: true, owner: k(), sourceToken: k(), amount: 100_000n }); } catch (e) { thrown = String((e as Error).message); }
+  check("u26.reopen-needs-claim-and-cushion", w0.refusal === "wiped-out" && g0.m.refusal === "deficit-open" && g6.m.refusal === "junior-cushion" && g6.q.books.L.sv === 1_000_000n && g6.q.books.L.jv === 0n
+    && g9.m.refusal === null && g9.q.books.L.jv === 300_000n && g9.m.shares === 100_000n && thrown.includes("junior-cushion")
+    && all.includes("the 1081 refusal ends once the senior value is back at the claim, and the 1069 refusal once the junior that stays is at least")
+    && all.includes("Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final") && all.includes("(1075)"),
+    `after a loss beyond the junior (sv 0.4 of claim 1.0, jv 0): sv 0 -> ${w0.refusal}; gain 0 -> ${g0.m.refusal}; gain 0.6 (sv back at claim, jv ${g6.q.books.L.jv}) -> ${g6.m.refusal} (stakerDeposit throws: ${thrown ? "yes" : "NO"}); gain 0.9 (jv ${g9.q.books.L.jv}) -> ${g9.m.refusal ?? "lands"} (${g9.m.shares} shares); the disclosure states both premises`); }
+{ // r16c (council r15 finding 1 + NOTE 4): after the last real staker exits only the 1000 dead shares are left: a re-seed if sv is 0 (and the cushion
+  // still applies), else priced at the dead shares' value (the deficit is forgiven), not a re-seed
+  const q = (o: object) => stakerQuoteOf(cfgKey, view({ seniorShares: 1_000n, ...o }), []);
+  const a = mintQuote(q({ sv: 0n, claim: 1_000n, jv: 0n }).books, 500_000n), b = mintQuote(q({ sv: 0n, claim: 1_000n, jv: 200_000n }).books, 500_000n);
+  const c = mintQuote(q({ sv: 400n, claim: 1_000n, jv: 5_000_000n }).books, 500_000n);
+  const all = q({ sv: 0n, jv: 0n }).disclosure.join(" ");
+  check("u27.last-exit-reseed-or-priced", a.reseed && a.refusal === "junior-cushion" && b.reseed && b.refusal === null && b.shares === 499_000n && !c.reseed && c.refusal === null && c.shares === 1_250_000n
+    && all.includes("the next deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares"),
+    `dead shares only: sv 0 jv 0 -> re-seed ${a.reseed}, ${a.refusal}; sv 0 jv 0.2 -> re-seed ${b.reseed}, ${b.refusal ?? "lands"} ${b.shares}; sv 400 atoms claim 1000 -> re-seed ${c.reseed}, ${c.refusal ?? "lands"} ${c.shares} shares (priced at sv / 1000)`); }
 
 const failed = rows.filter((x) => !x.ok).length;
 console.log(`\nBTRANCHE CLIENT UNIT: ${rows.length - failed} ok / ${failed} failed`);

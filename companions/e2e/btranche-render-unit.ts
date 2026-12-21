@@ -183,7 +183,8 @@ const ALL_V7 = new Set(["on a dex created with allowFreeze 1", "the quote-token 
   "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)", "Direct InsuranceModule",
   "goes to the creator once the market is final", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)",
   "a deposit that is not a re-seed is refused (1090) when the shares it mints would be worth more than 1 bp", "sets minShares from a live quote",
-  "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms", "until a later gain to the buffer"]);
+  "upgrade authority", "priced at the value Core has charged", "seniorGainBps", "1000 atoms",
+  "is also refused (1069) when the junior that stays would be less than", "the 1081 refusal ends once the senior value is back at the claim, and the 1069 refusal once the junior that stays is at least", "Core winds the market down when a charge empties the buffer of an ACTIVE market, a step that is final", "the next deposit is a re-seed if the senior value is 0, and otherwise it is priced at the value left to the dead shares"]);
 // entries that hold for every version of the cfg, so for the v4 - v6 scenarios as well
 const ALL_VERSIONS = new Set(["Direct InsuranceModule", "stays after announced releases:", "Residual (inherited from Toly's InsuranceModule delayed exits)", "Core charges to the buffer is taken from the junior first",
   "not a promise that no staker loses anything", "ANY single open position", "whole life", "plus 1 atom", "last stakers to stay can lose everything", "A gets 50 (fair 30)", "B keeps 10 (fair 30)",
@@ -223,10 +224,12 @@ check("r6.every-disclosure-literal-rendered", never.length === 0, `${lits.filter
 const AMOUNTS = [60_000_000n, 1_990_000_000n, 1_000n];
 // r16b (council r14 finding 5): the books also take every branch of the rule, not only the priced one: re-seed (ss 0 / 1000, a stale claim is reset),
 // below the dead shares, wiped-out (ss > 1000, sv 0), open deficit (ss > 1000, claim > sv), and the forgiven deficit (ss <= 1000, claim > sv: priced)
-const BOOKS: [string, { sv: bigint; seniorShares: bigint; claim: bigint }][] = [
+// r16c (council r15 finding 1): + the cushion (1069, every branch): refused when (sv + credit) * juniorMinBps > kept * 10000; book "cushion": the
+// reachable books after a loss beyond the junior, restored to the claim (sv == claim, jv 0)
+const BOOKS: [string, { sv: bigint; seniorShares: bigint; claim: bigint; jv?: bigint }][] = [
   ["reseed-empty", { sv: 0n, seniorShares: 0n, claim: 0n }], ["reseed-dead", { sv: 0n, seniorShares: 1_000n, claim: 0n }], ["reseed-dead-claim", { sv: 0n, seniorShares: 1_000n, claim: 5n }],
   ["wiped", { sv: 0n, seniorShares: 2_000n, claim: 1_000_000n }], ["deficit", { sv: 900_000_000n, seniorShares: 1_000_000_000n, claim: 1_000_000_000n }],
-  ["forgiven", { sv: 5_000_000n, seniorShares: 1_000n, claim: 10_000_000n }]];
+  ["forgiven", { sv: 5_000_000n, seniorShares: 1_000n, claim: 10_000_000n }], ["cushion", { sv: 1_000_000_000n, seniorShares: 1_000_000_000n, claim: 1_000_000_000n, jv: 0n }]];
 let nInv = 0, nLand = 0, nRef = 0; const badInv: string[] = []; const br: Record<string, number> = {};
 const r7 = (n: string, o: VO) => {
   const v = view(o), q = stakerQuoteOf(cfgKey, v, []);
@@ -238,6 +241,7 @@ const r7 = (n: string, o: VO) => {
     else if (sv === 0n) { b = "wiped"; refused = true; }
     else if (ss > 1000n && c.claim > sv) { b = "deficit"; refused = true; }
     else { b = ss <= 1000n && c.claim > sv ? "forgiven" : "priced"; shares = (amt * ss) / sv; refused = shares === 0n || !(amt * ss * 9999n <= shares * sv * 10000n); if (refused) b += "-refused"; }
+    if (!refused && (sv + amt) * c.juniorMinBps > kept * 10_000n) { b = "cushion"; refused = true; }
     br[b] = (br[b] ?? 0) + 1;
     const floor = (shares * 9950n) / 10000n, wantMin = shares > 0n && floor === 0n ? 1n : floor;
     let ix: { data: Buffer } | null = null, thrownMsg = "";
@@ -252,7 +256,7 @@ const r7 = (n: string, o: VO) => {
 };
 for (const [n, s] of Object.entries(sc)) if (n.startsWith("v7-")) r7(n, s.o);
 for (const [n, s] of Object.entries(sc)) if (n.startsWith("v7-") && n.includes("|f7|s8000|ss-")) for (const [bn, bo] of BOOKS) r7(`${n}|${bn}`, { ...s.o, ...bo });
-const BRANCHES = ["priced", "priced-refused", "reseed", "below-dead", "wiped", "deficit", "forgiven"];
+const BRANCHES = ["priced", "priced-refused", "reseed", "below-dead", "wiped", "deficit", "forgiven", "cushion"];
 check("r7.deposit-words-match-model", nInv > 5000 && nLand > 1000 && nRef > 1000 && BRANCHES.every((b) => (br[b] ?? 0) > 0) && badInv.length === 0,
   `${nInv} staker-path deposits over the v7 grid and ${BOOKS.length} branch books (${nLand} built, ${nRef} refused by the model; branches ${BRANCHES.map((b) => `${b} ${br[b] ?? 0}`).join(", ")}); ${badInv.length} differ from the model${badInv.length ? ": " + badInv.slice(0, 4).join(" | ") : ""}`);
 

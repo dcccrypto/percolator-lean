@@ -14,7 +14,7 @@
 4. TABLE and STRUCTURE: a quoted theorem statement that differs from the signature (a dropped premise), a missing theorem or test row, an unused id,
    an unknown id, a missing or duplicated canonical block, a missing X8, a line cite.
 5. CODE rows (r16, pre-review F1): each probe of ci/btranche_probes.py (P2, P3, P5, P6: code edits with no new literal, acting on a real-cluster slot or
-   gate OPEN), a flipped operator, a deleted code row and a code row with a CL class are refused.
+   gate OPEN), a flipped operator, a deleted code row and a code row with a CL class are refused; r16c: so is a line break that changes ASI.
 Note: the design record is not locked (it is the canonical spec): a sentence inserted into it is not refused by this check."""
 import os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -223,6 +223,8 @@ def probe_fn(name):
 for nm in PRB.PROBES: mutate(f"code lock: probe {nm} (no new literal)", [(CLI, probe_fn(nm))], "code not registered")
 mutate("code lock: an operator flipped (>= to >) in mintQuote", [(CLI, repl("const reseed = ss <= BT_DEAD_SHARES && L.sv === 0n;", "const reseed = ss < BT_DEAD_SHARES && L.sv === 0n;"))], "code not registered")
 mutate("code lock: a code row with class CL-price-guard", [(LOCK, lambda s: re.sub(r"(client/btranche\.ts\tcode\t)PLAIN", r"\1CL-price-guard", s, count=1))], "a code row is for")
+# r16c (council r15 #2): a line break that changes ASI: `return out;` -> `return` + newline + `out;` makes trancheIdentityProblems return undefined
+mutate("code lock: ASI line break in trancheIdentityProblems (return / out;)", [(CLI, repl("    if (pool.marketId !== m.marketId) out.push(`pool marketId ${pool.marketId} != market ${m.marketId}`); } catch { out.push(\"pool / market unreadable\"); } }\n  return out;\n}", "    if (pool.marketId !== m.marketId) out.push(`pool marketId ${pool.marketId} != market ${m.marketId}`); } catch { out.push(\"pool / market unreadable\"); } }\n  return\n    out;\n}"))], "code not registered")
 mutate("code lock: a code row deleted", [(LOCK, lambda s: re.sub(r"client/btranche\.ts\tcode\tPLAIN\tfunction stakerDeposit [^\n]*\n", "", s, count=1))], "code not registered")
 print("\n".join(fails) if fails else f"OK: {len(BAD) + len(SYN)} flagged sentences, {len(GOOD)} passing sentences, {NMUT[0]} file defects refused")
 sys.exit(1 if fails else 0)

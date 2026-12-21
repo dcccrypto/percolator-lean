@@ -40,7 +40,7 @@ import { MARKET_RECORD_SIZE, deriveSplitPda, launchMarket, LaunchParams } from "
 import { pushFeedOf, initLauncherV7, activateV7, V7_MAX_STALENESS, V7_MAX_FEED_AGE, V7_MAX_CONF_BPS } from "./btranche-world.js";
 import {
   BERR, deriveTranchePda, initTranche, depositSenior, depositJunior, sync, requestExit, completeExit, juniorWithdraw,
-  liveNavOf, initPins, verifyTranche, readTranche, GATE, type TrEnv,
+  liveNavOf, initPins, verifyTranche, readTranche, GATE, type TrEnv, stakerQuoteOf, mintQuote,
 } from "../client/btranche.js";
 import { trancheVerifyAccounts } from "../client/btranche.js";
 import { BERR as BERR3, juniorRequest as juniorRequestV3, juniorComplete as juniorCompleteV3, withSweep as withSweepV3, marketSweep } from "../client/btranche-v3.js";
@@ -475,9 +475,56 @@ async function main() {
     cons("v4L.cons", r.post);
   });
 
+  // ================= r16c (council lean-buffertranche-r15 #1 / NOTE 5): re-opening after a loss beyond the junior, on chain. The junior takes a loss first,
+  //   so it is 0 here. A deposit is refused 1081 while the senior deficit is open; a gain restores the senior claim first, then the junior: refused 1069
+  //   (cushion) until the junior that stays covers juniorMinBps of sv + credit; then it lands. At each step the client quote (readTranche ->
+  //   stakerQuoteOf -> mintQuote) names the same refusal, and a refusal moves no value.
+  if (ABI >= 7) await guard("r16r", async () => { const w = await world("r16r", lcfg);
+    await w.openShort(); await w.pushPrice(118_000_000n); await w.liquidateDave();
+    const AMT = 10_000_000n;
+    const recSh = async () => parseModuleInsReceipt(await acct(w.imRec.kp.publicKey)).shares;
+    const donateV = async (dv: bigint) => { const s = await w.snap(), rs = await recSh(); const d = (dv * s.pool.totalShares + rs - 1n) / rs;   // live NAV +dv or a little more
+      await send([depositBuffer(P, V, { market: w.L.mkt, depositor: w.zed.publicKey, sourceToken: w.tok.zed, amount: d })], [w.zed]); await send([sync(w.env)], []); };
+    const step = async () => { const recE = await newProgAcct(BT, REC_SIZE), s = await w.snap(), b0 = await tokBal(w.tok.erin);
+      const mq = mintQuote(stakerQuoteOf(w.env.cfg, await readTranche(conn, w.env.cfg), []).books, AMT);
+      const code = await attempt([recE.ix, depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: AMT })], [recE.kp, w.erin]);
+      return { s, mq, code, paid: b0 - (await tokBal(w.tok.erin)), recE, post: await w.snap() }; };
+    const a = await step();
+    check("r16r.deficit-open-1081", a.s.cfg.jv === 0n && a.s.cfg.claim > a.s.cfg.sv && a.code === BERR.deficitOpen && a.mq.refusal === "deficit-open" && a.paid === 0n,
+      `after the loss: sv ${U(a.s.cfg.sv)} < claim ${U(a.s.cfg.claim)}, jv ${U(a.s.cfg.jv)}; erin deposits ${U(AMT)}: ${show(a.code)} (want ${BERR.deficitOpen}), quote ${a.mq.refusal}, paid ${U(a.paid)}`);
+    await donateV(a.s.cfg.claim - a.s.cfg.sv);
+    const b = await step(); const need = ((b.s.cfg.sv + AMT) * PARAMS.juniorMinBps + 9_999n) / 10_000n;
+    check("r16r.claim-restored-cushion-1069", b.s.cfg.sv === b.s.cfg.claim && b.s.cfg.jv < need && b.code === BERR.ratioBreached && b.mq.refusal === "junior-cushion" && b.paid === 0n,
+      `gain restored the senior claim first: sv ${U(b.s.cfg.sv)} = claim ${U(b.s.cfg.claim)}, jv ${U(b.s.cfg.jv)} < ${U(need)} (juniorMinBps ${PARAMS.juniorMinBps} of sv + credit); erin: ${show(b.code)} (want ${BERR.ratioBreached}), quote ${b.mq.refusal}, paid ${U(b.paid)}`);
+    await donateV(need - b.s.cfg.jv + 1_000_000n);
+    const c = await step(); const minted = recOf(await acct(c.recE.kp.publicKey)).shares, credit = c.post.cfg.sv - c.s.cfg.sv;
+    check("r16r.junior-restored-lands", c.s.cfg.sv === c.s.cfg.claim && c.code === null && c.mq.refusal === null && minted > 0n && minted === (credit * c.s.cfg.seniorShares) / c.s.cfg.sv && minted <= c.mq.shares && c.paid === AMT,
+      `then the junior: jv ${U(c.s.cfg.jv)}; erin deposits ${U(AMT)}: ${show(c.code)}, quote ${c.mq.refusal ?? "lands"} (${c.mq.shares} shares); minted ${minted} for credit ${U(credit)} (floor(credit * ss / sv))`);
+    cons("r16r.cons", c.post);
+  });
+
+  // ================= r16c (council r15 #1): a loss that takes the tranche's whole value empties the market's buffer (the tranche is its only depositor):
+  //   Core winds the market down (final), and the InsuranceModule refuses deposits on a market that is not ACTIVE (PErr.invalidStatus 101), before the
+  //   tranche's 1075; a donation to the wound-down market (Core DepositBuffer takes WINDDOWN) gives the senior some value back, deposits stay refused.
+  if (ABI >= 7) await guard("r16w", async () => { const w = await world("r16w", lcfg);
+    await w.openShort(); await w.pushPrice(150_000_000n); const r = await w.liquidateDave(); const m = parseMarket(await acct(w.L.mkt));
+    check("r16w.wipe-winds-market-down", r.post.cfg.sv === 0n && r.post.cfg.jv === 0n && r.post.V === 0n && m.buffer === 0n && m.status === 1 && r.post.cfg.seniorShares > 1_000n,
+      `shortfall beyond the buffer: Core charged ${U(r.debit)}; buffer ${U(m.buffer)}, status ${m.statusName}; tranche sv ${U(r.post.cfg.sv)}, jv ${U(r.post.cfg.jv)}, NAV ${U(r.post.V)}, ${r.post.cfg.seniorShares} senior shares`);
+    const dep = async () => { const recE = await newProgAcct(BT, REC_SIZE), b0 = await tokBal(w.tok.erin);
+      const code = await attempt([recE.ix, depositSenior(w.env, { minShares: 0n, minJunior: 0n, receipt: recE.kp.publicKey, freshReceipt: true, owner: w.erin.publicKey, sourceToken: w.tok.erin, amount: 10_000_000n })], [recE.kp, w.erin]);
+      return { code, paid: b0 - (await tokBal(w.tok.erin)) }; };
+    const d1 = await dep();
+    check("r16w.deposit-refused-by-im", d1.code === 101 && d1.paid === 0n, `erin deposits 10.0 on the wound-down market: ${show(d1.code)} (want 101, InsuranceModule invalidStatus: deposits need an ACTIVE market), paid ${U(d1.paid)}`);
+    await send([depositBuffer(P, V, { market: w.L.mkt, depositor: w.zed.publicKey, sourceToken: w.tok.zed, amount: 50_000_000n })], [w.zed]); await send([sync(w.env)], []);
+    const s2 = await w.snap(); const m2 = parseMarket(await acct(w.L.mkt)); const d2 = await dep();
+    check("r16w.donation-does-not-reopen", s2.cfg.sv > 0n && s2.cfg.claim > s2.cfg.sv && m2.status === 1 && d2.code === 101 && d2.paid === 0n,
+      `a 50.0 donation to the wound-down market: sv ${U(s2.cfg.sv)} of claim ${U(s2.cfg.claim)}, status ${m2.statusName}; erin deposits 10.0: ${show(d2.code)} (want 101), paid ${U(d2.paid)}`);
+    cons("r16w.cons", s2);
+  });
+
   const failed = rows.filter((x) => !x.ok).length;
   const fam = (p: string) => { const rs = rows.filter((x) => x.id.startsWith(p)); return `${p}: ${rs.filter((x) => x.ok).length}/${rs.length}${rs.some((x) => !x.ok) ? " RED" : " green"}`; };
-  const summary = ["r1-1", "r1-2", "r1-3", "r1-4", "r2-1", "r3-1", "r3-2", "v4W", "v4L"].filter((p) => rows.some((x) => x.id.startsWith(p))).map(fam).join("; ");
+  const summary = ["r1-1", "r1-2", "r1-3", "r1-4", "r2-1", "r3-1", "r3-2", "v4W", "v4L", "r16r", "r16w"].filter((p) => rows.some((x) => x.id.startsWith(p))).map(fam).join("; ");
   if (process.env.OUT_JSON) fs.writeFileSync(process.env.OUT_JSON, JSON.stringify({ abi: ABI, tranche: BT.toBase58(), rows, passed: rows.length - failed, failed, summary }, null, 1));
   console.log(`\nfamilies: ${summary}`);
   console.log(`\nBTRANCHE FINDINGS-3 E2E (ABI ${ABI}): ${rows.length - failed} ok / ${failed} failed`);
