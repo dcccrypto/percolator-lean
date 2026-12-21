@@ -119,9 +119,13 @@ async function oneDex(ctx, label, dex) {
   let cross = crossProblems(s);
   for (let attempt = 0; cross.length && attempt < 2; attempt++) {
     await sleep(sleepMs);
-    const firstSlot = s.slot; // a confirming re-read can only move forward
+    const firstSlot = s.slot, first = s; // a confirming re-read can only move forward
     s = await snapshot(ctx, dex, d0.vault, deep, true);
-    if (s.slot < firstSlot) return [warn(C, "CONS_STALE_SNAPSHOT", subject, `the confirming re-read of the Dex and vault came back at slot ${s.slot}, older than the first read of this pass (slot ${firstSlot}): a lagging node answered the retry (load-balanced url, or a failover in the middle of the pass). Conservation was NOT evaluated and clears nothing (RB-6)`, { dex, slot: s.slot, firstSlot, incomplete: true })];
+    if (s.slot < firstSlot) {
+      // the lagging retry is never evaluated and clears nothing, but the pair-only checks of the fresh FIRST read still fire (a drained vault must not hide behind a retry that is always behind)
+      const pairOnly = localProblems(first).filter((p) => PAIR_CODES.has(p.code)).map(({ reason, code, ...rest }) => crit(C, code, subject, `${reason} [slot ${firstSlot}]`, { dex, slot: firstSlot, ...rest }));
+      return [...pairOnly, warn(C, "CONS_STALE_SNAPSHOT", subject, `the confirming re-read of the Dex and vault came back at slot ${s.slot}, older than the first read of this pass (slot ${firstSlot}): a lagging node answered the retry (load-balanced url, or a failover in the middle of the pass). Only the Dex/vault pair checks of the first read were evaluated; nothing clears (RB-6)`, { dex, slot: s.slot, firstSlot, incomplete: true })];
+    }
     if (s.missingVault) return [crit(C, "CONS_VAULT_MISSING", subject, `vault token account ${d0.vault} does not exist`, { dex, vault: d0.vault, incomplete: true })];
     cross = crossProblems(s);
   }
