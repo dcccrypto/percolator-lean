@@ -308,7 +308,7 @@ test("N10 (real CLI): the plan and the signature are on stdout before the confir
   const S = await serveWorld(w); t.after(() => S.server.close());
   const p = spawn(process.execPath, [path.join(OPS, "tools/halt-relay.mjs"), "--manifest", w.mf, "--rpc", S.url, "--cluster", "devnet", "--cfg", w.ids.RELAY, "--send", "--keypair", G.file], { stdio: ["ignore", "pipe", "pipe"] });
   let out = ""; const done = new Promise((r) => p.on("close", (code, sig) => r({ code, sig })));
-  await new Promise((resolve, reject) => { const to = setTimeout(() => reject(new Error(`no "sent" line after 10 s; stdout so far: ${out}`)), 10_000); p.stdout.on("data", (d) => { out += d; if (/"event":"sent"/.test(out)) { clearTimeout(to); resolve(); } }); });
+  await new Promise((resolve, reject) => { const to = setTimeout(() => reject(new Error(`no "confirming" line after 10 s; stdout so far: ${out}`)), 10_000); p.stdout.on("data", (d) => { out += d; if (/"event":"confirming"/.test(out)) { /* the line after "sent": waiting for "sent" alone raced the next write on a slow runner */ clearTimeout(to); resolve(); } }); });
   p.kill("SIGINT"); const { sig } = await done;
   assert.equal(sig, "SIGINT"); assert.equal(w.rpc.sent.length, 1);
   const events = out.trim().split("\n").map((l) => JSON.parse(l)).map((e) => e.event);
