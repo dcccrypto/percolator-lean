@@ -12,6 +12,7 @@ SURF_FLAGS=${SURF_FLAGS:-$("$(cd "$(dirname "$0")" && pwd)/../tools/live-svm/fea
 export RPC_PORT=${RPC_PORT:-19099} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 source $REAL_HOME/leanmig/e2e/env.sh
+source "$(cd "$(dirname "$0")" && pwd)/core-label.sh"   # CORE_LABEL / PINS_REV from the pins file the step [1] gate checks
 export KEYS=$REAL_HOME/leanmig/keys/betagate-local-$LABEL OUT=$C/e2e/out/betagate-$LABEL
 export UB_PINS=$OUT/pins-built.json V2_KEY_DIR=$KEYS V2_MANIFEST=$OUT/manifest.json R9_MANIFEST=$OUT/manifest.json R9_KEY_DIR=$KEYS R9_SCRATCH=$OUT/scratch LIQ_OUT=$OUT/bed UB_OUT=$OUT/journey
 BETAGATE_SO=${BETAGATE_SO:-$C/build/percolator_betagate.so}; GATE_LAUNCHER_SO=${GATE_LAUNCHER_SO:-$C/build/betagate_gatelauncherv3.so}; export LAUNCHER_V=${LAUNCHER_V:-3}
@@ -28,7 +29,7 @@ say "[0] clean state ($OUT, $KEYS)"
 cleanup; rm -rf "$OUT" "$KEYS"; mkdir -p "$OUT/scratch" "$OUT/bed" "$OUT/journey" "$KEYS"; chmod 700 "$KEYS"
 mkdir -p $HOME/.config/solana; [ -f $HOME/.config/solana/id.json ] || $AGAVE/solana-keygen new --no-bip39-passphrase -s -o $HOME/.config/solana/id.json >/dev/null
 
-say "[1] Core ELF gate: Toly's 6 ELFs (${CORE_LABEL:-d8dee78 + lean-svm 4adb202}) sha256 == abi.ts LEAN_CODE"
+say "[1] Core ELF gate: Toly's 6 ELFs ($CORE_LABEL) sha256 == abi.ts LEAN_CODE"
 node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" ${PINS_ABI:-$REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts} $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
 say "    betagate ELF: $(shasum -a 256 $BETAGATE_SO | cut -c1-64) $(wc -c < $BETAGATE_SO) B ($BETAGATE_SO)"
 say "    launcher+gate-hook ELF: $(shasum -a 256 $GATE_LAUNCHER_SO | cut -c1-64) $(wc -c < $GATE_LAUNCHER_SO) B ($GATE_LAUNCHER_SO)"

@@ -18,21 +18,23 @@ SURF_FLAGS=${SURF_FLAGS:-$("$(cd "$(dirname "$0")" && pwd)/../tools/live-svm/fea
 export RPC_PORT=${RPC_PORT:-19711} NETWORK=local
 [ "$RPC_PORT" = 18899 ] && { echo "port 18899 belongs to the M1 lane"; exit 2; }
 # Core mix (as e2e/v8/e2e-risk-v8.sh): a653dcf percolator.so + the five d8dee78 ELFs, pins file = abi.ts with the percolator line replaced
-if [ -z "${PINS_ABI:-}" ]; then   # e2e-on-core.sh sets BUILD_DIR / PINS_ABI / CORE_LABEL for a whole six-ELF set; else this mix
+if [ -z "${PINS_ABI:-}" ]; then   # e2e-on-core.sh sets BUILD_DIR / PINS_ABI for a whole six-ELF set; else this mix
 CORE_DIR=${CORE_DIR:-$REAL_HOME/leanmig/src/percolator-lean-a653dcf/build}; OLD_DIR=$REAL_HOME/leanmig/src/percolator-lean-d8dee78/build
-CORE_SHA=a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26; CORE_LEN=113664; CORE_LABEL=a653dcf
-MIX=$C/e2e/out/build-$CORE_LABEL-lrc-$LABEL; rm -rf $MIX; mkdir -p $MIX
+CORE_SHA=a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26; CORE_LEN=113664; CORE_TAG=a653dcf
+MIX=$C/e2e/out/build-$CORE_TAG-lrc-$LABEL; rm -rf $MIX; mkdir -p $MIX
 for p in percolator oracle_adapter reward_module insurance_module oracle_amm_matcher percolator_vault; do cp $OLD_DIR/$p.so $MIX/; done
 cp $CORE_DIR/percolator.so $MIX/percolator.so
 [ "$(shasum -a 256 $MIX/percolator.so | cut -c1-64)" = "$CORE_SHA" ] || { echo "Core ELF != $CORE_SHA"; exit 1; }
-ABI=$C/e2e/out/abi-$CORE_LABEL-lrc-$LABEL.ts
-sed -E "s/^(  percolator: \{ len: )[0-9_]+(, sha256: \")[0-9a-f]+(\", since: \")[0-9a-z]+\"/\1$CORE_LEN\2$CORE_SHA\3$CORE_LABEL\"/" $REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts > $ABI
+ABI=$C/e2e/out/abi-$CORE_TAG-lrc-$LABEL.ts
+sed -E "s/^(  percolator: \{ len: )[0-9_]+(, sha256: \")[0-9a-f]+(\", since: \")[0-9a-z]+\"/\1$CORE_LEN\2$CORE_SHA\3$CORE_TAG\"/" $REAL_HOME/leanmig/src/percolator-cli/src/lean/abi.ts \
+  | sed -E "/^  (oracle_adapter|reward_module|insurance_module|oracle_amm_matcher|percolator_vault): \{ len: /s/since: \"[0-9a-z]+\"/since: \"d8dee78\"/" > $ABI   # the five come from the d8dee78 build
 grep -q "sha256: \"$CORE_SHA\"" $ABI || { echo "abi copy: percolator line not replaced"; exit 1; }
 export BUILD_DIR=$MIX PINS_ABI=$ABI
 fi
 RISK_SO=${RISK_SO:-$C/build/risk_controller.so}; export RISK_SO EXPECT_RISK_SHA=${EXPECT_RISK_SHA:-$(cut -c1-64 $C/e2e/risk-elf.sha256)}
 export EXTRA_PROGRAMS="${EXTRA_PROGRAMS:-risk=$RISK_SO}"
 source $REAL_HOME/leanmig/e2e/env.sh
+source "$(cd "$(dirname "$0")" && pwd)/core-label.sh"   # CORE_LABEL / PINS_REV from the pins file the step [1] gate checks
 # our own output + keys (env.sh derives these from the M1 lane; override every derived path)
 export KEYS=$REAL_HOME/leanmig/keys/companions-local-$LABEL OUT=$C/e2e/out/$LABEL   # per-label keys: concurrent runs never share a key dir
 export UB_PINS=$OUT/pins-built.json V2_KEY_DIR=$KEYS V2_MANIFEST=$OUT/manifest.json R9_MANIFEST=$OUT/manifest.json R9_KEY_DIR=$KEYS R9_SCRATCH=$OUT/scratch LIQ_OUT=$OUT/bed UB_OUT=$OUT/journey
@@ -50,7 +52,7 @@ say "[0] clean state ($OUT, $KEYS)"
 cleanup; rm -rf "$OUT" "$KEYS"; mkdir -p "$OUT/scratch" "$OUT/bed" "$OUT/journey" "$KEYS"; chmod 700 "$KEYS"
 mkdir -p $HOME/.config/solana; [ -f $HOME/.config/solana/id.json ] || $AGAVE/solana-keygen new --no-bip39-passphrase -s -o $HOME/.config/solana/id.json >/dev/null
 
-say "[1] Core + companion ELF gate: Toly's 6 ELFs (${CORE_LABEL:-a653dcf Core + d8dee78 five}) sha256 == abi.ts LEAN_CODE"
+say "[1] Core + companion ELF gate: Toly's 6 ELFs ($CORE_LABEL) sha256 == abi.ts LEAN_CODE"
 node $REAL_HOME/leanmig/e2e/make-pins.mjs "$BUILD_DIR" $PINS_ABI $UB_PINS | tee $OUT/hash-gate.txt; [ ${PIPESTATUS[0]} = 0 ] || fail "Toly ELF hashes != certified manifest"
 say "    launcher ELF: $(shasum -a 256 $LAUNCHER_SO | cut -c1-64) $(wc -c < $LAUNCHER_SO) B ($LAUNCHER_SO)"
 

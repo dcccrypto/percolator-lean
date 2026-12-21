@@ -236,7 +236,7 @@ else:
 def pin_len(b): return max(len(open(x, errors="replace").read().split("\n")) for x in pin_index[b])
 CITE = re.compile(r"(?:(?<![\w/.-])([A-Za-z][\w/.-]*\.(?:lean|ts|md|sh|py|json)))?:(\d+)(?:-(\d+))?\b")
 PATHTOK = re.compile(r"(?<![\w/.-])((?:logs|e2e|ci|client|docs|Companions|tests)/[\w./*<>-]*[\w*>])")
-LNAME = re.compile(r"\bLauncher(?:\.lean)?(?:'s)?:?\s+((?:`[^`]+`(?:\s*(?:/|,|and|or)\s*)?)+)")
+LNAME = re.compile(r"\bLauncher(?:\.lean)?(?:['\u2019]s)?:?\s+((?:`[^`]+`(?:\s*(?:/|,|and|or)\s*)?)+)")
 def check_cites(f, ln, p):
     q = re.sub(r"`[^`]*`", " ", p); cur = None
     for m in re.finditer(r"\b([A-Z]{2,3}):\d+", q): err(f"{f}:{ln}: alias cite {m.group(0)} (write the file name)")
@@ -254,8 +254,9 @@ def check_cites(f, ln, p):
     for m in PATHTOK.finditer(p):
         pth = m.group(1).rstrip(".")
         if "<" not in pth and not glob.glob(pth): err(f"{f}:{ln}: cited path {pth} is not in the tree")
-    for m in LNAME.finditer(p):   # a name cited as Launcher's ("Launcher `x`", "Launcher.lean `x` / `y`") is declared in Launcher.lean
+    for m in LNAME.finditer(p):   # a name cited as Launcher's ("Launcher `x`", "Launcher.lean `x` / `y`", "Launcher's `x()`", curly ’s too) is declared in Launcher.lean
         for n in re.findall(r"`([^`]*)`", m.group(1)):
+            n = re.sub(r"\(.*\)$", "", n)   # a call form `x()` / `x(a, b)` names x
             if re.fullmatch(r"[A-Za-z_][\w'.]*", n) and n.split(".")[-1] not in LDECL: err(f"{f}:{ln}: Launcher name `{n}` is not declared in {LEAN}")
 
 # ------------------------------------------------------------- 1. prose lock + theorem labels
