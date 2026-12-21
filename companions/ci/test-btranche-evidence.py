@@ -35,7 +35,10 @@ def raw(fname, edit):
     d = os.path.join(tmp, 'runs-%d' % n[0]); shutil.copytree(RUNS, d)
     p = os.path.join(d, fname)
     if edit is None: os.remove(p)
-    else: open(p, 'w').write(edit(open(p).read()))
+    else:
+        old = open(p).read(); new = edit(old)   # read before the write opens (and truncates) the file
+        assert old and new != old, 'raw edit of %s changed nothing' % fname
+        open(p, 'w').write(new)
     return d
 
 def one(pat, rep, text=TXT):
@@ -59,7 +62,7 @@ must(False, TXT, 'raw-other-test-sha', raw(main, lambda s: re.sub(r' \| test (\S
 must(False, TXT, 'raw-rows-failed-listed', raw(main, lambda s: s.rstrip('\n') + 'L5.deposit-refused-while-deficit\n'))
 must(False, TXT, 'raw-missing', raw(main, None))
 must(False, TXT, 'stdout-missing', raw(PFX + '-f3.stdout', None))
-must(False, TXT, 'stdout-has-FAIL-row', raw(PFX + '-f4.stdout', lambda s: s + 'FAIL X.y: injected\n'))
+must(False, TXT, 'stdout-has-FAIL-row', raw(PFX + '-f4.stdout', lambda s: s.rstrip('\n') + '\nFAIL X.y: injected\n'))
 must(False, one(r'^== f9-v7 .*\n', ''), 'suite-line-dropped')
 must(False, TXT.replace(line('f3-v7') + '\n', line('f9-v7') + '\n'), 'f9-duplicated-in-place-of-f3')
 must(False, re.sub(r'\| run %s-(main|f[3-9]) \(' % PFX, '| run %s-f9 (' % PFX, TXT), 'all-suites-on-the-f9-run')

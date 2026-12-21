@@ -1,0 +1,1 @@
+d16-f6: exit 0 | BTRANCHE FINDINGS-6 E2E (ABI 7): 3 ok / 0 failed | test btranche-findings6-e2e.ts 50eecd2774fdca545897e76a80e44b47d68b64bd735089d47208d43456d1e6a0 | client 6bb365cb7b17b7860c6aef3f4b136bbd947573ee6257d40994eb0bc07ba3e793 | elf b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602 | rows failed: 

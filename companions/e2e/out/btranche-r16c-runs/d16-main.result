@@ -1,0 +1,1 @@
+d16-main: exit 0 | BTRANCHE E2E: 113 ok / 0 failed | test btranche-e2e.ts b3087294ec70ab193ff714cf964357bd608035d8f52664994b1b45e79861266b | client 6bb365cb7b17b7860c6aef3f4b136bbd947573ee6257d40994eb0bc07ba3e793 | elf b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602 | rows failed: 

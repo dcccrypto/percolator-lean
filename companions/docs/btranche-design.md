@@ -426,7 +426,7 @@ keeps the cushion check (no other check there). JuniorNotice: `jUnlock = now + 2
   detector over parser tokens and line breaks for client/btranche.ts; a regenerated lock passes any code. (3) ci/check-btranche-evidence.sh: one line per
   suite of a fixed table (label, test file, run `<prefix>-<suite>`), each raw `.result` exactly one line with exit 0, the summary, the test file and client
   sha256, the ELF sha256 and no failed row, the stdout with that summary line and no FAIL row, and the client-unit counts from a raw log of the current client.
-  It is a consistency check of builder-written files, not an attestation. ci/test-btranche-evidence.py refuses 27 broken copies, the council's r15
+  It is a consistency check of builder-written files, not an attestation. ci/test-btranche-evidence.py refuses 25 broken copies, the council's r15
   attacks among them.
 - r16b (council lean-buffertranche-r14 PASS WITH NOTES 8.0, findings 1-5, notes 6-8): the re-seed paragraph said deposits stay refused until the last
   zero-value staker exits; a later gain that restores the senior deficit re-opens them (Re-seed, row u26). The residue sentence counts the depositor's own
