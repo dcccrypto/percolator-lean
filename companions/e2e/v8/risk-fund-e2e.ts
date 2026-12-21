@@ -454,9 +454,9 @@ async function main() {
     await expectLand("SDC.7.raise-covered-lands", [await sdIx(B, 3000n, true)], [riskAuth], "σ raise 2000 -> 3000 with [lp, rxL, rxS] and the LP covering σ 3000 (a lock check: the anchor moves here)");
     let x = await B.st(); let q = await reqAt(B, 3000n);
     check("SDC.7b.sigma-3000-covered", x.c.padBps === 3000n && q.eq >= q.req, `padBps ${x.c.padBps}; LP settled ${fx(q.eq)} >= lock at σ 3000 ${fx(q.req)}`);
-    await expectLand("SDC.8.lower-no-accounts", [await sdIx(B, 2000n, false)], [riskAuth], "σ lowered 3000 -> 2000 with no extra accounts (CapitalV8.lock_lowered: the σ 3000 lock implies the σ 2000 one)");
+    await expectFail("SDC.8.lower-refused-while-records-open", [await sdIx(B, 2000n, false)], [riskAuth], RERR.recordsOpen, "σ lowered 3000 -> 2000 with the book's records open: refused 1036 (v8h option B, HIGH-2: no σ lowering while a record is open; v8c landed it by CapitalV8.lock_lowered)");
     x = await B.st(); q = await reqAt(B, 2000n); const q3 = await reqAt(B, 3000n);
-    check("SDC.8b.lowered-lock-holds", x.c.padBps === 2000n && q.req <= q3.req && q.eq >= q.req, `padBps ${x.c.padBps}; lock at σ 2000 ${fx(q.req)} <= at σ 3000 ${fx(q3.req)} <= settled ${fx(q.eq)} (lock_lowered instance)`);
+    check("SDC.8b.sigma-stays-3000-and-covered", x.c.padBps === 3000n && q3.req <= q3.eq, `padBps ${x.c.padBps} (want 3000: the lowering was refused); lock at σ 3000 ${fx(q3.req)} <= settled ${fx(q3.eq)}`);
     await conservation("SDC.conservation");
   });
 
