@@ -94,6 +94,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-pin
+      - name: Deploy release.json agrees with the REAL Core pin (TypedCertifiedIndex at a653dcf; pin HEAD must be coreRev and the tree clean)
+        run: node deploy/check-release.mjs --pin-dir src/percolator-lean-a653dcf
       - name: Launcher ELF certified + hash + claim check
         working-directory: companions
         run: ./ci/check-elf.sh
