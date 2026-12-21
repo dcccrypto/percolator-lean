@@ -1,0 +1,18 @@
+# name	sha256	bytes	source (what certified it)
+# Core: Toly percolator-lean a653dcf + lean-svm 24dcb46, the 6 hashes in Percolator/Verify/TypedCertifiedIndex.lean (kb/lean/READINESS.md C-CORE)
+core_percolator	a79323f143268571169ff496118d9e8149e0eb942297a40779e5280d0d947e26	113664	Core a653dcf TypedCertifiedIndex
+core_percolator_vault	593c60c71659f3d562efa83f6765a81bb02de784a616705c823cc99bdb4d1066	63288	Core a653dcf TypedCertifiedIndex
+core_insurance_module	6602dad35552568a7d97a3d61a654cad4724868d32cfb650bab12ac0fd111164	28056	Core a653dcf TypedCertifiedIndex
+core_reward_module	90d26feb8c8fe1aa06a8996db790700d1595ae8a6e2c246ae9ca5804d4bfc097	38280	Core a653dcf TypedCertifiedIndex
+core_oracle_adapter	2b4c1e5a6cffe48634e00213b1ff4a4a5c15350a540b7c4b0dc0b957beba4182	25152	Core a653dcf TypedCertifiedIndex
+core_oracle_amm_matcher	763e3465f58fa70bfe94f40ab688420fdfd240a9e89bbb52ea3fa634757990bc	35472	Core a653dcf TypedCertifiedIndex
+# Add-ons: kb/lean/READINESS.md "certified ELF" column (21 Dec 2026)
+launcher	f8089e568cbbdde677076ac78a47b23c978d8d988d5a90f6a72e8a7dd26424b3	75888	READINESS C-LAUNCHER (PR #26)
+feed_relay	a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462	52848	READINESS C-FEEDRELAY (PR #27)
+buffer_tranche	b12eb1bc82e6719a399d816377129bfe167161587129aeeb8b99d8747ceb5602	65816	READINESS C-BTRANCHE v7 (PR #29)
+position_custody	df831cf62c188196f151625285c703ae3e6f569bd102ee50ca2ba0e9a222ba01	56952	READINESS C-CUSTODY (PR #28)
+long_tail_vault	ad3be625f013891b5a0b7148428f931da845c7143f1ec20082cfd71990eab790	50008	READINESS C-LTV (pins the OLD RC id; not accepted)
+earn_tranche	1798d50e2f7fdc44e374a7850db3bb46120ccf05647e77070cd0c93ccd16bf8f	89032	READINESS C-EARN
+betagate	5ea86b11c0533ddaefecbbbb07cbca5ac3541a5c2d906a76b47a1ad710fba8a2	15664	READINESS C-BETAGATE
+risk_controller_v8c	54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f	97816	READINESS C-RC (v8c, M4b InitRisk authority)
+risk_controller_optb	4ca9d0616778e9b774700b4b2c4c6b9a29475e919db5d8a2df4eaf9abfc703ca	101368	RC option B, PR #31 (draft, awaits Khubair); not certified for release
