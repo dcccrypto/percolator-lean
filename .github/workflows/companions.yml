@@ -58,6 +58,10 @@ jobs:
         working-directory: companions
         run: ./ci/check-custody-red-list.sh
   custody-opmutants:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     # Checklist item 4 (add-on product-safety checklist, 21 Dec 2026): the mutant set of the custody client is generated from the source
     # (ci/gen-custody-opmutants.mjs: every branch condition, operator, literal and `!` of the money-path functions); each must be killed by
     # unit5, unit6, unit7 or the coverage mirror, or be listed in ci/opmut-equiv-*.tsv with a reason.
@@ -73,7 +77,7 @@ jobs:
         run: ./ci/node-deps.sh
       - name: Generated client mutants (op family) are killed or listed as equivalent
         working-directory: companions
-        run: FAMILY=op MUTANT_JOBS=4 ./ci/check-custody-mutants.sh
+        run: FAMILY=op SHARD_I=${{ matrix.shard }} SHARD_N=4 MUTANT_JOBS=4 ./ci/check-custody-mutants.sh
   btranche-client-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15

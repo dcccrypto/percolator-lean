@@ -9,7 +9,8 @@ set -uo pipefail; cd "$(dirname "$0")/.."
 OUT=${OUT:-/tmp/custody-mutants.tsv}; N=${MUTANT_FUZZ_N:-3000}; J=${MUTANT_JOBS:-4}
 # FAMILY: named (the hand-named council mutants + cbop operator mutants: killer columns are checked), op (the generated money-path family, checklist item 4;
 # its own CI job), all (default). Survivors of the op family must be listed in ci/opmut-equiv-*.tsv with a reason (key: function, line, operator, edit).
-FAMILY=${FAMILY:-all}; MANIFEST=${OPMUT_MANIFEST:-/tmp/custody-opmutants.tsv}
+FAMILY=${FAMILY:-all}; SHARD_I=${SHARD_I:-0}; SHARD_N=${SHARD_N:-1}   # SHARD_I/SHARD_N: the op mutants whose number mod N is I (CI runs 4 shards: one runner took more than 60 min)
+ MANIFEST=${OPMUT_MANIFEST:-/tmp/custody-opmutants.tsv}
 TSX=$PWD/node_modules/.bin/tsx; [ -x "$TSX" ] || { echo "FAIL: $TSX missing (npm ci)"; exit 1; }
 rm -f client/custody_mut_*.ts e2e/custody-findings5-cm-*-e2e.ts
 ./make-client-mutants-custody.sh > /tmp/make-client-mutants.log 2>&1 || { echo "FAIL: make-client-mutants-custody.sh"; tail -5 /tmp/make-client-mutants.log; exit 1; }
@@ -35,7 +36,7 @@ run1() { m=$1; c=../client/custody_mut_$m.js; d=$(mktemp -d); k=""
   grep -q "CUSTODY FEE FUZZ: FATAL" $d/fz 2>/dev/null && k="$k FATAL"
   printf "%s\t%s\t%s\t%s\t%s\n" "$m" "$([ -n "$k" ] && ! echo "$k" | grep -q FATAL && echo KILLED || echo SURVIVED)" "$(echo $k)" "$rows" "$fz"; rm -rf $d; }
 export -f run1; export TSX N U7
-ls ../client/custody_mut_*.ts | sed 's#.*/custody_mut_##; s#\.ts$##' | sort | { case "$FAMILY" in named) grep -v '^op[0-9]';; op) grep '^op[0-9]';; *) cat;; esac; } | xargs -P "$J" -I{} bash -c 'run1 {}' | sort > "$OUT"
+ls ../client/custody_mut_*.ts | sed 's#.*/custody_mut_##; s#\.ts$##' | sort | { case "$FAMILY" in named) grep -v '^op[0-9]';; op) grep '^op[0-9]' | awk -v i=$SHARD_I -v n=$SHARD_N '{ if ((substr($0,3)+0) % n == i) print }';; *) cat;; esac; } | xargs -P "$J" -I{} bash -c 'run1 {}' | sort > "$OUT"
 cd ..
 n=$(wc -l < "$OUT"); s=$(grep -c "SURVIVED" "$OUT" || true)
 cat "$OUT" | cut -c1-200
@@ -48,7 +49,7 @@ if [ "$FAMILY" != op ]; then
 fi
 if [ "$FAMILY" != named ]; then
   # the generated op family: a survivor must be listed in ci/opmut-equiv-*.tsv (key = function, line, operator, edit; the reason is read by the council)
-  g=$(grep -c "^op" "$OUT" || true); [ "$g" -ge 800 ] || { echo "FAIL: only $g generated op mutants"; exit 1; }
+  g=$(grep -c "^op" "$OUT" || true); [ "$g" -ge $((800 / SHARD_N)) ] || { echo "FAIL: only $g generated op mutants"; exit 1; }
   python3 -I - "$OUT" "$MANIFEST" <<'PY' || exit 1
 import sys, glob
 out, man = sys.argv[1], sys.argv[2]
