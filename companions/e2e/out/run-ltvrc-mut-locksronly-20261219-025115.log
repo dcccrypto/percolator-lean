@@ -1,0 +1,88 @@
+setup ok: /Users/khubair/leanmig/work/percolator-cli-local @ e522b980 + local.patch (18 added lines)
+[02:51:15 +0s] [0] clean state
+[02:51:16 +1s] [1] Core ELF gate
+  OK   percolator          113664 B sha256 a79323f143268571… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_adapter      25152 B sha256 842cdd3f4dfe9a68… == certified manifest (abi.ts LEAN_CODE)
+  OK   reward_module       38256 B sha256 2f7ec17b9e492b56… == certified manifest (abi.ts LEAN_CODE)
+  OK   insurance_module    28056 B sha256 2281aecb52b3ed9a… == certified manifest (abi.ts LEAN_CODE)
+  OK   oracle_amm_matcher  35472 B sha256 f162fcf65b097ad8… == certified manifest (abi.ts LEAN_CODE)
+  OK   percolator_vault    63688 B sha256 c80adf988d004466… == certified manifest (abi.ts LEAN_CODE)
+[02:51:16 +1s]     RISK_SO: 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f 97816 B (/tmp/ltvv7/rc-54f02ed6.so)
+[02:51:16 +1s]     LTV_SO: 401cfa1b5fc9b6b4fc165482aab21b906da4d140900ce746b453ae40607430ae 50664 B (/tmp/ltvv7/mut-locksronly.so)
+[02:51:16 +1s]     FEED_RELAY_SO: a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 52848 B (/tmp/ltvv7/feedrelay-a9397645.so)
+[02:51:16 +1s]     file: 889ff5b8483d42a8fbd4d9a2a1feb6dbeec3c52f56d9ec3cc02fb3e33e81f12b (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/v8/ltv-rcv8-e2e.ts)
+[02:51:16 +1s]     file: 9ccd326a2cfc49b0959baa8f157ae716375ba479608b8ffe6ee7e926887912ee (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/ltv.ts)
+[02:51:16 +1s]     file: ec761c928d9aa9e6c8bf6aff88a2281d0ea504b4e7f38de8297acf0fceb98bc7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk.ts)
+[02:51:17 +2s]     file: 64cc05f60c59933b6b9560ba621ccece034fa8c1dd30dd1edcaf29b34cc2c3bc (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-exit.ts)
+[02:51:17 +2s]     file: ff14fed9d54bd8d0f54e4a2ec5ed8152e90a5d7fa5e863fe2449e8b96578cebf (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/risk-plan.ts)
+[02:51:17 +2s]     file: 46e97a1596c48fcfa6df54c4a4f31ea1c8147e9982cce882f7a2ab261c0768a7 (/Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/client/feedrelay.ts)
+[02:51:17 +2s] [2] local simnet on :29973
+[02:51:18 +3s] [3] Toly deploy runbook
+[02:51:52 +37s]     deploy exit 0 in 34s: V2-DEPLOY DEVNET: 38 ok, 0 failed -> /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-mut-locksronly/manifest.json
+[02:51:52 +37s] [4] deploy RC, LTV, FeedRelay
+[02:51:54 +39s]     risk program JDGkbWjSP7JSuCskxLnLDiwsL52cBTTtX9Ce7ra7f3xs (54f02ed6ec83bae1...)
+[02:51:56 +41s]     ltv program EQzVmgM6Dvh9twDqnnrTV383YQokgzPTJ5JBHzdz4ayA (401cfa1b5fc9b6b4...)
+[02:51:58 +43s]     feedrelay program 4UswyeCVqeuGDafHq1x44BvYrNfKYi5zYfhnnYPZ4SUR (a9397645897d08c0...)
+[02:51:58 +43s] [5] v8/ltv-rcv8-e2e.ts
+ltv-on-rc-v8 e2e: RPC http://127.0.0.1:29973 core 9BNRzNdyt9G4JcAgF6M8HHKLVL4wEtNDJvNuLVb8EzuQ risk JDGkbWjSP7JSuCskxLnLDiwsL52cBTTtX9Ce7ra7f3xs ltv EQzVmgM6Dvh9twDqnnrTV383YQokgzPTJ5JBHzdz4ayA relay 4UswyeCVqeuGDafHq1x44BvYrNfKYi5zYfhnnYPZ4SUR
+ok   C0.core-hash: on-chain Core sha256 a79323f143268571… (a653dcf) == pinned
+ok   C0.risk-hash: risk ELF on chain sha256 54f02ed6ec83bae184a510e22efe091d3c16a0c7ef89066a6d2e94958339312f (97816 B) == file
+ok   C0.ltv-hash: ltv ELF on chain sha256 401cfa1b5fc9b6b4fc165482aab21b906da4d140900ce746b453ae40607430ae (50664 B) == file
+ok   C0.feedrelay-hash: feedrelay ELF on chain sha256 a9397645897d08c04ce50010b95a1ef478d81f06638950e3503d46239148d462 (52848 B) == file
+ok   C1.conservation-start: SPL 1685000000 == V 1685000000 == C+I+R+F+B 1685000000
+FAIL RW1.first-withdrawal-refused: mark 100: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL RW2.0.second-withdrawal-after-down-move-admits-0: mark 84000000: sim LANDED, sent 243584000: LANDED, took 243584000; V 1278816010 req 1278816010 eq 1278816010
+FAIL RW2.1.withdrawal-after-down-move-refused: mark 70560000: sim LANDED, sent 204610560: LANDED, took 204610560; V 1074205450 req 1074205450 eq 1074205450
+FAIL RW2.2.withdrawal-after-down-move-refused: mark 59270000: sim LANDED, sent 171878960: LANDED, took 171878960; V 902326490 req 902326490 eq 902326490
+FAIL RW2.3.withdrawal-after-down-move-refused: mark 49790000: sim LANDED, sent 144323520: LANDED, took 144323520; V 758002970 req 758002970 eq 758002970
+FAIL RW2.4.withdrawal-after-down-move-refused: mark 41820000: sim LANDED, sent 121335280: LANDED, took 121335280; V 636667690 req 636667690 eq 636667690
+FAIL RW2t.creator-total-taken-is-zero: creator took 483599990 + 243584000 + 204610560 + 171878960 + 144323520 + 121335280 = 1369332310 (1369.33 of 2,006; the pre-v7 LTV let it take 1,369.33)
+FAIL RW3.holders-full-closes-at-119-inside-first-anchor-window: mark -> 119000000 in 71 cranks (+19% vs the first anchor 100); V 636667690; alice 107 (long 20000000), bob 107 (short 20000000)
+info RW3f.split-close-fallback: alice [full:107 18000000:107 10000000:ok full:107 9000000:107 5000000:ok full:107 4500000:107 2500000:ok full:107 2250000:107 1250000:107 625000:107 250000:ok full:107 2025000:107 1125000:107 562500:107 225000:107] -> refused flat=false (left 2250000); bob [full:ok] -> flat flat=true (left 0); alice again [full:ok] -> flat flat=true (left 0); alice flat, bob flat
+info RW3q.other-portfolios-moved: none
+FAIL RW3p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 30374000000/29614000000/634287690/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 60632287690, dex other buckets 440760002 -> 449140002; dex C 63254239998 -> 61876527688, I 400000000 -> 400000000, R 0 -> 0, F 760002 -> 9140002, B 40000000 -> 40000000
+ok   RW4.creator-full-exit-after-records-close: rcLong 0 rcShort 0; LP flat; WithdrawJunior all 634287690: LANDED, took 634287690
+ok   RW5.conservation: SPL 61691380000 == V 61691380000 == C+I+R+F+B 61691380000
+ok   RL0.rc-cfg-is-v8: real RC cfg: version byte 6, 552 B, rcLong 0, rcShort 0; InitVault LANDED
+ok   RL1.initvault-refuses-rc-version-2: RC cfg version byte 2: InitVault 1129 (want 1129)
+ok   RL1.initvault-refuses-rc-version-3: RC cfg version byte 3: InitVault 1129 (want 1129)
+ok   RL1.initvault-refuses-rc-version-5: RC cfg version byte 5: InitVault 1129 (want 1129)
+ok   RL1.initvault-refuses-rc-version-7: RC cfg version byte 7: InitVault 1129 (want 1129)
+ok   RL2.initvault-refuses-short-rc-cfg: RC cfg 300 B (version byte 6): InitVault Simulation failed. Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7 (want invalid account data)
+ok   RL2b.initvault-refuses-rc-cfg-without-rcshort: RC cfg 450 B (rcShort @448 would read past the end): InitVault Simulation failed. Message: Transaction simulation failed: Error processing Instruction 2: invalid account data for instruction: 7
+ok   RL4.records-open: rcLong 20000000 rcShort 20000000
+ok   RL5.exec-redeem-refused-while-records-open: ExecRedeem (no request yet) with records open: 1128 (want 1128: the lock runs before the request / cooldown checks)
+FAIL RL6.withdraw-junior-refused-while-records-open: WithdrawJunior 1,000: LANDED (want 1128)
+ok   RL7.exec-redeem-refused-after-cooldown-records-open: ExecRedeem after request + cooldown: 1128 (want 1128)
+FAIL RL8.withdrawals-refuse-rc-version: RC cfg version byte 2 after InitVault: WithdrawJunior Simulation failed. Message: Transaction simulation failed: Error processing Instruction 1: invalid account data for instruction: 8 log messages: Program Compute, ExecRedeem 1129 (want 1129)
+FAIL RL9.winddown-is-not-final: status WINDDOWN: WithdrawJunior LANDED, ExecRedeem 1128 (want 1128)
+ok   RL10.resolved-releases-the-ltv-lock: status RESOLVED with records open: WithdrawJunior LANDED, ExecRedeem 1029 (want: not 1128; whatever the RC / Core then decide is theirs)
+ok   RL10.tombstoned-releases-the-ltv-lock: status TOMBSTONED with records open: WithdrawJunior LANDED, ExecRedeem 1029 (want: not 1128; whatever the RC / Core then decide is theirs)
+info RL10s.final-status-outcomes: WINDDOWN: WithdrawJunior LANDED, ExecRedeem 1128; RESOLVED: WithdrawJunior LANDED, ExecRedeem 1029; TOMBSTONED: WithdrawJunior LANDED, ExecRedeem 1029
+ok   RL11.holders-close: alice LANDED, bob LANDED; rcLong 0 rcShort 0
+ok   RL12.exec-redeem-lands-after-records-close: ExecRedeem of 1000000000 shares after the holders closed: LANDED, took 1000000000
+FAIL RL13.withdraw-junior-lands-after-records-close: WithdrawJunior 1,000 after the holders closed: 1047, took 0
+ok   RL5c.conservation: SPL 123771379997 == V 123771379997 == C+I+R+F+B 123771379997
+FAIL RSL1.one-sided-long-record-locks-the-creator: open LANDED: rcLong 10000000 rcShort 0; WithdrawJunior: sim LANDED, sent 1439799995: LANDED, took 1439799995 (want 1128, 0)
+ok   RSL2.creator-full-exit-after-records-close: rcLong 0 rcShort 0; LP flat; WithdrawJunior all 561200005: LANDED, took 561200005
+ok   RSL3.holder-closes-records-zero: holder close LANDED; rcLong 0 rcShort 0
+ok   RSL5.conservation: SPL 124780379997 == V 124780379997 == C+I+R+F+B 124780379997
+FAIL RSS1.one-sided-short-record-locks-the-creator: open LANDED: rcLong 0 rcShort 10000000; WithdrawJunior: sim LANDED, sent 1439799995: LANDED, took 1439799995 (want 1128, 0)
+ok   RSS2.creator-full-exit-after-records-close: rcLong 0 rcShort 0; LP flat; WithdrawJunior all 561200005: LANDED, took 561200005
+ok   RSS3.holder-closes-records-zero: holder close LANDED; rcLong 0 rcShort 0
+ok   RSS5.conservation: SPL 125789379997 == V 125789379997 == C+I+R+F+B 125789379997
+info DUST1.one-atom-holds-creator: 1-atom RC long LANDED; V 2000000000; full-V WithdrawJunior: 1047 (took 0); 1 atom: LANDED; so the whole 2000.00 stays locked while the atom is open (v7: a single open record locks the creator, it is the disclosed creator-side lock)
+FAIL DUST2.creator-locked-while-the-atom-is-open: full-V WithdrawJunior 1047, 1 atom LANDED, took 0 (want 1128, 0): the dust holder keeps the creator locked until it closes (R30d)
+ok   DUST3.exit-clears-when-the-atom-closes: holder closes the atom: LANDED; creator full exit 1999999999: LANDED, took 1999999999
+ok   DUST5.conservation: SPL 126799379997 == V 126799379997 == C+I+R+F+B 126799379997
+     [S12] standard λ 3x, im 3000, fee 10 (λ·(im+fee) = 0.903e8): opens LANDED/LANDED; V 2006000000 (2006.00) N(V) 60180000 W(model) 20000000 stress req 1522400010 eq 2006000000 LP flat
+FAIL S121.creator-withdrawal-refused-records-open: V 2006000000: WithdrawJunior 1 atom: sim LANDED, sent 483599990: LANDED, took 483599990 (want 1128, 0)
+FAIL S122.vault-untouched-by-refused-withdrawal: V before 2006000000 after 1522400010; creator wallet delta 483599990
+ok   S123.holders-full-covered-closes-land: standard; creator withdrawal LANDED 483599990; LP V 1522400010 for W 20000000; mark 100000000 -> 112000000 (+12%) in 8 relay cranks; alice full close: LANDED (alice flat, LP long 20000000); bob full close: LANDED (bob flat, LP flat)
+FAIL S123p.party-conservation: parties' capital 30000000000/30000000000/2000000000/5000000/5000000 -> 29994000000/29754000000/1520160010/5000000/5000000 (alice/bob/LP/rxL/rxS), sum 62010000000 -> 61278160010, dex other buckets 461140004 -> 709380004; creator wallet delta 483599990
+ok   S124.creator-full-exit: WithdrawJunior all 1520160010 (LP flat): LANDED, took 1520160010
+ok   S125.conservation: SPL 186805619997 == V 186805619997 == C+I+R+F+B 186805619997
+ok   Z.conservation-end: SPL 186805619997 == V 186805619997 == C+I+R+F+B 186805619997
+
+LTV-ON-RC-V8 E2E: 34 ok / 19 failed / 4 info
+[02:55:40 +265s] LTV-RCV8 E2E (mut-locksronly): RED in 265s; evidence /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/ltvrc-mut-locksronly; log /Users/khubair/leanmig/lanes/beta-accept/wt-ltv-rcv8/companions/e2e/out/run-ltvrc-mut-locksronly-20261219-025115.log
