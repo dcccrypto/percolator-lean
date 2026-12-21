@@ -1,6 +1,6 @@
 #!/bin/bash
 # v8 proof-killed RC mutants: each variant (make-variants-risk-v8.sh GEN_ONLY=1) must be refused by the kernel, either by a theorem
-# inside the variant module itself (v8h: the four guard-definition mutants Rc8hAnyStatus / Rc8hLongOnly / Rc8hShortOnly / Rc8hAnd fail lpWdUnlocked_*) (e.g. ExitV7.flags_admitted) or by the link theorems (Companions/RiskControllerV8Link.lean:
+# inside the variant module itself (v8h: the four guard-definition mutants Rc8hAnyStatus / Rc8hLongOnly / Rc8hShortOnly / Rc8hAnd fail lpWdUnlocked_*; Rc8hNoFeeSpread fails dialsOk_spread_fee) (e.g. ExitV7.flags_admitted) or by the link theorems (Companions/RiskControllerV8Link.lean:
 # exitCase / splitJ == the Nat route of ExitV8.solo_exit_v8) re-checked against the variant.
 set -uo pipefail; export PATH=$HOME/.elan/bin:$PATH
 cd "$(dirname "$0")/.."
@@ -9,8 +9,8 @@ fails=0; T=$(mktemp -d)
 # evidence binding (G3): proof-killed mutants load no ELF; bind the sources the kernel checks (RC, Link file, each variant)
 echo "BIND rc-src  $(shasum -a 256 Companions/RiskController.lean | cut -c1-64) Companions/RiskController.lean"
 echo "BIND link    $(shasum -a 256 Companions/RiskControllerV8Link.lean | cut -c1-64) Companions/RiskControllerV8Link.lean"
-for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4 Rc8PadMin Rc8hAnyStatus Rc8hLongOnly Rc8hShortOnly Rc8hAnd}; do echo "BIND variant $(shasum -a 256 Companions/Variants/$v.lean | cut -c1-64) Companions/Variants/$v.lean"; done
-for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4 Rc8PadMin Rc8hAnyStatus Rc8hLongOnly Rc8hShortOnly Rc8hAnd}; do
+for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4 Rc8PadMin Rc8hAnyStatus Rc8hLongOnly Rc8hShortOnly Rc8hAnd Rc8hNoFeeSpread}; do echo "BIND variant $(shasum -a 256 Companions/Variants/$v.lean | cut -c1-64) Companions/Variants/$v.lean"; done
+for v in ${@:-Rc8CaseNo5 Rc8SplitJ Rc8Flags4 Rc8PadMin Rc8hAnyStatus Rc8hLongOnly Rc8hShortOnly Rc8hAnd Rc8hNoFeeSpread}; do
   if ! lake build Companions.Variants.$v > $T/b 2>&1; then
     e=$(grep -m1 -E "error: .*Variants/$v.lean" $T/b); ln=$(echo "$e" | sed -E 's/.*\.lean:([0-9]+):.*/\1/')
     th=$(awk -v n="$ln" 'NR<=n && /^theorem /{t=$2} END{print t}' Companions/Variants/$v.lean)

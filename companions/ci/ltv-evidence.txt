@@ -170,7 +170,7 @@ g1-sa4: LTV SELFATTACK4 E2E: 19 ok / 0 failed
 g2-sa4: LTV SELFATTACK4 E2E: 19 ok / 0 failed
 # older suites (ltv, ltv-findings, ltv-findings2, ltv-findings3) were not re-run for evidence: m6b ran them old-vs-new, identical row names and statuses on both ELFs (4 failures in ltv, 1 in findings, 2 in findings2 are pre-existing on the old ELF too); v6 mutants and v5 lane runs above are for the old ELFs and were not repeated
 
-# v8h (RC option B, PROD-032, 21 Dec 2026, lane rc-option-b, branch beta/rc-option-b): LTV v7 ELF 202cdb29 unchanged (ci/ltv-elf-hashes.txt); RC ELF f19e68a1 (ci/risk-elf-hashes.txt)
+# v8h (RC option B, PROD-032, 21 Dec 2026, lane rc-option-b, branch beta/rc-option-b): LTV v7 ELF 202cdb29 unchanged (ci/ltv-elf-hashes.txt); RC ELF 4ca9d061 (ci/risk-elf-hashes.txt)
 # Run on RC f19e68a1 + LTV 202cdb29 + FeedRelay a9397645, Core d8dee78 harness; logs e2e/out/run-ltvrc-B1-{ltvmain,ltvedge}-*.log, run-ltvrc-B3-ltvclose-*.log (not committed; consoles kept in the lane dir)
 # test sha256 (16): ltv-rcv8-e2e 889ff5b8483d42a8, ltv-rcv8-edge-e2e ae0765bd40388d6c, ltv-rcv8-close-e2e 17d5f2b4668aefb1
 v8h-ltvmain:  LTV-ON-RC-V8 E2E: 155 ok / 0 failed / 19 info

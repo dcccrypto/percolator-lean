@@ -42,6 +42,8 @@
 #       Rc8hAnd        = flat test with `||` (either side zero releases the lock)             -> OBE1 / OBY1
 #       Rc8hNoSigma    = SetDials σ lowering without the guard                                 -> OBD1
 #       Rc8hRxLocked   = the guard also on receiver withdrawals (src 1 / 2)                    -> OBS1
+#       Rc8hNoFeeSpread = dialsOk without `2 * fee <= spread` (pre-review F1)                  -> KERNEL (theorem dialsOk_spread_fee fails)
+#       Rc8hInitNoFee  = InitRisk checks dialsOk with fee 0 (the spread/fee rule is skipped)    -> OBF1
 # Usage: ./make-variants-risk-v8.sh [names...]   GEN_ONLY=1: write the .lean variants only. ELFs: build/risk_<v>.so (direct lean-svm build,
 # no --certify: test-only), log logs/elf-risk-v8-variants.log
 set -euo pipefail; cd "$(dirname "$0")"; export PATH=$HOME/.elan/bin:$PATH
@@ -103,6 +105,8 @@ variant('Rc8hShortOnly', [("(rcLong == 0 && rcShort == 0) || status != STATUS_AC
 variant('Rc8hAnd', [("(rcLong == 0 && rcShort == 0) || status != STATUS_ACTIVE","(rcLong == 0 || rcShort == 0) || status != STATUS_ACTIVE -- (mutant: either side zero releases)")])
 variant('Rc8hNoSigma', [("    if pad < oldPad then\n      SolanaM.require (lpWdUnlocked","    if pad < oldPad && false then -- (mutant: no σ-lowering guard)\n      SolanaM.require (lpWdUnlocked")])
 variant('Rc8hRxLocked', [("  else if src == 1 then\n    cpiWithdraw percProg dex rxL","  else if src == 1 then\n    SolanaM.require (lpWdUnlocked (← loadU64 cData CfgOff.rcLong) (← loadU64 cData CfgOff.rcShort) (← Market.get_status mData)) RErr.recordsOpen -- (mutant: guard on receivers)\n    cpiWithdraw percProg dex rxL")])
+variant('Rc8hNoFeeSpread', [(" && 2 * fee <= spread &&"," && -- (mutant: no 2*fee <= spread)\n  ")])
+variant('Rc8hInitNoFee', [("SolanaM.require (dialsOk lam kink util spread im mm (← Market.get_tradeFeeBps mData) launch","SolanaM.require (dialsOk lam kink util spread im mm 0 launch")])
 PY
 [ "${GEN_ONLY:-0}" = 1 ] && exit 0
 : > logs/elf-risk-v8-variants.log

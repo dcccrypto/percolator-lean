@@ -588,7 +588,10 @@ a hypothesis. Before v8h the runtime did not ensure the part of `hbook` that say
 was itself a new lock, so a chain of withdrawals walked the anchor down and the window moved with it (council lean-ltv-r6 A2). In
 v8h `lpWdUnlocked` (RiskController.lean) refuses an LP withdrawal while `rcLong + rcShort > 0` on an ACTIVE market. `LpLock` models the
 LP's settled equity as a ledger of events between two points in time and `window_path_B` discharges that part of `hbook` by the
-guard, for the lock of EVERY anchor taken while the records stay open (not only the latest one).
+guard, for the lock of an anchor A1 at which `es` (the events since it) contains no open, uncovered fill or Drain hand-off that landed after A1: a later
+one of those is a new lock the theorem does not cover (pre-review F2). The ledger is about WITHDRAWALS; the other outflows are the settle loss and the
+buyer fees (`hdrift`, `hfee`), and `dialsOk_spread_fee` (spread >= 2 * tradeFeeBps) is the dial rule that keeps those fees from exceeding what the exec
+spread pays the LP back (pre-review F1; TESTED, rows OBF).
 
 What is proved: the guard's three lemmas (RiskController.lean `lpWdUnlocked_*`), `LpLock.run_ge` (a ledger in which every withdrawal
 sits in a locked state loses at most its drift and fees) and `window_path_B` (their composition with `window_path`). What is NOT proved:
@@ -686,8 +689,9 @@ end LpLock
     accounting: `les` is the ledger of the LP's equity since the lock (settle drift, fees, gains, attempted withdrawals), `hdrift` /
     `hfee` tie its drift and fees to the path's loss and `feesPrev`, and `hE` says the real settled equity is at least the ledger.
     `hlocked` is the guard: every withdrawal attempted since the lock was made with records open on an ACTIVE market, so none landed
-    (`LpLock.run_ge`). The lock (p0, E0, s0) may be ANY anchor taken while the records were open: later anchors do not matter,
-    because nothing left the LP in between. Docs: docs/risk-spec-2.11.md "The LP lock while records are open (v8h)". -/
+    (`LpLock.run_ge`). The lock (p0, E0, s0) is an anchor taken while the records were open, with no open, uncovered fill
+    or Drain hand-off landed after it (those are later anchors; `es` has no event for them, so the hypotheses at A1 are the caller's to show). Nothing
+    left the LP BY WITHDRAWAL in between. Docs: docs/risk-spec-2.11.md "The LP lock while records are open (v8h)". -/
 theorem window_path_B (w l post q p0 p1 σ im minMm fee oi raw E0 E1 feesPrev : Nat) (s0 aL aS wL wS : Int) (es : List Path.Ev)
     (les : List LpLock.Ev)
     (hlock : stressReqN w l p0 σ im minMm fee ≤ E0)

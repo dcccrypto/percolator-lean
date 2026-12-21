@@ -88,9 +88,11 @@ async function writeSource(src: PublicKey, priceE6: bigint, owner: PublicKey = M
 }
 const usd = (x: bigint) => `${x / U}.${String((x < 0n ? -x : x) % U).padStart(6, "0").slice(0, 2)}`;
 
-type Variant = { name: string; im: bigint; mm: bigint; maxMove?: bigint; maxStale?: bigint; lam: bigint; lLaunch: bigint; lev: [bigint, bigint, bigint] };
+type Variant = { name: string; im: bigint; mm: bigint; maxMove?: bigint; maxStale?: bigint; fee?: bigint; spread?: bigint; lam: bigint; lLaunch: bigint; lev: [bigint, bigint, bigint] };
 const VARS: Record<string, Variant> = {
   S: { name: "standard", im: 3000n, mm: 1500n, lam: 30_000n, lLaunch: 300n, lev: [300n, 320n, 333n] },
+  F0: { name: "fee-50-spread-0", im: 3000n, mm: 1500n, lam: 30_000n, lLaunch: 300n, lev: [300n, 320n, 333n], fee: 50n, spread: 0n },
+  F1: { name: "fee-50-spread-100", im: 3000n, mm: 1500n, lam: 30_000n, lLaunch: 300n, lev: [300n, 320n, 333n], fee: 50n, spread: 100n },
   M: { name: "max-leverage", im: 1000n, mm: 600n, maxMove: 100n, lam: 99_000n, lLaunch: 300n, lev: [300n, 320n, 333n] },
 };
 const OILOCK = String(RERR.oiLock);
@@ -120,7 +122,7 @@ async function main() {
   await send([initRoot(FR, { authority: funder.publicKey, registrar: relayRegistrar.publicKey, pythPushProg: MOCK_PUSH, ownerPyth: MOCK_PYTH })], []);
   type RM = { market: PublicKey; relayCfg: PublicKey; src: PublicKey; pda: PublicKey };
   const mkRelayMarket = async (vr: Variant): Promise<RM> => {
-    const mp = { initPrice: 100_000_000n, imBps: vr.im, mmBps: vr.mm, liqFeeBps: 50n, tradeFeeBps: 10n, maxMoveBps: vr.maxMove ?? 150n, maxOi: 10_000_000_000n, maxStaleness: vr.maxStale ?? 9000n, minMm: 1_000_000n, rewardRecipient: funder.publicKey };
+    const mp = { initPrice: 100_000_000n, imBps: vr.im, mmBps: vr.mm, liqFeeBps: 50n, tradeFeeBps: vr.fee ?? 10n, maxMoveBps: vr.maxMove ?? 150n, maxOi: 10_000_000_000n, maxStaleness: vr.maxStale ?? 9000n, minMm: 1_000_000n, rewardRecipient: funder.publicKey };
     const prob = marketParamsProblem(mp as any); if (prob) throw new Error(`market params: ${prob}`);
     const rcfg = await newAcct(FR, RELAY_CFG_SIZE), m = await newAcct(P, MARKET_SIZE);
     const shard = nextShard++; const [srcKey, srcBump] = derivePushFeed(MOCK_PUSH, shard, FEED_ID);
@@ -141,7 +143,7 @@ async function main() {
     throw new Error(`mark did not reach ${target}`);
   };
   const dials = (lpAuth: PublicKey, vr: Variant): Dials => ({
-    lambdaBps: vr.lam, kinkBps: 5_000n, utilMaxBps: 200n, spreadBps: 20n, lLaunch: vr.lLaunch,
+    lambdaBps: vr.lam, kinkBps: 5_000n, utilMaxBps: 200n, spreadBps: vr.spread ?? 20n, lLaunch: vr.lLaunch,
     thr: [1_000_000_000n, 10_000_000_000n, 100_000_000_000n], lev: vr.lev, epochSlots: 9_000n, minAgeSlots: 0n,
     reportTtl: 216_000n, nFloorAtoms: 200_000_000n, venueMode: 0, attMaxTier: 1, riskAuth: riskAuth.publicKey, lpAuth, riskKey: riskKey.publicKey });
   type RCX = { cfg: PublicKey; lp: PublicKey; rxL: PublicKey; rxS: PublicKey; pda: PublicKey; lam: bigint };
@@ -337,6 +339,32 @@ async function main() {
     } catch (e: any) { crash("OBHTD", e); }
     await conservation("OBHTD9.conservation");
   }
+  // ---- OBF (pre-review F1): trade fees are the other way LP money leaves while records are open. Core charges the LP the buyer fee on every open and on every
+  //      hand-off into it; the exec spread is what it earns back. InitRisk / SetDials therefore require spread >= 2 * tradeFeeBps (dialsOk, theorem
+  //      dialsOk_spread_fee). OBF1: a market with fee 50 / spread 0 is refused (1023). OBF2: with spread = 2 * fee the open+close loops do not take LP money.
+  //      OBF3 (info, only where OBF1 would have failed): the same loops on the refused config, i.e. what the creator could pump out before the rule ----
+  if (want("OBF")) {
+    const loops = async (b: BK, n: number) => {
+      const s0 = await stOf(b); const eve = await mkTaker(2_000n * U), alice = await mkTaker(2_000n * U), bob = await mkTaker(2_000n * U); const cs: string[] = [];
+      for (let i = 0; i < n; i++) { cs.push(await code([open(b, eve, true, 5_000_000n)], [eve.kp])); cs.push(await exitCode(b, eve)); }
+      for (let i = 0; i < n; i++) { cs.push(await code([open(b, alice, true, 5_000_000n)], [alice.kp])); cs.push(await code([open(b, bob, false, 5_000_000n)], [bob.kp])); cs.push(await exitCode(b, alice)); cs.push(await exitCode(b, bob)); }
+      const s1 = await stOf(b); return { s0, s1, cs };
+    };
+    try {
+      const M0 = await mkRelayMarket(VARS.F0); let b0: BK | undefined; let r0 = "LANDED";
+      try { const rcx = await mkRc(M0.market, lpk.publicKey, VARS.F0); await send([depositCollateral(P, V, { portfolio: rcx.lp, depositor: funder.publicKey, sourceToken: funderTok, amount: 2_000n * U })], []); b0 = { rc: rcx, M: M0, vr: VARS.F0 }; }
+      catch (e: any) { r0 = /0x3ff|\b1023\b/.test(String(e?.message ?? e)) ? "1023" : `other: ${String(e?.message ?? e).replace(/\s+/g, " ").slice(0, 160)}`; }
+      check("OBF1.spread-below-two-fees-refused-at-initrisk", r0 === String(RERR.badParams), `InitRisk with tradeFeeBps 50 and spreadBps 0 (< 2 * 50): ${r0} (want ${RERR.badParams}); on a build without the rule the config is accepted`);
+      if (b0) { const l = await loops(b0, 3); const ok = l.cs.filter((c) => c !== "LANDED").length;
+        info("OBF3.what-the-refused-config-would-pump", `fee 50 / spread 0 accepted (no rule): 3 loops of sybil open+close and a hedged pair: ${l.cs.length} txs, ${ok} not landed; LP V ${usd(l.s0.V)} -> ${usd(l.s1.V)} (${l.s1.V < l.s0.V ? "LP LOST " + usd(l.s0.V - l.s1.V) : "no loss"}); rcLong ${l.s1.c.rcLong} rcShort ${l.s1.c.rcShort}`); }
+    } catch (e: any) { crash("OBF1", e); }
+    try {
+      const b = await mkBook(VARS.F1, 2_000n * U); const l = await loops(b, 3); const bad = l.cs.filter((c) => c !== "LANDED");
+      check("OBF2.spread-two-fees-loops-take-nothing-from-the-lp", bad.length === 0 && l.s1.V >= l.s0.V && l.s1.c.rcLong === 0n && l.s1.c.rcShort === 0n,
+        `fee 50 / spread 100 (= 2 * fee): 3 loops of sybil open+close and a hedged pair, ${l.cs.length} txs, not landed: ${bad.join(",") || "none"}; LP V ${usd(l.s0.V)} -> ${usd(l.s1.V)} (${l.s1.V >= l.s0.V ? "+" + usd(l.s1.V - l.s0.V) : "-" + usd(l.s0.V - l.s1.V)}); rcLong ${l.s1.c.rcLong} rcShort ${l.s1.c.rcShort}`);
+    } catch (e: any) { crash("OBF2", e); }
+    await conservation("OBF9.conservation");
+  }
   // ---- OBHC: r9 HTD4C without a withdrawal. The LP deposit sits just above the lock of the 20/20 book at 100 (the LP "at its bound" by deposit);
   //      the mark falls to 40 (outside the band of 100), bob closes there, the mark rises to 120, alice closes 1 u in band, then the rest ----
   if (want("OBHC")) {
@@ -397,6 +425,14 @@ async function main() {
       check("OBW1.winddown-releases-the-guard", oa === "LANDED" && ob === "LANDED" && wA === RECOPEN && sw === "LANDED" && st === 1 && wB !== RECOPEN, `ACTIVE with records open: ${wA}; StartWindDown ${sw}, status ${st}; 1-atom withdrawal now: ${wB} (not ${RECOPEN}: the guard is released; Core / the old W <= N and lpCovers checks decide, as on v8c); ${hd(s1)}`);
       const bigW = await sim([rc.lpWithdraw(RP, { cfg: b.rc.cfg, percolator: P, dex: DEX, lpPortfolio: b.rc.lp, rxLong: b.rc.rxL, rxShort: b.rc.rxS, rcPda: b.rc.pda, lpAuth: lpk.publicKey, destTok: lpTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: b.M.market, amount: s1.V })], [lpk]);
       info("OBW2.winddown-full-principal", `withdraw all ${usd(s1.V)} in WINDDOWN with records open: ${bigW} (not ${RECOPEN}); LTV v7 keeps its own 1128 here (WINDDOWN is not final for it)`);
+      // OBW3: in WINDDOWN the LP's own stress lock (lpCovers, 1029) is the edge: bisect the largest landing withdrawal on chain and compare with the model's headroom
+      {
+        const wdAt = (amt: bigint) => rc.lpWithdraw(RP, { cfg: b.rc.cfg, percolator: P, dex: DEX, lpPortfolio: b.rc.lp, rxLong: b.rc.rxL, rxShort: b.rc.rxS, rcPda: b.rc.pda, lpAuth: lpk.publicKey, destTok: lpTok, mint: MINT, vault: VAULT, tokenProgram: TOKEN_PROGRAM_ID, market: b.M.market, amount: amt });
+        let lo = 0n, hi = s1.V;
+        if ((await sim([wdAt(1n)], [lpk])) === "LANDED") { while (hi - lo > 1n) { const mid = (lo + hi) / 2n; if ((await sim([wdAt(mid)], [lpk])) === "LANDED") lo = mid; else hi = mid; } }
+        const over = await sim([wdAt(lo + 1n)], [lpk]);
+        check("OBW3.winddown-edge-is-the-stress-lock", lo > 0n && over === OILOCK && near(lo, s1.head), `WINDDOWN, records open: largest landing withdrawal ${lo} (${usd(lo)}), next atom ${over} (want ${OILOCK}); model headroom V - stress lock ${usd(s1.head)} (${hd(s1)}); within ${TOL} atoms of the model: ${near(lo, s1.head)}`);
+      }
     } catch (e: any) { crash("OBW", e); }
     await conservation("OBW9.conservation");
   }

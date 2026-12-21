@@ -75,8 +75,8 @@ then: one Core UpdateOracle (`upd`, price and funding netted), a mark step, a fu
 
 | binder | what it says at runtime | who ensures it |
 |---|---|---|
-| σ (parameter) | the cfg's `padBps` now, and `hlock` holds at it | the runtime (v8f): InitRisk / SetDials admit only 2000..5000 (1023); a SetDials RAISE runs `lpCovers` at the new σ (1035) and is an anchor; a lowering or the same σ runs no check and moves no anchor, and the lock at the old σ implies it at the new one (`CapitalV8.lock_lowered`, kernel-checked). Rows SD / SDC (RED on 9caf1d01, where a raise landed unchecked: council r13 #1) |
-| `hlock` | at the lock, the LP's settled equity E0 ≥ `stressReqN` on W = w and L* = l at mark p0 and σ | the runtime (`lpCovers`, 1035 / 1029); kernel ≥ model by `Refine.stressImFee_sound`; the wrapper (getters, `up`, loss term, L*) TESTED (R9*.3 / OSC*.3), not proved |
+| σ (parameter) | the cfg's `padBps` now, and `hlock` holds at it | the runtime (v8f): InitRisk / SetDials admit only 2000..5000 (1023); a SetDials RAISE runs `lpCovers` at the new σ (1035) and is an anchor; the same σ runs no check and moves no anchor; a lowering is refused 1036 while a record is open (v8h) and otherwise runs no check, and the lock at the old σ implies it at the new one (`CapitalV8.lock_lowered`, kernel-checked). Rows SD / SDC (RED on 9caf1d01, where a raise landed unchecked: council r13 #1) |
+| `hlock` | at the lock, the LP's settled equity E0 ≥ `stressReqN` on W = w and L* = l at mark p0 and σ | the runtime (`lpCovers`, 1035 / 1029); kernel ≥ model by `Refine.stressImFee_sound`; the wrapper (getters, `up`, loss term, L*) TESTED, not proved: on v8c by R9*.3 / OSC*.3 (the chain's bisected withdrawal against the client model); on v8h those rows burn LP capital to the client model's lock instead, because the real withdrawal is refused 1036, so the chain edge is TESTED by OBW3 (the bisected WINDDOWN withdrawal edge) and LOCK1 / LOCK2c (opens past the lock) |
 | `hwL`, `hwS`, `hl` | W's two sides bound the leg plus the records on each side, and l ≥ L* = max(wL + aL, wS + aS) | computed by the runtime at the lock; TESTED (OSC*.2b), not proved |
 | `hb` | after EVERY event since the lock, K (price units per effective unit: k − p0 = mark move + funding paid to longs, `Path.k_sub_p`) is in [p0 − up, p0 + up], up = ⌈p0·σ/1e4⌉; BOTH directions, and an excursion ends it even if K returns (FUND22 / FUND23) | nobody: a path fact (oracle and funding) |
 | `hp` | the mark at this hand-off is ≤ p0 + up | nobody: a path fact |
@@ -107,8 +107,8 @@ The runtime kernel `stressImFee` is sound for that requirement: `CapitalV8.Refin
 
 **The anchor (self-attack r5 A3-RANCH; v8f SetDials).** "The lock" is the LP's state at the last LANDED `lpCovers` check: an open or
 uncovered fill (1035), LpWithdraw src 0 (1029; v8h: only while no record is open or the market is not ACTIVE, see "The LP lock while records are open"), a Drain of case 0 / 4 (1035), or (v8f) a SetDials that RAISES σ (1035; rows
-SD.5 / SDC.7). A SetDials that lowers or keeps σ (rows SD.4 / SDC.8) checks nothing and does not move the anchor; the lock at
-the anchor still holds at the new σ (`CapitalV8.lock_lowered`). A case-3 Drain, a qty-0 Drain (both
+SD.5 / SDC.7). A SetDials that keeps σ (row SD.4) checks nothing and does not move the anchor. A lowering is refused 1036 while a record is open (v8h; rows OBD1, SDC.8); with no record open it checks nothing, moves no anchor, and the lock at
+the anchor still holds at the new σ (`CapitalV8.lock_lowered`, row OBD3). A case-3 Drain, a qty-0 Drain (both
 permissionless) and a receiver LpWithdraw (src 1/2, `rxWdOk` only) do not check the lock and do not restart the window
 (r5 rows RANCH.5-9: after a no-op Drain at K +18.8%, a hand-off at K +2.8% past that Drain, +21.9% past the real lock, is refused
 107, as `window_path` says). The anchor is not stored on chain; emitting the lock mark, K and slot at each passing `lpCovers` is
@@ -119,7 +119,8 @@ measured the walk on RC 54f02ed6: every LpWithdraw src 0 that lands is an anchor
 holder records were open. Withdrawals at marks 100, 84, 70.56, 59.27, 49.79 and 41.82 took 1,369.33 of 2,006 out of the LP, and a holder
 close at mark 119 was then refused 107. Four designs that kept a mark or a range of marks in the cfg (v8d budget, v8e p0, v8f range,
 option A cohorts) each failed on one side: they either let a holder be stranded (A2) or locked far more than the book needs (A6).
-v8h takes the simplest rule that cannot strand a holder: **no LP principal leaves while a holder record is open.**
+v8h takes the simplest rule that cannot strand a holder: **no LP principal leaves by withdrawal while a holder record is open.** The other outflows are
+market losses (the lock covers them) and the Core trade fee, which the dials rule below bounds.
 - Rule (`lpWdUnlocked`, a pure `Bool` of `(rcLong, rcShort, status)`): LpWithdraw src 0 and a SetDials σ lowering are refused with
   `RErr.recordsOpen` = 1036 while `rcLong ≠ 0 ∨ rcShort ≠ 0` and the market status byte is ACTIVE. It runs before Core Op 7, so a refusal
   moves nothing.
@@ -136,16 +137,25 @@ v8h takes the simplest rule that cannot strand a holder: **no LP principal leave
 - Exit fee (v8f MED-1): not relevant to B. The stress requirement already carries the buyer fee on W at the stressed mark
   (`stressReq`: IM + fee + loss); B has no per-range charge to add it to. The `hfees` binder gap of `window_path` is unchanged and stays
   disclosed above.
+- Trade fees (pre-review F1, row OBF; a v8c issue too, found while reviewing B): Core charges the LP the buyer fee `tradeFeeBps` on every open (mode 0 charges both
+  sides) and on every hand-off into it, and 100% of it goes to the market's `rewardRecipient`, which for a self-created or launcher market is the creator. The
+  exec spread is what the LP earns back. With spread < fee a creator could run open/close loops through sybil takers and move LP principal to itself, each
+  open re-anchoring the lock at the new mark, with no withdrawal. `dialsOk` therefore also requires `2 * tradeFeeBps <= spread` (InitRisk and SetDials,
+  RErr.badParams 1023; theorem `dialsOk_spread_fee`; `tradeFeeBps` is written only by Core CreateMarket, so the check holds for the life of the
+  market). Cases: an open costs the LP `fee` and earns `spread`; a close into the LP at mark costs nothing; a close by hand-off into a flat or same-side LP
+  costs one more `fee` and earns `spread` again; so every cycle nets the LP >= 0 at spread >= 2 fee. Shipped config (fee 10, spread 20 bps) satisfies it with
+  equality. Row OBF1 (fee 50 / spread 0 refused at InitRisk), OBF2 (spread 2x fee: loops take nothing), OBF3 (info: what the refused config pumps).
 - What this gives (PROVEN, `CapitalV8.window_path_B`, with `LpLock.run_ge`): the guard discharges the "the LP withdrew nothing" part of
-  `hbook`. For the lock of EVERY anchor taken while the records stayed open (an open, a Drain, a σ raise) the risk window theorem applies
-  with that anchor's (p0, E0, s0), because nothing left the LP in between: the walk-down has no step to take. What is not proved: that the
+  `hbook`. For the lock of an anchor A1 with no later open, uncovered fill or Drain hand-off (a σ raise is fine) the risk window theorem applies
+  with that anchor's (p0, E0, s0), because nothing left the LP by withdrawal in between: the walk-down has no step to take. A later open or hand-off is itself a new lock
+  (the latest-anchor definition above): it can leave a holder who is still inside A1's band outside the latest band, and that is not claimed (pre-review F2). What is not proved: that the
   handler calls the guard on every path (TESTED: rows OB*, mutants OBNo*), that `rcLong` / `rcShort` equal the sum of the open records (an RC
   invariant from v3; stale records wait for SyncRec), and the ledger-to-chain step (the rounding atoms of `hbook`). Inside the risk window only:
   outside it (K left the band) a close can still be refused 107, as before; that is not claimed. Row OBHC1 runs the r9 HTD4C shape without a withdrawal (info row): the closes landed there.
 - THE COST (A6, measured; rows OBA2, OBE): while ANY record is open, 100% of the LP's principal is locked, with no time limit, whatever the
-  size of the record. One atom is enough (OBE1: LP 2,000 USDC, eve holds 1 atom long; v8c would admit 1,998.99 = 99.94%, B admits 0). On the
-  standard hedged book (alice long / bob short 20 u, LP 20,006 USDC) the v8c live lock held 1,522.40 (7.6%) and let 18,483.59 (92.39%) out; B
-  holds all 20,006 until the pair closes (OBA2: extra locked by B 18,483.59). The attacker's price is one open and close of 1 atom
+  size of the record. One atom is enough (OBE1: LP 2,000 USDC, eve holds 1 atom long; the v8c lock would admit 1,998.99 = 99.94% by the client model, B admits 0). On the
+  standard hedged book (alice long / bob short 20 u, LP 20,006 USDC) the v8c live lock held 1,522.40 (7.6%) and, by the client model (`stOf` equity minus the stress lock), would let 18,483.59 (92.39%) out; B
+  holds all 20,006 until the pair closes (OBA2: extra locked by B 18,483.59). One landed confirmation on the v8c ELF: row OBMT1 on 02e3b533 withdrew 15,438.79 of the same book at mark 300. The attacker's price is one open and close of 1 atom
   (2 USDC atoms spent, OBE2) plus the 80 B record account's rent, 1,447,680
   lamports, which no instruction reclaims (OBE2); the lock lasts as long as she holds the atom. A plain RC LP's own escapes are: close
   or wait for the holders, SyncRec a stale record (anyone), or wind the whole market down (stale oracle, StartWindDown). Liveness the earlier
@@ -167,7 +177,7 @@ mark, and a one-way 20% adverse move is a special case.
     same refusal sits inside the stored σ's band (SD.8 RED): the r13 #1 gap on the ELF.
   - SDC (controls): with the LP topped up to cover σ 3000, a raise with no accounts is still refused 1035 (SDC.6), a raise
     with RX_L in the LP's slot is refused 1021 (SDC.5), and a covered raise lands (SDC.7, an anchor). A lowering to 2000 with
-    no accounts lands, and the lock holds there (SDC.8b, an instance of `lock_lowered`).
+    records open is refused 1036 on v8h (SDC.8 / SDC.8b; on v8c it landed and the lock held, an instance of `lock_lowered`, now exercised only after the records close, OBD3).
   - Mutants of the guard (make-variants-risk-v8.sh, killed by named rows): Rc8DialsNoLock (no check: SD.5), Rc8DialsOldPad
     (checked at the old σ: SD.5), Rc8DialsLe (the same σ also needs accounts: SD.4).
 - **Others' hand-offs above the band (council r12 veto; PROD-022; rows HF1 / HFC, risk-fund-e2e.ts).** A flat LP whose W is
@@ -355,7 +365,7 @@ returns `.ok r`, then r equals (or for the lock is ≥) the Nat model.
   0 mismatches).
 - `route_of_case` case 4 gives only ∃ q2.
 - The `stressReq` wrapper (the market getters, `up`, the loss term, L* in `lpCovers`) is TESTED, not proved: rows R9*.3 /
-  R9S*.3 / R9L*.3 / OSC*.3 bound the chain's binary-searched withdrawal to within 1 USDC above the client model's lock, and
+  R9S*.3 / R9L*.3 / OSC*.3 bound the chain's binary-searched withdrawal to within 1 USDC above the client model's lock on v8c (on v8h they burn to the model's lock and OBW3 does the chain bisection in WINDDOWN), and
   OSC*.2b checks W = 105, L* = 305.
 
 **Evidence.**

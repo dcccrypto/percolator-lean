@@ -1261,7 +1261,7 @@ def tieOk (lam im fee : UInt64) : Bool :=
 def dialsOk (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UInt64) : Bool :=
   tieOk lam im fee &&
   (lam >= 1 && kink < BPS_DEN && util <= 2000 &&
-  im > mm && spread + util < im - mm &&
+  im > mm && spread + util < im - mm && 2 * fee <= spread &&
   launch >= 100 && launch <= lTier &&
   t0 >= 1 && t0 < t1 && t1 < t2 &&
   launch <= l1 && l1 <= l2 && l2 <= l3 && l3 <= lTier)
@@ -1292,6 +1292,30 @@ theorem dialsOk_tie (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 
     lam.toNat * (im.toNat + fee.toNat) ≤ 100000000 := by
   unfold dialsOk at h
   exact tieOk_nat lam im fee ((Bool.and_eq_true _ _).mp h).1
+
+/-- v8h (pre-review F1): `dialsOk` admits only a spread that pays the LP at least two Core buyer fees (`2·fee ≤ spread`).
+    The LP pays `fee` on every open (Core mode 0 charges both sides) and `fee` again on a hand-off into it; the exec spread
+    is what it earns back. Core's `tradeFeeBps` is written only by CreateMarket, so the check at InitRisk / SetDials holds
+    for the life of the market. `fee ≤ 1e4` (`tieOk`) so `2·fee` cannot wrap. -/
+theorem dialsOk_spread_fee (lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 : UInt64)
+    (h : dialsOk lam kink util spread im mm fee launch lTier t0 t1 t2 l1 l2 l3 = true) :
+    2 * fee.toNat ≤ spread.toNat := by
+  unfold dialsOk at h
+  have h1 := ((Bool.and_eq_true _ _).mp h)
+  have hf : fee ≤ BPS_DEN := by
+    have := h1.1
+    unfold tieOk at this
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at this
+    exact this.1.2
+  have h2 := h1.2
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h2
+  have h3 := h2.1.1.1.1.1.1.1.1.1.2
+  have hf' := UInt64.le_iff_toNat_le.mp hf
+  have hB : (BPS_DEN : UInt64).toNat = 10000 := rfl
+  rw [hB] at hf'
+  have h4 := UInt64.le_iff_toNat_le.mp h3
+  rw [UInt64.toNat_mul, Nat.mod_eq_of_lt (by simp; omega)] at h4
+  simpa using h4
 
 /-! ### InitRisk authority (M4b, v8c)
 
