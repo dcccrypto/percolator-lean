@@ -9,7 +9,7 @@
 
 1. `mon --checks freshness,state`. Identify the failing layer:
    - `PYTH_*` or `RELAY_SOURCE_*` (one line per source, listing the markets it starves): the **feed** is old. Go to 2.
-   - `PRICE_*` only, source fresh: the **keeper is not landing cranks**: RB-1.
+   - `PRICE_*` only, source fresh: the **keeper is not landing cranks**: RB-1. If the keeper is up and cranking and the log shows 977 `sourceRetired`, the source was retired (RB-8): no monitor alert reads a retired source directly, so it looks exactly like this line; it is final (RB-4 "Irreversible actions"), wind down (RB-5).
    - `RELAY_SOURCE_MISSING/INVALID`, `PYTH_OWNER/INVALID`: the source account changed identity: treat as RB-9 and tell the Decider now.
 2. Feed side. Mainnet: check the Pyth push-oracle status for that feed id and the pusher that updates the shard-0 PDA (`pythWSnsw...`, `pyth-keeper.ts` in the keeper). Restart the pusher. Devnet reference: only the sponsored BTC feed is refreshed (~80 s), SOL/ETH sponsored feeds go stale for days; that is a known devnet condition, not an incident.
 3. Compute the time budget per market: `slotsLeft = maxStaleness - ageSlots` (printed in the `PRICE_*` reason). `slotsLeft * 0.4 s` is the wall time until opens stop.

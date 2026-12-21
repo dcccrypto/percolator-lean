@@ -105,6 +105,7 @@ test("NEW-3: markets a few slots OLDER than a snapshot already seen (inside the 
   A.rpc.tick(10n); const B = healthyStack(); B.rpc.slot = 1999n; // 11 behind the Clock (inside the bound), but older than slot 2000 already seen
   const rep = await pass(gpaFrom(A.rpc, B.rpc), cfg, state, null, 1);
   assert.ok(!rep.ran.includes("conservation")); assert.match(rep.results.find((r) => r.code === "CONS_STALE_SNAPSHOT")?.reason ?? "", /older than slot 2000 already seen/);
+  A.rpc.tick(10n); // (the stale pass above recorded its fresh pair at 2010: recheck 4 LOW-A)
   const C = healthyStack(); C.rpc.slot = A.rpc.slot - 4n; // jitter of a load-balanced pool, newer than anything seen: accepted
   const ok = await pass(gpaFrom(A.rpc, C.rpc), cfg, state, null, 2);
   assert.ok(ok.ran.includes("conservation")); assert.equal(ok.worst, "OK", nonOk(ok).join());

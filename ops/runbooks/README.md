@@ -20,7 +20,7 @@ Short, numbered, exact commands. Read ALERTS.md for which alert points where. Ea
 - **Decider**: orders a halt, a wind-down or an un-halt. For the beta this is Khubair unless he names someone in writing in the incident channel.
 - **Guardian holders**: the signers of the FeedRelay guardian (the Launcher `protocolOwner`; a Squads vault on mainnet, a plain keypair on devnet). **UNRESOLVED (Khubair):** the mainnet signer set and threshold.
   Until that is decided the runbooks name the role, not people.
-- Nobody except the guardian holders can halt. The relay root registrar (the Launcher `protocolOwner` in the launcher flow, mainnet key **UNRESOLVED**) can do worse: retire a source (below). Nobody can pause, force-resolve or change parameters of a market: Core has no admin opcode (`PRODUCT.md` section 3).
+- Nobody except the guardian holders can halt. The relay root registrar (the Launcher `protocolOwner` in the launcher flow, mainnet key **UNRESOLVED**) can do worse: retire a source (below; `RetireSource` is final, short of a FeedRelay program upgrade, RB-8 step 2). Nobody can pause, force-resolve or change parameters of a market: Core has no admin opcode (`PRODUCT.md` section 3).
 
 ## Common setup (every command below assumes these)
 ```sh
@@ -41,5 +41,5 @@ What a halt does, from the Core source (`Percolator/Core/Kernels.lean:113-117` `
 - So a halt is a "freeze the price" lever, **not** a "stop new risk now" lever. For the whole window users can open new risk against a price that is no longer moving. Nothing shortens the window: a landed crank would reset the age (which a halt prevents) and there is no admin opcode to pause a market. What the operator does in the window is in RB-4 step 4b.
 - `SetHalt(0)` while `age <= maxStaleness` resumes cranking and the mark catches up at the clamp rate. After wind-down starts there is no way back for that market.
 - A stolen guardian key is therefore more than a halt (RB-8 step 3): its holder can freeze the mark when it suits them, trade against it and leave positions unliquidated at the true price for the window.
-- **Irreversible actions, unlike a halt.** `RetireSource` (FeedRelay op 6, the relay root registrar only) is final: every relay on that source refuses cranks forever, so the mark freezes permanently and no un-halt undoes it (RB-4 "Irreversible actions", RB-8). Wind-down after `maxStaleness` is final for that market too (RB-5). Nobody runs either as a "stronger halt".
+- **Irreversible actions, unlike a halt.** `RetireSource` (FeedRelay op 6, the relay root registrar only) is final: every relay on that source refuses cranks forever, so the mark freezes permanently and no un-halt undoes it, short of a FeedRelay program upgrade (RB-4 "Irreversible actions", RB-8). Wind-down after `maxStaleness` is final for that market too (RB-5). Nobody runs either as a "stronger halt".
 - Markets that read a Pyth feed directly (no relay) have NO halt lever: only the stale-oracle path applies (RB-2).

@@ -56,7 +56,7 @@ function keeperFile(ctx, file) {
 
 async function feePayer(ctx) {
   const th = ctx.th, key = ctx.opts.feePayer, subject = "keeper-fee-payer";
-  const r = await ctx.rpc.call("getBalance", [key, { commitment: "confirmed" }]);
+  const r = await ctx.rpc.read("getBalance", [key, { commitment: "confirmed" }]); // read: the slot of the answer is recorded (a lagging node must not show a fee payer that is no longer there)
   const sol = Number(r.value) / 1e9, data = { feePayer: key, lamports: BigInt(r.value), sol };
   if (sol < th.solFloorCrit) return [crit(C, "FEEPAYER_CRIT_LOW", subject, `fee payer holds ${sol.toFixed(4)} SOL, below the critical floor ${th.solFloorCrit}: cranks will stop (RB-1)`, data)];
   if (sol < th.solFloorWarn) return [warn(C, "FEEPAYER_LOW", subject, `fee payer holds ${sol.toFixed(4)} SOL, below the floor ${th.solFloorWarn}`, data)];

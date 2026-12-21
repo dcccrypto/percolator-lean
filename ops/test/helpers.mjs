@@ -75,6 +75,13 @@ export class FakeRpc {
     return { slot: this.slot, accounts };
   }
   async getClock() { this._need(); return { rpcSlot: this.slot, slot: this.slot, unixTimestamp: this.ts }; }
+  async read(method, params) {
+    this._need();
+    if (method === "getBalance") return { value: Number(this.balances.get(params[0]) ?? 0n), slot: this.slot, endpoint: this.activeHost };
+    if (method === "getGenesisHash") return { value: this.genesis, slot: null, endpoint: this.activeHost, slotless: true };
+    const r = await this.call(method, params); // tests stub `call` for simulateTransaction / getSignatureStatuses / ...
+    return { value: r && typeof r === "object" && "value" in r ? r.value : r, slot: this.slot, endpoint: this.activeHost };
+  }
   async call(method, params) {
     this._need();
     if (method === "getBalance") return { value: Number(this.balances.get(params[0]) ?? 0n) };
@@ -111,3 +118,26 @@ export function manifestFor(extra = {}) {
   });
 }
 export const th = (o = {}) => ({ ...DEFAULTS, ...o });
+
+/** A `fetch` for RpcClient that answers JSON-RPC from FakeRpc worlds, the way a node does (context.slot, dataSlice, filters).
+ *  pick(host, method, params, n) -> { rpc: FakeRpc, bare?: true (getProgramAccounts without context) } | { status: 429 } (a transport failure) */
+export function rpcFetch(pick, log = []) {
+  const enc = (a) => (a ? { data: [a.data.toString("base64"), "base64"], owner: a.owner, lamports: Number(a.lamports), executable: a.executable } : null);
+  let n = 0;
+  return async (url, init) => {
+    const { id, method, params } = JSON.parse(init.body), host = new URL(String(url)).host; n++; log.push({ host, method });
+    const w = pick(host, method, params, n);
+    if (w.status) return new Response("{}", { status: w.status });
+    const rpc = w.rpc, context = { slot: Number(rpc.slot) }; let result;
+    if (method === "getGenesisHash") result = rpc.genesis;
+    else if (method === "getAccountInfo") { const { account } = await rpc.getAccount(params[0], { dataSlice: params[1]?.dataSlice }); result = { context, value: enc(account) }; }
+    else if (method === "getMultipleAccounts") { const { accounts } = await rpc.getMultiple(params[0], { dataSlice: params[1]?.dataSlice }); result = { context, value: accounts.map(enc) }; }
+    else if (method === "getProgramAccounts") {
+      const f = params[1].filters ?? [], dataSize = f.find((x) => x.dataSize !== undefined)?.dataSize, memcmp = f.filter((x) => x.memcmp).map((x) => ({ offset: x.memcmp.offset, bytes: x.memcmp.bytes }));
+      const { accounts } = await rpc.getProgramAccounts(params[0], { dataSize, memcmp }), value = accounts.map((a) => ({ pubkey: a.pubkey, account: enc(a) }));
+      result = w.bare ? value : { context, value };
+    } else if (method === "getBalance") result = { context, value: Number(rpc.balances.get(params[0]) ?? 0n) };
+    else return new Response(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: `rpcFetch: ${method} not implemented` } }), { status: 200 });
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id, result }), { status: 200 });
+  };
+}

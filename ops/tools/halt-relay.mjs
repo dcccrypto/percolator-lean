@@ -165,7 +165,7 @@ export async function run(argv, env = process.env, deps = {}) {
     if (!todo.length) { say({ event: "noop", reason: `every selected relay already has halt=${halt ? 1 : 0}` }); return { code: 0, out }; }
 
     // ---- build transactions
-    const bh = (await rpc.call("getLatestBlockhash", [{ commitment: "confirmed" }])).value;
+    const bh = (await rpc.read("getLatestBlockhash", [{ commitment: "confirmed" }])).value;
     const chunks = []; for (let i = 0; i < todo.length; i += MAX_PER_TX) chunks.push(todo.slice(i, i + MAX_PER_TX));
     const txs = chunks.map((ch) => {
       const instructions = ch.map(([k]) => setHaltIx(cfg.relayPid, k, guardian, halt));
@@ -177,7 +177,7 @@ export async function run(argv, env = process.env, deps = {}) {
     let failed = false;
     for (const [n, t] of txs.entries()) {
       const raw = serializeTx(t.message, t.signers, {});
-      const sim = await rpc.call("simulateTransaction", [raw.toString("base64"), { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" }]);
+      const sim = await rpc.read("simulateTransaction", [raw.toString("base64"), { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" }]);
       const ok = !sim.value.err;
       say({ event: "simulate", tx: n, relays: t.ch.length, ok, err: sim.value.err ?? null, unitsConsumed: sim.value.unitsConsumed ?? null, logsTail: (sim.value.logs ?? []).slice(-4) });
       if (!ok) failed = true;
@@ -201,7 +201,7 @@ export async function run(argv, env = process.env, deps = {}) {
       say({ event: "sent", tx: n, signature: sig });
       say({ event: "confirming", tx: n, signature: sig, note: "waiting up to 60 s for confirmation; the transaction is already sent, Ctrl-C does not cancel it" });
       let st = null;
-      for (let i = 0; i < 60 && !st; i++) { const r = await rpc.call("getSignatureStatuses", [[sig]]); const v = r.value[0]; if (v && (v.confirmationStatus === "confirmed" || v.confirmationStatus === "finalized")) st = v; else await new Promise((r2) => setTimeout(r2, deps.pollMs ?? 1000)); }
+      for (let i = 0; i < 60 && !st; i++) { const r = await rpc.read("getSignatureStatuses", [[sig]]); const v = r.value[0]; if (v && (v.confirmationStatus === "confirmed" || v.confirmationStatus === "finalized")) st = v; else await new Promise((r2) => setTimeout(r2, deps.pollMs ?? 1000)); }
       if (!st || st.err) { say({ event: "send-failed", tx: n, signature: sig, status: st }); failed = true; continue; }
       for (const [k] of t.ch) {
         const { account } = await rpc.getAccount(k, { commitment: "confirmed" }); const now = parseRelayCfg(account.data);

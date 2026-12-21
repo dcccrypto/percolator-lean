@@ -8,6 +8,20 @@ export const redactUrl = (u) => { try { const x = new URL(u); return `${x.protoc
 /** Methods this client is allowed to send. The monitor is read-only; anything else is a bug. */
 export const READ_ONLY_METHODS = new Set(["getAccountInfo", "getMultipleAccounts", "getProgramAccounts", "getSlot", "getGenesisHash", "getBlockTime", "getHealth", "getVersion", "getLatestBlockhash", "getBalance", "getTokenAccountBalance", "simulateTransaction", "getTransaction", "getSignatureStatuses"]);
 
+/** Methods whose answer is `{ context: { slot }, value }`: a read of chain state, the slot says how old it is. Every one of them is read through `RpcClient.read`
+ *  and the monitor's per-pass context records the slot of each (ctx.rpc, monitor/ctx.mjs): the generic stale-read rule applies to every check by default. */
+export const CONTEXT_METHODS = new Set(["getAccountInfo", "getMultipleAccounts", "getProgramAccounts", "getBalance", "getTokenAccountBalance", "getLatestBlockhash", "simulateTransaction", "getSignatureStatuses"]);
+/** The explicit opt-out list of the stale-read rule: methods whose answer carries no slot BY NATURE. `read` refuses any method that is neither in CONTEXT_METHODS
+ *  nor here, and every entry needs a written reason (test/structure.test.mjs fails on an entry without one). */
+export const SLOTLESS_OPT_OUT = {
+  getGenesisHash: "the identity of the cluster, not chain state: it has no slot and is compared with the pinned / manifest genesis on every pass",
+  getHealth: "node liveness, not chain state; the monitor does not use it (allow-listed for operators' scripts)",
+  getVersion: "node software version, not chain state; the monitor does not use it",
+  getSlot: "a slot number itself, not an account read: the caller compares it; the monitor takes its slots from the Clock sysvar and from context.slot instead",
+  getBlockTime: "the time of one finalised block: immutable once known; the monitor does not use it",
+  getTransaction: "one past transaction (immutable once confirmed); the monitor does not use it",
+};
+
 export class RpcClient {
   /** urls: ordered list (primary first). opts.fetch lets tests inject a fake transport. */
   constructor(urls, opts = {}) {
@@ -72,7 +86,13 @@ export class RpcClient {
   }
   get activeHost() { return redactUrl(this.urls[this.active]); }
 
+  /** Raw JSON-RPC call: for WRITES (sendTransaction) and the slotless identity call (getGenesisHash). A READ of chain state goes through `read`
+   *  (or a wrapper built on it) so that its slot and the endpoint that answered are known. */
   async call(method, params = []) {
+    if (CONTEXT_METHODS.has(method)) throw new Error(`RPC ${method} is a read of chain state: use RpcClient.read (it returns the slot and the endpoint of the answer), not the raw call`);
+    return (await this._call(method, params)).result;
+  }
+  async _call(method, params = []) {
     if (!this.allow.has(method)) throw new Error(`RPC method ${method} is not on the allow-list of this client`);
     let lastErr;
     for (let round = 0; round <= this.retries; round++) {
@@ -83,7 +103,7 @@ export class RpcClient {
           this.stats.calls++;
           const result = await this._post(url, method, params);
           if (idx !== this.active) { this.active = idx; this.stats.failovers++; }
-          return result;
+          return { result, idx };
         } catch (e) {
           lastErr = new Error(`${method} @ ${redactUrl(url)}: ${e.message}`);
           if (e.wrongCluster) continue; // never fall back onto, retry or back off against an endpoint of another cluster
@@ -96,33 +116,48 @@ export class RpcClient {
     throw lastErr;
   }
 
-  async getAccount(key, { dataSlice, commitment = "confirmed" } = {}) {
-    const r = await this.call("getAccountInfo", [key, { encoding: "base64", commitment, ...(dataSlice ? { dataSlice } : {}) }]);
-    return { slot: BigInt(r.context.slot), account: decodeAcct(r.value) };
+  /** THE read method: every read of chain state goes through here. -> { value, slot, endpoint }
+   *   value    the answer (for a context method `result.value`, e.g. the account list; a bare array for a getProgramAccounts answer without withContext)
+   *   slot     BigInt context.slot of the node that answered, or null when the answer carries none (a proxy that drops it): null is "age unknown", never "fresh"
+   *   endpoint scheme://host of the endpoint that served THIS call (after any failover): a pass can be served by two different nodes */
+  async read(method, params = []) {
+    const withCtx = CONTEXT_METHODS.has(method);
+    if (!withCtx && !Object.hasOwn(SLOTLESS_OPT_OUT, method)) throw new Error(`RPC read ${method}: not a slot-carrying method and not on SLOTLESS_OPT_OUT (every read must say how old it is, or why it cannot)`);
+    const { result, idx } = await this._call(method, params), endpoint = redactUrl(this.urls[idx]);
+    if (!withCtx) return { value: result, slot: null, endpoint, slotless: true };
+    if (result && typeof result === "object" && !Array.isArray(result) && "value" in result) {
+      const sl = result.context?.slot;
+      return { value: result.value, slot: sl === undefined || sl === null ? null : BigInt(sl), endpoint };
+    }
+    return { value: result, slot: null, endpoint };
   }
+  async getAccount(key, { dataSlice, commitment = "confirmed" } = {}) {
+    const r = await this.read("getAccountInfo", [key, { encoding: "base64", commitment, ...(dataSlice ? { dataSlice } : {}) }]);
+    return { slot: r.slot, account: decodeAcct(r.value), endpoint: r.endpoint };
+  }
+  /** slot = the OLDEST slot over the pages (a list of more than 100 keys is read in pages that may be served by different nodes); null when any page has none */
   async getMultiple(keys, { dataSlice, commitment = "confirmed" } = {}) {
-    const out = []; let slot = 0n;
+    const out = []; let slot, endpoint;
     for (let i = 0; i < keys.length; i += 100) {
-      const r = await this.call("getMultipleAccounts", [keys.slice(i, i + 100), { encoding: "base64", commitment, ...(dataSlice ? { dataSlice } : {}) }]);
-      slot = BigInt(r.context.slot);
+      const r = await this.read("getMultipleAccounts", [keys.slice(i, i + 100), { encoding: "base64", commitment, ...(dataSlice ? { dataSlice } : {}) }]);
+      if (slot === undefined || r.slot === null || (slot !== null && r.slot < slot)) { slot = r.slot; endpoint = r.endpoint; }
       out.push(...r.value.map(decodeAcct));
     }
-    return { slot, accounts: out };
+    return { slot: slot === undefined ? 0n : slot, accounts: out, endpoint };
   }
   async getProgramAccounts(program, { dataSize, memcmp = [], dataSlice, commitment = "confirmed" } = {}) {
     const filters = [];
     if (dataSize !== undefined) filters.push({ dataSize });
     for (const m of memcmp) filters.push({ memcmp: { offset: m.offset, bytes: m.bytes, encoding: "base58" } });
-    const r = await this.call("getProgramAccounts", [program, { encoding: "base64", commitment, withContext: true, filters, ...(dataSlice ? { dataSlice } : {}) }]);
-    const list = Array.isArray(r) ? r : r.value, slot = Array.isArray(r) ? null : BigInt(r.context.slot);
-    return { slot, accounts: list.map((e) => ({ pubkey: e.pubkey, ...decodeAcct(e.account) })) };
+    const r = await this.read("getProgramAccounts", [program, { encoding: "base64", commitment, withContext: true, filters, ...(dataSlice ? { dataSlice } : {}) }]);
+    return { slot: r.slot, accounts: r.value.map((e) => ({ pubkey: e.pubkey, ...decodeAcct(e.account) })), endpoint: r.endpoint };
   }
   /** Cluster clock from the sysvar account: slot + unix time in one call (what on-chain freshness checks use). */
   async getClock() {
-    const { slot, account } = await this.getAccount(CLOCK_SYSVAR);
+    const { slot, account, endpoint } = await this.getAccount(CLOCK_SYSVAR);
     if (!account) throw new Error("clock sysvar missing");
     const c = parseClock(account.data);
-    return { rpcSlot: slot, slot: c.slot, unixTimestamp: c.unixTimestamp };
+    return { rpcSlot: slot, slot: c.slot, unixTimestamp: c.unixTimestamp, endpoint };
   }
 }
 

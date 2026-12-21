@@ -46,6 +46,7 @@ export function serveWorld(w, handler = () => undefined) {
         if (h?.result !== undefined) result = h.result;
         else if (method === "getAccountInfo") { const { account } = await w.rpc.getAccount(params[0]); result = { context: ctx, value: enc(account) }; }
         else if (method === "getMultipleAccounts") { const { accounts } = await w.rpc.getMultiple(params[0]); result = { context: ctx, value: accounts.map(enc) }; }
+        else if (method === "getBalance") result = { context: ctx, value: Number(w.rpc.balances.get(params[0]) ?? 0n) };
         else if (method === "getProgramAccounts") {
           const f = params[1].filters ?? [], dataSize = f.find((x) => x.dataSize !== undefined)?.dataSize, memcmp = f.filter((x) => x.memcmp).map((x) => ({ offset: x.memcmp.offset, bytes: x.memcmp.bytes }));
           const { accounts } = await w.rpc.getProgramAccounts(params[0], { dataSize, memcmp }); result = { context: ctx, value: accounts.map((a) => ({ pubkey: a.pubkey, account: enc(a) })) };

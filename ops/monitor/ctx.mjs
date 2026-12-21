@@ -2,7 +2,8 @@
 import { b58encode } from "../lib/base58.mjs";
 import { MARKET_SIZE, PORTFOLIO_SIZE, RELAY_CFG_SIZE, MktOff, PflOff, parseMarket, parsePortfolio, parseRelayCfg } from "../lib/layout.mjs";
 
-export function makeCtx({ rpc, cfg, opts = {}, state = {}, log = () => {} }) {
+export function makeCtx({ rpc: rawRpc, cfg, opts = {}, state = {}, log = () => {} }) {
+  const rpc = rawRpc; // the raw client: only this file's memoised getters use it (they record their own slot); checks get `ctx.rpc`, the recording view below
   const memo = new Map();
   // Every chain read records the slot of the node's answer (its `context.slot`) under its memo key. `touched` is the set of keys the CURRENT check used
   // (a memoised read used by two checks counts for both). runChecks compares them with the Clock slot after each check: a read that is far behind the
@@ -11,10 +12,37 @@ export function makeCtx({ rpc, cfg, opts = {}, state = {}, log = () => {} }) {
   // checked, so it counts as unverifiable, never as fresh (runChecks treats a touched key in `noSlot` like a stale read).
   const slots = new Map(), touched = new Set(), noSlot = new Set();
   const once = (k, f) => { touched.add(k); if (!memo.has(k)) memo.set(k, f().then((r) => { if (k !== "clock" && r && typeof r === "object") { if (r.slot === null) noSlot.add(k); else if (r.slot !== undefined) { slots.set(k, BigInt(r.slot)); noSlot.delete(k); } } return r; })); return memo.get(k); };
-  const skipped = [];
+  const skipped = [], endpoints = new Map();
+  // The generic stale-read rule applies to EVERY read by default: a check does not have to remember to record anything. `ctx.rpc` is a view of the client whose
+  // read methods (getAccount, getMultiple, getProgramAccounts, read) record the slot, the endpoint and the "no slot" state of each answer under a key of the read
+  // (same key = a re-read of the same thing replaces the earlier one), and mark it touched by the CURRENT check. runChecks then treats any touched read that is behind
+  // the Clock (or has no slot) as stale: the check is not evaluated and clears nothing. There is no way to read chain state through `ctx.rpc` without this:
+  //   - `call` is not available to checks (it is the raw method for writes / getGenesisHash and returns no slot);
+  //   - `getClock` is not available either: the Clock is the reference every other read is compared with, read once per pass by ctx.clock();
+  //   - `read` of a slotless method needs an entry (with a written reason) in SLOTLESS_OPT_OUT (lib/rpc.mjs); it is the only way out of the rule.
+  const rec = (k, r) => {
+    touched.add(k);
+    if (r.endpoint !== undefined) endpoints.set(k, r.endpoint);
+    if (r.slot === null || r.slot === undefined) { noSlot.add(k); slots.delete(k); } else { slots.set(k, BigInt(r.slot)); noSlot.delete(k); }
+    return r;
+  };
+  const j = (x) => JSON.stringify(x ?? {}, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+  const view = new Proxy(rawRpc, {
+    get(t, p) {
+      switch (p) {
+        case "getAccount": return async (k, o) => rec(`a:${k}:${j(o)}`, await t.getAccount(k, o));
+        case "getMultiple": return async (keys, o) => rec(`rd:getMultipleAccounts:${keys.join(",")}:${j(o)}`, await t.getMultiple(keys, o));
+        case "getProgramAccounts": return async (pid, o) => rec(`rd:getProgramAccounts:${pid}:${j(o)}`, await t.getProgramAccounts(pid, o));
+        case "read": return async (method, params) => { const r = await t.read(method, params); if (!r.slotless) rec(`rd:${method}:${j(params)}`, r); return r; };
+        case "call": return () => { throw new Error("a check cannot use rpc.call (raw, no slot): read chain state through ctx.rpc.read / getAccount / getMultiple / getProgramAccounts so the slot is recorded"); };
+        case "getClock": return () => { throw new Error("a check reads the Clock through ctx.clock() (the reference every other read is compared with)"); };
+        default: { const v = Reflect.get(t, p, t); return typeof v === "function" ? v.bind(t) : v; }
+      }
+    },
+  });
   const ctx = {
-    rpc, cfg, opts, state, log, skipped, th: cfg.thresholds,
-    slots, touched, noSlot,
+    rpc: view, cfg, opts, state, log, skipped, th: cfg.thresholds,
+    slots, touched, noSlot, endpoints,
     /** record a read the check made itself (not through a memoised getter) */
     observe: (k, slot) => { touched.add(k); if (slot !== undefined && slot !== null) slots.set(k, BigInt(slot)); }, // (null = nothing was read, e.g. no ProgramData to fetch)
     clock: () => once("clock", () => rpc.getClock()),

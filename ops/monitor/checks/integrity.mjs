@@ -22,7 +22,7 @@ export async function checkIntegrity(ctx) {
   if (!progs.length) return [warn(C, "INTEG_NO_PROGRAMS", "manifest", "manifest lists no programs: integrity was not checked")];
   const st = (ctx.state.integrity ??= {});
   const now = ctx.opts.nowMs ?? Date.now();
-  const pRead = await ctx.rpc.getMultiple(progs.map((p) => p.id)), pAccs = pRead.accounts; ctx.observe("integ:programs", pRead.slot);
+  const pRead = await ctx.rpc.getMultiple(progs.map((p) => p.id)), pAccs = pRead.accounts; // (ctx.rpc records the slot of every read: the generic stale-read rule covers it)
   const heads = [];
   for (let i = 0; i < progs.length; i++) {
     const p = progs[i], a = pAccs[i];
@@ -32,7 +32,7 @@ export async function checkIntegrity(ctx) {
     heads.push(pa.programData);
   }
   const idx = heads.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
-  const hRead = idx.length ? await ctx.rpc.getMultiple(idx.map((i) => heads[i]), { dataSlice: { offset: 0, length: PROGRAMDATA_HEADER } }) : { accounts: [], slot: null }, hAccs = hRead.accounts; ctx.observe("integ:heads", hRead.slot);
+  const hRead = idx.length ? await ctx.rpc.getMultiple(idx.map((i) => heads[i]), { dataSlice: { offset: 0, length: PROGRAMDATA_HEADER } }) : { accounts: [], slot: null }, hAccs = hRead.accounts;
   let okCount = 0;
   for (let k = 0; k < idx.length; k++) {
     const p = progs[idx[k]], pdKey = heads[idx[k]], ha = hAccs[k], data = { program: p.id, programData: pdKey };
@@ -49,13 +49,23 @@ export async function checkIntegrity(ctx) {
     if (!p.sha256 || !p.len) { out.push(warn(C, "INTEG_NO_HASH", p.name, `${p.name}: manifest has no sha256/len: bytes were not checked`, data)); continue; }
     const recheck = prev.slot === undefined || prev.slot !== hdr.slot.toString() || prev.hashOk !== true || now - (prev.hashedAtMs ?? 0) > ctx.th.integrityRefetchSec * 1000;
     if (recheck) {
-      const { account: full } = await ctx.rpc.getAccount(pdKey);
-      const elf = full ? full.data.subarray(PROGRAMDATA_HEADER, PROGRAMDATA_HEADER + p.len) : Buffer.alloc(0);
-      const tail = full ? full.data.subarray(PROGRAMDATA_HEADER + p.len) : Buffer.alloc(0);
+      // The FULL read is a read like the header: it can be served by another node than the header was (load-balanced url, a failover between the two calls).
+      // A lagging node still holds the PRE-upgrade bytes: hashing them would count a replaced program OK (and cache that for an hour), or clear INTEG_HASH_MISMATCH.
+      // So the full read counts only when it is the very deploy the header names: its own header (bytes 0..45) must parse and carry the same deploy slot as
+      // `hdr` (read just before), and the read itself must not be behind the Clock. Otherwise nothing is hashed, nothing is cached, `prev` is left as it was,
+      // and the program is not counted OK (incomplete: the alert router resolves nothing). The read's slot is recorded by ctx.rpc, so the generic rule applies as well.
+      const fullRead = await ctx.rpc.getAccount(pdKey), full = fullRead.account, fh = full ? parseProgramDataHeader(full.data) : null;
+      const fullBehind = fullRead.slot === null || fullRead.slot === undefined || (await ctx.clock()).slot - fullRead.slot > BigInt(ctx.th.snapshotLagSlots);
+      if (!fh || fh.slot !== hdr.slot || fullBehind) {
+        out.push(warn(C, "INTEG_READ_INCONSISTENT", p.name, `${p.name}: the full ProgramData read ${!fh ? (full ? "has no valid ProgramData header" : "found no account") : fh.slot !== hdr.slot ? `is deploy slot ${fh.slot} but the header read just before says ${hdr.slot}` : "is too far behind the Clock"}${fullBehind && fh && fh.slot === hdr.slot ? ` (slot ${fullRead.slot ?? "unknown"})` : ""}${fullRead.endpoint ? ` (served by ${fullRead.endpoint})` : ""}: two different nodes (or one lagging node) answered. The bytes were NOT hashed and nothing was cached; the program is not counted OK and no integrity alert is cleared by this pass (RB-6)`, { ...data, headerSlot: hdr.slot, fullSlot: fh?.slot ?? null, readSlot: fullRead.slot, incomplete: true }));
+        continue;
+      }
+      const elf = full.data.subarray(PROGRAMDATA_HEADER, PROGRAMDATA_HEADER + p.len);
+      const tail = full.data.subarray(PROGRAMDATA_HEADER + p.len);
       const h = sha256(elf);
       prev.slot = hdr.slot.toString(); prev.hashedAtMs = now; prev.hash = h;
       prev.hashOk = elf.length === p.len && h === p.sha256 && tail.every((x) => x === 0);
-      prev.reason = !full ? "ProgramData vanished" : elf.length !== p.len ? `ProgramData holds ${full.data.length - PROGRAMDATA_HEADER} B, manifest len ${p.len}` : h !== p.sha256 ? `sha256 ${h.slice(0, 16)}... != certified ${p.sha256.slice(0, 16)}...` : !tail.every((x) => x === 0) ? "non-zero bytes after the certified length" : "";
+      prev.reason = elf.length !== p.len ? `ProgramData holds ${full.data.length - PROGRAMDATA_HEADER} B, manifest len ${p.len}` : h !== p.sha256 ? `sha256 ${h.slice(0, 16)}... != certified ${p.sha256.slice(0, 16)}...` : !tail.every((x) => x === 0) ? "non-zero bytes after the certified length" : "";
     }
     if (!prev.hashOk) { bad++; out.push(crit(C, "INTEG_HASH_MISMATCH", p.name, `${p.name}: on-chain bytes are NOT the certified build: ${prev.reason} (deploy slot ${hdr.slot})`, { ...data, onchain: prev.hash, certified: p.sha256 })); }
     if (!bad) okCount++;

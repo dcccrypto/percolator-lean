@@ -53,7 +53,6 @@ function expectedVault(ctx, dex) {
 async function snapshot(ctx, dex, vaultKey, withPortfolios, fresh) {
   const { rpc } = ctx;
   const pair = await rpc.getMultiple([dex, vaultKey]);
-  ctx.observe(`pair:${dex}`, pair.slot);
   const [dexAcc, vaultAcc] = pair.accounts;
   if (!dexAcc) throw new Error("Dex account vanished");
   if (!vaultAcc) return { missingVault: true, slot: pair.slot };
@@ -138,6 +137,7 @@ async function oneDex(ctx, label, dex) {
   const gpaStale = (sl) => sl === null || sl === undefined || (lastSlot !== null && sl < lastSlot) || clock.slot - sl > limit;
   const gpaBad = [["markets", s.marketsSlot], ...(s.portfolios ? [["portfolios", s.portfoliosSlot]] : [])].filter(([, sl]) => gpaStale(sl));
   if (gpaBad.length) {
+    if (!ctx.unreliable && (lastSlot === null || s.slot > lastSlot)) st.lastSlot = s.slot.toString(); // the fresh pair is the newest data seen for this Dex even though the markets were stale: record it, so a later pre-incident read cannot pass for current (recheck 4 LOW-A)
     const pairOnly = localProblems(s).filter((p) => PAIR_CODES.has(p.code)).map(({ reason, code, ...rest }) => crit(C, code, subject, `${reason} [slot ${s.slot}]`, { dex, slot: s.slot, ...rest }));
     return [...pairOnly, warn(C, "CONS_STALE_SNAPSHOT", subject, `${gpaBad.map(([w, sl]) => `${w} were read at ${sl === null || sl === undefined ? "no known slot (the answer has no context)" : `slot ${sl}, ${lastSlot !== null && sl < lastSlot ? `older than slot ${lastSlot} already seen for this Dex` : `${clock.slot - sl} slots behind the Clock slot ${clock.slot} (limit ${limit})`}`}`).join("; ")}: a lagging node answered getProgramAccounts (load-balanced url, or a failover in the middle of the pass). The market and portfolio sums were NOT evaluated and clear nothing (RB-6)`, { dex, slot: s.slot, lastSlot, clockSlot: clock.slot, marketsSlot: s.marketsSlot, portfoliosSlot: s.portfoliosSlot, incomplete: true })];
   }
