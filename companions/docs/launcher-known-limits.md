@@ -1,0 +1,51 @@
+# Launcher: known limits (for users)
+
+Applies to the Launcher program (`Companions/Launcher.lean`, ELF `ci/elf-hashes.txt`, client `client/launcher.ts`). Written for the add-on
+product-safety checklist (PROD-052, item 6). Each line says what the Launcher does not do, or does only under a stated condition, and where to
+check it. It lists limits; the claims the Launcher does make are the theorem statements and the header of `Companions/Launcher.lean`.
+
+## Where it runs
+
+1. **Devnet only.** The Launcher is deployed on devnet (`H6i59rTwGHj4sSWnSar18K79X2ag5xhD5o6Q9X2sS7bN`). It is not deployed on mainnet.
+2. **Core is Toly's, unmodified.** The Launcher is a companion over Core at pin `a653dcf`. It does not change a Core rule. A market the Launcher
+   created follows Core's rules for trading, liquidation, settlement and resolution; the Launcher's checks apply at the instructions listed below.
+3. **The program is upgradeable.** The devnet program is owned by the upgradeable loader and has an upgrade authority, which can replace the ELF.
+   The certified hash in `ci/elf-hashes.txt` is the build of this repository; on-chain bytes must be compared with it by anyone who relies on it
+   (`solana program dump`, then `shasum -a 256`).
+
+## What the Launcher moves
+
+4. **Only trade-fee rewards.** `Distribute` claims the market's `rewardAccrued` from Core (`ClaimReward`, signed by the split PDA) and pays it
+   out in the same instruction. No user deposit or position passes through the Launcher.
+5. **The split uses floor division.** Protocol, buffer and LP shares are floored; the creator receives the remainder (`planCreator`, theorems
+   `plan_conserves`, `plan_creator_independent`). A creator's share is therefore not exactly the percentage shown when the amount is small.
+6. **The LP share is paid out over time.** One `Distribute` pays at most 1/8 of the LP bucket (`lpDripSlots` is at least 8 x `minLpLockup`: row
+   `L0.drip-below-8-lockups`; theorem `plan_drip_capped`). The part not paid stays in Core's `rewardAccrued` until a later `Distribute`; the instruction
+   fails (`birthMismatch`) unless `rewardAccrued` after the claims equals the amount it records as held.
+7. **Some shares go to the protocol owner.** When the market's status is neither ACTIVE nor WINDDOWN, the buffer share is paid to the protocol
+   owner; the LP share also goes to the protocol owner unless the bound LP vault holds live shares (`planProtocol`, `planLpProto`, `toProto`).
+8. **Anyone may call `Distribute`.** A stranger can pay for it (row `D2`); the destination accounts are checked (rows `D1`),
+    so the caller chooses the time, not the recipients.
+
+## What "verified" means
+
+9. **Verified is a checked state at one moment, not a promise about the future.** `Activate` sets it after the oracle, mark and identity checks.
+   `Unverify` (feed no longer registered or readable) and `UnverifyMark` (mark off the feed band) are permissionless and clear it; until someone
+   calls them the record can still say verified (theorems `unverify_*`, `verified_now_*`). A reader that needs the current state should use the
+   client's `isOurMarket` and the on-chain `verifiedNow` rule, not the stored flag alone.
+10. **The Launcher checks the feed, not the price.** It accepts a Pyth V2 push feed that the protocol owner registered, from an allow-listed
+    owner program, fresh and within the confidence limits in `CANON_*`. It does not judge whether a publisher's price is right.
+    Chainlink and Switchboard feeds are refused for pinning (`notPinnable`, 1131).
+11. **The protocol owner has powers.** One key (`protocolOwner`, set by the upgrade authority at `InitLauncher`) signs `RegisterFeed`,
+    `RetireFeed` and `BindVault`. A retired feed can make markets that use it unverifiable.
+
+## What is proved and what is tested
+
+12. **Theorems cover models.** A theorem tagged MODEL-LEVEL names no function a handler reaches. The handlers are checked by the end-to-end
+    suites on a local simnet with the live mainnet feature set, and by the automatic mutant set (`ci/launcher-mutants.tsv`), not by a proof
+    of each handler.
+13. **Tests that do not run everywhere.** Row `P0` of `e2e/launcher-findings4-e2e.ts` reads the live devnet Pyth feeds and fails when Pyth's devnet
+    ETH feed is stale (disclosed in the summary header). The BufferTranche suites that call `Launcher.verifiedNow` run in the BufferTranche
+    lane, not here. The relay class (class 1) close-and-re-create has native cases and no e2e row.
+14. **The mutant set covers the program, not the client.** `ci/launcher-mutants.tsv` lists every guard and branch of the Lean program; the
+    TypeScript client has its own mutants (`ci/check-launcher-client-mutants.sh`).
