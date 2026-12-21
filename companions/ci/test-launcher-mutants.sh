@@ -11,7 +11,7 @@ t() { # $1 name, $2 expected regex, $3 awk program applied to the data rows (std
   out=$(chk $T/t.tsv)
   if echo "$out" | grep -qE "$2"; then echo "refused     $1 [$(echo "$out" | grep -m1 -E "$2" | cut -c1-120)]"; else echo "NOT REFUSED $1"; echo "$out" | head -3; fails=$((fails+1)); fi; }
 t survived        "has class 'SURVIVED'"            '/^#/{print;next} $6=="KILLED-SUITE" && !d {$6="SURVIVED"; d=1} {print}'
-t no-class        "has class ''"                    '/^#/{print;next} $6=="KILLED-SUITE" && !d {$6=""; d=1} {print}'
+t no-class        "has class '-'"                   '/^#/{print;next} $6=="KILLED-SUITE" && !d {$6="-"; d=1} {print}'
 t missing-row     "mutation sites differ"           '/^#/{print;next} NR==FNR+3 && 0 {next} {n++} n==5{next} {print}'
 t extra-row       "mutation sites differ"           '/^#/{print;next} {print} n++==3{print "999GD","GD","fake","1","fake"}'
 t moved-line      "mutation sites differ"           '/^#/{print;next} !d {$4=$4+1; d=1} {print}'

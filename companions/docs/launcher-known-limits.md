@@ -48,4 +48,7 @@ check it. It lists limits; the claims the Launcher does make are the theorem sta
     ETH feed is stale (disclosed in the summary header). The BufferTranche suites that call `Launcher.verifiedNow` run in the BufferTranche
     lane, not here. The relay class (class 1) close-and-re-create has native cases and no e2e row.
 14. **The mutant set covers the program, not the client.** `ci/launcher-mutants.tsv` lists every guard and branch of the Lean program; the
-    TypeScript client has its own mutants (`ci/check-launcher-client-mutants.sh`).
+    TypeScript client has its own mutants (`ci/check-launcher-client-mutants.sh`). CI regenerates the site list, rebuilds a sample of the
+    mutants and checks the table; the end-to-end kills (`e2e/out/launcher-mutants-summary.txt`) were run on a local simnet, not in CI. 49 of
+    the 593 mutants are argued equivalent in writing (`ci/launcher-mutants-equivalent.tsv`) or build a byte-identical ELF; those arguments
+    rest on reading the code and Core's behaviour, not on a test.

@@ -23,7 +23,7 @@ n=0; k=0
 while IFS=$'\t' read -r id op fn line text cls sha ev; do
   n=$((n+1))
   case "$cls" in
-    KILLED-SUITE) k=$((k+1)); case "$ev" in L:*|F[0-9]*:*|R:*|G:*|RI:*|FL:*) ;; *) bad "$id KILLED-SUITE without a suite:row evidence ($ev)";; esac; [ ${#sha} = 64 ] || bad "$id KILLED-SUITE without the mutant ELF sha256";;
+    KILLED-SUITE) k=$((k+1)); case "$ev" in L:*|A:*|G[A-F]:*|G[A-F][0-9]:*|F[0-9]*:*|R:*|G:*|RI:*|FL:*) ;; *) bad "$id KILLED-SUITE without a suite:row evidence ($ev)";; esac; [ ${#sha} = 64 ] || bad "$id KILLED-SUITE without the mutant ELF sha256";;
     KILLED-PROOF|KILLED-COMPILER) k=$((k+1)); [ -n "$ev" ] || bad "$id $cls without the Lean/compiler message";;
     EQUIVALENT-ELF) [ "$sha" = "$ESHA" ] || bad "$id EQUIVALENT-ELF but sha256 != head ELF";;
     EQUIVALENT-ARG) r=$(awk -F'\t' -v i="$id" '$1==i{print $2}' $EQUIV); [ $(echo "$r" | wc -w) -ge 12 ] || bad "$id EQUIVALENT-ARG without a written reason (>= 12 words) in $EQUIV";;
@@ -37,12 +37,12 @@ if [ -z "${NOBUILD:-}" ] && [ $fail = 0 ]; then
   rm -f /tmp/lm-rebuilt.tsv; ./make-launcher-mutants.sh /tmp/lm-rebuilt.tsv $ids > /tmp/lm-build.log 2>&1
   m=0; while IFS=$'\t' read -r id st sha z note; do
     m=$((m+1)); want=$(awk -F'\t' -v i="$id" '$1==i{print $6 "\t" $7}' <(grep -v '^#' $TABLE)); wc=${want%%$'\t'*}; ws=${want##*$'\t'}
-    case "$st" in DIFF) [ "$wc" = KILLED-SUITE ] && [ "$ws" = "$sha" ] || bad "$id rebuilt: DIFF $sha, table $wc $ws";;
+    case "$st" in DIFF) { [ "$wc" = KILLED-SUITE ] || [ "$wc" = EQUIVALENT-ARG ]; } && [ "$ws" = "$sha" ] || bad "$id rebuilt: DIFF $sha, table $wc $ws";;
       IDENTICAL) [ "$wc" = EQUIVALENT-ELF ] || [ "$wc" = EQUIVALENT-ARG ] || bad "$id rebuilt: ELF identical to head, table says $wc";;
       BUILD-FAIL) [ "$wc" = KILLED-PROOF ] || bad "$id rebuilt: Lean refuses it, table says $wc";;
       ELF-FAIL) [ "$wc" = KILLED-COMPILER ] || bad "$id rebuilt: compiler refuses it, table says $wc";; esac
   done < /tmp/lm-rebuilt.tsv
   echo "rebuilt $m sampled mutants: outcome and ELF sha256 equal the table"
-  [ "$m" -ge 1 ] || bad "no mutant was rebuilt"
+  [ "$m" -ge 1 ] || bad "the sample rebuilt nothing"
 fi
 [ $fail = 0 ] && echo "launcher mutants OK" || exit 1

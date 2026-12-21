@@ -32,8 +32,8 @@
     (ci/check-identity-mutants.sh), which also runs the nine unit client identity mutants (ci/check-launcher-client-mutants.sh) and
     the reason-string rows (e2e/launcher-client16-unit.ts). The client mutant cl_noident needs a cluster; its run is the f12cm-red-noident line of
     e2e/out/launcher-r18-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
-    native cases and no e2e row; the chain's size and magic conjuncts have native cases and no mutant, and
-    the client has mutants cl_nosize and cl_nomagic (make-client-mutants-launcher.sh).
+    native cases and no e2e row. The sites of this file in the generated mutant table (ci/launcher-mutants.tsv) are listed with a kill class: a
+    proof, the compiler or a named e2e row, or a written equivalence argument (ci/launcher-mutants-equivalent.tsv). Client mutants are separate.
   - The design history (v2-v10, council rounds r1-r17, release round r18): the git log of this file.
 -/
 import LeanSVM

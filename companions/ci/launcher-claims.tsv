@@ -39,8 +39,8 @@ Companions/Launcher.lean	31	header	ci/check-launcher-identity-native.lean	-	are 
 Companions/Launcher.lean	32	header	ci/check-identity-mutants.sh ci/check-launcher-client-mutants.sh	-	(ci/check-identity-mutants.sh), which also runs the nine unit client identity mutants (ci/check-launcher-client-mutants.sh) and
 Companions/Launcher.lean	33	header	e2e/launcher-client16-unit.ts	-	the reason-string rows (e2e/launcher-client16-unit.ts). The client mutant cl_noident needs a cluster; its run is the f12cm-red-noident line of
 Companions/Launcher.lean	34	header	e2e/out/launcher-r18-summary.txt	-	e2e/out/launcher-r18-summary.txt. Coverage limits: the relay class (class 1) close-and-re-create has
-Companions/Launcher.lean	35	header	-	-	native cases and no e2e row; the chain's size and magic conjuncts have native cases and no mutant, and
-Companions/Launcher.lean	36	header	-	-	the client has mutants cl_nosize and cl_nomagic (make-client-mutants-launcher.sh).
+Companions/Launcher.lean	35	header	ci/launcher-mutants.tsv	-	native cases and no e2e row. The sites of this file in the generated mutant table (ci/launcher-mutants.tsv) are listed with a kill class: a
+Companions/Launcher.lean	36	header	ci/launcher-mutants-equivalent.tsv	-	proof, the compiler or a named e2e row, or a written equivalence argument (ci/launcher-mutants-equivalent.tsv). Client mutants are separate.
 Companions/Launcher.lean	37	header	-	-	- The design history (v2-v10, council rounds r1-r17, release round r18): the git log of this file.
 client/launcher.ts	109	reason	-	-	initLauncher: feedOwners length above 3
 client/launcher.ts	168	reason	-	-	activate v7: 1 or 2 legs

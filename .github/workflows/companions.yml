@@ -101,6 +101,11 @@ jobs:
       - name: Launcher ELF certified + hash + claim check
         working-directory: companions
         run: ./ci/check-elf.sh
+      - name: Launcher mutant table (automatic site list, every mutant killed or argued equivalent, sample rebuilt) + negative tests
+        working-directory: companions
+        run: |
+          ./ci/check-launcher-mutants.sh
+          ./ci/test-launcher-mutants.sh
       - name: LongTailVault ELF certified + hash
         working-directory: companions
         run: ./ci/check-ltv-elf.sh
