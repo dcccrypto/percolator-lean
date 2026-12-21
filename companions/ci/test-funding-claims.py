@@ -605,14 +605,15 @@ unit("R19-1 CR: CR (U+000D) alone in a spec table row is refused", any("carriage
 LISTFENCE = FC5 + "\n\n- ```lean\n  ## x\n  ```\n\n" + FAKE
 must_fail("R19-2 (r18 #2 repro) a fence inside a list item hides a heading: the fence is a code block markdown-it sees; it has no label", spec_regen(lambda s_: s_.replace(FC5, LISTFENCE, 1)), "without a")
 unit("R19-2 the allow-list section does NOT end inside a list-item fence: the fake row stays a section line (here: markdown-it reads `## x` as code)", "x" not in sm(orig_spec.replace(FC5, LISTFENCE, 1)).heads, "heading x seen")
-F2BL = orig_spec[orig_spec.index("`Companions/FeedRelay.lean:293`"):]
+_i = orig_spec.index(L293); F2BL = orig_spec[orig_spec.rfind("\n", 0, _i) + 1:]      # the whole line that carries the label, and the block after it
 F2BL = F2BL[:F2BL.index("```\n", F2BL.index("```lean") + 7) + 4]
-unit("R19-2 baseline: the F2b block with its label parses as a labelled fence", F2BL.startswith(L293), "label not found")
+unit("R19-2 baseline: the F2b block with its label line parses as a labelled fence", L293 in F2BL.split("\n")[0], "label not found")
 EDITED = F2BL.replace("    (h : base < (premAbs - dead) * mult / 10_000) :\n", "", 1)
-INLIST = "- " + L293 + "\n  " + EDITED[EDITED.index("```lean"):].replace("\n", "\n  ").rstrip(" ")
-must_fail("R19-3 (r18 #3) a labelled ```lean block INSIDE A LIST ITEM with the F2b hypothesis deleted is compared with the source", spec_regen(lambda s_: s_.replace(F2BL, INLIST + "\n", 1)), "not the source text")
-must_pass("R19-3 control: the same list-item block, unedited, is compared and equal", [e for e in spec_regen(lambda s_: s_.replace(F2BL, "- " + L293 + "\n  " + F2BL[F2BL.index("```lean"):].replace("\n", "\n  ").rstrip(" ") + "\n", 1)) if "FC-" not in e])
-must_fail("R19-3 (r18 #3) a ```lean block inside a BLOCK QUOTE is refused (and compared)", spec_regen(lambda s_: s_.replace(F2BL, "> " + L293 + "\n> " + EDITED[EDITED.index("```lean"):].replace("\n", "\n> ").rstrip("> ") + "\n", 1)), "blockquote_open")
+def nest(block, pre): return pre + L293 + "\n" + "\n".join(pre + l if False else (("  " if pre == "- " else "> ") + l) for l in block[block.index("```lean"):].rstrip("\n").split("\n")) + "\n"
+must_fail("R19-3 (r18 #3) a labelled ```lean block INSIDE A LIST ITEM with the F2b hypothesis deleted is compared with the source", spec_regen(lambda s_: s_.replace(F2BL, nest(EDITED, "- "), 1)), "not the source text")
+must_pass("R19-3 control: the same list-item block, unedited, is compared and equal", [e for e in spec_regen(lambda s_: s_.replace(F2BL, nest(F2BL, "- "), 1)) if "FC-" not in e])
+must_fail("R19-3 (r18 #3) a ```lean block inside a BLOCK QUOTE is refused (and compared)", spec_regen(lambda s_: s_.replace(F2BL, nest(EDITED, "> "), 1)), "blockquote_open")
+unit("R19-3 the block-quote block is also COMPARED with the source (not only refused)", any("not the source text" in e for e in chk.spec_blocks(ROOT, {SPEC: orig_spec.replace(F2BL, nest(EDITED, "> "), 1)})[0]), "not compared")
 must_fail("R19-3 (r18 #3) an indented block whose first line is list-shaped is a code block markdown-it sees", spec_regen(lambda s_: s_.replace("## Purpose", "## Purpose\n\n- a\n\n      theorem zz : 1 = 2 := h\n", 1)), "code_block")
 must_fail("R19-4 (r18 #6) `- - -` is a thematic break", spec_regen(lambda s_: s_.replace(FC5, FC5 + "\n\n- - -\n\n" + FAKE, 1)), "hr")
 for nm, ins_, frag in [("raw HTML block", "<div>zz</div>", "html_block"), ("inline HTML", "a <span>zz</span> b", "html_inline"), ("HTML comment inline", "a <!-- zz --> b", "html_inline"),
