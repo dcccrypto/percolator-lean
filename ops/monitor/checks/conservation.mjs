@@ -1,0 +1,122 @@
+// Check (a): money conservation per Dex.
+//
+// The invariant (INVARIANTS.md row 1, the "5-bucket custody" theorem; Percolator/Layout.lean Dex doc):
+//     C + I + R + F + B == V   and   V <= SPL vault balance      ("V <= T, not =: unsolicited transfers only add")
+// with C = Dex.totalCapital, I = totalInsurance, R = totalResidual, F = totalRewards, B = totalBuffer, V = Dex.vaultBalance.
+// ALL markets of a Dex share ONE vault, so the invariant is per Dex; "per market" results carry that market's share of the
+// bucket sums (Σ over markets of insurance / realizedPool / rewardAccrued / buffer must equal I / R / F / B).
+//
+// NOTE (differs from the brief's "V == SPL vault"): the Lean theorem is V <= SPL. SPL < V is insolvency (CRIT). SPL > V is a
+// donation (someone sent tokens to the vault) and is not a violation; we only WARN when the surplus GROWS between passes
+// (unexplained inflow) and CRIT if it ever SHRINKS (theorem: surplus never decreases).
+//
+// RPC cost per Dex per pass: cheap tier = 1 getAccountInfo(dex) + 1 getMultipleAccounts([dex, vault]) + 1 getProgramAccounts(markets,
+// 464 B each). Deep tier adds 1 getProgramAccounts(portfolios, 976 B each: O(users) bytes, the expensive call; run it every
+// `deepEvery` passes). A cross-account sum mismatch is re-read up to 2 more times before it is reported (accounts are read at
+// different slots; the Dex-internal checks come from ONE account pair read atomically and are never retried).
+import { parseDex, parseTokenAccount, wrapAdd64, STATUS, ADL_ONE } from "../../lib/layout.mjs";
+import { ok, crit, warn } from "../result.mjs";
+
+const C = "conservation";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function checkConservation(ctx) {
+  const out = [];
+  state(ctx).passes = (state(ctx).passes ?? 0) + 1;
+  for (const { label, dex } of ctx.cfg.dexes) {
+    try { out.push(...(await oneDex(ctx, label, dex))); }
+    catch (e) { out.push(crit(C, "CONS_READ_ERROR", `${label}:${dex.slice(0, 8)}`, `could not complete the conservation check: ${e.message}`, { dex })); }
+  }
+  if (!ctx.cfg.dexes.length) out.push(warn(C, "CONS_NO_DEX", "manifest", "manifest names no Dex: conservation was not checked"));
+  return out;
+}
+
+const state = (ctx) => (ctx.state.conservation ??= {});
+
+async function snapshot(ctx, dex, vaultKey, withPortfolios, fresh) {
+  const { rpc } = ctx;
+  const pair = await rpc.getMultiple([dex, vaultKey]);
+  const [dexAcc, vaultAcc] = pair.accounts;
+  if (!dexAcc) throw new Error("Dex account vanished");
+  if (!vaultAcc) return { missingVault: true, slot: pair.slot };
+  const d = parseDex(dexAcc.data), t = parseTokenAccount(vaultAcc.data);
+  const mk = await ctx.markets(dex, fresh);
+  const pf = withPortfolios ? await ctx.portfolios(dex, fresh) : null;
+  return { slot: pair.slot, d, t, markets: mk.markets, marketsSlot: mk.slot, portfolios: pf?.portfolios ?? null, portfoliosSlot: pf?.slot ?? null, dexOwner: dexAcc.owner };
+}
+
+function crossProblems(s) {
+  const { d, markets, portfolios } = s, p = [];
+  const sum = (f) => markets.reduce((a, m) => a + m[f], 0n);
+  const rows = [["buffer", "B", d.totalBuffer, "totalBuffer"], ["rewardAccrued", "F", d.totalRewards, "totalRewards"], ["insurance", "I", d.totalInsurance, "totalInsurance"], ["realizedPool", "R", d.totalResidual, "totalResidual"]];
+  for (const [f, name, want, dexField] of rows) {
+    const got = sum(f);
+    if (got !== want) p.push({ code: "CONS_MARKET_SUM", bucket: name, field: f, got, want, delta: got - want, reason: `sum over ${markets.length} markets of ${f} = ${got} but Dex.${dexField} (${name}) = ${want} (delta ${got - want})`, markets: markets.map((m) => ({ marketId: m.marketId, value: m[f] })) });
+  }
+  if (portfolios) {
+    const cap = portfolios.reduce((a, x) => a + x.capital + x.totalLockedMm, 0n);
+    if (cap !== d.totalCapital) p.push({ code: "CONS_CAPITAL_SUM", bucket: "C", got: cap, want: d.totalCapital, delta: cap - d.totalCapital, reason: `sum over ${portfolios.length} portfolios of capital + lockedMm = ${cap} but Dex.totalCapital (C) = ${d.totalCapital} (delta ${cap - d.totalCapital})` });
+  }
+  return p;
+}
+
+function localProblems(s) {
+  const { d, t, markets, portfolios } = s, p = [];
+  const sum = d.totalCapital + d.totalInsurance + d.totalResidual + d.totalRewards + d.totalBuffer;
+  if (sum !== d.vaultBalance) p.push({ code: "CONS_SUM", delta: sum - d.vaultBalance, reason: `C + I + R + F + B = ${sum} but V = ${d.vaultBalance} (delta ${sum - d.vaultBalance}): C ${d.totalCapital} I ${d.totalInsurance} R ${d.totalResidual} F ${d.totalRewards} B ${d.totalBuffer}` });
+  if (t.amount < d.vaultBalance) p.push({ code: "CONS_VAULT_SHORT", delta: t.amount - d.vaultBalance, reason: `SPL vault holds ${t.amount} but V = ${d.vaultBalance}: the vault is SHORT by ${d.vaultBalance - t.amount}` });
+  if (t.mint !== d.quoteMint) p.push({ code: "CONS_VAULT_MINT", reason: `vault token account mint ${t.mint} != Dex.quoteMint ${d.quoteMint}` });
+  if (t.state !== 1) p.push({ code: "CONS_VAULT_STATE", reason: `vault token account state ${t.state} (1 = initialized; 2 = FROZEN: withdrawals impossible)` });
+  for (const m of markets) {
+    const id = `market ${m.marketId}`, wind = m.status === STATUS.WINDDOWN;
+    if (m.status <= STATUS.WINDDOWN && wrapAdd64(m.insFronted, m.cumRepaid) !== m.cumFronted) p.push({ code: "CONS_FRONT_COUNTER", marketId: m.marketId, reason: `${id}: insFronted ${m.insFronted} + cumRepaid ${m.cumRepaid} != cumFronted ${m.cumFronted} (mod 2^64)` });
+    if (!wind && m.oiLong !== m.oiShort) p.push({ code: "CONS_OI_IMBALANCE", marketId: m.marketId, delta: m.oiLong - m.oiShort, reason: `${id}: oiLong ${m.oiLong} != oiShort ${m.oiShort}` });
+    if (m.oiLong > m.maxOi || m.oiShort > m.maxOi) p.push({ code: "CONS_OI_OVER_MAX", marketId: m.marketId, reason: `${id}: oi ${m.oiLong}/${m.oiShort} > maxOi ${m.maxOi}` });
+    if (m.oiLong > m.rawBasisLong || m.oiShort > m.rawBasisShort) p.push({ code: "CONS_OI_OVER_BASIS", marketId: m.marketId, reason: `${id}: oi ${m.oiLong}/${m.oiShort} > rawBasis ${m.rawBasisLong}/${m.rawBasisShort}` });
+    if (m.adlLong > ADL_ONE || m.adlShort > ADL_ONE) p.push({ code: "CONS_ADL_RANGE", marketId: m.marketId, reason: `${id}: adl ${m.adlLong}/${m.adlShort} > ADL_ONE` });
+  }
+  for (const x of portfolios ?? []) {
+    if (x.legSumMm !== x.totalMm || x.legSumIm !== x.totalIm || x.legSumLockedMm !== x.totalLockedMm) p.push({ code: "CONS_PORTFOLIO_LEGS", portfolio: x.pubkey, reason: `portfolio ${x.pubkey}: leg sums mm/im/locked ${x.legSumMm}/${x.legSumIm}/${x.legSumLockedMm} != totals ${x.totalMm}/${x.totalIm}/${x.totalLockedMm}` });
+  }
+  return p;
+}
+
+async function oneDex(ctx, label, dex) {
+  const subject = `${label}:${dex.slice(0, 8)}`, out = [];
+  const { account: da } = await ctx.account(dex);
+  if (!da) return [crit(C, "CONS_DEX_MISSING", subject, `Dex account ${dex} does not exist`, { dex })];
+  if (da.owner !== ctx.cfg.corePid) return [crit(C, "CONS_DEX_OWNER", subject, `Dex ${dex} is owned by ${da.owner}, not the Core program ${ctx.cfg.corePid}`, { dex })];
+  let d0;
+  try { d0 = parseDex(da.data); } catch (e) { return [crit(C, "CONS_DEX_PARSE", subject, e.message, { dex })]; }
+  const st = (state(ctx)[dex] ??= {});
+  const deep = ctx.opts.deepEvery ? (state(ctx).passes - 1) % ctx.opts.deepEvery === 0 : true;
+  const sleepMs = ctx.opts.retrySleepMs ?? 1500;
+  let s = await snapshot(ctx, dex, d0.vault, deep, false);
+  if (s.missingVault) return [crit(C, "CONS_VAULT_MISSING", subject, `vault token account ${d0.vault} does not exist`, { dex, vault: d0.vault })];
+  let cross = crossProblems(s);
+  for (let attempt = 0; cross.length && attempt < 2; attempt++) {
+    await sleep(sleepMs);
+    s = await snapshot(ctx, dex, d0.vault, deep, true);
+    if (s.missingVault) return [crit(C, "CONS_VAULT_MISSING", subject, `vault token account ${d0.vault} does not exist`, { dex, vault: d0.vault })];
+    cross = crossProblems(s);
+  }
+  const probs = [...localProblems(s), ...cross];
+  const slot = s.slot, { d, t } = s;
+  for (const p of probs) {
+    const { reason, code, ...rest } = p;
+    out.push(crit(C, code, p.marketId !== undefined ? `${subject}/market-${p.marketId}` : subject, `${reason} [slot ${slot}]`, { dex, slot, ...rest }));
+  }
+  // surplus tracking: V <= SPL; surplus = SPL - V must never shrink; growth is an unsolicited inflow worth one look
+  const surplus = t.amount >= d.vaultBalance ? t.amount - d.vaultBalance : 0n;
+  if (st.surplus !== undefined) {
+    const prev = BigInt(st.surplus);
+    if (surplus < prev && t.amount >= d.vaultBalance) out.push(crit(C, "CONS_SURPLUS_DECREASED", subject, `vault surplus (SPL - V) fell from ${prev} to ${surplus} [slot ${slot}]: the surplus can only grow (INVARIANTS.md row 1)`, { dex, slot, prev, surplus }));
+    else if (surplus > prev) out.push(warn(C, "CONS_SURPLUS_GREW", subject, `vault surplus (SPL - V) grew from ${prev} to ${surplus}: tokens were sent to the vault outside the program (harmless donation, confirm the source)`, { dex, slot, prev, surplus }));
+  }
+  if (!probs.length) st.surplus = surplus.toString(); else if (st.surplus === undefined) st.surplus = surplus.toString();
+  if (!probs.length) {
+    out.push(ok(C, "CONS_OK", subject, `C+I+R+F+B = V = ${d.vaultBalance} <= SPL ${t.amount} (surplus ${surplus}); ${s.markets.length} markets${s.portfolios ? `, ${s.portfolios.length} portfolios` : ", portfolio sum skipped this pass"} [slot ${slot}]`,
+      { dex, slot, V: d.vaultBalance, SPL: t.amount, C: d.totalCapital, I: d.totalInsurance, R: d.totalResidual, F: d.totalRewards, B: d.totalBuffer, surplus, markets: s.markets.length, portfolios: s.portfolios?.length ?? null, deep: !!s.portfolios }));
+  }
+  return out;
+}

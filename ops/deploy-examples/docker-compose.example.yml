@@ -1,0 +1,23 @@
+# docker compose -f ops/deploy-examples/docker-compose.example.yml up -d
+services:
+  monitor:
+    build: { context: ../.., dockerfile: ops/deploy-examples/Dockerfile }
+    restart: unless-stopped
+    environment:
+      MONITOR_MANIFEST: /config/release-manifest.json
+      MONITOR_RPC_URL_FILE: /run/secrets/rpc_urls
+      MONITOR_INDEXER_URL: http://indexer:8791
+      ALERT_TELEGRAM_TOKEN_FILE: /run/secrets/telegram_token
+      ALERT_TELEGRAM_CHAT_ID: "${ALERT_TELEGRAM_CHAT_ID}"
+      ALERT_HEARTBEAT_URL_FILE: /run/secrets/heartbeat_url
+      ALERT_STDOUT: "1"
+      MONITOR_INTERVAL_SEC: "60"
+    volumes:
+      - ./config:/config:ro
+      - monitor-state:/state
+    secrets: [rpc_urls, telegram_token, heartbeat_url]
+volumes: { monitor-state: {} }
+secrets:
+  rpc_urls: { file: ./secrets/rpc.urls }
+  telegram_token: { file: ./secrets/telegram.token }
+  heartbeat_url: { file: ./secrets/heartbeat.url }

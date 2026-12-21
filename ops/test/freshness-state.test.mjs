@@ -1,0 +1,94 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkFreshness, holdSlots } from "../monitor/checks/freshness.mjs";
+import { checkState } from "../monitor/checks/state.mjs";
+import { makeCtx } from "../monitor/ctx.mjs";
+import { healthyStack, manifestFor, marketBytes, relayBytes, pythBytes, key, CORE, RELAYP, GUARDIAN } from "./helpers.mjs";
+
+const mkctx = (rpc, cfg = manifestFor(), opts = {}) => makeCtx({ rpc, cfg, state: {}, opts });
+const codes = (rs) => rs.map((r) => `${r.severity}:${r.code}:${r.subject}`);
+const setAge = (rpc, ids, which, age, extra = {}) => rpc.set(ids[which], marketBytes({ id: which === "M1" ? 1n : 2n, lastOracleSlot: rpc.slot - BigInt(age), maxStaleness: 600n, insurance: which === "M1" ? 20n : 10n, realizedPool: 4n, rewardAccrued: 3n, buffer: 5n, oiLong: 100n, oiShort: 100n, ...extra }), CORE);
+
+test("holdSlots mirrors feedrelay.ts holdSlots (maxStaleness 600 -> 300, 1500 -> 1200)", () => {
+  assert.equal(holdSlots(600n), 300n); assert.equal(holdSlots(1500n), 1200n); assert.equal(holdSlots(8n), 4n);
+});
+
+test("fresh markets -> PRICE_OK only", async () => {
+  const { rpc } = healthyStack();
+  const rs = await checkFreshness(mkctx(rpc));
+  assert.deepEqual(rs.map((r) => r.code), ["PRICE_OK"]); assert.equal(rs[0].data.fresh, 2);
+});
+
+test("non-relay market: WARN at 50%, CRIT at 90%, CRIT past maxStaleness", async () => {
+  const { rpc, ids } = healthyStack();
+  setAge(rpc, ids, "M2", 299); assert.ok(!codes(await checkFreshness(mkctx(rpc))).some((c) => c.includes("M2") || c.includes("market-2")));
+  setAge(rpc, ids, "M2", 300); assert.ok(codes(await checkFreshness(mkctx(rpc))).includes("WARN:PRICE_AGE_WARN:dex/market-2"));
+  setAge(rpc, ids, "M2", 540); assert.ok(codes(await checkFreshness(mkctx(rpc))).includes("CRIT:PRICE_AGE_CRIT:dex/market-2"));
+  setAge(rpc, ids, "M2", 600); assert.ok(codes(await checkFreshness(mkctx(rpc))).includes("CRIT:PRICE_STALE_PAST_MAX:dex/market-2"));
+});
+
+test("relay market: a healthy heartbeat age (50% at maxStaleness 600) does NOT warn; beyond horizon it does", async () => {
+  const { rpc, ids } = healthyStack();
+  setAge(rpc, ids, "M1", 320); // 53% but inside holdSlots(300)+30
+  assert.ok(!codes(await checkFreshness(mkctx(rpc))).some((c) => c.includes("market-1:") || c.endsWith("market-1")));
+  setAge(rpc, ids, "M1", 335);
+  assert.ok(codes(await checkFreshness(mkctx(rpc))).includes("WARN:PRICE_AGE_WARN:dex/market-1"));
+});
+
+test("only ACTIVE markets are age-checked", async () => {
+  const { rpc, ids } = healthyStack();
+  setAge(rpc, ids, "M2", 1900, { status: 1 });
+  assert.deepEqual((await checkFreshness(mkctx(rpc))).map((r) => r.code), ["PRICE_OK"]);
+});
+
+test("relay source: WARN at 50% / CRIT at 90% / CRIT past maxSourceAge / CRIT missing / CRIT unverified", async () => {
+  const { rpc, ids } = healthyStack();
+  const at = async (age, o = {}) => { rpc.set(ids.SRC, pythBytes({ publishTime: rpc.ts - BigInt(age), postedSlot: rpc.slot - 5n, ...o }), "PythRecv"); return codes(await checkFreshness(mkctx(rpc))); };
+  assert.ok(!(await at(29)).some((c) => c.includes("RELAY_SOURCE")));
+  assert.ok((await at(30)).some((c) => c.startsWith("WARN:RELAY_SOURCE_AGE_WARN")));
+  assert.ok((await at(54)).some((c) => c.startsWith("CRIT:RELAY_SOURCE_AGE_CRIT")));
+  assert.ok((await at(61)).some((c) => c.startsWith("CRIT:RELAY_SOURCE_STALE")));
+  assert.ok((await at(1, { verLevel: 0 })).some((c) => c.startsWith("CRIT:RELAY_SOURCE_INVALID")));
+  rpc.del(ids.SRC); assert.ok(codes(await checkFreshness(mkctx(rpc))).some((c) => c.startsWith("CRIT:RELAY_SOURCE_MISSING")));
+});
+
+test("many relays on one dead source are reported once", async () => {
+  const { rpc, ids } = healthyStack();
+  rpc.set(key("relay-cfg-2"), relayBytes({ market: ids.M2, source: ids.SRC }), RELAYP);
+  rpc.set(ids.SRC, pythBytes({ publishTime: rpc.ts - 500n, postedSlot: rpc.slot - 5n }), "PythRecv");
+  const rs = (await checkFreshness(mkctx(rpc))).filter((r) => r.code === "RELAY_SOURCE_STALE");
+  assert.equal(rs.length, 1); assert.match(rs[0].reason, /2 relays share/);
+});
+
+test("manifest Pyth feed: OK / WARN / CRIT / owner / missing", async () => {
+  const { rpc } = healthyStack(); const f = key("pyth-feed");
+  const cfg = manifestFor({ pythFeeds: { SOL: { pda: f, owner: "PythRecv", feedId: "00" } } });
+  const at = async (age) => { rpc.set(f, pythBytes({ publishTime: rpc.ts - BigInt(age), postedSlot: rpc.slot - 1n }), "PythRecv"); return (await checkFreshness(mkctx(rpc, cfg))).find((r) => r.subject === "pyth-SOL"); };
+  assert.equal((await at(10)).code, "PYTH_OK"); assert.equal((await at(120)).code, "PYTH_STALE_WARN"); assert.equal((await at(300)).code, "PYTH_STALE_CRIT");
+  rpc.set(f, pythBytes({ publishTime: rpc.ts, postedSlot: rpc.slot }), "Imposter"); assert.equal((await checkFreshness(mkctx(rpc, cfg))).find((r) => r.subject === "pyth-SOL").code, "PYTH_OWNER");
+  rpc.del(f); assert.equal((await checkFreshness(mkctx(rpc, cfg))).find((r) => r.subject === "pyth-SOL").code, "PYTH_MISSING");
+});
+
+// ---------------------------------------------------------------- state
+test("halted relay: CRIT unless acknowledged (then WARN); un-halted -> nothing", async () => {
+  const { rpc, ids } = healthyStack();
+  assert.ok(!(await checkState(mkctx(rpc))).some((r) => r.code.startsWith("RELAY_HALTED")));
+  rpc.set(ids.RELAY, relayBytes({ market: ids.M1, source: ids.SRC, halt: 1 }), RELAYP);
+  const r = (await checkState(mkctx(rpc))).find((x) => x.code === "RELAY_HALTED");
+  assert.ok(r); assert.equal(r.severity, "CRIT"); assert.equal(r.data.guardian, GUARDIAN);
+  const a = (await checkState(mkctx(rpc, manifestFor(), { ackHalted: [ids.RELAY] }))).find((x) => x.code === "RELAY_HALTED_ACKED");
+  assert.equal(a.severity, "WARN");
+  const b = (await checkState(mkctx(rpc, manifestFor({ monitor: { expectedHalted: [ids.M1] } })))).find((x) => x.code === "RELAY_HALTED_ACKED");
+  assert.ok(b);
+});
+
+test("wind-down and reduce-only visibility; resolved is only counted", async () => {
+  const { rpc, ids } = healthyStack();
+  setAge(rpc, ids, "M1", 100, { status: 1 }); setAge(rpc, ids, "M2", 700);
+  const rs = await checkState(mkctx(rpc));
+  assert.ok(rs.some((r) => r.code === "STATE_WINDDOWN" && r.severity === "WARN"));
+  assert.ok(rs.some((r) => r.code === "STATE_REDUCE_ONLY" && r.severity === "WARN"));
+  setAge(rpc, ids, "M1", 100, { status: 2 }); setAge(rpc, ids, "M2", 10);
+  const r2 = await checkState(mkctx(rpc));
+  assert.deepEqual(r2.map((r) => r.code), ["STATE_SUMMARY"]); assert.equal(r2[0].data.resolved, 1);
+});

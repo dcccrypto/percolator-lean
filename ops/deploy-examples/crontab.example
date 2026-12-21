@@ -1,0 +1,4 @@
+# every minute; `flock -n` keeps a slow pass from stacking (Linux; on macOS use the launchd plist instead, launchd never overlaps runs)
+* * * * * set -a; . /etc/percolator-monitor/monitor.env; set +a; flock -n /tmp/percolator-monitor.lock /opt/percolator-lean/ops/deploy-examples/run-monitor.sh >> /var/log/percolator-monitor.log 2>&1
+# watcher on a SECOND host: pages when the first host stops writing its heartbeat (copy the file with rsync/scp, or use ALERT_HEARTBEAT_URL instead)
+*/5 * * * * node /opt/percolator-lean/ops/monitor/alerts.mjs --watch-heartbeat /var/lib/percolator-monitor/heartbeat.json --max-age-sec 300
